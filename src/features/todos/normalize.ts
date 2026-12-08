@@ -1,41 +1,27 @@
 import type { LocalTodoKeys, TodosData } from "./api";
-import type { ScheduledTodo, TodoArchive, TodoItem, TodoSubtask } from "./types";
+import type { ScheduledTodo, TodoArchive, TodoItem } from "./types";
 import type { FocusCreditKind } from "./useTodoFocusTimer.ts";
 import { getLocalDateString } from "../../utils/date.ts";
 import { isInProgress, withoutStart } from "./activeTodos.ts";
 import { readProject } from "./project.ts";
-import { isDateString, MAX_TODO_NOTE_LENGTH, normalizeScheduledTodo, normalizeTodoNote, sortScheduledTodos } from "./schedule.ts";
+import {
+  createTodoId,
+  isDateString,
+  MAX_TODO_NOTE_LENGTH,
+  MAX_TODO_SUBTASKS,
+  normalizeOptionalToken,
+  normalizeScheduledTodo,
+  normalizeTimeOfDay,
+  normalizeTodoNote,
+  normalizeTodoSubtasks,
+  sortScheduledTodos,
+} from "./schedule.ts";
 import { readTags } from "./tags.ts";
 import { getLogicalTodoDate } from "./todoPrefs.ts";
 
-export { MAX_TODO_NOTE_LENGTH, normalizeTodoNote };
-export const MAX_TODO_SUBTASKS = 50;
+export { createTodoId, MAX_TODO_NOTE_LENGTH, MAX_TODO_SUBTASKS, normalizeTodoNote, normalizeTodoSubtasks };
 const MAX_FOCUS_MINUTES_TOTAL = 1_000_000;
 export const MAX_FOCUS_CREDIT_MINUTES = 600;
-
-export function createTodoId() {
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    return globalThis.crypto.randomUUID();
-  }
-
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
-export function normalizeTodoSubtasks(value: unknown): { subtasks?: TodoSubtask[] } {
-  if (!Array.isArray(value)) return {};
-  const subtasks: TodoSubtask[] = [];
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") continue;
-    const raw = entry as Record<string, unknown>;
-    if (typeof raw.title !== "string") continue;
-    const title = raw.title.trim();
-    if (!title) continue;
-    const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : createTodoId();
-    subtasks.push({ id, title, completed: Boolean(raw.completed) });
-    if (subtasks.length >= MAX_TODO_SUBTASKS) break;
-  }
-  return subtasks.length > 0 ? { subtasks } : {};
-}
 
 export function normalizeTodoFocusMinutes(value: unknown, at?: unknown): { focusMinutes?: number; focusedAt?: number } {
   if (typeof value !== "number" || !Number.isFinite(value)) return {};
@@ -45,6 +31,8 @@ export function normalizeTodoFocusMinutes(value: unknown, at?: unknown): { focus
 }
 
 export function normalizeTodo(todo: Partial<TodoItem>): TodoItem {
+  const entityId = normalizeOptionalToken(todo.entityId);
+  const seriesId = normalizeOptionalToken(todo.seriesId);
   return {
     id: typeof todo.id === "string" && todo.id ? todo.id : createTodoId(),
     title: todo.title?.trim() ?? "",
@@ -57,6 +45,9 @@ export function normalizeTodo(todo: Partial<TodoItem>): TodoItem {
     ...normalizeTodoSubtasks(todo.subtasks),
     ...normalizeTodoNote(todo.note),
     ...normalizeTodoFocusMinutes(todo.focusMinutes, todo.focusedAt),
+    ...(entityId ? { entityId } : {}),
+    ...(seriesId ? { seriesId } : {}),
+    ...normalizeTimeOfDay(todo.timeOfDay),
   };
 }
 
@@ -196,7 +187,7 @@ export function parseTodos(stored: string | null): TodoItem[] {
     }
 
     return parsed
-      .filter((todo) => typeof todo.title === "string" && todo.title.trim())
+      .filter((todo): todo is Partial<TodoItem> => typeof todo === "object" && todo !== null && typeof todo.title === "string" && todo.title.trim().length > 0)
       .map(normalizeTodo);
   } catch {
     return [];
@@ -220,13 +211,14 @@ export function parseTodoArchives(stored: string | null): TodoArchive[] {
     }
 
     return parsed
-      .filter((archive) => typeof archive.date === "string" && archive.date)
+      .filter((archive): archive is Partial<TodoArchive> => typeof archive === "object" && archive !== null && typeof archive.date === "string" && archive.date.length > 0)
       .map((archive) => ({
         date: archive.date ?? getLocalDateString(),
         todos: Array.isArray(archive.todos)
-          ? archive.todos
+          ? (archive.todos as unknown[])
               .filter(
-                (todo) => typeof todo.title === "string" && todo.title.trim(),
+                (todo): todo is Partial<TodoItem> =>
+                  typeof todo === "object" && todo !== null && typeof (todo as Partial<TodoItem>).title === "string" && ((todo as Partial<TodoItem>).title?.trim().length ?? 0) > 0,
               )
               .map(normalizeTodo)
           : [],

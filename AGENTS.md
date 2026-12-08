@@ -27,7 +27,7 @@
 - **完成可验证功能单元即主动提交，无需再次确认**：同一功能单元的改动合在一个提交里，提交前跑 `pnpm test:changed`。用户可感知的提交在正文末尾写一行 `Release note: <中文一句>` 和一行 `Release note (en): <英文一句>`（写法见 `docs/releases/README.md`），需真机确认的加 `Manual check: <在哪台机器上看什么>`。汇报时给出提交号，并写明跑了 `test:changed`、全量没跑。
 - **修补未推提交**：`HEAD` 是自己刚做的提交就 `git commit --amend -- <文件>`，否则新开小提交写明补哪个提交；禁止 `git rebase`；已合入 `main` 的提交不再改写（仅用户明确要求去 Claude 署名行时按 `docs/architecture/workflow/land.md`「改写已推送的提交」处理）。
 - **会话完成后自动提 PR**（用户定）：独立会话完成任务并提交后，不等用户再催，主动 `pnpm mq:sync`，先 `pnpm mq:verify`（仅文档免验），全过后 `pnpm mq:land --yes --upto <验过的提交> --body <中文正文文件>`（标题英文，正文分节见 `docs/architecture/workflow/land.md`「PR 的标题和正文」），再后台 `pnpm mq:wait` 至 PR 合入才算完成（被主 agent 派来的子会话不自己 land，交由主 agent 统一推；用户明确说先不推的除外）。`main` 不手动直推，紧急时管理员可 `gh pr merge --admin`。
-- **Rust 构建与重任务**：代理用共用 `src-tauri/target/agents`，不碰 `debug`、不另建缓存目录、不跑 `pnpm tauri dev`；`cargo build/test/check/clippy`、`tauri build` 统一走 `pnpm heavy -- <命令>`。
+- **Rust 构建与重任务**：代理用共用 `src-tauri/target/agents`，不碰 `debug`、不另建缓存目录、不跑 `pnpm tauri dev`；`cargo build/test/check/clippy`、`tauri build` 统一走 `pnpm heavy -- <命令>`。测试一律转远程：别的会话在用远程不是本机跑的理由（那边自己排队），不加 `FUYU_HEAVY_REMOTE=off` / `FUYU_HEAVY_LOCAL_TESTS=1`，远程连不上就告诉用户（用户定）。
 
 ## 验证
 

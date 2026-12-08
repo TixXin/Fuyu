@@ -10,7 +10,7 @@ test("on Windows a source says whether it can read who wrote and what", () => {
   assert.equal(chatCapability("whatsapp", windows), "full");
   assert.equal(chatCapability("feishu", windows), "full");
   assert.equal(chatCapability("dingtalk", windows), "mentions");
-  for (const source of ["telegram", "tim", "wecom"]) assert.equal(chatCapability(source, windows), "remind");
+  for (const source of ["telegram", "tim", "wecom", "line"]) assert.equal(chatCapability(source, windows), "remind");
 });
 
 test("WeChat only reads the contact and message once that option is on", () => {
@@ -19,7 +19,7 @@ test("WeChat only reads the contact and message once that option is on", () => {
 });
 
 test("on a Mac every chat app only knows its unread count went up", () => {
-  for (const source of ["qq", "wechat", "telegram", "discord"]) assert.equal(chatCapability(source, { mac: true, wechatExposeUi: true }), "count");
+  for (const source of ["qq", "wechat", "telegram", "discord", "line"]) assert.equal(chatCapability(source, { mac: true, wechatExposeUi: true }), "count");
 });
 
 test("a source that is off never asks for access or shows a problem", () => {

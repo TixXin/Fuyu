@@ -7,9 +7,10 @@ test("lightweight windows load zero feature window services while interactive wi
   for (const kind of ["pin", "drag-grid", "clipboard-preview", "tray-menu", "onboarding"]) {
     assert.deepEqual(serviceFeaturesForWindow(kind), [], kind);
   }
-  assert.deepEqual(serviceFeaturesForWindow("translation"), ["translation"]);
-  assert.deepEqual(serviceFeaturesForWindow("clipboard"), ["clipboard", "translation"]);
-  assert.deepEqual(serviceFeaturesForWindow("screenshot"), ["agent-status", "file-shelf", "translation"]);
+  assert.deepEqual(serviceFeaturesForWindow("translation"), ["ai-services"]);
+  assert.deepEqual(serviceFeaturesForWindow("desktop-widgets"), ["calendar", "timer", "todos"]);
+  assert.deepEqual(serviceFeaturesForWindow("clipboard"), ["ai-services", "clipboard"]);
+  assert.deepEqual(serviceFeaturesForWindow("screenshot"), ["agent-status", "ai-services", "file-shelf"]);
   assert.equal(serviceFeaturesForWindow("settings").includes("todos"), false);
   assert.equal(serviceFeaturesForWindow("settings").includes("agent-status"), true);
   assert.equal(serviceFeaturesForWindow(null).length, 10);

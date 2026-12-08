@@ -61,6 +61,7 @@ pub(super) fn dispatch(app: &AppHandle, call: ApiCall) -> Result<Value, ApiError
         method: call.method,
         params: call.params,
     };
+    crate::webview_memory::wake(app, island::WINDOW_LABEL);
     if let Err(error) = app.emit_to(island::WINDOW_LABEL, REQUEST_EVENT, request) {
         forget(id);
         return Err(ApiError::new(503, format!("The island is not available: {error}")));

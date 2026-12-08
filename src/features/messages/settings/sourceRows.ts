@@ -12,6 +12,7 @@ const WINDOWS_IM_CAPABILITY: Record<ImSourceId, SourceCapability> = {
   feishu: "full",
   dingtalk: "mentions",
   wecom: "remind",
+  line: "remind",
 };
 
 export type SourceTone = "off" | "ok" | "busy" | "warn" | "problem";

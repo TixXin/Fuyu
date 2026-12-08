@@ -53,9 +53,12 @@ fn sessions(roots: &ScanRoots, now: i64, window_ms: i64) -> Vec<AgentSessionSumm
 }
 
 pub(super) fn home(home_dir: &Path) -> PathBuf {
-    std::env::var_os(HOME_ENV)
-        .map(PathBuf::from)
-        .filter(|dir| dir.is_absolute())
+    super::config_dirs::override_for(PROVIDER)
+        .or_else(|| {
+            std::env::var_os(HOME_ENV)
+                .map(PathBuf::from)
+                .filter(|dir| dir.is_absolute())
+        })
         .unwrap_or_else(|| home_dir.join(HOME_DIR))
 }
 

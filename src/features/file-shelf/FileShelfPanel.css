@@ -7,6 +7,15 @@
   overflow-wrap: anywhere;
 }
 
+.shelf-page__notice {
+  flex: none;
+  margin: 0;
+  color: var(--warning-text, #f5b942);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .shelf-item__icon--folder { color: #f2c94c; }
 .shelf-item__icon--image { color: #c792ea; }
 .shelf-item__icon--video { color: #ff8a65; }
@@ -33,6 +42,7 @@
 .shelf-selection-bar {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 4px 4px 4px 10px;
@@ -44,6 +54,7 @@
 .shelf-selection-bar span {
   flex: 1;
   min-width: 0;
+  white-space: nowrap;
 }
 
 .shelf-selection-bar button {
@@ -52,17 +63,23 @@
   align-items: center;
   gap: 4px;
   height: 24px;
-  padding: 0 10px;
+  padding: 0 9px;
   color: var(--text-1);
   font: inherit;
+  white-space: nowrap;
   background: rgba(var(--list-ink), 0.08);
   border: 0;
   border-radius: var(--radius-pill);
   cursor: pointer;
 }
 
-.shelf-selection-bar button:hover {
+.shelf-selection-bar button:hover:not(:disabled) {
   background: rgba(var(--list-ink), 0.14);
+}
+
+.shelf-selection-bar button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .shelf-selection-bar button:focus-visible {

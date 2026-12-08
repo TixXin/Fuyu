@@ -28,9 +28,12 @@ export function useBackgroundUpdateCheck(onOpen: () => void) {
       timer = window.setTimeout(() => {
         if (deadline > Date.now()) { arm(); return; }
         running = true;
-        void checkInBackground().then(async (checked) => {
-          if (checked && !stopped) await notifyAvailableUpdate(text.notificationTitle, text.notificationBody);
-        }).finally(() => { running = false; arm(); });
+        void checkInBackground()
+          .then(async (checked) => {
+            if (checked && !stopped) await notifyAvailableUpdate(text.notificationTitle, text.notificationBody);
+          })
+          .catch((error: unknown) => console.error("Failed to check for updates in the background", error))
+          .finally(() => { running = false; arm(); });
       }, Math.max(0, Math.min(deadline - Date.now(), 60_000)));
     };
     const unsubscribe = subscribeToUpdate(arm);

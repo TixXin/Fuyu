@@ -10,6 +10,7 @@ mod context_window;
 mod codex;
 mod codex_hooks;
 mod codex_threads;
+pub(crate) mod config_dirs;
 mod editor_extension;
 mod editor_terminal;
 mod external;
@@ -87,6 +88,8 @@ mod kimi_hooks;
 mod mimo;
 mod pi;
 mod cursor;
+mod doubao;
+mod hermes;
 mod third_party;
 pub(crate) mod per_agent_hooks;
 mod uninstall;
@@ -183,6 +186,14 @@ pub(super) fn may_change_hook_files() -> bool {
     crate::dev_lane::lane().is_none()
 }
 
+pub(super) fn may_auto_change_hooks_for(lane: Option<u32>, source: crate::home_dir::Source) -> bool {
+    lane.is_none() && crate::home_dir::allows_auto_hooks(source)
+}
+
+pub(super) fn may_auto_change_hooks() -> bool {
+    may_auto_change_hooks_for(crate::dev_lane::lane(), crate::home_dir::source())
+}
+
 pub(super) fn own_dir(app_dir: &Path) -> std::path::PathBuf {
     match crate::home_dir::current().filter(|_| !may_change_hook_files()) {
         Some(home) => home.to_path_buf(),
@@ -191,9 +202,17 @@ pub(super) fn own_dir(app_dir: &Path) -> std::path::PathBuf {
 }
 
 fn read_agent_status(app: AppHandle) -> Result<AgentStatusSnapshot, String> {
+    read_agent_status_inner(app, true)
+}
+
+pub(super) fn read_agent_status_for_watch(app: AppHandle) -> Result<AgentStatusSnapshot, String> {
+    read_agent_status_inner(app, false)
+}
+
+fn read_agent_status_inner(app: AppHandle, ensure_dir: bool) -> Result<AgentStatusSnapshot, String> {
     let app_dir = crate::home_dir::agent_home(app.path())
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
-    if may_change_hook_files() {
+    if ensure_dir && may_change_hook_files() {
         fs::create_dir_all(&app_dir)
             .map_err(|error| format!("Failed to create app data directory: {error}"))?;
     }
@@ -277,7 +296,7 @@ pub(crate) const PLUGIN_ID: &str = "agents";
 
 pub fn init() {
     background::register();
-    if may_change_hook_files() {
+    if may_auto_change_hooks() {
         std::thread::spawn(|| {
             if let (Some(app_dir), Ok(home_dir)) = (
                 crate::home_dir::current().map(Path::to_path_buf).or_else(crate::home_dir::real_home),
@@ -378,23 +397,20 @@ fn remove_legacy_hook_scripts(app_dir: &Path) {
     }
 }
 
-pub(crate) fn reinstall_hooks_after_rename(app: &AppHandle) -> Result<bool, String> {
-    if !may_change_hook_files() {
+pub(super) fn reinstall_local_hooks_in(app_dir: &Path, home_dir: &Path, allow_auto: bool) -> Result<bool, String> {
+    if !allow_auto {
         return Ok(false);
     }
-    let app_dir = crate::home_dir::fuyu_home(app.path())
-        .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
-    let state = read_agent_hooks_state(&app_dir)?;
+    let state = read_agent_hooks_state_in(app_dir, home_dir);
     let installed = |id: &str| state.agents.get(id).is_some_and(|hooks| hooks.is_installed());
     if !state.agents.keys().any(|id| installed(id)) {
         return Ok(false);
     }
-    install_agent_hook_scripts(&app_dir)?;
+    install_agent_hook_scripts(app_dir)?;
     let running_script_path = app_dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
     let status_script_path = app_dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
-    let home_dir = windows_home_dir()?;
     let env = HookEnv {
-        home_dir: &home_dir,
+        home_dir,
         running_script: &running_script_path,
         status_script: &status_script_path,
     };
@@ -403,12 +419,25 @@ pub(crate) fn reinstall_hooks_after_rename(app: &AppHandle) -> Result<bool, Stri
             (hooks.install)(&env)?;
         }
     }
+    remove_legacy_hook_scripts(app_dir);
+    Ok(true)
+}
+
+pub(crate) fn reinstall_hooks_after_rename(app: &AppHandle) -> Result<bool, String> {
+    if !may_auto_change_hooks() {
+        return Ok(false);
+    }
+    let app_dir = crate::home_dir::fuyu_home(app.path())
+        .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
+    let home_dir = windows_home_dir()?;
+    if !reinstall_local_hooks_in(&app_dir, &home_dir, true)? {
+        return Ok(false);
+    }
     for remote in remote_setup::install_hooks(&app_dir) {
         if let Some(error) = remote.error {
             eprintln!("could not reinstall the hooks on {}: {error}", remote.host);
         }
     }
-    remove_legacy_hook_scripts(&app_dir);
     Ok(true)
 }
 
@@ -615,11 +644,15 @@ pub async fn get_agent_hooks_state(app: AppHandle) -> Result<AgentHooksState, St
 
 fn read_agent_hooks_state(app_dir: &Path) -> Result<AgentHooksState, String> {
     let home_dir = windows_home_dir()?;
+    Ok(read_agent_hooks_state_in(app_dir, &home_dir))
+}
+
+fn read_agent_hooks_state_in(app_dir: &Path, home_dir: &Path) -> AgentHooksState {
     let read = |path: &Path| fs::read_to_string(path).ok();
     let running_script_path = app_dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
     let status_script_path = app_dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
     let env = HookEnv {
-        home_dir: &home_dir,
+        home_dir,
         running_script: &running_script_path,
         status_script: &status_script_path,
     };
@@ -644,10 +677,10 @@ fn read_agent_hooks_state(app_dir: &Path) -> Result<AgentHooksState, String> {
         hooks_installed,
     );
 
-    Ok(AgentHooksState {
+    AgentHooksState {
         agents,
         scripts_outdated,
-    })
+    }
 }
 
 #[cfg(windows)]
@@ -753,15 +786,12 @@ macro_rules! tauri_commands {
             crate::agent_status::git_state::open_agent_session_pr,
             crate::agent_status::reply_marker::get_reply_marker_state,
             crate::agent_status::reply_marker::set_reply_marker,
-            crate::agent_status::sound_packs::list_sound_packs,
-            crate::agent_status::sound_packs::import_sound_pack,
-            crate::agent_status::sound_packs::remove_sound_pack,
-            crate::agent_status::sound_packs::read_sound_pack_file,
+            crate::agent_status::sound_packs::list_sound_packs, crate::agent_status::sound_packs::import_sound_pack,
+            crate::agent_status::sound_packs::remove_sound_pack, crate::agent_status::sound_packs::read_sound_pack_file,
             crate::agent_status::sound_packs::open_sound_pack_folder,
             crate::agent_status::approval_hotkeys::set_agent_approval_hotkeys,
-            crate::agent_status::mcp_config::get_mcp_setup,
-            crate::agent_status::mcp_config::install_mcp_client,
-            crate::agent_status::mcp_config::uninstall_mcp_client,
+            crate::agent_status::mcp_config::get_mcp_setup, crate::agent_status::mcp_config::install_mcp_client, crate::agent_status::mcp_config::uninstall_mcp_client,
+            crate::agent_status::config_dirs::get_agent_config_dirs, crate::agent_status::config_dirs::set_agent_config_dir, crate::agent_status::config_dirs::reset_agent_config_dirs,
         ] $($rest)*)
     };
 }

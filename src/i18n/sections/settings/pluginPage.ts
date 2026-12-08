@@ -35,7 +35,7 @@ export type SettingsPluginPageText = {
   loading: string;
   footnote: { before: string; link: string; after: string };
   empty: { title: string; body: string; popular: string; install: string };
-  badges: { unreviewed: string; setup: string; restricted: string };
+  badges: { unreviewed: string; unverified: string; signed: string; setup: string; restricted: string };
   setup: {
     note: (hint: string | null) => string;
     go: string;
@@ -133,6 +133,17 @@ export type SettingsPluginPageText = {
     runtimeDiskFailed: string;
     runtimeDiskFailedBody: string;
     runtimeOtherFailedBody: string;
+    runtimeOffline: {
+      importButton: string;
+      importing: string;
+      pickerTitle: string;
+      intro: string;
+      fileLabel: string;
+      urlsLabel: string;
+      sha256Label: string;
+      copy: string;
+      copied: string;
+    };
     retry: string;
     safe: string;
     safeFailures: (count: number) => string;
@@ -202,7 +213,13 @@ export type SettingsPluginPageText = {
     tabs: Record<PluginPageDetailTab, string>;
     diagnosis: SettingsPluginDiagnosisText;
     close: string;
-    facts: { version: string; marketVersion: string; source: string; publisher: string; state: string; id: string };
+    facts: { version: string; marketVersion: string; source: string; signature: string; publisher: string; state: string; id: string };
+    signature: {
+      verifiedMarket: (keyId: string | null) => string;
+      verifiedAuthor: (keyId: string | null) => string;
+      unverifiedMissing: string;
+      unverifiedMismatch: string;
+    };
     where: string;
     openOnIsland: string;
     newerThanMarket: (local: string, market: string) => string;
@@ -357,7 +374,7 @@ export const zhCN: SettingsPluginPageText = {
     popular: "大家都在装",
     install: "安装",
   },
-  badges: { unreviewed: "未经审核", setup: "待设置", restricted: "受限运行" },
+  badges: { unreviewed: "未经审核", unverified: "未验证", signed: "已验签", setup: "待设置", restricted: "受限运行" },
   setup: {
     note: (hint) => (hint ? `还差一步：${hint}` : "还差一步：设置好才能用"),
     go: "去设置",
@@ -481,6 +498,17 @@ export const zhCN: SettingsPluginPageText = {
     runtimeDiskFailed: "插件运行环境没能存进数据文件夹",
     runtimeDiskFailedBody: "常见原因是杀毒软件正在扫描刚下载的文件，或拦下了写入。稍等一会儿点「重试」；一直不行就把浮屿的数据文件夹（默认是用户目录下的 .fuyu）加进安全软件的信任列表。不需要用管理员身份运行浮屿。",
     runtimeOtherFailedBody: "也可以自己安装 Node.js 22.15 或更新的版本，装好后点「重试」。",
+    runtimeOffline: {
+      importButton: "从文件导入…",
+      importing: "正在校验并导入…",
+      pickerTitle: "选择官方 Node.js 压缩包",
+      intro: "没联网？在有网的电脑上下载下面这个官方压缩包，拷过来后点「从文件导入…」：",
+      fileLabel: "文件名",
+      urlsLabel: "下载地址",
+      sha256Label: "SHA-256",
+      copy: "复制",
+      copied: "已复制",
+    },
     retry: "重试",
     safe: "安全模式：你装的插件这次没有启动",
     safeFailures: (count) => `插件连续 ${count} 次没能正常跑满 1 分钟，浮屿这次先不启动你装的插件。安全模式下正常运行 1 分钟后，下次启动就恢复。`,
@@ -550,7 +578,13 @@ export const zhCN: SettingsPluginPageText = {
     tabs: { overview: "概览", settings: "设置", commands: "命令与快捷键", activity: "运行情况", diagnosis: "诊断" },
     diagnosis: zhDiagnosis,
     close: "关闭",
-    facts: { version: "版本", marketVersion: "市场上", source: "来源", publisher: "发布者", state: "状态", id: "标识" },
+    facts: { version: "版本", marketVersion: "市场上", source: "来源", signature: "签名", publisher: "发布者", state: "状态", id: "标识" },
+    signature: {
+      verifiedMarket: (keyId) => (keyId ? `浮屿签名 · ${keyId}` : "浮屿签名"),
+      verifiedAuthor: (keyId) => (keyId ? `作者签名 · ${keyId}` : "作者签名"),
+      unverifiedMissing: "未验证（无签名）",
+      unverifiedMismatch: "未验证（签名不匹配）",
+    },
     where: "出现在",
     openOnIsland: "在岛上打开",
     newerThanMarket: (local, market) => `这个版本是从文件装的，比市场上的 v${market} 新。文件没经过市场核对，所以名字旁边没有官方对勾。市场上出了比 v${local} 更新的版本时，插件页这一行会提示你更新。`,
@@ -705,7 +739,7 @@ export const en: SettingsPluginPageText = {
     popular: "Popular",
     install: "Install",
   },
-  badges: { unreviewed: "Unreviewed", setup: "Needs setup", restricted: "Restricted" },
+  badges: { unreviewed: "Unreviewed", unverified: "Unverified", signed: "Signed", setup: "Needs setup", restricted: "Restricted" },
   setup: {
     note: (hint) => (hint ? `One more step: ${hint}` : "One more step: it needs setting up before it works"),
     go: "Set up",
@@ -829,6 +863,17 @@ export const en: SettingsPluginPageText = {
     runtimeDiskFailed: "Couldn't save the plugin runtime to the data folder",
     runtimeDiskFailedBody: "Usually an antivirus is still scanning the downloaded file or blocked the write. Wait a moment and retry; if it keeps failing, add Fuyu's data folder (.fuyu in your user folder by default) to your security software's trusted list. There's no need to run Fuyu as administrator.",
     runtimeOtherFailedBody: "You can also install Node.js 22.15 or newer yourself, then retry.",
+    runtimeOffline: {
+      importButton: "Import from file…",
+      importing: "Verifying and importing…",
+      pickerTitle: "Select official Node.js archive",
+      intro: "Offline? Download this official archive on a computer with internet, copy it over, and click “Import from file…”:",
+      fileLabel: "File name",
+      urlsLabel: "Download URLs",
+      sha256Label: "SHA-256",
+      copy: "Copy",
+      copied: "Copied",
+    },
     retry: "Retry",
     safe: "Safe mode: your plugins didn't start this time",
     safeFailures: (count) => `Plugins failed to run for a full minute ${count} times in a row, so Fuyu didn't start your plugins this time. After a minute of normal running in safe mode, the next launch is back to normal.`,
@@ -898,7 +943,13 @@ export const en: SettingsPluginPageText = {
     tabs: { overview: "Overview", settings: "Settings", commands: "Commands & shortcuts", activity: "Activity", diagnosis: "Diagnosis" },
     diagnosis: enDiagnosis,
     close: "Close",
-    facts: { version: "Version", marketVersion: "In the market", source: "Source", publisher: "Publisher", state: "State", id: "ID" },
+    facts: { version: "Version", marketVersion: "In the market", source: "Source", signature: "Signature", publisher: "Publisher", state: "State", id: "ID" },
+    signature: {
+      verifiedMarket: (keyId) => (keyId ? `Fuyu key · ${keyId}` : "Fuyu key"),
+      verifiedAuthor: (keyId) => (keyId ? `Author key · ${keyId}` : "Author key"),
+      unverifiedMissing: "Unverified (unsigned)",
+      unverifiedMismatch: "Unverified (signature mismatch)",
+    },
     where: "Shows up in",
     openOnIsland: "Open on the island",
     newerThanMarket: (local, market) => `This version was installed from a file and is newer than v${market} in the market. Files aren't checked by the market, so there is no official check mark. When the market has something newer than v${local}, this plugin's row will offer the update.`,

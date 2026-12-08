@@ -1,4 +1,5 @@
 import type { CalendarEvent } from "./api";
+import { eventCalendars, mergeDuplicateEvents } from "./dedup.ts";
 import {
   DEFAULT_CALENDAR_PREFS,
   withCalendarEventPrefs,
@@ -31,6 +32,7 @@ export type UpcomingOptions = {
   bannerMinutes?: CalendarBannerMinutes;
   hiddenCalendars?: readonly string[];
   noCountdownCalendars?: readonly string[];
+  mergeDuplicateEvents?: boolean;
 };
 
 export type DueMeetingBanner = {
@@ -49,6 +51,11 @@ export type MeetingBannerPayload = {
 };
 
 export const STARTED_HOLD_MS = 5 * 60_000;
+export const BANNER_MIN_SHOW_MS = 60_000;
+
+export function meetingBannerUntil(event: Pick<CalendarEvent, "startMs" | "endMs">, triggeredAt: number): number {
+  return Math.min(event.endMs, Math.max(triggeredAt + BANNER_MIN_SHOW_MS, event.startMs + STARTED_HOLD_MS));
+}
 
 export function holdEndMs(event: Pick<CalendarEvent, "startMs" | "endMs">, holdMinutes: CalendarHoldMinutes = DEFAULT_CALENDAR_PREFS.holdMinutes): number {
   if (holdMinutes === 0) return event.startMs;
@@ -57,30 +64,40 @@ export function holdEndMs(event: Pick<CalendarEvent, "startMs" | "endMs">, holdM
 }
 
 function isCalendarExcluded(
-  calendarName: string,
+  event: Pick<CalendarEvent, "calendar" | "calendars">,
   hiddenCalendars: readonly string[] | undefined,
   noCountdownCalendars: readonly string[] | undefined,
 ): boolean {
-  const key = calendarName.trim();
-  if (!key) return false;
-  if (hiddenCalendars && hiddenCalendars.includes(key)) return true;
-  if (noCountdownCalendars && noCountdownCalendars.includes(key)) return true;
-  return false;
+  const sources = eventCalendars(event);
+  if (sources.length === 0) return false;
+  const hidden = hiddenCalendars && hiddenCalendars.length > 0 ? new Set(hiddenCalendars.map((name) => name.trim()).filter(Boolean)) : null;
+  const blocked = noCountdownCalendars && noCountdownCalendars.length > 0 ? new Set(noCountdownCalendars.map((name) => name.trim()).filter(Boolean)) : null;
+  if (!hidden && !blocked) return false;
+  return sources.every((key) => Boolean(hidden?.has(key) || blocked?.has(key)));
 }
 
-function resolveCandidate(
-  event: CalendarEvent,
+function resolveCandidates(
+  events: readonly CalendarEvent[],
   hideDeclined: boolean,
   ignoreFree: boolean,
   customDomain: string,
   hiddenCalendars?: readonly string[],
   noCountdownCalendars?: readonly string[],
-): CalendarEvent | null {
-  if (event.allDay || event.endMs <= event.startMs) return null;
-  if (hideDeclined && event.declined === true) return null;
-  if (ignoreFree && event.free === true) return null;
-  if (isCalendarExcluded(event.calendar, hiddenCalendars, noCountdownCalendars)) return null;
-  return customDomain ? withCalendarEventPrefs(event, customDomain) : event;
+  mergeDuplicates = DEFAULT_CALENDAR_PREFS.mergeDuplicateEvents,
+): CalendarEvent[] {
+  const filtered: CalendarEvent[] = [];
+  for (const raw of events) {
+    if (raw.allDay || raw.endMs <= raw.startMs) continue;
+    if (hideDeclined && raw.declined === true) continue;
+    if (isCalendarExcluded(raw, hiddenCalendars, undefined)) continue;
+    filtered.push(customDomain ? withCalendarEventPrefs(raw, customDomain) : raw);
+  }
+  const merged = mergeDuplicates ? mergeDuplicateEvents(filtered) : filtered;
+  return merged.filter((event) => {
+    if (ignoreFree && event.free === true) return false;
+    if (isCalendarExcluded(event, hiddenCalendars, noCountdownCalendars)) return false;
+    return true;
+  });
 }
 
 export function upcomingMeeting(
@@ -95,11 +112,10 @@ export function upcomingMeeting(
   const hideDeclined = options.hideDeclined ?? DEFAULT_CALENDAR_PREFS.hideDeclined;
   const ignoreFree = options.ignoreFreeInCountdown ?? DEFAULT_CALENDAR_PREFS.ignoreFreeInCountdown;
   const customDomain = options.customMeetingDomain ?? DEFAULT_CALENDAR_PREFS.customMeetingDomain;
+  const mergeDuplicates = options.mergeDuplicateEvents ?? DEFAULT_CALENDAR_PREFS.mergeDuplicateEvents;
   const window = remindMinutes * 60_000;
   const candidates: CalendarEvent[] = [];
-  for (const raw of events) {
-    const event = resolveCandidate(raw, hideDeclined, ignoreFree, customDomain, options.hiddenCalendars, options.noCountdownCalendars);
-    if (!event) continue;
+  for (const event of resolveCandidates(events, hideDeclined, ignoreFree, customDomain, options.hiddenCalendars, options.noCountdownCalendars, mergeDuplicates)) {
     if (countdownScope === "meetingsOnly" && !event.meetingLink) continue;
     if (event.startMs - now <= window && now < holdEndMs(event, holdMinutes)) {
       candidates.push(event);
@@ -135,13 +151,12 @@ export function nextChangeAt(
   const hideDeclined = options.hideDeclined ?? DEFAULT_CALENDAR_PREFS.hideDeclined;
   const ignoreFree = options.ignoreFreeInCountdown ?? DEFAULT_CALENDAR_PREFS.ignoreFreeInCountdown;
   const customDomain = options.customMeetingDomain ?? DEFAULT_CALENDAR_PREFS.customMeetingDomain;
+  const mergeDuplicates = options.mergeDuplicateEvents ?? DEFAULT_CALENDAR_PREFS.mergeDuplicateEvents;
   const bannerMinutes = options.bannerMinutes ?? DEFAULT_CALENDAR_PREFS.bannerMinutes;
   const window = remindMinutes * 60_000;
   const bannerLead = bannerMinutes * 60_000;
   const times: number[] = [];
-  for (const raw of events) {
-    const event = resolveCandidate(raw, hideDeclined, ignoreFree, customDomain, options.hiddenCalendars, options.noCountdownCalendars);
-    if (!event) continue;
+  for (const event of resolveCandidates(events, hideDeclined, ignoreFree, customDomain, options.hiddenCalendars, options.noCountdownCalendars, mergeDuplicates)) {
     if (remindMinutes > 0 && (countdownScope !== "meetingsOnly" || Boolean(event.meetingLink))) {
       times.push(event.startMs - window, event.startMs, holdEndMs(event, holdMinutes), event.endMs);
     }
@@ -169,7 +184,7 @@ export function meetingBannerId(event: Pick<CalendarEvent, "uid" | "startMs">): 
 export function dueMeetingBanner(
   events: readonly CalendarEvent[],
   now: number,
-  options: Pick<UpcomingOptions, "bannerEnabled" | "bannerMinutes" | "hideDeclined" | "ignoreFreeInCountdown" | "customMeetingDomain" | "hiddenCalendars" | "noCountdownCalendars">,
+  options: Pick<UpcomingOptions, "bannerEnabled" | "bannerMinutes" | "hideDeclined" | "ignoreFreeInCountdown" | "customMeetingDomain" | "hiddenCalendars" | "noCountdownCalendars" | "mergeDuplicateEvents">,
   reminded: ReadonlySet<string>,
 ): DueMeetingBanner | null {
   if (options.bannerEnabled === false) return null;
@@ -177,11 +192,10 @@ export function dueMeetingBanner(
   const hideDeclined = options.hideDeclined ?? DEFAULT_CALENDAR_PREFS.hideDeclined;
   const ignoreFree = options.ignoreFreeInCountdown ?? DEFAULT_CALENDAR_PREFS.ignoreFreeInCountdown;
   const customDomain = options.customMeetingDomain ?? DEFAULT_CALENDAR_PREFS.customMeetingDomain;
+  const mergeDuplicates = options.mergeDuplicateEvents ?? DEFAULT_CALENDAR_PREFS.mergeDuplicateEvents;
   const lead = bannerMinutes * 60_000;
   const due: CalendarEvent[] = [];
-  for (const raw of events) {
-    const event = resolveCandidate(raw, hideDeclined, ignoreFree, customDomain, options.hiddenCalendars, options.noCountdownCalendars);
-    if (!event) continue;
+  for (const event of resolveCandidates(events, hideDeclined, ignoreFree, customDomain, options.hiddenCalendars, options.noCountdownCalendars, mergeDuplicates)) {
     const id = meetingBannerId(event);
     if (reminded.has(id)) continue;
     const latest = Math.min(event.endMs, event.startMs + STARTED_HOLD_MS);

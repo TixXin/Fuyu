@@ -93,7 +93,7 @@
 }
 
 .fuyu-todo-digest__note.is-warn {
-  color: var(--fuyu-plugin-warning, #d97706);
+  color: var(--fuyu-plugin-warning);
 }
 
 .fuyu-todo-digest__row,
@@ -158,7 +158,6 @@
   background: var(--fuyu-plugin-surface);
   color: var(--fuyu-plugin-text);
   font: inherit;
-  color-scheme: light dark;
 }
 
 .fuyu-todo-digest__time:focus {

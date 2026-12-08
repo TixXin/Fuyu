@@ -47,7 +47,7 @@
   - 翻译已迁为第 3 版内置插件 `translation`（[/src/features/builtins.json](/src/features/builtins.json#L10)），关闭整个翻译插件时会注销全部后台热键（[/src-tauri/src/translation/background.rs](/src-tauri/src/translation/background.rs#L23-L56)）。
   - 但只要开启翻译功能，两个全局快捷键——「打开快捷翻译」（默认 `Ctrl+Shift+F`）和「翻译选中文字」（默认 `Ctrl+Alt+T`）——**全部强制注册，无法单独关闭其中某一个，也无法全部关掉只靠岛内顶栏图标点开翻译**：
     1. 前端 [/src/features/translation/TranslationShortcutRows.tsx](/src/features/translation/TranslationShortcutRows.tsx#L69-L96) 只有「恢复默认」和「录制」，没有开关也没有清除按钮；
-    2. 前端存储 [/src/features/translation/storage.ts](/src/features/translation/storage.ts#L54-L56) 对空字符串强制回退默认值；
+    2. 前端存储 [/src/lib/ai-services/storage.ts](/src/lib/ai-services/storage.ts#L74-L79)（原 `src/features/translation/storage.ts`）对空字符串强制回退默认值；
     3. 后端 [/src-tauri/src/translation/mod.rs](/src-tauri/src/translation/mod.rs#L267-L297) 的 `set_translation_shortcut` 与 `set_translation_selection_shortcut` 对空字符串直接报错 `shortcut.invalid`（尽管底层 `change_hotkey(None)` 已经支持传 `None` 注销热键，见 [/src-tauri/src/translation/hotkey.rs](/src-tauri/src/translation/hotkey.rs#L122-L128)）。
 
 ### 开源项目做法对比
@@ -130,7 +130,7 @@
 - **浮屿现状**：
   - 内置仅支持 7 个 OpenAI 兼容大模型接口（硅基流动、DeepSeek、火山方舟、通义千问、Kimi、OpenAI、自定义），**全部强制在系统凭据库校验 API Key**（[/src-tauri/src/translation/request.rs](/src-tauri/src/translation/request.rs#L18-L33)，甚至本地免密钥的 Ollama 走 `custom` 也会被 `translation.noKey` 拦住），且只有整段互译提示词，没有音标、词性、多义项的词典视图。
   - 新用户装好浮屿想随手查个英文单词，必须先去云厂商注册账号、实名认证、建 API Key、填模型名——门槛对低频查词用户确实太高。
-  - **关键进展**：2026-11-17 刚完成的 `E36.4.2`（[/src/features/translation/host/engines.mjs](/src/features/translation/host/engines.mjs#L39-L93)）已经开放了 `ctx.translatorEngines.register(spec)`，支持注册 `hasSecret: true` 的免配密钥翻译引擎并直接出现在翻译设置下拉框中。
+  - **关键进展**：2026-11-17 刚完成的 `E36.4.2`（[/src/utils/aiEngines.mjs](/src/utils/aiEngines.mjs#L39-L93)，原 `src/features/translation/host/engines.mjs`）已经开放了 `ctx.translatorEngines.register(spec)`，支持注册 `hasSecret: true` 的免配密钥翻译引擎并直接出现在翻译设置下拉框中。
 
 ### 开源翻译项目全景调研
 

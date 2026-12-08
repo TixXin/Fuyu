@@ -14,7 +14,11 @@ export function dueReminderCovers(scope: TodoDueReminderScope, priority: Schedul
   return priority === "high";
 }
 
-export function pickDueReminders(due: readonly ScheduledTodo[], seen: Set<string>, scope: TodoDueReminderScope = "high"): ScheduledTodo[] {
+export function pickDueReminders(
+  due: readonly ScheduledTodo[],
+  seen: { has(key: string): boolean; add(key: string): unknown },
+  scope: TodoDueReminderScope = "high",
+): ScheduledTodo[] {
   const picked: ScheduledTodo[] = [];
   for (const todo of due) {
     const id = dueReminderId(todo);

@@ -18,8 +18,8 @@ export type NotebookText = {
 
 export const zhCN: NotebookText = {
   sectionLabel: "任务清单",
-  addTaskHint: "Add a task, press Enter to save",
-  dailyNoteLabel: "Daily note",
+  addTaskHint: "添加任务，按回车保存",
+  dailyNoteLabel: "每日笔记",
   dataNotice: {
     migrationFailed: "待办数据迁移失败，已继续使用原数据。下次启动会再试。",
     reimported: "检测到旧版本修改过待办，已按旧版本的数据重新导入，之前的数据已备份在应用数据目录。",
@@ -32,8 +32,8 @@ export const zhCN: NotebookText = {
   previousMonth: "上个月",
   nextMonth: "下个月",
   pastDay: "已经过去，不能选",
-  noScheduled: "Nothing scheduled for later",
-  deleteScheduled: (title) => `Delete scheduled task: ${title}`,
+  noScheduled: "暂无后续安排",
+  deleteScheduled: (title) => `删除已安排待办：${title}`,
   confirmDeleteScheduled: (title) => `确认删除已安排待办：${title}`,
 };
 

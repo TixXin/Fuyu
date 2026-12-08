@@ -1,6 +1,6 @@
 use super::availability::{volume_root, Presence};
 use super::store::*;
-use super::FileShelfItem;
+use super::{classify_action_paths, FileShelfItem, ResolvedPaths};
 
 fn item(id: &str, path: &str) -> FileShelfItem {
     FileShelfItem {
@@ -109,8 +109,33 @@ fn volume_roots_cover_drive_letters_and_shares() {
     assert_eq!(volume_root(r"C:\Users\Me\a.txt").as_deref(), Some(r"c:\"));
     assert_eq!(volume_root("d:/x/y").as_deref(), Some(r"d:\"));
     assert_eq!(volume_root(r"\\NAS\Files\docs\a.txt").as_deref(), Some(r"\\nas\files\"));
+    assert_eq!(volume_root("/Volumes/External/docs/a.pdf").as_deref(), Some("/Volumes/External"));
+    assert_eq!(volume_root("/Volumes/"), None);
+    assert_eq!(volume_root("/Users/me/a.txt"), None);
     assert_eq!(volume_root(r"\\nas"), None);
     assert_eq!(volume_root("relative.txt"), None);
+}
+
+#[test]
+fn action_path_classification_reports_missing_and_unreachable_cleanly() {
+    assert_eq!(classify_action_paths(&[], |_| Presence::Present), ResolvedPaths::Missing);
+    let paths = vec!["/Volumes/Disk/a.pdf".to_string(), "/tmp/gone.txt".to_string()];
+    assert_eq!(
+        classify_action_paths(&paths, |path| {
+            if path.starts_with("/Volumes/") { Presence::Unreachable } else { Presence::Missing }
+        }),
+        ResolvedPaths::Unreachable
+    );
+    assert_eq!(
+        classify_action_paths(&["/tmp/gone.txt".to_string()], |_| Presence::Missing),
+        ResolvedPaths::Missing
+    );
+    assert_eq!(
+        classify_action_paths(&paths, |path| {
+            if path.starts_with("/Volumes/") { Presence::Present } else { Presence::Missing }
+        }),
+        ResolvedPaths::Ready(vec!["/Volumes/Disk/a.pdf".to_string()])
+    );
 }
 
 #[test]
@@ -185,4 +210,187 @@ fn the_file_shelf_has_no_background_in_rust() {
     let catalog = crate::plugin_kernel::builtins::catalog();
     let shelf = catalog.iter().find(|plugin| plugin.id == super::PLUGIN_ID).expect("file-shelf is a built-in plugin");
     assert_eq!(shelf.background.as_deref(), Some(&[][..]));
+}
+
+#[test]
+fn drag_path_validation_requires_existing_absolute_paths_within_limit() {
+    assert!(super::validate_drag_paths(&[]).is_err());
+    let too_many: Vec<String> = (0..=super::MAX_PATHS).map(|n| format!("C:\\f{n}.txt")).collect();
+    assert!(super::validate_drag_paths(&too_many).is_err());
+    assert!(super::validate_drag_paths(&["relative.txt".to_string()]).is_err());
+    let dir = std::env::temp_dir().join(format!("fuyu-shelf-drag-test-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("sample.txt");
+    std::fs::write(&file, "ok").expect("write temp file");
+    let valid = super::validate_drag_paths(&[file.to_string_lossy().into_owned()]).expect("existing file passes");
+    assert_eq!(valid.len(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn target_image_format_and_quality_normalize_inputs() {
+    use super::convert::{is_convertible_image, normalize_jpeg_quality, TargetImageFormat};
+    use std::path::Path;
+
+    assert_eq!(TargetImageFormat::parse("PNG"), Ok(TargetImageFormat::Png));
+    assert_eq!(TargetImageFormat::parse("jpeg"), Ok(TargetImageFormat::Jpg));
+    assert_eq!(TargetImageFormat::parse("jpg"), Ok(TargetImageFormat::Jpg));
+    assert_eq!(TargetImageFormat::parse(" WebP "), Ok(TargetImageFormat::Webp));
+    assert!(TargetImageFormat::parse("tiff").is_err());
+
+    assert_eq!(normalize_jpeg_quality(None), 85);
+    assert_eq!(normalize_jpeg_quality(Some(0)), 1);
+    assert_eq!(normalize_jpeg_quality(Some(250)), 100);
+    assert_eq!(normalize_jpeg_quality(Some(72)), 72);
+
+    assert!(is_convertible_image(Path::new("photo.PNG")));
+    assert!(is_convertible_image(Path::new("anim.gif")));
+    assert!(is_convertible_image(Path::new("shot.webp")));
+    assert!(!is_convertible_image(Path::new("vector.svg")));
+    assert!(!is_convertible_image(Path::new("doc.pdf")));
+}
+
+#[test]
+fn rgba_on_white_blends_transparent_pixels_cleanly() {
+    use super::convert::composite_rgba_on_white;
+
+    let rgba = [
+        0, 0, 0, 0,
+        20, 40, 60, 255,
+        0, 0, 0, 128,
+    ];
+    let rgb = composite_rgba_on_white(&rgba);
+    assert_eq!(rgb[0..3], [255, 255, 255]);
+    assert_eq!(rgb[3..6], [20, 40, 60]);
+    assert_eq!(rgb[6..9], [127, 127, 127]);
+}
+
+#[test]
+fn unique_file_and_zip_entry_names_avoid_collisions() {
+    use super::convert::{create_unique_file, default_zip_stem, unique_zip_entry_name};
+    use std::collections::HashSet;
+
+    let dir = std::env::temp_dir().join(format!("fuyu-shelf-unique-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+
+    let (first, _) = create_unique_file(&dir, "shot", "png").expect("first unique file");
+    let (second, _) = create_unique_file(&dir, "shot", "png").expect("second unique file");
+    assert_eq!(first.file_name().and_then(|n| n.to_str()), Some("shot.png"));
+    assert_eq!(second.file_name().and_then(|n| n.to_str()), Some("shot (1).png"));
+
+    let dotted_dir = dir.join("release.v1");
+    std::fs::create_dir_all(&dotted_dir).expect("create dotted dir");
+    assert_eq!(default_zip_stem(std::slice::from_ref(&first)), "shot");
+    assert_eq!(default_zip_stem(&[dotted_dir]), "release.v1");
+    assert_eq!(default_zip_stem(&[first, second]), "archive");
+
+    let mut used = HashSet::new();
+    assert_eq!(unique_zip_entry_name("Note.txt", false, &mut used), "Note.txt");
+    assert_eq!(unique_zip_entry_name("note.txt", false, &mut used), "note (1).txt");
+    assert_eq!(unique_zip_entry_name("docs", true, &mut used), "docs");
+    assert_eq!(unique_zip_entry_name("DOCS", true, &mut used), "DOCS (1)");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn convert_image_file_roundtrips_png_to_jpg_and_webp_without_clobbering() {
+    use super::convert::{convert_image_file, TargetImageFormat};
+
+    let dir = std::env::temp_dir().join(format!("fuyu-shelf-convert-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+
+    let src = dir.join("badge.png");
+    let mut img = image::RgbaImage::new(4, 4);
+    for (x, y, pixel) in img.enumerate_pixels_mut() {
+        *pixel = if x < 2 && y < 2 {
+            image::Rgba([0, 0, 0, 0])
+        } else {
+            image::Rgba([30, 120, 220, 255])
+        };
+    }
+    img.save(&src).expect("save source png");
+
+    let existing_jpg = dir.join("badge.jpg");
+    std::fs::write(&existing_jpg, b"keep-me").expect("seed existing jpg");
+
+    let jpg_path = convert_image_file(&src, TargetImageFormat::Jpg, Some(90)).expect("convert to jpg");
+    assert_eq!(jpg_path.file_name().and_then(|n| n.to_str()), Some("badge (1).jpg"));
+    assert_eq!(std::fs::read(&existing_jpg).expect("read seeded jpg"), b"keep-me");
+    let decoded_jpg = image::open(&jpg_path).expect("decode jpg").to_rgb8();
+    let corner = decoded_jpg.get_pixel(0, 0);
+    assert!(corner[0] > 230 && corner[1] > 230 && corner[2] > 230);
+
+    let webp_path = convert_image_file(&src, TargetImageFormat::Webp, None).expect("convert to webp");
+    assert_eq!(webp_path.file_name().and_then(|n| n.to_str()), Some("badge.webp"));
+    let decoded_webp = image::open(&webp_path).expect("decode webp").to_rgba8();
+    assert_eq!(decoded_webp.dimensions(), (4, 4));
+    assert_eq!(decoded_webp.get_pixel(0, 0)[3], 0);
+
+    let broken = dir.join("broken.png");
+    std::fs::write(&broken, b"not an image").expect("write broken png");
+    assert!(convert_image_file(&broken, TargetImageFormat::Jpg, None).is_err());
+    assert!(!dir.join("broken.jpg").exists());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn pack_paths_to_zip_archives_files_folders_and_deduplicates_top_names() {
+    use super::convert::pack_paths_to_zip;
+    use std::io::Read;
+
+    let dir = std::env::temp_dir().join(format!("fuyu-shelf-zip-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let left = dir.join("left");
+    let right = dir.join("right");
+    let bundle = dir.join("bundle");
+    let nested = bundle.join("sub");
+    let empty_dir = bundle.join("empty");
+    std::fs::create_dir_all(&left).expect("create left");
+    std::fs::create_dir_all(&right).expect("create right");
+    std::fs::create_dir_all(&nested).expect("create nested");
+    std::fs::create_dir_all(&empty_dir).expect("create empty");
+
+    let file_a = left.join("readme.txt");
+    let file_b = right.join("readme.txt");
+    let nested_file = nested.join("data.txt");
+    std::fs::write(&file_a, b"from-left").expect("write left file");
+    std::fs::write(&file_b, b"from-right").expect("write right file");
+    std::fs::write(&nested_file, b"nested-payload").expect("write nested file");
+
+    let zip_path = pack_paths_to_zip(&[file_a, file_b, bundle]).expect("pack zip");
+    assert_eq!(zip_path.parent(), Some(left.as_path()));
+    assert_eq!(zip_path.file_name().and_then(|n| n.to_str()), Some("archive.zip"));
+
+    let reader = std::fs::File::open(&zip_path).expect("open zip");
+    let mut archive = zip::ZipArchive::new(reader).expect("read zip archive");
+    let mut names = Vec::new();
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index).expect("zip entry");
+        names.push(entry.name().expect("zip entry name").into_owned());
+    }
+    names.sort();
+    assert_eq!(
+        names,
+        vec![
+            "bundle/empty/".to_string(),
+            "bundle/sub/data.txt".to_string(),
+            "readme (1).txt".to_string(),
+            "readme.txt".to_string(),
+        ]
+    );
+    let mut content = String::new();
+    archive
+        .by_name("bundle/sub/data.txt")
+        .expect("nested entry")
+        .read_to_string(&mut content)
+        .expect("read nested entry");
+    assert_eq!(content, "nested-payload");
+
+    assert!(pack_paths_to_zip(&[]).is_err());
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

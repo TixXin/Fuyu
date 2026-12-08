@@ -1,15 +1,22 @@
 import { useEffect, useId, useState } from "react";
+import { SettingsChoice } from "../../components/settings/SettingsChoice";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsInput } from "../../components/settings/SettingsInput";
 import { SettingsNumberRow } from "../../components/settings/SettingsNumberRow";
 import { SettingsRow } from "../../components/settings/SettingsRow";
+import { SettingsSelect } from "../../components/settings/SettingsSelect";
 import { SettingsSwitch } from "../../components/settings/SettingsSwitch";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
 import { IslandPlacementRow } from "../plugin-kernel/IslandPlacementRow";
 import { switchBuiltinPlugin } from "../plugin-kernel/builtinSwitches";
+import {
+  COLLAPSED_USAGE_BAR_MODES,
+  COLLAPSED_USAGE_BAR_THRESHOLDS,
+  type CollapsedUsageBarMode,
+} from "./compactBar";
 import { OWNER } from "./plugin/owner.ts";
 import { isPlan, PlanKeyField } from "./PlanKeyFields";
 import { USAGE_INTERVAL } from "./usageConfig.ts";
@@ -65,6 +72,36 @@ export function UsageSettingsGroup() {
       </SettingsGroup>
 
       <SettingsGroup title={text.optionsTitle}>
+        <SettingsRow
+          title={text.compactBar}
+          description={text.compactBarHint}
+          control={
+            <SettingsChoice<CollapsedUsageBarMode>
+              value={config.collapsedBar}
+              ariaLabel={text.compactBar}
+              options={COLLAPSED_USAGE_BAR_MODES.map((mode) => ({ value: mode, label: text.compactBarModes[mode] }))}
+              onChange={(mode) => update("collapsedBar", mode)}
+            />
+          }
+        />
+        {config.collapsedBar === "high" ? (
+          <SettingsRow
+            indent
+            title={text.compactBarThreshold}
+            description={text.compactBarThresholdHint}
+            control={
+              <SettingsSelect
+                value={String(config.collapsedBarThreshold)}
+                ariaLabel={text.compactBarThreshold}
+                options={COLLAPSED_USAGE_BAR_THRESHOLDS.map((percent) => ({
+                  value: String(percent),
+                  label: text.compactBarThresholdValue(percent),
+                }))}
+                onChange={(value) => update("collapsedBarThreshold", Number(value))}
+              />
+            }
+          />
+        ) : null}
         <SettingsToggleRow title={text.askAnthropic} description={text.askAnthropicHint} checked={config.askAnthropic} onChange={(on) => update("askAnthropic", on)} />
         {config.askAnthropic ? null : <SettingsToggleRow title={text.askWhenStale} description={text.askWhenStaleHint} checked={config.askWhenStale} onChange={(on) => update("askWhenStale", on)} />}
         {config.askAnthropic || config.askWhenStale ? <ProxyRow proxy={config.proxy} onChange={(proxy) => update("proxy", proxy)} /> : null}

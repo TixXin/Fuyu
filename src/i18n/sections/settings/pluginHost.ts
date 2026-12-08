@@ -13,6 +13,7 @@ export type BuiltinPluginName =
   | "screenshot"
   | "file-shelf"
   | "translation"
+  | "ai-services"
   | "voice-input"
   | "timer"
   | "agents"
@@ -95,6 +96,25 @@ export type SettingsPluginHostText = {
     hideAll: string;
     hideAllHint: string;
   };
+  approvalGrant: {
+    heading: string;
+    readOnly: string;
+    statusLabel: string;
+    none: string;
+    denyOnly: string;
+    allowAndDeny: string;
+    grant: string;
+    change: string;
+    revoke: string;
+    modalTitle: (name: string) => string;
+    riskWarning: string;
+    denyOnlyTitle: string;
+    denyOnlyDesc: string;
+    allowAndDenyTitle: string;
+    allowAndDenyDesc: string;
+    confirm: string;
+    cancel: string;
+  };
 };
 
 export const zhCN: SettingsPluginHostText = {
@@ -112,7 +132,8 @@ export const zhCN: SettingsPluginHostText = {
     clipboard: "剪贴板历史、独立弹窗与空格预览，提供 clipboard/v1 服务",
     screenshot: "区域截图、屏幕贴图与录屏快捷键，提供 screenshot.actions/v1 服务",
     "file-shelf": "拖入小岛暂存文件、拖出与批量打开，提供 file-shelf/v1 服务",
-    translation: "划词翻译、独立翻译窗与 AI 改写，提供 translator/v1 服务",
+    translation: "划词翻译、独立翻译窗与岛内翻译页",
+    "ai-services": "模型配置、密钥管理与 AI、翻译底层服务，提供 ai/v1 和 translator/v1 服务",
     "voice-input": "按住快捷键语音转文字并写入待办或笔记",
     timer: "倒计时、番茄钟与休息提醒，提供 timers/v1 服务",
     agents: "AI 代理会话状态、工具审批与远程连接，提供 agents/v1 服务",
@@ -129,7 +150,7 @@ export const zhCN: SettingsPluginHostText = {
     "caps-lock": "按 Caps Lock 时在小岛提示大小写，开着时留角标",
     "device-use": "应用占用摄像头或麦克风时在收起条显示图标",
     search: "一个快捷键打开岛上的搜索框，找应用、文件、插件命令、剪贴板和待办，提供 search/v1 服务",
-    ask: "一个快捷键在岛上问 AI，用翻译设置里的模型，可以追问、存为待办或笔记；默认关，提供 ask/v1 服务",
+    ask: "一个快捷键在岛上问 AI，用「AI 服务」里的模型，可以追问、存为待办或笔记；默认关，提供 ask/v1 服务",
     "text-actions": "选中文字后按快捷键，岛上弹出翻译、解释、总结、改写、存为待办、搜索等动作，插件也能加动作；默认关，提供 text-actions/v1 服务",
     actions: "运行你建的「动作」：不写代码的步骤文件，出现在剪贴板 Ctrl+K、划词动作条和快捷键里；提供 actions/v1 服务",
     "theme-market": "浏览、预览并应用社区主题或保存为本地预设",
@@ -143,6 +164,7 @@ export const zhCN: SettingsPluginHostText = {
     screenshot: "截图和录屏",
     "file-shelf": "文件中转",
     translation: "快捷翻译",
+    "ai-services": "AI 服务",
     "voice-input": "语音输入",
     timer: "计时器",
     agents: "AI 代理",
@@ -231,6 +253,25 @@ export const zhCN: SettingsPluginHostText = {
     hideAll: "隐藏全部窗口",
     hideAllHint: "立即隐藏并阻止显示此插件的全部独立窗口",
   },
+  approvalGrant: {
+    heading: "Agent 审批权限",
+    readOnly: "已声明只读权限（approvals:read），可查看待审批列表与审批事件，但不能代为批准或拒绝。",
+    statusLabel: "代为裁决权限（approvals:decide）",
+    none: "未授权",
+    denyOnly: "只允许拒绝",
+    allowAndDeny: "允许和拒绝",
+    grant: "授权",
+    change: "更改档位",
+    revoke: "撤销授权",
+    modalTitle: (name) => `授权「${name}」处理 Agent 审批`,
+    riskWarning: "风险提示：允许插件放行等同于你本人放行 Agent 的命令和文件操作。请仅在完全信任该插件时开启「允许和拒绝」。",
+    denyOnlyTitle: "只允许拒绝（推荐）",
+    denyOnlyDesc: "仅允许插件自动拦截或拒绝危险请求；调用允许会被直接拒绝。",
+    allowAndDenyTitle: "允许和拒绝",
+    allowAndDenyDesc: "允许插件代表你批准或拒绝 Agent 的工具与命令请求（每 10 秒限 5 次）。",
+    confirm: "确认授权",
+    cancel: "取消",
+  },
 };
 
 export const en: SettingsPluginHostText = {
@@ -248,7 +289,8 @@ export const en: SettingsPluginHostText = {
     clipboard: "Clipboard history, popup and Space preview; provides clipboard/v1",
     screenshot: "Region capture, pinned screenshots and screen recording shortcuts; provides screenshot.actions/v1",
     "file-shelf": "Drop files onto the island to hold, drag out or open; provides file-shelf/v1",
-    translation: "Selection translation, popup window and AI rewrite; provides translator/v1",
+    translation: "Selection translation, popup window and island translation page",
+    "ai-services": "Model settings, API keys and AI/translation services; provides ai/v1 and translator/v1",
     "voice-input": "Hold shortcut to transcribe speech into to-dos or notes",
     timer: "Countdown, pomodoro and break reminders; provides timers/v1",
     agents: "AI agent session status, tool approvals and remote links; provides agents/v1",
@@ -265,7 +307,7 @@ export const en: SettingsPluginHostText = {
     "caps-lock": "Shows Caps Lock on or off on the island, with a badge while on",
     "device-use": "Camera and microphone indicator on the collapsed bar",
     search: "One shortcut opens a search box on the island for apps, files, plugin commands, clipboard and to-dos; provides search/v1",
-    ask: "One shortcut asks AI on the island with the model from Translation settings, with follow-ups and saving to to-dos or notes; off by default, provides ask/v1",
+    ask: "One shortcut asks AI on the island with the model from AI services, with follow-ups and saving to to-dos or notes; off by default, provides ask/v1",
     "text-actions": "Select text and press a shortcut for translate, explain, summarize, rewrite, save as to-do, search and actions from plugins on the island; off by default, provides text-actions/v1",
     actions: "Runs your actions: step files without code, in clipboard Ctrl+K, the selection bar and shortcuts; provides actions/v1",
     "theme-market": "Browse, preview and apply community themes or save as presets",
@@ -279,6 +321,7 @@ export const en: SettingsPluginHostText = {
     screenshot: "Screenshots and recording",
     "file-shelf": "File shelf",
     translation: "Quick translation",
+    "ai-services": "AI services",
     "voice-input": "Voice input",
     timer: "Timer",
     agents: "AI agents",
@@ -366,5 +409,24 @@ export const en: SettingsPluginHostText = {
     disallowClickThroughHint: "Prevent this plugin from making windows ignore mouse clicks",
     hideAll: "Hide all windows",
     hideAllHint: "Immediately hide and keep all windows from this plugin hidden",
+  },
+  approvalGrant: {
+    heading: "Agent approval access",
+    readOnly: "Declares read-only access (approvals:read): can view pending requests and events, but cannot allow or deny them.",
+    statusLabel: "Decide permission (approvals:decide)",
+    none: "Not granted",
+    denyOnly: "Deny only",
+    allowAndDeny: "Allow and deny",
+    grant: "Grant",
+    change: "Change level",
+    revoke: "Revoke",
+    modalTitle: (name) => `Authorize "${name}" for agent approvals`,
+    riskWarning: "Risk warning: letting a plugin allow a request has the same effect as you approving the agent's commands and file changes yourself. Only choose \"Allow and deny\" for plugins you fully trust.",
+    denyOnlyTitle: "Deny only (recommended)",
+    denyOnlyDesc: "Only lets this plugin block or deny risky requests; attempts to allow are rejected.",
+    allowAndDenyTitle: "Allow and deny",
+    allowAndDenyDesc: "Lets this plugin approve or deny agent tool and command requests on your behalf (up to 5 per 10 seconds).",
+    confirm: "Confirm grant",
+    cancel: "Cancel",
   },
 };

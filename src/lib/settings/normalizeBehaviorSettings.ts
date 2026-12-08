@@ -4,13 +4,14 @@ import { normalizeLyricsSettings } from "./lyricsSettings.ts";
 import { normalizeCalendarSettings } from "./calendarSettings.ts";
 import { normalizeGameModeApps } from "./gameModeApps.ts";
 import { normalizeHoverPreviewSettings } from "./hoverPreviewSettings.ts";
+import { normalizePeripheralBatterySettings } from "./peripheralBatterySettings.ts";
 import { normalizeTodoProjects } from "../todo-projects/prefix.ts";
 import { DEFAULT_PAGE_NEXT_SHORTCUT, DEFAULT_PAGE_PREVIOUS_SHORTCUT, normalizePageCycleShortcut, normalizePageDigitModifiers } from "./pageShortcuts.ts";
 import { DEFAULT_SETTINGS, LEGACY_FALLBACKS } from "./settingsDefaults.ts";
 import {
   MAX_AUTO_TUCK_RETRACT_DELAY_MS, MAX_HOVER_COLLAPSE_DELAY_MS, MAX_HOVER_EXPAND_DELAY_MS, MAX_HOVER_SWITCH_DELAY_MS, MAX_IDLE_DIM_OPACITY, MAX_SHELF_ITEMS, MAX_SIDE_HEIGHT,
   MIN_AUTO_TUCK_RETRACT_DELAY_MS, MIN_HOVER_COLLAPSE_DELAY_MS, MIN_HOVER_EXPAND_DELAY_MS, MIN_HOVER_SWITCH_DELAY_MS, MIN_IDLE_DIM_OPACITY, MIN_SHELF_ITEMS, MIN_SIDE_HEIGHT,
-  JELLYFISH_STYLES, MESSAGE_NOTICES, MESSAGE_PANEL_SECONDS, SHELF_CLEANUP_DAYS, TUCK_HINT_COLORS, TUCK_HINT_STYLES, TUCK_STYLES, oneOf,
+  JELLYFISH_STYLES, HOVER_HAPTIC_STRENGTHS, MESSAGE_NOTICES, MESSAGE_PANEL_SECONDS, POWER_MODES, SHELF_CLEANUP_DAYS, TUCK_HINT_COLORS, TUCK_HINT_STYLES, TUCK_STYLES, oneOf,
 } from "./settingsLimits.ts";
 import { PAGE_SWITCH_EFFECTS, PAGE_SWITCH_INDICATORS, PAGE_SWITCH_SPEEDS } from "../theme/pageSwitch.ts";
 import { normalizeTuckedHoverDelay, normalizeTuckLip, TUCK_LIP_HEIGHT_RANGE, TUCK_LIP_WIDTH_RANGE } from "./tuckLip.ts";
@@ -65,6 +66,7 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
     expandTrigger: settings?.expandTrigger === "hover" ? "hover" : settings?.expandTrigger === "preview" ? "preview" : "click",
     previewAutoExpandMs: settings?.previewAutoExpandMs === 1000 || settings?.previewAutoExpandMs === 1500 || settings?.previewAutoExpandMs === 2500 ? settings.previewAutoExpandMs : 0,
     ...normalizeHoverPreviewSettings(settings),
+    ...normalizePeripheralBatterySettings(settings),
     clickCollapseOnLeave: settings?.clickCollapseOnLeave === true,
     hoverExpandDelayMs: typeof settings?.hoverExpandDelayMs === "number" && Number.isFinite(settings.hoverExpandDelayMs)
       ? clamp(Math.round(settings.hoverExpandDelayMs), MIN_HOVER_EXPAND_DELAY_MS, MAX_HOVER_EXPAND_DELAY_MS)
@@ -72,6 +74,8 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
     hoverCollapseDelayMs: typeof settings?.hoverCollapseDelayMs === "number" && Number.isFinite(settings.hoverCollapseDelayMs)
       ? clamp(Math.round(settings.hoverCollapseDelayMs), MIN_HOVER_COLLAPSE_DELAY_MS, MAX_HOVER_COLLAPSE_DELAY_MS)
       : LEGACY_FALLBACKS.hoverCollapseDelayMs,
+    hoverHaptic: settings?.hoverHaptic === true,
+    hoverHapticStrength: oneOf(HOVER_HAPTIC_STRENGTHS, settings?.hoverHapticStrength, DEFAULT_SETTINGS.hoverHapticStrength),
     hoverSwitchPage: settings?.hoverSwitchPage === true,
     hoverSwitchDelayMs: typeof settings?.hoverSwitchDelayMs === "number" && Number.isFinite(settings.hoverSwitchDelayMs)
       ? clamp(Math.round(settings.hoverSwitchDelayMs), MIN_HOVER_SWITCH_DELAY_MS, MAX_HOVER_SWITCH_DELAY_MS)
@@ -131,7 +135,10 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
     mailEnabled: settings?.mailEnabled !== false,
     gameDoNotDisturb: typeof settings?.gameDoNotDisturb === "boolean" ? settings.gameDoNotDisturb : DEFAULT_SETTINGS.gameDoNotDisturb,
     gameAutoTuck: typeof settings?.gameAutoTuck === "boolean" ? settings.gameAutoTuck : DEFAULT_SETTINGS.gameAutoTuck,
+    maximizedAutoTuck: settings?.maximizedAutoTuck === true,
+    browserAutoTuck: settings?.browserAutoTuck === true,
     gameModeApps: normalizeGameModeApps(settings?.gameModeApps),
+    powerMode: oneOf(POWER_MODES, settings?.powerMode, DEFAULT_SETTINGS.powerMode),
     hoverTakesKeyboard: settings?.hoverTakesKeyboard === true,
     pageArrows: settings?.pageArrows !== false,
     pageArrowKeys: settings?.pageArrowKeys !== false,

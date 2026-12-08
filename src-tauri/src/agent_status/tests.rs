@@ -1490,6 +1490,29 @@ fn focus_attempts_log_their_steps_without_titles() {
     assert!(line.ends_with(" ms\n"));
 }
 
+#[test]
+fn focus_log_truncates_multibyte_utf8_without_panicking() {
+    use super::focus_log::{Attempt, FILE_NAME};
+
+    let app_dir = std::env::temp_dir().join(format!("fuyu-focus-log-utf8-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&app_dir);
+    fs::create_dir_all(&app_dir).unwrap();
+    let log_path = app_dir.join(FILE_NAME);
+    let content = format!("aa\n{}", "中文\n".repeat(10_000));
+    assert!(content.len() > 64 * 1024);
+    assert!(!content.is_char_boundary(content.len() / 2));
+    fs::write(&log_path, &content).unwrap();
+
+    let mut attempt = Attempt::new("codex", Some("abcd1234-5678"));
+    attempt.note("window=中文标题");
+    attempt.finish(Some(&app_dir), "focused");
+
+    let after = fs::read_to_string(&log_path).unwrap();
+    assert!(after.len() < content.len());
+    assert!(after.contains("codex abcd1234 | window=中文标题 | focused in"));
+    let _ = fs::remove_dir_all(&app_dir);
+}
+
 
 #[cfg(windows)]
 #[test]
@@ -2090,4 +2113,44 @@ fn workbuddy_session_registry_and_multi_window_fallback_matching() {
         "code:2|workbuddy:1"
     );
     let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn reinstall_local_hooks_skips_when_auto_hooks_disallowed_for_env_home() {
+    use super::hooks_state::HookInstallState;
+    use super::{may_auto_change_hooks_for, read_agent_hooks_state_in, reinstall_local_hooks_in, AGENT_RUNNING_SCRIPT_FILE_NAME};
+    use crate::home_dir::Source;
+
+    assert!(may_auto_change_hooks_for(None, Source::Default));
+    assert!(may_auto_change_hooks_for(None, Source::Pointer));
+    assert!(may_auto_change_hooks_for(None, Source::Portable));
+    assert!(!may_auto_change_hooks_for(None, Source::Env));
+    assert!(!may_auto_change_hooks_for(Some(1), Source::Default));
+
+    let (home, real_app) = temp_dirs();
+    let env_app = home.join("env-fuyu");
+    let moved_app = home.join("moved-fuyu");
+    fs::create_dir_all(home.join(".claude")).unwrap();
+    fs::create_dir_all(home.join(".codex")).unwrap();
+    super::per_agent_hooks::install_in(
+        &real_app,
+        &home,
+        &["claudeCode".to_string(), "codex".to_string()],
+    )
+    .unwrap();
+    let before_claude = fs::read_to_string(home.join(".claude/settings.json")).unwrap();
+    let before_codex = fs::read_to_string(home.join(".codex/config.toml")).unwrap();
+
+    assert!(!reinstall_local_hooks_in(&env_app, &home, may_auto_change_hooks_for(None, Source::Env)).unwrap());
+    assert!(!env_app.join(AGENT_RUNNING_SCRIPT_FILE_NAME).exists());
+    assert_eq!(fs::read_to_string(home.join(".claude/settings.json")).unwrap(), before_claude);
+    assert_eq!(fs::read_to_string(home.join(".codex/config.toml")).unwrap(), before_codex);
+
+    assert!(reinstall_local_hooks_in(&moved_app, &home, may_auto_change_hooks_for(None, Source::Pointer)).unwrap());
+    let moved_state = read_agent_hooks_state_in(&moved_app, &home);
+    assert_eq!(moved_state.agents.get("claudeCode"), Some(&HookInstallState::Current));
+    assert_eq!(moved_state.agents.get("codex"), Some(&HookInstallState::Current));
+
+    let _ = fs::remove_dir_all(&home);
+    let _ = fs::remove_dir_all(&real_app);
 }

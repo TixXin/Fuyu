@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import type { SearchLocale } from "@fuyu/plugin-services";
 import { useErrorText, useTranslation } from "../../i18n";
-import { recordUse, type RankedEntry, type UsageMap } from "./match.ts";
+import { recordUse, type SearchEntry, type UsageMap } from "./match.ts";
 import { loadSearchUsage, saveSearchUsage } from "./storage.ts";
 import { searchClient } from "./useSearchResults.ts";
 
@@ -22,7 +22,7 @@ export function useSearchRun({ locale, collapse, openPage, reset }: RunOptions) 
   const [running, setRunning] = useState(false);
 
   const run = useCallback(
-    async (entry: RankedEntry, text: string) => {
+    async (entry: Pick<SearchEntry, "source" | "id">, text: string) => {
       if (running) return;
       setRunning(true);
       setMessage(null);

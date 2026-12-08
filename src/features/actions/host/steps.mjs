@@ -135,7 +135,7 @@ export function createSteps(deps) {
     },
     ai: async (step, run) => {
       const status = await s.ai.status({}).catch(() => null);
-      if (!status?.ready) throw stepError("ai-not-set", "AI is not set up: turn on Quick translation and choose a model in its settings");
+      if (!status?.ready) throw stepError("ai-not-set", "AI is not set up: choose a model in Settings > AI services");
       const params = { text: render(step.text, run.values), task: step.task ?? "custom", ...(step.prompt === undefined ? {} : { prompt: render(step.prompt, run.values) }) };
       const answer = await call("translator/v1", () => s.translator.rewrite(params, { timeoutMs: Math.min(AI_TIMEOUT_MS, run.budget()) }));
       run.ai = { local: status.local === true };

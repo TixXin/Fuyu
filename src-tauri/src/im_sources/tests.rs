@@ -33,7 +33,7 @@ fn toast_item(id: u32, created_at: i64, aumid: &str, display_name: &str, texts: 
 }
 
 #[test]
-fn seven_sources_align_with_messages_plugin_and_bundle_specs() {
+fn eight_sources_align_with_messages_plugin_and_bundle_specs() {
     let ids: Vec<&str> = SOURCES.iter().map(|spec| spec.id).collect();
     assert_eq!(
         ids,
@@ -45,6 +45,7 @@ fn seven_sources_align_with_messages_plugin_and_bundle_specs() {
             messages_plugin::FEISHU,
             messages_plugin::DINGTALK,
             messages_plugin::WECOM,
+            messages_plugin::LINE,
         ]
     );
     for (idx, spec) in SOURCES.iter().enumerate() {
@@ -63,6 +64,11 @@ fn seven_sources_align_with_messages_plugin_and_bundle_specs() {
     let tim = find_spec("tim").unwrap();
     assert!(tim.protocols.is_empty());
     assert_eq!(tim.macos_bundle_ids, &["com.tencent.tim"]);
+
+    let line = find_spec("line").unwrap();
+    assert_eq!(line.executables, &["LINE.exe"]);
+    assert_eq!(line.protocols, &["line"]);
+    assert_eq!(line.macos_bundle_ids, &["jp.naver.line.mac"]);
 }
 
 #[test]
@@ -103,6 +109,14 @@ fn multi_channel_aumids_and_display_names_match_expected_sources_only() {
         ("com.tencent.WeChatWork", "", Some("wecom")),
         ("Unknown.App", "企业微信", Some("wecom")),
         ("Unknown.App", "WeCom", Some("wecom")),
+        ("NAVER.WIN32_LINEwin8_8ptj331gd3tyt!LINE", "LINE", Some("line")),
+        ("jp.naver.line_fy7g53e4ee7ca!app", "", Some("line")),
+        ("LINE", "", Some("line")),
+        (r"C:\Users\demo\AppData\Local\LINE\bin\current\LINE.exe", "", Some("line")),
+        ("Unknown.App", "LINE", Some("line")),
+        ("Microsoft.Windows.Timeline", "Timeline", None),
+        ("com.example.online", "Online", None),
+        ("com.linear.app", "Linear", None),
         ("Tencent.WeChat", "微信", None),
         ("Weixin", "WeChat", None),
         ("QQ", "QQ", None),
@@ -306,4 +320,52 @@ fn macos_badge_transitions_track_rising_unread_and_auto_clear() {
     let denied = state.apply_badge(BadgeReading::NotAllowed, 4_000);
     assert!(denied.changed);
     assert_eq!(state.snapshot.status, ImSourceStatus::PermissionRequired);
+}
+
+#[test]
+fn im_source_health_tracks_errors_with_redaction_sampling_and_recovery() {
+    use crate::integration_health::IntegrationHealthStatus;
+
+    let spec = find_spec("feishu").unwrap();
+    let mut state = SourceState::new(spec);
+    state.set_enabled(true);
+
+    let ok = state.apply_toast_poll(ToastPoll::Listening(Vec::new()), 1_000);
+    assert!(ok.changed);
+    assert_eq!(state.snapshot.health.status, IntegrationHealthStatus::Ok);
+    assert_eq!(state.snapshot.health.last_success_at, Some(1_000));
+
+    let err1 = state.apply_toast_poll(
+        ToastPoll::Error("WinRT error for https://u:pw@host/?token=secret123 user@corp.com".into()),
+        2_000,
+    );
+    assert!(err1.changed);
+    assert_eq!(state.snapshot.health.status, IntegrationHealthStatus::NetworkFailed);
+    assert_eq!(state.snapshot.health.consecutive_failures, 1);
+    assert_eq!(state.snapshot.health.first_failure_at, Some(2_000));
+    assert_eq!(state.snapshot.health.last_success_at, Some(1_000));
+    assert_eq!(state.snapshot.health.error_code.as_deref(), Some("im.pollFailed"));
+    let shown = state.snapshot.error.clone().unwrap();
+    assert!(!shown.contains("pw") && !shown.contains("secret123") && !shown.contains("user@corp.com"), "{shown}");
+
+    let dup = state.apply_toast_poll(ToastPoll::Error(shown.clone()), 3_000);
+    assert!(!dup.changed);
+    assert_eq!(state.snapshot.health.consecutive_failures, 1);
+
+    let err2 = state.apply_toast_poll(ToastPoll::Error(shown), 65_000);
+    assert!(err2.changed);
+    assert_eq!(state.snapshot.health.consecutive_failures, 2);
+    assert_eq!(state.snapshot.health.first_failure_at, Some(2_000));
+
+    let denied = state.apply_toast_poll(ToastPoll::PermissionDenied, 70_000);
+    assert!(denied.changed);
+    assert_eq!(state.snapshot.health.status, IntegrationHealthStatus::AuthFailed);
+    assert_eq!(state.snapshot.health.error_code.as_deref(), Some("im.permissionDenied"));
+
+    let recovered = state.apply_toast_poll(ToastPoll::Listening(Vec::new()), 80_000);
+    assert!(recovered.changed);
+    assert_eq!(state.snapshot.health.status, IntegrationHealthStatus::Ok);
+    assert_eq!(state.snapshot.health.consecutive_failures, 0);
+    assert_eq!(state.snapshot.health.first_failure_at, None);
+    assert_eq!(state.snapshot.health.last_success_at, Some(80_000));
 }

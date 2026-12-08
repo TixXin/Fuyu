@@ -17,11 +17,17 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const CACHE_MS: i64 = 5 * 60_000;
 const REFRESH_GAP_MS: i64 = 10_000;
 const CENTS: f64 = 100.0;
+pub(super) const MAX_CHUNK_UTF16_BYTES: usize = 2048;
+const CHUNK_MANIFEST_VERSION: u32 = 1;
+const MAX_CHUNKS: usize = 32;
+const MAX_KEY_BYTES: usize = 512;
+const MAX_SUB2API_SECRET_BYTES: usize = 16_384;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum RelayProvider {
     OpenRouter,
     NewApi,
+    Sub2Api,
 }
 
 impl RelayProvider {
@@ -29,6 +35,7 @@ impl RelayProvider {
         match name {
             "openrouter" => Ok(Self::OpenRouter),
             "newapi" => Ok(Self::NewApi),
+            "sub2api" => Ok(Self::Sub2Api),
             _ => Err(UserError::new("relayBalance.provider", "Unknown relay provider.").detail(name)),
         }
     }
@@ -37,6 +44,7 @@ impl RelayProvider {
         match self {
             Self::OpenRouter => "openrouter",
             Self::NewApi => "newapi",
+            Self::Sub2Api => "sub2api",
         }
     }
 
@@ -44,6 +52,7 @@ impl RelayProvider {
         match self {
             Self::OpenRouter => "OpenRouter",
             Self::NewApi => "New API",
+            Self::Sub2Api => "Sub2API",
         }
     }
 }
@@ -53,12 +62,163 @@ impl RelayProvider {
 pub struct RelayKeyState {
     pub saved: bool,
     pub url: Option<String>,
+    pub has_refresh: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub(super) struct Stored {
+    pub(super) key: String,
+    pub(super) url: Option<String>,
+    #[serde(default)]
+    pub(super) refresh_token: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct Stored {
-    key: String,
-    url: Option<String>,
+struct ChunkManifest {
+    #[serde(rename = "__fuyu_chunked__")]
+    version: u32,
+    chunks: usize,
+}
+
+pub(super) trait SecretStore {
+    fn get(&self, account: &str) -> Result<Option<String>, UserError>;
+    fn set(&self, account: &str, value: &str) -> Result<(), UserError>;
+    fn delete(&self, account: &str) -> Result<(), UserError>;
+}
+
+struct KeyringStore {
+    service: String,
+}
+
+impl KeyringStore {
+    fn default_service() -> Self {
+        Self { service: crate::dev_lane::service(CREDENTIAL_SERVICE) }
+    }
+
+    fn entry(&self, account: &str) -> Result<Entry, UserError> {
+        Entry::new(&self.service, account).map_err(credential::open)
+    }
+}
+
+impl SecretStore for KeyringStore {
+    fn get(&self, account: &str) -> Result<Option<String>, UserError> {
+        match self.entry(account)?.get_password() {
+            Ok(text) => Ok(Some(text)),
+            Err(KeyringError::NoEntry) => Ok(None),
+            Err(failure) => Err(credential::read(failure)),
+        }
+    }
+
+    fn set(&self, account: &str, value: &str) -> Result<(), UserError> {
+        self.entry(account)?.set_password(value).map_err(credential::save)
+    }
+
+    fn delete(&self, account: &str) -> Result<(), UserError> {
+        match self.entry(account)?.delete_credential() {
+            Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
+            Err(failure) => Err(credential::delete(failure)),
+        }
+    }
+}
+
+pub(super) fn chunk_account(account: &str, index: usize) -> String {
+    format!("{account}:chunk-{index}")
+}
+
+pub(super) fn utf16_bytes(text: &str) -> usize {
+    text.encode_utf16().count() * 2
+}
+
+pub(super) fn split_utf16_chunks(payload: &str, max_bytes: usize) -> Vec<&str> {
+    if payload.is_empty() || max_bytes < 4 {
+        return vec![payload];
+    }
+    let mut chunks = Vec::new();
+    let mut start = 0;
+    let mut used = 0;
+    for (byte_index, ch) in payload.char_indices() {
+        let char_bytes = ch.len_utf16() * 2;
+        if used > 0 && used + char_bytes > max_bytes {
+            chunks.push(&payload[start..byte_index]);
+            start = byte_index;
+            used = 0;
+        }
+        used += char_bytes;
+    }
+    if start < payload.len() {
+        chunks.push(&payload[start..]);
+    }
+    chunks
+}
+
+fn manifest_chunks(raw: &str) -> Option<usize> {
+    let parsed = serde_json::from_str::<ChunkManifest>(raw).ok()?;
+    (parsed.version == CHUNK_MANIFEST_VERSION && parsed.chunks > 0 && parsed.chunks <= MAX_CHUNKS)
+        .then_some(parsed.chunks)
+}
+
+fn existing_chunk_count(store: &impl SecretStore, account: &str) -> usize {
+    store
+        .get(account)
+        .ok()
+        .flatten()
+        .as_deref()
+        .and_then(manifest_chunks)
+        .unwrap_or(0)
+}
+
+pub(super) fn write_chunked(
+    store: &impl SecretStore,
+    account: &str,
+    payload: &str,
+    max_bytes: usize,
+) -> Result<(), UserError> {
+    let previous = existing_chunk_count(store, account);
+    if utf16_bytes(payload) <= max_bytes {
+        store.set(account, payload)?;
+        for index in 0..previous {
+            store.delete(&chunk_account(account, index))?;
+        }
+        return Ok(());
+    }
+    let chunks = split_utf16_chunks(payload, max_bytes);
+    if chunks.len() > MAX_CHUNKS {
+        return Err(UserError::new("planUsage.key", "That does not look like an API key."));
+    }
+    for (index, chunk) in chunks.iter().enumerate() {
+        store.set(&chunk_account(account, index), chunk)?;
+    }
+    let manifest = json!({ "__fuyu_chunked__": CHUNK_MANIFEST_VERSION, "chunks": chunks.len() }).to_string();
+    store.set(account, &manifest)?;
+    for index in chunks.len()..previous {
+        store.delete(&chunk_account(account, index))?;
+    }
+    Ok(())
+}
+
+pub(super) fn read_chunked(store: &impl SecretStore, account: &str) -> Result<Option<String>, UserError> {
+    let Some(raw) = store.get(account)? else {
+        return Ok(None);
+    };
+    let Some(count) = manifest_chunks(&raw) else {
+        return Ok(Some(raw));
+    };
+    let mut joined = String::new();
+    for index in 0..count {
+        let Some(part) = store.get(&chunk_account(account, index))? else {
+            return Ok(None);
+        };
+        joined.push_str(&part);
+    }
+    Ok(Some(joined))
+}
+
+pub(super) fn delete_chunked(store: &impl SecretStore, account: &str) -> Result<(), UserError> {
+    let previous = existing_chunk_count(store, account);
+    for index in 0..previous {
+        store.delete(&chunk_account(account, index))?;
+    }
+    store.delete(account)
 }
 
 fn error(kind: UsageErrorKind, message: impl Into<String>) -> UsageError {
@@ -69,6 +229,18 @@ fn number(value: &Value) -> Option<f64> {
     value.as_f64().or_else(|| value.as_str()?.trim().parse().ok()).filter(|number| number.is_finite())
 }
 
+fn non_empty_str(value: &Value) -> Option<&str> {
+    value.as_str().map(str::trim).filter(|text| !text.is_empty())
+}
+
+fn pick_currency(candidates: &[&Value]) -> String {
+    candidates
+        .iter()
+        .find_map(|value| non_empty_str(value))
+        .map(|unit| unit.to_ascii_uppercase())
+        .unwrap_or_else(|| "USD".to_string())
+}
+
 pub(super) fn normalize_url(raw: &str) -> Result<String, UserError> {
     let invalid = || UserError::new("relayBalance.url", "Enter the relay address, for example https://api.example.com.");
     let parsed = reqwest::Url::parse(raw.trim()).map_err(|_| invalid())?;
@@ -76,7 +248,12 @@ pub(super) fn normalize_url(raw: &str) -> Result<String, UserError> {
         return Err(invalid());
     }
     let text = parsed.as_str().trim_end_matches('/');
-    Ok(text.strip_suffix("/v1").unwrap_or(text).trim_end_matches('/').to_string())
+    let trimmed = text
+        .strip_suffix("/api/v1")
+        .or_else(|| text.strip_suffix("/v1"))
+        .unwrap_or(text)
+        .trim_end_matches('/');
+    Ok(trimmed.to_string())
 }
 
 fn invalid(provider: RelayProvider) -> UsageError {
@@ -97,9 +274,124 @@ pub(super) fn openrouter_key_left(text: &str) -> Result<f64, UsageError> {
 }
 
 pub(super) fn newapi_balance(subscription: &str, usage: &str) -> Result<f64, UsageError> {
-    let limit = serde_json::from_str::<Value>(subscription).ok().and_then(|answer| number(&answer["hard_limit_usd"])).ok_or_else(|| invalid(RelayProvider::NewApi))?;
-    let used = serde_json::from_str::<Value>(usage).ok().and_then(|answer| number(&answer["total_usage"])).ok_or_else(|| invalid(RelayProvider::NewApi))?;
+    let limit = serde_json::from_str::<Value>(subscription)
+        .ok()
+        .and_then(|answer| number(&answer["hard_limit_usd"]))
+        .ok_or_else(|| invalid(RelayProvider::NewApi))?;
+    let used = serde_json::from_str::<Value>(usage)
+        .ok()
+        .and_then(|answer| number(&answer["total_usage"]))
+        .ok_or_else(|| invalid(RelayProvider::NewApi))?;
     Ok(limit - used / CENTS)
+}
+
+pub(super) fn sub2api_me_balance(text: &str) -> Result<(f64, String), UsageError> {
+    let answer = serde_json::from_str::<Value>(text).map_err(|_| invalid(RelayProvider::Sub2Api))?;
+    let balance = [
+        &answer["data"]["balance"],
+        &answer["data"]["user"]["balance"],
+        &answer["balance"],
+        &answer["data"]["quota"]["remaining"],
+        &answer["data"]["remaining"],
+        &answer["remaining"],
+    ]
+    .into_iter()
+    .find_map(number)
+    .ok_or_else(|| invalid(RelayProvider::Sub2Api))?;
+    let currency = pick_currency(&[
+        &answer["data"]["currency"],
+        &answer["data"]["user"]["currency"],
+        &answer["data"]["unit"],
+        &answer["data"]["quota"]["unit"],
+        &answer["currency"],
+        &answer["unit"],
+    ]);
+    Ok((balance, currency))
+}
+
+pub(super) fn sub2api_usage_balance(text: &str) -> Result<(f64, String), UsageError> {
+    let answer = serde_json::from_str::<Value>(text).map_err(|_| invalid(RelayProvider::Sub2Api))?;
+    let balance = [
+        &answer["remaining"],
+        &answer["quota"]["remaining"],
+        &answer["data"]["remaining"],
+        &answer["data"]["quota"]["remaining"],
+        &answer["balance"],
+        &answer["data"]["balance"],
+    ]
+    .into_iter()
+    .find_map(number)
+    .ok_or_else(|| invalid(RelayProvider::Sub2Api))?;
+    let currency = pick_currency(&[
+        &answer["unit"],
+        &answer["quota"]["unit"],
+        &answer["data"]["unit"],
+        &answer["data"]["quota"]["unit"],
+        &answer["currency"],
+        &answer["data"]["currency"],
+    ]);
+    Ok((balance, currency))
+}
+
+pub(super) fn sub2api_refresh_tokens(text: &str) -> Result<(String, Option<String>), UsageError> {
+    let answer = serde_json::from_str::<Value>(text).map_err(|_| invalid(RelayProvider::Sub2Api))?;
+    let access = [
+        &answer["data"]["access_token"],
+        &answer["data"]["accessToken"],
+        &answer["data"]["token"],
+        &answer["access_token"],
+        &answer["accessToken"],
+        &answer["token"],
+    ]
+    .into_iter()
+    .find_map(non_empty_str)
+    .map(str::to_string)
+    .ok_or_else(|| invalid(RelayProvider::Sub2Api))?;
+    let refresh = [
+        &answer["data"]["refresh_token"],
+        &answer["data"]["refreshToken"],
+        &answer["refresh_token"],
+        &answer["refreshToken"],
+    ]
+    .into_iter()
+    .find_map(non_empty_str)
+    .map(str::to_string);
+    Ok((access, refresh))
+}
+
+pub(super) fn parse_sub2api_input(raw_key: &str, raw_refresh: Option<&str>) -> Result<(String, Option<String>), UserError> {
+    let trimmed_key = raw_key.trim();
+    let explicit_refresh = raw_refresh.map(str::trim).filter(|text| !text.is_empty()).map(str::to_string);
+    let (key, refresh) = if trimmed_key.starts_with('{') {
+        let parsed = serde_json::from_str::<Value>(trimmed_key)
+            .map_err(|_| UserError::new("planUsage.key", "That does not look like an API key."))?;
+        let key = [
+            &parsed["access_token"],
+            &parsed["accessToken"],
+            &parsed["token"],
+            &parsed["api_key"],
+            &parsed["apiKey"],
+            &parsed["key"],
+        ]
+        .into_iter()
+        .find_map(non_empty_str)
+        .map(str::to_string)
+        .ok_or_else(|| UserError::new("planUsage.key", "That does not look like an API key."))?;
+        let parsed_refresh = [&parsed["refresh_token"], &parsed["refreshToken"]]
+            .into_iter()
+            .find_map(non_empty_str)
+            .map(str::to_string);
+        (key, explicit_refresh.or(parsed_refresh))
+    } else {
+        (trimmed_key.to_string(), explicit_refresh)
+    };
+    if key.is_empty() || key.chars().any(char::is_whitespace) || key.len() > MAX_SUB2API_SECRET_BYTES {
+        return Err(UserError::new("planUsage.key", "That does not look like an API key."));
+    }
+    if refresh.as_deref().is_some_and(|token| token.chars().any(char::is_whitespace) || token.len() > MAX_SUB2API_SECRET_BYTES) {
+        return Err(UserError::new("planUsage.key", "That does not look like an API key."));
+    }
+    Ok((key, refresh))
 }
 
 pub(super) fn status_error(provider: RelayProvider, status: u16) -> Option<UsageError> {
@@ -113,42 +405,81 @@ pub(super) fn status_error(provider: RelayProvider, status: u16) -> Option<Usage
     }
 }
 
-fn entry(provider: RelayProvider) -> Result<Entry, UserError> {
-    Entry::new(&crate::dev_lane::service(CREDENTIAL_SERVICE), provider.id()).map_err(credential::open)
+fn serialize_stored(stored: &Stored) -> String {
+    if let Some(refresh_token) = &stored.refresh_token {
+        json!({ "key": stored.key, "url": stored.url, "refresh_token": refresh_token }).to_string()
+    } else {
+        json!({ "key": stored.key, "url": stored.url }).to_string()
+    }
+}
+
+pub(super) fn read_stored_from(store: &impl SecretStore, provider: RelayProvider) -> Result<Option<Stored>, UserError> {
+    let Some(text) = read_chunked(store, provider.id())? else {
+        return Ok(None);
+    };
+    Ok(serde_json::from_str::<Stored>(&text).ok().filter(|stored| !stored.key.is_empty()))
+}
+
+pub(super) fn write_stored_to(store: &impl SecretStore, provider: RelayProvider, stored: &Stored) -> Result<(), UserError> {
+    write_chunked(store, provider.id(), &serialize_stored(stored), MAX_CHUNK_UTF16_BYTES)
 }
 
 fn read_stored(provider: RelayProvider) -> Result<Option<Stored>, UserError> {
-    match entry(provider)?.get_password() {
-        Ok(text) => Ok(serde_json::from_str::<Stored>(&text).ok().filter(|stored| !stored.key.is_empty())),
-        Err(KeyringError::NoEntry) => Ok(None),
-        Err(failure) => Err(credential::read(failure)),
-    }
+    read_stored_from(&KeyringStore::default_service(), provider)
 }
 
 pub(super) fn key_state(provider: RelayProvider) -> Result<RelayKeyState, UserError> {
     let stored = read_stored(provider)?;
-    Ok(RelayKeyState { saved: stored.is_some(), url: stored.and_then(|stored| stored.url) })
+    let has_refresh = stored
+        .as_ref()
+        .and_then(|item| item.refresh_token.as_deref())
+        .is_some_and(|token| !token.is_empty());
+    Ok(RelayKeyState { saved: stored.is_some(), url: stored.and_then(|stored| stored.url), has_refresh })
 }
 
-pub(super) fn save_key(provider: RelayProvider, key: &str, url: Option<&str>) -> Result<bool, UserError> {
-    let key = key.trim();
-    let entry = entry(provider)?;
-    cache().lock().unwrap_or_else(PoisonError::into_inner).remove(&provider);
-    if key.is_empty() {
-        return match entry.delete_credential() {
-            Ok(()) | Err(KeyringError::NoEntry) => Ok(false),
-            Err(failure) => Err(credential::delete(failure)),
-        };
+pub(super) fn save_key_in(
+    store: &impl SecretStore,
+    provider: RelayProvider,
+    key: &str,
+    url: Option<&str>,
+    refresh_token: Option<&str>,
+) -> Result<bool, UserError> {
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        delete_chunked(store, provider.id())?;
+        return Ok(false);
     }
-    if key.chars().any(char::is_whitespace) || key.len() > 512 {
-        return Err(UserError::new("planUsage.key", "That does not look like an API key."));
-    }
-    let url = match provider {
-        RelayProvider::OpenRouter => None,
-        RelayProvider::NewApi => Some(normalize_url(url.unwrap_or_default())?),
+    let stored = match provider {
+        RelayProvider::OpenRouter => {
+            if trimmed.chars().any(char::is_whitespace) || trimmed.len() > MAX_KEY_BYTES {
+                return Err(UserError::new("planUsage.key", "That does not look like an API key."));
+            }
+            Stored { key: trimmed.to_string(), url: None, refresh_token: None }
+        }
+        RelayProvider::NewApi => {
+            if trimmed.chars().any(char::is_whitespace) || trimmed.len() > MAX_KEY_BYTES {
+                return Err(UserError::new("planUsage.key", "That does not look like an API key."));
+            }
+            Stored { key: trimmed.to_string(), url: Some(normalize_url(url.unwrap_or_default())?), refresh_token: None }
+        }
+        RelayProvider::Sub2Api => {
+            let (parsed_key, parsed_refresh) = parse_sub2api_input(trimmed, refresh_token)?;
+            let normalized_url = normalize_url(url.unwrap_or_default())?;
+            Stored { key: parsed_key, url: Some(normalized_url), refresh_token: parsed_refresh }
+        }
     };
-    entry.set_password(&json!({ "key": key, "url": url }).to_string()).map_err(credential::save)?;
+    write_stored_to(store, provider, &stored)?;
     Ok(true)
+}
+
+pub(super) fn save_key(
+    provider: RelayProvider,
+    key: &str,
+    url: Option<&str>,
+    refresh_token: Option<&str>,
+) -> Result<bool, UserError> {
+    cache().lock().unwrap_or_else(PoisonError::into_inner).remove(&provider);
+    save_key_in(&KeyringStore::default_service(), provider, key, url, refresh_token)
 }
 
 fn client(proxy: Option<reqwest::Proxy>) -> Result<reqwest::Client, UsageError> {
@@ -173,30 +504,101 @@ async fn get(client: &reqwest::Client, provider: RelayProvider, url: &str, key: 
     Ok((status, text))
 }
 
-async fn ask(client: &reqwest::Client, provider: RelayProvider, stored: &Stored) -> Result<f64, UsageError> {
+async fn post_json(client: &reqwest::Client, provider: RelayProvider, url: &str, body: &Value) -> Result<(u16, String), UsageError> {
+    let response = client
+        .post(url)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .json(body)
+        .send()
+        .await
+        .map_err(|failure| error(UsageErrorKind::Network, format!("The request to {} failed: {}", provider.name(), failure.without_url())))?;
+    let status = response.status().as_u16();
+    let text = response.text().await.map_err(|failure| error(UsageErrorKind::Network, format!("Reading the answer failed: {}", failure.without_url())))?;
+    Ok((status, text))
+}
+
+pub(super) struct BalanceResult {
+    pub(super) balance: f64,
+    pub(super) currency: String,
+    pub(super) refreshed: Option<Stored>,
+}
+
+pub(super) async fn ask_sub2api(client: &reqwest::Client, stored: &Stored) -> Result<BalanceResult, UsageError> {
+    let base = stored
+        .url
+        .as_deref()
+        .ok_or_else(|| error(UsageErrorKind::NoCredentials, "No Sub2API address saved."))?;
+    let me_url = format!("{base}/api/v1/auth/me");
+    let (status, text) = get(client, RelayProvider::Sub2Api, &me_url, &stored.key).await?;
+    if status_error(RelayProvider::Sub2Api, status).is_none() {
+        let (balance, currency) = sub2api_me_balance(&text)?;
+        return Ok(BalanceResult { balance, currency, refreshed: None });
+    }
+    if status == 401 {
+        if let Some(refresh_token) = stored.refresh_token.as_deref().filter(|token| !token.is_empty()) {
+            let refresh_url = format!("{base}/api/v1/auth/refresh");
+            let (refresh_status, refresh_text) = post_json(
+                client,
+                RelayProvider::Sub2Api,
+                &refresh_url,
+                &json!({ "refresh_token": refresh_token }),
+            )
+            .await?;
+            if let Some(failure) = status_error(RelayProvider::Sub2Api, refresh_status) {
+                return Err(failure);
+            }
+            let (new_key, new_refresh) = sub2api_refresh_tokens(&refresh_text)?;
+            let updated = Stored {
+                key: new_key,
+                url: stored.url.clone(),
+                refresh_token: new_refresh.or_else(|| stored.refresh_token.clone()),
+            };
+            let (retry_status, retry_text) = get(client, RelayProvider::Sub2Api, &me_url, &updated.key).await?;
+            if let Some(failure) = status_error(RelayProvider::Sub2Api, retry_status) {
+                return Err(failure);
+            }
+            let (balance, currency) = sub2api_me_balance(&retry_text)?;
+            return Ok(BalanceResult { balance, currency, refreshed: Some(updated) });
+        }
+    }
+    if matches!(status, 401 | 403 | 404) && stored.refresh_token.as_deref().is_none_or(str::is_empty) {
+        let (usage_status, usage_text) = get(client, RelayProvider::Sub2Api, &format!("{base}/v1/usage"), &stored.key).await?;
+        if status_error(RelayProvider::Sub2Api, usage_status).is_none() {
+            if let Ok((balance, currency)) = sub2api_usage_balance(&usage_text) {
+                return Ok(BalanceResult { balance, currency, refreshed: None });
+            }
+        }
+    }
+    Err(status_error(RelayProvider::Sub2Api, status)
+        .unwrap_or_else(|| invalid(RelayProvider::Sub2Api)))
+}
+
+async fn ask(client: &reqwest::Client, provider: RelayProvider, stored: &Stored) -> Result<BalanceResult, UsageError> {
     let ok = |provider, (status, text): (u16, String)| status_error(provider, status).map_or(Ok(text), Err);
     match provider {
         RelayProvider::OpenRouter => {
             let credits = get(client, provider, &format!("{OPENROUTER_URL}/credits"), &stored.key).await?;
-            match ok(provider, credits) {
-                Ok(text) => openrouter_credits(&text),
+            let balance = match ok(provider, credits) {
+                Ok(text) => openrouter_credits(&text)?,
                 Err(failure) if failure.kind == UsageErrorKind::Forbidden => {
                     let key = get(client, provider, &format!("{OPENROUTER_URL}/key"), &stored.key).await?;
-                    openrouter_key_left(&ok(provider, key)?)
+                    openrouter_key_left(&ok(provider, key)?)?
                 }
-                Err(failure) => Err(failure),
-            }
+                Err(failure) => return Err(failure),
+            };
+            Ok(BalanceResult { balance, currency: "USD".to_string(), refreshed: None })
         }
         RelayProvider::NewApi => {
             let base = stored.url.as_deref().ok_or_else(|| error(UsageErrorKind::NoCredentials, "No New API address saved."))?;
             let subscription = ok(provider, get(client, provider, &format!("{base}/v1/dashboard/billing/subscription"), &stored.key).await?)?;
             let usage = ok(provider, get(client, provider, &format!("{base}/v1/dashboard/billing/usage"), &stored.key).await?)?;
-            newapi_balance(&subscription, &usage)
+            Ok(BalanceResult { balance: newapi_balance(&subscription, &usage)?, currency: "USD".to_string(), refreshed: None })
         }
+        RelayProvider::Sub2Api => ask_sub2api(client, stored).await,
     }
 }
 
-async fn fetch(provider: RelayProvider, stored: &Stored) -> Result<f64, UsageError> {
+async fn fetch(provider: RelayProvider, stored: &Stored) -> Result<BalanceResult, UsageError> {
     let first = ask(&client(None)?, provider, stored).await;
     match first {
         Err(failure) if failure.kind == UsageErrorKind::Network => match crate::system::updater::reqwest_proxy() {
@@ -216,9 +618,14 @@ fn empty(provider: RelayProvider, failure: Option<UsageError>) -> HoverUsage {
     HoverUsage { provider: provider.id().to_string(), updated_at: None, source: Some("api".to_string()), available: None, credits: None, wallets: Vec::new(), plan: None, error: failure }
 }
 
+#[cfg(test)]
 pub(super) fn wallet(balance: f64) -> DshWallet {
+    wallet_with_currency(balance, "USD")
+}
+
+pub(super) fn wallet_with_currency(balance: f64, currency: &str) -> DshWallet {
     let total = format!("{balance:.2}");
-    DshWallet { currency: "USD".to_string(), total: total.clone(), topped_up: total, granted: "0.00".to_string() }
+    DshWallet { currency: currency.to_string(), total: total.clone(), topped_up: total, granted: "0.00".to_string() }
 }
 
 pub(super) async fn read(provider: RelayProvider, refresh: bool) -> HoverUsage {
@@ -232,7 +639,20 @@ pub(super) async fn read(provider: RelayProvider, refresh: bool) -> HoverUsage {
     let stored = tauri::async_runtime::spawn_blocking(move || read_stored(provider)).await;
     let usage = match stored {
         Ok(Ok(Some(stored))) => match fetch(provider, &stored).await {
-            Ok(balance) => HoverUsage { updated_at: Some(now), available: Some(balance > 0.0), wallets: vec![wallet(balance)], ..empty(provider, None) },
+            Ok(result) => {
+                if let Some(updated) = result.refreshed {
+                    let _ = tauri::async_runtime::spawn_blocking(move || {
+                        write_stored_to(&KeyringStore::default_service(), provider, &updated)
+                    })
+                    .await;
+                }
+                HoverUsage {
+                    updated_at: Some(now),
+                    available: Some(result.balance > 0.0),
+                    wallets: vec![wallet_with_currency(result.balance, &result.currency)],
+                    ..empty(provider, None)
+                }
+            }
             Err(failure) => HoverUsage { error: Some(failure), ..previous.map(|(_, usage)| usage).unwrap_or_else(|| empty(provider, None)) },
         },
         Ok(Ok(None)) => empty(provider, Some(error(UsageErrorKind::NoCredentials, format!("No {} key saved.", provider.name())))),
@@ -244,43 +664,5 @@ pub(super) async fn read(provider: RelayProvider, refresh: bool) -> HoverUsage {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn relay_addresses_drop_trailing_slashes_and_the_v1_path() {
-        assert_eq!(normalize_url(" https://api.example.com/ ").ok().as_deref(), Some("https://api.example.com"));
-        assert_eq!(normalize_url("https://relay.example.com/v1/").ok().as_deref(), Some("https://relay.example.com"));
-        assert_eq!(normalize_url("http://127.0.0.1:3000").ok().as_deref(), Some("http://127.0.0.1:3000"));
-        for bad in ["", "api.example.com", "ftp://example.com", "https://example.com/?key=1"] {
-            assert_eq!(normalize_url(bad).map_err(|failure| failure.code().to_string()), Err("relayBalance.url".to_string()), "{bad}");
-        }
-    }
-
-    #[test]
-    fn openrouter_balance_is_credits_minus_usage_or_the_key_limit() {
-        let credits = r#"{"data":{"total_credits":25,"total_usage":7.125}}"#;
-        assert_eq!(openrouter_credits(credits).ok(), Some(17.875));
-        assert_eq!(openrouter_credits("<html>").map_err(|failure| failure.kind), Err(UsageErrorKind::InvalidResponse));
-        assert_eq!(openrouter_key_left(r#"{"data":{"limit":10,"limit_remaining":"4.5"}}"#).ok(), Some(4.5));
-        assert_eq!(openrouter_key_left(r#"{"data":{"limit":null,"limit_remaining":null}}"#).map_err(|failure| failure.kind), Err(UsageErrorKind::Forbidden));
-    }
-
-    #[test]
-    fn newapi_balance_subtracts_usage_given_in_cents() {
-        let subscription = r#"{"object":"billing_subscription","hard_limit_usd":50,"system_hard_limit_usd":50}"#;
-        assert_eq!(newapi_balance(subscription, r#"{"object":"list","total_usage":1234.5}"#).ok(), Some(37.655));
-        assert_eq!(newapi_balance("{}", r#"{"total_usage":0}"#).map_err(|failure| failure.kind), Err(UsageErrorKind::InvalidResponse));
-        assert_eq!(wallet(37.655).total, "37.66");
-    }
-
-    #[test]
-    fn statuses_and_provider_names_are_read_strictly() {
-        assert!(status_error(RelayProvider::NewApi, 200).is_none());
-        assert_eq!(status_error(RelayProvider::NewApi, 401).map(|failure| failure.kind), Some(UsageErrorKind::LoginRequired));
-        assert_eq!(status_error(RelayProvider::OpenRouter, 403).map(|failure| failure.kind), Some(UsageErrorKind::Forbidden));
-        assert_eq!(status_error(RelayProvider::OpenRouter, 500).map(|failure| failure.kind), Some(UsageErrorKind::Http));
-        assert_eq!(RelayProvider::parse("newapi").ok(), Some(RelayProvider::NewApi));
-        assert!(RelayProvider::parse("glm").is_err());
-    }
-}
+#[path = "relay_tests.rs"]
+mod tests;

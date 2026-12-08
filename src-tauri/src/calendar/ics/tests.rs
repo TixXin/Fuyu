@@ -179,3 +179,20 @@ END:VCALENDAR\n";
     let parsed = events_between(outlook_free, utc(2026, 11, 10, 0, 0), utc(2026, 11, 11, 0, 0));
     assert_eq!((parsed[0].free, parsed[0].declined), (true, false));
 }
+
+#[test]
+fn multibyte_utf8_attendee_and_account_do_not_panic_when_stripping_mailto() {
+    let ics = "\
+BEGIN:VCALENDAR\n\
+BEGIN:VEVENT\n\
+UID:cn-attendee@example\n\
+SUMMARY:中文参会人会议\n\
+DTSTART:20261110T020000Z\n\
+DTEND:20261110T030000Z\n\
+ATTENDEE;PARTSTAT=DECLINED:张三的邮箱\n\
+END:VEVENT\n\
+END:VCALENDAR\n";
+    let events = events_between_for(ics, utc(2026, 11, 10, 0, 0), utc(2026, 11, 11, 0, 0), Some("张三的邮箱"));
+    assert_eq!(events.len(), 1);
+    assert!(events[0].declined);
+}

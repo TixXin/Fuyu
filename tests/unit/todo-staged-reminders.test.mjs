@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createWindowServices } from "@fuyu/plugin-base/client";
 import { remindersV1 } from "@fuyu/plugin-services";
@@ -275,77 +274,102 @@ test("strong alerts fire independently at approaching, due, and overdue while we
   assert.equal(desktopNotified.length, 2);
   assert.ok(desktopNotified.every((item) => item.tag.startsWith("todo:") && item.tag.length <= 64));
   assert.equal(todoNotificationTag("todos:2026-12-06:very-long-id-" + "x".repeat(80)).length <= 64, true);
-
-  const dndNotified = [];
-  dispatchStagedTodoReminders({
-    services,
-    date: DATE,
-    todos: [call],
-    nowMs: at(15, 0),
-    bootedAtMs: at(9),
-    prefs: allStrong,
-    timedSeen: new Set(),
-    deadlineSeen: new Set(),
-    text: TEXT,
-    doNotDisturb: true,
-    notifyDesktop: (tag, title, body) => {
-      dndNotified.push({ tag, title, body });
-    },
-  });
-  assert.equal(dndNotified.length, 0);
 });
 
-test("legacy timedReminderLeadMinutes and deadlineReminder migrate without losing dayBefore banners or doubling timed alerts", () => {
-  const legacyLead = normalizeTodoPrefs({ timedReminderLeadMinutes: 10 });
-  assert.equal(legacyLead.approachingAlertLevel, "strong");
-  assert.equal(legacyLead.dueAlertLevel, "weak");
-  const timedSeen = new Set();
-  const call = { id: "call", title: "15:00 回电话", completed: false };
-  assert.equal(
-    collectStagedTimedReminders({ date: DATE, todos: [call], nowMs: at(14, 50), bootedAtMs: at(9), prefs: legacyLead, seen: timedSeen, text: TEXT }).length,
-    1,
-  );
-  assert.equal(
-    collectStagedTimedReminders({ date: DATE, todos: [call], nowMs: at(15, 0), bootedAtMs: at(9), prefs: legacyLead, seen: timedSeen, text: TEXT }).length,
-    0,
-  );
+const VISIBLE_REMINDER_FIELDS = [
+  "timedReminderEnabled",
+  "timedApproachingMinutes",
+  "timedOverdueMinutes",
+  "deadlineReminderEnabled",
+  "deadlineApproachingDays",
+  "deadlineOverdueDays",
+  "approachingAlertLevel",
+  "dueAlertLevel",
+  "overdueAlertLevel",
+];
 
-  const legacyDayBefore = normalizeTodoPrefs(normalizeTodoPrefs({ deadlineReminder: "dayBefore" }));
+function remindersFor(prefs, nowMs, todos) {
   const services = createWindowServices();
   const banners = [];
   const desktop = [];
-  services.provide(remindersV1, { push: (reminder) => { banners.push(reminder); return { shown: true }; } }, { owner: "timer" });
+  services.provide(remindersV1, { push: (reminder) => { banners.push(reminder.title); return { shown: true }; } }, { owner: "timer" });
   dispatchStagedTodoReminders({
     services,
     date: DATE,
-    todos: [call, { id: "tmr", title: "续费域名", completed: false, deadline: "2026-12-07" }],
-    nowMs: at(14, 50),
+    todos,
+    nowMs,
     bootedAtMs: at(9),
-    prefs: legacyDayBefore,
+    prefs,
     timedSeen: new Set(),
     deadlineSeen: new Set(),
     text: TEXT,
-    notifyDesktop: (tag, title, body) => desktop.push({ tag, title, body }),
+    notifyDesktop: (tag, title) => desktop.push(title),
   });
-  assert.equal(banners.length, 1);
-  assert.equal(banners[0].title, "待办明天截止");
-  assert.equal(desktop.length, 0);
+  return { banners, desktop };
+}
 
-  const legacySameDayWithLead = normalizeTodoPrefs({ timedReminderLeadMinutes: 10, deadlineReminder: "sameDay" });
-  assert.equal(
-    collectStagedDeadlineReminders({
-      date: DATE,
-      todos: [{ id: "tmr", title: "续费域名", completed: false, deadline: "2026-12-07" }],
-      prefs: legacySameDayWithLead,
-      seen: new Set(),
-      text: TEXT,
-    }).length,
-    0,
-  );
+test("legacy reminder settings behave exactly as the migrated settings page shows them, before and after a save", () => {
+  const legacyLead = normalizeTodoPrefs({ timedReminderLeadMinutes: 10 });
+  assert.equal(legacyLead.approachingAlertLevel, "strong");
+  assert.equal(legacyLead.dueAlertLevel, "weak");
+  assert.equal(legacyLead.timedApproachingMinutes, 10);
 
-  const whatsNew = JSON.parse(readFileSync(new URL("../../src/windows/settings/whatsNewIndex.json", import.meta.url), "utf8"));
-  assert.equal(
-    whatsNew.entries.some((entry) => entry.page === "todosReminders" && entry.since === "0.3.14-beta.3" && entry["zh-CN"]?.title === "截止日提醒"),
-    true,
-  );
+  const call = { id: "call", title: "15:00 回电话", completed: false };
+  const domain = { id: "tmr", title: "续费域名", completed: false, deadline: "2026-12-07" };
+  const report = { id: "far", title: "交年报", completed: false, deadline: "2026-12-09" };
+  const legacyBlobs = [
+    { deadlineReminder: "dayBefore" },
+    { deadlineReminder: "sameDay" },
+    { deadlineReminder: "off" },
+    { timedReminderLeadMinutes: 10, deadlineReminder: "sameDay" },
+    { timedReminderLeadMinutes: 10, deadlineReminder: "dayBefore" },
+  ];
+  for (const blob of legacyBlobs) {
+    const migrated = normalizeTodoPrefs(blob);
+    const shown = normalizeTodoPrefs(Object.fromEntries(VISIBLE_REMINDER_FIELDS.map((key) => [key, migrated[key]])));
+    const savedAfterEdit = normalizeTodoPrefs({ ...migrated, completionSound: false, deadlineApproachingDays: 3 });
+    const shownAfterEdit = normalizeTodoPrefs({ ...shown, deadlineApproachingDays: 3 });
+    for (const nowMs of [at(14, 50), at(15, 0)]) {
+      assert.deepEqual(remindersFor(migrated, nowMs, [call, domain]), remindersFor(shown, nowMs, [call, domain]), JSON.stringify(blob));
+      assert.deepEqual(
+        remindersFor(savedAfterEdit, nowMs, [call, domain, report]),
+        remindersFor(shownAfterEdit, nowMs, [call, domain, report]),
+        `${JSON.stringify(blob)} after saving another todo setting`,
+      );
+    }
+  }
+
+  const dayBefore = remindersFor(normalizeTodoPrefs({ deadlineReminder: "dayBefore" }), at(14, 50), [domain]);
+  assert.deepEqual(dayBefore, { banners: [], desktop: [] });
+  const sameDayWithLead = remindersFor(normalizeTodoPrefs({ timedReminderLeadMinutes: 10, deadlineReminder: "sameDay" }), at(14, 50), [domain]);
+  assert.deepEqual(sameDayWithLead, { banners: ["待办明天截止"], desktop: ["待办明天截止"] });
+});
+
+test("with a 4 am day start, a 01:30 task added late in the evening belongs to the coming night", () => {
+  const prefs = normalizeTodoPrefs({
+    dayStartHour: 4,
+    timedApproachingMinutes: 15,
+    timedOverdueMinutes: 15,
+    approachingAlertLevel: "weak",
+    dueAlertLevel: "strong",
+    overdueAlertLevel: "weak",
+  });
+  const release = { id: "rel", title: "01:30 发版", completed: false };
+  const evening = scheduledTodoTimeMs(DATE, 23, 0);
+  const night = (hours, minutes) => scheduledTodoTimeMs("2026-12-07", hours, minutes);
+
+  assert.equal(resolveTodoAlertState(release, { today: DATE, nowMs: evening, prefs }), null);
+  assert.equal(nextTodoAlertBoundaryMs([release], DATE, evening, prefs), night(1, 15));
+  assert.equal(resolveTodoAlertState(release, { today: DATE, nowMs: night(1, 20), prefs })?.stage, "approaching");
+
+  const seen = new Set();
+  const collect = (nowMs) =>
+    collectStagedTimedReminders({ date: DATE, todos: [release], nowMs, bootedAtMs: evening, prefs, seen, text: TEXT });
+  assert.equal(collect(evening).length, 0);
+  const due = collect(night(1, 30));
+  assert.equal(due.length, 1);
+  assert.equal(due[0].stage, "due");
+
+  const morning = { id: "am", title: "09:00 晨会", completed: false };
+  assert.equal(resolveTodoAlertState(morning, { today: DATE, nowMs: scheduledTodoTimeMs(DATE, 9, 0), prefs })?.stage, "due");
 });

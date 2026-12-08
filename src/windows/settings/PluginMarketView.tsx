@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CloudOff, LoaderCircle, PowerOff, RefreshCw, ShieldCheck, Store, Upload } from "lucide-react";
 import type { MarketCatalogPlugin, MarketCatalogSnapshot } from "@fuyu/plugin-services";
-import type { PluginMarketSort } from "../../i18n/sections/settings/pluginMarket";
+import type { PluginMarketScope, PluginMarketSort } from "../../i18n/sections/settings/pluginMarket";
 import { ACTIONS_CATEGORY } from "../../features/actions/settings/market/actionMarketModel";
 import { ActionMarketDetail } from "../../features/actions/settings/market/ActionMarketDetail";
 import { ActionMarketSection } from "../../features/actions/settings/market/ActionMarketSection";
@@ -15,7 +15,7 @@ import { PluginMarketEmpty } from "./PluginMarketEmpty";
 import { PluginMarketToolbar } from "./PluginMarketToolbar";
 import { marketClient } from "./pluginMarketActions";
 import { announceMarketPackage } from "./pluginMarketBus";
-import { categoryCounts, formatMarketTime, localized, newListings } from "./pluginMarketModel";
+import { bundledPluginNames, categoryCounts, filterPluginsByScope, formatMarketTime, isCuratedPlugin, localized, newListings } from "./pluginMarketModel";
 import { usePluginFilePicker } from "./PluginPageActions";
 import { onMarketViewRequest, requestPluginDetail, takeMarketViewRequest, type OpenedPluginPackage } from "./pluginPageHandoff";
 import { pluginPlaces } from "./pluginReach";
@@ -37,7 +37,9 @@ export interface PluginMarketViewProps {
   onReload?: () => void;
   onOpenPage?: (page: SettingsCategory) => void;
   initialQuery?: string;
+  initialScope?: PluginMarketScope;
   initialDetail?: string | null;
+  initialCategory?: string | null;
   initialBundle?: string | null;
   followRequests?: boolean;
   openedPackage?: OpenedPluginPackage | null;
@@ -47,11 +49,12 @@ export interface PluginMarketViewProps {
   onConsumeInstall?: (name: string) => void;
 }
 
-export function PluginMarketView({ host, snapshot, failure = null, refreshing = false, onRefresh, onReload, onOpenPage, initialQuery = "", initialDetail = null, initialBundle = null, followRequests = true, openedPackage, openedError, onConsumePackage, requestedInstall = null, onConsumeInstall }: PluginMarketViewProps) {
+export function PluginMarketView({ host, snapshot, failure = null, refreshing = false, onRefresh, onReload, onOpenPage, initialQuery = "", initialScope = "curated", initialDetail = null, initialCategory = null, initialBundle = null, followRequests = true, openedPackage, openedError, onConsumePackage, requestedInstall = null, onConsumeInstall }: PluginMarketViewProps) {
   const text = useTranslation().settings.pluginHost.marketPage;
   const { locale } = useLocale();
   const [query, setQuery] = useState(initialQuery);
-  const [category, setCategory] = useState<string | null>(null);
+  const [scope, setScope] = useState<PluginMarketScope>(initialScope);
+  const [category, setCategory] = useState<string | null>(initialCategory);
   const [sort, setSort] = useState<PluginMarketSort>("recommended");
   const [detailName, setDetailName] = useState<string | null>(initialDetail);
   const [bundleId, setBundleId] = useState<string | null>(initialBundle);
@@ -62,7 +65,8 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
     return onMarketViewRequest(() => {
       const request = takeMarketViewRequest();
       if (!request) return;
-      if (request.query !== undefined) setQuery(request.query);
+      setQuery(request.query ?? "");
+      setCategory(request.category ?? null);
       setDetailName(request.detail ?? null);
       setBundleId(request.bundle ?? null);
     });
@@ -104,7 +108,10 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
   }, [host, onConsumeInstall, requestedInstall, snapshot]);
 
   const categoryName = (id: string) => (id === ACTIONS_CATEGORY ? text.actions.chip : text.categories[id] ?? id);
-  const categories = actions.length > 0 ? [...categoryCounts(plugins), { id: ACTIONS_CATEGORY, count: actions.length }] : categoryCounts(plugins);
+  const bundledNames = bundledPluginNames(bundles);
+  const curatedPlugins = filterPluginsByScope(plugins, "curated", bundledNames);
+  const scopedPlugins = scope === "all" ? plugins : curatedPlugins;
+  const categories = actions.length > 0 ? [...categoryCounts(scopedPlugins), { id: ACTIONS_CATEGORY, count: actions.length }] : categoryCounts(scopedPlugins);
   const nameOf = (id: string) => {
     const found = plugins.find((plugin) => plugin.name === id);
     return found ? localized(found.displayName, locale, id) : id;
@@ -160,7 +167,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
     body = (
       <>
         <div className="plugin-page__summary"><LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" />{text.loading}</div>
-        <PluginMarketToolbar query="" category={null} sort={sort} total={0} categories={[]} categoryName={categoryName} disabled onQuery={() => undefined} onCategory={() => undefined} onSort={() => undefined} />
+        <PluginMarketToolbar query="" scope={scope} category={null} sort={sort} curatedCount={0} allCount={0} total={0} categories={[]} categoryName={categoryName} disabled onQuery={() => undefined} onScope={() => undefined} onCategory={() => undefined} onSort={() => undefined} />
         <div className="market-grid" aria-busy="true" data-market-loading>
           {[46, 38, 52, 30, 44, 36].map((width) => (
             <div key={width} className="market-card market-card--skeleton">
@@ -206,11 +213,11 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
           {time ? <span>{marketError ? text.cachedAt(time) : text.indexUpdated(time)}</span> : null}
           {onOpenPage && installed > 0 ? <button className="plugin-link" type="button" data-action="market-installed" onClick={() => onOpenPage("pluginsV3")}>{text.installedLink(installed)}</button> : null}
         </div>
-        <PluginMarketToolbar query={query} category={category} sort={sort} total={plugins.length} categories={categories} categoryName={categoryName} onQuery={setQuery} onCategory={pickCategory} onSort={setSort} />
+        <PluginMarketToolbar query={query} scope={scope} category={category} sort={sort} curatedCount={curatedPlugins.length} allCount={plugins.length} total={scopedPlugins.length} categories={categories} categoryName={categoryName} onQuery={setQuery} onScope={setScope} onCategory={pickCategory} onSort={setSort} />
         {category === ACTIONS_CATEGORY ? (
           <ActionMarketSection actions={actions} query={query} sort={sort} available={snapshot?.actionsAvailable !== false} onOpen={setActionId} />
         ) : (
-          <PluginMarketBrowse plugins={plugins} bundles={bundles} newNames={newNames} query={query} category={category} sort={sort} categoryName={categoryName} handlers={handlers} onCategory={pickCategory} onInstallFile={file.pick} onOpenBundle={setBundleId} onUpdated={onReload} />
+          <PluginMarketBrowse plugins={plugins} scopedPlugins={scopedPlugins} bundles={bundles} newNames={newNames} query={query} scope={scope} category={category} sort={sort} categoryName={categoryName} handlers={handlers} onCategory={pickCategory} onShowAll={() => setScope("all")} onInstallFile={file.pick} onOpenBundle={setBundleId} onUpdated={onReload} />
         )}
         <p className="plugin-foot market-trust"><ShieldCheck size={13} strokeWidth={2.2} aria-hidden="true" />{text.trustLine}</p>
       </>
@@ -222,7 +229,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
       {shownError ? <p className="plugin-callout plugin-callout--bad" role="alert">{shownError}</p> : null}
       {body}
       {file.input}
-      {detailPlugin ? <PluginMarketDetailModal plugin={detailPlugin} isNew={newNames.has(detailPlugin.name)} categoryName={categoryName} nameOf={nameOf} onClose={() => setDetailName(null)} onInstall={handlers.onInstall} onManage={handlers.onManage} onGoUpdate={handlers.onGoUpdate} canOpenOnIsland={handlers.canOpenOnIsland} onOpenOnIsland={handlers.onOpenOnIsland} /> : null}
+      {detailPlugin ? <PluginMarketDetailModal plugin={detailPlugin} curated={isCuratedPlugin(detailPlugin, bundledNames)} isNew={newNames.has(detailPlugin.name)} categoryName={categoryName} nameOf={nameOf} onClose={() => setDetailName(null)} onInstall={handlers.onInstall} onManage={handlers.onManage} onGoUpdate={handlers.onGoUpdate} canOpenOnIsland={handlers.canOpenOnIsland} onOpenOnIsland={handlers.onOpenOnIsland} /> : null}
       {openBundle ? <PluginBundleModal key={openBundle.id} bundle={openBundle} plugins={plugins} onClose={() => setBundleId(null)} onInstalled={onReload} /> : null}
       {actionId ? <ActionMarketDetail key={actionId} id={actionId} available={snapshot?.actionsAvailable !== false} onChanged={onReload} onClose={() => setActionId(null)} /> : null}
       {flow.modal}

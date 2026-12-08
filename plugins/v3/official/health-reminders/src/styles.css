@@ -1,0 +1,274 @@
+.fuyu-health {
+  --health-mint: light-dark(#15803d, #34d399);
+  --health-water: light-dark(#0369a1, #38bdf8);
+  --health-eye: light-dark(#6d28d9, #a78bfa);
+  --health-due-bg: light-dark(#ecfdf5, #122820);
+  --health-due-border: light-dark(#6ee7b7, #235947);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  color: var(--fuyu-plugin-text);
+  font-family: var(--fuyu-plugin-font);
+}
+
+.fuyu-health__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fuyu-health__heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fuyu-health__title {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fuyu-health__badge {
+  font-size: 11px;
+  line-height: 1.2;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--fuyu-plugin-surface);
+  border: 1px solid var(--fuyu-plugin-border);
+  color: var(--fuyu-plugin-warning);
+  white-space: nowrap;
+}
+
+.fuyu-health__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.fuyu-health__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--fuyu-plugin-radius);
+  border: 1px solid var(--fuyu-plugin-border);
+  background: var(--fuyu-plugin-surface);
+  color: var(--fuyu-plugin-text-secondary);
+  cursor: pointer;
+}
+
+.fuyu-health__icon-btn:hover {
+  background: var(--fuyu-plugin-surface-hover);
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-health__due {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  padding: 7px 10px;
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--health-due-bg);
+  border: 1px solid var(--health-due-border);
+}
+
+.fuyu-health__due-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.fuyu-health__due-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--health-mint);
+}
+
+.fuyu-health__due-body {
+  font-size: 11px;
+  color: var(--fuyu-plugin-text-secondary);
+}
+
+.fuyu-health__due-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.fuyu-health__list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fuyu-health__card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 9px;
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-surface);
+  border: 1px solid var(--fuyu-plugin-border);
+}
+
+.fuyu-health__card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fuyu-health__card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.fuyu-health__card-icon {
+  display: inline-flex;
+  color: var(--health-mint);
+  flex-shrink: 0;
+}
+
+.fuyu-health__card.is-water .fuyu-health__card-icon {
+  color: var(--health-water);
+}
+
+.fuyu-health__card.is-eyeCare .fuyu-health__card-icon {
+  color: var(--health-eye);
+}
+
+.fuyu-health__card-value {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--fuyu-plugin-text);
+  white-space: nowrap;
+}
+
+.fuyu-health__meter {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--fuyu-plugin-border);
+  overflow: hidden;
+}
+
+.fuyu-health__meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--health-mint);
+}
+
+.fuyu-health__card.is-water .fuyu-health__meter-fill {
+  background: var(--health-water);
+}
+
+.fuyu-health__card.is-eyeCare .fuyu-health__meter-fill {
+  background: var(--health-eye);
+}
+
+.fuyu-health__card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fuyu-health__card-meta {
+  font-size: 11px;
+  color: var(--fuyu-plugin-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fuyu-health__card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.fuyu-health__btn {
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: var(--fuyu-plugin-radius);
+  border: 1px solid var(--fuyu-plugin-border);
+  background: var(--fuyu-plugin-surface);
+  color: var(--fuyu-plugin-text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fuyu-health__btn:hover {
+  background: var(--fuyu-plugin-surface-hover);
+}
+
+.fuyu-health__btn.is-primary {
+  background: var(--fuyu-plugin-accent);
+  border-color: var(--fuyu-plugin-accent);
+  color: var(--fuyu-plugin-on-accent);
+}
+
+.fuyu-health__btn.is-ghost {
+  padding: 3px 6px;
+  color: var(--fuyu-plugin-text-muted);
+}
+
+.fuyu-health__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-surface);
+  border: 1px solid var(--fuyu-plugin-border);
+  font-size: 12px;
+  color: var(--fuyu-plugin-text-secondary);
+}
+
+.fuyu-health__empty p {
+  margin: 0;
+}
+
+.fuyu-health__error {
+  margin: 0;
+  font-size: 11px;
+  color: var(--fuyu-plugin-danger);
+}
+
+.fuyu-health-chip {
+  --health-chip-accent: light-dark(#15803d, #34d399);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fuyu-plugin-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fuyu-health-chip.is-due {
+  color: var(--health-chip-accent);
+  font-weight: 600;
+}
+
+.fuyu-health-chip__text {
+  line-height: 1;
+}

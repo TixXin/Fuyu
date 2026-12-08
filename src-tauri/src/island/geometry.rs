@@ -261,7 +261,6 @@ pub(super) fn sliding() -> bool { RUNNING_SLIDE.lock().unwrap_or_else(PoisonErro
 pub(super) fn continues_slide(running: Option<(u64, (i32, i32))>, current_generation: u64, target: (i32, i32), animate: bool) -> bool {
     !animate && running == Some((current_generation, target))
 }
-const STAGE_SHRINK_DELAY: Duration = Duration::from_millis(600);
 static STAGE_SHRINK_GENERATION: AtomicU64 = AtomicU64::new(0);
 static STAGE_GEOMETRY_SYNCED: AtomicBool = AtomicBool::new(false);
 
@@ -328,7 +327,7 @@ pub(crate) fn apply_stage_geometry(
     let anchored_below = state.attached_edge == Some(Edge::Bottom)
         || state.custom_position.is_some_and(super::bottom_edge::is_bottom);
 
-    let shift = resize_stage(window, LogicalSize::new(stage_width_for(state), stage_height), anchored_below)?;
+    let shift = resize_stage(window, LogicalSize::new(stage_width_for(state), stage_height), anchored_below, state.stage_shrink_delay())?;
     if state.is_dragging {
         return Ok(());
     }
@@ -381,13 +380,12 @@ fn apply_stage_position(
     );
     let normal_y = monitor_position.y + top_inset + physical_top_offset;
     let notch = super::notch::settle(window, &monitor, state);
-    let tucked_y = match notch {
-        Some(notch) if notch.slides_to_tuck() => monitor_position.y + top_inset - (notch.tucked_depth() * scale).round() as i32,
-        Some(_) => normal_y,
-        None => monitor_position.y + top_inset + tucked_top_offset,
-    };
+    let top_is_outer = super::top_edge::is_outer_monitor(window, &monitor);
+    super::top_edge::set_tuck_clipped(window, !top_is_outer);
+    let tucked_y = super::top_edge::tuck_y(monitor_position.y, top_inset, normal_y, tucked_top_offset, notch, scale, top_is_outer);
     let mut positioned_state = state;
     positioned_state.notch = notch;
+    positioned_state.top_tuck_clipped = !top_is_outer;
     if !has_custom_monitor {
         positioned_state.custom_position = None;
     }
@@ -459,7 +457,7 @@ fn apply_stage_position(
     Ok(())
 }
 
-fn resize_stage(window: &WebviewWindow, stage_size: LogicalSize<f64>, immediate: bool) -> Result<i32, String> {
+fn resize_stage(window: &WebviewWindow, stage_size: LogicalSize<f64>, immediate: bool, shrink_delay: Duration) -> Result<i32, String> {
     let generation = STAGE_SHRINK_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let scale_factor = window.scale_factor().map_err(|error| error.to_string())?;
     let current = window.inner_size().map_err(|error| error.to_string())?;
@@ -489,7 +487,7 @@ fn resize_stage(window: &WebviewWindow, stage_size: LogicalSize<f64>, immediate:
 
     let window = window.clone();
     thread::spawn(move || {
-        thread::sleep(STAGE_SHRINK_DELAY);
+        thread::sleep(shrink_delay);
         let stage = window.clone();
         if let Err(error) = window.run_on_main_thread(move || shrink_stage(&stage, stage_size, generation)) {
             eprintln!("Failed to shrink island stage: {error}");
@@ -632,7 +630,8 @@ pub(super) fn point_in_notch(
 
     let top_radius = top_radius.min(width / 2.0).min(height / 2.0);
     if y < top + top_radius && (x < left + top_radius || x > right - top_radius) {
-        let dx = x - x.clamp(left + top_radius, right - top_radius);
+        let center_x = if x < left + top_radius { left + top_radius } else { right - top_radius };
+        let dx = x - center_x;
         let dy = y - (top + top_radius);
         return shape.contains(dx, dy, top_radius);
     }
@@ -674,7 +673,9 @@ pub(super) fn island_rect(
     let physical_scale = window_width / stage_width();
     let (base_width, base_height) = state.base_size();
     let width = base_width * state.active_scale() * physical_scale;
-    let height = base_height * state.active_scale() * physical_scale;
+    let height = state
+        .top_tuck_clipped_height()
+        .map_or(base_height * state.active_scale() * physical_scale, |clipped| clipped * physical_scale);
     IslandOnScreen {
         left: window_left + island_left_in_stage(state.side(), window_width, width),
         top: window_top + island_top_in_stage(state.attached_edge, window_height, height),
@@ -767,34 +768,24 @@ pub(super) fn cursor_on_island(
         return point_in_notch(local_y, depth, 0.0, 0.0, island_height, island_width, radius, 0.0, state.corner_shape);
     }
 
+    let clipped_top = state.top_tuck_clipped_height();
     if state.is_tucked && state.tuck_style == TuckStyle::Hidden && state.notch.is_none() {
-        if local_x < island_left || local_x > island_left + island_width {
-            return false;
-        }
+        if local_x < island_left || local_x > island_left + island_width { return false; }
         let hotzone = TUCKED_HIDDEN_HOTZONE_HEIGHT * physical_scale;
-        let hidden_depth = island_height.ceil();
+        let hidden_depth = if clipped_top.is_some() { 0.0 } else { island_height.ceil() };
         return if state.attached_edge == Some(Edge::Bottom) {
-            let edge_y = (window_height - hidden_depth).max(0.0);
-            local_y >= edge_y - hotzone && local_y <= window_height
+            local_y >= (window_height - hidden_depth).max(0.0) - hotzone && local_y <= window_height
         } else {
             local_y >= 0.0 && local_y <= hidden_depth + hotzone
         };
     }
-
+    if let Some(clipped) = clipped_top {
+        let clipped_radius = (state.bottom_corner_radius() * state.active_scale()).min(clipped) * physical_scale;
+        return point_in_notch(local_x, local_y, island_left, island_top, island_width, clipped * physical_scale, clipped_radius, 0.0, state.corner_shape);
+    }
     if state.attached_edge == Some(Edge::Bottom) {
         let mirrored_y = 2.0 * island_top + island_height - local_y;
         return point_in_notch(local_x, mirrored_y, island_left, island_top, island_width, island_height, radius, 0.0, state.corner_shape);
     }
-
-    point_in_notch(
-        local_x,
-        local_y,
-        island_left,
-        island_top,
-        island_width,
-        island_height,
-        radius,
-        top_radius,
-        state.corner_shape,
-    )
+    point_in_notch(local_x, local_y, island_left, island_top, island_width, island_height, radius, top_radius, state.corner_shape)
 }

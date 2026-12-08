@@ -32,12 +32,16 @@ mockIPC((command) => {
 mockWindows("screenshot-0");
 
 let status: AiStatus = { engine: "deepseek", ready: false, local: false, images: false };
-const asked: Array<{ system?: string; messages: AiMessage[] }> = [];
+const statusEngines: unknown[] = [];
+const asked: Array<{ system?: string; messages: AiMessage[]; engine?: unknown }> = [];
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 windowServices.provide(aiV1, {
-  status: async () => status,
-  ask: async ({ messages, system }, caller) => {
-    asked.push({ system, messages });
+  status: async ({ engine }) => {
+    statusEngines.push(engine ?? null);
+    return status;
+  },
+  ask: async ({ messages, system, engine }, caller) => {
+    asked.push({ system, messages, engine: engine ?? null });
     if (messages[messages.length - 1].text === "坏掉") throw Object.assign(new Error("no key"), { code: "no-secret" });
     const answer = "**重试**：稍后再试。";
     for (const piece of [answer.slice(0, 4), answer.slice(4)]) {
@@ -118,8 +122,9 @@ async function runChecks() {
     await click(askButton());
     check(await until(() => text().includes("还没配置模型")), "没配好模型时说明原因");
     check(!box() && askButton()?.getAttribute("aria-pressed") === "true", "这时没有输入框，按钮显示按下");
-    await click(buttonNamed("去翻译设置"));
-    check(calls.includes("open_settings_window") && calls.includes("screenshot_cancel"), "「去翻译设置」打开设置并结束截图");
+    await click(buttonNamed("去 AI 服务设置"));
+    check(calls.includes("open_settings_window") && calls.includes("screenshot_cancel"), "「去 AI 服务设置」打开设置并结束截图");
+    check(JSON.parse(localStorage.getItem("fuyu-settings-focus") ?? "{}").section === "aiServices", "设置窗口打开在「AI 服务」页");
 
     status = { engine: "deepseek", ready: true, local: false, images: false };
     await reopen();
@@ -186,6 +191,29 @@ async function runChecks() {
     await click(buttonNamed("转成表格"));
     check(await until(() => asked.length === 4) && await answered(), "点预设问题直接发问");
     check(asked[3].messages[0].text === "把截图里的表格转成 Markdown 表格，表头照原样，只输出表格。" && asked[3].messages[0].images?.length === 1, "发的是预设的问题，照样带着选区截图");
+    await reopen();
+    localStorage.setItem("fuyu-translation-settings", JSON.stringify({
+      provider: "deepseek",
+      models: { deepseek: "deepseek-chat", openai: "gpt-4o" },
+      imageModels: ["openai:gpt-4o"],
+      overrides: { vision: { provider: "openai", model: "gpt-4o" } },
+    }));
+    status = { engine: "openai", ready: true, local: false, images: true };
+    const statusBeforeOverride = statusEngines.length;
+    await reopen();
+    check(
+      await until(() => statusEngines.length > statusBeforeOverride)
+        && JSON.stringify(statusEngines[statusEngines.length - 1]) === JSON.stringify({ engine: "openai", model: "gpt-4o" }),
+      "设了看图覆盖时，截图问 AI 按看图覆盖查询状态",
+    );
+    await click(buttonNamed("转成表格"));
+    check(
+      await until(() => asked.length === 5)
+        && await answered()
+        && JSON.stringify(asked[4].engine) === JSON.stringify({ engine: "openai", model: "gpt-4o" }),
+      "设了看图覆盖时，截图问 AI 按看图覆盖发送请求",
+    );
+    localStorage.removeItem("fuyu-translation-settings");
     await reopen();
 
     status = { engine: "custom", ready: true, local: true, images: true };

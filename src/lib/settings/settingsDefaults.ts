@@ -3,12 +3,13 @@ import { DEFAULT_LYRICS_SETTINGS } from "./lyricsSettings.ts";
 import { DEFAULT_CALENDAR_SETTINGS } from "./calendarSettings.ts";
 import { DEFAULT_GLASS_SETTINGS } from "./glassSettings.ts";
 import { DEFAULT_HOVER_PREVIEW_SETTINGS } from "./hoverPreviewSettings.ts";
+import { DEFAULT_PERIPHERAL_BATTERY_SETTINGS } from "./peripheralBatterySettings.ts";
 import { DEFAULT_NOTCH_RIM_SETTINGS } from "./notchRimSettings.ts";
 import { DEFAULT_NOTCH_RING_SETTINGS } from "./notchRingSettings.ts";
 import { DEFAULT_PAGE_DIGIT_MODIFIERS, DEFAULT_PAGE_NEXT_SHORTCUT, DEFAULT_PAGE_PREVIOUS_SHORTCUT } from "./pageShortcuts.ts";
 import {
   DEFAULT_AUTO_TUCK_RETRACT_DELAY_MS, DEFAULT_FONT_SCALE, DEFAULT_HOVER_COLLAPSE_DELAY_MS,
-  DEFAULT_HOVER_EXPAND_DELAY_MS, DEFAULT_HOVER_SWITCH_DELAY_MS, DEFAULT_IDLE_DIM_OPACITY, DEFAULT_IDLE_DIM_SECONDS, DEFAULT_ISLAND_CORNER_RADIUS, DEFAULT_ISLAND_OPACITY, DEFAULT_MAX_PANEL_HEIGHT, DEFAULT_PANEL_WIDTH, DEFAULT_SHELF_ITEMS, DEFAULT_SIDE_HEIGHT, DEFAULT_TASK_TEXT_COLOR,
+  DEFAULT_HOVER_EXPAND_DELAY_MS, DEFAULT_HOVER_SWITCH_DELAY_MS, DEFAULT_IDLE_DIM_OPACITY, DEFAULT_IDLE_DIM_SECONDS, DEFAULT_ISLAND_CORNER_RADIUS, DEFAULT_ISLAND_MOTION_SPEED, DEFAULT_ISLAND_OPACITY, DEFAULT_MAX_PANEL_HEIGHT, DEFAULT_PANEL_WIDTH, DEFAULT_SHELF_ITEMS, DEFAULT_SIDE_HEIGHT, DEFAULT_TASK_TEXT_COLOR,
 } from "./settingsLimits.ts";
 import { isMacOS } from "../platform.ts";
 import { DEFAULT_TUCKED_HOVER_DELAY_MS } from "./tuckLip.ts";
@@ -38,6 +39,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   islandMotion: "unified",
   islandHover: "bounce",
   islandBounce: "regular",
+  islandMotionSpeed: DEFAULT_ISLAND_MOTION_SPEED,
   widgetEntrance: "shuffle",
   widgetDataMotion: true,
   maxPanelHeight: DEFAULT_MAX_PANEL_HEIGHT,
@@ -91,9 +93,12 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   expandTrigger: "hover",
   previewAutoExpandMs: 0,
   ...DEFAULT_HOVER_PREVIEW_SETTINGS,
+  ...DEFAULT_PERIPHERAL_BATTERY_SETTINGS,
   clickCollapseOnLeave: false,
   hoverExpandDelayMs: DEFAULT_HOVER_EXPAND_DELAY_MS,
   hoverCollapseDelayMs: DEFAULT_HOVER_COLLAPSE_DELAY_MS,
+  hoverHaptic: false,
+  hoverHapticStrength: "light",
   hoverSwitchPage: false,
   hoverSwitchDelayMs: DEFAULT_HOVER_SWITCH_DELAY_MS,
   wheelSwitchPage: false,
@@ -150,7 +155,10 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   mailEnabled: true,
   gameDoNotDisturb: !isMacOS,
   gameAutoTuck: isMacOS,
+  maximizedAutoTuck: false,
+  browserAutoTuck: false,
   gameModeApps: [],
+  powerMode: "smart",
   hoverTakesKeyboard: false,
   pageArrows: true,
   pageArrowKeys: true,

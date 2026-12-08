@@ -188,7 +188,7 @@ async function runChecks() {
     translatorOff = true;
     await act(async () => { await emit("screenshot-translate", "再见"); });
     await wait(10);
-    check(peek() === "快捷翻译已关闭，打开后才能翻译截图", "With translation off, translating says so");
+    check(peek() === "AI 服务当前不可用，暂时无法翻译截图", "With AI services unavailable, translating says so");
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

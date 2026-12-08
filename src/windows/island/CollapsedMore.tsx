@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "../../i18n";
+import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import { setIslandOverflowRect } from "./api";
 import { collapsedFit } from "./collapsedFitStore";
 import { MORE_CHIP_CLASS } from "./useCollapsedOverflow";
@@ -48,6 +49,7 @@ export function CollapsedMore({ rows, texts = NO_TEXTS, onOpenPage, reserve = fa
   useLayoutEffect(() => {
     if (hidden) hide();
   }, [hidden, hide]);
+  useIslandOverlayDismiss(open, hide);
   const later = (run: () => void, delay: number) => {
     cancel();
     timerRef.current = window.setTimeout(run, delay);

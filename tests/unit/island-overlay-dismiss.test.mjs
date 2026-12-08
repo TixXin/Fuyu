@@ -319,10 +319,47 @@ test("dismissOverlays direct subscription and CollapsedMore hidden guard clean u
 
   const env = createEnv();
   const { CollapsedMore } = env.load("src/windows/island/CollapsedMore.tsx");
+  const { dismissIslandSurfaceOverlays, HIDE_TOOLTIP_EVENT } = await import("../../src/lib/island-overlay/dismissOverlays.ts");
   const more = env.mount(CollapsedMore, { rows: [{ id: "todo", name: "Todo", page: "todo" }], onOpenPage: noop, hidden: false });
   findNode(more.tree, (n) => n.type === "button").props.onClick(ev);
   assert.ok(findNode(more.tree, (n) => n.props?.role === "menu"));
   more.render({ rows: [{ id: "todo", name: "Todo", page: "todo" }], onOpenPage: noop, hidden: true });
   assert.equal(findNode(more.tree, (n) => n.props?.role === "menu"), null);
+
+  more.render({ rows: [{ id: "todo", name: "Todo", page: "todo" }], onOpenPage: noop, hidden: false });
+  findNode(more.tree, (n) => n.type === "button").props.onClick(ev);
+  assert.ok(findNode(more.tree, (n) => n.props?.role === "menu"));
+  let tooltipEvents = 0;
+  let nativeClosed = 0;
+  env.win.addEventListener(HIDE_TOOLTIP_EVENT, () => { tooltipEvents += 1; });
+  dismissIslandSurfaceOverlays({ target: env.win, doc: env.doc, onNativeDismiss: () => { nativeClosed += 1; } });
+  assert.equal(findNode(more.tree, (n) => n.props?.role === "menu"), null);
+  assert.equal(tooltipEvents, 1);
+  assert.equal(nativeClosed, 1);
+
+  const { LauncherWidget } = env.load("src/features/system-widgets/LauncherWidget.tsx");
+  const launcher = env.mount(LauncherWidget, { width: 240, height: 120 });
+  findNode(launcher.tree, (n) => n.props?.className === "sys-launcher__edit").props.onClick(ev);
+  assert.equal(findNode(launcher.tree, (n) => n.props?.["data-editing"] === true)?.props?.["data-editing"], true);
+  dismissIslandSurfaceOverlays({ target: env.win, doc: env.doc });
+  assert.equal(findNode(launcher.tree, (n) => n.props?.["data-editing"] === true), null);
+
+  const { useTodoDeleteConfirm } = env.load("src/features/todos/useTodoDeleteConfirm.ts");
+  let confirmState = null;
+  env.mount(() => {
+    confirmState = useTodoDeleteConfirm({
+      pageMode: "today",
+      todos: [{ id: "t1", title: "Task", completed: false, createdAt: 0 }],
+      scheduledTodos: [],
+      onDeleteTodo: noop,
+      onDeleteScheduledTodo: noop,
+      onClearDone: noop,
+    });
+    return null;
+  }, {});
+  confirmState.requestDeleteTodo("t1");
+  assert.equal(confirmState.confirmTodoId, "t1");
+  dismissIslandSurfaceOverlays({ target: env.win, doc: env.doc });
+  assert.equal(confirmState.confirmTodoId, null);
   env.unmountAll();
 });

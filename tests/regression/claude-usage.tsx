@@ -9,6 +9,8 @@ import type { PluginNotificationsController } from "../../src/features/messages/
 
 const NO_PLUGIN_NOTIFICATIONS: PluginNotificationsController = { notification: null, dismiss: () => {}, runAction: () => {}, post: () => {} };
 import { ClaudeUsageGauge } from "../../src/features/claude-usage/ClaudeUsageGauge";
+import { CompactUsageBar } from "../../src/features/claude-usage/CompactUsageBar";
+import { COMPACT_USAGE_BAR_WIDTH, pickCompactUsageBar } from "../../src/features/claude-usage/compactBar";
 import { HoverOnlyUsageGauge } from "../../src/features/claude-usage/HoverOnlyUsageGauge";
 import type { HoverUsage } from "../../src/features/claude-usage/api";
 import { isPlan, PlanKeyField } from "../../src/features/claude-usage/PlanKeyFields";
@@ -131,18 +133,25 @@ mockIPC((command, payload) => {
   }
 }, { shouldMockEvents: true });
 
-function Fixture({ all = false, hoverOnly = false }: { all?: boolean; hoverOnly?: boolean }) {
+let compactBarClicks = 0;
+
+function Fixture({ all = false, hoverOnly = false, compactBar = false }: { all?: boolean; hoverOnly?: boolean; compactBar?: boolean }) {
   const qq = useQQNotifications(true);
   const wechat = useWeChatReminders(true);
   const qqMail = useMail(true);
   const preview = useLatestMessagePreview(qq, wechat, qqMail, NO_PLUGIN_NOTIFICATIONS);
   const providers = all ? USAGE_PROVIDERS : USAGE_PROVIDERS.slice(0, 1);
-  const gauges = hoverOnly
-    ? [{ id: "usage:hover", node: <HoverOnlyUsageGauge providers={HOVER_USAGE_PROVIDERS} /> }]
-    : providers.map((provider) => ({ id: `usage:${provider.id}`, node: <ClaudeUsageGauge key={provider.id} provider={provider} /> }));
-  const sideWidth = gauges.length * CLAUDE_USAGE_GAUGE_WIDTH;
+  const compactReading = compactBar
+    ? pickCompactUsageBar([{ provider: USAGE_PROVIDERS[0], usage: snapshot({ fiveHour: { name: "", used: 82, resetsAt: at(45) } }) }], Date.now(), { mode: "high", threshold: 75 })
+    : null;
+  const gauges = compactBar && compactReading
+    ? [{ id: "usage:compact-bar", node: <CompactUsageBar reading={compactReading} now={Date.now()} onRefresh={() => { compactBarClicks += 1; }} /> }]
+    : hoverOnly
+      ? [{ id: "usage:hover", node: <HoverOnlyUsageGauge providers={HOVER_USAGE_PROVIDERS} /> }]
+      : providers.map((provider) => ({ id: `usage:${provider.id}`, node: <ClaudeUsageGauge key={provider.id} provider={provider} /> }));
+  const sideWidth = compactBar ? COMPACT_USAGE_BAR_WIDTH : gauges.length * CLAUDE_USAGE_GAUGE_WIDTH;
   useFixtureLines({ messages: { qq: qq, wechat: wechat, mail: qqMail, plugin: NO_PLUGIN_NOTIFICATIONS, preview: preview }, agents: null, status: { state: "idle", label: "AI Agent 空闲或已完成" }, todoTitle: "剩余3个待办" });
-  const cls = hoverOnly ? "stage stage--hover-only" : `stage${all ? " stage--all" : ""}`;
+  const cls = compactBar ? "stage stage--compact-bar" : hoverOnly ? "stage stage--hover-only" : `stage${all ? " stage--all" : ""}`;
   return <div className={cls} style={{ "--collapsed-island-width": `${280 + sideWidth}px` } as CSSProperties}>
     <IslandShell
       mode="collapsed" page="todo" isTucked={false} isDetached={true} showTitle={false}
@@ -291,6 +300,19 @@ async function runChecks() {
     check(hoverCardText.includes("WorkBuddy / 今日已用 12.5 积分") && hoverCardText.includes("DeepSeek Harness / 余额 ¥63.88"), `悬停卡片显示 WorkBuddy 积分和 DSH 余额：${hoverCardText}`);
     await act(async () => { hoverAnchor.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
 
+    const compactBtn = document.querySelector<HTMLButtonElement>(".stage--compact-bar .compact-usage-bar")!;
+    const compactIsland = document.querySelector(".stage--compact-bar .island")!.getBoundingClientRect();
+    const compactBox = compactBtn.getBoundingClientRect();
+    check(compactBtn.dataset.level === "warn" && compactBtn.textContent === "82%" && compactBox.width <= COMPACT_USAGE_BAR_WIDTH && compactBox.right <= compactIsland.right,
+      `紧凑额度微条高水位变色且不超出窄收起条（宽 ${Math.round(compactBox.width)}px）`);
+    await act(async () => { compactBtn.click(); });
+    check(compactBarClicks === 1, "点击紧凑额度微条触发刷新");
+    const compactAnchor = compactBtn.parentElement!;
+    await act(async () => { compactAnchor.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); });
+    await shownCard();
+    check(cardLines()[0] === "Claude Code" && cardLines()[1]?.includes("82%"), `紧凑额度微条悬停显示完整详情：${cardLines().join(" / ")}`);
+    await act(async () => { compactAnchor.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
+
     const inputs = [...document.querySelectorAll<HTMLInputElement>("#plan-keys input[data-plan-key]")];
     check(inputs.map((field) => field.dataset.planKey).join() === "glm", "只为打开的 GLM 显示 API Key 输入框");
     const input = inputs[0];
@@ -334,7 +356,7 @@ async function runChecks() {
   }
 }
 
-await act(async () => { createRoot(document.getElementById("fixture")!).render(<StrictMode><Fixture /><Fixture all /><Fixture hoverOnly /></StrictMode>); });
+await act(async () => { createRoot(document.getElementById("fixture")!).render(<StrictMode><Fixture /><Fixture all /><Fixture hoverOnly /><Fixture compactBar /></StrictMode>); });
 const keysHost = Object.assign(document.createElement("div"), { id: "plan-keys" });
 document.getElementById("fixture")!.after(keysHost);
 const keyProviders = USAGE_PROVIDERS.filter(isPlan).filter((provider) => provider.id === "glm" || !automated);

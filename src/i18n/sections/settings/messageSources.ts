@@ -65,7 +65,7 @@ export type SettingsMessageSourcesText = {
   installedBadge: string;
   imOthersHint: string;
   imOthersHintMac: string;
-  imContentHint: Record<"telegram" | "discord" | "whatsapp" | "tim" | "feishu" | "dingtalk" | "wecom", string>;
+  imContentHint: Record<"telegram" | "discord" | "whatsapp" | "tim" | "feishu" | "dingtalk" | "wecom" | "line", string>;
 };
 
 export const zhCN: SettingsMessageSourcesText = {
@@ -149,6 +149,7 @@ export const zhCN: SettingsMessageSourcesText = {
     feishu: "飞书发 Windows 系统通知，浮屿从通知里读发送人和内容。只提示「有新提醒」时，在 Windows「设置 → 系统 → 通知」里允许飞书，并在飞书「设置 → 通知」里打开横幅通知和消息内容。",
     dingtalk: "钉钉只给群里 @ 你的消息发 Windows 系统通知，这类消息能看到发送人和内容；其他消息钉钉用自己的弹窗，浮屿只看得到任务栏闪烁，只提示「有新提醒」。",
     wecom: "企业微信只用自己的弹窗，不发 Windows 系统通知，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。企业微信里的「通知显示消息详情」只管它自己的弹窗，浮屿读不到；微信那种读界面的办法对企业微信用不上。",
+    line: "LINE 默认用自己的弹窗，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。在 LINE「设置 → 提醒」里把提醒方式切到 Windows 通知并打开显示消息内容，同时在 Windows「设置 → 系统 → 通知」里允许 LINE，就能显示发送人和内容。",
   },
 };
 
@@ -233,5 +234,6 @@ export const en: SettingsMessageSourcesText = {
     feishu: "Feishu sends Windows notifications, and Fuyu reads the sender and message from them. If you only see 'New reminder', allow Feishu under Windows Settings > System > Notifications and turn on banners with message content under Settings > Notifications in Feishu.",
     dingtalk: "DingTalk sends Windows notifications only for group messages that @-mention you, which show the sender and message; for everything else it uses its own popups, so Fuyu only sees the taskbar flash and shows 'New reminder'.",
     wecom: "WeCom only uses its own popups and sends no Windows notifications, so Fuyu only sees the taskbar flash and shows 'New reminder'. WeCom's 'Show message details in notifications' only affects its own popups, which Fuyu cannot read; the way Fuyu reads WeChat does not work for WeCom.",
+    line: "LINE uses its own popups by default, so Fuyu only sees the taskbar flash and shows 'New reminder'. Switch the notification style to Windows notifications and turn on showing message content under LINE Settings > Notifications, and allow LINE under Windows Settings > System > Notifications, to show the sender and message.",
   },
 };

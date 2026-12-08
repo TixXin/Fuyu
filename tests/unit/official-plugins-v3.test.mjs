@@ -19,11 +19,14 @@ const OFFICIAL_PLUGINS = [
   "todo-ring",
   "now-playing",
   "weather",
-  "github-issues",
+  "github-issues", "health-reminders",
   "system-monitor",
   "launcher",
   "calculator",
   "file-search",
+  "external-storage",
+  "teleprompter",
+  "off-work-countdown",
 ];
 const EXPERIMENTAL = {};
 
@@ -76,7 +79,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     const checkResult = await check(dir, { official: true, allowExperimental: experimental });
     assert.equal(checkResult.ok, true, `${expectedId} check errors: ${JSON.stringify(checkResult.errors)}`);
     assert.deepEqual(checkResult.errors, [], `${expectedId} check errors must be empty`);
-    if (slug === "launcher" || slug === "system-monitor" || slug === "file-search") {
+    if (slug === "launcher" || slug === "system-monitor" || slug === "file-search" || slug === "external-storage") {
       assert.ok(
         checkResult.warnings.every((item) => item.code === "review:sensitive"),
         `${expectedId} check warnings must only contain review:sensitive notices, got ${JSON.stringify(checkResult.warnings)}`,
@@ -147,8 +150,10 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
 
   const prevAppDirs = process.env.FUYU_LAUNCHER_APP_DIRS;
   const prevDryRun = process.env.FUYU_LAUNCHER_DRY_RUN;
+  const prevExtDryRun = process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN;
   process.env.FUYU_LAUNCHER_APP_DIRS = fakeAppsDir;
   process.env.FUYU_LAUNCHER_DRY_RUN = "1";
+  process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN = "1";
 
   const hostDir = join(scratch, "host-data");
   mkdirSync(hostDir, { recursive: true });
@@ -164,7 +169,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
   let host = null;
   const providers = [];
   try {
-    host = await startHost({ dir: hostDir, appVersion: "0.4.0" });
+    host = await startHost({ dir: hostDir, appVersion: "0.4.0", fetchImpl: async () => new Response("{}", { status: 503 }) });
     providers.push(
       host.ctx.services.provide(timersV1, {
         list: async () => ({ timers: [], at: Date.now() }),
@@ -314,6 +319,8 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     else process.env.FUYU_LAUNCHER_APP_DIRS = prevAppDirs;
     if (prevDryRun === undefined) delete process.env.FUYU_LAUNCHER_DRY_RUN;
     else process.env.FUYU_LAUNCHER_DRY_RUN = prevDryRun;
+    if (prevExtDryRun === undefined) delete process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN;
+    else process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN = prevExtDryRun;
   }
 });
 
@@ -354,14 +361,8 @@ test("@fuyu/launcher filters substrings and acronyms, ranks recent apps first, a
     "/Users/tester/Applications",
   ]);
   assert.deepEqual(
-    defaultAppRoots("win32", {
-      ProgramData: "C:\\ProgramData",
-      APPDATA: "C:\\Users\\tester\\AppData\\Roaming",
-    }),
-    [
-      "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs",
-      "C:\\Users\\tester\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs",
-    ],
+    defaultAppRoots("win32", { ProgramData: "C:\\ProgramData", APPDATA: "C:\\Users\\tester\\AppData\\Roaming" }),
+    ["C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs", "C:\\Users\\tester\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs"],
   );
 
   const scanRoot = join(scratch, "cross-scan");

@@ -28,11 +28,15 @@ export function useLongShot(sessionId: number | undefined, folderName: string) {
     let cancelled = false;
     const stops: (() => void)[] = [];
     const keep = (stop: () => void) => (cancelled ? stop() : stops.push(stop));
-    void listenLongStarted((event) => setOwner(event.payload)).then(keep);
+    void listenLongStarted((event) => setOwner(event.payload))
+      .then(keep)
+      .catch((error: unknown) => console.error("Failed to listen for long screenshot start", getErrorMessage(error)));
     void listenLongProgress((event) => {
       setProgress(event.payload);
       if (event.payload.preview) setPreview(event.payload.preview);
-    }).then(keep);
+    })
+      .then(keep)
+      .catch((error: unknown) => console.error("Failed to listen for long screenshot progress", getErrorMessage(error)));
     return () => {
       cancelled = true;
       stops.forEach((stop) => stop());

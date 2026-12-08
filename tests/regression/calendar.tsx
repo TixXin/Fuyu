@@ -6,7 +6,9 @@ import { I18nProvider } from "../../src/i18n";
 import type { CalendarEvent, CalendarSnapshot } from "../../src/features/calendar/api";
 import { CalendarPanel } from "../../src/features/calendar/CalendarPanel";
 import { MeetingLine } from "../../src/features/calendar/MeetingLine";
+import { runMeetingBannerChecks, runWeekViewChecks } from "./calendarExtraChecks";
 import { CalendarSourcesSection } from "../../src/features/calendar/CalendarSourcesSection";
+import { CalendarFilterSection } from "../../src/features/calendar/CalendarFilterSection";
 import { CalendarDemoSection } from "../../src/features/calendar/CalendarDemoSection";
 import { CALENDAR_PREFS_KEY } from "../../src/features/calendar/storage";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings/settingsDefaults";
@@ -34,13 +36,23 @@ const EVENTS: CalendarEvent[] = [
 const SNAPSHOT: CalendarSnapshot = { events: EVENTS, problems: [{ sourceId: "x", message: "账号或密码不对" }], fetchedAt: now, fromMs: new Date(new Date(now).getFullYear(), new Date(now).getMonth() - 1, 1).getTime(), toMs: new Date(new Date(now).getFullYear(), new Date(now).getMonth() + 2, 1).getTime(), sourceCount: 2 };
 
 const calls: Array<{ command: string; payload: Record<string, unknown> }> = [];
-let sources = [{ id: "cal-1", kind: "caldav", name: "飞书", url: "https://caldav.feishu.cn", host: "caldav.feishu.cn", username: "u_abc" }];
+let sources: Array<{ id: string; kind: string; name: string; url: string; host: string; username: string; calendars?: Array<{ name: string; color?: string | null }> }> = [
+  { id: "cal-1", kind: "caldav", name: "飞书", url: "https://caldav.feishu.cn", host: "caldav.feishu.cn", username: "u_abc", calendars: [{ name: "工作", color: "#3b82f6" }, { name: "生日", color: "#ec4899" }] },
+];
 mockIPC((command, payload) => {
   const args = (payload ?? {}) as Record<string, unknown>;
   calls.push({ command, payload: args });
   if (command === "list_calendar_sources") return sources;
   if (command === "get_calendar_events") {
-    return { ...SNAPSHOT, events: [], sourceCount: sources.length, problems: [{ sourceId: "cal-1", message: { code: "calendar.status", message: "The calendar answered 400.", args: { status: 400 } } }], synced: { "cal-1": now - 3_600_000, "cal-ok": now }, refreshEveryMs: 900_000 };
+    return {
+      ...SNAPSHOT,
+      events: [],
+      sourceCount: sources.length,
+      problems: [{ sourceId: "cal-1", message: { code: "calendar.status", message: "The calendar answered 400.", args: { status: 400 } } }],
+      synced: { "cal-1": now - 3_600_000, "cal-ok": now },
+      health: { "cal-1": { status: "networkFailed", lastSuccessAt: now - 3_600_000, firstFailureAt: now - 1_800_000, consecutiveFailures: 3, errorCode: "calendar.status" } },
+      refreshEveryMs: 900_000,
+    };
   }
   if (command === "remove_calendar_source") {
     sources = sources.filter((source) => source.id !== args.id);
@@ -119,6 +131,7 @@ try {
   check(monthTitle() !== shownMonth, "可以翻到下个月");
   await act(async () => { document.querySelector<HTMLButtonElement>(".calendar-month__today")!.click(); });
   check(monthTitle() === shownMonth && document.querySelectorAll(".calendar-day").length === 2, "回到今天：月份和今天、明天两组都回来");
+  await runWeekViewChecks({ calls, check });
 
   const dateOf = (offset: number) => { const day = new Date(at(offset, 0)); return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`; };
   const addedTodos: string[] = [];
@@ -144,6 +157,62 @@ try {
   await act(async () => { yesterdayCell.click(); });
   check(document.querySelectorAll(".calendar-day").length === 1 && todoInputs().length === 0, "过去的日子没有添加待办");
   await act(async () => { document.querySelector<HTMLButtonElement>(".calendar-month__today")!.click(); });
+
+  const dedupEvents: CalendarEvent[] = [
+    event("跨端例会", at(0, 14), at(0, 15), { uid: "feishu-1", calendar: "飞书", location: "线上会议室", meetingLink: null }),
+    event("跨端例会", at(0, 14), at(0, 15), { uid: "outlook-1", calendar: "Outlook", location: null, meetingLink: "https://vc.feishu.cn/j/dup" }),
+    event("跨端例会", at(0, 16), at(0, 17), { uid: "outlook-2", calendar: "Outlook", location: "线上会议室" }),
+    event("小王生日", at(0, 0), at(1, 0), { uid: "bday-1", allDay: true, calendar: "生日" }),
+    event("团队活动", at(1, 10), at(1, 11), { uid: "holiday-1", calendar: "中国节假日" }),
+  ];
+  const dedupSnapshot: CalendarSnapshot = { ...SNAPSHOT, events: dedupEvents, problems: [], calendarColors: { 飞书: "#3b82f6", Outlook: "#10b981" } };
+  localStorage.removeItem(CALENDAR_PREFS_KEY);
+  await act(async () => {
+    panel.render(<StrictMode><I18nProvider><CalendarPanel snapshot={dedupSnapshot} now={now} onRefresh={() => {}} onOpenSettings={() => {}} /></I18nProvider></StrictMode>);
+  });
+  const mergedTodayRows = [...document.querySelectorAll<HTMLElement>(".calendar-day")[0].querySelectorAll<HTMLElement>(".calendar-event")];
+  const mergedRow = mergedTodayRows.find((row) => row.querySelector(".calendar-event__time")?.textContent === "14:00–15:00");
+  check(
+    mergedTodayRows.length === 3
+      && mergedRow?.querySelector(".calendar-event__location")?.textContent === "线上会议室"
+      && mergedRow?.querySelector(".calendar-event__sources")?.textContent === "飞书 · Outlook"
+      && mergedRow?.querySelector(".calendar-event__place")?.getAttribute("title") === "已合并 2 个来源：飞书、Outlook"
+      && Boolean(mergedRow?.querySelector(".calendar-event__join"))
+      && todayCell().getAttribute("aria-label")?.includes("3 个日程"),
+    "多来源重复日程默认合并为一条，保留非空地点与会议链接并标出两个来源，不同时间的不合并",
+  );
+
+  localStorage.setItem(CALENDAR_PREFS_KEY, JSON.stringify({ mergeDuplicateEvents: false }));
+  await act(async () => {
+    panel.render(<StrictMode><I18nProvider><CalendarPanel key="unmerged" snapshot={dedupSnapshot} now={now} onRefresh={() => {}} onOpenSettings={() => {}} /></I18nProvider></StrictMode>);
+  });
+  check(document.querySelectorAll<HTMLElement>(".calendar-day")[0].querySelectorAll(".calendar-event").length === 4, "关闭合并重复日程后，两个来源各自列出");
+
+  localStorage.setItem(CALENDAR_PREFS_KEY, JSON.stringify({ mergeDuplicateEvents: true, hiddenCalendars: ["生日", "中国节假日"] }));
+  await act(async () => {
+    panel.render(<StrictMode><I18nProvider><CalendarPanel key="hidden" snapshot={dedupSnapshot} now={now} onRefresh={() => {}} onOpenSettings={() => {}} /></I18nProvider></StrictMode>);
+  });
+  const afterHideToday = [...document.querySelectorAll<HTMLElement>(".calendar-day")[0].querySelectorAll(".calendar-event__title")].map((el) => el.textContent);
+  const afterHideTomorrow = [...document.querySelectorAll<HTMLElement>(".calendar-day")[1].querySelectorAll(".calendar-event")];
+  const tomorrowCellAfterHide = cells()[cells().indexOf(todayCell()) + 1];
+  check(
+    !afterHideToday.includes("小王生日")
+      && afterHideToday.length === 2
+      && afterHideTomorrow.length === 0
+      && !tomorrowCellAfterHide.querySelector(".calendar-month__dot"),
+    "隐藏日历后，其日程从今天、明天议程和月历圆点中移除",
+  );
+
+  localStorage.setItem(CALENDAR_PREFS_KEY, JSON.stringify({ mergeDuplicateEvents: true, hiddenCalendars: [] }));
+  await act(async () => {
+    panel.render(<StrictMode><I18nProvider><CalendarPanel key="restored" snapshot={dedupSnapshot} now={now} onRefresh={() => {}} onOpenSettings={() => {}} /></I18nProvider></StrictMode>);
+  });
+  check(
+    [...document.querySelectorAll<HTMLElement>(".calendar-day")[0].querySelectorAll(".calendar-event__title")].map((el) => el.textContent).includes("小王生日")
+      && document.querySelectorAll<HTMLElement>(".calendar-day")[1].querySelectorAll(".calendar-event").length === 1,
+    "取消隐藏后，日程与月历圆点恢复",
+  );
+  localStorage.removeItem(CALENDAR_PREFS_KEY);
 
   const empty = { ...SNAPSHOT, events: [], problems: [], sourceCount: 0 };
   let retried = 0;
@@ -182,6 +251,8 @@ try {
   sources = sources.filter((source) => source.host !== "calendars.icloud.com");
 
   const line = createRoot(document.getElementById("line")!);
+  await runMeetingBannerChecks({ line, calls, check });
+
   const upcoming = { event: EVENTS[2], minutes: 8 };
   await act(async () => { line.render(<I18nProvider><MeetingLine meeting={upcoming} showTitle /></I18nProvider>); });
   const lineTitle = document.querySelector<HTMLElement>(".island-meeting__title")!;
@@ -190,7 +261,7 @@ try {
   check(document.querySelector(".island-meeting")?.textContent === "会议· 已开始" && document.querySelector(".island-meeting--started"), "不显示标题时只写「会议」，开始后写「已开始」");
 
   const settings = createRoot(document.getElementById("settings")!);
-  await act(async () => { settings.render(<I18nProvider><CalendarSourcesSection /></I18nProvider>); });
+  await act(async () => { settings.render(<I18nProvider><CalendarSourcesSection /><CalendarFilterSection /></I18nProvider>); });
   await until(() => document.querySelector(".settings-row__title")?.textContent === "飞书");
   check(document.querySelector(".settings-row__title")?.textContent === "飞书" && document.body.textContent?.includes("u_abc · caldav.feishu.cn"), "列出已添加的日历，只显示账号和网站");
   await until(() => Boolean(document.querySelector(".calendar-source__sync--failed")));
@@ -198,7 +269,35 @@ try {
   const lastOkText = `${String(lastOk.getHours()).padStart(2, "0")}:${String(lastOk.getMinutes()).padStart(2, "0")}`;
   check(document.querySelector(".calendar-source__sync--failed")?.textContent?.startsWith("同步失败：日历返回 400。") && document.querySelector(".calendar-source__sync--failed")?.textContent?.includes(lastOkText),
     "设置里每个日历写出同步失败的原因和上次成功的时间");
+  const calBadge = document.querySelector(".calendar-source__row-controls .integration-health-badge");
+  const calRetry = [...document.querySelectorAll<HTMLButtonElement>(".calendar-source__row-controls .settings-link-button")].find((button) => button.textContent === "重试");
+  check(calBadge?.textContent === "网络失败" && calBadge.getAttribute("data-status") === "networkFailed" && Boolean(calRetry),
+    "失败的日历源旁显示统一健康状态徽章与重试按钮");
+  const beforeRetryCalls = calls.filter((call) => call.command === "get_calendar_events" && call.payload.refresh === true).length;
+  await act(async () => { calRetry?.click(); });
+  await until(() => calls.filter((call) => call.command === "get_calendar_events" && call.payload.refresh === true).length > beforeRetryCalls);
+  check(calls.filter((call) => call.command === "get_calendar_events" && call.payload.refresh === true).length > beforeRetryCalls,
+    "点击日历源重试按钮触发立即刷新");
   check(document.body.textContent?.includes("后台每 15 分钟自动同步一次"), "设置里写出自动同步的间隔");
+  const expandSub = document.querySelector<HTMLButtonElement>(".calendar-source__expand")!;
+  check(expandSub.textContent === "2 个子日历", "有子日历的账号显示子日历数量");
+  await act(async () => { expandSub.click(); });
+  const birthdayToggle = [...document.querySelectorAll<HTMLButtonElement>(".calendar-sublist__vis")].find((button) => button.getAttribute("aria-label") === "切换显示子日历「生日」")!;
+  await act(async () => { birthdayToggle.click(); });
+  check(
+    birthdayToggle.getAttribute("aria-pressed") === "false"
+      && expandSub.textContent === "2 个子日历 · 已隐藏 1"
+      && JSON.parse(localStorage.getItem(CALENDAR_PREFS_KEY) ?? "{}").hiddenCalendars.includes("生日"),
+    "可单独隐藏账号下的某个子日历，并显示已隐藏数量",
+  );
+  await act(async () => { birthdayToggle.click(); });
+  await act(async () => { expandSub.click(); });
+  check(!JSON.parse(localStorage.getItem(CALENDAR_PREFS_KEY) ?? "{}").hiddenCalendars.includes("生日") && expandSub.textContent === "2 个子日历", "取消隐藏子日历后恢复");
+  const mergeSwitch = [...document.querySelectorAll<HTMLInputElement>("#settings input[role='switch']")].find((input) => input.closest(".settings-row")?.querySelector(".settings-row__title")?.textContent === "合并多来源重复日程")!;
+  check(mergeSwitch.checked === true, "设置 → 日历里有「合并多来源重复日程」开关且默认开启");
+  await act(async () => { mergeSwitch.click(); });
+  check(mergeSwitch.checked === false && JSON.parse(localStorage.getItem(CALENDAR_PREFS_KEY) ?? "{}").mergeDuplicateEvents === false, "关闭「合并多来源重复日程」会保存到偏好");
+  await act(async () => { mergeSwitch.click(); });
   check(!document.querySelector(".calendar-form"), "已经有日历时，添加表单先收着");
   const openForm = async () => {
     if (!document.querySelector(".calendar-form")) await act(async () => { [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((link) => link.textContent === "添加日历")!.click(); });
@@ -243,6 +342,16 @@ try {
   await until(() => calls.filter((call) => call.command === "add_calendar_source").length > beforeHolidays);
   const subscribed = calls.filter((call) => call.command === "add_calendar_source").pop()!.payload;
   check(subscribed.secret === "https://calendars.icloud.com/holidays/cn_zh.ics" && subscribed.name === "中国节假日", "一键订阅中国节假日，不用账号");
+  const hideHoliday = [...document.querySelectorAll<HTMLButtonElement>(".calendar-source__vis")].find((button) => button.getAttribute("aria-label") === "切换显示日历「中国节假日」")!;
+  await act(async () => { hideHoliday.click(); });
+  check(
+    hideHoliday.getAttribute("aria-pressed") === "false"
+      && document.body.textContent?.includes("已隐藏")
+      && JSON.parse(localStorage.getItem(CALENDAR_PREFS_KEY) ?? "{}").hiddenCalendars.includes("中国节假日"),
+    "订阅类日历可直接点击隐藏，无需删除",
+  );
+  await act(async () => { hideHoliday.click(); });
+  check(hideHoliday.getAttribute("aria-pressed") === "true" && !JSON.parse(localStorage.getItem(CALENDAR_PREFS_KEY) ?? "{}").hiddenCalendars.includes("中国节假日"), "再次点击取消隐藏订阅日历");
   const removeButton = document.querySelector<HTMLButtonElement>(".calendar-source__remove")!;
   check(removeButton.getAttribute("aria-label") === "删除日历「飞书」", "删除按钮的读屏文字说明删哪个日历");
   await act(async () => { removeButton.click(); });

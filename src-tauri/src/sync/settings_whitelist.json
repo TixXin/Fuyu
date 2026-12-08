@@ -1,7 +1,7 @@
 {
   "version": 1,
   "optionalGroups": {
-    "translationProvider": ["fuyu-translation-settings/provider", "fuyu-translation-settings/models", "fuyu-translation-settings/customBaseUrl", "fuyu-translation-settings/imageModels", "fuyu-translation-settings/reasoningEffort"],
+    "translationProvider": ["fuyu-translation-settings/provider", "fuyu-translation-settings/models", "fuyu-translation-settings/customBaseUrl", "fuyu-translation-settings/imageModels", "fuyu-translation-settings/reasoningEfforts", "fuyu-translation-settings/overrides", "fuyu-translation-settings/customProfiles", "fuyu-translation-settings/activeCustomProfileId", "fuyu-translation-settings/disabledProviders"],
     "screenshotCapture": ["fuyu-screenshot-settings/printScreen", "fuyu-screenshot-settings/record"],
     "agentSoundOutput": ["fuyu-agent-sounds/volume", "fuyu-agent-sounds/pack"],
     "agentPushDelivery": ["fuyu-agent-push/enabled", "fuyu-agent-push/channel"],
@@ -32,6 +32,7 @@
         "islandMotion": "sync",
         "islandHover": "sync",
         "islandBounce": "sync",
+        "islandMotionSpeed": "sync",
         "widgetEntrance": "sync",
         "widgetDataMotion": "sync",
         "maxPanelHeight": "local",
@@ -53,6 +54,8 @@
         "agentHiddenProviders": "sync",
         "agentHideFinished": "sync",
         "agentHideClosed": "sync",
+        "agentKeepAwake": "local",
+        "agentKeepAwakeDisplay": "local",
         "agentShowElapsed": "sync",
         "agentShowModel": "sync",
         "agentShowActivity": "sync",
@@ -69,6 +72,8 @@
         "agentAlertCompleted": "sync",
         "agentAlertFailed": "sync",
         "agentAlertWaiting": "sync",
+        "agentAlertApproval": "sync",
+        "agentAlertQuestion": "sync",
         "agentAlertStarted": "sync",
         "agentAlertSeconds": "sync",
         "agentRemindSeconds": "sync",
@@ -137,6 +142,8 @@
         "clickCollapseOnLeave": "sync",
         "hoverExpandDelayMs": "sync",
         "hoverCollapseDelayMs": "sync",
+        "hoverHaptic": "sync",
+        "hoverHapticStrength": "sync",
         "hoverSwitchPage": "sync",
         "hoverSwitchDelayMs": "sync",
         "wheelSwitchPage": "sync",
@@ -192,10 +199,13 @@
         "deviceUseIndicator": "firstMergeOnly",
         "levelPopup": "firstMergeOnly",
         "deviceAlerts": "firstMergeOnly",
+        "peripheralLowBatteryAlert": "sync",
+        "peripheralLowBatteryThreshold": "sync",
         "lyricsFolder": "local",
         "lyricsOnline": "sync",
         "lyricsChinese": "sync",
         "lyricsAppleMusic": "sync",
+        "lyricsAdaptiveLead": "sync",
         "lyricsOffsetMs": "sync",
         "lyricsOnIsland": "sync",
         "lyricsIslandPriority": "sync",
@@ -272,7 +282,10 @@
         "mailEnabled": "firstMergeOnly",
         "gameDoNotDisturb": "local",
         "gameAutoTuck": "local",
+        "maximizedAutoTuck": "local",
+        "browserAutoTuck": "local",
         "gameModeApps": "local",
+        "powerMode": "local",
         "hoverTakesKeyboard": "local",
         "idleDim": "sync",
         "idleDimOpacity": "sync",
@@ -293,7 +306,11 @@
         "pasteClipboardOnOpen": "sync",
         "autoTranslate": "sync",
         "imageModels": "optional",
-        "reasoningEffort": "optional"
+        "reasoningEfforts": "optional",
+        "overrides": "optional",
+        "customProfiles": "optional",
+        "activeCustomProfileId": "optional",
+        "disabledProviders": "optional"
       }
     },
     "fuyu-music-sources": "local",
@@ -308,6 +325,7 @@
     "fuyu-side-docks": "optional",
     "fuyu-page-icons": "optional",
     "fuyu-custom-panels": "optional",
+    "fuyu-desktop-widgets": "local",
     "fuyu-collapsed-text": "optional",
     "fuyu-screenshot-annotation": "sync",
     "fuyu-screenshot-settings": {
@@ -364,6 +382,7 @@
       }
     },
     "fuyu-lyrics-offsets": "sync",
+    "fuyu-lyrics-source-offsets": "local",
     "fuyu-tray-menu-layout": "sync",
     "fuyu-voice-input": {
       "fields": {

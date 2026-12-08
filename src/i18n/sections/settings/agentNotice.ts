@@ -47,6 +47,12 @@ export type SettingsAgentNoticeText = {
   audition: (sound: string) => string;
   stayTitle: string;
   stayApproval: string;
+  autoExpand: {
+    approval: string;
+    approvalHint: string;
+    question: string;
+    questionHint: string;
+  };
   table: {
     columns: Record<"event" | "island" | "sound" | "push", string>;
     off: string;
@@ -72,7 +78,7 @@ export type SettingsAgentNoticeText = {
     tryOff: string;
     tryResult: Record<"shown" | "shownCard" | "busy" | "expanded" | "muted" | "noReply", string>;
     shrunk: (percent: number) => string;
-    hidden: Record<"waiting" | "completed" | "failed" | "title" | "none", string>;
+    hidden: Record<"waiting" | "approval" | "question" | "completed" | "failed" | "title" | "none", string>;
     stay: (stay: string) => string;
     hoverHold: string;
     remind: (after: string) => string;
@@ -158,6 +164,12 @@ export const zhCN: SettingsAgentNoticeText = {
   audition: (sound) => `试听：${sound}`,
   stayTitle: "停留多久",
   stayApproval: "等你确认的通知",
+  autoExpand: {
+    approval: "权限审批时自动展开岛",
+    approvalHint: "需要你允许或拒绝命令、改文件时自动展开卡片；关闭后只在收起条亮灯提示",
+    question: "Agent 提问时自动展开岛",
+    questionHint: "Agent 问你问题或轮到你回复时自动展开；关闭后只在收起条亮灯与徽标提示，不打断当前输入",
+  },
   table: {
     columns: { event: "事件", island: "岛上", sound: "声音", push: "手机" },
     off: "没开",
@@ -202,6 +214,8 @@ export const zhCN: SettingsAgentNoticeText = {
     shrunk: (percent) => `缩小到 ${percent}%`,
     hidden: {
       waiting: "「等你确认或回答」的岛上提醒已关，这种情况不弹出",
+      approval: "「确认」的岛上自动展开已关，权限审批只在收起条提示，不弹出",
+      question: "「回答」的岛上自动展开已关，Agent 提问只在收起条提示，不弹出",
       completed: "「完成」的岛上提醒已关，这种情况不弹出",
       failed: "「出错」的岛上提醒已关，这种情况不弹出",
       title: "开始新一轮不弹出，只在收起条显示标题",
@@ -292,6 +306,12 @@ export const en: SettingsAgentNoticeText = {
   audition: (sound) => `Play: ${sound}`,
   stayTitle: "How long notices stay",
   stayApproval: "Approval requests",
+  autoExpand: {
+    approval: "Auto-expand on permission approvals",
+    approvalHint: "Automatically expand the island when an agent asks to run a command or edit files; when off, only the collapsed bar indicator lights up",
+    question: "Auto-expand on agent questions",
+    questionHint: "Automatically expand when an agent asks a question or waits for your reply; when off, only the collapsed bar badge and glow alert you without interrupting typing",
+  },
   table: {
     columns: { event: "Event", island: "Island", sound: "Sound", push: "Phone" },
     off: "Off",
@@ -336,6 +356,8 @@ export const en: SettingsAgentNoticeText = {
     shrunk: (percent) => `Shown at ${percent}%`,
     hidden: {
       waiting: "The island alert for \"Needs approval or an answer\" is off, so nothing pops up here",
+      approval: "Auto-expand for \"Approve\" is off; permission requests stay on the collapsed bar",
+      question: "Auto-expand for \"Answer\" is off; agent questions stay on the collapsed bar",
       completed: "The island alert for \"Finished\" is off, so nothing pops up here",
       failed: "The island alert for \"Failed\" is off, so nothing pops up here",
       title: "A new turn doesn't pop up; the collapsed bar shows its title",

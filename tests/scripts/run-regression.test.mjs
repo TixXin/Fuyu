@@ -67,11 +67,14 @@ test("DevTools pipe messages are split at NUL and a partial one waits for the re
   assert.deepEqual(splitFrames('{"id":3}\0'), { frames: ['{"id":3}'], rest: "" });
 });
 
-test("each page starts from empty storage: its origin is cleared after leaving the last page and before loading it", async () => {
+test("each page opens a fresh browser context before coverage hooks and navigation", async () => {
   const { runPage } = await import("../../scripts/run-regression.mjs");
   const calls = [];
   const session = {
     errors: ["left over from the last page"],
+    freshPage: async () => {
+      calls.push(["freshPage"]);
+    },
     send: async (method, params) => {
       calls.push([method, params]);
       if (method !== "Runtime.evaluate") return {};
@@ -79,13 +82,77 @@ test("each page starts from empty storage: its origin is cleared after leaving t
     },
   };
   const url = "http://127.0.0.1:5173/tests/regression/settings.html?test=1";
-  const { outcome, errors } = await runPage(session, url);
+  const { outcome, errors } = await runPage(session, url, {
+    beforeNavigate: async () => {
+      calls.push(["beforeNavigate"]);
+    },
+  });
   assert.equal(outcome, "passed");
   assert.deepEqual(errors, []);
-  const navigations = calls.filter(([method]) => method === "Page.navigate").map(([, params]) => params.url);
-  assert.deepEqual(navigations, ["about:blank", url]);
-  const clearAt = calls.findIndex(([method, params]) => method === "Storage.clearDataForOrigin" && params.origin === "http://127.0.0.1:5173" && params.storageTypes === "all");
-  const blankAt = calls.findIndex(([, params]) => params?.url === "about:blank");
-  const loadAt = calls.findIndex(([, params]) => params?.url === url);
-  assert.ok(blankAt < clearAt && clearAt < loadAt, calls.map(([method]) => method).join(", "));
+  assert.deepEqual(calls.slice(0, 3), [["freshPage"], ["beforeNavigate"], ["Page.navigate", { url }]]);
+});
+
+test("connect isolates each freshPage in its own browser context and drops previous context errors", async () => {
+  const { EventEmitter } = await import("node:events");
+  const { PassThrough } = await import("node:stream");
+  const { connect } = await import("../../scripts/regression/cdp.mjs");
+  const toBrowser = new PassThrough();
+  const fromBrowser = new PassThrough();
+  const browser = Object.assign(new EventEmitter(), { stdio: [null, null, null, toBrowser, fromBrowser] });
+  const seen = [];
+  let seq = 0;
+  let buf = "";
+  toBrowser.setEncoding("utf8");
+  toBrowser.on("data", (chunk) => {
+    buf += chunk;
+    const parts = buf.split("\0");
+    buf = parts.pop();
+    for (const frame of parts) {
+      const msg = JSON.parse(frame);
+      seen.push({ method: msg.method, params: msg.params, sessionId: msg.sessionId });
+      let result = {};
+      if (msg.method === "Target.getTargets") result = { targetInfos: [{ targetId: "t0", type: "page" }] };
+      else if (msg.method === "Target.createBrowserContext") result = { browserContextId: `ctx-${++seq}` };
+      else if (msg.method === "Target.createTarget") result = { targetId: `t-${seq}` };
+      else if (msg.method === "Target.attachToTarget") result = { sessionId: `s-${msg.params.targetId}` };
+      fromBrowser.write(`${JSON.stringify({ id: msg.id, result })}\0`);
+    }
+  });
+  const session = await connect(browser, () => "", 5000);
+  const setups = [];
+  session.onFreshPage(async (s) => {
+    setups.push(seen.length);
+    await s.send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Shanghai" });
+  });
+  await session.freshPage();
+  fromBrowser.write(`${JSON.stringify({ method: "Runtime.exceptionThrown", sessionId: "s-t-1", params: { exceptionDetails: { text: "boom-1" } } })}\0`);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(session.errors, ["boom-1"]);
+
+  await session.freshPage();
+  fromBrowser.write(`${JSON.stringify({ method: "Runtime.exceptionThrown", sessionId: "s-t-1", params: { exceptionDetails: { text: "stale-from-1" } } })}\0`);
+  fromBrowser.write(`${JSON.stringify({ method: "Runtime.exceptionThrown", sessionId: "s-t-2", params: { exceptionDetails: { text: "boom-2" } } })}\0`);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(session.errors, ["boom-2"]);
+  assert.equal(setups.length, 2);
+
+  const disposed = seen.filter((m) => m.method === "Target.disposeBrowserContext").map((m) => m.params.browserContextId);
+  assert.deepEqual(disposed, ["ctx-1"]);
+  const created = seen.filter((m) => m.method === "Target.createTarget").map((m) => m.params.browserContextId);
+  assert.deepEqual(created, ["ctx-1", "ctx-2"]);
+  const tzSessions = seen.filter((m) => m.method === "Emulation.setTimezoneOverride").map((m) => m.sessionId);
+  assert.deepEqual(tzSessions, ["s-t-1", "s-t-2"]);
+  session.close();
+});
+
+test("regression Vite server disables HMR so TSX modules never require a Fast Refresh preamble", async () => {
+  const { regressionViteConfig, withRegressionVite } = await import("../../scripts/run-regression.mjs");
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+  assert.equal(regressionViteConfig(root, 4173).server.hmr, false);
+  await withRegressionVite(root, "page-switch.html", async (base) => {
+    const response = await fetch(`${base}page-switch.tsx`, { headers: { connection: "close" } });
+    assert.equal(response.ok, true);
+    const code = await response.text();
+    assert.doesNotMatch(code, /can't detect preamble|\$RefreshReg\$/);
+  }, { optimizeDeps: { noDiscovery: true } });
 });

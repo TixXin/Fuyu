@@ -31,6 +31,20 @@ export class PeerHub {
     this.next = 0;
     this.watchers = new Set();
     this.restricted = () => [];
+    this.failure = null;
+  }
+
+  starting() {
+    if (this.failure === null) return;
+    this.failure = null;
+    this.changed();
+  }
+
+  down(reason) {
+    const text = typeof reason === "string" && reason.trim() ? reason.trim() : "the restricted plugin host exited before it was ready";
+    if (this.failure === text) return;
+    this.failure = text;
+    this.changed();
   }
 
   attach(windows, restricted) {
@@ -103,6 +117,7 @@ export class PeerHub {
         if (this.isRestricted(status?.id)) next.set(status.id, { ...status, tier: "restricted" });
       }
       this.statuses = next;
+      this.failure = null;
       this.changed();
       return true;
     }
@@ -126,6 +141,9 @@ export class PeerHub {
       if (status.blocked?.by !== "tier") return status;
       const reported = this.statusOf(status.id);
       if (reported) return { ...reported, kind: status.kind, source: status.source };
+      if (this.failure) {
+        return { ...status, state: "failed", tier: "restricted", error: this.failure, reason: this.failure };
+      }
       return { ...status, state: "loading", tier: "restricted", reason: this.connected() ? RESTRICTED_REASON : "waiting for the restricted plugin host to start" };
     });
   }

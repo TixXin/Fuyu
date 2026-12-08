@@ -8,7 +8,7 @@
   min-width: 64px;
   height: 34px;
   padding: 0 6px;
-  overflow: hidden;
+  overflow: clip;
   border: 1.5px dashed rgba(var(--overlay-rgb, 255, 255, 255), 0.2);
   border-radius: 11px;
   transition:

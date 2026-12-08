@@ -94,6 +94,11 @@
   background: rgba(var(--tp-ink), 0.08);
 }
 
+.translation-panel button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
 .translation-panel__provider-name {
   min-width: 0;
   overflow: hidden;

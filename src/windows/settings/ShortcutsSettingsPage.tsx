@@ -6,8 +6,10 @@ import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
 import type { SettingsCategory } from "./categories";
 import { FeaturePageLink } from "../../components/settings/FeaturePageLink";
+import { ShortcutConflictsBanner } from "./ShortcutConflictsBanner";
 import { ShortcutFinder } from "./ShortcutFinder";
 import { ShortcutReferenceGroup } from "../../components/settings/ShortcutReferenceGroup";
+import { findShortcutConflicts } from "../../lib/shortcut/conflicts";
 import { useShortcutOwners } from "../../lib/shortcut/useShortcutOwners";
 import "./ShortcutsSettingsPage.css";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
@@ -70,11 +72,13 @@ export function ShortcutsSettingsPage({
   onOpenPage: (page: SettingsCategory) => void;
 }) {
   const { owners, finderOnly, takenBy, refreshPlugins } = useShortcutOwners(settings);
+  const conflicts = findShortcutConflicts(owners);
   const props = { settings, onSettingsChange, onOpenPage, takenBy, refreshPlugins };
 
   return (
     <>
       {tab !== "shortcutsReference" && <ShortcutFinder owners={[...owners, ...finderOnly]} onOpenPage={onOpenPage} />}
+      {tab !== "shortcutsReference" && <ShortcutConflictsBanner conflicts={conflicts} onOpenPage={onOpenPage} />}
       {tab === "shortcutsReference" ? (
         <div className="shortcut-sheet">
           <SlotView slot={shortcutReferences} group="shortcutsReference" props={props} />

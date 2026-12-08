@@ -139,6 +139,9 @@ pub(super) fn refocus(app: &AppHandle) -> Result<(), String> {
     if !window.is_visible().unwrap_or(false) {
         return Ok(());
     }
+    if let Ok(hwnd) = window.hwnd() {
+        win32::window::force_foreground(hwnd);
+    }
     window.set_focus().map_err(|error| error.to_string())
 }
 

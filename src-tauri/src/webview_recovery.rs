@@ -13,7 +13,7 @@ use tauri::{Manager, Runtime, Webview, WindowEvent};
 use crate::{
     home_dir::panic_log::{self, append_capped, now_text},
     webview_gpu::{self, GpuMode},
-    win32::webview_crash::{self, Failure, FailureKind},
+    win32::webview_crash::{self, Failure, FailureKind, FailureReason},
 };
 
 pub(crate) const FILE_NAME: &str = "webview-crashes.log";
@@ -113,6 +113,7 @@ pub(crate) fn attach<R: Runtime>(webview: &Webview<R>) {
             let action = {
                 let mut guard = state();
                 match failure.kind {
+                    FailureKind::BrowserExited => RecoveryAction::GiveUp,
                     FailureKind::GpuExited => {
                         let already_warp = webview_gpu::active_mode() == GpuMode::Warp;
                         let action = guard.gpu.record(&crashed, Instant::now(), already_warp);
@@ -131,7 +132,10 @@ pub(crate) fn attach<R: Runtime>(webview: &Webview<R>) {
                 }
             };
             if let Ok(home) = crate::home_dir::fuyu_home(app.path()) {
-                append_capped(&home.join(FILE_NAME), &log_line(&now_text(), &crashed, failure, action));
+                append_capped(
+                    &home.join(FILE_NAME),
+                    &log_line(&now_text(), env!("CARGO_PKG_VERSION"), &crashed, failure, action),
+                );
                 if action == RecoveryAction::SwitchToWarpAndRestart {
                     let reason = failure_reason(failure);
                     if let Ok(true) = webview_gpu::enable_auto_warp(&home, &reason) {
@@ -168,9 +172,24 @@ fn record_crash(crashes: &mut HashMap<String, VecDeque<Instant>>, label: &str, n
 
 fn kind_name(kind: FailureKind) -> &'static str {
     match kind {
+        FailureKind::BrowserExited => "browser-process-exited",
         FailureKind::RendererExited => "render-process-exited",
         FailureKind::RendererUnresponsive => "render-process-unresponsive",
         FailureKind::GpuExited => "gpu-process-exited",
+    }
+}
+
+fn reason_name(reason: Option<FailureReason>) -> String {
+    match reason {
+        Some(FailureReason::Unexpected) => "unexpected".to_string(),
+        Some(FailureReason::Unresponsive) => "unresponsive".to_string(),
+        Some(FailureReason::Terminated) => "terminated".to_string(),
+        Some(FailureReason::Crashed) => "crashed".to_string(),
+        Some(FailureReason::LaunchFailed) => "launch-failed".to_string(),
+        Some(FailureReason::OutOfMemory) => "out-of-memory".to_string(),
+        Some(FailureReason::ProfileDeleted) => "profile-deleted".to_string(),
+        Some(FailureReason::Other(code)) => format!("other({code})"),
+        None => "-".to_string(),
     }
 }
 
@@ -189,9 +208,14 @@ fn action_name(action: RecoveryAction) -> &'static str {
     }
 }
 
-fn log_line(time: &str, label: &str, failure: Failure, action: RecoveryAction) -> String {
+fn log_line(time: &str, version: &str, label: &str, failure: Failure, action: RecoveryAction) -> String {
     let exit = failure.exit_code.map_or_else(|| "-".to_string(), |code| format!("{code:#010x}"));
-    format!("{time} {label} {} exit={exit} {}\n", kind_name(failure.kind), action_name(action))
+    format!(
+        "{time} v{version} {label} {} reason={} exit={exit} {}\n",
+        kind_name(failure.kind),
+        reason_name(failure.reason),
+        action_name(action)
+    )
 }
 
 #[cfg(test)]
@@ -253,18 +277,21 @@ mod tests {
     }
 
     #[test]
-    fn log_line_has_time_label_kind_and_exit_code() {
-        let exited = Failure { kind: FailureKind::RendererExited, exit_code: Some(0x8000_0003_u32 as i32) };
+    fn log_line_includes_version_label_kind_reason_and_exit_code() {
+        let exited = Failure { kind: FailureKind::RendererExited, reason: Some(FailureReason::OutOfMemory), exit_code: Some(0x8000_0003_u32 as i32) };
         assert_eq!(
-            log_line("2026-11-15 05:48:42+08:00", "main", exited, RecoveryAction::Reload),
-            "2026-11-15 05:48:42+08:00 main render-process-exited exit=0x80000003 reloaded\n"
+            log_line("2026-11-15 05:48:42+08:00", "0.3.16-beta.10", "main", exited, RecoveryAction::Reload),
+            "2026-11-15 05:48:42+08:00 v0.3.16-beta.10 main render-process-exited reason=out-of-memory exit=0x80000003 reloaded\n"
         );
-        let hung = Failure { kind: FailureKind::RendererUnresponsive, exit_code: None };
-        assert_eq!(log_line("t", "pin-2", hung, RecoveryAction::GiveUp), "t pin-2 render-process-unresponsive exit=- gave-up\n");
-        let gpu = Failure { kind: FailureKind::GpuExited, exit_code: Some(1) };
+        let browser = Failure { kind: FailureKind::BrowserExited, reason: Some(FailureReason::Crashed), exit_code: None };
         assert_eq!(
-            log_line("2026-11-17 08:12:00+08:00", "clipboard", gpu, RecoveryAction::SwitchToWarpAndRestart),
-            "2026-11-17 08:12:00+08:00 clipboard gpu-process-exited exit=0x00000001 switch-to-warp-restart\n"
+            log_line("t", "1.0.0", "main", browser, RecoveryAction::GiveUp),
+            "t v1.0.0 main browser-process-exited reason=crashed exit=- gave-up\n"
+        );
+        let gpu = Failure { kind: FailureKind::GpuExited, reason: None, exit_code: Some(1) };
+        assert_eq!(
+            log_line("2026-11-17 08:12:00+08:00", "0.3.16", "clipboard", gpu, RecoveryAction::SwitchToWarpAndRestart),
+            "2026-11-17 08:12:00+08:00 v0.3.16 clipboard gpu-process-exited reason=- exit=0x00000001 switch-to-warp-restart\n"
         );
     }
 

@@ -148,11 +148,12 @@ fn dechunk(mut body: &[u8]) -> Vec<u8> {
         let size = String::from_utf8_lossy(&body[..line_end]);
         let Ok(size) = usize::from_str_radix(size.split(';').next().unwrap_or_default().trim(), 16) else { break };
         let start = line_end + 2;
-        if size == 0 || body.len() < start + size {
+        let Some(end) = start.checked_add(size) else { break };
+        if size == 0 || body.len() < end {
             break;
         }
-        out.extend_from_slice(&body[start..start + size]);
-        body = body.get(start + size + 2..).unwrap_or_default();
+        out.extend_from_slice(&body[start..end]);
+        body = end.checked_add(2).and_then(|next| body.get(next..)).unwrap_or_default();
     }
     out
 }

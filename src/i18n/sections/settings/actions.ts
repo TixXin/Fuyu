@@ -174,6 +174,55 @@ export type SettingsActionsText = {
   secretSave: string;
   secretRemove: string;
   secretPlaceholder: string;
+  schedule: {
+    title: string;
+    hint: string;
+    empty: string;
+    needActionHint: string;
+    add: string;
+    editTitle: string;
+    newTitle: string;
+    actionLabel: string;
+    inputLabel: string;
+    inputPlaceholder: string;
+    kindLabel: string;
+    kinds: Record<"once" | "interval" | "daily" | "cron", string>;
+    onceLabel: string;
+    intervalLabel: string;
+    intervalUnit: string;
+    intervalEvery: (minutes: number) => string;
+    dailyTimeLabel: string;
+    weekdaysLabel: string;
+    weekdaysHint: string;
+    weekdays: readonly string[];
+    everyDay: string;
+    cronLabel: string;
+    cronPlaceholder: string;
+    cronPresets: { hourly: string; weekdayMorning: string; dailyEvening: string };
+    previewTitle: string;
+    previewEmpty: string;
+    catchUpLabel: string;
+    catchUpHint: string;
+    catchUpTag: string;
+    notifyFailureLabel: string;
+    notifyFailureHint: string;
+    nextRun: (time: string) => string;
+    lastRun: (status: string, time: string) => string;
+    lastRunCatchUp: string;
+    states: Record<"done" | "failed" | "canceled" | "blocked", string>;
+    actionUnavailable: string;
+    runNow: string;
+    running: string;
+    edit: string;
+    remove: string;
+    removeConfirm: string;
+    save: string;
+    cancel: string;
+    enable: (title: string) => string;
+    summaryOnce: (time: string) => string;
+    summaryDaily: (days: string, time: string) => string;
+    summaryCron: (expr: string) => string;
+  };
 };
 
 export const zhCN: SettingsActionsText = {
@@ -375,6 +424,55 @@ export const zhCN: SettingsActionsText = {
   secretSave: "保存",
   secretRemove: "清除",
   secretPlaceholder: "填入值",
+  schedule: {
+    title: "定时调度",
+    hint: "常驻后台按计划自动运行已有动作，不依赖岛面板打开。",
+    empty: "还没有定时动作。点右上角「新建定时」可按间隔、每日或 Cron 自动触发。",
+    needActionHint: "请先在上方创建或安装至少一个动作，再为其配置定时调度。",
+    add: "新建定时",
+    editTitle: "编辑定时调度",
+    newTitle: "新建定时调度",
+    actionLabel: "触发动作",
+    inputLabel: "默认输入文字（可选）",
+    inputPlaceholder: "该动作需要文字输入时传入",
+    kindLabel: "触发方式",
+    kinds: { once: "单次", interval: "间隔", daily: "每日 / 每周", cron: "Cron" },
+    onceLabel: "运行时间",
+    intervalLabel: "每隔",
+    intervalUnit: "分钟",
+    intervalEvery: (minutes) => (minutes >= 60 && minutes % 60 === 0 ? `每 ${minutes / 60} 小时` : `每 ${minutes} 分钟`),
+    dailyTimeLabel: "每天时间",
+    weekdaysLabel: "重复星期",
+    weekdaysHint: "不选表示每天运行",
+    weekdays: ["日", "一", "二", "三", "四", "五", "六"],
+    everyDay: "每天",
+    cronLabel: "5 段式 Cron（分 时 日 月 周）",
+    cronPlaceholder: "0 9 * * 1-5",
+    cronPresets: { hourly: "每小时", weekdayMorning: "工作日 09:00", dailyEvening: "每天 18:30" },
+    previewTitle: "接下来 3 次运行时间",
+    previewEmpty: "暂无未来运行时间",
+    catchUpLabel: "错过后开机补跑",
+    catchUpHint: "关机或休眠错过计划时间后，恢复时自动补跑最近 1 次",
+    catchUpTag: "错过补跑",
+    notifyFailureLabel: "失败时上岛提醒",
+    notifyFailureHint: "定时运行失败或需要确认/密钥时在岛上弹出提示",
+    nextRun: (time) => `下次：${time}`,
+    lastRun: (status, time) => `上次：${status} · ${time}`,
+    lastRunCatchUp: "补跑",
+    states: { done: "成功", failed: "失败", canceled: "已取消", blocked: "待处理" },
+    actionUnavailable: "动作未启用或不可用",
+    runNow: "立即试跑",
+    running: "运行中…",
+    edit: "编辑",
+    remove: "删除",
+    removeConfirm: "确定删除",
+    save: "保存定时",
+    cancel: "取消",
+    enable: (title) => `开启定时「${title}」`,
+    summaryOnce: (time) => `单次 · ${time}`,
+    summaryDaily: (days, time) => `${days} ${time}`,
+    summaryCron: (expr) => `Cron · ${expr}`,
+  },
 };
 
 export const en: SettingsActionsText = {
@@ -576,4 +674,53 @@ export const en: SettingsActionsText = {
   secretSave: "Save",
   secretRemove: "Clear",
   secretPlaceholder: "Value",
+  schedule: {
+    title: "Scheduled runs",
+    hint: "Run existing actions automatically in the background without opening the island.",
+    empty: "No scheduled actions yet. Click Add schedule to trigger actions by interval, daily time or Cron.",
+    needActionHint: "Create or install at least one action above before adding a schedule.",
+    add: "Add schedule",
+    editTitle: "Edit schedule",
+    newTitle: "New schedule",
+    actionLabel: "Action",
+    inputLabel: "Default text input (optional)",
+    inputPlaceholder: "Text passed when this action expects input",
+    kindLabel: "Trigger",
+    kinds: { once: "Once", interval: "Interval", daily: "Daily / Weekly", cron: "Cron" },
+    onceLabel: "Run at",
+    intervalLabel: "Every",
+    intervalUnit: "minutes",
+    intervalEvery: (minutes) => (minutes >= 60 && minutes % 60 === 0 ? `Every ${minutes / 60} h` : `Every ${minutes} min`),
+    dailyTimeLabel: "Time",
+    weekdaysLabel: "Weekdays",
+    weekdaysHint: "Leave all unselected to run every day",
+    weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+    everyDay: "Daily",
+    cronLabel: "5-field Cron (min hour day month weekday)",
+    cronPlaceholder: "0 9 * * 1-5",
+    cronPresets: { hourly: "Hourly", weekdayMorning: "Weekdays 09:00", dailyEvening: "Daily 18:30" },
+    previewTitle: "Next 3 runs",
+    previewEmpty: "No upcoming runs",
+    catchUpLabel: "Catch up missed run",
+    catchUpHint: "Run once on startup or wake if the scheduled time passed while offline",
+    catchUpTag: "Catch-up",
+    notifyFailureLabel: "Notify on island on failure",
+    notifyFailureHint: "Show an island alert when a scheduled run fails or needs attention",
+    nextRun: (time) => `Next: ${time}`,
+    lastRun: (status, time) => `Last: ${status} · ${time}`,
+    lastRunCatchUp: "catch-up",
+    states: { done: "Done", failed: "Failed", canceled: "Canceled", blocked: "Needs action" },
+    actionUnavailable: "Action disabled or unavailable",
+    runNow: "Run now",
+    running: "Running…",
+    edit: "Edit",
+    remove: "Remove",
+    removeConfirm: "Delete",
+    save: "Save schedule",
+    cancel: "Cancel",
+    enable: (title) => `Enable schedule for "${title}"`,
+    summaryOnce: (time) => `Once · ${time}`,
+    summaryDaily: (days, time) => `${days} ${time}`,
+    summaryCron: (expr) => `Cron · ${expr}`,
+  },
 };

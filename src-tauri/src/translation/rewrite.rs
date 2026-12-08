@@ -29,8 +29,9 @@ pub async fn rewrite_text(
 
 #[host_service("translator.rewrite", timeout_ms = 120_000)]
 async fn rewrite_for_host(text: String, task: String, prompt: Option<String>, provider: Option<String>, model: Option<String>, call: &Call) -> Result<Translated, UserError> {
+    let choice = super::saved_settings::read().resolve_for_host_purpose(super::saved_settings::AiPurpose::Ask, provider.as_deref(), model.as_deref());
     let send = |piece: String| call.progress(json!({ "piece": piece }));
-    rewrite(text, task, prompt, provider, None, model, None, &send).await
+    rewrite(text, task, prompt, Some(choice.provider), None, choice.model, choice.reasoning_effort, &send).await
 }
 
 #[expect(clippy::too_many_arguments, reason = "parameters map directly from the IPC and host entry points")]

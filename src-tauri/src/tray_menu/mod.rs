@@ -129,6 +129,7 @@ fn keeps_card_open(action: &Action) -> bool {
 
 fn open_settings(app: &AppHandle, section: Option<&str>) {
     if let (Some(section), Ok(window)) = (section, island::main_window(app)) {
+        crate::webview_memory::wake_window(&window);
         let request = format!(r#"localStorage.setItem("fuyu-settings-focus", JSON.stringify({{ section: "{section}", requestedAt: Date.now() }}))"#);
         if let Err(error) = window.eval(request) {
             eprintln!("failed to ask settings for the {section} page: {error}");
@@ -205,6 +206,7 @@ macro_rules! tauri_commands {
             crate::tray_menu::tray_menu_resize,
             crate::tray_menu::commands::tray_menu_set_commands,
             crate::tray_menu::island_menu::island_menu_open,
+            crate::tray_menu::island_menu::island_menu_close,
             crate::tray_menu::island_menu::island_menu_rows,
             crate::tray_menu::island_menu::island_menu_action,
         ] $($rest)*)

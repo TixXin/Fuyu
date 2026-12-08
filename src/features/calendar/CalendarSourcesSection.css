@@ -1,3 +1,40 @@
+.calendar-source__block--hidden .settings-row__title,
+.calendar-source__block--hidden .settings-row__description {
+  opacity: 0.55;
+}
+
+.calendar-source__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.calendar-source__hidden-tag {
+  padding: 1px 6px;
+  color: var(--text-3);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.08);
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.calendar-source__vis {
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  color: var(--text-2, rgba(var(--overlay-rgb, 255, 255, 255), 0.68));
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.calendar-source__vis:hover {
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.08);
+}
+
 .calendar-source__remove {
   width: 28px;
   height: 28px;
@@ -130,6 +167,8 @@
 }
 
 .calendar-source__expand:focus-visible,
+.calendar-source__vis:focus-visible,
+.calendar-source__remove:focus-visible,
 .calendar-sublist__swatch:focus-visible,
 .calendar-sublist__pill:focus-visible,
 .calendar-sublist__vis:focus-visible {

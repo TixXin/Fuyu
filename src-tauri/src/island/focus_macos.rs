@@ -45,14 +45,14 @@ pub fn take_island_hover_focus(app: AppHandle) -> Result<bool, String> {
     if input::is_left_button_down() {
         return Ok(false);
     }
-    if island_has_real_key(&app) {
-        return Ok(true);
-    }
-    if let Some(pid) = other_frontmost_app() {
-        FOCUS_SLOTS.note_hover(pid as isize);
-    }
     let handle = app.clone();
     app.run_on_main_thread(move || {
+        if island_has_real_key(&handle) {
+            return;
+        }
+        if let Some(pid) = other_frontmost_app() {
+            FOCUS_SLOTS.note_hover(pid as isize);
+        }
         if let Err(error) = island_panel::make_island_key(&handle, WINDOW_LABEL) {
             eprintln!("{error}");
         }
@@ -69,18 +69,22 @@ pub fn release_island_hover_focus(app: AppHandle) -> Result<bool, String> {
     let Some(previous) = FOCUS_SLOTS.take_hover().and_then(|pid| i32::try_from(pid).ok()) else {
         return Ok(true);
     };
-    if !island_has_real_key(&app) {
-        return Ok(true);
-    }
     let handle = app.clone();
-    app.run_on_main_thread(move || island_panel::hand_key_back(&handle, WINDOW_LABEL, previous))
-        .map_err(|error| error.to_string())?;
+    app.run_on_main_thread(move || {
+        if !island_has_real_key(&handle) {
+            return;
+        }
+        island_panel::hand_key_back(&handle, WINDOW_LABEL, previous);
+    })
+    .map_err(|error| error.to_string())?;
     Ok(true)
 }
 
 #[tauri::command]
 pub fn island_is_foreground(app: AppHandle) -> Result<bool, String> {
-    Ok(main_window(&app)?.is_focused().map_err(|error| error.to_string())? || crate::screenshot::keeps_island_open())
+    Ok(main_window(&app)?.is_focused().map_err(|error| error.to_string())?
+        || crate::screenshot::keeps_island_open()
+        || crate::file_shelf::keeps_island_open())
 }
 
 #[tauri::command]
@@ -133,6 +137,7 @@ pub(crate) fn show_island_at_startup(window: &WebviewWindow) -> Result<(), Strin
                     eprintln!("could not show the island at startup: {error}");
                 }
             }
+            super::passthrough::note_main_window_visible(true);
             crate::tray::refresh_now(&app);
         })
         .map_err(|error| error.to_string())
@@ -151,6 +156,7 @@ pub(crate) fn show_island(window: &WebviewWindow) -> Result<(), String> {
                 }
             }
             let _ = island_panel::make_island_key(&app, WINDOW_LABEL);
+            super::passthrough::note_main_window_visible(true);
             crate::tray::refresh_now(&app);
         })
         .map_err(|error| error.to_string())
@@ -165,6 +171,7 @@ pub(crate) fn focus_island_for_shortcut(window: &WebviewWindow) {
         if !island_panel::show_panel_without_key(&app, WINDOW_LABEL) {
             let _ = fallback.show();
         }
+        super::passthrough::note_main_window_visible(true);
         if let Err(error) = island_panel::make_island_key(&app, WINDOW_LABEL) {
             eprintln!("{error}");
             let _ = fallback.set_focus();

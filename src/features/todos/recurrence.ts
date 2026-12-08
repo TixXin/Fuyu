@@ -233,14 +233,21 @@ export function nextRecurrence(recurrence: TodoRecurrence): TodoRecurrence | und
   return normalized.remaining > 1 ? { ...normalized, remaining: normalized.remaining - 1 } : undefined;
 }
 
-type PendingSchedule = Pick<ScheduledTodo, "date" | "title" | "project" | "recurrence">;
+type PendingSchedule = Pick<ScheduledTodo, "date" | "title" | "project" | "recurrence" | "seriesId">;
 
 export type RecurrencePlan = {
   title: string;
   date: string;
   project?: string;
+  seriesId?: string;
+  timeOfDay?: string;
   tags: Pick<TodoItem, "priority" | "color"> & { recurrence: TodoRecurrence };
 };
+
+function cleanToken(value: string | undefined): string | undefined {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return trimmed || undefined;
+}
 
 export function hasPendingRecurringSchedule(
   scheduled: readonly PendingSchedule[],
@@ -248,35 +255,44 @@ export function hasPendingRecurringSchedule(
   project: string | undefined,
   recurrence: TodoRecurrence,
   afterDate: string,
+  seriesId?: string,
 ): boolean {
   const normalizedTitle = title.trim();
   const normalizedProject = project || undefined;
-  return scheduled.some(
-    (item) =>
-      item.date > afterDate &&
+  const todoSeries = cleanToken(seriesId);
+  return scheduled.some((item) => {
+    if (item.date <= afterDate) return false;
+    const itemSeries = cleanToken(item.seriesId);
+    if (todoSeries && itemSeries) return itemSeries === todoSeries;
+    return (
       item.title.trim() === normalizedTitle &&
       (item.project || undefined) === normalizedProject &&
-      sameRecurrenceCadence(item.recurrence, recurrence),
-  );
+      sameRecurrenceCadence(item.recurrence, recurrence)
+    );
+  });
 }
 
 export function planNextOccurrence(
-  todo: Pick<TodoItem, "title" | "project" | "priority" | "color" | "recurrence">,
+  todo: Pick<TodoItem, "title" | "project" | "priority" | "color" | "recurrence" | "seriesId" | "timeOfDay">,
   scheduled: readonly PendingSchedule[],
   fromDate: string,
   holidayMarks?: ReadonlyMap<string, HolidayDayMark>,
 ): RecurrencePlan | null {
   const { recurrence } = todo;
   if (!recurrence) return null;
-  if (hasPendingRecurringSchedule(scheduled, todo.title, todo.project, recurrence, fromDate)) return null;
+  const seriesId = cleanToken(todo.seriesId);
+  if (hasPendingRecurringSchedule(scheduled, todo.title, todo.project, recurrence, fromDate, seriesId)) return null;
   const stepped = nextRecurrence(recurrence);
   if (!stepped) return null;
   const date = nextOccurrenceDate(fromDate, stepped, holidayMarks);
   if (date <= fromDate) return null;
+  const timeOfDay = cleanToken(todo.timeOfDay);
   return {
     title: todo.title,
     date,
     ...(todo.project ? { project: todo.project } : {}),
+    ...(seriesId ? { seriesId } : {}),
+    ...(timeOfDay ? { timeOfDay } : {}),
     tags: { priority: todo.priority, color: todo.color, recurrence: stepped },
   };
 }
@@ -290,7 +306,13 @@ export function recurrencesLeftBehind(
   const plans: RecurrencePlan[] = [];
   for (const todo of todos) {
     if (todo.completed) continue;
-    const planned = plans.map(({ title, date, project, tags }) => ({ title, date, project, recurrence: tags.recurrence }));
+    const planned = plans.map(({ title, date, project, seriesId, tags }) => ({
+      title,
+      date,
+      project,
+      ...(seriesId ? { seriesId } : {}),
+      recurrence: tags.recurrence,
+    }));
     const plan = planNextOccurrence(todo, [...scheduled, ...planned], fromDate, holidayMarks);
     if (plan) plans.push(plan);
   }

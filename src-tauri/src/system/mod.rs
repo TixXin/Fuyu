@@ -1,14 +1,17 @@
 pub(crate) mod accent_color;
 pub(crate) mod agent_notifications;
 pub(crate) mod app_usage;
+pub(crate) mod browsers;
 mod command_flags;
 pub(crate) mod download_mirrors;
 pub(crate) mod foreground_app;
 pub(crate) mod fullscreen;
+pub(crate) mod keep_awake;
 pub(crate) mod msix;
 #[cfg_attr(target_os = "macos", path = "network_cost_macos.rs")]
 pub(crate) mod network_cost;
 pub(crate) mod permissions;
+pub(crate) mod power_mode;
 pub(crate) mod proxy;
 pub(crate) mod settings_backup;
 #[cfg_attr(target_os = "macos", path = "startup_macos.rs")]
@@ -104,6 +107,14 @@ macro_rules! tauri_commands {
             crate::system::permissions::get_pasteboard_access,
             crate::system::permissions::open_system_permission,
             crate::system::permissions::request_system_permission,
+            crate::system::power_mode::get_system_low_power_mode,
+            crate::system::power_mode::set_power_runtime_state,
+            crate::system::keep_awake::get_keep_awake_state,
+            crate::system::keep_awake::set_keep_awake_manual,
+            crate::system::keep_awake::set_keep_awake_policy,
+            crate::system::download_mirrors::get_github_mirrors,
+            crate::system::download_mirrors::save_github_mirrors,
+            crate::system::download_mirrors::probe_github_mirrors,
             crate::system::proxy::get_network_proxy,
             crate::system::proxy::save_network_proxy,
             crate::system::proxy::test_network_proxy,

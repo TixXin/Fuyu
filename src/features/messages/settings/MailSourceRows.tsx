@@ -21,7 +21,7 @@ export function staleMailboxes(mail: MailAccountsController): number {
 export function MailSourceRows({ enabled, mail }: { enabled: boolean; mail: MailAccountsController }) {
   const t = useTranslation();
   const labels = t.settings.messageSources;
-  const { mailboxes, busy, actionError, connect, setEnabled, disconnect, openHelp } = mail;
+  const { mailboxes, busy, actionError, connect, setEnabled, refresh, disconnect, openHelp } = mail;
   const [reauthorizing, setReauthorizing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const hosts = Object.fromEntries(loadMailAccounts().map((account) => [account.email, account.host]));
@@ -51,6 +51,7 @@ export function MailSourceRows({ enabled, mail }: { enabled: boolean; mail: Mail
             busy={busy}
             onSetEnabled={(email, on) => void setEnabled(email, on)}
             onReauthorize={setReauthorizing}
+            onRetry={(email) => void refresh(email)}
             onDisconnect={(email) => {
               if (email === target) setReauthorizing(null);
               void disconnect(email);

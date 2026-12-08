@@ -52,11 +52,17 @@ export type ContextPrimary = { width: number, height: number, scale: number, };
 
 export type ContextSnapshot = { app: ContextApp | null, idle: ContextIdle, locked: boolean | null, power: ContextPower, network: ContextNetwork, displays: ContextDisplays, };
 
+export type DefaultEngine = { provider: string, model: string | null, };
+
 export type EngineSecret = { engine: string, hasSecret: boolean, };
+
+export type FileShelfDragResult = { dropped: boolean, };
 
 export type FileShelfEntry = { missing: boolean, unreachable: boolean, id: string, path: string, name: string, isDir: boolean, size: number, addedAt: number, pinned: boolean, };
 
 export type FileShelfSnapshot = { items: Array<FileShelfEntry>, };
+
+export type HostReadiness = { engine: string, ready: boolean, local: boolean, images: boolean, };
 
 export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null;
 
@@ -84,8 +90,6 @@ export type PluginWindowList = { windows: Array<PluginWindowInfo>, };
 
 export type PluginWindowOpenSpec = { pluginId: string, windowId: string, kind: string, title?: string | null, width: number, height: number, x?: number | null, y?: number | null, alwaysOnTop?: boolean | null, resizable?: boolean | null, visible?: boolean | null, clickThrough?: boolean | null, };
 
-export type Readiness = { engine: string, ready: boolean, local: boolean, };
-
 export type RemoteHostStatus = { host: string, fetchedAt: number | null, error: string | null, fetching: boolean, sessions: number, approvalError: string | null, };
 
 export type SignInProvider = { authorizeUrl: string, exchangeUrl: string, clientId: string, scopes: Array<string>, extraParams: { [key in string]: string }, };
@@ -112,6 +116,7 @@ export type RustMethods = {
   "clipboard.history": { params: { limit?: number | null }; result: ClipboardTexts };
   "clipboard.pasteText": { params: { text: string; enter?: boolean | null }; result: ClipboardDone };
   "fileShelf.add": { params: { paths: Array<string> }; result: FileShelfSnapshot };
+  "fileShelf.drag": { params: { paths: Array<string> }; result: FileShelfDragResult };
   "fileShelf.list": { params: Record<string, never> | null; result: FileShelfSnapshot };
   "lyrics.lookup": { params: { query: LyricsLookupQuery }; result: Lyrics | null };
   "media.next": { params: Record<string, never> | null; result: NowPlaying };
@@ -146,10 +151,11 @@ export type RustMethods = {
   "todos.setNote": { params: { note?: JsonValue | null; append?: JsonValue | null }; result: JsonValue };
   "todos.update": { params: { id?: JsonValue | null; title?: JsonValue | null; completed?: JsonValue | null; addFocusMinutes?: JsonValue | null }; result: JsonValue };
   "translator.ask": { params: { messages: Array<AskMessage>; system?: string | null; provider?: string | null; model?: string | null }; result: Answer };
-  "translator.askStatus": { params: { provider?: string | null; model?: string | null }; result: Readiness };
+  "translator.askStatus": { params: { provider?: string | null; model?: string | null }; result: HostReadiness };
+  "translator.defaultEngine": { params: Record<string, never> | null; result: DefaultEngine };
   "translator.engines": { params: Record<string, never> | null; result: TranslatorEngines };
   "translator.rewrite": { params: { text: string; task: string; prompt?: string | null; provider?: string | null; model?: string | null }; result: Translated };
   "translator.translate": { params: { text: string; direction: string; provider?: string | null; model?: string | null }; result: Translated };
 };
 
-export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "app.echo", "app.platformSupport", "app.version", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "systemContext.snapshot", "systemContext.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.engines", "translator.rewrite", "translator.translate"];
+export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "app.echo", "app.platformSupport", "app.version", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "systemContext.snapshot", "systemContext.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate"];

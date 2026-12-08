@@ -87,11 +87,74 @@ async function emptyHideCheck() {
   await unmount();
 }
 
+async function interactiveCheck() {
+  crash = null;
+  localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
+  const today = new Date();
+  const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  localStorage.setItem("fuyu-current-date", dateStr);
+  localStorage.setItem("fuyu-todos", JSON.stringify([{ id: "hp-1", title: "提交周报", completed: false, createdAt: 1 }]));
+  localStorage.setItem("fuyu-timers", JSON.stringify([{ id: "hp-t1", kind: "countdown", durationMs: 600_000, elapsedMs: 0, runningSince: Date.now(), alerted: false }]));
+  localStorage.setItem("fuyu-settings", JSON.stringify({
+    expandTrigger: "preview",
+    hoverExpandDelayMs: 60,
+    previewSources: ["timer", "todo"],
+    previewLayout: "single",
+    previewRotate: false,
+  }));
+  await mount();
+  check(await until(() => document.querySelector("#root .island--collapsed"), 3000), "interactive: island starts collapsed");
+  await hover(true);
+  check(await until(() => Boolean(openPreview()?.querySelector(".island-hover-preview__card")), 3000), "interactive: hovering opens preview cards for active sources");
+
+  const dots = [...document.querySelectorAll<HTMLButtonElement>("#root .island-hover-preview__dot")];
+  check(dots.length >= 2, `interactive: multiple active sources expose switch dots (${dots.length})`);
+  const firstTitle = openPreview()?.querySelector(".island-hover-preview__title")?.textContent ?? "";
+  await act(async () => { dots[1].click(); });
+  check(
+    dots[1].getAttribute("aria-selected") === "true"
+      && (openPreview()?.querySelector(".island-hover-preview__title")?.textContent ?? "") !== firstTitle,
+    "interactive: clicking a preview dot switches the displayed card",
+  );
+
+  await act(async () => {
+    openPreview()?.dispatchEvent(new WheelEvent("wheel", { deltaY: -40, bubbles: true, cancelable: true }));
+  });
+  check(await until(() => !openPreview() && Boolean(document.querySelector("#root .island--collapsed")), 2000), "interactive: scrolling up on preview closes it back to collapsed");
+
+  await hover(false);
+  await hover(true);
+  check(await until(() => Boolean(openPreview()?.querySelector(".island-hover-preview__card")), 3000), "interactive: hovering again reopens preview card");
+  await act(async () => {
+    openPreview()?.querySelector<HTMLElement>(".island-hover-preview__card")?.click();
+  });
+  check(await until(() => Boolean(document.querySelector("#root .island--expanded")) && !openPreview(), 3000), "interactive: clicking preview card expands the island and closes preview");
+
+  await act(async () => {
+    document.querySelector<HTMLElement>("#root .island__collapse-target")?.click();
+  });
+  check(await until(() => Boolean(document.querySelector("#root .island--collapsed")), 2000), "interactive: clicking collapse returns to collapsed island");
+
+  await hover(false);
+  await hover(true);
+  check(await until(() => Boolean(openPreview()), 3000), "interactive: preview reopens before wheel expand");
+  await act(async () => {
+    openPreview()?.dispatchEvent(new WheelEvent("wheel", { deltaY: 40, bubbles: true, cancelable: true }));
+  });
+  check(await until(() => Boolean(document.querySelector("#root .island--expanded")) && !openPreview(), 3000), "interactive: scrolling down on preview expands the island");
+
+  await unmount();
+  localStorage.removeItem("fuyu-todos");
+  localStorage.removeItem("fuyu-timers");
+  localStorage.removeItem("fuyu-current-date");
+}
+
 try {
   await switchOff([]);
   await hoverCheck("zh-CN", "悬停预览");
   await hoverCheck("en", "Hover preview");
   await emptyHideCheck();
+  await interactiveCheck();
   results.textContent = `${messages.join("\n")}\nALL PASS`;
   document.documentElement.dataset.testResult = "passed";
 } catch (error) {

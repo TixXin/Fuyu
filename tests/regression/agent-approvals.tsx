@@ -27,6 +27,7 @@ const SUGGESTIONS = [{ type: "addRules", rules: [{ toolName: "Bash", ruleContent
 let pending: AgentApprovalRequest[] = [request("p1", "s1", { permissionSuggestions: SUGGESTIONS })];
 let inFront: string[] = [];
 const decisions: string[] = [];
+const revokedGrants: string[] = [];
 const focused: string[] = [];
 let hotkeys: string[] = [];
 let endpointEnabled = false;
@@ -45,6 +46,10 @@ mockIPC(
     if (command === "focus_agent_window") focused.push(String(payload.sessionId));
     if (command === "set_agent_approval_enabled") endpointEnabled = Boolean(payload.enabled);
     if (command === "set_agent_approval_hotkeys") hotkeys = (payload.hotkeys as { shortcut: string }[]).map((item) => item.shortcut);
+    if (command === "set_plugin_approval_grant") {
+      revokedGrants.push(`${String(payload.pluginId)}:${String(payload.level)}`);
+      return null;
+    }
     return command === "focus_agent_window" ? true : null;
   },
   { shouldMockEvents: true },
@@ -206,8 +211,8 @@ try {
   await send(request("k1", "s1"));
   await wait(100);
   check(hotkeys.length === 0, "卡片出现后 0.5 秒内不注册快捷键");
-  await until(() => hotkeys.join() === "Ctrl+Alt+Y,Ctrl+Alt+N,Ctrl+Alt+T");
-  check(hotkeys.join() === "Ctrl+Alt+Y,Ctrl+Alt+N,Ctrl+Alt+T", "卡片可以操作后注册快捷键");
+  await until(() => hotkeys.join() === "Ctrl+Alt+Y,Ctrl+Alt+N,Ctrl+Alt+E");
+  check(hotkeys.join() === "Ctrl+Alt+Y,Ctrl+Alt+N,Ctrl+Alt+E", "卡片可以操作后注册快捷键");
   await act(async () => { await emit("agent-approval-hotkey", { action: "deny" }); });
   await until(() => last(decisions) === "k1:deny" && current() === null && hotkeys.length === 0);
   check(last(decisions) === "k1:deny" && current() === null && hotkeys.length === 0, "按快捷键和点按钮一样，处理完释放快捷键");
@@ -275,8 +280,8 @@ try {
   await until(() => island.page === "agents" && Boolean(document.querySelector("#fixture .agent-question")));
   check(island.page === "agents" && document.querySelector("#fixture .agent-question") && !document.querySelector("#fixture .agent-approval__preview"), "提问弹出提问卡片，不是审批卡片");
   check(document.querySelector("#fixture .agent-question__text")?.textContent === `饮品${DRINK}`, "卡片显示问题和标题");
-  await until(() => hotkeys.join() === "Ctrl+Alt+T");
-  check(hotkeys.join() === "Ctrl+Alt+T", "提问卡片只注册「到终端」的全局快捷键");
+  await until(() => hotkeys.join() === "Ctrl+Alt+E");
+  check(hotkeys.join() === "Ctrl+Alt+E", "提问卡片只注册「到终端」的全局快捷键");
   await press("2");
   await until(() => last(decisions) === "a1:answer");
   check(last(decisions) === "a1:answer" && answered?.[DRINK] === "茶", "只有一个单选问题时，按数字键直接提交那个选项");
@@ -309,6 +314,28 @@ try {
   await click(button("到终端"));
   await until(() => last(decisions) === "a4:terminal" && current() === null && island.mode === "collapsed");
   check(last(decisions) === "a4:terminal" && current() === null && island.mode === "collapsed", "提问也能交回终端，处理完岛屿收起");
+
+  await send(request("p-plugin", "s1"));
+  await until(() => island.mode === "expanded" && current() === "p-plugin");
+  await act(async () => {
+    await emit("agent-approval-closed", {
+      id: idOf("p-plugin"),
+      reason: "decided",
+      decision: "allow",
+      decidedBy: { kind: "plugin", pluginId: "@ann/auto-guard", displayName: "自动守卫" },
+    });
+  });
+  await until(() => Boolean(document.querySelector("#fixture [data-plugin-receipt='@ann/auto-guard']")));
+  const receiptBadge = document.querySelector<HTMLElement>("#fixture [data-plugin-receipt='@ann/auto-guard']");
+  check(
+    receiptBadge?.dataset.pluginDecision === "allow"
+      && receiptBadge.textContent?.includes("自动守卫")
+      && Boolean(document.querySelector("#fixture .agent-approval__preview")),
+    "正在查看的原卡被插件裁决时，回执卡覆盖原卡并标明插件名与命令预览",
+  );
+  await click(button("撤销授权"));
+  await until(() => revokedGrants.includes("@ann/auto-guard:null") && island.mode === "collapsed");
+  check(revokedGrants.includes("@ann/auto-guard:null") && island.mode === "collapsed", "回执卡点「撤销授权」立即撤销该插件权限并收起卡片");
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

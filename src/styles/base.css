@@ -67,6 +67,11 @@ input,
   background: var(--color-white-a10);
 }
 
+.settings-button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
 .settings-button:disabled {
   opacity: 0.4;
   cursor: default;
@@ -89,4 +94,13 @@ input,
     transition-property: opacity, visibility, color, background-color, border-color, outline-color, fill, stroke !important;
     scroll-behavior: auto !important;
   }
+}
+
+html[data-power-motion="reduce"] *,
+html[data-power-motion="reduce"] *::before,
+html[data-power-motion="reduce"] *::after {
+  transition-property: opacity, visibility, color, background-color, border-color, outline-color, fill, stroke !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
 }

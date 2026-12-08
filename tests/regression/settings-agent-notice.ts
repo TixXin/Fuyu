@@ -43,8 +43,8 @@ export async function checkAgentNoticeSettings(check: (condition: unknown, messa
   check(tableRows().join("|") === "等你确认或回答|完成|出错|开始新一轮|发出消息|上下文快满|闲置等你|额度快用完|额度已刷新",
     "The table has one row per event, named the same way for the island, sound and phone");
   check(document.querySelectorAll(".agent-event-table [id^='agent-sound-']").length === 10 && document.querySelectorAll(".agent-event-table [id^='agent-push-']").length === 3
-    && ["agentAlertWaiting", "agentAlertCompleted", "agentAlertFailed"].every((key) => toggle(key)),
-    "Every sound and push switch and every island switch shows up in the table exactly once");
+    && ["agentAlertApproval", "agentAlertQuestion", "agentAlertCompleted", "agentAlertFailed"].every((key) => toggle(key)),
+    "Every sound and push switch and every island switch (including separate approval and question switches) shows up in the table exactly once");
   check(document.querySelectorAll(".agent-event-table__row--active").length === 1 && document.querySelector(".agent-event-table__row--active.agent-reminder-row--waiting"),
     "The row of the notice the preview shows is marked");
   check(document.querySelectorAll(".agent-reminder-stage__chip").length === 7 && shown() === "approval" && deskButton("允许") && deskButton("拒绝"),
@@ -64,10 +64,26 @@ export async function checkAgentNoticeSettings(check: (condition: unknown, messa
   check(shown() === "failed" && toggle("agentAlertFailed")?.checked === true && document.querySelector(".agent-event-table__row--active.agent-reminder-row--failed"),
     "Clicking an event row shows that notice without flipping its switch");
 
+  await click(toggle("agentAlertQuestion"));
+  check(stored().agentAlertQuestion === false && stored().agentAlertApproval === true && shown() === "question" && desk()?.querySelector(".agent-reminder-pill") && !desk()?.querySelector(".agent-reminder-frame"),
+    "Turning off auto-expand for questions hides the question preview while leaving approval auto-expand on");
+  await click(chip("approval"));
+  check(desk()?.querySelector(".agent-reminder-frame") && deskButton("允许"), "Approval preview still shows the real approval card when only questions are off");
+  await click(toggle("agentAlertQuestion"));
+  check(stored().agentAlertQuestion === true && desk()?.querySelector(".agent-reminder-frame"), "Turning question auto-expand back on restores the card");
+
   await click(toggle("agentAlertCompleted"));
   check(stored().agentAlertCompleted === false && shown() === "done" && desk()?.querySelector(".agent-reminder-pill") && !desk()?.querySelector(".agent-reminder-frame"),
     "Turning off the pop-up for finished sessions saves it, and the preview shows the collapsed island instead of a card");
   check(tryOnIsland()?.disabled === true, "A kind of notice that is turned off cannot be tried on the island");
+  await click(toggle("agentAlertQuestion"));
+  check(stored().agentAlertQuestion === false && stored().agentAlertApproval === true && shown() === "question" && desk()?.querySelector(".agent-reminder-pill") && !desk()?.querySelector(".agent-reminder-frame"),
+    "Turning off auto-expand for questions hides the question preview while leaving approval auto-expand on");
+  await click(chip("approval"));
+  check(desk()?.querySelector(".agent-reminder-frame") && deskButton("允许"), "Approval preview still shows the real approval card when only questions are off");
+  await click(toggle("agentAlertQuestion"));
+  check(stored().agentAlertQuestion === true && desk()?.querySelector(".agent-reminder-frame"), "Turning question auto-expand back on restores the card");
+
   await click(toggle("agentAlertCompleted"));
   check(stored().agentAlertCompleted === true && desk()?.querySelector(".agent-reminder-frame") && tryOnIsland()?.disabled === false, "Turning it back on brings the card back");
 

@@ -53,14 +53,21 @@ body,
 
 .clipboard-preview__bar {
   flex: none;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
   min-height: 34px;
   padding: 6px 8px 0 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
   color: rgba(var(--pop-ink), 0.55);
   font-size: 11px;
   user-select: none;
+}
+
+.clipboard-preview__bar::-webkit-scrollbar {
+  display: none;
 }
 
 .clipboard-preview__hint {

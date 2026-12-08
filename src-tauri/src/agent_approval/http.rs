@@ -88,11 +88,11 @@ fn read_chunked(reader: &mut impl BufRead) -> Result<Vec<u8>, HttpError> {
             while !read_line(reader)?.is_empty() {}
             return Ok(body);
         }
-        if body.len() + size > MAX_BODY_BYTES {
+        let Some(next_len) = body.len().checked_add(size).filter(|&len| len <= MAX_BODY_BYTES) else {
             return Err(error(413, "The body is too large."));
-        }
+        };
         let start = body.len();
-        body.resize(start + size, 0);
+        body.resize(next_len, 0);
         reader.read_exact(&mut body[start..]).map_err(|_| error(400, "A chunk ended early."))?;
         if !read_line(reader)?.is_empty() {
             return Err(error(400, "A chunk is longer than its size."));

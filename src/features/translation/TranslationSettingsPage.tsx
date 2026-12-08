@@ -1,8 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { IslandSettings, TranslationTarget } from "../../lib/settings/types";
-import type { TranslationSettings } from "./storage";
+import type { TranslationSettings } from "../../lib/ai-services/storage";
 import { TranslationSettingsSection } from "./TranslationSettingsSection";
-import { useTranslationSettings } from "./useTranslationSettings";
+import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
 import { useTranslation } from "../../i18n";
 import { FeatureHeader } from "../../components/settings/FeatureHeader";
 import { TranslationShortcutGroup } from "./TranslationShortcutGroup";
@@ -21,17 +21,19 @@ type TranslationSectionProps = {
   settings: IslandSettings;
   onSettingsChange: (settings: IslandSettings) => void;
   onOpenShortcuts: () => void;
+  onOpenPage: (page: string) => void;
   translation: TranslationSettings;
   onTranslationChange: Dispatch<SetStateAction<TranslationSettings>>;
   takenBy: ReturnType<typeof useShortcutOwners>["takenBy"];
 };
 
-function ServiceSection({ settings, onSettingsChange, translation, onTranslationChange }: TranslationSectionProps) {
+function ServiceSection({ settings, onSettingsChange, onOpenPage, translation, onTranslationChange }: TranslationSectionProps) {
   const t = useTranslation();
   return (
     <TranslationSettingsSection
       settings={translation}
       setSettings={onTranslationChange}
+      onOpenAiServices={() => onOpenPage("aiServices")}
       useFooter={<SettingsFootnote text={t.settings.translation.targetHint} />}
       lead={
         <SettingsRow title={t.settings.translation.target}>
@@ -73,14 +75,16 @@ export function TranslationSettingsPage({
   settings,
   onSettingsChange,
   onOpenShortcuts,
+  onOpenPage,
 }: {
   settings: IslandSettings;
   onSettingsChange: (settings: IslandSettings) => void;
   onOpenShortcuts: () => void;
+  onOpenPage: (page: string) => void;
 }) {
   const [translationSettings, setTranslationSettings] = useTranslationSettings();
   const { takenBy } = useShortcutOwners(settings);
-  const props = { settings, onSettingsChange, onOpenShortcuts, translation: translationSettings, onTranslationChange: setTranslationSettings, takenBy };
+  const props = { settings, onSettingsChange, onOpenShortcuts, onOpenPage, translation: translationSettings, onTranslationChange: setTranslationSettings, takenBy };
   return (
     <>
       <FeatureHeader feature="translation" icon={settingsCategoryIcon("translation")} />

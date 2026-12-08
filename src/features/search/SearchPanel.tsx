@@ -1,7 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Search, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { Pin, Search, X } from "lucide-react";
 import { useLocale, useTranslation } from "../../i18n";
+import { isMacOS } from "../../lib/platform";
+import { SearchContextMenu, type SearchMenuAction } from "./SearchContextMenu";
+import { SearchFallbackRows, SearchFallbackToggle } from "./SearchFallbackList";
 import { SearchIcon } from "./SearchIcon";
+import { SearchPinnedShelf } from "./SearchPinnedShelf";
+import { canPinAsFallback } from "./fallbacks.ts";
+import type { MarketFocusTarget } from "./marketTarget.ts";
+import type { RankedEntry } from "./match.ts";
+import { pinShortcutIndex, type PinnedSearchItem } from "./pins.ts";
+import { useSearchFallbacks } from "./useSearchFallbacks.ts";
+import { useSearchPins } from "./useSearchPins.ts";
 import { useSearchResults } from "./useSearchResults.ts";
 import { useSearchRun } from "./useSearchRun.ts";
 import "../../components/list/IslandList.css";
@@ -13,25 +23,59 @@ type SearchPanelProps = {
   query: string;
   collapse: () => void;
   openPage: (page: string) => void;
+  openMarket?: (target?: MarketFocusTarget) => void;
 };
 
-export function SearchPanel({ visible, openedAt, query, collapse, openPage }: SearchPanelProps) {
+type MenuState = {
+  x: number;
+  y: number;
+  actions: SearchMenuAction[];
+};
+
+const MENU_WIDTH_ESTIMATE = 160;
+const MENU_HEIGHT_ESTIMATE = 132;
+
+export function SearchPanel({ visible, openedAt, query, collapse, openPage, openMarket }: SearchPanelProps) {
   const t = useTranslation().search;
   const { locale } = useLocale();
   const [text, setText] = useState("");
   const [selected, setSelected] = useState(0);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const reset = useCallback(() => {
     setText("");
     setSelected(0);
+    setMenu(null);
   }, []);
   const { run, usage, message, setMessage } = useSearchRun({ locale, collapse, openPage, reset });
-  const { input, sources, results, pending, unavailable } = useSearchResults({ active: visible, openedAt, text, locale, usage });
+  const { input, sources, catalog, results, pending, unavailable } = useSearchResults({ active: visible, openedAt, text, locale, usage });
+  const { pins, has: isEntryPinned, unpin, toggle: togglePin, move: movePin } = useSearchPins(catalog);
+  const fallbacks = useSearchFallbacks({
+    query: input.text,
+    scoped: input.source !== null || input.itemKeyword !== null,
+    unavailable,
+    collapse,
+    openPage,
+    openMarket,
+    reset,
+    runEntry: run,
+    setMessage,
+  });
+
+  const executeEntry = useCallback(
+    (entry: Pick<RankedEntry, "source" | "id">, runText: string) => {
+      if (fallbacks.runMarketEntry(entry)) return;
+      void run(entry, runText);
+    },
+    [fallbacks, run],
+  );
 
   useEffect(() => {
     if (!visible || !query) return;
     setText(query);
     setSelected(0);
+    setMenu(null);
   }, [visible, openedAt, query]);
 
   useEffect(() => {
@@ -41,20 +85,92 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage }: Se
     return () => window.cancelAnimationFrame(frame);
   }, [visible, openedAt]);
 
-  const current = results.length > 0 ? Math.min(selected, results.length - 1) : -1;
+  useEffect(() => {
+    if (!visible || pins.length === 0) return;
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      const panel = panelRef.current;
+      if (event.target instanceof Element) {
+        const nearest = event.target.closest(".search-panel");
+        if (nearest && nearest !== panel) return;
+      }
+      const slot = pinShortcutIndex(event, isMacOS);
+      if (slot === null || slot >= pins.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setMenu(null);
+      executeEntry(pins[slot], "");
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [visible, pins, executeEntry]);
+
+  const totalRows = results.length + fallbacks.rows.length;
+  const current = totalRows > 0 ? Math.min(selected, totalRows - 1) : -1;
   const scope = input.source ? sources.find((source) => source.id === input.source) : null;
   const labelOf = (id: string) => sources.find((source) => source.id === id)?.label[locale] ?? id;
+  const emptyInput = !input.text && !input.itemKeyword && !input.source;
+
+  const handleTogglePin = useCallback((entry: RankedEntry) => {
+    const outcome = togglePin(entry);
+    if (outcome === "full") setMessage(t.pinFull);
+    else setMessage(null);
+  }, [setMessage, t.pinFull, togglePin]);
+
+  const openMenuAt = useCallback((event: MouseEvent, actions: SearchMenuAction[]) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = panelRef.current?.getBoundingClientRect();
+    const rawX = rect ? event.clientX - rect.left : 12;
+    const rawY = rect ? event.clientY - rect.top : 44;
+    const maxX = rect ? Math.max(8, rect.width - MENU_WIDTH_ESTIMATE) : rawX;
+    const maxY = rect ? Math.max(8, rect.height - MENU_HEIGHT_ESTIMATE) : rawY;
+    setMenu({
+      x: Math.max(8, Math.min(rawX, maxX)),
+      y: Math.max(8, Math.min(rawY, maxY)),
+      actions,
+    });
+  }, []);
+
+  const openRowMenu = useCallback((event: MouseEvent, entry: RankedEntry) => {
+    const pinned = isEntryPinned(entry);
+    openMenuAt(event, [
+      { id: "run", label: t.runAction, onSelect: () => executeEntry(entry, input.text) },
+      { id: pinned ? "unpin" : "pin", label: pinned ? t.unpin : t.pin, onSelect: () => handleTogglePin(entry) },
+    ]);
+  }, [executeEntry, handleTogglePin, input.text, isEntryPinned, openMenuAt, t.pin, t.runAction, t.unpin]);
+
+  const openPinMenu = useCallback((event: MouseEvent, item: PinnedSearchItem, index: number) => {
+    const actions: SearchMenuAction[] = [
+      { id: "run", label: t.runAction, onSelect: () => executeEntry(item, "") },
+    ];
+    if (index > 0) actions.push({ id: "move-left", label: t.moveLeft, onSelect: () => movePin(index, index - 1) });
+    if (index < pins.length - 1) actions.push({ id: "move-right", label: t.moveRight, onSelect: () => movePin(index, index + 1) });
+    actions.push({ id: "unpin", label: t.unpin, onSelect: () => unpin(item) });
+    openMenuAt(event, actions);
+  }, [executeEntry, movePin, openMenuAt, pins.length, t.moveLeft, t.moveRight, t.runAction, t.unpin, unpin]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (results.length === 0) return;
+      if (totalRows === 0) return;
       const step = event.key === "ArrowDown" ? 1 : -1;
-      setSelected((current + step + results.length) % results.length);
+      setSelected((current + step + totalRows) % totalRows);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      if (current >= 0) void run(results[current], input.text);
+      if (current >= 0 && current < results.length) {
+        executeEntry(results[current], input.text);
+      } else if (current >= results.length && current < totalRows) {
+        void fallbacks.runFallback(fallbacks.rows[current - results.length]);
+      }
+    } else if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "f") {
+      if (current >= 0 && current < results.length && canPinAsFallback(results[current])) {
+        event.preventDefault();
+        fallbacks.toggleEntry(results[current]);
+      } else if (current >= results.length && current < totalRows) {
+        event.preventDefault();
+        fallbacks.remove(fallbacks.rows[current - results.length]);
+      }
     } else if (event.key === "Escape" && text) {
       event.preventDefault();
       reset();
@@ -64,10 +180,10 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage }: Se
 
   const status = unavailable
     ? t.unavailable
-    : message ?? (results.length > 0 ? null : input.text ? (pending ? t.searching : t.noResults(input.text)) : t.idle);
+    : message ?? (results.length > 0 ? null : input.text ? (pending ? t.searching : t.noResults(input.text)) : pins.length > 0 ? null : t.idle);
 
   return (
-    <div className="island-list-page search-panel">
+    <div ref={panelRef} className="island-list-page search-panel">
       <label className="search-panel__bar">
         <Search className="search-panel__lead" size={15} strokeWidth={1.8} absoluteStrokeWidth aria-hidden="true" />
         {scope && <span className="search-panel__scope">{t.scopedTo(scope.label[locale])}</span>}
@@ -86,6 +202,7 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage }: Se
             setText(event.target.value);
             setSelected(0);
             setMessage(null);
+            setMenu(null);
           }}
           onKeyDown={onKeyDown}
         />
@@ -95,31 +212,80 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage }: Se
           </button>
         )}
       </label>
+      {emptyInput && (
+        <SearchPinnedShelf
+          pins={pins}
+          sources={sources}
+          onRun={(item) => executeEntry(item, "")}
+          onUnpin={unpin}
+          onMove={movePin}
+          onContextMenu={openPinMenu}
+        />
+      )}
       {!input.text && !input.itemKeyword && results.length > 0 && <div className="search-panel__heading">{t.recent}</div>}
       <ul className="search-panel__list" id="search-panel-results" role="listbox" aria-label={t.results}>
-        {results.map((entry, index) => (
-          <li
-            key={`${entry.source}\u0000${entry.id}`}
-            id={`search-result-${index}`}
-            className={`search-panel__row${index === current ? " search-panel__row--selected" : ""}`}
-            role="option"
-            aria-selected={index === current}
-            onMouseMove={() => index !== current && setSelected(index)}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => void run(entry, input.text)}
-          >
-            <SearchIcon icon={entry.icon} fallback={sources.find((source) => source.id === entry.source)?.icon} />
-            <span className="search-panel__text">
-              <span className="search-panel__title">{entry.title}</span>
-              {entry.subtitle && <span className="search-panel__subtitle">{entry.subtitle}</span>}
-            </span>
-            <span className="search-panel__source">{labelOf(entry.source)}</span>
-          </li>
-        ))}
+        {results.map((entry, index) => {
+          const pinned = isEntryPinned(entry);
+          return (
+            <li
+              key={`${entry.source}\u0000${entry.id}`}
+              id={`search-result-${index}`}
+              className={`search-panel__row${index === current ? " search-panel__row--selected" : ""}`}
+              role="option"
+              aria-selected={index === current}
+              onMouseMove={() => index !== current && setSelected(index)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => executeEntry(entry, input.text)}
+              onContextMenu={(event) => openRowMenu(event, entry)}
+            >
+              <SearchIcon icon={entry.icon} fallback={sources.find((source) => source.id === entry.source)?.icon} />
+              <span className="search-panel__text">
+                <span className="search-panel__title">{entry.title}</span>
+                {entry.subtitle && <span className="search-panel__subtitle">{entry.subtitle}</span>}
+              </span>
+              <span className="search-panel__source">{labelOf(entry.source)}</span>
+              {canPinAsFallback(entry) && (
+                <SearchFallbackToggle active={fallbacks.isEntryFallback(entry)} onToggle={() => fallbacks.toggleEntry(entry)} />
+              )}
+              <button
+                className={`search-panel__pin${pinned ? " search-panel__pin--active" : ""}`}
+                type="button"
+                aria-label={pinned ? `${t.unpin} ${entry.title}` : `${t.pin} ${entry.title}`}
+                aria-pressed={pinned}
+                title={pinned ? t.unpin : t.pin}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  handleTogglePin(entry);
+                }}
+              >
+                <Pin size={12} strokeWidth={1.9} absoluteStrokeWidth aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
+        <SearchFallbackRows
+          rows={fallbacks.rows}
+          offset={results.length}
+          selectedIndex={current}
+          hasPrimary={results.length > 0}
+          onSelect={setSelected}
+          onRun={(row) => void fallbacks.runFallback(row)}
+          onRemove={fallbacks.remove}
+        />
       </ul>
-      {status && <p className={`search-panel__status${message && !unavailable ? " search-panel__status--message" : ""}`} role="status">{status}</p>}
+      {status && (
+        <p className={`search-panel__status${message && !unavailable ? " search-panel__status--message" : ""}`} role="status">
+          {status}
+          {!unavailable && !pending && results.length === 0 && input.text && !input.source && !input.itemKeyword && fallbacks.items.length === 0 && (
+            <button className="search-fallback__restore" type="button" onClick={fallbacks.restoreDefaults}>
+              {t.restoreFallbacks}
+            </button>
+          )}
+        </p>
+      )}
       <p className="search-panel__hint">{t.hint}</p>
+      {menu && <SearchContextMenu x={menu.x} y={menu.y} actions={menu.actions} onClose={() => setMenu(null)} />}
     </div>
   );
 }
-

@@ -1,7 +1,9 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { setBoundedMap, touchBoundedMap } from "../../lib/boundedCache";
 import { marketClient } from "./pluginMarketActions";
 
 const RETRY_AFTER_MS = 30 * 1000;
+const MARKET_IMAGE_LIMIT = 96;
 
 const resolved = new Map<string, string>();
 const missedAt = new Map<string, number>();
@@ -17,8 +19,10 @@ function subscribe(listener: () => void) {
 
 function settle(url: string, data: string | null) {
   pending.delete(url);
-  resolved.set(url, data ?? url);
-  if (data === null) missedAt.set(url, Date.now());
+  setBoundedMap(resolved, url, data ?? url, MARKET_IMAGE_LIMIT, (evicted) => {
+    missedAt.delete(evicted);
+  });
+  if (data === null) setBoundedMap(missedAt, url, Date.now(), MARKET_IMAGE_LIMIT);
   else missedAt.delete(url);
   for (const listener of [...listeners]) listener();
 }
@@ -26,7 +30,10 @@ function settle(url: string, data: string | null) {
 function request(url: string) {
   if (pending.has(url)) return;
   const missed = missedAt.get(url);
-  if (resolved.has(url) && (missed === undefined || Date.now() - missed < RETRY_AFTER_MS)) return;
+  if (resolved.has(url) && (missed === undefined || Date.now() - missed < RETRY_AFTER_MS)) {
+    touchBoundedMap(resolved, url);
+    return;
+  }
   pending.add(url);
   void marketClient
     .media({ url })

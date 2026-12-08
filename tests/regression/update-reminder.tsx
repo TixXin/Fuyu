@@ -7,6 +7,7 @@ import "../../src/windows/island/IslandApp";
 import { IslandShell } from "../../src/windows/island/IslandShell";
 import type { IslandMode } from "../../src/windows/island/types";
 import { SettingsWindow } from "../../src/windows/settings/SettingsWindow";
+import { saveSettingsLayout } from "../../src/windows/settings/island-first/storage";
 import { unfoldSettingsSidebar } from "./unfoldSidebar";
 import { requestSettingsFocus } from "../../src/windows/settings/storage";
 import { I18nProvider } from "../../src/i18n";
@@ -63,6 +64,7 @@ async function mount() {
   await update(() => {
     createRoot(document.getElementById("collapsed")!).render(<StrictMode><Island mode="collapsed" /></StrictMode>);
     createRoot(document.getElementById("expanded")!).render(<StrictMode><Island mode="expanded" /></StrictMode>);
+    saveSettingsLayout("classic");
     createRoot(document.getElementById("settings")!).render(<StrictMode><I18nProvider><SettingsWindow /></I18nProvider></StrictMode>);
   });
   await update(checkForUpdate);

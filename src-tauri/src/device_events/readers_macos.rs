@@ -46,7 +46,12 @@ pub(super) fn read_outputs(_thread: &mut DeviceThread) -> Vec<Output> {
 pub(super) fn read_batteries() -> HashMap<String, u8> {
     let mut batteries = bluetooth::connected_batteries();
     if bluetooth_access::allowed() {
-        add_access_batteries(&mut batteries, &audio_devices::outputs(), bluetooth_access::classic_batteries(), ble_battery::ble_batteries());
+        add_access_batteries(
+            &mut batteries,
+            &audio_devices::outputs(),
+            bluetooth_access::classic_batteries_when_allowed(),
+            ble_battery::ble_batteries(),
+        );
     }
     batteries
 }
@@ -147,7 +152,11 @@ fn read_hid() -> Vec<Reading> {
 pub(super) fn read_peripherals() -> Vec<Peripheral> {
     let mut readings = read_hid();
     if bluetooth_access::allowed() {
-        let extra = access_readings(&readings, bluetooth_access::classic_batteries(), ble_battery::ble_batteries());
+        let extra = access_readings(
+            &readings,
+            bluetooth_access::classic_batteries_when_allowed(),
+            ble_battery::ble_batteries(),
+        );
         readings.extend(extra);
     }
     let mut found = merge_peripherals(bluetooth::connected_devices(), readings);

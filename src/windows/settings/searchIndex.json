@@ -74,6 +74,42 @@
       "since": "0.3.14-beta.2"
     },
     {
+      "page": "general",
+      "zh-CN": {
+        "group": "GitHub 加速",
+        "title": "启用 GitHub 加速",
+        "description": "优先通过可用镜像加速 GitHub 下载，失败时按顺序回退到其他镜像和直连"
+      },
+      "en": {
+        "group": "GitHub acceleration",
+        "title": "Enable GitHub acceleration",
+        "description": "Accelerate GitHub downloads through available mirrors and fall back sequentially to other mirrors and direct access"
+      },
+      "since": "0.3.16-beta.11"
+    },
+    {
+      "page": "general",
+      "zh-CN": {
+        "group": "GitHub 加速",
+        "title": "选站方式",
+        "description": "按最近一次测速的延迟自动排序，未测速时按内置顺序尝试",
+        "options": [
+          "自动择优",
+          "固定站点"
+        ]
+      },
+      "en": {
+        "group": "GitHub acceleration",
+        "title": "Selection mode",
+        "description": "Sort mirrors automatically by the latest speed test; uses the built-in order before testing",
+        "options": [
+          "Auto fastest",
+          "Fixed mirror"
+        ]
+      },
+      "since": "0.3.16-beta.11"
+    },
+    {
       "page": "generalData",
       "zh-CN": {
         "group": "数据",
@@ -1004,6 +1040,20 @@
       }
     },
     {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "桌面组件",
+        "title": "在桌面上显示组件",
+        "description": "关闭时不创建窗口、不占内存；空白桌面点击照常穿透，不抢占输入焦点。"
+      },
+      "en": {
+        "group": "Desktop widgets",
+        "title": "Show widgets on desktop",
+        "description": "Uses zero memory when off; blank desktop areas stay click-through and never steal keyboard focus."
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
       "page": "islandLayout",
       "zh-CN": {
         "group": "",
@@ -1702,6 +1752,20 @@
       "page": "behavior",
       "zh-CN": {
         "group": "开合动画",
+        "title": "动画速度",
+        "description": "对所有开合动画生效；系统开启「减少动画」时不生效"
+      },
+      "en": {
+        "group": "Open and close",
+        "title": "Animation speed",
+        "description": "Applies to all open and close presets; ignored when the system reduces motion"
+      },
+      "since": "0.3.16-beta.9"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "开合动画",
         "title": "悬停效果",
         "description": "鼠标靠近收起的岛时它怎么变；移到格子上就演一次"
       },
@@ -1849,6 +1913,34 @@
     {
       "page": "behavior",
       "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "前台窗口最大化时自动贴边",
+        "description": "岛所在屏幕的前台窗口最大化时贴到顶部，取消最大化或切离后恢复。"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck when the front window is maximized",
+        "description": "Tucks to the top edge while the foreground window on the island's screen is maximized, and restores afterwards."
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "浏览器在前台时自动贴边",
+        "description": "浏览器窗口位于岛所在屏幕前台时贴到顶部，切离后恢复。"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck while a browser is in front",
+        "description": "Tucks to the top edge while a browser is active on the island's screen, and restores when you switch away."
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
         "group": "按应用",
         "title": "最近用过的应用",
         "description": "点一下加进名单。只列浮屿开着时切到过前台的应用。"
@@ -1873,6 +1965,30 @@
         "description": "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter."
       },
       "since": "0.3.16-beta.8"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "省电",
+        "title": "省电模式",
+        "description": "收起时放慢天气、电池与插件后台刷新，悬停或展开立刻恢复。",
+        "options": [
+          "正常",
+          "智能",
+          "省电"
+        ]
+      },
+      "en": {
+        "group": "Power",
+        "title": "Power mode",
+        "description": "Slow down weather, battery, and plugin refreshes while collapsed; resume on hover or expand.",
+        "options": [
+          "Normal",
+          "Smart",
+          "Power saver"
+        ]
+      },
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "behaviorTuck",
@@ -2523,7 +2639,6 @@
     },
     {
       "page": "todosReminders",
-      "since": "0.3.14-beta.3",
       "zh-CN": {
         "group": "到点和到期",
         "title": "截止日提醒",
@@ -2533,7 +2648,8 @@
         "group": "Timed and due",
         "title": "Deadline reminder",
         "description": "Enables approaching, due-day, and overdue reminders for unfinished tasks with a deadline."
-      }
+      },
+      "since": "0.3.14-beta.3"
     },
     {
       "page": "todosReminders",
@@ -2572,7 +2688,6 @@
     },
     {
       "page": "todosReminders",
-      "since": "next",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "临期提醒",
@@ -2582,11 +2697,11 @@
         "group": "Stage alert levels",
         "title": "Approaching alert",
         "description": "How to alert when a task enters its approaching window."
-      }
+      },
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "todosReminders",
-      "since": "next",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "到达提醒",
@@ -2596,11 +2711,11 @@
         "group": "Stage alert levels",
         "title": "Due alert",
         "description": "How to alert when a task reaches its scheduled time or due date."
-      }
+      },
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "todosReminders",
-      "since": "next",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "逾期提醒",
@@ -2610,7 +2725,8 @@
         "group": "Stage alert levels",
         "title": "Overdue alert",
         "description": "How to alert once a task passes its overdue threshold."
-      }
+      },
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "todosReminders",
@@ -2781,7 +2897,8 @@
         "description": "打开日历页时默认展示的议程跨度，面板右上角也可以随时切换。",
         "options": [
           "近两日",
-          "未来 7 天"
+          "未来 7 天",
+          "周视图"
         ]
       },
       "en": {
@@ -2790,7 +2907,8 @@
         "description": "How many days open by default in the calendar panel; also switchable in the panel header.",
         "options": [
           "2 days",
-          "7 days"
+          "7 days",
+          "Week view"
         ]
       }
     },
@@ -2880,6 +2998,20 @@
         "title": "Skip free events in countdown",
         "description": "Keep free / transparent events in the list without triggering countdowns or banners."
       }
+    },
+    {
+      "page": "calendar",
+      "zh-CN": {
+        "group": "哪些日程不算",
+        "title": "合并多来源重复日程",
+        "description": "不同日历里标题、起止时间、是否全天相同的日程（两边都有地点时地点也相同）合并为一条，标出来自哪些日历，会前提醒只出一次。"
+      },
+      "en": {
+        "group": "Events to leave out",
+        "title": "Merge duplicate events",
+        "description": "Combine events from multiple calendars with the same title, start/end time, and all-day status (unless both list different locations) into one, showing all sources and reminding once."
+      },
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "calendar",
@@ -3198,6 +3330,20 @@
       "page": "musicLyrics",
       "zh-CN": {
         "group": "歌词",
+        "title": "按播放源补偿人声提前量",
+        "description": "浏览器播放源默认提前 0.38 秒、原生播放器默认提前 0.28 秒，抵消系统上报播放进度的滞后。也可以在音乐页右上角切到「此源」按播放器记住自己的微调。"
+      },
+      "en": {
+        "group": "Lyrics",
+        "title": "Adaptive vocal lead by player",
+        "description": "Advances lyrics by 0.38 s for browsers and 0.28 s for native players to compensate for system timeline lag. You can also switch to App at the music page's top right to remember a custom offset per player."
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "musicLyrics",
+      "zh-CN": {
+        "group": "歌词",
         "title": "歌词提前或推后",
         "description": "歌词比歌声快就往右调，慢就往左调。"
       },
@@ -3373,105 +3519,16 @@
     {
       "page": "translation",
       "zh-CN": {
-        "group": "翻译服务",
-        "title": "翻译服务"
+        "group": "使用",
+        "title": "翻译用的 AI 服务",
+        "description": "还没配置"
       },
       "en": {
-        "group": "Translation service",
-        "title": "Service"
-      }
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "本机模型",
-        "description": "检测这台电脑上运行的 Ollama 或 LM Studio，选一个模型后自动改用自定义接口并填好地址和模型"
+        "group": "Using it",
+        "title": "AI service for translation",
+        "description": "Not set up yet"
       },
-      "en": {
-        "group": "Translation service",
-        "title": "Local models",
-        "description": "Look for Ollama or LM Studio running on this computer; pick a model to switch to the custom API with its address and model filled in"
-      },
-      "since": "0.3.15-beta.3"
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "模型"
-      },
-      "en": {
-        "group": "Translation service",
-        "title": "Model"
-      }
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "思考深度",
-        "description": "默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应"
-      },
-      "en": {
-        "group": "Translation service",
-        "title": "Reasoning effort",
-        "description": "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster"
-      },
-      "since": "0.3.16-beta.8"
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "这个模型能看图",
-        "description": "勾上后，截图问 AI 会把截图本身发给它；不勾时只发本机识别出的文字。只对现在这个服务和模型生效，换了模型要重新勾"
-      },
-      "en": {
-        "group": "Translation service",
-        "title": "This model can see pictures",
-        "description": "When on, screenshot ask AI sends the screenshot itself to this model; when off, only the text read on this computer is sent. Applies to this service and model only; turn it on again after changing the model"
-      },
-      "since": "0.3.15-beta.3"
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "API 密钥"
-      },
-      "en": {
-        "group": "Translation service",
-        "title": "API key"
-      }
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "快问与划词",
-        "title": "岛上快问",
-        "description": "按 Alt+Shift+A 在岛上问 AI，用上面配置的模型，可以追问、存为待办或笔记；收起后对话清空。快捷键在「快捷键」页可以改"
-      },
-      "en": {
-        "group": "Quick ask and selection",
-        "title": "Quick ask on the island",
-        "description": "Press Alt+Shift+A to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page"
-      },
-      "since": "0.3.15-beta.3"
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "快问与划词",
-        "title": "划词动作条",
-        "description": "在任意应用里选中文字后按 Alt+Shift+S，岛上列出翻译、解释、总结、改写、存为待办、搜索等动作；解释、总结、改写用上面配置的模型。和「翻译选中文字」的快捷键分开，快捷键在「快捷键」页可以改"
-      },
-      "en": {
-        "group": "Quick ask and selection",
-        "title": "Selection actions",
-        "description": "Select text in any app and press Alt+Shift+S for translate, explain, summarize, rewrite, save as to-do, search and more on the island; explain, summarize and rewrite use the model above. Separate from the Translate selection shortcut; change it on the Shortcuts page"
-      },
-      "since": "0.3.15-beta.3"
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "clipboard",
@@ -4222,12 +4279,12 @@
       "zh-CN": {
         "group": "截图问 AI",
         "title": "选区工具栏显示「问 AI」",
-        "description": "点了才发：用设置 → 翻译里配的模型回答，可以追问、复制、存为待办。模型没标「能看图」时只发本机识别出的文字；能看图时发选区截图，第一次发到云端服务前会先问你。"
+        "description": "点了才发：用「设置 → AI 服务」里配的模型回答，可以追问、复制、存为待办。模型没标「能看图」时只发本机识别出的文字；能看图时发选区截图，第一次发到云端服务前会先问你。"
       },
       "en": {
         "group": "Ask AI about a screenshot",
         "title": "Show Ask AI on the selection toolbar",
-        "description": "Nothing is sent until you click it. The model set in Settings > Translation answers, and you can follow up, copy or save a to-do. If that model is not marked as able to see pictures, only the text read on this computer is sent; if it is, the selected area is sent, and you are asked first the first time it would go to a cloud service."
+        "description": "Nothing is sent until you click it. The model set in Settings > AI services answers, and you can follow up, copy or save a to-do. If that model is not marked as able to see pictures, only the text read on this computer is sent; if it is, the selected area is sent, and you are asked first the first time it would go to a cloud service."
       },
       "since": "0.3.15-beta.3"
     },
@@ -4428,13 +4485,26 @@
       "page": "behaviorAlerts",
       "zh-CN": {
         "group": "在小岛上提示",
+        "title": "隐藏 Windows 原生音量与亮度弹窗",
+        "description": "按键盘音量或亮度键时隐藏系统自带弹层，避免与小岛同时出现双弹窗；关闭开关、退出浮屿或异常重启后自动恢复系统原生弹层。"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Hide Windows native volume and brightness OSD",
+        "description": "Hides the built-in Windows volume and brightness overlay so only the island appears when pressing hardware keys. Automatically restores the native overlay when turned off, on exit, or on next launch after a crash."
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在小岛上提示",
         "title": "耳机与充电",
-        "description": "耳机或蓝牙音频设备连接、断开时，收起的小岛显示 3 秒，蓝牙设备带电量；蓝牙鼠标、键盘连上时也显示电量；蓝牙设备电量降到 20% 和 10% 时各提醒一次；笔记本插上或拔掉电源时也会提示。蓝牙电量要设备自己报告给 Windows 才有。"
+        "description": "耳机或蓝牙音频设备连接、断开时，收起的小岛显示 3 秒，蓝牙设备带电量；蓝牙鼠标、键盘连上时也显示电量；笔记本插上或拔掉电源时也会提示。蓝牙电量要设备自己报告给 Windows 才有。"
       },
       "en": {
         "group": "Shown on the island",
         "title": "Headphones and charging",
-        "description": "When headphones or Bluetooth audio connect or disconnect, the collapsed island says so for 3 seconds, with the battery level of Bluetooth devices; Bluetooth mice and keyboards show their battery level when they connect too. A Bluetooth device warns once at 20% and again at 10%, and a laptop says when its charger is plugged in or pulled out. Bluetooth battery levels show only for devices that report them to Windows."
+        "description": "When headphones or Bluetooth audio connect or disconnect, the collapsed island says so for 3 seconds, with the battery level of Bluetooth devices; Bluetooth mice and keyboards show their battery level when they connect too, and a laptop says when its charger is plugged in or pulled out. Bluetooth battery levels show only for devices that report them to Windows."
       }
     },
     {
@@ -4462,6 +4532,33 @@
         "group": "Shown on the island",
         "title": "Device batteries on the collapsed bar",
         "description": "Shows the device with the lowest battery on the collapsed bar"
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在小岛上提示",
+        "title": "低电量提醒",
+        "description": "外设电量降到提醒阈值及以下且未充电时，在收起的小岛上提醒一次；充电或电量回升 10% 以上后重新武装"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Low battery alert",
+        "description": "Shows a one-time alert on the collapsed island when a peripheral drops to or below the threshold while not charging; rearms after charging or rising 10% above the threshold"
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在小岛上提示",
+        "title": "提醒阈值",
+        "description": "外设电量降到此值及以下时提醒（回升到阈值 + 10% 以上后重新武装），修改后立即生效"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Alert threshold",
+        "description": "Alerts when a peripheral reaches or drops below this level (rearms after rising 10% above it); takes effect immediately"
       }
     },
     {
@@ -4689,6 +4786,18 @@
     {
       "page": "messagesIm",
       "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "LINE"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "LINE"
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
         "group": "其他应用的通知",
         "title": "在岛上显示",
         "description": "勾选的应用发 Windows 通知时，在岛上弹出横幅；通知只在岛上显示，不保存"
@@ -4749,6 +4858,160 @@
       }
     },
     {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "服务商"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Provider"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "本机模型",
+        "description": "检测这台电脑上运行的 Ollama 或 LM Studio，选一个模型后自动改用自定义接口并填好地址和模型"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Local models",
+        "description": "Look for Ollama or LM Studio running on this computer; pick a model to switch to the custom API with its address and model filled in"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "模型"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Model"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "思考深度",
+        "description": "默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应。不认识这个参数的接口会报错。只对现在这个服务和模型生效，换了模型要重新选"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Reasoning effort",
+        "description": "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster. Services that don't know this parameter return an error. Applies only to this service and model; pick again after changing the model"
+      },
+      "since": "0.3.16-beta.9"
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "这个模型能看图",
+        "description": "勾上后，截图问 AI 会把截图本身发给它；不勾时只发本机识别出的文字。只对现在这个服务和模型生效，换了模型要重新勾"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "This model can see pictures",
+        "description": "When on, screenshot ask AI sends the screenshot itself to this model; when off, only the text read on this computer is sent. Applies to this service and model only; turn it on again after changing the model"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "API 密钥"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "API key"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "服务商快捷启停",
+        "description": "停用的服务商将从上方下拉列表中隐藏，已存模型和密钥不受影响"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Provider quick toggles",
+        "description": "Disabled providers are hidden from the selector above while keeping their saved models and API keys"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "按用途指定",
+        "title": "翻译",
+        "description": "快捷翻译、划词翻译、翻译小组件、截图翻译和宿主翻译调用"
+      },
+      "en": {
+        "group": "Override by purpose",
+        "title": "Translation",
+        "description": "Quick translation, selection translation, widget, screenshot translation and host calls"
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "按用途指定",
+        "title": "问答与改写",
+        "description": "岛上快问、划词 AI 动作、剪贴板 AI 改写、笔记生成标题和宿主问答调用"
+      },
+      "en": {
+        "group": "Override by purpose",
+        "title": "Ask and rewrite",
+        "description": "Quick ask, selection AI actions, clipboard rewrite, note title generation and host ask calls"
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "按用途指定",
+        "title": "看图",
+        "description": "暂无可用看图模型：先在上方为已配置服务商勾上「这个模型能看图」"
+      },
+      "en": {
+        "group": "Override by purpose",
+        "title": "Vision",
+        "description": "No vision models available yet: turn on 'This model can see pictures' above for a configured provider"
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "用到 AI 的功能",
+        "title": "岛上快问",
+        "description": "按 Alt+Shift+A 在岛上问 AI，用上面配置的模型，可以追问、存为待办或笔记；收起后对话清空。快捷键在「快捷键」页可以改"
+      },
+      "en": {
+        "group": "Features that use AI",
+        "title": "Quick ask on the island",
+        "description": "Press Alt+Shift+A to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "用到 AI 的功能",
+        "title": "划词动作条",
+        "description": "在任意应用里选中文字后按 Alt+Shift+S，岛上列出翻译、解释、总结、改写、存为待办、搜索等动作；解释、总结、改写用上面配置的模型。和「翻译选中文字」的快捷键分开，快捷键在「快捷键」页可以改"
+      },
+      "en": {
+        "group": "Features that use AI",
+        "title": "Selection actions",
+        "description": "Select text in any app and press Alt+Shift+S for translate, explain, summarize, rewrite, save as to-do, search and more on the island; explain, summarize and rewrite use the model above. Separate from the Translate selection shortcut; change it on the Shortcuts page"
+      }
+    },
+    {
       "page": "agents",
       "zh-CN": {
         "group": "钩子设置",
@@ -4801,6 +5064,62 @@
       }
     },
     {
+      "page": "agents",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "有 Agent 运行或等待时自动防休眠",
+        "description": "任一 AI Agent 正在运行、等你回复或待审批时阻止电脑进入睡眠，全部空闲后自动恢复。"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Prevent sleep while an Agent is active",
+        "description": "Keep the computer awake while any AI Agent is running, waiting for your reply, or waiting for approval, and release automatically once idle."
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "agents",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "同时保持屏幕常亮",
+        "description": "默认允许息屏，仅保持系统与网络运行；开启后同时阻止自动息屏。"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Also keep display awake",
+        "description": "By default the display may still turn off while the system stays awake; turn this on to prevent display sleep too."
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "agents",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "手动限时防休眠",
+        "description": "未开启防休眠",
+        "options": [
+          "关闭",
+          "30 分钟",
+          "1 小时",
+          "2 小时",
+          "一直"
+        ]
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Manual timed lock",
+        "description": "Sleep allowed",
+        "options": [
+          "Off",
+          "30m",
+          "1h",
+          "2h",
+          "Always"
+        ]
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
       "page": "agentConnect",
       "zh-CN": {
         "group": "回复状态标记",
@@ -4833,6 +5152,32 @@
         "group": "Approve on the island",
         "title": "Also while the terminal is in front",
         "description": "Off, a request from a session whose terminal or editor window is in front is approved in that terminal."
+      }
+    },
+    {
+      "page": "agentApprovals",
+      "zh-CN": {
+        "group": "在岛上审批",
+        "title": "权限审批时自动展开岛",
+        "description": "需要你允许或拒绝命令、改文件时自动展开卡片；关闭后只在收起条亮灯提示"
+      },
+      "en": {
+        "group": "Approve on the island",
+        "title": "Auto-expand on permission approvals",
+        "description": "Automatically expand the island when an agent asks to run a command or edit files; when off, only the collapsed bar indicator lights up"
+      }
+    },
+    {
+      "page": "agentApprovals",
+      "zh-CN": {
+        "group": "在岛上审批",
+        "title": "Agent 提问时自动展开岛",
+        "description": "Agent 问你问题或轮到你回复时自动展开；关闭后只在收起条亮灯与徽标提示，不打断当前输入"
+      },
+      "en": {
+        "group": "Approve on the island",
+        "title": "Auto-expand on agent questions",
+        "description": "Automatically expand when an agent asks a question or waits for your reply; when off, only the collapsed bar badge and glow alert you without interrupting typing"
       }
     },
     {
@@ -5104,6 +5449,30 @@
         "description": "Counted from Monday midnight; alert once when it goes over; 0 turns it off"
       },
       "since": "0.3.15-beta.3"
+    },
+    {
+      "page": "agentRings",
+      "zh-CN": {
+        "group": "显示口径与直连查询",
+        "title": "收起条紧凑额度微条",
+        "description": "在收起条显示一条极简额度进度微条，接近 70% / 90% 限额时自动变黄、变红预警；默认关闭",
+        "options": [
+          "关闭",
+          "仅高水位",
+          "常显"
+        ]
+      },
+      "en": {
+        "group": "Display and direct query",
+        "title": "Collapsed compact usage bar",
+        "description": "Show a minimal usage micro-bar on the collapsed island that turns yellow at 70% and red at 90%; off by default",
+        "options": [
+          "Off",
+          "High only",
+          "Always"
+        ]
+      },
+      "since": "0.3.16-beta.12"
     },
     {
       "page": "agentRings",

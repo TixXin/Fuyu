@@ -1,6 +1,7 @@
 mod account;
 mod button;
 mod chats;
+mod filter;
 mod gate;
 mod instances;
 mod main_window;
@@ -63,6 +64,8 @@ pub struct ReminderSnapshot {
     expose_ui: bool,
     expose_status: Option<UserError>,
     hide_taskbar_button: bool,
+    watch_contacts: Vec<String>,
+    watch_allow_mentions: bool,
     accounts: usize,
 }
 
@@ -102,6 +105,8 @@ impl Default for ReminderSnapshot {
             expose_ui: false,
             expose_status: None,
             hide_taskbar_button: false,
+            watch_contacts: Vec::new(),
+            watch_allow_mentions: true,
             accounts: 0,
         }
     }
@@ -112,6 +117,7 @@ struct ReminderState {
     snapshot: ReminderSnapshot,
     generation: u64,
     auto_clear: bool,
+    contact_filter: filter::ContactFilter,
 }
 
 impl ReminderState {
@@ -127,6 +133,8 @@ impl ReminderState {
             expose_ui: self.snapshot.expose_ui,
             expose_status: self.snapshot.expose_status.take(),
             hide_taskbar_button: self.snapshot.hide_taskbar_button,
+            watch_contacts: self.snapshot.watch_contacts.clone(),
+            watch_allow_mentions: self.snapshot.watch_allow_mentions,
             ..Default::default()
         };
         true
@@ -146,6 +154,21 @@ impl ReminderState {
             return false;
         }
         self.snapshot.hide_taskbar_button = on;
+        self.snapshot.revision += 1;
+        true
+    }
+
+    fn set_watch_filter(&mut self, contacts: Vec<String>, allow_mentions: bool) -> bool {
+        let next = filter::ContactFilter::new(contacts, allow_mentions);
+        if self.contact_filter == next
+            && self.snapshot.watch_contacts == next.contacts()
+            && self.snapshot.watch_allow_mentions == next.allow_mentions()
+        {
+            return false;
+        }
+        self.snapshot.watch_contacts = next.contacts().to_vec();
+        self.snapshot.watch_allow_mentions = next.allow_mentions();
+        self.contact_filter = next;
         self.snapshot.revision += 1;
         true
     }
@@ -179,7 +202,12 @@ impl ReminderState {
             return false;
         }
         match signal {
-            ReminderSignal::Attention => return self.remind(generation, now, None, None),
+            ReminderSignal::Attention => {
+                if !self.contact_filter.allows_plain() {
+                    return false;
+                }
+                return self.remind(generation, now, None, None);
+            }
             ReminderSignal::Activated => {
                 let acknowledged = std::mem::replace(&mut self.snapshot.pending, false);
                 let forgot = self.auto_clear && self.forget_before(now, account);
@@ -407,6 +435,24 @@ pub fn set_wechat_auto_clear(app: AppHandle, enabled: bool) -> Result<ReminderSn
 }
 
 #[tauri::command]
+pub fn set_wechat_watch_filter(
+    app: AppHandle,
+    contacts: Vec<String>,
+    allow_mentions: bool,
+) -> Result<ReminderSnapshot, UserError> {
+    let service = ready(&app)?;
+    let (snapshot, changed) = {
+        let mut state = service.state.lock().map_err(|_| unavailable())?;
+        let changed = state.set_watch_filter(contacts, allow_mentions);
+        (state.snapshot.clone(), changed)
+    };
+    if changed {
+        publish(service, snapshot.clone());
+    }
+    Ok(snapshot)
+}
+
+#[tauri::command]
 pub fn clear_wechat_reminders() -> Result<ReminderSnapshot, UserError> {
     let service = service()?;
     let snapshot = {
@@ -502,6 +548,7 @@ macro_rules! tauri_commands {
             crate::wechat_reminders::set_wechat_hide_taskbar_button,
             crate::wechat_reminders::clear_wechat_reminders,
             crate::wechat_reminders::set_wechat_auto_clear,
+            crate::wechat_reminders::set_wechat_watch_filter,
         ] $($rest)*)
     };
 }

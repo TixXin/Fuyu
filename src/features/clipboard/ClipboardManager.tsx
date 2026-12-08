@@ -106,7 +106,7 @@ export function ClipboardManager({ items, linkPreview = false, onToggleFavorite,
           disabled={shown.length === 0}
           onClick={allPicked ? manager.selectNone : manager.selectAll}
         >
-          {allPicked ? <Check size={11} strokeWidth={3} /> : picked.length > 0 ? <Minus size={11} strokeWidth={3} /> : null}
+          {allPicked ? <Check size={11} strokeWidth={3} aria-hidden="true" /> : picked.length > 0 ? <Minus size={11} strokeWidth={3} aria-hidden="true" /> : null}
         </button>
         <span className="clipboard-manage__count" role="status">
           {picked.length > 0 ? text.selected(picked.length) : text.count(shown.length)}

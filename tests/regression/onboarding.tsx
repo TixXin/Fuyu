@@ -39,6 +39,7 @@ mockIPC((command, payload) => {
   switch (command) {
     case "plugin:app|version": return appVersion;
     case "get_island_edge": return "top";
+    case "get_island_top_tuck_clipped": return false;
     case "get_island_taskbar": return { docked: false, placed: false, light: false };
     case "get_taskbar_layout": return [{ edge: "bottom" }];
     case "set_island_edge":

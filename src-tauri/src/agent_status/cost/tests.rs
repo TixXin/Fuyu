@@ -1,4 +1,6 @@
-use super::entries::{claude_entry, codex_entry, CodexState, Entry, Tokens, CODEX_FALLBACK_MODEL};
+use super::breakdown::{breakdown, normalize_model, normalize_project};
+use super::entries::{claude_entry, codex_entry, ClaudeState, CodexState, Entry, Tokens, CODEX_FALLBACK_MODEL};
+use super::ledger::{Kind, Ledger};
 use super::prices::{built_in, lookup, needs_refresh, parse_table, Price};
 use super::totals::{active_block, entry_cost, totals, Periods, BLOCK_MS};
 
@@ -16,23 +18,29 @@ fn price(input: f64, output: f64, write: f64, hour: f64, read: f64) -> Price {
 }
 
 fn entry(at_ms: i64, model: &str, key: Option<&str>, input: u64) -> Entry {
-    Entry { at_ms, model: model.into(), tokens: Tokens { input, ..Tokens::default() }, fast: false, cost_usd: None, key: key.map(str::to_string) }
+    Entry { at_ms, model: model.into(), cwd: None, tokens: Tokens { input, ..Tokens::default() }, fast: false, cost_usd: None, key: key.map(str::to_string) }
+}
+
+fn entry_in(at_ms: i64, model: &str, cwd: Option<&str>, key: Option<&str>, input: u64) -> Entry {
+    Entry { at_ms, model: model.into(), cwd: cwd.map(str::to_string), tokens: Tokens { input, ..Tokens::default() }, fast: false, cost_usd: None, key: key.map(str::to_string) }
 }
 
 #[test]
 fn claude_lines_split_the_hour_cache_from_the_five_minute_cache() {
-    let entry = claude_entry(&claude_line("msg_1", "req_1", "2026-11-30T10:00:00.000Z", 29_635, 20_000)).expect("entry");
+    let mut state = ClaudeState::default();
+    let entry = claude_entry(&mut state, &claude_line("msg_1", "req_1", "2026-11-30T10:00:00.000Z", 29_635, 20_000)).expect("entry");
     assert_eq!(entry.model, "claude-opus-5-5");
     assert_eq!(entry.tokens, Tokens { input: 2, output: 300, cache_write: 9_635, cache_write_hour: 20_000, cache_read: 1_000 });
     assert_eq!(entry.key.as_deref(), Some("msg_1:req_1"));
     assert!(!entry.fast);
-    assert!(claude_entry(r#"{"type":"user","timestamp":"2026-11-30T10:00:00Z","message":{"role":"user","content":"usage"}}"#).is_none());
-    assert!(claude_entry("not json \"usage\" \"output_tokens\"").is_none());
+    assert!(claude_entry(&mut state, r#"{"type":"user","timestamp":"2026-11-30T10:00:00Z","message":{"role":"user","content":"usage"}}"#).is_none());
+    assert!(claude_entry(&mut state, "not json \"usage\" \"output_tokens\"").is_none());
 }
 
 #[test]
 fn claude_cost_prices_each_token_kind_like_ccusage() {
-    let entry = claude_entry(&claude_line("m", "r", "2026-11-30T10:00:00Z", 1_000_000, 400_000)).expect("entry");
+    let mut state = ClaudeState::default();
+    let entry = claude_entry(&mut state, &claude_line("m", "r", "2026-11-30T10:00:00Z", 1_000_000, 400_000)).expect("entry");
     let opus = price(4e-6, 2e-5, 5e-6, 8e-6, 2e-7);
     let cost = entry_cost(&entry, Some(&opus)).expect("priced");
     let expected = 2.0 * 4e-6 + 300.0 * 2e-5 + 600_000.0 * 5e-6 + 400_000.0 * 8e-6 + 1_000.0 * 2e-7;
@@ -150,6 +158,142 @@ fn periods_start_at_local_midnight_and_monday() {
     let periods = super::periods(1_795_000_000_000).expect("periods");
     assert!(periods.day_start <= periods.now_ms && periods.now_ms - periods.day_start < 25 * HOUR);
     assert!(periods.week_start <= periods.day_start && periods.day_start - periods.week_start < 7 * 25 * HOUR);
+}
+
+#[test]
+fn claude_and_codex_entries_capture_cwd_from_header_or_turn_lines() {
+    let mut claude_state = ClaudeState::default();
+    assert!(claude_entry(&mut claude_state, r#"{"type":"user","cwd":"E:\\Projects\\fuyu","timestamp":"2026-11-30T10:00:00Z"}"#).is_none());
+    let from_state = claude_entry(&mut claude_state, &claude_line("m1", "r1", "2026-11-30T10:01:00Z", 10, 0)).expect("entry");
+    assert_eq!(from_state.cwd.as_deref(), Some(r"E:\Projects\fuyu"));
+
+    let mut codex_state = CodexState::default();
+    assert!(codex_entry(&mut codex_state, r#"{"timestamp":"2026-11-30T10:00:00Z","type":"session_meta","payload":{"cwd":"/Users/me/fuyu"}}"#).is_none());
+    let token_line = r#"{"timestamp":"2026-11-30T10:01:00Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":100,"cached_input_tokens":0,"output_tokens":20}}}}"#;
+    let first = codex_entry(&mut codex_state, token_line).expect("first");
+    assert_eq!(first.cwd.as_deref(), Some("/Users/me/fuyu"));
+    assert!(codex_entry(&mut codex_state, r#"{"timestamp":"2026-11-30T10:02:00Z","type":"turn_context","payload":{"model":"gpt-5.6-terra","cwd":"/Users/me/other"}}"#).is_none());
+    let second = codex_entry(&mut codex_state, token_line).expect("second");
+    assert_eq!(second.cwd.as_deref(), Some("/Users/me/other"));
+}
+
+#[test]
+fn project_and_model_normalization_merges_worktrees_slashes_and_dated_models() {
+    assert_eq!(
+        normalize_project(Some(r"E:\Projects\fuyu\")),
+        ("e:/projects/fuyu".into(), "fuyu".into(), Some("E:/Projects/fuyu".into()))
+    );
+    assert_eq!(
+        normalize_project(Some(r"e:/projects/fuyu/.claude/worktrees/feat-1")),
+        ("e:/projects/fuyu".into(), "fuyu".into(), Some("e:/projects/fuyu".into()))
+    );
+    assert_eq!(
+        normalize_project(Some("/Users/me/fuyu-lane-3")),
+        ("/Users/me/fuyu".into(), "fuyu".into(), Some("/Users/me/fuyu".into()))
+    );
+    assert_eq!(
+        normalize_project(Some("/Users/me/fuyu-lanes/2")),
+        ("/Users/me/fuyu".into(), "fuyu".into(), Some("/Users/me/fuyu".into()))
+    );
+    assert_eq!(normalize_project(None), (String::new(), String::new(), None));
+    assert_eq!(normalize_model("anthropic/claude-opus-5-5-20261101[1m]"), "claude-opus-5-5");
+    assert_eq!(normalize_model("  GPT-5.6-terra "), "gpt-5.6-terra");
+}
+
+#[test]
+fn breakdown_aggregates_projects_and_models_across_claude_and_codex() {
+    let base = 1_795_000_000_000 - 1_795_000_000_000 % HOUR;
+    let table = [
+        ("claude-opus-5-5".to_string(), price(1.0, 0.0, 0.0, 0.0, 0.0)),
+        ("claude-haiku-5-5".to_string(), price(0.5, 0.0, 0.0, 0.0, 0.0)),
+        ("gpt-5.6-terra".to_string(), price(2.0, 0.0, 0.0, 0.0, 0.0)),
+    ]
+    .into_iter()
+    .collect();
+    let periods = Periods { now_ms: base + 30 * HOUR, day_start: base + 24 * HOUR, week_start: base };
+    let claude = [
+        entry_in(base + HOUR, "anthropic/claude-opus-5-5-20261101[1m]", Some(r"E:\Projects\fuyu"), Some("k1"), 3),
+        entry_in(base + HOUR, "claude-opus-5-5", Some(r"E:\Projects\fuyu"), Some("k1"), 3),
+        entry_in(base + 25 * HOUR, "claude-opus-5-5", Some(r"e:/projects/fuyu/.claude/worktrees/w1"), Some("k2"), 4),
+        entry_in(base + 26 * HOUR, "claude-haiku-5-5", Some(r"E:\Projects\docs"), None, 6),
+        entry_in(base + 26 * HOUR, "unpriced-model", Some(r"E:\Projects\docs"), None, 99),
+        entry_in(base - HOUR, "claude-opus-5-5", Some(r"E:\Projects\ancient"), None, 50),
+    ];
+    let codex = [
+        entry_in(base + 27 * HOUR, "gpt-5.6-terra", Some(r"E:\Projects\fuyu"), None, 2),
+        entry_in(base + 28 * HOUR, "gpt-5.6-terra", None, None, 1),
+    ];
+    let c_refs: Vec<&Entry> = claude.iter().collect();
+    let x_refs: Vec<&Entry> = codex.iter().collect();
+    let result = breakdown(&c_refs, &x_refs, &table, periods);
+
+    assert_eq!(result.by_project.len(), 3);
+    assert_eq!(result.by_project[0].label, "fuyu");
+    assert_eq!(result.by_project[0].today, 8.0);
+    assert_eq!(result.by_project[0].week, 11.0);
+    assert_eq!(result.by_project[1].label, "docs");
+    assert_eq!(result.by_project[1].today, 3.0);
+    assert_eq!(result.by_project[1].week, 3.0);
+    assert_eq!(result.by_project[2].key, "");
+    assert_eq!(result.by_project[2].today, 2.0);
+    assert_eq!(result.by_project[2].week, 2.0);
+
+    assert_eq!(result.by_model.len(), 3);
+    assert_eq!(result.by_model[0].label, "claude-opus-5-5");
+    assert_eq!(result.by_model[0].today, 4.0);
+    assert_eq!(result.by_model[0].week, 7.0);
+    assert_eq!(result.by_model[1].label, "gpt-5.6-terra");
+    assert_eq!(result.by_model[1].today, 6.0);
+    assert_eq!(result.by_model[1].week, 6.0);
+    assert_eq!(result.by_model[2].label, "claude-haiku-5-5");
+    assert_eq!(result.by_model[2].today, 3.0);
+    assert_eq!(result.by_model[2].week, 3.0);
+}
+
+#[test]
+fn ledger_feeds_project_and_model_breakdown_from_jsonl_files() {
+    let dir = std::env::temp_dir().join(format!("fuyu-cost-breakdown-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let claude_path = dir.join("claude.jsonl");
+    let codex_path = dir.join("codex.jsonl");
+    std::fs::write(
+        &claude_path,
+        concat!(
+            "{\"type\":\"user\",\"cwd\":\"/work/alpha\",\"timestamp\":\"2026-11-30T09:00:00Z\"}\n",
+            "{\"type\":\"assistant\",\"timestamp\":\"2026-11-30T10:00:00Z\",\"requestId\":\"r1\",\"message\":{\"id\":\"m1\",\"model\":\"claude-opus-5-5\",\"usage\":{\"input_tokens\":1000,\"output_tokens\":0}}}\n"
+        ),
+    )
+    .expect("write claude");
+    std::fs::write(
+        &codex_path,
+        concat!(
+            "{\"timestamp\":\"2026-11-30T09:00:00Z\",\"type\":\"session_meta\",\"payload\":{\"cwd\":\"/work/alpha\"}}\n",
+            "{\"timestamp\":\"2026-11-30T09:05:00Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-5.6-terra\"}}\n",
+            "{\"timestamp\":\"2026-11-30T10:05:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":500,\"cached_input_tokens\":0,\"output_tokens\":0}}}}\n"
+        ),
+    )
+    .expect("write codex");
+
+    let mut ledger = Ledger::default();
+    let files = vec![(claude_path.clone(), Kind::Claude), (codex_path.clone(), Kind::Codex)];
+    let day_start = crate::agent_status::parse_timestamp_ms("2026-11-30T00:00:00Z").expect("day");
+    ledger.update(&files, day_start - HOUR);
+    let table = [
+        ("claude-opus-5-5".to_string(), price(0.001, 0.0, 0.0, 0.0, 0.0)),
+        ("gpt-5.6-terra".to_string(), price(0.002, 0.0, 0.0, 0.0, 0.0)),
+    ]
+    .into_iter()
+    .collect();
+    let periods = Periods { now_ms: day_start + 12 * HOUR, day_start, week_start: day_start };
+    let result = breakdown(&ledger.entries(Kind::Claude, &files), &ledger.entries(Kind::Codex, &files), &table, periods);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(result.by_project.len(), 1);
+    assert_eq!(result.by_project[0].label, "alpha");
+    assert_eq!(result.by_project[0].today, 2.0);
+    assert_eq!(result.by_project[0].week, 2.0);
+    assert_eq!(result.by_model.len(), 2);
 }
 
 #[test]

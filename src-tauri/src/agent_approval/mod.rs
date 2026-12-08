@@ -2,6 +2,9 @@ pub(crate) mod background;
 mod config;
 mod decision;
 mod external;
+pub(crate) mod grants;
+#[cfg(test)]
+mod grants_tests;
 mod http;
 mod lane_file;
 mod opencode;
@@ -19,13 +22,14 @@ use std::{
     },
     time::Duration,
 };
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 pub(crate) use decision::Agent;
 pub(crate) use opencode::{service_state as opencode_service_state, ServiceState as OpencodeService};
 use decision::{Answers, Decision};
+use grants::{ApprovalGrantLevel, GrantStore, PluginApprovalAuditEntry, PluginApprovalGrant};
 pub(crate) use queue::ApprovalRequest;
-use queue::{CloseReason, Outcome};
+use queue::{CloseReason, DecidedBy, Outcome};
 use server::{ApprovalEvent, Shared};
 
 const REQUESTED_EVENT: &str = "agent-approval-requested";
@@ -36,6 +40,7 @@ const RESUME_PAUSE: Duration = Duration::from_millis(200);
 
 struct Service {
     shared: Arc<Shared>,
+    grants: Mutex<GrantStore>,
     port: AtomicU16,
     token: String,
     path: PathBuf,
@@ -56,6 +61,12 @@ pub(crate) struct ApprovalEndpoint {
 struct ClosedPayload {
     id: u64,
     reason: CloseReason,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    decision: Option<Decision>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    decided_by: Option<DecidedBy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    request: Option<ApprovalRequest>,
 }
 
 pub fn init(app: &AppHandle) -> Result<(), String> {
@@ -71,6 +82,7 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     let emitter = app.clone();
     let app_dir = path.parent().map(PathBuf::from);
     let notify: server::Notify = Arc::new(move |event| {
+        crate::webview_memory::wake(&emitter, crate::island::WINDOW_LABEL);
         let _ = match event {
             ApprovalEvent::Requested(request) => {
                 if let Some(dir) = &app_dir {
@@ -78,11 +90,11 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
                 }
                 emitter.emit(REQUESTED_EVENT, request)
             }
-            ApprovalEvent::Closed { id, reason } => {
+            ApprovalEvent::Closed { id, reason, decision, decided_by, request } => {
                 if let Some(dir) = &app_dir {
                     waiting::clear(dir, id);
                 }
-                emitter.emit(CLOSED_EVENT, ClosedPayload { id, reason })
+                emitter.emit(CLOSED_EVENT, ClosedPayload { id, reason, decision, decided_by, request })
             }
         };
     });
@@ -94,8 +106,10 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     if changed {
         config::save_config(&path, &saved)?;
     }
+    let grants_path = path.parent().map_or_else(|| PathBuf::from(grants::GRANTS_FILE_NAME), |dir| dir.join(grants::GRANTS_FILE_NAME));
     let _ = SERVICE.set(Service {
         shared,
+        grants: Mutex::new(GrantStore::load(grants_path)),
         port: AtomicU16::new(saved.port),
         token: saved.token,
         path,
@@ -275,12 +289,42 @@ pub fn agent_approval_decide(
     message: Option<String>,
     answers: Option<Answers>,
 ) -> Result<(), String> {
-    service()?.shared.decide(id, Outcome { decision, message, answers })
+    service()?.shared.decide(id, Outcome::user(decision, message, answers))
 }
 
 #[tauri::command]
 pub fn agent_approval_pending() -> Result<Vec<ApprovalRequest>, String> {
     Ok(service()?.shared.pending())
+}
+
+#[tauri::command]
+pub fn get_plugin_approval_grants(window: WebviewWindow) -> Result<Vec<PluginApprovalGrant>, String> {
+    grants::authorize_read_window(window.label(), false)?;
+    let store = service()?.grants.lock().unwrap_or_else(PoisonError::into_inner);
+    Ok(store.list())
+}
+
+#[tauri::command]
+pub fn set_plugin_approval_grant(
+    app: AppHandle,
+    window: WebviewWindow,
+    plugin_id: String,
+    level: Option<ApprovalGrantLevel>,
+) -> Result<Option<PluginApprovalGrant>, String> {
+    grants::authorize_grant_window(window.label(), level.is_some())?;
+    let mut store = service()?.grants.lock().unwrap_or_else(PoisonError::into_inner);
+    let updated = store.set(&plugin_id, level, grants::unix_millis())?;
+    let all = store.list();
+    drop(store);
+    let _ = app.emit(grants::GRANTS_CHANGED_EVENT, all);
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn get_plugin_approval_audit(window: WebviewWindow) -> Result<Vec<PluginApprovalAuditEntry>, String> {
+    grants::authorize_read_window(window.label(), true)?;
+    let store = service()?.grants.lock().unwrap_or_else(PoisonError::into_inner);
+    Ok(store.audit())
 }
 
 macro_rules! tauri_commands {
@@ -289,6 +333,9 @@ macro_rules! tauri_commands {
             crate::agent_approval::set_agent_approval_enabled,
             crate::agent_approval::agent_approval_decide,
             crate::agent_approval::agent_approval_pending,
+            crate::agent_approval::get_plugin_approval_grants,
+            crate::agent_approval::set_plugin_approval_grant,
+            crate::agent_approval::get_plugin_approval_audit,
         ] $($rest)*)
     };
 }

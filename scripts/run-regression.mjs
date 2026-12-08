@@ -1,14 +1,14 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:net";
-import { constants } from "node:os";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditLight, MIN_CONTRAST, SKIPPED_PAGES, pageName } from "./regression-contrast.mjs";
 import { BUILTINS_OFF_PAGES } from "./regression/builtins-off-pages.mjs";
 import { connect, PIPE_STDIO } from "./regression/cdp.mjs";
 import { coverageRecorder, wantsCoverage } from "./regression/coverage.mjs";
+import { checkPageMatrix, parseMatrixFlag, selectMatrixPages } from "./regression/matrix.mjs";
 import { parseJobs, parseShard, readTimings, shardOf, slowestFirst } from "./regression/shards.mjs";
 import { captureSnapshot, prepareSnapshotBrowser, settledSnapshot } from "./regression/snapshots.mjs";
 
@@ -21,6 +21,7 @@ export const PAGES = [
   "agent-test-notice.html",
   "agent-sessions.html?test=1",
   "agent-sessions-interact.html",
+  "agent-keep-awake.html",
   "agent-list-motion.html",
   "calendar.html",
   "center-pattern.html?test=1",
@@ -38,6 +39,7 @@ export const PAGES = [
   "bottom-island.html?test=1",
   "side-island.html?test=1",
   "side-dock.html?test=1",
+  "desktop-widgets.html?test=1",
   "tuck-hint.html?test=1",
   "island-resize.html?test=1",
   "page-arrows.html?test=1",
@@ -79,6 +81,7 @@ export const PAGES = [
   "settings-search.html",
   "page-switch.html",
   "settings-feature-off.html",
+  "settings-layout-switch.html",
   "shortcut-taken.html",
   "sync-settings.html",
   "plugin-settings-open.html",
@@ -107,6 +110,7 @@ export const PAGES = [
   "screenshot-record.html",
   "recording-notice.html",
   "local-api-activities.html",
+  "island-lab.html",
   "timer.html",
   "pomodoro-start.html",
   "island-blank-click.html",
@@ -201,16 +205,10 @@ const READ_STATE = `(() => {
   });
 })()`;
 
-export async function clearPageStorage(session, url) {
-  const { origin } = new URL(url);
-  await session.send("Page.navigate", { url: "about:blank" });
-  await session.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
-  await session.send("DOMStorage.clear", { storageId: { securityOrigin: origin, isLocalStorage: false } });
-}
-
-export async function runPage(session, url) {
-  await clearPageStorage(session, url);
+export async function runPage(session, url, { beforeNavigate } = {}) {
+  await session.freshPage();
   session.errors.length = 0;
+  if (beforeNavigate) await beforeNavigate();
   await session.send("Page.navigate", { url });
   const deadline = Date.now() + PAGE_TIMEOUT_MS;
   let state = {};
@@ -234,18 +232,29 @@ function stopOnSignal(signal) {
   process.exit(128 + (constants.signals[signal] ?? 0));
 }
 
-export async function withRegressionVite(root, firstPage, use) {
+export function regressionViteConfig(root, port, extra = {}) {
+  return {
+    root,
+    logLevel: "silent",
+    ...extra,
+    plugins: [{ name: "fuyu-regression-no-watch", configResolved(config) { config.server.watch = null; } }, ...(extra.plugins ?? [])],
+    server: { port, strictPort: true, host: "127.0.0.1", hmr: false, watch: null, ...(extra.server ?? {}) },
+  };
+}
+
+export async function withRegressionVite(root, firstPage, use, extra) {
   removeStaleProfiles(tmpdir());
   const vitePort = Number(process.env.REGRESSION_PORT ?? await freePort());
   const base = `http://127.0.0.1:${vitePort}/tests/regression/`;
   let vite;
   try {
     const { createServer: createViteServer } = await import("vite");
-    vite = await createViteServer({ root, logLevel: "silent", server: { port: vitePort, strictPort: true, host: "127.0.0.1" } });
+    vite = await createViteServer(regressionViteConfig(root, vitePort, extra));
     await vite.listen();
     await waitForHttp(`${base}${firstPage.split("?")[0]}`, 30_000);
     return await use(base);
   } finally {
+    vite?.httpServer?.closeAllConnections?.();
     await vite?.close();
   }
 }
@@ -253,7 +262,7 @@ export async function withRegressionVite(root, firstPage, use) {
 export async function withBrowser(use) {
   const profile = mkdtempSync(path.join(tmpdir(), PROFILE_PREFIX));
   const language = process.env.REGRESSION_LANG ?? "zh-CN";
-  const browser = spawn(findBrowser(), ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--remote-debugging-pipe", `--user-data-dir=${profile}`, `--lang=${language}`, `--accept-lang=${language}`, `--user-agent=${USER_AGENT}`,"--window-size=1280,900", "about:blank"], { stdio: PIPE_STDIO });
+  const browser = spawn(findBrowser(), ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-component-update", "--disable-background-networking", "--disable-default-apps", "--disable-sync", "--disable-crash-reporter", "--remote-debugging-pipe", `--user-data-dir=${profile}`, `--lang=${language}`, `--accept-lang=${language}`, `--user-agent=${USER_AGENT}`, "--window-size=1280,900", "about:blank"], { stdio: PIPE_STDIO });
   const entry = { browser, profile };
   if (liveBrowsers.size === 0) for (const signal of EXIT_SIGNALS) process.on(signal, stopOnSignal);
   liveBrowsers.add(entry);
@@ -304,9 +313,10 @@ export function recordSnapshotOutcome(page, variant, outcome, snapshotTally, { c
 async function checkPage({ root, session, base, page, update, contrastAllowlist, snapshotTally, coverage }) {
   const lines = [];
   const log = (line) => lines.push(line);
-  if (coverage) await coverage.start(session);
   const started = Date.now();
-  const { outcome, state, errors } = await runPage(session, base + page);
+  const { outcome, state, errors } = await runPage(session, base + page, {
+    beforeNavigate: coverage ? () => coverage.start(session) : undefined,
+  });
   if (coverage) await coverage.finish(session, page, outcome === "passed");
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   log(`${outcome === "passed" ? "✓" : "✗"} ${page}  ${outcome}, ${passedChecks(state.text ?? "")} checks, ${seconds}s`);
@@ -334,62 +344,54 @@ async function checkPage({ root, session, base, page, update, contrastAllowlist,
 }
 
 export function runnerOptions(args) {
+  const parsed = parseMatrixFlag(args);
+  if (parsed.error) return parsed;
   const words = [];
-  let shard = null;
-  let jobs = Number(process.env.REGRESSION_JOBS ?? 1);
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === "--shard") {
-      shard = parseShard(args[++i]);
-      if (!shard) return { error: "--shard takes <index>/<count>, e.g. --shard 1/3." };
-    } else if (arg === "--jobs") {
-      jobs = parseJobs(args[++i]);
-      if (!jobs) return { error: "--jobs takes a whole number of browsers, e.g. --jobs 2." };
-    } else if (!arg.startsWith("--")) {
-      words.push(arg);
-    }
+  let shard = null, jobs = Number(process.env.REGRESSION_JOBS ?? 1);
+  for (let i = 0; i < parsed.rest.length; i++) {
+    const arg = parsed.rest[i];
+    if (arg === "--shard") { if (!(shard = parseShard(parsed.rest[++i]))) return { error: "--shard takes <index>/<count>, e.g. --shard 1/3." }; }
+    else if (arg === "--jobs") { if (!(jobs = parseJobs(parsed.rest[++i]))) return { error: "--jobs takes a whole number of browsers, e.g. --jobs 2." }; }
+    else if (!arg.startsWith("--")) words.push(arg);
   }
-  return { words, shard, jobs: parseJobs(jobs) ?? 1, update: args.includes("--update-snapshots") };
+  return { words, shard, jobs: parseJobs(jobs) ?? 1, update: parsed.rest.includes("--update-snapshots"), matrix: parsed.matrix };
 }
 
 async function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const options = runnerOptions(process.argv.slice(2));
   if (options.error) throw new Error(options.error);
-  const { words, shard, update } = options;
-  const matched = PAGES.filter((page) => words.length === 0 || words.some((word) => page.includes(word)));
+  const { words, shard, update, matrix } = options;
+  const matched = matrix ? selectMatrixPages(words, PAGES) : PAGES.filter((page) => words.length === 0 || words.some((word) => page.includes(word)));
   if (matched.length === 0) throw new Error(`No regression page matches ${words.join(", ")}.`);
   const timings = readTimings(root);
   const pages = shardOf(matched, shard, timings);
-  if (pages.length === 0) {
-    console.log(`Shard ${shard.index}/${shard.count} has no pages.`);
-    return 0;
-  }
+  if (pages.length === 0) { console.log(`Shard ${shard.index}/${shard.count} has no pages.`); return 0; }
   const jobs = Math.min(options.jobs, pages.length);
   if (shard || jobs > 1) console.log(`${shard ? `Shard ${shard.index}/${shard.count}: ` : ""}${pages.length} pages, ${jobs} browser${jobs > 1 ? "s" : ""}.`);
   let failed = 0;
   const contrastAllowlist = JSON.parse(readFileSync(path.join(root, "tests/regression/contrast-allowlist.json"), "utf8")).pages;
   const snapshotTally = { same: 0, created: 0, updated: 0, removed: 0 };
   const queue = jobs > 1 ? slowestFirst(pages, timings) : [...pages];
-  const coverage = wantsCoverage({ words, shard }) ? coverageRecorder({ root }) : null;
+  const coverage = !matrix && wantsCoverage({ words, shard }) ? coverageRecorder({ root }) : null;
   await withRegressionVite(root, pages[0], (base) => Promise.all(Array.from({ length: jobs }, () => withBrowser(async (session) => {
-    await prepareSnapshotBrowser(session);
+    session.onFreshPage(() => prepareSnapshotBrowser(session));
     while (queue.length) {
-      const result = await checkPage({ root, session, base, page: queue.shift(), update, contrastAllowlist, snapshotTally, coverage });
+      const page = queue.shift();
+      const result = matrix
+        ? await checkPageMatrix({ session, base, page, contrastAllowlist, matrix, runPage, passedChecks })
+        : await checkPage({ root, session, base, page, update, contrastAllowlist, snapshotTally, coverage });
       if (!result.passed) failed += 1;
       console.log(result.lines.join("\n"));
     }
   }))));
   if (coverage) console.log(coverage.write());
   const { same, created, updated, removed } = snapshotTally;
-  console.log(`Snapshots: ${same} unchanged${created + updated + removed ? `, ${created} created, ${updated} updated, ${removed} removed` : ""}.`);
+  if (!matrix) console.log(`Snapshots: ${same} unchanged${created + updated + removed ? `, ${created} created, ${updated} updated, ${removed} removed` : ""}.`);
   console.log(failed === 0 ? `All ${pages.length} regression pages passed.` : `${failed} of ${pages.length} regression pages did not pass.`);
   return failed === 0 ? 0 : 1;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().then((code) => process.exit(code), (error) => {
-    console.error(error instanceof Error ? error.message : error);
-    process.exit(1);
-  });
+  main().then((code) => process.exit(code), (error) => { console.error(error instanceof Error ? error.message : error); process.exit(1); });
 }

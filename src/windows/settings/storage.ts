@@ -2,17 +2,27 @@ import { readString, writeJson, writeString } from "../../lib/storage.ts";
 
 export const SETTINGS_FOCUS_STORAGE_KEY = "fuyu-settings-focus";
 
-export type SettingsFocusSection = "savePath" | "translation" | "music" | "calendar" | "mail" | "updates" | "agentConnect" | "general" | "voiceInput" | "pluginsV3" | "islandLayout" | "sideDocks" | "pluginMarket" | "agentRings" | "actions" | "pluginSettings" | "behavior" | "shortcuts";
+export type SettingsFocusSection = "savePath" | "translation" | "music" | "calendar" | "mail" | "updates" | "agentConnect" | "general" | "voiceInput" | "pluginsV3" | "islandLayout" | "sideDocks" | "pluginMarket" | "agentRings" | "actions" | "pluginSettings" | "behavior" | "shortcuts" | "aiServices";
 
-const FOCUS_SECTIONS: readonly SettingsFocusSection[] = ["savePath", "translation", "music", "calendar", "mail", "updates", "agentConnect", "general", "voiceInput", "pluginsV3", "islandLayout", "sideDocks", "pluginMarket", "agentRings", "actions", "pluginSettings", "behavior", "shortcuts"];
+const FOCUS_SECTIONS: readonly SettingsFocusSection[] = ["savePath", "translation", "music", "calendar", "mail", "updates", "agentConnect", "general", "voiceInput", "pluginsV3", "islandLayout", "sideDocks", "pluginMarket", "agentRings", "actions", "pluginSettings", "behavior", "shortcuts", "aiServices"];
 
 export const FOCUS_REQUEST_MAX_AGE_MS = 10_000;
+
+export interface MarketFocusTarget {
+  query?: string;
+  detail?: string;
+  category?: string;
+  bundle?: string;
+}
 
 export interface SettingsFocusRequest {
   section: SettingsFocusSection;
   plugin: string | null;
   tab: AboutTab | null;
   bundle: string | null;
+  marketQuery: string | null;
+  marketDetail: string | null;
+  marketCategory: string | null;
 }
 
 export const ABOUT_TAB_STORAGE_KEY = "fuyu-about-tab";
@@ -61,6 +71,9 @@ export function takeFocusRequest(): SettingsFocusRequest | null {
       plugin?: unknown;
       tab?: unknown;
       bundle?: unknown;
+      marketQuery?: unknown;
+      marketDetail?: unknown;
+      marketCategory?: unknown;
     };
 
     const section = FOCUS_SECTIONS.find((known) => known === request.section);
@@ -70,16 +83,35 @@ export function takeFocusRequest(): SettingsFocusRequest | null {
     const plugin = section === "pluginsV3" && typeof request.plugin === "string" && request.plugin !== "" ? request.plugin : null;
     const tab = section === "updates" && isAboutTab(request.tab) ? request.tab : null;
     const bundle = section === "pluginMarket" && typeof request.bundle === "string" && request.bundle !== "" ? request.bundle : null;
-    return { section, plugin, tab, bundle };
+    const marketQuery = section === "pluginMarket" && typeof request.marketQuery === "string" && request.marketQuery !== "" ? request.marketQuery : null;
+    const marketDetail = section === "pluginMarket" && typeof request.marketDetail === "string" && request.marketDetail !== "" ? request.marketDetail : null;
+    const marketCategory = section === "pluginMarket" && typeof request.marketCategory === "string" && request.marketCategory !== "" ? request.marketCategory : null;
+    return { section, plugin, tab, bundle, marketQuery, marketDetail, marketCategory };
   } catch {
     return null;
   }
 }
 
-export function requestSettingsFocus(section: SettingsFocusSection, plugin?: string, tab?: AboutTab, bundle?: string) {
+export function requestSettingsFocus(
+  section: SettingsFocusSection,
+  plugin?: string,
+  tab?: AboutTab,
+  bundle?: string,
+  market?: MarketFocusTarget,
+) {
+  const targetBundle = bundle ?? market?.bundle;
   window.localStorage.setItem(
     SETTINGS_FOCUS_STORAGE_KEY,
-    JSON.stringify({ section, requestedAt: Date.now(), ...(plugin ? { plugin } : {}), ...(tab ? { tab } : {}), ...(bundle ? { bundle } : {}) }),
+    JSON.stringify({
+      section,
+      requestedAt: Date.now(),
+      ...(plugin ? { plugin } : {}),
+      ...(tab ? { tab } : {}),
+      ...(targetBundle ? { bundle: targetBundle } : {}),
+      ...(market?.query ? { marketQuery: market.query } : {}),
+      ...(market?.detail ? { marketDetail: market.detail } : {}),
+      ...(market?.category ? { marketCategory: market.category } : {}),
+    }),
   );
 }
 

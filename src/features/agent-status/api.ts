@@ -289,10 +289,10 @@ export function getHoverUsage(provider: HoverProviderId | RelayProviderId) {
 
 export type RelayProvider = RelayProviderId;
 
-export type RelayKeyState = { saved: boolean; url: string | null };
+export type RelayKeyState = { saved: boolean; url: string | null; hasRefresh?: boolean };
 
-export function setRelayKey(provider: RelayProvider, key: string, url: string | null) {
-  return invoke<boolean>("set_relay_key", { provider, key, url });
+export function setRelayKey(provider: RelayProvider, key: string, url: string | null, refreshToken: string | null = null) {
+  return invoke<boolean>("set_relay_key", { provider, key, url, refreshToken });
 }
 
 export function getRelayKey(provider: RelayProvider) {
@@ -325,8 +325,8 @@ export function uninstallAgentStatusHooks() {
   return invoke<AgentHooksUninstallResult>("uninstall_agent_status_hooks");
 }
 
-export function installAgentHooks(providers: string[]) {
-  return invoke<AgentHooksBatchResult>("install_agent_hooks", { providers });
+export function installAgentHooks(providers: string[], options?: { automatic?: boolean }) {
+  return invoke<AgentHooksBatchResult>("install_agent_hooks", options?.automatic ? { providers, automatic: true } : { providers });
 }
 
 export function uninstallAgentHooks(provider: string) {

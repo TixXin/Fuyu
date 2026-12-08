@@ -1,6 +1,8 @@
 pub(crate) mod commands;
+pub(crate) mod diagnostics;
 pub(crate) mod frontend_log;
 mod lock;
+pub(crate) mod log_redact;
 mod migration;
 pub(crate) mod panic_log;
 
@@ -41,6 +43,10 @@ pub(crate) fn fuyu_home<R: Runtime>(paths: &PathResolver<R>) -> tauri::Result<Pa
 
 pub(crate) fn source() -> Source {
     HOME.get().map_or(Source::AppData, |(_, source)| *source)
+}
+
+pub(crate) fn allows_auto_hooks(source: Source) -> bool {
+    source != Source::Env
 }
 
 #[derive(Deserialize)]
@@ -214,6 +220,7 @@ macro_rules! tauri_commands {
         $next!([$($done)*
             crate::home_dir::commands::get_data_home,
             crate::home_dir::commands::set_data_home,
+            crate::home_dir::diagnostics::collect_diagnostic_summary,
             crate::home_dir::frontend_log::report_frontend_error,
         ] $($rest)*)
     };

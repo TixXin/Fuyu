@@ -81,7 +81,9 @@ export function useSpacePeek(onClose: () => void, windowed = false, onEdited?: (
       else if (report.type === "pinned") pinnedRef.current = report.pinned;
       else if (report.type === "edited") editedRef.current?.(report.id);
       else if (report.type === "pointer" && report.inside && downAt.current !== null) setVisited((visitedRef.current = true));
-    }).then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)));
+    })
+      .then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)))
+      .catch(reportError("listen for clipboard preview reports"));
     return () => {
       cancelled = true;
       stop?.();

@@ -48,9 +48,12 @@ fn process_env(name: &str) -> Option<OsString> {
 }
 
 pub(super) fn home_with(home_dir: &Path, env: &impl Fn(&str) -> Option<OsString>) -> PathBuf {
-    env(HOME_ENV)
-        .map(PathBuf::from)
-        .filter(|dir| dir.is_absolute())
+    super::config_dirs::override_for(PROVIDER)
+        .or_else(|| {
+            env(HOME_ENV)
+                .map(PathBuf::from)
+                .filter(|dir| dir.is_absolute())
+        })
         .unwrap_or_else(|| home_dir.join(".pi").join("agent"))
 }
 

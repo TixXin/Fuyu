@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { parseLeadingTodoTime } from "./leadingTime.ts";
+import { resolveTodoTime } from "./leadingTime.ts";
 import {
   nextLogicalDayBoundaryMs,
   nextTodoAlertBoundaryMs,
@@ -8,10 +8,10 @@ import {
 import { getLogicalTodoDate } from "./todoPrefs.ts";
 import type { TodoItem } from "./types.ts";
 
-const MAX_TIMEOUT_MS = 2_147_483_647;
+const MAX_CHECK_DELAY_MS = 60_000;
 
 export function useTodoAlertNow(
-  todos: readonly Pick<TodoItem, "title" | "completed">[],
+  todos: readonly Pick<TodoItem, "title" | "completed" | "timeOfDay">[],
   currentDate: string,
   prefs: StagedReminderPrefs & { dayStartHour?: number },
   granularity: "boundary" | "minute",
@@ -32,7 +32,7 @@ export function useTodoAlertNow(
     const keys: string[] = [];
     for (const todo of todos) {
       if (todo.completed) continue;
-      const parsed = parseLeadingTodoTime(todo.title);
+      const parsed = resolveTodoTime(todo);
       if (parsed) keys.push(parsed.timeKey);
     }
     keys.sort();
@@ -51,6 +51,20 @@ export function useTodoAlertNow(
 
   useEffect(() => {
     let timerId: number | null = null;
+    let wakeAt = 0;
+    const arm = (current: number) => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      const delayMs = Math.max(50, Math.min(MAX_CHECK_DELAY_MS, wakeAt - current + 50));
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        check();
+      }, delayMs);
+    };
+    const check = () => {
+      const current = Date.now();
+      if (current >= wakeAt) schedule();
+      else arm(current);
+    };
     const schedule = () => {
       const current = Date.now();
       setTick(current);
@@ -58,7 +72,7 @@ export function useTodoAlertNow(
       const hour = latest.prefs.dayStartHour ?? 0;
       const dayBoundary = nextLogicalDayBoundaryMs(current, hour);
       const liveIncludeTimed = latest.currentDate === getLogicalTodoDate(new Date(current), hour);
-      let wakeAt = dayBoundary;
+      wakeAt = dayBoundary;
       if (liveIncludeTimed && timedSignature !== "") {
         if (latest.granularity === "minute") {
           const nextMinute = current - (current % 60_000) + 60_000;
@@ -75,12 +89,19 @@ export function useTodoAlertNow(
           }
         }
       }
-      const delayMs = Math.max(50, Math.min(MAX_TIMEOUT_MS, wakeAt - current + 50));
-      timerId = window.setTimeout(schedule, delayMs);
+      arm(current);
+    };
+    const onWake = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      check();
     };
     schedule();
+    window.addEventListener?.("focus", onWake);
+    if (typeof document !== "undefined") document.addEventListener?.("visibilitychange", onWake);
     return () => {
       if (timerId !== null) window.clearTimeout(timerId);
+      window.removeEventListener?.("focus", onWake);
+      if (typeof document !== "undefined") document.removeEventListener?.("visibilitychange", onWake);
     };
   }, [
     currentDate,

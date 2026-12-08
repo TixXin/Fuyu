@@ -22,3 +22,7 @@ export function setSystemVolume(level: number) {
 export function setSystemBrightness(level: number) {
   return invoke<void>("set_system_brightness", { level });
 }
+
+export function setHideNativeOsd(enabled: boolean) {
+  return invoke<void>("set_hide_native_osd", { enabled });
+}

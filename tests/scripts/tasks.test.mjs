@@ -5,9 +5,10 @@ import path from "node:path";
 import test from "node:test";
 import { boardLines, claimable, jsonRows, nextLines, relationLines } from "../../scripts/tasks/taskBoard.mjs";
 import {
-  addHandoff, addLine, claimState, claimText, claimed, filesInScope, formatTask, parseTask, scopeOverlap, sectionItems, unclaimed,
+  addHandoff, addLine, claimState, claimText, claimed, filesInScope, formatTask, parseTask, placeholderTask,
+  scopeOverlap, sectionItems, unclaimed,
 } from "../../scripts/tasks/taskFile.mjs";
-import { doneProblems } from "../../scripts/tasks/taskLanding.mjs";
+import { doneProblems, placeholderProblems } from "../../scripts/tasks/taskLanding.mjs";
 import { checkEntries, commitRef, parseGroups } from "../../scripts/tasks/taskRules.mjs";
 import { checkTasks, staleReason } from "../../scripts/tasks/tasks.mjs";
 
@@ -220,4 +221,13 @@ test("a landing that marks tasks done must name commits that exist", () => {
   assert.match(found[0], /F3 .*feat\(typo\): y/);
   assert.match(found[1], /F4 .*deadbee/);
   assert.match(doneProblems([done("F1", {}, "同 F0")], facts)[0], /没有提交标题/);
+});
+
+test("placeholder tasks are excluded from claimable and rejected by landing checks", () => {
+  const placeholder = placeholderTask("F9");
+  const real = task("F10");
+  assert.deepEqual(claimable([placeholder, real], GROUPS).map((t) => t.fields.id), ["F10"]);
+  const problems = placeholderProblems([placeholder, real], new Set(["F9", "F10"]));
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /F9.*占位文件/);
 });

@@ -8,7 +8,9 @@ import type { openSettingsWindow } from "../settings/api";
 import type { takeIslandClickFocus } from "./api";
 import type { IslandFeatures } from "./features";
 import type { IslandMode, IslandPage } from "./types";
+import { QuitGuardToast } from "../../components/quit-guard/QuitGuardToast";
 import { useCustomPanelPages } from "./custom-panels/useCustomPanelPages";
+import { useIslandQuitNotice } from "./useIslandQuitNotice";
 import { usePluginIslandControl } from "./usePluginIslandControl";
 import { usePluginPageRequests } from "./usePluginPageRequests";
 import { usePluginSpotlightRequests } from "./usePluginSpotlight";
@@ -104,8 +106,10 @@ export const IslandRunners = memo(function IslandRunners({ page, ...base }: Isla
   usePluginPageRequests(base.openEnabledPage);
   usePluginSpotlightRequests();
   usePluginIslandControl({ mode: base.mode, page, openEnabledPage: base.openEnabledPage, collapseIsland: base.collapseIsland });
+  const showQuitToast = useIslandQuitNotice(base.mode);
   return (
     <>
+      {showQuitToast && <QuitGuardToast visible />}
       <BackgroundRunners {...base} />
       {MATCHED_PAGE_RUNNER_ENTRIES.map(([runnerId, targetPage]) => (
         <MatchedPageRunner

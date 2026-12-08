@@ -21,6 +21,7 @@ mod edge;
 mod expand_hotkey;
 pub(crate) mod expand_shortcut;
 mod geometry;
+mod hover_haptic;
 mod hover_linger;
 mod hover_report;
 pub(crate) mod layer;
@@ -79,7 +80,8 @@ use glass::apply_glass_material;
 use crate::win32;
 use state::{
     mutate_window_state, parse_hex_rgb, read_window_state, tuck_lip, window_state, CornerShape,
-    IslandGlassFrame, IslandMode, MonitorFollow, TuckStyle, TUCK_LIP_HEIGHT_RANGE, TUCK_LIP_WIDTH_RANGE,
+    IslandGlassFrame, IslandMode, MonitorFollow, TuckStyle, MAX_MOTION_SPEED, MIN_MOTION_SPEED,
+    TUCK_LIP_HEIGHT_RANGE, TUCK_LIP_WIDTH_RANGE,
 };
 
 pub(crate) use geometry::apply_stage_geometry;
@@ -199,6 +201,9 @@ pub fn set_island_interaction(
     preview_height: Option<f64>,
     notch_ring_extra: Option<f64>,
     glass_hidden: Option<bool>,
+    motion_speed: Option<f64>,
+    hover_haptic: Option<bool>,
+    hover_haptic_strength: Option<String>,
 ) -> Result<String, String> {
     let window = main_window(&app)?;
     let mode = IslandMode::from_value(&mode)?;
@@ -289,10 +294,30 @@ pub fn set_island_interaction(
             state.tuck_style = tuck_style;
         }
         set_tuck_lip(state, tuck_lip_height, tuck_lip_width);
+        if let Some(speed) = motion_speed.filter(|value| value.is_finite()) {
+            state.motion_speed = speed.clamp(MIN_MOTION_SPEED, MAX_MOTION_SPEED);
+        }
+        if let Some(haptic) = hover_haptic {
+            state.hover_haptic = haptic;
+        }
+        if let Some(strength) = hover_haptic_strength
+            .as_deref()
+            .and_then(hover_haptic::HoverHapticStrength::from_value)
+        {
+            state.hover_haptic_strength = strength;
+        }
         *state
     });
     if previous_state.monitor_follow != state.monitor_follow {
         watch::wake();
+    }
+    if crate::tray_menu::island_menu::should_hide_on_island_transition(
+        matches!(previous_state.mode, IslandMode::Expanded),
+        matches!(state.mode, IslandMode::Expanded),
+        previous_state.is_tucked,
+        state.is_tucked,
+    ) {
+        crate::tray_menu::island_menu::hide_if_open(&app);
     }
     if should_apply_stage_geometry(&previous_state, &state, stage_geometry_synced()) {
         apply_stage_geometry(
@@ -464,7 +489,10 @@ pub(crate) fn show_island_without_focus(app: &AppHandle) -> Result<(), String> {
         *state
     });
     apply_stage_geometry(&window, state, false)?;
+    crate::webview_memory::showing(&window);
     focus::show_island_at_startup(&window)?;
+    crate::startup_trace::mark("island.window_shown", None);
+    crate::startup_trace::flush();
     if previous.is_tucked || previous.is_dimmed {
         let _ = window.emit(ISLAND_REVEAL_REQUESTED_EVENT, ());
     }
@@ -488,7 +516,18 @@ pub(super) fn prepare_for_shortcut(app: &AppHandle) {
         *state
     });
     if let Ok(window) = main_window(app) {
+        crate::webview_memory::showing(&window);
         #[cfg(not(target_os = "macos"))]
+        let _ = window.show();
+        focus::focus_island_for_shortcut(&window);
+    }
+    crate::tray::refresh_now(app);
+}
+
+pub(crate) fn reveal_for_shortcut(app: &AppHandle) {
+    USER_HIDDEN_ISLAND.store(false, Ordering::SeqCst);
+    if let Ok(window) = main_window(app) {
+        crate::webview_memory::showing(&window);
         let _ = window.show();
         focus::focus_island_for_shortcut(&window);
     }
@@ -505,6 +544,7 @@ pub(crate) fn show_island(app: &AppHandle) -> Result<(), String> {
         *state
     });
     apply_stage_geometry(&window, state, false)?;
+    crate::webview_memory::showing(&window);
     focus::show_island(&window)?;
     if previous.is_tucked || previous.is_dimmed {
         let _ = window.emit(ISLAND_REVEAL_REQUESTED_EVENT, ());
@@ -514,6 +554,7 @@ pub(crate) fn show_island(app: &AppHandle) -> Result<(), String> {
 
 pub(crate) fn hide_island(app: &AppHandle) {
     USER_HIDDEN_ISLAND.store(true, Ordering::SeqCst);
+    crate::tray_menu::island_menu::hide_if_open(app);
     POSITION_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);
     mutate_window_state(|state| {
         state.is_dimmed = false;
@@ -530,17 +571,22 @@ pub(crate) fn hide_island(app: &AppHandle) {
         if app
             .run_on_main_thread(move || {
                 let _ = target.hide();
+                crate::webview_memory::hidden_island(&target);
+                passthrough::note_main_window_visible(false);
                 crate::tray::refresh_now(&handle);
             })
             .is_err()
         {
             let _ = window.hide();
+            crate::webview_memory::hidden_island(&window);
+            passthrough::note_main_window_visible(false);
             crate::tray::refresh_now(app);
         }
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = window.hide();
+        crate::webview_memory::hidden_island(&window);
         crate::tray::refresh_now(app);
     }
 }
@@ -548,6 +594,11 @@ pub(crate) fn hide_island(app: &AppHandle) {
 #[tauri::command]
 pub fn get_island_top_attachment() -> bool {
     top_edge::is_attached()
+}
+
+#[tauri::command]
+pub fn get_island_top_tuck_clipped() -> bool {
+    top_edge::is_tuck_clipped()
 }
 
 #[tauri::command]
@@ -588,6 +639,22 @@ fn apply_webview_external_drop<R: tauri::Runtime>(webview: &tauri::Webview<R>, a
 }
 
 #[tauri::command]
+pub fn preview_island_haptic(app: AppHandle, strength: String) -> Result<(), String> {
+    let parsed = hover_haptic::HoverHapticStrength::from_value(&strength)
+        .unwrap_or(hover_haptic::HoverHapticStrength::Light);
+    #[cfg(target_os = "macos")]
+    {
+        app.run_on_main_thread(move || hover_haptic::perform_strength(parsed))
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, parsed);
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub fn set_island_file_drop_accepted(webview: tauri::Webview, accepted: bool) {
     if webview.label() == WINDOW_LABEL {
         mutate_window_state(|state| {
@@ -611,6 +678,7 @@ macro_rules! tauri_commands {
             crate::island::start_island_drag,
             crate::island::reset_island_position,
             crate::island::get_island_top_attachment,
+            crate::island::get_island_top_tuck_clipped,
             crate::island::get_island_top_inset,
             crate::island::get_island_edge,
             crate::island::get_island_taskbar,
@@ -629,6 +697,7 @@ macro_rules! tauri_commands {
             crate::island::focus::release_island_hover_focus,
             crate::island::focus::island_is_foreground,
             crate::island::passthrough::set_island_cursor_tracking,
+            crate::island::preview_island_haptic,
             crate::island::set_island_file_drop_accepted,
             crate::island::resize::start_island_resize,
             crate::island::banner_hit::set_island_banner_rect,

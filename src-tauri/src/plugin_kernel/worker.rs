@@ -1,5 +1,6 @@
 use std::{
     sync::{
+        atomic::{AtomicBool, Ordering},
         mpsc::{self, RecvTimeoutError},
         Arc, Mutex, PoisonError,
     },
@@ -9,20 +10,57 @@ use std::{
 
 use super::builtins::Background;
 
-pub(crate) struct Stop(mpsc::Receiver<()>);
+#[derive(Clone, Copy)]
+enum Signal {
+    Stop,
+    Wake,
+}
+
+#[derive(Clone)]
+pub(crate) struct Waker(Arc<Mutex<mpsc::Sender<Signal>>>);
+
+impl Waker {
+    pub(crate) fn wake(&self) {
+        let _ = self.0.lock().unwrap_or_else(PoisonError::into_inner).send(Signal::Wake);
+    }
+}
+
+pub(crate) struct Stop {
+    receiver: mpsc::Receiver<Signal>,
+    waker: Arc<Mutex<mpsc::Sender<Signal>>>,
+    stopped: Arc<AtomicBool>,
+}
 
 impl Stop {
     pub(crate) fn wait(&self, wait: Duration) -> bool {
-        !matches!(self.0.recv_timeout(wait), Err(RecvTimeoutError::Timeout))
+        if self.stopped.load(Ordering::SeqCst) {
+            return true;
+        }
+        let result = self.receiver.recv_timeout(wait);
+        while self.receiver.try_recv().is_ok() {}
+        if self.stopped.load(Ordering::SeqCst) {
+            return true;
+        }
+        matches!(result, Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected))
+    }
+
+    pub(crate) fn waker(&self) -> Waker {
+        Waker(self.waker.clone())
     }
 }
 
 type Run = Arc<dyn Fn(Stop) + Send + Sync>;
 
+struct ActiveThread {
+    stop: mpsc::Sender<Signal>,
+    stopped: Arc<AtomicBool>,
+    handle: JoinHandle<()>,
+}
+
 pub(crate) struct Worker {
     name: &'static str,
     run: Run,
-    thread: Mutex<Option<(mpsc::Sender<()>, JoinHandle<()>)>>,
+    thread: Mutex<Option<ActiveThread>>,
 }
 
 impl Worker {
@@ -34,41 +72,46 @@ impl Worker {
 impl Background for Worker {
     fn start(&self) -> Result<(), String> {
         let mut slot = self.thread.lock().unwrap_or_else(PoisonError::into_inner);
-        if slot.as_ref().is_some_and(|(_, handle)| !handle.is_finished()) {
+        if slot.as_ref().is_some_and(|active| !active.handle.is_finished()) {
             return Ok(());
         }
-        if let Some((_, handle)) = slot.take() {
-            let _ = handle.join();
+        if let Some(active) = slot.take() {
+            let _ = active.handle.join();
         }
         let (stop, wake) = mpsc::channel();
+        let waker = Arc::new(Mutex::new(stop.clone()));
+        let stopped = Arc::new(AtomicBool::new(false));
+        let stop_flag = stopped.clone();
         let run = self.run.clone();
         let handle = thread::Builder::new()
             .name(self.name.into())
-            .spawn(move || run(Stop(wake)))
+            .spawn(move || run(Stop { receiver: wake, waker, stopped: stop_flag }))
             .map_err(|error| format!("could not start the {} thread: {error}", self.name))?;
-        *slot = Some((stop, handle));
+        *slot = Some(ActiveThread { stop, stopped, handle });
         Ok(())
     }
 
     fn stop(&self) {
         let running = self.thread.lock().unwrap_or_else(PoisonError::into_inner).take();
-        if let Some((stop, handle)) = running {
-            drop(stop);
-            if handle.join().is_err() {
+        if let Some(active) = running {
+            active.stopped.store(true, Ordering::SeqCst);
+            let _ = active.stop.send(Signal::Stop);
+            drop(active.stop);
+            if active.handle.join().is_err() {
                 eprintln!("the {} thread panicked", self.name);
             }
         }
     }
 
     fn running(&self) -> bool {
-        self.thread.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(|(_, handle)| !handle.is_finished())
+        self.thread.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(|active| !active.handle.is_finished())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::{
-        sync::atomic::{AtomicUsize, Ordering},
+        sync::atomic::AtomicUsize,
         time::Instant,
     };
 
@@ -113,5 +156,19 @@ mod tests {
         assert!(!worker.running());
         worker.start().unwrap();
         worker.stop();
+    }
+
+    #[test]
+    fn waking_interrupts_wait_without_stopping_the_worker() {
+        let (stop_tx, rx) = mpsc::channel();
+        let stopped = Arc::new(AtomicBool::new(false));
+        let stop = Stop { receiver: rx, waker: Arc::new(Mutex::new(stop_tx.clone())), stopped: stopped.clone() };
+        let waker = stop.waker();
+        waker.wake();
+        waker.wake();
+        assert!(!stop.wait(Duration::from_secs(5)));
+        stopped.store(true, Ordering::SeqCst);
+        let _ = stop_tx.send(Signal::Stop);
+        assert!(stop.wait(Duration::from_secs(5)));
     }
 }

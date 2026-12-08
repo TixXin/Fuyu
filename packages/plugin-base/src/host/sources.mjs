@@ -40,6 +40,7 @@ function declaredOf(app) {
     slots: [...(app.slots ?? [])],
     commands: (app.commands ?? []).map((command) => command.id),
     network: [...(app.network ?? [])],
+    permissions: [...(app.permissions ?? [])],
     experimental: [...(app.experimental ?? [])],
   };
 }
@@ -91,6 +92,7 @@ export function readManifest(root, options) {
     clients,
     commands: app.commands ?? [],
     network: app.network ?? [],
+    permissions: app.permissions ?? [],
     experimental: app.experimental ?? [],
     configSchema,
     activation: activationOf(app),

@@ -1,5 +1,7 @@
 export type LocalizedText = Record<string, string>;
 
+export type PluginPermission = "approvals:read" | "approvals:decide";
+
 export interface PluginCommand {
   id: string;
   title: LocalizedText;
@@ -30,6 +32,7 @@ export interface AppManifest {
   slots?: string[];
   commands?: PluginCommand[];
   network?: string[];
+  permissions?: PluginPermission[];
   config?: string;
   experimental?: string[];
   nodeApis?: string[];
@@ -87,6 +90,7 @@ export declare const REQUIRED_LOCALES: readonly string[];
 export declare const DEFAULT_CATEGORIES: readonly string[];
 export declare const PLATFORMS: readonly ["windows", "macos", "linux"];
 export declare const COMMAND_MENUS: readonly ["island", "tray"];
+export declare const PERMISSIONS: readonly PluginPermission[];
 export declare const MAX_SCREENSHOTS: number;
 export declare const GENERATED_FIELDS: readonly ["nodeApis", "builtWith"];
 export declare const NPM_FIELDS: readonly string[];

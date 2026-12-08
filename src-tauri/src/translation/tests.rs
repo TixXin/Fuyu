@@ -1,9 +1,10 @@
 use super::ask::{conversation, readiness_with, Readiness};
 use super::provider::{completions_url, find_provider};
 use super::request::{instruction_and_text, normalize_reasoning_effort, request, resolve_secret, Target, Translated, Wait};
+use super::saved_settings::{self, DefaultEngine, SavedSettings};
 use super::{
-    address, engines_with, parse_optional_shortcut, EngineSecret, TranslatorEngines, WantedBinding,
-    DEFAULT_SELECTION_SHORTCUT, DEFAULT_SHORTCUT,
+    address, engines_with, parse_optional_shortcut, save_translation_secret, secret_store,
+    EngineSecret, TranslatorEngines, WantedBinding, DEFAULT_SELECTION_SHORTCUT, DEFAULT_SHORTCUT,
 };
 use crate::user_error::UserError;
 use plugin_base::{Rpc, Serve, ServiceFailure};
@@ -11,7 +12,7 @@ use reqwest::Url;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -230,8 +231,64 @@ fn empty_translation_shortcuts_turn_the_hotkey_off_without_falling_back_to_defau
 #[test]
 fn the_translator_methods_are_registered_for_the_host() {
     let serve = plugin_base::Serve::registered().unwrap();
-    for name in ["translator.ask", "translator.askStatus", "translator.engines", "translator.rewrite", "translator.translate"] {
+    for name in [
+        "translator.ask",
+        "translator.askStatus",
+        "translator.defaultEngine",
+        "translator.engines",
+        "translator.rewrite",
+        "translator.translate",
+    ] {
         assert!(serve.names().contains(&name), "{name} is missing from {:?}", serve.names());
+    }
+}
+
+static HOST_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+struct HostTestScope {
+    _guard: std::sync::MutexGuard<'static, ()>,
+    home: Option<std::path::PathBuf>,
+}
+
+impl HostTestScope {
+    fn new(translation_settings: Option<Value>) -> Self {
+        let guard = HOST_TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        secret_store::clear();
+        address::save("").unwrap();
+        let home = translation_settings.map(|value| {
+            let unique = format!(
+                "fuyu-translation-test-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            );
+            let dir = std::env::temp_dir().join(unique);
+            std::fs::create_dir_all(&dir).unwrap();
+            let file = json!({
+                "app": "fuyu",
+                "version": 1,
+                "keys": {
+                    "fuyu-translation-settings": value.to_string(),
+                }
+            });
+            std::fs::write(dir.join("settings.json"), file.to_string()).unwrap();
+            dir
+        });
+        saved_settings::set_test_home(home.clone());
+        Self { _guard: guard, home }
+    }
+}
+
+impl Drop for HostTestScope {
+    fn drop(&mut self) {
+        saved_settings::set_test_home(None);
+        secret_store::clear();
+        let _ = address::save("");
+        if let Some(dir) = &self.home {
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 }
 
@@ -239,6 +296,7 @@ struct Host {
     to_rust: std::io::PipeWriter,
     from_rust: mpsc::Receiver<Value>,
     _rpc: Rpc,
+    next_id: u64,
 }
 
 impl Host {
@@ -254,22 +312,35 @@ impl Host {
                 let _ = sender.send(serde_json::from_str(&line).unwrap());
             }
         });
-        Self { to_rust, from_rust, _rpc: rpc }
+        Self { to_rust, from_rust, _rpc: rpc, next_id: 1 }
+    }
+
+    fn call_raw(&mut self, method: &str, params: Value) -> Value {
+        let id = self.next_id;
+        self.next_id += 1;
+        writeln!(self.to_rust, "{}", json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })).unwrap();
+        loop {
+            let message = self.from_rust.recv_timeout(Duration::from_secs(10)).unwrap();
+            if message["id"] == id {
+                return message;
+            }
+        }
+    }
+
+    fn ok(&mut self, method: &str, params: Value) -> Value {
+        let message = self.call_raw(method, params);
+        assert!(message.get("error").is_none(), "{method} failed: {message}");
+        message["result"].clone()
     }
 
     fn error(&mut self, method: &str, params: Value) -> Value {
-        writeln!(self.to_rust, "{}", json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params })).unwrap();
-        loop {
-            let message = self.from_rust.recv_timeout(Duration::from_secs(10)).unwrap();
-            if message["id"] == 1 {
-                return message["error"].clone();
-            }
-        }
+        self.call_raw(method, params)["error"].clone()
     }
 }
 
 #[test]
 fn the_host_cannot_choose_where_a_secret_goes_and_custom_uses_the_saved_address() {
+    let _scope = HostTestScope::new(None);
     let (endpoint, seen) = engine("200 OK", "application/json", r#"{"choices":[{"message":{"content":"hi"},"finish_reason":"stop"}]}"#);
     let mut host = Host::start();
     let address = endpoint.as_str().trim_end_matches("/chat/completions").to_string();
@@ -294,7 +365,7 @@ fn the_host_cannot_choose_where_a_secret_goes_and_custom_uses_the_saved_address(
     assert!(seen.recv_timeout(Duration::from_millis(300)).is_err(), "the engine at the caller's address was reached");
     let (declarations, _) = plugin_base::ts::typescript(&plugin_base::ts::described());
     let entries: Vec<&str> = declarations.lines().filter(|line| line.trim_start().starts_with("\"translator.")).collect();
-    assert_eq!(entries.len(), 5, "{declarations}");
+    assert_eq!(entries.len(), 6, "{declarations}");
     assert!(entries.iter().all(|line| !line.contains("baseUrl")), "{entries:?}");
     assert!(declarations.contains("export type AskMessage = "), "a list parameter must declare its item type: {declarations}");
 }
@@ -368,4 +439,199 @@ fn reasoning_effort_is_omitted_by_default_and_sent_only_for_valid_levels() {
     let wire = seen.recv().unwrap();
     let sent: Value = serde_json::from_str(&wire[wire.find("\r\n\r\n").unwrap() + 4..]).unwrap();
     assert_eq!(sent["reasoning_effort"], "none");
+}
+
+#[test]
+fn saved_settings_parse_provider_models_images_and_per_model_reasoning_effort() {
+    let raw = json!({
+        "app": "fuyu",
+        "version": 1,
+        "keys": {
+            "fuyu-translation-settings": json!({
+                "provider": "siliconflow",
+                "models": { "siliconflow": "Qwen/Qwen3-8B", "deepseek": "  " },
+                "imageModels": ["siliconflow:Qwen/Qwen3-8B", "deepseek:", "invalid"],
+                "reasoningEfforts": {
+                    "siliconflow:Qwen/Qwen3-8B": "low",
+                    "deepseek:": "none",
+                    "openai:gpt-5": "default",
+                    "openai:bad": "xhigh"
+                },
+                "reasoningEffort": "high"
+            }).to_string()
+        }
+    })
+    .to_string();
+    let parsed = SavedSettings::parse_settings_file(&raw);
+    assert_eq!(parsed.default_engine(), DefaultEngine { provider: "siliconflow".into(), model: Some("Qwen/Qwen3-8B".into()) });
+    let default_choice = parsed.resolve_for_host(None, None);
+    assert_eq!(default_choice.provider, "siliconflow");
+    assert_eq!(default_choice.model.as_deref(), Some("Qwen/Qwen3-8B"));
+    assert_eq!(default_choice.reasoning_effort.as_deref(), Some("low"));
+    assert!(default_choice.images);
+
+    let deepseek_default_model = parsed.resolve_for_host(Some("deepseek"), None);
+    assert_eq!(deepseek_default_model.provider, "deepseek");
+    assert_eq!(deepseek_default_model.model, None);
+    assert_eq!(deepseek_default_model.reasoning_effort.as_deref(), Some("none"));
+    assert!(deepseek_default_model.images);
+
+    let explicit_deepseek_flash = parsed.resolve_for_host(Some("deepseek"), Some("deepseek-flash"));
+    assert_eq!(explicit_deepseek_flash.reasoning_effort, None);
+    assert!(!explicit_deepseek_flash.images);
+
+    let default_effort = parsed.resolve_for_host(Some("openai"), Some("gpt-5"));
+    assert_eq!(default_effort.reasoning_effort, None);
+    assert_eq!(parsed.resolve_for_host(Some("openai"), Some("bad")).reasoning_effort, None);
+}
+
+#[test]
+fn legacy_global_reasoning_effort_applies_only_to_current_provider_and_model_when_map_is_absent() {
+    let legacy = SavedSettings::parse_translation_json(
+        &json!({
+            "provider": "custom",
+            "models": { "custom": "qwen3.5:4b", "openai": "gpt-5" },
+            "reasoningEffort": "none"
+        })
+        .to_string(),
+    );
+    assert_eq!(legacy.resolve_for_host(None, None).reasoning_effort.as_deref(), Some("none"));
+    assert_eq!(legacy.resolve_for_host(Some("custom"), Some("qwen3.5:4b")).reasoning_effort.as_deref(), Some("none"));
+    assert_eq!(legacy.resolve_for_host(Some("custom"), Some("other")).reasoning_effort, None);
+    assert_eq!(legacy.resolve_for_host(Some("openai"), Some("gpt-5")).reasoning_effort, None);
+
+    let migrated_empty = SavedSettings::parse_translation_json(
+        &json!({
+            "provider": "custom",
+            "models": { "custom": "qwen3.5:4b" },
+            "reasoningEfforts": {},
+            "reasoningEffort": "none"
+        })
+        .to_string(),
+    );
+    assert_eq!(migrated_empty.resolve_for_host(None, None).reasoning_effort, None);
+}
+
+#[test]
+fn purpose_overrides_route_translate_ask_and_vision_independently() {
+    use super::saved_settings::AiPurpose;
+
+    let parsed = SavedSettings::parse_translation_json(
+        &json!({
+            "provider": "siliconflow",
+            "models": { "siliconflow": "Qwen/Qwen3-8B", "deepseek": "deepseek-chat", "openai": "gpt-4o" },
+            "imageModels": ["openai:gpt-4o"],
+            "reasoningEfforts": { "deepseek:deepseek-chat": "none", "openai:gpt-4o": "low" },
+            "overrides": {
+                "translate": { "provider": "deepseek", "model": "" },
+                "ask": { "provider": "openai", "model": "gpt-4.1" },
+                "vision": { "provider": "openai", "model": "gpt-4o" }
+            }
+        })
+        .to_string(),
+    );
+
+    let translate = parsed.resolve_for_host_purpose(AiPurpose::Translate, None, None);
+    assert_eq!(translate.provider, "deepseek");
+    assert_eq!(translate.model.as_deref(), Some("deepseek-chat"));
+    assert_eq!(translate.reasoning_effort.as_deref(), Some("none"));
+    assert!(!translate.images);
+
+    let ask = parsed.resolve_for_host_purpose(AiPurpose::Ask, None, None);
+    assert_eq!(ask.provider, "openai");
+    assert_eq!(ask.model.as_deref(), Some("gpt-4.1"));
+    assert_eq!(ask.reasoning_effort, None);
+    assert!(!ask.images);
+
+    let vision = parsed.resolve_for_host_purpose(AiPurpose::Vision, None, None);
+    assert_eq!(vision.provider, "openai");
+    assert_eq!(vision.model.as_deref(), Some("gpt-4o"));
+    assert_eq!(vision.reasoning_effort.as_deref(), Some("low"));
+    assert!(vision.images);
+
+    let explicit = parsed.resolve_for_host_purpose(AiPurpose::Translate, Some("siliconflow"), Some("Qwen/Qwen3-8B"));
+    assert_eq!(explicit.provider, "siliconflow");
+    assert_eq!(explicit.model.as_deref(), Some("Qwen/Qwen3-8B"));
+
+    let invalid = SavedSettings::parse_translation_json(
+        &json!({
+            "provider": "siliconflow",
+            "models": { "siliconflow": "Qwen/Qwen3-8B" },
+            "overrides": {
+                "ask": { "provider": "ecdict", "model": "" },
+                "vision": { "provider": "unknown-plugin", "model": "v1" }
+            }
+        })
+        .to_string(),
+    );
+    assert_eq!(invalid.resolve_for_host_purpose(AiPurpose::Ask, None, None).provider, "siliconflow");
+    assert_eq!(invalid.resolve_for_host_purpose(AiPurpose::Vision, None, None).provider, "siliconflow");
+}
+
+#[test]
+fn host_methods_use_saved_settings_and_reasoning_effort() {
+    let _scope = HostTestScope::new(Some(json!({
+        "provider": "custom",
+        "models": { "custom": "qwen3.5:4b" },
+        "imageModels": ["custom:qwen3.5:4b"],
+        "reasoningEfforts": { "custom:qwen3.5:4b": "none" }
+    })));
+    save_translation_secret(SECRET.into(), Some("deepseek".into())).unwrap();
+
+    let mut host = Host::start();
+    assert_eq!(
+        host.ok("translator.defaultEngine", Value::Null),
+        json!({ "provider": "custom", "model": "qwen3.5:4b" })
+    );
+
+    let (translate_endpoint, translate_seen) = engine("200 OK", "application/json", r#"{"choices":[{"message":{"content":"你好"},"finish_reason":"stop"}]}"#);
+    let translate_base = translate_endpoint.as_str().trim_end_matches("/chat/completions").to_string();
+    address::save(&translate_base).unwrap();
+
+    let status = host.ok("translator.askStatus", json!({}));
+    assert_eq!(status, json!({ "engine": "custom", "ready": true, "local": true, "images": true }));
+
+    let translated = host.ok("translator.translate", json!({ "text": "hello", "direction": "auto" }));
+    assert_eq!(translated, json!({ "text": "你好", "engine": "custom" }));
+    let wire = translate_seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    let sent: Value = serde_json::from_str(&wire[wire.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+    assert_eq!(sent["model"], "qwen3.5:4b");
+    assert_eq!(sent["reasoning_effort"], "none");
+
+    let (rewrite_endpoint, rewrite_seen) = engine("200 OK", "application/json", r#"{"choices":[{"message":{"content":"Polished."},"finish_reason":"stop"}]}"#);
+    address::save(rewrite_endpoint.as_str().trim_end_matches("/chat/completions")).unwrap();
+    let rewritten = host.ok("translator.rewrite", json!({ "text": "hey", "task": "polish" }));
+    assert_eq!(rewritten, json!({ "text": "Polished.", "engine": "custom" }));
+    let wire = rewrite_seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    let sent: Value = serde_json::from_str(&wire[wire.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+    assert_eq!(sent["model"], "qwen3.5:4b");
+    assert_eq!(sent["reasoning_effort"], "none");
+
+    let (ask_endpoint, ask_seen) = engine("200 OK", "application/json", r#"{"choices":[{"message":{"content":"4"},"finish_reason":"stop"}]}"#);
+    address::save(ask_endpoint.as_str().trim_end_matches("/chat/completions")).unwrap();
+    let answered = host.ok("translator.ask", json!({ "messages": [{ "role": "user", "text": "2+2" }] }));
+    assert_eq!(answered, json!({ "text": "4", "engine": "custom", "local": true }));
+    let wire = ask_seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    let sent: Value = serde_json::from_str(&wire[wire.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+    assert_eq!(sent["model"], "qwen3.5:4b");
+    assert_eq!(sent["reasoning_effort"], "none");
+}
+
+#[test]
+fn host_ask_status_uses_saved_non_deepseek_provider_without_deepseek_key() {
+    let _scope = HostTestScope::new(Some(json!({
+        "provider": "siliconflow",
+        "models": { "siliconflow": "Qwen/Qwen3-8B" },
+        "imageModels": ["siliconflow:Qwen/Qwen3-8B"]
+    })));
+    save_translation_secret(SECRET.into(), Some("siliconflow".into())).unwrap();
+    let mut host = Host::start();
+    assert_eq!(
+        host.ok("translator.askStatus", json!({})),
+        json!({ "engine": "siliconflow", "ready": true, "local": false, "images": true })
+    );
+    assert_eq!(
+        host.ok("translator.askStatus", json!({ "provider": "deepseek" })),
+        json!({ "engine": "deepseek", "ready": false, "local": false, "images": false })
+    );
 }

@@ -1,7 +1,7 @@
 import { invoke, type Channel } from "@tauri-apps/api/core";
 import { emit, listen, type EventCallback, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { IslandCornerShape, IslandMonitor, TuckStyle } from "../../lib/settings/types";
+import type { HoverHapticStrength, IslandCornerShape, IslandMonitor, TuckStyle } from "../../lib/settings/types";
 import type { IslandPosition } from "./storage";
 import type { IslandMode, NativeGlassState } from "./types";
 import { ISLAND_GLASS_STATUS_EVENT, ISLAND_GLASS_STATUS_REQUEST_EVENT, type GlassFallbackReason, type IslandGlassStatus } from "./glassStatus";
@@ -16,6 +16,18 @@ export function listenIslandTopAttachment(
   handler: (attached: boolean) => void,
 ): Promise<UnlistenFn> {
   return listen<boolean>(TOP_ATTACHMENT_CHANGED_EVENT, ({ payload }) => handler(payload));
+}
+
+export const TOP_TUCK_CLIPPED_CHANGED_EVENT = "island-top-tuck-clipped-changed";
+
+export function getIslandTopTuckClipped(): Promise<boolean> {
+  return invoke<boolean>("get_island_top_tuck_clipped");
+}
+
+export function listenIslandTopTuckClipped(
+  handler: (clipped: boolean) => void,
+): Promise<UnlistenFn> {
+  return listen<boolean>(TOP_TUCK_CLIPPED_CHANGED_EVENT, ({ payload }) => handler(payload));
 }
 
 export type IslandNotch = { width: number; height: number; simulated?: boolean };
@@ -155,6 +167,9 @@ export type IslandInteraction = {
   previewHeight?: number;
   notchRingExtra?: number;
   glassHidden?: boolean;
+  motionSpeed?: number;
+  hoverHaptic?: boolean;
+  hoverHapticStrength?: HoverHapticStrength;
 };
 
 export function setIslandLayout(layout: IslandLayout) {
@@ -240,7 +255,7 @@ export function listenForegroundFullscreen(handler: (state: ForegroundFullscreen
 
 export const FOREGROUND_APP_CHANGED_EVENT = "foreground-app-changed";
 
-export type ForegroundApp = { process: string; name: string; onIslandMonitor: boolean };
+export type ForegroundApp = { process: string; name: string; onIslandMonitor: boolean; maximized: boolean; isBrowser: boolean };
 
 export function getForegroundApp() {
   return invoke<ForegroundApp | null>("get_foreground_app");
@@ -360,6 +375,10 @@ export type IslandMenuAction = { action: "toggle" | "arrange" | "resize" | "comm
 
 export function openIslandMenu(rows: { id: string; name: string; shown: boolean; command?: boolean }[], bounds: { left: number; top: number; width: number; height: number }) {
   return invoke("island_menu_open", { rows, bounds });
+}
+
+export function closeIslandMenu() {
+  return invoke<void>("island_menu_close");
 }
 
 export function setTrayMenuCommands(commands: { id: string; name: string }[]) {

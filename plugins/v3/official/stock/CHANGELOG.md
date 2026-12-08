@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.4.0
+
+- 支持添加到首页组件（`island.widget/v1`）：可在岛上自定义面板（「Fuyu」页面）与「设置 → 岛屿布局 → 展开的面板」中添加自选股小组件，支持 1×1（首只现价与涨跌幅）、2×1（首只行情 + 侧栏速览或分时曲线）、4×1（首只分时 + 多只行情卡）和 2×2（自选列表与涨跌统计）及自由缩放排版，遵循红涨绿跌 / 绿涨红跌与中英文切换，点击可打开自选股页。
+
+- Added home panel widget support (`island.widget/v1`): Stocks can now be added to the island's custom panel ("Fuyu" page) and Settings → Island layout → Expanded panel in 1×1, 2×1, 4×1 and 2×2 sizes with adaptive free-resize layouts, intraday sparklines, color-scheme and bilingual support, and click-to-open navigation.
+
 ## 1.3.1
 
 - 界面语言改跟浮屿的 设置 → 通用 → 界面语言 走，不再跟系统语言；在设置里切换后，已打开的页面不用重启就跟着变。浮屿 0.3.14 以前的版本照旧按系统语言显示。

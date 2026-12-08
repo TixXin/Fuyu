@@ -158,6 +158,24 @@ export type ScreenshotText = {
     stop: string;
     cancel: string;
     saved: (time: string) => string;
+    copyFile: string;
+    copied: string;
+    preview: string;
+    previewTitle: string;
+    play: string;
+    startPoint: string;
+    endPoint: string;
+    setStart: string;
+    setEnd: string;
+    clipDuration: (duration: string) => string;
+    saveMp4: string;
+    exportGif: string;
+    exporting: string;
+    exportedReused: string;
+    exportedTrimmed: (format: string) => string;
+    discard: string;
+    discarded: string;
+    loadingPreview: string;
     reveal: string;
     shelve: string;
     shelved: string;
@@ -243,7 +261,7 @@ export const zhCN: ScreenshotText = {
     labels: { idle: "原位翻译（只发识别出的文字）", busy: "正在翻译…", shown: "显示原图对照", original: "显示译文" },
     translating: "正在识别文字并翻译…",
     nothing: "选区里没认出文字",
-    notConfigured: "快捷翻译还没配好服务，先去「设置 → 翻译」",
+    notConfigured: "还没配好 AI 服务，先去「设置 → AI 服务」",
   },
   beautify: {
     button: "美化（加背景、边距、圆角和阴影）",
@@ -261,7 +279,7 @@ export const zhCN: ScreenshotText = {
   textCopied: (line) => `已复制识别的文字：${line}`,
   textCopiedWeakEnglish: "已复制。英文可能认错：Windows 没装英语的文字识别，解决办法在设置的「截图」里",
   noText: "截图里没有识别到文字",
-  translateOff: "快捷翻译已关闭，打开后才能翻译截图",
+  translateOff: "AI 服务当前不可用，暂时无法翻译截图",
   shelfOff: "文件中转已关闭",
   longShot: "长截图（自动往下滚动拼接，也可以自己滚）",
   recordArea: "录屏（3 秒后开始录这个区域，标注不会录进去）",
@@ -355,11 +373,11 @@ export const zhCN: ScreenshotText = {
     consentBody: "这个模型标了「能看图」，选区截图（连同标注）会发到它的服务器上。同一个服务只问这一次。",
     consentAllow: "发送截图",
     consentTextOnly: "只发文字",
-    nothing: "截图里没认出文字，翻译设置里的模型又没标「能看图」，所以什么都没发。换一个能看图的模型并勾上「这个模型能看图」就能直接问图。",
+    nothing: "截图里没认出文字，「AI 服务」里的模型又没标「能看图」，所以什么都没发。换一个能看图的模型并勾上「这个模型能看图」就能直接问图。",
     unreadable: "没能识别截图里的文字",
-    notConfigured: "还没配置模型，先在翻译设置里选服务、填密钥。",
-    aiOff: "翻译插件关着，打开后才能问。",
-    openSettings: "去翻译设置",
+    notConfigured: "还没配置模型，先在「设置 → AI 服务」里选服务、填密钥。",
+    aiOff: "AI 服务当前不可用。",
+    openSettings: "去 AI 服务设置",
     sentImage: "会附上选区截图",
     sentText: (count) => `会附上本机识别出的 ${count} 字`,
     placeholder: "问点什么，回车发送；不填就问「这是什么」",
@@ -407,6 +425,24 @@ export const zhCN: ScreenshotText = {
     stop: "停止并保存（Ctrl+Shift+6）",
     cancel: "取消",
     saved: (time) => `录屏已保存 · ${time}`,
+    copyFile: "复制文件",
+    copied: "已复制到剪贴板",
+    preview: "预览与剪切",
+    previewTitle: "录屏预览",
+    play: "播放",
+    startPoint: "起点",
+    endPoint: "终点",
+    setStart: "设为起点",
+    setEnd: "设为终点",
+    clipDuration: (duration) => `已选 ${duration}`,
+    saveMp4: "另存 MP4",
+    exportGif: "导出 GIF",
+    exporting: "正在导出…",
+    exportedReused: "已直接另存（未重编）",
+    exportedTrimmed: (format) => `已导出 ${format}`,
+    discard: "放弃并清理",
+    discarded: "已放弃并清理缓存",
+    loadingPreview: "正在加载预览…",
     reveal: "在文件夹中显示",
     shelve: "放进文件中转",
     shelved: "已放进文件中转",
@@ -492,7 +528,7 @@ export const en: ScreenshotText = {
     labels: { idle: "Translate in place (sends only the recognised text)", busy: "Translating…", shown: "Show the original", original: "Show the translation" },
     translating: "Reading the text and translating…",
     nothing: "No text found in the selection",
-    notConfigured: "Quick translation has no service set up yet; see Settings → Translation",
+    notConfigured: "No AI service is set up yet; see Settings → AI services",
   },
   beautify: {
     button: "Beautify (background, padding, corners and shadow)",
@@ -510,7 +546,7 @@ export const en: ScreenshotText = {
   textCopied: (line) => `Copied the text: ${line}`,
   textCopiedWeakEnglish: "Copied. English may be misread: Windows has no English text recognition. See Settings, Screenshot.",
   noText: "No text found in the screenshot",
-  translateOff: "Quick translation is off. Turn it on to translate screenshots.",
+  translateOff: "AI services is unavailable, so screenshots can't be translated right now",
   shelfOff: "The file shelf is off",
   longShot: "Long screenshot (scrolls and stitches; you can scroll yourself too)",
   recordArea: "Record this area (starts in 3 seconds; marks are not recorded)",
@@ -604,11 +640,11 @@ export const en: ScreenshotText = {
     consentBody: "This model is marked as able to see pictures, so the selected area (with your marks) goes to its servers. You are asked once per service.",
     consentAllow: "Send screenshot",
     consentTextOnly: "Text only",
-    nothing: "No text was found in the screenshot and the model in Translation settings is not marked as able to see pictures, so nothing was sent. Pick a model that can see pictures and turn on \"This model can see pictures\" to ask about the picture itself.",
+    nothing: "No text was found in the screenshot and the model in AI services is not marked as able to see pictures, so nothing was sent. Pick a model that can see pictures and turn on \"This model can see pictures\" to ask about the picture itself.",
     unreadable: "Could not read the text in the screenshot",
-    notConfigured: "No model is set up yet. Pick a service and enter its key in Translation settings.",
-    aiOff: "The translation plugin is off. Turn it on to ask.",
-    openSettings: "Translation settings",
+    notConfigured: "No model is set up yet. Pick a service and enter its key in Settings → AI services.",
+    aiOff: "AI services is unavailable.",
+    openSettings: "Open AI services",
     sentImage: "The selected area goes with your question",
     sentText: (count) => (count === 1 ? "1 character read on this computer goes with your question" : `${count} characters read on this computer go with your question`),
     placeholder: "Ask something and press Enter; leave it empty to ask what this is",
@@ -656,6 +692,24 @@ export const en: ScreenshotText = {
     stop: "Stop and save (Ctrl+Shift+6)",
     cancel: "Cancel",
     saved: (time) => `Recording saved · ${time}`,
+    copyFile: "Copy file",
+    copied: "Copied to clipboard",
+    preview: "Preview & trim",
+    previewTitle: "Recording preview",
+    play: "Play",
+    startPoint: "Start",
+    endPoint: "End",
+    setStart: "Set start",
+    setEnd: "Set end",
+    clipDuration: (duration) => `Selected ${duration}`,
+    saveMp4: "Save MP4",
+    exportGif: "Export GIF",
+    exporting: "Exporting…",
+    exportedReused: "Saved without re-encoding",
+    exportedTrimmed: (format) => `Exported ${format}`,
+    discard: "Discard & clean",
+    discarded: "Discarded and cleaned",
+    loadingPreview: "Loading preview…",
     reveal: "Show in folder",
     shelve: "Put on the file shelf",
     shelved: "Put on the file shelf",

@@ -1,0 +1,76 @@
+declare const process: {
+  readonly platform: string;
+  readonly env: Record<string, string | undefined>;
+};
+
+declare module "node:child_process" {
+  export interface SpawnOptions {
+    detached?: boolean;
+    stdio?: "ignore" | "inherit" | "pipe" | Array<"ignore" | "inherit" | "pipe">;
+    windowsHide?: boolean;
+  }
+  export interface Readable {
+    setEncoding(encoding: "utf8"): void;
+    on(event: "data", listener: (chunk: string) => void): this;
+    destroy(): void;
+  }
+  export interface ChildProcess {
+    readonly stdout: Readable | null;
+    readonly stderr: Readable | null;
+    on(event: "error", listener: (error: Error & { code?: string }) => void): this;
+    on(event: "close", listener: (code: number | null) => void): this;
+    kill(): boolean;
+    unref(): void;
+  }
+  export function spawn(command: string, args: readonly string[], options?: SpawnOptions): ChildProcess;
+}
+
+declare module "node:fs" {
+  export interface Dirent {
+    readonly name: string;
+    isDirectory(): boolean;
+    isSymbolicLink(): boolean;
+  }
+  export interface Stats {
+    readonly size: number;
+    readonly mtimeMs: number;
+    isDirectory(): boolean;
+  }
+  export interface FSWatcher {
+    close(): void;
+    unref?(): void;
+    on(event: "error", listener: () => void): this;
+  }
+  export function existsSync(path: string): boolean;
+  export function mkdirSync(path: string, options?: { recursive?: boolean }): string | undefined;
+  export function readFileSync(path: string, encoding: "utf8"): string;
+  export function writeFileSync(path: string, data: string, encoding?: "utf8"): void;
+  export function readdirSync(path: string): string[];
+  export function readdirSync(path: string, options: { withFileTypes: true }): Dirent[];
+  export function statSync(path: string): Stats;
+  export function renameSync(oldPath: string, newPath: string): void;
+  export function cpSync(src: string, dest: string, options?: { recursive?: boolean; force?: boolean; errorOnExist?: boolean }): void;
+  export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
+  export function watch(filename: string, listener?: (eventType: string, filename: string | null) => void): FSWatcher;
+}
+
+declare module "node:path" {
+  export const sep: string;
+  export function basename(path: string): string;
+  export function dirname(path: string): string;
+  export function extname(path: string): string;
+  export function join(...paths: string[]): string;
+  export function parse(path: string): { root: string; dir: string; base: string; ext: string; name: string };
+  export function relative(from: string, to: string): string;
+  export function resolve(...paths: string[]): string;
+}
+
+declare module "fuyu-plugin/ui" {
+  export * from "@fuyu/plugin-base/client/ui";
+}
+
+declare module "cordis" {
+  interface Context {
+    readonly dataDir: string;
+  }
+}

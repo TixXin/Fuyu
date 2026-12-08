@@ -34,6 +34,7 @@ import { useResolvedTheme } from "../../lib/theme/useResolvedTheme";
 import { surfaceThemeColors } from "../../lib/theme/themeMode";
 import { islandMotionVariables } from "../../lib/theme/islandMotion";
 import { useReducedMotion } from "../../lib/theme/useReducedMotion";
+import { useIslandActivity } from "./useIslandActivity";
 import { useIslandGlass } from "./useIslandGlass";
 import { useIslandGlassStatus } from "./useIslandGlassStatus";
 import { useAccentColor } from "../../lib/theme/useAccentColor";
@@ -93,7 +94,9 @@ export function IslandApp() {
   useMigrateLegacySwitches(storedSettings);
   const settings = useResolvedTheme(useSettingsWithBuiltinSwitches(storedSettings));
   useTrayMark(settings.jellyfishStyle);
-  const game = useGameMode(settings, { mode, isTucked, collapseIsland, tuckIsland, revealIsland });
+  const { lines: contributedLines, alerts, popups, style, settled, preview: contributedPreview, reveal: contributedReveal, status: contributedStatus, summaryGrow, glow: contributedGlow, notices } = useIslandContributed();
+  const onTaskbar = useIslandOnTaskbar();
+  const game = useGameMode(settings, { mode, isTucked, previewActive: !isTucked && contributedPreview !== null, onTaskbar: onTaskbar.placed, collapseIsland, tuckIsland, revealIsland });
   const director = useMemo(
     () => ({ openIslandPage, collapseIsland, tuckIsland, revealIsland }),
     [openIslandPage, collapseIsland, tuckIsland, revealIsland],
@@ -125,9 +128,7 @@ export function IslandApp() {
   const notchModes = useNotchTextModes();
   const notchText = notch !== null && settings.showCollapsedText && anyNotchText(notchModes);
   const notchRow = useNotchTextRow();
-  const { lines: contributedLines, alerts, popups, style, settled, preview: contributedPreview, reveal: contributedReveal, status: contributedStatus, summaryGrow, glow: contributedGlow, notices } = useIslandContributed();
   const grow = mode === "collapsed" && !isTucked && notch === null && side === null ? summaryGrow : null;
-  const onTaskbar = useIslandOnTaskbar();
   const barCap = useCollapsedBarCap(settings.collapsedScale, settings.collapsedWidthExtra, onTaskbar.docked);
   const textWidth = useCollapsedWidth({
     barText,
@@ -211,7 +212,7 @@ export function IslandApp() {
   const stageStyle = useMemo(
     () => ({
       ...getIslandStageStyle(look, mode, collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth, accent, devicePixelRatio),
-      ...islandMotionVariables(settings.islandMotion, mode === "collapsed" ? "close" : "open", reducedMotion, settings.islandBounce),
+      ...islandMotionVariables(settings.islandMotion, mode === "collapsed" ? "close" : "open", reducedMotion, settings.islandBounce, settings.islandMotionSpeed),
       ...(collapsedIslandHeight !== COLLAPSED_ISLAND_HEIGHT ? { "--collapsed-island-height": `${collapsedIslandHeight}px` } : {}),
       ...(ringExtra > 0 ? { "--island-notch-ring-extra": `${ringExtra}px` } : {}),
       ...(islandOpacity < 1 ? { "--island-opacity": String(islandOpacity) } : {}),
@@ -219,7 +220,7 @@ export function IslandApp() {
       ...style.vars,
       ...glassStyle,
     }),
-    [collapsedIslandWidth, collapsedIslandHeight, ringExtra, expandedIslandHeight, expandedIslandWidth, mode, look, accent, devicePixelRatio, settings.islandMotion, settings.islandBounce, reducedMotion, islandOpacity, style.vars, glassStyle],
+    [collapsedIslandWidth, collapsedIslandHeight, ringExtra, expandedIslandHeight, expandedIslandWidth, mode, look, accent, devicePixelRatio, settings.islandMotion, settings.islandBounce, settings.islandMotionSpeed, reducedMotion, islandOpacity, style.vars, glassStyle],
   );
 
   const hoverPreview = useIslandPreviewControl({
@@ -227,6 +228,7 @@ export function IslandApp() {
     isTucked: isTucked || navigation.isPeeking, homePage, collapsedIslandWidth,
     collapsedIslandHeight, expandedIslandWidth, onExpand: () => openEnabledPage(homePage),
   });
+  const islandActivity = useIslandActivity({ powerMode: settings.powerMode, mode, previewOpen: hoverPreview.previewOpen, isTucked, isPeeking: navigation.isPeeking });
   const {
     isPositionDetached,
     nativeGlassState,
@@ -297,7 +299,6 @@ export function IslandApp() {
   });
   usePageSwipe({ enabled: settings.pageSwipe && mode === "expanded" && !hasOpenPopup && !panelEditing, features, page, onPageChange: setPage });
 
-
   useSettleIslandContributions();
 
   const pageSwitch = useMemo(
@@ -313,9 +314,9 @@ export function IslandApp() {
     hoverGrow: settings.islandHover,
     hoverBounce: settings.islandBounce,
     glass: { ...glass, nativeState: nativeGlassState },
-    isTucked,
-    isDimmed,
+    isTucked, isDimmed,
     tuckStyle: settings.tuckStyle,
+    tuckLipHeight: settings.tuckLipHeight,
     tuckLipWidth: settings.tuckLipWidth,
     tuckHint: settings,
     isDetached: isPositionDetached || islandMarginY(settings, autoForm) > 0,
@@ -363,6 +364,7 @@ export function IslandApp() {
     notice: islandNotice,
     collapsedSlots,
     pageSwitch,
+    onPointerHoverChange: islandActivity.onPointerHoverChange,
     pageArrows: settings.pageArrows && !hasOpenPopup && !panelEditing && side === null ? <IslandPageArrows features={features} page={page} onPageChange={setPage} /> : null,
     resize: <IslandResize model={resizeModel} expanded={mode === "expanded"} enabled={!popup && !isTucked && side === null && !taskbarParts.panelled} barEdges={settings.collapsedEdgeResize} barBadge={settings.collapsedResizeBadge} size={pageSize} extra={settings[resizeModel.barKey]} barWidth={notch ? (wing) => notchBarWidth(notch, settings.collapsedScale, wing) : undefined} />,
   };

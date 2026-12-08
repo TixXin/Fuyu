@@ -1,27 +1,50 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { aiV1, type AiStatus } from "@fuyu/plugin-services";
 import { windowServices } from "../plugin-kernel/services";
-import { failureOf, messagesFor, questionOf, type AskFailure, type AskTurn } from "./conversation.ts";
+import {
+  enqueueQuestion,
+  failureOf,
+  messagesFor,
+  questionOf,
+  removeQueuedQuestion,
+  shiftQueuedQuestion,
+  truncateForEdit,
+  updateQueuedQuestion,
+  type AskFailure,
+  type AskTurn,
+  type QueuedQuestion,
+} from "./conversation.ts";
 
 const ai = windowServices.get(aiV1);
 
 export type AskReadiness = AiStatus | { failure: AskFailure } | null;
+export type AskSubmitResult = "sent" | "queued" | "full" | null;
 
 export function useAskConversation(active: boolean) {
   const [turns, setTurns] = useState<AskTurn[]>([]);
+  const [queue, setQueue] = useState<QueuedQuestion[]>([]);
   const [trimmed, setTrimmed] = useState(false);
   const [readiness, setReadiness] = useState<AskReadiness>(null);
   const latest = useRef<AskTurn[]>([]);
+  const queueRef = useRef<QueuedQuestion[]>([]);
   const request = useRef(0);
+  const queueSeq = useRef(0);
 
-  useEffect(() => {
-    latest.current = turns;
-  }, [turns]);
+  const commitTurns = useCallback((next: AskTurn[]) => {
+    latest.current = next;
+    setTurns(next);
+  }, []);
+
+  const commitQueue = useCallback((next: QueuedQuestion[]) => {
+    queueRef.current = next;
+    setQueue(next);
+  }, []);
 
   const update = useCallback((id: number, change: (turn: AskTurn) => AskTurn) => {
     if (id !== request.current) return;
-    setTurns((list) => list.map((turn) => (turn.id === id ? change(turn) : turn)));
-  }, []);
+    const next = latest.current.map((turn) => (turn.id === id ? change(turn) : turn));
+    commitTurns(next);
+  }, [commitTurns]);
 
   const check = useCallback(() => {
     const asked = request.current;
@@ -33,40 +56,82 @@ export function useAskConversation(active: boolean) {
 
   const reset = useCallback(() => {
     request.current += 1;
-    latest.current = [];
-    setTurns([]);
+    commitTurns([]);
+    commitQueue([]);
     setTrimmed(false);
     setReadiness(null);
-  }, []);
+  }, [commitQueue, commitTurns]);
 
   useEffect(() => {
     if (active) check();
     else reset();
   }, [active, check, reset]);
 
-  const ask = useCallback((text: string): boolean => {
-    const question = questionOf(text);
-    if (!question || latest.current.some((turn) => turn.state === "asking")) return false;
+  const startAsk = useCallback((question: string, baseTurns: readonly AskTurn[]) => {
     const id = ++request.current;
-    const { messages, trimmed: cut } = messagesFor(latest.current, question);
-    const next: AskTurn[] = [...latest.current.filter((turn) => turn.state !== "failed"), { id, question, answer: "", state: "asking", failure: null }];
-    latest.current = next;
-    setTurns(next);
+    const { messages, trimmed: cut } = messagesFor(baseTurns, question);
+    const next: AskTurn[] = [...baseTurns.filter((turn) => turn.state !== "failed"), { id, question, answer: "", state: "asking", failure: null }];
+    commitTurns(next);
     setTrimmed(cut);
     ai.ask({ messages }, { onProgress: ({ piece }) => update(id, (turn) => ({ ...turn, answer: turn.answer + piece })) }).then(
       (answer) => {
-        update(id, (turn) => ({ ...turn, answer: answer.text, state: "done" }));
-        if (id === request.current) setReadiness((current) => ({ engine: answer.engine, ready: true, local: answer.local, images: current !== null && "images" in current && current.images }));
+        if (id !== request.current) return;
+        const finished = latest.current.map((turn) => (turn.id === id ? { ...turn, answer: answer.text, state: "done" as const } : turn));
+        commitTurns(finished);
+        setReadiness((current) => ({ engine: answer.engine, ready: true, local: answer.local, images: current !== null && "images" in current && current.images }));
+        const { next: queued, rest } = shiftQueuedQuestion(queueRef.current);
+        if (queued) {
+          commitQueue(rest);
+          startAsk(queued.text, finished);
+        }
       },
       (error: unknown) => {
+        if (id !== request.current) return;
         const failure = failureOf(error);
         update(id, (turn) => ({ ...turn, state: "failed", failure }));
-        if (id === request.current && failure.kind !== "failed") setReadiness({ failure });
+        if (failure.kind !== "failed") setReadiness({ failure });
       },
     );
+  }, [commitQueue, commitTurns, update]);
+
+  const ask = useCallback((text: string): AskSubmitResult => {
+    const question = questionOf(text);
+    if (!question) return null;
+    if (latest.current.some((turn) => turn.state === "asking")) {
+      const { queue: nextQueue, added } = enqueueQuestion(queueRef.current, question, ++queueSeq.current);
+      if (!added) return "full";
+      commitQueue(nextQueue);
+      return "queued";
+    }
+    startAsk(question, latest.current);
+    return "sent";
+  }, [commitQueue, startAsk]);
+
+  const editTurn = useCallback((turnId: number, text: string): boolean => {
+    const question = questionOf(text);
+    if (!question || !latest.current.some((turn) => turn.id === turnId)) return false;
+    const base = truncateForEdit(latest.current, turnId);
+    startAsk(question, base);
     return true;
-  }, [update]);
+  }, [startAsk]);
+
+  const updateQueued = useCallback((id: number, text: string) => {
+    commitQueue(updateQueuedQuestion(queueRef.current, id, text));
+  }, [commitQueue]);
+
+  const removeQueued = useCallback((id: number) => {
+    commitQueue(removeQueuedQuestion(queueRef.current, id));
+  }, [commitQueue]);
+
+  const sendQueued = useCallback((id: number): boolean => {
+    if (latest.current.some((turn) => turn.state === "asking")) return false;
+    const item = queueRef.current.find((entry) => entry.id === id);
+    if (!item) return false;
+    commitQueue(removeQueuedQuestion(queueRef.current, id));
+    startAsk(item.text, latest.current);
+    return true;
+  }, [commitQueue, startAsk]);
 
   const busy = turns.some((turn) => turn.state === "asking");
-  return { turns, trimmed, readiness, busy, ask, reset, check };
+  return { turns, queue, trimmed, readiness, busy, ask, editTurn, updateQueued, removeQueued, sendQueued, reset, check };
 }

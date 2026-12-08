@@ -3,6 +3,7 @@ export type TranslatorText = {
   title: string;
   subtitle: string;
   settings: string;
+  serviceSettings: string;
   closeLabel: string;
   credentialHint: string;
   credentialHintMac: string;
@@ -32,6 +33,7 @@ export type TranslatorText = {
   modelImagesHint: string;
   reasoningEffort: string;
   reasoningEffortHint: string;
+  reasoningEffortFailed: (error: string) => string;
   reasoningEfforts: {
     default: string;
     none: string;
@@ -97,6 +99,28 @@ export type TranslatorText = {
   noSecretBodyMac: string;
   openSettings: string;
   retry: string;
+  customProfiles: {
+    title: string;
+    hint: string;
+    namePlaceholder: string;
+    saveCurrent: string;
+    saved: string;
+    duplicated: string;
+    copySuffix: string;
+    fallbackName: string;
+    active: string;
+    use: string;
+    duplicate: string;
+    remove: string;
+    toggleLabel: (name: string) => string;
+    empty: string;
+  };
+  providerSwitches: {
+    title: string;
+    hint: string;
+    toggleLabel: (name: string) => string;
+    keepOneHint: string;
+  };
 };
 
 export const zhCN: TranslatorText = {
@@ -104,10 +128,11 @@ export const zhCN: TranslatorText = {
   title: "快捷翻译",
   subtitle: "中英互译",
   settings: "翻译设置",
+  serviceSettings: "AI 服务设置",
   closeLabel: "关闭翻译窗口",
   credentialHint: "密钥只保存在本机 Windows 凭据管理器，每个服务分开保存",
   credentialHintMac: "密钥只保存在本机的钥匙串里，每个服务分开保存",
-  provider: "翻译服务",
+  provider: "服务商",
   providers: {
     deepseek: "DeepSeek",
     volcengine: "火山方舟",
@@ -132,7 +157,8 @@ export const zhCN: TranslatorText = {
   modelImages: "这个模型能看图",
   modelImagesHint: "勾上后，截图问 AI 会把截图本身发给它；不勾时只发本机识别出的文字。只对现在这个服务和模型生效，换了模型要重新勾",
   reasoningEffort: "思考深度",
-  reasoningEffortHint: "默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应",
+  reasoningEffortHint: "默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应。不认识这个参数的接口会报错。只对现在这个服务和模型生效，换了模型要重新选",
+  reasoningEffortFailed: (error) => `${error} 这次请求带了「思考深度」，接口不认识它时会报错：调回「默认（不发送）」再试。`,
   reasoningEfforts: {
     default: "默认（不发送）",
     none: "关闭",
@@ -140,7 +166,7 @@ export const zhCN: TranslatorText = {
     medium: "中",
     high: "高",
   },
-  aiTitle: "快问与划词",
+  aiTitle: "用到 AI 的功能",
   quickAsk: "岛上快问",
   quickAskHint: (shortcut) => `按 ${shortcut} 在岛上问 AI，用上面配置的模型，可以追问、存为待办或笔记；收起后对话清空。快捷键在「快捷键」页可以改`,
   textActions: "划词动作条",
@@ -176,7 +202,7 @@ export const zhCN: TranslatorText = {
   clearSource: "清空原文和译文",
   loading: "正在翻译…",
   emptyResult: "译文会显示在这里",
-  configureSecret: "配置翻译服务密钥",
+  configureSecret: "配置 AI 服务密钥",
   enterHint: "Enter 翻译 · Shift+Enter 换行",
   translate: "翻译",
   emptyClipboard: "剪贴板中没有可粘贴的文本。",
@@ -198,6 +224,28 @@ export const zhCN: TranslatorText = {
   noSecretBodyMac: "密钥保存在钥匙串里，只用来请求翻译。",
   openSettings: "去设置",
   retry: "重试",
+  customProfiles: {
+    title: "自定义端点配置",
+    hint: "保存多份中转站或本地接口配置，支持一键复制快速改模型名、单条启停与切换",
+    namePlaceholder: "配置名称（留空自动命名）",
+    saveCurrent: "保存当前",
+    saved: "配置已保存",
+    duplicated: "已复制配置并切换",
+    copySuffix: "副本",
+    fallbackName: "自定义配置",
+    active: "当前",
+    use: "使用",
+    duplicate: "复制",
+    remove: "删除",
+    toggleLabel: (name) => `启用配置 ${name}`,
+    empty: "在上方填写自定义接口地址或模型后，点击「保存当前」即可保存多份配置",
+  },
+  providerSwitches: {
+    title: "服务商快捷启停",
+    hint: "停用的服务商将从上方下拉列表中隐藏，已存模型和密钥不受影响",
+    toggleLabel: (name) => `启用服务商 ${name}`,
+    keepOneHint: "至少保留一家已启用的服务商",
+  },
 };
 
 export const en: TranslatorText = {
@@ -205,10 +253,11 @@ export const en: TranslatorText = {
   title: "Quick translation",
   subtitle: "Chinese / English",
   settings: "Translation settings",
+  serviceSettings: "AI services settings",
   closeLabel: "Close translation window",
   credentialHint: "Keys are stored only in Windows Credential Manager on this PC, one per service",
   credentialHintMac: "Keys are stored only in this Mac's keychain, one per service",
-  provider: "Service",
+  provider: "Provider",
   providers: {
     deepseek: "DeepSeek",
     volcengine: "Volcano Ark",
@@ -233,7 +282,8 @@ export const en: TranslatorText = {
   modelImages: "This model can see pictures",
   modelImagesHint: "When on, screenshot ask AI sends the screenshot itself to this model; when off, only the text read on this computer is sent. Applies to this service and model only; turn it on again after changing the model",
   reasoningEffort: "Reasoning effort",
-  reasoningEffortHint: "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster",
+  reasoningEffortHint: "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster. Services that don't know this parameter return an error. Applies only to this service and model; pick again after changing the model",
+  reasoningEffortFailed: (error) => `${error} This request carried Reasoning effort, which services that don't know it reject: set it back to Default (not sent) and try again.`,
   reasoningEfforts: {
     default: "Default (not sent)",
     none: "Off",
@@ -241,7 +291,7 @@ export const en: TranslatorText = {
     medium: "Medium",
     high: "High",
   },
-  aiTitle: "Quick ask and selection",
+  aiTitle: "Features that use AI",
   quickAsk: "Quick ask on the island",
   quickAskHint: (shortcut) => `Press ${shortcut} to ask AI on the island with the model above, follow up, or save the answer as a to-do or note; the chat is cleared when the island collapses. Change the shortcut on the Shortcuts page`,
   textActions: "Selection actions",
@@ -277,7 +327,7 @@ export const en: TranslatorText = {
   clearSource: "Clear source and translation",
   loading: "Translating…",
   emptyResult: "Your translation will appear here",
-  configureSecret: "Set up a translation service",
+  configureSecret: "Set up an AI service",
   enterHint: "Enter to translate · Shift+Enter for a new line",
   translate: "Translate",
   emptyClipboard: "The clipboard has no text to paste.",
@@ -299,4 +349,26 @@ export const en: TranslatorText = {
   noSecretBodyMac: "The key is kept in the keychain and only used for translation requests.",
   openSettings: "Open settings",
   retry: "Retry",
+  customProfiles: {
+    title: "Custom endpoint profiles",
+    hint: "Save multiple relay or local endpoint setups, duplicate with one click to tweak models, and toggle each profile on or off",
+    namePlaceholder: "Profile name (optional)",
+    saveCurrent: "Save current",
+    saved: "Profile saved",
+    duplicated: "Profile duplicated and applied",
+    copySuffix: "Copy",
+    fallbackName: "Custom profile",
+    active: "Active",
+    use: "Use",
+    duplicate: "Duplicate",
+    remove: "Delete",
+    toggleLabel: (name) => `Enable profile ${name}`,
+    empty: "Fill in a custom base URL or model above, then click Save current to store multiple profiles",
+  },
+  providerSwitches: {
+    title: "Provider quick toggles",
+    hint: "Disabled providers are hidden from the selector above while keeping their saved models and API keys",
+    toggleLabel: (name) => `Enable provider ${name}`,
+    keepOneHint: "Keep at least one provider enabled",
+  },
 };

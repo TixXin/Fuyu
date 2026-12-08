@@ -34,6 +34,8 @@ function handlers(world: World): Record<string, (args: Args) => unknown> {
     get_island_top_attachment: () => true,
     get_foreground_fullscreen: () => ({ active: false, onIslandMonitor: false }),
     get_device_use: () => ({ camera: [], microphone: [] }),
+    get_peripheral_batteries: () => [],
+    get_bluetooth_battery_access: () => "granted",
     migrate_todos: () => ({ revision: world.todosRevision, data: world.todos, notice: null }),
     get_todos_state: () => ({ revision: world.todosRevision, data: world.todos, notice: null }),
     apply_todos_change: (args) => applyTodos(world, args.change as TodosChange),
@@ -63,6 +65,8 @@ function handlers(world: World): Record<string, (args: Args) => unknown> {
     get_codex_usage: () => world.codexUsage,
     get_builtin_plugins: () => world.builtins,
     agent_approval_pending: () => world.approvals,
+    get_local_api_asks: () => [],
+    screenshot_delay_status: () => ({ active: false, remaining: 0, total: 0 }),
     agent_approval_decide: (args) => {
       world.approvals = world.approvals.filter((request) => request.id !== args.id);
       void emit("agent-approval-closed", { id: args.id, reason: "decided" });
@@ -94,6 +98,7 @@ function handlers(world: World): Record<string, (args: Args) => unknown> {
       return { fit: "fill", color: "#1a2940", monitors: [{ x: -left * dpr, y: 0, width: width * dpr, height: window.innerHeight * dpr, image: world.wallpaper }] };
     },
     voice_input_state: () => ({ phase: "idle" }),
+    get_system_stats: () => ({ cpu: 18, memory: { used: 12_800_000_000, total: 32_000_000_000 }, network: { down: 120_000, up: 18_000 }, battery: null }),
     island_is_foreground: () => true,
     release_island_hover_focus: () => true,
   };

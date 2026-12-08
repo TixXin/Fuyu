@@ -12,7 +12,14 @@ export type SettingsShortcutsText = {
   finderPress: string;
   finderFree: (shortcut: string) => string;
   finderUsed: (shortcut: string, owner: string, page: string) => string;
+  finderConflict: (shortcut: string, owners: string) => string;
   finderOpen: string;
+  conflictsTitle: string;
+  conflictsHint: string;
+  conflictUsedBy: (owners: string) => string;
+  conflictSeparator: string;
+  duplicate: (shortcut: string, owner: string) => string;
+  duplicateFixed: (shortcut: string, owner: string) => string;
   approvalTitle: string;
   approvalHint: string;
   islandTitle: string;
@@ -74,7 +81,14 @@ export const zhCN: SettingsShortcutsText = {
   finderPress: "请按组合键…",
   finderFree: (shortcut) => `浮屿没有用到 ${shortcut}，可以拿来设置。`,
   finderUsed: (shortcut, owner, page) => `${shortcut} 已用于「${owner}」（${page}）。`,
+  finderConflict: (shortcut, owners) => `${shortcut} 存在冲突，同时用于：${owners}。`,
   finderOpen: "前往",
+  conflictsTitle: "快捷键冲突",
+  conflictsHint: "同一组合键被多处使用，按下去时只有一处生效，建议改掉其中一项。",
+  conflictUsedBy: (owners) => `同时用于：${owners}`,
+  conflictSeparator: "、",
+  duplicate: (shortcut, owner) => `${shortcut} 与「${owner}」冲突，请换一个组合键。`,
+  duplicateFixed: (shortcut, owner) => `${shortcut} 与「${owner}」冲突，卡片显示时会失效，请先修改「${owner}」的快捷键。`,
   approvalTitle: "AI Agent 审批卡片",
   approvalHint: "只在审批卡片显示时占用，卡片关闭就释放，不能修改。",
   islandTitle: "岛上操作",
@@ -139,7 +153,14 @@ export const en: SettingsShortcutsText = {
   finderPress: "Press keys…",
   finderFree: (shortcut) => `Fuyu does not use ${shortcut}; it is free to set.`,
   finderUsed: (shortcut, owner, page) => `${shortcut} is used by "${owner}" (${page}).`,
+  finderConflict: (shortcut, owners) => `${shortcut} has a conflict; it is used by: ${owners}.`,
   finderOpen: "Open",
+  conflictsTitle: "Shortcut conflicts",
+  conflictsHint: "The same key combination is used in more than one place, so only one can work at a time. Change one of them.",
+  conflictUsedBy: (owners) => `Used by: ${owners}`,
+  conflictSeparator: ", ",
+  duplicate: (shortcut, owner) => `${shortcut} conflicts with "${owner}". Choose another combination.`,
+  duplicateFixed: (shortcut, owner) => `${shortcut} conflicts with "${owner}" and will not trigger while a card shows. Change the shortcut in "${owner}".`,
   approvalTitle: "Agent approval card",
   approvalHint: "Held only while an approval card shows and released when it closes; they can't be changed.",
   islandTitle: "On the island",

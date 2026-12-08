@@ -1,7 +1,8 @@
 import { Headphones, Keyboard, Mouse, Speaker, Touchpad, type LucideIcon } from "lucide-react";
+import { DEFAULT_PERIPHERAL_LOW_BATTERY_THRESHOLD } from "../../lib/settings/peripheralBatterySettings.ts";
 import type { BatteryDeviceKind, PeripheralBattery } from "./api";
 
-export const LOW_PERIPHERAL_BATTERY = 20;
+export const LOW_PERIPHERAL_BATTERY = DEFAULT_PERIPHERAL_LOW_BATTERY_THRESHOLD;
 
 const ICONS: Record<BatteryDeviceKind, LucideIcon> = {
   headphones: Headphones,
@@ -23,6 +24,6 @@ export function lowestBattery(list: readonly PeripheralBattery[]): PeripheralBat
   return lowest;
 }
 
-export function isLowBattery(level: number) {
-  return level <= LOW_PERIPHERAL_BATTERY;
+export function isLowBattery(level: number, threshold = LOW_PERIPHERAL_BATTERY) {
+  return level <= threshold;
 }

@@ -3,6 +3,7 @@ import type { CalendarSettingValues } from "./calendarSettings";
 import type { GameModeApp } from "./gameModeApps";
 import type { GlassSettingValues } from "./glassSettings";
 import type { HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSettingValues, HoverPreviewSource } from "./hoverPreviewSettings";
+import type { PeripheralBatterySettingValues } from "./peripheralBatterySettings";
 import type { NotchRimSettingValues } from "./notchRimSettings";
 import type { NotchRingSettingValues } from "./notchRingSettings";
 import type { LyricsIntro, LyricsIslandPriority, LyricsKaraokeColor, LyricsKaraokeFallback, LyricsKaraokeFill, TaskbarLyricsContent, TaskbarLyricsIdle } from "./lyricsSettings";
@@ -37,16 +38,19 @@ export type TuckHintColor = "contrast" | "island" | "custom";
 export type MessageNotice = "line" | "banner" | "panel";
 export type IslandMotion = "unified" | "pop" | "lively" | "spring" | "snappy" | "soft" | "unfold" | "grow" | "smooth" | "fast" | "bouncy" | "none";
 export type IslandHover = "bounce" | "near" | "subtle" | "bold" | "drop" | "touch" | "none";
+export type HoverHapticStrength = "light" | "medium" | "strong";
 export type IslandBounce = "subtle" | "regular" | "bouncy";
 export type PageSwitchEffect = "carousel" | "fade" | "ripple" | "wipe" | "sheen" | "pixel" | "none";
 export type PageSwitchIndicator = "stretch" | "slide" | "jump";
 export type PageSwitchSpeed = "fast" | "normal" | "slow";
 export type WidgetEntrance = "shuffle" | "fade" | "spread" | "curtain" | "wave" | "ripple" | "skeleton" | "trace" | "glow" | "drop" | "bubble" | "focus" | "flip";
 export type ShelfDoubleClick = "open" | "reveal";
+export type PowerMode = "normal" | "smart" | "saver";
 
 export type IslandSettings = CalendarSettingValues &
   GlassSettingValues &
   HoverPreviewSettingValues &
+  PeripheralBatterySettingValues &
   NotchRimSettingValues &
   NotchRingSettingValues &
   AgentSettingValues & {
@@ -73,6 +77,7 @@ export type IslandSettings = CalendarSettingValues &
   islandMotion: IslandMotion;
   islandHover: IslandHover;
   islandBounce: IslandBounce;
+  islandMotionSpeed: number;
   widgetEntrance: WidgetEntrance;
   widgetDataMotion: boolean;
   themeMode: ThemeMode;
@@ -127,6 +132,8 @@ export type IslandSettings = CalendarSettingValues &
   clickCollapseOnLeave: boolean;
   hoverExpandDelayMs: number;
   hoverCollapseDelayMs: number;
+  hoverHaptic: boolean;
+  hoverHapticStrength: HoverHapticStrength;
   hoverSwitchPage: boolean;
   hoverSwitchDelayMs: number;
   wheelSwitchPage: boolean;
@@ -174,6 +181,7 @@ export type IslandSettings = CalendarSettingValues &
   lyricsOnline: boolean;
   lyricsChinese: boolean;
   lyricsAppleMusic: boolean;
+  lyricsAdaptiveLead: boolean;
   lyricsOffsetMs: number;
   lyricsOnIsland: boolean;
   lyricsIslandPriority: LyricsIslandPriority;
@@ -198,7 +206,10 @@ export type IslandSettings = CalendarSettingValues &
   jellyfishNightDoze: boolean;
   gameDoNotDisturb: boolean;
   gameAutoTuck: boolean;
+  maximizedAutoTuck: boolean;
+  browserAutoTuck: boolean;
   gameModeApps: GameModeApp[];
+  powerMode: PowerMode;
   hoverTakesKeyboard: boolean;
   pageArrows: boolean;
   pageArrowKeys: boolean;

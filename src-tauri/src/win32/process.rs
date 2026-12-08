@@ -1,4 +1,4 @@
-use std::mem::size_of;
+use std::{collections::HashMap, mem::size_of};
 use windows::{
     core::PWSTR,
     Win32::{
@@ -131,6 +131,34 @@ pub(crate) fn pids_matching_name(needle: &str) -> Vec<u32> {
     pids
 }
 
+pub(crate) fn process_names_by_pid() -> HashMap<u32, String> {
+    let Some(snapshot) = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }
+        .ok()
+        .map(ProcessHandle)
+    else {
+        return HashMap::new();
+    };
+    let mut names = HashMap::new();
+    let mut entry = PROCESSENTRY32W {
+        dwSize: size_of::<PROCESSENTRY32W>() as u32,
+        ..Default::default()
+    };
+    let mut more = unsafe { Process32FirstW(snapshot.0, &mut entry) }.is_ok();
+    while more {
+        let length = entry
+            .szExeFile
+            .iter()
+            .position(|unit| *unit == 0)
+            .unwrap_or(entry.szExeFile.len());
+        let name = String::from_utf16_lossy(&entry.szExeFile[..length]);
+        if !name.is_empty() {
+            names.insert(entry.th32ProcessID, name);
+        }
+        more = unsafe { Process32NextW(snapshot.0, &mut entry) }.is_ok();
+    }
+    names
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,5 +187,16 @@ mod tests {
     fn invalid_windows_and_missing_processes_have_no_owner() {
         assert_eq!(window_process_id(HWND::default()), 0);
         assert_eq!(image_path(u32::MAX), None);
+    }
+
+    #[test]
+    fn process_snapshot_maps_current_pid_to_exe_name() {
+        let current = std::env::current_exe().expect("current exe");
+        let expected = current.file_name().expect("file name").to_string_lossy().to_ascii_lowercase();
+        let map = process_names_by_pid();
+        assert_eq!(
+            map.get(&std::process::id()).map(|name| name.to_ascii_lowercase()).as_deref(),
+            Some(expected.as_str())
+        );
     }
 }

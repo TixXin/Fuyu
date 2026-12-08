@@ -1,9 +1,23 @@
-use objc2::rc::autoreleasepool;
+use std::ptr::NonNull;
+
+use objc2::rc::{autoreleasepool, Retained};
 use objc2_app_kit::{NSApplicationActivationOptions, NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace};
-use objc2_foundation::NSString;
+use objc2_core_foundation::{CFArray, CFRetained, CFString, CFType};
+use objc2_foundation::{NSString, NSURL};
 
 extern "C" {
     fn responsibility_get_pid_responsible_for_pid(pid: i32) -> i32;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+extern "C" {
+    fn CFGetTypeID(cf: *const CFType) -> usize;
+    fn CFURLGetTypeID() -> usize;
+}
+
+#[link(name = "CoreServices", kind = "framework")]
+extern "C" {
+    fn LSCopyApplicationURLsForBundleIdentifier(bundle_id: *const CFString, error: *mut *mut CFType) -> *mut CFArray;
 }
 
 fn path_of(app: &NSRunningApplication) -> Option<String> {
@@ -11,22 +25,43 @@ fn path_of(app: &NSRunningApplication) -> Option<String> {
     Some(url.path()?.to_string())
 }
 
+fn frontmost_app() -> Option<Retained<NSRunningApplication>> {
+    NSWorkspace::sharedWorkspace().runningApplications().iter().find(|app| app.isActive())
+}
+
+fn installed_path_for_bundle_id(id: &str) -> Option<String> {
+    autoreleasepool(|_| {
+        let cf_id = CFString::from_str(id);
+        let raw = unsafe { LSCopyApplicationURLsForBundleIdentifier(&*cf_id, std::ptr::null_mut()) };
+        let urls = unsafe { CFRetained::from_raw(NonNull::new(raw)?) };
+        if urls.count() <= 0 {
+            return None;
+        }
+        let item = unsafe { urls.value_at_index(0) }.cast::<CFType>();
+        if item.is_null() || unsafe { CFGetTypeID(item) != CFURLGetTypeID() } {
+            return None;
+        }
+        let url: &NSURL = unsafe { &*item.cast::<NSURL>() };
+        Some(url.path()?.to_string())
+    })
+}
+
 pub(crate) fn frontmost_pid() -> Option<i32> {
-    autoreleasepool(|_| Some(NSWorkspace::sharedWorkspace().frontmostApplication()?.processIdentifier()))
+    autoreleasepool(|_| Some(frontmost_app()?.processIdentifier()))
 }
 
 pub(crate) fn frontmost_path() -> Option<String> {
-    autoreleasepool(|_| NSWorkspace::sharedWorkspace().frontmostApplication().as_deref().and_then(path_of))
+    autoreleasepool(|_| frontmost_app().as_deref().and_then(path_of))
 }
 
 pub(crate) fn path_for_bundle_id(id: &str) -> Option<String> {
     autoreleasepool(|_| {
-        let id = NSString::from_str(id);
-        let running = NSRunningApplication::runningApplicationsWithBundleIdentifier(&id);
+        let ns_id = NSString::from_str(id);
+        let running = NSRunningApplication::runningApplicationsWithBundleIdentifier(&ns_id);
         if let Some(path) = running.iter().find_map(|app| path_of(&app)) {
             return Some(path);
         }
-        Some(NSWorkspace::sharedWorkspace().URLForApplicationWithBundleIdentifier(&id)?.path()?.to_string())
+        installed_path_for_bundle_id(id)
     })
 }
 
@@ -87,7 +122,7 @@ pub(crate) fn display_name(pid: i32) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{outer_app_name, path_for_bundle_id};
+    use super::{frontmost_path, frontmost_pid, installed_path_for_bundle_id, outer_app_name, path_for_bundle_id};
 
     #[test]
     fn helpers_are_named_after_the_outermost_app() {
@@ -101,5 +136,21 @@ mod tests {
     fn bundle_ids_resolve_to_their_app() {
         assert_eq!(path_for_bundle_id("com.apple.finder").as_deref(), Some("/System/Library/CoreServices/Finder.app"));
         assert_eq!(path_for_bundle_id("com.example.not-installed-anywhere"), None);
+    }
+
+    #[test]
+    fn app_lookups_work_off_main_thread() {
+        let handle = std::thread::spawn(|| {
+            let _ = frontmost_pid();
+            let _ = frontmost_path();
+            (
+                installed_path_for_bundle_id("com.apple.finder"),
+                installed_path_for_bundle_id("com.example.not-installed-anywhere"),
+            )
+        });
+        assert_eq!(
+            handle.join().ok(),
+            Some((Some("/System/Library/CoreServices/Finder.app".to_string()), None))
+        );
     }
 }

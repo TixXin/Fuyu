@@ -15,6 +15,7 @@ mod net_error_tests;
 #[cfg(test)]
 mod tests;
 
+use crate::integration_health::IntegrationHealth;
 use crate::user_error::UserError;
 use serde::Serialize;
 use std::{sync::mpsc, time::Instant};
@@ -70,6 +71,7 @@ pub struct MailSnapshot {
     items: Vec<MailMessage>,
     last_synced_at: Option<i64>,
     error: Option<UserError>,
+    health: IntegrationHealth,
 }
 
 impl Default for MailSnapshot {
@@ -85,6 +87,7 @@ impl Default for MailSnapshot {
             items: Vec::new(),
             last_synced_at: None,
             error: None,
+            health: IntegrationHealth::default(),
         }
     }
 }
@@ -186,7 +189,10 @@ pub async fn set_qq_mail_enabled(
         state.snapshot.error = if configured {
             None
         } else {
-            Some(UserError::new("mail.codeMissing", "The saved authorization code was not found; connect again."))
+            let err = UserError::new("mail.codeMissing", "The saved authorization code was not found; connect again.");
+            state.health.record_user_error(service::now_ms(), &err);
+            state.snapshot.health = state.health.snapshot();
+            Some(err)
         };
         if enabled && configured {
             state.next_check = Some(Instant::now());

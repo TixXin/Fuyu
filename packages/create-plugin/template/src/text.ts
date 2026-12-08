@@ -1,4 +1,5 @@
-import type { LocaleId } from "@fuyu/plugin-base";
+import { useCallback, useSyncExternalStore } from "react";
+import type { Context, LocaleId } from "@fuyu/plugin-base";
 import type { TimerKind } from "@fuyu/plugin-services";
 
 const en = {
@@ -20,8 +21,20 @@ const zhCN: typeof en = {
 };
 
 export function textFor(locale: LocaleId | string | undefined) {
-  const current = locale ?? navigator.language;
+  const current = typeof locale === "string" && locale.trim() !== "" ? locale : "zh-CN";
   return current.toLowerCase().startsWith("en") ? en : zhCN;
 }
 
-export const text = textFor(navigator.language);
+export function usePluginLocale(ctx: Context): LocaleId {
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      const off = ctx.locale?.onChange(() => notify());
+      return () => {
+        if (typeof off === "function") void off();
+      };
+    },
+    [ctx],
+  );
+  const read = useCallback((): LocaleId => (ctx.locale?.current === "en" ? "en" : "zh-CN"), [ctx]);
+  return useSyncExternalStore(subscribe, read, read);
+}

@@ -59,7 +59,28 @@ export type TodosChange = Partial<TodosData> & {
 export type AppliedTodosChange = {
   revision: number;
   conflicts: (keyof TodosData)[];
+  updatedFields?: (keyof TodosData)[];
   data: TodosData | null;
+};
+
+export type RolloverTodosRequest = {
+  expectedDate: string;
+  targetDate: string;
+  carryOverIncomplete: boolean;
+  noteTemplate: string;
+  archiveRetentionDays: number;
+  holidayAware?: boolean;
+  leftBehindScheduled: ScheduledTodo[];
+};
+
+export type RolloverTodosResult = {
+  rolledOver: boolean;
+  revision: number;
+  data: TodosData;
+  archivedDate?: string;
+  archivedTodos: TodoItem[];
+  archivedDailyNote: string;
+  promotedDue: ScheduledTodo[];
 };
 
 const TODOS_CHANGED_EVENT = "todos-changed";
@@ -85,6 +106,14 @@ export function getTodosState() {
 
 export function applyTodosChange(change: TodosChange) {
   return invoke<AppliedTodosChange>("apply_todos_change", { change });
+}
+
+export function rolloverTodosDay(request: RolloverTodosRequest) {
+  return invoke<RolloverTodosResult>("rollover_todos_day", { request });
+}
+
+export function setTodoHolidayMarks(marks: Record<string, "off" | "work">, holidayAware: boolean) {
+  return invoke<void>("set_todo_holiday_marks", { marks, holidayAware });
 }
 
 const PLUGIN_HOST_EVENT = "plugin-host-event";
@@ -141,12 +170,13 @@ export function removeTodoImage(path: string) {
 }
 
 export const TODO_NOTIFICATION_OPENED_EVENT = "todo-notification-opened";
-export const FOREGROUND_FULLSCREEN_CHANGED_EVENT = "foreground-fullscreen-changed";
 
 export type ForegroundFullscreen = {
   active: boolean;
   onIslandMonitor: boolean;
 };
+
+export type ForegroundApp = { process: string; name: string; onIslandMonitor: boolean };
 
 export function notifyTodo(tag: string, title: string, body: string) {
   return invoke<boolean>("todo_notify", { tag, title, body });
@@ -160,6 +190,6 @@ export function getForegroundFullscreen() {
   return invoke<ForegroundFullscreen>("get_foreground_fullscreen");
 }
 
-export function listenForegroundFullscreen(handler: (view: ForegroundFullscreen) => void): Promise<UnlistenFn> {
-  return listen<ForegroundFullscreen>(FOREGROUND_FULLSCREEN_CHANGED_EVENT, ({ payload }) => handler(payload));
+export function getForegroundApp() {
+  return invoke<ForegroundApp | null>("get_foreground_app");
 }

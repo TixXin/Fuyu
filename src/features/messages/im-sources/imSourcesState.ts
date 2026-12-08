@@ -1,6 +1,7 @@
+import type { IntegrationHealth } from "../../../lib/integration-health/health.ts";
 import { nextQQPreview, type QQPreviewTiming } from "../qqNotificationTiming.ts";
 
-export const IM_SOURCE_IDS = ["telegram", "discord", "whatsapp", "tim", "feishu", "dingtalk", "wecom"] as const;
+export const IM_SOURCE_IDS = ["telegram", "discord", "whatsapp", "tim", "feishu", "dingtalk", "wecom", "line"] as const;
 
 export type ImSourceId = (typeof IM_SOURCE_IDS)[number];
 
@@ -31,6 +32,7 @@ export type ImSourceSnapshot = {
   status: ImSourceStatus;
   items: ImNotificationItem[];
   error: string | null;
+  health?: IntegrationHealth;
 };
 
 export type ImPreviewWindow = {
@@ -67,6 +69,7 @@ export function createEmptyImSnapshots(): Record<ImSourceId, ImSourceSnapshot> {
     feishu: emptyImSnapshot("feishu"),
     dingtalk: emptyImSnapshot("dingtalk"),
     wecom: emptyImSnapshot("wecom"),
+    line: emptyImSnapshot("line"),
   };
 }
 
@@ -79,6 +82,7 @@ export function createInitialImRevisions(): Record<ImSourceId, number> {
     feishu: -1,
     dingtalk: -1,
     wecom: -1,
+    line: -1,
   };
 }
 
@@ -149,6 +153,26 @@ export function imUnreadTotal(snapshots: Readonly<Record<ImSourceId, Pick<ImSour
     total += badge.count > 0 ? badge.count : badge.dot ? 1 : 0;
   }
   return total;
+}
+
+export function imSourceHealth(snapshot: Pick<ImSourceSnapshot, "enabled" | "status" | "error" | "health">): IntegrationHealth | null {
+  if (!snapshot.enabled) return null;
+  if (snapshot.health && (snapshot.health.status !== "ok" || snapshot.status === "listening")) {
+    return snapshot.health;
+  }
+  if (snapshot.status === "listening") {
+    return { status: "ok", consecutiveFailures: 0 };
+  }
+  if (snapshot.status === "permissionDenied") {
+    return { status: "authFailed", consecutiveFailures: 1, errorCode: "im.permissionDenied" };
+  }
+  if (snapshot.status === "permissionRequired") {
+    return { status: "authFailed", consecutiveFailures: 1, errorCode: "im.permissionRequired" };
+  }
+  if (snapshot.status === "error" || snapshot.error) {
+    return { status: "networkFailed", consecutiveFailures: 1, errorCode: "im.pollFailed" };
+  }
+  return null;
 }
 
 export function firstPendingImSource(

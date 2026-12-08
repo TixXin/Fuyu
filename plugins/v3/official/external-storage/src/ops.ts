@@ -1,0 +1,226 @@
+import { cpSync, existsSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { basename, dirname, extname, join, parse, relative, resolve, sep } from "node:path";
+import type { ExternalStorageConfig } from "./config.ts";
+import type { Breadcrumb, ClipboardItem, ExternalDrive, FileKind, StorageEntry } from "./types.ts";
+
+const IGNORED_SYSTEM_NAMES = new Set([
+  "system volume information",
+  "$recycle.bin",
+  "found.000",
+  ".trashes",
+  ".spotlight-v100",
+  ".fseventsd",
+  ".temporaryitems",
+  ".ds_store",
+]);
+
+const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".heic", ".avif"]);
+const VIDEO_EXT = new Set([".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".wmv"]);
+const AUDIO_EXT = new Set([".mp3", ".wav", ".flac", ".aac", ".m4a", ".ogg", ".opus"]);
+const ARCHIVE_EXT = new Set([".zip", ".rar", ".7z", ".tar", ".gz", ".xz", ".bz2", ".dmg", ".iso"]);
+const DOC_EXT = new Set([".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".md", ".csv", ".json"]);
+
+function normalizeForCompare(target: string, caseInsensitive: boolean): string {
+  const full = resolve(target);
+  const trimmed = full.length > 3 && (full.endsWith("\\") || full.endsWith("/")) ? full.slice(0, -1) : full;
+  return caseInsensitive ? trimmed.toLowerCase() : trimmed;
+}
+
+export function isInsideRoot(targetPath: string, rootPath: string, platform: string = process.platform): boolean {
+  const ci = platform === "win32";
+  const target = normalizeForCompare(targetPath, ci);
+  const root = normalizeForCompare(rootPath, ci);
+  if (target === root) return true;
+  const prefix = root.endsWith("\\") || root.endsWith("/") ? root : `${root}${sep}`;
+  return target.startsWith(prefix);
+}
+
+export function findOwningDrive(
+  targetPath: string,
+  drives: readonly ExternalDrive[],
+  platform: string = process.platform,
+): ExternalDrive | null {
+  for (const drive of drives) {
+    if (isInsideRoot(targetPath, drive.root, platform)) return drive;
+  }
+  return null;
+}
+
+export function classifyKind(name: string, isDir: boolean): FileKind {
+  if (isDir) return "folder";
+  const ext = extname(name).toLowerCase();
+  if (IMAGE_EXT.has(ext)) return "image";
+  if (VIDEO_EXT.has(ext)) return "video";
+  if (AUDIO_EXT.has(ext)) return "audio";
+  if (ARCHIVE_EXT.has(ext)) return "archive";
+  if (DOC_EXT.has(ext)) return "doc";
+  return "file";
+}
+
+export function isHiddenEntry(name: string): boolean {
+  const lower = name.toLowerCase();
+  if (IGNORED_SYSTEM_NAMES.has(lower)) return true;
+  return name.startsWith(".") || name.startsWith("$");
+}
+
+export function buildBreadcrumbs(drive: ExternalDrive, currentPath: string): Breadcrumb[] {
+  const root = resolve(drive.root);
+  const current = resolve(currentPath);
+  const crumbs: Breadcrumb[] = [{ name: drive.name, path: root }];
+  const rel = relative(root, current);
+  if (!rel || rel.startsWith("..")) return crumbs;
+  const parts = rel.split(/[\\/]+/).filter(Boolean);
+  let cursor = root;
+  for (const part of parts) {
+    cursor = join(cursor, part);
+    crumbs.push({ name: part, path: cursor });
+  }
+  return crumbs;
+}
+
+export function listDirectory(
+  drive: ExternalDrive,
+  dirPath: string,
+  config: Pick<ExternalStorageConfig, "showHidden" | "sortBy">,
+  platform: string = process.platform,
+): { entries: StorageEntry[]; currentPath: string; canGoUp: boolean; breadcrumbs: Breadcrumb[] } {
+  const resolved = isInsideRoot(dirPath, drive.root, platform) ? resolve(dirPath) : resolve(drive.root);
+  const root = resolve(drive.root);
+  const raw = readdirSync(resolved, { withFileTypes: true });
+  const entries: StorageEntry[] = [];
+  for (const dirent of raw) {
+    if (!config.showHidden && isHiddenEntry(dirent.name)) continue;
+    const full = join(resolved, dirent.name);
+    let size = 0;
+    let mtimeMs = 0;
+    let isDir = dirent.isDirectory();
+    try {
+      const st = statSync(full);
+      isDir = st.isDirectory();
+      size = isDir ? 0 : st.size;
+      mtimeMs = st.mtimeMs;
+    } catch {
+      continue;
+    }
+    entries.push({
+      name: dirent.name,
+      path: full,
+      isDir,
+      size,
+      mtimeMs,
+      kind: classifyKind(dirent.name, isDir),
+    });
+  }
+  entries.sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+    if (config.sortBy === "mtime") return b.mtimeMs - a.mtimeMs || a.name.localeCompare(b.name);
+    if (config.sortBy === "size") return b.size - a.size || a.name.localeCompare(b.name);
+    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+  });
+  const canGoUp = normalizeForCompare(resolved, platform === "win32") !== normalizeForCompare(root, platform === "win32");
+  return {
+    entries,
+    currentPath: resolved,
+    canGoUp,
+    breadcrumbs: buildBreadcrumbs(drive, resolved),
+  };
+}
+
+export function validateNewName(name: string): string {
+  const clean = name.trim();
+  if (!clean || clean === "." || clean === "..") throw new Error("invalid-name");
+  if (/[\\/:*?"<>|]/.test(clean) || /\p{Cc}/u.test(clean)) throw new Error("invalid-name");
+  return clean;
+}
+
+export function renameEntryOnDisk(
+  targetPath: string,
+  newName: string,
+  drives: readonly ExternalDrive[],
+  platform: string = process.platform,
+): string {
+  const drive = findOwningDrive(targetPath, drives, platform);
+  if (!drive) throw new Error("outside-drive");
+  const full = resolve(targetPath);
+  if (normalizeForCompare(full, platform === "win32") === normalizeForCompare(drive.root, platform === "win32")) {
+    throw new Error("cannot-modify-root");
+  }
+  const clean = validateNewName(newName);
+  const nextPath = join(dirname(full), clean);
+  if (!isInsideRoot(nextPath, drive.root, platform)) throw new Error("outside-drive");
+  if (normalizeForCompare(full, platform === "win32") === normalizeForCompare(nextPath, platform === "win32")) return nextPath;
+  if (existsSync(nextPath)) throw new Error("already-exists");
+  renameSync(full, nextPath);
+  return nextPath;
+}
+
+function uniqueDestPath(destDir: string, fileName: string, isDir: boolean): string {
+  const initial = join(destDir, fileName);
+  if (!existsSync(initial)) return initial;
+  const parsed = isDir ? { name: fileName, ext: "" } : parse(fileName);
+  for (let i = 1; i <= 999; i += 1) {
+    const candidate = join(destDir, `${parsed.name} (${i})${parsed.ext}`);
+    if (!existsSync(candidate)) return candidate;
+  }
+  throw new Error("already-exists");
+}
+
+export function pasteEntryOnDisk(
+  clipboard: ClipboardItem,
+  destDir: string,
+  drives: readonly ExternalDrive[],
+  platform: string = process.platform,
+): string {
+  const srcDrive = findOwningDrive(clipboard.path, drives, platform);
+  const destDrive = findOwningDrive(destDir, drives, platform);
+  if (!srcDrive || !destDrive) throw new Error("outside-drive");
+  const src = resolve(clipboard.path);
+  const dir = resolve(destDir);
+  if (!existsSync(src)) throw new Error("not-found");
+  if (clipboard.isDir && isInsideRoot(dir, src, platform)) throw new Error("into-self");
+  const base = basename(src);
+  if (clipboard.mode === "cut") {
+    const directDest = join(dir, base);
+    if (normalizeForCompare(src, platform === "win32") === normalizeForCompare(directDest, platform === "win32")) return src;
+    const target = uniqueDestPath(dir, base, clipboard.isDir);
+    try {
+      renameSync(src, target);
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code !== "EXDEV") throw error;
+      cpSync(src, target, { recursive: true, force: false, errorOnExist: true });
+      rmSync(src, { recursive: true, force: false });
+    }
+    return target;
+  }
+  const target = uniqueDestPath(dir, base, clipboard.isDir);
+  cpSync(src, target, { recursive: true, force: false, errorOnExist: true });
+  return target;
+}
+
+export function deleteEntryOnDisk(
+  targetPath: string,
+  drives: readonly ExternalDrive[],
+  platform: string = process.platform,
+): void {
+  const drive = findOwningDrive(targetPath, drives, platform);
+  if (!drive) throw new Error("outside-drive");
+  const full = resolve(targetPath);
+  if (normalizeForCompare(full, platform === "win32") === normalizeForCompare(drive.root, platform === "win32")) {
+    throw new Error("cannot-modify-root");
+  }
+  if (!existsSync(full)) throw new Error("not-found");
+  rmSync(full, { recursive: true, force: false });
+}
+
+export function openSpec(targetPath: string, platform: string, reveal: boolean): { command: string; args: string[] } | null {
+  if (platform === "win32") {
+    return reveal
+      ? { command: "explorer.exe", args: [`/select,${targetPath}`] }
+      : { command: "cmd.exe", args: ["/c", "start", "", targetPath] };
+  }
+  if (platform === "darwin") {
+    return reveal ? { command: "open", args: ["-R", targetPath] } : { command: "open", args: [targetPath] };
+  }
+  return null;
+}

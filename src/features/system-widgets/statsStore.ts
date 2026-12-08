@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { panelInterval } from "../../components/island-widget/panelAwake";
+import { isPanelOpen, subscribePanelAwake } from "../../components/island-widget/panelAwake";
+import { refreshScheduler } from "../../lib/refresh-scheduler/scheduler";
 import { readJson, writeJson } from "../../lib/storage";
 import { getSystemStats, type SystemStats } from "./api";
 import {
@@ -9,7 +10,9 @@ import {
   type BatteryPoint,
 } from "./batteryPrefs";
 
+const TASK_ID = "system-stats";
 const POLL_MS = 2000;
+const SAVER_ACTIVE_MS = 5000;
 const HISTORY = 24;
 
 export type StatsSnapshot = {
@@ -29,6 +32,7 @@ let stop: (() => void) | null = null;
 function poll() {
   void getSystemStats()
     .then((stats) => {
+      refreshScheduler.markRan(TASK_ID);
       const downs = stats.network ? [...snapshot.downs, stats.network.down].slice(-HISTORY) : snapshot.downs;
       let batteryHistory = snapshot.batteryHistory;
       if (stats.battery && typeof stats.battery.level === "number") {
@@ -48,12 +52,43 @@ function poll() {
     .catch((failure: unknown) => console.error("Failed to read system stats", failure));
 }
 
+function startPolling(): () => void {
+  let stopSchedule: (() => void) | null = null;
+  const sync = () => {
+    if (isPanelOpen() && !stopSchedule) {
+      stopSchedule = refreshScheduler.register(
+        {
+          id: TASK_ID,
+          normalMs: POLL_MS,
+          collapsedNormalMs: POLL_MS,
+          smartCollapsedMs: POLL_MS,
+          saverActiveMs: SAVER_ACTIVE_MS,
+          saverCollapsedMs: SAVER_ACTIVE_MS,
+          refreshOnWake: true,
+        },
+        poll,
+        { runImmediately: true },
+      );
+    } else if (!isPanelOpen() && stopSchedule) {
+      stopSchedule();
+      stopSchedule = null;
+    }
+  };
+  if (!isPanelOpen() && snapshot.stats === null) {
+    poll();
+  }
+  sync();
+  const stopAwake = subscribePanelAwake(sync);
+  return () => {
+    stopAwake();
+    stopSchedule?.();
+    stopSchedule = null;
+  };
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  if (!stop) {
-    poll();
-    stop = panelInterval(poll, POLL_MS);
-  }
+  stop ??= startPolling();
   return () => {
     listeners.delete(listener);
     if (listeners.size === 0) {

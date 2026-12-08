@@ -4,6 +4,7 @@ import { setupHintOf } from "./gate.mjs";
 import { httpRequest } from "./http.mjs";
 import { createLauncher, createStateCache } from "./launch.mjs";
 import { openExternal, runProgram } from "./program.mjs";
+import { createActionScheduler } from "./scheduler.mjs";
 import { SEARCH_SOURCE, actionSearchSource } from "./searchSource.mjs";
 import { createActionSecrets } from "./secrets.mjs";
 import { createSteps } from "./steps.mjs";
@@ -144,6 +145,18 @@ export function apply(ctx) {
 
   const changed = (ids) => void provider?.emit("changed", { ids });
 
+  const scheduler = createActionScheduler({
+    dataDir: ctx.dataDir,
+    records,
+    launch: (id, options) => launcher.launch(id, options),
+    emitRun: (event) => void provider?.emit("run", event),
+    onChanged: changed,
+    log: (message) => logger.warn(message),
+    setTimer: (callback, ms) => ctx.setTimeout(callback, ms),
+    clearTimer: (dispose) => void dispose?.(),
+  });
+  ctx.effect(() => () => scheduler.stop(), "actions.schedules");
+
   const loaded = (async () => {
     const read = await store.readAll().catch((error) => {
       logger.warn(`could not read ${store.dir}: ${error?.message ?? error}`);
@@ -157,6 +170,7 @@ export function apply(ctx) {
     for (const found of read.actions) register(recordOf(found));
     if (broken.length > 0) logger.warn(`${broken.length} action file(s) in ${store.dir} are not valid and were left out`);
     await refreshMissing().catch(() => undefined);
+    await scheduler.start().catch((error) => logger.warn(`could not start action schedules: ${error?.message ?? error}`));
     if (records.size > 0) changed([...records.keys()]);
   })();
 
@@ -201,6 +215,7 @@ export function apply(ctx) {
       else if (params.from !== undefined) await markImported(saved.doc.id, params.from);
       const record = recordOf(saved);
       register(record);
+      scheduler.resync();
       await refreshMissing([record.doc.id]).catch(() => undefined);
       changed([record.doc.id]);
       return entryOf(record);
@@ -216,6 +231,7 @@ export function apply(ctx) {
       delete imported[id];
       delete revoked[id];
       if (record) await secrets.clear(id, record.summary.secrets);
+      await scheduler.removeByAction(id);
       await state.forget(id).catch(() => undefined);
       await refreshMissing([]).catch(() => undefined);
       if (removed || record) changed([id]);
@@ -238,6 +254,7 @@ export function apply(ctx) {
         else next.disabled[id] = true;
       });
       register({ ...record, disabled: !params.enabled });
+      scheduler.resync();
       changed([id]);
       return entryOf(records.get(id));
     },
@@ -254,6 +271,7 @@ export function apply(ctx) {
         else delete next.revoked[id];
       });
       register({ ...record, revoked: revokedOf(record.doc) });
+      scheduler.resync();
       changed([id]);
       return entryOf(records.get(id));
     },
@@ -277,6 +295,23 @@ export function apply(ctx) {
       const status = await secretStatus(record);
       changed([record.doc.id]);
       return status;
+    },
+    listSchedules: async () => {
+      await loaded;
+      return { schedules: scheduler.list() };
+    },
+    saveSchedule: async (params) => {
+      await loaded;
+      if (!isObject(params) || !isObject(params.schedule)) throw actionError("bad-params", "actions/v1.saveSchedule needs { schedule }");
+      return scheduler.save(params.schedule);
+    },
+    removeSchedule: async (params) => {
+      await loaded;
+      return scheduler.remove(idOf(params, "removeSchedule"));
+    },
+    runSchedule: async (params) => {
+      await loaded;
+      return scheduler.runNow(idOf(params, "runSchedule"));
     },
   });
 }

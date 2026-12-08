@@ -7,6 +7,7 @@ import { msiNames, msiVersion } from "./msi-version.mjs";
 import { prepareReleaseResources, releaseResources } from "../plugins-v3/release-resources.mjs";
 import { buildCli, withCli } from "../fuyu-cli/bundle.mjs";
 import { portableName, writePortableZip } from "./portable-zip.mjs";
+import { checkExe } from "./comctl32-check.mjs";
 
 export const WINDOWS_WORKFLOW = "release-windows.yml";
 
@@ -68,6 +69,8 @@ export function finishWindowsBuild(run, { repo, version, since, runId, releaseDi
 
 function collect(version) {
   const built = windowsFiles("src-tauri/target/release", version);
+  const problems = checkExe(built.exe);
+  if (problems.length) throw new Error(`${built.exe}: ${problems.join("; ")}`);
   writeWindowsPortable("src-tauri/target/release", version);
   const out = "out";
   for (const [path, dest] of [

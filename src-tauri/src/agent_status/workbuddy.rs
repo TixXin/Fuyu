@@ -135,10 +135,16 @@ fn output_text(content: &Value) -> Option<String> {
 }
 
 pub(super) fn data_dirs(home_dir: &Path) -> Vec<PathBuf> {
+    if let Some(custom) = super::config_dirs::override_for(PROVIDER) {
+        return vec![custom];
+    }
     DIRS.iter().map(|dir| home_dir.join(dir)).collect()
 }
 
 pub(super) fn session_dirs(home_dir: &Path) -> Vec<PathBuf> {
+    if let Some(custom) = super::config_dirs::override_for(PROVIDER) {
+        return vec![custom.join("sessions")];
+    }
     let mut dirs = Vec::new();
     if let Some(dir) = std::env::var_os("WORKBUDDY_CONFIG_DIR").map(PathBuf::from).filter(|dir| dir.is_absolute()) {
         dirs.push(dir.join("sessions"));
@@ -175,6 +181,9 @@ pub(super) fn running_app() -> Option<String> {
 }
 
 pub(super) fn prompt_files(home_dir: &Path) -> Vec<PathBuf> {
+    if let Some(custom) = super::config_dirs::override_for(PROVIDER) {
+        return vec![custom.join("CODEBUDDY.md")];
+    }
     match std::env::var_os("WORKBUDDY_CONFIG_DIR").map(PathBuf::from).filter(|dir| dir.is_absolute()) {
         Some(dir) => vec![dir.join("CODEBUDDY.md")],
         None => data_dirs(home_dir).into_iter().map(|dir| dir.join("CODEBUDDY.md")).collect(),

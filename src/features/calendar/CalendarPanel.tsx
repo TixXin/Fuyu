@@ -8,7 +8,9 @@ import { CalendarEmpty } from "./CalendarEmpty";
 import { CalendarProblems } from "./CalendarProblems";
 import { CalendarMonth } from "./CalendarMonth";
 import { CalendarTodoInput } from "./CalendarTodoInput";
-import { prepareCalendarEvents, resolveCalendarColor } from "./calendarPrefs";
+import { CalendarWeek } from "./CalendarWeek";
+import { prepareCalendarEvents, resolveCalendarColor, type AgendaRange } from "./calendarPrefs";
+import { eventCalendars } from "./dedup.ts";
 import { nextHolidayBreak } from "./holidayBreaks.ts";
 import { joinCalendarMeeting } from "./joinMeeting";
 import { chineseDay } from "../../utils/lunar.ts";
@@ -18,6 +20,7 @@ import { SCHEDULED_TODO_UID, scheduledTodoEvents } from "./todoEvents";
 import { clockTime } from "./upcoming";
 import { useCalendarPrefs } from "./useCalendarPrefs";
 import { failedProblems, onlySyncing } from "./syncStatus";
+import { weekStartOf } from "./weekView.ts";
 import "./CalendarPanel.css";
 
 export function CalendarPanel({
@@ -46,9 +49,12 @@ export function CalendarPanel({
   const today = startOfDay(now);
   const [picked, setPicked] = useState<number | null>(() => (initialDay !== null && initialDay !== today ? initialDay : null));
   const [month, setMonth] = useState<number | null>(null);
+  const [weekOrigin, setWeekOrigin] = useState<number | null>(null);
   const [unfoldedDays, setUnfoldedDays] = useState<ReadonlySet<number>>(() => new Set());
   const selected = picked ?? today;
   const shownMonth = month ?? monthStart(selected);
+  const weekStartsOn = effectiveWeekStart(prefs.weekStartsOn, locale);
+  const shownWeek = weekOrigin ?? weekStartOf(selected, weekStartsOn);
   const todoList = t.island.todoList;
   const scheduled = todos?.scheduled;
   const events = useMemo(() => {
@@ -70,6 +76,11 @@ export function CalendarPanel({
   const select = (day: number) => {
     setPicked(day === today ? null : day);
     setMonth(null);
+    setWeekOrigin(null);
+  };
+  const pickFromWeek = (day: number) => {
+    select(day);
+    setPrefs({ ...prefs, agendaRange: "twoDays" });
   };
   const toggleDayFold = (day: number) => {
     setUnfoldedDays((current) => {
@@ -106,21 +117,48 @@ export function CalendarPanel({
         : text.dayTitle(new Date(day)),
   }));
   const sevenDays = prefs.agendaRange === "sevenDays";
+  const weekMode = prefs.agendaRange === "week";
+  const rangeOptions: ReadonlyArray<{ value: AgendaRange; label: string }> = [
+    { value: "twoDays", label: text.rangeTwoDays },
+    { value: "sevenDays", label: text.rangeSevenDays },
+    { value: "week", label: text.rangeWeek },
+  ];
 
   const row = (event: CalendarEvent) => {
     const past = event.endMs <= now;
     const running = event.startMs <= now && now < event.endMs;
     const todo = event.uid.startsWith(SCHEDULED_TODO_UID);
     const time = event.allDay ? (todo ? text.todo : text.allDay) : `${clockTime(event.startMs)}–${clockTime(event.endMs)}`;
-    const color = todo ? null : resolveCalendarColor(event.calendar, prefs.calendarColors, snapshot.calendarColors);
+    const sources = todo ? [] : eventCalendars(event);
+    const merged = sources.length > 1;
+    const colors = todo
+      ? []
+      : sources
+          .map((name) => resolveCalendarColor(name, prefs.calendarColors, snapshot.calendarColors))
+          .filter((value): value is string => value !== null);
+    const mergedTitle = merged ? text.mergedSourcesLabel(sources) : undefined;
     return (
       <li key={`${event.uid}:${event.startMs}`} className={`calendar-event${past ? " calendar-event--past" : ""}${running && !event.allDay ? " calendar-event--now" : ""}${todo ? " calendar-event--todo" : ""}`}>
         <span className="calendar-event__time">{todo && <ListTodo size={12} strokeWidth={2.2} aria-label={text.todo} />}{time}</span>
         <span className="calendar-event__main">
           <span className="calendar-event__title">{event.title || text.untitled}</span>
-          <span className="calendar-event__place">
-            {color && <span className="calendar-event__dot" style={{ backgroundColor: color }} aria-hidden="true" />}
-            {[event.location, event.calendar].filter(Boolean).join(" · ")}
+          <span className="calendar-event__place" title={mergedTitle}>
+            {merged ? (
+              <>
+                {colors.map((dotColor, index) => (
+                  <span key={index} className="calendar-event__dot" style={{ backgroundColor: dotColor }} aria-hidden="true" />
+                ))}
+                {event.location && <span className="calendar-event__location">{event.location}</span>}
+                <span className="calendar-event__sources" aria-label={mergedTitle}>
+                  {sources.join(" · ")}
+                </span>
+              </>
+            ) : (
+              <>
+                {colors[0] && <span className="calendar-event__dot" style={{ backgroundColor: colors[0] }} aria-hidden="true" />}
+                {[event.location, event.calendar].filter(Boolean).join(" · ")}
+              </>
+            )}
           </span>
         </span>
         {event.meetingLink && !past && (
@@ -139,7 +177,7 @@ export function CalendarPanel({
   };
 
   return (
-    <section className="calendar-panel" aria-label={text.title}>
+    <section className={`calendar-panel${weekMode ? " calendar-panel--week" : ""}`} aria-label={text.title}>
       <div className="calendar-panel__list">
         <div className="calendar-panel__head">
           <span
@@ -148,15 +186,22 @@ export function CalendarPanel({
           >
             {status}
           </span>
-          <button
-            className={`calendar-panel__range${sevenDays ? " calendar-panel__range--active" : ""}`}
-            type="button"
-            aria-pressed={sevenDays}
-            aria-label={text.toggleRangeLabel(sevenDays)}
-            onClick={() => setPrefs({ ...prefs, agendaRange: sevenDays ? "twoDays" : "sevenDays" })}
-          >
-            {sevenDays ? text.rangeSevenDays : text.rangeTwoDays}
-          </button>
+          <div className="calendar-panel__ranges" role="group" aria-label={text.viewSwitchLabel}>
+            {rangeOptions.map((option) => (
+              <button
+                key={option.value}
+                className={`calendar-panel__range${prefs.agendaRange === option.value ? " calendar-panel__range--active" : ""}`}
+                type="button"
+                aria-pressed={prefs.agendaRange === option.value}
+                onClick={() => {
+                  setWeekOrigin(null);
+                  setPrefs({ ...prefs, agendaRange: option.value });
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
           <button className="calendar-panel__icon" type="button" aria-label={text.refresh} onClick={onRefresh}>
             <RefreshCcw size={14} strokeWidth={2.2} aria-hidden="true" />
           </button>
@@ -166,61 +211,79 @@ export function CalendarPanel({
         </div>
         <CalendarProblems snapshot={snapshot} failure={failure} onRefresh={onRefresh} onOpenSettings={onOpenSettings} />
         {noSources && <CalendarEmpty onAdded={onRefresh} onOpenSettings={onOpenSettings} />}
-        <div className="calendar-panel__days">
-          {days.map(({ day, label }) => {
-            const dayEvents = eventsOn(events, day).filter((event) => !namesTheDay(event));
-            const allDayEvents = prefs.foldAllDay ? dayEvents.filter((event) => event.allDay) : [];
-            const timedEvents = prefs.foldAllDay ? dayEvents.filter((event) => !event.allDay) : [];
-            const canFold = prefs.foldAllDay && allDayEvents.length > 1;
-            const expanded = unfoldedDays.has(day);
-            const read = snapshot.fromMs === 0 || isRead(snapshot, day);
-            const sub = subtitle(day);
-            const showTodoInput = Boolean(todos) && day >= today && (!sevenDays || day === selected);
-            return (
-              <div key={day} className="calendar-day">
-                <h3 className="calendar-day__label">{label}</h3>
-                {sub && <p className="calendar-day__lunar">{sub}</p>}
-                {dayEvents.length > 0 ? (
-                  <ul className="calendar-day__events">
-                    {canFold ? (
-                      <>
-                        {(expanded ? allDayEvents : [allDayEvents[0]]).map(row)}
-                        <li className="calendar-day__fold-item">
-                          <button
-                            className="calendar-day__fold"
-                            type="button"
-                            aria-expanded={expanded}
-                            onClick={() => toggleDayFold(day)}
-                          >
-                            {expanded ? text.foldAllDay : text.moreAllDay(allDayEvents.length - 1)}
-                          </button>
-                        </li>
-                        {timedEvents.map(row)}
-                      </>
-                    ) : (
-                      dayEvents.map(row)
-                    )}
-                  </ul>
-                ) : noSources || failure ? null : (
-                  <p className="calendar-day__empty">{syncing ? text.syncingDay : read ? text.nothing : text.notRead}</p>
-                )}
-                {showTodoInput && <CalendarTodoInput label={label} onAdd={(title) => todos!.onAdd(title, getLocalDateString(new Date(day)))} />}
-              </div>
-            );
-          })}
-        </div>
+        {weekMode ? (
+          <CalendarWeek
+            weekStart={shownWeek}
+            today={today}
+            selected={selected}
+            now={now}
+            events={events}
+            snapshot={snapshot}
+            prefs={prefs}
+            weekStartsOn={weekStartsOn}
+            onShiftWeek={setWeekOrigin}
+            onBackToToday={() => select(today)}
+            onPickDay={pickFromWeek}
+          />
+        ) : (
+          <div className="calendar-panel__days">
+            {days.map(({ day, label }) => {
+              const dayEvents = eventsOn(events, day).filter((event) => !namesTheDay(event));
+              const allDayEvents = prefs.foldAllDay ? dayEvents.filter((event) => event.allDay) : [];
+              const timedEvents = prefs.foldAllDay ? dayEvents.filter((event) => !event.allDay) : [];
+              const canFold = prefs.foldAllDay && allDayEvents.length > 1;
+              const expanded = unfoldedDays.has(day);
+              const read = snapshot.fromMs === 0 || isRead(snapshot, day);
+              const sub = subtitle(day);
+              const showTodoInput = Boolean(todos) && day >= today && (!sevenDays || day === selected);
+              return (
+                <div key={day} className="calendar-day">
+                  <h3 className="calendar-day__label">{label}</h3>
+                  {sub && <p className="calendar-day__lunar">{sub}</p>}
+                  {dayEvents.length > 0 ? (
+                    <ul className="calendar-day__events">
+                      {canFold ? (
+                        <>
+                          {(expanded ? allDayEvents : [allDayEvents[0]]).map(row)}
+                          <li className="calendar-day__fold-item">
+                            <button
+                              className="calendar-day__fold"
+                              type="button"
+                              aria-expanded={expanded}
+                              onClick={() => toggleDayFold(day)}
+                            >
+                              {expanded ? text.foldAllDay : text.moreAllDay(allDayEvents.length - 1)}
+                            </button>
+                          </li>
+                          {timedEvents.map(row)}
+                        </>
+                      ) : (
+                        dayEvents.map(row)
+                      )}
+                    </ul>
+                  ) : noSources || failure ? null : (
+                    <p className="calendar-day__empty">{syncing ? text.syncingDay : read ? text.nothing : text.notRead}</p>
+                  )}
+                  {showTodoInput && <CalendarTodoInput label={label} onAdd={(title) => todos!.onAdd(title, getLocalDateString(new Date(day)))} />}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
-      <CalendarMonth
-        month={shownMonth}
-        today={today}
-        selected={selected}
-        events={events}
-        showWeekNumbers={prefs.showWeekNumbers}
-        showInternationalFestivals={prefs.showInternationalFestivals}
-        weekStartsOn={effectiveWeekStart(prefs.weekStartsOn, locale)}
-        onSelect={select}
-        onMonth={(delta) => setMonth(monthStart(shownMonth, delta))}
-      />
+      {!weekMode && (
+        <CalendarMonth
+          month={shownMonth}
+          today={today}
+          selected={selected}
+          events={events}
+          showWeekNumbers={prefs.showWeekNumbers}
+          showInternationalFestivals={prefs.showInternationalFestivals}
+          weekStartsOn={weekStartsOn}
+          onSelect={select}
+          onMonth={(delta) => setMonth(monthStart(shownMonth, delta))}
+        />
+      )}
     </section>
   );
 }

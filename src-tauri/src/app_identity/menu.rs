@@ -1,9 +1,11 @@
 use tauri::{
-    menu::{AboutMetadata, Menu, PredefinedMenuItem, Submenu},
+    menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu},
     AppHandle, Wry,
 };
 
 use crate::tray::TrayLanguage;
+
+pub(super) const QUIT_MENU_ID: &str = "app-identity-quit";
 
 struct Labels {
     name: &'static str,
@@ -95,7 +97,7 @@ pub(super) fn build(app: &AppHandle, language: TrayLanguage) -> tauri::Result<Me
             &PredefinedMenuItem::hide_others(app, Some(text.hide_others))?,
             &PredefinedMenuItem::show_all(app, Some(text.show_all))?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, Some(text.quit))?,
+            &MenuItem::with_id(app, QUIT_MENU_ID, text.quit, true, Some("CmdOrCtrl+Q"))?,
         ],
     )?;
     let edit = Submenu::with_items(

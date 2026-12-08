@@ -1,50 +1,30 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { windowServices } from "../plugin-kernel/services.ts";
-import { getForegroundFullscreen, listenForegroundFullscreen, notifyTodo } from "./api.ts";
+import { getForegroundApp, getForegroundFullscreen, notifyTodo } from "./api.ts";
+import { NO_GAME_QUIET, notifyUnlessGameQuiet, type ForegroundReads, type TodoGameQuietSettings } from "./gameQuiet.ts";
 import { dispatchStagedTodoReminders, type StagedReminderPrefs, type StagedReminderText } from "./stagedReminders.ts";
 import type { TodoItem } from "./types.ts";
 
 const POLL_INTERVAL_MS = 15_000;
 const remindedStagedTimed = new Set<string>();
 const remindedStagedDeadlines = new Set<string>();
-
-function useFullscreenQuiet(watching: boolean): boolean {
-  const [fullscreen, setFullscreen] = useState(false);
-  useEffect(() => {
-    if (!watching) {
-      setFullscreen(false);
-      return;
-    }
-    let active = true;
-    void getForegroundFullscreen()
-      .then((view) => {
-        if (active) setFullscreen(view.active);
-      })
-      .catch(() => undefined);
-    const stop = listenForegroundFullscreen((view) => {
-      if (active) setFullscreen(view.active);
-    });
-    return () => {
-      active = false;
-      void stop.then((unlisten) => unlisten()).catch(() => undefined);
-    };
-  }, [watching]);
-  return watching && fullscreen;
-}
+const FOREGROUND: ForegroundReads = { fullscreen: getForegroundFullscreen, app: getForegroundApp };
 
 export function useTodoStagedReminders({
+  enabled = true,
   prefs,
   date,
   todos,
   text,
-  gameDoNotDisturb = false,
+  gameQuiet = NO_GAME_QUIET,
   onCompleteTodo,
 }: {
+  enabled?: boolean;
   prefs: StagedReminderPrefs;
   date: string;
   todos: readonly TodoItem[];
   text: StagedReminderText;
-  gameDoNotDisturb?: boolean;
+  gameQuiet?: TodoGameQuietSettings;
   onCompleteTodo?: (todoId: string) => void;
 }) {
   const bootedAtRef = useRef<number | null>(null);
@@ -55,20 +35,15 @@ export function useTodoStagedReminders({
   onCompleteRef.current = onCompleteTodo;
   const textRef = useRef(text);
   textRef.current = text;
+  const gameQuietRef = useRef(gameQuiet);
+  gameQuietRef.current = gameQuiet;
   const hasComplete = Boolean(onCompleteTodo);
 
   const hasPopupStage =
     prefs.approachingAlertLevel === "strong" ||
     prefs.dueAlertLevel === "strong" ||
-    prefs.overdueAlertLevel === "strong" ||
-    (prefs.deadlineReminderEnabled &&
-      prefs.approachingAlertLevel !== "off" &&
-      prefs.deadlineReminder !== "sameDay" &&
-      Boolean(prefs.deadlineApproachingBanner));
-  const active = hasPopupStage && (prefs.timedReminderEnabled || prefs.deadlineReminderEnabled);
-  const doNotDisturb = useFullscreenQuiet(active && gameDoNotDisturb);
-  const dndRef = useRef(doNotDisturb);
-  dndRef.current = doNotDisturb;
+    prefs.overdueAlertLevel === "strong";
+  const active = enabled && hasPopupStage && (prefs.timedReminderEnabled || prefs.deadlineReminderEnabled);
 
   useEffect(() => {
     if (!active) return;
@@ -86,9 +61,10 @@ export function useTodoStagedReminders({
         deadlineSeen: remindedStagedDeadlines,
         text: textRef.current,
         onCompleteTodo: complete,
-        doNotDisturb: dndRef.current,
         notifyDesktop: (tag, title, body) => {
-          void notifyTodo(tag, title, body).catch(() => undefined);
+          void notifyUnlessGameQuiet(gameQuietRef.current, FOREGROUND, () => notifyTodo(tag, title, body)).catch(
+            () => undefined,
+          );
         },
       });
     };

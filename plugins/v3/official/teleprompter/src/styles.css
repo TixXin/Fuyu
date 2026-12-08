@@ -1,0 +1,459 @@
+.fuyu-prompter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  font-family: var(--fuyu-plugin-font);
+  font-size: 13px;
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-prompter__sample {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--fuyu-plugin-accent) 30%, var(--fuyu-plugin-border));
+  border-radius: var(--fuyu-plugin-radius);
+  background: color-mix(in srgb, var(--fuyu-plugin-accent) 10%, var(--fuyu-plugin-surface));
+  font-size: 11.5px;
+}
+
+.fuyu-prompter__sample-text {
+  color: var(--fuyu-plugin-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fuyu-prompter__sample-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border: none;
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-accent);
+  color: var(--fuyu-plugin-on-accent);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.fuyu-prompter__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fuyu-prompter__title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fuyu-prompter__picker {
+  flex: 1;
+  min-width: 0;
+  max-width: 190px;
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--fuyu-plugin-border) 75%, transparent);
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-surface);
+  color: var(--fuyu-plugin-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.fuyu-prompter__picker:focus {
+  outline: none;
+  border-color: var(--fuyu-plugin-accent);
+}
+
+.fuyu-prompter__head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.fuyu-prompter__meta {
+  font-size: 11.5px;
+  color: var(--fuyu-plugin-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fuyu-prompter__stage {
+  position: relative;
+  border: 1px solid color-mix(in srgb, var(--fuyu-plugin-border) 80%, transparent);
+  border-radius: var(--fuyu-plugin-radius);
+  background: color-mix(in srgb, var(--fuyu-plugin-surface) 92%, transparent);
+  overflow: hidden;
+  outline: none;
+}
+
+.fuyu-prompter__stage:focus-visible {
+  border-color: var(--fuyu-plugin-accent);
+}
+
+.fuyu-prompter__scroll {
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 0 18px;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    var(--fuyu-plugin-text) 14%,
+    var(--fuyu-plugin-text) 84%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    var(--fuyu-plugin-text) 14%,
+    var(--fuyu-plugin-text) 84%,
+    transparent 100%
+  );
+}
+
+.fuyu-prompter__scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.fuyu-prompter__content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  min-width: 0;
+}
+
+.fuyu-prompter__stage.is-center .fuyu-prompter__content {
+  text-align: center;
+}
+
+.fuyu-prompter__stage.is-left .fuyu-prompter__content {
+  text-align: left;
+}
+
+.fuyu-prompter__stage.is-mirror .fuyu-prompter__content {
+  transform: scaleX(-1);
+}
+
+.fuyu-prompter__line {
+  margin: 0;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.fuyu-prompter__gap {
+  height: 0.55em;
+}
+
+.fuyu-prompter__guide {
+  position: absolute;
+  top: 29%;
+  left: 0;
+  right: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 5px;
+  background: color-mix(in srgb, var(--fuyu-plugin-accent) 9%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--fuyu-plugin-accent) 18%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--fuyu-plugin-accent) 18%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.fuyu-prompter__guide-mark {
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid var(--fuyu-plugin-accent);
+  opacity: 0.85;
+}
+
+.fuyu-prompter__guide-mark.is-right {
+  border-left: none;
+  border-right: 5px solid var(--fuyu-plugin-accent);
+}
+
+.fuyu-prompter__guide-line {
+  flex: 1;
+}
+
+.fuyu-prompter__countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--fuyu-plugin-surface) 78%, transparent);
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--fuyu-plugin-accent);
+  font-variant-numeric: tabular-nums;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.fuyu-prompter__badge {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fuyu-plugin-accent) 18%, var(--fuyu-plugin-surface));
+  color: var(--fuyu-plugin-accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.fuyu-prompter__progress-hit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10px;
+  display: flex;
+  align-items: flex-end;
+  cursor: pointer;
+  z-index: 3;
+}
+
+.fuyu-prompter__progress-track {
+  width: 100%;
+  height: 3px;
+  background: color-mix(in srgb, var(--fuyu-plugin-border) 55%, transparent);
+}
+
+.fuyu-prompter__progress-fill {
+  height: 100%;
+  background: var(--fuyu-plugin-accent);
+}
+
+.fuyu-prompter__controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.fuyu-prompter__primary-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.fuyu-prompter__play {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border: none;
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-accent);
+  color: var(--fuyu-plugin-on-accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fuyu-prompter__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--fuyu-plugin-border) 75%, transparent);
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-surface);
+  color: var(--fuyu-plugin-text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fuyu-prompter__icon-btn:hover {
+  background: var(--fuyu-plugin-surface-hover);
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-prompter__steppers {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.fuyu-prompter__stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  border: 1px solid color-mix(in srgb, var(--fuyu-plugin-border) 75%, transparent);
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-surface);
+  overflow: hidden;
+}
+
+.fuyu-prompter__step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 100%;
+  padding: 0 5px;
+  border: none;
+  background: transparent;
+  color: var(--fuyu-plugin-text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fuyu-prompter__step-btn:hover:not(:disabled) {
+  background: var(--fuyu-plugin-surface-hover);
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-prompter__step-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.fuyu-prompter__step-val {
+  min-width: 24px;
+  padding: 0 3px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-prompter__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 18px 14px;
+  border: 1px solid var(--fuyu-plugin-border);
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-surface);
+}
+
+.fuyu-prompter__empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fuyu-plugin-accent) 14%, var(--fuyu-plugin-surface));
+  color: var(--fuyu-plugin-accent);
+}
+
+.fuyu-prompter__empty-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.fuyu-prompter__empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.fuyu-prompter__go,
+.fuyu-prompter__secondary {
+  padding: 5px 12px;
+  border-radius: var(--fuyu-plugin-radius);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.fuyu-prompter__go {
+  border: none;
+  background: var(--fuyu-plugin-accent);
+  color: var(--fuyu-plugin-on-accent);
+  font-weight: 500;
+}
+
+.fuyu-prompter__secondary {
+  border: 1px solid var(--fuyu-plugin-border);
+  background: transparent;
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-prompter__secondary:hover {
+  background: var(--fuyu-plugin-surface-hover);
+}
+
+.fuyu-prompter__note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fuyu-plugin-text-muted);
+}
+
+.fuyu-prompter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--fuyu-plugin-font);
+  font-size: 12px;
+  color: var(--fuyu-plugin-accent);
+  white-space: nowrap;
+}
+
+.fuyu-prompter-chip__title {
+  max-width: 72px;
+  overflow: hidden;
+  color: var(--fuyu-plugin-text-secondary);
+  text-overflow: ellipsis;
+}
+
+.fuyu-prompter-chip__val {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-prompter-chip.is-playing .fuyu-prompter-chip__val {
+  color: var(--fuyu-plugin-accent);
+  font-weight: 600;
+}

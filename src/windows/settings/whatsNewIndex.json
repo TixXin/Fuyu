@@ -14,6 +14,30 @@
       }
     },
     {
+      "page": "general",
+      "since": "0.3.16-beta.11",
+      "zh-CN": {
+        "group": "GitHub 加速",
+        "title": "启用 GitHub 加速"
+      },
+      "en": {
+        "group": "GitHub acceleration",
+        "title": "Enable GitHub acceleration"
+      }
+    },
+    {
+      "page": "general",
+      "since": "0.3.16-beta.11",
+      "zh-CN": {
+        "group": "GitHub 加速",
+        "title": "选站方式"
+      },
+      "en": {
+        "group": "GitHub acceleration",
+        "title": "Selection mode"
+      }
+    },
+    {
       "page": "generalData",
       "since": "0.3.14-beta.2",
       "zh-CN": {
@@ -95,6 +119,18 @@
       "en": {
         "group": "Collapsed island",
         "title": "Show width while dragging"
+      }
+    },
+    {
+      "page": "appearance",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "桌面组件",
+        "title": "在桌面上显示组件"
+      },
+      "en": {
+        "group": "Desktop widgets",
+        "title": "Show widgets on desktop"
       }
     },
     {
@@ -183,6 +219,42 @@
     },
     {
       "page": "behavior",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "开合动画",
+        "title": "动画速度"
+      },
+      "en": {
+        "group": "Open and close",
+        "title": "Animation speed"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "前台窗口最大化时自动贴边"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck when the front window is maximized"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "浏览器在前台时自动贴边"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck while a browser is in front"
+      }
+    },
+    {
+      "page": "behavior",
       "since": "0.3.16-beta.8",
       "zh-CN": {
         "group": "按应用",
@@ -203,6 +275,18 @@
       "en": {
         "group": "By app",
         "title": "Add by name"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "省电",
+        "title": "省电模式"
+      },
+      "en": {
+        "group": "Power",
+        "title": "Power mode"
       }
     },
     {
@@ -243,7 +327,7 @@
     },
     {
       "page": "todosReminders",
-      "since": "next",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "临期提醒"
@@ -255,7 +339,7 @@
     },
     {
       "page": "todosReminders",
-      "since": "next",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "到达提醒"
@@ -267,7 +351,7 @@
     },
     {
       "page": "todosReminders",
-      "since": "next",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
         "group": "阶段提醒方式",
         "title": "逾期提醒"
@@ -299,6 +383,18 @@
       "en": {
         "group": "Calendar panel",
         "title": "Show international festivals"
+      }
+    },
+    {
+      "page": "calendar",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "哪些日程不算",
+        "title": "合并多来源重复日程"
+      },
+      "en": {
+        "group": "Events to leave out",
+        "title": "Merge duplicate events"
       }
     },
     {
@@ -338,63 +434,27 @@
       }
     },
     {
-      "page": "translation",
-      "since": "0.3.15-beta.3",
+      "page": "musicLyrics",
+      "since": "0.3.16-beta.12",
       "zh-CN": {
-        "group": "翻译服务",
-        "title": "本机模型"
+        "group": "歌词",
+        "title": "按播放源补偿人声提前量"
       },
       "en": {
-        "group": "Translation service",
-        "title": "Local models"
+        "group": "Lyrics",
+        "title": "Adaptive vocal lead by player"
       }
     },
     {
       "page": "translation",
-      "since": "0.3.16-beta.8",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
-        "group": "翻译服务",
-        "title": "思考深度"
+        "group": "使用",
+        "title": "翻译用的 AI 服务"
       },
       "en": {
-        "group": "Translation service",
-        "title": "Reasoning effort"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "翻译服务",
-        "title": "这个模型能看图"
-      },
-      "en": {
-        "group": "Translation service",
-        "title": "This model can see pictures"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "快问与划词",
-        "title": "岛上快问"
-      },
-      "en": {
-        "group": "Quick ask and selection",
-        "title": "Quick ask on the island"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "快问与划词",
-        "title": "划词动作条"
-      },
-      "en": {
-        "group": "Quick ask and selection",
-        "title": "Selection actions"
+        "group": "Using it",
+        "title": "AI service for translation"
       }
     },
     {
@@ -506,6 +566,30 @@
       }
     },
     {
+      "page": "behaviorAlerts",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "在小岛上提示",
+        "title": "低电量提醒"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Low battery alert"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "LINE"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "LINE"
+      }
+    },
+    {
       "page": "messagesIm",
       "since": "0.3.15-beta.3",
       "zh-CN": {
@@ -515,6 +599,90 @@
       "en": {
         "group": "Other apps' notifications",
         "title": "Show on the island"
+      }
+    },
+    {
+      "page": "aiServices",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "思考深度"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Reasoning effort"
+      }
+    },
+    {
+      "page": "aiServices",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "按用途指定",
+        "title": "翻译"
+      },
+      "en": {
+        "group": "Override by purpose",
+        "title": "Translation"
+      }
+    },
+    {
+      "page": "aiServices",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "按用途指定",
+        "title": "问答与改写"
+      },
+      "en": {
+        "group": "Override by purpose",
+        "title": "Ask and rewrite"
+      }
+    },
+    {
+      "page": "aiServices",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "按用途指定",
+        "title": "看图"
+      },
+      "en": {
+        "group": "Override by purpose",
+        "title": "Vision"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "有 Agent 运行或等待时自动防休眠"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Prevent sleep while an Agent is active"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "同时保持屏幕常亮"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Also keep display awake"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "手动限时防休眠"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Manual timed lock"
       }
     },
     {
@@ -551,6 +719,18 @@
       "en": {
         "group": "Spend estimate and budget",
         "title": "Weekly budget"
+      }
+    },
+    {
+      "page": "agentRings",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "显示口径与直连查询",
+        "title": "收起条紧凑额度微条"
+      },
+      "en": {
+        "group": "Display and direct query",
+        "title": "Collapsed compact usage bar"
       }
     },
     {

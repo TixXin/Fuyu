@@ -99,6 +99,11 @@ try {
   check(cardText().includes("CI 已经过了") && option("开新分支"), "显示说明和给定的选项");
   const input = document.querySelector<HTMLInputElement>("#fixture .agent-question__other")!;
   await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "   ");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  check(!action("发送"), "只输入空白时不出现「发送」按钮，防止误发空回复");
+  await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "先别发");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -115,6 +120,33 @@ try {
   check(JSON.stringify(last("close_local_api_ask")) === JSON.stringify({ id: 4, declined: false }), "「稍后」按未作答关掉，不替用户选");
   await until(() => !card() && island.mode === "collapsed");
   check(!card() && island.mode === "collapsed", "最后一个提问处理完，岛收起");
+
+  await send([ask(7, { options: PICK, allowText: true })]);
+  await until(() => option("合进 main") && !option("合进 main")?.disabled);
+  await click(option("合进 main"));
+  await until(() => (last("answer_local_api_ask") as { id?: number } | undefined)?.id === 7);
+  check(JSON.stringify(last("answer_local_api_ask")) === JSON.stringify({ id: 7, option: "main", text: null }), "点击自定义选项会把对应选项 id 交回去");
+
+  await send([ask(8, { options: PICK, allowText: true })]);
+  await until(() => document.querySelector<HTMLInputElement>("#fixture .agent-question__other"));
+  const enterInput = document.querySelector<HTMLInputElement>("#fixture .agent-question__other")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(enterInput, "回车直接发");
+    enterInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await until(() => action("发送") && !action("发送")?.disabled);
+  await act(async () => {
+    enterInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
+  await until(() => (last("answer_local_api_ask") as { id?: number } | undefined)?.id === 8);
+  check(JSON.stringify(last("answer_local_api_ask")) === JSON.stringify({ id: 8, option: null, text: "回车直接发" }), "在自由回复框按回车可直接发送回复");
+
+  await send([ask(9, { cwd: "/work/other" })]);
+  await until(() => action("拒绝") && !action("拒绝")?.disabled);
+  check(Boolean(action("允许这一次")) && !option("是") && cardText().includes("other"), "同一个客户端换了不同目录后仍先问是否允许，不越权复用旧目录授权");
+  await click(action("拒绝"));
+  await until(() => (last("close_local_api_ask") as { id?: number } | undefined)?.id === 9 && !card());
+  check(JSON.stringify(last("close_local_api_ask")) === JSON.stringify({ id: 9, declined: true }), "不同目录的提问可独立拒绝且不影响已授权目录");
 
   await send([ask(5)]);
   await until(() => option("是"));

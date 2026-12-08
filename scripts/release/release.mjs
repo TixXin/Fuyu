@@ -12,6 +12,7 @@ import { loadSigningEnvironment } from "./release-signing.mjs";
 import { smokeTest } from "./smoke-test.mjs";
 import { finishMacBuild, macFiles, startMacBuild } from "./mac-build.mjs";
 import { finishWindowsBuild, startWindowsBuild, windowsFiles, writeWindowsPortable } from "./windows-build.mjs";
+import { checkExe } from "./comctl32-check.mjs";
 import { forgetPrebuild, matchingPrebuild, readPrebuild } from "./prebuild.mjs";
 import { forgetPrefetch, PLATFORMS, prefetchSummary, readyPrefetch, smokeAhead, takePrefetched } from "./prefetch.mjs";
 import { releaseClock } from "./timing.mjs";
@@ -208,6 +209,9 @@ function buildLocally() {
     console.log(`MSI version for ${version}: ${wixVersion}`);
   }
   run("pnpm", ["tauri", "build", "--ci", ...configs, "--bundles", "nsis,msi"], { env: { CARGO_TARGET_DIR: PUBLISH_TARGET } });
+  const exe = windowsFiles(RELEASE_DIR, version).exe;
+  const problems = checkExe(exe);
+  if (problems.length) fail(`${exe}: ${problems.join("; ")}\nNothing was published.`);
   writeWindowsPortable(RELEASE_DIR, version);
 }
 

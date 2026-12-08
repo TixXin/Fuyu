@@ -8,10 +8,14 @@ mod audio;
 mod audio_fallback;
 mod background;
 mod cache;
+#[cfg(debug_assertions)]
+pub(crate) mod dev_override;
 #[cfg_attr(target_os = "macos", path = "events_macos.rs")]
 mod events;
 mod host;
 mod players;
+#[cfg(windows)]
+mod reconnect;
 #[cfg_attr(target_os = "macos", path = "service_macos.rs")]
 mod service;
 #[cfg(windows)]
@@ -46,6 +50,10 @@ pub async fn get_media_state(target: Option<String>) -> Result<service::MediaSta
     if !is_enabled() {
         return Ok(service::MediaState::empty());
     }
+    #[cfg(debug_assertions)]
+    if let Some(state) = dev_override::get_state() {
+        return Ok(state);
+    }
     tauri::async_runtime::spawn_blocking(move || service::get_state(target))
         .await
         .map_err(|error| format!("Failed to join the media state task: {error}"))?
@@ -55,6 +63,10 @@ pub async fn get_media_state(target: Option<String>) -> Result<service::MediaSta
 pub async fn get_audio_level() -> Result<service::AudioLevel, String> {
     if !is_enabled() {
         return Ok(service::AudioLevel::silent());
+    }
+    #[cfg(debug_assertions)]
+    if let Some(level) = dev_override::get_audio_level() {
+        return Ok(level);
     }
     tauri::async_runtime::spawn_blocking(service::get_audio_level)
         .await
@@ -92,6 +104,10 @@ pub async fn media_seek(
     target: Option<String>,
 ) -> Result<service::MediaState, String> {
     switched_on()?;
+    #[cfg(debug_assertions)]
+    if let Some(state) = dev_override::seek(position_ms) {
+        return Ok(state);
+    }
     tauri::async_runtime::spawn_blocking(move || service::seek(position_ms, target))
         .await
         .map_err(|error| format!("Failed to join the media seek task: {error}"))?
@@ -100,6 +116,10 @@ pub async fn media_seek(
 #[tauri::command]
 pub async fn media_set_volume(level: f32) -> Result<service::MediaState, String> {
     switched_on()?;
+    #[cfg(debug_assertions)]
+    if let Some(state) = dev_override::set_volume(level) {
+        return Ok(state);
+    }
     tauri::async_runtime::spawn_blocking(move || service::set_volume(level))
         .await
         .map_err(|error| format!("Failed to join the media volume task: {error}"))?
@@ -149,6 +169,10 @@ async fn run_media_command(
     target: Option<String>,
 ) -> Result<service::MediaState, String> {
     switched_on()?;
+    #[cfg(debug_assertions)]
+    if let Some(state) = dev_override::run_command(command) {
+        return Ok(state);
+    }
     tauri::async_runtime::spawn_blocking(move || service::run_command(command, target))
         .await
         .map_err(|error| format!("Failed to join the media command task: {error}"))?

@@ -78,8 +78,12 @@ export function TrayMenuWindow() {
     let cancelled = false;
     const stops: (() => void)[] = [];
     const keep = (stop: () => void) => (cancelled ? stop() : stops.push(stop));
-    void listenTrayMenuOpen((rows) => void open(rows)).then(keep);
-    void listenTrayMenuState(setState).then(keep);
+    void listenTrayMenuOpen((rows) => void open(rows))
+      .then(keep)
+      .catch((error: unknown) => console.error("Failed to listen for tray menu open", error));
+    void listenTrayMenuState(setState)
+      .then(keep)
+      .catch((error: unknown) => console.error("Failed to listen for tray menu state", error));
     void open();
     return () => {
       cancelled = true;

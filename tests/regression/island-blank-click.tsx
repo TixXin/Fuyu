@@ -2,6 +2,7 @@ import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import "../../src/styles/tokens.css";
+import "../../src/features/ai-services/plugin/services";
 import "../../src/windows/island/IslandApp";
 import { TodoIslandPage } from "../../src/features/todos/island/TodoIslandPage";
 import type { TodoPageProps } from "../../src/features/todos/types";
@@ -16,7 +17,12 @@ import { runBlankSubviewChecks, subviewIpcMock } from "./islandBlankSubviewCheck
 import { runCollapseOverlayChecks } from "./islandCollapseOverlayChecks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
+let islandMenuCloseCalls = 0;
 mockIPC((command, payload) => {
+  if (command === "island_menu_close") {
+    islandMenuCloseCalls += 1;
+    return undefined;
+  }
   const mocked = subviewIpcMock(command, payload);
   if (mocked !== undefined) return mocked;
   if (command === "has_translation_secret") return true;
@@ -211,7 +217,11 @@ async function runTodoOverlayChecks() {
   collapses = 0;
 
   const firstDelete = () => find<HTMLButtonElement>("[data-todo-id='t1'] .todo-island-row__action--delete")!;
-  await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  const pressDelete = async () => {
+    await act(async () => { firstDelete().focus(); });
+    await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  };
+  await pressDelete();
   check(firstDelete().getAttribute("data-confirm-control") === "true" && deletedTodoIds.length === 0, "点击待办删除按钮进入原位确认态");
 
   await pressAt(panelBlank.x, panelBlank.y);
@@ -221,11 +231,11 @@ async function runTodoOverlayChecks() {
   check(collapses === 1, "退出待办确认态后再点面板空白正常收起岛");
   collapses = 0;
 
-  await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  await pressDelete();
   await pressAt(collapseSpot.x, collapseSpot.y);
   check(!firstDelete().hasAttribute("data-confirm-control") && collapses === 0, "待办确认删除态下点页头空白收起区只退出确认态不收起岛");
 
-  await pressAt(centerSpot(firstDelete()).x, centerSpot(firstDelete()).y);
+  await pressDelete();
   await act(async () => {
     firstDelete().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   });
@@ -285,7 +295,15 @@ try {
     todoRoot.unmount();
   });
   await runBlankSubviewChecks({ root, features: FEATURES, check, pressAt, centerSpot, describe });
-  await runCollapseOverlayChecks({ root, features: FEATURES, todoProps: TODO_PROPS, check, pressAt, centerSpot });
+  await runCollapseOverlayChecks({
+    root,
+    features: FEATURES,
+    todoProps: TODO_PROPS,
+    check,
+    pressAt,
+    centerSpot,
+    getIslandMenuCloseCalls: () => islandMenuCloseCalls,
+  });
   saveTranslationHandoff("", OUTPUT);
   requestTranslationHandoffOpen();
   await act(async () => {

@@ -403,6 +403,40 @@ pub async fn request_im_notification_access(app: AppHandle) -> Result<String, St
 }
 
 #[tauri::command]
+pub async fn retry_im_source(app: AppHandle, source: String) -> Result<ImSourceSnapshot, String> {
+    let service = ready(&app)?;
+    let index = resolve_index(&source)?;
+    if let Ok(values) = tauri::async_runtime::spawn_blocking(detect_installed_platform).await {
+        service.apply_installed(values);
+    }
+    let (snapshot, changed, enabled) = {
+        let mut state = service.slots[index]
+            .state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let changed = state.prepare_retry();
+        (state.snapshot.clone(), changed, state.snapshot.enabled)
+    };
+    #[cfg(windows)]
+    if enabled {
+        crate::toast_notifications::request_poll();
+    }
+    #[cfg(not(windows))]
+    let _ = enabled;
+    if changed {
+        service.publish(
+            snapshot.clone(),
+            StateChange {
+                changed: true,
+                newest_id: None,
+                replaced_id: None,
+            },
+        );
+    }
+    Ok(snapshot)
+}
+
+#[tauri::command]
 pub fn open_im_notification_settings(app: AppHandle, access: bool) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -428,6 +462,7 @@ macro_rules! tauri_commands {
             crate::im_sources::set_im_source_auto_clear,
             crate::im_sources::clear_im_source_notifications,
             crate::im_sources::open_im_source,
+            crate::im_sources::retry_im_source,
             crate::im_sources::request_im_notification_access,
             crate::im_sources::open_im_notification_settings,
         ] $($rest)*)

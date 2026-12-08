@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::{
+    sync::{Mutex, OnceLock, PoisonError},
+    time::Duration,
+};
 use tauri::PhysicalPosition;
 
 use super::geometry::{
@@ -62,6 +65,18 @@ pub(crate) enum TuckStyle {
 
 pub(crate) const TUCK_LIP_HEIGHT_RANGE: (f64, f64) = (2.0, 14.0);
 pub(crate) const TUCK_LIP_WIDTH_RANGE: (f64, f64) = (80.0, 340.0);
+pub(super) const MIN_MOTION_SPEED: f64 = 0.5;
+pub(super) const MAX_MOTION_SPEED: f64 = 2.0;
+const STAGE_SHRINK_DELAY_MS: f64 = 600.0;
+
+pub(super) fn stage_shrink_delay(motion_speed: f64) -> Duration {
+    let speed = if motion_speed.is_finite() {
+        motion_speed.clamp(MIN_MOTION_SPEED, MAX_MOTION_SPEED)
+    } else {
+        1.0
+    };
+    Duration::from_millis((STAGE_SHRINK_DELAY_MS / speed).ceil() as u64)
+}
 
 pub(super) fn tuck_lip(value: f64, (min, max): (f64, f64)) -> Option<f64> {
     (value.is_finite() && value > 0.0).then(|| value.clamp(min, max))
@@ -143,6 +158,7 @@ pub(crate) struct IslandWindowState {
     pub(super) expanded_height: f64,
     pub(super) custom_position: Option<IslandPosition>,
     pub(super) out_at_top: bool,
+    pub(super) top_tuck_clipped: bool,
     pub(super) is_dragging: bool,
     pub(super) attached_edge: Option<Edge>,
     pub(super) glass_enabled: bool,
@@ -163,6 +179,9 @@ pub(crate) struct IslandWindowState {
     pub(super) notch_ring_extra: f64,
     pub(super) side_column_height: f64,
     pub(super) resize_reach: (f64, f64),
+    pub(super) motion_speed: f64,
+    pub(super) hover_haptic: bool,
+    pub(super) hover_haptic_strength: super::hover_haptic::HoverHapticStrength,
 }
 
 impl IslandWindowState {
@@ -249,6 +268,26 @@ impl IslandWindowState {
     pub(super) fn pointer_passthrough(self) -> bool {
         self.dimmed_passthrough() || self.game_strip_passthrough()
     }
+
+    pub(super) fn top_tuck_clipped_height(self) -> Option<f64> {
+        if !self.top_tuck_clipped
+            || !self.is_tucked
+            || !matches!(self.mode, IslandMode::Collapsed)
+            || self.side().is_some()
+            || self.attached_edge == Some(Edge::Bottom)
+        {
+            return None;
+        }
+        match self.notch {
+            Some(notch) if notch.slides_to_tuck() => Some(super::notch::SIMULATED_NOTCH_TUCKED_VISIBLE),
+            Some(_) => None,
+            None => Some(self.tuck_style.visible_height(self.tuck_lip_height).unwrap_or(0.0)),
+        }
+    }
+
+    pub(super) fn stage_shrink_delay(self) -> Duration {
+        stage_shrink_delay(self.motion_speed)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -317,6 +356,7 @@ impl Default for IslandWindowState {
             expanded_height: DEFAULT_EXPANDED_ISLAND_HEIGHT,
             custom_position: None,
             out_at_top: false,
+            top_tuck_clipped: false,
             is_dragging: false,
             attached_edge: Some(Edge::Top),
             glass_enabled: false,
@@ -337,6 +377,9 @@ impl Default for IslandWindowState {
             notch_ring_extra: 0.0,
             side_column_height: SIDE_COLUMN_MIN_HEIGHT,
             resize_reach: (0.0, 0.0),
+            motion_speed: 1.0,
+            hover_haptic: false,
+            hover_haptic_strength: super::hover_haptic::HoverHapticStrength::Light,
         }
     }
 }

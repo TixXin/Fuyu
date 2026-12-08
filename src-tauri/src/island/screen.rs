@@ -120,13 +120,21 @@ pub(crate) fn window_scale(_window: &WebviewWindow) -> Result<f64, String> {
 #[cfg(target_os = "macos")]
 pub(crate) fn set_window_position(window: &WebviewWindow, position: PhysicalPosition<i32>) -> Result<(), String> {
     let logical = LogicalPosition::new(f64::from(position.x), f64::from(position.y));
-    window.set_position(Position::Logical(logical)).map_err(|error| error.to_string())
+    window.set_position(Position::Logical(logical)).map_err(|error| error.to_string())?;
+    if window.label() == super::WINDOW_LABEL {
+        super::passthrough::note_main_window_position(position.x, position.y);
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
 pub(crate) fn set_window_size(window: &WebviewWindow, size: PhysicalSize<u32>) -> Result<(), String> {
     let logical = LogicalSize::new(f64::from(size.width), f64::from(size.height));
-    window.set_size(Size::Logical(logical)).map_err(|error| error.to_string())
+    window.set_size(Size::Logical(logical)).map_err(|error| error.to_string())?;
+    if window.label() == super::WINDOW_LABEL {
+        super::passthrough::note_main_window_size(size.width, size.height);
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]

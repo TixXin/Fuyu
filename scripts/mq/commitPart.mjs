@@ -9,7 +9,7 @@ const ATTEMPTS = 3;
 const LOCK_RETRIES = 5;
 const LOCK_WAIT_MS = 300;
 const STRAY_SHOWN = 5;
-const VALUE_OPTIONS = ["-m", "-F", "--take", "--match", "--as"];
+const VALUE_OPTIONS = ["-m", "-F", "--take", "--match", "--as", "--file"];
 const PART_SHAPES = { "--take": "<文件>:<编号,编号…>", "--match": "<文件>:<正则>", "--as": "<文件>=<准备好的文件>" };
 
 class Refusal extends Error {}
@@ -63,6 +63,7 @@ export function parseArgs(argv) {
       if (value === undefined) return { error: `${arg} 后面要写内容。` };
       if (arg === "-m") request.messages.push(value);
       else if (arg === "-F") request.messageFile = value;
+      else if (arg === "--file") request.whole.push(value);
       else {
         const cut = arg === "--take" ? value.lastIndexOf(":") : value.indexOf(arg === "--as" ? "=" : ":");
         if (cut < 1 || cut === value.length - 1) return { error: `${arg} 的写法是 ${PART_SHAPES[arg]}。` };
@@ -71,6 +72,8 @@ export function parseArgs(argv) {
         if (arg === "--match") part(file).patterns.push(rest);
         if (arg === "--as") part(file).prepared = rest;
       }
+    } else if (arg.length > 0 && !arg.startsWith("-")) {
+      request.whole.push(arg);
     } else return { error: `commit-part 不认识参数 ${arg}。` };
   }
   if (request.list) {
@@ -284,7 +287,7 @@ function planOf(repo, request) {
   const parts = request.parts.map((entry) => ({ ...entry, file: repoPath(repo, entry.file) }));
   const whole = [...new Set(request.whole.map((file) => repoPath(repo, file)))];
   for (const entry of parts) {
-    if (whole.includes(entry.file)) throw new Refusal(`${entry.file} 既写在 -- 后面又只带一部分，选一种。`);
+    if (whole.includes(entry.file)) throw new Refusal(`${entry.file} 既作为整个文件又只带一部分，选一种。`);
     if (entry.prepared !== null && (entry.ids.length || entry.patterns.length)) throw new Refusal(`${entry.file} 既用了 --as 又用了 --take / --match，选一种。`);
     for (const pattern of entry.patterns) {
       try {
@@ -294,7 +297,7 @@ function planOf(repo, request) {
       }
     }
   }
-  if (!parts.length && !whole.length) throw new Refusal("没有写要提交什么：--take、--match、--as，或把整个文件写在 -- 后面。");
+  if (!parts.length && !whole.length) throw new Refusal("没有写要提交什么：--take、--match、--as，或直接写出整个文件（也可用 --file 或写在 -- 后面）。");
   return { parts, whole, origins: new Map(), attempt: 1 };
 }
 

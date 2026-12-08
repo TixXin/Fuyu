@@ -5,7 +5,7 @@ import "../../src/styles/tokens.css";
 import "../../src/styles/fonts.css";
 import "../../src/styles/base.css";
 import "../../src/windows/settings/SettingsWindow.css";
-import { HOST, NORMAL } from "./pluginPageMocks";
+import { configCalls, HOST, NORMAL } from "./pluginPageMocks";
 import { I18nProvider } from "../../src/i18n";
 import type { PluginHostConnector } from "../../src/windows/settings/usePluginHostStatus";
 
@@ -90,7 +90,27 @@ try {
   check(dialog()?.dataset.pluginDetail === "@fuyu/weather" && selectedTab() === "settings", "The plugin page opens the caller's detail dialog on its settings tab");
   check(dialog()?.querySelector("[data-schema-field='autoRefresh']"), "showing the plugin's own settings form");
 
+  const autoRefreshSwitch = dialog()?.querySelector<HTMLInputElement>("[data-schema-field='autoRefresh'] input[role='switch']");
+  check(Boolean(autoRefreshSwitch) && autoRefreshSwitch!.checked === true, "Auto refresh switch starts checked from defaults");
+  await act(async () => { autoRefreshSwitch!.click(); });
+  await settle();
+  check(
+    autoRefreshSwitch!.checked === false && configCalls.includes('set:@fuyu/weather:{"autoRefresh":false}'),
+    "Toggling the plugin setting switch updates the UI and sends pluginConfigV1.set",
+  );
+  const resetButton = [...(dialog()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((btn) => btn.textContent?.includes("恢复默认") || btn.textContent?.includes("Reset"));
+  check(Boolean(resetButton), "Modified plugin settings expose a reset-to-defaults button");
+  await act(async () => { resetButton!.click(); });
+  await settle();
+  check(
+    dialog()?.querySelector<HTMLInputElement>("[data-schema-field='autoRefresh'] input[role='switch']")?.checked === true
+      && configCalls.includes("reset:@fuyu/weather"),
+    "Resetting plugin settings restores defaults via pluginConfigV1.reset",
+  );
+
   await act(async () => { dialog()?.querySelector<HTMLElement>("[data-tab='commands']")?.click(); });
+  await settle();
+  check(selectedTab() === "commands" && Boolean(dialog()?.textContent?.includes("刷新天气")), "Switching to the commands tab renders the plugin's registered commands");
   await openers.get("@fuyu/weather")!();
   await act(async () => { settingsWindowReopened(); });
   await settle();
@@ -101,11 +121,16 @@ try {
   await settle();
   check(dialog()?.dataset.pluginDetail === "@someone/clock" && selectedTab() === "settings", "With the plugin page already open, another plugin's call switches to that plugin's settings tab");
 
-  await act(async () => { dialog()?.querySelector<HTMLElement>("[data-tab='settings']")?.click(); });
+  const closeButton = dialog()?.querySelector<HTMLButtonElement>("button[aria-label='关闭'], button[aria-label='Close']");
+  check(Boolean(closeButton), "The plugin detail dialog exposes a close button");
+  await act(async () => { closeButton!.click(); });
+  await settle();
+  check(!dialog(), "Clicking close dismisses the plugin detail dialog");
+
   await openers.get("@fuyu/weather")!();
   await act(async () => { settingsWindowReopened(); });
   await settle();
-  check(dialog()?.dataset.pluginDetail === "@fuyu/weather" && selectedTab() === "settings", "Ends on the weather plugin's settings for the snapshot");
+  check(dialog()?.dataset.pluginDetail === "@fuyu/weather" && selectedTab() === "settings", "Reopening from the island brings back the weather plugin's settings dialog for the snapshot");
 
   results.textContent = messages.join("\n");
   document.documentElement.dataset.testResult = "passed";

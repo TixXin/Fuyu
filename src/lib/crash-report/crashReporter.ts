@@ -1,4 +1,5 @@
-import { closeCurrentWindow, reportFrontendError, restartApp, revealCrashLog, type FrontendErrorKind } from "./api";
+import { closeCurrentWindow, collectDiagnosticSummary, openExternalUrl, reportFrontendError, restartApp, revealCrashLog, type FrontendErrorKind } from "./api";
+import { buildPrefilledIssueUrl } from "./diagnostics";
 import { createReportLimiter, isNoise, summarizeError } from "./errorSummary";
 import { nextCrashStep, parseReloadAt, retryFailed, type CrashOutcome, type CrashStep } from "./recovery";
 
@@ -50,6 +51,35 @@ export function restartFuyu() {
 
 export function openCrashLog() {
   void revealCrashLog().catch((error: unknown) => console.error("Failed to show the error log", error));
+}
+
+export async function writeTextToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function copyDiagnosticSummary(): Promise<boolean> {
+  try {
+    const summary = await collectDiagnosticSummary();
+    return await writeTextToClipboard(summary.markdown);
+  } catch (error: unknown) {
+    console.error("Failed to copy diagnostic summary", error);
+    return false;
+  }
+}
+
+export async function openDiagnosticIssue(locale: "zh-CN" | "en", extraError?: string | null): Promise<void> {
+  try {
+    const summary = await collectDiagnosticSummary();
+    void writeTextToClipboard(summary.markdown);
+    await openExternalUrl(buildPrefilledIssueUrl(summary, locale, extraError));
+  } catch (error: unknown) {
+    console.error("Failed to open prefilled GitHub issue", error);
+  }
 }
 
 export function closeWindow() {

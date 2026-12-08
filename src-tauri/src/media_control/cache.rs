@@ -129,6 +129,10 @@ impl<T> Default for MetadataCache<T> {
 }
 
 impl<T: Clone> MetadataCache<T> {
+    pub(super) fn clear(&mut self) {
+        self.entry = None;
+    }
+
     pub(super) fn get(
         &self,
         session_id: Option<&str>,

@@ -3,11 +3,12 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ISLAND_GLASS_STATUS_EVENT, ISLAND_GLASS_STATUS_REQUEST_EVENT, type IslandGlassStatus } from "../island/glassStatus";
 import type { ProcessUsage } from "./appUsage";
-import { requestSettingsFocus, type SettingsFocusSection } from "./storage";
+import type { SettingsLayout } from "./island-first/storage";
+import { requestSettingsFocus, type MarketFocusTarget, type SettingsFocusSection } from "./storage";
 
-export function settingsWindowOpening(section?: SettingsFocusSection, bundle?: string): Promise<void> {
+export function settingsWindowOpening(section?: SettingsFocusSection, bundle?: string, market?: MarketFocusTarget): Promise<void> {
   if (section) {
-    requestSettingsFocus(section, undefined, undefined, bundle);
+    requestSettingsFocus(section, undefined, undefined, bundle, market);
   }
 
   return invoke<void>("open_settings_window").catch((error) => {
@@ -15,8 +16,8 @@ export function settingsWindowOpening(section?: SettingsFocusSection, bundle?: s
   });
 }
 
-export function openSettingsWindow(section?: SettingsFocusSection) {
-  void settingsWindowOpening(section);
+export function openSettingsWindow(section?: SettingsFocusSection, market?: MarketFocusTarget) {
+  void settingsWindowOpening(section, market?.bundle, market);
 }
 
 export function openPluginSettingsWindow(plugin: string): Promise<void> {
@@ -26,6 +27,10 @@ export function openPluginSettingsWindow(plugin: string): Promise<void> {
 
 export function showSettingsWindow() {
   return invoke("show_settings_window");
+}
+
+export function setSettingsWindowLayout(layout: SettingsLayout, animate: boolean) {
+  return invoke<void>("set_settings_window_layout", { layout, animate });
 }
 
 const SETTINGS_WINDOW_REOPENED_EVENT = "settings-window-reopened";
@@ -75,6 +80,7 @@ export function saveTrayIconVisible(visible: boolean) {
 export type CrashLogsHome = {
   home: string;
   crashLog?: string | null;
+  latestCrashAtMs?: number | null;
 };
 
 export function readCrashLogsHome() {
@@ -160,6 +166,45 @@ export function saveNetworkProxy(input: SaveNetworkProxyInput) {
 
 export function testNetworkProxy(input: SaveNetworkProxyInput) {
   return invoke<NetworkProxyTestResult>("test_network_proxy", { input });
+}
+
+export type GithubMirrorMode = "auto" | "fixed";
+
+export type GithubMirrorSiteView = {
+  id: string;
+  prefix: string;
+  direct: boolean;
+  ok: boolean | null;
+  latencyMs: number | null;
+  status: number | null;
+  error: string | null;
+  checkedAt: number | null;
+};
+
+export type GithubMirrorsView = {
+  enabled: boolean;
+  mode: GithubMirrorMode;
+  fixedId: string | null;
+  order: string[];
+  sites: GithubMirrorSiteView[];
+};
+
+export type SaveGithubMirrorsInput = {
+  enabled: boolean;
+  mode: GithubMirrorMode;
+  fixedId: string | null;
+};
+
+export function readGithubMirrors() {
+  return invoke<GithubMirrorsView>("get_github_mirrors");
+}
+
+export function saveGithubMirrors(input: SaveGithubMirrorsInput) {
+  return invoke<GithubMirrorsView>("save_github_mirrors", { input });
+}
+
+export function probeGithubMirrors() {
+  return invoke<GithubMirrorsView>("probe_github_mirrors");
 }
 
 export type RecentApp = { process: string; name: string };

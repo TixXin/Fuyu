@@ -4,11 +4,11 @@
 
 ## 用法
 
-1. 设置 → 翻译 →「快问与划词」里打开「划词动作条」（**默认关**）。解释、总结、改写用同一页「翻译服务」里配置的服务和模型，也可以改用本机模型。
+1. 设置 → AI 服务 →「用到 AI 的功能」里打开「划词动作条」（**默认关**）。翻译、解释、总结、改写用同一页「默认服务」或「按用途指定」（翻译 / 问答与改写）里配置的服务和模型（由内置插件 `ai-services` 提供，关闭快捷翻译不影响划词动作条），也可以改用本机模型。
 2. 在别的应用里选中文字，按 `Alt+Shift+S`（Mac 上是 Option+Shift+S）。岛展开到「划词」页，上面是选中的文字，下面一排动作。快捷键在设置 → 快捷键里改。
 3. 点动作，或者按动作上标的数字键（前九个）：
-   - **翻译**：用翻译设置里的服务，结果是纯文本。
-   - **解释 / 总结 / 改写**：走 AI 问答（`ai/v1`），回答逐字显示，按 Markdown 排版，标出「本地 / 云端」。没配好模型时这三个按钮不出现，下面提示去翻译设置。
+   - **翻译**：用「设置 › AI 服务」里的服务，结果是纯文本。
+   - **解释 / 总结 / 改写**：走 AI 问答（`ai/v1`），回答逐字显示，按 Markdown 排版，标出「本地 / 云端」。没配好模型时这三个按钮不出现，下面提示去「设置 › AI 服务」。
    - **存为待办**：第一行做标题，整段（最多 1000 字）进备注。待办插件关着时不出现。
    - **搜索**：打开统一搜索，把文字（合成一行，最多 500 字）填进搜索框。统一搜索关着时不出现。
    - **问 AI**：打开岛上快问，把文字填进输入条，可以接着补一句再问。快问关着时不出现。
@@ -58,6 +58,6 @@ ctx.inject(["clipboard.actions"], (inner) => {
 | 跑翻译、AI、插件动作 | `src/features/text-actions/useTextActionRun.ts` |
 | 插件动作的 `surfaces` | `src/features/clipboard/host/actions.mjs` |
 | 搜索带文字打开 | `search/v1` 的 `open({ query? })`（`src/features/search/host/`） |
-| 设置里的开关 | `src/features/translation/AiPluginRow.tsx` |
+| 设置里的开关 | `src/features/ai-services/AiPluginRow.tsx` |
 
 不加 localStorage key。字段和契约见 [contracts.md](../architecture/contracts.md)「其他」里 C191.3 那条。

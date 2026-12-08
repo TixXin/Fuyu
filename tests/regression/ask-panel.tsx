@@ -30,7 +30,10 @@ windowServices.provide(aiV1, {
   ask: async ({ messages }, caller) => {
     asked.push(messages);
     const question = messages[messages.length - 1].text ?? "";
-    if (question === "失败") throw Object.assign(new Error("401"), { code: "engine-failed", data: { reason: "translation.status", args: { service: "DeepSeek", status: 401 } } });
+    if (question === "失败") {
+      await sleep(250);
+      throw Object.assign(new Error("401"), { code: "engine-failed", data: { reason: "translation.status", args: { service: "DeepSeek", status: 401 } } });
+    }
     const answer = question === "什么是 RAG" ? "检索增强生成。\n\n- 先查资料\n- 再回答" : `回答：${question}`;
     for (const piece of [answer.slice(0, 4), answer.slice(4)]) {
       caller.progress({ piece });
@@ -120,8 +123,8 @@ const voiceState = (payload: Record<string, unknown>) => act(async () => { await
 try {
   check(await until(() => document.activeElement === input()), "打开后光标在输入条里");
   check(await until(() => $(".ask-panel__failure--setup")?.textContent?.includes("还没配置模型") === true), "没配置模型时直接给出引导");
-  await click(button("去翻译设置"));
-  check(settingsOpened.includes("dark"), "引导按钮打开翻译设置");
+  await click(button("去 AI 服务设置"));
+  check(settingsOpened.includes("dark"), "引导按钮打开 AI 服务设置");
   check(!$(".ai-source-badge"), "没配置时不显示本地 / 云端");
 
   ready = true;
@@ -184,9 +187,59 @@ try {
 
   await type("什么是 RAG");
   await key("Enter");
-  await until(() => $$(".ask-panel__action").length === 3);
+  check(await until(() => input().placeholder === "回答中，回车加入追问队列"), "流式回答时占位文字提示可排队追问");
+  await type("排队问题一");
+  await key("Enter");
+  await type("待删追问");
+  await key("Enter");
+  check($$(".ask-panel__queue-item").length === 2 && input().value === "", "流式回答期间回车加入追问队列并清空输入条");
+  await click($$(".ask-panel__queue-item .ask-panel__mini-btn[aria-label='编辑排队追问']")[0]);
+  const qEdit = $(".ask-panel__queue .ask-panel__edit-input") as HTMLInputElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(qEdit, "排队追问一");
+    qEdit.dispatchEvent(new Event("input", { bubbles: true }));
+    qEdit.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
+  await click($$(".ask-panel__queue-item .ask-panel__mini-btn[aria-label='取消排队']")[1]);
+  check($$(".ask-panel__queue-item").length === 1 && $(".ask-panel__queue-text")?.textContent === "排队追问一", "排队条支持编辑与取消");
+  check(
+    await until(() => $$(".ask-panel__queue-item").length === 0 && $$(".ask-panel__question").length === 2 && $$(".ask-panel__action").length === 3),
+    "当前轮回答完后自动按序发送排队追问",
+  );
+  check(
+    $$(".ask-panel__question")[1]?.textContent === "排队追问一" && asked[asked.length - 1].length === 3,
+    "自动接续的排队追问带上上一轮完整上下文",
+  );
+
+  await click($$(".ask-panel__question-edit")[0]);
+  const tEdit = $(".ask-panel__edit--turn .ask-panel__edit-input") as HTMLInputElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(tEdit, "什么是 MCP");
+    tEdit.dispatchEvent(new Event("input", { bubbles: true }));
+    tEdit.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
+  check(
+    await until(() => $$(".ask-panel__question").length === 1 && $(".ask-panel__question")?.textContent === "什么是 MCP" && $$(".ask-panel__action").length === 3),
+    "编辑首轮问题后截断后续对话并重新请求",
+  );
+  check(asked[asked.length - 1].length === 1 && $(".ask-panel__answer")?.textContent?.includes("回答：什么是 MCP") === true, "编辑重发不再带已截断的旧轮次");
+
+  await type("失败");
+  await key("Enter");
+  await type("失败后保留的追问");
+  await key("Enter");
+  check(await until(() => Boolean($(".ask-panel__failure")) && $$(".ask-panel__queue-item").length === 1), "当前轮失败时保留排队项，不静默误发");
+  await click($(".ask-panel__queue-item .ask-panel__mini-btn[aria-label='立即发送']"));
+  check(
+    await until(() => {
+      const questions = $$(".ask-panel__question");
+      return $$(".ask-panel__queue-item").length === 0 && questions[questions.length - 1]?.textContent === "失败后保留的追问" && $$(".ask-panel__action").length === 3;
+    }),
+    "失败后可手动点立即发送排队追问",
+  );
+
   await reopen();
-  check(await until(() => $$(".ask-panel__turn").length === 0), "收起再打开时对话已清空");
+  check(await until(() => $$(".ask-panel__turn").length === 0 && $$(".ask-panel__queue-item").length === 0), "收起再打开时对话与队列已清空");
 
   await type("什么是 RAG");
   await key("Enter");

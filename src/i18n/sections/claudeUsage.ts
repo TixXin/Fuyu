@@ -31,6 +31,8 @@ export type ClaudeUsageText = {
   ringLabel: (details: string) => string;
   hoverOnlyLabel: (details: string) => string;
   hoverOnlyItemName: string;
+  compactBarLabel: (details: string) => string;
+  compactBarItemName: string;
   noData: string;
   noUsage: Record<"codex" | "antigravity" | "glm" | "kimi" | "cursor" | "workbuddy" | "dsh", string>;
   windowNames: Record<string, string>;
@@ -66,6 +68,12 @@ export type ClaudeUsageText = {
     show: string;
     used: string;
     remaining: string;
+    compactBar: string;
+    compactBarHint: string;
+    compactBarModes: Record<"off" | "high" | "always", string>;
+    compactBarThreshold: string;
+    compactBarThresholdHint: string;
+    compactBarThresholdValue: (percent: number) => string;
     askAnthropic: string;
     askAnthropicHint: string;
     askWhenStale: string;
@@ -147,6 +155,8 @@ export const zhCN: ClaudeUsageText = {
   ringLabel: (details) => `用量：${details}。点击刷新`,
   hoverOnlyLabel: (details) => `余量详情：${details}。点击刷新`,
   hoverOnlyItemName: "余量悬停",
+  compactBarLabel: (details) => `紧凑额度微条：${details}。点击刷新`,
+  compactBarItemName: "紧凑微条",
   noData: "暂无 Claude 用量（需要本机的 magpie 网关、claude-hud 的用量快照，或在设置 → AI Agent 的用量环里打开「直接向 Anthropic 查询」）",
   noUsage: {
     codex: "暂无 Codex 用量（Codex 跑过一轮后，会话记录里才有额度）",
@@ -287,6 +297,12 @@ export const zhCN: ClaudeUsageText = {
     show: "环和悬停卡片显示",
     used: "已用",
     remaining: "剩余",
+    compactBar: "收起条紧凑额度微条",
+    compactBarHint: "在收起条显示一条极简额度进度微条，接近 70% / 90% 限额时自动变黄、变红预警；默认关闭",
+    compactBarModes: { off: "关闭", high: "仅高水位", always: "常显" },
+    compactBarThreshold: "高水位显示阈值",
+    compactBarThresholdHint: "任一已启用 Agent 的紧迫额度窗口达到此比例时自动显示微条",
+    compactBarThresholdValue: (percent) => `达到 ${percent}%`,
     askAnthropic: "Claude Code：直接向 Anthropic 查询",
     askAnthropicHint: "打开后读取本机 Claude Code 保存的登录令牌（~/.claude/.credentials.json，只读，不刷新、不改写，也不会发给 Anthropic 以外的地方），按下面的间隔经代理请求 api.anthropic.com 的用量接口。这个接口没有公开文档，可能随时失效，失效时退回 claude-hud 的快照。Agent 页顶部的用量也会用这份数据。Mac 上 Claude Code 把令牌存在钥匙串里，打开后系统会弹一次授权，选「始终允许」；拒绝后这次运行不再问，关掉再打开这个开关可以重试。",
     askWhenStale: "Claude Code：额度旧了时补查一次",
@@ -361,6 +377,8 @@ export const en: ClaudeUsageText = {
   ringLabel: (details) => `Usage: ${details}. Click to refresh`,
   hoverOnlyLabel: (details) => `Balances: ${details}. Click to refresh`,
   hoverOnlyItemName: "Usage hover",
+  compactBarLabel: (details) => `Compact usage bar: ${details}. Click to refresh`,
+  compactBarItemName: "Compact bar",
   noData: "No Claude usage yet (needs a local magpie gateway, claude-hud's usage snapshot, or \"Ask Anthropic directly\" under Settings → AI Agent → Usage rings)",
   noUsage: {
     codex: "No Codex usage yet (Codex's session logs carry it after a turn)",
@@ -501,6 +519,12 @@ export const en: ClaudeUsageText = {
     show: "Rings and card show",
     used: "Used",
     remaining: "Left",
+    compactBar: "Collapsed compact usage bar",
+    compactBarHint: "Show a minimal usage micro-bar on the collapsed island that turns yellow at 70% and red at 90%; off by default",
+    compactBarModes: { off: "Off", high: "High only", always: "Always" },
+    compactBarThreshold: "High-water threshold",
+    compactBarThresholdHint: "Show the micro-bar once any active agent's tightest quota window reaches this percentage",
+    compactBarThresholdValue: (percent) => `At ${percent}%`,
     askAnthropic: "Claude Code: ask Anthropic directly",
     askAnthropicHint: "When on, the island reads the login token Claude Code saved on this computer (~/.claude/.credentials.json; read only, never renewed or rewritten, sent nowhere but Anthropic) and asks api.anthropic.com's usage endpoint through a proxy at the interval below. The endpoint is undocumented and may stop working at any time; the island then falls back to claude-hud's snapshot. The Agent page's usage line uses these numbers too. On a Mac, Claude Code keeps the token in the Keychain, so macOS asks once when you turn this on: choose Always Allow. If you deny it, the island stops asking until you switch this off and on again.",
     askWhenStale: "Claude Code: check once when usage goes stale",

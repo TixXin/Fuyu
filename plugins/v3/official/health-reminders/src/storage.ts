@@ -1,0 +1,91 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import {
+  createInitialState,
+  emptySlot,
+  normalizeSettings,
+  rollDay,
+  type EyeCareSlot,
+  type HealthSettings,
+  type HealthState,
+  type TrackerSlot,
+  type WaterSlot,
+} from "./model.ts";
+
+function readJson(file: string): unknown {
+  if (!existsSync(file)) return null;
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(file: string, data: unknown): void {
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  } catch {}
+}
+
+function numOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function nonNegInt(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+}
+
+function normalizeSlot(raw: unknown): TrackerSlot {
+  if (!raw || typeof raw !== "object") return emptySlot();
+  const obj = raw as Record<string, unknown>;
+  return {
+    elapsedMs: nonNegInt(obj.elapsedMs),
+    dueAt: numOrNull(obj.dueAt),
+    snoozedUntil: numOrNull(obj.snoozedUntil),
+    notifiedAt: numOrNull(obj.notifiedAt),
+  };
+}
+
+export function readSettings(file: string): HealthSettings {
+  return normalizeSettings(readJson(file));
+}
+
+export function writeSettings(file: string, settings: HealthSettings): void {
+  writeJson(file, settings);
+}
+
+export function readState(file: string, now = Date.now()): HealthState {
+  const raw = readJson(file);
+  if (!raw || typeof raw !== "object") return createInitialState(now);
+  const obj = raw as Record<string, unknown>;
+  const base = createInitialState(now);
+  const waterObj = obj.water && typeof obj.water === "object" ? (obj.water as Record<string, unknown>) : null;
+  const eyeObj = obj.eyeCare && typeof obj.eyeCare === "object" ? (obj.eyeCare as Record<string, unknown>) : null;
+  const water: WaterSlot = {
+    ...normalizeSlot(waterObj),
+    cupsToday: nonNegInt(waterObj?.cupsToday),
+  };
+  const eyeCare: EyeCareSlot = {
+    ...normalizeSlot(eyeObj),
+    restingUntil: numOrNull(eyeObj?.restingUntil),
+  };
+  const loaded: HealthState = {
+    date: typeof obj.date === "string" && obj.date.length > 0 ? obj.date : base.date,
+    sedentary: normalizeSlot(obj.sedentary),
+    water,
+    eyeCare,
+    standsToday: nonNegInt(obj.standsToday),
+    eyeRestsToday: nonNegInt(obj.eyeRestsToday),
+    manualPaused: obj.manualPaused === true,
+    quiet: false,
+    locked: false,
+    away: false,
+    lastTickAt: now,
+  };
+  return rollDay(loaded, now);
+}
+
+export function writeState(file: string, state: HealthState): void {
+  writeJson(file, state);
+}
