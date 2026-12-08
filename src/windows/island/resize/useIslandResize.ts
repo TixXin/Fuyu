@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction } from "react";
 import { MAX_NOTCH_WING_MAX, MIN_COLLAPSED_WIDTH_EXTRA, MIN_NOTCH_WING_MAX, MIN_PANEL_WIDTH } from "../../../lib/settings/settingsLimits.ts";
 import { DEFAULT_SETTINGS } from "../../../lib/settings/settingsDefaults.ts";
 import { MIN_PAGE_PANEL_HEIGHT, withPageSize } from "../../../lib/settings/pageSizes.ts";
@@ -22,7 +22,7 @@ function barKey(notch: boolean): BarKey {
   return notch ? "notchWingMax" : "collapsedWidthExtra";
 }
 
-export function useIslandResize(settings: IslandSettings, setSettings: (settings: IslandSettings) => void, page: string, pageSize: PanelPageSize, notch: boolean, onTaskbar = false) {
+export function useIslandResize(settings: IslandSettings, setSettings: Dispatch<SetStateAction<IslandSettings>>, page: string, pageSize: PanelPageSize, notch: boolean, onTaskbar = false) {
   const model = useMemo(() => {
     const width = { min: MIN_PANEL_WIDTH, max: maxExpandedIslandWidth(settings.expandedScale) };
     const height = { min: MIN_PAGE_PANEL_HEIGHT, max: maxExpandedIslandHeight(settings.expandedScale) };
@@ -45,15 +45,17 @@ export function useIslandResize(settings: IslandSettings, setSettings: (settings
   });
 
   const savePanel = useCallback((size: PanelPageSize) => {
-    const { settings: current, setSettings: save, page: currentPage } = latest.current;
-    const saved = current.pageSizes[currentPage];
-    if (saved?.width === size.width && saved?.height === size.height) return;
-    save({ ...current, pageSizes: withPageSize(current.pageSizes, currentPage, size) });
+    const { setSettings: save, page: currentPage } = latest.current;
+    save((current) => {
+      const saved = current.pageSizes[currentPage];
+      if (saved?.width === size.width && saved?.height === size.height) return current;
+      return { ...current, pageSizes: withPageSize(current.pageSizes, currentPage, size) };
+    });
   }, []);
 
   const saveCollapsed = useCallback((value: number) => {
-    const { settings: current, setSettings: save, model: m } = latest.current;
-    if (value !== current[m.barKey]) save({ ...current, [m.barKey]: value });
+    const { setSettings: save, model: m } = latest.current;
+    save((current) => (value === current[m.barKey] ? current : { ...current, [m.barKey]: value }));
   }, []);
 
   const startRef = useRef<{ width: number; height: number; extra: number } | null>(null);
@@ -150,8 +152,7 @@ export function useIslandResize(settings: IslandSettings, setSettings: (settings
     return { pageSizes, collapsedWidthExtra, notchWingMax };
   }, []);
   const restore = useCallback((saved: Pick<IslandSettings, "pageSizes" | "collapsedWidthExtra" | "notchWingMax">) => {
-    const { settings: current, setSettings: save } = latest.current;
-    save({ ...current, ...saved });
+    latest.current.setSettings((current) => ({ ...current, ...saved }));
   }, []);
 
   return { ...model, applyPreset, applyCollapsed, nudge, snapshot, restore };

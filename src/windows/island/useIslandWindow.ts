@@ -200,7 +200,7 @@ export function useIslandWindow({
       islandPositionRef.current = null;
       setIsPositionDetached(false);
       clearIslandPosition();
-      setSettings(nextSettings);
+      setSettings((current) => ({ ...current, marginY: DEFAULT_SETTINGS.marginY }));
     } catch (error) {
       console.error("Failed to reset island position", error);
     }
