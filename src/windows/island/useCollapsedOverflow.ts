@@ -178,19 +178,17 @@ export function useCollapsedOverflow(
       window.clearTimeout(retryTimer);
       retryTimer = undefined;
       const current = stateRef.current;
-      if (!current.fitting) {
-        if (forceChip || isUnbalanced(itemCount(left), itemCount(right)) || (auto && (isSqueezed(left) || isSqueezed(right)))) {
-          seedUnitWidths(left, zonesRef.current.left, widthsRef.current, px(getComputedStyle(left).columnGap));
-          seedUnitWidths(right, zonesRef.current.right, widthsRef.current, px(getComputedStyle(right).columnGap));
-          setState({ ...NONE, fitting: true });
-        }
-        return;
-      }
       const units = zonesRef.current;
       const widths = widthsRef.current;
       const known = new Set(SIDES.flatMap((side) => units[side].map((unit) => unit.key)));
       for (const key of [...widths.keys()]) if (!known.has(key)) widths.delete(key);
       const gaps = { left: px(getComputedStyle(left).columnGap), right: px(getComputedStyle(right).columnGap) };
+      const squeezed = auto && (isSqueezed(left) || isSqueezed(right));
+      if (!current.fitting) {
+        if (!forceChip && !isUnbalanced(itemCount(left), itemCount(right)) && !squeezed) return;
+        seedUnitWidths(left, units.left, widths, gaps.left);
+        seedUnitWidths(right, units.right, widths, gaps.right);
+      }
       const { hydrating, retryIn } = measureBarUnits(
         [{ root: left, gap: gaps.left }, { root: right, gap: gaps.right }],
         widths,
@@ -198,9 +196,12 @@ export function useCollapsedOverflow(
       );
       if (retryIn !== null) retryTimer = window.setTimeout(evaluate, Math.ceil(retryIn) + 1);
       const measured = { left: measureWing(left, hydrating), right: measureWing(right, hydrating) };
+      const chipWidth = [left, right]
+        .flatMap((wingEl) => [...wingEl.children].filter(isMoreChip))
+        .reduce((max, chip) => Math.max(max, boxWidth(chip)), MORE_CHIP_WIDTH);
       const sized = { left: units.left.map((unit) => widths.get(unit.key) ?? 0), right: units.right.map((unit) => widths.get(unit.key) ?? 0) };
       const reserved = { left: measured.left.reserved, right: measured.right.reserved };
-      const least = leastWing(balancedLanes(sized.left, sized.right, NOTCH_SIDE_LEAST), reserved, measured.left.gap, MORE_CHIP_WIDTH, NOTCH_SIDE_LEAST, forceChip);
+      const least = leastWing(balancedLanes(sized.left, sized.right, NOTCH_SIDE_LEAST), reserved, measured.left.gap, chipWidth, NOTCH_SIDE_LEAST, forceChip);
       const wing = Math.min(Math.max(maxWing, MAX_NOTCH_WING_MAX), Math.max(maxWing, Math.ceil(least)));
       const zone = (side: OverflowSide) => ({
         widths: sized[side],
@@ -208,15 +209,16 @@ export function useCollapsedOverflow(
         movable: units[side].map((unit) => unit.movable === true),
         keep: units[side].map((unit) => unit.keep === true),
       });
-      const fit = fitCollapsedZones(zone("left"), zone("right"), measured.left.gap, MORE_CHIP_WIDTH, { auto, forceChip, least: NOTCH_SIDE_LEAST });
+      const fit = fitCollapsedZones(zone("left"), zone("right"), measured.left.gap, chipWidth, { auto, forceChip, least: NOTCH_SIDE_LEAST });
       const shelved = new Set<string>();
       const moved = new Set<string>();
       for (const side of SIDES) fit[side].forEach((away, index) => {
         if (away) for (const id of units[side][index].ids) shelved.add(id);
         if (fit.moved[side][index]) moved.add(units[side][index].key);
       });
-      const fitsNarrow = SIDES.every((side) => fit.used[side] <= NOTCH_WING - measured[side].reserved);
-      const next: CollapsedOverflowState = shelved.size === 0 && moved.size === 0 && !forceChip && fitsNarrow ? NONE : { fitting: true, shelved, moved, chip: fit.chip, wing: wing > maxWing ? wing : null };
+      const fitsNarrow = SIDES.every((side) => fit.used[side] === 0 || fit.used[side] <= NOTCH_WING - measured[side].reserved);
+      const holdWide = (current.fitting || squeezed) && !fitsNarrow;
+      const next: CollapsedOverflowState = shelved.size === 0 && moved.size === 0 && !forceChip && !holdWide ? NONE : { fitting: true, shelved, moved, chip: fit.chip, wing: wing > maxWing ? wing : null };
       if (!sameState(current, next)) setState(next);
     };
 
