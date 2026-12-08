@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
 import { karaokeWords, lineIndexAt, longestLyric, lyricAt, parseLrc, playbackPosition, trackKey, wordFill } from "../../src/features/media/lyrics/lrc.ts";
 import { normalizeSettings } from "../../src/lib/settings/settings.ts";
 import { suggestsChineseSources } from "../../src/features/media/lyrics/chineseHint.ts";
@@ -44,7 +47,9 @@ test("lyrics settings start offline and keep the offset in range", () => {
   assert.equal(settings.lyricsOnline, false);
   assert.equal(settings.lyricsFolder, "");
   assert.equal(settings.lyricsOnIsland, false);
+  assert.equal(settings.lyricsIslandCenter, false);
   assert.equal(normalizeSettings({ lyricsOnIsland: true }).lyricsOnIsland, true);
+  assert.equal(normalizeSettings({ lyricsIslandCenter: true }).lyricsIslandCenter, true);
   assert.equal(normalizeSettings({ lyricsOffsetMs: 9000 }).lyricsOffsetMs, 3000);
   assert.equal(normalizeSettings({ lyricsOffsetMs: -1234 }).lyricsOffsetMs, -1200);
   assert.equal(normalizeSettings({ lyricsFolder: " D:\\Lyrics " }).lyricsFolder, "D:\\Lyrics");
@@ -88,4 +93,26 @@ test("the collapsed island's line: none before the first line or in a break, and
   assert.deepEqual(lyricAt(lines, 9_000), { index: 2, text: "从出生那年就飘着", nextAt: null });
   assert.equal(longestLyric(lines), "从出生那年就飘着");
   assert.equal(longestLyric([]), "");
+});
+
+test("LyricLine only attaches island__lyric--center when centerLyric is enabled and showTitle is off", () => {
+  let registered = null;
+  let state = null;
+  const code = ts.transpileModule(readFileSync(new URL("../../src/features/media/plugin/line.tsx", import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const modules = {
+    "react/jsx-runtime": { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }) },
+    "lucide-react": { Music2: "Music2" },
+    "../../plugin-kernel/slots": { defineSlot: () => ({ add(entry) { registered = entry.component; } }) },
+    "../lyrics/KaraokeText": { KaraokeText: "KaraokeText" },
+    "./islandState": { mediaIsland: { use: () => state } },
+    "./owner.ts": { OWNER: "media" },
+  };
+  runInNewContext(code, { exports: {}, require: (id) => modules[id] });
+  state = { lyricLine: { text: "时光止步岁月停留", index: 0, longest: "时光止步岁月停留" }, centerLyric: false };
+  assert.equal(registered({ showTitle: false }).props.className, "island__agent-session island__lyric");
+  state = { lyricLine: { text: "时光止步岁月停留", index: 0, longest: "时光止步岁月停留" }, centerLyric: true };
+  assert.equal(registered({ showTitle: false }).props.className, "island__agent-session island__lyric island__lyric--center");
+  assert.equal(registered({ showTitle: true }).props.className, "island__agent-session island__lyric");
 });

@@ -10,6 +10,7 @@ export type MediaIsland = {
   media: MediaController;
   lyrics?: PlayingLyrics;
   lyricLine: CurrentLyric | null;
+  centerLyric?: boolean;
   sideCover: boolean;
   sideLyric: boolean;
 };

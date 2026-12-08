@@ -208,6 +208,7 @@
         "lyricsAdaptiveLead": "sync",
         "lyricsOffsetMs": "sync",
         "lyricsOnIsland": "sync",
+        "lyricsIslandCenter": "sync",
         "lyricsIslandPriority": "sync",
         "lyricsIntro": "sync",
         "lyricsKaraoke": "sync",
