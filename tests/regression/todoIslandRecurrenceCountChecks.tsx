@@ -99,7 +99,8 @@ export async function runTodoIslandRecurrenceCountChecks({ check }: { check: (co
     await settle(() => document.querySelectorAll(".row-menu").length === 0);
 
     await openTagMenu(row());
-    check(Boolean(findMenuItem("每周重复")?.hasAttribute("disabled")) && Boolean(findMenuItem("重复次数（剩 3 次）…")), "切换重复频率时保留已设定的剩余次数");
+    const weeklyItem = findMenuItem("每周重复");
+    check(weeklyItem?.getAttribute("role") === "menuitemradio" && weeklyItem.getAttribute("aria-checked") === "true" && !weeklyItem.hasAttribute("disabled") && Boolean(findMenuItem("重复次数（剩 3 次）…")), "切换重复频率时保留已设定的剩余次数");
     await click(findMenuItem("每天重复"));
     await settle(() => document.querySelectorAll(".row-menu").length === 0);
 

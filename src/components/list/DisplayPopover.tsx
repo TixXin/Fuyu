@@ -12,6 +12,7 @@ export type DisplayPopoverOption = {
 export type DisplayPopoverRow = {
   key: string;
   title: string;
+  hideTitle?: boolean;
   value: string;
   options: readonly DisplayPopoverOption[];
   onSelect: (value: string) => void;
@@ -21,6 +22,9 @@ export type DisplayPopoverToggle = {
   key: string;
   label: string;
   checked: boolean;
+  badge?: string;
+  badgeClassName?: string;
+  badgeOnClassName?: string;
   onToggle: () => void;
 };
 
@@ -56,6 +60,7 @@ const FOCUSABLE_SELECTOR = "[role='radio'][tabindex='0'], [role='switch'], .disp
 
 export function DisplayPopover({
   label,
+  header,
   rows,
   toggles,
   reset,
@@ -65,11 +70,13 @@ export function DisplayPopover({
   titleClassName,
   optionClassName,
   optionOnClassName,
+  footerClassName,
   toggleClassName,
   toggleOnClassName,
   renderTrigger,
 }: {
   label: string;
+  header?: ReactNode;
   rows: readonly DisplayPopoverRow[];
   toggles?: readonly DisplayPopoverToggle[];
   reset?: { label: string; visible: boolean; onReset: () => void };
@@ -79,6 +86,7 @@ export function DisplayPopover({
   titleClassName?: string;
   optionClassName?: string;
   optionOnClassName?: string;
+  footerClassName?: string;
   toggleClassName?: string;
   toggleOnClassName?: string;
   renderTrigger: (args: DisplayPopoverTriggerArgs) => ReactNode;
@@ -233,11 +241,12 @@ export function DisplayPopover({
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => event.stopPropagation()}
         >
+          {header}
           {rows.map((row) => {
             const activeIndex = Math.max(0, row.options.findIndex((option) => option.value === row.value));
             return (
               <div key={row.key} className={`display-popover__row${rowClassName ? ` ${rowClassName}` : ""}`} role="radiogroup" aria-label={row.title}>
-                <span className={`display-popover__title${titleClassName ? ` ${titleClassName}` : ""}`}>{row.title}</span>
+                {!row.hideTitle && <span className={`display-popover__title${titleClassName ? ` ${titleClassName}` : ""}`}>{row.title}</span>}
                 {row.options.map((option, index) => {
                   const active = option.value === row.value;
                   const classes = [
@@ -265,13 +274,17 @@ export function DisplayPopover({
             );
           })}
           {hasFooter && (
-            <div className="display-popover__footer">
+            <div className={`display-popover__footer${footerClassName ? ` ${footerClassName}` : ""}`}>
               {toggles?.map((item) => {
                 const classes = [
                   "display-popover__toggle",
                   toggleClassName,
                   item.checked ? "display-popover__toggle--on" : "",
                   item.checked ? toggleOnClassName : "",
+                ].filter(Boolean).join(" ");
+                const badgeClasses = [
+                  item.badgeClassName,
+                  item.checked ? item.badgeOnClassName : "",
                 ].filter(Boolean).join(" ");
                 return (
                   <button
@@ -282,8 +295,17 @@ export function DisplayPopover({
                     className={classes}
                     onClick={item.onToggle}
                   >
-                    <Check size={12} strokeWidth={2.4} className="display-popover__toggle-mark" aria-hidden="true" />
-                    <span>{item.label}</span>
+                    {item.badge === undefined ? (
+                      <>
+                        <Check size={12} strokeWidth={2.4} className="display-popover__toggle-mark" aria-hidden="true" />
+                        <span>{item.label}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{item.label}</span>
+                        <span className={badgeClasses}>{item.badge}</span>
+                      </>
+                    )}
                   </button>
                 );
               })}

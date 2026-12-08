@@ -343,6 +343,36 @@ try {
   check(queries.length === asked + 1 && Boolean(view()), "保存或清除 Apple Music 令牌后丢掉这首的歌词重新查");
   localStorage.removeItem("fuyu-settings");
 
+  const lyricsPatches: string[] = [];
+  await act(async () => {
+    root.render(
+      <StrictMode><I18nProvider>
+        <MusicPlayerPanel
+          mediaState={track("晴天", 6000)}
+          isTrackChanging={false}
+          commandError={null}
+          onOpenSettings={() => {}}
+          onPlayPause={() => {}}
+          onNext={() => {}}
+          onPrevious={() => {}}
+          lyricsSettings={{ ...ONLINE, lyricsOnIsland: true, lyricsKaraoke: true, lyricsCoverColor: false, lyricsIntro: "todo" }}
+          onLyricsViewChange={(patch) => { lyricsPatches.push(JSON.stringify(patch)); }}
+        />
+      </I18nProvider></StrictMode>,
+    );
+  });
+  await lookedUp();
+  const tuneBar = document.querySelector<HTMLElement>(".music-player__tune");
+  const lyricsPill = document.querySelector<HTMLButtonElement>(".music-player__view-pill.island-view-pill");
+  check(Boolean(tuneBar) && parseFloat(getComputedStyle(tuneBar!).opacity) > 0.5 && Boolean(lyricsPill), "音乐页歌词视图胶囊采用柔和常驻态，不再默认 opacity: 0 隐藏");
+  await act(async () => { lyricsPill!.click(); });
+  const lyricsChecks = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitemcheckbox']")];
+  const lyricsRadios = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitemradio']")];
+  check(lyricsChecks.length >= 3 && lyricsRadios.length === 3 && lyricsRadios[0].getAttribute("aria-checked") === "true", "音乐页歌词胶囊菜单包含显示开关与前奏单选组");
+  await act(async () => { lyricsChecks[0].click(); });
+  check(lyricsPatches.some((entry) => entry.includes('"lyricsOnIsland":false')) && Boolean(document.querySelector(".row-menu[role='menu']")), "音乐页歌词胶囊多组菜单点选开关即时生效并保持展开");
+  await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+
   await runAudioOutputChecks(root, fixture, track("晴天", 6000), switchedAudioOutputs, resetAudioOutputs, check);
   await runLyricsHandoffChecks(root, track("Believe", 1000, true), check);
 

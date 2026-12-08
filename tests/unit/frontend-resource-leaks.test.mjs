@@ -110,9 +110,9 @@ test("useHoverFocus clears focusout timer on unmount", () => {
   assert.match(focusOutBlock, /clearTimeout\s*\(/);
 });
 
-test("AgentProviderMenu cancels animation frame on cleanup", () => {
+test("AgentProviderMenu delegates to RowMenu without unmanaged animation frames", () => {
   const source = fs.readFileSync("src/features/agent-status/AgentProviderMenu.tsx", "utf8");
-  assert.match(source, /cancelAnimationFrame\s*\(/);
+  assert.doesNotMatch(source, /requestAnimationFrame\s*\(/);
 });
 
 test("clipboard resident caches enforce bounded eviction", () => {

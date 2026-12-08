@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { clearClipboardHistory, copyClipboardItem, deleteClipboardItem, getClipboardHistory, listenClipboardHistoryChanged, listenClipboardHistoryShortcut, setClipboardItemNote, toggleClipboardFavorite, type ClipboardCopyAs, type ClipboardHistorySnapshot } from "./api";
+import { clearClipboardHistory, copyClipboardItem, deleteClipboardItem, getClipboardHistory, listenClipboardHistoryChanged, listenClipboardHistoryShortcut, setClipboardHistorySettings, setClipboardItemNote, toggleClipboardFavorite, type ClipboardCopyAs, type ClipboardHistorySettings, type ClipboardHistorySnapshot } from "./api";
 import { DEFAULT_CLIPBOARD_HISTORY } from "./settings";
 
 const isHidden = () => document.visibilityState === "hidden";
@@ -7,6 +7,8 @@ const isHidden = () => document.visibilityState === "hidden";
 export function useClipboardHistory(onShortcut: () => void, { deferWhileHidden = false }: { deferWhileHidden?: boolean } = {}) {
   const [clipboardHistory, setClipboardHistory] =
     useState<ClipboardHistorySnapshot>(DEFAULT_CLIPBOARD_HISTORY);
+  const settingsRef = useRef(clipboardHistory.settings);
+  settingsRef.current = clipboardHistory.settings;
   const staleRef = useRef(false);
 
   const refreshClipboardHistory = useCallback(async () => {
@@ -95,6 +97,15 @@ export function useClipboardHistory(onShortcut: () => void, { deferWhileHidden =
     }
   }, []);
 
+  const updateClipboardHistorySettings = useCallback(async (patch: Partial<ClipboardHistorySettings>) => {
+    try {
+      const snapshot = await setClipboardHistorySettings({ ...settingsRef.current, ...patch });
+      setClipboardHistory(snapshot);
+    } catch (error) {
+      console.error("Failed to update clipboard history settings", error);
+    }
+  }, []);
+
   useEffect(() => {
     void refreshClipboardHistory();
 
@@ -152,6 +163,7 @@ export function useClipboardHistory(onShortcut: () => void, { deferWhileHidden =
     updateClipboardHistoryItemNote,
     deleteClipboardHistoryItem,
     clearClipboardHistoryItems,
+    updateClipboardHistorySettings,
     reloadIfStale,
   };
 }

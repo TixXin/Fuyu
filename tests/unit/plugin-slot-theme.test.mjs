@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { PLUGIN_THEME_TOKENS, pluginTokensCss, SLOT_THEME } from "../../packages/plugin-base/src/protocol.mjs";
+import { PLUGIN_THEME_TOKENS, pluginTokensCss, pluginViewPillCss, SLOT_THEME } from "../../packages/plugin-base/src/protocol.mjs";
+import { checkPluginCss } from "../../scripts/check-plugins.mjs";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const declared = (css) => [...new Set([...css.matchAll(/^\s*(--fuyu-plugin-[\w-]+)\s*:/gm)].map((match) => match[1]))];
@@ -36,4 +37,15 @@ test("plugin-base exports canonical dark/light design tokens matching tokens.css
   assert.ok(SLOT_THEME.includes("--fuyu-plugin-info"));
   assert.equal(read("packages/plugin-base/src/client/tokens.css").replace(/\r\n/g, "\n"), pluginTokensCss());
   assert.deepEqual(declared(read("packages/plugin-cli/src/shots/harness.mjs")).sort(), [...SLOT_THEME].sort());
+});
+
+test("pluginViewPillCss emits valid plugin-safe CSS matching the view-controls spec", () => {
+  const css = pluginViewPillCss(".demo-pill");
+  const check = checkPluginCss(css, { file: "virtual-view-pill.css" });
+  assert.deepEqual(check.problems, []);
+  assert.equal(check.usesThemeToken, true);
+  assert.match(css, /\.demo-pill\s*\{[\s\S]*min-height:\s*24px;[\s\S]*min-width:\s*24px;/);
+  assert.match(css, /\.demo-pill:focus-visible\s*\{[\s\S]*outline:/);
+  assert.match(css, /@container\s*\(max-width:\s*440px\)[\s\S]*\.demo-pill__label\s*\{\s*display:\s*none;/);
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
 });

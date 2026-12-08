@@ -3,7 +3,7 @@ import { DisplayPopover, type DisplayPopoverRow, type DisplayPopoverToggle } fro
 import { ViewPill } from "../../components/list/ViewPill";
 import { useTranslation } from "../../i18n";
 import "./AgentArrangeButton.css";
-import { AGENT_CARD_EFFECTS, AGENT_SESSION_GROUPS, AGENT_SESSION_SORTS, AGENT_SESSION_VIEWS } from "./agentSettings";
+import { AGENT_CARD_EFFECTS, AGENT_SESSION_GROUPS, AGENT_SESSION_SORTS, AGENT_SESSION_VIEWS, DEFAULT_AGENT_SETTINGS } from "./agentSettings";
 import type { AgentCardEffects, AgentSessionGroup, AgentSessionSort, AgentSessionView } from "./agentSettings";
 
 function optionsOf<T extends string>(values: readonly T[], labels: Record<T, string>) {
@@ -75,11 +75,27 @@ export function AgentArrangeButton({
       }]
     : [];
 
+  const hasNonDefault =
+    (view !== undefined && view !== DEFAULT_AGENT_SETTINGS.agentSessionView)
+    || sort !== DEFAULT_AGENT_SETTINGS.agentSessionSort
+    || group !== DEFAULT_AGENT_SETTINGS.agentSessionGroup
+    || (cardEffects !== undefined && cardEffects !== DEFAULT_AGENT_SETTINGS.agentCardEffects)
+    || Boolean(hideFinished);
+
+  const onReset = () => onChange({
+    ...(view !== undefined ? { agentSessionView: DEFAULT_AGENT_SETTINGS.agentSessionView } : {}),
+    agentSessionSort: DEFAULT_AGENT_SETTINGS.agentSessionSort,
+    agentSessionGroup: DEFAULT_AGENT_SETTINGS.agentSessionGroup,
+    ...(cardEffects !== undefined ? { agentCardEffects: DEFAULT_AGENT_SETTINGS.agentCardEffects } : {}),
+    ...(hideFinished !== undefined ? { agentHideFinished: DEFAULT_AGENT_SETTINGS.agentHideFinished } : {}),
+  });
+
   return (
     <DisplayPopover
       label={text.label}
       rows={rows}
       toggles={toggles}
+      reset={{ label: text.reset, visible: hasNonDefault, onReset }}
       className="agent-arrange"
       menuClassName="agent-arrange__menu"
       rowClassName="agent-arrange__row"

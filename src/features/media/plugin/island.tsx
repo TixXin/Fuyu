@@ -33,6 +33,7 @@ function MusicPage({ settings, onOpenSettings }: MusicPageProps) {
       lyricsSettings={settings}
       lyrics={lyrics}
       onAlignLyrics={media.alignPosition}
+      onLyricsViewChange={island.onLyricsViewChange}
     />
   );
 }

@@ -55,7 +55,7 @@ test("clicking taskbar lyrics opens the music page and requests island click foc
     console,
     require: (spec) => {
       if (spec === "react") {
-        return { useMemo: (fn) => fn() };
+        return { useMemo: (fn) => fn(), useCallback: (fn) => fn };
       }
       if (spec === "../../../i18n") {
         return { useTranslation: () => ({ onboarding: { demo: {} }, island: { music: "Music", hoverPreviewCard: { pause: "Pause", play: "Play", nextTrack: "Next" } } }) };

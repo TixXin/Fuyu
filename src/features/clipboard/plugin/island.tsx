@@ -24,6 +24,7 @@ function ClipboardPage({ extraView }: ClipboardPageProps) {
     updateClipboardHistoryItemNote,
     deleteClipboardHistoryItem,
     clearClipboardHistoryItems,
+    updateClipboardHistorySettings,
   } = clipboard;
   return (
     <ClipboardHistoryPanel
@@ -33,6 +34,7 @@ function ClipboardPage({ extraView }: ClipboardPageProps) {
       onUpdateNote={updateClipboardHistoryItemNote}
       onDeleteItem={(id) => void deleteClipboardHistoryItem(id)}
       onClear={() => void clearClipboardHistoryItems()}
+      onUpdateSettings={(patch) => void updateClipboardHistorySettings(patch)}
       extraView={extraView}
     />
   );

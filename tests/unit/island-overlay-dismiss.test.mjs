@@ -192,7 +192,6 @@ test("collapsing IslandShell without pointerdown or blur closes open portal and 
   const { SelectControl } = env.load("src/components/controls/SelectControl.tsx");
   const { TodoDatePicker } = env.load("src/features/todos/TodoDatePicker.tsx");
   const { DisplayPopover } = env.load("src/components/list/DisplayPopover.tsx");
-  const { AgentProviderMenu } = env.load("src/features/agent-status/AgentProviderMenu.tsx");
   const { CityPicker } = env.load("src/features/daily-widgets/CityPicker.tsx");
   env.load("src/features/screenshot/plugin/island.tsx", {
     "./islandState": { screenshotIsland: { use: () => ({ startDelayed: noop, recording: null, delay: null, notice: null }) } },
@@ -206,7 +205,6 @@ test("collapsing IslandShell without pointerdown or blur closes open portal and 
   const select = env.mount(SelectControl, { value: "a", options: [{ value: "a", label: "A" }], ariaLabel: "Dir", onChange: noop });
   const datePicker = env.mount(TodoDatePicker, { value: null, today: "2026-12-06", disabled: false, onChange: noop, labels: { today: "今", tomorrow: "明" } });
   const arrange = env.mount(DisplayPopover, { label: "Arrange", rows: [{ key: "sort", title: "Sort", value: "recent", options: [{ value: "recent", label: "Recent" }], onSelect: noop }], renderTrigger: ({ ref, open, toggle }) => ({ type: "button", props: { ref: (ref.current ??= env.doc.body), "aria-expanded": open, onClick: () => toggle() } }) });
-  const provider = env.mount(AgentProviderMenu, { label: "P", items: [{ key: "r", label: "R", onSelect: noop }] });
   let cityClosed = 0;
   env.mount(CityPicker, { value: null, systemOption: true, onPick: noop, onClose: () => { cityClosed += 1; } });
   const shotBtn = env.mount(ScreenshotButton, {});
@@ -215,12 +213,11 @@ test("collapsing IslandShell without pointerdown or blur closes open portal and 
   findNode(select.tree, (n) => n.type === "button").props.onClick();
   findNode(datePicker.tree, (n) => n.type === "button").props.onClick();
   findNode(arrange.tree, (n) => n.type === "button").props.onClick(ev);
-  findNode(provider.tree, (n) => n.type === "button").props.onClick();
   findNode(shotBtn.tree, (n) => n.type === "button").props.onContextMenu(ev);
 
   const menus = [
     [rowMenu, "menu", "RowMenu"], [select, "listbox", "SelectControl"], [datePicker, "dialog", "TodoDatePicker"],
-    [arrange, "dialog", "DisplayPopover"], [provider, "menu", "AgentProviderMenu"], [shotBtn, "menu", "ScreenshotButton"],
+    [arrange, "dialog", "DisplayPopover"], [shotBtn, "menu", "ScreenshotButton"],
   ];
   for (const [inst, role] of menus) assert.ok(findNode(inst.tree, (n) => n.props?.role === role));
 

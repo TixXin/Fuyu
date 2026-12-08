@@ -4,6 +4,7 @@ import { SelectControl } from "../../src/components/controls/SelectControl";
 import { AgentArrangeButton } from "../../src/features/agent-status/AgentArrangeButton";
 import { agentArrange } from "../../src/features/agent-status/plugin/islandState";
 import { ClipboardHistoryPanel } from "../../src/features/clipboard/ClipboardHistoryPanel";
+import { ClipboardTitleBar } from "../../src/windows/clipboard/ClipboardTitleBar";
 import { MailPanel, useMail } from "../../src/features/messages/mail/MailPanel";
 import { useIslandContributions } from "../../src/features/plugin-kernel/useIslandContributions";
 import { screenshotIsland } from "../../src/features/screenshot/plugin/islandState";
@@ -171,6 +172,10 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
       });
     }
     check(arrangePicked.length === 2, "DisplayPopover：radiogroup 内按方向键可切换选项");
+    const resetBtn = find<HTMLButtonElement>(".agent-arrange__menu .display-popover__reset");
+    check(Boolean(resetBtn), "DisplayPopover：非默认配置时显示恢复默认按钮");
+    await act(async () => { resetBtn?.click(); });
+    check(arrangePicked.length === 3 && arrangePicked[2].includes('"agentSessionView":"focused"'), "DisplayPopover：点击恢复默认回调默认排列配置");
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     });
@@ -232,41 +237,64 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
       "FB-79：窄岛宽 360px 下点布局切换胶囊，选项自动换行且不溢出左右边界",
     );
 
+    const clipUpdates: string[] = [];
+    const titleLayouts: string[] = [];
     await mount(
-      <ClipboardHistoryPanel
-        snapshot={{
-          items: [{ id: "c1", kind: "text", hash: "h1", createdAt: 1000, copiedAt: 1000, preview: "Hello Fuyu", text: "Hello Fuyu" }],
-          settings: {
-            enabled: true,
-            captureImages: true,
-            maxItems: 50,
-            shortcut: "Alt+V",
-            shortcutEnabled: true,
-            openIn: "island",
-            popupPosition: "cursor",
-            autoPaste: false,
-            terminalImagePath: false,
-            retentionDays: 7,
-            skipSensitive: true,
-            winV: false,
-            secrets: "mask",
-            excludedApps: [],
-            captureFiles: true,
-            captureHtml: true,
-            ocr: false,
-            forgetCleared: true,
-            secretExpiryMinutes: 15,
-            maxTextKb: 512,
-            recordRemote: false,
-          },
-        }}
-        onCopyItem={() => true}
-        onToggleFavorite={noop}
-        onUpdateNote={() => true}
-        onDeleteItem={noop}
-        onClear={noop}
-      />,
+      <div>
+        <ClipboardTitleBar pinned={false} expanded={false} layout="standard" onLayoutChange={(next) => { titleLayouts.push(next); }} onTogglePin={noop} onToggleExpanded={noop} onClose={noop} />
+        <ClipboardHistoryPanel
+          snapshot={{
+            items: [{ id: "c1", kind: "text", hash: "h1", createdAt: 1000, copiedAt: 1000, preview: "Hello Fuyu", text: "Hello Fuyu" }],
+            settings: {
+              enabled: true,
+              captureImages: true,
+              maxItems: 50,
+              shortcut: "Alt+V",
+              shortcutEnabled: true,
+              openIn: "island",
+              popupPosition: "cursor",
+              autoPaste: false,
+              terminalImagePath: false,
+              retentionDays: 7,
+              skipSensitive: true,
+              winV: false,
+              secrets: "mask",
+              excludedApps: [],
+              captureFiles: true,
+              captureHtml: true,
+              ocr: false,
+              forgetCleared: true,
+              secretExpiryMinutes: 15,
+              maxTextKb: 512,
+              recordRemote: false,
+              pinFavorites: false,
+            },
+          }}
+          onCopyItem={() => true}
+          onToggleFavorite={noop}
+          onUpdateNote={() => true}
+          onDeleteItem={noop}
+          onClear={noop}
+          onUpdateSettings={(patch) => { clipUpdates.push(JSON.stringify(patch)); }}
+        />
+      </div>,
     );
+    const titlePill = find<HTMLButtonElement>(".clipboard-titlebar .island-view-pill");
+    check(Boolean(titlePill), "剪贴板独立窗顶栏渲染布局切换 ViewPill");
+    await act(async () => { titlePill!.click(); });
+    const wideOpt = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitemradio']")].find((item) => item.textContent?.includes("宽屏"));
+    check(Boolean(wideOpt), "剪贴板独立窗布局菜单以 menuitemradio 展示标准与宽屏");
+    await act(async () => { wideOpt!.click(); });
+    check(titleLayouts.join() === "wide" && !document.querySelector(".row-menu[role='menu']"), "剪贴板独立窗单维布局点选即生效并关闭菜单");
+    const clipPill = find<HTMLButtonElement>(".island-list-bar .clipboard-view-pill.island-view-pill");
+    check(Boolean(clipPill), "剪贴板岛内页头在更多按钮前渲染显示选项 ViewPill");
+    await act(async () => { clipPill!.click(); });
+    const clipRadios = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitemradio']")];
+    const clipChecks = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitemcheckbox']")];
+    check(clipRadios.length === 3 && clipRadios[0].getAttribute("aria-checked") === "true" && clipChecks.length === 1 && clipChecks[0].getAttribute("aria-checked") === "false", "剪贴板岛内显示菜单分组展示敏感信息单选与置顶收藏开关");
+    await act(async () => { clipChecks[0].click(); });
+    check(clipUpdates.some((entry) => entry.includes('"pinFavorites":true')) && Boolean(document.querySelector(".row-menu[role='menu']")), "剪贴板岛内多组显示菜单点选开关后保持展开便于连调");
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     check(await until(() => Boolean(find("[role='listitem'] button[aria-haspopup='menu']"))), "收起联动检查：剪贴板页已渲染");
     await act(async () => { find<HTMLButtonElement>("[role='listitem'] button[aria-haspopup='menu']")!.click(); });
     check(await until(() => Boolean(document.querySelector(".row-menu[role='menu']"))), "收起联动检查：剪贴板行菜单已打开");

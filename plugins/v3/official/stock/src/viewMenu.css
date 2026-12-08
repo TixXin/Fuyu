@@ -1,0 +1,182 @@
+.fuyu-stock__view-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.fuyu-stock__view-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  min-height: 24px;
+  min-width: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--fuyu-plugin-border);
+  background: var(--fuyu-plugin-surface);
+  color: var(--fuyu-plugin-text-secondary);
+  font: inherit;
+  font-family: var(--fuyu-plugin-font);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+  transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1), border-color 120ms cubic-bezier(0.22, 1, 0.36, 1), color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fuyu-stock__view-pill:hover,
+.fuyu-stock__view-pill.is-open,
+.fuyu-stock__view-pill[aria-expanded="true"] {
+  background: var(--fuyu-plugin-surface-hover);
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-stock__view-pill:focus-visible,
+.fuyu-stock__view-item:focus-visible,
+.fuyu-stock__icon-btn:focus-visible {
+  outline: 2px solid var(--fuyu-plugin-accent);
+  outline-offset: -1px;
+}
+
+.fuyu-stock__view-pill-label {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fuyu-stock__view-pill-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--fuyu-plugin-accent);
+  flex: none;
+}
+
+.fuyu-stock__view-pill-caret {
+  display: inline-flex;
+  flex: none;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fuyu-stock__view-pill.is-open .fuyu-stock__view-pill-caret,
+.fuyu-stock__view-pill[aria-expanded="true"] .fuyu-stock__view-pill-caret {
+  transform: rotate(180deg);
+}
+
+.fuyu-stock__view-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  z-index: 40;
+  min-width: 156px;
+  max-height: 204px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 4px;
+  border: 1px solid var(--fuyu-plugin-border);
+  border-radius: 10px;
+  background: light-dark(#ffffff, #1c1e24);
+  box-shadow: 0 10px 24px light-dark(#00000024, #00000066);
+  animation: fuyu-stock-menu-in 120ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes fuyu-stock-menu-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fuyu-stock__view-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.fuyu-stock__view-heading {
+  padding: 4px 8px 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fuyu-plugin-text-muted);
+  user-select: none;
+}
+
+.fuyu-stock__view-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--fuyu-plugin-border);
+}
+
+.fuyu-stock__view-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 26px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fuyu-plugin-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1), color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fuyu-stock__view-item:hover {
+  background: var(--fuyu-plugin-surface-hover);
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-stock__view-item.is-selected {
+  background: var(--fuyu-plugin-surface);
+  color: var(--fuyu-plugin-text);
+  font-weight: 600;
+}
+
+.fuyu-stock__view-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--fuyu-plugin-accent);
+}
+
+.fuyu-stock__view-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container (max-width: 440px) {
+  .fuyu-stock__view-pill {
+    padding: 0 6px;
+    gap: 3px;
+  }
+  .fuyu-stock__view-pill-label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fuyu-stock__view-pill,
+  .fuyu-stock__view-pill-caret,
+  .fuyu-stock__view-item {
+    transition: none;
+  }
+  .fuyu-stock__view-menu {
+    animation: none;
+  }
+}

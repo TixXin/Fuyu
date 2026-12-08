@@ -1,5 +1,5 @@
 export { SERVICE_NAME } from "@fuyu/plugin-manifest/names";
-export { PLUGIN_THEME_TOKENS, pluginTokensCss, SLOT_THEME, SLOT_THEME_SET, type PluginThemeTokenName, type PluginThemeTokenSpec } from "./tokens.mjs";
+export { PLUGIN_THEME_TOKENS, pluginTokensCss, pluginViewPillCss, SLOT_THEME, SLOT_THEME_SET, type PluginThemeTokenName, type PluginThemeTokenSpec } from "./tokens.mjs";
 export type LocaleId = "zh-CN" | "en";
 export type LocalizedText = string | Readonly<Record<string, string>>;
 export declare const DEFAULT_LOCALE: "zh-CN";

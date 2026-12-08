@@ -8,4 +8,4 @@ export { createServiceProxy } from "./services.mjs";
 export { createWindowServices } from "./window-services.mjs";
 export { PluginLocale } from "./locale-service.mjs";
 export { bindDocumentLocale, createLocaleStore, createPluginLocaleClient, DEFAULT_LOCALE, normalizeLocale, pickLocale } from "../locale.mjs";
-export { PLUGIN_THEME_TOKENS, pluginTokensCss, SLOT_THEME, SLOT_THEME_SET } from "../tokens.mjs";
+export { PLUGIN_THEME_TOKENS, pluginTokensCss, pluginViewPillCss, SLOT_THEME, SLOT_THEME_SET } from "../tokens.mjs";

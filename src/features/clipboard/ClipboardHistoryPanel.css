@@ -1,3 +1,7 @@
+.clipboard-page {
+  container-type: inline-size;
+}
+
 .clipboard-page .island-list-row__lead .clipboard-entry-icon {
   width: 18px;
   height: 18px;
