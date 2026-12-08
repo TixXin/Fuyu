@@ -734,6 +734,78 @@
       }
     },
     {
+      "page": "agentNoticeLook",
+      "since": "next",
+      "zh-CN": {
+        "group": "停留多久",
+        "title": "鼠标移开后再停留"
+      },
+      "en": {
+        "group": "How long notices stay",
+        "title": "Stay after pointer leaves"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "next",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "通知弹窗宽度"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Notice width"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "next",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "通知最大高度"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Maximum notice height"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "next",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "悬停时展开至"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Expand on hover to"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "next",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "允许拖拽通知边缘调整大小"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Allow dragging notice edges to resize"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "next",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "在 Agent 页顶部保留最近通知"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Keep recent notices at the top of the Agent page"
+      }
+    },
+    {
       "page": "generalApi",
       "since": "0.3.15-beta.3",
       "zh-CN": {

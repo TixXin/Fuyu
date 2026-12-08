@@ -29,7 +29,7 @@ import { useIslandOnTaskbar } from "./useIslandOnTaskbar";
 import { useIslandHover } from "./useIslandHover";
 import { useIslandPopup } from "./useIslandPopup";
 import { editGrowWidth, PANEL_EDIT_GROW, usePanelEditing } from "./custom-panels/panelEditing";
-import { COLLAPSED_ISLAND_HEIGHT, grownCollapsedHeight, maxExpandedIslandHeight, panelIslandWidth } from "./layout";
+import { COLLAPSED_ISLAND_HEIGHT, POPUP_ISLAND_WIDTH, grownCollapsedHeight, maxExpandedIslandHeight, panelIslandWidth } from "./layout";
 import { useResolvedTheme } from "../../lib/theme/useResolvedTheme";
 import { surfaceThemeColors } from "../../lib/theme/themeMode";
 import { islandMotionVariables } from "../../lib/theme/islandMotion";
@@ -164,22 +164,18 @@ export function IslandApp() {
   const pageSize = islandPageSize(settings, page);
   const panelWidth = pageSize.width;
   const editGrow = panelEditing ? editGrowWidth(panelIslandWidth(panelWidth, settings.expandedScale), settings.expandedScale) : 0;
-  const { popup, expandedIslandWidth: popupWidth } = useIslandPopup(
-    mode,
-    hasOpenPopup,
-    null,
-    panelIslandWidth(panelWidth + editGrow, settings.expandedScale),
-    openPopup?.wide === true,
-  );
-  const resizeModel = useIslandResize(settings, setSettings, page, pageSize, notch !== null, onTaskbar.docked);
+  const popupResizable = mode === "expanded" && hasOpenPopup && openPopup?.resizable === true;
+  const basePopupWidth = openPopup?.width !== undefined ? panelIslandWidth(openPopup.width, settings.expandedScale) : undefined;
+  const pageIslandHeight = fuyuPage && !hasOpenPopup ? pageSize.height : getExpandedIslandHeight({ maxPanelHeight: pageSize.height, panel: popups.get(page), popup: hasOpenPopup });
+  const editGrowHeight = panelEditing && !hasOpenPopup ? PANEL_EDIT_GROW.height : 0;
+  const baseExpandedHeight = Math.min(maxExpandedIslandHeight(settings.expandedScale), pageIslandHeight + editGrowHeight + notchExpandedExtra(notch, settings.expandedScale, hasOpenPopup));
+  const resizeModel = useIslandResize(settings, setSettings, page, pageSize, notch !== null, onTaskbar.docked, { active: popupResizable, width: basePopupWidth ?? POPUP_ISLAND_WIDTH, height: baseExpandedHeight, remember: settings.agentNoticeRememberSize });
+  const customPopupWidth = popupResizable && resizeModel.popupOverride.width !== null ? panelIslandWidth(resizeModel.popupOverride.width, settings.expandedScale) : basePopupWidth;
+  const { popup, expandedIslandWidth: popupWidth } = useIslandPopup(mode, hasOpenPopup, null, panelIslandWidth(panelWidth + editGrow, settings.expandedScale), openPopup?.wide === true, customPopupWidth);
   const expandedIslandWidth = notchPanelWidth(popupWidth, notch, settings.expandedScale, popup);
   const widestIslandWidth = notchPanelWidth(panelIslandWidth(widestPageWidth(settings), settings.expandedScale), notch, settings.expandedScale, false);
-  const pageIslandHeight = fuyuPage && !popup ? pageSize.height : getExpandedIslandHeight({ maxPanelHeight: pageSize.height, panel: popups.get(page), popup });
-  const editGrowHeight = panelEditing && !popup ? PANEL_EDIT_GROW.height : 0;
-  const expandedIslandHeight = Math.min(
-    maxExpandedIslandHeight(settings.expandedScale),
-    pageIslandHeight + editGrowHeight + notchExpandedExtra(notch, settings.expandedScale, popup),
-  );
+  const popupDragHeight = popupResizable ? (resizeModel.popupOverride.height ?? resizeModel.popupOverride.dragHeight) : null;
+  const expandedIslandHeight = popup && popupDragHeight !== null ? Math.min(maxExpandedIslandHeight(settings.expandedScale), popupDragHeight) : baseExpandedHeight;
   const islandNotice = useIslandNotice({ firstHints, v2Upgrade, layer: layerNotice });
   const isDimmed = useIdleDim({
     enabled: settings.idleDim,
@@ -217,10 +213,11 @@ export function IslandApp() {
       ...(ringExtra > 0 ? { "--island-notch-ring-extra": `${ringExtra}px` } : {}),
       ...(islandOpacity < 1 ? { "--island-opacity": String(islandOpacity) } : {}),
       ...(settings.islandMotion === "none" ? { "--island-opacity-duration": "0ms" } : {}),
+      ...(popupDragHeight !== null ? { "--notice-drag-height": `${popupDragHeight}px` } : {}),
       ...style.vars,
       ...glassStyle,
     }),
-    [collapsedIslandWidth, collapsedIslandHeight, ringExtra, expandedIslandHeight, expandedIslandWidth, mode, look, accent, devicePixelRatio, settings.islandMotion, settings.islandBounce, settings.islandMotionSpeed, reducedMotion, islandOpacity, style.vars, glassStyle],
+    [collapsedIslandWidth, collapsedIslandHeight, ringExtra, expandedIslandHeight, expandedIslandWidth, popupDragHeight, mode, look, accent, devicePixelRatio, settings.islandMotion, settings.islandBounce, settings.islandMotionSpeed, reducedMotion, islandOpacity, style.vars, glassStyle],
   );
 
   const openFromHoverPreview = useCallback(() => { openEnabledPage(homePage); markHoverOpen(); }, [homePage, markHoverOpen, openEnabledPage]);
@@ -257,13 +254,7 @@ export function IslandApp() {
   useNotchDropSync(notch !== null && mode === "collapsed" && !isTucked && hasNotchDrop({
     preview: contributedPreview, notice: islandNotice !== null, peek: contributedLines.some((line) => line.drop === true), row: notchText && notchRow,
   }));
-  const hoverTucked = useIslandHover({
-    settings,
-    navigation,
-    quiet: game.quiet,
-    homePage,
-    openEnabledPage,
-  });
+  const hoverTucked = useIslandHover({ settings, navigation, quiet: game.quiet, homePage, openEnabledPage, hasOpenPopup });
 
   const openSettingsFromPanel = useCallback((section?: "updates") => {
     openSettingsWindow(section);
@@ -361,7 +352,7 @@ export function IslandApp() {
     pageSwitch,
     onPointerHoverChange: islandActivity.onPointerHoverChange,
     pageArrows: settings.pageArrows && !hasOpenPopup && !panelEditing && side === null ? <IslandPageArrows features={features} page={page} onPageChange={setPage} /> : null,
-    resize: <IslandResize model={resizeModel} expanded={mode === "expanded"} enabled={!popup && !isTucked && side === null && !taskbarParts.panelled} barEdges={settings.collapsedEdgeResize} barBadge={settings.collapsedResizeBadge} size={pageSize} extra={settings[resizeModel.barKey]} barWidth={notch ? (wing) => notchBarWidth(notch, settings.collapsedScale, wing) : undefined} />,
+    resize: <IslandResize model={resizeModel} expanded={mode === "expanded"} enabled={(!popup || popupResizable) && !isTucked && side === null && !taskbarParts.panelled} barEdges={settings.collapsedEdgeResize} barBadge={settings.collapsedResizeBadge} size={popupResizable ? { width: Math.round(expandedIslandWidth), height: Math.round(expandedIslandHeight) } : pageSize} extra={settings[resizeModel.barKey]} barWidth={notch ? (wing) => notchBarWidth(notch, settings.collapsedScale, wing) : undefined} />,
   };
   const pages = (
     <>

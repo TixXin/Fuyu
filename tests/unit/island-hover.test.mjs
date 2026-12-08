@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { advanceHoverSpring, hoverNearness, islandHoverShape } from "../../src/lib/theme/islandHover.ts";
+import { shouldCollapseOnLeave } from "../../src/windows/island/hoverCollapse.ts";
 import { normalizeSettings } from "../../src/lib/settings/settings.ts";
 
 test("the hover effect defaults to bouncing on touch, and users who turned the open motion off keep a still island", () => {
@@ -76,4 +77,11 @@ test("hover haptic defaults off with light strength and rejects unknown strength
   assert.equal(normalizeSettings({ hoverHaptic: true, hoverHapticStrength: "strong" }).hoverHapticStrength, "strong");
   assert.equal(normalizeSettings({ hoverHaptic: "yes", hoverHapticStrength: "heavy" }).hoverHaptic, false);
   assert.equal(normalizeSettings({ hoverHaptic: true, hoverHapticStrength: "heavy" }).hoverHapticStrength, "light");
+});
+
+test("hover leave does not collapse an open popup notice even when hover-expand is on", () => {
+  assert.equal(shouldCollapseOnLeave({ expandTrigger: "hover", clickCollapseOnLeave: false, openedByHover: false, quiet: false, hasOpenPopup: false }), true);
+  assert.equal(shouldCollapseOnLeave({ expandTrigger: "hover", clickCollapseOnLeave: true, openedByHover: true, quiet: false, hasOpenPopup: true }), false);
+  assert.equal(shouldCollapseOnLeave({ expandTrigger: "click", clickCollapseOnLeave: true, openedByHover: false, quiet: false, hasOpenPopup: false }), true);
+  assert.equal(shouldCollapseOnLeave({ expandTrigger: "hover", clickCollapseOnLeave: false, openedByHover: false, quiet: true, hasOpenPopup: false }), false);
 });

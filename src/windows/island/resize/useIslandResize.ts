@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { AGENT_NOTICE_DEFAULT_WIDTH, AGENT_NOTICE_MIN_HEIGHT, AGENT_NOTICE_MIN_WIDTH } from "../../../lib/settings/agentSettings.ts";
 import { MAX_NOTCH_WING_MAX, MIN_COLLAPSED_WIDTH_EXTRA, MIN_NOTCH_WING_MAX, MIN_PANEL_WIDTH } from "../../../lib/settings/settingsLimits.ts";
 import { DEFAULT_SETTINGS } from "../../../lib/settings/settingsDefaults.ts";
 import { MIN_PAGE_PANEL_HEIGHT, withPageSize } from "../../../lib/settings/pageSizes.ts";
@@ -22,12 +23,41 @@ function barKey(notch: boolean): BarKey {
   return notch ? "notchWingMax" : "collapsedWidthExtra";
 }
 
-export function useIslandResize(settings: IslandSettings, setSettings: Dispatch<SetStateAction<IslandSettings>>, page: string, pageSize: PanelPageSize, notch: boolean, onTaskbar = false) {
+export type PopupResizeTarget = {
+  active: boolean;
+  width: number;
+  height: number;
+  remember: boolean;
+};
+
+export type PopupSizeOverride = {
+  width: number | null;
+  height: number | null;
+  dragHeight: number | null;
+};
+
+const NO_POPUP_OVERRIDE: PopupSizeOverride = { width: null, height: null, dragHeight: null };
+
+export function useIslandResize(
+  settings: IslandSettings,
+  setSettings: Dispatch<SetStateAction<IslandSettings>>,
+  page: string,
+  pageSize: PanelPageSize,
+  notch: boolean,
+  onTaskbar = false,
+  popupTarget?: PopupResizeTarget,
+) {
+  const [popupOverride, setPopupOverride] = useState<PopupSizeOverride>(NO_POPUP_OVERRIDE);
+  const popupActive = popupTarget?.active === true;
+  useEffect(() => {
+    if (!popupActive) setPopupOverride(NO_POPUP_OVERRIDE);
+  }, [popupActive]);
+
   const model = useMemo(() => {
-    const width = { min: MIN_PANEL_WIDTH, max: maxExpandedIslandWidth(settings.expandedScale) };
-    const height = { min: MIN_PAGE_PANEL_HEIGHT, max: maxExpandedIslandHeight(settings.expandedScale) };
+    const width = { min: popupActive ? AGENT_NOTICE_MIN_WIDTH : MIN_PANEL_WIDTH, max: maxExpandedIslandWidth(settings.expandedScale) };
+    const height = { min: popupActive ? AGENT_NOTICE_MIN_HEIGHT : MIN_PAGE_PANEL_HEIGHT, max: maxExpandedIslandHeight(settings.expandedScale) };
     const collapsed = notch ? { min: MIN_NOTCH_WING_MAX, max: MAX_NOTCH_WING_MAX } : { min: MIN_COLLAPSED_WIDTH_EXTRA, max: maxCollapsedWidthExtra(settings.collapsedScale, { onTaskbar }) };
-    const fallback = defaultPageSize(settings);
+    const fallback = popupActive ? { width: AGENT_NOTICE_DEFAULT_WIDTH, height: 320 } : defaultPageSize(settings);
     return {
       notch,
       barKey: barKey(notch),
@@ -37,11 +67,11 @@ export function useIslandResize(settings: IslandSettings, setSettings: Dispatch<
       collapsedSteps: notch ? notchWingDetents(DEFAULT_SETTINGS.notchWingMax, collapsed) : collapsedDetents(collapsed),
       presets: panelPresets(fallback, width, height),
     };
-  }, [notch, onTaskbar, settings]);
+  }, [notch, onTaskbar, popupActive, settings]);
 
-  const latest = useRef({ settings, setSettings, page, pageSize, model });
+  const latest = useRef({ settings, setSettings, page, pageSize, model, popupTarget, popupOverride });
   useLayoutEffect(() => {
-    latest.current = { settings, setSettings, page, pageSize, model };
+    latest.current = { settings, setSettings, page, pageSize, model, popupTarget, popupOverride };
   });
 
   const savePanel = useCallback((size: PanelPageSize) => {
@@ -51,6 +81,26 @@ export function useIslandResize(settings: IslandSettings, setSettings: Dispatch<
       if (saved?.width === size.width && saved?.height === size.height) return current;
       return { ...current, pageSizes: withPageSize(current.pageSizes, currentPage, size) };
     });
+  }, []);
+
+  const savePopup = useCallback((nextWidth: number | null, nextHeight: number | null, dragHeight: number | null) => {
+    const target = latest.current.popupTarget;
+    if (!target?.active) return;
+    if (target.remember) {
+      latest.current.setSettings((current) => {
+        const width = nextWidth ?? current.agentNoticeWidth;
+        const maxHeight = nextHeight ?? current.agentNoticeMaxHeight;
+        if (width === current.agentNoticeWidth && maxHeight === current.agentNoticeMaxHeight) return current;
+        return { ...current, agentNoticeWidth: width, agentNoticeMaxHeight: maxHeight };
+      });
+      setPopupOverride((current) => (current.dragHeight === dragHeight && current.width === null && current.height === null ? current : { width: null, height: null, dragHeight }));
+      return;
+    }
+    setPopupOverride((current) => ({
+      width: nextWidth ?? current.width,
+      height: nextHeight ?? current.height,
+      dragHeight,
+    }));
   }, []);
 
   const saveCollapsed = useCallback((value: number) => {
@@ -64,8 +114,10 @@ export function useIslandResize(settings: IslandSettings, setSettings: Dispatch<
     let cancelled = false;
     let stop: (() => void) | undefined;
     const apply = ({ width, height, collapsed, done }: IslandResizeDelta) => {
-      const { settings: current, pageSize: size, model: m } = latest.current;
-      const start = (startRef.current ??= { width: size.width, height: size.height, extra: current[m.barKey] });
+      const { settings: current, pageSize: size, model: m, popupTarget: target, popupOverride: override } = latest.current;
+      const baseWidth = target?.active ? (override.width ?? target.width) : size.width;
+      const baseHeight = target?.active ? (override.height ?? override.dragHeight ?? target.height) : size.height;
+      const start = (startRef.current ??= { width: baseWidth, height: baseHeight, extra: current[m.barKey] });
       const spec = getResizeState().drag;
       document.documentElement.classList.toggle(RESIZING_CLASS, !done);
       if (done) startRef.current = null;
@@ -88,10 +140,13 @@ export function useIslandResize(settings: IslandSettings, setSettings: Dispatch<
           if (w.detent) label.width = w.detent;
           if (h.detent) label.height = h.detent;
         }
-        savePanel({
-          width: clamp(Math.round(next.width), m.limits.width.min, m.limits.width.max),
-          height: clamp(Math.round(next.height), m.limits.height.min, m.limits.height.max),
-        });
+        const clampedWidth = clamp(Math.round(next.width), m.limits.width.min, m.limits.width.max);
+        const clampedHeight = clamp(Math.round(next.height), m.limits.height.min, m.limits.height.max);
+        if (target?.active) {
+          savePopup(width !== 0 || preset ? clampedWidth : null, height !== 0 || preset ? clampedHeight : null, height !== 0 || preset ? clampedHeight : null);
+        } else {
+          savePanel({ width: clampedWidth, height: clampedHeight });
+        }
       }
       setResizeLabel(label);
       if (done) endResizeDrag();
@@ -116,14 +171,24 @@ export function useIslandResize(settings: IslandSettings, setSettings: Dispatch<
       stop?.();
       document.documentElement.classList.remove(RESIZING_CLASS);
     };
-  }, [savePanel, saveCollapsed]);
+  }, [savePanel, savePopup, saveCollapsed]);
 
   const applyPreset = useCallback((id: PresetId) => {
-    const preset = latest.current.model.presets.find((entry) => entry.id === id);
+    const { model: m, popupTarget: target } = latest.current;
+    if (target?.active && id === "default") {
+      if (target.remember) {
+        latest.current.setSettings((current) => ({ ...current, agentNoticeWidth: AGENT_NOTICE_DEFAULT_WIDTH, agentNoticeMaxHeight: 0 }));
+      }
+      setPopupOverride(NO_POPUP_OVERRIDE);
+      setResizeLabel({ preset: id });
+      return;
+    }
+    const preset = m.presets.find((entry) => entry.id === id);
     if (!preset) return;
-    savePanel({ width: preset.width, height: preset.height });
+    if (target?.active) savePopup(preset.width, preset.height, preset.height);
+    else savePanel({ width: preset.width, height: preset.height });
     setResizeLabel({ preset: id });
-  }, [savePanel]);
+  }, [savePanel, savePopup]);
 
   const applyCollapsed = useCallback((extra: number) => {
     const { limits, collapsedSteps } = latest.current.model;
@@ -133,27 +198,30 @@ export function useIslandResize(settings: IslandSettings, setSettings: Dispatch<
   }, [saveCollapsed]);
 
   const nudge = useCallback((collapsed: boolean, dx: number, dy: number) => {
-    const { settings: current, pageSize: size, model: m } = latest.current;
+    const { settings: current, pageSize: size, model: m, popupTarget: target, popupOverride: override } = latest.current;
     if (collapsed) {
       applyCollapsed(current[m.barKey] + (m.notch ? Math.round(dx / 2) : dx));
       return;
     }
-    const width = clamp(size.width + dx, m.limits.width.min, m.limits.width.max);
-    const height = clamp(size.height + dy, m.limits.height.min, m.limits.height.max);
-    savePanel({ width, height });
+    const baseWidth = target?.active ? (override.width ?? target.width) : size.width;
+    const baseHeight = target?.active ? (override.height ?? override.dragHeight ?? target.height) : size.height;
+    const width = clamp(baseWidth + dx, m.limits.width.min, m.limits.width.max);
+    const height = clamp(baseHeight + dy, m.limits.height.min, m.limits.height.max);
+    if (target?.active) savePopup(dx !== 0 ? width : null, dy !== 0 ? height : null, dy !== 0 ? height : null);
+    else savePanel({ width, height });
     setResizeLabel({
       width: m.widths.find((detent) => detent.value === width)?.id,
       height: m.heights.find((detent) => detent.value === height)?.id,
     });
-  }, [applyCollapsed, savePanel]);
+  }, [applyCollapsed, savePanel, savePopup]);
 
   const snapshot = useCallback(() => {
-    const { pageSizes, collapsedWidthExtra, notchWingMax } = latest.current.settings;
-    return { pageSizes, collapsedWidthExtra, notchWingMax };
+    const { pageSizes, collapsedWidthExtra, notchWingMax, agentNoticeWidth, agentNoticeMaxHeight } = latest.current.settings;
+    return { pageSizes, collapsedWidthExtra, notchWingMax, agentNoticeWidth, agentNoticeMaxHeight };
   }, []);
-  const restore = useCallback((saved: Pick<IslandSettings, "pageSizes" | "collapsedWidthExtra" | "notchWingMax">) => {
+  const restore = useCallback((saved: Pick<IslandSettings, "pageSizes" | "collapsedWidthExtra" | "notchWingMax" | "agentNoticeWidth" | "agentNoticeMaxHeight">) => {
     latest.current.setSettings((current) => ({ ...current, ...saved }));
   }, []);
 
-  return { ...model, applyPreset, applyCollapsed, nudge, snapshot, restore };
+  return { ...model, popupOverride, applyPreset, applyCollapsed, nudge, snapshot, restore };
 }

@@ -5588,6 +5588,20 @@
     {
       "page": "agentNoticeLook",
       "zh-CN": {
+        "group": "停留多久",
+        "title": "鼠标移开后再停留",
+        "description": "指针滑出通知边缘后的缓冲时长，移回即可继续阅读"
+      },
+      "en": {
+        "group": "How long notices stay",
+        "title": "Stay after pointer leaves",
+        "description": "Grace window after the pointer leaves the notice; move back in to keep reading"
+      },
+      "since": "next"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
         "group": "通知的样子",
         "title": "通知样式"
       },
@@ -5606,6 +5620,34 @@
         "group": "Notice look",
         "title": "With a Mac notch"
       }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "通知弹窗宽度",
+        "description": "决定普通通知的默认宽度；也可直接拖拽通知边缘调整"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Notice width",
+        "description": "Default width for agent notices; you can also drag the edges directly"
+      },
+      "since": "next"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "通知最大高度",
+        "description": "「自动」按行数和悬停状态自适应；设为具体像素后长回复可展开至该高度"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Maximum notice height",
+        "description": "\"Auto\" follows line limits and hover state; a custom height lets long replies fill up to it"
+      },
+      "since": "next"
     },
     {
       "page": "agentNoticeLook",
@@ -5633,6 +5675,34 @@
           "Fit content"
         ]
       }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "悬停时展开至",
+        "description": "鼠标放上通知后自动拉高消息区域，方便直接通读长回复",
+        "options": [
+          "12 行",
+          "16 行",
+          "24 行",
+          "36 行",
+          "随高度展开"
+        ]
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Expand on hover to",
+        "description": "Automatically expands the message area while the pointer rests on the notice",
+        "options": [
+          "12 lines",
+          "16 lines",
+          "24 lines",
+          "36 lines",
+          "Fill height"
+        ]
+      },
+      "since": "next"
     },
     {
       "page": "agentNoticeLook",
@@ -5712,11 +5782,88 @@
       "page": "agentNoticeLook",
       "zh-CN": {
         "group": "通知的行为",
-        "title": "鼠标停在岛上时暂停倒计时"
+        "title": "鼠标停在岛上时暂停倒计时",
+        "description": "阅读或滚动长回复时自动保活，避免看到一半收起"
       },
       "en": {
         "group": "Notice behavior",
-        "title": "Pause the countdown while the pointer is on the island"
+        "title": "Pause the countdown while the pointer is on the island",
+        "description": "Keeps the notice open while you read or scroll a long reply"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "悬停保活最长时长",
+        "description": "无滚动或操作时的兜底上限；滚动或选字会自动续期"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Max idle hover hold",
+        "description": "Safety cap when idle; scrolling or selecting text refreshes the hold automatically"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "允许拖拽通知边缘调整大小",
+        "description": "通知弹出时可拖左右边拉宽、拖底边拉高，双击边缘复位"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Allow dragging notice edges to resize",
+        "description": "Drag left, right or bottom edges to resize an open notice; double-click an edge to reset"
+      },
+      "since": "next"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "记住调整后的通知尺寸",
+        "description": "关闭后仅本次通知生效，下次通知恢复默认尺寸"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Remember resized notice size",
+        "description": "When off, resizing only applies to the current notice"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "在 Agent 页顶部保留最近通知",
+        "description": "通知自动收起后可一键回看刚才的回复，不必再去列表里翻找"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Keep recent notices at the top of the Agent page",
+        "description": "Reopen a recently dismissed notice with one click instead of hunting through the list"
+      },
+      "since": "next"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "最多保留最近通知",
+        "options": [
+          "3 条",
+          "5 条",
+          "10 条"
+        ]
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Recent notices to keep",
+        "options": [
+          "3",
+          "5",
+          "10"
+        ]
       }
     },
     {

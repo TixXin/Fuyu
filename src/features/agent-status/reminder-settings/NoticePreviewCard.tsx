@@ -17,12 +17,13 @@ import "./NoticePreviewCard.css";
 
 const nothing = () => {};
 
-function frameStyle(settings: IslandSettings, tone: ThemeTone) {
+function frameStyle(settings: IslandSettings, tone: ThemeTone, width?: number) {
   const colors = themeColors(settings, tone);
   return {
     "--agent-ink": islandInkRgb(colors),
     "--island-shell-fill": colors.islandBackgroundColor,
     background: colors.islandBackgroundColor,
+    ...(width ? { width: `${width}px` } : {}),
   } as CSSProperties;
 }
 
@@ -31,12 +32,14 @@ export function NoticePreviewCard({
   settings,
   tone,
   notch,
+  matchWidth = false,
   onDecide = nothing,
 }: {
   event: PreviewEvent;
   settings: IslandSettings;
   tone: ThemeTone;
   notch: boolean;
+  matchWidth?: boolean;
   onDecide?: () => void;
 }) {
   const t = useTranslation();
@@ -69,11 +72,15 @@ export function NoticePreviewCard({
     );
   }
 
+  const cardWidth = matchWidth && event !== "approval" && event !== "question"
+    ? Math.min(680, Math.max(360, settings.agentNoticeWidth))
+    : undefined;
+
   return (
     <div
       className={`agent-reminder-frame${notch ? ` agent-reminder-frame--notch-${placement}` : ""}`}
       data-notice-notch={notch && placement === "band" ? "on" : undefined}
-      style={frameStyle(settings, tone)}
+      style={frameStyle(settings, tone, cardWidth)}
     >
       {notch && <span className="agent-reminder-frame__notch" aria-hidden="true" />}
       <SessionLightStyleContext.Provider value={settings.agentLightStyle}>

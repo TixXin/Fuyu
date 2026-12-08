@@ -10,6 +10,8 @@ export type NoticeDwell = {
   yourTurnMs: number;
   failedMs: number;
   hoverHold: boolean;
+  afterHoverMs?: number;
+  hoverMaxMs?: number;
 };
 
 export type NoticeStay = "handled" | "looked" | number;
@@ -37,14 +39,14 @@ export function noticeStay(kind: AgentAlertKind, session: AgentSessionSummary, d
   if (session.phase === "waiting") return "handled";
   if (kind === "failed") return dwell.failedMs > 0 ? dwell.failedMs : "looked";
   if (kind === "waiting") return dwell.yourTurnMs > 0 ? dwell.yourTurnMs : "looked";
-  return dwell.completedMs;
+  return dwell.completedMs > 0 ? dwell.completedMs : "looked";
 }
 
 export function sortNotices<T extends NoticeEntry>(entries: readonly T[]): T[] {
   return [...entries].sort((a, b) => noticeUrgency(a.kind, a.session) - noticeUrgency(b.kind, b.session) || b.arrived - a.arrived);
 }
 
-export function addNotices(entries: readonly NoticeEntry[], alerts: readonly AgentAlert[], dwell: NoticeDwell, now: number): NoticeEntry[] {
+export function addNotices(entries: readonly NoticeEntry[], alerts: readonly AgentAlert[], dwell: NoticeDwell, now: number, hovered = false): NoticeEntry[] {
   const added = alerts.map((alert, index): NoticeEntry => {
     const stay = noticeStay(alert.kind, alert.session, dwell);
     return {
@@ -54,7 +56,7 @@ export function addNotices(entries: readonly NoticeEntry[], alerts: readonly Age
       arrived: now + index / 1000,
       stay,
       deadline: typeof stay === "number" ? now + stay : Infinity,
-      pausedAt: null,
+      pausedAt: hovered && dwell.hoverHold ? now : null,
       hovered: false,
       wasUnseen: false,
     };
@@ -63,8 +65,11 @@ export function addNotices(entries: readonly NoticeEntry[], alerts: readonly Age
   return [...entries.filter((entry) => !keys.has(entry.key)), ...added];
 }
 
-function effectiveDeadline(entry: NoticeEntry, now: number) {
-  return entry.pausedAt === null ? entry.deadline : entry.deadline + Math.min(now - entry.pausedAt, MAX_HOVER_HOLD_MS);
+function effectiveDeadline(entry: NoticeEntry, now: number, hoverMaxMs?: number) {
+  if (entry.pausedAt === null) return entry.deadline;
+  if (hoverMaxMs === 0) return Infinity;
+  const cap = hoverMaxMs ?? MAX_HOVER_HOLD_MS;
+  return entry.deadline + Math.min(now - entry.pausedAt, cap);
 }
 
 export function hoverNotices(entries: readonly NoticeEntry[], hovered: boolean, now: number, dwell: NoticeDwell): NoticeEntry[] {
@@ -76,12 +81,31 @@ export function hoverNotices(entries: readonly NoticeEntry[], hovered: boolean, 
       pausedAt: dwell.hoverHold ? entry.pausedAt ?? now : null,
     }));
   }
+  const afterMs = dwell.afterHoverMs ?? AFTER_HOVER_MS;
   return entries.map((entry) => {
     let deadline = entry.deadline;
-    if (entry.pausedAt !== null) deadline = Math.max(effectiveDeadline(entry, now), now + AFTER_HOVER_MS);
-    if (entry.stay === "looked" && entry.hovered && deadline === Infinity) deadline = now + AFTER_HOVER_MS;
+    if (entry.pausedAt !== null) {
+      const cap = dwell.hoverMaxMs === 0 ? Math.max(0, now - entry.pausedAt) : Math.min(now - entry.pausedAt, dwell.hoverMaxMs ?? MAX_HOVER_HOLD_MS);
+      deadline = Math.max(entry.deadline + cap, now + afterMs);
+    }
+    if (entry.stay === "looked" && entry.hovered && deadline === Infinity) deadline = now + afterMs;
     return { ...entry, deadline, pausedAt: null };
   });
+}
+
+export function refreshHoverActivity(entries: readonly NoticeEntry[], now: number, dwell: NoticeDwell): NoticeEntry[] {
+  if (!dwell.hoverHold) return [...entries];
+  let changed = false;
+  const next = entries.map((entry) => {
+    if (entry.pausedAt === null || now <= entry.pausedAt) return entry;
+    changed = true;
+    return {
+      ...entry,
+      deadline: entry.deadline === Infinity ? Infinity : entry.deadline + (now - entry.pausedAt),
+      pausedAt: now,
+    };
+  });
+  return changed ? next : [...entries];
 }
 
 export function pruneNotices(
@@ -89,6 +113,7 @@ export function pruneNotices(
   sessions: readonly AgentSessionSummary[],
   isUnseen: (session: AgentSessionSummary) => boolean,
   now: number,
+  hoverMaxMs?: number,
 ): NoticeEntry[] {
   const current = new Map(sessions.map((session) => [sessionKey(session), session]));
   return entries.flatMap((entry) => {
@@ -100,7 +125,7 @@ export function pruneNotices(
       if (wasUnseen && !unseen) return [];
       wasUnseen = wasUnseen || unseen;
     }
-    if (now >= effectiveDeadline(entry, now)) return [];
+    if (now >= effectiveDeadline(entry, now, hoverMaxMs)) return [];
     return [{ ...entry, session: live ?? entry.session, wasUnseen }];
   });
 }
