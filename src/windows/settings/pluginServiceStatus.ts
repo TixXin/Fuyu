@@ -17,7 +17,7 @@ export const BUILTIN_PROVIDES: Readonly<Partial<Record<BuiltinPluginName, readon
   "file-shelf": ["file-shelf/v1"],
   "ai-services": ["translator/v1", "ai/v1"],
   timer: ["timers/v1", "reminders/v1"],
-  agents: ["agents/v1"],
+  agents: ["agents/v1", "approvals/v1"],
   "cc-connect": ["cc-connect/v1"],
   messages: ["messages/v1", "island-notices/v1"],
   search: ["search/v1"],
