@@ -21,6 +21,7 @@ concurrency:
 jobs:
   host:
     name: host on Node ${{ matrix.node }} (${{ matrix.os }})
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -56,6 +57,7 @@ jobs:
 
   managers:
     name: find Node from ${{ matrix.manager }} (${{ matrix.os }})
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -238,6 +240,7 @@ jobs:
 
   download:
     name: download Node (${{ matrix.os }})
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
