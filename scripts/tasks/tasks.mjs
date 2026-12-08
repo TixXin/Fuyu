@@ -21,15 +21,19 @@ export { checkTasks } from "./taskRepo.mjs";
 export { staleReason } from "./taskRepo.mjs";
 
 const FLAGS = ["--all", "--json", "--takeover", "--no-commit", "--claim", "--force"];
+const VALUE_COMMIT_COMMANDS = new Set(["done"]);
 
-function parseArgs(argv) {
-  const options = { _: [], commit: [] };
+export function parseArgs(argv, command = "") {
+  const valueCommit = VALUE_COMMIT_COMMANDS.has(command);
+  const options = { _: [], commit: valueCommit ? [] : false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (!arg.startsWith("--")) options._.push(arg);
     else if (FLAGS.includes(arg)) options[arg.slice(2)] = true;
-    else if (arg === "--commit") options.commit.push(argv[(i += 1)] ?? "");
-    else options[arg.slice(2)] = argv[(i += 1)] ?? "";
+    else if (arg === "--commit") {
+      if (valueCommit) options.commit.push(argv[(i += 1)] ?? "");
+      else options.commit = true;
+    } else options[arg.slice(2)] = argv[(i += 1)] ?? "";
   }
   return options;
 }
@@ -42,10 +46,10 @@ function fetchMain() {
   if (run("git", ["fetch", "-q", "origin", "main"]) !== 0) console.warn("取不到 origin/main，只按本地的任务文件判断");
 }
 
-function commitTasks(paths, message, options) {
-  if (options["no-commit"]) return 0;
-  git(["add", "-A", "--", ...paths]);
-  git(["commit", "-q", "-m", message, "--", ...paths]);
+function commitTasks(root, paths, message, { commit = false, noCommit = false } = {}) {
+  if (!commit || noCommit) return 0;
+  git(["-C", root, "add", "-A", "--", ...paths]);
+  git(["-C", root, "commit", "-q", "-m", message, "--", ...paths]);
   console.log(`已提交「${message}」（只含任务文件），随下一批 PR 推上去：pnpm mq:land --yes`);
   return 0;
 }
@@ -65,7 +69,7 @@ function claimOf(root, task) {
 
 async function claim(root, options, added = []) {
   const ids = options._;
-  if (ids.length === 0 || !ids.every(isTaskId)) throw new Error("用法：pnpm task:claim <编号...> [--as 会话名] [--scope a/,b.ts]");
+  if (ids.length === 0 || !ids.every(isTaskId)) throw new Error("用法：pnpm task:claim <编号...> [--as 会话名] [--scope a/,b.ts] [--commit]");
   if (!added.length) fetchMain();
   const owner = sessionName(options);
   if (!owner) throw new Error("认领要写会话名：--as <会话名>（ListAgents 里自己的名字）");
@@ -104,8 +108,13 @@ async function claim(root, options, added = []) {
     if (task.fields.issue) console.log(`${id} 对应 issue #${task.fields.issue}：动手前先在 issue 下回复认领、核实结果和打算怎么改（docs/tasks/README.md「GitHub issue」）`);
   }
   if (taking.length === 0) return 0;
+  const files = taking.map((id) => taskPath(id, false));
   const verb = added.length ? "adds and takes" : "takes";
-  return commitTasks(taking.map((id) => taskPath(id, false)), `docs(tasks): ${owner} ${verb} ${taking.join(", ")}`, options);
+  if (options.commit === true && !options["no-commit"]) {
+    return commitTasks(root, files, `docs(tasks): ${owner} ${verb} ${taking.join(", ")}`, { commit: true });
+  }
+  console.log(`已${added.length ? "建并" : ""}认领 ${taking.join("、")}（只改了任务文件，未单独提交）；随第一个功能提交一起带上（加 --commit 可单独提交）`);
+  return 0;
 }
 
 function checkPrefix(root, prefix) {
@@ -134,7 +143,7 @@ function isLocalPlaceholder(file) {
 
 async function add(root, options) {
   let [id = ""] = options._;
-  if (!(isTaskId(id) || /^[A-Z]$/.test(id)) || !options.title) throw new Error("用法：pnpm tasks add <编号 | 分组字母> --title .. [--parent ..] [--depends a,b] [--needs user] [--issue 13] [--body ..] [--claim]");
+  if (!(isTaskId(id) || /^[A-Z]$/.test(id)) || !options.title) throw new Error("用法：pnpm tasks add <编号 | 分组字母> --title .. [--parent ..] [--depends a,b] [--needs user] [--issue 13] [--body ..] [--claim] [--commit]");
   checkPrefix(root, id);
   if (options.parent && !findTask(root, options.parent)) throw new Error(`没有父任务 ${options.parent}`);
   const depends = splitList(options.depends);
@@ -193,7 +202,7 @@ async function add(root, options) {
   }
   options._[0] = id;
   if (options.claim) return claim(root, { ...options, _: [id] }, [id]);
-  console.log(`已建 ${taskPath(id, false)}；和其他改动一起提交（马上要做就用 --claim，建好、认领并提交）`);
+  console.log(`已建 ${taskPath(id, false)}；和其他改动一起提交（马上要做就用 --claim，建好并认领；加 --commit 可单独提交）`);
   return 0;
 }
 
@@ -233,7 +242,10 @@ function release(root, options) {
   let next = unclaimed(task, "待做");
   if (options.reason) next = { ...next, body: addLine(next.body, "交接", `${nowText()} ${task.fields.owner}：放回，${options.reason}`) };
   save(root, next);
-  return commitTasks([taskPath(id, false)], `docs(tasks): ${task.fields.owner} gives back ${id}`, options);
+  return commitTasks(root, [taskPath(id, false)], `docs(tasks): ${task.fields.owner} gives back ${id}`, {
+    commit: true,
+    noCommit: Boolean(options["no-commit"]),
+  });
 }
 
 function conflicts(root) {
@@ -283,10 +295,11 @@ function withLabels(root, options, code) {
 async function main(argv) {
   const root = git(["rev-parse", "--show-toplevel"]);
   const [command = "list", ...rest] = argv;
-  const options = parseArgs(command.startsWith("--") ? argv : rest);
+  const action = command.startsWith("--") ? "list" : command;
+  const options = parseArgs(command.startsWith("--") ? argv : rest, action);
   const groups = () => readGroups(root);
   const stale = (task) => staleOf(root, task);
-  switch (command.startsWith("--") ? "list" : command) {
+  switch (action) {
     case "list":
       if (options.json) console.log(JSON.stringify(jsonRows(readAll(root), { stale, all: options.all }), null, 2));
       else console.log(boardLines(readAll(root), { groups: groups(), stale, all: options.all }).join("\n"));
@@ -311,7 +324,11 @@ async function main(argv) {
       const task = load(root, id);
       if (words.length === 0) throw new Error("用法：pnpm tasks note <编号> <进度和下一步>");
       const who = sessionName(options) || task.fields.owner || "";
-      save(root, { ...task, body: addLine(task.body, "交接", `${nowText()}${who ? ` ${who}` : ""}：${words.join(" ")}`) });
+      const file = save(root, { ...task, body: addLine(task.body, "交接", `${nowText()}${who ? ` ${who}` : ""}：${words.join(" ")}`) });
+      if (options.commit === true && !options["no-commit"]) {
+        return commitTasks(root, [file], `docs(tasks): ${who || "session"} notes ${id}`, { commit: true });
+      }
+      console.log(`已记入 ${file} 的交接（未单独提交）；随下一次提交带上（加 --commit 可单独提交）`);
       return 0;
     }
     case "release":

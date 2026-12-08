@@ -4,6 +4,7 @@ import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { useLocale, useTranslation } from "../../i18n";
+import { useDevBuild } from "../../lib/platform";
 import { listUpdateBackups, type UpdateBackup } from "../../lib/settings-backup/api";
 import { BUNDLED_RELEASES, type BundledRelease } from "./bundledReleases";
 import { historyNoteLines, parseVersion, releaseGroups, type ReleaseGroup } from "./releaseHistory";
@@ -126,6 +127,7 @@ function ReleaseItem({ group, current, open, onToggle, notes, selected, onSelect
 export function VersionHistory({ releases = BUNDLED_RELEASES }: { releases?: readonly BundledRelease[] }) {
   const text = useTranslation().settings.versionHistory;
   const updateState = useSyncExternalStore(subscribeToUpdate, getUpdateState);
+  const devBuild = useDevBuild();
   const current = updateState.version;
   const groups = useMemo(() => releaseGroups(releases, current), [releases, current]);
   const [openBase, setOpenBase] = useState<string | null>(() => {
@@ -139,7 +141,7 @@ export function VersionHistory({ releases = BUNDLED_RELEASES }: { releases?: rea
   const [confirmTarget, setConfirmTarget] = useState<string | null>(null);
   const openGroup = groups.find((group) => group.base === openBase) ?? null;
   const selected = openGroup ? selection[openGroup.base] ?? defaultVersion(openGroup) : null;
-  const rollbackEnabled = updateState.stage !== "disabled" && Boolean(current);
+  const rollbackEnabled = (updateState.stage !== "disabled" || devBuild) && Boolean(current);
   const rollbackEligible = useMemo(
     () => new Set(rollbackEnabled ? recentRollbackVersions(releases, current) : []),
     [rollbackEnabled, releases, current],

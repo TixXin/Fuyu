@@ -4,6 +4,7 @@ import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsSelect } from "../../components/settings/SettingsSelect";
 import { useLocale, useTranslation } from "../../i18n";
+import { useDevBuild } from "../../lib/platform";
 import { listUpdateBackups, type UpdateBackup } from "../../lib/settings-backup/api";
 import { BUNDLED_RELEASES } from "./bundledReleases";
 import { findMatchingBackup, findPreviousVersionBackup, recentRollbackVersions } from "./rollback";
@@ -17,7 +18,9 @@ export function VersionRollbackRow() {
   const { locale } = useLocale();
   const text = t.settings.project.update.rollback;
   const state = useSyncExternalStore(subscribeToUpdate, getUpdateState);
+  const devBuild = useDevBuild();
   const { stage, version } = state;
+  const enabled = stage !== "disabled" || devBuild;
 
   const [backups, setBackups] = useState<UpdateBackup[]>([]);
   const [selected, setSelected] = useState<string>("");
@@ -25,13 +28,13 @@ export function VersionRollbackRow() {
   const [confirmTarget, setConfirmTarget] = useState<string | null>(null);
 
   useEffect(() => {
-    if (stage === "disabled" || !version) return;
+    if (!enabled || !version) return;
     let alive = true;
     listUpdateBackups()
       .then((list) => { if (alive) setBackups(list.backups); })
       .catch(() => { if (alive) setBackups([]); });
     return () => { alive = false; };
-  }, [stage, version]);
+  }, [enabled, version]);
 
   const previousBackup = useMemo(
     () => findPreviousVersionBackup(backups, version),
@@ -48,7 +51,7 @@ export function VersionRollbackRow() {
 
   const effectiveSelected = selected && candidates.includes(selected) ? selected : (candidates[0] ?? "");
 
-  if (stage === "disabled" || !version || candidates.length === 0) return null;
+  if (!enabled || !version || candidates.length === 0) return null;
 
   const busy = stage === "checking" || stage === "downloading" || stage === "installing" || stage === "done";
   const formatTime = (at: number) => new Date(at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });

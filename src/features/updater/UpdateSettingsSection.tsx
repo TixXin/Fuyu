@@ -5,6 +5,7 @@ import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsSelect } from "../../components/settings/SettingsSelect";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { useLocale, useTranslation } from "../../i18n";
+import { useDevBuild } from "../../lib/platform";
 import { CHECK_INTERVAL_HOURS } from "./storage";
 import { getUpdateState, installUpdate, setAutoCheck, setAutoUpdate, setCheckInterval, setReminderMode, subscribeToUpdate } from "./updaterController";
 import { UpdateChannelRow } from "./UpdateChannelRow";
@@ -15,6 +16,7 @@ export function UpdateSettingsSection() {
   const { locale } = useLocale();
   const text = t.settings.project.update;
   const state = useSyncExternalStore(subscribeToUpdate, getUpdateState);
+  const devBuild = useDevBuild();
   const { stage, autoCheck, lastCheckedAt, nextCheckAt, checkIntervalHours, reminderMode, autoUpdate } = state;
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
@@ -34,7 +36,14 @@ export function UpdateSettingsSection() {
       : state.checkFailures > 0 ? text.retryCheck(time(nextCheckAt)) : text.nextCheck(time(nextCheckAt));
   }
 
-  if (stage === "disabled") return null;
+  if (stage === "disabled") {
+    if (!devBuild) return null;
+    return (
+      <SettingsGroup title={t.settings.project.updateSettingsTitle}>
+        <VersionRollbackRow />
+      </SettingsGroup>
+    );
+  }
 
   return (
     <SettingsGroup title={t.settings.project.updateSettingsTitle} footer={(
