@@ -77,6 +77,8 @@ export type SettingsPluginMarketText = {
     addToDesktop: string;
     addedToDesktop: string;
     addToDesktopTitle: (name: string) => string;
+    curationTier: { recommended: string; verified: string };
+    installs: (formatted: string) => string;
     shotCount: (count: number) => string;
     needsFuyu: (range: string) => string;
     needsNewerFuyu: string;
@@ -97,11 +99,13 @@ export type SettingsPluginMarketText = {
     reviewed: string;
     urgent: string;
     current: string;
-    info: { version: string; size: string; updated: string; requires: string; platforms: string; license: string };
+    info: { version: string; size: string; updated: string; requires: string; platforms: string; license: string; installs: string };
     requiresFuyu: (range: string) => string;
     official: string;
     community: string;
     curated: string;
+    reviewHeading: { recommended: string; verified: string };
+    reviewedByLine: (reviewer: string, date: string | null) => string;
     likes: (count: number) => string;
     links: { repository: string; homepage: string; bugs: string; funding: string };
     commands: string;
@@ -333,6 +337,8 @@ export const zhCN: SettingsPluginMarketText = {
     addToDesktop: "放到桌面",
     addedToDesktop: "已在桌面",
     addToDesktopTitle: (name) => `把「${name}」添加到桌面组件画布`,
+    curationTier: { recommended: "维护者推荐", verified: "已审核" },
+    installs: (formatted) => `${formatted} 次安装`,
     shotCount: (count) => `共 ${count} 张`,
     needsFuyu: (range) => `需要浮屿 ${range}`,
     needsNewerFuyu: "需要更新浮屿",
@@ -353,11 +359,13 @@ export const zhCN: SettingsPluginMarketText = {
     reviewed: "已审核",
     urgent: "紧急修复",
     current: "已装",
-    info: { version: "版本", size: "大小", updated: "更新于", requires: "需要", platforms: "平台", license: "协议" },
+    info: { version: "版本", size: "大小", updated: "更新于", requires: "需要", platforms: "平台", license: "协议", installs: "安装量" },
     requiresFuyu: (range) => `浮屿 ${range}`,
     official: "浮屿团队",
     community: "社区插件",
     curated: "精选",
+    reviewHeading: { recommended: "维护者推荐", verified: "维护者已审核" },
+    reviewedByLine: (reviewer, date) => (date ? `由 @${reviewer} 审核于 ${date}` : `由 @${reviewer} 审核`),
     likes: (count) => `👍 ${count}`,
     links: { repository: "源码仓库", homepage: "主页", bugs: "反馈问题", funding: "赞助" },
     commands: "命令与快捷键",
@@ -607,6 +615,8 @@ export const en: SettingsPluginMarketText = {
     addToDesktop: "Pin to desktop",
     addedToDesktop: "On desktop",
     addToDesktopTitle: (name) => `Pin “${name}” to your desktop widget canvas`,
+    curationTier: { recommended: "Recommended", verified: "Verified" },
+    installs: (formatted) => `${formatted} installs`,
     shotCount: (count) => `${count} screenshots`,
     needsFuyu: (range) => `Needs Fuyu ${range}`,
     needsNewerFuyu: "Needs a newer Fuyu",
@@ -627,11 +637,13 @@ export const en: SettingsPluginMarketText = {
     reviewed: "Reviewed",
     urgent: "Urgent fix",
     current: "Installed",
-    info: { version: "Version", size: "Size", updated: "Updated", requires: "Requires", platforms: "Platforms", license: "License" },
+    info: { version: "Version", size: "Size", updated: "Updated", requires: "Requires", platforms: "Platforms", license: "License", installs: "Installs" },
     requiresFuyu: (range) => `Fuyu ${range}`,
     official: "Fuyu team",
     community: "Community",
     curated: "Curated",
+    reviewHeading: { recommended: "Maintainer recommended", verified: "Maintainer verified" },
+    reviewedByLine: (reviewer, date) => (date ? `Reviewed by @${reviewer} on ${date}` : `Reviewed by @${reviewer}`),
     likes: (count) => `👍 ${count}`,
     links: { repository: "Source", homepage: "Homepage", bugs: "Report an issue", funding: "Sponsor" },
     commands: "Commands & shortcuts",

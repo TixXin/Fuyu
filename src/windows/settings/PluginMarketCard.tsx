@@ -6,7 +6,7 @@ import { OfficialMark } from "./OfficialMark";
 import { iconSources } from "./pluginIconSources";
 import { PluginLogo } from "./PluginLogo";
 import { PluginMarketCover } from "./PluginMarketCover";
-import { hasUpdate, localized, offeredCandidate, pluginSurfaceKind } from "./pluginMarketModel";
+import { formatInstallCount, hasUpdate, localized, offeredCandidate, pluginCurationTier, pluginInstalls, pluginSurfaceKind } from "./pluginMarketModel";
 import { marketActionCandidate } from "./pluginRowStatus";
 import { PublisherAvatar } from "./PublisherAvatar";
 
@@ -85,6 +85,8 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, ...handl
   const sub = [publisher, version ? `v${version}` : null].filter(Boolean).join(" · ");
   const category = plugin.categories[0] ? categoryName(plugin.categories[0]) : null;
   const surfaceKind = pluginSurfaceKind(plugin);
+  const curationTier = pluginCurationTier(plugin);
+  const installs = pluginInstalls(plugin);
   const showFreshTag = Boolean(candidate?.fresh && !plugin.official && !plugin.installedVersion);
   return (
     <article className="market-card" data-market-plugin={plugin.name} onClick={(event) => !(event.target as Element).closest("button") && handlers.onOpen(plugin)}>
@@ -113,6 +115,8 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, ...handl
       </div>
       <div className="market-card__foot">
         <span className="market-card__tags" data-market-tags>
+          {curationTier === "recommended" ? <span className="market-tag market-tag--accent" data-market-tag="curation">{text.curationTier.recommended}</span> : null}
+          {curationTier === "verified" ? <span className="market-tag" data-market-tag="curation">{text.curationTier.verified}</span> : null}
           {surfaceKind === "desktop-widget" ? <span className="market-tag market-tag--accent" data-market-tag="surface">{text.desktopWidgetTag}</span> : null}
           {surfaceKind === "hybrid" ? <span className="market-tag market-tag--accent" data-market-tag="surface">{text.hybridWidgetTag}</span> : null}
           {category ? <span className="market-tag" data-market-tag="category">{category}</span> : null}
@@ -120,6 +124,9 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, ...handl
             <span className="market-tag market-card__facts" data-market-tag="network">
               {candidate.confirmation.network.length > 0 ? text.network : text.noNetwork}
             </span>
+          ) : null}
+          {installs !== null && installs > 0 ? (
+            <span className="market-tag" data-market-tag="installs">{text.installs(formatInstallCount(installs, locale))}</span>
           ) : null}
           {showFreshTag ? <span className="market-tag market-tag--warn" data-market-tag="fresh">{text.freshTag}</span> : null}
         </span>

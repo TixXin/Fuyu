@@ -1,0 +1,114 @@
+.island-notice-pulse {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  --notice-pulse-stroke: var(--notice-pulse-color, var(--color-accent));
+}
+
+.island-light .island-notice-pulse {
+  --notice-pulse-stroke: color-mix(in srgb, var(--notice-pulse-color, var(--color-accent)) 82%, var(--island-text));
+}
+
+.island-notice-pulse__edge {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--notice-pulse-stroke) 82%, transparent),
+    inset 0 1px 0 0 color-mix(in srgb, var(--notice-pulse-stroke) 92%, transparent),
+    inset 0 -1px 0 0 color-mix(in srgb, var(--notice-pulse-stroke) 92%, transparent),
+    inset 0 0 14px color-mix(in srgb, var(--notice-pulse-stroke) 32%, transparent);
+  animation: islandNoticeEdgeFlash var(--motion-slow) var(--motion-ease-out) 2 backwards;
+}
+
+.island-notice-pulse__wave {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.island-notice-pulse__wave::before,
+.island-notice-pulse__wave::after {
+  content: "";
+  position: absolute;
+  left: -40%;
+  width: 60%;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--notice-pulse-stroke) 90%, transparent) 45%,
+    color-mix(in srgb, var(--notice-pulse-stroke) 55%, var(--color-text)) 50%,
+    color-mix(in srgb, var(--notice-pulse-stroke) 90%, transparent) 55%,
+    transparent 100%
+  );
+  animation: islandNoticeWaveSweep var(--motion-slow) var(--motion-ease-out) 2 backwards;
+}
+
+.island-notice-pulse__wave::before {
+  top: 0;
+}
+
+.island-notice-pulse__wave::after {
+  bottom: 0;
+  animation-direction: reverse;
+}
+
+.island-notice-pulse--static .island-notice-pulse__edge {
+  animation: none;
+  opacity: 0.72;
+}
+
+.island-notice-pulse--static .island-notice-pulse__wave {
+  display: none;
+}
+
+@keyframes islandNoticeEdgeFlash {
+  0% {
+    opacity: 0;
+  }
+  28% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes islandNoticeWaveSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(0%);
+  }
+  22% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(240%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .island-notice-pulse__edge {
+    animation: none;
+    opacity: 0.72;
+  }
+
+  .island-notice-pulse__wave,
+  .island-notice-pulse__wave::before,
+  .island-notice-pulse__wave::after {
+    animation: none;
+    display: none;
+  }
+}

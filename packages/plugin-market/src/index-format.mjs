@@ -34,6 +34,7 @@ export const DEFAULT_MARKET = Object.freeze({
 const MANIFEST_LISTS = ["nodeApis", "network", "provides", "replaces", "slots"];
 const PLUGIN_KINDS = ["island", "desktop-widget", "hybrid"];
 const DESKTOP_WIDGET_SIZES = ["s", "m", "l", "w", "xl"];
+export const CURATION_TIERS = Object.freeze(["official", "recommended", "verified", "community"]);
 
 export { PLATFORMS, parseName };
 
@@ -170,12 +171,31 @@ export function checkPublisher(report, publisher, path, scope, options) {
   }
 }
 
+function checkCuration(report, curation, path, official) {
+  if (!report.check(isObject(curation), path, "must be an object")) return;
+  const tierValid = CURATION_TIERS.includes(curation.tier);
+  report.check(tierValid, `${path}.tier`, `must be one of ${CURATION_TIERS.join(", ")}`);
+  if (tierValid && curation.tier === "official") {
+    report.check(official, `${path}.tier`, "official tier is only allowed for official plugins");
+  }
+  if (curation.reviewedBy !== undefined) report.check(isText(curation.reviewedBy), `${path}.reviewedBy`, "must be a maintainer GitHub account");
+  if (curation.reviewedAt !== undefined) report.check(isTime(curation.reviewedAt), `${path}.reviewedAt`, "must be an ISO 8601 time with a zone");
+  if (curation.note !== undefined) report.check(isLocalized(curation.note), `${path}.note`, "needs zh-CN and en");
+}
+
+function checkStats(report, stats, path) {
+  if (!report.check(isObject(stats), path, "must be an object")) return;
+  if (stats.installs !== undefined) report.check(isCount(stats.installs), `${path}.installs`, "must be a non-negative integer");
+}
+
 function checkPlugin(report, plugin, path, options) {
   if (!report.check(isObject(plugin), path, "must be an object")) return;
   const parsed = parseName(plugin.name);
   report.check(parsed !== null, `${path}.name`, "must be @<scope>/<name> in lowercase");
   checkPublisher(report, plugin.publisher, `${path}.publisher`, parsed?.scope, options);
   const official = plugin.publisher?.official === true;
+  if (plugin.curation !== undefined) checkCuration(report, plugin.curation, `${path}.curation`, official);
+  if (plugin.stats !== undefined) checkStats(report, plugin.stats, `${path}.stats`);
   const keysOk = Array.isArray(plugin.authorKeys) && plugin.authorKeys.every(isPublicKeyEntry) && (official || plugin.authorKeys.length > 0);
   report.check(keysOk, `${path}.authorKeys`, official ? "must be a list of { keyId, publicKey }" : "must list at least one { keyId, publicKey }");
   if (Array.isArray(plugin.authorKeys)) checkUnique(report, plugin.authorKeys, (key) => key?.keyId, `${path}.authorKeys`, "keyId");
