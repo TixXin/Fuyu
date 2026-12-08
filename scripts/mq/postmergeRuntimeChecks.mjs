@@ -66,9 +66,10 @@ function withRootFor(cwd, rev, paths, run) {
   try {
     const env = { ...process.env, GIT_INDEX_FILE: path.join(dir, ".git-index") };
     execFileSync("git", ["read-tree", rev], { cwd, env });
-    const existing = paths.filter((p) => tryGit(["ls-tree", "-r", "--name-only", rev, "--", p], cwd).out.trim());
-    if (existing.length) {
-      execFileSync("git", ["checkout-index", "-a", "--force", `--prefix=${dir}${path.sep}`, "--", ...existing], { cwd, env });
+    const listed = execFileSync("git", ["ls-tree", "-r", "-z", "--name-only", rev, "--", ...paths], { cwd, maxBuffer: 64 * 1024 * 1024 });
+    if (listed.length) {
+      const prefix = `${dir.replace(/\\/g, "/")}/`;
+      execFileSync("git", ["checkout-index", "--force", "-z", "--stdin", `--prefix=${prefix}`], { cwd, env, input: listed });
     }
     return run(dir);
   } finally {
