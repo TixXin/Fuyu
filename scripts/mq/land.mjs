@@ -2,7 +2,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { thisMachine } from "../machine-name.mjs";
 import { closeSuperseded, ownBranch, remoteGit } from "./cleanup.mjs";
+import { closingIssues } from "./closingIssues.mjs";
 import { github as realGitHub, landBranchName, prText } from "./github.mjs";
+import { appendClosesToPrBody } from "./prBody.mjs";
 import { pickOnto } from "./pick.mjs";
 import { mergedWith, uptoRev } from "./upto.mjs";
 import { INTEGRATION_BRANCH, git, tryGit } from "./settings.mjs";
@@ -182,12 +184,23 @@ async function landOnce(options) {
     console.error(`\n[land] 推送 ${remoteBranch} 失败，见上面的输出。修好后重新 pnpm mq:land --yes。`);
     return fail;
   }
-  const text = prText(commits, branch, { title, body, files: changedFiles(rev) });
+  const closes = closingIssues(rev);
+  const text = prText(commits, branch, { title, body, files: changedFiles(rev), closes });
   let pr = github.findPr(remoteBranch);
   const reused = Boolean(pr);
   if (pr) {
-    if (body || title) github.editPr({ number: pr.number, ...text });
-    console.log(`[land] PR #${pr.number} 已更新${body || title ? "（标题和正文也换成了这次给的）" : ""}：${pr.url}`);
+    if (body || title) {
+      github.editPr({ number: pr.number, ...text });
+      console.log(`[land] PR #${pr.number} 已更新（标题和正文也换成了这次给的）：${pr.url}`);
+    } else if (closes.length && github.prBody && github.setBody) {
+      const currentBody = github.prBody(pr.number);
+      const updatedBody = appendClosesToPrBody(currentBody, closes);
+      const appended = updatedBody !== currentBody;
+      if (appended) github.setBody(pr.number, updatedBody);
+      console.log(`[land] PR #${pr.number} 已更新${appended ? "（正文已补齐关单引用）" : ""}：${pr.url}`);
+    } else {
+      console.log(`[land] PR #${pr.number} 已更新：${pr.url}`);
+    }
   } else {
     pr = github.createPr({ head: remoteBranch, base: INTEGRATION_BRANCH, ...text });
     console.log(`[land] 开了 PR #${pr.number}：${pr.url}`);
