@@ -1,9 +1,47 @@
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
 const FENCE = /^\s*```/;
 const TASK_FILE = /^docs\/tasks\/(?:0-archive\/)?[A-Z]\/([A-Z][0-9][0-9A-Za-z.]*)\.md$/;
+const CLOSING_LINE = /^\s*(?:fixes|closes|resolves)\s+#[1-9]\d*\s*$/i;
+const LAND_FOOTER_BLOCK = /\n*---\n由 `pnpm mq:land`[^\n]*\s*$/;
 
 export function landFooter(branch) {
   return `由 \`pnpm mq:land\` 从 \`${branch}\` 开出，CI 通过后自动合入。`;
+}
+
+export function normalizeIssueList(closes = []) {
+  const numbers = new Set();
+  for (const item of closes) {
+    const value = typeof item === "number" ? item : typeof item === "string" && /^[1-9]\d*$/.test(item.trim()) ? Number(item.trim()) : NaN;
+    if (Number.isSafeInteger(value) && value > 0) numbers.add(value);
+  }
+  return [...numbers].sort((a, b) => a - b);
+}
+
+export function missingCloses(text, closes = []) {
+  const source = String(text ?? "");
+  return normalizeIssueList(closes).filter((number) => !new RegExp(`(?:^|[^\\w])(?:fixes|closes|resolves)\\s+#${number}(?!\\d)`, "i").test(source));
+}
+
+function appendClosingBlock(content, numbers) {
+  if (!numbers.length) return content;
+  const block = numbers.map((number) => `Closes #${number}`).join("\n");
+  if (!content) return block;
+  const lastLine = content.split("\n").at(-1) ?? "";
+  const separator = CLOSING_LINE.test(lastLine) ? "\n" : "\n\n";
+  return `${content}${separator}${block}`;
+}
+
+export function appendClosesToPrBody(body, closes = []) {
+  const normalized = String(body ?? "").replace(/\r\n/g, "\n");
+  const missing = missingCloses(normalized, closes);
+  if (!missing.length) return body;
+  const footer = LAND_FOOTER_BLOCK.exec(normalized);
+  if (footer) {
+    const before = normalized.slice(0, footer.index).trimEnd();
+    const after = normalized.slice(footer.index).replace(/^\n+/, "");
+    return `${appendClosingBlock(before, missing)}\n\n${after}`;
+  }
+  return appendClosingBlock(normalized.trimEnd(), missing);
 }
 
 export function unwrap(text) {
@@ -35,10 +73,10 @@ export function areas(files) {
   return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([area, count]) => (count > 1 ? `\`${area}\`（${count}）` : `\`${area}\``));
 }
 
-export function skeletonBody({ commits, files = [], branch }) {
+export function skeletonBody({ commits, files = [], branch, closes = [] }) {
   const tasks = taskIds(files);
   const notes = commits.filter(({ body }) => body.trim()).map(({ subject, body }) => `### ${subject}\n\n${unwrap(body)}`);
-  return [
+  const main = [
     "## 改了什么",
     "",
     "> land 时没有给中文说明（`pnpm mq:land --yes --body <文件>`），下面是从提交自动生成的。",
@@ -47,12 +85,13 @@ export function skeletonBody({ commits, files = [], branch }) {
     ...(files.length ? ["", "## 范围", "", areas(files).join("、")] : []),
     ...(tasks.length ? ["", "## 关联", "", `任务 ${tasks.join("、")}`] : []),
     ...(notes.length ? ["", "<details><summary>提交说明（英文）</summary>", "", notes.join("\n\n"), "", "</details>"] : []),
-    "",
-    "---",
-    landFooter(branch),
   ].join("\n");
+  const missing = missingCloses(main, closes);
+  return `${appendClosingBlock(main, missing)}\n\n---\n${landFooter(branch)}`;
 }
 
-export function writtenBody(text, branch) {
-  return `${text.replace(/\r\n/g, "\n").trim()}\n\n---\n${landFooter(branch)}`;
+export function writtenBody(text, branch, closes = []) {
+  const cleaned = text.replace(/\r\n/g, "\n").trim();
+  const missing = missingCloses(cleaned, closes);
+  return `${appendClosingBlock(cleaned, missing)}\n\n---\n${landFooter(branch)}`;
 }

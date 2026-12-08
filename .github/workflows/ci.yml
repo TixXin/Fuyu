@@ -24,6 +24,7 @@ concurrency:
 jobs:
   scope:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
@@ -65,6 +66,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.docs == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -79,7 +81,7 @@ jobs:
         run: node scripts/check-doc-links.mjs
 
       - name: Contributor avatars SVG
-        run: node --test tests/scripts/readme-contributors.test.mjs
+        run: node --test --test-timeout=120000 tests/scripts/readme-contributors.test.mjs
 
   frontend:
     needs: scope
@@ -111,6 +113,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.regression == 'true'
     runs-on: windows-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -139,6 +142,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.rust == 'true'
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -176,6 +180,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.rust_macos == 'true' && !contains(github.event.pull_request.labels.*.name, 'mac-verified')
     runs-on: macos-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
@@ -202,6 +207,7 @@ jobs:
     if: always()
     needs: [scope, docs, frontend, regression, rust, rust-macos]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: All jobs passed
         env:

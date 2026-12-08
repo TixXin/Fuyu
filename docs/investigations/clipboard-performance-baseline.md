@@ -74,3 +74,17 @@ D79、D78 加的打点（见 [clipboard-winv-lag.md](clipboard-winv-lag.md)）�
 ### 为什么这次没量
 
 这一项要重启正在用的岛、往真实历史里塞 500 条测试数据：发布版没有单独的数据目录（独立数据目录的 lane 只有 debug 构建有，debug 构建的数字不能当基线），所以没在用户的两台电脑上动手，留给用户醒来后决定在哪台、什么时候量。
+
+### 补测：Windows 默认历史下的外部耗时与 60 秒空闲内存（2026-12-07）
+
+win-agy-6 在 `tixxin-computer`（Win11 专业工作站版，i5-14600KF，RTX 5070，安装版 `0.3.16-beta.12` + 默认 `%USERPROFILE%\.fuyu`，未改 `FUYU_HOME`、未读剪贴板历史、未注入 30/500 条测试数据）上做了一轮不碰数据目录的外部实测：
+
+- 配置状态：独立窗口、标准宽度、`启动时预先准备剪贴板窗口` 开、备用快捷键 `Ctrl+Shift+W` 开。
+- 测法：在桌面会话 1 重启安装版 `fuyu.exe`，等 30 秒后发 `Ctrl+Shift+W`，以 1 ms 轮询纯 Win32 `EnumWindows` + `IsWindowVisible` / `GetForegroundWindow`（不读 UIA 文本、不截屏），量完按 `Esc` 收起；先测 1 次冷打开，再连续测 10 次热打开取中位数；最后关窗静置 60 秒，取 `fuyu.exe` 及其所有 `msedgewebview2.exe` 子进程的 `WorkingSetPrivate` 之和。
+- **冷打开**（启动 30 s 后首次 `Ctrl+Shift+W`）：窗口可见 **`87.4 ms`**、获得前台焦点 **`100.5 ms`**。
+- **热打开**（连续 10 次 `Ctrl+Shift+W` → `Esc`）：10 次窗口可见/获焦耗时分别为 `32.8、36.5、33.5、32.7、32.5、33.1、32.9、33.4、48.5、35.2 ms`，中位数 **`33.2 ms`**（全部按 `Esc` 正常隐藏）。
+- **空闲内存**（弹窗关闭 60 秒后 `WorkingSetPrivate`）：`fuyu.exe`（19.58 MB）+ 8 个 `msedgewebview2.exe`（187.94 MB）= **`207.52 MB`**（若计入插件宿主 `node.exe` 38.54 MB 与系统监控子进程 `powershell.exe` / `conhost.exe` 34.36 MB，整棵进程树为 `280.42 MB`）。
+- **为什么上表仍留空**：
+  1. 安全钩子禁止代理直接读写 `%USERPROFILE%\.fuyu`，因此既未读取 `FUYU_CLIPBOARD_TRACE=1` 写入该目录的 `clipboard-open-trace.log`（`total` / `since-show`），也未备份/替换 `clipboard-history.json` 去塞 30 条 / 500 条测试数据（未备份不可污染用户真实历史），且本轮约束不改 `FUYU_HOME`。
+  2. 本机未安装 Excel 与 WPS，按真机规矩不装软件，故真 Excel / WPS 10 万行复制仍待装有两者的机器补测。
+
