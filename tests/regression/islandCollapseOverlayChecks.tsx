@@ -241,7 +241,7 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
     const titleLayouts: string[] = [];
     await mount(
       <div>
-        <ClipboardTitleBar pinned={false} expanded={false} layout="standard" onLayoutChange={(next) => titleLayouts.push(next)} onTogglePin={noop} onToggleExpanded={noop} onClose={noop} />
+        <ClipboardTitleBar pinned={false} expanded={false} layout="standard" onLayoutChange={(next) => { titleLayouts.push(next); }} onTogglePin={noop} onToggleExpanded={noop} onClose={noop} />
         <ClipboardHistoryPanel
           snapshot={{
             items: [{ id: "c1", kind: "text", hash: "h1", createdAt: 1000, copiedAt: 1000, preview: "Hello Fuyu", text: "Hello Fuyu" }],
@@ -275,7 +275,7 @@ export async function runCollapseOverlayChecks({ root, features, todoProps, chec
           onUpdateNote={() => true}
           onDeleteItem={noop}
           onClear={noop}
-          onUpdateSettings={(patch) => clipUpdates.push(JSON.stringify(patch))}
+          onUpdateSettings={(patch) => { clipUpdates.push(JSON.stringify(patch)); }}
         />
       </div>,
     );

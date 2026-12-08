@@ -356,7 +356,7 @@ try {
           onNext={() => {}}
           onPrevious={() => {}}
           lyricsSettings={{ ...ONLINE, lyricsOnIsland: true, lyricsKaraoke: true, lyricsCoverColor: false, lyricsIntro: "todo" }}
-          onLyricsViewChange={(patch) => lyricsPatches.push(JSON.stringify(patch))}
+          onLyricsViewChange={(patch) => { lyricsPatches.push(JSON.stringify(patch)); }}
         />
       </I18nProvider></StrictMode>,
     );
