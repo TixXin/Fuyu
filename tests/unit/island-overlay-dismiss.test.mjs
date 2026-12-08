@@ -205,14 +205,7 @@ test("collapsing IslandShell without pointerdown or blur closes open portal and 
   const rowMenu = env.mount(RowMenu, { label: "More", onOpenChange: (o) => rowChanges.push(o), items: [{ key: "a", label: "A", onSelect: noop }] });
   const select = env.mount(SelectControl, { value: "a", options: [{ value: "a", label: "A" }], ariaLabel: "Dir", onChange: noop });
   const datePicker = env.mount(TodoDatePicker, { value: null, today: "2026-12-06", disabled: false, onChange: noop, labels: { today: "今", tomorrow: "明" } });
-  const arrange = env.mount(DisplayPopover, {
-    label: "Arrange",
-    rows: [{ key: "sort", title: "Sort", value: "recent", options: [{ value: "recent", label: "Recent" }], onSelect: noop }],
-    renderTrigger: ({ ref, open, toggle }) => {
-      if (!ref.current) ref.current = env.doc.body;
-      return { type: "button", props: { ref, "aria-expanded": open, onClick: () => toggle() } };
-    },
-  });
+  const arrange = env.mount(DisplayPopover, { label: "Arrange", rows: [{ key: "sort", title: "Sort", value: "recent", options: [{ value: "recent", label: "Recent" }], onSelect: noop }], renderTrigger: ({ ref, open, toggle }) => ({ type: "button", props: { ref: (ref.current ??= env.doc.body), "aria-expanded": open, onClick: () => toggle() } }) });
   const provider = env.mount(AgentProviderMenu, { label: "P", items: [{ key: "r", label: "R", onSelect: noop }] });
   let cityClosed = 0;
   env.mount(CityPicker, { value: null, systemOption: true, onPick: noop, onClose: () => { cityClosed += 1; } });

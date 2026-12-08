@@ -114,15 +114,17 @@ export function RowMenu({
     });
   }, [open]);
 
+  const hasGroups = Boolean(visibleGroups);
+
   useEffect(() => {
     if (!open || !place || !focusOnOpenRef.current) return;
     focusOnOpenRef.current = false;
-    const firstChecked = !visibleGroups
+    const firstChecked = !hasGroups
       ? menuRef.current?.querySelector<HTMLButtonElement>("[role='menuitemradio'][aria-checked='true']:not(:disabled)")
       : null;
     const target = firstChecked ?? menuRef.current?.querySelector<HTMLButtonElement>(MENU_ITEM_SELECTOR);
     target?.focus({ preventScroll: true });
-  }, [open, place, visibleGroups]);
+  }, [open, place, hasGroups]);
 
   useEffect(() => {
     if (!open) return;
