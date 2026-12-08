@@ -4,8 +4,10 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import "../../src/styles/tokens.css";
 import "../../src/windows/island/IslandApp";
 import { IslandShell } from "../../src/windows/island/IslandShell";
+import { boxWidth, flexBoxes, isOpenButton } from "../../src/windows/island/useCollapsedOverflow";
 import { useCollapsedGauges } from "../../src/windows/island/useCollapsedGauges";
 import { useCollapsedWidth } from "../../src/windows/island/useCollapsedWidth";
+import { PILL_TEXT_FLOOR } from "../../src/windows/island/usePillOverflow";
 import { MAX_FITTED_COLLAPSED_WIDTH, maxCollapsedIslandWidth } from "../../src/windows/island/layout";
 import type { IslandFeatures } from "../../src/windows/island/features";
 import { windowSlots } from "../../src/features/plugin-kernel/slots";
@@ -269,6 +271,44 @@ async function runChecks() {
     setTodo("整理下周的发布说明");
   });
   await settle(() => width === plain && !bar().querySelector(".island__more-chip"), "row cleaned up");
+
+  await act(async () => setTodo("整理下周的发布说明与回归测试详细核对清单"));
+  await frame();
+  const barStyle = getComputedStyle(bar());
+  const barGap = Number.parseFloat(barStyle.columnGap) || 8;
+  const openEl = bar().querySelector<HTMLElement>(".island__open-button")!;
+  const openStyle = getComputedStyle(openEl);
+  const existingCost = flexBoxes([...bar().children].filter((child) => !isOpenButton(child))).reduce((sum, box) => {
+    const itemWidth = boxWidth(box);
+    return itemWidth > 0 ? sum + itemWidth + barGap : sum;
+  }, 0);
+  const fixedNeed = (Number.parseFloat(barStyle.paddingLeft) || 0)
+    + (Number.parseFloat(barStyle.paddingRight) || 0)
+    + (Number.parseFloat(openStyle.paddingLeft) || 0)
+    + (Number.parseFloat(openStyle.paddingRight) || 0)
+    + PILL_TEXT_FLOOR
+    + existingCost;
+  const nearCapWidth = Math.max(40, Math.floor(MAX_FITTED_COLLAPSED_WIDTH - fixedNeed - barGap - 6));
+  const removeNearCap = await act(async () => registry.add(
+    "island.collapsed/v1",
+    { id: "near-cap", component: () => <span className="test-near-cap-chip" style={{ ...chipStyle, display: "inline-block", width: nearCapWidth }}>近满</span> },
+    "@test/near-cap",
+    external,
+  ));
+  await settle(() => width === MAX_FITTED_COLLAPSED_WIDTH && bar().clientWidth === MAX_FITTED_COLLAPSED_WIDTH && whole(".test-near-cap-chip"), "near cap item");
+  const removeEmpties = await act(async () => [
+    registry.add("island.collapsed/v1", { id: "empty-bar-1", component: () => null }, "@test/empty-1", external),
+    registry.add("island.collapsed/v1", { id: "empty-bar-2", component: () => null }, "@test/empty-2", external),
+  ]);
+  await frame();
+  check(width === MAX_FITTED_COLLAPSED_WIDTH && !bar().querySelector(".island__more-chip") && whole(".test-near-cap-chip"),
+    `接近 ${MAX_FITTED_COLLAPSED_WIDTH}px 上限且存在零宽空白插件项时，不误出「+N」也不触发测量死循环`);
+  await act(async () => {
+    removeEmpties.forEach((remove) => remove());
+    removeNearCap();
+    setTodo("整理下周的发布说明");
+  });
+  await settle(() => width === plain && !bar().querySelector(".island__collapsed-fit, .island__more-chip"), "empty item cleaned up");
 
   results.textContent = `${messages.join("\n")}\n\nALL PASS (${messages.length})`;
   results.dataset.result = "passed";

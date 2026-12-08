@@ -5,19 +5,28 @@
 }
 
 .island-screenshot-delay-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 40;
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  width: max-content;
   min-width: 118px;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: 4px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  background: var(--color-surface-elevated, var(--color-surface));
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
+  color: var(--text-1);
+  font-family: var(--font-ui);
+  background: var(--popover-fill, rgba(24, 26, 30, 0.96));
+  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.island-light .island-screenshot-delay-menu,
+.island-screenshot-delay-menu.island-light {
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
 }
 
 .island-screenshot-delay-menu__item {
@@ -30,17 +39,25 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-text);
+  color: var(--text-2);
   font: inherit;
   font-size: 12px;
+  font-weight: 500;
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--motion-fast) var(--motion-ease);
+  transition:
+    color var(--motion-fast) var(--motion-ease),
+    background var(--motion-fast) var(--motion-ease);
 }
 
 .island-screenshot-delay-menu__item:hover,
 .island-screenshot-delay-menu__item:focus-visible {
-  background: var(--color-hover);
-  outline: 0;
+  color: var(--text-1);
+  background: var(--color-white-a08);
+}
+
+.island-screenshot-delay-menu__item:focus-visible {
+  outline: 2px solid var(--color-focus-ring-soft);
+  outline-offset: -2px;
 }

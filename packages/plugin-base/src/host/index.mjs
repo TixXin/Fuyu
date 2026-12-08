@@ -1,5 +1,5 @@
 export { startHost } from "./kernel.mjs";
-export { pluginStatus, watchStatus } from "./status.mjs";
+export { FIBER_UNLOADING_STATE, isPluginUnloading, pluginStatus, watchStatus } from "./status.mjs";
 export { HOST_PROVIDER, classifyFailure, diagnose } from "./diagnose.mjs";
 export { openWindowSocket } from "./sockets.mjs";
 export { shareModules } from "./share.mjs";

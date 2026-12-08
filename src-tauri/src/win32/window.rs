@@ -467,9 +467,10 @@ mod tests {
     fn no_activate_guard_blocks_mouse_activation_and_preserves_visibility() {
         use windows::core::w;
         use windows::Win32::UI::WindowsAndMessaging::{
-            CreateWindowExW, DestroyWindow, SendMessageW, WINDOW_EX_STYLE, WS_POPUP, WS_VISIBLE,
+            CreateWindowExW, DestroyWindow, SendMessageW, GWL_STYLE, WINDOW_EX_STYLE, WS_POPUP, WS_VISIBLE,
         };
 
+        let has_visible_style = |hwnd: HWND| (unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32 & WS_VISIBLE.0) != 0;
         static ALLOW: AtomicBool = AtomicBool::new(false);
         let hwnd = unsafe {
             CreateWindowExW(
@@ -492,18 +493,18 @@ mod tests {
         install_no_activate_guard(hwnd, &ALLOW);
         let blocked = unsafe { SendMessageW(hwnd, WM_MOUSEACTIVATE, Some(WPARAM(0)), Some(LPARAM(0))) };
         assert_eq!(blocked.0, MA_NOACTIVATE as isize);
-        assert!(is_visible(hwnd));
+        assert!(has_visible_style(hwnd));
 
         ALLOW.store(true, Ordering::SeqCst);
         set_no_activate(hwnd, false);
-        assert!(is_visible(hwnd));
+        assert!(has_visible_style(hwnd));
         assert!(!is_tool_or_no_activate(hwnd) || (unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_NOACTIVATE.0) == 0);
         let allowed = unsafe { SendMessageW(hwnd, WM_MOUSEACTIVATE, Some(WPARAM(0)), Some(LPARAM(0))) };
         assert_ne!(allowed.0, MA_NOACTIVATE as isize);
 
         ALLOW.store(false, Ordering::SeqCst);
         set_no_activate(hwnd, true);
-        assert!(is_visible(hwnd));
+        assert!(has_visible_style(hwnd));
         assert_ne!(unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_NOACTIVATE.0, 0);
         assert!(!foreground_belongs_to(HWND::default()));
         let key = hwnd.0 as isize;

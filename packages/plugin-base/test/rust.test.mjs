@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
-import { startHost } from "@fuyu/plugin-base/host";
+import { FIBER_UNLOADING_STATE, isPluginUnloading, startHost } from "@fuyu/plugin-base/host";
 import { connect } from "../src/host/rpc.mjs";
 import { builtinFiles, config, sleep, until, workspace } from "./workspace.mjs";
 
@@ -124,10 +124,25 @@ test("Rust events reach the plugins listening, count as theirs, and stop when th
   assert.deepEqual(heard, [{ text: "x" }]);
 });
 
-test("a call still waiting when its plugin stops fails at once and Rust is told to cancel it", async () => {
+test("a call still waiting when its plugin stops fails at once and Rust is told to cancel it, while cleanup calls during unload still go through", async () => {
+  assert.equal(FIBER_UNLOADING_STATE, "unloading");
   const { started, rust } = await host();
   let pending;
-  const fiber = await plugin(started, "caller", (ctx) => void (pending = ctx.rust.call("test.never")));
+  let stoppedCall;
+  let states = null;
+  let staleCtx;
+  let staleRust;
+  const fiber = await plugin(started, "caller", (ctx) => {
+    staleCtx = ctx;
+    staleRust = ctx.rust;
+    const runningUnloading = isPluginUnloading(ctx);
+    pending = ctx.rust.call("test.never");
+    ctx.effect(() => () => void ctx.rust.call("app.echo", { events: [] }).catch(() => null));
+    ctx.effect(() => async () => {
+      states = { running: runningUnloading, unloading: isPluginUnloading(ctx) };
+      stoppedCall = await ctx.rust.call("app.echo", { watch: false });
+    });
+  });
   assert.ok(await until(() => rust.seen.some((message) => message.method === "test.never")));
   const askedAt = Date.now();
   await fiber.dispose();
@@ -135,6 +150,12 @@ test("a call still waiting when its plugin stops fails at once and Rust is told 
   assert.ok(Date.now() - askedAt < 10000);
   const asked = rust.seen.find((message) => message.method === "test.never");
   assert.ok(await until(() => rust.seen.some((message) => message.method === "cancel" && message.params.id === asked.id)));
+  assert.deepEqual(states, { running: false, unloading: true });
+  assert.equal(isPluginUnloading(staleCtx), false);
+  assert.deepEqual(stoppedCall, { echo: { watch: false } });
+  assert.ok(await until(() => rust.seen.some((message) => message.method === "app.echo" && Array.isArray(message.params?.events))));
+  assert.equal(started.logs.filter((entry) => entry.type === "error").length, 0);
+  await assert.rejects(staleRust.call("app.echo", { after: true }), { code: "inactive" });
 });
 
 test("a call times out naming the method and how long it waited, and when Rust goes away waiting calls fail with peer-gone", async () => {
