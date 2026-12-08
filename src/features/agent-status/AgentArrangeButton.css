@@ -1,5 +1,6 @@
 .agent-arrange {
   position: relative;
+  flex: none;
 }
 
 .icon-button.agent-arrange__button--open {
@@ -67,4 +68,50 @@
 .agent-arrange__option--on:hover {
   color: var(--text-1);
   background: var(--color-white-a16);
+}
+
+.agent-arrange__footer {
+  display: flex;
+  align-items: center;
+  padding-top: 4px;
+  margin-top: 2px;
+  border-top: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.08);
+}
+
+.agent-arrange__toggle {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.agent-arrange__toggle:hover,
+.agent-arrange__toggle:focus-visible {
+  color: var(--text-1);
+  background: var(--color-white-a08);
+  outline: none;
+}
+
+.agent-arrange__toggle--on,
+.agent-arrange__toggle--on:hover {
+  color: var(--text-1);
+  background: var(--color-white-a16);
+}
+
+.agent-arrange__toggle-mark {
+  opacity: 0.25;
+}
+
+.agent-arrange__toggle--on .agent-arrange__toggle-mark {
+  opacity: 1;
 }

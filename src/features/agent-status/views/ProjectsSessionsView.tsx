@@ -33,6 +33,7 @@ export function ProjectsSessionsView({
   hasMenu,
   listRef,
   fade,
+  headerAction,
   onScroll,
   onKeyDown,
   onContextMenu,
@@ -81,6 +82,7 @@ export function ProjectsSessionsView({
           <span>{viewText.projectsActive}</span>
           <span className="agent-v__count">{items.filter((item) => item.active).length}</span>
         </button>
+        {headerAction && <span className="agent-v__bar-end">{headerAction}</span>}
       </div>
       <ul
         ref={listRef}

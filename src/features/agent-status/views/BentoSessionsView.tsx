@@ -21,6 +21,7 @@ export function BentoSessionsView({
   hasMenu,
   listRef,
   fade,
+  headerAction,
   onScroll,
   onKeyDown,
   onContextMenu,
@@ -153,6 +154,7 @@ export function BentoSessionsView({
           <i className="agent-bento__dot agent-bento__dot--done" aria-hidden="true" />
           <span>{doneItems.length} {viewText.filterDone}</span>
         </span>
+        {headerAction && <span className="agent-v__bar-end">{headerAction}</span>}
       </div>
       <ul
         ref={listRef}

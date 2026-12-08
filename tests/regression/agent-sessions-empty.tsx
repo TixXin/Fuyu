@@ -51,8 +51,10 @@ export async function checkUsageViewAndEmpty({ root, sessions, check }: Context)
     await wait(20);
   });
   const items = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role=menuitem]")];
-  check(items.map((item) => item.textContent).join() === "极简细条,一行胶囊,小方块,最紧的领头,水位刻度,表格,Claude Code,Codex,5 小时,7 天,其他额度,只看最紧的一项,重置时间", `右键额度行弹出菜单：${items.map((item) => item.textContent)}`);
-  await act(async () => { items[7].click(); });
+  check(items.map((item) => item.textContent).join() === "极简细条,一行胶囊,小方块,最紧的领头,水位刻度,表格,形态：数字,形态：进度条,形态：圆环,Claude Code,Codex,5 小时,7 天,其他额度,只看最紧的一项,重置时间", `右键额度行弹出菜单：${items.map((item) => item.textContent)}`);
+  await act(async () => { items[8].click(); });
+  check(JSON.stringify(patches[patches.length - 1]) === JSON.stringify({ agentUsageStyle: "ring" }) && document.querySelector(".row-menu"), "在菜单里点圆环改展示形态，菜单不关");
+  await act(async () => { items[10].click(); });
   check(JSON.stringify(patches[patches.length - 1]) === JSON.stringify({ agentUsageHidden: ["codex"] }) && document.querySelector(".row-menu"), "勾掉 Codex 改设置，菜单不关");
   await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
   await show(panel({}));

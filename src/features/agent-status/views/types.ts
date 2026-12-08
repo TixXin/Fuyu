@@ -61,6 +61,7 @@ export type SessionViewProps = {
   hasMenu: boolean;
   listRef: RefCallback<HTMLUListElement>;
   fade: { top: boolean; bottom: boolean };
+  headerAction?: ReactNode;
   onScroll: (event: UIEvent<HTMLUListElement>) => void;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   onContextMenu: (event: MouseEvent<HTMLElement>) => void;

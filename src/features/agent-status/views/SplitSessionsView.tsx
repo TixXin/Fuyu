@@ -19,6 +19,7 @@ export function SplitSessionsView({
   hasMenu,
   listRef,
   fade,
+  headerAction,
   onScroll,
   onKeyDown,
   onContextMenu,
@@ -82,6 +83,11 @@ export function SplitSessionsView({
 
   return (
     <div className={`agent-view agent-view--split${narrowDetail ? " agent-view--split-detail" : ""}`}>
+      {headerAction && (
+        <div className="agent-v__bar agent-v__bar--end agent-v__bar--split">
+          {headerAction}
+        </div>
+      )}
       <ul
         ref={listRef}
         className={`agent-sessions__list agent-split__master${hasRemoval ? " agent-sessions__list--archivable" : ""}${hasMenu ? " agent-sessions__list--menu" : ""}`}

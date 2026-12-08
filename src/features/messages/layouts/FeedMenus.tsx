@@ -1,5 +1,6 @@
-import { ArrowUpRight, Check, CheckCheck, Columns3, Ellipsis, GalleryVerticalEnd, Inbox, LayoutGrid, ListTree, PenSquare, RefreshCw, Settings2, SquareStack, Trash2, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Check, CheckCheck, ChevronDown, Columns3, Ellipsis, GalleryVerticalEnd, Inbox, LayoutGrid, ListTree, PenSquare, RefreshCw, Settings2, SquareStack, Trash2, type LucideIcon } from "lucide-react";
 import { RowMenu, type RowMenuItem } from "../../../components/list/RowMenu";
+import "../../../components/list/ViewPill.css";
 import { useTranslation } from "../../../i18n";
 import { MESSAGE_LAYOUTS, type MessageLayout } from "../feed/messageLayout";
 import type { MessageFeed } from "../feed/types";
@@ -33,7 +34,13 @@ export function LayoutMenu({ layout, onLayout }: Pick<FeedChrome, "layout" | "on
       onSelect: () => onLayout(id),
     };
   });
-  return <RowMenu label={`${feed.layoutTitle}：${feed.layouts[layout].name}`} items={items} buttonClassName="feed-icon-button"><Icon size={15} strokeWidth={1.8} aria-hidden="true" /></RowMenu>;
+  return (
+    <RowMenu label={`${feed.layoutTitle}：${feed.layouts[layout].name}`} items={items} buttonClassName="island-view-pill feed-layout-pill">
+      <Icon size={12} strokeWidth={1.9} aria-hidden="true" />
+      <span className="island-view-pill__label">{feed.layouts[layout].name}</span>
+      <ChevronDown size={12} strokeWidth={2} className="island-view-pill__caret" aria-hidden="true" />
+    </RowMenu>
+  );
 }
 
 export function FeedMoreMenu({ feed, chrome, source = null }: { feed: MessageFeed; chrome: FeedChrome; source?: MessageSource | null }) {

@@ -1,6 +1,7 @@
 import type { CSSProperties, FormEvent, RefObject } from "react";
-import { BellRing, Check, Columns2, Gauge, LayoutGrid, PanelRight, Pause, Play, Plus, Timer as TimerIcon, Watch, X, type LucideIcon } from "lucide-react";
+import { BellRing, Check, ChevronDown, Columns2, Gauge, LayoutGrid, PanelRight, Pause, Play, Plus, Timer as TimerIcon, Watch, X, type LucideIcon } from "lucide-react";
 import { RowMenu, type RowMenuItem } from "../../../components/list/RowMenu";
+import "../../../components/list/ViewPill.css";
 import { useLocale, useTranslation } from "../../../i18n";
 import { usePluginNames } from "../../plugin-kernel/pluginNames";
 import { localizedTitle, packageLabel } from "../../plugin-kernel/slotTitle";
@@ -34,8 +35,10 @@ export function TimerLayoutMenu({ layout, onLayout }: { layout: TimerLayout; onL
     };
   });
   return (
-    <RowMenu label={t.panel.layoutButton(t.layout.options[layout].name)} items={items} buttonClassName="timer-panel__icon-btn">
-      <Icon size={14} strokeWidth={1.9} aria-hidden="true" />
+    <RowMenu label={t.panel.layoutButton(t.layout.options[layout].name)} items={items} buttonClassName="island-view-pill timer-layout-pill">
+      <Icon size={12} strokeWidth={1.9} aria-hidden="true" />
+      <span className="island-view-pill__label">{t.layout.options[layout].name}</span>
+      <ChevronDown size={12} strokeWidth={2} className="island-view-pill__caret" aria-hidden="true" />
     </RowMenu>
   );
 }
