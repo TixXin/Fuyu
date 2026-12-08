@@ -109,6 +109,12 @@
     --island-hover-grow-y var(--island-hover-settle, 0s) var(--island-motion-height-ease, cubic-bezier(0.22, 1, 0.36, 1)) var(--island-motion-height-delay, 0ms);
 }
 
+html.island-resizing .island {
+  transition:
+    --island-shell-fill var(--motion-slow) var(--motion-ease),
+    --island-shell-opacity var(--island-opacity-duration, var(--motion-base)) var(--motion-ease);
+}
+
 .island__surface {
   position: absolute;
   inset: 0;

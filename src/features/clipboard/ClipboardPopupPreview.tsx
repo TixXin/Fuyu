@@ -1,20 +1,45 @@
-import { Fragment } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { Copy, RotateCw, ScanText } from "lucide-react";
 import { useTranslation } from "../../i18n";
-import type { ClipboardHistoryItem, ClipboardSnippet } from "./api";
+import type { ImageCover } from "../../lib/image-translate/drawCover";
+import { copyClipboardItem, readClipboardImageOcr, type ClipboardHistoryItem, type ClipboardSnippet } from "./api";
 import { ClipboardImageViewer } from "./ClipboardImageViewer";
 import { ClipboardKindPane } from "./ClipboardKindPane";
 import { contentKind } from "./contentKind";
 import { previewMetaRows } from "./previewMeta";
 
-export function ClipboardPopupPreview({ entry, snippet, linkPreview = false, imageZoom = false, onPasteText }: {
+export function ClipboardPopupPreview({
+  entry,
+  snippet,
+  linkPreview = false,
+  imageZoom = false,
+  covers,
+  translateNotice,
+  onImageReady,
+  onPasteText,
+}: {
   entry?: ClipboardHistoryItem;
   snippet?: ClipboardSnippet;
   linkPreview?: boolean;
   imageZoom?: boolean;
+  covers?: readonly ImageCover[];
+  translateNotice?: string | null;
+  onImageReady?: (image: HTMLImageElement) => void;
   onPasteText?: (text: string) => void;
 }) {
   const t = useTranslation();
   const text = t.clipboard.popup.preview;
+  const entryId = entry?.id;
+  const [ocrState, setOcrState] = useState<"idle" | "busy" | "empty" | "error">("idle");
+  const [liveOcr, setLiveOcr] = useState<string | null>(null);
+  const [copiedOcr, setCopiedOcr] = useState(false);
+
+  useEffect(() => {
+    setOcrState("idle");
+    setLiveOcr(null);
+    setCopiedOcr(false);
+  }, [entryId]);
+
   if (!entry && !snippet) return <aside className="clipboard-popup__pane" aria-label={text.label} />;
 
   if (snippet) {
@@ -27,6 +52,7 @@ export function ClipboardPopupPreview({ entry, snippet, linkPreview = false, ima
   }
   const item = entry as ClipboardHistoryItem;
   const image = item.kind === "image" ? item.image : item.kind === "files" && item.files?.length === 1 ? item.fileImage : undefined;
+  const shownOcr = item.ocrText?.trim() ? item.ocrText : liveOcr;
   const fullText = item.masked ? item.preview : item.text ?? item.preview;
   const kind = contentKind(item);
   const kindName = kind ? t.clipboard.popup.actions.kinds[kind.kind] : null;
@@ -47,14 +73,76 @@ export function ClipboardPopupPreview({ entry, snippet, linkPreview = false, ima
     otherDevice: t.clipboardPrivacy.otherDevice,
   });
 
+  const runOcr = () => {
+    if (ocrState === "busy") return;
+    setOcrState("busy");
+    void readClipboardImageOcr(item.id)
+      .then((found) => {
+        const trimmed = found.trim();
+        if (trimmed) {
+          setLiveOcr(trimmed);
+          setOcrState("idle");
+        } else {
+          setOcrState("empty");
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to read clipboard image text", error);
+        setOcrState("error");
+      });
+  };
+
+  const copyOcr = () => {
+    if (!shownOcr) return;
+    if (onPasteText) {
+      onPasteText(shownOcr);
+      setCopiedOcr(true);
+      return;
+    }
+    void copyClipboardItem(item.id, "text")
+      .then(() => setCopiedOcr(true))
+      .catch((error: unknown) => console.error("Failed to copy recognized image text", error));
+  };
+
   return (
     <aside className="clipboard-popup__pane" aria-label={text.label}>
       <span className="clipboard-popup__pane-head">{head}</span>
       {image ? (
         <div className="clipboard-popup__pane-image">
-          <ClipboardImageViewer id={item.id} version={item.kind === "image" && item.editedAt ? item.hash : undefined} thumbnail={image.thumbnailDataUrl} width={image.width} height={image.height} controls={imageZoom} />
+          <ClipboardImageViewer
+            id={item.id}
+            version={item.kind === "image" && item.editedAt ? item.hash : undefined}
+            thumbnail={image.thumbnailDataUrl}
+            width={image.width}
+            height={image.height}
+            controls={imageZoom}
+            covers={covers}
+            onImageReady={onImageReady}
+          />
           {item.kind === "files" && <p className="clipboard-popup__pane-files">{item.files?.[0]}</p>}
-          {item.ocrText && <p><b>{text.ocr}</b>{item.ocrText}</p>}
+          {translateNotice && <span className="clipboard-ocr__status" role="status">{translateNotice}</span>}
+          {shownOcr && <p><b>{text.ocr}</b>{shownOcr}</p>}
+          <div className="clipboard-ocr__bar">
+            {shownOcr ? (
+              <>
+                <button type="button" className="clipboard-ocr__button" onClick={copyOcr}>
+                  <Copy size={12} aria-hidden="true" />
+                  {copiedOcr ? text.copiedOcr : text.copyOcr}
+                </button>
+                <button type="button" className="clipboard-ocr__button" disabled={ocrState === "busy"} onClick={runOcr}>
+                  <RotateCw size={12} aria-hidden="true" />
+                  {ocrState === "busy" ? text.readingOcr : text.rereadOcr}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="clipboard-ocr__button" disabled={ocrState === "busy"} onClick={runOcr}>
+                <ScanText size={12} aria-hidden="true" />
+                {ocrState === "busy" ? text.readingOcr : text.readOcr}
+              </button>
+            )}
+            {ocrState === "empty" && <span className="clipboard-ocr__status" role="status">{text.noOcr}</span>}
+            {ocrState === "error" && <span className="clipboard-ocr__status" role="status">{t.clipboard.popup.actions.failed}</span>}
+          </div>
         </div>
       ) : kind ? (
         <ClipboardKindPane kind={kind} source={fullText} linkPreview={linkPreview} onPasteText={(value) => onPasteText?.(value)} />

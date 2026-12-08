@@ -76,4 +76,5 @@ pub(crate) mod webview_visibility;
 pub(crate) mod win_key_hook;
 pub(crate) mod window;
 pub(crate) mod window_frame;
+pub(crate) mod window_position_guard;
 pub(crate) mod z_order;

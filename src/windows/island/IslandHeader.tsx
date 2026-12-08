@@ -8,6 +8,7 @@ import { useTranslation } from "../../i18n";
 import { shortcutLabel } from "../../lib/shortcut/shortcut";
 import { headerDotPages, headerPageOrder, isPageEnabled, isPageShown, pageShortcutLabel, pageShortcutOrder, type IslandFeatures } from "./features";
 import { createWheelPageSwitchTracker, handleHeaderWheelSwitch } from "./wheelPageSwitch";
+import { pulsePageArrow } from "./usePageArrowKeys";
 import { headerSlot, TRAILING_HEADER_IDS, withShortcut, type IslandHeaderContext } from "./slots/header";
 import { pageSlot } from "./slots/pageSlot";
 import "./slots/builtins";
@@ -248,7 +249,9 @@ export function IslandHeader({
       currentPage: page,
       tracker: wheelTrackerRef.current,
       now: performance.now(),
+      devicePixelRatio: typeof window === "undefined" ? 1 : window.devicePixelRatio,
       onPageChange,
+      onStep: (step) => pulsePageArrow(step < 0 ? "previous" : "next"),
     });
   };
 

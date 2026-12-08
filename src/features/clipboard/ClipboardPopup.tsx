@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { useLocale, useTranslation } from "../../i18n";
-import { type ClipboardAiPrompt, type ClipboardCaptureStatus, type ClipboardCopyAs, type ClipboardHistoryItem, type ClipboardPeek, type ClipboardSequenceStep, type ClipboardSnippet, type ClipboardStorageNotice } from "./api";
+import { sendClipboardPreviewCommand, type ClipboardAiPrompt, type ClipboardCaptureStatus, type ClipboardCopyAs, type ClipboardHistoryItem, type ClipboardPeek, type ClipboardSequenceStep, type ClipboardSnippet, type ClipboardStorageNotice } from "./api";
 import { ClipboardActionPanel, type PanelPage } from "./ClipboardActionPanel";
 import { ClipboardEditor } from "./ClipboardEditor";
 import { ClipboardPopupFooter, ClipboardStatusBars, pausedNow } from "./ClipboardPopupFooter";
@@ -64,7 +64,8 @@ export function ClipboardPopup({ items, snippets, openCount, wide, ownsWindow = 
   const scrollRef = useRef<((index: number) => void) | null>(null);
   const rootRef = useRef<HTMLElement | null>(null);
   const pointerPickRef = useRef(false);
-  const { handlers, notice, deletion, edits, saveNote, saveAsNew, pasteText, setPinKey } = usePopupHandlers({ onPaste, onToggleFavorite, onEdit: () => setMode("edit") });
+  const translateInPreview = onPeek ? () => { setMode("look"); window.setTimeout(() => void sendClipboardPreviewCommand({ type: "translate" }).catch(() => {}), 80); } : undefined;
+  const { handlers, notice, deletion, edits, saveNote, saveAsNew, pasteText, setPinKey } = usePopupHandlers({ onPaste, onToggleFavorite, onEdit: () => setMode("edit"), onTranslateImage: translateInPreview });
   const { flush } = deletion;
   const queue = usePasteQueue(items, { pasteText, onStart: onPasteSequence });
   const { reset: resetQueue } = queue;

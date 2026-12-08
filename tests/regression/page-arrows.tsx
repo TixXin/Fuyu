@@ -9,7 +9,7 @@ import { IslandPageArrows } from "../../src/windows/island/IslandPageArrows";
 import { usePageArrowKeys } from "../../src/windows/island/usePageArrowKeys";
 import { usePageSwipe } from "../../src/windows/island/usePageSwipe";
 import { useIslandKeyboard } from "../../src/windows/island/useIslandKeyboard";
-import type { IslandFeatures } from "../../src/windows/island/features";
+import { headerPageOrder, type IslandFeatures } from "../../src/windows/island/features";
 import type { IslandMode, IslandPage } from "../../src/windows/island/types";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -21,9 +21,11 @@ const automated = new URLSearchParams(location.search).has("test");
 const ALL = { todo: true, music: true, clipboard: true, shelf: true, qq: true, wechat: true, qqMail: true, agents: true, translation: true, calendar: true, screenshots: true } as unknown as IslandFeatures;
 const ONLY_TODO = { todo: true } as unknown as IslandFeatures;
 const counts = { collapse: 0 };
+let jumpTo: ((page: IslandPage) => void) | null = null;
 
-function Fixture({ features, side }: { features: IslandFeatures; side: boolean }) {
+function Fixture({ features, side, wheelSwitchPage = false }: { features: IslandFeatures; side: boolean; wheelSwitchPage?: boolean }) {
   const [page, setPage] = useState<IslandPage>("todo");
+  jumpTo = setPage;
   const [mode, setMode] = useState<IslandMode>("expanded");
   const collapse = () => {
     counts.collapse += 1;
@@ -42,7 +44,7 @@ function Fixture({ features, side }: { features: IslandFeatures; side: boolean }
       showCollapsedText appearanceMode="classic" nativeGlassState="disabled" features={features}
       onOpenPage={setPage} onPageChange={setPage} onWindowDragStart={() => {}} onCollapse={collapse}
       onResetPosition={() => {}} minimizesToTray onMinimize={() => {}} onOpenSettings={() => {}} onOpenTranslator={() => {}} onTuck={() => {}} onReveal={() => {}}
-      pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}
+      pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0} wheelSwitchPage={wheelSwitchPage}
       pageArrows={side ? null : <IslandPageArrows features={features} page={page} onPageChange={setPage} />}
       pageSwitch={{ effect: "wipe", speed: "normal", directional: true }}
     >
@@ -64,8 +66,8 @@ function check(condition: unknown, label: string) {
   messages.push(`PASS ${label}`);
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
-const render = (features: IslandFeatures, side = false) => act(async () => {
-  root.render(<StrictMode><I18nProvider><Fixture key={`${side}-${features === ALL}`} features={features} side={side} /></I18nProvider></StrictMode>);
+const render = (features: IslandFeatures, side = false, wheelSwitchPage = false) => act(async () => {
+  root.render(<StrictMode><I18nProvider><Fixture key={`${side}-${features === ALL}-${wheelSwitchPage}`} features={features} side={side} wheelSwitchPage={wheelSwitchPage} /></I18nProvider></StrictMode>);
   await settle();
 });
 const press = (key: string, target: EventTarget = document.body) => act(async () => {
@@ -142,6 +144,32 @@ async function runChecks() {
     check(document.querySelector(".island--expanded"), "收起的岛按 ↓ 重新展开");
     await press("Escape");
     check(counts.collapse === 2, "没有菜单时 Esc 照常收起");
+
+    await render(ALL, false, true);
+    const order = headerPageOrder(ALL, true);
+    const firstPage = order[0];
+    const secondPage = order[1];
+    const lastPage = order[order.length - 1];
+    await act(async () => { jumpTo?.(firstPage); await settle(); });
+    check(shownPage() === firstPage, "切到页头第一页准备测试页头滚轮循环（按页头显示顺序）");
+    await act(async () => { for (const animation of document.getAnimations()) animation.finish(); await settle(); });
+    const header = document.querySelector<HTMLElement>(".island__header")!;
+    const wheelHeader = (deltaY: number) => act(async () => {
+      header.dispatchEvent(new WheelEvent("wheel", { deltaY, deltaMode: 0, bubbles: true, cancelable: true }));
+      await settle();
+    });
+    await wheelHeader(-100);
+    check(shownPage() === lastPage, "页头向上滚轮在第一页首尾回绕到最后一页");
+    const backwardWrapReveal = reveal(document.querySelector(".page-arrows-fixture"));
+    check(backwardWrapReveal[0] === "200% 100% @ 100% 0%" && backwardWrapReveal[1] === "200% 100% @ 0% 0%", `首尾向上回绕时新页从左边拉开（${backwardWrapReveal.join(" → ")}）`);
+    await wheelHeader(100);
+    check(shownPage() === firstPage, "反向滚轮立即解锁并从最后一页回绕回第一页");
+    const forwardWrapReveal = reveal(document.querySelector(".page-arrows-fixture"));
+    check(forwardWrapReveal[0] === "200% 100% @ 0% 0%" && forwardWrapReveal[1] === "200% 100% @ 100% 0%", `首尾向下回绕时新页从右边拉开（${forwardWrapReveal.join(" → ")}）`);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await wheelHeader(100);
+    check(shownPage() === secondPage, "离散机械鼠标滚轮 200ms 冷却后可立即连切下一页");
+    await act(async () => { for (const animation of document.getAnimations()) animation.finish(); await settle(); });
 
     await render(ONLY_TODO);
     check(!arrow("previous") && !arrow("next"), "只有一个页面时不显示箭头");

@@ -120,3 +120,39 @@ test("a third-party plugin cannot replace a service an essential built-in provid
   assert.equal(warnings.length, 1);
   assert.equal(builtins[0][SOURCE].provides[0], "market/v1");
 });
+
+test("a built-in provider drops its event interest while replaced and regains it when the replacement stops", async () => {
+  const tracked = (id, tag) => `export const name = ${JSON.stringify(id)};
+const definition = { name: "keeper/v1", methods: { ping: {} }, events: { changed: {} } };
+export function apply(ctx) {
+  const handle = ctx.services.provide(definition, { ping: () => ${JSON.stringify(tag)} });
+  handle.onInterest((events) => {
+    (globalThis.keeperInterest[${JSON.stringify(tag)}] ??= []).push(events);
+  });
+}
+`;
+  globalThis.keeperInterest = {};
+  const made = workspace({
+    "app/builtins.json": JSON.stringify(CATALOG),
+    "app/keeper/index.mjs": tracked("keeper", "builtin"),
+    "app/core/index.mjs": provider("core", "core/v1", "essential"),
+    "data/plugins.yml": "[]\n",
+    "data/replacer.mjs": tracked("replacer", "replaced"),
+  });
+  cleanup.push(made.remove);
+  const host = await startHost({ dir: join(made.dir, "data"), builtins: join(made.dir, "app"), watch: true });
+  cleanup.push(() => host.stop());
+  await host.settle();
+
+  await host.serviceHub.windowCall("service.on", { service: "keeper/v1", event: "changed" }, "main");
+  assert.deepEqual(globalThis.keeperInterest.builtin.at(-1), ["changed"]);
+
+  made.write({ "data/plugins.yml": replacer("replacer.mjs") });
+  assert.ok(await until(() => holder(host, "keeper/v1") === "mine"));
+  assert.deepEqual(globalThis.keeperInterest.builtin.at(-1), []);
+  assert.deepEqual(globalThis.keeperInterest.replaced.at(-1), ["changed"]);
+
+  made.write({ "data/plugins.yml": replacer("replacer.mjs", "keeper/v1", "  disabled: true\n") });
+  assert.ok(await until(() => holder(host, "keeper/v1") === "keeper"));
+  assert.deepEqual(globalThis.keeperInterest.builtin.at(-1), ["changed"]);
+});

@@ -3,7 +3,8 @@ import { BookmarkPlus, Braces, Check, Copy, FileImage, ImageIcon, Link2, Pencil,
 import { RowMenu, type RowMenuItem } from "../../components/list/RowMenu";
 import { formatAgo } from "../../components/list/formatAgo";
 import { useLocale, useTranslation } from "../../i18n";
-import type { ClipboardCopyAs, ClipboardHistoryItem } from "./api";
+import { readClipboardImageOcr, type ClipboardCopyAs, type ClipboardHistoryItem } from "./api";
+import { showsImage } from "./fileEntry";
 import { ClipboardEntryIcon } from "./ClipboardEntryIcon";
 import { contentKind, linkLabel } from "./contentKind";
 import { fileFolder, fileImageLabel, sourceName } from "./fileEntry";
@@ -102,7 +103,19 @@ export const ClipboardHistoryItemRow = memo(function ClipboardHistoryItemRow({
       ? [
           { key: "file", label: isMacOS ? text.copyAsFileMac : text.copyAsFile, icon: <FileImage size={14} strokeWidth={2} />, onSelect: () => onCopy(item.id, "file") },
           { key: "path", label: text.copyPath, icon: <SquareTerminal size={14} strokeWidth={2} />, onSelect: () => onCopy(item.id, "path") },
-          ...(item.ocrText ? [{ key: "text", label: text.copyOcrText, icon: <ScanText size={14} strokeWidth={2} />, onSelect: () => onCopy(item.id, "text") }] : []),
+        ]
+      : []),
+    ...(showsImage(item)
+      ? [
+          {
+            key: "text",
+            label: item.ocrText ? text.copyOcrText : text.readOcrText,
+            icon: <ScanText size={14} strokeWidth={2} />,
+            onSelect: () => {
+              if (item.ocrText) onCopy(item.id, "text");
+              else void readClipboardImageOcr(item.id).then((found) => { if (found.trim()) onCopy(item.id, "text"); }).catch((error: unknown) => console.error("Failed to read clipboard image text", error));
+            },
+          },
         ]
       : []),
     ...(linkUrl && onBookmark

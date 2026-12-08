@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { collapsedFit } from "./collapsedFitStore";
 import { fitPill, pillWidestWidth } from "./collapsedOverflow";
 import { BAR_UNIT, boxWidth, createUnitWidthTracker, flexBoxes, isMoreChip, isOpenButton, measureBarUnits, MORE_CHIP_WIDTH, px, seedUnitWidths, useOverflowHold, type CollapsedOverflowState, type OverflowUnit, type UnitWidthTracker } from "./useCollapsedOverflow";
 
@@ -54,13 +55,19 @@ function measureBar(bar: HTMLElement, cap: number | undefined) {
   const openPad = openStyle ? px(openStyle.paddingLeft) + px(openStyle.paddingRight) : 0;
   const text = open instanceof HTMLElement && open.textContent?.trim() ? Math.min(PILL_TEXT_FLOOR, contentWidth(open, openStyle ? px(openStyle.paddingLeft) : 0)) : 0;
   const base = px(style.paddingLeft) + px(style.paddingRight) + openPad + text;
-  const cost = (boxes: readonly Element[]) => boxes.reduce((total, box) => total + boxWidth(box) + gap, 0);
+  const cost = (boxes: readonly Element[]) => boxes.reduce((total, box) => {
+    const width = boxWidth(box);
+    return width > 0 ? total + width + gap : total;
+  }, 0);
   const rest = children.filter((child) => !isOpenButton(child));
+  const chips = rest.filter(isMoreChip);
+  const chipWidth = chips.reduce((max, chip) => Math.max(max, boxWidth(chip)), MORE_CHIP_WIDTH);
   return {
     gap,
     width: bar.clientWidth,
     widest: pillWidestWidth(bar.clientWidth, bar.offsetWidth, cap),
-    need: base + cost(flexBoxes(rest)) + cost(rest.filter(isMoreChip)),
+    chipWidth,
+    need: base + cost(flexBoxes(rest)) + chips.reduce((total, chip) => total + Math.max(MORE_CHIP_WIDTH, boxWidth(chip)) + gap, 0),
     reserved: base + cost(flexBoxes(rest.filter((child) => !child.hasAttribute(BAR_UNIT) && !isMoreChip(child)))),
   };
 }
@@ -107,15 +114,17 @@ export function usePillOverflow(enabled: boolean, active: boolean, units: readon
       const known = new Set(list.map((unit) => unit.key));
       for (const key of [...widths.keys()]) if (!known.has(key)) widths.delete(key);
       if (!current.fitting) {
-        if (auto && measured.need > measured.widest + 1) {
-          seedUnitWidths(bar, list, widths, measured.gap);
-          setState({ ...NONE, fitting: true, chip: "right" });
-        }
-        return;
+        if (!auto || measured.need <= measured.widest + 1) return;
+        seedUnitWidths(bar, list, widths, measured.gap);
       }
       const { retryIn } = measureBarUnits([{ root: bar, gap: measured.gap }], widths, tracker);
       if (retryIn !== null) retryTimer = window.setTimeout(evaluate, Math.ceil(retryIn) + 1);
-      const fit = fitPill(list.map((unit) => widths.get(unit.key) ?? 0), measured.width - measured.reserved, measured.gap, MORE_CHIP_WIDTH, { auto, forceChip: keepChip });
+      const unitWidths = list.map((unit) => widths.get(unit.key) ?? 0);
+      if (!current.fitting && !fitPill(unitWidths, measured.widest - measured.reserved + 1, measured.gap, measured.chipWidth, { auto, forceChip: keepChip }).away.includes(true)) {
+        return;
+      }
+      const room = current.fitting && collapsedFit.isHeld() ? measured.width : measured.widest;
+      const fit = fitPill(unitWidths, room - measured.reserved, measured.gap, measured.chipWidth, { auto, forceChip: keepChip });
       const shelved = new Set<string>();
       fit.away.forEach((away, index) => {
         if (away) for (const id of list[index].ids) shelved.add(id);

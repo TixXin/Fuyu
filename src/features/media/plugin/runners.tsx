@@ -29,11 +29,12 @@ type RunnerProps = {
   background: string;
   accent: string | null;
   openIslandPage: (page: "music") => void;
+  openExternalPage?: (page: "music") => void;
 };
 
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
 
-function MediaRunner({ mode, isTucked, page, barText, settings, features, demo, background, accent, openIslandPage }: RunnerProps) {
+function MediaRunner({ mode, isTucked, page, barText, settings, features, demo, background, accent, openIslandPage, openExternalPage }: RunnerProps) {
   const t = useTranslation();
   const live = useMediaState(settings.musicEnabled);
   const demoState = useMemo(() => (demo.active ? demoMediaState(t.onboarding.demo, demo.startedAt) : null), [demo.active, demo.startedAt, t]);
@@ -54,7 +55,7 @@ function MediaRunner({ mode, isTucked, page, barText, settings, features, demo, 
   const sideCover = settings.sideMusicCover;
   const sideLyric = settings.sideHeightMode !== "content" && Boolean(lyricLine?.text);
   usePublishTrackArt(live.mediaState, settings.musicEnabled);
-  useTaskbarLyricsFeed({ settings, mediaState, lyrics, runMediaCommand, openMusic: () => openIslandPage("music") });
+  useTaskbarLyricsFeed({ settings, mediaState, lyrics, runMediaCommand, openMusic: () => (openExternalPage ?? openIslandPage)("music") });
   mediaIsland.useProvide(useMemo(() => ({ media, lyrics, lyricLine, sideCover, sideLyric }), [media, lyrics, lyricLine, sideCover, sideLyric]));
   useIslandAction("media.previous", () => void runMediaCommand("media_previous"));
   useIslandAction("media.play-pause", () => void runMediaCommand("media_play_pause"));

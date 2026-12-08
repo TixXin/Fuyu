@@ -374,4 +374,20 @@ export const sendClipboardPreviewCommand = (command: ClipboardPreviewCommand) =>
 export const listenClipboardPreviewCommand = (handler: (command: ClipboardPreviewCommand) => void) => listen<ClipboardPreviewCommand>(COMMAND_EVENT, ({ payload }) => handler(payload));
 export const reportClipboardPreview = (report: ClipboardPreviewReport) => emitTo("clipboard", REPORT_EVENT, report);
 export const listenClipboardPreviewReport = (handler: (report: ClipboardPreviewReport) => void) => listen<ClipboardPreviewReport>(REPORT_EVENT, ({ payload }) => handler(payload));
+export type ClipboardOcrWord = {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+export function readClipboardImageOcr(id: string) {
+  return invoke<string>("read_clipboard_image_ocr", { id });
+}
+
+export function readClipboardImageWords(id: string) {
+  return invoke<ClipboardOcrWord[][]>("read_clipboard_image_words", { id });
+}
+
 export const getClipboardTexts = (limit: number | undefined) => invoke<unknown>("get_clipboard_texts", { limit: limit ?? null });

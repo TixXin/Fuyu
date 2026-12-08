@@ -88,7 +88,7 @@ export function IslandApp() {
   useTrayLanguage();
   useSettingsFileSync();
   const navigation = useIslandNavigation();
-  const { mode, isTucked, page, setPage, collapseIsland, tuckIsland, revealIsland, minimizeToEdge, openIslandPage } = navigation;
+  const { mode, isTucked, page, setPage, collapseIsland, tuckIsland, revealIsland, minimizeToEdge, openIslandPage, markHoverOpen } = navigation;
   const side = useIslandSide();
   const [storedSettings, setSettings] = useIslandSettings();
   useMigrateLegacySwitches(storedSettings);
@@ -223,19 +223,14 @@ export function IslandApp() {
     [collapsedIslandWidth, collapsedIslandHeight, ringExtra, expandedIslandHeight, expandedIslandWidth, mode, look, accent, devicePixelRatio, settings.islandMotion, settings.islandBounce, settings.islandMotionSpeed, reducedMotion, islandOpacity, style.vars, glassStyle],
   );
 
+  const openFromHoverPreview = useCallback(() => { openEnabledPage(homePage); markHoverOpen(); }, [homePage, markHoverOpen, openEnabledPage]);
   const hoverPreview = useIslandPreviewControl({
     settings, mode, side, quiet: game.quiet, onTaskbarPlaced: onTaskbar.placed,
     isTucked: isTucked || navigation.isPeeking, homePage, collapsedIslandWidth,
-    collapsedIslandHeight, expandedIslandWidth, onExpand: () => openEnabledPage(homePage),
+    collapsedIslandHeight, expandedIslandWidth, onExpand: openFromHoverPreview,
   });
   const islandActivity = useIslandActivity({ powerMode: settings.powerMode, mode, previewOpen: hoverPreview.previewOpen, isTucked, isPeeking: navigation.isPeeking });
-  const {
-    isPositionDetached,
-    nativeGlassState,
-    minimizeIsland,
-    startIslandDrag,
-    resetIslandPosition,
-  } = useIslandWindow({
+  const { isPositionDetached, nativeGlassState, minimizeIsland, startIslandDrag, resetIslandPosition } = useIslandWindow({
     mode,
     previewOpen: hoverPreview.previewOpen,
     previewWidth: hoverPreview.previewWidth,

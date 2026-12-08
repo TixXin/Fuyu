@@ -1,6 +1,6 @@
 import { useMemo, useState, type KeyboardEvent } from "react";
 import {
-  ClipboardPaste, CornerDownLeft, Eraser, FileText, ImageIcon, Keyboard, Pause, Pencil, Play, QrCode, Search, SkipForward, Sparkles, Split, Star, Tag, TextQuote, Trash2, Type, WandSparkles,
+  ClipboardPaste, CornerDownLeft, Eraser, FileText, ImageIcon, Keyboard, Languages, Pause, Pencil, Play, QrCode, Search, SkipForward, Sparkles, Split, Star, Tag, TextQuote, Trash2, Type, WandSparkles,
   type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "../../i18n";
@@ -16,7 +16,7 @@ import { isPrimaryKey } from "../../lib/shortcut/shortcut";
 
 const ICONS: Record<ActionIcon, LucideIcon> = {
   paste: ClipboardPaste, plain: Type, enter: CornerDownLeft, edit: Pencil, wand: WandSparkles, file: FileText, image: ImageIcon,
-  qr: QrCode, ai: Sparkles, star: Star, tag: Tag, snippet: TextQuote, trash: Trash2, pause: Pause, play: Play, skip: SkipForward, key: Keyboard, eraser: Eraser, split: Split,
+  qr: QrCode, ai: Sparkles, star: Star, tag: Tag, snippet: TextQuote, trash: Trash2, pause: Pause, play: Play, skip: SkipForward, key: Keyboard, eraser: Eraser, split: Split, translate: Languages,
 };
 
 export type PanelPage = "actions" | "transforms" | "note" | "ai" | "pinKey" | "split";

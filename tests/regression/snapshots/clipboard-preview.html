@@ -21,6 +21,9 @@
                 全屏
               </button>
             </div>
+            <button aria-label="原位翻译（只发识别出的文字）" aria-pressed="false" class="clipboard-preview__icon" tabindex="-1" title="原位翻译（只发识别出的文字） · 按 T 切换" type="button">
+              <svg aria-hidden="true" class="lucide lucide-languages" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
             <button aria-label="编辑图片" aria-pressed="false" class="clipboard-preview__icon" tabindex="-1" title="编辑图片 · Ctrl E" type="button">
               <svg aria-hidden="true" class="lucide lucide-pencil-line" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
             </button>
@@ -65,6 +68,16 @@
                   </b>
                   外观 主题 浅色和深色
                 </p>
+                <div class="clipboard-ocr__bar">
+                  <button class="clipboard-ocr__button" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-copy" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                    复制文字
+                  </button>
+                  <button class="clipboard-ocr__button" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-rotate-cw" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                    重新识别
+                  </button>
+                </div>
               </div>
               <dl class="clipboard-popup__pane-meta">
                 <dt>

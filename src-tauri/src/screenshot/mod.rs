@@ -22,7 +22,7 @@ mod history_text;
 mod hotkeys;
 pub(crate) mod kept;
 mod long;
-mod ocr_layout;
+pub(crate) mod ocr_layout;
 mod output;
 mod save_format;
 mod pin;

@@ -170,8 +170,11 @@ export function SettingsWindow() {
   useEffect(() => {
     const window = getCurrentWindow();
     const failed = (error: unknown) => console.error("Failed to set the settings window's tone", error);
-    if (!isMacOS) void window.setBackgroundColor(light ? SETTINGS_LIGHT_FILL : SETTINGS_DARK_FILL).catch(failed);
-    void window.setTheme(light ? "light" : "dark").catch(failed);
+    if (isMacOS) {
+      void window.setTheme(light ? "light" : "dark").catch(failed);
+      return;
+    }
+    void window.setBackgroundColor(light ? SETTINGS_LIGHT_FILL : SETTINGS_DARK_FILL).catch(failed);
   }, [light]);
 
   const titleAction =

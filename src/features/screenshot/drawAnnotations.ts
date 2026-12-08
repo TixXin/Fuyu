@@ -1,9 +1,9 @@
+import { COVER_FONT, drawCover as drawCoverRect } from "../../lib/image-translate/drawCover";
 import { arrowGeometry, blurRadius, magnifiedSource, mosaicBlock, normalizedRect, TEXT_LINE_HEIGHT, textOn, type Annotation } from "./annotations";
 import type { PixelRect } from "./selection";
-import { COVER_LINE_HEIGHT, fitText } from "./translateInPlace";
 
 export { TEXT_LINE_HEIGHT };
-export const ANNOTATION_FONT = '"Microsoft YaHei UI", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+export const ANNOTATION_FONT = COVER_FONT;
 const HIGHLIGHTER_ALPHA = 0.38;
 const SOFT_FILL_ALPHA = 0.28;
 
@@ -36,21 +36,7 @@ function drawMagnifier(context: CanvasRenderingContext2D, picture: CanvasImageSo
 }
 
 function drawCover(context: CanvasRenderingContext2D, item: Extract<Annotation, { kind: "cover" }>) {
-  const rect = normalizedRect(item.from, item.to);
-  context.fillStyle = item.background;
-  context.fillRect(rect.x, rect.y, rect.width, rect.height);
-  const pad = Math.max(1, Math.round(item.size * 0.1));
-  const measure = (text: string, size: number) => {
-    context.font = `${size}px ${ANNOTATION_FONT}`;
-    return context.measureText(text).width;
-  };
-  const { size, lines } = fitText(measure, item.text, rect.width - pad * 2, rect.height - pad * 2, item.size);
-  context.font = `${size}px ${ANNOTATION_FONT}`;
-  context.fillStyle = item.color;
-  context.textBaseline = "top";
-  const step = size * COVER_LINE_HEIGHT;
-  const top = rect.y + Math.max(pad, (rect.height - lines.length * step) / 2) + (step - size) / 2;
-  lines.forEach((line, index) => context.fillText(line, rect.x + pad, top + index * step));
+  drawCoverRect(context, item, ANNOTATION_FONT);
 }
 
 function drawTextBox(context: CanvasRenderingContext2D, item: { color: string; size: number; at: { x: number; y: number }; text: string }) {

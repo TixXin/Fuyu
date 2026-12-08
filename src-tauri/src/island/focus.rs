@@ -29,11 +29,14 @@ fn restore_foreground(island: HWND, target: isize) {
     hand_foreground_back(island, HWND(target as *mut _));
 }
 
-fn take_focus(app: &AppHandle, note: impl FnOnce(isize)) -> Result<bool, String> {
+fn take_focus(app: &AppHandle, lift_no_activate: bool, note: impl FnOnce(isize)) -> Result<bool, String> {
     if win32::input::is_left_button_down() {
         return Ok(false);
     }
     let window = main_window(app)?;
+    if lift_no_activate {
+        set_click_activation(&window, true);
+    }
     let island = window.hwnd().map_err(|error| error.to_string())?;
     let foreground = win32::window::foreground_window();
     if foreground == island {
@@ -50,12 +53,12 @@ fn take_focus(app: &AppHandle, note: impl FnOnce(isize)) -> Result<bool, String>
 
 #[tauri::command]
 pub fn take_island_hover_focus(app: AppHandle) -> Result<bool, String> {
-    take_focus(&app, |target| FOCUS_SLOTS.note_hover(target))
+    take_focus(&app, false, |target| FOCUS_SLOTS.note_hover(target))
 }
 
 #[tauri::command]
 pub fn take_island_click_focus(app: AppHandle) -> Result<bool, String> {
-    take_focus(&app, |target| FOCUS_SLOTS.note_expanded(target))
+    take_focus(&app, true, |target| FOCUS_SLOTS.note_expanded(target))
 }
 
 pub(crate) fn focus_island_for_shortcut(window: &WebviewWindow) {

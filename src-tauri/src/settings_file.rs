@@ -168,9 +168,17 @@ pub(crate) fn store_from_sync(app: &AppHandle, expected: &Map<String, Value>, ke
         return Ok(());
     }
     let applied: Map<String, Value> = changes.iter().map(|(key, _, after)| (key.clone(), after.clone())).collect();
+    let previous: Map<String, Value> = changes
+        .iter()
+        .filter_map(|(key, before, _)| before.clone().map(|value| (key.clone(), value)))
+        .collect();
     *RECENT_SYNC.lock().unwrap_or_else(PoisonError::into_inner) = Some((Instant::now(), changes));
     crate::webview_memory::wake(app, crate::island::WINDOW_LABEL);
-    let _ = app.emit_to(crate::island::WINDOW_LABEL, SYNC_APPLIED_EVENT, serde_json::json!({ "keys": applied }));
+    let _ = app.emit_to(
+        crate::island::WINDOW_LABEL,
+        SYNC_APPLIED_EVENT,
+        serde_json::json!({ "keys": applied, "previous": previous }),
+    );
     Ok(())
 }
 

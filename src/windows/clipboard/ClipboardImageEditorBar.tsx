@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { Crop, Redo2, RotateCcw, RotateCw, Undo2 } from "lucide-react";
+import { Crop, Languages, Redo2, RotateCcw, RotateCw, Undo2 } from "lucide-react";
 import { ANNOTATION_COLORS, ANNOTATION_TOOLS, STROKE_LEVELS } from "../../features/screenshot/annotations";
 import { TOOL_ICONS } from "../../features/screenshot/annotationToolIcons";
 import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
+import type { InPlaceState } from "../screenshot/useInPlaceTranslation";
 import type { ImageEditor } from "./useImageEditor";
 
 function Tool({ label, active, disabled, onClick, children }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
@@ -14,7 +15,7 @@ function Tool({ label, active, disabled, onClick, children }: { label: string; a
   );
 }
 
-export function ClipboardImageEditorBar({ editor, saving }: { editor: ImageEditor; saving: boolean }) {
+export function ClipboardImageEditorBar({ editor, saving, translateState = "idle", onTranslate }: { editor: ImageEditor; saving: boolean; translateState?: InPlaceState; onTranslate?: () => void }) {
   const t = useTranslation();
   const words = t.clipboard.previewWindow.image;
   const shot = t.screenshot;
@@ -31,6 +32,11 @@ export function ClipboardImageEditorBar({ editor, saving }: { editor: ImageEdito
           const Icon = TOOL_ICONS[tool];
           return <Tool key={tool} label={shot.tools[tool]} active={annotations.tool === tool} disabled={!ready} onClick={() => editor.chooseTool(tool)}><Icon size={15} /></Tool>;
         })}
+        {onTranslate && (
+          <Tool label={shot.inPlace.labels[translateState]} active={translateState === "shown"} disabled={!ready || translateState === "busy"} onClick={onTranslate}>
+            <Languages size={15} />
+          </Tool>
+        )}
         <span className="clipboard-image-editor__divider" />
         <Tool label={isMacOS ? shot.undoMac : shot.undo} disabled={!ready || !editor.canUndo} onClick={editor.undo}><Undo2 size={15} /></Tool>
         <Tool label={isMacOS ? shot.redoMac : shot.redo} disabled={!ready || !annotations.canRedo} onClick={editor.redo}><Redo2 size={15} /></Tool>

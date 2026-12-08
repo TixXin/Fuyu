@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { realpathSync } from "node:fs";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { after } from "node:test";
+import WebSocket from "ws";
+import { WINDOW_PROTOCOL } from "@fuyu/plugin-base/protocol";
+import { config, sleep } from "./workspace.mjs";
+
+export const MAIN = fileURLToPath(new URL("../src/host/main.mjs", import.meta.url));
+export const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+export const HOST_ROOT = realpathSync(REPO_ROOT);
+export const cleanup = [];
+after(async () => {
+  for (const step of cleanup.reverse()) await step();
+});
+
+export const manifest = (name, app) =>
+  JSON.stringify({
+    name,
+    version: "1.0.0",
+    type: "module",
+    license: "MIT",
+    repository: "github:ann/plugins",
+    engines: { fuyu: ">=0.5.0" },
+    fuyu: { manifest: 1, displayName: { "zh-CN": name, en: name }, description: { "zh-CN": "测试", en: "Test" }, icon: "icon.png", categories: ["utilities"], host: "host.mjs", ...app },
+  });
+
+export const ECHO = `import { defineService } from "@fuyu/plugin-base/services";
+const echoV1 = defineService("ann.echo/v1", { methods: { echo: true }, events: {} });
+export function apply(ctx) {
+  ctx.services.provide(echoV1, { echo: ({ text }, caller) => ({ text, plugin: caller.plugin ?? null }) });
+}
+`;
+
+export const HAND = `import { defineService } from "@fuyu/plugin-base/services";
+const echoV1 = defineService("ann.echo/v1", { methods: { echo: true }, events: {} });
+export const inject = ["clients", "secrets"];
+export function apply(ctx) {
+  let secrets = null;
+  try {
+    void ctx.secrets;
+  } catch (error) {
+    secrets = error.code;
+  }
+  ctx.clients.handle("report", async () => ({ echoed: await ctx.services.get(echoV1).echo({ text: "hi" }), secrets }));
+}
+`;
+
+export const FILES = {
+  "echo/package.json": manifest("@ann/echo", { provides: ["ann.echo/v1"] }),
+  "echo/host.mjs": ECHO,
+  "packages/@ann/hand/package.json": manifest("@ann/hand", { client: { settings: "host.mjs" } }),
+  "packages/@ann/hand/host.mjs": HAND,
+  "plugins.yml": config([
+    { id: '"@ann/echo"', name: "./echo/host.mjs", extra: "  source: dev\n  path: ./echo\n" },
+    { id: '"@ann/hand"', name: "./hand.mjs", extra: "  source: manual\n" },
+  ]),
+};
+
+const NODE_ENV_NOT_INHERITED = ["NODE_OPTIONS", "NODE_PATH", "NODE_CHANNEL_FD", "NODE_CHANNEL_SERIALIZATION_MODE", "NODE_UNIQUE_ID", "NODE_V8_COVERAGE", "NODE_PRESERVE_SYMLINKS"];
+
+export function hostEnv() {
+  const env = { ...process.env };
+  for (const name of NODE_ENV_NOT_INHERITED) delete env[name];
+  return env;
+}
+
+export function launch(dir, args, nodeArgs = []) {
+  const child = spawn(process.execPath, ["--disallow-code-generation-from-strings", ...nodeArgs, MAIN, "--dir", dir, ...args], { stdio: ["pipe", "pipe", "pipe"], env: hostEnv() });
+  cleanup.push(() => child.kill("SIGKILL"));
+  const messages = [];
+  const waiters = [];
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    const message = JSON.parse(line);
+    messages.push(message);
+    for (const waiter of [...waiters]) if (waiter.match(message)) waiters.splice(waiters.indexOf(waiter), 1) && waiter.resolve(message);
+  });
+  let stderr = "";
+  child.stderr.on("data", (chunk) => (stderr += chunk));
+  const next = (match, ms = 15000) =>
+    new Promise((resolve, reject) => {
+      const found = messages.find(match);
+      if (found) return resolve(found);
+      const timer = setTimeout(() => reject(new Error(`no matching message in ${ms} ms; stderr: ${stderr}`)), ms);
+      waiters.push({ match, resolve: (message) => (clearTimeout(timer), resolve(message)) });
+    });
+  let id = 100;
+  const call = async (method, params) => {
+    const asked = ++id;
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: asked, method, params })}\n`);
+    const answer = await next((message) => message.id === asked && !message.method);
+    if (answer.error) throw new Error(answer.error.message);
+    return answer.result;
+  };
+  return { child, next, call };
+}
+
+export async function eventually(check, label, ms = 10000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    await sleep(25);
+  }
+  assert.fail(`timed out waiting for ${label}`);
+}
+
+export async function window(port, token) {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}`, { origin: "tauri://localhost" });
+  cleanup.push(() => socket.close());
+  await once(socket, "open");
+  const pending = new Map();
+  let next = 0;
+  const welcomed = new Promise((resolve) => {
+    socket.on("message", (data) => {
+      const message = JSON.parse(String(data));
+      if (message.type === "welcome") resolve();
+      if (message.type === "result") pending.get(message.id)?.(message);
+    });
+  });
+  socket.send(JSON.stringify({ type: "hello", token, protocol: WINDOW_PROTOCOL, window: "settings" }));
+  await welcomed;
+  return (method, params) =>
+    new Promise((resolve, reject) => {
+      const asked = ++next;
+      pending.set(asked, (message) => (message.error ? reject(Object.assign(new Error(message.error.message), { code: message.error.code })) : resolve(message.result)));
+      socket.send(JSON.stringify({ type: "call", id: asked, method, params }));
+    });
+}

@@ -4,6 +4,7 @@ import type { ServiceProxy } from "./services.mjs";
 export interface WindowProvideOptions {
   /** The built-in plugin that provides it. While that plugin is switched off, callers get `not-ready`. Defaults to the table's owner. */
   owner?: string;
+  localEvents?: readonly string[];
 }
 
 /**

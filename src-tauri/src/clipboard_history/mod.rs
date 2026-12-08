@@ -759,6 +759,8 @@ macro_rules! tauri_commands {
             crate::clipboard_history::actions::ignore_next_clipboard_copy,
             crate::clipboard_history::actions::convert_chinese_text,
             crate::clipboard_history::actions::read_clipboard_image_qr,
+            crate::clipboard_history::actions::read_clipboard_image_ocr,
+            crate::clipboard_history::actions::read_clipboard_image_words,
             crate::clipboard_history::actions::get_clipboard_link_preview,
             crate::clipboard_history::links::get_clipboard_links,
             crate::clipboard_history::links::add_clipboard_link,

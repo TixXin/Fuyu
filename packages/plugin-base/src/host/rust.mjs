@@ -1,6 +1,7 @@
 import { entryOf } from "./owner.mjs";
 import { PEER_GONE, RpcError } from "./rpc.mjs";
 import { SOURCE } from "./sources.mjs";
+import { isPluginUnloading } from "./status.mjs";
 
 export const RUST_TIMEOUT_MS = 120_000;
 const FORBIDDEN = "forbidden";
@@ -86,9 +87,15 @@ export class RustBridge {
     }
     if (!this.rpc) return Promise.reject(rustError(PEER_GONE, `Rust is not connected, so ${method} cannot be called`, { method }));
     const timeoutMs = Number.isInteger(options?.timeoutMs) && options.timeoutMs > 0 ? Math.min(options.timeoutMs, RUST_TIMEOUT_MS) : RUST_TIMEOUT_MS;
+    const unloading = isPluginUnloading(ctx);
+    if (!unloading && ctx.fiber?.uid === null) {
+      return Promise.reject(rustError("inactive", `the plugin stopped before calling Rust's ${method}`, { method }));
+    }
     const controller = new AbortController();
-    const stop = ctx.effect(() => () => controller.abort(rustError("inactive", `the plugin stopped while waiting for Rust's ${method}`, { method })), `ctx.rust.call(${method})`);
-    return this.rpc.call(method, params ?? null, { timeoutMs, onProgress: options?.onProgress, signal: controller.signal }).finally(() => void stop());
+    const stop = unloading
+      ? null
+      : ctx.effect(() => () => controller.abort(rustError("inactive", `the plugin stopped while waiting for Rust's ${method}`, { method })), `ctx.rust.call(${method})`);
+    return this.rpc.call(method, params ?? null, { timeoutMs, onProgress: options?.onProgress, signal: controller.signal }).finally(() => void stop?.());
   }
 
   on(ctx, event, listener) {
