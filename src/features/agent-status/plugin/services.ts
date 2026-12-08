@@ -4,7 +4,7 @@ import { isNativeError } from "../../../i18n/nativeError";
 import { focusAgentWindow, getAgentRemoteHosts, getAgentUsage, getCodexUsage, type SessionProvider } from "../api";
 import { focusParams, fromRust, usageReport } from "../host/index.mjs";
 import { agentSources, registerAgentSource, subscribeAgentSources } from "../host/sources.mjs";
-import { agentFeed, onAgentsChanged } from "./agentFeed";
+import { agentFeed, watchWindowAgentsFeed } from "./agentFeed";
 import { OWNER } from "./owner.ts";
 
 function failed(error: unknown): never {
@@ -18,8 +18,9 @@ const noUsage = (error: unknown) => {
 };
 
 const PROVIDED_IN = new Set([null, "settings"]);
+const windowName = new URLSearchParams(window.location.search).get("window");
 
-if (PROVIDED_IN.has(new URLSearchParams(window.location.search).get("window"))) {
+if (PROVIDED_IN.has(windowName)) {
   const provider = windowServices.provide(agentsV1, {
     sessions: async () => {
       const feed = agentFeed.get();
@@ -41,12 +42,13 @@ if (PROVIDED_IN.has(new URLSearchParams(window.location.search).get("window"))) 
       const hosts = await getAgentRemoteHosts().catch(failed);
       return { hosts: hosts.map((host) => ({ ...host, sessions: host.sessions ?? 0, approvalError: host.approvalError ?? null })) };
     },
-  }, { owner: OWNER });
-  onAgentsChanged((count) => provider.emit("changed", { count }));
-  subscribeAgentSources(() => {
-    const feed = agentFeed.get();
-    provider.emit("changed", { count: (feed?.sessions.length ?? 0) + (feed?.others.length ?? 0) });
+  }, { owner: OWNER, localEvents: windowName === null ? ["changed"] : [] });
+  const watcher = watchWindowAgentsFeed({
+    emit: (event) => void provider.emit("changed", event),
   });
+  const syncActive = () => watcher.setActive(windowServices.list().some((entry) => entry.name === agentsV1.name && entry.plugin === OWNER));
+  syncActive();
+  windowServices.watch(syncActive);
 }
 
 export { agentSources, registerAgentSource, subscribeAgentSources };
