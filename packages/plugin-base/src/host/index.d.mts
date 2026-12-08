@@ -92,7 +92,6 @@ export interface ServiceError extends Error {
 
 export interface ServiceWindows {
   connected(): string[];
-  peerConnected?(): boolean;
   publish(name: string, data: unknown): void;
 }
 
@@ -100,7 +99,8 @@ export interface ServiceHub {
   list(): ServiceEntry[];
   watch(onChange: (services: ServiceEntry[]) => void): () => void;
   attachWindows(windows: ServiceWindows): () => void;
-  windowCall(method: ServiceCallName, params: unknown, window: string): unknown;
+  windowCall(method: ServiceCallName, params: unknown, window: string, plugin?: string): unknown;
+  dropSubscriber(subscriber: string): void;
 }
 
 export function serviceError(code: string, message: string, data?: unknown): ServiceError;
@@ -169,7 +169,7 @@ export interface HostOptions {
   clock?: HostClock;
   accessSaveMs?: number;
   tier?: "all" | "main" | "restricted";
-  remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string): void } | null;
+  remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string, plugin?: string | null): (() => void) | void } | null;
 }
 
 export type AccessKind = "services" | "network" | "files" | "programs";
@@ -234,6 +234,8 @@ export interface Host extends AppHost {
 }
 
 export function startHost(options: HostOptions): Promise<Host>;
+export const FIBER_UNLOADING_STATE: "unloading";
+export function isPluginUnloading(ctx: Context): boolean;
 export function pluginStatus(ctx: Context, logs?: LogEntry[]): PluginStatus[];
 export function diagnose(ctx: Context, statuses: PluginStatus[], options?: { appVersion?: string | null; ignoredConfig?: ((plugin: string) => string[]) | null }): PluginDiagnosis[];
 export function classifyFailure(error: unknown, text: string, ctx?: Context | null): DiagnosisProblem;
@@ -250,6 +252,7 @@ export interface WindowSocket {
   peerConnected(): boolean;
   publish(name: string, data: unknown): void;
   windows(): string[];
+  subscribers(): string[];
   close(): Promise<void>;
 }
 
@@ -257,6 +260,8 @@ export interface WindowSocketOptions {
   origins: readonly string[];
   snapshot: () => unknown;
   onCall: (method: string, params: unknown, window: string) => unknown;
+  onPeerClose?: (() => void) | null;
+  onSubscriberClose?: ((subscriber: string) => void) | null;
   helloWithinMs?: number;
   host?: string;
 }

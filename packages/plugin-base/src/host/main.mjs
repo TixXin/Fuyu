@@ -176,6 +176,7 @@ try {
         return { plugins: host.status(), clients: withClientTokens(host.clients()), services: host.services(), host: host.info(), locale: host.locale.current() };
       },
       onPeerClose: () => host.peer?.gone(),
+      onSubscriberClose: (subscriber) => host.serviceHub.dropSubscriber(subscriber),
       onCall: (method, params, window, plugin, peer) => {
         if (peer) {
           if (!host.peer) throw Object.assign(new Error("this host does not take a restricted plugin host"), { code: "forbidden" });
@@ -240,7 +241,7 @@ try {
     });
     host.watchServices((services) => windows.publish("services", services));
     host.locale.watch((locale) => windows.publish("locale", { locale }));
-    host.serviceHub.attachWindows({ connected: () => windows.windows(), peerConnected: () => windows.peerConnected(), publish: (name, data) => windows.publish(name, data) });
+    host.serviceHub.attachWindows({ connected: () => windows.subscribers(), publish: (name, data) => windows.publish(name, data) });
     for (const extension of host.extensions) extension.attachWindows?.({ connected: () => windows.windows(), publish: (name, data) => windows.publish(name, data, { privilegedOnly: true }) });
     host.ctx.clients.onMessage((message) => windows.publish("plugin", message, { plugin: message.plugin }));
     tellRust(host.clients());

@@ -32,15 +32,29 @@ export function createWindowServices({ remote = null, owner: defaultOwner = "bui
     const remoteEntry = remoteList.find((entry) => entry?.name === provider.definition.name);
     return Boolean(remoteEntry && typeof remoteEntry.plugin === "string" && remoteEntry.plugin !== provider.owner);
   };
-  const isProviderDisabled = (provider) =>
-    disabled.has(provider.owner) ||
-    disabledServices.has(provider.definition.name) ||
-    disabledServices.has(`${provider.owner}:${provider.definition.name}`) ||
-    replacedOnHost(provider);
+  const yielded = (provider) =>
+    disabledServices.has(provider.definition.name) || disabledServices.has(`${provider.owner}:${provider.definition.name}`) || replacedOnHost(provider);
+  const isProviderDisabled = (provider) => disabled.has(provider.owner) || yielded(provider);
   const live = (provider) => provider.active && !isProviderDisabled(provider) && providers.get(provider.definition.name)?.includes(provider);
   const current = (name) => providers.get(name)?.find((provider) => !isProviderDisabled(provider)) ?? null;
+  const localOwner = (name) => current(name) ?? providers.get(name)?.find((provider) => !yielded(provider)) ?? null;
+  const handlesLocally = (name, event) => Boolean(localOwner(name)?.localEvents?.has(event));
+
+  function syncRemote() {
+    for (const [key, set] of listeners.entries()) {
+      if (!set.size) continue;
+      const [name, event] = key.split("\n");
+      if (!host || handlesLocally(name, event)) {
+        if (remoteOff.has(key)) void dropRemote(key);
+        continue;
+      }
+      const definition = definitions.get(name);
+      if (definition) hearRemote(definition, event);
+    }
+  }
 
   function changed() {
+    syncRemote();
     const list = table.list();
     for (const watcher of [...watchers]) watcher(list);
   }
@@ -101,7 +115,7 @@ export function createWindowServices({ remote = null, owner: defaultOwner = "bui
 
   function hearRemote(definition, event) {
     const key = keyOf(definition.name, event);
-    if (!host || remoteOff.has(key)) return;
+    if (!host || remoteOff.has(key) || handlesLocally(definition.name, event)) return;
     const deliver = (data) => {
       for (const listener of [...(listeners.get(key) ?? [])]) {
         try {
@@ -125,13 +139,14 @@ export function createWindowServices({ remote = null, owner: defaultOwner = "bui
   const definitions = new Map();
 
   const table = {
-    provide(definition, impl, { owner = defaultOwner } = {}) {
+    provide(definition, impl, { owner = defaultOwner, localEvents = [] } = {}) {
       checkDefinition(definition);
       if (typeof owner !== "string" || !owner) throw new TypeError("a provider needs an owner");
       for (const method of Object.keys(definition.methods)) {
         if (typeof impl?.[method] !== "function") throw new TypeError(`the provider of ${definition.name} has no method ${method}`);
       }
-      const provider = { definition, impl, owner, pending: new Set(), active: true };
+      const ownedEvents = new Set(Array.isArray(localEvents) ? localEvents.filter((event) => declared(definition.events, event)) : []);
+      const provider = { definition, impl, owner, localEvents: ownedEvents, pending: new Set(), active: true };
       const list = providers.get(definition.name) ?? [];
       providers.set(definition.name, [provider, ...list]);
       changed();
@@ -194,11 +209,6 @@ export function createWindowServices({ remote = null, owner: defaultOwner = "bui
       for (const key of [...remoteOff.keys()]) void dropRemote(key);
       host = proxy ?? null;
       if (typeof host?.watch === "function") unwatchHost = host.watch(() => changed());
-      for (const key of listeners.keys()) {
-        const [name, event] = key.split("\n");
-        const definition = definitions.get(name);
-        if (definition) hearRemote(definition, event);
-      }
       changed();
     },
 

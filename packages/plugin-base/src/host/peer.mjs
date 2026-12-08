@@ -32,6 +32,7 @@ export class PeerHub {
     this.watchers = new Set();
     this.restricted = () => [];
     this.failure = null;
+    this.serviceHub = null;
   }
 
   starting() {
@@ -80,6 +81,7 @@ export class PeerHub {
   gone() {
     this.statuses.clear();
     for (const [id, call] of this.pending) call.fail(serviceError("peer-gone", "the restricted plugin host went away", { request: id }));
+    this.serviceHub?.dropSubscriber?.(PEER_WINDOW);
     this.changed();
   }
 
@@ -111,6 +113,7 @@ export class PeerHub {
   }
 
   async call(method, params, serviceHub) {
+    this.serviceHub = serviceHub ?? this.serviceHub;
     if (method === "peer.state") {
       const next = new Map();
       for (const status of Array.isArray(params?.plugins) ? params.plugins : []) {
@@ -132,7 +135,11 @@ export class PeerHub {
       if (!this.isRestricted(params?.plugin)) throw serviceError("forbidden", `the restricted plugin host cannot call for ${String(params?.plugin)}`);
       return serviceHub.callFromWindow(params, PEER_WINDOW, params.plugin);
     }
-    if (method === "service.on" || method === "service.off") return serviceHub.windowCall(method, params, PEER_WINDOW);
+    if (method === "service.on" || method === "service.off") {
+      const plugin = typeof params?.plugin === "string" ? params.plugin : "";
+      if (!plugin || (method === "service.on" && !this.isRestricted(plugin))) throw serviceError("forbidden", `the restricted plugin host cannot subscribe for ${String(params?.plugin)}`);
+      return serviceHub.windowCall(method, params, PEER_WINDOW, plugin);
+    }
     throw serviceError("forbidden", `the restricted plugin host cannot call ${method}`);
   }
 
@@ -158,7 +165,7 @@ export class PeerLink {
     this.socket = null;
     this.pending = new Map();
     this.next = 0;
-    this.listening = new Set();
+    this.listening = new Map();
   }
 
   open() {
@@ -219,11 +226,21 @@ export class PeerLink {
     return this.call("service.call", { service: name, method, params: params ?? null, plugin: caller?.plugin ?? null });
   }
 
-  listen(name, event) {
-    const key = `${name}\u0000${event}`;
-    if (this.listening.has(key)) return;
-    this.listening.add(key);
-    void this.call("service.on", { service: name, event }).catch(() => this.listening.delete(key));
+  listen(name, event, plugin = null) {
+    const key = JSON.stringify([name, event, plugin]);
+    const entry = this.listening.get(key) ?? { count: 0, on: null };
+    this.listening.set(key, entry);
+    entry.count += 1;
+    entry.on ??= this.call("service.on", { service: name, event, plugin }).catch(() => void (entry.on = null));
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      entry.count -= 1;
+      if (entry.count > 0 || this.listening.get(key) !== entry) return;
+      this.listening.delete(key);
+      void this.call("service.off", { service: name, event, plugin }).catch(() => null);
+    };
   }
 
   event(name, data) {

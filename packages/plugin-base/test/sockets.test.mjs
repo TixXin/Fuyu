@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { after, test } from "node:test";
 import WebSocket from "ws";
 import { connectHost, createServiceProxy } from "@fuyu/plugin-base/client";
 import { openWindowSocket } from "@fuyu/plugin-base/host";
-import { CLOSE } from "@fuyu/plugin-base/protocol";
+import { CLOSE, PEER_ORIGIN, PEER_WINDOW, WINDOW_PROTOCOL } from "@fuyu/plugin-base/protocol";
 import { defineService } from "@fuyu/plugin-base/services";
-import { until } from "./workspace.mjs";
+import { sleep, until } from "./workspace.mjs";
 
 const ORIGIN = "tauri://localhost";
 const open = (url) => new WebSocket(url, { origin: ORIGIN });
@@ -220,4 +221,31 @@ test("plugin-scoped socket tokens bind caller.plugin on the host and never recei
     mainConn.close();
     pluginConn.close();
   }
+});
+
+test("a restricted host socket that closes late does not drop the restricted host already connected", async () => {
+  let gone = 0;
+  const dropped = [];
+  const server = await openWindowSocket({ origins: [ORIGIN], snapshot: () => ({}), onCall: () => true, onPeerClose: () => (gone += 1), onSubscriberClose: (id) => dropped.push(id), helloWithinMs: 300 });
+  servers.push(server);
+  const token = server.issuePeerToken();
+  const peer = async () => {
+    const socket = new WebSocket(`ws://127.0.0.1:${server.port}/`, { origin: PEER_ORIGIN });
+    await once(socket, "open");
+    const welcomed = new Promise((resolve) => socket.on("message", (data) => JSON.parse(String(data)).type === "welcome" && resolve()));
+    socket.send(JSON.stringify({ type: "hello", token, protocol: WINDOW_PROTOCOL, window: PEER_WINDOW }));
+    await welcomed;
+    return socket;
+  };
+  const late = await peer();
+  const current = await peer();
+  late.close();
+  await once(late, "close");
+  await sleep(50);
+  assert.equal(gone, 0);
+  assert.deepEqual(dropped, []);
+  assert.equal(server.peerConnected(), true);
+  current.close();
+  assert.ok(await until(() => gone === 1));
+  assert.deepEqual(dropped, [PEER_WINDOW]);
 });
