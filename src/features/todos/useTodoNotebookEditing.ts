@@ -6,11 +6,13 @@ export function useTodoNotebookEditing(
   canReorderTodos: boolean,
   onUpdateTodo: (id: string, title: string) => void,
   onReorderTodo: (sourceId: string, targetId: string) => void,
+  onMoveTodoProject?: (todoId: string, project: string | undefined) => void,
 ) {
   const [editingTodoId, setEditingTodoId] = useState<string | null>(null);
   const [todoTitleDraft, setTodoTitleDraft] = useState("");
   const [draggedTodoId, setDraggedTodoId] = useState<string | null>(null);
   const [dragOverTodoId, setDragOverTodoId] = useState<string | null>(null);
+  const [dragOverProject, setDragOverProject] = useState<string | null>(null);
 
   const startTodoTitleEdit = useCallback((todo: TodoItem) => {
     if (!isTodayMode) {
@@ -41,13 +43,17 @@ export function useTodoNotebookEditing(
     setTodoTitleDraft("");
   }, []);
 
-  const getTodoIdAtPoint = useCallback((clientX: number, clientY: number) => {
+  const getDropTargetAtPoint = useCallback((clientX: number, clientY: number) => {
     const element = document.elementFromPoint(clientX, clientY);
     const todoElement = element?.closest("[data-todo-id]");
-
-    return todoElement instanceof HTMLElement
-      ? todoElement.dataset.todoId ?? null
-      : null;
+    if (todoElement instanceof HTMLElement && todoElement.dataset.todoId) {
+      return { todoId: todoElement.dataset.todoId, project: null };
+    }
+    const projectElement = element?.closest("[data-todo-project-drop]");
+    if (projectElement instanceof HTMLElement && projectElement.dataset.todoProjectDrop !== undefined) {
+      return { todoId: null, project: projectElement.dataset.todoProjectDrop };
+    }
+    return { todoId: null, project: null };
   }, []);
 
   const startTodoDrag = useCallback(
@@ -60,6 +66,7 @@ export function useTodoNotebookEditing(
       event.currentTarget.setPointerCapture(event.pointerId);
       setDraggedTodoId(todoId);
       setDragOverTodoId(null);
+      setDragOverProject(null);
     },
     [canReorderTodos, editingTodoId],
   );
@@ -71,12 +78,19 @@ export function useTodoNotebookEditing(
       }
 
       event.preventDefault();
-      const targetTodoId = getTodoIdAtPoint(event.clientX, event.clientY);
-      setDragOverTodoId(
-        targetTodoId && targetTodoId !== draggedTodoId ? targetTodoId : null,
-      );
+      const target = getDropTargetAtPoint(event.clientX, event.clientY);
+      if (target.todoId && target.todoId !== draggedTodoId) {
+        setDragOverTodoId(target.todoId);
+        setDragOverProject(null);
+      } else if (onMoveTodoProject && target.project !== null) {
+        setDragOverTodoId(null);
+        setDragOverProject(target.project);
+      } else {
+        setDragOverTodoId(null);
+        setDragOverProject(null);
+      }
     },
-    [draggedTodoId, getTodoIdAtPoint],
+    [draggedTodoId, getDropTargetAtPoint, onMoveTodoProject],
   );
 
   const finishTodoDrag = useCallback(
@@ -86,11 +100,14 @@ export function useTodoNotebookEditing(
       }
 
       event.preventDefault();
-      const targetTodoId =
-        dragOverTodoId || getTodoIdAtPoint(event.clientX, event.clientY);
+      const liveTarget = getDropTargetAtPoint(event.clientX, event.clientY);
+      const targetTodoId = dragOverTodoId || liveTarget.todoId;
+      const targetProject = dragOverProject !== null ? dragOverProject : liveTarget.project;
 
       if (targetTodoId && targetTodoId !== draggedTodoId) {
         onReorderTodo(draggedTodoId, targetTodoId);
+      } else if (onMoveTodoProject && targetProject !== null) {
+        onMoveTodoProject(draggedTodoId, targetProject || undefined);
       }
 
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -99,13 +116,15 @@ export function useTodoNotebookEditing(
 
       setDraggedTodoId(null);
       setDragOverTodoId(null);
+      setDragOverProject(null);
     },
-    [dragOverTodoId, draggedTodoId, getTodoIdAtPoint, onReorderTodo],
+    [dragOverProject, dragOverTodoId, draggedTodoId, getDropTargetAtPoint, onMoveTodoProject, onReorderTodo],
   );
 
   const cancelTodoDrag = useCallback(() => {
     setDraggedTodoId(null);
     setDragOverTodoId(null);
+    setDragOverProject(null);
   }, []);
 
   return {
@@ -114,6 +133,7 @@ export function useTodoNotebookEditing(
     setTodoTitleDraft,
     draggedTodoId,
     dragOverTodoId,
+    dragOverProject,
     startTodoTitleEdit,
     commitTodoTitleEdit,
     cancelTodoTitleEdit,

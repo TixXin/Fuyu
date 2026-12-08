@@ -28,8 +28,11 @@ export function TodoIslandTasks({
   onDraftDateChange,
   onAddTodo,
   projects: savedProjects,
+  pinnedProjects,
   defaultProject,
   onCreateProject,
+  onTogglePinProject,
+  onReorderProject,
   onToggleTodo,
   onUpdateTodo,
   onTagTodo,
@@ -38,6 +41,7 @@ export function TodoIslandTasks({
   confirmDeleteId = null,
   onCancelConfirmDelete,
   onReorderTodo,
+  onMoveTodoProject,
   onAddSubtask,
   onToggleSubtask,
   onDeleteSubtask,
@@ -55,8 +59,11 @@ export function TodoIslandTasks({
   onDraftDateChange: (date: string | null) => void;
   onAddTodo: (project?: string, options?: AddTodoOptions) => boolean;
   projects: readonly string[];
+  pinnedProjects?: readonly string[];
   defaultProject?: string;
   onCreateProject?: (name: string) => string | undefined;
+  onTogglePinProject?: (name: string) => void;
+  onReorderProject?: (sourceName: string, targetName: string) => void;
   onToggleTodo: (id: string) => void;
   onUpdateTodo: (id: string, title: string) => void;
   onTagTodo: (id: string, tags: TodoTags) => void;
@@ -65,6 +72,7 @@ export function TodoIslandTasks({
   confirmDeleteId?: string | null;
   onCancelConfirmDelete?: () => void;
   onReorderTodo: (sourceId: string, targetId: string) => void;
+  onMoveTodoProject?: (todoId: string, project: string | undefined) => void;
   onAddSubtask?: (todoId: string, title: string) => void;
   onToggleSubtask?: (todoId: string, subtaskId: string) => void;
   onDeleteSubtask?: (todoId: string, subtaskId: string) => void;
@@ -77,7 +85,8 @@ export function TodoIslandTasks({
   const deadlineApproachingDays =
     prefs.deadlineReminderEnabled && prefs.approachingAlertLevel !== "off" ? prefs.deadlineApproachingDays : 0;
   const canReorder = editable && enableTodoReorder && prefs.sortBy !== "createdDesc";
-  const editing = useTodoNotebookEditing(editable, canReorder, onUpdateTodo, onReorderTodo);
+  const editing = useTodoNotebookEditing(editable, canReorder, onUpdateTodo, onReorderTodo, onMoveTodoProject);
+  const pinnedSet = new Set(pinnedProjects ?? []);
   const [doneFolded, setDoneFolded] = useState(false);
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
   const toggleExpand = (id: string) => {
@@ -172,7 +181,16 @@ export function TodoIslandTasks({
         />
       )}
       {(editable || projects.length > 0) && (
-        <TodoProjectFilter projects={projects} value={filter} onChange={pickFilter} inbox={editable} onCreate={editable ? onCreateProject : undefined} />
+        <TodoProjectFilter
+          projects={projects}
+          pinnedProjects={pinnedSet}
+          value={filter}
+          onChange={pickFilter}
+          inbox={editable}
+          dragOverProject={editing.dragOverProject}
+          onCreate={editable ? onCreateProject : undefined}
+          onReorderProject={editable ? onReorderProject : undefined}
+        />
       )}
       <div className={todos.length > scrollStartRows ? "todo-list todo-island__list todo-island__list--scroll" : "todo-list todo-island__list"} role="list">
         {todos.length === 0 || allHiddenDone ? (
@@ -184,10 +202,34 @@ export function TodoIslandTasks({
         ) : (
           <>
             {grouped
-              ? groupByProject(open, projects).map((group) => [
-                <TodoProjectHeading key={`project:${group.project ?? ""}`} project={group.project} open={editable ? group.todos.filter((todo) => !todo.completed).length : 0} />,
-                ...group.todos.map((todo) => row(todo, true)),
-              ])
+              ? (() => {
+                const groups = groupByProject(open, projects);
+                const namedGroups = groups.filter((group): group is { project: string; todos: TodoItem[] } => group.project !== null);
+                return groups.map((group) => {
+                  const name = group.project;
+                  const pinned = name !== null && pinnedSet.has(name);
+                  const namedIndex = name !== null ? namedGroups.findIndex((item) => item.project === name) : -1;
+                  const prevNamed = namedIndex > 0 ? namedGroups[namedIndex - 1].project : null;
+                  const nextNamed = namedIndex >= 0 && namedIndex < namedGroups.length - 1 ? namedGroups[namedIndex + 1].project : null;
+                  const canMoveUp = Boolean(editable && onReorderProject && name && prevNamed && pinnedSet.has(prevNamed) === pinned);
+                  const canMoveDown = Boolean(editable && onReorderProject && name && nextNamed && pinnedSet.has(nextNamed) === pinned);
+                  return [
+                    <TodoProjectHeading
+                      key={`project:${name ?? ""}`}
+                      project={name}
+                      open={editable ? group.todos.filter((todo) => !todo.completed).length : 0}
+                      pinned={pinned}
+                      dragOver={editing.dragOverProject === (name ?? INBOX)}
+                      canMoveUp={canMoveUp}
+                      canMoveDown={canMoveDown}
+                      onTogglePin={editable && name && onTogglePinProject ? () => onTogglePinProject(name) : undefined}
+                      onMoveUp={editable && name && onReorderProject ? () => { if (prevNamed) onReorderProject(name, prevNamed); } : undefined}
+                      onMoveDown={editable && name && onReorderProject ? () => { if (nextNamed) onReorderProject(name, nextNamed); } : undefined}
+                    />,
+                    ...group.todos.map((todo) => row(todo, true)),
+                  ];
+                });
+              })()
               : open.map((todo) => row(todo))}
             {done.length > 0 && (
               <div className="todo-island__done-fold" role="listitem">

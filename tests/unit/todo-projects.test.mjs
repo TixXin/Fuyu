@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupByProject, mapProjects, normalizeTodoProjects, readProject, splitProjectPrefix } from "../../src/features/todos/project.ts";
+import { groupByProject, mapProjects, moveTodoToProject, normalizeTodoProjects, readProject, reorderTodoItem, sortTodoProjects, splitProjectPrefix } from "../../src/features/todos/project.ts";
 import { applyProjectEdit, readTodoProjectEdit } from "../../src/features/todos/projectEdits.ts";
 import { formatTodosAsMarkdown } from "../../src/features/todos/markdown.ts";
 import { parseScheduledTodos, parseTodos } from "../../src/features/todos/normalize.ts";
@@ -80,4 +80,60 @@ test("edit requests are read only when fresh and well formed", () => {
   assert.equal(readTodoProjectEdit(request({ type: "drop" }), now), null);
   assert.equal(readTodoProjectEdit("{", now), null);
   assert.equal(readTodoProjectEdit(null, now), null);
+  assert.deepEqual(readTodoProjectEdit(request({ type: "togglePin", id: "2" }), now), { type: "togglePin", id: "2" });
+  assert.deepEqual(readTodoProjectEdit(request({ type: "reorder", sourceName: "杂事", targetName: "论文" }), now), { type: "reorder", sourceName: "杂事", targetName: "论文" });
+});
+
+test("projects support pinning, stable ordering, and reordering across chips", () => {
+  const normalized = normalizeTodoProjects([
+    { id: "1", name: "论文" },
+    { id: "2", name: "组会", pinned: true },
+    { id: "3", name: "杂事", pinned: false },
+  ]);
+  assert.deepEqual(normalized, [
+    { id: "2", name: "组会", pinned: true },
+    { id: "1", name: "论文" },
+    { id: "3", name: "杂事" },
+  ]);
+  assert.deepEqual(sortTodoProjects([{ id: "a", name: "A" }, { id: "b", name: "B", pinned: true }]).map((p) => p.id), ["b", "a"]);
+
+  const initial = [{ id: "1", name: "论文" }, { id: "2", name: "组会" }, { id: "3", name: "杂事" }];
+  const pinned = applyProjectEdit(initial, { type: "togglePin", id: "3" }, () => "n");
+  assert.deepEqual(pinned?.projects, [
+    { id: "3", name: "杂事", pinned: true },
+    { id: "1", name: "论文" },
+    { id: "2", name: "组会" },
+  ]);
+  assert.equal(applyProjectEdit(pinned.projects, { type: "move", id: "3", by: 1 }, () => "n"), null, "move does not cross the pinned boundary");
+  const unpinned = applyProjectEdit(pinned.projects, { type: "togglePin", id: "3" }, () => "n");
+  assert.deepEqual(unpinned?.projects.map((p) => [p.id, Boolean(p.pinned)]), [["3", false], ["1", false], ["2", false]]);
+
+  const reordered = applyProjectEdit(pinned.projects, { type: "reorder", sourceName: "组会", targetName: "杂事" }, () => "n");
+  assert.deepEqual(reordered?.projects, [
+    { id: "2", name: "组会", pinned: true },
+    { id: "3", name: "杂事", pinned: true },
+    { id: "1", name: "论文" },
+  ]);
+});
+
+test("dragging todos across projects updates project assignment and clears project for inbox", () => {
+  const todos = [
+    { id: "1", title: "写引言", project: "论文" },
+    { id: "2", title: "做 PPT", project: "组会" },
+    { id: "3", title: "买菜" },
+  ];
+  const movedToGroup = reorderTodoItem(todos, "1", "2");
+  assert.deepEqual(movedToGroup, [
+    { id: "2", title: "做 PPT", project: "组会" },
+    { id: "1", title: "写引言", project: "组会" },
+    { id: "3", title: "买菜" },
+  ]);
+  const movedToInbox = reorderTodoItem(todos, "1", "3");
+  assert.equal("project" in movedToInbox[2], false);
+  assert.equal(movedToInbox[2].id, "1");
+
+  const assigned = moveTodoToProject(todos, "3", "论文");
+  assert.equal(assigned[2].project, "论文");
+  const cleared = moveTodoToProject(assigned, "3", undefined);
+  assert.equal("project" in cleared[2], false);
 });
