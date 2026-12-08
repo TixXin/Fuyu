@@ -5,8 +5,8 @@ pub(super) struct HoverReport {
 }
 
 impl HoverReport {
-    pub(super) fn inside(&mut self, inside: bool, sliding: bool) -> Option<bool> {
-        if sliding || inside == self.inside {
+    pub(super) fn inside(&mut self, inside: bool, sliding: bool, near: bool) -> Option<bool> {
+        if (sliding && (inside || near)) || inside == self.inside {
             return None;
         }
         self.inside = inside;
@@ -22,7 +22,7 @@ impl HoverReport {
     }
 
     pub(super) fn hidden(&mut self) -> (Option<bool>, Option<bool>) {
-        (self.inside(false, false), self.on_banner(false, false))
+        (self.inside(false, false, false), self.on_banner(false, false))
     }
 }
 
@@ -33,30 +33,32 @@ mod tests {
     #[test]
     fn hover_changes_are_reported_once() {
         let mut report = HoverReport::default();
-        assert_eq!(report.inside(false, false), None);
-        assert_eq!(report.inside(true, false), Some(true));
-        assert_eq!(report.inside(true, false), None);
+        assert_eq!(report.inside(false, false, false), None);
+        assert_eq!(report.inside(true, false, true), Some(true));
+        assert_eq!(report.inside(true, false, true), None);
         assert_eq!(report.on_banner(true, false), Some(true));
-        assert_eq!(report.inside(false, false), Some(false));
+        assert_eq!(report.inside(false, false, false), Some(false));
     }
 
     #[test]
-    fn a_sliding_window_keeps_the_last_hover_until_it_stops() {
+    fn a_sliding_window_keeps_hover_near_island_and_releases_when_cursor_leaves() {
         let mut report = HoverReport::default();
-        assert_eq!(report.inside(true, false), Some(true));
-        assert_eq!(report.inside(false, true), None);
+        assert_eq!(report.inside(true, false, true), Some(true));
+        assert_eq!(report.inside(false, true, true), None);
         assert_eq!(report.on_banner(true, true), None);
-        assert_eq!(report.inside(true, false), None);
-        assert_eq!(report.inside(false, false), Some(false));
+        assert_eq!(report.inside(false, true, false), Some(false));
+        assert_eq!(report.inside(true, true, true), None);
+        assert_eq!(report.inside(true, false, true), Some(true));
+        assert_eq!(report.inside(false, false, false), Some(false));
     }
 
     #[test]
     fn hiding_the_window_reports_leaving_once() {
         let mut report = HoverReport::default();
-        report.inside(true, false);
+        report.inside(true, false, true);
         report.on_banner(true, false);
         assert_eq!(report.hidden(), (Some(false), Some(false)));
         assert_eq!(report.hidden(), (None, None));
-        assert_eq!(report.inside(true, false), Some(true));
+        assert_eq!(report.inside(true, false, true), Some(true));
     }
 }

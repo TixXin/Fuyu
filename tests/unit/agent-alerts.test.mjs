@@ -153,6 +153,7 @@ test("on the first look only turns finished in the last 15 seconds alert", () =>
   assert.deepEqual(look(phasesOf(sessions, null, NOW), sessions), []);
   const known = phasesOf([session("x", "running")], null, NOW);
   assert.deepEqual(look(known, [session("x", "running"), done("new", NOW - 4000, NOW - 1000), done("stale", NOW - 40_000, NOW - 30_000)]), ["completed:new"]);
+  assert.deepEqual(look(known, [session("x", "running"), done("doubao-1", null, NOW, null, { provider: "doubao" })]), []);
 });
 
 test("a turn finished between looks keeps its ending marker", () => {
