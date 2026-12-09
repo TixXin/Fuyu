@@ -211,11 +211,11 @@ fn baseline_first_run_stays_silent_and_subsequent_new_event_fires_once() {
         "codex:x:2128395632465576043",
         ResetProvider::Codex,
         ResetEventKind::GlobalResetCompleted,
-        now - 3600_000,
+        now - 3_600_000,
     );
     let mut persisted = PersistedState::default();
 
-    let (fresh_first, initialized) = evaluate_fresh_events(&mut persisted, &[existing.clone()], now);
+    let (fresh_first, initialized) = evaluate_fresh_events(&mut persisted, std::slice::from_ref(&existing), now);
     assert!(initialized);
     assert!(fresh_first.is_empty());
 

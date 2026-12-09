@@ -69,7 +69,7 @@ pub(crate) fn canonical_event_id(
     format!("{prefix}:id:{key}{suffix}")
 }
 
-fn non_empty_str<'a>(value: &'a Value) -> Option<&'a str> {
+fn non_empty_str(value: &Value) -> Option<&str> {
     value.as_str().map(str::trim).filter(|s| !s.is_empty())
 }
 
