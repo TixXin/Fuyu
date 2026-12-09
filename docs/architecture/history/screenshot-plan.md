@@ -1,6 +1,6 @@
 # 内置截图：分步计划
 
-> 任务：[C41](/docs/tasks/0-archive/C/C41.md)（调研是 [C40](/docs/tasks/0-archive/C/C40.md)，结果在 [screenshot-tools.md](/docs/research/screenshot-tools.md)）。用户 2026-11-10 同意调研建议的范围：第一版做区域截图、标注、复制 / 保存 / 贴图和浮屿特有的去处，长截图、自动打码、截图历史、像素测量放第二版，上传图床、美化背景不做；做成能在设置里关掉的内置模块。同一天用户定了快捷键（`Ctrl+Shift+1`–`7`，主键盘和小键盘的数字都算，见「快捷键」），并把**录屏**加进来（原来列在「不做」里），排在第三版。
+> 任务：[C41](/docs/tasks/0-archive/C/C41.md)（调研是 [C40](/docs/tasks/0-archive/C/C40.md)，结果在 [screenshot-tools.md](/docs/research/features/screenshot-tools.md)）。用户 2026-11-10 同意调研建议的范围：第一版做区域截图、标注、复制 / 保存 / 贴图和浮屿特有的去处，长截图、自动打码、截图历史、像素测量放第二版，上传图床、美化背景不做；做成能在设置里关掉的内置模块。同一天用户定了快捷键（`Ctrl+Shift+1`–`7`，主键盘和小键盘的数字都算，见「快捷键」），并把**录屏**加进来（原来列在「不做」里），排在第三版。
 
 每一步做完勾选，写上提交号。每一步都能单独验证、单独合入；第 1–6 步合完才算第一版，中间可以照常发 beta（模块默认关闭，直到第 6 步把开关做好再决定默认开不开）。
 
@@ -12,7 +12,7 @@
 4. 贴到屏幕上的图，按 `T` 一起隐藏、再按一次显示（不是关闭；关闭在贴图的右键菜单里）。
 5. 截完后岛上出现几秒截图卡片（缩略图）：可以拖到别的应用、放进文件中转、发给 Agent；不管它就自己收起。
 
-「发给 Agent」：截图存成 PNG，切到选中会话的终端（复用 Agent 页点会话时的跳转），把带引号的文件路径贴进去。剪贴板调研查过，Claude Code 在 Windows 上读剪贴板里的位图有一串没修好的 bug，贴路径一直可靠（[clipboard-managers.md](/docs/research/clipboard-managers.md)「历史图片粘贴到 Claude Code CLI」）。只有一个会话在等输入时直接发给它，多个时让用户选。
+「发给 Agent」：截图存成 PNG，切到选中会话的终端（复用 Agent 页点会话时的跳转），把带引号的文件路径贴进去。剪贴板调研查过，Claude Code 在 Windows 上读剪贴板里的位图有一串没修好的 bug，贴路径一直可靠（[clipboard-managers.md](/docs/research/features/clipboard-managers.md)「历史图片粘贴到 Claude Code CLI」）。只有一个会话在等输入时直接发给它，多个时让用户选。
 
 ## 快捷键
 
@@ -75,7 +75,7 @@
 
 ### 第三版
 
-- [x] **录屏**（[C41.11](/docs/tasks/0-archive/C/C41.11.md)，`Ctrl+Shift+6`）：选区或整屏录制，开始前倒计时，岛上显示录制时长和停止按钮。用 Windows Graphics Capture 取帧、Media Foundation 的硬件编码器出 MP4（[windows-capture](https://github.com/NiiightmareXD/windows-capture) 两样都有，MIT，可以直接用或参考）。2026-11-13 用户定：要能出 GIF，要录系统声音和麦克风。实现方案见调研 [screen-recording.md](/docs/research/screen-recording.md)（不带 FFmpeg，全程 GPU + 硬件编码）。录屏是另一类功能，量比截图大，单独排期。GIF 用 gifski（用户 2026-11-13 定；它是 AGPL-3.0，按 GPLv3 第 13 条可以和浮屿一起发布）。分 5 步：
+- [x] **录屏**（[C41.11](/docs/tasks/0-archive/C/C41.11.md)，`Ctrl+Shift+6`）：选区或整屏录制，开始前倒计时，岛上显示录制时长和停止按钮。用 Windows Graphics Capture 取帧、Media Foundation 的硬件编码器出 MP4（[windows-capture](https://github.com/NiiightmareXD/windows-capture) 两样都有，MIT，可以直接用或参考）。2026-11-13 用户定：要能出 GIF，要录系统声音和麦克风。实现方案见调研 [screen-recording.md](/docs/research/platform/screen-recording.md)（不带 FFmpeg，全程 GPU + 硬件编码）。录屏是另一类功能，量比截图大，单独排期。GIF 用 gifski（用户 2026-11-13 定；它是 AGPL-3.0，按 GPLv3 第 13 条可以和浮屿一起发布）。分 5 步：
   - [x] **第 1 步：录制管线**（[C41.11.1](/docs/tasks/0-archive/C/C41.11.1.md)，2026-11-13；实测 1600×900 60 fps 录 3 秒：硬件编码、不丢帧、帧间隔最大 16.7 ms）：WGC 采集一个显示器，选区在 GPU 上裁剪，帧拷进纹理池（样本释放时还回池子），经有界队列交给编码线程；编码线程按帧节奏（真实时间戳，静止 3 个间隔才补重复帧，暂停扣时长）写进 Media Foundation Sink Writer（D3D 设备管理器 + 硬件编码器，失败换软件），出 H.264 MP4。宽高取偶数，超过 4096 等比缩小。先不接界面。验证：帧节奏、尺寸、码率的单元测试；一个 `#[ignore]` 的测试真录 3 秒，用 ffprobe 看帧率和时长；`cargo test`、`pnpm build:exe`。
   - [x] **第 2 步：声音**（[C41.11.2](/docs/tasks/0-archive/C/C41.11.2.md)，2026-11-13；WASAPI 共享模式直接要 48 kHz 立体声浮点（`AUTOCONVERTPCM`），省掉自己重采样；混音规则在 `recording/mixer.rs`：偏差 2 ms 内接上、更大的空缺补静音、重叠丢掉，落后 200 ms 的音源不再等；Sink Writer 输入 16 位 PCM、编 192 kbps AAC）：WASAPI loopback 录系统声音（同时开一路静音渲染流），WASAPI 录麦克风，QPC 时间戳，混成 48 kHz 立体声，Sink Writer 编 AAC。
   - [x] **第 3 步：界面**（[C41.11.3](/docs/tasks/0-archive/C/C41.11.3.md)，2026-11-14；截图模式 `record`，按 `F` 选整屏；倒计时和计时在原生侧 `recording/control.rs`，岛上用截图卡片同一个位置显示；`Ctrl+Shift+6` 录制中再按就停止）：`Ctrl+Shift+6` 用截图的选区窗口选区域或整屏，3 秒倒计时；岛上显示时长、暂停和停止；浮屿自己的窗口用 `WDA_EXCLUDEFROMCAPTURE` 排除；存到「视频」下的浮屿录屏文件夹，岛上出卡片。

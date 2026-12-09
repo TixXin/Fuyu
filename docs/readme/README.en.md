@@ -154,7 +154,7 @@ Collapsed and idle with no music playing (default settings, no third-party plugi
 | Memory | About **16 MB** for Fuyu itself |
 | The Agent page reading the session list once a second | **0.1%** of one core |
 
-How it was measured, with the numbers: [idle-usage.md](../investigations/idle-usage.md) (in Chinese).
+How it was measured, with the numbers: [idle-usage.md](../investigations/performance/idle-usage.md) (in Chinese).
 
 ## Getting started
 

@@ -8,7 +8,7 @@
 2. 打开时浮屿请求 Windows 的「通知访问」权限。没授予时分组里显示「授权」按钮；被拒绝过的显示「去设置」，打开 Windows 设置的通知隐私页。
 3. 下面列出浮屿启动以来发过通知的应用（最多 100 个，最近的在前），每个一行开关，勾上就上岛，不用手填应用 ID（AUMID）。勾过但这次启动后还没发过通知的应用也留在列表里，标「这次启动后还没发过通知」。最多勾 50 个。
 4. 已经由专门来源接管的应用（例如开了「飞书」来源时的飞书）标「已由「飞书」来源提醒，这里不重复弹」。
-5. macOS：开关灰掉，说明写 macOS 没有让别的应用读取通知的系统接口、暂不支持。原因见 [macos-notification-mirroring.md](../research/macos-notification-mirroring.md)。
+5. macOS：开关灰掉，说明写 macOS 没有让别的应用读取通知的系统接口、暂不支持。原因见 [macos-notification-mirroring.md](../research/macos/macos-notification-mirroring.md)。
 
 ## 怎么实现
 

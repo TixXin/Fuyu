@@ -152,7 +152,7 @@ Eingeklappt, im Leerlauf und ohne Musik (Standardeinstellungen, keine Plugins vo
 | Arbeitsspeicher | Etwa **16 MB** für Fuyu selbst |
 | Agenten-Seite, die die Sitzungsliste jede Sekunde aktualisiert | **0,1 %** eines Kerns |
 
-Wie gemessen wurde und alle Daten: [idle-usage.md](../investigations/idle-usage.md) (auf Chinesisch).
+Wie gemessen wurde und alle Daten: [idle-usage.md](../investigations/performance/idle-usage.md) (auf Chinesisch).
 
 ## Erste Schritte
 

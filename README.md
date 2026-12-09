@@ -152,7 +152,7 @@
 | 内存 | 浮屿本身约 **16 MB** |
 | Agent 页每秒刷新一次会话列表 | 单核的 **0.1%** |
 
-测量方法和数据见 [idle-usage.md](docs/investigations/idle-usage.md)。
+测量方法和数据见 [idle-usage.md](docs/investigations/performance/idle-usage.md)。
 
 ## 上手
 

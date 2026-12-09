@@ -1,6 +1,6 @@
 # 浮屿下一阶段路线图（2026-12 至 2027-05）
 
-> 日期：2026-11-27，基于 v0.3.15-beta.1。依据：[competitive-landscape.md](../research/competitive-landscape.md)（四路竞品调研）、[platforms.md](platforms.md)、`pnpm tasks` 现有任务、浮汐群反馈 FB-1 至 FB-35、GitHub issue。
+> 日期：2026-11-27，基于 v0.3.15-beta.1。依据：[competitive-landscape.md](../research/product/competitive-landscape.md)（四路竞品调研）、[platforms.md](platforms.md)、`pnpm tasks` 现有任务、浮汐群反馈 FB-1 至 FB-35、GitHub issue。
 >
 > 状态（2026-12-08 核对）：「等你定的事」五项里第 1、5 项已定（2026-11-30），其余三项还等用户定。阶段 1（B100）2026-12-01 完成；阶段 2（C190）、阶段 3（C191）的开发子任务都已完成，只剩真机补测 C190.5、C191.6；阶段 4.1「动作」（E84）2026-12-01 完成；其余阶段还没建任务。定了以后按阶段用 `pnpm tasks add` 建任务（有 issue 的先 `gh issue create`），本文只留阶段、目标和任务编号，进度记在各任务文件里。全部阶段做完后移到 `history/`。
 
@@ -76,9 +76,9 @@
 
 | 项 | 内容 | 对应 |
 |---|---|---|
-| 0.1 实测交给 AI | 用户定了（2026-11-27）：所有测试由 AI 做。43 条按机器分组，Mac 用 computer-use，Windows 经 Tailscale SSH 加桌面会话脚本，结果写回各任务文件；只有密码、代发消息、付款、办账号这几步请用户。分组与顺序见 [ai-manual-test-runbook.md](../investigations/ai-manual-test-runbook.md) | B47 扩展、A6–A19、C1xx、D5、E64.3、E66.14、G1.x |
+| 0.1 实测交给 AI | 用户定了（2026-11-27）：所有测试由 AI 做。43 条按机器分组，Mac 用 computer-use，Windows 经 Tailscale SSH 加桌面会话脚本，结果写回各任务文件；只有密码、代发消息、付款、办账号这几步请用户。分组与顺序见 [ai-manual-test-runbook.md](../investigations/testing/ai-manual-test-runbook.md) | B47 扩展、A6–A19、C1xx、D5、E64.3、E66.14、G1.x |
 | 0.2 测试自动化 | 把 AI 实测里能脚本化的部分（安装卸载、CPU 采样、钩子、日志断言）沉淀成可重跑的脚本，下个版本直接跑，不再逐条手测 | 新任务（D 组） |
-| 0.3 性能 | D86 主进程 CPU 热点；#746 GPU 私有内存；D47 8 小时长测。每个版本在 [idle-usage.md](../investigations/idle-usage.md) 记一次，退步就挡发版 | D86、D47、D56.1 |
+| 0.3 性能 | D86 主进程 CPU 热点；#746 GPU 私有内存；D47 8 小时长测。每个版本在 [idle-usage.md](../investigations/performance/idle-usage.md) 记一次，退步就挡发版 | D86、D47、D56.1 |
 | 0.4 群反馈待处理 | FB-19 卡片跳不到窗口、FB-22 文字模糊、FB-25 回弹失败、FB-31 面板尺寸上限、FB-6 布局导入导出（并入阶段 4 的分享） | 新任务（C / D 组） |
 | 0.5 D122 | 系统文本缩放不是 100% 时内容被裁 | D122 |
 | 0.6 发 0.4.0 正式版 | 插件平台第 3 版、侧边翼、液态玻璃（C135 验收过的部分）一起转正；没验过的项留在 beta 开关后面 | `fuyu-release` |
@@ -99,7 +99,7 @@
 | 1.4 上下文与进度 | B100.4 | 待办进度（`todo_list.rs`）和子代理（`AgentSubagents`）已有；statusline 只读额度，没读上下文 | Claude Code 从 statusline 或 JSONL usage 取上下文占用，Codex 从 rollout token 事件取；卡片加细进度条 | claude-hud | 中 / 低 |
 | 1.5 花费与预算 | B100.5 | 用量环只有额度百分比，没有花费 | ccusage 算法估 5 小时窗口和当天花费（内置可更新的价格表）；日 / 周预算告警复用 `quotaAlerts.ts`；New API、OpenRouter 余额作为额度来源，密钥存凭据库 | ccusage、Atoll | 中 / 低～中 |
 | 1.6 跑完之后 | B100.6 | `agent_status` 里没有 git / gh 检测 | 会话完成时查没推的提交、PR、CI；卡片出「开 PR」「看 CI」，没装 `gh`、非仓库、SSH 会话都不显示；「开 PR」默认只打开网页；查询要节流 | Conductor、Claude 桌面版 | 中 / 中 |
-| 1.7 更多家能作答 | B100.7 | 能在岛上作答的基本只有 Claude Code | 按 [agent-harnesses.md](../research/agent-harnesses.md) 逐家升级，先列各家现状表再按用户量排；Antigravity `PreToolUse` 能回 allow / deny / ask；TRAE 手动确认模式下只能可靠拒绝 | 竞品普遍只有 3 家能答 | 高 / 中～高 |
+| 1.7 更多家能作答 | B100.7 | 能在岛上作答的基本只有 Claude Code | 按 [agent-harnesses.md](../research/agent/agent-harnesses.md) 逐家升级，先列各家现状表再按用户量排；Antigravity `PreToolUse` 能回 allow / deny / ask；TRAE 手动确认模式下只能可靠拒绝 | 竞品普遍只有 3 家能答 | 高 / 中～高 |
 
 **建议顺序**：
 
@@ -171,7 +171,7 @@
 
 **建议排期**：第 1 周 3.6 + 3.1 骨架；第 2 周 3.2 + 3.4；第 3 周 3.3；3.5 在第 2–4 周单独一条线并行；第 4 周补隐私说明、回归页、两平台实测和「AI 全关时资源占用不变」的对比测量。
 
-**完成标准**：三个入口（快问、划词、统一搜索）在两个平台可用，全部默认关；隐私说明写进 [privacy.md](../privacy.md)；不开任何 AI 功能时内存和 CPU 不变（记进 [idle-usage.md](../investigations/idle-usage.md)）。
+**完成标准**：三个入口（快问、划词、统一搜索）在两个平台可用，全部默认关；隐私说明写进 [privacy.md](../privacy.md)；不开任何 AI 功能时内存和 CPU 不变（记进 [idle-usage.md](../investigations/performance/idle-usage.md)）。
 
 **不做**：常驻扫屏、屏幕感知、长期记忆、主动建议、模型自主调用工具、会议全程录音（留到阶段 5 评估）。
 
@@ -216,7 +216,7 @@
 ## 五、贯穿所有阶段
 
 - **质量**：每次发版前测一次闲置 CPU 和内存，退步挡发版；回归页随新卡片同步；崩溃和前端错误日志（D112）每月看一次。
-- **增长**：每个阶段出一条功能短片（D33 起）；按 [promotion-channels.md](../research/promotion-channels.md) 发帖；英文 README 同步。重点讲「Windows 也有、免费开源、能在岛上审完」。
+- **增长**：每个阶段出一条功能短片（D33 起）；按 [promotion-channels.md](../research/product/promotion-channels.md) 发帖；英文 README 同步。重点讲「Windows 也有、免费开源、能在岛上审完」。
 - **可持续**：D114「支持」页（收款方式、打赏名单、签名经费收支）；Apple 账号、商店费用公开记账。不做买断、不锁功能。
 - **社区**：群反馈每周用 `fuxi-fb` 过一遍，高频诉求进当期阶段。
 
@@ -239,4 +239,4 @@
 | 主岛越来越挤 | 新功能先问「能不能放侧边翼 / 做成插件」；主岛页数设上限 |
 | 真机验收跟不上 | 测试全部交给 AI（Mac computer-use、Windows 远程），能脚本化的沉淀成脚本；每阶段开头先清积压 |
 | AI 功能惹反感或耗资源 | 默认关、按次授权、不开不占资源，写进完成标准 |
-| 本机接口和 MCP 被滥用 | 令牌 + 分项授权 + 首次调用确认；插件权限沿用 [plugin-security.md](../research/plugin-security.md) 的结论 |
+| 本机接口和 MCP 被滥用 | 令牌 + 分项授权 + 首次调用确认；插件权限沿用 [plugin-security.md](../research/plugin/plugin-security.md) 的结论 |

@@ -57,7 +57,7 @@
 
 ### 风险
 
-- **只能在真机上验收。** 页面能不能显示、透明对不对、和岛屿的展开收起动画是否同步、拖动和缩放时位置跟不跟得上、输入框能不能打字、Esc 和点外面收起岛屿，都要人在 Mac 上看。Windows 版当年也是这样（`docs/investigations/p8-webview-validation.md`）。
+- **只能在真机上验收。** 页面能不能显示、透明对不对、和岛屿的展开收起动画是否同步、拖动和缩放时位置跟不跟得上、输入框能不能打字、Esc 和点外面收起岛屿，都要人在 Mac 上看。Windows 版当年也是这样（`docs/investigations/plugins/p8-webview-validation.md`）。
 - **岛屿的动画。** Windows 上页面是子窗口，跟着岛屿一起移动；Mac 上加在 `contentView` 里，窗口移动时自然跟着，但岛屿展开收起是前端改窗口大小，页面要靠前端每帧报告的位置去追（现在的 `WebviewTemplate` 已经这样做，900 毫秒内每帧报一次）。效果要看过才知道。
 - **私有 API。** `drawsBackground` 是私有的，Apple 改了会变成白底。只影响外观，浮屿不上 App Store，风险可以接受。
 - **第三种来源。** 页面的来源在 Windows 上是 `https://…invalid`，Mac 上是 `fuyu-plugin://…`。插件页面一般不写死来源，但如果有插件用 `location.origin` 拼地址，两边会不一样。在插件文档里写明「不要依赖来源」。

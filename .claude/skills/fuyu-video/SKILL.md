@@ -11,7 +11,7 @@ description: >
 
 # 浮屿宣传视频
 
-工具的用法、目录和每种舞台的说明在 `video/README.md`，为什么这样做在 `docs/research/ai-promo-videos.md`。下面排顺序，并记下做前四条时踩过的坑。做到哪一步读哪一节。
+工具的用法、目录和每种舞台的说明在 `video/README.md`，为什么这样做在 `docs/research/product/ai-promo-videos.md`。下面排顺序，并记下做前四条时踩过的坑。做到哪一步读哪一节。
 
 ## 不变的几条
 
@@ -25,7 +25,7 @@ description: >
 ## 顺序
 
 1. **建任务**：`pnpm tasks add D<n> --title .. --claim --as <会话名> --scope "video/"`。
-2. **定概念，先告诉用户再动手**：一句话的想法、时长、每段展示什么。一条视频只讲一个想法（总览、单个功能、一天的时间线），不是功能清单。用户让「全网学习」时，把结论写进 `docs/research/ai-promo-videos.md` 的一个带日期的新节。
+2. **定概念，先告诉用户再动手**：一句话的想法、时长、每段展示什么。一条视频只讲一个想法（总览、单个功能、一天的时间线），不是功能清单。用户让「全网学习」时，把结论写进 `docs/research/product/ai-promo-videos.md` 的一个带日期的新节。
 3. **新建视频模块**：复制最接近的一条（`video/src/videos/`），在 `src/main.tsx` 的 `VIDEOS` 登记。三种舞台按需要选：
    - 默认：自画壁纸，开头可以有一堆窗口（001、002）。
    - `backdrop` + `look: "recording"`：Windows 桌面录屏的样子（003）。

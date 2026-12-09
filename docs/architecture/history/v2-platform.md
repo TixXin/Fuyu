@@ -2,7 +2,7 @@
 
 > **2026-11-12：P5–P11 都已完成并随岛屿发布**（插件 API 第 2 版从 0.3.0 起，市场从 0.3.5 起读 [`TixXin/fuyu-plugins`](https://github.com/TixXin/fuyu-plugins)）。本文留作计划和决策记录；插件现在能做什么以 [插件开发文档](../../plugins/README.md) 为准。下面的状态行是当时写的。
 
-> 状态：**P5、P6、P7、P9、P10 已完成**（2026-11-05，见各节末尾的「完成记录」；P6 的单独发版和真实数据升级验证还要人工完成）；P10 的 npm 包已发布 0.1.0（2026-11-05），PowerShell Gallery 还没发；P8 第一轮技术验证不通过，换成不经过 Tauri 的独立 WebView2 后第二轮验证通过并已实现（见 [p8-webview-validation.md](../../investigations/p8-webview-validation.md)），2026-11-06 人工验收通过；P11 完成了岛屿端（多签名、黑名单、发布者信任、后台检查与自动更新、市场搜索与分类），独立索引仓库 [TixXin/focusd-plugins](https://github.com/TixXin/focusd-plugins) 和 CI 签名已建好，岛屿还没改读新仓库。
+> 状态：**P5、P6、P7、P9、P10 已完成**（2026-11-05，见各节末尾的「完成记录」；P6 的单独发版和真实数据升级验证还要人工完成）；P10 的 npm 包已发布 0.1.0（2026-11-05），PowerShell Gallery 还没发；P8 第一轮技术验证不通过，换成不经过 Tauri 的独立 WebView2 后第二轮验证通过并已实现（见 [p8-webview-validation.md](../../investigations/plugins/p8-webview-validation.md)），2026-11-06 人工验收通过；P11 完成了岛屿端（多签名、黑名单、发布者信任、后台检查与自动更新、市场搜索与分类），独立索引仓库 [TixXin/focusd-plugins](https://github.com/TixXin/focusd-plugins) 和 CI 签名已建好，岛屿还没改读新仓库。
 > 现状见 [插件开发文档](../../plugins/README.md)（旧版「与 VS Code 的对比」`docs/plugins/vscode.md` 已随第 2 版下线删除）；第 1 版的设计与路线图（P1–P4）见 [v1-design.md](v1-design.md)。本文接着它的 P5。
 > 编码规则仍以 [AGENTS.md](../../../AGENTS.md)、[src/AGENTS.md](../../../src/AGENTS.md)、[src-tauri/AGENTS.md](../../../src-tauri/AGENTS.md) 为准；每个阶段都要登记新增的对外契约（[contracts.md](../contracts.md)）。
 
@@ -303,7 +303,7 @@ VS Code 在 `package.json` 的 `contributes` 里静态声明能力，包括：`c
    - 插件调用 `view.update { viewId, model }` 替换整个模型，或 `view.patch { viewId, items }` 只更新条目。模型序列化后不超过 256 KB，每个视图每秒最多 10 次更新，超过就合并。
    - 用户操作以通知发回：`view.action { viewId, itemId?, actionId }`、`view.submit { viewId, values }`、`view.search { viewId, query }`、`view.visible { viewId, visible }`。
    - 折叠条：`status.update { itemId, text, tooltip?, tone? }`，文字最多 24 个字符；折叠条只显示优先级最高的一个，与现有的待办摘要、消息预览、Agent 标题按现有规则排队，不挤掉它们。
-4. **性能**：插件页面只在可见时订阅更新（宿主收到 `view.visible false` 后暂停转发）；模板组件放在叶子组件中，避免带动整个岛重渲染（见 `docs/investigations/expansion-performance.md`）；展开高度由 `expandedHeight.ts` 按模板计算行数，滚动规则沿用剪贴板页。
+4. **性能**：插件页面只在可见时订阅更新（宿主收到 `view.visible false` 后暂停转发）；模板组件放在叶子组件中，避免带动整个岛重渲染（见 `docs/investigations/performance/expansion-performance.md`）；展开高度由 `expandedHeight.ts` 按模板计算行数，滚动规则沿用剪贴板页。
 
 **改动位置**
 
@@ -341,9 +341,9 @@ VS Code 在 `package.json` 的 `contributes` 里静态声明能力，包括：`c
 
 **通过的标准**：插件页面里的脚本无法调用任何 Tauri 命令；无法加载插件包以外的资源（除非清单声明并且用户同意）；一个 Webview 的额外内存在可接受范围（目标 < 30 MB）。任何一条做不到就不做 P8，在文档里写明原因。
 
-**验证结果（2026-11-05）：不通过，暂不实现。** 详见 [p8-webview-validation.md](../../investigations/p8-webview-validation.md)。要点：Windows 上 Tauri 的 IPC 脚本和调用密钥会被注入沙箱 iframe，现在只因为 iframe 的来源是 `null` 才调用不了命令，不是设计上的保证；本应用没有应用级 ACL，单独的 webview 从本地来源加载时能调用全部应用命令；CSP 挡得住子资源，但挡不住 iframe 把自己导航到外部网址（实测可以带出数据）。内存一条通过（沙箱 `srcdoc` iframe 在同一渲染进程，测不出差别）。文档里列了重新评估的条件。下面的设计保留，供以后参考。
+**验证结果（2026-11-05）：不通过，暂不实现。** 详见 [p8-webview-validation.md](../../investigations/plugins/p8-webview-validation.md)。要点：Windows 上 Tauri 的 IPC 脚本和调用密钥会被注入沙箱 iframe，现在只因为 iframe 的来源是 `null` 才调用不了命令，不是设计上的保证；本应用没有应用级 ACL，单独的 webview 从本地来源加载时能调用全部应用命令；CSP 挡得住子资源，但挡不住 iframe 把自己导航到外部网址（实测可以带出数据）。内存一条通过（沙箱 `srcdoc` iframe 在同一渲染进程，测不出差别）。文档里列了重新评估的条件。下面的设计保留，供以后参考。
 
-**第二轮验证与实现（2026-11-05）：通过，已实现。** 插件页面改用岛屿自己创建的 WebView2（与岛屿共用 WebView2 环境，但不是 Tauri 的 webview，没有任何 Tauri 脚本），所有请求和跳转在原生层拦截。隔离实例里以页面脚本的身份重跑了第一轮的检查和更多外传手段，全部挡住；页面打开时多占约 25 MB，关闭后释放。详见 [p8-webview-validation.md](../../investigations/p8-webview-validation.md#第二轮独立的-webview2)。
+**第二轮验证与实现（2026-11-05）：通过，已实现。** 插件页面改用岛屿自己创建的 WebView2（与岛屿共用 WebView2 环境，但不是 Tauri 的 webview，没有任何 Tauri 脚本），所有请求和跳转在原生层拦截。隔离实例里以页面脚本的身份重跑了第一轮的检查和更多外传手段，全部挡住；页面打开时多占约 25 MB，关闭后释放。详见 [p8-webview-validation.md](../../investigations/plugins/p8-webview-validation.md#第二轮独立的-webview2)。
 
 **完成记录（2026-11-05）** ✅ 本地提交：`win32/webview_page.rs`（创建与加固 WebView2，unsafe 只在这里）、`plugin_host/webviews.rs`（放行规则、提供插件文件、消息与状态、页面的创建和关闭）、前端 `WebviewTemplate`、RPC `webview.postMessage` / `webview.message`、能力 `webview`、SDK 与模拟宿主、示例 `dev.focusd.todo-ring`、市场"自定义界面"标签。
 

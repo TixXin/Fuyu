@@ -114,7 +114,7 @@ land 时会自动检查（`scripts/land-check.mjs` 调 `pnpm tasks landing`）�
 7. **进度和模式标签自动维护**（用户 2026-12-07 定）：每个开着的 issue 有且只有一个 `进度/` 标签（待分诊、待做、进行中、等你、待合入、已合入、卡住），有人在做时挂 `模式/` 标签（Mac 会话、Windows 会话、自动驾驶、云端代理、本机脚本、人工）。它们从任务文件算出来，不手动打：要改就改任务（认领、`release`、`done`、`drop`）。
    - 谁来改：`task:claim`、`tasks add/release/done/drop` 成功后同步对应 issue（连同父任务的）；`pnpm mq:wait` 合入后同步这一批；`.github/workflows/issue-labels.yml` 在 issue 新开、关闭、重开时同步那一个，任务文件合入 main 时和每天一次全量对齐；`claude-fix.yml` 写云端代理的进度。`模式/自动驾驶` 归浮汐写，脚本不碰。
    - 对不上时手动对齐：`pnpm issue labels [--dry-run] [<编号…>]`。标签清单、颜色和机器名对照表在 `scripts/issues/labelCatalog.mjs`，新机器的会话认领后没挂模式标签，就在 `MACHINES` 里加一行。
-   - 方案和调研见 [github-issue-status-labels.md](/docs/research/github-issue-status-labels.md)。
+   - 方案和调研见 [github-issue-status-labels.md](/docs/research/product/github-issue-status-labels.md)。
 
 回复用中文，署名 tixxin Agent Team，可以介绍真实的自动化流程（多个会话并行、攒批开 PR、合入前的检查），不写做不到的事；最后一行写「由 <模型名> 自动整理回复」，模型名用实际在用的（例如 Opus 5.5）。
 

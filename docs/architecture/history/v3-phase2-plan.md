@@ -73,7 +73,7 @@
 
 | 编号 | 内容 | scope | 做完的标志 |
 |---|---|---|---|
-| E36.2.1 | **Piral 调研**：它的 extension slot（`registerExtension`、`<ExtensionSlot>`、参数、空状态、排序、`renderEmpty`）、pilet 加载、共享依赖、错误边界，哪些能直接用、哪些借思路、哪些不合适；和 `createSlots` 逐项对比 | `docs/research/piral.md` | 调研文档按 `docs/research/README.md` 的格式写好；结论里写明对上面「关键设计」要不要改，有要改的告诉主 agent 再开 E36.2.3 |
+| E36.2.1 | **Piral 调研**：它的 extension slot（`registerExtension`、`<ExtensionSlot>`、参数、空状态、排序、`renderEmpty`）、pilet 加载、共享依赖、错误边界，哪些能直接用、哪些借思路、哪些不合适；和 `createSlots` 逐项对比 | `docs/research/plugin/piral.md` | 调研文档按 `docs/research/README.md` 的格式写好；结论里写明对上面「关键设计」要不要改，有要改的告诉主 agent 再开 E36.2.3 |
 | E36.2.2 | **DOM 快照比对**：回归页运行器加快照存取和比对；在当前 `main` 上生成基线 | `scripts/run-regression.mjs`（**等 D54 把它提交后再动**，现在工作区里有 D54 没提交的改动）、新的快照目录 `tests/regression/snapshots/`、`tests/regression/` 下需要加快照钩子的页面（只加钩子，不改断言） | `pnpm test:regression` 默认比对快照，`--update-snapshots` 重写；基线提交；故意改一个 class 能报出差异 |
 
 ### 阶段 B：一个会话独占（等 E36.2.1 的结论）
