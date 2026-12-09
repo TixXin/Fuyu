@@ -6,7 +6,7 @@ import { PREPUSHED_SHA_ENV, prepushCommit, remoteConfig } from "../heavy/remote.
 import { INTEGRATION_BRANCH, git, mainCheckoutOf, tryGit } from "./settings.mjs";
 import { runCi } from "./verifyCi.mjs";
 import { releaseOnExit, verifyLockFile, waitForVerifyLock } from "./verifyLock.mjs";
-import { planIncrementalSteps } from "./verifyScope.mjs";
+import { planIncrementalSteps, suggestBisect } from "./verifyScope.mjs";
 
 export const STEPS = ["verify", "regression", "exe", "ci"];
 const REGRESSION_JOBS_LOCAL = Math.min(6, Math.max(3, Math.floor(os.availableParallelism() / 3)));
@@ -202,7 +202,7 @@ function startHeartbeat(running) {
 function runCiStep(sha, running) {
   const state = { step: "ci", start: Date.now(), lastLine: "" };
   running.set("ci", state);
-  console.log("▶ ci 开始（推到 try 分支，在 GitHub Actions 上跑 Windows 和 macOS 的检查）");
+  console.log("▶ ci 开始（推到 land 分支草稿 PR，在 GitHub Actions 上按改动范围跑唯一一次 CI）");
   return runCi({ sha, state }).then(({ ok, detail }) => {
     running.delete("ci");
     console.log(`${ok ? "✓" : "✗"} ci ${formatElapsed(Date.now() - state.start)}${detail ? ` ${detail}` : ""}`);
@@ -273,6 +273,7 @@ export async function verifyCommand(args) {
   const release = await waitForVerifyLock({
     file: verifyLockFile(commonDir(main)),
     sha,
+    steps: request.steps,
     elapsed: formatElapsed,
     shouldSkip: checkCovered,
     isDescendant: (holderSha) => Boolean(holderSha && holderSha !== sha && tryGit(["merge-base", "--is-ancestor", sha, holderSha], main).ok),
@@ -346,6 +347,12 @@ async function runVerify(request, main, sha, { explicitOnly = false } = {}) {
   }
   const missing = STEPS.filter((step) => !record.passed[step]);
   console.log(`\n[verify] ${sha.slice(0, 9)} 还差：${missing.join("、")}${record.failedPages.length ? `；挂的页：${record.failedPages.join(" ")}` : ""}`);
+  const rangeBase = latestPrevious?.sha && latestPrevious.sha !== sha && isAncestor(latestPrevious.sha, sha) ? latestPrevious.sha : `origin/${INTEGRATION_BRANCH}`;
+  const batchCommits = tryGit(["rev-list", "--reverse", "--no-merges", `${rangeBase}..${sha}`], main).out.split("\n").filter(Boolean);
+  const bisect = suggestBisect(batchCommits);
+  if (bisect) {
+    console.log(`  本批包含 ${bisect.count} 个提交（${bisect.first.slice(0, 9)}..${bisect.last.slice(0, 9)}），可先二分定位坏提交：pnpm mq:verify ${bisect.midpoint.slice(0, 9)}`);
+  }
   console.log("  在主工作区修好、提交，再 pnpm mq:verify 验新的提交；只重跑挂的：--only <项> 或 --pages <词…>");
   if (missing.includes("ci")) console.log("  ci 没跑或没过：有网后 pnpm mq:verify --only ci；用户同意不等 CI 时 land 加 --unverified");
   return 1;

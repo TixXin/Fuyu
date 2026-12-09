@@ -13,11 +13,14 @@ function firstPr(out) {
 
 export const github = {
   login: () => gh(["api", "user", "-q", ".login"]),
-  findPr: (head, state = "open") => firstPr(gh(["pr", "list", "--head", head, "--state", state, "--json", "number,url,state", "-q", ".[0]"])),
-  createPr: ({ head, base, title, body }) => {
-    const url = gh(["pr", "create", "--head", head, "--base", base, "--title", title, "--body-file", "-"], body).split("\n").pop();
-    return { number: Number(url.match(/\/pull\/(\d+)/)?.[1]), url };
+  findPr: (head, state = "open") => firstPr(gh(["pr", "list", "--head", head, "--state", state, "--json", "number,url,state,isDraft,headRefOid", "-q", ".[0]"])),
+  createPr: ({ head, base, title, body, draft = false }) => {
+    const args = ["pr", "create", "--head", head, "--base", base, "--title", title, "--body-file", "-"];
+    if (draft) args.push("--draft");
+    const url = gh(args, body).split("\n").pop();
+    return { number: Number(url.match(/\/pull\/(\d+)/)?.[1]), url, isDraft: Boolean(draft) };
   },
+  readyPr: (number) => gh(["pr", "ready", String(number)]),
   editPr: ({ number, title, body }) => gh(["pr", "edit", String(number), "--title", title, "--body-file", "-"], body),
   autoMerge: (number) => gh(["pr", "merge", String(number), "--auto", "--merge"]),
   view: (number) => JSON.parse(gh(["pr", "view", String(number), "--json", "state,mergeStateStatus,mergeCommit,url,statusCheckRollup"])),

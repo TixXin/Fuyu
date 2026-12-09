@@ -49,3 +49,14 @@ export function planIncrementalSteps({
   const runSteps = requestedSteps.filter((step) => !carried[step]);
   return { runSteps, carried };
 }
+
+export function suggestBisect(commits) {
+  if (!Array.isArray(commits) || commits.length < 2) return null;
+  const midIndex = Math.floor((commits.length - 1) / 2);
+  return {
+    count: commits.length,
+    first: commits[0],
+    last: commits[commits.length - 1],
+    midpoint: commits[midIndex],
+  };
+}
