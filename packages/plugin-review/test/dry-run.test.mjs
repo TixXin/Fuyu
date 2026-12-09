@@ -9,6 +9,7 @@ import { APP_SERVICES } from "../src/app/services.mjs";
 
 const cleanup = [];
 const hasTimers = APP_SERVICES.some((definition) => definition.name === "timers/v1");
+const hasWeather = APP_SERVICES.some((definition) => definition.name === "fuyu.weather/v1");
 after(() => cleanup.forEach((step) => step()));
 
 function manifest(version) {
@@ -124,6 +125,27 @@ export async function apply(ctx) {
   ctx.demoEngines.register({ engine: "probe" });
   const list = await ctx.services.get(timersV1).list();
   for (const timer of list.timers) void timer;
+}
+`);
+  const run = await dryRun(dir, { seconds: 0 });
+  assert.equal(run.state, "running", run.error ?? "");
+});
+
+test("a dry run does not stub a known service that the tested plugin itself provides", { skip: (!process.allowedNodeEnvironmentFlags.has("--permission-audit") && "this Node is too old for the permission channels") || (!hasWeather && "the app has no fuyu.weather/v1 to stub") }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fuyu-review-provides-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const pkg = JSON.parse(manifest("1.0.0"));
+  pkg.name = "@fuyu/weather-probe";
+  pkg.fuyu.provides = ["fuyu.weather/v1"];
+  writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
+  writeFileSync(join(dir, "host.mjs"), `import { defineService } from "@fuyu/plugin-base/services";
+const weatherV1 = defineService("fuyu.weather/v1", { methods: { current: true, forecast: true, location: true }, events: { changed: true } });
+export function apply(ctx) {
+  ctx.services.provide(weatherV1, {
+    current: () => ({ ready: false }),
+    forecast: () => ({ ready: false }),
+    location: () => ({ place: null }),
+  });
 }
 `);
   const run = await dryRun(dir, { seconds: 0 });
