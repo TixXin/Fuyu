@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { alive, queueDir, sleepSync } from "./queue.mjs";
+import { classifyJob, DEFAULT_LIGHT_WORKTREES } from "./resources.mjs";
 import { TARGET_ROOT_ENV } from "../build-dirs.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -12,9 +13,10 @@ export const REMOTE_ENV = "FUYU_HEAVY_REMOTE";
 export const IDLE_TIMEOUT_ENV = "FUYU_HEAVY_IDLE_TIMEOUT_SEC";
 export const DEFAULT_IDLE_TIMEOUT_SEC = 600;
 export const LOCAL_TESTS_ENV = "FUYU_HEAVY_LOCAL_TESTS";
+export const PREPUSHED_SHA_ENV = "FUYU_HEAVY_SHA";
 const DEFAULT_ROOT = "C:/fuyu-runner";
 const DEFAULT_WORKTREES = 3;
-const LOCAL_ONLY = new Set(["FUYU_HEAVY", REMOTE_ENV, LOCAL_TESTS_ENV, "FUYU_HEAVY_DIR", "FUYU_HEAVY_REMOTE_CONFIG", TARGET_ROOT_ENV]);
+const LOCAL_ONLY = new Set(["FUYU_HEAVY", REMOTE_ENV, LOCAL_TESTS_ENV, PREPUSHED_SHA_ENV, "FUYU_HEAVY_DIR", "FUYU_HEAVY_REMOTE_CONFIG", TARGET_ROOT_ENV]);
 const HOST = /^[A-Za-z0-9][A-Za-z0-9_.@-]*$/;
 const PATIENCE_MS = 30 * 60_000;
 const SHELL_TESTS = /(^|[\s;&|(`])(node(\s+--?[\w-]+(=\S+)?)*\s+--test\b|pnpm(\s+-[-\w]+(\s+(?!-)\S+)?)*\s+(run\s+)?(test|check|lint)(?=$|[\s;&|)])|(\S*[\\/])?tsc(?=$|[\s;&|)]))/;
@@ -60,7 +62,14 @@ export function remoteConfig(env = process.env, read = (file) => readFileSync(fi
   const root = typeof saved.root === "string" && /^[A-Za-z]:[\\/][^'"`$]*$/.test(saved.root) ? saved.root.replace(/\\/g, "/").replace(/\/+$/, "") : DEFAULT_ROOT;
   const worktrees = Number.isInteger(saved.worktrees) && saved.worktrees > 0 && saved.worktrees <= 16 ? saved.worktrees : DEFAULT_WORKTREES;
   const fallback = saved.fallback === "local" ? "local" : "fail";
-  return { host, root, worktrees, fallback };
+  const result = { host, root, worktrees, fallback };
+  if (Number.isInteger(saved.lightWorktrees) && saved.lightWorktrees >= 0 && saved.lightWorktrees <= 16) {
+    result.lightWorktrees = saved.lightWorktrees;
+  }
+  if (saved.mode === "hybrid" || saved.mode === "remote-only") result.mode = saved.mode;
+  if (typeof saved.maxLocalLoad === "number" && saved.maxLocalLoad > 0) result.maxLocalLoad = saved.maxLocalLoad;
+  if (Number.isInteger(saved.maxLocalJobs) && saved.maxLocalJobs > 0 && saved.maxLocalJobs <= 8) result.maxLocalJobs = saved.maxLocalJobs;
+  return result;
 }
 
 export function forwardedEnv(env) {
@@ -74,7 +83,7 @@ export function psLiteral(text) {
 }
 
 export function jobScript(params, body) {
-  return `$p = ConvertFrom-Json ${psLiteral(JSON.stringify(params))}\n${body}`;
+  return `$p = ConvertFrom-Json ${psLiteral(JSON.stringify(params))}\n${String(body).replace(/\uFEFF/g, "")}`;
 }
 
 export function encodedCommand(script) {
@@ -300,36 +309,57 @@ export function pushCommit({
   }
 }
 
-export function runRemote(argv, config, { cwd = process.cwd(), env = process.env, log = console.log } = {}) {
-  const body = readFileSync(path.join(HERE, "remote-job.ps1"), "utf8");
+const readPs1 = (name) => readFileSync(path.join(HERE, name), "utf8").replace(/^\uFEFF/, "");
+
+export function prepushCommit(sha, config, { cwd = process.cwd(), env = process.env, log = console.log } = {}) {
+  const body = readPs1("remote-job.ps1");
   const origin = git(cwd, ["remote", "get-url", "origin"]);
   const prepared = ssh(config, jobScript({ step: "prepare", root: config.root, origin }, body), ["ignore", "pipe", "pipe"]);
-  if (prepared.status !== 0) {
-    const why = (prepared.stderr || prepared.stdout || "").trim().split("\n").slice(-2).join(" ");
-    log(`[heavy:remote] 连不上 ${config.host}（${why || `ssh 退出码 ${prepared.status}`}）`);
-    return null;
-  }
-  let snapshot;
-  try {
-    snapshot = snapshotCommit(cwd);
-  } catch (error) {
-    log(`[heavy:remote] 打包本机改动失败：${error.message}`);
-    return null;
-  }
+  if (prepared.status !== 0) return false;
+  const id = `verify-${jobId()}`;
+  const pushed = pushCommit({ cwd, env, remote: `${config.host}:${config.root}/repo`, sha, ref: `refs/fuyu-jobs/${id}`, host: config.host, log });
+  return pushed.status === 0;
+}
+
+export function runRemote(argv, config, { cwd = process.cwd(), env = process.env, log = console.log } = {}) {
+  const body = readPs1("remote-job.ps1");
+  const origin = git(cwd, ["remote", "get-url", "origin"]);
+  const prepushed = env[PREPUSHED_SHA_ENV]?.trim();
   const id = jobId();
-  const pushed = pushCommit({ cwd, env, remote: `${config.host}:${config.root}/repo`, sha: snapshot.sha, ref: `refs/fuyu-jobs/${id}`, host: config.host, log });
-  if (pushed.status !== 0) {
-    log(`[heavy:remote] 代码送不到 ${config.host}：${pushed.stderr.trim()}`);
-    return null;
+  let snapshot;
+  if (prepushed && /^[0-9a-f]{40}$/i.test(prepushed)) {
+    snapshot = { sha: prepushed, dirty: false };
+  } else {
+    const prepared = ssh(config, jobScript({ step: "prepare", root: config.root, origin }, body), ["ignore", "pipe", "pipe"]);
+    if (prepared.status !== 0) {
+      const why = (prepared.stderr || prepared.stdout || "").trim().split("\n").slice(-2).join(" ");
+      log(`[heavy:remote] 连不上 ${config.host}（${why || `ssh 退出码 ${prepared.status}`}）`);
+      return null;
+    }
+    try {
+      snapshot = snapshotCommit(cwd);
+    } catch (error) {
+      log(`[heavy:remote] 打包本机改动失败：${error.message}`);
+      return null;
+    }
+    const pushed = pushCommit({ cwd, env, remote: `${config.host}:${config.root}/repo`, sha: snapshot.sha, ref: `refs/fuyu-jobs/${id}`, host: config.host, log });
+    if (pushed.status !== 0) {
+      log(`[heavy:remote] 代码送不到 ${config.host}：${pushed.stderr.trim()}`);
+      return null;
+    }
   }
-  const subdir = git(cwd, ["rev-parse", "--show-prefix"]).replace(/\/$/, "");
-  log(`[heavy:remote] 转到 ${config.host} 跑（${snapshot.sha.slice(0, 9)}${snapshot.dirty ? "，含没提交的改动" : ""}）；本机不编译。`);
+  const subdir = prepushed ? "" : git(cwd, ["rev-parse", "--show-prefix"]).replace(/\/$/, "");
+  const splitAt = argv.indexOf("--");
+  const innerCmd = splitAt === -1 ? argv : argv.slice(splitAt + 1);
+  const job = classifyJob(innerCmd);
+  const lightWorktrees = config.lightWorktrees ?? DEFAULT_LIGHT_WORKTREES;
+  log(`[heavy:remote] 转到 ${config.host} ${job.pool === "light" && lightWorktrees > 0 ? "轻池" : "重池"}跑（${snapshot.sha.slice(0, 9)}${snapshot.dirty ? "，含没提交的改动" : ""}）；本机不编译。`);
   const started = Date.now();
   const idleTimeoutSec = remoteIdleTimeoutSec(env);
-  const params = { step: "run", id, sha: snapshot.sha, argv, root: config.root, origin, worktrees: config.worktrees, subdir, idleTimeoutSec, env: forwardedEnv(env) };
+  const params = { step: "run", id, sha: snapshot.sha, argv, root: config.root, origin, worktrees: config.worktrees, lightWorktrees, pool: job.pool, subdir, idleTimeoutSec, env: forwardedEnv(env) };
   const local = mkdtempSync(path.join(os.tmpdir(), "fuyu-heavy-job-"));
   const script = path.join(local, `${id}.ps1`);
-  const helpers = [readFileSync(path.join(HERE, "remote-lock.ps1"), "utf8"), readFileSync(path.join(HERE, "remote-target.ps1"), "utf8")].join("\n");
+  const helpers = [readPs1("remote-lock.ps1"), readPs1("remote-target.ps1")].join("\n");
   writeFileSync(script, jobScript(params, `${helpers}\n${body}`), "utf8");
   const uploaded = spawnSync("scp", ["-q", ...SSH, script, `${config.host}:${config.root}/out/${id}.ps1`], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
   rmSync(local, { recursive: true, force: true });
@@ -353,7 +383,7 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
     process.off("SIGTERM", onSignal);
   }
   const code = followed.status ?? 1;
-  if (code !== 130) bringBack(cwd, config, id, log);
+  if (code !== 130 && !prepushed) bringBack(cwd, config, id, log);
   log(`[heavy:remote] ${config.host} 上跑完，退出码 ${code}，用时 ${Math.round((Date.now() - started) / 1000)} 秒`);
   return code;
 }

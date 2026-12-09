@@ -6,7 +6,7 @@ import { DEFAULT_IDLE_TIMEOUT_SEC, encodedCommand, followJob, jobScript, SSH } f
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { host, root, id, idleTimeoutSec = DEFAULT_IDLE_TIMEOUT_SEC } = JSON.parse(process.argv[2]);
-const body = readFileSync(path.join(HERE, "remote-job.ps1"), "utf8");
+const body = readFileSync(path.join(HERE, "remote-job.ps1"), "utf8").replace(/^\uFEFF/, "");
 let child = null;
 let stop = false;
 

@@ -16,6 +16,11 @@ export function browserCap(env = process.env, cpus = os.availableParallelism()) 
   return Math.max(2, Math.floor(cpus / 2));
 }
 
+export function ramBrowserLimit(freeRamGB = os.freemem() / (1024 ** 3), reserveGB = 4) {
+  if (!Number.isFinite(freeRamGB)) return Infinity;
+  return Math.max(1, Math.floor((freeRamGB - reserveGB) / 0.8));
+}
+
 function wholeNumber(value) {
   const number = Number(value);
   return Number.isInteger(number) && number > 0 ? number : null;
@@ -67,6 +72,7 @@ export function acquireBrowsers({
   want,
   dir,
   cap,
+  freeRam = () => os.freemem() / (1024 ** 3),
   isAlive = alive,
   now = Date.now,
   sleep = sleepSync,
@@ -87,7 +93,9 @@ export function acquireBrowsers({
       const ahead = readTickets(queue, isAlive).filter((entry) => entry.name < ticket).length;
       const free = cap - held.length;
       if (free > 0 && ahead === 0) {
-        const taken = claim(slotDir, cap, Math.min(want, free), { ...owner, since: now() });
+        const ramCap = ramBrowserLimit(freeRam());
+        const grant = Math.max(1, Math.min(want, free, ramCap));
+        const taken = claim(slotDir, cap, grant, { ...owner, since: now() });
         if (taken.length) {
           return {
             granted: taken.length,
