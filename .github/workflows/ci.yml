@@ -120,7 +120,7 @@ jobs:
   regression:
     needs: scope
     if: needs.scope.outputs.regression == 'true'
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
