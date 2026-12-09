@@ -169,7 +169,11 @@ fn splits_the_thinking_level_off_the_model_and_reads_the_running_tool() {
     let tail = [user.clone(), call("view_file", json!({ "AbsolutePath": "/w/src/main.rs" })), call("run_command", json!({ "CommandLine": "cargo test" })), generic].join("\n");
     let tool = running_tool(&tail).unwrap();
     assert_eq!((tool.name.as_str(), tool.detail.as_deref()), ("run_command", Some("cargo test")));
-    assert_eq!(context_tokens(&tail), Some(18_500));
+    assert_eq!(context_usage(&tail), (Some(18_000), None));
+    let with_model = json!({ "type": "PLANNER_RESPONSE", "model": "gemini-4-neon-high", "input_tokens": 5_471, "cache_read_tokens": 23_376, "output_tokens": 230 }).to_string();
+    assert_eq!(context_usage(&with_model), (Some(28_847), Some("gemini-4-neon-high".into())));
+    let compacted = [with_model, json!({ "type": "CHECKPOINT", "input_tokens": 3_652, "cache_read_tokens": 510_532, "output_tokens": 5_688 }).to_string()].join("\n");
+    assert_eq!(context_usage(&compacted), (None, None));
     assert_eq!(running_tool(&[call("read_file", json!({ "Path": "a.rs" })), user].join("\n")), None);
     let read = running_tool(&call("read_file", json!({ "Path": "C:\\w\\a.rs" }))).unwrap();
     assert_eq!(read.detail.as_deref(), Some("a.rs"));
@@ -307,7 +311,7 @@ fn caches_local_and_mirrored_session_files_until_stamp_changes() {
 
     let first_local = sessions_at(&local_app, Some(&local_home), true, now, 60_000);
     let first_remote = sessions_at(&mirror_app, Some(&mirror_home), false, now, 60_000);
-    assert_eq!((first_local[0].title.as_deref(), first_local[0].last_message.as_deref(), first_local[0].context_tokens), (Some("本地缓存标题"), Some("Initial reply."), Some(1600)));
+    assert_eq!((first_local[0].title.as_deref(), first_local[0].last_message.as_deref(), first_local[0].context_tokens, first_local[0].context_percent), (Some("本地缓存标题"), Some("Initial reply."), Some(1500), Some(0)));
     assert_eq!(first_local[0].current_tool.as_ref().map(|t| t.name.as_str()), Some("run_command"));
     assert_eq!((first_remote[0].title.as_deref(), first_remote[0].last_message.as_deref()), (Some("远程镜像标题"), None));
 
@@ -328,6 +332,72 @@ fn caches_local_and_mirrored_session_files_until_stamp_changes() {
     let refreshed = sessions_at(&local_app, Some(&local_home), true, now, 60_000);
     assert_eq!((refreshed[0].title.as_deref(), refreshed[0].last_message.as_deref(), refreshed[0].reply_marker, refreshed[0].context_tokens),
         (Some("更新后的本地标题"), Some("Updated reply."), Some("yourTurn"), Some(2000)));
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn computes_context_percent_from_transcript_model_and_statusline_snapshot() {
+    let root = temp_dir("context-percent");
+    let app_dir = root.join("app");
+    let ag_dir = root.join(".gemini").join("antigravity");
+    fs::create_dir_all(ag_dir.join("annotations")).unwrap();
+    let now = system_time_to_unix_millis(SystemTime::now()).unwrap();
+
+    let write_transcript = |id: &str, lines: &[Value]| -> PathBuf {
+        let path = ag_dir.join("brain").join(id).join(".system_generated").join("logs").join("transcript_full.jsonl");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n")).unwrap();
+        path
+    };
+
+    let t_orch = write_transcript("orch", &[
+        json!({ "type": "USER_INPUT", "content": "plan" }),
+        json!({ "type": "PLANNER_RESPONSE", "model": "gemini-4-neon-high", "input_tokens": 5_000, "cache_read_tokens": 507_000, "output_tokens": 400 }),
+    ]);
+    save(&app_dir, "running-orch.json", &json!({
+        "conversationId": "orch",
+        "transcriptPath": t_orch.to_string_lossy(),
+        "cwd": "/work/fuyu",
+        "modelName": "Orchestrator (Neon)"
+    }).to_string(), 1_000);
+
+    let t_custom = write_transcript("custom", &[
+        json!({ "type": "USER_INPUT", "content": "hi" }),
+        json!({ "type": "PLANNER_RESPONSE", "model": "MODEL_PLACEHOLDER_M427", "input_tokens": 20_000, "cache_read_tokens": 80_000, "output_tokens": 200 }),
+    ]);
+    save(&app_dir, "running-custom.json", &json!({
+        "conversationId": "custom",
+        "transcriptPath": t_custom.to_string_lossy(),
+        "cwd": "/work/fuyu",
+        "modelName": "MODEL_PLACEHOLDER_M427"
+    }).to_string(), 1_000);
+
+    let t_cli = write_transcript("cli-snap", &[json!({ "type": "USER_INPUT", "content": "cli" })]);
+    save(&app_dir, "running-cli.json", &json!({
+        "conversationId": "cli-snap",
+        "transcriptPath": t_cli.to_string_lossy(),
+        "cwd": "/work/fuyu",
+        "modelName": "custom-byok-model"
+    }).to_string(), 1_000);
+    fs::write(
+        app_dir.join(antigravity_statusline::SNAPSHOT_FILE_NAME),
+        json!({
+            "conversation_id": "cli-snap",
+            "context_window": {
+                "context_window_size": 200_000,
+                "current_usage": { "input_tokens": 30_000, "cache_read_input_tokens": 110_000, "output_tokens": 500 }
+            }
+        }).to_string(),
+    ).unwrap();
+
+    let mut listed = sessions_at(&app_dir, Some(&root), true, now, 60_000);
+    listed.sort_by(|a, b| a.session_id.cmp(&b.session_id));
+    let summary: Vec<_> = listed.iter().map(|s| (s.session_id.as_str(), s.context_tokens, s.context_percent)).collect();
+    assert_eq!(summary, [
+        ("cli-snap", Some(140_000), Some(70)),
+        ("custom", Some(100_000), None),
+        ("orch", Some(512_000), Some(49)),
+    ]);
     fs::remove_dir_all(&root).unwrap();
 }
 
