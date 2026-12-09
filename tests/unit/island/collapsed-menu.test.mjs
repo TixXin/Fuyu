@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SLOTS } from "@fuyu/plugin-base/protocol";
+import { activeUsageGaugeIds } from "../../../src/features/claude-usage/usageConfig.ts";
 import { collapsedItemName, collapsedMenuIds, collapsedMenuRows, toggleCollapsedMenuItem } from "../../../src/windows/island/collapsedMenu.ts";
 
 const builtin = (id, extra = {}) => ({ id, owner: "builtin", external: false, ...extra });
@@ -81,4 +82,12 @@ test("the island window's dictionary carries the built-in item names the menu sh
     assert.equal(typeof dictionary.island.arrangeItems, "string");
     assert.equal(typeof dictionary.island.timer, "string");
   }
+});
+
+test("activeUsageGaugeIds registers only enabled usage providers and active compact/hover gauges", () => {
+  assert.deepEqual(activeUsageGaugeIds({}), ["usage:claudeCode"]);
+  assert.deepEqual(activeUsageGaugeIds({ glm: true, codex: true }), ["usage:claudeCode", "usage:codex", "usage:glm"]);
+  assert.deepEqual(activeUsageGaugeIds({ claudeCode: false, workbuddy: true }), ["usage:hover"]);
+  assert.deepEqual(activeUsageGaugeIds({ collapsedBar: "high" }), ["usage:claudeCode", "usage:compact-bar"]);
+  assert.deepEqual(activeUsageGaugeIds({ claudeCode: false, collapsedBar: "off" }), []);
 });

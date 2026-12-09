@@ -1,10 +1,18 @@
 import {
+  COMPACT_USAGE_BAR_ITEM_ID,
   DEFAULT_COLLAPSED_USAGE_BAR_THRESHOLD,
   normalizeCollapsedUsageBarMode,
   normalizeCollapsedUsageBarThreshold,
   type CollapsedUsageBarMode,
 } from "./compactBar.ts";
-import { shownHoverProviders, shownUsageProviders, type AllUsageProviderId } from "./usageRing.ts";
+import {
+  HOVER_ONLY_ITEM_ID,
+  needsHoverOnlyGauge,
+  shownHoverProviders,
+  shownUsageProviders,
+  usageItemId,
+  type AllUsageProviderId,
+} from "./usageRing.ts";
 
 export type UsageShow = "used" | "remaining";
 
@@ -70,4 +78,11 @@ export function usageConfig(raw: Readonly<Record<string, unknown>>): UsageConfig
 
 export function storedValue(key: UsageConfigKey, value: boolean | number | string): boolean | number | string | null {
   return value === USAGE_CONFIG_DEFAULTS[key] ? null : value;
+}
+
+export function activeUsageGaugeIds(raw: Readonly<Record<string, unknown>>): string[] {
+  const ids = shownUsageProviders(raw).map((provider) => usageItemId(provider));
+  if (needsHoverOnlyGauge(raw)) ids.push(HOVER_ONLY_ITEM_ID);
+  if (normalizeCollapsedUsageBarMode(raw.collapsedBar) !== "off") ids.push(COMPACT_USAGE_BAR_ITEM_ID);
+  return ids;
 }
