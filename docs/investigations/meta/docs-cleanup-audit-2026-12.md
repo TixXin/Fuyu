@@ -12,8 +12,12 @@
 | 4 | README 各语言和 roadmap 的代理家数改 21；offline-bundle、actions 状态改已实现；motion、`dev:lane`、索引缺项等更正；5 份已完成计划和 lanes 移 history |
 | 5 | G1.29、G1.30、G1.31、E77.8 标已完成并归档（issue 本来就已关） |
 | 6 | 新增 `pnpm check:doc-age`：状态行写着草案、进行中等且超过 30 天没改的文档只提醒不挂 |
+| 7 | 6 个宣传视频（~78 MB）迁至 GitHub prerelease `media-assets`，更新全部 README、`video/README.md`、`fuyu-video` skill 和官网配置，删仓库内 mp4 |
+| 8 | 合并全部 Mac / Windows 真机验收任务与 `macos-port-plan.md` 清单为 [real-device-checklist-mac.md](../testing/real-device-checklist-mac.md) 和 [real-device-checklist-windows.md](../testing/real-device-checklist-windows.md)；压缩 C190.5、C191.6 实测日志；F39.6 清理 23 天过期认领并转「待用户确认」 |
+| 9 | 复核 `todos-lifecycle.md`、`screenshot-v5-plan.md`、`macos-port-plan.md`（标 G1.15 不做并勾选 2026-12-07 已验项），删残留 `official-plugins-listing-preview/` |
+| 10 | 新增 `pnpm check:doc-index`（并入 `pnpm check` 与 CI `docs` job）自动校验 `docs/README.md`、`research/README.md`、`investigations/README.md` 索引覆盖；全部顶层 `docs/architecture/*.md` 补 `status` 与 `last_reviewed` front matter 并由 `check:doc-age` 识别 |
 
-**没做、留给后续的**：压缩 C190.5、C191.6 等实测日志、合并 G1.3/6/7/8/9/11 的 Mac 验收清单和 28 个真机实测单（改的是别的会话的工作记录，机器摘要有丢信息的风险，需逐个确认）；F39.6（真机验证未做完，不是单纯过期）；`todos-lifecycle.md`、`screenshot-v5-plan.md`（要先复核是否仍作规格）；`macos-port-plan.md` 75 个未勾项复核；`releases:import` 与「尚未代码签名」两处需先核对；docs/README.md 索引改脚本生成；md 加 `status` / `last_reviewed` front matter；大视频迁 Release asset。
+**还留给后续的**：4 个预览页（已用浏览器打开待用户定去留）；大源码目录按 `docs/architecture/dir-split-plan.md` 分步拆分（待其他会话收尾）；`releases:import` 与根 README「尚未代码签名」核对；剩余真机项按两份清单逐机验收。
 
 ## 一、Languages 里 HTML 27.3% 的来源
 
