@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ArrowUpRight, Check, Copy, Wifi, WifiOff } from "lucide-react";
 import { JellyfishAvatar } from "./JellyfishAvatar";
-import { PluginWallBackdrop } from "./PluginWallBackdrop";
 import { RELEASE_URLS, type JellyMood, type JellyStyle, type Lang } from "../data/siteData";
 import { MARKET_PLUGINS, type MarketPlugin } from "../data/pluginsData";
 import { getSiteUrl } from "../utils/sitePrefs";
@@ -66,8 +65,6 @@ export function PluginEcosystemSection({ lang, liveMood, jellyStyle }: PluginEco
   return (
     <section id="plugins" className="plugin-section-wrap">
       <div className="plugin-wall-hero">
-        <PluginWallBackdrop lang={lang} />
-
         <div className="container plugin-wall-fg">
           <div className="plugin-wall-eyebrow">
             <span className="pw-eyebrow-tag">{zh ? "插件平台 v3" : "Plugin Platform v3"}</span>

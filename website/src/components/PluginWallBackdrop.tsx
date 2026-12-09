@@ -189,26 +189,33 @@ export function PluginWallBackdrop({ lang }: PluginWallBackdropProps) {
   const zh = lang === "zh";
 
   return (
-    <>
-      <div className="pw-wall" aria-hidden="true">
-        <div className="pw-tilt">
-          {WALL_ROWS.map((row, rowIdx) => (
-            <div
-              key={rowIdx}
-              className={`pw-row ${row.reverse ? "pw-row-rev" : ""}`}
-              style={{ "--speed": `${row.speedSec}s` } as CSSProperties}
-            >
-              <div className="pw-track">
-                {row.items.map((item, idx) => renderCard(item, `a-${rowIdx}-${idx}`, zh))}
+    <div className="pw-sticky-layer" aria-hidden="true">
+      <div className="pw-sticky-frame">
+        <div className="pw-wall">
+          <div className="pw-tilt">
+            {WALL_ROWS.map((row, rowIdx) => (
+              <div
+                key={rowIdx}
+                className={`pw-row ${row.reverse ? "pw-row-rev" : ""}`}
+                style={{ "--speed": `${row.speedSec}s` } as CSSProperties}
+              >
+                <div className="pw-track">
+                  {row.items.map((item, idx) => renderCard(item, `a-${rowIdx}-${idx}`, zh))}
+                </div>
+                <div className="pw-track">
+                  {row.items.map((item, idx) => renderCard(item, `b-${rowIdx}-${idx}`, zh))}
+                </div>
+                <div className="pw-track">
+                  {row.items.map((item, idx) => renderCard(item, `c-${rowIdx}-${idx}`, zh))}
+                </div>
               </div>
-              <div className="pw-track">
-                {row.items.map((item, idx) => renderCard(item, `b-${rowIdx}-${idx}`, zh))}
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
+        <div className="pw-veil" />
       </div>
-      <div className="pw-veil" aria-hidden="true" />
-    </>
+      <div className="pw-zone-fade-top" />
+      <div className="pw-zone-fade-bottom" />
+    </div>
   );
 }

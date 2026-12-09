@@ -5,13 +5,10 @@
 
 .plugin-wall-hero {
   position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  min-height: min(760px, 86svh);
-  padding: 120px 0 92px;
+  min-height: min(740px, 84svh);
+  padding: 120px 0 84px;
   display: grid;
   place-items: center;
-  background: var(--bg-black);
 }
 
 .plugin-wall-fg {
@@ -172,8 +169,30 @@
 .plugin-catalog-band {
   position: relative;
   z-index: 2;
-  padding: 28px 0 120px;
-  background: var(--bg-black);
+  padding: 12px 0 112px;
+}
+
+.plugin-catalog-band .plugin-stage-island {
+  background: radial-gradient(ellipse 65% 75% at 50% 0%, rgba(255, 255, 255, 0.06), transparent 72%), rgba(7, 8, 12, 0.84);
+  backdrop-filter: blur(16px);
+}
+
+.plugin-catalog-band .plugin-index-toolbar {
+  padding: 10px 14px;
+  border-radius: 16px 16px 0 0;
+  border: 1px solid var(--line-hair);
+  border-bottom: none;
+  background: rgba(7, 8, 12, 0.84);
+  backdrop-filter: blur(16px);
+  margin-bottom: 0;
+}
+
+.plugin-catalog-band .plugin-index-list {
+  border: 1px solid var(--line-hair);
+  border-radius: 0 0 16px 16px;
+  background: rgba(6, 7, 10, 0.84);
+  backdrop-filter: blur(16px);
+  overflow: hidden;
 }
 
 .psi-net-pill {

@@ -5,6 +5,7 @@ import { AgentMatrixSection } from "./components/AgentMatrixSection";
 import { AgentAlertsSection } from "./components/AgentAlertsSection";
 import { CapabilitiesBento } from "./components/CapabilitiesBento";
 import { PluginEcosystemSection } from "./components/PluginEcosystemSection";
+import { PluginWallBackdrop } from "./components/PluginWallBackdrop";
 import { AiPluginSkillSection } from "./components/AiPluginSkillSection";
 import { DownloadFooterSection } from "./components/DownloadFooterSection";
 import { PromoCinemaModal } from "./components/PromoCinemaModal";
@@ -121,19 +122,24 @@ export function App() {
 
         <div className="hairline-rule" />
 
-        <PluginEcosystemSection
-          lang={lang}
-          liveMood={liveMood}
-          jellyStyle={jellyStyle}
-        />
+        <div className="plugin-cosmos-zone">
+          <PluginWallBackdrop lang={lang} />
+          <div className="plugin-cosmos-content">
+            <PluginEcosystemSection
+              lang={lang}
+              liveMood={liveMood}
+              jellyStyle={jellyStyle}
+            />
 
-        <div className="hairline-rule" />
+            <div className="hairline-rule" />
 
-        <AiPluginSkillSection
-          lang={lang}
-          liveMood={liveMood}
-          jellyStyle={jellyStyle}
-        />
+            <AiPluginSkillSection
+              lang={lang}
+              liveMood={liveMood}
+              jellyStyle={jellyStyle}
+            />
+          </div>
+        </div>
 
         <div className="hairline-rule" />
 

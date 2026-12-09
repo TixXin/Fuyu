@@ -1,23 +1,68 @@
+.plugin-cosmos-zone {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+}
+
+.plugin-cosmos-content {
+  position: relative;
+  z-index: 2;
+}
+
+.pw-sticky-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.pw-sticky-frame {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  min-height: 100vh;
+  width: 100%;
+  overflow: hidden;
+}
+
+.pw-zone-fade-top,
+.pw-zone-fade-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 160px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.pw-zone-fade-top {
+  top: 0;
+  background: linear-gradient(180deg, #000000 0%, rgba(0, 0, 0, 0) 100%);
+}
+
+.pw-zone-fade-bottom {
+  bottom: 0;
+  background: linear-gradient(0deg, #000000 0%, rgba(0, 0, 0, 0) 100%);
+}
+
 .pw-wall {
   position: absolute;
   inset: 0;
   z-index: 0;
-  opacity: 0.88;
+  opacity: 0.92;
   perspective: 1600px;
   pointer-events: none;
-  mask-image: radial-gradient(112% 96% at 50% 48%, #000000 52%, transparent 96%);
-  -webkit-mask-image: radial-gradient(112% 96% at 50% 48%, #000000 52%, transparent 96%);
 }
 
 .pw-tilt {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 220vw;
+  width: 150vw;
   display: grid;
-  gap: 18px;
+  gap: 14px;
   transform-style: preserve-3d;
-  transform: translate(-50%, -50%) rotateX(28deg) rotate(-9deg);
+  transform: translate(-50%, -50%) rotateX(24deg) rotate(-8deg) scale(1.08);
 }
 
 .pw-row {
@@ -32,8 +77,8 @@
 
 .pw-track {
   display: flex;
-  gap: 18px;
-  padding-right: 18px;
+  gap: 14px;
+  padding-right: 14px;
 }
 
 .pw-tile {
@@ -256,8 +301,8 @@
   z-index: 1;
   pointer-events: none;
   background:
-    radial-gradient(44% 48% at 50% 48%, rgba(0, 0, 0, 0.95) 38%, rgba(0, 0, 0, 0.78) 68%, rgba(0, 0, 0, 0) 100%),
-    linear-gradient(180deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0) 16%, rgba(0, 0, 0, 0) 78%, rgba(0, 0, 0, 0.98) 100%);
+    radial-gradient(48% 50% at 50% 48%, rgba(0, 0, 0, 0.78) 20%, rgba(0, 0, 0, 0.42) 58%, rgba(0, 0, 0, 0.08) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.36) 0%, rgba(0, 0, 0, 0) 12%, rgba(0, 0, 0, 0) 88%, rgba(0, 0, 0, 0.42) 100%);
 }
 
 @keyframes pwFlow {
@@ -265,7 +310,7 @@
     transform: translateX(0);
   }
   to {
-    transform: translateX(-50%);
+    transform: translateX(-33.333333%);
   }
 }
 

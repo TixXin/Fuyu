@@ -16,7 +16,8 @@
   padding: 15px 16px;
   border-radius: 16px;
   border: 1px solid var(--line-hair);
-  background: var(--bg-obsidian);
+  background: rgba(7, 8, 12, 0.84);
+  backdrop-filter: blur(14px);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -91,7 +92,8 @@
 .skill-demo-panel {
   border-radius: 24px;
   border: 1px solid var(--line-hair);
-  background: var(--bg-obsidian);
+  background: rgba(7, 8, 12, 0.86);
+  backdrop-filter: blur(16px);
   padding: 20px;
   display: flex;
   flex-direction: column;
