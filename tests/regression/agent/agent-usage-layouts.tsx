@@ -116,5 +116,12 @@ export async function checkUsageLayouts({ root, sessions, usages, check }: Conte
   check(ringMenuTexts.includes("上下双弧") && ringMenuTexts.includes("悬停展开") && ringMenuTexts.includes("托盘底座"), `紧凑圆环的右键菜单列出全部六种圆环样式：${ringMenuTexts}`);
   await act(async () => { ringMenuItems.find((item) => item.textContent === "同心双环")?.click(); });
   check(JSON.stringify(patches[patches.length - 1]) === JSON.stringify({ agentUsageRingStyle: "concentric" }), "在菜单里切圆环样式写进 agentUsageRingStyle");
+  check(ringMenuTexts.includes("已用") && ringMenuTexts.includes("剩余"), `右键菜单支持切换已用/剩余口径：${ringMenuTexts}`);
+  await act(async () => { ringMenuItems.find((item) => item.textContent === "剩余")?.click(); });
+  check(JSON.stringify(patches[patches.length - 1]) === JSON.stringify({ agentUsageShow: "remaining" }), "在菜单里点剩余写进 agentUsageShow");
   await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+
+  await show(panel({ show: "remaining" }));
+  const remainingChips = labels(".agent-usage-chip");
+  check(remainingChips[0] === "Claude Code 用量 5 小时 剩余 73%" && remainingChips[1] === "Codex 用量 7 天 剩余 9%", `切到剩余口径后各布局统一展示剩余比例：${remainingChips}`);
 }

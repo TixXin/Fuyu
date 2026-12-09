@@ -34,7 +34,7 @@ export async function checkUsageViewAndEmpty({ root, sessions, check }: Context)
   await show(panel({ hidden: ["codex", "models"] }));
   check(document.querySelectorAll(".agent-usage").length === 1 && windows(0).join() === "5 小时,7 天", `隐藏 Codex 和其他额度后只剩 Claude 的 5 小时、7 天：${windows(0)}`);
   await show(panel({ tightest: true }));
-  check(windows(0).join() === "Fable" && windows(1).join() === "7 天", `只看最紧的：每家只留用得最多的一项：${windows(0)} / ${windows(1)}`);
+  check(windows(0).join() === "7 天" && windows(1).join() === "7 天", `只看最紧的：每家优先保留最紧的主额度窗口：${windows(0)} / ${windows(1)}`);
   const cellLefts = [0, 1].map((index) => document.querySelectorAll<HTMLElement>(".agent-usage")[index].querySelector<HTMLElement>(".agent-usage__window")!.getBoundingClientRect().left);
   check(Math.abs(cellLefts[0] - cellLefts[1]) < 0.5, "只看最紧的时两家那一项在同一列，不按窗口种类错开");
   await show(panel({ reset: "off", style: "ring" }));
@@ -51,14 +51,14 @@ export async function checkUsageViewAndEmpty({ root, sessions, check }: Context)
     await wait(20);
   });
   const groupLabels = [...document.querySelectorAll<HTMLElement>(".row-menu .row-menu__group-label")].map((entry) => entry.textContent);
-  check(groupLabels.join() === "布局,展示形态,数据来源,显示项", `额度菜单按语义分组：${groupLabels}`);
+  check(groupLabels.join() === "布局,展示形态,额度口径,数据来源,显示项", `额度菜单按语义分组：${groupLabels}`);
   const items = [...document.querySelectorAll<HTMLButtonElement>(".row-menu [role='menuitemradio'], .row-menu [role='menuitemcheckbox']")];
-  check(items.map((item) => item.textContent).join() === "极简细条,一行胶囊,紧凑圆环,小方块,最紧的领头,水位刻度,表格,数字,进度条,圆环,Claude Code,Codex,5 小时,7 天,其他额度,只看最紧的一项,重置时间", `右键额度行弹出菜单：${items.map((item) => item.textContent)}`);
+  check(items.map((item) => item.textContent).join() === "极简细条,一行胶囊,紧凑圆环,小方块,最紧的领头,水位刻度,表格,数字,进度条,圆环,已用,剩余,Claude Code,Codex,5 小时,7 天,其他额度,只看最紧的一项,重置时间", `右键额度行弹出菜单：${items.map((item) => item.textContent)}`);
   check(items[6].getAttribute("role") === "menuitemradio" && items[6].getAttribute("aria-checked") === "true" && !items[6].disabled, "当前选中的额度布局标为 menuitemradio 且未禁用");
-  check(items[10].getAttribute("role") === "menuitemcheckbox" && items[10].getAttribute("aria-checked") === "true", "额度来源项标为 menuitemcheckbox 并带 aria-checked");
+  check(items[12].getAttribute("role") === "menuitemcheckbox" && items[12].getAttribute("aria-checked") === "true", "额度来源项标为 menuitemcheckbox 并带 aria-checked");
   await act(async () => { items[9].click(); });
   check(JSON.stringify(patches[patches.length - 1]) === JSON.stringify({ agentUsageStyle: "ring" }) && document.querySelector(".row-menu"), "在菜单里点圆环改展示形态，菜单不关");
-  await act(async () => { items[11].click(); });
+  await act(async () => { items[13].click(); });
   check(JSON.stringify(patches[patches.length - 1]) === JSON.stringify({ agentUsageHidden: ["codex"] }) && document.querySelector(".row-menu"), "勾掉 Codex 改设置，菜单不关");
   await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
   await show(panel({}));

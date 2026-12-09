@@ -14,6 +14,7 @@ test("settings saved before the usage options keep showing every window and the 
   assert.equal(old.agentUsageTightest, false);
   assert.equal(old.agentUsageReset, "tightest");
   assert.equal(old.agentUsageStyle, "number");
+  assert.equal(old.agentUsageShow, "used");
   assert.equal(old.agentEmptyStyle, "sleep");
   assert.equal(DEFAULT_SETTINGS.agentEmptyStyle, "sleep");
   assert.deepEqual(normalizeSettings({ agentUsageHidden: ["codex", "bogus", 3, "codex", "models"] }).agentUsageHidden, ["codex", "models"]);
@@ -21,6 +22,8 @@ test("settings saved before the usage options keep showing every window and the 
   assert.deepEqual(normalizeSettings({ agentUsageHidden: ["cursor", "dsh", "grok"] }).agentUsageHidden, ["cursor", "dsh"], "only sources that have usage can be hidden");
   assert.equal(normalizeSettings({ agentEmptyStyle: "rainbow" }).agentEmptyStyle, "sleep");
   assert.equal(normalizeSettings({ agentUsageStyle: "ring" }).agentUsageStyle, "ring");
+  assert.equal(normalizeSettings({ agentUsageShow: "remaining" }).agentUsageShow, "remaining");
+  assert.equal(normalizeSettings({ agentUsageShow: "bogus" }).agentUsageShow, "used");
   assert.equal(old.agentUsageLayout, "chips", "settings saved before the layouts open on the one-row chips");
   assert.equal(old.agentUsageRingStyle, "hoverExpand", "compact rings default to hover-expand");
   assert.equal(normalizeSettings({ agentUsageLayout: "strip" }).agentUsageLayout, "strip");
@@ -62,6 +65,12 @@ test("compact ring geometry splits arcs by style and highlights tight limits", (
   assert.equal(concentric[1].used, 55, "inner concentric ring carries the second tightest window");
   assert.ok(concentric[1].r < concentric[0].r, "inner ring sits inside the outer ring");
   assert.equal(ringGeometry("concentric").iconSize, 13);
+
+  const remainingRing = ringArcSpecs([27, 80], "dualArc", true);
+  assert.equal(remainingRing[0].dash, 73);
+  assert.equal(remainingRing[0].used, 27);
+  assert.equal(remainingRing[1].dash, 20);
+  assert.equal(remainingRing[1].used, 80);
 
   assert.equal(ringArcColor("claudeCode", 42), "var(--usage-ring-claudeCode, var(--color-accent))");
   assert.equal(ringArcColor("claudeCode", 85), "var(--color-warning)");
@@ -121,7 +130,9 @@ test("hidden windows drop out and 'tightest' keeps only the fullest of what is l
   const noModels = view(["models"]);
   assert.deepEqual([noModels.fiveHour?.name, noModels.sevenDay?.name, noModels.models.length], ["5h", "7d", 0]);
   const tight = view([], true);
-  assert.deepEqual([tight.fiveHour, tight.sevenDay, tight.models.map((model) => model.name)], [null, null, ["Opus"]]);
+  assert.deepEqual([tight.fiveHour?.name, tight.sevenDay, tight.models.length], ["5h", null, 0]);
+  const tightModelsOnly = view(["fiveHour", "sevenDay"], true);
+  assert.deepEqual([tightModelsOnly.fiveHour, tightModelsOnly.sevenDay, tightModelsOnly.models.map((model) => model.name)], [null, null, ["Opus"]]);
   const tightNoModels = view(["models"], true);
   assert.deepEqual([tightNoModels.fiveHour?.name, tightNoModels.sevenDay], ["5h", null]);
   const nothing = view(["fiveHour", "sevenDay", "models"], true);

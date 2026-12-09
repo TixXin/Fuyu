@@ -45,21 +45,22 @@ export function ringArcPath(cx: number, cy: number, r: number, startDeg: number,
   return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r.toFixed(2)} ${r.toFixed(2)} 0 ${largeArc} ${sweep} ${x2.toFixed(2)} ${y2.toFixed(2)}`;
 }
 
-export function ringArcSpecs(usedValues: readonly number[], style: AgentUsageRingStyle): RingArcSpec[] {
+export function ringArcSpecs(usedValues: readonly number[], style: AgentUsageRingStyle, remaining = false): RingArcSpec[] {
   if (usedValues.length === 0) return [];
   const { size, strokeWidth, innerStrokeWidth } = ringGeometry(style);
   const cx = size / 2;
   const cy = size / 2;
   const radius = (size - strokeWidth) / 2 - 0.3;
+  const dashFor = (used: number) => visibleDash(remaining ? Math.max(0, 100 - used) : used);
 
   if (style === "concentric") {
     const sorted = usedValues.map(clampPercent).sort((a, b) => b - a);
     const outer = sorted[0];
-    const specs: RingArcSpec[] = [{ kind: "circle", cx, cy, r: radius, strokeWidth, dash: visibleDash(outer), used: outer }];
+    const specs: RingArcSpec[] = [{ kind: "circle", cx, cy, r: radius, strokeWidth, dash: dashFor(outer), used: outer }];
     if (sorted.length > 1) {
       const inner = sorted[1];
       const innerRadius = radius - strokeWidth - 0.9;
-      specs.push({ kind: "circle", cx, cy, r: innerRadius, strokeWidth: innerStrokeWidth, dash: visibleDash(inner), used: inner });
+      specs.push({ kind: "circle", cx, cy, r: innerRadius, strokeWidth: innerStrokeWidth, dash: dashFor(inner), used: inner });
     }
     return specs;
   }
@@ -72,20 +73,20 @@ export function ringArcSpecs(usedValues: readonly number[], style: AgentUsageRin
       const used = clampPercent(raw);
       const start = -90 + index * step + halfGap;
       const end = -90 + (index + 1) * step - halfGap;
-      return { kind: "path", d: ringArcPath(cx, cy, radius, start, end, 1), strokeWidth, dash: visibleDash(used), used };
+      return { kind: "path", d: ringArcPath(cx, cy, radius, start, end, 1), strokeWidth, dash: dashFor(used), used };
     });
   }
 
   if (usedValues.length === 1) {
     const used = clampPercent(usedValues[0]);
-    return [{ kind: "circle", cx, cy, r: radius, strokeWidth, dash: visibleDash(used), used }];
+    return [{ kind: "circle", cx, cy, r: radius, strokeWidth, dash: dashFor(used), used }];
   }
 
   const first = clampPercent(usedValues[0]);
   const second = clampPercent(usedValues[1]);
   return [
-    { kind: "path", d: ringArcPath(cx, cy, radius, 180 + DUAL_HALF_GAP_DEG, 360 - DUAL_HALF_GAP_DEG, 1), strokeWidth, dash: visibleDash(first), used: first },
-    { kind: "path", d: ringArcPath(cx, cy, radius, 180 - DUAL_HALF_GAP_DEG, DUAL_HALF_GAP_DEG, 0), strokeWidth, dash: visibleDash(second), used: second },
+    { kind: "path", d: ringArcPath(cx, cy, radius, 180 + DUAL_HALF_GAP_DEG, 360 - DUAL_HALF_GAP_DEG, 1), strokeWidth, dash: dashFor(first), used: first },
+    { kind: "path", d: ringArcPath(cx, cy, radius, 180 - DUAL_HALF_GAP_DEG, DUAL_HALF_GAP_DEG, 0), strokeWidth, dash: dashFor(second), used: second },
   ];
 }
 

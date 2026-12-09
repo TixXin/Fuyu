@@ -71,10 +71,16 @@ export function useWeChatReminders(canPreview: boolean) {
           setPreviewReceivedAt(null);
         } else if (newMessage) {
           setPreviewMessage(message);
-          setPreviewReceivedAt(message.at);
+          setPreviewReceivedAt((prev) => {
+            const now = Date.now();
+            return prev !== null && now <= prev ? prev + 1 : now;
+          });
         } else if (newlyPending) {
           setPreviewMessage(null);
-          setPreviewReceivedAt(Date.now());
+          setPreviewReceivedAt((prev) => {
+            const now = Date.now();
+            return prev !== null && now <= prev ? prev + 1 : now;
+          });
         }
       });
       if (cancelled) { unlisten(); return; }

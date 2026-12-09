@@ -2,10 +2,10 @@ import type { HoverCardLine } from "../../components/IslandHoverCard";
 import { MiniRing } from "../../components/MiniRing";
 import { useTranslation, type Translations } from "../../i18n";
 import { AgentProviderIcon } from "./AgentProviderIcon";
-import type { AgentUsageItem, AgentUsageSource, AgentUsageStyle } from "./agentSettings";
+import type { AgentUsageItem, AgentUsageShow, AgentUsageSource, AgentUsageStyle } from "./agentSettings";
 import type { AgentUsage } from "./api";
 import { formatUsd } from "./quotaAlerts";
-import { formatCredit, tightestWindow, untilReset, usageLevel, usageSourceLines, usageWindows, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, type CreditFigures, type UsageLine, type UsageWindowCell } from "./usage";
+import { formatCredit, shownUsagePercent, tightestWindow, untilReset, usageLevel, usageSourceLines, usageWindows, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, type CreditFigures, type UsageLine, type UsageWindowCell } from "./usage";
 
 export const LEVEL_COLOR = { low: "var(--mint-text, var(--color-agent-idle))", medium: "var(--color-agent-waiting)", high: "var(--color-warning)" } as const;
 
@@ -36,7 +36,12 @@ export function peakCell(cells: readonly UsageWindowCell[], usage: AgentUsage): 
   return cells.find((cell) => cell.window === peak) ?? cells[0] ?? null;
 }
 
-export function useLineHover() {
+export function usagePercentLabel(used: number, show: AgentUsageShow | undefined, text: Translations["agent"]["usage"]): string {
+  const percent = Math.round(shownUsagePercent(used, show));
+  return show === "remaining" ? text.remainingPercent(percent) : `${percent}%`;
+}
+
+export function useLineHover(show: AgentUsageShow = "used") {
   const t = useTranslation();
   const cellsOf = useWindowCells();
   return (line: UsageLine, now: number): HoverCardLine[] => {
@@ -48,7 +53,7 @@ export function useLineHover() {
     }
     const rows = cellsOf(line.usage).map((cell) => {
       const reset = untilReset(cell.window.resetsAt, now);
-      return { text: `${cell.label} ${Math.round(cell.window.used)}%${reset ? ` · ${t.agent.usage.resetsIn(reset)}` : ""}`, color: LEVEL_COLOR[usageLevel(cell.window.used)] };
+      return { text: `${cell.label} ${usagePercentLabel(cell.window.used, show, t.agent.usage)}${reset ? ` · ${t.agent.usage.resetsIn(reset)}` : ""}`, color: LEVEL_COLOR[usageLevel(cell.window.used)] };
     });
     const cost = line.cost ? [{ text: t.agent.usage.cost({ fiveHour: formatUsd(line.cost.fiveHour), today: formatUsd(line.cost.today), week: formatUsd(line.cost.week) }), muted: true }] : [];
     return [{ text: name }, ...rows, ...cost, ...usageSourceLines(line.usage, now, t.claudeUsage).map((entry) => ({ ...entry, muted: true }))];
@@ -67,9 +72,9 @@ export function SourceIcon({ source, size = 14, onToggle }: { source: AgentUsage
   );
 }
 
-export function UsageMeter({ used, style, size = 14 }: { used: number; style: AgentUsageStyle; size?: number }) {
+export function UsageMeter({ used, style, size = 14, show = "used" }: { used: number; style: AgentUsageStyle; size?: number; show?: AgentUsageShow }) {
   const level = usageLevel(used);
-  const value = Math.min(100, Math.max(0, used));
+  const value = shownUsagePercent(used, show);
   if (style === "ring") return <MiniRing rings={[{ value: value / 100, color: LEVEL_COLOR[level] }]} size={size} strokeWidth={Math.max(2.2, size / 6)} ariaLabel={`${Math.round(value)}%`} />;
   if (style === "bar") {
     return (
@@ -81,6 +86,6 @@ export function UsageMeter({ used, style, size = 14 }: { used: number; style: Ag
   return null;
 }
 
-export function UsageValue({ used }: { used: number }) {
-  return <strong className={`agent-usage__value agent-usage__value--${usageLevel(used)}`}>{Math.round(used)}%</strong>;
+export function UsageValue({ used, show = "used" }: { used: number; show?: AgentUsageShow }) {
+  return <strong className={`agent-usage__value agent-usage__value--${usageLevel(used)}`}>{Math.round(shownUsagePercent(used, show))}%</strong>;
 }

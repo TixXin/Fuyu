@@ -90,6 +90,7 @@ pub struct ReminderItem {
 }
 
 const MAX_ITEMS: usize = 20;
+const PLAIN_REMIND_COOLDOWN_MS: u64 = 5_000;
 
 impl Default for ReminderSnapshot {
     fn default() -> Self {
@@ -257,7 +258,15 @@ impl ReminderState {
         reason: Option<PlainReason>,
         account: Option<String>,
     ) -> bool {
-        if !self.snapshot.enabled || self.generation != generation || self.snapshot.pending {
+        if !self.snapshot.enabled || self.generation != generation {
+            return false;
+        }
+        if self.snapshot.pending
+            && self
+                .snapshot
+                .last_attention_at
+                .is_some_and(|at| now.saturating_sub(at) < PLAIN_REMIND_COOLDOWN_MS)
+        {
             return false;
         }
         self.snapshot.pending = true;
@@ -281,10 +290,8 @@ impl ReminderState {
         if !self.snapshot.enabled || self.generation != generation {
             return false;
         }
-        if !self.snapshot.pending {
-            self.snapshot.pending = true;
-            self.snapshot.last_attention_at = Some(message.at);
-        }
+        self.snapshot.pending = true;
+        self.snapshot.last_attention_at = Some(message.at);
         self.remember(ReminderItem {
             at: message.at,
             message: Some(message.clone()),

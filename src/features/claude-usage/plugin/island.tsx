@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n";
-import { defineSlot, type IslandCollapsedMeta } from "../../plugin-kernel/slots";
+import { builtinPlugins, subscribeBuiltinPlugins } from "../../plugin-kernel/builtinSwitches";
+import { defineSlot, type IslandCollapsedMeta, type SlotInput } from "../../plugin-kernel/slots";
 import { useBuiltinConfig } from "../../plugin-kernel/useBuiltinPlugins";
 import { ClaudeUsageGauge } from "../ClaudeUsageGauge";
 import { CompactUsageBar } from "../CompactUsageBar";
@@ -22,6 +23,7 @@ import {
   type UsageProvider,
 } from "../usageRing";
 import { useHoverUsages } from "../useHoverUsages";
+import { activeUsageGaugeIds } from "../usageConfig";
 import { useUsageConfig } from "../useUsageConfig";
 import { compactUsageState } from "./compactState";
 import { OWNER } from "./owner.ts";
@@ -102,8 +104,9 @@ function usageGauge(provider: UsageProvider) {
   };
 }
 
-for (const provider of USAGE_PROVIDERS) {
-  gaugeSlot.add(
+const GAUGE_ITEMS = new Map<string, SlotInput<GaugeContext, IslandCollapsedMeta<GaugeContext>>>([
+  ...USAGE_PROVIDERS.map((provider): [string, SlotInput<GaugeContext, IslandCollapsedMeta<GaugeContext>>] => [
+    usageItemId(provider),
     {
       id: usageItemId(provider),
       order: 70,
@@ -114,34 +117,55 @@ for (const provider of USAGE_PROVIDERS) {
       shown: ({ hints }) => hints.has(usageHint(provider)),
       component: usageGauge(provider),
     },
-    OWNER,
-  );
+  ]),
+  [
+    HOVER_ONLY_ITEM_ID,
+    {
+      id: HOVER_ONLY_ITEM_ID,
+      order: 70,
+      group: "gauges",
+      width: CLAUDE_USAGE_GAUGE_WIDTH,
+      hideable: true,
+      label: (t) => t.settings.collapsedItems.item.usage(t.claudeUsage.hoverOnlyItemName),
+      shown: ({ hints }) => hints.has(HOVER_ONLY_HINT),
+      component: HoverOnlyGaugeSlot,
+    },
+  ],
+  [
+    COMPACT_USAGE_BAR_ITEM_ID,
+    {
+      id: COMPACT_USAGE_BAR_ITEM_ID,
+      order: 71,
+      group: "gauges",
+      width: COMPACT_USAGE_BAR_WIDTH,
+      hideable: true,
+      label: (t) => t.settings.collapsedItems.item.usage(t.claudeUsage.compactBarItemName),
+      shown: ({ hints }) => hints.has(COMPACT_USAGE_BAR_HINT),
+      component: CompactUsageBarSlot,
+    },
+  ],
+]);
+
+const registeredGauges = new Map<string, () => void>();
+
+function syncGaugeRegistrations(raw: Readonly<Record<string, unknown>>) {
+  const wanted = new Set(activeUsageGaugeIds(raw));
+  for (const [id, remove] of registeredGauges) {
+    if (!wanted.has(id)) {
+      remove();
+      registeredGauges.delete(id);
+    }
+  }
+  for (const id of wanted) {
+    if (registeredGauges.has(id)) continue;
+    const item = GAUGE_ITEMS.get(id);
+    if (item) registeredGauges.set(id, gaugeSlot.add(item, OWNER));
+  }
 }
 
-gaugeSlot.add(
-  {
-    id: HOVER_ONLY_ITEM_ID,
-    order: 70,
-    group: "gauges",
-    width: CLAUDE_USAGE_GAUGE_WIDTH,
-    hideable: true,
-    label: (t) => t.settings.collapsedItems.item.usage(t.claudeUsage.hoverOnlyItemName),
-    shown: ({ hints }) => hints.has(HOVER_ONLY_HINT),
-    component: HoverOnlyGaugeSlot,
-  },
-  OWNER,
-);
+function configFrom(plugins: ReturnType<typeof builtinPlugins>): Readonly<Record<string, unknown>> {
+  return plugins?.find((plugin) => plugin.id === OWNER)?.config ?? {};
+}
 
-gaugeSlot.add(
-  {
-    id: COMPACT_USAGE_BAR_ITEM_ID,
-    order: 71,
-    group: "gauges",
-    width: COMPACT_USAGE_BAR_WIDTH,
-    hideable: true,
-    label: (t) => t.settings.collapsedItems.item.usage(t.claudeUsage.compactBarItemName),
-    shown: ({ hints }) => hints.has(COMPACT_USAGE_BAR_HINT),
-    component: CompactUsageBarSlot,
-  },
-  OWNER,
-);
+syncGaugeRegistrations(configFrom(builtinPlugins()));
+subscribeBuiltinPlugins((plugins) => syncGaugeRegistrations(configFrom(plugins)));

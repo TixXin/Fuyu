@@ -1,13 +1,14 @@
 import { useTranslation } from "../../i18n";
 import { IslandHoverCard } from "../../components/IslandHoverCard";
-import { creditParts, LEVEL_COLOR, peakCell, SourceIcon, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
-import { isStale, usageLevel, USAGE_SOURCE_LABELS, type UsageLine } from "./usage";
+import { creditParts, LEVEL_COLOR, peakCell, SourceIcon, usagePercentLabel, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
+import { isStale, usageLevel, USAGE_SOURCE_LABELS, type UsageLine, type UsageView } from "./usage";
 import "./AgentUsageStrip.css";
 
-export function AgentUsageStrip({ lines, now, onToggle }: { lines: readonly UsageLine[]; now: number; onToggle?: UsageToggle }) {
+export function AgentUsageStrip({ lines, now, view, onToggle }: { lines: readonly UsageLine[]; now: number; view?: UsageView; onToggle?: UsageToggle }) {
   const text = useTranslation().agent.usage;
   const cellsOf = useWindowCells();
-  const hover = useLineHover();
+  const show = view?.show ?? "used";
+  const hover = useLineHover(show);
 
   return (
     <div className="agent-usage-strip">
@@ -32,9 +33,9 @@ export function AgentUsageStrip({ lines, now, onToggle }: { lines: readonly Usag
         const level = usageLevel(peak.window.used);
         return (
           <IslandHoverCard key={line.source} lines={hover(line, now)} alignTo=":scope" anchorClassName="agent-usage-strip__hover">
-            <span className={`agent-usage-strip__item${stale ? " agent-usage-strip__item--stale" : ""}`} role="status" aria-label={`${label} ${peak.label} ${Math.round(peak.window.used)}%`}>
+            <span className={`agent-usage-strip__item${stale ? " agent-usage-strip__item--stale" : ""}`} role="status" aria-label={`${label} ${peak.label} ${usagePercentLabel(peak.window.used, show, text)}`}>
               <SourceIcon source={line.source} size={13} onToggle={onToggle} />
-              <UsageValue used={peak.window.used} />
+              <UsageValue used={peak.window.used} show={show} />
               <span className="agent-usage-strip__unit">{peak.label}</span>
               <span className="agent-usage-strip__line" style={{ background: LEVEL_COLOR[level] }} aria-hidden="true" />
               {stale && <span className="agent-usage-strip__stale" role="img" aria-label={text.stale} />}

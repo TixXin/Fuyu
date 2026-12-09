@@ -19,6 +19,7 @@ export type AgentUsageSource = "claudeCode" | "codex" | "antigravity" | "cursor"
 export type AgentUsageItem = AgentUsageSource | "fiveHour" | "sevenDay" | "models";
 export type AgentUsageReset = "tightest" | "each" | "off";
 export type AgentUsageStyle = "number" | "bar" | "ring";
+export type AgentUsageShow = "used" | "remaining";
 export type AgentUsageLayout = "strip" | "chips" | "rings" | "tiles" | "lead" | "ruler" | "table";
 export type AgentUsageRingStyle = "dualArc" | "multiArc" | "concentric" | "withNumber" | "hoverExpand" | "dockTray";
 export type AgentEmptyStyle = "sleep" | "standby" | "recent" | "quota" | "tide" | "minimal";
@@ -42,6 +43,7 @@ export const AGENT_USAGE_COLUMNS = ["fiveHour", "sevenDay", "models"] as const;
 export const AGENT_USAGE_ITEMS: readonly AgentUsageItem[] = [...AGENT_USAGE_SOURCES, ...AGENT_USAGE_COLUMNS];
 export const AGENT_USAGE_RESETS: readonly AgentUsageReset[] = ["tightest", "each", "off"];
 export const AGENT_USAGE_STYLES: readonly AgentUsageStyle[] = ["number", "bar", "ring"];
+export const AGENT_USAGE_SHOWS: readonly AgentUsageShow[] = ["used", "remaining"];
 export const AGENT_USAGE_LAYOUTS: readonly AgentUsageLayout[] = ["strip", "chips", "rings", "tiles", "lead", "ruler", "table"];
 export const AGENT_USAGE_RING_STYLES: readonly AgentUsageRingStyle[] = ["dualArc", "multiArc", "concentric", "withNumber", "hoverExpand", "dockTray"];
 export const AGENT_EMPTY_STYLES: readonly AgentEmptyStyle[] = ["sleep", "standby", "recent", "quota", "tide", "minimal"];
@@ -83,6 +85,7 @@ export type AgentSettingValues = {
   agentUsageTightest: boolean;
   agentUsageReset: AgentUsageReset;
   agentUsageStyle: AgentUsageStyle;
+  agentUsageShow: AgentUsageShow;
   agentUsageLayout: AgentUsageLayout;
   agentUsageRingStyle: AgentUsageRingStyle;
   agentEmptyStyle: AgentEmptyStyle;
@@ -146,6 +149,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettingValues = {
   agentUsageTightest: false,
   agentUsageReset: "tightest",
   agentUsageStyle: "number",
+  agentUsageShow: "used",
   agentUsageLayout: "chips",
   agentUsageRingStyle: "hoverExpand",
   agentEmptyStyle: "sleep",
@@ -225,6 +229,7 @@ export function normalizeAgentSettings(settings: LegacyIslandSettings | null | u
     agentUsageTightest: settings?.agentUsageTightest === true,
     agentUsageReset: oneOf(AGENT_USAGE_RESETS, settings?.agentUsageReset, DEFAULT_AGENT_SETTINGS.agentUsageReset),
     agentUsageStyle: oneOf(AGENT_USAGE_STYLES, settings?.agentUsageStyle, DEFAULT_AGENT_SETTINGS.agentUsageStyle),
+    agentUsageShow: oneOf(AGENT_USAGE_SHOWS, settings?.agentUsageShow, DEFAULT_AGENT_SETTINGS.agentUsageShow),
     agentUsageLayout: oneOf(AGENT_USAGE_LAYOUTS, settings?.agentUsageLayout, DEFAULT_AGENT_SETTINGS.agentUsageLayout),
     agentUsageRingStyle: oneOf(AGENT_USAGE_RING_STYLES, settings?.agentUsageRingStyle, DEFAULT_AGENT_SETTINGS.agentUsageRingStyle),
     agentEmptyStyle: oneOf(AGENT_EMPTY_STYLES, settings?.agentEmptyStyle, DEFAULT_AGENT_SETTINGS.agentEmptyStyle),

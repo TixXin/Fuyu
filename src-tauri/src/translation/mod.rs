@@ -191,6 +191,21 @@ mod secret_store {
         Entry::new(&crate::dev_lane::service("com.tixxin.fuyu.translation"), provider.id).map_err(credential::open)
     }
 
+    pub(super) fn exists(provider: &Provider) -> Result<bool, UserError> {
+        #[cfg(target_os = "macos")]
+        {
+            crate::macos::keychain::generic_password_exists(
+                &crate::dev_lane::service("com.tixxin.fuyu.translation"),
+                provider.id,
+            )
+            .map_err(credential::read)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Ok(read(provider)?.is_some())
+        }
+    }
+
     pub(super) fn read(provider: &Provider) -> Result<Option<String>, UserError> {
         match entry(provider)?.get_password() {
             Ok(secret) => Ok(Some(secret)),
@@ -219,6 +234,10 @@ mod secret_store {
     use std::sync::{Mutex, PoisonError};
 
     static STORED: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+    pub(super) fn exists(provider: &Provider) -> Result<bool, UserError> {
+        Ok(read(provider)?.is_some())
+    }
 
     pub(super) fn read(provider: &Provider) -> Result<Option<String>, UserError> {
         Ok(STORED
@@ -251,6 +270,10 @@ mod secret_store {
     }
 }
 
+fn has_secret(provider: &Provider) -> Result<bool, UserError> {
+    secret_store::exists(provider)
+}
+
 fn read_secret(provider: &Provider) -> Result<Option<String>, UserError> {
     secret_store::read(provider)
 }
@@ -258,7 +281,7 @@ fn read_secret(provider: &Provider) -> Result<Option<String>, UserError> {
 #[tauri::command]
 pub async fn has_translation_secret(provider: Option<String>) -> Result<bool, UserError> {
     let provider = find_provider(provider.as_deref())?;
-    tauri::async_runtime::spawn_blocking(move || Ok(read_secret(provider)?.is_some()))
+    tauri::async_runtime::spawn_blocking(move || has_secret(provider))
         .await
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
@@ -279,7 +302,7 @@ pub(crate) struct TranslatorEngines {
 
 #[host_service("translator.engines")]
 fn engines() -> Result<TranslatorEngines, UserError> {
-    engines_with(|provider| read_secret(provider).map(|secret| secret.is_some()), address::read)
+    engines_with(has_secret, address::read)
 }
 
 fn engines_with(

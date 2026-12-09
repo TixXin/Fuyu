@@ -178,6 +178,8 @@ export type SettingsAgentText = {
   usageResetOptions: Record<"tightest" | "each" | "off", string>;
   usageStyle: string;
   usageStyleOptions: Record<"number" | "bar" | "ring", string>;
+  usageShow: string;
+  usageShowOptions: Record<"used" | "remaining", string>;
   usageRingStyle: string;
   usageRingStyleOptions: Record<"dualArc" | "multiArc" | "concentric" | "withNumber" | "hoverExpand" | "dockTray", string>;
   usageLayout: string;
@@ -563,6 +565,8 @@ export const zhCN: SettingsAgentText = {
   usageResetOptions: { tightest: "最紧的那项", each: "每项都写", off: "不显示" },
   usageStyle: "额度样式",
   usageStyleOptions: { number: "数字", bar: "进度条", ring: "圆环" },
+  usageShow: "额度口径",
+  usageShowOptions: { used: "已用", remaining: "剩余" },
   usageRingStyle: "圆环样式",
   usageRingStyleOptions: { dualArc: "上下双弧", multiArc: "多段等分", concentric: "同心双环", withNumber: "环 + 数字", hoverExpand: "悬停展开", dockTray: "托盘底座" },
   usageLayout: "布局",
@@ -955,6 +959,8 @@ export const en: SettingsAgentText = {
   usageResetOptions: { tightest: "Tightest only", each: "For each", off: "Hidden" },
   usageStyle: "Usage style",
   usageStyleOptions: { number: "Numbers", bar: "Bars", ring: "Rings" },
+  usageShow: "Show as",
+  usageShowOptions: { used: "Used", remaining: "Remaining" },
   usageRingStyle: "Ring style",
   usageRingStyleOptions: { dualArc: "Dual arc", multiArc: "Multi-arc", concentric: "Concentric", withNumber: "Ring + %", hoverExpand: "Hover expand", dockTray: "Dock tray" },
   usageLayout: "Layout",

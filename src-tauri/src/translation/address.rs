@@ -24,6 +24,21 @@ mod store {
         Entry::new(&crate::dev_lane::service("com.tixxin.fuyu.translation"), ACCOUNT).map_err(credential::open)
     }
 
+    pub(super) fn exists() -> Result<bool, UserError> {
+        #[cfg(target_os = "macos")]
+        {
+            crate::macos::keychain::generic_password_exists(
+                &crate::dev_lane::service("com.tixxin.fuyu.translation"),
+                ACCOUNT,
+            )
+            .map_err(credential::read)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Ok(read()?.is_some())
+        }
+    }
+
     pub(super) fn read() -> Result<Option<String>, UserError> {
         match entry()?.get_password() {
             Ok(address) => Ok(Some(address)),
@@ -51,6 +66,10 @@ mod store {
 
     static STORED: Mutex<Option<String>> = Mutex::new(None);
 
+    pub(super) fn exists() -> Result<bool, UserError> {
+        Ok(read()?.is_some())
+    }
+
     pub(super) fn read() -> Result<Option<String>, UserError> {
         Ok(STORED.lock().unwrap_or_else(PoisonError::into_inner).clone())
     }
@@ -71,6 +90,15 @@ pub(super) fn save(address: &str) -> Result<(), UserError> {
         return Err(UserError::new("translation.urlLong", "The service address is too long."));
     }
     let wanted = Some(address).filter(|address| !address.is_empty());
+    if wanted.is_none() {
+        if !store::exists()? {
+            return Ok(());
+        }
+        return store::write(None);
+    }
+    if !store::exists()? {
+        return store::write(wanted);
+    }
     if store::read()?.as_deref() == wanted {
         return Ok(());
     }

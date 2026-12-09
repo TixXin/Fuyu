@@ -2,10 +2,10 @@ import { SlidersHorizontal } from "lucide-react";
 import { RowMenu, type RowMenuGroup, type RowMenuItem } from "../../components/list/RowMenu";
 import { ViewPillContent } from "../../components/list/ViewPill";
 import { useTranslation } from "../../i18n";
-import { AGENT_USAGE_COLUMNS, AGENT_USAGE_LAYOUTS, AGENT_USAGE_RING_STYLES, AGENT_USAGE_STYLES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageRingStyle, type AgentUsageSource, type AgentUsageStyle } from "./agentSettings";
+import { AGENT_USAGE_COLUMNS, AGENT_USAGE_LAYOUTS, AGENT_USAGE_RING_STYLES, AGENT_USAGE_SHOWS, AGENT_USAGE_STYLES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageRingStyle, type AgentUsageShow, type AgentUsageSource, type AgentUsageStyle } from "./agentSettings";
 import { LAYOUT_CONTROLS, USAGE_SOURCE_LABELS, type UsageView } from "./usage";
 
-export type UsageViewChange = (patch: { agentUsageHidden?: AgentUsageItem[]; agentUsageTightest?: boolean; agentUsageReset?: AgentUsageReset; agentUsageLayout?: AgentUsageLayout; agentUsageStyle?: AgentUsageStyle; agentUsageRingStyle?: AgentUsageRingStyle }) => void;
+export type UsageViewChange = (patch: { agentUsageHidden?: AgentUsageItem[]; agentUsageTightest?: boolean; agentUsageReset?: AgentUsageReset; agentUsageLayout?: AgentUsageLayout; agentUsageStyle?: AgentUsageStyle; agentUsageShow?: AgentUsageShow; agentUsageRingStyle?: AgentUsageRingStyle }) => void;
 
 export function AgentUsageMenu({ view, sources, onChange }: { view: UsageView; sources: readonly AgentUsageSource[]; onChange: UsageViewChange }) {
   const t = useTranslation();
@@ -62,6 +62,18 @@ export function AgentUsageMenu({ view, sources, onChange }: { view: UsageView; s
         onSelect: () => onChange({ agentUsageRingStyle: value }),
       })),
     }] : []),
+    {
+      key: "show",
+      label: text.groups.show,
+      selection: "radio",
+      keepOpen: true,
+      items: AGENT_USAGE_SHOWS.map((value): RowMenuItem => ({
+        key: `show-${value}`,
+        label: text.shows[value],
+        selected: (view.show ?? "used") === value,
+        onSelect: () => onChange({ agentUsageShow: value }),
+      })),
+    },
     ...(sources.length > 1 || sources.some((item) => !shown(item)) ? [{
       key: "sources",
       label: text.groups.sources,
@@ -81,7 +93,7 @@ export function AgentUsageMenu({ view, sources, onChange }: { view: UsageView; s
       ],
     },
   ];
-  const hasCustom = view.hidden.length > 0 || view.tightest;
+  const hasCustom = view.hidden.length > 0 || view.tightest || (view.show ?? "used") !== "used";
 
   return (
     <span className="agent-usage__menu">

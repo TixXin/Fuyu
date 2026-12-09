@@ -66,7 +66,7 @@ export function AgentEmptyState({ style, sessions, sessionHours, showUsage, usag
   const quotaLines: { source: AgentUsageSource; usage: AgentUsage }[] = percentLines.length > 2 ? percentLines.map((line) => ({ ...line, usage: shownUsage(line.usage, { hidden: [], tightest: true }) })) : percentLines;
   const onViewChange: UsageViewChange | undefined = onSettingsChange;
   const actionBar = headerAction && <div className="agent-v__bar agent-v__bar--end">{headerAction}</div>;
-  if (quotaLines.length > 0) return <>{actionBar}<EmptyQuota lines={quotaLines} now={usages?.readAt ?? 0} /></>;
+  if (quotaLines.length > 0) return <>{actionBar}<EmptyQuota lines={quotaLines} now={usages?.readAt ?? 0} show={usageView.show} /></>;
 
   return (
     <>

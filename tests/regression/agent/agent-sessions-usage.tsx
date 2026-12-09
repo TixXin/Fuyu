@@ -26,7 +26,7 @@ export async function checkUsage({ root, fixture, sessions, check, chromeHeight 
   check(usage?.textContent?.includes("5 小时27%") && usage.textContent.includes("7 天62%") && usage.textContent.includes("Fable100%"), "顶部显示 5 小时、7 天和各模型的用量");
   check(values.map((value) => value.className.replace("agent-usage__value agent-usage__value--", "")).join() === "low,medium,high", "用量按多少分绿、橙、红");
   const reset = usage?.querySelector<HTMLElement>(".agent-usage__reset");
-  check(reset?.textContent === "1天10小时" && reset.getAttribute("aria-label") === "1 天 10 小时后重置" && reset.querySelector("svg"), `用重置图标加短时间写最紧的那个窗口何时重置：${reset?.textContent}`);
+  check(reset?.textContent === "5天0小时" && reset.getAttribute("aria-label") === "5 天 0 小时后重置" && reset.querySelector("svg"), `用重置图标加短时间写最紧的主额度窗口何时重置：${reset?.textContent}`);
   check(getComputedStyle(usage!).fontSize === "13px" && !usage!.querySelector(".agent-usage__stale"), "用量和会话第二行一样 13px，没过时不显示时钟");
   const usageList = document.querySelector<HTMLElement>(".agent-sessions__list")!;
   check(usageList.clientHeight > 0, "加上用量行后列表正常展示");
