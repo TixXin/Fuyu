@@ -93,7 +93,7 @@ Windows 文档将 `RegisterShellHookWindow` 标为非通用接口，未来版本
 
 ## 本机验证（2026-10-19）
 
-全新应用数据和安装包内程序的真实提醒验收，见 [首次使用消息接收验收](../investigations/notification-first-run-verification.md)。该验收没有重置 Windows 账户或客户端设置。
+全新应用数据和安装包内程序的真实提醒验收，见 [首次使用消息接收验收](../investigations/testing/notification-first-run-verification.md)。该验收没有重置 Windows 账户或客户端设置。
 
 用户在接收真实消息后确认任务栏微信图标闪动。首次 120 秒只读探测捕获 4 次微信请求关注、4 次重绘和 1 次窗口创建事件，进程元数据错误为 0，未读取聊天文本。用户确认首版先采用仅提醒的范围。
 
@@ -125,7 +125,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib wechat_reminders::tests::w
 
 ## 微信正文只读探测（尚未接入应用）
 
-> 2026-11-09 决定不做联系人和内容的读取，原因和各条路线的调研见 [wechat-message-content.md](../research/wechat-message-content.md)。
+> 2026-11-09 决定不做联系人和内容的读取，原因和各条路线的调研见 [wechat-message-content.md](../research/features/wechat-message-content.md)。
 
 本机微信版本为 `4.1.9.35`。2026-10-19 的 Windows 通知快照和随后 30 秒观察均没有发现微信通知记录；这只说明本次未取得通知正文，不能证明客户端永远不会发出系统通知。
 

@@ -1,6 +1,6 @@
 # 岛内视图与风格切换控件规范
 
-全局方向见 [README.md](README.md)，动效档位见 [motion.md](motion.md)，悬停名称见 [island.md](island.md)「图标按钮的悬停名称」。调研依据见 [island-view-switcher-spec.md](../research/island-view-switcher-spec.md)。
+全局方向见 [README.md](README.md)，动效档位见 [motion.md](motion.md)，悬停名称见 [island.md](island.md)「图标按钮的悬停名称」。调研依据见 [island-view-switcher-spec.md](../research/features/island-view-switcher-spec.md)。
 
 本规范约束所有内置面板与第三方 v3 插件在展开岛（及关联独立窗）中提供「视图 / 布局 / 排序 / 分组 / 显示方式」就地切换入口时的视觉、交互与无障碍行为。
 

@@ -1,6 +1,6 @@
 import { liveUsage, walletAmount } from "../../lib/agent-usage/usage.ts";
 import type { AgentCost, AgentUsage, CostTotals, HoverUsage, UsageWindow } from "./api";
-import { AGENT_USAGE_SOURCES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageSource, type AgentUsageStyle } from "./agentSettings.ts";
+import { AGENT_USAGE_SOURCES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageRingStyle, type AgentUsageSource, type AgentUsageStyle } from "./agentSettings.ts";
 
 export { isStale, liveUsage, untilReset, USAGE_STALE_MS, usageSourceLines } from "../../lib/agent-usage/usage.ts";
 
@@ -156,17 +156,18 @@ export function usageColumns(usages: readonly AgentUsage[]): UsageColumns {
   };
 }
 
-export type UsageView = { hidden: readonly AgentUsageItem[]; tightest: boolean; reset: AgentUsageReset; style: AgentUsageStyle; layout?: AgentUsageLayout; agentsOff?: readonly string[] };
+export type UsageView = { hidden: readonly AgentUsageItem[]; tightest: boolean; reset: AgentUsageReset; style: AgentUsageStyle; layout?: AgentUsageLayout; ringStyle?: AgentUsageRingStyle; agentsOff?: readonly string[] };
 
-export const DEFAULT_USAGE_VIEW: UsageView = { hidden: [], tightest: false, reset: "tightest", style: "number", layout: "chips" };
+export const DEFAULT_USAGE_VIEW: UsageView = { hidden: [], tightest: false, reset: "tightest", style: "number", layout: "chips", ringStyle: "hoverExpand" };
 
-export const LAYOUT_CONTROLS: Record<AgentUsageLayout, { style: boolean; reset: boolean; tightest: boolean }> = {
-  strip: { style: false, reset: false, tightest: false },
-  chips: { style: true, reset: false, tightest: false },
-  tiles: { style: false, reset: true, tightest: false },
-  lead: { style: false, reset: true, tightest: false },
-  ruler: { style: false, reset: false, tightest: false },
-  table: { style: true, reset: true, tightest: true },
+export const LAYOUT_CONTROLS: Record<AgentUsageLayout, { style: boolean; ringStyle: boolean; reset: boolean; tightest: boolean }> = {
+  strip: { style: false, ringStyle: false, reset: false, tightest: false },
+  chips: { style: true, ringStyle: false, reset: false, tightest: false },
+  rings: { style: false, ringStyle: true, reset: false, tightest: false },
+  tiles: { style: false, ringStyle: false, reset: true, tightest: false },
+  lead: { style: false, ringStyle: false, reset: true, tightest: false },
+  ruler: { style: false, ringStyle: false, reset: false, tightest: false },
+  table: { style: true, ringStyle: false, reset: true, tightest: true },
 };
 
 export function formatCredit(value: number): string {

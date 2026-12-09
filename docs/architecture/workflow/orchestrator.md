@@ -1,6 +1,6 @@
 # 常驻调度守护进程（`scripts/orchestrator/`）
 
-按 F72 调研方案（`docs/research/autonomous-dev-pipeline.md`，issue #1624）第四节 4.1 与第五节 P1-1、P1-2 实现的第一版确定性调度控制面。业务需求真相保持在 GitHub Issues 与 `docs/tasks/`，运行状态统一落在本地 SQLite（WAL 模式，使用 Node 22+ 原生 `node:sqlite`，零外部依赖）。
+按 F72 调研方案（`docs/research/agent/autonomous-dev-pipeline.md`，issue #1624）第四节 4.1 与第五节 P1-1、P1-2 实现的第一版确定性调度控制面。业务需求真相保持在 GitHub Issues 与 `docs/tasks/`，运行状态统一落在本地 SQLite（WAL 模式，使用 Node 22+ 原生 `node:sqlite`，零外部依赖）。
 
 ## 模块结构
 

@@ -16,7 +16,7 @@ const HELP = [
   "  --sessions    会话列表（字段见 .claude/skills/fuyu-progress-report/SKILL.md）",
   "  --prs         gh pr list --state merged --json number,title,mergedAt 的输出",
   "  --issues      gh issue list --state closed --json number,title,closedAt 的输出",
-  "  --out         输出文件；默认 ai-guide/progress/<日期-时间>.html",
+  "  --out         输出文件；默认 node_modules/.cache/fuyu-progress/<日期-时间>.html",
   "输出文件的路径打印到标准输出。",
 ].join("\n");
 
@@ -61,7 +61,7 @@ export function loadData(options) {
 export function defaultOut(now = new Date(), root = ROOT) {
   const p = (n) => String(n).padStart(2, "0");
   const name = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}.html`;
-  return path.join(root, "ai-guide", "progress", name);
+  return path.join(root, "node_modules", ".cache", "fuyu-progress", name);
 }
 
 export function main(argv = process.argv.slice(2)) {

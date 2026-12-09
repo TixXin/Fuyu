@@ -1,6 +1,6 @@
 # Microsoft Store 商店版（D116）
 
-浮屿在 Windows 上有两个渠道：官网和 GitHub 的 NSIS 安装包（自带更新），以及 Microsoft Store 的 MSIX 包（商店签名、商店更新）。两者是同一个 `fuyu.exe`，运行时按「是不是从 MSIX 包里启动的」（`Package.Current` 能不能拿到，`system/msix.rs` 的 `is_packaged()`）切换行为，不另出一个构建。做法参考 Snow Shot，调研见 [microsoft-store-msix.md](../research/microsoft-store-msix.md)。
+浮屿在 Windows 上有两个渠道：官网和 GitHub 的 NSIS 安装包（自带更新），以及 Microsoft Store 的 MSIX 包（商店签名、商店更新）。两者是同一个 `fuyu.exe`，运行时按「是不是从 MSIX 包里启动的」（`Package.Current` 能不能拿到，`system/msix.rs` 的 `is_packaged()`）切换行为，不另出一个构建。做法参考 Snow Shot，调研见 [microsoft-store-msix.md](../research/platform/microsoft-store-msix.md)。
 
 ## 商店版和安装版的差别
 

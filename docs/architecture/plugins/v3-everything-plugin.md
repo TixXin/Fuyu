@@ -1,6 +1,6 @@
 # 插件平台第 3 版：万物皆插件（方案）
 
-> 状态：**已实现**（第 0–6 阶段代码全部落地，待真岛验收；进度见 [v3-progress.md](v3-progress.md)）。方向与 16 项决定均已定，宿主为独立 Node 进程（[框架对比](../../research/desktop-frameworks.md) 路线 1b），第 2 版插件宿主与 SDK 已在 E36.6.5–6 下线。改动见最后一节「审查记录」。
+> 状态：**已实现**（第 0–6 阶段代码全部落地，待真岛验收；进度见 [v3-progress.md](v3-progress.md)）。方向与 16 项决定均已定，宿主为独立 Node 进程（[框架对比](../../research/platform/desktop-frameworks.md) 路线 1b），第 2 版插件宿主与 SDK 已在 E36.6.5–6 下线。改动见最后一节「审查记录」。
 
 浮屿变成一棵插件树：内置的每个功能都是插件，每项能力都是一个可以被替换的服务，每块界面都是可以往里加、改、拿掉东西的插槽。第三方插件和内置插件用同一套接口。
 
@@ -42,14 +42,14 @@
 - 想知道安全上靠什么：读「安装、市场和信任」，尤其是其中「每项保护管什么、不管什么」。
 - 插件作者关心的：读「核心概念」「插件包」「开发体验」。
 - 依据都在四份调研里：
-  - [DeepSeek Harness 和 Cordis](../../research/everything-is-a-plugin.md)
-  - [同类插件架构](../../research/plugin-architectures.md)
-  - [同权插件的安全](../../research/plugin-security.md)
-  - [技术可行性](../../research/plugin-host-feasibility.md)
-  - [MyGo 和 Tauri 的对比](../../research/mygo-vs-tauri.md)（结论：第 3 版继续用 Tauri）
-  - [哪些桌面框架能做「万物皆插件」](../../research/desktop-frameworks.md)（结论：不换框架；建议第 0 阶段对照一下「宿主放独立的 Node / Bun 进程」）
-  - [有没有人已经做了这个基座](../../research/tauri-plugin-base-prior-art.md)（结论：没有完整的；内核那一块 `arcships/rutis` 做得很深，建议第 0 阶段评估它）
-  - [内核用 Cordis 还是 rutis](../../research/cordis-vs-rutis.md)（结论：维持用 Cordis；第 3 阶段开始前再看要不要让 rutis 接管「Rust 和宿主之间」那一段）
+  - [DeepSeek Harness 和 Cordis](../../research/plugin/everything-is-a-plugin.md)
+  - [同类插件架构](../../research/plugin/plugin-architectures.md)
+  - [同权插件的安全](../../research/plugin/plugin-security.md)
+  - [技术可行性](../../research/plugin/plugin-host-feasibility.md)
+  - [MyGo 和 Tauri 的对比](../../research/platform/mygo-vs-tauri.md)（结论：第 3 版继续用 Tauri）
+  - [哪些桌面框架能做「万物皆插件」](../../research/platform/desktop-frameworks.md)（结论：不换框架；建议第 0 阶段对照一下「宿主放独立的 Node / Bun 进程」）
+  - [有没有人已经做了这个基座](../../research/plugin/tauri-plugin-base-prior-art.md)（结论：没有完整的；内核那一块 `arcships/rutis` 做得很深，建议第 0 阶段评估它）
+  - [内核用 Cordis 还是 rutis](../../research/plugin/cordis-vs-rutis.md)（结论：维持用 Cordis；第 3 阶段开始前再看要不要让 rutis 接管「Rust 和宿主之间」那一段）
 
 ## 名词
 
@@ -83,9 +83,9 @@
 | 10 | **市场构建**：市场 CI 从作者提交的那个提交号的源码构建，用户装的是市场构建的包；作者签的是提交号 | 用户定。审过的源码和装上的包天然是同一份；跨系统的构建做不到逐字节相同，比对会误报 |
 | 11 | **先做第 0 阶段**（一周的可行性验证）再做内核 | 用户定。整套方案还没有一行代码跑过，关键假设都是从文档和源码推出来的 |
 | 12 | 宿主**默认用 Node**；第 0 阶段把 Node 和 Bun 都测一遍，Bun 只要小改就能跑而且内存明显更低的话再换。**第 0 阶段测完，定用 Node**：Bun 跑不了 Cordis 的热重载，装在别处的插件拿不到同一份内核 | 用户定。Cordis 的加载器依赖 Node 的内部接口（读源码推断，没实测），DeepSeek Harness 用的也是 Node |
-| 13 | 内核不依赖 rutis，但**把它想清楚了的设计搬过来**（见「从 rutis 借鉴的」） | 用户定。它的风险（太新、接口在变）不用我们承担，它在跨进程规则和质量保证上的做法直接受益。对比见 [cordis-vs-rutis.md](../../research/cordis-vs-rutis.md) |
+| 13 | 内核不依赖 rutis，但**把它想清楚了的设计搬过来**（见「从 rutis 借鉴的」） | 用户定。它的风险（太新、接口在变）不用我们承担，它在跨进程规则和质量保证上的做法直接受益。对比见 [cordis-vs-rutis.md](../../research/plugin/cordis-vs-rutis.md) |
 | 14 | 插件的安装包后缀是 **`.fuyu`**（内容是 zip），双击由浮屿打开安装确认 | 用户定。一眼看得出是浮屿插件，不用自己找安装入口；VS Code 的 `.vsix` 也是换了后缀的 zip |
-| 15 | **基座做成独立的开源项目**，给别的 Tauri 应用也能用。从第一天起就写成不依赖浮屿业务的独立包，**先在浮屿里做出来，跑过内核和两三个内置功能之后再公开发布** | 用户定。GitHub 上没有人完整做过（[调研](../../research/tauri-plugin-base-prior-art.md)）；先发框架再找用法容易设计错，接口变得太快别人会放弃（deepseek-harness-hub 就是因此归档的） |
+| 15 | **基座做成独立的开源项目**，给别的 Tauri 应用也能用。从第一天起就写成不依赖浮屿业务的独立包，**先在浮屿里做出来，跑过内核和两三个内置功能之后再公开发布** | 用户定。GitHub 上没有人完整做过（[调研](../../research/plugin/tauri-plugin-base-prior-art.md)）；先发框架再找用法容易设计错，接口变得太快别人会放弃（deepseek-harness-hub 就是因此归档的） |
 | 16 | **安装包不带 Node**。首次启动时先看用户电脑上有没有装 Node、能不能用，能用就用它；没有或不能用，才下载一份 | 用户定（2026-11-14）。第 0 阶段实测：带上 Node 后 Mac 的 dmg 从 13 MB 变成约 57 MB，每次更新多下约 42 MB。不带的话安装包和更新包都不变。用本机 Homebrew 装的 Node 和下载的官方 Node 各跑过一遍全部测试，都通过 |
 
 ## 实现时再定的细则
@@ -185,7 +185,7 @@ flowchart LR
 | **调试** | 开发模式下带 `--inspect` 启动，可以用 Chrome 的开发者工具连上宿主，看断点、CPU 和堆 |
 | **不做的** | 不在用户电脑上跑 `npm install`；插件的依赖在打包时打进它自己的文件里。插件包里暂不支持 Node 的原生扩展（`.node`），理由和「暂不支持带可执行程序」一样：没法从源码审核 |
 
-第 0 阶段的实测（[报告](../../investigations/v3-feasibility.md)）：宿主进程约 22 MB（macOS 的 `phys_footprint`）/ 27 MB（Windows 的私有内存）；从 Rust 拉起到能连约 50–110 ms，但一个新下载的 Node 第一次运行要 1.4 秒（Windows）到 25 秒（macOS），所以**岛屿不等宿主就绪**；所有窗口隐藏时宿主的定时器正常，Windows 上计时粒度约 15.6 ms，插件不能指望 100 ms 以下的定时精确。睡眠唤醒没测。
+第 0 阶段的实测（[报告](../../investigations/plugins/v3-feasibility.md)）：宿主进程约 22 MB（macOS 的 `phys_footprint`）/ 27 MB（Windows 的私有内存）；从 Rust 拉起到能连约 50–110 ms，但一个新下载的 Node 第一次运行要 1.4 秒（Windows）到 25 秒（macOS），所以**岛屿不等宿主就绪**；所有窗口隐藏时宿主的定时器正常，Windows 上计时粒度约 15.6 ms，插件不能指望 100 ms 以下的定时精确。睡眠唤醒没测。
 
 ## 宿主和窗口怎么通信
 
@@ -291,7 +291,7 @@ Cordis 没有「用到时才加载」：挂上去的插件依赖一就绪就运�
 
 ## 内存
 
-浮屿收起闲置时私有内存约 330 MB，Rust 主进程只占 16 MB，其余都在 WebView2（[idle-usage.md](../../investigations/idle-usage.md)）。
+浮屿收起闲置时私有内存约 330 MB，Rust 主进程只占 16 MB，其余都在 WebView2（[idle-usage.md](../../investigations/performance/idle-usage.md)）。
 
 | 变化 | 影响 | 依据 |
 |---|---|---|
@@ -333,7 +333,7 @@ Cordis 没有「用到时才加载」：挂上去的插件依赖一就绪就运�
 
 ## 插件包
 
-全新格式，不认第 2 版的 `fuyu-plugin.json`。清单就是 `package.json`，浮屿的字段放在 `fuyu` 下。下面是**全部字段**（对照 VS Code、Obsidian、Raycast、Koishi、DeepSeek Harness、Joplin、Grafana、JupyterLab、Zed 的清单逐项核对过，对照表见[同类插件架构](../../research/plugin-architectures.md)）：
+全新格式，不认第 2 版的 `fuyu-plugin.json`。清单就是 `package.json`，浮屿的字段放在 `fuyu` 下。下面是**全部字段**（对照 VS Code、Obsidian、Raycast、Koishi、DeepSeek Harness、Joplin、Grafana、JupyterLab、Zed 的清单逐项核对过，对照表见[同类插件架构](../../research/plugin/plugin-architectures.md)）：
 
 ```json
 {
@@ -695,8 +695,8 @@ SES、ShadowRealm（还在提案阶段）、把插件放进 WASM 里的 QuickJS 
 | 清单加了 `engines.fuyu`、`network`、`preview`；插槽名带版本；声明和代码在打包、审核、加载三处核对 | 对照九个系统的清单；Koishi 的声明没人核对，会和代码对不上 |
 | 「还要你定的」五件事都定了（用户 2026-11-14，都按建议），并入「已经定下的」第 8–12 条；原来那一节改成「实现时再定的细则」 | 用户定 |
 | 决定 14：安装包后缀定为 `.fuyu`（内容是 zip），新增「三种装法」和「不走市场的安装」。决定 15：基座做成独立的开源项目，先在浮屿里做出来再公开，新增「基座做成开源项目」一节 | 用户 2026-11-14 定 |
-| 新增「从 rutis 借鉴的」和决定 13：内核用 Cordis、不依赖 rutis，但照它的做法做「标记即服务」、诊断、边界规则、保证清单、故障注入；第 0、1、3 阶段的内容和验收跟着补 | 调研发现 rutis 在「Rust 和 JS 插件之间」和质量保证上做得好，但太新、窗口那一半帮不上（[cordis-vs-rutis.md](../../research/cordis-vs-rutis.md)）；用户 2026-11-14 定 |
+| 新增「从 rutis 借鉴的」和决定 13：内核用 Cordis、不依赖 rutis，但照它的做法做「标记即服务」、诊断、边界规则、保证清单、故障注入；第 0、1、3 阶段的内容和验收跟着补 | 调研发现 rutis 在「Rust 和 JS 插件之间」和质量保证上做得好，但太新、窗口那一半帮不上（[cordis-vs-rutis.md](../../research/plugin/cordis-vs-rutis.md)）；用户 2026-11-14 定 |
 | **宿主从隐藏的 WebView 改成独立的 Node 进程**（用户 2026-11-14 定）：重写「架构」「宿主进程」「宿主和窗口怎么通信」「插件代码怎么加载」「内存」；窗口和宿主改用本机 WebSocket；Rust 能力多一个给宿主的入口；清单加自动生成的 `nodeApis`；第 0、1 阶段的内容跟着改 | 框架调研发现 Cordis 的加载器依赖 Node、隐藏 WebView 会被降速，DeepSeek Harness 桌面版用的就是 Node 子进程 |
-| **决定 16：安装包不带 Node**，首次启动时先用用户电脑上的，没有或不能用才下载（用户 2026-11-14 定）。「宿主进程」的「用什么」「Mac 上的签名」「启动参数」、「内存」、第 1 阶段的内容、「风险」跟着改 | 第 0 阶段实测带上 Node 后安装包从 13 MB 变成约 57 MB。报告里其余对方案的影响（见[报告](../../investigations/v3-feasibility.md)「对方案的影响」）第 1 阶段开头并入 |
-| 第 0 阶段报告「对方案的影响」并入（2026-11-15 第 1 阶段开工时）：「宿主进程」的启动、卡死、启动参数，「宿主和窗口怎么通信」的后备和来源核对，「插件代码怎么加载」的找内核、先查文件、相对路径，「启动和性能」的岛屿不等宿主，「开发体验」的热重载就绪，「从 rutis 借鉴的」的标记和边界规则 | [报告](../../investigations/v3-feasibility.md)两个系统的实测 |
+| **决定 16：安装包不带 Node**，首次启动时先用用户电脑上的，没有或不能用才下载（用户 2026-11-14 定）。「宿主进程」的「用什么」「Mac 上的签名」「启动参数」、「内存」、第 1 阶段的内容、「风险」跟着改 | 第 0 阶段实测带上 Node 后安装包从 13 MB 变成约 57 MB。报告里其余对方案的影响（见[报告](../../investigations/plugins/v3-feasibility.md)「对方案的影响」）第 1 阶段开头并入 |
+| 第 0 阶段报告「对方案的影响」并入（2026-11-15 第 1 阶段开工时）：「宿主进程」的启动、卡死、启动参数，「宿主和窗口怎么通信」的后备和来源核对，「插件代码怎么加载」的找内核、先查文件、相对路径，「启动和性能」的岛屿不等宿主，「开发体验」的热重载就绪，「从 rutis 借鉴的」的标记和边界规则 | [报告](../../investigations/plugins/v3-feasibility.md)两个系统的实测 |
 | 加了目录、「怎么读这份文档」「名词」；分阶段加了第 0 阶段，第 1、5 阶段扩充，总工期从 4–5 个月调成 4.5–5.5 个月 | 用户要求；新增的工作 |

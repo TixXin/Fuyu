@@ -1,6 +1,6 @@
 .agent-sessions__list--projects {
   gap: 0;
-  padding: 0 6px;
+  padding: 0 6px 10px;
 }
 
 .agent-projects__head {
@@ -65,7 +65,7 @@
 .agent-projects__row {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto auto;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   padding: 8px 10px;
   border-radius: 0;
@@ -75,27 +75,89 @@
   border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
 }
 
+.agent-projects__item--last:has(> .agent-subagents, > .agent-git) .agent-projects__row--last {
+  border-radius: 0;
+}
+
 .agent-projects__mid {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: 3px;
+}
+
+.agent-projects__mid > .agent-v__title {
+  line-height: 20px;
+}
+
+.agent-projects__sub {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-projects__status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
   gap: 2px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .agent-projects__col3 {
+  min-width: 0;
+  min-height: 20px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
 }
 
+.agent-projects__col3 .agent-v__model {
+  flex: 0 1 auto;
+  max-width: 180px;
+}
+
+.agent-projects__row > .agent-session__time {
+  min-height: 20px;
+  align-items: center;
+}
+
 .agent-sessions__list--projects .agent-session__archive {
-  top: 50%;
+  top: 8px;
   right: 10px;
-  transform: translateY(-50%);
 }
 
 .agent-sessions__list--projects .agent-session__more {
-  top: 50%;
+  top: 8px;
   right: 12px;
-  transform: translateY(-50%);
+}
+
+.agent-sessions__list--projects .agent-subagents {
+  margin: 0;
+  padding: 0 10px 6px 40px;
+}
+
+.agent-sessions__list--projects .agent-git {
+  margin: 0;
+  padding: 0 10px 6px 40px;
+}
+
+.agent-sessions__list--projects .agent-subagents + .agent-git {
+  padding-top: 0;
+}
+
+@container agent-panel (max-width: 480px) {
+  .agent-projects__col3:has(.agent-session__host-badge) .agent-session__host {
+    display: none;
+  }
+}
+
+@container agent-panel (max-width: 440px) {
+  .agent-projects__col3 .agent-session__host {
+    display: none;
+  }
 }

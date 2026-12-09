@@ -2,7 +2,7 @@
 
 这里用代码做浮屿的宣传视频。画面里的岛屿不是录屏，也不是画出来的：它就是 `src/` 里真的前端，在浏览器里跑，Tauri 那一侧换成了一个假的后端。视频脚本按时间往假后端里放数据、发事件、点真的按钮，无界面浏览器一帧一帧截下来，ffmpeg 压成 MP4。
 
-为什么这样做、对比过哪些工具，见 [docs/research/ai-promo-videos.md](../docs/research/ai-promo-videos.md)。
+为什么这样做、对比过哪些工具，见 [docs/research/product/ai-promo-videos.md](../docs/research/product/ai-promo-videos.md)。
 
 做一条新视频的顺序、核对方法和踩过的坑整理成了 skill：[.claude/skills/fuyu-video/SKILL.md](../.claude/skills/fuyu-video/SKILL.md)（旁白、配乐、拼静帧的脚本在它的 `scripts/` 里）。
 
@@ -45,12 +45,12 @@ winget install Gyan.FFmpeg
 
 ## README 里的动图和截图
 
-仓库首页 README 的动图和截图都从 `001-one-island` 出，放在 `docs/assets/readme/`，中英各一份，文件名以 `-zh` / `-en` 结尾。README 里链接的完整视频是 `docs/assets/promo-001-one-island.mp4`（中文）和 `docs/assets/promo-001-one-island-en.mp4`（英文）。这条视频或岛屿的界面改了之后，在 `video/` 里重出一遍（下面是中文版，英文版把 `zh` 换成 `en`，成片的文件名加 `-en`）：
+仓库首页 README 的动图和截图都从 `001-one-island` 出，放在 `docs/assets/readme/`，中英各一份，文件名以 `-zh` / `-en` 结尾。README 里链接的完整视频是 Release `media-assets` 里的 `promo-001-one-island.mp4`（中文）和 `promo-001-one-island-en.mp4`（英文），不进仓库，更新用 `gh release upload media-assets <文件>#<名字> --clobber`。这条视频或岛屿的界面改了之后，在 `video/` 里重出一遍（下面是中文版，英文版把 `zh` 换成 `en`，成片的文件名加 `-en`）：
 
 ```powershell
 pnpm render --v 001-one-island --lang zh
 pnpm still '18' --lang zh
-Copy-Item out\001-one-island\001-one-island-zh.mp4 ..\docs\assets\promo-001-one-island.mp4
+gh release upload media-assets out\001-one-island\001-one-island-zh.mp4#promo-001-one-island.mp4 --clobber
 ffmpeg -y -t 43.15 -i out\001-one-island\001-one-island-zh.mp4 -filter_complex "fps=12.5,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" -loop 0 ..\docs\assets\readme\tour-zh.gif
 ffmpeg -y -ss 9.3 -t 3.7 -i out\001-one-island\001-one-island-zh.mp4 -vf "fps=12.5,scale=1280:-1:flags=lanczos" -c:v libwebp_anim -q:v 75 -loop 0 ..\docs\assets\readme\todo-zh.webp
 ffmpeg -y -i out\001-one-island\still-zh-018.00.png -vf "crop=1920:240:0:0,scale=1600:-1:flags=lanczos" -c:v libwebp -q:v 90 ..\docs\assets\readme\collapsed-zh.webp

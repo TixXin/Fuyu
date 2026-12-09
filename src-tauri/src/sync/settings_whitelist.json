@@ -65,6 +65,7 @@
         "agentUsageReset": "sync",
         "agentUsageStyle": "sync",
         "agentUsageLayout": "sync",
+        "agentUsageRingStyle": "sync",
         "agentCostBudgetDaily": "sync",
         "agentCostBudgetWeekly": "sync",
         "agentEmptyStyle": "sync",

@@ -59,9 +59,9 @@
   </p>
 
   <p>
-    <a href="../assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Обзор Fuyu: окна, разбросанные по рабочему столу, собираются в остров у верхнего края экрана; он по очереди раскрывает задачи, музыку с текстом песни, новые сообщения, буфер обмена, перевод и запрос на одобрение от ИИ-агента, а в конце сам сворачивается" width="800" height="450"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Обзор Fuyu: окна, разбросанные по рабочему столу, собираются в остров у верхнего края экрана; он по очереди раскрывает задачи, музыку с текстом песни, новые сообщения, буфер обмена, перевод и запрос на одобрение от ИИ-агента, а в конце сам сворачивается" width="800" height="450"></a>
     <br>
-    <sub>Весь обзор за 43 секунды. Остров на видео — настоящий фронтенд, а не запись экрана (<a href="../../video/README.md">как это сделано</a>, на китайском) · <a href="../assets/promo-001-one-island-en.mp4">Смотреть полное видео со звуком</a> · <a href="../assets/promo-004-one-day-en.mp4">Один день с Fuyu (46 секунд, с озвучкой)</a> · <a href="../assets/promo-005-at-work-en.mp4">Разработка Fuyu с помощью Fuyu (2 минуты, с озвучкой)</a></sub>
+    <sub>Весь обзор за 43 секунды. Остров на видео — настоящий фронтенд, а не запись экрана (<a href="../../video/README.md">как это сделано</a>, на китайском) · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4">Смотреть полное видео со звуком</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day-en.mp4">Один день с Fuyu (46 секунд, с озвучкой)</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work-en.mp4">Разработка Fuyu с помощью Fuyu (2 минуты, с озвучкой)</a></sub>
   </p>
 </div>
 
@@ -152,7 +152,7 @@ Fuyu (浮屿, «плавучий островок») — лёгкий плава
 | Память | Около **16 МБ** на сам Fuyu |
 | Страница «Агенты», обновляющая список сессий каждую секунду | **0,1%** одного ядра |
 
-Как проводились замеры и полные данные: [idle-usage.md](../investigations/idle-usage.md) (на китайском).
+Как проводились замеры и полные данные: [idle-usage.md](../investigations/performance/idle-usage.md) (на китайском).
 
 ## Начало работы
 

@@ -2,7 +2,7 @@
 
 > 历史归档：本稿为已下线的第 2 版插件独立窗口设计。现行第 3 版独立窗口实现在 `src-tauri/src/plugin_kernel/plugin_windows.rs`，公开服务 `plugin-windows/v1` 与插槽 `plugin-window.view/v1` 见 [services-and-slots.md](../../plugins/services-and-slots.md)。
 >
-> 原状态：**用户已定方向**（2026-11-13，决定见第 11 节）。任务 E31（issue 201）；后续任务 E32（原型）、E33（岛上的简版启动台）、E34（窗口接口）。外部产品的做法见 [docs/research/plugin-windows.md](../../research/plugin-windows.md)。原型已做（2026-11-14，E32）：通过，有三处按实测修正，见第 9 节。
+> 原状态：**用户已定方向**（2026-11-13，决定见第 11 节）。任务 E31（issue 201）；后续任务 E32（原型）、E33（岛上的简版启动台）、E34（窗口接口）。外部产品的做法见 [docs/research/plugin/plugin-windows.md](../../research/plugin/plugin-windows.md)。原型已做（2026-11-14，E32）：通过，有三处按实测修正，见第 9 节。
 >
 > 第 1、2 期已实现（2026-11-14，E34），在实验通道里；和本稿不一样的地方见第 12 节。
 
@@ -23,7 +23,7 @@
 | 做法 | 说明 | 结论 |
 |---|---|---|
 | 插件进程直接调系统接口建窗口 | `.exe` 插件今天就能这样做，岛屿不参与 | 不算支持：PowerShell 和 Node 插件做不了，窗口不跟随主题，页面没有隔离 |
-| 岛屿用 Tauri 窗口建 | 和设置窗口一样 | 不行。Tauri 建的页面都带命令通道，本应用没有应用级权限清单，本地来源的页面能调用全部命令（[p8-webview-validation.md](/docs/investigations/p8-webview-validation.md) 第 2 节） |
+| 岛屿用 Tauri 窗口建 | 和设置窗口一样 | 不行。Tauri 建的页面都带命令通道，本应用没有应用级权限清单，本地来源的页面能调用全部命令（[p8-webview-validation.md](/docs/investigations/plugins/p8-webview-validation.md) 第 2 节） |
 | 岛屿建并管理，插件只在清单里声明 | 本稿第一版的推荐 | 用户 2026-11-13 否决：插件要能自己建窗口和管理 |
 | **插件通过接口建和管理，岛屿的原生层执行** | 一个不经过 Tauri 的 Win32 顶层窗口，里面是现有的 `win32::webview_page`；建几个、放哪里、什么时候开关都由插件说了算 | **采用** |
 
@@ -166,7 +166,7 @@
 
 ## 9. 原型的结果（2026-11-14，任务 E32）
 
-**结论：通过，E34 可以开始。** 做法、每一项的原始结果和脚本要点见 [e32-plugin-window-prototype.md](/docs/investigations/e32-plugin-window-prototype.md)。
+**结论：通过，E34 可以开始。** 做法、每一项的原始结果和脚本要点见 [e32-plugin-window-prototype.md](/docs/investigations/plugins/e32-plugin-window-prototype.md)。
 
 原型在仓库外的副本里做，没有进产品代码：隔离的应用标识下的 release 程序，建不经过 Tauri 的 `WS_POPUP` 顶层窗口，里面是原样的 `win32::webview_page`，环境从岛屿的 webview 拿。
 

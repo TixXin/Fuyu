@@ -13,25 +13,27 @@ export function CapabilitiesBento({ lang }: CapabilitiesBentoProps) {
       <div className="container">
         <div className="perf-hero-split">
           <div className="perf-stat-anchor">
-            <span className="chapter-eyebrow">{zh ? "Rust & Tauri 2 原生底座" : "Rust & Tauri 2 Native"}</span>
+            <span className="chapter-eyebrow">
+              {zh ? "轻，而且只属于你 · Rust & Tauri 2" : "Light & Truly Yours · Rust & Tauri 2"}
+            </span>
             <div className="perf-giant-num mono">
               16<span>MB</span>
             </div>
             <p className="perf-giant-sub">
               {zh
-                ? "收起闲置时，浮屿本体内存仅约 16 MB；AI Agent 列表每秒刷新仅占单核 0.1%。"
-                : "Around 16 MB idle memory at rest, with 0.1% single-core CPU for live agent updates."}
+                ? "收起闲置时本体内存仅约 16 MB——大约是一台 16 GB 电脑内存的千分之一；0 个账号、不用注册，数据默认留在你自己的电脑里。"
+                : "About 16 MB idle footprint — roughly 1/1024th of a 16 GB machine. Zero accounts required; your todos, notes, and clipboard stay on your device."}
             </p>
           </div>
 
           <div className="perf-bars-panel">
             <div className="perf-bar-item">
               <div className="perf-bar-head">
-                <strong>{zh ? "浮屿 Fuyu（Tauri 2 + Rust）" : "Fuyu (Tauri 2 + Rust)"}</strong>
+                <strong>{zh ? "浮屿 Fuyu（Tauri 2 + Rust · 16 GB 内存的 1/1024）" : "Fuyu (Tauri 2 + Rust · 1/1024 of 16 GB)"}</strong>
                 <span className="mono">16 MB</span>
               </div>
               <div className="perf-track">
-                <i className="perf-fill-fuyu" style={{ width: "8%" }} />
+                <i className="perf-fill-fuyu" style={{ width: "6%" }} />
               </div>
             </div>
 
@@ -45,18 +47,22 @@ export function CapabilitiesBento({ lang }: CapabilitiesBentoProps) {
               </div>
             </div>
 
-            <div className="perf-mini-facts">
+            <div className="perf-mini-facts perf-facts-4">
               <div>
-                <strong className="mono">0.1%</strong>
-                <span>{zh ? "Agent 每秒刷新占核" : "Agent poll CPU"}</span>
+                <strong className="mono">0</strong>
+                <span>{zh ? "账号注册，装上即用" : "Accounts required"}</span>
               </div>
               <div>
                 <strong className="mono">100%</strong>
                 <span>{zh ? "默认本机存储" : "Local-first data"}</span>
               </div>
               <div>
-                <strong className="mono">DPI</strong>
-                <span>{zh ? "像素水母整像素对齐" : "Pixel-perfect DPI"}</span>
+                <strong className="mono">0.1%</strong>
+                <span>{zh ? "Agent 每秒刷新占核" : "Agent poll CPU"}</span>
+              </div>
+              <div>
+                <strong className="mono">1/1024</strong>
+                <span>{zh ? "16 GB 内存占比" : "Of 16 GB RAM"}</span>
               </div>
             </div>
           </div>

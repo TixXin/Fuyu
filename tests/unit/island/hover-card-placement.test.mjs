@@ -28,3 +28,18 @@ test("cardTop places card below when space permits and flips above near bottom l
   assert.equal(cardTop(200, 222, 70, 240), 200 - CARD_OFFSET - 70);
   assert.equal(cardTop(30, 52, 70, 80), 52 + CARD_OFFSET);
 });
+
+test("cardTop clamps strictly inside minTop and bottomLimit when confined to an expanded island", () => {
+  assert.equal(cardTop(60, 96, 80, 352, 8), 96 + CARD_OFFSET);
+  assert.equal(cardTop(290, 326, 80, 352, 8), 290 - CARD_OFFSET - 80);
+  const tallTop = cardTop(120, 156, 160, 252, 8);
+  assert.ok(tallTop >= 8 && tallTop + 160 <= 252);
+});
+
+test("cardLeft respects horizontal island bounds when provided", () => {
+  const bounds = { left: 40, right: 560 };
+  const rightClamped = cardLeft(540, 220, 600, 500, bounds);
+  assert.ok(rightClamped >= 48 && rightClamped + 220 <= 552);
+  const leftClamped = cardLeft(50, 220, 600, 60, bounds);
+  assert.ok(leftClamped >= 48 && leftClamped + 220 <= 552);
+});

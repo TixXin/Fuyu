@@ -1,3 +1,8 @@
+---
+status: active
+last_reviewed: 2026-12-08
+---
+
 # macOS 适配计划
 
 目标：让浮屿在 macOS 上可用，既供用户自己日常使用，也正式对外发布（用户 2026-11-13 定）。Windows 版的行为在整个过程中不变。
@@ -8,10 +13,10 @@
 
 调研（2026-11-13）：
 
-- [macOS 上各功能的系统 API 与权限](../research/macos-platform-apis.md)
-- [用 Tauri 2 在 macOS 上做悬浮岛窗口](../research/macos-tauri-window.md)
-- [macOS 版的打包、签名、分发与更新](../research/macos-distribution.md)
-- [macOS 刘海岛 / 灵动岛类应用调研](../research/macos-notch-apps.md)
+- [macOS 上各功能的系统 API 与权限](../research/macos/macos-platform-apis.md)
+- [用 Tauri 2 在 macOS 上做悬浮岛窗口](../research/macos/macos-tauri-window.md)
+- [macOS 版的打包、签名、分发与更新](../research/macos/macos-distribution.md)
+- [macOS 刘海岛 / 灵动岛类应用调研](../research/macos/macos-notch-apps.md)
 
 要点：
 
@@ -76,14 +81,14 @@
 ## 第 2 步：和系统深度绑定的功能
 
 - [ ] **G1.9 媒体控制、歌词与亮度（私有 API，按 M7）。** 媒体读取用 mediaremote-adapter 的思路，失败时对 Apple Music / Spotify 用 AppleScript 兜底；亮度参考 MonitorControl。设置里显示当前来源和失效提示。每个 macOS 大版本发布后复测。
-- [x] **G1.10 QQ / 微信提醒的技术验证（按 M8）。**（2026-11-13 已做：验证见 [macos-messengers.md](../investigations/macos-messengers.md)，并按结论做了只显示未读数的 Mac 版） 先验证读 Dock 角标未读数；微信会话列表（AX）和 NTQQ 的 `AXManualAccessibility` 只做验证、写进 `docs/investigations/`，结论出来后再决定对外承诺什么。
-- [ ] **G1.15 插件自定义网页界面（待研究）。** Windows 用独立的 WebView2 页面，Mac 上暂不支持；Tauri 子 webview 有安全问题，要么自己用 WKWebView 做，见任务 G1.15。
+- [x] **G1.10 QQ / 微信提醒的技术验证（按 M8）。**（2026-11-13 已做：验证见 [macos-messengers.md](../investigations/macos/macos-messengers.md)，并按结论做了只显示未读数的 Mac 版） 先验证读 Dock 角标未读数；微信会话列表（AX）和 NTQQ 的 `AXManualAccessibility` 只做验证、写进 `docs/investigations/`，结论出来后再决定对外承诺什么。
+- [x] ~~**G1.15 插件自定义网页界面（不做）。**~~ 2026-11-14 用户定改做第 3 版插件平台（E36），插件界面改走 React 插槽、不再需要自定义网页视图，任务已标不做并归档于 [G1.15](/docs/tasks/0-archive/G/G1.15.md)。
 - [ ] **G1.11 刘海形态（可选，按 M4）。** 读 `safeAreaInsets` 和 `auxiliaryTop*Area` 得到刘海几何；折叠态和刘海融为一体；无刘海屏回退到顶部正中。
 
 ## 第 3 步：签名与发布
 
-- [ ] **G1.12 用户准备账号和证书（只有用户本人能做，M1）。** 个人开发者账号、Developer ID Application 证书（导出 `.p12`）、App Store Connect API key（`.p8`）；放进仓库 Secrets。步骤见 [macos-distribution.md](../research/macos-distribution.md)「用户本人必须做的事」。
-- [ ] **G1.13 Mac 版发布流程。** `tauri.conf.json` 加 `bundle.macOS`（最低版本 15.0（M2）、entitlements、Info.plist 用途说明的中英文）；新增 macOS 发布工作流（M11），出 dmg 和 `.app.tar.gz` + `.sig`，签名、公证、staple；`make-latest-json.mjs` 写 `darwin-aarch64`（只发 Apple Silicon，M3；和 Windows 同时发版，M12）；冒烟测试加 macOS（`spctl`、`stapler validate`、能启动）；发布后核对两个通道都有 darwin 条目；自建 Homebrew tap。改动清单见 [macos-distribution.md](../research/macos-distribution.md)「对现有发布流程的改动清单」。
+- [ ] **G1.12 用户准备账号和证书（只有用户本人能做，M1）。** 个人开发者账号、Developer ID Application 证书（导出 `.p12`）、App Store Connect API key（`.p8`）；放进仓库 Secrets。步骤见 [macos-distribution.md](../research/macos/macos-distribution.md)「用户本人必须做的事」。
+- [ ] **G1.13 Mac 版发布流程。** `tauri.conf.json` 加 `bundle.macOS`（最低版本 15.0（M2）、entitlements、Info.plist 用途说明的中英文）；新增 macOS 发布工作流（M11），出 dmg 和 `.app.tar.gz` + `.sig`，签名、公证、staple；`make-latest-json.mjs` 写 `darwin-aarch64`（只发 Apple Silicon，M3；和 Windows 同时发版，M12）；冒烟测试加 macOS（`spctl`、`stapler validate`、能启动）；发布后核对两个通道都有 darwin 条目；自建 Homebrew tap。改动清单见 [macos-distribution.md](../research/macos/macos-distribution.md)「对现有发布流程的改动清单」。
 - [ ] **G1.14 对外文档。** README 中英文的系统要求和 Mac 安装方法、`docs/features/updater.md` 的 macOS 部分、插件文档里的平台说明、官网下载页。
 
 ## 第 0 步的迁移表
@@ -146,19 +151,21 @@ Mac 上跳过的测试（依赖 Windows 路径、程序或 API，标了 `#[cfg(w
 
 ## 待人工验收
 
+> 2026-12-08：本节与全部跨任务 Mac 真机待测项已汇总到 [real-device-checklist-mac.md](../investigations/testing/real-device-checklist-mac.md)（按功能模块分组，真机测试时直接照那份勾选即可）。
+
 只有在真机上操作才能确认的项目，按任务分组。做到对应子任务时在这里补充；验收时逐条勾选，一组全过后在任务里写结果并 `pnpm tasks done`，有问题的开新任务或 issue。标「外接屏」的要接一块外接显示器，最好和内屏缩放不同。G1.3、G1.6、G1.7、G1.8、G1.9、G1.11 的代码 2026-11-13 已做完，状态是「待用户确认」，等的就是这里。
 
 ### G1.3 悬浮岛窗口
 
-- [ ] 点岛不抢前台焦点，岛不出现在 ⌘Tab 里
+- [x] 点岛不抢前台焦点，岛不出现在 ⌘Tab 里（2026-12-07 mac-agy-2，`v0.3.16-beta.10` 验证通过：`activationPolicy = accessory`，点岛前后 `frontmostApplication` 保持 Finder）
 - [ ] 全屏应用、多桌面、Mission Control 下岛的表现，两种全屏设置（照常显示 / 隐藏）都对
 - [ ] 新手引导：遮罩盖到岛所在的位置、卡片能点、其他应用被隐藏，关掉引导后全部显示回来
-- [ ] 外接屏：Retina 内屏 + 1x 外接屏，岛在两块屏上都停在顶部正中，拖到另一块屏后贴顶和点穿都正确
-- [ ] 打成 dmg 安装后透明窗口不变白（tauri#13415）
+- [ ] 外接屏：Retina 内屏 + 1x 外接屏，岛在两块屏上都停在顶部正中，拖到另一块屏后贴顶和点穿都正确（2026-12-07 `v0.3.16-beta.10` 已在合盖双外接屏上验证压菜单栏/菜单栏下/药丸定位精确，待开盖测 Retina 2x + 1x 混缩放）
+- [x] 打成 dmg 安装后透明窗口不变白（tauri#13415）（2026-12-07 mac-agy-2，`v0.3.16-beta.10` 实测展开窗口边缘透明 `rgba(0,0,0,0)`）
 
 拖动和多屏跟随拆在 G1.23、G1.24 里，已完成，验收一起做：
 
-- [ ] 拖动与贴顶（G1.23）：Retina 屏上拖岛 5 秒中途不跳；「压在菜单栏上」时拖回顶部正中回到默认位置（有刘海时回刘海），重启后仍是默认位置；偏离正中 40pt 以上时贴屏幕最上沿、位置记住；离菜单栏下沿 20pt 以外松手不吸；「放在菜单栏下面」时贴菜单栏下沿；两种设置下顶边提示线 = 松手后吸到的位置。问题和清单见 [macos-island-docking.md](../investigations/macos-island-docking.md)
+- [ ] 拖动与贴顶（G1.23）：Retina 屏上拖岛 5 秒中途不跳；「压在菜单栏上」时拖回顶部正中回到默认位置（有刘海时回刘海），重启后仍是默认位置；偏离正中 40pt 以上时贴屏幕最上沿、位置记住；离菜单栏下沿 20pt 以外松手不吸；「放在菜单栏下面」时贴菜单栏下沿；两种设置下顶边提示线 = 松手后吸到的位置。问题和清单见 [macos-island-docking.md](../investigations/macos/macos-island-docking.md)
 - [ ] 外接屏（G1.23）：副屏顶部正中松手只记住位置、不回主屏
 - [ ] 老设置迁移（G1.29，#615）：用 C65 之前的设置（没有「形态」）启动，有刘海的屏上岛是刘海形态，设置 → 外观 → 形态显示「刘海」；没有刘海的 Mac（或只用外接屏当主屏）上是「贴顶」
 - [ ] 三种形态（G1.29）：刘海——拖走后偏离正中松在顶部贴屏幕最上沿、记住位置，拖回正中 ±40pt 回刘海，重启仍是刘海；贴顶（刘海屏）——贴菜单栏下沿，拖到菜单栏里或更高处松手吸回菜单栏下沿；药丸——离菜单栏下沿 10px
@@ -228,9 +235,9 @@ Mac 上跳过的测试（依赖 Windows 路径、程序或 API，标了 `#[cfg(w
 
 ### G1.8 插件宿主
 
-- [ ] 装一个第 3 版插件能跑起来（第 2 版的 Node / PowerShell 插件已删除，原来的 pwsh 提示和 `.exe` 平台标记两项不再验）
-- [ ] 退出浮屿或插件宿主重启后 `ps` 里没有残留的 Node 宿主进程
-- [ ] 第 3 版插件声明的快捷键能触发（原来的锁屏、解锁事件是第 2 版的，已删除）
+- [x] 装一个第 3 版插件能跑起来（第 2 版的 Node / PowerShell 插件已删除，原来的 pwsh 提示和 `.exe` 平台标记两项不再验）（2026-12-07 mac-agy-2，`v0.3.16-beta.10` 独立进程组启动 `@test/g18-hotkey` 6.2 ms 进入 `running`）
+- [x] 退出浮屿或插件宿主重启后 `ps` 里没有残留的 Node 宿主进程（2026-12-07 mac-agy-2，`v0.3.16-beta.10` `SIGTERM` 退出后核查 0 残留）
+- [x] 第 3 版插件声明的快捷键能触发（原来的锁屏、解锁事件是第 2 版的，已删除）（2026-12-07 mac-agy-2，`v0.3.16-beta.10` 实测 `⌃⌥⇧P` 触发命令）
 - [ ] Mac 本机 cc-connect（G1.28，#569）：设置 → AI Agent → 提醒里点「下载 cc-connect」并打开「由岛启动 cc-connect」，关掉开关或退出岛后 `ps` 里无残留 `cc-connect` 进程；设置页与新手引导「推送到手机」里对「本机」做飞书真机扫码建机器人、手机发一句话后发测试消息收到推送
 
 ### G1.9 媒体与亮度
@@ -255,5 +262,5 @@ Mac 上跳过的测试（依赖 Windows 路径、程序或 API，标了 `#[cfg(w
 ## 备注
 
 - **岛的坐标（G1.3）**：Mac 上 tao 的「物理坐标」不是一套全局坐标——显示器位置按该显示器的缩放换算，窗口位置按窗口当前所在屏幕的缩放换算，光标按主屏的缩放换算，缩放不同的两块屏上三者对不上（tauri#7890、tao#816）。所以岛的定位、拖动、贴顶、点穿和新手引导都经 `island/screen.rs` 取坐标：Windows 上原样转发 Tauri 的物理像素；Mac 上各自除以自己的缩放，统一成全局的逻辑点（缩放记为 1），设位置时用 `Position::Logical`，光标直接读 `NSEvent::mouseLocation`。拖动后保存的自定义位置在 Mac 上也是逻辑点。
-- QQ / 微信（G1.10）：只有 Dock 角标的未读数可靠，见 [macos-messengers.md](../investigations/macos-messengers.md)。
+- QQ / 微信（G1.10）：只有 Dock 角标的未读数可靠，见 [macos-messengers.md](../investigations/macos/macos-messengers.md)。
 - 调研里标「未核实」的说法（例如 SMAppService 的最低版本、剪贴板隐私提示在 macOS 27 上的状态、mediaremote-adapter 在 27 上是否可用）在对应子任务开工时先实测，结论记在这里或 `docs/investigations/`。

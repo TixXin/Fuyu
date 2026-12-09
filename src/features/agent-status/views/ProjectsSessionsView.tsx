@@ -116,6 +116,12 @@ export function ProjectsSessionsView({
               </li>,
               ...bucket.items.map((item, idx) => {
                 const isLast = idx === bucket.items.length - 1;
+                const hasActivity = Boolean(
+                  (showActivity && (item.session.currentTool || item.session.lastPrompt))
+                  || item.session.lastMessage
+                  || item.showPhase,
+                );
+                const showSub = Boolean(item.notFound || (item.active && (hasActivity || item.statusParts.length > 0)));
                 const button = (
                   <button
                     type="button"
@@ -126,11 +132,20 @@ export function ProjectsSessionsView({
                     <SessionStatusSlot item={item} />
                     <span className="agent-projects__mid">
                       <span className="agent-v__title">{item.title}</span>
-                      {item.notFound ? (
-                        <span className="agent-session__not-found" role="status">{item.notFound}</span>
-                      ) : item.active ? (
-                        <SessionActivityStrip item={item} showActivity={showActivity} minimal />
-                      ) : null}
+                      {showSub && (
+                        <span className="agent-projects__sub">
+                          {item.notFound ? (
+                            <span className="agent-session__not-found" role="status">{item.notFound}</span>
+                          ) : (
+                            <>
+                              {hasActivity && <SessionActivityStrip item={item} showActivity={showActivity} minimal />}
+                              {item.statusParts.length > 0 && (
+                                <span className="agent-projects__status">{item.statusParts}</span>
+                              )}
+                            </>
+                          )}
+                        </span>
+                      )}
                     </span>
                     <span className="agent-projects__col3">
                       {showModel && item.active && <SessionModelInline item={item} />}

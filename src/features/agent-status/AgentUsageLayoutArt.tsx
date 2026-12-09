@@ -18,6 +18,21 @@ export function AgentUsageLayoutArt({ layout }: { layout: AgentUsageLayout }) {
       </span>
     );
   }
+  if (layout === "rings") {
+    return (
+      <span className="usage-art usage-art--rings">
+        {LEVELS.map((level) => (
+          <svg key={level} className={`usage-art__ring usage-art--${level}`} width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+            <path className="usage-art__ring-track" d="M 2.3 8.1 A 8 8 0 0 1 17.7 8.1" />
+            <path className="usage-art__ring-arc" d="M 2.3 8.1 A 8 8 0 0 1 17.7 8.1" pathLength={100} strokeDasharray="76 105" />
+            <path className="usage-art__ring-track" d="M 2.3 11.9 A 8 8 0 0 0 17.7 11.9" />
+            <path className="usage-art__ring-arc" d="M 2.3 11.9 A 8 8 0 0 0 17.7 11.9" pathLength={100} strokeDasharray="48 105" />
+            <circle className="usage-art__ring-core" cx="10" cy="10" r="3" />
+          </svg>
+        ))}
+      </span>
+    );
+  }
   if (layout === "tiles") {
     return (
       <span className="usage-art usage-art--tiles">

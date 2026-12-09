@@ -1,6 +1,6 @@
 # Skill 与规则第一批：计划
 
-> 2026-11-15，主 agent 整理，用户当天确认按建议执行（见最后一节）。依据是 [project-skills.md](../../research/project-skills.md)（结论第 2–5、7 点）和当天在本机会话记录上补量的几个数。第 5–7 节来自协作者 ShengLin1001 看过调研后提的三条意见。任务：F42–F46、F48、F49。全部做完后这份文件移到 `history/`。
+> 2026-11-15，主 agent 整理，用户当天确认按建议执行（见最后一节）。依据是 [project-skills.md](../../research/agent/project-skills.md)（结论第 2–5、7 点）和当天在本机会话记录上补量的几个数。第 5–7 节来自协作者 ShengLin1001 看过调研后提的三条意见。任务：F42–F46、F48、F49。全部做完后这份文件移到 `history/`。
 
 ## 结论
 
@@ -164,7 +164,7 @@ pnpm mq:commit-part -m "<标题>" [-F <说明文件>]
 - `commit-msg` 拒绝 Claude 署名行，这条要保住：提交前用 `git hook run commit-msg` 把说明过一遍，不另抄一份正则。
 - `pre-commit` 的拒绝提示里加一行指向这个命令；看到有人用自定义的 `GIT_INDEX_FILE` 提交时，打印一句不拦人的提醒。
 
-**测试**（`tests/scripts/mq-commit-part.test.mjs`，照 `mq.test.mjs` 在临时仓库里跑，开头去掉 `GIT_*` 变量并确认 git 指向临时仓库）：
+**测试**（`tests/scripts/mq/mq-commit-part.test.mjs`，照 `mq.test.mjs` 在临时仓库里跑，开头去掉 `GIT_*` 变量并确认 git 指向临时仓库）：
 
 - 一个文件里两个会话各改一处，只带一处：新提交里只有那一处，工作区两处都在，共用索引和新 `HEAD` 一致；
 - 整文件和部分文件混在一个提交里，含新增、删除和改名；
@@ -217,7 +217,7 @@ pnpm mq:commit-part -m "<标题>" [-F <说明文件>]
 - `pnpm mq:wait` 等到合入时，打印这一批里完成的任务还有哪些 issue 开着。这时候等着的会话还活着。
 - `pnpm tasks done` 在任务带 issue 时提醒一句「合入后回复并关闭 #N」。认领时已经有类似的提醒。
 
-**测试**（`tests/scripts/progress.test.mjs`）：汇总逻辑是纯函数，喂假的任务、提交、PR、issue 数据核对输出；已合入和没合入两种；`gh` 失败时的输出。
+**测试**（`tests/scripts/tasks/progress.test.mjs`）：汇总逻辑是纯函数，喂假的任务、提交、PR、issue 数据核对输出；已合入和没合入两种；`gh` 失败时的输出。
 
 **文档**：`docs/tasks/README.md`「先跑这几条」加一行。
 
@@ -286,7 +286,7 @@ pnpm mq:commit-part -m "<标题>" [-F <说明文件>]
 
 - 把 `SKILL.md`、`preview.mjs`、`page.css`、`page.js` 和 `vendor/`（内嵌的 marked 和它的许可证）搬到 `.claude/skills/doc-preview/`，名字不变。
 - `SKILL.md` 里的命令改成从仓库根执行：`node .claude/skills/doc-preview/preview.mjs <文件>`。`description` 按 F48 的写法过一遍。
-- `docs/THIRD_PARTY_NOTICES.md` 给 marked（MIT）加一节；`docs/research/ai-doc-preview.md` 里「全局技能」那句改掉。
+- `docs/THIRD_PARTY_NOTICES.md` 给 marked（MIT）加一节；`docs/research/product/ai-doc-preview.md` 里「全局技能」那句改掉。
 - 在仓库里跑一次，确认渲染和打开都正常。
 
 **用户目录那一份**：同名时个人目录的优先，所以不处理的话这台 Mac 上跑的还是旧的。它在仓库外面，我不会不问就删。建议改名成 `~/.claude/skills/doc-preview.moved` 留几天，确认没问题你再删；你说直接删也行。
@@ -324,13 +324,13 @@ pnpm mq:commit-part -m "<标题>" [-F <说明文件>]
 
 | 任务 | 会话 | `--scope` | 怎样算做完 | 验证 |
 |---|---|---|---|---|
-| F42 | `gate-table` | `scripts/gate/`、`scripts/agent-harness-gate.mjs`、`tests/scripts/gate.test.mjs`、`tests/scripts/agent-harness-gate.test.mjs`、`.claude/settings.json`、`docs/architecture/workflow.md` | 表里三行；原来三条测试原样通过；新测试覆盖「读过」的三种证据、子代理、合并提示、Bash 写入目标；回放结果记进任务；接线后真的会拦 | 单测，`pnpm check`，`pnpm build`，回放，接线后的探针 |
+| F42 | `gate-table` | `scripts/gate/`、`scripts/agent-harness-gate.mjs`、`tests/scripts/mq/gate.test.mjs`、`tests/scripts/agent-harness-gate.test.mjs`、`.claude/settings.json`、`docs/architecture/workflow.md` | 表里三行；原来三条测试原样通过；新测试覆盖「读过」的三种证据、子代理、合并提示、Bash 写入目标；回放结果记进任务；接线后真的会拦 | 单测，`pnpm check`，`pnpm build`，回放，接线后的探针 |
 | F43 | `task-skill` | `.claude/skills/fuyu-task/`、`.claude/skills/fuyu-lead/SKILL.md`、`docs/tasks/README.md` | 草稿过主 agent 这一关；两次试做对照十步没有明显走偏；`fuyu-lead` 的三处改完 | 只改文档，不用构建；对着「Skill 编写规范」逐条看；`pnpm check:tasks` |
-| F44 | `commit-part` | `scripts/mq/commitPart.mjs`、`scripts/mq/hunks.mjs`、`scripts/mq/mq.mjs`、`scripts/mq/checkCommit.mjs`、`tests/scripts/mq-commit-part.test.mjs`、`package.json`、`docs/architecture/workflow.md` | 第 3 节的接口和测试都在；在真实仓库里用它提交一次自己的改动 | 单测，`pnpm check`，`pnpm build` |
-| F45 | `progress` | `scripts/progress/`、`scripts/tasks/taskIssues.mjs`、`scripts/tasks/tasks.mjs`、`scripts/mq/wait.mjs`、`tests/scripts/progress.test.mjs`、`package.json`、`docs/tasks/README.md` | 一条命令打出第 4 节的五段，这台机器上不超过一屏；两处提醒接上 | 单测，`pnpm check`，`pnpm build`，在真实仓库里跑一次并把输出贴进任务 |
+| F44 | `commit-part` | `scripts/mq/commitPart.mjs`、`scripts/mq/hunks.mjs`、`scripts/mq/mq.mjs`、`scripts/mq/checkCommit.mjs`、`tests/scripts/mq/mq-commit-part.test.mjs`、`package.json`、`docs/architecture/workflow.md` | 第 3 节的接口和测试都在；在真实仓库里用它提交一次自己的改动 | 单测，`pnpm check`，`pnpm build` |
+| F45 | `progress` | `scripts/progress/`、`scripts/tasks/taskIssues.mjs`、`scripts/tasks/tasks.mjs`、`scripts/mq/wait.mjs`、`tests/scripts/tasks/progress.test.mjs`、`package.json`、`docs/tasks/README.md` | 一条命令打出第 4 节的五段，这台机器上不超过一屏；两处提醒接上 | 单测，`pnpm check`，`pnpm build`，在真实仓库里跑一次并把输出贴进任务 |
 
 | F48 | `skill-writing` | `.claude/skills/fuyu-skill-writing/` | 第 5 节的要点都在，没有他环境里的东西，末尾注明来源；`task-skill` 带着它写出的 `fuyu-task` 没有明显走偏 | 只改文档，不用构建；自己对着自己的规则逐条看 |
-| F49 | `doc-preview-move` | `.claude/skills/doc-preview/`、`docs/THIRD_PARTY_NOTICES.md`、`docs/research/ai-doc-preview.md` | 仓库里的那份能渲染、能打开；第三方声明补上；用户目录那份按你定的处理 | 在仓库里跑一次 `preview.mjs`；`pnpm check` |
+| F49 | `doc-preview-move` | `.claude/skills/doc-preview/`、`docs/THIRD_PARTY_NOTICES.md`、`docs/research/product/ai-doc-preview.md` | 仓库里的那份能渲染、能打开；第三方声明补上；用户目录那份按你定的处理 | 在仓库里跑一次 `preview.mjs`；`pnpm check` |
 
 F42 的范围因为第 6 节多了命令和工具两种拦法，以及给各个 skill 加的行，`--scope` 不变。
 

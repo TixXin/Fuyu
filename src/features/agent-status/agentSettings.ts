@@ -19,7 +19,8 @@ export type AgentUsageSource = "claudeCode" | "codex" | "antigravity" | "cursor"
 export type AgentUsageItem = AgentUsageSource | "fiveHour" | "sevenDay" | "models";
 export type AgentUsageReset = "tightest" | "each" | "off";
 export type AgentUsageStyle = "number" | "bar" | "ring";
-export type AgentUsageLayout = "strip" | "chips" | "tiles" | "lead" | "ruler" | "table";
+export type AgentUsageLayout = "strip" | "chips" | "rings" | "tiles" | "lead" | "ruler" | "table";
+export type AgentUsageRingStyle = "dualArc" | "multiArc" | "concentric" | "withNumber" | "hoverExpand" | "dockTray";
 export type AgentEmptyStyle = "sleep" | "standby" | "recent" | "quota" | "tide" | "minimal";
 
 export const AGENT_HOST_DISPLAYS: readonly AgentHostDisplay[] = ["both", "icon", "name", "off"];
@@ -41,7 +42,8 @@ export const AGENT_USAGE_COLUMNS = ["fiveHour", "sevenDay", "models"] as const;
 export const AGENT_USAGE_ITEMS: readonly AgentUsageItem[] = [...AGENT_USAGE_SOURCES, ...AGENT_USAGE_COLUMNS];
 export const AGENT_USAGE_RESETS: readonly AgentUsageReset[] = ["tightest", "each", "off"];
 export const AGENT_USAGE_STYLES: readonly AgentUsageStyle[] = ["number", "bar", "ring"];
-export const AGENT_USAGE_LAYOUTS: readonly AgentUsageLayout[] = ["strip", "chips", "tiles", "lead", "ruler", "table"];
+export const AGENT_USAGE_LAYOUTS: readonly AgentUsageLayout[] = ["strip", "chips", "rings", "tiles", "lead", "ruler", "table"];
+export const AGENT_USAGE_RING_STYLES: readonly AgentUsageRingStyle[] = ["dualArc", "multiArc", "concentric", "withNumber", "hoverExpand", "dockTray"];
 export const AGENT_EMPTY_STYLES: readonly AgentEmptyStyle[] = ["sleep", "standby", "recent", "quota", "tide", "minimal"];
 export const AGENT_NOTICE_MESSAGE_LINES = [4, 6, 8, 12, 0] as const;
 export const AGENT_NOTICE_HOVER_LINES = [12, 16, 24, 36, 0] as const;
@@ -82,6 +84,7 @@ export type AgentSettingValues = {
   agentUsageReset: AgentUsageReset;
   agentUsageStyle: AgentUsageStyle;
   agentUsageLayout: AgentUsageLayout;
+  agentUsageRingStyle: AgentUsageRingStyle;
   agentEmptyStyle: AgentEmptyStyle;
   agentExpandChildren: boolean;
   agentAlertCompleted: boolean;
@@ -144,6 +147,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettingValues = {
   agentUsageReset: "tightest",
   agentUsageStyle: "number",
   agentUsageLayout: "chips",
+  agentUsageRingStyle: "hoverExpand",
   agentEmptyStyle: "sleep",
   agentExpandChildren: false,
   agentAlertCompleted: true,
@@ -222,6 +226,7 @@ export function normalizeAgentSettings(settings: LegacyIslandSettings | null | u
     agentUsageReset: oneOf(AGENT_USAGE_RESETS, settings?.agentUsageReset, DEFAULT_AGENT_SETTINGS.agentUsageReset),
     agentUsageStyle: oneOf(AGENT_USAGE_STYLES, settings?.agentUsageStyle, DEFAULT_AGENT_SETTINGS.agentUsageStyle),
     agentUsageLayout: oneOf(AGENT_USAGE_LAYOUTS, settings?.agentUsageLayout, DEFAULT_AGENT_SETTINGS.agentUsageLayout),
+    agentUsageRingStyle: oneOf(AGENT_USAGE_RING_STYLES, settings?.agentUsageRingStyle, DEFAULT_AGENT_SETTINGS.agentUsageRingStyle),
     agentEmptyStyle: oneOf(AGENT_EMPTY_STYLES, settings?.agentEmptyStyle, DEFAULT_AGENT_SETTINGS.agentEmptyStyle),
     agentExpandChildren: settings?.agentExpandChildren === true,
     agentAlertCompleted: settings?.agentAlertCompleted !== false,

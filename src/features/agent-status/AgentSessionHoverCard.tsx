@@ -25,6 +25,7 @@ export function AgentSessionHoverCard({
       lines={sessionHoverLines(session, title, t.agent.sessions.hover)}
       delayMs={HOVER_DELAY_MS}
       suppressed={suppressed}
+      alignTo=":scope"
       anchorClassName="agent-session__hover"
       cardClassName="agent-session-hover-card"
     >

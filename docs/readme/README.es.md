@@ -59,9 +59,9 @@
   </p>
 
   <p>
-    <a href="../assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Recorrido por Fuyu: las ventanas dispersas por el escritorio se recogen en la isla de la parte superior de la pantalla, que va abriendo las tareas, la música con letra, mensajes nuevos, el portapapeles, la traducción y una aprobación de un agente de IA, y al final se recoge sola" width="800" height="450"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Recorrido por Fuyu: las ventanas dispersas por el escritorio se recogen en la isla de la parte superior de la pantalla, que va abriendo las tareas, la música con letra, mensajes nuevos, el portapapeles, la traducción y una aprobación de un agente de IA, y al final se recoge sola" width="800" height="450"></a>
     <br>
-    <sub>Todo el recorrido en 43 segundos. La isla que ves es el frontend real, no una grabación de pantalla (<a href="../../video/README.md">cómo se hizo</a>, en chino) · <a href="../assets/promo-001-one-island-en.mp4">Ver el video completo con sonido</a> · <a href="../assets/promo-004-one-day-en.mp4">Un día con Fuyu (46 segundos, narrado)</a> · <a href="../assets/promo-005-at-work-en.mp4">Construir Fuyu con Fuyu (2 minutos, narrado)</a></sub>
+    <sub>Todo el recorrido en 43 segundos. La isla que ves es el frontend real, no una grabación de pantalla (<a href="../../video/README.md">cómo se hizo</a>, en chino) · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4">Ver el video completo con sonido</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day-en.mp4">Un día con Fuyu (46 segundos, narrado)</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work-en.mp4">Construir Fuyu con Fuyu (2 minutos, narrado)</a></sub>
   </p>
 </div>
 
@@ -152,7 +152,7 @@ Recogida, en reposo y sin música (configuración predeterminada, sin plugins de
 | Memoria | Cerca de **16 MB** para Fuyu en sí |
 | La página de Agentes actualizando la lista de sesiones cada segundo | **0.1%** de un núcleo |
 
-Cómo se midió y los datos completos: [idle-usage.md](../investigations/idle-usage.md) (en chino).
+Cómo se midió y los datos completos: [idle-usage.md](../investigations/performance/idle-usage.md) (en chino).
 
 ## Primeros pasos
 

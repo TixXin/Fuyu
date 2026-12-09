@@ -122,18 +122,18 @@ https://github.com/TixXin/tauri-cordis
 
 1. **为什么要改**
    - 用户想要的功能越来越多，都做进本体不现实。
-   - 上一版插件各跑各的进程：一个 PowerShell 插件约多占 60 MB（[idle-usage.md](../../investigations/idle-usage.md)），而且内置功能和插件是两套写法。
+   - 上一版插件各跑各的进程：一个 PowerShell 插件约多占 60 MB（[idle-usage.md](../../investigations/performance/idle-usage.md)），而且内置功能和插件是两套写法。
    - 目标：内置功能和第三方扩展用同一套接口，每项能力能被替换，每块界面能往里加东西。
 2. **几个决定和放弃了什么**
-   - 插件和应用同权，不做沙箱。理由和代价，防线放在安装之前（[plugin-security.md](../../research/plugin-security.md)）。
+   - 插件和应用同权，不做沙箱。理由和代价，防线放在安装之前（[plugin-security.md](../../research/plugin/plugin-security.md)）。
    - 宿主是独立的 Node 进程，不放在 WebView 里，也不嵌进 Rust。安装包不带 Node，找不到时再下载。
-   - 内核用 Cordis，不自己写（[cordis-vs-rutis.md](../../research/cordis-vs-rutis.md)）。
+   - 内核用 Cordis，不自己写（[cordis-vs-rutis.md](../../research/plugin/cordis-vs-rutis.md)）。
    - 窗口和宿主之间走 WebSocket，不走 Tauri 的事件。
 3. **做出来是什么样**
    - 三处代码各在哪跑；一个插件的两半；服务和插槽各一段代码（用 tauri-cordis README 里的例子）。
    - 「副作用自己撤掉」带来的东西：运行时开关、热重载、反复出错自动停用。
 4. **数字**
-   - 闲置的宿主进程在 macOS 上约 25 MB；冷启动开着关着一样（约 0.58 秒）。来源：[v3-progress.md](v3-progress.md)「基线和实测」、[v3-kernel-measurements.md](../../investigations/v3-kernel-measurements.md)。
+   - 闲置的宿主进程在 macOS 上约 25 MB；冷启动开着关着一样（约 0.58 秒）。来源：[v3-progress.md](v3-progress.md)「基线和实测」、[v3-kernel-measurements.md](../../investigations/plugins/v3-kernel-measurements.md)。
    - 同一个插件装卸 1000 次，GC 后的堆从 8.7 MB 到 9.2 MB，句柄不变。
    - 六十多条保证，每条一个测试。
 5. **没解决的和不适合的场景**

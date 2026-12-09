@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { availableLines, EMPTY_USAGES, expiredLines, formatCredit, rulerSpots, shownUsage, usageLines, usageWindows } from "../../../src/features/agent-status/usage.ts";
+import { ringArcColor, ringArcSpecs, ringExtraCount, ringGeometry } from "../../../src/features/agent-status/usageRings.ts";
 import { emptyTide, normalizeTide, recordTide, tideArea, tideDayKey, tideMinutes, tideSlot } from "../../../src/features/agent-status/tide.ts";
 
 const window = (name, used, resetsAt = null) => ({ name, used, resetsAt });
@@ -21,9 +22,50 @@ test("settings saved before the usage options keep showing every window and the 
   assert.equal(normalizeSettings({ agentEmptyStyle: "rainbow" }).agentEmptyStyle, "sleep");
   assert.equal(normalizeSettings({ agentUsageStyle: "ring" }).agentUsageStyle, "ring");
   assert.equal(old.agentUsageLayout, "chips", "settings saved before the layouts open on the one-row chips");
+  assert.equal(old.agentUsageRingStyle, "hoverExpand", "compact rings default to hover-expand");
   assert.equal(normalizeSettings({ agentUsageLayout: "strip" }).agentUsageLayout, "strip");
+  assert.equal(normalizeSettings({ agentUsageLayout: "rings" }).agentUsageLayout, "rings");
   assert.equal(normalizeSettings({ agentUsageLayout: "ruler" }).agentUsageLayout, "ruler");
   assert.equal(normalizeSettings({ agentUsageLayout: "grid" }).agentUsageLayout, "chips");
+  assert.equal(normalizeSettings({ agentUsageRingStyle: "dualArc" }).agentUsageRingStyle, "dualArc");
+  assert.equal(normalizeSettings({ agentUsageRingStyle: "multiArc" }).agentUsageRingStyle, "multiArc");
+  assert.equal(normalizeSettings({ agentUsageRingStyle: "concentric" }).agentUsageRingStyle, "concentric");
+  assert.equal(normalizeSettings({ agentUsageRingStyle: "withNumber" }).agentUsageRingStyle, "withNumber");
+  assert.equal(normalizeSettings({ agentUsageRingStyle: "dockTray" }).agentUsageRingStyle, "dockTray");
+  assert.equal(normalizeSettings({ agentUsageRingStyle: "unknown" }).agentUsageRingStyle, "hoverExpand");
+});
+
+test("compact ring geometry splits arcs by style and highlights tight limits", () => {
+  assert.deepEqual(ringArcSpecs([], "dualArc"), []);
+  const single = ringArcSpecs([1], "dualArc");
+  assert.equal(single.length, 1);
+  assert.equal(single[0].kind, "circle");
+  assert.equal(single[0].dash, 3.5, "tiny non-zero usage stays visible as a short tick");
+
+  const dual = ringArcSpecs([42, 99, 12], "dualArc");
+  assert.equal(dual.length, 2);
+  assert.ok(dual.every((spec) => spec.kind === "path"));
+  assert.equal(ringExtraCount(3, "dualArc"), 1);
+  assert.equal(ringExtraCount(3, "dockTray"), 1);
+  assert.equal(ringExtraCount(3, "hoverExpand"), 0);
+
+  const multi = ringArcSpecs([100, 72, 34], "multiArc");
+  assert.equal(multi.length, 3);
+  assert.ok(multi.every((spec) => spec.kind === "path"));
+  assert.equal(ringExtraCount(3, "multiArc"), 0);
+
+  const concentric = ringArcSpecs([20, 88, 55], "concentric");
+  assert.equal(concentric.length, 2);
+  assert.equal(concentric[0].kind, "circle");
+  assert.equal(concentric[1].kind, "circle");
+  assert.equal(concentric[0].used, 88, "outer concentric ring carries the tightest window");
+  assert.equal(concentric[1].used, 55, "inner concentric ring carries the second tightest window");
+  assert.ok(concentric[1].r < concentric[0].r, "inner ring sits inside the outer ring");
+  assert.equal(ringGeometry("concentric").iconSize, 13);
+
+  assert.equal(ringArcColor("claudeCode", 42), "var(--usage-ring-claudeCode, var(--color-accent))");
+  assert.equal(ringArcColor("claudeCode", 85), "var(--color-warning)");
+  assert.equal(ringArcColor("claudeCode", 96), "var(--error-text, var(--color-light-needs))");
 });
 
 test("ruler markers never sit on top of each other and stay on the scale", () => {

@@ -4,7 +4,7 @@
 
 各家要声明哪些东西、以后怎么改成描述文件，见 [Agent 接入协议](harness-protocol.md)（B76）。Qoder、CodeBuddy、Qwen Code 已经只有描述文件 `src-tauri/src/agent_status/harnesses/<id>.json`，由 `build.rs` 生成模块（B77）。
 
-核对日期：2026-12-01（按 `main` 上的代码）。这份文档是各家接入细节的唯一来源：[agent-status-hooks.md](../../features/agent-status-hooks.md) 只写用户看得到的行为并链到这里，[contracts.md](../contracts.md) 只记对外契约（文件路径格式、标记格式、命令），每项功能在 Windows / macOS 上做到哪一步只记在 [platforms.md](../platforms.md)。各家的调研和来源见 [agent-harnesses.md](../../research/agent-harnesses.md)。标「未实测」的项都列在实测清单 #179 里。
+核对日期：2026-12-01（按 `main` 上的代码）。这份文档是各家接入细节的唯一来源：[agent-status-hooks.md](../../features/agent-status-hooks.md) 只写用户看得到的行为并链到这里，[contracts.md](../contracts.md) 只记对外契约（文件路径格式、标记格式、命令），每项功能在 Windows / macOS 上做到哪一步只记在 [platforms.md](../platforms.md)。各家的调研和来源见 [agent-harnesses.md](../../research/agent/agent-harnesses.md)。标「未实测」的项都列在实测清单 #179 里。
 
 ## 形态和数据位置
 
@@ -102,7 +102,7 @@ Claude Code 和 Codex 是最早接的，很多地方曾把「代理」写死成�
 | 钩子 | 每个存在的目录写 `settings.json`，Claude Code 格式，每条只写一个 `command` 字符串（不确定 WorkBuddy 认不认 `args`）：`UserPromptSubmit`、`PreToolUse`（`*`）记运行中，`Stop` 记完成，两个 `PermissionRequest` 分别把输入存进 `agent-notifications/workbuddy-*.json`（等你）和跑审批脚本；其余内容不动，不存在的目录不写；钩子状态取两个目录里差的那个。WorkBuddy 只在启动时读这个文件，装完要彻底退出再打开 |
 | 岛上审批 | `/workbuddy/permission-request`，回 Claude Code 的 `hookSpecificOutput.decision`；岛上审批关着时提示留在 WorkBuddy |
 | 判断会话已退出 | 两个目录的 `sessions/<pid>.json`（`pid`、`sessionId`，同 `~/.claude/sessions`）里都没有这个会话，并且没有哪个版本在跑。Windows 认 `WorkBuddy.exe`、`WorkBuddyAI.exe`；Mac 经 LaunchServices 按 bundle id `com.workbuddy.workbuddy-ai` 找到应用，有进程在跑它 `Contents/MacOS/` 下的程序就算在跑（主程序名是通用的 `Electron`）。退出后要几秒到半分钟才算没了。5.3.8 每个会话一条记录，5.9.3 只记宿主进程（`interactive-<pid>`、`prewarm-…`），所以应用开着时它的会话一直列着；两版都装、只开一个时，另一版的会话也不标退出。国内版的 Mac bundle id 没核实，只按候选 `com.tencent.workbuddy` / `com.workbuddy.workbuddy` 认 |
-| 点会话：打开那条会话（A17，#963） | 先发 `<scheme>://chat/<会话 id>`：`~/.workbuddy` 下的会话用 `workbuddy`，`~/.workbuddy-ai` 下的用 `workbuddy-ai`；会话 id 取转录文件名，只认字母、数字和 `-`。WorkBuddy 自己注册了这个 scheme（`setAsDefaultProtocolClient`），没开时链接会启动它，窗口关了会重新打开，Windows 上经 `second-instance` 交给正在跑的实例。链接发出就算命中：不出「只到窗口」提示，3 秒内窗口没出来（还在启动）也不报找不到（`agent-focus.log` 记 `app-link=sent` / `app-link=failed`）。没有会话文件或链接打不开时退回找窗口。WorkBuddy AI 5.11.4 在 Mac 上试过（三条会话来回切、窗口关着、应用没开），Windows 和国内版没试（A19）；细节见 [workbuddy-open-session.md](../../research/workbuddy-open-session.md) |
+| 点会话：打开那条会话（A17，#963） | 先发 `<scheme>://chat/<会话 id>`：`~/.workbuddy` 下的会话用 `workbuddy`，`~/.workbuddy-ai` 下的用 `workbuddy-ai`；会话 id 取转录文件名，只认字母、数字和 `-`。WorkBuddy 自己注册了这个 scheme（`setAsDefaultProtocolClient`），没开时链接会启动它，窗口关了会重新打开，Windows 上经 `second-instance` 交给正在跑的实例。链接发出就算命中：不出「只到窗口」提示，3 秒内窗口没出来（还在启动）也不报找不到（`agent-focus.log` 记 `app-link=sent` / `app-link=failed`）。没有会话文件或链接打不开时退回找窗口。WorkBuddy AI 5.11.4 在 Mac 上试过（三条会话来回切、窗口关着、应用没开），Windows 和国内版没试（A19）；细节见 [workbuddy-open-session.md](../../research/agent/workbuddy-open-session.md) |
 | 点会话：找窗口（A16，#862） | 先找正在跑的那个版本的可见窗口，再按所有已知程序名找（`workbuddy`、`workbuddyai`、Mac 上的 `workbuddy ai`）。两版在 Windows 上装出来都是 `WorkBuddy.exe`（WorkBuddy AI 5.11.4 的更新程序找的是 `Uninstall WorkBuddy.exe`），`WorkBuddyAI.exe` 是早先记下的，没核实。关窗口会收进托盘，收起的窗口激活不了，所以 Windows 上岛会再启动一次正在跑的 `WorkBuddy.exe`：WorkBuddy 的单实例处理（`second-instance` → `showOrCreateMainWindow`）会把主窗口显示出来，岛最多等 3 秒再置前（日志记 `wake=shown` / `wake=no-window`）。还是没有窗口时发 `agent-focus-not-found`（`{ provider, sessionId, reason }`），行内说明原因：`notRunning`（没打开）或 `hidden`（收在托盘里没能唤出）。Mac 上整个应用激活，WorkBuddy 会自己显示窗口，没有唤醒这一步。按 Mac 上 WorkBuddy AI 5.11.4 的应用包读出来的，Windows 没试 |
 | 用量（B25、B75） | 没有额度窗口，只有每条记录的积分消耗（`providerData.rawUsage.credit`）。设置 → AI Agent → 用量环里打开 WorkBuddy（默认关）后，离线汇总两个 `projects` 目录今天、7 天和累计的积分，写进用量悬停卡片，不画百分比圆环；B75 起卡片和 Agent 页另显示 `storage/skeleton/account-snapshot.json` 里存的套餐名，并说明剩余积分只能在登录后的 WorkBuddy 里看（来自它的计费接口，令牌被 WorkBuddy 加密，不读） |
 | SSH 远程 | — 只有桌面版，没有 CLI 或服务器版 |
@@ -181,7 +181,7 @@ B56 起声明多了三项，给钩子格式相近、外壳不同的几家用（G
 
 ## TRAE 和 TRAE CN（B29、B72.3）
 
-TRAE IDE 的国际版和 CN 版按用户的决定分成两家：`trae`（显示「TRAE」，`~/.trae`）和 `traeCn`（显示「TRAE CN」，`~/.trae-cn`），钩子、存下的输入、状态灯和设置开关各一套，图标共用。代码在 `trae.rs`。豆包桌面版没有能接的地方，不接（调研见 [agent-harnesses.md](../../research/agent-harnesses.md) 豆包一节）。
+TRAE IDE 的国际版和 CN 版按用户的决定分成两家：`trae`（显示「TRAE」，`~/.trae`）和 `traeCn`（显示「TRAE CN」，`~/.trae-cn`），钩子、存下的输入、状态灯和设置开关各一套，图标共用。代码在 `trae.rs`。豆包桌面版没有能接的地方，不接（调研见 [agent-harnesses.md](../../research/agent/agent-harnesses.md) 豆包一节）。
 
 没走 Claude Code 兼容层：TRAE 的会话库是 SQLCipher 加密的，没有能读的会话文件，会话只能从钩子输入拼（和 Antigravity 一样）。`hooks.json` 里 `hooks` 下是 Claude Code 的分组格式，所以安装和检查复用 `install_claude_code_hook_events`、`hook_entries_state`。两家都还没在真机上跑过（#179）。
 
@@ -339,7 +339,7 @@ Cursor 的 Agent（Composer），id `cursor`。代码在 `cursor.rs`。本机编
 | 岛上审批 | ✓ `/cursor/permission`。允许回 `{"permission":"allow"}`，拒绝带回 `user_message` / `agent_message`，交回终端回 `ask`。`preToolUse` 的 `ask` 官方不强制，所以不拦读文件和普通工具；写文件没有可挂起的 before 钩子 |
 | 回复标记 | ✗ 没有确认过可以独占、又不会盖住用户规则的用户级规则文件 |
 | 点会话跳过去 | ✓ 编辑器和 Agents 窗口里的会话（找不到终端进程）发 `cursor://anysphere.cursor-deeplink/agent?id=<会话 id>`，Cursor 打开 Agents 窗口并选中那一条（A18，#967；Mac 上用 `open` 发链接实测过，岛上点和 Windows 未实测，A19）；在终端里跑的照旧找终端；会话 id 不合格时退回激活 Cursor 窗口、按项目文件夹名挑 |
-| 用量环 | ◐ 默认关（B78）：只读 `state.vscdb` 的 `ItemTable` 里 `cursorAuth/accessToken` 和 `cursorAuth/stripeMembershipType`，新版 Cursor 在 macOS 上把 Token 存成 `cursor-safe-storage:v1:` 加 Chromium Safe Storage 密文，用钥匙串里 `Cursor Safe Storage`（账户 `Cursor Key` 或 `Cursor`）的密码解密（PBKDF2-SHA1 + AES-128-CBC，第一次系统会问是否允许）；用 Bearer 向 `api2.cursor.sh` 的 `DashboardService/GetCurrentPeriodUsage` 查本计费周期已用比例（不用 checksum），内环是本月，悬停附带 Auto 和指定模型的比例；这是未公开接口，最多 5 分钟一次。没装、没登录或解不开时环不出现。macOS 2026-11-19 用真账号实测通过；Windows 上同样加密，用 `%APPDATA%\Cursor\Local State` 的 `os_crypt.encrypted_key`（`DPAPI` 前缀，`CryptUnprotectData` 解封）做 AES-256-GCM 解密（`v10` + 12 字节 nonce + 密文 + 16 字节标签，B86），存法已在 Windows 真机核对，岛上显示待实测（#896、#1013）。做法的出处见 [cursor-usage-api.md](../../research/cursor-usage-api.md) |
+| 用量环 | ◐ 默认关（B78）：只读 `state.vscdb` 的 `ItemTable` 里 `cursorAuth/accessToken` 和 `cursorAuth/stripeMembershipType`，新版 Cursor 在 macOS 上把 Token 存成 `cursor-safe-storage:v1:` 加 Chromium Safe Storage 密文，用钥匙串里 `Cursor Safe Storage`（账户 `Cursor Key` 或 `Cursor`）的密码解密（PBKDF2-SHA1 + AES-128-CBC，第一次系统会问是否允许）；用 Bearer 向 `api2.cursor.sh` 的 `DashboardService/GetCurrentPeriodUsage` 查本计费周期已用比例（不用 checksum），内环是本月，悬停附带 Auto 和指定模型的比例；这是未公开接口，最多 5 分钟一次。没装、没登录或解不开时环不出现。macOS 2026-11-19 用真账号实测通过；Windows 上同样加密，用 `%APPDATA%\Cursor\Local State` 的 `os_crypt.encrypted_key`（`DPAPI` 前缀，`CryptUnprotectData` 解封）做 AES-256-GCM 解密（`v10` + 12 字节 nonce + 密文 + 16 字节标签，B86），存法已在 Windows 真机核对，岛上显示待实测（#896、#1013）。做法的出处见 [cursor-usage-api.md](../../research/agent/cursor-usage-api.md) |
 | SSH 远程、cc-connect | ✗ Remote-SSH 的钩子在远端执行，CLI 会话格式未核实 / — |
 | 不读 | `state.vscdb` 里 `composerData` 和用量环那两个 `cursorAuth/` 键以外的键（`agentKv` 这类大块）、超过 1MB 的 `composerData`、`hasBlockingPendingActions`（进行中的会话也会是 true，不能当成等你）、`~/.cursor/chats/**/store.db`（CLI，本机没有样本） |
 

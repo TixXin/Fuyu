@@ -156,9 +156,10 @@ export type AgentText = {
     creditsToday: (today: string) => string;
     balanceUnit: string;
     windowNames: Readonly<Record<string, string>>;
-    layouts: Record<"strip" | "chips" | "tiles" | "lead" | "ruler" | "table", string>;
+    layouts: Record<"strip" | "chips" | "rings" | "tiles" | "lead" | "ruler" | "table", string>;
     styles: Record<"number" | "bar" | "ring", string>;
-    groups: { layout: string; style: string; sources: string; fields: string };
+    ringStyles: Record<"dualArc" | "multiArc" | "concentric" | "withNumber" | "hoverExpand" | "dockTray", string>;
+    groups: { layout: string; style: string; ringStyle: string; sources: string; fields: string };
     lead: (name: string) => string;
     showAll: string;
     collapse: string;
@@ -443,9 +444,10 @@ export const zhCN: AgentText = {
     creditsToday: (today) => `今日 ${today}`,
     balanceUnit: "余额",
     windowNames: { month: "本月", cursorAuto: "Auto", cursorApi: "指定模型", mcpMonth: "MCP 本月", "3p5h": "Claude / GPT 5 小时", "3p7d": "Claude / GPT 7 天" },
-    layouts: { strip: "极简细条", chips: "一行胶囊", tiles: "小方块", lead: "最紧的领头", ruler: "水位刻度", table: "表格" },
+    layouts: { strip: "极简细条", chips: "一行胶囊", rings: "紧凑圆环", tiles: "小方块", lead: "最紧的领头", ruler: "水位刻度", table: "表格" },
     styles: { number: "数字", bar: "进度条", ring: "圆环" },
-    groups: { layout: "布局", style: "展示形态", sources: "数据来源", fields: "显示项" },
+    ringStyles: { dualArc: "上下双弧", multiArc: "多段等分", concentric: "同心双环", withNumber: "环 + 数字", hoverExpand: "悬停展开", dockTray: "托盘底座" },
+    groups: { layout: "布局", style: "展示形态", ringStyle: "圆环样式", sources: "数据来源", fields: "显示项" },
     lead: (name) => `最紧 · ${name}`,
     showAll: "全部额度",
     collapse: "收起",
@@ -736,9 +738,10 @@ export const en: AgentText = {
     creditsToday: (today) => `${today} today`,
     balanceUnit: "balance",
     windowNames: { month: "This month", cursorAuto: "Auto", cursorApi: "Named models", mcpMonth: "MCP this month", "3p5h": "Claude / GPT 5h", "3p7d": "Claude / GPT 7d" },
-    layouts: { strip: "Minimal strip", chips: "Chips", tiles: "Tiles", lead: "Tightest first", ruler: "Ruler", table: "Table" },
+    layouts: { strip: "Minimal strip", chips: "Chips", rings: "Compact rings", tiles: "Tiles", lead: "Tightest first", ruler: "Ruler", table: "Table" },
     styles: { number: "Numbers", bar: "Bars", ring: "Rings" },
-    groups: { layout: "Layout", style: "Style", sources: "Sources", fields: "Display" },
+    ringStyles: { dualArc: "Dual arc", multiArc: "Multi-arc", concentric: "Concentric", withNumber: "Ring + %", hoverExpand: "Hover expand", dockTray: "Dock tray" },
+    groups: { layout: "Layout", style: "Style", ringStyle: "Ring style", sources: "Sources", fields: "Display" },
     lead: (name) => `Tightest · ${name}`,
     showAll: "All usage",
     collapse: "Less",

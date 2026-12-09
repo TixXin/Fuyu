@@ -58,9 +58,9 @@
   </p>
 
   <p>
-    <a href="../assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Fuyu 둘러보기: 데스크톱에 흩어진 창들이 화면 위쪽의 섬으로 모이고, 섬이 할 일, 음악과 가사, 새 메시지, 클립보드, 번역, AI 에이전트 승인을 차례로 펼친 뒤 스스로 접힙니다" width="800" height="450"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Fuyu 둘러보기: 데스크톱에 흩어진 창들이 화면 위쪽의 섬으로 모이고, 섬이 할 일, 음악과 가사, 새 메시지, 클립보드, 번역, AI 에이전트 승인을 차례로 펼친 뒤 스스로 접힙니다" width="800" height="450"></a>
     <br>
-    <sub>43초 만에 한 바퀴 둘러보기. 화면 속 섬은 녹화가 아니라 실제 프런트엔드입니다(<a href="../../video/README.md">만든 방법</a>, 중국어) · <a href="../assets/promo-001-one-island-en.mp4">소리가 있는 전체 영상 보기</a> · <a href="../assets/promo-004-one-day-en.mp4">Fuyu와 함께하는 하루(46초, 내레이션 포함)</a> · <a href="../assets/promo-005-at-work-en.mp4">Fuyu로 Fuyu 만들기(2분, 내레이션 포함)</a></sub>
+    <sub>43초 만에 한 바퀴 둘러보기. 화면 속 섬은 녹화가 아니라 실제 프런트엔드입니다(<a href="../../video/README.md">만든 방법</a>, 중국어) · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4">소리가 있는 전체 영상 보기</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day-en.mp4">Fuyu와 함께하는 하루(46초, 내레이션 포함)</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work-en.mp4">Fuyu로 Fuyu 만들기(2분, 내레이션 포함)</a></sub>
   </p>
 </div>
 
@@ -151,7 +151,7 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 | 메모리 | Fuyu 자체 약 **16 MB** |
 | 에이전트 페이지가 1초마다 세션 목록을 새로 고칠 때 | 코어 하나의 **0.1%** |
 
-측정 방법과 데이터는 [idle-usage.md](../investigations/idle-usage.md)(중국어)를 참고하세요.
+측정 방법과 데이터는 [idle-usage.md](../investigations/performance/idle-usage.md)(중국어)를 참고하세요.
 
 ## 시작하기
 

@@ -43,6 +43,34 @@
   background: linear-gradient(90deg, var(--usage-art-color) 0 30%, var(--color-white-a16) 30%);
 }
 
+.usage-art--rings {
+  gap: 7px;
+}
+
+.usage-art__ring {
+  display: block;
+  flex: none;
+}
+
+.usage-art__ring-track,
+.usage-art__ring-arc {
+  fill: none;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+}
+
+.usage-art__ring-track {
+  stroke: var(--color-white-a16);
+}
+
+.usage-art__ring-arc {
+  stroke: var(--usage-art-color);
+}
+
+.usage-art__ring-core {
+  fill: var(--color-text-muted);
+}
+
 .usage-art__tile {
   width: 26%;
   height: 30px;

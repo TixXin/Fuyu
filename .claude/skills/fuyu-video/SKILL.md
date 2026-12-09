@@ -11,7 +11,7 @@ description: >
 
 # 浮屿宣传视频
 
-工具的用法、目录和每种舞台的说明在 `video/README.md`，为什么这样做在 `docs/research/ai-promo-videos.md`。下面排顺序，并记下做前四条时踩过的坑。做到哪一步读哪一节。
+工具的用法、目录和每种舞台的说明在 `video/README.md`，为什么这样做在 `docs/research/product/ai-promo-videos.md`。下面排顺序，并记下做前四条时踩过的坑。做到哪一步读哪一节。
 
 ## 不变的几条
 
@@ -25,7 +25,7 @@ description: >
 ## 顺序
 
 1. **建任务**：`pnpm tasks add D<n> --title .. --claim --as <会话名> --scope "video/"`。
-2. **定概念，先告诉用户再动手**：一句话的想法、时长、每段展示什么。一条视频只讲一个想法（总览、单个功能、一天的时间线），不是功能清单。用户让「全网学习」时，把结论写进 `docs/research/ai-promo-videos.md` 的一个带日期的新节。
+2. **定概念，先告诉用户再动手**：一句话的想法、时长、每段展示什么。一条视频只讲一个想法（总览、单个功能、一天的时间线），不是功能清单。用户让「全网学习」时，把结论写进 `docs/research/product/ai-promo-videos.md` 的一个带日期的新节。
 3. **新建视频模块**：复制最接近的一条（`video/src/videos/`），在 `src/main.tsx` 的 `VIDEOS` 登记。三种舞台按需要选：
    - 默认：自画壁纸，开头可以有一堆窗口（001、002）。
    - `backdrop` + `look: "recording"`：Windows 桌面录屏的样子（003）。
@@ -36,7 +36,7 @@ description: >
 7. **竖版和英文版各出一遍静帧**。英文句子长，最容易压到别的字；竖版的窗口位置、字幕位置都是另一套。
 8. **配乐**（见下面「配乐」），放进 `assets/bgm/`，模块里写 `bgm`。
 9. **先渲染中文横版一个文件**，核对后用 `Start-Process` 打开给用户看。用户说可以，或者没有新意见，再后台渲染另外三个。
-10. **核对、提交、land**（见「核对」）。成片不进仓库；用户定稿后才把中文横版放进 `docs/assets/`。任务等用户看过成片再 `tasks done`。
+10. **核对、提交、land**（见「核对」）。成片不进仓库；用户定稿后把成片传到 Release `media-assets`（`gh release upload media-assets <文件>#<名字> --clobber`），README 和官网链接指向它（视频进仓库会让克隆越来越大）。任务等用户看过成片再 `tasks done`。
 
 ## 核对
 

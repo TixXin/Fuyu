@@ -1,6 +1,11 @@
+---
+status: active
+last_reviewed: 2026-12-08
+---
+
 # 截图第五版：现状、缺口与计划
 
-> 日期：2026-12-05。问题：用户要「继续完善、扩展、优化截图功能，先出整个报告」。依据：代码审计（`src/windows/screenshot/`、`src/features/screenshot/`、`src-tauri/src/screenshot/`、`src-tauri/src/recording/`）、任务和 issue（C40、C41、C150、C191、G1.x、D88/D92/D124）、补充竞品调研（[screenshot-tools.md](../research/screenshot-tools.md)「2026-12-05 补充」）。前四版计划见 [screenshot-plan.md](history/screenshot-plan.md)，功能说明见 [screenshot.md](../features/screenshot.md)。用户 2026-12-05 已定，见末节「已定」。
+> 日期：2026-12-05；复核：2026-12-08（状态：实现已完成，剩真机验收）。5.0–5.5 开发子任务（C204.1–C204.15、C204.18–C204.20）已全部完成归档，[C204](/docs/tasks/C/C204.md) 下仅剩 [C204.16](/docs/tasks/C/C204.16.md)（双不同 DPI Windows 选区复用抽查）与 [C204.17](/docs/tasks/C/C204.17.md)（装英语 OCR 识别器后的 Windows 实测）；下表第二节中的 C150.1/2/4/13、G1.39/40、D116 任务均已归档，未测真机项见统一真机验收清单。原问题：用户要「继续完善、扩展、优化截图功能，先出整个报告」。依据：代码审计（`src/windows/screenshot/`、`src/features/screenshot/`、`src-tauri/src/screenshot/`、`src-tauri/src/recording/`）、任务和 issue（C40、C41、C150、C191、G1.x、D88/D92/D124）、补充竞品调研（[screenshot-tools.md](../research/features/screenshot-tools.md)「2026-12-05 补充」）。前四版计划见 [screenshot-plan.md](history/screenshot-plan.md)，功能说明见 [screenshot.md](../features/screenshot.md)。用户 2026-12-05 已定，见末节「已定」。
 
 ## 结论
 
@@ -66,7 +71,7 @@ Rust：`screenshot/tests.rs` 27 个、模块内 24 个、`recording/tests.rs` 21
 | C135.3 | Win+Shift+S、本应用截图、OBS 里岛看不看得见 | Windows |
 | D116 | 商店版（MSIX）回归截图 | Windows 商店版 |
 
-另外 [platforms.md](platforms.md) 截图那一行两端都写「开发中」、最后验证「—」，验完要改成「已支持」并填日期。按 [ai-manual-test-runbook.md](../investigations/ai-manual-test-runbook.md) 由 AI 在 Windows 测试机和本机上跑。
+另外 [platforms.md](platforms.md) 截图那一行两端都写「开发中」、最后验证「—」，验完要改成「已支持」并填日期。按 [ai-manual-test-runbook.md](../investigations/testing/ai-manual-test-runbook.md) 由 AI 在 Windows 测试机和本机上跑。
 
 ## 三、优化
 

@@ -96,6 +96,7 @@ export function AgentSessionListSettings({
     reset: settings.agentUsageReset,
     style: settings.agentUsageStyle,
     layout: settings.agentUsageLayout,
+    ringStyle: settings.agentUsageRingStyle,
     agentsOff,
   };
   const sample = useMemo(() => previewSessions(Date.now(), text.sessionPreviewSample), [text.sessionPreviewSample]);

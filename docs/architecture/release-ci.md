@@ -1,3 +1,8 @@
+---
+status: active
+last_reviewed: 2026-12-08
+---
+
 # 发版：构建在 GitHub，签名在本地（F35）
 
 2026-11-14 用户定方向（issue 223，方案 A）。

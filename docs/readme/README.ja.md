@@ -59,9 +59,9 @@
   </p>
 
   <p>
-    <a href="../assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Fuyu のデモ：デスクトップに散らばったウィンドウが画面上端の島に収まり、ToDo、音楽と歌詞、新着メッセージ、クリップボード、翻訳、AI エージェントの承認を順に開いたあと、自分で閉じていきます" width="800" height="450"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Fuyu のデモ：デスクトップに散らばったウィンドウが画面上端の島に収まり、ToDo、音楽と歌詞、新着メッセージ、クリップボード、翻訳、AI エージェントの承認を順に開いたあと、自分で閉じていきます" width="800" height="450"></a>
     <br>
-    <sub>43 秒でひととおり紹介します。映っている島は画面録画ではなく本物のフロントエンドです（<a href="../../video/README.md">作り方</a>、中国語）· <a href="../assets/promo-001-one-island-en.mp4">音声付きの完全版を見る</a> · <a href="../assets/promo-004-one-day-en.mp4">Fuyu の一日（46 秒、ナレーション付き）</a> · <a href="../assets/promo-005-at-work-en.mp4">Fuyu で Fuyu を作る（2 分、ナレーション付き）</a></sub>
+    <sub>43 秒でひととおり紹介します。映っている島は画面録画ではなく本物のフロントエンドです（<a href="../../video/README.md">作り方</a>、中国語）· <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4">音声付きの完全版を見る</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day-en.mp4">Fuyu の一日（46 秒、ナレーション付き）</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work-en.mp4">Fuyu で Fuyu を作る（2 分、ナレーション付き）</a></sub>
   </p>
 </div>
 
@@ -152,7 +152,7 @@ Fuyu（浮屿）は、軽量でフチのない、常に最前面に表示され�
 | メモリ | Fuyu 本体で約 **16 MB** |
 | エージェントページが毎秒セッション一覧を更新 | 1 コアの **0.1%** |
 
-測定方法とデータは [idle-usage.md](../investigations/idle-usage.md)（中国語）をご覧ください。
+測定方法とデータは [idle-usage.md](../investigations/performance/idle-usage.md)（中国語）をご覧ください。
 
 ## はじめかた
 

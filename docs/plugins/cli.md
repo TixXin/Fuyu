@@ -235,7 +235,7 @@ fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale 
 - 时间从示例数据的 `now` 开始往前走（`shots` 是冻住的），动画照常播放。`ctx.settings.open()`、`ctx.island.open()` 这类只提示一句在浮屿里会怎样。
 - 插件独立窗口（`plugin-window.view/v1`）和别的插槽还不画。插件既没有岛上部分也没有设置部分时这一块不出现；构建失败时给告警 `preview:island`，市场部分照画。没有示例数据时给告警 `preview:sample`。
 - 要把 8 种组合一次存成图，用 `fuyu-plugin shots --matrix`。
-- 市场详情页里「先试再装」用的是同一份装载代码，但只有岛上页面和收起条：`tryPackage(文件夹)` 把它拆成 `index.html`、`try.js`、`try.css` 三个文件，网页里不内联任何脚本和样式，按 `TRY_PACKAGE_CSP`（不联网，只认自己的文件和 `data:` 资源）跑在沙箱框架里；主题、语言写在地址的 `#theme=light&locale=en` 里。它拿不到浮屿的任何数据和接口，只有示例数据。浮屿里怎么打开它见 E77.8.3 的真机结论（[调研](../research/plugin-bundles-and-try-before-install.md)）。
+- 市场详情页里「先试再装」用的是同一份装载代码，但只有岛上页面和收起条：`tryPackage(文件夹)` 把它拆成 `index.html`、`try.js`、`try.css` 三个文件，网页里不内联任何脚本和样式，按 `TRY_PACKAGE_CSP`（不联网，只认自己的文件和 `data:` 资源）跑在沙箱框架里；主题、语言写在地址的 `#theme=light&locale=en` 里。它拿不到浮屿的任何数据和接口，只有示例数据。浮屿里怎么打开它见 E77.8.3 的真机结论（[调研](../research/plugin/plugin-bundles-and-try-before-install.md)）。
 
 **市场部分**：只读清单、图标、`fuyu.screenshots` 列的图和 README。
 
