@@ -270,7 +270,7 @@ mod secret_store {
     }
 }
 
-pub(super) fn has_secret(provider: &Provider) -> Result<bool, UserError> {
+fn has_secret(provider: &Provider) -> Result<bool, UserError> {
     secret_store::exists(provider)
 }
 
