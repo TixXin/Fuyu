@@ -2,7 +2,7 @@
 
 > 进度（2026-11-28）：已全部完成并归档。Phase 0–2 随 [C182](/docs/tasks/0-archive/C/C182.md) 合入；Phase 3（原生玻璃、`side-dock.action/v1` 插槽、回归页）随 [C187](/docs/tasks/0-archive/C/C187.md) 完成。
 >
-> 状态：**方向与 6 项问题已确认（2026-11-25，用户确认全部按推荐来）**；Phase 0 交互预览页：[side-docks-preview.html](../../investigations/side-docks-preview.html)。参考用户提供的 MagIsland 磁吸岛侧边交互截图，结合浮屿当前主岛形态、侧边吸附（[island-docking-plan.md](island-docking-plan.md)）与插件平台第 3 版（[v3-everything-plugin.md](../plugins/v3-everything-plugin.md)）起草。
+> 状态：**方向与 6 项问题已确认（2026-11-25，用户确认全部按推荐来）**；Phase 0 交互预览页：`side-docks-preview.html`。参考用户提供的 MagIsland 磁吸岛侧边交互截图，结合浮屿当前主岛形态、侧边吸附（[island-docking-plan.md](island-docking-plan.md)）与插件平台第 3 版（[v3-everything-plugin.md](../plugins/v3-everything-plugin.md)）起草。
 
 ## 1. 背景与要解决的问题
 

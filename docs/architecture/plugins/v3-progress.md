@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-**第 1–5 阶段及全部外围能力（E33、E43–E54）均已完成，正式版与测试版均已默认开启第 3 版宿主（E54，`FUYU_PLUGINS_V3=0` 可关闭），全部 12 个官方 `@fuyu/*` 插件已上架 `TixXin/fuyu-plugins` 正式签名索引 `index.v3.json`，开源基座 `tauri-cordis` `v0.1.0` 已发布至 npm 与 crates.io；第 6 阶段（下线第 2 版）2026-11-18 完成：第 2 版插件宿主、前端模块、SDK、脚手架、旧示例与旧名兼容都已删除（E36.6.5、E36.6.6），第 2 版市场文件冻结只给旧岛屿读。E36 待用户确认：代码都做完了，等两台机器的真岛验收（[v3-progress/manual-checks.md](v3-progress/manual-checks.md) 第 2–6 阶段）和 Windows 的闲置内存、冷启动测量（[v3-progress/measurements.md](v3-progress/measurements.md)），之后再结束。**
+**第 1–5 阶段及全部外围能力（E33、E43–E54）均已完成，正式版与测试版均已默认开启第 3 版宿主（E54，`FUYU_PLUGINS_V3=0` 可关闭），全部官方 `@fuyu/*` 插件已上架 `TixXin/fuyu-plugins` 正式签名索引 `index.v3.json`，开源基座 `tauri-cordis` `v0.1.0` 已发布至 npm 与 crates.io；第 6 阶段（下线第 2 版）2026-11-18 完成：第 2 版插件宿主、前端模块、SDK、脚手架、旧示例与旧名兼容都已删除（E36.6.5、E36.6.6），第 2 版市场文件冻结只给旧岛屿读。E36 待用户确认：代码都做完了，等两台机器的真岛验收（[v3-progress/manual-checks.md](v3-progress/manual-checks.md) 第 2–6 阶段）和 Windows 的闲置内存、冷启动测量（[v3-progress/measurements.md](v3-progress/measurements.md)），之后再结束。**
 
 - 第 1 阶段（E36.1，#291）2026-11-15 完成：两个系统的测量和真岛验收都过了，细节在归档的任务文件里。
 - 第 2 阶段（E36.2，#292）2026-11-15 完成：岛的展开页、页头按钮、收起条、刘海提醒，设置窗口的分类、分节，都经插槽注册，`features.ts`、`categories.ts` 里写死的列表去掉了；回归页 53 页、105 份 DOM 快照和改动前逐字一致。各块在哪注册、和计划不一样的地方、留给后面阶段的事，见 [v3-phase2-plan.md](../history/v3-phase2-plan.md)「收口」。真岛验收列在 [v3-progress/manual-checks.md](v3-progress/manual-checks.md)。

@@ -111,7 +111,7 @@ Fuyu (浮屿, „schwebende Insel“) ist eine leichte, rahmenlose Insel, die im
 
 <details>
 <summary><b>06 · KI-Agenten</b></summary>
-<p>Unterstützt 19 KI-Agenten darunter Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code und Copilot CLI: Sitzungsstatus und Kontingent auf der Insel sehen, Freigaben direkt erteilen, per Klick zum Fenster wechseln, SSH-Hosts überwachen und unterwegs Benachrichtigungen über Telegram, Discord, Feishu oder Bark erhalten.</p>
+<p>Unterstützt 21 KI-Agenten darunter Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code und Copilot CLI: Sitzungsstatus und Kontingent auf der Insel sehen, Freigaben direkt erteilen, per Klick zum Fenster wechseln, SSH-Hosts überwachen und unterwegs Benachrichtigungen über Telegram, Discord, Feishu oder Bark erhalten.</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="Eine Freigabeanfrage von Claude Code in der Insel: der Befehl, den es ausführen will, und die Knöpfe Ablehnen und Erlauben" width="800" height="450"></a></p>
 </details>
 

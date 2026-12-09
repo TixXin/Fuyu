@@ -9,7 +9,7 @@
 - 第 3 版现在：只用 `node:os`，有处理器总占用、每核负载、内存、运行时间、主机名，页面是一块块卡片；收起条只有文字「CPU 86% · 内存 60%」。
 - 第 2 版（`git show 59ac01a0^:plugins/examples/dev.focusd.system-monitor/`，只支持 Windows，常驻一个 PowerShell 取数）多出：CPU 环和 5 分钟曲线、CPU 温度；GPU 占用、温度、显存、功耗和各引擎；内存环；上下行网速和曲线；电池；最占 CPU 或内存的程序（同名合并、可切排序、打开任务管理器）；一栏或两栏排版；后台记录曲线；收起条四项读数偏高变黄变红；页面不画卡片。
 
-预览页（第 2 版和计划的第 3 版并排）：[system-monitor-preview.html](system-monitor-preview.html)。
+预览页（第 2 版和计划的第 3 版并排）：`system-monitor-preview.html`。
 
 ## 每项功能在两个平台上怎么做
 

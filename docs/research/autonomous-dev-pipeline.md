@@ -178,7 +178,7 @@ flowchart TD
 2. **工作区隔离（根治双机本地 `main` 冲突）**：
    - **中期标配（强烈推荐）**：借鉴 `C:/fuyu-runner/wt/1..3`（F69 已验证磁盘开销可控：3 个 worktree 约 66 GB，不到 `winrel` 剩余空间的 4.5%），在 `winrel` 建 **3 个常驻复用 worktree 池**（`wt-1..3`，各自独立 `node_modules` 与 `src-tauri/target`，增量编译不冷启），Mac 侧建 **1–2 个独立克隆槽位**（同样不碰用户的 `/Users/tixxin/Desktop/projects/Fuyu` 主工作区）。
    - 每个任务在空闲槽位里 `git fetch origin main && git checkout -B auto/<task_id> origin/main` 开短分支，做完由**守护进程（而非 LLM）**校验 diff、跑 `test:changed`、push 并开 PR，挂入 **GitHub Merge Queue**。
-   - **为什么不会重蹈旧 lane 覆辙**：当年弃用 lane（见 [lanes.md](../architecture/workflow/lanes.md)）是因为开了 20+ 个无上限 worktree 撑爆 Mac 小硬盘、且没把代码合进主工作区。现在改为**固定 3 槽位放在 1.45 TB 的 `winrel` 上复用 + 合并后自动触发用户 Mac 主工作区静默 `mq:sync`**，既有零冲突隔离，又不爆盘，用户 Mac 仍保持干净随时看 `pnpm tauri dev`。
+   - **为什么不会重蹈旧 lane 覆辙**：当年弃用 lane（见 [lanes.md](../architecture/history/lanes.md)）是因为开了 20+ 个无上限 worktree 撑爆 Mac 小硬盘、且没把代码合进主工作区。现在改为**固定 3 槽位放在 1.45 TB 的 `winrel` 上复用 + 合并后自动触发用户 Mac 主工作区静默 `mq:sync`**，既有零冲突隔离，又不爆盘，用户 Mac 仍保持干净随时看 `pnpm tauri dev`。
    - **过渡期（若暂保留主工作区开发）**：控制面加全局「活跃合入锁」，同一时间只允许一台机器执行 `verify + land`，合完自动触发两台 `mq:sync`，并严禁在未同步前跨机认领同模块任务。
 
 #### 4. 会话卡住怎么发现、恢复与熔断
@@ -312,7 +312,7 @@ flowchart TD
 ## 七、来源
 
 ### 仓库内与本机实测一手材料（2026-12-07）
-- 仓库总规则与协作流程：[AGENTS.md](../../AGENTS.md)、[workflow.md](../architecture/workflow.md)、[land.md](../architecture/workflow/land.md)、[verify.md](../architecture/workflow/verify.md)、[shared-workspace.md](../architecture/workflow/shared-workspace.md)、[tasks-and-machines.md](../architecture/workflow/tasks-and-machines.md)、[rust-build.md](../architecture/workflow/rust-build.md)、[gate.md](../architecture/workflow/gate.md)、[dev-and-release.md](../architecture/workflow/dev-and-release.md)、[troubleshooting.md](../architecture/workflow/troubleshooting.md)、[lanes.md](../architecture/workflow/lanes.md)
+- 仓库总规则与协作流程：[AGENTS.md](../../AGENTS.md)、[workflow.md](../architecture/workflow.md)、[land.md](../architecture/workflow/land.md)、[verify.md](../architecture/workflow/verify.md)、[shared-workspace.md](../architecture/workflow/shared-workspace.md)、[tasks-and-machines.md](../architecture/workflow/tasks-and-machines.md)、[rust-build.md](../architecture/workflow/rust-build.md)、[gate.md](../architecture/workflow/gate.md)、[dev-and-release.md](../architecture/workflow/dev-and-release.md)、[troubleshooting.md](../architecture/workflow/troubleshooting.md)、[lanes.md](../architecture/history/lanes.md)
 - 任务、调研规范与历史排查：[docs/tasks/README.md](../tasks/README.md)、[docs/research/README.md](README.md)、[dev-island-issues.md](../investigations/dev-island-issues.md)
 - 核心脚本与工作流：[scripts/mq/mq.mjs](../../scripts/mq/mq.mjs)、[scripts/mq/land.mjs](../../scripts/mq/land.mjs)、[scripts/mq/verify.mjs](../../scripts/mq/verify.mjs)、[scripts/mq/verifyLock.mjs](../../scripts/mq/verifyLock.mjs)、[scripts/heavy/heavy.mjs](../../scripts/heavy/heavy.mjs)、[scripts/heavy/gate.mjs](../../scripts/heavy/gate.mjs)、[scripts/heavy/remote.mjs](../../scripts/heavy/remote.mjs)、[scripts/heavy/remote-job.ps1](../../scripts/heavy/remote-job.ps1)、[scripts/dev-integrity.mjs](../../scripts/dev-integrity.mjs)、[.github/workflows/ci.yml](../../.github/workflows/ci.yml)、[.github/workflows/release-smoke.yml](../../.github/workflows/release-smoke.yml)、[.github/workflows/update-behind-prs.yml](../../.github/workflows/update-behind-prs.yml)
 - 关联事件与提交：F69（提交 `526a86258`、issue #1614）、Windows 启动崩溃（issue #1623）、本机 Orca `1.4.293` 自动化 `84593f9e-eb9e-48c7-8d00-55d09cc2b6e1` 与 `a402beb1-e082-457b-a203-49c67267e037`、浮汐 `/Users/tixxin/Desktop/projects/Fuxi/docs/feedback-autopilot.md`

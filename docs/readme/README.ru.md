@@ -111,7 +111,7 @@ Fuyu (浮屿, «плавучий островок») — лёгкий плава
 
 <details>
 <summary><b>06 · ИИ-агенты</b></summary>
-<p>Поддержка 19 ИИ-агентов, включая Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code и Copilot CLI: статус и квоты сессий на острове, одобрение запросов прямо на острове, переход к окну в один клик, мониторинг удалённых SSH-хостов и уведомления в Telegram, Discord, Feishu или Bark.</p>
+<p>Поддержка 21 ИИ-агентов, включая Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code и Copilot CLI: статус и квоты сессий на острове, одобрение запросов прямо на острове, переход к окну в один клик, мониторинг удалённых SSH-хостов и уведомления в Telegram, Discord, Feishu или Bark.</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="Запрос на одобрение от Claude Code на острове: команда, которую он хочет выполнить, и кнопки «Отклонить» и «Разрешить»" width="800" height="450"></a></p>
 </details>
 

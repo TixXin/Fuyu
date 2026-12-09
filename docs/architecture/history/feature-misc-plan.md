@@ -5,7 +5,7 @@
 
 ## 第 1 轮：借鉴上游 fly-island（2026-11-18）
 
-来源：[upstream-recent-changes.md](../research/upstream-recent-changes.md)。四个任务都是待做、没人认领，issue 已建。
+来源：[upstream-recent-changes.md](../../research/upstream-recent-changes.md)。四个任务都是待做、没人认领，issue 已建。
 
 ### 现状（2026-11-18 看代码）
 
