@@ -45,12 +45,12 @@ winget install Gyan.FFmpeg
 
 ## README 里的动图和截图
 
-仓库首页 README 的动图和截图都从 `001-one-island` 出，放在 `docs/assets/readme/`，中英各一份，文件名以 `-zh` / `-en` 结尾。README 里链接的完整视频是 `docs/assets/promo-001-one-island.mp4`（中文）和 `docs/assets/promo-001-one-island-en.mp4`（英文）。这条视频或岛屿的界面改了之后，在 `video/` 里重出一遍（下面是中文版，英文版把 `zh` 换成 `en`，成片的文件名加 `-en`）：
+仓库首页 README 的动图和截图都从 `001-one-island` 出，放在 `docs/assets/readme/`，中英各一份，文件名以 `-zh` / `-en` 结尾。README 里链接的完整视频是 Release `media-assets` 里的 `promo-001-one-island.mp4`（中文）和 `promo-001-one-island-en.mp4`（英文），不进仓库，更新用 `gh release upload media-assets <文件>#<名字> --clobber`。这条视频或岛屿的界面改了之后，在 `video/` 里重出一遍（下面是中文版，英文版把 `zh` 换成 `en`，成片的文件名加 `-en`）：
 
 ```powershell
 pnpm render --v 001-one-island --lang zh
 pnpm still '18' --lang zh
-Copy-Item out\001-one-island\001-one-island-zh.mp4 ..\docs\assets\promo-001-one-island.mp4
+gh release upload media-assets out\001-one-island\001-one-island-zh.mp4#promo-001-one-island.mp4 --clobber
 ffmpeg -y -t 43.15 -i out\001-one-island\001-one-island-zh.mp4 -filter_complex "fps=12.5,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" -loop 0 ..\docs\assets\readme\tour-zh.gif
 ffmpeg -y -ss 9.3 -t 3.7 -i out\001-one-island\001-one-island-zh.mp4 -vf "fps=12.5,scale=1280:-1:flags=lanczos" -c:v libwebp_anim -q:v 75 -loop 0 ..\docs\assets\readme\todo-zh.webp
 ffmpeg -y -i out\001-one-island\still-zh-018.00.png -vf "crop=1920:240:0:0,scale=1600:-1:flags=lanczos" -c:v libwebp -q:v 90 ..\docs\assets\readme\collapsed-zh.webp

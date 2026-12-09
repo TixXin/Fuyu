@@ -89,8 +89,8 @@ export const PROMO_FILMS: PromoFilm[] = [
     duration: "0:43",
     descZh: "真实前端直出渲染：桌面上散落的窗口收进顶边小岛，一圈看尽待办、音乐歌词、消息、剪贴板、翻译与 AI 审批。",
     descEn: "Rendered straight from Fuyu's real UI: todos, lyrics, messages, clipboard, translate, and live AI approvals.",
-    srcZh: "/promo/promo-001-one-island.mp4",
-    srcEn: "/promo/promo-001-one-island-en.mp4",
+    srcZh: "https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island.mp4",
+    srcEn: "https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4",
   },
   {
     id: "one-day",
@@ -99,8 +99,8 @@ export const PROMO_FILMS: PromoFilm[] = [
     duration: "0:41",
     descZh: "从清晨待办、午间切歌与会议倒计时到深夜编码，体验零打断的一整天桌面节奏。",
     descEn: "From morning focus and meetings to late-night coding — zero context switches all day.",
-    srcZh: "/promo/promo-004-one-day.mp4",
-    srcEn: "/promo/promo-004-one-day-en.mp4",
+    srcZh: "https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day.mp4",
+    srcEn: "https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day-en.mp4",
   },
   {
     id: "at-work",
@@ -109,8 +109,8 @@ export const PROMO_FILMS: PromoFilm[] = [
     duration: "2:00",
     descZh: "多会话 AI Agent 并发开发、SSH 远程监控与手机离席审批的真实工作流演示。",
     descEn: "Multi-agent parallel development, SSH remote monitoring, and mobile approvals in action.",
-    srcZh: "/promo/promo-005-at-work.mp4",
-    srcEn: "/promo/promo-005-at-work-en.mp4",
+    srcZh: "https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work.mp4",
+    srcEn: "https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work-en.mp4",
   },
 ];
 
