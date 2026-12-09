@@ -12,7 +12,7 @@ import { AgentStageIsland } from "./AgentStageIsland";
 import { AgentUsageBar } from "./AgentUsageBar";
 import { AgentUsageLayoutArt } from "./AgentUsageLayoutArt";
 import { AGENTS } from "./agents";
-import { AGENT_USAGE_COLUMNS, AGENT_USAGE_LAYOUTS, AGENT_USAGE_RESETS, AGENT_USAGE_SOURCES, AGENT_USAGE_STYLES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageStyle } from "./agentSettings";
+import { AGENT_USAGE_COLUMNS, AGENT_USAGE_LAYOUTS, AGENT_USAGE_RESETS, AGENT_USAGE_RING_STYLES, AGENT_USAGE_SOURCES, AGENT_USAGE_STYLES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageRingStyle, type AgentUsageStyle } from "./agentSettings";
 import { getAgentHooksState, type AgentHooksState, type SessionProvider } from "./api";
 import { isCreditSource, LAYOUT_CONTROLS, PLAN_SOURCES, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, usageSources, type UsageView } from "./usage";
 import { useAgentUsages } from "./useAgentUsages";
@@ -44,7 +44,7 @@ export function AgentUsagePageSettings({ settings, onSettingsChange }: Props) {
   const agentsOff = settings.agentHiddenProviders;
   const usages = useAgentUsages(on, AGENT_USAGE_SOURCES.filter((source) => !agentsOff.includes(source)));
   const hooks = useHooksState();
-  const view: UsageView = { hidden: settings.agentUsageHidden, tightest: settings.agentUsageTightest, reset: settings.agentUsageReset, style: settings.agentUsageStyle, layout: settings.agentUsageLayout, agentsOff };
+  const view: UsageView = { hidden: settings.agentUsageHidden, tightest: settings.agentUsageTightest, reset: settings.agentUsageReset, style: settings.agentUsageStyle, layout: settings.agentUsageLayout, ringStyle: settings.agentUsageRingStyle, agentsOff };
   const controls = LAYOUT_CONTROLS[settings.agentUsageLayout];
   const sources = usageSources(usages, agentsOff);
   const hidden = settings.agentUsageHidden;
@@ -80,6 +80,10 @@ export function AgentUsagePageSettings({ settings, onSettingsChange }: Props) {
               {controls.style && <span className="agent-stage__tool">
                 {text.usageStyle}
                 <SettingsChoice<AgentUsageStyle> value={settings.agentUsageStyle} ariaLabel={text.usageStyle} options={AGENT_USAGE_STYLES.map((value) => ({ value, label: text.usageStyleOptions[value] }))} onChange={(agentUsageStyle) => update({ agentUsageStyle })} />
+              </span>}
+              {controls.ringStyle && <span className="agent-stage__tool">
+                {text.usageRingStyle}
+                <SettingsChoice<AgentUsageRingStyle> value={settings.agentUsageRingStyle} ariaLabel={text.usageRingStyle} options={AGENT_USAGE_RING_STYLES.map((value) => ({ value, label: text.usageRingStyleOptions[value] }))} onChange={(agentUsageRingStyle) => update({ agentUsageRingStyle })} />
               </span>}
               {controls.reset && <span className="agent-stage__tool">
                 {text.usageReset}

@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const LOCK = fileURLToPath(new URL("../../../scripts/heavy/remote-lock.ps1", import.meta.url));
+const PWSH = spawnSync("pwsh", ["-NoProfile", "-NonInteractive", "-Command", "exit 0"]).status === 0;
+const skip = PWSH ? false : "needs PowerShell 7 (pwsh), which the remote Windows runner and Windows CI have";
+
+const DRIVER = `param([string]$Lock, [string]$Mode, [string]$Dir, [int]$Count = 3, [int]$Rounds = 1, [int]$IntervalMs = 50)
+$ErrorActionPreference = "Stop"
+. $Lock
+if ($Mode -eq "race") {
+  Set-Content -Path (Join-Path $Dir "ready-$PID") -Value ""
+  $go = Join-Path $Dir "go"
+  while (-not (Test-Path $go)) { Start-Sleep -Milliseconds 20 }
+  $t0 = [long](Get-Content -Path $go)
+  $kept = @()
+  $rows = foreach ($r in 0..($Rounds - 1)) {
+    $target = $t0 + [long]$r * $IntervalMs * 10000
+    while ([DateTime]::UtcNow.Ticks -lt $target) { }
+    $taken = Enter-Checkout (Join-Path $Dir "r-$r") $Count
+    $kept += $taken
+    "$r $($taken.n)"
+  }
+  Set-Content -Path (Join-Path $Dir "rows-$PID") -Value $rows
+  Rename-Item -Path (Join-Path $Dir "rows-$PID") -NewName "result-$PID"
+  while (-not (Test-Path (Join-Path $Dir "stop"))) { Start-Sleep -Milliseconds 20 }
+  exit 0
+}
+$taken = Enter-Checkout $Dir $Count
+[Console]::Out.WriteLine("taken $($taken.n)")
+[void][Console]::In.ReadLine()
+Exit-Checkout $Dir $taken
+`;
+
+function setUp() {
+  const dir = mkdtempSync(path.join(tmpdir(), "heavy-remote-lock-"));
+  const driver = path.join(dir, "driver.ps1");
+  writeFileSync(driver, DRIVER, "utf8");
+  const locks = path.join(dir, "locks");
+  mkdirSync(locks);
+  const started = [];
+  const closed = [];
+  const start = (...args) => {
+    const child = spawn("pwsh", ["-NoProfile", "-NonInteractive", "-File", driver, "-Lock", LOCK, ...args.map(String)], { stdio: ["pipe", "pipe", "inherit"] });
+    closed.push(new Promise((resolve) => child.on("close", resolve)));
+    started.push(child);
+    return child;
+  };
+  const cleanUp = async () => {
+    for (const child of started) if (child.exitCode === null) child.kill();
+    await Promise.all(closed);
+    rmSync(dir, { recursive: true, force: true });
+  };
+  return { dir, locks, start, cleanUp };
+}
+
+function take(start, locks, count) {
+  const child = start("-Mode", "take", "-Dir", locks, "-Count", count);
+  const exited = new Promise((resolve) => child.on("close", resolve));
+  const slot = new Promise((resolve, reject) => {
+    let text = "";
+    const stuck = setTimeout(() => reject(new Error("the job is still waiting for a checkout after 20 seconds")), 20_000);
+    child.stdout.on("data", (chunk) => {
+      text += chunk;
+      const found = /taken (\d+)/.exec(text);
+      if (!found) return;
+      clearTimeout(stuck);
+      resolve(Number(found[1]));
+    });
+    child.on("close", (code) => {
+      clearTimeout(stuck);
+      reject(new Error(`the job left with ${code} before taking a checkout`));
+    });
+  });
+  return { slot, exited, finish: () => (child.stdin.end("\n"), exited), kill: () => (child.kill(), exited) };
+}
+
+function mark(locks, n, pid, files = ["pid"]) {
+  const marker = path.join(locks, `wt-${n}`);
+  mkdirSync(marker);
+  for (const name of files) writeFileSync(path.join(marker, name), name === "pid" ? `${pid}\n` : "");
+  return marker;
+}
+
+function deadPid() {
+  const gone = spawnSync(process.execPath, ["-e", ""]);
+  assert.equal(gone.status, 0);
+  return gone.pid;
+}
+
+test("jobs that reach the runner in the same instant each get a checkout of their own (F65)", { skip }, async () => {
+  const { dir, start, cleanUp } = setUp();
+  const rounds = 40;
+  const jobs = 3;
+  try {
+    for (let r = 0; r < rounds; r += 1) mkdirSync(path.join(dir, `r-${r}`));
+    const children = Array.from({ length: jobs }, () => start("-Mode", "race", "-Dir", dir, "-Count", jobs, "-Rounds", rounds));
+    const exits = children.map((child) => new Promise((resolve) => child.on("close", resolve)));
+    while (readdirSync(dir).filter((name) => name.startsWith("ready-")).length < jobs) {
+      assert.ok(children.every((child) => child.exitCode === null), "a job stopped before it was ready");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const ticks = BigInt(Date.now() + 300) * 10000n + 621355968000000000n;
+    writeFileSync(path.join(dir, "go.tmp"), `${ticks}\n`);
+    renameSync(path.join(dir, "go.tmp"), path.join(dir, "go"));
+    const results = () => readdirSync(dir).filter((name) => name.startsWith("result-"));
+    while (results().length < jobs) {
+      assert.ok(children.every((child) => child.exitCode === null), "a job stopped before it had been through every round");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const taken = Array.from({ length: rounds }, () => []);
+    for (const name of results()) {
+      for (const line of readFileSync(path.join(dir, name), "utf8").replace(/\r/g, "").split("\n").filter(Boolean)) {
+        const [round, slot] = line.split(" ").map(Number);
+        taken[round].push(slot);
+      }
+    }
+    writeFileSync(path.join(dir, "stop"), "");
+    assert.deepEqual(await Promise.all(exits), Array(jobs).fill(0));
+    const shared = taken.map((slots, round) => ({ round, slots: slots.sort() })).filter(({ slots }) => new Set(slots).size !== jobs || slots.length !== jobs);
+    assert.deepEqual(shared, [], "rounds in which two jobs were handed the same checkout");
+  } finally {
+    await cleanUp();
+  }
+});
+
+test("a checkout is free again the moment its job is gone, however the job ended, and never while it runs (F65)", { skip }, async () => {
+  const { locks, start, cleanUp } = setUp();
+  try {
+    const first = take(start, locks, 2);
+    assert.equal(await first.slot, 1);
+    const second = take(start, locks, 2);
+    assert.equal(await second.slot, 2, "a running job keeps its checkout to itself");
+    await first.kill();
+    assert.equal(existsSync(path.join(locks, "wt-1", "pid")), true, "a killed job leaves its marker behind");
+    const third = take(start, locks, 2);
+    assert.equal(await third.slot, 1, "the marker of a killed job does not keep the checkout");
+    assert.equal(await second.finish(), 0);
+    assert.equal(existsSync(path.join(locks, "wt-2")), false, "a job that finishes takes its marker with it");
+    assert.equal(await third.finish(), 0);
+  } finally {
+    await cleanUp();
+  }
+});
+
+test("jobs still sent by the old script keep their checkout until they are gone (F65)", { skip }, async () => {
+  const { locks, start, cleanUp } = setUp();
+  try {
+    mark(locks, 1, process.pid);
+    mark(locks, 2, deadPid());
+    const job = take(start, locks, 2);
+    assert.equal(await job.slot, 2, "an old-script job that is alive is left alone, a dead one is replaced");
+    rmSync(path.join(locks, "wt-2"), { recursive: true });
+    const theirs = mark(locks, 2, process.pid);
+    assert.equal(await job.finish(), 0);
+    assert.equal(existsSync(theirs), true, "a job only removes a marker that still names it");
+    rmSync(path.join(locks, "wt-1"), { recursive: true });
+    mark(locks, 1, process.pid, ["pid", "held"]);
+    const reused = take(start, locks, 1);
+    assert.equal(await reused.slot, 1, "a marker from a job that held the lock is stale once the lock is free, even if its pid is in use again");
+    assert.equal(await reused.finish(), 0);
+  } finally {
+    await cleanUp();
+  }
+});

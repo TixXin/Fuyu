@@ -8,7 +8,7 @@
 
 第 2 版的 7 个官方示例插件（`dev.focusd.*`）的源码随第 2 版 SDK 在 E36.6.6 删除，第 3 版的官方插件在 `plugins/v3/official/`。本仓库留下的第 2 版市场文件冻结（2026-11-18 起不再上新版本，只在紧急撤销时重签），只给旧版岛屿读：`plugins/index.json(.sig)`、`plugins/revoked.json(.sig)`、`plugins/packages/` 里已签名的 zip，以及 `plugins/signing-keys.json`、`plugins/legacy-index-key.json`、`plugins/author-key.json` 三份公钥。
 
-`pnpm test`（`tests/scripts/plugin-market-v2.test.mjs`）检查索引和撤销名单的签名、索引里每个条目的 zip 都在且哈希和大小一致、每个 zip 都有官方作者签名，所以误改了这些文件会被拦下。
+`pnpm test`（`tests/scripts/plugin/plugin-market-v2.test.mjs`）检查索引和撤销名单的签名、索引里每个条目的 zip 都在且哈希和大小一致、每个 zip 都有官方作者签名，所以误改了这些文件会被拦下。
 
 ### 旧私钥位置
 

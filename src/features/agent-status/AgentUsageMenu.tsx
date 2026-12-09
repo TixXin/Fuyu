@@ -2,10 +2,10 @@ import { SlidersHorizontal } from "lucide-react";
 import { RowMenu, type RowMenuGroup, type RowMenuItem } from "../../components/list/RowMenu";
 import { ViewPillContent } from "../../components/list/ViewPill";
 import { useTranslation } from "../../i18n";
-import { AGENT_USAGE_COLUMNS, AGENT_USAGE_LAYOUTS, AGENT_USAGE_STYLES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageSource, type AgentUsageStyle } from "./agentSettings";
+import { AGENT_USAGE_COLUMNS, AGENT_USAGE_LAYOUTS, AGENT_USAGE_RING_STYLES, AGENT_USAGE_STYLES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageRingStyle, type AgentUsageSource, type AgentUsageStyle } from "./agentSettings";
 import { LAYOUT_CONTROLS, USAGE_SOURCE_LABELS, type UsageView } from "./usage";
 
-export type UsageViewChange = (patch: { agentUsageHidden?: AgentUsageItem[]; agentUsageTightest?: boolean; agentUsageReset?: AgentUsageReset; agentUsageLayout?: AgentUsageLayout; agentUsageStyle?: AgentUsageStyle }) => void;
+export type UsageViewChange = (patch: { agentUsageHidden?: AgentUsageItem[]; agentUsageTightest?: boolean; agentUsageReset?: AgentUsageReset; agentUsageLayout?: AgentUsageLayout; agentUsageStyle?: AgentUsageStyle; agentUsageRingStyle?: AgentUsageRingStyle }) => void;
 
 export function AgentUsageMenu({ view, sources, onChange }: { view: UsageView; sources: readonly AgentUsageSource[]; onChange: UsageViewChange }) {
   const t = useTranslation();
@@ -48,6 +48,18 @@ export function AgentUsageMenu({ view, sources, onChange }: { view: UsageView; s
         label: text.styles[value],
         selected: view.style === value,
         onSelect: () => onChange({ agentUsageStyle: value }),
+      })),
+    }] : []),
+    ...(controls.ringStyle ? [{
+      key: "ringStyle",
+      label: text.groups.ringStyle,
+      selection: "radio" as const,
+      keepOpen: true,
+      items: AGENT_USAGE_RING_STYLES.map((value): RowMenuItem => ({
+        key: `ring-style-${value}`,
+        label: text.ringStyles[value],
+        selected: (view.ringStyle ?? "hoverExpand") === value,
+        onSelect: () => onChange({ agentUsageRingStyle: value }),
       })),
     }] : []),
     ...(sources.length > 1 || sources.some((item) => !shown(item)) ? [{

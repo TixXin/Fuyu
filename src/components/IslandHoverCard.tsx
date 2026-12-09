@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CARD_OFFSET, cardLeft, cardTop } from "./hoverCardPlacement";
+import { CARD_EDGE, CARD_OFFSET, cardLeft, cardTop, type HorizontalBounds } from "./hoverCardPlacement";
 import { HIDE_TOOLTIP_EVENT } from "./IconButtonTooltip";
 import "./IslandHoverCard.css";
 
@@ -17,7 +17,15 @@ type IslandHoverCardProps = {
   cardClassName?: string;
 };
 
-type Place = { top: number; bottom: number; limit: number; center: number; root: Element };
+type Place = {
+  top: number;
+  bottom: number;
+  limit: number;
+  minTop?: number;
+  bounds?: HorizontalBounds;
+  center: number;
+  root: Element;
+};
 
 export function IslandHoverCard({
   lines,
@@ -53,7 +61,7 @@ export function IslandHoverCard({
     const currentPlace = placeRef.current;
     const width = cardWidthRef.current;
     if (!currentPlace || width === null) return;
-    const next = cardLeft(currentPlace.center, width, window.innerWidth, pointerX);
+    const next = cardLeft(currentPlace.center, width, window.innerWidth, pointerX, currentPlace.bounds);
     setPos((prev) => (!prev || prev.left === next ? prev : { left: next, top: prev.top }));
   };
 
@@ -63,12 +71,19 @@ export function IslandHoverCard({
     if (anchor.closest(".island--preview") || anchor.closest(".island--preview-chip-context .island__collapsed")) return;
     cancelMove();
     cardWidthRef.current = null;
-    const aligned = anchor.closest(alignTo) ?? anchor;
-    const rect = aligned.getBoundingClientRect();
     const island = anchor.closest(".island");
-    const limit = island && island !== aligned ? Math.min(window.innerHeight, island.getBoundingClientRect().bottom) : window.innerHeight;
+    const expanded = island?.classList.contains("island--expanded") === true;
+    const aligned = (alignTo === ".island" && expanded ? anchor : anchor.closest(alignTo)) ?? anchor;
+    const rect = aligned.getBoundingClientRect();
+    const confineToIsland = Boolean(island && (expanded || island !== aligned));
+    const islandRect = confineToIsland ? island!.getBoundingClientRect() : null;
+    const limit = islandRect ? Math.min(window.innerHeight, islandRect.bottom) - CARD_EDGE : window.innerHeight;
+    const minTop = islandRect ? Math.max(0, islandRect.top) + CARD_EDGE : undefined;
+    const bounds = islandRect
+      ? { left: Math.max(0, islandRect.left), right: Math.min(window.innerWidth, islandRect.right) }
+      : undefined;
     setPos(null);
-    setPlace({ top: rect.top, bottom: rect.bottom, limit, center: rect.left + rect.width / 2, root: anchor.closest(portalTo) ?? document.body });
+    setPlace({ top: rect.top, bottom: rect.bottom, limit, minTop, bounds, center: rect.left + rect.width / 2, root: anchor.closest(portalTo) ?? document.body });
   };
   const hide = () => {
     window.clearTimeout(timerRef.current);
@@ -133,8 +148,8 @@ export function IslandHoverCard({
     if (!place || !card) return;
     const size = card.getBoundingClientRect();
     cardWidthRef.current = size.width;
-    const left = cardLeft(place.center, size.width, window.innerWidth, pointerRef.current);
-    const top = cardTop(place.top, place.bottom, size.height, place.limit);
+    const left = cardLeft(place.center, size.width, window.innerWidth, pointerRef.current, place.bounds);
+    const top = cardTop(place.top, place.bottom, size.height, place.limit, place.minTop);
     setPos((prev) => (prev?.left === left && prev.top === top ? prev : { left, top }));
   }, [place, lines]);
 

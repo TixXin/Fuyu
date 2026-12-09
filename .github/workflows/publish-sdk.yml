@@ -57,7 +57,7 @@ jobs:
                 }
                 console.log(`ok: v3 SDK packages match ${wanted}`);
               ' "$VERSION"
-              node --test --test-timeout=120000 "packages/plugin-*/test/**/*.test.mjs" "packages/create-plugin/test/**/*.test.mjs" tests/scripts/pack-npm-sdk.test.mjs
+              node --test --test-timeout=120000 "packages/plugin-*/test/**/*.test.mjs" "packages/create-plugin/test/**/*.test.mjs" tests/scripts/plugin/pack-npm-sdk.test.mjs
               node scripts/plugins-v3/pack-npm-sdk.mjs --version "$VERSION" --out node_modules/.cache/npm-sdk
               for dir in node_modules/.cache/npm-sdk/fuyu-plugin node_modules/.cache/npm-sdk/create-fuyu-plugin; do
                 name=$(node -p "JSON.parse(require('node:fs').readFileSync('$dir/package.json', 'utf8')).name")

@@ -81,7 +81,7 @@ jobs:
         run: node scripts/check-doc-links.mjs
 
       - name: Contributor avatars SVG
-        run: node --test --test-timeout=120000 tests/scripts/readme-contributors.test.mjs
+        run: node --test --test-timeout=120000 tests/scripts/release/readme-contributors.test.mjs
 
   frontend:
     needs: scope

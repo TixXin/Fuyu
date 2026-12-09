@@ -49,6 +49,28 @@ export async function checkUsageLayouts({ root, sessions, usages, check }: Conte
   await show(panel({ layout: "strip" }));
   check(document.querySelector(".agent-usage-box")?.getAttribute("data-layout") === "strip" && document.querySelectorAll(".agent-usage-strip__item").length === 4, "极简细条：无胶囊一行列出四家额度");
 
+  await show(panel({ layout: "rings" }));
+  const ringItems = [...document.querySelectorAll<HTMLElement>(".agent-usage-ring")];
+  const ringIcons = [...document.querySelectorAll<HTMLElement>(".agent-usage-ring__icon .agent-provider-icon")];
+  check(
+    document.querySelector(".agent-usage-box")?.getAttribute("data-layout") === "rings"
+      && document.querySelector(".agent-usage-rings")?.getAttribute("data-ring-style") === "hoverExpand"
+      && ringItems.length === 3
+      && ringIcons.length === 3
+      && document.querySelectorAll(".agent-usage-ring__credit").length === 1,
+    `紧凑圆环：默认悬停展开，每颗圆环中央带 Agent 图标，积分排在尾部：${ringItems.length}/${ringIcons.length}`,
+  );
+  check(document.querySelectorAll(".agent-usage-ring--expandable .agent-usage-ring__expand").length === 3, "悬停展开样式每颗圆环带隐藏的明细胶囊");
+
+  await show(panel({ layout: "rings", ringStyle: "withNumber" }));
+  check(document.querySelectorAll(".agent-usage-rings--withNumber .agent-usage-ring .agent-usage__value").length === 3, "环 + 数字样式每颗圆环右侧直接标出百分比");
+
+  await show(panel({ layout: "rings", ringStyle: "concentric" }));
+  check(document.querySelectorAll(".agent-usage-rings--concentric .agent-usage-ring__svg circle.agent-usage-ring__track").length >= 4, "同心双环样式按内外同心圆绘出双窗口");
+
+  await show(panel({ layout: "rings", ringStyle: "dockTray" }));
+  check(Boolean(document.querySelector(".agent-usage-rings--dockTray .agent-usage-rings__tail--push")), "托盘底座样式把尾部余额推到右侧");
+
   await show(panel({ layout: "ruler" }));
   const pins = [...document.querySelectorAll<HTMLElement>(".agent-usage-ruler__pin")];
   const spots = pins.map((pin) => Number.parseFloat(pin.style.left));
@@ -71,8 +93,20 @@ export async function checkUsageLayouts({ root, sessions, usages, check }: Conte
   });
   const menuSelector = ".row-menu [role='menuitemradio'], .row-menu [role='menuitemcheckbox']";
   const items = [...document.querySelectorAll<HTMLButtonElement>(menuSelector)].map((item) => item.textContent);
-  check(items.slice(0, 6).join() === "极简细条,一行胶囊,小方块,最紧的领头,水位刻度,表格" && items.includes("重置时间") && !items.includes("只看最紧的一项"), `右键菜单先换布局，只列这个布局用得上的选项：${items}`);
-  await act(async () => { document.querySelectorAll<HTMLButtonElement>(menuSelector)[4].click(); });
+  check(items.slice(0, 7).join() === "极简细条,一行胶囊,紧凑圆环,小方块,最紧的领头,水位刻度,表格" && items.includes("重置时间") && !items.includes("只看最紧的一项"), `右键菜单先换布局，只列这个布局用得上的选项：${items}`);
+  await act(async () => { document.querySelectorAll<HTMLButtonElement>(menuSelector)[5].click(); });
   check(JSON.stringify(patches[patches.length - 1]) === JSON.stringify({ agentUsageLayout: "ruler" }), "在菜单里点水位刻度改布局设置");
+  await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+
+  await show(panel({ layout: "rings", ringStyle: "hoverExpand" }, (patch) => patches.push(patch)));
+  await act(async () => {
+    document.querySelector(".agent-usage-box")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await wait(20);
+  });
+  const ringMenuItems = [...document.querySelectorAll<HTMLButtonElement>(menuSelector)];
+  const ringMenuTexts = ringMenuItems.map((item) => item.textContent);
+  check(ringMenuTexts.includes("上下双弧") && ringMenuTexts.includes("悬停展开") && ringMenuTexts.includes("托盘底座"), `紧凑圆环的右键菜单列出全部六种圆环样式：${ringMenuTexts}`);
+  await act(async () => { ringMenuItems.find((item) => item.textContent === "同心双环")?.click(); });
+  check(JSON.stringify(patches[patches.length - 1]) === JSON.stringify({ agentUsageRingStyle: "concentric" }), "在菜单里切圆环样式写进 agentUsageRingStyle");
   await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
 }

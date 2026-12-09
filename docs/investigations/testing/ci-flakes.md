@@ -63,7 +63,7 @@
 2. **`scripts/run-regression.mjs` — `@vitejs/plugin-react can't detect preamble`（2 次：`47839162928` `screenshot-measure.html`、`47627298899` `agent-notice-stack.html?test=1`）**
    - **现象**：页面报错 `Error: @vitejs/plugin-react can't detect preamble. Something is wrong.` 并卡死至 120s 超时。
    - **根因**：`withRegressionVite` 启动 Vite 时未关闭 HMR，导致 `@vitejs/plugin-react` 仍为所有 `.tsx` 注入 Fast Refresh 包装与 preamble 运行时校验；在无头回归高并发冷启动或依赖预构建重载期间易与 HTML preamble 注入竞态。
-   - **修复**：在 `scripts/run-regression.mjs` 中抽出 `regressionViteConfig(root, port)` 并显式设置 `server.hmr = false`。`@vitejs/plugin-react` 在 `config.server.hmr === false` 时会设 `skipFastRefresh = true`，彻底去除 Fast Refresh 变换与 preamble 依赖；并在 `tests/scripts/run-regression.test.mjs` 实测拉取 `page-switch.tsx` 断言不含 preamble 校验代码。
+   - **修复**：在 `scripts/run-regression.mjs` 中抽出 `regressionViteConfig(root, port)` 并显式设置 `server.hmr = false`。`@vitejs/plugin-react` 在 `config.server.hmr === false` 时会设 `skipFastRefresh = true`，彻底去除 Fast Refresh 变换与 preamble 依赖；并在 `tests/scripts/regression/run-regression.test.mjs` 实测拉取 `page-switch.tsx` 断言不含 preamble 校验代码。
 
 3. **`tests/regression/settings/i18n.tsx`（2 次：`47840205259` `Language changes immediately and persists`、`47824156077` `User task content stays as written`）**
    - **现象**：切语言后立即断言 `document.documentElement.lang === "en"` 失败，或切到待办页后断言任务文本失败。
@@ -105,7 +105,7 @@
 | `i18n.html?test=1` | 30 | **30/30 通过（0 失败）** | 21 项断言全过，暗色快照 30/30 无变化 |
 | `plugin-diagnostics.html` | 30 | **30/30 通过（0 失败）** | 16 项断言全过，CI 严格模式下 0 次 `snapshot settled late` |
 | `collapsed-message-animation.html?test=1` | 30 | **30/30 通过（0 失败）** | 65 项断言全过，暗色快照 30/30 无变化 |
-| `tests/scripts/run-regression.test.mjs` | 10/10 | **通过** | 含真实启动 `withRegressionVite` 拉取 `page-switch.tsx` 断言不含 `can't detect preamble` / `$RefreshReg$` |
+| `tests/scripts/regression/run-regression.test.mjs` | 10/10 | **通过** | 含真实启动 `withRegressionVite` 拉取 `page-switch.tsx` 断言不含 `can't detect preamble` / `$RefreshReg$` |
 
 ### 复盘结论与后续建议
 

@@ -29,7 +29,7 @@
 - `scripts/island-lab/`：`server.mjs` 是一个只监听 127.0.0.1 的小服务，送出网页，并把按钮的请求转给岛：从 `island-lab.json`、`agent-approval.json`（先找岛的数据目录，再找应用数据目录）读端口和令牌，转发时不带 `Origin`。它只认自己那几条路径，也只接受来自本页面的请求，别的网页不能借它往岛上发东西。`actions.mjs` 是各按钮的载荷（含音乐与歌词、摄像头/麦克风样例），`lab.mjs` 导出 `mountLab` 画按钮并管理状态与日志，`builtins.mjs` 是逐个关内置插件的流程和残留判断；线程数由 `server.mjs` 按岛的 pid 现查（macOS `ps -M`、Windows PowerShell、Linux `/proc`）。
 - Rust：`local_api/lab.rs` 是开发版专用的监听（`#[cfg(debug_assertions)]`），只接 `/v1/health`、`/v1/dev/island/*`、`/v1/dev/builtins`（E36.3.27，读诊断和开关内置插件，诊断在 `plugin_kernel/diagnostics.rs`）和 `/v1/agent-status/*`，令牌每次启动重新生成；`local_api/dev_island.rs` 处理 `emit`、`action`、`notch`、`edge`、`media`、`device-use` 六条 `/v1/dev/island/*` 路径，本地接口在开发版里也认（正式版 404）。刘海覆盖在 `island/notch.rs`，假音乐在 `media_control/dev_override.rs`，假歌词在 `lyrics/mod.rs`，假摄像头/麦克风占用在 `device_use/dev_override.rs`（Windows 和 macOS 共用）。
 - 前端：`features/island-bridge/devIsland.ts` 处理 `emit` 和 `action`，只在开发版里接上（`import.meta.env.DEV`）；同目录的 `useDevIslandActions.ts` 把动作交给岛。
-- 测试：`tests/scripts/island-lab.test.mjs`（转发白名单、配置位置、载荷格式、逐个关插件逻辑），`tests/regression/island/island-lab.html`（实验台网页交互与日志回归页），`local_api/tests.rs`、`media_control/dev_override.rs`、`device_use/dev_override.rs`、`lyrics/mod.rs` 的 Rust 单测。
+- 测试：`tests/scripts/regression/island-lab.test.mjs`（转发白名单、配置位置、载荷格式、逐个关插件逻辑），`tests/regression/island/island-lab.html`（实验台网页交互与日志回归页），`local_api/tests.rs`、`media_control/dev_override.rs`、`device_use/dev_override.rs`、`lyrics/mod.rs` 的 Rust 单测。
 
 ## 还没有的
 

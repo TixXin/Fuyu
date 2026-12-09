@@ -1,0 +1,251 @@
+.agent-usage-rings {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 6px 4px;
+  padding: 2px 26px 2px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  --usage-ring-claudeCode: #e89c86;
+  --usage-ring-codex: #88b2e8;
+  --usage-ring-antigravity: #8ed8a4;
+  --usage-ring-cursor: #9db4df;
+  --usage-ring-glm: #e6be78;
+  --usage-ring-kimi: #b89ef0;
+  --usage-ring-workbuddy: #6ad4a4;
+  --usage-ring-dsh: #e68aa8;
+  --usage-ring-openrouter: #7ecdc4;
+  --usage-ring-newapi: #74d6ff;
+  --usage-ring-sub2api: #a8c7fa;
+  --usage-ring-track: rgba(var(--overlay-rgb, 255, 255, 255), 0.14);
+  --usage-ring-core: rgba(var(--overlay-rgb, 255, 255, 255), 0.04);
+  --usage-ring-pip-bg: var(--agent-usage-pin, rgba(var(--overlay-rgb, 255, 255, 255), 0.16));
+}
+
+.island-light .agent-usage-rings {
+  --usage-ring-claudeCode: #c45f43;
+  --usage-ring-codex: #2f6db8;
+  --usage-ring-antigravity: #25874d;
+  --usage-ring-cursor: #4b6594;
+  --usage-ring-glm: #b07616;
+  --usage-ring-kimi: #704bc2;
+  --usage-ring-workbuddy: #1d8a5b;
+  --usage-ring-dsh: #b8426a;
+  --usage-ring-openrouter: #1f877d;
+  --usage-ring-newapi: #1a7da8;
+  --usage-ring-sub2api: #3563b8;
+  --usage-ring-track: rgba(var(--overlay-rgb, 22, 26, 36), 0.14);
+  --usage-ring-core: rgba(var(--overlay-rgb, 22, 26, 36), 0.04);
+  --usage-ring-pip-bg: var(--agent-usage-pin-light, rgba(var(--overlay-rgb, 22, 26, 36), 0.12));
+}
+
+.agent-usage-rings::-webkit-scrollbar {
+  display: none;
+}
+
+.agent-usage-rings--withNumber {
+  gap: 10px;
+}
+
+.agent-usage-rings--dockTray {
+  padding: 3px 10px 3px 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.06);
+  gap: 7px;
+}
+
+.island-hover-card__anchor.agent-usage-ring__hover {
+  display: inline-flex;
+  flex: none;
+}
+
+.agent-usage-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: var(--radius-pill);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.agent-usage-ring--stale {
+  opacity: 0.72;
+}
+
+.agent-usage-ring__glyph {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+.agent-usage-ring__svg {
+  grid-area: 1 / 1;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.agent-usage-ring__core {
+  fill: var(--usage-ring-core);
+}
+
+.agent-usage-ring__track,
+.agent-usage-ring__arc {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.agent-usage-ring__track {
+  stroke: var(--usage-ring-track);
+}
+
+.agent-usage-ring__arc {
+  transition: stroke-dasharray var(--motion-medium) var(--motion-ease);
+}
+
+.agent-usage-ring__icon {
+  grid-area: 1 / 1;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  line-height: 0;
+}
+
+.agent-usage-ring__icon .agent-usage__source {
+  grid-column: auto;
+  width: auto;
+  height: auto;
+  border-radius: var(--radius-circle);
+}
+
+.agent-usage-ring__icon .agent-provider-icon {
+  display: block;
+  border-radius: var(--radius-circle);
+}
+
+.agent-usage-ring__stale {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  z-index: 2;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-circle);
+  background: var(--warning-text, var(--color-warning));
+}
+
+.agent-usage-ring__pip {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  z-index: 2;
+  height: 11px;
+  padding: 0 3px;
+  border-radius: var(--radius-pill);
+  background: var(--usage-ring-pip-bg);
+  color: var(--text-1);
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 11px;
+}
+
+.agent-usage-ring--expandable {
+  gap: 0;
+  padding: 1px;
+  transition:
+    background-color var(--motion-base) var(--motion-ease),
+    padding var(--motion-base) var(--motion-ease);
+}
+
+.agent-usage-ring--expandable:hover,
+.agent-usage-ring--expandable:focus-within {
+  padding: 1px 8px 1px 1px;
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
+}
+
+.agent-usage-ring__expand {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  font-size: 11.5px;
+  transition:
+    max-width var(--motion-base) var(--motion-ease),
+    opacity var(--motion-fast) var(--motion-ease),
+    margin-left var(--motion-base) var(--motion-ease);
+}
+
+.agent-usage-ring--expandable:hover .agent-usage-ring__expand,
+.agent-usage-ring--expandable:focus-within .agent-usage-ring__expand {
+  max-width: 200px;
+  opacity: 1;
+  margin-left: 6px;
+}
+
+.agent-usage-ring__expand-cell {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.agent-usage-ring__expand-label,
+.agent-usage-ring__expand-sep,
+.agent-usage-ring__expand-more {
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.agent-usage-ring--expandable .agent-usage__value,
+.agent-usage-rings--withNumber .agent-usage__value {
+  min-width: 0;
+  font-size: 11.5px;
+}
+
+.agent-usage-rings__divider {
+  width: 1px;
+  height: 14px;
+  flex: none;
+  margin: 0 2px;
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.14);
+}
+
+.agent-usage-rings__tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.agent-usage-rings__tail--push {
+  margin-left: auto;
+  padding-left: 6px;
+}
+
+.agent-usage-ring__credit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.agent-usage-ring__credit .agent-usage__source {
+  grid-column: auto;
+}
+
+.agent-usage-ring__money {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.agent-usage-ring__unit {
+  color: var(--text-3);
+  font-size: 11px;
+}

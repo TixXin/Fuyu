@@ -34,7 +34,7 @@ E36.1（#291）第 9 步的测量：宿主进程本身的内存、启动时间�
 
 ## 怎么测的
 
-脚本是 [`scripts/plugins-v3/measure-host.mjs`](../../../scripts/plugins-v3/measure-host.mjs)（读内存在 `measure-memory.mjs`，测试在 `tests/scripts/plugins-v3-measure.test.mjs`）。它不经过 Rust，直接用 Node 拉起宿主，和 Rust 拉起时的参数一样：`node --disallow-code-generation-from-strings packages/plugin-base/src/host/main.mjs --dir <临时目录>`，经标准输入输出说 JSON-RPC。
+脚本是 [`scripts/plugins-v3/measure-host.mjs`](../../../scripts/plugins-v3/measure-host.mjs)（读内存在 `measure-memory.mjs`，测试在 `tests/scripts/plugin/plugins-v3-measure.test.mjs`）。它不经过 Rust，直接用 Node 拉起宿主，和 Rust 拉起时的参数一样：`node --disallow-code-generation-from-strings packages/plugin-base/src/host/main.mjs --dir <临时目录>`，经标准输入输出说 JSON-RPC。
 
 - **空插件**：每个插件是一个文件 `export const name = "empty-<i>"; export function apply() {}`，写进临时目录的 `plugins/`，`plugins.yml` 里一个插件一项。
 - **内存**：macOS 读宿主那一个进程的 `phys_footprint`（`/usr/bin/footprint -f bytes --noCategories -p <pid>`，和第 0 阶段用 `proc_pid_rusage` 读的是同一个数，也是活动监视器「内存」一栏的数）。Windows 读私有内存（PowerShell 的 `(Get-Process -Id <pid>).PrivateMemorySize64`）。宿主没有子进程，所以只读它一个。

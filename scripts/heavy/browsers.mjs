@@ -7,7 +7,7 @@ const NOTE_EVERY_MS = 30_000;
 const RUNNER = /(^|[\\/])run-regression\.mjs$/;
 
 export function isRegression(command) {
-  return command.some((word) => RUNNER.test(String(word)));
+  return command.slice(0, 3).some((word) => RUNNER.test(String(word)));
 }
 
 export function browserCap(env = process.env, cpus = os.availableParallelism()) {

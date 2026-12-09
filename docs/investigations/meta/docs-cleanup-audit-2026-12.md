@@ -21,7 +21,7 @@
 - `docs/` 在 GitHub linguist 默认按文档排除，所以 `docs/investigations/` 的 77 个预览页（3.4MB）不影响占比，只占仓库体积。
 - 办法（按改动从小到大）：
   1. `.gitattributes` 加 `tests/regression/snapshots/** linguist-generated`，同时给 `docs/**` 加 `linguist-documentation`。占比立刻下降，不改任何测试代码。生效前要确认这些路径没被先判成 vendored（调研里只看过摘要，未核实）。
-  2. 快照改成非 `.html` 扩展名（如 `.snap`），需要改 `scripts/regression/snapshots.mjs` 和 `tests/scripts/regression-snapshots.test.mjs`；1 已够用，这条只在想让 diff 不折叠之外也干净时做。
+  2. 快照改成非 `.html` 扩展名（如 `.snap`），需要改 `scripts/regression/snapshots.mjs` 和 `tests/scripts/regression/regression-snapshots.test.mjs`；1 已够用，这条只在想让 diff 不折叠之外也干净时做。
   3. 快照不入库、改成 CI artifact：调研认为只存 hash 无法评审 diff，不建议。
 
 ## 二、预览页（docs/investigations，77 个共 3.4MB）
