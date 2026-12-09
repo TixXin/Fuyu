@@ -70,6 +70,35 @@ fn repeated_flashes_create_one_reminder_and_activation_acknowledges_it() {
 }
 
 #[test]
+fn repeated_flashes_after_cooldown_remind_again_while_pending() {
+    let mut state = ReminderState::default();
+    state.set_enabled(true);
+    let generation = state.generation;
+    assert!(state.apply(generation, ReminderSignal::Attention, None, 1000));
+    let first_revision = state.snapshot.revision;
+    assert!(!state.apply(generation, ReminderSignal::Attention, None, 5999));
+    assert_eq!(state.snapshot.revision, first_revision);
+    assert!(state.apply(generation, ReminderSignal::Attention, None, 6000));
+    assert_eq!(state.snapshot.last_attention_at, Some(6000));
+    assert_eq!(state.snapshot.revision, first_revision + 1);
+    assert_eq!(state.snapshot.items.len(), 2);
+    assert!(!state.apply(generation, ReminderSignal::Attention, None, 7000));
+    let message = ChatMessage {
+        chat: "a".into(),
+        contact: "a".into(),
+        preview: "hi".into(),
+        unread: Some(1),
+        at: 10_000,
+        account: None,
+    };
+    assert!(state.receive(generation, message));
+    assert_eq!(state.snapshot.last_attention_at, Some(10_000));
+    assert!(!state.remind(generation, 14_999, Some(PlainReason::Tray), None));
+    assert!(state.remind(generation, 15_000, Some(PlainReason::Tray), None));
+    assert_eq!(state.snapshot.last_attention_at, Some(15_000));
+}
+
+#[test]
 fn clearing_the_list_also_ends_the_pending_reminder() {
     let mut state = ReminderState::default();
     state.set_enabled(true);
@@ -203,7 +232,7 @@ fn every_message_read_from_the_list_is_published_while_the_reminder_is_pending()
     assert!(state.receive(generation, message("a", 1000)));
     assert!(state.receive(generation, message("b", 1001)));
     assert!(state.snapshot.pending);
-    assert_eq!(state.snapshot.last_attention_at, Some(1000));
+    assert_eq!(state.snapshot.last_attention_at, Some(1001));
     assert_eq!(state.snapshot.message.as_ref().map(|m| m.chat.as_str()), Some("b"));
     assert!(!state.receive(generation + 1, message("c", 1002)));
     state.set_enabled(false);
