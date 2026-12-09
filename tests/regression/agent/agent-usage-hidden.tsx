@@ -18,6 +18,7 @@ function Panel({ sessions, usages, start }: { sessions: AgentSessionSummary[]; u
     tightest: patch.agentUsageTightest ?? current.tightest,
     reset: patch.agentUsageReset ?? current.reset,
     layout: patch.agentUsageLayout ?? current.layout,
+    ringStyle: patch.agentUsageRingStyle ?? current.ringStyle,
   }));
   return <AgentSessionsPanel sort="recent" sessions={sessions} hostDisplay="both" showUsage usages={usages} usageView={{ ...view, onChange }} />;
 }

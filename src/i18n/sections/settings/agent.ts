@@ -178,8 +178,10 @@ export type SettingsAgentText = {
   usageResetOptions: Record<"tightest" | "each" | "off", string>;
   usageStyle: string;
   usageStyleOptions: Record<"number" | "bar" | "ring", string>;
+  usageRingStyle: string;
+  usageRingStyleOptions: Record<"dualArc" | "multiArc" | "concentric" | "withNumber" | "hoverExpand" | "dockTray", string>;
   usageLayout: string;
-  usageLayoutHints: Record<"strip" | "chips" | "tiles" | "lead" | "ruler" | "table", string>;
+  usageLayoutHints: Record<"strip" | "chips" | "rings" | "tiles" | "lead" | "ruler" | "table", string>;
   emptyStyle: string;
   emptyStyleHint: string;
   emptyStyleOptions: Record<"sleep" | "standby" | "recent" | "quota" | "tide" | "minimal", string>;
@@ -561,8 +563,10 @@ export const zhCN: SettingsAgentText = {
   usageResetOptions: { tightest: "最紧的那项", each: "每项都写", off: "不显示" },
   usageStyle: "额度样式",
   usageStyleOptions: { number: "数字", bar: "进度条", ring: "圆环" },
+  usageRingStyle: "圆环样式",
+  usageRingStyleOptions: { dualArc: "上下双弧", multiArc: "多段等分", concentric: "同心双环", withNumber: "环 + 数字", hoverExpand: "悬停展开", dockTray: "托盘底座" },
   usageLayout: "布局",
-  usageLayoutHints: { strip: "无胶囊细条，最安静省空间", chips: "一家一颗，只写最紧的", tiles: "大数字，一眼看全", lead: "只突出最紧的一项", ruler: "都摆在一根刻度上", table: "每个窗口都列出来" },
+  usageLayoutHints: { strip: "无胶囊细条，最安静省空间", chips: "一家一颗，只写最紧的", rings: "图标套圆环，极省横向空间", tiles: "大数字，一眼看全", lead: "只突出最紧的一项", ruler: "都摆在一根刻度上", table: "每个窗口都列出来" },
   emptyStyle: "没有会话时显示",
   emptyStyleHint: "Agent 页上没有会话可列时的画面。",
   emptyStyleOptions: { sleep: "水母打盹", standby: "待命台", recent: "上一个会话", quota: "额度大圆环", tide: "今天的潮汐", minimal: "极简水平线" },
@@ -951,8 +955,10 @@ export const en: SettingsAgentText = {
   usageResetOptions: { tightest: "Tightest only", each: "For each", off: "Hidden" },
   usageStyle: "Usage style",
   usageStyleOptions: { number: "Numbers", bar: "Bars", ring: "Rings" },
+  usageRingStyle: "Ring style",
+  usageRingStyleOptions: { dualArc: "Dual arc", multiArc: "Multi-arc", concentric: "Concentric", withNumber: "Ring + %", hoverExpand: "Hover expand", dockTray: "Dock tray" },
   usageLayout: "Layout",
-  usageLayoutHints: { strip: "Frameless hairline strip, ultra-clean", chips: "One per agent, tightest only", tiles: "Big numbers at a glance", lead: "Only the tightest stands out", ruler: "All on one scale", table: "Every window listed" },
+  usageLayoutHints: { strip: "Frameless hairline strip, ultra-clean", chips: "One per agent, tightest only", rings: "Icon inside compact rings, ultra-tight", tiles: "Big numbers at a glance", lead: "Only the tightest stands out", ruler: "All on one scale", table: "Every window listed" },
   emptyStyle: "When there are no sessions",
   emptyStyleHint: "What the agent page shows when it has no sessions to list.",
   emptyStyleOptions: { sleep: "Sleeping jellyfish", standby: "Standby", recent: "Last session", quota: "Big usage rings", tide: "Today's tide", minimal: "Minimal waterline" },

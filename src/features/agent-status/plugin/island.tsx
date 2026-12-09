@@ -36,7 +36,7 @@ type AgentsPageProps = {
     agentHideFinished?: Panel["hideFinished"];
     agentNoticeStack: Panel["stackMode"];
     agentNoticeNotch: Panel["notch"];
-  } & AgentNoticeSettings & Pick<AgentSettingValues, "agentUsageHidden" | "agentUsageTightest" | "agentUsageReset" | "agentUsageStyle" | "agentUsageLayout" | "agentEmptyStyle" | "agentSessionHours" | "agentHiddenProviders"> & { agentLightStyle: AgentLightStyle };
+  } & AgentNoticeSettings & Pick<AgentSettingValues, "agentUsageHidden" | "agentUsageTightest" | "agentUsageReset" | "agentUsageStyle" | "agentUsageLayout" | "agentUsageRingStyle" | "agentEmptyStyle" | "agentSessionHours" | "agentHiddenProviders"> & { agentLightStyle: AgentLightStyle };
   onOpenSettings: (section: "agentConnect") => void;
 };
 
@@ -47,7 +47,7 @@ function AgentsPage({ settings, onOpenSettings }: AgentsPageProps) {
   const onChange = agentArrange.use()?.onChange;
   const sessions = agentShell.use().sessions;
   if (!agents) return null;
-  const usageView = { hidden: settings.agentUsageHidden, tightest: settings.agentUsageTightest, reset: settings.agentUsageReset, style: settings.agentUsageStyle, layout: settings.agentUsageLayout, agentsOff: settings.agentHiddenProviders, onChange };
+  const usageView = { hidden: settings.agentUsageHidden, tightest: settings.agentUsageTightest, reset: settings.agentUsageReset, style: settings.agentUsageStyle, layout: settings.agentUsageLayout, ringStyle: settings.agentUsageRingStyle, agentsOff: settings.agentHiddenProviders, onChange };
   const empty = (headerAction?: ReactNode) => (
     <AgentEmptyState
       style={settings.agentEmptyStyle}

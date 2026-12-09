@@ -3,6 +3,7 @@ import { useTranslation } from "../../i18n";
 import { AgentUsageChips } from "./AgentUsageChips";
 import { AgentUsageExpired } from "./AgentUsageExpired";
 import { AgentUsageLead } from "./AgentUsageLead";
+import { AgentUsageRings } from "./AgentUsageRings";
 import { AgentUsageRuler } from "./AgentUsageRuler";
 import { AgentUsageStrip } from "./AgentUsageStrip";
 import { AgentUsageTable } from "./AgentUsageTable";
@@ -20,6 +21,8 @@ function UsageLayout({ lines, now, view, onToggle }: LayoutProps) {
   switch (view.layout ?? "chips") {
     case "strip":
       return <AgentUsageStrip lines={lines} now={now} onToggle={onToggle} />;
+    case "rings":
+      return <AgentUsageRings lines={lines} now={now} view={view} onToggle={onToggle} />;
     case "tiles":
       return <AgentUsageTiles lines={lines} now={now} view={view} onToggle={onToggle} />;
     case "lead":
