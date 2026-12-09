@@ -124,18 +124,6 @@ export interface AgentHarness {
   icon: string;
 }
 
-export interface OfficialPlugin {
-  id: string;
-  nameZh: string;
-  nameEn: string;
-  category: "productivity" | "dev" | "system" | "media";
-  descZh: string;
-  descEn: string;
-  slot: string;
-  previewZh: string;
-  previewEn: string;
-}
-
 export interface DemoTrack {
   id: string;
   titleZh: string;
@@ -176,6 +164,8 @@ export interface DemoMessage {
 export const RELEASE_URLS = {
   windows: "https://github.com/TixXin/fuyu/releases/latest",
   macos: "https://github.com/TixXin/fuyu/releases",
+  msStore: "https://apps.microsoft.com/detail/9NBVDB94KX37",
+  macGuideDoc: "https://github.com/TixXin/fuyu/blob/main/docs/features/macos-install.md",
   github: "https://github.com/TixXin/fuyu",
   plugins: "https://github.com/TixXin/fuyu-plugins",
   cordis: "https://github.com/TixXin/tauri-cordis",
@@ -272,25 +262,6 @@ export const AGENT_HARNESSES: AgentHarness[] = [
   { id: "droid", name: "Droid", category: "cli", accent: "#22D3EE", protocol: "CLI Hook", status: "ONLINE", icon: droidIcon },
   { id: "pi", name: "pi", category: "cloud", accent: "#C084FC", protocol: "Plugin Bridge", status: "ONLINE", icon: piIcon },
   { id: "opencode", name: "OpenCode / API", category: "cloud", accent: "#00FFC8", protocol: "Open Hook + REST", status: "OPEN", icon: opencodeIcon },
-];
-
-export const OFFICIAL_PLUGINS: OfficialPlugin[] = [
-  { id: "weather", nameZh: "实时天气", nameEn: "Weather", category: "system", descZh: "岛上极简气象胶囊与逐小时降水趋势", descEn: "Live atmospheric capsule with hourly forecast", slot: "island.pill", previewZh: "上海 · 19°C 晴 · 空气优 32", previewEn: "Tokyo · 19°C Clear · AQI 32" },
-  { id: "stock", nameZh: "行情盯盘", nameEn: "Stock Ticker", category: "productivity", descZh: "A 股 / 美股 / 加密货币自选实时涨跌", descEn: "Real-time equity and crypto pulse in the bar", slot: "island.tab", previewZh: "NVDA +3.42% · BTC $98,420", previewEn: "NVDA +3.42% · BTC $98,420" },
-  { id: "system-monitor", nameZh: "系统遥测", nameEn: "System Monitor", category: "system", descZh: "CPU、内存、网速毫秒级微曲线监控", descEn: "Real-time CPU, RAM and network sparklines", slot: "island.pill", previewZh: "CPU 8% · RAM 14.2G · ↓ 12.4 MB/s", previewEn: "CPU 8% · RAM 14.2G · ↓ 12.4 MB/s" },
-  { id: "pomodoro", nameZh: "番茄专注", nameEn: "Pomodoro", category: "productivity", descZh: "沉浸式专注周期、休息护眼与统计环", descEn: "Deep focus intervals with break guidance", slot: "island.tab", previewZh: "专注中 24:18 · 今日第 3 轮", previewEn: "Focus 24:18 · Cycle 3 today" },
-  { id: "file-search", nameZh: "极速文件检索", nameEn: "File Search", category: "system", descZh: "快捷键直达本地文档、代码与目录", descEn: "Instant local file & directory lookup", slot: "island.panel", previewZh: "命中 12 项 · island.md (0.8ms)", previewEn: "12 hits · island.md (0.8ms)" },
-  { id: "github-issues", nameZh: "GitHub Issues", nameEn: "GitHub Issues", category: "dev", descZh: "订阅仓库工单动态，不切浏览器追踪进度", descEn: "Track repo issues & PR updates on-island", slot: "island.tab", previewZh: "#1284 v3 插件核稳定化 · 2 新评论", previewEn: "#1284 v3 plugin kernel · 2 comments" },
-  { id: "world-clock", nameZh: "世界时钟", nameEn: "World Clock", category: "productivity", descZh: "跨时区协作团队一眼对齐当地时间", descEn: "Multi-timezone orbital clock for global teams", slot: "island.widget", previewZh: "北京 21:42 · 旧金山 05:42 · 东京 22:42", previewEn: "BJ 21:42 · SF 05:42 · TY 22:42" },
-  { id: "calculator", nameZh: "快捷演算", nameEn: "Calculator", category: "productivity", descZh: "支持表达式、进制与单位换算的随手算", descEn: "Expression, unit and radix calculator", slot: "island.panel", previewZh: "0xFF * 16 = 4,080 (Enter 复制)", previewEn: "0xFF * 16 = 4,080 (Enter to copy)" },
-  { id: "launcher", nameZh: "指令启动器", nameEn: "Launcher", category: "system", descZh: "秒启本地应用、命令与自定义工作流", descEn: "Launch apps and custom command workflows", slot: "island.panel", previewZh: "> cursor /Users/fuyu · 12ms 启动", previewEn: "> cursor /Users/fuyu · 12ms launch" },
-  { id: "ecdict", nameZh: "离线英汉词典", nameEn: "Offline ECDICT", category: "productivity", descZh: "百万词库纯本地秒查，断网也能翻译", descEn: "Million-entry offline English-Chinese lexicon", slot: "island.panel", previewZh: "bioluminescent / adj. 生物发光的", previewEn: "bioluminescent / adj. emitting light" },
-  { id: "image-host", nameZh: "图床直传", nameEn: "Image Host", category: "dev", descZh: "截图或拖图自动上传并复制 Markdown 链接", descEn: "Drop or capture images straight to CDN links", slot: "screenshot.action", previewZh: "已上传 R2 · ![](https://cdn/fuyu.webp)", previewEn: "Uploaded to R2 · Markdown copied" },
-  { id: "now-playing", nameZh: "播放胶囊", nameEn: "Now Playing", category: "media", descZh: "自定义歌词与频谱样式的迷你媒体视图", descEn: "Custom lyrics & spectrum mini media display", slot: "island.pill", previewZh: "♪ 我把今天放在一座岛上 · 浮屿乐队", previewEn: "♪ One Island Above the Tide · Fuyu" },
-  { id: "countdown", nameZh: "节点倒计时", nameEn: "Countdown", category: "productivity", descZh: "发版日、会议与纪念日精准倒数", descEn: "Launch dates and milestone countdowns", slot: "island.widget", previewZh: "v0.4.0 正式版发布 · 还有 14 天", previewEn: "v0.4.0 Stable Launch · 14 days left" },
-  { id: "alarm", nameZh: "日程闹钟", nameEn: "Alarm", category: "productivity", descZh: "多组循环闹钟与柔和唤醒音", descEn: "Recurring alarms with ambient chimes", slot: "island.widget", previewZh: "下一次提醒 · 明日 09:30 站会", previewEn: "Next alarm · Tomorrow 09:30 Standup" },
-  { id: "todo-digest", nameZh: "待办日报", nameEn: "Todo Digest", category: "productivity", descZh: "自动汇总今日已完成与延期任务复盘", descEn: "Automated daily completion recap", slot: "island.panel", previewZh: "今日完成 6/7 · 效率较昨日 +18%", previewEn: "6/7 done today · +18% vs yesterday" },
-  { id: "todo-ring", nameZh: "完成度光环", nameEn: "Todo Ring", category: "productivity", descZh: "收起条上的进度光环，一眼看清今日推进", descEn: "Collapsed bar completion ring indicator", slot: "island.pill", previewZh: "今日推进环 75% · 还差 1 项核心待办", previewEn: "Daily ring 75% · 1 core task left" },
 ];
 
 export const DEMO_TRACKS: DemoTrack[] = [
