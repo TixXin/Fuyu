@@ -15,7 +15,6 @@ export function SplitSessionsView({
   hostDisplay,
   showModel,
   showActivity,
-  hasRemoval,
   hasMenu,
   listRef,
   fade,
@@ -90,7 +89,7 @@ export function SplitSessionsView({
       )}
       <ul
         ref={listRef}
-        className={`agent-sessions__list agent-split__master${hasRemoval ? " agent-sessions__list--archivable" : ""}${hasMenu ? " agent-sessions__list--menu" : ""}`}
+        className={`agent-sessions__list agent-split__master${hasMenu ? " agent-sessions__list--menu" : ""}`}
         data-fade-top={fade.top || undefined}
         data-fade-bottom={fade.bottom || undefined}
         onScroll={onScroll}

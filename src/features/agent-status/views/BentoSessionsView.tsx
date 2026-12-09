@@ -46,6 +46,7 @@ export function BentoSessionsView({
           <span className="agent-bento__spot-top">
             <span className="agent-bento__spot-tag">{item.phaseLabel}</span>
             {item.project && item.project !== item.title && <span className="agent-v__proj">{item.project}</span>}
+            {item.session.remoteHost && <span className="agent-v__remote">{item.session.remoteHost}</span>}
             <span className="agent-v__title">{item.title}</span>
           </span>
           {item.notFound ? (
@@ -82,6 +83,7 @@ export function BentoSessionsView({
         <span className="agent-bento__card-head">
           <SessionStatusSlot item={item} />
           {item.project && item.project !== item.title && <span className="agent-v__proj">{item.project}</span>}
+          {item.session.remoteHost && <span className="agent-v__remote">{item.session.remoteHost}</span>}
           <span className={`agent-bento__phase agent-bento__phase--${item.light}`}>{item.phaseLabel}</span>
           <span className="agent-bento__spacer" />
           <SessionProviderMark item={item} hostDisplay={hostDisplay} size={13} />

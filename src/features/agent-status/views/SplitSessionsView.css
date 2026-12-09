@@ -17,7 +17,7 @@
 .agent-split__master {
   min-height: 0;
   gap: 3px;
-  padding-right: 10px;
+  padding: 0 10px 10px 0;
 }
 
 .agent-split__section {
@@ -96,6 +96,21 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  transition: opacity var(--motion-base) var(--motion-ease);
+}
+
+.agent-split__right .agent-session__host {
+  display: none;
+}
+
+.agent-split__master.agent-sessions__list--menu > li:is(:hover, :focus-within, :has([aria-expanded="true"])) .agent-split__right {
+  opacity: 0;
+}
+
+.agent-split__master .agent-session__more {
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
 }
 
 .agent-split__age {

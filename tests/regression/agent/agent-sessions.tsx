@@ -190,6 +190,7 @@ async function runChecks() {
 
     await render("both", { view: "split" });
     check(document.querySelector(".agent-view--split") && document.querySelector(".agent-split__detail")?.textContent?.includes("设置界面完善思路"), "B（双栏工作台）：左栏索引 + 右栏实时详情");
+    check(!document.querySelector(".agent-split__master.agent-sessions__list--archivable"), "B（双栏工作台）：左栏不挂无效的 archivable 占位类");
     check(getComputedStyle(document.querySelector(".agent-view--split")!).display === "grid", "B（双栏工作台）：样式表按顺序生效，左右两栏并排而不是上下堆叠");
     const splitItems = [...document.querySelectorAll<HTMLButtonElement>(".agent-split__item")];
     await act(async () => { splitItems[1].click(); });
@@ -207,6 +208,9 @@ async function runChecks() {
 
     await render("both", { view: "projects" });
     check(document.querySelectorAll(".agent-projects__head").length === 3, "D（项目指挥台）：按项目文件夹收纳分组");
+    const projectModel = rows()[0].querySelector<HTMLElement>(".agent-projects__col3 .agent-v__model");
+    check(projectModel && projectModel.scrollWidth <= projectModel.clientWidth + 1, "D（项目指挥台）：col3 里的模型文字不被百分比上限压成单字母省略");
+    check(rows()[0].querySelector(".agent-projects__status")?.textContent?.includes("已运行"), "D（项目指挥台）：活跃行在副行显示运行时长等状态指标");
 
     await render("both", { view: "minimal", cardEffects: "orbit" });
     check(document.querySelector(".agent-minimal__footer") && document.querySelectorAll(".agent-session--orbit > .agent-orbit-ring").length === 1, "E（极简清单）：带底部路径/按键栏并支持等你确认的流光边框");

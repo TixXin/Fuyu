@@ -233,6 +233,11 @@
   text-overflow: ellipsis;
 }
 
+.agent-v__model-effort,
+.agent-v__model-mode {
+  flex: none;
+}
+
 .agent-v__model-mode--bypass {
   color: var(--warning-text, var(--color-agent-waiting));
 }
@@ -303,7 +308,7 @@
 
 .agent-sessions__list--focused {
   gap: 6px;
-  padding: 0 6px;
+  padding: 0 6px 10px;
 }
 
 .agent-focused__row {
