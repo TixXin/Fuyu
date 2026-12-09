@@ -67,7 +67,7 @@
   gap: var(--space-lg);
 }
 
-@media (max-width: 719px) {
+@container settings-panel (max-width: 540px) {
   .settings-row--slider .settings-row__main {
     flex-wrap: wrap;
   }

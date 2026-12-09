@@ -327,7 +327,7 @@
   text-align: right;
 }
 
-@media (max-width: 720px) {
+@container settings-panel (max-width: 620px) {
   .sd-cards,
   .sd-cards--four,
   .sd-fine-grid {

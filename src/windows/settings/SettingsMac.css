@@ -42,11 +42,11 @@
 }
 
 .settings-stage.settings-stage--mac .settings-page__header {
-  padding: 10px 24px 0 28px;
+  padding: 10px var(--settings-gutter, 28px) 0;
 }
 
 .settings-stage.settings-stage--mac .editor-panel {
-  padding-left: 28px;
+  padding-inline: var(--settings-gutter, 28px);
 }
 
 .settings-stage.settings-stage--mac .settings-sidebar__item--active,
@@ -98,6 +98,6 @@
   }
 
   .settings-stage.settings-stage--mac .settings-page__header {
-    padding-left: 36px;
+    padding-left: max(36px, var(--settings-gutter, 28px));
   }
 }

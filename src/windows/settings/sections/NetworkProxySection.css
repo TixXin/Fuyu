@@ -164,7 +164,7 @@
   color: var(--error-text, #ff8a9a);
 }
 
-@media (max-width: 520px) {
+@container settings-panel (max-width: 480px) {
   .network-proxy__auth {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -460,7 +460,7 @@
 .actions-trial__param { display: grid; gap: 4px; width: min(100%, 360px); color: var(--color-text-muted); font-size: 12px; }
 .actions-trial__select { padding: 0 8px; }
 
-@media (max-width: 640px) {
+@container settings-panel (max-width: 540px) {
   .actions-row__buttons { padding-left: 0; }
   .actions-secret { grid-template-columns: minmax(0, 1fr) auto; }
   .actions-secret .settings-input { grid-column: 1 / -1; }

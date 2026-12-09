@@ -149,9 +149,23 @@ try {
 
   await click(".isf-bar__tab[data-top-tab='agents']");
   check(topTab() === "agents" && sidePage() === "aiServices", "Other tabs list their pages on the left, with AI services first under AI Agent");
+  check(element(".isf-detail").dataset.pageWidth === "standard", "Form pages like AI services use the standard centered width tier");
+  await click(".isf-bar__tab[data-top-tab='plugins']");
+  await click(".isf-side__item[data-page='pluginMarket']");
+  check(element(".isf-detail").dataset.pageWidth === "wide", "Gallery pages like the plugin market switch to the wide width tier");
+  const headBox = element(".isf-detail__head").getBoundingClientRect();
+  const panelStyle = getComputedStyle(element(".isf-panel"));
+  const headStyle = getComputedStyle(element(".isf-detail__head"));
+  check(
+    Math.abs(parseFloat(headStyle.paddingLeft) - parseFloat(panelStyle.paddingLeft)) <= 1
+      && Math.abs(parseFloat(headStyle.paddingRight) - parseFloat(panelStyle.paddingRight)) <= 1
+      && headBox.width > 0,
+    "The island-first detail header and panel share the same horizontal gutter alignment",
+  );
 
   await chooseLayout("classic");
   check(document.querySelector(".settings-sidebar") && !document.querySelector(".isf") && localStorage.getItem(SETTINGS_LAYOUT_STORAGE_KEY) === "classic", "Choosing the classic layout switches to the sidebar and remembers it");
+  check(element(".settings-content").dataset.pageWidth === "wide", "The classic layout applies the same page width tier to wide pages");
   check(Boolean(document.querySelector(".settings-layout--enter")) && lastLayoutCall()?.layout === "classic" && lastLayoutCall()?.animate === true, "Switching to the classic layout animates the window size and fades the incoming chrome");
   check(document.querySelector(".settings-page__header .layout-switch"), "The classic layout keeps the layout menu in its header");
   await act(async () => { root.unmount(); });

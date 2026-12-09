@@ -8,6 +8,7 @@ import { FEATURE_CARDS, ISLAND_HOME, ISLAND_REGIONS, TOP_TABS, alertsOf, cardOf,
 import { QUICK_ITEMS, quickItemsOn } from "../../../src/windows/settings/island-first/quickSettings.ts";
 import { searchSettingsRows, wordVariants } from "../../../src/windows/settings/island-first/search.ts";
 import { DEFAULT_SETTINGS_LAYOUT, SETTINGS_LAYOUTS, normalizeSettingsLayout } from "../../../src/windows/settings/island-first/storage.ts";
+import { WIDE_SETTINGS_PAGES, pageWidthOf } from "../../../src/windows/settings/pageWidth.ts";
 
 const searchIndex = JSON.parse(readFileSync(new URL("../../../src/windows/settings/searchIndex.json", import.meta.url), "utf8"));
 const pages = BUILTIN_CATEGORIES.filter((item) => !("parent" in item)).map((item) => item.id);
@@ -60,4 +61,18 @@ test("search finds rows through synonyms and pinyin initials", () => {
   const initials = (text) => ({ full: "", initials: text === "开机自启动" ? "kjzqd" : "" });
   assert.ok(searchSettingsRows("kjzq", entries, "zh-CN", ["zh-CN", "en"], initials).some((hit) => hit.title === "开机自启动" && hit.page === "general"));
   assert.deepEqual(searchSettingsRows("  ", entries, "zh-CN", ["zh-CN"], null), []);
+});
+
+test("settings page width tiers only name real categories and classify gallery vs form pages", () => {
+  const allIds = new Set(BUILTIN_CATEGORIES.map((item) => item.id));
+  for (const id of WIDE_SETTINGS_PAGES) {
+    assert.ok(allIds.has(id), `unknown wide settings page: ${id}`);
+    assert.equal(pageWidthOf(id), "wide");
+  }
+  for (const id of ["pluginMarket", "pluginsV3", "pluginSettings", "overview", "sideDocks"]) {
+    assert.equal(pageWidthOf(id), "wide");
+  }
+  for (const id of ["general", "todos", "translation", "about"]) {
+    assert.equal(pageWidthOf(id), "standard");
+  }
 });

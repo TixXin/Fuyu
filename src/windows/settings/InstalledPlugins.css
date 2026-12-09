@@ -92,7 +92,7 @@ button.plugin-place:hover { color: var(--text-1); border-color: var(--color-whit
 
 .plugin-suggest { min-width: 0; display: grid; gap: 10px; }
 .plugin-suggest__all { font-size: 12px; }
-.plugin-suggest__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.plugin-suggest__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 10px; }
 .plugin-suggest__card { min-width: 0; display: grid; align-content: start; gap: 6px; padding: 12px; color: var(--text-2); background: var(--color-white-a04); border: 1px solid var(--color-white-a06); border-radius: 12px; font: inherit; text-align: left; }
 .plugin-suggest__head { min-width: 0; display: flex; align-items: center; gap: 8px; }
 .plugin-suggest__card b { min-width: 0; overflow: hidden; color: var(--text-1); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }

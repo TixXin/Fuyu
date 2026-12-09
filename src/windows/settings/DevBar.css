@@ -65,17 +65,16 @@
   white-space: nowrap;
 }
 
+.settings-layout > .dev-bar {
+  top: auto;
+  right: 20px;
+  bottom: 10px;
+  left: auto;
+  transform: none;
+}
+
 @media (max-width: 980px) {
   .dev-bar__status {
     display: none;
-  }
-}
-
-@media (max-width: 860px) {
-  .dev-bar {
-    top: 0;
-    right: 146px;
-    left: auto;
-    transform: none;
   }
 }

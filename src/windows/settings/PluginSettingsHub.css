@@ -212,6 +212,12 @@
   border-color: var(--settings-card-line, var(--color-white-a08));
 }
 
+@container settings-panel (min-width: 960px) {
+  .plugin-hub__grid {
+    grid-template-columns: minmax(212px, 260px) minmax(0, 1fr);
+  }
+}
+
 @container (max-width: 559px) {
   .plugin-hub__grid {
     grid-template-columns: minmax(0, 1fr);

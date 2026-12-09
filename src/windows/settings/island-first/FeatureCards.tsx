@@ -72,7 +72,7 @@ export function FeatureCards({ settings, switches, available, unread, onOpen, on
   const on = cards.filter((card) => switches[card.feature].on).length + (agents && switches.agents.on ? 1 : 0) + (timerOn ? 1 : 0);
   const total = cards.length + (agents ? 1 : 0) + 1;
   return (
-    <div className="editor-panel isf-cards">
+    <div className="editor-panel isf-cards" data-page-width="wide">
       <header className="isf-cards__head">
         <div>
           <h1 className="settings-page__title">{text.featuresTitle}</h1>

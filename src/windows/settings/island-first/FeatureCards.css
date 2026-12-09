@@ -1,6 +1,6 @@
 .isf .isf-cards.editor-panel {
   grid-template-columns: minmax(0, 1fr);
-  padding: 18px 28px 32px;
+  padding: 18px var(--settings-gutter, 28px) 32px;
 }
 
 .isf-cards__head {
@@ -27,7 +27,7 @@
 
 .isf-cards__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
   gap: 12px;
 }
 

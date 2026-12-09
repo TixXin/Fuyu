@@ -168,7 +168,7 @@
   text-overflow: ellipsis;
 }
 
-@media (max-width: 720px) {
+@container settings-panel (max-width: 620px) {
   .sd-board {
     grid-template-columns: 1fr;
     grid-template-rows: auto;

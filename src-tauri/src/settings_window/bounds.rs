@@ -1,56 +1,103 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
-use tauri::{AppHandle, Manager, Monitor, WebviewWindow};
+use tauri::{AppHandle, Manager, Monitor};
 
-use super::sizing::SettingsLayout;
+use super::sizing::{is_legacy_default, SettingsLayout, Size};
 
 const BOUNDS_FILE_NAME: &str = "settings-window.json";
+pub(super) const BOUNDS_VERSION: u32 = 2;
 
 const GRAB_WIDTH: i32 = 120;
 const GRAB_HEIGHT: i32 = 24;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(super) struct LayoutSizes {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub island: Option<Size>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub classic: Option<Size>,
+}
+
+impl LayoutSizes {
+    pub(super) fn is_empty(&self) -> bool {
+        self.island.is_none() && self.classic.is_none()
+    }
+
+    pub(super) fn get(&self, layout: SettingsLayout) -> Option<Size> {
+        match layout {
+            SettingsLayout::Island => self.island,
+            SettingsLayout::Classic => self.classic,
+        }
+    }
+
+    pub(super) fn set(&mut self, layout: SettingsLayout, size: Size) {
+        if !size.is_valid() {
+            return;
+        }
+        match layout {
+            SettingsLayout::Island => self.island = Some(size),
+            SettingsLayout::Classic => self.classic = Some(size),
+        }
+    }
+
+    fn sanitized(self) -> Self {
+        Self {
+            island: self.island.filter(|size| size.is_valid()),
+            classic: self.classic.filter(|size| size.is_valid()),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct SavedBounds {
+    #[serde(default)]
+    pub version: u32,
     pub x: i32,
     pub y: i32,
     pub width: f64,
     pub height: f64,
+    #[serde(default)]
+    pub maximized: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<SettingsLayout>,
+    #[serde(default, skip_serializing_if = "LayoutSizes::is_empty")]
+    pub sizes: LayoutSizes,
+}
+
+impl SavedBounds {
+    pub(super) fn size_for(&self, layout: SettingsLayout) -> Option<Size> {
+        self.sizes.get(layout)
+    }
 }
 
 pub(super) type WorkArea = (i32, i32, u32, u32);
 
 pub(super) fn load(app: &AppHandle) -> Option<SavedBounds> {
-    let path = crate::home_dir::fuyu_home(app.path()).ok()?.join(BOUNDS_FILE_NAME);
+    let path = crate::home_dir::fuyu_home(app.path())
+        .ok()?
+        .join(BOUNDS_FILE_NAME);
     parse(&fs::read_to_string(path).ok()?)
 }
 
 pub(super) fn parse(raw: &str) -> Option<SavedBounds> {
-    let bounds: SavedBounds = serde_json::from_str(raw).ok()?;
-    (bounds.width.is_finite() && bounds.height.is_finite()).then_some(bounds)
+    let mut bounds: SavedBounds = serde_json::from_str(raw).ok()?;
+    let size = Size {
+        width: bounds.width,
+        height: bounds.height,
+    };
+    if !size.is_valid() {
+        return None;
+    }
+    bounds.sizes = bounds.sizes.sanitized();
+    if bounds.version < BOUNDS_VERSION && bounds.sizes.is_empty() && !is_legacy_default(size) {
+        let layout = bounds.layout.unwrap_or_default();
+        bounds.sizes.set(layout, size);
+    }
+    Some(bounds)
 }
 
-pub(super) fn save(window: &WebviewWindow, layout: SettingsLayout) {
-    if window.is_minimized().unwrap_or(true) || window.is_maximized().unwrap_or(true) {
-        return;
-    }
-    let (Ok(position), Ok(size), Ok(scale)) = (
-        window.outer_position(),
-        window.inner_size(),
-        window.scale_factor(),
-    ) else {
-        return;
-    };
-    let size = size.to_logical::<f64>(scale);
-    let bounds = SavedBounds {
-        x: position.x,
-        y: position.y,
-        width: size.width,
-        height: size.height,
-        layout: Some(layout),
-    };
-    let Ok(directory) = crate::home_dir::fuyu_home(window.app_handle().path()) else {
+pub(super) fn write(app: &AppHandle, bounds: SavedBounds) {
+    let Ok(directory) = crate::home_dir::fuyu_home(app.path()) else {
         return;
     };
     let Ok(json) = serde_json::to_string(&bounds) else {
@@ -62,16 +109,54 @@ pub(super) fn save(window: &WebviewWindow, layout: SettingsLayout) {
 }
 
 pub(super) fn screen_of(bounds: SavedBounds, monitors: &[Monitor]) -> Option<&Monitor> {
-    monitors.iter().find(|monitor| {
-        let area = monitor.work_area();
-        let area = (
-            area.position.x,
-            area.position.y,
-            area.size.width,
-            area.size.height,
-        );
-        title_bar_on_screen(bounds.x, bounds.y, &[area])
-    })
+    monitors
+        .iter()
+        .find(|monitor| {
+            let area = work_area_tuple(monitor);
+            let scale = monitor.scale_factor();
+            let center_x = bounds
+                .x
+                .saturating_add((bounds.width * scale / 2.0).round() as i32);
+            let center_y = bounds
+                .y
+                .saturating_add((bounds.height * scale / 2.0).round() as i32);
+            point_in_area(center_x, center_y, area)
+        })
+        .or_else(|| {
+            monitors.iter().find(|monitor| {
+                title_bar_on_screen(bounds.x, bounds.y, &[work_area_tuple(monitor)])
+            })
+        })
+}
+
+pub(super) fn work_area_tuple(monitor: &Monitor) -> WorkArea {
+    let area = monitor.work_area();
+    (
+        area.position.x,
+        area.position.y,
+        area.size.width,
+        area.size.height,
+    )
+}
+
+pub(super) fn clamp_position(
+    x: i32,
+    y: i32,
+    phys_width: i32,
+    phys_height: i32,
+    (left, top, width, height): WorkArea,
+) -> (i32, i32) {
+    let area_w = i32::try_from(width).unwrap_or(i32::MAX);
+    let area_h = i32::try_from(height).unwrap_or(i32::MAX);
+    let max_x = left.saturating_add(area_w.saturating_sub(phys_width.max(1)).max(0));
+    let max_y = top.saturating_add(area_h.saturating_sub(phys_height.max(1)).max(0));
+    (x.clamp(left, max_x), y.clamp(top, max_y))
+}
+
+fn point_in_area(x: i32, y: i32, (left, top, width, height): WorkArea) -> bool {
+    let right = left.saturating_add(i32::try_from(width).unwrap_or(i32::MAX));
+    let bottom = top.saturating_add(i32::try_from(height).unwrap_or(i32::MAX));
+    x >= left && x < right && y >= top && y < bottom
 }
 
 pub(super) fn title_bar_on_screen(x: i32, y: i32, areas: &[WorkArea]) -> bool {

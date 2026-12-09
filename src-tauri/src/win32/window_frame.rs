@@ -15,6 +15,17 @@ use windows::Win32::{
 const FRAME_STEP: Duration = Duration::from_millis(8);
 static ANIMATION_TOKEN: AtomicU64 = AtomicU64::new(0);
 
+pub(crate) fn place_physical(
+    window: &WebviewWindow,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
+    let hwnd = HWND(window.hwnd().map_err(|error| error.to_string())?.0);
+    apply_rect(hwnd, (x, y, width.max(1), height.max(1)))
+}
+
 pub(crate) fn resize_to_logical(
     window: &WebviewWindow,
     wanted_width: f64,

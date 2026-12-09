@@ -4,6 +4,7 @@ import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
 import { entryOf, parentOf, type SettingsCategory } from "./categories";
 import { DevBar } from "./DevBar";
+import { pageWidthOf } from "./pageWidth";
 import { SettingsTabs } from "./SettingsTabs";
 import { SettingsSidebar } from "./SettingsSidebar";
 import { useFoundRow, type FoundRow } from "./useFoundRow";
@@ -64,7 +65,7 @@ export function LayoutEditor({
         />
       </div>
 
-      <div className="settings-content">
+      <div className="settings-content" data-page-width={pageWidthOf(category)}>
         <div className="settings-page__header" data-tauri-drag-region>
           {parent ? (
             <div className="settings-page__crumb" data-tauri-drag-region>

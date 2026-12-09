@@ -7,9 +7,27 @@ use objc2::{
 };
 use objc2_app_kit::{NSWindow, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
-use tauri::WebviewWindow;
+use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
 
 const FRAME_EPSILON: f64 = 0.5;
+
+pub(crate) fn place_physical(
+    window: &WebviewWindow,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
+    window
+        .set_size(PhysicalSize::new(
+            u32::try_from(width.max(1)).unwrap_or(1),
+            u32::try_from(height.max(1)).unwrap_or(1),
+        ))
+        .map_err(|error| error.to_string())?;
+    window
+        .set_position(PhysicalPosition::new(x, y))
+        .map_err(|error| error.to_string())
+}
 
 pub(crate) fn resize_to_logical(
     window: &WebviewWindow,
