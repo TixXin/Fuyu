@@ -7,7 +7,7 @@ use std::{
 };
 use windows::Win32::{
     Foundation::{E_FAIL, HWND, LPARAM, LRESULT, WPARAM},
-    System::Threading::GetCurrentThreadId,
+    System::Threading::{GetCurrentProcessId, GetCurrentThreadId},
     UI::{
         Input::KeyboardAndMouse::{
             GetAsyncKeyState, GetKeyState, VIRTUAL_KEY, VK_CLEAR, VK_CONTROL, VK_DOWN, VK_END, VK_HOME,
@@ -15,10 +15,10 @@ use windows::Win32::{
             VK_RIGHT, VK_RWIN, VK_SHIFT, VK_UP,
         },
         WindowsAndMessaging::{
-            CallNextHookEx, DispatchMessageW, GetMessageW, PeekMessageW, PostMessageW, PostThreadMessageW,
-            SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT,
-            LLKHF_EXTENDED, LLKHF_INJECTED, MSG, PM_NOREMOVE, WH_KEYBOARD_LL, WM_APP, WM_KEYDOWN,
-            WM_SYSKEYDOWN, WM_USER,
+            CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId,
+            PeekMessageW, PostMessageW, PostThreadMessageW, SetWindowsHookExW, TranslateMessage,
+            UnhookWindowsHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_ALTDOWN, LLKHF_EXTENDED,
+            LLKHF_INJECTED, MSG, PM_NOREMOVE, WH_KEYBOARD_LL, WM_APP, WM_KEYDOWN, WM_SYSKEYDOWN, WM_USER,
         },
     },
 };
@@ -27,8 +27,10 @@ use super::input::{send_key_down, send_key_up};
 
 const MASK_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 const KEY_V: u32 = b'V' as u32;
+const KEY_SPACE: u32 = 0x20;
 
 const SYNC_MESSAGE: u32 = WM_APP + 0x70;
+const CAPTURE_MESSAGE: u32 = WM_APP + 0x71;
 
 static HOOK_WANTED: AtomicBool = AtomicBool::new(false);
 static HOOK_THREAD: AtomicU32 = AtomicU32::new(0);
@@ -45,6 +47,8 @@ static SWALLOWING_NUMPAD: AtomicU32 = AtomicU32::new(0);
 static PRINT_WINDOW: AtomicIsize = AtomicIsize::new(0);
 static PRINT_MESSAGE: AtomicU32 = AtomicU32::new(0);
 static SWALLOWING_PRINT: AtomicBool = AtomicBool::new(false);
+static SHORTCUT_CAPTURE: AtomicBool = AtomicBool::new(false);
+static SWALLOWING_CAPTURE_SPACE: AtomicBool = AtomicBool::new(false);
 const KEY_PRINT_SCREEN: u32 = 0x2C;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,6 +137,61 @@ fn is_down(key: VIRTUAL_KEY) -> bool {
     (unsafe { GetAsyncKeyState(i32::from(key.0)) } as u16 & 0x8000) != 0
 }
 
+fn foreground_is_current_process() -> bool {
+    let foreground = unsafe { GetForegroundWindow() };
+    if foreground.0.is_null() {
+        return false;
+    }
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(foreground, Some(&mut pid)) };
+    pid != 0 && pid == unsafe { GetCurrentProcessId() }
+}
+
+fn take_shortcut_capture(event: &KBDLLHOOKSTRUCT, pressed: bool) -> bool {
+    if event.vkCode != KEY_SPACE {
+        return false;
+    }
+    let swallowing = SWALLOWING_CAPTURE_SPACE.load(Ordering::SeqCst);
+    let active = SHORTCUT_CAPTURE.load(Ordering::SeqCst) && crate::shortcut_capture::is_active();
+    if !swallowing && !active {
+        return false;
+    }
+    let modifiers = if pressed && active {
+        let alt = is_down(VK_MENU) || (event.flags.0 & LLKHF_ALTDOWN.0 != 0);
+        let win = is_down(VK_LWIN) || is_down(VK_RWIN);
+        crate::shortcut_capture::capture_system_shortcut(
+            event.vkCode,
+            is_down(VK_CONTROL),
+            alt,
+            is_down(VK_SHIFT),
+            win,
+        )
+    } else {
+        None
+    };
+    let foreground = pressed && modifiers.is_some() && foreground_is_current_process();
+    let step = crate::shortcut_capture::capture_space_step(pressed, active, foreground, modifiers, swallowing);
+    SWALLOWING_CAPTURE_SPACE.store(step.swallowing, Ordering::SeqCst);
+    if step.mask {
+        send_key_down(MASK_KEY);
+        send_key_up(MASK_KEY);
+    }
+    if let Some(captured_modifiers) = step.dispatch {
+        let thread = HOOK_THREAD.load(Ordering::SeqCst);
+        if thread != 0 {
+            let _ = unsafe {
+                PostThreadMessageW(
+                    thread,
+                    CAPTURE_MESSAGE,
+                    WPARAM(captured_modifiers as usize),
+                    LPARAM(event.vkCode as isize),
+                )
+            };
+        }
+    }
+    step.take
+}
+
 pub(crate) fn is_win_v(vk_code: u32, win_down: bool, ctrl_or_alt_down: bool) -> bool {
     vk_code == KEY_V && win_down && !ctrl_or_alt_down
 }
@@ -142,7 +201,7 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
         let event = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
         let injected = event.flags.0 & LLKHF_INJECTED.0 != 0;
         let pressed = wparam.0 as u32 == WM_KEYDOWN || wparam.0 as u32 == WM_SYSKEYDOWN;
-        if !injected && (take_numpad(event, pressed) || take_print_screen(event, pressed)) {
+        if !injected && (take_shortcut_capture(event, pressed) || take_numpad(event, pressed) || take_print_screen(event, pressed)) {
             return LRESULT(1);
         }
         if event.vkCode == KEY_V && !injected {
@@ -198,10 +257,18 @@ pub(crate) fn set_print_screen(target: Option<(HWND, u32)>) -> windows::core::Re
     sync_hook()
 }
 
+pub(crate) fn set_shortcut_capture(enabled: bool) {
+    SHORTCUT_CAPTURE.store(enabled, Ordering::SeqCst);
+    if let Err(error) = sync_hook() {
+        eprintln!("failed to sync the shortcut capture hook: {error}");
+    }
+}
+
 fn sync_hook() -> windows::core::Result<()> {
-    let needed = [&TARGET_WINDOW, &PASTE_WINDOW, &NUMPAD_WINDOW, &PRINT_WINDOW]
-        .iter()
-        .any(|window| window.load(Ordering::SeqCst) != 0);
+    let needed = SHORTCUT_CAPTURE.load(Ordering::SeqCst)
+        || [&TARGET_WINDOW, &PASTE_WINDOW, &NUMPAD_WINDOW, &PRINT_WINDOW]
+            .iter()
+            .any(|window| window.load(Ordering::SeqCst) != 0);
     HOOK_WANTED.store(needed, Ordering::SeqCst);
     if !needed && HOOK_THREAD.load(Ordering::SeqCst) == 0 {
         return Ok(());
@@ -234,6 +301,12 @@ fn run_hook_thread(started: &mpsc::Sender<u32>) {
     }
     let mut hook: Option<HHOOK> = None;
     while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
+        if message.hwnd.is_invalid() && message.message == CAPTURE_MESSAGE {
+            let modifiers = u32::try_from(message.wParam.0).unwrap_or(0);
+            let key_code = u32::try_from(message.lParam.0).unwrap_or(0);
+            let _ = crate::shortcut_capture::capture(modifiers, key_code);
+            continue;
+        }
         if message.hwnd.is_invalid() && message.message == SYNC_MESSAGE {
             if let Some(handle) = hook.take() {
                 let _ = unsafe { UnhookWindowsHookEx(handle) };
@@ -243,6 +316,8 @@ fn run_hook_thread(started: &mpsc::Sender<u32>) {
                     Ok(handle) => hook = Some(handle),
                     Err(error) => eprintln!("failed to install the keyboard hook: {error}"),
                 }
+            } else {
+                SWALLOWING_CAPTURE_SPACE.store(false, Ordering::SeqCst);
             }
             continue;
         }
