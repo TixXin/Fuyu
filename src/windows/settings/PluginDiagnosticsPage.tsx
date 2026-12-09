@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronRight, Layers, Search, X } from "lucide-react";
 import type { MarketDownloadSource } from "@fuyu/plugin-services";
 import { useLocale, useTranslation } from "../../i18n";
 import type { BuiltinPluginName } from "../../i18n/sections/settings/pluginHost";
@@ -7,60 +8,44 @@ import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugin
 import { AppUsageCard } from "./AppUsageCard";
 import type { SettingsCategory } from "./categories";
 import { PluginBisectCard } from "./PluginBisectCard";
-import { BUILTIN_PAGES, megabytes, milliseconds } from "./pluginDisplay";
+import { PluginProcessCard } from "./PluginProcessCard";
+import { BUILTIN_PAGES, milliseconds } from "./pluginDisplay";
 import { installedEntries } from "./pluginEntries";
 import { formatMarketTime } from "./pluginMarketModel";
+import { cpuShare, filterMonitorRows, resourceCount, sortMonitorRows, summarizeMonitorRows, type MonitorFilter, type MonitorRow, type MonitorSortKey, type SortDirection } from "./pluginMonitorModel";
 import { RuntimeBanner, SafeBanner } from "./PluginPageBanners";
 import { requestPluginDetail } from "./pluginPageHandoff";
 import { stateOf } from "./pluginServiceStatus";
 import type { RowDot } from "./pluginRowStatus";
 import { usePluginHostNode } from "./usePluginHostNode";
-import { usePluginHostEnabled, usePluginHostStatus, type PluginHostConnector, type PluginHostView, type PluginUsage } from "./usePluginHostStatus";
+import { usePluginHostEnabled, usePluginHostStatus, type PluginHostConnector, type PluginHostView } from "./usePluginHostStatus";
 import { usePluginMarketCatalog } from "./usePluginMarketCatalog";
 import "./PluginPage.css";
 import "./PluginDiagnosticsPage.css";
 
 const PREVIEW_ROWS = 8;
 
-interface DiagRow {
-  id: string;
-  name: string;
-  builtin: boolean;
-  dot: RowDot;
+function SortHeader({ label, sortKey, activeKey, direction, align = "left", onSort }: {
   label: string;
-  usage?: PluginUsage;
-}
-
-function duration(ms: number) {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m ${seconds % 60}s` : `${seconds}s`;
-}
-
-function ProcessCard({ view, hostOff, now }: { view: PluginHostView; hostOff: boolean; now: number }) {
-  const t = useTranslation().settings.pluginHost;
-  const text = t.page.diagnostics;
-  const { host, connection, memory } = view;
-  if (hostOff) return <div className="plugin-card plugin-card--pad"><p className="plugin-diag__intro">{text.hostOff}</p></div>;
-  const open = connection === "open" && host !== null;
-  const measured = memory && host && memory.pid === host.pid ? memory : null;
-  const memoryKey = measured?.measure ?? "rss";
+  sortKey: Exclude<MonitorSortKey, "default">;
+  activeKey: MonitorSortKey;
+  direction: SortDirection;
+  align?: "left" | "right";
+  onSort: (key: Exclude<MonitorSortKey, "default">) => void;
+}) {
+  const active = activeKey === sortKey;
   return (
-    <div className="plugin-card plugin-card--pad" data-process={connection}>
-      <div className="plugin-diag__line">
-        <span className={`plugin-diag__state plugin-diag__state--${open ? "ok" : connection === "connecting" ? "wait" : "bad"}`}>{text.states[connection]}</span>
-        {open ? <span>{text.processDetail(host.pid, host.node)}</span> : null}
-        {open && host.dev ? <span className="plugin-badge">{t.devMode}</span> : null}
-      </div>
-      {open ? (
-        <div className="plugin-metrics">
-          <div className="plugin-metric" title={t.memoryNotes[memoryKey]}><span>{t.memoryTitles[memoryKey]}</span><b data-measure={memoryKey}>{megabytes(measured ? measured.bytes : host.rssBytes)}</b></div>
-          <div className="plugin-metric"><span>{t.hostCpu}</span><b>{milliseconds(host.cpuMs)}</b></div>
-          <div className="plugin-metric"><span>{t.uptime}</span><b>{duration(now - host.startedAt)}</b></div>
-        </div>
-      ) : null}
-    </div>
+    <th className={align === "right" ? "plugin-diag__num" : undefined} aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : "none"}>
+      <button
+        type="button"
+        className={`monitor-sort${align === "right" ? " monitor-sort--right" : ""}${active ? " monitor-sort--active" : ""}`}
+        data-monitor-sort={sortKey}
+        onClick={() => onSort(sortKey)}
+      >
+        <span>{label}</span>
+        {active ? (direction === "asc" ? <ArrowUp size={12} strokeWidth={2.2} aria-hidden="true" /> : <ArrowDown size={12} strokeWidth={2.2} aria-hidden="true" />) : null}
+      </button>
+    </th>
   );
 }
 
@@ -77,17 +62,26 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
   const { locale } = useLocale();
   const loadedBuiltins = useBuiltinPlugins();
   const builtins = givenBuiltins === undefined ? loadedBuiltins : givenBuiltins;
+  const [filter, setFilter] = useState<MonitorFilter>("all");
+  const [query, setQuery] = useState("");
+  const [sortKey, setSortKey] = useState<MonitorSortKey>("default");
+  const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [showAll, setShowAll] = useState(false);
   const { node, retry, markChecking } = usePluginHostNode(!hostOff && view.connection !== "open");
   const live = view.connection === "open";
-  const builtinIds = new Set(builtins?.map((item) => item.id) ?? []);
-  const entries = installedEntries(view.plugins, builtinIds, null, { live, runtime: "ready", builtins }, locale);
-  const hostById = new Map((view.plugins ?? []).map((plugin) => [plugin.id, plugin]));
+  const builtinIds = useMemo(() => new Set(builtins?.map((item) => item.id) ?? []), [builtins]);
+  const entries = useMemo(() => installedEntries(view.plugins, builtinIds, null, { live, runtime: "ready", builtins }, locale), [view.plugins, builtinIds, live, builtins, locale]);
+  const hostById = useMemo(() => new Map((view.plugins ?? []).map((plugin) => [plugin.id, plugin])), [view.plugins]);
 
-  const rows: DiagRow[] = [
+  const rows: MonitorRow[] = useMemo(() => [
     ...entries.map((entry) => ({
-      id: entry.id, name: entry.title, builtin: false, dot: entry.status.dot,
-      label: entry.status.label ? t.page.labels[entry.status.label] : t.page.running, usage: entry.plugin.usage,
+      id: entry.id,
+      name: entry.title,
+      builtin: false,
+      dev: entry.plugin.source === "dev",
+      dot: entry.status.dot,
+      label: entry.status.label ? t.page.labels[entry.status.label] : t.page.running,
+      usage: entry.plugin.usage,
     })),
     ...(builtins ?? []).map((builtin) => {
       const hosted = hostById.get(builtin.id);
@@ -95,10 +89,24 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
       const dot: RowDot = state === "running" ? "ok" : state === "failed" || state === "auto-disabled" ? "bad" : state === "waiting" || state === "loading" ? "wait" : "off";
       return { id: builtin.id, name: t.builtinNames[builtin.id as BuiltinPluginName] ?? builtin.id, builtin: true, dot, label: t.states[state], usage: hosted?.usage };
     }),
-  ].sort((a, b) => (b.usage?.errors ?? 0) - (a.usage?.errors ?? 0) || (b.usage?.cpuMs ?? 0) - (a.usage?.cpuMs ?? 0));
-  const visible = showAll ? rows : rows.slice(0, PREVIEW_ROWS);
+  ], [entries, builtins, hostById, t]);
 
-  const openRow = (row: DiagRow) => {
+  const summary = useMemo(() => summarizeMonitorRows(rows), [rows]);
+  const filtered = useMemo(() => filterMonitorRows(rows, filter, query), [rows, filter, query]);
+  const sorted = useMemo(() => sortMonitorRows(filtered, sortKey, sortDir), [filtered, sortKey, sortDir]);
+  const isDefaultScope = filter === "all" && query.trim() === "";
+  const visible = showAll || !isDefaultScope ? sorted : sorted.slice(0, PREVIEW_ROWS);
+
+  const toggleSort = (next: Exclude<MonitorSortKey, "default">) => {
+    if (sortKey === next) {
+      setSortDir((current) => (current === "desc" ? "asc" : "desc"));
+      return;
+    }
+    setSortKey(next);
+    setSortDir(next === "name" ? "asc" : "desc");
+  };
+
+  const openRow = (row: MonitorRow) => {
     if (row.builtin) {
       const page = BUILTIN_PAGES[row.id as BuiltinPluginName];
       if (page) onOpenPage?.(page);
@@ -112,63 +120,161 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
     onOpenPage?.("pluginsV3");
   };
 
+  const filterTabs: { key: MonitorFilter; label: string; count: number; alert?: boolean }[] = [
+    { key: "all", label: text.filters.all, count: summary.total },
+    { key: "plugins", label: text.filters.plugins, count: summary.plugins },
+    { key: "builtins", label: text.filters.builtins, count: summary.builtins },
+    { key: "issues", label: text.filters.issues, count: summary.issues, alert: summary.issues > 0 },
+  ];
+
   return (
     <div className="plugin-page plugin-diag">
       {hostOff ? null : <RuntimeBanner node={node} onRetry={retry} onImported={markChecking} />}
       {live ? <SafeBanner view={view} onFindCulprit={() => document.querySelector("[data-bisect-phase]")?.scrollIntoView({ block: "center" })} /> : null}
-      <AppUsageCard />
-      <h3 className="plugin-page__heading">{text.process}<span className="plugin-page__heading-meta">{text.processNote}</span></h3>
-      <ProcessCard view={view} hostOff={hostOff} now={now} />
-      <h3 className="plugin-page__heading">{text.bisectTitle}</h3>
-      <PluginBisectCard plugins={entries.map((entry) => ({ id: entry.id, title: entry.title }))} onBisect={live ? view.bisect : undefined} onOpenPlugin={openPlugin} />
-      <h3 className="plugin-page__heading">{text.allModules}<span className="plugin-page__heading-meta">{text.allModulesMeta(entries.length, builtins?.length ?? 0)}</span></h3>
-      <div className="plugin-card">
-        <div className="plugin-diag__scroll">
-          <table className="plugin-diag__table">
-            <thead>
-              <tr>
-                <th>{text.name}</th>
-                <th>{t.stateCol}</th>
-                <th className="plugin-diag__num">{t.cpu}</th>
-                <th className="plugin-diag__num">{t.apply}</th>
-                <th className="plugin-diag__num">{t.resourcesCol}</th>
-                <th className="plugin-diag__num">{t.errors}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((row) => {
-                const u = row.usage;
-                const resources = u ? u.services + u.timers + u.listeners + u.clients : null;
-                return (
-                  <tr key={row.id} data-diag-row={row.id} tabIndex={0} onClick={() => openRow(row)} onKeyDown={(event) => event.key === "Enter" && openRow(row)}>
-                    <td>
-                      <span className="plugin-diag__name">
-                        <span className={`plugin-diag__dot plugin-icon__dot--${row.dot}`} aria-hidden="true" />
-                        {row.name}
-                        <span className="plugin-diag__kind">{row.builtin ? text.kindBuiltin : text.kindPlugin}</span>
-                      </span>
-                    </td>
-                    <td>{row.label}</td>
-                    <td className="plugin-diag__num" title={u ? t.calls(u.calls) : undefined}>{u ? milliseconds(u.cpuMs) : "–"}</td>
-                    <td className="plugin-diag__num">{u && u.applyMs !== null ? milliseconds(u.applyMs) : "–"}</td>
-                    <td className="plugin-diag__num">{resources ?? "–"}</td>
-                    <td className={`plugin-diag__num${u && u.errors > 0 ? " plugin-diag__err" : ""}`}>{u ? u.errors : "–"}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        {rows.length > PREVIEW_ROWS ? (
+
+      <div className="monitor-hero">
+        <AppUsageCard />
+        <PluginProcessCard view={view} hostOff={hostOff} now={now} summary={summary} activeFilter={filter} onSelectFilter={setFilter} />
+      </div>
+
+      <section className="plugin-card monitor-modules">
+        <header className="monitor-modules__head">
+          <div className="monitor-card__title-wrap">
+            <span className="monitor-card__icon" aria-hidden="true">
+              <Layers size={15} strokeWidth={2.1} />
+            </span>
+            <div className="monitor-card__titles">
+              <h3 className="monitor-card__title">{text.allModules}</h3>
+              <span className="monitor-card__sub">{text.allModulesMeta(summary.plugins, summary.builtins)}</span>
+            </div>
+          </div>
+          <div className="monitor-toolbar">
+            <div className="monitor-filters" role="tablist" aria-label={t.page.filtersLabel}>
+              {filterTabs.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === tab.key}
+                  className={`monitor-filter${filter === tab.key ? " monitor-filter--active" : ""}${tab.alert ? " monitor-filter--alert" : ""}`}
+                  data-monitor-filter={tab.key}
+                  onClick={() => setFilter(tab.key)}
+                >
+                  <span>{tab.label}</span>
+                  <span className="monitor-filter__count">{tab.count}</span>
+                </button>
+              ))}
+            </div>
+            <label className="plugin-search monitor-search">
+              <Search size={13} strokeWidth={2} aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                placeholder={text.searchPlaceholder}
+                aria-label={text.searchPlaceholder}
+                data-monitor-search=""
+                onChange={(event) => setQuery(event.currentTarget.value)}
+              />
+              {query ? (
+                <button
+                  type="button"
+                  className="plugin-search__clear"
+                  aria-label={t.clearSearch}
+                  onClick={() => setQuery("")}
+                >
+                  <X size={12} strokeWidth={2.2} aria-hidden="true" />
+                </button>
+              ) : null}
+            </label>
+          </div>
+        </header>
+
+        {visible.length === 0 ? (
+          <p className="monitor-empty">{text.noMatches}</p>
+        ) : (
+          <div className="plugin-diag__scroll">
+            <table className="plugin-diag__table">
+              <thead>
+                <tr>
+                  <SortHeader label={text.name} sortKey="name" activeKey={sortKey} direction={sortDir} onSort={toggleSort} />
+                  <th>{t.stateCol}</th>
+                  <SortHeader label={t.cpu} sortKey="cpu" activeKey={sortKey} direction={sortDir} align="right" onSort={toggleSort} />
+                  <SortHeader label={t.apply} sortKey="apply" activeKey={sortKey} direction={sortDir} align="right" onSort={toggleSort} />
+                  <SortHeader label={t.resourcesCol} sortKey="resources" activeKey={sortKey} direction={sortDir} align="right" onSort={toggleSort} />
+                  <SortHeader label={t.errors} sortKey="errors" activeKey={sortKey} direction={sortDir} align="right" onSort={toggleSort} />
+                  <th className="monitor-col-go" aria-hidden="true" />
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((row) => {
+                  const u = row.usage;
+                  const resources = resourceCount(u);
+                  const ratio = cpuShare(u?.cpuMs, summary.maxCpuMs);
+                  const resourceTitle = u ? text.resourceBreakdown(u.timers, u.listeners, u.services, u.clients) : undefined;
+                  const rowTitle = row.builtin ? text.openBuiltinTitle : text.openPluginTitle;
+                  return (
+                    <tr
+                      key={row.id}
+                      data-diag-row={row.id}
+                      tabIndex={0}
+                      title={rowTitle}
+                      onClick={() => openRow(row)}
+                      onKeyDown={(event) => event.key === "Enter" && openRow(row)}
+                    >
+                      <td>
+                        <span className="plugin-diag__name">
+                          <span className={`plugin-diag__dot plugin-icon__dot--${row.dot}`} aria-hidden="true" />
+                          <span className="plugin-diag__name-text">{row.name}</span>
+                          <span className={`plugin-diag__kind${row.builtin ? "" : " plugin-diag__kind--plugin"}`}>
+                            {row.builtin ? text.kindBuiltin : text.kindPlugin}
+                          </span>
+                          {row.dev ? <span className="plugin-diag__kind plugin-diag__kind--dev">{text.kindDev}</span> : null}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`monitor-status monitor-status--${row.dot}`}>{row.label}</span>
+                      </td>
+                      <td className="plugin-diag__num" title={u ? t.calls(u.calls) : undefined}>
+                        <div className="monitor-cpu-cell">
+                          <span>{u ? milliseconds(u.cpuMs) : "–"}</span>
+                          <span className="monitor-bar" aria-hidden="true">
+                            <i style={{ width: `${Math.round(ratio * 100)}%` }} />
+                          </span>
+                        </div>
+                      </td>
+                      <td className="plugin-diag__num">{u && u.applyMs !== null ? milliseconds(u.applyMs) : "–"}</td>
+                      <td className="plugin-diag__num" title={resourceTitle}>{resources ?? "–"}</td>
+                      <td className="plugin-diag__num">
+                        {u ? (
+                          u.errors > 0 ? <span className="monitor-err-pill">{u.errors}</span> : <span className="monitor-zero">0</span>
+                        ) : "–"}
+                      </td>
+                      <td className="monitor-col-go">
+                        <ChevronRight className="monitor-go" size={14} strokeWidth={2} aria-hidden="true" />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {isDefaultScope && sorted.length > PREVIEW_ROWS ? (
           <div className="plugin-diag__more">
             <button className="plugin-link" type="button" data-action="diag-show-all" onClick={() => setShowAll((value) => !value)}>
-              {showAll ? text.showLess : text.showAll(rows.length)}
+              {showAll ? text.showLess : text.showAll(sorted.length)}
             </button>
           </div>
         ) : null}
+      </section>
+
+      <PluginBisectCard plugins={entries.map((entry) => ({ id: entry.id, title: entry.title }))} onBisect={live ? view.bisect : undefined} onOpenPlugin={openPlugin} />
+
+      <div className="monitor-footnotes">
+        <p className="plugin-foot">{text.footnote}</p>
+        {marketSource ? <p className="plugin-foot" data-market-source={marketSource.name}>{text.marketSource(marketSource.name, formatMarketTime(marketSource.at, locale, now))}</p> : null}
       </div>
-      <p className="plugin-foot">{text.footnote}</p>
-      {marketSource ? <p className="plugin-foot" data-market-source={marketSource.name}>{text.marketSource(marketSource.name, formatMarketTime(marketSource.at, locale, now))}</p> : null}
     </div>
   );
 }

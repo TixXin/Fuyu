@@ -296,17 +296,33 @@ export type SettingsPluginPageText = {
     states: { connecting: string; open: string; reconnecting: string; failed: string; closed: string };
     processDetail: (pid: number, node: string) => string;
     hostOff: string;
+    heapLabel: string;
+    heapShare: (used: string, total: string) => string;
+    health: {
+      label: string;
+      running: string;
+      plugins: string;
+      builtins: string;
+      issues: string;
+    };
     bisectTitle: string;
     bisectIntro: string;
     bisectStart: string;
     bisectNone: string;
     allModules: string;
     allModulesMeta: (plugins: number, builtins: number) => string;
+    filters: { all: string; plugins: string; builtins: string; issues: string };
+    searchPlaceholder: string;
+    noMatches: string;
     name: string;
     kindPlugin: string;
     kindBuiltin: string;
+    kindDev: string;
     showAll: (count: number) => string;
     showLess: string;
+    openPluginTitle: string;
+    openBuiltinTitle: string;
+    resourceBreakdown: (timers: number, listeners: number, services: number, clients: number) => string;
     footnote: string;
     marketSource: (name: string, time: string) => string;
     self: {
@@ -349,7 +365,7 @@ export const zhCN: SettingsPluginPageText = {
     allowFilesHint: "关掉后，双击 .fuyu 文件也不会弹出安装",
     checkUpdates: "检查插件更新",
     checkingUpdates: "正在检查…",
-    diagnostics: "运行诊断",
+    diagnostics: "插件监控",
     openFolder: "打开插件文件夹",
     devDocs: "插件开发文档",
   },
@@ -441,8 +457,8 @@ export const zhCN: SettingsPluginPageText = {
   notes: {
     paused: (errors, seconds) => `${seconds} 秒内出错 ${errors} 次，先停到下次启动浮屿`,
     waitingOff: (name) => `要用「${name}」，但它现在关着`,
-    waitingStarting: (name) => `在等「${name}」准备好，一般几秒就好。一直这样的话，重启浮屿试试，或到运行诊断里看看「${name}」怎么了`,
-    waitingDown: (name) => `「${name}」出错停下了，这个插件只能等着。重启浮屿会重新启动它，原因在运行诊断里`,
+    waitingStarting: (name) => `在等「${name}」准备好，一般几秒就好。一直这样的话，重启浮屿试试，或到插件监控里看看「${name}」怎么了`,
+    waitingDown: (name) => `「${name}」出错停下了，这个插件只能等着。重启浮屿会重新启动它，原因在插件监控里`,
     waitingNobody: "要用另一个插件提供的功能，现在还没有插件提供它",
     requires: (plugins) => `缺 ${plugins}`,
     requiresItem: (id, range, found, off) => (off ? `${id}（关着）` : found ? `${id} ${range}（装的是 ${found}）` : `${id} ${range}`),
@@ -468,7 +484,7 @@ export const zhCN: SettingsPluginPageText = {
     review: "查看",
     reviewUpdate: "看看再更新",
     turnOn: (name) => `打开「${name}」`,
-    diagnostics: "看运行诊断",
+    diagnostics: "查看插件监控",
     uninstall: "卸载…",
     remove: "从浮屿移除…",
     settings: "设置",
@@ -488,7 +504,7 @@ export const zhCN: SettingsPluginPageText = {
     failed: "读不到开发日志",
   },
   banners: {
-    viewDiagnostics: "查看运行诊断",
+    viewDiagnostics: "查看插件监控",
     runtimeDownloading: "正在准备插件运行环境",
     runtimeDownloadingBody: "这台电脑上没有合适的 Node.js，浮屿把它下载到自己的数据目录，只下一次。下完插件会自动启动。",
     runtimeSize: (downloaded, total) => `${downloaded} / ${total} MB`,
@@ -661,22 +677,38 @@ export const zhCN: SettingsPluginPageText = {
     states: { connecting: "正在连接", open: "正常运行", reconnecting: "重连中", failed: "连不上", closed: "已断开" },
     processDetail: (pid, node) => `进程 ${pid} · Node ${node}`,
     hostOff: "插件功能被启动参数关掉了，这次没有插件进程。",
+    heapLabel: "JS 堆内存",
+    heapShare: (used, total) => `JS 堆 ${used} / 常驻 ${total}`,
+    health: {
+      label: "模块状态概览",
+      running: "运行中",
+      plugins: "已装插件",
+      builtins: "内置模块",
+      issues: "异常",
+    },
     bisectTitle: "找出出问题的插件",
     bisectIntro: "浮屿变卡或出错，又不知道是哪个插件？一步步临时停用一半你装的插件，几步就能找到。排查期间不改你的设置。",
     bisectStart: "开始排查",
     bisectNone: "装了插件才能排查。",
-    allModules: "全部模块",
-    allModulesMeta: (plugins, builtins) => `你装的 ${plugins} 个插件 + 浮屿自带的 ${builtins} 个模块`,
+    allModules: "模块监控",
+    allModulesMeta: (plugins, builtins) => `已装 ${plugins} 个插件 · ${builtins} 个内置模块`,
+    filters: { all: "全部", plugins: "已装插件", builtins: "内置模块", issues: "异常" },
+    searchPlaceholder: "搜索模块名称或 ID…",
+    noMatches: "没有匹配的模块。",
     name: "名称",
     kindPlugin: "插件",
     kindBuiltin: "内置",
+    kindDev: "开发",
     showAll: (count) => `显示全部 ${count} 个`,
     showLess: "收起",
+    openPluginTitle: "打开该插件的活动详情",
+    openBuiltinTitle: "打开该内置模块的设置页",
+    resourceBreakdown: (timers, listeners, services, clients) => `定时器 ${timers} · 监听器 ${listeners} · 服务 ${services} · 界面文件 ${clients}`,
     footnote: "CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。点一行打开那个插件；内置模块的开关在各自的设置页。",
     marketSource: (name, time) => `插件市场最近一次下载走的是 ${name}（${time}）。连不上 GitHub 时会自动换镜像，校验照旧。`,
     self: {
       title: "浮屿自身",
-      note: "主进程、网页渲染和插件进程加在一起，每 2 秒刷新",
+      note: "主进程、网页渲染和插件进程汇总 · 每 2 秒刷新",
       cpu: "CPU（单核）",
       cpuTitle: (cores, wholeMachine) => `按一个核算。任务管理器按全部 ${cores} 个核算，相当于 ${wholeMachine}。`,
       memory: "内存",
@@ -714,7 +746,7 @@ export const en: SettingsPluginPageText = {
     allowFilesHint: "When off, double-clicking a .fuyu file won't offer to install it",
     checkUpdates: "Check for plugin updates",
     checkingUpdates: "Checking…",
-    diagnostics: "Diagnostics",
+    diagnostics: "Plugin monitor",
     openFolder: "Open plugins folder",
     devDocs: "Plugin developer docs",
   },
@@ -806,8 +838,8 @@ export const en: SettingsPluginPageText = {
   notes: {
     paused: (errors, seconds) => `${errors} errors within ${seconds} s; paused until Fuyu restarts`,
     waitingOff: (name) => `Needs ${name}, which is turned off`,
-    waitingStarting: (name) => `Waiting for ${name} to be ready, usually a few seconds. If it stays like this, restart Fuyu or check ${name} in diagnostics`,
-    waitingDown: (name) => `${name} stopped after an error, so this plugin is waiting. Restarting Fuyu starts it again; diagnostics shows why`,
+    waitingStarting: (name) => `Waiting for ${name} to be ready, usually a few seconds. If it stays like this, restart Fuyu or check ${name} in Plugin monitor`,
+    waitingDown: (name) => `${name} stopped after an error, so this plugin is waiting. Restarting Fuyu starts it again; Plugin monitor shows why`,
     waitingNobody: "Needs a feature from another plugin, and no plugin offers it yet",
     requires: (plugins) => `Needs ${plugins}`,
     requiresItem: (id, range, found, off) => (off ? `${id} (turned off)` : found ? `${id} ${range} (${found} is installed)` : `${id} ${range}`),
@@ -833,7 +865,7 @@ export const en: SettingsPluginPageText = {
     review: "Review",
     reviewUpdate: "Review update",
     turnOn: (name) => `Turn on ${name}`,
-    diagnostics: "Diagnostics",
+    diagnostics: "Plugin monitor",
     uninstall: "Uninstall…",
     remove: "Remove from Fuyu…",
     settings: "Settings",
@@ -853,7 +885,7 @@ export const en: SettingsPluginPageText = {
     failed: "Couldn't read the development log",
   },
   banners: {
-    viewDiagnostics: "View diagnostics",
+    viewDiagnostics: "View plugin monitor",
     runtimeDownloading: "Setting up the plugin runtime",
     runtimeDownloadingBody: "No suitable Node.js on this computer. Fuyu downloads one into its own data folder, just once. Plugins start automatically when it's done.",
     runtimeSize: (downloaded, total) => `${downloaded} / ${total} MB`,
@@ -1026,22 +1058,38 @@ export const en: SettingsPluginPageText = {
     states: { connecting: "Connecting", open: "Running", reconnecting: "Reconnecting", failed: "Can't connect", closed: "Disconnected" },
     processDetail: (pid, node) => `Process ${pid} · Node ${node}`,
     hostOff: "Plugins are turned off by a launch option, so there's no plugin process this time.",
+    heapLabel: "JS heap",
+    heapShare: (used, total) => `JS heap ${used} / RSS ${total}`,
+    health: {
+      label: "Module overview",
+      running: "Running",
+      plugins: "Plugins",
+      builtins: "Built-ins",
+      issues: "Issues",
+    },
     bisectTitle: "Find a misbehaving plugin",
     bisectIntro: "Fuyu slow or misbehaving and you don't know which plugin? Temporarily turn off half your plugins at a time to narrow it down in a few steps. Your settings aren't changed.",
     bisectStart: "Start",
     bisectNone: "Install a plugin first to troubleshoot.",
-    allModules: "All modules",
-    allModulesMeta: (plugins, builtins) => `${plugins} plugins + ${builtins} built-in modules`,
+    allModules: "Module monitor",
+    allModulesMeta: (plugins, builtins) => `${plugins} plugins · ${builtins} built-in modules`,
+    filters: { all: "All", plugins: "Plugins", builtins: "Built-ins", issues: "Issues" },
+    searchPlaceholder: "Search module name or ID…",
+    noMatches: "No matching modules.",
     name: "Name",
     kindPlugin: "Plugin",
     kindBuiltin: "Built-in",
+    kindDev: "Dev",
     showAll: (count) => `Show all ${count}`,
     showLess: "Show less",
+    openPluginTitle: "Open this plugin's activity details",
+    openBuiltinTitle: "Open this built-in module's settings",
+    resourceBreakdown: (timers, listeners, services, clients) => `Timers ${timers} · Listeners ${listeners} · Services ${services} · UI files ${clients}`,
     footnote: "CPU is approximate: only the synchronous part of registered callbacks (events, timers, startup). Click a row to open that plugin; built-in modules are switched on their own settings pages.",
     marketSource: (name, time) => `The plugin market last downloaded through ${name} (${time}). When GitHub can't be reached it switches to a mirror; everything is still verified.`,
     self: {
       title: "Fuyu itself",
-      note: "Main process, web rendering and plugins together, refreshed every 2 seconds",
+      note: "Main process, web rendering and plugins together · refreshed every 2s",
       cpu: "CPU (one core)",
       cpuTitle: (cores, wholeMachine) => `Counted against one core. Task Manager counts all ${cores} cores, which makes this ${wholeMachine}.`,
       memory: "Memory",

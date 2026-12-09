@@ -127,7 +127,7 @@ test("Appearance has 3 tabs, island layout has its own page, AI Agent is a group
   assert.equal(settingsCategoryFor("themeMarket"), "theme");
   assert.equal(sidebarItemOf("music"), "music");
   assert.deepEqual(entryPages("general"), ["general", "generalData", "generalSync"]);
-  assert.deepEqual(SETTINGS_GROUPS.find((group) => group.label === "extensions")?.categories, ["pluginsV3", "pluginSettings", "pluginMarket", "actions", "generalApi"]);
+  assert.deepEqual(SETTINGS_GROUPS.find((group) => group.label === "extensions")?.categories, ["pluginsV3", "pluginSettings", "pluginMarket", "pluginDiagnostics", "actions", "generalApi"]);
   assert.equal(sidebarItemOf("generalApi"), "generalApi");
   assert.equal(settingsCategoryFor("sync"), "generalSync");
   const listed = SETTINGS_GROUPS.flatMap((group) => group.categories);

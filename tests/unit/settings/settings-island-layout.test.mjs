@@ -69,7 +69,7 @@ test("settings page width tiers only name real categories and classify gallery v
     assert.ok(allIds.has(id), `unknown wide settings page: ${id}`);
     assert.equal(pageWidthOf(id), "wide");
   }
-  for (const id of ["pluginMarket", "pluginsV3", "pluginSettings", "overview", "sideDocks"]) {
+  for (const id of ["pluginMarket", "pluginsV3", "pluginSettings", "pluginDiagnostics", "overview", "sideDocks"]) {
     assert.equal(pageWidthOf(id), "wide");
   }
   for (const id of ["general", "todos", "translation", "about"]) {

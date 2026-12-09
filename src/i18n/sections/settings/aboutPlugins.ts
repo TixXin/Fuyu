@@ -58,7 +58,7 @@ export const zhCN: SettingsAboutPluginsText = {
     processNode: (version) => `Node ${version}`,
     unknown: "—",
   },
-  actions: { label: "插件相关的页面", manage: "管理插件", market: "逛插件市场", diagnostics: "运行诊断" },
+  actions: { label: "插件相关的页面", manage: "管理插件", market: "逛插件市场", diagnostics: "插件监控" },
   meaningTitle: "这对你意味着什么",
   meaning: {
     off: {
@@ -139,7 +139,7 @@ export const en: SettingsAboutPluginsText = {
     processNode: (version) => `Node ${version}`,
     unknown: "—",
   },
-  actions: { label: "Plugin pages", manage: "Manage plugins", market: "Browse the market", diagnostics: "Diagnostics" },
+  actions: { label: "Plugin pages", manage: "Manage plugins", market: "Browse the market", diagnostics: "Plugin monitor" },
   meaningTitle: "What this means for you",
   meaning: {
     off: {
