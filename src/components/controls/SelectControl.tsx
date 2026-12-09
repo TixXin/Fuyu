@@ -30,8 +30,8 @@ export function SelectControl<T extends string>({
   useEffect(() => {
     if (!isOpen) return;
     const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && rootRef.current?.contains(target)) return;
+      const target = event.target;
+      if (target instanceof Node && rootRef.current?.contains(target)) return;
       setIsOpen(false);
     };
     const close = () => setIsOpen(false);

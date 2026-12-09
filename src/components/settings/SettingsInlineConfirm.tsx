@@ -30,7 +30,7 @@ export function SettingsInlineConfirm({
   useEffect(() => {
     if (!confirming) return;
     const outside = (event: PointerEvent) => {
-      if (!group.current?.contains(event.target as Node | null)) setConfirming(false);
+      if (!(event.target instanceof Node && group.current?.contains(event.target))) setConfirming(false);
     };
     document.addEventListener("pointerdown", outside, true);
     return () => {
@@ -62,7 +62,7 @@ export function SettingsInlineConfirm({
       onPointerEnter={stay}
       onPointerLeave={leave}
       onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setConfirming(false);
+        if (event.relatedTarget && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setConfirming(false);
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") setConfirming(false);

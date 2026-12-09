@@ -32,7 +32,7 @@ function useEditing(root: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     if (!editing) return;
     const away = (event: globalThis.PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setEditing(false);
+      if (!(event.target instanceof Node && root.current?.contains(event.target))) setEditing(false);
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") setEditing(false);

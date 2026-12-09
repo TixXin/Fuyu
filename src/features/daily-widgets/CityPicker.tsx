@@ -26,7 +26,7 @@ export function CityPicker({ value, onPick, onClose, systemOption = false }: Cit
     if (box && chosen) box.scrollTop = chosen.offsetTop - (box.clientHeight - chosen.offsetHeight) / 2;
     chosen?.focus({ preventScroll: true });
     const away = (event: PointerEvent) => {
-      if (!list.current?.contains(event.target as Node)) close.current();
+      if (!(event.target instanceof Node && list.current?.contains(event.target))) close.current();
     };
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);

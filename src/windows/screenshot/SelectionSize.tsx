@@ -52,7 +52,7 @@ export function SelectionSize({ selection, bounds, inside, onResize }: Props) {
       className={className}
       onPointerDown={(event) => event.stopPropagation()}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) apply();
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) apply();
       }}
     >
       {field("width", t.sizeWidth)} × {field("height", t.sizeHeight)}

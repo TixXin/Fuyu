@@ -116,8 +116,8 @@ export function TodoTagMenu({ todo, today, onTag }: { todo: Tagged; today?: stri
       setPlace(null);
     };
     const outside = (event: Event) => {
-      const target = event.target as Node | null;
-      if (target && (popoverRef.current?.contains(target) || anchorRef.current?.contains(target))) return;
+      const target = event.target;
+      if (target instanceof Node && (popoverRef.current?.contains(target) || anchorRef.current?.contains(target))) return;
       close();
     };
     const onKey = (event: KeyboardEvent) => {

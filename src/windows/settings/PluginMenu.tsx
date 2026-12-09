@@ -21,7 +21,7 @@ export function PluginMenu({ label, items, outlined = false }: { label: string; 
   useEffect(() => {
     if (!open) return;
     const close = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!(event.target instanceof Node && rootRef.current?.contains(event.target))) setOpen(false);
     };
     document.addEventListener("pointerdown", close);
     const frame = requestAnimationFrame(() => rootRef.current?.querySelector<HTMLButtonElement>("[role='menuitem']:not(:disabled), [role='menuitemcheckbox']:not(:disabled)")?.focus());

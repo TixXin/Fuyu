@@ -29,7 +29,7 @@ export function ChipMenu({ lane, x, y, styled, onPlace, onStyle, onOff, onClose 
 
   useEffect(() => {
     const away = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) onClose(false);
+      if (!(event.target instanceof Node && root.current?.contains(event.target))) onClose(false);
     };
     const blur = () => onClose(false);
     window.addEventListener("pointerdown", away, true);

@@ -2,7 +2,6 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSS
 import { createPortal } from "react-dom";
 import { Check, MoreHorizontal } from "lucide-react";
 import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
-import { isNodeTarget } from "./isNodeTarget";
 import "./RowMenu.css";
 
 export type RowMenuSelection = "radio" | "checkbox";
@@ -132,9 +131,10 @@ export function RowMenu({
 
   useEffect(() => {
     if (!open) return;
+    const hide = () => setMenuOpen(false);
     const close = (event: Event) => {
       const target = event.target;
-      if (isNodeTarget(target) && (menuRef.current?.contains(target) || buttonRef.current?.contains(target))) return;
+      if (target instanceof Node && (menuRef.current?.contains(target) || buttonRef.current?.contains(target))) return;
       setMenuOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
@@ -146,7 +146,7 @@ export function RowMenu({
       }
       if (event.key === "Tab") {
         const target = event.target;
-        if (isNodeTarget(target) && menuRef.current?.contains(target)) {
+        if (target instanceof Node && menuRef.current?.contains(target)) {
           event.preventDefault();
           setMenuOpen(false);
           buttonRef.current?.focus({ preventScroll: true });
@@ -155,7 +155,7 @@ export function RowMenu({
       }
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target;
-      if (!isNodeTarget(target) || (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target))) return;
+      if (!(target instanceof Node) || (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target))) return;
       const enabled = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>(MENU_ITEM_SELECTOR) ?? [])];
       if (enabled.length === 0) return;
       const at = enabled.indexOf(document.activeElement as HTMLButtonElement);
@@ -180,12 +180,12 @@ export function RowMenu({
     };
     document.addEventListener("pointerdown", close, true);
     document.addEventListener("scroll", close, true);
-    window.addEventListener("blur", close);
+    window.addEventListener("blur", hide);
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("pointerdown", close, true);
       document.removeEventListener("scroll", close, true);
-      window.removeEventListener("blur", close);
+      window.removeEventListener("blur", hide);
       document.removeEventListener("keydown", onKey, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

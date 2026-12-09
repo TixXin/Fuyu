@@ -164,8 +164,8 @@ export function DisplayPopover({
   useEffect(() => {
     if (!open) return;
     const closeOutside = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && (triggerRef.current?.contains(target) || menuRef.current?.contains(target))) return;
+      const target = event.target;
+      if (target instanceof Node && (triggerRef.current?.contains(target) || menuRef.current?.contains(target))) return;
       hide();
     };
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -176,9 +176,9 @@ export function DisplayPopover({
         return;
       }
       if (event.key === "Tab") {
-        const target = event.target as HTMLElement | null;
+        const target = event.target;
         const menu = menuRef.current;
-        if (!target || !menu?.contains(target)) return;
+        if (!(target instanceof HTMLElement) || !menu?.contains(target)) return;
         const focusables = [...menu.querySelectorAll<HTMLButtonElement>(FOCUSABLE_SELECTOR)].filter((el) => !el.disabled);
         const index = focusables.indexOf(target as HTMLButtonElement);
         if ((event.shiftKey && index <= 0) || (!event.shiftKey && index === focusables.length - 1)) {
