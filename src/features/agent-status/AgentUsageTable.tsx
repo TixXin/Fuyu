@@ -56,13 +56,14 @@ function CreditRow({ line, source, credit, now, columns, onToggle }: { line: Usa
 
 function UsageCell({ cell, view, now }: { cell: UsageWindowCell; view: UsageView; now: number }) {
   const text = useTranslation().agent.usage;
+  const show = view.show ?? "used";
   const reset = view.reset === "each" ? untilReset(cell.window.resetsAt, now) : null;
   return (
     <>
-      {view.style === "ring" && <UsageMeter used={cell.window.used} style="ring" />}
+      {view.style === "ring" && <UsageMeter used={cell.window.used} style="ring" show={show} />}
       <span className="agent-usage__label">{cell.label}</span>
-      {view.style === "bar" && <UsageMeter used={cell.window.used} style="bar" />}
-      <UsageValue used={cell.window.used} />
+      {view.style === "bar" && <UsageMeter used={cell.window.used} style="bar" show={show} />}
+      <UsageValue used={cell.window.used} show={show} />
       {reset && <span className="agent-usage__window-reset" aria-label={text.resetsIn(reset)}>{text.resetShort(reset)}</span>}
     </>
   );
@@ -71,7 +72,7 @@ function UsageCell({ cell, view, now }: { cell: UsageWindowCell; view: UsageView
 function UsageRow({ line, source, usage, now, columns, view, onToggle }: { line: UsageLine; source: AgentUsageSource; usage: AgentUsage; now: number; columns: UsageColumns; view: UsageView; onToggle?: UsageToggle }) {
   const text = useTranslation().agent.usage;
   const cellsOf = useWindowCells();
-  const hover = useLineHover();
+  const hover = useLineHover(view.show ?? "used");
   const tightest = tightestWindow(usage);
   const reset = view.reset === "tightest" && tightest ? untilReset(tightest.resetsAt, now) : null;
   const t = useTranslation();

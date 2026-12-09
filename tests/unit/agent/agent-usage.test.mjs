@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isStale, tightestWindow, untilReset, usageLevel } from "../../../src/features/agent-status/usage.ts";
+import { isStale, shownUsagePercent, tightestWindow, untilReset, usageLevel } from "../../../src/features/agent-status/usage.ts";
 
 const window = (name, used, resetsAt = null) => ({ name, used, resetsAt });
 
@@ -13,11 +13,16 @@ test("usage levels and the time until a window resets", () => {
   assert.equal(untilReset(null, now), null);
 });
 
-test("the reset time shown is the fullest window's", () => {
-  const usage = { updatedAt: 0, fiveHour: window("", 27), sevenDay: window("", 47), models: [window("Fable", 100)], plan: null };
-  assert.equal(tightestWindow(usage)?.name, "Fable");
-  assert.equal(tightestWindow({ ...usage, models: [] })?.used, 47);
+test("primary quota windows win over auxiliary model limits, falling back when primary is absent", () => {
+  const usage = { updatedAt: 0, fiveHour: window("", 27), sevenDay: window("", 47), models: [window("mcpMonth", 75)], plan: null };
+  assert.equal(tightestWindow(usage)?.used, 47);
+  assert.equal(tightestWindow({ ...usage, sevenDay: null })?.used, 27);
+  assert.equal(tightestWindow({ ...usage, fiveHour: null, sevenDay: null })?.name, "mcpMonth");
   assert.equal(tightestWindow({ updatedAt: 0, fiveHour: null, sevenDay: null, models: [], plan: null }), null);
+  assert.equal(shownUsagePercent(27, "used"), 27);
+  assert.equal(shownUsagePercent(27, "remaining"), 73);
+  assert.equal(shownUsagePercent(120, "remaining"), 0);
+  assert.equal(shownUsagePercent(-5, "remaining"), 100);
   assert.equal(isStale(usage, 16 * 60_000), true);
   assert.equal(isStale(usage, 10 * 60_000), false);
   assert.equal(isStale({ ...usage, updatedAt: null }, 10 ** 12), false);

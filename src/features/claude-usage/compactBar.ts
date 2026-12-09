@@ -56,11 +56,13 @@ export function compactBarProviders(enabledProviders: readonly UsageProvider[]):
 }
 
 export function tightestUsageWindow(usage: AgentUsage): { key: string; window: UsageWindow } | null {
-  const candidates: { key: string; window: UsageWindow }[] = [
+  const primary: { key: string; window: UsageWindow }[] = [
     ...(usage.fiveHour ? [{ key: "fiveHour", window: usage.fiveHour }] : []),
     ...(usage.sevenDay ? [{ key: "sevenDay", window: usage.sevenDay }] : []),
-    ...usage.models.map((window) => ({ key: window.name, window })),
   ];
+  const candidates = primary.length > 0
+    ? primary
+    : usage.models.map((window) => ({ key: window.name, window }));
   let best: { key: string; window: UsageWindow } | null = null;
   for (const item of candidates) {
     if (!best || item.window.used > best.window.used) best = item;

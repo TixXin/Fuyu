@@ -95,6 +95,7 @@ export function AgentSessionListSettings({
     tightest: settings.agentUsageTightest,
     reset: settings.agentUsageReset,
     style: settings.agentUsageStyle,
+    show: settings.agentUsageShow,
     layout: settings.agentUsageLayout,
     ringStyle: settings.agentUsageRingStyle,
     agentsOff,

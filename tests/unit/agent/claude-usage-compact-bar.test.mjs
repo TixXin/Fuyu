@@ -6,6 +6,7 @@ import {
   normalizeCollapsedUsageBarMode,
   normalizeCollapsedUsageBarThreshold,
   pickCompactUsageBar,
+  tightestUsageWindow,
 } from "../../../src/features/claude-usage/compactBar.ts";
 import { USAGE_COLORS, USAGE_PROVIDERS } from "../../../src/features/claude-usage/usageRing.ts";
 
@@ -85,4 +86,22 @@ test("compact usage bar respects off/high/always modes, high-water threshold, st
 
   assert.deepEqual(compactBarProviders([]).map(({ id }) => id), ["claudeCode", "codex"]);
   assert.deepEqual(compactBarProviders([codex]).map(({ id }) => id), ["codex"]);
+});
+
+test("tightestUsageWindow prefers primary token quotas over auxiliary MCP limits", () => {
+  const glm = sampleUsage({
+    fiveHour: { name: "", used: 27, resetsAt: NOW + 60 * MINUTE },
+    sevenDay: null,
+    models: [{ name: "mcpMonth", used: 75, resetsAt: NOW + 10 * 1440 * MINUTE }],
+  });
+  assert.equal(tightestUsageWindow(glm)?.key, "fiveHour");
+  assert.equal(tightestUsageWindow(glm)?.window.used, 27);
+
+  const modelsOnly = sampleUsage({
+    fiveHour: null,
+    sevenDay: null,
+    models: [{ name: "mcpMonth", used: 75, resetsAt: null }],
+  });
+  assert.equal(tightestUsageWindow(modelsOnly)?.key, "mcpMonth");
+  assert.equal(tightestUsageWindow(modelsOnly)?.window.used, 75);
 });

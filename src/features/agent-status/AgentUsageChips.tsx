@@ -1,12 +1,13 @@
 import { useTranslation } from "../../i18n";
 import { IslandHoverCard } from "../../components/IslandHoverCard";
-import { creditParts, peakCell, SourceIcon, UsageMeter, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
+import { creditParts, peakCell, SourceIcon, UsageMeter, usagePercentLabel, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
 import { isStale, USAGE_SOURCE_LABELS, type UsageLine, type UsageView } from "./usage";
 
 export function AgentUsageChips({ lines, now, view, onToggle }: { lines: readonly UsageLine[]; now: number; view: UsageView; onToggle?: UsageToggle }) {
   const text = useTranslation().agent.usage;
   const cellsOf = useWindowCells();
-  const hover = useLineHover();
+  const show = view.show ?? "used";
+  const hover = useLineHover(show);
 
   return (
     <div className={`agent-usage-chips agent-usage-chips--${view.style}`}>
@@ -30,10 +31,10 @@ export function AgentUsageChips({ lines, now, view, onToggle }: { lines: readonl
         const stale = isStale(line.usage, now);
         return (
           <IslandHoverCard key={line.source} lines={hover(line, now)} alignTo=":scope" anchorClassName="agent-usage-chip__hover">
-            <span className={`agent-usage-chip${stale ? " agent-usage-chip--stale" : ""}`} role="status" aria-label={`${label} ${peak.label} ${Math.round(peak.window.used)}%`}>
+            <span className={`agent-usage-chip${stale ? " agent-usage-chip--stale" : ""}`} role="status" aria-label={`${label} ${peak.label} ${usagePercentLabel(peak.window.used, show, text)}`}>
               <SourceIcon source={line.source} onToggle={onToggle} />
-              <UsageMeter used={peak.window.used} style={view.style} />
-              <UsageValue used={peak.window.used} />
+              <UsageMeter used={peak.window.used} style={view.style} show={show} />
+              <UsageValue used={peak.window.used} show={show} />
               <span className="agent-usage-chip__label">{peak.label}</span>
               {cells.length > 1 && <span className="agent-usage-chip__more" aria-hidden="true">+{cells.length - 1}</span>}
               {stale && <span className="agent-usage-chip__stale" role="img" aria-label={text.stale} />}

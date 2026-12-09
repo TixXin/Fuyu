@@ -1,6 +1,6 @@
 import { liveUsage, walletAmount } from "../../lib/agent-usage/usage.ts";
 import type { AgentCost, AgentUsage, CostTotals, HoverUsage, UsageWindow } from "./api";
-import { AGENT_USAGE_SOURCES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageRingStyle, type AgentUsageSource, type AgentUsageStyle } from "./agentSettings.ts";
+import { AGENT_USAGE_SOURCES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageRingStyle, type AgentUsageShow, type AgentUsageSource, type AgentUsageStyle } from "./agentSettings.ts";
 
 export { isStale, liveUsage, untilReset, USAGE_STALE_MS, usageSourceLines } from "../../lib/agent-usage/usage.ts";
 
@@ -10,8 +10,14 @@ export function usageLevel(used: number): UsageLevel {
   return used >= 85 ? "high" : used >= 50 ? "medium" : "low";
 }
 
+export function shownUsagePercent(used: number, show: AgentUsageShow = "used"): number {
+  const clamped = Math.min(100, Math.max(0, Number.isFinite(used) ? used : 0));
+  return show === "remaining" ? Math.max(0, 100 - clamped) : clamped;
+}
+
 export function tightestWindow(usage: AgentUsage): UsageWindow | null {
-  const windows = [usage.fiveHour, usage.sevenDay, ...usage.models].filter((window): window is UsageWindow => window !== null);
+  const primary = [usage.fiveHour, usage.sevenDay].filter((window): window is UsageWindow => window !== null);
+  const windows = primary.length > 0 ? primary : usage.models;
   return windows.reduce<UsageWindow | null>((tightest, window) => (tightest === null || window.used > tightest.used ? window : tightest), null);
 }
 
@@ -156,9 +162,9 @@ export function usageColumns(usages: readonly AgentUsage[]): UsageColumns {
   };
 }
 
-export type UsageView = { hidden: readonly AgentUsageItem[]; tightest: boolean; reset: AgentUsageReset; style: AgentUsageStyle; layout?: AgentUsageLayout; ringStyle?: AgentUsageRingStyle; agentsOff?: readonly string[] };
+export type UsageView = { hidden: readonly AgentUsageItem[]; tightest: boolean; reset: AgentUsageReset; style: AgentUsageStyle; show?: AgentUsageShow; layout?: AgentUsageLayout; ringStyle?: AgentUsageRingStyle; agentsOff?: readonly string[] };
 
-export const DEFAULT_USAGE_VIEW: UsageView = { hidden: [], tightest: false, reset: "tightest", style: "number", layout: "chips", ringStyle: "hoverExpand" };
+export const DEFAULT_USAGE_VIEW: UsageView = { hidden: [], tightest: false, reset: "tightest", style: "number", show: "used", layout: "chips", ringStyle: "hoverExpand" };
 
 export const LAYOUT_CONTROLS: Record<AgentUsageLayout, { style: boolean; ringStyle: boolean; reset: boolean; tightest: boolean }> = {
   strip: { style: false, ringStyle: false, reset: false, tightest: false },

@@ -1,7 +1,7 @@
 import { IslandHoverCard } from "../../components/IslandHoverCard";
 import { useTranslation } from "../../i18n";
 import type { AgentUsageRingStyle, AgentUsageSource } from "./agentSettings";
-import { creditParts, peakCell, SourceIcon, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
+import { creditParts, peakCell, SourceIcon, usagePercentLabel, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
 import { isStale, USAGE_SOURCE_LABELS, type UsageLine, type UsageView } from "./usage";
 import { creditRingColor, creditRingSpec, ringArcColor, ringArcSpecs, ringExtraCount, ringGeometry, type RingArcSpec } from "./usageRings";
 import "./AgentUsageRings.css";
@@ -58,7 +58,8 @@ function RingSvg({ source, arcs, size, strokeWidth, credit = false }: { source: 
 export function AgentUsageRings({ lines, now, view, onToggle }: { lines: readonly UsageLine[]; now: number; view: UsageView; onToggle?: UsageToggle }) {
   const text = useTranslation().agent.usage;
   const cellsOf = useWindowCells();
-  const hover = useLineHover();
+  const show = view.show ?? "used";
+  const hover = useLineHover(show);
   const ringStyle: AgentUsageRingStyle = view.ringStyle ?? "hoverExpand";
   const geometry = ringGeometry(ringStyle);
 
@@ -105,7 +106,7 @@ export function AgentUsageRings({ lines, now, view, onToggle }: { lines: readonl
         const peak = peakCell(cells, line.usage);
         if (!peak) return null;
         const stale = isStale(line.usage, now);
-        const arcs = ringArcSpecs(cells.map((cell) => cell.window.used), ringStyle);
+        const arcs = ringArcSpecs(cells.map((cell) => cell.window.used), ringStyle, show === "remaining");
         const extra = ringExtraCount(cells.length, ringStyle);
         const itemClass = [
           "agent-usage-ring",
@@ -115,7 +116,7 @@ export function AgentUsageRings({ lines, now, view, onToggle }: { lines: readonl
 
         return (
           <IslandHoverCard key={line.source} lines={hover(line, now)} alignTo=":scope" anchorClassName="agent-usage-ring__hover">
-            <span className={itemClass} role="status" aria-label={`${label} ${peak.label} ${Math.round(peak.window.used)}%`}>
+            <span className={itemClass} role="status" aria-label={`${label} ${peak.label} ${usagePercentLabel(peak.window.used, show, text)}`}>
               <span className="agent-usage-ring__glyph" style={{ width: geometry.size, height: geometry.size }}>
                 <RingSvg source={line.source} arcs={arcs} size={geometry.size} strokeWidth={geometry.strokeWidth} />
                 <span className="agent-usage-ring__icon">
@@ -124,14 +125,14 @@ export function AgentUsageRings({ lines, now, view, onToggle }: { lines: readonl
                 {stale && <span className="agent-usage-ring__stale" role="img" aria-label={text.stale} />}
                 {extra > 0 && <span className="agent-usage-ring__pip" aria-hidden="true">+{extra}</span>}
               </span>
-              {ringStyle === "withNumber" && <UsageValue used={peak.window.used} />}
+              {ringStyle === "withNumber" && <UsageValue used={peak.window.used} show={show} />}
               {ringStyle === "hoverExpand" && (
                 <span className="agent-usage-ring__expand" aria-hidden="true">
                   {cells.slice(0, 2).map((cell, index) => (
                     <span key={cell.key} className="agent-usage-ring__expand-cell">
                       {index > 0 && <span className="agent-usage-ring__expand-sep">·</span>}
                       <span className="agent-usage-ring__expand-label">{cell.label}</span>
-                      <UsageValue used={cell.window.used} />
+                      <UsageValue used={cell.window.used} show={show} />
                     </span>
                   ))}
                   {cells.length > 2 && <span className="agent-usage-ring__expand-more">+{cells.length - 2}</span>}

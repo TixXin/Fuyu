@@ -20,7 +20,7 @@ type LayoutProps = { lines: readonly UsageLine[]; now: number; view: UsageView; 
 function UsageLayout({ lines, now, view, onToggle }: LayoutProps) {
   switch (view.layout ?? "chips") {
     case "strip":
-      return <AgentUsageStrip lines={lines} now={now} onToggle={onToggle} />;
+      return <AgentUsageStrip lines={lines} now={now} view={view} onToggle={onToggle} />;
     case "rings":
       return <AgentUsageRings lines={lines} now={now} view={view} onToggle={onToggle} />;
     case "tiles":
@@ -28,7 +28,7 @@ function UsageLayout({ lines, now, view, onToggle }: LayoutProps) {
     case "lead":
       return <AgentUsageLead lines={lines} now={now} view={view} onToggle={onToggle} />;
     case "ruler":
-      return <AgentUsageRuler lines={lines} now={now} onToggle={onToggle} />;
+      return <AgentUsageRuler lines={lines} now={now} view={view} onToggle={onToggle} />;
     case "table":
       return <AgentUsageTable lines={lines} now={now} view={view} onToggle={onToggle} />;
     default:
