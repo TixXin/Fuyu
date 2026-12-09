@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import inspector from "node:inspector";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { Context } from "cordis";
@@ -15,6 +16,7 @@ export const DEV_CONSOLE_PROTOCOL = 1;
 export const DEV_CONSOLE_PATH = "/v1";
 const BODY_LIMIT = 1024 * 1024;
 const LOOPBACK = "127.0.0.1";
+const INSPECTOR_PORT = 9229;
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -122,6 +124,7 @@ export class DevConsole {
 
   async answer(body) {
     if (!isObject(body) || typeof body.op !== "string") throw refused("bad-params", "a request is { op, plugin, … }", 400);
+    if (body.op === "inspect") return this.inspect(body);
     const plugin = body.plugin;
     if (typeof plugin !== "string" || !this.devLog.isDev(plugin)) {
       throw refused("not-dev", `${String(plugin)} is not a development plugin (source: dev) in this Fuyu: call, emit and trigger only reach plugins that fuyu-plugin dev registered`, 403);
@@ -130,7 +133,31 @@ export class DevConsole {
     if (body.op === "emit") return this.emit(plugin, body);
     if (body.op === "press") return this.press(plugin, body);
     if (body.op === "listening") return this.listening(plugin);
-    throw refused("no-method", `no operation ${body.op}; there are call, emit, press and listening`, 400);
+    throw refused("no-method", `no operation ${body.op}; there are call, emit, press, listening and inspect`, 400);
+  }
+
+  inspect({ plugin, port = INSPECTOR_PORT } = {}) {
+    if (this.devLog.devIds().length === 0) {
+      throw refused("not-dev", "the inspector opens only while a development plugin (source: dev) is registered", 403);
+    }
+    if (plugin !== undefined && (typeof plugin !== "string" || !this.devLog.isDev(plugin))) {
+      throw refused("not-dev", `${String(plugin)} is not a development plugin (source: dev) in this Fuyu`, 403);
+    }
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+      throw refused("bad-params", "port must be a whole number from 0 to 65535", 400);
+    }
+    const existing = inspector.url();
+    if (existing) {
+      return { pid: process.pid, node: process.versions.node, port: Number(new URL(existing).port) || port, url: existing, alreadyOpen: true };
+    }
+    try {
+      inspector.open(port, LOOPBACK, false);
+    } catch (error) {
+      throw refused(error?.code ?? "inspect-failed", String(error?.message ?? error), 500);
+    }
+    const url = inspector.url();
+    if (!url) throw refused("inspect-failed", "the Node inspector did not report a listening URL", 500);
+    return { pid: process.pid, node: process.versions.node, port: Number(new URL(url).port) || port, url, alreadyOpen: false };
   }
 
   async call(plugin, { service, method, params, timeoutMs }) {

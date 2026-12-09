@@ -2,7 +2,7 @@ import { readJson, writeJson } from "../../../lib/storage.ts";
 
 export const AGENT_PUSH_STORAGE_KEY = "fuyu-agent-push";
 
-export const AGENT_PUSH_EVENTS = ["waiting", "completed", "failed"] as const;
+export const AGENT_PUSH_EVENTS = ["waiting", "completed", "failed", "quotaLow", "quotaReset", "officialReset"] as const;
 export type AgentPushEvent = (typeof AGENT_PUSH_EVENTS)[number];
 
 export const AGENT_PUSH_AWAY_MINUTES = [0, 2, 5, 10] as const;
@@ -34,7 +34,7 @@ export const EMPTY_PUSH_HOST: CcConnectPushHost = { chats: [], viaLocal: false }
 export const DEFAULT_AGENT_PUSH_SETTINGS: AgentPushSettings = {
   enabled: false,
   server: "",
-  events: { waiting: true, completed: true, failed: true },
+  events: { waiting: true, completed: true, failed: true, quotaLow: false, quotaReset: true, officialReset: true },
   awayMinutes: 5,
   channel: "bark",
   mutedHosts: [],

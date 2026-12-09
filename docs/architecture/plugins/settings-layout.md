@@ -1,6 +1,6 @@
 # 设置窗口布局插件插槽 `settings.layout/v1`（方案）
 
-> 状态：**待确认方案**（2026-12-09）。对应任务 [E115](/docs/tasks/E/E115.md) · issue #1859。
+> 状态：**已实现（实验态）**（2026-12-09）。对应任务 [E115](/docs/tasks/0-archive/E/E115.md) · issue #1859。用户已确认第 8 节全部 4 项设计按推荐方案落地。
 
 ## 一、目标与非目标
 
@@ -237,13 +237,9 @@ sequenceDiagram
 | **Phase 2：冷启动、隔离与防自锁** | 1. `SettingsWindow` 主动拉起 `pluginRuntime("settings")` 并实现 `300ms` 等待窗口；<br>2. `<SettingsLayoutBoundary>` 崩溃降级与警告条；<br>3. `Cmd/Ctrl+Shift+L` 逃生快捷键 + 漏渲染 `layoutSwitch` 兜底浮钮 + 安全模式锁定 | `src/windows/settings/`、`tests/regression/settings/`、`tests/unit/settings/` | 新增回归页覆盖：正常切换外部布局、超时回退、渲染抛错降级、漏渲染 `layoutSwitch` 自动补兜底按钮、逃生快捷键切回 |
 | **Phase 3：作者工具链与首个示例验证** | 1. 补齐 `*.d.mts` 类型与 `docs/plugins/` 作者指南；<br>2. `plugin-review` 增加布局插件静态红线规则；<br>3. 编写 1 个真实示例/官方布局插件并在 Windows + macOS 真机验收，决定是否转正 | `packages/plugin-base/`、`packages/plugin-review/`、`packages/create-plugin/`、`docs/plugins/` | 外部作者能按文档独立打包并加载一个完整设置布局插件，通过 `plugin-cli check` 与双平台真机验收 |
 
-## 八、待你拍板的 4 个设计问题
+## 八、已确认的 4 个设计决策（2026-12-09 用户拍板全按推荐执行）
 
-1. **内置 `classic` 和 `island` 是否也迁入 `settings.layout/v1` 自举？**
-   - **推荐：是**。既符合“万物皆插件”架构，也能直接用现有设置回归页检验插槽 Props 契约是否够用，避免纸上谈兵。
-2. **手动安装的未审核本地插件能否使用 `settings.layout/v1`？**
-   - **推荐：默认仅允许开发者模式/本地文件夹加载并弹窗确认风险，正式市场须经 `plugin-review` 审核红线**，避免来路不明的插件包裹密钥输入页。
-3. **是否开放 `featureSwitches`（功能就地开关）给外部布局？**
-   - **推荐：开放只读状态 + 受控 `toggle()`**，但不暴露完整 `IslandSettings`；这样外部作者也能做出媲美「以岛为中心」的体验，同时不锁死浮屿内部设置字段。
-4. **Phase 3 的首个验证布局插件你想做什么风格？**
-   - 例如「极简命令搜索 + 顶部单栏」或「类似系统设置的卡片网格总览」，用来把契约里的痛点全部踩实。
+1. **内置 `classic` 和 `island` 均迁入 `settings.layout/v1` 自举**：已通过 `src/windows/settings/slots/layouts.tsx` 实现，并通过 `protectedIds: ["classic"]` 禁止外部插件替换内置默认兜底。
+2. **实验准入与审核红线**：`settings.layout/v1` 在 `SLOTS` / `APP_INTERFACES` 标为 `experimental: true`，仅本地开发文件夹或内置插件声明 `fuyu.experimental: ["settings.layout/v1"]` 后可加载；`plugin-review` 已接入 4 项静态红线检查（敏感输入框探测、捕获级键盘/输入窃听、`MutationObserver`、CSS 隐藏宿主护栏）。
+3. **受控开放 `featureSwitches`**：通过 `SettingsLayoutProps.featureSwitches` 提供只读状态与 `toggle()` 回调，不暴露内部 `IslandSettings`。
+4. **示例布局验证**：在 `tests/regression/settings/settings-layout-plugin.tsx` 内置了完整的「命令顶栏（`@example/command-layout:command`）」外部布局插件端到端回归验收，覆盖搜索、功能开关、默认尺寸、300ms 冷启动等待与超时不丢失偏好、崩溃降级、漏渲染切换按钮兜底、`Cmd/Ctrl+Shift+L` 逃生与安全模式锁定。

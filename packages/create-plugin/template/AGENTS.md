@@ -111,7 +111,11 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `clipboard/v1` | `clipboardV1` | recent copied text, copy text, paste into the front window |
 | `commands/v1` | `commandsV1` | plugin commands and their global shortcuts |
 | `file-shelf/v1` | `fileShelfV1` | the file shelf: list, add local files |
+| `fuyu.countdown/v1` | `fuyuCountdownV1` | read-only countdowns, anniversaries and day deltas from `@fuyu/countdown` (inject as optional) |
+| `fuyu.pomodoro/v1` | `fuyuPomodoroV1` | read-only focus phase, timer status and today's rounds from `@fuyu/pomodoro` (inject as optional) |
+| `fuyu.stock/v1` | `fuyuStockV1` | read-only watchlist and live/cached quotes from `@fuyu/stock` (inject as optional) |
 | `fuyu.weather/v1` | `fuyuWeatherV1` | read-only live weather, forecast and configured city from `@fuyu/weather` (inject as optional) |
+| `fuyu.world-clock/v1` | `fuyuWorldClockV1` | read-only world clock cities and focused city from `@fuyu/world-clock` (inject as optional) |
 | `lyrics/v1` | `lyricsV1` | synced lyrics for the current track |
 | `market/v1` | `marketV1` | the plugin market (used by Fuyu's own settings) |
 | `media/v1` | `mediaV1` | what is playing, play / pause / next / previous / seek |
@@ -157,6 +161,7 @@ Filled from a window part with `ctx.slots.add(name, item)`; a slot belongs to on
 | `settings.category/v1` | settings | a category in the settings window's sidebar |
 | `settings.section/v1` | settings | a section card on a settings page; the plugin's own settings go here |
 | `settings.runner/v1` | settings | no UI: code that runs while the settings window is open |
+| `settings.layout/v1` | settings | experimental settings window layout shell hosting built-in and plugin pages (requires `fuyu.experimental`) |
 | `plugin-window.view/v1` | plugin-window | the content of a plugin's own window, opened with `ctx.windows` |
 
 ## Declarations must match the code

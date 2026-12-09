@@ -1,4 +1,6 @@
-use super::bounds::{clamp_position, parse, title_bar_on_screen, LayoutSizes, SavedBounds};
+use super::bounds::{
+    clamp_position, parse, title_bar_on_screen, LayoutSizes, SavedBounds, MAX_LAYOUT_SIZES,
+};
 use super::resolve_size;
 use super::sizing::{
     clamp_saved, fit, is_legacy_default, wanted_for, SettingsLayout, Size, CLASSIC_WANTED,
@@ -16,9 +18,35 @@ fn size(width: f64, height: f64) -> Size {
 
 #[test]
 fn picks_comfortable_default_sizes_for_island_and_classic_layouts() {
-    assert_eq!(SettingsLayout::default(), SettingsLayout::Classic);
-    assert_eq!(wanted_for(SettingsLayout::Island), size(1120.0, 760.0));
-    assert_eq!(wanted_for(SettingsLayout::Classic), size(980.0, 720.0));
+    assert_eq!(SettingsLayout::default(), SettingsLayout::classic());
+    assert_eq!(
+        wanted_for(&SettingsLayout::island(), None),
+        size(1120.0, 760.0)
+    );
+    assert_eq!(
+        wanted_for(&SettingsLayout::classic(), None),
+        size(980.0, 720.0)
+    );
+    let custom = SettingsLayout::parse("@ann/lab:compact").unwrap();
+    assert_eq!(wanted_for(&custom, None), CLASSIC_WANTED);
+    assert_eq!(
+        wanted_for(&custom, Some(size(1040.0, 700.0))),
+        size(1040.0, 700.0)
+    );
+    assert_eq!(wanted_for(&custom, Some(size(-10.0, 700.0))), CLASSIC_WANTED);
+}
+
+#[test]
+fn validates_layout_ids_and_rejects_unsafe_values() {
+    assert!(SettingsLayout::parse("classic").is_some());
+    assert!(SettingsLayout::parse("island").is_some());
+    assert!(SettingsLayout::parse("@ann/command-layout:grid_1.0").is_some());
+    assert_eq!(SettingsLayout::parse(""), None);
+    assert_eq!(SettingsLayout::parse("Classic"), None);
+    assert_eq!(SettingsLayout::parse("../escape"), None);
+    assert_eq!(SettingsLayout::parse("foo..bar"), None);
+    assert_eq!(SettingsLayout::parse("has space"), None);
+    assert_eq!(SettingsLayout::parse(&"a".repeat(65)), None);
 }
 
 #[test]
@@ -78,13 +106,13 @@ fn legacy_default_files_do_not_lock_in_oversized_dimensions() {
     assert!(is_legacy_default(size(1080.0, 860.0)));
     let legacy_island =
         parse(r#"{"x":226,"y":440,"width":1255.0,"height":1193.0,"layout":"island"}"#).unwrap();
-    assert_eq!(legacy_island.layout, Some(SettingsLayout::Island));
-    assert_eq!(legacy_island.size_for(SettingsLayout::Island), None);
+    assert_eq!(legacy_island.layout, Some(SettingsLayout::island()));
+    assert_eq!(legacy_island.size_for(&SettingsLayout::island()), None);
 
     let legacy_classic =
         parse(r#"{"x":100,"y":80,"width":1080.0,"height":860.0,"layout":"classic"}"#).unwrap();
-    assert_eq!(legacy_classic.layout, Some(SettingsLayout::Classic));
-    assert_eq!(legacy_classic.size_for(SettingsLayout::Classic), None);
+    assert_eq!(legacy_classic.layout, Some(SettingsLayout::classic()));
+    assert_eq!(legacy_classic.size_for(&SettingsLayout::classic()), None);
 }
 
 #[test]
@@ -92,34 +120,36 @@ fn legacy_custom_user_size_migrates_into_per_layout_sizes() {
     let custom =
         parse(r#"{"x":100,"y":80,"width":1420.0,"height":880.0,"layout":"classic"}"#).unwrap();
     assert_eq!(
-        custom.size_for(SettingsLayout::Classic),
+        custom.size_for(&SettingsLayout::classic()),
         Some(size(1420.0, 880.0))
     );
-    assert_eq!(custom.size_for(SettingsLayout::Island), None);
+    assert_eq!(custom.size_for(&SettingsLayout::island()), None);
 
     let without_layout =
         parse(r#"{"x":100,"y":80,"width":1320.0,"height":840.0}"#).unwrap();
     assert_eq!(
-        without_layout.size_for(SettingsLayout::Classic),
+        without_layout.size_for(&SettingsLayout::classic()),
         Some(size(1320.0, 840.0))
     );
-    assert_eq!(without_layout.size_for(SettingsLayout::Island), None);
+    assert_eq!(without_layout.size_for(&SettingsLayout::island()), None);
 }
 
 #[test]
 fn v2_bounds_keep_maximized_flag_and_independent_layout_sizes() {
-    let raw = r#"{"version":2,"x":120,"y":90,"width":1380.0,"height":820.0,"maximized":true,"layout":"island","sizes":{"island":{"width":1380.0,"height":820.0},"classic":{"width":920.0,"height":700.0}}}"#;
+    let raw = r#"{"version":2,"x":120,"y":90,"width":1380.0,"height":820.0,"maximized":true,"layout":"@ann/lab:compact","sizes":{"island":{"width":1380.0,"height":820.0},"classic":{"width":920.0,"height":700.0},"@ann/lab:compact":{"width":1050.0,"height":740.0}}}"#;
     let parsed = parse(raw).unwrap();
+    let custom = SettingsLayout::parse("@ann/lab:compact").unwrap();
     assert!(parsed.maximized);
-    assert_eq!(parsed.layout, Some(SettingsLayout::Island));
+    assert_eq!(parsed.layout, Some(custom.clone()));
     assert_eq!(
-        parsed.size_for(SettingsLayout::Island),
+        parsed.size_for(&SettingsLayout::island()),
         Some(size(1380.0, 820.0))
     );
     assert_eq!(
-        parsed.size_for(SettingsLayout::Classic),
+        parsed.size_for(&SettingsLayout::classic()),
         Some(size(920.0, 700.0))
     );
+    assert_eq!(parsed.size_for(&custom), Some(size(1050.0, 740.0)));
 }
 
 #[test]
@@ -133,30 +163,63 @@ fn invalid_bounds_values_are_rejected_or_sanitized() {
         None
     );
     let partial = parse(
-        r#"{"version":2,"x":10,"y":20,"width":1100.0,"height":760.0,"sizes":{"island":{"width":-5.0,"height":760.0},"classic":{"width":960.0,"height":710.0}}}"#,
+        r#"{"version":2,"x":10,"y":20,"width":1100.0,"height":760.0,"layout":"../bad","sizes":{"island":{"width":-5.0,"height":760.0},"classic":{"width":960.0,"height":710.0},"../bad":{"width":800.0,"height":600.0}}}"#,
     )
     .unwrap();
-    assert_eq!(partial.size_for(SettingsLayout::Island), None);
+    assert_eq!(partial.layout, None);
+    assert_eq!(partial.size_for(&SettingsLayout::island()), None);
     assert_eq!(
-        partial.size_for(SettingsLayout::Classic),
+        partial.size_for(&SettingsLayout::classic()),
         Some(size(960.0, 710.0))
     );
+    assert_eq!(partial.sizes.len(), 1);
+}
+
+#[test]
+fn layout_sizes_caps_entries_while_keeping_builtin_layouts() {
+    let mut sizes = LayoutSizes::default();
+    sizes.set(&SettingsLayout::classic(), size(980.0, 720.0));
+    sizes.set(&SettingsLayout::island(), size(1120.0, 760.0));
+    for index in 0..24 {
+        let id = SettingsLayout::parse(&format!("@ann/plug:layout-{index}")).unwrap();
+        sizes.set(&id, size(900.0 + f64::from(index), 700.0));
+    }
+    assert_eq!(sizes.len(), MAX_LAYOUT_SIZES);
+    assert_eq!(sizes.get(&SettingsLayout::classic()), Some(size(980.0, 720.0)));
+    assert_eq!(sizes.get(&SettingsLayout::island()), Some(size(1120.0, 760.0)));
 }
 
 #[test]
 fn resolve_size_prefers_saved_size_and_falls_back_to_fitted_default() {
     let screen = Some(size(1920.0, 1040.0));
+    let custom = SettingsLayout::parse("@ann/lab:compact").unwrap();
     assert_eq!(
-        resolve_size(Some(size(1600.0, 960.0)), SettingsLayout::Island, MIN, screen),
+        resolve_size(
+            Some(size(1600.0, 960.0)),
+            &SettingsLayout::island(),
+            None,
+            MIN,
+            screen
+        ),
         size(1600.0, 960.0)
     );
     assert_eq!(
-        resolve_size(None, SettingsLayout::Island, MIN, screen),
+        resolve_size(None, &SettingsLayout::island(), None, MIN, screen),
         ISLAND_WANTED
     );
     assert_eq!(
-        resolve_size(None, SettingsLayout::Classic, MIN, screen),
+        resolve_size(None, &SettingsLayout::classic(), None, MIN, screen),
         CLASSIC_WANTED
+    );
+    assert_eq!(
+        resolve_size(
+            None,
+            &custom,
+            Some(size(1040.0, 700.0)),
+            MIN,
+            screen
+        ),
+        size(1040.0, 700.0)
     );
 }
 
@@ -169,7 +232,7 @@ fn layout_sizes_round_trip_without_empty_fields() {
         width: 1120.0,
         height: 760.0,
         maximized: false,
-        layout: Some(SettingsLayout::Island),
+        layout: Some(SettingsLayout::island()),
         sizes: LayoutSizes::default(),
     };
     let json = serde_json::to_string(&bounds).unwrap();

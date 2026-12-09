@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { devLogFile as hostDevLogFile, DEV_LOG_DIR as HOST_DEV_LOG_DIR, DEV_LOG_HOST as HOST_DEV_LOG_HOST } from "../../plugin-base/src/host/dev-log.mjs";
 import { dev, run } from "../src/index.mjs";
-import { showDevLog } from "../src/devlog/commands.mjs";
+import { ConsoleError } from "../src/console/client.mjs";
+import { inspectHost, showDevLog } from "../src/devlog/commands.mjs";
 import { formatRecord } from "../src/devlog/format.mjs";
 import { openInspector } from "../src/devlog/inspect.mjs";
 import { DEV_LOG_DIR, DEV_LOG_HOST, devLogFile, followDevLog, hostInfoFile } from "../src/devlog/read.mjs";
@@ -100,6 +101,50 @@ test("--inspect asks the running plugin host to open its inspector, and says why
   const asked = [];
   assert.deepEqual(openInspector(dataDir, { alive: () => true, debugProcess: (pid) => asked.push(pid) }), { pid: 4242, node: "24.0.0", port: 9229 });
   assert.deepEqual(asked, [4242]);
+});
+
+test("inspectHost prefers the authenticated dev console and falls back to _debugProcess for older hosts", async () => {
+  const dataDir = tempDir();
+  mkdirSync(dirname(hostInfoFile(dataDir)), { recursive: true });
+  writeFileSync(hostInfoFile(dataDir), JSON.stringify({ pid: 4242, node: "26.12.0" }));
+
+  const lines = [];
+  const out = { out: (text) => lines.push(text) };
+  const calls = [];
+  const opened = await inspectHost(dataDir, out, {
+    ask: async (_dir, payload) => {
+      calls.push(payload);
+      return { pid: 4242, node: "26.12.0", port: 9229, url: "ws://127.0.0.1:9229/id" };
+    },
+    debugProcess: () => assert.fail("_debugProcess must not run when the dev console opens the inspector"),
+  });
+  assert.deepEqual(calls, [{ op: "inspect" }]);
+  assert.deepEqual(opened, { pid: 4242, node: "26.12.0", port: 9229 });
+  assert.match(lines[0], /process 4242.*127\.0\.0\.1:9229/);
+
+  const fallbackPids = [];
+  const legacy = await inspectHost(dataDir, { out: () => {} }, {
+    ask: async () => {
+      throw new ConsoleError("no-method", "old host");
+    },
+    alive: () => true,
+    debugProcess: (pid) => fallbackPids.push(pid),
+  });
+  assert.deepEqual(fallbackPids, [4242]);
+  assert.deepEqual(legacy, { pid: 4242, node: "26.12.0", port: 9229 });
+
+  const noConsolePids = [];
+  const hostOnly = await inspectHost(dataDir, { out: () => {} }, {
+    waitMs: 40,
+    pollMs: 10,
+    ask: async () => {
+      throw new ConsoleError("no-host", "no console.json");
+    },
+    alive: () => true,
+    debugProcess: (pid) => noConsolePids.push(pid),
+  });
+  assert.deepEqual(noConsolePids, [4242]);
+  assert.deepEqual(hostOnly, { pid: 4242, node: "26.12.0", port: 9229 });
 });
 
 test("dev with a running host prints the plugin's own output and its reload after an edit", async () => {

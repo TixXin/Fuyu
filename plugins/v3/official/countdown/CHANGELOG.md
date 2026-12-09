@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.4.0
+
+- 对外开放只读倒数日数据服务 `fuyu.countdown/v1`（`list`、`primary` 与 `changed` 事件）：其他插件、桌面组件和手机端可通过 `inject.optional: ["fuyu.countdown/v1"]` 直接复用你配置好的纪念日、倒数日与公历/农历剩余天数，无需重复维护日期。
+
+- Exposed read-only countdown data service `fuyu.countdown/v1` (`list`, `primary`, and `changed` event) so third-party plugins, desktop widgets, and mobile companions can reuse your configured dates and precomputed solar/lunar day deltas via `inject.optional: ["fuyu.countdown/v1"]`.
+
 ## 1.3.2
 
 - 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。

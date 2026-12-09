@@ -1,21 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { DEFAULT_SETTINGS_CATEGORY, featureOf, isCategoryAvailable, settingsCategoryFor, type SettingsCategory } from "./categories";
+import { DevBar } from "./DevBar";
 import { FeatureOffPage } from "./FeatureOffPage";
 import { isMacOS, useUnsupportedFeatures } from "../../lib/platform";
 import { useSettingsWindowKeys } from "./useSettingsWindowKeys";
 import { useFileDropGuard } from "./useFileDropGuard";
 import { useFeatureSwitches } from "./useFeatureSwitches";
-import { LayoutEditor } from "./LayoutEditor";
 import { ISLAND_HOME } from "./island-first/groups";
-import { IslandFirstLayout } from "./island-first/IslandFirstLayout";
 import { LayoutSwitch } from "./island-first/LayoutSwitch";
-import type { SettingsLayout } from "./island-first/storage";
-import { useSettingsLayout } from "./island-first/useSettingsLayout";
+import { loadSettingsLayout } from "./island-first/storage";
 import "./slots/categories";
+import "./slots/layouts";
 import "./slots/runners";
+import { BuiltinSettingsLayoutContext } from "./slots/builtinLayoutContext";
 import { SETTINGS_FOCUS_STORAGE_KEY, aboutTabPage, rememberAboutPage, takeFocusRequest } from "./storage";
-import { listenSettingsWindowReopened, setSettingsWindowLayout, showSettingsWindow } from "./api";
+import { listenSettingsWindowReopened } from "./api";
 import { DEFAULT_SETTINGS, withLayoutFrom, withThemeFrom } from "../../lib/settings/settings";
 import { useIslandSettings } from "../../lib/settings/useIslandSettings";
 import type { IslandSettings } from "../../lib/settings/types";
@@ -42,6 +42,12 @@ import { JellyfishStyleContext } from "../../components/jellyfish/jellyfishStyle
 import { SettingsWhatsNewContext } from "../../components/settings/whatsNewContext";
 import { useSettingsWhatsNew } from "./useSettingsWhatsNew";
 import { useSettingsPowerMode } from "../../lib/refresh-scheduler/usePowerMode";
+import { SettingsLayoutBoundary } from "./SettingsLayoutBoundary";
+import { SettingsLayoutGuardBanner } from "./SettingsLayoutGuardBanner";
+import { useActiveSettingsLayout } from "./useActiveSettingsLayout";
+import { useFoundRow, type FoundRow } from "./useFoundRow";
+import { useSettingsLayoutProps } from "./useSettingsLayoutProps";
+import { WindowControls } from "./WindowControls";
 import "./SettingsWindow.css";
 
 const SETTINGS_DARK_FILL = "#131417";
@@ -56,11 +62,11 @@ export function SettingsWindow() {
   useSettingsPowerMode(settings.powerMode);
   const systemDark = useSystemDark();
   const presets = useSettingPresets(settings, setSettings);
-  const [layout, setLayout] = useSettingsLayout();
   const reducedMotion = useReducedMotion();
-  const [layoutEntering, setLayoutEntering] = useState(false);
-  const initialLayoutRef = useRef(layout);
-  const [chosenCategory, setCategory] = useState<SettingsCategory>(() => (layout === "island" ? ISLAND_HOME : DEFAULT_SETTINGS_CATEGORY));
+  const stageRef = useRef<HTMLElement>(null);
+  const hasExplicitFocusRef = useRef(false);
+  const [chosenCategory, setCategory] = useState<SettingsCategory>(() => (loadSettingsLayout() === "island" ? ISLAND_HOME : DEFAULT_SETTINGS_CATEGORY));
+  const [externalFound, setExternalFound] = useState<FoundRow | null>(null);
   const unsupported = useUnsupportedFeatures();
   useSlotEntries(categorySlot);
   useFileDropGuard();
@@ -76,6 +82,20 @@ export function SettingsWindow() {
   }, [category]);
   useEffect(() => onOpenIslandLayout(() => setCategory("islandLayout")), []);
 
+  const applyInitialCategory = useCallback((initial: string) => {
+    if (hasExplicitFocusRef.current) return;
+    const target = settingsCategoryFor(initial);
+    if (target) setCategory(target);
+  }, []);
+
+  const activeLayout = useActiveSettingsLayout({
+    reducedMotion,
+    stageRef,
+    onInitialCategory: applyInitialCategory,
+  });
+
+  useFoundRow(activeLayout.isExternalActive ? externalFound : null, category, stageRef);
+
   const focusRequestedSection = useCallback(() => {
     const request = takeFocusRequest();
     const section = request?.section ?? null;
@@ -89,29 +109,20 @@ export function SettingsWindow() {
       });
     }
     if (section === "savePath") {
+      hasExplicitFocusRef.current = true;
       setCategory("todosArchive");
       focusSection(section);
     }
     if (section === "updates") {
+      hasExplicitFocusRef.current = true;
       setCategory(aboutTabPage(request?.tab ?? "overview"));
       return;
     }
     const target = section && settingsCategoryFor(section);
     if (!target) return;
+    hasExplicitFocusRef.current = true;
     setCategory(target);
     if (target !== section) focusSection(section);
-  }, []);
-
-  useEffect(() => {
-    void setSettingsWindowLayout(initialLayoutRef.current, false)
-      .catch((error) => {
-        console.error("Failed to size settings window for layout", error);
-      })
-      .finally(() => {
-        void showSettingsWindow().catch((error) => {
-          console.error("Failed to show settings window", error);
-        });
-      });
   }, []);
 
   useEffect(() => {
@@ -156,16 +167,32 @@ export function SettingsWindow() {
     setSettings((current) => withThemeFrom(current, DEFAULT_SETTINGS));
   }, [setSettings]);
 
-  const openShortcuts = () => setCategory("shortcuts");
-  const changeCategory = (next: string) => {
+  const openShortcuts = useCallback(() => setCategory("shortcuts"), []);
+  const changeCategory = useCallback((next: string) => {
     const target = settingsCategoryFor(next);
     if (!target) return;
+    hasExplicitFocusRef.current = true;
     setCategory(target);
     if (target !== next) focusSection(next);
-  };
+  }, []);
+  const focusRow = useCallback((next: string, title: string) => {
+    const target = settingsCategoryFor(next);
+    if (!target) return;
+    hasExplicitFocusRef.current = true;
+    setCategory(target);
+    setExternalFound({ page: target, title, at: Date.now() });
+  }, []);
   useSettingsWindowKeys();
 
-  const switchMotion = { effect: settings.pageSwitchSettings, indicator: settings.pageSwitchIndicator, speed: settings.pageSwitchSpeed, directional: settings.pageSwitchDirectional };
+  const switchMotion = useMemo(
+    () => ({
+      effect: settings.pageSwitchSettings,
+      indicator: settings.pageSwitchIndicator,
+      speed: settings.pageSwitchSpeed,
+      directional: settings.pageSwitchDirectional,
+    }),
+    [settings.pageSwitchDirectional, settings.pageSwitchIndicator, settings.pageSwitchSettings, settings.pageSwitchSpeed],
+  );
   const light = activeTone(settings.themeMode, systemDark) === "light";
   useEffect(() => {
     const window = getCurrentWindow();
@@ -187,8 +214,16 @@ export function SettingsWindow() {
       : category === "pluginMarket"
       ? <PluginMarketHeaderActions />
       : null;
+
   const content = (
     <>
+      <SettingsLayoutGuardBanner
+        crash={activeLayout.crashNotice}
+        escaped={activeLayout.escapedNotice}
+        onDisablePlugin={activeLayout.disableCrashedPlugin}
+        onOpenMonitor={() => changeCategory("pluginDiagnostics")}
+        onDismiss={activeLayout.dismissGuardNotice}
+      />
       <RecentCrashBanner />
       {offFeature && (
         <FeatureOffPage
@@ -215,55 +250,76 @@ export function SettingsWindow() {
       />
     </>
   );
-  const switchLayout = (next: SettingsLayout) => {
-    if (next === layout) return;
-    setLayoutEntering(true);
-    setLayout(next);
-    void setSettingsWindowLayout(next, !reducedMotion).catch((error) => {
-      console.error("Failed to resize settings window for layout", error);
-    });
-  };
-  const layoutSwitch = <LayoutSwitch layout={layout} onChange={switchLayout} />;
-  const changeSettings = (patch: Partial<IslandSettings>) => setSettings((current) => ({ ...current, ...patch }));
+
+  const layoutSwitch = (
+    <LayoutSwitch layout={activeLayout.activeId} safeMode={activeLayout.safeMode} onChange={activeLayout.switchLayout} />
+  );
+  const windowControls = isMacOS ? null : <WindowControls style="windows" />;
+  const devBar = <DevBar onReplayWhatsNew={whatsNew.view.onReplay} />;
+  const changeSettings = useCallback((patch: Partial<IslandSettings>) => setSettings((current) => ({ ...current, ...patch })), [setSettings]);
+
+  const builtinContext = useMemo(
+    () => ({
+      settings,
+      hidden: features.hiddenPages,
+      whatsNew: whatsNew.view,
+      motion: switchMotion,
+      switches: features.switches,
+      available,
+      onSettingsChange: changeSettings,
+    }),
+    [available, changeSettings, features.hiddenPages, features.switches, settings, switchMotion, whatsNew.view],
+  );
+
+  const layoutProps = useSettingsLayoutProps({
+    activeCategory: category,
+    hidden: features.hiddenPages,
+    available,
+    whatsNew: whatsNew.view,
+    switches: features.switches,
+    light,
+    reducedMotion,
+    entering: activeLayout.entering,
+    titleAction,
+    layoutSwitch,
+    windowControls,
+    devBar,
+    children: content,
+    onSelectCategory: changeCategory,
+    onFocusRow: focusRow,
+  });
+
+  const ActiveLayoutComponent = activeLayout.activeEntry?.component;
 
   return (
     <JellyfishStyleContext.Provider value={settings.jellyfishStyle}>
       <SettingsWhatsNewContext.Provider value={whatsNew.context}>
-        <main className={`settings-stage stage--font-${settings.fontFamily}${isMacOS ? " settings-stage--mac" : ""}${light ? " island-light settings-stage--light" : ""}`}>
-          <IconButtonTooltip scope="body" />
-          <SlotView slot={settingsRunners} props={{ settings }} />
-          {layout === "island" ? (
-            <IslandFirstLayout
-              category={category}
-              hidden={features.hiddenPages}
-              whatsNew={whatsNew.view}
-              titleAction={titleAction}
-              entering={layoutEntering}
-              motion={switchMotion}
-              settings={settings}
-              switches={features.switches}
-              available={available}
-              layoutSwitch={layoutSwitch}
-              onCategoryChange={changeCategory}
-              onSettingsChange={changeSettings}
-            >
-              {content}
-            </IslandFirstLayout>
-          ) : (
-            <LayoutEditor
-              category={category}
-              hidden={features.hiddenPages}
-              whatsNew={whatsNew.view}
-              entering={layoutEntering}
-              motion={switchMotion}
-              titleAction={titleAction}
-              layoutSwitch={layoutSwitch}
-              onCategoryChange={changeCategory}
-            >
-              {content}
-            </LayoutEditor>
-          )}
-        </main>
+        <BuiltinSettingsLayoutContext.Provider value={builtinContext}>
+          <main
+            ref={stageRef}
+            className={`settings-stage stage--font-${settings.fontFamily}${isMacOS ? " settings-stage--mac" : ""}${light ? " island-light settings-stage--light" : ""}`}
+          >
+            <IconButtonTooltip scope="body" />
+            <SlotView slot={settingsRunners} props={{ settings }} />
+            {!activeLayout.waiting && activeLayout.activeEntry && ActiveLayoutComponent && (
+              <SettingsLayoutBoundary
+                key={`${activeLayout.activeId}:${activeLayout.activeEntry.owner}:${activeLayout.activeEntry.seq}`}
+                layoutId={activeLayout.activeId}
+                itemId={activeLayout.activeEntry.id}
+                owner={activeLayout.activeEntry.owner}
+                external={activeLayout.activeEntry.external}
+                onCrash={activeLayout.onLayoutCrash}
+              >
+                <ActiveLayoutComponent {...layoutProps} />
+              </SettingsLayoutBoundary>
+            )}
+            {activeLayout.missingSwitch && (
+              <div className="settings-layout-escape-switch">
+                {layoutSwitch}
+              </div>
+            )}
+          </main>
+        </BuiltinSettingsLayoutContext.Provider>
       </SettingsWhatsNewContext.Provider>
     </JellyfishStyleContext.Provider>
   );

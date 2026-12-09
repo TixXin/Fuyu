@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.2.0
+
+- 对外开放只读世界时钟数据服务 `fuyu.world-clock/v1`（`cities`、`focused` 与 `changed` 事件）：其他插件、桌面组件和手机端可通过 `inject.optional: ["fuyu.world-clock/v1"]` 直接复用你配置好的多城市时区、关注城市与时间格式设置。
+
+- Exposed read-only world clock data service `fuyu.world-clock/v1` (`cities`, `focused`, and `changed` event) so third-party plugins, desktop widgets, and mobile companions can reuse your configured cities, focused city, and time format via `inject.optional: ["fuyu.world-clock/v1"]`.
+
 ## 1.1.3
 
 - 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。

@@ -17,6 +17,7 @@ import {
   type WorldClockSettings,
   type WorldClockSnapshot,
 } from "./model.ts";
+import { registerWorldClockService } from "./worldClockService.ts";
 
 export const name = "@fuyu/world-clock";
 export const inject = ["clients"];
@@ -55,10 +56,13 @@ export function apply(ctx: Context) {
     return { cities: stored.cities, settings: settings(), at: Date.now() };
   }
 
+  const worldClockService = registerWorldClockService(ctx, snapshot);
+
   function commit(): WorldClockSnapshot {
     save();
     const next = snapshot();
     ctx.clients.publish(TOPICS.snapshot, next);
+    worldClockService.notifyChanged(next);
     return next;
   }
 

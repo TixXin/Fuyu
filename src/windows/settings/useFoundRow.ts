@@ -38,9 +38,11 @@ export function useFoundRow(found: FoundRow | null, category: SettingsCategory, 
       void row.offsetWidth;
       row.classList.add(FOUND_CLASS);
       const box = panel.current;
-      if (box) {
+      if (box && box.scrollHeight > box.clientHeight + 1) {
         const offset = row.getBoundingClientRect().top - box.getBoundingClientRect().top;
         box.scrollTo({ top: box.scrollTop + offset - (box.clientHeight - row.offsetHeight) / 2 });
+      } else {
+        row.scrollIntoView({ block: "center" });
       }
       timer = window.setTimeout(() => row.classList.remove(FOUND_CLASS), MARK_MS);
     };

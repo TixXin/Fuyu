@@ -81,7 +81,7 @@ export function createSlots(definitions = {}) {
       rules.set(name, checkRule(name, rule));
       changed(name, null);
     },
-    add(name, item, owner = BUILTIN, { external = owner !== BUILTIN } = {}) {
+    add(name, item, owner = BUILTIN, { external = owner !== BUILTIN, experimental = [] } = {}) {
       const rule = rules.get(name);
       if (!rule) throw new SlotError("no-slot", `there is no slot ${name}`);
       if (typeof owner !== "string" || !owner) throw new SlotError("bad-item", `an item in ${name} needs an owner`);
@@ -91,6 +91,12 @@ export function createSlots(definitions = {}) {
       if (rule.groupBy !== undefined && (typeof group !== "string" || !group)) throw new SlotError("bad-item", `${item.id} in ${name} needs a ${rule.groupBy}`);
       const bucket = stacks.get(name) ?? new Map();
       if (external && rule.builtinOnly === true) throw new SlotError("forbidden", `${name} only takes the app's built-in plugins for now`);
+      if (external && rule.experimental === true && !(Array.isArray(experimental) && experimental.includes(name))) {
+        throw new SlotError("forbidden", `${name} is experimental; add "${name}" to fuyu.experimental in package.json to use it`);
+      }
+      if (external && Array.isArray(rule.protectedIds) && rule.protectedIds.includes(item.id)) {
+        throw new SlotError("forbidden", `${item.id} in ${name} is protected and cannot be replaced by a plugin`);
+      }
       if (external) {
         let mine = 0;
         for (const [id, stack] of bucket) {

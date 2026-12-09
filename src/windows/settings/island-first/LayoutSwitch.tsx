@@ -1,13 +1,37 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, PanelsTopLeft } from "lucide-react";
-import { useTranslation } from "../../../i18n";
-import { DEFAULT_SETTINGS_LAYOUT, SETTINGS_LAYOUTS, type SettingsLayout } from "./storage";
+import { pickLocale } from "@fuyu/plugin-base/protocol";
+import { settingsLayouts } from "../../../features/plugin-kernel/settingsSlots";
+import { useSlotEntries } from "../../../features/plugin-kernel/useSlotEntries";
+import { useLocale, useTranslation } from "../../../i18n";
+import { layoutIdOf } from "../layoutModel";
+import { DEFAULT_SETTINGS_LAYOUT, isBuiltinSettingsLayout, type SettingsLayout } from "./storage";
 import "./LayoutSwitch.css";
 
-export function LayoutSwitch({ layout, onChange }: { layout: SettingsLayout; onChange: (layout: SettingsLayout) => void }) {
+export function LayoutSwitch({
+  layout,
+  safeMode = false,
+  onChange,
+}: {
+  layout: SettingsLayout;
+  safeMode?: boolean;
+  onChange: (layout: SettingsLayout) => void;
+}) {
+  const { locale } = useLocale();
   const text = useTranslation().settings.islandFirst.layout;
+  const entries = useSlotEntries(settingsLayouts);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+
+  const items = entries
+    .filter((entry) => !safeMode || !entry.external)
+    .map((entry) => {
+      const id = layoutIdOf(entry);
+      const builtin = !entry.external && isBuiltinSettingsLayout(id);
+      const name = builtin ? text.names[id] : pickLocale(entry.title, locale) || entry.id;
+      const idea = builtin ? text.ideas[id] : pickLocale(entry.description, locale) || entry.owner;
+      return { id, name, idea, external: entry.external };
+    });
 
   useEffect(() => {
     if (!open) return;
@@ -45,26 +69,27 @@ export function LayoutSwitch({ layout, onChange }: { layout: SettingsLayout; onC
       {open && (
         <div className="layout-switch__list" role="menu" aria-label={text.menu}>
           <p className="layout-switch__hint">{text.menuHint}</p>
-          {SETTINGS_LAYOUTS.map((item) => (
+          {items.map((item) => (
             <button
-              key={item}
-              className={`layout-switch__item${item === layout ? " layout-switch__item--on" : ""}`}
+              key={item.id}
+              className={`layout-switch__item${item.id === layout ? " layout-switch__item--on" : ""}`}
               type="button"
               role="menuitemradio"
-              aria-checked={item === layout}
-              data-layout={item}
+              aria-checked={item.id === layout}
+              data-layout={item.id}
               onClick={() => {
                 setOpen(false);
-                onChange(item);
+                onChange(item.id);
               }}
             >
-              <span className="layout-switch__check" aria-hidden="true">{item === layout && <Check size={14} strokeWidth={2.4} />}</span>
+              <span className="layout-switch__check" aria-hidden="true">{item.id === layout && <Check size={14} strokeWidth={2.4} />}</span>
               <span className="layout-switch__text">
                 <strong>
-                  {text.names[item]}
-                  {item === DEFAULT_SETTINGS_LAYOUT && <em>{text.defaultMark}</em>}
+                  {item.name}
+                  {item.id === DEFAULT_SETTINGS_LAYOUT && <em>{text.defaultMark}</em>}
+                  {item.external && <em>{text.pluginMark}</em>}
                 </strong>
-                <small>{text.ideas[item]}</small>
+                <small>{item.idea}</small>
               </span>
             </button>
           ))}

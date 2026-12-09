@@ -62,5 +62,6 @@ export const SLOTS = {
   "settings.category/v1": { kind: "list", perPlugin: 2, meta: ["group", "icon", "tabs", "available", "feature", "aliases"] },
   "settings.section/v1": { kind: "list", perPlugin: 4, groupBy: "category", meta: ["category"] },
   "settings.runner/v1": { kind: "list", perPlugin: 1, meta: [] },
+  "settings.layout/v1": { kind: "list", perPlugin: 2, experimental: true, protectedIds: ["classic"], meta: ["title", "description", "defaultSize", "initialCategory"] },
   "plugin-window.view/v1": { kind: "list", perPlugin: 8, meta: ["windowId", "title"] },
 };

@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/stock",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "type": "module",
   "description": "Your watchlist on the island: A-share, Hong Kong and US quotes take turns on the bar, the page lists them all.",
   "keywords": [
@@ -25,7 +25,7 @@
   "author": "TixXin",
   "repository": "https://github.com/TixXin/fuyu",
   "engines": {
-    "fuyu": ">=0.3.12-beta.2"
+    "fuyu": ">=0.3.17-beta.3"
   },
   "scripts": {
     "dev": "fuyu-plugin dev --official",
@@ -83,6 +83,9 @@
         "settings"
       ]
     },
+    "provides": [
+      "fuyu.stock/v1"
+    ],
     "slots": [
       "island.page/v1",
       "island.collapsed/v1",

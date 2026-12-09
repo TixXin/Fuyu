@@ -83,6 +83,7 @@ export const PAGES = [
   "island/page-switch.html",
   "settings/settings-feature-off.html",
   "settings/settings-layout-switch.html",
+  "settings/settings-layout-plugin.html",
   "island/shortcut-taken.html",
   "settings/sync-settings.html",
   "plugin/plugin-settings-open.html",

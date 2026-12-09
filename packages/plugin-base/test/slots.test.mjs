@@ -305,3 +305,29 @@ test("a slot rule with builtinOnly still refuses other plugins", () => {
   slots.add("x.only/v1", { id: "mine", component: View });
   assert.throws(() => slots.add("x.only/v1", { id: "theirs", component: View }, "@someone/x"), failsWith("forbidden", /x\.only\/v1/));
 });
+
+test("settings.layout/v1 requires fuyu.experimental for external plugins and protects built-in classic", async () => {
+  const slots = createSlots({ "settings.layout/v1": SLOTS["settings.layout/v1"] });
+  slots.add("settings.layout/v1", { id: "classic", component: View });
+  slots.add("settings.layout/v1", { id: "island", component: View });
+  assert.throws(
+    () => slots.add("settings.layout/v1", { id: "compact", component: View }, "@ann/layout", { external: true }),
+    failsWith("forbidden", /experimental/),
+  );
+  assert.throws(
+    () => slots.add("settings.layout/v1", { id: "classic", component: View }, "@ann/layout", { external: true, experimental: ["settings.layout/v1"] }),
+    failsWith("forbidden", /protected/),
+  );
+  slots.add("settings.layout/v1", { id: "compact", title: "Compact", component: View }, "@ann/layout", { external: true, experimental: ["settings.layout/v1"] });
+  assert.deepEqual(ids(slots.items("settings.layout/v1")), ["classic", "island", "compact"]);
+
+  const loader = createLoader({
+    registry: slots,
+    base: "fuyu-plugin://localhost",
+    checkFile: async () => {},
+    importModule: async () => ({ default: (ctx) => ctx.slots.add("settings.layout/v1", { id: "deck", title: "Deck", component: View }) }),
+  });
+  await loader.sync([{ id: "deck#1", plugin: "@ann/deck", window: "settings", path: "deck/settings.js", version: "1", experimental: ["settings.layout/v1"] }]);
+  assert.ok(slots.items("settings.layout/v1").some((item) => item.owner === "@ann/deck" && item.id === "deck" && item.external));
+  await loader.stop();
+});

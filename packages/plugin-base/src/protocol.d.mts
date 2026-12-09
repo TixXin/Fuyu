@@ -32,6 +32,7 @@ export interface SlotDefinition {
   readonly meta: readonly string[];
   readonly experimental?: boolean;
   readonly builtinOnly?: boolean;
+  readonly protectedIds?: readonly string[];
 }
 export type SlotName =
   | "island.page/v1"
@@ -51,6 +52,7 @@ export type SlotName =
   | "settings.category/v1"
   | "settings.section/v1"
   | "settings.runner/v1"
+  | "settings.layout/v1"
   | "plugin-window.view/v1";
 export declare const SLOTS: { readonly [Name in SlotName]: SlotDefinition };
 export type InterfaceKind = "service" | "slot" | "ctx" | "seam" | "module";

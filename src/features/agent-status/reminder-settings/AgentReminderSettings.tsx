@@ -6,6 +6,7 @@ import { useSystemDark } from "../../../lib/theme/useResolvedTheme";
 import { agentNoticeDefaults } from "../agentNoticeDefaults";
 import { islandHasNotch } from "../api";
 import { useAgentPushSettings } from "../push/useAgentPushSettings";
+import { OfficialResetSettingsGroup } from "../reset-feed/OfficialResetSettingsGroup";
 import type { AgentSoundEvent } from "../sounds/events";
 import { previewAgentSound } from "../sounds/player";
 import { useAgentSoundSettings } from "../sounds/useAgentSoundSettings";
@@ -102,18 +103,21 @@ export function AgentReminderSettings({
         onTest={() => islandTest.run(event, samples)}
       />
       {view === "events" ? (
-        <EventTable
-          settings={settings}
-          event={event}
-          sounds={sounds}
-          push={push}
-          onUpdate={update}
-          onSounds={(events) => setSounds((current) => ({ ...current, events }))}
-          onPush={(events) => setPush((current) => ({ ...current, events }))}
-          onSelect={select}
-          onAudition={play}
-          onShowPage={onShowPage}
-        />
+        <>
+          <EventTable
+            settings={settings}
+            event={event}
+            sounds={sounds}
+            push={push}
+            onUpdate={update}
+            onSounds={(events) => setSounds((current) => ({ ...current, events }))}
+            onPush={(events) => setPush((current) => ({ ...current, events }))}
+            onSelect={select}
+            onAudition={play}
+            onShowPage={onShowPage}
+          />
+          <OfficialResetSettingsGroup />
+        </>
       ) : (
         <>
           <NoticeStayGroup settings={settings} event={event} onUpdate={update} onSelect={select} />

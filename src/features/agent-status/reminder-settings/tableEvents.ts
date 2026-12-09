@@ -2,7 +2,7 @@ import type { AgentPushEvent } from "../push/storage.ts";
 import type { AgentSoundEvent } from "../sounds/events.ts";
 import type { PreviewEvent, PreviewSwitch } from "./previewEvents.ts";
 
-export const TABLE_EVENTS = ["waiting", "done", "failed", "started", "ack", "compact", "idle", "quotaLow", "quotaReset"] as const;
+export const TABLE_EVENTS = ["waiting", "done", "failed", "started", "ack", "compact", "idle", "quotaLow", "quotaReset", "officialReset"] as const;
 
 export type TableEvent = (typeof TABLE_EVENTS)[number];
 
@@ -16,6 +16,7 @@ export type TableIsland =
   | { kind: "twins"; items: readonly TableIslandTwin[] }
   | { kind: "started" }
   | { kind: "quota" }
+  | { kind: "officialReset" }
   | { kind: "follow" }
   | null;
 
@@ -47,8 +48,9 @@ export const TABLE_ROWS: readonly TableRow[] = [
   { id: "ack", preview: null, island: null, sounds: ["ack"], push: null },
   { id: "compact", preview: null, island: null, sounds: ["compact"], push: null },
   { id: "idle", preview: null, island: null, sounds: ["idle"], push: null },
-  { id: "quotaLow", preview: null, island: { kind: "quota" }, sounds: ["quotaLow"], push: null },
-  { id: "quotaReset", preview: null, island: { kind: "follow" }, sounds: ["quotaReset"], push: null },
+  { id: "quotaLow", preview: null, island: { kind: "quota" }, sounds: ["quotaLow"], push: "quotaLow" },
+  { id: "quotaReset", preview: null, island: { kind: "follow" }, sounds: ["quotaReset"], push: "quotaReset" },
+  { id: "officialReset", preview: null, island: { kind: "officialReset" }, sounds: [], push: "officialReset" },
 ];
 
 const ROW_OF: Record<PreviewEvent, TableEvent> = {

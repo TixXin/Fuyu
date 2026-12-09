@@ -277,9 +277,29 @@ export type AgentText = {
     reset: (agent: string, window: string) => string;
     fiveHour: string;
     sevenDay: string;
+    thirdPartyFiveHour: string;
+    thirdPartySevenDay: string;
     budget: (period: string, spent: string, budget: string) => string;
     day: string;
     week: string;
+  };
+  officialReset: {
+    stripLabel: string;
+    completed: (agent: string) => string;
+    scheduled: (agent: string) => string;
+    scheduledIn: (agent: string, span: string) => string;
+    banked: (agent: string) => string;
+    expiring: (agent: string, span: string) => string;
+    expiresIn: (span: string) => string;
+    provisional: (label: string) => string;
+    shortReset: string;
+    shortScheduled: string;
+    shortBanked: string;
+    shortExpiring: string;
+    soon: string;
+    inMinutes: (minutes: number) => string;
+    inHours: (hours: number) => string;
+    inDays: (days: number) => string;
   };
   push: Record<"waiting" | "completed" | "failed", (agent: string) => string> & { takeover: string };
 };
@@ -568,9 +588,29 @@ export const zhCN: AgentText = {
     reset: (agent, window) => `${agent} ${window}额度已刷新`,
     fiveHour: "5 小时",
     sevenDay: "7 天",
+    thirdPartyFiveHour: "第三方 5 小时",
+    thirdPartySevenDay: "第三方 7 天",
     budget: (period, spent, budget) => `${period}的 AI 花费约 ${spent}，超过预算 ${budget}`,
     day: "今天",
     week: "本周",
+  },
+  officialReset: {
+    stripLabel: "官网额度重置动态",
+    completed: (agent) => `${agent} 官网已全员重置额度`,
+    scheduled: (agent) => `${agent} 官网预告即将重置额度`,
+    scheduledIn: (agent, span) => `${agent} 官网预计 ${span}重置额度`,
+    banked: (agent) => `${agent} 官网发放免费重置卡`,
+    expiring: (agent, span) => `${agent} 免费重置卡 ${span}到期`,
+    expiresIn: (span) => `${span}后到期`,
+    provisional: (label) => `疑似：${label}`,
+    shortReset: "官网重置",
+    shortScheduled: "即将重置",
+    shortBanked: "重置卡",
+    shortExpiring: "即将到期",
+    soon: "很快",
+    inMinutes: (minutes) => `${minutes} 分钟后`,
+    inHours: (hours) => `${hours} 小时后`,
+    inDays: (days) => `${days} 天后`,
   },
   push: {
     waiting: (agent) => `${agent} 在等你确认或回答`,
@@ -863,9 +903,29 @@ export const en: AgentText = {
     reset: (agent, window) => `${agent} ${window} usage reset`,
     fiveHour: "5-hour",
     sevenDay: "7-day",
+    thirdPartyFiveHour: "3P 5-hour",
+    thirdPartySevenDay: "3P 7-day",
     budget: (period, spent, budget) => `${period} AI spend is about ${spent}, over the ${budget} budget`,
     day: "Today's",
     week: "This week's",
+  },
+  officialReset: {
+    stripLabel: "Official quota reset updates",
+    completed: (agent) => `${agent} official global quota reset`,
+    scheduled: (agent) => `${agent} scheduled a global quota reset`,
+    scheduledIn: (agent, span) => `${agent} global reset in ${span}`,
+    banked: (agent) => `${agent} granted a free banked reset`,
+    expiring: (agent, span) => `${agent} free reset expires in ${span}`,
+    expiresIn: (span) => `expires in ${span}`,
+    provisional: (label) => `Unconfirmed: ${label}`,
+    shortReset: "Reset",
+    shortScheduled: "Upcoming",
+    shortBanked: "Reset card",
+    shortExpiring: "Expiring",
+    soon: "soon",
+    inMinutes: (minutes) => `${minutes}m`,
+    inHours: (hours) => `${hours}h`,
+    inDays: (days) => `${days}d`,
   },
   push: {
     waiting: (agent) => `${agent} is waiting for your approval or answer`,

@@ -17,6 +17,7 @@ import { useIslandAgentAlerts } from "../useIslandAgentAlerts";
 import { useIslandAgents } from "../useIslandAgents";
 import { useNextWaitingJump } from "../useNextWaitingJump";
 import { useQuotaAlert } from "../useQuotaAlert";
+import { useOfficialResetFeed } from "../reset-feed/useOfficialResetFeed";
 import { useTideRecorder } from "../useAgentTide";
 import { demoAgentSessions } from "./demo";
 import { agentFeed, agentFeedOf, announceAgentsChanged } from "./agentFeed";
@@ -55,10 +56,16 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
   useNextWaitingJump({ sessions: listedAgentSessions, unseen: unseenAgentSessions, enabled: features.agents && settings.agentStatusEnabled && !demo.active, openAgentPage });
   const budgetOn = settings.agentStatusEnabled && !demo.active;
   const budgets = useMemo(() => ({ day: budgetOn ? settings.agentCostBudgetDaily : 0, week: budgetOn ? settings.agentCostBudgetWeekly : 0 }), [budgetOn, settings.agentCostBudgetDaily, settings.agentCostBudgetWeekly]);
-  const quotaAlert = useQuotaAlert(agentUsages, settings.agentStatusEnabled ? settings.agentQuotaAlertPercent : 0, {
+  const { alert: quotaAlert, showOfficialReset } = useQuotaAlert(agentUsages, settings.agentStatusEnabled ? settings.agentQuotaAlertPercent : 0, {
     quiet,
     canPopUp: !quiet && mode === "collapsed" && !isTucked,
     budgets,
+  });
+  const officialResetFeed = useOfficialResetFeed({
+    enabled: features.agents && settings.agentStatusEnabled && !demo.active,
+    hiddenProviders: settings.agentHiddenProviders,
+    quiet,
+    onEvent: showOfficialReset,
   });
   const { alertedSession, alertedStack, recentNotices, recallRecent, dismissRecent, clearRecent, approvals, agentCardHeight, alertPopup, alertWide, alertWidth, alertResizable, expandedReading } = useIslandAgentAlerts({
     sessions: agentSessions,
@@ -88,8 +95,8 @@ function AgentRunner({ mode, isTucked, quiet, page, settings, setSettings, featu
   useIslandAction(OPEN_AGENTS_ACTION, features.agents ? () => openIslandPage("agents") : null);
   useEffect(() => announceAgentsChanged(feed), [feed]);
   agentPage.useProvide(useMemo(
-    () => ({ sessions: listedAgentSessions, unseen: unseenAgentSessions, removal: agentRemoval, usages: agentUsages, alerted: alertedSession, alertedStack, recentNotices, recallRecent, dismissRecent, clearRecent, approvals }),
-    [listedAgentSessions, unseenAgentSessions, agentRemoval, agentUsages, alertedSession, alertedStack, recentNotices, recallRecent, dismissRecent, clearRecent, approvals],
+    () => ({ sessions: listedAgentSessions, unseen: unseenAgentSessions, removal: agentRemoval, usages: agentUsages, officialResetFeed, alerted: alertedSession, alertedStack, recentNotices, recallRecent, dismissRecent, clearRecent, approvals }),
+    [listedAgentSessions, unseenAgentSessions, agentRemoval, agentUsages, officialResetFeed, alertedSession, alertedStack, recentNotices, recallRecent, dismissRecent, clearRecent, approvals],
   ));
   quotaAlertState.useProvide(quotaAlert);
   const arrangeChange = useCallback<AgentArrange["onChange"]>((patch) => setSettings((current) => ({ ...current, ...patch })), [setSettings]);

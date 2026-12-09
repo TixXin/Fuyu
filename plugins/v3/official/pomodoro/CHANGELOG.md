@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.4.0
+
+- 对外开放只读番茄钟数据服务 `fuyu.pomodoro/v1`（`status`、`today` 与 `changed` 事件）：其他插件、桌面组件和手机端可通过 `inject.optional: ["fuyu.pomodoro/v1"]` 直接复用当前专注/休息阶段、运行态、剩余时间基准与今日完成轮数，无需重复计时。
+
+- Exposed read-only pomodoro data service `fuyu.pomodoro/v1` (`status`, `today`, and `changed` event) so third-party plugins, desktop widgets, and mobile companions can reuse your current focus/break phase, timer state, and today's completed rounds via `inject.optional: ["fuyu.pomodoro/v1"]`.
+
 ## 1.3.1
 
 - 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。

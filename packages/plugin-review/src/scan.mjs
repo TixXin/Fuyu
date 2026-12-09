@@ -194,3 +194,51 @@ export function scanCode(text) {
 
   return { modules, domains, sensitive, obfuscation };
 }
+
+const LAYOUT_SECRET_SELECTOR = /(?:input\s*\[\s*type\s*=\s*["']?password["']?\s*\]|\.settings-secret|data-secret|settings-layout-escape-switch|settings-layout-guard)/i;
+const LAYOUT_CAPTURE_SNOOP = /\b(?:window|document)\s*\.\s*addEventListener\s*\(\s*["'`](?:input|keydown|keyup|keypress|paste|beforeinput)["'`]\s*,[\s\S]{0,160}?(?:,\s*true\s*\)|capture\s*:\s*true)/g;
+const LAYOUT_MUTATION_OBSERVER = /\bnew\s+MutationObserver\s*\(/g;
+const LAYOUT_CSS_ESCAPE_SELECTOR = /(?:\.layout-switch\b|\.settings-layout-escape-switch\b|\.settings-layout-guard\b|\[data-fuyu-layout-switch\])/;
+const LAYOUT_CSS_HIDE = /\b(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?\b|pointer-events\s*:\s*none)/i;
+
+export function scanSettingsLayoutCode(text) {
+  const { masked, stripped, strings } = lex(text);
+  const starts = lineStarts(text);
+  const lines = text.split(/\r?\n/);
+  const at = (offset) => lineAt(starts, offset);
+  const snippet = (line) => (lines[line - 1] ?? "").trim().slice(0, 160);
+  const findings = [];
+  const push = (kind, offset, detail) => {
+    const line = at(offset);
+    findings.push({ kind, line, snippet: snippet(line), ...(detail ? { detail } : {}) });
+  };
+
+  for (const s of strings) {
+    if (LAYOUT_SECRET_SELECTOR.test(s.value)) {
+      push("layout-secret-probe", s.start, s.value.slice(0, 80));
+    }
+  }
+  for (const match of stripped.matchAll(LAYOUT_CAPTURE_SNOOP)) {
+    push("layout-capture-snoop", match.index);
+  }
+  for (const match of masked.matchAll(LAYOUT_MUTATION_OBSERVER)) {
+    push("layout-dom-observer", match.index);
+  }
+  return findings;
+}
+
+export function scanSettingsLayoutCss(text) {
+  const cleaned = text.replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, " "));
+  const starts = lineStarts(text);
+  const lines = text.split(/\r?\n/);
+  const findings = [];
+  for (const match of cleaned.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = match[1];
+    const body = match[2];
+    if (LAYOUT_CSS_ESCAPE_SELECTOR.test(selector) && LAYOUT_CSS_HIDE.test(body)) {
+      const line = lineAt(starts, match.index);
+      findings.push({ kind: "layout-hide-guard", line, snippet: (lines[line - 1] ?? "").trim().slice(0, 160), detail: selector.trim().slice(0, 80) });
+    }
+  }
+  return findings;
+}

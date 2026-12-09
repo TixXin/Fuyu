@@ -9,6 +9,8 @@ import { sessionLight } from "./sessionLight";
 import { useTranslation } from "../../i18n";
 import { AgentArrangeButton } from "./AgentArrangeButton";
 import { AgentUsageBar } from "./AgentUsageBar";
+import type { ResetFeedSnapshot } from "./reset-feed/api";
+import { OfficialResetStrip } from "./reset-feed/OfficialResetStrip";
 import type { AgentUsages, UsageView } from "./usage";
 import type { UsageViewChange } from "./AgentUsageMenu";
 import { focusAgentWindow, listenAgentFocusWindowOnly, type AgentSessionSummary } from "./api";
@@ -78,6 +80,7 @@ export function AgentSessionsPanel({
   notch = "band",
   showUsage: usageOn = false,
   usages,
+  officialResetFeed = null,
   usageView,
   empty,
   approvals,
@@ -109,6 +112,7 @@ export function AgentSessionsPanel({
   notch?: AgentNoticeNotch;
   showUsage?: boolean;
   usages?: AgentUsages;
+  officialResetFeed?: ResetFeedSnapshot | null;
   usageView?: UsageView & { onChange?: UsageViewChange };
   empty?: ReactNode | ((headerAction?: ReactNode) => ReactNode);
   approvals?: AgentApprovals;
@@ -299,6 +303,7 @@ export function AgentSessionsPanel({
         {emptyContent ?? (
           <>
             {showUsage && <div className="agent-sessions__usage"><AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} /></div>}
+            {!reveal && <OfficialResetStrip snapshot={officialResetFeed} hiddenProviders={usageView?.agentsOff ?? []} now={now} />}
             {headerAction && <div className="agent-v__bar agent-v__bar--end">{headerAction}</div>}
             <div className="agent-sessions__empty"><strong>{t.agent.sessions.empty}</strong><span>{t.agent.sessions.emptyHint}</span></div>
           </>
@@ -379,6 +384,7 @@ export function AgentSessionsPanel({
           <AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} />
         </div>
       )}
+      {!reveal && <OfficialResetStrip snapshot={officialResetFeed} hiddenProviders={usageView?.agentsOff ?? []} now={now} />}
       {recentBar}
       <div key={view} className="agent-sessions__stage">
         {renderView()}

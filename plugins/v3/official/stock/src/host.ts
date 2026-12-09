@@ -25,6 +25,7 @@ import {
   type TrendSeries,
 } from "./model.ts";
 import { fetchQuotes, fetchTrend, searchStocks, type HttpFetch } from "./sources.ts";
+import { registerStockService } from "./stockService.ts";
 import { SETUP_HINT } from "./text.ts";
 
 export const name = "@fuyu/stock";
@@ -134,10 +135,14 @@ export function apply(ctx: Context) {
     return { settings, quotes: shown, trends: shownTrends, status: feed(at).status, source, updatedAt, nextAt, loading, at };
   };
 
+  const stockService = registerStockService(ctx, snapshot);
+
   const publish = () => {
     if (disposed) return;
+    const state = snapshot();
     try {
-      ctx.clients.publish(TOPICS.state, snapshot());
+      ctx.clients.publish(TOPICS.state, state);
+      stockService.notifyChanged(state);
     } catch {
       return;
     }

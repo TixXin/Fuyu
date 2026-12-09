@@ -41,6 +41,25 @@ test("off, stale or missing usage changes nothing; Codex counts too", () => {
   assert.deepEqual(kinds(takeQuotaAlerts(state, read(null, usage(10, 91)), 80, NOW)), ["low:codex:sevenDay"]);
 });
 
+test("Antigravity Gemini and 3P model windows alert on low and reset", () => {
+  const state = emptyQuotaState();
+  const agy = (fiveHour, thirdParty5h) => ({
+    updatedAt: NOW,
+    fiveHour: { name: "", used: fiveHour, resetsAt: null },
+    sevenDay: null,
+    models: [{ name: "3p5h", used: thirdParty5h, resetsAt: null }],
+    plan: null,
+  });
+  const withAgy = (entry) => ({ claude: null, codex: null, others: { antigravity: entry }, credits: {}, readAt: NOW });
+  assert.deepEqual(takeQuotaAlerts(state, withAgy(agy(20, 30)), 80, NOW), []);
+  assert.deepEqual(kinds(takeQuotaAlerts(state, withAgy(agy(85, 92)), 80, NOW)), [
+    "low:antigravity:fiveHour",
+    "low:antigravity:3p5h",
+  ]);
+  assert.deepEqual(kinds(takeQuotaAlerts(state, withAgy(agy(5, 92)), 80, NOW)), ["reset:antigravity:fiveHour"]);
+  assert.deepEqual(kinds(takeQuotaAlerts(state, withAgy(agy(5, 0)), 80, NOW)), ["reset:antigravity:3p5h"]);
+});
+
 const session = (sessionId, phase, updatedAt = 1) => ({ provider: "claudeCode", sessionId, phase, updatedAt });
 
 test("the idle sound comes once per turn for a finished session left unread", () => {

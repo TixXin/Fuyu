@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { readManifest, realPath } from "../build.mjs";
+import { askHost, ConsoleError } from "../console/client.mjs";
 import { DEV_DIR_ENV, defaultDataDir } from "../dev.mjs";
 import { keepRecord } from "./calls.mjs";
 import { formatRecord, isProblem, shownRecord } from "./format.mjs";
@@ -63,17 +64,37 @@ export function showDevLog({ dataDir, id, io, out, quietAfterMs = QUIET_AFTER_MS
   };
 }
 
+async function requestInspector(dataDir, { ask = askHost, debugProcess, alive, fetchImpl, port, allowLegacyFallback = false } = {}) {
+  try {
+    const payload = port === undefined ? { op: "inspect" } : { op: "inspect", port };
+    const opened = await ask(dataDir, payload, { alive, fetchImpl, timeoutMs: 5000 });
+    return { pid: opened.pid, node: opened.node ?? null, port: opened.port };
+  } catch (error) {
+    const fallback = error instanceof ConsoleError && (error.code === "no-method" || error.code === "old-host");
+    if (fallback) return openInspector(dataDir, { debugProcess, alive });
+    if (allowLegacyFallback && error instanceof ConsoleError && error.code === "no-host") {
+      const host = readHostInfo(dataDir);
+      const isLive = alive ?? isAlive;
+      if (Number.isInteger(host?.pid) && isLive(host.pid)) return openInspector(dataDir, { debugProcess, alive });
+    }
+    throw error;
+  }
+}
+
 export async function inspectHost(dataDir, out, { waitMs = 5000, pollMs = 200, ...options } = {}) {
-  const deadline = Date.now() + waitMs;
+  const startedAt = Date.now();
+  const deadline = startedAt + waitMs;
+  const fallbackAt = startedAt + Math.min(1000, Math.floor(waitMs / 2));
   for (;;) {
     try {
-      const opened = openInspector(dataDir, options);
+      const opened = await requestInspector(dataDir, { ...options, allowLegacyFallback: Date.now() >= fallbackAt });
       out.out(`opened the Node inspector of the plugin host (process ${opened.pid}) on 127.0.0.1:${opened.port}`);
       out.out('  Chrome: open chrome://inspect and pick the target; VS Code: run "Debug: Attach to Node Process" or attach to that port');
       out.out("  it stays open, for every plugin in that host, until Fuyu quits: restart Fuyu when you are done");
       return opened;
     } catch (error) {
-      if (Date.now() >= deadline) throw error;
+      const permanent = error instanceof ConsoleError && error.code !== "no-host";
+      if (permanent || Date.now() >= deadline) throw error;
       await new Promise((done) => setTimeout(done, pollMs));
     }
   }

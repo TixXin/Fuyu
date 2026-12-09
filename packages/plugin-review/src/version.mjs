@@ -1,6 +1,6 @@
 import { CODE_EXTENSIONS, readTree } from "./files.mjs";
 import { readLockfile } from "./lockfile.mjs";
-import { scanCode } from "./scan.mjs";
+import { scanCode, scanSettingsLayoutCode, scanSettingsLayoutCss } from "./scan.mjs";
 
 const DEPENDENCY_FIELDS = ["dependencies", "optionalDependencies", "peerDependencies", "devDependencies"];
 const INSTALL_HOOKS = ["preinstall", "install", "postinstall", "prepare", "prepublish", "preprepare", "postprepare"];
@@ -36,6 +36,7 @@ function manifestFacts(manifest) {
     network: list(fuyu.network).map((host) => host.toLowerCase()),
     provides: list(fuyu.provides),
     replaces: list(fuyu.replaces),
+    slots: list(fuyu.slots),
     permissions: list(fuyu.permissions),
     experimental: list(fuyu.experimental),
     nodeApis: Array.isArray(fuyu.nodeApis) ? list(fuyu.nodeApis) : null,
@@ -49,20 +50,29 @@ function aggregate(tree, prefix, withObfuscation) {
   const domains = new Map();
   const sensitive = new Map();
   const obfuscation = [];
+  const layoutRedlines = [];
+  let referencesSettingsLayout = false;
   const add = (map, key, value) => {
     if (!map.has(key)) map.set(key, []);
     map.get(key).push(value);
   };
   for (const file of tree.files.values()) {
-    if (!file.text || !CODE_EXTENSIONS.test(file.path)) continue;
+    if (!file.text) continue;
     const path = `${prefix}${file.path}`;
+    if (/\.css$/i.test(file.path)) {
+      for (const item of scanSettingsLayoutCss(file.text)) layoutRedlines.push({ ...item, file: path });
+      continue;
+    }
+    if (!CODE_EXTENSIONS.test(file.path)) continue;
+    if (file.text.includes("settings.layout/v1")) referencesSettingsLayout = true;
     const scan = scanCode(file.text);
     for (const item of scan.modules) add(modules, item.name, { file: path, line: item.line });
     for (const item of scan.domains) add(domains, item.domain, { file: path, line: item.line, concatenated: item.concatenated });
     for (const item of scan.sensitive) add(sensitive, `${item.kind}\u0000${path}`, { ...item, file: path });
     if (withObfuscation) for (const item of scan.obfuscation) obfuscation.push({ ...item, file: path });
+    for (const item of scanSettingsLayoutCode(file.text)) layoutRedlines.push({ ...item, file: path });
   }
-  return { modules, domains, sensitive, obfuscation };
+  return { modules, domains, sensitive, obfuscation, layoutRedlines, referencesSettingsLayout };
 }
 
 export function scanVersion(dir, builtDir) {
@@ -87,6 +97,8 @@ export function scanVersion(dir, builtDir) {
     domains: merge("domains"),
     sensitive: merge("sensitive"),
     obfuscation: source.obfuscation,
+    layoutRedlines: [...source.layoutRedlines, ...(builtScan?.layoutRedlines ?? [])],
+    referencesSettingsLayout: source.referencesSettingsLayout || Boolean(builtScan?.referencesSettingsLayout),
   };
 }
 
@@ -103,5 +115,7 @@ export function emptyVersion() {
     domains: new Map(),
     sensitive: new Map(),
     obfuscation: [],
+    layoutRedlines: [],
+    referencesSettingsLayout: false,
   };
 }

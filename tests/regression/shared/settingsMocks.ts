@@ -44,7 +44,11 @@ export const keybindingCalls: Record<string, unknown>[] = [];
 export const mailCalls: { command: string; args: Record<string, unknown> }[] = [];
 export const translateCalls: Record<string, unknown>[] = [];
 const savedTranslationSecrets = new Set<string>(["deepseek"]);
-export const settingsLayoutCalls: { layout: string; animate: boolean }[] = [];
+export const settingsLayoutCalls: { layout: string; animate: boolean; defaultSize?: { width: number; height: number } }[] = [];
+let mockPluginHostSafeMode: { mode: "manual" | "auto"; reason: string | null } | null = null;
+export function setMockPluginHostSafeMode(next: { mode: "manual" | "auto"; reason: string | null } | null) {
+  mockPluginHostSafeMode = next;
+}
 const mailbox = (email: string, extra: Partial<MailSnapshot> = {}): MailSnapshot => ({
   revision: ++revision, email, configured: true, enabled: true, syncing: false, status: "connected",
   unreadCount: 2, items: [], lastSyncedAt: 0, error: null, ...extra,
@@ -156,8 +160,16 @@ mockIPC((command, payload) => {
     case "restart_island":
       return null;
     case "set_settings_window_layout":
-      settingsLayoutCalls.push({ layout: String(args.layout ?? ""), animate: Boolean(args.animate) });
+      settingsLayoutCalls.push({
+        layout: String(args.layout ?? ""),
+        animate: Boolean(args.animate),
+        ...(args.defaultSize && typeof args.defaultSize === "object"
+          ? { defaultSize: args.defaultSize as { width: number; height: number } }
+          : {}),
+      });
       return null;
+    case "get_plugin_host_connection":
+      return { enabled: false, port: null, token: null, safeMode: mockPluginHostSafeMode };
     case "get_sync_status":
     case "set_sync_config":
       return { phase: "off", folder: null, deviceId: "demo-device-id", lastSyncAt: null, lastError: null, confirm: null, categories: ["todos", "snippets", "links", "settings", "presets"].map((category) => ({ category, state: "waiting", message: null, lastSyncAt: null })), optionalGroups: [], devices: [], skippedFiles: [] };
@@ -295,6 +307,8 @@ mockIPC((command, payload) => {
     case "get_agent_usage": return { updatedAt: Date.now(), plan: null, fiveHour: { name: "", used: 42, resetsAt: Date.now() + 2 * 3_600_000 + 1_800_000 }, sevenDay: { name: "", used: 16, resetsAt: Date.now() + 5 * 86_400_000 + 1_800_000 }, models: [{ name: "Opus", used: 63, resetsAt: Date.now() + 5 * 86_400_000 + 1_800_000 }] };
     case "get_codex_usage": return { updatedAt: Date.now(), plan: "Plus", source: "codex", fiveHour: { name: "", used: 8, resetsAt: null }, sevenDay: { name: "", used: 16, resetsAt: Date.now() + 23 * 86_400_000 + 1_800_000 }, models: [] };
     case "get_antigravity_usage": return { updatedAt: Date.now(), plan: null, source: "antigravity", fiveHour: null, sevenDay: null, models: [{ name: "Gemini 3 Pro", used: 30, resetsAt: Date.now() + 4 * 3_600_000 + 1_800_000 }] };
+    case "get_official_reset_feed": return { events: [], checkedAt: null, lastOkAt: null, source: null, error: null };
+    case "check_official_reset_feed": return { snapshot: { events: [], checkedAt: Date.now(), lastOkAt: Date.now(), source: "allresets.com", error: null }, freshEvents: [], baselineInitialized: true };
     case "get_hover_usage": return args.provider === "workbuddy" ? { provider: "workbuddy", updatedAt: Date.now(), source: null, available: true, credits: { today: 1240, sevenDay: 8930, total: 20000, totalTokens: 0, sessions: 3 }, wallets: [], error: null } : null;
     case "get_agent_cost": return {
       claude: { fiveHour: 6.4, blockStart: Date.now() - 3_600_000, blockEnd: Date.now() + 4 * 3_600_000, today: 12.35, week: 88.2, unpriced: [] },
