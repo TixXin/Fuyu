@@ -126,7 +126,7 @@ pub(super) fn hide(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     };
     window.hide().map_err(|error| error.to_string())?;
-    crate::webview_memory::hidden(&window);
+    crate::webview_memory::hidden_auxiliary(&window);
     Ok(())
 }
 

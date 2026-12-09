@@ -88,7 +88,7 @@ fn show(app: &AppHandle) -> Result<(), String> {
 
 fn hide(app: &AppHandle, window: &tauri::WebviewWindow) -> Result<(), String> {
     window.hide().map_err(|error| error.to_string())?;
-    crate::webview_memory::hidden(window);
+    crate::webview_memory::hidden_auxiliary(window);
     background::schedule_idle_destroy(app);
     Ok(())
 }

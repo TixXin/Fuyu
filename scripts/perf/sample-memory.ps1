@@ -28,6 +28,27 @@ function Get-GuiCount([uint32]$Id, [uint32]$Flag) {
     try { return [int][FuyuPerf.Native]::GetGuiResources($handle, $Flag) } finally { $null = [FuyuPerf.Native]::CloseHandle($handle) }
 }
 
+function Get-GpuDedicatedMap() {
+    $map = @{}
+    try {
+        $samples = (Get-Counter '\GPU Process Memory(*)\Dedicated Usage' -ErrorAction Stop).CounterSamples
+        foreach ($sample in $samples) {
+            if ($sample.InstanceName -match 'pid_(\d+)_') {
+                $pidKey = [int]$Matches[1]
+                $bytes = [long][Math]::Max(0, [Math]::Round([double]$sample.CookedValue))
+                if ($map.ContainsKey($pidKey)) {
+                    $map[$pidKey] = [long]$map[$pidKey] + $bytes
+                } else {
+                    $map[$pidKey] = $bytes
+                }
+            }
+        }
+    } catch {
+        return @{}
+    }
+    return $map
+}
+
 function Get-Kind($Process, [bool]$IsRoot) {
     if ($IsRoot) { return 'island' }
     $name = $Process.Name.ToLowerInvariant() -replace '\.exe$', ''
@@ -106,7 +127,7 @@ if ($root.ExecutablePath -and (Test-Path -LiteralPath $root.ExecutablePath)) {
     $versionInfo = (Get-Item -LiteralPath $root.ExecutablePath).VersionInfo
 }
 
-'time,elapsedSeconds,pid,kind,privateBytes,workingSetBytes,handles,gdi,user' | Set-Content -LiteralPath $Output -Encoding ascii
+'time,elapsedSeconds,pid,kind,privateBytes,workingSetBytes,handles,gdi,user,threads,cpuSeconds,gpuBytes' | Set-Content -LiteralPath $Output -Encoding ascii
 $started = Get-Date
 $deadline = $started.AddHours($Hours)
 $meta = [ordered]@{
@@ -133,7 +154,8 @@ while ((Get-Date) -lt $deadline) {
         Write-Host 'Stop file detected; sampling stops.'
         break
     }
-    $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, CommandLine, PrivatePageCount, WorkingSetSize, HandleCount)
+    $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, CommandLine, PrivatePageCount, WorkingSetSize, HandleCount, ThreadCount, KernelModeTime, UserModeTime)
+    $gpuByPid = Get-GpuDedicatedMap
     $byId = @{}
     $children = @{}
     foreach ($process in $all) {
@@ -160,7 +182,10 @@ while ((Get-Date) -lt $deadline) {
         if ($seen.ContainsKey($id)) { continue }
         $seen[$id] = $true
         $kind = Get-Kind $process ($id -eq $ProcessId)
-        $lines.Add("$stamp,$elapsed,$id,$kind,$($process.PrivatePageCount),$($process.WorkingSetSize),$($process.HandleCount),$(Get-GuiCount $id 0),$(Get-GuiCount $id 1)")
+        $threads = [int]$process.ThreadCount
+        $cpuSeconds = [Math]::Round(([double]$process.KernelModeTime + [double]$process.UserModeTime) / 10000000.0, 3)
+        $gpuBytes = if ($gpuByPid.ContainsKey($id)) { [long]$gpuByPid[$id] } else { 0 }
+        $lines.Add("$stamp,$elapsed,$id,$kind,$($process.PrivatePageCount),$($process.WorkingSetSize),$($process.HandleCount),$(Get-GuiCount $id 0),$(Get-GuiCount $id 1),$threads,$cpuSeconds,$gpuBytes")
         if ($children.ContainsKey($id)) { foreach ($child in $children[$id]) { $queue.Enqueue($child) } }
     }
     Add-Content -LiteralPath $Output -Value $lines -Encoding ascii

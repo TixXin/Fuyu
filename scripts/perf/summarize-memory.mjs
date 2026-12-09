@@ -1,8 +1,15 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { compareSummaries, formatComparisonMarkdown } from "./compare-memory.mjs";
 
 const MB = 1024 * 1024;
+
+function parseOptionalNumber(raw) {
+  if (raw === undefined || raw === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
 
 export function parseCsv(content) {
   const rows = [];
@@ -11,7 +18,10 @@ export function parseCsv(content) {
     if (!line) continue;
     const parts = line.split(",");
     if (parts.length < 9) continue;
-    const [time, elapsed, pid, kind, privateBytes, workingSet, handles, gdi, user] = parts;
+    const [time, elapsed, pid, kind, privateBytes, workingSet, handles, gdi, user, threads, cpuSeconds, gpuBytes] = parts;
+    const parsedThreads = parseOptionalNumber(threads);
+    const parsedCpu = parseOptionalNumber(cpuSeconds);
+    const parsedGpu = parseOptionalNumber(gpuBytes);
     const parsed = {
       time,
       elapsed: Number(elapsed),
@@ -22,6 +32,9 @@ export function parseCsv(content) {
       handles: Number(handles),
       gdi: Math.max(0, Number(gdi)),
       user: Math.max(0, Number(user)),
+      threads: parsedThreads === null ? null : Math.max(0, parsedThreads),
+      cpuSeconds: parsedCpu === null ? null : Math.max(0, parsedCpu),
+      gpuBytes: parsedGpu === null ? null : Math.max(0, parsedGpu),
     };
     if (!Number.isFinite(parsed.elapsed) || !Number.isFinite(parsed.privateBytes) || !Number.isFinite(parsed.workingSet)) {
       continue;
@@ -88,16 +101,24 @@ export function summarizeRows(rows, meta = null) {
     });
 
   const endTotalPrivate = buildSeries((row) => row.privateBytes, null).at(-1).value;
+  const hasGpu = rows.some((row) => row.gpuBytes !== null);
+  const hasThreads = rows.some((row) => row.threads !== null);
+  const hasCpu = rows.some((row) => row.cpuSeconds !== null);
   const metricSpecs = [
     ["privateBytes", "私有内存", "MB", (row) => row.privateBytes, MB, 1, endTotalPrivate],
     ["workingSet", "工作集", "MB", (row) => row.workingSet, MB, 1, null],
+    ...(hasGpu ? [["gpuBytes", "GPU 专用内存", "MB", (row) => row.gpuBytes ?? 0, MB, 1, null]] : []),
     ["gdi", "GDI 对象", "个", (row) => row.gdi, 1, 0, null],
     ["user", "USER 对象", "个", (row) => row.user, 1, 0, null],
     ["handles", "句柄", "个", (row) => row.handles, 1, 0, null],
+    ...(hasThreads ? [["threads", "线程", "个", (row) => row.threads ?? 0, 1, 0, null]] : []),
+    ...(hasCpu ? [["cpuSeconds", "累计 CPU 时间", "秒", (row) => row.cpuSeconds ?? 0, 1, 1, null]] : []),
   ];
 
   const metrics = {};
+  const metricOrder = [];
   for (const [key, title, unit, pick, scale, digits, shareBase] of metricSpecs) {
+    metricOrder.push(key);
     const byKind = {};
     for (const kind of kinds) {
       byKind[kind] = summarizeSeries(buildSeries(pick, kind), scale, shareBase);
@@ -113,6 +134,7 @@ export function summarizeRows(rows, meta = null) {
     endedAt: rows.at(-1).time,
     durationHours: (times.at(-1) - times[0]) / 3600,
     kinds,
+    metricOrder,
     metrics,
   };
 }
@@ -133,8 +155,10 @@ export function formatMarkdown(summary) {
     if (parts.length) out.push(parts.join(" · "));
   }
 
-  for (const key of ["privateBytes", "workingSet", "gdi", "user", "handles"]) {
+  const keys = summary.metricOrder ?? ["privateBytes", "workingSet", "gdi", "user", "handles"];
+  for (const key of keys) {
     const metric = summary.metrics[key];
+    if (!metric) continue;
     const hasShare = key === "privateBytes";
     out.push("");
     out.push(`### ${metric.title}（${metric.unit}）`);
@@ -176,16 +200,53 @@ function readMeta(csvFile) {
   }
 }
 
+function parseBudgetFlags(args) {
+  const map = {
+    "--max-private-mb": "privateEndMb",
+    "--max-private-slope": "privateSlopeMbPerHour",
+    "--max-gpu-mb": "gpuEndMb",
+    "--max-handles": "handlesEnd",
+    "--max-threads": "threadsEnd",
+    "--max-cpu-sec": "cpuEndSeconds",
+  };
+  const overrides = {};
+  for (let i = 0; i < args.length; i++) {
+    const key = map[args[i]];
+    if (!key) continue;
+    const value = Number(args[i + 1]);
+    if (Number.isFinite(value)) overrides[key] = value;
+    i += 1;
+  }
+  return overrides;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const file = process.argv[2];
-  if (!file) {
-    console.error("用法：node scripts/perf/summarize-memory.mjs <采样得到的 csv>");
-    process.exit(1);
+  const args = process.argv.slice(2);
+  if (args[0] === "--compare") {
+    const [baseFile, candFile, ...rest] = args.slice(1);
+    if (!baseFile || !candFile) {
+      console.error("用法：node scripts/perf/summarize-memory.mjs --compare <基线 csv> <候选 csv> [--max-private-mb N ...]");
+      process.exit(1);
+    }
+    const baseSummary = summarizeRows(parseCsv(readFileSync(baseFile, "utf8")), readMeta(baseFile));
+    const candSummary = summarizeRows(parseCsv(readFileSync(candFile, "utf8")), readMeta(candFile));
+    const comparison = compareSummaries(baseSummary, candSummary, parseBudgetFlags(rest));
+    console.log(formatComparisonMarkdown(comparison, {
+      baseline: path.basename(baseFile),
+      candidate: path.basename(candFile),
+    }));
+    if (!comparison.passed) process.exit(1);
+  } else {
+    const file = args[0];
+    if (!file) {
+      console.error("用法：node scripts/perf/summarize-memory.mjs <采样得到的 csv>");
+      process.exit(1);
+    }
+    const rows = parseCsv(readFileSync(file, "utf8"));
+    if (rows.length === 0) {
+      console.error("没有采样数据。");
+      process.exit(1);
+    }
+    console.log(formatMarkdown(summarizeRows(rows, readMeta(file))));
   }
-  const rows = parseCsv(readFileSync(file, "utf8"));
-  if (rows.length === 0) {
-    console.error("没有采样数据。");
-    process.exit(1);
-  }
-  console.log(formatMarkdown(summarizeRows(rows, readMeta(file))));
 }

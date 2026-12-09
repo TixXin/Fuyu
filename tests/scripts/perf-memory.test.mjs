@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { compareSummaries, formatComparisonMarkdown } from "../../scripts/perf/compare-memory.mjs";
 import { formatMarkdown, parseCsv, summarizeRows } from "../../scripts/perf/summarize-memory.mjs";
 
 const MB = 1024 * 1024;
@@ -45,4 +46,51 @@ test("summarizeRows computes slopes, shares, half-run trends, and markdown table
   assert.match(md, /\| plugin-host \| 1 \|/);
   assert.match(md, /\| \*\*合计\*\* \| 4 \|/);
   assert.match(md, /后半段\/小时/);
+});
+
+function buildExtendedCsv({ privateOffsetMb = 0, gpuMb = 40, handleOffset = 0, threadOffset = 0, cpuStep = 1.5 } = {}) {
+  const lines = ["time,elapsedSeconds,pid,kind,privateBytes,workingSetBytes,handles,gdi,user,threads,cpuSeconds,gpuBytes"];
+  for (let i = 0; i < 6; i++) {
+    const elapsed = i * 3600;
+    const stamp = `2026-12-08T0${i}:00:00`;
+    lines.push(`${stamp},${elapsed},100,island,${(30 + privateOffsetMb + i) * MB},${(60 + i) * MB},${900 + handleOffset},50,110,${24 + threadOffset},${(i * cpuStep).toFixed(1)},${10 * MB}`);
+    lines.push(`${stamp},${elapsed},200,gpu-process,${110 * MB},${90 * MB},700,12,20,18,${(i * 0.5).toFixed(1)},${gpuMb * MB}`);
+  }
+  return lines.join("\n");
+}
+
+test("extended 12-column CSV summarizes GPU memory, threads, and CPU time", () => {
+  const summary = summarizeRows(parseCsv(buildExtendedCsv({ gpuMb: 48 })));
+  assert.equal(summary.metrics.gpuBytes.total.end, 58);
+  assert.equal(summary.metrics.threads.total.end, 42);
+  assert.equal(summary.metrics.cpuSeconds.total.end, 10);
+  const md = formatMarkdown(summary);
+  assert.match(md, /### GPU 专用内存（MB）/);
+  assert.match(md, /### 线程（个）/);
+  assert.match(md, /### 累计 CPU 时间（秒）/);
+});
+
+test("compareSummaries passes within budget, flags regressions, and handles legacy 9-column CSVs", () => {
+  const baseline = summarizeRows(parseCsv(buildExtendedCsv()));
+  const better = summarizeRows(parseCsv(buildExtendedCsv({ privateOffsetMb: -5, gpuMb: 36 })));
+  const ok = compareSummaries(baseline, better);
+  assert.equal(ok.passed, true);
+  assert.equal(ok.violations.length, 0);
+  assert.match(formatComparisonMarkdown(ok), /PASS/);
+
+  const regressed = summarizeRows(parseCsv(buildExtendedCsv({ privateOffsetMb: 45, gpuMb: 90, handleOffset: 300 })));
+  const failed = compareSummaries(baseline, regressed);
+  assert.equal(failed.passed, false);
+  assert.deepEqual(
+    failed.violations.map((item) => item.id).sort(),
+    ["gpuBytes.end", "handles.end", "privateBytes.end"],
+  );
+  const report = formatComparisonMarkdown(failed, { baseline: "base.csv", candidate: "cand.csv" });
+  assert.match(report, /FAIL/);
+  assert.match(report, /GPU 专用内存（结束）/);
+
+  const legacyBase = summarizeRows(parseCsv(buildSampleCsv()));
+  const legacyCompare = compareSummaries(legacyBase, legacyBase);
+  assert.equal(legacyCompare.passed, true);
+  assert.equal(legacyCompare.rows.some((row) => row.id.startsWith("gpuBytes")), false);
 });
