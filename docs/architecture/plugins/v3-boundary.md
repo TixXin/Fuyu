@@ -317,11 +317,11 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 | `glow` | `color`（`#hex`）、`priority`（`GLOW_PRIORITY`，大的先）、`reason`、`pulse`（闪） | 刘海模式下的边框和摄像头一圈按它变色（C166、C167）：摄像头 / 麦克风开着、新消息、Agent 等你和刚完成时各自写一条，取 `priority` 最高的 |
 | `playback` | `startedAt`（从头播放的时刻，毫秒）、`durationMs` | 正在播放的进度，摄像头一圈的「进度」样式用 CSS 动画按它走，不每秒刷新外壳；暂停时不写 |
 
-外壳只能 import `plugin-kernel`（第 2 版的 `plugins`、`plugin-views` 目录已于 E36.6.5 删除），由 `tests/unit/feature-boundaries.test.mjs` 检查。
+外壳只能 import `plugin-kernel`（第 2 版的 `plugins`、`plugin-views` 目录已于 E36.6.5 删除），由 `tests/unit/settings/feature-boundaries.test.mjs` 检查。
 
 ### 插槽的主题变量
 
-插件的组件放进插槽后，颜色、字体、圆角用插槽给的 CSS 变量，不写死颜色，也不用岛内部的变量名（`--text-1` 这些以后会改）。第三方的每一项外面包一层 `<div class="plugin-slot" data-slot="<插槽名>">`（`display: contents`，不占布局；内置项不包，2026-11-15 起，E36.2.3），在这一层按当前的岛主题（深色、浅色）给出下面这些变量。名单在 `@fuyu/plugin-base/protocol` 的 `SLOT_THEME`，岛这边的取值在 `src/features/plugin-kernel/PluginSlot.css`，单元测试 `tests/unit/plugin-slot-theme.test.mjs` 核对两边一致、示例插件只用这些。
+插件的组件放进插槽后，颜色、字体、圆角用插槽给的 CSS 变量，不写死颜色，也不用岛内部的变量名（`--text-1` 这些以后会改）。第三方的每一项外面包一层 `<div class="plugin-slot" data-slot="<插槽名>">`（`display: contents`，不占布局；内置项不包，2026-11-15 起，E36.2.3），在这一层按当前的岛主题（深色、浅色）给出下面这些变量。名单在 `@fuyu/plugin-base/protocol` 的 `SLOT_THEME`，岛这边的取值在 `src/features/plugin-kernel/PluginSlot.css`，单元测试 `tests/unit/plugin/plugin-slot-theme.test.mjs` 核对两边一致、示例插件只用这些。
 
 | 变量 | 用途 | 现在对应岛的 |
 |---|---|---|

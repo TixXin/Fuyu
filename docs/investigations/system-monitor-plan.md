@@ -68,11 +68,11 @@
 ### E64.1 宿主取数（先派）
 
 - 会话名 `e64-1`，标题 `[E64.1] 系统监控宿主补齐取数`。
-- `--scope plugins/v3/official/system-monitor/src/host.ts,plugins/v3/official/system-monitor/src/host/,plugins/v3/official/system-monitor/src/protocol.ts,plugins/v3/official/system-monitor/src/types.ts,plugins/v3/official/system-monitor/test/,tests/unit/official-plugins-v3.test.mjs`
+- `--scope plugins/v3/official/system-monitor/src/host.ts,plugins/v3/official/system-monitor/src/host/,plugins/v3/official/system-monitor/src/protocol.ts,plugins/v3/official/system-monitor/src/types.ts,plugins/v3/official/system-monitor/test/,tests/unit/plugin/official-plugins-v3.test.mjs`
 - 做什么：
   1. **第一个提交只定接口**：把 `types.ts` 拆成 `protocol.ts`（数据结构、方法、事件、配置和默认值）和 `text.ts`（界面文案，交给 E64.2），定好新的 `MonitorSample`（GPU、网速、电池、程序、温度可为空并带「这个平台不支持 / 读不到」的区分）、`history` 的格式和新配置项（`layout`、`barCpuTemperature`、`barGpuTemperature`、`backgroundHistory`，旧的 `config.json` 照读）。提交后马上 SendMessage 告诉组长，组长据此派 E64.2。
   2. 宿主拆成 `src/host/`：采样调度（谁在看、按什么频率读什么）、历史曲线、Windows 助手、Mac 读数、各命令输出的解析函数（纯函数，单独可测）、打开任务管理器 / 活动监视器的方法。
-  3. 测试：解析函数用记录下来的真实输出做样例（Windows 的样例可以照第 2 版脚本和微软文档写，Mac 的在本机录）；调度用假的 `execFile` / 助手测「页关着不起进程」「只勾 CPU 和内存不起 PowerShell」「60 秒后助手退出」「后台记录每 5 秒一点」。官方插件套件 `tests/unit/official-plugins-v3.test.mjs` 里系统监控那段跟着改（`nodeApis` 多 `child_process`）。
+  3. 测试：解析函数用记录下来的真实输出做样例（Windows 的样例可以照第 2 版脚本和微软文档写，Mac 的在本机录）；调度用假的 `execFile` / 助手测「页关着不起进程」「只勾 CPU 和内存不起 PowerShell」「60 秒后助手退出」「后台记录每 5 秒一点」。官方插件套件 `tests/unit/plugin/official-plugins-v3.test.mjs` 里系统监控那段跟着改（`nodeApis` 多 `child_process`）。
 - 怎样算做完：Mac 上在本机跑插件（`pnpm --dir plugins/v3/official/system-monitor dev` 或套件里的宿主）能读到网速、电池、程序、GPU 占用；`typecheck`、`lint`、`check`（`fuyu-plugin check --official --market`）、`build` 过；`pnpm test` 过。Windows 部分只能按样例测，真机验证见 E64.3。
 
 ### E64.2 页面、收起条和设置（E64.1 第一个提交之后派）

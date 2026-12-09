@@ -72,7 +72,7 @@
   - 这个 `test(...)` 加 `{ timeout: 60_000 }`，再卡住会直接失败，不拖住 `pnpm check`；
   - `packages/plugin-manifest/test/package.test.mjs` 的符号链接用例在 `symlinkSync` 报 EPERM 时 `t.skip`，CI 上照样跑。
   - 先加载 `fuyu-testing`。
-- `--scope`：`tests/unit/phase5-lifecycle-e2e.test.mjs,packages/plugin-manifest/test/package.test.mjs`
+- `--scope`：`tests/unit/plugin/phase5-lifecycle-e2e.test.mjs,packages/plugin-manifest/test/package.test.mjs`
 - 怎样算做完：
   - 本机 `pnpm test` 不再挂住、0 失败（符号链接那条显示跳过）；
   - `pnpm check` 通过；

@@ -113,7 +113,7 @@ cargo run --manifest-path src-tauri/Cargo.toml --example qq_notification_probe -
 验证命令：
 
 ```powershell
-node --test tests/unit/qq-notification-timing.test.mjs
+node --test tests/unit/messages/qq-notification-timing.test.mjs
 cargo test --manifest-path src-tauri/Cargo.toml --lib qq_notifications::tests
 # 需要本机 QQ 有一条仍在通知中心的真实通知，或在测试的 60 秒内接收一条：
 cargo test --manifest-path src-tauri/Cargo.toml --lib qq_notifications::tests::reads_a_real_qq_system_notification -- --ignored --exact

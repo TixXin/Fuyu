@@ -450,7 +450,7 @@ opencode 现在有两条线同时在发：**2.x**（2.0 在 2026-10 初发布，
 - `ask_user_question` 工具调 `ctx.userQuestions.ask` / `askTimed`，再按代理分发 cordis 瀑布事件 `user-questions/request`（`ctx.waterfall(scopeTarget(agent, agent), ...)`），请求是 `{questions:[{id, question, detail?, header?, options?:[{label, description?}], multiSelect?, intent?}], agent?, signal?, wait?:{callId, timed?}}`。监听者回 `{answers:[{id, selected:string[], custom?}]}` 就答了，调 `next()` 交给下一个（桌面版的界面也是这条瀑布上的一个监听者）。
 - `intent.kind` 是 `plan-review`（计划审阅）或 `approval`（CUA 审批）的也走这条事件，要原样交给 `next()`。
 - 新版的提问是限时的（`askTimed`）：没有客户端认领（`attachWait`）时宿主自己的计时在走，到点后瀑布的 `signal` 中止，工具返回 `{pending: true, callId}`，之后只能从 DSH 界面以「迟到的回复」作答。插件像审批那样前置拦下并等岛上答复时，DSH 界面拿不到这个请求，时间一到岛上卡片就关、问题转到 DSH 界面里；要两边都能答，得自己调 `next()` 和岛上的答复赛跑。
-- 没接的原因：按代理分发的瀑布上，用根 `ctx.on` 注册的监听收不收得到，没核实；限时等待、和 DSH 界面赛跑这两处都只能在真机上核对；本机装的是 0.2.2-rc.1（2026-11-13），和 `master` 的提问实现是不是一版也没核实。DSH 排在用户量后段，留作后续：改 `hooks/fuyu-dsh-plugin.js`，加 `/dsh/question` 路由（请求和回包可仿 opencode 的 `/opencode/question`），测试另开 `tests/unit/dsh-plugin-questions.test.mjs`（现有测试文件 305 行）。
+- 没接的原因：按代理分发的瀑布上，用根 `ctx.on` 注册的监听收不收得到，没核实；限时等待、和 DSH 界面赛跑这两处都只能在真机上核对；本机装的是 0.2.2-rc.1（2026-11-13），和 `master` 的提问实现是不是一版也没核实。DSH 排在用户量后段，留作后续：改 `hooks/fuyu-dsh-plugin.js`，加 `/dsh/question` 路由（请求和回包可仿 opencode 的 `/opencode/question`），测试另开 `tests/unit/plugin/dsh-plugin-questions.test.mjs`（现有测试文件 305 行）。
 
 ### Qoder
 

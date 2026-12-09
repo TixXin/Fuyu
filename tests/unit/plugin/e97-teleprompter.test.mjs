@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
+import { installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
+import {
+  DEFAULT_SETTINGS,
+  FONT_MAX,
+  FONT_MIN,
+  MAX_SCRIPTS,
+  METHODS,
+  SPEED_MAX,
+  SPEED_MIN,
+  activeScriptOf,
+  advanceScroll,
+  countScriptUnits,
+  estimateDurationSec,
+  formatDuration,
+  moveScript,
+  normalizeSettings,
+  normalizeStored,
+  stepFontSize,
+  stepSpeed,
+  viewportHeightPx,
+} from "../../../plugins/v3/official/teleprompter/src/model.ts";
+
+const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/teleprompter", import.meta.url));
+const scratch = mkdtempSync(join(tmpdir(), "fuyu-teleprompter-test-"));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+
+test("normalizeSettings clamps numeric bounds and fills defaults for missing fields", () => {
+  const partial = normalizeSettings({ speed: 500, fontSize: 4, showInBar: true });
+  assert.equal(partial.speed, SPEED_MAX);
+  assert.equal(partial.fontSize, FONT_MIN);
+  assert.equal(partial.showInBar, true);
+  assert.equal(partial.pauseOnHover, DEFAULT_SETTINGS.pauseOnHover);
+  assert.equal(partial.visibleLines, DEFAULT_SETTINGS.visibleLines);
+  assert.equal(partial.align, DEFAULT_SETTINGS.align);
+
+  const low = normalizeSettings({ speed: -10, fontSize: 99, visibleLines: 99, lineHeight: "huge", countdownSec: 9 });
+  assert.equal(low.speed, SPEED_MIN);
+  assert.equal(low.fontSize, FONT_MAX);
+  assert.equal(low.visibleLines, DEFAULT_SETTINGS.visibleLines);
+  assert.equal(low.lineHeight, DEFAULT_SETTINGS.lineHeight);
+  assert.equal(low.countdownSec, DEFAULT_SETTINGS.countdownSec);
+
+  assert.equal(stepSpeed(SPEED_MIN, -1), SPEED_MIN);
+  assert.equal(stepSpeed(SPEED_MAX, 1), SPEED_MAX);
+  assert.equal(stepFontSize(FONT_MIN, -1), FONT_MIN);
+  assert.equal(stepFontSize(FONT_MAX, 1), FONT_MAX);
+});
+
+test("advanceScroll accumulates sub-pixel motion, clamps frame spikes, stops at end or loops", () => {
+  const slow = advanceScroll(0, 400, 12, 8, false);
+  assert.ok(slow.positionPx > 0 && slow.positionPx < 0.2);
+  assert.equal(slow.reachedEnd, false);
+
+  const spiked = advanceScroll(10, 1000, 40, 5000, false);
+  assert.equal(spiked.positionPx, 20);
+  assert.equal(spiked.reachedEnd, false);
+
+  const stopEnd = advanceScroll(98, 100, 40, 100, false);
+  assert.equal(stopEnd.positionPx, 100);
+  assert.equal(stopEnd.progress, 1);
+  assert.equal(stopEnd.reachedEnd, true);
+
+  const looped = advanceScroll(98, 100, 40, 100, true);
+  assert.equal(looped.reachedEnd, false);
+  assert.ok(looped.positionPx >= 0 && looped.positionPx < 10);
+
+  const empty = advanceScroll(0, 0, 32, 16, false);
+  assert.equal(empty.positionPx, 0);
+  assert.equal(empty.reachedEnd, true);
+});
+
+test("script metrics, reordering, and stored normalization handle mixed CJK/English content", () => {
+  assert.equal(countScriptUnits("大家好 Hello world 2026"), 6);
+  assert.equal(countScriptUnits("   "), 0);
+  assert.ok(estimateDurationSec("这是一段测试讲稿，用来估算正常语速下的朗读时长。", 32) >= 1);
+  assert.equal(formatDuration(75), "1:15");
+  assert.ok(viewportHeightPx(DEFAULT_SETTINGS) > 100);
+
+  const stored = normalizeStored({
+    scripts: [
+      { id: "a", title: "First", body: "Line 1\r\nLine 2" },
+      { id: "a", title: "Duplicate", body: "ignored" },
+      { id: "b", title: "Second", body: "Body" },
+    ],
+    activeId: "missing",
+  });
+  assert.deepEqual(
+    stored.scripts.map((s) => s.id),
+    ["a", "b"],
+  );
+  assert.equal(stored.scripts[0].body, "Line 1\nLine 2");
+  assert.equal(stored.activeId, "a");
+  assert.equal(activeScriptOf(stored.scripts, "b")?.id, "b");
+
+  const moved = moveScript(stored.scripts, "b", 0);
+  assert.deepEqual(
+    moved.map((s) => s.id),
+    ["b", "a"],
+  );
+});
+
+test("@fuyu/teleprompter host manages scripts, settings, playback commands, and persistence", async () => {
+  const outDir = join(scratch, "built");
+  const packDir = join(scratch, "packed");
+  const hostDir = join(scratch, "host-data");
+  mkdirSync(hostDir, { recursive: true });
+
+  const packed = await pack(PLUGIN_DIR, { official: true, outDir, packDir });
+  const installed = installPackage(packed.file, {
+    dir: hostDir,
+    source: "market",
+    official: true,
+    expectedSha256: packed.sha256,
+  });
+  assert.equal(installed.id, "@fuyu/teleprompter");
+
+  let host = await startHost({ dir: hostDir, appVersion: "0.4.0" });
+  const call = (method, params) => host.ctx.clients.call("@fuyu/teleprompter", method, params);
+  try {
+    await host.settle();
+    const initial = await call(METHODS.snapshot);
+    assert.equal(initial.sample, true);
+    assert.equal(initial.scripts.length, 2);
+    assert.equal(initial.settings.showInBar, false);
+    assert.equal(initial.playback.playing, false);
+
+    const added = await call(METHODS.add, { title: "Launch Keynote", body: "Hello everyone.\nWelcome." });
+    assert.equal(added.sample, false);
+    assert.equal(added.scripts.length, 3);
+    const createdId = added.playback.activeId;
+    assert.ok(createdId);
+
+    const updated = await call(METHODS.update, { id: createdId, title: "Keynote v2", body: "Updated body" });
+    assert.equal(updated.scripts.find((s) => s.id === createdId)?.title, "Keynote v2");
+
+    const tuned = await call(METHODS.setSettings, { speed: 54, fontSize: 20, showInBar: true, mirror: true });
+    assert.equal(tuned.settings.speed, 54);
+    assert.equal(tuned.settings.fontSize, 20);
+    assert.equal(tuned.settings.showInBar, true);
+    assert.equal(tuned.settings.mirror, true);
+
+    const playing = await call(METHODS.setPlaying, { playing: true });
+    assert.equal(playing.playback.playing, true);
+    const atEnd = await call(METHODS.setProgress, { progress: 1, playing: false });
+    assert.equal(atEnd.playback.progress, 1);
+    assert.equal(atEnd.playback.playing, false);
+
+    const restarted = await call(METHODS.setPlaying, { playing: true });
+    assert.equal(restarted.playback.playing, true);
+    assert.equal(restarted.playback.progress, 0);
+    assert.ok(restarted.playback.revision > atEnd.playback.revision);
+
+    const reset = await call(METHODS.reset);
+    assert.equal(reset.playback.playing, false);
+    assert.equal(reset.playback.progress, 0);
+
+    const dataDir = join(hostDir, "data", "@fuyu", "teleprompter");
+    assert.equal(existsSync(join(dataDir, "config.json")), true);
+    assert.equal(existsSync(join(dataDir, "scripts.json")), true);
+    const savedConfig = JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"));
+    assert.equal(savedConfig.speed, 54);
+
+    const afterRemove = await call(METHODS.remove, { id: createdId });
+    assert.equal(afterRemove.scripts.length, 2);
+    assert.notEqual(afterRemove.playback.activeId, createdId);
+
+    await host.stop();
+    host = null;
+
+    writeFileSync(join(dataDir, "config.json"), `${JSON.stringify({ speed: 44 })}\n`, "utf8");
+    host = await startHost({ dir: hostDir, appVersion: "0.4.0" });
+    await host.settle();
+    const reloaded = await host.ctx.clients.call("@fuyu/teleprompter", METHODS.snapshot);
+    assert.equal(reloaded.settings.speed, 44);
+    assert.equal(reloaded.settings.fontSize, DEFAULT_SETTINGS.fontSize);
+    assert.equal(reloaded.scripts.length, 2);
+    assert.ok(MAX_SCRIPTS === 50);
+  } finally {
+    if (host) await host.stop();
+  }
+});

@@ -97,7 +97,7 @@ test("code-checked docs and pure script changes run frontend but skip regression
     ["docs/assets/community/groups.json"],
     ["docs/assets/readme/island-zh.svg"],
     ["scripts/mq/wait.mjs", "tests/scripts/mq-wait.test.mjs"],
-    ["tests/unit/recording-trim.test.mjs", "docs/tasks/C/C229.md"],
+    ["tests/unit/screenshot/recording-trim.test.mjs", "docs/tasks/C/C229.md"],
     ["bot/src/index.ts"],
   ];
   for (const files of cases) {

@@ -57,10 +57,10 @@
 - **验收**：三个插件均通过 `fuyu-plugin check --market`（`official: true`）、审核分析器无未声明域名或敏感能力告警，并在宿主测试中跑通。
 
 ### E36.6.3：重写系统监控官方插件（`@fuyu/system-monitor`）与官方插件全集测试
-- **范围**：`plugins/v3/official/system-monitor/`、`tests/unit/official-plugins-v3.test.mjs`
+- **范围**：`plugins/v3/official/system-monitor/`、`tests/unit/plugin/official-plugins-v3.test.mjs`
 - **内容**：
   1. 实现跨平台 `@fuyu/system-monitor`（基于 `node:os` 采样 CPU 与内存，支持展开页与收起条）。
-  2. 编写 `tests/unit/official-plugins-v3.test.mjs`，对全部 7 个 `@fuyu/*` 官方插件执行 `check`、`build`、`pack`（`official: true`）、`review` 扫描与 `startHost` 挂载验证。
+  2. 编写 `tests/unit/plugin/official-plugins-v3.test.mjs`，对全部 7 个 `@fuyu/*` 官方插件执行 `check`、`build`、`pack`（`official: true`）、`review` 扫描与 `startHost` 挂载验证。
 - **验收**：7 个官方插件全部零错误打包并在 `startHost` 中进入 `running` 状态。
 
 ### E36.6.4：旧版已装插件迁移引导与一次性升级提示（等用户确认下线第 2 版后执行）
@@ -84,7 +84,7 @@
   1. 删除 `packages/fuyu-plugin`、`packages/create-fuyu-plugin`、`packages/powershell`、`plugins/examples/dev.focusd.*`、`plugins/drafts/`、`plugins/sdk/`、`plugins/schema/`、`plugins/index.json*`、`plugins/revoked.json*`。
   2. 清理 `D81` C 类旧名兼容（`Focusd` PowerShell 别名、`FOCUSD_*` 脚本变量）以及 `packages/plugin-cli` 的 `~/.fly-island-plugin/` 旧私钥位置兼容（先确认 Windows 私钥已迁新位置）。
   3. 从 `contracts.md` 移除第 2 版插件契约，更新 `v3-progress.md`，归档 `E36.6` 与 `E36`。
-- **验收**：除迁移代码（`plugin_kernel/v2_migration.rs` 和 `tests/unit/v2-plugin-migration.test.mjs`）、冻结的第 2 版市场文件、`video/` 和归档文档外，全仓没有第 2 版插件代码和 `dev.focusd.*` 插件 ID；`pnpm check`、`pnpm build` 通过（不碰 Rust）。2026-11-18 用户定第 2 版市场文件留着冻结，所以第 1 条里的 `plugins/index.json*`、`plugins/revoked.json*` 不删，验收照此放宽。
+- **验收**：除迁移代码（`plugin_kernel/v2_migration.rs` 和 `tests/unit/plugin/v2-plugin-migration.test.mjs`）、冻结的第 2 版市场文件、`video/` 和归档文档外，全仓没有第 2 版插件代码和 `dev.focusd.*` 插件 ID；`pnpm check`、`pnpm build` 通过（不碰 Rust）。2026-11-18 用户定第 2 版市场文件留着冻结，所以第 1 条里的 `plugins/index.json*`、`plugins/revoked.json*` 不删，验收照此放宽。
 - **结果**：
   - 删了 `packages/fuyu-plugin`、`packages/create-fuyu-plugin`（都是 0.7.0）、`packages/powershell`（含 `*-Focusd*` 别名）、`plugins/examples/`、`plugins/drafts/`、`plugins/sdk/`、`plugins/schema/`、`plugins/market/`、第 2 版的任务板岛屿插件 `scripts/tasks/island-plugin`（`pnpm tasks:plugin`），以及只测它们的 `tests/scripts/*-plugin.test.mjs`、`plugin-sdk`、`sdk-release` 测试；`pnpm-workspace.yaml`、`packages/tsconfig.json`、`.gitattributes`、根 `package.json`（`sdk:build`、`tasks:plugin`）里的引用一起去掉。`.github/workflows/publish-sdk.yml` 收到 `sdk-v0.*`、`sdk-v1.*` 标签时直接报错。npm 上第 3 版的 `fuyu-plugin`、`create-fuyu-plugin` 2.x 由 `packages/plugin-cli`、`packages/create-plugin` 打包，不受影响。
   - 第 2 版市场冻结：`scripts/plugins/` 只剩重签用的 `plugin-signing.mjs`、`package-signing.mjs`（从第 2 版 SDK 搬来的包签名，域串不变）和 `resign-market.mjs`（`pnpm plugins:resign`，按原样重签索引和撤销名单，不再从示例重建，取代 `pnpm plugins:index`）；`build-plugin-index.mjs`、`build-plugin-sdk.mjs`、`check-sdk-release.mjs`、`plugin-api-doc.mjs` 删除。签名脚本的 `FOCUSD_PLUGIN_SIGNING_KEY`、`FOCUSD_PLUGIN_AUTHOR_KEY`、`FOCUSD_DPAPI_INPUT` 改名为 `FUYU_*`。测试 `tests/scripts/plugin-market-v2.test.mjs` 守住冻结文件的签名和哈希。

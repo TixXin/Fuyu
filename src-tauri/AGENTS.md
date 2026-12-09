@@ -12,7 +12,7 @@ src-tauri/src/
 ├── home_dir.rs            # 家目录：浮屿的数据目录只从这里取 fuyu_home(app.path())，不要直接调 app_data_dir()
 ├── fs_write.rs            # 整份替换应用数据目录里的文件：先写旁边的 .tmp 再改名；别的程序暂时占着时稍等重试
 ├── user_error.rs          # 用户看到的错误：错误码、文案参数和外部原话；Mac 上的 unsupported() 和 unsupported_commands!
-├── user_error_codes.json  # 全部错误码的清单：新 code 要加进来；Rust 测试核对它和代码里 UserError::new 用到的一致（code 只能写字面量），tests/unit/native-error.test.mjs 核对它和 errors.ts 的文案一致
+├── user_error_codes.json  # 全部错误码的清单：新 code 要加进来；Rust 测试核对它和代码里 UserError::new 用到的一致（code 只能写字面量），tests/unit/system/native-error.test.mjs 核对它和 errors.ts 的文案一致
 ├── platform.rs            # 两个平台都有的平台层模块：Windows 上取 win32/，macOS 上取 macos/
 ├── macos/                 # macOS 平台层，和 win32/ 一样是允许 unsafe 的地方
 └── win32/                 # Win32 / COM 的安全封装，和 macos/ 一起是 crate 中允许 unsafe 的地方

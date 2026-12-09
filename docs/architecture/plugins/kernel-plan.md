@@ -106,7 +106,7 @@
 2. **托盘菜单插槽**：`tray-menu.card/v1`，在 `tray-menu` 窗口的卡片列表里加插件的卡片，排序和开关跟内置卡片走同一套偏好。
 3. **右键菜单插槽**：先查岛上和各页面现有的右键菜单有哪些、哪一个值得开放，再定插槽名；可能只开放岛屿本身的右键菜单。
 4. **第三方插件互相提供服务**：服务名加作用域前缀（例如 `@作者/插件` 提供 `作者.名字/v1`），不能用内置服务的名字；消费方在 `requires` 里声明提供方和版本范围，宿主按 `requires` 判断缺依赖（插件页显示「缺 @a/b ^1.2」），提供方版本不在范围里时不启动消费方；服务定义是纯数据，消费方自己用 `defineService` 写一份同名的，宿主比对方法和事件，对不上时报错；提供方停用时消费方转成「等待」。
-6. **可注入名单（已做）**：`@fuyu/plugin-base/protocol` 导出 `CTX_MEMBERS`（宿主加到 `ctx` 上的 10 个成员）、`EXTENSION_POINTS`（内置插件提供的 8 个扩展点）和两者合起来的 `INJECTABLE`；`packages/plugin-base/test/protocol.test.mjs` 对着宿主源码查 `CTX_MEMBERS`，`tests/unit/plugin-extension-points.test.mjs` 查每个扩展点有内置插件在宿主代码里用、在 services-and-slots.md 的扩展点表里有。`plugin-cli check` 改成引用 `INJECTABLE` 由作者侧做。
+6. **可注入名单（已做）**：`@fuyu/plugin-base/protocol` 导出 `CTX_MEMBERS`（宿主加到 `ctx` 上的 10 个成员）、`EXTENSION_POINTS`（内置插件提供的 8 个扩展点）和两者合起来的 `INJECTABLE`；`packages/plugin-base/test/protocol.test.mjs` 对着宿主源码查 `CTX_MEMBERS`，`tests/unit/plugin/plugin-extension-points.test.mjs` 查每个扩展点有内置插件在宿主代码里用、在 services-and-slots.md 的扩展点表里有。`plugin-cli check` 改成引用 `INJECTABLE` 由作者侧做。
 **第 4 项的做法（2026-12-03 定，按推荐先做，可改）**：查过 21 个上架插件，没有一个提供或依赖服务，新规则不会弄坏谁。
 
 - **名字**：第三方插件（含开发插件）提供的服务名必须以自己包名的 scope 开头：`@ann/weather` 只能提供 `ann.<名字>/v<N>`（`ann.weather/v1`、`ann.weather.alerts/v1`）。替换内置服务照旧只能经 `replaces`。清单的 `fuyu.provides` 和运行时的 `ctx.services.provide` 都查，错误码 `service-scope`；包名不带 scope 的不能提供服务。

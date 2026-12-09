@@ -204,7 +204,7 @@
 - 新增 `src/features/translation/AiServicesSettingsPage.tsx`（页面）和翻译页那一行链接；`TranslationSettingsPage.tsx`、`plugin/settings.tsx` 跟着改。
 - `src/i18n/sections/settings/categories.ts`（分类名、关键词）、`translator.ts`、`settings/translation.ts`。
 - 生成产物：`src/windows/settings/searchIndex.json`、`whatsNewIndex.json`（`pnpm settings:index`）。
-- 测试：`tests/regression/settings-sidebar.tsx`（侧栏顺序写死了）、`settings.tsx`、`settings-search.tsx`、`settings-feature-off.tsx`（加一条：翻译关着时「AI 服务」页还在、卡片可以就地打开）、`tests/unit/settings-search.test.mjs`。
+- 测试：`tests/regression/settings-sidebar.tsx`（侧栏顺序写死了）、`settings.tsx`、`settings-search.tsx`、`settings-feature-off.tsx`（加一条：翻译关着时「AI 服务」页还在、卡片可以就地打开）、`tests/unit/settings/settings-search.test.mjs`。
 - 文档：`docs/design/settings.md`、`docs/design/translation.md`、`docs/features/translation.md`。
 - 推前验证：`pnpm check`、`pnpm build`、`pnpm test:regression`。
 - 单独发出去时的状态：各功能的「去翻译设置」按钮还落在翻译页，页上有链接行，多点一下，能用。
@@ -224,7 +224,7 @@
 这是 issue 第二个痛点的另一半。方向是把「提供服务」和「翻译的窗口、快捷键、岛上页面」拆成两个内置插件：翻译可关，服务常驻。清单里已经有不可关的种类（`kind: "essential"`，现在只有 `updater` 用）。要想清楚的：
 
 - `translator/v1` 的 `rewrite` 被剪贴板改写和快捷动作用着，`translate` 被划词和截图用着，所以两个服务要一起搬，不能只搬 `ai/v1`。
-- 现在「关掉翻译后，别的插件可以接管 `translator/v1`」是有测试保证的行为（`tests/unit/translation-host.test.mjs`）；服务常驻以后第三方怎么替换翻译服务，要重新定。
+- 现在「关掉翻译后，别的插件可以接管 `translator/v1`」是有测试保证的行为（`tests/unit/tools/translation-host.test.mjs`）；服务常驻以后第三方怎么替换翻译服务，要重新定。
 - Rust 模块 `src-tauri/src/translation/` 里服务商、请求、问答和翻译窗口、热键混在一个模块，目录要不要跟着拆。
 - 做完后「AI 服务」页的归属改到新插件，页面上「快捷翻译关着」的卡片去掉，各功能里「翻译插件关着」的提示删掉。
 

@@ -39,7 +39,7 @@
 
 ## 数据
 
-设置存在 `localStorage` 的 `fuyu-break-reminders`：`{ enabled, items: [{ id, name, icon, minutes, enabled }] }`（见 [contracts.md](../architecture/contracts.md)）。逻辑在 `breakReminders.ts`、`reminderQueue.ts`（纯函数，单元测试 `tests/unit/break-reminders.test.mjs`），计时在 `useBreakReminders.ts`，设置组 `BreakRemindersGroup.tsx`，回归页 `tests/regression/timer.tsx` 后半段。
+设置存在 `localStorage` 的 `fuyu-break-reminders`：`{ enabled, items: [{ id, name, icon, minutes, enabled }] }`（见 [contracts.md](../architecture/contracts.md)）。逻辑在 `breakReminders.ts`、`reminderQueue.ts`（纯函数，单元测试 `tests/unit/timer/break-reminders.test.mjs`），计时在 `useBreakReminders.ts`，设置组 `BreakRemindersGroup.tsx`，回归页 `tests/regression/timer.tsx` 后半段。
 
 ## 平台
 

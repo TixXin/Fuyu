@@ -19,7 +19,7 @@ test("isUserFacingFile includes app/plugin production code and excludes tests, d
   assert.equal(isTestOnlySourceFile("src-tauri/src/plugin_kernel/v2_migration_tests.rs"), true);
   assert.equal(isTestOnlySourceFile("plugins/v3/official/alarm/test/alarm.test.mjs"), true);
   assert.equal(isUserFacingFile("src-tauri/src/home_dir/tests.rs"), false);
-  assert.equal(isUserFacingFile("tests/unit/diagnostic-summary.test.mjs"), false);
+  assert.equal(isUserFacingFile("tests/unit/system/diagnostic-summary.test.mjs"), false);
   assert.equal(isUserFacingFile("docs/tasks/F/F86.md"), false);
   assert.equal(isUserFacingFile("scripts/land-check.mjs"), false);
   assert.equal(isUserFacingFile(".github/workflows/ci.yml"), false);
@@ -65,7 +65,7 @@ test("findMissingReleaseNotes and formatMissingReleaseNotes list missing commits
       hash: "bbbb222",
       subject: "fix(todos): preserve archived note",
       body: "fix(todos): preserve archived note\n\nDetails only.\n",
-      files: ["src/features/todos/useTodoArchives.ts", "tests/unit/todos.test.mjs"],
+      files: ["src/features/todos/useTodoArchives.ts", "tests/unit/todo/todos.test.mjs"],
     },
     {
       hash: "cccc333",

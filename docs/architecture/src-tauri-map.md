@@ -82,7 +82,7 @@ src-tauri/src/
 ├── notification_diagnostics.rs # 通知验收用：只在设 FUYU_VERIFY_NOTIFICATIONS=1 且用独立应用标识启动时开，每 500ms 把 QQ、微信提醒的状态写进临时目录的 Fuyu-notification-verification/<运行编号>.json
 ├── user_error.rs            # 用户看到的错误：错误码、文案参数和外部原话（D15），前端按界面语言显示；凭据管理器的通用错误；
 │                            #   Mac 上的 unsupported()（错误码 platform.unsupported）和批量生成「暂不支持」命令的 unsupported_commands!
-├── user_error_codes.json    # 全部错误码的清单：新 code 要加进来；Rust 测试核对它和代码里 UserError::new 用到的一致（code 只能写字面量），tests/unit/native-error.test.mjs 核对它和 errors.ts 的文案一致
+├── user_error_codes.json    # 全部错误码的清单：新 code 要加进来；Rust 测试核对它和代码里 UserError::new 用到的一致（code 只能写字面量），tests/unit/system/native-error.test.mjs 核对它和 errors.ts 的文案一致
 ├── platform_support.rs      # 命令 get_platform_support：当前系统和它还不支持的功能，前端据此在设置和岛上隐藏
 ├── platform.rs              # 两个平台都有的平台层模块（icon、input、job、keep_awake、network_status、ocr、power、private_memory、process、process_env、process_times、process_tree、session、system_stats、tree_watch、window_frame）：Windows 上取 win32/，macOS 上取 macos/
 ├── macos/                   # macOS 平台层（G1，决定 M10），和 win32/ 一样是允许 unsafe 的地方：和 win32/ 同名同签名的平台模块（process、session、icon、job、window_frame 等），以及 Mac 独有的实现（岛和托盘的 NSPanel、刘海、系统通知、毛玻璃、触控板触感反馈 haptic.rs、程序坞角标、辅助功能、热键、截屏、OCR 等），各功能在 Mac 上的支持情况见 docs/architecture/platforms.md
