@@ -32,14 +32,19 @@ function wait(child, timeoutMs) {
 
 export async function dryRun(pluginDir, { seconds = DRY_RUN_SECONDS, timeoutMs = 60_000, node = process.execPath } = {}) {
   const root = realpathSync(resolve(pluginDir));
-  const id = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).name;
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const id = pkg.name;
   if (typeof id !== "string" || !id) throw new Error(`${root}/package.json has no name`);
+  const owned = [
+    ...(Array.isArray(pkg.fuyu?.provides) ? pkg.fuyu.provides : []),
+    ...(Array.isArray(pkg.fuyu?.replaces) ? pkg.fuyu.replaces : []),
+  ].filter((name) => typeof name === "string");
   const work = realpathSync(mkdtempSync(join(tmpdir(), "fuyu-dry-run-")));
   const out = join(work, "result.json");
   try {
     writeFileSync(join(work, "package.json"), '{ "private": true, "type": "module" }\n');
     writeFileSync(join(work, "plugins.yml"), `- id: ${JSON.stringify(id)}\n  source: dev\n  path: ${JSON.stringify(root)}\n`);
-    const args = ["--permission", `--allow-fs-read=${root}`, `--allow-fs-read=${work}`, `--allow-fs-read=${toolsRoot()}`, `--allow-fs-write=${work}`, "--disallow-code-generation-from-strings", CHILD, work, id, String(seconds), out];
+    const args = ["--permission", `--allow-fs-read=${root}`, `--allow-fs-read=${work}`, `--allow-fs-read=${toolsRoot()}`, `--allow-fs-write=${work}`, "--disallow-code-generation-from-strings", CHILD, work, id, String(seconds), out, JSON.stringify(owned)];
     const child = spawn(node, args, { cwd: work, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, NODE_OPTIONS: "" } });
     const exit = await wait(child, timeoutMs + seconds * 1000);
     if (!existsSync(out)) return { format: DRY_RUN_FORMAT, plugin: id, node: null, state: "failed", error: exit.signal ? `the dry run did not finish within ${Math.round(timeoutMs / 1000)} s` : exit.stderr.trim() || `the dry run exited with ${exit.code}`, applyMs: null, access: null };

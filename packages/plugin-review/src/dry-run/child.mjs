@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { APP_HOST_EXTENSIONS, startHost } from "@fuyu/plugin-base/host";
 import { APP_SERVICES } from "../app/services.mjs";
 
-const [dir, id, seconds, out] = process.argv.slice(2);
+const [dir, id, seconds, out, ownedArg] = process.argv.slice(2);
+const owned = new Set(ownedArg ? JSON.parse(ownedArg) : []);
 
 async function kernelServices() {
   const empty = join(dir, "empty");
@@ -40,7 +41,7 @@ const stubs = {
   create: ({ services }) => ({
     install(ctx) {
       for (const definition of APP_SERVICES) {
-        if (taken.has(definition.name) || services.builtins.has(definition.name) || services.providers.has(definition.name)) continue;
+        if (owned.has(definition.name) || taken.has(definition.name) || services.builtins.has(definition.name) || services.providers.has(definition.name)) continue;
         services.provideBuiltin(ctx, definition, Object.fromEntries(Object.keys(definition.methods).map((method) => [method, () => empty()])));
       }
     },
