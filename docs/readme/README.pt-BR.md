@@ -152,7 +152,7 @@ Recolhida, ociosa e sem música (configuração padrão, sem plugins de terceiro
 | Memória | Cerca de **16 MB** para o Fuyu em si |
 | A página de Agentes atualizando a lista de sessões a cada segundo | **0,1%** de um núcleo |
 
-Como foi medido e os dados completos: [idle-usage.md](../investigations/idle-usage.md) (em chinês).
+Como foi medido e os dados completos: [idle-usage.md](../investigations/performance/idle-usage.md) (em chinês).
 
 ## Primeiros passos
 

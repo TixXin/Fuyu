@@ -68,5 +68,5 @@
 ## 相关文档
 
 - [方案](v3-everything-plugin.md) · [流程](v3-workflow.md) · [第 3 版之后的路线图](roadmap.md)（E88）
-- 调研：[DeepSeek Harness 和 Cordis](../../research/everything-is-a-plugin.md) · [同类插件架构](../../research/plugin-architectures.md) · [安全](../../research/plugin-security.md) · [技术可行性](../../research/plugin-host-feasibility.md) · [桌面框架](../../research/desktop-frameworks.md) · [MyGo 对比](../../research/mygo-vs-tauri.md) · [有没有人做过](../../research/tauri-plugin-base-prior-art.md) · [Cordis 对 rutis](../../research/cordis-vs-rutis.md)
-- 第 0 阶段的实测报告：[v3-feasibility.md](../../investigations/v3-feasibility.md)
+- 调研：[DeepSeek Harness 和 Cordis](../../research/plugin/everything-is-a-plugin.md) · [同类插件架构](../../research/plugin/plugin-architectures.md) · [安全](../../research/plugin/plugin-security.md) · [技术可行性](../../research/plugin/plugin-host-feasibility.md) · [桌面框架](../../research/platform/desktop-frameworks.md) · [MyGo 对比](../../research/platform/mygo-vs-tauri.md) · [有没有人做过](../../research/plugin/tauri-plugin-base-prior-art.md) · [Cordis 对 rutis](../../research/plugin/cordis-vs-rutis.md)
+- 第 0 阶段的实测报告：[v3-feasibility.md](../../investigations/plugins/v3-feasibility.md)

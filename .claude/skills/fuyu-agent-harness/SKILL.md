@@ -12,7 +12,7 @@ description: >
 
 # 接入或扩展一家 AI 代理（harness）
 
-岛上「代理」的功能是一层层加的：会话列表、钩子、状态灯、等你、审批、回复标记、用量、SSH、cc-connect、推送。每加一家，或给一项功能多支持一家，都要把这些层过一遍，漏掉的就会像状态灯卡片那样只剩两家。现状记在 `docs/architecture/agent/harnesses.md`，开工前先读它和 `docs/research/agent-harnesses.md`。
+岛上「代理」的功能是一层层加的：会话列表、钩子、状态灯、等你、审批、回复标记、用量、SSH、cc-connect、推送。每加一家，或给一项功能多支持一家，都要把这些层过一遍，漏掉的就会像状态灯卡片那样只剩两家。现状记在 `docs/architecture/agent/harnesses.md`，开工前先读它和 `docs/research/agent/agent-harnesses.md`。
 
 ## 1. 先摸清这一家（写进调研，不靠猜）
 

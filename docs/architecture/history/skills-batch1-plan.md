@@ -1,6 +1,6 @@
 # Skill 与规则第一批：计划
 
-> 2026-11-15，主 agent 整理，用户当天确认按建议执行（见最后一节）。依据是 [project-skills.md](../../research/project-skills.md)（结论第 2–5、7 点）和当天在本机会话记录上补量的几个数。第 5–7 节来自协作者 ShengLin1001 看过调研后提的三条意见。任务：F42–F46、F48、F49。全部做完后这份文件移到 `history/`。
+> 2026-11-15，主 agent 整理，用户当天确认按建议执行（见最后一节）。依据是 [project-skills.md](../../research/agent/project-skills.md)（结论第 2–5、7 点）和当天在本机会话记录上补量的几个数。第 5–7 节来自协作者 ShengLin1001 看过调研后提的三条意见。任务：F42–F46、F48、F49。全部做完后这份文件移到 `history/`。
 
 ## 结论
 
@@ -286,7 +286,7 @@ pnpm mq:commit-part -m "<标题>" [-F <说明文件>]
 
 - 把 `SKILL.md`、`preview.mjs`、`page.css`、`page.js` 和 `vendor/`（内嵌的 marked 和它的许可证）搬到 `.claude/skills/doc-preview/`，名字不变。
 - `SKILL.md` 里的命令改成从仓库根执行：`node .claude/skills/doc-preview/preview.mjs <文件>`。`description` 按 F48 的写法过一遍。
-- `docs/THIRD_PARTY_NOTICES.md` 给 marked（MIT）加一节；`docs/research/ai-doc-preview.md` 里「全局技能」那句改掉。
+- `docs/THIRD_PARTY_NOTICES.md` 给 marked（MIT）加一节；`docs/research/product/ai-doc-preview.md` 里「全局技能」那句改掉。
 - 在仓库里跑一次，确认渲染和打开都正常。
 
 **用户目录那一份**：同名时个人目录的优先，所以不处理的话这台 Mac 上跑的还是旧的。它在仓库外面，我不会不问就删。建议改名成 `~/.claude/skills/doc-preview.moved` 留几天，确认没问题你再删；你说直接删也行。
@@ -330,7 +330,7 @@ pnpm mq:commit-part -m "<标题>" [-F <说明文件>]
 | F45 | `progress` | `scripts/progress/`、`scripts/tasks/taskIssues.mjs`、`scripts/tasks/tasks.mjs`、`scripts/mq/wait.mjs`、`tests/scripts/progress.test.mjs`、`package.json`、`docs/tasks/README.md` | 一条命令打出第 4 节的五段，这台机器上不超过一屏；两处提醒接上 | 单测，`pnpm check`，`pnpm build`，在真实仓库里跑一次并把输出贴进任务 |
 
 | F48 | `skill-writing` | `.claude/skills/fuyu-skill-writing/` | 第 5 节的要点都在，没有他环境里的东西，末尾注明来源；`task-skill` 带着它写出的 `fuyu-task` 没有明显走偏 | 只改文档，不用构建；自己对着自己的规则逐条看 |
-| F49 | `doc-preview-move` | `.claude/skills/doc-preview/`、`docs/THIRD_PARTY_NOTICES.md`、`docs/research/ai-doc-preview.md` | 仓库里的那份能渲染、能打开；第三方声明补上；用户目录那份按你定的处理 | 在仓库里跑一次 `preview.mjs`；`pnpm check` |
+| F49 | `doc-preview-move` | `.claude/skills/doc-preview/`、`docs/THIRD_PARTY_NOTICES.md`、`docs/research/product/ai-doc-preview.md` | 仓库里的那份能渲染、能打开；第三方声明补上；用户目录那份按你定的处理 | 在仓库里跑一次 `preview.mjs`；`pnpm check` |
 
 F42 的范围因为第 6 节多了命令和工具两种拦法，以及给各个 skill 加的行，`--scope` 不变。
 

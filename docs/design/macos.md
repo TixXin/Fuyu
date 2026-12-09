@@ -1,6 +1,6 @@
 # macOS 上的岛
 
-计划和全部决定见 [macos-port-plan.md](../architecture/macos-port-plan.md)「决定」，任务 G1.3、G1.11。调研见 [macos-notch-apps.md](../research/macos-notch-apps.md)、[macos-tauri-window.md](../research/macos-tauri-window.md)。
+计划和全部决定见 [macos-port-plan.md](../architecture/macos-port-plan.md)「决定」，任务 G1.3、G1.11。调研见 [macos-notch-apps.md](../research/macos/macos-notch-apps.md)、[macos-tauri-window.md](../research/macos/macos-tauri-window.md)。
 
 ## 位置（2026-11-13）
 

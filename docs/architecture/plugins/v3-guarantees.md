@@ -55,7 +55,7 @@
 | 17 | 反复停用、启用同一个插件 1000 次，不留下定时器、监听器、副作用，JS 堆增长不到 8 MB | `guarantees.test.mjs` › loading and unloading a plugin 1000 times leaves no timers, listeners or effects behind | 守住 |
 | 18 | 在单独的宿主进程里（带 `--disallow-code-generation-from-strings`）装卸 1000 次：活动的句柄和定时器（`process.getActiveResourcesInfo()`）和装卸前一样，GC 后的堆增长不到 2 MB、外部内存不到 1 MB；宿主停下后一个句柄都不剩 | `guarantees-churn.test.mjs` › in a host process, 1000 loads and unloads of a plugin leave the handles, timers and heap as they were（子进程是 `churn-child.mjs`） | 守住 |
 
-第 18 条量出来的数（这台 Mac，Node 26.12）：先热身 50 次，之后 1000 次 GC 后的堆从 8.7 MB 到 9.2 MB，3000 次到 9.4 MB；句柄一直是 1 个（插件自己的那个定时器）。**常驻内存（RSS）会涨**：0 次 29 MB，1000 次 81 MB，2000 次 120 MB，之后 3000、4000 次都停在 121 MB。涨的是 V8 的新生代：频繁分配时它把新生代从 6 MB 撑到上限 67 MB，空闲后回落到 1 MB（`heapTotal` 从 78 MB 回到 12 MB），但 macOS 不催的话不会把这些页从 RSS 里拿走。所以这不是泄漏，有上限；测试不按 RSS 判断，按堆、外部内存和句柄判断。8 小时长跑看的是宿主的 `phys_footprint`，见 [v3-kernel-measurements.md](../../investigations/v3-kernel-measurements.md)。
+第 18 条量出来的数（这台 Mac，Node 26.12）：先热身 50 次，之后 1000 次 GC 后的堆从 8.7 MB 到 9.2 MB，3000 次到 9.4 MB；句柄一直是 1 个（插件自己的那个定时器）。**常驻内存（RSS）会涨**：0 次 29 MB，1000 次 81 MB，2000 次 120 MB，之后 3000、4000 次都停在 121 MB。涨的是 V8 的新生代：频繁分配时它把新生代从 6 MB 撑到上限 67 MB，空闲后回落到 1 MB（`heapTotal` 从 78 MB 回到 12 MB），但 macOS 不催的话不会把这些页从 RSS 里拿走。所以这不是泄漏，有上限；测试不按 RSS 判断，按堆、外部内存和句柄判断。8 小时长跑看的是宿主的 `phys_footprint`，见 [v3-kernel-measurements.md](../../investigations/plugins/v3-kernel-measurements.md)。
 
 ## 出错处理
 

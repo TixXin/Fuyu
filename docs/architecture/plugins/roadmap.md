@@ -35,7 +35,7 @@
 1. **用 AI 写插件**：`create-plugin` 生成的项目带一份 `AGENTS.md`（再放一个指向它的 `CLAUDE.md`）和一份 skill，写清服务和插槽表、`plugin-cli check` 的循环、截图和封面命令、市场规则。目标是「一句话说要什么插件 → 产出一个通过 check 的插件」。拿两三个题目、至少两种 AI 工具实测。
 2. **不装浮屿就能预览**：`plugin-cli` 现在能本地预览市场卡片；扩到岛上页面，配上模拟服务和插件自带的示例数据，能点能看。沙箱的做法等 E77.8.3 的结论，和市场里的「先试再装」用同一套。
 3. **一步发布**：核对现在从写完到上架还要手动做几步；能做成命令的做成命令（比如自动在 `fuyu-plugins` 开 PR）。
-4. **题目墙**：一份「想要的插件」清单，题目从用户反馈、群反馈和 [upstream-plugin-system.md](../../research/upstream-plugin-system.md) 里提到的豆包、Kimi、ZCode 用量环、企业 IM 提醒这类来源挑。
+4. **题目墙**：一份「想要的插件」清单，题目从用户反馈、群反馈和 [upstream-plugin-system.md](../../research/plugin/upstream-plugin-system.md) 里提到的豆包、Kimi、ZCode 用量环、企业 IM 提醒这类来源挑。
 5. **文档站**：`docs/plugins/` 生成一个公开的静态站，外部作者不用翻仓库。
 
 不改内核那条线的包；要新接口、新服务或清单新字段，发消息给 E88.3。

@@ -143,7 +143,7 @@
 
 ### 先试再装：`try`
 
-不安装，在市场详情里用示例数据点开插件的岛上页面（E77.8.4；单独的试用窗口和对第三方开放是 E77.8.5；隔离的真机验证见 [try-before-install-isolation.md](../../investigations/try-before-install-isolation.md)）。
+不安装，在市场详情里用示例数据点开插件的岛上页面（E77.8.4；单独的试用窗口和对第三方开放是 E77.8.5；隔离的真机验证见 [try-before-install-isolation.md](../../investigations/plugins/try-before-install-isolation.md)）。
 
 1. **CI 打包**：`fuyu-plugins` 构建一个版本时，插件有岛上部分和 `shots/sample.ts`，就用 `fuyu-plugin` 的 `tryPackage()` 从同一个提交打出 `index.html`、`try.js`、`try.css`（网页里没有内联脚本、样式和事件处理），作为 Release 附件 `<名字>-<版本>.try-page.html`、`.try.js`、`.try.css`，版本条目记 `try`。打不出来只在报告里记一句，版本照样上架。
 2. **点了才下载**：设置窗口调 `market/v1` 的 `tryPackage({ name, version? })`（只回设置窗口）。内置 updater 给官方和第三方插件下载（E77.8.5 起；试用包和安装包一样由市场 CI 从审核过的提交打出，条目在签名的索引里），按条目核对大小和 SHA-256，存进 `plugins-v3/data/updater/try/<三个哈希合起来的 SHA-256>/`，只留最近 8 份；没有试用包回 `null`。详情的 `try` 说当前版本有没有。

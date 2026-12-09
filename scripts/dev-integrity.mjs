@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
-const DOC = "section 5 of docs/investigations/dev-island-issues.md";
+const DOC = "section 5 of docs/investigations/meta/dev-island-issues.md";
 const LOW_LABEL = /low mandatory level|低强制级别/i;
 
 export function hasLowLabel(icaclsOutput) {

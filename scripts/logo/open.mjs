@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const page = fileURLToPath(new URL("../../docs/investigations/jellyfish-set-preview.html", import.meta.url));
+const page = fileURLToPath(new URL("../../docs/investigations/previews/jellyfish-set-preview.html", import.meta.url));
 
 if (!existsSync(page)) {
   console.error(`找不到 ${page}`);

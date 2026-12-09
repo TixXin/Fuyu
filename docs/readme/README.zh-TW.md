@@ -151,7 +151,7 @@
 | 記憶體 | 浮嶼本身約 **16 MB** |
 | Agent 頁每秒重新整理一次工作階段清單 | 單核心的 **0.1%** |
 
-量測方法和數據請見 [idle-usage.md](../investigations/idle-usage.md)。
+量測方法和數據請見 [idle-usage.md](../investigations/performance/idle-usage.md)。
 
 ## 快速上手
 

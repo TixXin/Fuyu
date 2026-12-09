@@ -5,7 +5,7 @@
 
 ## 第 1 轮：借鉴上游 fly-island（2026-11-18）
 
-来源：[upstream-recent-changes.md](../../research/upstream-recent-changes.md)。四个任务都是待做、没人认领，issue 已建。
+来源：[upstream-recent-changes.md](../../research/product/upstream-recent-changes.md)。四个任务都是待做、没人认领，issue 已建。
 
 ### 现状（2026-11-18 看代码）
 
@@ -24,7 +24,7 @@ D104（#835，需要用户本人）是 Windows 真机验收单，第 1 项正好
 
 | 会话 | 任务 | 要编译 | `--scope` |
 |---|---|---|---|
-| `[C127] 歌词源加 QQ、酷狗本地缓存和网易逐字` | C127 | 是（cargo） | `src-tauri/src/lyrics/,src/features/media/host/lyricsSources.mjs,src/features/media/lyrics/,src/i18n/sections/settings/lyrics.ts,docs/research/lyrics-sources.md`（要加 crate 时再加 `src-tauri/Cargo.toml,src-tauri/Cargo.lock`，热点文件，改完单独先提交） |
+| `[C127] 歌词源加 QQ、酷狗本地缓存和网易逐字` | C127 | 是（cargo） | `src-tauri/src/lyrics/,src/features/media/host/lyricsSources.mjs,src/features/media/lyrics/,src/i18n/sections/settings/lyrics.ts,docs/research/features/lyrics-sources.md`（要加 crate 时再加 `src-tauri/Cargo.toml,src-tauri/Cargo.lock`，热点文件，改完单独先提交） |
 | `[C122] 微信会话定位重试和翻译页不跳` | C122 + C123 | 是（cargo，Windows 交叉 clippy） | C122：`src-tauri/src/wechat_reminders/chats.rs`（`uia_list` 在平台层 `src-tauri/src/win32/`，归 Win 适配，尽量不动；非动不可时先问组长，组长和 `[任务] Win 适配零散` 对过再加）；C123：`src/features/translation/TranslationPanel.tsx,src/features/translation/useTranslationRequest.ts,docs/tasks/D/D104.md` |
 | `[C124] 收起条长消息自适应展开` | C124 | 是（cargo + 回归页） | `src/features/messages/CollapsedMessageContent.tsx,src/features/messages/CollapsedMessageContent.css,src/features/messages/island/,src-tauri/src/island/state.rs,tests/regression/collapsed-message-animation.*,tests/regression/snapshots/island/collapsed-message-animation.html`，另加 `notch.rs`、`geometry.rs`，岛壳收起条样式的文件由会话找到后再加（见下） |
 

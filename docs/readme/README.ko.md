@@ -151,7 +151,7 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 | 메모리 | Fuyu 자체 약 **16 MB** |
 | 에이전트 페이지가 1초마다 세션 목록을 새로 고칠 때 | 코어 하나의 **0.1%** |
 
-측정 방법과 데이터는 [idle-usage.md](../investigations/idle-usage.md)(중국어)를 참고하세요.
+측정 방법과 데이터는 [idle-usage.md](../investigations/performance/idle-usage.md)(중국어)를 참고하세요.
 
 ## 시작하기
 

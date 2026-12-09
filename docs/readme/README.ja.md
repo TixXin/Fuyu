@@ -152,7 +152,7 @@ Fuyu（浮屿）は、軽量でフチのない、常に最前面に表示され�
 | メモリ | Fuyu 本体で約 **16 MB** |
 | エージェントページが毎秒セッション一覧を更新 | 1 コアの **0.1%** |
 
-測定方法とデータは [idle-usage.md](../investigations/idle-usage.md)（中国語）をご覧ください。
+測定方法とデータは [idle-usage.md](../investigations/performance/idle-usage.md)（中国語）をご覧ください。
 
 ## はじめかた
 

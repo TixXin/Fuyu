@@ -20,10 +20,10 @@
 
 | 题目 | 做什么 | 用到 | 难度 | 来源 |
 |---|---|---|---|---|
-| 豆包编程助手 | 把豆包的会话和额度放进 AI 代理页和额度环 | 接缝 `agents.sources` | 中 | 上游 fly-island 的插件（[调研](../research/upstream-plugin-system.md)） |
+| 豆包编程助手 | 把豆包的会话和额度放进 AI 代理页和额度环 | 接缝 `agents.sources` | 中 | 上游 fly-island 的插件（[调研](../research/plugin/upstream-plugin-system.md)） |
 | Gemini CLI | Gemini CLI 的会话、状态灯和额度 | `agents.sources` | 中 | 同上 |
 | Hermes Agent | Hermes 的会话列表 | `agents.sources` | 中 | 同上 |
-| 更多 API 余额 | 硅基流动、Moonshot 开放平台、火山方舟这类的账户余额，低于自己设的线时提醒 | 收起条或岛上页面、`secrets/v1` 存密钥、`messages/v1` 提醒 | 中 | 上游的「通用 API 余额」想法（[调研](../research/upstream-recent-changes.md)） |
+| 更多 API 余额 | 硅基流动、Moonshot 开放平台、火山方舟这类的账户余额，低于自己设的线时提醒 | 收起条或岛上页面、`secrets/v1` 存密钥、`messages/v1` 提醒 | 中 | 上游的「通用 API 余额」想法（[调研](../research/product/upstream-recent-changes.md)） |
 
 ## 消息
 
@@ -35,7 +35,7 @@
 
 | 题目 | 做什么 | 用到 | 难度 | 来源 |
 |---|---|---|---|---|
-| 更多翻译和词典引擎 | Azure 翻译免费层、小牛、有道、百度的个人免费额度，用户填自己的密钥 | 接缝 `translator.engines`、`secrets/v1` | 易 | [翻译引擎调研](../research/fly-island-issue-76.md) |
+| 更多翻译和词典引擎 | Azure 翻译免费层、小牛、有道、百度的个人免费额度，用户填自己的密钥 | 接缝 `translator.engines`、`secrets/v1` | 易 | [翻译引擎调研](../research/product/fly-island-issue-76.md) |
 
 ## 剪贴板和划词
 
@@ -43,7 +43,7 @@
 
 | 题目 | 做什么 | 用到 | 难度 | 来源 |
 |---|---|---|---|---|
-| 文本片段和模板 | 存常用的几段文字，带占位符，能按顺序一段段粘贴 | 接缝 `clipboard.actions`、设置分节 | 中 | [剪贴板调研](../research/clipboard-managers.md)：「可以留给插件」 |
+| 文本片段和模板 | 存常用的几段文字，带占位符，能按顺序一段段粘贴 | 接缝 `clipboard.actions`、设置分节 | 中 | [剪贴板调研](../research/features/clipboard-managers.md)：「可以留给插件」 |
 | 剪贴板规则 | 复制时自动去掉链接里的跟踪参数、按正则改写文字 | `clipboard.actions` | 中 | 同上，CopyQ、Ditto 的做法 |
 | 多行命令合成一行 | 把复制来的多行 shell 命令拼成一行再粘贴 | `clipboard.actions` | 易 | 同上（Trimmy） |
 | Markdown 转文档格式 | 把 AI 回答里的 Markdown 转成 Word、WPS 能直接粘贴的格式，表格转成 Excel 的 | `clipboard.actions` | 中 | 同上（PasteMD） |
@@ -54,15 +54,15 @@
 
 | 题目 | 做什么 | 用到 | 难度 | 来源 |
 |---|---|---|---|---|
-| 更多图床 | 截完上传到 SM.MS、Imgur、WebDAV、七牛，复制链接（官方「截图图床」只支持 S3 兼容的存储） | 接缝 `screenshot.actions`、`secrets/v1` | 中 | [截图工具调研](../research/screenshot-tools.md) |
+| 更多图床 | 截完上传到 SM.MS、Imgur、WebDAV、七牛，复制链接（官方「截图图床」只支持 S3 兼容的存储） | 接缝 `screenshot.actions`、`secrets/v1` | 中 | [截图工具调研](../research/features/screenshot-tools.md) |
 | 截图美化 | 给截图加背景、圆角、阴影再复制，发群发文档用 | `screenshot.actions` | 中 | 同上 |
 
 ## 岛上
 
 | 题目 | 做什么 | 用到 | 难度 | 来源 |
 |---|---|---|---|---|
-| 收起条上的时钟 | 岛收起又没别的事时，正中显示时间和日期 | `island.collapsed-center/v1` | 易 | 上游的想法，我们决定不内置（[调研](../research/upstream-recent-changes.md)） |
-| 链接收集 | 复制到链接时在岛上提示一下，点一下收进岛上的书签页 | `clipboard.actions`、岛上页面 | 中 | [eIsland 调研](../research/eisland.md) |
+| 收起条上的时钟 | 岛收起又没别的事时，正中显示时间和日期 | `island.collapsed-center/v1` | 易 | 上游的想法，我们决定不内置（[调研](../research/product/upstream-recent-changes.md)） |
+| 链接收集 | 复制到链接时在岛上提示一下，点一下收进岛上的书签页 | `clipboard.actions`、岛上页面 | 中 | [eIsland 调研](../research/product/eisland.md) |
 
 ## 日历
 
