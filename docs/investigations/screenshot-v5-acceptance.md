@@ -29,7 +29,7 @@
 | — | 新发现 | 选区窗口拿不到键盘焦点，Esc / Enter 无效 → C204.7 |
 | C204.2–C204.6 | 合入后复验（Windows） | 15 项过、5 项没测（卡片拖出、历史缩略图、转成表格/LaTeX、原位翻译、整窗阴影），见「合入后复验」；新发现英文识别拆词、掉词 → C204.14 |
 | C204.14 | 英文识别换引擎（Windows） | 没装英语识别器时结果和改之前逐字节相同（中文、混排、两栏、英文四张图）；装了英语识别器后的效果、设置行和岛上提示的实际样子没在真机上验 → C204.17，见「C204.14：英文识别换引擎」 |
-| C204.17 | 英语 OCR 真机验收（Windows） | 部分过：0.3.16-beta.12 上「只有中文识别器时的设置行、打开语言设置按钮、岛上一次性提示（仅首轮出现）」全过；「装了英语 OCR 后英文不拆词」没测（按规矩不装系统语言包），见「C204.17：仅中文识别器真机提示验收」 |
+| C204.17 | 英语 OCR 真机验收（Windows） | 全过：0.3.16-beta.12 上仅中文识别器设置行与岛上一次性提示全过；2026-12-09 经用户授权安装 `Language.OCR~~~en-US~0.0.1.0` 后，用 `0.3.17-beta.1` 复测四组样本（纯英文不拆词不掉词、中文行与中英混排中文行不变、双栏右栏英文整行切英语识别器）及设置页「识别语言」行均全过，见「C204.17：仅中文识别器真机提示验收」与「C204.17：安装英语 OCR 语言包后真机验收」 |
 | C204.12 / C204.13 / C204.15 第 2 条 | Mac：不框窗口、按了不出选区、截图时面板保持展开 | 12-07 本机实测：两个偶发问题都复现并修了，修后各自复测过；面板保持展开在经典、液态玻璃下都过。见「Mac：C204.12、C204.13、C204.15 第 2 条」 |
 
 ## Windows
@@ -245,5 +245,20 @@ win-agy-6 在 Windows 测试机 `tixxin-computer`（Win11 专业工作站版，�
 | 2d. 同一次运行内第 2 次 `Ctrl+Shift+3` 识别不再重复提示 | **过**：第 2 次拖选识别后岛条仅显示复制出的识别文本（仍含 `b rown`、`foxjumps` 拆词/连词），一次性提示未再出现 |
 
 - 留下的痕迹：2 次 `Ctrl+Shift+3` 识别文字曾写入系统剪贴板与剪贴板历史；临时 HTML 页与浏览器窗口已关闭并删除，未改动任何设置或系统语言包。
+
+## C204.17：安装英语 OCR 语言包后真机验收（Windows `0.3.17-beta.1`，2026-12-09）
+
+经用户授权在 `tixxin-computer`（Win11 专业工作站版，系统显示语言仍为简体中文）通过管理员 PowerShell 执行 `Add-WindowsCapability -Online -Name Language.OCR~~~en-US~0.0.1.0` 安装英语（美国）OCR 语言包后，win-orca 使用本地最新构建的 `src-tauri/target/release/fuyu.exe`（`0.3.17-beta.1`）配合独立 `FUYU_HOME` 复测第 1 条全部验收项（22px 白底黑字：英文 Segoe UI，中文微软雅黑，直接喂给 `fuyu.exe --fuyu-ocr` 并在隔离实例中检查设置页 UI）：
+
+| 项 | 结果 |
+|---|---|
+| `fuyu.exe --fuyu-ocr languages 0 0` | **过**：返回 `{"engine":"zh-Hans-CN","installed":[{"tag":"en-US","name":"英语(美国)"},{"tag":"zh-Hans-CN","name":"简体中文(中国大陆)"}]}`，默认引擎仍为中文、同时检测到英语识别器 |
+| 英文两段（4 行含 `brown`/`jumps`/`over`/`light`/`several`/`splitting`） | **过**：逐字 100% 精准识别，0 拆词、0 掉词（`The quick brown fox jumps over the lazy dog several times in bright light.` / `Settings and plugins can load cleanly without splitting words across lines.` / `Every word in these paragraphs should stay intact and easy to copy.` / `Windows OCR uses the installed English recognizer for Latin lines.`） |
+| 纯中文三行 | **过**：仍走 `zh-Hans-CN`，三行完整识别无多出空格 |
+| 中英混排四行（第 1、3 行为中英混排，第 2、4 行为纯英文） | **过**：第 2、4 行纯英文整行切换 `en-US` 逐词精准识别；第 1、3 行中英混排保留中文识别器（`今天用 Fuyu 03 ． 17 复测 Windows 截图 OCR 功能。`、`中英混排的这一行包含 SQLite 和 WebView2, 继续走中文识别。`） |
+| 双栏（左中文三行、右英文三行） | **过**：左栏三行中文保持中文识别，右栏三行英文切至 `en-US` 逐词精准无拆词（`Right column keeps brown fox intact` / `Several words in bright light stay clean` / `No dropped letters or split tokens`） |
+| 设置 → 功能 → 截图 → 识别文字 →「识别语言」行 | **过**：显示「识别文字用的是 Windows 自带的文字识别，现在装了：英语(美国)、简体中文(中国大陆)。整行的英文交给「英语(美国)」认，带中文的行不变。」，缺失英语的提示与按钮不再出现 |
+
+- 留下的痕迹：测试仅在隔离临时 `FUYU_HOME` 中运行并已清理，未触碰用户剪贴板历史或现有配置；系统新增经用户授权安装的 `Language.OCR~~~en-US~0.0.1.0`（显示语言仍为简体中文未变更）。
 
 
