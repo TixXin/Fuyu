@@ -2,6 +2,19 @@
 
 用户要全面分析项目文档、列出过时信息，并解决 Languages 里 HTML 占比过高（27.3%）。四个只读子代理分区审计，加一份联网调研（[research/docs-architecture-practices.md](../research/docs-architecture-practices.md)）。本文只记现状和建议，没有改任何文件；11-19 的 [docs-audit.md](docs-audit.md) 五批问题大部分已修，这里不重复。
 
+## 执行结果（2026-12-08）
+
+| 批 | 做了什么 |
+|---|---|
+| 1 | `.gitattributes` 给 `tests/regression/snapshots/**` 加 `linguist-generated`、`docs/**` 加 `linguist-documentation`；Languages 统计在 GitHub 重算后生效 |
+| 2 | 修 216 条断链：185 条改指 `0-archive` 或 history 里的新位置，30 条指向已删源码的改成代码样式；删 `docs/assets/tasks/`（E64.2、B41）和 `plugin-shots/system-monitor/` |
+| 3 | 删 63 个已落地的预览页，92 条指向它们的链接改成代码样式；留 10 个（6 个保留、4 个无法判断） |
+| 4 | README 各语言和 roadmap 的代理家数改 21；offline-bundle、actions 状态改已实现；motion、`dev:lane`、索引缺项等更正；5 份已完成计划和 lanes 移 history |
+| 5 | G1.29、G1.30、G1.31、E77.8 标已完成并归档（issue 本来就已关） |
+| 6 | 新增 `pnpm check:doc-age`：状态行写着草案、进行中等且超过 30 天没改的文档只提醒不挂 |
+
+**没做、留给后续的**：压缩 C190.5、C191.6 等实测日志、合并 G1.3/6/7/8/9/11 的 Mac 验收清单和 28 个真机实测单（改的是别的会话的工作记录，机器摘要有丢信息的风险，需逐个确认）；F39.6（真机验证未做完，不是单纯过期）；`todos-lifecycle.md`、`screenshot-v5-plan.md`（要先复核是否仍作规格）；`macos-port-plan.md` 75 个未勾项复核；`releases:import` 与「尚未代码签名」两处需先核对；docs/README.md 索引改脚本生成；md 加 `status` / `last_reviewed` front matter；大视频迁 Release asset。
+
 ## 一、Languages 里 HTML 27.3% 的来源
 
 - 元凶是 `tests/regression/snapshots/` 的 130 个 DOM 快照 `.html`，共 10.6MB，最大 756KB。107 个回归页外壳加起来只有 92KB。
