@@ -9,6 +9,7 @@ import "./SettingsSecretRow.css";
 
 export function SettingsSecretRow({
   title,
+  hint,
   description,
   value,
   placeholder,
@@ -29,6 +30,7 @@ export function SettingsSecretRow({
   onTest,
 }: {
   title: ReactNode;
+  hint?: ReactNode;
   description?: ReactNode;
   value: string;
   placeholder?: string;
@@ -55,6 +57,7 @@ export function SettingsSecretRow({
     <SettingsRow
       indent={indent}
       title={title}
+      hint={hint}
       description={description ?? (hasSecret ? common.saved : undefined)}
       searchable={searchable}
       since={since}

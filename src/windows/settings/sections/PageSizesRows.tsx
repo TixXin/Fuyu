@@ -27,7 +27,7 @@ export function PageSizesRows({ pageSizes, onChange }: PageSizesRowsProps) {
     <>
       <SettingsRow
         title={text.pageSizes}
-        description={text.pageSizesHint}
+        hint={text.pageSizesHint}
         control={(
           <SettingsLinkButton disabled={entries.length === 0} onClick={() => onChange({})}>
             {text.pageSizesReset}

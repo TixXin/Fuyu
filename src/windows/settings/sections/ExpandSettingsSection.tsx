@@ -78,7 +78,6 @@ export function ExpandSettingsSection({
           <SettingsToggleRow
             indent
             title={expand.clickCollapseOnLeave}
-            description={expand.clickCollapseOnLeaveHint}
             checked={settings.clickCollapseOnLeave}
             onChange={(clickCollapseOnLeave) => update({ clickCollapseOnLeave })}
           />
@@ -99,7 +98,7 @@ export function ExpandSettingsSection({
         )}
         <SettingsToggleRow
           title={expand.hoverSwitchPage}
-          description={expand.hoverSwitchPageHint}
+          hint={expand.hoverSwitchPageHint}
           checked={settings.hoverSwitchPage}
           onChange={(hoverSwitchPage) => update({ hoverSwitchPage })}
         />
@@ -119,13 +118,12 @@ export function ExpandSettingsSection({
         )}
         <SettingsToggleRow
           title={expand.wheelSwitchPage}
-          description={expand.wheelSwitchPageHint}
+          hint={expand.wheelSwitchPageHint}
           checked={settings.wheelSwitchPage}
           onChange={(wheelSwitchPage) => update({ wheelSwitchPage })}
         />
         <SettingsToggleRow
           title={expand.rememberLastPage}
-          description={expand.rememberLastPageHint}
           checked={settings.rememberLastPage}
           onChange={(rememberLastPage) => update({ rememberLastPage })}
         />
@@ -133,7 +131,7 @@ export function ExpandSettingsSection({
           <SettingsRow
             searchable={false}
             title={expand.pageKeys}
-            description={expand.pageKeysHint}
+            hint={expand.pageKeysHint}
             control={<SettingsLinkButton onClick={onOpenPageKeys}>{expand.pageKeysOpen}</SettingsLinkButton>}
           />
         )}
@@ -153,7 +151,7 @@ export function ExpandSettingsSection({
         {isMacOS && (
           <SettingsToggleRow
             title={expand.hoverHaptic}
-            description={expand.hoverHapticHint}
+            hint={expand.hoverHapticHint}
             checked={settings.hoverHaptic}
             onChange={(hoverHaptic) => {
               update({ hoverHaptic });
@@ -165,7 +163,6 @@ export function ExpandSettingsSection({
           <SettingsRow
             indent
             title={expand.hoverHapticStrength}
-            description={expand.hoverHapticStrengthHint}
             control={
               <SettingsChoice<HoverHapticStrength>
                 value={settings.hoverHapticStrength}
@@ -186,7 +183,7 @@ export function ExpandSettingsSection({
         <WidgetEntranceRow value={settings.widgetEntrance} onChange={(widgetEntrance) => update({ widgetEntrance })} />
         <SettingsToggleRow
           title={expand.widgetData}
-          description={expand.widgetDataHint}
+          hint={expand.widgetDataHint}
           checked={settings.widgetDataMotion}
           onChange={(widgetDataMotion) => update({ widgetDataMotion })}
         />

@@ -124,7 +124,7 @@ export function AiPurposeOverridesGroup({
     <SettingsGroup title={text.overridesTitle} footer={<SettingsFootnote text={text.overridesFooter} />}>
       <SettingsRow
         title={text.overrideTranslate}
-        description={text.overrideTranslateHint}
+        hint={text.overrideTranslateHint}
         control={
           <SettingsSelect
             value={translateOverride?.provider ?? FOLLOW_DEFAULT}
@@ -148,7 +148,7 @@ export function AiPurposeOverridesGroup({
       )}
       <SettingsRow
         title={text.overrideAsk}
-        description={text.overrideAskHint}
+        hint={text.overrideAskHint}
         control={
           <SettingsSelect
             value={askOverride?.provider ?? FOLLOW_DEFAULT}
@@ -172,7 +172,8 @@ export function AiPurposeOverridesGroup({
       )}
       <SettingsRow
         title={text.overrideVision}
-        description={visionCandidates.length > 0 ? text.overrideVisionHint : text.overrideVisionEmpty}
+        hint={text.overrideVisionHint}
+        description={visionCandidates.length === 0 ? text.overrideVisionEmpty : undefined}
         control={
           <SettingsSelect
             value={visionValue}

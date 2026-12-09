@@ -22,7 +22,7 @@ export function AiProviderTogglesRow({
   const enabledCount = availableProviders.filter((id) => isProviderEnabled(settings, id)).length;
 
   return (
-    <SettingsRow since="off" title={text.title} description={text.hint}>
+    <SettingsRow since="off" title={text.title} hint={text.hint}>
       <div className="ai-provider-toggles" role="group" aria-label={text.title}>
         {options.map((option) => {
           const enabled = isProviderEnabled(settings, option.value);

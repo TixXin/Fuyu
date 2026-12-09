@@ -37,9 +37,7 @@ export function GraphicsCompatibilitySection() {
   if (!state?.supported) return null;
 
   const warpEnabled = state.configuredMode === "warp";
-  const description = state.autoEnabled && warpEnabled
-    ? text.autoNotice(state.autoReason)
-    : text.compatHint;
+  const autoNotice = state.autoEnabled && warpEnabled ? text.autoNotice(state.autoReason) : undefined;
 
   const toggleWarp = (enabled: boolean) => {
     setBusy(true);
@@ -84,14 +82,15 @@ export function GraphicsCompatibilitySection() {
     >
       <SettingsToggleRow
         title={text.compatTitle}
-        description={description}
+        hint={text.compatHint}
+        description={autoNotice}
         checked={warpEnabled}
         disabled={busy}
         onChange={toggleWarp}
       />
       <SettingsRow
         title={text.clearCacheTitle}
-        description={text.clearCacheHint}
+        hint={text.clearCacheHint}
         control={
           <SettingsLinkButton disabled={busy} onClick={clearCache}>
             <Trash2 size={13} strokeWidth={2.2} aria-hidden="true" />

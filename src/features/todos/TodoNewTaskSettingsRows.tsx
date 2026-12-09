@@ -25,7 +25,7 @@ export function TodoNewTaskSettingsRows({ projects }: { projects: readonly TodoP
     <>
       <SettingsRow
         title={text.defaultProject}
-        description={text.defaultProjectHint}
+        hint={text.defaultProjectHint}
         control={
           <SettingsSelect
             value={chosenProject}
@@ -37,7 +37,7 @@ export function TodoNewTaskSettingsRows({ projects }: { projects: readonly TodoP
       />
       <SettingsRow
         title={text.defaultPriority}
-        description={text.defaultPriorityHint}
+        hint={text.defaultPriorityHint}
         control={
           <SettingsChoice
             value={prefs.defaultPriority}

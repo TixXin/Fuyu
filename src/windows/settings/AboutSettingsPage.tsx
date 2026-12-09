@@ -30,7 +30,7 @@ function HelpSection({ onOpenPage }: { onOpenPage: (page: SettingsCategory) => v
     <SettingsGroup title={text.helpTitle}>
       <SettingsRow
         title={text.guide}
-        description={text.guideHint}
+        hint={text.guideHint}
         control={
           <>
             <SettingsLinkButton onClick={openOnboardingWindow}>{text.guideAction}</SettingsLinkButton>

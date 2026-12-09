@@ -181,10 +181,13 @@ test("rust-macos runs on PRs only for macOS paths, build manifests, crates, or m
   assert.equal(isRegressionInput("src/AGENTS.md"), false);
 });
 
-test("push events, CI workflow edits, empty lists, and API truncation caps fall back to full CI including rust-macos", () => {
+test("push events scope changed files while schedule, workflow_dispatch, CI edits, empty lists, and API caps fall back to full CI", () => {
   const full = fullCiScope();
-  assert.deepEqual(classifyCiScope(["README.md"], { event: "push" }), full);
-  assert.deepEqual(classifyCiScope(["src-tauri/src/win32/video_trim.rs"], { event: "push" }), full);
+  const plainRs = () => "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
+  assert.deepEqual(classifyCiScope(["README.md"], { event: "push" }), DOCS_ONLY);
+  assert.deepEqual(classifyCiScope(["src-tauri/src/win32/video_trim.rs"], { event: "push", readFile: plainRs }), RUST_WIN_ONLY);
+  assert.deepEqual(classifyCiScope([], { event: "push" }), full);
+  assert.deepEqual(classifyCiScope(["docs/tasks/F/F78.md"], { event: "schedule" }), full);
   assert.deepEqual(classifyCiScope(["docs/tasks/F/F78.md"], { event: "workflow_dispatch" }), full);
   assert.deepEqual(classifyCiScope([], { event: "pull_request" }), full);
   assert.deepEqual(classifyCiScope(null, { event: "pull_request" }), full);
@@ -194,6 +197,7 @@ test("push events, CI workflow edits, empty lists, and API truncation caps fall 
   const manyDocs = Array.from({ length: 300 }, (_, i) => `docs/file-${i}.md`);
   assert.deepEqual(classifyCiScope(manyDocs, { event: "pull_request" }), DOCS_ONLY);
   assert.deepEqual(classifyCiScope(manyDocs, { event: "merge_group" }), full);
+  assert.deepEqual(classifyCiScope(manyDocs, { event: "push" }), full);
   assert.deepEqual(classifyCiScope(["docs/tasks/F/F78.md"], { event: "merge_group" }), DOCS_ONLY);
 
   const hugePr = Array.from({ length: 3000 }, (_, i) => `docs/file-${i}.md`);
@@ -228,7 +232,13 @@ test("scope CLI reads changed .rs files from --root and writes GitHub Actions ke
       encoding: "utf8",
     });
     assert.equal(pushRun.status, 0, pushRun.stderr);
-    assert.equal(pushRun.stdout.trim(), formatGithubOutputs(fullCiScope()));
+    assert.equal(pushRun.stdout.trim(), formatGithubOutputs(RUST_WIN_ONLY));
+
+    const schedRun = spawnSync(process.execPath, [SCOPE_SCRIPT, "--event", "schedule", "--root", tmp, "--files", plainList], {
+      encoding: "utf8",
+    });
+    assert.equal(schedRun.status, 0, schedRun.stderr);
+    assert.equal(schedRun.stdout.trim(), formatGithubOutputs(fullCiScope()));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -255,6 +265,10 @@ test("ci.yml wires all five scope outputs and check gate bash script matches eve
   assert.match(yml, /regression:\s*\$\{\{\s*steps\.scope\.outputs\.regression\s*\}\}/);
   assert.match(yml, /rust:\s*\$\{\{\s*steps\.scope\.outputs\.rust\s*\}\}/);
   assert.match(yml, /rust_macos:\s*\$\{\{\s*steps\.scope\.outputs\.rust_macos\s*\}\}/);
+  assert.match(yml, /branches:\s*\['try\/\*\*'\]/);
+  assert.match(yml, /compare\/main\.\.\.\$GITHUB_SHA/);
+  assert.match(yml, /schedule:/);
+  assert.match(yml, /workflow_dispatch:/);
   assert.match(yml, /node scripts\/ci\/scope\.mjs --event "\$EVENT" --files "\$changed"/);
   assert.match(yml, /node scripts\/check-doc-links\.mjs/);
   assert.match(yml, /\n  frontend:\n    needs: scope\n    if: needs\.scope\.outputs\.frontend == 'true'/);

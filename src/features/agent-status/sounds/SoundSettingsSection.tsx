@@ -42,7 +42,7 @@ export function SoundSettingsSection({ onShowPage }: { onShowPage?: (page: "agen
       <SettingsGroup title={text.title}>
         <SettingsToggleRow
           title={text.enabled}
-          description={text.enabledHint}
+          hint={text.enabledHint}
           checked={settings.enabled}
           onChange={(enabled) => update({ enabled })}
         />
@@ -89,13 +89,13 @@ export function SoundSettingsSection({ onShowPage }: { onShowPage?: (page: "agen
         <SettingsGroup title={text.quietTitle} footer={<SettingsFootnote text={text.quietFooter} />}>
           <SettingsToggleRow
             title={text.quietWhenInFront}
-            description={text.quietWhenInFrontHint}
+            hint={text.quietWhenInFrontHint}
             checked={settings.quietWhenInFront}
             onChange={(quietWhenInFront) => update({ quietWhenInFront })}
           />
           <SettingsToggleRow
             title={text.quietHours}
-            description={text.quietHoursHint}
+            hint={text.quietHoursHint}
             checked={settings.quietHours.enabled}
             onChange={(enabled) => update({ quietHours: { ...settings.quietHours, enabled } })}
           />

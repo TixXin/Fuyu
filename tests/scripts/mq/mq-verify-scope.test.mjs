@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { verifyRequest } from "../../../scripts/mq/verify.mjs";
 import { verifyBusyNote } from "../../../scripts/mq/verifyLock.mjs";
-import { planIncrementalSteps } from "../../../scripts/mq/verifyScope.mjs";
+import { planIncrementalSteps, suggestBisect } from "../../../scripts/mq/verifyScope.mjs";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -83,4 +83,13 @@ test("verifyRequest supports --full and verifyBusyNote announces piggybacking on
   assert.equal("full" in verifyRequest([]), false);
   const note = verifyBusyNote({ pid: 99, sha: B, since: 0 }, { file: "/tmp/lock", elapsed: () => "10秒", at: 10_000, piggyback: true });
   assert.match(note, /搭车等它结束并直接复用结果/);
+});
+
+test("suggestBisect returns midpoint for multi-commit batches and null for single commits", () => {
+  assert.equal(suggestBisect([]), null);
+  assert.equal(suggestBisect([A]), null);
+  assert.deepEqual(suggestBisect([A, B]), { count: 2, first: A, last: B, midpoint: A });
+  const D = "d".repeat(40);
+  const E = "e".repeat(40);
+  assert.deepEqual(suggestBisect([A, B, C, D, E]), { count: 5, first: A, last: E, midpoint: C });
 });

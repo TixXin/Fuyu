@@ -9,6 +9,7 @@ import { SettingsRow } from "./SettingsRow";
 
 export function SettingsFolderRow({
   title,
+  hint,
   description,
   value,
   placeholder,
@@ -30,6 +31,7 @@ export function SettingsFolderRow({
   inputRef,
 }: {
   title: ReactNode;
+  hint?: ReactNode;
   description?: ReactNode;
   value: string;
   placeholder?: string;
@@ -66,6 +68,7 @@ export function SettingsFolderRow({
   return (
     <SettingsRow
       title={title}
+      hint={hint}
       description={description}
       searchable={searchable}
       since={since}

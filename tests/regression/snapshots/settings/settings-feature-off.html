@@ -265,6 +265,14 @@
                     </button>
                   </li>
                   <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="pluginDiagnostics" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-activity" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        插件监控
+                      </span>
+                    </button>
+                  </li>
+                  <li>
                     <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="actions" type="button">
                       <svg aria-hidden="true" class="lucide lucide-workflow" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
                       <span>
@@ -364,14 +372,18 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row">
+                <div class="settings-row" data-search-hint="在待办列表和收起的小岛上显示已开始时长，例如 18m。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
-                      <label class="settings-row__title" for="_id1_">
-                        显示进行中已用时长
-                      </label>
-                      <span class="settings-row__description">
-                        在待办列表和收起的小岛上显示已开始时长，例如 18m。
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id1_">
+                          显示进行中已用时长
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
                       </span>
                     </div>
                     <div class="settings-row__control">
@@ -382,14 +394,18 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row">
+                <div class="settings-row" data-search-hint="顺延超过 1 天的待办在行尾标出来，例如「已顺延 3 天」。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
-                      <label class="settings-row__title" for="_id2_">
-                        显示已顺延天数
-                      </label>
-                      <span class="settings-row__description">
-                        顺延超过 1 天的待办在行尾标出来，例如「已顺延 3 天」。
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id2_">
+                          显示已顺延天数
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
                       </span>
                     </div>
                     <div class="settings-row__control">
@@ -481,14 +497,18 @@
                 </h2>
               </div>
               <div class="settings-group__card">
-                <div class="settings-row">
+                <div class="settings-row" data-search-hint="回车添加时自动识别并剥离 #项目、!1–!3（或 p1–p3）优先级与 @明天 / @下周一 / @MM-DD 日期。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
-                      <label class="settings-row__title" for="_id7_">
-                        行内快捷语法识别
-                      </label>
-                      <span class="settings-row__description">
-                        回车添加时自动识别并剥离 #项目、!1–!3（或 p1–p3）优先级与 @明天 / @下周一 / @MM-DD 日期。
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id7_">
+                          行内快捷语法识别
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
                       </span>
                     </div>
                     <div class="settings-row__control">
@@ -518,14 +538,18 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row">
+                <div class="settings-row" data-search-hint="在「全部」下新建的待办进这个项目。筛选了某个项目时进那个项目，开头写 #名字 的以写的为准。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
-                      <span class="settings-row__title">
-                        新待办默认进哪个项目
-                      </span>
-                      <span class="settings-row__description">
-                        在「全部」下新建的待办进这个项目。筛选了某个项目时进那个项目，开头写 #名字 的以写的为准。
+                      <span class="settings-row__heading">
+                        <span class="settings-row__title">
+                          新待办默认进哪个项目
+                        </span>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
                       </span>
                     </div>
                     <div class="settings-row__control">
@@ -542,14 +566,18 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row">
+                <div class="settings-row" data-search-hint="行内写了 !1–!3 的以写的为准。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
-                      <span class="settings-row__title">
-                        新待办默认优先级
-                      </span>
-                      <span class="settings-row__description">
-                        行内写了 !1–!3 的以写的为准。
+                      <span class="settings-row__heading">
+                        <span class="settings-row__title">
+                          新待办默认优先级
+                        </span>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
                       </span>
                     </div>
                     <div class="settings-row__control">
@@ -579,14 +607,18 @@
                 </h2>
               </div>
               <div class="settings-group__card">
-                <div class="settings-row">
+                <div class="settings-row" data-search-hint="点击待办的「开始」时自动拉起倒计时，到点后自动累加到该待办的专注时长。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
-                      <label class="settings-row__title" for="_id9_">
-                        开始任务时启动专注倒计时
-                      </label>
-                      <span class="settings-row__description">
-                        点击待办的「开始」时自动拉起倒计时，到点后自动累加到该待办的专注时长。
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id9_">
+                          开始任务时启动专注倒计时
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
                       </span>
                     </div>
                     <div class="settings-row__control">
@@ -597,14 +629,18 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row">
+                <div class="settings-row" data-search-hint="当至少有一项子步骤且最后一项被勾选完成时，自动将主待办标记为已完成。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
-                      <label class="settings-row__title" for="_id10_">
-                        子任务全部勾选后自动完成主待办
-                      </label>
-                      <span class="settings-row__description">
-                        当至少有一项子步骤且最后一项被勾选完成时，自动将主待办标记为已完成。
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id10_">
+                          子任务全部勾选后自动完成主待办
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
                       </span>
                     </div>
                     <div class="settings-row__control">

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths-ignore:
       - docs/assets/readme/contributors.svg
+      - docs/assets/readme/plugin-coauthors.json
   schedule:
     - cron: '17 4 * * *'
   workflow_dispatch:
@@ -34,14 +35,15 @@ jobs:
       - name: Rebuild contributors.svg
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/readme/contributors.mjs
+        run: node scripts/readme/contributors.mjs --commit-msg-out "$RUNNER_TEMP/commit-msg.txt"
 
       - name: Open or update auto-merge PR when changed
         env:
           GH_TOKEN: ${{ secrets.PR_UPDATER_TOKEN }}
         run: |
-          if git diff --quiet -- docs/assets/readme/contributors.svg; then
-            echo "contributors.svg is already up to date."
+          TRACKED_FILES=(docs/assets/readme/contributors.svg docs/assets/readme/plugin-coauthors.json)
+          if git diff --quiet -- "${TRACKED_FILES[@]}"; then
+            echo "contributors.svg and plugin-coauthors.json are already up to date."
             exit 0
           fi
 
@@ -54,10 +56,10 @@ jobs:
 
           BRANCH="automation/readme-contributors"
           if git fetch -q origin "$BRANCH" 2>/dev/null; then
-            if git diff --quiet "origin/$BRANCH" -- docs/assets/readme/contributors.svg 2>/dev/null; then
+            if git diff --quiet "origin/$BRANCH" -- "${TRACKED_FILES[@]}" 2>/dev/null; then
               OPEN_PR=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number')
               if [ -n "$OPEN_PR" ]; then
-                echo "Open PR #$OPEN_PR already has the latest contributors.svg."
+                echo "Open PR #$OPEN_PR already has the latest contributor assets."
                 exit 0
               fi
             fi
@@ -65,7 +67,8 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "docs(readme): refresh contributor avatars" -- docs/assets/readme/contributors.svg
+          git add -- "${TRACKED_FILES[@]}"
+          git commit -F "$RUNNER_TEMP/commit-msg.txt" -- "${TRACKED_FILES[@]}"
           git push --force origin "HEAD:refs/heads/$BRANCH"
 
           PR=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number')
@@ -73,9 +76,10 @@ jobs:
             cat <<'EOF' > "$RUNNER_TEMP/pr-body.md"
           ## 改了什么
           - 自动同步 `TixXin/fuyu` 与 `TixXin/fuyu-plugins` 的最新贡献者头像至 `docs/assets/readme/contributors.svg`。
+          - 首次同步纯插件仓库贡献者时，在提交说明附带一次性 `Co-authored-by` 并记录到 `docs/assets/readme/plugin-coauthors.json`。
 
           ## 为什么
-          主分支合入新贡献者、插件市场上架新贡献者或贡献者更新头像后，自动刷新 README 展示。
+          主分支合入新贡献者、插件市场上架新贡献者或贡献者更新头像后，自动刷新 README 展示，并将新插件作者同步至主仓库首页右侧栏 Contributors。
 
           ## 验证
           - `node --test tests/scripts/release/readme-contributors.test.mjs` 通过

@@ -1,10 +1,12 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const CONTRIBUTORS_SVG_PATH = path.join(here, "..", "..", "docs", "assets", "readme", "contributors.svg");
+export const PLUGIN_COAUTHORS_PATH = path.join(here, "..", "..", "docs", "assets", "readme", "plugin-coauthors.json");
 export const CONTRIBUTOR_REPOS = ["TixXin/fuyu", "TixXin/fuyu-plugins"];
+const DEFAULT_COMMIT_SUBJECT = "docs(readme): refresh contributor avatars";
 
 const CELL = 64;
 const GAP = 4;
@@ -22,10 +24,92 @@ function escapeXml(value) {
     .replace(/'/g, "&apos;");
 }
 
+function contributorKey(item) {
+  if (typeof item?.id === "number" && Number.isFinite(item.id) && item.id > 0) {
+    return `id:${item.id}`;
+  }
+  return `login:${String(item?.login ?? "").trim().toLowerCase()}`;
+}
+
+function compareCoauthors(a, b) {
+  const aId = typeof a.id === "number" && Number.isFinite(a.id) ? a.id : Number.MAX_SAFE_INTEGER;
+  const bId = typeof b.id === "number" && Number.isFinite(b.id) ? b.id : Number.MAX_SAFE_INTEGER;
+  if (aId !== bId) return aId - bId;
+  return a.login.toLowerCase().localeCompare(b.login.toLowerCase());
+}
+
 export function isHumanContributor(item) {
   if (!item || typeof item.login !== "string" || !item.login.trim()) return false;
   if (item.type && item.type !== "User") return false;
   return !item.login.endsWith("[bot]");
+}
+
+export function selectNewPluginCoauthors(mainRepoContributors, extraRepoLists, existingCoauthors = []) {
+  const mainKeys = new Set();
+  for (const item of Array.isArray(mainRepoContributors) ? mainRepoContributors : []) {
+    if (!isHumanContributor(item)) continue;
+    mainKeys.add(contributorKey(item));
+  }
+
+  const nextByKey = new Map();
+  for (const entry of Array.isArray(existingCoauthors) ? existingCoauthors : []) {
+    if (!entry || typeof entry.login !== "string" || !entry.login.trim()) continue;
+    if (typeof entry.id !== "number" || !Number.isFinite(entry.id) || entry.id <= 0) continue;
+    const normalized = { id: entry.id, login: entry.login.trim() };
+    const key = contributorKey(normalized);
+    if (!nextByKey.has(key)) {
+      nextByKey.set(key, normalized);
+    }
+  }
+
+  const newlyCredited = [];
+  for (const list of Array.isArray(extraRepoLists) ? extraRepoLists : []) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (!isHumanContributor(item)) continue;
+      if (typeof item.id !== "number" || !Number.isFinite(item.id) || item.id <= 0) continue;
+      const login = item.login.trim();
+      const key = contributorKey(item);
+      if (mainKeys.has(key) || nextByKey.has(key)) continue;
+      const entry = { id: item.id, login };
+      nextByKey.set(key, entry);
+      newlyCredited.push(entry);
+    }
+  }
+
+  newlyCredited.sort(compareCoauthors);
+  const nextCoauthors = [...nextByKey.values()].sort(compareCoauthors);
+  return { newlyCredited, nextCoauthors };
+}
+
+export function formatCoAuthorTrailers(coauthors) {
+  const trailers = [];
+  for (const entry of Array.isArray(coauthors) ? coauthors : []) {
+    if (!entry || typeof entry.id !== "number" || !Number.isFinite(entry.id) || entry.id <= 0) continue;
+    const login = typeof entry.login === "string" ? entry.login.trim() : "";
+    if (!login || /[\r\n<>]/.test(login)) continue;
+    trailers.push(`Co-authored-by: ${login} <${entry.id}+${login}@users.noreply.github.com>`);
+  }
+  return trailers;
+}
+
+export function buildCommitMessage(subject, coauthors = []) {
+  const trailers = formatCoAuthorTrailers(coauthors);
+  if (trailers.length === 0) return `${subject}\n`;
+  return `${subject}\n\n${trailers.join("\n")}\n`;
+}
+
+export function readPluginCoauthors(filePath = PLUGIN_COAUTHORS_PATH) {
+  if (!existsSync(filePath)) return [];
+  const parsed = JSON.parse(readFileSync(filePath, "utf8"));
+  if (!Array.isArray(parsed)) {
+    throw new Error(`Expected JSON array in ${filePath}`);
+  }
+  return parsed;
+}
+
+export function serializePluginCoauthors(entries) {
+  return `${JSON.stringify(entries, null, 2)}\n`;
 }
 
 export function mergeContributors(repoLists) {
@@ -156,12 +240,18 @@ export async function buildContributorsSvg({
   repos = CONTRIBUTOR_REPOS,
   token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "",
   fetchImpl = fetch,
+  existingCoauthors = [],
 } = {}) {
   const repoLists = [];
   for (const repo of repos) {
     repoLists.push(await fetchRepoContributors(repo, { token, fetchImpl }));
   }
   const merged = mergeContributors(repoLists);
+  const { newlyCredited, nextCoauthors } = selectNewPluginCoauthors(
+    repoLists[0] ?? [],
+    repoLists.slice(1),
+    existingCoauthors,
+  );
   const withAvatars = [];
   for (const contributor of merged) {
     withAvatars.push(await fetchAvatar(contributor, { fetchImpl }));
@@ -169,18 +259,55 @@ export async function buildContributorsSvg({
   return {
     contributors: merged,
     svg: renderContributorsSvg(withAvatars),
+    newlyCredited,
+    nextCoauthors,
   };
 }
 
+function parseCliArgs(argv) {
+  let commitMsgOut = "";
+  let commitSubject = DEFAULT_COMMIT_SUBJECT;
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === "--commit-msg-out" && argv[i + 1]) {
+      commitMsgOut = argv[i + 1];
+      i += 1;
+    } else if (argv[i] === "--commit-subject" && argv[i + 1]) {
+      commitSubject = argv[i + 1];
+      i += 1;
+    }
+  }
+  return { commitMsgOut, commitSubject };
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { contributors, svg } = await buildContributorsSvg();
-  const previous = existsSync(CONTRIBUTORS_SVG_PATH)
+  const { commitMsgOut, commitSubject } = parseCliArgs(process.argv.slice(2));
+  const existingCoauthors = readPluginCoauthors(PLUGIN_COAUTHORS_PATH);
+  const { contributors, svg, newlyCredited, nextCoauthors } = await buildContributorsSvg({
+    existingCoauthors,
+  });
+  const previousSvg = existsSync(CONTRIBUTORS_SVG_PATH)
     ? readFileSync(CONTRIBUTORS_SVG_PATH, "utf8").replace(/\r\n/g, "\n")
     : "";
-  if (previous === svg) {
+  if (previousSvg === svg) {
     console.log(`[readme:contributors] unchanged (${contributors.length} contributors: ${contributors.map((c) => c.login).join(", ")})`);
   } else {
     writeFileSync(CONTRIBUTORS_SVG_PATH, svg);
     console.log(`[readme:contributors] updated (${contributors.length} contributors: ${contributors.map((c) => c.login).join(", ")})`);
+  }
+  if (commitMsgOut) {
+    const nextJson = serializePluginCoauthors(nextCoauthors);
+    const previousJson = existsSync(PLUGIN_COAUTHORS_PATH)
+      ? readFileSync(PLUGIN_COAUTHORS_PATH, "utf8").replace(/\r\n/g, "\n")
+      : "";
+    if (previousJson !== nextJson) {
+      writeFileSync(PLUGIN_COAUTHORS_PATH, nextJson);
+    }
+    mkdirSync(path.dirname(path.resolve(commitMsgOut)), { recursive: true });
+    writeFileSync(commitMsgOut, buildCommitMessage(commitSubject, newlyCredited));
+    if (newlyCredited.length > 0) {
+      console.log(`[readme:contributors] new plugin co-authors: ${newlyCredited.map((c) => c.login).join(", ")}`);
+    }
+  } else if (newlyCredited.length > 0) {
+    console.log(`[readme:contributors] pending plugin co-authors (pass --commit-msg-out to record): ${newlyCredited.map((c) => c.login).join(", ")}`);
   }
 }

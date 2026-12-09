@@ -59,7 +59,7 @@ export function TodoRolloverSettingsSection({ settings, onSettingsChange }: {
     <SettingsGroup title={text.rolloverGroup}>
       <SettingsRow
         title={text.dayStartHour}
-        description={text.dayStartHourHint}
+        hint={text.dayStartHourHint}
         control={
           <SettingsSelect
             value={`${prefs.dayStartHour}` as DayStartOptionValue}
@@ -76,7 +76,7 @@ export function TodoRolloverSettingsSection({ settings, onSettingsChange }: {
       />
       <SettingsToggleRow
         title={text.recurrenceHolidayAware}
-        description={text.recurrenceHolidayAwareHint}
+        hint={text.recurrenceHolidayAwareHint}
         checked={prefs.recurrenceHolidayAware}
         onChange={(recurrenceHolidayAware) => setPrefs((current) => ({ ...current, recurrenceHolidayAware }))}
       />
@@ -97,7 +97,7 @@ export function TodoRolloverSettingsSection({ settings, onSettingsChange }: {
     <SettingsGroup title={text.archiveGroup}>
       <SettingsRow
         title={text.archiveRetention}
-        description={text.archiveRetentionHint}
+        hint={text.archiveRetentionHint}
         control={
           <SettingsSelect
             value={`${prefs.archiveRetentionDays}` as RetentionOptionValue}
@@ -109,7 +109,7 @@ export function TodoRolloverSettingsSection({ settings, onSettingsChange }: {
       />
       <SettingsToggleRow
         title={text.showWeekSummary}
-        description={text.showWeekSummaryHint}
+        hint={text.showWeekSummaryHint}
         checked={prefs.showWeekSummary}
         onChange={(showWeekSummary) => setPrefs((current) => ({ ...current, showWeekSummary }))}
       />

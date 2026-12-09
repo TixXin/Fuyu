@@ -131,25 +131,25 @@ export function PageShortcutSection({
       ))}
       <SettingsToggleRow
         title={t.settings.pageShortcuts.hoverKeyboard}
-        description={t.settings.pageShortcuts.hoverKeyboardHint}
+        hint={t.settings.pageShortcuts.hoverKeyboardHint}
         checked={settings.hoverTakesKeyboard}
         onChange={(hoverTakesKeyboard) => onSettingsChange({ ...settings, hoverTakesKeyboard })}
       />
       <SettingsToggleRow
         title={t.settings.pageShortcuts.arrows}
-        description={t.settings.pageShortcuts.arrowsHint}
+        hint={t.settings.pageShortcuts.arrowsHint}
         checked={settings.pageArrows}
         onChange={(pageArrows) => onSettingsChange({ ...settings, pageArrows })}
       />
       <SettingsToggleRow
         title={t.settings.pageShortcuts.arrowKeys}
-        description={t.settings.pageShortcuts.arrowKeysHint}
+        hint={t.settings.pageShortcuts.arrowKeysHint}
         checked={settings.pageArrowKeys}
         onChange={(pageArrowKeys) => onSettingsChange({ ...settings, pageArrowKeys })}
       />
       <SettingsToggleRow
         title={t.settings.pageShortcuts.swipe}
-        description={t.settings.pageShortcuts.swipeHint}
+        hint={t.settings.pageShortcuts.swipeHint}
         checked={settings.pageSwipe}
         onChange={(pageSwipe) => onSettingsChange({ ...settings, pageSwipe })}
       />

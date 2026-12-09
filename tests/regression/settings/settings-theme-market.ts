@@ -8,7 +8,7 @@ export async function checkThemeMarket(check: (condition: unknown, message: stri
   check(titles.slice(0, 3).join("|") === "主题|样式预设|主题市场", "The theme page starts with the themes, the style presets and the theme market");
   const moreRow = [...document.querySelectorAll<HTMLElement>(".theme-market .settings-row")].find((row) => row.querySelector(".settings-row__title")?.textContent === "更多主题");
   check(moreRow && !document.querySelector(".theme-market__item"), "The market is one More themes row and loads nothing until asked");
-  await act(async () => { moreRow!.querySelector<HTMLButtonElement>("button")!.click(); });
+  await act(async () => { moreRow!.querySelector<HTMLButtonElement>(".settings-row__control button")!.click(); });
   await settle();
   const card = (id: string) => document.querySelector<HTMLElement>(`.theme-market__item[data-theme-id="${id}"]`)!;
   const cardButton = (id: string, label: string) => [...card(id).querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === label);

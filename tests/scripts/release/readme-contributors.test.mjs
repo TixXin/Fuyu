@@ -3,8 +3,13 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import {
   CONTRIBUTORS_SVG_PATH,
+  PLUGIN_COAUTHORS_PATH,
+  buildCommitMessage,
+  formatCoAuthorTrailers,
   mergeContributors,
+  readPluginCoauthors,
   renderContributorsSvg,
+  selectNewPluginCoauthors,
 } from "../../../scripts/readme/contributors.mjs";
 
 test("mergeContributors deduplicates across repos, filters bots, and orders by summed contributions", () => {
@@ -56,5 +61,79 @@ test("committed contributors.svg is self-contained with inline avatars and no ex
   assert.equal(new Set(titles).size, titles.length, "duplicate contributor titles in contributors.svg");
   for (const expected of ["TixXin", "ShengLin1001", "feiyu-labs", "pdone"]) {
     assert.ok(titles.includes(expected), `expected ${expected} in contributors.svg`);
+  }
+});
+
+test("selectNewPluginCoauthors picks only uncredited human plugin-only contributors", () => {
+  const mainRepo = [
+    { id: 1, login: "TixXin", type: "User", contributions: 100 },
+    { id: 2, login: "ShengLin1001", type: "User", contributions: 20 },
+  ];
+  const pluginRepo = [
+    { id: 1, login: "TixXin", type: "User", contributions: 50 },
+    { id: 99, login: "github-actions[bot]", type: "Bot", contributions: 80 },
+    { id: 40, login: "pdone-renamed", type: "User", contributions: 1 },
+    { id: 30, login: "abramovathekla621", type: "User", contributions: 3 },
+    { id: null, login: "anonymous", type: "User", contributions: 1 },
+    { id: 20, login: "new-author", type: "User", contributions: 2 },
+  ];
+  const existing = [{ id: 40, login: "pdone" }];
+
+  const { newlyCredited, nextCoauthors } = selectNewPluginCoauthors(mainRepo, [pluginRepo], existing);
+  assert.deepEqual(newlyCredited, [
+    { id: 20, login: "new-author" },
+    { id: 30, login: "abramovathekla621" },
+  ]);
+  assert.deepEqual(nextCoauthors, [
+    { id: 20, login: "new-author" },
+    { id: 30, login: "abramovathekla621" },
+    { id: 40, login: "pdone" },
+  ]);
+
+  const secondPass = selectNewPluginCoauthors(mainRepo, [pluginRepo], nextCoauthors);
+  assert.deepEqual(secondPass.newlyCredited, []);
+  assert.deepEqual(secondPass.nextCoauthors, nextCoauthors);
+});
+
+test("formatCoAuthorTrailers and buildCommitMessage emit GitHub noreply trailers only when needed", () => {
+  assert.equal(buildCommitMessage("docs(readme): refresh contributor avatars", []), "docs(readme): refresh contributor avatars\n");
+  assert.deepEqual(
+    formatCoAuthorTrailers([
+      { id: 123, login: "alice" },
+      { id: 0, login: "bad-id" },
+      { id: 456, login: "bad\nlogin" },
+      { id: 789, login: "bob" },
+    ]),
+    [
+      "Co-authored-by: alice <123+alice@users.noreply.github.com>",
+      "Co-authored-by: bob <789+bob@users.noreply.github.com>",
+    ],
+  );
+  assert.equal(
+    buildCommitMessage("docs(readme): refresh contributor avatars", [
+      { id: 123, login: "alice" },
+      { id: 789, login: "bob" },
+    ]),
+    [
+      "docs(readme): refresh contributor avatars",
+      "",
+      "Co-authored-by: alice <123+alice@users.noreply.github.com>",
+      "Co-authored-by: bob <789+bob@users.noreply.github.com>",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("committed plugin-coauthors.json is a valid deduplicated array of GitHub user records", () => {
+  assert.equal(existsSync(PLUGIN_COAUTHORS_PATH), true, "docs/assets/readme/plugin-coauthors.json is missing");
+  const entries = readPluginCoauthors(PLUGIN_COAUTHORS_PATH);
+  const seenIds = new Set();
+  for (const entry of entries) {
+    assert.equal(typeof entry.id, "number");
+    assert.ok(Number.isFinite(entry.id) && entry.id > 0);
+    assert.equal(typeof entry.login, "string");
+    assert.ok(entry.login.trim().length > 0);
+    assert.equal(seenIds.has(entry.id), false, `duplicate co-author id ${entry.id}`);
+    seenIds.add(entry.id);
   }
 });

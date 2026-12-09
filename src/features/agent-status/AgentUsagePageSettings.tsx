@@ -67,7 +67,7 @@ export function AgentUsagePageSettings({ settings, onSettingsChange }: Props) {
       footer={<SettingsFootnote text={text.usagePageHint} />}
     >
       {on && (
-        <SettingsRow title={text.usageShowTitle} description={text.usageShowHint}>
+        <SettingsRow title={text.usageShowTitle} hint={text.usageShowHint}>
           <div className="agent-stage">
             <SettingsChoiceCards<AgentUsageLayout>
               value={settings.agentUsageLayout}

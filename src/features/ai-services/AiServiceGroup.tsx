@@ -129,7 +129,7 @@ export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
         }}
       />
       {provider === "custom" && (
-        <SettingsRow since="off" title={t.translator.baseUrl} description={t.translator.baseUrlHint}>
+        <SettingsRow since="off" title={t.translator.baseUrl} hint={t.translator.baseUrlHint}>
           <SettingsInput type="url" monospace autoComplete="off" aria-label={t.translator.baseUrl} value={settings.customBaseUrl} placeholder="https://example.com/v1" onChange={(event) => { const customBaseUrl = event.currentTarget.value; setSettings((current) => syncActiveCustomProfile({ ...current, customBaseUrl })); }} />
         </SettingsRow>
       )}
@@ -138,7 +138,7 @@ export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
       </SettingsRow>
       <SettingsRow
         title={t.translator.reasoningEffort}
-        description={t.translator.reasoningEffortHint}
+        hint={t.translator.reasoningEffortHint}
         control={
           <SettingsSelect
             value={reasoningEffortOf(settings, provider, settings.models[provider])}
@@ -151,7 +151,7 @@ export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
           />
         }
       />
-      <SettingsToggleRow since="off" title={t.translator.modelImages} description={t.translator.modelImagesHint} checked={canSeeImages(settings, provider, settings.models[provider])} onChange={(images) => setSettings((current) => syncActiveCustomProfile(withImageModel(current, provider, current.models[provider], images)))} />
+      <SettingsToggleRow since="off" title={t.translator.modelImages} hint={t.translator.modelImagesHint} checked={canSeeImages(settings, provider, settings.models[provider])} onChange={(images) => setSettings((current) => syncActiveCustomProfile(withImageModel(current, provider, current.models[provider], images)))} />
       {isBuiltin && (
         <SettingsSecretRow
           since="off"

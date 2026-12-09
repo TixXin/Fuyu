@@ -153,7 +153,7 @@ export function FontSettingsSection({
       />
       <SettingsSliderRow
         title={text.fontSize}
-        description={text.fontSizeHint}
+        hint={text.fontSizeHint}
         value={settings.fontScale}
         min={MIN_FONT_SCALE}
         max={MAX_FONT_SCALE}
@@ -165,7 +165,7 @@ export function FontSettingsSection({
       />
       <SettingsRow
         title={customText.importRow}
-        description={customText.importHint}
+        hint={customText.importHint}
         control={
           <span className="font-settings__actions">
             <SettingsLinkButton disabled={status.kind === "busy"} onClick={() => inputRef.current?.click()}>

@@ -42,7 +42,8 @@ export function LyricsSettingsSection({
       <SettingsGroup title={text.title}>
         <SettingsToggleRow
           title={text.onIsland}
-          description={note === null ? text.onIslandHint : note === "noSource" ? text.onIslandNoSource : text.onIslandBlocked[note]}
+          hint={text.onIslandHint}
+          description={note === null ? undefined : note === "noSource" ? text.onIslandNoSource : text.onIslandBlocked[note]}
           checked={settings.lyricsOnIsland}
           onChange={(lyricsOnIsland) => onSettingsChange({ ...settings, lyricsOnIsland })}
         />
@@ -51,14 +52,14 @@ export function LyricsSettingsSection({
             <SettingsToggleRow
               indent
               title={text.centerOnIsland}
-              description={text.centerOnIslandHint}
+              hint={text.centerOnIslandHint}
               checked={settings.lyricsIslandCenter}
               onChange={(lyricsIslandCenter) => onSettingsChange({ ...settings, lyricsIslandCenter })}
             />
             <SettingsRow
               indent
               title={text.intro}
-              description={text.introHint}
+              hint={text.introHint}
               control={
                 <SettingsChoice<LyricsIntro>
                   value={settings.lyricsIntro}
@@ -78,7 +79,7 @@ export function LyricsSettingsSection({
     <SettingsGroup title={text.title} footer={<SettingsFootnote text={text.hint} />}>
       <SettingsFolderRow
         title={text.folder}
-        description={text.folderHint}
+        hint={text.folderHint}
         value={folder}
         placeholder={text.folderPlaceholder}
         ariaLabel={text.folder}
@@ -93,7 +94,7 @@ export function LyricsSettingsSection({
       />
       <SettingsToggleRow
         title={text.online}
-        description={text.onlineHint}
+        hint={text.onlineHint}
         checked={settings.lyricsOnline}
         onChange={(lyricsOnline) => onSettingsChange({ ...settings, lyricsOnline })}
       />
@@ -101,7 +102,7 @@ export function LyricsSettingsSection({
         <SettingsToggleRow
           indent
           title={text.chinese}
-          description={text.chineseHint}
+          hint={text.chineseHint}
           checked={settings.lyricsChinese}
           onChange={(lyricsChinese) => onSettingsChange({ ...settings, lyricsChinese })}
         />
@@ -112,13 +113,13 @@ export function LyricsSettingsSection({
       <InflinkRow />
       <SettingsToggleRow
         title={text.adaptiveLead}
-        description={text.adaptiveLeadHint}
+        hint={text.adaptiveLeadHint}
         checked={settings.lyricsAdaptiveLead}
         onChange={(lyricsAdaptiveLead) => onSettingsChange({ ...settings, lyricsAdaptiveLead })}
       />
       <SettingsSliderRow
         title={text.offset}
-        description={text.offsetHint}
+        hint={text.offsetHint}
         value={settings.lyricsOffsetMs}
         min={-3000}
         max={3000}
@@ -129,7 +130,7 @@ export function LyricsSettingsSection({
         onChange={(lyricsOffsetMs) => onSettingsChange({ ...settings, lyricsOffsetMs })}
       />
       {savedSourceOffsets.length > 0 && (
-        <SettingsRow title={text.sourceOffsets} description={text.sourceOffsetsHint} searchable={false}>
+        <SettingsRow title={text.sourceOffsets} hint={text.sourceOffsetsHint} searchable={false}>
           <ul className="lyrics-source-offsets">
             {savedSourceOffsets.map(([source, ms]) => (
               <li key={source} className="lyrics-source-offsets__item">

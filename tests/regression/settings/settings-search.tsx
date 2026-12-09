@@ -71,7 +71,9 @@ function rowsOnPage(within = ".editor-panel"): (SettingsRowText & { since?: stri
     const title = text(row.querySelector(".settings-row__title"));
     if (!title) return [];
     const descEl = row.querySelector(".settings-row__description");
-    const description = descEl && !descEl.querySelector("[data-search='off']") ? text(descEl) : "";
+    const inlineDesc = descEl && !descEl.querySelector("[data-search='off']") ? text(descEl) : "";
+    const hintDesc = (row.dataset.searchHint ?? "").replace(/\s+/g, " ").trim();
+    const description = [inlineDesc, hintDesc].filter(Boolean).join(" ");
     const options = [...row.querySelectorAll(".settings-row__control option, .settings-row__control .settings-choice__option")].map(text).filter(Boolean);
     const group = text(row.closest(".settings-group")?.querySelector(".settings-group__title"));
     const since = row.dataset.since?.trim() || "";
@@ -213,6 +215,27 @@ try {
     await type("");
     await openPage("themeStyle");
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>(".editor-panel button")].find((button) => button.textContent === "经典")!.click(); });
+    await openPage("behavior");
+    const hoverSwitchRow = [...document.querySelectorAll<HTMLElement>(".editor-panel .settings-row")]
+      .find((row) => text(row.querySelector(".settings-row__title")) === "悬停切换页面");
+    const hoverSwitchInput = hoverSwitchRow?.querySelector<HTMLInputElement>("input[role='switch']");
+    const hoverHintBtn = hoverSwitchRow?.querySelector<HTMLButtonElement>(".settings-info-hint__trigger");
+    const beforeChecked = hoverSwitchInput?.checked;
+    check(
+      hoverSwitchRow
+        && !hoverSwitchRow.querySelector(".settings-row__description")
+        && Boolean(hoverSwitchRow.dataset.searchHint?.includes("划过的图标"))
+        && Boolean(hoverHintBtn),
+      "Static row hint renders behind the info icon instead of an inline description while keeping search metadata",
+    );
+    await act(async () => { hoverHintBtn?.click(); });
+    const hintPopover = document.querySelector<HTMLElement>(".settings-info-hint__popover[role='tooltip']");
+    check(
+      Boolean(hintPopover?.textContent?.includes("划过的图标")) && hoverSwitchInput?.checked === beforeChecked,
+      "Clicking the info icon opens the hint popover without toggling the row switch",
+    );
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    check(!document.querySelector(".settings-info-hint__popover"), "Pressing Escape closes the hint popover");
     await openPage("agentSessions");
     await type("外观");
     check(categories().includes("appearance"), "A page's name still finds the page");

@@ -30,7 +30,7 @@ export function PageNameRow({ row, layout, save }: PageNameRowProps) {
     <SettingsRow
       className="page-name-row"
       title={text.nameTitle}
-      description={text.nameHint(row.defaultName)}
+      hint={text.nameHint(row.defaultName)}
       labelFor={inputId}
       control={(
         <SettingsInput

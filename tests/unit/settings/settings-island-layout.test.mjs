@@ -32,11 +32,11 @@ test("map regions and feature cards point at their own pages", () => {
   }
 });
 
-test("the island-first layout is the default and anything unknown falls back to it", () => {
-  assert.equal(DEFAULT_SETTINGS_LAYOUT, "island");
-  assert.deepEqual([...SETTINGS_LAYOUTS], ["island", "classic"]);
-  assert.equal(normalizeSettingsLayout("classic"), "classic");
-  for (const value of [null, "", "a", 3]) assert.equal(normalizeSettingsLayout(value), "island");
+test("the classic sidebar layout is the default and anything unknown falls back to it", () => {
+  assert.equal(DEFAULT_SETTINGS_LAYOUT, "classic");
+  assert.deepEqual([...SETTINGS_LAYOUTS], ["classic", "island"]);
+  assert.equal(normalizeSettingsLayout("island"), "island");
+  for (const value of [null, "", "a", 3]) assert.equal(normalizeSettingsLayout(value), "classic");
 });
 
 test("every quick setting on a card is a real row on the page it names, in both languages", () => {
@@ -69,7 +69,7 @@ test("settings page width tiers only name real categories and classify gallery v
     assert.ok(allIds.has(id), `unknown wide settings page: ${id}`);
     assert.equal(pageWidthOf(id), "wide");
   }
-  for (const id of ["pluginMarket", "pluginsV3", "pluginSettings", "overview", "sideDocks"]) {
+  for (const id of ["pluginMarket", "pluginsV3", "pluginSettings", "pluginDiagnostics", "overview", "sideDocks"]) {
     assert.equal(pageWidthOf(id), "wide");
   }
   for (const id of ["general", "todos", "translation", "about"]) {

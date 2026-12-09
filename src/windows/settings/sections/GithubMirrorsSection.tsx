@@ -144,7 +144,7 @@ export function GithubMirrorsSection() {
     >
       <SettingsToggleRow
         title={text.enabledLabel}
-        description={view.enabled ? text.enabledDescription : text.disabledDescription}
+        hint={view.enabled ? text.enabledDescription : text.disabledDescription}
         checked={view.enabled}
         disabled={busy !== "idle"}
         onChange={(checked) => commit({ enabled: checked })}
@@ -154,7 +154,7 @@ export function GithubMirrorsSection() {
         <>
           <SettingsRow
             title={text.strategyLabel}
-            description={view.mode === "auto" ? text.modeAutoHint : text.modeFixedHint}
+            hint={view.mode === "auto" ? text.modeAutoHint : text.modeFixedHint}
             control={
               <SettingsChoice
                 value={view.mode}
@@ -172,7 +172,7 @@ export function GithubMirrorsSection() {
           {view.mode === "fixed" && fixedOptions.length > 0 ? (
             <SettingsRow
               title={text.fixedSiteLabel}
-              description={text.fixedSiteDescription}
+              hint={text.fixedSiteDescription}
               control={
                 <SettingsSelect
                   value={selectedFixedId}

@@ -9,7 +9,9 @@ use std::{
 
 use serde_json::{json, Value};
 
+use super::antigravity_statusline::{self, StatuslineContext};
 use super::codex_hooks::{agent_running_command_with, agent_status_command};
+use super::context_window::{antigravity_percent, antigravity_window};
 use super::harness::{Harness, HookEnv, Hooks, StatusLight};
 use super::hooks_state::HookInstallState;
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
@@ -83,6 +85,7 @@ struct TranscriptTail {
     reply_asks: bool,
     running_tool: Option<ToolCall>,
     context_tokens: Option<u64>,
+    context_model: Option<String>,
 }
 
 #[derive(Default)]
@@ -300,10 +303,11 @@ fn scan_sessions(
             }
         }
     }
+    let statusline = local.then(|| antigravity_statusline::read_context_snapshot(app_dir)).flatten();
     let sessions = newest
         .into_iter()
         .filter(|(_, saved)| now - saved.at <= window_ms)
-        .filter_map(|(id, saved)| summary(cache, id, &saved, home_dir, local, now))
+        .filter_map(|(id, saved)| summary(cache, id, &saved, home_dir, local, statusline.as_ref(), now))
         .collect();
     cache.prune(&saved_dir, &seen_hooks, now);
     sessions
@@ -315,6 +319,7 @@ fn summary(
     saved: &Saved,
     home_dir: Option<&Path>,
     local: bool,
+    statusline: Option<&StatuslineContext>,
     now: i64,
 ) -> Option<AgentSessionSummary> {
     let input = &saved.input;
@@ -322,15 +327,11 @@ fn summary(
     if annotation.archived {
         return None;
     }
+    let transcript = resolve_transcript_path(input, &session_id, home_dir, local);
     let first_prompt = if annotation.title.is_some() {
         None
     } else {
-        match input
-            .transcript_path
-            .as_deref()
-            .filter(|_| local)
-            .and_then(|path| cache.transcript_head(path, now))
-        {
+        match transcript.as_deref().and_then(|path| cache.transcript_head(path, now)) {
             Some(HeadKind::Subagent) => return None,
             Some(HeadKind::Prompt(first)) => first,
             None => input.prompt.clone(),
@@ -338,12 +339,16 @@ fn summary(
     };
     let (title, title_source) = pick_title(None, annotation.title, first_prompt, input.cwd.as_deref().and_then(folder_title));
     let state = if saved.running { TurnState::Working } else { TurnState::Done };
-    let tail = input
-        .transcript_path
+    let tail = transcript
         .as_deref()
-        .filter(|_| local)
         .and_then(|path| cache.transcript_tail(path, now))
         .unwrap_or_default();
+    let matched = statusline.filter(|snap| snap.session_id == session_id);
+    let context_tokens = tail.context_tokens.or_else(|| matched.and_then(|snap| snap.current_tokens));
+    let context_window = matched
+        .map(|snap| snap.window_size)
+        .or_else(|| tail.context_model.as_deref().or(input.model.as_deref()).and_then(antigravity_window));
+    let context_percent = context_tokens.zip(context_window).and_then(|(tokens, window)| antigravity_percent(tokens, window));
     Some(AgentSessionSummary {
         provider: PROVIDER,
         session_id,
@@ -369,8 +374,8 @@ fn summary(
         closed: false,
         remote_host: None,
         parent_id: None,
-        context_tokens: tail.context_tokens,
-        context_percent: None,
+        context_tokens,
+        context_percent,
     })
 }
 
@@ -394,6 +399,22 @@ fn brain_root(path: &str) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
+fn valid_session_id(session_id: &str) -> bool {
+    !session_id.is_empty() && session_id != "." && session_id != ".." && !session_id.contains(['/', '\\', ':'])
+}
+
+fn resolve_transcript_path(input: &HookInput, session_id: &str, home_dir: Option<&Path>, local: bool) -> Option<PathBuf> {
+    if local {
+        return input.transcript_path.clone();
+    }
+    if !valid_session_id(session_id) {
+        return None;
+    }
+    let logs = home_dir?.join(".gemini").join("antigravity-cli").join("brain").join(session_id).join(".system_generated").join("logs");
+    let full = logs.join("transcript_full.jsonl");
+    if full.is_file() { Some(full) } else { Some(logs.join("transcript.jsonl")).filter(|path| path.is_file()) }
+}
+
 fn read_annotation(
     cache: &mut SessionCache,
     input: &HookInput,
@@ -402,7 +423,7 @@ fn read_annotation(
     local: bool,
     now: i64,
 ) -> Annotation {
-    if session_id.is_empty() || session_id == "." || session_id == ".." || session_id.contains(['/', '\\', ':']) {
+    if !valid_session_id(session_id) {
         return Annotation::default();
     }
     let file_name = format!("{session_id}.pbtxt");
@@ -499,54 +520,25 @@ fn read_pbtxt_string(bytes: &[u8], index: &mut usize) -> String {
             break;
         };
         match esc {
-            b'n' => {
-                *index += 1;
-                out.push(b'\n');
-            }
-            b'r' => {
-                *index += 1;
-                out.push(b'\r');
-            }
-            b't' => {
-                *index += 1;
-                out.push(b'\t');
-            }
-            b'\\' | b'"' | b'\'' => {
-                *index += 1;
-                out.push(esc);
-            }
+            b'n' => { *index += 1; out.push(b'\n'); }
+            b'r' => { *index += 1; out.push(b'\r'); }
+            b't' => { *index += 1; out.push(b'\t'); }
             b'x' | b'X' => {
                 *index += 1;
-                let decoded = bytes
-                    .get(*index..*index + 2)
-                    .and_then(|pair| std::str::from_utf8(pair).ok())
-                    .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-                if let Some(hex) = decoded {
-                    *index += 2;
-                    out.push(hex);
-                } else {
-                    out.push(esc);
-                }
+                let decoded = bytes.get(*index..*index + 2).and_then(|pair| std::str::from_utf8(pair).ok()).and_then(|hex| u8::from_str_radix(hex, 16).ok());
+                if let Some(hex) = decoded { *index += 2; out.push(hex); } else { out.push(esc); }
             }
             b'0'..=b'7' => {
-                let mut value = 0u32;
-                let mut digits = 0;
+                let (mut value, mut digits) = (0u32, 0);
                 while digits < 3 {
-                    let Some(&digit @ b'0'..=b'7') = bytes.get(*index) else {
-                        break;
-                    };
+                    let Some(&digit @ b'0'..=b'7') = bytes.get(*index) else { break };
                     value = value * 8 + u32::from(digit - b'0');
                     *index += 1;
                     digits += 1;
                 }
-                if let Ok(decoded) = u8::try_from(value) {
-                    out.push(decoded);
-                }
+                if let Ok(decoded) = u8::try_from(value) { out.push(decoded); }
             }
-            _ => {
-                *index += 1;
-                out.push(esc);
-            }
+            _ => { *index += 1; out.push(esc); }
         }
     }
     String::from_utf8_lossy(&out).into_owned()
@@ -601,12 +593,14 @@ fn read_transcript_tail(path: &Path) -> TranscriptTail {
         return TranscriptTail::default();
     };
     let reply = last_reply(&tail).map(|reply| reply_ending(&reply)).unwrap_or_default();
+    let (context_tokens, context_model) = context_usage(&tail);
     TranscriptTail {
         last_message: reply.message,
         reply_marker: reply.marker,
         reply_asks: reply.asks,
         running_tool: running_tool(&tail),
-        context_tokens: context_tokens(&tail),
+        context_tokens,
+        context_model,
     }
 }
 
@@ -645,10 +639,19 @@ fn running_tool(tail: &str) -> Option<ToolCall> {
     None
 }
 
-fn context_tokens(tail: &str) -> Option<u64> {
-    let usage = records(tail).find(|record| record["type"] == "PLANNER_RESPONSE" && record["input_tokens"].is_u64())?;
-    let total: u64 = ["input_tokens", "cache_read_tokens", "output_tokens"].iter().filter_map(|key| usage[*key].as_u64()).sum();
-    (total > 0).then_some(total)
+fn context_usage(tail: &str) -> (Option<u64>, Option<String>) {
+    for record in records(tail) {
+        match record["type"].as_str() {
+            Some("CHECKPOINT") => return (None, None),
+            Some("PLANNER_RESPONSE") if record["input_tokens"].is_u64() => {
+                let total: u64 = ["input_tokens", "cache_read_tokens"].iter().filter_map(|key| record[*key].as_u64()).sum();
+                let tokens = (total > 0).then_some(total);
+                return (tokens, tokens.and_then(|_| text(&record["model"])));
+            }
+            _ => {}
+        }
+    }
+    (None, None)
 }
 
 fn last_reply(tail: &str) -> Option<String> {
@@ -708,10 +711,18 @@ fn hooks_state(env: &HookEnv) -> HookInstallState {
     if !lives_here(env.home_dir) {
         return HookInstallState::Absent;
     }
-    match read_config(&hooks_path(env.home_dir)) {
+    let state = match read_config(&hooks_path(env.home_dir)) {
         Some(config) if config[HOOK_NAME] == hook_group(env) => HookInstallState::Current,
         Some(config) if super::is_island_hook_text(&config.to_string()) => HookInstallState::Outdated,
         _ => HookInstallState::NotInstalled,
+    };
+    match (state, env.running_script.parent()) {
+        (HookInstallState::Current, Some(app_dir))
+            if antigravity_statusline::never_installed(&gemini_dir(env.home_dir), app_dir) =>
+        {
+            HookInstallState::Outdated
+        }
+        _ => state,
     }
 }
 
@@ -734,10 +745,17 @@ pub(super) fn install_hooks(env: &HookEnv) -> Result<(), String> {
     }
     let content = serde_json::to_string_pretty(&config)
         .map_err(|error| format!("Failed to serialize Antigravity hooks.json: {error}"))?;
-    write_text_file(&path, &content)
+    write_text_file(&path, &content)?;
+    match env.running_script.parent() {
+        Some(app_dir) => antigravity_statusline::install(&gemini_dir(env.home_dir), app_dir),
+        None => Ok(()),
+    }
 }
 
 pub(super) fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
+    if let Some(app_dir) = env.running_script.parent() {
+        antigravity_statusline::uninstall(&gemini_dir(env.home_dir), app_dir)?;
+    }
     let path = hooks_path(env.home_dir);
     let content = match fs::read_to_string(&path) {
         Ok(content) => content,

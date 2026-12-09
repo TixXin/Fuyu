@@ -31,13 +31,13 @@ export function AgentKeepAwakeSettings({
     <SettingsGroup title={text.title} footer={error ?? text.footer}>
       <SettingsToggleRow
         title={text.autoToggle}
-        description={text.autoHint}
+        hint={text.autoHint}
         checked={settings.agentKeepAwake}
         onChange={(agentKeepAwake) => onSettingsChange({ ...settings, agentKeepAwake })}
       />
       <SettingsToggleRow
         title={text.displayToggle}
-        description={text.displayHint}
+        hint={text.displayHint}
         checked={settings.agentKeepAwakeDisplay}
         onChange={(agentKeepAwakeDisplay) => onSettingsChange({ ...settings, agentKeepAwakeDisplay })}
       />

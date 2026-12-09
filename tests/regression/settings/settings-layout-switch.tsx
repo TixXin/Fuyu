@@ -85,8 +85,31 @@ const type = async (value: string) => {
 
 try {
   await mount();
-  check(document.querySelector(".isf") && !document.querySelector(".settings-sidebar"), "A fresh settings window opens in the island-first layout");
-  check(!document.querySelector(".isf--enter") && lastLayoutCall()?.layout === "island" && lastLayoutCall()?.animate === false, "Opening in the default layout sizes the window silently before showing it");
+  check(document.querySelector(".settings-sidebar") && !document.querySelector(".isf"), "A fresh settings window opens in the classic sidebar layout");
+  check(!document.querySelector(".settings-layout--enter") && lastLayoutCall()?.layout === "classic" && lastLayoutCall()?.animate === false, "Opening in the default layout sizes the window silently before showing it");
+  check(document.querySelector(".settings-page__header .layout-switch"), "The classic layout keeps the layout menu in its header");
+
+  await click(".layout-switch__button");
+  const menuItems = [...document.querySelectorAll<HTMLElement>(".layout-switch__item[role='menuitemradio']")];
+  check(
+    menuItems.length === 2
+      && menuItems[0]?.dataset.layout === "classic"
+      && Boolean(menuItems[0]?.querySelector("em"))
+      && menuItems[1]?.dataset.layout === "island"
+      && !menuItems[1]?.querySelector("em"),
+    "The layout menu lists the classic sidebar first as default and island-first second",
+  );
+  const initialHint = element(".layout-switch__hint").getBoundingClientRect();
+  check(!dragsWindowAt((initialHint.left + initialHint.right) / 2, (initialHint.top + initialHint.bottom) / 2), "Open popovers under the top bar do not drag the window");
+  await click(".layout-switch__item[data-layout='island']");
+  check(document.querySelector(".isf") && !document.querySelector(".settings-sidebar") && localStorage.getItem(SETTINGS_LAYOUT_STORAGE_KEY) === "island", "Choosing the island-first layout switches to it and remembers it");
+  check(Boolean(document.querySelector(".isf--enter")) && lastLayoutCall()?.layout === "island" && lastLayoutCall()?.animate === true, "Switching to the island-first layout animates the window size and fades the incoming chrome");
+
+  await act(async () => { root.unmount(); });
+  root = createRoot(host);
+  await mount();
+  check(document.querySelector(".isf") && !document.querySelector(".settings-sidebar"), "The settings window opens in the remembered island-first layout");
+  check(!document.querySelector(".isf--enter") && lastLayoutCall()?.layout === "island" && lastLayoutCall()?.animate === false, "Reopening in the remembered island-first layout sizes the window without replaying the switch animation");
   check(topTab() === "island" && title() === "收起条" && element(".isf-map__part[data-region='bar']").getAttribute("aria-pressed") === "true", "It starts on the island tab with the collapsed bar picked on the map");
   const bar = element(".isf-bar").getBoundingClientRect();
   const firstTabBox = element(".isf-bar__tab[data-top-tab='island']").getBoundingClientRect();

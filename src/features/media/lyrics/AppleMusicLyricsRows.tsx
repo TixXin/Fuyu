@@ -49,7 +49,7 @@ export function AppleMusicLyricsRows({ enabled, onChange }: { enabled: boolean; 
 
   return (
     <>
-      <SettingsToggleRow indent title={text.title} description={text.hint} checked={enabled} onChange={onChange} />
+      <SettingsToggleRow indent title={text.title} hint={text.hint} checked={enabled} onChange={onChange} />
       {enabled && (
         <SettingsSecretRow
           indent

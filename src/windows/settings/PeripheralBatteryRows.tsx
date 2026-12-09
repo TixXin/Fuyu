@@ -49,14 +49,14 @@ export function PeripheralBatteryRows({
     <>
       <SettingsToggleRow
         title={<SettingsIconTitle icon={<BatteryMedium size={15} strokeWidth={1.9} />}>{text.peripherals}</SettingsIconTitle>}
-        description={isMacOS ? text.peripheralsHintMac : text.peripheralsHint}
+        hint={isMacOS ? text.peripheralsHintMac : text.peripheralsHint}
         checked={onPanel}
         onChange={setPanel}
       />
-      <SettingsToggleRow title={text.peripheralsBar} description={text.peripheralsBarHint} checked={onBar} indent onChange={setBar} />
+      <SettingsToggleRow title={text.peripheralsBar} hint={text.peripheralsBarHint} checked={onBar} indent onChange={setBar} />
       <SettingsToggleRow
         title={text.lowBatteryAlert}
-        description={text.lowBatteryAlertHint}
+        hint={text.lowBatteryAlertHint}
         checked={settings.peripheralLowBatteryAlert}
         indent
         since="0.3.16-beta.12"
@@ -65,7 +65,7 @@ export function PeripheralBatteryRows({
       {settings.peripheralLowBatteryAlert && (
         <SettingsSliderRow
           title={text.lowBatteryThreshold}
-          description={text.lowBatteryThresholdHint}
+          hint={text.lowBatteryThresholdHint}
           value={settings.peripheralLowBatteryThreshold}
           min={MIN_PERIPHERAL_LOW_BATTERY_THRESHOLD}
           max={MAX_PERIPHERAL_LOW_BATTERY_THRESHOLD}

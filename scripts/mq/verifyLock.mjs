@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { alive } from "../heavy/queue.mjs";
@@ -6,10 +6,12 @@ import { alive } from "../heavy/queue.mjs";
 const POLL_MS = 5_000;
 const HEARTBEAT_MS = 30_000;
 const ABANDONED_MS = 10_000;
+const YIELD_GRACE_MS = 15_000;
 const CONTENDED = new Set(["EEXIST", "EPERM", "EBUSY"]);
 const SIGNAL_EXITS = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 
 export const verifyLockFile = (common) => path.join(common, "fuyu-verify.lock");
+export const verifyWaitersDir = (file) => `${file}.waiters`;
 
 function readHolder(file) {
   try {
@@ -91,38 +93,121 @@ export function verifyBusyNote(holder, { file, elapsed, at = Date.now(), piggyba
   ].join("\n");
 }
 
-export async function waitForVerifyLock({ file, sha, elapsed, log = console.log, sleep = delay, now = Date.now, pollMs = POLL_MS, heartbeatMs = HEARTBEAT_MS, shouldSkip = null, isDescendant = null, ...taker }) {
+function coversSteps(candidateSteps, requiredSteps) {
+  if (!Array.isArray(requiredSteps) || requiredSteps.length === 0) return true;
+  if (!Array.isArray(candidateSteps) || candidateSteps.length === 0) return false;
+  return requiredSteps.every((step) => candidateSteps.includes(step));
+}
+
+function registerWaiter(file, { pid, sha, steps, since }) {
+  const dir = verifyWaitersDir(file);
+  const waiterFile = path.join(dir, `${pid}.json`);
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(waiterFile, JSON.stringify({ pid, sha, steps: Array.isArray(steps) ? steps : null, since }));
+  } catch {
+    return () => {};
+  }
+  return () => drop(waiterFile);
+}
+
+export function findNewerWaiter({ file, pid, sha, steps, isAlive = alive, isDescendant = null }) {
+  if (!isDescendant || !sha) return null;
+  const dir = verifyWaitersDir(file);
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return null;
+  }
+  let best = null;
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue;
+    const entryPath = path.join(dir, name);
+    const entry = readHolder(entryPath);
+    if (!entry || !Number.isInteger(entry.pid)) {
+      if (abandoned(entryPath)) drop(entryPath);
+      continue;
+    }
+    if (!isAlive(entry.pid)) {
+      drop(entryPath);
+      continue;
+    }
+    if (entry.pid === pid || !entry.sha || entry.sha === sha) continue;
+    if (!coversSteps(entry.steps, steps)) continue;
+    if (!isDescendant(entry.sha)) continue;
+    if (!best || (entry.since ?? 0) > (best.since ?? 0)) best = entry;
+  }
+  return best;
+}
+
+export async function waitForVerifyLock({ file, sha, steps = null, elapsed, log = console.log, sleep = delay, now = Date.now, pollMs = POLL_MS, heartbeatMs = HEARTBEAT_MS, yieldGraceMs = YIELD_GRACE_MS, shouldSkip = null, isDescendant = null, ...taker }) {
   const start = now();
+  const pid = taker.pid ?? process.pid;
+  const isAlive = taker.isAlive ?? alive;
   let announced = null;
+  let yieldKey = null;
+  let yieldSince = null;
   let lastBeat = start;
-  for (;;) {
-    const taken = takeVerifyLock({ file, sha, now, ...taker });
-    if (taken.ok) {
+  let unregister = null;
+  const ensureWaiter = () => {
+    if (!unregister) unregister = registerWaiter(file, { pid, sha, steps, since: start });
+  };
+  try {
+    for (;;) {
+      const skipBefore = shouldSkip?.();
+      if (skipBefore) {
+        log(skipBefore);
+        return null;
+      }
+      const newer = announced !== null ? findNewerWaiter({ file, pid, sha, steps, isAlive, isDescendant }) : null;
+      const lockFree = !readHolder(file) || stale(file, isAlive);
+      if (newer && lockFree) {
+        if (yieldSince === null) yieldSince = now();
+        if (now() - yieldSince < yieldGraceMs) {
+          const nextYieldKey = `${newer.pid}:${newer.sha}`;
+          if (yieldKey !== nextYieldKey) {
+            log(`[verify] 队列中已有更新的提交 ${String(newer.sha).slice(0, 9)}（pid ${newer.pid}）包含当前提交，优先让它先验以便直接搭车。`);
+            yieldKey = nextYieldKey;
+          }
+          await sleep(pollMs);
+          continue;
+        }
+      } else {
+        yieldSince = null;
+        yieldKey = null;
+      }
+      const taken = takeVerifyLock({ file, sha, pid, isAlive, now, ...taker });
+      if (taken.ok) {
+        const skipNote = shouldSkip?.();
+        if (skipNote) {
+          taken.release();
+          log(skipNote);
+          return null;
+        }
+        if (announced !== null) log(`[verify] 前面的验证结束了，排了 ${elapsed(now() - start)}，现在开始。`);
+        return taken.release;
+      }
+      ensureWaiter();
       const skipNote = shouldSkip?.();
       if (skipNote) {
-        taken.release();
         log(skipNote);
         return null;
       }
-      if (announced !== null) log(`[verify] 前面的验证结束了，排了 ${elapsed(now() - start)}，现在开始。`);
-      return taken.release;
+      const key = `${taken.holder?.pid}:${taken.holder?.since}`;
+      if (key !== announced) {
+        const piggyback = Boolean(taken.holder?.sha && isDescendant?.(taken.holder.sha));
+        log(verifyBusyNote(taken.holder, { file, elapsed, at: now(), piggyback }));
+        announced = key;
+        lastBeat = now();
+      } else if (now() - lastBeat >= heartbeatMs) {
+        log(`  … 排队 ${elapsed(now() - start)} · ${holderLine(taken.holder, elapsed, now())}`);
+        lastBeat = now();
+      }
+      await sleep(pollMs);
     }
-    const skipNote = shouldSkip?.();
-    if (skipNote) {
-      log(skipNote);
-      return null;
-    }
-    const key = `${taken.holder?.pid}:${taken.holder?.since}`;
-    if (key !== announced) {
-      const piggyback = Boolean(taken.holder?.sha && isDescendant?.(taken.holder.sha));
-      log(verifyBusyNote(taken.holder, { file, elapsed, at: now(), piggyback }));
-      announced = key;
-      lastBeat = now();
-    } else if (now() - lastBeat >= heartbeatMs) {
-      log(`  … 排队 ${elapsed(now() - start)} · ${holderLine(taken.holder, elapsed, now())}`);
-      lastBeat = now();
-    }
-    await sleep(pollMs);
+  } finally {
+    unregister?.();
   }
 }
 

@@ -54,7 +54,7 @@ export function UpdateSettingsSection() {
       </span>
     )}>
       {state.backupFailed !== null && state.backupFailed === state.nextVersion && (stage === "ready" || stage === "available") && (
-        <SettingsRow title={t.settings.backup.updates.installAnyway} description={t.settings.backup.updates.installAnywayHint} control={
+        <SettingsRow title={t.settings.backup.updates.installAnyway} hint={t.settings.backup.updates.installAnywayHint} control={
           <SettingsLinkButton onClick={() => void installUpdate(state.nextVersion, state.channel, { skipBackup: true })}>
             {t.settings.backup.updates.installAnywayAction}
           </SettingsLinkButton>
@@ -62,18 +62,18 @@ export function UpdateSettingsSection() {
       )}
       <>
         <UpdateChannelRow channel={state.channel} disabled={["checking", "downloading", "installing", "done"].includes(stage)} />
-        <SettingsToggleRow title={text.autoCheck} description={text.autoCheckHint} checked={autoCheck} onChange={setAutoCheck} />
+        <SettingsToggleRow title={text.autoCheck} hint={text.autoCheckHint} checked={autoCheck} onChange={setAutoCheck} />
         {autoCheck && <>
-          <SettingsRow indent title={text.checkFrequency} description={text.checkFrequencyHint} control={
+          <SettingsRow indent title={text.checkFrequency} hint={text.checkFrequencyHint} control={
             <SettingsSelect value={String(checkIntervalHours)} options={CHECK_INTERVAL_HOURS.map((hours) => ({ value: String(hours), label: text.frequencyHours(hours) }))}
               ariaLabel={text.checkFrequency} onChange={(value) => setCheckInterval(Number(value))} />
           } />
-          <SettingsRow indent title={text.reminderMode} description={text.reminderHint} control={
+          <SettingsRow indent title={text.reminderMode} hint={text.reminderHint} control={
             <SettingsSelect value={reminderMode} options={[
               { value: "badge", label: text.reminderBadge }, { value: "notification", label: text.reminderNotification },
             ]} ariaLabel={text.reminderMode} onChange={setReminderMode} />
           } />
-          {!state.portable && <SettingsRow indent title={text.autoUpdate} description={text.autoUpdateHint} control={
+          {!state.portable && <SettingsRow indent title={text.autoUpdate} hint={text.autoUpdateHint} control={
             <SettingsSelect value={autoUpdate} options={[
               { value: "off", label: text.autoUpdateOff },
               { value: "download", label: text.autoUpdateDownload },

@@ -23,7 +23,7 @@ export function IslandHoverRow({ value, bounce, islandColor, onChange }: { value
   };
 
   return (
-    <SettingsRow className="island-hover-row" title={text.hoverEffect} description={text.hoverMotionHint}>
+    <SettingsRow className="island-hover-row" title={text.hoverEffect} hint={text.hoverMotionHint}>
       <div className="island-hover-row__strip" {...handlers}>
         <SettingsThumbStrip<IslandHover>
           options={ISLAND_HOVERS.map((hover) => ({ value: hover, label: labels[hover], hint: text.hoverHints[hover] }))}

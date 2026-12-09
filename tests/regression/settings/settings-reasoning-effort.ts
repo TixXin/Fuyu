@@ -33,7 +33,7 @@ async function testConnection() {
 }
 
 export async function checkReasoningEffort(check: Check) {
-  check(effortShown() === "默认（不发送）" && row("思考深度")?.textContent?.includes("不认识这个参数的接口会报错"), "Reasoning effort starts at Default and says that services that don't know it return an error");
+  check(effortShown() === "默认（不发送）" && row("思考深度")?.dataset.searchHint?.includes("不认识这个参数的接口会报错"), "Reasoning effort starts at Default and says that services that don't know it return an error");
   await pickEffort("关闭");
   check(stored().reasoningEfforts?.["deepseek:"] === "none" && stored().reasoningEffort === undefined, "Picking Off saves it for this service and model only, not as one global value");
   const sent = await testConnection();

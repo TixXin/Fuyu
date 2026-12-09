@@ -31,7 +31,7 @@ export function AppNoticesSwitch({ enabled, searchable = true }: { enabled: bool
     <SettingsToggleRow
       searchable={searchable}
       title={<SettingsIconTitle icon={<BellRing size={15} strokeWidth={1.9} />}>{t.enable}</SettingsIconTitle>}
-      description={isMacOS ? t.hintMac : t.hint}
+      hint={isMacOS ? t.hintMac : t.hint}
       checked={enabled}
       disabled={isMacOS && !enabled}
       onChange={switchPlugin}

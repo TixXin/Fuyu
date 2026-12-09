@@ -4,6 +4,7 @@ import { SettingsSwitch } from "./SettingsSwitch";
 
 export function SettingsToggleRow({
   title,
+  hint,
   description,
   checked,
   disabled,
@@ -13,6 +14,7 @@ export function SettingsToggleRow({
   onChange,
 }: {
   title: ReactNode;
+  hint?: ReactNode;
   description?: ReactNode;
   checked: boolean;
   disabled?: boolean;
@@ -25,6 +27,7 @@ export function SettingsToggleRow({
   return (
     <SettingsRow
       title={title}
+      hint={hint}
       description={description}
       indent={indent}
       searchable={searchable}

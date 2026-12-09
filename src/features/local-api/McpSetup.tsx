@@ -33,13 +33,10 @@ export function McpSetup({ disabled = false }: { disabled?: boolean }) {
     <SettingsGroup title={t.title} footer={<SettingsFootnote text={error ? errorText(error) : t.hint} />}>
       <SettingsRow
         title={<SettingsIconTitle icon={<Terminal size={14} strokeWidth={2} />}>{t.command}</SettingsIconTitle>}
+        hint={command ? t.commandHint : undefined}
         description={
           command ? (
-            <>
-              <span className="settings-row__mono" data-search="off">{command}</span>
-              <br />
-              {t.commandHint}
-            </>
+            <span className="settings-row__mono" data-search="off">{command}</span>
           ) : setup ? (
             t.commandMissing
           ) : null

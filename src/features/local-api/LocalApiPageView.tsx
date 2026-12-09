@@ -102,13 +102,13 @@ export function LocalApiPageView({
           />
           <SettingsRow
             title={<SettingsIconTitle icon={<KeyRound size={14} strokeWidth={2} />}>{t.token}</SettingsIconTitle>}
-            description={t.tokenHint}
+            hint={t.tokenHint}
             since="off"
             control={<LocalApiCopyButton copied={copied === "token"} disabled={!enabled} onClick={onCopyToken} />}
           />
           <SettingsRow
             title={<SettingsIconTitle icon={<RefreshCw size={14} strokeWidth={2} />}>{t.resetToken}</SettingsIconTitle>}
-            description={t.resetTokenHint}
+            hint={t.resetTokenHint}
             since="off"
             control={
               <SettingsInlineConfirm

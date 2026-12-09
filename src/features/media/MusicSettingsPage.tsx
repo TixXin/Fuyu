@@ -27,7 +27,7 @@ function TuckSection({ settings, onSettingsChange }: MusicSectionProps) {
     <SettingsGroup title={t.expand.tuckTitle}>
       <SettingsToggleRow
         title={t.expand.holdMusic}
-        description={t.expand.holdMusicElsewhere}
+        hint={t.expand.holdMusicElsewhere}
         checked={settings.autoTuckHoldMusic}
         onChange={(autoTuckHoldMusic) => onSettingsChange({ ...settings, autoTuckHoldMusic })}
       />

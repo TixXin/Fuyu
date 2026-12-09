@@ -10,7 +10,7 @@ export function WidgetEntranceRow({ value, onChange }: { value: WidgetEntrance; 
   return (
     <SettingsRow
       title={text.widgetEntrance}
-      description={text.widgetEntranceHint}
+      hint={text.widgetEntranceHint}
       control={<SettingsSelect<WidgetEntrance> value={value} options={options} ariaLabel={text.widgetEntrance} onChange={onChange} />}
     />
   );

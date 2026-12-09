@@ -52,7 +52,7 @@ export function UsageStyleRows() {
                 <span>{provider.name}</span>
               </span>
             }
-            description={hints[provider.id]}
+            hint={hints[provider.id]}
             checked={config.providers[provider.id]}
             onChange={(on) => update(provider.id, on)}
           />

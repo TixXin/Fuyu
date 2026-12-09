@@ -30,7 +30,7 @@ function SessionTitleSection({ settings, onSettingsChange }: AgentSectionProps) 
       <SettingsGroup title={text.sessionTitleSection}>
         <SettingsToggleRow
           title={text.sessionTitle}
-          description={text.sessionTitleHint}
+          hint={text.sessionTitleHint}
           checked={settings.agentTitleEnabled}
           onChange={(agentTitleEnabled) => onSettingsChange({ ...settings, agentTitleEnabled })}
         />
@@ -38,7 +38,7 @@ function SessionTitleSection({ settings, onSettingsChange }: AgentSectionProps) 
           <SettingsRow
             indent
             title={text.titleMode}
-            description={text.titleModeHint}
+            hint={text.titleModeHint}
             control={
               <SettingsChoice<AgentTitleMode>
                 value={settings.agentTitleMode}

@@ -72,7 +72,7 @@ export function TodoReminderSettingsSection() {
       <SettingsGroup title={text.reminderGroup}>
         <SettingsToggleRow
           title={text.timedReminder}
-          description={text.timedReminderHint}
+          hint={text.timedReminderHint}
           checked={prefs.timedReminderEnabled}
           onChange={(timedReminderEnabled) => setPrefs((current) => ({ ...current, timedReminderEnabled }))}
         />
@@ -116,7 +116,7 @@ export function TodoReminderSettingsSection() {
         )}
         <SettingsToggleRow
           title={text.deadlineReminder}
-          description={text.deadlineReminderHint}
+          hint={text.deadlineReminderHint}
           checked={prefs.deadlineReminderEnabled}
           onChange={(deadlineReminderEnabled) =>
             setPrefs((current) => ({
@@ -170,7 +170,7 @@ export function TodoReminderSettingsSection() {
         )}
         <SettingsRow
           title={text.dueReminderScope}
-          description={text.dueReminderScopeHint}
+          hint={text.dueReminderScopeHint}
           control={
             <SettingsSelect
               value={prefs.dueReminderScope}
@@ -184,7 +184,7 @@ export function TodoReminderSettingsSection() {
       <SettingsGroup title={text.alertLevelsGroup}>
         <SettingsRow
           title={text.approachingAlert}
-          description={text.approachingAlertHint}
+          hint={text.approachingAlertHint}
           control={
             <SettingsSelect
               value={prefs.approachingAlertLevel}
@@ -206,7 +206,7 @@ export function TodoReminderSettingsSection() {
         />
         <SettingsRow
           title={text.dueAlert}
-          description={text.dueAlertHint}
+          hint={text.dueAlertHint}
           control={
             <SettingsSelect
               value={prefs.dueAlertLevel}
@@ -218,7 +218,7 @@ export function TodoReminderSettingsSection() {
         />
         <SettingsRow
           title={text.overdueAlert}
-          description={text.overdueAlertHint}
+          hint={text.overdueAlertHint}
           control={
             <SettingsSelect
               value={prefs.overdueAlertLevel}
@@ -232,7 +232,7 @@ export function TodoReminderSettingsSection() {
       <SettingsGroup title={text.wrapUpGroup}>
         <SettingsToggleRow
           title={text.wrapUpReminder}
-          description={text.wrapUpReminderHint}
+          hint={text.wrapUpReminderHint}
           checked={prefs.wrapUpReminderEnabled}
           onChange={(wrapUpReminderEnabled) => setPrefs((current) => ({ ...current, wrapUpReminderEnabled }))}
         />

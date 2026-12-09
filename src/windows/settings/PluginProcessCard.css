@@ -1,0 +1,149 @@
+.monitor-process {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.monitor-process__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.plugin-diag__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.plugin-diag__state::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.plugin-diag__state--ok {
+  color: var(--mint-text, #7ee2b8);
+  background: color-mix(in srgb, var(--mint-text, #7ee2b8) 12%, transparent);
+}
+
+.plugin-diag__state--wait {
+  color: var(--warning-text, #ffd166);
+  background: color-mix(in srgb, var(--warning-text, #ffd166) 12%, transparent);
+}
+
+.plugin-diag__state--bad {
+  color: var(--error-text, #ff9aa9);
+  background: color-mix(in srgb, var(--error-text, #ff9aa9) 12%, transparent);
+}
+
+.plugin-diag__state--off {
+  color: var(--text-3);
+  background: var(--color-white-a06);
+}
+
+.monitor-heap {
+  display: grid;
+  gap: 6px;
+}
+
+.monitor-heap__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.monitor-heap__track {
+  height: 5px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-white-a06);
+}
+
+.monitor-heap__track i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  transition: width var(--motion-medium) var(--motion-ease);
+}
+
+.monitor-health {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-white-a06);
+}
+
+.monitor-health__stat {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  padding: 7px 9px;
+  text-align: left;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+}
+
+.monitor-health__stat:hover {
+  background: var(--color-white-a06);
+}
+
+.monitor-health__stat--active {
+  background: var(--color-white-a06);
+  border-color: var(--color-white-a12);
+}
+
+.monitor-health__stat:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+.monitor-health__stat span {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-health__stat b {
+  color: var(--text-1);
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.monitor-health__val--ok {
+  color: var(--mint-text, #7ee2b8) !important;
+}
+
+.monitor-health__val--bad {
+  color: var(--error-text, #ff9aa9) !important;
+}
+
+@container (max-width: 560px) {
+  .monitor-health {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

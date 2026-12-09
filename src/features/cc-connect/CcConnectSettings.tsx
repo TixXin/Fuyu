@@ -33,7 +33,7 @@ export function CcConnectSettings() {
         action={<SettingsSwitch id={switchId} ariaLabel={t.group} checked onChange={(on) => void switchBuiltinPlugin(OWNER, on).catch(() => undefined)} />}
         footer={<SettingsFootnote text={t.groupHint} />}
       >
-        <SettingsRow title={t.path} description={t.pathHint}>
+        <SettingsRow title={t.path} hint={t.pathHint}>
           <SettingsInput
             monospace
             value={path}
@@ -45,7 +45,7 @@ export function CcConnectSettings() {
             }}
           />
         </SettingsRow>
-        <SettingsToggleRow title={t.run} description={t.runHint} checked={cc.run} onChange={(run) => save("run", run || null)} />
+        <SettingsToggleRow title={t.run} hint={t.runHint} checked={cc.run} onChange={(run) => save("run", run || null)} />
       </SettingsGroup>
       <CcConnectSection cc={cc} />
     </>

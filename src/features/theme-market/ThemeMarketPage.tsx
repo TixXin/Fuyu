@@ -81,7 +81,7 @@ export function ThemeMarketPage({ settings, onSettingsChange, onSave }: {
       <section ref={section} className="settings-group plugins-panel theme-market">
         <div className="settings-group__header"><h2 className="settings-group__title">{text.title}</h2></div>
         <div className="settings-group__card">
-          <SettingsRow title={text.more} description={text.moreHint} control={<SettingsLinkButton onClick={() => setOpen(true)}>{text.browse}</SettingsLinkButton>} />
+          <SettingsRow title={text.more} hint={text.moreHint} control={<SettingsLinkButton onClick={() => setOpen(true)}>{text.browse}</SettingsLinkButton>} />
         </div>
       </section>
     );

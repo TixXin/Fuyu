@@ -48,7 +48,7 @@ export function CenterPatternSettingsGroup() {
     <>
       <SettingsToggleRow
         title={text.group}
-        description={text.groupHint}
+        hint={text.groupHint}
         checked
         onChange={(on) => void switchBuiltinPlugin(OWNER, on).catch((reason: unknown) => flashFailure(errorText(reason)))}
       />
@@ -63,7 +63,7 @@ export function CenterPatternSettingsGroup() {
       <SettingsRow
         indent={config.pattern === "pet"}
         title={text.pet}
-        description={text.petHint}
+        hint={text.petHint}
         control={
           <SettingsSelect
             value={config.pet}
@@ -76,7 +76,7 @@ export function CenterPatternSettingsGroup() {
       />
       <SettingsNumberRow
         title={text.size}
-        description={text.sizeHint}
+        hint={text.sizeHint}
         value={config.size}
         min={CENTER_PATTERN_SIZE.min}
         max={CENTER_PATTERN_SIZE.max}

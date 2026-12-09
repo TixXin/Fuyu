@@ -110,7 +110,7 @@ export function RingStyleRows() {
           onChange={(style) => update("style", style)}
         />
       </SettingsRow>
-      <SettingsToggleRow title={text.showCount} description={text.showCountHint} checked={config.showCount} onChange={(on) => update("showCount", on)} />
+      <SettingsToggleRow title={text.showCount} hint={text.showCountHint} checked={config.showCount} onChange={(on) => update("showCount", on)} />
     </>
   );
 }

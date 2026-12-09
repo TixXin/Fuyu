@@ -40,7 +40,8 @@ export function AiCustomProfilesRow({
     <SettingsRow
       since="off"
       title={text.title}
-      description={notice ? <span role="status">{notice}</span> : text.hint}
+      hint={text.hint}
+      description={notice ? <span role="status">{notice}</span> : undefined}
     >
       <div className="ai-profiles">
         {settings.provider === "custom" && (

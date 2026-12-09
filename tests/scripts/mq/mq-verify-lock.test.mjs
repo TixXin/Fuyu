@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { formatElapsed } from "../../../scripts/mq/verify.mjs";
-import { releaseOnExit, takeVerifyLock, verifyLockFile, waitForVerifyLock } from "../../../scripts/mq/verifyLock.mjs";
+import { releaseOnExit, takeVerifyLock, verifyLockFile, verifyWaitersDir, waitForVerifyLock } from "../../../scripts/mq/verifyLock.mjs";
 
 const SHA = "a".repeat(40);
 const NEXT = "b".repeat(40);
@@ -160,4 +160,103 @@ test("a queued verify exits without waiting for the lock if shouldSkip becomes t
   assert.deepEqual(holderOf(file), { pid: 30, sha: NEXT, since: 0 }, "the running verify's lock stays untouched");
   assert.match(lines.at(-1), /提前退出排队/);
   first.release();
+}));
+
+test("an older queued verify yields to a newer descendant waiter covering its steps and exits via piggyback", () => withLock(async (file) => {
+  const OLD = "1".repeat(40);
+  const MID = "2".repeat(40);
+  const TIP = "3".repeat(40);
+  const fullSteps = ["verify", "regression", "exe", "ci"];
+  const first = takeVerifyLock({ file, sha: OLD, pid: 40, isAlive: () => true, now: () => 0 });
+  assert.equal(first.ok, true);
+  mkdirSync(verifyWaitersDir(file), { recursive: true });
+  writeFileSync(path.join(verifyWaitersDir(file), "42.json"), JSON.stringify({ pid: 42, sha: TIP, steps: fullSteps, since: 1000 }));
+  let clock = 5_000;
+  let polls = 0;
+  let tipLock = null;
+  let covered = false;
+  const lines = [];
+  const release = await waitForVerifyLock({
+    file,
+    sha: MID,
+    steps: fullSteps,
+    pid: 41,
+    isAlive: () => true,
+    now: () => clock,
+    elapsed: formatElapsed,
+    log: (line) => lines.push(line),
+    shouldSkip: () => (covered ? "[verify] 222222222 已被 333333333 覆盖，跳过" : null),
+    isDescendant: (other) => other === TIP,
+    sleep: async (ms) => {
+      clock += ms;
+      polls += 1;
+      if (polls === 1) first.release();
+      if (polls === 2) tipLock = takeVerifyLock({ file, sha: TIP, pid: 42, isAlive: () => true, now: () => clock });
+      if (polls === 3) {
+        covered = true;
+        tipLock.release();
+      }
+    },
+  });
+  assert.equal(release, null);
+  assert.equal(tipLock?.ok, true, "the newer descendant claimed the lock while the older waiter yielded");
+  assert.ok(lines.some((line) => /优先让它先验以便直接搭车/.test(line)));
+  assert.match(lines.at(-1), /已被 333333333 覆盖/);
+}));
+
+test("a queued verify does not yield to a partial-step waiter and reclaims the lock after yieldGraceMs", () => withLock(async (file) => {
+  const OLD = "1".repeat(40);
+  const MID = "2".repeat(40);
+  const TIP = "3".repeat(40);
+  const fullSteps = ["verify", "regression", "exe", "ci"];
+
+  const first = takeVerifyLock({ file, sha: OLD, pid: 50, isAlive: () => true, now: () => 0 });
+  mkdirSync(verifyWaitersDir(file), { recursive: true });
+  writeFileSync(path.join(verifyWaitersDir(file), "52.json"), JSON.stringify({ pid: 52, sha: TIP, steps: ["verify"], since: 1000 }));
+  let clock = 5_000;
+  let polls = 0;
+  const lines = [];
+  const rel1 = await waitForVerifyLock({
+    file,
+    sha: MID,
+    steps: fullSteps,
+    pid: 51,
+    isAlive: () => true,
+    now: () => clock,
+    elapsed: formatElapsed,
+    log: (line) => lines.push(line),
+    isDescendant: (other) => other === TIP,
+    sleep: async (ms) => {
+      clock += ms;
+      polls += 1;
+      if (polls === 1) first.release();
+    },
+  });
+  assert.equal(polls, 1, "does not yield to a waiter that only verifies a subset of steps");
+  rel1();
+
+  const second = takeVerifyLock({ file, sha: OLD, pid: 60, isAlive: () => true, now: () => 0 });
+  writeFileSync(path.join(verifyWaitersDir(file), "62.json"), JSON.stringify({ pid: 62, sha: TIP, steps: fullSteps, since: 1000 }));
+  clock = 5_000;
+  polls = 0;
+  const rel2 = await waitForVerifyLock({
+    file,
+    sha: MID,
+    steps: fullSteps,
+    pid: 61,
+    isAlive: () => true,
+    now: () => clock,
+    yieldGraceMs: 10_000,
+    elapsed: formatElapsed,
+    log: () => {},
+    isDescendant: (other) => other === TIP,
+    sleep: async (ms) => {
+      clock += ms;
+      polls += 1;
+      if (polls === 1) second.release();
+    },
+  });
+  assert.equal(polls, 3, "yields during grace period then takes the lock if the newer waiter stalls");
+  assert.equal(holderOf(file).pid, 61);
+  rel2();
 }));

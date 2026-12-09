@@ -10,7 +10,7 @@ export function UpdateChannelRow({ channel, disabled }: { channel: UpdateChannel
   return (
     <SettingsRow
       title={text.channel}
-      description={channel === "beta" ? text.channelBetaHint : text.channelStableHint}
+      hint={channel === "beta" ? text.channelBetaHint : text.channelStableHint}
       control={
         <SettingsChoice
           value={channel}

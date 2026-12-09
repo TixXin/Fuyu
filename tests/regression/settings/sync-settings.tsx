@@ -169,7 +169,7 @@ try {
   const optGroup = groupByTitle(wide, zh.optional.groupTitle)!;
   const optFold = optGroup.querySelector<HTMLDetailsElement>("details.settings-advanced")!;
   const optSwitches = [...optGroup.querySelectorAll<HTMLInputElement>("input[role='switch']")];
-  const optDescs = [...optGroup.querySelectorAll<HTMLElement>(".settings-row__description")].map((el) => el.textContent ?? "");
+  const optDescs = [...optGroup.querySelectorAll<HTMLElement>(".settings-row")].map((el) => el.dataset.searchHint ?? "");
   check(
     !optFold.open
       && optFold.querySelector("summary")?.textContent === zh.optional.summary(0, 7)
@@ -366,7 +366,7 @@ try {
   check(
     wide.textContent?.includes(en.optional.groupTitle)
       && wide.textContent?.includes(en.categories.items.todos.hint)
-      && wide.textContent?.includes("Off by default:")
+      && [...wide.querySelectorAll<HTMLElement>(".settings-row")].some((row) => (row.dataset.searchHint ?? "").includes("Off by default:"))
       && wide.textContent?.includes(en.encryption.groupTitle)
       && wide.textContent?.includes(en.help.items.nutstoreWebdav.title),
     "Switching to English translates all sections, encryption controls, WebDAV guides and optional hints",

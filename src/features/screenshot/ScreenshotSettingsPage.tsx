@@ -49,7 +49,7 @@ function ShortcutsSection({ onOpenShortcuts, screenshot, onScreenshotChange: set
       {!isMacOS && (
         <SettingsToggleRow
           title={text.printScreen}
-          description={text.printScreenHint}
+          hint={text.printScreenHint}
           checked={screenshot.printScreen}
           onChange={(printScreen) => setScreenshot({ ...screenshot, printScreen })}
         />
@@ -64,13 +64,13 @@ function CapturingSection({ settings, onSettingsChange, screenshot, onScreenshot
     <SettingsGroup title={text.whileCapturingTitle}>
       <SettingsToggleRow
         title={text.guides}
-        description={text.guidesHint}
+        hint={text.guidesHint}
         checked={settings.screenshotGuides}
         onChange={(screenshotGuides) => onSettingsChange({ ...settings, screenshotGuides })}
       />
       <SettingsRow
         title={text.shortcutPanel}
-        description={text.shortcutPanelHint}
+        hint={text.shortcutPanelHint}
         control={
           <SettingsSelect
             value={screenshot.shortcutPanel}
@@ -83,7 +83,7 @@ function CapturingSection({ settings, onSettingsChange, screenshot, onScreenshot
       {screenshot.shortcutPanel !== "off" && (
         <SettingsRow
           title={text.shortcutCorner}
-          description={text.shortcutCornerHint}
+          hint={text.shortcutCornerHint}
           control={
             <SettingsSelect
               value={screenshot.shortcutCorner}
@@ -96,7 +96,7 @@ function CapturingSection({ settings, onSettingsChange, screenshot, onScreenshot
       )}
       <SettingsRow
         title={text.delaySeconds}
-        description={text.delaySecondsHint}
+        hint={text.delaySecondsHint}
         control={
           <SettingsSelect
             value={String(screenshot.delaySeconds)}
@@ -121,7 +121,7 @@ function FileNameRow({ screenshot, onScreenshotChange }: Pick<ScreenshotSectionP
   return (
     <SettingsRow
       title={text.fileName}
-      description={text.fileNameHint}
+      hint={text.fileNameHint}
       control={
         <SettingsInput
           monospace
@@ -148,7 +148,7 @@ function AfterSection({ screenshot, onScreenshotChange: setScreenshot, folderDra
     <SettingsGroup title={text.afterTitle}>
       <SettingsRow
         title={text.afterSelect}
-        description={text.afterSelectHint}
+        hint={text.afterSelectHint}
         control={
           <SettingsSelect
             value={screenshot.afterSelect}
@@ -160,7 +160,7 @@ function AfterSection({ screenshot, onScreenshotChange: setScreenshot, folderDra
       />
       <SettingsFolderRow
         title={text.saveFolder}
-        description={isMacOS ? text.saveFolderHintMac : text.saveFolderHint}
+        hint={isMacOS ? text.saveFolderHintMac : text.saveFolderHint}
         value={folderDraft}
         placeholder={text.saveFolderPlaceholder}
         ariaLabel={text.saveFolder}
@@ -180,7 +180,7 @@ function AfterSection({ screenshot, onScreenshotChange: setScreenshot, folderDra
       <FileNameRow screenshot={screenshot} onScreenshotChange={setScreenshot} />
       <SettingsRow
         title={text.saveFormat}
-        description={text.saveFormatHint}
+        hint={text.saveFormatHint}
         control={
           <SettingsSelect
             value={screenshot.saveFormat}
@@ -192,7 +192,7 @@ function AfterSection({ screenshot, onScreenshotChange: setScreenshot, folderDra
       />
       <SettingsRow
         title={text.cardSeconds}
-        description={text.cardSecondsHint}
+        hint={text.cardSecondsHint}
         control={
           <SettingsSelect
             value={String(screenshot.cardSeconds)}
@@ -204,7 +204,7 @@ function AfterSection({ screenshot, onScreenshotChange: setScreenshot, folderDra
       />
       <SettingsRow
         title={text.historyDays}
-        description={text.historyDaysHint}
+        hint={text.historyDaysHint}
         control={
           <SettingsSelect
             value={String(screenshot.historyDays)}
@@ -216,19 +216,19 @@ function AfterSection({ screenshot, onScreenshotChange: setScreenshot, folderDra
       />
       <SettingsToggleRow
         title={text.historyText}
-        description={text.historyTextHint}
+        hint={text.historyTextHint}
         checked={screenshot.historyText}
         onChange={(historyText) => setScreenshot({ ...screenshot, historyText })}
       />
       <SettingsToggleRow
         title={text.agentSource}
-        description={text.agentSourceHint}
+        hint={text.agentSourceHint}
         checked={screenshot.agentSource}
         onChange={(agentSource) => setScreenshot({ ...screenshot, agentSource })}
       />
       <SettingsToggleRow
         title={text.restorePins}
-        description={text.restorePinsHint}
+        hint={text.restorePinsHint}
         checked={screenshot.restorePins}
         onChange={(restorePins) => setScreenshot({ ...screenshot, restorePins })}
       />
@@ -240,7 +240,7 @@ function AskSection({ screenshot, onScreenshotChange: setScreenshot }: Screensho
   const text = useTranslation().settings.screenshot;
   return (
     <SettingsGroup title={text.askTitle}>
-      <SettingsToggleRow title={text.askAi} description={text.askAiHint} checked={screenshot.askAi} onChange={(askAi) => setScreenshot({ ...screenshot, askAi })} />
+      <SettingsToggleRow title={text.askAi} hint={text.askAiHint} checked={screenshot.askAi} onChange={(askAi) => setScreenshot({ ...screenshot, askAi })} />
     </SettingsGroup>
   );
 }

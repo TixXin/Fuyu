@@ -92,9 +92,11 @@ export function AgentUsageRings({ lines, now, view, onToggle }: { lines: readonl
                   </span>
                 )}
                 {ringStyle === "hoverExpand" && (
-                  <span className="agent-usage-ring__expand" aria-hidden="true">
-                    <strong className="agent-usage-ring__money">{parts.value}</strong>
-                    <span className="agent-usage-ring__expand-label">{parts.unit}</span>
+                  <span className="agent-usage-ring__expand-clip" aria-hidden="true">
+                    <span className="agent-usage-ring__expand">
+                      <strong className="agent-usage-ring__money">{parts.value}</strong>
+                      <span className="agent-usage-ring__expand-label">{parts.unit}</span>
+                    </span>
                   </span>
                 )}
               </span>
@@ -127,15 +129,17 @@ export function AgentUsageRings({ lines, now, view, onToggle }: { lines: readonl
               </span>
               {ringStyle === "withNumber" && <UsageValue used={peak.window.used} show={show} />}
               {ringStyle === "hoverExpand" && (
-                <span className="agent-usage-ring__expand" aria-hidden="true">
-                  {cells.slice(0, 2).map((cell, index) => (
-                    <span key={cell.key} className="agent-usage-ring__expand-cell">
-                      {index > 0 && <span className="agent-usage-ring__expand-sep">·</span>}
-                      <span className="agent-usage-ring__expand-label">{cell.label}</span>
-                      <UsageValue used={cell.window.used} show={show} />
-                    </span>
-                  ))}
-                  {cells.length > 2 && <span className="agent-usage-ring__expand-more">+{cells.length - 2}</span>}
+                <span className="agent-usage-ring__expand-clip" aria-hidden="true">
+                  <span className="agent-usage-ring__expand">
+                    {cells.slice(0, 2).map((cell, index) => (
+                      <span key={cell.key} className="agent-usage-ring__expand-cell">
+                        {index > 0 && <span className="agent-usage-ring__expand-sep">·</span>}
+                        <span className="agent-usage-ring__expand-label">{cell.label}</span>
+                        <UsageValue used={cell.window.used} show={show} />
+                      </span>
+                    ))}
+                    {cells.length > 2 && <span className="agent-usage-ring__expand-more">+{cells.length - 2}</span>}
+                  </span>
                 </span>
               )}
             </span>

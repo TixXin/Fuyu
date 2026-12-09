@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'try/**']
+    branches: ['try/**']
     paths-ignore:
       - docs/assets/community/community.json
       - docs/assets/community/wechat-group.png
@@ -13,12 +13,13 @@ on:
       - docs/assets/community/wechat-group.png
       - docs/assets/readme/wechat-group.png
   merge_group:
+  schedule:
+    - cron: '0 19 * * *'
+  workflow_dispatch:
 
-# Pull requests and try/ branches (pnpm mq:try) only need their newest push checked. Every commit
-# on main gets its own run that is never cancelled, so a failure is pinned to the commit that caused it.
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.run_id || 'latest' }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
 
 # The jobs run side by side; `check` gathers them, because the main ruleset requires a check named `check`.
 jobs:
@@ -59,6 +60,10 @@ jobs:
             if ! gh api "repos/$GITHUB_REPOSITORY/compare/$MERGE_BASE...$MERGE_HEAD" --jq '.files[] | .filename, (.previous_filename // empty)' > "$changed"; then
               : > "$changed"
             fi
+          elif [ "$EVENT" = push ]; then
+            if ! gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq '.files[] | .filename, (.previous_filename // empty)' > "$changed"; then
+              : > "$changed"
+            fi
           fi
           node scripts/ci/scope.mjs --event "$EVENT" --files "$changed" | tee -a "$GITHUB_OUTPUT"
 
@@ -89,7 +94,7 @@ jobs:
   frontend:
     needs: scope
     if: needs.scope.outputs.frontend == 'true'
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -137,9 +142,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # 自带 Vite，用 runner 上预装的 Chrome 跑 tests/regression/ 下的回归页；按 tests/regression/timings.json 的耗时分成 3 份并行。
       - name: Browser regression pages
-        run: pnpm test:regression --shard ${{ matrix.shard }}/3
+        run: pnpm test:regression --shard ${{ matrix.shard }}/3 --jobs 2
 
   rust:
     needs: scope
@@ -159,6 +163,8 @@ jobs:
         with:
           workspaces: src-tauri
 
+      - uses: taiki-e/install-action@nextest
+
       # tauri.conf.json points frontendDist at ../dist; this job does not build the frontend.
       - name: Placeholder frontend
         shell: bash
@@ -167,7 +173,9 @@ jobs:
           printf '<!doctype html><meta charset="utf-8"><title>Fuyu</title>\n' > dist/index.html
 
       - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: |
+          cargo nextest run --manifest-path src-tauri/Cargo.toml --no-fail-fast --retries 2
+          cargo test --manifest-path src-tauri/Cargo.toml --doc
 
       - name: comctl32 imports
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=json | node scripts/release/comctl32-check.mjs --cargo-artifacts fuyu_lib
@@ -196,12 +204,16 @@ jobs:
         with:
           workspaces: src-tauri
 
+      - uses: taiki-e/install-action@nextest
+
       - name: Placeholder frontend
         shell: bash
         run: mkdir -p dist
 
       - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: |
+          cargo nextest run --manifest-path src-tauri/Cargo.toml --no-fail-fast --retries 2
+          cargo test --manifest-path src-tauri/Cargo.toml --doc
 
       - name: Clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings

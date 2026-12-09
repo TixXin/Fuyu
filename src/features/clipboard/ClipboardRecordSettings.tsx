@@ -30,21 +30,21 @@ export function ClipboardRecordSettings({ clipboardSettings, onChange }: {
       <SettingsGroup title={text.title}>
         <SettingsToggleRow title={text.captureImages} checked={clipboardSettings.captureImages} onChange={(captureImages) => onChange({ captureImages })} />
         {clipboardSettings.captureImages && (
-          <SettingsToggleRow indent title={text.ocr} description={isMacOS ? text.ocrHintMac : text.ocrHint} checked={clipboardSettings.ocr} onChange={(ocr) => onChange({ ocr })} />
+          <SettingsToggleRow indent title={text.ocr} hint={isMacOS ? text.ocrHintMac : text.ocrHint} checked={clipboardSettings.ocr} onChange={(ocr) => onChange({ ocr })} />
         )}
-        <SettingsToggleRow title={text.captureFiles} description={isMacOS ? text.captureFilesHintMac : text.captureFilesHint} checked={clipboardSettings.captureFiles} onChange={(captureFiles) => onChange({ captureFiles })} />
-        <SettingsToggleRow title={text.captureHtml} description={isMacOS ? text.captureHtmlHintMac : text.captureHtmlHint} checked={clipboardSettings.captureHtml} onChange={(captureHtml) => onChange({ captureHtml })} />
+        <SettingsToggleRow title={text.captureFiles} hint={isMacOS ? text.captureFilesHintMac : text.captureFilesHint} checked={clipboardSettings.captureFiles} onChange={(captureFiles) => onChange({ captureFiles })} />
+        <SettingsToggleRow title={text.captureHtml} hint={isMacOS ? text.captureHtmlHintMac : text.captureHtmlHint} checked={clipboardSettings.captureHtml} onChange={(captureHtml) => onChange({ captureHtml })} />
       </SettingsGroup>
 
       <SettingsGroup title={text.privacyTitle}>
         <ClipboardReadAccessRow />
-        <SettingsToggleRow title={text.skipSensitive} description={isMacOS ? text.skipSensitiveHintMac : text.skipSensitiveHint} checked={clipboardSettings.skipSensitive} onChange={(skipSensitive) => onChange({ skipSensitive })} />
+        <SettingsToggleRow title={text.skipSensitive} hint={isMacOS ? text.skipSensitiveHintMac : text.skipSensitiveHint} checked={clipboardSettings.skipSensitive} onChange={(skipSensitive) => onChange({ skipSensitive })} />
         {isMacOS && (
-          <SettingsToggleRow title={privacy.recordRemote} description={privacy.recordRemoteHint} checked={clipboardSettings.recordRemote} onChange={(recordRemote) => onChange({ recordRemote })} />
+          <SettingsToggleRow title={privacy.recordRemote} hint={privacy.recordRemoteHint} checked={clipboardSettings.recordRemote} onChange={(recordRemote) => onChange({ recordRemote })} />
         )}
         <SettingsRow
           title={text.secrets}
-          description={text.secretsHint}
+          hint={text.secretsHint}
           control={
             <SettingsChoice<ClipboardSecretHandling>
               value={clipboardSettings.secrets}
@@ -58,7 +58,7 @@ export function ClipboardRecordSettings({ clipboardSettings, onChange }: {
             />
           }
         />
-        <SettingsRow title={text.excludedApps} description={isMacOS ? text.excludedAppsHintMac : text.excludedAppsHint} labelFor="clipboard-excluded-apps">
+        <SettingsRow title={text.excludedApps} hint={isMacOS ? text.excludedAppsHintMac : text.excludedAppsHint} labelFor="clipboard-excluded-apps">
           <SettingsInput
             id="clipboard-excluded-apps"
             value={apps}
@@ -71,11 +71,11 @@ export function ClipboardRecordSettings({ clipboardSettings, onChange }: {
           />
         </SettingsRow>
         <SettingsAdvanced>
-          <SettingsToggleRow title={privacy.forgetCleared} description={privacy.forgetClearedHint} checked={clipboardSettings.forgetCleared} onChange={(forgetCleared) => onChange({ forgetCleared })} />
+          <SettingsToggleRow title={privacy.forgetCleared} hint={privacy.forgetClearedHint} checked={clipboardSettings.forgetCleared} onChange={(forgetCleared) => onChange({ forgetCleared })} />
           {clipboardSettings.secrets === "mask" && (
             <SettingsRow
               title={privacy.secretExpiry}
-              description={privacy.secretExpiryHint}
+              hint={privacy.secretExpiryHint}
               control={
                 <SettingsSelect
                   value={String(clipboardSettings.secretExpiryMinutes)}
@@ -86,7 +86,7 @@ export function ClipboardRecordSettings({ clipboardSettings, onChange }: {
               }
             />
           )}
-          <SettingsToggleRow title={text.localApiRead} description={text.localApiReadHint} checked={clipboardSettings.localApiRead === true} onChange={(localApiRead) => onChange({ localApiRead })} />
+          <SettingsToggleRow title={text.localApiRead} hint={text.localApiReadHint} checked={clipboardSettings.localApiRead === true} onChange={(localApiRead) => onChange({ localApiRead })} />
         </SettingsAdvanced>
       </SettingsGroup>
 
@@ -94,7 +94,7 @@ export function ClipboardRecordSettings({ clipboardSettings, onChange }: {
         <SettingsAdvanced label={text.storageSummary(clipboardSettings.maxItems, clipboardSettings.retentionDays)}>
           <SettingsRow
             title={privacy.maxText}
-            description={privacy.maxTextHint}
+            hint={privacy.maxTextHint}
             control={
               <SettingsSelect
                 value={String(clipboardSettings.maxTextKb)}
@@ -107,7 +107,7 @@ export function ClipboardRecordSettings({ clipboardSettings, onChange }: {
           <SettingsNumberRow title={text.maxItems} value={clipboardSettings.maxItems} min={CLIPBOARD_MIN_ITEMS} max={CLIPBOARD_MAX_ITEMS} onChange={(maxItems) => onChange({ maxItems })} />
           <SettingsRow
             title={text.retention}
-            description={text.retentionHint}
+            hint={text.retentionHint}
             control={
               <SettingsSelect
                 value={String(clipboardSettings.retentionDays)}

@@ -66,13 +66,13 @@ export function NoticeStayGroup({
         <SettingsRow
           indent
           title={alerts.remind}
-          description={alerts.remindDescription}
+          hint={alerts.remindDescription}
           control={seconds("agentRemindSeconds", alerts.remind, AGENT_REMIND_SECONDS, alerts.remindValue)}
         />
         <SettingsRow
           className={rowClass("yourTurn")}
           title={text.yourTurn}
-          description={text.yourTurnHint}
+          hint={text.yourTurnHint}
           control={seconds("agentNoticeYourTurnSeconds", text.yourTurn, AGENT_NOTICE_YOUR_TURN_SECONDS, stay)}
         />
         <SettingsRow
@@ -87,7 +87,7 @@ export function NoticeStayGroup({
         />
         <SettingsRow
           title={text.afterHover}
-          description={text.afterHoverHint}
+          hint={text.afterHoverHint}
           control={seconds("agentNoticeAfterHoverSeconds", text.afterHover, AGENT_NOTICE_AFTER_HOVER_SECONDS, text.secondsValue)}
         />
       </SettingsGroup>
