@@ -212,6 +212,7 @@ pub(crate) fn make_panel(window: &WebviewWindow) -> Result<(), String> {
     if let Err(error) = look_key_while_hovered(panel.as_panel(), window.label()) {
         eprintln!("{error}");
     }
+    super::top_space::allow_background_cursor();
     keep_startup_webview_awake(window.clone());
     Ok(())
 }

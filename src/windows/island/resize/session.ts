@@ -24,6 +24,10 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+export function subscribeResizeState(listener: () => void) {
+  return subscribe(listener);
+}
+
 export function getResizeState() {
   return state;
 }

@@ -1,4 +1,13 @@
 export type ResizeEdge = "l" | "r" | "b";
+export type ResizeCursor = "ew-resize" | "ns-resize" | "nwse-resize" | "nesw-resize" | "move";
+
+export function cursorForHandle(name: string, flipped: boolean): ResizeCursor {
+  if (name === "grab") return "move";
+  if (name === "edge-b" || name === "bead-b") return "ns-resize";
+  if (name === "knob-l" || name === "bead-bl") return flipped ? "nwse-resize" : "nesw-resize";
+  if (name === "knob-r" || name === "bead-br") return flipped ? "nesw-resize" : "nwse-resize";
+  return "ew-resize";
+}
 
 const EDGE = 10;
 const CORNER_GAP = 26;
