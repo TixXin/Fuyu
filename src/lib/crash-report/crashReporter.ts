@@ -1,4 +1,6 @@
-import { closeCurrentWindow, collectDiagnosticSummary, openExternalUrl, reportFrontendError, restartApp, revealCrashLog, type FrontendErrorKind } from "./api";
+import { isTauri } from "@tauri-apps/api/core";
+import { closeCurrentWindow, collectDiagnosticSummary, openExternalUrl, reportFrontendError, restartApp, revealCrashLog, writeDiagnosticClipboard, type FrontendErrorKind } from "./api";
+import { writeClipboardText } from "./clipboard";
 import { buildPrefilledIssueUrl } from "./diagnostics";
 import { createReportLimiter, isNoise, summarizeError } from "./errorSummary";
 import { nextCrashStep, parseReloadAt, retryFailed, type CrashOutcome, type CrashStep } from "./recovery";
@@ -53,13 +55,14 @@ export function openCrashLog() {
   void revealCrashLog().catch((error: unknown) => console.error("Failed to show the error log", error));
 }
 
-export async function writeTextToClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
+export function writeTextToClipboard(text: string): Promise<boolean> {
+  return writeClipboardText(text, {
+    isTauri,
+    writeNative: writeDiagnosticClipboard,
+    writeBrowser: typeof navigator !== "undefined" && navigator.clipboard
+      ? (value) => navigator.clipboard.writeText(value)
+      : undefined,
+  });
 }
 
 export async function copyDiagnosticSummary(): Promise<boolean> {
