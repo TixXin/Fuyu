@@ -4,3 +4,6 @@
 # out with LF too keeps a build from leaving it modified under core.autocrlf, which
 # blocks land.
 src-tauri/Cargo.toml text eol=lf
+
+tests/regression/snapshots/** linguist-generated
+docs/** linguist-documentation
