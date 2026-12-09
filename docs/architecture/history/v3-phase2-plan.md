@@ -98,7 +98,7 @@
 | E36.2.9 | 设置分节 | 只有一串分节的页面：`GeneralSettingsPage`、`BehaviorSettingsPage`、`AppearanceSettingsPage`、`TodosSettingsPage`、`CalendarSettingsPage`、`ShelfSettingsPage`、`TranslationSettingsPage`、`ScreenshotSettingsPage`、`ClipboardSettingsPage`、`ShortcutsSettingsPage`、Agent 的几页，加新 `src/windows/settings/slots/sections.tsx` | E36.2.3 | 这些页面的分节经 `settings.section/v1`。**`MusicSettingsPage`、`MessagesSettingsPage`、`ThemeSettingsPage`、`AboutSettingsPage` 现在有别的会话在改**（C63、C66、C33.9、D54），等它们提交后在 E36.2.9 的第二个提交里补 |
 
 - 阶段 C 的会话**都不改 `IslandApp.tsx`**（C63、D36 正在改它）：注册模块由被替换的那个组件文件顶上 import，`IslandApp` 里的调用签名不变。
-- `tests/regression/settings.tsx`、`settingsMocks.ts`、`collapsed-message-animation.tsx` 现在有别的会话没提交的改动；需要动它们的子任务先 `git status` 看，有改动就等对方提交。
+- `tests/regression/settings/settings.tsx`、`settingsMocks.ts`、`collapsed-message-animation.tsx` 现在有别的会话没提交的改动；需要动它们的子任务先 `git status` 看，有改动就等对方提交。
 - `G1.3`、`G1.11`（Mac 适配）声明了整个 `src/` / `src/windows/island/`，是长期的宽范围认领；开工前 `pnpm tasks conflicts`、`git status` 看具体文件，不撞文件就照做。
 - E36.2.5 里「`IslandFeatures` 固定类型改成开关表」和搬迁分开提交：先搬列表（零变化），再改类型（类型层面的改写，运行时仍零变化）。
 

@@ -131,8 +131,8 @@
 
 1. **格式和纯函数**：`packages/plugin-market/src/index-format.mjs`（校验可选的 `bundles`）、新文件 `bundles.mjs`（给定索引、平台、撤销、已装，算出每个成员的状态）、`index.d.mts`、`packages/plugin-market/test/`；文档 `v3-market.md`、`contracts.md`。
 2. **市场 CI**（另一个仓库 `TixXin/fuyu-plugins`）：`bundles/*.json`、`scripts/v3/` 里拼索引和 PR 检查。
-3. **宿主服务**：`packages/plugin-services/src/services/market.mjs`（快照加 `bundles`，新方法 `installBundle`）、`src/features/updater/host/market.mjs`、`marketInstall.mjs`、`marketListing.mjs`；模拟数据 `tests/regression/pluginPageMocks.ts`。
-4. **界面**：`PluginMarketBrowse.tsx`、新的套装卡片和对话框、`PluginMarket.css`、`marketSearch.ts`、文案 `src/i18n/sections/settings/pluginMarket.ts`；回归页 `tests/regression/plugin-market.tsx` 加断言。
+3. **宿主服务**：`packages/plugin-services/src/services/market.mjs`（快照加 `bundles`，新方法 `installBundle`）、`src/features/updater/host/market.mjs`、`marketInstall.mjs`、`marketListing.mjs`；模拟数据 `tests/regression/plugin/pluginPageMocks.ts`。
+4. **界面**：`PluginMarketBrowse.tsx`、新的套装卡片和对话框、`PluginMarket.css`、`marketSearch.ts`、文案 `src/i18n/sections/settings/pluginMarket.ts`；回归页 `tests/regression/plugin/plugin-market.tsx` 加断言。
 5. **新手引导的一幕**：`src/windows/onboarding/`。
 
 ## 二、先试再装

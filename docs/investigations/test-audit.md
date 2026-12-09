@@ -28,14 +28,14 @@
 
 ### H1 `agent-sessions-interact` 读透明度前固定等 40 毫秒（时好时坏，还开着）
 
-- **文件**：`tests/regression/agent-sessions-interact.tsx:82-86`，检查「compact：平时「⋯」不显示」。
+- **文件**：`tests/regression/agent/agent-sessions-interact.tsx:82-86`，检查「compact：平时「⋯」不显示」。
 - **问题**：`await wait(40)` 之后马上读 `getComputedStyle(...).opacity === "0"`，透明度过渡没走完就读到中间值。main 上的 51deb19b 挂过（[run 43847478752](https://github.com/TixXin/fuyu/actions/runs/43847478752)），同一棵树在 PR #666 上过了（[run 43846577347](https://github.com/TixXin/fuyu/actions/runs/43846577347)）。更早「键盘选中时「⋯」出现」也是第 1 次挂、重跑过（[run 43758181070](https://github.com/TixXin/fuyu/actions/runs/43758181070)），61d1f5cb 只把那一项改成了轮询。整页还有 29 处固定等待，悬停卡片在第 194、196、210 行用 200、600、700 毫秒卡时间窗。
 - **属于**：fuyu-testing「失败了先分诊」第 4 条：不用固定等待，轮询真实的就绪信号。
 - **建议**：给这一页写一个 `until(predicate)`（每 50 毫秒查一次），先改透明度和悬停卡片这几处，其余 `wait()` 能换的一起换；改完单独连跑 30 次。工作量 M。
 
 ### H2 `clipboard-links` 的快照存了 6 秒后消失的「已复制」卡片
 
-- **文件**：`tests/regression/snapshots/clipboard-links.html:16`，`已复制 · a.com`；页面 `tests/regression/clipboard-links.tsx:109`。
+- **文件**：`tests/regression/snapshots/clipboard/clipboard-links.html:16`，`已复制 · a.com`；页面 `tests/regression/clipboard/clipboard-links.tsx:109`。
 - **问题**：倒数第二步发出 `clipboard-item-copied`（`seconds: 3`，链接取 `max(3, LINK_SECONDS=6)`，6 秒后 `setCurrent(null)`），之后页面没等卡片消失就报通过了，快照里存的是卡片还在的样子。现在能过，是因为从发事件到抓深色、浅色快照不到 6 秒。CI 机器慢、对比度检查耗时一长，浅色那份就会抓到卡片已经没了；1 秒重抓也救不回来。和 D74 是同一类问题，还没在 CI 上挂过。
 - **属于**：「快照」一节：定时消失的状态不存进快照，轮询到它回落再报通过。
 - **建议**：断言完点「关闭」，或者轮询到 `.clipboard-copy-notice` 消失再报通过，然后更新这一份快照。工作量 S。
@@ -59,7 +59,7 @@
 ### H5 `plugin-slot-theme`：在 `SlotView.tsx` 上匹配一整段 JSX
 
 - **文件**：`tests/unit/plugin/plugin-slot-theme.test.mjs:28`，「the slot renderer loads the theme and wraps only plugin items in .plugin-slot」。
-- **问题**：匹配 `item\.external \? \(\s*<div className="plugin-slot" data-slot=\{slot\.name\}>` 和 `import "./PluginSlot.css";`。抽一个 `<PluginWrapper>`、把三元换成 `if`、调换属性顺序都会挂，而回归页 `tests/regression/plugin-slot.tsx` 已经检查了外层、`data-slot`、`display: contents` 和每个主题变量都有定义。
+- **问题**：匹配 `item\.external \? \(\s*<div className="plugin-slot" data-slot=\{slot\.name\}>` 和 `import "./PluginSlot.css";`。抽一个 `<PluginWrapper>`、把三元换成 `if`、调换属性顺序都会挂，而回归页 `tests/regression/plugin/plugin-slot.tsx` 已经检查了外层、`data-slot`、`display: contents` 和每个主题变量都有定义。
 - **属于**：加测试前的第 2、3 个问题：等价重构会挂；已有检查已经拦住了。
 - **建议**：删掉这条；在 `plugin-slot` 回归页加一个内置项，断言它不在 `.plugin-slot` 里面。工作量 S。
 
@@ -233,7 +233,7 @@ D74（#535）不算时好时坏：那 4 页存的是过一会儿会自己变回�
 |---|---|---|---|---|
 | **1 时好时坏（建议先做）** | H1、M1，以及 M2 里挂过的四页（`list-pages`、`music-lyrics`、`claude-usage`、`bottom-island`） | `tests/regression/` 共用工具和这几页、`tests/unit/todo/todo-migration.test.mjs`、`packages/plugin-base/test/` | M | 每页单独连跑 30 次；`pnpm check` |
 | **2 快照瘦身** | H2、M9、M3，再按「要你定的」第 1 条处理 M4、M5、L1、L3 | `scripts/regression/`、`tests/regression/snapshots/`、相关几页 | M（只做 H2+M9+M3 是 S） | `pnpm test:regression --update-snapshots` 后逐份看差异；`pnpm check` |
-| **3 源码字符串改成行为或 lint** | H3、H5、M6、L4 里值得改的 | `tests/unit/`、`eslint.config.js`、`tests/regression/plugin-slot.tsx`、`scripts/check-colors*` | S–M | `pnpm check`、`pnpm test:regression plugin-slot` |
+| **3 源码字符串改成行为或 lint** | H3、H5、M6、L4 里值得改的 | `tests/unit/`、`eslint.config.js`、`tests/regression/plugin/plugin-slot.tsx`、`scripts/check-colors*` | S–M | `pnpm check`、`pnpm test:regression plugin-slot` |
 | **4 发布相关** | H4、M7、M8 | `scripts/release/`、`.github/workflows/release-macos.yml`、`tests/scripts/` | M | 完整的 `pnpm tauri build`，再 `pnpm mq:try --wait` 看两个平台 |
 | **5 减少动效（和 D85 一起）** | H6，以及 L4 的 `motion-tokens` | `tests/unit/island/reduced-motion.test.mjs`、相关回归页 | M | `pnpm test:regression`；先和 D85 的会话商量先后 |
 | **6 Rust 错误码** | H7 | `src-tauri/src/user_error.rs` 等、`tests/unit/system/native-error.test.mjs` | M–L | `cargo test`、`pnpm build:exe` |

@@ -52,16 +52,16 @@
 
 | # | 回归页 | 领域 | 运行时 Checks（前 → 后） | 新增核心用户交互断言 | 提交号 | 快照状态 |
 |---|---|---|---:|---|---|---|
-| 1 | `tests/regression/cover-edge.tsx` | 岛主界面 / 媒体 | 4 → **11**（+7） | 关闭封面取色对比；曲目/歌手展示与不可切歌禁用态；点击播放/上一首/下一首/音乐设置及播放态切「暂停」；点击展开岛头切页、收起、设置、翻译按钮 | `5c074321c` | 顺带补刷 `396ae9bdc` 遗留的 1 行 `Music -> 音乐` 快照，之后 2 unchanged |
-| 2 | `tests/regression/island-hover-preview.tsx` | 岛主界面 | 14 → **24**（+10） | 多活跃源（待办+计时器）圆点点击切卡与选中态更新；滚轮上滑关闭预览；点击预览卡展开面板；点击收起返回折叠态；滚轮下滑直接展开 | `3b81a2c37` | 2 unchanged |
-| 3 | `tests/regression/side-island.tsx` | 岛主界面 | 39 → **46**（+7） | 点击侧边竖向岛 `agent`/`music`/`todo`/`shelf` 四项打开对应页；贴边收起态鼠标移入触发 `onReveal` 与点击侧边把手打开页面；展开态页头切页/收起/设置/翻译按钮响应 | `b12d20707` | 顺带补刷 `396ae9bdc` 遗留的 1 行 `Music -> 音乐` 快照，之后 2 unchanged |
-| 4 | `tests/regression/i18n.tsx` | 翻译（`TranslationWindow`） | 23 → **29**（+6） | 切换翻译方向更新目标语种标签；输入源文点击翻译校验 `translate_text` 参数与译文渲染；点击复制校验 `copy_translation_result` 与 `Copied` 反馈；点击清空复位输入/输出并禁用复制；回车提交失败弹出告警；按 `Escape` 关闭翻译窗口 | `b1ca0d83a` | 2 unchanged |
-| 5 | `tests/regression/clipboard-links.tsx` | 剪贴板 | 10 → **16**（+6） | 键盘 `ArrowUp` 上移书签；首行 `ArrowUp` / 末行 `ArrowDown` 边界不越界；点击书签行调用 `plugin:opener\|open_url` 打开链接；清空列表显示空状态；白名单站点模式过滤未命中并提示命中站点 | `985bd5fc1` | 2 unchanged |
-| 6 | `tests/regression/clipboard-notice.tsx` | 剪贴板 | 17 → **24**（+7） | 辅助功能受阻时点击「改为仅复制」关闭 `autoPaste` 并收起提示；管理员窗口受阻显示专属提示且不显示辅助功能设置按钮；书签保存失败反馈；`pointerover` 悬停暂停计时、`pointerout` 移出恢复自动消失 | `da56b16cb` | 2 unchanged |
-| 7 | `tests/regression/todos-off.tsx` | 待办 | 11 → **20**（+9） | 挂载待办页后校验初始任务「写周报」可见；表单输入并提交新增待办验证 DOM 更新与 `fuyu-todos` 持久化；点击完成按钮校验勾选持久化；切换次级视图标签再切回「今日」 | `df34a4cc2` | 2 unchanged |
-| 8 | `tests/regression/plugin-settings-open.tsx` | 设置主要页 | 10 → **17**（+7） | 切换天气插件 `autoRefresh` 开关验证 `pluginConfigV1.set`；点击恢复默认验证 `pluginConfigV1.reset` 还原；切到 `commands` 标签验证命令渲染；点击关闭按钮关闭弹窗后从岛上重新打开 | `ca2d13e42` | 2 unchanged |
-| 9 | `tests/regression/plugin-settings-hub.tsx` | 设置主要页 | 19 → **27**（+8） | 在总览直接切换天气插件设置开关并保存；输入无匹配关键词清空列表与清空搜索恢复 5 项；点击「退出安全模式」调用 `exit_plugin_safe_mode` 并禁用按钮防重复点击；点击空态与宿主关闭态 CTA 跳转按钮 | `cc7929be1` | 2 unchanged |
-| 10 | `tests/regression/agent-asks.tsx` | Agent | 18 → **23**（+5） | 空白自由输入不出现「发送」按钮；等待防误触解除后点击自定义选项返回自定义 option id；自由回复框按 `Enter` 直接提交；同客户端切换 `cwd` 时不复用旧目录「总是允许」授权且可独立拒绝 | `b5a76e1d7` | 2 unchanged |
+| 1 | `tests/regression/island/cover-edge.tsx` | 岛主界面 / 媒体 | 4 → **11**（+7） | 关闭封面取色对比；曲目/歌手展示与不可切歌禁用态；点击播放/上一首/下一首/音乐设置及播放态切「暂停」；点击展开岛头切页、收起、设置、翻译按钮 | `5c074321c` | 顺带补刷 `396ae9bdc` 遗留的 1 行 `Music -> 音乐` 快照，之后 2 unchanged |
+| 2 | `tests/regression/island/island-hover-preview.tsx` | 岛主界面 | 14 → **24**（+10） | 多活跃源（待办+计时器）圆点点击切卡与选中态更新；滚轮上滑关闭预览；点击预览卡展开面板；点击收起返回折叠态；滚轮下滑直接展开 | `3b81a2c37` | 2 unchanged |
+| 3 | `tests/regression/island/side-island.tsx` | 岛主界面 | 39 → **46**（+7） | 点击侧边竖向岛 `agent`/`music`/`todo`/`shelf` 四项打开对应页；贴边收起态鼠标移入触发 `onReveal` 与点击侧边把手打开页面；展开态页头切页/收起/设置/翻译按钮响应 | `b12d20707` | 顺带补刷 `396ae9bdc` 遗留的 1 行 `Music -> 音乐` 快照，之后 2 unchanged |
+| 4 | `tests/regression/settings/i18n.tsx` | 翻译（`TranslationWindow`） | 23 → **29**（+6） | 切换翻译方向更新目标语种标签；输入源文点击翻译校验 `translate_text` 参数与译文渲染；点击复制校验 `copy_translation_result` 与 `Copied` 反馈；点击清空复位输入/输出并禁用复制；回车提交失败弹出告警；按 `Escape` 关闭翻译窗口 | `b1ca0d83a` | 2 unchanged |
+| 5 | `tests/regression/clipboard/clipboard-links.tsx` | 剪贴板 | 10 → **16**（+6） | 键盘 `ArrowUp` 上移书签；首行 `ArrowUp` / 末行 `ArrowDown` 边界不越界；点击书签行调用 `plugin:opener\|open_url` 打开链接；清空列表显示空状态；白名单站点模式过滤未命中并提示命中站点 | `985bd5fc1` | 2 unchanged |
+| 6 | `tests/regression/clipboard/clipboard-notice.tsx` | 剪贴板 | 17 → **24**（+7） | 辅助功能受阻时点击「改为仅复制」关闭 `autoPaste` 并收起提示；管理员窗口受阻显示专属提示且不显示辅助功能设置按钮；书签保存失败反馈；`pointerover` 悬停暂停计时、`pointerout` 移出恢复自动消失 | `da56b16cb` | 2 unchanged |
+| 7 | `tests/regression/todo/todos-off.tsx` | 待办 | 11 → **20**（+9） | 挂载待办页后校验初始任务「写周报」可见；表单输入并提交新增待办验证 DOM 更新与 `fuyu-todos` 持久化；点击完成按钮校验勾选持久化；切换次级视图标签再切回「今日」 | `df34a4cc2` | 2 unchanged |
+| 8 | `tests/regression/plugin/plugin-settings-open.tsx` | 设置主要页 | 10 → **17**（+7） | 切换天气插件 `autoRefresh` 开关验证 `pluginConfigV1.set`；点击恢复默认验证 `pluginConfigV1.reset` 还原；切到 `commands` 标签验证命令渲染；点击关闭按钮关闭弹窗后从岛上重新打开 | `ca2d13e42` | 2 unchanged |
+| 9 | `tests/regression/plugin/plugin-settings-hub.tsx` | 设置主要页 | 19 → **27**（+8） | 在总览直接切换天气插件设置开关并保存；输入无匹配关键词清空列表与清空搜索恢复 5 项；点击「退出安全模式」调用 `exit_plugin_safe_mode` 并禁用按钮防重复点击；点击空态与宿主关闭态 CTA 跳转按钮 | `cc7929be1` | 2 unchanged |
+| 10 | `tests/regression/agent/agent-asks.tsx` | Agent | 18 → **23**（+5） | 空白自由输入不出现「发送」按钮；等待防误触解除后点击自定义选项返回自定义 option id；自由回复框按 `Enter` 直接提交；同客户端切换 `cwd` 时不复用旧目录「总是允许」授权且可独立拒绝 | `b5a76e1d7` | 2 unchanged |
 
 ## 4. 后续建议跟进
 

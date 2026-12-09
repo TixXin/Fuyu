@@ -48,7 +48,7 @@ test("the parts of a split page keep their own time, other queries are dropped",
   assert.equal(pageKey("builtins-off.html?self"), "builtins-off.html?self");
   const log = "✓ builtins-off.html?self  passed, 5 checks, 9.0s\n✓ builtins-off.html?only=timer  passed, 1 checks, 4.0s";
   assert.deepEqual(pageSeconds([log]), { "builtins-off.html?only=timer": 4, "builtins-off.html?self": 9 });
-  const parts = PAGES.filter((page) => page.startsWith("builtins-off.html"));
+  const parts = PAGES.filter((page) => page.startsWith("plugin/builtins-off.html"));
   assert.ok(parts.length > 2);
   assert.equal(new Set(parts.map(pageKey)).size, parts.length);
 });

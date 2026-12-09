@@ -144,7 +144,7 @@
 - 新页的页级关键词写全：`AI 大模型 模型 服务商 密钥 API Key DeepSeek 火山方舟 通义千问 Kimi 硅基流动 OpenAI 自定义接口 Ollama LM Studio 本机模型 本地模型 看图`，英文对应。现在搜「Ollama」只能靠「本机模型」那一行的说明命中，分数最低。
 - 翻译页的页级关键词去掉「模型 密钥 API」，留「翻译服务 语言」，这样搜「翻译服务」还能到翻译页那一行链接。
 - 已知的小缺口：「自定义接口地址」这一行只在选了自定义接口时才渲染，索引采集的两种状态都不是，所以它现在就不在索引里。搬完也一样，靠页级关键词「自定义接口」接住；要让这一行本身能被搜到得改采集，不在这次范围。
-- 回归页 `tests/regression/settings-search.tsx` 要求每页渲染出的行都在索引里，搬完不重出索引会直接挂。
+- 回归页 `tests/regression/settings/settings-search.tsx` 要求每页渲染出的行都在索引里，搬完不重出索引会直接挂。
 
 ### 功能关闭后的入口
 
@@ -204,7 +204,7 @@
 - 新增 `src/features/translation/AiServicesSettingsPage.tsx`（页面）和翻译页那一行链接；`TranslationSettingsPage.tsx`、`plugin/settings.tsx` 跟着改。
 - `src/i18n/sections/settings/categories.ts`（分类名、关键词）、`translator.ts`、`settings/translation.ts`。
 - 生成产物：`src/windows/settings/searchIndex.json`、`whatsNewIndex.json`（`pnpm settings:index`）。
-- 测试：`tests/regression/settings-sidebar.tsx`（侧栏顺序写死了）、`settings.tsx`、`settings-search.tsx`、`settings-feature-off.tsx`（加一条：翻译关着时「AI 服务」页还在、卡片可以就地打开）、`tests/unit/settings/settings-search.test.mjs`。
+- 测试：`tests/regression/settings/settings-sidebar.tsx`（侧栏顺序写死了）、`settings.tsx`、`settings-search.tsx`、`settings-feature-off.tsx`（加一条：翻译关着时「AI 服务」页还在、卡片可以就地打开）、`tests/unit/settings/settings-search.test.mjs`。
 - 文档：`docs/design/settings.md`、`docs/design/translation.md`、`docs/features/translation.md`。
 - 推前验证：`pnpm check`、`pnpm build`、`pnpm test:regression`。
 - 单独发出去时的状态：各功能的「去翻译设置」按钮还落在翻译页，页上有链接行，多点一下，能用。

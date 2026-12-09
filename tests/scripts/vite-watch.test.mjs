@@ -17,8 +17,8 @@ const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const IGNORED_PATHS = [
   "plugins/v3/official/pomodoro/tsconfig.json",
   "plugins/v3/official/github-issues/tsconfig.json",
-  "tests/regression/snapshots/settings-feature-off.html",
-  "tests/regression/snapshots/settings-feature-off.light.html",
+  "tests/regression/snapshots/settings/settings-feature-off.html",
+  "tests/regression/snapshots/settings/settings-feature-off.light.html",
   "src-tauri/src/agent_approval/decision.rs",
   "docs/tasks/G/G2.3.md",
   "video/package.json",
@@ -30,8 +30,8 @@ const WATCHED_PATHS = [
   "src/windows/island/IslandApp.tsx",
   "src/features/media/plugin/runners.tsx",
   "src/features/plugin-kernel/slots.ts",
-  "tests/regression/agent-sessions.tsx",
-  "tests/regression/agent-sessions.html",
+  "tests/regression/agent/agent-sessions.tsx",
+  "tests/regression/agent/agent-sessions.html",
   "packages/plugin-base/src/index.ts",
   "index.html",
 ];

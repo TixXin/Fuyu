@@ -39,4 +39,4 @@
 - 待办效率偏好保存在 `localStorage` 的 `fuyu-todo-prefs` 中（经 `normalizeTodoPrefs` 容错回退默认值，跨窗口与同窗口实时同步）。
 - 每日 Markdown 导出在设置页默认附带优先级标记（`[!高]` / `[!中]` / `[!低]`），也可按需开启附带进行中已用时长；`formatTodosAsMarkdown` 无参调用保持无标记兼容。
 
-测试：`tests/unit/todo/todo-tags.test.mjs`、`tests/unit/todo/todo-prefs-and-syntax.test.mjs`，回归页 `tests/regression/todo-island.tsx`。
+测试：`tests/unit/todo/todo-tags.test.mjs`、`tests/unit/todo/todo-prefs-and-syntax.test.mjs`，回归页 `tests/regression/todo/todo-island.tsx`。

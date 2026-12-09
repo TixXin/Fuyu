@@ -15,7 +15,7 @@
 | 文件中转列表、邮件正文、插件详情的 `div` | 点空白处取消选择，或在 HTML 正文里代理链接点击 |
 | 收起条 `island__collapsed` | 点空白处打开，旁边的 `island__open-button` 才是给键盘和读屏用的 |
 
-在设置窗口回归页（`tests/regression/settings.html`）逐页按 Tab，读每个停留点的名字（`aria-label`、`aria-labelledby`、关联的 `<label>`）：17 页共 162 个停留点，全部有名字。
+在设置窗口回归页（`tests/regression/settings/settings.html`）逐页按 Tab，读每个停留点的名字（`aria-label`、`aria-labelledby`、关联的 `<label>`）：17 页共 162 个停留点，全部有名字。
 
 ## 键盘焦点可见
 

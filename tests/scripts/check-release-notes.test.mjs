@@ -34,7 +34,7 @@ test("needsReleaseNote requires feat/fix/perf commits modifying user-facing code
   assert.equal(needsReleaseNote({ subject: "docs(tasks): archive F86", files: ["docs/tasks/0-archive/F/F86.md"] }), false);
   assert.equal(needsReleaseNote({ subject: "refactor(settings): split helper", files: ["src/windows/settings/api.ts"] }), false);
   assert.equal(needsReleaseNote({ subject: "test(home): add unit tests", files: ["src-tauri/src/home_dir/tests.rs"] }), false);
-  assert.equal(needsReleaseNote({ subject: "fix(tests): update snapshot", files: ["tests/regression/snapshots/plugin-page.html"] }), false);
+  assert.equal(needsReleaseNote({ subject: "fix(tests): update snapshot", files: ["tests/regression/snapshots/plugin/plugin-page.html"] }), false);
   assert.equal(needsReleaseNote({ subject: "feat(tasks): reserve id atomically", files: ["scripts/tasks/tasks.mjs"] }), false);
   assert.equal(needsReleaseNote({ subject: "fix(ci): cache node modules", files: [".github/workflows/ci.yml"] }), false);
   assert.equal(needsReleaseNote({ subject: "feat(dev): preview lane helper", files: ["src-tauri/src/dev_lane.rs"] }), false);

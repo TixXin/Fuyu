@@ -9,7 +9,7 @@ import { runPage, withRegressionBrowser } from "./run-regression.mjs";
 
 const LOCALES = ["zh-CN", "en"];
 const STATES = ["on", "default"];
-const PAGE = "settings-search.html";
+const PAGE = "settings/settings-search.html";
 const NEXT_SINCE = "next";
 const OFF_SINCE = "off";
 const KEEP_BASES = 3;
