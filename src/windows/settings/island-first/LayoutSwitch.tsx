@@ -30,7 +30,14 @@ export function LayoutSwitch({ layout, onChange }: { layout: SettingsLayout; onC
 
   return (
     <div className="layout-switch" ref={box}>
-      <button className="layout-switch__button" type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <button
+        className="layout-switch__button"
+        type="button"
+        aria-label={text.menu}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
         <PanelsTopLeft size={13} strokeWidth={2} aria-hidden="true" />
         <span>{text.menu}</span>
         <ChevronDown size={12} aria-hidden="true" />

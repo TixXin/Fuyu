@@ -63,10 +63,6 @@
     left: 0;
   }
 
-  .settings-sidebar-card:not(:hover, :has(:focus-visible)) .settings-sidebar__folder[aria-expanded="true"] {
-    display: none;
-  }
-
   .settings-sidebar-card:not(:hover, :has(:focus-visible)) .settings-sidebar__group + .settings-sidebar__group {
     margin-top: 6px;
     padding-top: 6px;

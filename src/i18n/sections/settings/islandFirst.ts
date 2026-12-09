@@ -18,6 +18,11 @@ export type SettingsIslandFirstText = {
   regionHints: Record<Region, string>;
   featuresTitle: string;
   featuresHint: string;
+  featureGroups: { core: string; other: string };
+  featureFilters: { all: string; on: string; off: string };
+  featureEnabled: string;
+  featureDisabled: string;
+  toggleFeature: (name: string) => string;
   enabled: (on: number, total: number) => string;
   allFeatures: string;
   open: string;
@@ -53,8 +58,13 @@ export const zhCN: SettingsIslandFirstText = {
     motion: "怎么展开、怎么收起、闲置时贴边隐藏",
     wings: "屏幕左右两侧的侧边翼",
   },
-  featuresTitle: "功能",
-  featuresHint: "开关和常用项直接在卡片上改，点「设置」看全部。",
+  featuresTitle: "全部功能",
+  featuresHint: "点左侧或下方任意功能直接配置，开关可随时就地切换。",
+  featureGroups: { core: "核心功能", other: "其他模块" },
+  featureFilters: { all: "全部", on: "已开启", off: "未开启" },
+  featureEnabled: "已开启",
+  featureDisabled: "已关闭",
+  toggleFeature: (name) => `切换${name}`,
   enabled: (on, total) => `已开 ${on} / ${total}`,
   allFeatures: "全部功能",
   open: "设置",
@@ -90,8 +100,13 @@ export const en: SettingsIslandFirstText = {
     motion: "How it expands, collapses and tucks away when idle",
     wings: "The wings on the left and right screen edges",
   },
-  featuresTitle: "Features",
-  featuresHint: "Switch features and change common options right on the cards; Settings shows everything.",
+  featuresTitle: "All features",
+  featuresHint: "Pick any feature on the left or below to configure it, and toggle switches anytime.",
+  featureGroups: { core: "Core features", other: "Other modules" },
+  featureFilters: { all: "All", on: "Enabled", off: "Off" },
+  featureEnabled: "Enabled",
+  featureDisabled: "Disabled",
+  toggleFeature: (name) => `Toggle ${name}`,
   enabled: (on, total) => `${on} / ${total} on`,
   allFeatures: "All features",
   open: "Settings",

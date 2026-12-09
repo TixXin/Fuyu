@@ -76,7 +76,7 @@
   outline-offset: 1px;
 }
 
-@media (max-width: 640px) {
+@container settings-panel (max-width: 520px) {
   .page-switch-thumb {
     display: none;
   }

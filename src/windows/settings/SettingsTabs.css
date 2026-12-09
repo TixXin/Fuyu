@@ -1,12 +1,11 @@
 .settings-tabs {
   position: relative;
   flex: none;
-  max-width: 908px;
   display: flex;
   gap: 2px;
   overflow-x: auto;
   margin-bottom: 10px;
-  padding: 2px 24px 0;
+  padding: 2px var(--settings-gutter, 24px) 0;
   border-bottom: 1px solid var(--color-white-a06);
   scrollbar-width: none;
 }
@@ -110,7 +109,7 @@
 }
 
 .settings-stage--mac .settings-tabs {
-  padding-left: 28px;
+  padding-inline: var(--settings-gutter, 28px);
 }
 
 .settings-stage--light .settings-tabs {
@@ -119,6 +118,6 @@
 
 @media (max-width: 759px) {
   .settings-stage--mac .settings-tabs {
-    padding-left: 44px;
+    padding-left: max(44px, var(--settings-gutter, 28px));
   }
 }

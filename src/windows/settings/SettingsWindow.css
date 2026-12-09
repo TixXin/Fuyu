@@ -26,18 +26,32 @@
   font: inherit;
 }
 
+.settings-stage :is(.settings-content, .isf-detail, .isf-cards) {
+  --settings-content-max: 880px;
+  --settings-pad-inline: 28px;
+  --settings-gutter: max(
+    var(--settings-pad-inline),
+    calc((100% - var(--settings-content-max)) / 2)
+  );
+}
+
+.settings-stage [data-page-width="wide"] {
+  --settings-content-max: 1440px;
+}
+
 .settings-stage .settings-page__header {
-  max-width: 908px;
-  padding: 4px 146px 0 24px;
+  max-width: none;
+  padding: 4px max(146px, var(--settings-gutter)) 0 var(--settings-gutter);
 }
 
 .settings-stage .editor-panel {
-  grid-template-columns: minmax(0, 860px);
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
-  padding: 4px 28px 24px 24px;
+  padding: 4px var(--settings-gutter) 24px;
   border-radius: 0;
   background: transparent;
   gap: var(--space-xl);
+  container: settings-panel / inline-size;
 }
 
 .settings-stage :is(

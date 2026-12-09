@@ -119,20 +119,27 @@ try {
   check(title() === "外观" && subTab() === "theme" && document.querySelector(".isf-tabs .settings-tabs__tab[data-tab='themeStyle']"), "Picking 外观 in the list shows its two pages as tabs");
 
   await click(".isf-bar__tab[data-top-tab='features']");
-  check(topTab() === "features" && document.querySelectorAll(".isf-card[data-feature-page]").length >= 8, "The features tab opens on the cards of every feature");
+  check(topTab() === "features" && Boolean(document.querySelector(".isf-feature-nav")) && sidePage() === "todos" && subTab() === "todos" && title() === "待办", "The features tab opens directly into the persistent sidebar and first enabled feature");
+  await click(".isf-feature-nav .isf-feature-nav__btn[data-page='calendar']");
+  check(topTab() === "features" && sidePage() === "calendar" && title() === "日历", "Clicking a feature in the persistent sidebar switches its settings in place");
+  await click(".isf-feature-alerts");
+  check(topTab() === "notify" && sidePage() === "calendarAlerts", "The reminders pill in a feature header goes to its page under 通知");
+
+  await click(".isf-bar__tab[data-top-tab='features']");
+  check(topTab() === "features" && sidePage() === "calendar", "Returning to the features tab remembers the last opened feature");
+  await click(".isf-side__all");
+  check(topTab() === "features" && Boolean(document.querySelector(".isf-feature-nav")) && document.querySelectorAll(".isf-card[data-feature-page]").length >= 8, "All features opens the card overview while keeping the feature sidebar visible");
   const before = stored().rotateTodos;
   await click(".isf-card[data-feature-page='todos'] .isf-card__rows input[role='switch']");
   check(stored().rotateTodos === !before, "A quick switch on a card writes the same setting as the page");
   await click(".isf-card[data-feature-page='todos'] .isf-card__head input[role='switch']");
   check(pluginOn("todos") === false && element(".isf-card[data-feature-page='todos']").classList.contains("isf-card--off") && !document.querySelector(".isf-card[data-feature-page='todos'] .isf-card__rows"), "Turning a feature off on its card switches the built-in plugin off and hides its quick rows");
-  await click(".isf-card[data-feature-page='todos'] .isf-card__head input[role='switch']");
-  check(pluginOn("todos") === true, "Turning it back on switches the plugin on again");
+  await click(".isf-feature-nav__row[data-feature='todos'] .isf-mini-switch input[role='switch']");
+  check(pluginOn("todos") === true, "Toggling the inline switch in the feature sidebar turns the plugin back on in place");
   check([...document.querySelectorAll(".isf-card__rows")].every((rows) => rows.children.length > 0), "No card shows an empty quick-row box");
 
-  await click(".isf-card[data-feature-page='todos'] .isf-card__open");
-  check(topTab() === "features" && sidePage() === "todos" && subTab() === "todos" && title() === "待办", "Open on a card shows that feature with its pages as tabs");
-  await click(".isf-detail__note button");
-  check(topTab() === "notify" && sidePage() === "todosReminders", "The reminders link in a feature goes to its page under 通知");
+  await click(".isf-card[data-feature-page='todos'] .isf-card__title-btn");
+  check(topTab() === "features" && sidePage() === "todos" && subTab() === "todos" && title() === "待办", "Clicking a feature card opens its settings with tabs");
 
   await type("多任务流动");
   await wait(400);
@@ -149,9 +156,23 @@ try {
 
   await click(".isf-bar__tab[data-top-tab='agents']");
   check(topTab() === "agents" && sidePage() === "aiServices", "Other tabs list their pages on the left, with AI services first under AI Agent");
+  check(element(".isf-detail").dataset.pageWidth === "standard", "Form pages like AI services use the standard centered width tier");
+  await click(".isf-bar__tab[data-top-tab='plugins']");
+  await click(".isf-side__item[data-page='pluginMarket']");
+  check(element(".isf-detail").dataset.pageWidth === "wide", "Gallery pages like the plugin market switch to the wide width tier");
+  const headBox = element(".isf-detail__head").getBoundingClientRect();
+  const panelStyle = getComputedStyle(element(".isf-panel"));
+  const headStyle = getComputedStyle(element(".isf-detail__head"));
+  check(
+    Math.abs(parseFloat(headStyle.paddingLeft) - parseFloat(panelStyle.paddingLeft)) <= 1
+      && Math.abs(parseFloat(headStyle.paddingRight) - parseFloat(panelStyle.paddingRight)) <= 1
+      && headBox.width > 0,
+    "The island-first detail header and panel share the same horizontal gutter alignment",
+  );
 
   await chooseLayout("classic");
   check(document.querySelector(".settings-sidebar") && !document.querySelector(".isf") && localStorage.getItem(SETTINGS_LAYOUT_STORAGE_KEY) === "classic", "Choosing the classic layout switches to the sidebar and remembers it");
+  check(element(".settings-content").dataset.pageWidth === "wide", "The classic layout applies the same page width tier to wide pages");
   check(Boolean(document.querySelector(".settings-layout--enter")) && lastLayoutCall()?.layout === "classic" && lastLayoutCall()?.animate === true, "Switching to the classic layout animates the window size and fades the incoming chrome");
   check(document.querySelector(".settings-page__header .layout-switch"), "The classic layout keeps the layout menu in its header");
   await act(async () => { root.unmount(); });
@@ -163,7 +184,8 @@ try {
   check(document.querySelector(".isf") && localStorage.getItem(SETTINGS_LAYOUT_STORAGE_KEY) === "island", "Switching back brings the island-first layout");
   check(Boolean(document.querySelector(".isf--enter")) && lastLayoutCall()?.layout === "island" && lastLayoutCall()?.animate === true, "Switching back to the island-first layout animates back to the larger window size");
   await click(".isf-bar__tab[data-top-tab='features']");
-  check(topTab() === "features" && document.querySelector(".isf-cards"), "The island-first layout works again after switching back");
+  await click(".isf-side__all");
+  check(topTab() === "features" && document.querySelector(".isf-cards") && document.querySelector(".isf-feature-nav"), "The island-first layout works again after switching back");
   await Promise.all(host.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})));
 
   document.getElementById("results")!.textContent = `${messages.join("\n")}\nALL PASS`;

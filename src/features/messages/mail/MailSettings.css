@@ -230,3 +230,10 @@ color: var(--error-text, #ffb7c2);
 .mail-settings__account:first-child {
   border-top: 0;
 }
+
+@container settings-panel (max-width: 540px) {
+  .mail-settings__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+}

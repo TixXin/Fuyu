@@ -1,6 +1,7 @@
 import type { ReactNode, RefObject } from "react";
 import { ChevronLeft } from "lucide-react";
 import type { SettingsCategory } from "../categories";
+import { pageWidthOf } from "../pageWidth";
 
 export function PageDetail({ category, title, hint, back, action, tabs, note, panel, children }: {
   category: SettingsCategory;
@@ -14,7 +15,7 @@ export function PageDetail({ category, title, hint, back, action, tabs, note, pa
   children: ReactNode;
 }) {
   return (
-    <section className="isf-detail">
+    <section className="isf-detail" data-page-width={pageWidthOf(category)}>
       <header className="isf-detail__head" data-tauri-drag-region>
         <div className="isf-detail__titles" data-tauri-drag-region>
           <div className="settings-page__crumb" data-tauri-drag-region>

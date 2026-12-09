@@ -136,3 +136,15 @@ label.settings-row__title {
     animation-timing-function: steps(1, end);
   }
 }
+
+@container settings-panel (max-width: 480px) {
+  .settings-row__main {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+
+  .settings-row__control {
+    max-width: 100%;
+    margin-left: auto;
+  }
+}
