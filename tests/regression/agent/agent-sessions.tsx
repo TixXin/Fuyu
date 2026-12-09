@@ -213,8 +213,7 @@ async function runChecks() {
     check(rows()[0].querySelector(".agent-projects__status")?.textContent?.includes("已运行"), "D（项目指挥台）：活跃行在副行显示运行时长等状态指标");
 
     await render("both", { view: "minimal", cardEffects: "orbit" });
-    check(document.querySelector(".agent-minimal__footer") && document.querySelectorAll(".agent-session--orbit > .agent-orbit-ring").length === 1, "E（极简清单）：带底部路径/按键栏并支持等你确认的流光边框");
-    const minimalPanel = document.querySelector<HTMLElement>(".agent-sessions")!;
+    check(!document.querySelector(".agent-minimal__footer") && document.querySelectorAll(".agent-session--orbit > .agent-orbit-ring").length === 1, "E（极简清单）：不渲染底部栏并支持等你确认的流光边框");
     const minimalRows = rows();
     const minimalModel = minimalRows[0].querySelector<HTMLElement>(".agent-v__model");
     check(
@@ -222,9 +221,6 @@ async function runChecks() {
       "E（极简清单）：模型直属标题行，不在 trailing 内被压成单字母省略",
     );
     check(minimalRows[0].querySelector(".agent-minimal__status")?.textContent?.includes("已运行"), "E（极简清单）：活跃行在副行显示运行时长等状态指标");
-    const footerBox = document.querySelector<HTMLElement>(".agent-minimal__footer")!.getBoundingClientRect();
-    const footerCwdBox = document.querySelector<HTMLElement>(".agent-minimal__cwd")!.getBoundingClientRect();
-    check(minimalPanel.getBoundingClientRect().bottom - footerCwdBox.bottom >= RESIZE_GRAB_REACH, `E（极简清单）：底栏文字避开底部缩放热区（余 ${Math.round(minimalPanel.getBoundingClientRect().bottom - footerCwdBox.bottom)}px，底栏高 ${Math.round(footerBox.height)}px）`);
     const minimalTabs = [...document.querySelectorAll<HTMLButtonElement>(".agent-minimal__tab")];
     check(minimalTabs.length === 4, "E（极简清单）：顶栏提供极简状态筛选标签");
     await act(async () => { minimalTabs[1].click(); });
@@ -256,7 +252,6 @@ async function runChecks() {
       richSubToggle.top >= richRow.getBoundingClientRect().bottom - 1 && Math.abs(richSubToggle.left - richBody.left) <= 4,
       `E（极简清单）：子 Agent 按钮不压进父行底边且对齐内容左轴（rowBottom=${Math.round(richRow.getBoundingClientRect().bottom)}, toggleTop=${Math.round(richSubToggle.top)}, bodyLeft=${Math.round(richBody.left)}, toggleLeft=${Math.round(richSubToggle.left)}）`,
     );
-    check(document.querySelector(".agent-minimal__cwd")?.textContent === "~/Desktop/projects/fuyu", `E（极简清单）：底栏把 Home 路径压缩为 ~（${document.querySelector(".agent-minimal__cwd")?.textContent}）`);
 
     await checkUsage({ root, fixture, sessions, check, chromeHeight: ISLAND_CHROME_HEIGHT });
     await checkUsageViewAndEmpty({ root, sessions, check });

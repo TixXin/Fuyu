@@ -21,7 +21,7 @@ const STATUS_SECTIONS: readonly StatusSection[] = ["need", "run", "review"];
 function matchesFilter(item: SessionViewItem, filter: MinimalFilter) {
   if (filter === "need") return item.urgent;
   if (filter === "run") return item.active && !item.urgent;
-  if (filter === "done") return !item.active;
+  if (filter === "done") return !item.active && !item.urgent;
   return true;
 }
 
@@ -32,18 +32,6 @@ function statusSectionOf(item: SessionViewItem): StatusSection | null {
 
 function rootCount(bucket: readonly SessionViewItem[]) {
   return bucket.filter((item) => item.depth === 0).length;
-}
-
-function formatFooterPath(cwd: string, remoteHost?: string | null) {
-  const full = remoteHost ? `${remoteHost}:${cwd}` : cwd;
-  const compact = remoteHost
-    ? full
-    : cwd
-        .replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~")
-        .replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\|$)/i, "~");
-  const cut = Math.max(compact.lastIndexOf("/"), compact.lastIndexOf("\\"));
-  if (cut <= 0 || cut === compact.length - 1) return { full, head: compact, tail: "" };
-  return { full, head: compact.slice(0, cut), tail: compact.slice(cut) };
 }
 
 function groupHeadingLabel(
@@ -76,12 +64,10 @@ export function MinimalSessionsView({
   const text = t.agent.sessions;
   const viewText = text.views;
   const [filter, setFilter] = useState<MinimalFilter>("all");
-  const [focusedKey, setFocusedKey] = useState<string | null>(null);
-  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
   const needCount = items.filter((item) => item.urgent).length;
   const runCount = items.filter((item) => item.active && !item.urgent).length;
-  const doneCount = items.filter((item) => !item.active).length;
+  const doneCount = items.filter((item) => !item.active && !item.urgent).length;
 
   const tabs: Array<{ id: MinimalFilter; label: string; count: number; alert?: boolean }> = [
     { id: "all", label: viewText.filterAll, count: items.length },
@@ -91,11 +77,6 @@ export function MinimalSessionsView({
   ];
 
   const filtered = items.filter((item) => matchesFilter(item, filter));
-  const activeKey = focusedKey ?? hoveredKey;
-  const footerItem = filtered.find((item) => item.key === activeKey) ?? filtered[0] ?? null;
-  const footerPath = footerItem?.session.cwd
-    ? formatFooterPath(footerItem.session.cwd, footerItem.session.remoteHost)
-    : null;
 
   const renderRow = (item: SessionViewItem, hideProject: boolean) => {
     const showProject = !hideProject && Boolean(item.project && item.project !== item.title);
@@ -109,8 +90,6 @@ export function MinimalSessionsView({
       <button
         type="button"
         className={`agent-session agent-minimal__row${item.active ? " agent-minimal__row--active" : " agent-minimal__row--done"} agent-session--${item.session.phase} ${effectClasses(item, "off", false)}`}
-        onFocus={() => setFocusedKey(item.key)}
-        onBlur={() => setFocusedKey((current) => (current === item.key ? null : current))}
         onClick={item.onOpen}
       >
         <SessionCardFx effects="off" orbit={item.orbit} />
@@ -157,8 +136,6 @@ export function MinimalSessionsView({
         data-session-key={item.key}
         className={item.depth ? "agent-session-child" : undefined}
         style={item.depth ? ({ "--child-depth": item.depth } as CSSProperties) : undefined}
-        onMouseEnter={() => setHoveredKey(item.key)}
-        onMouseLeave={() => setHoveredKey((current) => (current === item.key ? null : current))}
       >
         <SessionHoverWrap item={item}>{button}</SessionHoverWrap>
         {item.subagents}
@@ -249,20 +226,6 @@ export function MinimalSessionsView({
       >
         {renderRows()}
       </ul>
-      <div className="agent-minimal__footer" aria-hidden="true">
-        <span className="agent-minimal__cwd" title={footerPath?.full}>
-          {footerPath && (
-            <>
-              <span className="agent-minimal__cwd-head">{footerPath.head}</span>
-              {footerPath.tail && <span className="agent-minimal__cwd-tail">{footerPath.tail}</span>}
-            </>
-          )}
-        </span>
-        <span className={`agent-minimal__keys${focusedKey ? " agent-minimal__keys--active" : ""}`}>
-          <span><kbd>↵</kbd>{viewText.keyFocus}</span>
-          {hasRemoval && <span><kbd>⌫</kbd>{viewText.keyArchive}</span>}
-        </span>
-      </div>
     </div>
   );
 }
