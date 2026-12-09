@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, LayoutGrid } from "lucide-react";
+import { Check } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
 import type { IslandSettings } from "../../../lib/settings/types";
@@ -11,8 +11,8 @@ import { useFoundRow, type FoundRow } from "../useFoundRow";
 import { useSettingsPageSwitch, type SettingsSwitchMotion } from "../useSettingsPageSwitch";
 import type { SettingsWhatsNewView } from "../useSettingsWhatsNew";
 import { WindowControls } from "../WindowControls";
-import { FeatureCards } from "./FeatureCards";
-import { FEATURE_CARDS, ISLAND_HOME, ISLAND_REGIONS, TAB_PAGES, TOP_TABS, alertsOf, cardOf, pagesOf, regionOf, regionPages, tabOf, type FeatureCard, type IslandRegion, type TopTab } from "./groups";
+import { FeaturesPane } from "./FeaturesPane";
+import { FEATURE_CARDS, ISLAND_HOME, ISLAND_REGIONS, TAB_PAGES, TOP_TABS, pagesOf, regionOf, regionPages, tabOf, type IslandRegion, type TopTab } from "./groups";
 import { IslandMap } from "./IslandMap";
 import { listGroups } from "./navGroups";
 import { PageDetail } from "./PageDetail";
@@ -48,10 +48,11 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, ent
   const skipSwitch = useSettingsPageSwitch(category, root, panel, motion);
   const [found, setFound] = useState<FoundRow | null>(null);
   useFoundRow(found, category, panel);
-  const [home, setHome] = useState<SettingsCategory | null>(null);
+  const [overviewAt, setOverviewAt] = useState<SettingsCategory | null>(null);
+  const featuresOverview = overviewAt === category;
   const last = useRef<Partial<Record<TopTab, SettingsCategory>>>({});
   const page = parentOf(category) ?? category;
-  const tab: TopTab = home === category ? "features" : tabOf(page);
+  const tab: TopTab = featuresOverview ? "features" : tabOf(page);
   useEffect(() => {
     last.current[tabOf(parentOf(category) ?? category)] = category;
   }, [category]);
@@ -59,19 +60,22 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, ent
   const unread = whatsNew?.unreadPages ?? NOTHING;
   const fresh = (pages: readonly SettingsCategory[]) => pages.some((item) => unread.has(item));
   const go = (next: SettingsCategory) => {
-    setHome(null);
+    setOverviewAt(null);
     onCategoryChange(next);
   };
   const chooseTab = (next: TopTab) => {
+    setOverviewAt(null);
     if (next === "features") {
-      setHome(category);
+      const fallback = FEATURE_CARDS.find((card) => available(card.pages[0]) && switches[card.feature].on)?.pages[0]
+        ?? FEATURE_CARDS.find((card) => available(card.pages[0]))?.pages[0];
+      const target = last.current.features ?? fallback;
+      if (target) go(target);
       return;
     }
     const target = last.current[next] ?? (next === "island" ? ISLAND_HOME : pagesOf(next).find(available));
     if (target) go(target);
   };
   const firstUnread = TOP_TABS.flatMap((item) => pagesOf(item)).find((item) => unread.has(item) && available(item));
-  const cardName = (card: FeatureCard) => (card.feature === "voiceInput" ? text.voiceInput : (s.categories.entries as Record<string, string>)[card.feature] ?? s.categories[card.feature]);
   const child = parentOf(category);
   const back = child ? { label: pageTitle(s.categories, child), title: s.categories.backTo(pageTitle(s.categories, child)), onBack: () => go(child) } : undefined;
   const tabsFor = (pages: readonly SettingsCategory[], label: string) => (
@@ -90,46 +94,26 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, ent
         </PageDetail>
       </div>
     );
-  } else if (tab === "features" && home === category) {
-    body = <FeatureCards settings={settings} switches={switches} available={available} unread={unread} onOpen={go} onChange={onSettingsChange} />;
   } else if (tab === "features") {
-    const card = cardOf(page) ?? FEATURE_CARDS[0];
-    const alerts = alertsOf(card);
-    const cards = FEATURE_CARDS.filter((item) => available(item.pages[0]));
-    const items = cards.map((item) => ({ id: item.pages[0], label: cardName(item), icon: CATEGORY_ICONS[item.pages[0]], dim: !switches[item.feature].on }));
-    const cardsUnread = new Set<string>(cards.filter((item) => fresh([...item.pages, ...(alertsOf(item) ? [alertsOf(item) as SettingsCategory] : [])])).map((item) => item.pages[0]));
     body = (
-      <div className="isf-list">
-        <SideNav
-          label={text.tabs.features}
-          groups={[{ heading: null, items }]}
-          active={card.pages[0]}
-          unread={cardsUnread}
-          top={(
-            <button className="isf-side__item isf-side__all" type="button" onClick={() => setHome(category)}>
-              <LayoutGrid size={15} strokeWidth={1.9} aria-hidden="true" />
-              <span>{text.allFeatures}</span>
-            </button>
-          )}
-          onChange={(id) => go(id as SettingsCategory)}
-        />
-        <PageDetail
-          category={category}
-          title={cardName(card)}
-          back={back}
-          action={titleAction}
-          tabs={tabsFor(card.pages, cardName(card))}
-          note={alerts && available(alerts) ? (
-            <p className="isf-detail__note">
-              {text.alertsHint}
-              <button type="button" onClick={() => go(alerts)}>{text.openAlerts}</button>
-            </p>
-          ) : null}
-          panel={panel}
-        >
-          {children}
-        </PageDetail>
-      </div>
+      <FeaturesPane
+        category={category}
+        page={page}
+        overview={featuresOverview}
+        back={back}
+        titleAction={titleAction}
+        tabs={tabsFor}
+        panel={panel}
+        settings={settings}
+        switches={switches}
+        available={available}
+        unread={unread}
+        onSelectFeature={go}
+        onShowOverview={() => setOverviewAt(category)}
+        onChangeSettings={onSettingsChange}
+      >
+        {children}
+      </FeaturesPane>
     );
   } else {
     const pages = TAB_PAGES[tab].filter(available);
