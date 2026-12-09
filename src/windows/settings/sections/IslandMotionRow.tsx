@@ -71,7 +71,7 @@ export function IslandMotionRow({
 
   return (
     <>
-      <SettingsRow className="island-motion-row" title={text.motionCurve} description={text.motionHint}>
+      <SettingsRow className="island-motion-row" title={text.motionCurve} hint={text.motionHint}>
         <div className="island-motion-preview" data-search="off" style={islandMotionVariables(value, open ? "open" : "close", reducedMotion, bounce, speed) as CSSProperties}>
           <div className={`island-motion-preview__island${open ? " island-motion-preview__island--open" : ""}`}>
             <span className="island-motion-preview__line" />
@@ -98,7 +98,7 @@ export function IslandMotionRow({
         <SettingsRow
           indent
           title={text.bounce}
-          description={text.bounceHint}
+          hint={text.bounceHint}
           control={
             <SettingsChoice<IslandBounce>
               value={bounce}
@@ -115,7 +115,7 @@ export function IslandMotionRow({
       {value !== "none" && (
         <SettingsSliderRow
           title={text.motionSpeed}
-          description={text.motionSpeedHint}
+          hint={text.motionSpeedHint}
           value={speed}
           min={MIN_ISLAND_MOTION_SPEED}
           max={MAX_ISLAND_MOTION_SPEED}

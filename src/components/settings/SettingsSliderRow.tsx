@@ -5,6 +5,7 @@ import "./SettingsSliderRow.css";
 
 export function SettingsSliderRow({
   title,
+  hint,
   description,
   value,
   min,
@@ -20,6 +21,7 @@ export function SettingsSliderRow({
   onChange,
 }: {
   title: ReactNode;
+  hint?: ReactNode;
   description?: ReactNode;
   value: number;
   min: number;
@@ -42,6 +44,7 @@ export function SettingsSliderRow({
     <SettingsRow
       className={className ? `settings-row--slider ${className}` : "settings-row--slider"}
       title={title}
+      hint={hint}
       description={description}
       indent={indent}
       since={since}

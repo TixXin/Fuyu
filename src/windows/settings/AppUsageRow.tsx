@@ -15,7 +15,8 @@ export function AppUsageRow({ onOpenDiagnostics }: { onOpenDiagnostics: () => vo
   return (
     <SettingsRow
       title={text.usage}
-      description={<>{text.usageHint}{now ? <><br /><span data-usage="summary">{now}</span></> : null}</>}
+      hint={text.usageHint}
+      description={now ? <span data-usage="summary">{now}</span> : undefined}
       control={<SettingsLinkButton onClick={onOpenDiagnostics}>{text.usageAction}</SettingsLinkButton>}
     />
   );

@@ -24,7 +24,7 @@ export function TaskbarLyricsSettingsSection({ settings, onSettingsChange }: Tas
     <SettingsGroup title={text.title}>
       <SettingsToggleRow
         title={text.show}
-        description={text.showHint}
+        hint={text.showHint}
         checked={settings.lyricsTaskbar}
         onChange={(lyricsTaskbar) => onSettingsChange({ ...settings, lyricsTaskbar })}
       />

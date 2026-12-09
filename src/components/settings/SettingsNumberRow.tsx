@@ -4,6 +4,7 @@ import { SettingsRow } from "./SettingsRow";
 
 export function SettingsNumberRow({
   title,
+  hint,
   description,
   value,
   min,
@@ -14,6 +15,7 @@ export function SettingsNumberRow({
   onChange,
 }: {
   title: ReactNode;
+  hint?: ReactNode;
   description?: ReactNode;
   value: number;
   min: number;
@@ -37,6 +39,7 @@ export function SettingsNumberRow({
   return (
     <SettingsRow
       title={title}
+      hint={hint}
       description={description}
       indent={indent}
       since={since}

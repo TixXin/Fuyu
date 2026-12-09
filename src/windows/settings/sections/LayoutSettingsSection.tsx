@@ -55,7 +55,7 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
         />
         <SettingsSliderRow
           title={text.collapsedWidthExtra}
-          description={text.collapsedWidthHint}
+          hint={text.collapsedWidthHint}
           value={settings.collapsedWidthExtra}
           min={MIN_COLLAPSED_WIDTH_EXTRA}
           max={Math.max(settings.collapsedWidthExtra, maxCollapsedWidthExtra(settings.collapsedScale))}
@@ -67,7 +67,7 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
         />
         <SettingsRow
           title={text.collapsedEdgeResize}
-          description={isMacOS ? text.collapsedEdgeResizeHintMac : text.collapsedEdgeResizeHint}
+          hint={isMacOS ? text.collapsedEdgeResizeHintMac : text.collapsedEdgeResizeHint}
           control={
             <SettingsChoice<CollapsedEdgeResize>
               value={settings.collapsedEdgeResize}
@@ -79,7 +79,7 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
         />
         <SettingsToggleRow
           title={text.collapsedResizeBadge}
-          description={text.collapsedResizeBadgeHint}
+          hint={text.collapsedResizeBadgeHint}
           checked={settings.collapsedResizeBadge}
           onChange={(collapsedResizeBadge) => change({ ...settings, collapsedResizeBadge })}
         />
@@ -98,7 +98,7 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
         />
         <SettingsSliderRow
           title={text.panelWidth}
-          description={text.panelSizeHint}
+          hint={text.panelSizeHint}
           value={settings.panelWidth}
           min={MIN_PANEL_WIDTH}
           max={Math.max(settings.panelWidth, maxPanelWidthFor(settings.expandedScale))}
@@ -124,7 +124,7 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
       <SettingsGroup title={text.dragTitle}>
         <SettingsToggleRow
           title={text.dragGrid}
-          description={text.dragGridHint}
+          hint={text.dragGridHint}
           checked={settings.dragGrid}
           onChange={(dragGrid) => change({ ...settings, dragGrid })}
         />
@@ -143,7 +143,7 @@ function IslandFormGroup({ settings, onSettingsChange }: LayoutSectionProps) {
     <SettingsGroup title={text.formTitle}>
       <SettingsRow
         title={text.form}
-        description={offTop ? text.formOffTopHint : isMacOS ? text.formHintMac : text.formHint}
+        hint={offTop ? text.formOffTopHint : isMacOS ? text.formHintMac : text.formHint}
         control={
           <SettingsChoice<IslandForm>
             value={settings.islandForm}

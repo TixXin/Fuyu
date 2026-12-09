@@ -38,7 +38,7 @@ export function ColorSettingsSection({
     <SettingsGroup title={text.title}>
       <SettingsRow
         title={text.editing}
-        description={text.editingHint}
+        hint={text.editingHint}
         control={
           <>
             <SettingsChoice<ThemeTone>

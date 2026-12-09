@@ -12,7 +12,7 @@ function StatusLightStyleRows({ settings, onSettingsChange }: IslandItemStylePro
   const text = useTranslation().settings.agent;
   return (
     <>
-      <SettingsRow title={text.lightStyle} description={text.lightStyleHint}>
+      <SettingsRow title={text.lightStyle} hint={text.lightStyleHint}>
         <SettingsChoiceCards<AgentLightStyle>
           value={settings.agentLightStyle}
           ariaLabel={text.lightStyle}
@@ -23,7 +23,7 @@ function StatusLightStyleRows({ settings, onSettingsChange }: IslandItemStylePro
           onChange={(agentLightStyle) => onSettingsChange({ ...settings, agentLightStyle })}
         />
       </SettingsRow>
-      <SettingsRow title={text.jellyStyle} description={text.jellyStyleHint}>
+      <SettingsRow title={text.jellyStyle} hint={text.jellyStyleHint}>
         <SettingsChoiceCards<JellyfishStyle>
           value={settings.jellyfishStyle}
           ariaLabel={text.jellyStyle}
@@ -33,7 +33,7 @@ function StatusLightStyleRows({ settings, onSettingsChange }: IslandItemStylePro
       </SettingsRow>
       <SettingsToggleRow
         title={text.jellyDoze}
-        description={text.jellyDozeHint}
+        hint={text.jellyDozeHint}
         checked={settings.jellyfishNightDoze}
         onChange={(jellyfishNightDoze) => onSettingsChange({ ...settings, jellyfishNightDoze })}
       />

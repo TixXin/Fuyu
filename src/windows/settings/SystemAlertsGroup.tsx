@@ -24,7 +24,7 @@ export function SystemAlertsGroup({ settings, onSettingsChange }: { settings: Is
       <SystemLevelsSettings settings={settings} />
       <SettingsToggleRow
         title={<SettingsIconTitle icon={<BatteryCharging {...icon} />}>{text.deviceAlerts.title}</SettingsIconTitle>}
-        description={isMacOS ? text.deviceAlerts.alertsHintMac : text.deviceAlerts.alertsHint}
+        hint={isMacOS ? text.deviceAlerts.alertsHintMac : text.deviceAlerts.alertsHint}
         checked={isBuiltinEnabled(plugins, "device-events", settings.deviceAlerts)}
         onChange={(on) => toggle("device-events", on)}
       />
@@ -32,7 +32,7 @@ export function SystemAlertsGroup({ settings, onSettingsChange }: { settings: Is
       <CapsLockSettings />
       <SettingsToggleRow
         title={<SettingsIconTitle icon={<Camera {...icon} />}>{text.deviceUse.indicator}</SettingsIconTitle>}
-        description={text.deviceUse.indicatorHint}
+        hint={text.deviceUse.indicatorHint}
         checked={isBuiltinEnabled(plugins, "device-use", settings.deviceUseIndicator)}
         onChange={(on) => toggle("device-use", on)}
       />

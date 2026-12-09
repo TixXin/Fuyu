@@ -28,7 +28,7 @@ export function BreakRemindersGroup() {
     <SettingsGroup title={t.title}>
       <SettingsToggleRow
         title={<SettingsIconTitle icon={<Coffee size={15} strokeWidth={1.9} />}>{t.toggle}</SettingsIconTitle>}
-        description={t.hint}
+        hint={t.hint}
         checked={settings.enabled}
         onChange={(enabled) => update({ ...settings, enabled })}
       />

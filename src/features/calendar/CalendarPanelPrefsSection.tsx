@@ -14,7 +14,7 @@ export function CalendarPanelPrefsSection() {
     <SettingsGroup title={text.panelGroup}>
       <SettingsRow
         title={text.agendaRange}
-        description={text.agendaRangeHint}
+        hint={text.agendaRangeHint}
         control={
           <SettingsChoice<AgendaRange>
             value={prefs.agendaRange}
@@ -41,19 +41,19 @@ export function CalendarPanelPrefsSection() {
       />
       <SettingsToggleRow
         title={text.showWeekNumbers}
-        description={text.showWeekNumbersHint}
+        hint={text.showWeekNumbersHint}
         checked={prefs.showWeekNumbers}
         onChange={(showWeekNumbers) => setPrefs({ ...prefs, showWeekNumbers })}
       />
       <SettingsToggleRow
         title={text.showInternationalFestivals}
-        description={text.showInternationalFestivalsHint}
+        hint={text.showInternationalFestivalsHint}
         checked={prefs.showInternationalFestivals}
         onChange={(showInternationalFestivals) => setPrefs({ ...prefs, showInternationalFestivals })}
       />
       <SettingsToggleRow
         title={text.foldAllDay}
-        description={text.foldAllDayHint}
+        hint={text.foldAllDayHint}
         checked={prefs.foldAllDay}
         onChange={(foldAllDay) => setPrefs({ ...prefs, foldAllDay })}
       />

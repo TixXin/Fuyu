@@ -78,14 +78,14 @@ export function ClipboardShortcutRows({ clipboardSettings, onClipboardSettingsCh
       {!isMacOS && (
         <SettingsToggleRow
           title={t.settings.clipboard.winV}
-          description={t.settings.clipboard.winVHint}
+          hint={t.settings.clipboard.winVHint}
           checked={clipboardSettings.winV}
           onChange={(winV) => onClipboardSettingsChange({ ...clipboardSettings, winV })}
         />
       )}
       <SettingsToggleRow
         title={winV ? t.settings.clipboard.backupShortcut : t.settings.clipboard.shortcutEnabled}
-        description={winV ? t.settings.clipboard.backupShortcutHint : undefined}
+        hint={winV ? t.settings.clipboard.backupShortcutHint : undefined}
         checked={clipboardSettings.shortcutEnabled}
         onChange={(shortcutEnabled) => onClipboardSettingsChange({ ...clipboardSettings, shortcutEnabled })}
       />

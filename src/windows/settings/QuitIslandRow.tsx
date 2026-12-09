@@ -9,7 +9,7 @@ export function QuitIslandRow() {
   return (
     <SettingsRow
       title={text.quit}
-      description={isMacOS ? text.quitHintMac : text.quitHint}
+      hint={isMacOS ? text.quitHintMac : text.quitHint}
       control={
         <SettingsLinkButton tone="danger" onClick={() => void quitIsland().catch((error) => console.error("Failed to quit the island", error))}>
           {text.quitAction}

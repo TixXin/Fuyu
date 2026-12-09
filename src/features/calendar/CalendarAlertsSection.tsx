@@ -21,7 +21,7 @@ export function CalendarAlertsSection() {
     <SettingsGroup title={text.alertsGroup}>
       <SettingsRow
         title={text.bannerEnabled}
-        description={text.bannerEnabledHint}
+        hint={text.bannerEnabledHint}
         labelFor={bannerId}
         control={
           <span className="calendar-banner-control">
@@ -38,20 +38,21 @@ export function CalendarAlertsSection() {
       />
       <SettingsToggleRow
         title={text.holidayEveReminder}
-        description={text.holidayEveReminderHint}
+        hint={text.holidayEveReminderHint}
         checked={prefs.holidayEveReminder}
         onChange={(holidayEveReminder) => setPrefs({ ...prefs, holidayEveReminder })}
       />
       <SettingsToggleRow
         title={text.pauseMediaOnJoin}
-        description={text.pauseMediaOnJoinHint}
+        hint={text.pauseMediaOnJoinHint}
         checked={prefs.pauseMediaOnJoin}
         onChange={(pauseMediaOnJoin) => setPrefs({ ...prefs, pauseMediaOnJoin })}
       />
       <SettingsAdvanced>
         <SettingsRow
           title={text.customDomain}
-          description={domainInvalid ? text.customDomainInvalid : text.customDomainHint}
+          hint={text.customDomainHint}
+          description={domainInvalid ? text.customDomainInvalid : undefined}
           control={
             <SettingsInput
               monospace

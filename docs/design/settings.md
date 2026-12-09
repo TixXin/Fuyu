@@ -1,6 +1,6 @@
 # 设置窗口与插件市场页
 
-全局方向见 [README.md](README.md)。
+全局方向见 [README.md](README.md)，设置行说明与 `ⓘ` 信息图标气泡约定见 [settings-row-hints.md](settings-row-hints.md)。
 
 ## 设置窗口
 

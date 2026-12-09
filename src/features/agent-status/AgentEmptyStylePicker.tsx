@@ -27,7 +27,7 @@ export function AgentEmptyStylePicker({ settings, onSettingsChange }: { settings
     <SettingsGroup title={text.emptyGroup}>
       <SettingsRow
         title={text.emptyStyle}
-        description={text.emptyStyleHint}
+        hint={text.emptyStyleHint}
         control={inUse ? <span className="agent-empty-picker__using"><Check size={13} strokeWidth={2.4} aria-hidden="true" />{text.emptyInUse}</span> : undefined}
       >
         <div className="agent-stage agent-empty-picker">

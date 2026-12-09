@@ -30,7 +30,7 @@ export function CcConnectPushTargets({ settings, onChange, targets, picking }: P
         const change = (next: CcConnectPushHost) => setHost(host, next);
         return (
           <Fragment key={host}>
-            <SettingsToggleRow indent searchable={false} title={host || text.thisComputer} description={text.hostHint} checked={on} onChange={(next) => mute(host, next)} />
+            <SettingsToggleRow indent searchable={false} title={host || text.thisComputer} hint={text.hostHint} checked={on} onChange={(next) => mute(host, next)} />
             {on && picking && host === LOCAL_HOST ? (
               <ProjectChats
                 projects={targets.entries[LOCAL_HOST]?.status?.projects ?? []}
@@ -65,7 +65,7 @@ function RemoteTargets({ host, entry, onChange, targets }: { host: string; entry
         />
       ) : null}
       {(status && !status.exe) || entry.viaLocal ? (
-        <SettingsToggleRow indent={2} searchable={false} title={text.viaLocal} description={text.viaLocalHint} checked={entry.viaLocal} onChange={(viaLocal) => onChange({ ...entry, viaLocal })} />
+        <SettingsToggleRow indent={2} searchable={false} title={text.viaLocal} hint={text.viaLocalHint} checked={entry.viaLocal} onChange={(viaLocal) => onChange({ ...entry, viaLocal })} />
       ) : null}
       {status?.exe && !entry.viaLocal ? (
         <ProjectChats projects={status.projects} error={null} entry={entry} onChange={onChange} onRefresh={() => void targets.read(host)} />
@@ -113,7 +113,8 @@ function ProjectChats({
         indent={2}
         searchable={false}
         title={text.projectTitle}
-        description={error ?? text.projectHint}
+        hint={text.projectHint}
+        description={error ?? undefined}
         control={<SettingsSelect value={project.name} options={projects.map((each) => ({ value: each.name, label: label(each) }))} ariaLabel={text.projectTitle} onChange={setShown} />}
       />
       {project.chats.map((chat) => (

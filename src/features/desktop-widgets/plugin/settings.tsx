@@ -150,7 +150,8 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
       >
         <SettingsToggleRow
           title={t.enableTitle}
-          description={supported ? t.enableDescription : t.unsupportedNote}
+          hint={supported ? t.enableDescription : undefined}
+          description={supported ? undefined : t.unsupportedNote}
           checked={supported && settings.enabled}
           disabled={!supported}
           onChange={handleToggleEnabled}
@@ -161,7 +162,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
               <SettingsRow
                 className="desktop-widgets-monitor-row"
                 title={t.monitorTitle}
-                description={t.monitorDescription}
+                hint={t.monitorDescription}
                 indent
                 control={(
                   <SettingsSelect
@@ -175,7 +176,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
             )}
           <SettingsSliderRow
             title={t.opacityTitle}
-            description={t.opacityDescription}
+            hint={t.opacityDescription}
             indent
             value={settings.opacity}
             min={MIN_DESKTOP_OPACITY}
@@ -188,7 +189,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
           />
           <SettingsToggleRow
             title={t.lockTitle}
-            description={t.lockDescription}
+            hint={t.lockDescription}
             indent
             checked={settings.locked}
             onChange={(locked) => save((current) => ({ ...current, locked }))}
@@ -199,7 +200,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
               <SettingsToggleRow
                 key={widget.id}
                 title={copy.label}
-                description={copy.description}
+                hint={copy.description}
                 indent
                 checked={enabledIds.has(widget.id)}
                 onChange={(checked) => handleToggleWidget(widget.id, checked)}
@@ -210,7 +211,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
             <SettingsToggleRow
               key={widget.id}
               title={widget.name}
-              description={t.pluginWidgetDescription(widget.plugin)}
+              hint={t.pluginWidgetDescription(widget.plugin)}
               indent
               searchable={false}
               checked={enabledIds.has(widget.id)}
@@ -229,7 +230,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
           {onOpenDesktopWidgetMarket && (
             <SettingsRow
               title={t.openMarketTitle}
-              description={t.openMarketDescription}
+              hint={t.openMarketDescription}
               indent
               control={(
                 <SettingsLinkButton onClick={onOpenDesktopWidgetMarket}>

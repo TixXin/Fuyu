@@ -40,7 +40,7 @@ export function ClipboardLinkSettings({ iconsOn }: { iconsOn: boolean }) {
 
   return (
     <SettingsGroup title={text.title}>
-      <SettingsToggleRow title={text.notice} description={iconsOn ? text.noticeHint : `${text.noticeHint} ${text.iconsHint}`} checked={settings.notice} onChange={(notice) => change({ notice })} />
+      <SettingsToggleRow title={text.notice} hint={iconsOn ? text.noticeHint : `${text.noticeHint} ${text.iconsHint}`} checked={settings.notice} onChange={(notice) => change({ notice })} />
       {settings.notice && (
         <SettingsRow
           indent
@@ -67,7 +67,7 @@ export function ClipboardLinkSettings({ iconsOn }: { iconsOn: boolean }) {
         )}
         <SettingsRow
           title={text.export}
-          description={text.exportHint}
+          hint={text.exportHint}
           control={
             <SettingsLinkButton onClick={() => run(async () => ({ kind: "exported", path: await exportClipboardLinks() }))} disabled={busy}>
               <Download size={13} strokeWidth={2.2} aria-hidden="true" />
@@ -77,7 +77,7 @@ export function ClipboardLinkSettings({ iconsOn }: { iconsOn: boolean }) {
         />
         <SettingsRow
           title={text.import}
-          description={text.importHint}
+          hint={text.importHint}
           control={
             <>
               <SettingsLinkButton onClick={() => fileInput.current?.click()} disabled={busy}>

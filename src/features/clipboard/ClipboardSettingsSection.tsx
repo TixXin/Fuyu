@@ -61,7 +61,7 @@ export function ClipboardSettingsSection({ clipboardSettings, onClipboardSetting
           <SettingsRow
             indent
             title={text.popupLayout}
-            description={text.popupLayoutHint}
+            hint={text.popupLayoutHint}
             control={
               <SettingsChoice<ClipboardPopupLayout>
                 value={clipboardSettings.popupLayout ?? "standard"}
@@ -81,7 +81,7 @@ export function ClipboardSettingsSection({ clipboardSettings, onClipboardSetting
         {inWindow && (
           <SettingsToggleRow
             title={text.autoPaste}
-            description={isMacOS ? text.autoPasteHintMac : text.autoPasteHint}
+            hint={isMacOS ? text.autoPasteHintMac : text.autoPasteHint}
             checked={clipboardSettings.autoPaste}
             onChange={(autoPaste) => change({ autoPaste })}
           />
@@ -89,14 +89,14 @@ export function ClipboardSettingsSection({ clipboardSettings, onClipboardSetting
         {inWindow && (
           <SettingsToggleRow
             title={listText.pinFavorites}
-            description={listText.pinFavoritesHint(ALT_KEY.replace("+", ""))}
+            hint={listText.pinFavoritesHint(ALT_KEY.replace("+", ""))}
             checked={clipboardSettings.pinFavorites !== false}
             onChange={(pinFavorites) => change({ pinFavorites })}
           />
         )}
         <SettingsRow
           title={text.copyCard}
-          description={text.copyCardHint}
+          hint={text.copyCardHint}
           control={
             <SettingsSelect
               value={String(clipboardSettings.copyCardSeconds ?? 3)}
@@ -113,13 +113,13 @@ export function ClipboardSettingsSection({ clipboardSettings, onClipboardSetting
         <SettingsGroup title={text.terminalTitle}>
           <SettingsToggleRow
             title={text.terminalImagePath}
-            description={isMacOS ? text.terminalImagePathHintMac : text.terminalImagePathHint}
+            hint={isMacOS ? text.terminalImagePathHintMac : text.terminalImagePathHint}
             checked={clipboardSettings.terminalImagePath}
             onChange={(terminalImagePath) => change({ terminalImagePath })}
           />
           <SettingsToggleRow
             title={text.flattenTerminalCommands}
-            description={text.flattenTerminalCommandsHint}
+            hint={text.flattenTerminalCommandsHint}
             checked={clipboardSettings.flattenTerminalCommands === true}
             onChange={(flattenTerminalCommands) => change({ flattenTerminalCommands })}
           />
@@ -130,19 +130,19 @@ export function ClipboardSettingsSection({ clipboardSettings, onClipboardSetting
         <SettingsGroup title={text.privacyPerfTitle}>
           <SettingsToggleRow
             title={text.hideFromCapture}
-            description={text.hideFromCaptureHint}
+            hint={text.hideFromCaptureHint}
             checked={clipboardSettings.hideFromCapture === true}
             onChange={(hideFromCapture) => change({ hideFromCapture })}
           />
           <SettingsToggleRow
             title={text.linkPreview}
-            description={text.linkPreviewHint}
+            hint={text.linkPreviewHint}
             checked={clipboardSettings.linkPreview === true}
             onChange={(linkPreview) => change({ linkPreview })}
           />
           <SettingsToggleRow
             title={text.prewarmWindow}
-            description={text.prewarmWindowHint}
+            hint={text.prewarmWindowHint}
             checked={clipboardSettings.prewarmWindow ?? !isMacOS}
             onChange={(prewarmWindow) => change({ prewarmWindow })}
           />

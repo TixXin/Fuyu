@@ -55,7 +55,7 @@ export function SshTunnelSettings() {
       >
         <SettingsRow
           title={t.localProxy}
-          description={t.localProxyHint}
+          hint={t.localProxyHint}
           control={<SettingsSelect value={localProxy} options={options} ariaLabel={t.localProxy} onChange={(next) => save("localProxy", next === "auto" ? null : next)} />}
         />
         {localProxy === "custom" ? (

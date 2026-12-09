@@ -11,14 +11,18 @@
         </span>
       </div>
       <div class="settings-group__card">
-        <div class="settings-row">
+        <div class="settings-row" data-search-hint="自动检测依次看 Clash Verge 的设置、正在运行的 v2rayN 的设置和系统代理（Windows 的 Internet 设置、Mac 的网络代理），再试两者的默认端口，用第一个真有程序在监听的；之后每 15 秒再看一次，端口变了隧道跟着换。选 Clash Verge 或 v2rayN 时也先读它们的设置，读不到才用默认端口（7897、10808）。">
           <div class="settings-row__main">
             <div class="settings-row__text">
-              <span class="settings-row__title">
-                本地代理
-              </span>
-              <span class="settings-row__description">
-                自动检测依次看 Clash Verge 的设置、正在运行的 v2rayN 的设置和系统代理（Windows 的 Internet 设置、Mac 的网络代理），再试两者的默认端口，用第一个真有程序在监听的；之后每 15 秒再看一次，端口变了隧道跟着换。选 Clash Verge 或 v2rayN 时也先读它们的设置，读不到才用默认端口（7897、10808）。
+              <span class="settings-row__heading">
+                <span class="settings-row__title">
+                  本地代理
+                </span>
+                <span class="settings-info-hint">
+                  <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </span>
               </span>
             </div>
             <div class="settings-row__control">

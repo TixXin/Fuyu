@@ -14,7 +14,7 @@ export function AccentSettingsRow({ settings, onSettingsChange }: {
     <>
       <SettingsRow
         title={text.accent}
-        description={isMacOS ? text.accentHintMac : text.accentHint}
+        hint={isMacOS ? text.accentHintMac : text.accentHint}
         control={
           <SettingsChoice<AccentMode>
             value={settings.accentMode}

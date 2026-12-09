@@ -75,7 +75,7 @@ export function SyncLanSection({ status, busy }: SyncSectionProps) {
           }
         />
       ) : null}
-      <SettingsRow title={text.joinTitle} description={text.joinHint}>
+      <SettingsRow title={text.joinTitle} hint={text.joinHint}>
         <div className="sync-lan__join">
           <SettingsInput
             aria-label={text.addressLabel}
@@ -134,7 +134,7 @@ export function SyncLanSection({ status, busy }: SyncSectionProps) {
           }
         />
       ))}
-      <SettingsToggleRow title={text.clipTitle} description={text.clipHint} checked={state.clipPush} disabled={disabled} onChange={(next) => void lan.setClipPush(next)} />
+      <SettingsToggleRow title={text.clipTitle} hint={text.clipHint} checked={state.clipPush} disabled={disabled} onChange={(next) => void lan.setClipPush(next)} />
       <p className="sync-lan__hint">{platformHint}</p>
       {errorLine}
     </>

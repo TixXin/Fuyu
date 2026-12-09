@@ -20,7 +20,7 @@ src/
 每个窗口、功能和通用目录各放什么、入口文件在哪，在 [docs/architecture/src-map.md](../docs/architecture/src-map.md)。那份是用来查的：动一个目录前搜它那一行（`grep -n "<目录名>/" docs/architecture/src-map.md`），不用整份读；新增、移动、删除目录或目录职责变了，在同一提交里改它。几条不查地图也要守的：
 
 - 岛的外壳（`windows/island/`）不 import 功能（`plugin-kernel` 除外，边界测试查）：功能的界面在 `features/<领域>/plugin/` 里注册插槽项，接线写进它的 runner，影响岛形状的往贡献表里交（规则见 `docs/architecture/plugins/v3-boundary.md`「岛的贡献表」）。
-- 功能的设置页和注册写在功能里（`features/<领域>/plugin/settings.tsx`），不加进 `windows/settings/`；设置页都用 `components/settings/` 的分组列表（组、行、开关行、滑块行等）。
+- 功能的设置页和注册写在功能里（`features/<领域>/plugin/settings.tsx`），不加进 `windows/settings/`；设置页都用 `components/settings/` 的分组列表（组、行、开关行、滑块行等）。设置行说明遵循 `docs/design/settings-row-hints.md`：静态补充说明传 `hint`（标题旁 `ⓘ` 悬浮气泡），复读标题的说明直接删，`description` 仅限动态状态、报错、权限或风险提示。
 - 新的岛屿设置（`fuyu-settings`）加在 `lib/settings/` 里按用途分的文件（范围、首次启动值、按领域读取，文件名见地图 `lib/` 那一行），`settings.ts` 只做入口。
 
 单个 feature 目录的标准组成（按需创建，不需要的文件不建）：

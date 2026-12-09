@@ -93,7 +93,7 @@ export function SyncWebdavSection({
             {isWebdavActive ? <span className="sync-badge sync-badge--ok">{copy.activeBadge}</span> : null}
           </span>
         }
-        description={copy.urlHint}
+        hint={copy.urlHint}
         labelFor="sync-webdav-url"
       >
         <div className="sync-webdav__field">
@@ -127,7 +127,8 @@ export function SyncWebdavSection({
 
       <SettingsRow
         title={copy.passwordLabel}
-        description={canReusePassword ? copy.passwordSavedHint : copy.passwordHint}
+        hint={copy.passwordHint}
+        description={canReusePassword ? copy.passwordSavedHint : undefined}
         labelFor="sync-webdav-password"
       >
         <div className="sync-webdav__field sync-webdav__secret">

@@ -26,7 +26,7 @@ export function CapsLockSettings() {
     <>
       <SettingsToggleRow
         title={<SettingsIconTitle icon={<CapsLockIcon on size={15} />}>{text.title}</SettingsIconTitle>}
-        description={isMacOS ? text.hintMac : text.hint}
+        hint={isMacOS ? text.hintMac : text.hint}
         checked={enabled}
         onChange={(on) => {
           void switchBuiltinPlugin(OWNER, on)
@@ -43,12 +43,12 @@ export function CapsLockSettings() {
             indent
             control={<SettingsChoice<CapsLockMode> value={config.mode} options={options} ariaLabel={text.mode} onChange={(mode) => save("mode", mode)} />}
           />
-          <SettingsToggleRow title={text.offAlert} description={text.offAlertHint} indent checked={config.offAlert} disabled={config.mode === "badge"} onChange={(on) => save("offAlert", on)} />
-          <SettingsToggleRow title={text.badgeClick} description={text.badgeClickHint} indent checked={config.badgeClick} disabled={config.mode === "flash"} onChange={(on) => save("badgeClick", on)} />
+          <SettingsToggleRow title={text.offAlert} hint={text.offAlertHint} indent checked={config.offAlert} disabled={config.mode === "badge"} onChange={(on) => save("offAlert", on)} />
+          <SettingsToggleRow title={text.badgeClick} hint={text.badgeClickHint} indent checked={config.badgeClick} disabled={config.mode === "flash"} onChange={(on) => save("badgeClick", on)} />
           {!isMacOS && (
             <>
-              <SettingsToggleRow title={text.passwordWarn} description={text.passwordWarnHint} indent checked={config.passwordWarn} onChange={(on) => save("passwordWarn", on)} />
-              <SettingsToggleRow title={text.numLock} description={text.numLockHint} indent checked={config.numLock} onChange={(on) => save("numLock", on)} />
+              <SettingsToggleRow title={text.passwordWarn} hint={text.passwordWarnHint} indent checked={config.passwordWarn} onChange={(on) => save("passwordWarn", on)} />
+              <SettingsToggleRow title={text.numLock} hint={text.numLockHint} indent checked={config.numLock} onChange={(on) => save("numLock", on)} />
             </>
           )}
         </>

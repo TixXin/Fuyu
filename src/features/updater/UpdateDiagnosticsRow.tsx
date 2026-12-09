@@ -38,7 +38,7 @@ export function UpdateDiagnosticsRow() {
     catch { setFeedback("copyFailed"); }
   }
   return (
-    <SettingsRow title={text.title} description={text.hint} control={report === null ? (
+    <SettingsRow title={text.title} hint={text.hint} control={report === null ? (
       <SettingsLinkButton disabled={loading} onClick={() => void preview()}>{text.preview}</SettingsLinkButton>
     ) : (
       <>

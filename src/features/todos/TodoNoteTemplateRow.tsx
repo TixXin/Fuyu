@@ -11,7 +11,7 @@ export function TodoNoteTemplateRow() {
   const inputId = useId();
 
   return (
-    <SettingsRow title={text.noteTemplate} description={text.noteTemplateHint} labelFor={inputId}>
+    <SettingsRow title={text.noteTemplate} hint={text.noteTemplateHint} labelFor={inputId}>
       <textarea
         id={inputId}
         className="todo-note-template"

@@ -38,14 +38,14 @@ export function DisplaySettingsSection({
         />
         <SettingsToggleRow
           title={t.settings.layout.collapsedOverflowMore}
-          description={t.settings.layout.collapsedOverflowMoreHint}
+          hint={t.settings.layout.collapsedOverflowMoreHint}
           checked={settings.collapsedOverflowMore}
           onChange={(collapsedOverflowMore) => onSettingsChange({ ...settings, collapsedOverflowMore })}
         />
         {isMacOS && (
           <SettingsSliderRow
             title={t.settings.layout.notchWingMax}
-            description={t.settings.layout.notchWingMaxHint}
+            hint={t.settings.layout.notchWingMaxHint}
             value={settings.notchWingMax}
             min={MIN_NOTCH_WING_MAX}
             max={MAX_NOTCH_WING_MAX}

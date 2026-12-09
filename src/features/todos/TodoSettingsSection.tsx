@@ -42,13 +42,13 @@ export function TodoSettingsSection({ settings, onSettingsChange }: {
         <IslandPlacementRow item="todos-count" title={t.settings.layout.showIdleTodoCount} />
         <SettingsToggleRow
           title={text.showElapsed}
-          description={text.showElapsedHint}
+          hint={text.showElapsedHint}
           checked={prefs.showElapsed}
           onChange={(showElapsed) => setPrefs((current) => ({ ...current, showElapsed }))}
         />
         <SettingsToggleRow
           title={text.showCarriedDays}
-          description={text.showCarriedDaysHint}
+          hint={text.showCarriedDaysHint}
           checked={prefs.showCarriedDays}
           onChange={(showCarriedDays) => setPrefs((current) => ({ ...current, showCarriedDays }))}
         />
@@ -100,7 +100,7 @@ export function TodoSettingsSection({ settings, onSettingsChange }: {
       <SettingsGroup title={text.inputGroup}>
         <SettingsToggleRow
           title={text.inlineSyntax}
-          description={text.inlineSyntaxHint}
+          hint={text.inlineSyntaxHint}
           checked={prefs.inlineSyntax}
           onChange={(inlineSyntax) => setPrefs((current) => ({ ...current, inlineSyntax }))}
         />

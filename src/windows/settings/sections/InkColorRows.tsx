@@ -23,7 +23,7 @@ export function InkColorRows({ settings, onSettingsChange }: {
     <>
       <SettingsRow
         title={text.ink}
-        description={text.inkHint}
+        hint={text.inkHint}
         control={
           <SettingsChoice<InkMode>
             value={custom ? "custom" : "auto"}

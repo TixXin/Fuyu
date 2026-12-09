@@ -30,7 +30,7 @@ export function SyncOptionalSection({
             <SettingsToggleRow
               key={group}
               title={copy.title}
-              description={copy.description}
+              hint={copy.description}
               checked={enabled.has(group)}
               disabled={busy}
               onChange={(checked) => onToggle(group, checked)}

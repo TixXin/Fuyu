@@ -10,7 +10,7 @@ export function FeatureTipsRow() {
   return (
     <SettingsToggleRow
       title={text.tips}
-      description={text.tipsHint}
+      hint={text.tipsHint}
       checked={on}
       onChange={(next) => {
         saveFirstHints(setFirstHintsOff(loadFirstHints(), !next));

@@ -29,7 +29,8 @@ export function PowerModeSettingsSection({
     <SettingsGroup title={text.title} footer={<SettingsFootnote text={text.hint} />}>
       <SettingsRow
         title={text.label}
-        description={lowPowerOverride ? `${modeHint} ${text.systemLowPowerActive}` : modeHint}
+        hint={modeHint}
+        description={lowPowerOverride ? text.systemLowPowerActive : undefined}
         control={
           <SettingsChoice<PowerMode>
             value={settings.powerMode}

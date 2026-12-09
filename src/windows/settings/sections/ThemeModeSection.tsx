@@ -19,7 +19,7 @@ export function ThemeModeSection({ settings, onEditingChange, onSettingsChange }
   const dark = activeTone(settings.themeMode, useSystemDark()) === "dark";
   return (
     <SettingsGroup title={text.modeTitle}>
-      <SettingsRow title={text.mode} description={isMacOS ? text.modeHintMac : text.modeHint}>
+      <SettingsRow title={text.mode} hint={isMacOS ? text.modeHintMac : text.modeHint}>
         <SettingsChoiceCards<ThemeMode>
           value={settings.themeMode}
           ariaLabel={text.mode}
@@ -32,7 +32,8 @@ export function ThemeModeSection({ settings, onEditingChange, onSettingsChange }
       </SettingsRow>
       <SettingsRow
         title={text.stayDark}
-        description={dark ? `${text.stayDarkHint} ${text.stayDarkNow}` : text.stayDarkHint}
+        hint={text.stayDarkHint}
+        description={dark ? text.stayDarkNow : undefined}
         control={
           <SettingsMultiChoice
             values={DARK_SURFACES.filter((surface) => settings[DARK_SURFACE_KEYS[surface]])}

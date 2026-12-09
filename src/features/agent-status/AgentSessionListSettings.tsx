@@ -86,7 +86,7 @@ export function AgentSessionListSettings({
   const update = (patch: Partial<IslandSettings>) => onSettingsChange({ ...settings, ...patch });
   type Toggle = "agentExpandChildren" | "agentHideFinished" | "agentHideClosed" | "agentShowElapsed" | "agentShowModel" | "agentShowActivity";
   const toggle = (key: Toggle, title: string, description?: string) => (
-    <SettingsToggleRow title={title} description={description} checked={settings[key]} onChange={(value) => update({ [key]: value })} />
+    <SettingsToggleRow title={title} hint={description} checked={settings[key]} onChange={(value) => update({ [key]: value })} />
   );
   const agentsOff = settings.agentHiddenProviders;
   const usages = useAgentUsages(settings.agentShowUsage, AGENT_USAGE_SOURCES.filter((source) => !agentsOff.includes(source)));
@@ -105,7 +105,7 @@ export function AgentSessionListSettings({
   return (
     <>
       <SettingsGroup title={text.sessionCardSection}>
-        <SettingsRow title={text.sessionView} description={text.sessionViewHint}>
+        <SettingsRow title={text.sessionView} hint={text.sessionViewHint}>
           <div className="agent-stage">
             <SettingsChoiceCards<AgentSessionView>
               value={settings.agentSessionView}
@@ -145,7 +145,7 @@ export function AgentSessionListSettings({
         </SettingsRow>
         <SettingsRow
           title={text.cardEffects}
-          description={text.cardEffectsHint}
+          hint={text.cardEffectsHint}
           control={
             <SettingsSelect<AgentCardEffects>
               value={settings.agentCardEffects}
@@ -157,7 +157,7 @@ export function AgentSessionListSettings({
         />
         <SettingsRow
           title={text.archiveMotion}
-          description={text.archiveMotionHint}
+          hint={text.archiveMotionHint}
           control={
             <SettingsChoice<AgentArchiveMotion>
               value={settings.agentArchiveMotion}
@@ -169,7 +169,7 @@ export function AgentSessionListSettings({
         />
         <SettingsRow
           title={text.hostDisplay}
-          description={isMacOS ? text.hostDisplayHintMac : text.hostDisplayHint}
+          hint={isMacOS ? text.hostDisplayHintMac : text.hostDisplayHint}
           control={
             <SettingsSelect<AgentHostDisplay>
               value={settings.agentHostDisplay}
@@ -186,7 +186,7 @@ export function AgentSessionListSettings({
       <SettingsGroup title={text.sessionPageSection}>
         <SettingsRow
           title={text.sessionHours}
-          description={text.sessionHoursHint}
+          hint={text.sessionHoursHint}
           control={
             <SettingsSelect
               value={String(settings.agentSessionHours)}

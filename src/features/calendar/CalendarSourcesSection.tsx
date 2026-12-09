@@ -319,7 +319,7 @@ export function CalendarSourcesSection() {
         )}
         <SettingsRow
           title={text.holidayRegionsRow}
-          description={text.holidayRegionsHint}
+          hint={text.holidayRegionsHint}
           control={
             <span className="calendar-source__region-controls">
               <SettingsSelect<HolidayRegionId>

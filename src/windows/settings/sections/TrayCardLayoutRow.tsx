@@ -35,11 +35,10 @@ export function TrayCardLayoutRow({ trayIconVisible }: { trayIconVisible: boolea
   }, []);
 
   const title = isMacOS ? text.trayCardMac : text.trayCard;
-  const hint = trayIconVisible
-    ? isMacOS ? text.trayCardHintMac : text.trayCardHint
-    : isMacOS ? text.trayCardOffHintMac : text.trayCardOffHint;
+  const hint = isMacOS ? text.trayCardHintMac : text.trayCardHint;
+  const offDescription = trayIconVisible ? undefined : isMacOS ? text.trayCardOffHintMac : text.trayCardOffHint;
   return (
-    <SettingsRow title={title} description={hint} indent>
+    <SettingsRow title={title} hint={hint} description={offDescription} indent>
       <fieldset className="tray-card-layout" disabled={!trayIconVisible}>
         <SettingsChoiceCards<TrayMenuLayout>
           value={layout}

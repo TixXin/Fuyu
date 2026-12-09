@@ -74,7 +74,7 @@ export function TuckSettingsSection({
     <>
       <SettingsGroup title={expand.tuckLookTitle}>
         <TuckPreview settings={settings} label={expand.tuckPreviewLabel} tryLabel={expand.tuckTry} tryHint={expand.tuckTryHint} />
-        <SettingsRow className="tuck-settings__strip-row" title={expand.tuckStyle} description={expand.tuckStyleHint}>
+        <SettingsRow className="tuck-settings__strip-row" title={expand.tuckStyle} hint={expand.tuckStyleHint}>
           <div className="tuck-settings__strip" {...handlers}>
             <SettingsThumbStrip<TuckStyle>
               options={TUCK_STYLES.map((value) => ({ value, label: styleLabels[value], hint: expand.tuckStyleHints[value] }))}
@@ -90,7 +90,7 @@ export function TuckSettingsSection({
         {settings.tuckStyle !== "hidden" && (
           <SettingsSliderRow
             title={expand.tuckLipHeight}
-            description={expand.tuckLipHeightHint}
+            hint={expand.tuckLipHeightHint}
             value={tuckLipHeight(settings.tuckStyle, settings.tuckLipHeight)}
             min={TUCK_LIP_HEIGHT_RANGE.min}
             max={TUCK_LIP_HEIGHT_RANGE.max}
@@ -103,7 +103,7 @@ export function TuckSettingsSection({
         )}
         <SettingsSliderRow
           title={expand.tuckLipWidth}
-          description={expand.tuckLipWidthHint}
+          hint={expand.tuckLipWidthHint}
           value={lipWidth}
           min={TUCK_LIP_WIDTH_RANGE.min}
           max={FULL_WIDTH_STEP}
@@ -119,7 +119,7 @@ export function TuckSettingsSection({
       <SettingsGroup title={expand.tuckWhenTitle}>
         <SettingsToggleRow
           title={layout.autoTuck}
-          description={layout.autoTuckHint}
+          hint={layout.autoTuckHint}
           checked={settings.autoTuck}
           onChange={(autoTuck) => update({ autoTuck })}
         />
@@ -137,7 +137,7 @@ export function TuckSettingsSection({
                 />
               }
             />
-            <SettingsRow indent className="tuck-settings__holds" title={expand.holds} description={expand.holdsHint}>
+            <SettingsRow indent className="tuck-settings__holds" title={expand.holds} hint={expand.holdsHint}>
               <SettingsMultiChoice<TuckHold>
                 values={HOLDS.filter((hold) => settings[HOLD_KEYS[hold]])}
                 options={HOLDS.map((value) => ({ value, label: expand.holdChips[value] }))}
@@ -185,7 +185,7 @@ export function TuckSettingsSection({
         />
         <SettingsSliderRow
           title={expand.tuckedHoverDelay}
-          description={expand.tuckedHoverDelayHint}
+          hint={expand.tuckedHoverDelayHint}
           value={settings.tuckedHoverDelayMs}
           min={MIN_TUCKED_HOVER_DELAY_MS}
           max={MAX_TUCKED_HOVER_DELAY_MS}
@@ -202,7 +202,7 @@ export function TuckSettingsSection({
         />
         <SettingsRow
           title={layout.minimizeAction}
-          description={isMacOS ? layout.minimizeHintMac : layout.minimizeHint}
+          hint={isMacOS ? layout.minimizeHintMac : layout.minimizeHint}
           control={
             <SettingsChoice
               value={settings.minimizeAction}

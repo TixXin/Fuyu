@@ -24,7 +24,7 @@ export function QuickRow({ item, settings, onChange }: { item: QuickItem; settin
       searchable={false}
       title={title}
       labelFor={item.kind === "toggle" ? id : undefined}
-      description={item.hint?.(t)}
+      hint={item.hint?.(t)}
       control={control}
     />
   );

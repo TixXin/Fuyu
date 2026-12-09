@@ -39,7 +39,7 @@ export function CalendarDemoSection({ settings, onSettingsChange }: {
         bannerEnabled={prefs.bannerEnabled}
         bannerMinutes={prefs.bannerMinutes}
       />
-      <SettingsRow title={text.countdownFormat} description={text.countdownFormatHint}>
+      <SettingsRow title={text.countdownFormat} hint={text.countdownFormatHint}>
         <SettingsThumbStrip<CountdownFormat>
           wide
           value={prefs.countdownFormat}
@@ -51,7 +51,7 @@ export function CalendarDemoSection({ settings, onSettingsChange }: {
       </SettingsRow>
       <SettingsToggleRow
         title={text.showTitle}
-        description={text.showTitleHint}
+        hint={text.showTitleHint}
         checked={settings.calendarShowTitle}
         onChange={(calendarShowTitle) => onSettingsChange({ ...settings, calendarShowTitle })}
       />

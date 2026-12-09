@@ -83,7 +83,7 @@ export function NoticeLookGroups({
     withNotch: boolean,
     description?: string,
   ) => (
-    <SettingsRow className="agent-reminder-cards" title={title} description={description}>
+    <SettingsRow className="agent-reminder-cards" title={title} hint={description}>
       <div className="settings-cards" role="group" aria-label={title} style={{ "--cards-columns": values.length } as CSSProperties}>
         {values.map((value) => {
           const active = settings[key] === value;
@@ -108,7 +108,7 @@ export function NoticeLookGroups({
     <SettingsRow
       className="agent-reminder-wide"
       title={title}
-      description={description}
+      hint={description}
       control={
         <SettingsChoice
           value={settings[key]}
@@ -124,7 +124,7 @@ export function NoticeLookGroups({
     <SettingsRow
       className="agent-reminder-wide"
       title={title}
-      description={description}
+      hint={description}
       control={
         <SettingsChoice
           value={String(settings[key])}
@@ -160,7 +160,7 @@ export function NoticeLookGroups({
         {notch && cards("agentNoticeNotch", text.notch, AGENT_NOTICE_NOTCHES, text.notchOptions, thumbEvent, true)}
         <SettingsSliderRow
           title={text.width}
-          description={text.widthHint}
+          hint={text.widthHint}
           value={widthSliderValue}
           min={AGENT_NOTICE_MIN_WIDTH}
           max={SLIDER_MAX_WIDTH}
@@ -172,7 +172,7 @@ export function NoticeLookGroups({
         />
         <SettingsSliderRow
           title={text.maxHeight}
-          description={text.maxHeightHint}
+          hint={text.maxHeightHint}
           value={heightSliderValue}
           min={SLIDER_AUTO_HEIGHT}
           max={SLIDER_MAX_HEIGHT}
@@ -185,17 +185,17 @@ export function NoticeLookGroups({
         {lines("agentNoticeMessageLines", text.messageLines, AGENT_NOTICE_MESSAGE_LINES, text.messageLinesHint)}
         {lines("agentNoticeHoverLines", text.hoverLines, AGENT_NOTICE_HOVER_LINES, text.hoverLinesHint, text.hoverLinesAuto)}
         {lines("agentNoticeCommandLines", text.commandLines, AGENT_NOTICE_COMMAND_LINES)}
-        <SettingsToggleRow title={text.markdown} description={text.markdownHint} checked={settings.agentNoticeMarkdown} onChange={(agentNoticeMarkdown) => onUpdate({ agentNoticeMarkdown })} />
+        <SettingsToggleRow title={text.markdown} hint={text.markdownHint} checked={settings.agentNoticeMarkdown} onChange={(agentNoticeMarkdown) => onUpdate({ agentNoticeMarkdown })} />
         {segments("agentNoticeMeta", text.meta, AGENT_NOTICE_METAS, text.metaOptions)}
         {segments("agentNoticeScrollbar", text.scrollbar, AGENT_NOTICE_SCROLLBARS, text.scrollbarOptions)}
       </SettingsGroup>
       <SettingsGroup title={text.behaviorTitle}>
-        <SettingsToggleRow title={text.hoverHold} description={text.hoverHoldHint} checked={settings.agentNoticeHoverHold} onChange={(agentNoticeHoverHold) => onUpdate({ agentNoticeHoverHold })} />
+        <SettingsToggleRow title={text.hoverHold} hint={text.hoverHoldHint} checked={settings.agentNoticeHoverHold} onChange={(agentNoticeHoverHold) => onUpdate({ agentNoticeHoverHold })} />
         {settings.agentNoticeHoverHold && (
           <SettingsRow
             indent
             title={text.hoverMax}
-            description={text.hoverMaxHint}
+            hint={text.hoverMaxHint}
             control={
               <SettingsSelect
                 value={String(settings.agentNoticeHoverMaxSeconds)}
@@ -206,11 +206,11 @@ export function NoticeLookGroups({
             }
           />
         )}
-        <SettingsToggleRow title={text.resizable} description={text.resizableHint} checked={settings.agentNoticeResizable} onChange={(agentNoticeResizable) => onUpdate({ agentNoticeResizable })} />
+        <SettingsToggleRow title={text.resizable} hint={text.resizableHint} checked={settings.agentNoticeResizable} onChange={(agentNoticeResizable) => onUpdate({ agentNoticeResizable })} />
         {settings.agentNoticeResizable && (
-          <SettingsToggleRow indent title={text.rememberSize} description={text.rememberSizeHint} checked={settings.agentNoticeRememberSize} onChange={(agentNoticeRememberSize) => onUpdate({ agentNoticeRememberSize })} />
+          <SettingsToggleRow indent title={text.rememberSize} hint={text.rememberSizeHint} checked={settings.agentNoticeRememberSize} onChange={(agentNoticeRememberSize) => onUpdate({ agentNoticeRememberSize })} />
         )}
-        <SettingsToggleRow title={text.recentBar} description={text.recentBarHint} checked={settings.agentNoticeRecentBar} onChange={(agentNoticeRecentBar) => onUpdate({ agentNoticeRecentBar })} />
+        <SettingsToggleRow title={text.recentBar} hint={text.recentBarHint} checked={settings.agentNoticeRecentBar} onChange={(agentNoticeRecentBar) => onUpdate({ agentNoticeRecentBar })} />
         {settings.agentNoticeRecentBar && (
           <SettingsRow
             indent
@@ -231,7 +231,7 @@ export function NoticeLookGroups({
       </SettingsGroup>
       <SettingsGroup title={text.approvalTitle} footer={<SettingsFootnote text={text.footer} />}>
         {segments("agentNoticeButtonOrder", text.buttonOrder, AGENT_NOTICE_BUTTON_ORDERS, text.buttonOrderOptions)}
-        <SettingsToggleRow title={text.shortcuts} description={text.shortcutsHint} checked={settings.agentNoticeShortcuts} onChange={(agentNoticeShortcuts) => onUpdate({ agentNoticeShortcuts })} />
+        <SettingsToggleRow title={text.shortcuts} hint={text.shortcutsHint} checked={settings.agentNoticeShortcuts} onChange={(agentNoticeShortcuts) => onUpdate({ agentNoticeShortcuts })} />
       </SettingsGroup>
     </>
   );

@@ -19,7 +19,7 @@ function BatteryStyleRows() {
     <>
       <SettingsRow
         title={t.collapsedMode}
-        description={t.collapsedModeHint}
+        hint={t.collapsedModeHint}
         control={
           <SettingsChoice<BatteryCollapsedMode>
             value={prefs.collapsedMode}
@@ -31,7 +31,7 @@ function BatteryStyleRows() {
       />
       <SettingsToggleRow
         title={t.showCurve}
-        description={t.showCurveHint}
+        hint={t.showCurveHint}
         checked={prefs.showCurve}
         onChange={(showCurve) => setPrefs({ ...prefs, showCurve })}
       />
