@@ -26,7 +26,7 @@ D104（#835，需要用户本人）是 Windows 真机验收单，第 1 项正好
 |---|---|---|---|
 | `[C127] 歌词源加 QQ、酷狗本地缓存和网易逐字` | C127 | 是（cargo） | `src-tauri/src/lyrics/,src/features/media/host/lyricsSources.mjs,src/features/media/lyrics/,src/i18n/sections/settings/lyrics.ts,docs/research/lyrics-sources.md`（要加 crate 时再加 `src-tauri/Cargo.toml,src-tauri/Cargo.lock`，热点文件，改完单独先提交） |
 | `[C122] 微信会话定位重试和翻译页不跳` | C122 + C123 | 是（cargo，Windows 交叉 clippy） | C122：`src-tauri/src/wechat_reminders/chats.rs`（`uia_list` 在平台层 `src-tauri/src/win32/`，归 Win 适配，尽量不动；非动不可时先问组长，组长和 `[任务] Win 适配零散` 对过再加）；C123：`src/features/translation/TranslationPanel.tsx,src/features/translation/useTranslationRequest.ts,docs/tasks/D/D104.md` |
-| `[C124] 收起条长消息自适应展开` | C124 | 是（cargo + 回归页） | `src/features/messages/CollapsedMessageContent.tsx,src/features/messages/CollapsedMessageContent.css,src/features/messages/island/,src-tauri/src/island/state.rs,tests/regression/collapsed-message-animation.*,tests/regression/snapshots/collapsed-message-animation.html`，另加 `notch.rs`、`geometry.rs`，岛壳收起条样式的文件由会话找到后再加（见下） |
+| `[C124] 收起条长消息自适应展开` | C124 | 是（cargo + 回归页） | `src/features/messages/CollapsedMessageContent.tsx,src/features/messages/CollapsedMessageContent.css,src/features/messages/island/,src-tauri/src/island/state.rs,tests/regression/collapsed-message-animation.*,tests/regression/snapshots/island/collapsed-message-animation.html`，另加 `notch.rs`、`geometry.rs`，岛壳收起条样式的文件由会话找到后再加（见下） |
 
 ### 顺序
 
@@ -36,11 +36,11 @@ D104（#835，需要用户本人）是 Windows 真机验收单，第 1 项正好
 
 ### 和 UI 外观的文件重叠（C124）
 
-2026-11-18 问过 `Fuyu-[总控] UI 外观`，回复：**不重叠，C124 可以先做**。它近期只有 C125（#898，闲置贴边的岛叫回来），改 `src/windows/island/useIslandNavigation.ts`、`useIslandTucking.ts`、新文件 `tuckRecall.ts` 和 `tests/unit/tuck-recall.test.mjs`，不碰收起条样式、收起宽度、`messages/`、`state.rs`、`notch.rs`。C124 不要动这四个文件。
+2026-11-18 问过 `Fuyu-[总控] UI 外观`，回复：**不重叠，C124 可以先做**。它近期只有 C125（#898，闲置贴边的岛叫回来），改 `src/windows/island/useIslandNavigation.ts`、`useIslandTucking.ts`、新文件 `tuckRecall.ts` 和 `tests/unit/island/tuck-recall.test.mjs`，不碰收起条样式、收起宽度、`messages/`、`state.rs`、`notch.rs`。C124 不要动这四个文件。
 
 Mac 组的 **G1.33**（#725，刘海屏融合）认领范围里有 `src-tauri/src/island/state.rs`、`notch.rs`、`geometry.rs`。2026-11-18 问过 `Fuyu-[总控] Mac 适配`，回复：**G1.33 已改完并合入，只等用户在 Mac 上验收，C124 可以直接认领这三个文件**；用户验收时如果还要改 `notch.rs`，Mac 适配会先找组长协调，不直接动。认领时 `task:claim` 若因 G1.33 的旧范围报重叠，用 `--force`，并在 issue 回复里写明已协调。
 
-C124 的 `--scope` 因此定为：`src/features/messages/CollapsedMessageContent.tsx,src/features/messages/CollapsedMessageContent.css,src/features/messages/island/,src-tauri/src/island/state.rs,src-tauri/src/island/notch.rs,src-tauri/src/island/geometry.rs,tests/regression/collapsed-message-animation.tsx,tests/regression/snapshots/collapsed-message-animation.html`，岛壳收起条样式的文件由任务会话找到后报给组长再加。不碰 C125 的 `useIslandNavigation.ts`、`useIslandTucking.ts`、`tuckRecall.ts`。
+C124 的 `--scope` 因此定为：`src/features/messages/CollapsedMessageContent.tsx,src/features/messages/CollapsedMessageContent.css,src/features/messages/island/,src-tauri/src/island/state.rs,src-tauri/src/island/notch.rs,src-tauri/src/island/geometry.rs,tests/regression/island/collapsed-message-animation.tsx,tests/regression/snapshots/island/collapsed-message-animation.html`，岛壳收起条样式的文件由任务会话找到后报给组长再加。不碰 C125 的 `useIslandNavigation.ts`、`useIslandTucking.ts`、`tuckRecall.ts`。
 
 ### 每个任务怎样算做完
 
@@ -136,7 +136,7 @@ QQ 音乐、网易 yrc 是在线接口，Mac 上就能测。
 **用户定：自定义优先。** 高亮颜色选「自定义」时一律用自定义色；「跟随封面颜色」只在高亮颜色选「文字色」或「主题色」时接管歌词高亮，波形和音乐页光晕照旧跟封面。设置页写明规则。
 
 一个会话 `[C136] 歌词高亮颜色自定义优先`：
-- `--scope`：`src/lib/settings/lyricsSettings.ts,src/features/media/lyrics/LyricsKaraokeSettingsSection.tsx,src/i18n/sections/settings/lyrics.ts,tests/unit/lyrics-karaoke.test.mjs,tests/regression/music-lyrics.tsx,tests/regression/snapshots/music-lyrics.html`
+- `--scope`：`src/lib/settings/lyricsSettings.ts,src/features/media/lyrics/LyricsKaraokeSettingsSection.tsx,src/i18n/sections/settings/lyrics.ts,tests/unit/music/lyrics-karaoke.test.mjs,tests/regression/music/music-lyrics.tsx,tests/regression/snapshots/music/music-lyrics.html`
 - 顺带确认设置窗口改了以后岛上即时生效（跨窗口同步），不生效就一起修。
 - 验证：`pnpm check`、`pnpm build`、`pnpm test:regression music settings-search`（改了文案就先 `pnpm settings:index`）。纯前端，不用 Windows CI。
 

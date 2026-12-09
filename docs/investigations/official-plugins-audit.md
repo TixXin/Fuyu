@@ -100,7 +100,7 @@
 
 - 第一批 4 个会话和 E65 同时做（不改同一个文件）。第二批等第一批合入后再派。
 - 每个会话做完：照标准第 6 条验证，打包装进开发版 lane-1，报组长。组长看过 diff 报 `Fuyu-[总控] 全局` 合入；整批合入后把各插件版本号和提交号一次发给插件开发总控上架。
-- `tests/unit/official-plugins-v3.test.mjs` 是官方插件共用的套件：各会话只改自己插件那段，改之前先 `pnpm tasks conflicts`，提交前 `git pull` 不了就用 `pnpm mq:commit-part` 只提交自己那段。
+- `tests/unit/plugin/official-plugins-v3.test.mjs` 是官方插件共用的套件：各会话只改自己插件那段，改之前先 `pnpm tasks conflicts`，提交前 `git pull` 不了就用 `pnpm mq:commit-part` 只提交自己那段。
 
 ## 说明、截图和名字（2026-11-19 插件系统总控转来，用户批准）
 

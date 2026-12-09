@@ -29,7 +29,7 @@ pnpm plugin:dev <名>
 
 ## 必须守的边界与常见坑
 
-- **源码目录禁留 `dist/` 和 `build/`**：`tests/unit/official-plugins-v3.test.mjs` 会直接断言它们不存在。调试构建一律经 `pnpm plugin:dev` 或 `--out <源码目录以外的目录>`。
+- **源码目录禁留 `dist/` 和 `build/`**：`tests/unit/plugin/official-plugins-v3.test.mjs` 会直接断言它们不存在。调试构建一律经 `pnpm plugin:dev` 或 `--out <源码目录以外的目录>`。
 - **样式主题与颜色**：颜色只用 `--fuyu-plugin-*` 变量或 `light-dark(#hex, #hex)`；`light-dark()` 内不要写 `rgba()` / `hsl()`（官方插件 CSS 校验按无嵌套括号剥离 `light-dark(...)`，带括号会误报硬编码颜色）；禁止裸 `#hex`、`rgb()`、`hsl()`。
 - **宿主与窗口限制**：
   - 联网经 `ctx.http.fetch`（声明 `http` 为可选或必需注入，并在 `fuyu.network` 列出全部域名），加 `AbortSignal.timeout(...)` 防断网挂死。
@@ -50,7 +50,7 @@ pnpm plugin:dev <名>
 3. **验证命令**（全过再提交）：
    - 插件目录内：`pnpm typecheck && pnpm lint`（0 错误、0 警告；本机配了远程机器时门禁拦本机 lint 和 tsc，在插件目录写成 `node ../../../../scripts/heavy/heavy.mjs -- pnpm lint`，插件的 `package.json` 没有 `heavy` 脚本）
    - 严格上架校验（插件目录内）：`node ../../../../packages/plugin-cli/bin/fuyu-plugin.mjs check --official --market --strict`（0 错误、0 告警）
-   - 仓库根单测与行数：`node --test tests/unit/official-plugins-v3.test.mjs tests/unit/plugin-cli-lint.test.mjs <该插件单测>` + `pnpm check:size`
+   - 仓库根单测与行数：`node --test tests/unit/plugin/official-plugins-v3.test.mjs tests/unit/plugin/plugin-cli-lint.test.mjs <该插件单测>` + `pnpm check:size`
    - 提交前跑 `pnpm test:changed`；一个 ESLint 进程跨多个插件目录（如在仓库根 `eslint plugins/v3/official`）会报 `tsconfigRootDir` 冲突，以各插件目录内的 `pnpm lint` 为准。
 4. **确认 DEV 岛热重载输出**：核对后台 `pnpm plugin:dev <名>` 最近一次重编无报错，告知用户 DEV 岛已实时生效。
 5. **合入 `main` 后自动上架市场（用户定）**：新增官方插件或提升版本号的改动合入 `TixXin/fuyu` `main` 后，不再停下询问，直接运行：

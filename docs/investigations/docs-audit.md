@@ -88,5 +88,5 @@
 ## 代码问题（不在这五批里，另开任务）
 
 - `src-tauri/src/win32/plugin_window/`（desktop.rs、mod.rs、paint.rs）还在 git 里，`win32/mod.rs` 没声明，是死代码。
-- `tests/unit/feature-boundaries.test.mjs:34` 的 `SHELL_READS` 还有已删的 `plugins`、`plugin-views`。
+- `tests/unit/settings/feature-boundaries.test.mjs:34` 的 `SHELL_READS` 还有已删的 `plugins`、`plugin-views`。
 - `src-tauri/src/emit_diagnostics.rs:66` 还有没人发的 `plugin-notification`。

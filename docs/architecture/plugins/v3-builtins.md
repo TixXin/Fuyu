@@ -66,7 +66,7 @@ Rust 拉宿主时传 `--builtins`：开发版是 `<仓库>/src/features`（和�
 - 清单在编译时读进 Rust（`include_str!`），启动时读 `plugins.yml` 里内置插件的 `disabled`；之后只经命令 `set_builtin_plugin_enabled` 写，写的格式就是上表「关掉内置的计时器」那样（`builtins_file.rs`，只改那一条，别的条目和注释不动）。宿主在跑时监视这个文件，Rust 写完它自己重读，不另发通知。
 - 有后台的模块在自己的 `init` 里调 `plugin_kernel::builtins::register(<插件 id>, <名字>, Arc<dyn Background>)`，`Background` 有 `start` / `stop` / `running`；名字要写进清单这个插件的 `background`。开关表在启动时和开关变化时调它们（锁外调，`start` 里可以再读开关）。`builtins::init` 在 `lib.rs` 的 setup 最前面，早于各模块的 `init`；之前登记的先记着，`init` 读完文件再起。
 - 窗口用 `get_builtin_plugins` 读、听 `builtin-plugins-changed`（`features/plugin-kernel/builtinSwitches.ts`、`useBuiltinPlugins.ts`）；岛和设置窗口的插槽注册表按它调 `setDisabledOwners`，关掉的插件拥有的项不出现。设置 → 插件（第 3 版）始终列出全部内置插件并可开关，即使设 `FUYU_PLUGINS_V3=0` 关掉宿主也保留入口。
-- 通用测试：Rust 的 `builtins_tests.rs` 按清单逐个关、逐个开，核对登记的后台都停了、又起来了；`tests/unit/builtin-switches.test.mjs` 用 Rust 写的格式让宿主逐个关掉计时器和翻译再打开。
+- 通用测试：Rust 的 `builtins_tests.rs` 按清单逐个关、逐个开，核对登记的后台都停了、又起来了；`tests/unit/plugin/builtin-switches.test.mjs` 用 Rust 写的格式让宿主逐个关掉计时器和翻译再打开。
 
 ### 旧开关（`fuyu-settings` 里的字段，E36.3.29 起，E36.3.50 收口）
 
@@ -84,7 +84,7 @@ Rust 拉宿主时传 `--builtins`：开发版是 `<仓库>/src/features`（和�
 | 层 | 在哪 | 查什么 |
 |---|---|---|
 | Rust | `plugin_kernel/builtins_tests.rs`（E36.3.23） | 逐个关、逐个开，登记的后台都停了、又起来了；清单没写 `background` 的跳过 |
-| 宿主 | `tests/unit/builtins-off.test.mjs` | 带全部内置插件起宿主，经 `plugins.yml` 逐个关：状态是 `disabled`，用量（受管定时器、监听器、服务、客户端）全是 0，不留服务和界面文件；关 → 开 → 关一轮后进程里的句柄（`process.getActiveResourcesInfo()`）不比关掉时多。另有一个故意用裸 `setInterval` 的假插件，证明漏了能查出来 |
+| 宿主 | `tests/unit/plugin/builtins-off.test.mjs` | 带全部内置插件起宿主，经 `plugins.yml` 逐个关：状态是 `disabled`，用量（受管定时器、监听器、服务、客户端）全是 0，不留服务和界面文件；关 → 开 → 关一轮后进程里的句柄（`process.getActiveResourcesInfo()`）不比关掉时多。另有一个故意用裸 `setInterval` 的假插件，证明漏了能查出来 |
 | 窗口 | 回归页 `builtins-off`（`pnpm test:regression builtins-off`） | 岛和设置窗口挂在一起，按插件逐个关掉后走一遍：折叠的岛、展开的岛、`island.page/v1` 的每一页、消息、设置的每个分类和标签页。三样算残留：注册表里它拥有的插槽项；只在它自己的 CSS 里定义的 class 还在页面上；只在它自己 `api.ts` 里出现的命令关掉后还在调、事件还在听。按功能分成几页跑（D120.2）：`builtins-off.html?self` 只验检查本身（基线走得到、假插件的残留查得出），`?only=<id>` 只关那一个，页面清单由 `scripts/regression/builtins-off-pages.mjs` 按 `builtins.json` 生成；`pnpm test:changed` 改到某个功能目录里的文件只跑它那一页，改到共用代码全跑 |
 
 窗口层的细节：

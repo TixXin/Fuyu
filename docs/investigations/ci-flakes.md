@@ -22,7 +22,7 @@
 |---|---:|---|
 | 文档断链（`check:doc-links`） | 7 | `47853517027`（`orchestrator.md`）、`47846194284`/`47842184807`/`47840904559`/`47840205259`/`47839623330`（`fly-island-issue-76.md`）、`47839330955`（`E95.md` 归档前旧链接） |
 | 快照未随改动更新 | 6 | `47859906888`/`47853517027`（`page-switch.html` 新增 GitHub 加速区块 143 行）、`47844491352`/`47842575811`（`plugin-diagnostics.html` 20 行、`notch-settings.html` 6 行）、`47774671462`（`notch-settings.html` 6 行）、`47674092776`（`plugin-diagnostics.html` 8 行） |
-| 单文件行数超限（`check:size`） | 4 | `47844499298`（`src-tauri/src/agent_status/mod.rs` 804 > 800）、`47825180988`/`47825076894`/`47824600619`/`47824569201`（`tests/regression/settings.tsx` 403 > 400） |
+| 单文件行数超限（`check:size`） | 4 | `47844499298`（`src-tauri/src/agent_status/mod.rs` 804 > 800）、`47825180988`/`47825076894`/`47824600619`/`47824569201`（`tests/regression/settings/settings.tsx` 403 > 400） |
 | Rust 编译 / Clippy / 单测真错 | 6 | `47859906888`（`MirrorProbeResult`/`MirrorMode` 缺失导入）、`47858978465`/`47853517027`（Clippy 告警）、`47519429291`（`rust` 与 `rust-macos` Clippy `type_complexity`）、`47534367651`（`a_notch_left_behind_by_a_drag_is_settled_again` 断言随新逻辑需改） |
 | 设置同步白名单缺失 | 2 | `47824156077`/`47824127286`（`every field of the object settings is in the sync whitelist`） |
 | 功能 PR 回归断言失败 | 4 | `47844491352`/`47842575811`（`island-blank-click.html` 翻译页交接在 `ai-services` 拆分 PR 上失败）、`47651721410`（`island-blank-click.html` 分组菜单上线首版菜单文案匹配失败）、`47638446517`（`liquid-glass.html` PR 首版停 rAF 未达预期，随后已修） |
@@ -55,7 +55,7 @@
 
 ### 4.1 本次（F80）修复根因的 5 类抖动（12 次 CI 失败）
 
-1. **`tests/regression/page-switch.tsx`（5 次：`47851559491`、`47796777744`、`47650397277`、`47569023307`、`47561608838`）**
+1. **`tests/regression/island/page-switch.tsx`（5 次：`47851559491`、`47796777744`、`47650397277`、`47569023307`、`47561608838`）**
    - **现象**：`FAIL Error: 往下点的页从下面拉开（）`（前两项检查 `.settings-sidebar__ghost` 与 `.settings-switch-arriving` 通过，紧接着 `reveal()` 返回空数组）。
    - **根因**：`click` 封装成 `await act(async () => { button.click(); })`。React 19 的异步 `act()` 在 `useLayoutEffect` 同步启动 `playPageSwitch`（`WIPE_MS = 340ms`，`fill: "backwards"`）之后会跨宏任务让出主线程；CI 负载高时新设置页挂载 + 宏任务耗时超过 340ms，Web Animations 立即把已结束的 `fill: "backwards"` 动画移出 `panel.getAnimations()`，而 `glideIndicator` 的 `fill: "both"` ghost 依赖微任务 `.finished.then(settle)` 尚未移除，因此出现 ghost 仍在但 `reveal()` 为空。此外 `finishAll` 与初始化使用固定 `setTimeout(30)` / `setTimeout(80)`。
    - **修复**：改为同步 `act(() => { button.click(); })` 使 `reveal()` 与 `playPageSwitch` 处于同一同步回合内断言；初始化、搜索命中与 `finishAll()` 改为轮询真实 DOM 状态（`.settings-sidebar__item`、`.settings-sidebar__hit`、ghost 与 `[data-page-switch-overlay]` 移除）。
@@ -65,12 +65,12 @@
    - **根因**：`withRegressionVite` 启动 Vite 时未关闭 HMR，导致 `@vitejs/plugin-react` 仍为所有 `.tsx` 注入 Fast Refresh 包装与 preamble 运行时校验；在无头回归高并发冷启动或依赖预构建重载期间易与 HTML preamble 注入竞态。
    - **修复**：在 `scripts/run-regression.mjs` 中抽出 `regressionViteConfig(root, port)` 并显式设置 `server.hmr = false`。`@vitejs/plugin-react` 在 `config.server.hmr === false` 时会设 `skipFastRefresh = true`，彻底去除 Fast Refresh 变换与 preamble 依赖；并在 `tests/scripts/run-regression.test.mjs` 实测拉取 `page-switch.tsx` 断言不含 preamble 校验代码。
 
-3. **`tests/regression/i18n.tsx`（2 次：`47840205259` `Language changes immediately and persists`、`47824156077` `User task content stays as written`）**
+3. **`tests/regression/settings/i18n.tsx`（2 次：`47840205259` `Language changes immediately and persists`、`47824156077` `User task content stays as written`）**
    - **现象**：切语言后立即断言 `document.documentElement.lang === "en"` 失败，或切到待办页后断言任务文本失败。
    - **根因**：`switchTo`、`toggleExtraUi` 与切归档标签后都使用了固定 `setTimeout(resolve, 40)`，而切换英文会触发异步动态 `import()` 加载英文词典；CI 上首次加载超过 40ms 即失败。同时 `waitForSelector` 超时后静默返回 `null`，且懒加载 `TodoIslandPage` 在慢 CI 上偶发超过 4s 导致后续断言报出误导信息。
    - **修复**：去掉全部固定 40ms 睡眠，改为 50ms 轮询真实就绪信号（`document.documentElement.lang === locale && localStorage.getItem(LOCALE_STORAGE_KEY) === locale`、`.first-hint__text`、`.todo-island__archive-preview`），并在 `waitForSelector` 超时时明确抛出选择器名称。
 
-4. **`tests/regression/plugin-diagnostics.tsx`（1 次：`47838637497` `snapshot settled late`）**
+4. **`tests/regression/plugin/plugin-diagnostics.tsx`（1 次：`47838637497` `snapshot settled late`）**
    - **现象**：`plugin-diagnostics.html` 在 CI 严格模式下报 `snapshot settled late`（页面上报通过后 DOM 仍在变动）。
    - **根因**：页面错峰（每段 `settle(80)`）挂载了 4 个 `<PluginDiagnosticsView>`，每个内部各自运行 `useAppUsage()` 并在 2000ms 后将 `[data-usage='cpu']` 从 `"—"` 更新为 `"0.0%"`。测试只等待了第 1 个阶段（`safe`）到达 `"0.0%"`，导致第 2~4 阶段在 `testResult = "passed"` 之后 ~80~240ms 更新 DOM。
    - **修复**：轮询直到全部 4 个阶段的 `[data-app-usage] [data-usage='cpu']` 全部就绪为 `"0.0%"` 再继续断言与上报通过。

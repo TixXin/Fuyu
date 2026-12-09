@@ -191,7 +191,7 @@ fly-island
 ## 五、实施顺序与验证
 
 1. 组件和控件样式（不改页面结构），先用「通用」页试用，截图给用户看。
-2. 用户认可后逐页迁移，每一页或每两三页一个提交，同步更新 `tests/regression/settings.tsx` 里的检查，`DESIGN.md` 的「设置窗口」一节随之改写。
+2. 用户认可后逐页迁移，每一页或每两三页一个提交，同步更新 `tests/regression/settings/settings.tsx` 里的检查，`DESIGN.md` 的「设置窗口」一节随之改写。
 3. 侧栏合并和分类改名放在最后，单独一个提交，带旧分类值的兼容跳转。
 
-每一步都运行 `pnpm check`、`pnpm build`、`pnpm test:regression`，并用 `tests/regression/settings.html?page=<分类>` 截图逐页检查 820px 和 580px 两种宽度。
+每一步都运行 `pnpm check`、`pnpm build`、`pnpm test:regression`，并用 `tests/regression/settings/settings.html?page=<分类>` 截图逐页检查 820px 和 580px 两种宽度。

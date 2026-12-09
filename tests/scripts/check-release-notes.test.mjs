@@ -19,7 +19,7 @@ test("isUserFacingFile includes app/plugin production code and excludes tests, d
   assert.equal(isTestOnlySourceFile("src-tauri/src/plugin_kernel/v2_migration_tests.rs"), true);
   assert.equal(isTestOnlySourceFile("plugins/v3/official/alarm/test/alarm.test.mjs"), true);
   assert.equal(isUserFacingFile("src-tauri/src/home_dir/tests.rs"), false);
-  assert.equal(isUserFacingFile("tests/unit/diagnostic-summary.test.mjs"), false);
+  assert.equal(isUserFacingFile("tests/unit/system/diagnostic-summary.test.mjs"), false);
   assert.equal(isUserFacingFile("docs/tasks/F/F86.md"), false);
   assert.equal(isUserFacingFile("scripts/land-check.mjs"), false);
   assert.equal(isUserFacingFile(".github/workflows/ci.yml"), false);
@@ -34,7 +34,7 @@ test("needsReleaseNote requires feat/fix/perf commits modifying user-facing code
   assert.equal(needsReleaseNote({ subject: "docs(tasks): archive F86", files: ["docs/tasks/0-archive/F/F86.md"] }), false);
   assert.equal(needsReleaseNote({ subject: "refactor(settings): split helper", files: ["src/windows/settings/api.ts"] }), false);
   assert.equal(needsReleaseNote({ subject: "test(home): add unit tests", files: ["src-tauri/src/home_dir/tests.rs"] }), false);
-  assert.equal(needsReleaseNote({ subject: "fix(tests): update snapshot", files: ["tests/regression/snapshots/plugin-page.html"] }), false);
+  assert.equal(needsReleaseNote({ subject: "fix(tests): update snapshot", files: ["tests/regression/snapshots/plugin/plugin-page.html"] }), false);
   assert.equal(needsReleaseNote({ subject: "feat(tasks): reserve id atomically", files: ["scripts/tasks/tasks.mjs"] }), false);
   assert.equal(needsReleaseNote({ subject: "fix(ci): cache node modules", files: [".github/workflows/ci.yml"] }), false);
   assert.equal(needsReleaseNote({ subject: "feat(dev): preview lane helper", files: ["src-tauri/src/dev_lane.rs"] }), false);
@@ -65,7 +65,7 @@ test("findMissingReleaseNotes and formatMissingReleaseNotes list missing commits
       hash: "bbbb222",
       subject: "fix(todos): preserve archived note",
       body: "fix(todos): preserve archived note\n\nDetails only.\n",
-      files: ["src/features/todos/useTodoArchives.ts", "tests/unit/todos.test.mjs"],
+      files: ["src/features/todos/useTodoArchives.ts", "tests/unit/todo/todos.test.mjs"],
     },
     {
       hash: "cccc333",

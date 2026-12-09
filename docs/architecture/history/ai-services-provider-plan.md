@@ -2,7 +2,7 @@
 
 > 日期：2026-12-07。任务 [C213](/docs/tasks/0-archive/C/C213.md)，issue [#1593](https://github.com/TixXin/fuyu/issues/1593)，前序方案 [ai-services-settings-plan.md](/docs/architecture/history/ai-services-settings-plan.md)（C211 第 3 步）。
 > 状态：**已落地（2026-12-07）**：用户把决定交给总管会话，「要用户（或总管）定的问题」5 条全部按推荐定——1 选 A（`kind: "builtin"`，默认常开、概览和插件页不放开关，不改 `packages/plugin-base`，保留第三方 `replaces` 单服务让位/接回）；2 id 与目录用 `ai-services`（`src/features/ai-services/`）；3 Rust `src-tauri/src/translation/` 这次不拆目录；4 实现在 C219（#1608）和 E95（#1566）之后分两步落地：步骤 1–2 由 [C221](/docs/tasks/0-archive/C/C221.md)（#1625，PR #1645）完成，步骤 3–4 由 [C232](/docs/tasks/0-archive/C/C232.md)（#1670）完成；5 `useQuickTranslation.ts` 已在 C221 切到 `translator/v1`。下面的正文是定之前写的，行号是 2026-12-07 本地 `main` 上的。
-> 依据：读 2026-12-07 本地 `main` 代码（含 C212 `16d982c03` 与 C218 `6476d23f6` 改动），核对 `src/features/builtins.json`、`src/features/translation/`、`src-tauri/src/translation/`、`src-tauri/src/plugin_kernel/builtins.rs`、`packages/plugin-base/src/host/`、`packages/plugin-base/src/client/window-services.mjs`、`src/features/plugin-kernel/`、`src/windows/settings/`、`plugins/v3/official/ecdict/`、`tests/unit/translation-host.test.mjs`、`tests/unit/builtins-off.test.mjs`、`tests/regression/builtins-off.tsx` 与 `docs/architecture/plugins/`。没读到、没在真机确认的地方集中在最后一节。
+> 依据：读 2026-12-07 本地 `main` 代码（含 C212 `16d982c03` 与 C218 `6476d23f6` 改动），核对 `src/features/builtins.json`、`src/features/translation/`、`src-tauri/src/translation/`、`src-tauri/src/plugin_kernel/builtins.rs`、`packages/plugin-base/src/host/`、`packages/plugin-base/src/client/window-services.mjs`、`src/features/plugin-kernel/`、`src/windows/settings/`、`plugins/v3/official/ecdict/`、`tests/unit/tools/translation-host.test.mjs`、`tests/unit/plugin/builtins-off.test.mjs`、`tests/regression/plugin/builtins-off.tsx` 与 `docs/architecture/plugins/`。没读到、没在真机确认的地方集中在最后一节。
 
 ## 结论
 
@@ -44,7 +44,7 @@ flowchart LR
 C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」（分类 id `aiServices`，放「AI Agent」组第一个），但翻译关着时 `AiServicesSettingsPage.tsx:29-46` 仍不得不顶部显示「快捷翻译关着」卡片、隐藏 `<DefaultService />`、置灰「岛上快问」和「划词动作条」两个开关，原因有两层：
 
 1. **运行时服务确实停了**：服务提供者还是 `translation`，翻译关着时 `translator.engines()` 拿不到引擎列表，快问、划词、截图问 AI、剪贴板改写、笔记生成标题、快捷动作 AI 步骤全部报 `not-ready`。
-2. **`builtins-off` 窗口层按目录记账**：`tests/regression/builtins-off.tsx:33-37` 通过 `src/features/plugin-kernel/featureDomains.ts:24-68` 扫描所有 `src/**/api.ts` 和 `src/**/*.css`，把每个独占命令、事件和 CSS class 记到对应 `src/features/<root>/` 的内置插件名下。只要 `has_translation_secret`、`save_translation_custom_address`、`TranslationSettingsSection.css` 还留在 `src/features/translation/` 里，翻译关着时「AI 服务」页哪怕渲染它们，`builtins-off.html?only=translation` 也会判成「翻译插件关着还有残留」。
+2. **`builtins-off` 窗口层按目录记账**：`tests/regression/plugin/builtins-off.tsx:33-37` 通过 `src/features/plugin-kernel/featureDomains.ts:24-68` 扫描所有 `src/**/api.ts` 和 `src/**/*.css`，把每个独占命令、事件和 CSS class 记到对应 `src/features/<root>/` 的内置插件名下。只要 `has_translation_secret`、`save_translation_custom_address`、`TranslationSettingsSection.css` 还留在 `src/features/translation/` 里，翻译关着时「AI 服务」页哪怕渲染它们，`builtins-off.html?only=translation` 也会判成「翻译插件关着还有残留」。
 
 ### 当前受影响的调用方与「翻译插件关着」提示
 
@@ -83,7 +83,7 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
 - **为什么必须独立目录 `src/features/ai-services/`**：
   1. `packages/plugin-base/src/host/builtins.mjs:88-90` 按 `root` 挂载 `builtin/<id>`，两个内置插件不应共享同一个 `root`。
   2. `src/features/plugin-kernel/featureDomains.ts:51-54` 通过 `builtins.find((plugin) => plugin.root === root)` 判定 `api.ts` 和 `.css` 归属；共用 `root` 会让 `builtins-off` 把整个目录错记到第一个插件上。分目录后，`translation` 关闭时 `ai-services` 的命令和样式完全独立，不再误报残留。
-- **`translation/host/index.mjs` 的去留**：按 `tests/unit/builtin-switches.test.mjs:34` 要求每个内置插件都有宿主入口，保留 `src/features/translation/host/index.mjs` 为两行空壳（`export const name = "translation"; export function apply() {}`），与 `voice-input`、`session-ring`、`theme-market`、`center-pattern` 一致。
+- **`translation/host/index.mjs` 的去留**：按 `tests/unit/plugin/builtin-switches.test.mjs:34` 要求每个内置插件都有宿主入口，保留 `src/features/translation/host/index.mjs` 为两行空壳（`export const name = "translation"; export function apply() {}`），与 `voice-input`、`session-ring`、`theme-market`、`center-pattern` 一致。
 
 ### 2. `ai-services` 能不能关、第三方怎么替换 `translator/v1`（三种方案对比）
 
@@ -112,17 +112,17 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
 理由很直接：
 
 1. **与仓库现有先例完全一致**：`search`（`search/v1`）、`actions`（`actions/v1`）、`messages`（`messages/v1`）、`device-events`（`system-context/v1`）都是全岛共用基础服务、概览里没有总开关，但它们全都是 `kind: "builtin"`；全仓只有 `updater`（`market/v1`）是 `essential`，因为 `market/v1` 涉及安装包校验、更新与撤回的安全边界。AI 服务不是安全自愈边界，没必要打破 `essential` 的单一含义。
-2. **保护已有插件生态与测试契约**：当初专门把 `ai/v1` 和 `translator/v1` 拆成两个服务（`contracts.md:505`、`tests/unit/translation-host.test.mjs:140`），就是为了「让替换 `translator/v1` 的第三方插件不用多实现 `ask`」。做法 1 完美兑现这个设计：第三方写 `replaces: ["translator/v1"]` 时，`ai-services` 照常提供 `ai/v1`，只让出 `translator/v1`，且出问题自动接回。
+2. **保护已有插件生态与测试契约**：当初专门把 `ai/v1` 和 `translator/v1` 拆成两个服务（`contracts.md:505`、`tests/unit/tools/translation-host.test.mjs:140`），就是为了「让替换 `translator/v1` 的第三方插件不用多实现 `ask`」。做法 1 完美兑现这个设计：第三方写 `replaces: ["translator/v1"]` 时，`ai-services` 照常提供 `ai/v1`，只让出 `translator/v1`，且出问题自动接回。
 3. **零基座改动、可测试关闭隔离**：不动 `packages/plugin-base`（不需要走公共定义先行合入、不需要发新版 `tauri-cordis`），也保留了高级用户在 `plugins.yml` 手动禁用 AI 服务（纯离线零 AI）和 `builtins-off?only=ai-services` 验证零残留的能力。
 
-> 关于 `tests/unit/translation-host.test.mjs` 的两个开关测试：
-> - 原用例「turning the translation plugin off fails its waiting calls...」（234 行）和「when the built-in translation plugin is disabled, another plugin can replace translator/v1」（316 行），迁到 `tests/unit/ai-services-host.test.mjs`（或保留文件名更新断言），把被测插件 id 从 `"translation"` 改为 `"ai-services"`，同时**新增两条关键断言**：
+> 关于 `tests/unit/tools/translation-host.test.mjs` 的两个开关测试：
+> - 原用例「turning the translation plugin off fails its waiting calls...」（234 行）和「when the built-in translation plugin is disabled, another plugin can replace translator/v1」（316 行），迁到 `tests/unit/tools/ai-services-host.test.mjs`（或保留文件名更新断言），把被测插件 id 从 `"translation"` 改为 `"ai-services"`，同时**新增两条关键断言**：
 >   1. 关掉 `translation` 插件后，`ai-services` 仍为 `running`，`translator/v1`、`ai/v1` 和 `translator.engines` 全部正常可用；
 >   2. 第三方插件声明 `replaces: ["translator/v1"]` 启动后，`ai-services` 保持 `running`、`translator/v1` 自动让给第三方、`ai/v1` 仍由 `ai-services` 提供；第三方停用后 `translator/v1` 自动回到 `ai-services`。
 
 ### 3. 前端代码与目录怎么拆（严守 feature 边界与 `builtins-off`）
 
-`tests/unit/feature-boundaries.test.mjs` 禁止 `src/features/A` import `src/features/B`（白名单已清零，不得新增）。两边共同需要读写 `fuyu-translation-settings` 和识别服务商 id，因此把**纯存储与类型层**上提到 `src/lib/ai-services/`，各自功能代码彻底隔离：
+`tests/unit/settings/feature-boundaries.test.mjs` 禁止 `src/features/A` import `src/features/B`（白名单已清零，不得新增）。两边共同需要读写 `fuyu-translation-settings` 和识别服务商 id，因此把**纯存储与类型层**上提到 `src/lib/ai-services/`，各自功能代码彻底隔离：
 
 | 目录 | 放什么 | 不放什么 |
 |---|---|---|
@@ -242,7 +242,7 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
   - `src/features/translation/storage.ts` → `src/lib/ai-services/storage.ts`（原样保留 C218 `reasoningEfforts` 与迁移逻辑）
   - `src/features/translation/useTranslationSettings.ts` → 拆出纯读写版到 `src/lib/ai-services/useTranslationSettings.ts`；自定义地址（及若 E95 已合入，其默认服务商/模型）同步副作用抽到 `src/features/translation/useAiServiceSync.ts`（本步先由原处继续调用，保持零行为变化）
   - 纯常量与纯校验函数（`TRANSLATION_PROVIDERS`、`DEFAULT_PROVIDER_MODELS`、`isBuiltinTranslationProvider`、`isLoopbackCustomBaseUrl`）上提到 `src/lib/ai-services/providers.ts`；`createEngineRegistry` 纯工厂函数移到 `src/utils/aiEngines.mjs`（配 `.d.mts`）
-- 同步更新 `src/windows/translation/`、`src/windows/screenshot/`、`src/windows/tray-menu/`、`tests/unit/translation.test.mjs`、`tests/unit/screenshot-ask.test.mjs`、`tests/unit/sync-settings-whitelist.test.mjs`、`tests/regression/shortcut-taken.tsx` 的 import 路径。
+- 同步更新 `src/windows/translation/`、`src/windows/screenshot/`、`src/windows/tray-menu/`、`tests/unit/tools/translation.test.mjs`、`tests/unit/screenshot/screenshot-ask.test.mjs`、`tests/unit/settings/sync-settings-whitelist.test.mjs`、`tests/regression/island/shortcut-taken.tsx` 的 import 路径。
 - **验收**：
   - `pnpm test:changed` 全过（含 `feature-boundaries.test.mjs`、`translation.test.mjs`、`screenshot-ask.test.mjs`、`sync-settings-whitelist.test.mjs`）。
   - 零行为变化，`scripts/feature-boundary-allowlist.json` 保持为空。
@@ -265,11 +265,11 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
   - `src/windows/settings/pluginServiceStatus.ts`（`BUILTIN_PROVIDES`）、`src/windows/settings/pluginDisplay.ts`（`BUILTIN_PAGES` 加 `ai-services`，并修正 `ask` / `text-actions` → `aiServices`）、`src/i18n/sections/settings/pluginHost.ts`（中英文 `builtinNames` 与 `builtinSummaries`）。
 - **验收**：
   - `pnpm test:changed` 通过，特别是：
-    - `tests/unit/builtin-switches.test.mjs`（29 个内置插件、仅 `updater` 为 `essential`、双语名称齐全）
-    - `tests/unit/builtins-off.test.mjs`（`translation` 和 `ai-services` 各自关闭均零残留）
-    - `tests/unit/translation-host.test.mjs`（拆/更名为 `ai-services-host.test.mjs` 或同步断言：关掉 `translation` 时 `ai/v1`、`translator/v1`、`translator.engines` 全部正常；第三方 `replaces: ["translator/v1"]` 自动让位且不影响 `ai/v1`，停用后自动接回）
-    - `tests/unit/feature-boundaries.test.mjs`（零跨 feature 引用）
-    - `tests/regression/builtins-off.html?only=translation` 与 `builtins-off.html?only=ai-services` 全绿
+    - `tests/unit/plugin/builtin-switches.test.mjs`（29 个内置插件、仅 `updater` 为 `essential`、双语名称齐全）
+    - `tests/unit/plugin/builtins-off.test.mjs`（`translation` 和 `ai-services` 各自关闭均零残留）
+    - `tests/unit/tools/translation-host.test.mjs`（拆/更名为 `ai-services-host.test.mjs` 或同步断言：关掉 `translation` 时 `ai/v1`、`translator/v1`、`translator.engines` 全部正常；第三方 `replaces: ["translator/v1"]` 自动让位且不影响 `ai/v1`，停用后自动接回）
+    - `tests/unit/settings/feature-boundaries.test.mjs`（零跨 feature 引用）
+    - `tests/regression/plugin/builtins-off.html?only=translation` 与 `builtins-off.html?only=ai-services` 全绿
     - `pnpm heavy -- cargo test --manifest-path src-tauri/Cargo.toml plugin_kernel::` 全绿（因改了 `builtins.json`）
 
 ### 第 3 步：移除「快捷翻译关着」卡片与收口各功能文案及测试
@@ -280,8 +280,8 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
 - 按上文清单更新 `src/i18n/sections/`（`settings/translation.ts`、`ai.ts`、`screenshot.ts`、`clipboardActions.ts`）和 `src/features/actions/host/steps.mjs:138`。
 - 如需更新设置搜索索引，运行 `pnpm settings:index` 并检查无多余 `since: "next"` 标记。
 - 更新回归页与测试：
-  - `tests/regression/settings-feature-off.tsx`：把原「关掉翻译后 AI 服务页置灰、出现快捷翻译关着卡片」断言改为「**关掉翻译后，侧栏不列翻译但 AI 服务页仍在，无置灰、无快捷翻译关着卡片，默认服务组与思考深度/密钥控件全部可操作**」；另补测「关掉 `ai-services` 时显示 AI 服务已关闭卡片，点开后恢复」。
-  - `tests/regression/ask-panel.tsx`、`text-actions.tsx`、`screenshot-ask.tsx`、`clipboard-popup.tsx`（若快照或断言含旧文案，同步更新并按 `fuyu-testing` 核对）。
+  - `tests/regression/settings/settings-feature-off.tsx`：把原「关掉翻译后 AI 服务页置灰、出现快捷翻译关着卡片」断言改为「**关掉翻译后，侧栏不列翻译但 AI 服务页仍在，无置灰、无快捷翻译关着卡片，默认服务组与思考深度/密钥控件全部可操作**」；另补测「关掉 `ai-services` 时显示 AI 服务已关闭卡片，点开后恢复」。
+  - `tests/regression/agent/ask-panel.tsx`、`text-actions.tsx`、`screenshot-ask.tsx`、`clipboard-popup.tsx`（若快照或断言含旧文案，同步更新并按 `fuyu-testing` 核对）。
   - `tests/regression/timings.json`（如需要加入 `builtins-off.html?only=ai-services`）。
 - **验收**：
   - `pnpm test:changed` 通过；推 PR 前由总管跑完整 `pnpm mq:verify`（含全量 `pnpm check`、`pnpm build`、`pnpm test:regression`、`cargo test`、`pnpm build:exe`、Windows try CI）。
@@ -318,6 +318,6 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
 
 - **E95（Windows `win-agy-3`）的最终具体实现**尚未落地到本地 `main`，本方案对 E95 改动文件的判断基于 [E95.md](/docs/tasks/0-archive/E/E95.md) 的描述和现有代码结构；动手实现 C213 时需按 E95 实际合入的命令名和同步字段调整 `useAiServiceSync.ts` 与 `ai-services/host/index.mjs`。
 - **`useQuickTranslation.ts` 切到 `translator/v1` 后**，当用户选了自定义引擎（如 `@fuyu/ecdict`）时，`translator.engines()` 里的 `hasSecret` 对离线词典为 `true`，但当前 `useQuickTranslation.ts` 里「没配密钥时写 `saveTranslationHandoff(text, "")` 并提示去配密钥」的交互需要在实现时用单测和真机验证一次，确保没有边界差异。
-- **`tests/regression/settingsMocks.ts` 与 `builtinsOffMocks.ts`**：`builtinsOffMocks.ts:17` 当前写死了 `id === "updater" ? "essential" : "builtin"`，若选做法 1 无需改这一行（只需确认新增的 `ai-services` 在 mock 列表里默认开启且 `settingsMocks.ts` 覆盖相关命令）；若选做法 2/3 则需把写死的 `id === "updater"` 改为读 `catalog` 的 `kind`。
+- **`tests/regression/shared/settingsMocks.ts` 与 `builtinsOffMocks.ts`**：`builtinsOffMocks.ts:17` 当前写死了 `id === "updater" ? "essential" : "builtin"`，若选做法 1 无需改这一行（只需确认新增的 `ai-services` 在 mock 列表里默认开启且 `settingsMocks.ts` 覆盖相关命令）；若选做法 2/3 则需把写死的 `id === "updater"` 改为读 `catalog` 的 `kind`。
 - **外部/开发中的第三方 `translator/v1` 替换插件**：目前官方插件目录 `plugins/v3/official/` 下只有 `@fuyu/ecdict` 用了 `translator.engines`，没有官方插件写 `replaces: ["translator/v1"]`；自动让位与窗口侧 `replacedOnHost` 的行为依据读 `packages/plugin-base/src/host/services.mjs`、`packages/plugin-base/test/replaces.test.mjs` 和 `packages/plugin-base/src/client/window-services.mjs` 得出，没有在真岛上装一个真实第三方替换插件实测过。
 - **本机未运行真岛验证**：按派活要求未触碰开发版浮屿，所有行号与行为均来自 2026-12-07 本地 `main` 源码核对。

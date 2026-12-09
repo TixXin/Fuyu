@@ -15,7 +15,7 @@
 | 文件中转列表、邮件正文、插件详情的 `div` | 点空白处取消选择，或在 HTML 正文里代理链接点击 |
 | 收起条 `island__collapsed` | 点空白处打开，旁边的 `island__open-button` 才是给键盘和读屏用的 |
 
-在设置窗口回归页（`tests/regression/settings.html`）逐页按 Tab，读每个停留点的名字（`aria-label`、`aria-labelledby`、关联的 `<label>`）：17 页共 162 个停留点，全部有名字。
+在设置窗口回归页（`tests/regression/settings/settings.html`）逐页按 Tab，读每个停留点的名字（`aria-label`、`aria-labelledby`、关联的 `<label>`）：17 页共 162 个停留点，全部有名字。
 
 ## 键盘焦点可见
 
@@ -34,4 +34,4 @@ Windows「设置 → 辅助功能 → 视觉效果 → 动画效果」关掉后�
 
 - `base.css`：这时所有 `transition` 时长归零（过渡只是平滑一次变化，去掉不丢信息）。
 - `animation` 在定义它的文件里处理：转圈、弹一下、岛展开的玻璃光晕直接停掉；文件中转的提示（显示 1.2 秒后消失）改成 `step-end`，照样按时消失，只是不渐隐；刚放进来的文件只是颜色淡出，没有移动，保留。
-- `tests/unit/reduced-motion.test.mjs` 检查每个会动的 `animation` 都有对应的减少动效规则，新加动画时漏了会失败。
+- `tests/unit/island/reduced-motion.test.mjs` 检查每个会动的 `animation` 都有对应的减少动效规则，新加动画时漏了会失败。

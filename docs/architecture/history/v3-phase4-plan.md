@@ -181,4 +181,4 @@
    - **剪贴板动作接缝（E36.4.6）**：`clipboard/v1` 新增 `copyText`、`pasteText`，新增 `ctx.clipboardActions` / `registerClipboardAction` 接入剪贴板弹窗 `Ctrl+K` 面板与岛内剪贴板行菜单。
    - **截图后动作接缝（E36.4.7）**：`ctx.screenshotActions` / `registerScreenshotAction` 接入截图完成通知卡与截图历史面板，内置「用浮屿翻译」迁为默认注册项。
    - **消息来源接缝（E36.4.8）**：新增 `messages/v1`（`sources`、`notify`、`clear`、`changed`、`arrived`、`action`）+ `ctx.messageSources` / `registerMessageSource`，内置 `qq`、`wechat`、`qqMail` 统一登记，支持新增消息来源、按 `id` 替换内置来源与推送到达通知。
-   - **端到端验证（E36.4.9）**：`tests/unit/phase4-seams-e2e.test.mjs` 与 `tests/unit/plugin-service-replacement.test.mjs` 一次性覆盖全部 7 个接缝的扩充、按服务让出、整服务替换与停用恢复。
+   - **端到端验证（E36.4.9）**：`tests/unit/plugin/phase4-seams-e2e.test.mjs` 与 `tests/unit/plugin/plugin-service-replacement.test.mjs` 一次性覆盖全部 7 个接缝的扩充、按服务让出、整服务替换与停用恢复。

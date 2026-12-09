@@ -48,7 +48,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 
 - 只能向右（向下）依赖，下层不得 import 上层。`components/`、`utils/` 不得依赖任何 feature。
 - `utils/` 只放纯函数，不依赖 React、Tauri、DOM 和 `localStorage`。
-- feature 之间不直接 import：共享的类型、函数和样式上提到 `lib/`、`components/`、`utils/`，运行时要调别的功能走服务（插件平台第 3 版，见 `docs/architecture/history/v3-phase3-plan.md`「关键设计」第 4 条）。`tests/unit/feature-boundaries.test.mjs` 检查 feature 之间、`lib/`、`components/`、`utils/` 到 feature 的 import，以及 feature 到 `windows/` 的 import；`scripts/feature-boundary-allowlist.json` 已清零，不得新增白名单记录。
+- feature 之间不直接 import：共享的类型、函数和样式上提到 `lib/`、`components/`、`utils/`，运行时要调别的功能走服务（插件平台第 3 版，见 `docs/architecture/history/v3-phase3-plan.md`「关键设计」第 4 条）。`tests/unit/settings/feature-boundaries.test.mjs` 检查 feature 之间、`lib/`、`components/`、`utils/` 到 feature 的 import，以及 feature 到 `windows/` 的 import；`scripts/feature-boundary-allowlist.json` 已清零，不得新增白名单记录。
 - `windows/` 负责组合 feature、处理窗口级状态（折叠/展开、尺寸、面板切换），不写领域逻辑。
 
 ## 边界收口
@@ -87,7 +87,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 - 岛屿有深色和浅色（`.island-light`，在 `tokens.css`）。文字、底色、边框的颜色不写死：中性色写 `rgba(var(--overlay-rgb, 255, 255, 255), a)`，状态色写 `var(--error-text, 原值)`、`--warning-text`、`--mint-text`、`--info-text`，深色岛保持原值，浅色岛用 `tokens.css` 里的值；只适合某一种底色的颜色写在 `.island-light` 规则里。`pnpm check:colors` 拦新增的写死颜色；`pnpm test:regression` 把每个回归页切成浅色岛量文字对比度（`scripts/regression-contrast.mjs`），确有理由的例外记在 `tests/regression/contrast-allowlist.json`。
 - 保持现有视觉语言：悬浮岛、紧凑面板、透明背景、清晰的控件状态。界面方向以 `docs/design/README.md` 为准；给岛内面板加或改视图 / 布局 / 排序 / 显示方式切换控件前先加载 `fuyu-view-controls` skill（规范本体见 `docs/design/view-controls.md`）。
 - 图标使用 lucide-react，不手写图标库已有的 SVG。
-- 无障碍：能用键盘到达的控件要有 `:focus-visible` 样式（鼠标操作时 `base.css` 会隐藏按钮的焦点框）；只有图标的按钮写 `aria-label`。新的 `animation` 要在同一个文件里加 `@media (prefers-reduced-motion: reduce)` 停掉或改成不动的形式（`tests/unit/reduced-motion.test.mjs` 会检查）；`transition` 已由 `base.css` 统一处理。曲线、时长档位和减少动画的目标见 `docs/design/motion.md`，加或改动画前加载 `fuyu-motion` skill。
+- 无障碍：能用键盘到达的控件要有 `:focus-visible` 样式（鼠标操作时 `base.css` 会隐藏按钮的焦点框）；只有图标的按钮写 `aria-label`。新的 `animation` 要在同一个文件里加 `@media (prefers-reduced-motion: reduce)` 停掉或改成不动的形式（`tests/unit/island/reduced-motion.test.mjs` 会检查）；`transition` 已由 `base.css` 统一处理。曲线、时长档位和减少动画的目标见 `docs/design/motion.md`，加或改动画前加载 `fuyu-motion` skill。
 
 ## 多语言
 
@@ -103,9 +103,9 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 - Node 直接加载 `.ts` 源码，所以被测模块必须满足：
   - 运行时的相对导入写完整的 `.ts` 扩展名（纯类型导入用 `import type`，可以不写扩展名）；
   - 只使用可擦除的 TS 语法，不用 `enum`、`namespace`、构造函数参数属性。
-- `tests/unit/updater-controller.test.mjs` 和 `tests/unit/island-automation.test.mjs` 用 `vm` 加载源码，并按 import 路径注入 mock。修改这些被测模块的 import 时，必须同步更新测试里的 mock 表。
+- `tests/unit/release/updater-controller.test.mjs` 和 `tests/unit/island/island-automation.test.mjs` 用 `vm` 加载源码，并按 import 路径注入 mock。修改这些被测模块的 import 时，必须同步更新测试里的 mock 表。
 - 移动被测模块时，同步更新 `tests/` 中的导入路径，并确认测试通过。
-- 浏览器回归页 `tests/regression/*.html` 用于检查界面和数据兼容性：`pnpm test:regression` 自动跑全部页面（新增页面时把它和启动检查的查询参数加进 `scripts/run-regression.mjs` 的 `PAGES`，结果写成 `<html data-test-result>` 或 `#results` 中的 PASS / FAIL 行）；也可以在 `pnpm dev` 启动后打开 `/tests/regression/<name>.html` 手动查看。设置窗口在 Tauri 之外打开会是空白，看设置页用 `settings.html`（`?page=<分类>` 直接打开某一页）。设置页的 mock 在 `tests/regression/settingsMocks.ts`，`settings.html`、`settings-search.html` 和 `settings-feature-off.html` 共用。设置窗口的搜索按设置行查找，行来自 `src/windows/settings/searchIndex.json`：新增、删除或改名设置项（`SettingsRow` 及开关、滑块、数字行）后运行 `pnpm settings:index` 重新生成并一起提交，脚本会对照上一个发版 tag 自动为新增顶层行标记 `since: "next"` 写进 `whatsNewIndex.json`（无需手写 `since`；纯改名或不想标 NEW 时写 `since="off"`，需要强制标缩进子项时写 `since="next"`）；不是设置的行（插件、主机、预设这类数据，空列表的说明）给 `SettingsRow` 传 `searchable={false}`。回归页不经过 `main.tsx`，新增回归页时要自己导入 `src/styles/tokens.css`，否则组件样式中的变量无法解析。回归页的 `.tsx` 由 `tests/tsconfig.json` 做严格类型检查（`pnpm check` 中的 `check:tests-types`），修改组件属性或 `api.ts` 类型时要同步更新回归页中的 mock。
+- 浏览器回归页 `tests/regression/*.html` 用于检查界面和数据兼容性：`pnpm test:regression` 自动跑全部页面（新增页面时把它和启动检查的查询参数加进 `scripts/run-regression.mjs` 的 `PAGES`，结果写成 `<html data-test-result>` 或 `#results` 中的 PASS / FAIL 行）；也可以在 `pnpm dev` 启动后打开 `/tests/regression/<name>.html` 手动查看。设置窗口在 Tauri 之外打开会是空白，看设置页用 `settings.html`（`?page=<分类>` 直接打开某一页）。设置页的 mock 在 `tests/regression/shared/settingsMocks.ts`，`settings.html`、`settings-search.html` 和 `settings-feature-off.html` 共用。设置窗口的搜索按设置行查找，行来自 `src/windows/settings/searchIndex.json`：新增、删除或改名设置项（`SettingsRow` 及开关、滑块、数字行）后运行 `pnpm settings:index` 重新生成并一起提交，脚本会对照上一个发版 tag 自动为新增顶层行标记 `since: "next"` 写进 `whatsNewIndex.json`（无需手写 `since`；纯改名或不想标 NEW 时写 `since="off"`，需要强制标缩进子项时写 `since="next"`）；不是设置的行（插件、主机、预设这类数据，空列表的说明）给 `SettingsRow` 传 `searchable={false}`。回归页不经过 `main.tsx`，新增回归页时要自己导入 `src/styles/tokens.css`，否则组件样式中的变量无法解析。回归页的 `.tsx` 由 `tests/tsconfig.json` 做严格类型检查（`pnpm check` 中的 `check:tests-types`），修改组件属性或 `api.ts` 类型时要同步更新回归页中的 mock。
 
 ## 新增 Tauri 命令清单
 

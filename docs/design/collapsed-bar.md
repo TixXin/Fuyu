@@ -244,4 +244,4 @@
 ### 收起态消息与主行交接（D60，2026-11-15）
 
 - 收起条主行（待办、Agent 插话、歌词、会议提醒）切换内容时共用同一条阻尼弹簧曲线（`--summary-spring`）自下方微移淡入；消息到来时原内容退出、新内容弹簧进入（图标先于文字进入），期间进场层关闭内部重复淡入，结束后恢复常驻内容。
-- 消息预览使用系统 UI 字体（像素主题下同样使用系统字体以保清晰），不改变岛屿外框尺寸，不排队，展开/贴边/托盘隐藏时清理残留；「减少动态效果」时关闭过渡。回归验证见 `tests/regression/collapsed-message-animation.html?test=1` 与 `tests/regression/music-lyrics.html?test=1`。
+- 消息预览使用系统 UI 字体（像素主题下同样使用系统字体以保清晰），不改变岛屿外框尺寸，不排队，展开/贴边/托盘隐藏时清理残留；「减少动态效果」时关闭过渡。回归验证见 `tests/regression/island/collapsed-message-animation.html?test=1` 与 `tests/regression/music/music-lyrics.html?test=1`。

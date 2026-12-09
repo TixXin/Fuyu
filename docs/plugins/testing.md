@@ -174,4 +174,4 @@ await host.pressActivity("sync", "stop");                        // 像用户那
 
 测试宿主的成员：`id`、`dataDir`、`clock`、`fetch`、`calls`、`published`、`notifications`、`logs`、`status()`、`idle()`、`call()`、`command()`、`provide()`、`config()`、`setConfig()`、`readData()`、`readJson()`、`writeData()`、`secrets()`、`windows()`、`windowEvent()`、`activities()`、`pressActivity()`、`setLocale()`、`disable()`、`enable()`、`restart()`、四个 `expect*`、`stop()`；底下的真宿主在 `host.host`、它的根上下文在 `host.ctx`。签名和说明在包里的类型声明 `types/testing.d.mts`。
 
-浮屿仓库里官方插件的测试也用它（`tests/unit/e66-countdown.test.mjs`、`official-plugin-stock.test.mjs`、`e66-weather.test.mjs`），可以照着写。
+浮屿仓库里官方插件的测试也用它（`tests/unit/plugin/e66-countdown.test.mjs`、`official-plugin-stock.test.mjs`、`e66-weather.test.mjs`），可以照着写。

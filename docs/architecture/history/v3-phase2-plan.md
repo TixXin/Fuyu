@@ -80,7 +80,7 @@
 
 | 编号 | 内容 | scope | 做完的标志 |
 |---|---|---|---|
-| E36.2.3 | **插槽核心**：`createSlots` 拆成不 import Cordis 的纯模块并补规则（名字必须带 `/vN`、按 `category` 分组的列表、`replaces` 列表、builtin 拥有者、元数据透传）；每个窗口同步建的注册表 `windowSlots()`；全部插槽定义；内置用的渲染组件（不加包裹层、每项错误边界）和类型化的 `defineSlot<Props, Meta>`；`runtime.ts` 改成往已有注册表里加；契约登记 | `packages/plugin-base/src/client/`、`packages/plugin-base/package.json`、`packages/plugin-base/src/protocol.mjs`、`protocol.d.mts`（只加插槽名单和规则常量 `SLOTS`，纯数据，给第 5 阶段的 `fuyu-plugin build` / `check` 离线检查用；组件和元数据的类型仍在 `src/features/plugin-kernel/`）、`packages/plugin-base/src/index.d.mts`（只改 `ctx.slots`，第 3 阶段地基之后在这里加 `ctx.services` / `ctx.rust`）、`packages/plugin-base/test/slots.test.mjs`、`src/features/plugin-kernel/`、`docs/architecture/plugins/v3-boundary.md`、`docs/architecture/contracts.md`、`tests/unit/plugin-slot-theme.test.mjs` | 包里的测试覆盖每条规则；岛的首屏 JS 不含 Cordis（构建产物里查得到）、体积和冷启动前后对比记进任务；`plugin-slot` 回归页照过；第 1 阶段演示插件照常出现 |
+| E36.2.3 | **插槽核心**：`createSlots` 拆成不 import Cordis 的纯模块并补规则（名字必须带 `/vN`、按 `category` 分组的列表、`replaces` 列表、builtin 拥有者、元数据透传）；每个窗口同步建的注册表 `windowSlots()`；全部插槽定义；内置用的渲染组件（不加包裹层、每项错误边界）和类型化的 `defineSlot<Props, Meta>`；`runtime.ts` 改成往已有注册表里加；契约登记 | `packages/plugin-base/src/client/`、`packages/plugin-base/package.json`、`packages/plugin-base/src/protocol.mjs`、`protocol.d.mts`（只加插槽名单和规则常量 `SLOTS`，纯数据，给第 5 阶段的 `fuyu-plugin build` / `check` 离线检查用；组件和元数据的类型仍在 `src/features/plugin-kernel/`）、`packages/plugin-base/src/index.d.mts`（只改 `ctx.slots`，第 3 阶段地基之后在这里加 `ctx.services` / `ctx.rust`）、`packages/plugin-base/test/slots.test.mjs`、`src/features/plugin-kernel/`、`docs/architecture/plugins/v3-boundary.md`、`docs/architecture/contracts.md`、`tests/unit/plugin/plugin-slot-theme.test.mjs` | 包里的测试覆盖每条规则；岛的首屏 JS 不含 Cordis（构建产物里查得到）、体积和冷启动前后对比记进任务；`plugin-slot` 回归页照过；第 1 阶段演示插件照常出现 |
 
 - E36.2.3 开工先 `pnpm mq:sync` 拿最新的 main：第 3 阶段地基的 E36.3.3 会把 `protocol.mjs` / `.d.mts` 的 `HOST_PROTOCOL` 改成 2，那一行别改回去；E36.2.3 只在同文件里加 `SLOTS`（2026-11-15 经理转告）。`protocol` 末尾还会有 B 加的共享模块名单（`SHARED_MODULES` 之类），`client/shims` 的文件名不改；`plugin-base/package.json` 里 B 的 E36.3.9 加了 `@fuyu/plugin-manifest` 依赖，E36.2.3 只加 `./client/slots` 导出，不覆盖它，不动锁文件（要动先问经理）。
 
@@ -91,14 +91,14 @@
 | 编号 | 内容 | scope | 依赖 | 做完的标志 |
 |---|---|---|---|---|
 | E36.2.4 | 收起条 | `src/windows/island/collapsedBarItems.tsx`、`useCollapsedSlots.tsx`、`IslandCollapsedBar.tsx`、新 `src/windows/island/slots/collapsed.tsx` | E36.2.3 | `collapsedBarItems` 的 push 列表没了，各项经 `island.collapsed/v1`、`island.collapsed-center/v1` 注册；收起条布局设置照旧生效 |
-| E36.2.5 | 展开页 | `src/windows/island/IslandPages.tsx`、`features.ts`、新 `src/windows/island/slots/pages.tsx`、`tests/unit/island-window.test.mjs`、`tests/unit/plugin-pages.test.mjs`（只改 import） | E36.2.3 | `BUILTIN_PAGE_ORDER`、`shortcutOrder`、`HEADER_DOT_PAGES` 的数据改由页面项提供，`features.ts` 只剩按注册表算的函数；`IslandFeatures` 固定类型改成按页面 id 的开关表（单独一个提交，见下） |
+| E36.2.5 | 展开页 | `src/windows/island/IslandPages.tsx`、`features.ts`、新 `src/windows/island/slots/pages.tsx`、`tests/unit/island/island-window.test.mjs`、`tests/unit/plugin-pages.test.mjs`（只改 import） | E36.2.3 | `BUILTIN_PAGE_ORDER`、`shortcutOrder`、`HEADER_DOT_PAGES` 的数据改由页面项提供，`features.ts` 只剩按注册表算的函数；`IslandFeatures` 固定类型改成按页面 id 的开关表（单独一个提交，见下） |
 | E36.2.6 | 页头按钮 | `src/windows/island/IslandHeader.tsx`、`PluginPageButtons.tsx`、新 `src/windows/island/slots/header.tsx` | E36.2.5（圆点按钮的数据来自页面项） | `PAGE_ICONS`、`HEADER_DOT_PAGES` 的用法去掉，右侧按钮经 `island.header/v1` |
 | E36.2.7 | 刘海提醒 | `src/windows/island/NotchAlert.tsx`、新 `src/windows/island/slots/alerts.tsx`、`notch.ts` 里只碰 `hasNotchAlert` 相关 | E36.2.3 | 三种提醒经 `island.alert/v1`，优先级由 `order` 决定；`notch-island` 回归页和快照一致 |
-| E36.2.8 | 设置分类 | `src/windows/settings/categories.ts`、`SettingsSidebar.tsx`、`SettingsWindow.tsx`、`LayoutEditor.tsx`、新 `src/windows/settings/slots/categories.tsx`、`tests/unit/settings-search.test.mjs` | E36.2.3 | 侧栏、分组、子页、功能开关、平台可用性、旧名合并都来自 `settings.category/v1`；`pnpm settings:index` 跑出来的 `searchIndex.json` 和现在一字不差（不提交它，只核对） |
+| E36.2.8 | 设置分类 | `src/windows/settings/categories.ts`、`SettingsSidebar.tsx`、`SettingsWindow.tsx`、`LayoutEditor.tsx`、新 `src/windows/settings/slots/categories.tsx`、`tests/unit/settings/settings-search.test.mjs` | E36.2.3 | 侧栏、分组、子页、功能开关、平台可用性、旧名合并都来自 `settings.category/v1`；`pnpm settings:index` 跑出来的 `searchIndex.json` 和现在一字不差（不提交它，只核对） |
 | E36.2.9 | 设置分节 | 只有一串分节的页面：`GeneralSettingsPage`、`BehaviorSettingsPage`、`AppearanceSettingsPage`、`TodosSettingsPage`、`CalendarSettingsPage`、`ShelfSettingsPage`、`TranslationSettingsPage`、`ScreenshotSettingsPage`、`ClipboardSettingsPage`、`ShortcutsSettingsPage`、Agent 的几页，加新 `src/windows/settings/slots/sections.tsx` | E36.2.3 | 这些页面的分节经 `settings.section/v1`。**`MusicSettingsPage`、`MessagesSettingsPage`、`ThemeSettingsPage`、`AboutSettingsPage` 现在有别的会话在改**（C63、C66、C33.9、D54），等它们提交后在 E36.2.9 的第二个提交里补 |
 
 - 阶段 C 的会话**都不改 `IslandApp.tsx`**（C63、D36 正在改它）：注册模块由被替换的那个组件文件顶上 import，`IslandApp` 里的调用签名不变。
-- `tests/regression/settings.tsx`、`settingsMocks.ts`、`collapsed-message-animation.tsx` 现在有别的会话没提交的改动；需要动它们的子任务先 `git status` 看，有改动就等对方提交。
+- `tests/regression/settings/settings.tsx`、`settingsMocks.ts`、`collapsed-message-animation.tsx` 现在有别的会话没提交的改动；需要动它们的子任务先 `git status` 看，有改动就等对方提交。
 - `G1.3`、`G1.11`（Mac 适配）声明了整个 `src/` / `src/windows/island/`，是长期的宽范围认领；开工前 `pnpm tasks conflicts`、`git status` 看具体文件，不撞文件就照做。
 - E36.2.5 里「`IslandFeatures` 固定类型改成开关表」和搬迁分开提交：先搬列表（零变化），再改类型（类型层面的改写，运行时仍零变化）。
 

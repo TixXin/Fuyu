@@ -123,7 +123,7 @@
 |---|---|---|---|---|
 | D81 | 父任务：去掉旧名（A 类全部，B / C / E 的去向写在任务里） | — | — | — |
 | D81.1 | A1 Rust 内部名字、测试样例、内部协议标记，加 E 类的 IMAP ID | 上面 A1 表里的文件，`src-tauri/src/mail/client_id.rs`、`src-tauri/examples/probes/qq_notification.rs` | 马上；开工前 `pnpm tasks conflicts` 看 D48（截图、剪贴板弹窗、翻译）有没有碰同一个文件，`agent_status/` 要确认 E36.3.37 还没认领 | `cargo test`、`pnpm build:exe`，`pnpm mq:try` 拿 Windows CI |
-| D81.2 | A2 剪贴板导出文件名、音效包清单名 | `src-tauri/src/clipboard_history/transfer.rs`、`src/features/agent-status/sounds/`、`src/i18n/sections/settings/sounds.ts`、`tests/unit/agent-sounds.test.mjs`、`docs/architecture/contracts.md` | 马上，和 D81.1 并行（文件不重叠） | `cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build`，设置窗口的回归页 |
+| D81.2 | A2 剪贴板导出文件名、音效包清单名 | `src-tauri/src/clipboard_history/transfer.rs`、`src/features/agent-status/sounds/`、`src/i18n/sections/settings/sounds.ts`、`tests/unit/agent/agent-sounds.test.mjs`、`docs/architecture/contracts.md` | 马上，和 D81.1 并行（文件不重叠） | `cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build`，设置窗口的回归页 |
 | D81.3 | A3 开发工具的环境变量和脚本 | `src-tauri/src/dev_lane.rs`、`src-tauri/src/dev_lane/`、`src-tauri/src/notification_diagnostics.rs`、`scripts/{stop-running-island,prune-build-cache,verify-first-run-notifications}.*`、`scripts/plugins-v3/install-demo.mjs`、`scripts/tasks/`、对应的 `tests/scripts/` | 等 D81.1 或 D81.2 有一个做完（同时最多 2 个要编译的会话） | `cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build` |
 | D81.4 | A4 当前文档、`contracts.md` 新节、三份 AGENTS.md | 上面 A4 列的文档 | 马上，只写文档不算编译名额；`contracts.md` 等 D81.2 提交后再动，免得同时改 | 无需构建，Markdown 能读；改 AGENTS.md 先加载 `fuyu-skill-writing` |
 | D81.5 | A5 前端测试样例 | `tests/regression/`、`tests/unit/` 里的样例 | 等 E36.3.51、E36.3.37 合入 | `pnpm check`、`pnpm test:regression --update-snapshots`（快照只该变样例文字） |

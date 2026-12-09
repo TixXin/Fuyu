@@ -8,7 +8,7 @@ import { createNotifier } from "./notify.mjs";
 import { readVersion, VERSION_FILES } from "./versions.mjs";
 
 const REPO = "TixXin/fuyu";
-const SNAPSHOT = "tests/regression/snapshots/version-history.html";
+const SNAPSHOT = "tests/regression/snapshots/release/version-history.html";
 const SETTINGS_INDICES = [
   "src/windows/settings/searchIndex.json",
   "src/windows/settings/whatsNewIndex.json",
