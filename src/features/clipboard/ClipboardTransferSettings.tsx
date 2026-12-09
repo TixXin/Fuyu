@@ -23,7 +23,7 @@ export function ClipboardTransferSettings({ clipboardSettings, onChange }: {
   const [busy, setBusy] = useState(false);
   const [confirmJson, setConfirmJson] = useState(false);
   const pickStorage = (storage: ClipboardHistoryStorage) => {
-    if (storage === "json" && (clipboardSettings.storage ?? "json") !== "json") {
+    if (storage === "json" && (clipboardSettings.storage ?? "sqlite") !== "json") {
       setConfirmJson(true);
       return;
     }
@@ -86,11 +86,11 @@ export function ClipboardTransferSettings({ clipboardSettings, onChange }: {
           description={text.storageHint}
           control={
             <SettingsChoice<ClipboardHistoryStorage>
-              value={clipboardSettings.storage ?? "json"}
+              value={clipboardSettings.storage ?? "sqlite"}
               ariaLabel={text.storage}
               options={[
-                { value: "json", label: text.storageOptions.json },
                 { value: "sqlite", label: text.storageOptions.sqlite },
+                { value: "json", label: text.storageOptions.json },
               ]}
               onChange={pickStorage}
             />
