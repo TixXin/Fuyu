@@ -26,6 +26,7 @@ test("only the regression runner goes to the browser pool", () => {
   assert.equal(isRegression(["node", "scripts/run-regression.mjs", "settings"]), true);
   assert.equal(isRegression(["node", "C:\\r\\scripts\\run-regression.mjs"]), true);
   assert.equal(isRegression(["cargo", "test"]), false);
+  assert.equal(isRegression(["pnpm", "exec", "eslint", "scripts/run-regression.mjs", "scripts/regression"]), false);
   assert.equal(isRegression(["node", "scripts/build-exe.mjs"]), false);
 });
 
