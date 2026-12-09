@@ -1,6 +1,6 @@
 # 插件套装和先试再装
 
-> 日期：2026-11-19。问题：(1) 一键装几个相关插件的「套装」放在哪、谁能定义、出错怎么办；(2) 市场详情里不装就能试用插件，没装的代码怎么安全地跑。范围：读本仓库的代码和文档（路径见「现状」）；联网查 Raycast、VS Code、Obsidian、uTools、Figma、WordPress.org、Shopify、Firefox 的官方文档，以及 Tauri / wry 的文档、安全通告和 issue。相关任务：[E77.8](../tasks/E/E77.8.md)（issue [#1038](https://github.com/TixXin/fuyu/issues/1038)）。
+> 日期：2026-11-19。问题：(1) 一键装几个相关插件的「套装」放在哪、谁能定义、出错怎么办；(2) 市场详情里不装就能试用插件，没装的代码怎么安全地跑。范围：读本仓库的代码和文档（路径见「现状」）；联网查 Raycast、VS Code、Obsidian、uTools、Figma、WordPress.org、Shopify、Firefox 的官方文档，以及 Tauri / wry 的文档、安全通告和 issue。相关任务：[E77.8](../tasks/0-archive/E/E77.8.md)（issue [#1038](https://github.com/TixXin/fuyu/issues/1038)）。
 >
 > **2026-11-19 用户定：12 个问题都按文末的建议来。** 先做套装；试用等 E77.6 的示例数据和真机验证。
 >
