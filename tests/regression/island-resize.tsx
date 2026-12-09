@@ -19,10 +19,16 @@ Object.defineProperty(window.screen, "availWidth", { value: 1920 });
 Object.defineProperty(window.screen, "availHeight", { value: 1080 });
 const automated = new URLSearchParams(location.search).has("test");
 const started: { widthSign: number; height: boolean; reach: { width: number; height: number } | null }[] = [];
+const menuCommands: string[] = [];
 mockIPC((command, args) => {
   if (command === "list_plugin_views") return { views: [], status: [] };
   if (command === "get_qq_mail_state") return [];
   if (command === "start_island_resize") started.push(args as (typeof started)[number]);
+  if (command.startsWith("plugin:menu|")) {
+    menuCommands.push(command);
+    if (command === "plugin:menu|new") return [1, "Menu"];
+    return null;
+  }
 }, { shouldMockEvents: true });
 
 let latest: IslandSettings = { ...DEFAULT_SETTINGS, panelWidth: 800, maxPanelHeight: 306, pageSizes: {}, collapsedWidthExtra: 0, collapsedEdgeResize: "hover" };
@@ -154,6 +160,20 @@ async function runChecks() {
     check(size()?.width === 1000, "Shift + 方向键每次 40");
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     check(!getResizeState().editing && size()?.width === 480 && size()?.height === 240, "Esc 退出并撤销这次的改动");
+
+    menuCommands.length = 0;
+    const headerButton = q(".island__header .icon-button") ?? q(".island__header .dot-button");
+    check(headerButton !== null, "展开岛顶栏有交互按钮");
+    const buttonMenuEvent = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    await act(async () => { headerButton!.dispatchEvent(buttonMenuEvent); });
+    check(!buttonMenuEvent.defaultPrevented && menuCommands.length === 0, "右键顶栏交互按钮不弹出原生调整大小菜单");
+
+    const blankHeader = q(".island__collapse-target");
+    check(blankHeader !== null, "展开岛顶栏有空白收起区");
+    const blankMenuEvent = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    await act(async () => { blankHeader!.dispatchEvent(blankMenuEvent); });
+    await until(() => menuCommands.includes("plugin:menu|new"), 1000);
+    check(blankMenuEvent.defaultPrevented && menuCommands.includes("plugin:menu|new"), "右键顶栏空白区照常弹出原生调整大小菜单");
 
     await act(async () => setExpanded(false));
     check(!q(".island-resize__grab") && document.querySelectorAll(".island-resize__cap").length === 2, "折叠岛只有两端的小拉环");

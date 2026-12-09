@@ -10,6 +10,7 @@ import {
   widthDetents,
 } from "../../src/windows/island/resize/detents.ts";
 import { zoneAt } from "../../src/windows/island/resize/zones.ts";
+import { shouldOpenResizeContextMenu } from "../../src/windows/island/resize/contextMenu.ts";
 
 const width = { min: 480, max: 1600 };
 const height = { min: 240, max: 800 };
@@ -74,4 +75,59 @@ test("bar zones only offer the two ends", () => {
   assert.deepEqual(at(336), { near: ["cap-r"], edge: "r" });
   assert.deepEqual(at(170), { near: [], edge: null });
   assert.deepEqual(zoneAt(170, 80, 340, 38, false, false), { near: [], edge: null });
+});
+
+function fakeNode(tag, { classes = [], attrs = {}, parent = null } = {}) {
+  const classSet = new Set(classes);
+  const matchesOne = (part) => {
+    const trimmed = part.trim();
+    if (trimmed === ".island__header") return classSet.has("island__header");
+    if (trimmed === "button:not(.island__collapse-target)") {
+      return tag === "button" && !classSet.has("island__collapse-target");
+    }
+    if (/^[a-z]+$/.test(trimmed)) return tag === trimmed;
+    const attrEq = /^\[([a-z-]+)='([^']+)'\]$/.exec(trimmed);
+    if (attrEq) return attrs[attrEq[1]] === attrEq[2];
+    const attrHas = /^\[([a-z-]+)\]$/.exec(trimmed);
+    if (attrHas) return attrHas[1] in attrs;
+    return false;
+  };
+  const node = {
+    parentElement: parent,
+    closest(selector) {
+      const parts = selector.split(",");
+      for (let cursor = node; cursor; cursor = cursor.parentElement) {
+        if (parts.some((part) => cursor.matchesPart(part))) return cursor;
+      }
+      return null;
+    },
+    matchesPart: matchesOne,
+  };
+  return node;
+}
+
+test("resize context menu opens on blank header areas and skips header controls", () => {
+  const header = fakeNode("header", { classes: ["island__header"] });
+  const collapseTarget = fakeNode("button", { classes: ["island__collapse-target"], parent: header });
+  const titleSpan = fakeNode("span", { parent: fakeNode("div", { classes: ["island__title"], parent: header }) });
+  const titleTextNode = { parentElement: titleSpan };
+  const screenshotBtn = fakeNode("button", {
+    classes: ["icon-button", "island-screenshot-button"],
+    attrs: { "aria-haspopup": "menu" },
+    parent: header,
+  });
+  const screenshotSvg = fakeNode("svg", { parent: screenshotBtn });
+  const tabBtn = fakeNode("button", { classes: ["dot-button"], parent: header });
+  const customMenuHost = fakeNode("div", { attrs: { "data-contextmenu": "true" }, parent: header });
+  const bodyArea = fakeNode("div");
+
+  assert.equal(shouldOpenResizeContextMenu(collapseTarget, false), true);
+  assert.equal(shouldOpenResizeContextMenu(header, false), true);
+  assert.equal(shouldOpenResizeContextMenu(titleTextNode, false), true);
+  assert.equal(shouldOpenResizeContextMenu(screenshotBtn, false), false);
+  assert.equal(shouldOpenResizeContextMenu(screenshotSvg, false), false);
+  assert.equal(shouldOpenResizeContextMenu(tabBtn, false), false);
+  assert.equal(shouldOpenResizeContextMenu(customMenuHost, false), false);
+  assert.equal(shouldOpenResizeContextMenu(bodyArea, false), false);
+  assert.equal(shouldOpenResizeContextMenu(collapseTarget, true), false);
 });

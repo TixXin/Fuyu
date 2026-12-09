@@ -3,6 +3,7 @@ import { Menu } from "@tauri-apps/api/menu";
 import { useEffect, useRef, type RefObject } from "react";
 import { useTranslation } from "../../../i18n";
 import { setIslandOverflowRect, takeIslandClickFocus } from "../api";
+import { shouldOpenResizeContextMenu } from "./contextMenu.ts";
 import { setResizeEditing, useResizeState } from "./session.ts";
 import type { IslandResizeModel } from "./useIslandResize";
 
@@ -85,8 +86,7 @@ export function useResizeEditing(
     const host = rootRef.current?.parentElement;
     if (!host || !enabled || !expanded) return;
     const open = (event: MouseEvent) => {
-      const target = event.target as Element | null;
-      if (!isTauri() || event.defaultPrevented || !target?.closest(".island__header")) return;
+      if (!isTauri() || !shouldOpenResizeContextMenu(event.target, event.defaultPrevented)) return;
       event.preventDefault();
       void Menu.new({
         items: [
