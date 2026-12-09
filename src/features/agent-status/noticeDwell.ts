@@ -25,6 +25,7 @@ export type NoticeEntry = AlertedNotice & {
   pausedAt: number | null;
   hovered: boolean;
   wasUnseen: boolean;
+  recalled?: boolean;
 };
 
 export function noticeUrgency(kind: AgentAlertKind, session: AgentSessionSummary) {

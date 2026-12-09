@@ -79,7 +79,7 @@ export function useAgentAlerts({ sessions, kinds, dwell, recentLimit = 0, canAle
     const limit = latest.current.recentLimit;
     if (limit <= 0 || previous.length === 0) return;
     const kept = new Set(next.map((entry) => entry.key));
-    const removed = previous.filter((entry) => !kept.has(entry.key) && isRealNotice(entry));
+    const removed = previous.filter((entry) => !kept.has(entry.key) && isRealNotice(entry) && !entry.recalled);
     if (removed.length > 0) {
       setRecent((current) => recordRecentNotices(current, removed, limit, now));
     }
@@ -231,6 +231,7 @@ export function useAgentAlerts({ sessions, kinds, dwell, recentLimit = 0, canAle
 
   const recallRecent = useCallback((entry: RecentNotice) => {
     stopAuto();
+    setRecent((current) => removeRecentNotice(current, entry.key));
     const pinned: NoticeEntry = {
       key: entry.key,
       kind: entry.kind,
@@ -241,6 +242,7 @@ export function useAgentAlerts({ sessions, kinds, dwell, recentLimit = 0, canAle
       pausedAt: null,
       hovered: false,
       wasUnseen: false,
+      recalled: true,
     };
     commit([pinned]);
     latest.current.onOpen();

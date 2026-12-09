@@ -2,7 +2,7 @@ import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { AgentSessionSummary } from "../../../src/features/agent-status/api";
-import { useAgentAlerts, type AlertedNotice, type AlertedSession, type NoticeDwell } from "../../../src/features/agent-status/useAgentAlerts";
+import { useAgentAlerts, type AlertedNotice, type AlertedSession, type NoticeDwell, type RecentNotice } from "../../../src/features/agent-status/useAgentAlerts";
 import { DEFAULT_AGENT_NOTICE_OPTIONS } from "../../../src/features/agent-status/notice/noticeOptions";
 import { AgentSessionsPanel } from "../../../src/features/agent-status/AgentSessionsPanel";
 import type { AgentAlertStarted } from "../../../src/features/agent-status/agentSettings";
@@ -34,6 +34,8 @@ type Island = { mode: "collapsed" | "expanded"; page: string };
 let island: Island = { mode: "collapsed", page: "todo" };
 let alerted: AlertedSession | null = null;
 let stack: readonly AlertedNotice[] = [];
+let recent: readonly RecentNotice[] = [];
+let recallRecent: (entry: RecentNotice) => void;
 let setSessions: (sessions: AgentSessionSummary[]) => void;
 let setIsland: (island: Island) => void;
 let setCanAlert: (value: boolean) => void;
@@ -58,10 +60,11 @@ function Harness() {
   setIsland = changeIsland;
   setCanAlert = changeCanAlert;
   island = state;
-  ({ alerted, stack } = useAgentAlerts({
+  ({ alerted, stack, recent, recallRecent } = useAgentAlerts({
     sessions,
     kinds: { started, completed: true, failed: true, waiting: true },
     dwell,
+    recentLimit: 5,
     canAlert,
     isOpenOnAgents: state.mode === "expanded" && state.page === "agents",
     isCollapsed: state.mode === "collapsed",
@@ -250,6 +253,12 @@ try {
   await act(async () => latestAlert()?.openAgentPage?.());
   await wait(DURATION_MS + 300);
   check(island.mode === "expanded" && island.page === "agents" && latestAlert() === null && stack.length === 0, "打开 Agent 页：结束弹出，留在完整列表，不再自动收起");
+  check(recent.length > 0 && recent[0].key === "claudeCode:a", "收起或切回列表后，刚刚的通知进回看条");
+  const recalledEntry = recent[0];
+  await act(async () => recallRecent(recalledEntry));
+  check(latestAlert()?.key === recalledEntry.key && !recent.some((entry) => entry.key === recalledEntry.key), "点回看通知展开后，该通知立即从回看条移除");
+  await act(async () => latestAlert()?.openAgentPage?.());
+  check(latestAlert() === null && !recent.some((entry) => entry.key === recalledEntry.key), "回看通知点返回后不会重新回到回看条");
   await act(async () => setIsland({ mode: "collapsed", page: "agents" }));
 
   const panel = createRoot(document.getElementById("panel")!);

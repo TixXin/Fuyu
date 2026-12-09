@@ -40,6 +40,12 @@ test("recent notices keep newest first, deduplicate by session key, ignore test 
   assert.deepEqual(removeRecentNotice(recent, "claudeCode:s4").map((entry) => entry.session.sessionId), ["s1", "s2"]);
 });
 
+test("recalled notices are never re-added to recent notices when dismissed", () => {
+  const existing = recordRecentNotices([], [item("s1", "first")], 5, 100);
+  const after = recordRecentNotices(existing, [{ ...item("s2", "recalled"), recalled: true }], 5, 200);
+  assert.deepEqual(after.map((entry) => entry.session.sessionId), ["s1"]);
+});
+
 test("syncing recent notices picks up live updates while preserving the captured last message if cleared", () => {
   const recent = recordRecentNotices([], [item("s1", "saved summary"), item("s2", "old")], 5, 100);
   const synced = syncRecentNotices(recent, [session("s1", null), session("s2", "fresh summary")]);

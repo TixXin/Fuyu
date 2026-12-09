@@ -14,6 +14,7 @@ type DismissedLike = {
   key: string;
   kind: AgentAlertKind;
   session: AgentSessionSummary;
+  recalled?: boolean;
 };
 
 export function recordRecentNotices(
@@ -23,7 +24,7 @@ export function recordRecentNotices(
   now: number,
 ): RecentNotice[] {
   if (limit <= 0 || dismissed.length === 0) return limit <= 0 ? [] : [...recent];
-  const fresh = dismissed.filter((entry) => !isTestSession(entry.session));
+  const fresh = dismissed.filter((entry) => !entry.recalled && !isTestSession(entry.session));
   if (fresh.length === 0) return recent.slice(0, limit);
   const incoming = fresh.map((entry, index): RecentNotice => ({
     key: entry.key,
