@@ -1,0 +1,78 @@
+import type { ServiceDefinition } from "../define.mjs";
+
+export type AgentControlTier = "L1" | "L2" | "L3";
+
+export interface AgentControlCapabilitiesParams {
+  provider: string;
+  sessionId: string;
+}
+
+export interface AgentControlCapabilities {
+  provider: string;
+  sessionId: string;
+  controlTier: AgentControlTier;
+  canReadHistory: boolean;
+  canApprove: boolean;
+  canSendPrompt: boolean;
+  canSwitchEffort: boolean;
+  effortOptions?: string[];
+  needsUnlock: boolean;
+  channel?: string;
+  adapterId?: string;
+}
+
+export interface AgentSendPromptParams {
+  provider: string;
+  sessionId: string;
+  text: string;
+  effort?: string;
+  model?: string;
+  allowForegroundFallback?: boolean;
+}
+
+export interface AgentSendPromptResult {
+  accepted: boolean;
+  tierUsed: "L1" | "L2" | null;
+  mode?: string;
+  errorCode?: string;
+  message?: string;
+}
+
+export interface AgentControlAdapterInfo {
+  id: string;
+  provider: string;
+  priority: number;
+  canSwitchEffort: boolean;
+  effortOptions?: string[];
+}
+
+export interface AgentControlAdaptersList {
+  adapters: AgentControlAdapterInfo[];
+}
+
+export interface AgentControlChangedEvent {
+  adapters: number;
+}
+
+export interface AgentsControlV1Methods {
+  capabilities(params: AgentControlCapabilitiesParams): AgentControlCapabilities;
+  sendPrompt(params: AgentSendPromptParams): AgentSendPromptResult;
+  listAdapters(): AgentControlAdaptersList;
+}
+
+export interface AgentsControlV1Events {
+  changed: AgentControlChangedEvent;
+}
+
+/**
+ * Three-tier AI agent session control router (L1 silent terminal/CLI injection,
+ * L2 registered native GUI adapters via the `agents.controls` extension seam,
+ * and L3 view-only fallback). Approvals reuse `approvals/v1`.
+ *
+ * @since 0.3.17-beta.2
+ */
+export declare const agentsControlV1: ServiceDefinition<
+  "agents.control/v1",
+  AgentsControlV1Methods,
+  AgentsControlV1Events
+>;

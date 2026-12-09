@@ -2,6 +2,7 @@ export * from "./define.mjs";
 export * from "./services/accounts.mjs";
 export * from "./services/actions.mjs";
 export * from "./services/agents.mjs";
+export * from "./services/agentsControl.mjs";
 export * from "./services/agentsTranscript.mjs";
 export * from "./services/ai.mjs";
 export * from "./services/approvals.mjs";
@@ -33,6 +34,7 @@ export declare const SERVICES: readonly [
   "accounts/v1",
   "actions/v1",
   "agents/v1",
+  "agents.control/v1",
   "agents.transcript/v1",
   "ai/v1",
   "approvals/v1",

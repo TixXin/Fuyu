@@ -19,6 +19,7 @@ const PACKAGE_JSON: &str = include_str!("../../../packages/vscode-extension/pack
 const FILES: &[(&str, &[u8])] = &[
     ("extension/package.json", PACKAGE_JSON.as_bytes()),
     ("extension/extension.js", include_bytes!("../../../packages/vscode-extension/extension.js")),
+    ("extension/bridge.js", include_bytes!("../../../packages/vscode-extension/bridge.js")),
     ("extension/match.js", include_bytes!("../../../packages/vscode-extension/match.js")),
     ("extension/README.md", include_bytes!("../../../packages/vscode-extension/README.md")),
     ("extension/CHANGELOG.md", include_bytes!("../../../packages/vscode-extension/CHANGELOG.md")),

@@ -99,6 +99,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 |---|---|---|
 | `accounts/v1` | `accountsV1` | sign in to the user's account at a web service and send requests as it (host part only) |
 | `agents/v1` | `agentsV1` | AI agent sessions (Claude Code, Codex, …), usage, focus a session's window |
+| `agents.control/v1` | `agentsControlV1` | three-tier AI agent session control router (capabilities, L1 silent terminal/CLI prompt send, L2 adapters) |
 | `agents.transcript/v1` | `agentsTranscriptV1` | incremental normalized AI agent session transcript tail & live append events |
 | `ai/v1` | `aiV1` | ask the AI model the user set up for translation, with streaming |
 | `approvals/v1` | `approvalsV1` | AI agent approval queue & events (requires `fuyu.permissions`, `decide` needs explicit user grant) |
@@ -129,7 +130,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 
 Extension seams add one more source, engine or action to a built-in feature; each is a `ctx` member you name in
 `inject`: `translator.engines` (`ctx.translatorEngines`), `lyrics.sources` (`ctx.lyricsSources`), `calendar.sources`
-(`ctx.calendarSources`), `agents.sources` (`ctx.agentSources`), `clipboard.actions` (`ctx.clipboardActions`, also
+(`ctx.calendarSources`), `agents.sources` (`ctx.agentSources`), `agents.controls` (`ctx.agentControls`), `clipboard.actions` (`ctx.clipboardActions`, also
 the selected-text bar), `screenshot.actions` (`ctx.screenshotActions`), `messages.sources` (`ctx.messageSources`),
 `search.sources` (`ctx.searchSources`; register it inside `ctx.inject(["search.sources"], …)`, see the reference).
 

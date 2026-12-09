@@ -1,0 +1,522 @@
+use crate::system::CommandExt;
+use std::{
+    env,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    thread,
+    time::Duration,
+};
+
+use super::{
+    vscode_bridge::{self, VscodeBridgeTarget},
+    ControlProbe, ControlSendResult,
+};
+use crate::agent_approval::can_approve_provider;
+use crate::agent_status::{
+    focus, host, session_memory, session_process, session_records, sessions::AgentSessionSummary,
+    tmux, transcript, wezterm, window_focus,
+};
+use crate::platform;
+use crate::system::CREATE_NO_WINDOW;
+
+const SUMMARY_WINDOW_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+const SPAWN_VERIFY_WAIT: Duration = Duration::from_millis(120);
+
+const CLAUDE_EFFORTS: &[&str] = &["low", "medium", "high", "max"];
+const CODEX_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh"];
+
+pub(super) enum L1Channel {
+    Tmux(tmux::TmuxTarget),
+    Wezterm(wezterm::WeztermTarget),
+    Vscode(VscodeBridgeTarget),
+    ClaudeCli {
+        cli: PathBuf,
+        cwd: PathBuf,
+        session_id: String,
+    },
+    CodexCli {
+        cli: PathBuf,
+        cwd: PathBuf,
+        session_id: String,
+    },
+}
+
+impl L1Channel {
+    pub(super) fn name(&self) -> &'static str {
+        match self {
+            Self::Tmux(_) => "tmux",
+            Self::Wezterm(_) => "wezterm",
+            Self::Vscode(_) => "vscode",
+            Self::ClaudeCli { .. } => "claude-cli",
+            Self::CodexCli { .. } => "codex-cli",
+        }
+    }
+
+    pub(super) fn effort_options(&self) -> Option<Vec<String>> {
+        match self {
+            Self::ClaudeCli { .. } => Some(CLAUDE_EFFORTS.iter().map(|s| (*s).to_string()).collect()),
+            Self::CodexCli { .. } => Some(CODEX_EFFORTS.iter().map(|s| (*s).to_string()).collect()),
+            Self::Tmux(_) | Self::Wezterm(_) | Self::Vscode(_) => None,
+        }
+    }
+}
+
+pub(super) struct SessionContext {
+    pub(super) cwd: Option<String>,
+    pub(super) title: Option<String>,
+    pub(super) host_app: Option<String>,
+    pub(super) host_exe: Option<String>,
+    pub(super) running: bool,
+    pub(super) chain: Vec<u32>,
+    pub(super) tty: Option<String>,
+    pub(super) wezterm_pane_env: Option<String>,
+    pub(super) remote: bool,
+}
+
+pub(super) fn is_safe_model_arg(model: &str) -> bool {
+    let trimmed = model.trim();
+    !trimmed.is_empty()
+        && trimmed.len() <= 128
+        && !trimmed.starts_with('-')
+        && trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | ':'))
+}
+
+pub(super) fn is_safe_effort_arg(effort: &str) -> bool {
+    let trimmed = effort.trim();
+    !trimmed.is_empty()
+        && trimmed.len() <= 32
+        && !trimmed.starts_with('-')
+        && trimmed.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+}
+
+#[cfg(test)]
+pub(super) fn allowed_efforts_for_channel(channel: &str) -> &'static [&'static str] {
+    match channel {
+        "claude-cli" => CLAUDE_EFFORTS,
+        "codex-cli" => CODEX_EFFORTS,
+        _ => &[],
+    }
+}
+
+pub(super) fn sanitize_prompt_text(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n").trim_end_matches('\n').to_string()
+}
+
+pub(super) fn build_claude_resume_args(
+    session_id: &str,
+    text: &str,
+    effort: Option<&str>,
+    model: Option<&str>,
+) -> Result<Vec<String>, &'static str> {
+    if !transcript::valid_session_id(session_id) || session_id.starts_with("local_") {
+        return Err("INVALID_SESSION");
+    }
+    let prompt = sanitize_prompt_text(text);
+    if prompt.trim().is_empty() {
+        return Err("EMPTY_PROMPT");
+    }
+    let mut args = vec!["--resume".to_string(), session_id.to_string(), "-p".to_string()];
+    if let Some(model) = model.map(str::trim).filter(|m| !m.is_empty()) {
+        if !is_safe_model_arg(model) {
+            return Err("INVALID_MODEL");
+        }
+        args.push("--model".to_string());
+        args.push(model.to_string());
+    }
+    if let Some(effort) = effort.map(str::trim).filter(|e| !e.is_empty()) {
+        let lower = effort.to_ascii_lowercase();
+        if !CLAUDE_EFFORTS.contains(&lower.as_str()) {
+            return Err("INVALID_EFFORT");
+        }
+        args.push("--effort".to_string());
+        args.push(lower);
+    }
+    args.push("--".to_string());
+    args.push(prompt);
+    Ok(args)
+}
+
+pub(super) fn build_codex_resume_args(
+    session_id: &str,
+    text: &str,
+    effort: Option<&str>,
+    model: Option<&str>,
+) -> Result<Vec<String>, &'static str> {
+    if !transcript::valid_session_id(session_id) {
+        return Err("INVALID_SESSION");
+    }
+    let prompt = sanitize_prompt_text(text);
+    if prompt.trim().is_empty() {
+        return Err("EMPTY_PROMPT");
+    }
+    let mut args = vec!["exec".to_string(), "resume".to_string()];
+    if let Some(model) = model.map(str::trim).filter(|m| !m.is_empty()) {
+        if !is_safe_model_arg(model) {
+            return Err("INVALID_MODEL");
+        }
+        args.push("--model".to_string());
+        args.push(model.to_string());
+    }
+    if let Some(effort) = effort.map(str::trim).filter(|e| !e.is_empty()) {
+        let lower = effort.to_ascii_lowercase();
+        if !CODEX_EFFORTS.contains(&lower.as_str()) {
+            return Err("INVALID_EFFORT");
+        }
+        args.push("-c".to_string());
+        args.push(format!("model_reasoning_effort={lower}"));
+    }
+    args.push(session_id.to_string());
+    args.push(prompt);
+    Ok(args)
+}
+
+pub(super) fn is_gui_session(provider: &str, session_id: &str, host_app: Option<&str>) -> bool {
+    if provider == "claudeCode" && session_id.starts_with("local_") {
+        return true;
+    }
+    if matches!(provider, "antigravity" | "workbuddy" | "cursor" | "doubao" | "trae" | "traeCn" | "zcode") {
+        return true;
+    }
+    if let Some(app) = host_app {
+        let lower = app.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "claude" | "codex" | "antigravity" | "antigravity ide" | "workbuddy" | "cursor" | "dsh" | "deepseek harness"
+        ) {
+            return true;
+        }
+    }
+    false
+}
+
+fn find_cli_binary(home_dir: &Path, name: &str) -> Option<PathBuf> {
+    let candidates: Vec<&str> = if cfg!(windows) {
+        match name {
+            "claude" => vec!["claude.exe", "claude.cmd", "claude"],
+            "codex" => vec!["codex.exe", "codex.cmd", "codex"],
+            _ => vec![name],
+        }
+    } else {
+        vec![name]
+    };
+    let mut dirs: Vec<PathBuf> = env::var_os("PATH")
+        .into_iter()
+        .flat_map(|value| env::split_paths(&value).collect::<Vec<_>>())
+        .collect();
+    if cfg!(not(windows)) {
+        dirs.push(home_dir.join(".local").join("bin"));
+        dirs.push(PathBuf::from("/opt/homebrew/bin"));
+        dirs.push(PathBuf::from("/usr/local/bin"));
+    }
+    for dir in dirs {
+        for candidate in &candidates {
+            let path = dir.join(candidate);
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
+fn resolve_process_chain(
+    home_dir: &Path,
+    app_dir: &Path,
+    provider: &str,
+    session_id: &str,
+) -> Vec<u32> {
+    let record = session_records::read(app_dir, session_id);
+    if let Some(pid) = record.as_ref().and_then(session_records::SessionRecord::live_pid) {
+        return session_process::ancestor_chain(
+            pid,
+            &platform::process_tree::parent_process_ids(),
+            platform::process_times::start_time,
+        );
+    }
+    if provider != "codex" {
+        let chain = session_process::session_process_chain(home_dir, session_id);
+        if !chain.is_empty() {
+            return chain;
+        }
+    }
+    if let Some(seen) = session_memory::get(Some(app_dir), session_id) {
+        if focus::still_running(&seen, platform::process_times::start_time(seen.pid)) {
+            return session_process::ancestor_chain(
+                seen.pid,
+                &platform::process_tree::parent_process_ids(),
+                platform::process_times::start_time,
+            );
+        }
+    }
+    Vec::new()
+}
+
+fn find_summary(
+    home_dir: &Path,
+    app_dir: &Path,
+    agent_dir: &Path,
+    provider: &str,
+    session_id: &str,
+) -> Option<AgentSessionSummary> {
+    host::local_and_remote(home_dir, app_dir, agent_dir, SUMMARY_WINDOW_MS)
+        .into_iter()
+        .find(|item| item.provider == provider && item.session_id == session_id)
+}
+
+#[cfg(target_os = "macos")]
+fn chain_tty(chain: &[u32]) -> Option<String> {
+    chain.iter().find_map(|&pid| crate::macos::proc_info::tty_path(pid))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn chain_tty(_chain: &[u32]) -> Option<String> {
+    None
+}
+
+fn resolve_context(
+    home_dir: &Path,
+    app_dir: &Path,
+    agent_dir: &Path,
+    provider: &str,
+    session_id: &str,
+) -> SessionContext {
+    let summary = find_summary(home_dir, app_dir, agent_dir, provider, session_id);
+    let chain = resolve_process_chain(home_dir, app_dir, provider, session_id);
+    let tty = chain_tty(&chain);
+    let wezterm_pane_env = chain
+        .iter()
+        .find_map(|&pid| platform::process_env::environment_variable(pid, "WEZTERM_PANE"))
+        .filter(|value| !value.trim().is_empty());
+    let host_exe = summary
+        .as_ref()
+        .and_then(|item| item.host.as_ref())
+        .and_then(|item| item.exe.clone())
+        .or_else(|| {
+            session_memory::get(Some(app_dir), session_id).and_then(|seen| seen.host_exe)
+        });
+    let host_app = summary
+        .as_ref()
+        .and_then(|item| item.host.as_ref())
+        .map(|item| item.name.clone())
+        .or_else(|| host_exe.as_deref().map(window_focus::app_name));
+    let running = !chain.is_empty()
+        || summary
+            .as_ref()
+            .is_some_and(|item| matches!(item.phase, "running" | "waiting") && !item.closed);
+    SessionContext {
+        cwd: summary.as_ref().and_then(|item| item.cwd.clone()),
+        title: summary.as_ref().and_then(|item| item.title.clone()),
+        host_app,
+        host_exe,
+        running,
+        chain,
+        tty,
+        wezterm_pane_env,
+        remote: summary.as_ref().is_some_and(|item| item.remote_host.is_some()),
+    }
+}
+
+fn resolve_l1_channel(
+    home_dir: &Path,
+    provider: &str,
+    session_id: &str,
+    ctx: &SessionContext,
+) -> Option<L1Channel> {
+    if ctx.remote {
+        return None;
+    }
+    if !ctx.chain.is_empty() {
+        if let Some(target) = tmux::resolve(&ctx.chain) {
+            return Some(L1Channel::Tmux(target));
+        }
+        let gui_exe = ctx
+            .host_exe
+            .as_deref()
+            .filter(|exe| wezterm::is_app(&window_focus::app_name(exe)))
+            .map(Path::new);
+        let in_wezterm = ctx.wezterm_pane_env.is_some()
+            || gui_exe.is_some()
+            || ctx
+                .host_app
+                .as_deref()
+                .is_some_and(|name| name.eq_ignore_ascii_case("wezterm"));
+        if in_wezterm {
+            if let Some(target) = wezterm::resolve_pane(
+                gui_exe,
+                ctx.wezterm_pane_env.as_deref(),
+                ctx.tty.as_deref(),
+                ctx.title.as_deref(),
+            ) {
+                return Some(L1Channel::Wezterm(target));
+            }
+        }
+        if let Some(target) = vscode_bridge::probe(home_dir, &ctx.chain, ctx.title.as_deref()) {
+            return Some(L1Channel::Vscode(target));
+        }
+        return None;
+    }
+
+    if ctx.running {
+        return None;
+    }
+    if is_gui_session(provider, session_id, ctx.host_app.as_deref()) {
+        return None;
+    }
+    let cwd = ctx.cwd.as_deref().map(PathBuf::from).filter(|dir| dir.is_dir())?;
+    match provider {
+        "claudeCode" => {
+            let cli = find_cli_binary(home_dir, "claude")?;
+            Some(L1Channel::ClaudeCli {
+                cli,
+                cwd,
+                session_id: session_id.to_string(),
+            })
+        }
+        "codex" => {
+            let cli = find_cli_binary(home_dir, "codex")?;
+            Some(L1Channel::CodexCli {
+                cli,
+                cwd,
+                session_id: session_id.to_string(),
+            })
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn probe_in(
+    home_dir: &Path,
+    app_dir: &Path,
+    agent_dir: &Path,
+    provider: &str,
+    session_id: &str,
+) -> ControlProbe {
+    let ctx = resolve_context(home_dir, app_dir, agent_dir, provider, session_id);
+    let can_read_history = transcript::has_transcript(home_dir, agent_dir, provider, session_id);
+    let can_approve = can_approve_provider(provider);
+    let l1 = resolve_l1_channel(home_dir, provider, session_id, &ctx);
+    let gui = is_gui_session(provider, session_id, ctx.host_app.as_deref());
+
+    match l1 {
+        Some(channel) => {
+            let effort_options = channel.effort_options();
+            ControlProbe {
+                provider: provider.to_string(),
+                session_id: session_id.to_string(),
+                control_tier: "L1".to_string(),
+                can_read_history,
+                can_approve,
+                can_send_prompt: true,
+                can_switch_effort: effort_options.is_some(),
+                effort_options,
+                needs_unlock: false,
+                channel: Some(channel.name().to_string()),
+                cwd: ctx.cwd,
+                title: ctx.title,
+                host_app: ctx.host_app,
+                running: ctx.running,
+            }
+        }
+        None => ControlProbe {
+            provider: provider.to_string(),
+            session_id: session_id.to_string(),
+            control_tier: "L3".to_string(),
+            can_read_history,
+            can_approve,
+            can_send_prompt: false,
+            can_switch_effort: false,
+            effort_options: None,
+            needs_unlock: gui,
+            channel: None,
+            cwd: ctx.cwd,
+            title: ctx.title,
+            host_app: ctx.host_app,
+            running: ctx.running,
+        },
+    }
+}
+
+fn spawn_cli_command(cli: &Path, cwd: &Path, args: &[String]) -> Result<(), String> {
+    let mut child = Command::new(cli)
+        .args(args)
+        .current_dir(cwd)
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    thread::sleep(SPAWN_VERIFY_WAIT);
+    if let Ok(Some(status)) = child.try_wait() {
+        if !status.success() {
+            return Err(format!("cli exited immediately with status {status}"));
+        }
+    }
+    Ok(())
+}
+
+pub(super) struct ControlDirs<'a> {
+    pub(super) home: &'a Path,
+    pub(super) app: &'a Path,
+    pub(super) agent: &'a Path,
+}
+
+pub(super) fn send_l1_in(
+    dirs: ControlDirs<'_>,
+    provider: &str,
+    session_id: &str,
+    text: &str,
+    effort: Option<&str>,
+    model: Option<&str>,
+) -> ControlSendResult {
+    let ctx = resolve_context(dirs.home, dirs.app, dirs.agent, provider, session_id);
+    let Some(channel) = resolve_l1_channel(dirs.home, provider, session_id, &ctx) else {
+        return ControlSendResult::rejected(
+            "NO_L1_CHANNEL",
+            "no silent L1 terminal or CLI channel is available for this session",
+        );
+    };
+    let mode = channel.name().to_string();
+    match channel {
+        L1Channel::Tmux(target) => {
+            if tmux::send_text(&target, text) {
+                ControlSendResult::accepted_l1(mode)
+            } else {
+                ControlSendResult::rejected("DELIVERY_FAILED", "tmux send-keys failed")
+            }
+        }
+        L1Channel::Wezterm(target) => {
+            if wezterm::send_text(&target, text) {
+                ControlSendResult::accepted_l1(mode)
+            } else {
+                ControlSendResult::rejected("DELIVERY_FAILED", "wezterm cli send-text failed")
+            }
+        }
+        L1Channel::Vscode(target) => {
+            match vscode_bridge::send_text(&target, &ctx.chain, ctx.title.as_deref(), text) {
+                Ok(()) => ControlSendResult::accepted_l1(mode),
+                Err(reason) => ControlSendResult::rejected("DELIVERY_FAILED", &reason),
+            }
+        }
+        L1Channel::ClaudeCli { cli, cwd, session_id } => {
+            match build_claude_resume_args(&session_id, text, effort, model) {
+                Ok(args) => match spawn_cli_command(&cli, &cwd, &args) {
+                    Ok(()) => ControlSendResult::accepted_l1(mode),
+                    Err(reason) => ControlSendResult::rejected("DELIVERY_FAILED", &reason),
+                },
+                Err(code) => ControlSendResult::rejected(code, "invalid claude CLI resume parameters"),
+            }
+        }
+        L1Channel::CodexCli { cli, cwd, session_id } => {
+            match build_codex_resume_args(&session_id, text, effort, model) {
+                Ok(args) => match spawn_cli_command(&cli, &cwd, &args) {
+                    Ok(()) => ControlSendResult::accepted_l1(mode),
+                    Err(reason) => ControlSendResult::rejected("DELIVERY_FAILED", &reason),
+                },
+                Err(code) => ControlSendResult::rejected(code, "invalid codex CLI resume parameters"),
+            }
+        }
+    }
+}

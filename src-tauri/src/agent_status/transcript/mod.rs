@@ -333,6 +333,14 @@ fn read_bounded_file(path: &Path) -> Option<String> {
     Some(text.into_owned())
 }
 
+pub(super) fn valid_session_id(session_id: &str) -> bool {
+    locate::valid_session_id(session_id)
+}
+
+pub(super) fn has_transcript(home_dir: &Path, agent_dir: &Path, provider: &str, session_id: &str) -> bool {
+    locate::valid_session_id(session_id) && locate::locate_transcript(home_dir, agent_dir, provider, session_id).is_some()
+}
+
 fn parse_located(located: &locate::LocatedTranscript) -> Option<Vec<TranscriptMessage>> {
     let text = read_bounded_file(&located.path)?;
     Some(match located.format {

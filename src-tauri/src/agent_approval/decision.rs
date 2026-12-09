@@ -56,6 +56,12 @@ pub(super) const AGENTS: [Agent; 16] = [
     Agent::Cursor,
 ];
 
+pub(crate) fn can_approve_provider(provider: &str) -> bool {
+    AGENTS
+        .iter()
+        .any(|agent| agent.id() == provider && !matches!(agent, Agent::Cursor))
+}
+
 pub(super) fn route(path: &str) -> Option<(Agent, Kind)> {
     if path == "/dsh/pre-tool-use" {
         return Some((Agent::Dsh, Kind::Permission));

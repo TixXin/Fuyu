@@ -1,6 +1,7 @@
 #[cfg(target_os = "macos")]
 use std::{
     env,
+    io::Write,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -218,6 +219,52 @@ pub(super) fn select(target: &TmuxTarget) -> bool {
     .is_some()
 }
 
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn uses_paste_buffer(text: &str) -> bool {
+    text.contains('\n') || text.contains('\r') || text.len() > 256 || text.starts_with('-')
+}
+
+#[cfg(target_os = "macos")]
+fn run_with_stdin(cli: &Path, socket: Option<&Path>, args: &[&str], bytes: &[u8]) -> bool {
+    let mut command = Command::new(cli);
+    if let Some(socket) = socket {
+        command.arg("-S").arg(socket);
+    }
+    let Ok(mut child) = command
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        if stdin.write_all(bytes).is_err() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return false;
+        }
+    }
+    child.wait().is_ok_and(|status| status.success())
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn send_text(target: &TmuxTarget, text: &str) -> bool {
+    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    let trimmed = normalized.trim_end_matches('\n');
+    if trimmed.is_empty() {
+        return false;
+    }
+    let delivered = if uses_paste_buffer(trimmed) {
+        run_with_stdin(&target.cli, target.socket.as_deref(), &["load-buffer", "-"], trimmed.as_bytes())
+            && run(&target.cli, target.socket.as_deref(), &["paste-buffer", "-p", "-d", "-t", &target.pane_id]).is_some()
+    } else {
+        run(&target.cli, target.socket.as_deref(), &["send-keys", "-t", &target.pane_id, "-l", "--", trimmed]).is_some()
+    };
+    delivered && run(&target.cli, target.socket.as_deref(), &["send-keys", "-t", &target.pane_id, "Enter"]).is_some()
+}
+
 #[cfg(not(target_os = "macos"))]
 pub(super) struct TmuxTarget {
     pub(super) client_chain: Vec<u32>,
@@ -230,6 +277,11 @@ pub(super) fn resolve(_chain: &[u32]) -> Option<TmuxTarget> {
 
 #[cfg(not(target_os = "macos"))]
 pub(super) fn select(_target: &TmuxTarget) -> bool {
+    false
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn send_text(_target: &TmuxTarget, _text: &str) -> bool {
     false
 }
 

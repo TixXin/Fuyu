@@ -26,7 +26,7 @@ export const INTERFACES = APP_INTERFACES;
 const experimentalOf = (kind) => Object.entries(INTERFACES).filter(([, item]) => item.kind === kind && item.experimental === true);
 export const EXPERIMENTAL_SERVICES = Object.freeze(experimentalOf("service").map(([name]) => name));
 export const CTX_MEMBERS = Object.freeze(["clients", "commands", "config", "http", "locale", "windows", ...APP_CTX_MEMBERS].sort());
-export const EXTENSION_POINTS = Object.freeze(["translator.engines", "lyrics.sources", "calendar.sources", "agents.sources", "clipboard.actions", "screenshot.actions", "messages.sources", "search.sources"]);
+export const EXTENSION_POINTS = Object.freeze(["translator.engines", "lyrics.sources", "calendar.sources", "agents.sources", "agents.controls", "clipboard.actions", "screenshot.actions", "messages.sources", "search.sources"]);
 export const INJECTABLE = Object.freeze([...CTX_MEMBERS, ...EXTENSION_POINTS]);
 export const PEER_WINDOW = "peer";
 

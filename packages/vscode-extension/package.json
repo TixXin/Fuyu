@@ -1,8 +1,8 @@
 {
   "name": "fuyu",
   "displayName": "Fuyu",
-  "description": "Lets Fuyu switch to the terminal running a Claude Code or Codex session when you click it on the island.",
-  "version": "0.2.0",
+  "description": "Lets Fuyu focus or silently send prompts to the terminal running an AI agent session.",
+  "version": "0.3.0",
   "publisher": "TixXin",
   "license": "MIT",
   "icon": "icon.png",
@@ -18,7 +18,7 @@
   "categories": ["Other"],
   "keywords": ["claude code", "codex", "terminal", "fuyu"],
   "extensionKind": ["ui", "workspace"],
-  "activationEvents": ["onUri"],
+  "activationEvents": ["onUri", "onStartupFinished"],
   "main": "./extension.js",
   "scripts": {
     "package": "pnpm dlx @vscode/vsce package --no-dependencies"
