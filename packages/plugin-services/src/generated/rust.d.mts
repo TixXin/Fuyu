@@ -148,6 +148,16 @@ export type SystemStats = { cpu: number | null, memory: Memory | null, network: 
 
 export type TopMemoryApp = { key: string, name: string, memoryBytes: number, processCount: number, protected: ProtectionReason | null, canTrim: boolean, };
 
+export type TranscriptBlock = { "kind": "text", text: string, } | { "kind": "thinking", summary: string, } | { "kind": "toolUse", callId?: string, name: string, input?: string, } | { "kind": "toolResult", callId?: string, name?: string, output: string, isError: boolean, truncated: boolean, } | { "kind": "approval", text: string, } | { "kind": "error", message: string, };
+
+export type TranscriptMessage = { id: string, seq: number, role: string, blocks: Array<TranscriptBlock>, model?: string, effort?: string, timestamp?: number, };
+
+export type TranscriptTail = { provider: string, sessionId: string, mode: string, messages: Array<TranscriptMessage>, nextCursor: string | null, hasMore: boolean, };
+
+export type TranscriptWatch = { watching: boolean, subscriptions: number, };
+
+export type TranscriptWatchEntry = { provider: string, sessionId: string, cursor?: string, };
+
 export type Translated = { text: string, engine: string, };
 
 export type TranslatorEngines = { engines: Array<EngineSecret>, };
@@ -156,6 +166,8 @@ export type RustMethods = {
   "agents.focus": { params: { provider: string; sessionId?: string | null; cwd?: string | null; title?: string | null }; result: AgentFocus };
   "agents.remoteHosts": { params: Record<string, never> | null; result: AgentRemoteHosts };
   "agents.sessions": { params: Record<string, never> | null; result: AgentSessions };
+  "agents.transcript.tail": { params: { provider: string; sessionId: string; limit?: number | null; cursor?: string | null }; result: TranscriptTail };
+  "agents.transcript.watch": { params: { subscriptions: Array<TranscriptWatchEntry> }; result: TranscriptWatch };
   "agents.usage": { params: Record<string, never> | null; result: AgentUsages };
   "agents.watch": { params: { watching: boolean; seq?: number | null }; result: AgentWatch };
   "app.echo": { params: { value: JsonValue }; result: AppEcho };
@@ -231,4 +243,4 @@ export type RustMethods = {
   "translator.translate": { params: { text: string; direction: string; provider?: string | null; model?: string | null }; result: Translated };
 };
 
-export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.watch", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate"];
+export declare const RUST_METHODS: readonly ["agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.watch", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate"];

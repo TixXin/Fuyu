@@ -1,6 +1,7 @@
 import { accountsV1, REFRESH_BEFORE_SECONDS, SIGN_IN_TIMEOUT_SECONDS } from "./services/accounts.mjs";
 import { actionsV1 } from "./services/actions.mjs";
 import { agentsV1 } from "./services/agents.mjs";
+import { agentsTranscriptV1 } from "./services/agentsTranscript.mjs";
 import { aiV1 } from "./services/ai.mjs";
 import { approvalsV1 } from "./services/approvals.mjs";
 import { askV1 } from "./services/ask.mjs";
@@ -34,6 +35,7 @@ export {
   SIGN_IN_TIMEOUT_SECONDS,
   actionsV1,
   agentsV1,
+  agentsTranscriptV1,
   aiV1,
   approvalsV1,
   askV1,
@@ -69,6 +71,7 @@ export const SERVICES = Object.freeze([
   accountsV1.name,
   actionsV1.name,
   agentsV1.name,
+  agentsTranscriptV1.name,
   aiV1.name,
   approvalsV1.name,
   askV1.name,

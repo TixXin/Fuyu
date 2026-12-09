@@ -58,6 +58,7 @@ mod title;
 mod tmux;
 mod todo_list;
 mod tool_call;
+mod transcript;
 pub(crate) mod usage;
 mod push_detail;
 mod wezterm;

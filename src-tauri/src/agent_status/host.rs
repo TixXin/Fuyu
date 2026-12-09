@@ -194,7 +194,7 @@ fn scan_sessions(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i
     sessions
 }
 
-fn switched_on() -> Result<(), ServeError> {
+pub(super) fn switched_on() -> Result<(), ServeError> {
     if background::switched_on() {
         Ok(())
     } else {
@@ -202,7 +202,7 @@ fn switched_on() -> Result<(), ServeError> {
     }
 }
 
-fn dirs() -> Result<(PathBuf, PathBuf), ServeError> {
+pub(super) fn dirs() -> Result<(PathBuf, PathBuf), ServeError> {
     let app_dir = crate::home_dir::current().ok_or_else(|| ServeError::new("failed", "The data folder is not ready yet."))?.to_path_buf();
     let agent_dir = crate::home_dir::real_home().filter(|_| crate::dev_lane::lane().is_some()).unwrap_or_else(|| app_dir.clone());
     Ok((app_dir, agent_dir))

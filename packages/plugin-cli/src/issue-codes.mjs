@@ -53,7 +53,7 @@ export const ISSUE_CODES = Object.freeze({
   "not-experimental": "Remove the name from fuyu.experimental: it is stable now.",
   "accounts-network": "List the provider's sign-in, token and API hosts in fuyu.network.",
   "permission-requires": 'Add the required read permission ("approvals:read" or "system:read") alongside write scopes in fuyu.permissions.',
-  "non-replaceable": 'Remove security-critical services ("approvals/v1", "system-control/v1") from fuyu.replaces: they cannot be replaced.',
+  "non-replaceable": 'Remove security-critical services ("agents.transcript/v1", "approvals/v1", "system-control/v1") from fuyu.replaces: they cannot be replaced.',
   "approvals-inject": 'Add "approvals/v1" to fuyu.inject.required or fuyu.inject.optional.',
   "approvals-permission": 'Add "approvals:read" to fuyu.permissions to list or subscribe to agent approvals.',
   "approvals-decide-permission": 'Add "approvals:decide" (alongside "approvals:read") to fuyu.permissions if this plugin calls approvals/v1.decide().',
