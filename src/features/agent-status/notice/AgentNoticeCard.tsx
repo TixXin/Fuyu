@@ -161,7 +161,7 @@ export function AgentNoticeCard(props: AgentNoticeCardProps) {
   );
   if (!hoverLines?.length) return card;
   return (
-    <IslandHoverCard lines={hoverLines} delayMs={HOVER_DELAY_MS} anchorClassName="agent-notice-hover" cardClassName="agent-session-hover-card">
+    <IslandHoverCard lines={hoverLines} delayMs={HOVER_DELAY_MS} alignTo=":scope" anchorClassName="agent-notice-hover" cardClassName="agent-session-hover-card">
       {card}
     </IslandHoverCard>
   );

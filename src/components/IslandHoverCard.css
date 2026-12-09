@@ -26,7 +26,12 @@
 }
 
 .island-light .island-hover-card {
-  background: var(--island-background-color, #ffffff);
+  background: var(--island-background-color, var(--popover-fill, #ffffff));
+}
+
+.stage:has(.island--expanded):not(.island-light) .island-hover-card {
+  border-color: rgba(var(--overlay-rgb, 255, 255, 255), 0.14);
+  background: color-mix(in srgb, var(--island-background-color, #2f2f37) 92%, rgb(var(--overlay-rgb, 255, 255, 255)));
 }
 
 .island-hover-card__line {

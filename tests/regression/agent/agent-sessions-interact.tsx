@@ -202,6 +202,36 @@ async function runChecks() {
     check(await until(() => hoverCard()?.textContent?.includes("目录：devbox:/home/tixxin/fuyu")), "远程会话的卡片写主机名和远程路径");
     await act(async () => { remoteAnchor.dispatchEvent(new PointerEvent("pointerout", { bubbles: true })); });
 
+    await act(async () => {
+      root.render(
+        <StrictMode>
+          <I18nProvider>
+            <div className="stage" style={{ position: "relative", width: 520, height: 360 }}>
+              <div className="island island--expanded" style={{ width: 500, height: 320, margin: "0 auto", display: "flex", flexDirection: "column" }}>
+                <AgentSessionsPanel sort="recent" view="minimal" sessions={SESSIONS} hostDisplay="both" />
+              </div>
+            </div>
+          </I18nProvider>
+        </StrictMode>,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    const islandBox = document.querySelector<HTMLElement>(".island--expanded")!.getBoundingClientRect();
+    const expandedAnchors = [...document.querySelectorAll<HTMLElement>(".agent-session__hover")];
+    for (const [idx, label] of [[0, "首行"], [expandedAnchors.length - 1, "末行"]] as const) {
+      const target = expandedAnchors[idx];
+      await act(async () => { target.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: islandBox.left + 120 })); });
+      const shown = await until(hoverCard);
+      const shownBox = shown!.getBoundingClientRect();
+      check(
+        shownBox.top >= islandBox.top && shownBox.bottom <= islandBox.bottom + 1
+        && shownBox.left >= islandBox.left && shownBox.right <= islandBox.right + 1,
+        `展开面板内悬停${label}时悬浮卡片留在面板内部，不跑出底边被窗口截断（island=${Math.round(islandBox.top)}..${Math.round(islandBox.bottom)}, card=${Math.round(shownBox.top)}..${Math.round(shownBox.bottom)}）`,
+      );
+      await act(async () => { target.dispatchEvent(new PointerEvent("pointerout", { bubbles: true })); });
+      await until(() => !hoverCard());
+    }
+
     const alert: AlertedSession = { key: "claudeCode:a", kind: "completed", session: SESSIONS[0], rowHeight: 78, measure: () => undefined };
     await render("focused", { reveal: alert });
     check(!document.querySelector(".agent-session__hover") && !document.querySelector(".agent-session__more"), "弹出提醒里没有悬停卡片和行菜单");
