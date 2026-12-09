@@ -142,7 +142,7 @@ function checkAccounts(pkg, appKey) {
   ];
 }
 
-const NON_REPLACEABLE = new Set(["approvals/v1", "system-control/v1"]);
+const NON_REPLACEABLE = new Set(["agents.transcript/v1", "approvals/v1", "system-control/v1"]);
 const SYSTEM_WRITE_RULES = [
   { permission: "system:audio", pattern: /\.\s*(?:setVolume|setMuted|setAudioOutput)\s*\(/, label: "audio control" },
   { permission: "system:display", pattern: /\.\s*setBrightness\s*\(/, label: "display brightness control" },

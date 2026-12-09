@@ -668,7 +668,7 @@ fn text(value: &Value) -> Option<String> {
     value.as_str().filter(|text| !text.is_empty()).map(str::to_string)
 }
 
-fn gemini_dir(home_dir: &Path) -> PathBuf {
+pub(super) fn gemini_dir(home_dir: &Path) -> PathBuf {
     super::config_dirs::override_for(PROVIDER).unwrap_or_else(|| home_dir.join(".gemini"))
 }
 

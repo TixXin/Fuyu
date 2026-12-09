@@ -19,6 +19,7 @@ test("SERVICES names every built-in service the package defines, with its versio
   assert.ok(services.SERVICES.includes("media/v1"));
   assert.ok(services.SERVICES.includes("clipboard/v1"));
   assert.ok(services.SERVICES.includes("agents/v1"));
+  assert.ok(services.SERVICES.includes("agents.transcript/v1"));
   assert.ok(services.SERVICES.includes("approvals/v1"));
   assert.ok(services.SERVICES.includes("system-control/v1"));
   assert.deepEqual(Object.keys(services.systemControlV1.events), ["changed"]);

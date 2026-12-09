@@ -5,6 +5,7 @@ export const APP_INTERFACES = Object.freeze({
   "accounts/v1": entry("service", "0.3.16-beta.1"),
   "actions/v1": entry("service", "0.3.15-beta.3"),
   "agents/v1": entry("service", BASE),
+  "agents.transcript/v1": entry("service", "0.3.17-beta.2"),
   "ai/v1": entry("service", "0.3.15-beta.3"),
   "approvals/v1": entry("service", "0.3.17-beta.1"),
   "ask/v1": entry("service", "0.3.15-beta.3"),
