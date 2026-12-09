@@ -19,6 +19,7 @@ impl SettingsLayout {
         Self(CLASSIC_LAYOUT_ID.to_string())
     }
 
+    #[cfg(test)]
     pub fn island() -> Self {
         Self(ISLAND_LAYOUT_ID.to_string())
     }

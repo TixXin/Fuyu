@@ -23,6 +23,7 @@ impl LayoutSizes {
         self.0.is_empty()
     }
 
+    #[cfg(test)]
     pub(super) fn len(&self) -> usize {
         self.0.len()
     }
