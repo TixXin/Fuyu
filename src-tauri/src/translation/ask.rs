@@ -5,7 +5,7 @@ use tauri::ipc::Channel;
 
 use super::provider::{find_provider, is_loopback_url, Provider};
 use super::request::{request, target_async, target_with, Pieces, Wait};
-use super::{read_secret, saved_settings};
+use super::{has_secret, saved_settings};
 use crate::user_error::UserError;
 
 const MAX_MESSAGES: usize = 40;
@@ -80,7 +80,9 @@ async fn status_for_host(provider: Option<String>, model: Option<String>) -> Res
 }
 
 fn readiness(provider: Option<&str>, base_url: Option<&str>, model: Option<&str>) -> Result<Readiness, UserError> {
-    readiness_with(provider, base_url, model, read_secret)
+    readiness_with(provider, base_url, model, |provider| {
+        Ok(has_secret(provider)?.then(|| "present".to_string()))
+    })
 }
 
 pub(super) fn readiness_with(
