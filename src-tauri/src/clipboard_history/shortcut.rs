@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn a_pressed_binding_reads_back_as_the_saved_shortcut() {
-        for shortcut in ["Ctrl+Shift+1", "Ctrl+Alt+T", "Shift+Win+V", "Alt+F5", "Ctrl+Space", "Ctrl+Shift+Left"] {
+        for shortcut in ["Ctrl+Shift+1", "Ctrl+Alt+T", "Shift+Win+V", "Alt+F5", "Alt+Space", "Alt+Shift+Space", "Ctrl+Space", "Ctrl+Shift+Left"] {
             let binding = parse_shortcut_binding(shortcut).expect("valid");
             assert_eq!(binding_label(binding.modifiers, binding.key_code).as_deref(), Some(shortcut));
         }
