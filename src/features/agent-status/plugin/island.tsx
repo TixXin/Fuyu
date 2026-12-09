@@ -61,7 +61,7 @@ function AgentsPage({ settings, onOpenSettings }: AgentsPageProps) {
       onOpenConnect={() => onOpenSettings("agentConnect")}
     />
   );
-  return <SessionLightStyleContext.Provider value={settings.agentLightStyle}><AgentSessionsPanel usageView={usageView} empty={empty} sessions={agents.sessions} view={settings.agentSessionView} sort={settings.agentSessionSort} group={settings.agentSessionGroup} archiveMotion={settings.agentArchiveMotion} cardEffects={settings.agentCardEffects} hostDisplay={settings.agentHostDisplay} showElapsed={settings.agentShowElapsed} showModel={settings.agentShowModel} showActivity={settings.agentShowActivity} expandChildren={settings.agentExpandChildren} hideFinished={settings.agentHideFinished} onArrangeChange={onChange} unseen={agents.unseen} removal={agents.removal} reveal={agents.alerted} stack={agents.alertedStack} recentNotices={agents.recentNotices} onRecallRecent={agents.recallRecent} onDismissRecent={agents.dismissRecent} onClearRecent={agents.clearRecent} stackMode={settings.agentNoticeStack} notch={settings.agentNoticeNotch} onOpenAgentPage={agents.alerted?.openAgentPage} showUsage={settings.agentShowUsage} usages={agents.usages} approvals={agents.approvals} notice={noticeOptionsOf(settings)} /></SessionLightStyleContext.Provider>;
+  return <SessionLightStyleContext.Provider value={settings.agentLightStyle}><AgentSessionsPanel usageView={usageView} empty={empty} sessions={agents.sessions} view={settings.agentSessionView} sort={settings.agentSessionSort} group={settings.agentSessionGroup} archiveMotion={settings.agentArchiveMotion} cardEffects={settings.agentCardEffects} hostDisplay={settings.agentHostDisplay} showElapsed={settings.agentShowElapsed} showModel={settings.agentShowModel} showActivity={settings.agentShowActivity} expandChildren={settings.agentExpandChildren} hideFinished={settings.agentHideFinished} onArrangeChange={onChange} unseen={agents.unseen} removal={agents.removal} reveal={agents.alerted} stack={agents.alertedStack} recentNotices={agents.recentNotices} onRecallRecent={agents.recallRecent} onDismissRecent={agents.dismissRecent} onClearRecent={agents.clearRecent} stackMode={settings.agentNoticeStack} notch={settings.agentNoticeNotch} onOpenAgentPage={agents.alerted?.openAgentPage} showUsage={settings.agentShowUsage} usages={agents.usages} officialResetFeed={agents.officialResetFeed} approvals={agents.approvals} notice={noticeOptionsOf(settings)} /></SessionLightStyleContext.Provider>;
 }
 
 pageSlot.add({ ...islandPage, component: AgentsPage }, OWNER);
@@ -117,7 +117,7 @@ function QuotaAlertTrailing() {
   const t = useTranslation();
   const quotaAlert = quotaAlertState.use();
   if (!quotaAlert) return null;
-  const { label, short } = quotaAlertText(quotaAlert, t.agent.quota);
+  const { label, short } = quotaAlertText(quotaAlert, t.agent.quota, t.agent.officialReset);
   return (
     <span className={`notch-alert__value agent-quota-alert agent-quota-alert--${quotaAlert.kind}`} role="status" aria-label={label}>
       <span className="agent-quota-alert__text" aria-hidden="true">{short}</span>

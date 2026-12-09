@@ -51,3 +51,25 @@ export async function sendPush({ kind, session }: AgentAlert, push: AgentPushSet
   const failed = results.find((result) => result.status === "rejected");
   if (failed) throw failed.reason;
 }
+
+export async function sendNoticePush(title: string, body: string, push: AgentPushSettings, { immediate = false }: { immediate?: boolean } = {}) {
+  if (!push.enabled) return;
+  if (!immediate) {
+    const away = await isAway(push.awayMinutes);
+    if (!away) return;
+  }
+  if (push.channel === "bark") {
+    return sendBarkPush(push.server, title, body, PUSH_GROUP);
+  }
+  if (!windowServices.has(ccConnectV1.name)) return;
+  const targets = Object.entries(push.ccConnect)
+    .filter(([host, entry]) => !push.mutedHosts.includes(host) && !entry.viaLocal)
+    .flatMap(([host, entry]) => entry.chats.map((chat) => ({ ...chat, host })));
+  if (targets.length === 0) return;
+  const text = ccConnectText(title, body, [], "", targets[0].key.split(":")[0]);
+  const results = await Promise.allSettled(
+    targets.map(({ host, project, key }) => sendCcConnect(host, project, key, text)),
+  );
+  const failed = results.find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
+}

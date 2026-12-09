@@ -15,7 +15,7 @@ test("saved push settings are read safely", () => {
   assert.deepEqual(read, {
     enabled: true,
     server: "http://nas:8080",
-    events: { waiting: true, completed: false, failed: true },
+    events: { waiting: true, completed: false, failed: true, quotaLow: false, quotaReset: true, officialReset: true },
     awayMinutes: 5,
     channel: "bark",
     mutedHosts: [],

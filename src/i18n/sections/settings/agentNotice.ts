@@ -87,11 +87,38 @@ export type SettingsAgentNoticeText = {
     na: string;
     follow: string;
     twin: Record<"approval" | "question", string>;
-    events: Record<"waiting" | "done" | "failed" | "started" | "ack" | "compact" | "idle" | "quotaLow" | "quotaReset", { title: string; hint: string }>;
+    events: Record<"waiting" | "done" | "failed" | "started" | "ack" | "compact" | "idle" | "quotaLow" | "quotaReset" | "officialReset", { title: string; hint: string }>;
     footer: string;
     soundsMoved: string;
     pushMoved: string;
     openTable: string;
+  };
+  officialReset: {
+    title: string;
+    footer: string;
+    enabled: string;
+    enabledHint: string;
+    providerTitle: (name: string) => string;
+    providerHints: Record<"codex" | "antigravity" | "claude", string>;
+    eventCompleted: string;
+    eventCompletedHint: string;
+    eventScheduled: string;
+    eventScheduledHint: string;
+    eventBanked: string;
+    eventBankedHint: string;
+    interval: string;
+    intervalHint: string;
+    intervalValue: (minutes: number) => string;
+    pushImmediately: string;
+    pushImmediatelyHint: string;
+    checkNow: string;
+    checkAction: string;
+    checking: string;
+    neverChecked: string;
+    lastChecked: (clock: string, source: string, count: number) => string;
+    baselineReady: (count: number) => string;
+    checkedOk: (count: number) => string;
+    failed: (reason: string) => string;
   };
   preview: {
     label: string;
@@ -237,13 +264,45 @@ export const zhCN: SettingsAgentNoticeText = {
       ack: { title: "发出消息", hint: "你给会话发了新的提问" },
       compact: { title: "上下文快满", hint: "Claude Code 开始压缩上下文" },
       idle: { title: "闲置等你", hint: "完成 5 分钟后你还没看过" },
-      quotaLow: { title: "额度快用完", hint: "Claude 或 Codex 的 5 小时、7 天用量到提醒线" },
+      quotaLow: { title: "额度快用完", hint: "Claude、Codex 或 Antigravity 的用量到提醒线" },
       quotaReset: { title: "额度已刷新", hint: "到过提醒线的额度重置了" },
+      officialReset: { title: "官网重置额度", hint: "Codex、Antigravity 或 Claude 官网全员重置、预告或发免费重置卡" },
     },
     footer: "点一行，上面的预览演这件事。「—」是这个渠道不管这件事；声音、手机没开时那一列是灰的。",
     soundsMoved: "每件事响不响",
     pushMoved: "推哪些事",
     openTable: "在事件总表里改 ›",
+  },
+  officialReset: {
+    title: "官网重置额度订阅",
+    footer: "只读取公开追踪源（allresets.com，按厂降级 didcodexreset.com / agyreset.com / claude-reset.com），不登录账号也不自动消耗重置卡。首次开启会静默建立基线，不补推历史旧公告。",
+    enabled: "订阅官网重置公告",
+    enabledHint: "定时检查 Codex、Antigravity 与 Claude 的官方全员重置、预告与免费重置卡动态",
+    providerTitle: (name) => `订阅 ${name}`,
+    providerHints: {
+      codex: "追踪 OpenAI Codex 全员重置、预告重置与重置卡发放",
+      antigravity: "追踪 Google Antigravity（AGY）Gemini 与全模型官网重置",
+      claude: "追踪 Anthropic Claude 全员重置与免费重置卡（如 clau.de/reset）",
+    },
+    eventCompleted: "官网全员重置（已生效）",
+    eventCompletedHint: "官方确认已给全员或付费用户刷新额度时提醒",
+    eventScheduled: "官网预告重置（提前 60 / 30 分钟）",
+    eventScheduledHint: "官方预告即将重置前提醒，方便先用完当期余量或暂缓消耗重置卡",
+    eventBanked: "免费重置卡发放与临期提醒",
+    eventBankedHint: "新发放可手动兑换的重置卡，以及到期前 3 天 / 24 小时 / 1 小时提醒",
+    interval: "检查间隔",
+    intervalHint: "后台拉取公开重置源的频率；会自动复用浮屿的网络代理",
+    intervalValue: (minutes) => `每 ${minutes} 分钟`,
+    pushImmediately: "立即推手机（忽略离开时长）",
+    pushImmediatelyHint: "开启手机推送后，官网重置公告不等离开电脑立即发送，避免错过临时福利",
+    checkNow: "同步状态",
+    checkAction: "立即检查",
+    checking: "检查中…",
+    neverChecked: "尚未检查，点右侧可立即同步并建立基线",
+    lastChecked: (clock, source, count) => `上次同步 ${clock} · 来源 ${source} · 已记录 ${count} 条动态`,
+    baselineReady: (count) => `已静默建立基线（记录 ${count} 条历史动态），后续新公告将实时提醒`,
+    checkedOk: (count) => `已同步最新动态（共 ${count} 条）`,
+    failed: (reason) => `拉取失败：${reason}`,
   },
   preview: {
     label: "通知预览",
@@ -404,13 +463,45 @@ export const en: SettingsAgentNoticeText = {
       ack: { title: "Message sent", hint: "You sent the session a new prompt" },
       compact: { title: "Context almost full", hint: "Claude Code starts compacting the context" },
       idle: { title: "Idle, waiting for you", hint: "Finished 5 minutes ago and you haven't looked" },
-      quotaLow: { title: "Quota running low", hint: "Claude or Codex 5-hour or 7-day usage reached the alert line" },
+      quotaLow: { title: "Quota running low", hint: "Claude, Codex, or Antigravity usage reached the alert line" },
       quotaReset: { title: "Quota reset", hint: "A quota that reached the alert line was reset" },
+      officialReset: { title: "Official quota reset", hint: "Codex, Antigravity, or Claude global resets, schedules, or free reset cards" },
     },
     footer: "Click a row to play that event in the preview above. A dash means the channel doesn't cover it; a column is greyed out while sound or phone push is off.",
     soundsMoved: "Which events play a sound",
     pushMoved: "Which events are pushed",
     openTable: "Change in the event table ›",
+  },
+  officialReset: {
+    title: "Official quota reset subscriptions",
+    footer: "Reads public tracker feeds only (allresets.com, with per-provider fallback to didcodexreset.com, agyreset.com, and claude-reset.com). No account sign-in or automatic redemption. Enabling silently records the current baseline without replaying past posts.",
+    enabled: "Subscribe to official reset feeds",
+    enabledHint: "Poll official global resets, scheduled resets, and free reset cards for Codex, Antigravity, and Claude",
+    providerTitle: (name) => `Subscribe to ${name}`,
+    providerHints: {
+      codex: "Track OpenAI Codex global resets, schedules, and banked reset credits",
+      antigravity: "Track Google Antigravity (AGY) Gemini and model quota resets",
+      claude: "Track Anthropic Claude global resets and redeemable reset grants (e.g. clau.de/reset)",
+    },
+    eventCompleted: "Global reset completed",
+    eventCompletedHint: "Notify when a provider confirms a global quota replenishment",
+    eventScheduled: "Scheduled reset (60m / 30m ahead)",
+    eventScheduledHint: "Remind before a scheduled reset so you can finish remaining quota or hold reset cards",
+    eventBanked: "Free reset cards & expiry alerts",
+    eventBankedHint: "Notify on new redeemable reset cards and 3d / 24h / 1h before expiry",
+    interval: "Check interval",
+    intervalHint: "How often to poll public reset feeds; reuses Fuyu's configured network proxy",
+    intervalValue: (minutes) => `Every ${minutes} min`,
+    pushImmediately: "Push to phone immediately",
+    pushImmediatelyHint: "Send official reset pushes without waiting for the away timer",
+    checkNow: "Sync status",
+    checkAction: "Check now",
+    checking: "Checking…",
+    neverChecked: "Not checked yet. Click Check now to sync and set the baseline.",
+    lastChecked: (clock, source, count) => `Last synced ${clock} · ${source} · ${count} updates`,
+    baselineReady: (count) => `Baseline recorded silently (${count} existing updates). Future announcements will notify you.`,
+    checkedOk: (count) => `Synced latest updates (${count} total)`,
+    failed: (reason) => `Sync failed: ${reason}`,
   },
   preview: {
     label: "Notice preview",

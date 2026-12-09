@@ -8,6 +8,7 @@ import { useTranslation } from "../../../i18n";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { AGENT_ALERT_STARTED, AGENT_QUOTA_ALERT_PERCENTS } from "../agentSettings";
 import type { AgentPushSettings } from "../push/storage";
+import { useOfficialResetSettings } from "../reset-feed/useOfficialResetSettings";
 import type { AgentSoundEvent } from "../sounds/events";
 import type { AgentSoundSettings } from "../sounds/storage";
 import type { PreviewEvent } from "./previewEvents";
@@ -69,6 +70,7 @@ export function EventTable({
   const selected = tableRowOf(event);
   const soundOff = !sounds.enabled;
   const pushOff = !push.enabled;
+  const [officialReset, setOfficialReset] = useOfficialResetSettings();
 
   const none = <span className="agent-event-table__na" title={table.na} aria-label={table.na}>—</span>;
 
@@ -123,33 +125,48 @@ export function EventTable({
         />
       );
     }
+    if (row.island.kind === "officialReset") {
+      return (
+        <SettingsSwitch
+          id="agent-reminder-officialReset"
+          checked={officialReset.enabled}
+          ariaLabel={`${title} · ${table.columns.island}`}
+          onChange={(enabled) => setOfficialReset((current) => ({ ...current, enabled }))}
+        />
+      );
+    }
     return <span className="agent-event-table__follow">{table.follow}</span>;
   };
 
-  const sound = (row: TableRow) => (
-    <span className="agent-event-table__sounds">
-      {row.sounds.map((name) => {
-        const twin = row.sounds.length > 1 ? table.twin[name as "approval" | "question"] : null;
-        const label = soundText[name].title;
-        const play = text.audition(label);
-        return (
-          <span key={name} className="agent-event-table__sound">
-            {twin ? <span className="agent-event-table__twin">{twin}</span> : null}
-            <SettingsSwitch
-              id={`agent-sound-${name}`}
-              checked={sounds.events[name]}
-              disabled={soundOff}
-              ariaLabel={`${label} · ${table.columns.sound}`}
-              onChange={(on) => onSounds({ ...sounds.events, [name]: on })}
-            />
-            <button className="agent-event-table__play" type="button" disabled={soundOff} aria-label={play} title={play} onClick={() => onAudition(name)}>
-              <Play size={11} strokeWidth={2.4} aria-hidden="true" />
-            </button>
-          </span>
-        );
-      })}
-    </span>
-  );
+  const sound = (row: TableRow) => {
+    if (row.sounds.length === 0) {
+      return row.id === "officialReset" ? <span className="agent-event-table__follow">{table.follow}</span> : none;
+    }
+    return (
+      <span className="agent-event-table__sounds">
+        {row.sounds.map((name) => {
+          const twin = row.sounds.length > 1 ? table.twin[name as "approval" | "question"] : null;
+          const label = soundText[name].title;
+          const play = text.audition(label);
+          return (
+            <span key={name} className="agent-event-table__sound">
+              {twin ? <span className="agent-event-table__twin">{twin}</span> : null}
+              <SettingsSwitch
+                id={`agent-sound-${name}`}
+                checked={sounds.events[name]}
+                disabled={soundOff}
+                ariaLabel={`${label} · ${table.columns.sound}`}
+                onChange={(on) => onSounds({ ...sounds.events, [name]: on })}
+              />
+              <button className="agent-event-table__play" type="button" disabled={soundOff} aria-label={play} title={play} onClick={() => onAudition(name)}>
+                <Play size={11} strokeWidth={2.4} aria-hidden="true" />
+              </button>
+            </span>
+          );
+        })}
+      </span>
+    );
+  };
 
   const phone = (row: TableRow) => {
     const name = row.push;

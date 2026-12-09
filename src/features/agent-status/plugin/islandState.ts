@@ -4,6 +4,7 @@ import type { AgentSessionSummary } from "../api";
 import type { KeepAwakeSnapshot } from "../keep-awake/api";
 import type { KeepAwakeManualOption } from "../keep-awake/model";
 import type { QuotaAlert } from "../quotaAlerts";
+import type { ResetFeedSnapshot } from "../reset-feed/api";
 import type { AgentSession } from "../session";
 import type { useIslandAgentAlerts } from "../useIslandAgentAlerts";
 import type { useIslandAgents } from "../useIslandAgents";
@@ -16,6 +17,7 @@ export type AgentPage = {
   unseen: Agents["unseenAgentSessions"];
   removal: Agents["agentRemoval"];
   usages: Agents["agentUsages"];
+  officialResetFeed: ResetFeedSnapshot | null;
   alerted: Alerts["alertedSession"];
   alertedStack: Alerts["alertedStack"];
   recentNotices: Alerts["recentNotices"];

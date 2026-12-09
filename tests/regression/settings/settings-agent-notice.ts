@@ -38,13 +38,18 @@ export async function checkAgentNoticeSettings(check: (condition: unknown, messa
   const groupTitles = () => [...document.querySelectorAll(".settings-group__title")].map((title) => title.textContent).join("|");
   const before = commands.length;
 
-  check(groupTitles() === "每件事从哪儿提醒你" && document.querySelectorAll(".agent-event-table").length === 1,
-    "Agent > Alerts opens on one table of events under the preview");
-  check(tableRows().join("|") === "等你确认或回答|完成|出错|开始新一轮|发出消息|上下文快满|闲置等你|额度快用完|额度已刷新",
+  check(groupTitles() === "每件事从哪儿提醒你|官网重置额度订阅" && document.querySelectorAll(".agent-event-table").length === 1,
+    "Agent > Alerts opens on the event table and official reset subscription group under the preview");
+  check(tableRows().join("|") === "等你确认或回答|完成|出错|开始新一轮|发出消息|上下文快满|闲置等你|额度快用完|额度已刷新|官网重置额度",
     "The table has one row per event, named the same way for the island, sound and phone");
-  check(document.querySelectorAll(".agent-event-table [id^='agent-sound-']").length === 10 && document.querySelectorAll(".agent-event-table [id^='agent-push-']").length === 3
-    && ["agentAlertApproval", "agentAlertQuestion", "agentAlertCompleted", "agentAlertFailed"].every((key) => toggle(key)),
-    "Every sound and push switch and every island switch (including separate approval and question switches) shows up in the table exactly once");
+  check(document.querySelectorAll(".agent-event-table [id^='agent-sound-']").length === 10 && document.querySelectorAll(".agent-event-table [id^='agent-push-']").length === 6
+    && ["agentAlertApproval", "agentAlertQuestion", "agentAlertCompleted", "agentAlertFailed", "officialReset"].every((key) => toggle(key)),
+    "Every sound and push switch and every island switch (including separate approval, question and official reset switches) shows up in the table exactly once");
+  await click(toggle("officialReset"));
+  check(rowTitles().includes("订阅 Codex") && rowTitles().includes("订阅 Antigravity") && rowTitles().includes("订阅 Claude"),
+    "Turning on official reset subscriptions reveals Codex, Antigravity, and Claude provider toggles");
+  await click(toggle("officialReset"));
+  check(!rowTitles().includes("订阅 Codex"), "Turning official reset subscriptions back off hides provider toggles");
   check(document.querySelectorAll(".agent-event-table__row--active").length === 1 && document.querySelector(".agent-event-table__row--active.agent-reminder-row--waiting"),
     "The row of the notice the preview shows is marked");
   check(document.querySelectorAll(".agent-reminder-stage__chip").length === 7 && shown() === "approval" && deskButton("允许") && deskButton("拒绝"),

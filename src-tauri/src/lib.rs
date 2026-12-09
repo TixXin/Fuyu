@@ -42,6 +42,7 @@ mod mail;
 #[cfg_attr(target_os = "macos", path = "qq_notifications/macos.rs")]
 mod qq_notifications;
 mod recording;
+mod reset_feed;
 #[cfg_attr(not(windows), path = "rename_migration/unsupported.rs")]
 mod rename_migration;
 mod screenshot;
@@ -376,6 +377,7 @@ pub fn run() {
             calendar;
             agent_approval;
             claude_usage;
+            reset_feed;
             device_use;
             ocr_language;
             device_events;
