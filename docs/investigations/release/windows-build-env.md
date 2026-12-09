@@ -82,7 +82,7 @@
 **可选：F63 构建前自动检查 `target` 和 `node_modules` 的完整性标记**（F 组，开发工具）
 
 - 做什么：把 `scripts/dev-integrity.mjs` 现在只管 `target/debug` 的检查推广到 `src-tauri/target` 和 `node_modules`：有 Low 就提成 Medium，并在提示里写上症状（LNK1104、测试报拒绝访问、esbuild Access is denied）。在 `pnpm heavy`、`build:exe`、`pnpm verify` 开头调用；`workflow.md`「排障」加一条，链到本文。
-- `--scope`：`scripts/dev-integrity.mjs,scripts/heavy/heavy.mjs,scripts/build-exe.mjs,scripts/stop-running-island.mjs,tests/scripts/dev-integrity.test.mjs,docs/architecture/workflow.md`
+- `--scope`：`scripts/dev-integrity.mjs,scripts/heavy/heavy.mjs,scripts/build-exe.mjs,scripts/stop-running-island.mjs,tests/scripts/mq/dev-integrity.test.mjs,docs/architecture/workflow.md`
 - 怎样算做完：单元测试覆盖「Low → 提升」「已是 Medium → 不动」「非 Windows → 跳过」；`pnpm check` + `pnpm build` 通过。
 - 作用：防 `target` 或 `node_modules` 重建后复发。不做也行，复发时按下面第 3 步手动修。
 

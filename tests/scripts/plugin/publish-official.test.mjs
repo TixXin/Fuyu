@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  applySubmissionPlan,
+  buildPrTitleAndBody,
+  parseArgs,
+  planOfficialPublish,
+} from "../../../scripts/plugins-v3/publish-official.mjs";
+
+test("parseArgs defaults to dry-run unless --yes is passed", () => {
+  assert.equal(parseArgs([]).dryRun, true);
+  assert.equal(parseArgs(["--dry-run"]).dryRun, true);
+  const yes = parseArgs(["--yes", "--no-auto-merge", "--ref", "HEAD"]);
+  assert.equal(yes.dryRun, false);
+  assert.equal(yes.yes, true);
+  assert.equal(yes.autoMerge, false);
+  assert.equal(yes.ref, "HEAD");
+  assert.throws(() => parseArgs(["--unknown-flag"]), /Unknown argument/);
+});
+
+test("planOfficialPublish separates new plugins, updated plugins, and up-to-date plugins", () => {
+  const local = [
+    { dir: "weather", name: "@fuyu/weather", version: "1.7.0", commit: "aaa1111111", path: "plugins/v3/official/weather" },
+    { dir: "teleprompter", name: "@fuyu/teleprompter", version: "1.0.0", commit: "bbb2222222", path: "plugins/v3/official/teleprompter" },
+    { dir: "alarm", name: "@fuyu/alarm", version: "1.2.1", commit: "ccc3333333", path: "plugins/v3/official/alarm" },
+  ];
+  const market = new Map([
+    [
+      "weather",
+      {
+        name: "@fuyu/weather",
+        path: "plugins/v3/official/weather",
+        versions: [{ version: "1.5.1", repository: "https://github.com/TixXin/fuyu", commit: "old0000000" }],
+      },
+    ],
+    [
+      "alarm",
+      {
+        name: "@fuyu/alarm",
+        path: "plugins/v3/official/alarm",
+        versions: [{ version: "1.2.1", repository: "https://github.com/TixXin/fuyu", commit: "ccc3333333" }],
+      },
+    ],
+  ]);
+
+  const plan = planOfficialPublish(local, market, {
+    mainSha: "ddd4444444",
+    currentToolsCommit: "oldtools00",
+    toolsChanged: true,
+  });
+
+  assert.deepEqual(plan.created.map((item) => item.dir), ["teleprompter"]);
+  assert.deepEqual(plan.updated.map((item) => ({ dir: item.dir, previous: item.previous, version: item.version })), [
+    { dir: "weather", previous: "1.5.1", version: "1.7.0" },
+  ]);
+  assert.equal(plan.bumpTools, true);
+  assert.equal(plan.nextToolsCommit, "ddd4444444");
+});
+
+test("planOfficialPublish does not bump tools when all plugins are already up to date", () => {
+  const local = [
+    { dir: "alarm", name: "@fuyu/alarm", version: "1.2.1", commit: "ccc3333333", path: "plugins/v3/official/alarm" },
+  ];
+  const market = new Map([
+    [
+      "alarm",
+      {
+        name: "@fuyu/alarm",
+        path: "plugins/v3/official/alarm",
+        versions: [{ version: "1.2.1", repository: "https://github.com/TixXin/fuyu", commit: "ccc3333333" }],
+      },
+    ],
+  ]);
+
+  const plan = planOfficialPublish(local, market, {
+    mainSha: "ddd4444444",
+    currentToolsCommit: "oldtools00",
+    toolsChanged: true,
+  });
+  assert.equal(plan.created.length, 0);
+  assert.equal(plan.updated.length, 0);
+  assert.equal(plan.bumpTools, false);
+  assert.equal(plan.nextToolsCommit, null);
+});
+
+test("applySubmissionPlan creates new submission and appends without duplicating existing versions", () => {
+  const item = {
+    dir: "teleprompter",
+    name: "@fuyu/teleprompter",
+    version: "1.0.0",
+    commit: "bbb2222222",
+    path: "plugins/v3/official/teleprompter",
+  };
+  const created = applySubmissionPlan(undefined, item);
+  assert.deepEqual(created, {
+    name: "@fuyu/teleprompter",
+    path: "plugins/v3/official/teleprompter",
+    versions: [{ version: "1.0.0", repository: "https://github.com/TixXin/fuyu", commit: "bbb2222222" }],
+  });
+
+  const duplicate = applySubmissionPlan(created, item);
+  assert.equal(duplicate.versions.length, 1);
+
+  const next = applySubmissionPlan(created, { ...item, version: "1.1.0", commit: "eee5555555" });
+  assert.deepEqual(next.versions.map((v) => v.version), ["1.0.0", "1.1.0"]);
+});
+
+test("buildPrTitleAndBody summarizes new plugins, updates, and tools bump", () => {
+  const { title, body } = buildPrTitleAndBody(
+    {
+      created: [{ dir: "teleprompter", name: "@fuyu/teleprompter", version: "1.0.0", commit: "bbb2222222" }],
+      updated: [{ dir: "weather", name: "@fuyu/weather", previous: "1.5.1", version: "1.7.0", commit: "aaa1111111" }],
+      bumpTools: true,
+      nextToolsCommit: "ddd4444444abcdef",
+    },
+    { mainSha: "ddd4444444abcdef" },
+  );
+  assert.equal(title, "feat(v3): publish 1 new official plugin and 1 official plugin update");
+  assert.match(body, /market\/v3\/tools\.json/);
+  assert.match(body, /@fuyu\/teleprompter/);
+  assert.match(body, /1\.5\.1 -> 1\.7\.0/);
+});

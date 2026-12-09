@@ -49,7 +49,7 @@
 
 ### H4 `plugins-v3-release-resources`：拿字符串查发布配置和 macOS 工作流
 
-- **文件**：`tests/scripts/plugins-v3-release-resources.test.mjs`，下面两条：
+- **文件**：`tests/scripts/plugin/plugins-v3-release-resources.test.mjs`，下面两条：
   - 「both Windows release overlays carry the same resources」的本地这一半：在 `scripts/release/prepare-release-config.mjs` 上匹配 `/resources: releaseResources\(\)/` 和 `/await prepareReleaseResources\(\)/`。
   - 「the macOS release build bundles the resources after preparing them」：在 `.github/workflows/release-macos.yml` 上用 `indexOf` 找 `run: node scripts/plugins-v3/release-resources.mjs\n` 是否排在 `--config "$(node … --overlay)"` 前面，再逐个 `includes` 要带的文件名。
 - **问题**：调用在、但值后来被覆盖或没传进配置，测试照过，**发出去的安装包不带插件资源**。写成 `{ ...releaseResources() }`、`Promise.all([...])`、`pnpm node …`、换个引号，或把步骤挪进 composite action，测试就挂。文件名只出现在一句 `echo` 里也算过。macOS 那条已经因为 CRLF 挂过一次（388adf2b）。
@@ -126,7 +126,7 @@
 
 ### M7 `nsis-template`：锁死安装器脚本的行排列
 
-- **文件**：`tests/scripts/nsis-template.test.mjs`，「the installer's shortcuts are named 浮屿, and old Fuyu.lnk ones are renamed or removed」。
+- **文件**：`tests/scripts/build/nsis-template.test.mjs`，「the installer's shortcuts are named 浮屿, and old Fuyu.lnk ones are renamed or removed」。
 - **问题**：要求 `!define SHORTCUTNAME "${U+6D6E}${U+5C7F}"`、每行 `${PRODUCTNAME}.lnk` 都带 `${dir}`，以及 `Function CreateOrUpdateDesktopShortcut` 下面紧跟着的两行一字不差。函数里多加一行就挂。同一条里查 ASCII 的部分没问题。
 - **建议**：`scripts/release/smoke-test.ps1` 已经在干净机器上装了真安装包，让它断言 `浮屿.lnk` 在、`Fuyu.lnk` 不在，然后删掉这几条正则，ASCII 检查留下。工作量 M，属于发布相关，要跑完整的 `pnpm tauri build`。
 

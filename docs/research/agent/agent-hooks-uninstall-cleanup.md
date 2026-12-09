@@ -155,7 +155,7 @@ flowchart LR
 3. **NSIS 模板精确接入（`src-tauri/windows/installer.nsi`）**：
    - 在 `PageLeaveReinstall`（第 406 行附近）非更新模式的重装卸载命令后追加 `/REINSTALL`，并在 `un.onInit` 中用 `${GetOptions} $CMDLINE "/REINSTALL"` 解析到 `Var ReinstallMode`；
    - 在 `Section Uninstall` 的 `!insertmacro CheckIfAppIsRunning`（第 859 行）**之后**、`Delete "$INSTDIR\${MAINBINARYNAME}.exe"`（第 863 行）**之前**加入 `; Fuyu:` 标记段：当 `$UpdateMode <> 1` 且 `$ReinstallMode <> 1` 时，根据 `$DeleteAppDataCheckboxState` 调用 `ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --uninstall-cleanup [--delete-data]'`；
-   - 保持 `installer.nsi` 纯 ASCII 编码，确保 `tests/scripts/nsis-template.test.mjs` 通过，并补充脚本单测校验卸载段落顺序。
+   - 保持 `installer.nsi` 纯 ASCII 编码，确保 `tests/scripts/build/nsis-template.test.mjs` 通过，并补充脚本单测校验卸载段落顺序。
 
 ### 第 4 步：钩子命令与外部插件自身的 Fail-Open 静默自愈（跨平台终极兜底）
 

@@ -17,7 +17,7 @@
 - 已安装的包，`id` 就是包名（`package.json` 的 `name`），不一样时拒绝加载。数据目录是 `plugins-v3/data/@作用域/名字/`（[v3-builtins.md](v3-builtins.md)「插件的数据目录」）。
 - 写了 `source` 的条目，`name` 由宿主按 `fuyu.host` 填，`plugins.yml` 里写的 `name` 不用；只有界面、没有 `fuyu.host` 的插件，宿主用一个空的宿主部分（`host/client-only.mjs`）占位，让它和别的插件一样有「运行 / 关掉」的状态。
 - 写回：设置窗口经加载器改开关和配置时，include 只把改了的键写回文件，`source`、`path` 原样保留。
-- 校验用的 `@fuyu/plugin-manifest` 是 `plugin-base` 的依赖（静态 import），打包宿主时一起打进去：`bundle-host.mjs` 的产物拷到仓库外也能校验（`tests/scripts/plugins-v3-bundle-host.test.mjs`）。`plugin-base` 的边界测试只多放行了这一个包。
+- 校验用的 `@fuyu/plugin-manifest` 是 `plugin-base` 的依赖（静态 import），打包宿主时一起打进去：`bundle-host.mjs` 的产物拷到仓库外也能校验（`tests/scripts/plugin/plugins-v3-bundle-host.test.mjs`）。`plugin-base` 的边界测试只多放行了这一个包。
 - `appVersion`：`startHost({ appVersion })`，命令行 `--app-version <版本>`。Rust 现在还没传（E36.3.10 改宿主参数时一起加）；没传时 `engines.fuyu` 只核对写法，不核对版本。
 
 ## 拒绝加载
