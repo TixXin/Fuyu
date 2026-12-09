@@ -108,6 +108,10 @@
   transition: stroke-dasharray var(--motion-medium) var(--motion-ease);
 }
 
+.agent-usage-ring__arc--credit {
+  opacity: 0.72;
+}
+
 .agent-usage-ring__icon {
   grid-area: 1 / 1;
   z-index: 1;
@@ -208,40 +212,15 @@
   font-size: 11.5px;
 }
 
-.agent-usage-rings__divider {
-  width: 1px;
-  height: 14px;
-  flex: none;
-  margin: 0 2px;
-  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.14);
-}
-
-.agent-usage-rings__tail {
+.agent-usage-ring__credit-num {
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-}
-
-.agent-usage-rings__tail--push {
-  margin-left: auto;
-  padding-left: 6px;
-}
-
-.agent-usage-ring__credit {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--text-2);
-  white-space: nowrap;
-}
-
-.agent-usage-ring__credit .agent-usage__source {
-  grid-column: auto;
+  align-items: baseline;
+  gap: 3px;
 }
 
 .agent-usage-ring__money {
   color: var(--text-1);
+  font-size: 11.5px;
   font-weight: 600;
 }
 

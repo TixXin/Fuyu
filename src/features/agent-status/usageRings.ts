@@ -1,4 +1,5 @@
 import type { AgentUsageRingStyle, AgentUsageSource } from "./agentSettings.ts";
+import type { CreditFigures } from "./usage.ts";
 
 export type RingGeometry = {
   size: number;
@@ -96,5 +97,23 @@ export function ringArcColor(source: AgentUsageSource, used: number): string {
   const clamped = clampPercent(used);
   if (clamped >= 95) return "var(--error-text, var(--color-light-needs))";
   if (clamped >= 85) return "var(--color-warning)";
+  return `var(--usage-ring-${source}, var(--color-accent))`;
+}
+
+export function creditRingActive(credit: CreditFigures): boolean {
+  if (credit.kind === "credits") return credit.sevenDay > 0 || credit.today > 0;
+  const amount = Number.parseFloat(credit.total);
+  return Number.isFinite(amount) && amount > 0;
+}
+
+export function creditRingSpec(credit: CreditFigures, style: AgentUsageRingStyle): RingArcSpec {
+  const { size, strokeWidth } = ringGeometry(style);
+  const center = size / 2;
+  const radius = (size - strokeWidth) / 2 - 0.3;
+  const active = creditRingActive(credit);
+  return { kind: "circle", cx: center, cy: center, r: radius, strokeWidth, dash: active ? 100 : 0, used: active ? 50 : 0 };
+}
+
+export function creditRingColor(source: AgentUsageSource): string {
   return `var(--usage-ring-${source}, var(--color-accent))`;
 }
