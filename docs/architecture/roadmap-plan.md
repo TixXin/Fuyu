@@ -1,3 +1,8 @@
+---
+status: active
+last_reviewed: 2026-12-08
+---
+
 # 浮屿下一阶段路线图（2026-12 至 2027-05）
 
 > 日期：2026-11-27，基于 v0.3.15-beta.1。依据：[competitive-landscape.md](../research/product/competitive-landscape.md)（四路竞品调研）、[platforms.md](platforms.md)、`pnpm tasks` 现有任务、浮汐群反馈 FB-1 至 FB-35、GitHub issue。

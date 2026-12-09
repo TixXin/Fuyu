@@ -1,6 +1,7 @@
 import { Volume2, VolumeX } from "lucide-react";
 import { FuyuAppIcon } from "./JellyfishAvatar";
-import { RELEASE_URLS, type Lang } from "../data/siteData";
+import type { Lang } from "../data/siteData";
+import { getSiteUrl } from "../utils/sitePrefs";
 import { sfx } from "../utils/sfx";
 import "./TopOrbitalNav.css";
 
@@ -9,6 +10,7 @@ interface TopOrbitalNavProps {
   onToggleLang: () => void;
   sfxOn: boolean;
   onToggleSfx: () => void;
+  primaryDownloadUrl: string;
 }
 
 export function TopOrbitalNav({
@@ -16,6 +18,7 @@ export function TopOrbitalNav({
   onToggleLang,
   sfxOn,
   onToggleSfx,
+  primaryDownloadUrl,
 }: TopOrbitalNavProps) {
   const zh = lang === "zh";
 
@@ -30,9 +33,12 @@ export function TopOrbitalNav({
         <nav className="kn-links" aria-label="Primary">
           <a href="#top" onClick={() => sfx.click()}>{zh ? "在线体验" : "Interactive"}</a>
           <a href="#agents" onClick={() => sfx.click()}>{zh ? "AI 代理" : "Agents"}</a>
-          <a href="#capabilities" onClick={() => sfx.click()}>{zh ? "性能与能力" : "Craft"}</a>
+          <a href="#alerts" onClick={() => sfx.click()}>{zh ? "提示音" : "Alerts"}</a>
           <a href="#plugins" onClick={() => sfx.click()}>{zh ? "插件生态" : "Plugins"}</a>
           <a href="#download" onClick={() => sfx.click()}>{zh ? "下载" : "Download"}</a>
+          <a href={getSiteUrl(lang, "/docs/")} target="_blank" rel="noreferrer" onClick={() => sfx.click()}>
+            {zh ? "文档" : "Docs"}
+          </a>
         </nav>
 
         <div className="kn-actions">
@@ -61,9 +67,7 @@ export function TopOrbitalNav({
           </button>
 
           <a
-            href={RELEASE_URLS.windows}
-            target="_blank"
-            rel="noreferrer"
+            href={primaryDownloadUrl}
             className="kn-dl-pill"
             onClick={() => sfx.click()}
           >

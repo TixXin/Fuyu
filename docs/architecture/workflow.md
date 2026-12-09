@@ -1,3 +1,8 @@
+---
+status: active
+last_reviewed: 2026-12-08
+---
+
 # 开发与合入流程
 
 代理会话怎样在本地开发、攒提交、合入 `main`。必须遵守的几条在 [AGENTS.md](../../AGENTS.md)「Git 与协作」。这份只留主线和索引，细则按主题分在 [workflow/](workflow/) 下，用到哪份读哪份，不用都读。

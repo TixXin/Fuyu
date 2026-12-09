@@ -59,9 +59,9 @@
   </p>
 
   <p>
-    <a href="../assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Démonstration de Fuyu : les fenêtres éparpillées sur le bureau se rangent dans l'île en haut de l'écran, qui affiche tour à tour les tâches, la musique avec les paroles, de nouveaux messages, le presse-papiers, la traduction et une demande d'approbation d'un agent IA, puis se replie toute seule" width="800" height="450"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Démonstration de Fuyu : les fenêtres éparpillées sur le bureau se rangent dans l'île en haut de l'écran, qui affiche tour à tour les tâches, la musique avec les paroles, de nouveaux messages, le presse-papiers, la traduction et une demande d'approbation d'un agent IA, puis se replie toute seule" width="800" height="450"></a>
     <br>
-    <sub>Le tour complet en 43 secondes. L'île que vous voyez est le vrai frontend, pas un enregistrement d'écran (<a href="../../video/README.md">comment c'est fait</a>, en chinois) · <a href="../assets/promo-001-one-island-en.mp4">Voir la vidéo complète avec le son</a> · <a href="../assets/promo-004-one-day-en.mp4">Une journée avec Fuyu (46 secondes, commentée)</a> · <a href="../assets/promo-005-at-work-en.mp4">Construire Fuyu avec Fuyu (2 minutes, commentée)</a></sub>
+    <sub>Le tour complet en 43 secondes. L'île que vous voyez est le vrai frontend, pas un enregistrement d'écran (<a href="../../video/README.md">comment c'est fait</a>, en chinois) · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4">Voir la vidéo complète avec le son</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day-en.mp4">Une journée avec Fuyu (46 secondes, commentée)</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work-en.mp4">Construire Fuyu avec Fuyu (2 minutes, commentée)</a></sub>
   </p>
 </div>
 

@@ -58,9 +58,9 @@
   </p>
 
   <p>
-    <a href="../assets/promo-001-one-island.mp4"><img src="../assets/readme/tour-zh.gif" alt="浮嶼示範：桌面上散落的視窗收進螢幕頂端的島，依序展開待辦、音樂與歌詞、新訊息、剪貼簿、翻譯和 AI Agent 審核，最後自己收回去" width="800" height="450"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island.mp4"><img src="../assets/readme/tour-zh.gif" alt="浮嶼示範：桌面上散落的視窗收進螢幕頂端的島，依序展開待辦、音樂與歌詞、新訊息、剪貼簿、翻譯和 AI Agent 審核，最後自己收回去" width="800" height="450"></a>
     <br>
-    <sub>43 秒看一輪。畫面裡的島就是真正的前端，不是螢幕錄影（<a href="../../video/README.md">怎麼做的</a>）· <a href="../assets/promo-001-one-island.mp4">觀看有聲音的完整影片</a> · <a href="../assets/promo-004-one-day.mp4">《浮嶼的一天》（41 秒，有旁白）</a> · <a href="../assets/promo-005-at-work.mp4">《用浮嶼開發浮嶼》（2 分鐘，有旁白）</a></sub>
+    <sub>43 秒看一輪。畫面裡的島就是真正的前端，不是螢幕錄影（<a href="../../video/README.md">怎麼做的</a>）· <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island.mp4">觀看有聲音的完整影片</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day.mp4">《浮嶼的一天》（41 秒，有旁白）</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work.mp4">《用浮嶼開發浮嶼》（2 分鐘，有旁白）</a></sub>
   </p>
 </div>
 

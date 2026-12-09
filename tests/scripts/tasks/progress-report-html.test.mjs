@@ -128,10 +128,10 @@ test("CLI reads separate files, writes the page and prints its path", () => {
   }
 });
 
-test("arguments: data is required, default output goes under ai-guide/progress", () => {
+test("arguments: data is required, default output goes under node_modules/.cache/fuyu-progress", () => {
   assert.throws(() => parseArgs([]), /缺数据/);
   assert.throws(() => parseArgs(["--out"]), /缺文件/);
   assert.throws(() => parseArgs(["a.json", "b.json"]), /多给了/);
   const out = defaultOut(new Date(2026, 10, 16, 9, 5, 7), "/repo");
-  assert.equal(out, path.join("/repo", "ai-guide", "progress", "2026-11-16-090507.html"));
+  assert.equal(out, path.join("/repo", "node_modules", ".cache", "fuyu-progress", "2026-11-16-090507.html"));
 });

@@ -1,3 +1,8 @@
+---
+status: active
+last_reviewed: 2026-12-08
+---
+
 # 桌面组件（Desktop Widgets）架构方案
 
 > 状态：**方案已定（2026-12-07，总管代用户拍板：6 项全选 A）**，任务 C233（原 C232 因与 Mac 端撞号改号），对应 issue #1609。现已进入 Windows 桌面层原型与 MVP 实施阶段。

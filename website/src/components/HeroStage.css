@@ -20,7 +20,7 @@
   position: relative;
   z-index: 2;
   max-width: 980px;
-  margin: 0 auto 44px;
+  margin: 0 auto 42px;
   text-align: center;
 }
 
@@ -47,7 +47,7 @@
 }
 
 .hero-sub {
-  margin: 0 auto 30px;
+  margin: 0 auto 28px;
   max-width: 620px;
   font-size: clamp(15.5px, 1.55vw, 18px);
   line-height: 1.72;
@@ -59,22 +59,89 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
 }
 
-.hero-text-link {
-  display: inline-flex;
+.hero-channels {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 0 12px;
-  height: 44px;
-  font-size: 14px;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.hero-channels i {
+  font-style: normal;
+  opacity: 0.45;
+}
+
+.hero-channels a,
+.hero-inline-btn {
   color: var(--ink-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line-mid);
   transition: color 0.2s;
 }
 
-.hero-text-link:hover {
+.hero-inline-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+}
+
+.hero-channels a:hover,
+.hero-inline-btn:hover {
   color: var(--ink-primary);
+}
+
+.hero-proof-strip {
+  margin: 22px auto 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--line-hair);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.proof-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  transition: color 0.2s;
+}
+
+.proof-item strong {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+a.proof-item:hover {
+  color: var(--ink-primary);
+}
+
+.proof-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--line-hair);
+}
+
+.proof-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-mint);
+  box-shadow: 0 0 8px var(--accent-mint);
 }
 
 .hero-stage-mount {
@@ -88,5 +155,12 @@
   }
   .hero-copy {
     margin-bottom: 34px;
+  }
+  .hero-proof-strip {
+    border-radius: 16px;
+    padding: 10px 14px;
+  }
+  .proof-sep {
+    display: none;
   }
 }
