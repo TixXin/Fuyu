@@ -12,7 +12,7 @@ import {
 import { PACKAGES_SUBDIR } from "../../../../packages/plugin-cli/src/installer.mjs";
 import { bundleViews } from "./marketBundles.mjs";
 import { newCapabilities, capabilitiesOf } from "./marketCapabilities.mjs";
-import { firstPublishedAt, marketSince, packageIcon, packageReach, pluginIcon, pluginKeywords, pluginScreenshots } from "./marketListing.mjs";
+import { firstPublishedAt, marketSince, packageIcon, packageReach, pluginCuration, pluginDesktopWidgets, pluginIcon, pluginKeywords, pluginKind, pluginScreenshots, pluginStats } from "./marketListing.mjs";
 import { installedSignatureView } from "./marketPackageSignature.mjs";
 import { readState } from "./marketState.mjs";
 
@@ -321,9 +321,19 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
     const revocation = inst ? revocationView(state.revocations, plugin.name, inst.version) : null;
     const instRevoked = revocation?.level === "disable";
     const allRevoked = !inst && Array.isArray(plugin.versions) && plugin.versions.length > 0 && selected.skipped.length === plugin.versions.length && selected.skipped.some((item) => item.reason === "revoked");
+    const kind = pluginKind(manifest);
+    const desktopWidgets = pluginDesktopWidgets(manifest);
+    const curation = pluginCuration(plugin, official);
+    const stats = pluginStats(plugin);
+    const slots = Array.isArray(manifest.slots) ? manifest.slots.filter((item) => typeof item === "string") : [];
     return {
       name: plugin.name,
       official,
+      ...(kind ? { kind } : {}),
+      ...(slots.length > 0 ? { slots } : {}),
+      ...(desktopWidgets ? { desktopWidgets } : {}),
+      ...(curation ? { curation } : {}),
+      ...(stats ? { stats } : {}),
       publisher: { github: String(plugin.publisher?.github ?? ""), official },
       displayName: isObject(manifest.displayName) ? manifest.displayName : { "zh-CN": plugin.name, en: plugin.name },
       description: isObject(manifest.description) ? manifest.description : { "zh-CN": "", en: "" },

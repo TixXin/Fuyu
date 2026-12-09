@@ -67,7 +67,7 @@
 
 | 原位置 | 现在的位置 |
 |---|---|
-| `windows/island/slots/pages.tsx` 的各展开页、`slots/pageSlot.ts` 的 `BUILTIN_PAGES` | 各功能的 `plugin/island.tsx`（组件）和 `plugin/page.ts`（`islandPage` 元数据，单元测试 `tests/unit/islandPageSlot.mjs` 按目录读）；`HeaderDotPage` → `windows/island/types.ts` |
+| `windows/island/slots/pages.tsx` 的各展开页、`slots/pageSlot.ts` 的 `BUILTIN_PAGES` | 各功能的 `plugin/island.tsx`（组件）和 `plugin/page.ts`（`islandPage` 元数据，单元测试 `tests/unit/island/islandPageSlot.mjs` 按目录读）；`HeaderDotPage` → `windows/island/types.ts` |
 | `slots/header.tsx` 的消息、翻译、截图按钮 | `messages`、`translation`、`screenshot` 的 `plugin/island.tsx`；设置、重置位置、最小化留在外壳 |
 | `slots/collapsed.tsx` 的邮件、更新、设备占用、文件中转、音乐、用量环、计时、会话数、中心图案 | 各自功能的 `plugin/island.tsx`；状态灯和上下文类型留在外壳 |
 | `slots/alerts.tsx` 的设备、额度、音量亮度提醒 | `device-events`、`agent-status`、`system-levels` 的 `plugin/island.tsx`；`NotchAlertSources` 留在外壳 |

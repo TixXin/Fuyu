@@ -12,6 +12,8 @@ use crate::win32::{webview_memory, webview_suspend};
 const ENV_FLAG: &str = "FUYU_WEBVIEW_LOW_MEMORY";
 const ENV_SUSPEND_FLAG: &str = "FUYU_WEBVIEW_SUSPEND";
 const SUSPEND_AFTER_HIDDEN: Duration = Duration::from_secs(180);
+const SUSPEND_AFTER_HIDDEN_AUXILIARY: Duration = Duration::from_secs(30);
+const SUSPEND_DEFER_INTERVAL: Duration = Duration::from_secs(180);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SuspendPhase {
@@ -138,6 +140,16 @@ impl SuspendTracker {
     fn forget(&mut self, label: &str) {
         self.windows.remove(label);
     }
+
+    fn pending_hidden_except(&self, exclude: &str) -> Vec<(String, u64)> {
+        self.windows
+            .iter()
+            .filter(|(label, entry)| {
+                label.as_str() != exclude && entry.hidden && matches!(entry.phase, SuspendPhase::Active)
+            })
+            .map(|(label, entry)| (label.clone(), entry.generation))
+            .collect()
+    }
 }
 
 struct ScheduledSuspend {
@@ -204,7 +216,15 @@ fn scheduler_loop() {
     }
 }
 
-fn schedule_suspend(app: &AppHandle, label: &str, generation: u64) {
+fn suspend_delay_for(label: &str) -> Duration {
+    if label == crate::island::WINDOW_LABEL {
+        SUSPEND_AFTER_HIDDEN
+    } else {
+        SUSPEND_AFTER_HIDDEN_AUXILIARY
+    }
+}
+
+fn schedule_suspend_after(app: &AppHandle, label: &str, generation: u64, delay: Duration) {
     ensure_scheduler_thread();
     let (lock, condvar) = scheduler();
     let mut scheduled = lock.lock().unwrap_or_else(PoisonError::into_inner);
@@ -213,7 +233,7 @@ fn schedule_suspend(app: &AppHandle, label: &str, generation: u64) {
         ScheduledSuspend {
             app: app.clone(),
             generation,
-            deadline: Instant::now() + SUSPEND_AFTER_HIDDEN,
+            deadline: Instant::now() + delay,
         },
     );
     condvar.notify_one();
@@ -239,7 +259,9 @@ fn flag_on(value: Option<&str>) -> bool {
 }
 
 fn is_target(label: &str) -> bool {
-    label == crate::translation::WINDOW_LABEL || label == crate::clipboard_history::POPUP_WINDOW_LABEL
+    label == crate::translation::WINDOW_LABEL
+        || label == crate::clipboard_history::POPUP_WINDOW_LABEL
+        || label.starts_with(crate::plugin_kernel::plugin_windows::WINDOW_PREFIX)
 }
 
 fn has_other_visible_window(app: &AppHandle, label: &str) -> bool {
@@ -261,7 +283,7 @@ fn attempt_suspend(app: &AppHandle, label: &str, generation: u64) {
         .begin_suspend(label, generation, window_visible, other_visible);
     match decision {
         BeginSuspend::Skip => {}
-        BeginSuspend::Defer => schedule_suspend(app, label, generation),
+        BeginSuspend::Defer => schedule_suspend_after(app, label, generation, SUSPEND_DEFER_INTERVAL),
         BeginSuspend::Suspend => {
             let app_done = app.clone();
             let app_err = app.clone();
@@ -323,7 +345,7 @@ pub(crate) fn hidden<R: Runtime>(window: &WebviewWindow<R>) {
     }
 }
 
-pub(crate) fn hidden_island(window: &WebviewWindow) {
+pub(crate) fn hidden_auxiliary(window: &WebviewWindow) {
     hidden(window);
     if !suspend_enabled() {
         return;
@@ -332,7 +354,34 @@ pub(crate) fn hidden_island(window: &WebviewWindow) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .mark_hidden(window.label());
-    schedule_suspend(window.app_handle(), window.label(), generation);
+    schedule_suspend_after(
+        window.app_handle(),
+        window.label(),
+        generation,
+        SUSPEND_AFTER_HIDDEN_AUXILIARY,
+    );
+}
+
+pub(crate) fn hidden_island(window: &WebviewWindow) {
+    hidden(window);
+    if !suspend_enabled() {
+        return;
+    }
+    let (generation, auxiliaries) = {
+        let mut guard = tracker().lock().unwrap_or_else(PoisonError::into_inner);
+        let generation = guard.mark_hidden(window.label());
+        let auxiliaries = guard.pending_hidden_except(window.label());
+        (generation, auxiliaries)
+    };
+    schedule_suspend_after(window.app_handle(), window.label(), generation, SUSPEND_AFTER_HIDDEN);
+    for (label, aux_generation) in auxiliaries {
+        schedule_suspend_after(
+            window.app_handle(),
+            &label,
+            aux_generation,
+            SUSPEND_AFTER_HIDDEN_AUXILIARY,
+        );
+    }
 }
 
 pub(crate) fn showing<R: Runtime>(window: &WebviewWindow<R>) {
@@ -356,7 +405,12 @@ pub(crate) fn wake_window(window: &WebviewWindow) {
         .unwrap_or_else(PoisonError::into_inner)
         .wake_while_hidden(window.label());
     if let Some(generation) = outcome.reschedule_generation {
-        schedule_suspend(window.app_handle(), window.label(), generation);
+        schedule_suspend_after(
+            window.app_handle(),
+            window.label(),
+            generation,
+            suspend_delay_for(window.label()),
+        );
     }
     if outcome.needs_resume {
         resume_window(window);
@@ -391,7 +445,10 @@ fn report(result: tauri::Result<()>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{flag_on, BeginSuspend, FinishSuspend, SuspendTracker, WakeOutcome};
+    use super::{
+        flag_on, is_target, suspend_delay_for, BeginSuspend, FinishSuspend, SuspendTracker, WakeOutcome,
+        SUSPEND_AFTER_HIDDEN, SUSPEND_AFTER_HIDDEN_AUXILIARY,
+    };
 
     #[test]
     fn enabled_by_default_unless_explicitly_disabled() {
@@ -474,5 +531,27 @@ mod tests {
         tracker.forget("main");
         assert_eq!(tracker.begin_suspend("main", gen2, false, false), BeginSuspend::Skip);
         assert_eq!(tracker.finish_suspend("main", gen2, true), FinishSuspend::ResumeNow);
+    }
+
+    #[test]
+    fn auxiliary_and_plugin_windows_use_shorter_suspend_delay_and_rearm_when_island_hides() {
+        assert!(is_target("translation"));
+        assert!(is_target("clipboard"));
+        assert!(is_target("plugin-window-1"));
+        assert!(!is_target("main"));
+        assert!(!is_target("settings"));
+        assert_eq!(suspend_delay_for("main"), SUSPEND_AFTER_HIDDEN);
+        assert_eq!(suspend_delay_for("plugin-window-1"), SUSPEND_AFTER_HIDDEN_AUXILIARY);
+        assert_eq!(suspend_delay_for("translation"), SUSPEND_AFTER_HIDDEN_AUXILIARY);
+
+        let mut tracker = SuspendTracker::default();
+        let plugin_gen = tracker.mark_hidden("plugin-window-1");
+        let clip_gen = tracker.mark_hidden("clipboard");
+        let _ = tracker.mark_hidden("main");
+        assert_eq!(tracker.begin_suspend("clipboard", clip_gen, false, false), BeginSuspend::Suspend);
+        assert_eq!(tracker.finish_suspend("clipboard", clip_gen, true), FinishSuspend::Committed);
+
+        let pending = tracker.pending_hidden_except("main");
+        assert_eq!(pending, vec![("plugin-window-1".to_string(), plugin_gen)]);
     }
 }

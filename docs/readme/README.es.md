@@ -111,7 +111,7 @@ Fuyu (浮屿, «islote flotante») es una isla flotante ligera, sin bordes y sie
 
 <details>
 <summary><b>06 · Agentes de IA</b></summary>
-<p>Compatible con 19 agentes de IA como Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code y Copilot CLI: consulta el estado y uso de sesiones en la isla, aprueba solicitudes al instante, salta a la ventana correspondiente con un clic, supervisa equipos por SSH y recibe alertas en Telegram, Discord, Feishu o Bark.</p>
+<p>Compatible con 21 agentes de IA como Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code y Copilot CLI: consulta el estado y uso de sesiones en la isla, aprueba solicitudes al instante, salta a la ventana correspondiente con un clic, supervisa equipos por SSH y recibe alertas en Telegram, Discord, Feishu o Bark.</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="Una solicitud de aprobación de Claude Code en la isla: el comando que quiere ejecutar y los botones Rechazar y Permitir" width="800" height="450"></a></p>
 </details>
 

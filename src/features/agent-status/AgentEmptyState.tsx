@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { JellyfishMark } from "../../components/jellyfish/JellyfishMark";
 import { useJellyfishStyle } from "../../components/jellyfish/jellyfishStyleContext";
 import { useTranslation } from "../../i18n";
@@ -19,6 +20,7 @@ export type EmptyStateProps = {
   showUsage: boolean;
   usages?: AgentUsages;
   usageView: UsageView;
+  headerAction?: ReactNode;
   onSettingsChange?: (patch: Partial<AgentSettingValues>) => void;
   onOpenConnect?: () => void;
 };
@@ -59,15 +61,17 @@ function Minimal() {
   );
 }
 
-export function AgentEmptyState({ style, sessions, sessionHours, showUsage, usages, usageView, onSettingsChange, onOpenConnect }: EmptyStateProps) {
+export function AgentEmptyState({ style, sessions, sessionHours, showUsage, usages, usageView, headerAction, onSettingsChange, onOpenConnect }: EmptyStateProps) {
   const percentLines = showUsage && style === "quota" ? usageLines(usages ?? EMPTY_USAGES, usageView).flatMap((line) => (line.usage ? [{ source: line.source, usage: line.usage }] : [])) : [];
   const quotaLines: { source: AgentUsageSource; usage: AgentUsage }[] = percentLines.length > 2 ? percentLines.map((line) => ({ ...line, usage: shownUsage(line.usage, { hidden: [], tightest: true }) })) : percentLines;
   const onViewChange: UsageViewChange | undefined = onSettingsChange;
-  if (quotaLines.length > 0) return <EmptyQuota lines={quotaLines} now={usages?.readAt ?? 0} />;
+  const actionBar = headerAction && <div className="agent-v__bar agent-v__bar--end">{headerAction}</div>;
+  if (quotaLines.length > 0) return <>{actionBar}<EmptyQuota lines={quotaLines} now={usages?.readAt ?? 0} /></>;
 
   return (
     <>
       {showUsage && <AgentUsageBar usages={usages} view={usageView} onViewChange={onViewChange} />}
+      {actionBar}
       {style === "standby" ? <EmptyStandby sessions={sessions} onConnect={onOpenConnect} />
         : style === "recent" ? <EmptyRecent sessions={sessions} hours={sessionHours} onSettingsChange={onSettingsChange} />
         : style === "tide" ? <EmptyTide />

@@ -164,7 +164,7 @@
 |---|---|---|
 | 命令行 | build、pack、check（`--market`、`--strict`、`--json`）、icon、preview（`--watch`、`--png`）、shots、review、keygen、sign、dev（`--inspect`、`--once`、`--clean`、`--data-dir`）、logs、data、publish（`--dry-run`、`--out`）、mcp（Local API，和写插件无关） | `packages/plugin-cli/src/cli.mjs` |
 | 脚手架 | 一套计时器模板：宿主、岛上页面、设置页、示例数据、strict 的 tsconfig、ESLint（禁裸 `setTimeout`、`addEventListener`、注入样式）、`AGENTS.md`（262 行）、`CLAUDE.md`、`.claude/skills/fuyu-plugin/SKILL.md`。没有测试、没有 CI、没有升级命令 | `packages/create-plugin/` |
-| 测试 | 作者侧没有。官方插件测试在仓库根，靠各自手写的 fakeContext 和替换 `globalThis.fetch` | `tests/unit/official-plugins-v3.test.mjs`、`tests/unit/e66-*.test.mjs` 等 |
+| 测试 | 作者侧没有。官方插件测试在仓库根，靠各自手写的 fakeContext 和替换 `globalThis.fetch` | `tests/unit/plugin/official-plugins-v3.test.mjs`、`tests/unit/e66-*.test.mjs` 等 |
 | 类型和文档 | 手写 `.d.mts`，没有生成的 API 参考；VitePress 文档站只有中文，没有 `llms.txt`；npm 包里带一份 `docs/` | `packages/plugin-base/src/index.d.mts`、`docs/plugins/` |
 | 兼容 | `engines.fuyu` 必填，市场按它挑版本，宿主按它校验（dev 插件跳过）；服务和插槽靠名字里的 `/v1` 区分；没有 `since` 记录，没有弃用提示 | `packages/plugin-manifest/src/manifest.mjs`、`packages/plugin-market/src/select.mjs`、`packages/plugin-base/src/host/sources.mjs` |
 | 预览和截图 | 只覆盖 `island.page/v1`、`island.collapsed/v1`，宿主部分不跑，外观只有默认值 | `packages/plugin-cli/src/preview/`、`docs/plugins/screenshots.md` |
@@ -220,7 +220,7 @@
 
 ## 第二轮来源（2026-12-04 读过）
 
-浮屿仓库（2026-12-04，`main` 在 d8ab0c72b）：`packages/create-plugin/src/versions.mjs`、`packages/create-plugin/template/`、`packages/plugin-cli/src/`、`packages/plugin-base/src/host/{sources,status,usage}.mjs`、`packages/plugin-manifest/src/manifest.mjs`、`packages/plugin-market/src/select.mjs`、`scripts/plugins-v3/npm-sdk-texts.mjs`、`docs/plugins/{cli,package,debugging,changelog,screenshots}.md`、`tests/unit/official-plugins-v3.test.mjs`。
+浮屿仓库（2026-12-04，`main` 在 d8ab0c72b）：`packages/create-plugin/src/versions.mjs`、`packages/create-plugin/template/`、`packages/plugin-cli/src/`、`packages/plugin-base/src/host/{sources,status,usage}.mjs`、`packages/plugin-manifest/src/manifest.mjs`、`packages/plugin-market/src/select.mjs`、`scripts/plugins-v3/npm-sdk-texts.mjs`、`docs/plugins/{cli,package,debugging,changelog,screenshots}.md`、`tests/unit/plugin/official-plugins-v3.test.mjs`。
 
 外部：
 

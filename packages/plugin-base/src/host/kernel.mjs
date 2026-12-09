@@ -151,6 +151,16 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
         }
       }
     }
+    if (name === "system-control/v1" && who.event) {
+      const isBuiltin = meta?.source === "builtin";
+      const isAppWindow = Boolean(who.window && !who.plugin);
+      if (!isBuiltin && !isAppWindow) {
+        const declared = meta?.declared?.permissions ?? entry?.options?.permissions ?? [];
+        if (!declared.includes("system:read")) {
+          throw serviceError("permission-undeclared", 'system-control/v1 requires "system:read" in fuyu.permissions', { service: name, permission: "system:read" });
+        }
+      }
+    }
     if (!EXPERIMENTAL_SERVICES.includes(name)) return;
     if (!meta || meta.source === "builtin" || (meta.declared?.experimental ?? []).includes(name)) return;
     throw serviceError("experimental-required", `${name} is experimental; add "${name}" to fuyu.experimental in package.json to use it`, { service: name });

@@ -1,6 +1,6 @@
 export const MIN_CONTRAST = 3;
 
-export const SKIPPED_PAGES = ["screenshot-overlay.html"];
+export const SKIPPED_PAGES = ["screenshot/screenshot-overlay.html"];
 
 const LIGHT_STYLE_ID = "fuyu-contrast-light";
 const FREEZE_STYLE_ID = "fuyu-contrast-freeze";

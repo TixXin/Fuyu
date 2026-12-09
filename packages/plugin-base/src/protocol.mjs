@@ -1,6 +1,6 @@
 export { SERVICE_NAME } from "@fuyu/plugin-manifest/names";
 export { DEFAULT_LOCALE, normalizeLocale, pickLocale } from "./locale.mjs";
-export { PLUGIN_THEME_TOKENS, pluginTokensCss, SLOT_THEME, SLOT_THEME_SET } from "./tokens.mjs";
+export { PLUGIN_THEME_TOKENS, pluginTokensCss, pluginViewPillCss, SLOT_THEME, SLOT_THEME_SET } from "./tokens.mjs";
 import { APP_INTERFACES } from "./app/interfaces.mjs";
 import { APP_CTX_MEMBERS } from "./app/protocol.mjs";
 
@@ -46,6 +46,11 @@ export const SLOTS = {
   "island.collapsed/v1": { kind: "list", perPlugin: 2, meta: ["group", "width", "hideable", "shown", "opens", "label"] },
   "island.collapsed-center/v1": { kind: "single", perPlugin: 1, meta: ["width", "shown"] },
   "island.widget/v1": { kind: "list", perPlugin: 8, meta: ["sizes", "label", "group", "icon"] },
+  "desktop.widget/v1": {
+    kind: "list",
+    perPlugin: 8,
+    meta: ["label", "description", "icon", "sizes", "defaultSize", "resizable", "defaultChrome", "allowCustomBackdrop", "multipleInstances", "configSchema"],
+  },
   "island.alert/v1": { kind: "list", perPlugin: 1, meta: ["trailing", "popup"] },
   "island.notice/v1": { kind: "list", perPlugin: 1, meta: ["active", "actions"] },
   "island.line/v1": { kind: "list", perPlugin: 2, meta: [] },

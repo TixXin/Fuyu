@@ -52,7 +52,7 @@
 > **解决现状（E40 `63617cb6`、E41 `63ba8780`、D51 `c5e44355`、D78 `d559bffc`）：**
 > 1. 新增 [useVisibilityInterval.ts](/src/lib/useVisibilityInterval.ts)（提供 `useVisibilityInterval` 与底层 `visibilityInterval`），在 `document.hidden` 时自动 `clearInterval`，并在页面恢复可见时**立即补跑一次回调**刷新最新数据后再恢复定时，避免唤起时先闪旧数据。
 > 2. 全仓排查出的 52 处 `setInterval` 已全部受控：49 处业务与窗口轮询（含 `agent-status` 13 处、`media` 7 处、`timer`、`calendar`、`clipboard`、`screenshot`、`ssh-tunnel`、`cc-connect`、`settings`、`onboarding` 等）已统一接入 `visibilityInterval`；其余 3 处本身按可见性或短生命周期停表（`ClipboardPopup.tsx` 监听 `visibilitychange`、`IconButtonTooltip.tsx` 仅气泡显示期间运行、`useDemoHeartbeat.ts` 随引导窗口销毁）。
-> 3. 暂停与唤醒立即刷新行为已有单元测试覆盖（[visibility-interval.test.mjs](/tests/unit/visibility-interval.test.mjs)），逐项清单归档于 [D51.md](/docs/tasks/0-archive/D/D51.md)。
+> 3. 暂停与唤醒立即刷新行为已有单元测试覆盖（[visibility-interval.test.mjs](/tests/unit/system/visibility-interval.test.mjs)），逐项清单归档于 [D51.md](/docs/tasks/0-archive/D/D51.md)。
 
 ---
 

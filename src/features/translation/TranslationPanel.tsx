@@ -128,7 +128,7 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
       <div className="translation-panel__panes">
         <div className="translation-panel__pane translation-panel__pane--source" onMouseDown={focusSource}>
           <span className="translation-panel__label">{text.source}</span>
-          <textarea ref={inputRef} aria-label={text.source} value={input} placeholder={text.panelPlaceholder} onKeyDown={handleInputKeyDown} onChange={(event) => { setInput(event.target.value); setError(""); setDidCopy(false); }} />
+          <textarea ref={inputRef} rows={1} aria-label={text.source} value={input} placeholder={text.panelPlaceholder} onKeyDown={handleInputKeyDown} onChange={(event) => { setInput(event.target.value); setError(""); setDidCopy(false); }} />
           <div className="translation-panel__foot">
             <span className="translation-panel__count">{count > 0 ? text.charCount(count) : ""}</span>
             <button type="button" className="translation-panel__icon" onClick={() => void paste()} aria-label={text.paste} title={text.paste}><Clipboard size={15} aria-hidden="true" /></button>

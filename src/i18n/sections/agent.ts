@@ -64,9 +64,13 @@ export type AgentText = {
       view: string;
       sort: string;
       group: string;
+      effects: string;
+      hideFinished: string;
+      reset: string;
       sortOptions: { status: string; recent: string; firstSeen: string };
       groupOptions: { computer: string; project: string; status: string; none: string };
       viewOptions: { focused: string; split: string; bento: string; projects: string; minimal: string };
+      effectsOptions: { off: string; sparkle: string; gradient: string; orbit: string };
     };
     keepAwake: {
       label: string;
@@ -153,6 +157,8 @@ export type AgentText = {
     balanceUnit: string;
     windowNames: Readonly<Record<string, string>>;
     layouts: Record<"strip" | "chips" | "tiles" | "lead" | "ruler" | "table", string>;
+    styles: Record<"number" | "bar" | "ring", string>;
+    groups: { layout: string; style: string; sources: string; fields: string };
     lead: (name: string) => string;
     showAll: string;
     collapse: string;
@@ -345,9 +351,13 @@ export const zhCN: AgentText = {
       view: "布局",
       sort: "排序",
       group: "分组",
+      effects: "动效",
+      hideFinished: "隐藏已完成",
+      reset: "恢复默认",
       sortOptions: { status: "状态优先", recent: "最近活动", firstSeen: "首次出现" },
       groupOptions: { computer: "按电脑", project: "按项目", status: "按状态", none: "不分组" },
       viewOptions: { focused: "分层聚焦", split: "双栏工作台", bento: "双列卡片", projects: "项目指挥台", minimal: "极简清单" },
+      effectsOptions: { off: "关", sparkle: "粒子流苏", gradient: "渐变带", orbit: "流光边框" },
     },
     keepAwake: {
       label: "防休眠",
@@ -434,6 +444,8 @@ export const zhCN: AgentText = {
     balanceUnit: "余额",
     windowNames: { month: "本月", cursorAuto: "Auto", cursorApi: "指定模型", mcpMonth: "MCP 本月", "3p5h": "Claude / GPT 5 小时", "3p7d": "Claude / GPT 7 天" },
     layouts: { strip: "极简细条", chips: "一行胶囊", tiles: "小方块", lead: "最紧的领头", ruler: "水位刻度", table: "表格" },
+    styles: { number: "数字", bar: "进度条", ring: "圆环" },
+    groups: { layout: "布局", style: "展示形态", sources: "数据来源", fields: "显示项" },
     lead: (name) => `最紧 · ${name}`,
     showAll: "全部额度",
     collapse: "收起",
@@ -632,9 +644,13 @@ export const en: AgentText = {
       view: "Layout",
       sort: "Sort",
       group: "Group",
+      effects: "Effects",
+      hideFinished: "Hide finished",
+      reset: "Reset",
       sortOptions: { status: "Status", recent: "Recent", firstSeen: "First seen" },
       groupOptions: { computer: "Computer", project: "Project", status: "Status", none: "None" },
       viewOptions: { focused: "Focused", split: "Split", bento: "Bento", projects: "Projects", minimal: "Minimal" },
+      effectsOptions: { off: "Off", sparkle: "Sparkle", gradient: "Gradient", orbit: "Orbit" },
     },
     keepAwake: {
       label: "Keep awake",
@@ -721,6 +737,8 @@ export const en: AgentText = {
     balanceUnit: "balance",
     windowNames: { month: "This month", cursorAuto: "Auto", cursorApi: "Named models", mcpMonth: "MCP this month", "3p5h": "Claude / GPT 5h", "3p7d": "Claude / GPT 7d" },
     layouts: { strip: "Minimal strip", chips: "Chips", tiles: "Tiles", lead: "Tightest first", ruler: "Ruler", table: "Table" },
+    styles: { number: "Numbers", bar: "Bars", ring: "Rings" },
+    groups: { layout: "Layout", style: "Style", sources: "Sources", fields: "Display" },
     lead: (name) => `Tightest · ${name}`,
     showAll: "All usage",
     collapse: "Less",

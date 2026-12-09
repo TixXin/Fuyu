@@ -1,7 +1,8 @@
 import { AlertCircle, ArrowUpDown, Check, ChevronLeft, Download, ListX, LoaderCircle } from "lucide-react";
-import { RowMenu, type RowMenuItem } from "../../../components/list/RowMenu";
+import { RowMenu, type RowMenuGroup, type RowMenuItem } from "../../../components/list/RowMenu";
+import { ViewPillContent } from "../../../components/list/ViewPill";
 import { useTranslation } from "../../../i18n";
-import type { TodoSortBy } from "../todoPrefs.ts";
+import type { TodoDoneDisplay, TodoSortBy } from "../todoPrefs.ts";
 import type { SaveState, TodoArchive, TodoPageMode } from "../types";
 import { useTodoPrefs } from "../useTodoPrefs";
 
@@ -77,15 +78,23 @@ export function TodoIslandHeader({
   const sortItem = (mode: TodoSortBy): RowMenuItem => ({
     key: `sort:${mode}`,
     label: text.sort[mode],
-    icon: prefs.sortBy === mode ? <Check size={14} strokeWidth={2.2} /> : <ArrowUpDown size={14} strokeWidth={2} />,
-    disabled: prefs.sortBy === mode,
+    selected: prefs.sortBy === mode,
     onSelect: () => setPrefs((current) => ({ ...current, sortBy: mode })),
   });
+  const doneDisplayItem = (mode: TodoDoneDisplay): RowMenuItem => ({
+    key: `done:${mode}`,
+    label: text.doneDisplay[mode],
+    selected: prefs.doneDisplay === mode,
+    onSelect: () => setPrefs((current) => ({ ...current, doneDisplay: mode })),
+  });
+  const viewGroups: RowMenuGroup[] = [
+    { key: "sort", label: text.viewMenu.sortGroup, selection: "radio", keepOpen: true, items: [sortItem("manual"), sortItem("priority"), sortItem("createdDesc")] },
+    { key: "done", label: text.viewMenu.doneGroup, selection: "radio", keepOpen: true, items: [doneDisplayItem("fold"), doneDisplayItem("inline"), doneDisplayItem("hide")] },
+  ];
+  const viewSummary = `${text.sortShort[prefs.sortBy]} · ${text.doneDisplayShort[prefs.doneDisplay]}`;
+  const viewHasCustomDone = prefs.doneDisplay !== "fold";
   const total = openCount + doneCount;
   const menu: RowMenuItem[] = [
-    sortItem("manual"),
-    sortItem("priority"),
-    sortItem("createdDesc"),
     { key: "save", label: text.save.idle, icon: <Download size={14} strokeWidth={2} />, onSelect: onSaveToday },
     {
       key: "clear",
@@ -122,6 +131,13 @@ export function TodoIslandHeader({
         <>
           <Progress done={doneCount} total={total} label={text.todayDone(doneCount, total)} />
           {saveState !== "idle" && <SaveStatus state={saveState} onSave={onSaveToday} />}
+          <RowMenu label={`${text.viewMenu.label} · ${viewSummary}`} groups={viewGroups} buttonClassName="island-view-pill todo-island__view-pill">
+            <ViewPillContent
+              icon={<ArrowUpDown size={12} strokeWidth={2} aria-hidden="true" />}
+              label={text.sortShort[prefs.sortBy]}
+              activeDot={viewHasCustomDone}
+            />
+          </RowMenu>
           <RowMenu label={t.common.more} items={menu} onOpenChange={(open) => { if (!open) onDismissClearConfirm?.(); }} />
         </>
       )}

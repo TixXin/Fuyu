@@ -1,6 +1,7 @@
 import type { CSSProperties, FormEvent, RefObject } from "react";
-import { BellRing, Check, Columns2, Gauge, LayoutGrid, PanelRight, Pause, Play, Plus, Timer as TimerIcon, Watch, X, type LucideIcon } from "lucide-react";
+import { BellRing, Columns2, Gauge, LayoutGrid, PanelRight, Pause, Play, Plus, Timer as TimerIcon, Watch, X, type LucideIcon } from "lucide-react";
 import { RowMenu, type RowMenuItem } from "../../../components/list/RowMenu";
+import { ViewPillContent } from "../../../components/list/ViewPill";
 import { useLocale, useTranslation } from "../../../i18n";
 import { usePluginNames } from "../../plugin-kernel/pluginNames";
 import { localizedTitle, packageLabel } from "../../plugin-kernel/slotTitle";
@@ -29,13 +30,14 @@ export function TimerLayoutMenu({ layout, onLayout }: { layout: TimerLayout; onL
     return {
       key: id,
       label: t.layout.options[id].name,
-      icon: id === layout ? <Check size={14} strokeWidth={2.2} aria-hidden="true" /> : <ItemIcon size={14} strokeWidth={1.8} aria-hidden="true" />,
+      icon: <ItemIcon size={14} strokeWidth={1.8} aria-hidden="true" />,
+      selected: id === layout,
       onSelect: () => onLayout(id),
     };
   });
   return (
-    <RowMenu label={t.panel.layoutButton(t.layout.options[layout].name)} items={items} buttonClassName="timer-panel__icon-btn">
-      <Icon size={14} strokeWidth={1.9} aria-hidden="true" />
+    <RowMenu label={t.panel.layoutButton(t.layout.options[layout].name)} items={items} selection="radio" buttonClassName="island-view-pill timer-layout-pill">
+      <ViewPillContent icon={<Icon size={12} strokeWidth={1.9} aria-hidden="true" />} label={t.layout.options[layout].name} />
     </RowMenu>
   );
 }

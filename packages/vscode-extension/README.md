@@ -2,7 +2,7 @@
 
 [中文](#中文)
 
-[Fuyu](https://github.com/TixXin/fuyu) is a floating island for Windows that shows your Claude Code and Codex sessions. Clicking a session brings its window to the front. When the session runs in a terminal inside VS Code (or Cursor, Windsurf, VSCodium), the island cannot pick the terminal by itself; with this extension installed it also shows the terminal panel and switches to that session's terminal.
+[Fuyu](https://github.com/TixXin/fuyu) is a floating island for Windows and macOS that shows your AI agent sessions (Claude Code, Codex and more). Clicking a session brings its window to the front. When the session runs in a terminal inside VS Code (or Cursor, Windsurf, VSCodium), the island cannot pick the terminal by itself; with this extension installed it also shows the terminal panel and switches to that session's terminal.
 
 The extension does nothing on its own. It only handles links of the form `vscode://tixxin.fuyu/focus?pids=…&title=…` that the island opens: it picks the terminal whose shell is one of the session's processes, or else the only terminal named like the session, and shows it. Nothing is sent anywhere.
 

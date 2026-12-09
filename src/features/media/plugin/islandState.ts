@@ -1,10 +1,13 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { createRunnerStore } from "../../plugin-kernel/runnerStore";
+import type { LyricsSettingValues } from "../../../lib/settings/lyricsSettings";
 import type { CurrentLyric } from "../lyrics/useCurrentLyric";
 import type { PlayingLyrics } from "../lyrics/usePlayingLyrics";
 import type { useMediaState } from "../useMediaState";
 
 export type MediaController = ReturnType<typeof useMediaState>;
+
+export type LyricsViewPatch = Partial<Pick<LyricsSettingValues, "lyricsOnIsland" | "lyricsTaskbar" | "lyricsKaraoke" | "lyricsCoverColor" | "lyricsIntro">>;
 
 export type MediaIsland = {
   media: MediaController;
@@ -13,6 +16,7 @@ export type MediaIsland = {
   centerLyric?: boolean;
   sideCover: boolean;
   sideLyric: boolean;
+  onLyricsViewChange?: (patch: LyricsViewPatch) => void;
 };
 
 export const mediaIsland = createRunnerStore<MediaIsland | null>(null);

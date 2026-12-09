@@ -1,5 +1,6 @@
 export type PluginMarketSort = "recommended" | "newest" | "recent";
 export type PluginMarketScope = "curated" | "all";
+export type PluginMarketSurface = "island" | "desktop-widget" | "actions";
 export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
 export type PluginCapabilityKind = "replaces" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
 
@@ -15,6 +16,9 @@ export type SettingsPluginMarketText = {
   clearSearch: string;
   categoriesLabel: string;
   allCategories: string;
+  surfacesLabel: string;
+  surfaces: Record<PluginMarketSurface, string>;
+  surfaceHint: Record<PluginMarketSurface, string>;
   scopeLabel: string;
   scope: Record<PluginMarketScope, string>;
   scopeHint: Record<PluginMarketScope, string>;
@@ -33,6 +37,9 @@ export type SettingsPluginMarketText = {
     moreInAll: (count: number) => string;
     showAll: string;
     emptyCuratedCategory: string;
+    emptyDesktopWidgets: string;
+    desktopWidgetsBanner: string;
+    openDesktopWidgetsSettings: string;
   };
   updateAll: {
     all: string;
@@ -65,6 +72,13 @@ export type SettingsPluginMarketText = {
     manage: string;
     openOnIsland: string;
     openOnIslandTitle: (name: string) => string;
+    desktopWidgetTag: string;
+    hybridWidgetTag: string;
+    addToDesktop: string;
+    addedToDesktop: string;
+    addToDesktopTitle: (name: string) => string;
+    curationTier: { recommended: string; verified: string };
+    installs: (formatted: string) => string;
     shotCount: (count: number) => string;
     needsFuyu: (range: string) => string;
     needsNewerFuyu: string;
@@ -85,11 +99,13 @@ export type SettingsPluginMarketText = {
     reviewed: string;
     urgent: string;
     current: string;
-    info: { version: string; size: string; updated: string; requires: string; platforms: string; license: string };
+    info: { version: string; size: string; updated: string; requires: string; platforms: string; license: string; installs: string };
     requiresFuyu: (range: string) => string;
     official: string;
     community: string;
     curated: string;
+    reviewHeading: { recommended: string; verified: string };
+    reviewedByLine: (reviewer: string, date: string | null) => string;
     likes: (count: number) => string;
     links: { repository: string; homepage: string; bugs: string; funding: string };
     commands: string;
@@ -225,6 +241,13 @@ export const zhCN: SettingsPluginMarketText = {
   clearSearch: "清除搜索",
   categoriesLabel: "分类",
   allCategories: "全部",
+  surfacesLabel: "市场类型",
+  surfaces: { island: "岛插件", "desktop-widget": "桌面组件", actions: "动作" },
+  surfaceHint: {
+    island: "扩展悬浮岛页面、收起条、侧边翼、搜索与服务生态。",
+    "desktop-widget": "常驻在桌面壁纸上方的小组件，复用岛内数据并支持自定义样式与背景。",
+    actions: "审核上架的轻量步骤动作，支持剪贴板、划词与快捷键触发。",
+  },
   scopeLabel: "列表范围",
   scope: { curated: "精选", all: "全部" },
   scopeHint: {
@@ -256,6 +279,9 @@ export const zhCN: SettingsPluginMarketText = {
     moreInAll: (count) => `还有 ${count} 个处于观察期或当前系统不可用的插件`,
     showAll: "查看全部",
     emptyCuratedCategory: "这个分类里还没有精选插件。",
+    emptyDesktopWidgets: "市场里还没有桌面组件。安装带有桌面组件能力的插件后，可在此一键放到桌面。",
+    desktopWidgetsBanner: "桌面组件复用岛内数据与统一权限体系，支持在「外观 → 桌面组件」调节透明度、液态玻璃与背景轮播。",
+    openDesktopWidgetsSettings: "管理桌面组件",
   },
   updateAll: {
     all: "全部更新",
@@ -306,6 +332,13 @@ export const zhCN: SettingsPluginMarketText = {
     manage: "管理",
     openOnIsland: "在岛上打开",
     openOnIslandTitle: (name) => `展开岛，切到「${name}」`,
+    desktopWidgetTag: "桌面组件",
+    hybridWidgetTag: "岛+桌面",
+    addToDesktop: "放到桌面",
+    addedToDesktop: "已在桌面",
+    addToDesktopTitle: (name) => `把「${name}」添加到桌面组件画布`,
+    curationTier: { recommended: "维护者推荐", verified: "已审核" },
+    installs: (formatted) => `${formatted} 次安装`,
     shotCount: (count) => `共 ${count} 张`,
     needsFuyu: (range) => `需要浮屿 ${range}`,
     needsNewerFuyu: "需要更新浮屿",
@@ -326,11 +359,13 @@ export const zhCN: SettingsPluginMarketText = {
     reviewed: "已审核",
     urgent: "紧急修复",
     current: "已装",
-    info: { version: "版本", size: "大小", updated: "更新于", requires: "需要", platforms: "平台", license: "协议" },
+    info: { version: "版本", size: "大小", updated: "更新于", requires: "需要", platforms: "平台", license: "协议", installs: "安装量" },
     requiresFuyu: (range) => `浮屿 ${range}`,
     official: "浮屿团队",
     community: "社区插件",
     curated: "精选",
+    reviewHeading: { recommended: "维护者推荐", verified: "维护者已审核" },
+    reviewedByLine: (reviewer, date) => (date ? `由 @${reviewer} 审核于 ${date}` : `由 @${reviewer} 审核`),
     likes: (count) => `👍 ${count}`,
     links: { repository: "源码仓库", homepage: "主页", bugs: "反馈问题", funding: "赞助" },
     commands: "命令与快捷键",
@@ -484,6 +519,13 @@ export const en: SettingsPluginMarketText = {
   clearSearch: "Clear search",
   categoriesLabel: "Categories",
   allCategories: "All",
+  surfacesLabel: "Market type",
+  surfaces: { island: "Island plugins", "desktop-widget": "Desktop widgets", actions: "Actions" },
+  surfaceHint: {
+    island: "Extend island pages, collapsed bar, side docks, search, and services.",
+    "desktop-widget": "Pin customizable widgets above your desktop wallpaper using island data.",
+    actions: "Reviewed multi-step actions for clipboard, text selection, and shortcuts.",
+  },
   scopeLabel: "Catalog scope",
   scope: { curated: "Curated", all: "All" },
   scopeHint: {
@@ -515,6 +557,9 @@ export const en: SettingsPluginMarketText = {
     moreInAll: (count) => `${count} more newly listed or incompatible plugin${count === 1 ? "" : "s"}`,
     showAll: "Show all",
     emptyCuratedCategory: "No curated plugins in this category yet.",
+    emptyDesktopWidgets: "No desktop widgets in the market yet. Install plugins that provide desktop widgets to pin them to your desktop.",
+    desktopWidgetsBanner: "Desktop widgets reuse island data and permissions, with per-card opacity, liquid glass, and background rotation in Appearance › Desktop widgets.",
+    openDesktopWidgetsSettings: "Manage desktop widgets",
   },
   updateAll: {
     all: "Update all",
@@ -565,6 +610,13 @@ export const en: SettingsPluginMarketText = {
     manage: "Manage",
     openOnIsland: "Open on island",
     openOnIslandTitle: (name) => `Expand the island and switch to “${name}”`,
+    desktopWidgetTag: "Desktop widget",
+    hybridWidgetTag: "Island + Desktop",
+    addToDesktop: "Pin to desktop",
+    addedToDesktop: "On desktop",
+    addToDesktopTitle: (name) => `Pin “${name}” to your desktop widget canvas`,
+    curationTier: { recommended: "Recommended", verified: "Verified" },
+    installs: (formatted) => `${formatted} installs`,
     shotCount: (count) => `${count} screenshots`,
     needsFuyu: (range) => `Needs Fuyu ${range}`,
     needsNewerFuyu: "Needs a newer Fuyu",
@@ -585,11 +637,13 @@ export const en: SettingsPluginMarketText = {
     reviewed: "Reviewed",
     urgent: "Urgent fix",
     current: "Installed",
-    info: { version: "Version", size: "Size", updated: "Updated", requires: "Requires", platforms: "Platforms", license: "License" },
+    info: { version: "Version", size: "Size", updated: "Updated", requires: "Requires", platforms: "Platforms", license: "License", installs: "Installs" },
     requiresFuyu: (range) => `Fuyu ${range}`,
     official: "Fuyu team",
     community: "Community",
     curated: "Curated",
+    reviewHeading: { recommended: "Maintainer recommended", verified: "Maintainer verified" },
+    reviewedByLine: (reviewer, date) => (date ? `Reviewed by @${reviewer} on ${date}` : `Reviewed by @${reviewer}`),
     likes: (count) => `👍 ${count}`,
     links: { repository: "Source", homepage: "Homepage", bugs: "Report an issue", funding: "Sponsor" },
     commands: "Commands & shortcuts",

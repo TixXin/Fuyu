@@ -12,8 +12,17 @@ export type SettingsAgentNoticeText = {
   notchOptions: Record<"band" | "below", string>;
   messageLines: string;
   messageLinesHint: string;
+  hoverLines: string;
+  hoverLinesHint: string;
+  hoverLinesAuto: string;
   linesValue: (lines: number) => string;
   linesAuto: string;
+  width: string;
+  widthHint: string;
+  maxHeight: string;
+  maxHeightHint: string;
+  heightAuto: string;
+  pxValue: (px: number) => string;
   commandLines: string;
   markdown: string;
   markdownHint: string;
@@ -31,6 +40,22 @@ export type SettingsAgentNoticeText = {
   completed: string;
   completedHint: string;
   hoverHold: string;
+  hoverHoldHint: string;
+  afterHover: string;
+  afterHoverHint: string;
+  hoverMax: string;
+  hoverMaxHint: string;
+  hoverMaxUnlimited: string;
+  secondsValue: (seconds: number) => string;
+  minutesValue: (minutes: number) => string;
+  resizable: string;
+  resizableHint: string;
+  rememberSize: string;
+  rememberSizeHint: string;
+  recentBar: string;
+  recentBarHint: string;
+  recentLimit: string;
+  recentLimitValue: (count: number) => string;
   click: string;
   clickHint: string;
   clickOptions: Record<"window" | "page", string>;
@@ -129,8 +154,17 @@ export const zhCN: SettingsAgentNoticeText = {
   notchOptions: { band: "刘海两边放标题带", below: "整条放在刘海下面" },
   messageLines: "消息正文最多显示",
   messageLinesHint: "超出在卡片里滚动；「随内容长高」到岛的最大高度为止",
+  hoverLines: "悬停时展开至",
+  hoverLinesHint: "鼠标放上通知后自动拉高消息区域，方便直接通读长回复",
+  hoverLinesAuto: "随高度展开",
   linesValue: (lines) => `${lines} 行`,
   linesAuto: "随内容长高",
+  width: "通知弹窗宽度",
+  widthHint: "决定普通通知的默认宽度；也可直接拖拽通知边缘调整",
+  maxHeight: "通知最大高度",
+  maxHeightHint: "「自动」按行数和悬停状态自适应；设为具体像素后长回复可展开至该高度",
+  heightAuto: "自动",
+  pxValue: (px) => `${px} px`,
   commandLines: "运行中的命令最多显示",
   markdown: "消息按 Markdown 显示",
   markdownHint: "列表、代码块和行内代码；关掉显示纯文字",
@@ -148,6 +182,22 @@ export const zhCN: SettingsAgentNoticeText = {
   completed: "完成的通知停留",
   completedHint: "等你确认的通知始终留到你处理",
   hoverHold: "鼠标停在岛上时暂停倒计时",
+  hoverHoldHint: "阅读或滚动长回复时自动保活，避免看到一半收起",
+  afterHover: "鼠标移开后再停留",
+  afterHoverHint: "指针滑出通知边缘后的缓冲时长，移回即可继续阅读",
+  hoverMax: "悬停保活最长时长",
+  hoverMaxHint: "无滚动或操作时的兜底上限；滚动或选字会自动续期",
+  hoverMaxUnlimited: "一直保持",
+  secondsValue: (seconds) => `${seconds} 秒`,
+  minutesValue: (minutes) => `${minutes} 分钟`,
+  resizable: "允许拖拽通知边缘调整大小",
+  resizableHint: "通知弹出时可拖左右边拉宽、拖底边拉高，双击边缘复位",
+  rememberSize: "记住调整后的通知尺寸",
+  rememberSizeHint: "关闭后仅本次通知生效，下次通知恢复默认尺寸",
+  recentBar: "在 Agent 页顶部保留最近通知",
+  recentBarHint: "通知自动收起后可一键回看刚才的回复，不必再去列表里翻找",
+  recentLimit: "最多保留最近通知",
+  recentLimitValue: (count) => `${count} 条`,
   click: "点通知",
   clickHint: "另一个去处放在右上角的小按钮",
   clickOptions: { window: "切到会话所在的窗口", page: "打开 Agent 页" },
@@ -271,8 +321,17 @@ export const en: SettingsAgentNoticeText = {
   notchOptions: { band: "Beside the notch", below: "Below the notch" },
   messageLines: "Message shows up to",
   messageLinesHint: "Longer messages scroll inside the card; \"Fit content\" grows up to the island's maximum height",
+  hoverLines: "Expand on hover to",
+  hoverLinesHint: "Automatically expands the message area while the pointer rests on the notice",
+  hoverLinesAuto: "Fill height",
   linesValue: (lines) => (lines === 1 ? "1 line" : `${lines} lines`),
   linesAuto: "Fit content",
+  width: "Notice width",
+  widthHint: "Default width for agent notices; you can also drag the edges directly",
+  maxHeight: "Maximum notice height",
+  maxHeightHint: "\"Auto\" follows line limits and hover state; a custom height lets long replies fill up to it",
+  heightAuto: "Auto",
+  pxValue: (px) => `${px} px`,
   commandLines: "Running command shows up to",
   markdown: "Show messages as Markdown",
   markdownHint: "Lists, code blocks and inline code; off shows plain text",
@@ -290,6 +349,22 @@ export const en: SettingsAgentNoticeText = {
   completed: "Finished notices stay",
   completedHint: "Approval requests always stay until you handle them",
   hoverHold: "Pause the countdown while the pointer is on the island",
+  hoverHoldHint: "Keeps the notice open while you read or scroll a long reply",
+  afterHover: "Stay after pointer leaves",
+  afterHoverHint: "Grace window after the pointer leaves the notice; move back in to keep reading",
+  hoverMax: "Max idle hover hold",
+  hoverMaxHint: "Safety cap when idle; scrolling or selecting text refreshes the hold automatically",
+  hoverMaxUnlimited: "No limit",
+  secondsValue: (seconds) => `${seconds} s`,
+  minutesValue: (minutes) => `${minutes} min`,
+  resizable: "Allow dragging notice edges to resize",
+  resizableHint: "Drag left, right or bottom edges to resize an open notice; double-click an edge to reset",
+  rememberSize: "Remember resized notice size",
+  rememberSizeHint: "When off, resizing only applies to the current notice",
+  recentBar: "Keep recent notices at the top of the Agent page",
+  recentBarHint: "Reopen a recently dismissed notice with one click instead of hunting through the list",
+  recentLimit: "Recent notices to keep",
+  recentLimitValue: (count) => `${count}`,
   click: "Clicking a notice",
   clickHint: "Switch to the session's window or open the Agent page; the other one is the small button at the top right",
   clickOptions: { window: "Session window", page: "Agent page" },

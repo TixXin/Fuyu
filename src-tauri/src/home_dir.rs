@@ -221,6 +221,7 @@ macro_rules! tauri_commands {
             crate::home_dir::commands::get_data_home,
             crate::home_dir::commands::set_data_home,
             crate::home_dir::diagnostics::collect_diagnostic_summary,
+            crate::home_dir::diagnostics::write_diagnostic_clipboard,
             crate::home_dir::frontend_log::report_frontend_error,
         ] $($rest)*)
     };

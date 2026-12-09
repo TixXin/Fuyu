@@ -9,6 +9,7 @@ import {
   formatPrice,
   trendOf,
   type ColorScheme,
+  type StockSettings,
 } from "./model.ts";
 import { PAGE_TITLE, text } from "./text.ts";
 import { useStocks } from "./useStocks.ts";
@@ -98,6 +99,7 @@ export default function apply(ctx: Context) {
       gradId,
       onSelect: setSelectedId,
       onRefresh: () => invoke(METHODS.refresh),
+      onChangeView: (patch: Partial<Pick<StockSettings, "layout" | "colorScheme">>) => invoke(METHODS.setSettings, patch),
       onOpenSettings: openSettings,
     };
 

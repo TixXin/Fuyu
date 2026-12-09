@@ -10,10 +10,9 @@ use std::{
 use plugin_base::{host_service, ServeError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Position, Size, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
-};
+use tauri::{AppHandle, Manager};
+
+use super::plugin_windows_driver::TauriWindowDriver;
 
 pub(crate) const MAX_PER_PLUGIN: usize = 8;
 pub(crate) const MAX_TOTAL: usize = 24;
@@ -29,6 +28,9 @@ pub(crate) struct PluginWindowOpenSpec {
     pub plugin_id: String,
     pub window_id: String,
     pub kind: String,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub layer: Option<String>,
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
     pub title: Option<String>,
@@ -63,6 +65,7 @@ pub(crate) struct PluginWindowInfo {
     pub window_id: String,
     pub label: String,
     pub kind: String,
+    pub layer: String,
     pub title: String,
     pub width: f64,
     pub height: f64,
@@ -89,6 +92,7 @@ pub(super) struct CreateWindow {
     pub window_id: String,
     pub label: String,
     pub kind: String,
+    pub layer: String,
     pub title: String,
     pub width: f64,
     pub height: f64,
@@ -103,6 +107,7 @@ pub(super) struct CreateWindow {
 #[derive(Debug, Clone, Default)]
 pub(super) struct WindowPatch {
     pub title: Option<String>,
+    pub layer: Option<String>,
     pub size: Option<(f64, f64)>,
     pub position: Option<(f64, f64)>,
     pub always_on_top: Option<bool>,
@@ -116,6 +121,7 @@ pub(super) struct ControlRequest {
     pub window_id: Option<String>,
     pub action: String,
     pub title: Option<String>,
+    pub layer: Option<String>,
     pub width: Option<f64>,
     pub height: Option<f64>,
     pub x: Option<f64>,
@@ -177,6 +183,14 @@ impl WindowManager {
         if kind != "widget" && kind != "overlay" {
             return Err(ServeError::bad_params("pluginKernel.windowOpen", "kind must be widget or overlay"));
         }
+        let layer = match spec.layer.as_deref().map(str::trim) {
+            None | Some("") | Some("normal") => "normal".to_owned(),
+            Some("desktop") => "desktop".to_owned(),
+            Some(_) => return Err(ServeError::bad_params("pluginKernel.windowOpen", "layer must be normal or desktop")),
+        };
+        if layer == "desktop" && spec.always_on_top == Some(true) {
+            return Err(ServeError::bad_params("pluginKernel.windowOpen", "desktop layer cannot be combined with alwaysOnTop"));
+        }
         let width = check_side("pluginKernel.windowOpen", "width", spec.width)?;
         let height = check_side("pluginKernel.windowOpen", "height", spec.height)?;
         check_coord("pluginKernel.windowOpen", "x", spec.x)?;
@@ -187,10 +201,10 @@ impl WindowManager {
 
         let title = spec.title.unwrap_or_else(|| plugin_id.clone());
         let visible = spec.visible.unwrap_or(true);
-        let always_on_top = spec.always_on_top.unwrap_or(false);
+        let always_on_top = if layer == "desktop" { false } else { spec.always_on_top.unwrap_or(false) };
         let resizable = spec.resizable.unwrap_or(false);
         let click_through = spec.click_through.unwrap_or(false);
-        let focused = kind == "overlay" && visible;
+        let focused = layer != "desktop" && kind == "overlay" && visible;
         let pair = (plugin_id.clone(), window_id.clone());
 
         let (label, reusing) = {
@@ -217,6 +231,7 @@ impl WindowManager {
                             window_id: window_id.clone(),
                             label: label.clone(),
                             kind: kind.clone(),
+                            layer: layer.clone(),
                             title: title.clone(),
                             width,
                             height,
@@ -240,6 +255,7 @@ impl WindowManager {
             window_id: window_id.clone(),
             label: label.clone(),
             kind: kind.clone(),
+            layer: layer.clone(),
             title: title.clone(),
             width,
             height,
@@ -254,6 +270,7 @@ impl WindowManager {
         let applied = if reusing && driver.exists(&label) {
             let patch = WindowPatch {
                 title: Some(title.clone()),
+                layer: Some(layer.clone()),
                 size: Some((width, height)),
                 position: spec.x.zip(spec.y),
                 always_on_top: Some(always_on_top),
@@ -290,6 +307,7 @@ impl WindowManager {
             window_id,
             label,
             kind,
+            layer,
             title,
             width,
             height,
@@ -401,11 +419,23 @@ impl WindowManager {
                 } else {
                     None
                 };
+                let next_layer = match req.layer.as_deref().map(str::trim) {
+                    None => None,
+                    Some("normal") => Some("normal".to_owned()),
+                    Some("desktop") => Some("desktop".to_owned()),
+                    Some(_) => return Err(ServeError::bad_params("pluginKernel.windowControl", "layer must be normal or desktop")),
+                };
+                let effective_layer = next_layer.as_deref().unwrap_or(current.layer.as_str());
+                let effective_top = req.always_on_top.unwrap_or(if effective_layer == "desktop" { false } else { current.always_on_top });
+                if effective_layer == "desktop" && effective_top {
+                    return Err(ServeError::bad_params("pluginKernel.windowControl", "desktop layer cannot be combined with alwaysOnTop"));
+                }
                 let patch = WindowPatch {
                     title: req.title.clone(),
+                    layer: next_layer.clone(),
                     size,
                     position,
-                    always_on_top: req.always_on_top,
+                    always_on_top: if effective_layer == "desktop" { Some(false) } else { req.always_on_top },
                     resizable: req.resizable,
                     click_through: req.click_through,
                 };
@@ -413,6 +443,12 @@ impl WindowManager {
                 let info = self.mutate(&pair, |info| {
                     if let Some(title) = req.title {
                         info.title = title;
+                    }
+                    if let Some(layer) = next_layer {
+                        info.layer = layer;
+                        if info.layer == "desktop" {
+                            info.always_on_top = false;
+                        }
                     }
                     if let Some((w, h)) = size {
                         info.width = w;
@@ -423,7 +459,7 @@ impl WindowManager {
                         info.y = Some(py);
                     }
                     if let Some(on_top) = req.always_on_top {
-                        info.always_on_top = on_top;
+                        info.always_on_top = info.layer != "desktop" && on_top;
                     }
                     if let Some(can_resize) = req.resizable {
                         info.resizable = can_resize;
@@ -515,7 +551,7 @@ fn check_coord(method: &str, name: &str, value: Option<f64>) -> Result<(), Serve
     Ok(())
 }
 
-fn closed_payload(plugin_id: &str, window_id: &str, label: &str) -> Value {
+pub(super) fn closed_payload(plugin_id: &str, window_id: &str, label: &str) -> Value {
     json!({
         "pluginId": plugin_id,
         "windowId": window_id,
@@ -550,7 +586,7 @@ static MANAGER: OnceLock<WindowManager> = OnceLock::new();
 static DRIVER: OnceLock<Arc<dyn WindowDriver>> = OnceLock::new();
 static EVENT_TX: OnceLock<mpsc::Sender<Value>> = OnceLock::new();
 
-fn manager() -> &'static WindowManager {
+pub(super) fn manager() -> &'static WindowManager {
     MANAGER.get_or_init(WindowManager::new)
 }
 
@@ -561,7 +597,7 @@ fn driver() -> Result<&'static dyn WindowDriver, ServeError> {
         .ok_or_else(|| ServeError::new("failed", "the plugin window backend is not initialized"))
 }
 
-fn dispatch_window_event(payload: Value) {
+pub(super) fn dispatch_window_event(payload: Value) {
     let sender = EVENT_TX.get_or_init(|| {
         let (tx, rx) = mpsc::channel::<Value>();
         let _ = thread::Builder::new().name("plugin-window-events".into()).spawn(move || {
@@ -572,150 +608,6 @@ fn dispatch_window_event(payload: Value) {
         tx
     });
     let _ = sender.send(payload);
-}
-
-struct TauriWindowDriver {
-    app: AppHandle,
-}
-
-impl TauriWindowDriver {
-    fn get(&self, label: &str) -> Result<WebviewWindow, String> {
-        self.app
-            .get_webview_window(label)
-            .ok_or_else(|| format!("plugin window {label} is not open"))
-    }
-}
-
-impl WindowDriver for TauriWindowDriver {
-    fn exists(&self, label: &str) -> bool {
-        self.app.get_webview_window(label).is_some()
-    }
-
-    fn create(&self, spec: &CreateWindow) -> Result<(), String> {
-        let url = window_url(&spec.plugin_id, &spec.window_id, &spec.kind, &spec.title);
-        let mut builder = WebviewWindowBuilder::new(&self.app, &spec.label, WebviewUrl::App(url.into()))
-            .title(&spec.title)
-            .decorations(false)
-            .transparent(true)
-            .shadow(false)
-            .always_on_top(spec.always_on_top)
-            .resizable(spec.resizable)
-            .visible(spec.visible)
-            .skip_taskbar(spec.kind == "widget")
-            .focused(spec.kind == "overlay" && spec.visible)
-            .accept_first_mouse(true)
-            .inner_size(spec.width, spec.height);
-        if let (Some(x), Some(y)) = (spec.x, spec.y) {
-            builder = builder.position(x, y);
-        }
-        let window = builder.build().map_err(|error| error.to_string())?;
-        let _ = window.set_ignore_cursor_events(spec.click_through);
-        attach_events(&window, spec.plugin_id.clone(), spec.window_id.clone(), spec.label.clone());
-        Ok(())
-    }
-
-    fn update(&self, label: &str, patch: &WindowPatch) -> Result<(), String> {
-        let window = self.get(label)?;
-        if let Some(title) = &patch.title {
-            window.set_title(title).map_err(|error| error.to_string())?;
-        }
-        if let Some((width, height)) = patch.size {
-            window
-                .set_size(Size::Logical(LogicalSize::new(width, height)))
-                .map_err(|error| error.to_string())?;
-        }
-        if let Some((x, y)) = patch.position {
-            window
-                .set_position(Position::Logical(LogicalPosition::new(x, y)))
-                .map_err(|error| error.to_string())?;
-        }
-        if let Some(always_on_top) = patch.always_on_top {
-            window.set_always_on_top(always_on_top).map_err(|error| error.to_string())?;
-        }
-        if let Some(resizable) = patch.resizable {
-            window.set_resizable(resizable).map_err(|error| error.to_string())?;
-        }
-        if let Some(click_through) = patch.click_through {
-            window.set_ignore_cursor_events(click_through).map_err(|error| error.to_string())?;
-        }
-        Ok(())
-    }
-
-    fn show(&self, label: &str) -> Result<(), String> {
-        self.get(label)?.show().map_err(|error| error.to_string())
-    }
-
-    fn hide(&self, label: &str) -> Result<(), String> {
-        self.get(label)?.hide().map_err(|error| error.to_string())
-    }
-
-    fn focus(&self, label: &str) -> Result<(), String> {
-        self.get(label)?.set_focus().map_err(|error| error.to_string())
-    }
-
-    fn close(&self, label: &str) {
-        if let Some(window) = self.app.get_webview_window(label) {
-            let _ = window.destroy();
-        }
-    }
-}
-
-fn attach_events(window: &WebviewWindow, plugin_id: String, window_id: String, label: String) {
-    let tracked = window.clone();
-    window.on_window_event(move |event| {
-        let scale = || {
-            tracked
-                .scale_factor()
-                .ok()
-                .filter(|factor| factor.is_finite() && *factor > 0.0)
-                .unwrap_or(1.0)
-        };
-        let payload = match event {
-            WindowEvent::Focused(focused) => {
-                manager().on_focused(&plugin_id, &window_id, &label, *focused);
-                Some(json!({
-                    "pluginId": plugin_id,
-                    "windowId": window_id,
-                    "label": label,
-                    "type": "focused",
-                    "focused": *focused,
-                }))
-            }
-            WindowEvent::Moved(position) => {
-                let factor = scale();
-                let (x, y) = (f64::from(position.x) / factor, f64::from(position.y) / factor);
-                manager().on_moved(&plugin_id, &window_id, &label, x, y);
-                Some(json!({
-                    "pluginId": plugin_id,
-                    "windowId": window_id,
-                    "label": label,
-                    "type": "moved",
-                    "x": x,
-                    "y": y,
-                }))
-            }
-            WindowEvent::Resized(size) => {
-                let factor = scale();
-                let (width, height) = (f64::from(size.width) / factor, f64::from(size.height) / factor);
-                manager().on_resized(&plugin_id, &window_id, &label, width, height);
-                Some(json!({
-                    "pluginId": plugin_id,
-                    "windowId": window_id,
-                    "label": label,
-                    "type": "resized",
-                    "width": width,
-                    "height": height,
-                }))
-            }
-            WindowEvent::Destroyed => manager()
-                .on_destroyed(&plugin_id, &window_id, &label)
-                .then(|| closed_payload(&plugin_id, &window_id, &label)),
-            _ => None,
-        };
-        if let Some(payload) = payload {
-            dispatch_window_event(payload);
-        }
-    });
 }
 
 pub(crate) fn init(app: &AppHandle) {
@@ -757,6 +649,7 @@ pub(crate) fn window_control(
     window_id: Option<String>,
     action: String,
     title: Option<String>,
+    layer: Option<String>,
     width: Option<f64>,
     height: Option<f64>,
     x: Option<f64>,
@@ -772,6 +665,7 @@ pub(crate) fn window_control(
             window_id,
             action,
             title,
+            layer,
             width,
             height,
             x,

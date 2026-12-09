@@ -42,7 +42,7 @@
 
 ### 开销和数据来源
 
-- 只有用到汇率时（打开汇率分类，或在计算页换算货币）才联网，从 [open.er-api.com](https://open.er-api.com) 取一次以美元为基准的汇率，按设置的间隔缓存在插件数据目录；取不到时用上次的，页面上写明更新时间。汇率仅供参考。
+- 只有用到汇率时（打开汇率分类，或在计算页换算货币）才联网，优先从 [open.er-api.com](https://open.er-api.com) 取一次以美元为基准的汇率，连不上或返回异常时自动回退到 jsDelivr CDN 上的开源汇率数据（`@fawazahmed0/currency-api`），按设置的间隔缓存在插件数据目录；都取不到时用上次的，页面上写明更新时间。汇率仅供参考。
 - 其他计算都在本机完成。个税按 2019 年起的综合所得税率表和每月 5000 元减除费用，房贷利率的默认值可以改，结果仅供参考。
 
 ## English
@@ -74,5 +74,5 @@ On the plugin page in Fuyu's settings, click the gear next to Calculator.
 
 ### Cost and data sources
 
-- It only goes online when rates are needed (the Currency category, or a currency conversion on the calc page): it fetches US-dollar based rates from [open.er-api.com](https://open.er-api.com) and keeps them in the plugin's data folder for the interval you set. When it can't fetch, it uses the last rates and shows when they are from. Rates are for reference only.
+- It only goes online when rates are needed (the Currency category, or a currency conversion on the calc page): it fetches US-dollar based rates from [open.er-api.com](https://open.er-api.com), automatically falling back to the open-source `@fawazahmed0/currency-api` mirror on `cdn.jsdelivr.net` if the primary source fails, and keeps them in the plugin's data folder for the interval you set. When neither can be reached, it uses the last saved rates and shows when they are from. Rates are for reference only.
 - Everything else is worked out on your computer. Income tax uses the 2019 comprehensive income brackets and the ¥5,000 monthly deduction; mortgage rates have editable defaults. Results are for reference only.

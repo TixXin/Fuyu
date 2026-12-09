@@ -5,6 +5,9 @@ export const CURRENCIES = [
 
 export const DEFAULT_FROM = "CNY";
 export const RATES_URL = "https://open.er-api.com/v6/latest/USD";
+export const FALLBACK_RATES_URL = "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json";
+
+export type ParsedRates = { rates: Record<string, number>; updatedAt: number };
 
 export function convertCurrency(rates: Record<string, number>, value: number, from: string, to: string): number | null {
   const source = rates[from];
@@ -13,7 +16,7 @@ export function convertCurrency(rates: Record<string, number>, value: number, fr
   return (value / source) * target;
 }
 
-export function parseRatesResponse(data: unknown): { rates: Record<string, number>; updatedAt: number } | null {
+export function parseRatesResponse(data: unknown): ParsedRates | null {
   if (!data || typeof data !== "object") return null;
   const body = data as { result?: unknown; rates?: unknown; time_last_update_unix?: unknown };
   if (body.result !== "success" || !body.rates || typeof body.rates !== "object") return null;
@@ -24,4 +27,40 @@ export function parseRatesResponse(data: unknown): { rates: Record<string, numbe
   if (!rates.USD) return null;
   const updatedAt = typeof body.time_last_update_unix === "number" ? body.time_last_update_unix * 1000 : Date.now();
   return { rates, updatedAt };
+}
+
+export function parseCurrencyApiResponse(data: unknown): ParsedRates | null {
+  if (!data || typeof data !== "object") return null;
+  const body = data as { date?: unknown; usd?: unknown };
+  if (!body.usd || typeof body.usd !== "object") return null;
+  const rates: Record<string, number> = {};
+  for (const [rawCode, value] of Object.entries(body.usd as Record<string, unknown>)) {
+    const code = rawCode.toUpperCase();
+    if (/^[A-Z]{3}$/.test(code) && typeof value === "number" && value > 0 && Number.isFinite(value)) rates[code] = value;
+  }
+  if (!rates.USD) return null;
+  const parsedDate = typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? Date.parse(`${body.date}T00:00:00Z`) : Number.NaN;
+  return { rates, updatedAt: Number.isFinite(parsedDate) ? parsedDate : Date.now() };
+}
+
+type FetchLike = (url: string, init?: { headers?: Record<string, string> }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+
+async function downloadRates(url: string, parse: (data: unknown) => ParsedRates | null, fetcher: FetchLike): Promise<ParsedRates> {
+  const response = await fetcher(url, { headers: { Accept: "application/json" } });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const parsed = parse(await response.json());
+  if (!parsed) throw new Error("bad response");
+  return parsed;
+}
+
+export async function fetchLatestRates(fetcher: FetchLike = fetch): Promise<ParsedRates> {
+  try {
+    return await downloadRates(RATES_URL, parseRatesResponse, fetcher);
+  } catch (primaryError) {
+    try {
+      return await downloadRates(FALLBACK_RATES_URL, parseCurrencyApiResponse, fetcher);
+    } catch {
+      throw primaryError;
+    }
+  }
 }

@@ -2,7 +2,7 @@
 
 全局方向见 [README.md](README.md)。这里是所有窗口通用的动效规矩：哪里可以动、用哪条曲线和多长、减少动画时怎么办。岛自己特有的（开合预设、Q 弹的合格标准、外壳的注册变量、内容层整像素）在 [island.md](island.md)，这里只链过去。
 
-更新：2026-11-16（D85.1）。档位和减少动画的目标是用户按组长给的默认值同意的（2026-11-16）；token 还没进代码，由 D85.2–D85.4 搬迁和合并，之前写死的值照旧存在。
+更新：2026-11-16（D85.1）。档位和减少动画的目标是用户按组长给的默认值同意的（2026-11-16）；token 已在 D85 全部搬进 `src/styles/tokens.css`。
 
 ## 哪里可以动
 
@@ -24,12 +24,12 @@
 5. **遵守减少动画**：见下面「减少动画」。
 
 - 不要：错开出场（列表一行一行依次飞进来）、按下时缩放按钮、面板或卡片从旁边滑入。这些在悬浮岛这种小而常驻的界面上显得拖沓，也违反「文字不动位置」。（用户按默认值同意 2026-11-16）
-- 例外：Fuyu 页面小组件的出场动效（2026-11-21，用户看过 [widget-entrance-preview.html](../investigations/widget-entrance-preview.html) 的十二种方案后定「都要，放进设置里，默认轮播」）。面板展开时卡片可以一张接一张出现，底板可以位移、缩放；文字仍然只淡入，动的是垫在下面的替身底板。「对焦」和「翻牌」两种会让文字跟着模糊、翻转，是用户明知如此仍要保留的可选项。不管哪一种，每张卡片的内容最晚在展开后 560ms 内开始出现；编排不进下面的档位，在 `src/lib/theme/widgetEntrancePlan.ts`。「减少动画」、开合动画选「无动画」时不播。细节见 [island.md](island.md)「小组件出场动效」。（用户要求）
+- 例外：Fuyu 页面小组件的出场动效（2026-11-21，用户看过 `widget-entrance-preview.html` 的十二种方案后定「都要，放进设置里，默认轮播」）。面板展开时卡片可以一张接一张出现，底板可以位移、缩放；文字仍然只淡入，动的是垫在下面的替身底板。「对焦」和「翻牌」两种会让文字跟着模糊、翻转，是用户明知如此仍要保留的可选项。不管哪一种，每张卡片的内容最晚在展开后 560ms 内开始出现；编排不进下面的档位，在 `src/lib/theme/widgetEntrancePlan.ts`。「减少动画」、开合动画选「无动画」时不播。细节见 [island.md](island.md)「小组件出场动效」。（用户要求）
 - 适用：所有窗口、所有新写的 `transition` 和 `animation`。
 - 不适用：岛外壳的回弹和 Q 弹（由「开合动画」设置管，见下面「弹簧」）；截图选区这类跟手的拖动（跟着鼠标走，不加过渡）。
 
-- 例外：面板和设置窗口的换页动效（2026-11-23，用户看过 [page-switch-motion-preview.html](../investigations/page-switch-motion-preview.html) 后定「都按推荐来」，原默认幕布，2026-11-25 起默认改为淡入）。新页面整块用遮罩（`mask`）露出来（幕布、涟漪、像素溶解）或只淡入（淡入、光扫），文字本身不位移、不缩放、不模糊，`tests/unit/page-switch.test.mjs` 检查新页面的帧里只有透明度和遮罩。用 `mask` 不用 `clip-path`：被 `clip-path` 裁掉的地方点不到，换页后马上点、拖（回归页里拖收起条的格子）会落空；`mask` 只管画不管点，`page-switch` 回归页在拉开途中检查点得到。幕布、亮线、光扫、像素的尺寸和位置都写百分比，不按开始那一刻的像素算死：面板换页时外壳常常同时在变宽变窄。像素溶解每段关键帧用 `steps(1, end)`：`mask-size`、`mask-position` 是可重复的列表，长度不同也会插值，不加的话格子会在两帧之间滑动。动的是没有文字的装饰层：幕布边上的亮线、光扫的斜光、侧栏的高亮块和标签的下划线（它们会位移、伸缩）。预览页里会让文字跟着动的五种（顺向滑入、对焦、层叠、翻页、交错上浮）没有放进设置。时长（幕布 340ms、涟漪 360ms、像素 400ms、光扫 520ms、高亮 280–320ms，乘「速度」0.7 / 1 / 1.4）和曲线不进档位，在 `src/lib/theme/pageSwitch.ts`，是预览页里用户看过的值。减少动画时换成淡入、高亮直接跳。（用户确认）
-- 例外：像素画风的水母（2026-11-23，C177，用户看过 [jellyfish-pixel-preview.html](../investigations/jellyfish-pixel-preview.html) 后定「都要，设置里切换」）。它画在画布上逐帧换图，120ms 一拍（和 `--motion-fast` 同长），整格位移，没有曲线和过渡，不走时长档位，`pnpm check:motion` 也查不到它。底线照旧：循环只给运行、等你这类正在进行的状态，失败和完成播一次就停，减少动画时显示静止帧。画法见 [logo.md](logo.md)「像素画风」。
+- 例外：面板和设置窗口的换页动效（2026-11-23，用户看过 `page-switch-motion-preview.html` 后定「都按推荐来」，原默认幕布，2026-11-25 起默认改为淡入）。新页面整块用遮罩（`mask`）露出来（幕布、涟漪、像素溶解）或只淡入（淡入、光扫），文字本身不位移、不缩放、不模糊，`tests/unit/island/page-switch.test.mjs` 检查新页面的帧里只有透明度和遮罩。用 `mask` 不用 `clip-path`：被 `clip-path` 裁掉的地方点不到，换页后马上点、拖（回归页里拖收起条的格子）会落空；`mask` 只管画不管点，`page-switch` 回归页在拉开途中检查点得到。幕布、亮线、光扫、像素的尺寸和位置都写百分比，不按开始那一刻的像素算死：面板换页时外壳常常同时在变宽变窄。像素溶解每段关键帧用 `steps(1, end)`：`mask-size`、`mask-position` 是可重复的列表，长度不同也会插值，不加的话格子会在两帧之间滑动。动的是没有文字的装饰层：幕布边上的亮线、光扫的斜光、侧栏的高亮块和标签的下划线（它们会位移、伸缩）。预览页里会让文字跟着动的五种（顺向滑入、对焦、层叠、翻页、交错上浮）没有放进设置。时长（幕布 340ms、涟漪 360ms、像素 400ms、光扫 520ms、高亮 280–320ms，乘「速度」0.7 / 1 / 1.4）和曲线不进档位，在 `src/lib/theme/pageSwitch.ts`，是预览页里用户看过的值。减少动画时换成淡入、高亮直接跳。（用户确认）
+- 例外：像素画风的水母（2026-11-23，C177，用户看过 `jellyfish-pixel-preview.html` 后定「都要，设置里切换」）。它画在画布上逐帧换图，120ms 一拍（和 `--motion-fast` 同长），整格位移，没有曲线和过渡，不走时长档位，`pnpm check:motion` 也查不到它。底线照旧：循环只给运行、等你这类正在进行的状态，失败和完成播一次就停，减少动画时显示静止帧。画法见 [logo.md](logo.md)「像素画风」。
 
 ## 曲线
 
@@ -79,8 +79,8 @@
 - **目标**（用户按默认值同意，2026-11-16）：保留淡入淡出（沿用元素自己的时长，档位内一般不超过 `--motion-base`），去掉位移、缩放和回弹。岛外壳开合换成不回弹的 ease-out、时长缩短；循环的状态动画停下或换成不动的样子（例如常亮的点代替呼吸）。
 - **做法**（D85.6，2026-11-16）：`src/styles/base.css` 在减少动画时把所有元素的 `transition-property` 收成 `opacity`、`visibility` 和颜色类属性，时长和延迟沿用元素自己写的；没写过渡的元素和 `transition: none` 仍然不动。不统一设时长，因为 CSS 取不到元素原来的时长，统一设成 160ms 会让所有没写过渡的元素也开始渐变。位移、缩放、尺寸的过渡一律去掉。（组长同意）
 - 岛外壳在 `src/windows/island/IslandShell.css` 的减少动画段里放行 `--island-shell-*`，时长由 `src/lib/theme/islandMotion.ts` 的减少动画分支给：所有预设换成 `--motion-ease-out` 那条曲线，展开不超过 `--motion-medium`、收起不超过 `--motion-base`，内容淡入不超过 `--motion-base`。设置里「开合动画」的预览（`IslandMotionRow.css`）同样放行，和真岛一致。
-- 别的元素要在减少动画下保留尺寸过渡（像岛外壳这样没有文字、又必须连续变化的），在自己的文件里写 `@media (prefers-reduced-motion: reduce)` 带 `!important` 的 `transition-property` 放行，`tests/unit/reduced-motion.test.mjs` 检查 base.css 和岛外壳这两处。
-- 新写的 `animation`：在同一个文件里加 `@media (prefers-reduced-motion: reduce)`，停掉或改成不动的形式（`src/AGENTS.md`，`tests/unit/reduced-motion.test.mjs` 检查）。
+- 别的元素要在减少动画下保留尺寸过渡（像岛外壳这样没有文字、又必须连续变化的），在自己的文件里写 `@media (prefers-reduced-motion: reduce)` 带 `!important` 的 `transition-property` 放行，`tests/unit/island/reduced-motion.test.mjs` 检查 base.css 和岛外壳这两处。
+- 新写的 `animation`：在同一个文件里加 `@media (prefers-reduced-motion: reduce)`，停掉或改成不动的形式（`src/AGENTS.md`，`tests/unit/island/reduced-motion.test.mjs` 检查）。
 - 适用：所有窗口。
 - 不适用：用户主动的跟手操作（拖动、滚动）本来就没有过渡；「开合动画」选「无动画」时外壳本来就直接跳。
 

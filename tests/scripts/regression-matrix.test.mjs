@@ -54,8 +54,8 @@ test("runnerOptions parses --matrix and matrix dimension filters", () => {
 
 test("selectMatrixPages picks curated pages first and falls back to PAGES for explicit names", () => {
   assert.deepEqual(selectMatrixPages([], PAGES), MATRIX_PAGES);
-  assert.deepEqual(selectMatrixPages(["todo"], PAGES), ["todo-island.html"]);
-  assert.deepEqual(selectMatrixPages(["window-crash"], PAGES), ["window-crash.html"]);
+  assert.deepEqual(selectMatrixPages(["todo"], PAGES), ["todo/todo-island.html"]);
+  assert.deepEqual(selectMatrixPages(["window-crash"], PAGES), ["island/window-crash.html"]);
 });
 
 test("all injected matrix and contrast audit scripts parse cleanly", () => {

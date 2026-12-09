@@ -97,7 +97,7 @@ test("code-checked docs and pure script changes run frontend but skip regression
     ["docs/assets/community/groups.json"],
     ["docs/assets/readme/island-zh.svg"],
     ["scripts/mq/wait.mjs", "tests/scripts/mq-wait.test.mjs"],
-    ["tests/unit/recording-trim.test.mjs", "docs/tasks/C/C229.md"],
+    ["tests/unit/screenshot/recording-trim.test.mjs", "docs/tasks/C/C229.md"],
     ["bot/src/index.ts"],
   ];
   for (const files of cases) {
@@ -108,7 +108,7 @@ test("code-checked docs and pure script changes run frontend but skip regression
 test("frontend UI changes run frontend and regression while skipping rust and rust-macos", () => {
   const cases = [
     ["src/windows/island/Island.css"],
-    ["src/features/peripheral-battery/api.ts", "tests/regression/settings.tsx"],
+    ["src/features/peripheral-battery/api.ts", "tests/regression/settings/settings.tsx"],
     ["packages/plugin-base/src/host/index.ts"],
     ["package.json", "pnpm-lock.yaml"],
     ["scripts/run-regression.mjs"],

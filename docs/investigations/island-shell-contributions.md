@@ -142,11 +142,11 @@ Agent 和歌词的先后现在是 `agentTitleMode` 和 `lyricsIslandPriority` �
 1. **现在**（功能还没各自迁成插件，插槽项的拥有者大多还是 `builtin`）：功能 runner 在功能的开关（`settings.musicEnabled` 这些，或 `LEGACY_SWITCHES` 镜像出来的值）关着时什么都不交。runner 里每一种贡献都包在开关后面，单元测试逐个功能核对：开关关着时交的是空数组。
 2. **各功能迁完后**（E36.3.31–.46 把拥有者改成插件 id）：关掉插件，registry 撤掉它的 runner，effect 清理删掉它的贡献；读的时候按关掉名单再滤一遍。这一条不用各功能再写。
 3. **回归页**：`builtins-off` 加一项检查，关掉插件后贡献表里还有它的项就算残留；`?all=1` 能直接看到现在哪些功能还没做到第 2 条。
-4. **单元测试**：`tests/unit/island-contributions.test.mjs` 核对写入、撤掉、关掉名单过滤、主行的先后、会议和歌词的轮流、宽度。
+4. **单元测试**：`tests/unit/island/island-contributions.test.mjs` 核对写入、撤掉、关掉名单过滤、主行的先后、会议和歌词的轮流、宽度。
 
 ## 边界测试
 
-现在 `tests/unit/feature-boundaries.test.mjs` 只管功能之间、共享层和功能 import 窗口，**没有管窗口 import 功能**，所以白名单里还没有外壳的条目。验收「外壳相关的条目清零」我的理解是：加一条测试，`src/windows/island/` 只能 import `src/features/plugin-kernel/`，其余功能目录一律不行；白名单新加 `island` 一组，最后只剩第 2 版插件系统（`plugins`、`plugin-views`，冻结，第 6 阶段随第 2 版删）的那些 import（`usePluginPages`、`usePluginOpenView`、`usePluginKeybindings`、`usePluginHostEvents`、`useFirstRunGuide`、`PluginPageButtons`、权限提示、右键菜单、插件通知）。第 2 版冻结、不加新接口，没法改成贡献。**要组长确认**这样算不算清零；不算的话，第 2 版那几处要另想办法（比如收进一个 `src/windows/island/v2/` 目录单独放行）。
+现在 `tests/unit/settings/feature-boundaries.test.mjs` 只管功能之间、共享层和功能 import 窗口，**没有管窗口 import 功能**，所以白名单里还没有外壳的条目。验收「外壳相关的条目清零」我的理解是：加一条测试，`src/windows/island/` 只能 import `src/features/plugin-kernel/`，其余功能目录一律不行；白名单新加 `island` 一组，最后只剩第 2 版插件系统（`plugins`、`plugin-views`，冻结，第 6 阶段随第 2 版删）的那些 import（`usePluginPages`、`usePluginOpenView`、`usePluginKeybindings`、`usePluginHostEvents`、`useFirstRunGuide`、`PluginPageButtons`、权限提示、右键菜单、插件通知）。第 2 版冻结、不加新接口，没法改成贡献。**要组长确认**这样算不算清零；不算的话，第 2 版那几处要另想办法（比如收进一个 `src/windows/island/v2/` 目录单独放行）。
 
 ## 分几个提交
 

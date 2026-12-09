@@ -113,7 +113,7 @@ Fuyu (浮屿, "floating islet") is a lightweight, borderless, always-on-top floa
 
 <details>
 <summary><b>06 · AI agents</b></summary>
-<p>Supports 19 AI coding agents including Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code and Copilot CLI: see session status and plan usage on the island, approve tool requests directly on the island, jump to the terminal or editor in one click, monitor SSH remote hosts, and get alerts on Telegram, Discord, Feishu or Bark while you are away.</p>
+<p>Supports 21 AI coding agents including Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code and Copilot CLI: see session status and plan usage on the island, approve tool requests directly on the island, jump to the terminal or editor in one click, monitor SSH remote hosts, and get alerts on Telegram, Discord, Feishu or Bark while you are away.</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="An approval request from Claude Code on the island: the command it wants to run, with Deny and Allow buttons" width="800" height="450"></a></p>
 </details>
 

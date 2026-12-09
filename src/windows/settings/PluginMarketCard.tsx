@@ -1,12 +1,12 @@
 import type { MouseEvent } from "react";
-import { ArrowUpRight, Check } from "lucide-react";
+import { ArrowUpRight, Check, LayoutGrid } from "lucide-react";
 import type { MarketCatalogPlugin } from "@fuyu/plugin-services";
 import { useLocale, useTranslation } from "../../i18n";
 import { OfficialMark } from "./OfficialMark";
 import { iconSources } from "./pluginIconSources";
 import { PluginLogo } from "./PluginLogo";
 import { PluginMarketCover } from "./PluginMarketCover";
-import { hasUpdate, localized, offeredCandidate } from "./pluginMarketModel";
+import { formatInstallCount, hasUpdate, localized, offeredCandidate, pluginCurationTier, pluginInstalls, pluginSurfaceKind } from "./pluginMarketModel";
 import { marketActionCandidate } from "./pluginRowStatus";
 import { PublisherAvatar } from "./PublisherAvatar";
 
@@ -17,9 +17,12 @@ export interface MarketCardHandlers {
   onGoUpdate?: () => void;
   canOpenOnIsland?: (plugin: MarketCatalogPlugin) => boolean;
   onOpenOnIsland?: (plugin: MarketCatalogPlugin) => void;
+  canAddToDesktop?: (plugin: MarketCatalogPlugin) => boolean;
+  isOnDesktop?: (plugin: MarketCatalogPlugin) => boolean;
+  onAddToDesktop?: (plugin: MarketCatalogPlugin) => void;
 }
 
-export function PluginMarketCardAction({ plugin, compact = false, onInstall, onManage, onGoUpdate, canOpenOnIsland, onOpenOnIsland }: Omit<MarketCardHandlers, "onOpen"> & { plugin: MarketCatalogPlugin; compact?: boolean }) {
+export function PluginMarketCardAction({ plugin, compact = false, onInstall, onManage, onGoUpdate, canOpenOnIsland, onOpenOnIsland, canAddToDesktop, isOnDesktop, onAddToDesktop }: Omit<MarketCardHandlers, "onOpen"> & { plugin: MarketCatalogPlugin; compact?: boolean }) {
   const { locale } = useLocale();
   const text = useTranslation().settings.pluginHost.marketPage.card;
   const stop = (event: MouseEvent, run: () => void) => {
@@ -44,6 +47,19 @@ export function PluginMarketCardAction({ plugin, compact = false, onInstall, onM
       <>
         {compact ? null : <span className="market-card__installed"><Check size={13} strokeWidth={2.4} aria-hidden="true" />{text.installed}</span>}
         {onManage ? <button className="plugin-btn plugin-btn--sm" type="button" data-action="market-manage" onClick={(event) => stop(event, () => onManage(plugin))}>{text.manage}</button> : null}
+        {onAddToDesktop && canAddToDesktop?.(plugin) ? (
+          <button
+            className="plugin-btn plugin-btn--sm market-card__island"
+            type="button"
+            data-action="market-add-to-desktop"
+            title={text.addToDesktopTitle(localized(plugin.displayName, locale, plugin.name))}
+            aria-label={isOnDesktop?.(plugin) ? text.addedToDesktop : text.addToDesktop}
+            onClick={(event) => stop(event, () => onAddToDesktop(plugin))}
+          >
+            <LayoutGrid size={13} strokeWidth={2.2} aria-hidden="true" />
+            <span className="market-card__island-label">{isOnDesktop?.(plugin) ? text.addedToDesktop : text.addToDesktop}</span>
+          </button>
+        ) : null}
         {onOpenOnIsland && canOpenOnIsland?.(plugin) ? (
           <button className="plugin-btn plugin-btn--sm market-card__island" type="button" data-action="market-open-on-island" title={text.openOnIslandTitle(localized(plugin.displayName, locale, plugin.name))} aria-label={text.openOnIsland} onClick={(event) => stop(event, () => onOpenOnIsland(plugin))}>
             <ArrowUpRight size={13} strokeWidth={2.2} aria-hidden="true" />
@@ -68,6 +84,9 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, ...handl
   const publisher = plugin.official ? text.officialPublisher : plugin.publisher.github;
   const sub = [publisher, version ? `v${version}` : null].filter(Boolean).join(" · ");
   const category = plugin.categories[0] ? categoryName(plugin.categories[0]) : null;
+  const surfaceKind = pluginSurfaceKind(plugin);
+  const curationTier = pluginCurationTier(plugin);
+  const installs = pluginInstalls(plugin);
   const showFreshTag = Boolean(candidate?.fresh && !plugin.official && !plugin.installedVersion);
   return (
     <article className="market-card" data-market-plugin={plugin.name} onClick={(event) => !(event.target as Element).closest("button") && handlers.onOpen(plugin)}>
@@ -96,16 +115,33 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, ...handl
       </div>
       <div className="market-card__foot">
         <span className="market-card__tags" data-market-tags>
+          {curationTier === "recommended" ? <span className="market-tag market-tag--accent" data-market-tag="curation">{text.curationTier.recommended}</span> : null}
+          {curationTier === "verified" ? <span className="market-tag" data-market-tag="curation">{text.curationTier.verified}</span> : null}
+          {surfaceKind === "desktop-widget" ? <span className="market-tag market-tag--accent" data-market-tag="surface">{text.desktopWidgetTag}</span> : null}
+          {surfaceKind === "hybrid" ? <span className="market-tag market-tag--accent" data-market-tag="surface">{text.hybridWidgetTag}</span> : null}
           {category ? <span className="market-tag" data-market-tag="category">{category}</span> : null}
           {candidate ? (
             <span className="market-tag market-card__facts" data-market-tag="network">
               {candidate.confirmation.network.length > 0 ? text.network : text.noNetwork}
             </span>
           ) : null}
+          {installs !== null && installs > 0 ? (
+            <span className="market-tag" data-market-tag="installs">{text.installs(formatInstallCount(installs, locale))}</span>
+          ) : null}
           {showFreshTag ? <span className="market-tag market-tag--warn" data-market-tag="fresh">{text.freshTag}</span> : null}
         </span>
         <span className="market-card__action">
-          <PluginMarketCardAction plugin={plugin} onInstall={handlers.onInstall} onManage={handlers.onManage} onGoUpdate={handlers.onGoUpdate} canOpenOnIsland={handlers.canOpenOnIsland} onOpenOnIsland={handlers.onOpenOnIsland} />
+          <PluginMarketCardAction
+            plugin={plugin}
+            onInstall={handlers.onInstall}
+            onManage={handlers.onManage}
+            onGoUpdate={handlers.onGoUpdate}
+            canOpenOnIsland={handlers.canOpenOnIsland}
+            onOpenOnIsland={handlers.onOpenOnIsland}
+            canAddToDesktop={handlers.canAddToDesktop}
+            isOnDesktop={handlers.isOnDesktop}
+            onAddToDesktop={handlers.onAddToDesktop}
+          />
         </span>
       </div>
     </article>

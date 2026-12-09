@@ -15,11 +15,21 @@ export type TryAsset = Asset & { readonly size: number };
 export type TryPackageEntry = { readonly page: TryAsset; readonly script: TryAsset; readonly style: TryAsset };
 export type Screenshot = Asset & { readonly caption?: Localized };
 
+export type PluginKind = "island" | "desktop-widget" | "hybrid";
+export type DesktopWidgetSizeName = "s" | "m" | "l" | "w" | "xl";
+export type DesktopWidgetsSummary = {
+  readonly defaultSize?: DesktopWidgetSizeName;
+  readonly resizable?: boolean;
+  readonly supportsFrameless?: boolean;
+};
+
 export type ManifestSummary = {
+  readonly kind?: PluginKind;
   readonly displayName: Localized;
   readonly description: Localized;
   readonly license: string;
   readonly categories?: readonly string[];
+  readonly desktopWidgets?: DesktopWidgetsSummary;
   readonly keywords?: readonly string[];
   readonly preview?: boolean;
   readonly requires?: Readonly<Record<string, string>>;
@@ -58,9 +68,22 @@ export type Publisher = {
   readonly verified?: { readonly via: "github" } | { readonly via: "domain"; readonly domain: string };
 };
 
+export type CurationTier = "official" | "recommended" | "verified" | "community";
+export type PluginCuration = {
+  readonly tier: CurationTier;
+  readonly reviewedBy?: string;
+  readonly reviewedAt?: Time;
+  readonly note?: Localized;
+};
+export type PluginStats = {
+  readonly installs?: number;
+};
+
 export type PluginEntry = {
   readonly name: string;
   readonly publisher: Publisher;
+  readonly curation?: PluginCuration;
+  readonly stats?: PluginStats;
   readonly authorKeys: readonly AuthorKey[];
   readonly versions: readonly VersionEntry[];
 };
@@ -165,6 +188,7 @@ export declare function checkAuthor(input: { plugin: PluginEntry; entry: Version
 
 export declare const FORMAT: 3;
 export declare const PLATFORMS: readonly Platform[];
+export declare const CURATION_TIERS: readonly CurationTier[];
 export declare const MAX_SCREENSHOTS: number;
 export declare const MAX_KEYWORDS: number;
 export declare const MAX_DOCS: number;

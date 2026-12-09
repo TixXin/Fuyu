@@ -1,6 +1,6 @@
 # 官方插件完善：审查结果和计划（E66）
 
-组长：`[任务] 官方插件完善`（总控 `Fuyu-[总控] 插件开发`）。2026-11-19 起草，用户同意后派会话。标准见 [official-quality.md](../plugins/official-quality.md)，总预览见 [official-plugins-preview.html](official-plugins-preview.html)。
+组长：`[任务] 官方插件完善`（总控 `Fuyu-[总控] 插件开发`）。2026-11-19 起草，用户同意后派会话。标准见 [official-quality.md](../plugins/official-quality.md)，总预览见 `official-plugins-preview.html`。
 
 审查方法：三个只读子代理逐个读 `plugins/v3/official/<名字>/` 的源码、清单和 README，有第 2 版的对照 `git show 59ac01a0^:plugins/examples/dev.focusd.<名字>/`，再对照同类软件。系统监控（E64）、世界时钟（E65）另有计划，ecdict 没有界面不审。
 
@@ -100,11 +100,11 @@
 
 - 第一批 4 个会话和 E65 同时做（不改同一个文件）。第二批等第一批合入后再派。
 - 每个会话做完：照标准第 6 条验证，打包装进开发版 lane-1，报组长。组长看过 diff 报 `Fuyu-[总控] 全局` 合入；整批合入后把各插件版本号和提交号一次发给插件开发总控上架。
-- `tests/unit/official-plugins-v3.test.mjs` 是官方插件共用的套件：各会话只改自己插件那段，改之前先 `pnpm tasks conflicts`，提交前 `git pull` 不了就用 `pnpm mq:commit-part` 只提交自己那段。
+- `tests/unit/plugin/official-plugins-v3.test.mjs` 是官方插件共用的套件：各会话只改自己插件那段，改之前先 `pnpm tasks conflicts`，提交前 `git pull` 不了就用 `pnpm mq:commit-part` 只提交自己那段。
 
 ## 说明、截图和名字（2026-11-19 插件系统总控转来，用户批准）
 
-插件页和市场页的新设计由插件页组长做，内容归本任务：每个插件的说明改成一句话说用处（市场卡片最多两行）、补 1 到 3 张真岛截图进 `fuyu.screenshots`、名字在市场、插件页、README、岛页头统一。示例文字和截图顺序见 [plugin-pages-preview.html](plugin-pages-preview.html)「内容」几节；规则写进了[标准](../plugins/official-quality.md)第 4 条。`categories` 的第一项是主分类（E60.15）：2026-11-19 核对过，除离线词典（要把 utilities 排第一）外都合适。第一批四个会话和 E65 各自带上；第二批每个任务都带上；已上架的系统监控和没有界面的离线词典（原名 ECDICT 离线词典）放进 E66.10。
+插件页和市场页的新设计由插件页组长做，内容归本任务：每个插件的说明改成一句话说用处（市场卡片最多两行）、补 1 到 3 张真岛截图进 `fuyu.screenshots`、名字在市场、插件页、README、岛页头统一。示例文字和截图顺序见 `plugin-pages-preview.html`「内容」几节；规则写进了[标准](../plugins/official-quality.md)第 4 条。`categories` 的第一项是主分类（E60.15）：2026-11-19 核对过，除离线词典（要把 utilities 排第一）外都合适。第一批四个会话和 E65 各自带上；第二批每个任务都带上；已上架的系统监控和没有界面的离线词典（原名 ECDICT 离线词典）放进 E66.10。
 
 ## 用户定的
 

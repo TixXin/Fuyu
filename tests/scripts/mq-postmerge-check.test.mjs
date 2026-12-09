@@ -261,3 +261,47 @@ test("formatPostmergeReport outputs concise pass and fail summaries", () => {
   assert.match(failed, /\[size\] src\/a\.ts（提交：abc1234 feat: a）/);
   assert.match(failed, /--skip-postmerge/);
 });
+
+test("checks committed i18n snapshot even when unrelated files under src/ are dirty", () => {
+  const { repo, baseSha, cleanup } = makeTempRepo({
+    "src/i18n/sections/demo.ts": `export const zhCN = { ok: "好" }; export const en = { ok: "OK" };\n`,
+    "src/i18n/index.ts": `import { en, zhCN } from "./sections/demo.ts"; export const TRANSLATIONS = { "zh-CN": { demo: zhCN }, en: { demo: en } };\n`,
+    "src/AGENTS.md": "# notes\n",
+  });
+  try {
+    writeRel(repo, "src/i18n/sections/demo.ts", `export const zhCN = { ok: "好", added: "新增" }; export const en = { ok: "OK", added: "Added" };\n`);
+    commitAll(repo, "feat(i18n): add demo key");
+    writeRel(repo, "src/AGENTS.md", "# dirty change from another session\n");
+    writeRel(repo, "src/i18n/sections/demo.ts", `export const zhCN = { ok: "好", brokenDirty: "未提交" }; export const en = { ok: "OK" };\n`);
+
+    const res = runPostmergeCheck({ cwd: repo, base: baseSha, head: "HEAD" });
+    assert.equal(res.ok, true, `expected committed snapshot to pass, got: ${JSON.stringify(res.problems)}`);
+    assert.ok(res.ran.includes("i18n"));
+  } finally {
+    cleanup();
+  }
+});
+
+test("checks settings whitelist against a non-HEAD target revision via temporary checkout", () => {
+  const { repo, baseSha, cleanup } = makeTempRepo({
+    "src/lib/settings-backup/backup.ts": `export const BACKUP_KEYS = ["fuyu-settings"];\n`,
+    "src/lib/settings/settingsDefaults.ts": `export const DEFAULT_SETTINGS = { theme: "dark" };\n`,
+    "src-tauri/src/sync/settings_whitelist.json": JSON.stringify({
+      keys: { "fuyu-settings": { fields: { theme: "sync" } } },
+      optionalGroups: {},
+    }),
+  });
+  try {
+    writeRel(repo, "src/lib/settings/settingsDefaults.ts", `export const DEFAULT_SETTINGS = { theme: "dark", missedInRev: true };\n`);
+    const targetSha = commitAll(repo, "feat(settings): add flag without whitelist entry");
+    writeRel(repo, "src/lib/settings/settingsDefaults.ts", `export const DEFAULT_SETTINGS = { theme: "dark" };\n`);
+    commitAll(repo, "fix(settings): remove missedInRev in later commit");
+
+    const res = runPostmergeCheck({ cwd: repo, base: baseSha, head: targetSha });
+    assert.equal(res.ok, false);
+    assert.ok(res.ran.includes("settings-whitelist"));
+    assert.ok(res.problems.some((p) => p.check === "settings-whitelist" && p.message.includes("fuyu-settings.missedInRev")));
+  } finally {
+    cleanup();
+  }
+});

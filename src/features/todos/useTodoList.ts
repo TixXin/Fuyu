@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { adoptActiveTodo, isInProgress, latestStartedId, toggleStarted, withoutStart } from "./activeTodos.ts";
 import { addTodoSubtask, creditFocus, deleteTodoSubtask, normalizeTodoNote, toggleTodoSubtask, updateTodoNote } from "./normalize.ts";
-import { splitProjectPrefix } from "./project.ts";
+import { moveTodoToProject, reorderTodoItem, splitProjectPrefix } from "./project.ts";
 import { isDateString } from "./schedule.ts";
 import { createTodoId, loadActiveTodoId, loadTodos, saveActiveTodoId, saveTodos } from "./storage.ts";
 import { withTags, type TodoTags } from "./tags.ts";
@@ -180,15 +180,11 @@ export function useTodoList(
 
   const reorderTodo = useCallback((sourceId: string, targetId: string) => {
     if (sourceId === targetId) return;
-    setTodos((currentTodos) => {
-      const sourceIndex = currentTodos.findIndex((todo) => todo.id === sourceId);
-      const targetIndex = currentTodos.findIndex((todo) => todo.id === targetId);
-      if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return currentTodos;
-      const nextTodos = [...currentTodos];
-      const [movedTodo] = nextTodos.splice(sourceIndex, 1);
-      nextTodos.splice(targetIndex, 0, movedTodo);
-      return nextTodos;
-    });
+    setTodos((currentTodos) => reorderTodoItem(currentTodos, sourceId, targetId));
+  }, []);
+
+  const moveTodoProject = useCallback((todoId: string, project: string | undefined) => {
+    setTodos((currentTodos) => moveTodoToProject(currentTodos, todoId, project));
   }, []);
 
   useEffect(() => { saveTodos(todos); }, [todos]);
@@ -196,7 +192,7 @@ export function useTodoList(
 
   return {
     todos, setTodos, draftTodo, setDraftTodo, activeTodoId, stopAllTodos,
-    insertItem, addTodo, completeTodo, toggleTodo, updateTodoTitle, tagTodo, startTodo, deleteTodo, reorderTodo,
+    insertItem, addTodo, completeTodo, toggleTodo, updateTodoTitle, tagTodo, startTodo, deleteTodo, reorderTodo, moveTodoProject,
     addSubtask, toggleSubtask, deleteSubtask, updateNote, addFocusMinutes,
   };
 }

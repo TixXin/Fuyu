@@ -99,6 +99,17 @@ export type ClipboardText = {
   emptyHint: string;
   noteAction: string;
   confirmDelete: string;
+  viewMenu: {
+    label: string;
+    short: string;
+    secretsGroup: string;
+    secrets: Record<"mask" | "skip" | "keep", string>;
+    secretsShort: Record<"mask" | "skip" | "keep", string>;
+    displayGroup: string;
+    pinFavorites: string;
+    layoutLabel: string;
+    layout: Record<"standard" | "wide", string>;
+  };
 };
 
 export const zhCN: ClipboardText = {
@@ -196,6 +207,17 @@ export const zhCN: ClipboardText = {
   emptyHint: "复制的文字、图片和文件都会记在这里，点一条就复制回去。",
   noteAction: "写备注 / 标签",
   confirmDelete: "再点一次删除",
+  viewMenu: {
+    label: "显示与隐私",
+    short: "显示",
+    secretsGroup: "敏感信息",
+    secrets: { mask: "自动遮罩", skip: "跳过不记录", keep: "原样保留" },
+    secretsShort: { mask: "遮罩", skip: "跳过", keep: "原样" },
+    displayGroup: "列表显示",
+    pinFavorites: "收藏置顶优先",
+    layoutLabel: "弹窗布局",
+    layout: { standard: "标准", wide: "宽屏" },
+  },
 };
 
 export const en: ClipboardText = {
@@ -295,4 +317,15 @@ export const en: ClipboardText = {
   emptyHint: "Text, images and files you copy are kept here; click one to copy it back.",
   noteAction: "Note / tags",
   confirmDelete: "Click again to delete",
+  viewMenu: {
+    label: "View and privacy",
+    short: "View",
+    secretsGroup: "Sensitive text",
+    secrets: { mask: "Mask secrets", skip: "Skip secrets", keep: "Keep as is" },
+    secretsShort: { mask: "Mask", skip: "Skip", keep: "Keep" },
+    displayGroup: "Display",
+    pinFavorites: "Pin favorites first",
+    layoutLabel: "Window layout",
+    layout: { standard: "Standard", wide: "Wide" },
+  },
 };

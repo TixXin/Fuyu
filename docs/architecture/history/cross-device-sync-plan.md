@@ -73,7 +73,7 @@ C91.1 ──▶ C91.2 ┐
   - 白名单文件 `src-tauri/src/sync/settings_whitelist.json`（`include_str!` 进 Rust，前端测试也读）：`BACKUP_KEYS` 每个 key、`fuyu-settings` 每个字段、`fuyu-translation-settings` 等对象里的每个字段，标 `sync`、`local` 或 `firstMergeOnly`（模块总开关这类只在第一次并入时带过去）。照调研第一节的表，**逐个追到使用处再确认**，拿不准的标 `local`。
   - 新加的设置默认 `local`：加一个 Node 单元测试，读 `settingsDefaults.ts` 的字段和 `BACKUP_KEYS`，没在白名单里出现的报错，逼新加设置的人想一下要不要同步（运行时没列出的一律不同步）。
   - `settings_file.rs` 的 `write_settings_file`：和上一份比较，白名单内变了的 key / 字段打 HLC，存到家目录的 `settings-sync-meta.json`；`fuyu-setting-presets` 按预设 `id` 逐条打时间、删掉的留墓碑，去掉预设里的设备字段。`todoProjects` 按 `id` 逐条处理。
-- **scope**：`src-tauri/src/settings_file.rs,src-tauri/src/sync/settings_whitelist.json,src-tauri/src/sync/settings_meta.rs,tests/unit/sync-settings-whitelist.test.mjs`
+- **scope**：`src-tauri/src/settings_file.rs,src-tauri/src/sync/settings_whitelist.json,src-tauri/src/sync/settings_meta.rs,tests/unit/settings/sync-settings-whitelist.test.mjs`
 - **做完**：白名单覆盖全部现有设置（测试证明）；改一个设置只动这个 key 的时间；单元测试；白名单的结果抄一份进计划文件末尾供 C92.2 的界面用。
 - **验证**：`cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build`。
 
@@ -150,7 +150,7 @@ C91.1 ──▶ C91.2 ┐
 
 ## 设置白名单（C91.3）
 
-> c91-3 写于 2026-11-15，抄自 `src-tauri/src/sync/settings_whitelist.json`（以那份为准）。给 C92.1 合并、C92.2 设置页用。`sync` 照常按时间合并；`firstMergeOnly` 只在这台第一次并入时从远端带过来，之后各台自己定；`byId` 按 `id` 逐条合并（有墓碑和顺序时间）；`local` 不出本机。白名单没列的设置一律 `local`，`tests/unit/sync-settings-whitelist.test.mjs` 要求新加的 key 和字段都列进去。
+> c91-3 写于 2026-11-15，抄自 `src-tauri/src/sync/settings_whitelist.json`（以那份为准）。给 C92.1 合并、C92.2 设置页用。`sync` 照常按时间合并；`firstMergeOnly` 只在这台第一次并入时从远端带过来，之后各台自己定；`byId` 按 `id` 逐条合并（有墓碑和顺序时间）；`local` 不出本机。白名单没列的设置一律 `local`，`tests/unit/settings/sync-settings-whitelist.test.mjs` 要求新加的 key 和字段都列进去。
 
 | 整个 key | 取值 |
 |---|---|

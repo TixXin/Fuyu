@@ -29,3 +29,6 @@ export declare const SLOT_THEME_SET: ReadonlySet<string>;
 
 /** Renders the canonical dark/light CSS token block for a slot selector. */
 export function pluginTokensCss(selector?: string): string;
+
+/** Renders the canonical ViewPill CSS rules using `--fuyu-plugin-*` tokens, container-query narrow collapse and reduced-motion support. */
+export function pluginViewPillCss(selector?: string): string;

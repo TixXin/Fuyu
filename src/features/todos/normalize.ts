@@ -9,6 +9,7 @@ import {
   isDateString,
   MAX_TODO_NOTE_LENGTH,
   MAX_TODO_SUBTASKS,
+  normalizeExternalRef,
   normalizeOptionalToken,
   normalizeScheduledTodo,
   normalizeTimeOfDay,
@@ -48,6 +49,7 @@ export function normalizeTodo(todo: Partial<TodoItem>): TodoItem {
     ...(entityId ? { entityId } : {}),
     ...(seriesId ? { seriesId } : {}),
     ...normalizeTimeOfDay(todo.timeOfDay),
+    ...normalizeExternalRef(todo.source, todo.externalId),
   };
 }
 

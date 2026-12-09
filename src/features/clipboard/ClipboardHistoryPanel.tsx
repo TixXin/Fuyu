@@ -4,7 +4,7 @@ import { useTranslation } from "../../i18n";
 import { useIslandBack } from "../../lib/island-back/useIslandBack";
 import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
-import type { ClipboardCopyAs, ClipboardHistoryItem, ClipboardHistorySnapshot } from "./api";
+import type { ClipboardCopyAs, ClipboardHistoryItem, ClipboardHistorySettings, ClipboardHistorySnapshot } from "./api";
 import { ClipboardActionPanel } from "./ClipboardActionPanel";
 import { ClipboardFilters } from "./ClipboardFilters";
 import { ClipboardHistoryItemRow } from "./ClipboardHistoryItemRow";
@@ -126,6 +126,7 @@ export function ClipboardHistoryPanel({
   onUpdateNote,
   onDeleteItem,
   onClear,
+  onUpdateSettings,
   extraView,
 }: {
   snapshot: ClipboardHistorySnapshot;
@@ -134,6 +135,7 @@ export function ClipboardHistoryPanel({
   onUpdateNote: (id: string, note: string) => Promise<boolean> | boolean;
   onDeleteItem: (id: string) => Promise<void> | void;
   onClear: () => Promise<void> | void;
+  onUpdateSettings?: (patch: Partial<ClipboardHistorySettings>) => Promise<void> | void;
   extraView?: { label: string; content: ReactNode };
 }) {
   const t = useTranslation();
@@ -245,6 +247,8 @@ export function ClipboardHistoryPanel({
         tags={tags}
         itemCount={snapshot.items.length}
         isConfirmingClear={isConfirmingClear}
+        settings={snapshot.settings}
+        onUpdateSettings={onUpdateSettings ? (patch) => void onUpdateSettings(patch) : undefined}
         extras={[
           ...(extraView ? [{ key: "screenshots", label: extraView.label, pressed: showExtra && extra === "screenshots", onSelect: () => setExtra("screenshots") }] : []),
           { key: "links", label: t.clipboard.links.chip, pressed: extra === "links", onSelect: () => setExtra("links") },

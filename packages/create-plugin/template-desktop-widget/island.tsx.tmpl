@@ -1,0 +1,104 @@
+import { useEffect, useState } from "react";
+import { fuyuWeatherV1, type FuyuWeatherCurrentResult } from "__SERVICES_PKG__";
+import "./styles.css";
+
+type WidgetProps = {
+  instanceId: string;
+  width: number;
+  height: number;
+  visible: boolean;
+  reducedMotion: boolean;
+  chrome: "card" | "glass" | "frameless";
+  config: Record<string, unknown>;
+};
+
+function ClockWidget({ width, visible, chrome, config }: WidgetProps) {
+  const [now, setNow] = useState(() => new Date());
+  const [weather, setWeather] = useState<FuyuWeatherCurrentResult | null>(null);
+  const stylePreset = config.style === "minimal" ? "minimal" : "classic";
+  const use12h = config.hour12 === true;
+  const showWeather = config.showWeather !== false;
+
+  useEffect(() => {
+    if (!visible) return;
+    setNow(new Date());
+    // eslint-disable-next-line fuyu/no-unmanaged-timer -- browser clock tick pauses automatically while widget is covered
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, [visible]);
+
+  useEffect(() => {
+    if (!showWeather || !weatherClient) return;
+    let alive = true;
+    void weatherClient.current().then((data) => {
+      if (alive) setWeather(data);
+    }).catch(() => undefined);
+    const off = weatherClient.on("changed", (data) => {
+      if (alive) setWeather(data);
+    });
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [showWeather]);
+
+  const timeText = now.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(width >= 260 ? { second: "2-digit" } : {}),
+    hour12: use12h,
+  });
+  const dateText = now.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    weekday: "short",
+  });
+  const tempText =
+    showWeather && weather?.ready && weather.current
+      ? `${Math.round(weather.current.temp)}°${weather.unit === "fahrenheit" ? "F" : "C"}`
+      : null;
+
+  return (
+    <div className={`__CSS__-widget __CSS__-widget--${stylePreset} __CSS__-widget--${chrome}`}>
+      <div className="__CSS__-time">{timeText}</div>
+      <div className="__CSS__-meta">
+        <span>{dateText}</span>
+        {tempText ? <span className="__CSS__-temp">{weather?.place?.name} · {tempText}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+let weatherClient: {
+  current(): Promise<FuyuWeatherCurrentResult>;
+  on(event: "changed", listener: (data: FuyuWeatherCurrentResult) => void): () => void;
+} | null = null;
+
+export default function apply(ctx: {
+  services?: { get: (def: typeof fuyuWeatherV1) => typeof weatherClient };
+  slots: { add: (name: string, item: Record<string, unknown>) => void };
+}) {
+  try {
+    weatherClient = ctx.services?.get(fuyuWeatherV1) ?? null;
+  } catch {
+    weatherClient = null;
+  }
+  ctx.slots.add("desktop.widget/v1", {
+    id: "__NAME__",
+    label: { "zh-CN": __LABEL_ZH__, en: __LABEL_EN__ },
+    sizes: ["s", "m", "l", "w"],
+    defaultSize: "m",
+    resizable: { minWidth: 176, minHeight: 112, maxWidth: 640, maxHeight: 384, step: 16 },
+    defaultChrome: "glass",
+    multipleInstances: true,
+    configSchema: {
+      type: "object",
+      properties: {
+        style: { type: "string", title: "Style", enum: ["classic", "minimal"], default: "classic" },
+        hour12: { type: "boolean", title: "12-hour clock", default: false },
+        showWeather: { type: "boolean", title: "Show island weather", default: true },
+      },
+    },
+    component: ClockWidget,
+  });
+}

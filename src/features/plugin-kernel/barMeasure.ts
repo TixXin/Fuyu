@@ -9,6 +9,7 @@ const BAR = ".island__collapsed";
 const COLLAPSED_SLOT = "island.collapsed/v1";
 const PAGE_SLOT = "island.page/v1";
 const WIDGET_SLOT = "island.widget/v1";
+const DESKTOP_WIDGET_SLOT = "desktop.widget/v1";
 
 type PageCandidate = { id: string; owner: string; external?: boolean; title?: unknown };
 type WidgetCandidate = { id: string; owner: string; external?: boolean; label?: unknown; sizes?: unknown; icon?: unknown };
@@ -39,5 +40,16 @@ export function measureBarUsage(id: number): BarUsageReport {
       const icon = iconMarkup(widget.icon);
       return { id: widget.id, owner: widget.owner, name: localizedTitle(widget.label, locale) ?? plugin, plugin, sizes: (widget.sizes as unknown[]).filter((size): size is string => typeof size === "string"), ...(icon ? { icon } : {}) };
     });
-  return { ...report, pages, widgets };
+  const desktopWidgets = (windowSlots("island").items(DESKTOP_WIDGET_SLOT) as readonly WidgetCandidate[])
+    .filter((widget) => widget.external === true)
+    .map((widget): BarUsageWidget => {
+      const plugin = localizedTitle(names.get(widget.owner), locale) ?? widget.owner;
+      const icon = iconMarkup(widget.icon);
+      const rawSizes = Array.isArray(widget.sizes)
+        ? (widget.sizes as unknown[]).filter((size): size is string => typeof size === "string")
+        : [];
+      const sizes = rawSizes.length > 0 ? rawSizes : ["m"];
+      return { id: widget.id, owner: widget.owner, name: localizedTitle(widget.label, locale) ?? plugin, plugin, sizes, ...(icon ? { icon } : {}) };
+    });
+  return { ...report, pages, widgets, desktopWidgets };
 }

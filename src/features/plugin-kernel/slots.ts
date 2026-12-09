@@ -71,6 +71,10 @@ export interface IslandWidgetProps {
   size: IslandWidgetPanelSize;
   width: number;
   height: number;
+  surface?: "island" | "desktop";
+  visible?: boolean;
+  reducedMotion?: boolean;
+  powerMode?: "normal" | "saver";
 }
 
 export interface IslandWidgetMeta {
@@ -78,6 +82,44 @@ export interface IslandWidgetMeta {
   label?: SlotTitle | ((t: Translations) => string);
   group?: string;
   icon?: SlotIcon;
+}
+
+export type DesktopWidgetSlotSize = "s" | "m" | "l" | "w" | "xl";
+export type DesktopWidgetChrome = "card" | "glass" | "frameless";
+
+export interface DesktopWidgetResizable {
+  minWidth: number;
+  minHeight: number;
+  maxWidth?: number;
+  maxHeight?: number;
+  step?: number;
+}
+
+export interface DesktopWidgetSlotMeta {
+  label?: SlotTitle | ((t: Translations) => string);
+  description?: SlotTitle | ((t: Translations) => string);
+  icon?: SlotIcon;
+  sizes?: readonly DesktopWidgetSlotSize[];
+  defaultSize?: DesktopWidgetSlotSize;
+  resizable?: DesktopWidgetResizable;
+  defaultChrome?: DesktopWidgetChrome;
+  allowCustomBackdrop?: boolean;
+  multipleInstances?: boolean;
+  configSchema?: Record<string, unknown>;
+}
+
+export interface DesktopWidgetSlotProps {
+  instanceId: string;
+  width: number;
+  height: number;
+  size: DesktopWidgetSlotSize;
+  surface: "desktop";
+  visible: boolean;
+  reducedMotion: boolean;
+  powerMode: "normal" | "saver";
+  chrome: DesktopWidgetChrome;
+  config: Record<string, unknown>;
+  updateConfig: (patch: Record<string, unknown>) => void;
 }
 
 export interface IslandCollapsedCenterMeta<Context = unknown> {
@@ -122,7 +164,7 @@ export interface SideDockActionMeta {
 }
 
 const SLOT_NAMES = Object.keys(SLOTS) as SlotName[];
-const SLOT_HOMES: Readonly<Record<string, SlotWindow>> = { "side-dock": "island" };
+const SLOT_HOMES: Readonly<Record<string, SlotWindow>> = { "side-dock": "island", desktop: "island" };
 
 function homeOf(name: SlotName): SlotWindow {
   const window = slotWindow(name) ?? "";

@@ -28,21 +28,21 @@
 
 ### H1 `agent-sessions-interact` 读透明度前固定等 40 毫秒（时好时坏，还开着）
 
-- **文件**：`tests/regression/agent-sessions-interact.tsx:82-86`，检查「compact：平时「⋯」不显示」。
+- **文件**：`tests/regression/agent/agent-sessions-interact.tsx:82-86`，检查「compact：平时「⋯」不显示」。
 - **问题**：`await wait(40)` 之后马上读 `getComputedStyle(...).opacity === "0"`，透明度过渡没走完就读到中间值。main 上的 51deb19b 挂过（[run 43847478752](https://github.com/TixXin/fuyu/actions/runs/43847478752)），同一棵树在 PR #666 上过了（[run 43846577347](https://github.com/TixXin/fuyu/actions/runs/43846577347)）。更早「键盘选中时「⋯」出现」也是第 1 次挂、重跑过（[run 43758181070](https://github.com/TixXin/fuyu/actions/runs/43758181070)），61d1f5cb 只把那一项改成了轮询。整页还有 29 处固定等待，悬停卡片在第 194、196、210 行用 200、600、700 毫秒卡时间窗。
 - **属于**：fuyu-testing「失败了先分诊」第 4 条：不用固定等待，轮询真实的就绪信号。
 - **建议**：给这一页写一个 `until(predicate)`（每 50 毫秒查一次），先改透明度和悬停卡片这几处，其余 `wait()` 能换的一起换；改完单独连跑 30 次。工作量 M。
 
 ### H2 `clipboard-links` 的快照存了 6 秒后消失的「已复制」卡片
 
-- **文件**：`tests/regression/snapshots/clipboard-links.html:16`，`已复制 · a.com`；页面 `tests/regression/clipboard-links.tsx:109`。
+- **文件**：`tests/regression/snapshots/clipboard/clipboard-links.html:16`，`已复制 · a.com`；页面 `tests/regression/clipboard/clipboard-links.tsx:109`。
 - **问题**：倒数第二步发出 `clipboard-item-copied`（`seconds: 3`，链接取 `max(3, LINK_SECONDS=6)`，6 秒后 `setCurrent(null)`），之后页面没等卡片消失就报通过了，快照里存的是卡片还在的样子。现在能过，是因为从发事件到抓深色、浅色快照不到 6 秒。CI 机器慢、对比度检查耗时一长，浅色那份就会抓到卡片已经没了；1 秒重抓也救不回来。和 D74 是同一类问题，还没在 CI 上挂过。
 - **属于**：「快照」一节：定时消失的状态不存进快照，轮询到它回落再报通过。
 - **建议**：断言完点「关闭」，或者轮询到 `.clipboard-copy-notice` 消失再报通过，然后更新这一份快照。工作量 S。
 
 ### H3 `plugins-v3-settings-gate`：查「没写 `import.meta.env.DEV`」只查了 4 个文件
 
-- **文件**：`tests/unit/plugins-v3-settings-gate.test.mjs:16-18`，「the plugin platform v3 window code follows the Rust switch, not the build kind」。
+- **文件**：`tests/unit/plugin/plugins-v3-settings-gate.test.mjs:16-18`，「the plugin platform v3 window code follows the Rust switch, not the build kind」。
 - **问题**：对 4 个点名的文件断言不含 `import.meta.env.DEV`，再对 `usePluginHostStatus.ts` 匹配 `/connection\?\.enabled === true/`。第 5 个文件写了 `DEV`，或者写成 `import.meta.env.MODE === "development"`，测试照样过，结果是插件平台的设置页只在开发版里出现。反过来，把判断写成 `Boolean(connection?.enabled)` 或者把 hook 挪到别的文件，测试就挂。
 - **属于**：「放在哪一层」：不用 `readFileSync` 匹配字符串，漏一处它不挂，换个写法它就挂。
 - **建议**：改成 ESLint `no-restricted-syntax`，对 `src/features/plugin-kernel/**` 和插件宿主的 hook 禁用 `import.meta.env.DEV` / `MODE`（按 AST 查，覆盖所有文件）；删掉 `=== true` 那条正则，同文件第 1 条测试已经测了 `isCategoryAvailable`。工作量 S。
@@ -58,21 +58,21 @@
 
 ### H5 `plugin-slot-theme`：在 `SlotView.tsx` 上匹配一整段 JSX
 
-- **文件**：`tests/unit/plugin-slot-theme.test.mjs:28`，「the slot renderer loads the theme and wraps only plugin items in .plugin-slot」。
-- **问题**：匹配 `item\.external \? \(\s*<div className="plugin-slot" data-slot=\{slot\.name\}>` 和 `import "./PluginSlot.css";`。抽一个 `<PluginWrapper>`、把三元换成 `if`、调换属性顺序都会挂，而回归页 `tests/regression/plugin-slot.tsx` 已经检查了外层、`data-slot`、`display: contents` 和每个主题变量都有定义。
+- **文件**：`tests/unit/plugin/plugin-slot-theme.test.mjs:28`，「the slot renderer loads the theme and wraps only plugin items in .plugin-slot」。
+- **问题**：匹配 `item\.external \? \(\s*<div className="plugin-slot" data-slot=\{slot\.name\}>` 和 `import "./PluginSlot.css";`。抽一个 `<PluginWrapper>`、把三元换成 `if`、调换属性顺序都会挂，而回归页 `tests/regression/plugin/plugin-slot.tsx` 已经检查了外层、`data-slot`、`display: contents` 和每个主题变量都有定义。
 - **属于**：加测试前的第 2、3 个问题：等价重构会挂；已有检查已经拦住了。
 - **建议**：删掉这条；在 `plugin-slot` 回归页加一个内置项，断言它不在 `.plugin-slot` 里面。工作量 S。
 
 ### H6 `reduced-motion`：自己写的 CSS 括号解析器，有盲区，D85 一改就会挂
 
-- **文件**：`tests/unit/reduced-motion.test.mjs`，「every animation stops or calms down when Windows asks for less motion」。
+- **文件**：`tests/unit/island/reduced-motion.test.mjs`，「every animation stops or calms down when Windows asks for less motion」。
 - **问题**：遍历 `src/**/*.css`，每个写了 `animation:` 的选择器都要以子串形式出现在某个减少动效的块里。盲区有三处：其他 `@media`、`@supports`、`@container` 里的动画直接跳过（第 55 行 `prelude.startsWith("@")`）；`Element.animate()` 这类 JS 驱动的动效查不到；子串匹配会误判通过（`.toast` 因为别处有 `.toast-x` 就算过）。反过来，把减少动效统一成「在 `prefers-reduced-motion` 下把 `--motion-*` 时长归零」或一条全局 `*` 规则，其余文件全部挂。D85 正在做动效 token（00de9cf9），正好会撞上。
 - **属于**：「放在哪一层」：断言结果，不锁写法。
 - **建议**：改成回归页检查：用 `scripts/regression/cdp.mjs` 已有的减少动效模拟（`agent-list-motion` 等页已经在用），在有动画的几页断言 `document.getAnimations()` 为空或时长为 0，然后删掉这个单元测试。和 D85 的会话商量好先后再动。工作量 M。
 
 ### H7 `native-error`：只认 `UserError::new("字面量")`，看不见变量传进来的错误码
 
-- **文件**：`tests/unit/native-error.test.mjs`，「every code the native side sends has its wording」。
+- **文件**：`tests/unit/system/native-error.test.mjs`，「every code the native side sends has its wording」。
 - **问题**：用 `/UserError::new\("([A-Za-z.]+)"/` 扫 `src-tauri/src/**/*.rs`，再查 `errors.ts` 里都有文案。错误码用变量传入的 4 处（`user_error.rs:141`、`lyrics/inflink.rs:118`、`calendar/mod.rs:117`、`system/download_mirrors.rs:84`），以及 `http_error("calendar.read", …)`、`failed("credential.save", …)` 这类包装函数都扫不到。现在这些码碰巧都有文案，以后新加一个没文案的，用户会看到原始错误码，测试照样过。
 - **属于**：「放在哪一层」：漏一处它不挂。
 - **建议**：Rust 侧把错误码收进一个列表（`const CODES` 或给 `UserError::new` 用的枚举），用 `cargo test` 把列表和 `src/i18n/sections/errors.ts` 对一遍，或者导出成 JSON 让前端测试读。工作量 M–L，要动 Rust。
@@ -84,7 +84,7 @@
 ### M1 单元测试里卡定时器的固定等待
 
 - **文件**：
-  - `tests/unit/todo-migration.test.mjs:169`：`setTimeout(resolve, 2100)` 赌约 2 秒的重试定时器已经跑过，只留约 100 毫秒余量。
+  - `tests/unit/todo/todo-migration.test.mjs:169`：`setTimeout(resolve, 2100)` 赌约 2 秒的重试定时器已经跑过，只留约 100 毫秒余量。
   - `packages/plugin-base/test/guarantees-health.test.mjs:109`：`sleep(600)` 之后马上断言 `auto-disabled`。
   - `packages/plugin-base/test/main-health.test.mjs:160`、`builtins-dev.test.mjs:75`：`sleep(300/400)` 等文件监听就绪，再写文件。
 - **问题**：还没在 CI 上挂过，但都是在和定时器抢时间。plugin-base 的 `serve::tests` 就是这么挂过两次（8972a2ab、66abac56 修好）。Windows CI 慢一点就会挂。
@@ -185,7 +185,7 @@
 
 ## 不用动的
 
-- **A 类（查 import）**：`tests/unit/feature-boundaries.test.mjs`，从 `src/` 建出 import 图，再和 JSON 放行名单比对。其他架构规则都应该照这个写。
+- **A 类（查 import）**：`tests/unit/settings/feature-boundaries.test.mjs`，从 `src/` 建出 import 图，再和 JSON 放行名单比对。其他架构规则都应该照这个写。
 - **B 类（读配置、数据、产物，24 个文件）**：
   - 只读临时目录里自己的输出：build-app-macos、mq-commit-part、mq-sync、plugins-v3-install-demo、plugins-v3-measure、regression-snapshots、release-manifest、timer-host。
   - 解析 JSON，或者拿提交的文件和生成器的输出比对：plugin-index、readme-assets、plugin-sdk 第 1 条、regression-contrast、sync-settings-whitelist、plugin-view-model、builtin-switches、builtins-off、feature-domains、release-version。
@@ -231,12 +231,12 @@ D74（#535）不算时好时坏：那 4 页存的是过一会儿会自己变回�
 
 | 批 | 内容 | 范围 | 工作量 | 验证 |
 |---|---|---|---|---|
-| **1 时好时坏（建议先做）** | H1、M1，以及 M2 里挂过的四页（`list-pages`、`music-lyrics`、`claude-usage`、`bottom-island`） | `tests/regression/` 共用工具和这几页、`tests/unit/todo-migration.test.mjs`、`packages/plugin-base/test/` | M | 每页单独连跑 30 次；`pnpm check` |
+| **1 时好时坏（建议先做）** | H1、M1，以及 M2 里挂过的四页（`list-pages`、`music-lyrics`、`claude-usage`、`bottom-island`） | `tests/regression/` 共用工具和这几页、`tests/unit/todo/todo-migration.test.mjs`、`packages/plugin-base/test/` | M | 每页单独连跑 30 次；`pnpm check` |
 | **2 快照瘦身** | H2、M9、M3，再按「要你定的」第 1 条处理 M4、M5、L1、L3 | `scripts/regression/`、`tests/regression/snapshots/`、相关几页 | M（只做 H2+M9+M3 是 S） | `pnpm test:regression --update-snapshots` 后逐份看差异；`pnpm check` |
-| **3 源码字符串改成行为或 lint** | H3、H5、M6、L4 里值得改的 | `tests/unit/`、`eslint.config.js`、`tests/regression/plugin-slot.tsx`、`scripts/check-colors*` | S–M | `pnpm check`、`pnpm test:regression plugin-slot` |
+| **3 源码字符串改成行为或 lint** | H3、H5、M6、L4 里值得改的 | `tests/unit/`、`eslint.config.js`、`tests/regression/plugin/plugin-slot.tsx`、`scripts/check-colors*` | S–M | `pnpm check`、`pnpm test:regression plugin-slot` |
 | **4 发布相关** | H4、M7、M8 | `scripts/release/`、`.github/workflows/release-macos.yml`、`tests/scripts/` | M | 完整的 `pnpm tauri build`，再 `pnpm mq:try --wait` 看两个平台 |
-| **5 减少动效（和 D85 一起）** | H6，以及 L4 的 `motion-tokens` | `tests/unit/reduced-motion.test.mjs`、相关回归页 | M | `pnpm test:regression`；先和 D85 的会话商量先后 |
-| **6 Rust 错误码** | H7 | `src-tauri/src/user_error.rs` 等、`tests/unit/native-error.test.mjs` | M–L | `cargo test`、`pnpm build:exe` |
+| **5 减少动效（和 D85 一起）** | H6，以及 L4 的 `motion-tokens` | `tests/unit/island/reduced-motion.test.mjs`、相关回归页 | M | `pnpm test:regression`；先和 D85 的会话商量先后 |
+| **6 Rust 错误码** | H7 | `src-tauri/src/user_error.rs` 等、`tests/unit/system/native-error.test.mjs` | M–L | `cargo test`、`pnpm build:exe` |
 | **7 其余固定等待（可以缓）** | M2 剩下的页 | `tests/regression/` 各页 | L，按页拆 | 每页单独连跑 |
 
 ## 要你定的

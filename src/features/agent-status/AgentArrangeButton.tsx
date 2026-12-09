@@ -1,163 +1,158 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { ArrowDownUp } from "lucide-react";
+import { ArrowDownUp, LayoutGrid } from "lucide-react";
+import { DisplayPopover, type DisplayPopoverRow, type DisplayPopoverToggle } from "../../components/list/DisplayPopover";
+import { ViewPill } from "../../components/list/ViewPill";
 import { useTranslation } from "../../i18n";
-import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import "./AgentArrangeButton.css";
-import { AGENT_SESSION_GROUPS, AGENT_SESSION_SORTS, AGENT_SESSION_VIEWS } from "./agentSettings";
-import type { AgentSessionGroup, AgentSessionSort, AgentSessionView } from "./agentSettings";
+import { AGENT_CARD_EFFECTS, AGENT_SESSION_GROUPS, AGENT_SESSION_SORTS, AGENT_SESSION_VIEWS, DEFAULT_AGENT_SETTINGS } from "./agentSettings";
+import type { AgentCardEffects, AgentSessionGroup, AgentSessionSort, AgentSessionView } from "./agentSettings";
 
-type MenuPlace = {
-  top: number;
-  left: number | null;
-  maxWidth: number;
-  maxHeight: number;
-  anchorRight: number;
-  minLeft: number;
-  maxRight: number;
-  root: Element;
-};
-
-const MENU_OFFSET = 6;
-const EDGE_INSET = 8;
-const DEFAULT_MAX_HEIGHT = 280;
-const MIN_MENU_WIDTH = 160;
-const MIN_MENU_HEIGHT = 80;
+function optionsOf<T extends string>(values: readonly T[], labels: Record<T, string>) {
+  return values.map((value) => ({ value, label: labels[value] }));
+}
 
 export function AgentArrangeButton({
   view,
   sort,
   group,
+  cardEffects,
+  hideFinished,
   onChange,
 }: {
   view?: AgentSessionView;
   sort: AgentSessionSort;
   group: AgentSessionGroup;
-  onChange: (patch: { agentSessionView?: AgentSessionView; agentSessionSort?: AgentSessionSort; agentSessionGroup?: AgentSessionGroup }) => void;
+  cardEffects?: AgentCardEffects;
+  hideFinished?: boolean;
+  onChange: (patch: {
+    agentSessionView?: AgentSessionView;
+    agentSessionSort?: AgentSessionSort;
+    agentSessionGroup?: AgentSessionGroup;
+    agentCardEffects?: AgentCardEffects;
+    agentHideFinished?: boolean;
+  }) => void;
 }) {
   const t = useTranslation();
   const text = t.agent.sessions.arrange;
-  const [place, setPlace] = useState<MenuPlace | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const open = place !== null;
+  const triggerLabel = view ? `${text.label} · ${text.viewOptions[view]}` : text.label;
 
-  const hide = useCallback(() => setPlace(null), []);
-  useIslandOverlayDismiss(open, hide);
+  const rows: DisplayPopoverRow[] = [
+    ...(view ? [{
+      key: "view",
+      title: text.view,
+      value: view,
+      options: optionsOf(AGENT_SESSION_VIEWS, text.viewOptions),
+      onSelect: (next: string) => onChange({ agentSessionView: next as AgentSessionView }),
+    }] : []),
+    {
+      key: "sort",
+      title: text.sort,
+      value: sort,
+      options: optionsOf(AGENT_SESSION_SORTS, text.sortOptions),
+      onSelect: (next: string) => onChange({ agentSessionSort: next as AgentSessionSort }),
+    },
+    {
+      key: "group",
+      title: text.group,
+      value: group,
+      options: optionsOf(AGENT_SESSION_GROUPS, text.groupOptions),
+      onSelect: (next: string) => onChange({ agentSessionGroup: next as AgentSessionGroup }),
+    },
+    ...(cardEffects !== undefined ? [{
+      key: "effects",
+      title: text.effects,
+      value: cardEffects,
+      options: optionsOf(AGENT_CARD_EFFECTS, text.effectsOptions),
+      onSelect: (next: string) => onChange({ agentCardEffects: next as AgentCardEffects }),
+    }] : []),
+  ];
 
-  const show = useCallback(() => {
-    const trigger = triggerRef.current;
-    if (!trigger) return;
-    const anchor = trigger.getBoundingClientRect();
-    const panel = (trigger.closest(".island__expanded") ?? trigger.closest(".island") ?? document.documentElement).getBoundingClientRect();
-    const top = anchor.bottom + MENU_OFFSET;
-    const minLeft = panel.left + EDGE_INSET;
-    const maxRight = panel.right - EDGE_INSET;
-    setPlace({
-      top,
-      left: null,
-      maxWidth: Math.max(MIN_MENU_WIDTH, Math.floor(maxRight - minLeft)),
-      maxHeight: panel.bottom > top + EDGE_INSET ? Math.max(MIN_MENU_HEIGHT, Math.floor(panel.bottom - top - EDGE_INSET)) : DEFAULT_MAX_HEIGHT,
-      anchorRight: anchor.right,
-      minLeft,
-      maxRight,
-      root: trigger.closest(".island-taskbar-panel") ?? trigger.closest(".stage") ?? document.body,
-    });
-  }, []);
+  const toggles: DisplayPopoverToggle[] = hideFinished !== undefined
+    ? [{
+        key: "hide-finished",
+        label: text.hideFinished,
+        checked: hideFinished,
+        onToggle: () => onChange({ agentHideFinished: !hideFinished }),
+      }]
+    : [];
 
-  useLayoutEffect(() => {
-    const menu = menuRef.current;
-    if (!place || !menu || place.left !== null) return;
-    const width = menu.getBoundingClientRect().width;
-    const maxLeft = Math.max(place.minLeft, place.maxRight - width);
-    const left = Math.max(place.minLeft, Math.min(place.anchorRight - width, maxLeft));
-    setPlace({ ...place, left });
-  }, [place]);
+  const hasNonDefault =
+    (view !== undefined && view !== DEFAULT_AGENT_SETTINGS.agentSessionView)
+    || sort !== DEFAULT_AGENT_SETTINGS.agentSessionSort
+    || group !== DEFAULT_AGENT_SETTINGS.agentSessionGroup
+    || (cardEffects !== undefined && cardEffects !== DEFAULT_AGENT_SETTINGS.agentCardEffects)
+    || Boolean(hideFinished);
 
-  useEffect(() => {
-    if (!open) return;
-    const closeOutside = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && (triggerRef.current?.contains(target) || menuRef.current?.contains(target))) return;
-      hide();
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.stopPropagation();
-      hide();
-      triggerRef.current?.focus();
-    };
-    window.addEventListener("pointerdown", closeOutside, true);
-    window.addEventListener("keydown", closeOnEscape, true);
-    window.addEventListener("blur", hide);
-    window.addEventListener("resize", hide);
-    return () => {
-      window.removeEventListener("pointerdown", closeOutside, true);
-      window.removeEventListener("keydown", closeOnEscape, true);
-      window.removeEventListener("blur", hide);
-      window.removeEventListener("resize", hide);
-    };
-  }, [open, hide]);
-
-  const row = <T extends string>(title: string, values: readonly T[], labels: Record<T, string>, value: T, pick: (value: T) => void) => (
-    <div className="agent-arrange__row" role="radiogroup" aria-label={title}>
-      <span className="agent-arrange__title">{title}</span>
-      {values.map((option) => (
-        <button
-          key={option}
-          type="button"
-          role="radio"
-          aria-checked={option === value}
-          className={`agent-arrange__option${option === value ? " agent-arrange__option--on" : ""}`}
-          onClick={() => pick(option)}
-        >
-          {labels[option]}
-        </button>
-      ))}
-    </div>
-  );
+  const onReset = () => onChange({
+    ...(view !== undefined ? { agentSessionView: DEFAULT_AGENT_SETTINGS.agentSessionView } : {}),
+    agentSessionSort: DEFAULT_AGENT_SETTINGS.agentSessionSort,
+    agentSessionGroup: DEFAULT_AGENT_SETTINGS.agentSessionGroup,
+    ...(cardEffects !== undefined ? { agentCardEffects: DEFAULT_AGENT_SETTINGS.agentCardEffects } : {}),
+    ...(hideFinished !== undefined ? { agentHideFinished: DEFAULT_AGENT_SETTINGS.agentHideFinished } : {}),
+  });
 
   return (
-    <div className="agent-arrange" data-window-drag="false">
-      <button
-        ref={triggerRef}
-        className={`icon-button${open ? " agent-arrange__button--open" : ""}`}
-        type="button"
-        aria-label={text.label}
-        title={text.label}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          if (open) hide();
-          else show();
-        }}
-      >
-        <ArrowDownUp size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
-      </button>
-      {place && createPortal(
-        <div
-          ref={menuRef}
-          className="agent-arrange__menu"
-          role="dialog"
-          aria-label={text.label}
-          style={{
-            top: place.top,
-            left: place.left ?? place.minLeft,
-            maxWidth: place.maxWidth,
-            maxHeight: place.maxHeight,
-            visibility: place.left === null ? "hidden" : undefined,
-          }}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => event.stopPropagation()}
-        >
-          {view && row(text.view, AGENT_SESSION_VIEWS, text.viewOptions, view, (agentSessionView) => onChange({ agentSessionView }))}
-          {row(text.sort, AGENT_SESSION_SORTS, text.sortOptions, sort, (agentSessionSort) => onChange({ agentSessionSort }))}
-          {row(text.group, AGENT_SESSION_GROUPS, text.groupOptions, group, (agentSessionGroup) => onChange({ agentSessionGroup }))}
-        </div>,
-        place.root,
+    <DisplayPopover
+      label={text.label}
+      rows={rows}
+      toggles={toggles}
+      reset={{ label: text.reset, visible: hasNonDefault, onReset }}
+      className="agent-arrange"
+      menuClassName="agent-arrange__menu"
+      rowClassName="agent-arrange__row"
+      titleClassName="agent-arrange__title"
+      optionClassName="agent-arrange__option"
+      optionOnClassName="agent-arrange__option--on"
+      toggleClassName="agent-arrange__toggle"
+      toggleOnClassName="agent-arrange__toggle--on"
+      renderTrigger={({ ref, open, toggle, openWithKeyboard }) => (
+        view ? (
+          <ViewPill
+            triggerRef={ref}
+            icon={<LayoutGrid size={12} strokeWidth={2} aria-hidden="true" />}
+            label={text.viewOptions[view]}
+            ariaLabel={triggerLabel}
+            activeDot={Boolean(hideFinished)}
+            open={open}
+            popupRole="dialog"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              toggle(event.detail === 0);
+            }}
+            onKeyDown={(event) => {
+              if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+                event.preventDefault();
+                event.stopPropagation();
+                openWithKeyboard();
+              }
+            }}
+          />
+        ) : (
+          <button
+            ref={ref}
+            className={`icon-button${open ? " agent-arrange__button--open" : ""}`}
+            type="button"
+            aria-label={triggerLabel}
+            title={triggerLabel}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              toggle(event.detail === 0);
+            }}
+            onKeyDown={(event) => {
+              if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+                event.preventDefault();
+                event.stopPropagation();
+                openWithKeyboard();
+              }
+            }}
+          >
+            <ArrowDownUp size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+          </button>
+        )
       )}
-    </div>
+    />
   );
 }

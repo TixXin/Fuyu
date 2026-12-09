@@ -153,3 +153,35 @@ test("a version's try package is optional: three https files with SHA-256 and a 
   assert.deepEqual(paths(index([plugin({ author, versions: [{ ...version("@someone/weather", author), try: { page: file("p.html") } }] })])), ["plugins[0].versions[0].try.script", "plugins[0].versions[0].try.style"]);
   assert.deepEqual(TRY_FILES, ["page", "script", "style"]);
 });
+
+test("plugin curation tiers and read-only stats are validated and official tier cannot be spoofed", () => {
+  const valid = {
+    ...plugin({ author }),
+    curation: {
+      tier: "recommended",
+      reviewedBy: "TixXin",
+      reviewedAt: "2026-12-08T12:00:00Z",
+      note: { "zh-CN": "体验流畅，权限克制", en: "Polished and minimal permissions" },
+    },
+    stats: { installs: 1280 },
+  };
+  assert.deepEqual(paths(index([valid])), []);
+
+  const spoofed = {
+    ...plugin({ author }),
+    curation: {
+      tier: "official",
+      reviewedBy: "",
+      reviewedAt: "not-a-date",
+      note: { "zh-CN": "缺英文" },
+    },
+    stats: { installs: -5 },
+  };
+  assert.deepEqual(paths(index([spoofed])), [
+    "plugins[0].curation.tier",
+    "plugins[0].curation.reviewedBy",
+    "plugins[0].curation.reviewedAt",
+    "plugins[0].curation.note",
+    "plugins[0].stats.installs",
+  ]);
+});

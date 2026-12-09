@@ -302,6 +302,35 @@ pub async fn collect_diagnostic_summary(app: AppHandle) -> Result<DiagnosticSumm
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))
 }
 
+fn copy_text_native(text: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        if crate::macos::pasteboard::write_text(&text) {
+            Ok(())
+        } else {
+            Err("Could not write text to the macOS pasteboard.".to_string())
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let mut clipboard = arboard::Clipboard::new()
+            .map_err(|error| format!("Could not open the clipboard: {error}"))?;
+        clipboard
+            .set_text(text)
+            .map_err(|error| format!("Could not write the clipboard: {error}"))
+    }
+}
+
+#[tauri::command]
+pub async fn write_diagnostic_clipboard(text: String) -> Result<(), String> {
+    if text.is_empty() {
+        return Ok(());
+    }
+    tauri::async_runtime::spawn_blocking(move || copy_text_native(text))
+        .await
+        .map_err(|error| format!("Could not finish copying text: {error}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::{build_diagnostic_summary, sanitize_diagnostic_line, DiagnosticMeta, MAX_SUMMARY_BYTES};

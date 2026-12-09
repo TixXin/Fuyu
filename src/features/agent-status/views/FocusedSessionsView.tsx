@@ -34,6 +34,7 @@ export function FocusedSessionsView({
   hasMenu,
   listRef,
   fade,
+  headerAction,
   onScroll,
   onKeyDown,
   onContextMenu,
@@ -179,6 +180,7 @@ export function FocusedSessionsView({
             <span className={`agent-v__count${tab.alert ? " agent-v__count--alert" : ""}`}>{tab.count}</span>
           </button>
         ))}
+        {headerAction && <span className="agent-v__bar-end">{headerAction}</span>}
       </div>
       <ul
         ref={listRef}

@@ -263,7 +263,7 @@ fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale 
 - 发布者：`@fuyu/` 下的包显示官方标记和「浮屿团队」，别的显示 `package.json` 的 `author`，没有就用仓库地址或包名里的账号名；真市场上是提交插件的 GitHub 账号。
 - 字体用浏览器里的系统界面字体，Windows 上和设置窗口一致，Mac 上略有出入。
 
-浮屿改了市场的样式后，`tests/unit/plugin-cli-preview.test.mjs` 会失败，照提示跑 `node packages/plugin-cli/scripts/gen-preview-styles.mjs` 并提交生成的文件。
+浮屿改了市场的样式后，`tests/unit/plugin/plugin-cli-preview.test.mjs` 会失败，照提示跑 `node packages/plugin-cli/scripts/gen-preview-styles.mjs` 并提交生成的文件。
 
 ## review
 

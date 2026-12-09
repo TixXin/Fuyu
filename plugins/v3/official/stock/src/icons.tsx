@@ -75,3 +75,30 @@ export function ChevronIcon({ size = 12 }: { size?: number }) {
     </Svg>
   );
 }
+
+export function ChevronDownIcon({ size = 12 }: { size?: number }) {
+  return (
+    <Svg size={size}>
+      <path d="m6 9 6 6 6-6" />
+    </Svg>
+  );
+}
+
+export function LayoutIcon({ size = 12 }: { size?: number }) {
+  return (
+    <Svg size={size}>
+      <rect width="7" height="7" x="3" y="3" rx="1" />
+      <rect width="7" height="7" x="14" y="3" rx="1" />
+      <rect width="7" height="7" x="14" y="14" rx="1" />
+      <rect width="7" height="7" x="3" y="14" rx="1" />
+    </Svg>
+  );
+}
+
+export function CheckIcon({ size = 12 }: { size?: number }) {
+  return (
+    <Svg size={size}>
+      <path d="M20 6 9 17l-5-5" />
+    </Svg>
+  );
+}

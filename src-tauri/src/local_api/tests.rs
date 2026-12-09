@@ -42,14 +42,16 @@ fn routes_map_to_methods() {
     let list = route("GET", "/v1/todos?x=1", b"").expect("list");
     assert_eq!((list.method, list.writes, list.params), ("todos.list", false, serde_json::Value::Null));
 
-    let dated = route("GET", "/v1/todos?date=2026-12-09&x=1", b"").expect("dated list");
-    assert_eq!((dated.method, dated.writes, dated.params), ("todos.list", false, json!({ "date": "2026-12-09" })));
+    let list_dated = route("GET", "/v1/todos?date=2026-12-09&source=ticktick&externalId=a%3Ab%2Fc", b"").expect("list dated");
+    assert_eq!((list_dated.method, list_dated.writes), ("todos.list", false));
+    assert_eq!(list_dated.params, json!({ "date": "2026-12-09", "source": "ticktick", "externalId": "a:b/c" }));
 
-    let empty_date = route("GET", "/v1/todos?date=", b"").expect("empty date");
-    assert_eq!(empty_date.params, json!({ "date": "" }));
+    let days = route("GET", "/v1/todos/days?from=2026-12-01&to=2026-12-09", b"").expect("days");
+    assert_eq!((days.method, days.writes, days.params), ("todos.days", false, json!({ "from": "2026-12-01", "to": "2026-12-09" })));
+    assert_eq!(route("POST", "/v1/todos/days", b"{}").map_err(|error| error.status), Err(405));
 
-    let bare_date = route("GET", "/v1/todos?date#frag", b"").expect("bare date");
-    assert_eq!(bare_date.params, json!({ "date": "" }));
+    let get_one = route("GET", "/v1/todos/abc-123", b"").expect("get");
+    assert_eq!((get_one.method, get_one.writes, get_one.params), ("todos.get", false, json!({ "id": "abc-123" })));
 
     let add = route("POST", "/v1/todos", br#"{"title":"Buy milk"}"#).expect("add");
     assert_eq!((add.method, add.writes), ("todos.add", true));
@@ -63,6 +65,8 @@ fn routes_map_to_methods() {
     assert_eq!(remove.params, json!({ "id": "abc-123" }));
 
     assert_eq!(route("GET", "/v1/note", b"").expect("note").method, "note.get");
+    let note_dated = route("GET", "/v1/note?date=2026-12-01", b"").expect("note dated");
+    assert_eq!((note_dated.method, note_dated.params), ("note.get", json!({ "date": "2026-12-01" })));
     let clipboard = route("GET", "/v1/clipboard?limit=5", b"").expect("clipboard");
     assert_eq!((clipboard.method, clipboard.params["limit"].as_u64(), clipboard.writes), ("clipboard.list", Some(5), false));
     let change = route("POST", "/v1/clipboard/abc", br#"{"action":"delete","source":"claude-code"}"#).expect("change");

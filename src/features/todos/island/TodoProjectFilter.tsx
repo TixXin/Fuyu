@@ -1,24 +1,144 @@
-import { useState } from "react";
-import { Plus } from "lucide-react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { ArrowDown, ArrowUp, Pin, Plus } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import "./TodoProjects.css";
 
 export const INBOX = "";
+const DRAG_THRESHOLD_PX = 6;
 
-export function TodoProjectFilter({ projects, value, onChange, inbox = false, onCreate }: {
+export function TodoProjectFilter({
+  projects,
+  pinnedProjects,
+  value,
+  onChange,
+  inbox = false,
+  dragOverProject = null,
+  onCreate,
+  onReorderProject,
+}: {
   projects: readonly string[];
+  pinnedProjects?: ReadonlySet<string>;
   value: string | null;
   onChange: (project: string | null) => void;
   inbox?: boolean;
+  dragOverProject?: string | null;
   onCreate?: (name: string) => string | undefined;
+  onReorderProject?: (sourceName: string, targetName: string) => void;
 }) {
   const text = useTranslation().todoIsland;
   const [naming, setNaming] = useState(false);
-  const chip = (project: string | null, label: string) => (
-    <button key={`p:${project ?? "*"}`} className="todo-project-filter__chip" type="button" aria-pressed={value === project} onClick={() => onChange(project)}>
-      {label}
-    </button>
-  );
+  const [draggingChip, setDraggingChip] = useState<string | null>(null);
+  const [dragOverChip, setDragOverChip] = useState<string | null>(null);
+  const dragStartRef = useRef<{ name: string; x: number; y: number; active: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
+  const suppressTimerRef = useRef<number | null>(null);
+
+  const clearSuppressClick = () => {
+    suppressClickRef.current = false;
+    if (suppressTimerRef.current !== null) {
+      window.clearTimeout(suppressTimerRef.current);
+      suppressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => {
+    if (suppressTimerRef.current !== null) {
+      window.clearTimeout(suppressTimerRef.current);
+    }
+  }, []);
+
+  const chipAtPoint = (clientX: number, clientY: number) => {
+    const element = document.elementFromPoint(clientX, clientY)?.closest("[data-todo-project-chip]");
+    return element instanceof HTMLElement ? element.dataset.todoProjectChip ?? null : null;
+  };
+
+  const handleChipPointerDown = (event: ReactPointerEvent<HTMLButtonElement>, project: string) => {
+    if (!onReorderProject || event.button !== 0) return;
+    clearSuppressClick();
+    dragStartRef.current = { name: project, x: event.clientX, y: event.clientY, active: false };
+  };
+
+  const handleChipPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const state = dragStartRef.current;
+    if (!state || !onReorderProject) return;
+    if (!state.active) {
+      if (Math.hypot(event.clientX - state.x, event.clientY - state.y) < DRAG_THRESHOLD_PX) return;
+      state.active = true;
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        void 0;
+      }
+      setDraggingChip(state.name);
+    }
+    event.preventDefault();
+    const target = chipAtPoint(event.clientX, event.clientY);
+    setDragOverChip(target && target !== state.name ? target : null);
+  };
+
+  const endChipDrag = (event: ReactPointerEvent<HTMLButtonElement>, commit: boolean) => {
+    const state = dragStartRef.current;
+    dragStartRef.current = null;
+    if (!state?.active) return;
+    event.preventDefault();
+    if (commit) {
+      clearSuppressClick();
+      suppressClickRef.current = true;
+      suppressTimerRef.current = window.setTimeout(() => {
+        suppressClickRef.current = false;
+        suppressTimerRef.current = null;
+      }, 0);
+    }
+    const target = commit ? chipAtPoint(event.clientX, event.clientY) || dragOverChip : null;
+    if (commit && target && target !== state.name) {
+      onReorderProject?.(state.name, target);
+    }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    setDraggingChip(null);
+    setDragOverChip(null);
+  };
+
+  const chip = (project: string | null, label: string) => {
+    const isDropTarget = project !== null && dragOverProject === project;
+    const isPinned = project !== null && project !== INBOX && Boolean(pinnedProjects?.has(project));
+    const isDraggableProject = project !== null && project !== INBOX && Boolean(onReorderProject);
+    const isDragging = isDraggableProject && draggingChip === project;
+    const isChipTarget = isDraggableProject && dragOverChip === project;
+    const className = [
+      "todo-project-filter__chip",
+      isDropTarget ? "todo-project-filter__chip--drop" : "",
+      isDragging ? "todo-project-filter__chip--dragging" : "",
+      isChipTarget ? "todo-project-filter__chip--reorder-over" : "",
+    ].filter(Boolean).join(" ");
+
+    return (
+      <button
+        key={`p:${project ?? "*"}`}
+        className={className}
+        type="button"
+        aria-pressed={value === project}
+        data-todo-project-drop={project !== null ? project : undefined}
+        data-todo-project-chip={isDraggableProject ? project : undefined}
+        onPointerDown={isDraggableProject ? (event) => handleChipPointerDown(event, project) : undefined}
+        onPointerMove={isDraggableProject ? handleChipPointerMove : undefined}
+        onPointerUp={isDraggableProject ? (event) => endChipDrag(event, true) : undefined}
+        onPointerCancel={isDraggableProject ? (event) => endChipDrag(event, false) : undefined}
+        onClick={() => {
+          if (suppressClickRef.current) {
+            clearSuppressClick();
+            return;
+          }
+          onChange(project);
+        }}
+      >
+        {isPinned && <Pin size={10} strokeWidth={2.2} className="todo-project-filter__pin" aria-hidden="true" />}
+        <span className="todo-project-filter__label">{label}</span>
+      </button>
+    );
+  };
+
   return (
     <div className="todo-project-filter" role="group" aria-label={text.projectFilter}>
       {chip(null, text.allProjects)}
@@ -53,13 +173,85 @@ export function TodoProjectFilter({ projects, value, onChange, inbox = false, on
   );
 }
 
-export function TodoProjectHeading({ project, open }: { project: string | null; open: number }) {
+export function TodoProjectHeading({
+  project,
+  open,
+  pinned = false,
+  dragOver = false,
+  canMoveUp = false,
+  canMoveDown = false,
+  onTogglePin,
+  onMoveUp,
+  onMoveDown,
+}: {
+  project: string | null;
+  open: number;
+  pinned?: boolean;
+  dragOver?: boolean;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onTogglePin?: () => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+}) {
   const text = useTranslation().todoIsland;
   const name = project ?? text.noProject;
+  const showActions = project !== null && Boolean(onTogglePin || onMoveUp || onMoveDown);
+  const className = [
+    "todo-project-heading",
+    pinned ? "todo-project-heading--pinned" : "",
+    dragOver ? "todo-project-heading--drop" : "",
+  ].filter(Boolean).join(" ");
+
   return (
-    <div className="todo-project-heading" role="listitem" aria-label={text.projectCount(name, open)}>
+    <div
+      className={className}
+      role="listitem"
+      aria-label={text.projectCount(name, open)}
+      data-todo-project-drop={project ?? INBOX}
+    >
       <span className="todo-project-heading__name">{name}</span>
       {open > 0 && <span className="todo-project-heading__count" aria-hidden="true">{open}</span>}
+      {showActions && (
+        <span className="todo-project-heading__actions">
+          {onMoveUp && (
+            <button
+              className="todo-project-heading__action"
+              type="button"
+              disabled={!canMoveUp}
+              aria-label={text.moveProjectUp(name)}
+              title={text.moveProjectUp(name)}
+              onClick={onMoveUp}
+            >
+              <ArrowUp size={12} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
+          {onMoveDown && (
+            <button
+              className="todo-project-heading__action"
+              type="button"
+              disabled={!canMoveDown}
+              aria-label={text.moveProjectDown(name)}
+              title={text.moveProjectDown(name)}
+              onClick={onMoveDown}
+            >
+              <ArrowDown size={12} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
+          {onTogglePin && (
+            <button
+              className={pinned ? "todo-project-heading__action todo-project-heading__pin--active" : "todo-project-heading__action"}
+              type="button"
+              aria-pressed={pinned}
+              aria-label={pinned ? text.unpinProject(name) : text.pinProject(name)}
+              title={pinned ? text.unpinProject(name) : text.pinProject(name)}
+              onClick={onTogglePin}
+            >
+              <Pin size={12} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
+        </span>
+      )}
     </div>
   );
 }

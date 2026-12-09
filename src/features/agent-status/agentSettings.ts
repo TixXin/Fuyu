@@ -1,4 +1,4 @@
-import { AGENT_ALERT_SECONDS, oneOf } from "../../lib/settings/settingsLimits.ts";
+import { oneOf } from "../../lib/settings/settingsLimits.ts";
 import type { LegacyIslandSettings } from "../../lib/settings/types";
 
 export type AgentHostDisplay = "both" | "icon" | "name" | "off";
@@ -44,9 +44,19 @@ export const AGENT_USAGE_STYLES: readonly AgentUsageStyle[] = ["number", "bar", 
 export const AGENT_USAGE_LAYOUTS: readonly AgentUsageLayout[] = ["strip", "chips", "tiles", "lead", "ruler", "table"];
 export const AGENT_EMPTY_STYLES: readonly AgentEmptyStyle[] = ["sleep", "standby", "recent", "quota", "tide", "minimal"];
 export const AGENT_NOTICE_MESSAGE_LINES = [4, 6, 8, 12, 0] as const;
+export const AGENT_NOTICE_HOVER_LINES = [12, 16, 24, 36, 0] as const;
 export const AGENT_NOTICE_COMMAND_LINES = [1, 2, 3, 5] as const;
+export const AGENT_NOTICE_COMPLETED_SECONDS = [0, 3, 5, 8, 15, 30] as const;
 export const AGENT_NOTICE_YOUR_TURN_SECONDS = [0, 10, 15, 30] as const;
 export const AGENT_NOTICE_FAILED_SECONDS = [0, 10, 30] as const;
+export const AGENT_NOTICE_AFTER_HOVER_SECONDS = [1, 2, 3, 5, 8] as const;
+export const AGENT_NOTICE_HOVER_MAX_SECONDS = [30, 60, 120, 0] as const;
+export const AGENT_NOTICE_RECENT_LIMITS = [3, 5, 10] as const;
+export const AGENT_NOTICE_MIN_WIDTH = 360;
+export const AGENT_NOTICE_MAX_WIDTH = 1200;
+export const AGENT_NOTICE_DEFAULT_WIDTH = 480;
+export const AGENT_NOTICE_MIN_HEIGHT = 180;
+export const AGENT_NOTICE_MAX_HEIGHT = 840;
 export const AGENT_SESSION_HOURS = [1, 2, 6, 24] as const;
 export const AGENT_REMIND_SECONDS = [0, 30, 60, 120, 300] as const;
 export const AGENT_QUOTA_ALERT_PERCENTS = [0, 70, 80, 90] as const;
@@ -88,6 +98,7 @@ export type AgentSettingValues = {
   agentNoticeStyle: AgentNoticeStyle;
   agentNoticeNotch: AgentNoticeNotch;
   agentNoticeMessageLines: number;
+  agentNoticeHoverLines: number;
   agentNoticeCommandLines: number;
   agentNoticeMarkdown: boolean;
   agentNoticeMeta: AgentNoticeMeta;
@@ -95,6 +106,14 @@ export type AgentSettingValues = {
   agentNoticeYourTurnSeconds: number;
   agentNoticeFailedSeconds: number;
   agentNoticeHoverHold: boolean;
+  agentNoticeAfterHoverSeconds: number;
+  agentNoticeHoverMaxSeconds: number;
+  agentNoticeWidth: number;
+  agentNoticeMaxHeight: number;
+  agentNoticeResizable: boolean;
+  agentNoticeRememberSize: boolean;
+  agentNoticeRecentBar: boolean;
+  agentNoticeRecentLimit: number;
   agentNoticeClick: AgentNoticeClick;
   agentNoticeStack: AgentNoticeStack;
   agentNoticeButtonOrder: AgentNoticeButtonOrder;
@@ -133,7 +152,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettingValues = {
   agentAlertApproval: true,
   agentAlertQuestion: true,
   agentAlertStarted: "off",
-  agentAlertSeconds: 3,
+  agentAlertSeconds: 8,
   agentRemindSeconds: 0,
   agentQuotaAlertPercent: 80,
   agentCostBudgetDaily: 0,
@@ -141,6 +160,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettingValues = {
   agentNoticeStyle: "status",
   agentNoticeNotch: "band",
   agentNoticeMessageLines: 6,
+  agentNoticeHoverLines: 24,
   agentNoticeCommandLines: 3,
   agentNoticeMarkdown: true,
   agentNoticeMeta: "hover",
@@ -148,6 +168,14 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettingValues = {
   agentNoticeYourTurnSeconds: 10,
   agentNoticeFailedSeconds: 0,
   agentNoticeHoverHold: true,
+  agentNoticeAfterHoverSeconds: 3,
+  agentNoticeHoverMaxSeconds: 120,
+  agentNoticeWidth: AGENT_NOTICE_DEFAULT_WIDTH,
+  agentNoticeMaxHeight: 0,
+  agentNoticeResizable: true,
+  agentNoticeRememberSize: true,
+  agentNoticeRecentBar: true,
+  agentNoticeRecentLimit: 5,
   agentNoticeClick: "window",
   agentNoticeStack: "peek",
   agentNoticeButtonOrder: "allowRight",
@@ -202,7 +230,7 @@ export function normalizeAgentSettings(settings: LegacyIslandSettings | null | u
     agentAlertApproval,
     agentAlertQuestion,
     agentAlertStarted: oneOf(AGENT_ALERT_STARTED, settings?.agentAlertStarted, LEGACY_AGENT_FALLBACKS.agentAlertStarted),
-    agentAlertSeconds: oneOf(AGENT_ALERT_SECONDS, settings?.agentAlertSeconds, LEGACY_AGENT_FALLBACKS.agentAlertSeconds),
+    agentAlertSeconds: oneOf(AGENT_NOTICE_COMPLETED_SECONDS, settings?.agentAlertSeconds, LEGACY_AGENT_FALLBACKS.agentAlertSeconds),
     agentRemindSeconds: oneOf(AGENT_REMIND_SECONDS, settings?.agentRemindSeconds, LEGACY_AGENT_FALLBACKS.agentRemindSeconds),
     agentQuotaAlertPercent: oneOf(AGENT_QUOTA_ALERT_PERCENTS, settings?.agentQuotaAlertPercent, DEFAULT_AGENT_SETTINGS.agentQuotaAlertPercent),
     agentCostBudgetDaily: normalizeBudget(settings?.agentCostBudgetDaily),
@@ -210,6 +238,7 @@ export function normalizeAgentSettings(settings: LegacyIslandSettings | null | u
     agentNoticeStyle: oneOf(AGENT_NOTICE_STYLES, settings?.agentNoticeStyle, DEFAULT_AGENT_SETTINGS.agentNoticeStyle),
     agentNoticeNotch: oneOf(AGENT_NOTICE_NOTCHES, settings?.agentNoticeNotch, DEFAULT_AGENT_SETTINGS.agentNoticeNotch),
     agentNoticeMessageLines: oneOf(AGENT_NOTICE_MESSAGE_LINES, settings?.agentNoticeMessageLines, DEFAULT_AGENT_SETTINGS.agentNoticeMessageLines),
+    agentNoticeHoverLines: oneOf(AGENT_NOTICE_HOVER_LINES, settings?.agentNoticeHoverLines, DEFAULT_AGENT_SETTINGS.agentNoticeHoverLines),
     agentNoticeCommandLines: oneOf(AGENT_NOTICE_COMMAND_LINES, settings?.agentNoticeCommandLines, DEFAULT_AGENT_SETTINGS.agentNoticeCommandLines),
     agentNoticeMarkdown: settings?.agentNoticeMarkdown !== false,
     agentNoticeMeta: oneOf(AGENT_NOTICE_METAS, settings?.agentNoticeMeta, DEFAULT_AGENT_SETTINGS.agentNoticeMeta),
@@ -217,6 +246,14 @@ export function normalizeAgentSettings(settings: LegacyIslandSettings | null | u
     agentNoticeYourTurnSeconds: oneOf(AGENT_NOTICE_YOUR_TURN_SECONDS, settings?.agentNoticeYourTurnSeconds, DEFAULT_AGENT_SETTINGS.agentNoticeYourTurnSeconds),
     agentNoticeFailedSeconds: oneOf(AGENT_NOTICE_FAILED_SECONDS, settings?.agentNoticeFailedSeconds, DEFAULT_AGENT_SETTINGS.agentNoticeFailedSeconds),
     agentNoticeHoverHold: settings?.agentNoticeHoverHold !== false,
+    agentNoticeAfterHoverSeconds: oneOf(AGENT_NOTICE_AFTER_HOVER_SECONDS, settings?.agentNoticeAfterHoverSeconds, DEFAULT_AGENT_SETTINGS.agentNoticeAfterHoverSeconds),
+    agentNoticeHoverMaxSeconds: oneOf(AGENT_NOTICE_HOVER_MAX_SECONDS, settings?.agentNoticeHoverMaxSeconds, DEFAULT_AGENT_SETTINGS.agentNoticeHoverMaxSeconds),
+    agentNoticeWidth: normalizeNoticeWidth(settings?.agentNoticeWidth),
+    agentNoticeMaxHeight: normalizeNoticeMaxHeight(settings?.agentNoticeMaxHeight),
+    agentNoticeResizable: settings?.agentNoticeResizable !== false,
+    agentNoticeRememberSize: settings?.agentNoticeRememberSize !== false,
+    agentNoticeRecentBar: settings?.agentNoticeRecentBar !== false,
+    agentNoticeRecentLimit: oneOf(AGENT_NOTICE_RECENT_LIMITS, settings?.agentNoticeRecentLimit, DEFAULT_AGENT_SETTINGS.agentNoticeRecentLimit),
     agentNoticeClick: oneOf(AGENT_NOTICE_CLICKS, settings?.agentNoticeClick, DEFAULT_AGENT_SETTINGS.agentNoticeClick),
     agentNoticeStack: oneOf(AGENT_NOTICE_STACKS, settings?.agentNoticeStack, DEFAULT_AGENT_SETTINGS.agentNoticeStack),
     agentNoticeButtonOrder: oneOf(AGENT_NOTICE_BUTTON_ORDERS, settings?.agentNoticeButtonOrder, DEFAULT_AGENT_SETTINGS.agentNoticeButtonOrder),
@@ -237,6 +274,17 @@ function normalizeHiddenProviders(settings: LegacyIslandSettings | null | undefi
 
 export function normalizeBudget(saved: unknown): number {
   return typeof saved === "number" && Number.isFinite(saved) ? Math.min(AGENT_COST_BUDGET_MAX, Math.max(0, Math.round(saved))) : 0;
+}
+
+export function normalizeNoticeWidth(saved: unknown): number {
+  return typeof saved === "number" && Number.isFinite(saved)
+    ? Math.min(AGENT_NOTICE_MAX_WIDTH, Math.max(AGENT_NOTICE_MIN_WIDTH, Math.round(saved)))
+    : AGENT_NOTICE_DEFAULT_WIDTH;
+}
+
+export function normalizeNoticeMaxHeight(saved: unknown): number {
+  if (typeof saved !== "number" || !Number.isFinite(saved) || saved <= 0) return 0;
+  return Math.min(AGENT_NOTICE_MAX_HEIGHT, Math.max(AGENT_NOTICE_MIN_HEIGHT, Math.round(saved)));
 }
 
 function normalizeUsageHidden(saved: unknown): AgentUsageItem[] {

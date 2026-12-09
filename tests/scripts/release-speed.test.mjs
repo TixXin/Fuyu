@@ -119,7 +119,7 @@ test("the release PR starts only from a version commit that changes nothing but 
     "docs/releases/v1.2.0-beta.1.md",
     "src/windows/settings/searchIndex.json",
     "src/windows/settings/whatsNewIndex.json",
-    "tests/regression/snapshots/version-history.html",
+    "tests/regression/snapshots/release/version-history.html",
   ];
   assert.equal(versionCommitProblem({ subject: "chore(release): 1.2.0-beta.1", files, version: "1.2.0-beta.1" }), null);
   assert.match(versionCommitProblem({ subject: "feat(x): y", files, version: "1.2.0-beta.1" }), /not "chore\(release\): 1\.2\.0-beta\.1"/);

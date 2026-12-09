@@ -15,6 +15,8 @@ import {
   listDesktopWidgetMonitors,
   listenDesktopWidgetsMonitors,
   setDesktopWidgetsEnabled,
+  subscribePluginDesktopWidgets,
+  type PluginDesktopWidgetInfo,
 } from "../api";
 import {
   DEFAULT_DESKTOP_OPACITY,
@@ -34,7 +36,7 @@ import "./settings.css";
 
 const AUTO_MONITOR_VALUE = "__auto__";
 
-function DesktopWidgetsSettingsSection() {
+function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDesktopWidgetMarket?: () => void }) {
   const t = useTranslation().desktopWidgets;
   const layoutResetLabel = useTranslation().settings.layout.resetToDefault;
   const { settings, save } = useDesktopWidgetsSettings();
@@ -47,11 +49,13 @@ function DesktopWidgetsSettingsSection() {
     platform: isMacOS ? "macos" : "windows",
   });
   const [monitors, setMonitors] = useState<DesktopMonitorInfo[]>([]);
+  const [pluginWidgets, setPluginWidgets] = useState<PluginDesktopWidgetInfo[]>([]);
   const [resetFlashed, flashReset] = useFlash<boolean>();
 
   useEffect(() => {
     let alive = true;
     let stopMonitors: (() => void) | null = null;
+    let stopPluginWidgets: (() => void) | null = null;
     void getDesktopWidgetsStatus()
       .then((next) => {
         if (alive) setStatus(next);
@@ -70,11 +74,26 @@ function DesktopWidgetsSettingsSection() {
         else unlisten();
       })
       .catch(() => undefined);
+    void subscribePluginDesktopWidgets((list) => {
+      if (alive) setPluginWidgets(list);
+    })
+      .then((unlisten) => {
+        if (alive) stopPluginWidgets = unlisten;
+        else unlisten();
+      })
+      .catch(() => undefined);
     return () => {
       alive = false;
       stopMonitors?.();
+      stopPluginWidgets?.();
     };
   }, []);
+
+  const starterIds = useMemo(() => new Set(STARTER_DESKTOP_WIDGETS.map((item) => item.id)), []);
+  const externalPluginWidgets = useMemo(
+    () => pluginWidgets.filter((item) => !starterIds.has(item.id)),
+    [pluginWidgets, starterIds],
+  );
 
   const enabledIds = useMemo(() => new Set(settings.widgets.map((item) => item.id)), [settings.widgets]);
   const supported = status.supported;
@@ -187,6 +206,17 @@ function DesktopWidgetsSettingsSection() {
               />
             );
           })}
+          {externalPluginWidgets.map((widget) => (
+            <SettingsToggleRow
+              key={widget.id}
+              title={widget.name}
+              description={t.pluginWidgetDescription(widget.plugin)}
+              indent
+              searchable={false}
+              checked={enabledIds.has(widget.id)}
+              onChange={(checked) => handleToggleWidget(widget.id, checked)}
+            />
+          ))}
           <SettingsRow
             title={t.resetLayout}
             indent
@@ -196,6 +226,18 @@ function DesktopWidgetsSettingsSection() {
               </SettingsLinkButton>
             )}
           />
+          {onOpenDesktopWidgetMarket && (
+            <SettingsRow
+              title={t.openMarketTitle}
+              description={t.openMarketDescription}
+              indent
+              control={(
+                <SettingsLinkButton onClick={onOpenDesktopWidgetMarket}>
+                  {t.openMarketAction}
+                </SettingsLinkButton>
+              )}
+            />
+          )}
         </>
       )}
       </SettingsGroup>
@@ -203,7 +245,7 @@ function DesktopWidgetsSettingsSection() {
   );
 }
 
-settingsSections<object, "appearance">().add({
+settingsSections<{ onOpenDesktopWidgetMarket?: () => void }, "appearance">().add({
   id: "appearance.desktopWidgets",
   category: "appearance",
   order: 20,

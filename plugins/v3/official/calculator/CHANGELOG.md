@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.0
+
+- 汇率请求新增开源 CDN 备用源（jsDelivr 托管的 `@fawazahmed0/currency-api`，覆盖全部内置 30 种常用货币）：主源 `open.er-api.com` 连不上或返回异常时自动切换获取，不再在首次使用时无结果。
+
+- Added an open-source CDN fallback for exchange rates (`@fawazahmed0/currency-api` on jsDelivr, covering all 30 built-in currencies): when `open.er-api.com` is unreachable or returns an error, rates automatically fall back to the CDN mirror.
+
 ## 1.2.1
 
 - 界面语言改跟浮屿的 设置 → 通用 → 界面语言 走，不再跟系统语言；在设置里切换后，已打开的页面不用重启就跟着变。浮屿 0.3.14 以前的版本照旧按系统语言显示。

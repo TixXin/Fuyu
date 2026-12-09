@@ -46,7 +46,7 @@
 4. AI Agent 页：删掉 `ModuleSwitchSection`（文件一起删），换成和其他功能一样的 `FeatureHeader`；关着时 7 个标签都是「已关闭」页。
 5. 文案：`settings.modules` 里只给功能页开关用的条目删掉（中英文），新增「已关闭」页的两句（中英文）。消息页仍用 `modules.mail` / `modules.hint`，保留。
 6. `pnpm settings:index` 重写搜索索引（7 条「启用 XX」消失）。
-7. 回归页：`settings.tsx` 里点功能页开关的检查改成在概览上关、再看功能页是「已关闭」页；`settings-search` 搜「待办」仍能到待办页。`tests/regression/settings.tsx` 正好 400 行，新检查放进新的回归页或拆出去，不让它超限。
+7. 回归页：`settings.tsx` 里点功能页开关的检查改成在概览上关、再看功能页是「已关闭」页；`settings-search` 搜「待办」仍能到待办页。`tests/regression/settings/settings.tsx` 正好 400 行，新检查放进新的回归页或拆出去，不让它超限。
 8. 文档：`docs/design/settings.md` 第 52 行（功能页头带总开关）和第 57 行（开关放各自设置页）改成新做法，写明用户 2026-11-15 的要求；`docs/features/` 里提到「在设置页里打开 XX」的说明一起改。
 
 认领范围（`--scope`）：`src/windows/settings/SettingsWindow.tsx`、`FeatureHeader.tsx`、`FeatureHeader.css`、`ModuleSwitchSection.tsx`、`TodosSettingsPage.tsx`、`CalendarSettingsPage.tsx`、`MusicSettingsPage.tsx`、`TranslationSettingsPage.tsx`、`ClipboardSettingsPage.tsx`、`ShelfSettingsPage.tsx`、`ScreenshotSettingsPage.tsx`、`AgentSettingsPage.tsx`、新的「已关闭」页组件、`src/windows/settings/searchIndex.json`、`src/i18n/sections/settings/`（modules 那一节）、`tests/regression/settings*.tsx`、`docs/design/settings.md`、`docs/features/`。

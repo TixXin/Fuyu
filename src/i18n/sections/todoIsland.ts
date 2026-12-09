@@ -56,6 +56,10 @@ export type TodoIslandText = {
   newProjectPlaceholder: string;
   addToProject: (project: string) => string;
   projectCount: (project: string, open: number) => string;
+  pinProject: (project: string) => string;
+  unpinProject: (project: string) => string;
+  moveProjectUp: (project: string) => string;
+  moveProjectDown: (project: string) => string;
   subtaskProgress: (done: number, total: number) => string;
   hasNote: string;
   hasImages: (count: number) => string;
@@ -72,6 +76,10 @@ export type TodoIslandText = {
   imageTooLarge: string;
   imageCorrupt: string;
   sort: { manual: string; priority: string; createdDesc: string };
+  sortShort: { manual: string; priority: string; createdDesc: string };
+  doneDisplay: { fold: string; inline: string; hide: string };
+  doneDisplayShort: { fold: string; inline: string; hide: string };
+  viewMenu: { label: string; sortGroup: string; doneGroup: string };
   addSubtaskPlaceholder: string;
   itemNotePlaceholder: string;
   itemNoteLabel: string;
@@ -232,6 +240,10 @@ export const zhCN: TodoIslandText = {
   newProjectPlaceholder: "项目名，回车保存",
   addToProject: (project) => `新待办加到「${project}」`,
   projectCount: (project, open) => `${project}，${open} 件未完成`,
+  pinProject: (project) => `置顶项目「${project}」`,
+  unpinProject: (project) => `取消置顶「${project}」`,
+  moveProjectUp: (project) => `上移项目「${project}」`,
+  moveProjectDown: (project) => `下移项目「${project}」`,
   subtaskProgress: (done, total) => `子步骤已完成 ${done}/${total}`,
   hasNote: "含备注",
   hasImages: (count) => (count > 1 ? `含 ${count} 张图片` : "含图片"),
@@ -251,6 +263,26 @@ export const zhCN: TodoIslandText = {
     manual: "排序：手动顺序",
     priority: "排序：按优先级",
     createdDesc: "排序：创建时间（新 → 旧）",
+  },
+  sortShort: {
+    manual: "手动",
+    priority: "优先级",
+    createdDesc: "最新",
+  },
+  doneDisplay: {
+    fold: "已完成：折叠到底部",
+    inline: "已完成：留在原位",
+    hide: "已完成：隐藏",
+  },
+  doneDisplayShort: {
+    fold: "折叠",
+    inline: "原位",
+    hide: "隐藏",
+  },
+  viewMenu: {
+    label: "排序与显示方式",
+    sortGroup: "排序方式",
+    doneGroup: "已完成显示",
   },
   addSubtaskPlaceholder: "添加子步骤，回车继续",
   itemNotePlaceholder: "添加一行简短备注…",
@@ -406,6 +438,10 @@ export const en: TodoIslandText = {
   newProjectPlaceholder: "Project name, Enter to save",
   addToProject: (project) => `New tasks go to ${project}`,
   projectCount: (project, open) => `${project}, ${open} open`,
+  pinProject: (project) => `Pin project ${project}`,
+  unpinProject: (project) => `Unpin project ${project}`,
+  moveProjectUp: (project) => `Move project ${project} up`,
+  moveProjectDown: (project) => `Move project ${project} down`,
   subtaskProgress: (done, total) => `${done} of ${total} subtasks done`,
   hasNote: "Has note",
   hasImages: (count) => (count > 1 ? `${count} images` : "Has image"),
@@ -425,6 +461,26 @@ export const en: TodoIslandText = {
     manual: "Sort: Manual order",
     priority: "Sort: By priority",
     createdDesc: "Sort: Newest first",
+  },
+  sortShort: {
+    manual: "Manual",
+    priority: "Priority",
+    createdDesc: "Newest",
+  },
+  doneDisplay: {
+    fold: "Completed: Fold at bottom",
+    inline: "Completed: Keep in place",
+    hide: "Completed: Hide",
+  },
+  doneDisplayShort: {
+    fold: "Fold",
+    inline: "Inline",
+    hide: "Hide",
+  },
+  viewMenu: {
+    label: "Sort and display",
+    sortGroup: "Sort",
+    doneGroup: "Completed tasks",
   },
   addSubtaskPlaceholder: "Add a step, press Enter",
   itemNotePlaceholder: "Add a short note…",

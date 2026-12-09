@@ -52,7 +52,7 @@ export function apply(ctx) {
 
 `ctx.inject([...], fn)` 让来源在 `search` 插件就绪时注册、被关掉时撤销，插件自己照常启动（`search` 被关掉、或旧版浮屿没有这个接缝时，插件的其余功能不受影响）。
 
-导出的 `inject` 里写 `"search.sources": { required: false }` 现在也行：浮屿给 Cordis 打了本地改动（`vendor/README.md`「本地改动」），可选的服务没人提供时插件照常启动，出现、消失时插件重启一次。但在这个改动之前的浮屿上，这样写会让整个插件一直停在等待，统一搜索被关掉时插件就起不来（实测见 `tests/unit/search-host.test.mjs` 的官方插件那条），所以要照顾旧版浮屿的插件仍用 `ctx.inject([...], fn)`。TypeScript 插件的 `Context` 类型没有 `inject`，官方插件用一个小函数包一下（`plugins/v3/official/launcher/src/searchSource.ts` 的 `withSearchSources`）。
+导出的 `inject` 里写 `"search.sources": { required: false }` 现在也行：浮屿给 Cordis 打了本地改动（`vendor/README.md`「本地改动」），可选的服务没人提供时插件照常启动，出现、消失时插件重启一次。但在这个改动之前的浮屿上，这样写会让整个插件一直停在等待，统一搜索被关掉时插件就起不来（实测见 `tests/unit/tools/search-host.test.mjs` 的官方插件那条），所以要照顾旧版浮屿的插件仍用 `ctx.inject([...], fn)`。TypeScript 插件的 `Context` 类型没有 `inject`，官方插件用一个小函数包一下（`plugins/v3/official/launcher/src/searchSource.ts` 的 `withSearchSources`）。
 
 ### 来源（`register(spec)` 的参数）
 

@@ -122,7 +122,7 @@
 
 | 层 | 检查 | 怎么做 |
 |---|---|---|
-| 宿主 | 关掉后 `state` 是 `disabled`，`usage` 的定时器、监听器、服务、界面文件全是 0 | `tests/unit/builtins-off.test.mjs` 按 `builtins.json` 逐个起宿主、逐个关 |
+| 宿主 | 关掉后 `state` 是 `disabled`，`usage` 的定时器、监听器、服务、界面文件全是 0 | `tests/unit/plugin/builtins-off.test.mjs` 按 `builtins.json` 逐个起宿主、逐个关 |
 | Rust | 关掉后这个插件登记的后台都停了（线程退出、快捷键撤掉、窗口销毁），再打开能恢复 | 开关表的单元测试按 `builtins.json` 逐个开关，核对每个登记项的 `running()`；`builtins.json` 里每个 id 要么有登记，要么在清单里写明「没有后台」 |
 | 窗口 | 关掉后注册表里没有它拥有的可见项；之后它不再调自己领域的命令，不留自己领域的事件监听 | 新回归页 `builtins-off`：挂上岛（收起、每个展开页、页头、提醒）和设置窗口，逐个关掉内置插件。mock 的 `invoke` / `listen` 按命令名和事件名记账（命令属于哪个领域按各 `api.ts` 归），关掉后这个领域的调用数不增加，监听数归零 |
 | 真岛 | 两个系统上逐个关、看占用 | 开发版加一个只读的诊断命令，列出每个内置插件的 Rust 后台、宿主 `usage`、各窗口里它的插槽项数和监听数；`pnpm lab` 加一个按钮「逐个关掉内置插件并核对」，打出一张表。再看进程的线程数（Windows 用 `Get-Process`，Mac 用 `ps -M`）关前关后的变化 |
@@ -154,7 +154,7 @@
 | **E36.3.24** | **共享代码上提**（设计第 4 条前半，纯搬迁）：`appearance` 拆成 `src/lib/settings`（类型、默认值、读写）、`src/lib/theme`（主题、强调色、动效），各设置分节组件搬进 `src/windows/settings`；歌词、日历、待办、Agent 那一份设置搬回各自的功能，`appearance` 改成从各功能汇总；快捷键工具搬到 `src/lib/shortcut`，`useReducedMotion` 搬到 `src/lib`；`settings-backup`、`system-permissions` 搬到 `src/lib` 和 `src/windows/settings`，`first-hints` 搬到 `src/windows/island`；加功能边界测试和白名单 | `src/features/appearance/`、`settings-backup/`、`system-permissions/`、`first-hints/`、`src/lib/`、`src/windows/settings/`（只改 import 和搬进来的组件）、各处 import 这些东西的文件（只改 import 路径）、`tests/unit/` 里对应的 import、新的边界测试和白名单 | 无 | 不要 | 零行为变化，回归页 DOM 快照全部不变；边界白名单列出剩下的跨功能 import |
 | **E36.3.25** | **岛的外壳不再 import 功能**（设计第 2 条，纯搬迁）：`windows/island/slots/` 里各功能的注册搬到 `src/features/<领域>/plugin/island.tsx`，用 glob 收集；加 `island.notice/v1`、`island.runner/v1`，把 `islandNotice.tsx` 的提示、外壳里直接 import 的会议行、设备弹窗、音量弹窗、歌词，以及 `IslandApp.tsx` 里的接线 hook 改成插槽项；外壳要读的功能状态改成元数据。拥有者暂时仍是 `builtin` | `src/windows/island/`（除了 E36.3.23 碰的文件）、`src/features/*/plugin/island.tsx`、`src/features/*/plugin/runners.tsx`、`packages/plugin-base/src/protocol.mjs` 和 `.d.mts`（只加插槽定义）、`v3-boundary.md`「插槽」一节 | E36.3.24 | 不要 | 外壳只 import `plugin-kernel` 和 `lib` / `components`；回归页 DOM 快照全部不变 |
 | **E36.3.26** | **设置窗口不再 import 功能**（同上，设置窗口这一半）：各设置页的分节注册搬到 `src/features/<领域>/plugin/settings.tsx`；`categories.tsx` 的分类注册也搬过去；加 `settings.runner/v1`，把 `SettingsWindow.tsx` 挂的 QQ、微信 hook、快捷键页的跨功能 import 改成插槽项 | `src/windows/settings/`（除了 E36.3.23 碰的文件）、`src/features/*/plugin/settings.tsx`、`searchIndex.json`（重新生成，应当不变） | E36.3.24；和 E36.3.25 并行（文件不重叠） | 不要 | 同上；`pnpm settings:index` 跑出来的和以前一样 |
-| **E36.3.27** | **窗口里的服务表和通用检查**（设计第 4 条后半、第 6 条）：`@fuyu/plugin-base/client` 加窗口服务表（`provide` / `get`，先找本窗口，再找宿主）；回归页 `builtins-off` 和 mock 的记账；宿主的 `builtins-off` 测试；开发版的诊断命令和 `pnpm lab` 的按钮 | `packages/plugin-base/src/client/services*.mjs` 及测试、`tests/regression/builtins-off.*`、`scripts/run-regression.mjs`（只加页面）、`tests/unit/builtins-off.test.mjs`、`src-tauri/src/local_api/lab.rs` 和诊断命令、`scripts/island-lab/` | E36.3.23 | 要（诊断命令） | 两个样板（计时器、翻译）在三层检查里都能被查出「关掉后还有残留」，修好后通过 |
+| **E36.3.27** | **窗口里的服务表和通用检查**（设计第 4 条后半、第 6 条）：`@fuyu/plugin-base/client` 加窗口服务表（`provide` / `get`，先找本窗口，再找宿主）；回归页 `builtins-off` 和 mock 的记账；宿主的 `builtins-off` 测试；开发版的诊断命令和 `pnpm lab` 的按钮 | `packages/plugin-base/src/client/services*.mjs` 及测试、`tests/regression/builtins-off.*`、`scripts/run-regression.mjs`（只加页面）、`tests/unit/plugin/builtins-off.test.mjs`、`src-tauri/src/local_api/lab.rs` 和诊断命令、`scripts/island-lab/` | E36.3.23 | 要（诊断命令） | 两个样板（计时器、翻译）在三层检查里都能被查出「关掉后还有残留」，修好后通过 |
 
 地基留下的两个跟进也放进第 0 批，任务和 issue 已经建好：
 

@@ -140,7 +140,7 @@ export function pickLocale(map: LocalizedText | null | undefined, locale?: strin
 export function createLocaleStore(initial?: string): LocaleStore;
 export function bindDocumentLocale(store: LocaleStore, options?: DocumentLocaleOptions): () => void;
 export function createPluginLocaleClient(initialCtx?: { locale?: PluginLocaleLike | null } | PluginLocaleLike | null, fallback?: string): PluginLocaleClient;
-export { PLUGIN_THEME_TOKENS, pluginTokensCss, SLOT_THEME, SLOT_THEME_SET, type PluginThemeTokenName, type PluginThemeTokenSpec } from "../tokens.mjs";
+export { PLUGIN_THEME_TOKENS, pluginTokensCss, pluginViewPillCss, SLOT_THEME, SLOT_THEME_SET, type PluginThemeTokenName, type PluginThemeTokenSpec } from "../tokens.mjs";
 
 export declare class PluginLocale {
   readonly current: LocaleId;

@@ -6,7 +6,7 @@ import { PanelHeader, WatchRow, type ViewProps } from "./views.tsx";
 
 type MarketFilter = "all" | "cn" | "hk" | "us";
 
-export function DualView({ state, activeStock, now, onSelect, onRefresh, onOpenSettings }: ViewProps) {
+export function DualView({ state, activeStock, now, onSelect, onRefresh, onChangeView, onOpenSettings }: ViewProps) {
   const { stocks } = state.settings;
   const stripCount = stocks.length >= 7 ? 3 : stocks.length >= 5 ? 2 : stocks.length <= 3 ? stocks.length : 0;
   const stripStocks = stocks.slice(0, stripCount);
@@ -16,7 +16,7 @@ export function DualView({ state, activeStock, now, onSelect, onRefresh, onOpenS
   const preClose = selQuote?.preClose ?? selSeries?.preClose ?? null;
   return (
     <div className="fuyu-stock__view">
-      <PanelHeader state={state} showStatus onRefresh={onRefresh} onOpenSettings={onOpenSettings} />
+      <PanelHeader state={state} showStatus onRefresh={onRefresh} onChangeView={onChangeView} onOpenSettings={onOpenSettings} />
       {stripStocks.length > 0 && (
         <div className={`fuyu-stock__strip is-cols-${stripStocks.length}`}>
           {stripStocks.map((stock) => {
@@ -78,7 +78,7 @@ export function DualView({ state, activeStock, now, onSelect, onRefresh, onOpenS
   );
 }
 
-export function TableView({ state, activeStock, onSelect, onRefresh, onOpenSettings }: ViewProps) {
+export function TableView({ state, activeStock, onSelect, onRefresh, onChangeView, onOpenSettings }: ViewProps) {
   const [filter, setFilter] = useState<MarketFilter>("all");
   const filtered = state.settings.stocks.filter((stock) => filter === "all" || marketOf(stock.id) === filter);
   const filters: readonly (readonly [MarketFilter, string])[] = [
@@ -105,7 +105,7 @@ export function TableView({ state, activeStock, onSelect, onRefresh, onOpenSetti
   );
   return (
     <div className="fuyu-stock__view">
-      <PanelHeader state={state} showStatus extra={tabs} onRefresh={onRefresh} onOpenSettings={onOpenSettings} />
+      <PanelHeader state={state} showStatus extra={tabs} onRefresh={onRefresh} onChangeView={onChangeView} onOpenSettings={onOpenSettings} />
       <div className="fuyu-stock__table">
         <div className="fuyu-stock__thead">
           <span>{text.colSymbol}</span>
@@ -171,7 +171,7 @@ export function TableView({ state, activeStock, onSelect, onRefresh, onOpenSetti
   );
 }
 
-export function CardsView({ state, activeStock, gradId, onSelect, onRefresh, onOpenSettings }: ViewProps) {
+export function CardsView({ state, activeStock, gradId, onSelect, onRefresh, onChangeView, onOpenSettings }: ViewProps) {
   const { stocks } = state.settings;
   const pageSize = 4;
   const pageCount = Math.max(1, Math.ceil(stocks.length / pageSize));
@@ -200,7 +200,7 @@ export function CardsView({ state, activeStock, gradId, onSelect, onRefresh, onO
 
   return (
     <div className="fuyu-stock__view">
-      <PanelHeader state={state} showStatus extra={pager} onRefresh={onRefresh} onOpenSettings={onOpenSettings} />
+      <PanelHeader state={state} showStatus extra={pager} onRefresh={onRefresh} onChangeView={onChangeView} onOpenSettings={onOpenSettings} />
       <div className="fuyu-stock__cards">
         {visible.map((stock, index) => {
           const quote = state.quotes[stock.id];

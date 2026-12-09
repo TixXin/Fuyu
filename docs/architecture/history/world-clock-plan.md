@@ -6,7 +6,7 @@
 
 用户原话：「世界时钟插件，需要有完善的设置选项和默认岛上不需要显示时区」。用户截图：设置窗口插件详情的「设置」页只有一行「世界时钟 / 已添加 4 个城市」和一个勾选「在收起条显示关注城市时间」。
 
-预览页（现在和改后并排，设置项可以点着看效果）：[world-clock-preview.html](../../investigations/world-clock-preview.html)。
+预览页（现在和改后并排，设置项可以点着看效果）：`world-clock-preview.html`。
 
 ## 现状（`plugins/v3/official/world-clock`，1.0.0）
 
@@ -58,14 +58,14 @@
 一个任务 **E65**「世界时钟设置补完整、岛上默认不显示时区」，一个 issue，一个任务会话（`effort: xhigh`，`use_worktree: false`，不编译 Rust）。
 
 - 会话名 `e65`，标题 `[E65] 世界时钟设置补完整`。
-- `--scope plugins/v3/official/world-clock/,tests/unit/e37-clock-plugins.test.mjs`
+- `--scope plugins/v3/official/world-clock/,tests/unit/plugin/e37-clock-plugins.test.mjs`
 - 做什么：
   1. 宿主：新配置项和老数据兼容读取；城市排序、改名、关注城市的方法；城市搜索用的列表（内置常用城市 + `Intl.supportedValuesOf("timeZone")`）。
   2. 岛页：去掉表单和按钮，只显示时间；客户端每秒（显示秒时）或每分钟整点走时；按设置显示日期、时差、昼夜、时区名；中英文标题。
   3. 收起条：按样式显示，声明宽度，写 `opens`。
   4. 设置分节：上面列的全部设置项，窄窗口不溢出。
   5. `version` 升到 `1.1.0`，写 `CHANGELOG.md`，README 跟着改。
-- 验证：插件 `typecheck`、`check`、`build`；`tests/unit/e37-clock-plugins.test.mjs` 补老数据兼容、排序、12/24 小时制和日期的用例；`pnpm test`。装进开发版（照系统监控的办法：打包后用平台的安装功能装进 `com.tixxin.fuyu.lane-1`，不登记 dev 来源），请用户在真岛上看。
+- 验证：插件 `typecheck`、`check`、`build`；`tests/unit/plugin/e37-clock-plugins.test.mjs` 补老数据兼容、排序、12/24 小时制和日期的用例；`pnpm test`。装进开发版（照系统监控的办法：打包后用平台的安装功能装进 `com.tixxin.fuyu.lane-1`，不登记 dev 来源），请用户在真岛上看。
 - 和 E60.7 的约定：世界时钟由 E65 一起做，E60.7 跳过世界时钟；用户同意后告诉插件页组长。
 
 ## 按默认定下的

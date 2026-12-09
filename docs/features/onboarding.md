@@ -42,5 +42,5 @@
 
 ## 回归页与单测
 
-- 单元测试：`tests/unit/onboarding-flow.test.mjs`、`tests/unit/onboarding-whats-new-span.test.mjs`、`tests/unit/onboarding-placement.test.mjs`、`tests/unit/onboarding-personas.test.mjs`。
-- 回归页：`tests/regression/onboarding.html`（`?act=1-5`、`?locale=en`、`?light=1`、`?open=1`、`?test=1`；`?mode=whatsNew&version=<当前>&from=<上次>` 手动看更新引导）与 `tests/regression/onboarding-push.html`。
+- 单元测试：`tests/unit/settings/onboarding-flow.test.mjs`、`tests/unit/settings/onboarding-whats-new-span.test.mjs`、`tests/unit/settings/onboarding-placement.test.mjs`、`tests/unit/settings/onboarding-personas.test.mjs`。
+- 回归页：`tests/regression/settings/onboarding.html`（`?act=1-5`、`?locale=en`、`?light=1`、`?open=1`、`?test=1`；`?mode=whatsNew&version=<当前>&from=<上次>` 手动看更新引导）与 `tests/regression/settings/onboarding-push.html`。

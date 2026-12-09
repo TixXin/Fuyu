@@ -8,7 +8,6 @@ mod config;
 mod http;
 mod mcp;
 mod plugin_tools;
-mod todo_tools;
 mod tools;
 
 use std::io::{BufReader, Write};

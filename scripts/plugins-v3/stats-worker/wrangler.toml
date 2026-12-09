@@ -1,0 +1,13 @@
+name = "fuyu-plugin-stats"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+[vars]
+INDEX_URL = "https://raw.githubusercontent.com/TixXin/fuyu-plugins/main/index.v3.json"
+ALLOWED_REDIRECT_HOSTS = "github.com,objects.githubusercontent.com,release-assets.githubusercontent.com"
+RATE_LIMIT_PER_MINUTE = "30"
+HOURLY_SPIKE_CAP = "500"
+
+[[kv_namespaces]]
+binding = "STATS_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

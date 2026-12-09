@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "../../../i18n";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { ISLAND_SIDE_COVER_HEIGHT, ISLAND_SIDE_ROW_HEIGHT, type IslandContribution } from "../../plugin-kernel/islandContributions";
@@ -13,7 +13,7 @@ import { useMediaState } from "../useMediaState";
 import { usePublishTrackArt } from "../usePublishTrackArt";
 import { taskbarLyricsWanted, useTaskbarLyricsFeed } from "../taskbar/useTaskbarLyricsFeed";
 import { demoMediaState } from "./demo";
-import { mediaIsland, useLyricWidgetsShown } from "./islandState";
+import { mediaIsland, useLyricWidgetsShown, type LyricsViewPatch } from "./islandState";
 import { lyricLineContribution } from "./lyricLine";
 import { playbackContribution } from "./playbackContribution";
 import { OWNER } from "./owner.ts";
@@ -24,6 +24,7 @@ type RunnerProps = {
   page: string;
   barText: boolean;
   settings: IslandSettings;
+  setSettings: Dispatch<SetStateAction<IslandSettings>>;
   features: { music: boolean };
   demo: { active: boolean; startedAt: number };
   background: string;
@@ -34,7 +35,7 @@ type RunnerProps = {
 
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
 
-function MediaRunner({ mode, isTucked, page, barText, settings, features, demo, background, accent, openIslandPage, openExternalPage }: RunnerProps) {
+function MediaRunner({ mode, isTucked, page, barText, settings, setSettings, features, demo, background, accent, openIslandPage, openExternalPage }: RunnerProps) {
   const t = useTranslation();
   const live = useMediaState(settings.musicEnabled);
   const demoState = useMemo(() => (demo.active ? demoMediaState(t.onboarding.demo, demo.startedAt) : null), [demo.active, demo.startedAt, t]);
@@ -57,7 +58,10 @@ function MediaRunner({ mode, isTucked, page, barText, settings, features, demo, 
   const centerLyric = settings.lyricsIslandCenter;
   usePublishTrackArt(live.mediaState, settings.musicEnabled);
   useTaskbarLyricsFeed({ settings, mediaState, lyrics, runMediaCommand, openMusic: () => (openExternalPage ?? openIslandPage)("music") });
-  mediaIsland.useProvide(useMemo(() => ({ media, lyrics, lyricLine, centerLyric, sideCover, sideLyric }), [media, lyrics, lyricLine, centerLyric, sideCover, sideLyric]));
+  const onLyricsViewChange = useCallback((patch: LyricsViewPatch) => {
+    setSettings?.((current) => ({ ...current, ...patch }));
+  }, [setSettings]);
+  mediaIsland.useProvide(useMemo(() => ({ media, lyrics, lyricLine, centerLyric, sideCover, sideLyric, onLyricsViewChange }), [media, lyrics, lyricLine, centerLyric, sideCover, sideLyric, onLyricsViewChange]));
   useIslandAction("media.previous", () => void runMediaCommand("media_previous"));
   useIslandAction("media.play-pause", () => void runMediaCommand("media_play_pause"));
   useIslandAction("media.next", () => void runMediaCommand("media_next"));

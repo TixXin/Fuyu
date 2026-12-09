@@ -109,6 +109,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `clipboard/v1` | `clipboardV1` | recent copied text, copy text, paste into the front window |
 | `commands/v1` | `commandsV1` | plugin commands and their global shortcuts |
 | `file-shelf/v1` | `fileShelfV1` | the file shelf: list, add local files |
+| `fuyu.weather/v1` | `fuyuWeatherV1` | read-only live weather, forecast and configured city from `@fuyu/weather` (inject as optional) |
 | `lyrics/v1` | `lyricsV1` | synced lyrics for the current track |
 | `market/v1` | `marketV1` | the plugin market (used by Fuyu's own settings) |
 | `media/v1` | `mediaV1` | what is playing, play / pause / next / previous / seek |
@@ -120,6 +121,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `search/v1` | `searchV1` | unified search: sources, query, open the search page |
 | `secrets/v1` | `secretsV1` | the plugin's own secrets in the system keychain |
 | `system-context/v1` | `systemContextV1` | the front app (program name only), idle, lock, wake, power, network, displays: a snapshot and change events |
+| `system-control/v1` | `systemControlV1` | read system levels/stats/keep-awake and run scoped host-only system controls (`fuyu.permissions`, writes require explicit user grant) |
 | `timers/v1` | `timersV1` | countdowns, pomodoros, stopwatches and their "due" event |
 | `todos/v1` | `todosV1` | today's to-dos, scheduled ones, daily notes |
 | `translator/v1` | `translatorV1` | translate and rewrite text with the user's engines |
@@ -141,6 +143,7 @@ Filled from a window part with `ctx.slots.add(name, item)`; a slot belongs to on
 | `island.collapsed/v1` | island | an item on the collapsed bar, a few characters wide (2 per plugin); `opens: "<page id>"` opens your page on a click, `label` names it in the bar settings, `group` and `width` can be left out |
 | `island.collapsed-center/v1` | island | the picture in the middle of the collapsed bar |
 | `island.widget/v1` | island | a widget on the user's custom panel, in sizes `bar`, `s` (1×1), `m` (2×1), `l` (2×2), `w` (4×1) on a 120 px grid with 8 px gaps; lay out by `{ width, height }` in pixels rather than `size` alone |
+| `desktop.widget/v1` | island | a dedicated desktop widget card on the wallpaper canvas, supporting multi-instance, free 16px resizing, `card` / `glass` / `frameless` chrome, per-card configSchema, and `{ visible, reducedMotion, powerMode }` lifecycle |
 | `island.alert/v1` | island | a short alert on the collapsed island (volume, device, quota) |
 | `island.notice/v1` | island | a notice strip on the collapsed island (timer done, screenshot saved) |
 | `island.line/v1` | island | a thin strip under the island (a lyric line, a translation) |

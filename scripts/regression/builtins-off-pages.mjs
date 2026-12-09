@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-const PAGE = "builtins-off.html";
+const PAGE = "plugin/builtins-off.html";
 const catalog = JSON.parse(readFileSync(new URL("../../src/features/builtins.json", import.meta.url), "utf8"));
 const FEATURES = catalog.plugins.filter((plugin) => plugin.kind !== "essential");
 const ROOTS = FEATURES.map(({ id, root }) => [id, `src/features/${root}/`]);

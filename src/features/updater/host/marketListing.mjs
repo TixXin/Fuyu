@@ -85,3 +85,47 @@ export function packageReach(fuyu) {
   const services = Array.isArray(inject) ? names(inject) : isObject(inject) ? [...names(inject.required), ...names(inject.optional)] : [];
   return { slots: names(fuyu?.slots), services, config: fuyu?.config !== undefined && fuyu?.config !== null };
 }
+
+const PLUGIN_KINDS = new Set(["island", "desktop-widget", "hybrid"]);
+const DESKTOP_WIDGET_SIZES = new Set(["s", "m", "l", "w", "xl"]);
+const CURATION_TIERS = new Set(["official", "recommended", "verified", "community"]);
+
+export function pluginKind(manifest) {
+  return typeof manifest?.kind === "string" && PLUGIN_KINDS.has(manifest.kind) ? manifest.kind : undefined;
+}
+
+export function pluginDesktopWidgets(manifest) {
+  if (!isObject(manifest?.desktopWidgets)) return undefined;
+  const dw = manifest.desktopWidgets;
+  const out = {};
+  if (typeof dw.defaultSize === "string" && DESKTOP_WIDGET_SIZES.has(dw.defaultSize)) out.defaultSize = dw.defaultSize;
+  if (typeof dw.resizable === "boolean") out.resizable = dw.resizable;
+  if (typeof dw.supportsFrameless === "boolean") out.supportsFrameless = dw.supportsFrameless;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export function pluginCuration(plugin, official) {
+  const raw = plugin?.curation;
+  if (!isObject(raw) || typeof raw.tier !== "string" || !CURATION_TIERS.has(raw.tier)) return undefined;
+  const tier = raw.tier === "official" && !official ? "community" : raw.tier;
+  const reviewedBy = typeof raw.reviewedBy === "string" && raw.reviewedBy.trim() ? raw.reviewedBy.trim() : undefined;
+  const reviewedAt = typeof raw.reviewedAt === "string" && timeOf(raw.reviewedAt) !== null ? raw.reviewedAt : undefined;
+  const note = isObject(raw.note) && typeof raw.note["zh-CN"] === "string" && typeof raw.note.en === "string"
+    ? { "zh-CN": raw.note["zh-CN"], en: raw.note.en }
+    : undefined;
+  return {
+    tier,
+    ...(reviewedBy ? { reviewedBy } : {}),
+    ...(reviewedAt ? { reviewedAt } : {}),
+    ...(note ? { note } : {}),
+  };
+}
+
+export function pluginStats(plugin) {
+  const raw = plugin?.stats;
+  if (!isObject(raw)) return undefined;
+  if (Number.isSafeInteger(raw.installs) && raw.installs >= 0) {
+    return { installs: raw.installs };
+  }
+  return undefined;
+}

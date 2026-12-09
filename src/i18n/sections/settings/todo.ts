@@ -101,6 +101,8 @@ export type SettingsTodoText = {
   newProject: string;
   addProject: string;
   projectName: (name: string) => string;
+  pinProject: (name: string) => string;
+  unpinProject: (name: string) => string;
   moveUp: (name: string) => string;
   moveDown: (name: string) => string;
   removeProject: (name: string) => string;
@@ -239,6 +241,8 @@ export const zhCN: SettingsTodoText = {
   newProject: "新项目名，回车添加",
   addProject: "添加",
   projectName: (name) => `项目「${name}」的名字`,
+  pinProject: (name) => `置顶「${name}」`,
+  unpinProject: (name) => `取消置顶「${name}」`,
   moveUp: (name) => `上移「${name}」`,
   moveDown: (name) => `下移「${name}」`,
   removeProject: (name) => `删除项目「${name}」`,
@@ -377,6 +381,8 @@ export const en: SettingsTodoText = {
   newProject: "New project name, Enter to add",
   addProject: "Add",
   projectName: (name) => `Name of ${name}`,
+  pinProject: (name) => `Pin ${name}`,
+  unpinProject: (name) => `Unpin ${name}`,
   moveUp: (name) => `Move ${name} up`,
   moveDown: (name) => `Move ${name} down`,
   removeProject: (name) => `Remove ${name}`,

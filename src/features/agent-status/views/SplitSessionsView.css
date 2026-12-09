@@ -5,6 +5,15 @@
   padding: 0 6px;
 }
 
+.agent-view--split:has(> .agent-v__bar) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.agent-v__bar--split {
+  grid-column: 1 / -1;
+  padding: 0 0 6px;
+}
+
 .agent-split__master {
   min-height: 0;
   gap: 3px;

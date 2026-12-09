@@ -13,6 +13,7 @@ const MAX_ESTIMATE_MINUTES: u32 = 48 * 60;
 const MIN_RATE_MW: f64 = 100.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Battery {
     pub level: Option<u8>,

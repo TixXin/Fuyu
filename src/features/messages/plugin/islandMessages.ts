@@ -30,7 +30,8 @@ export function messagesContributions(state: MessagesIsland, flags: MessagesIsla
   const { qq, wechat, mail, im, preview } = state;
   const extraUnread = im ? imUnreadTotal(im.snapshots) : 0;
   const list: IslandContribution[] = [{ kind: "summary", item: "messages.summary", ...(flags.grow && { grow: { width: flags.grow.width, height: flags.grow.height } }) }];
-  if (flags.showsMessage) list.push({ kind: "reveal", reveal: "always", pauseIdle: true, pauseHover: true }, { kind: "busy" }, { kind: "hint", key: "message" });
+  const hasInlineActions = preview?.source === "plugin" && (state.plugin.notification?.actions.length ?? 0) > 0;
+  if (flags.showsMessage) list.push({ kind: "reveal", reveal: "always", pauseIdle: true, pauseHover: !hasInlineActions }, { kind: "busy" }, { kind: "hint", key: "message" });
   if (preview) {
     list.push({
       kind: "preview",

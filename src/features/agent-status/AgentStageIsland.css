@@ -137,3 +137,7 @@
   padding-top: 0;
   --agent-ink: var(--overlay-rgb, 241, 240, 246);
 }
+
+.agent-stage-island__sessions .agent-minimal__footer {
+  padding-bottom: 4px;
+}

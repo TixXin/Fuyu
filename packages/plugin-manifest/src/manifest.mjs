@@ -9,7 +9,10 @@ export const REQUIRED_LOCALES = ["zh-CN", "en"];
 export const DEFAULT_CATEGORIES = ["productivity", "todos", "developer", "media", "messages", "information", "utilities"];
 export const PLATFORMS = ["windows", "macos", "linux"];
 export const COMMAND_MENUS = ["island", "tray"];
-export const PERMISSIONS = ["approvals:read", "approvals:decide"];
+export const PLUGIN_KINDS = ["island", "desktop-widget", "hybrid"];
+export const DESKTOP_WIDGET_SIZES = ["s", "m", "l", "w", "xl"];
+export const SYSTEM_WRITE_PERMISSIONS = ["system:audio", "system:display", "system:power", "system:apps"];
+export const PERMISSIONS = ["approvals:read", "approvals:decide", "system:read", ...SYSTEM_WRITE_PERMISSIONS];
 export const MAX_SCREENSHOTS = 6;
 export const GENERATED_FIELDS = ["nodeApis", "builtWith"];
 
@@ -22,8 +25,8 @@ export const NPM_FIELDS = [
 ];
 
 export const APP_FIELDS = [
-  "manifest", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "client", "inject",
-  "requires", "provides", "replaces", "slots", "commands", "network", "permissions", "config", "experimental", "nodeApis", "builtWith", "activation",
+  "manifest", "kind", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "client", "inject",
+  "requires", "provides", "replaces", "slots", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation",
 ];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -156,10 +159,28 @@ function checkScreenshots(value, path, check) {
   });
 }
 
+function checkDesktopWidgets(value, path, check) {
+  if (value === undefined) return;
+  if (!isObject(value)) return check.error(path, "type", `${path} must be an object`);
+  if (value.defaultSize !== undefined && !DESKTOP_WIDGET_SIZES.includes(value.defaultSize)) {
+    check.error(`${path}.defaultSize`, "type", `${path}.defaultSize must be one of ${DESKTOP_WIDGET_SIZES.join(", ")}`);
+  }
+  if (value.resizable !== undefined && typeof value.resizable !== "boolean") {
+    check.error(`${path}.resizable`, "type", `${path}.resizable must be true or false`);
+  }
+  if (value.supportsFrameless !== undefined && typeof value.supportsFrameless !== "boolean") {
+    check.error(`${path}.supportsFrameless`, "type", `${path}.supportsFrameless must be true or false`);
+  }
+  check.unknown(value, ["defaultSize", "resizable", "supportsFrameless"], `${path}.`);
+}
+
 function checkApp(app, check, options) {
   const { error, warn, strings, file, localized } = check;
   const p = `${options.appKey}.`;
   if (app.manifest !== MANIFEST_VERSION) error(`${p}manifest`, "manifest", `${p}manifest must be ${MANIFEST_VERSION}`);
+  if (app.kind !== undefined && !PLUGIN_KINDS.includes(app.kind)) {
+    error(`${p}kind`, "type", `${p}kind must be one of ${PLUGIN_KINDS.join(", ")}`);
+  }
   localized(app.displayName, `${p}displayName`, true);
   localized(app.description, `${p}description`, true);
   file(app.icon, `${p}icon`, true, [".png", ".svg"]);
@@ -189,7 +210,15 @@ function checkApp(app, check, options) {
   if (Array.isArray(app.permissions) && app.permissions.includes("approvals:decide") && !app.permissions.includes("approvals:read")) {
     error(`${p}permissions`, "permission-requires", `${p}permissions: "approvals:decide" also requires "approvals:read"`);
   }
+  if (Array.isArray(app.permissions) && !app.permissions.includes("system:read")) {
+    for (const perm of SYSTEM_WRITE_PERMISSIONS) {
+      if (app.permissions.includes(perm)) {
+        error(`${p}permissions`, "permission-requires", `${p}permissions: "${perm}" also requires "system:read"`);
+      }
+    }
+  }
   checkCommands(app.commands, `${p}commands`, check);
+  checkDesktopWidgets(app.desktopWidgets, `${p}desktopWidgets`, check);
   checkActivation(app, `${p}activation`, check);
   file(app.config, `${p}config`, false, [".json"]);
   if (Array.isArray(app.experimental) && app.experimental.length > 0 && !options.allowExperimental) {

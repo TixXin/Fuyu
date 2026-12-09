@@ -230,10 +230,10 @@ fn run() {
 }
 
 fn bar_index(bars: &[Bar], monitor: Option<Rect>) -> Option<usize> {
-    monitor
-        .and_then(|monitor| bars.iter().position(|bar| bar.monitor == monitor))
-        .or_else(|| bars.iter().position(|bar| bar.primary))
-        .or_else(|| (!bars.is_empty()).then_some(0))
+    match monitor {
+        Some(target) => bars.iter().position(|bar| bar.monitor == target),
+        None => bars.iter().position(|bar| bar.primary).or_else(|| (!bars.is_empty()).then_some(0)),
+    }
 }
 
 fn want_of(item: &Docked, bar: &Bar) -> layout::Want {
@@ -343,4 +343,35 @@ fn apply(item: &mut Docked, taskbar: Option<HWND>, state: DockState) -> Option<C
         }
     }
     changed.then(|| Changed::Emit(Box::new((item.window.clone(), item.label.clone(), state))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bar(monitor: Rect, primary: bool) -> Bar {
+        Bar {
+            handle: HWND::default(),
+            rect: Rect::new(monitor.left, monitor.bottom - 48, monitor.right, monitor.bottom),
+            monitor,
+            primary,
+            edge: BarEdge::Bottom,
+            hidden: false,
+            parts: None,
+        }
+    }
+
+    #[test]
+    fn bar_index_keeps_explicit_monitor_without_falling_back_to_primary() {
+        let upper = Rect::new(0, -1080, 1920, 0);
+        let lower = Rect::new(0, 0, 1920, 1080);
+        let only_lower = [bar(lower, true)];
+        assert_eq!(bar_index(&only_lower, Some(lower)), Some(0));
+        assert_eq!(bar_index(&only_lower, Some(upper)), None);
+        assert_eq!(bar_index(&only_lower, None), Some(0));
+
+        let both = [bar(lower, true), bar(upper, false)];
+        assert_eq!(bar_index(&both, Some(upper)), Some(1));
+        assert_eq!(bar_index(&both, Some(lower)), Some(0));
+    }
 }

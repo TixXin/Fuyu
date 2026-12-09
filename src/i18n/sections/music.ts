@@ -56,6 +56,17 @@ export type MusicText = {
     cancel: string;
     running: string;
   };
+  viewMenu: {
+    label: string;
+    short: string;
+    displayGroup: string;
+    onIsland: string;
+    taskbar: string;
+    karaoke: string;
+    coverColor: string;
+    introGroup: string;
+    intro: Record<"todo" | "song" | "note", string>;
+  };
 };
 
 export const zhCN: MusicText = {
@@ -120,6 +131,17 @@ export const zhCN: MusicText = {
     cancel: "取消",
     running: "正在运行：",
   },
+  viewMenu: {
+    label: "歌词显示与样式",
+    short: "歌词",
+    displayGroup: "歌词显示",
+    onIsland: "收起条显示歌词",
+    taskbar: "任务栏歌词",
+    karaoke: "逐字卡拉 OK",
+    coverColor: "跟随封面配色",
+    introGroup: "间奏时显示",
+    intro: { todo: "当前待办", song: "歌名与歌手", note: "音符图标" },
+  },
 };
 
 export const en: MusicText = {
@@ -183,5 +205,16 @@ export const en: MusicText = {
     submit: "Add",
     cancel: "Cancel",
     running: "Running:",
+  },
+  viewMenu: {
+    label: "Lyrics display and style",
+    short: "Lyrics",
+    displayGroup: "Lyrics display",
+    onIsland: "Collapsed bar lyrics",
+    taskbar: "Taskbar lyrics",
+    karaoke: "Word-by-word karaoke",
+    coverColor: "Match cover accent",
+    introGroup: "During intro",
+    intro: { todo: "Active task", song: "Song title", note: "Music note" },
   },
 };

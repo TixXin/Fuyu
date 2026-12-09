@@ -2,6 +2,8 @@ use tauri::{AppHandle, Runtime, Webview, WebviewWindow};
 
 pub(crate) fn hidden<R: Runtime>(_window: &WebviewWindow<R>) {}
 
+pub(crate) fn hidden_auxiliary(_window: &WebviewWindow) {}
+
 pub(crate) fn hidden_island(_window: &WebviewWindow) {}
 
 pub(crate) fn showing<R: Runtime>(_window: &WebviewWindow<R>) {}

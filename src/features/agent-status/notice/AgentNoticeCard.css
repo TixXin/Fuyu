@@ -150,19 +150,31 @@
   white-space: nowrap;
 }
 
+.agent-notice__corner-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: -3px -6px -3px 0;
+}
+
 .agent-notice__corner {
   flex: none;
   display: inline-grid;
   place-items: center;
   width: 22px;
   height: 22px;
-  margin: -3px -6px -3px 0;
   padding: 0;
   color: rgba(var(--agent-ink), 0.55);
   background: transparent;
   border: 0;
   border-radius: var(--radius-sm);
   cursor: pointer;
+}
+
+.agent-notice__expand--active {
+  color: var(--notice-tone, rgba(var(--agent-ink), 0.96));
+  background: var(--notice-chip);
 }
 
 .agent-notice__corner:hover,

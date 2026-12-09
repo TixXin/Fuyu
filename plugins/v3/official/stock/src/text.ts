@@ -49,6 +49,9 @@ const en = {
     full: "You can watch up to 20.",
   },
   colorsTitle: "Appearance",
+  viewMenuTitle: "View & appearance",
+  viewLayoutGroup: "Layout",
+  viewColorGroup: "Up & down colors",
   layoutLabel: "Page layout",
   layoutHint: "Pick how your watchlist fills the expanded island. Default is split chart + list.",
   layouts: {
@@ -135,6 +138,9 @@ const zhCN: typeof en = {
     full: "最多 20 只。",
   },
   colorsTitle: "外观与布局",
+  viewMenuTitle: "视图与外观",
+  viewLayoutGroup: "页面布局",
+  viewColorGroup: "涨跌颜色",
   layoutLabel: "页面样式",
   layoutHint: "可按盯盘习惯切换岛上页面的排版，默认左图右表。",
   layouts: {

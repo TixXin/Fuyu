@@ -1,5 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { ExternalLink, LoaderCircle, Play, X } from "lucide-react";
+import { BadgeCheck, ExternalLink, LoaderCircle, Play, X } from "lucide-react";
 import type { MarketCatalogPlugin, MarketPluginDetails } from "@fuyu/plugin-services";
 import type { PluginMarketDetailTab } from "../../i18n/sections/settings/pluginMarket";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
@@ -13,7 +13,7 @@ import { PluginMarketShots } from "./PluginMarketShots";
 import { PluginMarketTry } from "./PluginMarketTry";
 import { PublisherAvatar } from "./PublisherAvatar";
 import { isHttpUrl, marketClient, openHttpUrl } from "./pluginMarketActions";
-import { MAX_MARKET_SCREENSHOTS, formatBytes, localized, offeredCandidate } from "./pluginMarketModel";
+import { MAX_MARKET_SCREENSHOTS, formatBytes, formatInstallCount, localized, offeredCandidate, pluginCurationTier, pluginInstalls } from "./pluginMarketModel";
 
 const TABS: readonly PluginMarketDetailTab[] = ["readme", "changelog", "versions"];
 const LINKS = ["repository", "homepage", "bugs", "funding"] as const;
@@ -57,10 +57,17 @@ export function PluginMarketDetailModal({ plugin, curated = false, isNew = false
   const category = plugin.categories[0] ? categoryName(plugin.categories[0]) : null;
   const sub = [publisher, details && details.likes !== null ? copy.likes(details.likes) : null].filter(Boolean).join(" · ");
   const networkLabel = candidate ? (candidate.confirmation.network.length > 0 ? text.card.network : text.card.noNetwork) : null;
+  const curationTier = pluginCurationTier(plugin);
+  const installs = pluginInstalls(plugin);
+  const curationNote = plugin.curation?.note ? localized(plugin.curation.note, locale, "") : "";
+  const reviewedBy = plugin.curation?.reviewedBy ?? null;
+  const reviewedDate = plugin.curation?.reviewedAt?.slice(0, 10) ?? null;
+  const showCurationCallout = !plugin.official && (curationTier === "recommended" || curationTier === "verified") && Boolean(curationNote || reviewedBy);
   const showFreshTag = Boolean(candidate?.fresh && !plugin.official && !plugin.installedVersion);
   const requires = [latestEntry?.enginesFuyu ? copy.requiresFuyu(latestEntry.enginesFuyu) : null, ...Object.keys(details?.requires ?? {}).map(nameOf)].filter(Boolean).join(" · ");
   const info: [string, string | null | undefined][] = [
     [copy.info.version, latest ? `v${latest}` : null],
+    [copy.info.installs, installs !== null && installs > 0 ? formatInstallCount(installs, locale) : null],
     [copy.info.size, typeof size === "number" ? formatBytes(size) : null],
     [copy.info.updated, published?.slice(0, 10)],
     [copy.info.requires, requires || null],
@@ -118,12 +125,24 @@ export function PluginMarketDetailModal({ plugin, curated = false, isNew = false
             <span className={plugin.official ? "market-tag market-tag--accent" : "market-tag"} data-detail-tag="source">
               {plugin.official ? copy.official : copy.community}
             </span>
-            {curated && !plugin.official ? <span className="market-tag market-tag--accent" data-detail-tag="curated">{copy.curated}</span> : null}
+            {curationTier === "recommended" ? <span className="market-tag market-tag--accent" data-detail-tag="curation">{text.card.curationTier.recommended}</span> : null}
+            {curationTier === "verified" ? <span className="market-tag" data-detail-tag="curation">{text.card.curationTier.verified}</span> : null}
+            {curated && !plugin.official && curationTier === "community" ? <span className="market-tag market-tag--accent" data-detail-tag="curated">{copy.curated}</span> : null}
             {category ? <span className="market-tag" data-detail-tag="category">{category}</span> : null}
             {networkLabel ? <span className="market-tag" data-detail-tag="network">{networkLabel}</span> : null}
             {showFreshTag ? <span className="market-tag market-tag--warn" data-detail-tag="fresh">{text.card.freshTag}</span> : null}
           </div>
         </div>
+        {showCurationCallout ? (
+          <div className="plugin-callout plugin-callout--info" data-detail-curation={curationTier}>
+            <BadgeCheck size={15} strokeWidth={2} aria-hidden="true" />
+            <div>
+              <b>{curationTier === "recommended" ? copy.reviewHeading.recommended : copy.reviewHeading.verified}</b>
+              {curationNote ? ` · ${curationNote}` : ""}
+              {reviewedBy ? ` (${copy.reviewedByLine(reviewedBy, reviewedDate)})` : ""}
+            </div>
+          </div>
+        ) : null}
         {error ? <p className="plugin-callout plugin-callout--bad" role="alert">{error}</p> : null}
         {!details && !error ? <div className="plugin-page__summary"><LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" />{copy.loading}</div> : null}
         {trying && details?.try ? <PluginMarketTry name={plugin.name} title={title} onClose={() => setTrying(false)} /> : null}

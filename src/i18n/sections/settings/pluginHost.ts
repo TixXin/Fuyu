@@ -115,6 +115,33 @@ export type SettingsPluginHostText = {
     confirm: string;
     cancel: string;
   };
+  systemGrant: {
+    heading: string;
+    readOnly: string;
+    granted: string;
+    notGranted: string;
+    grant: string;
+    revoke: string;
+    revokeAll: string;
+    modalTitle: (name: string, scope: string) => string;
+    riskWarning: string;
+    confirm: string;
+    cancel: string;
+    auditHeading: string;
+    auditEmpty: string;
+    outcomes: {
+      succeeded: string;
+      denied: string;
+      rateLimited: string;
+      failed: string;
+    };
+    scopes: {
+      audio: { title: string; description: string };
+      display: { title: string; description: string };
+      power: { title: string; description: string };
+      apps: { title: string; description: string };
+    };
+  };
 };
 
 export const zhCN: SettingsPluginHostText = {
@@ -272,6 +299,45 @@ export const zhCN: SettingsPluginHostText = {
     confirm: "确认授权",
     cancel: "取消",
   },
+  systemGrant: {
+    heading: "系统级控制权限",
+    readOnly: "已声明系统只读权限（system:read），可读取音量、亮度、音频设备、系统资源与防休眠状态，不能修改系统设置。",
+    granted: "已授权",
+    notGranted: "未授权",
+    grant: "授权",
+    revoke: "撤销",
+    revokeAll: "全部撤销",
+    modalTitle: (name, scope) => `授予「${name}」${scope}权限`,
+    riskWarning: "风险提示：授权后该插件宿主可直接调用对应的本机系统控制接口（受限速保护并写入审计记录）。仅在信任该插件时开启，可随时一键撤销。",
+    confirm: "确认授权",
+    cancel: "取消",
+    auditHeading: "最近系统控制记录",
+    auditEmpty: "本次运行暂无系统控制调用记录。",
+    outcomes: {
+      succeeded: "已执行",
+      denied: "未授权已拦截",
+      rateLimited: "触发限速",
+      failed: "执行失败",
+    },
+    scopes: {
+      audio: {
+        title: "音频控制（system:audio）",
+        description: "调节系统音量、开关静音与切换默认音频输出设备。",
+      },
+      display: {
+        title: "显示亮度（system:display）",
+        description: "调节屏幕亮度（含支持 DDC 的外接显示器）。",
+      },
+      power: {
+        title: "防休眠控制（system:power）",
+        description: "开启或取消该插件持有的系统防休眠锁；插件停用或退出时自动释放。",
+      },
+      apps: {
+        title: "应用与内存（system:apps）",
+        description: "启动本机已安装应用或触发后台内存工作集整理（每 30 秒限 1 次）。",
+      },
+    },
+  },
 };
 
 export const en: SettingsPluginHostText = {
@@ -428,5 +494,44 @@ export const en: SettingsPluginHostText = {
     allowAndDenyDesc: "Lets this plugin approve or deny agent tool and command requests on your behalf (up to 5 per 10 seconds).",
     confirm: "Confirm grant",
     cancel: "Cancel",
+  },
+  systemGrant: {
+    heading: "System control permissions",
+    readOnly: "Declares read-only system access (system:read): can read volume, brightness, audio outputs, stats and keep-awake status, without changing system settings.",
+    granted: "Granted",
+    notGranted: "Not granted",
+    grant: "Grant",
+    revoke: "Revoke",
+    revokeAll: "Revoke all",
+    modalTitle: (name, scope) => `Grant "${name}" ${scope}`,
+    riskWarning: "Risk warning: once granted, this plugin's host can invoke the matching native system control APIs (rate-limited and audited). Only enable this for plugins you trust; you can revoke access anytime.",
+    confirm: "Confirm grant",
+    cancel: "Cancel",
+    auditHeading: "Recent system control activity",
+    auditEmpty: "No system control calls recorded in this session.",
+    outcomes: {
+      succeeded: "Executed",
+      denied: "Blocked (not granted)",
+      rateLimited: "Rate limited",
+      failed: "Failed",
+    },
+    scopes: {
+      audio: {
+        title: "Audio control (system:audio)",
+        description: "Change system volume, toggle mute, and switch default audio output devices.",
+      },
+      display: {
+        title: "Display brightness (system:display)",
+        description: "Adjust screen brightness (including DDC-capable external monitors).",
+      },
+      power: {
+        title: "Keep-awake control (system:power)",
+        description: "Acquire or release a plugin keep-awake hold; automatically released if the plugin stops.",
+      },
+      apps: {
+        title: "Apps & memory (system:apps)",
+        description: "Launch installed applications or trim background memory working sets (once per 30s).",
+      },
+    },
   },
 };

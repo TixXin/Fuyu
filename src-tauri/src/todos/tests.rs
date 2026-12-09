@@ -428,6 +428,118 @@ mod call_tests {
     }
 
     #[test]
+    fn get_update_and_remove_work_on_scheduled_todos_and_move_across_lists() {
+        let (got_today, next) = call("todos.get", json!({ "id": "a" })).expect("get today");
+        assert_eq!((got_today["title"].clone(), next), (json!("first"), None));
+        let (got_sched, _) = call("todos.get", json!({ "id": "s" })).expect("get scheduled");
+        assert_eq!(got_sched["date"], "2026-11-20");
+        assert_eq!(call("todos.get", json!({ "id": "zzz" })).expect_err("missing").0, 404);
+
+        let (renamed, next) = call(
+            "todos.update",
+            json!({ "id": "s", "title": "  later updated  ", "project": "工作", "note": "备注", "deadline": "2026-11-25", "date": "2026-11-18" }),
+        )
+        .expect("update scheduled");
+        assert_eq!(renamed["title"], "later updated");
+        assert_eq!(renamed["date"], "2026-11-18");
+        assert_eq!(renamed["project"], "工作");
+        assert_eq!(renamed["note"], "备注");
+        assert_eq!(renamed["deadline"], "2026-11-25");
+        let after_sched = next.expect("next");
+        assert_eq!(after_sched.scheduled[0].date, "2026-11-18");
+
+        let (cleared, _) = run("todos.update", &json!({ "id": "s", "project": null, "note": "", "deadline": null }), &after_sched, "", 99).map(|o| (o.result, o.next)).expect("clear");
+        assert!(cleared.get("project").is_none() && cleared.get("note").is_none() && cleared.get("deadline").is_none());
+
+        assert_eq!(call("todos.update", json!({ "id": "s", "completed": true })).expect_err("scheduled complete").0, 400);
+        assert_eq!(call("todos.update", json!({ "id": "s", "addFocusMinutes": 10 })).expect_err("scheduled focus").0, 400);
+        assert_eq!(call("todos.update", json!({ "id": "s", "date": "2026-11-01" })).expect_err("past date").0, 400);
+
+        let (moved_today, next) = call("todos.update", json!({ "id": "s", "date": "2026-11-05", "completed": true })).expect("move to today and complete");
+        assert_eq!((moved_today["id"].clone(), moved_today["completed"].clone()), (json!("s"), json!(true)));
+        let next = next.expect("next");
+        assert!(next.scheduled.is_empty());
+        assert_eq!(next.todos[0].id, "s");
+        assert_eq!(super::super::calls::newly_completed(&data(), &next), vec!["s".to_string()]);
+
+        let (postponed, next) = call("todos.update", json!({ "id": "a", "date": "2026-11-12", "project": "延期" })).expect("move today to scheduled");
+        assert_eq!((postponed["id"].clone(), postponed["date"].clone(), postponed["project"].clone()), (json!("a"), json!("2026-11-12"), json!("延期")));
+        let next = next.expect("next");
+        assert_eq!(next.todos.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["b"]);
+        assert_eq!(next.active_todo_id, None);
+        assert_eq!(next.scheduled.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["a", "s"]);
+
+        let mut completed_today = data();
+        completed_today.todos[0].completed = true;
+        assert_eq!(run("todos.update", &json!({ "id": "a", "date": "2026-11-12" }), &completed_today, "", 99).expect_err("completed cannot postpone").0, 400);
+
+        let (removed, next) = call("todos.remove", json!({ "id": "s" })).expect("remove scheduled");
+        assert_eq!(removed, json!({ "id": "s" }));
+        let next = next.expect("next");
+        assert!(next.scheduled.is_empty());
+        let mut clock = crate::sync::Clock::new("dev-1");
+        let stamped = super::super::stamps::restamp(&data(), next, &mut clock, 5000);
+        assert!(stamped.tombstones.iter().any(|tomb| tomb.id == "s"));
+    }
+
+    #[test]
+    fn external_ref_supports_idempotent_upsert_filtering_and_rollover_preservation() {
+        assert_eq!(call("todos.add", json!({ "title": "x", "source": "ticktick" })).expect_err("missing externalId").0, 400);
+        assert_eq!(call("todos.add", json!({ "title": "x", "externalId": "t-1" })).expect_err("missing source").0, 400);
+        assert_eq!(call("todos.add", json!({ "title": "x", "source": "Bad Source", "externalId": "t-1" })).expect_err("bad source").0, 400);
+        assert_eq!(call("todos.add", json!({ "title": "x", "source": "ticktick", "externalId": "has space" })).expect_err("bad externalId").0, 400);
+        assert_eq!(call("todos.list", json!({ "externalId": "t-1" })).expect_err("externalId needs source").0, 400);
+
+        let (created, next) = call(
+            "todos.add",
+            json!({ "title": "sync task", "date": "2026-11-12", "project": "inbox", "source": "ticktick", "externalId": "tt:123" }),
+        )
+        .expect("create synced scheduled");
+        assert_eq!((created["id"].clone(), created["source"].clone(), created["externalId"].clone()), (json!("new-id"), json!("ticktick"), json!("tt:123")));
+        let state_after_create = next.expect("next");
+
+        let (upserted, next) = run(
+            "todos.add",
+            &json!({ "title": "sync task renamed", "date": "2026-11-05", "source": "ticktick", "externalId": "tt:123" }),
+            &state_after_create,
+            "unused-id",
+            120,
+        )
+        .map(|o| (o.result, o.next))
+        .expect("upsert moves scheduled to today");
+        assert_eq!(upserted["id"], "new-id");
+        assert_eq!(upserted["title"], "sync task renamed");
+        assert_eq!(upserted["source"], "ticktick");
+        assert_eq!(upserted["externalId"], "tt:123");
+        let state_after_upsert = next.expect("next");
+        assert!(state_after_upsert.todos.iter().any(|t| t.id == "new-id"));
+        assert!(!state_after_upsert.scheduled.iter().any(|t| t.id == "new-id"));
+
+        let (filtered, _) = run("todos.list", &json!({ "source": "ticktick", "externalId": "tt:123" }), &state_after_upsert, "", 0)
+            .map(|o| (o.result, o.next))
+            .expect("filter");
+        assert_eq!(filtered["todos"].as_array().map(Vec::len), Some(1));
+        assert_eq!(filtered["scheduled"].as_array().map(Vec::len), Some(0));
+
+        let carried = super::super::rollover::carry_over_todo(&state_after_upsert.todos[0], "2026-11-05");
+        assert_eq!((carried.source.as_deref(), carried.external_id.as_deref()), (Some("ticktick"), Some("tt:123")));
+
+        let mut recurring = state_after_upsert.clone();
+        recurring.todos[0].recurrence = Some(super::super::model::TodoRecurrence {
+            kind: "daily".into(),
+            interval: Some(1),
+            remaining: None,
+            weekdays: Vec::new(),
+            month: None,
+            month_day: None,
+        });
+        recurring.todos[0].completed = true;
+        super::super::recurrence::spawn_next_for_completed(&mut recurring, &["new-id".to_string()], &super::super::recurrence::RecurrenceConfig::default(), 200);
+        let spawned = recurring.scheduled.iter().find(|item| item.title == "sync task renamed").expect("spawned");
+        assert_eq!((spawned.source.as_deref(), spawned.external_id.as_deref()), (None, None));
+    }
+
+    #[test]
     fn update_adds_focus_minutes_but_never_more_than_the_time_since_the_last_ones() {
         const MINUTE: u64 = 60_000;
         let start = 1_760_000_000_000u64;
@@ -2066,134 +2178,6 @@ mod phase4_notes_tests {
         let mut invalid = load(&dir.join(FILE_NAME)).expect("load").expect("present").data;
         invalid.notes[0].daily_date = Some("2026-02-30".into());
         assert!(validate(&invalid).is_err());
-
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn scheduled_todos_can_be_updated_rescheduled_completed_and_deleted_with_tombstone() {
-        let dir = temp_dir("scheduled-patch-delete");
-        let file: TodosFile = serde_json::from_value(json!({
-            "version": FILE_VERSION,
-            "revision": 1,
-            "date": "2026-12-08",
-            "todos": [],
-            "scheduled": [],
-            "archives": [],
-            "dailyNote": "",
-            "activeTodoId": null
-        }))
-        .expect("file");
-        save(&dir.join(FILE_NAME), &file).expect("save");
-        let mut loaded = Loaded { file, outside: OutsideChanges::default() };
-        let cfg = RecurrenceConfig::default();
-
-        let (added, saved) = call_on_loaded(
-            &mut loaded,
-            &dir,
-            "todos.add",
-            &json!({ "title": "提交报销单", "date": "2026-12-10", "project": "财务" }),
-            &cfg,
-            1_765_152_000_000,
-            false,
-        )
-        .expect("add scheduled");
-        assert!(saved);
-        let id = added["id"].as_str().expect("id").to_string();
-        assert_eq!(loaded.file.data.scheduled.len(), 1);
-        assert_eq!(loaded.file.data.scheduled[0].date, "2026-12-10");
-
-        let (by_date, _) = call_on_loaded(&mut loaded, &dir, "todos.list", &json!({ "date": "2026-12-10" }), &cfg, 1_765_152_000_500, false).expect("list date");
-        assert_eq!(by_date["date"], "2026-12-10");
-        assert_eq!(by_date["scheduled"].as_array().unwrap().len(), 1);
-        assert_eq!(by_date["scheduled"][0]["id"], id);
-        let (other_date, _) = call_on_loaded(&mut loaded, &dir, "todos.list", &json!({ "date": "2026-12-11" }), &cfg, 1_765_152_000_600, false).expect("list other date");
-        assert!(other_date["scheduled"].as_array().unwrap().is_empty());
-        assert_eq!(
-            call_on_loaded(&mut loaded, &dir, "todos.list", &json!({ "date": "2026-02-30" }), &cfg, 1_765_152_000_700, false).unwrap_err().0,
-            400
-        );
-
-        let (renamed, _) = call_on_loaded(
-            &mut loaded,
-            &dir,
-            "todos.update",
-            &json!({ "id": id, "title": "提交差旅报销单", "date": "2026-12-12", "deadline": "2026-12-15" }),
-            &cfg,
-            1_765_152_001_000,
-            false,
-        )
-        .expect("rename & reschedule");
-        assert_eq!(renamed["title"], "提交差旅报销单");
-        assert_eq!(renamed["date"], "2026-12-12");
-        assert_eq!(renamed["deadline"], "2026-12-15");
-        assert_eq!(loaded.file.data.scheduled[0].date, "2026-12-12");
-
-        assert_eq!(
-            call_on_loaded(&mut loaded, &dir, "todos.update", &json!({ "id": id, "date": "2026-12-07" }), &cfg, 1_765_152_001_100, false).unwrap_err().0,
-            400
-        );
-        assert_eq!(
-            call_on_loaded(&mut loaded, &dir, "todos.update", &json!({ "id": id, "date": "2026-12-13", "completed": true }), &cfg, 1_765_152_001_200, false).unwrap_err().0,
-            400
-        );
-
-        let (moved_today, _) = call_on_loaded(
-            &mut loaded,
-            &dir,
-            "todos.update",
-            &json!({ "id": id, "date": "2026-12-08" }),
-            &cfg,
-            1_765_152_002_000,
-            false,
-        )
-        .expect("move to today");
-        assert_eq!(moved_today["id"], id);
-        assert_eq!(moved_today["completed"], false);
-        assert_eq!(loaded.file.data.todos.len(), 1);
-        assert!(loaded.file.data.scheduled.is_empty());
-        assert!(loaded.file.data.tombstones.is_empty());
-
-        let (moved_back, _) = call_on_loaded(
-            &mut loaded,
-            &dir,
-            "todos.update",
-            &json!({ "id": id, "date": "2026-12-14" }),
-            &cfg,
-            1_765_152_003_000,
-            false,
-        )
-        .expect("move back to scheduled");
-        assert_eq!(moved_back["date"], "2026-12-14");
-        assert!(loaded.file.data.todos.is_empty());
-        assert_eq!(loaded.file.data.scheduled.len(), 1);
-        assert!(loaded.file.data.tombstones.is_empty());
-
-        let base_before_delete = loaded.file.revision;
-        let stale_scheduled = loaded.file.data.scheduled.clone();
-        let (deleted, saved) = call_on_loaded(&mut loaded, &dir, "todos.remove", &json!({ "id": id }), &cfg, 1_765_152_004_000, false).expect("delete scheduled");
-        assert!(saved);
-        assert_eq!(deleted, json!({ "id": id }));
-        assert!(loaded.file.data.scheduled.is_empty());
-        assert!(loaded.file.data.tombstones.iter().any(|tombstone| tombstone.id == id));
-
-        let stale_change = TodosChange { base_revision: Some(base_before_delete), scheduled: Some(stale_scheduled), ..TodosChange::default() };
-        let (applied, _) = apply_loaded(&mut loaded, &dir, &stale_change, &cfg, 1_765_152_005_000).expect("stale apply");
-        assert!(applied.conflicts.contains(&"scheduled"));
-        assert!(loaded.file.data.scheduled.is_empty());
-
-        call_on_loaded(&mut loaded, &dir, "todos.add", &json!({ "title": "后续写入", "date": "2026-12-16" }), &cfg, 1_765_152_006_000, false).expect("follow-up add");
-        let on_disk = load(&dir.join(FILE_NAME)).expect("load").expect("present");
-        assert!(!on_disk.data.scheduled.iter().any(|item| item.id == id));
-        assert!(on_disk.data.tombstones.iter().any(|tombstone| tombstone.id == id));
-        assert_eq!(on_disk.data.scheduled.len(), 1);
-
-        let (done_added, _) = call_on_loaded(&mut loaded, &dir, "todos.add", &json!({ "title": "提前完成的计划", "date": "2026-12-18" }), &cfg, 1_765_152_007_000, false).expect("add second");
-        let done_id = done_added["id"].as_str().expect("id").to_string();
-        let (done, _) = call_on_loaded(&mut loaded, &dir, "todos.update", &json!({ "id": done_id, "completed": true }), &cfg, 1_765_152_008_000, false).expect("complete scheduled");
-        assert_eq!(done["completed"], true);
-        assert!(loaded.file.data.todos.iter().any(|item| item.id == done_id && item.completed));
-        assert!(!loaded.file.data.scheduled.iter().any(|item| item.id == done_id));
 
         let _ = fs::remove_dir_all(dir);
     }

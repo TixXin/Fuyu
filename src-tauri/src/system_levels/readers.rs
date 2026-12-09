@@ -137,6 +137,13 @@ pub(super) fn set_volume_now(level: f32) -> bool {
     default_volume().is_some_and(|volume| volume.set_level(level).is_ok())
 }
 
+pub(super) fn set_muted_now(muted: bool) -> bool {
+    let Ok(_apartment) = ComApartment::multithreaded() else {
+        return false;
+    };
+    default_volume().is_some_and(|volume| volume.set_muted(muted).is_ok())
+}
+
 pub(super) fn read_volume_now() -> Option<(u32, bool)> {
     let _apartment = ComApartment::multithreaded().ok()?;
     default_volume().and_then(|volume| {

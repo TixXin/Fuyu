@@ -9,6 +9,7 @@ import { clipboardV1 } from "./services/clipboard.mjs";
 import { clipboardActionsV1 } from "./services/clipboardActions.mjs";
 import { commandsV1 } from "./services/commands.mjs";
 import { fileShelfV1 } from "./services/fileShelf.mjs";
+import { fuyuWeatherV1 } from "./services/fuyuWeather.mjs";
 import { lyricsV1 } from "./services/lyrics.mjs";
 import { marketV1 } from "./services/market.mjs";
 import { mediaV1 } from "./services/media.mjs";
@@ -18,6 +19,7 @@ import { pluginWindowsV1 } from "./services/pluginWindows.mjs";
 import { remindersV1 } from "./services/reminders.mjs";
 import { screenshotActionsV1 } from "./services/screenshotActions.mjs";
 import { searchV1 } from "./services/search.mjs";
+import { SYSTEM_CONTROL_SCOPES, SYSTEM_CONTROL_WRITE_METHODS, systemControlV1 } from "./services/systemControl.mjs";
 import { IDLE_AFTER_SECONDS, SYSTEM_CONTEXT_EVENTS, systemContextV1 } from "./services/systemContext.mjs";
 import { secretsV1 } from "./services/secrets.mjs";
 import { textActionsV1 } from "./services/textActions.mjs";
@@ -40,6 +42,7 @@ export {
   clipboardActionsV1,
   commandsV1,
   fileShelfV1,
+  fuyuWeatherV1,
   lyricsV1,
   marketV1,
   mediaV1,
@@ -50,6 +53,9 @@ export {
   screenshotActionsV1,
   searchV1,
   secretsV1,
+  systemControlV1,
+  SYSTEM_CONTROL_SCOPES,
+  SYSTEM_CONTROL_WRITE_METHODS,
   systemContextV1,
   IDLE_AFTER_SECONDS,
   SYSTEM_CONTEXT_EVENTS,
@@ -71,6 +77,7 @@ export const SERVICES = Object.freeze([
   clipboardActionsV1.name,
   commandsV1.name,
   fileShelfV1.name,
+  fuyuWeatherV1.name,
   lyricsV1.name,
   marketV1.name,
   mediaV1.name,
@@ -81,6 +88,7 @@ export const SERVICES = Object.freeze([
   screenshotActionsV1.name,
   searchV1.name,
   secretsV1.name,
+  systemControlV1.name,
   systemContextV1.name,
   textActionsV1.name,
   timersV1.name,

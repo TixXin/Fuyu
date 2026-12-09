@@ -1,32 +1,43 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { MoreHorizontal } from "lucide-react";
+import { Check, MoreHorizontal } from "lucide-react";
 import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import "./RowMenu.css";
+
+export type RowMenuSelection = "radio" | "checkbox";
+export type RowMenuItemRole = "menuitem" | "menuitemradio" | "menuitemcheckbox";
 
 export type RowMenuItem = {
   key: string;
   label: string;
   icon?: ReactNode;
+  role?: RowMenuItemRole;
+  selected?: boolean;
   danger?: boolean;
   disabled?: boolean;
   keepOpen?: boolean;
   confirming?: boolean;
+  dataMenuItem?: string;
   onSelect: () => void;
 };
 
 export type RowMenuGroup = {
   key: string;
   label?: string;
+  selection?: RowMenuSelection;
+  keepOpen?: boolean;
   items: readonly RowMenuItem[];
 };
 
 type RowMenuProps = {
   label: string;
   tooltip?: boolean;
+  selection?: RowMenuSelection;
+  keepOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   buttonClassName?: string;
   triggerRef?: RefObject<HTMLButtonElement | null>;
+  footer?: ReactNode;
   children?: ReactNode;
 } & (
   | { items: readonly RowMenuItem[]; groups?: undefined }
@@ -36,6 +47,7 @@ type RowMenuProps = {
 const MENU_WIDTH = 200;
 const EDGE = 8;
 const MENU_AREA = ".island__surface";
+const MENU_ITEM_SELECTOR = "[role='menuitem']:not(:disabled), [role='menuitemradio']:not(:disabled), [role='menuitemcheckbox']:not(:disabled)";
 
 function menuArea(anchor: HTMLElement) {
   const box = anchor.closest(MENU_AREA)?.getBoundingClientRect();
@@ -46,7 +58,26 @@ function menuArea(anchor: HTMLElement) {
   return { top, bottom: Math.max(top, bottom), left, right };
 }
 
-export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, buttonClassName, triggerRef, children }: RowMenuProps) {
+function resolveRole(item: RowMenuItem, selection?: RowMenuSelection): RowMenuItemRole {
+  if (item.role) return item.role;
+  if (selection === "radio") return "menuitemradio";
+  if (selection === "checkbox") return "menuitemcheckbox";
+  return "menuitem";
+}
+
+export function RowMenu({
+  label,
+  items,
+  groups,
+  tooltip = true,
+  selection,
+  keepOpen = false,
+  onOpenChange,
+  buttonClassName,
+  triggerRef,
+  footer,
+  children,
+}: RowMenuProps) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<{ left: number; top: number; maxHeight: number; ink: string; fill: string } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -86,11 +117,17 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
     });
   }, [open]);
 
+  const hasGroups = Boolean(visibleGroups);
+
   useEffect(() => {
     if (!open || !place || !focusOnOpenRef.current) return;
     focusOnOpenRef.current = false;
-    menuRef.current?.querySelector<HTMLButtonElement>("[role='menuitem']:not(:disabled)")?.focus({ preventScroll: true });
-  }, [open, place]);
+    const firstChecked = !hasGroups
+      ? menuRef.current?.querySelector<HTMLButtonElement>("[role='menuitemradio'][aria-checked='true']:not(:disabled)")
+      : null;
+    const target = firstChecked ?? menuRef.current?.querySelector<HTMLButtonElement>(MENU_ITEM_SELECTOR);
+    target?.focus({ preventScroll: true });
+  }, [open, place, hasGroups]);
 
   useEffect(() => {
     if (!open) return;
@@ -118,7 +155,7 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target as Node | null;
       if (!target || (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target))) return;
-      const enabled = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role='menuitem']:not(:disabled)") ?? [])];
+      const enabled = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>(MENU_ITEM_SELECTOR) ?? [])];
       if (enabled.length === 0) return;
       const at = enabled.indexOf(document.activeElement as HTMLButtonElement);
       const next =
@@ -153,27 +190,43 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const renderItem = (item: RowMenuItem) => (
-    <button
-      key={item.key}
-      className={`row-menu__item${item.danger ? " row-menu__item--danger" : ""}`}
-      type="button"
-      role="menuitem"
-      disabled={item.disabled}
-      data-confirm-control={item.confirming ? "true" : undefined}
-      onClick={(event) => {
-        item.onSelect();
-        if (!item.keepOpen) {
-          const shouldRestoreFocus = event.detail === 0 && menuRef.current?.contains(document.activeElement);
-          setMenuOpen(false);
-          if (shouldRestoreFocus) buttonRef.current?.focus({ preventScroll: true });
-        }
-      }}
-    >
-      {item.icon}
-      <span>{item.label}</span>
-    </button>
-  );
+  const renderItem = (item: RowMenuItem, groupSelection?: RowMenuSelection, groupKeepOpen?: boolean, showCheckSlot = false) => {
+    const role = resolveRole(item, groupSelection);
+    const selectable = role !== "menuitem";
+    const selected = Boolean(item.selected);
+    const stayOpen = item.keepOpen ?? groupKeepOpen ?? keepOpen;
+    return (
+      <button
+        key={item.key}
+        className={`row-menu__item${item.danger ? " row-menu__item--danger" : ""}${selected ? " row-menu__item--selected" : ""}`}
+        type="button"
+        role={role}
+        aria-checked={selectable ? selected : undefined}
+        disabled={item.disabled}
+        data-confirm-control={item.confirming ? "true" : undefined}
+        data-menu-item={item.dataMenuItem}
+        onClick={(event) => {
+          item.onSelect();
+          if (!stayOpen) {
+            const shouldRestoreFocus = event.detail === 0 && menuRef.current?.contains(document.activeElement);
+            setMenuOpen(false);
+            if (shouldRestoreFocus) buttonRef.current?.focus({ preventScroll: true });
+          }
+        }}
+      >
+        {showCheckSlot && (
+          <span className="row-menu__check" aria-hidden="true">
+            {selected && <Check size={13} strokeWidth={2.4} />}
+          </span>
+        )}
+        {item.icon}
+        <span>{item.label}</span>
+      </button>
+    );
+  };
+
+  const flatHasCheckSlot = Boolean(items?.some((item) => resolveRole(item, selection) !== "menuitem"));
+  const isViewPill = Boolean(buttonClassName?.includes("island-view-pill"));
 
   return (
     <>
@@ -184,6 +237,7 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
         }}
         className={children ? buttonClassName : `island-list-icon-button${open ? " island-list-icon-button--open" : ""}`}
         type="button"
+        data-window-drag={isViewPill ? "false" : undefined}
         aria-label={label}
         title={tooltip ? label : undefined}
         aria-haspopup="menu"
@@ -214,6 +268,8 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
           {visibleGroups
             ? visibleGroups.map((group, index) => {
                 const headingId = group.label ? `${menuId}-${group.key}` : undefined;
+                const groupSelection = group.selection ?? selection;
+                const hasCheckSlot = group.items.some((item) => resolveRole(item, groupSelection) !== "menuitem");
                 return (
                   <Fragment key={group.key}>
                     {index > 0 && <div className="row-menu__separator" role="separator" />}
@@ -223,12 +279,13 @@ export function RowMenu({ label, items, groups, tooltip = true, onOpenChange, bu
                           {group.label}
                         </div>
                       )}
-                      {group.items.map(renderItem)}
+                      {group.items.map((item) => renderItem(item, groupSelection, group.keepOpen, hasCheckSlot))}
                     </div>
                   </Fragment>
                 );
               })
-            : items?.map(renderItem)}
+            : items?.map((item) => renderItem(item, selection, undefined, flatHasCheckSlot))}
+          {footer}
         </div>,
         document.body,
       )}

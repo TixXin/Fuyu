@@ -47,6 +47,7 @@ export function createMarketService(options = {}) {
   const onConfigChanged = typeof options.onConfigChanged === "function" ? options.onConfigChanged : null;
   const forgetSecrets = typeof options.forgetSecrets === "function" ? options.forgetSecrets : null;
   const forgetApprovalGrant = typeof options.forgetApprovalGrant === "function" ? options.forgetApprovalGrant : null;
+  const forgetSystemGrant = typeof options.forgetSystemGrant === "function" ? options.forgetSystemGrant : null;
   const listeners = new Set();
 
   const notifyProgress = typeof options.onInstallProgress === "function" ? options.onInstallProgress : () => undefined;
@@ -323,6 +324,7 @@ export function createMarketService(options = {}) {
       }
       if (params.removeData === true && forgetSecrets) await Promise.resolve(forgetSecrets(params.id)).catch(() => undefined);
       if (forgetApprovalGrant) await Promise.resolve(forgetApprovalGrant(params.id)).catch(() => undefined);
+      if (forgetSystemGrant) await Promise.resolve(forgetSystemGrant(params.id)).catch(() => undefined);
       if (onConfigChanged) await onConfigChanged();
       notifyChanged();
       return { id: params.id, removed: true };
@@ -350,9 +352,10 @@ export function provideMarketService(ctx, options = {}) {
   };
   const forgetSecrets = typeof ctx?.rust?.call === "function" ? (id) => ctx.rust.call("pluginKernel.secretClear", { plugin: id }) : null;
   const forgetApprovalGrant = typeof ctx?.rust?.call === "function" ? (id) => ctx.rust.call("approvals.clearGrant", { pluginId: id }) : null;
+  const forgetSystemGrant = typeof ctx?.rust?.call === "function" ? (id) => ctx.rust.call("systemControl.clearGrant", { pluginId: id }) : null;
   const actions = typeof ctx?.services?.get === "function" ? ctx.services.get(actionsV1) : null;
   let provider = null;
-  const service = createMarketService({ dataDir: ctx.dataDir, onConfigChanged: reloadConfig, forgetSecrets, forgetApprovalGrant, actions, onInstallProgress: (payload) => provider?.emit("installProgress", payload), ...options });
+  const service = createMarketService({ dataDir: ctx.dataDir, onConfigChanged: reloadConfig, forgetSecrets, forgetApprovalGrant, forgetSystemGrant, actions, onInstallProgress: (payload) => provider?.emit("installProgress", payload), ...options });
   provider = ctx.services.provide(marketV1, {
     catalog: () => service.catalog(),
     details: (params) => service.details(params),

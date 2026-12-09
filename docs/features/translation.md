@@ -46,4 +46,4 @@
 | 宿主插件与引擎注册表 | `src/features/ai-services/host/index.mjs`、`src/utils/aiEngines.mjs`、`src/utils/aiErrors.mjs` |
 | 前端 AI 服务设置、窗口服务与共用存储 | `src/features/ai-services/`、`src/lib/ai-services/` |
 | 前端快捷翻译设置、面板、独立窗口与接线 | `src/features/translation/`、`src/windows/translation/TranslationWindow.tsx` |
-| 单元测试 | `src-tauri/src/translation/tests.rs`、`tests/unit/translation.test.mjs`、`tests/unit/translation-host.test.mjs`、`tests/unit/ai-services-host.test.mjs` |
+| 单元测试 | `src-tauri/src/translation/tests.rs`、`tests/unit/tools/translation.test.mjs`、`tests/unit/tools/translation-host.test.mjs`、`tests/unit/tools/ai-services-host.test.mjs` |

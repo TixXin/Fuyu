@@ -13,6 +13,7 @@ import { PluginSchemaForm } from "./PluginSchemaForm";
 import { PluginSettingsSections } from "./PluginSettingsSections";
 import { stateOf } from "./pluginServiceStatus";
 import { PluginApprovalGrantGroup } from "./PluginApprovalGrantGroup";
+import { PluginSystemGrantGroup } from "./PluginSystemGrantGroup";
 import { PluginWindowRulesGroup } from "./PluginWindowRulesGroup";
 
 const commandsClient = windowServices.get(commandsV1);
@@ -88,6 +89,7 @@ export function PluginOverviewExtras({ entry }: { entry: InstalledEntry }) {
     <>
       {details ? <PluginCapabilities caps={details} /> : null}
       <PluginApprovalGrantGroup plugin={entry.plugin} title={entry.title} />
+      <PluginSystemGrantGroup plugin={entry.plugin} title={entry.title} />
       <PluginWindowRulesGroup plugin={entry.plugin} />
     </>
   );

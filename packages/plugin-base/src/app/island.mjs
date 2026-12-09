@@ -7,7 +7,10 @@ export const ISLAND_REQUEST_EVENT = "island.request";
 export const ISLAND_WINDOW = "island";
 export const ISLAND_TIMEOUT_MS = 10_000;
 export const ISLAND_NOTICE_TIMEOUT_MS = 3_000;
-const ACTIONS = new Set(["open", "collapse"]);
+export const BUILTIN_ISLAND_PAGES = Object.freeze(["todo", "calendar", "timer", "agent", "music", "search"]);
+const BUILTIN_PAGE_SET = new Set(BUILTIN_ISLAND_PAGES);
+const BUILTIN_OPEN_COOLDOWN_MS = 1_000;
+const ACTIONS = new Set(["open", "openBuiltin", "collapse"]);
 
 const goodPage = (page) => page === undefined || page === null || (typeof page === "string" && page !== "");
 const goodName = (value) => typeof value === "string" && value !== "";
@@ -21,6 +24,7 @@ export class IslandControl {
     this.timeoutMs = timeoutMs;
     this.noticeTimeoutMs = noticeTimeoutMs;
     this.noticeActions = new Set();
+    this.builtinOpenAt = new Map();
   }
 
   install(ctx) {
@@ -28,9 +32,11 @@ export class IslandControl {
     const unaccess = installInjectableAccessor(ctx, "island", function () {
       const caller = this;
       const open = (page) => control.request("open", pluginId(caller), page).then(() => undefined);
-      if (!ownedByApp(caller)) return Object.freeze({ open });
+      const openBuiltin = (page) => control.request("openBuiltin", pluginId(caller), page).then(() => undefined);
+      if (!ownedByApp(caller)) return Object.freeze({ open, openBuiltin });
       return Object.freeze({
         open,
+        openBuiltin,
         notify: (notice) => control.notify(notice),
         onNoticeAction: (listener) => {
           const off = control.onNoticeAction(listener);
@@ -54,6 +60,18 @@ export class IslandControl {
   request(action, plugin, page) {
     if (!ACTIONS.has(action)) return Promise.reject(serviceError("bad-params", `the island cannot ${action}`));
     if (!goodName(plugin)) return Promise.reject(serviceError("bad-params", "the island needs the id of the calling plugin"));
+    if (action === "openBuiltin") {
+      if (typeof page !== "string" || !BUILTIN_PAGE_SET.has(page)) {
+        return Promise.reject(serviceError("bad-params", `target must be one of ${BUILTIN_ISLAND_PAGES.join(", ")}`));
+      }
+      const now = Date.now();
+      const prev = this.builtinOpenAt.get(plugin) ?? 0;
+      if (now - prev < BUILTIN_OPEN_COOLDOWN_MS) {
+        return Promise.reject(serviceError("rate-limited", "openBuiltin can be called at most once per second"));
+      }
+      this.builtinOpenAt.set(plugin, now);
+      return this.send({ action, plugin, page }, this.timeoutMs);
+    }
     if (!goodPage(page)) return Promise.reject(serviceError("bad-params", "page must be the id of one of this plugin's island pages"));
     return this.send(page ? { action, plugin, page } : { action, plugin }, this.timeoutMs);
   }
@@ -99,7 +117,9 @@ export class IslandControl {
   }
 
   windowCall(method, params, window, plugin) {
-    if (method === "island.open" || method === "island.collapse") return { value: this.request(method.slice("island.".length), plugin ?? params?.plugin, params?.page) };
+    if (method === "island.open" || method === "island.openBuiltin" || method === "island.collapse") {
+      return { value: this.request(method.slice("island.".length), plugin ?? params?.plugin, params?.page) };
+    }
     if (plugin) return undefined;
     if (method === "island.result") return { value: this.settle(params, window) };
     if (method === "island.noticeAction") return { value: this.noticeAction(params, window) };

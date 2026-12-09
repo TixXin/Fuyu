@@ -1,7 +1,11 @@
-import { Trash2 } from "lucide-react";
-import { RowMenu } from "../../components/list/RowMenu";
+import { SlidersHorizontal, Trash2 } from "lucide-react";
+import { RowMenu, type RowMenuGroup } from "../../components/list/RowMenu";
+import { ViewPillContent } from "../../components/list/ViewPill";
 import { useTranslation } from "../../i18n";
+import type { ClipboardHistorySettings, ClipboardSecretHandling } from "./api";
 import type { ClipboardView } from "./useClipboardHistoryList";
+
+const SECRET_MODES: readonly ClipboardSecretHandling[] = ["mask", "skip", "keep"];
 
 export function ClipboardPanelHeader({
   view,
@@ -10,6 +14,8 @@ export function ClipboardPanelHeader({
   itemCount,
   isConfirmingClear,
   extras = [],
+  settings,
+  onUpdateSettings,
   onViewChange,
   onTag,
   onClear,
@@ -20,6 +26,8 @@ export function ClipboardPanelHeader({
   itemCount: number;
   isConfirmingClear: boolean;
   extras?: { key: string; label: string; pressed: boolean; onSelect: () => void }[];
+  settings?: Pick<ClipboardHistorySettings, "secrets" | "pinFavorites">;
+  onUpdateSettings?: (patch: Partial<ClipboardHistorySettings>) => void;
   onViewChange: (view: ClipboardView) => void;
   onTag: (tag: string) => void;
   onClear: () => void;
@@ -29,6 +37,39 @@ export function ClipboardPanelHeader({
   const views: [ClipboardView, string][] = [["all", text.all], ["favorites", text.favorites], ["images", text.images], ["files", text.files]];
   const tagQuery = query.trim().toLowerCase();
   const inExtra = extras.some((extra) => extra.pressed);
+  const secrets = settings?.secrets ?? "mask";
+  const pinFavorites = settings?.pinFavorites !== false;
+  const viewMenu = text.viewMenu;
+  const viewGroups: RowMenuGroup[] = [
+    {
+      key: "secrets",
+      label: viewMenu.secretsGroup,
+      selection: "radio",
+      keepOpen: true,
+      items: SECRET_MODES.map((mode) => ({
+        key: `secrets:${mode}`,
+        label: viewMenu.secrets[mode],
+        selected: secrets === mode,
+        onSelect: () => onUpdateSettings?.({ secrets: mode }),
+      })),
+    },
+    {
+      key: "display",
+      label: viewMenu.displayGroup,
+      selection: "checkbox",
+      keepOpen: true,
+      items: [
+        {
+          key: "pin-favorites",
+          label: viewMenu.pinFavorites,
+          selected: pinFavorites,
+          onSelect: () => onUpdateSettings?.({ pinFavorites: !pinFavorites }),
+        },
+      ],
+    },
+  ];
+  const hasCustomView = secrets !== "mask" || !pinFavorites;
+  const viewSummary = `${viewMenu.label} · ${viewMenu.secretsShort[secrets]}`;
 
   return (
     <header className="island-list-bar">
@@ -50,6 +91,15 @@ export function ClipboardPanelHeader({
         ))}
       </div>
       {!inExtra && <span className="island-list-count">{itemCount}</span>}
+      {!inExtra && onUpdateSettings && (
+        <RowMenu label={viewSummary} groups={viewGroups} buttonClassName="island-view-pill clipboard-view-pill">
+          <ViewPillContent
+            icon={<SlidersHorizontal size={12} strokeWidth={2} aria-hidden="true" />}
+            label={viewMenu.short}
+            activeDot={hasCustomView}
+          />
+        </RowMenu>
+      )}
       {!inExtra && <RowMenu
         label={t.common.more}
         items={[

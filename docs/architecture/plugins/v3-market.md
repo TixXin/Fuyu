@@ -99,6 +99,8 @@
 | `publisher.github` | 是 | 发布者的 GitHub 账号 |
 | `publisher.official` | 是 | 只有官方作用域是 `true`，其余必须是 `false` |
 | `publisher.verified` | 否 | 和第 2 版一样：`{ "via": "github" }` 或 `{ "via": "domain", "domain" }` |
+| `plugins[].curation` | 否 | 维护者审批与推荐评级（E110，#1789）：`{ "tier": "official" \| "recommended" \| "verified" \| "community", "reviewedBy"?, "reviewedAt"?, "note"?: { "zh-CN", "en" } }`。`official` 档位仅允许官方插件使用；由 `TixXin/fuyu-plugins` 维护者经 PR 审批并随 `index.v3.json` 签名签发，插件作者无法自填或伪造 |
+| `plugins[].stats` | 否 | 只读统计展示字段（E110，#1789）：`{ "installs"?: number }`（非负整数）。客户端只读展示与同档位辅助排序，不向第三方发未授权客户端打点；后续由独立的下载跳转统计服务定期回写 |
 | `authorKeys` | 是 | 作者登记的公钥，可以带换密钥证明 `endorsedBy`（见下文）。第三方至少一把；官方插件可以是空数组 |
 | `versions` | 是 | 至少一个，版本号不重复，顺序不限（客户端按 semver 排） |
 | `version` | 是 | semver；带预发布标记的是预发布版 |
@@ -118,6 +120,17 @@
 | `docs` | 否 | 包顶层的说明和更新记录的 SHA-256：`{ "README.md": "…", "README.zh-CN.md": "…", "CHANGELOG.md": "…" }`。键是文件名（`README` 或 `CHANGELOG`，可带语言，`.md`，不分大小写不能重复），最多 16 个；值是文件原始字节的 SHA-256。详情页按它校验从源码仓库取到的文档，见下文「详情页的文档」（E77.6） |
 
 不认识的字段一律忽略，以后只加可选字段。
+
+### 维护者审批、推荐评级与安装统计（#1789）
+
+第 3 版插件市场坚持「纯静态签名索引」优先：
+
+- **审批与推荐入驻**：维护者在 `TixXin/fuyu-plugins` 中通过受保护 `main` + PR 审批（`CODEOWNERS`）为优质第三方插件（无论 `kind` 是岛插件、桌面组件还是混合型）签发 `curation` 字段，CI 重新签名 `index.v3.json` 后生效：
+  - `official`：仅限 `@fuyu/*` 官方插件；
+  - `recommended`：维护者重点推荐，直接进入「精选」范围并在「推荐」排序中排在官方插件之后、普通社区插件之前，卡片与详情页显示「维护者推荐」标识及可选中英文推荐说明；
+  - `verified`：已通过维护者人工代码核查并入驻「精选」，排序高于未标注的 `community` 插件；
+  - `community`：默认社区插件。
+- **安装统计边界**：客户端只读展示 `plugins[].stats.installs`（为 0 或缺省时不展示），不做无授权客户端打点。真实匿名安装计数由独立后端（Cloudflare Worker 下载跳转计数 + 定时汇总回写 `index.v3.json`）在后续单据中接入。
 
 ### 详情页的文档
 

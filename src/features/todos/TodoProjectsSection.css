@@ -42,6 +42,11 @@
   cursor: not-allowed;
 }
 
+.todo-projects__button--active {
+  color: var(--color-accent-primary);
+  border-color: var(--color-accent-primary);
+}
+
 .todo-projects__add {
   display: flex;
   align-items: center;

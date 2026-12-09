@@ -1,6 +1,6 @@
 # 「动作」格式（方案）
 
-> 日期：2026-11-30。状态：**方案已定（2026-11-30，文末六项都按推荐）**，任务 E84（#1340），子任务 E84.1–E84.8 对应第十四节的 8 步。对应 [路线图](../roadmap-plan.md) 阶段 4.1。
+> 日期：2026-11-30。状态：**已实现（方案 2026-11-30 定，文末六项都按推荐；E84 完成）**，任务 E84（#1340），子任务 E84.1–E84.8 对应第十四节的 8 步。对应 [路线图](../roadmap-plan.md) 阶段 4.1。
 >
 > 前提：路线图「等你定的事」第 5 项已定（2026-11-30），只做浮屿自己的动作格式，不兼容 uTools / Raycast 插件。
 >
@@ -301,7 +301,7 @@
 - Base64：至少 8 个字、能被 4 整除的 Base64 字符、带字母又带数字或 `+/=` 的解码，其余编码（`password`、`12345678` 这种会被编码）。
 - 时间戳：9–13 位整数（可带负号）按秒或毫秒换成本地时间，其余按日期换成秒；最后一步把「输入、两种结果」三行拼起来，用一个带两组括号的正则取 `$1$2`，只有对上的那一组有值。`accepts.match` 只收时间戳和 `YYYY-MM-DD`、`YYYY/M/D` 这类日期。
 
-样板的单元测试在 `tests/unit/actions-official-samples.test.mjs`：每个都过校验器，9 个按 `actions/fuyu/<名字>.fuyu-action.json` 过 `reviewActionText` 不是红档，VS Code 那个是红档（`run`）；纯文本的几个和查汇率（假的 Frankfurter 回复）用执行器跑真实输入。
+样板的单元测试在 `tests/unit/actions/actions-official-samples.test.mjs`：每个都过校验器，9 个按 `actions/fuyu/<名字>.fuyu-action.json` 过 `reviewActionText` 不是红档，VS Code 那个是红档（`run`）；纯文本的几个和查汇率（假的 Frankfurter 回复）用执行器跑真实输入。
 
 ## 十一、分享（和阶段 4.2 衔接）
 
@@ -463,7 +463,7 @@
 - **剪贴板、划词**：`surfaces` 里有 `clipboard` 或 `selection` 且要文字的动作，在宿主的 `clipboard.actions` 接缝注册 `action:<id>`（`group: "entry"`、`order: 500`），`match` 用 `accepts` 判断，打码的条目不给动作。剪贴板窗口原来只看得到窗口里注册的动作，现在经新服务 `clipboard.actions/v1`（剪贴板插件提供）在打开 `Ctrl+K` 面板时向宿主要列表、执行，第三方插件在宿主里注册的剪贴板动作也因此出现在面板里。在剪贴板运行要确认、填参数或密钥的动作时面板什么都不显示，确认框等 E84.3 接 `run` 事件。
 - **快捷键**：写了 `keybinding` 或 `surfaces` 里有 `hotkey` 的动作注册成命令：要文字的是 `text:<id>`，不要的是 `run:<id>`，标题「动作：<标题>」，快捷键走插件命令那套（冲突检查、改键、设置里的快捷键表）。Rust 收到 `actions` 插件 `text:` 开头命令的快捷键时先取选中文字，**不**把焦点给岛（要粘贴回原来的应用），再把文字作为 `args.text` 交给命令；取不到时用剪贴板历史里最近一条文字。
 - **统一搜索**（E84.8）：在 `search.sources` 注册来源 `actions`（`src/features/actions/host/searchSource.mjs`）。目录里每个 `surfaces` 含 `search`、能在本机用、没关掉的动作一条（标题、图标、`keywords`、`keyword` 来自动作文件）；要文字、写了 `accepts.match` 的动作，输入整段对得上时也作为结果出现。运行时 `surface: "search"`，输入是触发词后面的文字或整段输入；要文字的动作先按 `accepts` 核对，没有文字或对不上时在搜索页底部说明、不跑。回「还要问」的三种结果时搜索页不收起，交给岛上的动作页（第十九节）；跑超过 8 秒时先收起，动作接着跑。细节见 [search.md](search.md) 第十一节。
-- 划词动作条里的动作就是上面「剪贴板、划词」那一项：它和剪贴板共用 `clipboard.actions`，只看 `surfaces` 含 `selection` 的；E84.8 补了测试（`tests/unit/actions-surfaces.test.mjs`）。岛上的 `island` 入口见第十九节（E84.3）。
+- 划词动作条里的动作就是上面「剪贴板、划词」那一项：它和剪贴板共用 `clipboard.actions`，只看 `surfaces` 含 `selection` 的；E84.8 补了测试（`tests/unit/actions/actions-surfaces.test.mjs`）。岛上的 `island` 入口见第十九节（E84.3）。
 
 ### 密钥
 

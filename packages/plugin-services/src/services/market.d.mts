@@ -53,9 +53,35 @@ export type MarketRevocation = {
   reasons: MarketLocalizedText[];
 };
 
+export type MarketPluginKind = "island" | "desktop-widget" | "hybrid";
+
+export type MarketCurationTier = "official" | "recommended" | "verified" | "community";
+
+export type MarketPluginCuration = {
+  tier: MarketCurationTier;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  note?: MarketLocalizedText;
+};
+
+export type MarketPluginStats = {
+  installs?: number;
+};
+
+export type MarketDesktopWidgetsMeta = {
+  defaultSize?: "s" | "m" | "l" | "w" | "xl";
+  resizable?: boolean;
+  supportsFrameless?: boolean;
+};
+
 export type MarketCatalogPlugin = {
   name: string;
   official: boolean;
+  kind?: MarketPluginKind;
+  slots?: string[];
+  desktopWidgets?: MarketDesktopWidgetsMeta | null;
+  curation?: MarketPluginCuration | null;
+  stats?: MarketPluginStats | null;
   publisher: { github: string; official: boolean };
   displayName: MarketLocalizedText;
   description: MarketLocalizedText;

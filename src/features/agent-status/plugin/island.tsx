@@ -2,7 +2,6 @@ import { lazy, type ComponentProps, type ReactNode } from "react";
 import type { Translations } from "../../../i18n";
 import { useTranslation } from "../../../i18n";
 import { defineSlot, type IslandAlertMeta, type IslandCollapsedMeta, type IslandHeaderMeta, type IslandPageMeta } from "../../plugin-kernel/slots";
-import { AgentArrangeButton } from "../AgentArrangeButton";
 import { AgentKeepAwakeButton } from "../keep-awake/AgentKeepAwakeButton";
 import { QuotaAlertPopup } from "../QuotaAlertPopup";
 import { QUOTA_ALERT_ICONS } from "../quotaAlertIcons";
@@ -34,6 +33,7 @@ type AgentsPageProps = {
     agentShowActivity: Panel["showActivity"];
     agentShowUsage: Panel["showUsage"];
     agentExpandChildren: Panel["expandChildren"];
+    agentHideFinished?: Panel["hideFinished"];
     agentNoticeStack: Panel["stackMode"];
     agentNoticeNotch: Panel["notch"];
   } & AgentNoticeSettings & Pick<AgentSettingValues, "agentUsageHidden" | "agentUsageTightest" | "agentUsageReset" | "agentUsageStyle" | "agentUsageLayout" | "agentEmptyStyle" | "agentSessionHours" | "agentHiddenProviders"> & { agentLightStyle: AgentLightStyle };
@@ -48,7 +48,7 @@ function AgentsPage({ settings, onOpenSettings }: AgentsPageProps) {
   const sessions = agentShell.use().sessions;
   if (!agents) return null;
   const usageView = { hidden: settings.agentUsageHidden, tightest: settings.agentUsageTightest, reset: settings.agentUsageReset, style: settings.agentUsageStyle, layout: settings.agentUsageLayout, agentsOff: settings.agentHiddenProviders, onChange };
-  const empty = (
+  const empty = (headerAction?: ReactNode) => (
     <AgentEmptyState
       style={settings.agentEmptyStyle}
       sessions={sessions}
@@ -56,11 +56,12 @@ function AgentsPage({ settings, onOpenSettings }: AgentsPageProps) {
       showUsage={settings.agentShowUsage === true}
       usages={agents.usages}
       usageView={usageView}
+      headerAction={headerAction}
       onSettingsChange={onChange}
       onOpenConnect={() => onOpenSettings("agentConnect")}
     />
   );
-  return <SessionLightStyleContext.Provider value={settings.agentLightStyle}><AgentSessionsPanel usageView={usageView} empty={empty} sessions={agents.sessions} view={settings.agentSessionView} sort={settings.agentSessionSort} group={settings.agentSessionGroup} archiveMotion={settings.agentArchiveMotion} cardEffects={settings.agentCardEffects} hostDisplay={settings.agentHostDisplay} showElapsed={settings.agentShowElapsed} showModel={settings.agentShowModel} showActivity={settings.agentShowActivity} expandChildren={settings.agentExpandChildren} unseen={agents.unseen} removal={agents.removal} reveal={agents.alerted} stack={agents.alertedStack} stackMode={settings.agentNoticeStack} notch={settings.agentNoticeNotch} onOpenAgentPage={agents.alerted?.openAgentPage} showUsage={settings.agentShowUsage} usages={agents.usages} approvals={agents.approvals} notice={noticeOptionsOf(settings)} /></SessionLightStyleContext.Provider>;
+  return <SessionLightStyleContext.Provider value={settings.agentLightStyle}><AgentSessionsPanel usageView={usageView} empty={empty} sessions={agents.sessions} view={settings.agentSessionView} sort={settings.agentSessionSort} group={settings.agentSessionGroup} archiveMotion={settings.agentArchiveMotion} cardEffects={settings.agentCardEffects} hostDisplay={settings.agentHostDisplay} showElapsed={settings.agentShowElapsed} showModel={settings.agentShowModel} showActivity={settings.agentShowActivity} expandChildren={settings.agentExpandChildren} hideFinished={settings.agentHideFinished} onArrangeChange={onChange} unseen={agents.unseen} removal={agents.removal} reveal={agents.alerted} stack={agents.alertedStack} recentNotices={agents.recentNotices} onRecallRecent={agents.recallRecent} onDismissRecent={agents.dismissRecent} onClearRecent={agents.clearRecent} stackMode={settings.agentNoticeStack} notch={settings.agentNoticeNotch} onOpenAgentPage={agents.alerted?.openAgentPage} showUsage={settings.agentShowUsage} usages={agents.usages} approvals={agents.approvals} notice={noticeOptionsOf(settings)} /></SessionLightStyleContext.Provider>;
 }
 
 pageSlot.add({ ...islandPage, component: AgentsPage }, OWNER);
@@ -140,10 +141,4 @@ function KeepAwakeButton() {
   return keepAwake && <AgentKeepAwakeButton {...keepAwake} />;
 }
 
-function ArrangeButton() {
-  const arrange = agentArrange.use();
-  return arrange && <AgentArrangeButton view={arrange.view} sort={arrange.sort} group={arrange.group} onChange={arrange.onChange} />;
-}
-
 headerSlot.add({ id: "agent-keep-awake", order: -10, enabled: ({ page }) => page === "agents", component: KeepAwakeButton }, OWNER);
-headerSlot.add({ id: "agent-arrange", order: 997, enabled: ({ page }) => page === "agents", component: ArrangeButton }, OWNER);

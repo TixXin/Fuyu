@@ -15,7 +15,7 @@
 - 焦点：预览从不拿焦点。Windows 用 `SW_SHOWNOACTIVATE`（窗口带 `WS_EX_NOACTIVATE`）；Mac 是不能成为 key 的 `PreviewPanel`（`macos/island_panel.rs`，G1.18）。键盘一直在剪贴板窗口，剪贴板窗口失焦就关（`hide_clipboard_popup(blurred)`，固定时例外）。
 - 内容：`ClipboardPreviewWindow.tsx` → `ClipboardPopupPreview.tsx`（和宽版右栏共用）；图片是 `ClipboardPreviewImage.tsx`，先缩略图再原图。
 - 编辑：已有 `ClipboardEditor.tsx`（Ctrl+E，在剪贴板窗口里），Ctrl+Enter 只粘贴这次，Ctrl+S 另存新记录（`add_clipboard_history_text`）。没有改原记录的命令。
-- 回归页：`tests/regression/clipboard-preview.tsx`，另有 `clipboard-popup*` 几页。
+- 回归页：`tests/regression/clipboard/clipboard-preview.tsx`，另有 `clipboard-popup*` 几页。
 
 ## 已定方案（用户 2026-11-15）
 
@@ -42,7 +42,7 @@ P2、P3 并行，同时最多 2 个要编译的会话。
 
 ### P1 预览窗口：留住、图钉、尺寸档位和拖边、工具栏
 
-- `--scope`：`src-tauri/src/clipboard_history/preview_window.rs`、新建 `src-tauri/src/clipboard_history/preview_size.rs`（档位、拖边、摆放，纯函数可单测）、`src-tauri/src/clipboard_history/mod.rs`（只注册命令、设置里加尺寸字段）、`src-tauri/src/macos/island_panel.rs`（只动预览面板的 level）、`src/features/clipboard/useSpacePeek.ts`、`src/features/clipboard/popupKeys.ts`、`src/features/clipboard/ClipboardPopup.tsx`、`src/windows/clipboard/ClipboardWindow.tsx`、`src/windows/clipboard/ClipboardPreviewWindow.tsx`、`src/windows/clipboard/ClipboardPreviewWindow.css`、`src/features/clipboard/api.ts`、新建 `src/i18n/sections/clipboardPreview.ts`（及注册它的 locale / types 文件）、`tests/regression/clipboard-preview.*`、`tests/regression/snapshots/clipboard-preview.html`、`docs/design/clipboard.md`「空格预览」一条
+- `--scope`：`src-tauri/src/clipboard_history/preview_window.rs`、新建 `src-tauri/src/clipboard_history/preview_size.rs`（档位、拖边、摆放，纯函数可单测）、`src-tauri/src/clipboard_history/mod.rs`（只注册命令、设置里加尺寸字段）、`src-tauri/src/macos/island_panel.rs`（只动预览面板的 level）、`src/features/clipboard/useSpacePeek.ts`、`src/features/clipboard/popupKeys.ts`、`src/features/clipboard/ClipboardPopup.tsx`、`src/windows/clipboard/ClipboardWindow.tsx`、`src/windows/clipboard/ClipboardPreviewWindow.tsx`、`src/windows/clipboard/ClipboardPreviewWindow.css`、`src/features/clipboard/api.ts`、新建 `src/i18n/sections/clipboardPreview.ts`（及注册它的 locale / types 文件）、`tests/regression/clipboard-preview.*`、`tests/regression/snapshots/clipboard/clipboard-preview.html`、`docs/design/clipboard.md`「空格预览」一条
 - 做什么：预览窗口把鼠标进出发给剪贴板窗口，按住期间进过预览就留住；顶栏放图钉、尺寸三按钮和 ×；Rust 加尺寸档位（`set_clipboard_preview_size` 一类命令，多显示器跟剪贴板窗口那块屏）；拖边改大小（自己画拖拽区，不让系统激活窗口）、双击顶栏切全屏 / 上次大小；档位和自定义大小存进剪贴板设置；剪贴板窗口始终压在预览上；F 循环档位；加一个「预览命令」事件（剪贴板窗口 → 预览：缩放、编辑等），P2、P3 只往里加处理。
 - 做完：新命令有前端封装和权限；摆放函数的单测覆盖三档、自定义大小、左右翻转和超出工作区；回归页覆盖留住、图钉和三档按钮；`docs/design/clipboard.md`、`platforms.md` 剪贴板一行、`contracts.md`（新命令、事件、设置字段）、`data-storage.md` 更新；新加的窗口配置和 `clipboard_history` 入口的改动写进任务文件的备注，给 E36.3.34 迁移用。
 - 验证：`pnpm check`、`pnpm build`、`pnpm heavy -- cargo test --manifest-path src-tauri/Cargo.toml`、`pnpm build:exe`、`pnpm test:regression clipboard`。

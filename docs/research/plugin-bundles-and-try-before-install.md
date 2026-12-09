@@ -1,6 +1,6 @@
 # 插件套装和先试再装
 
-> 日期：2026-11-19。问题：(1) 一键装几个相关插件的「套装」放在哪、谁能定义、出错怎么办；(2) 市场详情里不装就能试用插件，没装的代码怎么安全地跑。范围：读本仓库的代码和文档（路径见「现状」）；联网查 Raycast、VS Code、Obsidian、uTools、Figma、WordPress.org、Shopify、Firefox 的官方文档，以及 Tauri / wry 的文档、安全通告和 issue。相关任务：[E77.8](../tasks/E/E77.8.md)（issue [#1038](https://github.com/TixXin/fuyu/issues/1038)）。
+> 日期：2026-11-19。问题：(1) 一键装几个相关插件的「套装」放在哪、谁能定义、出错怎么办；(2) 市场详情里不装就能试用插件，没装的代码怎么安全地跑。范围：读本仓库的代码和文档（路径见「现状」）；联网查 Raycast、VS Code、Obsidian、uTools、Figma、WordPress.org、Shopify、Firefox 的官方文档，以及 Tauri / wry 的文档、安全通告和 issue。相关任务：[E77.8](../tasks/0-archive/E/E77.8.md)（issue [#1038](https://github.com/TixXin/fuyu/issues/1038)）。
 >
 > **2026-11-19 用户定：12 个问题都按文末的建议来。** 先做套装；试用等 E77.6 的示例数据和真机验证。
 >
@@ -131,8 +131,8 @@
 
 1. **格式和纯函数**：`packages/plugin-market/src/index-format.mjs`（校验可选的 `bundles`）、新文件 `bundles.mjs`（给定索引、平台、撤销、已装，算出每个成员的状态）、`index.d.mts`、`packages/plugin-market/test/`；文档 `v3-market.md`、`contracts.md`。
 2. **市场 CI**（另一个仓库 `TixXin/fuyu-plugins`）：`bundles/*.json`、`scripts/v3/` 里拼索引和 PR 检查。
-3. **宿主服务**：`packages/plugin-services/src/services/market.mjs`（快照加 `bundles`，新方法 `installBundle`）、`src/features/updater/host/market.mjs`、`marketInstall.mjs`、`marketListing.mjs`；模拟数据 `tests/regression/pluginPageMocks.ts`。
-4. **界面**：`PluginMarketBrowse.tsx`、新的套装卡片和对话框、`PluginMarket.css`、`marketSearch.ts`、文案 `src/i18n/sections/settings/pluginMarket.ts`；回归页 `tests/regression/plugin-market.tsx` 加断言。
+3. **宿主服务**：`packages/plugin-services/src/services/market.mjs`（快照加 `bundles`，新方法 `installBundle`）、`src/features/updater/host/market.mjs`、`marketInstall.mjs`、`marketListing.mjs`；模拟数据 `tests/regression/plugin/pluginPageMocks.ts`。
+4. **界面**：`PluginMarketBrowse.tsx`、新的套装卡片和对话框、`PluginMarket.css`、`marketSearch.ts`、文案 `src/i18n/sections/settings/pluginMarket.ts`；回归页 `tests/regression/plugin/plugin-market.tsx` 加断言。
 5. **新手引导的一幕**：`src/windows/onboarding/`。
 
 ## 二、先试再装

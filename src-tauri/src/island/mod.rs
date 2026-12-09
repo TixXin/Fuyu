@@ -406,14 +406,17 @@ fn drag_island(window: WebviewWindow, current_state: IslandWindowState) -> Resul
         let mut hints = drag_hint::DragHints::new();
         let mut grid = drag_grid::DragGrid::start(&window, read_window_state());
         let mut on_taskbar = taskbar::TaskbarDrop::start(&window, read_window_state());
+        let previous_edge = current_state.attached_edge;
         while left_button_down() {
             let over_taskbar = on_taskbar.active();
             follow.poll(&window, |next| if over_taskbar { next } else { grid.align(next) });
-            hints.poll(&window);
             if on_taskbar.poll(&window) {
                 grid.forget();
             }
-            if !on_taskbar.active() {
+            if on_taskbar.active() {
+                hints.finish(&window);
+            } else {
+                hints.poll(&window);
                 grid.poll(&window);
             }
             thread::sleep(Duration::from_millis(8));
@@ -449,7 +452,9 @@ fn drag_island(window: WebviewWindow, current_state: IslandWindowState) -> Resul
                 let _ = window.emit(ISLAND_POSITION_CHANGED_EVENT, nominal_position(&window, position));
             }
             let settled = read_window_state();
-            if dropped.is_some() || notch::stale_after_drop(settled) {
+            let attached_bottom = settled.attached_edge == Some(state::Edge::Bottom);
+            let edge_changed = settled.attached_edge != previous_edge;
+            if dropped.is_some() || attached_bottom || edge_changed || notch::stale_after_drop(settled) {
                 if let Err(error) = apply_stage_geometry(&window, settled, dropped.is_some()) {
                     eprintln!("Failed to settle the island after a drag: {error}");
                 }
@@ -606,6 +611,11 @@ pub fn get_island_top_tuck_clipped() -> bool {
 }
 
 #[tauri::command]
+pub fn get_island_bottom_tuck_clipped() -> bool {
+    bottom_edge::is_tuck_clipped()
+}
+
+#[tauri::command]
 pub async fn get_island_top_inset(app: AppHandle) -> bool {
     top_edge::any_monitor_has_top_inset(&app)
 }
@@ -683,6 +693,7 @@ macro_rules! tauri_commands {
             crate::island::reset_island_position,
             crate::island::get_island_top_attachment,
             crate::island::get_island_top_tuck_clipped,
+            crate::island::get_island_bottom_tuck_clipped,
             crate::island::get_island_top_inset,
             crate::island::get_island_edge,
             crate::island::get_island_taskbar,

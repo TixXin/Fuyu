@@ -39,6 +39,6 @@
 
 ## 验证
 
-`tests/regression/music-lyrics.html`（检查在 `lyrics-handoff-checks.tsx`）：句中被消息打断、1.2 秒后恢复，逐字高亮的延迟和真实时间相差不到 250ms；恢复时歌词行不叠加换句动画；换句走上移淡入；会议提醒先显示、8 秒后回到歌词且加入按钮还在；Agent 等你 4 秒后让回，到提醒时间再插一次；空白行、最后一句之后按「前奏时显示」。单元测试：`agent-interjection.test.mjs`、`meeting-beats.test.mjs`。
+`tests/regression/music/music-lyrics.html`（检查在 `lyrics-handoff-checks.tsx`）：句中被消息打断、1.2 秒后恢复，逐字高亮的延迟和真实时间相差不到 250ms；恢复时歌词行不叠加换句动画；换句走上移淡入；会议提醒先显示、8 秒后回到歌词且加入按钮还在；Agent 等你 4 秒后让回，到提醒时间再插一次；空白行、最后一句之后按「前奏时显示」。单元测试：`agent-interjection.test.mjs`、`meeting-beats.test.mjs`。
 
 Windows 上真实 QQ / 微信消息打断歌词的实测记在共享笔记 `lyrics-handoff-manual-tests.md`，由主 agent 汇总。
