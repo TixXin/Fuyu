@@ -23,6 +23,7 @@ import {
   type PomodoroSnapshot,
 } from "./model.ts";
 import { bindLocale } from "./locale.ts";
+import { registerPomodoroService } from "./pomodoroService.ts";
 import { readStored, writeStored } from "./storage.ts";
 import { COMMAND_TITLES, NOTICE_ACTIONS, text } from "./text.ts";
 
@@ -99,11 +100,14 @@ export function apply(ctx: Context) {
     }
   }
 
+  const pomodoroService = registerPomodoroService(ctx, () => snapshot());
+
   function publish(at = Date.now()): PomodoroSnapshot {
     syncTicker(at);
     away.setWatching(stored.pauseWhenAway && stored.phase === "focus" && stored.activeTimerId !== null);
     const next = snapshot(at);
     ctx.clients.publish(TOPICS.snapshot, next);
+    pomodoroService.notifyChanged(next);
     return next;
   }
 

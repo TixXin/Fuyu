@@ -111,7 +111,11 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `clipboard/v1` | `clipboardV1` | recent copied text, copy text, paste into the front window |
 | `commands/v1` | `commandsV1` | plugin commands and their global shortcuts |
 | `file-shelf/v1` | `fileShelfV1` | the file shelf: list, add local files |
+| `fuyu.countdown/v1` | `fuyuCountdownV1` | read-only countdowns, anniversaries and day deltas from `@fuyu/countdown` (inject as optional) |
+| `fuyu.pomodoro/v1` | `fuyuPomodoroV1` | read-only focus phase, timer status and today's rounds from `@fuyu/pomodoro` (inject as optional) |
+| `fuyu.stock/v1` | `fuyuStockV1` | read-only watchlist and live/cached quotes from `@fuyu/stock` (inject as optional) |
 | `fuyu.weather/v1` | `fuyuWeatherV1` | read-only live weather, forecast and configured city from `@fuyu/weather` (inject as optional) |
+| `fuyu.world-clock/v1` | `fuyuWorldClockV1` | read-only world clock cities and focused city from `@fuyu/world-clock` (inject as optional) |
 | `lyrics/v1` | `lyricsV1` | synced lyrics for the current track |
 | `market/v1` | `marketV1` | the plugin market (used by Fuyu's own settings) |
 | `media/v1` | `mediaV1` | what is playing, play / pause / next / previous / seek |

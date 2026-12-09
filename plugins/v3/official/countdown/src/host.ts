@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
 import { bindLocale, currentLocale } from "./locale.ts";
+import { registerCountdownService } from "./countdownService.ts";
 import {
   MAX_ITEMS,
   METHODS,
@@ -78,11 +79,14 @@ export function apply(ctx: Context) {
     } catch {}
   }
 
+  const countdownService = registerCountdownService(ctx, snapshot);
+
   function commit(): CountdownSnapshot {
     save();
     reportSetup();
     const next = snapshot();
     ctx.clients.publish(TOPICS.snapshot, next);
+    countdownService.notifyChanged(next);
     return next;
   }
 

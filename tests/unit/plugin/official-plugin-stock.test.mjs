@@ -250,7 +250,8 @@ test("sample stocks localize names and market kinds for zh-CN and en", () => {
 
 test("the stock plugin passes the official market check with no warnings and declares island.widget/v1", async () => {
   const built = await build(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "widget-built") });
-  assert.equal(built.manifest.version, "1.5.1");
+  assert.equal(built.manifest.version, "1.6.0");
+  assert.ok(built.manifest.fuyu.provides.includes("fuyu.stock/v1"));
   assert.ok(built.manifest.fuyu.slots.includes("island.widget/v1"));
   const result = await check(PLUGIN_DIR, { official: true, market: true, allowExperimental: false });
   assert.deepEqual(result.errors, []);

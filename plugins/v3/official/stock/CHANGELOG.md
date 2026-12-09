@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.6.0
+
+- 对外开放只读自选股数据服务 `fuyu.stock/v1`（`watchlist`、`quotes` 与 `changed` 事件）：其他插件、桌面组件和手机端可通过 `inject.optional: ["fuyu.stock/v1"]` 直接复用你在岛上配置好的自选列表、涨跌配色与最新行情，避免重复配置和重复请求行情接口。
+
+- Exposed read-only stock watchlist data service `fuyu.stock/v1` (`watchlist`, `quotes`, and `changed` event) so third-party plugins, desktop widgets, and mobile companions can reuse your configured watchlist, color scheme, and latest quotes via `inject.optional: ["fuyu.stock/v1"]` without duplicating setup or API requests.
+
 ## 1.5.1
 
 - 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。
