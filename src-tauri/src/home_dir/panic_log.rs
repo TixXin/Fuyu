@@ -73,16 +73,20 @@ pub(crate) fn append_capped(path: &Path, line: &str) {
 }
 
 pub(crate) fn latest_crash_log(home: &Path) -> Option<PathBuf> {
+    let frontend_log_path = home.join(super::frontend_log::FILE_NAME);
     let candidates = [
         home.join(FILE_NAME),
         home.join(crate::webview_recovery::FILE_NAME),
-        home.join(super::frontend_log::FILE_NAME),
+        frontend_log_path.clone(),
         home.join(crate::plugin_kernel::host_log::FILE_NAME),
     ];
     let mut chosen: Option<(PathBuf, Option<SystemTime>)> = None;
     for candidate in candidates {
         let Ok(metadata) = fs::metadata(&candidate) else { continue };
         if !metadata.is_file() || metadata.len() == 0 {
+            continue;
+        }
+        if candidate == frontend_log_path && !super::frontend_log::has_real_errors(&candidate) {
             continue;
         }
         let modified = metadata.modified().ok();
@@ -320,6 +324,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("fuyu-crash-locate-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
+        assert_eq!(latest_crash_log(&dir), None);
+        let frontend = dir.join(crate::home_dir::frontend_log::FILE_NAME);
+        fs::write(&frontend, "2026-12-09 04:45:21-08:00 v0.3.17-beta.2 window=main kind=island-frames msg=close stack=-\n").unwrap();
         assert_eq!(latest_crash_log(&dir), None);
         let files = [
             (dir.join(crate::webview_recovery::FILE_NAME), 100),

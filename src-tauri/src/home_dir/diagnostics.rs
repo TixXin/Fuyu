@@ -72,6 +72,9 @@ pub(crate) fn latest_crash_meta(home: &Path) -> (Option<String>, Option<u64>) {
         if !metadata.is_file() || metadata.len() == 0 {
             continue;
         }
+        if name == frontend_log::FILE_NAME && !frontend_log::has_real_errors(&path) {
+            continue;
+        }
         let modified_ms = metadata
             .modified()
             .ok()
@@ -199,11 +202,14 @@ pub(crate) fn sanitize_diagnostic_line(line: &str, user_home: Option<&str>) -> S
     redact_user_paths(&without_secrets, user_home)
 }
 
-fn read_tail_lines(path: &Path, count: usize, user_home: Option<&str>) -> Vec<String> {
+fn read_tail_lines(path: &Path, count: usize, user_home: Option<&str>, skip_non_errors: bool) -> Vec<String> {
     let Ok(text) = fs::read_to_string(path) else {
         return Vec::new();
     };
-    let mut non_empty: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
+    let mut non_empty: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty() && (!skip_non_errors || !frontend_log::is_non_error_line(line)))
+        .collect();
     if non_empty.len() > count {
         non_empty = non_empty.split_off(non_empty.len() - count);
     }
@@ -267,7 +273,7 @@ pub(crate) fn build_diagnostic_summary(home: &Path, meta: &DiagnosticMeta) -> Di
 
     md.push_str("\n## Recent Logs (last 5 lines each)\n");
     for &name in LOG_FILES {
-        let lines = read_tail_lines(&home.join(name), LINES_PER_LOG, meta.user_home.as_deref());
+        let lines = read_tail_lines(&home.join(name), LINES_PER_LOG, meta.user_home.as_deref(), name == frontend_log::FILE_NAME);
         if lines.is_empty() {
             continue;
         }
@@ -407,6 +413,33 @@ mod tests {
         let summary = build_diagnostic_summary(&root, &sample_meta(None));
         assert!(summary.markdown.len() <= MAX_SUMMARY_BYTES);
         assert!(summary.markdown.ends_with("... (truncated)"));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ignores_dev_island_frames_lines_in_frontend_errors_log() {
+        let root = std::env::temp_dir().join(format!("fuyu-diag-frames-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let probe_line = "2026-12-09 04:45:21-08:00 v0.3.17-beta.2 window=main kind=island-frames msg=close shell=555/147..42 stack=-\n";
+        fs::write(root.join("frontend-errors.log"), probe_line).unwrap();
+
+        let probe_only = build_diagnostic_summary(&root, &sample_meta(None));
+        assert_eq!(probe_only.latest_crash_at_ms, None);
+        assert_eq!(probe_only.latest_log_file, None);
+        assert!(!probe_only.log_files.contains(&"frontend-errors.log".to_string()));
+        assert!(!probe_only.markdown.contains("kind=island-frames"));
+
+        let real_line = "2026-12-09 04:45:22-08:00 v0.3.17-beta.2 window=main kind=render msg=TypeError: boom stack=at App\n";
+        fs::write(root.join("frontend-errors.log"), format!("{probe_line}{real_line}{probe_line}")).unwrap();
+
+        let mixed = build_diagnostic_summary(&root, &sample_meta(None));
+        assert!(mixed.latest_crash_at_ms.is_some());
+        assert_eq!(mixed.latest_log_file.as_deref(), Some("frontend-errors.log"));
+        assert!(mixed.log_files.contains(&"frontend-errors.log".to_string()));
+        assert!(mixed.markdown.contains("TypeError: boom"));
+        assert!(!mixed.markdown.contains("kind=island-frames"));
 
         let _ = fs::remove_dir_all(&root);
     }

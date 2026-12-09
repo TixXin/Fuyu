@@ -1,8 +1,11 @@
+use std::{fs, path::Path};
 use tauri::{Manager, WebviewWindow};
 
 use super::panic_log::{append_capped, now_text, sanitize_single_line};
 
 pub(crate) const FILE_NAME: &str = "frontend-errors.log";
+pub(crate) const ISLAND_FRAMES_KIND: &str = "island-frames";
+pub(crate) const ISLAND_FRAMES_FILE_NAME: &str = "island-frames.log";
 const MAX_LABEL_CHARS: usize = 64;
 const MAX_KIND_CHARS: usize = 24;
 const MAX_MESSAGE_CHARS: usize = 300;
@@ -14,8 +17,29 @@ pub async fn report_frontend_error(window: WebviewWindow, kind: String, message:
     let Ok(home) = super::fuyu_home(window.app_handle().path()) else {
         return;
     };
+    let file_name = target_file(&kind);
     let line = format_line(&now_text(), env!("CARGO_PKG_VERSION"), window.label(), &kind, &message, stack.as_deref());
-    append_capped(&home.join(FILE_NAME), &line);
+    append_capped(&home.join(file_name), &line);
+}
+
+pub(crate) fn target_file(kind: &str) -> &'static str {
+    if kind_label(kind) == ISLAND_FRAMES_KIND {
+        ISLAND_FRAMES_FILE_NAME
+    } else {
+        FILE_NAME
+    }
+}
+
+pub(crate) fn is_non_error_line(line: &str) -> bool {
+    let head = line.split(" msg=").next().unwrap_or(line);
+    head.ends_with(" kind=island-frames")
+}
+
+pub(crate) fn has_real_errors(path: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(path) else {
+        return false;
+    };
+    text.lines().any(|line| !line.trim().is_empty() && !is_non_error_line(line))
 }
 
 fn kind_label(raw: &str) -> String {
@@ -97,5 +121,18 @@ mod tests {
         assert!(fitted.len() > 900);
         assert!(fitted.ends_with("...\n"));
         assert_eq!(fitted.matches('\n').count(), 1);
+    }
+
+    #[test]
+    fn routes_island_frames_to_separate_log_and_flags_legacy_lines() {
+        assert_eq!(target_file("island-frames"), ISLAND_FRAMES_FILE_NAME);
+        assert_eq!(target_file("render"), FILE_NAME);
+        assert_eq!(target_file("error"), FILE_NAME);
+        assert!(is_non_error_line(
+            "2026-12-09 04:45:21-08:00 v0.3.17-beta.2 window=main kind=island-frames msg=close stack=-"
+        ));
+        assert!(!is_non_error_line(
+            "2026-12-09 04:45:21-08:00 v0.3.17-beta.2 window=main kind=error msg=kind=island-frames stack=-"
+        ));
     }
 }
