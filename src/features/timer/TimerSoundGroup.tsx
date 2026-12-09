@@ -23,7 +23,7 @@ export function TimerSoundGroup() {
     <SettingsGroup title={text.title} footer={<SettingsFootnote text={layoutText.hint} />}>
       <SettingsRow
         title={<SettingsIconTitle icon={<Timer size={15} strokeWidth={1.9} />}>{text.sound}</SettingsIconTitle>}
-        description={text.soundHint}
+        hint={text.soundHint}
         labelFor={switchId}
         control={
           <>

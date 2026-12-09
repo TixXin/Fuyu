@@ -255,7 +255,7 @@ export function NetworkProxySection() {
 
       {draft.mode === "manual" ? (
         <>
-          <SettingsRow title={text.serverLabel} description={text.serverDescription} labelFor={hostId}>
+          <SettingsRow title={text.serverLabel} hint={text.serverDescription} labelFor={hostId}>
             <div className="network-proxy__endpoint">
               <div className="network-proxy__scheme">
                 <SettingsSelect
@@ -298,7 +298,8 @@ export function NetworkProxySection() {
           <SettingsAdvanced label={text.advancedLabel}>
             <SettingsRow
               title={text.authLabel}
-              description={draft.clearPassword ? text.passwordWillClear : text.authDescription}
+              hint={text.authDescription}
+              description={draft.clearPassword ? text.passwordWillClear : undefined}
               labelFor={userId}
               control={
                 saved?.hasPassword && !draft.clearPassword ? (
@@ -342,7 +343,7 @@ export function NetworkProxySection() {
               </div>
             </SettingsRow>
 
-            <SettingsRow title={text.bypassLabel} description={text.bypassDescription} labelFor={bypassId}>
+            <SettingsRow title={text.bypassLabel} hint={text.bypassDescription} labelFor={bypassId}>
               <SettingsInput
                 id={bypassId}
                 monospace

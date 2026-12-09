@@ -74,7 +74,7 @@ const REGRESSION_PREFIXES = [
 ];
 
 const MAX_PR_FILES = 3000;
-const MAX_MERGE_GROUP_FILES = 300;
+const MAX_COMPARE_FILES = 300;
 
 export function normalizeChangedFiles(files) {
   if (!Array.isArray(files)) return [];
@@ -155,11 +155,11 @@ export function fullCiScope() {
 
 export function classifyCiScope(files, options = {}) {
   const event = options.event ?? "pull_request";
-  if (event !== "pull_request" && event !== "merge_group") return fullCiScope();
+  if (event !== "pull_request" && event !== "merge_group" && event !== "push") return fullCiScope();
   const normalized = normalizeChangedFiles(files);
   if (normalized.length === 0) return fullCiScope();
   if (event === "pull_request" && normalized.length >= MAX_PR_FILES) return fullCiScope();
-  if (event === "merge_group" && normalized.length >= MAX_MERGE_GROUP_FILES) return fullCiScope();
+  if ((event === "merge_group" || event === "push") && normalized.length >= MAX_COMPARE_FILES) return fullCiScope();
   if (normalized.some(isFullCiTrigger)) return fullCiScope();
   if (normalized.every(isDocsOnlyFile)) {
     return { docs: true, frontend: false, regression: false, rust: false, rustMacos: false };

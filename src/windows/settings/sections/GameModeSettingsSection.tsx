@@ -20,13 +20,13 @@ export function GameModeSettingsSection({
     <SettingsGroup title={text.title} footer={<SettingsFootnote text={text.hint} />}>
       <SettingsToggleRow
         title={text.doNotDisturb}
-        description={text.doNotDisturbHint}
+        hint={text.doNotDisturbHint}
         checked={settings.gameDoNotDisturb}
         onChange={(gameDoNotDisturb) => onSettingsChange({ ...settings, gameDoNotDisturb })}
       />
       <SettingsToggleRow
         title={text.autoTuck}
-        description={text.autoTuckHint}
+        hint={text.autoTuckHint}
         checked={settings.gameAutoTuck}
         onChange={(gameAutoTuck) => onSettingsChange({ ...settings, gameAutoTuck })}
       />
@@ -34,13 +34,13 @@ export function GameModeSettingsSection({
     <SettingsGroup title={text.windowTuck.title} footer={<SettingsFootnote text={text.windowTuck.hint} />}>
       <SettingsToggleRow
         title={text.windowTuck.maximized}
-        description={text.windowTuck.maximizedHint}
+        hint={text.windowTuck.maximizedHint}
         checked={settings.maximizedAutoTuck}
         onChange={(maximizedAutoTuck) => onSettingsChange({ ...settings, maximizedAutoTuck })}
       />
       <SettingsToggleRow
         title={text.windowTuck.browser}
-        description={text.windowTuck.browserHint}
+        hint={text.windowTuck.browserHint}
         checked={settings.browserAutoTuck}
         onChange={(browserAutoTuck) => onSettingsChange({ ...settings, browserAutoTuck })}
       />

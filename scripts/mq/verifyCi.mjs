@@ -1,7 +1,11 @@
+import { spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import { thisMachine } from "../machine-name.mjs";
 import { remoteGit } from "./cleanup.mjs";
-import { github as realGitHub } from "./github.mjs";
+import { github as realGitHub, landBranchName } from "./github.mjs";
+import { INTEGRATION_BRANCH, git } from "./settings.mjs";
 import { pushTry } from "./try.mjs";
+import { mergedWith } from "./upto.mjs";
 
 const POLL_MS = 30_000;
 const START_LIMIT_MS = 3 * 60_000;
@@ -25,22 +29,66 @@ function look(github, branch, rev) {
   return { url: runs[0]?.url ?? "", verdict: ciVerdict(runs, jobs) };
 }
 
-function finish(remote, branch, ok, detail, url, finished) {
+export function pushDraftPr({ github = realGitHub, host = null, aliases = null, head = "HEAD", branch = INTEGRATION_BRANCH, what = `本地 ${branch}`, tag = "verify", fallbackTry = pushTry } = {}) {
+  const machine = host ? { host, aliases: aliases ?? [] } : thisMachine();
+  const login = github.login();
+  const remoteBranch = landBranchName(login, machine.host, branch);
+  let existing = null;
+  try {
+    existing = github.findPr?.(remoteBranch) ?? null;
+  } catch {
+    existing = null;
+  }
+  if (existing && !existing.isDraft) {
+    console.log(`[${tag}] ${remoteBranch} 上已有正式 PR #${existing.number}，改推 try/ 分支跑 CI 以免覆盖它。`);
+    return fallbackTry({ github, host: machine.host, aliases: machine.aliases, head, branch, what, tag });
+  }
+  git(["fetch", "origin", INTEGRATION_BRANCH, "--quiet"]);
+  const upstream = `origin/${INTEGRATION_BRANCH}`;
+  const { rev, conflicts } = mergedWith(head, upstream);
+  if (!rev) return { error: `${what} 和 ${upstream} 冲突${conflicts.length ? `：${conflicts.join("、")}` : ""}，先 pnpm mq:sync 或手动合并。` };
+  console.log(`[${tag}] 把${what}（合上 ${upstream}，${rev.slice(0, 8)}）推到 ${remoteBranch}，经草稿 PR 跑唯一一次 CI（land 时直接复用绿勾）…`);
+  const push = spawnSync("git", ["push", "--force", "origin", `${rev}:refs/heads/${remoteBranch}`], { stdio: "inherit" });
+  if (push.status !== 0) return { error: "推送失败，见上面的输出。" };
+  let pr = existing;
+  if (!pr && github.createPr) {
+    try {
+      pr = github.createPr({
+        head: remoteBranch,
+        base: INTEGRATION_BRANCH,
+        title: `chore(verify): draft ${String(head).slice(0, 9)}`,
+        body: "由 `pnpm mq:verify` 自动创建的草稿 PR，CI 通过后由 `pnpm mq:land` 转为正式 PR 并复用本次检查结果直接合入。",
+        draft: true,
+      });
+      console.log(`[${tag}] 已创建草稿 PR #${pr.number}：${pr.url}`);
+    } catch (error) {
+      return { error: `没能创建草稿 PR：${`${error.stderr ?? error.message}`.trim()}` };
+    }
+  } else if (pr) {
+    console.log(`[${tag}] 已更新草稿 PR #${pr.number}：${pr.url}`);
+  }
+  return { rev, remoteBranch, keepBranch: true, draftPr: pr };
+}
+
+function finish(remote, branch, ok, detail, url, finished, keepBranch = false) {
   const where = url ? `（${url}）` : "";
+  if (keepBranch) {
+    return { ok, detail: `${detail}${where}${ok ? "；草稿 PR 保留待 mq:land 复用绿勾" : ""}` };
+  }
   if (!finished) return { ok, detail: `${detail}${where}；CI 还在跑，${branch} 先留着，跑完后 pnpm mq:try --clean 删` };
   const error = remote.remove(branch);
   return { ok, detail: `${detail}${where}${error ? `；没能删掉 ${branch}：${error}，稍后 pnpm mq:try --clean` : ""}` };
 }
 
-export async function runCi({ sha, github = realGitHub, remote = remoteGit, host = null, aliases = null, push = pushTry, sleep = delay, now = Date.now, state = {} }) {
+export async function runCi({ sha, github = realGitHub, remote = remoteGit, host = null, aliases = null, push = pushDraftPr, sleep = delay, now = Date.now, state = {} }) {
   let pushed;
   try {
     pushed = push({ github, host, aliases, head: sha, what: `提交 ${sha.slice(0, 9)}`, tag: "verify" });
   } catch (error) {
-    return { ok: false, detail: `没能推到 try 分支：${`${error.stderr ?? error.message}`.trim()}；没网时加 --no-ci，之后 --only ci 补上` };
+    return { ok: false, detail: `没能推送 CI 分支：${`${error.stderr ?? error.message}`.trim()}；没网时加 --no-ci，之后 --only ci 补上` };
   }
   if (pushed.error) return { ok: false, detail: pushed.error };
-  const { rev, remoteBranch } = pushed;
+  const { rev, remoteBranch, keepBranch = false } = pushed;
   const start = now();
   let url = "";
   for (;;) {
@@ -52,11 +100,11 @@ export async function runCi({ sha, github = realGitHub, remote = remoteGit, host
       state.lastLine = `查 CI 失败，稍后再查：${`${error.stderr ?? error.message}`.trim().split("\n")[0]}`;
     }
     const verdict = seen?.verdict;
-    if (verdict?.state === "passed") return finish(remote, remoteBranch, true, "", url, true);
-    if (verdict?.state === "failed") return finish(remote, remoteBranch, false, `挂了：${verdict.failed.join("、")}`, url, verdict.finished);
+    if (verdict?.state === "passed") return finish(remote, remoteBranch, true, "", url, true, keepBranch);
+    if (verdict?.state === "failed") return finish(remote, remoteBranch, false, `挂了：${verdict.failed.join("、")}`, url, verdict.finished, keepBranch);
     const waited = now() - start;
     if (verdict?.state === "none" && waited > START_LIMIT_MS) return { ok: false, detail: `CI 没在 ${remoteBranch} 上跑起来，稍后 gh run list --branch ${remoteBranch} 看` };
-    if (waited > TOTAL_LIMIT_MS) return finish(remote, remoteBranch, false, "等了 90 分钟还没跑完", url, false);
+    if (waited > TOTAL_LIMIT_MS) return finish(remote, remoteBranch, false, "等了 90 分钟还没跑完", url, false, keepBranch);
     if (verdict?.state === "running") state.lastLine = `${verdict.progress}${url ? ` · ${url}` : ""}`;
     await sleep(POLL_MS);
   }

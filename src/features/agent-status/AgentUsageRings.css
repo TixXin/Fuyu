@@ -141,6 +141,7 @@
   height: 6px;
   border-radius: var(--radius-circle);
   background: var(--warning-text, var(--color-warning));
+  pointer-events: none;
 }
 
 .agent-usage-ring__pip {
@@ -156,41 +157,65 @@
   font-size: 8.5px;
   font-weight: 700;
   line-height: 11px;
+  pointer-events: none;
+}
+
+.agent-usage-rings--hoverExpand .agent-usage-ring__hover,
+.agent-usage-rings--hoverExpand .agent-usage-ring--expandable {
+  pointer-events: none;
+}
+
+.agent-usage-rings--hoverExpand .agent-usage-ring__glyph {
+  border-radius: var(--radius-circle);
+  pointer-events: auto;
 }
 
 .agent-usage-ring--expandable {
   gap: 0;
   padding: 1px;
   transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    padding var(--motion-fast) var(--motion-ease);
+}
+
+.agent-usage-ring--expandable:has(> .agent-usage-ring__glyph:hover),
+.agent-usage-ring--expandable:has(> .agent-usage-ring__glyph :focus-visible) {
+  padding: 1px 8px 1px 1px;
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
+  transition:
     background-color var(--motion-base) var(--motion-ease),
     padding var(--motion-base) var(--motion-ease);
 }
 
-.agent-usage-ring--expandable:hover,
-.agent-usage-ring--expandable:focus-within {
-  padding: 1px 8px 1px 1px;
-  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
+.agent-usage-ring__expand-clip {
+  display: inline-grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-columns var(--motion-fast) var(--motion-ease),
+    opacity var(--motion-fast) var(--motion-ease),
+    margin-left var(--motion-fast) var(--motion-ease);
+}
+
+.agent-usage-ring--expandable:has(> .agent-usage-ring__glyph:hover) .agent-usage-ring__expand-clip,
+.agent-usage-ring--expandable:has(> .agent-usage-ring__glyph :focus-visible) .agent-usage-ring__expand-clip {
+  grid-template-columns: 1fr;
+  opacity: 1;
+  margin-left: 6px;
+  transition:
+    grid-template-columns var(--motion-base) var(--motion-ease),
+    opacity var(--motion-fast) var(--motion-ease),
+    margin-left var(--motion-base) var(--motion-ease);
 }
 
 .agent-usage-ring__expand {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  max-width: 0;
-  opacity: 0;
+  min-width: 0;
   overflow: hidden;
   font-size: 11.5px;
-  transition:
-    max-width var(--motion-base) var(--motion-ease),
-    opacity var(--motion-fast) var(--motion-ease),
-    margin-left var(--motion-base) var(--motion-ease);
-}
-
-.agent-usage-ring--expandable:hover .agent-usage-ring__expand,
-.agent-usage-ring--expandable:focus-within .agent-usage-ring__expand {
-  max-width: 200px;
-  opacity: 1;
-  margin-left: 6px;
 }
 
 .agent-usage-ring__expand-cell {

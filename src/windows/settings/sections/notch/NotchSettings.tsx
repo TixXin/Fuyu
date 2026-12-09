@@ -102,7 +102,7 @@ export function NotchSettings({ settings, onSettingsChange }: { settings: Island
           </div>
         </div>
       </div>
-      <SettingsRow className="notch-settings__strip-row" title={text.rim} description={text.rimHint}>
+      <SettingsRow className="notch-settings__strip-row" title={text.rim} hint={text.rimHint}>
         <NotchStyleStrip
           layer="rim"
           styles={NOTCH_RIM_STYLES}
@@ -118,7 +118,7 @@ export function NotchSettings({ settings, onSettingsChange }: { settings: Island
         />
         <p className="notch-settings__caption">{editing}{text.rimStyleHints[styles.rim]}</p>
       </SettingsRow>
-      <SettingsRow className="notch-settings__strip-row" title={text.ring} description={text.ringHint}>
+      <SettingsRow className="notch-settings__strip-row" title={text.ring} hint={text.ringHint}>
         <NotchStyleStrip
           layer="ring"
           styles={NOTCH_RING_STYLES}
@@ -136,7 +136,7 @@ export function NotchSettings({ settings, onSettingsChange }: { settings: Island
       </SettingsRow>
       <SettingsRow
         title={text.color}
-        description={aurora ? text.colorHintAurora : text.colorHint}
+        hint={aurora ? text.colorHintAurora : text.colorHint}
         control={(
           <NotchSwatches
             color={shared.color}
@@ -150,7 +150,7 @@ export function NotchSettings({ settings, onSettingsChange }: { settings: Island
       />
       <SettingsRow
         title={text.lights}
-        description={text.lightsHint}
+        hint={text.lightsHint}
         control={(
           <SettingsMultiChoice
             values={LIGHTS.filter((key) => lights[key])}

@@ -60,10 +60,17 @@ export async function checkUsageLayouts({ root, sessions, usages, check }: Conte
       && document.querySelectorAll(".agent-usage-ring--credit").length === 1,
     `紧凑圆环：默认悬停展开，含积分在内全部统一成带居中图标的圆环：${ringItems.length}/${ringIcons.length}`,
   );
+  const firstRing = ringItems[0];
+  const firstGlyph = firstRing.querySelector<HTMLElement>(".agent-usage-ring__glyph")!;
+  const firstClip = firstRing.querySelector<HTMLElement>(".agent-usage-ring__expand-clip")!;
   check(
     document.querySelectorAll(".agent-usage-ring--expandable .agent-usage-ring__expand").length === 4
-      && document.querySelector(".agent-usage-ring--credit .agent-usage-ring__expand")?.textContent?.includes("8,930"),
-    "悬停展开样式每颗圆环（含积分/余额）都带悬停明细胶囊",
+      && document.querySelector(".agent-usage-ring--credit .agent-usage-ring__expand")?.textContent?.includes("8,930")
+      && getComputedStyle(firstRing).pointerEvents === "none"
+      && getComputedStyle(firstClip).pointerEvents === "none"
+      && getComputedStyle(firstGlyph).pointerEvents === "auto"
+      && Math.round(firstClip.getBoundingClientRect().width) === 0,
+    "悬停展开样式仅圆环本体接收鼠标事件，展开区不拦截指针且静息宽度为 0",
   );
 
   await show(panel({ layout: "rings", ringStyle: "withNumber" }));

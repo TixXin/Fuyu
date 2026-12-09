@@ -55,7 +55,7 @@ export function GameModeAppsGroup({ apps, onChange }: { apps: readonly GameModeA
       ))}
       <SettingsRow
         title={text.recent}
-        description={text.recentHint}
+        hint={text.recentHint}
         control={
           <button className="game-apps__icon" type="button" aria-label={text.refresh} title={text.refresh} onClick={refresh}>
             <RefreshCw size={14} strokeWidth={2} aria-hidden="true" />
@@ -73,7 +73,7 @@ export function GameModeAppsGroup({ apps, onChange }: { apps: readonly GameModeA
           ))}
         </div>
       </SettingsRow>
-      <SettingsRow title={text.manual} description={text.manualHint} labelFor="game-mode-app-input">
+      <SettingsRow title={text.manual} hint={text.manualHint} labelFor="game-mode-app-input">
         <SettingsInput
           id="game-mode-app-input"
           value={typed}

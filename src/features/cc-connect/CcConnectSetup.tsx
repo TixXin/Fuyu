@@ -120,7 +120,7 @@ export function CcConnectSetup({ cc }: { cc: ReturnType<typeof useCcConnect> }) 
       <SettingsRow
         searchable={false}
         title={t.agent}
-        description={t.agentHint}
+        hint={t.agentHint}
         control={
           <SettingsSelect
             value={agent}
@@ -131,13 +131,13 @@ export function CcConnectSetup({ cc }: { cc: ReturnType<typeof useCcConnect> }) 
           />
         }
       />
-      <SettingsRow searchable={false} title={t.project} description={t.projectHint}>
+      <SettingsRow searchable={false} title={t.project} hint={t.projectHint}>
         <SettingsInput value={name} disabled={feishu} aria-label={t.project} onChange={(event) => setProject(event.currentTarget.value)} />
       </SettingsRow>
       <SettingsFolderRow
         searchable={false}
         title={t.workDir}
-        description={t.workDirHint}
+        hint={t.workDirHint}
         value={folder}
         readOnly={feishu}
         ariaLabel={t.workDir}
@@ -219,7 +219,8 @@ export function CcConnectSetup({ cc }: { cc: ReturnType<typeof useCcConnect> }) 
           <SettingsRow
             searchable={false}
             title={t.allowFrom}
-            description={allowFrom.trim() && !allowFromValid(allowFrom) ? t.allowFromInvalid : t.allowFromHint}
+            hint={t.allowFromHint}
+            description={allowFrom.trim() && !allowFromValid(allowFrom) ? t.allowFromInvalid : undefined}
             control={
               <SettingsLinkButton disabled={!canAdd} onClick={() => void add()}>
                 {busy === "add" ? t.adding : t.add}

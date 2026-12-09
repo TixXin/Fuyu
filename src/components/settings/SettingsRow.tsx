@@ -1,6 +1,7 @@
 import { isValidElement, useContext, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
 import { SettingsGroupTitleContext } from "./SettingsGroup";
+import { SettingsInfoHint } from "./SettingsInfoHint";
 import { useSettingsWhatsNew } from "./whatsNewContext";
 import "./SettingsRow.css";
 
@@ -13,6 +14,7 @@ function textOf(node: ReactNode): string {
 
 export function SettingsRow({
   title,
+  hint,
   description,
   control,
   labelFor,
@@ -23,6 +25,7 @@ export function SettingsRow({
   children,
 }: {
   title: ReactNode;
+  hint?: ReactNode;
   description?: ReactNode;
   control?: ReactNode;
   labelFor?: string;
@@ -36,6 +39,7 @@ export function SettingsRow({
   const group = useContext(SettingsGroupTitleContext);
   const badge = useTranslation().settings.categories.whatsNew.badge;
   const titleText = textOf(title).replace(/\s+/g, " ").trim();
+  const hintText = textOf(hint).replace(/\s+/g, " ").trim();
   const showNew = isNew(since, { group, title: titleText });
   const titleNode = labelFor ? (
     <label className="settings-row__title" htmlFor={labelFor}>{title}</label>
@@ -46,14 +50,16 @@ export function SettingsRow({
     <div
       className={className ? `${rowClass(indent)} ${className}` : rowClass(indent)}
       data-search={searchable ? undefined : "off"}
+      data-search-hint={hintText || undefined}
       data-since={since || undefined}
     >
       <div className="settings-row__main">
         <div className="settings-row__text">
-          {showNew ? (
+          {showNew || hint ? (
             <span className="settings-row__heading">
               {titleNode}
-              <span className="settings-row__new">{badge}</span>
+              {hint ? <SettingsInfoHint content={hint} /> : null}
+              {showNew ? <span className="settings-row__new">{badge}</span> : null}
             </span>
           ) : titleNode}
           {description ? <span className="settings-row__description">{description}</span> : null}

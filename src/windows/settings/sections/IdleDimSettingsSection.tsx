@@ -30,7 +30,7 @@ export function IdleDimSettingsSection({
     <SettingsGroup title={text.title}>
       <SettingsToggleRow
         title={text.enable}
-        description={text.enableHint}
+        hint={text.enableHint}
         checked={settings.idleDim}
         onChange={(idleDim) => update({ idleDim })}
       />

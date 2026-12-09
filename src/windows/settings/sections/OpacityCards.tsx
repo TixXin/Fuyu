@@ -36,7 +36,7 @@ export function OpacityCards({ settings, onSettingsChange }: {
           <SettingsSliderRow
             className="opacity-card"
             title={layout.opacity}
-            description={text.opacityFillHint}
+            hint={text.opacityFillHint}
             value={settings.opacity}
             min={50}
             max={100}
@@ -51,7 +51,7 @@ export function OpacityCards({ settings, onSettingsChange }: {
           <SettingsSliderRow
             className="opacity-card"
             title={layout.islandOpacity}
-            description={text.opacityWholeHint}
+            hint={text.opacityWholeHint}
             value={settings.islandOpacity}
             min={MIN_ISLAND_OPACITY}
             max={MAX_ISLAND_OPACITY}

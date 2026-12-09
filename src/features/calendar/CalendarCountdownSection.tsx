@@ -18,7 +18,7 @@ export function CalendarCountdownSection({ settings, onSettingsChange }: {
     <SettingsGroup title={text.island}>
       <SettingsRow
         title={text.remind}
-        description={text.remindHint}
+        hint={text.remindHint}
         control={
           <SettingsSelect
             value={String(settings.calendarRemindMinutes)}
@@ -33,7 +33,7 @@ export function CalendarCountdownSection({ settings, onSettingsChange }: {
           <SettingsRow
             indent
             title={text.countdownScope}
-            description={text.countdownScopeHint}
+            hint={text.countdownScopeHint}
             control={
               <SettingsSelect
                 value={prefs.countdownScope}
@@ -46,7 +46,7 @@ export function CalendarCountdownSection({ settings, onSettingsChange }: {
           <SettingsRow
             indent
             title={text.holdMinutes}
-            description={text.holdMinutesHint}
+            hint={text.holdMinutesHint}
             control={
               <SettingsSelect
                 value={String(prefs.holdMinutes)}

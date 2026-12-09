@@ -98,7 +98,7 @@ export function GlassSettingsSection({
       <SettingsGroup title={text.refractionTitle}>
         <SettingsRow
           title={text.backdrop}
-          description={backdropDescription}
+          hint={backdropDescription}
           control={
             <SettingsChoice
               value={settings.glassBackdrop}
@@ -234,13 +234,14 @@ export function GlassSettingsSection({
           <SettingsToggleRow title={text.sheen} checked={settings.glassSheen} onChange={(glassSheen) => set({ glassSheen })} />
           <SettingsToggleRow
             title={text.specular}
-            description={text.specularHint}
+            hint={text.specularHint}
             checked={settings.glassSpecular}
             onChange={(glassSpecular) => set({ glassSpecular })}
           />
           <SettingsToggleRow
             title={text.contrastGuard}
-            description={settings.glassContrastGuard ? text.contrastGuardHint : text.contrastGuardOff}
+            hint={text.contrastGuardHint}
+            description={settings.glassContrastGuard ? undefined : text.contrastGuardOff}
             checked={settings.glassContrastGuard}
             onChange={(glassContrastGuard) => set({ glassContrastGuard })}
           />

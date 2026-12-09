@@ -82,7 +82,7 @@ impl Tracker {
 
 static PENDING_TRACE: Mutex<Option<WindowTrace>> = Mutex::new(None);
 static TRACKER: Mutex<Tracker> = Mutex::new(Tracker {
-    layout: SettingsLayout::Island,
+    layout: SettingsLayout::Classic,
     normal: None,
     maximized: false,
     sizes: LayoutSizes {

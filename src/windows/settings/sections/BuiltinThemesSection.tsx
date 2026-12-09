@@ -70,7 +70,7 @@ export function BuiltinThemesSection({ settings, shown, onApply }: {
   };
   return (
     <SettingsGroup title={text.builtinTitle}>
-      <SettingsRow title={text.builtin} description={text.builtinHint} since="off">
+      <SettingsRow title={text.builtin} hint={text.builtinHint} since="off">
         <SettingsChoiceCards<ThemeCard>
           value={inUse}
           ariaLabel={text.builtin}

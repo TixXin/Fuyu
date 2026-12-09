@@ -1,0 +1,288 @@
+import { agentsControlV1 } from "@fuyu/plugin-services";
+import { createControlAdapterRegistry } from "./controlAdapters.mjs";
+
+export { createControlAdapterRegistry };
+
+const MAX_PROMPT_BYTES = 32 * 1024;
+const EFFORT_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/;
+const MODEL_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$/;
+const CAPABILITIES_FIELDS = new Set(["provider", "sessionId"]);
+const SEND_FIELDS = new Set(["provider", "sessionId", "text", "effort", "model", "allowForegroundFallback"]);
+const PASSED = new Set(["bad-params", "timeout", "peer-gone", "not-ready"]);
+
+const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+function controlError(code, message, data) {
+  return Object.assign(new Error(message), { code, ...(data ? { data } : {}) });
+}
+
+function fromRust(error) {
+  const reason = typeof error?.code === "string" ? error.code : "failed";
+  const code = PASSED.has(reason) ? reason : reason === "inactive" ? "peer-gone" : "failed";
+  return controlError(code, String(error?.message ?? error), { reason });
+}
+
+function validSessionId(value) {
+  return (
+    typeof value === "string"
+    && value.length > 0
+    && value.length <= 160
+    && !value.includes("..")
+    && !value.includes("/")
+    && !value.includes("\\")
+    && !value.includes("\0")
+  );
+}
+
+export function normalizeCapabilitiesParams(params) {
+  if (!isObject(params) || !Object.keys(params).every((key) => CAPABILITIES_FIELDS.has(key))) {
+    throw controlError("bad-params", "agents.control/v1 capabilities takes { provider, sessionId }");
+  }
+  const provider = typeof params.provider === "string" ? params.provider.trim() : "";
+  const sessionId = typeof params.sessionId === "string" ? params.sessionId.trim() : "";
+  if (!provider || !validSessionId(sessionId)) {
+    throw controlError("bad-params", "agents.control/v1 capabilities requires valid provider and sessionId");
+  }
+  return { provider, sessionId };
+}
+
+export function normalizeSendPromptParams(params) {
+  if (!isObject(params) || !Object.keys(params).every((key) => SEND_FIELDS.has(key))) {
+    throw controlError("bad-params", "agents.control/v1 sendPrompt takes { provider, sessionId, text, effort?, model?, allowForegroundFallback? }");
+  }
+  const provider = typeof params.provider === "string" ? params.provider.trim() : "";
+  const sessionId = typeof params.sessionId === "string" ? params.sessionId.trim() : "";
+  const text = typeof params.text === "string" ? params.text : "";
+  if (!provider || !validSessionId(sessionId)) {
+    throw controlError("bad-params", "agents.control/v1 sendPrompt requires valid provider and sessionId");
+  }
+  if (!text.trim() || Buffer.byteLength(text, "utf8") > MAX_PROMPT_BYTES) {
+    throw controlError("bad-params", "agents.control/v1 sendPrompt text must be non-empty and at most 32 KB");
+  }
+  let effort = null;
+  if (params.effort !== undefined && params.effort !== null) {
+    if (typeof params.effort !== "string" || !EFFORT_PATTERN.test(params.effort.trim())) {
+      throw controlError("bad-params", "agents.control/v1 sendPrompt effort must be an ASCII identifier");
+    }
+    effort = params.effort.trim();
+  }
+  let model = null;
+  if (params.model !== undefined && params.model !== null) {
+    if (typeof params.model !== "string" || !MODEL_PATTERN.test(params.model.trim())) {
+      throw controlError("bad-params", "agents.control/v1 sendPrompt model must be a safe model identifier");
+    }
+    model = params.model.trim();
+  }
+  if (params.allowForegroundFallback !== undefined && typeof params.allowForegroundFallback !== "boolean") {
+    throw controlError("bad-params", "agents.control/v1 sendPrompt allowForegroundFallback must be a boolean");
+  }
+  return {
+    provider,
+    sessionId,
+    text,
+    effort,
+    model,
+    allowForegroundFallback: params.allowForegroundFallback === true,
+  };
+}
+
+function publicCapabilities(probe, matched) {
+  if (probe.controlTier === "L1" && probe.canSendPrompt) {
+    return {
+      provider: probe.provider,
+      sessionId: probe.sessionId,
+      controlTier: "L1",
+      canReadHistory: probe.canReadHistory === true,
+      canApprove: probe.canApprove === true,
+      canSendPrompt: true,
+      canSwitchEffort: probe.canSwitchEffort === true,
+      ...(Array.isArray(probe.effortOptions) && probe.effortOptions.length > 0 ? { effortOptions: [...probe.effortOptions] } : {}),
+      needsUnlock: false,
+      ...(probe.channel ? { channel: probe.channel } : {}),
+    };
+  }
+  if (matched) {
+    return {
+      provider: probe.provider,
+      sessionId: probe.sessionId,
+      controlTier: "L2",
+      canReadHistory: probe.canReadHistory === true,
+      canApprove: probe.canApprove === true,
+      canSendPrompt: true,
+      canSwitchEffort: matched.canSwitchEffort === true,
+      ...(matched.effortOptions ? { effortOptions: matched.effortOptions } : {}),
+      needsUnlock: matched.needsUnlock === true,
+      adapterId: matched.adapter.id,
+    };
+  }
+  return {
+    provider: probe.provider,
+    sessionId: probe.sessionId,
+    controlTier: "L3",
+    canReadHistory: probe.canReadHistory === true,
+    canApprove: probe.canApprove === true,
+    canSendPrompt: false,
+    canSwitchEffort: false,
+    needsUnlock: probe.needsUnlock === true,
+  };
+}
+
+export function provideControlService(ctx, registry = createControlAdapterRegistry()) {
+  const callRust = (method, params) =>
+    ctx.rust.call(method, params).catch((error) => {
+      throw fromRust(error);
+    });
+
+  const probeSession = async (provider, sessionId) => {
+    const probe = await callRust("agents.control.probe", { provider, sessionId });
+    return {
+      probe,
+      sessionCtx: {
+        provider: probe.provider,
+        sessionId: probe.sessionId,
+        cwd: probe.cwd ?? null,
+        title: probe.title ?? null,
+        hostApp: probe.hostApp ?? null,
+        running: probe.running === true,
+      },
+    };
+  };
+
+  const provider = ctx.services.provide(agentsControlV1, {
+    capabilities: async (params) => {
+      const normalized = normalizeCapabilitiesParams(params);
+      const { probe, sessionCtx } = await probeSession(normalized.provider, normalized.sessionId);
+      if (probe.controlTier === "L1" && probe.canSendPrompt) {
+        return publicCapabilities(probe, null);
+      }
+      const matched = await registry.matchAdapter(sessionCtx);
+      return publicCapabilities(probe, matched);
+    },
+
+    sendPrompt: async (params) => {
+      const normalized = normalizeSendPromptParams(params);
+      const { probe, sessionCtx } = await probeSession(normalized.provider, normalized.sessionId);
+      if (probe.controlTier === "L1" && probe.canSendPrompt) {
+        const l1Result = await callRust("agents.control.sendL1", {
+          provider: normalized.provider,
+          sessionId: normalized.sessionId,
+          text: normalized.text,
+          effort: normalized.effort,
+          model: normalized.model,
+        });
+        if (l1Result?.accepted === true) {
+          return {
+            accepted: true,
+            tierUsed: "L1",
+            ...(l1Result.mode ? { mode: l1Result.mode } : {}),
+          };
+        }
+        if (!normalized.allowForegroundFallback) {
+          return {
+            accepted: false,
+            tierUsed: null,
+            errorCode: l1Result?.errorCode ?? "DELIVERY_FAILED",
+            ...(l1Result?.message ? { message: l1Result.message } : {}),
+          };
+        }
+      }
+
+      const matched = await registry.matchAdapter(sessionCtx);
+      if (!matched) {
+        return {
+          accepted: false,
+          tierUsed: null,
+          errorCode: "NO_CONTROL_CHANNEL",
+          message: "no L1 terminal/CLI channel or L2 adapter is available for this session",
+        };
+      }
+
+      if (normalized.effort && matched.adapter.switchEffort) {
+        try {
+          const switched = await matched.adapter.switchEffort({
+            ...sessionCtx,
+            effort: normalized.effort,
+          });
+          if (switched === false || (isObject(switched) && switched.ok === false)) {
+            return {
+              accepted: false,
+              tierUsed: null,
+              errorCode: (isObject(switched) && typeof switched.errorCode === "string" && switched.errorCode) || "EFFORT_SWITCH_FAILED",
+              ...(isObject(switched) && typeof switched.message === "string" ? { message: switched.message } : {}),
+            };
+          }
+        } catch (error) {
+          return {
+            accepted: false,
+            tierUsed: null,
+            errorCode: typeof error?.code === "string" ? error.code : "EFFORT_SWITCH_FAILED",
+            message: String(error?.message ?? error),
+          };
+        }
+      }
+
+      try {
+        const outcome = await matched.adapter.sendPrompt({
+          ...sessionCtx,
+          text: normalized.text,
+          effort: normalized.effort,
+          model: normalized.model,
+          allowForegroundFallback: normalized.allowForegroundFallback,
+        });
+        if (outcome?.accepted === true) {
+          return {
+            accepted: true,
+            tierUsed: "L2",
+            mode: typeof outcome.mode === "string" && outcome.mode ? outcome.mode : matched.adapter.id,
+          };
+        }
+        return {
+          accepted: false,
+          tierUsed: null,
+          errorCode: typeof outcome?.errorCode === "string" && outcome.errorCode ? outcome.errorCode : "ADAPTER_REJECTED",
+          ...(typeof outcome?.message === "string" && outcome.message ? { message: outcome.message } : {}),
+        };
+      } catch (error) {
+        return {
+          accepted: false,
+          tierUsed: null,
+          errorCode: typeof error?.code === "string" ? error.code : "ADAPTER_ERROR",
+          message: String(error?.message ?? error),
+        };
+      }
+    },
+
+    listAdapters: () => ({ adapters: registry.list() }),
+  });
+
+  const unsub = registry.subscribe((adapters) => {
+    provider.emit("changed", { adapters });
+  });
+  ctx.effect(() => () => {
+    unsub();
+    registry.clear();
+  }, "agents.controls.registry");
+
+  if (ctx.reflect?.accessor) {
+    const stopAccessor = ctx.reflect.accessor("agentControls", {
+      get() {
+        const caller = this;
+        const bind = (spec) => {
+          const off = registry.register(spec);
+          caller.effect(() => off, `agentControls.register(${spec?.id ?? spec?.provider ?? ""})`);
+          return off;
+        };
+        return Object.freeze({ register: bind, registerAdapter: bind });
+      },
+    });
+    ctx.effect(() => stopAccessor, "agentControls.accessor");
+  }
+  if (typeof ctx.provide === "function") {
+    const api = Object.freeze({
+      register: (spec) => registry.register(spec),
+      registerAdapter: (spec) => registry.register(spec),
+    });
+    ctx.provide("agents.controls", api);
+  }
+  return { provider, registry };
+}

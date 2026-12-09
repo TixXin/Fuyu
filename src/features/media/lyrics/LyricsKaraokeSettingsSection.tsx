@@ -53,14 +53,14 @@ export function LyricsKaraokeSettingsSection({ settings, onSettingsChange }: { s
         <SettingsRow title={text.preview} searchable={false}>
           <KaraokePreview settings={settings} line={text.previewLine} />
         </SettingsRow>
-        <SettingsToggleRow title={text.enabled} description={text.enabledHint} checked={on} onChange={(lyricsKaraoke) => set({ lyricsKaraoke })} />
-        <SettingsToggleRow title={text.coverColor} description={text.coverColorHint} checked={settings.lyricsCoverColor} onChange={(lyricsCoverColor) => set({ lyricsCoverColor })} />
+        <SettingsToggleRow title={text.enabled} hint={text.enabledHint} checked={on} onChange={(lyricsKaraoke) => set({ lyricsKaraoke })} />
+        <SettingsToggleRow title={text.coverColor} hint={text.coverColorHint} checked={settings.lyricsCoverColor} onChange={(lyricsCoverColor) => set({ lyricsCoverColor })} />
         {on && (
           <>
             <SettingsRow
               indent
               title={text.fallback}
-              description={text.fallbackHint}
+              hint={text.fallbackHint}
               control={
                 <SettingsChoice<LyricsKaraokeFallback>
                   value={settings.lyricsKaraokeFallback}
@@ -108,7 +108,7 @@ export function LyricsKaraokeSettingsSection({ settings, onSettingsChange }: { s
           )}
           <SettingsSliderRow
             title={text.dim}
-            description={text.dimHint}
+            hint={text.dimHint}
             value={settings.lyricsKaraokeDim}
             min={LYRICS_KARAOKE_DIM.min}
             max={LYRICS_KARAOKE_DIM.max}
@@ -118,8 +118,8 @@ export function LyricsKaraokeSettingsSection({ settings, onSettingsChange }: { s
             resetLabel={text.dimReset}
             onChange={(lyricsKaraokeDim) => set({ lyricsKaraokeDim })}
           />
-          <SettingsToggleRow title={text.glow} description={text.glowHint} checked={settings.lyricsKaraokeGlow} onChange={(lyricsKaraokeGlow) => set({ lyricsKaraokeGlow })} />
-          <SettingsToggleRow title={text.follow} description={text.followHint} checked={settings.lyricsKaraokeFollow} onChange={(lyricsKaraokeFollow) => set({ lyricsKaraokeFollow })} />
+          <SettingsToggleRow title={text.glow} hint={text.glowHint} checked={settings.lyricsKaraokeGlow} onChange={(lyricsKaraokeGlow) => set({ lyricsKaraokeGlow })} />
+          <SettingsToggleRow title={text.follow} hint={text.followHint} checked={settings.lyricsKaraokeFollow} onChange={(lyricsKaraokeFollow) => set({ lyricsKaraokeFollow })} />
         </SettingsGroup>
       )}
     </>

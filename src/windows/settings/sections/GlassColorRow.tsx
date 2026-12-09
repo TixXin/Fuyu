@@ -22,7 +22,7 @@ export function GlassColorRow({ source, palette, onSource, onColor }: {
     <SettingsRow
       className="glass-color-row"
       title={text.colorSource}
-      description={source === "cover" ? text.coverHint : undefined}
+      hint={source === "cover" ? text.coverHint : undefined}
       control={
         <>
           <SettingsChoice<ColorSource>

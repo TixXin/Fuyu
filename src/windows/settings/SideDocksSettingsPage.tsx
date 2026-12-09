@@ -18,7 +18,7 @@ export function SideDocksSettingsPage({ settings }: { settings: IslandSettings }
       <SettingsGroup title={text.title}>
         <SettingsToggleRow
           title={text.zones.right}
-          description={text.hint}
+          hint={text.hint}
           checked={sideDocks.right.enabled}
           onChange={(enabled) => saveSideDocks({ ...sideDocks, right: { ...sideDocks.right, enabled } })}
         />

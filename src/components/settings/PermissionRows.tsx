@@ -24,7 +24,8 @@ export function PermissionRows({ permissions, onAsked }: { permissions: SystemPe
           <SettingsRow
             key={kind}
             title={text.kinds[kind].title}
-            description={`${granted ? text.granted : waitingForRestart ? text.restartNeeded : text.missing} · ${text.kinds[kind].description}`}
+            hint={text.kinds[kind].description}
+            description={granted ? text.granted : waitingForRestart ? text.restartNeeded : text.missing}
             control={
               granted ? null : waitingForRestart ? (
                 <SettingsLinkButton onClick={() => void restartIsland().catch((error: unknown) => console.error(error))}>{text.restart}</SettingsLinkButton>

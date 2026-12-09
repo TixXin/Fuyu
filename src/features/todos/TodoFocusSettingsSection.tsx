@@ -19,7 +19,8 @@ export function TodoFocusSettingsSection() {
     <SettingsGroup title={text.focusGroup}>
       <SettingsToggleRow
         title={text.focusTimer}
-        description={timerEnabled ? text.focusTimerHint : text.focusTimerPluginOffHint}
+        hint={timerEnabled ? text.focusTimerHint : undefined}
+        description={timerEnabled ? undefined : text.focusTimerPluginOffHint}
         checked={prefs.focusTimerEnabled}
         onChange={(focusTimerEnabled) => setPrefs((current) => ({ ...current, focusTimerEnabled }))}
       />
@@ -47,7 +48,7 @@ export function TodoFocusSettingsSection() {
       )}
       <SettingsToggleRow
         title={text.autoCompleteFromSubtasks}
-        description={text.autoCompleteFromSubtasksHint}
+        hint={text.autoCompleteFromSubtasksHint}
         checked={prefs.autoCompleteFromSubtasks}
         onChange={(autoCompleteFromSubtasks) => setPrefs((current) => ({ ...current, autoCompleteFromSubtasks }))}
       />

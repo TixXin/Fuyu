@@ -80,7 +80,7 @@ export function AgentPushSettings({ onShowPage }: { onShowPage?: (page: "agentAl
 
   return (
     <SettingsGroup title={text.title} footer={<SettingsFootnote text={bark ? text.hint : text.ccConnectHint} />}>
-      <SettingsToggleRow title={text.enabled} description={text.enabledHint} checked={settings.enabled} onChange={(enabled) => setSettings({ ...settings, enabled })} />
+      <SettingsToggleRow title={text.enabled} hint={text.enabledHint} checked={settings.enabled} onChange={(enabled) => setSettings({ ...settings, enabled })} />
       {settings.enabled && (
         <>
           <SettingsRow
@@ -101,7 +101,7 @@ export function AgentPushSettings({ onShowPage }: { onShowPage?: (page: "agentAl
           ) : null}
           {bark && (
             <>
-              <SettingsRow indent title={text.server} description={text.serverHint}>
+              <SettingsRow indent title={text.server} hint={text.serverHint}>
                 <SettingsInput
                   monospace
                   value={settings.server}
@@ -113,7 +113,8 @@ export function AgentPushSettings({ onShowPage }: { onShowPage?: (page: "agentAl
               <SettingsSecretRow
                 indent
                 title={text.key}
-                description={keySaved ? (isMacOS ? text.keyIsSavedMac : text.keyIsSaved) : text.keyHint}
+                hint={text.keyHint}
+                description={keySaved ? (isMacOS ? text.keyIsSavedMac : text.keyIsSaved) : undefined}
                 value={keyInput}
                 placeholder={keySaved ? `${text.keyPlaceholder} · ${text.saveKey}` : text.keyPlaceholder}
                 ariaLabel={text.key}
@@ -137,7 +138,7 @@ export function AgentPushSettings({ onShowPage }: { onShowPage?: (page: "agentAl
           <SettingsRow
             indent
             title={text.away}
-            description={text.awayHint}
+            hint={text.awayHint}
             control={
               <SettingsSelect
                 value={String(settings.awayMinutes)}

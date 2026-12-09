@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { ensureAutoMerge, land, pushBranch, safeLandBranchRef } from "../../../scripts/mq/land.mjs";
+import { ensureAutoMerge, land, pushBranch, safeLandBranchRef, sameEffectiveCommit } from "../../../scripts/mq/land.mjs";
 import { latestLandPr } from "../../../scripts/mq/wait.mjs";
 
 const git = (args, cwd) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -188,3 +188,51 @@ test("latestLandPr prefers an active OPEN fixed-branch PR over a higher-numbered
   const gh = { login: () => "TixXin", findPr: (head) => prs.get(head) ?? null };
   assert.equal(latestLandPr(gh, { host: "my-mac", aliases: ["old-mac"] }, "main")?.number, 108);
 });
+
+test("land skips force-push and promotes a draft PR to ready when remote already holds the equivalent verified commit", () => inRepo(async ({ root, main, commit }) => {
+  const first = commit(main, "draft.txt", "ok\n", "feat: verified in draft");
+  const body = path.join(root, "draft-body.md");
+  writeFileSync(body, "## 改了什么\n- 草稿转正\n");
+  const branch = "land/tester/my-mac-main";
+  const ref = `refs/heads/${branch}`;
+  const pushes = [];
+  const fakeGit = {
+    contains: () => false,
+    remoteSha: (askedRef) => (askedRef === ref ? first : ""),
+    pushLease: (...args) => {
+      pushes.push(args);
+      return true;
+    },
+  };
+  const readyCalls = [];
+  const edited = [];
+  const autoMerged = [];
+  const openPr = { number: 77, url: "https://example.invalid/pull/77", head: branch, state: "OPEN", isDraft: true, headRefOid: first };
+  const gh = {
+    login: () => "tester",
+    findPr: (head) => (head === branch ? openPr : null),
+    editPr: (pr) => edited.push(pr),
+    readyPr: (n) => {
+      readyCalls.push(n);
+      openPr.isDraft = false;
+    },
+    openPrHeads: () => [{ number: 77, url: openPr.url, headRefName: branch, headRefOid: first }],
+    autoMerge: (n) => autoMerged.push(n),
+  };
+
+  assert.equal(sameEffectiveCommit(first, first, main), true);
+  await quietly(async () => assert.equal(await land({
+    github: gh,
+    git: fakeGit,
+    host: "My-Mac",
+    upto: first,
+    title: "feat: promote draft",
+    bodyFile: body,
+    lock: () => ({ ok: true, release: () => {} }),
+  }), 0));
+  assert.equal(pushes.length, 0, "does not re-push when remote already has the equivalent commit");
+  assert.equal(edited.length, 1);
+  assert.equal(edited[0].title, "feat: promote draft");
+  assert.deepEqual(readyCalls, [77]);
+  assert.deepEqual(autoMerged, [77]);
+}));

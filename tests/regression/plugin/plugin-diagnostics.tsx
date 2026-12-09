@@ -86,6 +86,16 @@ try {
   check(opened.includes("safe:pluginsV3") && request?.id === PLUGIN.feeds.id && request.tab === "activity", "Clicking a plugin opens its activity on the plugin page");
   await click(safe.querySelector("[data-action='diag-show-all']"));
 
+  await click(safe.querySelector("[data-monitor-filter='issues']"));
+  check(rows().length === 2 && rows()[0].dataset.diagRow === PLUGIN.flaky.id && rows()[1].dataset.diagRow === PLUGIN.feeds.id, "The issues filter narrows the table to failing or erroring modules");
+  await click(safe.querySelector("[data-monitor-filter='plugins']"));
+  check(rows().some((row) => row.dataset.diagRow === PLUGIN.weather.id) && !rows().some((row) => row.dataset.diagRow === "agents" || row.dataset.diagRow === "todos"), "The plugins filter hides built-in modules");
+  await click(safe.querySelector("[data-monitor-filter='all']"));
+  await click(safe.querySelector("[data-monitor-sort='cpu']"));
+  check(rows()[0].dataset.diagRow === "agents", "Sorting by CPU puts the busiest module first");
+  await click(safe.querySelector("[data-monitor-sort='errors']"));
+  check(rows()[0].dataset.diagRow === PLUGIN.flaky.id, "Sorting by errors returns failing modules to the top");
+
   await click(stage("running").querySelector("[data-action='bisect-start']"));
   await settle();
   check(stage("running").querySelector("[data-bisect-phase='testing']") && bisectCalls.length === 1 && !bisectCalls[0].includes("agents"), "Bisect switches off half of your plugins and leaves built-in modules alone");

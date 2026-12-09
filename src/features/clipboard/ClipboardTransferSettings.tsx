@@ -60,7 +60,7 @@ export function ClipboardTransferSettings({ clipboardSettings, onChange }: {
       <SettingsAdvanced label={t.settings.clipboard.transferSummary}>
         <SettingsRow
           title={text.export}
-          description={text.exportHint}
+          hint={text.exportHint}
           control={
             <SettingsLinkButton onClick={exportNow} disabled={busy}>
               <Download size={13} strokeWidth={2.2} aria-hidden="true" />
@@ -70,7 +70,7 @@ export function ClipboardTransferSettings({ clipboardSettings, onChange }: {
         />
         <SettingsRow
           title={text.import}
-          description={text.importHint}
+          hint={text.importHint}
           control={
             <>
               <SettingsLinkButton onClick={() => fileInput.current?.click()} disabled={busy}>
@@ -83,7 +83,7 @@ export function ClipboardTransferSettings({ clipboardSettings, onChange }: {
         />
         <SettingsRow
           title={text.storage}
-          description={text.storageHint}
+          hint={text.storageHint}
           control={
             <SettingsChoice<ClipboardHistoryStorage>
               value={clipboardSettings.storage ?? "sqlite"}

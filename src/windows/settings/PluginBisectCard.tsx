@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Check, Info } from "lucide-react";
+import { Check, Info, Split } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { answerBisect, bisectOffList, startBisect, type BisectStep } from "./pluginBisect";
+import "./PluginBisectCard.css";
 
 export function PluginBisectCard({ plugins, onBisect, onOpenPlugin }: {
   plugins: readonly { id: string; title: string }[];
@@ -24,20 +25,32 @@ export function PluginBisectCard({ plugins, onBisect, onOpenPlugin }: {
 
   if (step.phase === "idle") {
     return (
-      <div className="plugin-card plugin-card--pad" data-bisect-phase="idle">
-        <p className="plugin-diag__intro">{plugins.length > 0 ? text.bisectIntro : text.bisectNone}</p>
-        <button className="plugin-btn plugin-btn--sm" type="button" data-action="bisect-start" disabled={busy || !onBisect || plugins.length === 0} onClick={() => apply(startBisect(plugins.map((plugin) => plugin.id)))}>
+      <section className="plugin-card monitor-bisect" data-bisect-phase="idle">
+        <span className="monitor-card__icon" aria-hidden="true">
+          <Split size={15} strokeWidth={2.1} />
+        </span>
+        <div className="monitor-bisect__copy">
+          <h3 className="monitor-card__title">{text.bisectTitle}</h3>
+          <p className="plugin-diag__intro">{plugins.length > 0 ? text.bisectIntro : text.bisectNone}</p>
+        </div>
+        <button
+          className="plugin-btn"
+          type="button"
+          data-action="bisect-start"
+          disabled={busy || !onBisect || plugins.length === 0}
+          onClick={() => apply(startBisect(plugins.map((plugin) => plugin.id)))}
+        >
           {text.bisectStart}
         </button>
-      </div>
+      </section>
     );
   }
 
   return (
-    <div className="plugin-card plugin-card--pad" data-bisect-phase={step.phase}>
+    <section className="plugin-card monitor-bisect monitor-bisect--active" data-bisect-phase={step.phase}>
       <div className={`plugin-callout${step.phase === "found" ? " plugin-callout--warn" : " plugin-callout--info"}`}>
         {step.phase === "testing" ? <Info size={15} strokeWidth={2.2} aria-hidden="true" /> : <Check size={15} strokeWidth={2.2} aria-hidden="true" />}
-        <div>
+        <div className="monitor-bisect__body">
           {step.phase === "testing" ? (
             <span>{bisect?.testing(step.step, step.testedOff.length, step.testedOff.map(titleOf).join("、"))}</span>
           ) : step.phase === "found" ? (
@@ -59,6 +72,6 @@ export function PluginBisectCard({ plugins, onBisect, onOpenPlugin }: {
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

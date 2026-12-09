@@ -60,7 +60,7 @@ export function ShortcutFinder({ owners, onOpenPage }: {
     <SettingsGroup footer={result}>
       <SettingsRow
         title={text.finderTitle}
-        description={text.finderDescription}
+        hint={text.finderDescription}
         control={
           <button
             className={`shortcut-record-button${recording ? " shortcut-record-button--recording" : ""}`}

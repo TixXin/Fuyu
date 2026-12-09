@@ -104,21 +104,21 @@ export function LocalApiAccess({
       <SettingsGroup title={t.accessTitle}>
         <SettingsToggleRow
           title={t.allowWrite}
-          description={t.allowWriteHint}
+          hint={t.allowWriteHint}
           checked={allowWrite}
           disabled={disabled}
           onChange={onAllowWriteChange}
         />
         <SettingsToggleRow
           title={t.allowNotify}
-          description={t.allowNotifyHint}
+          hint={t.allowNotifyHint}
           checked={allowNotify}
           disabled={disabled}
           onChange={onAllowNotifyChange}
         />
         <SettingsToggleRow
           title={t.allowActivities}
-          description={t.allowActivitiesHint}
+          hint={t.allowActivitiesHint}
           checked={allowActivities}
           disabled={disabled}
           onChange={saveActivities}

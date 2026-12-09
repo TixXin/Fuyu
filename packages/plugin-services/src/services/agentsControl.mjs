@@ -1,0 +1,12 @@
+import { defineService } from "../define.mjs";
+
+export const agentsControlV1 = defineService("agents.control/v1", {
+  methods: {
+    capabilities: { timeoutMs: 10_000 },
+    sendPrompt: { timeoutMs: 30_000 },
+    listAdapters: { timeoutMs: 5_000 },
+  },
+  events: {
+    changed: true,
+  },
+});

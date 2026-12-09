@@ -17,9 +17,12 @@ pub(super) const REMOTE_FILES: RemoteFiles = RemoteFiles {
     find: &[
         "for j in $(find .fuyu/agent-antigravity -maxdepth 1 -type f -name '*.json' -mmin -\"$W\" 2>/dev/null); do \
          echo \"$j\"; c=${j##*/}; c=${c#*-}; c=${c%.json}; \
-         f=\".gemini/antigravity-cli/annotations/$c.pbtxt\"; [ -f \"$f\" ] && echo \"$f\"; done",
+         f=\".gemini/antigravity-cli/annotations/$c.pbtxt\"; [ -f \"$f\" ] && echo \"$f\"; \
+         t=\".gemini/antigravity-cli/brain/$c/.system_generated/logs/transcript_full.jsonl\"; \
+         [ -f \"$t\" ] || t=\".gemini/antigravity-cli/brain/$c/.system_generated/logs/transcript.jsonl\"; \
+         [ -f \"$t\" ] && echo \"$t\"; done",
     ],
-    session_dirs: &[],
+    session_dirs: &[".gemini/antigravity-cli/brain/"],
     files: &[],
     checkpoint_dirs: &[".fuyu/agent-antigravity/", ".gemini/antigravity-cli/annotations/"],
 };

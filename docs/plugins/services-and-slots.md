@@ -1,6 +1,6 @@
 # 服务、接缝与插槽参考
 
-本文档列出插件平台已转正的全部**公开服务**、**8 个扩展接缝（Seam）**与**窗口界面插槽（`SLOTS`）**。第三方插件作者从 npm 包 `fuyu-plugin` 导入：`fuyu-plugin/services`（服务定义）和 `fuyu-plugin/protocol`（插槽与主题常量）；其余子路径是 `fuyu-plugin/ui`、`/ui.css`（界面组件，见第九节）、`/testing`（见[测试插件](testing.md)）、`/eslint`（见[自动检查](ci.md)）和 `/host`；在本仓库内部对应 `@fuyu/plugin-services` 与 `@fuyu/plugin-base/protocol`。
+本文档列出插件平台已转正的全部**公开服务**、**9 个扩展接缝（Seam）**与**窗口界面插槽（`SLOTS`）**。第三方插件作者从 npm 包 `fuyu-plugin` 导入：`fuyu-plugin/services`（服务定义）和 `fuyu-plugin/protocol`（插槽与主题常量）；其余子路径是 `fuyu-plugin/ui`、`/ui.css`（界面组件，见第九节）、`/testing`（见[测试插件](testing.md)）、`/eslint`（见[自动检查](ci.md)）和 `/host`；在本仓库内部对应 `@fuyu/plugin-services` 与 `@fuyu/plugin-base/protocol`。
 
 ---
 
@@ -12,6 +12,7 @@
 |---|---|---|---|---|---|
 | `accounts/v1` | `accountsV1` | 宿主内核 | `signIn({ provider, account? })`、`status({ account? })`、`request({ account?, url, method?, headers?, body? })`、`signOut({ account? })` | 无 | 用系统浏览器登录用户在某个网站的账号，凭据留在系统凭据里，以这个账号的身份发请求；只给宿主代码，见下面「十、登录账号」 |
 | `agents/v1` | `agentsV1` | `agents` | `sessions()`、`usage()`、`focus({ provider, sessionId?, cwd?, title? })`、`remoteHosts()` | `changed`、`nextWaiting` | AI 代理会话列表、额度用量、跳到对应终端或编辑器窗口、SSH 远程电脑列表；会话或状态变化时实时发 `changed`（`{ count, running?, waiting?, failed? }`），用户按「跳到下一个等回复的会话」快捷键时发 `nextWaiting` |
+| `agents.control/v1` | `agentsControlV1` | `agents` | `capabilities({ provider, sessionId })`、`sendPrompt({ provider, sessionId, text, effort?, model?, allowForegroundFallback? })`、`listAdapters()` | `changed` | 三层 AI 代理会话控制路由（L1 静默终端/CLI 注入、L2 经 `agents.controls` 扩展接缝注册的原生桌面适配器、L3 仅查看降级），审批复用 `approvals/v1`；不可被第三方 `replaces`，详见下表补充 |
 | `agents.transcript/v1` | `agentsTranscriptV1` | `agents` | `tail({ provider, sessionId, limit?, cursor? })`、`subscribe({ provider, sessionId, cursor? })`、`unsubscribe({ provider, sessionId })` | `appended` | 统一增量读取本地 AI 代理会话历史（规范化 Session IR：`text` / `thinking` / `toolUse` / `toolResult` / `approval` / `error`），自动脱敏敏感凭据并将单条工具输出截断在 8 KB 内；不可被第三方 `replaces`，详见下表补充 |
 | `ai/v1` | `aiV1` | `ai-services` | `ask({ messages, system?, engine? })`（流式 `progress`）、`status({ engine? })` | 无 | 多轮 AI 问答，用「设置 › AI 服务」里的服务和模型；关闭快捷翻译不影响 `ai/v1`；`messages` 里 `user` 可带 PNG / JPEG / WebP 的 data URL 图片（要模型支持看图），回答带 `local` 表示是不是本机模型；`status` 说模型配没配好（`ready`）、是不是本机（`local`）、用户有没有把它标成能看图（`images`），不发请求 |
 | `approvals/v1` | `approvalsV1` | `agents` | `list()`、`decide({ id, decision, message? })`、`permission()` | `arrived`、`closed` | AI 代理待审批队列、到达/结束实时事件与代为裁决（仅 `"allow"` / `"deny"`）；需在 `fuyu.permissions` 声明 `approvals:read` / `approvals:decide`，`decide` 仅宿主可调且默认拒绝、需用户在插件详情显式授权，不可被第三方 `replaces`，受限宿主禁用，详见下表补充 |
@@ -57,6 +58,10 @@
 
 `agents/v1` 的 `changed`：载荷 `{ count, running?, waiting?, failed? }`，窗口与插件宿主两侧均实时推送（宿主侧仅在有插件订阅时开启按需监听）。AI 代理会话开始运行、等待确认、完成、失败、退出，外部上报的状态变化或外部 `agentSources` 增删时触发，短时间内的连续变化合并成一次（约 150 ms），仅时间戳变化时不重复发送；需要各代理详情（如 `provider`、`title`、`phase`、`light`）时再调一次 `sessions()`。插件宿主里的 `sessions()` 列的时间范围跟岛上 Agent 列表的设置一致（默认 24 小时），`others` 和岛上一样只含外部上报的状态。
 
+**`agents.control/v1`**（`0.3.17-beta.2` 起，由内置 `agents` 提供，不允许第三方 `replaces`）：
+- **三层控制路由与能力探测**：`capabilities({ provider, sessionId })` 如实返回 `{ controlTier: "L1" | "L2" | "L3", canReadHistory, canApprove, canSendPrompt, canSwitchEffort, effortOptions?, needsUnlock, channel?, adapterId? }`；`sendPrompt` 优先走 L1 静默通道（`tmux`、`wezterm`、VS Code 扩展回环桥接、以及非运行中本地会话的 `claude-cli` / `codex-cli` 协议恢复，不抢焦点、锁屏可用），无 L1 或显式允许 `allowForegroundFallback: true` 时路由至按 `priority` 排序的 L2 适配器，仍无匹配时返回 `NO_CONTROL_CHANNEL`。审批统一复用 `approvals/v1`。
+- **可热更新 L2 适配器接缝**：宿主插件通过 `agents.controls` 扩展接缝（`ctx.agentControls.register(spec)` / `registerAdapter(spec)`）注册 `{ id?, provider, priority?, match?, sendPrompt, switchEffort?, effortOptions?, needsUnlock? }`，插件卸载或热重载时自动撤除并触发 `changed` 事件。类型见 `packages/plugin-services/src/services/agentsControl.d.mts`。
+
 **`agents.transcript/v1`**（`0.3.17-beta.2` 起，由内置 `agents` 提供，不允许第三方 `replaces`）：
 - **统一 Session IR 与按优先级覆盖**：原生支持 Claude（CLI 与 Desktop，`claudeCode`）、Antigravity（`antigravity`）、Codex（`codex`）、DeepSeek（`dsh`）、WorkBuddy（`workbuddy`）与 Cursor（`cursor`）的本地会话转录增量读取，统一规整为 `{ id, seq, role, blocks, model?, effort?, timestamp }`；其余暂未接入转录文件格式的代理或尚无本地转录文件的会话优雅降级返回 `mode: "summary"`（基于既有会话摘要）或 `mode: "unavailable"`。
 - **游标分页、按需监听与脱敏截断**：`tail({ provider, sessionId, limit?, cursor? })` 支持尾部窗口与 `cursor` 增量读取（`limit` 默认 50、上限 200）；`subscribe` / `unsubscribe` 配合 `appended` 事件按需推送新增消息，无活跃订阅时 Rust 侧零后台轮询线程，订阅方宿主断开或插件停用时自动回收；单条 `toolResult.output` 按 UTF-8 字符边界截断在 8 KB 内并标记 `truncated: true`，所有文本块均经过密钥/令牌/环境变量脱敏。类型见 `packages/plugin-services/src/services/agentsTranscript.d.mts`。
@@ -73,7 +78,7 @@
 
 ---
 
-## 二、8 个扩展接缝（Seam：多加一个来源 / 引擎 / 动作）
+## 二、9 个扩展接缝（Seam：多加一个来源 / 引擎 / 动作）
 
 除了通过 `provides` / `replaces` 整体替换上述服务外，插件还可以只往内置功能里**多加一个来源、引擎或动作**，插件停用时注册项自动撤除：
 
@@ -87,6 +92,7 @@
 | **6. 截图后动作** | `screenshot.actions` | `ctx.screenshotActions.register(spec)` | `{ id, label: { "zh-CN", en }, icon?, order?, keeps?, run({ path, saved, thumbnail, source, locale }) }`，出现在截图完成通知卡与截图历史面板；`source` 是截图开始时前台的 `{ app, title, url }` 或 `null`；`keeps: true` 时交给 `run` 的是复制进 `screenshots/kept/` 的那份（不被历史清理），适合要长期引用图片的动作；例子见官方插件「截图图床」（`plugins/v3/official/image-host/src/host.ts`） |
 | **7. 消息来源** | `messages.sources` | `ctx.messageSources.register(spec)` | `{ id, label, order?, status?, clear?, open? }`，可新增消息来源标签或按同名 `id`（如 `qqMail`）替换单个内置来源 |
 | **8. 搜索来源** | `search.sources` | `ctx.searchSources.register(spec)`、`ctx.searchSources.changed(id)` | `{ id, label: { "zh-CN", en }, icon?, keyword?, order?, items?({ locale }), search?({ text, locale }, { signal, limit }), minLength?, timeoutMs?, cacheMs?, run?(item, { locale, text }) }`，`items`（目录型，岛上按拼音和首字母本地匹配）和 `search`（查询型，每次输入都问，800 毫秒超时）至少给一个；条目 `{ id, title, subtitle?, icon?, keywords?, keyword?, score?, dedupe?, copy? }`，回车时调 `run`，没有 `run` 时复制 `copy`；出现在统一搜索（默认 `Ctrl+Alt+Space`，Mac 上是 ⌃⌥⌘Space）里。**要用 `ctx.inject(["search.sources"], (inner) => inner.searchSources.register(...))` 注册**，不要在导出的 `inject` 里写可选的 `search.sources`，否则统一搜索关着或旧版浮屿上插件会一直等着；例子见官方插件「应用启动台」（`plugins/v3/official/launcher/src/searchSource.ts`），字段细节见 [search.md](../architecture/plugins/search.md) |
+| **9. AI 代理控制适配器** | `agents.controls` | `ctx.agentControls.register(spec)` | `{ id?, provider, priority?, match?(session), sendPrompt(params), switchEffort?(params), effortOptions?, needsUnlock? }`，为 `agents.control/v1` 注册可热更新的 L2 控制适配器（按 `priority` 降序匹配，`provider` 可写具体代理名或 `"*"`），插件停用时自动撤除 |
 
 ---
 
@@ -596,6 +602,6 @@ export default function apply(ctx) {
 | 0.3.16-beta.1 | `accounts/v1` | | |
 | 0.3.16-beta.2 | `system-context/v1`（0.3.16-beta.1 起是实验接口） | `plugin-window.view/v1`（0.3.11 起是实验接口） | `windows`（同左）、`ui/v1`（`fuyu-plugin/ui`，0.3.16-beta.1 起是实验接口） |
 | 0.3.17-beta.1 | `approvals/v1`、`fuyu.weather/v1`、`system-control/v1` | `desktop.widget/v1` | |
-| 0.3.17-beta.2 | `agents.transcript/v1` | | |
+| 0.3.17-beta.2 | `agents.control/v1`、`agents.transcript/v1` | | `agents.controls` |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

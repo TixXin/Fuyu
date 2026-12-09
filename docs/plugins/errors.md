@@ -229,7 +229,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `non-replaceable`
 
-`fuyu.replaces` 写了不可被第三方替换的安全核心服务（如 `"agents.transcript/v1"`、`"approvals/v1"`、`"system-control/v1"`）。从 `fuyu.replaces` 中移除它。
+`fuyu.replaces` 写了不可被第三方替换的安全核心服务（如 `"agents.control/v1"`、`"agents.transcript/v1"`、`"approvals/v1"`、`"system-control/v1"`）。从 `fuyu.replaces` 中移除它。
 
 ### `approvals-inject`
 

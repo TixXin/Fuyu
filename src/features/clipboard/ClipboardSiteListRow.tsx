@@ -15,7 +15,7 @@ export function ClipboardSiteListRow({ id, title, description, placeholder, site
   const [draft, setDraft] = useState(saved);
   useEffect(() => setDraft(saved), [saved]);
   return (
-    <SettingsRow indent title={title} description={description} labelFor={id}>
+    <SettingsRow indent title={title} hint={description} labelFor={id}>
       <SettingsInput
         id={id}
         value={draft}

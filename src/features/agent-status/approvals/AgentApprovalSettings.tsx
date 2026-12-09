@@ -40,7 +40,7 @@ export function AgentApprovalSettings({ islandSettings, onIslandSettingsChange }
             <SettingsToggleRow
               indent
               title={text.whenInFront}
-              description={text.whenInFrontHint}
+              hint={text.whenInFrontHint}
               checked={settings.whenInFront}
               onChange={(whenInFront) => setSettings({ ...settings, whenInFront })}
             />
@@ -49,14 +49,14 @@ export function AgentApprovalSettings({ islandSettings, onIslandSettingsChange }
                 <SettingsToggleRow
                   indent
                   title={expandText.approval}
-                  description={expandText.approvalHint}
+                  hint={expandText.approvalHint}
                   checked={islandSettings.agentAlertApproval}
                   onChange={(checked) => updateAutoExpand("agentAlertApproval", checked)}
                 />
                 <SettingsToggleRow
                   indent
                   title={expandText.question}
-                  description={expandText.questionHint}
+                  hint={expandText.questionHint}
                   checked={islandSettings.agentAlertQuestion}
                   onChange={(checked) => updateAutoExpand("agentAlertQuestion", checked)}
                 />

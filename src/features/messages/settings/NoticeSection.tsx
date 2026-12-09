@@ -61,13 +61,13 @@ export function NoticeSection({ settings, wechatReminders, onSettingsChange }: {
       <SettingsGroup title={labels.afterTitle}>
         <SettingsToggleRow
           title={labels.otpCopyLabel}
-          description={labels.otpCopyDescription}
+          hint={labels.otpCopyDescription}
           checked={otpCopyEnabled}
           onChange={(on) => void setMessageOtpCopyEnabled(on)}
         />
         <SettingsToggleRow
           title={labels.autoClearLabel}
-          description={isMacOS ? labels.autoClearDescriptionMac : labels.autoClearDescription}
+          hint={isMacOS ? labels.autoClearDescriptionMac : labels.autoClearDescription}
           checked={autoClear}
           onChange={(on) => void setMessageAutoClearEnabled(on)}
         />

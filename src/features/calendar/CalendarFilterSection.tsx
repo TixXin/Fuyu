@@ -11,25 +11,25 @@ export function CalendarFilterSection() {
     <SettingsGroup title={text.filterGroup}>
       <SettingsToggleRow
         title={text.hideDeclined}
-        description={text.hideDeclinedHint}
+        hint={text.hideDeclinedHint}
         checked={prefs.hideDeclined}
         onChange={(hideDeclined) => setPrefs({ ...prefs, hideDeclined })}
       />
       <SettingsToggleRow
         title={text.ignoreFreeInCountdown}
-        description={text.ignoreFreeInCountdownHint}
+        hint={text.ignoreFreeInCountdownHint}
         checked={prefs.ignoreFreeInCountdown}
         onChange={(ignoreFreeInCountdown) => setPrefs({ ...prefs, ignoreFreeInCountdown })}
       />
       <SettingsToggleRow
         title={text.mergeDuplicateEvents}
-        description={text.mergeDuplicateEventsHint}
+        hint={text.mergeDuplicateEventsHint}
         checked={prefs.mergeDuplicateEvents}
         onChange={(mergeDuplicateEvents) => setPrefs({ ...prefs, mergeDuplicateEvents })}
       />
       <SettingsToggleRow
         title={text.includeTimedTodos}
-        description={text.includeTimedTodosHint}
+        hint={text.includeTimedTodosHint}
         checked={prefs.includeTimedTodos}
         onChange={(includeTimedTodos) => setPrefs({ ...prefs, includeTimedTodos })}
       />

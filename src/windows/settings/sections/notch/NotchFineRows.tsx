@@ -52,7 +52,7 @@ export function NotchFineRows({
       />
       <SettingsSliderRow
         title={text.gap}
-        description={text.gapHint}
+        hint={text.gapHint}
         value={gap}
         min={NOTCH_RING_GAP.min}
         max={NOTCH_RING_GAP.max}
@@ -64,7 +64,7 @@ export function NotchFineRows({
       />
       <SettingsRow
         title={text.bottom}
-        description={text.bottomHint}
+        hint={text.bottomHint}
         control={(
           <SettingsChoice
             value={bottom}
@@ -74,7 +74,7 @@ export function NotchFineRows({
           />
         )}
       />
-      <SettingsToggleRow title={text.motion} description={text.motionHint} checked={shared.motion} onChange={(motion) => onShared({ motion })} />
+      <SettingsToggleRow title={text.motion} hint={text.motionHint} checked={shared.motion} onChange={(motion) => onShared({ motion })} />
     </>
   );
 }

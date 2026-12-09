@@ -25,7 +25,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
-pub(crate) use decision::Agent;
+pub(crate) use decision::{can_approve_provider, Agent};
 pub(crate) use opencode::{service_state as opencode_service_state, ServiceState as OpencodeService};
 use decision::{Answers, Decision};
 use grants::{ApprovalGrantLevel, GrantStore, PluginApprovalAuditEntry, PluginApprovalGrant};

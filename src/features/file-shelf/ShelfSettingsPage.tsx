@@ -31,7 +31,7 @@ function BehaviorSection({ settings, onSettingsChange }: ShelfSectionProps) {
     <SettingsGroup title={labels.title}>
       <SettingsToggleRow
         title={labels.expandOnDrop}
-        description={settings.shelfExpandOnDrop ? undefined : labels.expandOnDropHint}
+        hint={settings.shelfExpandOnDrop ? undefined : labels.expandOnDropHint}
         checked={settings.shelfExpandOnDrop}
         onChange={(shelfExpandOnDrop) => update({ shelfExpandOnDrop })}
       />

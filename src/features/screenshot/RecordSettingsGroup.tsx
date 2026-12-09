@@ -23,7 +23,7 @@ export function RecordSettingsGroup({ screenshot, onChange }: { screenshot: Scre
     <SettingsGroup title={text.recordTitle}>
       <SettingsRow
         title={text.recordFormat}
-        description={isMacOS ? text.recordFormatHintMac : text.recordFormatHint}
+        hint={isMacOS ? text.recordFormatHintMac : text.recordFormatHint}
         control={
           <SettingsChoice<RecordFormat>
             value={record.format}
@@ -35,7 +35,7 @@ export function RecordSettingsGroup({ screenshot, onChange }: { screenshot: Scre
       />
       <SettingsRow
         title={text.recordFps}
-        description={text.recordFpsHint}
+        hint={text.recordFpsHint}
         control={
           <SettingsChoice
             value={String(record.fps)}
@@ -47,7 +47,7 @@ export function RecordSettingsGroup({ screenshot, onChange }: { screenshot: Scre
       />
       <SettingsRow
         title={text.recordQuality}
-        description={text.recordQualityHint}
+        hint={text.recordQualityHint}
         control={
           <SettingsChoice<RecordQuality>
             value={record.quality}
@@ -59,19 +59,19 @@ export function RecordSettingsGroup({ screenshot, onChange }: { screenshot: Scre
       />
       <SettingsToggleRow
         title={text.recordSystemAudio}
-        description={text.recordSystemAudioHint}
+        hint={text.recordSystemAudioHint}
         checked={record.systemAudio}
         onChange={(systemAudio) => set({ systemAudio })}
       />
       <SettingsToggleRow
         title={text.recordMicrophone}
-        description={isMacOS ? text.recordMicrophoneHintMac : text.recordMicrophoneHint}
+        hint={isMacOS ? text.recordMicrophoneHintMac : text.recordMicrophoneHint}
         checked={record.microphone}
         onChange={(microphone) => set({ microphone })}
       />
       <SettingsToggleRow
         title={text.recordOwnWindows}
-        description={isMacOS ? text.recordOwnWindowsHintMac : text.recordOwnWindowsHint}
+        hint={isMacOS ? text.recordOwnWindowsHintMac : text.recordOwnWindowsHint}
         checked={record.ownWindows}
         onChange={(ownWindows) => set({ ownWindows })}
       />

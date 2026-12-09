@@ -31,7 +31,7 @@ function ProxyRow({ proxy, onChange }: { proxy: string; onChange: (proxy: string
   useEffect(() => setDraft(proxy), [proxy]);
   const commit = () => draft.trim() !== proxy && onChange(draft.trim());
   return (
-    <SettingsRow indent title={text.proxy} description={isMacOS ? text.proxyHintMac : text.proxyHint}>
+    <SettingsRow indent title={text.proxy} hint={isMacOS ? text.proxyHintMac : text.proxyHint}>
       <SettingsInput
         type="url"
         monospace
@@ -74,7 +74,7 @@ export function UsageSettingsGroup() {
       <SettingsGroup title={text.optionsTitle}>
         <SettingsRow
           title={text.compactBar}
-          description={text.compactBarHint}
+          hint={text.compactBarHint}
           control={
             <SettingsChoice<CollapsedUsageBarMode>
               value={config.collapsedBar}
@@ -88,7 +88,7 @@ export function UsageSettingsGroup() {
           <SettingsRow
             indent
             title={text.compactBarThreshold}
-            description={text.compactBarThresholdHint}
+            hint={text.compactBarThresholdHint}
             control={
               <SettingsSelect
                 value={String(config.collapsedBarThreshold)}
@@ -102,8 +102,8 @@ export function UsageSettingsGroup() {
             }
           />
         ) : null}
-        <SettingsToggleRow title={text.askAnthropic} description={text.askAnthropicHint} checked={config.askAnthropic} onChange={(on) => update("askAnthropic", on)} />
-        {config.askAnthropic ? null : <SettingsToggleRow title={text.askWhenStale} description={text.askWhenStaleHint} checked={config.askWhenStale} onChange={(on) => update("askWhenStale", on)} />}
+        <SettingsToggleRow title={text.askAnthropic} hint={text.askAnthropicHint} checked={config.askAnthropic} onChange={(on) => update("askAnthropic", on)} />
+        {config.askAnthropic ? null : <SettingsToggleRow title={text.askWhenStale} hint={text.askWhenStaleHint} checked={config.askWhenStale} onChange={(on) => update("askWhenStale", on)} />}
         {config.askAnthropic || config.askWhenStale ? <ProxyRow proxy={config.proxy} onChange={(proxy) => update("proxy", proxy)} /> : null}
         {config.askAnthropic ? <SettingsNumberRow indent title={text.interval} value={config.intervalMinutes} min={USAGE_INTERVAL.min} max={USAGE_INTERVAL.max} unit={text.minutes} onChange={(minutes) => update("intervalMinutes", minutes)} /> : null}
       </SettingsGroup>

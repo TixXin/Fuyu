@@ -114,7 +114,8 @@ export function WeChatSourceRows({ controller }: { controller: WeChatRemindersCo
       {options && (
         <SettingsToggleRow
           title={t.wechat.exposeUi}
-          description={<>{t.wechat.exposeUiDescription}{snapshot.exposeStatus && <><br />{snapshot.exposeStatus}</>}</>}
+          hint={t.wechat.exposeUiDescription}
+          description={snapshot.exposeStatus || undefined}
           checked={snapshot.exposeUi}
           indent
           onChange={(enabled) => void setExposeUi(enabled)}
@@ -124,14 +125,14 @@ export function WeChatSourceRows({ controller }: { controller: WeChatRemindersCo
         <>
           <SettingsToggleRow
             title={t.wechat.hideTaskbarButton}
-            description={t.wechat.hideTaskbarButtonDescription}
+            hint={t.wechat.hideTaskbarButtonDescription}
             checked={snapshot.hideTaskbarButton}
             indent
             onChange={(enabled) => void setHideTaskbarButton(enabled)}
           />
           <SettingsRow
             title={t.wechat.watchContacts}
-            description={t.wechat.watchContactsDescription}
+            hint={t.wechat.watchContactsDescription}
             labelFor="wechat-watch-contacts"
             indent
           >
@@ -149,7 +150,7 @@ export function WeChatSourceRows({ controller }: { controller: WeChatRemindersCo
           </SettingsRow>
           <SettingsToggleRow
             title={t.wechat.watchAllowMentions}
-            description={t.wechat.watchAllowMentionsDescription}
+            hint={t.wechat.watchAllowMentionsDescription}
             checked={watchAllowMentions}
             disabled={busy || watchContacts.length === 0}
             indent

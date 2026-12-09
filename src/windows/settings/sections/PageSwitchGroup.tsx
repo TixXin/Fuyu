@@ -35,9 +35,9 @@ function PageSwitchThumb({ effect, speed, axis, turn }: { effect: PageSwitchEffe
   );
 }
 
-function EffectRow({ title, description, value, speed, axis, onChange }: {
+function EffectRow({ title, hint, value, speed, axis, onChange }: {
   title: string;
-  description: string;
+  hint: string;
   value: PageSwitchEffect;
   speed: PageSwitchSpeed;
   axis: SwitchAxis;
@@ -49,7 +49,7 @@ function EffectRow({ title, description, value, speed, axis, onChange }: {
   return (
     <SettingsRow
       title={title}
-      description={description}
+      hint={hint}
       control={
         <div className="page-switch-row">
           <PageSwitchThumb effect={value} speed={speed} axis={axis} turn={turn} />
@@ -75,18 +75,18 @@ export function PageSwitchGroup({ settings, update }: { settings: IslandSettings
   const text = useTranslation().settings.expand;
   return (
     <SettingsGroup title={text.switchTitle}>
-      <EffectRow title={text.switchPanel} description={text.switchPanelHint} value={settings.pageSwitchPanel} speed={settings.pageSwitchSpeed} axis="x" onChange={(pageSwitchPanel) => update({ pageSwitchPanel })} />
-      <EffectRow title={text.switchSettings} description={text.switchSettingsHint} value={settings.pageSwitchSettings} speed={settings.pageSwitchSpeed} axis="y" onChange={(pageSwitchSettings) => update({ pageSwitchSettings })} />
+      <EffectRow title={text.switchPanel} hint={text.switchPanelHint} value={settings.pageSwitchPanel} speed={settings.pageSwitchSpeed} axis="x" onChange={(pageSwitchPanel) => update({ pageSwitchPanel })} />
+      <EffectRow title={text.switchSettings} hint={text.switchSettingsHint} value={settings.pageSwitchSettings} speed={settings.pageSwitchSpeed} axis="y" onChange={(pageSwitchSettings) => update({ pageSwitchSettings })} />
       <SettingsRow
         title={text.switchIndicator}
-        description={text.switchIndicatorHint}
+        hint={text.switchIndicatorHint}
         control={<SettingsChoice value={settings.pageSwitchIndicator} options={PAGE_SWITCH_INDICATORS.map((value) => ({ value, label: text.switchIndicators[value] }))} ariaLabel={text.switchIndicator} onChange={(pageSwitchIndicator) => update({ pageSwitchIndicator })} />}
       />
       <SettingsRow
         title={text.switchSpeed}
         control={<SettingsChoice value={settings.pageSwitchSpeed} options={PAGE_SWITCH_SPEEDS.map((value) => ({ value, label: text.switchSpeeds[value] }))} ariaLabel={text.switchSpeed} onChange={(pageSwitchSpeed) => update({ pageSwitchSpeed })} />}
       />
-      <SettingsToggleRow title={text.switchDirectional} description={text.switchDirectionalHint} checked={settings.pageSwitchDirectional} onChange={(pageSwitchDirectional) => update({ pageSwitchDirectional })} />
+      <SettingsToggleRow title={text.switchDirectional} hint={text.switchDirectionalHint} checked={settings.pageSwitchDirectional} onChange={(pageSwitchDirectional) => update({ pageSwitchDirectional })} />
     </SettingsGroup>
   );
 }

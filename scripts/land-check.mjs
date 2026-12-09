@@ -12,7 +12,10 @@ const RUST_INPUTS = ["src-tauri/", "plugins/"];
 
 const CHECKED_DOCS = ["docs/plugins/services-and-slots.md"];
 
-const DOCS_ASSETS = ["docs/assets/readme/contributors.svg"];
+const DOCS_ASSETS = [
+  "docs/assets/readme/contributors.svg",
+  "docs/assets/readme/plugin-coauthors.json",
+];
 
 const DOCS_CHECKS = ["pnpm run check:tasks", "node --test tests/scripts/release/readme-contributors.test.mjs"];
 

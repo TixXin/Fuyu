@@ -19,5 +19,5 @@ export function AiPluginRow({ plugin, title, description }: { plugin: string; ti
       .finally(() => setSwitching(false));
   };
 
-  return <SettingsToggleRow since="off" title={title} description={description} checked={on} disabled={switching} onChange={change} />;
+  return <SettingsToggleRow since="off" title={title} hint={description} checked={on} disabled={switching} onChange={change} />;
 }

@@ -32,7 +32,7 @@ export function TuckHintRows({
 
   return (
     <>
-      <SettingsRow className="tuck-settings__strip-row" title={expand.tuckHint} description={expand.tuckHintHint}>
+      <SettingsRow className="tuck-settings__strip-row" title={expand.tuckHint} hint={expand.tuckHintHint}>
         <div className="tuck-settings__strip" {...handlers}>
           <SettingsThumbStrip<TuckHintStyle>
             options={HINT_STYLES.map((value) => ({ value, label: labels[value], hint: expand.tuckHintStyleHints[value] }))}
@@ -52,7 +52,7 @@ export function TuckHintRows({
       {shown && (
         <SettingsRow
           title={expand.tuckHintColor}
-          description={expand.tuckHintColorHint}
+          hint={expand.tuckHintColorHint}
           control={(
             <TuckSwatches
               color={settings.tuckHintColor}
@@ -68,7 +68,7 @@ export function TuckHintRows({
       {shown && (
         <SettingsToggleRow
           title={expand.tuckHintBreathe}
-          description={expand.tuckHintBreatheHint}
+          hint={expand.tuckHintBreatheHint}
           checked={settings.tuckHintBreathe}
           onChange={(tuckHintBreathe) => update({ tuckHintBreathe })}
         />

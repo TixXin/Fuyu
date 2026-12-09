@@ -16,6 +16,7 @@ fn size(width: f64, height: f64) -> Size {
 
 #[test]
 fn picks_comfortable_default_sizes_for_island_and_classic_layouts() {
+    assert_eq!(SettingsLayout::default(), SettingsLayout::Classic);
     assert_eq!(wanted_for(SettingsLayout::Island), size(1120.0, 760.0));
     assert_eq!(wanted_for(SettingsLayout::Classic), size(980.0, 720.0));
 }
@@ -95,6 +96,14 @@ fn legacy_custom_user_size_migrates_into_per_layout_sizes() {
         Some(size(1420.0, 880.0))
     );
     assert_eq!(custom.size_for(SettingsLayout::Island), None);
+
+    let without_layout =
+        parse(r#"{"x":100,"y":80,"width":1320.0,"height":840.0}"#).unwrap();
+    assert_eq!(
+        without_layout.size_for(SettingsLayout::Classic),
+        Some(size(1320.0, 840.0))
+    );
+    assert_eq!(without_layout.size_for(SettingsLayout::Island), None);
 }
 
 #[test]

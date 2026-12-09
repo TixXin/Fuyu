@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
-import { ciVerdict, runCi } from "../../../scripts/mq/verifyCi.mjs";
+import { ciVerdict, pushDraftPr, runCi } from "../../../scripts/mq/verifyCi.mjs";
 import { failedPages, formatElapsed, heartbeatLines, lastLineOf, nextRecord, verificationRefusal, verifiedAt, verifiedCover, verifyDirOf, verifyRequest } from "../../../scripts/mq/verify.mjs";
 
 const SHA = "a".repeat(40);
@@ -167,4 +167,33 @@ test("verifiedCover skips a commit already covered by a passed descendant and su
 
   const fromLegacyRecord = nextRecord(all(SHA), { sha: NEXT, carry: false, pages: [], now: 30, results: [{ step: "ci", ok: false }] });
   assert.equal(verifiedCover(fromLegacyRecord, { sha: OLD, isAncestor }), SHA);
+});
+
+test("ci keeps the land branch when pushDraftPr runs on a draft PR and falls back to try/ when a ready PR is already open", async () => {
+  const fake = fakeCi([{ runs: [run("completed", "success")], jobs: [{ name: "frontend", status: "completed", conclusion: "success" }] }]);
+  const draftResult = await runCi({
+    sha: SHA,
+    ...fake,
+    push: () => ({ rev: "c".repeat(40), remoteBranch: "land/tester/test-pc-main", keepBranch: true, draftPr: { number: 88, url: "https://pr/88" } }),
+    now: () => 0,
+  });
+  assert.equal(draftResult.ok, true);
+  assert.deepEqual(fake.removed, [], "draft PR branch stays pushed so mq:land can reuse the green CI");
+  assert.match(draftResult.detail, /草稿 PR 保留待 mq:land 复用绿勾/);
+
+  const fallbackCalls = [];
+  const res = pushDraftPr({
+    github: {
+      login: () => "tester",
+      findPr: () => ({ number: 99, url: "https://pr/99", state: "OPEN", isDraft: false }),
+    },
+    host: "Test-PC",
+    head: SHA,
+    fallbackTry: (opts) => {
+      fallbackCalls.push(opts.head);
+      return { rev: "d".repeat(40), remoteBranch: "try/tester/test-pc-main" };
+    },
+  });
+  assert.deepEqual(fallbackCalls, [SHA]);
+  assert.equal(res.remoteBranch, "try/tester/test-pc-main");
 });

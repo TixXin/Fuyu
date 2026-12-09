@@ -26,7 +26,7 @@ export function SystemLevelsSettings({ settings }: { settings: IslandSettings })
     <>
       <SettingsToggleRow
         title={<SettingsIconTitle icon={<Volume2 size={15} strokeWidth={1.9} />}>{text.title}</SettingsIconTitle>}
-        description={isMacOS ? text.popupHintMac : text.popupHint}
+        hint={isMacOS ? text.popupHintMac : text.popupHint}
         checked={enabled}
         onChange={(on) => {
           if (!on && !isMacOS) {
@@ -43,7 +43,7 @@ export function SystemLevelsSettings({ settings }: { settings: IslandSettings })
         <SettingsToggleRow
           indent
           title={text.hideNativeOsd}
-          description={text.hideNativeOsdHint}
+          hint={text.hideNativeOsdHint}
           checked={config.hideNativeOsd}
           onChange={(on) => {
             save("hideNativeOsd", on);

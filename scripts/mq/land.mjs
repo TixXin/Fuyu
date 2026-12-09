@@ -69,6 +69,17 @@ export function safeLandBranchRef(remoteBranch, { login, host, branch }) {
   return { ref: `refs/heads/${remoteBranch}` };
 }
 
+export function sameEffectiveCommit(a, b, cwd = process.cwd()) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const treeA = tryGit(["rev-parse", "--verify", "--quiet", `${a}^{tree}`], cwd);
+  const treeB = tryGit(["rev-parse", "--verify", "--quiet", `${b}^{tree}`], cwd);
+  if (!treeA.ok || !treeB.ok || treeA.out !== treeB.out) return false;
+  const parentsA = tryGit(["rev-parse", `${a}^@`], cwd);
+  const parentsB = tryGit(["rev-parse", `${b}^@`], cwd);
+  return parentsA.ok && parentsB.ok && parentsA.out === parentsB.out;
+}
+
 export function pushBranch(remoteBranch, rev, { login, host, branch, git = remoteGit } = {}) {
   const checked = safeLandBranchRef(remoteBranch, { login, host, branch });
   if (checked.error) {
@@ -188,16 +199,22 @@ async function landOnce(options) {
   }
   const login = github.login();
   const remoteBranch = `${landBranchName(login, host, branch)}${chosen?.suffix ?? ""}`;
-  if (!pushBranch(remoteBranch, rev, { login, host, branch, git: remote })) {
+  const readSha = remote.remoteSha ?? remoteGit.remoteSha;
+  const remoteHead = readSha(`refs/heads/${remoteBranch}`) ?? "";
+  const reusedPush = Boolean(remoteHead && sameEffectiveCommit(remoteHead, rev));
+  const effectiveRev = reusedPush ? remoteHead : rev;
+  if (reusedPush) {
+    console.log(`[land] ${remoteBranch} 已在等价提交 ${remoteHead.slice(0, 8)} 上，跳过重复推送以复用已通过的 CI 检查。`);
+  } else if (!pushBranch(remoteBranch, rev, { login, host, branch, git: remote })) {
     console.error(`\n[land] 推送 ${remoteBranch} 失败，见上面的输出。修好后重新 pnpm mq:land --yes。`);
     return fail;
   }
-  const closes = closingIssues(rev);
-  const text = prText(commits, branch, { title, body, files: changedFiles(rev), closes });
+  const closes = closingIssues(effectiveRev);
+  const text = prText(commits, branch, { title, body, files: changedFiles(effectiveRev), closes });
   let pr = github.findPr(remoteBranch);
   const reused = Boolean(pr);
   if (pr) {
-    if (body || title) {
+    if (body || title || pr.isDraft) {
       github.editPr({ number: pr.number, ...text });
       console.log(`[land] PR #${pr.number} 已更新（标题和正文也换成了这次给的）：${pr.url}`);
     } else if (closes.length && github.prBody && github.setBody) {
@@ -209,13 +226,17 @@ async function landOnce(options) {
     } else {
       console.log(`[land] PR #${pr.number} 已更新：${pr.url}`);
     }
+    if (pr.isDraft && github.readyPr) {
+      github.readyPr(pr.number);
+      console.log(`[land] 草稿 PR #${pr.number} 已转为正式 PR${reusedPush ? "（复用已通过的 CI 绿勾，不重跑）" : ""}：${pr.url}`);
+    }
   } else {
     pr = github.createPr({ head: remoteBranch, base: INTEGRATION_BRANCH, ...text });
     console.log(`[land] 开了 PR #${pr.number}：${pr.url}`);
     if (!body) console.log("  没给 --body，正文是从提交自动生成的骨架；补中文说明：写好文件后 pnpm mq:land --yes --body <文件>");
   }
   const mine = { login, hosts: [host, ...aliases], branch };
-  closeSuperseded({ github, git: remote, pr: pr.number, head: rev, mine });
+  closeSuperseded({ github, git: remote, pr: pr.number, head: effectiveRev, mine });
   try {
     ensureAutoMerge(github, pr.number);
   } catch (error) {

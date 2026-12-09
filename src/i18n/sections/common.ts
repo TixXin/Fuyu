@@ -10,6 +10,7 @@ export type CommonText = {
   noMessages: string;
   ago: { justNow: string; minutes: (count: number) => string; hours: (count: number) => string; days: (count: number) => string; yesterday: (time: string) => string; date: (month: number, day: number) => string };
   more: string;
+  moreInfo: string;
   learnMore: string;
   showLess: string;
   chooseFolder: string;
@@ -49,6 +50,7 @@ export const zhCN: CommonText = {
   noMessages: "暂无消息",
   ago: { justNow: "刚刚", minutes: (count) => `${count} 分钟前`, hours: (count) => `${count} 小时前`, days: (count) => `${count} 天前`, yesterday: (time) => `昨天 ${time}`, date: (month, day) => `${month}月${day}日` },
   more: "更多操作",
+  moreInfo: "查看说明",
   learnMore: "了解更多",
   showLess: "收起",
   chooseFolder: "选择文件夹…",
@@ -88,6 +90,7 @@ export const en: CommonText = {
   noMessages: "No messages",
   ago: { justNow: "just now", minutes: (count) => `${count} min ago`, hours: (count) => `${count} h ago`, days: (count) => (count === 1 ? "1 day ago" : `${count} days ago`), yesterday: (time) => `yesterday ${time}`, date: (month, day) => `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][month - 1]} ${day}` },
   more: "More actions",
+  moreInfo: "More info",
   learnMore: "Learn more",
   showLess: "Show less",
   chooseFolder: "Choose folder…",

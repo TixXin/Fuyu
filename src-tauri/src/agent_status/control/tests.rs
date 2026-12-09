@@ -1,0 +1,222 @@
+use std::{
+    fs,
+    io::{Read, Write},
+    net::TcpListener,
+    sync::{Arc, Mutex},
+    thread,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use serde_json::{json, Value};
+
+use super::*;
+use crate::agent_status::{tmux, wezterm};
+
+fn unique_temp_dir(label: &str) -> std::path::PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("fuyu-control-{label}-{}-{nanos}", std::process::id()));
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+#[test]
+fn validates_identities_and_send_inputs_strictly() {
+    assert!(validate_identity("agents.control.probe", "claudeCode", "sess-1_a").is_ok());
+    assert!(validate_identity("agents.control.probe", "", "sess-1").is_err());
+    assert!(validate_identity("agents.control.probe", "claudeCode", "../escape").is_err());
+    assert!(validate_identity("agents.control.probe", "claudeCode", "a/b").is_err());
+
+    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "hello", Some("high"), Some("claude-sonnet-4-6")).is_ok());
+    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "   ", None, None).is_err());
+    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", &"x".repeat(MAX_PROMPT_BYTES + 1), None, None).is_err());
+    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "hi", Some("--evil"), None).is_err());
+    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "hi", None, Some("bad model")).is_err());
+}
+
+#[test]
+fn builds_safe_claude_and_codex_resume_args_and_rejects_bad_flags() {
+    let claude = l1::build_claude_resume_args("sess-42", "fix tests\r\n", Some("HIGH"), Some("claude-opus-4-6")).unwrap();
+    assert_eq!(
+        claude,
+        vec!["--resume", "sess-42", "-p", "--model", "claude-opus-4-6", "--effort", "high", "--", "fix tests"]
+    );
+    assert_eq!(l1::build_claude_resume_args("local_abc", "hi", None, None), Err("INVALID_SESSION"));
+    assert_eq!(l1::build_claude_resume_args("sess-42", "hi", Some("ultra"), None), Err("INVALID_EFFORT"));
+    assert_eq!(l1::build_claude_resume_args("sess-42", "hi", None, Some("--inject")), Err("INVALID_MODEL"));
+
+    let codex = l1::build_codex_resume_args("thread-9", "run cargo test", Some("xhigh"), Some("gpt-5.4")).unwrap();
+    assert_eq!(
+        codex,
+        vec!["exec", "resume", "--model", "gpt-5.4", "-c", "model_reasoning_effort=xhigh", "thread-9", "run cargo test"]
+    );
+    assert_eq!(l1::build_codex_resume_args("thread-9", "hi", Some("max"), None), Err("INVALID_EFFORT"));
+    assert_eq!(l1::allowed_efforts_for_channel("claude-cli"), &["low", "medium", "high", "max"]);
+    assert_eq!(l1::allowed_efforts_for_channel("codex-cli"), &["low", "medium", "high", "xhigh"]);
+    assert!(l1::allowed_efforts_for_channel("tmux").is_empty());
+}
+
+#[test]
+fn classifies_gui_sessions_and_terminal_injection_helpers() {
+    assert!(l1::is_gui_session("claudeCode", "local_123", None));
+    assert!(!l1::is_gui_session("claudeCode", "abc-123", Some("WezTerm")));
+    assert!(l1::is_gui_session("antigravity", "conv-1", None));
+    assert!(l1::is_gui_session("workbuddy", "wb-1", None));
+    assert!(l1::is_gui_session("cursor", "cur-1", None));
+    assert!(l1::is_gui_session("codex", "c-1", Some("Codex")));
+    assert!(!l1::is_gui_session("codex", "c-1", Some("Codex CLI")));
+
+    assert!(!tmux::uses_paste_buffer("continue please"));
+    assert!(tmux::uses_paste_buffer("line 1\nline 2"));
+    assert!(tmux::uses_paste_buffer("-leading-dash"));
+    assert!(tmux::uses_paste_buffer(&"a".repeat(257)));
+
+    assert_eq!(wezterm::parse_pane_id_env(" 42 "), Some(42));
+    assert_eq!(wezterm::parse_pane_id_env(""), None);
+    assert_eq!(wezterm::parse_pane_id_env("abc"), None);
+    let list = br#"[{"window_id":0,"tab_id":0,"pane_id":11,"title":"Claude","tty_name":"/dev/ttys001"},{"window_id":0,"tab_id":1,"pane_id":22,"title":"Codex"}]"#;
+    assert_eq!(wezterm::select_pane_id_with_env(list, Some("22"), None, None), Some(22));
+    assert_eq!(wezterm::select_pane_id_with_env(list, Some("999"), Some("/dev/ttys001"), None), Some(11));
+}
+
+#[test]
+fn vscode_bridge_probes_authenticates_and_sends_silently_over_loopback() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let received: Arc<Mutex<Vec<(String, Value)>>> = Arc::new(Mutex::new(Vec::new()));
+    let received_server = Arc::clone(&received);
+    let expected_bearer = "bridge-secret-xyz";
+
+    let server = thread::spawn(move || {
+        for _ in 0..2 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            let mut req_bytes = Vec::new();
+            let mut chunk = [0u8; 1024];
+            loop {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                req_bytes.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = req_bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&req_bytes[..pos]);
+                    let content_len = head
+                        .lines()
+                        .find_map(|line| {
+                            let (k, v) = line.split_once(':')?;
+                            k.eq_ignore_ascii_case("content-length")
+                                .then(|| v.trim().parse::<usize>().ok())
+                                .flatten()
+                        })
+                        .unwrap_or(0);
+                    if req_bytes.len() >= pos + 4 + content_len {
+                        break;
+                    }
+                }
+            }
+            let req = String::from_utf8_lossy(&req_bytes).into_owned();
+            let first_line = req.lines().next().unwrap_or("");
+            let path = first_line.split_whitespace().nth(1).unwrap_or("").to_string();
+            let authorized = req
+                .lines()
+                .any(|line| line.eq_ignore_ascii_case(&format!("Authorization: Bearer {expected_bearer}")));
+            let body_str = req.split_once("\r\n\r\n").map(|(_, b)| b).unwrap_or("");
+            let body: Value = serde_json::from_str(body_str).unwrap_or(Value::Null);
+            received_server.lock().unwrap().push((path.clone(), body));
+            let (status, resp_body) = if !authorized {
+                ("401 Unauthorized", json!({ "ok": false, "errorCode": "UNAUTHORIZED" }))
+            } else if path == "/probe" {
+                ("200 OK", json!({ "matched": true, "terminalName": "claude-term" }))
+            } else {
+                ("200 OK", json!({ "ok": true, "terminalName": "claude-term" }))
+            };
+            let payload = resp_body.to_string();
+            let resp = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let dir = unique_temp_dir("vscode");
+    fs::write(
+        dir.join("dead.json"),
+        json!({ "pid": 999999, "port": port, "bearer": "wrong", "appName": "VS Code" }).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("live.json"),
+        json!({ "pid": 4242, "port": port, "bearer": expected_bearer, "appName": "VS Code" }).to_string(),
+    )
+    .unwrap();
+
+    let target = vscode_bridge::probe_in(&dir, &[777], Some("Claude"), |pid| pid == 4242).unwrap();
+    assert_eq!(target.port, port);
+    assert_eq!(target.terminal_name.as_deref(), Some("claude-term"));
+
+    vscode_bridge::send_text(&target, &[777], Some("Claude"), "hello silently").unwrap();
+    server.join().unwrap();
+
+    let calls = received.lock().unwrap();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0].0, "/probe");
+    assert_eq!(calls[1].0, "/send-text");
+    assert_eq!(calls[1].1["text"], "hello silently");
+    assert_eq!(calls[1].1["addNewLine"], true);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn probe_reports_honest_l3_capabilities_for_gui_and_transcript_sessions() {
+    let home = unique_temp_dir("probe");
+    let app_dir = home.join("app");
+    let agent_dir = home.join("agent");
+    let claude_dir = home.join(".claude").join("projects").join("demo");
+    fs::create_dir_all(&app_dir).unwrap();
+    fs::create_dir_all(&agent_dir).unwrap();
+    fs::create_dir_all(&claude_dir).unwrap();
+    fs::write(
+        claude_dir.join("local_desktop1.jsonl"),
+        "{\"type\":\"user\",\"uuid\":\"u1\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}\n",
+    )
+    .unwrap();
+
+    let desktop_probe = l1::probe_in(&home, &app_dir, &agent_dir, "claudeCode", "local_desktop1");
+    assert_eq!(desktop_probe.control_tier, "L3");
+    assert!(desktop_probe.can_read_history);
+    assert!(desktop_probe.can_approve);
+    assert!(!desktop_probe.can_send_prompt);
+    assert!(!desktop_probe.can_switch_effort);
+    assert!(desktop_probe.needs_unlock);
+    assert_eq!(desktop_probe.channel, None);
+
+    let cursor_probe = l1::probe_in(&home, &app_dir, &agent_dir, "cursor", "cur-session-1");
+    assert_eq!(cursor_probe.control_tier, "L3");
+    assert!(!cursor_probe.can_approve);
+    assert!(!cursor_probe.can_send_prompt);
+    assert!(cursor_probe.needs_unlock);
+
+    let rejected = l1::send_l1_in(
+        l1::ControlDirs {
+            home: &home,
+            app: &app_dir,
+            agent: &agent_dir,
+        },
+        "claudeCode",
+        "local_desktop1",
+        "hi",
+        None,
+        None,
+    );
+    assert!(!rejected.accepted);
+    assert_eq!(rejected.tier_used, None);
+    assert_eq!(rejected.error_code.as_deref(), Some("NO_L1_CHANNEL"));
+
+    let _ = fs::remove_dir_all(&home);
+}

@@ -30,12 +30,12 @@
       "zh-CN": {
         "group": "启动与语言",
         "title": "托盘卡片样式",
-        "description": "托盘图标隐藏时用不到卡片。"
+        "description": "托盘图标隐藏时用不到卡片。 点托盘图标（左键或右键）弹出的卡片。"
       },
       "en": {
         "group": "Startup and language",
         "title": "Tray card style",
-        "description": "The card isn't available while the tray icon is hidden."
+        "description": "The card isn't available while the tray icon is hidden. The card that opens when you click the tray icon (left or right click)."
       }
     },
     {
@@ -271,7 +271,7 @@
       "zh-CN": {
         "group": "浅色和深色",
         "title": "保持深色",
-        "description": "配色是浅色时，选中的部分仍然用深色那一套。独立窗口指翻译和剪贴板窗口，设置窗口跟随配色。 现在是深色，换成浅色后才看得出区别。",
+        "description": "现在是深色，换成浅色后才看得出区别。 配色是浅色时，选中的部分仍然用深色那一套。独立窗口指翻译和剪贴板窗口，设置窗口跟随配色。",
         "options": [
           "岛屿",
           "面板",
@@ -281,7 +281,7 @@
       "en": {
         "group": "Light and dark",
         "title": "Keep dark",
-        "description": "With light colors, the selected parts still use the dark set. Other windows are the translation and clipboard windows; the settings window follows the colors. Colors are dark now; this shows once they turn light.",
+        "description": "Colors are dark now; this shows once they turn light. With light colors, the selected parts still use the dark set. Other windows are the translation and clipboard windows; the settings window follows the colors.",
         "options": [
           "Island",
           "Panel",
@@ -1630,13 +1630,11 @@
       "page": "behavior",
       "zh-CN": {
         "group": "展开",
-        "title": "鼠标移开后自动收起",
-        "description": "点开面板看完后，鼠标移出就自动收起，不用再点外部"
+        "title": "鼠标移开后自动收起"
       },
       "en": {
         "group": "Opening",
-        "title": "Close when pointer leaves",
-        "description": "Closes the panel after the pointer leaves, without clicking outside"
+        "title": "Close when pointer leaves"
       }
     },
     {
@@ -1691,13 +1689,11 @@
       "page": "behavior",
       "zh-CN": {
         "group": "展开",
-        "title": "记住上次退出时的面板页面",
-        "description": "下次展开面板时回到上次收起或退出前停留的页面，而不是每次都回到首页"
+        "title": "记住上次退出时的面板页面"
       },
       "en": {
         "group": "Opening",
-        "title": "Remember last panel page",
-        "description": "Reopen the page you were on before closing the panel or quitting, instead of returning to the Home page each time"
+        "title": "Remember last panel page"
       },
       "since": "0.3.15-beta.1"
     },
@@ -4968,12 +4964,12 @@
       "zh-CN": {
         "group": "按用途指定",
         "title": "看图",
-        "description": "暂无可用看图模型：先在上方为已配置服务商勾上「这个模型能看图」"
+        "description": "暂无可用看图模型：先在上方为已配置服务商勾上「这个模型能看图」 截图问 AI 和带图片提问；仅列已标为「这个模型能看图」的模型"
       },
       "en": {
         "group": "Override by purpose",
         "title": "Vision",
-        "description": "No vision models available yet: turn on 'This model can see pictures' above for a configured provider"
+        "description": "No vision models available yet: turn on 'This model can see pictures' above for a configured provider Ask AI on screenshots and image prompts; lists only models marked as able to see pictures"
       },
       "since": "0.3.16-beta.12"
     },
@@ -6220,11 +6216,13 @@
       "page": "generalApi",
       "zh-CN": {
         "group": "给 AI 工具用（MCP）",
-        "title": "fuyu 命令"
+        "title": "fuyu 命令",
+        "description": "其他支持 MCP 的工具，命令填这个路径，参数填 mcp。"
       },
       "en": {
         "group": "For AI tools (MCP)",
-        "title": "fuyu command"
+        "title": "fuyu command",
+        "description": "For other tools that support MCP, use this path as the command and mcp as the argument."
       },
       "since": "0.3.15-beta.3"
     },
@@ -6299,12 +6297,12 @@
       "zh-CN": {
         "group": "帮助",
         "title": "浮屿占用",
-        "description": "浮屿连同网页渲染和插件进程一共占的 CPU 和内存。现在：CPU 正在测（单核）· 内存 190.0 MB"
+        "description": "现在：CPU 正在测（单核）· 内存 190.0 MB 浮屿连同网页渲染和插件进程一共占的 CPU 和内存。"
       },
       "en": {
         "group": "Help",
         "title": "Fuyu's usage",
-        "description": "CPU and memory Fuyu uses, with its web rendering and plugin processes.Now: CPU Measuring (one core) · memory 190.0 MB"
+        "description": "Now: CPU Measuring (one core) · memory 190.0 MB CPU and memory Fuyu uses, with its web rendering and plugin processes."
       },
       "since": "0.3.16-beta.8"
     },

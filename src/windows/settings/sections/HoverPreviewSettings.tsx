@@ -52,7 +52,7 @@ export function HoverPreviewSettings({
       <SettingsRow
         indent
         title={expand.previewSources}
-        description={expand.previewSourcesHint}
+        hint={expand.previewSourcesHint}
       >
         <div className="hover-preview-sources" role="list" aria-label={expand.previewSources}>
           {allSources.map((source) => {
@@ -108,7 +108,7 @@ export function HoverPreviewSettings({
       <SettingsRow
         indent
         title={expand.previewEmptyAction}
-        description={expand.previewEmptyActionHint}
+        hint={expand.previewEmptyActionHint}
         control={
           <SettingsChoice<HoverPreviewEmptyAction>
             value={settings.previewEmptyAction}
@@ -125,7 +125,7 @@ export function HoverPreviewSettings({
       <SettingsRow
         indent
         title={expand.previewLayout}
-        description={expand.previewLayoutHint}
+        hint={expand.previewLayoutHint}
         control={
           <SettingsChoice<HoverPreviewLayout>
             value={settings.previewLayout}
@@ -141,7 +141,7 @@ export function HoverPreviewSettings({
       <SettingsToggleRow
         indent
         title={expand.previewChipContext}
-        description={expand.previewChipContextHint}
+        hint={expand.previewChipContextHint}
         checked={settings.previewChipContext}
         onChange={(previewChipContext) => onChange({ previewChipContext })}
       />
@@ -149,7 +149,7 @@ export function HoverPreviewSettings({
         <SettingsToggleRow
           indent
           title={expand.previewRotate}
-          description={expand.previewRotateHint}
+          hint={expand.previewRotateHint}
           checked={settings.previewRotate}
           onChange={(previewRotate) => onChange({ previewRotate })}
         />
@@ -157,7 +157,7 @@ export function HoverPreviewSettings({
       <SettingsRow
         indent
         title={expand.previewAutoExpand}
-        description={expand.previewAutoExpandHint}
+        hint={expand.previewAutoExpandHint}
         control={
           <SettingsChoice<string>
             value={String(settings.previewAutoExpandMs)}

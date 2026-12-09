@@ -25,358 +25,595 @@
               </button>
             </div>
           </section>
-          <h3 class="plugin-page__heading">
-            浮屿自身
-            <span class="plugin-page__heading-meta">
-              主进程、网页渲染和插件进程加在一起，每 2 秒刷新
-            </span>
-          </h3>
-          <div class="plugin-card plugin-card--pad app-usage" data-app-usage="ready">
-            <div class="plugin-metrics">
-              <div class="plugin-metric" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
-                <span>
-                  CPU（单核）
+          <div class="monitor-hero">
+            <section class="plugin-card monitor-card app-usage" data-app-usage="ready">
+              <header class="monitor-card__head">
+                <div class="monitor-card__title-wrap">
+                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--accent">
+                    <svg aria-hidden="true" class="lucide lucide-cpu" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="monitor-card__titles">
+                    <h3 class="monitor-card__title">
+                      浮屿自身
+                    </h3>
+                    <span class="monitor-card__sub">
+                      主进程、网页渲染和插件进程汇总 · 每 2 秒刷新
+                    </span>
+                  </div>
+                </div>
+                <span class="monitor-chip">
+                  4 个进程
                 </span>
-                <b data-usage="cpu">
-                  0.0%
-                </b>
+              </header>
+              <div class="plugin-metrics monitor-kpis">
+                <div class="plugin-metric monitor-kpi" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
+                  <span>
+                    CPU（单核）
+                  </span>
+                  <b data-usage="cpu">
+                    0.0%
+                  </b>
+                </div>
+                <div class="plugin-metric monitor-kpi" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
+                  <span>
+                    内存
+                  </span>
+                  <b data-usage="memory">
+                    340.0 MB
+                  </b>
+                </div>
               </div>
-              <div class="plugin-metric" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
-                <span>
-                  内存
-                </span>
-                <b data-usage="memory">
-                  340.0 MB
-                </b>
+              <div aria-hidden="true" class="app-usage__bar">
+                <i class="app-usage__seg app-usage__seg--main" style="width: 11.7647%"></i>
+                <i class="app-usage__seg app-usage__seg--webview" style="width: 70.5882%"></i>
+                <i class="app-usage__seg app-usage__seg--other" style="width: 17.6471%"></i>
               </div>
-            </div>
-            <div class="app-usage__groups">
-              <div class="app-usage__row" data-usage-group="main">
-                <span class="app-usage__name">
-                  主进程
-                </span>
-                <span class="app-usage__count">
-                  1 个进程
-                </span>
-                <span class="app-usage__num">
-                  0.0%
-                </span>
-                <span class="app-usage__num">
-                  40.0 MB
-                </span>
+              <div class="app-usage__groups">
+                <div class="app-usage__row" data-usage-group="main">
+                  <span class="app-usage__name">
+                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--main"></i>
+                    <span class="app-usage__name-text">
+                      主进程
+                    </span>
+                  </span>
+                  <span class="app-usage__count">
+                    1 个进程
+                  </span>
+                  <span class="app-usage__num">
+                    0.0%
+                  </span>
+                  <span class="app-usage__num app-usage__mem">
+                    40.0 MB
+                    <em class="app-usage__pct">
+                      12
+                      %
+                    </em>
+                  </span>
+                </div>
+                <div class="app-usage__row" data-usage-group="webview">
+                  <span class="app-usage__name">
+                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--webview"></i>
+                    <span class="app-usage__name-text">
+                      网页渲染（WebView2）
+                    </span>
+                  </span>
+                  <span class="app-usage__count">
+                    2 个进程
+                  </span>
+                  <span class="app-usage__num">
+                    0.0%
+                  </span>
+                  <span class="app-usage__num app-usage__mem">
+                    240.0 MB
+                    <em class="app-usage__pct">
+                      71
+                      %
+                    </em>
+                  </span>
+                </div>
+                <div class="app-usage__row" data-usage-group="other">
+                  <span class="app-usage__name">
+                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--other"></i>
+                    <span class="app-usage__name-text">
+                      插件和其他
+                    </span>
+                  </span>
+                  <span class="app-usage__count">
+                    1 个进程
+                  </span>
+                  <span class="app-usage__num">
+                    0.0%
+                  </span>
+                  <span class="app-usage__num app-usage__mem">
+                    60.0 MB
+                    <em class="app-usage__pct">
+                      18
+                      %
+                    </em>
+                  </span>
+                </div>
               </div>
-              <div class="app-usage__row" data-usage-group="webview">
-                <span class="app-usage__name">
-                  网页渲染（WebView2）
-                </span>
-                <span class="app-usage__count">
-                  2 个进程
-                </span>
-                <span class="app-usage__num">
-                  0.0%
-                </span>
-                <span class="app-usage__num">
-                  240.0 MB
-                </span>
+              <p class="plugin-diag__intro app-usage__reference">
+                参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
+              </p>
+            </section>
+            <section class="plugin-card monitor-card monitor-process" data-process="open">
+              <header class="monitor-card__head">
+                <div class="monitor-card__title-wrap">
+                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--ok">
+                    <svg aria-hidden="true" class="lucide lucide-server" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="monitor-card__titles">
+                    <h3 class="monitor-card__title">
+                      插件进程
+                    </h3>
+                    <span class="monitor-card__sub">
+                      进程 4242 · Node 22.15.0
+                    </span>
+                  </div>
+                </div>
+                <div class="monitor-process__badges">
+                  <span class="plugin-diag__state plugin-diag__state--ok">
+                    正常运行
+                  </span>
+                </div>
+              </header>
+              <div class="plugin-metrics monitor-kpis monitor-kpis--3">
+                <div class="plugin-metric monitor-kpi" title="和任务管理器「内存」一栏同一个口径，不含和别的进程共享的页。">
+                  <span>
+                    内存（私有工作集）
+                  </span>
+                  <b data-measure="private-working-set">
+                    25.2 MB
+                  </b>
+                </div>
+                <div class="plugin-metric monitor-kpi">
+                  <span>
+                    累计 CPU
+                  </span>
+                  <b>
+                    830 ms
+                  </b>
+                </div>
+                <div class="plugin-metric monitor-kpi">
+                  <span>
+                    已运行
+                  </span>
+                  <b>
+                    1m 5s
+                  </b>
+                </div>
               </div>
-              <div class="app-usage__row" data-usage-group="other">
-                <span class="app-usage__name">
-                  插件和其他
-                </span>
-                <span class="app-usage__count">
-                  1 个进程
-                </span>
-                <span class="app-usage__num">
-                  0.0%
-                </span>
-                <span class="app-usage__num">
-                  60.0 MB
-                </span>
+              <div class="monitor-heap">
+                <div class="monitor-heap__head">
+                  <span>
+                    JS 堆内存
+                  </span>
+                  <span>
+                    JS 堆 9.0 MB / 常驻 42.0 MB
+                  </span>
+                </div>
+                <div aria-hidden="true" class="monitor-heap__track">
+                  <i style="width: 21%"></i>
+                </div>
               </div>
-            </div>
-            <p class="plugin-diag__intro app-usage__reference">
-              参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
-            </p>
+              <div aria-label="模块状态概览" class="monitor-health" role="group">
+                <button class="monitor-health__stat monitor-health__stat--active" type="button">
+                  <span>
+                    运行中
+                  </span>
+                  <b class="monitor-health__val--ok">
+                    31
+                  </b>
+                </button>
+                <button class="monitor-health__stat" type="button">
+                  <span>
+                    已装插件
+                  </span>
+                  <b>
+                    6
+                  </b>
+                </button>
+                <button class="monitor-health__stat" type="button">
+                  <span>
+                    内置模块
+                  </span>
+                  <b>
+                    29
+                  </b>
+                </button>
+                <button class="monitor-health__stat" type="button">
+                  <span>
+                    异常
+                  </span>
+                  <b class="monitor-health__val--bad">
+                    2
+                  </b>
+                </button>
+              </div>
+            </section>
           </div>
-          <h3 class="plugin-page__heading">
-            插件进程
-            <span class="plugin-page__heading-meta">
-              你装的插件都跑在这个进程里
-            </span>
-          </h3>
-          <div class="plugin-card plugin-card--pad" data-process="open">
-            <div class="plugin-diag__line">
-              <span class="plugin-diag__state plugin-diag__state--ok">
-                正常运行
-              </span>
-              <span>
-                进程 4242 · Node 22.15.0
-              </span>
-            </div>
-            <div class="plugin-metrics">
-              <div class="plugin-metric" title="和任务管理器「内存」一栏同一个口径，不含和别的进程共享的页。">
-                <span>
-                  内存（私有工作集）
+          <section class="plugin-card monitor-modules">
+            <header class="monitor-modules__head">
+              <div class="monitor-card__title-wrap">
+                <span aria-hidden="true" class="monitor-card__icon">
+                  <svg aria-hidden="true" class="lucide lucide-layers" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
                 </span>
-                <b data-measure="private-working-set">
-                  25.2 MB
-                </b>
+                <div class="monitor-card__titles">
+                  <h3 class="monitor-card__title">
+                    模块监控
+                  </h3>
+                  <span class="monitor-card__sub">
+                    已装 6 个插件 · 29 个内置模块
+                  </span>
+                </div>
               </div>
-              <div class="plugin-metric">
-                <span>
-                  累计 CPU
-                </span>
-                <b>
-                  830 ms
-                </b>
+              <div class="monitor-toolbar">
+                <div aria-label="筛选" class="monitor-filters" role="tablist">
+                  <button aria-selected="true" class="monitor-filter monitor-filter--active" data-monitor-filter="all" role="tab" type="button">
+                    <span>
+                      全部
+                    </span>
+                    <span class="monitor-filter__count">
+                      35
+                    </span>
+                  </button>
+                  <button aria-selected="false" class="monitor-filter" data-monitor-filter="plugins" role="tab" type="button">
+                    <span>
+                      已装插件
+                    </span>
+                    <span class="monitor-filter__count">
+                      6
+                    </span>
+                  </button>
+                  <button aria-selected="false" class="monitor-filter" data-monitor-filter="builtins" role="tab" type="button">
+                    <span>
+                      内置模块
+                    </span>
+                    <span class="monitor-filter__count">
+                      29
+                    </span>
+                  </button>
+                  <button aria-selected="false" class="monitor-filter monitor-filter--alert" data-monitor-filter="issues" role="tab" type="button">
+                    <span>
+                      异常
+                    </span>
+                    <span class="monitor-filter__count">
+                      2
+                    </span>
+                  </button>
+                </div>
+                <label class="plugin-search monitor-search">
+                  <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <input aria-label="搜索模块名称或 ID…" data-monitor-search="" placeholder="搜索模块名称或 ID…" type="search" value="">
+                </label>
               </div>
-              <div class="plugin-metric">
-                <span>
-                  已运行
-                </span>
-                <b>
-                  1m 5s
-                </b>
-              </div>
-            </div>
-          </div>
-          <h3 class="plugin-page__heading">
-            找出出问题的插件
-          </h3>
-          <div class="plugin-card plugin-card--pad" data-bisect-phase="idle">
-            <p class="plugin-diag__intro">
-              浮屿变卡或出错，又不知道是哪个插件？一步步临时停用一半你装的插件，几步就能找到。排查期间不改你的设置。
-            </p>
-            <button class="plugin-btn plugin-btn--sm" data-action="bisect-start" type="button">
-              开始排查
-            </button>
-          </div>
-          <h3 class="plugin-page__heading">
-            全部模块
-            <span class="plugin-page__heading-meta">
-              你装的 6 个插件 + 浮屿自带的 29 个模块
-            </span>
-          </h3>
-          <div class="plugin-card">
+            </header>
             <div class="plugin-diag__scroll">
               <table class="plugin-diag__table">
                 <thead>
                   <tr>
-                    <th>
-                      名称
+                    <th aria-sort="none">
+                      <button class="monitor-sort" data-monitor-sort="name" type="button">
+                        <span>
+                          名称
+                        </span>
+                      </button>
                     </th>
                     <th>
                       状态
                     </th>
-                    <th class="plugin-diag__num">
-                      CPU
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="cpu" type="button">
+                        <span>
+                          CPU
+                        </span>
+                      </button>
                     </th>
-                    <th class="plugin-diag__num">
-                      启动耗时
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="apply" type="button">
+                        <span>
+                          启动耗时
+                        </span>
+                      </button>
                     </th>
-                    <th class="plugin-diag__num">
-                      活跃资源
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="resources" type="button">
+                        <span>
+                          活跃资源
+                        </span>
+                      </button>
                     </th>
-                    <th class="plugin-diag__num">
-                      出错
+                    <th aria-sort="descending" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right monitor-sort--active" data-monitor-sort="errors" type="button">
+                        <span>
+                          出错
+                        </span>
+                        <svg aria-hidden="true" class="lucide lucide-arrow-down" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
                     </th>
+                    <th aria-hidden="true" class="monitor-col-go"></th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr data-diag-row="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow" tabindex="0">
+                  <tr data-diag-row="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--bad"></span>
-                        Flaky
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          Flaky
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      已暂停
+                      <span class="monitor-status monitor-status--bad">
+                        已暂停
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="12 次回调">
-                      4.20 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          4.20 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
-                    <td class="plugin-diag__num plugin-diag__err">
-                      5
+                    <td class="plugin-diag__num">
+                      <span class="monitor-err-pill">
+                        5
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@someone/feeds" tabindex="0">
+                  <tr data-diag-row="@someone/feeds" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--bad"></span>
-                        RSS feeds
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          RSS feeds
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      启动失败
+                      <span class="monitor-status monitor-status--bad">
+                        启动失败
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="12 次回调">
-                      4.20 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          4.20 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
-                    <td class="plugin-diag__num plugin-diag__err">
-                      1
+                    <td class="plugin-diag__num">
+                      <span class="monitor-err-pill">
+                        1
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="agents" tabindex="0">
+                  <tr data-diag-row="agents" tabindex="0" title="打开该内置模块的设置页">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        AI 代理
+                        <span class="plugin-diag__name-text">
+                          AI 代理
+                        </span>
                         <span class="plugin-diag__kind">
                           内置
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="300 次回调">
-                      900 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          900 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 100%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       1.20 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 2 · 监听器 4 · 服务 1 · 界面文件 0">
                       7
                     </td>
                     <td class="plugin-diag__num">
-                      0
+                      <span class="monitor-zero">
+                        0
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@fuyu/weather" tabindex="0">
+                  <tr data-diag-row="@fuyu/weather" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        Weather
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          Weather
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="40 次回调">
-                      12.5 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          12.5 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 1%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
                     <td class="plugin-diag__num">
-                      0
+                      <span class="monitor-zero">
+                        0
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@someone/clock" tabindex="0">
+                  <tr data-diag-row="@someone/clock" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        Clock
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          Clock
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="12 次回调">
-                      4.20 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          4.20 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
                     <td class="plugin-diag__num">
-                      0
+                      <span class="monitor-zero">
+                        0
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="my-local-tool" tabindex="0">
+                  <tr data-diag-row="my-local-tool" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        my-local-tool
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          my-local-tool
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="12 次回调">
-                      4.20 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          4.20 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
                     <td class="plugin-diag__num">
-                      0
-                    </td>
-                  </tr>
-                  <tr data-diag-row="@me/gadget" tabindex="0">
-                    <td>
-                      <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
-                        Gadget
-                        <span class="plugin-diag__kind">
-                          插件
-                        </span>
+                      <span class="monitor-zero">
+                        0
                       </span>
                     </td>
-                    <td>
-                      已停用
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="todos" tabindex="0">
+                  <tr data-diag-row="local-api" tabindex="0" title="打开该内置模块的设置页">
                     <td>
                       <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
-                        待办
+                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
+                        <span class="plugin-diag__name-text">
+                          本机接口
+                        </span>
                         <span class="plugin-diag__kind">
                           内置
                         </span>
                       </span>
                     </td>
                     <td>
-                      已停用
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
+                    </td>
+                    <td class="plugin-diag__num">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -387,8 +624,48 @@
                     <td class="plugin-diag__num">
                       –
                     </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </td>
+                  </tr>
+                  <tr data-diag-row="caps-lock" tabindex="0" title="打开该内置模块的设置页">
+                    <td>
+                      <span class="plugin-diag__name">
+                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
+                        <span class="plugin-diag__name-text">
+                          大写锁定提示
+                        </span>
+                        <span class="plugin-diag__kind">
+                          内置
+                        </span>
+                      </span>
+                    </td>
+                    <td>
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
+                    </td>
+                    <td class="plugin-diag__num">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
+                    </td>
                     <td class="plugin-diag__num">
                       –
+                    </td>
+                    <td class="plugin-diag__num">
+                      –
+                    </td>
+                    <td class="plugin-diag__num">
+                      –
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
                 </tbody>
@@ -399,10 +676,28 @@
                 显示全部 35 个
               </button>
             </div>
+          </section>
+          <section class="plugin-card monitor-bisect" data-bisect-phase="idle">
+            <span aria-hidden="true" class="monitor-card__icon">
+              <svg aria-hidden="true" class="lucide lucide-split" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+            </span>
+            <div class="monitor-bisect__copy">
+              <h3 class="monitor-card__title">
+                找出出问题的插件
+              </h3>
+              <p class="plugin-diag__intro">
+                浮屿变卡或出错，又不知道是哪个插件？一步步临时停用一半你装的插件，几步就能找到。排查期间不改你的设置。
+              </p>
+            </div>
+            <button class="plugin-btn" data-action="bisect-start" type="button">
+              开始排查
+            </button>
+          </section>
+          <div class="monitor-footnotes">
+            <p class="plugin-foot">
+              CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。点一行打开那个插件；内置模块的开关在各自的设置页。
+            </p>
           </div>
-          <p class="plugin-foot">
-            CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。点一行打开那个插件；内置模块的开关在各自的设置页。
-          </p>
         </div>
       </div>
     </section>
@@ -412,358 +707,594 @@
       </h2>
       <div>
         <div class="plugin-page plugin-diag">
-          <h3 class="plugin-page__heading">
-            浮屿自身
-            <span class="plugin-page__heading-meta">
-              主进程、网页渲染和插件进程加在一起，每 2 秒刷新
-            </span>
-          </h3>
-          <div class="plugin-card plugin-card--pad app-usage" data-app-usage="ready">
-            <div class="plugin-metrics">
-              <div class="plugin-metric" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
-                <span>
-                  CPU（单核）
+          <div class="monitor-hero">
+            <section class="plugin-card monitor-card app-usage" data-app-usage="ready">
+              <header class="monitor-card__head">
+                <div class="monitor-card__title-wrap">
+                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--accent">
+                    <svg aria-hidden="true" class="lucide lucide-cpu" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="monitor-card__titles">
+                    <h3 class="monitor-card__title">
+                      浮屿自身
+                    </h3>
+                    <span class="monitor-card__sub">
+                      主进程、网页渲染和插件进程汇总 · 每 2 秒刷新
+                    </span>
+                  </div>
+                </div>
+                <span class="monitor-chip">
+                  4 个进程
                 </span>
-                <b data-usage="cpu">
-                  0.0%
-                </b>
+              </header>
+              <div class="plugin-metrics monitor-kpis">
+                <div class="plugin-metric monitor-kpi" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
+                  <span>
+                    CPU（单核）
+                  </span>
+                  <b data-usage="cpu">
+                    0.0%
+                  </b>
+                </div>
+                <div class="plugin-metric monitor-kpi" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
+                  <span>
+                    内存
+                  </span>
+                  <b data-usage="memory">
+                    340.0 MB
+                  </b>
+                </div>
               </div>
-              <div class="plugin-metric" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
-                <span>
-                  内存
-                </span>
-                <b data-usage="memory">
-                  340.0 MB
-                </b>
+              <div aria-hidden="true" class="app-usage__bar">
+                <i class="app-usage__seg app-usage__seg--main" style="width: 11.7647%"></i>
+                <i class="app-usage__seg app-usage__seg--webview" style="width: 70.5882%"></i>
+                <i class="app-usage__seg app-usage__seg--other" style="width: 17.6471%"></i>
               </div>
-            </div>
-            <div class="app-usage__groups">
-              <div class="app-usage__row" data-usage-group="main">
-                <span class="app-usage__name">
-                  主进程
-                </span>
-                <span class="app-usage__count">
-                  1 个进程
-                </span>
-                <span class="app-usage__num">
-                  0.0%
-                </span>
-                <span class="app-usage__num">
-                  40.0 MB
-                </span>
+              <div class="app-usage__groups">
+                <div class="app-usage__row" data-usage-group="main">
+                  <span class="app-usage__name">
+                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--main"></i>
+                    <span class="app-usage__name-text">
+                      主进程
+                    </span>
+                  </span>
+                  <span class="app-usage__count">
+                    1 个进程
+                  </span>
+                  <span class="app-usage__num">
+                    0.0%
+                  </span>
+                  <span class="app-usage__num app-usage__mem">
+                    40.0 MB
+                    <em class="app-usage__pct">
+                      12
+                      %
+                    </em>
+                  </span>
+                </div>
+                <div class="app-usage__row" data-usage-group="webview">
+                  <span class="app-usage__name">
+                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--webview"></i>
+                    <span class="app-usage__name-text">
+                      网页渲染（WebView2）
+                    </span>
+                  </span>
+                  <span class="app-usage__count">
+                    2 个进程
+                  </span>
+                  <span class="app-usage__num">
+                    0.0%
+                  </span>
+                  <span class="app-usage__num app-usage__mem">
+                    240.0 MB
+                    <em class="app-usage__pct">
+                      71
+                      %
+                    </em>
+                  </span>
+                </div>
+                <div class="app-usage__row" data-usage-group="other">
+                  <span class="app-usage__name">
+                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--other"></i>
+                    <span class="app-usage__name-text">
+                      插件和其他
+                    </span>
+                  </span>
+                  <span class="app-usage__count">
+                    1 个进程
+                  </span>
+                  <span class="app-usage__num">
+                    0.0%
+                  </span>
+                  <span class="app-usage__num app-usage__mem">
+                    60.0 MB
+                    <em class="app-usage__pct">
+                      18
+                      %
+                    </em>
+                  </span>
+                </div>
               </div>
-              <div class="app-usage__row" data-usage-group="webview">
-                <span class="app-usage__name">
-                  网页渲染（WebView2）
-                </span>
-                <span class="app-usage__count">
-                  2 个进程
-                </span>
-                <span class="app-usage__num">
-                  0.0%
-                </span>
-                <span class="app-usage__num">
-                  240.0 MB
-                </span>
+              <p class="plugin-diag__intro app-usage__reference">
+                参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
+              </p>
+            </section>
+            <section class="plugin-card monitor-card monitor-process" data-process="open">
+              <header class="monitor-card__head">
+                <div class="monitor-card__title-wrap">
+                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--ok">
+                    <svg aria-hidden="true" class="lucide lucide-server" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="monitor-card__titles">
+                    <h3 class="monitor-card__title">
+                      插件进程
+                    </h3>
+                    <span class="monitor-card__sub">
+                      进程 4242 · Node 22.15.0
+                    </span>
+                  </div>
+                </div>
+                <div class="monitor-process__badges">
+                  <span class="plugin-diag__state plugin-diag__state--ok">
+                    正常运行
+                  </span>
+                </div>
+              </header>
+              <div class="plugin-metrics monitor-kpis monitor-kpis--3">
+                <div class="plugin-metric monitor-kpi" title="插件进程自己报的常驻内存，含共享页，比实际占用大。">
+                  <span>
+                    内存（工作集）
+                  </span>
+                  <b data-measure="rss">
+                    42.0 MB
+                  </b>
+                </div>
+                <div class="plugin-metric monitor-kpi">
+                  <span>
+                    累计 CPU
+                  </span>
+                  <b>
+                    830 ms
+                  </b>
+                </div>
+                <div class="plugin-metric monitor-kpi">
+                  <span>
+                    已运行
+                  </span>
+                  <b>
+                    1m 5s
+                  </b>
+                </div>
               </div>
-              <div class="app-usage__row" data-usage-group="other">
-                <span class="app-usage__name">
-                  插件和其他
-                </span>
-                <span class="app-usage__count">
-                  1 个进程
-                </span>
-                <span class="app-usage__num">
-                  0.0%
-                </span>
-                <span class="app-usage__num">
-                  60.0 MB
-                </span>
+              <div class="monitor-heap">
+                <div class="monitor-heap__head">
+                  <span>
+                    JS 堆内存
+                  </span>
+                  <span>
+                    JS 堆 9.0 MB / 常驻 42.0 MB
+                  </span>
+                </div>
+                <div aria-hidden="true" class="monitor-heap__track">
+                  <i style="width: 21%"></i>
+                </div>
               </div>
-            </div>
-            <p class="plugin-diag__intro app-usage__reference">
-              参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
-            </p>
+              <div aria-label="模块状态概览" class="monitor-health" role="group">
+                <button class="monitor-health__stat monitor-health__stat--active" type="button">
+                  <span>
+                    运行中
+                  </span>
+                  <b class="monitor-health__val--ok">
+                    31
+                  </b>
+                </button>
+                <button class="monitor-health__stat" type="button">
+                  <span>
+                    已装插件
+                  </span>
+                  <b>
+                    6
+                  </b>
+                </button>
+                <button class="monitor-health__stat" type="button">
+                  <span>
+                    内置模块
+                  </span>
+                  <b>
+                    29
+                  </b>
+                </button>
+                <button class="monitor-health__stat" type="button">
+                  <span>
+                    异常
+                  </span>
+                  <b class="monitor-health__val--bad">
+                    2
+                  </b>
+                </button>
+              </div>
+            </section>
           </div>
-          <h3 class="plugin-page__heading">
-            插件进程
-            <span class="plugin-page__heading-meta">
-              你装的插件都跑在这个进程里
-            </span>
-          </h3>
-          <div class="plugin-card plugin-card--pad" data-process="open">
-            <div class="plugin-diag__line">
-              <span class="plugin-diag__state plugin-diag__state--ok">
-                正常运行
-              </span>
-              <span>
-                进程 4242 · Node 22.15.0
-              </span>
-            </div>
-            <div class="plugin-metrics">
-              <div class="plugin-metric" title="插件进程自己报的常驻内存，含共享页，比实际占用大。">
-                <span>
-                  内存（工作集）
+          <section class="plugin-card monitor-modules">
+            <header class="monitor-modules__head">
+              <div class="monitor-card__title-wrap">
+                <span aria-hidden="true" class="monitor-card__icon">
+                  <svg aria-hidden="true" class="lucide lucide-layers" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
                 </span>
-                <b data-measure="rss">
-                  42.0 MB
-                </b>
+                <div class="monitor-card__titles">
+                  <h3 class="monitor-card__title">
+                    模块监控
+                  </h3>
+                  <span class="monitor-card__sub">
+                    已装 6 个插件 · 29 个内置模块
+                  </span>
+                </div>
               </div>
-              <div class="plugin-metric">
-                <span>
-                  累计 CPU
-                </span>
-                <b>
-                  830 ms
-                </b>
+              <div class="monitor-toolbar">
+                <div aria-label="筛选" class="monitor-filters" role="tablist">
+                  <button aria-selected="true" class="monitor-filter monitor-filter--active" data-monitor-filter="all" role="tab" type="button">
+                    <span>
+                      全部
+                    </span>
+                    <span class="monitor-filter__count">
+                      35
+                    </span>
+                  </button>
+                  <button aria-selected="false" class="monitor-filter" data-monitor-filter="plugins" role="tab" type="button">
+                    <span>
+                      已装插件
+                    </span>
+                    <span class="monitor-filter__count">
+                      6
+                    </span>
+                  </button>
+                  <button aria-selected="false" class="monitor-filter" data-monitor-filter="builtins" role="tab" type="button">
+                    <span>
+                      内置模块
+                    </span>
+                    <span class="monitor-filter__count">
+                      29
+                    </span>
+                  </button>
+                  <button aria-selected="false" class="monitor-filter monitor-filter--alert" data-monitor-filter="issues" role="tab" type="button">
+                    <span>
+                      异常
+                    </span>
+                    <span class="monitor-filter__count">
+                      2
+                    </span>
+                  </button>
+                </div>
+                <label class="plugin-search monitor-search">
+                  <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <input aria-label="搜索模块名称或 ID…" data-monitor-search="" placeholder="搜索模块名称或 ID…" type="search" value="">
+                </label>
               </div>
-              <div class="plugin-metric">
-                <span>
-                  已运行
-                </span>
-                <b>
-                  1m 5s
-                </b>
-              </div>
-            </div>
-          </div>
-          <h3 class="plugin-page__heading">
-            找出出问题的插件
-          </h3>
-          <div class="plugin-card plugin-card--pad" data-bisect-phase="idle">
-            <p class="plugin-diag__intro">
-              浮屿变卡或出错，又不知道是哪个插件？一步步临时停用一半你装的插件，几步就能找到。排查期间不改你的设置。
-            </p>
-            <button class="plugin-btn plugin-btn--sm" data-action="bisect-start" type="button">
-              开始排查
-            </button>
-          </div>
-          <h3 class="plugin-page__heading">
-            全部模块
-            <span class="plugin-page__heading-meta">
-              你装的 6 个插件 + 浮屿自带的 29 个模块
-            </span>
-          </h3>
-          <div class="plugin-card">
+            </header>
             <div class="plugin-diag__scroll">
               <table class="plugin-diag__table">
                 <thead>
                   <tr>
-                    <th>
-                      名称
+                    <th aria-sort="none">
+                      <button class="monitor-sort" data-monitor-sort="name" type="button">
+                        <span>
+                          名称
+                        </span>
+                      </button>
                     </th>
                     <th>
                       状态
                     </th>
-                    <th class="plugin-diag__num">
-                      CPU
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="cpu" type="button">
+                        <span>
+                          CPU
+                        </span>
+                      </button>
                     </th>
-                    <th class="plugin-diag__num">
-                      启动耗时
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="apply" type="button">
+                        <span>
+                          启动耗时
+                        </span>
+                      </button>
                     </th>
-                    <th class="plugin-diag__num">
-                      活跃资源
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="resources" type="button">
+                        <span>
+                          活跃资源
+                        </span>
+                      </button>
                     </th>
-                    <th class="plugin-diag__num">
-                      出错
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="errors" type="button">
+                        <span>
+                          出错
+                        </span>
+                      </button>
                     </th>
+                    <th aria-hidden="true" class="monitor-col-go"></th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr data-diag-row="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow" tabindex="0">
+                  <tr data-diag-row="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--bad"></span>
-                        Flaky
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          Flaky
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      已暂停
+                      <span class="monitor-status monitor-status--bad">
+                        已暂停
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="12 次回调">
-                      4.20 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          4.20 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
-                    <td class="plugin-diag__num plugin-diag__err">
-                      5
+                    <td class="plugin-diag__num">
+                      <span class="monitor-err-pill">
+                        5
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@someone/feeds" tabindex="0">
+                  <tr data-diag-row="@someone/feeds" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--bad"></span>
-                        RSS feeds
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          RSS feeds
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      启动失败
+                      <span class="monitor-status monitor-status--bad">
+                        启动失败
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="12 次回调">
-                      4.20 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          4.20 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
-                    <td class="plugin-diag__num plugin-diag__err">
-                      1
+                    <td class="plugin-diag__num">
+                      <span class="monitor-err-pill">
+                        1
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="agents" tabindex="0">
+                  <tr data-diag-row="agents" tabindex="0" title="打开该内置模块的设置页">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        AI 代理
+                        <span class="plugin-diag__name-text">
+                          AI 代理
+                        </span>
                         <span class="plugin-diag__kind">
                           内置
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="300 次回调">
-                      900 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          900 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 100%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       1.20 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 2 · 监听器 4 · 服务 1 · 界面文件 0">
                       7
                     </td>
                     <td class="plugin-diag__num">
-                      0
+                      <span class="monitor-zero">
+                        0
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@fuyu/weather" tabindex="0">
+                  <tr data-diag-row="@fuyu/weather" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        Weather
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          Weather
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="40 次回调">
-                      12.5 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          12.5 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 1%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
                     <td class="plugin-diag__num">
-                      0
+                      <span class="monitor-zero">
+                        0
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@someone/clock" tabindex="0">
+                  <tr data-diag-row="@someone/clock" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        Clock
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          Clock
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="12 次回调">
-                      4.20 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          4.20 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
                     <td class="plugin-diag__num">
-                      0
+                      <span class="monitor-zero">
+                        0
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="my-local-tool" tabindex="0">
+                  <tr data-diag-row="my-local-tool" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        my-local-tool
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          my-local-tool
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="12 次回调">
-                      4.20 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          4.20 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
                     <td class="plugin-diag__num">
-                      0
-                    </td>
-                  </tr>
-                  <tr data-diag-row="@me/gadget" tabindex="0">
-                    <td>
-                      <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
-                        Gadget
-                        <span class="plugin-diag__kind">
-                          插件
-                        </span>
+                      <span class="monitor-zero">
+                        0
                       </span>
                     </td>
-                    <td>
-                      已停用
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="todos" tabindex="0">
+                  <tr data-diag-row="local-api" tabindex="0" title="打开该内置模块的设置页">
                     <td>
                       <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
-                        待办
+                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
+                        <span class="plugin-diag__name-text">
+                          本机接口
+                        </span>
                         <span class="plugin-diag__kind">
                           内置
                         </span>
                       </span>
                     </td>
                     <td>
-                      已停用
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
+                    </td>
+                    <td class="plugin-diag__num">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -774,8 +1305,48 @@
                     <td class="plugin-diag__num">
                       –
                     </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </td>
+                  </tr>
+                  <tr data-diag-row="caps-lock" tabindex="0" title="打开该内置模块的设置页">
+                    <td>
+                      <span class="plugin-diag__name">
+                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
+                        <span class="plugin-diag__name-text">
+                          大写锁定提示
+                        </span>
+                        <span class="plugin-diag__kind">
+                          内置
+                        </span>
+                      </span>
+                    </td>
+                    <td>
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
+                    </td>
+                    <td class="plugin-diag__num">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
+                    </td>
                     <td class="plugin-diag__num">
                       –
+                    </td>
+                    <td class="plugin-diag__num">
+                      –
+                    </td>
+                    <td class="plugin-diag__num">
+                      –
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
                 </tbody>
@@ -786,10 +1357,28 @@
                 显示全部 35 个
               </button>
             </div>
+          </section>
+          <section class="plugin-card monitor-bisect" data-bisect-phase="idle">
+            <span aria-hidden="true" class="monitor-card__icon">
+              <svg aria-hidden="true" class="lucide lucide-split" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+            </span>
+            <div class="monitor-bisect__copy">
+              <h3 class="monitor-card__title">
+                找出出问题的插件
+              </h3>
+              <p class="plugin-diag__intro">
+                浮屿变卡或出错，又不知道是哪个插件？一步步临时停用一半你装的插件，几步就能找到。排查期间不改你的设置。
+              </p>
+            </div>
+            <button class="plugin-btn" data-action="bisect-start" type="button">
+              开始排查
+            </button>
+          </section>
+          <div class="monitor-footnotes">
+            <p class="plugin-foot">
+              CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。点一行打开那个插件；内置模块的开关在各自的设置页。
+            </p>
           </div>
-          <p class="plugin-foot">
-            CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。点一行打开那个插件；内置模块的开关在各自的设置页。
-          </p>
         </div>
       </div>
     </section>
@@ -799,329 +1388,555 @@
       </h2>
       <div>
         <div class="plugin-page plugin-diag">
-          <h3 class="plugin-page__heading">
-            浮屿自身
-            <span class="plugin-page__heading-meta">
-              主进程、网页渲染和插件进程加在一起，每 2 秒刷新
-            </span>
-          </h3>
-          <div class="plugin-card plugin-card--pad app-usage" data-app-usage="ready">
-            <div class="plugin-metrics">
-              <div class="plugin-metric" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
-                <span>
-                  CPU（单核）
+          <div class="monitor-hero">
+            <section class="plugin-card monitor-card app-usage" data-app-usage="ready">
+              <header class="monitor-card__head">
+                <div class="monitor-card__title-wrap">
+                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--accent">
+                    <svg aria-hidden="true" class="lucide lucide-cpu" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="monitor-card__titles">
+                    <h3 class="monitor-card__title">
+                      浮屿自身
+                    </h3>
+                    <span class="monitor-card__sub">
+                      主进程、网页渲染和插件进程汇总 · 每 2 秒刷新
+                    </span>
+                  </div>
+                </div>
+                <span class="monitor-chip">
+                  4 个进程
                 </span>
-                <b data-usage="cpu">
-                  0.0%
-                </b>
+              </header>
+              <div class="plugin-metrics monitor-kpis">
+                <div class="plugin-metric monitor-kpi" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
+                  <span>
+                    CPU（单核）
+                  </span>
+                  <b data-usage="cpu">
+                    0.0%
+                  </b>
+                </div>
+                <div class="plugin-metric monitor-kpi" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
+                  <span>
+                    内存
+                  </span>
+                  <b data-usage="memory">
+                    340.0 MB
+                  </b>
+                </div>
               </div>
-              <div class="plugin-metric" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
-                <span>
-                  内存
-                </span>
-                <b data-usage="memory">
-                  340.0 MB
-                </b>
+              <div aria-hidden="true" class="app-usage__bar">
+                <i class="app-usage__seg app-usage__seg--main" style="width: 11.7647%"></i>
+                <i class="app-usage__seg app-usage__seg--webview" style="width: 70.5882%"></i>
+                <i class="app-usage__seg app-usage__seg--other" style="width: 17.6471%"></i>
               </div>
-            </div>
-            <div class="app-usage__groups">
-              <div class="app-usage__row" data-usage-group="main">
-                <span class="app-usage__name">
-                  主进程
-                </span>
-                <span class="app-usage__count">
-                  1 个进程
-                </span>
-                <span class="app-usage__num">
-                  0.0%
-                </span>
-                <span class="app-usage__num">
-                  40.0 MB
-                </span>
+              <div class="app-usage__groups">
+                <div class="app-usage__row" data-usage-group="main">
+                  <span class="app-usage__name">
+                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--main"></i>
+                    <span class="app-usage__name-text">
+                      主进程
+                    </span>
+                  </span>
+                  <span class="app-usage__count">
+                    1 个进程
+                  </span>
+                  <span class="app-usage__num">
+                    0.0%
+                  </span>
+                  <span class="app-usage__num app-usage__mem">
+                    40.0 MB
+                    <em class="app-usage__pct">
+                      12
+                      %
+                    </em>
+                  </span>
+                </div>
+                <div class="app-usage__row" data-usage-group="webview">
+                  <span class="app-usage__name">
+                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--webview"></i>
+                    <span class="app-usage__name-text">
+                      网页渲染（WebView2）
+                    </span>
+                  </span>
+                  <span class="app-usage__count">
+                    2 个进程
+                  </span>
+                  <span class="app-usage__num">
+                    0.0%
+                  </span>
+                  <span class="app-usage__num app-usage__mem">
+                    240.0 MB
+                    <em class="app-usage__pct">
+                      71
+                      %
+                    </em>
+                  </span>
+                </div>
+                <div class="app-usage__row" data-usage-group="other">
+                  <span class="app-usage__name">
+                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--other"></i>
+                    <span class="app-usage__name-text">
+                      插件和其他
+                    </span>
+                  </span>
+                  <span class="app-usage__count">
+                    1 个进程
+                  </span>
+                  <span class="app-usage__num">
+                    0.0%
+                  </span>
+                  <span class="app-usage__num app-usage__mem">
+                    60.0 MB
+                    <em class="app-usage__pct">
+                      18
+                      %
+                    </em>
+                  </span>
+                </div>
               </div>
-              <div class="app-usage__row" data-usage-group="webview">
-                <span class="app-usage__name">
-                  网页渲染（WebView2）
-                </span>
-                <span class="app-usage__count">
-                  2 个进程
-                </span>
-                <span class="app-usage__num">
-                  0.0%
-                </span>
-                <span class="app-usage__num">
-                  240.0 MB
-                </span>
+              <p class="plugin-diag__intro app-usage__reference">
+                参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
+              </p>
+            </section>
+            <section class="plugin-card monitor-card monitor-process" data-process="reconnecting">
+              <header class="monitor-card__head">
+                <div class="monitor-card__title-wrap">
+                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--wait">
+                    <svg aria-hidden="true" class="lucide lucide-server" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="monitor-card__titles">
+                    <h3 class="monitor-card__title">
+                      插件进程
+                    </h3>
+                    <span class="monitor-card__sub">
+                      你装的插件都跑在这个进程里
+                    </span>
+                  </div>
+                </div>
+                <div class="monitor-process__badges">
+                  <span class="plugin-diag__state plugin-diag__state--wait">
+                    重连中
+                  </span>
+                </div>
+              </header>
+              <div aria-label="模块状态概览" class="monitor-health" role="group">
+                <button class="monitor-health__stat monitor-health__stat--active" type="button">
+                  <span>
+                    运行中
+                  </span>
+                  <b class="monitor-health__val--ok">
+                    28
+                  </b>
+                </button>
+                <button class="monitor-health__stat" type="button">
+                  <span>
+                    已装插件
+                  </span>
+                  <b>
+                    6
+                  </b>
+                </button>
+                <button class="monitor-health__stat" type="button">
+                  <span>
+                    内置模块
+                  </span>
+                  <b>
+                    29
+                  </b>
+                </button>
+                <button class="monitor-health__stat" type="button">
+                  <span>
+                    异常
+                  </span>
+                  <b class="monitor-health__val--bad">
+                    2
+                  </b>
+                </button>
               </div>
-              <div class="app-usage__row" data-usage-group="other">
-                <span class="app-usage__name">
-                  插件和其他
-                </span>
-                <span class="app-usage__count">
-                  1 个进程
-                </span>
-                <span class="app-usage__num">
-                  0.0%
-                </span>
-                <span class="app-usage__num">
-                  60.0 MB
-                </span>
-              </div>
-            </div>
-            <p class="plugin-diag__intro app-usage__reference">
-              参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
-            </p>
+            </section>
           </div>
-          <h3 class="plugin-page__heading">
-            插件进程
-            <span class="plugin-page__heading-meta">
-              你装的插件都跑在这个进程里
-            </span>
-          </h3>
-          <div class="plugin-card plugin-card--pad" data-process="reconnecting">
-            <div class="plugin-diag__line">
-              <span class="plugin-diag__state plugin-diag__state--bad">
-                重连中
-              </span>
-            </div>
-          </div>
-          <h3 class="plugin-page__heading">
-            找出出问题的插件
-          </h3>
-          <div class="plugin-card plugin-card--pad" data-bisect-phase="idle">
-            <p class="plugin-diag__intro">
-              浮屿变卡或出错，又不知道是哪个插件？一步步临时停用一半你装的插件，几步就能找到。排查期间不改你的设置。
-            </p>
-            <button class="plugin-btn plugin-btn--sm" data-action="bisect-start" disabled="" type="button">
-              开始排查
-            </button>
-          </div>
-          <h3 class="plugin-page__heading">
-            全部模块
-            <span class="plugin-page__heading-meta">
-              你装的 6 个插件 + 浮屿自带的 29 个模块
-            </span>
-          </h3>
-          <div class="plugin-card">
+          <section class="plugin-card monitor-modules">
+            <header class="monitor-modules__head">
+              <div class="monitor-card__title-wrap">
+                <span aria-hidden="true" class="monitor-card__icon">
+                  <svg aria-hidden="true" class="lucide lucide-layers" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                </span>
+                <div class="monitor-card__titles">
+                  <h3 class="monitor-card__title">
+                    模块监控
+                  </h3>
+                  <span class="monitor-card__sub">
+                    已装 6 个插件 · 29 个内置模块
+                  </span>
+                </div>
+              </div>
+              <div class="monitor-toolbar">
+                <div aria-label="筛选" class="monitor-filters" role="tablist">
+                  <button aria-selected="true" class="monitor-filter monitor-filter--active" data-monitor-filter="all" role="tab" type="button">
+                    <span>
+                      全部
+                    </span>
+                    <span class="monitor-filter__count">
+                      35
+                    </span>
+                  </button>
+                  <button aria-selected="false" class="monitor-filter" data-monitor-filter="plugins" role="tab" type="button">
+                    <span>
+                      已装插件
+                    </span>
+                    <span class="monitor-filter__count">
+                      6
+                    </span>
+                  </button>
+                  <button aria-selected="false" class="monitor-filter" data-monitor-filter="builtins" role="tab" type="button">
+                    <span>
+                      内置模块
+                    </span>
+                    <span class="monitor-filter__count">
+                      29
+                    </span>
+                  </button>
+                  <button aria-selected="false" class="monitor-filter monitor-filter--alert" data-monitor-filter="issues" role="tab" type="button">
+                    <span>
+                      异常
+                    </span>
+                    <span class="monitor-filter__count">
+                      2
+                    </span>
+                  </button>
+                </div>
+                <label class="plugin-search monitor-search">
+                  <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <input aria-label="搜索模块名称或 ID…" data-monitor-search="" placeholder="搜索模块名称或 ID…" type="search" value="">
+                </label>
+              </div>
+            </header>
             <div class="plugin-diag__scroll">
               <table class="plugin-diag__table">
                 <thead>
                   <tr>
-                    <th>
-                      名称
+                    <th aria-sort="none">
+                      <button class="monitor-sort" data-monitor-sort="name" type="button">
+                        <span>
+                          名称
+                        </span>
+                      </button>
                     </th>
                     <th>
                       状态
                     </th>
-                    <th class="plugin-diag__num">
-                      CPU
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="cpu" type="button">
+                        <span>
+                          CPU
+                        </span>
+                      </button>
                     </th>
-                    <th class="plugin-diag__num">
-                      启动耗时
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="apply" type="button">
+                        <span>
+                          启动耗时
+                        </span>
+                      </button>
                     </th>
-                    <th class="plugin-diag__num">
-                      活跃资源
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="resources" type="button">
+                        <span>
+                          活跃资源
+                        </span>
+                      </button>
                     </th>
-                    <th class="plugin-diag__num">
-                      出错
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="errors" type="button">
+                        <span>
+                          出错
+                        </span>
+                      </button>
                     </th>
+                    <th aria-hidden="true" class="monitor-col-go"></th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr data-diag-row="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow" tabindex="0">
+                  <tr data-diag-row="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
-                        Flaky
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          Flaky
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      状态未知
+                      <span class="monitor-status monitor-status--off">
+                        状态未知
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="12 次回调">
-                      4.20 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          4.20 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
-                    <td class="plugin-diag__num plugin-diag__err">
-                      5
+                    <td class="plugin-diag__num">
+                      <span class="monitor-err-pill">
+                        5
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@someone/feeds" tabindex="0">
+                  <tr data-diag-row="@someone/feeds" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
-                        RSS feeds
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          RSS feeds
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      状态未知
+                      <span class="monitor-status monitor-status--off">
+                        状态未知
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="12 次回调">
-                      4.20 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          4.20 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
-                    <td class="plugin-diag__num plugin-diag__err">
-                      1
+                    <td class="plugin-diag__num">
+                      <span class="monitor-err-pill">
+                        1
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="agents" tabindex="0">
+                  <tr data-diag-row="agents" tabindex="0" title="打开该内置模块的设置页">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        AI 代理
+                        <span class="plugin-diag__name-text">
+                          AI 代理
+                        </span>
                         <span class="plugin-diag__kind">
                           内置
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="300 次回调">
-                      900 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          900 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 100%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       1.20 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 2 · 监听器 4 · 服务 1 · 界面文件 0">
                       7
                     </td>
                     <td class="plugin-diag__num">
-                      0
+                      <span class="monitor-zero">
+                        0
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@fuyu/weather" tabindex="0">
+                  <tr data-diag-row="@fuyu/weather" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
-                        Weather
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          Weather
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      状态未知
+                      <span class="monitor-status monitor-status--off">
+                        状态未知
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="40 次回调">
-                      12.5 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          12.5 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 1%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
                     <td class="plugin-diag__num">
-                      0
+                      <span class="monitor-zero">
+                        0
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@someone/clock" tabindex="0">
+                  <tr data-diag-row="@someone/clock" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
-                        Clock
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          Clock
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      状态未知
+                      <span class="monitor-status monitor-status--off">
+                        状态未知
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="12 次回调">
-                      4.20 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          4.20 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
                     <td class="plugin-diag__num">
-                      0
+                      <span class="monitor-zero">
+                        0
+                      </span>
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="my-local-tool" tabindex="0">
+                  <tr data-diag-row="my-local-tool" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
-                        my-local-tool
-                        <span class="plugin-diag__kind">
+                        <span class="plugin-diag__name-text">
+                          my-local-tool
+                        </span>
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
                           插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      状态未知
+                      <span class="monitor-status monitor-status--off">
+                        状态未知
+                      </span>
                     </td>
                     <td class="plugin-diag__num" title="12 次回调">
-                      4.20 ms
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          4.20 ms
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       0.40 ms
                     </td>
-                    <td class="plugin-diag__num">
+                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                       4
                     </td>
                     <td class="plugin-diag__num">
-                      0
-                    </td>
-                  </tr>
-                  <tr data-diag-row="@me/gadget" tabindex="0">
-                    <td>
-                      <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
-                        Gadget
-                        <span class="plugin-diag__kind">
-                          插件
-                        </span>
+                      <span class="monitor-zero">
+                        0
                       </span>
                     </td>
-                    <td>
-                      已停用
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="todos" tabindex="0">
+                  <tr data-diag-row="local-api" tabindex="0" title="打开该内置模块的设置页">
                     <td>
                       <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
-                        待办
+                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
+                        <span class="plugin-diag__name-text">
+                          本机接口
+                        </span>
                         <span class="plugin-diag__kind">
                           内置
                         </span>
                       </span>
                     </td>
                     <td>
-                      已停用
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
+                    </td>
+                    <td class="plugin-diag__num">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -1132,8 +1947,48 @@
                     <td class="plugin-diag__num">
                       –
                     </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </td>
+                  </tr>
+                  <tr data-diag-row="caps-lock" tabindex="0" title="打开该内置模块的设置页">
+                    <td>
+                      <span class="plugin-diag__name">
+                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
+                        <span class="plugin-diag__name-text">
+                          大写锁定提示
+                        </span>
+                        <span class="plugin-diag__kind">
+                          内置
+                        </span>
+                      </span>
+                    </td>
+                    <td>
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
+                    </td>
+                    <td class="plugin-diag__num">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
+                    </td>
                     <td class="plugin-diag__num">
                       –
+                    </td>
+                    <td class="plugin-diag__num">
+                      –
+                    </td>
+                    <td class="plugin-diag__num">
+                      –
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
                 </tbody>
@@ -1144,10 +1999,28 @@
                 显示全部 35 个
               </button>
             </div>
+          </section>
+          <section class="plugin-card monitor-bisect" data-bisect-phase="idle">
+            <span aria-hidden="true" class="monitor-card__icon">
+              <svg aria-hidden="true" class="lucide lucide-split" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+            </span>
+            <div class="monitor-bisect__copy">
+              <h3 class="monitor-card__title">
+                找出出问题的插件
+              </h3>
+              <p class="plugin-diag__intro">
+                浮屿变卡或出错，又不知道是哪个插件？一步步临时停用一半你装的插件，几步就能找到。排查期间不改你的设置。
+              </p>
+            </div>
+            <button class="plugin-btn" data-action="bisect-start" disabled="" type="button">
+              开始排查
+            </button>
+          </section>
+          <div class="monitor-footnotes">
+            <p class="plugin-foot">
+              CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。点一行打开那个插件；内置模块的开关在各自的设置页。
+            </p>
           </div>
-          <p class="plugin-foot">
-            CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。点一行打开那个插件；内置模块的开关在各自的设置页。
-          </p>
         </div>
       </div>
     </section>
@@ -1157,145 +2030,386 @@
       </h2>
       <div>
         <div class="plugin-page plugin-diag">
-          <h3 class="plugin-page__heading">
-            浮屿自身
-            <span class="plugin-page__heading-meta">
-              主进程、网页渲染和插件进程加在一起，每 2 秒刷新
-            </span>
-          </h3>
-          <div class="plugin-card plugin-card--pad app-usage" data-app-usage="ready">
-            <div class="plugin-metrics">
-              <div class="plugin-metric" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
-                <span>
-                  CPU（单核）
+          <div class="monitor-hero">
+            <section class="plugin-card monitor-card app-usage" data-app-usage="ready">
+              <header class="monitor-card__head">
+                <div class="monitor-card__title-wrap">
+                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--accent">
+                    <svg aria-hidden="true" class="lucide lucide-cpu" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="monitor-card__titles">
+                    <h3 class="monitor-card__title">
+                      浮屿自身
+                    </h3>
+                    <span class="monitor-card__sub">
+                      主进程、网页渲染和插件进程汇总 · 每 2 秒刷新
+                    </span>
+                  </div>
+                </div>
+                <span class="monitor-chip">
+                  4 个进程
                 </span>
-                <b data-usage="cpu">
-                  0.0%
-                </b>
+              </header>
+              <div class="plugin-metrics monitor-kpis">
+                <div class="plugin-metric monitor-kpi" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
+                  <span>
+                    CPU（单核）
+                  </span>
+                  <b data-usage="cpu">
+                    0.0%
+                  </b>
+                </div>
+                <div class="plugin-metric monitor-kpi" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
+                  <span>
+                    内存
+                  </span>
+                  <b data-usage="memory">
+                    340.0 MB
+                  </b>
+                </div>
               </div>
-              <div class="plugin-metric" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
-                <span>
-                  内存
-                </span>
-                <b data-usage="memory">
-                  340.0 MB
-                </b>
+              <div aria-hidden="true" class="app-usage__bar">
+                <i class="app-usage__seg app-usage__seg--main" style="width: 11.7647%"></i>
+                <i class="app-usage__seg app-usage__seg--webview" style="width: 70.5882%"></i>
+                <i class="app-usage__seg app-usage__seg--other" style="width: 17.6471%"></i>
               </div>
-            </div>
-            <div class="app-usage__groups">
-              <div class="app-usage__row" data-usage-group="main">
-                <span class="app-usage__name">
-                  主进程
-                </span>
-                <span class="app-usage__count">
-                  1 个进程
-                </span>
-                <span class="app-usage__num">
-                  0.0%
-                </span>
-                <span class="app-usage__num">
-                  40.0 MB
-                </span>
+              <div class="app-usage__groups">
+                <div class="app-usage__row" data-usage-group="main">
+                  <span class="app-usage__name">
+                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--main"></i>
+                    <span class="app-usage__name-text">
+                      主进程
+                    </span>
+                  </span>
+                  <span class="app-usage__count">
+                    1 个进程
+                  </span>
+                  <span class="app-usage__num">
+                    0.0%
+                  </span>
+                  <span class="app-usage__num app-usage__mem">
+                    40.0 MB
+                    <em class="app-usage__pct">
+                      12
+                      %
+                    </em>
+                  </span>
+                </div>
+                <div class="app-usage__row" data-usage-group="webview">
+                  <span class="app-usage__name">
+                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--webview"></i>
+                    <span class="app-usage__name-text">
+                      网页渲染（WebView2）
+                    </span>
+                  </span>
+                  <span class="app-usage__count">
+                    2 个进程
+                  </span>
+                  <span class="app-usage__num">
+                    0.0%
+                  </span>
+                  <span class="app-usage__num app-usage__mem">
+                    240.0 MB
+                    <em class="app-usage__pct">
+                      71
+                      %
+                    </em>
+                  </span>
+                </div>
+                <div class="app-usage__row" data-usage-group="other">
+                  <span class="app-usage__name">
+                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--other"></i>
+                    <span class="app-usage__name-text">
+                      插件和其他
+                    </span>
+                  </span>
+                  <span class="app-usage__count">
+                    1 个进程
+                  </span>
+                  <span class="app-usage__num">
+                    0.0%
+                  </span>
+                  <span class="app-usage__num app-usage__mem">
+                    60.0 MB
+                    <em class="app-usage__pct">
+                      18
+                      %
+                    </em>
+                  </span>
+                </div>
               </div>
-              <div class="app-usage__row" data-usage-group="webview">
-                <span class="app-usage__name">
-                  网页渲染（WebView2）
-                </span>
-                <span class="app-usage__count">
-                  2 个进程
-                </span>
-                <span class="app-usage__num">
-                  0.0%
-                </span>
-                <span class="app-usage__num">
-                  240.0 MB
-                </span>
+              <p class="plugin-diag__intro app-usage__reference">
+                参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
+              </p>
+            </section>
+            <section class="plugin-card monitor-card monitor-process" data-process="off">
+              <header class="monitor-card__head">
+                <div class="monitor-card__title-wrap">
+                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--off">
+                    <svg aria-hidden="true" class="lucide lucide-server" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <div class="monitor-card__titles">
+                    <h3 class="monitor-card__title">
+                      插件进程
+                    </h3>
+                    <span class="monitor-card__sub">
+                      你装的插件都跑在这个进程里
+                    </span>
+                  </div>
+                </div>
+                <div class="monitor-process__badges">
+                  <span class="plugin-diag__state plugin-diag__state--off">
+                    已停用
+                  </span>
+                </div>
+              </header>
+              <p class="plugin-diag__intro">
+                插件功能被启动参数关掉了，这次没有插件进程。
+              </p>
+              <div aria-label="模块状态概览" class="monitor-health" role="group">
+                <button class="monitor-health__stat monitor-health__stat--active" type="button">
+                  <span>
+                    运行中
+                  </span>
+                  <b class="monitor-health__val--ok">
+                    28
+                  </b>
+                </button>
+                <button class="monitor-health__stat" type="button">
+                  <span>
+                    已装插件
+                  </span>
+                  <b>
+                    0
+                  </b>
+                </button>
+                <button class="monitor-health__stat" type="button">
+                  <span>
+                    内置模块
+                  </span>
+                  <b>
+                    29
+                  </b>
+                </button>
+                <button class="monitor-health__stat" type="button">
+                  <span>
+                    异常
+                  </span>
+                  <b>
+                    0
+                  </b>
+                </button>
               </div>
-              <div class="app-usage__row" data-usage-group="other">
-                <span class="app-usage__name">
-                  插件和其他
-                </span>
-                <span class="app-usage__count">
-                  1 个进程
-                </span>
-                <span class="app-usage__num">
-                  0.0%
-                </span>
-                <span class="app-usage__num">
-                  60.0 MB
-                </span>
-              </div>
-            </div>
-            <p class="plugin-diag__intro app-usage__reference">
-              参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
-            </p>
+            </section>
           </div>
-          <h3 class="plugin-page__heading">
-            插件进程
-            <span class="plugin-page__heading-meta">
-              你装的插件都跑在这个进程里
-            </span>
-          </h3>
-          <div class="plugin-card plugin-card--pad">
-            <p class="plugin-diag__intro">
-              插件功能被启动参数关掉了，这次没有插件进程。
-            </p>
-          </div>
-          <h3 class="plugin-page__heading">
-            找出出问题的插件
-          </h3>
-          <div class="plugin-card plugin-card--pad" data-bisect-phase="idle">
-            <p class="plugin-diag__intro">
-              装了插件才能排查。
-            </p>
-            <button class="plugin-btn plugin-btn--sm" data-action="bisect-start" disabled="" type="button">
-              开始排查
-            </button>
-          </div>
-          <h3 class="plugin-page__heading">
-            全部模块
-            <span class="plugin-page__heading-meta">
-              你装的 0 个插件 + 浮屿自带的 29 个模块
-            </span>
-          </h3>
-          <div class="plugin-card">
+          <section class="plugin-card monitor-modules">
+            <header class="monitor-modules__head">
+              <div class="monitor-card__title-wrap">
+                <span aria-hidden="true" class="monitor-card__icon">
+                  <svg aria-hidden="true" class="lucide lucide-layers" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                </span>
+                <div class="monitor-card__titles">
+                  <h3 class="monitor-card__title">
+                    模块监控
+                  </h3>
+                  <span class="monitor-card__sub">
+                    已装 0 个插件 · 29 个内置模块
+                  </span>
+                </div>
+              </div>
+              <div class="monitor-toolbar">
+                <div aria-label="筛选" class="monitor-filters" role="tablist">
+                  <button aria-selected="true" class="monitor-filter monitor-filter--active" data-monitor-filter="all" role="tab" type="button">
+                    <span>
+                      全部
+                    </span>
+                    <span class="monitor-filter__count">
+                      29
+                    </span>
+                  </button>
+                  <button aria-selected="false" class="monitor-filter" data-monitor-filter="plugins" role="tab" type="button">
+                    <span>
+                      已装插件
+                    </span>
+                    <span class="monitor-filter__count">
+                      0
+                    </span>
+                  </button>
+                  <button aria-selected="false" class="monitor-filter" data-monitor-filter="builtins" role="tab" type="button">
+                    <span>
+                      内置模块
+                    </span>
+                    <span class="monitor-filter__count">
+                      29
+                    </span>
+                  </button>
+                  <button aria-selected="false" class="monitor-filter" data-monitor-filter="issues" role="tab" type="button">
+                    <span>
+                      异常
+                    </span>
+                    <span class="monitor-filter__count">
+                      0
+                    </span>
+                  </button>
+                </div>
+                <label class="plugin-search monitor-search">
+                  <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <input aria-label="搜索模块名称或 ID…" data-monitor-search="" placeholder="搜索模块名称或 ID…" type="search" value="">
+                </label>
+              </div>
+            </header>
             <div class="plugin-diag__scroll">
               <table class="plugin-diag__table">
                 <thead>
                   <tr>
-                    <th>
-                      名称
+                    <th aria-sort="none">
+                      <button class="monitor-sort" data-monitor-sort="name" type="button">
+                        <span>
+                          名称
+                        </span>
+                      </button>
                     </th>
                     <th>
                       状态
                     </th>
-                    <th class="plugin-diag__num">
-                      CPU
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="cpu" type="button">
+                        <span>
+                          CPU
+                        </span>
+                      </button>
                     </th>
-                    <th class="plugin-diag__num">
-                      启动耗时
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="apply" type="button">
+                        <span>
+                          启动耗时
+                        </span>
+                      </button>
                     </th>
-                    <th class="plugin-diag__num">
-                      活跃资源
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="resources" type="button">
+                        <span>
+                          活跃资源
+                        </span>
+                      </button>
                     </th>
-                    <th class="plugin-diag__num">
-                      出错
+                    <th aria-sort="none" class="plugin-diag__num">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="errors" type="button">
+                        <span>
+                          出错
+                        </span>
+                      </button>
                     </th>
+                    <th aria-hidden="true" class="monitor-col-go"></th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr data-diag-row="todos" tabindex="0">
+                  <tr data-diag-row="local-api" tabindex="0" title="打开该内置模块的设置页">
+                    <td>
+                      <span class="plugin-diag__name">
+                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
+                        <span class="plugin-diag__name-text">
+                          本机接口
+                        </span>
+                        <span class="plugin-diag__kind">
+                          内置
+                        </span>
+                      </span>
+                    </td>
+                    <td>
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
+                    </td>
+                    <td class="plugin-diag__num">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
+                    </td>
+                    <td class="plugin-diag__num">
+                      –
+                    </td>
+                    <td class="plugin-diag__num">
+                      –
+                    </td>
+                    <td class="plugin-diag__num">
+                      –
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </td>
+                  </tr>
+                  <tr data-diag-row="caps-lock" tabindex="0" title="打开该内置模块的设置页">
+                    <td>
+                      <span class="plugin-diag__name">
+                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
+                        <span class="plugin-diag__name-text">
+                          大写锁定提示
+                        </span>
+                        <span class="plugin-diag__kind">
+                          内置
+                        </span>
+                      </span>
+                    </td>
+                    <td>
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
+                    </td>
+                    <td class="plugin-diag__num">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
+                    </td>
+                    <td class="plugin-diag__num">
+                      –
+                    </td>
+                    <td class="plugin-diag__num">
+                      –
+                    </td>
+                    <td class="plugin-diag__num">
+                      –
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </td>
+                  </tr>
+                  <tr data-diag-row="todos" tabindex="0" title="打开该内置模块的设置页">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
-                        待办
+                        <span class="plugin-diag__name-text">
+                          待办
+                        </span>
                         <span class="plugin-diag__kind">
                           内置
                         </span>
                       </span>
                     </td>
                     <td>
-                      已停用
+                      <span class="monitor-status monitor-status--off">
+                        已停用
+                      </span>
+                    </td>
+                    <td class="plugin-diag__num">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -1306,22 +2420,36 @@
                     <td class="plugin-diag__num">
                       –
                     </td>
-                    <td class="plugin-diag__num">
-                      –
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="calendar" tabindex="0">
+                  <tr data-diag-row="ask" tabindex="0" title="打开该内置模块的设置页">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        日历
+                        <span class="plugin-diag__name-text">
+                          岛上快问
+                        </span>
                         <span class="plugin-diag__kind">
                           内置
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
+                    </td>
+                    <td class="plugin-diag__num">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -1332,22 +2460,36 @@
                     <td class="plugin-diag__num">
                       –
                     </td>
-                    <td class="plugin-diag__num">
-                      –
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="music" tabindex="0">
+                  <tr data-diag-row="actions" tabindex="0" title="打开该内置模块的设置页">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        音乐和歌词
+                        <span class="plugin-diag__name-text">
+                          动作
+                        </span>
                         <span class="plugin-diag__kind">
                           内置
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
+                    </td>
+                    <td class="plugin-diag__num">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -1358,22 +2500,36 @@
                     <td class="plugin-diag__num">
                       –
                     </td>
-                    <td class="plugin-diag__num">
-                      –
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="clipboard" tabindex="0">
+                  <tr data-diag-row="text-actions" tabindex="0" title="打开该内置模块的设置页">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        剪贴板
+                        <span class="plugin-diag__name-text">
+                          划词动作条
+                        </span>
                         <span class="plugin-diag__kind">
                           内置
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
+                    </td>
+                    <td class="plugin-diag__num">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -1384,22 +2540,36 @@
                     <td class="plugin-diag__num">
                       –
                     </td>
-                    <td class="plugin-diag__num">
-                      –
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="screenshot" tabindex="0">
+                  <tr data-diag-row="session-ring" tabindex="0" title="打开该内置模块的设置页">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        截图和录屏
+                        <span class="plugin-diag__name-text">
+                          会话环
+                        </span>
                         <span class="plugin-diag__kind">
                           内置
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
+                      </span>
+                    </td>
+                    <td class="plugin-diag__num">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -1410,77 +2580,36 @@
                     <td class="plugin-diag__num">
                       –
                     </td>
-                    <td class="plugin-diag__num">
-                      –
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="file-shelf" tabindex="0">
+                  <tr data-diag-row="timer" tabindex="0" title="打开该内置模块的设置页">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        文件中转
+                        <span class="plugin-diag__name-text">
+                          计时器
+                        </span>
                         <span class="plugin-diag__kind">
                           内置
                         </span>
                       </span>
                     </td>
                     <td>
-                      运行中
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                  </tr>
-                  <tr data-diag-row="translation" tabindex="0">
-                    <td>
-                      <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        快捷翻译
-                        <span class="plugin-diag__kind">
-                          内置
-                        </span>
+                      <span class="monitor-status monitor-status--ok">
+                        运行中
                       </span>
                     </td>
-                    <td>
-                      运行中
-                    </td>
                     <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                  </tr>
-                  <tr data-diag-row="ai-services" tabindex="0">
-                    <td>
-                      <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        AI 服务
-                        <span class="plugin-diag__kind">
-                          内置
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          –
                         </span>
-                      </span>
-                    </td>
-                    <td>
-                      运行中
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -1490,6 +2619,9 @@
                     </td>
                     <td class="plugin-diag__num">
                       –
+                    </td>
+                    <td class="monitor-col-go">
+                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
                 </tbody>
@@ -1500,10 +2632,28 @@
                 显示全部 29 个
               </button>
             </div>
+          </section>
+          <section class="plugin-card monitor-bisect" data-bisect-phase="idle">
+            <span aria-hidden="true" class="monitor-card__icon">
+              <svg aria-hidden="true" class="lucide lucide-split" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+            </span>
+            <div class="monitor-bisect__copy">
+              <h3 class="monitor-card__title">
+                找出出问题的插件
+              </h3>
+              <p class="plugin-diag__intro">
+                装了插件才能排查。
+              </p>
+            </div>
+            <button class="plugin-btn" data-action="bisect-start" disabled="" type="button">
+              开始排查
+            </button>
+          </section>
+          <div class="monitor-footnotes">
+            <p class="plugin-foot">
+              CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。点一行打开那个插件；内置模块的开关在各自的设置页。
+            </p>
           </div>
-          <p class="plugin-foot">
-            CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。点一行打开那个插件；内置模块的开关在各自的设置页。
-          </p>
         </div>
       </div>
     </section>
