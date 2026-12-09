@@ -93,10 +93,23 @@ export async function checkSubagentCards({ root, sessions, check }: Pick<Context
   const card = () => document.querySelector<HTMLElement>('[data-session-key="claudeCode:a"] .agent-card')!;
   check(toggle()?.textContent === "2 个子 Agent" && !toggle()!.closest(".agent-card") && !card().textContent?.includes("子 Agent"),
     "双列卡片视图在卡片下面放同一个按钮，不嵌在卡片里，不再重复写数量");
+  check(toggle()!.getBoundingClientRect().top >= card().getBoundingClientRect().bottom, "双列卡片视图的子 Agent 按钮在卡片底边下方，不往上压进卡片");
   await act(async () => { toggle()!.click(); });
   const cardRows = [...document.querySelectorAll<HTMLLIElement>(".agent-subagent")];
   check(cardRows.length === 2 && cardRows[0].getBoundingClientRect().top >= card().getBoundingClientRect().bottom, "双列卡片视图点开后在卡片下面列出子 Agent");
   check(panel().scrollWidth <= panel().clientWidth, "展开后不撑出横向滚动");
+  await render(withAgents(sampleSubagents(now)), "projects");
+  const projRow = document.querySelector<HTMLElement>('[data-session-key="claudeCode:a"] .agent-projects__row')!;
+  const projTitle = projRow.querySelector<HTMLElement>(".agent-v__title")!.getBoundingClientRect();
+  const projToggle = toggle()!;
+  check(
+    projToggle.getBoundingClientRect().top >= projRow.getBoundingClientRect().bottom - 1
+    && Math.abs(projToggle.getBoundingClientRect().left - projTitle.left) <= 2,
+    "项目指挥台的子 Agent 按钮不压进父行底边且对齐标题列",
+  );
+  await act(async () => { projToggle.click(); });
+  const projArchive = document.querySelector<HTMLElement>('[data-session-key="claudeCode:a"] .agent-session__archive')!.getBoundingClientRect();
+  check(projArchive.bottom <= projRow.getBoundingClientRect().bottom, "项目指挥台展开子 Agent 后归档按钮仍贴在父行第一行，不往下漂移");
   await render(withAgents(sampleSubagents(now)), "minimal");
   check(toggle() && !toggle()!.closest(".agent-session"), "极简视图也在行下面放按钮");
   await render(withAgents([]), "bento");
