@@ -126,6 +126,7 @@ ctx.slots.add("island.page/v1", {
 - `icon`：接受 `size`、`strokeWidth` 的组件（lucide 图标或自己的 SVG）。不写或渲染出错时显示标题的第一个字，页头照常显示。
 - `headerDot: false`：不进页头，只能用 `Alt+数字` 和切页到达。
 - `shortcutOrder`：只在插件页面之间排序，插件页面总在内置页面之后。
+- **页面布局与无滚动条**：岛内面板默认尺寸紧凑（宽约 560–752px、高约 274–306px），且宿主会隐藏 `.island__content` 内全部原生滚动条。插件页面根容器应设为 `box-sizing: border-box; height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden;`，工具栏 `flex: none`，主列表 `flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;` 并配 `::-webkit-scrollbar { display: none; }`，不要给列表写死 `max-height` 造成双重滚动，也不要声明可见滚动条样式；完整约束见[展开面板页面布局与无滚动条规范](../design/panel-layout.md)。
 - 收起条上的 `island.collapsed/v1` 项写 `opens: "<页面 id>"`，点它就打开那一页：宿主把整项做成一个可以聚焦的按钮，有焦点时按 Enter 或空格也能打开。只能指向同一个插件注册的 `island.page/v1`，写了别的插件或内置页的 id 时忽略，控制台记一条告警；项里插件自己的按钮、链接照常收到点击，不会顺带打开页面。不写 `opens` 时和以前一样。
 
   ```ts

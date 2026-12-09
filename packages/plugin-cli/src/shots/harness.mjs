@@ -141,6 +141,9 @@ button, input, textarea, select { font: inherit; }
 .fuyu-shot__header { flex: none; min-height: 34px; display: flex; align-items: center; gap: 8px; }
 .fuyu-shot__dot { width: 26px; height: 26px; display: grid; place-items: center; color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 20%, transparent); border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1; }
 .fuyu-shot__content { flex: 1; min-height: 0; contain: layout style; }
+.fuyu-shot__content, .fuyu-shot__content * { scrollbar-width: none !important; }
+.fuyu-shot__content::-webkit-scrollbar, .fuyu-shot__content *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+.fuyu-shot__content > .plugin-slot[data-slot="island.page/v1"] { display: block; height: 100%; min-width: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .fuyu-shot--bar { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 18px; border-radius: 23.5px; white-space: nowrap; }
 .fuyu-shot__fit { display: inline-flex; flex: none; align-items: center; width: max-content; }
 .fuyu-shot--strip { height: auto; min-height: 38px; padding-block: 6px; }

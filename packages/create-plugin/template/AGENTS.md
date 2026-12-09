@@ -224,6 +224,13 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
 - The island is small. A page is a compact panel (752 × 274 points), an item on the collapsed bar is a few
   characters wide; put the most important reading first, and don't use `width: 100%` or `flex: 1` in a
   collapsed-bar item.
+- **No scrollbars on island pages & proper flex layout**: the island never shows native scrollbars. Make the page root
+  fill the panel (`box-sizing: border-box; height: 100%; min-height: 0; display: flex; flex-direction: column;
+  overflow: hidden;`), keep toolbars/banners `flex: none`, and put scrollable lists in a single `flex: 1; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;` container with `::-webkit-scrollbar { display: none; }`.
+  Never hardcode `max-height: 2xx px` on the main list (causes double scroll or dead space), and never style visible
+  scrollbars (`scrollbar-width: thin|auto`, `scrollbar-color`, or visible `::-webkit-scrollbar`). For multi-block
+  dashboards, use horizontal columns via `@container` queries on wide panels so core content fits in one screen.
 - Prefix every CSS class with the plugin's name, as `src/styles.css` does: plugin styles share the window with Fuyu.
 - Fuyu's own controls are in `fuyu-plugin/ui` (`Button`, `ListRow`, `Switch`, `TextInput`, `Select`,
   `SegmentedControl`, `EmptyState`, `Spinner`; props in its types). They match the island in both themes; prefer

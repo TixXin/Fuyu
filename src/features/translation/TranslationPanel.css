@@ -186,7 +186,12 @@
   font: inherit;
   font-size: 14px;
   line-height: 1.55;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.translation-panel__pane textarea::-webkit-scrollbar,
+.translation-panel__output::-webkit-scrollbar {
+  display: none;
 }
 
 .translation-panel__pane textarea::placeholder {
@@ -206,7 +211,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   -webkit-user-select: text; user-select: text;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
 
 .translation-panel__empty {

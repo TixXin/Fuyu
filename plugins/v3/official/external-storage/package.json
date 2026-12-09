@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/external-storage",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Spot USB drives and external disks on the island to browse, manage, drag out files, and safely eject.",
   "keywords": [

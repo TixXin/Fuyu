@@ -1,11 +1,15 @@
 .fuyu-gh-issues {
   --fuyu-gh-open: light-dark(#15803d, #4ade80);
   --fuyu-gh-pr: light-dark(#7c3aed, #a78bfa);
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  height: 100%;
+  min-height: 0;
   min-width: 0;
   padding: 10px;
+  overflow: hidden;
   font-family: var(--fuyu-plugin-font);
   font-size: 13px;
   color: var(--fuyu-plugin-text);
@@ -69,6 +73,7 @@
 }
 
 .fuyu-gh-issues__toolbar {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -132,6 +137,7 @@
 }
 
 .fuyu-gh-issues__sample {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -184,13 +190,19 @@
 }
 
 .fuyu-gh-issues__groups {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 296px;
   min-width: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.fuyu-gh-issues__groups::-webkit-scrollbar {
+  display: none;
 }
 
 .fuyu-gh-issues__group {

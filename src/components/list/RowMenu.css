@@ -8,6 +8,7 @@
   box-sizing: border-box;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;
   color: rgba(var(--row-ink), 0.88);
   background: var(--row-menu-fill, #000);
   border-radius: 12px;
@@ -19,9 +20,8 @@
   animation: rowMenuIn var(--motion-fast) var(--motion-ease-out) backwards;
 }
 
-.row-menu--grouped {
-  scrollbar-color: rgba(var(--row-ink), 0.2) transparent;
-  scrollbar-width: thin;
+.row-menu::-webkit-scrollbar {
+  display: none;
 }
 
 .row-menu__group {

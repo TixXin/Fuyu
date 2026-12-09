@@ -40,6 +40,8 @@
   right: 0;
   left: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   max-height: 240px;
   margin: 0;
   padding: 4px;
@@ -47,6 +49,10 @@
   border-radius: var(--fuyu-plugin-radius);
   background: var(--fuyu-plugin-surface);
   list-style: none;
+}
+
+.fuyu-world-clock-search__results::-webkit-scrollbar {
+  display: none;
 }
 
 .fuyu-world-clock-search--inline .fuyu-world-clock-search__results {

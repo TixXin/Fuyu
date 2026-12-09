@@ -135,11 +135,11 @@ test("E66.9 rain alert: lead time, quiet hours, cool-down", () => {
   assert.deepEqual(rainDecision(raining, config, at(14)), { kind: "raining" });
 });
 
-test("E66.9 weather host: built 1.8.0 runs in the test host with v1 config migration and refresh command", async (t) => {
+test("E66.9 weather host: built 1.8.1 runs in the test host with v1 config migration and refresh command", async (t) => {
   const market = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
   assert.deepEqual(market.errors.filter((item) => item.code === "experimental" || item.path === "fuyu.experimental"), [], "ui/v1 graduated, so nothing keeps the market from taking it");
   const built = await build(PLUGIN_DIR, { official: true, allowExperimental: true, outDir: join(scratch, "built") });
-  assert.equal(built.manifest.version, "1.8.0");
+  assert.equal(built.manifest.version, "1.8.1");
   assert.equal(built.manifest.fuyu.kind, "hybrid");
   assert.ok(built.manifest.fuyu.provides.includes("fuyu.weather/v1"));
   assert.deepEqual(built.manifest.fuyu.experimental ?? [], []);

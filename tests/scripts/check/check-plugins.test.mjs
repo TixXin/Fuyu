@@ -91,6 +91,40 @@ test("checkPluginLocaleSources enforces bilingual metadata, ctx.locale consumpti
   assert.ok(missingLocale.some((p) => p.includes("must read ctx.locale")));
 });
 
+test("checkPluginCss forbids visible scrollbar declarations on island styles while allowing hidden scrollbars and settings styles", () => {
+  const ok = `
+.list {
+  color: var(--fuyu-plugin-text);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.list::-webkit-scrollbar {
+  display: none;
+}
+`;
+  assert.deepEqual(checkPluginCss(ok, { file: "plugins/v3/official/demo/src/styles.css" }).problems, []);
+
+  const bad = `
+.list {
+  color: var(--fuyu-plugin-text);
+  scrollbar-width: thin;
+  scrollbar-color: var(--fuyu-plugin-border) transparent;
+}
+.list::-webkit-scrollbar {
+  width: 4px;
+}
+.list::-webkit-scrollbar-thumb {
+  background: var(--fuyu-plugin-border);
+}
+`;
+  const { problems } = checkPluginCss(bad, { file: "plugins/v3/official/demo/src/styles.css" });
+  assert.ok(problems.some((p) => p.includes("scrollbar-width: thin")), `expected scrollbar-width error, got ${problems.join("\n")}`);
+  assert.ok(problems.some((p) => p.includes("scrollbar-color")), `expected scrollbar-color error, got ${problems.join("\n")}`);
+  assert.ok(problems.some((p) => p.includes("display: none")), `expected ::-webkit-scrollbar hide error, got ${problems.join("\n")}`);
+  assert.ok(problems.some((p) => p.includes("::-webkit-scrollbar-thumb")), `expected ::-webkit-scrollbar-thumb error, got ${problems.join("\n")}`);
+  assert.deepEqual(checkPluginCss(bad, { file: "plugins/v3/official/demo/src/settings.css" }).problems, []);
+});
+
 test("checkAllPlugins passes across the repository's official plugins, template, and plugin-base", () => {
   const { problems, checkedCount } = checkAllPlugins(REPO_ROOT);
   assert.ok(checkedCount >= 17, `expected at least 17 official plugins, checked ${checkedCount}`);

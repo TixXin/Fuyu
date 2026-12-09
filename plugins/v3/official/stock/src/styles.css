@@ -20,18 +20,24 @@
 }
 
 .fuyu-stock {
+  box-sizing: border-box;
   container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  height: 100%;
+  min-height: 0;
   min-width: 0;
   padding: 8px 10px;
+  overflow: hidden;
   font-family: var(--fuyu-plugin-font);
   font-size: 13px;
   color: var(--fuyu-plugin-text);
 }
 
 .fuyu-stock__layout {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 10px;
@@ -197,6 +203,7 @@
   flex-direction: column;
   gap: 5px;
   min-width: 0;
+  min-height: 0;
 }
 
 .fuyu-stock__panel-head {
@@ -283,15 +290,21 @@
 .fuyu-stock__icon-btn:disabled { cursor: default; opacity: 0.45; }
 
 .fuyu-stock__list {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;
-  max-height: 220px;
   margin: 0;
   padding: 0;
   list-style: none;
   overflow-y: auto;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.fuyu-stock__list::-webkit-scrollbar {
+  display: none;
 }
 
 .fuyu-stock__row {
@@ -389,7 +402,7 @@
 .fuyu-stock__row.is-down .fuyu-stock__pill { border-color: var(--fuyu-stock-down-bd); background: var(--fuyu-stock-down-bg); color: var(--fuyu-stock-down); }
 
 @container (max-width: 520px) {
-  .fuyu-stock__layout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .fuyu-stock__layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
   .fuyu-stock__chart { height: 64px; }
   .fuyu-stock__row { grid-template-columns: 3px minmax(0, 1fr) auto 58px; }
   .fuyu-stock__spark-cell { display: none; }

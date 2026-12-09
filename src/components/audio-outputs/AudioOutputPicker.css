@@ -39,6 +39,7 @@
   padding: 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;
   color: rgba(var(--picker-ink), 0.92);
   background: var(--audio-picker-fill, var(--island-background-color));
   border-radius: 12px;
@@ -48,6 +49,10 @@
   font-family: var(--font-ui);
   font-size: 12px;
   animation: audioPickerIn var(--motion-fast) var(--motion-ease) both;
+}
+
+.audio-output-picker__menu::-webkit-scrollbar {
+  display: none;
 }
 
 .audio-output-picker__header {
