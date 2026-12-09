@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "../../../i18n";
 import { startIslandResize } from "../api";
 import type { CollapsedEdgeResize, PanelPageSize } from "../../../lib/settings/types";
-import { beginResizeDrag, endResizeDrag, getResizeState, setResizeEditing, useResizeState, type ResizeLabel, type ResizeSpec } from "./session.ts";
+import { beginResizeDrag, endResizeDrag, getResizeState, setResizeEditing, subscribeResizeState, useResizeState, type ResizeLabel, type ResizeSpec } from "./session.ts";
 import type { IslandResizeModel } from "./useIslandResize";
 import { useHandleCapture, type ResizeHandle } from "./useHandleCapture";
 import { useResizeEditing } from "./useResizeEditing";
@@ -82,12 +82,25 @@ export function IslandResize({ model, expanded, enabled, barEdges = "hover", bar
       console.error("Failed to start resizing the island", error);
       endResizeDrag();
     });
-    const release = () => {
+    let stopWatch = () => {};
+    const cleanup = () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+      window.removeEventListener("blur", release);
+      stopWatch();
+    };
+    function release() {
+      cleanup();
       window.setTimeout(() => {
         if (getResizeState().drag === next && !document.documentElement.classList.contains("island-resizing")) endResizeDrag();
       }, STUCK_MS);
-    };
-    window.addEventListener("pointerup", release, { once: true });
+    }
+    stopWatch = subscribeResizeState(() => {
+      if (getResizeState().drag !== next) cleanup();
+    });
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    window.addEventListener("blur", release);
   };
   useEdgeHold(rootRef, enabled && !expanded && !editing && barEdges === "hold", (widthSign) => start(spec("edge", widthSign, false, true))());
   const handles = new Map<string, ResizeHandle>();
@@ -187,6 +200,6 @@ export function IslandResize({ model, expanded, enabled, barEdges = "hover", bar
       </span>
     </div>
   );
-  useHandleCapture(rootRef, handles, enabled);
+  useHandleCapture(rootRef, handles, enabled, { expanded, syncKey: `${armed ?? ""}|${near.join(",")}|${editing ? 1 : 0}` });
   return view || null;
 }

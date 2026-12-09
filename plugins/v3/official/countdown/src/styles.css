@@ -1,15 +1,20 @@
 .fuyu-countdown {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  height: 100%;
+  min-height: 0;
   min-width: 0;
   padding: 10px;
+  overflow: hidden;
   font-family: var(--fuyu-plugin-font);
   font-size: 13px;
   color: var(--fuyu-plugin-text);
 }
 
 .fuyu-countdown__sample {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -45,6 +50,7 @@
 }
 
 .fuyu-countdown__hero {
+  flex: none;
   border: 1px solid color-mix(in srgb, var(--fuyu-plugin-accent) 35%, var(--fuyu-plugin-border));
   border-radius: var(--fuyu-plugin-radius);
   background: linear-gradient(
@@ -130,12 +136,21 @@
 }
 
 .fuyu-countdown__list {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 5px;
   margin: 0;
   padding: 0;
   list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.fuyu-countdown__list::-webkit-scrollbar {
+  display: none;
 }
 
 .fuyu-countdown__row {
@@ -196,6 +211,7 @@
 }
 
 .fuyu-countdown__foot {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;

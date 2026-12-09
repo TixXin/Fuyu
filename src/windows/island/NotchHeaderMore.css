@@ -50,8 +50,7 @@
   max-height: 240px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(var(--overlay-rgb, 255, 255, 255), 0.22) transparent;
+  scrollbar-width: none;
   padding: 5px;
   border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
   border-radius: var(--radius-xl);
@@ -62,6 +61,10 @@
   font-size: 12.5px;
   line-height: 18px;
   animation: islandHeaderMoreIn var(--motion-fast) var(--motion-ease-out) backwards;
+}
+
+.island-header-more-menu::-webkit-scrollbar {
+  display: none;
 }
 
 .island-light .island-header-more-menu {

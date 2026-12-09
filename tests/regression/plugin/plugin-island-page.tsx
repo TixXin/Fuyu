@@ -273,6 +273,7 @@ async function runChecks() {
   const contentBottom = expandedRoot.querySelector<HTMLElement>(".island__content")!.getBoundingClientRect().bottom;
   check(tall.querySelector(".test-tall-page") && tall.scrollHeight > tall.clientHeight + 100 && tall.getBoundingClientRect().bottom <= contentBottom + 0.5,
     `插件页比面板高时，多出的部分收在面板里的滚动区（内容 ${tall.scrollHeight}，可见 ${tall.clientHeight}）`);
+  check(getComputedStyle(tall).scrollbarWidth === "none", "插件页滚动区隐藏原生滚动条（scrollbar-width: none）");
   tall.scrollTop = tall.scrollHeight;
   const tallRows = tall.querySelectorAll<HTMLElement>(".test-tall-row");
   const lastRow = tallRows[tallRows.length - 1]!;

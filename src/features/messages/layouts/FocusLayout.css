@@ -123,7 +123,12 @@
   min-height: 0;
   margin-top: 8px;
   overflow-y: auto;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.focus-card__text::-webkit-scrollbar {
+  display: none;
 }
 
 .focus-card__text p {

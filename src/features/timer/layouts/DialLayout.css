@@ -261,7 +261,13 @@
   flex-direction: column;
   gap: 5px;
   overflow-y: auto;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.timer-dial__rail-list::-webkit-scrollbar,
+.timer-dial__laps-body::-webkit-scrollbar {
+  display: none;
 }
 
 .timer-dial__qitem {

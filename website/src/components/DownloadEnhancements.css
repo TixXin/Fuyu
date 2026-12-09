@@ -1,3 +1,126 @@
+.jelly-event-trace {
+  position: relative;
+  z-index: 1;
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-hair);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 11px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-marquee-hint {
+  margin-bottom: 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.marquee-chip-btn {
+  transition: border-color 0.2s, background 0.2s, transform 0.18s;
+}
+
+.marquee-chip-btn:hover {
+  border-color: var(--line-mid);
+  background: var(--bg-panel);
+  transform: translateY(-1px);
+}
+
+.marquee-chip-btn.active {
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.perf-ruler-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line-hair);
+  background: var(--bg-obsidian);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.perf-ruler-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.perf-ruler-head span:first-child {
+  color: var(--accent-mint);
+}
+
+.perf-ruler-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.06) 0,
+    rgba(255, 255, 255, 0.06) 1px,
+    transparent 1px,
+    transparent 16px
+  ), rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+}
+
+.perf-ruler-needle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--accent-mint);
+  box-shadow: 0 0 10px var(--accent-mint);
+}
+
+.craft-strip {
+  margin-top: 28px;
+  padding-top: 28px;
+  border-top: 1px solid var(--line-hair);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.craft-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line-hair);
+  background: var(--bg-obsidian);
+}
+
+.craft-chip svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--ink-secondary);
+}
+
+.craft-chip strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--ink-primary);
+  margin-bottom: 3px;
+}
+
+.craft-chip span {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+
 .perf-mini-facts.perf-facts-4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -179,12 +302,14 @@
 
 @media (max-width: 960px) {
   .perf-mini-facts.perf-facts-4,
+  .craft-strip,
   .eco-portal-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 560px) {
+  .craft-strip,
   .eco-portal-grid {
     grid-template-columns: 1fr;
   }

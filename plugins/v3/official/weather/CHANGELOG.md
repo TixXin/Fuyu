@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.8.1
+
+- 适配展开面板统一布局与无滚动条规范：宽面板改用左右两栏一屏呈现当前天气、逐小时与未来预报，窄面板自动切单栏静默滚动，不再显示原生滚动条。
+
+- Adopted the unified island panel layout and no-scrollbar design spec: wide panels display current conditions, hourly strip, and daily forecast side by side in a single viewport, while narrow panels stack cleanly with silent scrolling and no native scrollbars.
+
 ## 1.8.0
 
 - 对外开放只读天气数据服务 `fuyu.weather/v1`（`current`、`forecast`、`location` 与 `changed` 事件）：其他插件和桌面小组件（例如自定义时钟天气组件）可通过 `inject.optional: ["fuyu.weather/v1"]` 直接复用你在岛上配置好的城市与实时天气数据，无需重复配置城市或重复请求天气接口。

@@ -35,17 +35,32 @@
 .kn-links {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 24px;
   font-size: 13px;
   color: var(--ink-secondary);
 }
 
 .kn-links a {
+  position: relative;
+  padding: 4px 0;
   transition: color 0.2s;
 }
 
-.kn-links a:hover {
+.kn-links a:hover,
+.kn-links a.active {
   color: var(--ink-primary);
+}
+
+.kn-links a.active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink-primary);
+  transform: translateX(-50%);
 }
 
 .kn-actions {

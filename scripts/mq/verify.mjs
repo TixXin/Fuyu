@@ -1,17 +1,21 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { PREPUSHED_SHA_ENV, prepushCommit, remoteConfig } from "../heavy/remote.mjs";
 import { INTEGRATION_BRANCH, git, mainCheckoutOf, tryGit } from "./settings.mjs";
 import { runCi } from "./verifyCi.mjs";
 import { releaseOnExit, verifyLockFile, waitForVerifyLock } from "./verifyLock.mjs";
+import { planIncrementalSteps } from "./verifyScope.mjs";
 
 export const STEPS = ["verify", "regression", "exe", "ci"];
-const REGRESSION_JOBS = 3;
-const COMMANDS = {
+const REGRESSION_JOBS_LOCAL = Math.min(6, Math.max(3, Math.floor(os.availableParallelism() / 3)));
+const REGRESSION_JOBS_REMOTE = 6;
+const commandsFor = (regressionJobs) => ({
   verify: ["pnpm", "verify"],
-  regression: ["pnpm", "test:regression", "--jobs", String(REGRESSION_JOBS)],
+  regression: ["pnpm", "test:regression", "--jobs", String(regressionJobs)],
   exe: ["pnpm", "build:exe"],
-};
+});
 const DOCS_ONLY = /(^docs\/|\.md$)/;
 const WINDOWS = process.platform === "win32";
 const VERIFIED_HISTORY_LIMIT = 20;
@@ -42,6 +46,7 @@ export function verifyRequest(args) {
   let commit = null;
   let force = false;
   let noCi = false;
+  let full = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--only") {
@@ -56,6 +61,8 @@ export function verifyRequest(args) {
       force = true;
     } else if (arg === "--no-ci") {
       noCi = true;
+    } else if (arg === "--full") {
+      full = true;
     } else if (arg.startsWith("-")) {
       return { error: `verify 不认识参数 ${arg}。` };
     } else if (commit) {
@@ -67,7 +74,9 @@ export function verifyRequest(args) {
   if (noCi && steps.includes("ci")) return { error: "--no-ci 和 --only ci 不能一起写。" };
   const chosen = steps.length ? [...new Set(steps)] : pages.length ? ["regression"] : STEPS.filter((step) => !noCi || step !== "ci");
   if (pages.length && !chosen.includes("regression")) return { error: "--pages 只对 regression 有用。" };
-  return { commit, steps: chosen, pages, force };
+  const result = { commit, steps: chosen, pages, force };
+  if (full) result.full = true;
+  return result;
 }
 
 export function failedPages(output) {
@@ -76,10 +85,16 @@ export function failedPages(output) {
 
 const coversAll = (failed, words) => failed.every((page) => words.some((word) => page.includes(word)));
 
-export function nextRecord(previous, { sha, carry, results, pages, now = Date.now() }) {
+export function nextRecord(previous, { sha, carry, results, pages, carriedSteps = null, now = Date.now() }) {
   const kept = previous && (previous.sha === sha || carry) ? previous : null;
   const passed = { ...(kept?.passed ?? {}) };
   let failed = kept?.failedPages ?? [];
+  if (carriedSteps) {
+    for (const [step, fromSha] of Object.entries(carriedSteps)) {
+      passed[step] = { at: now, sha: fromSha };
+      if (step === "regression") failed = [];
+    }
+  }
   for (const { step, ok, failedPages: pagesFailed = [] } of results) {
     if (step === "regression" && pages.length) {
       if (ok && coversAll(failed, pages)) {
@@ -195,8 +210,8 @@ function runCiStep(sha, running) {
   });
 }
 
-function runStep(step, dir, pages, logDir, running) {
-  const [command, ...args] = COMMANDS[step];
+function runStep(step, dir, pages, logDir, running, { commands, extraEnv = {} }) {
+  const [command, ...args] = commands[step];
   const file = path.join(logDir, `${step}.log`);
   const log = createWriteStream(file);
   const extra = step === "regression" ? pages : [];
@@ -205,7 +220,12 @@ function runStep(step, dir, pages, logDir, running) {
     const state = { step, start: Date.now(), lastLine: "" };
     running.set(step, state);
     console.log(`▶ ${step} 开始（日志 ${file}）`);
-    const child = spawn(command, [...args, ...extra], { cwd: dir, shell: WINDOWS, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(command, [...args, ...extra], {
+      cwd: dir,
+      env: { ...process.env, ...extraEnv },
+      shell: WINDOWS,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     const take = (chunk) => {
       output += chunk;
       log.write(chunk);
@@ -250,34 +270,75 @@ export async function verifyCommand(args) {
       ? `[verify] ${shortSha} 已经验证通过（${request.steps.join("、")}），跳过重复验证。`
       : `[verify] ${shortSha} 已被已验证通过的更新提交 ${shortCover} 覆盖（包含 ${request.steps.join("、")}），跳过重复验证；可直接 pnpm mq:land --yes --upto ${shortCover} --body <文件>。`;
   };
-  const release = await waitForVerifyLock({ file: verifyLockFile(commonDir(main)), sha, elapsed: formatElapsed, shouldSkip: checkCovered });
+  const release = await waitForVerifyLock({
+    file: verifyLockFile(commonDir(main)),
+    sha,
+    elapsed: formatElapsed,
+    shouldSkip: checkCovered,
+    isDescendant: (holderSha) => Boolean(holderSha && holderSha !== sha && tryGit(["merge-base", "--is-ancestor", sha, holderSha], main).ok),
+  });
   if (!release) return 0;
   const unlock = releaseOnExit(release);
   try {
-    return await runVerify(request, main, sha);
+    return await runVerify(request, main, sha, { explicitOnly: args.includes("--only") });
   } finally {
     unlock();
   }
 }
 
-async function runVerify(request, main, sha) {
+async function runVerify(request, main, sha, { explicitOnly = false } = {}) {
+  const previous = readRecord(main);
+  const isAncestor = (ancestor, descendant) => tryGit(["merge-base", "--is-ancestor", ancestor, descendant], main).ok;
+  const diffFiles = (base, head) => {
+    const out = tryGit(["diff", "--name-only", `${base}..${head}`], main);
+    return out.ok ? out.out.split(/\r?\n/).filter(Boolean) : [];
+  };
+  const { runSteps, carried } = planIncrementalSteps({
+    previous,
+    sha,
+    requestedSteps: request.steps,
+    explicitOnly,
+    pages: request.pages,
+    full: Boolean(request.full),
+    isAncestor,
+    diffFiles,
+    root: main,
+  });
+  const carriedNames = Object.keys(carried);
+  if (carriedNames.length) {
+    const bases = [...new Set(Object.values(carried).map((s) => s.slice(0, 9)))].join("、");
+    console.log(`[verify] 对比上次已过提交 ${bases}：未改对应范围，自动沿用 ${carriedNames.join("、")}；本次只跑 ${runSteps.join("、") || "无"}（加 --full 可强制全跑）。`);
+  }
   const dir = verifyDirOf(main);
-  const local = request.steps.filter((step) => step !== "ci");
-  if (local.length && !prepare(dir, sha, request.force)) return 1;
+  const local = runSteps.filter((step) => step !== "ci");
+  const remoteHost = remoteConfig();
+  const usePrepushed = Boolean(remoteHost && local.length > 0 && !request.pages.length && prepushCommit(sha, remoteHost, { cwd: main }));
+  let stepCwd = dir;
+  let extraEnv = {};
+  if (usePrepushed) {
+    console.log(`[verify] 已将 ${sha.slice(0, 9)} 一次性推到 ${remoteHost.host}，跳过本地验证目录安装，直接并行派发远程。`);
+    stepCwd = main;
+    extraEnv = { [PREPUSHED_SHA_ENV]: sha };
+  } else if (local.length && !prepare(dir, sha, request.force)) {
+    return 1;
+  }
+  const commands = commandsFor(remoteHost ? REGRESSION_JOBS_REMOTE : REGRESSION_JOBS_LOCAL);
   const logDir = path.join(commonDir(main), "fuyu-verify-logs");
   mkdirSync(logDir, { recursive: true });
-  console.log(`[verify] 在 ${sha.slice(0, 9)} 上跑 ${request.steps.join("、")}${request.pages.length ? `（页面：${request.pages.join(" ")}）` : ""}，并行，各自排队…`);
+  console.log(`[verify] 在 ${sha.slice(0, 9)} 上跑 ${runSteps.join("、")}${request.pages.length ? `（页面：${request.pages.join(" ")}）` : ""}，并行，各自排队…`);
   const running = new Map();
   const stopHeartbeat = startHeartbeat(running);
-  const results = await Promise.all(request.steps.map((step) => (step === "ci" ? runCiStep(sha, running) : runStep(step, dir, request.pages, logDir, running))));
+  const results = await Promise.all(
+    runSteps.map((step) => (step === "ci" ? runCiStep(sha, running) : runStep(step, stepCwd, request.pages, logDir, running, { commands, extraEnv }))),
+  );
   stopHeartbeat();
-  const previous = readRecord(main);
-  const carry = Boolean(previous && previous.sha !== sha && tryGit(["merge-base", "--is-ancestor", previous.sha, sha], main).ok);
-  const record = nextRecord(previous, { sha, carry, results, pages: request.pages });
+  const latestPrevious = readRecord(main);
+  const carry = Boolean(latestPrevious && latestPrevious.sha !== sha && isAncestor(latestPrevious.sha, sha));
+  const record = nextRecord(latestPrevious, { sha, carry, results, pages: request.pages, carriedSteps: carried });
   writeFileSync(recordFile(main), JSON.stringify(record, null, 2));
   if (carry) {
-    const carried = STEPS.filter((step) => record.passed[step] && record.passed[step].sha !== sha);
-    if (carried.length) console.log(`[verify] 沿用 ${previous.sha.slice(0, 9)} 上已过的：${carried.join("、")}（之后的提交只改了这次重跑的部分时才算数，拿不准就全跑）`);
+    const carriedAll = STEPS.filter((step) => record.passed[step] && record.passed[step].sha !== sha);
+    if (carriedAll.length) console.log(`[verify] 沿用先前已过的：${carriedAll.join("、")}（之后的提交只改了这次重跑的部分时才算数，拿不准就加 --full 全跑）`);
   }
   if (verifiedAt(record, sha)) {
     console.log(`\n✓ ${sha.slice(0, 9)} 验证完了：pnpm mq:land --yes --upto ${sha.slice(0, 9)} --body <文件>`);

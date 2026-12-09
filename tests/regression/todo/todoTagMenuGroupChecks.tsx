@@ -173,9 +173,9 @@ export async function runTodoTagMenuGroupChecks({ check }: { check: CheckFn }) {
     check(
       menu()!.querySelectorAll("[role='group']").length === 0
         && menu()!.querySelectorAll("[role='separator']").length === 0
-        && flatMenuStyle.scrollbarWidth === "auto"
+        && flatMenuStyle.scrollbarWidth === "none"
         && flatItemStyle.minWidth === "auto",
-      "未传分组的通用 RowMenu 保持扁平结构及原有滚动条与菜单项尺寸样式",
+      "未传分组的通用 RowMenu 保持扁平结构、隐藏原生滚动条及原有菜单项尺寸样式",
     );
     await closeAny();
 
@@ -184,9 +184,9 @@ export async function runTodoTagMenuGroupChecks({ check }: { check: CheckFn }) {
     check(
       menu()!.querySelectorAll("[role='group']").length === 0
         && menu()!.querySelectorAll("[role='separator']").length === 0
-        && getComputedStyle(menu()!).scrollbarWidth === "auto"
+        && getComputedStyle(menu()!).scrollbarWidth === "none"
         && getComputedStyle(menu()!.querySelector<HTMLElement>(".row-menu__item")!).minWidth === "auto",
-      "待办添加框的项目菜单保持无分组原貌与默认滚动条、尺寸样式",
+      "待办添加框的项目菜单保持无分组原貌、隐藏原生滚动条与尺寸样式",
     );
     await closeAny();
 
@@ -197,9 +197,9 @@ export async function runTodoTagMenuGroupChecks({ check }: { check: CheckFn }) {
     check(
       plainGroups.map((entry) => entry.heading).join("|") === "截止日|时间|优先级|颜色|重复"
         && menu()!.querySelectorAll("[role='separator']").length === 4
-        && getComputedStyle(menu()!).scrollbarWidth === "thin"
+        && getComputedStyle(menu()!).scrollbarWidth === "none"
         && getComputedStyle(menu()!.querySelector<HTMLElement>(".row-menu__item")!).minWidth === "0px",
-      "今日待办旗帜菜单按截止日、时间、优先级、颜色、重复分为五组并带四条分隔线与分组专属样式",
+      "今日待办旗帜菜单按截止日、时间、优先级、颜色、重复分为五组并带四条分隔线、隐藏原生滚动条与分组专属样式",
     );
     check(
       plainGroups.map((entry) => entry.items.join(",")).join("|")

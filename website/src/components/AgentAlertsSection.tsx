@@ -37,21 +37,23 @@ interface SoundCue {
   src: string;
   labelZh: string;
   labelEn: string;
+  descZh: string;
+  descEn: string;
   color: string;
   mood: JellyMood;
 }
 
 const SOUND_CUES: SoundCue[] = [
-  { id: "start", src: startWav, labelZh: "会话开始", labelEn: "Session Start", color: "#6DB6F4", mood: "running" },
-  { id: "ack", src: ackWav, labelZh: "发出消息", labelEn: "Prompt Sent", color: "#8FD3FF", mood: "running" },
-  { id: "question", src: questionWav, labelZh: "需要回答", labelEn: "Needs Answer", color: "#FFCD3C", mood: "waiting" },
-  { id: "approval", src: approvalWav, labelZh: "需要审批", labelEn: "Needs Approval", color: "#F59E0B", mood: "waiting" },
-  { id: "compact", src: compactWav, labelZh: "上下文快满", labelEn: "Compacting", color: "#60A5FA", mood: "compacting" },
-  { id: "complete", src: completeWav, labelZh: "任务完成", labelEn: "Completed", color: "#5ED69E", mood: "completed" },
-  { id: "error", src: errorWav, labelZh: "任务出错", labelEn: "Error", color: "#F2554C", mood: "failed" },
-  { id: "idle", src: idleWav, labelZh: "闲置等你", labelEn: "Idle Reminder", color: "#A9ADB8", mood: "stale" },
-  { id: "quotaLow", src: quotaLowWav, labelZh: "额度快用完", labelEn: "Quota Low", color: "#FB923C", mood: "waiting" },
-  { id: "quotaReset", src: quotaResetWav, labelZh: "额度已刷新", labelEn: "Quota Reset", color: "#34D399", mood: "completed" },
+  { id: "start", src: startWav, labelZh: "会话开始", labelEn: "Session Start", descZh: "新代理会话接入浮屿时轻响一声，确认钩子已连通。", descEn: "Soft chime when a new agent session attaches via hooks.", color: "#6DB6F4", mood: "running" },
+  { id: "ack", src: ackWav, labelZh: "发出消息", labelEn: "Prompt Sent", descZh: "你的指令已送达代理开始执行，无需反复切窗确认。", descEn: "Confirms your prompt has been received and execution started.", color: "#8FD3FF", mood: "running" },
+  { id: "question", src: questionWav, labelZh: "需要回答", labelEn: "Needs Answer", descZh: "代理停下来向你提问或等待设计决策时提醒切回。", descEn: "Alerts you when an agent pauses to ask a clarifying question.", color: "#FFCD3C", mood: "waiting" },
+  { id: "approval", src: approvalWav, labelZh: "需要审批", labelEn: "Needs Approval", descZh: "请求运行终端命令或修改敏感文件前响起，支持岛上或手机放行。", descEn: "Rings before shell commands or edits — approve on-island or mobile.", color: "#F59E0B", mood: "waiting" },
+  { id: "compact", src: compactWav, labelZh: "上下文快满", labelEn: "Compacting", descZh: "长对话触发自动上下文压缩时柔和提示当前进度。", descEn: "Signals automatic context-window compaction on long sessions.", color: "#60A5FA", mood: "compacting" },
+  { id: "complete", src: completeWav, labelZh: "任务完成", labelEn: "Completed", descZh: "整轮编码、测试或构建顺利收官，清亮尾音报喜。", descEn: "Bright resolution tone when the task finishes cleanly.", color: "#5ED69E", mood: "completed" },
+  { id: "error", src: errorWav, labelZh: "任务出错", labelEn: "Error", descZh: "捕获异常退出或构建失败，立刻提示点击直达报错终端。", descEn: "Distinct low alert on failure — click to jump straight to logs.", color: "#F2554C", mood: "failed" },
+  { id: "idle", src: idleWav, labelZh: "闲置等你", labelEn: "Idle Reminder", descZh: "代理完成等待超过设定时间未处理时，轻敲提醒一次。", descEn: "Gentle nudge if a finished session has been waiting for you.", color: "#A9ADB8", mood: "stale" },
+  { id: "quotaLow", src: quotaLowWav, labelZh: "额度快用完", labelEn: "Quota Low", descZh: "5 小时 / 7 天用量窗口临近上限前提前知会，避免突然中断。", descEn: "Early heads-up before hitting your 5h / 7d usage limit.", color: "#FB923C", mood: "waiting" },
+  { id: "quotaReset", src: quotaResetWav, labelZh: "额度已刷新", labelEn: "Quota Reset", descZh: "用量窗口重新满血恢复，可以继续放手开跑多会话。", descEn: "Chimes when your usage window resets back to full.", color: "#34D399", mood: "completed" },
 ];
 
 interface ScriptBeat {
@@ -124,7 +126,8 @@ const SESSION_SCRIPT: ScriptBeat[] = [
 export function AgentAlertsSection({ lang, jellyStyle, onSyncMood }: AgentAlertsSectionProps) {
   const zh = lang === "zh";
   const [ringingId, setRingingId] = useState<SoundKey | null>(null);
-  const [activeMood, setActiveMood] = useState<JellyMood>("idle");
+  const [selectedCueId, setSelectedCueId] = useState<SoundKey>("approval");
+  const [activeMood, setActiveMood] = useState<JellyMood>("waiting");
   const [pillCopy, setPillCopy] = useState<{ zh: string; en: string } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [visibleBeats, setVisibleBeats] = useState<number>(3);
@@ -148,6 +151,7 @@ export function AgentAlertsSection({ lang, jellyStyle, onSyncMood }: AgentAlerts
     const cue = SOUND_CUES.find((c) => c.id === key);
     if (!cue) return;
 
+    setSelectedCueId(key);
     setRingingId(null);
     window.requestAnimationFrame(() => setRingingId(key));
     if (ringTimerRef.current) window.clearTimeout(ringTimerRef.current);
@@ -192,6 +196,7 @@ export function AgentAlertsSection({ lang, jellyStyle, onSyncMood }: AgentAlerts
     });
   };
 
+  const selectedCue = SOUND_CUES.find((c) => c.id === selectedCueId) ?? SOUND_CUES[3];
   const activeCue = SOUND_CUES.find((c) => c.id === ringingId);
   const shownPill = pillCopy
     ? zh
@@ -200,6 +205,7 @@ export function AgentAlertsSection({ lang, jellyStyle, onSyncMood }: AgentAlerts
     : zh
       ? "点击任意事件，听一下真实拇指琴提示音"
       : "Tap any event to preview its thumb-piano chime";
+  const progressPct = Math.round((visibleBeats / SESSION_SCRIPT.length) * 100);
 
   return (
     <section id="alerts" className="chapter">
@@ -240,7 +246,7 @@ export function AgentAlertsSection({ lang, jellyStyle, onSyncMood }: AgentAlerts
                 <button
                   key={cue.id}
                   type="button"
-                  className={`alert-pad ${ringingId === cue.id ? "ringing" : ""}`}
+                  className={`alert-pad ${ringingId === cue.id ? "ringing" : ""} ${selectedCueId === cue.id ? "selected" : ""}`}
                   onClick={() => playCue(cue.id)}
                 >
                   <i className="alert-pad-dot" style={{ background: cue.color }} />
@@ -279,10 +285,23 @@ export function AgentAlertsSection({ lang, jellyStyle, onSyncMood }: AgentAlerts
               </div>
             </div>
 
+            <div className="alerts-cue-explain">
+              <i style={{ background: selectedCue.color }} />
+              <strong>{zh ? selectedCue.labelZh : selectedCue.labelEn}</strong>
+              <span>{zh ? selectedCue.descZh : selectedCue.descEn}</span>
+            </div>
+
             <div className="alerts-terminal">
+              <div className="alerts-term-progress">
+                <i style={{ width: `${progressPct}%` }} />
+              </div>
               <div className="alerts-term-head mono">
                 <span>Claude Code · ~/fuyu-website</span>
-                <span>{playing ? (zh ? "正在回放…" : "Playing…") : (zh ? "真实音效联动" : "Synced Audio")}</span>
+                <span>
+                  {playing
+                    ? zh ? `回放中 ${visibleBeats}/${SESSION_SCRIPT.length}` : `Playing ${visibleBeats}/${SESSION_SCRIPT.length}`
+                    : zh ? "真实音效联动" : "Synced Audio"}
+                </span>
               </div>
               <ul className="alerts-log mono">
                 {SESSION_SCRIPT.slice(0, Math.max(1, visibleBeats)).map((beat, idx) => {

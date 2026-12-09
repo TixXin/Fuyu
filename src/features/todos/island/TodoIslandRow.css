@@ -5,8 +5,10 @@
   grid-auto-rows: max-content;
   gap: 2px;
   overflow-y: auto;
-  scrollbar-color: rgba(var(--todo-ink), 0.2) transparent;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
+.todo-island__list::-webkit-scrollbar { display: none; }
 
 .todo-island-row {
   position: relative;

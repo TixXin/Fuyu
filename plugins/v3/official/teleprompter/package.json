@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/teleprompter",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Scrolls your speaking script smoothly right below the notch so you can keep eye contact while presenting or recording.",
   "keywords": [

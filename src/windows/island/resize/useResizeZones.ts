@@ -1,4 +1,6 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState, type RefObject } from "react";
+import { listenIslandHover } from "../api";
 import { getResizeState } from "./session.ts";
 import { zoneAt, type ResizeEdge } from "./zones.ts";
 
@@ -16,6 +18,8 @@ export function useResizeZones(rootRef: RefObject<HTMLDivElement | null>, expand
     if (!host || !active) return;
     let timer = 0;
     let pending: ResizeEdge | null = null;
+    let cancelled = false;
+    let unlistenHover: (() => void) | undefined;
     const show = (next: string[]) => setNear((current) => (current.join() === next.join() ? current : next.length ? next : NONE));
     const move = (event: PointerEvent) => {
       if (getResizeState().drag) return;
@@ -40,11 +44,25 @@ export function useResizeZones(rootRef: RefObject<HTMLDivElement | null>, expand
       show(NONE);
       setArmed(null);
     };
+    if (isTauri()) {
+      void listenIslandHover((inside) => {
+        if (!cancelled && !inside) leave();
+      })
+        .then((stop) => {
+          if (cancelled) stop();
+          else unlistenHover = stop;
+        })
+        .catch(() => undefined);
+    }
     window.addEventListener("pointermove", move, true);
+    window.addEventListener("blur", leave);
     document.documentElement.addEventListener("pointerleave", leave);
     return () => {
+      cancelled = true;
+      unlistenHover?.();
       window.clearTimeout(timer);
       window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("blur", leave);
       document.documentElement.removeEventListener("pointerleave", leave);
       show(NONE);
       setArmed(null);

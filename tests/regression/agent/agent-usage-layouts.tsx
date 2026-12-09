@@ -55,21 +55,29 @@ export async function checkUsageLayouts({ root, sessions, usages, check }: Conte
   check(
     document.querySelector(".agent-usage-box")?.getAttribute("data-layout") === "rings"
       && document.querySelector(".agent-usage-rings")?.getAttribute("data-ring-style") === "hoverExpand"
-      && ringItems.length === 3
-      && ringIcons.length === 3
-      && document.querySelectorAll(".agent-usage-ring__credit").length === 1,
-    `紧凑圆环：默认悬停展开，每颗圆环中央带 Agent 图标，积分排在尾部：${ringItems.length}/${ringIcons.length}`,
+      && ringItems.length === 4
+      && ringIcons.length === 4
+      && document.querySelectorAll(".agent-usage-ring--credit").length === 1,
+    `紧凑圆环：默认悬停展开，含积分在内全部统一成带居中图标的圆环：${ringItems.length}/${ringIcons.length}`,
   );
-  check(document.querySelectorAll(".agent-usage-ring--expandable .agent-usage-ring__expand").length === 3, "悬停展开样式每颗圆环带隐藏的明细胶囊");
+  check(
+    document.querySelectorAll(".agent-usage-ring--expandable .agent-usage-ring__expand").length === 4
+      && document.querySelector(".agent-usage-ring--credit .agent-usage-ring__expand")?.textContent?.includes("8,930"),
+    "悬停展开样式每颗圆环（含积分/余额）都带悬停明细胶囊",
+  );
 
   await show(panel({ layout: "rings", ringStyle: "withNumber" }));
-  check(document.querySelectorAll(".agent-usage-rings--withNumber .agent-usage-ring .agent-usage__value").length === 3, "环 + 数字样式每颗圆环右侧直接标出百分比");
+  check(
+    document.querySelectorAll(".agent-usage-rings--withNumber .agent-usage-ring .agent-usage__value").length === 3
+      && document.querySelectorAll(".agent-usage-rings--withNumber .agent-usage-ring--credit .agent-usage-ring__money").length === 1,
+    "环 + 数字样式每颗圆环右侧直接标出百分比或积分数值",
+  );
 
   await show(panel({ layout: "rings", ringStyle: "concentric" }));
-  check(document.querySelectorAll(".agent-usage-rings--concentric .agent-usage-ring__svg circle.agent-usage-ring__track").length >= 4, "同心双环样式按内外同心圆绘出双窗口");
+  check(document.querySelectorAll(".agent-usage-rings--concentric .agent-usage-ring__svg circle.agent-usage-ring__track").length >= 5, "同心双环样式按内外同心圆绘出双窗口");
 
   await show(panel({ layout: "rings", ringStyle: "dockTray" }));
-  check(Boolean(document.querySelector(".agent-usage-rings--dockTray .agent-usage-rings__tail--push")), "托盘底座样式把尾部余额推到右侧");
+  check(document.querySelectorAll(".agent-usage-rings--dockTray .agent-usage-ring").length === 4, "托盘底座样式把全部圆环统一收进托盘");
 
   await show(panel({ layout: "ruler" }));
   const pins = [...document.querySelectorAll<HTMLElement>(".agent-usage-ruler__pin")];

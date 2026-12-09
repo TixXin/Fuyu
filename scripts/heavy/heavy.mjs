@@ -9,6 +9,7 @@ import { pruneMainTarget } from "../prune-build-cache.mjs";
 import { acquireBrowsers, browserCap, isRegression, wantedBrowsers, withBrowsers } from "./browsers.mjs";
 import { acquire, DEFAULT_CARGO_TARGET_DIR, explicitCargoTargetDir, HEAVY_ENV, isCargoBuild, laneOf, queueDir, slotCount } from "./queue.mjs";
 import { configFile, isTestCommand, LOCAL_TESTS_ENV, remoteConfig, runRemote } from "./remote.mjs";
+import { classifyJob, evaluateHybridRoute, hostBudget, tryClaimMacLightSlot, wrapWithTaskpolicy } from "./resources.mjs";
 
 export function parseArgs(argv) {
   const split = argv.indexOf("--");
@@ -81,7 +82,7 @@ export function resolveSpawnSpec(command, env = process.env, platform = process.
   return { file: target, args, options: { shell: false } };
 }
 
-export function run(argv, env = process.env, { afterJob = () => pruneMainTarget({ quiet: true }), spawn = spawnSync, log = console.log, remote = runRemote } = {}) {
+export function run(argv, env = process.env, { afterJob = () => pruneMainTarget({ quiet: true }), spawn = spawnSync, log = console.log, remote = runRemote, macHealth = null } = {}) {
   const { label, lane, command } = parseArgs(argv);
   if (!command.length) {
     console.error("用法：pnpm heavy [--label <名字>] [--lane <构建目录>] -- <命令…>");
@@ -90,6 +91,26 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
   const tests = isTestCommand(command.join(" "));
   const remoteHost = env[HEAVY_ENV] === "1" ? null : remoteConfig(env, undefined, { tests });
   if (remoteHost) {
+    const decision = evaluateHybridRoute({ command, config: remoteHost, health: macHealth });
+    if (decision.target === "mac-local") {
+      const releaseLight = tryClaimMacLightSlot({ dir: queueDir(env), maxJobs: remoteHost.maxLocalJobs, label });
+      if (releaseLight) {
+        log(`[heavy:hybrid] ${decision.reason}`);
+        const localEnv = { ...env, [HEAVY_ENV]: "1" };
+        const wrapped = wrapWithTaskpolicy(command);
+        try {
+          const spec = resolveSpawnSpec(wrapped, localEnv);
+          const result = spawn(spec.file, spec.args, { stdio: "inherit", env: localEnv, ...spec.options });
+          if (result.error) console.error(`[heavy] 启动失败：${result.error.message}`);
+          return result.status ?? 1;
+        } finally {
+          releaseLight();
+        }
+      }
+      log("[heavy:hybrid] Mac 能效核轻槽已满，转远程轻池。");
+    } else if (remoteHost.mode === "hybrid" && decision.job.localEligible) {
+      log(`[heavy:hybrid] ${decision.reason}`);
+    }
     const code = remote(argv, remoteHost, { env, log });
     if (code !== null) return code;
     if (remoteHost.fallback !== "local") {
@@ -101,6 +122,7 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     }
     log("[heavy:remote] 改在本机跑。");
   }
+  const jobInfo = classifyJob(command);
   const defaultTarget = isCargoBuild(command) && !explicitCargoTargetDir(command, env);
   const cargoTargetDir = env[TARGET_ROOT_ENV]?.trim() ? targetDir("", "agents", env) : DEFAULT_CARGO_TARGET_DIR;
   if (defaultTarget) {
@@ -128,7 +150,17 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     job = withBrowsers(command, held.granted);
     log(`[heavy] 回归页开 ${held.granted} 个浏览器（要 ${want} 个，全机器最多 ${cap} 个，和 Rust 构建的名额分开）`);
   } else {
-    release = acquire({ label, lane: lane ?? laneOf(command, jobEnv), dir: queueDir(jobEnv), slots: slotCount(jobEnv), log });
+    const explicitSlots = Number(jobEnv.FUYU_HEAVY_SLOTS);
+    const useWeighted = !(Number.isInteger(explicitSlots) && explicitSlots > 0);
+    release = acquire({
+      label,
+      lane: lane ?? laneOf(command, jobEnv),
+      dir: queueDir(jobEnv),
+      slots: slotCount(jobEnv),
+      budget: useWeighted ? hostBudget({ env: jobEnv }) : null,
+      cost: useWeighted ? { cpu: jobInfo.cpu, ramGB: jobInfo.ramGB } : null,
+      log,
+    });
   }
   try {
     const result = launch(job);

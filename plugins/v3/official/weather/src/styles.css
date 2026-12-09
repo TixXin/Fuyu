@@ -1,20 +1,27 @@
 .fuyu-weather {
+  box-sizing: border-box;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
   min-width: 0;
   padding: 10px;
+  overflow: hidden;
   font-family: var(--fuyu-plugin-font);
   font-size: 13px;
   color: var(--fuyu-plugin-text);
 }
 
 .fuyu-weather__cities {
+  flex: none;
   display: flex;
   gap: 4px;
   overflow-x: auto;
   scrollbar-width: none;
 }
+.fuyu-weather__cities::-webkit-scrollbar, .fuyu-weather__hours.is-scroll::-webkit-scrollbar, .fuyu-weather__primary::-webkit-scrollbar, .fuyu-weather__days::-webkit-scrollbar, .fuyu-weather__body::-webkit-scrollbar { display: none; }
 
 .fuyu-weather__city-tab {
   flex: 0 0 auto;
@@ -39,6 +46,7 @@
 }
 
 .fuyu-weather__top {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -104,6 +112,7 @@
 }
 
 .fuyu-weather__sample {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -268,11 +277,35 @@
   gap: 4px;
 }
 
+.fuyu-weather__body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+
+.fuyu-weather__body.is-single { grid-template-columns: minmax(0, 1fr); }
+
+.fuyu-weather__primary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.fuyu-weather__forecast { min-height: 0; }
+
 .fuyu-weather__hours.is-scroll {
   display: flex;
   overflow-x: auto;
   padding-bottom: 2px;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
 .fuyu-weather__hours.is-scroll .fuyu-weather__hour {
@@ -316,19 +349,22 @@
 }
 
 .fuyu-weather__days {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
 
-.fuyu-weather__days.is-long {
-  max-height: 240px;
-  overflow-y: auto;
-  padding-right: 2px;
-  scrollbar-width: thin;
+@container (max-width: 519px) {
+  .fuyu-weather__body { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .fuyu-weather__primary, .fuyu-weather__days { overflow: visible; flex: none; }
 }
 
 .fuyu-weather__day {

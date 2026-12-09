@@ -81,14 +81,17 @@ function holderLine(holder, elapsed, at) {
   return `pid ${holder?.pid ?? "?"} 在验 ${String(holder?.sha ?? "?").slice(0, 9)}，跑了 ${ran}`;
 }
 
-export function verifyBusyNote(holder, { file, elapsed, at = Date.now() }) {
+export function verifyBusyNote(holder, { file, elapsed, at = Date.now(), piggyback = false }) {
+  const extra = piggyback
+    ? `它验的更新提交已包含当前提交，搭车等它结束并直接复用结果（通过后无需重跑）。`
+    : `验证目录同一时间只给一个验证用，这次排队，等它结束自己开始，不用重跑。`;
   return [
-    `[verify] 已经有一个验证在跑：${holderLine(holder, elapsed, at)}。验证目录同一时间只给一个验证用，这次排队，等它结束自己开始，不用重跑。`,
+    `[verify] 已经有一个验证在跑：${holderLine(holder, elapsed, at)}。${extra}`,
     `  那个进程号其实不是 mq:verify（比如被别的程序占了）时，删掉 ${file} 就会接着跑。`,
   ].join("\n");
 }
 
-export async function waitForVerifyLock({ file, sha, elapsed, log = console.log, sleep = delay, now = Date.now, pollMs = POLL_MS, heartbeatMs = HEARTBEAT_MS, shouldSkip = null, ...taker }) {
+export async function waitForVerifyLock({ file, sha, elapsed, log = console.log, sleep = delay, now = Date.now, pollMs = POLL_MS, heartbeatMs = HEARTBEAT_MS, shouldSkip = null, isDescendant = null, ...taker }) {
   const start = now();
   let announced = null;
   let lastBeat = start;
@@ -111,7 +114,8 @@ export async function waitForVerifyLock({ file, sha, elapsed, log = console.log,
     }
     const key = `${taken.holder?.pid}:${taken.holder?.since}`;
     if (key !== announced) {
-      log(verifyBusyNote(taken.holder, { file, elapsed, at: now() }));
+      const piggyback = Boolean(taken.holder?.sha && isDescendant?.(taken.holder.sha));
+      log(verifyBusyNote(taken.holder, { file, elapsed, at: now(), piggyback }));
       announced = key;
       lastBeat = now();
     } else if (now() - lastBeat >= heartbeatMs) {

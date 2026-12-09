@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.5.1
+
+- 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。
+
+- Adopted the unified island panel layout and no-scrollbar design spec: the page fills the panel height with a pinned header and a flexible scroll area, eliminating hardcoded list max-heights, double scrollbars, and visible native scrollbars.
+
 ## 1.5.0
 
 - 岛上「自选股」页顶栏新增常驻视图胶囊，可直接就地切换 5 套页面布局（左图右表 / 瓷砖网格 / 顶栏双列 / 终端表格 / 极简竖卡）与涨跌颜色（红涨绿跌 / 绿涨红跌），无需进设置窗口；支持非默认状态提示点、窄岛自动收起为图标 + 箭头、深浅色主题与完整键盘操作。

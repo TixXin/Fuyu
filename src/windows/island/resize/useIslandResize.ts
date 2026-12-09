@@ -57,7 +57,7 @@ export function useIslandResize(
     const width = { min: popupActive ? AGENT_NOTICE_MIN_WIDTH : MIN_PANEL_WIDTH, max: maxExpandedIslandWidth(settings.expandedScale) };
     const height = { min: popupActive ? AGENT_NOTICE_MIN_HEIGHT : MIN_PAGE_PANEL_HEIGHT, max: maxExpandedIslandHeight(settings.expandedScale) };
     const collapsed = notch ? { min: MIN_NOTCH_WING_MAX, max: MAX_NOTCH_WING_MAX } : { min: MIN_COLLAPSED_WIDTH_EXTRA, max: maxCollapsedWidthExtra(settings.collapsedScale, { onTaskbar }) };
-    const fallback = popupActive ? { width: AGENT_NOTICE_DEFAULT_WIDTH, height: 320 } : defaultPageSize(settings);
+    const fallback = popupActive ? { width: AGENT_NOTICE_DEFAULT_WIDTH, height: 320 } : defaultPageSize(settings, page);
     return {
       notch,
       barKey: barKey(notch),
@@ -67,7 +67,7 @@ export function useIslandResize(
       collapsedSteps: notch ? notchWingDetents(DEFAULT_SETTINGS.notchWingMax, collapsed) : collapsedDetents(collapsed),
       presets: panelPresets(fallback, width, height),
     };
-  }, [notch, onTaskbar, popupActive, settings]);
+  }, [notch, onTaskbar, page, popupActive, settings]);
 
   const latest = useRef({ settings, setSettings, page, pageSize, model, popupTarget, popupOverride });
   useLayoutEffect(() => {

@@ -1,15 +1,26 @@
 .fuyu-todo-ring {
   --fuyu-todo-ring-done: light-dark(#1f9d55, #4ade80);
   --fuyu-todo-ring-color: var(--fuyu-plugin-accent);
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 16px;
+  height: 100%;
+  min-height: 0;
   min-width: 0;
   padding: 8px 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   font-family: var(--fuyu-plugin-font);
   font-size: 13px;
   color: var(--fuyu-plugin-text);
+}
+
+.fuyu-todo-ring::-webkit-scrollbar {
+  display: none;
 }
 
 .fuyu-todo-ring.is-ring-only {

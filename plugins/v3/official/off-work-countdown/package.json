@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/off-work-countdown",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Counts down to lunch, clock-out, payday and holidays with big/small week schedules and optional daily earnings.",
   "keywords": [
