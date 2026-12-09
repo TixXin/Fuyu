@@ -9,7 +9,7 @@ import { installPackage, pack } from "../../packages/plugin-cli/src/index.mjs";
 import { ageOf, lunarOf, signIndex, zodiacIndex } from "../../plugins/v3/official/calculator/src/age.ts";
 import { bmiLevel, bmiOf, healthyRange } from "../../plugins/v3/official/calculator/src/bmi.ts";
 import { toChineseDigits, toChineseLower, toChineseUpper, toRmbUpper } from "../../plugins/v3/official/calculator/src/chinese.ts";
-import { convertCurrency, parseRatesResponse } from "../../plugins/v3/official/calculator/src/currency.ts";
+import { FALLBACK_RATES_URL, RATES_URL, convertCurrency, fetchLatestRates, parseCurrencyApiResponse, parseRatesResponse } from "../../plugins/v3/official/calculator/src/currency.ts";
 import { addMonths, addWorkdays, dateSpan, formatDate, parseDate } from "../../plugins/v3/official/calculator/src/dates.ts";
 import { tryEvaluate } from "../../plugins/v3/official/calculator/src/expr.ts";
 import { formatNumber, parseNumber, parseValue } from "../../plugins/v3/official/calculator/src/format.ts";
@@ -76,6 +76,41 @@ test("C149 currency", () => {
   near(convertCurrency(parsed.rates, 72, "CNY", "USD"), 10);
   near(convertCurrency(parsed.rates, 9, "EUR", "CNY"), 72);
   assert.equal(convertCurrency(parsed.rates, 1, "CNY", "JPY"), null);
+
+  const fallbackParsed = parseCurrencyApiResponse({ date: "2026-12-08", usd: { usd: 1, cny: 7.1, twd: 32.5, mop: 8.05, btc: 0.00001, longcode: 2, bad: -1 } });
+  assert.deepEqual(fallbackParsed, { rates: { USD: 1, CNY: 7.1, TWD: 32.5, MOP: 8.05, BTC: 0.00001 }, updatedAt: Date.UTC(2026, 11, 8) });
+  assert.equal(parseCurrencyApiResponse({ date: "2026-12-08", usd: { cny: 7.1 } }), null);
+  assert.equal(parseCurrencyApiResponse(null), null);
+});
+
+test("currency rates fall back to jsDelivr CDN when primary fails and preserve primary error if both fail", async () => {
+  const calls = [];
+  const primaryOnly = await fetchLatestRates(async (url) => {
+    calls.push(url);
+    return { ok: true, status: 200, json: async () => ({ result: "success", time_last_update_unix: 1_700_000_000, rates: { USD: 1, CNY: 7.2 } }) };
+  });
+  assert.deepEqual(calls, [RATES_URL]);
+  assert.equal(primaryOnly.rates.CNY, 7.2);
+
+  calls.length = 0;
+  const fallbackUsed = await fetchLatestRates(async (url) => {
+    calls.push(url);
+    if (url === RATES_URL) return { ok: false, status: 503, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ date: "2026-12-08", usd: { usd: 1, cny: 7.1, twd: 32.5, mop: 8.05 } }) };
+  });
+  assert.deepEqual(calls, [RATES_URL, FALLBACK_RATES_URL]);
+  assert.deepEqual(fallbackUsed, { rates: { USD: 1, CNY: 7.1, TWD: 32.5, MOP: 8.05 }, updatedAt: Date.UTC(2026, 11, 8) });
+
+  calls.length = 0;
+  await assert.rejects(
+    () => fetchLatestRates(async (url) => {
+      calls.push(url);
+      if (url === RATES_URL) throw new Error("primary offline");
+      return { ok: false, status: 502, json: async () => ({}) };
+    }),
+    /primary offline/,
+  );
+  assert.deepEqual(calls, [RATES_URL, FALLBACK_RATES_URL]);
 });
 
 test("C149 Chinese numerals and RMB in words", () => {
@@ -267,7 +302,7 @@ test("C155 settings and tabs", () => {
 test("C149 the calculator packs, installs and runs in startHost", async () => {
   const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built"), packDir: join(scratch, "packed") });
   assert.equal(packed.manifest.name, "@fuyu/calculator");
-  assert.deepEqual(packed.manifest.fuyu.network, ["open.er-api.com"]);
+  assert.deepEqual(packed.manifest.fuyu.network, ["open.er-api.com", "cdn.jsdelivr.net"]);
   assert.deepEqual(packed.manifest.fuyu.commands.map((item) => item.id), ["open"]);
   const hostDir = join(scratch, "host");
   mkdirSync(hostDir, { recursive: true });

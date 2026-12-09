@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/calculator",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "type": "module",
   "description": "Expressions, exchange rates, units, dates, number bases, income tax, mortgages, kinship terms and BMI.",
   "keywords": [
@@ -85,7 +85,8 @@
       }
     ],
     "network": [
-      "open.er-api.com"
+      "open.er-api.com",
+      "cdn.jsdelivr.net"
     ]
   }
 }
