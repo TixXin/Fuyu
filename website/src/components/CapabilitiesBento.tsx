@@ -1,4 +1,4 @@
-import { Camera, Mic, CalendarDays, CloudCog, Lock } from "lucide-react";
+import { Camera, Mic, CalendarDays, CloudCog, Lock, LayoutGrid, Eye, Sparkles, PanelTopClose } from "lucide-react";
 import type { Lang } from "../data/siteData";
 
 interface CapabilitiesBentoProps {
@@ -7,6 +7,37 @@ interface CapabilitiesBentoProps {
 
 export function CapabilitiesBento({ lang }: CapabilitiesBentoProps) {
   const zh = lang === "zh";
+
+  const craftHighlights = [
+    {
+      icon: LayoutGrid,
+      titleZh: "桌面小组件画布",
+      titleEn: "Desktop Widgets",
+      subZh: "多显示器每屏独立画布，拔屏自动回落",
+      subEn: "Per-monitor wallpaper widgets with auto-restore",
+    },
+    {
+      icon: Eye,
+      titleZh: "悬停双卡实时预览",
+      titleEn: "Hover Live Preview",
+      subZh: "不展开也能速览代理、音乐、待办与会议",
+      subEn: "Glance at agents, music, todos & meetings on hover",
+    },
+    {
+      icon: Sparkles,
+      titleZh: "一体弹开合动效",
+      titleEn: "Unified Spring Motion",
+      subZh: "0.5×–2× 调速与 Mac 触控板轻震反馈",
+      subEn: "0.5×–2× speed control & macOS haptic nudge",
+    },
+    {
+      icon: PanelTopClose,
+      titleZh: "用完就收不挡窗口",
+      titleEn: "Auto-Retracting",
+      subZh: "平时安静贴顶收起，零视觉负担",
+      subEn: "Tucks cleanly onto the top edge out of your way",
+    },
+  ];
 
   return (
     <section id="capabilities" className="chapter">
@@ -29,7 +60,7 @@ export function CapabilitiesBento({ lang }: CapabilitiesBentoProps) {
           <div className="perf-bars-panel">
             <div className="perf-bar-item">
               <div className="perf-bar-head">
-                <strong>{zh ? "浮屿 Fuyu（Tauri 2 + Rust · 16 GB 内存的 1/1024）" : "Fuyu (Tauri 2 + Rust · 1/1024 of 16 GB)"}</strong>
+                <strong>{zh ? "浮屿 Fuyu（Tauri 2 + Rust）" : "Fuyu (Tauri 2 + Rust)"}</strong>
                 <span className="mono">16 MB</span>
               </div>
               <div className="perf-track">
@@ -44,6 +75,16 @@ export function CapabilitiesBento({ lang }: CapabilitiesBentoProps) {
               </div>
               <div className="perf-track">
                 <i className="perf-fill-other" style={{ width: "92%" }} />
+              </div>
+            </div>
+
+            <div className="perf-ruler-card">
+              <div className="perf-ruler-head mono">
+                <span>{zh ? "它在这儿 · 16 MB" : "Right here · 16 MB"}</span>
+                <span>{zh ? "16 GB 电脑总内存 (16,384 MB)" : "16 GB System RAM (16,384 MB)"}</span>
+              </div>
+              <div className="perf-ruler-bar" aria-hidden="true">
+                <i className="perf-ruler-needle" />
               </div>
             </div>
 
@@ -126,6 +167,21 @@ export function CapabilitiesBento({ lang }: CapabilitiesBentoProps) {
               <span>Windows 11</span>
             </div>
           </div>
+        </div>
+
+        <div className="craft-strip">
+          {craftHighlights.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.titleEn} className="craft-chip">
+                <Icon size={15} />
+                <div>
+                  <strong>{zh ? item.titleZh : item.titleEn}</strong>
+                  <span>{zh ? item.subZh : item.subEn}</span>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>
