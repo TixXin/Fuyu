@@ -2,6 +2,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSS
 import { createPortal } from "react-dom";
 import { Check, MoreHorizontal } from "lucide-react";
 import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
+import { isNodeTarget } from "./isNodeTarget";
 import "./RowMenu.css";
 
 export type RowMenuSelection = "radio" | "checkbox";
@@ -132,8 +133,8 @@ export function RowMenu({
   useEffect(() => {
     if (!open) return;
     const close = (event: Event) => {
-      const target = event.target as Node | null;
-      if (target && (menuRef.current?.contains(target) || buttonRef.current?.contains(target))) return;
+      const target = event.target;
+      if (isNodeTarget(target) && (menuRef.current?.contains(target) || buttonRef.current?.contains(target))) return;
       setMenuOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
@@ -144,8 +145,8 @@ export function RowMenu({
         return;
       }
       if (event.key === "Tab") {
-        const target = event.target as Node | null;
-        if (target && menuRef.current?.contains(target)) {
+        const target = event.target;
+        if (isNodeTarget(target) && menuRef.current?.contains(target)) {
           event.preventDefault();
           setMenuOpen(false);
           buttonRef.current?.focus({ preventScroll: true });
@@ -153,8 +154,8 @@ export function RowMenu({
         return;
       }
       if (event.altKey || event.ctrlKey || event.metaKey) return;
-      const target = event.target as Node | null;
-      if (!target || (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target))) return;
+      const target = event.target;
+      if (!isNodeTarget(target) || (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target))) return;
       const enabled = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>(MENU_ITEM_SELECTOR) ?? [])];
       if (enabled.length === 0) return;
       const at = enabled.indexOf(document.activeElement as HTMLButtonElement);
