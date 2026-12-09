@@ -1,0 +1,324 @@
+.plugin-cosmos-zone {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+}
+
+.plugin-cosmos-content {
+  position: relative;
+  z-index: 2;
+}
+
+.pw-sticky-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.pw-sticky-frame {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  min-height: 100vh;
+  width: 100%;
+  overflow: hidden;
+}
+
+.pw-zone-fade-top,
+.pw-zone-fade-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 160px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.pw-zone-fade-top {
+  top: 0;
+  background: linear-gradient(180deg, #000000 0%, rgba(0, 0, 0, 0) 100%);
+}
+
+.pw-zone-fade-bottom {
+  bottom: 0;
+  background: linear-gradient(0deg, #000000 0%, rgba(0, 0, 0, 0) 100%);
+}
+
+.pw-wall {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0.92;
+  perspective: 1600px;
+  pointer-events: none;
+}
+
+.pw-tilt {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 150vw;
+  display: grid;
+  gap: 14px;
+  transform-style: preserve-3d;
+  transform: translate(-50%, -50%) rotateX(24deg) rotate(-8deg) scale(1.08);
+}
+
+.pw-row {
+  display: flex;
+  width: max-content;
+  animation: pwFlow var(--speed, 90s) linear infinite;
+}
+
+.pw-row-rev {
+  animation-direction: reverse;
+}
+
+.pw-track {
+  display: flex;
+  gap: 14px;
+  padding-right: 14px;
+}
+
+.pw-tile {
+  display: grid;
+  align-content: space-between;
+  gap: 14px;
+  width: 236px;
+  height: 132px;
+  padding: 14px 16px;
+  border-radius: 18px;
+}
+
+.pw-tile-real {
+  background: linear-gradient(180deg, #13141a 0%, #0a0b0f 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 20px 40px -20px rgba(0, 0, 0, 0.85);
+}
+
+.pw-tile-idea {
+  width: 196px;
+  background: rgba(255, 255, 255, 0.018);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+}
+
+.pw-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.pw-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: hsl(var(--h) 80% 60% / 0.14);
+  color: hsl(var(--h) 85% 72%);
+}
+
+.pw-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pw-tile-idea .pw-name {
+  color: var(--ink-secondary);
+}
+
+.pw-badge {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  color: var(--ink-muted);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.pw-tile-idea .pw-badge {
+  margin-left: 0;
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+}
+
+.pw-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pw-plus {
+  color: var(--ink-faint);
+}
+
+.pw-widget {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: hsl(var(--h) 85% 72%);
+}
+
+.pw-reading {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+
+.pw-reading.mono {
+  font-size: 13px;
+}
+
+.pw-ring {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  transform: rotate(-90deg);
+}
+
+.pw-ring circle {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 4px;
+}
+
+.pw-ring .pw-ring-val {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-dasharray: var(--p) 100;
+}
+
+.pw-spark {
+  width: 84px;
+  height: 26px;
+  overflow: visible;
+}
+
+.pw-spark path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7px;
+  stroke-linejoin: round;
+  stroke-dasharray: 160;
+  animation: pwTrace 3.2s ease-in-out infinite alternate;
+}
+
+.pw-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 20px;
+}
+
+.pw-bars i {
+  display: block;
+  width: 3.5px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: bottom;
+  animation: eqBar 0.9s ease-in-out infinite alternate;
+}
+
+.pw-bars i:nth-child(2) {
+  animation-delay: -0.3s;
+}
+
+.pw-bars i:nth-child(3) {
+  animation-delay: -0.6s;
+}
+
+.pw-bars i:nth-child(4) {
+  animation-delay: -0.15s;
+}
+
+.pw-bars i:nth-child(5) {
+  animation-delay: -0.45s;
+}
+
+.pw-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent-mint);
+  box-shadow: 0 0 0 4px rgba(94, 214, 158, 0.2);
+}
+
+.pw-checks {
+  display: grid;
+  grid-auto-flow: column;
+  gap: 5px;
+}
+
+.pw-checks i {
+  display: block;
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+}
+
+.pw-checks i.is-done {
+  background: currentColor;
+  border-color: transparent;
+}
+
+.pw-lines {
+  display: grid;
+  gap: 5px;
+}
+
+.pw-lines i {
+  display: block;
+  width: 56px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.pw-lines i:nth-child(2) {
+  width: 40px;
+}
+
+.pw-lines i:nth-child(3) {
+  width: 48px;
+}
+
+.pw-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(48% 50% at 50% 48%, rgba(0, 0, 0, 0.78) 20%, rgba(0, 0, 0, 0.42) 58%, rgba(0, 0, 0, 0.08) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.36) 0%, rgba(0, 0, 0, 0) 12%, rgba(0, 0, 0, 0) 88%, rgba(0, 0, 0, 0.42) 100%);
+}
+
+@keyframes pwFlow {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-33.333333%);
+  }
+}
+
+@keyframes pwTrace {
+  from {
+    stroke-dashoffset: 38;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}

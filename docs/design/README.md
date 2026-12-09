@@ -32,6 +32,7 @@
 
 - [翻译界面](translation.md)
 - [灵动岛：顶边贴合与视觉规范](island.md)
+- [展开面板页面布局与无滚动条规范](panel-layout.md)
 - [视图与风格切换控件：胶囊触发器、分级弹层与职责边界](view-controls.md)
 - [动效约定：曲线、时长和减少动画](motion.md)
 - [标志：水母的定稿文件、几何和颜色](logo.md)

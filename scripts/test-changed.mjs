@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
@@ -14,7 +15,7 @@ const SPECIFIER = /\bfrom\s*["']([^"']+)["']|\bimport\s*["']([^"']+)["']|\bimpor
 const EXTENSIONS = ["", ".ts", ".tsx", ".mjs", ".js", ".json", ".css", "/index.ts", "/index.tsx", "/index.mjs"];
 const SOURCE = /\.(tsx?|mjs|js|css)$/;
 const WINDOWS = process.platform === "win32";
-const REGRESSION_JOBS = 3;
+const REGRESSION_JOBS = Math.min(6, Math.max(3, Math.floor(os.availableParallelism() / 3)));
 
 const rel = (root, file) => path.relative(root, file).split(path.sep).join("/");
 
@@ -192,8 +193,10 @@ function runPlan({ lint, tests, pages, rust }) {
   return code;
 }
 
-function runRemotely(plan) {
-  console.log("[test:changed] 本机只挑要跑的，整条转到远程机器跑；远程忙时那边自己排队。");
+function runRemotely(plan, config) {
+  console.log(config?.mode === "hybrid"
+    ? "[test:changed] 交由 heavy 智能调度（Mac 空闲且为轻量 JS 时走本机能效核，否则转远程池）。"
+    : "[test:changed] 本机只挑要跑的，整条转到远程机器跑；远程忙时那边自己排队。");
   return spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "node", "scripts/test-changed.mjs", "--plan", encodePlan(plan)], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
 }
 
@@ -230,7 +233,8 @@ function main(args, env = process.env) {
   if (dryRun) return 0;
   const plan = { lint: [...lintGroups(linted)], tests, pages: pages.map(pageWord), rust };
   if (planIsEmpty(plan)) return report(0);
-  if (env[HEAVY_ENV] !== "1" && remoteConfig(env, undefined, { tests: true })) return runRemotely(plan);
+  const remote = env[HEAVY_ENV] !== "1" ? remoteConfig(env, undefined, { tests: true }) : null;
+  if (remote) return runRemotely(plan, remote);
   return report(runPlan(plan));
 }
 

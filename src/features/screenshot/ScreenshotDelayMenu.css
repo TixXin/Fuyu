@@ -12,6 +12,8 @@
   min-width: 118px;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   padding: 4px;
   display: flex;
   flex-direction: column;
@@ -22,6 +24,10 @@
   border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
   border-radius: var(--radius-lg);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.island-screenshot-delay-menu::-webkit-scrollbar {
+  display: none;
 }
 
 .island-light .island-screenshot-delay-menu,

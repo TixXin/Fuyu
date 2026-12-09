@@ -122,6 +122,7 @@ async function runChecks() {
     await resize(236, 0, true);
     await until(() => getResizeState().drag === null);
     check(getResizeState().drag === null && !root().classList.contains("glow-r"), "松手后结束拖动、光收起");
+    check(cursor() === undefined, "松手结束拖动后指针恢复正常");
 
     box = islandBox();
     await hover(box.left + box.width / 2, box.bottom - 10);
@@ -149,6 +150,30 @@ async function runChecks() {
     check(size()?.width === 480 && size()?.height === 240 && badge().textContent?.includes("紧凑"), "旋钮靠近预设时整档吸到紧凑");
     await resize(-550, -310, true);
     await until(() => getResizeState().drag === null);
+    await until(() => animationsDone(q(".island")!), 2000);
+    box = islandBox();
+    const bottomX = box.left + 80;
+    await hover(bottomX, box.bottom - 4);
+    await until(() => root().classList.contains("glow-b"));
+    await hover(bottomX, box.bottom - 3);
+    check(cursor() === "ns-resize", "停在底边后指针变成上下箭头");
+    await hover(bottomX, box.bottom - 12);
+    await until(() => !root().classList.contains("glow-b"));
+    check(cursor() === undefined, "移出底边亮起区后指针恢复正常");
+    await hover(bottomX, box.bottom - 4);
+    await until(() => root().classList.contains("glow-b"));
+    await hover(bottomX, box.bottom - 3);
+    check(cursor() === "ns-resize", "再次停在底边后指针变成上下箭头");
+    await hover(box.left + box.width / 2, box.bottom - 8);
+    await hover(box.left + box.width / 2, box.bottom - 7);
+    check(cursor() === "move", "从底边直接移到拉环时指针切到移动而不是卡在上下箭头");
+    await hover(bottomX, box.bottom - 4);
+    await until(() => root().classList.contains("glow-b"));
+    await hover(bottomX, box.bottom - 3);
+    check(cursor() === "ns-resize", "触发穿透前底边指针为上下箭头");
+    await act(async () => { await emit("island-hover-changed", false); });
+    await until(() => cursor() === undefined && !root().classList.contains("glow-b"), 1000);
+    check(cursor() === undefined && !root().classList.contains("glow-b"), "指针移出岛触发穿透后清除改尺寸指针和边光");
 
     await act(async () => setResizeEditing(true));
     const chips = [...document.querySelectorAll<HTMLButtonElement>(".island-resize__chips button")].map((button) => button.textContent);
@@ -175,7 +200,15 @@ async function runChecks() {
     await until(() => menuCommands.includes("plugin:menu|new"), 1000);
     check(blankMenuEvent.defaultPrevented && menuCommands.includes("plugin:menu|new"), "右键顶栏空白区照常弹出原生调整大小菜单");
 
+    await until(() => animationsDone(q(".island")!), 2000);
+    box = islandBox();
+    const collapseBottomX = box.left + 80;
+    await hover(collapseBottomX, box.bottom - 4);
+    await until(() => root().classList.contains("glow-b"));
+    await hover(collapseBottomX, box.bottom - 3);
+    check(cursor() === "ns-resize", `收起前面板底边指针为上下箭头（实际 ${String(cursor())}，class ${root().className}）`);
     await act(async () => setExpanded(false));
+    check(cursor() === undefined, "面板收起时清除展开态留下的改尺寸指针");
     check(!q(".island-resize__grab") && document.querySelectorAll(".island-resize__cap").length === 2, "折叠岛只有两端的小拉环");
     await until(() => Math.abs(islandBox().width - 340) < 0.5 && animationsDone(q(".island")!), 2000);
     box = islandBox();

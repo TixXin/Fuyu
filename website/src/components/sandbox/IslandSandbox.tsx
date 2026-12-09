@@ -52,12 +52,15 @@ type RealTabId =
   | "timer"
   | "hud";
 
+export type SandboxScenario = "agent" | "music" | "popup" | "shelf" | "collapsed";
+
 interface IslandSandboxProps {
   lang: Lang;
   liveMood: JellyMood;
   onChangeMood: (m: JellyMood) => void;
   jellyStyle: JellyStyle;
   onChangeJellyStyle: (s: JellyStyle) => void;
+  scenarioRequest?: { kind: SandboxScenario; seq: number } | null;
 }
 
 const APPROVAL_QUEUE = [
@@ -78,6 +81,7 @@ export function IslandSandbox({
   onChangeMood,
   jellyStyle,
   onChangeJellyStyle,
+  scenarioRequest,
 }: IslandSandboxProps) {
   const zh = lang === "zh";
   const [osMode, setOsMode] = useState<"macos" | "windows">("macos");
@@ -162,6 +166,22 @@ export function IslandSandbox({
     }, 1000);
     return () => window.clearInterval(id);
   }, [focusRunning]);
+
+  useEffect(() => {
+    if (!scenarioRequest) return;
+    const { kind } = scenarioRequest;
+    if (kind === "collapsed") {
+      setIslandState("collapsed");
+      return;
+    }
+    if (kind === "popup") {
+      setPopupMsg(DEMO_MESSAGES[0]);
+      setIslandState("popup");
+      return;
+    }
+    setIslandState("expanded");
+    setTab(kind);
+  }, [scenarioRequest]);
 
   const track = DEMO_TRACKS[trackIdx];
   const currentLyric = (zh ? track.lyricsZh : track.lyricsEn)[lyricIdx % 4];

@@ -315,6 +315,18 @@ html.island-resizing .island {
   contain: layout style;
 }
 
+.island__content,
+.island__content * {
+  scrollbar-width: none !important;
+}
+
+.island__content::-webkit-scrollbar,
+.island__content *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
 .island__content > .plugin-slot[data-slot="island.page/v1"] {
   display: block;
   height: 100%;
@@ -322,7 +334,11 @@ html.island-resizing .island {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.island__content > .plugin-slot[data-slot="island.page/v1"]::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

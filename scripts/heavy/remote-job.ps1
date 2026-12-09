@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $OutputEncoding = [Text.Encoding]::UTF8
@@ -7,7 +7,7 @@ $main = Join-Path $root "repo"
 $locks = Join-Path $root "locks"
 $out = Join-Path $root "out"
 $job = if ($p.id) { Join-Path $out $p.id } else { $null }
-New-Item -ItemType Directory -Force -Path $root, $locks, $out, (Join-Path $root "wt") | Out-Null
+New-Item -ItemType Directory -Force -Path $root, $locks, $out, (Join-Path $root "wt"), (Join-Path $root "wt-light") | Out-Null
 
 function Get-JobPid {
   $owner = Get-Content -Path "$job.pid" -ErrorAction SilentlyContinue
@@ -151,31 +151,39 @@ function Invoke-MonitoredNode([string]$script, [object[]]$argv, [string]$workDir
 
 $code = 1
 $taken = $null
+$poolName = if ($p.pool -eq "light" -and $p.lightWorktrees -gt 0) { "wt-light" } else { "wt" }
+$poolCount = if ($poolName -eq "wt-light") { [int]$p.lightWorktrees } else { [int]$p.worktrees }
 try {
-  $taken = Enter-Checkout $locks $p.worktrees
+  $taken = Enter-Checkout $locks $poolCount $poolName
   $slot = $taken.n
-  $wt = Join-Path (Join-Path $root "wt") $slot
-  Remove-Item -Force -Path (Join-Path $main ".git\worktrees\$slot\index.lock") -ErrorAction SilentlyContinue
+  $wtDir = Join-Path $root $poolName
+  $wtGitName = if ($poolName -eq "wt-light") { "light-$slot" } else { "$slot" }
+  $wt = Join-Path $wtDir $wtGitName
+  Remove-Item -Force -Path (Join-Path $main ".git\worktrees\$wtGitName\index.lock") -ErrorAction SilentlyContinue
   if (-not (Test-Path (Join-Path $wt ".git"))) {
     Invoke-Git -C $main worktree prune
     Invoke-Git -C $main worktree add --quiet --detach $wt $p.sha
   }
   Invoke-Git -C $wt checkout --quiet --force --detach $p.sha
   Invoke-Git -C $wt clean -fdq
-  $marker = Join-Path $root "wt\$slot.lockhash"
+  $marker = Join-Path $wtDir "$slot.lockhash"
   $lockHash = (Get-FileHash -Path (Join-Path $wt "pnpm-lock.yaml")).Hash
   if ((Get-Content -Path $marker -ErrorAction SilentlyContinue) -ne $lockHash -or -not (Test-Path (Join-Path $wt "node_modules"))) {
-    Write-Host "[heavy:remote] installing dependencies in checkout $slot"
+    Write-Host "[heavy:remote] installing dependencies in checkout $poolName/$slot"
     Push-Location $wt
     try { & pnpm install --frozen-lockfile --prefer-offline --reporter=silent } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { throw "pnpm install failed ($LASTEXITCODE)" }
     Set-Content -Path $marker -Value $lockHash
   }
-  $target = Initialize-CheckoutTarget $wt
   foreach ($name in $p.env.PSObject.Properties.Name) { Set-Item -Path "Env:$name" -Value $p.env.$name }
   $env:FUYU_HEAVY_REMOTE = "off"
-  $env:FUYU_CARGO_TARGET_ROOT = $target
-  Write-Host "[heavy:remote] $env:COMPUTERNAME checkout $slot at $($p.sha.Substring(0, 9)): $($p.argv -join ' ')"
+  if ($poolName -eq "wt") {
+    $target = Initialize-CheckoutTarget $wt
+    $env:FUYU_CARGO_TARGET_ROOT = $target
+  } else {
+    Remove-Item Env:FUYU_CARGO_TARGET_ROOT -ErrorAction SilentlyContinue
+  }
+  Write-Host "[heavy:remote] $env:COMPUTERNAME checkout $poolName/$slot at $($p.sha.Substring(0, 9)): $($p.argv -join ' ')"
   $idleTimeoutSec = if ($null -ne $p.idleTimeoutSec) { [int]$p.idleTimeoutSec } else { 600 }
   $at = if ($p.subdir) { Join-Path $wt $p.subdir } else { $wt }
   Push-Location $at
@@ -190,7 +198,7 @@ try {
   Write-Host "[heavy:remote] $($_.Exception.Message)"
   $code = 1
 } finally {
-  if ($taken) { Exit-Checkout $locks $taken }
+  if ($taken) { Exit-Checkout $locks $taken $poolName }
   $old = & git -C $main for-each-ref --sort=-committerdate --format="%(refname)" refs/fuyu-jobs/ | Select-Object -Skip 40
   foreach ($ref in $old) { & git -C $main update-ref -d $ref }
   Get-ChildItem -Path $out -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } | Remove-Item -Force -ErrorAction SilentlyContinue

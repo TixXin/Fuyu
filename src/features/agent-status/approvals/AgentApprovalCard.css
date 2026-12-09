@@ -51,7 +51,11 @@
   max-height: 172px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.agent-approval__preview--expanded::-webkit-scrollbar {
+  display: none;
 }
 
 .agent-approval__preview:focus-visible {

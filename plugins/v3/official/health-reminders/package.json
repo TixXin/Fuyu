@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/health-reminders",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Stand-up, hydration, and non-blocking eye-care reminders on the island, with idle reset and automatic quiet pause.",
   "keywords": [

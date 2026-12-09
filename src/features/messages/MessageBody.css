@@ -33,7 +33,11 @@
 
 .message-body__markdown .markdown__table {
   overscroll-behavior-x: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.message-body__markdown .markdown__table::-webkit-scrollbar {
+  display: none;
 }
 
 .message-body__markdown table {

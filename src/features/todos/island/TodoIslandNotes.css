@@ -37,10 +37,15 @@
 .todo-notes__list {
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   align-content: start;
   gap: 2px;
-  scrollbar-color: rgba(var(--todo-ink), 0.2) transparent;
+  scrollbar-width: none;
+}
+
+.todo-notes__list::-webkit-scrollbar {
+  display: none;
 }
 
 .todo-notes__row {

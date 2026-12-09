@@ -211,7 +211,12 @@
   flex-direction: column;
   gap: 6px;
   overflow-y: auto;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.timer-hub__breaks::-webkit-scrollbar {
+  display: none;
 }
 
 .timer-hub__breaks--off {

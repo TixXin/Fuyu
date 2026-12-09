@@ -237,9 +237,13 @@
   margin: 0;
   padding: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   list-style: none;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(var(--list-ink), 0.2) transparent;
+  scrollbar-width: none;
+}
+
+.timer-panel__list::-webkit-scrollbar {
+  display: none;
 }
 
 .timer-panel__row {

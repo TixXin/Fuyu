@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.0.1
+
+- 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。
+
+- Adopted the unified island panel layout and no-scrollbar design spec: the page fills the panel height with a pinned header and a flexible scroll area, eliminating hardcoded list max-heights, double scrollbars, and visible native scrollbars.
+
 ## 1.0.0
 
 首个版本：久坐、喝水与护眼不锁屏三合一健康提醒。

@@ -52,7 +52,16 @@ function stripValidLightDark(value, line, file, problems) {
   return out;
 }
 
-export function checkPluginCss(source, { file, allowedTokens = SLOT_THEME_SET, ownProperties = new Set(), allowMotion = false } = {}) {
+export function checkPluginCss(
+  source,
+  {
+    file,
+    allowedTokens = SLOT_THEME_SET,
+    ownProperties = new Set(),
+    allowMotion = false,
+    forbidVisibleScrollbar = !/(?:^|\/)settings[^/]*\.css$/i.test(file ?? ""),
+  } = {},
+) {
   const problems = [];
   const code = stripComments(source);
   const lines = code.split(/\r?\n/);
@@ -64,6 +73,7 @@ export function checkPluginCss(source, { file, allowedTokens = SLOT_THEME_SET, o
   });
 
   const selectors = [];
+  const webkitScrollbarFrames = [];
   let selector = "";
   let line = 1;
   let declaration = "";
@@ -79,6 +89,22 @@ export function checkPluginCss(source, { file, allowedTokens = SLOT_THEME_SET, o
     const prop = match[1].trim().toLowerCase();
     const rawValue = match[2].trim();
     const inLightSelector = selectors.some((s) => /island-light|data-theme\s*=\s*["']?light/i.test(s));
+
+    const currentFrame = webkitScrollbarFrames[webkitScrollbarFrames.length - 1];
+    if (currentFrame && prop === "display" && rawValue.toLowerCase().replace(/\s*!important\s*$/, "").trim() === "none") {
+      currentFrame.hidesScrollbar = true;
+    }
+
+    if (forbidVisibleScrollbar) {
+      if (prop === "scrollbar-width") {
+        const normalized = rawValue.toLowerCase().replace(/\s*!important\s*$/, "").trim();
+        if (normalized !== "none") {
+          problems.push(`${file}:${declarationLine}  visible scrollbar "${prop}: ${rawValue}" is forbidden on island panels (use "scrollbar-width: none" and "::-webkit-scrollbar { display: none; }", see docs/design/panel-layout.md)`);
+        }
+      } else if (prop === "scrollbar-color") {
+        problems.push(`${file}:${declarationLine}  visible scrollbar styling "${prop}: ${rawValue}" is forbidden on island panels (see docs/design/panel-layout.md)`);
+      }
+    }
 
     for (const [, token] of rawValue.matchAll(/var\(\s*(--[\w-]+)/g)) {
       if (allowedTokens.has(token)) {
@@ -116,12 +142,24 @@ export function checkPluginCss(source, { file, allowedTokens = SLOT_THEME_SET, o
 
   for (const char of code) {
     if (char === "{") {
-      selectors.push(selector.trim());
+      const trimmed = selector.trim();
+      selectors.push(trimmed);
+      const hasWebkitPart = /::-webkit-scrollbar-(?:thumb|track|button|corner)\b/i.test(trimmed);
+      const hasWebkitRoot = !hasWebkitPart && /::-webkit-scrollbar\b/i.test(trimmed);
+      webkitScrollbarFrames.push({ selector: trimmed, line, hasWebkitPart, hasWebkitRoot, hidesScrollbar: false });
       selector = "";
       declaration = "";
     } else if (char === "}") {
       flush();
       selectors.pop();
+      const frame = webkitScrollbarFrames.pop();
+      if (forbidVisibleScrollbar && frame) {
+        if (frame.hasWebkitPart) {
+          problems.push(`${file}:${frame.line}  visible webkit scrollbar styling "${frame.selector}" is forbidden on island panels (see docs/design/panel-layout.md)`);
+        } else if (frame.hasWebkitRoot && !frame.hidesScrollbar) {
+          problems.push(`${file}:${frame.line}  "::-webkit-scrollbar" on island panels must hide the scrollbar with "display: none;" (see docs/design/panel-layout.md)`);
+        }
+      }
       selector = "";
     } else if (char === ";") {
       if (selectors.length > 0) flush();

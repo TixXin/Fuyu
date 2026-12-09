@@ -7,39 +7,18 @@
   gap: 1px 2px;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: 2px;
 }
 
 .fuyu-calc__nav,
 .fuyu-calc__body {
-  scrollbar-gutter: auto;
+  scrollbar-width: none;
 }
 
 .fuyu-calc__nav::-webkit-scrollbar,
 .fuyu-calc__body::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
-}
-
-.fuyu-calc__nav::-webkit-scrollbar-button,
-.fuyu-calc__body::-webkit-scrollbar-button {
   display: none;
-}
-
-.fuyu-calc__nav::-webkit-scrollbar-track,
-.fuyu-calc__body::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.fuyu-calc__nav::-webkit-scrollbar-thumb,
-.fuyu-calc__body::-webkit-scrollbar-thumb {
-  border-radius: 2px;
-  background: transparent;
-}
-
-.fuyu-calc__nav:hover::-webkit-scrollbar-thumb,
-.fuyu-calc__body:hover::-webkit-scrollbar-thumb {
-  background: var(--fuyu-plugin-border);
 }
 
 .fuyu-calc__tab {

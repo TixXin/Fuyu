@@ -32,7 +32,12 @@
   grid-auto-rows: minmax(82px, 1fr);
   gap: 8px;
   overflow-y: auto;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.timer-grid__tiles::-webkit-scrollbar {
+  display: none;
 }
 
 .timer-grid__tile {

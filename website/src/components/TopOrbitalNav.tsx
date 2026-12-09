@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { FuyuAppIcon } from "./JellyfishAvatar";
 import type { Lang } from "../data/siteData";
@@ -13,6 +14,8 @@ interface TopOrbitalNavProps {
   primaryDownloadUrl: string;
 }
 
+const TRACKED_IDS = ["top", "agents", "alerts", "capabilities", "plugins", "download"] as const;
+
 export function TopOrbitalNav({
   lang,
   onToggleLang,
@@ -21,6 +24,38 @@ export function TopOrbitalNav({
   primaryDownloadUrl,
 }: TopOrbitalNavProps) {
   const zh = lang === "zh";
+  const [activeId, setActiveId] = useState<string>("top");
+
+  useEffect(() => {
+    const sections = TRACKED_IDS.map((id) => document.getElementById(id)).filter(
+      (el): el is HTMLElement => Boolean(el),
+    );
+    if (!sections.length) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visible[0]?.target.id) {
+          setActiveId(visible[0].target.id);
+        }
+      },
+      { rootMargin: "-30% 0px -50% 0px", threshold: [0, 0.15, 0.4] },
+    );
+
+    for (const sec of sections) observer.observe(sec);
+    return () => observer.disconnect();
+  }, []);
+
+  const navItems = [
+    { id: "top", zh: "在线体验", en: "Interactive" },
+    { id: "agents", zh: "AI 代理", en: "Agents" },
+    { id: "alerts", zh: "提示音", en: "Alerts" },
+    { id: "capabilities", zh: "轻量与能力", en: "Craft" },
+    { id: "plugins", zh: "插件生态", en: "Plugins" },
+    { id: "download", zh: "下载", en: "Download" },
+  ];
 
   return (
     <header className="keynote-nav">
@@ -31,11 +66,16 @@ export function TopOrbitalNav({
         </a>
 
         <nav className="kn-links" aria-label="Primary">
-          <a href="#top" onClick={() => sfx.click()}>{zh ? "在线体验" : "Interactive"}</a>
-          <a href="#agents" onClick={() => sfx.click()}>{zh ? "AI 代理" : "Agents"}</a>
-          <a href="#alerts" onClick={() => sfx.click()}>{zh ? "提示音" : "Alerts"}</a>
-          <a href="#plugins" onClick={() => sfx.click()}>{zh ? "插件生态" : "Plugins"}</a>
-          <a href="#download" onClick={() => sfx.click()}>{zh ? "下载" : "Download"}</a>
+          {navItems.map((item) => (
+            <a
+              key={item.id}
+              href={`#${item.id}`}
+              className={activeId === item.id ? "active" : ""}
+              onClick={() => sfx.click()}
+            >
+              {zh ? item.zh : item.en}
+            </a>
+          ))}
           <a href={getSiteUrl(lang, "/docs/")} target="_blank" rel="noreferrer" onClick={() => sfx.click()}>
             {zh ? "文档" : "Docs"}
           </a>

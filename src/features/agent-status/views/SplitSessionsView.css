@@ -260,7 +260,12 @@
   border-radius: var(--radius-lg);
   background: var(--code-fill, rgba(var(--agent-ink), 0.045));
   overflow-y: auto;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.agent-split__console::-webkit-scrollbar {
+  display: none;
 }
 
 .agent-split__console-head {

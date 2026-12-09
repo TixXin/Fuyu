@@ -1,4 +1,6 @@
 .fuyu-stock__view {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -6,13 +8,17 @@
 }
 
 .fuyu-stock__tiles {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
   gap: 7px;
-  max-height: 224px;
   overflow-y: auto;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
+.fuyu-stock__tiles::-webkit-scrollbar, .fuyu-stock__dual-list::-webkit-scrollbar, .fuyu-stock__tbody::-webkit-scrollbar, .fuyu-stock__cards::-webkit-scrollbar { display: none; }
 
 .fuyu-stock__tile {
   display: flex;
@@ -169,15 +175,18 @@
 .fuyu-stock__strip-card.is-down .fuyu-stock__strip-pct { color: var(--fuyu-stock-down); }
 
 .fuyu-stock__dual-list {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
   gap: 4px 8px;
-  max-height: 134px;
   margin: 0;
   padding: 0;
   list-style: none;
   overflow-y: auto;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
 
 .fuyu-stock__foot {
@@ -246,6 +255,8 @@
 }
 
 .fuyu-stock__table {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   border: 1px solid color-mix(in srgb, var(--fuyu-plugin-border) 65%, transparent);
@@ -272,9 +283,11 @@
 }
 
 .fuyu-stock__tbody {
-  max-height: 194px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
 
 .fuyu-stock__tr {
@@ -356,9 +369,15 @@
 .fuyu-stock__tr.is-down .fuyu-stock__tdot { background: var(--fuyu-stock-down); }
 
 .fuyu-stock__cards {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-content: start;
   gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
 
 .fuyu-stock__card {

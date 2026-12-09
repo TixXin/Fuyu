@@ -9,7 +9,7 @@ import {
   snapPreset,
   widthDetents,
 } from "../../../src/windows/island/resize/detents.ts";
-import { zoneAt } from "../../../src/windows/island/resize/zones.ts";
+import { cursorForHandle, zoneAt } from "../../../src/windows/island/resize/zones.ts";
 import { shouldOpenResizeContextMenu } from "../../../src/windows/island/resize/contextMenu.ts";
 
 const width = { min: 480, max: 1600 };
@@ -130,4 +130,17 @@ test("resize context menu opens on blank header areas and skips header controls"
   assert.equal(shouldOpenResizeContextMenu(customMenuHost, false), false);
   assert.equal(shouldOpenResizeContextMenu(bodyArea, false), false);
   assert.equal(shouldOpenResizeContextMenu(collapseTarget, true), false);
+});
+
+test("handle cursors map each handle cleanly and flip corners on the bottom edge", () => {
+  assert.equal(cursorForHandle("edge-l", false), "ew-resize");
+  assert.equal(cursorForHandle("edge-r", false), "ew-resize");
+  assert.equal(cursorForHandle("edge-b", false), "ns-resize");
+  assert.equal(cursorForHandle("grab", false), "move");
+  assert.equal(cursorForHandle("knob-l", false), "nesw-resize");
+  assert.equal(cursorForHandle("knob-r", false), "nwse-resize");
+  assert.equal(cursorForHandle("knob-l", true), "nwse-resize");
+  assert.equal(cursorForHandle("knob-r", true), "nesw-resize");
+  assert.equal(cursorForHandle("bead-bl", true), "nwse-resize");
+  assert.equal(cursorForHandle("bead-br", true), "nesw-resize");
 });

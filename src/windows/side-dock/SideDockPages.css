@@ -8,23 +8,22 @@
   flex-direction: column;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   container-type: inline-size;
   padding: 10px 12px 12px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(var(--side-overlay-rgb), 0.18) transparent;
+  scrollbar-width: none;
 }
 
-.side-dock-drawer__body::-webkit-scrollbar {
-  width: 5px;
+.side-dock-drawer__body,
+.side-dock-drawer__body * {
+  scrollbar-width: none !important;
 }
 
-.side-dock-drawer__body::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-pill);
-  background: rgba(var(--side-overlay-rgb), 0.18);
-}
-
-.side-dock-drawer__body::-webkit-scrollbar-thumb:hover {
-  background: rgba(var(--side-overlay-rgb), 0.3);
+.side-dock-drawer__body::-webkit-scrollbar,
+.side-dock-drawer__body *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
 .side-dock-root[data-density="compact"] .side-dock-drawer__body {

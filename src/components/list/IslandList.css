@@ -181,8 +181,12 @@
   margin-right: -6px;
   padding-right: 6px;
   overflow-y: auto;
-  scrollbar-color: rgba(var(--list-ink), 0.2) transparent;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.island-list::-webkit-scrollbar {
+  display: none;
 }
 
 .island-list-row {

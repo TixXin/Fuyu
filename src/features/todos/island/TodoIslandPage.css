@@ -237,8 +237,9 @@
   font-size: 14px;
   font-weight: 500;
   line-height: 22px;
-  scrollbar-color: rgba(var(--todo-ink), 0.2) transparent;
+  scrollbar-width: none;
 }
+.todo-island__note::-webkit-scrollbar, .todo-island__archive::-webkit-scrollbar, .todo-island__review-body::-webkit-scrollbar { display: none; }
 
 .todo-island__note::placeholder {
   color: var(--text-placeholder);
@@ -346,7 +347,7 @@
   display: grid;
   align-content: start;
   gap: 4px;
-  scrollbar-color: rgba(var(--todo-ink), 0.2) transparent;
+  scrollbar-width: none;
 }
 
 .todo-island__archive-list {
@@ -449,7 +450,7 @@
 
 .todo-island__review-body {
   min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px;
-  overflow-y: auto; scrollbar-color: rgba(var(--todo-ink), 0.2) transparent;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
 }
 
 .todo-island__review-body .todo-island__list { min-height: auto; overflow-y: visible; }

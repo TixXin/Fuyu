@@ -19,7 +19,8 @@
 .qq-mail-badge { animation: qq-mail-appear var(--motion-base) var(--motion-ease); }
 .qq-mail-spinning { animation: qq-mail-spin 1s linear infinite; }
 .qq-mail-back { border: 0; background: transparent; padding-left: 2px; }
-.qq-mail-reader { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 8px 8px 16px; scrollbar-width: thin; scrollbar-color: var(--color-white-a16) transparent; overscroll-behavior: contain; animation: qq-mail-appear var(--motion-base) var(--motion-ease); }
+.qq-mail-reader { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 8px 8px 16px; scrollbar-width: none; overscroll-behavior: contain; animation: qq-mail-appear var(--motion-base) var(--motion-ease); }
+.qq-mail-reader::-webkit-scrollbar, .qq-mail-accounts__tabs::-webkit-scrollbar, .qq-mail-attachments ul::-webkit-scrollbar, .qq-mail-body table::-webkit-scrollbar { display: none; }
 .qq-mail-reader:focus { outline: none; }
 .qq-mail-reader__subject { margin: 2px 0 10px; color: var(--color-page-text); font-size: 18px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 .qq-mail-reader__meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 12px; margin-bottom: 22px; color: var(--text-3); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
@@ -53,7 +54,7 @@
 .qq-mail-body pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: rgba(var(--overlay-rgb, 255, 255, 255), .04); border-radius: var(--radius-md); }
 .qq-mail-body img { max-width: 100%; height: auto; border-radius: var(--radius-sm); }
 .qq-mail-body img[width="0"], .qq-mail-body img[height="0"] { display: none; }
-.qq-mail-body table { display: block; width: 100% !important; max-width: 100%; overflow-x: auto; border-collapse: collapse; scrollbar-width: thin; }
+.qq-mail-body table { display: block; width: 100% !important; max-width: 100%; overflow-x: auto; border-collapse: collapse; scrollbar-width: none; }
 .qq-mail-body th, .qq-mail-body td { padding: 1px 2px; border: 0; }
 .qq-mail-body table[data-mail-table="data"] th, .qq-mail-body table[data-mail-table="data"] td { padding: 7px 10px; border: 1px solid var(--color-white-a10); min-width: 60px; }
 .qq-mail-body table[data-mail-table="data"] th { font-weight: 600; text-align: left; color: var(--color-page-text); }

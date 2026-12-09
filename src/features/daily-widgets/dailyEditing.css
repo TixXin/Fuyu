@@ -160,7 +160,11 @@
   margin: 0 -4px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.daily-picker::-webkit-scrollbar {
+  display: none;
 }
 
 .daily-picker__option {

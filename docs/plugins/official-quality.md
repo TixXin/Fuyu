@@ -15,6 +15,7 @@
 
 - **收起条**：默认只放一样最要紧的信息（一个数字、一个时间或一个图标），不放第二行、不放说明文字。其余在设置里打开，可以选样式。收起条是否显示也能在设置里关。
 - **展开页**：默认只放主要内容；次要信息（时区名、技术细节、统计数字、调试信息）默认不显示，在设置里打开。
+- **面板布局与无滚动条**（见[展开面板页面布局与无滚动条规范](../design/panel-layout.md)）：页面根容器用 `height: 100%; min-height: 0; overflow: hidden;` 撑满面板，顶栏/搜索栏/横幅 `flex: none` 固定，主列表用 `flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;` 自适应高度（不写死 `max-height: 2xx px` 引发双重滚动或底部留白）；信息块多的页面在宽面板下优先分栏在一屏内排开。岛内 CSS 禁止 `scrollbar-width: thin|auto`、`scrollbar-color` 或可见 `::-webkit-scrollbar`（滚动区成对写 `scrollbar-width: none` 与 `::-webkit-scrollbar { display: none; }`），由 `pnpm run check:plugins` 门禁强制检查。
 - 不在岛上重复设置里已有的开关。若插件页面本身提供高频视图、布局、排序或配色切换（如自选股的多套盯盘布局），遵循[岛内视图与风格切换控件规范](../design/view-controls.md)：在内容区顶栏右侧、动作按钮之前放至多 1 个常驻视图胶囊（`height: 24px`、`container-type: inline-size` 窄宽折叠、仅用 `--fuyu-plugin-*` 令牌，参考 `@fuyu/stock` 与 `pluginViewPillCss()`），不自造无字悬浮按钮，也不把视图选项塞进 `⋯` 动作菜单。
 - 读数可能有的「读不到」「这个平台不支持」各自有明确的显示，不显示空白或 `NaN`。
 

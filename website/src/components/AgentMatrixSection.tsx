@@ -4,6 +4,7 @@ import {
   AGENT_HARNESSES,
   JELLY_MOOD_META,
   JELLY_STYLE_LIST,
+  type AgentHarness,
   type JellyMood,
   type JellyStyle,
   type Lang,
@@ -35,10 +36,22 @@ export function AgentMatrixSection({
 }: AgentMatrixSectionProps) {
   const zh = lang === "zh";
   const [inspectMood, setInspectMood] = useState<JellyMood>("running");
+  const [selectedAgent, setSelectedAgent] = useState<AgentHarness | null>(null);
   const meta = JELLY_MOOD_META[inspectMood];
 
   const rowA = AGENT_HARNESSES.slice(0, 9);
   const rowB = AGENT_HARNESSES.slice(9);
+
+  const eventTrace = selectedAgent
+    ? `{"agent":"${selectedAgent.id}","protocol":"${selectedAgent.protocol}","phase":"${inspectMood}"}`
+    : meta.event;
+
+  const handleSelectAgent = (agent: AgentHarness) => {
+    sfx.click();
+    setSelectedAgent(agent);
+    setInspectMood("running");
+    onSyncMood("running");
+  };
 
   return (
     <section id="agents" className="chapter">
@@ -70,11 +83,15 @@ export function AgentMatrixSection({
             <div className="agent-spec-list">
               <div className="agent-spec-row">
                 <strong>{zh ? "一键无侵入安装钩子" : "Non-destructive hook setup"}</strong>
-                <span>{zh ? "自动识别本机已装代理，保留原有配置" : "Auto-detects installed tools, preserves existing config"}</span>
+                <span>{zh ? "自动识别本机已装代理，保留原有配置，随时干净移除" : "Auto-detects installed tools, preserves existing config"}</span>
+              </div>
+              <div className="agent-spec-row">
+                <strong>{zh ? "额度光环与一键直达终端" : "Usage rings & instant terminal jump"}</strong>
+                <span>{zh ? "5 小时 / 7 天用量环一眼可读，点会话直达对应终端或 VS Code 标签页" : "5h / 7d usage rings at a glance, click any session to focus its terminal tab"}</span>
               </div>
               <div className="agent-spec-row">
                 <strong>{zh ? "SSH 远程主机隧道" : "SSH remote host tunnels"}</strong>
-                <span>{zh ? "远程 Linux GPU 节点任务同样实时上岛" : "Mirror remote Linux GPU sessions straight to the island"}</span>
+                <span>{zh ? "远程 Linux GPU 节点任务同样实时上岛，支持多会话并发盯防" : "Mirror remote Linux GPU sessions straight to the island"}</span>
               </div>
               <div className="agent-spec-row">
                 <strong>{zh ? "离席手机审批与续聊" : "Mobile push & remote reply"}</strong>
@@ -91,9 +108,13 @@ export function AgentMatrixSection({
               />
               <JellyfishAvatar mood={inspectMood} styleMode={jellyStyle} size={136} interactive />
               <div className="jelly-sculpt-caption">
-                <strong style={{ color: meta.color }}>{zh ? meta.labelZh : meta.labelEn}</strong>
+                <strong style={{ color: meta.color }}>
+                  {selectedAgent ? `${selectedAgent.name} · ` : ""}
+                  {zh ? meta.labelZh : meta.labelEn}
+                </strong>
                 <p>{zh ? meta.descZh : meta.descEn}</p>
               </div>
+              <code className="jelly-event-trace mono">{eventTrace}</code>
             </div>
 
             <div className="jelly-sculpt-controls">
@@ -107,6 +128,7 @@ export function AgentMatrixSection({
                       className={inspectMood === m ? "active" : ""}
                       onClick={() => {
                         sfx.click();
+                        setSelectedAgent(null);
                         setInspectMood(m);
                         onSyncMood(m);
                       }}
@@ -140,23 +162,37 @@ export function AgentMatrixSection({
           </div>
         </div>
 
+        <div className="agent-marquee-hint">
+          <span>{zh ? "点击任意代理卡片，在上方实时查看其生命周期钩子回报" : "Click any agent chip to preview its native lifecycle hook payload above"}</span>
+        </div>
+
         <div className="agent-marquee-wrap" aria-label="Supported AI Harnesses">
           <div className="agent-marquee-track track-left">
             {[...rowA, ...rowA].map((h, idx) => (
-              <div key={`${h.id}-${idx}`} className="marquee-chip">
+              <button
+                key={`${h.id}-${idx}`}
+                type="button"
+                className={`marquee-chip marquee-chip-btn ${selectedAgent?.id === h.id ? "active" : ""}`}
+                onClick={() => handleSelectAgent(h)}
+              >
                 <img src={h.icon} alt={h.name} />
                 <span>{h.name}</span>
                 <em className="mono">{h.protocol}</em>
-              </div>
+              </button>
             ))}
           </div>
           <div className="agent-marquee-track track-right">
             {[...rowB, ...rowB].map((h, idx) => (
-              <div key={`${h.id}-${idx}`} className="marquee-chip">
+              <button
+                key={`${h.id}-${idx}`}
+                type="button"
+                className={`marquee-chip marquee-chip-btn ${selectedAgent?.id === h.id ? "active" : ""}`}
+                onClick={() => handleSelectAgent(h)}
+              >
                 <img src={h.icon} alt={h.name} />
                 <span>{h.name}</span>
                 <em className="mono">{h.protocol}</em>
-              </div>
+              </button>
             ))}
           </div>
         </div>

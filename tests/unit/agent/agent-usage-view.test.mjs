@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { availableLines, EMPTY_USAGES, expiredLines, formatCredit, rulerSpots, shownUsage, usageLines, usageWindows } from "../../../src/features/agent-status/usage.ts";
-import { ringArcColor, ringArcSpecs, ringExtraCount, ringGeometry } from "../../../src/features/agent-status/usageRings.ts";
+import { creditRingActive, creditRingColor, creditRingSpec, ringArcColor, ringArcSpecs, ringExtraCount, ringGeometry } from "../../../src/features/agent-status/usageRings.ts";
 import { emptyTide, normalizeTide, recordTide, tideArea, tideDayKey, tideMinutes, tideSlot } from "../../../src/features/agent-status/tide.ts";
 
 const window = (name, used, resetsAt = null) => ({ name, used, resetsAt });
@@ -66,6 +66,14 @@ test("compact ring geometry splits arcs by style and highlights tight limits", (
   assert.equal(ringArcColor("claudeCode", 42), "var(--usage-ring-claudeCode, var(--color-accent))");
   assert.equal(ringArcColor("claudeCode", 85), "var(--color-warning)");
   assert.equal(ringArcColor("claudeCode", 96), "var(--error-text, var(--color-light-needs))");
+
+  assert.equal(creditRingActive({ kind: "credits", today: 0, sevenDay: 0 }), false);
+  assert.equal(creditRingActive({ kind: "credits", today: 0, sevenDay: 40 }), true);
+  assert.equal(creditRingActive({ kind: "balance", currency: "CNY", total: "0.00" }), false);
+  assert.equal(creditRingActive({ kind: "balance", currency: "CNY", total: "55.30" }), true);
+  assert.equal(creditRingSpec({ kind: "balance", currency: "CNY", total: "55.30" }, "hoverExpand").dash, 100);
+  assert.equal(creditRingSpec({ kind: "credits", today: 0, sevenDay: 0 }, "hoverExpand").dash, 0);
+  assert.equal(creditRingColor("dsh"), "var(--usage-ring-dsh, var(--color-accent))");
 });
 
 test("ruler markers never sit on top of each other and stay on the scale", () => {

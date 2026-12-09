@@ -218,8 +218,11 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-white-a16) transparent;
+  scrollbar-width: none;
+}
+
+.qq-panel__list::-webkit-scrollbar {
+  display: none;
 }
 
 .qq-panel__empty {

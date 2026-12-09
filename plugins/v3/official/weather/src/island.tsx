@@ -178,74 +178,81 @@ export default function apply(ctx: Context) {
         )}
 
         {forecast && (
-          <>
-            <div className="fuyu-weather__hero">
-              <span className="fuyu-weather__hero-icon">
-                <ConditionIcon kind={conditionKind(forecast.current.code)} day={forecast.current.day} size={28} tinted />
-              </span>
-              <span className="fuyu-weather__temp">{formatTemp(forecast.current.temp)}</span>
-              <div className="fuyu-weather__hero-meta">
-                <div className="fuyu-weather__cond-row">
-                  <span className="fuyu-weather__cond">{conditionLabel(forecast.current.code, locale)}</span>
-                  {today && (
-                    <span className="fuyu-weather__hilo">{`${formatTemp(today.min)} / ${formatTemp(today.max)}`}</span>
+          <div className={forecast.daily.length > 0 ? "fuyu-weather__body" : "fuyu-weather__body is-single"}>
+            <div className="fuyu-weather__primary">
+              <div className="fuyu-weather__hero">
+                <span className="fuyu-weather__hero-icon">
+                  <ConditionIcon kind={conditionKind(forecast.current.code)} day={forecast.current.day} size={28} tinted />
+                </span>
+                <span className="fuyu-weather__temp">{formatTemp(forecast.current.temp)}</span>
+                <div className="fuyu-weather__hero-meta">
+                  <div className="fuyu-weather__cond-row">
+                    <span className="fuyu-weather__cond">{conditionLabel(forecast.current.code, locale)}</span>
+                    {today && (
+                      <span className="fuyu-weather__hilo">{`${formatTemp(today.min)} / ${formatTemp(today.max)}`}</span>
+                    )}
+                    {aqiBadge && aqi && (
+                      <span className={`fuyu-weather__aqi is-${aqiBadge.tone}`}>
+                        {`${copy.aqi} ${aqi.usAqi} ${aqiBadge.label}`}
+                      </span>
+                    )}
+                  </div>
+                  {stats && <span className="fuyu-weather__stats">{stats}</span>}
+                </div>
+              </div>
+
+              {hasSunUv && (
+                <div className="fuyu-weather__extras">
+                  {today?.sunrise && (
+                    <span className="fuyu-weather__extra">
+                      <SunriseIcon />
+                      <span>{`${copy.sunrise} ${formatClock(clockOfIso(today.sunrise), twelve, copy.isZh)}`}</span>
+                    </span>
                   )}
-                  {aqiBadge && aqi && (
-                    <span className={`fuyu-weather__aqi is-${aqiBadge.tone}`}>
-                      {`${copy.aqi} ${aqi.usAqi} ${aqiBadge.label}`}
+                  {today?.sunset && (
+                    <span className="fuyu-weather__extra">
+                      <SunsetIcon />
+                      <span>{`${copy.sunset} ${formatClock(clockOfIso(today.sunset), twelve, copy.isZh)}`}</span>
+                    </span>
+                  )}
+                  {typeof uvVal === "number" && (
+                    <span className="fuyu-weather__extra">
+                      <span>{`${copy.uv} ${Math.round(uvVal)} ${uvLevel(uvVal, copy.isZh)}`}</span>
                     </span>
                   )}
                 </div>
-                {stats && <span className="fuyu-weather__stats">{stats}</span>}
-              </div>
+              )}
+
+              {forecast.hourly.length > 0 && (
+                <div className="fuyu-weather__block">
+                  <span className="fuyu-weather__heading">{copy.hourly}</span>
+                  <div className={config.hours > 6 ? "fuyu-weather__hours is-scroll" : "fuyu-weather__hours"}>
+                    {forecast.hourly.slice(0, config.hours).map((hour) => (
+                      <div key={hour.time} className="fuyu-weather__hour" title={conditionLabel(hour.code, locale)}>
+                        <span className="fuyu-weather__hour-time">
+                          {formatClock(clockOfIso(hour.time), twelve, copy.isZh)}
+                        </span>
+                        <ConditionIcon kind={conditionKind(hour.code)} day={hour.day} tinted />
+                        <span className="fuyu-weather__hour-temp">{formatTemp(hour.temp)}</span>
+                        {config.showPop && hour.pop >= 30 && (
+                          <span className="fuyu-weather__hour-pop">{`${Math.round(hour.pop)}%`}</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(problem || error) && <p className="fuyu-weather__note">{problemText(problem, copy) ?? error}</p>}
+              <span className="fuyu-weather__source">
+                {sourceUsed ? copy.sourceFooter(copy.sourceShort[sourceUsed], Boolean(fallbackFrom)) : copy.sourceNote}
+              </span>
             </div>
 
-            {hasSunUv && (
-              <div className="fuyu-weather__extras">
-                {today?.sunrise && (
-                  <span className="fuyu-weather__extra">
-                    <SunriseIcon />
-                    <span>{`${copy.sunrise} ${formatClock(clockOfIso(today.sunrise), twelve, copy.isZh)}`}</span>
-                  </span>
-                )}
-                {today?.sunset && (
-                  <span className="fuyu-weather__extra">
-                    <SunsetIcon />
-                    <span>{`${copy.sunset} ${formatClock(clockOfIso(today.sunset), twelve, copy.isZh)}`}</span>
-                  </span>
-                )}
-                {typeof uvVal === "number" && (
-                  <span className="fuyu-weather__extra">
-                    <span>{`${copy.uv} ${Math.round(uvVal)} ${uvLevel(uvVal, copy.isZh)}`}</span>
-                  </span>
-                )}
-              </div>
-            )}
-
-            {forecast.hourly.length > 0 && (
-              <div className="fuyu-weather__block">
-                <span className="fuyu-weather__heading">{copy.hourly}</span>
-                <div className={config.hours > 6 ? "fuyu-weather__hours is-scroll" : "fuyu-weather__hours"}>
-                  {forecast.hourly.slice(0, config.hours).map((hour) => (
-                    <div key={hour.time} className="fuyu-weather__hour" title={conditionLabel(hour.code, locale)}>
-                      <span className="fuyu-weather__hour-time">
-                        {formatClock(clockOfIso(hour.time), twelve, copy.isZh)}
-                      </span>
-                      <ConditionIcon kind={conditionKind(hour.code)} day={hour.day} tinted />
-                      <span className="fuyu-weather__hour-temp">{formatTemp(hour.temp)}</span>
-                      {config.showPop && hour.pop >= 30 && (
-                        <span className="fuyu-weather__hour-pop">{`${Math.round(hour.pop)}%`}</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
             {forecast.daily.length > 0 && (
-              <div className="fuyu-weather__block">
+              <div className="fuyu-weather__block fuyu-weather__forecast">
                 <span className="fuyu-weather__heading">{copy.daily(forecast.daily.length)}</span>
-                <ul className={forecast.daily.length > 7 ? "fuyu-weather__days is-long" : "fuyu-weather__days"}>
+                <ul className="fuyu-weather__days">
                   {forecast.daily.map((day, idx) => {
                     const bar = tempRangeBar(day.min, day.max, weekMin, weekMax);
                     const dot = idx === 0 ? tempDotPosition(forecast.current.temp, day.min, day.max, weekMin, weekMax) : null;
@@ -283,13 +290,15 @@ export default function apply(ctx: Context) {
                 </ul>
               </div>
             )}
-          </>
+          </div>
         )}
 
-        {(problem || error) && <p className="fuyu-weather__note">{problemText(problem, copy) ?? error}</p>}
-        <span className="fuyu-weather__source">
-          {sourceUsed ? copy.sourceFooter(copy.sourceShort[sourceUsed], Boolean(fallbackFrom)) : copy.sourceNote}
-        </span>
+        {!forecast && (problem || error) && <p className="fuyu-weather__note">{problemText(problem, copy) ?? error}</p>}
+        {!forecast && (
+          <span className="fuyu-weather__source">
+            {sourceUsed ? copy.sourceFooter(copy.sourceShort[sourceUsed], Boolean(fallbackFrom)) : copy.sourceNote}
+          </span>
+        )}
       </div>
     );
   }

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.1.1
+
+- 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。
+
+- Adopted the unified island panel layout and no-scrollbar design spec: the page fills the panel height with a pinned header and a flexible scroll area, eliminating hardcoded list max-heights, double scrollbars, and visible native scrollbars.
+
 ## 0.1.0
 
 - 首发官方 v3 插件「下班倒计时」：支持上下班时间、午休倒计时开关与四态实时文案（距午休 / 距下班 / 下班后距下次上班 / 周末与节假日剩余）。

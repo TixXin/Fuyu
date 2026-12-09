@@ -167,7 +167,7 @@ test("E66.1 pomodoro commands, breaks, pause, and notification buttons in startH
   const market = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
   assert.deepEqual(market.errors.filter((item) => item.code === "experimental" || item.path === "fuyu.experimental"), [], "system-context/v1 graduated, so the market takes it");
   const built = await build(PLUGIN_DIR, { official: true, allowExperimental: true, outDir: join(scratch, "built") });
-  assert.equal(built.manifest.version, "1.3.0");
+  assert.equal(built.manifest.version, "1.3.1");
   assert.deepEqual(built.manifest.fuyu.commands.map((item) => item.id), ["start", "stop", "pause"]);
   const hostDir = join(scratch, "host");
   mkdirSync(hostDir, { recursive: true });

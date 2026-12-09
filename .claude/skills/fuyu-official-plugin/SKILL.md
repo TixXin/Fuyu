@@ -31,6 +31,7 @@ pnpm plugin:dev <名>
 
 - **源码目录禁留 `dist/` 和 `build/`**：`tests/unit/plugin/official-plugins-v3.test.mjs` 会直接断言它们不存在。调试构建一律经 `pnpm plugin:dev` 或 `--out <源码目录以外的目录>`。
 - **样式主题与颜色**：颜色只用 `--fuyu-plugin-*` 变量或 `light-dark(#hex, #hex)`；`light-dark()` 内不要写 `rgba()` / `hsl()`（官方插件 CSS 校验按无嵌套括号剥离 `light-dark(...)`，带括号会误报硬编码颜色）；禁止裸 `#hex`、`rgb()`、`hsl()`。
+- **面板布局与无滚动条**（`docs/design/panel-layout.md`）：岛页根容器须 `box-sizing: border-box; height: 100%; min-height: 0; overflow: hidden;` 撑满面板，顶栏 `flex: none`，主列表 `flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;`（禁止写死主列表 `max-height` 造成双重滚动），宽面板多区块优先横排；岛内 CSS 禁止 `scrollbar-width: thin|auto`、`scrollbar-color` 与可见 `::-webkit-scrollbar`（滚动区成对写 `scrollbar-width: none` + `::-webkit-scrollbar { display: none; }`，`pnpm run check:plugins` 强制拦）。
 - **宿主与窗口限制**：
   - 联网经 `ctx.http.fetch`（声明 `http` 为可选或必需注入，并在 `fuyu.network` 列出全部域名），加 `AbortSignal.timeout(...)` 防断网挂死。
   - 定时在宿主侧用 `ctx.setTimeout` / `ctx.setInterval`，禁用全局 `setTimeout`、`setInterval`、`addEventListener`（插件 `eslint.config.mjs` 用 `@fuyu/plugin-cli/eslint` 的 `recommended` 拦截，和第三方模板同一份）；**窗口侧没有 `ctx.setTimeout`**（调用会抛 `cannot get property "setTimeout" without inject`），窗口侧 React 钩子里若必须延时防抖，用 `eslint-disable-next-line fuyu/no-unmanaged-timer -- <原因>` 调浏览器 `setTimeout` 并在 `useEffect` 清理里 `clearTimeout`。`fuyu/review-sensitive` 警告（`child_process`、`homedir()` 等，审核会标黄）确实要留的，同样写 `eslint-disable-next-line fuyu/review-sensitive -- <原因>`，官方插件 lint 保持 0 警告。

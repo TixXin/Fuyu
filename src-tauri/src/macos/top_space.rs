@@ -3,7 +3,7 @@ use std::{
     sync::OnceLock,
 };
 
-use objc2_core_foundation::{CFArray, CFNumber, CFRetained};
+use objc2_core_foundation::{CFArray, CFBoolean, CFNumber, CFRetained, CFString};
 
 const LIBRARY: &str = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
 const SHOWN_SPACE_FLAG: isize = 1;
@@ -16,6 +16,7 @@ type SpaceCreate = unsafe extern "C" fn(Connection, isize, *const c_void) -> Spa
 type SpaceSetLevel = unsafe extern "C" fn(Connection, SpaceId, i32);
 type SpacesCall = unsafe extern "C" fn(Connection, *const c_void);
 type WindowsToSpaces = unsafe extern "C" fn(Connection, *const c_void, *const c_void);
+type SetConnectionProperty = unsafe extern "C" fn(Connection, Connection, *const CFString, *const CFBoolean) -> i32;
 
 struct TopSpace {
     connection: Connection,
@@ -44,12 +45,17 @@ fn as_raw(array: &CFArray<CFNumber>) -> *const c_void {
     (array as *const CFArray<CFNumber>).cast()
 }
 
-fn create() -> Option<TopSpace> {
+fn open_library() -> Option<*mut c_void> {
     let library = CString::new(LIBRARY).ok()?;
     let handle = unsafe { libc::dlopen(library.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
     if handle.is_null() {
         return None;
     }
+    Some(handle)
+}
+
+fn create() -> Option<TopSpace> {
+    let handle = open_library()?;
     let default_connection: DefaultConnection = symbol(handle, "_CGSDefaultConnection")?;
     let space_create: SpaceCreate = symbol(handle, "CGSSpaceCreate")?;
     let set_level: SpaceSetLevel = symbol(handle, "CGSSpaceSetAbsoluteLevel")?;
@@ -75,4 +81,23 @@ pub(crate) fn pin(window_number: u32) -> bool {
     let spaces = array_of(&[top.space as i64]);
     unsafe { (top.add)(top.connection, as_raw(&windows), as_raw(&spaces)) };
     true
+}
+
+pub(crate) fn allow_background_cursor() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        let Some(handle) = open_library() else {
+            return false;
+        };
+        let Some(default_connection) = symbol::<DefaultConnection>(handle, "_CGSDefaultConnection") else {
+            return false;
+        };
+        let Some(set_property) = symbol::<SetConnectionProperty>(handle, "CGSSetConnectionProperty") else {
+            return false;
+        };
+        let connection = unsafe { default_connection() };
+        let key = CFString::from_static_str("SetsCursorInBackground");
+        let value = CFBoolean::new(true);
+        unsafe { set_property(connection, connection, (&*key) as *const CFString, value as *const CFBoolean) == 0 }
+    })
 }
