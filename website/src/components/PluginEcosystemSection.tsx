@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { ArrowUpRight, Check, Copy, Sparkles, Wifi, WifiOff } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Wifi, WifiOff } from "lucide-react";
 import { JellyfishAvatar } from "./JellyfishAvatar";
+import { PluginWallBackdrop } from "./PluginWallBackdrop";
 import { RELEASE_URLS, type JellyMood, type JellyStyle, type Lang } from "../data/siteData";
 import { MARKET_PLUGINS, type MarketPlugin } from "../data/pluginsData";
-import { PLUGIN_IDEA_ROW_A, PLUGIN_IDEA_ROW_B } from "../data/pluginIdeas";
 import { getSiteUrl } from "../utils/sitePrefs";
 import { sfx } from "../utils/sfx";
 import "./PluginEcosystemSection.css";
@@ -15,6 +15,8 @@ interface PluginEcosystemSectionProps {
 }
 
 type FilterTab = "all" | "official" | "community" | "efficiency" | "tools" | "dev" | "other";
+
+const FEATURED_IDS = ["weather", "system-monitor", "pomodoro", "world-clock", "external-storage", "mcp-keeper"];
 
 export function PluginEcosystemSection({ lang, liveMood, jellyStyle }: PluginEcosystemSectionProps) {
   const zh = lang === "zh";
@@ -38,6 +40,9 @@ export function PluginEcosystemSection({ lang, liveMood, jellyStyle }: PluginEco
   const officialCount = MARKET_PLUGINS.filter((p) => p.official).length;
   const communityCount = MARKET_PLUGINS.length - officialCount;
   const offlineCount = MARKET_PLUGINS.filter((p) => !p.network).length;
+  const featuredPlugins = FEATURED_IDS.map((id) => MARKET_PLUGINS.find((p) => p.id === id)).filter(
+    (p): p is MarketPlugin => Boolean(p),
+  );
 
   const copyScaffold = () => {
     sfx.approve();
@@ -59,207 +64,204 @@ export function PluginEcosystemSection({ lang, liveMood, jellyStyle }: PluginEco
   ];
 
   return (
-    <section id="plugins" className="chapter">
-      <div className="container">
-        <div className="plugin-header-row">
-          <div>
-            <span className="chapter-eyebrow">{zh ? "插件平台 v3 · tauri-cordis" : "Plugin Platform v3 · tauri-cordis"}</span>
-            <h2 className="chapter-title">
-              {zh ? (
-                <>
-                  万物皆插件，
-                  <span className="chapter-title-muted">岛上缺什么自己加。</span>
-                </>
-              ) : (
-                <>
-                  Everything is a plugin.
-                  <span className="chapter-title-muted"> Extend every slot.</span>
-                </>
-              )}
-            </h2>
-            <p className="chapter-lead">
+    <section id="plugins" className="plugin-section-wrap">
+      <div className="plugin-wall-hero">
+        <PluginWallBackdrop lang={lang} />
+
+        <div className="container plugin-wall-fg">
+          <div className="plugin-wall-eyebrow">
+            <span className="pw-eyebrow-tag">{zh ? "插件平台 v3" : "Plugin Platform v3"}</span>
+            <span>
               {zh
-                ? `市场已上架 ${MARKET_PLUGINS.length} 款官方与社区插件，支持源码构建与逐版审核。底层插件框架 tauri-cordis 以 MIT 独立开源。`
-                : `${MARKET_PLUGINS.length} official and community plugins already live — built from source and reviewed per release on MIT-licensed tauri-cordis.`}
-            </p>
-          </div>
-
-          <div className="plugin-cli-box">
-            <div className="plugin-cli-cmd mono">
-              <span>$</span>
-              <code>npm create fuyu-plugin@latest</code>
-            </div>
-            <div className="plugin-cli-actions">
-              <button type="button" className="btn btn-outline btn-sm" onClick={copyScaffold}>
-                {copiedCmd ? <Check size={13} /> : <Copy size={13} />}
-                <span>{copiedCmd ? (zh ? "已复制" : "Copied") : (zh ? "复制命令" : "Copy")}</span>
-              </button>
-              <a
-                href={getSiteUrl(lang, "/plugins/")}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-subtle btn-sm"
-                onClick={() => sfx.click()}
-              >
-                <span>{zh ? "逛插件市场" : "Browse Market"}</span>
-                <ArrowUpRight size={13} />
-              </a>
-              <a
-                href={RELEASE_URLS.cordis}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-subtle btn-sm"
-                onClick={() => sfx.click()}
-              >
-                <span>tauri-cordis</span>
-                <ArrowUpRight size={13} />
-              </a>
-            </div>
-          </div>
-        </div>
-
-        <div className="plugin-ideas-wrap" aria-label="Ready and build-your-own plugin ideas">
-          <div className="plugin-ideas-track track-left">
-            {[...PLUGIN_IDEA_ROW_A, ...PLUGIN_IDEA_ROW_A].map((tile, idx) =>
-              tile.kind === "idea" ? (
-                <a
-                  key={`a-${idx}`}
-                  href="#ai-plugin"
-                  className="idea-chip is-idea"
-                  onClick={() => sfx.click()}
-                >
-                  <Sparkles size={12} />
-                  <strong>{zh ? tile.titleZh : tile.titleEn}</strong>
-                  <span>{zh ? tile.subZh : tile.subEn}</span>
-                </a>
-              ) : (
-                <div key={`a-${idx}`} className="idea-chip is-ready">
-                  <i className="idea-dot" />
-                  <strong>{zh ? tile.titleZh : tile.titleEn}</strong>
-                  <span className="mono">{zh ? tile.subZh : tile.subEn}</span>
-                </div>
-              ),
-            )}
-          </div>
-          <div className="plugin-ideas-track track-right">
-            {[...PLUGIN_IDEA_ROW_B, ...PLUGIN_IDEA_ROW_B].map((tile, idx) =>
-              tile.kind === "idea" ? (
-                <a
-                  key={`b-${idx}`}
-                  href="#ai-plugin"
-                  className="idea-chip is-idea"
-                  onClick={() => sfx.click()}
-                >
-                  <Sparkles size={12} />
-                  <strong>{zh ? tile.titleZh : tile.titleEn}</strong>
-                  <span>{zh ? tile.subZh : tile.subEn}</span>
-                </a>
-              ) : (
-                <div key={`b-${idx}`} className="idea-chip is-ready">
-                  <i className="idea-dot" />
-                  <strong>{zh ? tile.titleZh : tile.titleEn}</strong>
-                  <span className="mono">{zh ? tile.subZh : tile.subEn}</span>
-                </div>
-              ),
-            )}
-          </div>
-        </div>
-
-        <div className="plugin-stage-island">
-          <div className="psi-arch-line mono">
-            <span>Rust / Tauri 2 Kernel</span>
-            <i>—</i>
-            <span>tauri-cordis Node Host</span>
-            <i>—</i>
-            <span>React Island Slots</span>
-          </div>
-
-          <div className="psi-live-notch">
-            <JellyfishAvatar mood={liveMood} styleMode={jellyStyle} size={24} trackCursor={false} />
-            <span className="psi-live-name">{zh ? selected.nameZh : selected.nameEn}</span>
-            <span className="psi-live-sep">·</span>
-            <span className="psi-live-val mono">{zh ? selected.previewZh : selected.previewEn}</span>
-            <span className={`psi-net-pill ${selected.network ? "is-net" : "is-offline"}`}>
-              {selected.network ? <Wifi size={11} /> : <WifiOff size={11} />}
-              {selected.network ? (zh ? "联网" : "Network") : (zh ? "不联网" : "Offline")}
+                ? `现成的 ${MARKET_PLUGINS.length} 款已在岛上，剩下的等你来写`
+                : `${MARKET_PLUGINS.length} plugins ready on-island, build the rest`}
             </span>
           </div>
 
-          <div className="psi-selected-meta">
-            <span>{zh ? selected.descZh : selected.descEn}</span>
-            <a
-              href={getSiteUrl(lang, `/plugins/${selected.slug}`)}
-              target="_blank"
-              rel="noreferrer"
-              className="psi-detail-link mono"
-            >
-              <span>
-                {selected.author} · v{selected.version}
-              </span>
-              <ArrowUpRight size={12} />
-            </a>
-          </div>
-        </div>
+          <h2 className="plugin-wall-title">
+            {zh ? (
+              <>
+                万物皆插件，
+                <span className="chapter-title-muted">岛上缺什么自己加。</span>
+              </>
+            ) : (
+              <>
+                Everything is a plugin.
+                <span className="chapter-title-muted"> Extend every slot.</span>
+              </>
+            )}
+          </h2>
 
-        <div className="plugin-index-toolbar">
-          <div className="plugin-cat-tabs">
-            {tabs.map((t) => (
+          <p className="plugin-wall-sub">
+            {zh
+              ? "从插件市场装天气、系统监控、番茄钟与社区工具，或用 TypeScript + React 写一个自己的：底层框架 tauri-cordis 以 MIT 独立开源。"
+              : "Install weather, monitor, pomodoro and community plugins — or write your own in TypeScript + React on MIT-licensed tauri-cordis."}
+          </p>
+
+          <div className="plugin-wall-cmd mono">
+            <span>$</span>
+            <code>npm create fuyu-plugin@latest</code>
+            <button type="button" onClick={copyScaffold}>
+              {copiedCmd ? <Check size={13} /> : <Copy size={13} />}
+              <span>{copiedCmd ? (zh ? "已复制" : "Copied") : (zh ? "复制" : "Copy")}</span>
+            </button>
+          </div>
+
+          <div className="plugin-wall-trust">
+            <span><Check size={13} /> {zh ? "一条命令起步" : "One-command scaffold"}</span>
+            <span><Check size={13} /> {zh ? "市场从源码构建" : "Built from source"}</span>
+            <span><Check size={13} /> {zh ? "每个版本都审" : "Reviewed every release"}</span>
+          </div>
+
+          <div className="plugin-wall-quick-pills">
+            {featuredPlugins.map((p) => (
               <button
-                key={t.key}
+                key={p.id}
                 type="button"
-                className={filter === t.key ? "active" : ""}
+                className={selected.id === p.id ? "active" : ""}
                 onClick={() => {
                   sfx.click();
-                  setFilter(t.key);
+                  setSelectedId(p.id);
                 }}
               >
-                {zh ? t.zh : t.en}
+                {zh ? p.nameZh : p.nameEn}
               </button>
             ))}
           </div>
 
-          <button
-            type="button"
-            className={`plugin-offline-toggle ${offlineOnly ? "active" : ""}`}
-            onClick={() => {
-              sfx.click();
-              setOfflineOnly((v) => !v);
-            }}
-          >
-            <WifiOff size={12} />
-            <span>{zh ? `仅看不联网 (${offlineCount})` : `Offline Only (${offlineCount})`}</span>
-          </button>
+          <div className="plugin-wall-ctas">
+            <a
+              href={getSiteUrl(lang, "/plugins/")}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-solid btn-sm"
+              onClick={() => sfx.click()}
+            >
+              <span>{zh ? "逛插件市场" : "Browse Market"}</span>
+              <ArrowUpRight size={14} />
+            </a>
+            <a
+              href={getSiteUrl(lang, "/docs/")}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-outline btn-sm"
+              onClick={() => sfx.click()}
+            >
+              <span>{zh ? "插件开发文档" : "Plugin Docs"}</span>
+              <ArrowUpRight size={14} />
+            </a>
+            <a
+              href={RELEASE_URLS.cordis}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-subtle btn-sm"
+              onClick={() => sfx.click()}
+            >
+              <span>tauri-cordis</span>
+              <ArrowUpRight size={14} />
+            </a>
+          </div>
         </div>
+      </div>
 
-        <div className="plugin-index-list">
-          {visible.map((p) => (
+      <div className="plugin-catalog-band">
+        <div className="container">
+          <div className="plugin-stage-island">
+            <div className="psi-arch-line mono">
+              <span>Rust / Tauri 2 Kernel</span>
+              <i>—</i>
+              <span>tauri-cordis Node Host</span>
+              <i>—</i>
+              <span>React Island Slots</span>
+            </div>
+
+            <div className="psi-live-notch">
+              <JellyfishAvatar mood={liveMood} styleMode={jellyStyle} size={24} trackCursor={false} />
+              <span className="psi-live-name">{zh ? selected.nameZh : selected.nameEn}</span>
+              <span className="psi-live-sep">·</span>
+              <span className="psi-live-val mono">{zh ? selected.previewZh : selected.previewEn}</span>
+              <span className={`psi-net-pill ${selected.network ? "is-net" : "is-offline"}`}>
+                {selected.network ? <Wifi size={11} /> : <WifiOff size={11} />}
+                {selected.network ? (zh ? "联网" : "Network") : (zh ? "不联网" : "Offline")}
+              </span>
+            </div>
+
+            <div className="psi-selected-meta">
+              <span>{zh ? selected.descZh : selected.descEn}</span>
+              <a
+                href={getSiteUrl(lang, `/plugins/${selected.slug}`)}
+                target="_blank"
+                rel="noreferrer"
+                className="psi-detail-link mono"
+              >
+                <span>
+                  {selected.author} · v{selected.version}
+                </span>
+                <ArrowUpRight size={12} />
+              </a>
+            </div>
+          </div>
+
+          <div className="plugin-index-toolbar">
+            <div className="plugin-cat-tabs">
+              {tabs.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  className={filter === t.key ? "active" : ""}
+                  onClick={() => {
+                    sfx.click();
+                    setFilter(t.key);
+                  }}
+                >
+                  {zh ? t.zh : t.en}
+                </button>
+              ))}
+            </div>
+
             <button
-              key={p.id}
               type="button"
-              className={`plugin-index-row plugin-row-v2 ${selected.id === p.id ? "active" : ""}`}
-              onMouseEnter={() => setSelectedId(p.id)}
+              className={`plugin-offline-toggle ${offlineOnly ? "active" : ""}`}
               onClick={() => {
                 sfx.click();
-                setSelectedId(p.id);
+                setOfflineOnly((v) => !v);
               }}
             >
-              <div className="pir-top-line">
-                <div className="pir-name-col">
-                  <strong>{zh ? p.nameZh : p.nameEn}</strong>
-                  <span className={`pir-origin ${p.official ? "is-official" : "is-community"}`}>
-                    {p.official ? (zh ? "官方" : "Official") : p.author}
-                  </span>
-                </div>
-                <div className="pir-meta-col">
-                  <span className={`pir-net ${p.network ? "is-net" : "is-offline"}`}>
-                    {p.network ? (zh ? "联网" : "Net") : (zh ? "不联网" : "Offline")}
-                  </span>
-                  <span className="pir-slot mono">v{p.version}</span>
-                </div>
-              </div>
-              <span className="pir-desc">{zh ? p.descZh : p.descEn}</span>
+              <WifiOff size={12} />
+              <span>{zh ? `仅看不联网 (${offlineCount})` : `Offline Only (${offlineCount})`}</span>
             </button>
-          ))}
+          </div>
+
+          <div className="plugin-index-list">
+            {visible.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={`plugin-index-row plugin-row-v2 ${selected.id === p.id ? "active" : ""}`}
+                onMouseEnter={() => setSelectedId(p.id)}
+                onClick={() => {
+                  sfx.click();
+                  setSelectedId(p.id);
+                }}
+              >
+                <div className="pir-top-line">
+                  <div className="pir-name-col">
+                    <strong>{zh ? p.nameZh : p.nameEn}</strong>
+                    <span className={`pir-origin ${p.official ? "is-official" : "is-community"}`}>
+                      {p.official ? (zh ? "官方" : "Official") : p.author}
+                    </span>
+                  </div>
+                  <div className="pir-meta-col">
+                    <span className={`pir-net ${p.network ? "is-net" : "is-offline"}`}>
+                      {p.network ? (zh ? "联网" : "Net") : (zh ? "不联网" : "Offline")}
+                    </span>
+                    <span className="pir-slot mono">v{p.version}</span>
+                  </div>
+                </div>
+                <span className="pir-desc">{zh ? p.descZh : p.descEn}</span>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </section>
