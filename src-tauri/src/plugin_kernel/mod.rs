@@ -192,6 +192,7 @@ fn host_args(dir: PathBuf, files: &HostFiles, origins: &[String], mode: &HostMod
     }
     if mode.audit {
         args.push("--permission-audit".into());
+        args.push("--allow-inspector".into());
     }
     args.extend([
         files.script.clone().into(),

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import inspector from "node:inspector";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
@@ -206,4 +208,66 @@ test("parameter summaries cut long text and hide what looks like a secret", () =
   assert.equal(summarize("secrets/v1", { name: "api", value: "abc" }), '{"name":"<3 chars>","value":"<3 chars>"}');
   assert.equal(summarize("todos/v1", { list: [1, 2, 3, 4, 5] }), '{"list":[1,2,3,"…2 more"]}');
   assert.ok(summarize("todos/v1", { text: "y".repeat(39), more: Array.from({ length: 8 }, (_, index) => ({ index, text: "z".repeat(39) })) }).length <= 201);
+});
+
+test("inspect opens the Node inspector on loopback through the authenticated dev console and is idempotent", async () => {
+  const { file } = await open();
+  assert.ok(await until(() => readConsole(file)?.port > 0));
+  const info = readConsole(file);
+  const wasOpen = Boolean(inspector.url());
+  try {
+    const unauthorized = await ask(info, { op: "inspect", port: 0 }, { token: "0".repeat(64) });
+    assert.equal(unauthorized.status, 401);
+    const badPlugin = await ask(info, { op: "inspect", plugin: "@ann/weather", port: 0 });
+    assert.equal(badPlugin.status, 403);
+    assert.equal(badPlugin.body.error.code, "not-dev");
+    const badPort = await ask(info, { op: "inspect", port: 99999 });
+    assert.equal(badPort.status, 400);
+
+    const first = await ask(info, { op: "inspect", port: 0 });
+    assert.equal(first.status, 200);
+    assert.equal(first.body.pid, process.pid);
+    assert.equal(first.body.node, process.versions.node);
+    assert.ok(Number.isInteger(first.body.port) && first.body.port > 0);
+    assert.match(first.body.url, /^ws:\/\/127\.0\.0\.1:\d+\//);
+
+    const second = await ask(info, { op: "inspect", port: 0 });
+    assert.equal(second.status, 200);
+    assert.equal(second.body.alreadyOpen, true);
+    assert.equal(second.body.port, first.body.port);
+    assert.equal(second.body.url, first.body.url);
+  } finally {
+    if (!wasOpen && inspector.url()) inspector.close();
+  }
+});
+
+const HAS_PERMISSION_AUDIT = process.allowedNodeEnvironmentFlags.has("--permission-audit");
+
+test("a host launched with --permission-audit and --allow-inspector opens the inspector while still auditing access", { skip: !HAS_PERMISSION_AUDIT && "this Node has no --permission-audit" }, async () => {
+  const probe = `
+    import dc from "node:diagnostics_channel";
+    import { existsSync } from "node:fs";
+    import inspector from "node:inspector";
+    let seen = 0;
+    dc.subscribe("node:permission-model:fs", () => { seen += 1; });
+    const readable = existsSync(process.execPath);
+    inspector.open(0, "127.0.0.1", false);
+    const url = inspector.url();
+    inspector.close();
+    console.log(JSON.stringify({ readable, seen, url }));
+  `;
+  const result = await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["--permission-audit", "--allow-inspector", "--input-type=module", "-e", probe], { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => (stdout += chunk));
+    child.stderr.on("data", (chunk) => (stderr += chunk));
+    child.on("error", reject);
+    child.on("exit", (code) => resolve({ code, stdout, stderr }));
+  });
+  assert.equal(result.code, 0, result.stderr);
+  const parsed = JSON.parse(result.stdout.trim());
+  assert.equal(parsed.readable, true);
+  assert.ok(parsed.seen > 0, "permission-audit channels still fire");
+  assert.match(parsed.url, /^ws:\/\/127\.0\.0\.1:\d+\//);
 });
