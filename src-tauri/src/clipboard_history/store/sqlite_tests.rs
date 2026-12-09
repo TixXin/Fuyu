@@ -90,33 +90,26 @@ fn seeded(name: &str, ids: &[(&str, i64)]) -> (Dir, PathBuf) {
 }
 
 #[test]
-fn an_old_json_history_stays_on_json_until_the_database_is_picked_then_moves_and_stays_as_a_backup() {
+fn an_old_json_history_migrates_automatically_and_keeps_json_as_a_backup() {
     let legacy = r#"{"version":1,"settings":{"enabled":true,"captureImages":true,"maxItems":50},"items":[
         {"id":"a","kind":"text","hash":"hash-a","createdAt":5,"copiedAt":5,"favorite":true,"note":"n","preview":"a","text":"alpha"},
         {"id":"b","kind":"text","hash":"hash-b","createdAt":9,"copiedAt":9,"preview":"b","text":"beta"}]}"#;
     let dir = dir("legacy");
     let json = dir.0.join("clipboard-history.json");
     fs::write(&json, legacy).expect("legacy json");
-    let mut opened = open(&json, T0);
-    assert!(!is_sqlite(&opened.sink));
-    assert!(!dir.0.join(DB_FILE).exists());
-    assert_eq!(opened.history.settings.storage, HistoryStorage::Json);
+    let opened = open(&json, T0);
+    assert!(is_sqlite(&opened.sink));
+    assert!(dir.0.join(DB_FILE).exists());
+    assert_eq!(opened.history.settings.storage, HistoryStorage::Sqlite);
     assert_eq!(ids(&opened.history), ["a", "b"]);
     assert!(opened.history.items[0].favorite);
-    assert_eq!(fs::read_to_string(&json).expect("untouched"), legacy);
-    drop(opened);
-    opened = open(&json, T0);
-    assert!(!dir.0.join(DB_FILE).exists());
-    let mut picked = opened.history.clone();
-    picked.settings.storage = HistoryStorage::Sqlite;
-    opened.sink.write(&picked).expect("pick the database");
-    assert!(is_sqlite(&opened.sink));
-    assert_eq!(json_ids(&json), ["a", "b"]);
+    assert_eq!(fs::read_to_string(&json).expect("backup kept"), legacy);
     drop(opened);
     assert!(!dir.0.join(format!("{DB_FILE}.tmp")).exists());
     assert_eq!(db_meta(&dir.0, key::SCHEMA).as_deref(), Some(sqlite::SCHEMA));
     assert!(db_meta(&dir.0, key::BACKUP_SHA).is_some());
     let reopened = open(&json, T0 + 1);
+    assert!(is_sqlite(&reopened.sink));
     assert_eq!(ids(&reopened.history), ["a", "b"]);
     assert_eq!(reopened.history.items[0].note, "n");
 }
@@ -259,17 +252,19 @@ fn switching_to_the_database_again_migrates_on_the_next_write() {
 }
 
 #[test]
-fn a_fresh_install_stays_on_json() {
+fn a_fresh_install_starts_on_sqlite() {
     let dir = dir("fresh");
     let json = dir.0.join("clipboard-history.json");
     let mut opened = open(&json, T0);
-    assert!(!is_sqlite(&opened.sink));
-    assert_eq!(opened.history.settings.storage, HistoryStorage::Json);
-    opened.sink.write(&old_json(&[("a", 30)])).expect("write");
-    assert!(!dir.0.join(DB_FILE).exists());
+    assert!(is_sqlite(&opened.sink));
+    assert!(dir.0.join(DB_FILE).exists());
+    assert!(!json.exists());
+    assert_eq!(opened.history.settings.storage, HistoryStorage::Sqlite);
+    opened.sink.write(&history(&[("a", 30)])).expect("write");
+    assert!(!json.exists());
     drop(opened);
     let again = open(&json, T0 + 1);
-    assert!(!is_sqlite(&again.sink));
+    assert!(is_sqlite(&again.sink));
     assert_eq!(ids(&again.history), ["a"]);
 }
 
@@ -328,12 +323,8 @@ fn a_synthetic_five_hundred_entry_history_survives_migration_trimming_and_the_wa
     assert_eq!(expected.items.len(), 500);
 
     let mut opened = open(&json, T0);
-    assert!(!is_sqlite(&opened.sink) && !dir.0.join(DB_FILE).exists());
+    assert!(is_sqlite(&opened.sink) && dir.0.join(DB_FILE).exists());
     assert_eq!(as_value(&opened.history), as_value(&expected));
-    let mut expected = expected;
-    expected.settings.storage = HistoryStorage::Sqlite;
-    opened.sink.write(&expected).expect("pick the database");
-    assert!(is_sqlite(&opened.sink));
     drop(opened);
     let reopened = open(&json, T0 + 1);
     assert_eq!(as_value(&reopened.history), as_value(&expected));

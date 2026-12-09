@@ -93,8 +93,8 @@
 
 - [ ] [C204.16](/docs/tasks/C/C204.16.md) (#1560) 接两块不同缩放屏：两块屏各截一次图，选区窗口位置和画面都对
 - [ ] [C204.16](/docs/tasks/C/C204.16.md) (#1560) 截过一次后插拔一块屏再截按新布局重建；改其中一屏缩放再截画面不模糊不错位；测量双屏耗时填入 [screenshot-latency.md](/docs/investigations/performance/screenshot-latency.md)
-- [x] [C204.17](/docs/tasks/C/C204.17.md) (#1567) 仅中文识别器时「设置 → 截图 → 识别语言」提示文案、「打开语言设置」按钮跳 Windows「语言和区域」及首次英文 OCR 岛上一次性提示（第二次不再出）（2026-12-07，`0.3.16-beta.12`，win-agy-6）
-- [ ] [C204.17](/docs/tasks/C/C204.17.md) (#1567) 装了英语 OCR 语言包的中文 Windows 上：英文段落不拆词不掉词，中文页和中英混排页中文行不变，结果记入 [screenshot-v5-acceptance.md](/docs/investigations/testing/screenshot-v5-acceptance.md)
+- [x] [C204.17](/docs/tasks/0-archive/C/C204.17.md) (#1567) 仅中文识别器时「设置 → 截图 → 识别语言」提示文案、「打开语言设置」按钮跳 Windows「语言和区域」及首次英文 OCR 岛上一次性提示（第二次不再出）（2026-12-07，`0.3.16-beta.12`，win-agy-6）
+- [x] [C204.17](/docs/tasks/0-archive/C/C204.17.md) (#1567) 装了英语 OCR 语言包的中文 Windows 上：英文段落不拆词不掉词，中文页和中英混排页中文行不变，结果记入 [screenshot-v5-acceptance.md](/docs/investigations/testing/screenshot-v5-acceptance.md)（2026-12-09，`0.3.17-beta.1`，win-orca）
 - [x] [D104](/docs/tasks/D/D104.md) (#835) 翻译设「岛上页面」快捷键打开保持焦点并 Esc 归还（D99）；清空单条翻译热键立即释放与免密钥本机 Ollama 快捷翻译/划词翻译/改写（C110）；岛上和独立窗口打开/清空翻译页不往下跳（C123）（2026-12-07，`0.3.16-beta.9`，win-agy-6）
 - [ ] [D104](/docs/tasks/D/D104.md) (#835) 清空单条翻译热键后重启浮屿确认仍保持未设置（C110 补重启确认）
 

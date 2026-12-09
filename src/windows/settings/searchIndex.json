@@ -3993,19 +3993,19 @@
       "zh-CN": {
         "group": "导入导出",
         "title": "历史存储方式",
-        "description": "默认存成一个 JSON 文件。数据库是新加的存储方式，还在测试：记录多时读写更快；选它会把历史迁进 clipboard-history.db，原来的 JSON 留作备份一周。遇到问题随时切回 JSON 文件，历史整份写回，旧版本也能读。",
+        "description": "默认存在本地 SQLite 数据库（clipboard-history.db），记录多时读写更快；从旧版升级首次启动会自动迁移，原来的 JSON 留作备份一周。遇到问题随时切回 JSON 文件，历史整份写回，旧版本也能读。",
         "options": [
-          "JSON 文件",
-          "数据库（新）"
+          "数据库",
+          "JSON 文件"
         ]
       },
       "en": {
         "group": "Import and export",
         "title": "History storage",
-        "description": "A JSON file by default. The database is new and still being tested: it stays fast with many entries; picking it moves the history into clipboard-history.db and keeps the JSON as a backup for a week. Switch back to the JSON file at any time: the whole history is written back, and older versions can read it.",
+        "description": "Stored in a local SQLite database (clipboard-history.db) by default so it stays fast with many entries; upgrading moves existing history over automatically and keeps the JSON as a backup for a week. Switch back to the JSON file at any time: the whole history is written back, and older versions can read it.",
         "options": [
-          "JSON file",
-          "Database (new)"
+          "Database",
+          "JSON file"
         ]
       },
       "since": "0.3.16-beta.6"

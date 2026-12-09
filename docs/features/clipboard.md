@@ -23,7 +23,7 @@
 
 - **隐私过滤**：忽略带系统隐私/排除剪贴板格式的复制内容、自动识别并打码常见密钥特征，支持配置忽略应用列表；隐私、打码、密钥或非文本条目绝不参与跨设备同步。
 - **容量限制**：历史默认上限 30 条，可在设置中调到 5–500 条；单条文本上限可在设置中调整（256 KB / 1 MB / 4 MB / 不限），超长 HTML 自动跳过，支持随时暂停记录或清空历史。
-- **数据位置**：全部历史、短语与缩略图保存在家目录的 `clipboard-history.json`（默认）或 `clipboard-history.db`（2026-12-05 起可选的数据库存储，D144：选了以后迁入数据库，JSON 留作备份一周）、`clipboard-links.json`、`clipboard-images/` 与 `clipboard-text/` 中，仅存在本机。设置 → 剪贴板历史 →「导入导出」里的「历史存储方式」选择 JSON 文件或「数据库（新）」；改回 JSON 文件要先确认，历史整份写回 `clipboard-history.json` 并删掉数据库，旧版本也能读。数据库坏了打不开时，它会被改名为 `clipboard-history.db.broken-<时间>` 留下，剪贴板窗口顶上说明从旧备份恢复了多少条。
+- **数据位置**：全部历史、短语与缩略图默认保存在家目录的 SQLite 数据库 `clipboard-history.db`（D147 起默认启用：新装直接用数据库，旧版升级首次启动自动从 `clipboard-history.json` 迁入并将原 JSON 留作备份一周），另有 `clipboard-links.json`、`clipboard-images/` 与 `clipboard-text/`，仅存在本机。设置 → 剪贴板历史 →「导入导出」里的「历史存储方式」可在「数据库」与「JSON 文件」间切换；改回 JSON 文件要先确认，历史整份写回 `clipboard-history.json` 并删掉数据库，旧版本也能读。数据库坏了打不开时，它会被改名为 `clipboard-history.db.broken-<时间>` 留下，剪贴板窗口顶上说明从旧备份恢复了多少条。
 
 ## 扩展与实现
 

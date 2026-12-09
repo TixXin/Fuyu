@@ -41,8 +41,8 @@ pub(super) struct PersistedClipboardHistory {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum HistoryStorage {
-    #[default]
     Json,
+    #[default]
     Sqlite,
 }
 

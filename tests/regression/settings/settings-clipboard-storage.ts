@@ -19,23 +19,23 @@ export async function checkClipboardStorage(check: (condition: unknown, message:
   );
   check(details, "Clipboard history > Import and export says in its summary that the history storage is inside");
   await act(async () => { details!.open = true; });
-  await until(() => active() === "JSON 文件");
-  check(options().map((option) => option.textContent).join("|") === "JSON 文件|数据库（新）" && active() === "JSON 文件" && row()?.textContent?.includes("还在测试"),
-    "History storage offers JSON file (the default) and Database marked new and still being tested");
+  await until(() => active() === "数据库");
+  check(options().map((option) => option.textContent).join("|") === "数据库|JSON 文件" && active() === "数据库" && !row()?.textContent?.includes("还在测试"),
+    "History storage defaults to Database (without beta/testing label) and still offers JSON file");
 
   const before = saves();
-  await pick("数据库（新）");
-  await until(() => active() === "数据库（新）");
-  check(!bar() && saves() === before + 1, "Picking the database saves storage: sqlite at once, with no confirmation");
-
   await pick("JSON 文件");
-  check(bar()?.textContent?.includes("clipboard-history.json") && bar()?.textContent?.includes("删掉数据库") && saves() === before + 1 && active() === "数据库（新）",
+  check(bar()?.textContent?.includes("clipboard-history.json") && bar()?.textContent?.includes("删掉数据库") && saves() === before && active() === "数据库",
     "Going back to the JSON file first asks for confirmation, saying the history is written to clipboard-history.json and the database is deleted; nothing is saved yet");
   await act(async () => { barButton("取消")!.click(); });
-  check(!bar() && saves() === before + 1 && active() === "数据库（新）", "Cancelling keeps the database");
+  check(!bar() && saves() === before && active() === "数据库", "Cancelling keeps the database");
 
   await pick("JSON 文件");
   await act(async () => { barButton("切回 JSON")!.click(); });
   await until(() => active() === "JSON 文件");
-  check(!bar() && saves() === before + 2, "Confirming saves storage: json once");
+  check(!bar() && saves() === before + 1, "Confirming saves storage: json once");
+
+  await pick("数据库");
+  await until(() => active() === "数据库");
+  check(!bar() && saves() === before + 2, "Picking the database again saves storage: sqlite at once, with no confirmation");
 }

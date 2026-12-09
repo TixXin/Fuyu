@@ -205,7 +205,13 @@ test("concurrent tasks id CLI calls reserve distinct IDs and tasks add upgrades 
     r.run("add", ".");
     r.run("commit", "-qm", "init");
 
-    const env = { ...process.env, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH ?? ""}` };
+    const env = {
+      ...process.env,
+      GH_CONFIG_DIR: path.join(base, ".gh-empty"),
+      GH_TOKEN: "",
+      GITHUB_TOKEN: "",
+      PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH ?? ""}`,
+    };
     const runCli = (args) => execFileAsync(process.execPath, [TASKS_SCRIPT, ...args], { cwd: base, env, encoding: "utf8" });
 
     const results = await Promise.all([
