@@ -161,6 +161,7 @@ Filled from a window part with `ctx.slots.add(name, item)`; a slot belongs to on
 | `settings.category/v1` | settings | a category in the settings window's sidebar |
 | `settings.section/v1` | settings | a section card on a settings page; the plugin's own settings go here |
 | `settings.runner/v1` | settings | no UI: code that runs while the settings window is open |
+| `settings.layout/v1` | settings | experimental settings window layout shell hosting built-in and plugin pages (requires `fuyu.experimental`) |
 | `plugin-window.view/v1` | plugin-window | the content of a plugin's own window, opened with `ctx.windows` |
 
 ## Declarations must match the code
