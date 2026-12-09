@@ -67,8 +67,8 @@ export function TodoDatePicker({
   useEffect(() => {
     if (!open) return;
     const outside = (event: Event) => {
-      const target = event.target as Node | null;
-      if (target && (popoverRef.current?.contains(target) || buttonRef.current?.contains(target))) return;
+      const target = event.target;
+      if (target instanceof Node && (popoverRef.current?.contains(target) || buttonRef.current?.contains(target))) return;
       close(false);
     };
     const onKey = (event: KeyboardEvent) => {
@@ -118,8 +118,8 @@ export function TodoDatePicker({
           aria-label={t.notebook.pickDate}
           style={{ left: place?.left ?? -9999, top: place?.top ?? -9999, "--todo-cal-ink": place?.ink, "--todo-cal-fill": place?.fill } as CSSProperties}
           onBlur={(event) => {
-            const next = event.relatedTarget as Node | null;
-            if (next && !popoverRef.current?.contains(next) && !buttonRef.current?.contains(next)) close(false);
+            const next = event.relatedTarget;
+            if (next && !(next instanceof Node && (popoverRef.current?.contains(next) || buttonRef.current?.contains(next)))) close(false);
           }}
         >
           <TodoDateCalendar selected={isLater ? value : today} today={today} labels={names} onPick={pick} />

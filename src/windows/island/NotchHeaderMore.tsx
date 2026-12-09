@@ -101,8 +101,8 @@ export function NotchHeaderMore({
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && (triggerRef.current?.contains(target) || menuRef.current?.contains(target))) return;
+      const target = event.target;
+      if (target instanceof Node && (triggerRef.current?.contains(target) || menuRef.current?.contains(target))) return;
       hide();
     };
     const onKeyDown = (event: globalThis.KeyboardEvent) => {

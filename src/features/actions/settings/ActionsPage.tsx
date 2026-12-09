@@ -31,7 +31,7 @@ export function ActionsPage() {
       setDragging(true);
     },
     onDragLeave: (event: DragEvent) => {
-      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+      if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDragging(false);
     },
     onDrop: (event: DragEvent) => {
       if (!hasFiles(event)) return;

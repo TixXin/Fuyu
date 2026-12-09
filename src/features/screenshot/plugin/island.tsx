@@ -118,8 +118,8 @@ function ScreenshotButton() {
     const observer = typeof ResizeObserver !== "undefined" && panelEl ? new ResizeObserver(syncPlace) : null;
     if (panelEl) observer?.observe(panelEl);
     const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && (buttonRef.current?.contains(target) || menuRef.current?.contains(target))) return;
+      const target = event.target;
+      if (target instanceof Node && (buttonRef.current?.contains(target) || menuRef.current?.contains(target))) return;
       hide();
     };
     const onKeyDown = (event: KeyboardEvent) => {

@@ -104,8 +104,8 @@ export function AudioOutputPicker({
   useEffect(() => {
     if (!open) return;
     const closeOutside = (event: Event) => {
-      const target = event.target as Node | null;
-      if (target && (triggerRef.current?.contains(target) || menuRef.current?.contains(target))) return;
+      const target = event.target;
+      if (target instanceof Node && (triggerRef.current?.contains(target) || menuRef.current?.contains(target))) return;
       hide();
     };
     const closeOnEscape = (event: KeyboardEvent) => {

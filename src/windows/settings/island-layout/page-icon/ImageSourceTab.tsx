@@ -87,7 +87,7 @@ export function ImageSourceTab({ pageName, images, incoming, glyph, onDraft, onU
       event.preventDefault();
       setOver(true);
     }} onDragLeave={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+      if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setOver(false);
     }} onDrop={drop}>
       <button className="page-icon-drop" type="button" data-over={over || undefined} onClick={() => fileRef.current?.click()}>
         <span className="page-icon-drop__mark" aria-hidden="true"><ImageUp size={22} strokeWidth={1.7} /></span>

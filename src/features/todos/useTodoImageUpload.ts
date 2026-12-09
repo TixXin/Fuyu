@@ -168,7 +168,7 @@ export function useTodoImageUpload({ ocr = true, onImported }: { ocr?: boolean; 
     if (!dragOver) setDragOver(true);
   }, [dragOver]);
   const onDragLeave = useCallback((event: DragEvent<HTMLElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false);
+    if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDragOver(false);
   }, []);
   const onDrop = useCallback((event: DragEvent<HTMLElement>) => {
     if (!hasFiles(event)) return;
