@@ -283,6 +283,29 @@ async function runChecks() {
   const rowGapTarget = await pressAt(Math.round(source.left + 20), rowGapY);
   check(rowGapTarget === find(".translation-panel"), `工具条和卡片之间点到的是页面本身（${describe(rowGapTarget)}）`);
   check(collapses === 2, "点工具条和卡片之间的空隙收起岛");
+
+  const assertTranslateButtonInside = (label: string) => {
+    const paneBox = find(".translation-panel__pane--source")!.getBoundingClientRect();
+    const buttonBox = find(".translation-panel__primary")!.getBoundingClientRect();
+    check(
+      buttonBox.width > 0
+        && buttonBox.height > 0
+        && buttonBox.left >= paneBox.left - 0.5
+        && buttonBox.right <= paneBox.right + 0.5
+        && buttonBox.top >= paneBox.top - 0.5
+        && buttonBox.bottom <= paneBox.bottom + 0.5,
+      `${label}下「翻译」按钮完全留在输入框边界内（button=${Math.round(buttonBox.right)}×${Math.round(buttonBox.bottom)}, pane=${Math.round(paneBox.right)}×${Math.round(paneBox.bottom)}）`,
+    );
+  };
+  assertTranslateButtonInside("默认尺寸");
+  const panelEl = find<HTMLElement>(".translation-panel")!;
+  const prevWidth = panelEl.style.width;
+  const prevHeight = panelEl.style.height;
+  panelEl.style.width = "320px";
+  panelEl.style.height = "190px";
+  assertTranslateButtonInside("紧凑窄屏（320×190）");
+  panelEl.style.width = prevWidth;
+  panelEl.style.height = prevHeight;
 }
 
 try {
