@@ -1,3 +1,8 @@
+---
+status: active
+last_reviewed: 2026-12-08
+---
+
 # Rust 目录地图（src-tauri/src/）
 
 `src-tauri/src/` 下每个模块管什么、子文件怎么分、有哪些命令和事件、Mac 上换成哪个文件。这份是用来查的：动一个模块前搜它那一行（`grep -n "<模块名>" docs/architecture/src-tauri-map.md`），不用整份读。写法规则在 [src-tauri/AGENTS.md](../../src-tauri/AGENTS.md)，两处说法不一致时以它为准；工作区里的独立 crate（`src-tauri/crates/`）也写在那里。

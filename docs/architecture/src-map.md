@@ -1,3 +1,8 @@
+---
+status: active
+last_reviewed: 2026-12-08
+---
+
 # 前端目录地图（src/）
 
 `src/` 下每个窗口、功能和通用目录放什么、入口文件在哪。这份是用来查的：动一个目录前搜它那一行（`grep -n "<目录名>/" docs/architecture/src-map.md`），不用整份读。分层和写法规则在 [src/AGENTS.md](../../src/AGENTS.md)，两处说法不一致时以它为准；单个功能目录里该有哪些文件也写在那里。

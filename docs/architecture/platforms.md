@@ -1,3 +1,8 @@
+---
+status: active
+last_reviewed: 2026-12-08
+---
+
 # 各功能的平台支持
 
 每个功能在 Windows 和 macOS 上的支持情况，以本表为准。README 的系统要求、插件文档和设置里的说明都引用这里，不在别处另写一份。

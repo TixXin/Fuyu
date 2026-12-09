@@ -1,3 +1,8 @@
+---
+status: active
+last_reviewed: 2026-12-08
+---
+
 # 剪贴板预览增强：计划
 
 组长：[任务] 剪贴板预览（由「Fuyu-[总控] 功能」开出）。方案挑选页：[clipboard-preview-preview.html](../investigations/previews/clipboard-preview-preview.html)。

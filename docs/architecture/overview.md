@@ -1,3 +1,8 @@
+---
+status: active
+last_reviewed: 2026-12-08
+---
+
 # 架构总览
 
 本文描述 浮屿 / Fuyu 的运行时架构、平台层、前端依赖方向和仓库目录。目录地图见 [src-map.md](src-map.md) 和 [src-tauri-map.md](src-tauri-map.md)，对外契约见 [contracts.md](contracts.md)，结构重构时旧文件到新位置的对照见 [migration-map.md](history/migration-map.md)。编码规则见 [AGENTS.md](../../AGENTS.md)、[src/AGENTS.md](../../src/AGENTS.md) 和 [src-tauri/AGENTS.md](../../src-tauri/AGENTS.md)，迁移步骤见 [refactor-plan.md](history/refactor-plan.md)，插件系统（第 3 版，万物皆插件）的方案见 [v3-everything-plugin.md](plugins/v3-everything-plugin.md)，协议和边界见 [v3-boundary.md](plugins/v3-boundary.md)。
