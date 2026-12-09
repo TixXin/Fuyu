@@ -28,6 +28,10 @@ export function collectDiagnosticSummary() {
   return invoke<DiagnosticSummary>("collect_diagnostic_summary");
 }
 
+export function writeDiagnosticClipboard(text: string) {
+  return invoke<void>("write_diagnostic_clipboard", { text });
+}
+
 export function openExternalUrl(url: string) {
   return openUrl(url);
 }

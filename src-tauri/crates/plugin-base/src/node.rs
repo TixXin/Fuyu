@@ -29,7 +29,7 @@ impl NodeVersion {
     }
 
     pub fn has_permission_audit(self) -> bool {
-        (self.0 == 24 && self.1 >= 20) || self >= NodeVersion(25, 8, 0)
+        self >= NodeVersion(26, 9, 0)
     }
 }
 
@@ -211,10 +211,12 @@ mod tests {
     }
 
     #[test]
-    fn permission_audit_arrived_in_24_20_and_25_8() {
-        let has = |major, minor| NodeVersion(major, minor, 0).has_permission_audit();
-        assert!(!has(22, 22) && !has(24, 19) && !has(25, 7));
-        assert!(has(24, 20) && has(25, 8) && has(26, 0));
+    fn permission_audit_is_only_enabled_once_node_stopped_throwing_in_audit_mode() {
+        let has = |major, minor, patch| NodeVersion(major, minor, patch).has_permission_audit();
+        assert!(!has(22, 22, 0) && !has(24, 19, 0) && !has(24, 20, 0) && !has(24, 23, 0));
+        assert!(!has(25, 7, 0) && !has(25, 8, 0) && !has(25, 9, 0));
+        assert!(!has(26, 0, 0) && !has(26, 8, 2));
+        assert!(has(26, 9, 0) && has(26, 13, 1) && has(27, 0, 0));
     }
 
     #[test]
