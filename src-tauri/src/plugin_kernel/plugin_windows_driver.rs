@@ -92,6 +92,11 @@ impl WindowDriver for TauriWindowDriver {
             let _ = window.set_ignore_cursor_events(spec.click_through);
         }
         attach_events(&window, spec.plugin_id.clone(), spec.window_id.clone(), spec.label.clone());
+        if spec.visible {
+            crate::webview_memory::showing(&window);
+        } else {
+            crate::webview_memory::hidden_auxiliary(&window);
+        }
         Ok(())
     }
 
@@ -132,18 +137,26 @@ impl WindowDriver for TauriWindowDriver {
     }
 
     fn show(&self, label: &str) -> Result<(), String> {
-        self.get(label)?.show().map_err(|error| error.to_string())
+        let window = self.get(label)?;
+        crate::webview_memory::showing(&window);
+        window.show().map_err(|error| error.to_string())
     }
 
     fn hide(&self, label: &str) -> Result<(), String> {
-        self.get(label)?.hide().map_err(|error| error.to_string())
+        let window = self.get(label)?;
+        window.hide().map_err(|error| error.to_string())?;
+        crate::webview_memory::hidden_auxiliary(&window);
+        Ok(())
     }
 
     fn focus(&self, label: &str) -> Result<(), String> {
-        self.get(label)?.set_focus().map_err(|error| error.to_string())
+        let window = self.get(label)?;
+        crate::webview_memory::showing(&window);
+        window.set_focus().map_err(|error| error.to_string())
     }
 
     fn close(&self, label: &str) {
+        crate::webview_memory::forget(label);
         if let Some(window) = self.app.get_webview_window(label) {
             let _ = apply_desktop_layer(&window, false, false);
             let _ = window.destroy();
@@ -198,9 +211,12 @@ fn attach_events(window: &WebviewWindow, plugin_id: String, window_id: String, l
                     "height": height,
                 }))
             }
-            WindowEvent::Destroyed => manager()
-                .on_destroyed(&plugin_id, &window_id, &label)
-                .then(|| closed_payload(&plugin_id, &window_id, &label)),
+            WindowEvent::Destroyed => {
+                crate::webview_memory::forget(&label);
+                manager()
+                    .on_destroyed(&plugin_id, &window_id, &label)
+                    .then(|| closed_payload(&plugin_id, &window_id, &label))
+            }
             _ => None,
         };
         if let Some(payload) = payload {

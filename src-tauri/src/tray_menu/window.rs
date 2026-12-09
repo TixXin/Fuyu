@@ -332,7 +332,7 @@ fn hide_window(window: &WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 fn hide_window(window: &WebviewWindow) {
     let _ = window.hide();
-    crate::webview_memory::hidden(window);
+    crate::webview_memory::hidden_auxiliary(window);
 }
 
 pub(crate) fn hide(app: &AppHandle) {
