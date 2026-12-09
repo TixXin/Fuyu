@@ -1,6 +1,6 @@
 # 让 AI 服务不跟着翻译的开关停：拆出常驻的服务提供者（方案）
 
-> 日期：2026-12-07。任务 [C213](/docs/tasks/0-archive/C/C213.md)，issue [#1593](https://github.com/TixXin/fuyu/issues/1593)，前序方案 [ai-services-settings-plan.md](/docs/architecture/ai-services-settings-plan.md)（C211 第 3 步）。
+> 日期：2026-12-07。任务 [C213](/docs/tasks/0-archive/C/C213.md)，issue [#1593](https://github.com/TixXin/fuyu/issues/1593)，前序方案 [ai-services-settings-plan.md](/docs/architecture/history/ai-services-settings-plan.md)（C211 第 3 步）。
 > 状态：**已落地（2026-12-07）**：用户把决定交给总管会话，「要用户（或总管）定的问题」5 条全部按推荐定——1 选 A（`kind: "builtin"`，默认常开、概览和插件页不放开关，不改 `packages/plugin-base`，保留第三方 `replaces` 单服务让位/接回）；2 id 与目录用 `ai-services`（`src/features/ai-services/`）；3 Rust `src-tauri/src/translation/` 这次不拆目录；4 实现在 C219（#1608）和 E95（#1566）之后分两步落地：步骤 1–2 由 [C221](/docs/tasks/0-archive/C/C221.md)（#1625，PR #1645）完成，步骤 3–4 由 [C232](/docs/tasks/0-archive/C/C232.md)（#1670）完成；5 `useQuickTranslation.ts` 已在 C221 切到 `translator/v1`。下面的正文是定之前写的，行号是 2026-12-07 本地 `main` 上的。
 > 依据：读 2026-12-07 本地 `main` 代码（含 C212 `16d982c03` 与 C218 `6476d23f6` 改动），核对 `src/features/builtins.json`、`src/features/translation/`、`src-tauri/src/translation/`、`src-tauri/src/plugin_kernel/builtins.rs`、`packages/plugin-base/src/host/`、`packages/plugin-base/src/client/window-services.mjs`、`src/features/plugin-kernel/`、`src/windows/settings/`、`plugins/v3/official/ecdict/`、`tests/unit/translation-host.test.mjs`、`tests/unit/builtins-off.test.mjs`、`tests/regression/builtins-off.tsx` 与 `docs/architecture/plugins/`。没读到、没在真机确认的地方集中在最后一节。
 

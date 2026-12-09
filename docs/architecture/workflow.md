@@ -24,6 +24,7 @@
 | 门禁钩子怎么拦、怎么加一行、怎么关 | [workflow/gate.md](workflow/gate.md) | 「门禁钩子」 |
 | 开发版和正式版同时开、Mac 开发版签名、谁让谁 | [workflow/dev-and-release.md](workflow/dev-and-release.md) | 「开发版和正式版同时开」 |
 | 开发版启动、land、同步、CI 出问题 | [workflow/troubleshooting.md](workflow/troubleshooting.md) | 「排障」 |
-| 为什么不用 lane、旧机器怎么迁（历史，平时不用读） | [workflow/lanes.md](workflow/lanes.md) | 「为什么不再用 lane」「从 lane 迁过来」 |
+| 常驻调度守护进程（`scripts/orchestrator/`）怎么抢租约、回收崩溃 | [workflow/orchestrator.md](workflow/orchestrator.md) | 全文 |
+| 为什么不用 lane、旧机器怎么迁（历史，平时不用读） | [history/lanes.md](history/lanes.md) | 「为什么不再用 lane」「从 lane 迁过来」 |
 
 别处写的「workflow.md 某节」，节名都没变，按上表找文件。新内容加进对应的那一份；哪份都不合适时在 `workflow/` 下新建一份，并在这张表里加一行。

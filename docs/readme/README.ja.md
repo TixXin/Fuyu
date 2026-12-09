@@ -111,7 +111,7 @@ Fuyu（浮屿）は、軽量でフチのない、常に最前面に表示され�
 
 <details>
 <summary><b>06 · AI エージェント</b></summary>
-<p>Claude Code、Codex、Cursor、WorkBuddy、Antigravity、TRAE、Qwen Code、Kimi Code、Copilot CLI など 19 種類の AI エージェントに対応。島でセッション状態と使用量を確認し、確認リクエストをその場で承認、ワンクリックで該当ウィンドウへ移動、SSH リモート監視や離席時の Telegram・Discord・Feishu・Bark 通知にも対応します。</p>
+<p>Claude Code、Codex、Cursor、WorkBuddy、Antigravity、TRAE、Qwen Code、Kimi Code、Copilot CLI など 21 種類の AI エージェントに対応。島でセッション状態と使用量を確認し、確認リクエストをその場で承認、ワンクリックで該当ウィンドウへ移動、SSH リモート監視や離席時の Telegram・Discord・Feishu・Bark 通知にも対応します。</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="島に表示された Claude Code の承認リクエスト：実行しようとしているコマンドと、拒否・許可の 2 つのボタン" width="800" height="450"></a></p>
 </details>
 
