@@ -30,6 +30,12 @@ const OBFUSCATION_LABELS = {
   "base64-block": "大块 base64",
   "high-entropy": "高熵长字符串",
 };
+const LAYOUT_REDLINE_LABELS = {
+  "layout-secret-probe": "设置布局插件试图访问敏感输入框或宿主护栏节点",
+  "layout-capture-snoop": "设置布局插件在捕获阶段全局监听键盘/输入/粘贴事件",
+  "layout-dom-observer": "设置布局插件使用 MutationObserver 监控设置窗口 DOM",
+  "layout-hide-guard": "设置布局插件试图用样式隐藏宿主布局切换或护栏提示",
+};
 
 function where(locations, limit = 5) {
   return locations.slice(0, limit).map(({ file, line }) => ({ file, line }));
@@ -143,6 +149,19 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
 
   const facts = next.facts;
   if (facts.experimental.length) add("red", "manifest", "用了实验接口（fuyu.experimental 不为空），市场不收", { file: "package.json", detail: facts.experimental.join(", ") });
+  const usesSettingsLayout = facts.slots.includes("settings.layout/v1") || next.referencesSettingsLayout;
+  if (usesSettingsLayout) {
+    add("yellow", "manifest", "声明了设置窗口布局插槽（settings.layout/v1），将包裹全部设置页容器，需重点人工复核", { file: "package.json", detail: "settings.layout/v1" });
+    for (const item of next.layoutRedlines) {
+      add("red", "sensitive", LAYOUT_REDLINE_LABELS[item.kind] ?? item.kind, {
+        file: item.file,
+        line: item.line,
+        snippet: item.snippet,
+        detail: item.detail,
+        kind: item.kind,
+      });
+    }
+  }
   for (const field of ["provides", "replaces"]) {
     const diff = setDiff(base.facts[field], facts[field]);
     for (const item of diff.added) add("yellow", "manifest", `fuyu.${field} 新增`, { file: "package.json", detail: item });

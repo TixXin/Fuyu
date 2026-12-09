@@ -56,7 +56,7 @@ export class Clients extends Service {
   }
 
   recheck() {
-    const key = JSON.stringify([this.declared().map(({ id, path, version }) => [id, path, version]), this.unreachable()]);
+    const key = JSON.stringify([this.declared().map(({ id, path, version, experimental }) => [id, path, version, experimental ?? []]), this.unreachable()]);
     if (key === this.declaredKey) return;
     this.declaredKey = key;
     this.changed();
@@ -65,11 +65,11 @@ export class Clients extends Service {
   declaredFiles() {
     return this.sources()
       .filter((source) => source.active)
-      .flatMap(({ id, clients }) => clients.map(({ window, file }) => ({ plugin: id, window, file, path: this.locate(file) })));
+      .flatMap(({ id, clients, experimental = [] }) => clients.map(({ window, file }) => ({ plugin: id, window, file, path: this.locate(file), experimental: [...experimental] })));
   }
 
   declared() {
-    return this.declaredFiles().flatMap(({ plugin, window, file, path }) => {
+    return this.declaredFiles().flatMap(({ plugin, window, file, path, experimental }) => {
       if (!path) return [];
       let stat;
       try {
@@ -77,7 +77,7 @@ export class Clients extends Service {
       } catch {
         return [];
       }
-      return [{ id: `${plugin}#${window}`, plugin, window, path, version: `${stat.size}-${Math.round(stat.mtimeMs)}` }];
+      return [{ id: `${plugin}#${window}`, plugin, window, path, version: `${stat.size}-${Math.round(stat.mtimeMs)}`, ...(experimental.length ? { experimental } : {}) }];
     });
   }
 
@@ -138,9 +138,10 @@ export class Clients extends Service {
     if (!path) throw new Error(`the window code at ${file} must be inside the plugin folder ${this.root}`);
     const stat = statSync(file);
     const plugin = pluginId(this.ctx);
+    const experimental = [...(this.sources().find((source) => source.id === plugin)?.experimental ?? [])];
     const id = `${plugin}#${++this.next}`;
     return this.ctx.effect(() => {
-      this.entries.set(id, { id, plugin, window, path, version: `${stat.size}-${Math.round(stat.mtimeMs)}` });
+      this.entries.set(id, { id, plugin, window, path, version: `${stat.size}-${Math.round(stat.mtimeMs)}`, ...(experimental.length ? { experimental } : {}) });
       this.changed();
       return () => {
         this.entries.delete(id);

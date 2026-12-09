@@ -29,8 +29,8 @@ export function showSettingsWindow() {
   return invoke("show_settings_window");
 }
 
-export function setSettingsWindowLayout(layout: SettingsLayout, animate: boolean) {
-  return invoke<void>("set_settings_window_layout", { layout, animate });
+export function setSettingsWindowLayout(layout: SettingsLayout, animate: boolean, defaultSize?: { width: number; height: number }) {
+  return invoke<void>("set_settings_window_layout", defaultSize ? { layout, animate, defaultSize } : { layout, animate });
 }
 
 const SETTINGS_WINDOW_REOPENED_EVENT = "settings-window-reopened";

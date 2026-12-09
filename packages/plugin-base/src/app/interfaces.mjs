@@ -53,6 +53,7 @@ export const APP_INTERFACES = Object.freeze({
   "settings.category/v1": entry("slot", BASE),
   "settings.section/v1": entry("slot", BASE),
   "settings.runner/v1": entry("slot", BASE),
+  "settings.layout/v1": entry("slot", "0.3.17-beta.3", { experimental: true }),
   "plugin-window.view/v1": entry("slot", "0.3.16-beta.2", { experimentalAs: "windows/v1" }),
   activities: entry("ctx", "0.3.15-beta.3"),
   clients: entry("ctx", BASE),

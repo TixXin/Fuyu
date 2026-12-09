@@ -3,12 +3,24 @@ import { readString, writeString } from "../../../lib/storage.ts";
 export const SETTINGS_LAYOUT_STORAGE_KEY = "fuyu-settings-layout";
 
 export const SETTINGS_LAYOUTS = ["classic", "island"] as const;
-export type SettingsLayout = (typeof SETTINGS_LAYOUTS)[number];
+export type BuiltinSettingsLayout = (typeof SETTINGS_LAYOUTS)[number];
+export type SettingsLayout = string;
 
-export const DEFAULT_SETTINGS_LAYOUT: SettingsLayout = "classic";
+export const DEFAULT_SETTINGS_LAYOUT: BuiltinSettingsLayout = "classic";
+
+const EXTERNAL_LAYOUT_ID_PATTERN = /^[a-z0-9@][a-z0-9._/@-]*:[a-z0-9][a-z0-9._-]*$/;
+
+export function isBuiltinSettingsLayout(value: string): value is BuiltinSettingsLayout {
+  return value === "classic" || value === "island";
+}
+
+export function isValidSettingsLayoutId(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 64 || value.includes("..")) return false;
+  return isBuiltinSettingsLayout(value) || EXTERNAL_LAYOUT_ID_PATTERN.test(value);
+}
 
 export function normalizeSettingsLayout(value: unknown): SettingsLayout {
-  return SETTINGS_LAYOUTS.find((layout) => layout === value) ?? DEFAULT_SETTINGS_LAYOUT;
+  return isValidSettingsLayoutId(value) ? value : DEFAULT_SETTINGS_LAYOUT;
 }
 
 export function loadSettingsLayout(): SettingsLayout {
@@ -16,5 +28,5 @@ export function loadSettingsLayout(): SettingsLayout {
 }
 
 export function saveSettingsLayout(layout: SettingsLayout): void {
-  writeString(SETTINGS_LAYOUT_STORAGE_KEY, layout);
+  writeString(SETTINGS_LAYOUT_STORAGE_KEY, normalizeSettingsLayout(layout));
 }

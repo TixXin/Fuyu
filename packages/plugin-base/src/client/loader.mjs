@@ -45,17 +45,42 @@ export function createLoader(options) {
   };
 
   async function mountContext(entry) {
+    const experimental = Array.isArray(entry.experimental) ? entry.experimental : [];
     if (!connectPlugin) {
-      await ready;
-      return { host: root, inject: baseInject, close: null };
+      if (experimental.length === 0) {
+        await ready;
+        return { host: root, inject: baseInject, close: null };
+      }
+      const isolated = new Context();
+      const tasks = [isolated.plugin(Slots, { registry, experimental }), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
+      await Promise.all(tasks);
+      return {
+        host: isolated,
+        inject: baseInject,
+        close: async () => {
+          await isolated.fiber.dispose();
+        },
+      };
     }
     const scoped = connectPlugin(entry);
     if (!scoped) {
-      await ready;
-      return { host: root, inject: baseInject, close: null };
+      if (experimental.length === 0) {
+        await ready;
+        return { host: root, inject: baseInject, close: null };
+      }
+      const isolated = new Context();
+      const tasks = [isolated.plugin(Slots, { registry, experimental }), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
+      await Promise.all(tasks);
+      return {
+        host: isolated,
+        inject: baseInject,
+        close: async () => {
+          await isolated.fiber.dispose();
+        },
+      };
     }
     const isolated = new Context();
-    const tasks = [isolated.plugin(Slots, registry), ...installApp(isolated), isolated.plugin(PluginLocale, locale)];
+    const tasks = [isolated.plugin(Slots, { registry, experimental }), ...installApp(isolated), isolated.plugin(PluginLocale, locale)];
     const inject = ["slots", ...appNames, "locale"];
     const pluginBridge = scoped.bridge ?? bridge;
     if (pluginBridge) {
@@ -121,7 +146,8 @@ export function createLoader(options) {
       const tasks = [];
       for (const [id, current] of loaded) {
         const next = wanted.get(id);
-        if (!next || next.version !== current.entry.version || next.path !== current.entry.path || next.token !== current.entry.token) tasks.push(unload(id));
+        const sameExp = JSON.stringify(next?.experimental ?? []) === JSON.stringify(current.entry.experimental ?? []);
+        if (!next || next.version !== current.entry.version || next.path !== current.entry.path || next.token !== current.entry.token || !sameExp) tasks.push(unload(id));
       }
       await Promise.all(tasks);
       await Promise.all(

@@ -4,7 +4,9 @@ export interface SlotRule {
   perPlugin?: number;
   groupBy?: string;
   meta?: readonly string[];
+  experimental?: boolean;
   builtinOnly?: boolean;
+  protectedIds?: readonly string[];
 }
 
 export interface SlotItemInput {
@@ -24,6 +26,7 @@ export interface SlotItem extends SlotItemInput {
 
 export interface SlotAddOptions {
   external?: boolean;
+  experimental?: readonly string[];
 }
 
 export interface SlotRegistry {

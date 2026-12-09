@@ -9,6 +9,13 @@ export type SettingsIslandFirstText = {
     names: Record<Layout, string>;
     ideas: Record<Layout, string>;
     defaultMark: string;
+    pluginMark: string;
+    crashedTitle: (plugin: string) => string;
+    crashedHint: string;
+    disablePlugin: string;
+    openMonitor: string;
+    dismiss: string;
+    escapedNotice: string;
   };
   tabs: Record<Tab, string>;
   pagesOf: (tab: string) => string;
@@ -43,6 +50,13 @@ export const zhCN: SettingsIslandFirstText = {
       classic: "左侧栏列出全部设置页，和以前一样",
     },
     defaultMark: "默认",
+    pluginMark: "插件",
+    crashedTitle: (plugin) => `布局插件「${plugin}」运行出错，已临时切回经典侧栏`,
+    crashedHint: "你的设置数据没有受影响，可以在插件监控中查看错误或停用该插件。",
+    disablePlugin: "停用此插件",
+    openMonitor: "打开插件监控",
+    dismiss: "知道了",
+    escapedNotice: "已通过快捷键切回经典侧栏布局。",
   },
   tabs: { island: "岛", features: "功能", agents: "AI Agent", notify: "通知", general: "通用", plugins: "插件", about: "关于" },
   pagesOf: (tab) => `${tab}的设置页`,
@@ -85,6 +99,13 @@ export const en: SettingsIslandFirstText = {
       classic: "Every settings page in a sidebar, as before",
     },
     defaultMark: "Default",
+    pluginMark: "Plugin",
+    crashedTitle: (plugin) => `Layout plugin "${plugin}" crashed; switched back to Classic sidebar`,
+    crashedHint: "Your settings are unaffected. You can disable this plugin or inspect the error in Plugin Monitor.",
+    disablePlugin: "Disable plugin",
+    openMonitor: "Open Plugin Monitor",
+    dismiss: "Dismiss",
+    escapedNotice: "Switched back to Classic sidebar via escape shortcut.",
   },
   tabs: { island: "Island", features: "Features", agents: "AI Agent", notify: "Alerts", general: "General", plugins: "Plugins", about: "About" },
   pagesOf: (tab) => `${tab} pages`,

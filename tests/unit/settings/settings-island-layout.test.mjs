@@ -7,7 +7,8 @@ import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settings.ts";
 import { FEATURE_CARDS, ISLAND_HOME, ISLAND_REGIONS, TOP_TABS, alertsOf, cardOf, pagesOf, regionOf, tabOf } from "../../../src/windows/settings/island-first/groups.ts";
 import { QUICK_ITEMS, quickItemsOn } from "../../../src/windows/settings/island-first/quickSettings.ts";
 import { searchSettingsRows, wordVariants } from "../../../src/windows/settings/island-first/search.ts";
-import { DEFAULT_SETTINGS_LAYOUT, SETTINGS_LAYOUTS, normalizeSettingsLayout } from "../../../src/windows/settings/island-first/storage.ts";
+import { DEFAULT_SETTINGS_LAYOUT, SETTINGS_LAYOUTS, isValidSettingsLayoutId, normalizeSettingsLayout } from "../../../src/windows/settings/island-first/storage.ts";
+import { isEscapeLayoutShortcut, layoutDefaultSize, layoutIdOf, resolveActiveLayout, shouldWaitForExternalLayout } from "../../../src/windows/settings/layoutModel.ts";
 import { WIDE_SETTINGS_PAGES, pageWidthOf } from "../../../src/windows/settings/pageWidth.ts";
 
 const searchIndex = JSON.parse(readFileSync(new URL("../../../src/windows/settings/searchIndex.json", import.meta.url), "utf8"));
@@ -32,11 +33,41 @@ test("map regions and feature cards point at their own pages", () => {
   }
 });
 
-test("the classic sidebar layout is the default and anything unknown falls back to it", () => {
+test("the classic sidebar layout is the default, external namespaced ids are accepted, and invalid values fall back", () => {
   assert.equal(DEFAULT_SETTINGS_LAYOUT, "classic");
   assert.deepEqual([...SETTINGS_LAYOUTS], ["classic", "island"]);
   assert.equal(normalizeSettingsLayout("island"), "island");
-  for (const value of [null, "", "a", 3]) assert.equal(normalizeSettingsLayout(value), "classic");
+  assert.equal(normalizeSettingsLayout("@ann/command:grid"), "@ann/command:grid");
+  assert.equal(isValidSettingsLayoutId("@ann/command:grid_1.0"), true);
+  for (const value of [null, "", "a", "../bad", "a:b:c", "HasUpper:x", 3]) {
+    assert.equal(normalizeSettingsLayout(value), "classic");
+  }
+});
+
+test("settings layout resolver handles external ids, cold-start wait, crash/safe-mode fallback, and escape shortcut", () => {
+  const classic = { id: "classic", owner: "builtin", external: false };
+  const island = { id: "island", owner: "builtin", external: false };
+  const plugin = { id: "deck", owner: "@ann/deck", external: true, defaultSize: { width: 1060.4, height: 740.2 } };
+  assert.equal(layoutIdOf(classic), "classic");
+  assert.equal(layoutIdOf(plugin), "@ann/deck:deck");
+  assert.deepEqual(layoutDefaultSize(plugin), { width: 1060, height: 740 });
+  assert.equal(layoutDefaultSize({ defaultSize: { width: -1, height: 700 } }), undefined);
+
+  assert.equal(shouldWaitForExternalLayout("classic", [classic, island]), false);
+  assert.equal(shouldWaitForExternalLayout("@ann/deck:deck", [classic, island]), true);
+  assert.equal(shouldWaitForExternalLayout("@ann/deck:deck", [classic, island], { timedOut: true }), false);
+  assert.equal(shouldWaitForExternalLayout("@ann/deck:deck", [classic, island], { safeMode: true }), false);
+  assert.equal(shouldWaitForExternalLayout("@ann/deck:deck", [classic, island, plugin]), false);
+
+  assert.equal(resolveActiveLayout("@ann/deck:deck", [classic, island, plugin]).activeId, "@ann/deck:deck");
+  assert.equal(resolveActiveLayout("@ann/deck:deck", [classic, island, plugin], { safeMode: true }).fallbackReason, "safe-mode");
+  assert.equal(resolveActiveLayout("@ann/deck:deck", [classic, island, plugin], { failedIds: new Set(["@ann/deck:deck"]) }).fallbackReason, "crashed");
+  assert.equal(resolveActiveLayout("@ann/deck:deck", [classic, island]).fallbackReason, "missing");
+
+  assert.equal(isEscapeLayoutShortcut({ key: "L", metaKey: true, ctrlKey: false, shiftKey: true, altKey: false }), true);
+  assert.equal(isEscapeLayoutShortcut({ key: "l", metaKey: false, ctrlKey: true, shiftKey: true, altKey: false }), true);
+  assert.equal(isEscapeLayoutShortcut({ key: "l", metaKey: true, ctrlKey: false, shiftKey: false, altKey: false }), false);
+  assert.equal(isEscapeLayoutShortcut({ key: "l", metaKey: true, ctrlKey: false, shiftKey: true, altKey: true }), false);
 });
 
 test("every quick setting on a card is a real row on the page it names, in both languages", () => {

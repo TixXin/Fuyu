@@ -123,6 +123,7 @@
 | `settings.category/v1` | `settings` | `list` | 2 | `group`, `icon`, `tabs`, `available`, `feature`, `aliases` | 设置窗口左侧导航栏的一级分类 |
 | `settings.section/v1` | `settings` | `list` | 4 | `category`（按 `category` 分组） | 设置窗口某个分类页内的配置分组卡片 |
 | `settings.runner/v1` | `settings` | `list` | 1 | 无 | 设置窗口无界面挂钩 |
+| `settings.layout/v1` | `settings` | `list` | 2 | `title`, `description`, `defaultSize`, `initialCategory` | 设置窗口整体布局外壳（实验接口，须在 `fuyu.experimental` 声明 `"settings.layout/v1"`，禁止替换内置 `"classic"`）：组件收到 `SettingsLayoutProps`（`children`、`categories`、`activeCategory`、`onSelectCategory`、`onFocusRow`、`search`、`layoutSwitch`、`titleAction`、`windowControls`、`devBar`、`featureSwitches`、`whatsNew`、`env`）；宿主内置独立崩溃降级、`Cmd/Ctrl+Shift+L` 逃生快捷键、漏渲染 `layoutSwitch` 兜底浮钮与安全模式锁定；审核红线禁止探测密码/密钥框、捕获级窃听键盘输入、使用 `MutationObserver` 或隐藏宿主护栏 |
 | `plugin-window.view/v1` | `plugin-window` | `list` | 8 | `windowId`, `title` | 独立插件窗口（宿主代码用 `ctx.windows` 打开）的内容视图插槽。2026-12-04 转正，不用再在 `fuyu.experimental` 里写 `"windows/v1"`，写了的 `fuyu-plugin check` 提示 `not-experimental`，市场照收 |
 
 ### 插件的岛页面（`island.page/v1`）
@@ -607,6 +608,6 @@ export default function apply(ctx) {
 | 0.3.16-beta.2 | `system-context/v1`（0.3.16-beta.1 起是实验接口） | `plugin-window.view/v1`（0.3.11 起是实验接口） | `windows`（同左）、`ui/v1`（`fuyu-plugin/ui`，0.3.16-beta.1 起是实验接口） |
 | 0.3.17-beta.1 | `approvals/v1`、`fuyu.weather/v1`、`system-control/v1` | `desktop.widget/v1` | |
 | 0.3.17-beta.2 | `agents.control/v1`、`agents.transcript/v1` | | `agents.controls` |
-| 0.3.17-beta.3 | `fuyu.countdown/v1`、`fuyu.pomodoro/v1`、`fuyu.stock/v1`、`fuyu.world-clock/v1` | | |
+| 0.3.17-beta.3 | `fuyu.countdown/v1`、`fuyu.pomodoro/v1`、`fuyu.stock/v1`、`fuyu.world-clock/v1` | `settings.layout/v1`（实验接口） | |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

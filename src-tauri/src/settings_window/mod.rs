@@ -10,10 +10,9 @@ mod tests;
 
 use bounds::{LayoutSizes, SavedBounds};
 use open_trace::WindowTrace;
-pub use sizing::SettingsLayout;
-use sizing::Size;
+pub use sizing::{SettingsLayout, Size};
 use std::{
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, OnceLock, PoisonError},
     thread,
     time::{Duration, Instant},
 };
@@ -61,8 +60,8 @@ impl Tracker {
             width: rect.width,
             height: rect.height,
             maximized: self.maximized,
-            layout: Some(self.layout),
-            sizes: self.sizes,
+            layout: Some(self.layout.clone()),
+            sizes: self.sizes.clone(),
         })
     }
 
@@ -81,19 +80,7 @@ impl Tracker {
 }
 
 static PENDING_TRACE: Mutex<Option<WindowTrace>> = Mutex::new(None);
-static TRACKER: Mutex<Tracker> = Mutex::new(Tracker {
-    layout: SettingsLayout::Classic,
-    normal: None,
-    maximized: false,
-    sizes: LayoutSizes {
-        island: None,
-        classic: None,
-    },
-    pending_maximize: false,
-    last_applied_size: None,
-    suppress_events_until: None,
-    save_generation: 0,
-});
+static TRACKER: OnceLock<Mutex<Tracker>> = OnceLock::new();
 
 pub fn open(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
@@ -124,17 +111,22 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     };
     let monitors = app.available_monitors().unwrap_or_default();
     let saved = bounds::load(app);
-    let layout = saved.and_then(|saved| saved.layout).unwrap_or_default();
-    let saved_screen = saved.and_then(|saved| bounds::screen_of(saved, &monitors));
+    let layout = saved
+        .as_ref()
+        .and_then(|saved| saved.layout.clone())
+        .unwrap_or_default();
+    let saved_screen = saved
+        .as_ref()
+        .and_then(|saved| bounds::screen_of(saved, &monitors));
     let screen = saved_screen.cloned().or_else(|| island_screen(app));
     let screen_size = screen.as_ref().map(logical_work_area);
 
-    let saved_layout_size = saved.and_then(|saved| saved.size_for(layout));
-    let size = resolve_size(saved_layout_size, layout, min, screen_size);
+    let saved_layout_size = saved.as_ref().and_then(|saved| saved.size_for(&layout));
+    let size = resolve_size(saved_layout_size, &layout, None, min, screen_size);
     config.width = size.width;
     config.height = size.height;
 
-    let initial_position = match (saved, saved_screen, screen.as_ref()) {
+    let initial_position = match (saved.as_ref(), saved_screen, screen.as_ref()) {
         (Some(saved), Some(target_screen), _) => {
             let scale = target_screen.scale_factor();
             let phys_w = (size.width * scale).round().max(1.0) as i32;
@@ -161,8 +153,11 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     {
         let mut tracker = lock_tracker();
         tracker.layout = layout;
-        tracker.sizes = saved.map(|saved| saved.sizes).unwrap_or_default();
-        tracker.maximized = saved.is_some_and(|saved| saved.maximized);
+        tracker.sizes = saved
+            .as_ref()
+            .map(|saved| saved.sizes.clone())
+            .unwrap_or_default();
+        tracker.maximized = saved.as_ref().is_some_and(|saved| saved.maximized);
         tracker.pending_maximize = tracker.maximized;
         tracker.last_applied_size = Some(size);
         tracker.normal = initial_position.map(|(x, y, _, _)| NormalRect {
@@ -213,7 +208,8 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
 
 fn resolve_size(
     saved_layout_size: Option<Size>,
-    layout: SettingsLayout,
+    layout: &SettingsLayout,
+    default_size: Option<Size>,
     min: Size,
     screen_size: Option<Size>,
 ) -> Size {
@@ -223,9 +219,11 @@ fn resolve_size(
             width: saved_size.width.max(min.width),
             height: saved_size.height.max(min.height),
         },
-        (None, Some(screen_size)) => sizing::fit(sizing::wanted_for(layout), min, screen_size),
+        (None, Some(screen_size)) => {
+            sizing::fit(sizing::wanted_for(layout, default_size), min, screen_size)
+        }
         (None, None) => {
-            let wanted = sizing::wanted_for(layout);
+            let wanted = sizing::wanted_for(layout, default_size);
             Size {
                 width: wanted.width.max(min.width),
                 height: wanted.height.max(min.height),
@@ -239,7 +237,10 @@ fn lock_pending() -> std::sync::MutexGuard<'static, Option<WindowTrace>> {
 }
 
 fn lock_tracker() -> std::sync::MutexGuard<'static, Tracker> {
-    TRACKER.lock().unwrap_or_else(PoisonError::into_inner)
+    TRACKER
+        .get_or_init(|| Mutex::new(Tracker::default()))
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
 }
 
 fn record_geometry(window: &WebviewWindow, resized: bool) {
@@ -272,8 +273,8 @@ fn record_geometry(window: &WebviewWindow, resized: bool) {
                     .is_none_or(|applied| !applied.approx_eq(sampled_size));
             tracker.normal = Some(rect);
             if size_changed {
-                let layout = tracker.layout;
-                tracker.sizes.set(layout, sampled_size);
+                let layout = tracker.layout.clone();
+                tracker.sizes.set(&layout, sampled_size);
                 tracker.last_applied_size = Some(sampled_size);
             }
         }
@@ -321,7 +322,7 @@ fn schedule_debounced_save(app: AppHandle, generation: u64) {
             tracker.snapshot()
         };
         if let Some(saved) = snapshot {
-            bounds::write(&app, saved);
+            bounds::write(&app, &saved);
         }
     });
 }
@@ -349,8 +350,8 @@ fn flush_window_bounds(window: &WebviewWindow) {
                 .last_applied_size
                 .is_none_or(|applied| !applied.approx_eq(sampled_size))
             {
-                let layout = tracker.layout;
-                tracker.sizes.set(layout, sampled_size);
+                let layout = tracker.layout.clone();
+                tracker.sizes.set(&layout, sampled_size);
                 tracker.last_applied_size = Some(sampled_size);
             }
             tracker.normal = Some(rect);
@@ -359,7 +360,7 @@ fn flush_window_bounds(window: &WebviewWindow) {
         tracker.snapshot()
     };
     if let Some(saved) = snapshot {
-        bounds::write(window.app_handle(), saved);
+        bounds::write(window.app_handle(), &saved);
     }
 }
 
@@ -452,7 +453,9 @@ pub async fn set_settings_window_layout(
     app: AppHandle,
     layout: SettingsLayout,
     animate: bool,
+    default_size: Option<Size>,
 ) -> Result<(), String> {
+    let default_size = default_size.filter(|size| size.is_valid());
     let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
         let mut tracker = lock_tracker();
         tracker.layout = layout;
@@ -473,11 +476,19 @@ pub async fn set_settings_window_layout(
     };
     let (saved_target, snapshot) = {
         let mut tracker = lock_tracker();
-        let prev = tracker.layout;
-        if prev == layout {
-            return Ok(());
-        }
-        if let Some(rect) = current_sample {
+        let prev = tracker.layout.clone();
+        let same_layout = prev == layout;
+        if same_layout {
+            let needs_default_resize = tracker.sizes.get(&layout).is_none()
+                && default_size.is_some_and(|wanted| {
+                    tracker
+                        .last_applied_size
+                        .is_none_or(|applied| !applied.approx_eq(wanted))
+                });
+            if !needs_default_resize {
+                return Ok(());
+            }
+        } else if let Some(rect) = current_sample {
             let sampled_size = Size {
                 width: rect.width,
                 height: rect.height,
@@ -486,14 +497,14 @@ pub async fn set_settings_window_layout(
                 .last_applied_size
                 .is_none_or(|applied| !applied.approx_eq(sampled_size))
             {
-                tracker.sizes.set(prev, sampled_size);
+                tracker.sizes.set(&prev, sampled_size);
             }
             tracker.normal = Some(rect);
         }
-        tracker.layout = layout;
-        let saved_target = tracker.sizes.get(layout);
+        tracker.layout = layout.clone();
+        let saved_target = tracker.sizes.get(&layout);
         if !is_locked_state {
-            let next_size = saved_target.unwrap_or_else(|| sizing::wanted_for(layout));
+            let next_size = saved_target.unwrap_or_else(|| sizing::wanted_for(&layout, default_size));
             tracker.last_applied_size = Some(next_size);
             tracker.suppress_for(duration + ANIMATION_SUPPRESS_TAIL);
         }
@@ -501,7 +512,7 @@ pub async fn set_settings_window_layout(
         (saved_target, tracker.snapshot())
     };
     if let Some(saved) = snapshot {
-        bounds::write(&app, saved);
+        bounds::write(&app, &saved);
     }
     if is_locked_state {
         return Ok(());
@@ -520,7 +531,10 @@ pub async fn set_settings_window_layout(
         .unwrap_or(sizing::DEFAULT_MIN_HEIGHT);
     let (wanted, screen_margin) = match saved_target {
         Some(saved_size) => (saved_size, 0.0),
-        None => (sizing::wanted_for(layout), sizing::SCREEN_MARGIN),
+        None => (
+            sizing::wanted_for(&layout, default_size),
+            sizing::SCREEN_MARGIN,
+        ),
     };
     let monitor = window
         .current_monitor()
@@ -530,7 +544,8 @@ pub async fn set_settings_window_layout(
     if let Some(monitor) = monitor {
         let fitted = resolve_size(
             saved_target,
-            layout,
+            &layout,
+            default_size,
             Size {
                 width: min_width,
                 height: min_height,
@@ -544,7 +559,7 @@ pub async fn set_settings_window_layout(
             normal.height = fitted.height;
         }
         if let Some(saved) = tracker.snapshot() {
-            bounds::write(&app, saved);
+            bounds::write(&app, &saved);
         }
     }
     crate::platform::window_frame::resize_to_logical(

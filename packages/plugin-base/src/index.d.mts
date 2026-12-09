@@ -239,8 +239,85 @@ declare module "cordis" {
        * `{ "zh-CN": ..., en: ... }`, the plugin's `displayName` when left out) and `run({ edge })` is called with
        * `"left"` or `"right"` when the button is clicked. The strip shows only in the three-stage side dock, at
        * most 6 plugin buttons, 2 per plugin. Older versions of Fuyu have no such slot and fail with `no-slot`.
+       *
+       * `settings.layout/v1` (experimental: list `"settings.layout/v1"` in `fuyu.experimental`) registers an
+       * alternative outer layout shell for the Settings window. Provide `title` and `description` (`LocalizedText`),
+       * and optionally `defaultSize: { width, height }` and `initialCategory`. The component receives
+       * `SettingsLayoutProps` (`children`, `categories`, `activeCategory`, `onSelectCategory`, `onFocusRow`,
+       * `search`, `layoutSwitch`, `titleAction`, `windowControls`, `devBar`, `featureSwitches`, `whatsNew`, `env`).
+       * Built-in `"classic"` is protected and cannot be replaced.
        */
       add(name: SlotName, item: { id: string; order?: number; component: unknown; [meta: string]: unknown }): () => Promise<void>;
     };
   }
+}
+
+export interface SettingsLayoutSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface SettingsLayoutMeta {
+  readonly title: LocalizedText;
+  readonly description?: LocalizedText;
+  readonly defaultSize?: SettingsLayoutSize;
+  readonly initialCategory?: string;
+}
+
+export interface SettingsLayoutCategory {
+  readonly id: string;
+  readonly label: string;
+  readonly entryLabel?: string;
+  readonly group: "basics" | "features" | "agents" | "extensions" | null;
+  readonly parent?: string;
+  readonly tabs?: readonly string[];
+  readonly feature?: string;
+  readonly icon: (props: { size?: number | string; strokeWidth?: number | string; className?: string }) => unknown;
+  readonly available: boolean;
+  readonly hidden: boolean;
+  readonly pageWidth: "standard" | "wide";
+  readonly unread: boolean;
+}
+
+export interface SettingsLayoutSearchHit {
+  readonly page: string;
+  readonly pageLabel: string;
+  readonly title: string;
+  readonly group?: string;
+  readonly hint?: string;
+}
+
+export interface SettingsLayoutFeatureSwitch {
+  readonly id: string;
+  readonly label: string;
+  readonly enabled: boolean;
+  readonly available: boolean;
+  toggle(next?: boolean): void;
+}
+
+export interface SettingsLayoutProps {
+  readonly children: unknown;
+  readonly activeCategory: string;
+  readonly categories: readonly SettingsLayoutCategory[];
+  readonly pageTitle: string;
+  readonly pageWidth: "standard" | "wide";
+  readonly onSelectCategory: (categoryId: string) => void;
+  readonly onFocusRow: (categoryId: string, rowTitle: string) => void;
+  readonly search: (query: string) => readonly SettingsLayoutSearchHit[];
+  readonly titleAction: unknown;
+  readonly layoutSwitch: unknown;
+  readonly windowControls: unknown;
+  readonly devBar: unknown;
+  readonly featureSwitches: readonly SettingsLayoutFeatureSwitch[];
+  readonly whatsNew: {
+    readonly unreadPages: ReadonlySet<string>;
+    readonly markAllRead: () => void;
+    readonly replay?: () => void;
+  };
+  readonly env: {
+    readonly isMacOS: boolean;
+    readonly tone: "dark" | "light";
+    readonly reducedMotion: boolean;
+    readonly entering: boolean;
+  };
 }

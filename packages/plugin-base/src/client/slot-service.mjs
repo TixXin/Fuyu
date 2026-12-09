@@ -1,13 +1,15 @@
 import { Service } from "cordis";
 
 export class Slots extends Service {
-  constructor(ctx, registry) {
+  constructor(ctx, config) {
     super(ctx, "slots");
-    this.registry = registry;
+    const options = config && typeof config === "object" && "registry" in config;
+    this.registry = options ? config.registry : config;
+    this.experimental = options && Array.isArray(config.experimental) ? [...config.experimental] : [];
   }
 
   add(name, item) {
     const owner = this.ctx.fiber.name;
-    return this.ctx.effect(() => this.registry.add(name, item, owner, { external: true }), `ctx.slots.add(${name})`);
+    return this.ctx.effect(() => this.registry.add(name, item, owner, { external: true, experimental: this.experimental }), `ctx.slots.add(${name})`);
   }
 }

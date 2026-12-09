@@ -1,54 +1,80 @@
-use serde::{Deserialize, Serialize};
-use std::fs;
+use serde::{Deserialize, Deserializer, Serialize};
+use std::{collections::BTreeMap, fs};
 use tauri::{AppHandle, Manager, Monitor};
 
-use super::sizing::{is_legacy_default, SettingsLayout, Size};
+use super::sizing::{
+    is_legacy_default, is_valid_layout_id, SettingsLayout, Size, CLASSIC_LAYOUT_ID,
+    ISLAND_LAYOUT_ID,
+};
 
 const BOUNDS_FILE_NAME: &str = "settings-window.json";
 pub(super) const BOUNDS_VERSION: u32 = 2;
+pub(super) const MAX_LAYOUT_SIZES: usize = 16;
 
 const GRAB_WIDTH: i32 = 120;
 const GRAB_HEIGHT: i32 = 24;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(super) struct LayoutSizes {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub island: Option<Size>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub classic: Option<Size>,
-}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(super) struct LayoutSizes(BTreeMap<String, Size>);
 
 impl LayoutSizes {
     pub(super) fn is_empty(&self) -> bool {
-        self.island.is_none() && self.classic.is_none()
+        self.0.is_empty()
     }
 
-    pub(super) fn get(&self, layout: SettingsLayout) -> Option<Size> {
-        match layout {
-            SettingsLayout::Island => self.island,
-            SettingsLayout::Classic => self.classic,
-        }
+    pub(super) fn len(&self) -> usize {
+        self.0.len()
     }
 
-    pub(super) fn set(&mut self, layout: SettingsLayout, size: Size) {
+    pub(super) fn get(&self, layout: &SettingsLayout) -> Option<Size> {
+        self.0.get(layout.as_str()).copied()
+    }
+
+    pub(super) fn set(&mut self, layout: &SettingsLayout, size: Size) {
         if !size.is_valid() {
             return;
         }
-        match layout {
-            SettingsLayout::Island => self.island = Some(size),
-            SettingsLayout::Classic => self.classic = Some(size),
-        }
+        self.0.insert(layout.as_str().to_string(), size);
+        self.trim();
     }
 
     fn sanitized(self) -> Self {
-        Self {
-            island: self.island.filter(|size| size.is_valid()),
-            classic: self.classic.filter(|size| size.is_valid()),
+        let mut next = Self(
+            self.0
+                .into_iter()
+                .filter(|(key, size)| is_valid_layout_id(key) && size.is_valid())
+                .collect(),
+        );
+        next.trim();
+        next
+    }
+
+    fn trim(&mut self) {
+        while self.0.len() > MAX_LAYOUT_SIZES {
+            let victim = self
+                .0
+                .keys()
+                .find(|key| key.as_str() != CLASSIC_LAYOUT_ID && key.as_str() != ISLAND_LAYOUT_ID)
+                .cloned();
+            match victim {
+                Some(key) => {
+                    self.0.remove(&key);
+                }
+                None => break,
+            }
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+fn deserialize_optional_layout<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<SettingsLayout>, D::Error> {
+    let raw = Option::<String>::deserialize(deserializer)?;
+    Ok(raw.and_then(|value| SettingsLayout::parse(&value)))
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct SavedBounds {
     #[serde(default)]
     pub version: u32,
@@ -58,14 +84,18 @@ pub(super) struct SavedBounds {
     pub height: f64,
     #[serde(default)]
     pub maximized: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_optional_layout"
+    )]
     pub layout: Option<SettingsLayout>,
     #[serde(default, skip_serializing_if = "LayoutSizes::is_empty")]
     pub sizes: LayoutSizes,
 }
 
 impl SavedBounds {
-    pub(super) fn size_for(&self, layout: SettingsLayout) -> Option<Size> {
+    pub(super) fn size_for(&self, layout: &SettingsLayout) -> Option<Size> {
         self.sizes.get(layout)
     }
 }
@@ -90,17 +120,17 @@ pub(super) fn parse(raw: &str) -> Option<SavedBounds> {
     }
     bounds.sizes = bounds.sizes.sanitized();
     if bounds.version < BOUNDS_VERSION && bounds.sizes.is_empty() && !is_legacy_default(size) {
-        let layout = bounds.layout.unwrap_or_default();
-        bounds.sizes.set(layout, size);
+        let layout = bounds.layout.clone().unwrap_or_default();
+        bounds.sizes.set(&layout, size);
     }
     Some(bounds)
 }
 
-pub(super) fn write(app: &AppHandle, bounds: SavedBounds) {
+pub(super) fn write(app: &AppHandle, bounds: &SavedBounds) {
     let Ok(directory) = crate::home_dir::fuyu_home(app.path()) else {
         return;
     };
-    let Ok(json) = serde_json::to_string(&bounds) else {
+    let Ok(json) = serde_json::to_string(bounds) else {
         return;
     };
     if fs::create_dir_all(&directory).is_ok() {
@@ -108,7 +138,7 @@ pub(super) fn write(app: &AppHandle, bounds: SavedBounds) {
     }
 }
 
-pub(super) fn screen_of(bounds: SavedBounds, monitors: &[Monitor]) -> Option<&Monitor> {
+pub(super) fn screen_of<'a>(bounds: &SavedBounds, monitors: &'a [Monitor]) -> Option<&'a Monitor> {
     monitors
         .iter()
         .find(|monitor| {

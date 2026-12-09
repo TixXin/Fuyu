@@ -44,7 +44,11 @@ export const keybindingCalls: Record<string, unknown>[] = [];
 export const mailCalls: { command: string; args: Record<string, unknown> }[] = [];
 export const translateCalls: Record<string, unknown>[] = [];
 const savedTranslationSecrets = new Set<string>(["deepseek"]);
-export const settingsLayoutCalls: { layout: string; animate: boolean }[] = [];
+export const settingsLayoutCalls: { layout: string; animate: boolean; defaultSize?: { width: number; height: number } }[] = [];
+let mockPluginHostSafeMode: { mode: "manual" | "auto"; reason: string | null } | null = null;
+export function setMockPluginHostSafeMode(next: { mode: "manual" | "auto"; reason: string | null } | null) {
+  mockPluginHostSafeMode = next;
+}
 const mailbox = (email: string, extra: Partial<MailSnapshot> = {}): MailSnapshot => ({
   revision: ++revision, email, configured: true, enabled: true, syncing: false, status: "connected",
   unreadCount: 2, items: [], lastSyncedAt: 0, error: null, ...extra,
@@ -156,8 +160,16 @@ mockIPC((command, payload) => {
     case "restart_island":
       return null;
     case "set_settings_window_layout":
-      settingsLayoutCalls.push({ layout: String(args.layout ?? ""), animate: Boolean(args.animate) });
+      settingsLayoutCalls.push({
+        layout: String(args.layout ?? ""),
+        animate: Boolean(args.animate),
+        ...(args.defaultSize && typeof args.defaultSize === "object"
+          ? { defaultSize: args.defaultSize as { width: number; height: number } }
+          : {}),
+      });
       return null;
+    case "get_plugin_host_connection":
+      return { enabled: false, port: null, token: null, safeMode: mockPluginHostSafeMode };
     case "get_sync_status":
     case "set_sync_config":
       return { phase: "off", folder: null, deviceId: "demo-device-id", lastSyncAt: null, lastError: null, confirm: null, categories: ["todos", "snippets", "links", "settings", "presets"].map((category) => ({ category, state: "waiting", message: null, lastSyncAt: null })), optionalGroups: [], devices: [], skippedFiles: [] };

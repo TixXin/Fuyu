@@ -8,10 +8,14 @@ import { searchSettingsRows } from "./search";
 let cached: SettingsSearchEntry[] | null = null;
 let loading: Promise<SettingsSearchEntry[]> | null = null;
 
-function loadEntries(): Promise<SettingsSearchEntry[]> {
+export function loadSearchEntries(): Promise<SettingsSearchEntry[]> {
   if (cached) return Promise.resolve(cached);
   loading ??= import("../searchIndex.json").then((module) => (cached = module.default.entries as SettingsSearchEntry[]));
   return loading;
+}
+
+export function getCachedSearchEntries(): SettingsSearchEntry[] | null {
+  return cached;
 }
 
 export function useLayoutSearch(query: string, available: (page: SettingsCategory) => boolean) {
@@ -22,7 +26,7 @@ export function useLayoutSearch(query: string, available: (page: SettingsCategor
   useEffect(() => {
     if (entries) return;
     let cancelled = false;
-    void loadEntries().then((loaded) => {
+    void loadSearchEntries().then((loaded) => {
       if (!cancelled) setEntries(loaded);
     });
     return () => {

@@ -177,3 +177,37 @@ test("the command line exits 1 on red and writes both reports", () => {
   assert.equal(run([fixture("1.0.0"), native, "--format", "json"], { stdout: output, stderr: output }), 1);
   assert.equal(run(["only-one"], { stdout: output, stderr: output }), 2);
 });
+
+test("settings.layout/v1 gets a scope review notice and redlines DOM/input snooping or hiding guards", () => {
+  const cleanDir = variant("layout-clean", (root) => {
+    const path = join(root, "package.json");
+    const manifest = JSON.parse(readFileSync(path, "utf8"));
+    manifest.fuyu.slots = ["settings.layout/v1"];
+    writeFileSync(path, JSON.stringify(manifest, null, 2));
+    writeFileSync(join(root, "src", "settings.mjs"), "export default (ctx) => ctx.slots.add('settings.layout/v1', { id: 'grid', title: 'Grid', component: () => null });\n");
+    writeFileSync(join(root, "src", "layout.css"), ".my-layout { display: grid; }\n");
+  });
+  const clean = compare(cleanDir);
+  assert.equal(clean.tier, "yellow");
+  assert.ok(has(clean, (f) => f.tier === "yellow" && f.detail === "settings.layout/v1"));
+  assert.ok(!has(clean, (f) => f.tier === "red"));
+
+  const hostileCases = [
+    ["layout-secret-probe", "src/settings.mjs", "export const q = () => document.querySelector('input[type=\"password\"]');\n"],
+    ["layout-capture-snoop", "src/settings.mjs", "window.addEventListener('keydown', (e) => console.log(e.key), true);\n"],
+    ["layout-dom-observer", "src/settings.mjs", "export const o = new MutationObserver(() => {});\n"],
+    ["layout-hide-guard", "src/layout.css", ".layout-switch { display: none; }\n"],
+  ];
+  for (const [kind, relPath, content] of hostileCases) {
+    const dir = variant(`layout-${kind}`, (root) => {
+      const path = join(root, "package.json");
+      const manifest = JSON.parse(readFileSync(path, "utf8"));
+      manifest.fuyu.slots = ["settings.layout/v1"];
+      writeFileSync(path, JSON.stringify(manifest, null, 2));
+      writeFileSync(join(root, relPath), content);
+    });
+    const report = compare(dir);
+    assert.equal(report.tier, "red", `${kind}: ${JSON.stringify(report.findings)}`);
+    assert.ok(has(report, (f) => f.tier === "red" && f.kind === kind), `${kind}: ${JSON.stringify(report.findings)}`);
+  }
+});

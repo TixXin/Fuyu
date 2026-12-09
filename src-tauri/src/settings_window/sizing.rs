@@ -1,15 +1,85 @@
-use serde::{Deserialize, Serialize};
+use serde::{de, Deserialize, Deserializer, Serialize};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SettingsLayout {
-    Island,
-    #[default]
-    Classic,
+pub(super) const CLASSIC_LAYOUT_ID: &str = "classic";
+pub(super) const ISLAND_LAYOUT_ID: &str = "island";
+pub(super) const MAX_LAYOUT_ID_LEN: usize = 64;
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(transparent)]
+pub struct SettingsLayout(String);
+
+impl Default for SettingsLayout {
+    fn default() -> Self {
+        Self::classic()
+    }
+}
+
+impl SettingsLayout {
+    pub fn classic() -> Self {
+        Self(CLASSIC_LAYOUT_ID.to_string())
+    }
+
+    pub fn island() -> Self {
+        Self(ISLAND_LAYOUT_ID.to_string())
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        if !is_valid_layout_id(raw) {
+            return None;
+        }
+        Some(Self(raw.to_string()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for SettingsLayout {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        Self::parse(&raw).ok_or_else(|| de::Error::custom("invalid settings layout id"))
+    }
+}
+
+pub(super) fn is_valid_layout_id(raw: &str) -> bool {
+    if raw == CLASSIC_LAYOUT_ID || raw == ISLAND_LAYOUT_ID {
+        return true;
+    }
+    if raw.is_empty() || raw.len() > MAX_LAYOUT_ID_LEN || raw.contains("..") {
+        return false;
+    }
+    let Some((owner, local)) = raw.split_once(':') else {
+        return false;
+    };
+    if owner.is_empty() || local.is_empty() || local.contains(':') {
+        return false;
+    }
+    let valid_owner_first = owner
+        .bytes()
+        .next()
+        .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'@');
+    let valid_owner = valid_owner_first
+        && owner.bytes().all(|byte| {
+            byte.is_ascii_lowercase()
+                || byte.is_ascii_digit()
+                || matches!(byte, b'.' | b'_' | b'-' | b'/' | b'@')
+        });
+    let valid_local_first = local
+        .bytes()
+        .next()
+        .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit());
+    let valid_local = valid_local_first
+        && local.bytes().all(|byte| {
+            byte.is_ascii_lowercase()
+                || byte.is_ascii_digit()
+                || matches!(byte, b'.' | b'_' | b'-')
+        });
+    valid_owner && valid_local
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub(super) struct Size {
+pub struct Size {
     pub width: f64,
     pub height: f64,
 }
@@ -48,10 +118,13 @@ const LEGACY_CLASSIC_WANTED: Size = Size {
     height: 860.0,
 };
 
-pub(super) fn wanted_for(layout: SettingsLayout) -> Size {
-    match layout {
-        SettingsLayout::Island => ISLAND_WANTED,
-        SettingsLayout::Classic => CLASSIC_WANTED,
+pub(super) fn wanted_for(layout: &SettingsLayout, default_size: Option<Size>) -> Size {
+    if let Some(size) = default_size.filter(|size| size.is_valid()) {
+        return size;
+    }
+    match layout.as_str() {
+        ISLAND_LAYOUT_ID => ISLAND_WANTED,
+        _ => CLASSIC_WANTED,
     }
 }
 

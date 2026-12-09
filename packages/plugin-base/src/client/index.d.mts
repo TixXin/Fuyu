@@ -56,6 +56,7 @@ export interface ClientEntry {
   path: string;
   version: string;
   token?: string;
+  experimental?: readonly string[];
 }
 
 export interface ClientStatus {
