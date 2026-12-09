@@ -60,7 +60,7 @@ PNG 用无头 Chrome 从 SVG 导出（本机没有 rsvg / inkscape）：
 
 ## 像素画风
 
-岛上的水母可以换成六种像素画风（C177，issue #1229），在 设置 → 岛屿布局 →「浮屿水母」的「水母画风」里选，默认仍是矢量。设置项是 `fuyu-settings` 里的 `jellyfishStyle`（`vector`、`flat`、`sticker`、`mono`、`neon`、`chunky`、`fine`），随设置同步。Mac 菜单栏上的图标跟着变（见下面「菜单栏图标」）；应用图标、Windows 托盘图标和 README 不跟着变。造型、状态和逐帧动作的预览在 [jellyfish-pixel-preview.html](../investigations/jellyfish-pixel-preview.html)。
+岛上的水母可以换成六种像素画风（C177，issue #1229），在 设置 → 岛屿布局 →「浮屿水母」的「水母画风」里选，默认仍是矢量。设置项是 `fuyu-settings` 里的 `jellyfishStyle`（`vector`、`flat`、`sticker`、`mono`、`neon`、`chunky`、`fine`），随设置同步。Mac 菜单栏上的图标跟着变（见下面「菜单栏图标」）；应用图标、Windows 托盘图标和 README 不跟着变。造型、状态和逐帧动作的预览在 `jellyfish-pixel-preview.html`。
 
 | 画风 | 取值 | 格子 | 上色 |
 |---|---|---|---|

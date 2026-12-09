@@ -28,7 +28,7 @@
 
 ## 4. 名字和描述统一
 
-- `fuyu.displayName` 的中英文、岛页 `title`、设置分节的标题、README 的标题、市场和插件页上用同一个名字（统一后的名字见 [插件页预览](../investigations/plugin-pages-preview.html) 的「名字」表）。
+- `fuyu.displayName` 的中英文、岛页 `title`、设置分节的标题、README 的标题、市场和插件页上用同一个名字（统一后的名字见 `插件页预览` 的「名字」表）。
 - 顶层 `keywords` 写搜索用的别名（中英文都写，最多 32 个）：用户会搜、名字和说明里没有的词，例如系统监控的「任务管理器」「task manager」。市场和插件页的搜索框会搜它。
 - `fuyu.description` 一句话说对用户有什么用，不写实现方式（不写「基于 Node 原生接口」「免 API Key」「在设置中配置 owner/repo」这类）；市场卡片上最多显示两行，要放得下。英文和中文意思一致，`package.json` 顶层的 `description` 和英文描述相同。示例见插件页预览「说明」一节。
 - **至少一张截图**（2026-11-19 用户定）：每个官方插件写 1 到 3 张截图进 `fuyu.screenshots`（`path` 指向包里的 png / jpg / webp，`caption` 中英文一句话）。没有自己界面的插件截它起作用的地方，例如词典截翻译窗口里的查词结果。以深色岛为主，第一张最能说明用处（市场卡片的封面用它，只露出顶上一段，要紧的内容放在图的上半截），后面是收起条、提醒或设置；顺序参考插件页预览的「截图」一节。截图是真界面，不用 CSS 画的示意图。
@@ -42,7 +42,7 @@
 
 ## 5. 图标
 
-`fuyu.icon`（`assets/icon.svg`）显示在设置的插件页和插件市场，和设置概览页的功能图标是同一个风格：浅底色的圆角方块上一个同色的线条图标。2026-11-19 用户定。12 个官方插件现在的样子见 [图标预览](../investigations/official-plugin-icons-preview.html)（深色、浅色各一排）。
+`fuyu.icon`（`assets/icon.svg`）显示在设置的插件页和插件市场，和设置概览页的功能图标是同一个风格：浅底色的圆角方块上一个同色的线条图标。2026-11-19 用户定。12 个官方插件现在的样子见 `图标预览`（深色、浅色各一排）。
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="256" height="256"><rect width="24" height="24" rx="6" fill="#f08a24" fill-opacity="0.16"/><g transform="translate(5.28 5.28) scale(0.56)" fill="none" stroke="#f08a24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><!-- lucide 图标的路径 --></g></svg>

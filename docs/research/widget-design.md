@@ -1,6 +1,6 @@
 # 小组件设计
 
-> 日期：2026-11-20。问题：给 Fuyu 面板页设计一套好看、优雅的默认组件（至少 20 个），先学习优秀的小组件设计。范围：Apple Human Interface Guidelines 的 Widgets 页和 WWDC 小组件设计讲座、Nook X / NotchNest / NotchThings 等刘海类应用的商店页、几篇 2026 年 Mac 桌面组件的盘点文章，加上用户给的 Nook X 截图。预览页：[panel-default-widgets-preview.html](../investigations/panel-default-widgets-preview.html)。
+> 日期：2026-11-20。问题：给 Fuyu 面板页设计一套好看、优雅的默认组件（至少 20 个），先学习优秀的小组件设计。范围：Apple Human Interface Guidelines 的 Widgets 页和 WWDC 小组件设计讲座、Nook X / NotchNest / NotchThings 等刘海类应用的商店页、几篇 2026 年 Mac 桌面组件的盘点文章，加上用户给的 Nook X 截图。预览页：`panel-default-widgets-preview.html`。
 
 ## 结论
 

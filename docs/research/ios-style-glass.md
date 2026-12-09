@@ -1,6 +1,6 @@
 # 社区怎么做 iOS 风格的毛玻璃，岛上怎么做得更好
 
-> 日期：2026-11-15。问题：主题商店能不能加一套 iOS 毛玻璃主题，底板可以加颜色或流动彩色，主题的设置里有参数能调风格；参考社区里 iOS 风格的产品（用户点名 Winstep Nexus），做得比现在的液态玻璃好。范围：WebSearch（Winstep Nexus、Windhawk、Rainmeter、DWMBlurGlass / OpenGlass、Windows 和 Mac 上的灵动岛类应用、Liquid Glass Web 库、Apple WWDC25 和评测）；本仓库 `src/features/appearance/glassSettings.ts`、`src/features/theme-market/`、`src-tauri/src/plugin_host/market_themes.rs`。相关任务：C97（依赖 C87）。技术可行性的前一份调研：[liquid-glass.md](liquid-glass.md)。预览页：[ios-glass-preview.html](../investigations/ios-glass-preview.html)。
+> 日期：2026-11-15。问题：主题商店能不能加一套 iOS 毛玻璃主题，底板可以加颜色或流动彩色，主题的设置里有参数能调风格；参考社区里 iOS 风格的产品（用户点名 Winstep Nexus），做得比现在的液态玻璃好。范围：WebSearch（Winstep Nexus、Windhawk、Rainmeter、DWMBlurGlass / OpenGlass、Windows 和 Mac 上的灵动岛类应用、Liquid Glass Web 库、Apple WWDC25 和评测）；本仓库 `src/features/appearance/glassSettings.ts`、`src/features/theme-market/`、`src-tauri/src/plugin_host/market_themes.rs`。相关任务：C97（依赖 C87）。技术可行性的前一份调研：[liquid-glass.md](liquid-glass.md)。预览页：`ios-glass-preview.html`。
 
 ## 结论
 
@@ -39,7 +39,7 @@
 
 ### 预览页
 
-[ios-glass-preview.html](../investigations/ios-glass-preview.html)：用 Edge / Chrome 打开，按钮或 `?wall=` 换成自己的壁纸。五个预设：iOS 26 透明、iOS 26 着色、毛玻璃 + 流动彩色、iOS 18 毛玻璃、Win11 Mica。可以拖动岛、展开收起、切深浅、换底板颜色，模糊、饱和度、底色浓度、色彩浓度、噪点、流动速度都能调；「后面有窗口挡着」演示局限。2026-11-15 在本机 Edge 上用当前的 Bing 壁纸看过，深浅、展开收起、拖动、被挡住时都正常。「iOS 26 透明」这一档在浅色壁纸上字明显看不清。
+`ios-glass-preview.html`：用 Edge / Chrome 打开，按钮或 `?wall=` 换成自己的壁纸。五个预设：iOS 26 透明、iOS 26 着色、毛玻璃 + 流动彩色、iOS 18 毛玻璃、Win11 Mica。可以拖动岛、展开收起、切深浅、换底板颜色，模糊、饱和度、底色浓度、色彩浓度、噪点、流动速度都能调；「后面有窗口挡着」演示局限。2026-11-15 在本机 Edge 上用当前的 Bing 壁纸看过，深浅、展开收起、拖动、被挡住时都正常。「iOS 26 透明」这一档在浅色壁纸上字明显看不清。
 
 ### 主题里可调的参数
 
