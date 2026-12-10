@@ -104,12 +104,12 @@ async function menuChecks(view: AgentSessionView) {
   check(await until(() => document.activeElement === menuItem("跳到窗口")), `${view}：菜单打开后焦点在第一项`);
   await press(document.activeElement!, "ArrowDown");
   await releaseFrames();
-  check(document.activeElement === menuItem("在文件夹中显示"), `${view}：菜单里 ↓ 选下一项`);
+  check(await until(() => document.activeElement === menuItem("在文件夹中显示")), `${view}：菜单里 ↓ 选下一项`);
   await press(document.activeElement!, "ArrowUp");
   await press(document.activeElement!, "ArrowUp");
-  check(document.activeElement === menuItem("隐藏这个目录的会话"), `${view}：菜单里 ↑ 从第一项绕到最后一项`);
+  check(await until(() => document.activeElement === menuItem("隐藏这个目录的会话")), `${view}：菜单里 ↑ 从第一项绕到最后一项`);
   await press(document.activeElement!, "Escape");
-  check(!menu() && document.activeElement === more, `${view}：Esc 关菜单，焦点回到「⋯」`);
+  check(await until(() => !menu() && document.activeElement === more), `${view}：Esc 关菜单，焦点回到「⋯」`);
 
   await openMenu(remote.querySelector(ROW)!);
   check(menu() && !menuLabels().includes("在文件夹中显示") && menuLabels().includes("复制路径"), `${view}：远程会话没有「在文件夹中显示」`);
@@ -157,17 +157,17 @@ async function runChecks() {
     check(rows.every((row) => row.tagName === "BUTTON"), "每行是按钮，Enter 跳转");
     rows[0].focus();
     await press(rows[0], "ArrowDown");
-    check(document.activeElement === rows[1], "↓ 选下一行");
+    check(await until(() => document.activeElement === rows[1]), "↓ 选下一行");
     await press(rows[1], "End");
-    check(document.activeElement === rows[2], "End 选最后一行");
+    check(await until(() => document.activeElement === rows[2]), "End 选最后一行");
     await press(rows[2], "ArrowDown");
-    check(document.activeElement === rows[2], "最后一行再 ↓ 停在原处");
+    check(await until(() => document.activeElement === rows[2]), "最后一行再 ↓ 停在原处");
     await press(rows[2], "Home");
-    check(document.activeElement === rows[0], "Home 回到第一行");
+    check(await until(() => document.activeElement === rows[0]), "Home 回到第一行");
     await press(rows[0], "ArrowUp");
-    check(document.activeElement === rows[0], "第一行再 ↑ 停在原处");
+    check(await until(() => document.activeElement === rows[0]), "第一行再 ↑ 停在原处");
     await press(rows[0], "ArrowDown", { altKey: true });
-    check(document.activeElement === rows[0], "带修饰键的方向键不处理，留给岛上的快捷键");
+    check(await until(() => document.activeElement === rows[0]), "带修饰键的方向键不处理，留给岛上的快捷键");
     await press(rows[1], "F10", { shiftKey: true });
     check(await until(() => menu() && items()[1].querySelector('.agent-session__more [aria-expanded="true"]')), "Shift+F10 打开选中行的菜单");
     await press(document.activeElement!, "Escape");
@@ -176,9 +176,9 @@ async function runChecks() {
     await press(document.activeElement!, "Escape");
     rows[0].focus();
     await press(rows[0], "Delete");
-    check(archived[archived.length - 1] === "a" && document.activeElement === rows[1], "Delete 归档选中行，焦点移到下一行");
+    check(await until(() => archived[archived.length - 1] === "a" && document.activeElement === rows[1]), "Delete 归档选中行，焦点移到下一行");
     await press(rows[1], "Backspace");
-    check(archived[archived.length - 1] === "b", "Backspace 也归档");
+    check(await until(() => archived[archived.length - 1] === "b"), "Backspace 也归档");
     rows[2].focus();
     const moreShown = () => getComputedStyle(items()[2].querySelector(".agent-session__more")!).opacity === "1";
     check(await until(moreShown), "键盘选中时「⋯」出现");
@@ -252,7 +252,7 @@ async function runChecks() {
       const cards = rowButtons();
       cards[0].focus();
       await press(cards[0], "ArrowDown");
-      check(document.activeElement === cards[1], `${view}：↓ 选下一项`);
+      check(await until(() => document.activeElement === cards[1]), `${view}：↓ 选下一项`);
       check(items()[0].querySelector(".agent-session__hover"), `${view}：也有悬停卡片`);
     }
 
