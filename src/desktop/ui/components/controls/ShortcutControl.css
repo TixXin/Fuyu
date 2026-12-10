@@ -114,6 +114,12 @@
   margin-inline-start: -6px;
 }
 
+.shortcut-control__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .shortcut-control__note {
   margin: 0;
   color: var(--color-text-subtle);

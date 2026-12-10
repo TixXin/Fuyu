@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import type { ActionEntry, ActionScheduleEntry, ActionScheduleInput, ActionScheduleTrigger } from "@fuyu/plugin-services";
 import { SettingsChoice } from "../../../components/settings/SettingsChoice";
+import { SettingsInfoHint } from "../../../components/settings/SettingsInfoHint";
 import { SettingsSelect } from "../../../components/settings/SettingsSelect";
 import { SettingsSwitch } from "../../../components/settings/SettingsSwitch";
 import { useLocale, useTranslation } from "../../../i18n";
@@ -229,7 +230,10 @@ export function ActionScheduleEditor({
             />
           </label>
           <div className="action-schedules__field">
-            <span className="action-schedules__label">{t.weekdaysLabel}</span>
+            <span className="action-schedules__label action-schedules__label--hinted">
+              {t.weekdaysLabel}
+              <SettingsInfoHint content={t.weekdaysHint} />
+            </span>
             <div className="action-schedules__chips">
               {WEEKDAY_INDICES.map((day) => (
                 <button
@@ -244,7 +248,6 @@ export function ActionScheduleEditor({
                 </button>
               ))}
             </div>
-            <span className="action-schedules__hint">{t.weekdaysHint}</span>
           </div>
         </>
       ) : null}
@@ -293,15 +296,19 @@ export function ActionScheduleEditor({
       <div className="action-schedules__toggles">
         <div className="action-schedules__toggle">
           <div className="action-schedules__toggle-text">
-            <span className="action-schedules__label">{t.catchUpLabel}</span>
-            <span className="action-schedules__hint">{t.catchUpHint}</span>
+            <span className="action-schedules__label action-schedules__label--hinted">
+              {t.catchUpLabel}
+              <SettingsInfoHint content={t.catchUpHint} />
+            </span>
           </div>
           <SettingsSwitch id={catchUpId} checked={catchUpMissed} ariaLabel={t.catchUpLabel} onChange={setCatchUpMissed} />
         </div>
         <div className="action-schedules__toggle">
           <div className="action-schedules__toggle-text">
-            <span className="action-schedules__label">{t.notifyFailureLabel}</span>
-            <span className="action-schedules__hint">{t.notifyFailureHint}</span>
+            <span className="action-schedules__label action-schedules__label--hinted">
+              {t.notifyFailureLabel}
+              <SettingsInfoHint content={t.notifyFailureHint} />
+            </span>
           </div>
           <SettingsSwitch id={notifyId} checked={notifyOnFailure} ariaLabel={t.notifyFailureLabel} onChange={setNotifyOnFailure} />
         </div>

@@ -199,10 +199,7 @@ export function SideDockSpatialBoard({
   return (
     <div className="sd-block">
       <div className="sd-block__head">
-        <div>
-          <h4 className="sd-block__subtitle">{text.zones.centerTitle}</h4>
-          <p className="sd-block__hint">{text.zones.centerHint}</p>
-        </div>
+        <h4 className="sd-block__subtitle">{text.zones.centerTitle}</h4>
         <div className="sd-block__actions">
           <button type="button" className="sd-btn sd-btn--accent" onClick={handleAutoSplit}>{text.autoSplit}</button>
           <button type="button" className="sd-btn" onClick={handleAllToTop}>{text.allToTop}</button>

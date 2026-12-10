@@ -215,8 +215,6 @@ export function NetworkProxySection() {
       ) : (
         text.systemNone
       ))
-    ) : draft.mode === "direct" ? (
-      text.directHint
     ) : undefined;
 
   const dirty = isDirty(draft, saved);

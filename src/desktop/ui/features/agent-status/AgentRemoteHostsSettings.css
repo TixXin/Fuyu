@@ -168,9 +168,12 @@
   cursor: default;
 }
 
-.agent-remote__hint {
+.agent-remote__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   margin: 0;
-  color: var(--color-text-subtle);
-  font-size: 12px;
-  line-height: 1.5;
+  color: var(--color-text-strong);
+  font-size: 13px;
+  font-weight: 600;
 }

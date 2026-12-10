@@ -265,13 +265,6 @@
   min-width: 0;
 }
 
-.isf-detail__hint {
-  margin: 3px 0 0;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
 .isf-detail__head .settings-page__actions {
   margin-top: 2px;
 }

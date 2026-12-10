@@ -1,7 +1,6 @@
 .action-market { gap: 10px; }
 
-.action-market__intro { flex-wrap: wrap; gap: 4px 12px; }
-.action-market__intro span { color: var(--text-3, var(--color-text-muted)); }
+.action-market__intro { flex-wrap: wrap; gap: 4px; }
 
 .action-market__empty {
   display: flex;

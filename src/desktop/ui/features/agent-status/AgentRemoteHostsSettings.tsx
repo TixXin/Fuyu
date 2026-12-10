@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { CirclePlus, Server, Trash2 } from "lucide-react";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
+import { SettingsInfoHint } from "../../components/settings/SettingsInfoHint";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsSwitch } from "../../components/settings/SettingsSwitch";
@@ -36,7 +37,10 @@ function RemoteHostsSection() {
             <Server size={18} strokeWidth={2} />
           </span>
           <div className="agent-remote__copy">
-            <p>{text.remoteIntro}</p>
+            <p className="agent-remote__title">
+              {text.remoteIntroTitle}
+              <SettingsInfoHint content={text.remoteIntro} />
+            </p>
             <SettingsFootnote text={text.remoteRequirements} />
           </div>
         </div>
@@ -52,8 +56,11 @@ function RemoteHostsSection() {
         ))}
         {adding ? (
           <div className="agent-remote__adding">
+            <p className="agent-remote__title">
+              {text.remoteAdd}
+              <SettingsInfoHint content={text.remoteAddHint} />
+            </p>
             <RemoteHostForm onAdd={remote.add} onCancel={() => setAdding(false)} />
-            <p className="agent-remote__hint">{text.remoteAddHint}</p>
           </div>
         ) : (
           <button className="agent-remote__add" type="button" onClick={() => setAdding(true)}>

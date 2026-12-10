@@ -107,7 +107,6 @@ export function SourcesSection({ settings, qqNotifications, wechatReminders, imS
       </SettingsGroup>
       <SettingsGroup
         title={labels.imOthersTitle}
-        action={<span className="source-settings__note">{labels.othersNote}</span>}
         footer={<SettingsFootnote text={isMacOS ? labels.imOthersHintMac : labels.imOthersHint} />}
       >
         {shown.map((source) => <ImSourceRows key={source} source={source} imSources={imSources} />)}

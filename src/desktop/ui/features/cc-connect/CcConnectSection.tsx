@@ -62,7 +62,7 @@ export function CcConnectSection({ cc }: { cc: ReturnType<typeof useCcConnect> }
           />
         ) : null}
         {host ? (
-          <SettingsRow searchable={false} title={host}>
+          <SettingsRow searchable={false} title={host} hint={t.remoteSetup}>
             <CcConnectRemote host={host} remote={remote} />
           </SettingsRow>
         ) : status ? (
@@ -86,7 +86,8 @@ function LocalStatus({ status, downloading, onDownload }: { status: CcConnectSta
         <SettingsRow
           searchable={false}
           title={t.program}
-          description={<>{status.exeError ? errorText(status.exeError) : t.notFound} · {t.downloadHint}</>}
+          description={status.exeError ? errorText(status.exeError) : t.notFound}
+          hint={t.downloadHint}
           control={
             <SettingsLinkButton disabled={downloading} onClick={onDownload}>
               {downloading ? t.downloading : t.download}

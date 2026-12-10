@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { isBuiltinEnabled, subscribeBuiltinPlugins, switchBuiltinPlugin } from "../plugin-kernel/builtinSwitches";
 
-export function AiPluginRow({ plugin, title, description }: { plugin: string; title: string; description: string }) {
+export function AiPluginRow({ plugin, title, hint }: { plugin: string; title: string; hint: string }) {
   const [on, setOn] = useState(false);
   const [switching, setSwitching] = useState(false);
 
@@ -19,5 +19,5 @@ export function AiPluginRow({ plugin, title, description }: { plugin: string; ti
       .finally(() => setSwitching(false));
   };
 
-  return <SettingsToggleRow since="off" title={title} hint={description} checked={on} disabled={switching} onChange={change} />;
+  return <SettingsToggleRow since="off" title={title} hint={hint} checked={on} disabled={switching} onChange={change} />;
 }

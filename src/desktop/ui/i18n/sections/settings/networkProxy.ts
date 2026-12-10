@@ -10,7 +10,6 @@ export type SettingsNetworkProxyText = {
   systemWpad: string;
   systemAutoVia: string;
   systemAutoDirect: string;
-  directHint: string;
   serverLabel: string;
   serverDescription: string;
   schemeAriaLabel: string;
@@ -52,7 +51,6 @@ export const zhCN: SettingsNetworkProxyText = {
   systemWpad: "系统开启了自动检测代理（WPAD）",
   systemAutoVia: "访问外网时走",
   systemAutoDirect: "访问外网时直接连接；邮箱等按目标地址逐个判断",
-  directHint: "忽略系统和环境变量中的代理，直接连接网络",
   serverLabel: "代理地址",
   serverDescription: "选择协议并填写主机和端口（支持直接粘贴代理链接）",
   schemeAriaLabel: "代理协议",
@@ -94,7 +92,6 @@ export const en: SettingsNetworkProxyText = {
   systemWpad: "Automatic proxy detection (WPAD) is on",
   systemAutoVia: "Internet traffic goes through",
   systemAutoDirect: "Internet traffic connects directly; mail and other servers are checked one by one",
-  directHint: "Ignore system and environment proxy settings and connect directly",
   serverLabel: "Proxy server",
   serverDescription: "Choose a protocol and enter the host and port (pasting a full URL also works)",
   schemeAriaLabel: "Proxy protocol",

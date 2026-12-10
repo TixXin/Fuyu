@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
+import { SettingsInfoHint } from "../../components/settings/SettingsInfoHint";
 import { useTranslation } from "../../i18n";
 import type { CategoryState, SyncCategory, SyncStatus } from "./api";
 import { SYNC_CATEGORY_ITEMS } from "./syncState";
@@ -33,7 +34,7 @@ function SyncCategoryTile({
   const tone = stateTone(state);
 
   return (
-    <div className={`settings-row sync-tile${checked ? " sync-tile--on" : ""}${message ? " sync-tile--error" : ""}`}>
+    <div className={`settings-row sync-tile${checked ? " sync-tile--on" : ""}${message ? " sync-tile--error" : ""}`} data-search-hint={copy.hint}>
       <label className="sync-tile__main" htmlFor={id} title={copy.description}>
         <input
           id={id}
@@ -41,12 +42,13 @@ function SyncCategoryTile({
           type="checkbox"
           checked={checked}
           disabled={busy}
-          aria-describedby={`${id}-hint`}
           onChange={(event) => onToggle(category, event.currentTarget.checked)}
         />
         <span className="settings-row__text sync-tile__text">
-          <span className="settings-row__title sync-tile__name">{copy.title}</span>
-          <span className="settings-row__description sync-tile__hint" id={`${id}-hint`}>{copy.hint}</span>
+          <span className="settings-row__heading sync-tile__heading">
+            <span className="settings-row__title sync-tile__name">{copy.title}</span>
+            <SettingsInfoHint content={copy.hint} />
+          </span>
         </span>
         <span className={`sync-badge sync-badge--${tone}`}>{text.states[state]}</span>
       </label>

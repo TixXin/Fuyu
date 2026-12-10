@@ -1,7 +1,9 @@
+import { SettingsInfoHint } from "../../components/settings/SettingsInfoHint";
 import { useTranslation } from "../../i18n";
 import { chatsOf, InfoRow, projectLabel } from "./CcConnectInfo";
 import { useRemotePaths } from "./remotePaths";
 import type { useRemoteCcConnect } from "./useRemoteCcConnect";
+import "./CcConnectRemote.css";
 
 export function CcConnectRemote({ host, remote }: { host: string; remote: ReturnType<typeof useRemoteCcConnect> }) {
   const t = useTranslation().settings.plugins.ccConnect;
@@ -28,12 +30,13 @@ export function CcConnectRemote({ host, remote }: { host: string; remote: Return
       {state?.error ? <p className="plugin-card__error">{state.error}</p> : null}
       <div className="plugin-setting">
         <label className="plugin-setting__row">
-          <span>{t.remotePath}</span>
+          <span className="cc-connect-remote__label">
+            {t.remotePath}
+            <SettingsInfoHint content={t.remotePathHint} />
+          </span>
           <input className="plugin-setting__input" value={paths[host] ?? ""} spellCheck={false} onChange={(event) => setPath(host, event.currentTarget.value)} />
         </label>
-        <p className="settings-section__hint">{t.remotePathHint}</p>
       </div>
-      <p className="settings-section__hint">{t.remoteSetup}</p>
     </>
   );
 }

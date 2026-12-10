@@ -1,3 +1,4 @@
+.market-bundles__title { display: inline-flex; align-items: center; gap: 4px; }
 .market-card.market-bundle { grid-template-rows: minmax(0, 1fr) auto; border-color: color-mix(in srgb, var(--color-accent) 30%, transparent); }
 .market-card.market-bundle:hover { border-color: color-mix(in srgb, var(--color-accent) 48%, transparent); }
 .market-bundle .market-card__main { justify-items: start; }

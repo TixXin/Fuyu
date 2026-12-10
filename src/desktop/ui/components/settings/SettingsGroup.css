@@ -17,6 +17,12 @@
   padding: 0 var(--space-xs);
 }
 
+.settings-group__title--hinted {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .settings-group__title {
   margin: 0;
   color: var(--color-text);

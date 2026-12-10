@@ -49,8 +49,8 @@ export function AiServicesSettingsPage() {
       <SettingsDisabledArea disabled={!on}>
         {on && <DefaultService />}
         <SettingsGroup title={t.translator.aiTitle}>
-          <AiPluginRow plugin="ask" title={t.translator.quickAsk} description={t.translator.quickAskHint(isMacOS ? "Option+Shift+A" : "Alt+Shift+A")} />
-          <AiPluginRow plugin="text-actions" title={t.translator.textActions} description={t.translator.textActionsHint(isMacOS ? "Option+Shift+S" : "Alt+Shift+S")} />
+          <AiPluginRow plugin="ask" title={t.translator.quickAsk} hint={t.translator.quickAskHint(isMacOS ? "Option+Shift+A" : "Alt+Shift+A")} />
+          <AiPluginRow plugin="text-actions" title={t.translator.textActions} hint={t.translator.textActionsHint(isMacOS ? "Option+Shift+S" : "Alt+Shift+S")} />
         </SettingsGroup>
       </SettingsDisabledArea>
     </>

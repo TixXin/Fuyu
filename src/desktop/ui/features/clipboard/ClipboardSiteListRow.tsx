@@ -3,10 +3,10 @@ import { SettingsInput } from "../../components/settings/SettingsInput";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { parseSites } from "./linkRules";
 
-export function ClipboardSiteListRow({ id, title, description, placeholder, sites, onChange }: {
+export function ClipboardSiteListRow({ id, title, hint, placeholder, sites, onChange }: {
   id: string;
   title: string;
-  description: string;
+  hint: string;
   placeholder: string;
   sites: string[];
   onChange: (sites: string[]) => void;
@@ -15,7 +15,7 @@ export function ClipboardSiteListRow({ id, title, description, placeholder, site
   const [draft, setDraft] = useState(saved);
   useEffect(() => setDraft(saved), [saved]);
   return (
-    <SettingsRow indent title={title} hint={description} labelFor={id}>
+    <SettingsRow indent title={title} hint={hint} labelFor={id}>
       <SettingsInput
         id={id}
         value={draft}

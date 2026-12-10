@@ -62,11 +62,8 @@ export function VersionRollbackRow() {
     <>
       <SettingsRow
         title={text.rowTitle}
-        description={
-          previousBackup
-            ? text.rowHintPrevious(previousBackup.fromVersion, formatTime(previousBackup.createdAt))
-            : text.rowHintGeneric
-        }
+        description={previousBackup ? text.rowHintPrevious(previousBackup.fromVersion, formatTime(previousBackup.createdAt)) : undefined}
+        hint={previousBackup ? undefined : text.rowHintGeneric}
         control={
           previousBackup ? (
             <>

@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from "react";
 import { ChevronLeft } from "lucide-react";
+import { SettingsInfoHint } from "../../../components/settings/SettingsInfoHint";
 import type { SettingsCategory } from "../categories";
 import { pageWidthOf } from "../pageWidth";
 
@@ -29,8 +30,8 @@ export function PageDetail({ category, title, hint, back, action, tabs, note, pa
               </>
             )}
             <h1 className="settings-page__title" data-tauri-drag-region>{title}</h1>
+            {hint && <SettingsInfoHint content={hint} />}
           </div>
-          {hint && <p className="isf-detail__hint">{hint}</p>}
         </div>
         {action ? <div className="settings-page__actions">{action}</div> : null}
       </header>

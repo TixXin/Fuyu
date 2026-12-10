@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { ShortcutKeys } from "../../../components/controls/ShortcutKeys";
 import { ShortcutProblemLine } from "../../../components/controls/ShortcutProblemLine";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
+import { SettingsInfoHint } from "../../../components/settings/SettingsInfoHint";
 import { useIslandExpandShortcutProblem } from "../../../lib/island-expand/useIslandExpandShortcutProblem";
 import { useIslandLayerShortcutProblem } from "../../../lib/island-layer/useIslandLayerShortcutProblem";
 import { useTranslation } from "../../../i18n";
@@ -101,7 +102,10 @@ export function IslandLayerShortcutSection({ settings, onSettingsChange, takenBy
         <div className="shortcut-row" key={target}>
           <div className="shortcut-control">
             <div className="shortcut-control__meta">
-              <span>{label}</span>
+              <span className="shortcut-control__label">
+                {label}
+                <SettingsInfoHint content={hint} />
+              </span>
               <strong>{shortcut ? shortcutLabel(shortcut) : text.islandLayerOff}</strong>
             </div>
             <div className="shortcut-control__actions">
@@ -121,7 +125,6 @@ export function IslandLayerShortcutSection({ settings, onSettingsChange, takenBy
               </button>
             </div>
           </div>
-          <p className="shortcut-control__note">{hint}</p>
           <ShortcutProblemLine message={error} taken={problem === "taken" ? shortcut : null} />
         </div>
       ))}

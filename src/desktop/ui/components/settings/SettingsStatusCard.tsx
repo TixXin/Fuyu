@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { SettingsInfoHint } from "./SettingsInfoHint";
 import "./SettingsStatusCard.css";
 
 export type StatusCardTone = "ok" | "warn" | "off" | "error";
@@ -7,6 +8,7 @@ export function SettingsStatusCard({
   icon,
   title,
   badge,
+  hint,
   description,
   meta,
   control,
@@ -16,6 +18,7 @@ export function SettingsStatusCard({
   icon: ReactNode;
   title: string;
   badge?: { label: string; tone: StatusCardTone };
+  hint?: ReactNode;
   description?: ReactNode;
   meta?: ReactNode;
   control?: ReactNode;
@@ -32,6 +35,7 @@ export function SettingsStatusCard({
           <div className="settings-status-card__body">
             <div className="settings-status-card__heading">
               <strong className="settings-status-card__title">{title}</strong>
+              {hint ? <SettingsInfoHint content={hint} /> : null}
               {badge ? (
                 <span className="settings-status-card__badge" data-tone={badge.tone} role="status">
                   <span className="settings-status-card__dot" aria-hidden="true" />

@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { ShortcutKeys } from "../../components/controls/ShortcutKeys";
 import { ShortcutProblemLine } from "../../components/controls/ShortcutProblemLine";
 import { ShortcutResetButton } from "../../components/controls/ShortcutResetButton";
+import { SettingsInfoHint } from "../../components/settings/SettingsInfoHint";
 import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
 import { buildShortcutFromEvent, shortcutLabel } from "../../lib/shortcut/shortcut";
@@ -71,7 +72,10 @@ export function ScreenshotShortcutRows({ settings, onSettingsChange, takenBy }: 
       <div className="shortcut-row" key={action}>
         <div className="shortcut-control">
           <div className="shortcut-control__meta">
-            <span>{text.actions[action]}</span>
+            <span className="screenshot-shortcut-title">
+              {text.actions[action]}
+              <SettingsInfoHint content={(isMacOS && macHints[action]) || text.actionHints[action]} />
+            </span>
             <strong>{value ? shortcutLabel(value) : text.shortcutOff}</strong>
           </div>
           <div className="shortcut-control__actions">
@@ -92,7 +96,6 @@ export function ScreenshotShortcutRows({ settings, onSettingsChange, takenBy }: 
             </button>
           </div>
         </div>
-        <p className="screenshot-shortcut-hint">{(isMacOS && macHints[action]) || text.actionHints[action]}</p>
         <ShortcutProblemLine {...problem} />
       </div>
     );

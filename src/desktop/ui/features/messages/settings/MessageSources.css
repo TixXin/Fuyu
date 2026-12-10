@@ -2,12 +2,6 @@
   display: contents;
 }
 
-.source-settings__note {
-  color: var(--color-text-subtle);
-  font-size: 12px;
-  line-height: 1.3;
-}
-
 .source-summary {
   min-width: 0;
   display: flex;
@@ -178,30 +172,10 @@
   background: currentColor;
 }
 
-.source-row__status + .source-row__capability::before,
-.source-row__capability + .source-row__more::before {
+.source-row__status + .source-row__capability::before {
   content: "·";
   margin-right: var(--space-md);
   color: var(--color-text-subtle);
-}
-
-.source-row__more {
-  padding: 0;
-  color: var(--color-accent);
-  background: none;
-  border: 0;
-  font: inherit;
-  cursor: pointer;
-}
-
-.source-row__more:hover {
-  text-decoration: underline;
-}
-
-.source-row__more:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
 .source-row__accounts {
@@ -211,13 +185,6 @@
 
 .source-row__accounts .mail-settings__account:first-child {
   border-top: 0;
-}
-
-.source-row__note {
-  display: block;
-  color: var(--color-text-subtle);
-  font-size: 12px;
-  line-height: 1.5;
 }
 
 .source-row__contacts {

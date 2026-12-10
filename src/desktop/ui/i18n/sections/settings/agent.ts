@@ -43,6 +43,7 @@ export type SettingsAgentText = {
   sessionHoursOption: (hours: number) => string;
   sessionHoursHint: string;
   sessionCardSection: string;
+  remoteIntroTitle: string;
   remoteIntro: string;
   remoteRequirements: string;
   remoteHostsSection: string;
@@ -423,6 +424,7 @@ export const zhCN: SettingsAgentText = {
   sessionHoursOption: (hours) => `最近 ${hours} 小时`,
   sessionHoursHint: "最后一次活动在这段时间内的会话才会列出。",
   sessionCardSection: "会话卡片",
+  remoteIntroTitle: "看其他电脑上的 AI 会话",
   remoteIntro: "在 Agent 页列出其他电脑上的 Claude Code、Codex、DSH 和 Antigravity CLI 会话：打开的主机，岛屿和它保持一条 ssh 连接，每 3 秒读一次它最近的会话记录，服务器上不用安装任何东西。",
   remoteRequirements: "只能用密钥登录，不会弹出密码框，先确认终端里 ssh 能直接登上去。点「钩子与代理」底部的「全部重装」后，远程的 Claude Code 能在岛上审批；远程会话不能切到它的窗口。",
   remoteHostsSection: "主机",
@@ -817,6 +819,7 @@ export const en: SettingsAgentText = {
   sessionHoursOption: (hours) => (hours === 1 ? "1 hour" : `${hours} hours`),
   sessionHoursHint: "Only sessions active within this time are listed.",
   sessionCardSection: "Session cards",
+  remoteIntroTitle: "AI sessions on other computers",
   remoteIntro: "Lists Claude Code, Codex, DSH and Antigravity CLI sessions on other computers on the Agent page: for each host that is on, the island keeps an ssh connection open and reads its recent sessions every 3 seconds. Nothing is installed on the server.",
   remoteRequirements: "Key login only, with no password prompt: check that ssh logs in by itself in a terminal first. After Reinstall all at the bottom of Hooks and agents, remote Claude Code can be approved on the island; the windows of remote sessions cannot be brought up.",
   remoteHostsSection: "Hosts",

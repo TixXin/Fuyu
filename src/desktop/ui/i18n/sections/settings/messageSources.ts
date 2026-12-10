@@ -17,7 +17,6 @@ export type SettingsMessageSourcesText = {
   mainTitle: string;
   mainHint: string;
   mainHintMac: string;
-  othersNote: string;
   summaryHint: string;
   summaryHintMac: string;
   allReceiving: string;
@@ -28,7 +27,6 @@ export type SettingsMessageSourcesText = {
   accessTitleMac: string;
   accessBodyMac: string;
   accessActionMac: string;
-  howToSeeContent: string;
   moreApps: (count: number) => string;
   fewerApps: (count: number) => string;
   mailNeedsCode: (total: number, stale: number) => string;
@@ -87,7 +85,6 @@ export const zhCN: SettingsMessageSourcesText = {
   mainTitle: "常用",
   mainHint: "QQ 读的是 Windows 通知，需要 QQ 已登录并开启系统通知。微信监听任务栏的闪烁提醒，需要微信保持登录；不打开「显示联系人和消息摘要」时，只知道有新提醒，不知道是谁、说了什么。",
   mainHintMac: "QQ 和微信看的是程序坞图标上的未读数，数字变多时提醒。需要它们开着，并在「系统设置 → 隐私与安全性 → 辅助功能」里允许浮屿。",
-  othersNote: "本机装了的排在前面",
   summaryHint: "聊天软件读的是系统通知和任务栏闪烁，消息只留在这次运行的内存里。",
   summaryHintMac: "Mac 上看的是程序坞图标的未读数，所以聊天软件读不到是谁、说了什么；邮箱不受影响。",
   allReceiving: "都在正常接收",
@@ -104,7 +101,6 @@ export const zhCN: SettingsMessageSourcesText = {
   accessTitleMac: "还没有辅助功能权限",
   accessBodyMac: "聊天软件的未读数读不到。在「系统设置 → 隐私与安全性 → 辅助功能」里允许浮屿，开一次所有聊天软件都能用。",
   accessActionMac: "打开系统设置",
-  howToSeeContent: "怎么看到内容",
   moreApps: (count) => `还有 ${count} 款没检测到安装`,
   fewerApps: (count) => `收起没检测到的 ${count} 款`,
   mailNeedsCode: (total, stale) => `${total} 个邮箱，${stale} 个要重新授权`,
@@ -172,7 +168,6 @@ export const en: SettingsMessageSourcesText = {
   mainTitle: "Everyday",
   mainHint: "QQ is read from Windows notifications, so it must be signed in with system notifications on. WeChat is watched for taskbar flashes and must stay signed in; unless \"Show the contact and message\" is on, it only knows that something came, not who or what.",
   mainHintMac: "QQ and WeChat are watched through the unread count on their Dock icons. They must be running, and Fuyu allowed under System Settings > Privacy & Security > Accessibility.",
-  othersNote: "Installed apps come first",
   summaryHint: "Chat apps are read from system notifications and taskbar flashes; messages stay in memory for this run only.",
   summaryHintMac: "On a Mac the unread count on each Dock icon is watched, so chat apps cannot tell who wrote or what; mail is not affected.",
   allReceiving: "All receiving",
@@ -189,7 +184,6 @@ export const en: SettingsMessageSourcesText = {
   accessTitleMac: "Accessibility access is missing",
   accessBodyMac: "Unread counts of chat apps cannot be read. Allow Fuyu under System Settings > Privacy & Security > Accessibility; once covers every chat app.",
   accessActionMac: "Open System Settings",
-  howToSeeContent: "How to see the message",
   moreApps: (count) => `${count} more not found on this computer`,
   fewerApps: (count) => `Hide the ${count} not found`,
   mailNeedsCode: (total, stale) => `${total === 1 ? "1 mailbox" : `${total} mailboxes`}, ${stale} to re-authorize`,

@@ -75,7 +75,7 @@ export function LocalApiPageView({
         icon={<Cable size={20} strokeWidth={1.9} />}
         title={t.title}
         badge={{ label: badgeLabel, tone }}
-        description={t.heroHint}
+        hint={t.heroHint}
         meta={
           <>
             <span className="settings-status-card__pill">

@@ -60,10 +60,10 @@ export function ClipboardLinkSettings({ iconsOn }: { iconsOn: boolean }) {
       )}
       <SettingsAdvanced>
         {settings.notice && (
-          <ClipboardSiteListRow id="clipboard-link-blocked" title={text.blocked} description={text.blockedHint} placeholder={text.sitesPlaceholder} sites={settings.blockedSites} onChange={(blockedSites) => change({ blockedSites })} />
+          <ClipboardSiteListRow id="clipboard-link-blocked" title={text.blocked} hint={text.blockedHint} placeholder={text.sitesPlaceholder} sites={settings.blockedSites} onChange={(blockedSites) => change({ blockedSites })} />
         )}
         {settings.notice && (
-          <ClipboardSiteListRow id="clipboard-link-only" title={text.only} description={text.onlyHint} placeholder={text.sitesPlaceholder} sites={settings.onlySites} onChange={(onlySites) => change({ onlySites })} />
+          <ClipboardSiteListRow id="clipboard-link-only" title={text.only} hint={text.onlyHint} placeholder={text.sitesPlaceholder} sites={settings.onlySites} onChange={(onlySites) => change({ onlySites })} />
         )}
         <SettingsRow
           title={text.export}

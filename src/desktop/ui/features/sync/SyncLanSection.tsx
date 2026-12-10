@@ -28,14 +28,13 @@ export function SyncLanSection({ status, busy }: SyncSectionProps) {
       <>
         <SettingsRow
           title={t.sync.backend.methods.lan}
-          description={text.intro}
+          hint={`${text.intro} ${platformHint}`}
           control={
             <button type="button" className="sync-status__button sync-status__button--primary" disabled={disabled} onClick={() => void lan.enable()}>
               <span>{text.enable}</span>
             </button>
           }
         />
-        <p className="sync-lan__hint">{platformHint}</p>
         {errorLine}
       </>
     );
@@ -52,6 +51,7 @@ export function SyncLanSection({ status, busy }: SyncSectionProps) {
             <span className="sync-badge sync-badge--ok">{t.sync.backend.webdav.activeBadge}</span>
           </span>
         }
+        hint={platformHint}
         description={[state.shortId && state.port ? text.thisDeviceHint(state.shortId, state.port) : null, state.announced ? null : text.notAnnounced].filter(Boolean).join(" · ")}
         control={
           state.pairing ? null : (
@@ -135,7 +135,6 @@ export function SyncLanSection({ status, busy }: SyncSectionProps) {
         />
       ))}
       <SettingsToggleRow title={text.clipTitle} hint={text.clipHint} checked={state.clipPush} disabled={disabled} onChange={(next) => void lan.setClipPush(next)} />
-      <p className="sync-lan__hint">{platformHint}</p>
       {errorLine}
     </>
   );

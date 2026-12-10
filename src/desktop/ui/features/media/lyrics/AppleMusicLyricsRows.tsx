@@ -54,7 +54,8 @@ export function AppleMusicLyricsRows({ enabled, onChange }: { enabled: boolean; 
         <SettingsSecretRow
           indent
           title={text.token}
-          description={status ?? (saved ? text.tokenIsSaved : text.tokenHint)}
+          hint={text.tokenHowTo}
+          description={status ?? (saved ? text.tokenIsSaved : text.tokenMissing)}
           value={input}
           placeholder={saved ? text.tokenReplace : text.tokenPlaceholder}
           ariaLabel={text.token}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
+import { SettingsInfoHint } from "../../../components/settings/SettingsInfoHint";
 import { useTranslation } from "../../../i18n";
 import { SIDE_DOCK_LIMITS, type SideDockEdge, type SideDocksSettings } from "../../../lib/settings/sideDocks";
 import { previewSideDock } from "../../side-dock/api";
@@ -147,10 +148,10 @@ export function SideDockMonitorStage({ sideDocks, saveSideDocks }: SideDockMonit
   return (
     <div className="sd-block">
       <div className="sd-block__head">
-        <div>
-          <h4 className="sd-block__subtitle">{text.monitor.title}</h4>
-          <p className="sd-block__hint">{text.monitor.hint}</p>
-        </div>
+        <h4 className="sd-block__subtitle">
+          {text.monitor.title}
+          <SettingsInfoHint content={text.monitor.hint} />
+        </h4>
         <div className="sd-monitor-controls">
           <button
             type="button"

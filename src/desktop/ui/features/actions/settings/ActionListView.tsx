@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { ActionEntry } from "@fuyu/plugin-services";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
+import { SettingsInfoHint } from "../../../components/settings/SettingsInfoHint";
 import { useErrorText, useLocale, useTranslation } from "../../../i18n";
 import { ActionRow } from "./ActionRow";
 import { ActionSchedulesSection } from "./ActionSchedulesSection";
@@ -71,13 +72,12 @@ export function ActionListView({
 
   return (
     <div className="actions-page" data-actions-view="list">
-      <p className="actions-page__hint">{t.hint}</p>
       <div className="actions-import-bar">
-        <p className="actions-page__hint">{t.share.importHint}</p>
         <button className="actions-btn" type="button" data-action="import-file" onClick={() => fileInput.current?.click()}>
           <FileUp size={14} strokeWidth={2} aria-hidden="true" />
           {t.share.importFile}
         </button>
+        <SettingsInfoHint content={t.share.importHint} />
         <input
           ref={fileInput}
           type="file"
@@ -99,7 +99,7 @@ export function ActionListView({
           {errorText(importFailure)}
         </p>
       ) : null}
-      <SettingsGroup title={t.newTitle} plain>
+      <SettingsGroup title={t.newTitle} hint={t.hint} plain>
         <div className="actions-templates" role="list">
           {TEMPLATE_KEYS.map((key) => {
             const Icon = TEMPLATE_ICONS[key];

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { SettingsInfoHint } from "../../../components/settings/SettingsInfoHint";
 import { useTranslation } from "../../../i18n";
 import type { IslandPagesLayout } from "../../../lib/settings/islandPages";
 import {
@@ -63,10 +64,10 @@ export function SideDockSettingsSection({ rows, layout, save }: SideDockSettings
 
       <div className="sd-block">
         <div className="sd-block__head">
-          <div>
-            <h4 className="sd-block__subtitle">{text.mode.title}</h4>
-            <p className="sd-block__hint">{text.mode.hint}</p>
-          </div>
+          <h4 className="sd-block__subtitle">
+            {text.mode.title}
+            <SettingsInfoHint content={text.mode.hint} />
+          </h4>
         </div>
         <div className="sd-cards">
           <button
@@ -192,10 +193,10 @@ export function SideDockSettingsSection({ rows, layout, save }: SideDockSettings
 
       <div className="sd-block">
         <div className="sd-block__head">
-          <div>
-            <h4 className="sd-block__subtitle">{text.appearance.title}</h4>
-            <p className="sd-block__hint">{text.appearance.hint}</p>
-          </div>
+          <h4 className="sd-block__subtitle">
+            {text.appearance.title}
+            <SettingsInfoHint content={text.appearance.hint} />
+          </h4>
           <div className="sd-seg">
             <button
               type="button"

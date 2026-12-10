@@ -49,7 +49,8 @@ export type SettingsLyricsText = {
     title: string;
     hint: string;
     token: string;
-    tokenHint: string;
+    tokenMissing: string;
+    tokenHowTo: string;
     tokenIsSaved: string;
     tokenPlaceholder: string;
     tokenReplace: string;
@@ -147,7 +148,8 @@ export const zhCN: SettingsLyricsText = {
     title: "Apple Music 官方歌词",
     hint: "用 Apple Music 播放时，先查 Apple 自己的逐字歌词和翻译，要 Apple Music 订阅。只在播放器是 Apple Music 时才问 Apple，会把歌名、歌手和时长发过去。",
     token: "Apple Music 令牌",
-    tokenHint: "还没有保存令牌。取法：在浏览器登录 music.apple.com，打开开发者工具 → 应用（Application）→ Cookie，复制 media-user-token 的值贴到这里。只存在系统凭据里，过期了重新贴一次。",
+    tokenMissing: "还没有保存令牌。",
+    tokenHowTo: "取法：在浏览器登录 music.apple.com，打开开发者工具 → 应用（Application）→ Cookie，复制 media-user-token 的值贴到这里。只存在系统凭据里，过期了重新贴一次。",
     tokenIsSaved: "令牌已保存在系统凭据里。歌词拿不到时可能是过期了，重新贴一次。",
     tokenPlaceholder: "media-user-token 的值",
     tokenReplace: "贴新的令牌替换",
@@ -245,7 +247,8 @@ export const en: SettingsLyricsText = {
     title: "Apple Music lyrics",
     hint: "While Apple Music plays, Apple's own word-by-word lyrics and translations are tried first; needs an Apple Music subscription. Apple is asked only when the player is Apple Music, and gets the title, artist and length.",
     token: "Apple Music token",
-    tokenHint: "No token saved yet. To get one, sign in at music.apple.com in a browser, open the developer tools → Application → Cookies, and paste the value of media-user-token here. It is kept only in the system's credential store; paste it again when it expires.",
+    tokenMissing: "No token saved yet.",
+    tokenHowTo: "To get one, sign in at music.apple.com in a browser, open the developer tools → Application → Cookies, and paste the value of media-user-token here. It is kept only in the system's credential store; paste it again when it expires.",
     tokenIsSaved: "The token is saved in the system's credential store. If lyrics stop coming, it may have expired: paste it again.",
     tokenPlaceholder: "Value of media-user-token",
     tokenReplace: "Paste a new token to replace it",

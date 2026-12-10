@@ -1,4 +1,5 @@
 import { createContext, type ReactNode } from "react";
+import { SettingsInfoHint } from "./SettingsInfoHint";
 import "./SettingsGroup.css";
 
 export const SettingsGroupTitleContext = createContext("");
@@ -6,12 +7,14 @@ export const SettingsDisabledContext = createContext(false);
 
 export function SettingsGroup({
   title,
+  hint,
   action,
   footer,
   plain = false,
   children,
 }: {
   title?: string;
+  hint?: ReactNode;
   action?: ReactNode;
   footer?: ReactNode;
   plain?: boolean;
@@ -21,7 +24,12 @@ export function SettingsGroup({
     <section className="settings-group">
       {title || action ? (
         <div className="settings-group__header">
-          {title ? <h2 className="settings-group__title">{title}</h2> : <span />}
+          {title ? (
+            <h2 className={hint ? "settings-group__title settings-group__title--hinted" : "settings-group__title"}>
+              {title}
+              {hint ? <SettingsInfoHint content={hint} /> : null}
+            </h2>
+          ) : <span />}
           {action}
         </div>
       ) : null}

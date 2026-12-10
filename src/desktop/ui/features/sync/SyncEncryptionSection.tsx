@@ -208,7 +208,7 @@ export function SyncEncryptionSection({ status, busy, startOpen = false }: SyncS
                 <span>{copy.recoveryTitle}</span>
               </span>
             }
-            description={copy.recoveryDescription}
+            hint={copy.recoveryDescription}
           >
             <div className="sync-encryption__recovery-actions">
               <button

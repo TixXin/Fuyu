@@ -1,5 +1,6 @@
 import { Check, Search, ShieldOff } from "lucide-react";
 import type { MarketCatalogAction } from "@fuyu/plugin-services";
+import { SettingsInfoHint } from "../../../../components/settings/SettingsInfoHint";
 import { useLocale, useTranslation } from "../../../../i18n";
 import { ActionGlyph } from "../ActionRow";
 import { actionStatus, filterActions, localizedText, sortActions, type ActionMarketSort, type ActionMarketStatus } from "./actionMarketModel";
@@ -72,7 +73,7 @@ export function ActionMarketSection({ actions, query, sort, available, onOpen }:
     <section className="market-section action-market" data-market-actions>
       <div className="plugin-page__summary action-market__intro">
         <b>{text.count(actions.length)}</b>
-        <span>{text.hint}</span>
+        <SettingsInfoHint content={text.hint} />
       </div>
       {available ? null : <p className="plugin-callout" role="note" data-actions-off>{text.actionsOff}</p>}
       {shown.length === 0 ? (

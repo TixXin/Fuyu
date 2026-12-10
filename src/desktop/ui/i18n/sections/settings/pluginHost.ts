@@ -45,6 +45,7 @@ export type SettingsPluginHostText = {
   clearSearch: string;
   stateCol: string;
   builtinSummaries: Record<BuiltinPluginName, string>;
+  builtinOffNotes: Record<"cc-connect" | "ssh-tunnel", string>;
   builtinNames: Record<BuiltinPluginName, string>;
   memoryShort: string;
   memoryTitles: Record<HostMemoryMeasureText, string>;
@@ -167,8 +168,8 @@ export const zhCN: SettingsPluginHostText = {
     agents: "AI 代理会话状态、工具审批与远程连接，提供 agents/v1 服务",
     "session-ring": "收起条上的 Agent 会话分段环；读 AI Agent 插件的会话列表",
     "claude-usage": "收起条上的 Agent 用量双环（Claude、Codex、GLM、Kimi）",
-    "cc-connect": "设置在 AI Agent → 提醒；关掉后手机推送的 cc-connect 通道也停用",
-    "ssh-tunnel": "设置在 AI Agent → SSH 远程；只支持 Windows，关掉后反向隧道结束",
+    "cc-connect": "设置在 AI Agent → 提醒",
+    "ssh-tunnel": "设置在 AI Agent → SSH 远程；只支持 Windows",
     "local-api": "设置在 扩展 → 本机接口；转给待办、AI Agent、剪贴板的请求，那个插件关着时回 503",
     "center-pattern": "收起条中心的眼睛动画与随 Agent 状态变表情的宠物",
     messages: "QQ、微信提醒与多邮箱收信",
@@ -183,6 +184,10 @@ export const zhCN: SettingsPluginHostText = {
     actions: "运行你建的「动作」：不写代码的步骤文件，出现在剪贴板 Ctrl+K、划词动作条和快捷键里；提供 actions/v1 服务",
     "theme-market": "浏览、预览并应用社区主题或保存为本地预设",
     updater: "后台检查版本更新与应用内安装",
+  },
+  builtinOffNotes: {
+    "cc-connect": "关掉后手机推送的 cc-connect 通道也停用",
+    "ssh-tunnel": "关掉后反向隧道结束",
   },
   builtinNames: {
     todos: "待办",
@@ -364,8 +369,8 @@ export const en: SettingsPluginHostText = {
     agents: "AI agent session status, tool approvals and remote links; provides agents/v1",
     "session-ring": "Segmented session ring on the collapsed bar; reads AI Agent sessions",
     "claude-usage": "Dual usage rings on the collapsed bar (Claude, Codex, GLM, Kimi)",
-    "cc-connect": "Settings under AI Agent → Alerts; off also stops cc-connect phone push",
-    "ssh-tunnel": "Settings under AI Agent → SSH remote; Windows only, off ends reverse tunnels",
+    "cc-connect": "Settings under AI Agent → Alerts",
+    "ssh-tunnel": "Settings under AI Agent → SSH remote; Windows only",
     "local-api": "Settings under Extensions → Local API; answers 503 when target plugin is off",
     "center-pattern": "Center eye animation and pets that react to AI Agent states",
     messages: "QQ, WeChat and mail alerts",
@@ -380,6 +385,10 @@ export const en: SettingsPluginHostText = {
     actions: "Runs your actions: step files without code, in clipboard Ctrl+K, the selection bar and shortcuts; provides actions/v1",
     "theme-market": "Browse, preview and apply community themes or save as presets",
     updater: "Background update checks and in-app installation",
+  },
+  builtinOffNotes: {
+    "cc-connect": "Off also stops cc-connect phone push",
+    "ssh-tunnel": "Off ends reverse tunnels",
   },
   builtinNames: {
     todos: "To-dos",

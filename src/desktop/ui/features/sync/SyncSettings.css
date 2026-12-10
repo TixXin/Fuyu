@@ -491,8 +491,8 @@
   letter-spacing: 0.2em;
 }
 
-.sync-lan__hint {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: var(--color-text-muted);
+.sync-encryption__label-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }

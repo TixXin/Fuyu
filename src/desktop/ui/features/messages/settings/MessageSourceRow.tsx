@@ -3,7 +3,7 @@ import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { SettingsSwitch } from "../../../components/settings/SettingsSwitch";
 import type { SourceTone } from "./sourceRows.ts";
 
-export function MessageSourceRow({ kind, icon, name, enabled, tone, status, capability, extra, badge, action, disabled, onToggle }: {
+export function MessageSourceRow({ kind, icon, name, enabled, tone, status, capability, hint, badge, action, disabled, onToggle }: {
   kind: string;
   icon: ReactNode;
   name: string;
@@ -11,7 +11,7 @@ export function MessageSourceRow({ kind, icon, name, enabled, tone, status, capa
   tone: SourceTone;
   status?: string;
   capability?: string;
-  extra?: ReactNode;
+  hint?: ReactNode;
   badge?: ReactNode;
   action?: ReactNode;
   disabled?: boolean;
@@ -23,6 +23,7 @@ export function MessageSourceRow({ kind, icon, name, enabled, tone, status, capa
       className={`source-row source-row--${kind}${enabled ? "" : " source-row--off"}`}
       labelFor={id}
       title={<><span className="source-row__icon" aria-hidden="true">{icon}</span>{name}</>}
+      hint={hint}
       description={
         <span className="source-row__meta" data-search="off">
           {enabled && status ? (
@@ -32,7 +33,6 @@ export function MessageSourceRow({ kind, icon, name, enabled, tone, status, capa
             </span>
           ) : null}
           {capability ? <span className="source-row__capability">{capability}</span> : null}
-          {extra}
         </span>
       }
       control={<>{badge}{action}<SettingsSwitch id={id} checked={enabled} disabled={disabled} onChange={onToggle} /></>}

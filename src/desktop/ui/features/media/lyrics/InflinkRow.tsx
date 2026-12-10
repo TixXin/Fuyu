@@ -38,7 +38,7 @@ export function InflinkRow() {
     }
   };
 
-  let description: string = text.hint;
+  let description: string | undefined;
   let control = null;
   if (state && !state.betterNcm) {
     description = text.needsBetterNcm;
@@ -65,7 +65,8 @@ export function InflinkRow() {
   return (
     <SettingsRow
       title={text.title}
-      description={error ? `${description} ${text.failed(error)}${state?.betterNcm ? ` ${text.manual(`${state.betterNcm}\\plugins`)}` : ""}` : description}
+      hint={text.hint}
+      description={error ? `${description ? `${description} ` : ""}${text.failed(error)}${state?.betterNcm ? ` ${text.manual(`${state.betterNcm}\\plugins`)}` : ""}` : description}
       control={control}
     />
   );

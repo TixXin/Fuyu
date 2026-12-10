@@ -3547,7 +3547,7 @@
       "zh-CN": {
         "group": "歌词",
         "title": "Apple Music 令牌",
-        "description": "还没有保存令牌。取法：在浏览器登录 music.apple.com，打开开发者工具 → 应用（Application）→ Cookie，复制 media-user-token 的值贴到这里。只存在系统凭据里，过期了重新贴一次。"
+        "description": "还没有保存令牌。 取法：在浏览器登录 music.apple.com，打开开发者工具 → 应用（Application）→ Cookie，复制 media-user-token 的值贴到这里。只存在系统凭据里，过期了重新贴一次。"
       },
       "en": {
         "group": "Lyrics",
@@ -4950,88 +4950,104 @@
       "page": "messagesIm",
       "zh-CN": {
         "group": "更多聊天软件",
-        "title": "Telegram"
+        "title": "Telegram",
+        "description": "Telegram 默认用自己的弹窗，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。在 Telegram「Settings → Notifications and Sounds」里打开「Use Windows notifications」，就能显示发送人和内容。"
       },
       "en": {
         "group": "More chat apps",
-        "title": "Telegram"
+        "title": "Telegram",
+        "description": "Telegram uses its own popups by default, so Fuyu only sees the taskbar flash and shows 'New reminder'. Turn on Settings > Notifications and Sounds > Use Windows notifications in Telegram to show the sender and message."
       }
     },
     {
       "page": "messagesIm",
       "zh-CN": {
         "group": "更多聊天软件",
-        "title": "飞书"
+        "title": "飞书",
+        "description": "飞书发 Windows 系统通知，浮屿从通知里读发送人和内容。只提示「有新提醒」时，在 Windows「设置 → 系统 → 通知」里允许飞书，并在飞书「设置 → 通知」里打开横幅通知和消息内容。"
       },
       "en": {
         "group": "More chat apps",
-        "title": "Feishu"
+        "title": "Feishu",
+        "description": "Feishu sends Windows notifications, and Fuyu reads the sender and message from them. If you only see 'New reminder', allow Feishu under Windows Settings > System > Notifications and turn on banners with message content under Settings > Notifications in Feishu."
       }
     },
     {
       "page": "messagesIm",
       "zh-CN": {
         "group": "更多聊天软件",
-        "title": "Discord"
+        "title": "Discord",
+        "description": "Discord 发 Windows 系统通知，浮屿从通知里读发送人和内容。看不到时，在 Windows「设置 → 系统 → 通知」里允许 Discord，并在 Discord「用户设置 → 通知」里打开桌面通知。"
       },
       "en": {
         "group": "More chat apps",
-        "title": "Discord"
+        "title": "Discord",
+        "description": "Discord sends Windows notifications, and Fuyu reads the sender and message from them. If nothing shows, allow Discord under Windows Settings > System > Notifications and turn on desktop notifications in Discord's User Settings > Notifications."
       }
     },
     {
       "page": "messagesIm",
       "zh-CN": {
         "group": "更多聊天软件",
-        "title": "WhatsApp"
+        "title": "WhatsApp",
+        "description": "WhatsApp 发 Windows 系统通知，浮屿从通知里读发送人和内容。看不到内容时，在 WhatsApp「设置 → 通知」里打开「显示预览」，并在 Windows「设置 → 系统 → 通知」里允许 WhatsApp。"
       },
       "en": {
         "group": "More chat apps",
-        "title": "WhatsApp"
+        "title": "WhatsApp",
+        "description": "WhatsApp sends Windows notifications, and Fuyu reads the sender and message from them. If the message is missing, turn on Show previews under Settings > Notifications in WhatsApp and allow WhatsApp under Windows Settings > System > Notifications."
       }
     },
     {
       "page": "messagesIm",
       "zh-CN": {
         "group": "更多聊天软件",
-        "title": "TIM"
+        "title": "TIM",
+        "description": "TIM 只用自己的弹窗，不发 Windows 系统通知，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」，TIM 里也没有能改的设置。"
       },
       "en": {
         "group": "More chat apps",
-        "title": "TIM"
+        "title": "TIM",
+        "description": "TIM only uses its own popups and sends no Windows notifications, so Fuyu only sees the taskbar flash and shows 'New reminder'; TIM has no setting that changes this."
       }
     },
     {
       "page": "messagesIm",
       "zh-CN": {
         "group": "更多聊天软件",
-        "title": "钉钉"
+        "title": "钉钉",
+        "description": "钉钉只给群里 @ 你的消息发 Windows 系统通知，这类消息能看到发送人和内容；其他消息钉钉用自己的弹窗，浮屿只看得到任务栏闪烁，只提示「有新提醒」。"
       },
       "en": {
         "group": "More chat apps",
-        "title": "DingTalk"
+        "title": "DingTalk",
+        "description": "DingTalk sends Windows notifications only for group messages that @-mention you, which show the sender and message; for everything else it uses its own popups, so Fuyu only sees the taskbar flash and shows 'New reminder'."
       }
     },
     {
       "page": "messagesIm",
       "zh-CN": {
         "group": "更多聊天软件",
-        "title": "企业微信"
+        "title": "企业微信",
+        "description": "企业微信只用自己的弹窗，不发 Windows 系统通知，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。企业微信里的「通知显示消息详情」只管它自己的弹窗，浮屿读不到；微信那种读界面的办法对企业微信用不上。"
       },
       "en": {
         "group": "More chat apps",
-        "title": "WeCom"
+        "title": "WeCom",
+        "description": "WeCom only uses its own popups and sends no Windows notifications, so Fuyu only sees the taskbar flash and shows 'New reminder'. WeCom's 'Show message details in notifications' only affects its own popups, which Fuyu cannot read; the way Fuyu reads WeChat does not work for WeCom."
       }
     },
     {
       "page": "messagesIm",
       "zh-CN": {
         "group": "更多聊天软件",
-        "title": "LINE"
+        "title": "LINE",
+        "description": "LINE 默认用自己的弹窗，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。在 LINE「设置 → 提醒」里把提醒方式切到 Windows 通知并打开显示消息内容，同时在 Windows「设置 → 系统 → 通知」里允许 LINE，就能显示发送人和内容。"
       },
       "en": {
         "group": "More chat apps",
-        "title": "LINE"
+        "title": "LINE",
+        "description": "LINE uses its own popups by default, so Fuyu only sees the taskbar flash and shows 'New reminder'. Switch the notification style to Windows notifications and turn on showing message content under LINE Settings > Notifications, and allow LINE under Windows Settings > System > Notifications, to show the sender and message."
       },
       "since": "0.3.16-beta.12"
     },
@@ -6591,7 +6607,7 @@
       "zh-CN": {
         "group": "岛的形态与排布",
         "title": "有摘要文字时，居中项目",
-        "description": "收起条中间出现待办、Agent、歌词、会议或岛屿名称时，中间车道里的项目如何让位；消息预览和强提醒仍优先完整显示。「宽条共存」需要较宽的收起条或顶部长条，空间不足时自动暂时隐藏。",
+        "description": "收起条中间出现待办、Agent、歌词、会议或岛屿名称时，中间车道里的项目如何让位；消息预览和强提醒仍优先完整显示。「宽条共存」时中间项目留在正中，文字挪到左边；收起条不够宽时改成退到右侧。",
         "options": [
           "暂时隐藏",
           "退到左侧",
@@ -6602,7 +6618,7 @@
       "en": {
         "group": "Island shape & arrangement",
         "title": "When summary text shows",
-        "description": "How items in the middle lane step aside while a to-do, agent title, lyrics, meeting or island name is showing; passing message previews and alerts still take priority. Coexist requires a wider or top-strip bar and falls back to Hide when room is tight.",
+        "description": "How items in the middle lane step aside while a to-do, agent title, lyrics, meeting or island name is showing; passing message previews and alerts still take priority. Coexist keeps the items in the centre and moves the text to the left; when the bar is too narrow they move right instead.",
         "options": [
           "Hide",
           "Move left",

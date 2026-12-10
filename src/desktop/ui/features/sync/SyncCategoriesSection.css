@@ -54,8 +54,15 @@
   gap: 1px;
 }
 
-.sync-tile__name,
-.sync-tile__hint {
+.sync-tile__heading.settings-row__heading {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.sync-tile__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -63,10 +70,6 @@
 
 .sync-tile__name.settings-row__title {
   font-size: 13px;
-}
-
-.sync-tile__hint.settings-row__description {
-  font-size: 11.5px;
 }
 
 .sync-tile__error {

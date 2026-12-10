@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import type { MarketCatalogBundle, MarketCatalogPlugin } from "@fuyu/plugin-services";
+import { SettingsInfoHint } from "../../components/settings/SettingsInfoHint";
 import { useLocale, useTranslation } from "../../i18n";
 import { bundleSummary } from "./pluginBundles";
 import { iconSources } from "./pluginIconSources";
@@ -20,7 +21,7 @@ export function PluginMarketBundles({ bundles, plugins, onOpen }: {
   const byName = new Map(plugins.map((plugin) => [plugin.name, plugin]));
   return (
     <section className="market-section" data-market-section="bundles">
-      <h3 className="plugin-page__heading">{text.heading}<span className="plugin-page__heading-meta">{text.hint}</span></h3>
+      <h3 className="plugin-page__heading"><span className="market-bundles__title">{text.heading}<SettingsInfoHint content={text.hint} /></span></h3>
       <div className="market-grid">
         {bundles.map((bundle) => {
           const title = localized(bundle.displayName, locale, bundle.id);

@@ -16,7 +16,7 @@ import { formatWatchContacts, parseWatchContacts } from "../wechat/watchFilter";
 import { MessageSourceRow } from "./MessageSourceRow";
 import { chatCapability, chatTone, needsAccess, type ChatSource, type ChatSourceState } from "./sourceRows.ts";
 
-function ChatRow({ source, state, health, statusText, exposeUi = false, installed = false, busy, extra, onToggle, onGrant, onOpenSettings, onRetry }: {
+function ChatRow({ source, state, health, statusText, exposeUi = false, installed = false, busy, hint, onToggle, onGrant, onOpenSettings, onRetry }: {
   source: ChatSource;
   state: ChatSourceState;
   health?: IntegrationHealth | null;
@@ -24,7 +24,7 @@ function ChatRow({ source, state, health, statusText, exposeUi = false, installe
   exposeUi?: boolean;
   installed?: boolean;
   busy: boolean;
-  extra?: ReactNode;
+  hint?: ReactNode;
   onToggle: (enabled: boolean) => void;
   onGrant?: () => void;
   onOpenSettings?: () => void;
@@ -58,7 +58,7 @@ function ChatRow({ source, state, health, statusText, exposeUi = false, installe
       tone={tone}
       status={state.error || (access && isMacOS ? labels.waitingForAccessMac : statusText)}
       capability={tone === "ok" || tone === "off" ? labels.capability[chatCapability(source, { mac: isMacOS, wechatExposeUi: exposeUi })] : undefined}
-      extra={tone === "ok" || tone === "off" ? extra : undefined}
+      hint={hint}
       badge={badge}
       action={action}
       disabled={busy}
@@ -165,35 +165,25 @@ export function WeChatSourceRows({ controller }: { controller: WeChatRemindersCo
 export function ImSourceRows({ source, imSources, onToggled }: { source: ImSourceId; imSources: ImSourcesController; onToggled?: () => void }) {
   const t = useTranslation();
   const labels = t.settings.messageSources;
-  const [explained, setExplained] = useState(false);
   const snapshot = imSources.snapshots[source];
   const state = { enabled: snapshot.enabled, status: snapshot.status, error: imSources.actionErrors[source] || snapshot.error };
-  const tone = chatTone(state, isMacOS);
-  const explains = !isMacOS;
 
   return (
-    <>
-      <ChatRow
-        source={source}
-        state={state}
-        health={imSourceHealth(snapshot)}
-        statusText={t.qq.status[snapshot.status]}
-        installed={snapshot.installed}
-        busy={imSources.busySource === "all" || imSources.busySource === source}
-        extra={explains ? (
-          <button className="source-row__more" type="button" aria-expanded={explained} onClick={() => setExplained(!explained)}>{labels.howToSeeContent}</button>
-        ) : undefined}
-        onToggle={(enabled) => {
-          onToggled?.();
-          void imSources.setEnabled(source, enabled);
-        }}
-        onGrant={() => void imSources.requestAccess(source)}
-        onOpenSettings={() => void imSources.openSettings(source)}
-        onRetry={() => void imSources.retry(source)}
-      />
-      {explains && explained && (tone === "ok" || tone === "off") && (
-        <SettingsRow searchable={false} indent title={<span className="source-row__note">{labels.imContentHint[source]}</span>} />
-      )}
-    </>
+    <ChatRow
+      source={source}
+      state={state}
+      health={imSourceHealth(snapshot)}
+      statusText={t.qq.status[snapshot.status]}
+      installed={snapshot.installed}
+      busy={imSources.busySource === "all" || imSources.busySource === source}
+      hint={isMacOS ? undefined : labels.imContentHint[source]}
+      onToggle={(enabled) => {
+        onToggled?.();
+        void imSources.setEnabled(source, enabled);
+      }}
+      onGrant={() => void imSources.requestAccess(source)}
+      onOpenSettings={() => void imSources.openSettings(source)}
+      onRetry={() => void imSources.retry(source)}
+    />
   );
 }

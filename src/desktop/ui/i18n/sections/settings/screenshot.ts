@@ -164,7 +164,7 @@ export const zhCN: SettingsScreenshotText = {
   readLanguages: "识别语言",
   readLanguagesHint: "识别文字用的是 Windows 自带的文字识别，能认哪些语言看 Windows 装了哪些。",
   readLanguagesStatus: (names, english) => {
-    const installed = `识别文字用的是 Windows 自带的文字识别，现在装了：${names.join("、")}。`;
+    const installed = `现在装了：${names.join("、")}。`;
     if (english === false) return `${installed}没有英语，所以认英文会把单词拆开、漏词。到 Windows 设置的「时间和语言 → 语言和区域」添加「英语（美国）」，不用设成显示语言；装好后回到这里会看到它，整行的英文就交给它认，浮屿不用重启。`;
     return english ? `${installed}整行的英文交给「${english}」认，带中文的行不变。` : installed;
   },
@@ -275,7 +275,7 @@ export const en: SettingsScreenshotText = {
   readLanguages: "Recognition languages",
   readLanguagesHint: "Text is read by Windows' own text recognition, in the languages Windows has installed.",
   readLanguagesStatus: (names, english) => {
-    const installed = `Text is read by Windows' own text recognition. Installed now: ${names.join(", ")}.`;
+    const installed = `Installed now: ${names.join(", ")}.`;
     if (english === false) return `${installed} English is not among them, so English comes out with split and missing words. In Windows Settings, under Time & language, Language & region, add English (United States); it does not have to be the display language. Once it shows up here, whole lines of English are read with it, with no restart.`;
     return english ? `${installed} Whole lines of English are read with ${english}; lines with Chinese are unchanged.` : installed;
   },

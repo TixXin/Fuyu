@@ -142,7 +142,7 @@ if (query.has("matrix")) {
     check(commandKeybindingCalls.length === 1 && commandKeybindingCalls[0].plugin === "dev.example.todo-sync" && commandKeybindingCalls[0].command === "sync-now" && commandKeybindingCalls[0].keybinding === "",
       "Turning a plugin shortcut off saves an empty shortcut for that command");
     const islandShortcutGroup = [...document.querySelectorAll<HTMLElement>(".settings-group")].find((group) => group.querySelector(".settings-group__title")?.textContent === "岛屿");
-    const islandShortcutLabels = [...(islandShortcutGroup?.querySelectorAll(".shortcut-control__meta span") ?? [])].map((span) => span.textContent ?? "").join("|");
+    const islandShortcutLabels = [...(islandShortcutGroup?.querySelectorAll(".shortcut-control__meta > span") ?? [])].map((span) => span.textContent ?? "").join("|");
     check(islandShortcutLabels === "展开 / 收起面板|切换岛的上下层", "Settings > Shortcuts lists both expand/collapse panel and island layer shortcuts under Island");
     const finder = element<HTMLButtonElement>("button[aria-label='按键查询']");
     await act(async () => { finder.click(); });

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AlertTriangle, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { SettingsInfoHint } from "../../components/settings/SettingsInfoHint";
 import { SettingsInput } from "../../components/settings/SettingsInput";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import type { SyncEncryptionText } from "../../i18n/sections/syncEncryption";
@@ -175,7 +176,6 @@ export function SyncEncryptionChangePanel({
 
   return (
     <div className="sync-encryption__panel">
-      <p className="sync-encryption__note">{copy.changePassphraseHint}</p>
       <div className="sync-encryption__fields">
         <label className="sync-encryption__label" htmlFor="sync-enc-current">
           <span>{copy.currentSecretLabel}</span>
@@ -190,7 +190,10 @@ export function SyncEncryptionChangePanel({
           />
         </label>
         <label className="sync-encryption__label" htmlFor="sync-enc-new">
-          <span>{copy.newPassphraseLabel}</span>
+          <span className="sync-encryption__label-text">
+            {copy.newPassphraseLabel}
+            <SettingsInfoHint content={copy.changePassphraseHint} />
+          </span>
           <SecretField
             id="sync-enc-new"
             value={newPassphrase}
