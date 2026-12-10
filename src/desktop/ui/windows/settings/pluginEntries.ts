@@ -34,7 +34,7 @@ export interface InstalledEntry {
 
 export type InstalledFilter = "all" | "on" | "off" | "attention";
 
-export function localized(value: MarketLocalizedText | string | undefined | null, locale: string): string | null {
+export function localized(value: Partial<MarketLocalizedText> | string | undefined | null, locale: string): string | null {
   if (!value) return null;
   if (typeof value === "string") return value.trim() || null;
   const text = locale === "en" ? value.en || value["zh-CN"] : value["zh-CN"] || value.en;
@@ -44,6 +44,8 @@ export function localized(value: MarketLocalizedText | string | undefined | null
 function titleOf(plugin: PluginStatus, market: MarketCatalogPlugin | undefined, installed: InstalledMarketPlugin | undefined, locale: string): string {
   const fromMarket = localized(market?.displayName, locale) ?? localized(installed?.displayName, locale);
   if (fromMarket) return fromMarket;
+  const fromManifest = localized(plugin.displayName, locale);
+  if (fromManifest) return fromManifest;
   const raw = plugin.name?.trim();
   if (!raw || raw.startsWith("./") || raw.startsWith("../") || raw.startsWith("file:")) return plugin.id;
   return raw;

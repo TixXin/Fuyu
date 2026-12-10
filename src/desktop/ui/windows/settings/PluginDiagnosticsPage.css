@@ -313,8 +313,17 @@
   color: var(--text-1);
 }
 
-.plugin-diag__name-text {
+.plugin-diag__id {
+  min-width: 0;
+  overflow: hidden;
   font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plugin-diag__name-text {
+  flex: none;
+  color: var(--text-2);
 }
 
 .plugin-diag__dot {

@@ -33,6 +33,7 @@ export interface PluginStatus {
   state: string;
   kind?: PluginKind;
   source?: string;
+  displayName?: { "zh-CN"?: string; en?: string };
   undeclared?: { provides?: string[]; client?: string[] };
   unreachableClients?: string[];
   waitingFor?: string[];
