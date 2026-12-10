@@ -29,12 +29,11 @@ function Pict({ lane }: { lane: BarLane }) {
   );
 }
 
-export function CollapsedLanes({ layout, editor, notch, frame, centers, styled, selected, onSelect, onStyle }: {
+export function CollapsedLanes({ layout, editor, notch, frame, styled, selected, onSelect, onStyle }: {
   layout: CollapsedLayout;
   notch: boolean;
   frame: MirrorFrame | null;
   editor: CollapsedEditor;
-  centers: readonly string[];
   styled: (id: string) => boolean;
   selected: string | null;
   onSelect: (id: string) => void;
@@ -135,7 +134,6 @@ export function CollapsedLanes({ layout, editor, notch, frame, centers, styled, 
 
   const byId = new Map(view.map((placement) => [placement.id, placement]));
   const laneChips = (lane: BarLane) => {
-    if (lane === "center") return centers.map((id) => chip(null, id, "center"));
     const ids = laneIds(view, lane, listed);
     const fold = lane === "shelf" ? null : firstSpilled(ids, noRoom);
     let folded = false;
@@ -152,11 +150,10 @@ export function CollapsedLanes({ layout, editor, notch, frame, centers, styled, 
 
   const over = (lane: string) => {
     if (!drag) return undefined;
-    if (drag.lane === lane) return lane === "center" ? "deny" : "drop";
-    return lane === "center" ? "no" : "yes";
+    return drag.lane === lane ? "drop" : "yes";
   };
   const off = laneIds(view, "off", listed);
-  const onBar = ["left", "right", "shelf"].reduce((count, lane) => count + laneIds(view, lane as LaneId, listed).length, 0);
+  const onBar = ["left", "center", "right", "shelf"].reduce((count, lane) => count + laneIds(view, lane as LaneId, listed).length, 0);
   const menuItem = menu ? byId.get(menu.id) : undefined;
 
   return (
@@ -170,14 +167,14 @@ export function CollapsedLanes({ layout, editor, notch, frame, centers, styled, 
             <span className="collapsed-lanes__count">{onBar}</span>
           </header>
           <div className="collapsed-lanes__lanes">
-            {LANES.filter((lane) => lane !== "center" || centers.length > 0).map((lane) => {
+            {LANES.map((lane) => {
               const chips = laneChips(lane);
               return (
                 <div key={lane} className="collapsed-lanes__lane" data-lane={lane} data-over={over(lane)}>
                   <div className="collapsed-lanes__lane-head">
                     <Pict lane={lane} />
                     <b>{text.name[lane]}</b>
-                    <span className="collapsed-lanes__lane-hint" title={hint(lane)}>{drag?.lane === lane && lane === "center" ? text.denyCenter : hint(lane)}</span>
+                    <span className="collapsed-lanes__lane-hint" title={hint(lane)}>{hint(lane)}</span>
                   </div>
                   <div className="collapsed-lanes__list" role="listbox" aria-label={text.name[lane]}>
                     {chips.length > 0 ? chips : <span className="collapsed-lanes__none">{text.dropHere}</span>}

@@ -5,6 +5,7 @@ import { visibleLines } from "../../features/plugin-kernel/islandContributions";
 import { useIslandContributed } from "../../features/plugin-kernel/useIslandContributions";
 import { useTranslation } from "../../i18n";
 import { screenRoom } from "../../lib/settings/panelRoom";
+import type { CollapsedWidthMode } from "../../lib/settings/types";
 import { collapsedWidth } from "./collapsedWidth";
 import { collapsedFit } from "./collapsedFitStore";
 import { collapsedContent } from "./collapsedContent";
@@ -31,9 +32,9 @@ function useScreenRoomWidth() {
   return width;
 }
 
-export function useCollapsedBarCap(scale: number, widthExtra: number, onTaskbar: boolean) {
+export function useCollapsedBarCap(scale: number, widthExtra: number, onTaskbar: boolean, widthMode: CollapsedWidthMode = "auto") {
   const roomWidth = useScreenRoomWidth();
-  return maxCollapsedIslandWidth(scale, { widthExtra, onTaskbar, roomWidth });
+  return maxCollapsedIslandWidth(scale, { widthExtra, onTaskbar, roomWidth }, onTaskbar ? "auto" : widthMode);
 }
 
 type CollapsedWidthInput = {
@@ -41,14 +42,19 @@ type CollapsedWidthInput = {
   noticeText: string | null;
   showTitle: boolean;
   widthExtra: number;
+  widthMode?: CollapsedWidthMode;
+  fixedWidth?: number;
+  stripPercent?: number;
+  collapsedScale?: number;
   peeking: boolean;
   slots: CollapsedSlots;
   cap?: number;
   growWidth?: number;
 };
 
-export function useCollapsedWidth({ barText, noticeText, showTitle, widthExtra, peeking, slots, cap, growWidth = 0 }: CollapsedWidthInput) {
+export function useCollapsedWidth({ barText, noticeText, showTitle, widthExtra, widthMode = "auto", fixedWidth, stripPercent, collapsedScale = 1, peeking, slots, cap, growWidth = 0 }: CollapsedWidthInput) {
   const t = useTranslation();
+  const roomWidth = useScreenRoomWidth();
   const { lines, alerts } = useIslandContributed();
   const fitWidth = useSyncExternalStore(collapsedFit.subscribe, collapsedFit.total);
   const overflowHeld = useSyncExternalStore(collapsedFit.subscribe, collapsedFit.isHeld);
@@ -60,6 +66,11 @@ export function useCollapsedWidth({ barText, noticeText, showTitle, widthExtra, 
     appName: t.island.appName,
     showTitle: barText && showTitle,
     widthExtra,
+    widthMode,
+    fixedWidth,
+    stripPercent,
+    collapsedScale,
+    roomWidth,
     peeking,
     center: Boolean(slots.center),
     centerWidth: slots.centerWidth ?? 0,
@@ -71,5 +82,5 @@ export function useCollapsedWidth({ barText, noticeText, showTitle, widthExtra, 
     cap,
     viewportWidth: window.innerWidth,
     devicePixelRatio: window.devicePixelRatio,
-  }), [lines, barText, noticeText, t, showTitle, widthExtra, peeking, slots, fitWidth, contentWidth, overflowHeld, alerted, cap, growWidth]);
+  }), [lines, barText, noticeText, t, showTitle, widthExtra, widthMode, fixedWidth, stripPercent, collapsedScale, roomWidth, peeking, slots, fitWidth, contentWidth, overflowHeld, alerted, cap, growWidth]);
 }

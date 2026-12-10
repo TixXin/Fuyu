@@ -36,6 +36,7 @@ export const BACKUP_KEYS = [
   "fuyu-todo-prefs",
   "fuyu-calendar-prefs",
   "fuyu-battery-prefs",
+  "fuyu-clock-prefs",
   "fuyu-market-plugins",
   "fuyu-actions",
 ] as const;

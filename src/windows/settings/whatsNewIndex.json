@@ -27,6 +27,30 @@
     },
     {
       "page": "appearance",
+      "since": "next",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "收起条宽度模式"
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Collapsed bar width mode"
+      }
+    },
+    {
+      "page": "appearance",
+      "since": "next",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "收起条厚度"
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Collapsed bar height"
+      }
+    },
+    {
+      "page": "appearance",
       "since": "0.3.16-beta.2",
       "zh-CN": {
         "group": "折叠岛屿",
@@ -59,6 +83,114 @@
       "en": {
         "group": "Desktop widgets",
         "title": "Show widgets on desktop"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "中区与排版规则",
+        "title": "有摘要文字时，居中项目"
+      },
+      "en": {
+        "group": "Middle & bar layout",
+        "title": "When summary text shows"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "中区与排版规则",
+        "title": "摘要文字对齐"
+      },
+      "en": {
+        "group": "Middle & bar layout",
+        "title": "Summary text alignment"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "中区与排版规则",
+        "title": "收起条宽度模式"
+      },
+      "en": {
+        "group": "Middle & bar layout",
+        "title": "Collapsed bar width mode"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "中区与排版规则",
+        "title": "收起条厚度"
+      },
+      "en": {
+        "group": "Middle & bar layout",
+        "title": "Collapsed bar height"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "中区与排版规则",
+        "title": "显示右侧快速收起圆点"
+      },
+      "en": {
+        "group": "Middle & bar layout",
+        "title": "Show right-side quick tuck dot"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "",
+        "title": "时间格式"
+      },
+      "en": {
+        "group": "",
+        "title": "Time format"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "",
+        "title": "显示秒"
+      },
+      "en": {
+        "group": "",
+        "title": "Show seconds"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "",
+        "title": "附带日期"
+      },
+      "en": {
+        "group": "",
+        "title": "Show date"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "",
+        "title": "点击时钟"
+      },
+      "en": {
+        "group": "",
+        "title": "On click"
       }
     },
     {

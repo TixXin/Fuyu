@@ -11,17 +11,18 @@ export type SettingsCollapsedItemsText = {
   lanes: SettingsCollapsedLanesText;
   place: {
     left: (position: number) => string;
+    center: (position: number) => string;
     right: (position: number) => string;
     panel: string;
     hidden: string;
     text: string;
-    center: string;
     absent: string;
   };
   item: {
     center: string;
     todoCount: string;
     statusLight: string;
+    clock: string;
     mail: string;
     update: string;
     deviceUse: string;
@@ -30,6 +31,17 @@ export type SettingsCollapsedItemsText = {
     music: string;
     sessionCount: string;
     usage: (agent: string) => string;
+  };
+  rules: {
+    title: string;
+    centerConflict: string;
+    centerConflictHint: string;
+    centerConflictOptions: Record<"hide" | "left" | "right" | "coexist", string>;
+    textAlign: string;
+    textAlignHint: string;
+    textAlignOptions: Record<"left" | "center", string>;
+    showQuietButton: string;
+    showQuietButtonHint: string;
   };
 };
 
@@ -90,7 +102,7 @@ export const zhCN: SettingsCollapsedItemsText = {
     keys: "拖动换位置 · 空格拿起后用方向键 · 右键有菜单",
     onBar: "在收起条上",
     name: { left: "左侧", center: "中间", right: "右侧", shelf: "小面板", off: "可以放上去" },
-    laneHint: { left: "摘要左边", center: "位置固定，只能改样式", right: "摘要右边", shelf: "一直收在「+N」里，点开才看到，不占条上的位置" },
+    laneHint: { left: "摘要左边", center: "无摘要时居中显示", right: "摘要右边", shelf: "一直收在「+N」里，点开才看到，不占条上的位置" },
     offDrop: "松手就拿下来",
     allOn: "都放上去了",
     dropHere: "拖到这里",
@@ -136,17 +148,18 @@ export const zhCN: SettingsCollapsedItemsText = {
   },
   place: {
     left: (position) => `左侧第 ${position} 个`,
+    center: (position) => `中间第 ${position} 个`,
     right: (position) => `右侧第 ${position} 个`,
     panel: "在「+N」小面板里",
     hidden: "不显示",
     text: "文字位",
-    center: "中间",
     absent: "没在岛上",
   },
   item: {
     center: "中心图案",
     todoCount: "剩余待办数",
     statusLight: "浮屿水母",
+    clock: "时钟",
     mail: "新邮件提醒",
     update: "更新提醒",
     deviceUse: "摄像头 / 麦克风",
@@ -155,6 +168,17 @@ export const zhCN: SettingsCollapsedItemsText = {
     music: "音乐",
     sessionCount: "会话数 / 会话环",
     usage: (agent) => `用量环 · ${agent}`,
+  },
+  rules: {
+    title: "中区与排版规则",
+    centerConflict: "有摘要文字时，居中项目",
+    centerConflictHint: "收起条中间出现待办、Agent、歌词、会议或岛屿名称时，中间车道里的项目如何让位；消息预览和强提醒仍优先完整显示。「宽条共存」需要较宽的收起条或顶部长条，空间不足时自动暂时隐藏。",
+    centerConflictOptions: { hide: "暂时隐藏", left: "退到左侧", right: "退到右侧", coexist: "宽条共存" },
+    textAlign: "摘要文字对齐",
+    textAlignHint: "控制待办、Agent、会议、歌词与岛屿名称在中间文字区的对齐方式。",
+    textAlignOptions: { left: "靠左", center: "居中" },
+    showQuietButton: "显示右侧快速收起圆点",
+    showQuietButtonHint: "没有会话数时在收起条最右侧显示贴边收起小圆点。关掉后，仅保留中间项目时左右完全对称。",
   },
 };
 
@@ -172,7 +196,7 @@ export const en: SettingsCollapsedItemsText = {
     keys: "Drag to move · Space to pick up, then arrow keys · Right-click for a menu",
     onBar: "On the collapsed bar",
     name: { left: "Left", center: "Middle", right: "Right", shelf: "+N panel", off: "Not on the bar" },
-    laneHint: { left: "Left of the summary", center: "Fixed in place; only the style changes", right: "Right of the summary", shelf: "Always kept behind +N; open it to see them, they take no room on the bar" },
+    laneHint: { left: "Left of the summary", center: "Centered when no summary text shows", right: "Right of the summary", shelf: "Always kept behind +N; open it to see them, they take no room on the bar" },
     offDrop: "Drop to take it off",
     allOn: "Everything is on the bar",
     dropHere: "Drag here",
@@ -218,17 +242,18 @@ export const en: SettingsCollapsedItemsText = {
   },
   place: {
     left: (position) => `left, no. ${position}`,
+    center: (position) => `middle, no. ${position}`,
     right: (position) => `right, no. ${position}`,
     panel: "behind +N",
     hidden: "hidden",
     text: "text slot",
-    center: "middle",
     absent: "not on the island",
   },
   item: {
     center: "Center pattern",
     todoCount: "Todos left",
     statusLight: "Fuyu jellyfish",
+    clock: "Clock",
     mail: "New mail",
     update: "Update available",
     deviceUse: "Camera / microphone",
@@ -237,5 +262,16 @@ export const en: SettingsCollapsedItemsText = {
     music: "Music",
     sessionCount: "Session count / ring",
     usage: (agent) => `Usage ring · ${agent}`,
+  },
+  rules: {
+    title: "Middle & bar layout",
+    centerConflict: "When summary text shows",
+    centerConflictHint: "How items in the middle lane step aside while a to-do, agent title, lyrics, meeting or island name is showing; passing message previews and alerts still take priority. Coexist requires a wider or top-strip bar and falls back to Hide when room is tight.",
+    centerConflictOptions: { hide: "Hide", left: "Move left", right: "Move right", coexist: "Coexist" },
+    textAlign: "Summary text alignment",
+    textAlignHint: "Aligns to-do, agent, meeting, lyrics and island name text in the middle summary area.",
+    textAlignOptions: { left: "Left", center: "Center" },
+    showQuietButton: "Show right-side quick tuck dot",
+    showQuietButtonHint: "Shows the small edge-tuck dot on the far right when no session count is shown. Turning it off keeps pure centered layouts visually symmetrical.",
   },
 };

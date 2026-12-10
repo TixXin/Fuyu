@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { useCollapsedBarItems, type CollapsedBarItem } from "./collapsedBarItems";
 import { arrangeCollapsedItems, saveCollapsedOverflow, shelfIds, zoneIds, type CollapsedZone } from "../../lib/settings/collapsedItems";
 import { useCollapsedPlacements } from "../../lib/settings/useCollapsedPlacements";
+import type { CollapsedCenterConflict, CollapsedTextAlign } from "../../lib/settings/types";
 import { useTranslation } from "../../i18n";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { shownLine, visibleLines } from "../../features/plugin-kernel/islandContributions";
@@ -20,6 +21,7 @@ import { usePlaceNewPluginItems } from "./usePlaceNewPluginItems";
 import { useCollapsedItemNames } from "./useCollapsedItemNames";
 import { useCollapsedContent } from "./useCollapsedContent";
 import { useCenterClearance } from "./useCenterClearance";
+import { COEXIST_MIN_BAR_WIDTH, resolveCenterUnits } from "./collapsedCenter";
 import { AlertPopup, NotchAlertLeading, NotchAlertTrailing, useActiveAlert } from "./NotchAlert";
 import { IslandSummary } from "./IslandSummary";
 import { DevWatermark } from "../../components/DevWatermark";
@@ -43,11 +45,16 @@ type IslandCollapsedBarProps = {
   notchWingMax?: number;
   notchText?: boolean;
   barCap?: number;
+  collapsedWidthPx?: number;
+  centerConflict?: CollapsedCenterConflict;
+  textAlign?: CollapsedTextAlign;
+  showQuietButton?: boolean;
 };
 
 const NO_SLOTS: CollapsedSlots = {};
 const NO_SOURCES = {};
 const OPENS_BAR = "data-opens-bar";
+const INTERACTIVE_CENTER = "button, a[href], input, select, textarea, [role='button'], [contenteditable='true']";
 
 type BarUnit = { key: string; ids: string[]; node: ReactNode; movable: boolean; keep?: boolean };
 
@@ -92,6 +99,10 @@ export function IslandCollapsedBar({
   notchWingMax = MAX_NOTCH_WING,
   notchText = false,
   barCap,
+  collapsedWidthPx,
+  centerConflict = "hide",
+  textAlign = "left",
+  showQuietButton = true,
 }: IslandCollapsedBarProps) {
   const t = useTranslation();
   const notch = useIslandNotch();
@@ -115,10 +126,6 @@ export function IslandCollapsedBar({
   const openPeek = () => {
     if (peekLine?.action) runIslandAction(peekLine.action);
   };
-  const lineContext: CollapsedLineContext = { showTitle, center: slots.center ?? null, agentIcon: slots.agentIcon ?? null };
-  const lineView = (id: string) => <SlotView key={id} slot={lineSlot} props={lineContext} select={(items) => items.filter((item) => item.id === id)} />;
-  const showCenter = Boolean(slots.center) && !preview && !peekLine && !notice
-    && !(showCollapsedText && (showTitle || lines.some((candidate) => candidate.reserve !== true && candidate.measure !== undefined)));
   const { placements: saved, save: savePlacements } = useCollapsedPlacements();
   const openItemsMenu = useCollapsedContextMenu(!isExpanded && !isTucked, savePlacements);
   const items = useCollapsedBarItems({
@@ -136,6 +143,8 @@ export function IslandCollapsedBar({
   const byId = new Map(items.map((item) => [item.id, item]));
   const zone = (name: CollapsedZone) => zoneIds(placements, name, offered).flatMap((id) => byId.get(id) ?? []);
 
+  const hasStrongInterrupt = Boolean(preview || peekLine || notice || activeAlert);
+  const hasSummaryText = Boolean(showCollapsedText && (showTitle || lines.some((candidate) => candidate.reserve !== true && candidate.measure !== undefined)));
   const alerted = notch !== null && activeAlert !== null;
   const dropped = notch !== null && hasNotchDrop({ preview, notice, peek: peekLine, row: rowLine });
   useEffect(() => {
@@ -147,13 +156,30 @@ export function IslandCollapsedBar({
   const leftWingRef = useRef<HTMLDivElement>(null);
   const rightWingRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  useCollapsedContent(barRef, notch === null);
-  useCenterClearance(barRef, showCenter && notch === null && !isExpanded && !isTucked);
   const leftItems = zone("left");
+  const centerItems = zone("center");
   const rightItems = zone("right");
   const placed = new Set(saved.map(({ id }) => id));
-  const leftUnits = barUnits(leftItems, placed);
-  const rightUnits = barUnits(rightItems, placed);
+  const resolved = resolveCenterUnits({
+    notch: notch !== null,
+    hasStrongInterrupt,
+    hasSummaryText,
+    conflict: centerConflict,
+    coexistFits: (collapsedWidthPx ?? 0) >= COEXIST_MIN_BAR_WIDTH,
+    left: barUnits(leftItems, placed),
+    center: barUnits(centerItems, placed),
+    right: barUnits(rightItems, placed),
+  });
+  const leftUnits = resolved.leftUnits;
+  const centerUnits = resolved.centerUnits;
+  const rightUnits = resolved.rightUnits;
+  const centerInCenterLane = centerItems.some((item) => item.id === "center");
+  const lineContext: CollapsedLineContext = {
+    showTitle,
+    center: centerInCenterLane && !resolved.centerShownAsBar ? (slots.center ?? null) : null,
+    agentIcon: slots.agentIcon ?? null,
+  };
+  const lineView = (id: string) => <SlotView key={id} slot={lineSlot} props={lineContext} select={(entries) => entries.filter((entry) => entry.id === id)} />;
   const pinned = new Set(shelfIds(placements, offered));
   const panelTexts = notchRoute.panel;
   const forceChip = pinned.size > 0 || panelTexts.length > 0;
@@ -167,11 +193,15 @@ export function IslandCollapsedBar({
   const pillOverflow = usePillOverflow(
     notch === null && overflowMore,
     !isExpanded && !isTucked,
-    [...leftUnits, ...rightUnits],
+    { left: leftUnits, center: centerUnits, right: rightUnits },
     barRef,
-    { auto: overflowMore, keepChip: pinned.size > 0, hasText: Boolean(notice || activeAlert || line || (showCollapsedText && showTitle)), cap: barCap },
+    { auto: overflowMore, keepChip: pinned.size > 0, hasText: hasStrongInterrupt || hasSummaryText, cap: barCap },
   );
   const overflow = notch !== null ? notchOverflow : pillOverflow;
+  const visibleCenterUnits = centerUnits.filter((unit) => !unit.ids.every((id) => overflow.shelved.has(id)));
+  const showCenter = notch === null && visibleCenterUnits.length > 0;
+  useCollapsedContent(barRef, notch === null);
+  useCenterClearance(barRef, showCenter && !resolved.coexist && !isExpanded && !isTucked);
   const overflowKey = [...overflow.shelved].join("\n");
   useEffect(() => {
     saveCollapsedOverflow(overflowKey === "" ? [] : overflowKey.split("\n"));
@@ -188,11 +218,32 @@ export function IslandCollapsedBar({
   const stays = (unit: BarUnit) => !overflow.moved.has(unit.key);
   const crossed = (unit: BarUnit) => overflow.moved.has(unit.key);
   const left = <>{renderUnits([...leftUnits.filter(stays), ...rightUnits.filter(crossed)], overflow)}{more("left")}</>;
+  const handleCenterClick = (event: MouseEvent<HTMLElement>) => {
+    const inner = event.target instanceof Element ? event.target.closest(INTERACTIVE_CENTER) : null;
+    if (inner !== null) return;
+    if (event.detail === 0 || !didDragRef.current) {
+      if (peekLine && !preview) openPeek();
+      else onOpenPage(openTarget);
+    }
+  };
+  const centerSlot = showCenter ? (
+    <span
+      className="island__center-slot"
+      {...{ [OPENS_BAR]: "" }}
+      onPointerDown={prepareWindowDrag}
+      onPointerUp={cancelWindowDrag}
+      onPointerCancel={cancelWindowDrag}
+      onClick={handleCenterClick}
+    >
+      {renderUnits(centerUnits, overflow)}
+    </span>
+  ) : null;
   const message = (
     <>
         <button
           className={`island__open-button${showCenter ? " island__open-button--center" : ""}`}
           type="button"
+          data-align={textAlign === "center" ? "center" : undefined}
           aria-label={preview?.label !== undefined
             ? preview.label
             : peekLine ? peekLine.label : t.messages.expand(collapsedLabel)}
@@ -224,7 +275,6 @@ export function IslandCollapsedBar({
             {line && lineView(line.item)}
             </>}
           </IslandSummary>
-          {showCenter && <span className="island__center-slot">{slots.center}</span>}
         </button>
         {notice && !preview && notice.actions}
         {!preview && !notice && !activeAlert && !peekLine && contributed.trails.map(lineView)}
@@ -235,7 +285,7 @@ export function IslandCollapsedBar({
     <>
         {renderUnits([...leftUnits.filter(crossed), ...rightUnits.filter(stays)], overflow)}
         {more("end")}
-        {!contributed.hints.has("agents.count") && (
+        {showQuietButton && !contributed.hints.has("agents.count") && (
           <button
             className="island__quiet-button"
             type="button"
@@ -253,6 +303,7 @@ export function IslandCollapsedBar({
     <div
       ref={barRef}
       className="island__collapsed"
+      data-coexist={resolved.coexist && showCenter ? "" : undefined}
       aria-hidden={isExpanded}
       inert={isExpanded}
       onContextMenu={openItemsMenu}
@@ -273,10 +324,17 @@ export function IslandCollapsedBar({
           </div>
           {dropped && <div className="island__notch-drop">{message}</div>}
         </>
+      ) : resolved.coexist && showCenter ? (
+        <>
+          <div className="island__coexist-wing island__coexist-wing--left" {...{ [OPENS_BAR]: "" }}>{left}{message}</div>
+          {centerSlot}
+          <div className="island__coexist-wing island__coexist-wing--right" {...{ [OPENS_BAR]: "" }}>{right}</div>
+        </>
       ) : (
         <>
           {left}
           {message}
+          {centerSlot}
           {right}
         </>
       )}

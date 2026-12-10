@@ -4,8 +4,10 @@ import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRo
 import { useTranslation } from "../../../i18n";
 import { islandItemStyleId, islandItemStyles } from "../../plugin-kernel/settingsSlots";
 import type { BatteryCollapsedMode } from "../batteryPrefs";
+import { CLOCK_CLICK_ACTIONS, CLOCK_DATE_MODES, CLOCK_FORMATS, type ClockClickAction, type ClockDateMode, type ClockFormat } from "../clockPrefs";
 import { useBatteryPrefs } from "../useBatteryPrefs";
-import { BATTERY_ITEM } from "./islandState";
+import { useClockPrefs } from "../useClockPrefs";
+import { BATTERY_ITEM, CLOCK_ITEM } from "./islandState";
 
 function BatteryStyleRows() {
   const t = useTranslation().islandWidgets.system.battery;
@@ -39,4 +41,57 @@ function BatteryStyleRows() {
   );
 }
 
+function ClockStyleRows() {
+  const t = useTranslation().islandWidgets.system.clock;
+  const [prefs, setPrefs] = useClockPrefs();
+
+  return (
+    <>
+      <SettingsRow
+        title={t.format}
+        hint={t.formatHint}
+        control={
+          <SettingsChoice<ClockFormat>
+            value={prefs.format}
+            options={CLOCK_FORMATS.map((value) => ({ value, label: t.formats[value] }))}
+            ariaLabel={t.format}
+            onChange={(format) => setPrefs({ ...prefs, format })}
+          />
+        }
+      />
+      <SettingsToggleRow
+        title={t.showSeconds}
+        hint={t.showSecondsHint}
+        checked={prefs.showSeconds}
+        onChange={(showSeconds) => setPrefs({ ...prefs, showSeconds })}
+      />
+      <SettingsRow
+        title={t.dateMode}
+        hint={t.dateModeHint}
+        control={
+          <SettingsChoice<ClockDateMode>
+            value={prefs.dateMode}
+            options={CLOCK_DATE_MODES.map((value) => ({ value, label: t.dateModes[value] }))}
+            ariaLabel={t.dateMode}
+            onChange={(dateMode) => setPrefs({ ...prefs, dateMode })}
+          />
+        }
+      />
+      <SettingsRow
+        title={t.clickAction}
+        hint={t.clickActionHint}
+        control={
+          <SettingsChoice<ClockClickAction>
+            value={prefs.clickAction}
+            options={CLOCK_CLICK_ACTIONS.map((value) => ({ value, label: t.clickActions[value] }))}
+            ariaLabel={t.clickAction}
+            onChange={(clickAction) => setPrefs({ ...prefs, clickAction })}
+          />
+        }
+      />
+    </>
+  );
+}
+
 islandItemStyles.add({ id: islandItemStyleId(BATTERY_ITEM), category: "islandLayout", order: 10, component: BatteryStyleRows });
+islandItemStyles.add({ id: islandItemStyleId(CLOCK_ITEM), category: "islandLayout", order: 9, component: ClockStyleRows });

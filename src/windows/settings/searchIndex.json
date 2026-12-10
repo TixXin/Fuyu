@@ -923,6 +923,30 @@
       "page": "appearance",
       "zh-CN": {
         "group": "折叠岛屿",
+        "title": "收起条宽度模式",
+        "description": "刘海或任务栏模式下宽度受硬件/任务栏约束，此项暂不生效。",
+        "options": [
+          "自适应",
+          "固定宽度",
+          "顶部长条"
+        ]
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Collapsed bar width mode",
+        "description": "Disabled in Notch or Taskbar mode where width is constrained.",
+        "options": [
+          "Auto",
+          "Fixed width",
+          "Top strip"
+        ]
+      },
+      "since": "next"
+    },
+    {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "折叠岛屿",
         "title": "折叠岛屿宽度",
         "description": "在随内容变化的宽度上加宽或收窄，最宽到显示器放得下为止。也可以把鼠标移到折叠岛屿的左右边缘，出现提示线后拖动来调。"
       },
@@ -931,6 +955,30 @@
         "title": "Collapsed island width",
         "description": "Widens or narrows the width that follows the content, up to what your display fits. Or point at the collapsed island's side until a line shows, then drag it."
       }
+    },
+    {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "收起条厚度",
+        "description": "调整收起条的基准高度；顶部长条形态下用「紧凑」更不易遮挡应用标题栏。",
+        "options": [
+          "紧凑 30px",
+          "标准 38px",
+          "宽松 44px"
+        ]
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Collapsed bar height",
+        "description": "Adjusts the collapsed bar thickness; Compact works well with Top strip to stay clear of title bars.",
+        "options": [
+          "Compact 30px",
+          "Standard 38px",
+          "Tall 44px"
+        ]
+      },
+      "since": "next"
     },
     {
       "page": "appearance",
@@ -1050,6 +1098,116 @@
     {
       "page": "islandLayout",
       "zh-CN": {
+        "group": "中区与排版规则",
+        "title": "有摘要文字时，居中项目",
+        "description": "收起条中间出现待办、Agent、歌词、会议或岛屿名称时，中间车道里的项目如何让位；消息预览和强提醒仍优先完整显示。「宽条共存」需要较宽的收起条或顶部长条，空间不足时自动暂时隐藏。",
+        "options": [
+          "暂时隐藏",
+          "退到左侧",
+          "退到右侧",
+          "宽条共存"
+        ]
+      },
+      "en": {
+        "group": "Middle & bar layout",
+        "title": "When summary text shows",
+        "description": "How items in the middle lane step aside while a to-do, agent title, lyrics, meeting or island name is showing; passing message previews and alerts still take priority. Coexist requires a wider or top-strip bar and falls back to Hide when room is tight.",
+        "options": [
+          "Hide",
+          "Move left",
+          "Move right",
+          "Coexist"
+        ]
+      },
+      "since": "next"
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "中区与排版规则",
+        "title": "摘要文字对齐",
+        "description": "控制待办、Agent、会议、歌词与岛屿名称在中间文字区的对齐方式。",
+        "options": [
+          "靠左",
+          "居中"
+        ]
+      },
+      "en": {
+        "group": "Middle & bar layout",
+        "title": "Summary text alignment",
+        "description": "Aligns to-do, agent, meeting, lyrics and island name text in the middle summary area.",
+        "options": [
+          "Left",
+          "Center"
+        ]
+      },
+      "since": "next"
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "中区与排版规则",
+        "title": "收起条宽度模式",
+        "description": "刘海或任务栏模式下宽度受硬件/任务栏约束，此项暂不生效。",
+        "options": [
+          "自适应",
+          "固定宽度",
+          "顶部长条"
+        ]
+      },
+      "en": {
+        "group": "Middle & bar layout",
+        "title": "Collapsed bar width mode",
+        "description": "Disabled in Notch or Taskbar mode where width is constrained.",
+        "options": [
+          "Auto",
+          "Fixed width",
+          "Top strip"
+        ]
+      },
+      "since": "next"
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "中区与排版规则",
+        "title": "收起条厚度",
+        "description": "调整收起条的基准高度；顶部长条形态下用「紧凑」更不易遮挡应用标题栏。",
+        "options": [
+          "紧凑 30px",
+          "标准 38px",
+          "宽松 44px"
+        ]
+      },
+      "en": {
+        "group": "Middle & bar layout",
+        "title": "Collapsed bar height",
+        "description": "Adjusts the collapsed bar thickness; Compact works well with Top strip to stay clear of title bars.",
+        "options": [
+          "Compact 30px",
+          "Standard 38px",
+          "Tall 44px"
+        ]
+      },
+      "since": "next"
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "中区与排版规则",
+        "title": "显示右侧快速收起圆点",
+        "description": "没有会话数时在收起条最右侧显示贴边收起小圆点。关掉后，仅保留中间项目时左右完全对称。"
+      },
+      "en": {
+        "group": "Middle & bar layout",
+        "title": "Show right-side quick tuck dot",
+        "description": "Shows the small edge-tuck dot on the far right when no session count is shown. Turning it off keeps pure centered layouts visually symmetrical."
+      },
+      "since": "next"
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
         "group": "",
         "title": "中心图案",
         "description": "收起的岛上没有文字时，在中间显示一个小动画（只有剩余待办数时排在待办数前面）；显示 Agent 标题时，宠物或水母站在标题前代替 Agent 图标。关掉这一节的开关可停用。"
@@ -1146,6 +1304,92 @@
         "title": "Doze at night",
         "description": "Between 11 pm and 6 am, while no agent is running and none has just finished, the jellyfish on the collapsed bar closes its eyes and sleeps. It wakes as soon as a session starts running or needs you."
       }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "时间格式",
+        "description": "控制收起条内置时钟使用 24 小时制、12 小时制或跟随系统。",
+        "options": [
+          "跟随系统",
+          "24 小时",
+          "12 小时"
+        ]
+      },
+      "en": {
+        "group": "",
+        "title": "Time format",
+        "description": "Choose 24-hour, 12-hour or system format for the built-in bar clock.",
+        "options": [
+          "System",
+          "24-hour",
+          "12-hour"
+        ]
+      },
+      "since": "next"
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "显示秒",
+        "description": "关掉时每整分钟刷新一次，更省电。"
+      },
+      "en": {
+        "group": "",
+        "title": "Show seconds",
+        "description": "When off, updates only on the minute to save power."
+      },
+      "since": "next"
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "附带日期",
+        "description": "在时间左侧附带显示月日或星期。",
+        "options": [
+          "不显示",
+          "月/日",
+          "星期",
+          "月/日 星期"
+        ]
+      },
+      "en": {
+        "group": "",
+        "title": "Show date",
+        "description": "Optionally show the date or weekday before the time.",
+        "options": [
+          "Off",
+          "MM/DD",
+          "Weekday",
+          "Date & weekday"
+        ]
+      },
+      "since": "next"
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "点击时钟",
+        "description": "点收起条上的时钟时打开日历页，或与点小岛空白处一致。",
+        "options": [
+          "打开日历",
+          "展开岛屿"
+        ]
+      },
+      "en": {
+        "group": "",
+        "title": "On click",
+        "description": "Open Calendar when clicking the clock, or expand the island as usual.",
+        "options": [
+          "Open calendar",
+          "Expand island"
+        ]
+      },
+      "since": "next"
     },
     {
       "page": "islandLayout",

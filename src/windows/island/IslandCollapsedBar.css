@@ -157,25 +157,71 @@
   grid-template-columns: auto minmax(0, 1fr);
 }
 
-.island__open-button--center > .island__summary,
-.island__center-slot {
+.island__open-button--center > .island__summary {
   grid-area: 1 / 2;
 }
 
 .island__center-slot {
-  display: flex;
+  display: inline-flex;
   min-width: 0;
   align-items: center;
   justify-content: center;
+  gap: var(--space-md);
   overflow: clip;
 }
 
-.island__collapsed > .island__open-button--center > .island__center-slot {
+.island__collapsed > .island__center-slot {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 50%;
   transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  z-index: 1;
+}
+
+.island__collapsed[data-coexist] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.island__collapsed[data-coexist] > .island__center-slot {
+  position: static;
+  transform: none;
+  max-width: none;
+  height: 100%;
+}
+
+.island__coexist-wing {
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  overflow: hidden;
+}
+
+.island__coexist-wing--right {
+  justify-content: flex-end;
+}
+
+.island__open-button[data-align="center"] {
+  text-align: center;
+}
+
+.island__open-button[data-align="center"] .island__summary-row {
+  justify-content: safe center;
+  transform-origin: center;
+}
+
+.island__open-button[data-align="center"] :is(.island__todo-count, .island__active-task, .island__agent-session) {
+  flex: 0 1 auto;
+}
+
+.island--title-hidden .island__open-button[data-align="center"] {
+  padding-left: 0;
 }
 
 .island__center-slot[data-crowded] {

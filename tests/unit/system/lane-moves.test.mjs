@@ -11,10 +11,10 @@ const base = [
   { id: "session-count", zone: "right", hidden: true },
   { id: "gone", zone: "right" },
 ];
-const lanes = (placements) => Object.fromEntries(["left", "right", "shelf", "off"].map((lane) => [lane, laneIds(placements, lane, listed)]));
+const lanes = (placements) => Object.fromEntries(["left", "center", "right", "shelf", "off"].map((lane) => [lane, laneIds(placements, lane, listed)]));
 
 test("each item sits in one lane: hidden wins over the shelf, the shelf over its side, and unlisted items are skipped", () => {
-  assert.deepEqual(lanes(base), { left: ["status-light"], right: ["mail", "music"], shelf: ["timer"], off: ["session-count"] });
+  assert.deepEqual(lanes(base), { left: ["status-light"], center: [], right: ["mail", "music"], shelf: ["timer"], off: ["session-count"] });
 });
 
 test("dropping before a chip puts the item right there, in that lane", () => {
@@ -44,9 +44,12 @@ test("taking an item off keeps its place, and putting it back restores the same 
 
 test("arrow keys move within a lane and spill into the next lane at either end", () => {
   assert.deepEqual(lanes(stepItem(base, "mail", "ArrowRight", listed)).right, ["music", "mail"]);
-  assert.deepEqual(lanes(stepItem(base, "mail", "ArrowLeft", listed)).left, ["status-light", "mail"]);
-  const toRight = stepItem(base, "status-light", "ArrowRight", listed);
-  assert.deepEqual(lanes(toRight).right, ["status-light", "mail", "music"]);
+  const mailToCenter = stepItem(base, "mail", "ArrowLeft", listed);
+  assert.deepEqual(lanes(mailToCenter).center, ["mail"]);
+  assert.deepEqual(lanes(stepItem(mailToCenter, "mail", "ArrowLeft", listed)).left, ["status-light", "mail"]);
+  const lightToCenter = stepItem(base, "status-light", "ArrowRight", listed);
+  assert.deepEqual(lanes(lightToCenter).center, ["status-light"]);
+  assert.deepEqual(lanes(stepItem(lightToCenter, "status-light", "ArrowRight", listed)).right, ["status-light", "mail", "music"]);
   assert.deepEqual(lanes(stepItem(base, "music", "ArrowRight", listed)).shelf, ["music", "timer"]);
   assert.equal(stepItem(base, "timer", "ArrowRight", listed), null);
   assert.equal(stepItem(base, "status-light", "ArrowLeft", listed), null);

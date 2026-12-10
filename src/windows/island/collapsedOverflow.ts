@@ -123,6 +123,85 @@ export function overflowCount(fit: Pick<OverflowFit, "left" | "right">, sizes: R
 
 export type PillFit = { away: boolean[]; chip: boolean; used: number };
 
+export type TriPillInput = {
+  left: readonly number[];
+  center: readonly number[];
+  right: readonly number[];
+  fixedLeft: number;
+  fixedRight: number;
+  capacity: number;
+  gap: number;
+  chipWidth: number;
+  auto?: boolean;
+  forceChip?: boolean;
+};
+
+export type TriPillFit = {
+  left: boolean[];
+  center: boolean[];
+  right: boolean[];
+  chip: boolean;
+};
+
+function groupSpan(widths: readonly number[], away: readonly boolean[], gap: number) {
+  let used = 0;
+  let count = 0;
+  widths.forEach((width, index) => {
+    if (!away[index] && width > 0) {
+      used += width + (count > 0 ? gap : 0);
+      count += 1;
+    }
+  });
+  return { used, count };
+}
+
+function triNeed(input: TriPillInput, away: { left: boolean[]; center: boolean[]; right: boolean[] }, withChip: boolean) {
+  const { left, center, right, fixedLeft, fixedRight, gap, chipWidth } = input;
+  const c = groupSpan(center, away.center, gap);
+  const l = groupSpan(left, away.left, gap);
+  const r = groupSpan(right, away.right, gap);
+  const chipExtra = withChip ? chipWidth + (r.count > 0 || fixedRight > 0 ? gap : 0) : 0;
+  const leftSide = fixedLeft + l.used + (l.count > 0 ? gap : 0);
+  const rightSide = fixedRight + r.used + chipExtra + (r.count > 0 || withChip ? gap : 0);
+  if (c.count > 0) return c.used + 2 * Math.max(leftSide, rightSide);
+  return leftSide + rightSide;
+}
+
+export function fitTriPill(input: TriPillInput): TriPillFit {
+  const { left, center, right, capacity, auto = true, forceChip = false } = input;
+  const makeAway = () => ({ left: left.map(() => false), center: center.map(() => false), right: right.map(() => false) });
+  if (!auto) return { ...makeAway(), chip: forceChip };
+  const dropLastVisible = (widths: readonly number[], away: boolean[]) => {
+    for (let index = widths.length - 1; index >= 0; index -= 1) {
+      if (!away[index] && widths[index] > 0) {
+        away[index] = true;
+        return true;
+      }
+    }
+    return false;
+  };
+  const solve = (withChip: boolean) => {
+    const away = makeAway();
+    while (triNeed(input, away, withChip) > capacity + 1) {
+      const l = groupSpan(left, away.left, input.gap);
+      const r = groupSpan(right, away.right, input.gap);
+      const leftTotal = input.fixedLeft + l.used + (l.count > 0 ? input.gap : 0);
+      const rightTotal = input.fixedRight + r.used + (withChip ? input.chipWidth + input.gap : 0) + (r.count > 0 ? input.gap : 0);
+      const moved = leftTotal > rightTotal
+        ? dropLastVisible(left, away.left) || dropLastVisible(right, away.right)
+        : dropLastVisible(right, away.right) || dropLastVisible(left, away.left);
+      if (moved) continue;
+      if (!dropLastVisible(center, away.center)) break;
+    }
+    return away;
+  };
+  const first = solve(forceChip);
+  const spilled = first.left.includes(true) || first.center.includes(true) || first.right.includes(true);
+  if (!spilled) return { ...first, chip: forceChip };
+  if (forceChip) return { ...first, chip: true };
+  return { ...solve(true), chip: true };
+}
+
 export function fitPill(widths: readonly number[], capacity: number, gap: number, chipWidth: number, options: Omit<OverflowOptions, "least"> = {}): PillFit {
   const pack = (room: number) => {
     let used = 0;

@@ -117,11 +117,13 @@ export default function apply(ctx: Context) {
     const { settings } = state;
     const now = useNow(settings.showSeconds);
     const city = primaryCity(state.cities);
-    if (!settings.showInBar || !city) return null;
-    const info = zoneInfo(now, city.timeZone);
+    if (!settings.showInBar || (!city && !settings.showLocal)) return null;
+    const timeZone = city ? city.timeZone : localTimeZone();
+    const info = zoneInfo(now, timeZone);
     const time = joinTime(formatTime(info.parts, uses12Hour(settings.timeFormat, SYSTEM_12), settings.showSeconds, lang), lang);
-    const label = cityLabel(city, text.isZh);
-    const lead = settings.barStyle === "name" ? label : settings.barStyle === "code" ? city.shortCode : "";
+    const label = city ? cityLabel(city, text.isZh) : text.local;
+    const code = city ? city.shortCode : "LOC";
+    const lead = settings.barStyle === "name" ? label : settings.barStyle === "code" ? code : "";
     return (
       <span className="fuyu-world-clock-chip" title={`${label} ${time}`}>
         {lead && <span className="fuyu-world-clock-chip__lead">{lead}</span>}

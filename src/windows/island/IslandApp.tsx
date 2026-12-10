@@ -29,6 +29,7 @@ import { useIslandOnTaskbar } from "./useIslandOnTaskbar";
 import { useIslandHover } from "./useIslandHover";
 import { useIslandPopup } from "./useIslandPopup";
 import { editGrowWidth, PANEL_EDIT_GROW, usePanelEditing } from "./custom-panels/panelEditing";
+import { COLLAPSED_HEIGHT_PX } from "../../lib/settings/settingsLimits";
 import { COLLAPSED_ISLAND_HEIGHT, POPUP_ISLAND_WIDTH, grownCollapsedHeight, maxExpandedIslandHeight, panelIslandWidth } from "./layout";
 import { useResolvedTheme } from "../../lib/theme/useResolvedTheme";
 import { surfaceThemeColors } from "../../lib/theme/themeMode";
@@ -129,18 +130,18 @@ export function IslandApp() {
   const notchText = notch !== null && settings.showCollapsedText && anyNotchText(notchModes);
   const notchRow = useNotchTextRow();
   const grow = mode === "collapsed" && !isTucked && notch === null && side === null ? summaryGrow : null;
-  const barCap = useCollapsedBarCap(settings.collapsedScale, settings.collapsedWidthExtra, onTaskbar.docked);
+  const effectiveWidthMode = notch || onTaskbar.docked ? "auto" : settings.collapsedWidthMode;
+  const barCap = useCollapsedBarCap(settings.collapsedScale, settings.collapsedWidthExtra, onTaskbar.docked, effectiveWidthMode);
   const textWidth = useCollapsedWidth({
-    barText,
+    barText, showTitle: settings.showTitle, widthExtra: settings.collapsedWidthExtra,
+    widthMode: effectiveWidthMode, fixedWidth: settings.collapsedFixedWidth, stripPercent: settings.collapsedStripPercent, collapsedScale: settings.collapsedScale,
     noticeText: noticeMeasure(notices) ?? layerNotice.text ?? v2Upgrade.text ?? (firstHints.current ? t.island.firstHint.tips[firstHints.current.id] : null),
-    showTitle: settings.showTitle,
-    widthExtra: settings.collapsedWidthExtra,
     peeking: contributedPreview !== null || contributedLines.some((line) => line.drop === true),
-    slots: collapsedSlots,
-    cap: barCap,
-    growWidth: grow?.width ?? 0,
+    slots: collapsedSlots, cap: barCap, growWidth: grow?.width ?? 0,
   });
-  const collapsedIslandHeight = grownCollapsedHeight(grow?.height ?? COLLAPSED_ISLAND_HEIGHT);
+  const baseCollapsedHeight = notch || onTaskbar.docked ? COLLAPSED_ISLAND_HEIGHT : COLLAPSED_HEIGHT_PX[settings.collapsedHeightPreset];
+  const collapsedIslandHeight = grownCollapsedHeight(Math.max(baseCollapsedHeight, grow?.height ?? baseCollapsedHeight), baseCollapsedHeight);
+  const fullTopStrip = !notch && !onTaskbar.docked && side === null && settings.collapsedWidthMode === "strip" && settings.collapsedStripPercent >= 99 && islandMarginY(settings, autoForm) === 0;
   const notchWingNeed = useNotchWingNeed();
   const collapsedIslandWidth = notchFittedWidth(textWidth, notch, settings.collapsedScale, alerts.size > 0, Math.max(settings.notchWingMax, notchWingNeed ?? 0));
   useIslandTucking({ settings, navigation });
@@ -210,6 +211,7 @@ export function IslandApp() {
       ...getIslandStageStyle(look, mode, collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth, accent, devicePixelRatio),
       ...islandMotionVariables(settings.islandMotion, mode === "collapsed" ? "close" : "open", reducedMotion, settings.islandBounce, settings.islandMotionSpeed),
       ...(collapsedIslandHeight !== COLLAPSED_ISLAND_HEIGHT ? { "--collapsed-island-height": `${collapsedIslandHeight}px` } : {}),
+      ...(fullTopStrip && mode === "collapsed" ? { "--island-top-fillet-size": 0 } : {}),
       ...(ringExtra > 0 ? { "--island-notch-ring-extra": `${ringExtra}px` } : {}),
       ...(islandOpacity < 1 ? { "--island-opacity": String(islandOpacity) } : {}),
       ...(settings.islandMotion === "none" ? { "--island-opacity-duration": "0ms" } : {}),
@@ -217,7 +219,7 @@ export function IslandApp() {
       ...style.vars,
       ...glassStyle,
     }),
-    [collapsedIslandWidth, collapsedIslandHeight, ringExtra, expandedIslandHeight, expandedIslandWidth, popupDragHeight, mode, look, accent, devicePixelRatio, settings.islandMotion, settings.islandBounce, settings.islandMotionSpeed, reducedMotion, islandOpacity, style.vars, glassStyle],
+    [collapsedIslandWidth, collapsedIslandHeight, fullTopStrip, ringExtra, expandedIslandHeight, expandedIslandWidth, popupDragHeight, mode, look, accent, devicePixelRatio, settings.islandMotion, settings.islandBounce, settings.islandMotionSpeed, reducedMotion, islandOpacity, style.vars, glassStyle],
   );
 
   const openFromHoverPreview = useCallback(() => { openEnabledPage(homePage); markHoverOpen(); }, [homePage, markHoverOpen, openEnabledPage]);
@@ -313,6 +315,10 @@ export function IslandApp() {
     overflowMore: settings.collapsedOverflowMore,
     notchWingMax: settings.notchWingMax,
     barCap,
+    collapsedWidthPx: collapsedIslandWidth,
+    centerConflict: settings.collapsedCenterConflict,
+    textAlign: settings.collapsedTextAlign,
+    showQuietButton: settings.collapsedShowQuietButton,
     notchText,
     notchRim,
     notchRing,

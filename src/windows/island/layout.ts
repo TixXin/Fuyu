@@ -1,6 +1,8 @@
 import { clamp } from "../../utils/number.ts";
 import { getCollapsedTextUnits } from "../../utils/text.ts";
 import { maxIslandWidthFor, maxPanelHeightFor, maxPanelWidthFor, STAGE_WINDOW_WIDTH } from "../../lib/settings/panelRoom.ts";
+import { MIN_COLLAPSED_FIXED_WIDTH, MIN_COLLAPSED_STRIP_PERCENT, MAX_COLLAPSED_STRIP_PERCENT } from "../../lib/settings/settingsLimits.ts";
+import type { CollapsedWidthMode } from "../../lib/settings/types";
 
 export const MIN_COLLAPSED_ISLAND_WIDTH = 280;
 export const MIN_BARE_COLLAPSED_WIDTH = 72;
@@ -20,11 +22,39 @@ export function maxExpandedIslandHeight(scale: number, roomHeight?: number) {
 }
 
 export const MAX_FITTED_COLLAPSED_WIDTH = 520;
+export const MIN_COLLAPSED_ISLAND_HEIGHT = 28;
 export const COLLAPSED_ISLAND_HEIGHT = 38;
 export const MAX_GROWN_COLLAPSED_HEIGHT = 140;
 
-export function grownCollapsedHeight(height: number) {
-  return Number.isFinite(height) ? clamp(Math.ceil(height), COLLAPSED_ISLAND_HEIGHT, MAX_GROWN_COLLAPSED_HEIGHT) : COLLAPSED_ISLAND_HEIGHT;
+export function grownCollapsedHeight(height: number, fallback = COLLAPSED_ISLAND_HEIGHT) {
+  const base = Number.isFinite(fallback) ? clamp(Math.ceil(fallback), MIN_COLLAPSED_ISLAND_HEIGHT, MAX_GROWN_COLLAPSED_HEIGHT) : COLLAPSED_ISLAND_HEIGHT;
+  return Number.isFinite(height) ? clamp(Math.ceil(height), MIN_COLLAPSED_ISLAND_HEIGHT, MAX_GROWN_COLLAPSED_HEIGHT) : base;
+}
+
+export function resolveCollapsedModeWidth({
+  mode,
+  fixedWidth,
+  stripPercent,
+  scale,
+  roomWidth,
+  cap,
+}: {
+  mode: CollapsedWidthMode;
+  fixedWidth: number;
+  stripPercent: number;
+  scale: number;
+  roomWidth?: number;
+  cap: number;
+}): number | null {
+  if (mode === "auto") return null;
+  if (mode === "fixed") {
+    return Math.min(cap, Math.max(MIN_COLLAPSED_FIXED_WIDTH, Math.round(fixedWidth)));
+  }
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  const pct = clamp(Math.round(stripPercent), MIN_COLLAPSED_STRIP_PERCENT, MAX_COLLAPSED_STRIP_PERCENT);
+  const full = Math.floor((Math.max(roomWidth ?? STAGE_WINDOW_WIDTH, STAGE_WINDOW_WIDTH) - 4) / safeScale);
+  const target = pct >= 99 ? full : Math.max(MIN_COLLAPSED_FIXED_WIDTH, Math.round(full * (pct / 100)));
+  return Math.min(cap, target);
 }
 
 export type CollapsedRoom = { widthExtra?: number; onTaskbar?: boolean; roomWidth?: number };
@@ -33,9 +63,11 @@ export function maxCollapsedBarWidth(scale: number, { onTaskbar = false, roomWid
   return onTaskbar ? Math.min(MAX_FITTED_COLLAPSED_WIDTH, maxIslandWidthFor(scale, STAGE_WINDOW_WIDTH)) : maxIslandWidthFor(scale, roomWidth);
 }
 
-export function maxCollapsedIslandWidth(scale: number, room: CollapsedRoom = {}) {
+export function maxCollapsedIslandWidth(scale: number, room: CollapsedRoom = {}, mode: CollapsedWidthMode = "auto") {
+  const maxBar = maxCollapsedBarWidth(scale, room);
+  if (mode === "fixed" || mode === "strip") return maxBar;
   const reach = Math.max(MAX_FITTED_COLLAPSED_WIDTH, MAX_COLLAPSED_ISLAND_WIDTH + Math.round(room.widthExtra ?? 0));
-  return Math.min(reach, maxCollapsedBarWidth(scale, room));
+  return Math.min(reach, maxBar);
 }
 
 export function maxCollapsedWidthExtra(scale: number, room: CollapsedRoom = {}) {

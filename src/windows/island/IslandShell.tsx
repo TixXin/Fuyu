@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useHoverGrow } from "./useHoverGrow";
 import { useShellMotionGuard } from "./useShellMotionGuard";
-import type { AppearanceMode, IslandBounce, IslandHover, TuckStyle } from "../../lib/settings/types";
+import type { AppearanceMode, CollapsedCenterConflict, CollapsedTextAlign, IslandBounce, IslandHover, TuckStyle } from "../../lib/settings/types";
 import { tuckLipHeight as resolveTuckLipHeight } from "../../lib/settings/tuckLip";
 import { useTranslation } from "../../i18n";
 import { labelLine, leadLine } from "../../features/plugin-kernel/islandContributions";
@@ -66,11 +66,9 @@ export type IslandShellProps = {
   showTitle: boolean;
   showCollapsedText: boolean;
   overflowMore?: boolean;
-  notchWingMax?: number;
-  barCap?: number;
-  notchText?: boolean;
-  notchRim?: NotchRimView | null;
-  notchRing?: NotchRingView | null;
+  notchWingMax?: number; barCap?: number; collapsedWidthPx?: number;
+  centerConflict?: CollapsedCenterConflict; textAlign?: CollapsedTextAlign; showQuietButton?: boolean;
+  notchText?: boolean; notchRim?: NotchRimView | null; notchRing?: NotchRingView | null;
   features: IslandFeatures;
   onOpenPage: (page: IslandPage) => void;
   onWindowDragStart: () => void;
@@ -163,7 +161,7 @@ export function IslandShell({
   tuckStyle = "edge", tuckLipHeight = 0, tuckLipWidth = 0, tuckHint,
   isDetached, side = null, sideHeight = null,
   showTitle, showCollapsedText, overflowMore = true,
-  notchWingMax, barCap, notchText = false, notchRim = null, notchRing = null,
+  notchWingMax, barCap, collapsedWidthPx, centerConflict, textAlign, showQuietButton, notchText = false, notchRim = null, notchRing = null,
   features,
   onOpenPage,
   onWindowDragStart,
@@ -322,9 +320,8 @@ export function IslandShell({
             showTitle={showTitle}
             showCollapsedText={showCollapsedText}
             overflowMore={overflowMore}
-            notchWingMax={notchWingMax}
-            barCap={barCap}
-            notchText={notchText}
+            notchWingMax={notchWingMax} barCap={barCap} collapsedWidthPx={collapsedWidthPx}
+            centerConflict={centerConflict} textAlign={textAlign} showQuietButton={showQuietButton} notchText={notchText}
             collapsedLabel={collapsedLabel}
             agentVisualState={agentVisualState}
             onOpenPage={onOpenPage}

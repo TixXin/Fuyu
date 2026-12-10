@@ -30,6 +30,8 @@ export function useCollapsedLayout() {
     const mailOn = builtinConfigBoolean(plugins, "messages", "mail") !== false;
     const entries: [string, string][] = [
       ["status-light", text.item.statusLight],
+      ["center", text.item.center],
+      ["clock", text.item.clock],
       ["mail", text.item.mail],
       ["update", text.item.update],
     ];

@@ -101,3 +101,16 @@ test("the peripheral battery item stays off the bar until it is shown, then stay
   assert.deepEqual(zoneIds(arrangeCollapsedItems(listed, shown), "right", listed), ["timer", "peripheral-battery"]);
   assert.equal(isCollapsedItemHidden([], "timer"), false);
 });
+
+test("items can be placed into the center zone and clock defaults to hidden in center", () => {
+  const withCenter = setCollapsedItemZone(arrangeCollapsedItems(offered, []), "music", "center");
+  assert.deepEqual(zoneIds(withCenter, "center", offered), ["music"]);
+  assert.ok(!zoneIds(withCenter, "right", offered).includes("music"));
+
+  const withClock = ["status-light", "clock", "music"];
+  assert.equal(isCollapsedItemHidden([], "clock"), true);
+  const arranged = arrangeCollapsedItems(withClock, []);
+  assert.deepEqual(zoneIds(arranged, "center", withClock), []);
+  const shown = setCollapsedItemHidden(arranged, "clock", false);
+  assert.deepEqual(zoneIds(shown, "center", withClock), ["clock"]);
+});

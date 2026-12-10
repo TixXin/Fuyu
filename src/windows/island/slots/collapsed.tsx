@@ -31,4 +31,9 @@ function StatusLightItem({ statusLight }: CollapsedBarContext) {
   return statusLight;
 }
 
+function CenterPatternItem({ slots }: CollapsedBarContext) {
+  return slots.center ?? null;
+}
+
 collapsedBarSlot.add({ id: "status-light", order: 10, component: StatusLightItem });
+collapsedBarSlot.add({ id: "center", order: 15, shown: ({ slots }) => Boolean(slots.center), component: CenterPatternItem });

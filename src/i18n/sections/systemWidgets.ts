@@ -26,6 +26,19 @@ export type SystemWidgetsText = {
     showCurve: string;
     showCurveHint: string;
   };
+  clock: {
+    format: string;
+    formatHint: string;
+    formats: { system: string; "24h": string; "12h": string };
+    showSeconds: string;
+    showSecondsHint: string;
+    dateMode: string;
+    dateModeHint: string;
+    dateModes: { none: string; short: string; weekday: string; dateWeekday: string };
+    clickAction: string;
+    clickActionHint: string;
+    clickActions: { calendar: string; none: string };
+  };
   memoryTop: {
     openHint: string;
     title: string;
@@ -80,6 +93,19 @@ export const zhCN: SystemWidgetsText = {
     showCurve: "显示电量曲线",
     showCurveHint: "在中等尺寸电池组件底部显示最近一段时间的电量变化曲线，可悬停或用方向键查看采样点。",
   },
+  clock: {
+    format: "时间格式",
+    formatHint: "控制收起条内置时钟使用 24 小时制、12 小时制或跟随系统。",
+    formats: { system: "跟随系统", "24h": "24 小时", "12h": "12 小时" },
+    showSeconds: "显示秒",
+    showSecondsHint: "关掉时每整分钟刷新一次，更省电。",
+    dateMode: "附带日期",
+    dateModeHint: "在时间左侧附带显示月日或星期。",
+    dateModes: { none: "不显示", short: "月/日", weekday: "星期", dateWeekday: "月/日 星期" },
+    clickAction: "点击时钟",
+    clickActionHint: "点收起条上的时钟时打开日历页，或与点小岛空白处一致。",
+    clickActions: { calendar: "打开日历", none: "展开岛屿" },
+  },
   memoryTop: {
     openHint: "查看高内存进程 Top 5",
     title: "高内存 Top 5",
@@ -133,6 +159,19 @@ export const en: SystemWidgetsText = {
     collapsedModes: { percent: "Percentage", time: "Time left" },
     showCurve: "Show battery curve",
     showCurveHint: "Display recent battery history at the bottom of the medium battery widget; hover or use arrow keys to inspect samples.",
+  },
+  clock: {
+    format: "Time format",
+    formatHint: "Choose 24-hour, 12-hour or system format for the built-in bar clock.",
+    formats: { system: "System", "24h": "24-hour", "12h": "12-hour" },
+    showSeconds: "Show seconds",
+    showSecondsHint: "When off, updates only on the minute to save power.",
+    dateMode: "Show date",
+    dateModeHint: "Optionally show the date or weekday before the time.",
+    dateModes: { none: "Off", short: "MM/DD", weekday: "Weekday", dateWeekday: "Date & weekday" },
+    clickAction: "On click",
+    clickActionHint: "Open Calendar when clicking the clock, or expand the island as usual.",
+    clickActions: { calendar: "Open calendar", none: "Expand island" },
   },
   memoryTop: {
     openHint: "View top 5 memory apps",

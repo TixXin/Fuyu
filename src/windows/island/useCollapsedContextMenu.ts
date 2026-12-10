@@ -18,6 +18,8 @@ export function builtinNames(t: Translations): Record<string, string> {
   const item = t.settings.collapsedItems.item;
   return {
     "status-light": item.statusLight,
+    center: item.center,
+    clock: item.clock,
     mail: item.mail,
     update: item.update,
     "device-use": item.deviceUse,

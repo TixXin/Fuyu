@@ -41,6 +41,13 @@
         "collapsedOverflowMore": "sync",
         "notchWingMax": "local",
         "collapsedWidthExtra": "local",
+        "collapsedWidthMode": "sync",
+        "collapsedFixedWidth": "local",
+        "collapsedStripPercent": "local",
+        "collapsedHeightPreset": "sync",
+        "collapsedCenterConflict": "sync",
+        "collapsedTextAlign": "sync",
+        "collapsedShowQuietButton": "sync",
         "collapsedEdgeResize": "sync",
         "collapsedResizeBadge": "sync",
         "dragGrid": "sync",
@@ -405,6 +412,7 @@
     "fuyu-calendar-prefs": "sync",
     "fuyu-todo-prefs": "sync",
     "fuyu-battery-prefs": "sync",
+    "fuyu-clock-prefs": "sync",
     "fuyu-market-plugins": "byId",
     "fuyu-actions": "byId"
   }

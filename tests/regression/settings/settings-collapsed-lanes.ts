@@ -28,10 +28,10 @@ const reset = () => act(async () => { document.querySelector<HTMLButtonElement>(
 
 async function checkKeyboard(check: Check) {
   await press(chip("mail")!, "ArrowLeft", { altKey: true });
-  check(lane("left") === "浮屿水母|新邮件提醒" && savedItem("mail")?.zone === "left" && toast() === "「新邮件提醒」放在左侧第 2 个" && document.querySelector(".lane-toast button"),
-    "Alt+Left at the start of the right lane moves the item to the end of the left one, saves it and offers an undo");
+  check(lane("center") === "中心图案|新邮件提醒" && savedItem("mail")?.zone === "center" && toast() === "「新邮件提醒」放在中间第 2 个" && document.querySelector(".lane-toast button"),
+    "Alt+Left at the start of the right lane moves the item into the middle lane, saves it and offers an undo");
   await act(async () => { document.querySelector<HTMLButtonElement>(".lane-toast button")!.click(); });
-  check(lane("left") === "浮屿水母" && savedItem("mail")?.zone === "right" && toast() === "已撤销", "Undo in the toast puts it back");
+  check(lane("center") === "中心图案" && savedItem("mail")?.zone === "right" && toast() === "已撤销", "Undo in the toast puts it back");
   await press(chip("session-count")!, " ");
   await press(chip("session-count")!, "ArrowDown");
   check(lane("shelf") === "会话数 / 会话环" && !savedItem("session-count")?.shelf, "Picked up with Space, the arrow keys move it in the lanes without saving yet");
@@ -43,7 +43,7 @@ async function checkKeyboard(check: Check) {
   await press(chip("session-count")!, "Escape");
   check(lane("shelf") === "会话数 / 会话环" && savedItem("session-count")?.shelf === true, "Esc puts a picked-up item back where it was");
   await press(chip("status-light")!, "Delete");
-  check(savedItem("status-light")?.hidden === true && off() === "浮屿水母|电池|外设电量" && lane("left") === "", "Delete takes an item off the bar into the list below");
+  check(savedItem("status-light")?.hidden === true && off() === "浮屿水母|时钟|电池|外设电量" && lane("left") === "", "Delete takes an item off the bar into the list below");
   await press(document.body, "z", { ctrlKey: true });
   check(!savedItem("status-light")?.hidden && lane("left") === "浮屿水母", "Ctrl+Z undoes it");
 }
@@ -74,10 +74,10 @@ async function checkDrag(check: Check) {
   const target = middle(center);
   const from = middle(chip("music")!.querySelector(".layout-chip__name")!);
   await act(async () => { pointer("pointerdown", chip("music")!, from.x, from.y); pointer("pointermove", window, target.x, target.y); });
-  check(document.querySelector(".collapsed-lanes__lane[data-lane='center'][data-over='deny'] .collapsed-lanes__lane-hint")?.textContent === "中间只放中心图案和剩余待办数",
-    "The middle lane refuses other items and says why");
+  check(document.querySelector(".collapsed-lanes__lane[data-lane='center'][data-over='drop']") && lane("center").includes("音乐"),
+    "The middle lane accepts other items and previews the drop live");
   await act(async () => { pointer("pointerup", window, target.x, target.y); });
-  check(savedItem("music")?.zone === "right" && !document.querySelector(".lane-ghost"), "Dropping on the middle lane changes nothing");
+  check(savedItem("music")?.zone === "center" && !document.querySelector(".lane-ghost"), "Dropping on the middle lane saves the item there");
   await reset();
 }
 
@@ -163,8 +163,8 @@ async function checkMirror(check: Check) {
 
 export async function checkCollapsedLanes(check: Check) {
   localStorage.removeItem("fuyu-collapsed-items");
-  check(lane("left") === "浮屿水母" && lane("right").startsWith("新邮件提醒") && lane("right").endsWith("会话数 / 会话环|大写锁定|计时器") && off() === "电池|外设电量" && saved() === null,
-    "The lanes show the default layout without saving anything, and battery and peripheral battery, off by default, wait in the list below");
+  check(lane("left") === "浮屿水母" && lane("center") === "中心图案" && lane("right").startsWith("新邮件提醒") && lane("right").endsWith("会话数 / 会话环|大写锁定|计时器") && off() === "时钟|电池|外设电量" && saved() === null,
+    "The lanes show the default layout without saving anything, and clock, battery and peripheral battery, off by default, wait in the list below");
   await checkKeyboard(check);
   await checkButtons(check);
   await checkDrag(check);

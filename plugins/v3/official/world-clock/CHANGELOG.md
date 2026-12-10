@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.2.1
+
+- 开启「显示本机时间」且未添加其他城市时，收起条现在也能直接显示本机时间，不再因为城市列表为空而隐藏。
+
+- When "Show local time" is enabled with no cities added, the collapsed bar now displays local time directly instead of hiding.
+
 ## 1.2.0
 
 - 对外开放只读世界时钟数据服务 `fuyu.world-clock/v1`（`cities`、`focused` 与 `changed` 事件）：其他插件、桌面组件和手机端可通过 `inject.optional: ["fuyu.world-clock/v1"]` 直接复用你配置好的多城市时区、关注城市与时间格式设置。

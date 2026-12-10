@@ -45,6 +45,18 @@ export type SettingsLayoutText = {
   panelWidth: string;
   collapsedWidthExtra: string;
   collapsedWidthHint: string;
+  collapsedWidthMode: string;
+  collapsedWidthModeHint: string;
+  collapsedWidthModeNotchHint: string;
+  collapsedWidthModeOptions: Record<"auto" | "fixed" | "strip", string>;
+  collapsedFixedWidth: string;
+  collapsedFixedWidthHint: string;
+  collapsedStripPercent: string;
+  collapsedStripPercentHint: string;
+  collapsedStripWideWarning: string;
+  collapsedHeightPreset: string;
+  collapsedHeightPresetHint: string;
+  collapsedHeightPresetOptions: Record<"compact" | "standard" | "tall", string>;
   collapsedEdgeResize: string;
   collapsedEdgeResizeOptions: Record<"alt" | "hold" | "hover" | "off", string>;
   collapsedEdgeResizeAltMac: string;
@@ -136,6 +148,18 @@ export const zhCN: SettingsLayoutText = {
   panelWidth: "面板宽度",
   collapsedWidthExtra: "折叠岛屿宽度",
   collapsedWidthHint: "在随内容变化的宽度上加宽或收窄，最宽到显示器放得下为止。也可以把鼠标移到折叠岛屿的左右边缘，出现提示线后拖动来调。",
+  collapsedWidthMode: "收起条宽度模式",
+  collapsedWidthModeHint: "自适应：随文字和图标多少伸缩；固定宽度：锁定像素宽，切内容不跳宽；顶部长条：按当前显示器宽度占比铺开，搭配悬空药丸即为顶部悬浮长条。",
+  collapsedWidthModeNotchHint: "刘海或任务栏模式下宽度受硬件/任务栏约束，此项暂不生效。",
+  collapsedWidthModeOptions: { auto: "自适应", fixed: "固定宽度", strip: "顶部长条" },
+  collapsedFixedWidth: "固定宽度",
+  collapsedFixedWidthHint: "锁定收起条目标宽度，换到更窄的显示器时自动按屏幕可用宽钳位。",
+  collapsedStripPercent: "顶部长条屏宽占比",
+  collapsedStripPercentHint: "按当前显示器工作区宽度的百分比展开；默认 85% 居中留白以避开最大化窗口四角按钮。",
+  collapsedStripWideWarning: "接近满宽时可能遮挡最大化窗口顶角按钮，建议配合悬空、贴边隐藏或快捷键使用。",
+  collapsedHeightPreset: "收起条厚度",
+  collapsedHeightPresetHint: "调整收起条的基准高度；顶部长条形态下用「紧凑」更不易遮挡应用标题栏。",
+  collapsedHeightPresetOptions: { compact: "紧凑 30px", standard: "标准 38px", tall: "宽松 44px" },
   collapsedEdgeResize: "边缘拖动调宽",
   collapsedEdgeResizeOptions: { alt: "按住 Alt", hold: "长按", hover: "悬停", off: "关闭" },
   collapsedEdgeResizeAltMac: "按住 ⌥",
@@ -231,6 +255,18 @@ export const en: SettingsLayoutText = {
   panelWidth: "Panel width",
   collapsedWidthExtra: "Collapsed island width",
   collapsedWidthHint: "Widens or narrows the width that follows the content, up to what your display fits. Or point at the collapsed island's side until a line shows, then drag it.",
+  collapsedWidthMode: "Collapsed bar width mode",
+  collapsedWidthModeHint: "Auto follows content; Fixed locks a steady pixel width; Top strip spans a percentage of the display width and pairs with Floating pill as a floating top bar.",
+  collapsedWidthModeNotchHint: "Disabled in Notch or Taskbar mode where width is constrained.",
+  collapsedWidthModeOptions: { auto: "Auto", fixed: "Fixed width", strip: "Top strip" },
+  collapsedFixedWidth: "Fixed width",
+  collapsedFixedWidthHint: "Locks the collapsed bar width and clamps automatically on narrower displays.",
+  collapsedStripPercent: "Top strip display span",
+  collapsedStripPercentHint: "Percentage of the current display's usable width; 85% keeps window corner buttons clear by default.",
+  collapsedStripWideWarning: "Near full width may cover corner buttons of maximized windows; consider floating mode, edge tucking or a shortcut.",
+  collapsedHeightPreset: "Collapsed bar height",
+  collapsedHeightPresetHint: "Adjusts the collapsed bar thickness; Compact works well with Top strip to stay clear of title bars.",
+  collapsedHeightPresetOptions: { compact: "Compact 30px", standard: "Standard 38px", tall: "Tall 44px" },
   collapsedEdgeResize: "Drag edges to resize",
   collapsedEdgeResizeOptions: { alt: "Hold Alt", hold: "Long press", hover: "Hover", off: "Off" },
   collapsedEdgeResizeAltMac: "Hold ⌥",
