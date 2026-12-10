@@ -68,7 +68,7 @@ export type IslandShellProps = {
   overflowMore?: boolean;
   notchWingMax?: number; barCap?: number; collapsedWidthPx?: number;
   centerConflict?: CollapsedCenterConflict; textAlign?: CollapsedTextAlign; showQuietButton?: boolean;
-  notchText?: boolean; notchRim?: NotchRimView | null; notchRing?: NotchRingView | null;
+  notchText?: boolean; notchRim?: NotchRimView | null; notchRing?: NotchRingView | null; noticePulse?: boolean;
   features: IslandFeatures;
   onOpenPage: (page: IslandPage) => void;
   onWindowDragStart: () => void;
@@ -161,7 +161,7 @@ export function IslandShell({
   tuckStyle = "edge", tuckLipHeight = 0, tuckLipWidth = 0, tuckHint,
   isDetached, side = null, sideHeight = null,
   showTitle, showCollapsedText, overflowMore = true,
-  notchWingMax, barCap, collapsedWidthPx, centerConflict, textAlign, showQuietButton, notchText = false, notchRim = null, notchRing = null,
+  notchWingMax, barCap, collapsedWidthPx, centerConflict, textAlign, showQuietButton, notchText = false, notchRim = null, notchRing = null, noticePulse = true,
   features,
   onOpenPage,
   onWindowDragStart,
@@ -250,7 +250,7 @@ export function IslandShell({
   useCollapseOverlays(isExpanded && part !== "bar");
   const leadPage = (lead?.page ?? page) as IslandPage;
   const openPreview = () => (contributed.preview?.open ? runIslandAction(contributed.preview.open) : onOpenPage(homePage));
-  const showNoticePulse = !isExpanded && !isTucked && !side && part !== "panel" && !(notch && notchRim && notchRim.island.style !== "off");
+  const showNoticePulse = noticePulse && !isExpanded && !isTucked && !side && part !== "panel" && !(notch && notchRim && notchRim.island.style !== "off");
 
   return (
     <>

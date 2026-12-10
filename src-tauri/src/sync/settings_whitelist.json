@@ -35,6 +35,7 @@
         "islandMotionSpeed": "sync",
         "widgetEntrance": "sync",
         "widgetDataMotion": "sync",
+        "noticePulse": "sync",
         "maxPanelHeight": "local",
         "panelWidth": "local",
         "pageSizes": "local",

@@ -85,6 +85,7 @@ export type IslandSettings = CalendarSettingValues &
   islandMotionSpeed: number;
   widgetEntrance: WidgetEntrance;
   widgetDataMotion: boolean;
+  noticePulse: boolean;
   themeMode: ThemeMode;
   darkBackgroundColor: string;
   darkTextColor: string;

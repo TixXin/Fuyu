@@ -42,6 +42,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   islandMotionSpeed: DEFAULT_ISLAND_MOTION_SPEED,
   widgetEntrance: "shuffle",
   widgetDataMotion: true,
+  noticePulse: true,
   maxPanelHeight: DEFAULT_MAX_PANEL_HEIGHT,
   panelWidth: DEFAULT_PANEL_WIDTH,
   pageSizes: {},

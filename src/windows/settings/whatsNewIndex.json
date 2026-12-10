@@ -243,6 +243,18 @@
     },
     {
       "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "开合动画",
+        "title": "新通知光效"
+      },
+      "en": {
+        "group": "Open and close",
+        "title": "New notice glow"
+      }
+    },
+    {
+      "page": "behavior",
       "since": "0.3.16-beta.12",
       "zh-CN": {
         "group": "窗口自动贴边",
