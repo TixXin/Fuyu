@@ -14,6 +14,11 @@ function parse(data) {
   }
 }
 
+function desktopGone(message, desktopId) {
+  if (message?.type === "peer-left") return message.deviceId === desktopId;
+  return message?.type === "error" && message.code === "PEER_NOT_FOUND" && message.to === desktopId;
+}
+
 export function dialWebSocket(candidate, signal, { WebSocketImpl = globalThis.WebSocket, deviceId, desktopId }) {
   return new Promise((resolve, reject) => {
     if (!WebSocketImpl) {
@@ -140,17 +145,25 @@ export class MobileClient {
     this.welcome = welcome;
     link.ws.onmessage = (event) => {
       const message = parse(event.data);
+      if (link.kind === "relay" && desktopGone(message, this.desktop.id)) {
+        link.ws.onclose = null;
+        this.dropLink(new RpcError("DISCONNECTED", "desktop left the relay"));
+        link.ws.close();
+        return;
+      }
       if (message?.type !== "cipher" || (message.from && message.from !== this.desktop.id)) return;
       channel.open(message).then((plain) => this.rpc.handle(plain), () => undefined);
     };
     link.ws.onclose = () => this.dropLink(new RpcError("DISCONNECTED", "link closed"));
-    void this.sendSecure({ t: "ready" });
+    this.sendSecure({ t: "ready" }).catch(() => undefined);
   }
 
   async sendSecure(message) {
-    if (!this.channel || !this.link) throw new RpcError("DISCONNECTED", "not connected");
-    const envelope = await this.channel.seal(message, this.link.kind === "relay" ? { to: this.desktop.id } : {});
-    this.link.ws.send(JSON.stringify(envelope));
+    const { link, channel } = this;
+    if (!channel || !link) throw new RpcError("DISCONNECTED", "not connected");
+    const envelope = await channel.seal(message, link.kind === "relay" ? { to: this.desktop.id } : {});
+    if (this.link !== link) throw new RpcError("DISCONNECTED", "link closed");
+    link.ws.send(JSON.stringify(envelope));
   }
 
   request(method, params, options) {

@@ -1,0 +1,92 @@
+import { router } from "expo-router";
+import { useSyncExternalStore } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { resumeLog, type ResumeSample } from "../src/core/resumeLog.ts";
+import { linkKey, useConnection } from "../src/core/useConnection.ts";
+import { useText } from "../src/i18n/useText.ts";
+import { font, radius, space } from "../src/theme/tokens.ts";
+import { useTheme } from "../src/theme/useTheme.ts";
+import { Screen } from "../src/ui/Screen.tsx";
+import { SelfCheckCard } from "../src/ui/SelfCheckCard.tsx";
+
+const LIMIT_MS = 1500;
+
+function clock(at: number): string {
+  const date = new Date(at);
+  return [date.getHours(), date.getMinutes(), date.getSeconds()].map((part) => String(part).padStart(2, "0")).join(":");
+}
+
+export default function DiagnosticsScreen() {
+  const palette = useTheme();
+  const t = useText();
+  const snap = useConnection();
+  const samples = useSyncExternalStore(resumeLog.subscribe, resumeLog.snapshot);
+  const times = samples.map((sample) => sample.ms);
+  const max = times.some((ms) => ms === null) ? null : Math.max(0, ...(times as number[]));
+  const slow = times.filter((ms) => ms === null || ms >= LIMIT_MS).length;
+  const state = snap.state === "online" ? t("homeLinkedVia", { link: t(linkKey(snap.link)) }) : snap.state === "connecting" ? t("homeConnecting") : t("pairedOffline");
+  const card = [styles.card, { backgroundColor: palette.surface, borderColor: palette.border }];
+  const away = (sample: ResumeSample) => (sample.hiddenMs < 60_000 ? t("diagSeconds", { n: Math.round(sample.hiddenMs / 1000) }) : t("diagMinutes", { n: Math.round(sample.hiddenMs / 60_000) }));
+
+  return (
+    <Screen title={t("diagTitle")} onBack={() => router.back()}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={[styles.section, { color: palette.textMuted }]}>{t("diagCurrent")}</Text>
+        <View style={card}>
+          <View style={styles.row}>
+            <Text style={[styles.label, { color: palette.text }]}>{snap.paired?.desktop.name || t("settingsNotPaired")}</Text>
+            <Text style={[styles.value, { color: palette.textMuted }]}>{state}</Text>
+          </View>
+          {snap.latencyMs !== null ? (
+            <View style={styles.row}>
+              <Text style={[styles.label, { color: palette.text }]}>{t("diagLatency")}</Text>
+              <Text style={[styles.value, { color: palette.textMuted }]}>{snap.latencyMs} ms</Text>
+            </View>
+          ) : null}
+        </View>
+        <Text style={[styles.section, { color: palette.textMuted }]}>{t("diagResume")}</Text>
+        <View style={card}>
+          <Text style={[styles.hint, { color: palette.textMuted }]}>{t("diagResumeHint")}</Text>
+          {samples.length ? (
+            <>
+              <View style={styles.row}>
+                <Text style={[styles.label, { color: palette.text }]}>{max === null ? t("diagSummaryFailed", { n: samples.length }) : t("diagSummary", { n: samples.length, max })}</Text>
+                <Text style={[styles.value, { color: slow ? palette.danger : palette.success, fontWeight: "700" }]}>{slow ? t("diagSlow", { n: slow }) : t("diagAllFast")}</Text>
+              </View>
+              {[...samples].reverse().map((sample) => (
+                <View key={sample.at} style={[styles.sample, { borderTopColor: palette.border }]}>
+                  <Text style={[styles.mono, { color: palette.textMuted }]}>{clock(sample.at)}</Text>
+                  <Text numberOfLines={1} style={[styles.detail, { color: palette.textMuted }]}>
+                    {[away(sample), sample.link ? t(linkKey(sample.link)) : null, sample.reused ? t("diagReused") : t("diagRedialed")].filter(Boolean).join(" · ")}
+                  </Text>
+                  <Text style={[styles.mono, styles.ms, { color: sample.ms === null || sample.ms >= LIMIT_MS ? palette.danger : palette.text }]}>{sample.ms === null ? t("diagFailed") : `${sample.ms} ms`}</Text>
+                </View>
+              ))}
+              <Pressable accessibilityRole="button" onPress={() => resumeLog.clear()} style={styles.clear}>
+                <Text style={{ color: palette.danger, fontSize: font.body }}>{t("diagClear")}</Text>
+              </Pressable>
+            </>
+          ) : (
+            <Text style={[styles.value, { color: palette.textMuted }]}>{t("diagNone")}</Text>
+          )}
+        </View>
+        <SelfCheckCard />
+      </ScrollView>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { padding: space.lg, paddingTop: space.sm, gap: space.md },
+  section: { fontSize: font.caption, fontWeight: "600" },
+  card: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, padding: space.lg, gap: space.md },
+  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md },
+  label: { fontSize: font.body, flexShrink: 1 },
+  value: { fontSize: font.caption, flexShrink: 1, textAlign: "right" },
+  hint: { fontSize: font.caption, lineHeight: 18 },
+  sample: { flexDirection: "row", alignItems: "center", gap: space.sm, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.sm },
+  mono: { fontVariant: ["tabular-nums"], fontSize: font.caption },
+  detail: { flex: 1, fontSize: font.caption },
+  ms: { minWidth: 64, textAlign: "right" },
+  clear: { alignSelf: "flex-start", paddingTop: space.xs },
+});

@@ -3,9 +3,9 @@ import { test } from "node:test";
 import { createHello, createIdentity, finishHello, HandshakeError, SecureChannel } from "../src/index.mjs";
 import { memoryDesktop, memoryLink } from "./helpers.mjs";
 
-async function pair(gateway, desktop, link, { identity, deviceId = "phone-0001", token } = {}) {
+async function pair(gateway, desktop, link, { identity, deviceId = "phone-0001", deviceName = "Pixel", token } = {}) {
   const mobile = identity ?? (await createIdentity());
-  const hello = await createHello({ identity: mobile, desktop, deviceId, deviceName: "Pixel", pairingToken: token });
+  const hello = await createHello({ identity: mobile, desktop, deviceId, deviceName, pairingToken: token });
   await link.conn.receive(hello.envelope);
   const reply = link.sent.at(-1);
   const done = await finishHello(hello.state, reply);
@@ -53,6 +53,18 @@ test("an unpaired phone is denied and a paired one reconnects without a token", 
   const again = memoryLink(gateway, { id: "p2" });
   const second = await pair(gateway, desktop, again, { identity: first.mobile });
   assert.equal((await call(again, second.channel, "echo", { n: 2 })).r.n, 2);
+});
+
+test("a paired phone that reconnects under a new name renames itself on the desktop", async () => {
+  const { gateway, desktop, changes } = await memoryDesktop();
+  const { token } = gateway.createPairingToken();
+  const first = await pair(gateway, desktop, memoryLink(gateway, { id: "r1" }), { token });
+  const before = changes.length;
+  await pair(gateway, desktop, memoryLink(gateway, { id: "r2" }), { identity: first.mobile });
+  assert.equal(changes.length, before);
+  await pair(gateway, desktop, memoryLink(gateway, { id: "r3" }), { identity: first.mobile, deviceName: "Work phone" });
+  assert.equal(gateway.listDevices()[0].name, "Work phone");
+  assert.equal(changes.at(-1)[0].name, "Work phone");
 });
 
 test("a replayed hello is refused and a cloned device id without the private key cannot talk", async () => {

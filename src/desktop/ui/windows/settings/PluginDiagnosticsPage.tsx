@@ -234,8 +234,12 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
                       <td>
                         <span className="plugin-diag__name">
                           <span className={`plugin-diag__dot plugin-icon__dot--${row.dot}`} aria-hidden="true" />
-                          <span className="plugin-diag__id">{monitorRowId(row)}</span>
-                          {row.name !== row.id ? <span className="plugin-diag__name-text">{row.name}</span> : null}
+                          {row.name !== row.id ? (
+                            <>
+                              <span className="plugin-diag__name-text">{row.name}</span>
+                              <span className="plugin-diag__id">{monitorRowId(row)}</span>
+                            </>
+                          ) : <span className="plugin-diag__name-text">{monitorRowId(row)}</span>}
                           <span className={`plugin-diag__kind${row.builtin ? "" : " plugin-diag__kind--plugin"}`}>
                             {row.builtin ? text.kindBuiltin : text.kindPlugin}
                           </span>

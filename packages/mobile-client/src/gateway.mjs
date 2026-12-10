@@ -114,6 +114,10 @@ export class DesktopGateway {
       return { ok: true, device };
     }
     if (!known || !timingSafeEqualText(known.publicKey, hello.publicKey)) return { ok: false, reason: "not-paired" };
+    if (hello.name && hello.name !== known.name) {
+      known.name = hello.name;
+      this.onDevicesChanged(this.listDevices());
+    }
     return { ok: true, device: known };
   }
 

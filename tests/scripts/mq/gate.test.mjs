@@ -65,8 +65,8 @@ function workspace(skills = []) {
   return { root, temp: join(root, "markers"), transcript, input, done: () => rmSync(root, { recursive: true, force: true }) };
 }
 
-test("the table has the nine rows and each one names when it applies, what it needs and a hint", () => {
-  assert.deepEqual(RULES.map((entry) => entry.id), ["fuyu-agent-harness", "src-rules", "src-tauri-rules", "fuyu-release", "fuyu-video", "fuyu-task", "fuyu-skill-writing", "fuyu-official-plugin", "fuyu-view-controls"]);
+test("the table has the ten rows and each one names when it applies, what it needs and a hint", () => {
+  assert.deepEqual(RULES.map((entry) => entry.id), ["fuyu-agent-harness", "src-rules", "src-tauri-rules", "fuyu-release", "fuyu-video", "fuyu-mobile-sim", "fuyu-task", "fuyu-skill-writing", "fuyu-official-plugin", "fuyu-view-controls"]);
   for (const entry of RULES) {
     assert.ok(entry.when.paths || entry.when.commands || entry.when.tool, entry.id);
     assert.ok(Boolean(entry.require.skill) !== Boolean(entry.require.read), entry.id);
@@ -254,6 +254,12 @@ test("command rows match the command that is run, not text that mentions it", ()
   assert.equal(task("pnpm task:claim F42 --as gate-table --scope scripts/gate/"), "pnpm task:claim");
   assert.equal(task("pnpm -s tasks add F50 --title x --issue 5 --claim --as me --scope docs/"), "pnpm tasks add --claim");
   assert.equal(task("pnpm tasks add F50 --title x --issue 5; pnpm tasks show F42; pnpm tasks note F42 \"pnpm task:claim 之后\""), null);
+  const sim = (command) => touches(rule("fuyu-mobile-sim"), shell(command), ROOT);
+  assert.equal(sim("cd src/mobile && pnpm ios"), "pnpm ios");
+  assert.equal(sim("cd src/mobile && npx expo run:android --device"), "expo run:android");
+  assert.equal(sim("adb -H 127.0.0.1 -P 15037 shell uiautomator dump /sdcard/ui.xml"), "adb");
+  assert.equal(sim("xcrun simctl list devices booted"), "xcrun simctl");
+  assert.equal(sim("rg \"expo run:ios\" docs; git commit -m \"docs: how to use adb\" -- docs/x.md"), null);
 });
 
 test("a row whose skill is not in the repo yet stays off", () => {
