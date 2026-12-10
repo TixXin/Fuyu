@@ -5,14 +5,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { assertPwshStarts, PWSH, PWSH_RUN_MS } from "./pwsh.mjs";
 
 const HELPER = fileURLToPath(new URL("../../../scripts/heavy/remote-target.ps1", import.meta.url));
-const PWSH = spawnSync("pwsh", ["-NoProfile", "-NonInteractive", "-Command", "exit 0"]).status === 0;
-const skip = PWSH ? false : "needs PowerShell 7 (pwsh), which the remote Windows runner and Windows CI have";
+const skip = PWSH.skip;
 
 function runHelper(script, env = {}) {
+  assertPwshStarts(assert);
   const result = spawnSync("pwsh", ["-NoProfile", "-NonInteractive", "-Command", script], {
     encoding: "utf8",
+    timeout: PWSH_RUN_MS,
     env: { ...process.env, ...env },
   });
   assert.equal(result.status, 0, result.stderr || result.stdout);

@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { assertPwshStarts, deadline, probePwsh, PWSH } from "./pwsh.mjs";
 
 const LOCK = fileURLToPath(new URL("../../../scripts/heavy/remote-lock.ps1", import.meta.url));
-const PWSH = spawnSync("pwsh", ["-NoProfile", "-NonInteractive", "-Command", "exit 0"]).status === 0;
-const skip = PWSH ? false : "needs PowerShell 7 (pwsh), which the remote Windows runner and Windows CI have";
+const skip = PWSH.skip;
 
 const DRIVER = `param([string]$Lock, [string]$Mode, [string]$Dir, [int]$Count = 3, [int]$Rounds = 1, [int]$IntervalMs = 50)
 $ErrorActionPreference = "Stop"
@@ -38,6 +38,7 @@ Exit-Checkout $Dir $taken
 `;
 
 function setUp() {
+  assertPwshStarts(assert);
   const dir = mkdtempSync(path.join(tmpdir(), "heavy-remote-lock-"));
   const driver = path.join(dir, "driver.ps1");
   writeFileSync(driver, DRIVER, "utf8");
@@ -101,7 +102,9 @@ test("jobs that reach the runner in the same instant each get a checkout of thei
     for (let r = 0; r < rounds; r += 1) mkdirSync(path.join(dir, `r-${r}`));
     const children = Array.from({ length: jobs }, () => start("-Mode", "race", "-Dir", dir, "-Count", jobs, "-Rounds", rounds));
     const exits = children.map((child) => new Promise((resolve) => child.on("close", resolve)));
+    const readyBy = deadline(60_000, "the jobs did not all start");
     while (readdirSync(dir).filter((name) => name.startsWith("ready-")).length < jobs) {
+      readyBy();
       assert.ok(children.every((child) => child.exitCode === null), "a job stopped before it was ready");
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -109,7 +112,9 @@ test("jobs that reach the runner in the same instant each get a checkout of thei
     writeFileSync(path.join(dir, "go.tmp"), `${ticks}\n`);
     renameSync(path.join(dir, "go.tmp"), path.join(dir, "go"));
     const results = () => readdirSync(dir).filter((name) => name.startsWith("result-"));
+    const doneBy = deadline(120_000, "the jobs did not finish every round");
     while (results().length < jobs) {
+      doneBy();
       assert.ok(children.every((child) => child.exitCode === null), "a job stopped before it had been through every round");
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -167,4 +172,16 @@ test("jobs still sent by the old script keep their checkout until they are gone 
   } finally {
     await cleanUp();
   }
+});
+
+test("a PowerShell that hangs or crashes at startup fails these tests fast on Windows and skips them elsewhere", () => {
+  const ran = [];
+  const fake = (result) => (file, args, options) => (ran.push(options.timeout), result);
+  assert.deepEqual(probePwsh(fake({ status: 0 }), "win32"), { skip: false, broken: null });
+  assert.match(probePwsh(fake({ status: null, error: { code: "ETIMEDOUT" } }), "win32").broken, /did not start within 20 s/);
+  assert.match(probePwsh(fake({ status: 3221225477 }), "win32").broken, /exited with 3221225477/);
+  assert.match(probePwsh(fake({ status: null, error: { code: "ENOENT" } }), "win32").skip, /not installed/);
+  assert.match(probePwsh(fake({ status: 1 }), "darwin").skip, /needs PowerShell 7/);
+  assert.ok(ran.every((ms) => ms === 20_000));
+  assert.throws(deadline(-1, "the jobs did not all start"), /the jobs did not all start after 0 s/);
 });

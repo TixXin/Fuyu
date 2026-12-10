@@ -351,7 +351,7 @@ test("whole files work via positional args and --file without --, including mixe
 
   if (process.platform === "win32") {
     write(root, "pwsh.txt", "ps\n");
-    const pwsh = spawnSync("pwsh", ["-NoProfile", "-Command", `& "${process.execPath}" "${MQ}" commit-part --dry-run -m "test: 中文" -- pwsh.txt`], { cwd: root, encoding: "utf8" });
+    const pwsh = spawnSync("pwsh", ["-NoProfile", "-Command", `& "${process.execPath}" "${MQ}" commit-part --dry-run -m "test: 中文" -- pwsh.txt`], { cwd: root, encoding: "utf8", timeout: 60_000 });
     if (!pwsh.error) {
       assert.equal(pwsh.status, 0, `${pwsh.stdout}\n${pwsh.stderr}`);
       assert.match(pwsh.stdout, /A pwsh\.txt/);
