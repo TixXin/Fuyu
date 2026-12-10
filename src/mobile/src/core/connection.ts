@@ -1,7 +1,7 @@
 import { candidatesFor, decodePairing, MobileClient, type DesktopInfo, type Endpoints, type LinkKind } from "./client.ts";
 import { ensureDevice, ensureIdentity, renameDevice } from "./identity.ts";
 import { resumeLog } from "./resumeLog.ts";
-import { applyLinkSettings, DEFAULT_LINK, readLinkSettings, type LinkSettings } from "./selfHost.ts";
+import { applyLinkSettings, DEFAULT_LINK, reachableFrom, readLinkSettings, type LinkSettings } from "./selfHost.ts";
 import { readJson, removeKey, writeJson } from "./storage.ts";
 
 const PAIRED_KEY = "fuyu.paired.v1";
@@ -76,6 +76,11 @@ export class Connection {
     return this.loading;
   }
 
+  private candidates(endpoints: Endpoints) {
+    const page = (globalThis as { location?: { protocol?: string } }).location?.protocol;
+    return candidatesFor(reachableFrom(applyLinkSettings(endpoints, this.snap.linkSettings), page));
+  }
+
   async pair(code: string): Promise<boolean> {
     let parsed: ReturnType<typeof decodePairing>;
     try {
@@ -88,7 +93,7 @@ export class Connection {
     this.set({ state: "connecting", error: null });
     try {
       const client = await this.makeClient(parsed.desktop);
-      const result = await client.connect(candidatesFor(applyLinkSettings(parsed.endpoints, this.snap.linkSettings)), { pairingToken: parsed.token });
+      const result = await client.connect(this.candidates(parsed.endpoints), { pairingToken: parsed.token });
       const desktop = { ...parsed.desktop, name: parsed.desktop.name || String((result.welcome?.desktop as DesktopInfo | undefined)?.name ?? "") };
       const paired: PairedDesktop = { desktop, endpoints: mergeEndpoints(parsed.endpoints, result.welcome), pairedAt: Date.now(), onboarded: false };
       await writeJson(PAIRED_KEY, paired);
@@ -112,7 +117,7 @@ export class Connection {
     let client: MobileClient | null = null;
     try {
       client = await this.makeClient(paired.desktop);
-      const result = await client.connect(candidatesFor(applyLinkSettings(paired.endpoints, this.snap.linkSettings)));
+      const result = await client.connect(this.candidates(paired.endpoints));
       if (this.client !== client || this.snap.paired?.desktop.id !== paired.desktop.id) {
         client.close();
         return;

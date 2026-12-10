@@ -21,8 +21,8 @@ export class RpcClient {
   constructor({ send, timeoutMs = RPC_TIMEOUT_MS, schedule = setTimeout, cancel = clearTimeout }) {
     this.send = send;
     this.timeoutMs = timeoutMs;
-    this.schedule = schedule;
-    this.cancel = cancel;
+    this.schedule = (run, ms) => schedule(run, ms);
+    this.cancel = (timer) => cancel(timer);
     this.nextId = 1;
     this.pending = new Map();
     this.listeners = new Map();

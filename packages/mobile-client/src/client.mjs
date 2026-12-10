@@ -71,8 +71,8 @@ export class MobileClient {
     this.deviceName = deviceName;
     this.desktop = desktop;
     this.WebSocketImpl = WebSocketImpl;
-    this.schedule = schedule;
-    this.cancel = cancel;
+    this.schedule = (run, ms) => schedule(run, ms);
+    this.cancel = (timer) => cancel(timer);
     this.handshakeTimeoutMs = handshakeTimeoutMs;
     this.link = null;
     this.channel = null;
