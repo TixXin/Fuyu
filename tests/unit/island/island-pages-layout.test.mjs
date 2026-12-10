@@ -168,7 +168,7 @@ test("headerDotPages stays an order-preserving subsequence of pageShortcutOrder 
   }
 });
 
-test("headerPageOrder follows the visual left-to-right header layout with qq and translation pinned on the right", () => {
+test("headerPageOrder follows the visual left-to-right header layout with qq honoring pageLayout.order and translation on the right", () => {
   assert.equal(typeof islandFeatures.headerPageOrder, "function");
   const removeFuyu = pageSlot.add({ id: FUYU_PAGE_ID, shortcutOrder: 0, headerDot: true, component: () => null });
   const removeBattery = pageSlot.registry.add(pageSlot.name, { id: "battery", component: () => null }, "@fuyu/battery", { external: true });
@@ -188,11 +188,22 @@ test("headerPageOrder follows the visual left-to-right header layout with qq and
     };
     assert.deepEqual(
       islandFeatures.headerPageOrder(features),
-      [FUYU_PAGE_ID, "todo", "agents", "battery", "shelf", "weather", "calendar", "qq", "translation"],
+      [FUYU_PAGE_ID, "todo", "agents", "qq", "battery", "shelf", "weather", "calendar", "translation"],
     );
     assert.deepEqual(
       islandFeatures.headerPageOrder(features, false),
-      [FUYU_PAGE_ID, "todo", "agents", "battery", "shelf", "weather", "calendar", "qq"],
+      [FUYU_PAGE_ID, "todo", "agents", "qq", "battery", "shelf", "weather", "calendar"],
+    );
+    const messagesFirstAgentsLast = {
+      ...features,
+      pageLayout: {
+        order: ["qq", FUYU_PAGE_ID, "todo", "battery", "shelf", "weather", "calendar", "agents", "translation"],
+        hidden: [],
+      },
+    };
+    assert.deepEqual(
+      islandFeatures.headerPageOrder(messagesFirstAgentsLast),
+      ["qq", FUYU_PAGE_ID, "todo", "battery", "shelf", "weather", "calendar", "agents", "translation"],
     );
     const hiddenRightAndAgents = {
       ...features,
