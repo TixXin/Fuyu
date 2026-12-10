@@ -302,6 +302,8 @@
         "notchRingPanelStatus": "sync",
         "notchRingPanelSame": "sync",
         "notchRingIslandBottom": "sync",
+        "notchRingSpaceSwitch": "local",
+        "notchRingSpaceNumber": "local",
         "mailEnabled": "firstMergeOnly",
         "gameDoNotDisturb": "local",
         "gameAutoTuck": "local",

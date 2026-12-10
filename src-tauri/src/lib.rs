@@ -281,6 +281,8 @@ pub fn run() {
                     }
                     island::start_window_watch(window.clone());
                     island::start_cursor_passthrough_loop(window);
+                    #[cfg(target_os = "macos")]
+                    island::space_switch::init(app.handle());
                 }
             });
             startup_trace::measure("rust.setup", "todos.init", || {

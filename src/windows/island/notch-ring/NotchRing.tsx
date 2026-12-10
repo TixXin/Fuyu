@@ -3,6 +3,8 @@ import type { NotchRingLook } from "../../../lib/settings/notchRingSettings";
 import { useReducedMotion } from "../../../lib/theme/useReducedMotion";
 import { ringGeometry, type RingGeometry } from "./ringGeometry";
 import { RING_AURORA_COLORS, ringPlan, type RingGlow, type RingLayer, type RingPlan, type RingPlayback } from "./ringPlan";
+import { SpaceSweep } from "./SpaceSweep";
+import type { SpaceSweep as SpaceSweepEvent } from "./sweepPlan";
 import "./NotchRing.css";
 
 export type NotchRingView = {
@@ -10,6 +12,7 @@ export type NotchRingView = {
   panel: NotchRingLook;
   accent: string;
   paused: boolean;
+  sweep?: SpaceSweepEvent | null;
 };
 
 type Props = {
@@ -74,7 +77,10 @@ export function NotchRing({ view, expanded, notch, glow, playback }: Props) {
     else svg.unpauseAnimations();
   }, [view.paused, shown]);
 
-  if (!shown) return null;
+  const sweep = view.sweep && !expanded && !view.paused
+    ? <SpaceSweep key={view.sweep.key} sweep={view.sweep} look={view.island} accent={view.accent} notch={notch} />
+    : null;
+  if (!shown) return sweep;
   const t = plan.width;
   const progress = plan.progress && motion
     ? { "--notch-ring-progress": `${plan.progress.durationMs}ms`, "--notch-ring-progress-at": `-${plan.progress.elapsedMs}ms` }
@@ -82,37 +88,40 @@ export function NotchRing({ view, expanded, notch, glow, playback }: Props) {
   const enterKey = `${clockKey}|${plan.color}`;
 
   return (
-    <div className={`notch-ring${view.paused ? " notch-ring--paused" : ""}`} aria-hidden="true" data-style={plan.style} data-lit={plan.lit ? "" : undefined}>
-      <svg
-        key={enterKey}
-        ref={svgRef}
-        className="notch-ring__svg"
-        width={geometry.width}
-        height={geometry.height}
-        viewBox={`0 0 ${geometry.width} ${geometry.height}`}
-        style={{ left: `calc(50% - ${geometry.width / 2}px)`, ...progress } as CSSProperties}
-      >
-        <defs>
-          <linearGradient id={ids.fade} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="5">
-            <stop offset="0" stopColor="#000" />
-            <stop offset="0.2" stopColor="#000" />
-            <stop offset="1" stopColor="#fff" />
-          </linearGradient>
-          <mask id={ids.mask} maskUnits="userSpaceOnUse" x="0" y="0" width={geometry.width} height={geometry.height}>
-            <rect width={geometry.width} height={geometry.height} fill={`url(#${ids.fade})`} />
-            <path d={geometry.body} fill="#000" />
-          </mask>
-          <linearGradient id={ids.aurora} gradientUnits="userSpaceOnUse" x1={geometry.notchLeft} y1="0" x2={geometry.notchLeft + geometry.length * 0.5} y2={geometry.notchHeight} spreadMethod="reflect">
-            {RING_AURORA_COLORS.map((color, index) => <stop key={index} offset={index / (RING_AURORA_COLORS.length - 1)} stopColor={color} />)}
-            {plan.auroraFlow && <animateTransform attributeName="gradientTransform" type="translate" from="0 0" to={`${geometry.length * 1.2} 0`} dur="7s" repeatCount="indefinite" />}
-          </linearGradient>
-          <filter id={ids.soft} x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation={1.5 + t} /></filter>
-          <filter id={ids.wide} x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation={3 + t * 1.5} /></filter>
-        </defs>
-        <g mask={`url(#${ids.mask})`}>
-          {plan.layers.map((layer, index) => layerElement(layer, index, geometry, plan, ids, motion))}
-        </g>
-      </svg>
-    </div>
+    <>
+      <div className={`notch-ring${view.paused ? " notch-ring--paused" : ""}`} aria-hidden="true" data-style={plan.style} data-lit={plan.lit ? "" : undefined}>
+        <svg
+          key={enterKey}
+          ref={svgRef}
+          className="notch-ring__svg"
+          width={geometry.width}
+          height={geometry.height}
+          viewBox={`0 0 ${geometry.width} ${geometry.height}`}
+          style={{ left: `calc(50% - ${geometry.width / 2}px)`, ...progress } as CSSProperties}
+        >
+          <defs>
+            <linearGradient id={ids.fade} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="5">
+              <stop offset="0" stopColor="#000" />
+              <stop offset="0.2" stopColor="#000" />
+              <stop offset="1" stopColor="#fff" />
+            </linearGradient>
+            <mask id={ids.mask} maskUnits="userSpaceOnUse" x="0" y="0" width={geometry.width} height={geometry.height}>
+              <rect width={geometry.width} height={geometry.height} fill={`url(#${ids.fade})`} />
+              <path d={geometry.body} fill="#000" />
+            </mask>
+            <linearGradient id={ids.aurora} gradientUnits="userSpaceOnUse" x1={geometry.notchLeft} y1="0" x2={geometry.notchLeft + geometry.length * 0.5} y2={geometry.notchHeight} spreadMethod="reflect">
+              {RING_AURORA_COLORS.map((color, index) => <stop key={index} offset={index / (RING_AURORA_COLORS.length - 1)} stopColor={color} />)}
+              {plan.auroraFlow && <animateTransform attributeName="gradientTransform" type="translate" from="0 0" to={`${geometry.length * 1.2} 0`} dur="7s" repeatCount="indefinite" />}
+            </linearGradient>
+            <filter id={ids.soft} x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation={1.5 + t} /></filter>
+            <filter id={ids.wide} x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation={3 + t * 1.5} /></filter>
+          </defs>
+          <g mask={`url(#${ids.mask})`}>
+            {plan.layers.map((layer, index) => layerElement(layer, index, geometry, plan, ids, motion))}
+          </g>
+        </svg>
+      </div>
+      {sweep}
+    </>
   );
 }

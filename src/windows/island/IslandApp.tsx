@@ -49,6 +49,7 @@ import { useOnboardingDemo } from "./useOnboardingDemo";
 import { useIslandFirstHints } from "./useIslandFirstHints";
 import { useV2UpgradeNotice } from "./useV2UpgradeNotice";
 import { useIslandLayerNotice } from "./useIslandLayerNotice";
+import { useSpaceSwitch } from "./useSpaceSwitch";
 import { useIslandNotice } from "./islandNotice";
 import { useIslandSide } from "./useIslandSide";
 import { useSideDocksSync } from "../side-dock/useSideDocksSync";
@@ -124,6 +125,7 @@ export function IslandApp() {
   });
   const layerNotice = useIslandLayerNotice({ mode, isTucked, shortcut: settings.islandLayerShortcut });
   const notch = useIslandNotch();
+  const space = useSpaceSwitch({ sweepOn: settings.notchRingSpaceSwitch, numberOn: settings.notchRingSpaceNumber, active: notch !== null && !notch.simulated && mode === "collapsed" && !isTucked && !game.quiet });
   const autoForm = useAutoIslandForm();
   const barText = settings.showCollapsedText && !notch;
   const notchModes = useNotchTextModes();
@@ -135,7 +137,7 @@ export function IslandApp() {
   const textWidth = useCollapsedWidth({
     barText, showTitle: settings.showTitle, widthExtra: settings.collapsedWidthExtra,
     widthMode: effectiveWidthMode, fixedWidth: settings.collapsedFixedWidth, stripPercent: settings.collapsedStripPercent, collapsedScale: settings.collapsedScale,
-    noticeText: noticeMeasure(notices) ?? layerNotice.text ?? v2Upgrade.text ?? (firstHints.current ? t.island.firstHint.tips[firstHints.current.id] : null),
+    noticeText: noticeMeasure(notices) ?? layerNotice.text ?? space.notice.text ?? v2Upgrade.text ?? (firstHints.current ? t.island.firstHint.tips[firstHints.current.id] : null),
     peeking: contributedPreview !== null || contributedLines.some((line) => line.drop === true),
     slots: collapsedSlots, cap: barCap, growWidth: grow?.width ?? 0,
   });
@@ -177,7 +179,7 @@ export function IslandApp() {
   const widestIslandWidth = notchPanelWidth(panelIslandWidth(widestPageWidth(settings), settings.expandedScale), notch, settings.expandedScale, false);
   const popupDragHeight = popupResizable ? (resizeModel.popupOverride.height ?? resizeModel.popupOverride.dragHeight) : null;
   const expandedIslandHeight = popup && popupDragHeight !== null ? Math.min(maxExpandedIslandHeight(settings.expandedScale), popupDragHeight) : baseExpandedHeight;
-  const islandNotice = useIslandNotice({ firstHints, v2Upgrade, layer: layerNotice });
+  const islandNotice = useIslandNotice({ firstHints, v2Upgrade, layer: layerNotice, space: space.notice });
   const isDimmed = useIdleDim({
     enabled: settings.idleDim,
     seconds: settings.idleDimSeconds,
@@ -196,7 +198,7 @@ export function IslandApp() {
   const look = useMemo(() => (mode !== "collapsed" ? surfaceThemeColors(settings, "panel") : notch ? notchLook(settings) : surfaceThemeColors(settings, "collapsed")), [mode, notch, settings]);
   const accent = useAccentColor(settings);
   const notchRim = useNotchRimView(settings, accent, game.quiet);
-  const notchRing = useNotchRingView(settings, accent, game.quiet);
+  const notchRing = useNotchRingView(settings, accent, game.quiet, space.sweep);
   const ringExtra = notch && !notch.simulated && mode === "collapsed" && !isTucked ? notchRingExtra(settings, ringLit(notchRingLook(settings, "Island"), contributedGlow), settings.collapsedScale) : 0;
   const devicePixelRatio = useDevicePixelRatio();
   const reducedMotion = useReducedMotion();
