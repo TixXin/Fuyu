@@ -1,10 +1,12 @@
 import Constants from "expo-constants";
+import { router } from "expo-router";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { connection } from "../../src/core/connection.ts";
 import { linkKey, useConnection } from "../../src/core/useConnection.ts";
 import { useText } from "../../src/i18n/useText.ts";
 import { font, radius, space } from "../../src/theme/tokens.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
+import { Screen } from "../../src/ui/Screen.tsx";
 import { SelfCheckCard } from "../../src/ui/SelfCheckCard.tsx";
 
 export default function SettingsScreen() {
@@ -20,6 +22,7 @@ export default function SettingsScreen() {
     ]);
   const card = [styles.card, { backgroundColor: palette.surface, borderColor: palette.border }];
   return (
+    <Screen title={t("tabSettings")} onBack={paired?.onboarded ? undefined : () => router.navigate("/")}>
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsComputer")}</Text>
       <View style={card}>
@@ -54,11 +57,12 @@ export default function SettingsScreen() {
       </View>
       <SelfCheckCard />
     </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.lg, gap: space.md },
+  content: { padding: space.lg, paddingTop: space.sm, gap: space.md },
   section: { fontSize: font.caption, fontWeight: "600", textTransform: "uppercase" },
   card: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, padding: space.lg, gap: space.md },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md },

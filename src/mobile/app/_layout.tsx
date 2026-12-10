@@ -19,6 +19,7 @@ export default function RootLayout() {
       <StatusBar style="auto" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.background } }}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="session" />
         <Stack.Screen name="scan" options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: "#000000" } }} />
       </Stack>
     </SafeAreaProvider>
