@@ -46,6 +46,10 @@ export function v3Hold(markdown) {
   return null;
 }
 
+export function openReleasePr(prs) {
+  return prs.find((pr) => /^land\/[^/]+\/release-/.test(pr.headRefName ?? "")) ?? null;
+}
+
 export function batchKind(files) {
   const protectedFiles = files.filter((file) => PROTECTED.test(file));
   const rust = files.some((file) => RUST.test(file));

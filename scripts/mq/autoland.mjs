@@ -4,7 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { alive } from "../heavy/queue.mjs";
 import { dispatchDir, notify, raiseAlert, readAlert, selfcheck } from "./autolandAlert.mjs";
-import { autolandRequest, batchDue, batchKind, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "./autolandPlan.mjs";
+import { github as realGitHub } from "./github.mjs";
+import { autolandRequest, batchDue, batchKind, openReleasePr, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "./autolandPlan.mjs";
 import { installSchedule, uninstallSchedule } from "./autolandSchedule.mjs";
 import { takeLandLock } from "./landLock.mjs";
 import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
@@ -92,7 +93,7 @@ function appendLandLog(root, row) {
 }
 
 export async function autoland(options, deps = {}) {
-  const { root = ROOT, env = process.env, now = Date.now, log = console.log, run = runMq, alert = raiseAlert, platform = process.platform, isAlive = alive, closeIssues = closeDoneIssues, notifyUser = notify } = deps;
+  const { root = ROOT, env = process.env, now = Date.now, log = console.log, run = runMq, alert = raiseAlert, platform = process.platform, isAlive = alive, closeIssues = closeDoneIssues, notifyUser = notify, openPrHeads = () => realGitHub.openPrHeads() } = deps;
   const dir = dispatchDir(env);
   const common = path.resolve(root, tryGit(["rev-parse", "--git-common-dir"], root).out.trim() || ".git");
   const existing = readAlert(dir);
@@ -139,6 +140,17 @@ export async function autoland(options, deps = {}) {
         writeFileSync(stateFile, JSON.stringify({ ...state, holdKey: key }));
       }
     }
+    return 0;
+  }
+  let release = null;
+  try {
+    release = openReleasePr(openPrHeads());
+  } catch (error) {
+    log(`[autoland] 查不到开着的 PR（${`${error.stderr ?? error.message}`.trim().split("\n")[0]}），这一轮不动，免得碰上发版。`);
+    return 0;
+  }
+  if (release) {
+    log(`[autoland] 发版 PR #${release.number}（${release.headRefName}）还开着，这一轮不推，免得它预先打的包作废。`);
     return 0;
   }
   const kind = batchKind(changedFiles(root, target));
