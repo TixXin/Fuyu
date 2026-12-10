@@ -1,7 +1,7 @@
 import { Server } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { megabytes, milliseconds } from "./pluginDisplay";
-import { heapRatio, type MonitorFilter, type MonitorSummary } from "./pluginMonitorModel";
+import { hostMemorySegments, type MonitorFilter, type MonitorSummary } from "./pluginMonitorModel";
 import type { PluginHostView } from "./usePluginHostStatus";
 import "./PluginProcessCard.css";
 
@@ -27,7 +27,9 @@ export function PluginProcessCard({ view, hostOff, now, summary, activeFilter, o
   const measured = memory && host && memory.pid === host.pid ? memory : null;
   const memoryKey = measured?.measure ?? "rss";
   const tone = hostOff ? "off" : open ? "ok" : connection === "connecting" || connection === "reconnecting" ? "wait" : "bad";
-  const heapPct = open && host.heapUsedBytes > 0 && host.rssBytes > 0 ? Math.round(heapRatio(host.heapUsedBytes, host.rssBytes) * 100) : null;
+  const hasHeap = open && host.heapUsedBytes > 0 && host.rssBytes > 0;
+  const segments = hasHeap ? hostMemorySegments(host.heapUsedBytes, host.externalBytes, host.rssBytes) : null;
+  const hasExternal = open && typeof host.externalBytes === "number" && host.externalBytes > 0;
 
   const toggleFilter = (next: MonitorFilter) => {
     onSelectFilter(activeFilter === next ? "all" : next);
@@ -73,14 +75,19 @@ export function PluginProcessCard({ view, hostOff, now, summary, activeFilter, o
               <b>{duration(now - host.startedAt)}</b>
             </div>
           </div>
-          {heapPct !== null ? (
+          {segments ? (
             <div className="monitor-heap">
               <div className="monitor-heap__head">
                 <span>{text.heapLabel}</span>
-                <span>{text.heapShare(megabytes(host.heapUsedBytes), megabytes(host.rssBytes))}</span>
+                <span>
+                  {hasExternal
+                    ? text.heapBreakdown(megabytes(host.heapUsedBytes), megabytes(host.externalBytes!), megabytes(host.rssBytes))
+                    : text.heapShare(megabytes(host.heapUsedBytes), megabytes(host.rssBytes))}
+                </span>
               </div>
               <div className="monitor-heap__track" aria-hidden="true">
-                <i style={{ width: `${Math.max(heapPct, 2)}%` }} />
+                <i className="monitor-heap__seg--js" style={{ width: `${Math.max(Math.round(segments.heapPct), 2)}%` }} />
+                {segments.externalPct > 0 ? <i className="monitor-heap__seg--ext" style={{ width: `${Math.max(Math.round(segments.externalPct), 2)}%` }} /> : null}
               </div>
             </div>
           ) : null}

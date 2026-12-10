@@ -131,17 +131,22 @@ export class Usage {
     return result;
   }
 
-  report(ctx, timers, faults, listeners) {
+  report(ctx, timers, faults, listeners, memory = null) {
     const counts = this.counts(ctx, timers, listeners);
     return (id) => {
       const cpu = this.cpu.get(id);
       const fault = faults(id);
+      const heap = memory ? {
+        heapBytes: Math.round(memory.bytes.get(id) ?? 0),
+        heapDeltaBytes: memory.deltas.has(id) ? Math.round(memory.deltas.get(id)) : null,
+      } : null;
       return {
         cpuMs: round(cpu?.cpuMs ?? 0),
         calls: cpu?.calls ?? 0,
         applyMs: this.applyMs.get(id) ?? null,
         ...(counts.get(id) ?? { timers: 0, listeners: 0, services: 0, clients: 0 }),
         errors: fault.total,
+        ...(heap ?? {}),
       };
     };
   }

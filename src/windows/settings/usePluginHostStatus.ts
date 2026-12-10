@@ -21,6 +21,8 @@ export interface PluginUsage {
   services: number;
   clients: number;
   errors: number;
+  heapBytes?: number | null;
+  heapDeltaBytes?: number | null;
 }
 
 export type RequiredPlugin = { id: string; range: string; found: string | null; off: boolean };
@@ -57,6 +59,8 @@ export interface HostInfo {
   dev: boolean;
   rssBytes: number;
   heapUsedBytes: number;
+  externalBytes?: number;
+  arrayBuffersBytes?: number;
   cpuMs: number;
 }
 

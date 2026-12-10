@@ -30,6 +30,8 @@ export interface PluginUsage {
   services: number;
   clients: number;
   errors: number;
+  heapBytes?: number | null;
+  heapDeltaBytes?: number | null;
 }
 
 export interface PluginStatus extends AppPluginStatus {
@@ -63,6 +65,8 @@ export interface HostInfo {
   dev: boolean;
   rssBytes: number;
   heapUsedBytes: number;
+  externalBytes?: number;
+  arrayBuffersBytes?: number;
   cpuMs: number;
 }
 
@@ -170,6 +174,7 @@ export interface HostOptions {
   clock?: HostClock;
   accessSaveMs?: number;
   tier?: "all" | "main" | "restricted";
+  memorySampling?: boolean;
   remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string, plugin?: string | null): (() => void) | void } | null;
 }
 
@@ -213,6 +218,7 @@ export interface Host extends AppHost {
   diagnose(plugin: string): PluginDiagnosis | null;
   watchStatus(onChange: (status: PluginStatus[]) => void, tickMs?: number): () => void;
   info(): HostInfo;
+  sampleMemory(): Promise<Map<string, number> | null>;
   builtins(): { id: string; kind: Exclude<PluginKind, "third-party"> }[];
   fault(plugin: string, error: unknown): boolean;
   reloadDev(plugin: string): number;
