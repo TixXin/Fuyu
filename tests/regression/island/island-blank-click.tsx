@@ -160,7 +160,7 @@ async function runTodoOverlayChecks() {
   const collapseBox = find(".island__collapse-target")!.getBoundingClientRect();
   const collapseSpot = { x: Math.round(collapseBox.left + 16), y: Math.round(headerBox.top + headerBox.height / 2) };
   const dotsBox = find(".editor-dots")!.getBoundingClientRect();
-  const headerGap = { x: Math.round(dotsBox.right - 6), y: Math.round(headerBox.top + headerBox.height / 2) };
+  const headerGap = { x: Math.round(dotsBox.left + 10), y: Math.round(dotsBox.top + 2) };
 
   await openTagMenu();
   const blankTarget = await pressAt(panelBlank.x, panelBlank.y);

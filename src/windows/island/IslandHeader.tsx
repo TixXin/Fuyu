@@ -95,11 +95,15 @@ export function IslandHeader({
   const shortcutOrder = pageShortcutOrder(features);
   const agentsShown = isPageShown("agents", features);
   const messagesShown = isPageShown("qq", features) && headerEntries.some((item) => item.id === "messages");
-  const tabs = shortcutOrder.flatMap((id) => {
+  type HeaderTabEntry =
+    | { kind: "dot"; id: IslandPage; item: (typeof dots)[number] }
+    | { kind: "agents"; id: IslandPage }
+    | { kind: "messages"; id: IslandPage };
+  const tabs: HeaderTabEntry[] = shortcutOrder.flatMap<HeaderTabEntry>((id) => {
     const dot = dotById.get(id);
-    if (dot) return [{ kind: "dot" as const, id: dot.id, item: dot }];
-    if (id === "agents" && agentsShown) return [{ kind: "agents" as const, id: "agents" as IslandPage }];
-    if (id === "qq" && messagesShown) return [{ kind: "messages" as const, id: "qq" as IslandPage }];
+    if (dot) return [{ kind: "dot", id: dot.id, item: dot }];
+    if (id === "agents" && agentsShown) return [{ kind: "agents", id: "agents" }];
+    if (id === "qq" && messagesShown) return [{ kind: "messages", id: "qq" }];
     return [];
   });
   const agentsTabIndex = agentsShown ? tabs.findIndex((entry) => entry.kind === "agents") : -1;
@@ -137,7 +141,7 @@ export function IslandHeader({
   const visibleTabs = tabs.slice(0, visibleCount);
   const visibleIds = new Set<string>(visibleTabs.map((entry) => entry.id));
   const hiddenTabs = tabs.slice(visibleCount);
-  const pillRef = usePagePill(headerRef, dotsRef, `${page}|${showTitle}|${iconKey}|${compactTabs}|${notchHeader ? 0 : hiddenTabs.length}`);
+  const pillRef = usePagePill(headerRef, dotsRef, isExpanded ? `${page}|${showTitle}|${iconKey}|${compactTabs}|${notchHeader ? 0 : hiddenTabs.length}` : page);
   const AgentsIcon = pageIconComponent(iconName("agents"), Bot) ?? Bot;
   const buttons: IslandHeaderContext = {
     page,
