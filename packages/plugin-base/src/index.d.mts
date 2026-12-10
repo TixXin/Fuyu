@@ -1,3 +1,4 @@
+import type { ComponentType, ReactNode } from "react";
 import type { RustApi } from "./host/index.mjs";
 import type { LocaleId, LocalizedText, SlotName } from "./protocol.mjs";
 import type { Json, PluginWindowState, ServicesApi } from "./services.mjs";
@@ -272,7 +273,7 @@ export interface SettingsLayoutCategory {
   readonly parent?: string;
   readonly tabs?: readonly string[];
   readonly feature?: string;
-  readonly icon: (props: { size?: number | string; strokeWidth?: number | string; className?: string }) => unknown;
+  readonly icon: ComponentType<{ size?: number | string; strokeWidth?: number | string; className?: string }>;
   readonly available: boolean;
   readonly hidden: boolean;
   readonly pageWidth: "standard" | "wide";
@@ -296,7 +297,7 @@ export interface SettingsLayoutFeatureSwitch {
 }
 
 export interface SettingsLayoutProps {
-  readonly children: unknown;
+  readonly children: ReactNode;
   readonly activeCategory: string;
   readonly categories: readonly SettingsLayoutCategory[];
   readonly pageTitle: string;
@@ -304,10 +305,10 @@ export interface SettingsLayoutProps {
   readonly onSelectCategory: (categoryId: string) => void;
   readonly onFocusRow: (categoryId: string, rowTitle: string) => void;
   readonly search: (query: string) => readonly SettingsLayoutSearchHit[];
-  readonly titleAction: unknown;
-  readonly layoutSwitch: unknown;
-  readonly windowControls: unknown;
-  readonly devBar: unknown;
+  readonly titleAction: ReactNode;
+  readonly layoutSwitch: ReactNode;
+  readonly windowControls: ReactNode;
+  readonly devBar: ReactNode;
   readonly featureSwitches: readonly SettingsLayoutFeatureSwitch[];
   readonly whatsNew: {
     readonly unreadPages: ReadonlySet<string>;

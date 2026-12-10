@@ -1,406 +1,408 @@
 <body>
   <div id="root">
     <main class="settings-stage stage--font-system">
-      <div class="cmd-layout" data-tauri-drag-region="true">
-        <div class="cmd-layout__bar" data-tauri-drag-region="true">
-          <span class="cmd-layout__brand">
-            命令顶栏
-          </span>
-          <input class="cmd-layout__search" data-cmd-search="true" placeholder="搜索设置项…" value="">
-          <button class="cmd-layout__tab" data-cmd-toggle-todos="true" type="button">
-            待办
-            :
-            开
-          </button>
-          <div class="layout-switch">
-            <button aria-expanded="false" aria-haspopup="menu" aria-label="布局" class="layout-switch__button" type="button">
-              <svg aria-hidden="true" class="lucide lucide-panels-top-left" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-              <span>
-                布局
-              </span>
-              <svg aria-hidden="true" class="lucide lucide-chevron-down" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="plugin-slot settings-layout-host">
+        <div class="cmd-layout" data-tauri-drag-region="true">
+          <div class="cmd-layout__bar" data-tauri-drag-region="true">
+            <span class="cmd-layout__brand">
+              命令顶栏
+            </span>
+            <input class="cmd-layout__search" data-cmd-search="true" placeholder="搜索设置项…" value="">
+            <button class="cmd-layout__tab" data-cmd-toggle-todos="true" type="button">
+              待办
+              :
+              开
+            </button>
+            <div class="layout-switch">
+              <button aria-expanded="false" aria-haspopup="menu" aria-label="布局" class="layout-switch__button" type="button">
+                <svg aria-hidden="true" class="lucide lucide-panels-top-left" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span>
+                  布局
+                </span>
+                <svg aria-hidden="true" class="lucide lucide-chevron-down" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+              </button>
+            </div>
+          </div>
+          <div class="cmd-layout__tabs">
+            <button class="cmd-layout__tab" data-cmd-tab="overview" type="button">
+              概览
+            </button>
+            <button class="cmd-layout__tab cmd-layout__tab--active" data-cmd-tab="general" type="button">
+              启动与托盘
+            </button>
+            <button class="cmd-layout__tab" data-cmd-tab="generalData" type="button">
+              数据与备份
+            </button>
+            <button class="cmd-layout__tab" data-cmd-tab="generalSync" type="button">
+              跨设备同步
+            </button>
+            <button class="cmd-layout__tab" data-cmd-tab="appearance" type="button">
+              位置与尺寸
+            </button>
+            <button class="cmd-layout__tab" data-cmd-tab="theme" type="button">
+              主题与配色
+            </button>
+            <button class="cmd-layout__tab" data-cmd-tab="themeStyle" type="button">
+              材质与圆角
+            </button>
+            <button class="cmd-layout__tab" data-cmd-tab="islandLayout" type="button">
+              收起的岛
             </button>
           </div>
-        </div>
-        <div class="cmd-layout__tabs">
-          <button class="cmd-layout__tab" data-cmd-tab="overview" type="button">
-            概览
-          </button>
-          <button class="cmd-layout__tab cmd-layout__tab--active" data-cmd-tab="general" type="button">
-            启动与托盘
-          </button>
-          <button class="cmd-layout__tab" data-cmd-tab="generalData" type="button">
-            数据与备份
-          </button>
-          <button class="cmd-layout__tab" data-cmd-tab="generalSync" type="button">
-            跨设备同步
-          </button>
-          <button class="cmd-layout__tab" data-cmd-tab="appearance" type="button">
-            位置与尺寸
-          </button>
-          <button class="cmd-layout__tab" data-cmd-tab="theme" type="button">
-            主题与配色
-          </button>
-          <button class="cmd-layout__tab" data-cmd-tab="themeStyle" type="button">
-            材质与圆角
-          </button>
-          <button class="cmd-layout__tab" data-cmd-tab="islandLayout" type="button">
-            收起的岛
-          </button>
-        </div>
-        <div class="cmd-layout__body">
-          <div class="cmd-layout__head">
-            <h1>
-              通用
-            </h1>
-          </div>
-          <section class="settings-group">
-            <div class="settings-group__header">
-              <h2 class="settings-group__title">
-                启动与语言
-              </h2>
+          <div class="cmd-layout__body">
+            <div class="cmd-layout__head">
+              <h1>
+                通用
+              </h1>
             </div>
-            <div class="settings-group__card">
-              <div class="settings-row">
-                <div class="settings-row__main">
-                  <div class="settings-row__text">
-                    <label class="settings-row__title" for="_id1_">
-                      开机自启动
-                    </label>
-                  </div>
-                  <div class="settings-row__control">
-                    <span class="settings-switch">
-                      <input id="_id1_" role="switch" type="checkbox">
-                      <span aria-hidden="true" class="settings-switch__track"></span>
-                    </span>
+            <section class="settings-group">
+              <div class="settings-group__header">
+                <h2 class="settings-group__title">
+                  启动与语言
+                </h2>
+              </div>
+              <div class="settings-group__card">
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <label class="settings-row__title" for="_id1_">
+                        开机自启动
+                      </label>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input id="_id1_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div class="settings-row">
-                <div class="settings-row__main">
-                  <div class="settings-row__text">
-                    <label class="settings-row__title" for="_id2_">
-                      在托盘显示图标
-                    </label>
-                    <span class="settings-row__description">
-                      图标隐藏后，从开始菜单或桌面快捷方式再次打开浮屿，会弹出这一页。
-                    </span>
-                  </div>
-                  <div class="settings-row__control">
-                    <span class="settings-switch">
-                      <input checked="" id="_id2_" role="switch" type="checkbox">
-                      <span aria-hidden="true" class="settings-switch__track"></span>
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <div class="settings-row settings-row--indent" data-search-hint="点托盘图标（左键或右键）弹出的卡片。">
-                <div class="settings-row__main">
-                  <div class="settings-row__text">
-                    <span class="settings-row__heading">
-                      <span class="settings-row__title">
-                        托盘卡片样式
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <label class="settings-row__title" for="_id2_">
+                        在托盘显示图标
+                      </label>
+                      <span class="settings-row__description">
+                        图标隐藏后，从开始菜单或桌面快捷方式再次打开浮屿，会弹出这一页。
                       </span>
-                      <span class="settings-info-hint">
-                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
-                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                        </button>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input checked="" id="_id2_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
                       </span>
-                    </span>
-                    <span class="settings-row__description">
-                      托盘图标隐藏时用不到卡片。
-                    </span>
+                    </div>
                   </div>
                 </div>
-                <fieldset class="tray-card-layout" disabled="">
-                  <div aria-label="托盘卡片样式" class="settings-cards" role="group" style="--cards-columns: 3">
-                    <button aria-pressed="true" class="settings-cards__card settings-cards__card--active" type="button">
-                      <span aria-hidden="true" class="settings-cards__art">
-                        <span class="tray-card-glyph">
-                          <span class="tray-card-glyph__head"></span>
-                          <span class="tray-card-glyph__tiles"></span>
-                          <span class="tray-card-glyph__strip"></span>
-                          <span class="tray-card-glyph__line"></span>
-                          <span class="tray-card-glyph__line"></span>
-                          <span class="tray-card-glyph__foot"></span>
+                <div class="settings-row settings-row--indent" data-search-hint="点托盘图标（左键或右键）弹出的卡片。">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <span class="settings-row__title">
+                          托盘卡片样式
+                        </span>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
                         </span>
                       </span>
-                      <span class="settings-cards__text">
-                        <span class="settings-cards__label">
-                          入口型
-                        </span>
-                        <span class="settings-cards__hint">
-                          常用功能一眼都在
-                        </span>
+                      <span class="settings-row__description">
+                        托盘图标隐藏时用不到卡片。
                       </span>
-                      <svg aria-hidden="true" class="lucide lucide-check settings-cards__check" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </button>
-                    <button aria-pressed="false" class="settings-cards__card" type="button">
-                      <span aria-hidden="true" class="settings-cards__art">
-                        <span class="tray-card-glyph">
-                          <span class="tray-card-glyph__head"></span>
-                          <span class="tray-card-glyph__block"></span>
-                          <span class="tray-card-glyph__block"></span>
-                          <span class="tray-card-glyph__pills"></span>
-                          <span class="tray-card-glyph__foot"></span>
-                        </span>
-                      </span>
-                      <span class="settings-cards__text">
-                        <span class="settings-cards__label">
-                          状态型
-                        </span>
-                        <span class="settings-cards__hint">
-                          看歌、会议和 Agent
-                        </span>
-                      </span>
-                    </button>
-                    <button aria-pressed="false" class="settings-cards__card" type="button">
-                      <span aria-hidden="true" class="settings-cards__art">
-                        <span class="tray-card-glyph">
-                          <span class="tray-card-glyph__head"></span>
-                          <span class="tray-card-glyph__tiles"></span>
-                          <span class="tray-card-glyph__line"></span>
-                          <span class="tray-card-glyph__line"></span>
-                        </span>
-                      </span>
-                      <span class="settings-cards__text">
-                        <span class="settings-cards__label">
-                          精简型
-                        </span>
-                        <span class="settings-cards__hint">
-                          最小最快
-                        </span>
-                      </span>
-                    </button>
+                    </div>
                   </div>
-                </fieldset>
-              </div>
-              <div class="settings-row">
-                <div class="settings-row__main">
-                  <div class="settings-row__text">
-                    <span class="settings-row__title">
-                      界面语言
-                    </span>
-                  </div>
-                  <div class="settings-row__control">
-                    <div class="settings-select">
-                      <div class="select-control">
-                        <button aria-controls="_id3_" aria-expanded="false" aria-haspopup="listbox" aria-label="界面语言" class="select-control__trigger" role="combobox" type="button">
-                          <span>
-                            简体中文
+                  <fieldset class="tray-card-layout" disabled="">
+                    <div aria-label="托盘卡片样式" class="settings-cards" role="group" style="--cards-columns: 3">
+                      <button aria-pressed="true" class="settings-cards__card settings-cards__card--active" type="button">
+                        <span aria-hidden="true" class="settings-cards__art">
+                          <span class="tray-card-glyph">
+                            <span class="tray-card-glyph__head"></span>
+                            <span class="tray-card-glyph__tiles"></span>
+                            <span class="tray-card-glyph__strip"></span>
+                            <span class="tray-card-glyph__line"></span>
+                            <span class="tray-card-glyph__line"></span>
+                            <span class="tray-card-glyph__foot"></span>
                           </span>
-                          <svg aria-hidden="true" class="lucide lucide-chevron-down select-control__chevron" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                        <span class="settings-cards__text">
+                          <span class="settings-cards__label">
+                            入口型
+                          </span>
+                          <span class="settings-cards__hint">
+                            常用功能一眼都在
+                          </span>
+                        </span>
+                        <svg aria-hidden="true" class="lucide lucide-check settings-cards__check" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                      <button aria-pressed="false" class="settings-cards__card" type="button">
+                        <span aria-hidden="true" class="settings-cards__art">
+                          <span class="tray-card-glyph">
+                            <span class="tray-card-glyph__head"></span>
+                            <span class="tray-card-glyph__block"></span>
+                            <span class="tray-card-glyph__block"></span>
+                            <span class="tray-card-glyph__pills"></span>
+                            <span class="tray-card-glyph__foot"></span>
+                          </span>
+                        </span>
+                        <span class="settings-cards__text">
+                          <span class="settings-cards__label">
+                            状态型
+                          </span>
+                          <span class="settings-cards__hint">
+                            看歌、会议和 Agent
+                          </span>
+                        </span>
+                      </button>
+                      <button aria-pressed="false" class="settings-cards__card" type="button">
+                        <span aria-hidden="true" class="settings-cards__art">
+                          <span class="tray-card-glyph">
+                            <span class="tray-card-glyph__head"></span>
+                            <span class="tray-card-glyph__tiles"></span>
+                            <span class="tray-card-glyph__line"></span>
+                            <span class="tray-card-glyph__line"></span>
+                          </span>
+                        </span>
+                        <span class="settings-cards__text">
+                          <span class="settings-cards__label">
+                            精简型
+                          </span>
+                          <span class="settings-cards__hint">
+                            最小最快
+                          </span>
+                        </span>
+                      </button>
+                    </div>
+                  </fieldset>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        界面语言
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div class="settings-select">
+                        <div class="select-control">
+                          <button aria-controls="_id3_" aria-expanded="false" aria-haspopup="listbox" aria-label="界面语言" class="select-control__trigger" role="combobox" type="button">
+                            <span>
+                              简体中文
+                            </span>
+                            <svg aria-hidden="true" class="lucide lucide-chevron-down select-control__chevron" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="settings-group">
+              <div class="settings-group__header">
+                <h2 class="settings-group__title">
+                  网络代理
+                </h2>
+                <button class="settings-link-button" type="button">
+                  测试连接
+                </button>
+              </div>
+              <div class="settings-group__card">
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        代理模式
+                      </span>
+                      <span class="settings-row__description">
+                        <span class="network-proxy__detected">
+                          <span>
+                            已检测到系统代理
+                          </span>
+                          <code class="network-proxy__code">
+                            http://127.0.0.1:7890
+                          </code>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div aria-label="代理模式" class="settings-choice" role="group">
+                        <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
+                          跟随系统
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          手动代理
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          不使用代理
                         </button>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </section>
-          <section class="settings-group">
-            <div class="settings-group__header">
-              <h2 class="settings-group__title">
-                网络代理
-              </h2>
-              <button class="settings-link-button" type="button">
-                测试连接
-              </button>
-            </div>
-            <div class="settings-group__card">
-              <div class="settings-row">
-                <div class="settings-row__main">
-                  <div class="settings-row__text">
-                    <span class="settings-row__title">
-                      代理模式
-                    </span>
-                    <span class="settings-row__description">
-                      <span class="network-proxy__detected">
-                        <span>
-                          已检测到系统代理
+              <div class="settings-group__footer">
+                <p class="settings-footnote">
+                  适用于插件市场、插件联网、邮箱、日历、应用更新、主题市场、同步与翻译。
+                  <button aria-expanded="false" class="settings-footnote__toggle" type="button">
+                    了解更多
+                  </button>
+                </p>
+              </div>
+            </section>
+            <section class="settings-group">
+              <div class="settings-group__header">
+                <h2 class="settings-group__title">
+                  GitHub 加速
+                </h2>
+                <button class="settings-link-button" type="button">
+                  一键测速
+                </button>
+              </div>
+              <div class="settings-group__card">
+                <div class="settings-row" data-search-hint="优先通过可用镜像加速 GitHub 下载，失败时按顺序回退到其他镜像和直连">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id4_">
+                          启用 GitHub 加速
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
                         </span>
-                        <code class="network-proxy__code">
-                          http://127.0.0.1:7890
-                        </code>
                       </span>
-                    </span>
-                  </div>
-                  <div class="settings-row__control">
-                    <div aria-label="代理模式" class="settings-choice" role="group">
-                      <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
-                        跟随系统
-                      </button>
-                      <button aria-pressed="false" class="settings-choice__option" type="button">
-                        手动代理
-                      </button>
-                      <button aria-pressed="false" class="settings-choice__option" type="button">
-                        不使用代理
-                      </button>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input checked="" id="_id4_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
                     </div>
                   </div>
                 </div>
-              </div>
-            </div>
-            <div class="settings-group__footer">
-              <p class="settings-footnote">
-                适用于插件市场、插件联网、邮箱、日历、应用更新、主题市场、同步与翻译。
-                <button aria-expanded="false" class="settings-footnote__toggle" type="button">
-                  了解更多
-                </button>
-              </p>
-            </div>
-          </section>
-          <section class="settings-group">
-            <div class="settings-group__header">
-              <h2 class="settings-group__title">
-                GitHub 加速
-              </h2>
-              <button class="settings-link-button" type="button">
-                一键测速
-              </button>
-            </div>
-            <div class="settings-group__card">
-              <div class="settings-row" data-search-hint="优先通过可用镜像加速 GitHub 下载，失败时按顺序回退到其他镜像和直连">
-                <div class="settings-row__main">
-                  <div class="settings-row__text">
-                    <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id4_">
-                        启用 GitHub 加速
-                      </label>
-                      <span class="settings-info-hint">
-                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
-                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                        </button>
+                <div class="settings-row" data-search-hint="按最近一次测速的延迟自动排序，未测速时按内置顺序尝试">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <span class="settings-row__title">
+                          选站方式
+                        </span>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
                       </span>
-                    </span>
-                  </div>
-                  <div class="settings-row__control">
-                    <span class="settings-switch">
-                      <input checked="" id="_id4_" role="switch" type="checkbox">
-                      <span aria-hidden="true" class="settings-switch__track"></span>
-                    </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div aria-label="选站方式" class="settings-choice" role="group">
+                        <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
+                          自动择优
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          固定站点
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div class="settings-row" data-search-hint="按最近一次测速的延迟自动排序，未测速时按内置顺序尝试">
-                <div class="settings-row__main">
-                  <div class="settings-row__text">
-                    <span class="settings-row__heading">
+                <div class="settings-row" data-search="off">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
                       <span class="settings-row__title">
-                        选站方式
+                        站点状态与顺序
                       </span>
-                      <span class="settings-info-hint">
-                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
-                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                        </button>
+                      <span class="settings-row__description">
+                        点击右上角「一键测速」可并发测试各站点延迟并自动排序
                       </span>
-                    </span>
-                  </div>
-                  <div class="settings-row__control">
-                    <div aria-label="选站方式" class="settings-choice" role="group">
-                      <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
-                        自动择优
-                      </button>
-                      <button aria-pressed="false" class="settings-choice__option" type="button">
-                        固定站点
-                      </button>
                     </div>
                   </div>
+                  <ul class="github-mirrors__list">
+                    <li class="github-mirrors__item" data-site-id="GitHub">
+                      <span class="github-mirrors__name-wrap">
+                        <span aria-hidden="true" class="github-mirrors__dot github-mirrors__dot--idle"></span>
+                        <span class="github-mirrors__name">
+                          GitHub 直连
+                        </span>
+                        <span class="github-mirrors__badge">
+                          首选
+                        </span>
+                      </span>
+                      <span class="github-mirrors__status github-mirrors__status--idle">
+                        未测速
+                      </span>
+                    </li>
+                    <li class="github-mirrors__item" data-site-id="gh-proxy.org">
+                      <span class="github-mirrors__name-wrap">
+                        <span aria-hidden="true" class="github-mirrors__dot github-mirrors__dot--idle"></span>
+                        <span class="github-mirrors__name">
+                          gh-proxy.org
+                        </span>
+                      </span>
+                      <span class="github-mirrors__status github-mirrors__status--idle">
+                        未测速
+                      </span>
+                    </li>
+                    <li class="github-mirrors__item" data-site-id="gh-proxy.com">
+                      <span class="github-mirrors__name-wrap">
+                        <span aria-hidden="true" class="github-mirrors__dot github-mirrors__dot--idle"></span>
+                        <span class="github-mirrors__name">
+                          gh-proxy.com
+                        </span>
+                      </span>
+                      <span class="github-mirrors__status github-mirrors__status--idle">
+                        未测速
+                      </span>
+                    </li>
+                    <li class="github-mirrors__item" data-site-id="ghproxy.net">
+                      <span class="github-mirrors__name-wrap">
+                        <span aria-hidden="true" class="github-mirrors__dot github-mirrors__dot--idle"></span>
+                        <span class="github-mirrors__name">
+                          ghproxy.net
+                        </span>
+                      </span>
+                      <span class="github-mirrors__status github-mirrors__status--idle">
+                        未测速
+                      </span>
+                    </li>
+                    <li class="github-mirrors__item" data-site-id="ghfast.top">
+                      <span class="github-mirrors__name-wrap">
+                        <span aria-hidden="true" class="github-mirrors__dot github-mirrors__dot--idle"></span>
+                        <span class="github-mirrors__name">
+                          ghfast.top
+                        </span>
+                      </span>
+                      <span class="github-mirrors__status github-mirrors__status--idle">
+                        未测速
+                      </span>
+                    </li>
+                    <li class="github-mirrors__item" data-site-id="hk.gh-proxy.org">
+                      <span class="github-mirrors__name-wrap">
+                        <span aria-hidden="true" class="github-mirrors__dot github-mirrors__dot--idle"></span>
+                        <span class="github-mirrors__name">
+                          hk.gh-proxy.org
+                        </span>
+                      </span>
+                      <span class="github-mirrors__status github-mirrors__status--idle">
+                        未测速
+                      </span>
+                    </li>
+                  </ul>
                 </div>
               </div>
-              <div class="settings-row" data-search="off">
-                <div class="settings-row__main">
-                  <div class="settings-row__text">
-                    <span class="settings-row__title">
-                      站点状态与顺序
-                    </span>
-                    <span class="settings-row__description">
-                      点击右上角「一键测速」可并发测试各站点延迟并自动排序
-                    </span>
-                  </div>
-                </div>
-                <ul class="github-mirrors__list">
-                  <li class="github-mirrors__item" data-site-id="GitHub">
-                    <span class="github-mirrors__name-wrap">
-                      <span aria-hidden="true" class="github-mirrors__dot github-mirrors__dot--idle"></span>
-                      <span class="github-mirrors__name">
-                        GitHub 直连
-                      </span>
-                      <span class="github-mirrors__badge">
-                        首选
-                      </span>
-                    </span>
-                    <span class="github-mirrors__status github-mirrors__status--idle">
-                      未测速
-                    </span>
-                  </li>
-                  <li class="github-mirrors__item" data-site-id="gh-proxy.org">
-                    <span class="github-mirrors__name-wrap">
-                      <span aria-hidden="true" class="github-mirrors__dot github-mirrors__dot--idle"></span>
-                      <span class="github-mirrors__name">
-                        gh-proxy.org
-                      </span>
-                    </span>
-                    <span class="github-mirrors__status github-mirrors__status--idle">
-                      未测速
-                    </span>
-                  </li>
-                  <li class="github-mirrors__item" data-site-id="gh-proxy.com">
-                    <span class="github-mirrors__name-wrap">
-                      <span aria-hidden="true" class="github-mirrors__dot github-mirrors__dot--idle"></span>
-                      <span class="github-mirrors__name">
-                        gh-proxy.com
-                      </span>
-                    </span>
-                    <span class="github-mirrors__status github-mirrors__status--idle">
-                      未测速
-                    </span>
-                  </li>
-                  <li class="github-mirrors__item" data-site-id="ghproxy.net">
-                    <span class="github-mirrors__name-wrap">
-                      <span aria-hidden="true" class="github-mirrors__dot github-mirrors__dot--idle"></span>
-                      <span class="github-mirrors__name">
-                        ghproxy.net
-                      </span>
-                    </span>
-                    <span class="github-mirrors__status github-mirrors__status--idle">
-                      未测速
-                    </span>
-                  </li>
-                  <li class="github-mirrors__item" data-site-id="ghfast.top">
-                    <span class="github-mirrors__name-wrap">
-                      <span aria-hidden="true" class="github-mirrors__dot github-mirrors__dot--idle"></span>
-                      <span class="github-mirrors__name">
-                        ghfast.top
-                      </span>
-                    </span>
-                    <span class="github-mirrors__status github-mirrors__status--idle">
-                      未测速
-                    </span>
-                  </li>
-                  <li class="github-mirrors__item" data-site-id="hk.gh-proxy.org">
-                    <span class="github-mirrors__name-wrap">
-                      <span aria-hidden="true" class="github-mirrors__dot github-mirrors__dot--idle"></span>
-                      <span class="github-mirrors__name">
-                        hk.gh-proxy.org
-                      </span>
-                    </span>
-                    <span class="github-mirrors__status github-mirrors__status--idle">
-                      未测速
-                    </span>
-                  </li>
-                </ul>
+              <div class="settings-group__footer">
+                <p class="settings-footnote">
+                  统一应用于应用更新、插件市场、语音/OCR 模型和主题市场。
+                  <button aria-expanded="false" class="settings-footnote__toggle" type="button">
+                    了解更多
+                  </button>
+                </p>
               </div>
-            </div>
-            <div class="settings-group__footer">
-              <p class="settings-footnote">
-                统一应用于应用更新、插件市场、语音/OCR 模型和主题市场。
-                <button aria-expanded="false" class="settings-footnote__toggle" type="button">
-                  了解更多
-                </button>
-              </p>
-            </div>
-          </section>
+            </section>
+          </div>
         </div>
       </div>
     </main>

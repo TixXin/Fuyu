@@ -26,9 +26,9 @@ const OFFICIAL_PLUGINS = [
   "file-search",
   "external-storage",
   "teleprompter",
-  "off-work-countdown",
+  "off-work-countdown", "settings-spotlight",
 ];
-const EXPERIMENTAL = {};
+const EXPERIMENTAL = { "settings-spotlight": "settings.layout/v1" };
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-official-plugins-v3-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

@@ -1,9 +1,10 @@
 .settings-stage {
+  --settings-bg: #131417;
   --settings-card: #1b1d22;
   --settings-card-line: rgba(var(--overlay-rgb, 255, 255, 255), 0.07);
   height: 100%;
   color: var(--color-page-text);
-  background: #131417;
+  background: var(--settings-bg);
   color-scheme: dark;
   transition:
     background-color var(--motion-medium) var(--motion-ease),
@@ -11,9 +12,10 @@
 }
 
 .settings-stage--light {
+  --settings-bg: #eceef2;
   --settings-card: #ffffff;
   --settings-card-line: rgba(0, 0, 0, 0.08);
-  background: #eceef2;
+  background: var(--settings-bg);
   color-scheme: light;
 }
 
