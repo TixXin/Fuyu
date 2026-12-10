@@ -5,7 +5,7 @@ import { releaseDatesPlugin } from "../scripts/vite/release-dates.mjs";
 const disableDevFrameProbe: Plugin = {
   name: "video-disable-dev-frame-probe",
   load(id) {
-    if (id.replace(/\\/g, "/").endsWith("/src/windows/island/devFrameProbe.ts")) return "export {};\n";
+    if (id.replace(/\\/g, "/").endsWith("/src/desktop/ui/windows/island/devFrameProbe.ts")) return "export {};\n";
     return null;
   },
 };
