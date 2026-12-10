@@ -125,6 +125,22 @@ export const zh = {
   todosRemoveTitle: "删除这条待办？",
   todosRemove: "删除",
   todosFailed: "没同步到电脑",
+  diagTitle: "连接诊断",
+  diagCurrent: "当前连接",
+  diagLatency: "延迟",
+  diagResume: "切回前台重连",
+  diagResumeHint: "从切回前台到第一个请求回来的耗时，保留最近 20 次。",
+  diagNone: "还没有记录。把 App 切到后台再切回来试试。",
+  diagSummary: "{n} 次 · 最慢 {max} ms",
+  diagSummaryFailed: "{n} 次 · 有失败",
+  diagAllFast: "全部低于 1.5 秒",
+  diagSlow: "{n} 次没达标",
+  diagSeconds: "后台 {n} 秒",
+  diagMinutes: "后台 {n} 分钟",
+  diagReused: "沿用连接",
+  diagRedialed: "重新连接",
+  diagFailed: "失败",
+  diagClear: "清空记录",
 };
 
 export type TextKey = keyof typeof zh;

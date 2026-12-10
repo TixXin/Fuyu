@@ -1,9 +1,12 @@
 import { candidatesFor, decodePairing, MobileClient, type DesktopInfo, type Endpoints, type LinkKind } from "./client.ts";
 import { ensureDevice, ensureIdentity, renameDevice } from "./identity.ts";
+import { resumeLog } from "./resumeLog.ts";
 import { readJson, removeKey, writeJson } from "./storage.ts";
 
 const PAIRED_KEY = "fuyu.paired.v1";
-const RETRY_MS = [1000, 3000, 8000, 15000, 30000];
+const RETRY_MS = [0, 1000, 3000, 8000, 15000, 30000];
+const REUSE_WITHIN_MS = 20_000;
+const PROBE_MS = 600;
 
 export type PairedDesktop = { desktop: DesktopInfo; endpoints: Endpoints; pairedAt: number; onboarded: boolean };
 export type LinkState = "idle" | "connecting" | "online" | "offline";
@@ -42,6 +45,7 @@ export class Connection {
   private retry: Timer | null = null;
   private attempt = 0;
   private active = true;
+  private hiddenAt: number | null = null;
   private loading: Promise<void> | null = null;
 
   subscribe = (listener: () => void) => {
@@ -62,7 +66,7 @@ export class Connection {
 
   load(): Promise<void> {
     this.loading ??= (async () => {
-      const [paired, device] = await Promise.all([readJson<PairedDesktop>(PAIRED_KEY), ensureDevice()]);
+      const [paired, device] = await Promise.all([readJson<PairedDesktop>(PAIRED_KEY), ensureDevice(), resumeLog.load()]);
       this.set({ loaded: true, paired: paired?.desktop?.id ? paired : null, deviceName: device.name });
       if (this.snap.paired) void this.reconnect();
     })().catch(() => this.set({ loaded: true }));
@@ -123,13 +127,45 @@ export class Connection {
   }
 
   setActive(active: boolean) {
+    if (active === this.active) return;
     this.active = active;
     if (!active) {
+      this.hiddenAt = Date.now();
       this.clearRetry();
+      resumeLog.finish(null, false);
       return;
     }
+    const hiddenMs = this.hiddenAt === null ? 0 : Date.now() - this.hiddenAt;
+    this.hiddenAt = null;
     this.attempt = 0;
+    if (!this.snap.paired) return;
+    const current = this.client;
+    const reuse = Boolean(current?.connected) && hiddenMs < REUSE_WITHIN_MS;
+    resumeLog.start(hiddenMs, reuse);
+    if (current && reuse) {
+      void this.probe(current);
+      return;
+    }
+    if (current) this.drop(current);
     void this.reconnect();
+  }
+
+  private async probe(client: MobileClient) {
+    try {
+      await client.request("desktop.about", {}, { timeoutMs: PROBE_MS });
+      if (this.client === client) resumeLog.finish(this.snap.link, true);
+    } catch {
+      if (this.client !== client) return;
+      resumeLog.reuseFailed();
+      this.drop(client);
+      void this.reconnect();
+    }
+  }
+
+  private drop(client: MobileClient) {
+    if (this.client === client) this.client = null;
+    client.close();
+    this.set({ state: "offline", link: null });
   }
 
   async finishOnboarding(): Promise<void> {
@@ -189,7 +225,9 @@ export class Connection {
     const started = Date.now();
     try {
       await client.request("desktop.about", {}, { timeoutMs: 5000 });
-      if (this.client === client) this.set({ latencyMs: Date.now() - started });
+      if (this.client !== client) return;
+      this.set({ latencyMs: Date.now() - started });
+      resumeLog.finish(this.snap.link, true);
     } catch {
       if (this.client === client) this.set({ latencyMs: null });
     }

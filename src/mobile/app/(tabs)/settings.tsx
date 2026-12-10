@@ -7,7 +7,7 @@ import { useText } from "../../src/i18n/useText.ts";
 import { font, radius, space } from "../../src/theme/tokens.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
 import { Screen } from "../../src/ui/Screen.tsx";
-import { SelfCheckCard } from "../../src/ui/SelfCheckCard.tsx";
+import { Icon } from "../../src/ui/Icon.tsx";
 
 export default function SettingsScreen() {
   const palette = useTheme();
@@ -54,8 +54,12 @@ export default function SettingsScreen() {
           <Text style={[styles.label, { color: palette.text }]}>{t("settingsVersion")}</Text>
           <Text style={{ color: palette.textMuted, fontSize: font.body }}>{Constants.expoConfig?.version ?? "-"}</Text>
         </View>
+        <View style={[styles.divider, { backgroundColor: palette.border }]} />
+        <Pressable accessibilityRole="button" onPress={() => router.push("/diagnostics")} style={styles.row}>
+          <Text style={[styles.label, { color: palette.text }]}>{t("diagTitle")}</Text>
+          <Icon name="right" size={16} color={palette.subtle} />
+        </Pressable>
       </View>
-      <SelfCheckCard />
     </ScrollView>
     </Screen>
   );
