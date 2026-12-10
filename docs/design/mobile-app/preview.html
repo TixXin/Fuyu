@@ -451,6 +451,35 @@
     .va-qrbox::after { display: none; }
     .vd-beam { transform: translateY(0); opacity: .75; }
   }
+  .vh-hero { padding-top: 16px; }
+  .vh-hero h1 { font-size: 38px; margin-bottom: 8px; }
+  .vh-hero p { font-size: 14px; }
+  .vh-stage { margin: 14px 22px 10px; min-height: 0; }
+  .vh-rings { width: 220px; height: 170px; }
+  .vh-rings .r1 { width: 108px; height: 108px; }
+  .vh-rings .r2 { width: 168px; height: 168px; }
+  .vh-rings i { width: 100px; height: 100px; left: calc(50% - 50px); top: calc(50% - 50px); }
+  .vh-rings .r1 { left: calc(50% - 54px); top: calc(50% - 54px); }
+  .vh-rings .r2 { left: calc(50% - 84px); top: calc(50% - 84px); }
+  .vh-rings .vc-halo { left: calc(50% - 41px); top: calc(50% - 41px); }
+  .vh-rings .vf-z i { width: auto; height: auto; border: 0; border-radius: 0; left: auto; top: auto; animation-name: vf-z; animation-duration: 3.6s; animation-timing-function: ease-in-out; }
+  .vh-rings .vf-art { padding: 0; }
+  .vh-rings .vf-art::after { display: none; }
+  .vh-stage.found .vh-rings { margin-top: -60px; }
+  .vh-stage.found .vc-halo { background: radial-gradient(circle, rgba(255, 205, 60, .2), transparent 70%); }
+  .vh-found { position: absolute; left: 12px; right: 12px; bottom: 12px; margin: 0; z-index: 2; }
+  .vh-blink { animation: va-pulse 2s ease-in-out infinite; }
+  .vh-how { flex: none; margin: 0 22px; display: flex; align-items: center; gap: 12px; padding: 11px 12px 11px 12px; border-radius: 20px; background: var(--surface); border: 1px solid var(--border); }
+  .vh-how-ico { width: 34px; height: 34px; border-radius: 11px; background: var(--fill); display: grid; place-items: center; flex: none; }
+  .vh-how .main { flex: 1; min-width: 0; }
+  .vh-how .main b { display: block; font-size: 14px; font-weight: 700; }
+  .vh-how .main small { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vh-how-go { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--muted); flex: none; }
+  .vh-legend { flex: none; margin: 0 22px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .vh-legend > span { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 0 8px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); font-size: 11.5px; font-weight: 600; color: var(--muted); }
+  .vh-sheet { display: flex; flex-direction: column; gap: 14px; }
+  .vh-wall { padding: 16px 14px; }
+  @media (prefers-reduced-motion: reduce) { .vh-blink { animation: none; } }
 </style>
 </head>
 <body>
@@ -657,7 +686,29 @@ const EMPTY_VARIANTS = [
     body: () => `${status()}${topbar({ paired: false })}<div class="vg-main"><div class="vg-head"><h2>${T("连上后，首页长这样", "Here's your live home")}</h2><p>${T("四种水母状态色，一眼看懂 AI 进展。", "Four jellyfish states show where every agent stands.")}</p></div><div class="vg-grid"><div class="vg-tile"><span class="vg-j">${jelly("running", 22)}</span><span class="vg-t"><b>${T("运行中", "Running")}</b><small>${T("正在执行", "Working")}</small></span></div><div class="vg-tile"><span class="vg-j">${jelly("waiting", 22)}</span><span class="vg-t"><b>${T("等你处理", "Waiting")}</b><small>${T("需要批准", "Needs you")}</small></span></div><div class="vg-tile"><span class="vg-j">${jelly("done", 22)}</span><span class="vg-t"><b>${T("已完成", "Done")}</b><small>${T("任务收工", "Finished")}</small></span></div><div class="vg-tile"><span class="vg-j">${jelly("failed", 22)}</span><span class="vg-t"><b>${T("出错了", "Failed")}</b><small>${T("需要查看", "Check error")}</small></span></div></div><div class="vg-preview"><div class="vg-phead"><span class="vg-ptag">${T("首页预览", "Live preview")}</span><span class="vg-pmeta"><i></i>${T("3 个活跃会话", "3 active")}</span></div><div class="sess">${app("claude-code.png", "appicon lg")}<span class="main"><span class="t">${T("修复截图偏移", "Fix screenshot offset")}</span><small class="w">${jelly("waiting", 13)}${T("等你批准 · pnpm test", "Needs approval · pnpm test")}</small></span><span class="vg-pill">${T("批准", "Allow")}</span></div><div class="sess">${app("codex.webp", "appicon lg")}<span class="main"><span class="t">${T("补设置页翻译", "Translate settings")}</span><small>${jelly("running", 13)}${T("运行中 · 6 分钟", "Running · 6 min")}</small></span><span class="time">6m</span></div><div class="sess">${app("cursor.png", "appicon lg")}<span class="main"><span class="t">${T("升级依赖", "Upgrade dependencies")}</span><small>${jelly("done", 13)}${T("已完成 · 刚刚", "Done · just now")}</small></span><span class="time">${T("刚刚", "now")}</span></div></div></div><div class="vg-foot">${pairActs()}</div>`,
   },
 ];
+const vhStage = (inner, cls = "") => `<div class="vf-stage vh-stage ${cls}"><span class="vf-cross tl">+</span><span class="vf-cross tr">+</span><span class="vf-cross bl">+</span><span class="vf-cross br">+</span>${inner}</div>`;
+const vhMeta = (pill, code, ok = false) => `<div class="vf-meta"><span class="vf-status${ok ? " ok" : ""}"><i></i>${pill}</span><span class="vf-code mono">${code}</span></div>`;
+const vhHero = (h, p) => `<div class="vf-hero vh-hero"><h1>${h}</h1><p>${p}</p></div>`;
+const vhHow = () => `<div class="vh-how"><span class="vh-how-ico">${I("laptop", "ico sm")}</span><span class="main"><b>${T("配对码在电脑哪里？", "Where's the code?")}</b><small>${T("岛屿 › 设置 › 手机 › 添加手机", "Island › Settings › Phone › Add phone")}</small></span><span class="vh-how-go">${T("看步骤", "Steps")}${I("right", "ico sm")}</span></div>`;
+const vhSearch = (mood, waves) => `<div class="vc-rings vh-rings">${waves ? "<i></i><i></i>" : ""}<span class="r1"></span><span class="r2"></span><div class="vc-halo"></div><div class="vf-art">${mood === "sleep" ? '<span class="vf-z"><i>z</i><i>z</i><i>z</i></span>' : ""}${jelly(mood, 64)}</div></div>`;
+const COMBINED = [
+  {
+    id: "empty",
+    title: () => T("1 · 首页·还没连电脑（合体版）：等配对 → 找到电脑", "1 · Home, no computer yet (combined): waiting → computer found"),
+    desc: () => T("把 7 个方案合成一屏，按状态往下走：上面是 1F 的状态条和海报大标题；中间是 1F 的十字画布，里面放 1C 的局域网波纹和睡着的水母；画布下面一行是 1A/1B 的「配对码在电脑哪里」，点开是步骤弹层；底部统一扫码 + 粘贴。同一 Wi‑Fi 里找到电脑时（右边「另一状态」）水母醒来，1C 的电脑卡片从画布底部浮上来，主按钮直接变成 1D 的「连接 MacBook Air」，扫码退到次要。", "The seven directions merged into one screen that moves through states: 1F's status row and poster title on top; 1F's crosshair canvas holding 1C's LAN ripples and the sleeping jellyfish; under it 1A/1B's \"Where's the code?\" row opening a steps sheet; scan plus paste at the bottom. When a computer shows up on the same Wi‑Fi (other state) the jellyfish wakes, 1C's computer card rises from the canvas and the main button becomes 1D's Connect MacBook Air, with scanning as the fallback."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="vf-wrap">${vhMeta(T("待配对", "STANDBY"), "E2EE · LAN")}${vhHero(T("浮屿正在<br>电脑上等你", "Your desk,<br>within reach"), T("扫一下电脑上的配对码。同一 Wi‑Fi 里的电脑也会自己出现。", "Scan the code on your computer. Computers on this Wi‑Fi show up by themselves."))}${vhStage(`${vhSearch("sleep", true)}<span class="vf-cap"><span class="dot relay vh-blink"></span>${T("在同一 Wi‑Fi 里找电脑…", "Looking on this Wi‑Fi…")}</span>`)}${vhHow()}</div><div class="vf-foot">${pairActs(T("扫描配对码", "Scan pairing code"), `${I("copy", "ico sm")}<b>${T("粘贴配对码", "Paste code")}</b>`)}</div>`,
+    second: () => `${status()}${topbar({ paired: false })}<div class="vf-wrap">${vhMeta(T("找到 1 台电脑", "1 COMPUTER FOUND"), "E2EE · LAN")}${vhHero(T("找到你的<br>电脑了", "Found your<br>computer"), T("点连接，电脑上会弹窗请你确认一次。", "Tap Connect and confirm once on the computer."))}${vhStage(`${vhSearch("waiting", false)}<div class="vc-card vh-found"><div class="vc-dev"><span class="vc-ico">${I("laptop")}</span><span class="main"><b>MacBook Air</b><small><span class="dot lan"></span>${T("浮屿 0.9 · 同一 Wi‑Fi · 刚刚", "Fuyu 0.9 · same Wi‑Fi · just now")}</small></span></div></div>`, "found")}${vhHow()}</div><div class="vf-foot">${pairActs(T("连接 MacBook Air", "Connect MacBook Air"), `${I("scan", "ico sm")}<b>${T("扫码连别的电脑", "Scan for another one")}</b>`, "laptop")}</div>`,
+  },
+  {
+    id: "empty-done",
+    title: () => T("1 · 合体版：连上了 · 配对码在哪", "1 · Combined: connected · where the code is"),
+    desc: () => T("连上那一刻沿用 1F：水母醒来变绿冒星星，标题换成「连上了」。画布下面换成 1G 的四色水母，告诉用户以后看颜色就知道 Agent 在干嘛，再点「开始使用」进首页。右边是点「看步骤」打开的弹层：顶上是 1A 画的电脑岛屿和二维码，下面是 1B 的三步，第一步能把下载链接发到电脑。1E 的「能做什么」卡片不单独放，内容并进这两处的文案。", "The moment of pairing follows 1F: the jellyfish wakes up green with sparkles and the title says you're connected. Under the canvas, 1G's four status jellyfish explain the colours before Get started. The other state is the Steps sheet: 1A's drawing of the island and QR code on top, 1B's three steps below, with step one sending the download link to the computer. 1E's value cards fold into this copy instead of their own screen."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="vf-wrap">${vhMeta(T("已连接 · 局域网", "LINKED · LAN"), "4 ms", true)}${vhHero(T("连上了，<br>随时叫我", "All set.<br>Ready to go"), T("MacBook Air 上的会话、审批和剪贴板，现在都在手机上。", "Sessions, approvals and the clipboard on MacBook Air are now on your phone."))}${vhStage('<div class="vf-bloom"></div><div class="vf-ring"></div><div class="vf-art">' + jelly("done", 64) + '</div>', "done")}<div class="vh-legend"><span>${jelly("running", 16)}${T("运行中", "Running")}</span><span>${jelly("waiting", 16)}${T("等你", "Waiting")}</span><span>${jelly("done", 16)}${T("完成", "Done")}</span><span>${jelly("failed", 16)}${T("出错", "Failed")}</span></div></div><div class="vf-foot"><span class="btn ink block">${T("开始使用", "Get started")}</span><span class="alt"><b>${T("给这台手机起个名字", "Name this phone")}</b></span></div>`,
+    second: () => sheetOpen(`<div class="vh-sheet"><div class="va-wall vh-wall"><div class="va-island"><div class="va-ihead">${jelly("waiting", 19)}<b>${T("添加手机", "Add phone")}</b><span class="va-timer mono"><i></i>01:58</span></div><div class="va-ibody"><div class="va-qrbox">${qr(64)}</div><div class="va-imeta"><b>${T("用手机扫一扫", "Scan with phone")}</b><small>${T("2 分钟内有效", "Valid for 2 min")}</small></div></div></div></div><div class="vb-card"><div class="vb-list"><div class="vb-step on"><span class="vb-n">1</span><div class="vb-sbody"><div class="vb-srow"><b>${T("打开电脑上的浮屿", "Open Fuyu on the computer")}</b><span class="vb-dl">${I("share", "ico sm")}${T("发链接", "Get link")}</span></div><small>${T("还没装？把下载链接发到电脑", "Not installed? Send the link over")}</small></div></div><div class="vb-step"><span class="vb-n">2</span><div class="vb-sbody"><b>${T("岛屿 › 设置 › 手机", "Island › Settings › Phone")}</b><small>${T("点「添加手机」，出现上面这个二维码", "Tap Add phone to show the code above")}</small></div></div><div class="vb-step"><span class="vb-n">3</span><div class="vb-sbody"><b>${T("回到这里扫一下", "Come back and scan")}</b><small>${T("扫过一次，以后自动重连", "Scan once; it reconnects by itself")}</small></div></div></div><div class="vb-trust">${I("lock", "ico sm")}<span>${T("端到端加密 · 密钥只留在你的设备里", "End-to-end encrypted · keys stay on your devices")}</span></div></div></div>`, T("配对码在哪", "Where's the code")),
+  },
+];
 const SCREENS = [
+  ...COMBINED,
   ...EMPTY_VARIANTS,
   {
     id: "scan",
