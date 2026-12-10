@@ -1,0 +1,118 @@
+---
+status: planned
+last_reviewed: 2026-12-10
+---
+
+# `src/` 分桌面端、手机端、官网的目录调整计划
+
+> 状态：计划中（2026-12-10 起草，用户定目录）。手机远控 App（E113.6，[#1844](https://github.com/TixXin/Fuyu/issues/1844)）要有自己的源码目录，借这个机会把仓库里的几个「应用」都收进 `src/`。每一步是一个**纯搬迁**提交（`refactor(layout): move ... into src/...`），搬迁和改写分开，不改标识、不改行为。
+
+## 目标结构
+
+```text
+src/
+├── desktop/
+│   ├── ui/          现在的 src/（React 界面，跑在 WebView 里，含 AGENTS.md）
+│   └── tauri/       现在的 src-tauri/（Rust 后端、tauri.conf.json、capabilities、crates，含 AGENTS.md）
+├── mobile/          新的 Expo 手机 App（E113.6）
+└── website/         现在的 website/（官网，独立 Vite 项目）
+packages/            两端共用的包（mobile-client、mobile-relay、插件 SDK），不动
+plugins/ scripts/ tests/ docs/ vendor/ video/ bot/   不动
+index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只改里面的路径
+```
+
+- `src/mobile/` 的内部结构见 E113.6 任务文件；它只依赖 `packages/mobile-client`，不 import `src/desktop/`。
+- 根目录的 `index.html`、`vite.config.ts`、`tsconfig*.json`、`eslint.config.js` 不跟着挪：挪了要改 `package.json` 的脚本和 Tauri 的 `beforeDevCommand`，收益不大。
+- 对外契约（`localStorage` key、Tauri 命令和事件、窗口 label、应用标识、更新端点）一个都不变，只变仓库路径。
+
+## 影响面（2026-12-10 清点）
+
+| 类别 | 引用 `src/…` | 引用 `src-tauri` | 说明 |
+|---|---|---|---|
+| 测试 | 约 590 个文件相对 import | 40 个 | 回归页、单测、脚本测试；快照里带路径的要一字不变 |
+| 脚本 | 16 个 | 43 个 | 见下面「按路径读文件的脚本」 |
+| CI | — | 5 个工作流 | `ci.yml`、`node-compat.yml`、三个发版工作流；`--manifest-path`、`rust-cache` 的 `workspaces` |
+| 包 | `plugin-cli` 预览样式、`create-plugin` 模板 | `plugin-base` 协议测试 | `create-plugin/template/AGENTS.md` 发给插件作者，路径写法一起改 |
+| 根配置 | `tsconfig.json`、`eslint.config.js`、`vite.config.ts`、`index.html` | `.gitignore`（`target`、`gen`、`tauri.release.conf.json`） | |
+| Rust 内嵌 | — | `include_str!` 指向 `src/features/builtins.json` 和 `packages/plugin-base/.../shims/*.js` | 相对层数会变 |
+| 规则与文档 | 根 / `src` / `src-tauri` 三份 `AGENTS.md`、4 个 skill、约 400 篇文档 | 约 417 篇文档 | 目录地图 `src-map.md`、`src-tauri-map.md`、`overview.md` |
+| 仓库外 | — | `~/.fuyu-dispatch/coordinator-handbook.md`、代理记忆里的 `src-tauri/target/agents` | 不进提交，搬完手动改 |
+
+**按路径读文件的脚本**（搬了不改就挂，不是只改文档就行）：
+
+- 门禁与合入：`scripts/gate/rules.mjs`（受保护路径清单）、`scripts/ci/scope.mjs`、`scripts/mq/*`、`scripts/mq/postmergeRuntimeChecks.mjs`。
+- 重任务：`scripts/heavy/queue.mjs` 的 `DEFAULT_CARGO_TARGET_DIR = "src-tauri/target/agents"`、`scripts/heavy/gate.mjs` 的提示文案；winrel 远程那边按同一相对路径找缓存。
+- 检查：`scripts/check-file-size.mjs` 的 `SCAN_ROOTS`、`check-i18n.mjs`、`check-plugins.mjs`，以及 `color-literal-allowlist.json`、`motion-literal-allowlist.json`、`i18n-allowlist.json`、`file-size-allowlist.json` 里的路径。
+- 测试选择：`scripts/regression/coverageSelect.mjs`、`builtins-off-pages.mjs`（`test:changed` 靠它们按路径挑测试）。
+- 发版与打包：`scripts/release/*`（`since.mjs`、`open-pr.mjs` 等 8 个）、`scripts/msix/*`、`scripts/macos/*`、`scripts/vite/*`、`scripts/perf/*`、`scripts/plugins-v3/*`（含 `sign-revoked.mjs`）。
+- 调度与任务：`scripts/orchestrator/lease.mjs`、`scripts/tasks/taskDirty.mjs`、`scripts/settings-search-index.mjs`。
+
+## 前提
+
+1. **工作区干净**：搬哪个目录，两台机器（本机和 winrel）上都不能有别的会话在这个目录里的未提交改动。2026-12-10 清点时 `src/` 里就有 17 个文件正被别的会话改着。`git mv` 会把未提交的改动一起挪走，但那些会话手上的路径全失效，收不了尾。
+2. **先合完一批**：通知推手把当前这批 PR 合完，本机和 winrel 都 `mq:sync` 到合入后的 `main`，再动手。
+3. **暂停自动派活**：两台的自动驾驶按 `fuyu-autopilot` 的方式先停，搬完、合入、两台都同步后再恢复。
+4. **用户的 `pnpm tauri dev`**：搬 `src-tauri` 那一步要先停掉，合入后重启。
+5. **和 [dir-split-plan](dir-split-plan.md) 错开**：两份计划都整目录挪文件，同时做冲突会叠加。先做这份，再按新路径做目录拆分，并同步改那份计划里的路径。
+
+## 步骤
+
+每一步单独一个提交、单独过 CI 和 `pnpm mq:verify`（改了受保护路径和 Rust，按规则必须先验证），合入后再做下一步。
+
+### 第 0 步：先建 `src/mobile/`（不搬任何东西，E113.6 开工时做）
+
+- `pnpm-workspace.yaml` 加 `src/mobile`；根 `tsconfig.json` 加 `"exclude": ["src/mobile", "src/website"]`，`eslint.config.js` 的 `ignores` 加这两个目录，免得桌面端的类型检查和 lint 扫进手机端。
+- `check-file-size.mjs` 的扫描范围已经包含 `src`，手机端照样受 400 行上限约束；不写注释的规则同样适用。
+- `scripts/check-colors.mjs` 和 `scripts/check-motion.mjs` 的 `ROOT_DIR` 是 `src`，会扫进手机端和官网。这两项是桌面端设计令牌的规则，这一步把它们限定在桌面端界面（第 2 步之前是 `src` 去掉 `src/mobile`、`src/website`，之后是 `src/desktop/ui`）；手机端和官网用各自的配色。
+- 这一步不碰别人的文件，可以随时做。
+
+### 第 1 步：`website/` → `src/website/`
+
+- 只有 3 篇文档、1 个 skill、根 `AGENTS.md` 的目录总览引用它，脚本、测试、CI 都没有。
+- 它仍是独立 Vite 项目，不进 workspace；`node_modules`、`dist` 已被 `.gitignore`，搬之前删掉重装即可（7 MB）。
+- **官网也守仓库规则**（用户定，2026-12-10）：不写注释、单文件行数上限（`.ts`/`.tsx` 400 行、`.css` 500 行）。现有代码没有注释（`vite-env.d.ts` 的 `/// <reference>` 属于允许的工具指令），但有 6 个文件超限：
+
+  | 文件 | 行数 | 上限 |
+  |---|---|---|
+  | `website/src/components/sandbox/IslandSandbox.css` | 1572 | 500 |
+  | `website/src/components/Sections.css` | 947 | 500 |
+  | `website/src/components/sandbox/IslandSandbox.tsx` | 761 | 400 |
+  | `website/src/components/sandbox/SandboxPanelsPrimary.tsx` | 436 | 400 |
+  | `website/src/data/siteData.ts` | 422 | 400 |
+  | `website/src/components/sandbox/SandboxPanelsUtility.tsx` | 410 | 400 |
+
+- 行数白名单只减不增，不能靠加白名单条目过检查，所以这一步拆成两个提交：
+  1. **先拆文件**（`refactor(website): split oversized files`）：还在 `website/` 里时按职责拆开，页面渲染一字不变（拆前拆后各截一次首页和沙盒，逐像素比对）。
+  2. **再搬**（`refactor(layout): move website into src/website`）：纯搬迁，搬完 `check:size` 直接是 0。
+- 根 `AGENTS.md`「不写注释」本来就覆盖整个 `src/`，搬进来自动适用，不用加条目；只把目录总览里的 `website/` 改成新位置。
+
+### 第 2 步：`src/*` → `src/desktop/ui/`
+
+- `git mv` 搬全部内容，包括 `src/AGENTS.md`。
+- 改写：测试的相对 import（约 590 个文件）、`index.html` 的两个入口脚本、`vite.config.ts` 里 i18n 的路径匹配、`tsconfig.json` 的 `include`（改成 `src/desktop/ui`，第 0 步的 `exclude` 随之去掉）、`eslint.config.js` 里所有 `src/**` glob、上面列的脚本和白名单、`plugin-cli` 的预览样式路径、文档。
+- Rust 的 `include_str!("../../../src/features/builtins.json")` 要改成 `.../src/desktop/ui/features/builtins.json`，所以这一步也要按 Rust 验证。
+- 回归页快照必须一字不变。
+
+### 第 3 步：`src-tauri/` → `src/desktop/tauri/`
+
+- 先把共用编译缓存挪过去，免得从头编译：本机 `mv src-tauri/target src/desktop/tauri/target`（同一块盘，瞬间完成，`agents` 子目录 17 GB），winrel 上也执行同样的命令。然后再 `git mv` 源码。
+- 改写：`tauri.conf.json` 的 `frontendDist`（`../dist` → `../../../dist`）和其他相对路径；所有 `--manifest-path src-tauri/Cargo.toml`；CI 的 `rust-cache` `workspaces`；`.gitignore`；`scripts/heavy/queue.mjs` 的默认缓存目录；`scripts/gate/rules.mjs` 的受保护路径；Rust 里 `include_str!` 指向 `packages/…` 的层数；`src-tauri/AGENTS.md` 及根 `AGENTS.md` 里「Rust 构建」那一条。
+- Tauri CLI 会自己往下找 `tauri.conf.json`，`pnpm tauri dev/build` 的命令本身不用改；改完在本机实际跑一次 `pnpm heavy -- pnpm tauri build` 确认。
+- 发版工作树 `../Fuyu-release`、验证工作树 `../Fuyu-verify` 都是 detached 的，切到新提交即可；里面旧的 `src-tauri/target` 也照上面的办法挪。
+
+### 第 4 步：收尾
+
+- 更新 `AGENTS.md`（根、`src/desktop/ui`、`src/desktop/tauri`）里的路径和「规则按目录就近生效」一节，改前加载 `fuyu-skill-writing`；根文件保持在 24 KiB 以内。
+- 更新目录地图 `src-map.md`、`src-tauri-map.md` 和 `overview.md`「仓库目录」。
+- 仓库外：`~/.fuyu-dispatch/coordinator-handbook.md`、代理记忆里写着 `src-tauri/target/agents` 的条目。
+- 两台恢复自动派活，通知各会话新路径。
+
+## 验证
+
+每一步都跑：`pnpm mq:verify`（`pnpm verify`、全量回归页、`build:exe`、try CI），另跑 `pnpm check:doc-links`。第 3 步加跑 `pnpm heavy -- pnpm tauri build`，并在两台真机上启动打包产物，确认岛、设置、插件宿主都正常。
+
+## 不做
+
+- 不改任何对外契约，不顺手改名、改格式、改逻辑。
+- 不挪 `packages/`、`plugins/`、`tests/`：它们服务所有端，不属于某一个应用。
+- 不调整 Cargo workspace 的组织方式：仍以 `src/desktop/tauri/Cargo.toml` 为根，`crates/` 跟着一起挪。
