@@ -131,4 +131,4 @@ video/
 页面里的时钟默认是 10:24。要让界面上显示别的时间（例如新消息的到达时间），在视频文件夹里放 `render.json`：`{ "clock": "11:19:55" }`。
 ## 声音
 
-`sound("名字")` 在时间表里记一个声音，渲染结束时由 ffmpeg 混进去。`start`、`approval`、`ack`、`complete` 是岛屿自带的音效（`src/assets/sounds/thumb-piano/`，原创，MIT）；`click` 和 `whoosh` 是 ffmpeg 现合成的。没有配乐：要加的话放一首确认可商用的曲子进 `video/assets/`，在这里记下来源和授权。
+`sound("名字")` 在时间表里记一个声音，渲染结束时由 ffmpeg 混进去。`start`、`approval`、`ack`、`complete` 是岛屿自带的音效（`src/desktop/ui/assets/sounds/thumb-piano/`，原创，MIT）；`click` 和 `whoosh` 是 ffmpeg 现合成的。没有配乐：要加的话放一首确认可商用的曲子进 `video/assets/`，在这里记下来源和授权。

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SOUND_FILES = path.resolve(root, "..", "src", "assets", "sounds", "thumb-piano");
+const SOUND_FILES = path.resolve(root, "..", "src", "desktop", "ui", "assets", "sounds", "thumb-piano");
 const SYNTH = {
   click: { source: "sine=frequency=1500:duration=0.04", fx: "afade=t=out:st=0:d=0.04,volume=0.22" },
   whoosh: { source: "anoisesrc=color=pink:duration=0.9:amplitude=0.7", fx: "bandpass=f=650:width_type=o:w=2,afade=t=in:d=0.4,afade=t=out:st=0.45:d=0.45,volume=0.55" },
