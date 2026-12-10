@@ -1,0 +1,210 @@
+import { spawn as spawnAsync, spawnSync } from "node:child_process";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { alive } from "../heavy/queue.mjs";
+import { dispatchDir, notify, raiseAlert, readAlert, selfcheck } from "./autolandAlert.mjs";
+import { autolandRequest, batchDue, batchKind, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "./autolandPlan.mjs";
+import { installSchedule, uninstallSchedule } from "./autolandSchedule.mjs";
+import { takeLandLock } from "./landLock.mjs";
+import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const V3_PROGRESS = "docs/architecture/plugins/v3-progress.md";
+const LAND_LOG = "docs/architecture/workflow/land-log.md";
+const STEP_TIMEOUT_MS = { verify: 150 * 60_000, land: 30 * 60_000, wait: 120 * 60_000 };
+
+function holderAlive(file, isAlive = alive) {
+  try {
+    const holder = JSON.parse(readFileSync(file, "utf8"));
+    return Number.isInteger(holder?.pid) && isAlive(holder.pid) ? holder : null;
+  } catch {
+    return null;
+  }
+}
+
+export function pendingBatch(root) {
+  const out = tryGit(["log", "--reverse", "--no-merges", "--format=%H%x1f%ct%x1f%s", `origin/${INTEGRATION_BRANCH}..HEAD`], root).out;
+  return out.split("\n").filter(Boolean).map((line) => {
+    const [sha, time, subject] = line.split("\x1f");
+    return { sha, at: Number(time) * 1000, subject };
+  });
+}
+
+function changedFiles(root, sha) {
+  return tryGit(["diff", "--name-only", `origin/${INTEGRATION_BRANCH}...${sha}`], root).out.split("\n").filter(Boolean);
+}
+
+function runMq(root, args, logFile, timeoutMs) {
+  return new Promise((resolve) => {
+    const log = createWriteStream(logFile, { flags: "a" });
+    log.write(`\n$ pnpm mq:${args.join(" ")}\n`);
+    let output = "";
+    const child = spawnAsync(process.execPath, [path.join(root, "scripts", "mq", "mq.mjs"), ...args], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+    const take = (chunk) => {
+      output += chunk;
+      log.write(chunk);
+    };
+    child.stdout.on("data", take);
+    child.stderr.on("data", take);
+    const timer = setTimeout(() => {
+      take(`\n[autoland] ${Math.round(timeoutMs / 60_000)} 分钟还没结束，判为卡住，已停止这一步。\n`);
+      child.kill();
+    }, timeoutMs);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      log.end();
+      resolve({ code: code ?? 1, output, stuck: output.includes("判为卡住") });
+    });
+  });
+}
+
+function gh(args, root) {
+  const result = spawnSync("gh", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" });
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+function closeDoneIssues(root, numbers, log) {
+  const login = gh(["api", "user", "--jq", ".login"], root);
+  const kept = [];
+  for (const number of numbers) {
+    const raw = gh(["issue", "view", String(number), "--json", "comments,state"], root);
+    let issue = null;
+    try {
+      issue = raw ? JSON.parse(raw) : null;
+    } catch {
+      issue = null;
+    }
+    if (issue?.state === "OPEN" && login && hasDoneReply(issue.comments ?? [], login) && gh(["issue", "close", String(number)], root) !== null) {
+      log(`[autoland] 关了 issue #${number}（作者写过完成回复）`);
+    } else if (issue?.state !== "CLOSED") kept.push(number);
+  }
+  return kept;
+}
+
+function appendLandLog(root, row) {
+  const file = path.join(root, LAND_LOG);
+  if (!existsSync(file)) return false;
+  const next = insertLandLogRow(readFileSync(file, "utf8"), row);
+  if (next === null) return false;
+  writeFileSync(file, next);
+  return true;
+}
+
+export async function autoland(options, deps = {}) {
+  const { root = ROOT, env = process.env, now = Date.now, log = console.log, run = runMq, alert = raiseAlert, platform = process.platform, isAlive = alive, closeIssues = closeDoneIssues, notifyUser = notify } = deps;
+  const dir = dispatchDir(env);
+  const common = path.resolve(root, tryGit(["rev-parse", "--git-common-dir"], root).out.trim() || ".git");
+  const existing = readAlert(dir);
+  if (existing) {
+    log(`[autoland] 还有没处理的报警（${path.join(dir, "land-alert.json")}：${existing.summary ?? existing.kind}），这一轮不推。推手处理完删掉它就恢复。`);
+    if (!options.dryRun) return 0;
+  }
+  for (const [name, file] of [["mq:land", "fuyu-land.lock"], ["mq:verify", "fuyu-verify.lock"], ["autoland", "fuyu-autoland.lock"]]) {
+    const holder = holderAlive(path.join(common, file), isAlive);
+    if (holder && options.dryRun) log(`[autoland] 本机已有 ${name} 在跑（pid ${holder.pid}），真跑时这一轮不动；--dry-run 接着往下看。`);
+    else if (holder) {
+      log(`[autoland] 本机已有 ${name} 在跑（pid ${holder.pid}），这一轮不动。`);
+      return 0;
+    }
+  }
+  const branch = tryGit(["rev-parse", "--abbrev-ref", "HEAD"], root).out.trim();
+  if (branch !== INTEGRATION_BRANCH) {
+    log(`[autoland] 主工作区不在 ${INTEGRATION_BRANCH} 上（${branch}），不动。`);
+    return 0;
+  }
+  if (!options.dryRun) tryGit(["fetch", "origin", INTEGRATION_BRANCH, "--quiet"], root);
+  const commits = pendingBatch(root);
+  const due = batchDue(commits, options, now());
+  log(`[autoland] ${due.reason}`);
+  if (!due.due) return 0;
+  const target = commits.at(-1).sha;
+  const short = target.slice(0, 9);
+  const hold = v3Hold(existsSync(path.join(root, V3_PROGRESS)) ? readFileSync(path.join(root, V3_PROGRESS), "utf8") : "");
+  if (hold) {
+    log(`[autoland] ${V3_PROGRESS}「当前状态」写着「${hold}」，这一批先不推。`);
+    if (!options.dryRun) {
+      const stateFile = path.join(dir, "autoland-state.json");
+      const key = `${hold}@${short}`;
+      let state = {};
+      try {
+        state = JSON.parse(readFileSync(stateFile, "utf8"));
+      } catch {
+        state = {};
+      }
+      if (state.holdKey !== key) {
+        selfcheck(dir, `v3-progress 写着「${hold}」，${commits.length} 个提交（到 ${short}）没推`);
+        notifyUser("浮屿 autoland", `v3-progress 写着「${hold}」，这一批先不推`, { platform });
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(stateFile, JSON.stringify({ ...state, holdKey: key }));
+      }
+    }
+    return 0;
+  }
+  const kind = batchKind(changedFiles(root, target));
+  const steps = [
+    ...(kind.verify ? [["verify", short]] : []),
+    ...(kind.review ? [] : [["land", "--yes", ...(kind.verify ? [] : ["--unverified"]), "--upto", short], ["wait"]]),
+  ];
+  log(`[autoland] 这一批 ${commits.length} 个提交，到 ${short}：${kind.review ? `碰了受保护路径（${kind.protectedFiles.slice(0, 5).join("、")}${kind.protectedFiles.length > 5 ? " …" : ""}），验过也不推，等推手审 diff` : kind.verify ? "改了 Rust，先验再推" : "常规改动，直接推"}`);
+  for (const step of steps) log(`  pnpm mq:${step.join(" ")}`);
+  if (options.dryRun) return 0;
+  const lock = takeLandLock({ file: path.join(common, "fuyu-autoland.lock"), isAlive });
+  if (!lock.ok) {
+    log(`[autoland] 本机已有 autoland 在跑（pid ${lock.holder?.pid ?? "?"}），这一轮不动。`);
+    return 0;
+  }
+  const started = now();
+  const logsDir = path.join(dir, "autoland-logs");
+  mkdirSync(logsDir, { recursive: true });
+  const logFile = path.join(logsDir, `${new Date(started).toISOString().replace(/[:.]/g, "-")}-${short}.log`);
+  const minutes = (ms) => Math.max(0, Math.round(ms / 60_000));
+  const row = (fields) => landLogRow({ date: new Date(started).toISOString().slice(0, 10), machine: platform === "darwin" ? "Mac" : platform === "win32" ? "Windows" : platform, commits: commits.length, waitMinutes: due.ageMinutes, verifyRounds: kind.verify ? 1 : 0, ...fields });
+  const fail = (summary, extra = {}) => {
+    appendLandLog(root, row({ pr: extra.pr ?? null, tookMinutes: minutes(now() - started), fault: `${summary}${extra.failed?.length ? `：${extra.failed.join("、")}` : ""}；这一批到 ${short}，日志 ${logFile}` }));
+    alert(dir, { kind: extra.kind ?? "failed", summary, batch: target, commits: commits.length, log: logFile, ...extra }, { log });
+    return 1;
+  };
+  try {
+    let pr = null;
+    for (const [name, ...args] of steps) {
+      const result = await run(root, [name, ...args], logFile, STEP_TIMEOUT_MS[name]);
+      pr = mergedPr(result.output) ?? pr ?? (Number(result.output.match(/PR #(\d+)/)?.[1]) || null);
+      if (result.code === 0) continue;
+      if (result.stuck) return fail(`mq:${name} 卡住超过 ${minutes(STEP_TIMEOUT_MS[name])} 分钟`, { pr, failed: [name] });
+      if (name === "verify") return fail(`mq:verify ${short} 没过`, { failed: [...new Set((result.output.match(/还差：([^；\n]+)/)?.[1] ?? "verify").split("、"))] });
+      if (name === "land") return fail("mq:land 没推上去（冲突或推前检查没过）", { pr, failed: ["land"] });
+      const checks = failedChecks(result.output);
+      return fail(checks.length ? "PR 的 CI 没过" : "mq:wait 没等到合入（冲突、被关或超时）", { pr, failed: checks.length ? checks : ["wait"] });
+    }
+    if (kind.review) {
+      alert(dir, { kind: "review", summary: `这一批碰了受保护路径，${short} 已验过，等推手审 diff 后推`, batch: target, commits: commits.length, log: logFile, failed: [], files: kind.protectedFiles }, { log });
+      return 0;
+    }
+    const output = readFileSync(logFile, "utf8");
+    const kept = closeIssues(root, mergedIssues(output), log);
+    if (kept.length) {
+      selfcheck(dir, `PR #${pr ?? "?"} 合入；issue ${kept.map((n) => `#${n}`).join("、")} 作者还没写完成回复，没关`);
+      notifyUser("浮屿 autoland", `PR #${pr ?? "?"} 合入，${kept.length} 个 issue 待回复后关闭`, { platform });
+    }
+    appendLandLog(root, row({ pr, tookMinutes: minutes(now() - started), fault: kept.length ? `无（issue ${kept.map((n) => `#${n}`).join("、")} 没写完成回复，没关）` : "无" }));
+    log(`[autoland] PR #${pr ?? "?"} 已合入，land-log 记了一行（先不提交，跟下一批一起带）。`);
+    return 0;
+  } finally {
+    lock.release();
+  }
+}
+
+export async function autolandCommand(args) {
+  const options = autolandRequest(args);
+  if (options.error) {
+    console.error(`[autoland] ${options.error}`);
+    return 1;
+  }
+  if (options.install || options.uninstall) {
+    const result = options.install ? installSchedule({ root: ROOT, dir: dispatchDir() }) : uninstallSchedule();
+    console.log(result.ok ? `[autoland] 已${options.install ? "装上每 30 分钟一次的定时任务" : "去掉定时任务"}：${result.where}` : `[autoland] 没${options.install ? "装" : "去"}成：${result.why}`);
+    return result.ok ? 0 : 1;
+  }
+  return autoland(options);
+}

@@ -1,5 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { autolandCommand } from "./autoland.mjs";
 import { checkCommit } from "./checkCommit.mjs";
 import { checkPush } from "./checkPush.mjs";
 import { commitPart } from "./commitPart.mjs";
@@ -74,6 +75,8 @@ const HELP = [
   "      --file <整个文件>           把这个文件整个带上（可重复，文件名以 - 开头或 PowerShell 下免写 --）",
   "      [--] <整个文件…>            这些文件整个带上，新增、删除、改名的两头都写（PowerShell 下裸 -- 会被吃掉，直接写文件或用 --file）",
   "      --dry-run                   只显示会提交什么",
+  "  autoland [--dry-run] [--max-age <分钟>] [--max-commits <个数>]   推手的固定步骤：到门槛就 verify（需要时）、land、wait、关 issue、记 land-log，挂了写报警叫推手",
+  "      --install / --uninstall   装上或去掉每 30 分钟跑一次的定时任务（Mac 用 launchd，Windows 用计划任务）",
   "  check-push、check-commit  git 钩子用",
   "",
   "任何命令带 --help 或 -h，以及不带参数的 land、commit-part，都只显示这份说明。",
@@ -132,6 +135,7 @@ const COMMANDS = {
   try: (args) => tryCi({ wait: args.includes("--wait"), clean: args.includes("--clean") }),
   pending,
   verify: (args) => verifyCommand(args),
+  autoland: (args) => autolandCommand(args),
   "check-push": () => checkPush(),
   "check-commit": () => checkCommit(),
 };

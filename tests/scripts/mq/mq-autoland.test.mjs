@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { autoland } from "../../../scripts/mq/autoland.mjs";
+import { alertMessage, raiseAlert, readAlert, wakePrompt } from "../../../scripts/mq/autolandAlert.mjs";
+import { autolandRequest, batchDue, batchKind, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "../../../scripts/mq/autolandPlan.mjs";
+import { launchdPlist, windowsTaskArgs } from "../../../scripts/mq/autolandSchedule.mjs";
+
+for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+
+const MINUTE = 60_000;
+const LOG_HEAD = "# 推 PR 记录\n\n| 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |\n|---|---|---|---|---|---|---|---|---|\n| 2026-12-09 | Mac | #1877 | 2 | 约 10 分 | 13 分 | 1 | 无 | 无 |\n";
+
+test("autoland options: thresholds, dry run and schedule switches", () => {
+  assert.deepEqual(autolandRequest([]), { maxAgeMinutes: 60, maxCommits: 10, dryRun: false, install: false, uninstall: false });
+  assert.deepEqual(autolandRequest(["--dry-run", "--max-age", "30", "--max-commits", "5"]), { maxAgeMinutes: 30, maxCommits: 5, dryRun: true, install: false, uninstall: false });
+  assert.match(autolandRequest(["--max-age", "0"]).error, /--max-age/);
+  assert.match(autolandRequest(["--install", "--uninstall"]).error, /只能写一个/);
+  assert.match(autolandRequest(["--yes"]).error, /不认识参数 --yes/);
+});
+
+test("a batch is due once its oldest commit waited long enough or enough commits piled up", () => {
+  const now = 1_000 * MINUTE;
+  const at = (minutesAgo) => ({ at: now - minutesAgo * MINUTE });
+  const limits = { maxAgeMinutes: 60, maxCommits: 10 };
+  assert.equal(batchDue([], limits, now).due, false);
+  assert.equal(batchDue([at(59), at(5)], limits, now).due, false);
+  assert.equal(batchDue([at(60), at(5)], limits, now).due, true);
+  assert.equal(batchDue(Array.from({ length: 10 }, () => at(1)), limits, now).due, true);
+  assert.equal(batchDue([at(70)], limits, now).ageMinutes, 70);
+});
+
+test("a bold 等…修完 line under 当前状态 holds the batch; other sections and plain text do not", () => {
+  const doc = (status, after = "") => `# v3\n\n## 当前状态\n\n${status}\n\n## 各节在哪\n\n${after}\n`;
+  assert.equal(v3Hold(doc("**第 6 阶段进行中，等 E36.7 修完再合。**")), "等 E36.7 修完");
+  assert.equal(v3Hold(doc("**等两台机器的真岛验收，之后再结束。**")), null);
+  assert.equal(v3Hold(doc("等 E1 修完", "**等 E2 修完**")), null);
+  assert.equal(v3Hold(doc("**等 E1 修完**").replace(/\n/g, "\r\n")), "等 E1 修完");
+});
+
+test("Rust batches are verified first, protected paths are verified and left for review", () => {
+  assert.deepEqual(batchKind(["src/desktop/ui/App.tsx", "docs/a.md"]), { verify: false, review: false, protectedFiles: [] });
+  assert.deepEqual(batchKind(["src/desktop/tauri/src/lib.rs"]), { verify: true, review: false, protectedFiles: [] });
+  for (const file of [".github/workflows/ci.yml", "scripts/mq/land.mjs", "scripts/heavy/heavy.mjs", "scripts/release/x.mjs", "scripts/gate/gate.mjs", "src/desktop/tauri/capabilities/default.json"]) {
+    assert.deepEqual(batchKind([file]), { verify: true, review: true, protectedFiles: [file] }, file);
+  }
+  assert.equal(batchKind(["scripts/mqx/a.mjs"]).review, false);
+});
+
+test("the merged PR, failed checks and open issues are read from mq:wait's output", () => {
+  const merged = "[wait] 等 PR #1890 合入 main…\n✓ PR #1890 已合入 main（abcdef12）。\n[wait] 这一批里完成的任务还有 2 个 issue 开着，回复完成情况后关闭（docs/tasks/README.md「GitHub issue」）：\n  #812  C190  标题一\n  #815  C191、C192  标题二\n[labels] #812 已完成\n";
+  assert.equal(mergedPr(merged), 1890);
+  assert.deepEqual(mergedIssues(merged), [812, 815]);
+  assert.deepEqual(mergedIssues("✓ PR #1 已合入 main（x）。\n"), []);
+  const failed = "[wait] PR #1890 的检查没通过，自动合并会一直等着：\r\n  regression (1/3)  https://github.com/o/r/actions/runs/1\r\n  rust  https://github.com/o/r/actions/runs/2\r\n修好、提交，再 pnpm mq:land --yes，PR 会自动更新。\r\n";
+  assert.deepEqual(failedChecks(failed), ["regression (1/3)", "rust"]);
+  assert.deepEqual(failedChecks(merged), []);
+});
+
+test("an issue counts as answered only when the gh user wrote a completion reply", () => {
+  const comment = (login, body) => ({ author: { login }, body });
+  assert.equal(hasDoneReply([comment("me", "已完成，提交 1d02a6030")], "me"), true);
+  assert.equal(hasDoneReply([comment("me", "Fixed in the latest build")], "me"), true);
+  assert.equal(hasDoneReply([comment("me", "我看看")], "me"), false);
+  assert.equal(hasDoneReply([comment("someone", "已完成")], "me"), false);
+});
+
+test("the land-log row goes right under the table header, newest first", () => {
+  const row = landLogRow({ date: "2026-12-10", machine: "Mac", pr: 1890, commits: 12, waitMinutes: 75, tookMinutes: 32, verifyRounds: 0, fault: "" });
+  assert.equal(row, "| 2026-12-10 | Mac | #1890 | 12 | 约 1 小时 15 分 | 32 分 | 0 | 无 | autoland |");
+  const next = insertLandLogRow(LOG_HEAD, row).split("\n");
+  assert.equal(next[4], row);
+  assert.match(next[5], /#1877/);
+  assert.equal(insertLandLogRow("# no table\n", row), null);
+  assert.match(landLogRow({ date: "d", machine: "Mac", pr: null, commits: 1, waitMinutes: 5, tookMinutes: null, verifyRounds: 1, fault: "a | b" }), /\| — \| 1 \| 约 5 分 \| — \| 1 \| a \\\| b \|/);
+});
+
+test("the schedule runs mq.mjs autoland every 30 minutes from the repo, on both platforms", () => {
+  const plist = launchdPlist({ node: "/opt/node", root: "/work/Fuyu", dir: "/Users/u/.fuyu-dispatch", pathEnv: "/opt/bin:/usr/bin", home: "/Users/u" });
+  assert.match(plist, /<integer>1800<\/integer>/);
+  assert.match(plist, /<string>\/opt\/node<\/string>\s*<string>\/work\/Fuyu\/scripts\/mq\/mq\.mjs<\/string>\s*<string>autoland<\/string>/);
+  assert.match(plist, /<key>WorkingDirectory<\/key>\s*<string>\/work\/Fuyu<\/string>/);
+  assert.match(plist, /\.fuyu-dispatch\/autoland\.out\.log/);
+  const args = windowsTaskArgs({ node: "C:\\node\\node.exe", root: "C:\\Fuyu" });
+  assert.deepEqual(args.slice(0, 7), ["/Create", "/TN", "FuyuAutoland", "/SC", "MINUTE", "/MO", "30"]);
+  assert.match(args[8], /cd \/d "C:\\Fuyu" && "C:\\node\\node\.exe" scripts\\mq\\mq\.mjs autoland/);
+});
+
+test("an alert writes the json file and a selfcheck line, wakes the lander and keeps the next round quiet", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "autoland-alert-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const sent = [];
+  const { woke } = raiseAlert(dir, { kind: "failed", summary: "PR 的 CI 没过", pr: 1890, failed: ["rust"], log: "/tmp/x.log", batch: "a".repeat(40), commits: 3 }, {
+    wake: (message) => { sent.push(message); return { ok: false, why: "测试" }; },
+    notifyUser: () => true,
+    log: () => {},
+  });
+  assert.equal(woke.ok, false);
+  const alert = readAlert(dir);
+  assert.deepEqual([alert.pr, alert.failed, alert.log, alert.file], [1890, ["rust"], "/tmp/x.log", path.join(dir, "land-alert.json")]);
+  assert.match(sent[0], /PR：#1890[\s\S]*挂的项：rust[\s\S]*日志：\/tmp\/x\.log[\s\S]*删掉它/);
+  assert.match(readFileSync(path.join(dir, "selfcheck.log"), "utf8"), /autoland: PR 的 CI 没过 PR #1890；没叫醒推手会话（测试）/);
+  assert.equal(alertMessage({ summary: "s", file: "f" }), "[autoland] s\n报警文件：f（处理完删掉它，autoland 下一轮自动恢复）");
+  assert.match(wakePrompt("[推手]", "hello"), /starts with "\[推手\]"[\s\S]*<<<\nhello\n>>>/);
+});
+
+function gitIn(cwd, ...args) {
+  return execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+function repoWith(t, { files = {}, hold = false, ageMinutes = 90 } = {}) {
+  const base = realpathSync(mkdtempSync(path.join(tmpdir(), "autoland-repo-")));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const origin = path.join(base, "origin.git");
+  const root = path.join(base, "work");
+  const dispatch = path.join(base, "dispatch");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+  execFileSync("git", ["clone", "-q", origin, root], { stdio: "ignore" });
+  const write = (rel, text) => {
+    mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    writeFileSync(path.join(root, rel), text);
+  };
+  write("docs/architecture/workflow/land-log.md", LOG_HEAD);
+  write("docs/architecture/plugins/v3-progress.md", `## 当前状态\n\n**${hold ? "等 E9 修完" : "一切正常"}**\n`);
+  gitIn(root, "add", "-A");
+  gitIn(root, "commit", "-qm", "base");
+  gitIn(root, "push", "-q", "origin", "main");
+  const date = new Date(Date.now() - ageMinutes * MINUTE).toISOString();
+  for (const [rel, text] of Object.entries(files)) {
+    write(rel, text);
+    gitIn(root, "add", rel);
+    execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", `feat: ${rel}`], { cwd: root, env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date } });
+  }
+  return { root, dispatch, head: gitIn(root, "rev-parse", "--short=9", "HEAD") };
+}
+
+async function runAutoland({ root, dispatch }, outputs = {}, options = {}) {
+  const calls = [];
+  const alerts = [];
+  const closed = [];
+  const code = await autoland({ maxAgeMinutes: 60, maxCommits: 10, dryRun: false, ...options }, {
+    root,
+    env: { FUYU_DISPATCH_DIR: dispatch },
+    log: () => {},
+    platform: "darwin",
+    run: async (_root, args, logFile) => {
+      calls.push(args.join(" "));
+      const result = outputs[args[0]] ?? { code: 0, output: "" };
+      writeFileSync(logFile, result.output, { flag: "a" });
+      return { stuck: false, ...result };
+    },
+    alert: (_dir, alert) => alerts.push(alert),
+    closeIssues: (_root, numbers) => { closed.push(...numbers); return []; },
+    notifyUser: () => true,
+  });
+  return { code, calls, alerts, closed, landLog: readFileSync(path.join(root, "docs/architecture/workflow/land-log.md"), "utf8") };
+}
+
+test("a regular batch past the age threshold lands unverified, waits, closes issues and logs a row", async (t) => {
+  const repo = repoWith(t, { files: { "src/desktop/ui/a.ts": "export {};\n", "docs/b.md": "# b\n" } });
+  const merged = "✓ PR #1890 已合入 main（abc）。\n[wait] 这一批里完成的任务还有 1 个 issue 开着，回复完成情况后关闭：\n  #812  C190  t\n";
+  const result = await runAutoland(repo, { wait: { code: 0, output: merged } });
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.calls, [`land --yes --unverified --upto ${repo.head}`, "wait"]);
+  assert.deepEqual(result.closed, [812]);
+  assert.deepEqual(result.alerts, []);
+  assert.match(result.landLog.split("\n")[4], /^\| \d{4}-\d{2}-\d{2} \| Mac \| #1890 \| 2 \| 约 1 小时 30 分 \| \d+ 分 \| 0 \| 无 \| autoland \|$/);
+});
+
+test("nothing runs before the threshold, while an alert is open, or while v3-progress says to wait", async (t) => {
+  const young = repoWith(t, { files: { "a.ts": "1\n" }, ageMinutes: 10 });
+  assert.deepEqual((await runAutoland(young)).calls, []);
+  const alerted = repoWith(t, { files: { "a.ts": "1\n" } });
+  mkdirSync(alerted.dispatch, { recursive: true });
+  writeFileSync(path.join(alerted.dispatch, "land-alert.json"), JSON.stringify({ summary: "上一批挂了" }));
+  assert.deepEqual((await runAutoland(alerted)).calls, []);
+  const held = repoWith(t, { files: { "a.ts": "1\n" }, hold: true });
+  assert.deepEqual((await runAutoland(held)).calls, []);
+  assert.match(readFileSync(path.join(held.dispatch, "selfcheck.log"), "utf8"), /等 E9 修完/);
+  assert.deepEqual((await runAutoland(repoWith(t, { files: { "a.ts": "1\n" } }), {}, { dryRun: true })).calls, []);
+});
+
+test("Rust batches verify before landing; protected batches stop after verify and ask for review", async (t) => {
+  const rust = repoWith(t, { files: { "src/desktop/tauri/src/lib.rs": "fn main() {}\n" } });
+  assert.deepEqual((await runAutoland(rust)).calls, [`verify ${rust.head}`, `land --yes --upto ${rust.head}`, "wait"]);
+  const guarded = repoWith(t, { files: { "scripts/mq/x.mjs": "export {};\n" } });
+  const result = await runAutoland(guarded);
+  assert.deepEqual(result.calls, [`verify ${guarded.head}`]);
+  assert.deepEqual(result.alerts.map((alert) => [alert.kind, alert.files]), [["review", ["scripts/mq/x.mjs"]]]);
+});
+
+test("a failed step stops the round, raises one alert and records the fault in land-log", async (t) => {
+  const repo = repoWith(t, { files: { "src/desktop/ui/a.ts": "export {};\n" } });
+  const ciFailed = "[wait] PR #1890 的检查没通过，自动合并会一直等着：\n  rust  https://github.com/o/r/actions/runs/2\n";
+  const result = await runAutoland(repo, { land: { code: 0, output: "[land] 开了 PR #1890\n" }, wait: { code: 1, output: ciFailed } });
+  assert.equal(result.code, 1);
+  assert.deepEqual(result.alerts.map((alert) => [alert.summary, alert.pr, alert.failed]), [["PR 的 CI 没过", 1890, ["rust"]]]);
+  assert.ok(existsSync(result.alerts[0].log));
+  assert.match(result.landLog.split("\n")[4], /\| #1890 \| 1 \|.*PR 的 CI 没过：rust；这一批到 [0-9a-f]{9}/);
+  const verifyFailed = repoWith(t, { files: { "src/desktop/tauri/src/lib.rs": "fn main() {}\n" } });
+  const failed = await runAutoland(verifyFailed, { verify: { code: 1, output: "[verify] abc 还差：regression、exe；挂的页：x\n" } });
+  assert.deepEqual(failed.calls, [`verify ${verifyFailed.head}`]);
+  assert.deepEqual(failed.alerts[0].failed, ["regression", "exe"]);
+});

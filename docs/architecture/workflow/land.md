@@ -17,6 +17,20 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 3. `pnpm mq:wait` 在前台等合入（不放后台后结束回合）。CI 挂了：能当场修的修好提交后再推；修不了的按下一节 `--upto` 先把挂点之前的合进去，挂点找提交的作者会话修。
 4. 合入后对每个任务的 issue：作者会话已经写过完成回复的，核对后 `gh issue close`；没写的补一条再关。最后跑 `pnpm progress`，「任务已完成、issue 还开着」里应该没有这一批的编号。
 
+### 脚本自动推：`pnpm mq:autoland`
+
+用户定（2026-12-10）：上面的固定步骤交给 `pnpm mq:autoland`，由定时任务每 30 分钟跑一次，只有挂了才叫人。推手会话（「[推手] Mac 推 PR 与故障处理」）只处理报警和审受保护路径的 diff。每一轮：
+
+1. `~/.fuyu-dispatch/land-alert.json` 还在就什么都不做（报警没处理完不重复验证、不重复推）；本机已有 `mq:verify`、`mq:land` 或另一个 autoland 在跑（看 `.git` 里的锁文件）也退出。
+2. 本地 `main` 领先 `origin/main` 的非合并提交里，最早的等了 60 分钟以上、或者攒到 10 个以上才动（`--max-age <分钟>`、`--max-commits <个数>` 可改），不到就安静退出。
+3. `v3-progress.md`「当前状态」的加粗行里有「等…修完」：不推，写一行 `selfcheck.log` 并发一个系统通知（同一批只通知一次）。
+4. 常规改动：`mq:land --yes --unverified --upto <最新提交>`，正文按提交自动生成，再前台 `mq:wait`。改了 `src/desktop/tauri`：先 `mq:verify <提交>`，过了再推。碰了受保护路径（`.github`、`scripts/mq|heavy|release|gate`、capabilities）：先验，验过也不推，写报警等推手审 diff 后手动推。
+5. 合入后：`mq:wait` 列出的还开着的 issue，gh 当前账号写过完成回复的（含「已完成」「修好」或提交号）就 `gh issue close`，没写的只通知；往 [land-log.md](land-log.md) 表头下插一行，不提交，跟下一批一起带。
+6. 挂了或卡住（验证没过、推不上去、CI 挂、冲突、某一步超过时限）：不修、不重试，写 `~/.fuyu-dispatch/land-alert.json`（`at`、`kind`、`summary`、`pr`、`failed`、`batch`、`commits`、`log`、`file`）、`selfcheck.log` 一行和 land-log 一行故障（写明这一批到哪个提交），发系统通知，并叫醒推手会话。CI 挂了先不自动 `--upto` 截一刀，日志攒够了再定。
+7. 叫醒推手：脚本跑 `claude -p --model haiku --allowedTools ListAgents,SendMessage`，让它找名字以 `[推手]` 开头的会话（`FUYU_AUTOLAND_PUSHER` 可改）发报警全文；找不到或失败时只留文件和通知，`selfcheck.log` 里写明没叫醒。`FUYU_AUTOLAND_NO_WAKE=1` 关掉叫醒。推手处理完删掉 `land-alert.json`，下一轮自动恢复。
+
+每一轮各步的输出在 `~/.fuyu-dispatch/autoland-logs/`。`--dry-run` 只打印这一轮会做什么（有锁或报警时照样往下判断）。`--install` 装定时任务：Mac 写 `~/Library/LaunchAgents/com.tixxin.fuyu.autoland.plist`（launchd 用户代理，输出到 `~/.fuyu-dispatch/autoland.out.log`），Windows 建计划任务 `FuyuAutoland`；`--uninstall` 去掉。定时任务里没有交互登录的环境：`gh` 要已登录，转 winrel 的 ssh 密钥不能要口令。
+
 ## `pnpm mq:land` 做了什么
 
 land 会推送、开 PR 并开启自动合并，所以要写 `--yes` 才执行（2026-11-14 起，用户定）：不带参数或带 `--help` / `-h` 只显示用法；带了别的参数却没写 `--yes`，或写了不认识的参数，报错并显示用法，什么都不推。`node scripts/mq/mq.mjs` 不带命令、任何命令带 `--help` 也只显示用法。
