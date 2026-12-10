@@ -37,7 +37,6 @@ mockIPC((command, payload) => {
   }
 }, { shouldMockEvents: true });
 
-const { DevWatermark } = await import("../../../src/desktop/ui/components/DevWatermark");
 const { BehaviorSettingsSection } = await import("../../../src/desktop/ui/windows/settings/sections/BehaviorSettingsSection");
 const { UpdatePanel } = await import("../../../src/desktop/ui/features/updater/UpdatePanel");
 const { DevBar } = await import("../../../src/desktop/ui/windows/settings/DevBar");
@@ -55,9 +54,6 @@ const settle = () => act(async () => { await new Promise((resolve) => setTimeout
 
 try {
   await act(async () => {
-    createRoot(document.getElementById("marks")!).render(
-      <StrictMode><I18nProvider><DevWatermark place="collapsed" /><DevWatermark place="panel" /></I18nProvider></StrictMode>,
-    );
     createRoot(document.getElementById("rows")!).render(
       <StrictMode><I18nProvider>
         <BehaviorSettingsSection launchAtStartup={false} trayIconVisible locale="zh-CN" onLaunchAtStartupChange={(enabled) => startupWrites.push(enabled)} onTrayIconVisibleChange={() => {}} onLocaleChange={() => {}} />
@@ -69,11 +65,6 @@ try {
     );
   });
   await settle();
-
-  const marks = [...document.querySelectorAll<HTMLElement>("#marks .dev-watermark")];
-  check(marks.length === 2 && marks.every((mark) => mark.textContent === text.mark), "A development build shows the DEV mark on the collapsed island and on the panel");
-  check(marks.every((mark) => mark.getAttribute("aria-hidden") === "true" && getComputedStyle(mark).pointerEvents === "none" && getComputedStyle(mark).position === "absolute"),
-    "The marks take no clicks, no layout space and are hidden from screen readers");
 
   const startup = document.querySelector<HTMLInputElement>("#rows .settings-row input[role='switch']");
   check(startup?.disabled === true, "Launch at startup is switched off in a development build");

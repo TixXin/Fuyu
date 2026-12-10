@@ -18,7 +18,6 @@ import { PREWARM_HOLD_MS, PREWARM_LEAVE_MS } from "./panelAwake";
 import { useIslandPreparing } from "./useIslandPreparing";
 import { usePageSwitchMotion } from "./usePageSwitchMotion";
 import { FADE_PAGE_SWITCH, type PageSwitchMotion } from "../../lib/theme/pageSwitch";
-import { DevWatermark } from "../../components/DevWatermark";
 import "./IslandShell.css";
 import "./islandMotionVars.css";
 import { IslandGlassLayer } from "./IslandGlassLayer";
@@ -339,7 +338,6 @@ export function IslandShell({
             onPointerDown={onPanelPointerDown}
             onClick={onPanelClick}
           >
-            <DevWatermark place="panel" />
             {popup && notch && <NotchPopupBand page={page} heading={contributed.popups.get(page)} agentVisualState={agentVisualState} onCollapse={onCollapse} />}
             <IslandHeader
               page={page}
