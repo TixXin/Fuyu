@@ -18,7 +18,7 @@ export function TextOrderRows({ lyricsPriority, lyricsOff, disabled }: { lyricsP
   };
   const show = (kind: NotchTextKind, on: boolean) => saveCollapsedText({ hidden: on ? hidden.filter((item) => item !== kind) : [...hidden, kind] });
   return (
-    <SettingsGroup title={text.textOrderTitle} footer={text.textOrderHint}>
+    <SettingsGroup title={text.textOrderTitle} hint={text.textOrderHint}>
       {order.map((kind, at) => {
         const name = text.notchTextKinds[kind];
         return (

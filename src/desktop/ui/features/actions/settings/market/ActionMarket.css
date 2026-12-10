@@ -1,6 +1,6 @@
 .action-market { gap: 10px; }
 
-.action-market__intro { flex-wrap: wrap; gap: 4px; }
+.action-market__summary { flex-wrap: wrap; gap: 4px; }
 
 .action-market__empty {
   display: flex;

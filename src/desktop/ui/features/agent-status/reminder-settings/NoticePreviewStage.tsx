@@ -160,7 +160,7 @@ export function NoticePreviewStage({
         )}
         {carded && percent < 100 && <span className="agent-reminder-stage__scale">{preview.shrunk(percent)}</span>}
       </div>
-      <p className={`agent-reminder-stage__note${playback.playing || triedNote ? " agent-reminder-stage__note--playing" : ""}`} data-tried={tried ?? undefined} aria-live="polite">
+      <p className={`agent-reminder-stage__caption${playback.playing || triedNote ? " agent-reminder-stage__caption--playing" : ""}`} data-tried={tried ?? undefined} aria-live="polite">
         {playback.playing ? playNote() : triedNote || idleNote()}
       </p>
     </section>

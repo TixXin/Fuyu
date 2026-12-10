@@ -31,7 +31,8 @@ export function CcConnectSettings() {
       <SettingsGroup
         title={t.group}
         action={<SettingsSwitch id={switchId} ariaLabel={t.group} checked onChange={(on) => void switchBuiltinPlugin(OWNER, on).catch(() => undefined)} />}
-        footer={<SettingsFootnote text={t.groupHint} />}
+        hint={t.groupHint}
+        footer={<SettingsFootnote text={t.groupOffNote} />}
       >
         <SettingsRow title={t.path} hint={t.pathHint}>
           <SettingsInput

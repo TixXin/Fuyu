@@ -65,7 +65,7 @@ export type SettingsPluginPageText = {
   sources: { market: string; official: string; manual: string; local: string };
   places: Record<PluginPagePlace, string>;
   placesLabel: string;
-  notices: { label: string; on: string; off: string; aria: (name: string) => string; mutedTag: string; mutedTitle: string };
+  notices: { label: string; hint: string; muted: string; aria: (name: string) => string; mutedTag: string; mutedTitle: string };
   openPageTitle: (name: string) => string;
   pageOffTitle: string;
   openSettingsTitle: string;
@@ -434,8 +434,8 @@ export const zhCN: SettingsPluginPageText = {
   placesLabel: "在岛上的位置",
   notices: {
     label: "岛上提醒",
-    on: "它的提醒会在岛上弹出。关掉后只是不弹，插件照常运行，别的插件不受影响。",
-    off: "已静音：它的提醒不在岛上弹出，插件照常运行，别的插件不受影响。",
+    hint: "它的提醒会在岛上弹出。关掉后只是不弹，插件照常运行，别的插件不受影响。",
+    muted: "已静音，它的提醒不在岛上弹出。",
     aria: (name) => `${name} 的岛上提醒`,
     mutedTag: "提醒已静音",
     mutedTitle: "它的岛上提醒关掉了，在插件详情里可以打开",
@@ -697,7 +697,7 @@ export const zhCN: SettingsPluginPageText = {
       issues: "异常",
     },
     bisectTitle: "找出出问题的插件",
-    bisectIntro: "浮屿变卡或出错，又不知道是哪个插件？一步步临时停用一半你装的插件，几步就能找到。排查期间不改你的设置。",
+    bisectIntro: "不知道是哪个插件让浮屿变卡或出错？每步临时停用一半，几步就能找到，不改你的设置。",
     bisectStart: "开始排查",
     bisectNone: "装了插件才能排查。",
     allModules: "模块监控",
@@ -820,8 +820,8 @@ export const en: SettingsPluginPageText = {
   placesLabel: "Where it shows up on the island",
   notices: {
     label: "Island alerts",
-    on: "Its alerts pop up on the island. Turning this off only stops the pop-ups: the plugin keeps running and other plugins aren't affected.",
-    off: "Muted: its alerts don't pop up on the island. The plugin keeps running and other plugins aren't affected.",
+    hint: "Its alerts pop up on the island. Turning this off only stops the pop-ups: the plugin keeps running and other plugins aren't affected.",
+    muted: "Muted: its alerts don't pop up on the island.",
     aria: (name) => `Island alerts from ${name}`,
     mutedTag: "Alerts muted",
     mutedTitle: "Its island alerts are off. Turn them back on in the plugin's details.",
@@ -1083,7 +1083,7 @@ export const en: SettingsPluginPageText = {
       issues: "Issues",
     },
     bisectTitle: "Find a misbehaving plugin",
-    bisectIntro: "Fuyu slow or misbehaving and you don't know which plugin? Temporarily turn off half your plugins at a time to narrow it down in a few steps. Your settings aren't changed.",
+    bisectIntro: "Not sure which plugin slows Fuyu down? Turn off half at a time to find it in a few steps. Your settings stay as they are.",
     bisectStart: "Start",
     bisectNone: "Install a plugin first to troubleshoot.",
     allModules: "Module monitor",

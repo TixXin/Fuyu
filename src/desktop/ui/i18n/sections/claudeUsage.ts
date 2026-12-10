@@ -55,6 +55,7 @@ export type ClaudeUsageText = {
     optionsTitle: string;
     allOff: string;
     allOffHint: string;
+    hint: string;
     footer: string;
     codexHint: string;
     antigravityHint: string;
@@ -284,7 +285,8 @@ export const zhCN: ClaudeUsageText = {
     optionsTitle: "显示口径与直连查询",
     allOff: "每一家都关掉了",
     allOffHint: "收起条上不再显示用量环，在下面打开任意一家就会回来",
-    footer: "在收起条上给有额度窗口的 Agent 显示同心双环（外环 5 小时，内环 7 天或本月），悬停显示详情，点击刷新；用到 70% 和 90% 时统一变黄、变红。WorkBuddy 和 DeepSeek Harness 没有百分比窗口，不画圆环，只在悬停卡片中显示已用积分或账户余额。联网查询项默认均关闭，凭据只在 Rust 进程内存中使用。",
+    hint: "在收起条上给有额度窗口的 Agent 显示同心双环（外环 5 小时，内环 7 天或本月），悬停显示详情，点击刷新；用到 70% 和 90% 时统一变黄、变红。WorkBuddy 和 DeepSeek Harness 没有百分比窗口，不画圆环，只在悬停卡片中显示已用积分或账户余额。",
+    footer: "联网查询默认都关着，凭据只在 Rust 进程内存里用。",
     codexHint: "读本机 Codex 会话记录里的额度（CODEX_HOME 或 ~/.codex 下的 sessions），不联网。Codex 跑过一轮后才有数据。",
     antigravityHint: "优先查询本机运行中的 Antigravity 本地服务，未运行时只读 ~/.gemini 下的登录令牌向 Cloud Code 查询 Gemini 与 Claude / GPT 的 5 小时和每周额度。这是未公开的内部接口，随版本可能失效（失效时提示「接口失效」）。",
     glmHint: "每分钟最多一次直连 GLM Coding Plan 的用量接口，查询 5 小时、每周和 MCP 月度额度。手填的 Key 按下面选的平台查：智谱查 open.bigmodel.cn，Z.ai 查 api.z.ai。Claude Code 已配好 GLM（settings.json 里的 ANTHROPIC_BASE_URL 指向 bigmodel 或 z.ai）就直接用它的 Key、按那个地址选平台，不用手填；手动保存的 Key 优先，存在Windows 凭据管理器里。Key 只发给所选平台，不回到界面。",
@@ -506,7 +508,8 @@ export const en: ClaudeUsageText = {
     optionsTitle: "Display and direct query",
     allOff: "Every agent is off",
     allOffHint: "The collapsed bar shows no usage rings. Turn any agent back on below to bring them back",
-    footer: "Gives each agent with quota windows two rings on the collapsed bar (5 hours outside, 7 days or the month inside), with details on hover and a refresh on click; 70% and 90% turn yellow and red. WorkBuddy and DeepSeek Harness have no percentage windows, so they stay out of the rings and show credits or wallet balance on hover. Network lookups default to off and credentials stay in Rust memory.",
+    hint: "Gives each agent with quota windows two rings on the collapsed bar (5 hours outside, 7 days or the month inside), with details on hover and a refresh on click; 70% and 90% turn yellow and red. WorkBuddy and DeepSeek Harness have no percentage windows, so they stay out of the rings and show credits or wallet balance on hover.",
+    footer: "Network lookups default to off, and credentials stay in Rust process memory.",
     codexHint: "Reads the limits in Codex's session logs on this computer (sessions under CODEX_HOME or ~/.codex), with no network access. Numbers appear after Codex has run a turn.",
     antigravityHint: "Queries the running local Antigravity server first, or falls back to ~/.gemini login tokens (read-only) to ask Cloud Code for Gemini and Claude / GPT 5-hour and weekly limits. Uses undocumented internal endpoints that may break across updates (reported as \"Endpoint changed\").",
     glmHint: "Asks the GLM Coding Plan usage endpoint directly, at most once a minute, for the 5-hour, weekly and monthly MCP limits. A key saved below is checked on the platform you pick: open.bigmodel.cn for Zhipu, api.z.ai for Z.ai. If Claude Code already runs on GLM (ANTHROPIC_BASE_URL in its settings.json points to bigmodel or z.ai), its key is used on that host and you don't need to paste one; a key saved below wins and lives in the Windows Credential Manager. The key goes to the chosen platform only and never back to the window.",

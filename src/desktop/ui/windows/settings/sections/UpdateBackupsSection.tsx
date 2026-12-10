@@ -48,11 +48,11 @@ export function UpdateBackupsSection() {
   return (
     <SettingsGroup
       title={text.title}
+      hint={text.hint}
       footer={
         <>
           {broken && <p className="settings-backup__status settings-backup__status--error" role="alert">{text.broken}</p>}
           {broken && (list?.brokenFiles.length ?? 0) > 0 && <SettingsFootnote text={text.brokenFiles(list?.brokenFiles.join(", ") ?? "")} />}
-          <SettingsFootnote text={text.hint} />
           {list?.pendingRestore && <p className="settings-backup__status" role="status">{text.pending}</p>}
           {error && <p className="settings-backup__status settings-backup__status--error" role="alert">{error}</p>}
         </>

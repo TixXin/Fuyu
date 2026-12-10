@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,9 +29,17 @@ const SETTINGS_TRIGGER_FILES = new Set([WHITELIST_FILE, BACKUP_FILE, ...SETTINGS
 const VALID_SYNC_MODES = new Set(["sync", "local", "firstMergeOnly", "byId", "optional"]);
 
 function makeTempWorkspace(cwd) {
-  const cacheParent = existsSync(path.join(cwd, "node_modules")) ? path.join(cwd, "node_modules", ".cache") : tmpdir();
-  mkdirSync(cacheParent, { recursive: true });
-  return mkdtempSync(path.join(cacheParent, "mq-postmerge-"));
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "mq-postmerge-")));
+  writeFileSync(path.join(dir, "package.json"), `${JSON.stringify({ type: "module", private: true })}\n`, "utf8");
+  const modules = path.join(cwd, "node_modules");
+  if (existsSync(modules)) symlinkSync(modules, path.join(dir, "node_modules"), "junction");
+  return dir;
+}
+
+function removeTempWorkspace(dir) {
+  const link = path.join(dir, "node_modules");
+  if (existsSync(link)) unlinkSync(link);
+  rmSync(dir, { recursive: true, force: true });
 }
 
 function evalNode(cwd, script) {
@@ -54,7 +62,7 @@ function evalWithTempFiles(cwd, head, readBlob, files, buildScript) {
   } catch (error) {
     return { error: error.message };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeTempWorkspace(dir);
   }
 }
 
@@ -73,7 +81,7 @@ function withRootFor(cwd, rev, paths, run) {
     }
     return run(dir);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeTempWorkspace(dir);
   }
 }
 

@@ -261,6 +261,8 @@ export type SettingsAgentText = {
     testSent: string;
     hint: string;
     ccConnectHint: string;
+    note: string;
+    ccConnectNote: string;
   };
   approval: {
     title: string;
@@ -315,6 +317,7 @@ export type SettingsAgentText = {
     title: string;
     toggle: string;
     hint: string;
+    note: string;
     legendTurn: string;
     legendTurnHint: string;
     legendBg: string;
@@ -353,6 +356,7 @@ export type SettingsAgentText = {
   editorExtension: {
     title: string;
     hint: string;
+    note: string;
     none: string;
     installed: string;
     install: string;
@@ -425,8 +429,8 @@ export const zhCN: SettingsAgentText = {
   sessionHoursHint: "最后一次活动在这段时间内的会话才会列出。",
   sessionCardSection: "会话卡片",
   remoteIntroTitle: "看其他电脑上的 AI 会话",
-  remoteIntro: "在 Agent 页列出其他电脑上的 Claude Code、Codex、DSH 和 Antigravity CLI 会话：打开的主机，岛屿和它保持一条 ssh 连接，每 3 秒读一次它最近的会话记录，服务器上不用安装任何东西。",
-  remoteRequirements: "只能用密钥登录，不会弹出密码框，先确认终端里 ssh 能直接登上去。点「钩子与代理」底部的「全部重装」后，远程的 Claude Code 能在岛上审批；远程会话不能切到它的窗口。",
+  remoteIntro: "在 Agent 页列出其他电脑上的 Claude Code、Codex、DSH 和 Antigravity CLI 会话：打开的主机，岛屿和它保持一条 ssh 连接，每 3 秒读一次它最近的会话记录，服务器上不用安装任何东西。点「钩子与代理」底部的「全部重装」后，远程的 Claude Code 能在岛上审批；远程会话不能切到它的窗口。",
+  remoteRequirements: "只能用密钥登录，不会弹出密码框，先确认终端里 ssh 能直接登上去。",
   remoteHostsSection: "主机",
   remoteHostsFooter: "~/.ssh/config 里的 Host 和在这里添加的主机都列在上面，最多同时打开 8 台。",
   remoteRefresh: "立即刷新",
@@ -654,8 +658,10 @@ export const zhCN: SettingsAgentText = {
     testTitle: "Fuyu",
     testBody: "Bark 推送已接通",
     testSent: "已发送，看看手机。",
-    hint: "推送只包含会话名称和发生了什么，不包含命令、回复或代码。官方服务器由 Bark 运营；在意的话可以自建 bark-server。",
-    ccConnectHint: "推送包含 Agent 在问什么（问题、计划或回复，太长会截断）。每台电脑的会话由那台电脑上的机器人发出，Agent 相同的项目还附上在手机上接管的 /cd、/switch 命令。消息也会经过 Telegram、Discord 或飞书的服务器。",
+    hint: "官方服务器由 Bark 运营；在意的话可以自建 bark-server。",
+    ccConnectHint: "问题、计划或回复太长会截断。每台电脑的会话由那台电脑上的机器人发出，Agent 相同的项目还附上在手机上接管的 /cd、/switch 命令。",
+    note: "推送只包含会话名称和发生了什么，不包含命令、回复或代码。",
+    ccConnectNote: "推送带上 Agent 的提问，会经过 Telegram、Discord 或飞书。",
   },
   approval: {
     title: "在岛上审批",
@@ -709,7 +715,8 @@ export const zhCN: SettingsAgentText = {
   replyMarker: {
     title: "回复状态标记",
     toggle: "让 AI 代理在回复末尾标出在等什么（推荐打开）",
-    hint: "打开后，会在各家 AI 代理的全局提示词文件末尾追加一段说明（Claude Code 的 CLAUDE.md，Codex、opencode 和 DeepSeek Harness 的 AGENTS.md，Antigravity 的 GEMINI.md，WorkBuddy 和 CodeBuddy 的 CODEBUDDY.md，Qoder 的 AGENTS.md，Qwen Code 的 QWEN.md，Kimi Code 的 ~/.kimi-code/AGENTS.md，GitHub Copilot CLI 的 ~/.copilot/copilot-instructions.md，Droid 的 ~/.factory/AGENTS.md，pi 的 ~/.pi/agent/AGENTS.md；只动这一段，文件其他内容不动），让它每次回复的最后一行写一个符号：↩ 等你回复、⋯ 在等它自己启动的后台任务、✓ 做完了。岛屿据此区分“等你回复”和“做完了”：Agent 页、会话环，以及提醒和音效（等你回复按“等你确认或回答”弹出、用提问音效；等后台任务时不弹不响）。这一行会出现在回复里。文件是软链时写在它指向的文件里，几家指向同一份文件时只写一段。SSH 远程页里打开的电脑也会写上。只对之后开始的会话生效；关掉时删掉这一段。",
+    hint: "打开后，会在各家 AI 代理的全局提示词文件末尾追加一段说明（Claude Code 的 CLAUDE.md，Codex、opencode 和 DeepSeek Harness 的 AGENTS.md，Antigravity 的 GEMINI.md，WorkBuddy 和 CodeBuddy 的 CODEBUDDY.md，Qoder 的 AGENTS.md，Qwen Code 的 QWEN.md，Kimi Code 的 ~/.kimi-code/AGENTS.md，GitHub Copilot CLI 的 ~/.copilot/copilot-instructions.md，Droid 的 ~/.factory/AGENTS.md，pi 的 ~/.pi/agent/AGENTS.md；只动这一段，文件其他内容不动），让它每次回复的最后一行写一个符号：↩ 等你回复、⋯ 在等它自己启动的后台任务、✓ 做完了。岛屿据此区分“等你回复”和“做完了”：Agent 页、会话环，以及提醒和音效（等你回复按“等你确认或回答”弹出、用提问音效；等后台任务时不弹不响）。这一行会出现在回复里。文件是软链时写在它指向的文件里，几家指向同一份文件时只写一段。SSH 远程页里打开的电脑也会写上。只对之后开始的会话生效。",
+    note: "打开后在各家代理的全局提示词文件末尾追加一段，关掉时删掉。",
     legendTurn: "等你回复",
     legendTurnHint: "弹出提醒 · 提问音效",
     legendBg: "等后台任务",
@@ -747,7 +754,8 @@ export const zhCN: SettingsAgentText = {
   },
   editorExtension: {
     title: "编辑器扩展",
-    hint: "会话跑在 VS Code（或 Cursor、Windsurf 等）的终端里时，岛屿只能把编辑器窗口调到前面。装上岛屿的扩展后，点会话还会打开终端面板并切到这个会话的终端。扩展只处理岛屿打开的链接，不向任何地方发送数据。",
+    hint: "会话跑在 VS Code（或 Cursor、Windsurf 等）的终端里时，岛屿只能把编辑器窗口调到前面。装上岛屿的扩展后，点会话还会打开终端面板并切到这个会话的终端。",
+    note: "扩展只处理岛屿打开的链接，不向任何地方发送数据。",
     none: "没有找到 VS Code 或基于它的编辑器。",
     installed: "已安装",
     install: "安装",
@@ -820,8 +828,8 @@ export const en: SettingsAgentText = {
   sessionHoursHint: "Only sessions active within this time are listed.",
   sessionCardSection: "Session cards",
   remoteIntroTitle: "AI sessions on other computers",
-  remoteIntro: "Lists Claude Code, Codex, DSH and Antigravity CLI sessions on other computers on the Agent page: for each host that is on, the island keeps an ssh connection open and reads its recent sessions every 3 seconds. Nothing is installed on the server.",
-  remoteRequirements: "Key login only, with no password prompt: check that ssh logs in by itself in a terminal first. After Reinstall all at the bottom of Hooks and agents, remote Claude Code can be approved on the island; the windows of remote sessions cannot be brought up.",
+  remoteIntro: "Lists Claude Code, Codex, DSH and Antigravity CLI sessions on other computers on the Agent page: for each host that is on, the island keeps an ssh connection open and reads its recent sessions every 3 seconds. Nothing is installed on the server. After Reinstall all at the bottom of Hooks and agents, remote Claude Code can be approved on the island; the windows of remote sessions cannot be brought up.",
+  remoteRequirements: "Key login only, with no password prompt: check that ssh logs in by itself in a terminal first.",
   remoteHostsSection: "Hosts",
   remoteHostsFooter: "The Hosts in ~/.ssh/config and the ones added here are listed above; at most 8 can be on.",
   remoteRefresh: "Refresh now",
@@ -1049,8 +1057,10 @@ export const en: SettingsAgentText = {
     testTitle: "Fuyu",
     testBody: "Bark push is set up",
     testSent: "Sent; check your phone.",
-    hint: "A push only says which session and what happened, never commands, replies or code. Bark's own server is run by Bark; host bark-server yourself if that matters to you.",
-    ccConnectHint: "A push says what the agent asks (its question, plan or reply, cut when long). Each computer's sessions are sent by that computer's bots; a project of the session's agent also gets the /cd and /switch commands that take it over on the phone. It goes through Telegram's, Discord's or Feishu's servers too.",
+    hint: "Bark's own server is run by Bark; host bark-server yourself if that matters to you.",
+    ccConnectHint: "A long question, plan or reply is cut. Each computer's sessions are sent by that computer's bots; a project of the session's agent also gets the /cd and /switch commands that take it over on the phone.",
+    note: "A push only says which session and what happened, never commands, replies or code.",
+    ccConnectNote: "A push says what the agent asks and goes through Telegram's, Discord's or Feishu's servers.",
   },
   approval: {
     title: "Approve on the island",
@@ -1104,7 +1114,8 @@ export const en: SettingsAgentText = {
   replyMarker: {
     title: "Reply status marker",
     toggle: "Have the agents mark what they wait for at the end of each reply (recommended)",
-    hint: "When on, the island appends a section to the end of each AI agent's global prompt file (CLAUDE.md for Claude Code, AGENTS.md for Codex, opencode and DeepSeek Harness, GEMINI.md for Antigravity, CODEBUDDY.md for WorkBuddy and CodeBuddy, AGENTS.md for Qoder, QWEN.md for Qwen Code, ~/.kimi-code/AGENTS.md for Kimi Code, ~/.copilot/copilot-instructions.md for GitHub Copilot CLI, ~/.factory/AGENTS.md for Droid, ~/.pi/agent/AGENTS.md for pi; only that section changes, the rest of the file stays as it is), asking the agent to end every reply with one symbol on its own line: ↩ your turn, ⋯ waiting on a background task it started, ✓ done. The island uses it to tell \"your turn\" from \"done\": on the Agent page, the session ring, and in alerts and sounds (your turn pops up as waiting for you, with the question sound; waiting on a background task neither pops up nor sounds). The line shows in the replies. When a file is a link, the section goes into the file it points to, and agents sharing one file get one section. Computers switched on under SSH remote get it too. It applies to sessions started from then on; switching off removes the section.",
+    hint: "When on, the island appends a section to the end of each AI agent's global prompt file (CLAUDE.md for Claude Code, AGENTS.md for Codex, opencode and DeepSeek Harness, GEMINI.md for Antigravity, CODEBUDDY.md for WorkBuddy and CodeBuddy, AGENTS.md for Qoder, QWEN.md for Qwen Code, ~/.kimi-code/AGENTS.md for Kimi Code, ~/.copilot/copilot-instructions.md for GitHub Copilot CLI, ~/.factory/AGENTS.md for Droid, ~/.pi/agent/AGENTS.md for pi; only that section changes, the rest of the file stays as it is), asking the agent to end every reply with one symbol on its own line: ↩ your turn, ⋯ waiting on a background task it started, ✓ done. The island uses it to tell \"your turn\" from \"done\": on the Agent page, the session ring, and in alerts and sounds (your turn pops up as waiting for you, with the question sound; waiting on a background task neither pops up nor sounds). The line shows in the replies. When a file is a link, the section goes into the file it points to, and agents sharing one file get one section. Computers switched on under SSH remote get it too. It applies to sessions started from then on.",
+    note: "Turning this on appends a section to each agent's global prompt file; turning it off removes it.",
     legendTurn: "Your turn",
     legendTurnHint: "Pop-up alert · question sound",
     legendBg: "Background task",
@@ -1142,7 +1153,8 @@ export const en: SettingsAgentText = {
   },
   editorExtension: {
     title: "Editor extension",
-    hint: "When a session runs in a terminal inside VS Code (or Cursor, Windsurf and the like), the island can only bring the editor window forward. With the island's extension installed, clicking the session also opens the terminal panel and switches to that session's terminal. The extension only handles links the island opens and sends nothing anywhere.",
+    hint: "When a session runs in a terminal inside VS Code (or Cursor, Windsurf and the like), the island can only bring the editor window forward. With the island's extension installed, clicking the session also opens the terminal panel and switches to that session's terminal.",
+    note: "The extension only handles links the island opens and sends nothing anywhere.",
     none: "No VS Code or editor built on it was found.",
     installed: "Installed",
     install: "Install",

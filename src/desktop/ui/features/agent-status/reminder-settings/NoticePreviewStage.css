@@ -196,7 +196,7 @@
   pointer-events: none;
 }
 
-.agent-reminder-stage__note {
+.agent-reminder-stage__caption {
   min-height: 18px;
   margin: 0;
   color: var(--color-text-subtle);
@@ -204,7 +204,7 @@
   line-height: 1.5;
 }
 
-.agent-reminder-stage__note--playing {
+.agent-reminder-stage__caption--playing {
   color: var(--color-text-muted);
 }
 

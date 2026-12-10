@@ -175,13 +175,13 @@
   cursor: default;
 }
 
-.agent-usage-fix__note {
+.agent-usage-fix__status {
   align-self: center;
   color: var(--text-3);
   font-size: 12px;
 }
 
-.agent-usage-fix__note--error {
+.agent-usage-fix__status--error {
   color: var(--error-text);
 }
 

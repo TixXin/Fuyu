@@ -1,7 +1,9 @@
+import { lazy } from "react";
 import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
-import { ShelfSettingsPage } from "../ShelfSettingsPage";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { OWNER } from "./owner.ts";
+
+const ShelfSettingsPage = lazy(() => import("../ShelfSettingsPage").then((m) => ({ default: m.ShelfSettingsPage })));
 
 type PageProps = {
   settings: IslandSettings;

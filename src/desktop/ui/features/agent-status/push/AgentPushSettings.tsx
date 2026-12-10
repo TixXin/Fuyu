@@ -79,7 +79,7 @@ export function AgentPushSettings({ onShowPage }: { onShowPage?: (page: "agentAl
   const channelOptions = AGENT_PUSH_CHANNELS.map((channel) => ({ value: channel, label: text.channels[channel] }));
 
   return (
-    <SettingsGroup title={text.title} footer={<SettingsFootnote text={bark ? text.hint : text.ccConnectHint} />}>
+    <SettingsGroup title={text.title} hint={bark ? text.hint : text.ccConnectHint} footer={<SettingsFootnote text={bark ? text.note : text.ccConnectNote} />}>
       <SettingsToggleRow title={text.enabled} hint={text.enabledHint} checked={settings.enabled} onChange={(enabled) => setSettings({ ...settings, enabled })} />
       {settings.enabled && (
         <>

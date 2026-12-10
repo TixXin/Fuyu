@@ -183,7 +183,7 @@
 .plugin-menu__item--danger .plugin-menu__icon { color: inherit; }
 .plugin-menu__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .plugin-menu__check { margin-left: auto; display: inline-grid; width: 16px; color: var(--color-accent); }
-.plugin-menu__hint { padding: 0 9px 6px 34px; color: var(--text-3); font-size: 11.5px; line-height: 1.4; white-space: normal; }
+.plugin-menu__effect { padding: 0 9px 6px 34px; color: var(--text-3); font-size: 11.5px; line-height: 1.4; white-space: normal; }
 .plugin-menu__sep { margin: 4px 2px; border: 0; border-top: 1px solid var(--color-white-a08); }
 
 .plugin-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; width: 100%; }

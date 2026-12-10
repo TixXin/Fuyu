@@ -2,8 +2,13 @@
   <div id="page">
     <section class="settings-group">
       <div class="settings-group__header">
-        <h2 class="settings-group__title">
+        <h2 class="settings-group__title settings-group__title--hinted">
           SSH 代理隧道
+          <span class="settings-info-hint">
+            <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+              <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+          </span>
         </h2>
         <span class="settings-switch">
           <input aria-label="SSH 代理隧道" checked="" id="_id1_" role="switch" type="checkbox">
@@ -81,17 +86,19 @@
       </div>
       <div class="settings-group__footer">
         <p class="settings-footnote">
-          把这台电脑的代理借给 SSH 服务器：为下面打开的每台主机常驻一条 ssh 反向隧道（服务器上的 127.0.0.1:端口 → 这里的本地代理），服务器上设好 http_proxy 就能经这里上网。
-          <button aria-expanded="false" class="settings-footnote__toggle" type="button">
-            了解更多
-          </button>
+          关掉这一节的开关或退出岛屿时，隧道一起结束。
         </p>
       </div>
     </section>
     <section class="settings-group">
       <div class="settings-group__header">
-        <h2 class="settings-group__title">
+        <h2 class="settings-group__title settings-group__title--hinted">
           隧道主机
+          <span class="settings-info-hint">
+            <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+              <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+          </span>
         </h2>
       </div>
       <div class="settings-group__card">
@@ -233,14 +240,6 @@
             </button>
           </div>
         </div>
-      </div>
-      <div class="settings-group__footer">
-        <p class="settings-footnote">
-          主机来自 ~/.ssh/config 和上面添加的主机。
-          <button aria-expanded="false" class="settings-footnote__toggle" type="button">
-            了解更多
-          </button>
-        </p>
       </div>
     </section>
   </div>

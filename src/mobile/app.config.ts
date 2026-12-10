@@ -23,7 +23,7 @@ const config: ExpoConfig = {
   android: {
     package: "com.tixxin.fuyu.mobile",
     adaptiveIcon: {
-      backgroundColor: "#E6F4FE",
+      backgroundColor: "#03101F",
       foregroundImage: "./assets/android-icon-foreground.png",
       backgroundImage: "./assets/android-icon-background.png",
       monochromeImage: "./assets/android-icon-monochrome.png",

@@ -61,6 +61,10 @@ export function summarizeMonitorRows(rows: readonly MonitorRow[]): MonitorSummar
   return { total: rows.length, running, plugins, builtins, issues, maxCpuMs, maxHeapBytes, totalErrors };
 }
 
+export function monitorRowId(row: Pick<MonitorRow, "id" | "builtin">): string {
+  return row.builtin && !row.id.startsWith("@") ? `@fuyu/${row.id}` : row.id;
+}
+
 export function filterMonitorRows(rows: readonly MonitorRow[], filter: MonitorFilter, query: string): MonitorRow[] {
   const needle = query.trim().toLowerCase();
   return rows.filter((row) => {
@@ -68,7 +72,7 @@ export function filterMonitorRows(rows: readonly MonitorRow[], filter: MonitorFi
     if (filter === "builtins" && !row.builtin) return false;
     if (filter === "issues" && !isIssueRow(row)) return false;
     if (!needle) return true;
-    return row.name.toLowerCase().includes(needle) || row.id.toLowerCase().includes(needle);
+    return row.name.toLowerCase().includes(needle) || monitorRowId(row).toLowerCase().includes(needle);
   });
 }
 

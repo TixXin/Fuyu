@@ -58,6 +58,7 @@ export function UsageSettingsGroup() {
       <SettingsGroup
         title={text.title}
         action={<SettingsSwitch id={switchId} ariaLabel={text.title} checked onChange={(on) => void switchBuiltinPlugin(OWNER, on).catch(() => undefined)} />}
+        hint={text.hint}
         footer={<SettingsFootnote text={text.footer} />}
       >
         {allOff ? (

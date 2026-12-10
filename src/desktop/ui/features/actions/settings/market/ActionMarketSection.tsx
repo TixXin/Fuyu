@@ -71,7 +71,7 @@ export function ActionMarketSection({ actions, query, sort, available, onOpen }:
   const shown = sortActions(filterActions(actions, query), sort, lang);
   return (
     <section className="market-section action-market" data-market-actions>
-      <div className="plugin-page__summary action-market__intro">
+      <div className="plugin-page__summary action-market__summary">
         <b>{text.count(actions.length)}</b>
         <SettingsInfoHint content={text.hint} />
       </div>

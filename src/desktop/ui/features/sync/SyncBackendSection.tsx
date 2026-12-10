@@ -47,6 +47,7 @@ export function SyncBackendSection({
   return (
     <SettingsGroup
       title={text.groupTitle}
+      hint={text.hint}
       footer={<SettingsFootnote text={text.footnote} />}
     >
       {SYNC_BACKENDS.length > 1 ? (

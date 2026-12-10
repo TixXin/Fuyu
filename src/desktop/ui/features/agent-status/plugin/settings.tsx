@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import { useTranslation } from "../../../i18n";
 import { settingsRunners } from "../../plugin-kernel/settingsSlots";
 import { useReportShortcutOwners } from "../../../lib/shortcut/useReportShortcutOwners";
@@ -9,15 +10,17 @@ import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
 import { FeaturePageLink } from "../../../components/settings/FeaturePageLink";
 import { ShortcutReferenceGroup } from "../../../components/settings/ShortcutReferenceGroup";
 import { shortcutReferences, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
-import { AgentAlertsSettingsPage, type AgentAlertsTab, type AlertsPageLink } from "../AgentAlertsSettingsPage";
-import { AgentConnectSettingsPage } from "../AgentConnectSettingsPage";
-import { AgentRemoteHostsSettings } from "../AgentRemoteHostsSettings";
-import { AgentSessionsSettingsPage } from "../AgentSessionsSettingsPage";
-import { AgentSettingsPage } from "../AgentSettingsPage";
-import { AgentApprovalSettings } from "../approvals/AgentApprovalSettings";
-import { SoundSettingsSection } from "../sounds/SoundSettingsSection";
+import type { AgentAlertsTab, AlertsPageLink } from "../AgentAlertsSettingsPage";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { OWNER } from "./owner.ts";
+
+const AgentAlertsSettingsPage = lazy(() => import("../AgentAlertsSettingsPage").then((m) => ({ default: m.AgentAlertsSettingsPage })));
+const AgentConnectSettingsPage = lazy(() => import("../AgentConnectSettingsPage").then((m) => ({ default: m.AgentConnectSettingsPage })));
+const AgentRemoteHostsSettings = lazy(() => import("../AgentRemoteHostsSettings").then((m) => ({ default: m.AgentRemoteHostsSettings })));
+const AgentSessionsSettingsPage = lazy(() => import("../AgentSessionsSettingsPage").then((m) => ({ default: m.AgentSessionsSettingsPage })));
+const AgentSettingsPage = lazy(() => import("../AgentSettingsPage").then((m) => ({ default: m.AgentSettingsPage })));
+const AgentApprovalSettings = lazy(() => import("../approvals/AgentApprovalSettings").then((m) => ({ default: m.AgentApprovalSettings })));
+const SoundSettingsSection = lazy(() => import("../sounds/SoundSettingsSection").then((m) => ({ default: m.SoundSettingsSection })));
 
 type PageProps = {
   settings: IslandSettings;

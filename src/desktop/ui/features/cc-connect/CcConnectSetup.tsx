@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { SettingsFolderRow } from "../../components/settings/SettingsFolderRow";
-import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsInput } from "../../components/settings/SettingsInput";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
@@ -96,9 +95,9 @@ export function CcConnectSetup({ cc }: { cc: ReturnType<typeof useCcConnect> }) 
   return (
     <SettingsGroup
       title={t.title}
+      hint={t.hint}
       footer={
         <>
-          <SettingsFootnote text={t.hint} />
           {added ? <p role="status">{t.added}</p> : null}
           {error ? <p className="plugin-card__error" role="alert">{error}</p> : null}
         </>

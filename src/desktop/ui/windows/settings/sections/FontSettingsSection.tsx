@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { FolderOpen, Upload } from "lucide-react";
 import { SettingsChoice } from "../../../components/settings/SettingsChoice";
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsInlineConfirm } from "../../../components/settings/SettingsInlineConfirm";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
@@ -132,14 +131,13 @@ export function FontSettingsSection({
 
   const footer = (
     <>
-      <SettingsFootnote text={customText.footer} />
       {status.kind === "done" && <p className="font-settings__status" role="status">{status.text}</p>}
       {status.kind === "error" && <p className="font-settings__error" role="alert">{status.text}</p>}
     </>
   );
 
   return (
-    <SettingsGroup title={text.fontGroupTitle} footer={footer}>
+    <SettingsGroup title={text.fontGroupTitle} hint={customText.footer} footer={footer}>
       <SettingsRow
         title={text.fontStyle}
         control={

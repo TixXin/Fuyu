@@ -35,6 +35,7 @@ export type VoiceInputText = {
     cancelDownload: string;
     deleteModel: string;
     privacy: string;
+    privacyHint: string;
     languages: string;
   };
 };
@@ -75,7 +76,8 @@ export const zhCN: VoiceInputText = {
     unpacking: "正在解压…",
     cancelDownload: "取消下载",
     deleteModel: "删除模型",
-    privacy: "语音只在这台电脑上识别：录音只留在内存里，识别完就丢掉，不会上传。唯一要联网的是你在这里点「下载」的时候：下载模型和识别组件 sherpa-onnx（GitHub，连不上时换国内镜像 ghfast.top、gh-proxy.com），下载后会校验文件。",
+    privacy: "语音只在这台电脑上识别，录音识别完就丢掉，不会上传。",
+    privacyHint: "录音只留在内存里。唯一要联网的是你在这里点「下载」的时候：下载模型和识别组件 sherpa-onnx（GitHub，连不上时换国内镜像 ghfast.top、gh-proxy.com），下载后会校验文件。",
     languages: "能听懂普通话、粤语、英语、日语和韩语，自动判断语言。",
   },
 };
@@ -116,7 +118,8 @@ export const en: VoiceInputText = {
     unpacking: "Unpacking…",
     cancelDownload: "Cancel download",
     deleteModel: "Delete model",
-    privacy: "Speech is recognized on this computer only: the audio stays in memory, is dropped after recognition and is never uploaded. The only time it goes online is when you press Download here, to fetch the model and the sherpa-onnx recognizer (from GitHub, or the ghfast.top and gh-proxy.com mirrors when GitHub is unreachable), and the files are verified.",
+    privacy: "Speech is recognized on this computer only; the audio is dropped after, never uploaded.",
+    privacyHint: "The audio stays in memory. The only time it goes online is when you press Download here, to fetch the model and the sherpa-onnx recognizer (from GitHub, or the ghfast.top and gh-proxy.com mirrors when GitHub is unreachable), and the files are verified.",
     languages: "Understands Mandarin, Cantonese, English, Japanese and Korean, and picks the language by itself.",
   },
 };

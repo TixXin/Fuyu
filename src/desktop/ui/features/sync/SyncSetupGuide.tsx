@@ -69,7 +69,7 @@ export function SyncSetupGuide({
   const switchId = useId();
 
   return (
-    <SettingsGroup title={text.groupTitle} footer={<SettingsFootnote text={backend.footnote} />}>
+    <SettingsGroup title={text.groupTitle} hint={backend.hint} footer={<SettingsFootnote text={backend.footnote} />}>
       <div className="sync-guide">
         <ol className="sync-guide__steps">
           <SyncGuideStep

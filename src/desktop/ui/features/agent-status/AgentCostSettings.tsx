@@ -44,7 +44,7 @@ export function AgentCostSettings({ settings, onSettingsChange }: Props) {
 
   return (
     <>
-      <SettingsGroup title={text.title} footer={<SettingsFootnote text={`${text.hint} ${prices}`} />}>
+      <SettingsGroup title={text.title} hint={text.hint} footer={<SettingsFootnote text={prices} />}>
         <SettingsRow title={text.spentTitle} description={unpriced.length > 0 ? text.unpriced(unpriced.join(", ")) : undefined} control={<span className="agent-cost__spent" role="status">{spent}</span>} />
         {cost ? <AgentCostBreakdown cost={cost} /> : null}
         <SettingsNumberRow title={text.daily} hint={text.dailyHint} value={settings.agentCostBudgetDaily} min={0} max={AGENT_COST_BUDGET_MAX} unit={text.unit} onChange={(agentCostBudgetDaily) => update({ agentCostBudgetDaily })} />

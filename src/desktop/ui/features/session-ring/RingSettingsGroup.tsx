@@ -1,6 +1,5 @@
 import { useId } from "react";
 import { SettingsChoiceCards } from "../../components/settings/SettingsChoiceCards";
-import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsSwitch } from "../../components/settings/SettingsSwitch";
@@ -85,7 +84,7 @@ export function RingSettingsGroup() {
     <SettingsGroup
       title={text.title}
       action={<SettingsSwitch id={switchId} ariaLabel={text.title} checked onChange={(on) => void switchBuiltinPlugin(OWNER, on).catch(() => undefined)} />}
-      footer={<SettingsFootnote text={text.footer} />}
+      hint={text.footer}
     >
       <IslandPlacementRow item="session-count" />
     </SettingsGroup>

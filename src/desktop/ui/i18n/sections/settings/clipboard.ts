@@ -91,6 +91,7 @@ export type SettingsClipboardText = {
     hintTitle: string;
     hintTitleMac: string;
     hint: string;
+    note: string;
     empty: string;
     add: string;
     adding: string;
@@ -211,7 +212,8 @@ export const zhCN: SettingsClipboardText = {
     title: "AI 提示词",
     hintTitle: "剪贴板窗口里 Ctrl+I 的改写",
     hintTitleMac: "剪贴板窗口里 ⌘I 的改写",
-    hint: "除了总结、润色、改错字、中英互译，再加自己的，比如「改成正式的邮件语气」「提取里面的待办」。用「AI 服务」里选的服务、Key 和模型：选中的那一条文字会发给这个服务，选本机模型（Ollama、LM Studio）就不出这台电脑；打码的条目不能用 AI。",
+    hint: "除了总结、润色、改错字、中英互译，再加自己的，比如「改成正式的邮件语气」「提取里面的待办」。用「AI 服务」里选的服务、Key 和模型；本机模型指 Ollama、LM Studio；打码的条目不能用 AI。",
+    note: "选中的那条文字会发给「AI 服务」里选的服务；选本机模型就不出这台电脑。",
     empty: "还没有自定义提示词。",
     add: "添加提示词",
     adding: "新提示词",
@@ -332,7 +334,8 @@ export const en: SettingsClipboardText = {
     title: "AI prompts",
     hintTitle: "Ctrl+I rewrites in the clipboard window",
     hintTitleMac: "⌘I rewrites in the clipboard window",
-    hint: "Besides summarize, polish, fix grammar and translate, add your own, such as \"make it a formal email\" or \"list the to-dos in it\". Uses the quick translation's service, key and model: the selected entry's text is sent to that service, and stays on this computer with a local model (Ollama, LM Studio); masked entries can't use AI.",
+    hint: "Besides summarize, polish, fix grammar and translate, add your own, such as \"make it a formal email\" or \"list the to-dos in it\". Uses the quick translation's service, key and model; local models are Ollama and LM Studio; masked entries can't use AI.",
+    note: "The entry's text goes to the chosen AI service; a local model keeps it on this computer.",
     empty: "No custom prompts yet.",
     add: "Add a prompt",
     adding: "New prompt",

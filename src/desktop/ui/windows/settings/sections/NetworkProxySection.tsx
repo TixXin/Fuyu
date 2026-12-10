@@ -2,7 +2,6 @@ import { useEffect, useId, useState } from "react";
 import { CircleCheck, Eye, EyeOff } from "lucide-react";
 import { SettingsAdvanced } from "../../../components/settings/SettingsAdvanced";
 import { SettingsChoice } from "../../../components/settings/SettingsChoice";
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsInput } from "../../../components/settings/SettingsInput";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
@@ -229,7 +228,7 @@ export function NetworkProxySection() {
           </SettingsLinkButton>
         ) : undefined
       }
-      footer={<SettingsFootnote text={text.footnote} />}
+      hint={text.footnote}
     >
       <SettingsRow
         title={text.modeLabel}

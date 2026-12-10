@@ -95,6 +95,7 @@ try {
   click(tabs()[0]);
   await finishAll();
 
+  await waitFor(() => document.querySelector(".editor-panel .settings-choice__option"), "行为页内容加载完", 8000);
   const jump = [...document.querySelectorAll<HTMLButtonElement>(".editor-panel .settings-choice__option")].find((button) => button.textContent === "直接跳");
   check(jump, "展开页里有「标签和侧栏的高亮」");
   click(jump!);

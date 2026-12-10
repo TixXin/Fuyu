@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronRight, Layers, Search, X } from "lucide-react";
-import type { MarketDownloadSource } from "@fuyu/plugin-services";
+import type { MarketCatalogSnapshot, MarketDownloadSource } from "@fuyu/plugin-services";
 import { useLocale, useTranslation } from "../../i18n";
 import { SettingsInfoHint } from "../../components/settings/SettingsInfoHint";
 import type { BuiltinPluginName } from "../../i18n/sections/settings/pluginHost";
@@ -13,7 +13,7 @@ import { PluginProcessCard } from "./PluginProcessCard";
 import { BUILTIN_PAGES, megabytes, milliseconds } from "./pluginDisplay";
 import { installedEntries } from "./pluginEntries";
 import { formatMarketTime } from "./pluginMarketModel";
-import { cpuShare, filterMonitorRows, formatHeapLabel, heapShare, resourceCount, significantHeapGrowth, sortMonitorRows, summarizeMonitorRows, type MonitorFilter, type MonitorRow, type MonitorSortKey, type SortDirection } from "./pluginMonitorModel";
+import { cpuShare, filterMonitorRows, monitorRowId, formatHeapLabel, heapShare, resourceCount, significantHeapGrowth, sortMonitorRows, summarizeMonitorRows, type MonitorFilter, type MonitorRow, type MonitorSortKey, type SortDirection } from "./pluginMonitorModel";
 import { RuntimeBanner, SafeBanner } from "./PluginPageBanners";
 import { requestPluginDetail } from "./pluginPageHandoff";
 import { stateOf } from "./pluginServiceStatus";
@@ -51,11 +51,12 @@ function SortHeader({ label, sortKey, activeKey, direction, align = "left", titl
   );
 }
 
-export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(), builtins: givenBuiltins, marketSource = null, onOpenPage }: {
+export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(), builtins: givenBuiltins, catalog = null, marketSource = null, onOpenPage }: {
   view: PluginHostView;
   hostOff?: boolean;
   now?: number;
   builtins?: readonly BuiltinPlugin[] | null;
+  catalog?: MarketCatalogSnapshot | null;
   marketSource?: MarketDownloadSource | null;
   onOpenPage?: (page: SettingsCategory) => void;
 }) {
@@ -72,7 +73,7 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
   const { node, retry, markChecking } = usePluginHostNode(!hostOff && view.connection !== "open");
   const live = view.connection === "open";
   const builtinIds = useMemo(() => new Set(builtins?.map((item) => item.id) ?? []), [builtins]);
-  const entries = useMemo(() => installedEntries(view.plugins, builtinIds, null, { live, runtime: "ready", builtins }, locale), [view.plugins, builtinIds, live, builtins, locale]);
+  const entries = useMemo(() => installedEntries(view.plugins, builtinIds, catalog, { live, runtime: "ready", builtins }, locale), [view.plugins, builtinIds, catalog, live, builtins, locale]);
   const hostById = useMemo(() => new Map((view.plugins ?? []).map((plugin) => [plugin.id, plugin])), [view.plugins]);
 
   const rows: MonitorRow[] = useMemo(() => [
@@ -233,7 +234,8 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
                       <td>
                         <span className="plugin-diag__name">
                           <span className={`plugin-diag__dot plugin-icon__dot--${row.dot}`} aria-hidden="true" />
-                          <span className="plugin-diag__name-text">{row.name}</span>
+                          <span className="plugin-diag__id">{monitorRowId(row)}</span>
+                          {row.name !== row.id ? <span className="plugin-diag__name-text">{row.name}</span> : null}
                           <span className={`plugin-diag__kind${row.builtin ? "" : " plugin-diag__kind--plugin"}`}>
                             {row.builtin ? text.kindBuiltin : text.kindPlugin}
                           </span>
@@ -299,7 +301,7 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
 function ConnectedDiagnostics({ connect, onOpenPage }: { connect?: PluginHostConnector; onOpenPage?: (page: SettingsCategory) => void }) {
   const view = usePluginHostStatus(connect);
   const catalog = usePluginMarketCatalog(view.connection === "open");
-  return <PluginDiagnosticsView view={view} marketSource={catalog.snapshot?.lastSource} onOpenPage={onOpenPage} />;
+  return <PluginDiagnosticsView view={view} catalog={catalog.snapshot} marketSource={catalog.snapshot?.lastSource} onOpenPage={onOpenPage} />;
 }
 
 const OFF_VIEW: PluginHostView = { connection: "closed", plugins: [], host: null, memory: null, safeMode: null };

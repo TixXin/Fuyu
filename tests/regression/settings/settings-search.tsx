@@ -48,6 +48,7 @@ const check = (condition: unknown, message: string) => {
 };
 const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 const text = (element: Element | null | undefined) => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
+const LONG_FOOTNOTE = 100;
 const categories = () => [...document.querySelectorAll<HTMLElement>(".settings-sidebar__item[data-category]")].map((item) => item.dataset.category!);
 const openPage = async (category: string) => {
   const page = category as SettingsCategory;
@@ -124,14 +125,21 @@ try {
     check(entries.length > 50, "The index lists the settings of every page (run pnpm settings:index if it is empty)");
     const missing: string[] = [];
     const rowsByPage = new Map<string, ReturnType<typeof rowsOnPage>>();
+    const flatHints: string[] = [];
     for (const category of await allPages()) {
       await openPage(category);
       const rows = rowsOnPage();
       rowsByPage.set(category, rows);
       const known = new Set(entries.filter((entry) => entry.page === category).map((entry) => entry["zh-CN"].title));
       for (const row of rows) if (!known.has(row.title)) missing.push(`${category} › ${row.title}`);
+      for (const element of document.querySelectorAll<HTMLElement>(".editor-panel [class*='__hint'], .editor-panel [class*='__intro'], .editor-panel .settings-footnote")) {
+        const value = text(element);
+        const loose = element.matches(".settings-footnote") ? value.length > LONG_FOOTNOTE : [...element.classList].some((name) => /__(hint|intro)$/.test(name)) && value.length > 0;
+        if (loose && element.checkVisibility()) flatHints.push(`${category} › ${value.slice(0, 24)}`);
+      }
     }
     check(missing.length === 0, `Every row the pages show is in searchIndex.json${missing.length ? ` (missing: ${missing.join("; ")}; run pnpm settings:index)` : ""}`);
+    check(flatHints.length === 0, `Static explanations sit behind an info icon, not as visible hint/intro text or a footnote over ${LONG_FOOTNOTE} characters (docs/design/settings-row-hints.md)${flatHints.length ? `: ${flatHints.join("; ")}` : ""}`);
 
     const whatsNewEntries = whatsNewIndex.entries as { page: string; since: string; "zh-CN": { title: string } }[];
     const expectedWhatsNew = entries.filter((entry) => entry.since).map((entry) => `${entry.page}:${entry.since}:${entry["zh-CN"].title}`);

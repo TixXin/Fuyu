@@ -17,7 +17,7 @@ const NOW = HOST.startedAt + 65_000;
 const bisectCalls: string[] = [];
 const bisect = (off: readonly string[]) => (bisectCalls.push(off.join(",")), Promise.resolve({ off: [...off], unknown: [] }));
 const plugins = [
-  ...NORMAL.map((plugin) => (plugin.id === PLUGIN.weather.id && plugin.usage ? { ...plugin, usage: { ...plugin.usage, heapBytes: 5.5 * MB, heapDeltaBytes: 1.8 * MB } } : plugin.usage ? { ...plugin, usage: { ...plugin.usage, heapBytes: 32 * 1024 } } : plugin)),
+  ...NORMAL.map((plugin) => (plugin.id === PLUGIN.weather.id && plugin.usage ? { ...plugin, displayName: { "zh-CN": "天气", en: "Weather" }, usage: { ...plugin.usage, heapBytes: 5.5 * MB, heapDeltaBytes: 1.8 * MB } } : plugin.usage ? { ...plugin, usage: { ...plugin.usage, heapBytes: 32 * 1024 } } : plugin)),
   { ...PLUGIN.feeds, usage: { ...PLUGIN.feeds.usage!, heapBytes: 2.1 * MB } },
   { ...PLUGIN.flaky, usage: { ...PLUGIN.flaky.usage!, heapBytes: 1.2 * MB } },
   { id: "agents", name: "agents", state: "running", kind: "builtin" as const, usage: { cpuMs: 900, calls: 300, applyMs: 1.2, timers: 2, listeners: 4, services: 1, clients: 0, errors: 0, heapBytes: 8.4 * MB } },
@@ -73,7 +73,7 @@ try {
   await act(async () => referenceTrigger?.click());
   const referenceText = document.querySelector("[data-usage-reference]")?.textContent ?? "";
   await act(async () => referenceTrigger?.click());
-  check(!usage?.querySelector(".plugin-diag__intro") && referenceText.includes("430 MB") && [t.page.diagnostics.self.memoryTitle, t.page.diagnostics.self.memoryTitleMac].includes(usage?.querySelector("[data-usage='memory']")?.closest(".plugin-metric")?.getAttribute("title") ?? ""), "It names the measure and gives the idle numbers to compare with");
+  check(!usage?.querySelector(".plugin-diag__status") && referenceText.includes("430 MB") && [t.page.diagnostics.self.memoryTitle, t.page.diagnostics.self.memoryTitleMac].includes(usage?.querySelector("[data-usage='memory']")?.closest(".plugin-metric")?.getAttribute("title") ?? ""), "It names the measure and gives the idle numbers to compare with");
   const allCpuReady = () => {
     const meters = [...gallery.querySelectorAll<HTMLElement>("[data-app-usage] [data-usage='cpu']")];
     return meters.length === STAGES.length && meters.every((meter) => meter.textContent === "0.0%");
@@ -88,7 +88,8 @@ try {
   await click(safe.querySelector("[data-action='diag-show-all']"));
   const ids = rows().map((row) => row.dataset.diagRow!);
   check(ipc.builtins.every((builtin) => ids.includes(builtin.id)) && ids.includes("@fuyu/weather") && !ids.includes("counter"), "Show all lists every built-in module next to installed plugins");
-  check(safe.querySelector("[data-diag-row='agents']")?.textContent!.includes(t.builtinNames.agents), "Built-in modules carry their names");
+  const nameParts = (id: string) => [...(safe.querySelector(`[data-diag-row='${id}'] .plugin-diag__name`)?.querySelectorAll(".plugin-diag__id, .plugin-diag__name-text") ?? [])].map((part) => part.textContent).join("|");
+  check(nameParts("agents") === `@fuyu/agents|${t.builtinNames.agents}` && nameParts(PLUGIN.weather.id) === `${PLUGIN.weather.id}|${locale === "en" ? "Weather" : "天气"}` && nameParts(PLUGIN.feeds.id) === `${PLUGIN.feeds.id}|${PLUGIN.feeds.name}`, "Every row shows its id, then its display name when it has one");
   await click(safe.querySelector("[data-diag-row='agents']"));
   check(opened.includes("safe:agents"), "Clicking a built-in module opens its own settings page");
   await click(safe.querySelector(`[data-diag-row='${PLUGIN.feeds.id}']`));

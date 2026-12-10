@@ -51,7 +51,8 @@ export function SshTunnelSettings() {
       <SettingsGroup
         title={t.group}
         action={<SettingsSwitch id={switchId} ariaLabel={t.group} checked onChange={(on) => void switchBuiltinPlugin(OWNER, on).catch((reason: unknown) => flashFailure(errorText(reason)))} />}
-        footer={failure ? <span className="ssh-tunnel__error">{failure}</span> : <SettingsFootnote text={t.groupHint} />}
+        hint={t.groupHint}
+        footer={failure ? <span className="ssh-tunnel__error">{failure}</span> : <SettingsFootnote text={t.groupOffNote} />}
       >
         <SettingsRow
           title={t.localProxy}

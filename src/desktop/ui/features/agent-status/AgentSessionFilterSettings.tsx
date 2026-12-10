@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Folder, MessageSquareText, X } from "lucide-react";
-import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsInput } from "../../components/settings/SettingsInput";
 import { SettingsRow } from "../../components/settings/SettingsRow";
@@ -24,7 +23,7 @@ export function AgentSessionFilterSettings() {
   };
 
   return (
-    <SettingsGroup title={text.title} footer={<SettingsFootnote text={text.hint} />}>
+    <SettingsGroup title={text.title} hint={text.hint}>
       {filters.map((filter, index) => {
         const Icon = filter.kind === "folder" ? Folder : MessageSquareText;
         return (

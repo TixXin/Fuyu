@@ -11,9 +11,9 @@ import { planIncrementalSteps, suggestBisect } from "./verifyScope.mjs";
 export const STEPS = ["verify", "regression", "exe", "ci"];
 const REGRESSION_JOBS_LOCAL = Math.min(6, Math.max(3, Math.floor(os.availableParallelism() / 3)));
 const REGRESSION_JOBS_REMOTE = 6;
-const commandsFor = (regressionJobs) => ({
+export const commandsFor = (regressionJobs) => ({
   verify: ["pnpm", "verify"],
-  regression: ["pnpm", "test:regression", "--jobs", String(regressionJobs)],
+  regression: ["pnpm", "test:regression", "--jobs", String(regressionJobs), "--fresh-deps"],
   exe: ["pnpm", "build:exe"],
 });
 const DOCS_ONLY = /(^docs\/|\.md$)/;
@@ -50,9 +50,11 @@ export function verifyRequest(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--only") {
-      const named = (args[++i] ?? "").split(",").filter(Boolean);
+      const parts = (arg) => (arg ?? "").split(",").filter(Boolean);
+      const named = parts(args[++i]);
+      while (parts(args[i + 1]).length && parts(args[i + 1]).every((step) => STEPS.includes(step))) named.push(...parts(args[++i]));
       const unknown = named.find((step) => !STEPS.includes(step));
-      if (!named.length || unknown) return { error: `--only 后面写 ${STEPS.join("、")} 里的几项，用逗号隔开。` };
+      if (!named.length || unknown) return { error: `--only 后面写 ${STEPS.join("、")} 里的几项，用逗号或空格隔开，例如 --only verify,ci 或 --only verify ci。` };
       steps.push(...named);
     } else if (arg === "--pages") {
       while (args[i + 1] && !args[i + 1].startsWith("--")) pages.push(args[++i]);

@@ -66,6 +66,7 @@ export type SyncText = {
       activeBadge: string;
     };
     lan: SyncLanText;
+    hint: string;
     footnote: string;
   };
   encryption: SyncEncryptionText;
@@ -226,7 +227,8 @@ export const zhCN: SyncText = {
       activeBadge: "正在使用",
     },
     lan: lanZhCN,
-    footnote: "请专门新建一个子目录用于同步，不要把浮屿的数据文件夹（~/.fuyu）直接放进网盘：每台设备只写自己的文件，首次并入前会自动在本地留一份备份。",
+    hint: "每台设备只写自己的文件，首次并入前会自动在本地留一份备份。",
+    footnote: "请新建专用子目录来同步，别把数据文件夹 ~/.fuyu 直接放进网盘。",
   },
   encryption: encryptionZhCN,
   guide: {
@@ -475,7 +477,8 @@ export const en: SyncText = {
       activeBadge: "Active",
     },
     lan: lanEn,
-    footnote: "Use a dedicated subfolder for sync rather than placing Fuyu's data folder (~/.fuyu) inside a cloud drive. Each device writes only its own files, and a local backup is created automatically before the first merge.",
+    hint: "Each device writes only its own files, and a local backup is created automatically before the first merge.",
+    footnote: "Sync into a dedicated subfolder; never put the data folder ~/.fuyu itself in a cloud drive.",
   },
   encryption: encryptionEn,
   guide: {

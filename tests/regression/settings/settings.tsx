@@ -95,6 +95,7 @@ const settingRow = (title: string) => [...document.querySelectorAll<HTMLElement>
 const openPage = async (category: SettingsCategory) => {
   await click(`.settings-sidebar__item[data-category='${sidebarItemOf(category)}']`);
   if (entryOf(category)) await click(`.settings-tabs__tab[data-tab='${category}']`);
+  await until(() => document.querySelector(".editor-panel")?.querySelector(".settings-group, .settings-section, .plugin-page"), 8000);
 };
 const categories = () => [...document.querySelectorAll<HTMLElement>(".settings-sidebar__item[data-category]")].map(item => item.dataset.category!);
 

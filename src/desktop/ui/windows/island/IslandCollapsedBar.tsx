@@ -24,7 +24,6 @@ import { useCenterClearance } from "./useCenterClearance";
 import { COEXIST_MIN_BAR_WIDTH, resolveCenterUnits } from "./collapsedCenter";
 import { AlertPopup, NotchAlertLeading, NotchAlertTrailing, useActiveAlert } from "./NotchAlert";
 import { IslandSummary } from "./IslandSummary";
-import { DevWatermark } from "../../components/DevWatermark";
 import "./IslandCollapsedBar.css";
 
 type IslandCollapsedBarProps = {
@@ -317,7 +316,6 @@ export function IslandCollapsedBar({
         }
       }}
     >
-      <DevWatermark place="collapsed" />
       {notch ? (
         <>
           <div className="island__notch-row" data-wing-align={wings === "idle" || wings === "dropped" ? notchWingAlign : undefined}>

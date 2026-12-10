@@ -33,6 +33,23 @@
                 </button>
                 <ul class="settings-sidebar__children">
                   <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="general" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-sliders-horizontal" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        通用
+                      </span>
+                    </button>
+                    <ul class="settings-sidebar__hits">
+                      <li>
+                        <button class="settings-sidebar__hit" data-page="generalData" title="通用 › 数据与备份 › 数据 › 导出设置" type="button">
+                          <span>
+                            导出设置
+                          </span>
+                        </button>
+                      </li>
+                    </ul>
+                  </li>
+                  <li>
                     <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="appearance" type="button">
                       <svg aria-hidden="true" class="lucide lucide-layout-template" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
                       <span>
@@ -219,7 +236,7 @@
                           <span class="settings-cards__label">
                             分层聚焦
                           </span>
-                          <span class="settings-cards__hint">
+                          <span class="settings-cards__caption">
                             活跃轻卡 + 已完成静默单行
                           </span>
                         </span>
@@ -253,7 +270,7 @@
                           <span class="settings-cards__label">
                             双栏工作台
                           </span>
-                          <span class="settings-cards__hint">
+                          <span class="settings-cards__caption">
                             左栏极简索引，右栏实时详情
                           </span>
                         </span>
@@ -283,7 +300,7 @@
                           <span class="settings-cards__label">
                             双列卡片
                           </span>
-                          <span class="settings-cards__hint">
+                          <span class="settings-cards__caption">
                             紧急项置顶，双列同屏看全
                           </span>
                         </span>
@@ -310,7 +327,7 @@
                           <span class="settings-cards__label">
                             项目指挥台
                           </span>
-                          <span class="settings-cards__hint">
+                          <span class="settings-cards__caption">
                             按项目收纳，去掉重复前缀
                           </span>
                         </span>
@@ -339,7 +356,7 @@
                           <span class="settings-cards__label">
                             极简清单
                           </span>
-                          <span class="settings-cards__hint">
+                          <span class="settings-cards__caption">
                             去边框胶囊，纯排版键盘流
                           </span>
                         </span>
@@ -1223,8 +1240,13 @@
             </section>
             <section class="settings-group">
               <div class="settings-group__header">
-                <h2 class="settings-group__title">
+                <h2 class="settings-group__title settings-group__title--hinted">
                   隐藏会话
+                  <span class="settings-info-hint">
+                    <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                  </span>
                 </h2>
               </div>
               <div class="settings-group__card">
@@ -1254,19 +1276,16 @@
                   </form>
                 </div>
               </div>
-              <div class="settings-group__footer">
-                <p class="settings-footnote">
-                  符合任一条的会话在岛上完全不出现：Agent 页、会话数、收起条标题、提醒和音效都不算它。
-                  <button aria-expanded="false" class="settings-footnote__toggle" type="button">
-                    了解更多
-                  </button>
-                </p>
-              </div>
             </section>
             <section class="settings-group">
               <div class="settings-group__header">
-                <h2 class="settings-group__title">
+                <h2 class="settings-group__title settings-group__title--hinted">
                   静默启动
+                  <span class="settings-info-hint">
+                    <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                  </span>
                 </h2>
                 <div aria-label="写法" class="settings-choice" role="group">
                   <button aria-pressed="false" class="settings-choice__option" type="button">
@@ -1298,14 +1317,6 @@
                     $env:FUYU_AGENT_STATUS = "off" agy -p "…"
                   </pre>
                 </div>
-              </div>
-              <div class="settings-group__footer">
-                <p class="settings-footnote">
-                  给脚本和插件在后台起的一次性代理（例如 agy -p、claude -p、codex exec）用：启动时带上环境变量 FUYU_AGENT_STATUS=off，浮屿的钩子见到它就直接退出，这个会话不提醒、不响、不点亮状态灯。
-                  <button aria-expanded="false" class="settings-footnote__toggle" type="button">
-                    了解更多
-                  </button>
-                </p>
               </div>
             </section>
           </div>

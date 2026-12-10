@@ -46,6 +46,33 @@ test("a page or test is picked when a file it imports, directly or not, changed"
   assert.ok(closure(path.join(root, "src", "App.tsx"), root).has("src/lib/x.ts"));
 });
 
+test("a test is picked through a workspace package name and through a folder path it reads", (t) => {
+  const root = fixture({
+    "packages/demo/package.json": JSON.stringify({ name: "@x/demo", exports: { ".": { types: "./src/index.d.mts", default: "./src/index.mjs" }, "./names": "./src/names.mjs" } }),
+    "packages/demo/src/index.mjs": 'export * from "./schema.mjs";',
+    "packages/demo/src/schema.mjs": "export const schema = {};",
+    "packages/demo/src/names.mjs": "export const names = [];",
+    "packages/demo/test/schema.test.mjs": 'import { schema } from "@x/demo";',
+    "packages/demo/test/names.test.mjs": 'import { names } from "@x/demo/names";',
+    "tests/scripts/workflows.test.mjs": 'const dir = path.join(ROOT, ".github/workflows");',
+    ".github/workflows/ci.yml": "on: push",
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const unitTests = ["packages/demo/test/schema.test.mjs", "packages/demo/test/names.test.mjs", "tests/scripts/workflows.test.mjs"].map((file) => path.join(root, file));
+  const tests = (changed) => select({ changed, pages: [], unitTests, root }).tests;
+  assert.deepEqual(tests(["packages/demo/src/schema.mjs"]), ["packages/demo/test/schema.test.mjs"]);
+  assert.deepEqual(tests(["packages/demo/src/names.mjs"]), ["packages/demo/test/names.test.mjs"]);
+  assert.deepEqual(tests([".github/workflows/ci.yml"]), ["tests/scripts/workflows.test.mjs"]);
+  assert.deepEqual(tests([".github/workflows/nested/x.yml", ".github/dependabot.yml"]), []);
+});
+
+test("in this repo, workflow and plugin manifest changes pick the tests that read them", () => {
+  const unitTests = ["tests/scripts/build/windows-release-smoke.test.mjs", "tests/scripts/mq/ci-timeouts.test.mjs", "packages/plugin-manifest/test/manifest.test.mjs"].map((file) => path.join(REPO, file));
+  const tests = (changed) => select({ changed, pages: [], unitTests, root: REPO }).tests;
+  assert.deepEqual(tests([".github/workflows/ci.yml"]), ["tests/scripts/build/windows-release-smoke.test.mjs", "tests/scripts/mq/ci-timeouts.test.mjs"]);
+  assert.deepEqual(tests(["packages/plugin-manifest/src/schema.mjs"]), ["packages/plugin-manifest/test/manifest.test.mjs"]);
+});
+
 test("builtins-off runs only the part of the switched-off feature whose files changed, and every part for shared code", (t) => {
   const root = fixture({
     "tests/regression/plugin/builtins-off.html": '<script type="module" src="/tests/regression/plugin/builtins-off.tsx"></script>',

@@ -66,7 +66,8 @@
     "mq:pending": "node scripts/mq/mq.mjs pending",
     "mq:verify": "node scripts/mq/mq.mjs verify",
     "mq:commit-part": "node scripts/mq/mq.mjs commit-part",
-    "mq:postmerge-check": "node scripts/mq/mq.mjs postmerge-check"
+    "mq:postmerge-check": "node scripts/mq/mq.mjs postmerge-check",
+    "mq:autoland": "node scripts/mq/mq.mjs autoland"
   },
   "dependencies": {
     "@fuyu/plugin-base": "workspace:*",

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { SettingsChoice } from "../../../components/settings/SettingsChoice";
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
@@ -140,7 +139,7 @@ export function GithubMirrorsSection() {
           </SettingsLinkButton>
         ) : undefined
       }
-      footer={<SettingsFootnote text={text.footnote} />}
+      hint={text.footnote}
     >
       <SettingsToggleRow
         title={text.enabledLabel}

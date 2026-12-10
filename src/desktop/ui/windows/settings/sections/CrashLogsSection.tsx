@@ -51,9 +51,10 @@ export function CrashLogsSection() {
   const copyLabel = copyState === "copied" ? text.copied : copyState === "failed" ? text.copyFailed : text.copySummary;
 
   return (
-    <SettingsGroup footer={<SettingsFootnote text={isMacOS ? text.hintMac : text.hint} />}>
+    <SettingsGroup footer={<SettingsFootnote text={text.privacy} />}>
       <SettingsRow
         title={text.title}
+        hint={text.hint}
         description={<span data-search="off">{target.fileName ? text.latest(target.fileName) : text.none}</span>}
         control={
           <div className="crash-logs-actions">

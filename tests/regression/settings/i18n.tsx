@@ -176,6 +176,7 @@ else if (translation) {
     await preloadI18n("zh-CN", "settings");
     await act(async () => { toggleExtraUi({ settings: true }); });
     await click(".island__open-button");
+    await waitForSelector(LANGUAGE_TRIGGER);
     check(document.querySelector(LANGUAGE_TRIGGER)?.getAttribute("aria-label") === "界面语言", "Chinese language control is reachable");
     const dataKeys = ["fuyu-todos", "fuyu-daily-note", "fuyu-archives", "fuyu-settings", "fuyu-setting-presets"];
     const dataBefore = dataKeys.map(key => localStorage.getItem(key));
@@ -185,6 +186,7 @@ else if (translation) {
     check(document.querySelector(".settings-sidebar")?.textContent?.includes("Appearance"), "Settings categories are translated");
     await click(".settings-sidebar__item[data-category='appearance']");
     await click(".settings-tabs__tab[data-tab='appearance']");
+    await waitFor(() => document.querySelector(".editor-panel")?.textContent?.includes("Collapsed island scale"), "appearance page content", 8000).catch(() => {});
     check(document.querySelector(".editor-panel")?.textContent?.includes("Collapsed island scale"), "Current scale and font settings are translated");
     await click(".settings-sidebar__item[data-category='general']");
     check(dataKeys.every((key, index) => localStorage.getItem(key) === dataBefore[index]), "Switching keeps tasks, notes, settings, and custom presets unchanged");

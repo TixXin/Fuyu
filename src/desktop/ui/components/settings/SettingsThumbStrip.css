@@ -73,7 +73,7 @@
   text-overflow: ellipsis;
 }
 
-.settings-thumbs__hint {
+.settings-thumbs__current {
   margin: 0;
   color: var(--color-text-muted);
   font-size: 12px;

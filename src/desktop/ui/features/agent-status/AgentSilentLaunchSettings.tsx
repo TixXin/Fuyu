@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { SettingsChoice } from "../../components/settings/SettingsChoice";
 import { SettingsCodeBlock } from "../../components/settings/SettingsCodeBlock";
-import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { useFlash } from "../../components/settings/useFlash";
@@ -34,7 +33,7 @@ export function AgentSilentLaunchSettings() {
           onChange={setShell}
         />
       }
-      footer={<SettingsFootnote text={text.hint} />}
+      hint={text.hint}
     >
       <SettingsCodeBlock
         label={text.shells[shell]}

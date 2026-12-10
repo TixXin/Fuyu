@@ -32,7 +32,7 @@ function RemoteHostsSection() {
   return (
     <>
       <SettingsGroup>
-        <div className="agent-remote__intro">
+        <div className="agent-remote__banner">
           <span className="agent-remote__icon" aria-hidden="true">
             <Server size={18} strokeWidth={2} />
           </span>

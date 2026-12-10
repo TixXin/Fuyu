@@ -45,7 +45,7 @@ export function LocalApiPluginTools({ disabled = false }: { disabled?: boolean }
   };
 
   return (
-    <SettingsGroup title={t.pluginToolsTitle} footer={<SettingsFootnote text={failure ?? t.pluginToolsHint} />}>
+    <SettingsGroup title={t.pluginToolsTitle} hint={t.pluginToolsHint} footer={failure ? <SettingsFootnote text={failure} /> : undefined}>
       {tools.map((tool) => (
         <SettingsToggleRow
           key={tool.key}

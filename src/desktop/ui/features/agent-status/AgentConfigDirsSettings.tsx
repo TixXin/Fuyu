@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, FolderOpen, RotateCcw } from "lucide-react";
-import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { useErrorText, useTranslation } from "../../i18n";
 import { AgentProviderIcon } from "./AgentProviderIcon";
@@ -203,9 +202,9 @@ export function AgentConfigDirsSettings() {
   return (
     <SettingsGroup
       title={text.title}
+      hint={text.hint}
       footer={
         <>
-          <SettingsFootnote text={text.hint} />
           {error ? (
             <p className="agent-config-dirs__alert" role="alert" data-config-dir-error>
               {error}

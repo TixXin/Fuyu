@@ -1,8 +1,9 @@
-import type { ComponentProps, ComponentType } from "react";
+import { lazy, type ComponentProps, type ComponentType } from "react";
 import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
-import { MusicSettingsPage } from "../MusicSettingsPage";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { OWNER } from "./owner.ts";
+
+const MusicSettingsPage = lazy(() => import("../MusicSettingsPage").then((m) => ({ default: m.MusicSettingsPage })));
 
 type PageProps = {
   settings: IslandSettings;

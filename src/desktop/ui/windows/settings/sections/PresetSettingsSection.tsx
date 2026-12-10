@@ -2,7 +2,6 @@ import { useCallback, useRef, useState, type ChangeEvent, type CSSProperties } f
 import { Download, FolderOpen, Trash2, Upload } from "lucide-react";
 import { JellyfishMark } from "../../../components/jellyfish/JellyfishMark";
 import { JellyfishStyleContext } from "../../../components/jellyfish/jellyfishStyleContext";
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
@@ -124,7 +123,6 @@ export function PresetSettingsSection({
 
   const footer = (
     <>
-      <SettingsFootnote text={text.hint} />
       {status.kind === "exported" && (
         <p className="preset-status" role="status">
           <span>{text.exported(status.path)}</span>
@@ -148,7 +146,7 @@ export function PresetSettingsSection({
   );
 
   return (
-    <SettingsGroup title={text.title} action={actions} footer={footer}>
+    <SettingsGroup title={text.title} hint={text.hint} action={actions} footer={footer}>
       {presets.length === 0 ? (
         <SettingsRow searchable={false} title={<span className="preset-empty">{text.empty}</span>} />
       ) : (

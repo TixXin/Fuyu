@@ -1,4 +1,3 @@
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import { AppNoticesSwitch } from "../../../features/app-notices/AppNoticesSettings";
@@ -20,18 +19,18 @@ function ModuleOffCard({
   title,
   hint,
   description,
-  footer,
+  groupHint,
 }: {
   pluginId: BuiltinPluginName;
   title: string;
   hint: string;
   description?: string;
-  footer?: string;
+  groupHint?: string;
 }) {
   const plugins = useBuiltinPlugins();
   if (isBuiltinEnabled(plugins, pluginId)) return null;
   return (
-    <SettingsGroup title={title} footer={footer ? <SettingsFootnote text={footer} /> : undefined}>
+    <SettingsGroup title={title} hint={groupHint}>
       <SettingsToggleRow
         searchable={false}
         title={title}
@@ -87,22 +86,22 @@ function CenterPatternOff() {
 
 function ClaudeUsageOff() {
   const t = useTranslation();
-  return <ModuleOffCard pluginId="claude-usage" title={t.claudeUsage.settings.title} hint={t.settings.pluginHost.builtinSummaries["claude-usage"]} footer={t.claudeUsage.settings.footer} />;
+  return <ModuleOffCard pluginId="claude-usage" title={t.claudeUsage.settings.title} hint={t.settings.pluginHost.builtinSummaries["claude-usage"]} groupHint={t.claudeUsage.settings.hint} />;
 }
 
 function SessionRingOff() {
   const t = useTranslation();
-  return <ModuleOffCard pluginId="session-ring" title={t.sessionRing.settings.title} hint={t.settings.pluginHost.builtinSummaries["session-ring"]} footer={t.sessionRing.settings.footer} />;
+  return <ModuleOffCard pluginId="session-ring" title={t.sessionRing.settings.title} hint={t.settings.pluginHost.builtinSummaries["session-ring"]} groupHint={t.sessionRing.settings.footer} />;
 }
 
 function CcConnectOff() {
   const t = useTranslation().settings;
-  return <ModuleOffCard pluginId="cc-connect" title={t.plugins.ccConnect.group} hint={t.pluginHost.builtinSummaries["cc-connect"]} description={t.pluginHost.builtinOffNotes["cc-connect"]} footer={t.plugins.ccConnect.groupHint} />;
+  return <ModuleOffCard pluginId="cc-connect" title={t.plugins.ccConnect.group} hint={t.pluginHost.builtinSummaries["cc-connect"]} description={t.pluginHost.builtinOffNotes["cc-connect"]} groupHint={t.plugins.ccConnect.groupHint} />;
 }
 
 function SshTunnelOff() {
   const t = useTranslation().settings;
-  return <ModuleOffCard pluginId="ssh-tunnel" title={t.plugins.sshTunnel.group} hint={t.pluginHost.builtinSummaries["ssh-tunnel"]} description={t.pluginHost.builtinOffNotes["ssh-tunnel"]} footer={t.plugins.sshTunnel.groupHint} />;
+  return <ModuleOffCard pluginId="ssh-tunnel" title={t.plugins.sshTunnel.group} hint={t.pluginHost.builtinSummaries["ssh-tunnel"]} description={t.pluginHost.builtinOffNotes["ssh-tunnel"]} groupHint={t.plugins.sshTunnel.groupHint} />;
 }
 
 function AppNoticesOff() {

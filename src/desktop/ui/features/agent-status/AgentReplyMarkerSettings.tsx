@@ -73,9 +73,10 @@ export function AgentReplyMarkerSettings() {
   return (
     <SettingsGroup
       title={text.title}
+      hint={text.hint}
       footer={
         <>
-          <SettingsFootnote text={text.hint} />
+          <SettingsFootnote text={text.note} />
           <RemoteResultLines results={state?.remotes} />
           {error ? <p className="agent-reply-marker__alert" role="alert">{error}</p> : null}
         </>

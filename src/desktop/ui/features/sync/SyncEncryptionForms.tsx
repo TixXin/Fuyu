@@ -264,7 +264,7 @@ export function SyncEncryptionDisablePanel({
 
   return (
     <div className="sync-encryption__panel">
-      <p className="sync-encryption__note">{copy.disableWarning}</p>
+      <p className="sync-encryption__caution">{copy.disableWarning}</p>
       <label className="sync-encryption__label" htmlFor="sync-enc-disable-secret">
         <span>{copy.currentSecretLabel}</span>
         <SecretField

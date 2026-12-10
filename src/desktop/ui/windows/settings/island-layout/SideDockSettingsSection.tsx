@@ -154,7 +154,7 @@ export function SideDockSettingsSection({ rows, layout, save }: SideDockSettings
       <div className="sd-block">
         <div className="sd-block__head">
           <h4 className="sd-block__subtitle">{text.radius.title}</h4>
-          <span className="sd-block__hint">
+          <span className="sd-block__summary">
             {text.radius.summary(sideDocks.outerRadius, innerRadiusFor(sideDocks.outerRadius), handleRadiusFor(sideDocks.outerRadius))}
           </span>
         </div>
@@ -258,7 +258,7 @@ export function SideDockSettingsSection({ rows, layout, save }: SideDockSettings
         >
           <div className="sd-collapse-head__text">
             <h4 className="sd-block__subtitle">{text.fine.title}</h4>
-            <p className="sd-block__hint">
+            <p className="sd-block__summary">
               {text.fine.summary(triggerSummary, sideDocks.handleWidth, sideDocks.handleHeight, densitySummary)}
             </p>
           </div>

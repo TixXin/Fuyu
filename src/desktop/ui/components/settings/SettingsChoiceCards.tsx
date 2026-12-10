@@ -32,7 +32,7 @@ export function SettingsChoiceCards<T extends string>({
             <span className="settings-cards__art" aria-hidden="true">{option.art}</span>
             <span className="settings-cards__text">
               <span className="settings-cards__label">{option.label}</span>
-              {option.hint ? <span className="settings-cards__hint">{option.hint}</span> : null}
+              {option.hint ? <span className="settings-cards__caption">{option.hint}</span> : null}
             </span>
             {active ? <Check className="settings-cards__check" size={14} strokeWidth={2.6} aria-hidden="true" /> : null}
           </button>

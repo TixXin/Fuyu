@@ -1,6 +1,5 @@
 import { IslandGlyph } from "../../../components/settings/IslandGlyph";
 import { SettingsChoiceCards } from "../../../components/settings/SettingsChoiceCards";
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { SettingsSelect } from "../../../components/settings/SettingsSelect";
@@ -24,7 +23,7 @@ export function NoticeSection({ settings, wechatReminders, onSettingsChange }: {
 
   return (
     <>
-      <SettingsGroup title={labels.noticeTitle} footer={<SettingsFootnote text={labels.noticeHint} />}>
+      <SettingsGroup title={labels.noticeTitle} hint={labels.noticeHint}>
         <NoticeStage
           notice={settings.messageNotice}
           panelSeconds={settings.messagePanelSeconds}

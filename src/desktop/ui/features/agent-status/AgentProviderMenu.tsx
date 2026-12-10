@@ -19,7 +19,7 @@ export function AgentProviderMenu({ label, items, hint }: { label: string; items
         label={label}
         items={menuItems}
         buttonClassName="agent-provider-menu__button"
-        footer={hint ? <div className="agent-provider-menu__hint">{hint}</div> : null}
+        footer={hint ? <div className="agent-provider-menu__tip">{hint}</div> : null}
       >
         <Ellipsis size={16} strokeWidth={2.2} aria-hidden="true" />
       </RowMenu>

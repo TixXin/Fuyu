@@ -117,7 +117,7 @@ export function ActionTrialRun({
           ) : null}
           {result && result.shown.length > 0 ? (
             <div className="actions-trial__shown">
-              <span className="actions-summary__note">{t.trialShown}</span>
+              <span className="actions-summary__caption">{t.trialShown}</span>
               {result.shown.map((item, at) => (
                 <pre key={at} className="actions-trial__output">
                   {clip(item.text[lang])}

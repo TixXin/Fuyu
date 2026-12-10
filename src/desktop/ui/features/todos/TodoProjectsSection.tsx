@@ -34,7 +34,7 @@ export function TodoProjectsSection({ projects }: { projects: IslandSettings["to
   const canAdd = Boolean(readProject(draft)) && !taken(readProject(draft) ?? "") && projects.length < MAX_TODO_PROJECTS;
 
   return (
-    <SettingsGroup title={text.projects} footer={projects.length > 0 ? <SettingsFootnote text={text.projectsHint} /> : undefined}>
+    <SettingsGroup title={text.projects} hint={text.projectsHint} footer={projects.length > 0 ? <SettingsFootnote text={text.projectsNote} /> : undefined}>
       <SettingsRow title={text.projects} description={projects.length === 0 ? text.projectsEmpty : undefined} searchable={projects.length > 0}>
         {projects.length > 0 && (
           <ul className="todo-projects">

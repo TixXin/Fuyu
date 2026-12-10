@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { SettingsInfoHint } from "../../components/settings/SettingsInfoHint";
 import { SettingsSwitch } from "../../components/settings/SettingsSwitch";
 import { useTranslation } from "../../i18n";
 import { noticeSwitchShown } from "../../lib/plugin-notice-mutes/mutes";
@@ -14,8 +15,11 @@ export function PluginNoticeSwitch({ entry }: { entry: InstalledEntry }) {
   return (
     <div className="plugin-notice-switch" data-notice-switch={entry.id} data-muted={muted ? "true" : undefined}>
       <div className="plugin-notice-switch__copy">
-        <label className="plugin-notice-switch__label" htmlFor={id}>{text.label}</label>
-        <span className="plugin-notice-switch__hint">{muted ? text.off : text.on}</span>
+        <span className="plugin-notice-switch__title">
+          <label className="plugin-notice-switch__label" htmlFor={id}>{text.label}</label>
+          <SettingsInfoHint content={text.hint} />
+        </span>
+        {muted ? <span className="plugin-notice-switch__status">{text.muted}</span> : null}
       </div>
       <SettingsSwitch id={id} checked={!muted} ariaLabel={text.aria(entry.title)} onChange={(checked) => setMuted(entry.id, !checked)} />
     </div>

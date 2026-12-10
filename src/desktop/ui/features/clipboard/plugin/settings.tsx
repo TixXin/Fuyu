@@ -3,14 +3,15 @@ import { settingsRunners } from "../../plugin-kernel/settingsSlots";
 import { useReportShortcutOwners } from "../../../lib/shortcut/useReportShortcutOwners";
 import { normalizeClipboardShortcut } from "../shortcut";
 import { useClipboardSettings } from "../useClipboardSettings";
-import type { ComponentProps, ComponentType } from "react";
+import { lazy, type ComponentProps, type ComponentType } from "react";
 import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
 import { FeaturePageLink } from "../../../components/settings/FeaturePageLink";
 import { shortcutSections, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
-import { ClipboardSettingsPage } from "../ClipboardSettingsPage";
 import { ClipboardShortcutGroup } from "../ClipboardShortcutGroup";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { OWNER } from "./owner.ts";
+
+const ClipboardSettingsPage = lazy(() => import("../ClipboardSettingsPage").then((m) => ({ default: m.ClipboardSettingsPage })));
 
 type PageProps = {
   settings: IslandSettings;

@@ -82,14 +82,17 @@ export function resolveSpawnSpec(command, env = process.env, platform = process.
   return { file: target, args, options: { shell: false } };
 }
 
-export function run(argv, env = process.env, { afterJob = () => pruneMainTarget({ quiet: true }), spawn = spawnSync, log = console.log, remote = runRemote, macHealth = null } = {}) {
+const IDLE_ABORT_EXIT = 124;
+const RETRY_ON_IDLE = new Set(["verify", "build:exe", "test:regression"]);
+
+export function run(argv, env = process.env, { afterJob = () => pruneMainTarget({ quiet: true }), spawn = spawnSync, log = console.log, remote = runRemote, macHealth = null, hostOf = remoteConfig } = {}) {
   const { label, lane, command } = parseArgs(argv);
   if (!command.length) {
     console.error("用法：pnpm heavy [--label <名字>] [--lane <构建目录>] -- <命令…>");
     return 2;
   }
   const tests = isTestCommand(command.join(" "));
-  const remoteHost = env[HEAVY_ENV] === "1" ? null : remoteConfig(env, undefined, { tests });
+  const remoteHost = env[HEAVY_ENV] === "1" ? null : hostOf(env, undefined, { tests });
   if (remoteHost) {
     const decision = evaluateHybridRoute({ command, config: remoteHost, health: macHealth });
     if (decision.target === "mac-local") {
@@ -111,7 +114,11 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     } else if (remoteHost.mode === "hybrid" && decision.job.localEligible) {
       log(`[heavy:hybrid] ${decision.reason}`);
     }
-    const code = remote(argv, remoteHost, { env, log });
+    let code = remote(argv, remoteHost, { env, log });
+    if (code === IDLE_ABORT_EXIT && RETRY_ON_IDLE.has(label)) {
+      log(`[heavy:remote] ${label} 可以重跑，无输出被中止后自动重试一次。`);
+      code = remote(argv, remoteHost, { env, log });
+    }
     if (code !== null) return code;
     if (remoteHost.fallback !== "local") {
       const local = tests

@@ -23,10 +23,41 @@ export function specifiers(text) {
   return [...text.matchAll(SPECIFIER)].map((match) => match.slice(1).find(Boolean)).filter(Boolean);
 }
 
-export function resolveImport(from, specifier, root, exists = existsSync) {
+const EXPORT_CONDITIONS = ["default", "import", "node"];
+const exportTarget = (value) => (typeof value === "string" ? value : value && typeof value === "object" ? EXPORT_CONDITIONS.map((key) => exportTarget(value[key])).find(Boolean) ?? null : null);
+const PATH_LITERAL = /["'`]((?:[\w.@-]+\/)+[\w.@-]+)\/?["'`]/g;
+
+export const pathLiterals = (text) => new Set([...text.matchAll(PATH_LITERAL)].map((match) => match[1]));
+
+export function workspacePackages(root, read = (file) => readFileSync(file, "utf8"), exists = existsSync) {
+  const packages = new Map();
+  const dir = path.join(root, "packages");
+  if (!exists(dir)) return packages;
+  for (const name of readdirSync(dir)) {
+    let manifest;
+    try {
+      manifest = JSON.parse(read(path.join(dir, name, "package.json")));
+    } catch {
+      continue;
+    }
+    if (!manifest?.name) continue;
+    const raw = manifest.exports ?? manifest.main ?? "index.js";
+    const exports = typeof raw === "object" && Object.keys(raw).every((key) => key.startsWith(".")) ? raw : { ".": raw };
+    for (const [key, value] of Object.entries(exports)) {
+      const target = exportTarget(value);
+      if (target && !key.includes("*")) packages.set(key === "." ? manifest.name : `${manifest.name}/${key.slice(2)}`, path.join(dir, name, target));
+    }
+  }
+  return packages;
+}
+
+export function resolveImport(from, specifier, root, exists = existsSync, workspace = new Map()) {
   const bare = specifier.split("?")[0];
   const base = bare.startsWith("/") ? path.join(root, bare) : bare.startsWith(".") ? path.resolve(path.dirname(from), bare) : null;
-  if (!base) return null;
+  if (!base) {
+    const target = workspace.get(bare);
+    return target && exists(target) ? target : null;
+  }
   for (const extension of EXTENSIONS) {
     const candidate = `${base}${extension}`;
     if (exists(candidate) && (extension || SOURCE.test(candidate))) return candidate;
@@ -34,7 +65,7 @@ export function resolveImport(from, specifier, root, exists = existsSync) {
   return null;
 }
 
-export function closure(entry, root, read = (file) => readFileSync(file, "utf8"), exists = existsSync, cache = new Map()) {
+export function closure(entry, root, read = (file) => readFileSync(file, "utf8"), exists = existsSync, cache = new Map(), workspace = new Map()) {
   const seen = new Set();
   const queue = [entry];
   while (queue.length) {
@@ -49,7 +80,7 @@ export function closure(entry, root, read = (file) => readFileSync(file, "utf8")
       } catch {
         text = "";
       }
-      cache.set(file, specifiers(text).map((specifier) => resolveImport(file, specifier, root, exists)).filter(Boolean));
+      cache.set(file, specifiers(text).map((specifier) => resolveImport(file, specifier, root, exists, workspace)).filter(Boolean));
     }
     for (const next of cache.get(file)) if (!seen.has(next)) queue.push(next);
   }
@@ -115,7 +146,7 @@ export function rustFilters(changed, readers = []) {
   return [...modules].sort();
 }
 
-export function select({ changed, pages, unitTests, root, read = (file) => readFileSync(file, "utf8"), exists = existsSync, readers = [] }) {
+export function select({ changed, pages, unitTests, root, read = (file) => readFileSync(file, "utf8"), exists = existsSync, readers = [], workspace = workspacePackages(root, read, exists) }) {
   const cache = new Map();
   const touched = new Set(changed);
   const hits = (deps) => [...deps].some((file) => touched.has(file));
@@ -123,20 +154,21 @@ export function select({ changed, pages, unitTests, root, read = (file) => readF
     const entry = pageEntry(page, root, read);
     if (!entry) return false;
     if (touched.has(rel(root, path.join(root, "tests", "regression", page.split("?")[0])))) return true;
-    const deps = closure(entry, root, read, exists, cache);
+    const deps = closure(entry, root, read, exists, cache, workspace);
     if (!isBuiltinsOffPage(page)) return hits(deps);
     return builtinsOffReached(page, changed.filter((file) => deps.has(file) || featureOfFile(file)));
   });
   const selectedTests = unitTests.filter((test) => {
     if (touched.has(rel(root, test))) return true;
-    if (hits(closure(test, root, read, exists, cache))) return true;
+    if (hits(closure(test, root, read, exists, cache, workspace))) return true;
     let text = "";
     try {
       text = read(test);
     } catch {
       return false;
     }
-    return changed.some((file) => text.includes(file));
+    const literals = pathLiterals(text);
+    return changed.some((file) => text.includes(file) || literals.has(path.posix.dirname(file)));
   });
   return { pages: selectedPages, tests: selectedTests.map((test) => rel(root, test)), rust: rustFilters(changed, readers) };
 }

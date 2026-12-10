@@ -358,7 +358,7 @@ export function runnerOptions(args) {
     else if (arg === "--jobs") { if (!(jobs = parseJobs(parsed.rest[++i]))) return { error: "--jobs takes a whole number of browsers, e.g. --jobs 2." }; }
     else if (!arg.startsWith("--")) words.push(arg);
   }
-  return { words, shard, jobs: parseJobs(jobs) ?? 1, update: parsed.rest.includes("--update-snapshots"), matrix: parsed.matrix };
+  return { words, shard, jobs: parseJobs(jobs) ?? 1, update: parsed.rest.includes("--update-snapshots"), matrix: parsed.matrix, ...(parsed.rest.includes("--fresh-deps") ? { vite: { optimizeDeps: { force: true } } } : {}) };
 }
 
 async function main() {
@@ -386,7 +386,7 @@ async function main() {
       ? checkPageMatrix({ session, base, page, contrastAllowlist, matrix, runPage, passedChecks })
       : checkPage({ root, session, base, page, update, contrastAllowlist, snapshotTally, coverage })),
     onResult: (result) => console.log(result.lines.join("\n")),
-  }))));
+  }))), options.vite);
   failed += workerFailures.reduce((sum, count) => sum + count, 0);
   if (coverage) console.log(coverage.write());
   const { same, created, updated, removed } = snapshotTally;

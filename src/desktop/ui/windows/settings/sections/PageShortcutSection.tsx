@@ -1,7 +1,6 @@
 import { useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ShortcutKeys } from "../../../components/controls/ShortcutKeys";
 import { ShortcutResetButton } from "../../../components/controls/ShortcutResetButton";
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../../i18n";
@@ -99,11 +98,8 @@ export function PageShortcutSection({
     <SettingsGroup
       title={t.settings.pageShortcuts.title}
       action={action}
-      footer={
-        shownConflict
-          ? <span className="shortcut-control__error" role="alert">{shownConflict}</span>
-          : <SettingsFootnote text={isMacOS ? t.settings.pageShortcuts.hintMac : t.settings.pageShortcuts.hint} />
-      }
+      hint={isMacOS ? t.settings.pageShortcuts.hintMac : t.settings.pageShortcuts.hint}
+      footer={shownConflict ? <span className="shortcut-control__error" role="alert">{shownConflict}</span> : undefined}
     >
       {rows.map(([field, label, display, value, fallback]) => (
         <div className="shortcut-control" key={field}>
