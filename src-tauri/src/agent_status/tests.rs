@@ -1616,6 +1616,7 @@ fn direct_usage_replaces_an_older_hud_snapshot_and_keeps_its_error() {
         seven_day: None,
         updated_at: Some(at as u64),
         error: error.map(|kind| UsageError { kind, message: "m".into() }),
+        reset_credits: Vec::new(),
     };
 
     assert_eq!(merge(hud(), None), hud());

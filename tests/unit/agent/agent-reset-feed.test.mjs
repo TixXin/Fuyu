@@ -51,6 +51,7 @@ test("official reset subscription settings default off and normalize safely", ()
     events: { completed: true, scheduled: false, banked: true },
     intervalMinutes: 15,
     pushImmediately: false,
+    codexOfficialUsage: false,
   });
 });
 

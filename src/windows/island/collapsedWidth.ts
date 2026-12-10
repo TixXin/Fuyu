@@ -1,6 +1,7 @@
 import type { IslandLineContribution } from "../../features/plugin-kernel/islandContributions.ts";
 import { measuredLine, shownLine } from "../../features/plugin-kernel/islandContributions.ts";
-import { alignCollapsedIslandWidth, getBareCollapsedWidth, getCollapsedIslandWidth, getNoticeIslandWidth, MAX_COLLAPSED_ISLAND_WIDTH, maxCollapsedIslandWidth } from "./layout.ts";
+import type { CollapsedWidthMode } from "../../lib/settings/types";
+import { alignCollapsedIslandWidth, getBareCollapsedWidth, getCollapsedIslandWidth, getNoticeIslandWidth, MAX_COLLAPSED_ISLAND_WIDTH, maxCollapsedIslandWidth, resolveCollapsedModeWidth } from "./layout.ts";
 
 const TODO_CENTER_GAP = 6;
 const NOTICE_EXTRA_WIDTH = 180;
@@ -20,12 +21,20 @@ export type CollapsedWidthInput = {
   overflowHeld?: boolean;
   alerted?: boolean;
   collapsedScale?: number;
+  widthMode?: CollapsedWidthMode;
+  fixedWidth?: number;
+  stripPercent?: number;
+  roomWidth?: number;
   cap?: number;
   viewportWidth: number;
   devicePixelRatio: number;
 };
 
-export function collapsedWidth({ lines, noticeText, appName, showTitle, widthExtra, peeking, center, centerWidth, sideWidth, fitWidth = 0, contentWidth = 0, overflowHeld = false, alerted = false, collapsedScale = 1, cap = maxCollapsedIslandWidth(collapsedScale, { widthExtra }), viewportWidth, devicePixelRatio }: CollapsedWidthInput) {
+export function collapsedWidth({ lines, noticeText, appName, showTitle, widthExtra, peeking, center, centerWidth, sideWidth, fitWidth = 0, contentWidth = 0, overflowHeld = false, alerted = false, collapsedScale = 1, widthMode = "auto", fixedWidth = 480, stripPercent = 85, roomWidth, cap = maxCollapsedIslandWidth(collapsedScale, { widthExtra, roomWidth }, widthMode), viewportWidth, devicePixelRatio }: CollapsedWidthInput) {
+  const modeTarget = resolveCollapsedModeWidth({ mode: widthMode, fixedWidth, stripPercent, scale: collapsedScale, roomWidth, cap });
+  if (modeTarget !== null) {
+    return alignCollapsedIslandWidth(modeTarget, viewportWidth, devicePixelRatio, 0, cap, modeTarget);
+  }
   const fit = (width: number) => fitWidth > 0
     ? alignCollapsedIslandWidth(Math.min(cap, width + fitWidth), viewportWidth, devicePixelRatio, widthExtra, cap)
     : alignCollapsedIslandWidth(Math.min(cap, width), viewportWidth, devicePixelRatio, widthExtra, Math.min(cap, MAX_COLLAPSED_ISLAND_WIDTH + widthExtra));

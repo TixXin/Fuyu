@@ -3,7 +3,7 @@ import type { CollapsedPlacement, CollapsedZone } from "../../../lib/settings/co
 export type LaneId = CollapsedZone | "shelf" | "off";
 export type StepKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown";
 
-const BAR_LANES: readonly LaneId[] = ["left", "right", "shelf"];
+const BAR_LANES: readonly LaneId[] = ["left", "center", "right", "shelf"];
 
 export function laneOf(placement: CollapsedPlacement): LaneId {
   if (placement.hidden) return "off";
@@ -35,7 +35,12 @@ export function placeItem(
   let at = anchor;
   if (at < 0) {
     const last = rest.reduce((found, placement, index) => (listed.has(placement.id) && laneOf(placement) === lane ? index : found), -1);
-    at = last >= 0 ? last + 1 : lane === "left" ? 0 : rest.length;
+    if (last >= 0) at = last + 1;
+    else if (lane === "left") at = 0;
+    else if (lane === "center") {
+      const firstRight = rest.findIndex((placement) => listed.has(placement.id) && laneOf(placement) === "right");
+      at = firstRight >= 0 ? firstRight : rest.length;
+    } else at = rest.length;
   }
   rest.splice(at, 0, inLane(item, lane));
   return rest;

@@ -1,0 +1,42 @@
+.clock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  color: var(--task-text-color);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.clock-chip--button {
+  padding: 2px 5px;
+  margin: 0 -3px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--motion-ease);
+}
+
+.clock-chip--button:hover {
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
+}
+
+.clock-chip--button:focus-visible {
+  outline: 2px solid var(--color-focus-ring-soft);
+  outline-offset: 2px;
+}
+
+.clock-chip__date {
+  opacity: 0.72;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.clock-chip__time {
+  letter-spacing: 0.01em;
+}

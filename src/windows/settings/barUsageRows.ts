@@ -1,5 +1,5 @@
 import type { BarUsageReport } from "../../features/plugin-kernel/barUsage.ts";
-import { arrangeCollapsedItems, isCollapsedItemHidden, type CollapsedPlacement, type CollapsedZone } from "../../lib/settings/collapsedItems.ts";
+import { arrangeCollapsedItems, type CollapsedPlacement, type CollapsedZone } from "../../lib/settings/collapsedItems.ts";
 
 export type BarRowState = "shown" | "clipped" | "hidden" | "panel" | "idle" | "off" | "unmeasured";
 
@@ -52,7 +52,7 @@ export function barUsageModel(entries: readonly BarUsageEntry[], report: BarUsag
   const rows: BarUsageRow[] = [];
   for (const item of reported) {
     const entry = known.get(item.owner)!;
-    const hidden = item.hideable && isCollapsedItemHidden(placements, item.id);
+    const hidden = item.hideable && saved.some((placement) => placement.id === item.id && placement.hidden === true);
     const cut = item.box ? Math.max(0, item.box.wanted - item.box.width) : 0;
     const shelved = !item.box && (away.has(item.id) || saved.some((placement) => placement.id === item.id && placement.shelf === true));
     const state: BarRowState = hidden ? "hidden" : shelved ? "panel" : !measured ? "unmeasured" : !item.box ? "idle" : cut > 0 ? "clipped" : "shown";
@@ -92,7 +92,7 @@ export function barUsageModel(entries: readonly BarUsageEntry[], report: BarUsag
     });
   }
   const rank = new Map(placements.map((placement, index) => [placement.id, index]));
-  for (const zone of ["left", "right"] as const) {
+  for (const zone of ["left", "center", "right"] as const) {
     const line = rows
       .filter((row) => row.item !== null && row.zone === zone && (measured ? VISIBLE.includes(row.state) : row.state === "unmeasured"))
       .sort((a, b) => (rank.get(a.item!) ?? 0) - (rank.get(b.item!) ?? 0));

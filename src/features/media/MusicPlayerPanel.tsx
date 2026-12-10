@@ -29,6 +29,7 @@ export function MusicPlayerPanel({
   onPlayPause,
   onNext,
   onPrevious,
+  onSeek,
   lyricsSettings = NO_LYRICS,
   lyrics: shared,
   onAlignLyrics,
@@ -41,6 +42,7 @@ export function MusicPlayerPanel({
   onPlayPause: () => void;
   onNext: () => void;
   onPrevious: () => void;
+  onSeek?: (positionMs: number) => void;
   lyricsSettings?: LyricsSettings & {
     lyricsOffsetMs: number;
     lyricsAdaptiveLead?: boolean;
@@ -190,7 +192,7 @@ export function MusicPlayerPanel({
       </div>
 
       {mediaState.durationMs > 0 ? (
-        <MusicProgress mediaState={mediaState} />
+        <MusicProgress mediaState={mediaState} onSeek={onSeek} />
       ) : estimate && lyrics ? (
         <p className="music-player__estimate">
           <span>{estimate === "unsure" ? t.music.estimate.unsure : t.music.estimate.timed}</span>

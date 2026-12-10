@@ -5,6 +5,7 @@ import { useTranslation } from "../../../i18n";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { useIslandNotchShown } from "../useIslandNotchShown";
 import { CENTER_ITEMS } from "./centerItems";
+import { CollapsedBarRulesGroup } from "./CollapsedBarRulesGroup";
 import { CollapsedLanes } from "./CollapsedLanes";
 import { laneOf } from "./laneMoves";
 import { ItemStyleTabs } from "./ItemStyleTabs";
@@ -91,7 +92,10 @@ export function IslandLayoutPage({ settings, onSettingsChange }: {
       return placement ? text.lanes.name[laneOf(placement)] : text.lanes.name.center;
     };
     const centerName: Record<string, string> = { center: text.item.center, "todos-count": text.item.todoCount };
-    return [...centers.map((id) => ({ id, name: centerName[id] ?? id })), ...listed.filter(styled).map((id) => ({ id, name: names.get(id) ?? id }))]
+    const listedStyled = listed.filter(styled);
+    const leadCenter = listedStyled.includes("center") ? [{ id: "center", name: names.get("center") ?? centerName.center }] : [];
+    const restListed = listedStyled.filter((id) => id !== "center").map((id) => ({ id, name: names.get(id) ?? id }));
+    return [...leadCenter, ...centers.map((id) => ({ id, name: centerName[id] ?? id })), ...restListed]
       .map((item) => ({ ...item, place: where(item.id) }));
   }, [centers, editor.view, listed, names, styled, text]);
 
@@ -111,7 +115,8 @@ export function IslandLayoutPage({ settings, onSettingsChange }: {
           onDragStart={editor.startDrag}
         />
       </LayoutStage>
-      <CollapsedLanes layout={layout} editor={editor} notch={notch} frame={mirror.view?.live ? mirror.view.frame : null} centers={centers} styled={styled} selected={openItem} onSelect={setOpenItem} onStyle={showStyle} />
+      <CollapsedLanes layout={layout} editor={editor} notch={notch} frame={mirror.view?.live ? mirror.view.frame : null} styled={styled} selected={openItem} onSelect={setOpenItem} onStyle={showStyle} />
+      <CollapsedBarRulesGroup settings={settings} notch={notch} onSettingsChange={onSettingsChange} />
       <ItemStyleTabs items={styleItems} current={openItem} onPick={setOpenItem} settings={settings} onSettingsChange={onSettingsChange} />
     </div>
   );

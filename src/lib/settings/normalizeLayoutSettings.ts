@@ -2,13 +2,14 @@ import { clamp } from "../../utils/number.ts";
 import { getColorSetting } from "../../utils/color.ts";
 import { DEFAULT_SETTINGS, LEGACY_FALLBACKS } from "./settingsDefaults.ts";
 import {
+  COLLAPSED_CENTER_CONFLICTS, COLLAPSED_EDGE_RESIZES, COLLAPSED_HEIGHT_PRESETS, COLLAPSED_TEXT_ALIGNS, COLLAPSED_WIDTH_MODES,
   CUSTOM_FONT_ID_PATTERN, ISLAND_FONTS, MAX_FONT_SCALE, MIN_FONT_SCALE,
   MAX_ISLAND_CORNER_RADIUS, MAX_ISLAND_MOTION_SPEED, MAX_ISLAND_OPACITY, MAX_MAX_PANEL_HEIGHT, MAX_TOP_FILLET_RADIUS,
   MIN_ISLAND_CORNER_RADIUS, MIN_ISLAND_MOTION_SPEED, MIN_ISLAND_OPACITY, MIN_MAX_PANEL_HEIGHT, MIN_TOP_FILLET_RADIUS,
   MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, MAX_COLLAPSED_WIDTH_EXTRA, MIN_COLLAPSED_WIDTH_EXTRA, MAX_NOTCH_WING_MAX, MIN_NOTCH_WING_MAX,
+  MIN_COLLAPSED_FIXED_WIDTH, MAX_COLLAPSED_FIXED_WIDTH, MIN_COLLAPSED_STRIP_PERCENT, MAX_COLLAPSED_STRIP_PERCENT, oneOf,
 } from "./settingsLimits.ts";
 import { hasThemeSets, THEME_COLOR_KEYS, THEME_COLORS, THEME_MODES, themeSetsFromSingleColors } from "../theme/themeMode.ts";
-import { COLLAPSED_EDGE_RESIZES, oneOf } from "./settingsLimits.ts";
 import { ISLAND_MOTIONS } from "../theme/islandMotion.ts";
 import { ISLAND_HOVERS } from "../theme/islandHover.ts";
 import { ISLAND_BOUNCES } from "../theme/islandBounce.ts";
@@ -121,6 +122,17 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     collapsedWidthExtra: typeof settings?.collapsedWidthExtra === "number" && Number.isFinite(settings.collapsedWidthExtra)
       ? clamp(Math.round(settings.collapsedWidthExtra), MIN_COLLAPSED_WIDTH_EXTRA, MAX_COLLAPSED_WIDTH_EXTRA)
       : DEFAULT_SETTINGS.collapsedWidthExtra,
+    collapsedWidthMode: oneOf(COLLAPSED_WIDTH_MODES, settings?.collapsedWidthMode, DEFAULT_SETTINGS.collapsedWidthMode),
+    collapsedFixedWidth: typeof settings?.collapsedFixedWidth === "number" && Number.isFinite(settings.collapsedFixedWidth)
+      ? clamp(Math.round(settings.collapsedFixedWidth), MIN_COLLAPSED_FIXED_WIDTH, MAX_COLLAPSED_FIXED_WIDTH)
+      : DEFAULT_SETTINGS.collapsedFixedWidth,
+    collapsedStripPercent: typeof settings?.collapsedStripPercent === "number" && Number.isFinite(settings.collapsedStripPercent)
+      ? clamp(Math.round(settings.collapsedStripPercent), MIN_COLLAPSED_STRIP_PERCENT, MAX_COLLAPSED_STRIP_PERCENT)
+      : DEFAULT_SETTINGS.collapsedStripPercent,
+    collapsedHeightPreset: oneOf(COLLAPSED_HEIGHT_PRESETS, settings?.collapsedHeightPreset, DEFAULT_SETTINGS.collapsedHeightPreset),
+    collapsedCenterConflict: oneOf(COLLAPSED_CENTER_CONFLICTS, settings?.collapsedCenterConflict, DEFAULT_SETTINGS.collapsedCenterConflict),
+    collapsedTextAlign: oneOf(COLLAPSED_TEXT_ALIGNS, settings?.collapsedTextAlign, DEFAULT_SETTINGS.collapsedTextAlign),
+    collapsedShowQuietButton: typeof settings?.collapsedShowQuietButton === "boolean" ? settings.collapsedShowQuietButton : DEFAULT_SETTINGS.collapsedShowQuietButton,
     collapsedEdgeResize: oneOf(COLLAPSED_EDGE_RESIZES, settings?.collapsedEdgeResize, DEFAULT_SETTINGS.collapsedEdgeResize),
     collapsedResizeBadge: typeof settings?.collapsedResizeBadge === "boolean" ? settings.collapsedResizeBadge : DEFAULT_SETTINGS.collapsedResizeBadge,
     dragGrid: typeof settings?.dragGrid === "boolean" ? settings.dragGrid : DEFAULT_SETTINGS.dragGrid,

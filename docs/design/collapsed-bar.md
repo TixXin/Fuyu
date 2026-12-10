@@ -245,3 +245,13 @@
 
 - 收起条主行（待办、Agent 插话、歌词、会议提醒）切换内容时共用同一条阻尼弹簧曲线（`--summary-spring`）自下方微移淡入；消息到来时原内容退出、新内容弹簧进入（图标先于文字进入），期间进场层关闭内部重复淡入，结束后恢复常驻内容。
 - 消息预览使用系统 UI 字体（像素主题下同样使用系统字体以保清晰），不改变岛屿外框尺寸，不排队，展开/贴边/托盘隐藏时清理残留；「减少动态效果」时关闭过渡。回归验证见 `tests/regression/island/collapsed-message-animation.html?test=1` 与 `tests/regression/music/music-lyrics.html?test=1`。
+
+
+## 收起条三区居中、让位策略、宽度模式与内置时钟（C253，#1863，2026-12-09）
+
+对应方案 [collapsed-bar-customization-plan.md](../architecture/collapsed-bar-customization-plan.md)。
+
+- **真三区编排（左 / 中 / 右）**：`fuyu-collapsed-items` 保持 `version: 1`，`zone` 扩为 `"left" | "center" | "right"`。设置页「岛屿布局 → 收起的岛」解锁中间车道，任意内置项与 v3 插件收起项均可拖入中间、排序、右键「放在中间」及键盘跨车道移动；中心图案（`center`）纳入常规编排，刘海模式下中间项自动排到刘海右侧最前；非刘海态下溢出收进 `+N` 时先折较宽侧翼以优先保护居中项目。
+- **动态任务让位与对称控制**：「中区与排版规则」提供四项统一控制：① 有摘要文字时居中项目策略 `collapsedCenterConflict`（`hide` 暂时隐藏 / `left` 退到左侧 / `right` 退到右侧 / `coexist` 宽条共存，强中断消息预览与通知仍优先完整显示）；② 摘要文字对齐 `collapsedTextAlign`（`left` / `center`）；③ 显示右侧快速收起圆点 `collapsedShowQuietButton`（关闭后纯居中布局左右绝对对称）。
+- **宽度模式与高度档位**：与现有岛屿形态（贴顶 / 悬空药丸 / 刘海）正交，新增 `collapsedWidthMode`（`auto` 自适应 / `fixed` 固定宽度 / `strip` 按屏宽占比 50%–100% 展开，默认 85% 居中留白；搭配悬空药丸形成顶部悬浮长条，满宽贴顶时自动隐去两侧反圆角耳朵）与 `collapsedHeightPreset`（`compact` 30px / `standard` 38px / `tall` 44px）；边缘拖拽自动按当前宽度模式更新对应字段。
+- **内置轻量时钟与 `world-clock`**：`system-widgets` 新增内置 `bar-clock` 收起项（默认隐藏、放上默认落位中间，样式在岛屿布局内调节，支持 24/12h、秒、月日/星期与点击打开日历，不开秒按整分钟对齐省电）；官方 `world-clock` 插件同步修复开启本机时间且未添加城市时也能在收起条直接显示本地时间。

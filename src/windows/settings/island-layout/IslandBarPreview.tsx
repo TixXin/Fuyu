@@ -1,5 +1,5 @@
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
-import { AudioLines, BatteryFull, BatteryMedium, Camera, Download, Inbox, LayoutGrid, ListTodo, Mail, Puzzle, Sparkles, Timer } from "lucide-react";
+import { AudioLines, BatteryFull, BatteryMedium, Camera, Clock, Download, Inbox, LayoutGrid, ListTodo, Mail, Puzzle, Sparkles, Timer } from "lucide-react";
 import { CapsLockIcon } from "../../../features/caps-lock/CapsLockIcon";
 import { USAGE_PROVIDERS } from "../../../features/claude-usage/usageRing";
 import { useTranslation } from "../../../i18n";
@@ -24,6 +24,7 @@ const ICONS: Record<string, ReactNode> = {
   "peripheral-battery": <BatteryMedium size={13} strokeWidth={2.2} />,
   "session-count": <LayoutGrid size={13} strokeWidth={2.2} />,
   center: <Sparkles size={13} strokeWidth={2.2} />,
+  "bar-clock": <Clock size={13} strokeWidth={2.2} />,
   "todos-count": <ListTodo size={13} strokeWidth={2.2} />,
 };
 
@@ -52,7 +53,7 @@ export function IslandBarPreview({ settings, notch, mirror: { view: mirror, miss
   const noRoom = useCollapsedOverflowIds();
   const dragging = drag?.id ?? null;
   const onBar = placements.filter((placement) => names.has(placement.id) && !placement.hidden);
-  const shown = (zone: "left" | "right") => onBar.filter((placement) => placement.zone === zone && !placement.shelf && !noRoom.has(placement.id));
+  const shown = (zone: "left" | "center" | "right") => onBar.filter((placement) => placement.zone === zone && !placement.shelf && !noRoom.has(placement.id));
   const shelved = onBar.filter((placement) => placement.shelf || noRoom.has(placement.id));
   const chip = (id: string, label: string, glyph: ReactNode, movable: boolean) => (
     <button
@@ -76,11 +77,13 @@ export function IslandBarPreview({ settings, notch, mirror: { view: mirror, miss
     </span>
   );
   const centerName: Record<string, string> = { center: text.item.center, "todos-count": text.item.todoCount };
-  const centerGlyph = (id: string) => id === "center" ? <Sparkles size={13} strokeWidth={2.2} />
-    : notch ? <ListTodo size={13} strokeWidth={2.2} /> : <span className="island-bar-preview__text">{text.place.text}</span>;
+  const centerItems = shown("center");
   const center = (
     <span className="island-bar-preview__center" data-lane="center">
-      {centers.map((id) => chip(id, centerName[id] ?? id, centerGlyph(id), false))}
+      {centerItems.map(({ id }) => chip(id, names.get(id) ?? id, <ItemGlyph id={id} />, true))}
+      {!notch && centerItems.length === 0 && centers.includes("todos-count")
+        ? chip("todos-count", centerName["todos-count"], <span className="island-bar-preview__text">{text.place.text}</span>, false)
+        : null}
     </span>
   );
   const more = shelved.length > 0 ? (
@@ -88,7 +91,7 @@ export function IslandBarPreview({ settings, notch, mirror: { view: mirror, miss
       {text.more(shelved.length)}
     </button>
   ) : null;
-  const moreLeft = shown("right").length + centers.length >= shown("left").length ? more : null;
+  const moreLeft = shown("right").length + centerItems.length >= shown("left").length ? more : null;
   const style = notch
     ? undefined
     : { "--bar-fill": hexToRgba(settings.islandBackgroundColor, settings.opacity / 100), "--bar-ink": settings.taskTextColor } as CSSProperties;

@@ -4,7 +4,7 @@ import { useTranslation } from "../../../i18n";
 import type { LaneId } from "./laneMoves";
 
 const EDGE_PX = 8;
-const PLACES: readonly LaneId[] = ["left", "right", "shelf"];
+const PLACES: readonly LaneId[] = ["left", "center", "right", "shelf"];
 
 export function ChipMenu({ lane, x, y, styled, onPlace, onStyle, onOff, onClose }: {
   lane: LaneId;

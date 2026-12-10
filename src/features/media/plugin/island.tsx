@@ -20,7 +20,7 @@ function MusicPage({ settings, onOpenSettings }: MusicPageProps) {
   const island = mediaIsland.use();
   if (!island) return null;
   const { media, lyrics } = island;
-  const { mediaState, isMediaTrackChanging, mediaCommandError, runMediaCommand } = media;
+  const { mediaState, isMediaTrackChanging, mediaCommandError, runMediaCommand, seekTo } = media;
   return (
     <MusicPlayerPanel
       mediaState={mediaState}
@@ -30,6 +30,7 @@ function MusicPage({ settings, onOpenSettings }: MusicPageProps) {
       onPlayPause={() => void runMediaCommand("media_play_pause")}
       onNext={() => void runMediaCommand("media_next")}
       onPrevious={() => void runMediaCommand("media_previous")}
+      onSeek={(positionMs) => void seekTo(positionMs)}
       lyricsSettings={settings}
       lyrics={lyrics}
       onAlignLyrics={media.alignPosition}

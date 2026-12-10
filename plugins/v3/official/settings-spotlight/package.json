@@ -1,0 +1,70 @@
+{
+  "name": "@fuyu/settings-spotlight",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A centered search bar and grouped category card grid layout for Settings.",
+  "keywords": [
+    "设置",
+    "布局",
+    "聚焦",
+    "搜索",
+    "卡片",
+    "settings",
+    "layout",
+    "spotlight",
+    "grid",
+    "navigation"
+  ],
+  "author": "TixXin",
+  "license": "MIT",
+  "repository": "https://github.com/TixXin/fuyu",
+  "engines": {
+    "fuyu": ">=0.3.17-beta.3"
+  },
+  "scripts": {
+    "dev": "fuyu-plugin dev",
+    "build": "fuyu-plugin build",
+    "check": "fuyu-plugin check",
+    "package": "fuyu-plugin pack",
+    "typecheck": "tsc",
+    "lint": "eslint ."
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "聚焦顶栏布局",
+      "en": "Spotlight settings layout"
+    },
+    "description": {
+      "zh-CN": "顶部居中搜索栏搭配分组卡片总览，按大类快速切换并直达任意设置页。",
+      "en": "A centered search bar and grouped category card grid layout for Settings."
+    },
+    "icon": "assets/icon.svg",
+    "screenshots": [
+      {
+        "path": "screenshots/layout.png",
+        "caption": {
+          "zh-CN": "聚焦顶栏布局：顶部居中搜索、快捷功能开关与分组卡片总览",
+          "en": "Spotlight bar layout: centered search, quick feature switches, and grouped category cards"
+        }
+      }
+    ],
+    "categories": [
+      "utilities",
+      "productivity"
+    ],
+    "platforms": [
+      "windows",
+      "macos"
+    ],
+    "client": {
+      "settings": "dist/settings.js"
+    },
+    "slots": [
+      "settings.layout/v1"
+    ],
+    "experimental": [
+      "settings.layout/v1"
+    ]
+  }
+}

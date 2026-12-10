@@ -121,7 +121,12 @@ export async function checkAiPurposeOverrides(check: Check, openAiServices: () =
     await act(async () => { deleteButton?.click(); });
 
     await pickOption("服务商", "custom");
+    await changeInput(inputByLabel("接口地址")!, "http://127.0.0.1:11434/v1");
+    const testBtnLocal = () =>
+      [...document.querySelectorAll<HTMLButtonElement>(".editor-panel button")].find((button) => button.textContent === "测试连接");
+    check(await until(() => Boolean(testBtnLocal())), "Loopback custom URL shows Test connection button even without an API key");
     await changeInput(inputByLabel("接口地址")!, "https://relay.example.com/v1");
+    check(await until(() => !testBtnLocal()), "Remote custom URL without a saved or typed API key hides Test connection button");
     await changeInput(inputByLabel("模型")!, "gpt-4.1-mini");
     await changeInput(inputByLabel("配置名称（留空自动命名）")!, "中转主线路");
     const saveProfileBtn = [...document.querySelectorAll<HTMLButtonElement>(".ai-profiles__save button")]

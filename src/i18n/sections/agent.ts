@@ -275,6 +275,7 @@ export type AgentText = {
   quota: {
     low: (agent: string, window: string, used: number) => string;
     reset: (agent: string, window: string) => string;
+    resetEstimated: (agent: string, window: string) => string;
     fiveHour: string;
     sevenDay: string;
     thirdPartyFiveHour: string;
@@ -291,6 +292,12 @@ export type AgentText = {
     banked: (agent: string) => string;
     expiring: (agent: string, span: string) => string;
     expiresIn: (span: string) => string;
+    holdCard: (agent: string, count: number) => string;
+    holdCardIn: (agent: string, span: string, count: number) => string;
+    personalExpiring: (agent: string, count: number, span: string) => string;
+    windowBell: string;
+    windowBellActive: (count: number) => string;
+    windowBellGroup: string;
     provisional: (label: string) => string;
     shortReset: string;
     shortScheduled: string;
@@ -586,6 +593,7 @@ export const zhCN: AgentText = {
   quota: {
     low: (agent, window, used) => `${agent} ${window}额度已用 ${used}%`,
     reset: (agent, window) => `${agent} ${window}额度已刷新`,
+    resetEstimated: (agent, window) => `${agent} ${window}已到预计重置时间`,
     fiveHour: "5 小时",
     sevenDay: "7 天",
     thirdPartyFiveHour: "第三方 5 小时",
@@ -602,6 +610,12 @@ export const zhCN: AgentText = {
     banked: (agent) => `${agent} 官网发放免费重置卡`,
     expiring: (agent, span) => `${agent} 免费重置卡 ${span}到期`,
     expiresIn: (span) => `${span}后到期`,
+    holdCard: (agent, count) => `${agent} 即将官网重置，建议暂缓消耗 ${count} 张重置卡`,
+    holdCardIn: (agent, span, count) => `${agent} 预计 ${span}官网重置，建议暂缓消耗 ${count} 张重置卡`,
+    personalExpiring: (agent, count, span) => `你有 ${count} 张 ${agent} 重置卡 ${span}到期`,
+    windowBell: "订阅窗口重置提醒",
+    windowBellActive: (count) => `已订阅 ${count} 个窗口重置提醒`,
+    windowBellGroup: "窗口重置提醒",
     provisional: (label) => `疑似：${label}`,
     shortReset: "官网重置",
     shortScheduled: "即将重置",
@@ -901,6 +915,7 @@ export const en: AgentText = {
   quota: {
     low: (agent, window, used) => `${agent} ${window} usage at ${used}%`,
     reset: (agent, window) => `${agent} ${window} usage reset`,
+    resetEstimated: (agent, window) => `${agent} ${window} scheduled reset reached`,
     fiveHour: "5-hour",
     sevenDay: "7-day",
     thirdPartyFiveHour: "3P 5-hour",
@@ -917,6 +932,12 @@ export const en: AgentText = {
     banked: (agent) => `${agent} granted a free banked reset`,
     expiring: (agent, span) => `${agent} free reset expires in ${span}`,
     expiresIn: (span) => `expires in ${span}`,
+    holdCard: (agent, count) => `${agent} global reset soon — hold your ${count} reset credit${count > 1 ? "s" : ""}`,
+    holdCardIn: (agent, span, count) => `${agent} global reset in ${span} — hold your ${count} reset credit${count > 1 ? "s" : ""}`,
+    personalExpiring: (agent, count, span) => `${count} ${agent} reset credit${count > 1 ? "s" : ""} expiring in ${span}`,
+    windowBell: "Subscribe to window reset alerts",
+    windowBellActive: (count) => `${count} window reset alert${count > 1 ? "s" : ""} subscribed`,
+    windowBellGroup: "Window reset alerts",
     provisional: (label) => `Unconfirmed: ${label}`,
     shortReset: "Reset",
     shortScheduled: "Upcoming",

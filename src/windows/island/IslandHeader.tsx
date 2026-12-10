@@ -1,5 +1,5 @@
 import { useCallback, useRef, type WheelEvent } from "react";
-import { Bot } from "lucide-react";
+import { Bell, Bot } from "lucide-react";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import { useIslandContributed } from "../../features/plugin-kernel/useIslandContributions";
@@ -89,15 +89,27 @@ export function IslandHeader({
   const spotlightOf = useHeaderSpotlight();
   const { didDragRef, prepareWindowDrag, cancelWindowDrag } = useWindowDragGesture(false, onWindowDragStart);
   const pages = useSlotEntries(pageSlot);
+  const headerEntries = useSlotEntries(headerSlot);
   const dots = headerDotPages(pages, features);
+  const dotById = new Map(dots.map((item) => [item.id, item]));
   const shortcutOrder = pageShortcutOrder(features);
   const agentsShown = isPageShown("agents", features);
-  const agentsAt = agentsShown ? shortcutOrder.indexOf("agents") : -1;
-  const leading = dots.filter((item) => {
-    const at = shortcutOrder.indexOf(item.id as IslandPage);
-    return at >= 0 && at < agentsAt;
+  const messagesShown = isPageShown("qq", features) && headerEntries.some((item) => item.id === "messages");
+  type HeaderTabEntry =
+    | { kind: "dot"; id: IslandPage; item: (typeof dots)[number] }
+    | { kind: "agents"; id: IslandPage }
+    | { kind: "messages"; id: IslandPage };
+  const tabs: HeaderTabEntry[] = shortcutOrder.flatMap<HeaderTabEntry>((id) => {
+    const dot = dotById.get(id);
+    if (dot) return [{ kind: "dot", id: dot.id, item: dot }];
+    if (id === "agents" && agentsShown) return [{ kind: "agents", id: "agents" }];
+    if (id === "qq" && messagesShown) return [{ kind: "messages", id: "qq" }];
+    return [];
   });
-  const trailing = dots.filter((item) => !leading.includes(item));
+  const agentsTabIndex = agentsShown ? tabs.findIndex((entry) => entry.kind === "agents") : -1;
+  const splitIndex = agentsTabIndex >= 0 ? agentsTabIndex + 1 : 0;
+  const titleTabs = tabs.slice(0, splitIndex);
+  const rowTabs = tabs.slice(splitIndex);
   const startRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const dotsRef = useRef<HTMLDivElement>(null);
@@ -112,14 +124,10 @@ export function IslandHeader({
   const headerRef = useRef<HTMLElement>(null);
   const icons = features.pageLayout?.icons;
   const iconName = (id: string) => (id === FUYU_PAGE_ID ? fuyuPageIconName(icons, id, fuyuTabIcon) : icons?.[id]);
-  const iconKey = dots.map((item) => `${item.id}:${iconName(item.id) ?? ""}`).join(",");
-  const tabs = [
-    ...leading.map((item) => ({ kind: "dot" as const, id: item.id, item })),
-    ...(agentsShown ? [{ kind: "agents" as const, id: "agents" as IslandPage }] : []),
-    ...trailing.map((item) => ({ kind: "dot" as const, id: item.id, item })),
-  ];
+  const iconKey = tabs.map((entry) => `${entry.id}:${iconName(entry.id) ?? ""}`).join(",");
+  const pillIconKey = dots.map((item) => `${item.id}:${iconName(item.id) ?? ""}`).join(",");
   const tabMetrics = tabs.map((entry) => {
-    if (entry.kind === "agents") return { id: entry.id, textIcon: false };
+    if (entry.kind === "agents" || entry.kind === "messages") return { id: entry.id, textIcon: false };
     const chosen = iconName(entry.id);
     const Custom = chosen === FUYU_TEXT_ICON || chosen === JELLYFISH_ICON ? null : pageIconComponent(chosen, entry.item.external ? undefined : entry.item.icon ?? undefined);
     const textIcon = chosen === FUYU_TEXT_ICON || (!Custom && !entry.item.external && entry.item.icon === FuyuTextIcon);
@@ -128,13 +136,13 @@ export function IslandHeader({
   const notchVisibleCount = useNotchHeaderSplit(notchHeader, startRef, titleRef, dotsRef, moreElRef, tabMetrics, iconKey);
   const fitRefs = { header: headerRef, title: titleRef, row: dotsRef, more: moreElRef, actions: [leadActionsRef, actionsRef] };
   const fitKey = [iconKey, showTitle, t.island.appName, ...dots.map((item) => pageLabel(item))].join("|");
-  const fit = useHeaderTabFit(!notchHeader, fitRefs, tabMetrics, leading.length + (agentsShown ? 1 : 0), fitKey);
+  const fit = useHeaderTabFit(!notchHeader, fitRefs, tabMetrics, splitIndex, fitKey);
   const visibleCount = notchHeader ? notchVisibleCount : fit.visible;
   const compactTabs = !notchHeader && fit.compact;
   const visibleTabs = tabs.slice(0, visibleCount);
   const visibleIds = new Set<string>(visibleTabs.map((entry) => entry.id));
   const hiddenTabs = tabs.slice(visibleCount);
-  const pillRef = usePagePill(headerRef, dotsRef, `${page}|${showTitle}|${iconKey}|${compactTabs}|${notchHeader ? 0 : hiddenTabs.length}`);
+  const pillRef = usePagePill(headerRef, dotsRef, `${page}|${showTitle}|${pillIconKey}|${compactTabs}|${notchHeader ? 0 : hiddenTabs.length}`);
   const AgentsIcon = pageIconComponent(iconName("agents"), Bot) ?? Bot;
   const buttons: IslandHeaderContext = {
     page,
@@ -190,7 +198,20 @@ export function IslandHeader({
   };
 
   const leadActions = (
-    <SlotView slot={headerSlot} props={buttons} select={(items) => items.filter((item) => !TRAILING_HEADER_IDS.has(item.id) && (item.enabled?.(buttons) ?? true))} />
+    <SlotView
+      slot={headerSlot}
+      props={buttons}
+      select={(items) => items.filter((item) => item.id !== "messages" && !TRAILING_HEADER_IDS.has(item.id) && (item.enabled?.(buttons) ?? true))}
+    />
+  );
+
+  const renderMessagesButton = () => (
+    <SlotView
+      key="qq"
+      slot={headerSlot}
+      props={buttons}
+      select={(items) => items.filter((item) => item.id === "messages" && (item.enabled?.(buttons) ?? true))}
+    />
   );
 
   const agentStatusIconClassName = [
@@ -215,7 +236,11 @@ export function IslandHeader({
     </button>
   );
 
+  const renderTab = (entry: (typeof tabs)[number]) =>
+    entry.kind === "agents" ? renderAgentsButton() : entry.kind === "messages" ? renderMessagesButton() : renderDot(entry.item);
+
   const agentsPage = pages.find((item) => item.id === "agents");
+  const messagesPage = pages.find((item) => item.id === "qq");
   const hiddenMoreItems: NotchHeaderMoreItem[] = hiddenTabs.map((entry) => {
     const shortcut = pageShortcutLabel(features, entry.id, pageDigitModifiers);
     const formattedShortcut = shortcut ? shortcutLabel(shortcut) : null;
@@ -226,6 +251,15 @@ export function IslandHeader({
         shortcut: formattedShortcut,
         icon: <AgentsIcon className={agentStatusIconClassName} size={15} strokeWidth={1.8} absoluteStrokeWidth />,
         active: page === "agents",
+      };
+    }
+    if (entry.kind === "messages") {
+      return {
+        id: "qq",
+        label: messagesPage ? pageLabel(messagesPage) : t.messages.title,
+        shortcut: formattedShortcut,
+        icon: <Bell size={15} strokeWidth={1.8} absoluteStrokeWidth />,
+        active: page === "qq",
       };
     }
     return {
@@ -289,7 +323,7 @@ export function IslandHeader({
             </div>
           )}
           <div ref={dotsRef} className="editor-dots" aria-label={t.island.editor}>
-            {visibleTabs.map((entry) => (entry.kind === "agents" ? renderAgentsButton() : renderDot(entry.item)))}
+            {visibleTabs.map(renderTab)}
           </div>
           {hiddenMoreItems.length > 0 && (
             <NotchHeaderMore items={hiddenMoreItems} page={page} isExpanded={isExpanded} buttonRef={setMoreEl} onSelect={onPageChange} />
@@ -298,8 +332,8 @@ export function IslandHeader({
       ) : (
         <>
           <div ref={titleRef} className="island__title">
-            {leading.filter((item) => visibleIds.has(item.id)).map(renderDot)}
-            {agentsShown ? visibleIds.has("agents") && renderAgentsButton() : (
+            {titleTabs.filter((entry) => visibleIds.has(entry.id)).map(renderTab)}
+            {!agentsShown && (
               <Bot
                 className={agentStatusIconClassName}
                 size={16}
@@ -312,7 +346,7 @@ export function IslandHeader({
           </div>
 
           <div ref={dotsRef} className="editor-dots" aria-label={t.island.editor}>
-            {trailing.filter((item) => visibleIds.has(item.id)).map(renderDot)}
+            {rowTabs.filter((entry) => visibleIds.has(entry.id)).map(renderTab)}
             {hiddenMoreItems.length > 0 && (
               <NotchHeaderMore items={hiddenMoreItems} page={page} isExpanded={isExpanded} buttonRef={setMoreEl} onSelect={onPageChange} />
             )}

@@ -111,6 +111,8 @@ export type SettingsAgentNoticeText = {
     intervalValue: (minutes: number) => string;
     pushImmediately: string;
     pushImmediatelyHint: string;
+    codexOfficialUsage: string;
+    codexOfficialUsageHint: string;
     checkNow: string;
     checkAction: string;
     checking: string;
@@ -295,6 +297,8 @@ export const zhCN: SettingsAgentNoticeText = {
     intervalValue: (minutes) => `每 ${minutes} 分钟`,
     pushImmediately: "立即推手机（忽略离开时长）",
     pushImmediatelyHint: "开启手机推送后，官网重置公告不等离开电脑立即发送，避免错过临时福利",
+    codexOfficialUsage: "读取 Codex 官方只读额度与重置卡",
+    codexOfficialUsageHint: "只读复用 ~/.codex/auth.json 查询当前 5h/7d 额度与可用重置卡（不写回、不刷新 token，默认关闭）",
     checkNow: "同步状态",
     checkAction: "立即检查",
     checking: "检查中…",
@@ -494,6 +498,8 @@ export const en: SettingsAgentNoticeText = {
     intervalValue: (minutes) => `Every ${minutes} min`,
     pushImmediately: "Push to phone immediately",
     pushImmediatelyHint: "Send official reset pushes without waiting for the away timer",
+    codexOfficialUsage: "Read Codex official usage & reset credits",
+    codexOfficialUsageHint: "Read-only lookup via ~/.codex/auth.json for fresher 5h/7d windows and banked reset credits (never writes or refreshes tokens; off by default)",
     checkNow: "Sync status",
     checkAction: "Check now",
     checking: "Checking…",

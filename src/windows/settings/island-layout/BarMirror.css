@@ -37,6 +37,7 @@
 }
 
 .bar-mirror__zone[data-lane="left"] .bar-mirror__item,
+.bar-mirror__zone[data-lane="center"] .bar-mirror__item,
 .bar-mirror__zone[data-lane="right"] .bar-mirror__item {
   cursor: grab;
   touch-action: none;

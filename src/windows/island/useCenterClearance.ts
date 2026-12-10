@@ -15,7 +15,7 @@ export function centerCrowded(center: Span, items: readonly Span[], clearance = 
 function sideBoxes(parent: Element): Element[] {
   const boxes: Element[] = [];
   for (const child of parent.children) {
-    if (child.classList.contains(OPEN_BUTTON)) continue;
+    if (child.classList.contains(OPEN_BUTTON) || child.classList.contains(CENTER_SLOT)) continue;
     const style = getComputedStyle(child);
     if (style.display === "contents") boxes.push(...sideBoxes(child));
     else if (style.position !== "absolute" && style.position !== "fixed" && child.getClientRects().length > 0) boxes.push(child);
@@ -24,7 +24,7 @@ function sideBoxes(parent: Element): Element[] {
 }
 
 function centerSlot(bar: HTMLElement) {
-  return bar.querySelector<HTMLElement>(`:scope > .${OPEN_BUTTON} > .${CENTER_SLOT}`);
+  return bar.querySelector<HTMLElement>(`:scope > .${CENTER_SLOT}`) ?? bar.querySelector<HTMLElement>(`:scope > .${OPEN_BUTTON} > .${CENTER_SLOT}`);
 }
 
 export function measureCenterCrowded(bar: HTMLElement) {

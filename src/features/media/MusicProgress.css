@@ -10,12 +10,34 @@
   font-variant-numeric: tabular-nums;
 }
 
+.music-progress__hit {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 14px;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+  border-radius: var(--radius-pill);
+}
+
+.music-progress__hit:focus-visible {
+  outline: 2px solid var(--color-focus-ring-soft);
+  outline-offset: 2px;
+}
+
 .music-progress__track {
   position: relative;
+  width: 100%;
   height: 3px;
   overflow: hidden;
   background: rgba(var(--island-ink-rgb, 241, 240, 246), 0.14);
   border-radius: var(--radius-pill);
+}
+
+.music-progress--seekable:hover .music-progress__track,
+.music-progress--dragging .music-progress__track {
+  height: 5px;
 }
 
 .music-progress__fill {
@@ -27,8 +49,34 @@
   transition: transform 500ms linear;
 }
 
+.music-progress--dragging .music-progress__fill {
+  background: var(--text-1);
+  transition: none;
+}
+
+.music-progress__thumb {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: var(--text-1);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--motion-ease);
+}
+
+.music-progress--seekable:hover .music-progress__thumb,
+.music-progress__hit:focus-visible .music-progress__thumb,
+.music-progress--dragging .music-progress__thumb {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .music-progress__fill {
+  .music-progress__fill,
+  .music-progress__thumb {
     transition: none;
   }
 }

@@ -9,6 +9,7 @@ import { useLatestMessagePreview } from "../../../src/features/messages/island/u
 import type { PluginNotificationsController } from "../../../src/features/messages/island/usePluginNotifications";
 
 const NO_PLUGIN_NOTIFICATIONS: PluginNotificationsController = { notification: null, dismiss: () => {}, runAction: () => {}, post: () => {} };
+import type { CollapsedCenterConflict, CollapsedTextAlign } from "../../../src/lib/settings/types";
 import type { CollapsedSlots } from "../../../src/windows/island/types";
 import { MiniRing } from "../../../src/components/MiniRing";
 import { useQQNotifications } from "../../../src/features/messages/qq-notifications/QQNotifications";
@@ -36,7 +37,19 @@ mockIPC((command) => {
   }];
 }, { shouldMockEvents: true });
 
-type State = { slots?: CollapsedSlots; task: string | null; todoCount?: number | null; agents: boolean; count: number; agentTitle?: string; lyric?: string; karaoke?: KaraokeLine };
+type State = {
+  slots?: CollapsedSlots;
+  task: string | null;
+  todoCount?: number | null;
+  agents: boolean;
+  count: number;
+  agentTitle?: string;
+  lyric?: string;
+  karaoke?: KaraokeLine;
+  centerConflict?: CollapsedCenterConflict;
+  textAlign?: CollapsedTextAlign;
+  showQuietButton?: boolean;
+};
 const usageRing = <MiniRing rings={[{ value: 0.62, color: "#7ccfff" }, { value: 0.28, color: "#b9a6ff" }]} ariaLabel="5 小时 62%，7 天 28%" title="5 小时 62%，7 天 28%" />;
 const sessionRing = <MiniRing segments={[{ value: 0.5, color: "#5ad19a" }, { value: 0.25, color: "#f5c46b" }, { value: 0.25, color: "#ff8a80" }]} size={22} label="4" ariaLabel="4 个会话" title="4 个会话：2 运行，1 等待，1 出错" />;
 const DEMO: State = {
@@ -60,6 +73,9 @@ function Fixture() {
       showCollapsedText={true} appearanceMode="classic" nativeGlassState="disabled"
       features={{ todo: true, music: false, clipboard: true, shelf: true, qq: false, wechat: false, qqMail: false, agents: state.agents, translation: false, calendar: false, screenshots: false, timer: false }}
       collapsedSlots={state.slots}
+      centerConflict={state.centerConflict}
+      textAlign={state.textAlign}
+      showQuietButton={state.showQuietButton}
       onOpenPage={(page) => { openedPage = page; }}
       onPageChange={() => {}} onWindowDragStart={() => {}} onCollapse={() => {}}
       onResetPosition={() => {}} minimizesToTray onMinimize={() => {}} onOpenSettings={() => {}} onOpenTranslator={() => {}} onTuck={() => {}} onReveal={() => {}} pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}>
@@ -230,6 +246,23 @@ async function runChecks() {
     await act(async () => { await new Promise(requestAnimationFrame); });
     check(bar().querySelector(".island__lyric .karaoke__track--moving"), "放不下的长句会跟着往左移");
     await set({ agentTitle: undefined, lyric: undefined, karaoke: undefined, task: null });
+
+    await arrange([{ id: "status-light", zone: "left" }, { id: "bar-clock", zone: "center" }]);
+    await set({ task: null, agents: false, count: 0, showQuietButton: false, slots: {} });
+    const clockSlot = bar().querySelector<HTMLElement>(".island__center-slot .clock-chip");
+    check(clockSlot !== null && !bar().querySelector(".island__quiet-button"),
+      "内置时钟放在中间车道时在中心槽位居中渲染，且可隐藏右侧快速收起圆点（C253）");
+    await set({ task: "写接口文档", centerConflict: "left", textAlign: "center" });
+    check(!bar().querySelector(".island__center-slot")
+      && flow().some((node) => node.classList.contains("clock-chip"))
+      && bar().querySelector(".island__open-button")?.getAttribute("data-align") === "center",
+      "有待办摘要且选退到左侧时，居中时钟让位到左侧，摘要文字居中对齐（C253）");
+    await set({ task: "写接口文档", centerConflict: "right" });
+    const rightFlow = flow();
+    check(!bar().querySelector(".island__center-slot") && rightFlow[rightFlow.length - 1]?.classList.contains("clock-chip"),
+      "有待办摘要且选退到右侧时，居中时钟让位到右侧（C253）");
+    await set({ task: null, centerConflict: "hide", textAlign: "left", showQuietButton: true });
+    await arrange(null);
 
     await act(async () => createRoot(rings).render(<>
       <MiniRing rings={[{ value: 0.5, color: "red" }, { value: 0, color: "blue" }]} ariaLabel="两圈" title="两圈提示" />

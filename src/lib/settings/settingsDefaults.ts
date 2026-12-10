@@ -8,7 +8,7 @@ import { DEFAULT_NOTCH_RIM_SETTINGS } from "./notchRimSettings.ts";
 import { DEFAULT_NOTCH_RING_SETTINGS } from "./notchRingSettings.ts";
 import { DEFAULT_PAGE_DIGIT_MODIFIERS, DEFAULT_PAGE_NEXT_SHORTCUT, DEFAULT_PAGE_PREVIOUS_SHORTCUT } from "./pageShortcuts.ts";
 import {
-  DEFAULT_AUTO_TUCK_RETRACT_DELAY_MS, DEFAULT_FONT_SCALE, DEFAULT_HOVER_COLLAPSE_DELAY_MS,
+  DEFAULT_AUTO_TUCK_RETRACT_DELAY_MS, DEFAULT_COLLAPSED_FIXED_WIDTH, DEFAULT_COLLAPSED_STRIP_PERCENT, DEFAULT_FONT_SCALE, DEFAULT_HOVER_COLLAPSE_DELAY_MS,
   DEFAULT_HOVER_EXPAND_DELAY_MS, DEFAULT_HOVER_SWITCH_DELAY_MS, DEFAULT_IDLE_DIM_OPACITY, DEFAULT_IDLE_DIM_SECONDS, DEFAULT_ISLAND_CORNER_RADIUS, DEFAULT_ISLAND_MOTION_SPEED, DEFAULT_ISLAND_OPACITY, DEFAULT_MAX_PANEL_HEIGHT, DEFAULT_PANEL_WIDTH, DEFAULT_SHELF_ITEMS, DEFAULT_SIDE_HEIGHT, DEFAULT_TASK_TEXT_COLOR,
 } from "./settingsLimits.ts";
 import { isMacOS } from "../platform.ts";
@@ -46,6 +46,13 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   panelWidth: DEFAULT_PANEL_WIDTH,
   pageSizes: {},
   collapsedWidthExtra: 0,
+  collapsedWidthMode: "auto",
+  collapsedFixedWidth: DEFAULT_COLLAPSED_FIXED_WIDTH,
+  collapsedStripPercent: DEFAULT_COLLAPSED_STRIP_PERCENT,
+  collapsedHeightPreset: "standard",
+  collapsedCenterConflict: "hide",
+  collapsedTextAlign: "left",
+  collapsedShowQuietButton: true,
   collapsedEdgeResize: "alt",
   collapsedResizeBadge: true,
   dragGrid: true,
@@ -102,6 +109,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   hoverSwitchPage: false,
   hoverSwitchDelayMs: DEFAULT_HOVER_SWITCH_DELAY_MS,
   wheelSwitchPage: false,
+  panelWheelSwitchModifiers: "off",
   rememberLastPage: false,
   fuyuTabIcon: false,
   minimizeAction: "tuck",
@@ -184,3 +192,5 @@ export const LEGACY_FALLBACKS = {
   messageNotice: "line",
   ...LEGACY_AGENT_FALLBACKS,
 } as const satisfies Partial<IslandSettings>;
+
+export const PANEL_WHEEL_SWITCH_MODIFIERS = ["off", "Alt", "Ctrl", "Shift"] as const;

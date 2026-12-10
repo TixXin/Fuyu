@@ -136,7 +136,42 @@
 
 .agent-usage__menu {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   margin-right: 6px;
+}
+
+.agent-usage__menu .agent-usage__menu {
+  margin-right: 0;
+}
+
+.agent-usage__bell-button {
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
+  border-radius: 999px;
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.05);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.agent-usage__bell-button:hover {
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.12);
+  color: var(--text-1);
+}
+
+.agent-usage__bell-button--active {
+  color: var(--color-accent);
+  border-color: rgba(var(--overlay-rgb, 255, 255, 255), 0.22);
+}
+
+.agent-usage__bell-button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .agent-usage__all-hidden {

@@ -5,10 +5,26 @@ import { SettingsSliderRow } from "../../../components/settings/SettingsSliderRo
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
-import { COLLAPSED_EDGE_RESIZES, DEFAULT_SETTINGS, MAX_ISLAND_CORNER_RADIUS, MAX_TOP_FILLET_RADIUS, MIN_COLLAPSED_WIDTH_EXTRA, MIN_ISLAND_CORNER_RADIUS, MIN_MAX_PANEL_HEIGHT, MIN_PANEL_WIDTH, MIN_TOP_FILLET_RADIUS } from "../../../lib/settings/settings";
+import {
+  COLLAPSED_EDGE_RESIZES,
+  COLLAPSED_HEIGHT_PRESETS,
+  COLLAPSED_WIDTH_MODES,
+  DEFAULT_SETTINGS,
+  MAX_COLLAPSED_STRIP_PERCENT,
+  MAX_ISLAND_CORNER_RADIUS,
+  MAX_TOP_FILLET_RADIUS,
+  MIN_COLLAPSED_FIXED_WIDTH,
+  MIN_COLLAPSED_STRIP_PERCENT,
+  MIN_COLLAPSED_WIDTH_EXTRA,
+  MIN_ISLAND_CORNER_RADIUS,
+  MIN_MAX_PANEL_HEIGHT,
+  MIN_PANEL_WIDTH,
+  MIN_TOP_FILLET_RADIUS,
+} from "../../../lib/settings/settings";
 import { maxPanelHeightFor, maxPanelWidthFor } from "../../../lib/settings/panelRoom";
-import { maxCollapsedWidthExtra } from "../../island/layout";
-import type { CollapsedEdgeResize, IslandCornerShape, IslandForm, IslandSettings } from "../../../lib/settings/types";
+import { maxCollapsedBarWidth, maxCollapsedWidthExtra } from "../../island/layout";
+import type { CollapsedEdgeResize, CollapsedHeightPreset, CollapsedWidthMode, IslandCornerShape, IslandForm, IslandSettings } from "../../../lib/settings/types";
+import { useIslandNotchShown } from "../useIslandNotchShown";
 import { PageSizesRows } from "./PageSizesRows";
 import { useIslandDockEdge } from "./useIslandDockEdge";
 
@@ -16,6 +32,7 @@ const FORMS = ["top", "pill", "notch"] as const satisfies readonly IslandForm[];
 const MAC_FORMS = ["auto", ...FORMS] as const satisfies readonly IslandForm[];
 const scale = (value: number) => `${value.toFixed(2)}x`;
 const pixels = (value: number) => `${Math.round(value)} px`;
+const percent = (value: number) => `${Math.round(value)}%`;
 const signedPixels = (value: number) => `${value > 0 ? "+" : ""}${Math.round(value)} px`;
 
 type LayoutSectionProps = {
@@ -37,6 +54,8 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
   const { settings } = props;
   const text = useTranslation().settings.layout;
   const change = changeWith(props);
+  const notch = useIslandNotchShown();
+  const maxFixed = Math.max(settings.collapsedFixedWidth, maxCollapsedBarWidth(settings.collapsedScale));
 
   return (
       <>
@@ -53,17 +72,74 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
           resetLabel={text.resetToDefault}
           onChange={(collapsedScale) => change({ ...settings, collapsedScale }, false)}
         />
-        <SettingsSliderRow
-          title={text.collapsedWidthExtra}
-          hint={text.collapsedWidthHint}
-          value={settings.collapsedWidthExtra}
-          min={MIN_COLLAPSED_WIDTH_EXTRA}
-          max={Math.max(settings.collapsedWidthExtra, maxCollapsedWidthExtra(settings.collapsedScale))}
-          step={1}
-          format={signedPixels}
-          defaultValue={DEFAULT_SETTINGS.collapsedWidthExtra}
-          resetLabel={text.resetToDefault}
-          onChange={(collapsedWidthExtra) => change({ ...settings, collapsedWidthExtra }, false)}
+        <SettingsRow
+          title={text.collapsedWidthMode}
+          hint={notch ? text.collapsedWidthModeNotchHint : text.collapsedWidthModeHint}
+          control={
+            <SettingsChoice<CollapsedWidthMode>
+              value={settings.collapsedWidthMode}
+              options={COLLAPSED_WIDTH_MODES.map((value) => ({ value, label: text.collapsedWidthModeOptions[value] }))}
+              ariaLabel={text.collapsedWidthMode}
+              disabled={notch}
+              onChange={(collapsedWidthMode) => change({ ...settings, collapsedWidthMode }, false)}
+            />
+          }
+        />
+        {(notch || settings.collapsedWidthMode === "auto") && (
+          <SettingsSliderRow
+            title={text.collapsedWidthExtra}
+            hint={text.collapsedWidthHint}
+            value={settings.collapsedWidthExtra}
+            min={MIN_COLLAPSED_WIDTH_EXTRA}
+            max={Math.max(settings.collapsedWidthExtra, maxCollapsedWidthExtra(settings.collapsedScale))}
+            step={1}
+            format={signedPixels}
+            defaultValue={DEFAULT_SETTINGS.collapsedWidthExtra}
+            resetLabel={text.resetToDefault}
+            onChange={(collapsedWidthExtra) => change({ ...settings, collapsedWidthExtra }, false)}
+          />
+        )}
+        {!notch && settings.collapsedWidthMode === "fixed" && (
+          <SettingsSliderRow
+            title={text.collapsedFixedWidth}
+            hint={text.collapsedFixedWidthHint}
+            value={settings.collapsedFixedWidth}
+            min={MIN_COLLAPSED_FIXED_WIDTH}
+            max={maxFixed}
+            step={2}
+            format={pixels}
+            defaultValue={DEFAULT_SETTINGS.collapsedFixedWidth}
+            resetLabel={text.resetToDefault}
+            onChange={(collapsedFixedWidth) => change({ ...settings, collapsedFixedWidth }, false)}
+          />
+        )}
+        {!notch && settings.collapsedWidthMode === "strip" && (
+          <SettingsSliderRow
+            title={text.collapsedStripPercent}
+            hint={text.collapsedStripPercentHint}
+            description={settings.collapsedStripPercent >= 92 ? text.collapsedStripWideWarning : undefined}
+            value={settings.collapsedStripPercent}
+            min={MIN_COLLAPSED_STRIP_PERCENT}
+            max={MAX_COLLAPSED_STRIP_PERCENT}
+            step={1}
+            format={percent}
+            defaultValue={DEFAULT_SETTINGS.collapsedStripPercent}
+            resetLabel={text.resetToDefault}
+            onChange={(collapsedStripPercent) => change({ ...settings, collapsedStripPercent }, false)}
+          />
+        )}
+        <SettingsRow
+          title={text.collapsedHeightPreset}
+          hint={text.collapsedHeightPresetHint}
+          control={
+            <SettingsChoice<CollapsedHeightPreset>
+              value={settings.collapsedHeightPreset}
+              options={COLLAPSED_HEIGHT_PRESETS.map((value) => ({ value, label: text.collapsedHeightPresetOptions[value] }))}
+              ariaLabel={text.collapsedHeightPreset}
+              disabled={notch}
+              onChange={(collapsedHeightPreset) => change({ ...settings, collapsedHeightPreset }, false)}
+            />
+          }
         />
         <SettingsRow
           title={text.collapsedEdgeResize}

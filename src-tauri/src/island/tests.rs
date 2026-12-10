@@ -792,7 +792,8 @@ fn a_grown_message_preview_takes_clicks_on_its_whole_height() {
 
 #[test]
 fn the_collapsed_height_stays_between_the_bar_and_its_ceiling() {
-    assert_eq!(grown_collapsed_height(10.0), COLLAPSED_ISLAND_HEIGHT);
+    assert_eq!(grown_collapsed_height(10.0), MIN_COLLAPSED_ISLAND_HEIGHT);
+    assert_eq!(grown_collapsed_height(30.0), 30.0);
     assert_eq!(grown_collapsed_height(96.0), 96.0);
     assert_eq!(grown_collapsed_height(1000.0), MAX_GROWN_COLLAPSED_HEIGHT);
     assert_eq!(grown_collapsed_height(f64::NAN), COLLAPSED_ISLAND_HEIGHT);

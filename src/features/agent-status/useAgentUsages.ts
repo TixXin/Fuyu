@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import { AGENT_USAGE_SOURCES, type AgentUsageSource } from "./agentSettings";
 import { getAgentCost, getAgentUsage, getAntigravityUsage, getCodexUsage, getCursorUsage, getHoverUsage, getPlanUsage, type AgentUsage, type HoverUsage } from "./api";
+import { useOfficialResetSettings } from "./reset-feed/useOfficialResetSettings";
 import { CREDIT_SOURCES, EMPTY_USAGES, type AgentUsages, type OtherSource } from "./usage";
 
 const REFRESH_MS = 30_000;
 
 const OTHER_READERS: Record<OtherSource, () => Promise<AgentUsage>> = {
-  antigravity: getAntigravityUsage,
+  antigravity: () => getAntigravityUsage(false),
   cursor: getCursorUsage,
   glm: () => getPlanUsage("glm"),
   kimi: () => getPlanUsage("kimi"),
@@ -20,12 +21,12 @@ function logged<T>(what: string, read: () => Promise<T>): Promise<T | null> {
   });
 }
 
-async function readUsages(sources: readonly AgentUsageSource[], withCost: boolean): Promise<AgentUsages> {
+async function readUsages(sources: readonly AgentUsageSource[], withCost: boolean, askCodexOpenai: boolean): Promise<AgentUsages> {
   const others = (Object.keys(OTHER_READERS) as OtherSource[]).filter((source) => sources.includes(source));
   const credits = CREDIT_SOURCES.filter((source) => sources.includes(source));
   const [claude, codex, otherValues, creditValues, cost] = await Promise.all([
     sources.includes("claudeCode") ? logged("Claude", getAgentUsage) : null,
-    sources.includes("codex") ? logged("Codex", getCodexUsage) : null,
+    sources.includes("codex") ? logged("Codex", () => getCodexUsage(askCodexOpenai ? { askOpenai: true } : undefined)) : null,
     Promise.all(others.map((source) => logged(source, OTHER_READERS[source]))),
     Promise.all(credits.map((source) => logged<HoverUsage>(source, () => getHoverUsage(source)))),
     withCost ? logged("cost", getAgentCost) : null,
@@ -44,6 +45,8 @@ async function readUsages(sources: readonly AgentUsageSource[], withCost: boolea
 
 export function useAgentUsages(enabled: boolean, sources: readonly AgentUsageSource[] = AGENT_USAGE_SOURCES, withCost = true): AgentUsages {
   const [usages, setUsages] = useState<AgentUsages>(EMPTY_USAGES);
+  const [resetSettings] = useOfficialResetSettings();
+  const askCodexOpenai = resetSettings.codexOfficialUsage;
   const key = sources.join(",");
 
   useEffect(() => {
@@ -54,7 +57,7 @@ export function useAgentUsages(enabled: boolean, sources: readonly AgentUsageSou
     let cancelled = false;
     const wanted = key.split(",") as AgentUsageSource[];
     const refresh = () => {
-      void readUsages(wanted, withCost).then((next) => {
+      void readUsages(wanted, withCost, askCodexOpenai).then((next) => {
         if (!cancelled) setUsages(next);
       });
     };
@@ -64,7 +67,7 @@ export function useAgentUsages(enabled: boolean, sources: readonly AgentUsageSou
       cancelled = true;
       stop();
     };
-  }, [enabled, key, withCost]);
+  }, [enabled, key, withCost, askCodexOpenai]);
 
   return usages;
 }

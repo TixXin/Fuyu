@@ -146,6 +146,7 @@ pub(super) fn parse_snapshot(text: &str, updated_at: Option<i64>) -> Option<Agen
         plan: None,
         source: UsageSource::Statusline,
         error: None,
+        reset_credits: Vec::new(),
     })
 }
 

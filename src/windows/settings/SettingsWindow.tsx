@@ -310,7 +310,13 @@ export function SettingsWindow() {
                 external={activeLayout.activeEntry.external}
                 onCrash={activeLayout.onLayoutCrash}
               >
-                <ActiveLayoutComponent {...layoutProps} />
+                {activeLayout.isExternalActive ? (
+                  <div className="plugin-slot settings-layout-host">
+                    <ActiveLayoutComponent {...layoutProps} />
+                  </div>
+                ) : (
+                  <ActiveLayoutComponent {...layoutProps} />
+                )}
               </SettingsLayoutBoundary>
             )}
             {activeLayout.missingSwitch && (

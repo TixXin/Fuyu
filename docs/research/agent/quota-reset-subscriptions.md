@@ -1,6 +1,6 @@
 # Codex / Antigravity / Claude 官网重置额度与消息订阅通知调研与方案
 
-> 日期：2026-12-09。问题：为浮屿（Fuyu）的 AI Agent 模块增加 OpenAI Codex、Google Antigravity（AGY）与 Anthropic Claude 的「官网重置额度消息订阅通知」功能，全网调研各家机制、公开追踪源与同类开源方案，并形成适配浮屿架构的落地方案。范围：三家官方额度与重置卡接口、9 个全网公开重置追踪站点的一手 API/RSS 实测（2026-12-09）、GitHub 开源项目源码与文档（Quosparr、CodexBar、reset、codex-reset-radar、codex-reset-checker、codex-quota-monitor、codex-wechat-alert 等），以及浮屿现有额度与推送代码盘点。相关任务：B115（#1858，P0 实施）。
+> 日期：2026-12-09。问题：为浮屿（Fuyu）的 AI Agent 模块增加 OpenAI Codex、Google Antigravity（AGY）与 Anthropic Claude 的「官网重置额度消息订阅通知」功能，全网调研各家机制、公开追踪源与同类开源方案，并形成适配浮屿架构的落地方案。范围：三家官方额度与重置卡接口、9 个全网公开重置追踪站点的一手 API/RSS 实测（2026-12-09）、GitHub 开源项目源码与文档（Quosparr、CodexBar、reset、codex-reset-radar、codex-reset-checker、codex-quota-monitor、codex-wechat-alert 等），以及浮屿现有额度与推送代码盘点。相关任务：B115（#1858，P0 实施）、B116（#1868，P1 实施）。
 
 ## 结论
 

@@ -1,3 +1,5 @@
+import type { PanelWheelSwitchModifiers } from "../../lib/settings/types";
+
 export const WHEEL_THRESHOLD_PX = 50;
 export const WHEEL_LINE_PX = 40;
 export const WHEEL_SETTLE_MS = 450;
@@ -159,4 +161,45 @@ export function handleHeaderWheelSwitch<Page extends string>(
   onStep?.(step);
   onPageChange(pages[nextIndex]);
   return true;
+}
+
+export type WheelModifierEvent = {
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+};
+
+export type PanelWheelEvent = HeaderWheelEvent & WheelModifierEvent;
+
+export function matchesWheelModifier(
+  event: WheelModifierEvent,
+  modifier: PanelWheelSwitchModifiers,
+): boolean {
+  if (modifier === "off") return false;
+  if (modifier === "Alt") return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+  if (modifier === "Ctrl") return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+  if (modifier === "Shift") return event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+  return false;
+}
+
+export function handlePanelWheelSwitch<Page extends string>(
+  event: PanelWheelEvent,
+  options: {
+    enabled: boolean;
+    modifier: PanelWheelSwitchModifiers;
+    pages: readonly Page[];
+    currentPage: Page;
+    tracker: WheelPageSwitchTracker;
+    now: number;
+    devicePixelRatio?: number;
+    onPageChange: (page: Page) => void;
+    onStep?: (step: -1 | 1) => void;
+  },
+): boolean {
+  if (!options.enabled || !matchesWheelModifier(event, options.modifier)) return false;
+  if (options.pages.length > 1 && options.pages.includes(options.currentPage)) {
+    event.preventDefault();
+  }
+  return handleHeaderWheelSwitch(event, options);
 }

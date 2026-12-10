@@ -61,14 +61,14 @@ export function measureCollapsedContent(bar: HTMLElement) {
   const sum = (elements: HTMLElement[]) => elements.reduce((total, element) => total + naturalWidth(element) + gap, 0);
   const open = children[openIndex];
   const openStyle = getComputedStyle(open);
-  const center = open.querySelector<HTMLElement>(CENTER_SLOT);
+  const center = bar.querySelector<HTMLElement>(`:scope > ${CENTER_SLOT}`) ?? open.querySelector<HTMLElement>(CENTER_SLOT);
   return contentNeed({
     padStart: px(style.paddingLeft),
     padEnd: px(style.paddingRight),
     left: sum(children.slice(0, openIndex)),
     right: sum(children.slice(openIndex + 1)),
     open: px(openStyle.paddingLeft) + px(openStyle.paddingRight),
-    center: center && center.getClientRects().length > 0 ? center.scrollWidth : 0,
+    center: center && center.getClientRects().length > 0 ? Math.max(center.scrollWidth, naturalWidth(center)) : 0,
   });
 }
 

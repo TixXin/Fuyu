@@ -23,6 +23,7 @@ pub(super) const MIN_COLLAPSED_ISLAND_WIDTH: f64 = 280.0;
 pub(super) const COLLAPSED_ISLAND_WIDTH: f64 = 340.0;
 pub(super) const MIN_ADJUSTED_COLLAPSED_WIDTH: f64 = 220.0;
 pub(super) const MAX_ADJUSTED_COLLAPSED_WIDTH: f64 = 520.0;
+pub(super) const MIN_COLLAPSED_ISLAND_HEIGHT: f64 = 28.0;
 pub(super) const COLLAPSED_ISLAND_HEIGHT: f64 = 38.0;
 pub(super) const PREVIEW_ISLAND_HEIGHT: f64 = 86.0;
 pub(super) const MIN_PREVIEW_ISLAND_WIDTH: f64 = 400.0;
@@ -30,7 +31,7 @@ pub(super) const MAX_GROWN_COLLAPSED_HEIGHT: f64 = 140.0;
 
 pub(super) fn grown_collapsed_height(height: f64) -> f64 {
     if height.is_finite() {
-        height.clamp(COLLAPSED_ISLAND_HEIGHT, MAX_GROWN_COLLAPSED_HEIGHT)
+        height.clamp(MIN_COLLAPSED_ISLAND_HEIGHT, MAX_GROWN_COLLAPSED_HEIGHT)
     } else {
         COLLAPSED_ISLAND_HEIGHT
     }

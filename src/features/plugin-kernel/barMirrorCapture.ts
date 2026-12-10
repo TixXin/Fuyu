@@ -108,7 +108,7 @@ export function captureBarMirror(): MirrorFrame {
     html,
     items,
     more: one(".island__more-chip"),
-    middle: one(form === "notch" ? ".island__notch-gap" : ".island__open-button"),
+    middle: one(form === "notch" ? ".island__notch-gap" : bar.hasAttribute("data-coexist") ? ".island__center-slot" : ".island__open-button"),
     center: one(".island__center-slot"),
   };
 }

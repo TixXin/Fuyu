@@ -124,20 +124,13 @@ export function pageShortcutOrder(features: IslandFeatures): IslandPage[] {
 }
 
 export function headerPageOrder(features: IslandFeatures, hasTranslator = true): IslandPage[] {
-  const dots = headerDotPages(switchable(), features).map((item) => item.id as IslandPage);
+  const dots = new Set<IslandPage>(headerDotPages(switchable(), features).map((item) => item.id as IslandPage));
   const shortcutOrder = pageShortcutOrder(features);
-  const agentsShown = isPageShown("agents", features);
-  const agentsAt = agentsShown ? shortcutOrder.indexOf("agents") : -1;
-  const leading = dots.filter((id) => {
-    const at = shortcutOrder.indexOf(id);
-    return at >= 0 && at < agentsAt;
-  });
-  const trailing = dots.filter((id) => !leading.includes(id));
+  const ordered = shortcutOrder.filter(
+    (id) => dots.has(id) || (id === "agents" && isPageShown("agents", features)) || (id === "qq" && isPageShown("qq", features)),
+  );
   return [
-    ...leading,
-    ...(agentsShown ? (["agents"] as const) : []),
-    ...trailing,
-    ...(isPageShown("qq", features) ? (["qq"] as const) : []),
+    ...ordered,
     ...(hasTranslator && isPageShown("translation", features) ? (["translation"] as const) : []),
   ];
 }

@@ -35,7 +35,8 @@
   opacity: 0.35;
 }
 
-.island-bar-preview__zone .island-bar-preview__item {
+.island-bar-preview__zone .island-bar-preview__item,
+.island-bar-preview__center .island-bar-preview__item {
   cursor: grab;
   touch-action: none;
 }

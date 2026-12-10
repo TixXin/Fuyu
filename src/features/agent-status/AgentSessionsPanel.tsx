@@ -303,7 +303,7 @@ export function AgentSessionsPanel({
         {emptyContent ?? (
           <>
             {showUsage && <div className="agent-sessions__usage"><AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} /></div>}
-            {!reveal && <OfficialResetStrip snapshot={officialResetFeed} hiddenProviders={usageView?.agentsOff ?? []} now={now} />}
+            {!reveal && <OfficialResetStrip snapshot={officialResetFeed} usages={usages} hiddenProviders={usageView?.agentsOff ?? []} now={now} />}
             {headerAction && <div className="agent-v__bar agent-v__bar--end">{headerAction}</div>}
             <div className="agent-sessions__empty"><strong>{t.agent.sessions.empty}</strong><span>{t.agent.sessions.emptyHint}</span></div>
           </>
@@ -384,7 +384,7 @@ export function AgentSessionsPanel({
           <AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} />
         </div>
       )}
-      {!reveal && <OfficialResetStrip snapshot={officialResetFeed} hiddenProviders={usageView?.agentsOff ?? []} now={now} />}
+      {!reveal && <OfficialResetStrip snapshot={officialResetFeed} usages={usages} hiddenProviders={usageView?.agentsOff ?? []} now={now} />}
       {recentBar}
       <div key={view} className="agent-sessions__stage">
         {renderView()}

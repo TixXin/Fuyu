@@ -43,7 +43,6 @@ const altArrow = (element: Element, key: string) => element.dispatchEvent(new Ke
 const tabs = () => [...document.querySelectorAll<HTMLElement>(".settings-tabs__tab")].map((tab) => tab.dataset.tab);
 const activeTab = () => document.querySelector<HTMLElement>(".settings-tabs__tab--active")?.dataset.tab;
 const rowTitles = () => [...document.querySelectorAll(".editor-panel .settings-row__title")].map((title) => title.textContent);
-const headButtons = () => [...document.querySelectorAll<HTMLElement>(".expanded-preview__head-start .expanded-preview__tab--button")].map((tab) => tab.dataset.page).join();
 const headActions = () => [...document.querySelectorAll<HTMLElement>(".expanded-preview__action")].map((action) => action.dataset.action).join();
 const islandBox = () => document.querySelector<HTMLElement>(".expanded-preview__island")?.style;
 const openTab = (tab: string) => act(async () => { document.querySelector<HTMLButtonElement>(`.settings-tabs__tab[data-tab='${tab}']`)!.click(); });
@@ -55,8 +54,8 @@ export async function checkIslandPages(check: (condition: unknown, message: stri
   check(before[0] === "panel:fuyu" && before[1] === "agents" && before[2] === "todo" && before.includes("timer") && before.includes("qq") && previewTabs()[0] === "panel:fuyu"
     && document.querySelector(".expanded-preview__tab[data-page='panel:fuyu'] svg.lucide-house") && !document.querySelector(".layout-chip--create") && !document.querySelector(".collapsed-lanes"),
     "The expanded panel tab draws its preview and lists the Fuyu page first, then the built-in pages in today's order, with no way to make more panels");
-  check(headButtons() === "qq" && !document.querySelector(".expanded-preview__tab--page[data-page='qq']") && headActions() === "layout,settings" && islandBox()?.width === "800px" && islandBox()?.height === "320px",
-    "The preview header is the island's: page tabs, then messages as a bell button, layout and settings on the right, at the page's real size");
+  check(previewTabs().includes("qq") && document.querySelector(".expanded-preview__tab--page[data-page='qq'] svg.lucide-bell") && headActions() === "layout,settings" && islandBox()?.width === "800px" && islandBox()?.height === "320px",
+    "The preview header is the island's: page tabs including messages with a bell icon in page order, layout and settings on the right, at the page's real size");
   await act(async () => { altArrow(pageRow("todo")!, "ArrowLeft"); });
   check(pageIds()[1] === "todo" && savedPages()?.order[1] === "todo" && previewTabs()[1] === "todo", "Alt+Left moves a page forward, saves the order and the preview follows");
   await act(async () => { pageRow("music")!.querySelector<HTMLButtonElement>(".layout-chip__action")!.click(); });

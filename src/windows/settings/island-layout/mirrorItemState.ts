@@ -21,7 +21,7 @@ export function seenOnBar(
     }
     if (!middle) continue;
     const center = box.left + box.width / 2;
-    const side: CollapsedZone | null = center < middle.left ? "left" : center > middle.left + middle.width ? "right" : null;
+    const side: "left" | "right" | null = center < middle.left ? "left" : center > middle.left + middle.width ? "right" : null;
     if (side && side !== zone) seen.set(id, side);
   }
   return seen;

@@ -350,7 +350,7 @@ fn now_ms() -> i64 {
 }
 
 fn empty(provider: PlanProvider) -> AgentUsage {
-    AgentUsage { updated_at: None, five_hour: None, seven_day: None, models: Vec::new(), plan: None, source: provider.source(), error: None }
+    AgentUsage { updated_at: None, five_hour: None, seven_day: None, models: Vec::new(), plan: None, source: provider.source(), error: None, reset_credits: Vec::new() }
 }
 
 pub(super) async fn read(provider: PlanProvider, refresh: bool) -> AgentUsage {

@@ -5,7 +5,7 @@ import { placeItem, sameLayout, type LaneId } from "./laneMoves";
 const DRAG_START_PX = 4;
 const RETARGET_MS = 120;
 
-export type DropLane = LaneId | "center";
+export type DropLane = LaneId;
 export type LaneDrag = { id: string; lane: DropLane | null };
 type Hit = { lane: DropLane; before: string | null };
 
@@ -23,9 +23,11 @@ function locate(x: number, y: number, id: string): Hit | null {
   if (!element) return null;
   const bar = element.closest<HTMLElement>("[data-lane-bar]");
   const host = element.closest<HTMLElement>("[data-lane]");
-  if (bar && (!host || host.dataset.lane === "center")) {
+  if (bar && !host) {
     const box = bar.getBoundingClientRect();
-    const lane = x < box.left + box.width / 2 ? "left" : "right";
+    const ratio = box.width > 0 ? (x - box.left) / box.width : 0.5;
+    const hasCenter = bar.querySelector("[data-lane='center']") !== null;
+    const lane: DropLane = hasCenter ? (ratio < 0.35 ? "left" : ratio > 0.65 ? "right" : "center") : (ratio < 0.5 ? "left" : "right");
     const zone = bar.querySelector(`[data-lane='${lane}']`);
     return { lane, before: lane === "right" && zone ? firstAfter(zone, id, -Infinity, -Infinity) : null };
   }
@@ -85,7 +87,7 @@ export function useLaneDrag({ placements, listed, onDraft, onDrop, onCancel }: {
     const aim = (x: number, y: number) => {
       const hit = locate(x, y, id);
       show(hit?.lane ?? null);
-      if (!hit || hit.lane === "center") return hit;
+      if (!hit) return hit;
       const next = placeItem(snapshot, id, hit.lane, hit.before, listed);
       if (!sameLayout(next, current)) {
         current = next;
@@ -115,7 +117,7 @@ export function useLaneDrag({ placements, listed, onDraft, onDrop, onCancel }: {
       const hit = commit && x !== undefined && y !== undefined ? aim(x, y) : null;
       setDrag(null);
       onDraft(null);
-      if (hit && hit.lane !== "center") onDrop(snapshot, current, id);
+      if (hit) onDrop(snapshot, current, id);
       else onCancel(id);
     };
     const up = (upEvent: PointerEvent) => finish(true, upEvent.clientX, upEvent.clientY);

@@ -63,6 +63,7 @@ fn empty(source: UsageSource) -> AgentUsage {
         plan: None,
         source,
         error: None,
+        reset_credits: Vec::new(),
     }
 }
 
@@ -89,6 +90,7 @@ pub(super) async fn read(refresh: bool) -> AgentUsage {
             plan: windows.plan,
             source,
             error: None,
+            reset_credits: Vec::new(),
         },
         Err((source, failure)) => {
             let mut base = previous

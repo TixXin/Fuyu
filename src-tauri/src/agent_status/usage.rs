@@ -20,6 +20,16 @@ pub struct UsageWindow {
     pub(crate) resets_at: Option<i64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetCredit {
+    pub(crate) id: String,
+    pub(crate) remaining: u32,
+    pub(crate) total: u32,
+    pub(crate) expires_at: Option<i64>,
+    pub(crate) redeem_url: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentUsage {
@@ -30,6 +40,8 @@ pub struct AgentUsage {
     pub(crate) plan: Option<String>,
     pub(crate) source: UsageSource,
     pub(crate) error: Option<UsageError>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) reset_credits: Vec<ResetCredit>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -108,6 +120,7 @@ pub(super) fn parse_snapshot(text: &str) -> Option<AgentUsage> {
         plan: snapshot["balance_label"].as_str().map(str::trim).filter(|plan| !plan.is_empty()).map(str::to_string),
         source: UsageSource::Hud,
         error: None,
+        reset_credits: Vec::new(),
     };
     (usage.five_hour.is_some() || usage.seven_day.is_some() || !usage.models.is_empty()).then_some(usage)
 }
@@ -159,6 +172,7 @@ pub(super) fn from_api(api: ClaudeUsage) -> AgentUsage {
         plan: None,
         source: UsageSource::Api,
         error: api.error,
+        reset_credits: api.reset_credits,
     }
 }
 
@@ -198,13 +212,16 @@ pub(super) fn merge(hud: Option<AgentUsage>, api: Option<ClaudeUsage>) -> Option
     let mut usage = match hud {
         Some(hud) if api_newer => AgentUsage { models: Vec::new(), ..hud },
         Some(hud) => hud,
-        None => AgentUsage { updated_at: None, five_hour: None, seven_day: None, models: Vec::new(), plan: None, source: UsageSource::Hud, error: None },
+        None => AgentUsage { updated_at: None, five_hour: None, seven_day: None, models: Vec::new(), plan: None, source: UsageSource::Hud, error: None, reset_credits: Vec::new() },
     };
     if api_newer {
         usage.updated_at = api_at;
         usage.five_hour = api_window(api.five_hour);
         usage.seven_day = api_window(api.seven_day);
         usage.source = UsageSource::Api;
+    }
+    if !api.reset_credits.is_empty() {
+        usage.reset_credits = api.reset_credits;
     }
     usage.error = api.error;
     Some(usage)

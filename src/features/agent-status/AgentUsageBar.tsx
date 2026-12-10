@@ -12,6 +12,7 @@ import type { UsageToggle } from "./UsageBits";
 import { expiredLines, usageLines, usageSources, DEFAULT_USAGE_VIEW, type AgentUsages, type UsageLine, type UsageView } from "./usage";
 import { useAgentUsages } from "./useAgentUsages";
 import { AgentUsageMenu, type UsageViewChange } from "./AgentUsageMenu";
+import { WindowResetBellButton } from "./reset-feed/WindowResetBellButton";
 import "./AgentUsageBar.css";
 import "./AgentUsageLayouts.css";
 
@@ -49,7 +50,12 @@ export function AgentUsageBar({ usages: given, view = DEFAULT_USAGE_VIEW, onView
     return (
       <div className="agent-usage-box agent-usage-box--hidden" data-layout="hidden">
         <p className="agent-usage__all-hidden">{onViewChange ? t.agent.usage.allHiddenMenu : t.agent.usage.allHidden}</p>
-        {onViewChange && <AgentUsageMenu view={view} sources={sources} onChange={onViewChange} />}
+        {onViewChange && (
+        <span className="agent-usage__menu">
+          <WindowResetBellButton usages={usages} hiddenProviders={view.agentsOff ?? []} />
+          <AgentUsageMenu view={view} sources={sources} onChange={onViewChange} />
+        </span>
+      )}
       </div>
     );
   }
@@ -69,7 +75,12 @@ export function AgentUsageBar({ usages: given, view = DEFAULT_USAGE_VIEW, onView
         {lines.length > 0 && <UsageLayout lines={lines} now={usages.readAt} view={view} onToggle={onToggle} />}
         {expired.length > 0 && <AgentUsageExpired lines={expired} now={usages.readAt} onToggle={onToggle} />}
       </div>
-      {onViewChange && <AgentUsageMenu view={view} sources={sources} onChange={onViewChange} />}
+      {onViewChange && (
+        <span className="agent-usage__menu">
+          <WindowResetBellButton usages={usages} hiddenProviders={view.agentsOff ?? []} />
+          <AgentUsageMenu view={view} sources={sources} onChange={onViewChange} />
+        </span>
+      )}
     </div>
   );
 }

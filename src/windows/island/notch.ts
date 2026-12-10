@@ -105,7 +105,7 @@ export function notchFittedWidth(width: number, notch: IslandNotch | null, colla
 export const NOTCH_CONTENT_GAP = 8;
 const POPUP_TOP_PADDING = 8;
 const HEADER_BAND = 18 + 34;
-const NOTCH_HEADER_SIDE = 210;
+const NOTCH_HEADER_SIDE = 240;
 const NOTCH_HEADER_MARGIN = 16;
 const EXPANDED_SIDE_PADDING = 40;
 

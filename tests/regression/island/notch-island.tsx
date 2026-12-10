@@ -179,7 +179,7 @@ async function runChecks() {
     await settleTransitions();
     check(!document.querySelector(".island__header-more"), "页面少了以后「··· +N」消失");
     const rightButtons = [...document.querySelectorAll<HTMLElement>(".window-actions:not(.window-actions--lead) button")].map(box);
-    check(!document.querySelector(".window-actions--lead") && rightButtons.length > 2 && rightButtons.every((button) => button.left >= notchLeft + NOTCH.width - 0.5 && button.right <= box(island()).right + 0.5), "提醒、翻译、截图这些按钮挪到刘海右边，左边只放页面图标");
+    check(!document.querySelector(".window-actions--lead") && rightButtons.length >= 2 && rightButtons.every((button) => button.left >= notchLeft + NOTCH.width - 0.5 && button.right <= box(island()).right + 0.5), "翻译、设置等操作按钮挪到刘海右边，左边只放页面图标");
     await set({ popup: true });
     await settleTransitions();
     const band = document.querySelector<HTMLElement>(".island__notch-band");

@@ -87,6 +87,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
   - `plugin-base`：插件平台第 3 版的基座（宿主、插件接口、协议）；不能 import `src/`，有测试检查。
   - 插件开发者工具（pnpm workspace，第 3 版）：`plugin-cli`（命令行，npm 上发成 `fuyu-plugin` 2.x）、`create-plugin`（脚手架，发成 `create-fuyu-plugin` 2.x）、`plugin-manifest`、`plugin-market`、`plugin-review`、`plugin-services`。第 2 版的 SDK、脚手架和 PowerShell 模块已在 E36.6.6 删除。
   - `vscode-extension`：切到会话终端的 VS Code 扩展，不在 workspace 里，`pnpm dlx @vscode/vsce package --no-dependencies` 打包。
+  - `mobile-relay`：手机远控的零依赖无状态 E2EE 盲中继与 Docker Compose 一键自托管部署包（E113.4），不在 workspace 里，单测由根 `pnpm test` 自动覆盖。
 - `plugins/`：插件市场，不进入发布产物。
   - `v3/official/` 第 3 版的官方插件。
   - 冻结的第 2 版市场，只给切换到 `TixXin/fuyu-plugins` 之前发布的旧岛屿读，内容不再改（E36.6.6）：`index.json` 与 `index.json.sig` 索引，`revoked.json` 与 `revoked.json.sig` 撤销名单，`packages/` 已签名的 zip；`signing-keys.json`（旧岛屿编译进去的可信公钥）、`legacy-index-key.json`（给索引签名的旧密钥）、`author-key.json`（官方作者公钥）。紧急撤销时用 `pnpm plugins:resign` 重签，见 [market-ops.md](plugins/market-ops.md)。第 2 版的示例插件、草稿、单文件 SDK 和协议描述已删除。

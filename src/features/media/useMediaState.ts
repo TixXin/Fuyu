@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useErrorText } from "../../i18n";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
-import { getMediaState, sendMediaCommand, type AudioLevel, type MediaCommand, type MediaPlaybackStatus, type MediaSessionChange, type MediaState } from "./api";
+import { getMediaState, seekMedia, sendMediaCommand, type AudioLevel, type MediaCommand, type MediaPlaybackStatus, type MediaSessionChange, type MediaState } from "./api";
+import { clampSeekMs } from "./seek";
 import { audioPeakStore } from "./audioPeakStore";
 import { DEFAULT_MEDIA_STATE, isSameMediaState } from "./mediaState";
 import { playbackPosition } from "./lyrics/lrc";
@@ -264,6 +265,39 @@ export function useMediaState(enabled = true) {
     void refreshMediaState();
   }, [effectiveMediaTarget, enabled, refreshMediaState]);
 
+  const seekTo = useCallback(
+    async (positionMs: number) => {
+      const current = mediaStateRef.current;
+      if (!current.canSeek || current.durationMs <= 0) return;
+      const targetMs = clampSeekMs(positionMs, current.durationMs);
+      const target = mediaTargetRef.current ?? undefined;
+      const now = Date.now();
+      setMediaCommandError(null);
+      setMediaState((prev) => ({
+        ...prev,
+        positionMs: targetMs,
+        updatedAt: now,
+      }));
+      try {
+        const nextMediaState = await seekMedia(targetMs, target);
+        audioPeakStore.mergeSnapshot(
+          nextMediaState.audioPeak,
+          nextMediaState.audioActive,
+          nextMediaState.playbackStatus === "paused",
+        );
+        setMediaState((prev) => {
+          const settled = { ...keepIslandTimeline(nextMediaState, prev), audioPeak: 0 };
+          return isSameMediaState(prev, settled) ? prev : settled;
+        });
+      } catch (error) {
+        console.error("Failed to seek media", error);
+        setMediaCommandError(errorText(error));
+        await refreshMediaState();
+      }
+    },
+    [errorText, refreshMediaState],
+  );
+
   const alignPosition = useCallback((positionMs: number) => {
     if (trackClock.current.key === null) return;
     const now = Date.now();
@@ -279,6 +313,7 @@ export function useMediaState(enabled = true) {
     mediaCommandError,
     musicSourcePriority,
     runMediaCommand,
+    seekTo,
     reorderMusicSource,
     removeMusicSource,
   }), [
@@ -289,6 +324,7 @@ export function useMediaState(enabled = true) {
     mediaCommandError,
     musicSourcePriority,
     runMediaCommand,
+    seekTo,
     reorderMusicSource,
     removeMusicSource,
   ]);

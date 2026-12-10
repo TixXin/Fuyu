@@ -1,4 +1,4 @@
-export type CollapsedZone = "left" | "right";
+export type CollapsedZone = "left" | "center" | "right";
 export type CollapsedPlacement = { id: string; zone: CollapsedZone; hidden?: boolean; shelf?: boolean };
 
 export const COLLAPSED_ITEMS_KEY = "fuyu-collapsed-items";
@@ -7,6 +7,8 @@ const LAYOUT_VERSION = 1;
 
 const DEFAULT_ORDER: readonly { id: string; zone: CollapsedZone }[] = [
   { id: "status-light", zone: "left" },
+  { id: "center", zone: "center" },
+  { id: "bar-clock", zone: "center" },
   { id: "mail", zone: "right" },
   { id: "update", zone: "right" },
   { id: "plugin:", zone: "right" },
@@ -17,9 +19,10 @@ const DEFAULT_ORDER: readonly { id: string; zone: CollapsedZone }[] = [
   { id: "session-count", zone: "right" },
 ];
 
-const HIDDEN_BY_DEFAULT: ReadonlySet<string> = new Set(["battery", "peripheral-battery"]);
+const HIDDEN_BY_DEFAULT: ReadonlySet<string> = new Set(["bar-clock", "battery", "peripheral-battery"]);
 
 export const COLLAPSED_ITEM_PLUGINS: Readonly<Record<string, string>> = {
+  center: "center-pattern",
   mail: "messages",
   update: "updater",
   "device-use": "device-use",
@@ -51,7 +54,7 @@ function defaultSlot(id: string) {
 const isPlacement = (value: unknown): value is CollapsedPlacement =>
   typeof value === "object" && value !== null
   && typeof (value as CollapsedPlacement).id === "string"
-  && ((value as CollapsedPlacement).zone === "left" || (value as CollapsedPlacement).zone === "right");
+  && ((value as CollapsedPlacement).zone === "left" || (value as CollapsedPlacement).zone === "center" || (value as CollapsedPlacement).zone === "right");
 
 export function loadCollapsedPlacements(): CollapsedPlacement[] {
   try {
@@ -86,7 +89,9 @@ export function arrangeCollapsedItems(offered: readonly string[], saved: readonl
       if (placement.zone === zone && other <= rank && other >= afterRank) [after, afterRank] = [index, other];
     });
     const firstOfZone = result.findIndex((placement) => placement.zone === zone);
-    const at = after >= 0 ? after + 1 : firstOfZone >= 0 ? firstOfZone : zone === "left" ? 0 : result.length;
+    const firstRight = result.findIndex((placement) => placement.zone === "right");
+    const fallbackAt = zone === "left" ? 0 : zone === "center" ? (firstRight >= 0 ? firstRight : result.length) : result.length;
+    const at = after >= 0 ? after + 1 : firstOfZone >= 0 ? firstOfZone : fallbackAt;
     result.splice(at, 0, HIDDEN_BY_DEFAULT.has(id) ? { id, zone, hidden: true } : { id, zone });
   }
   return result;
@@ -131,7 +136,9 @@ export function setCollapsedItemZone(placements: readonly CollapsedPlacement[], 
   if (!item || item.zone === zone) return [...placements];
   const rest = placements.filter((placement) => placement.id !== id);
   const lastOfZone = rest.map((placement) => placement.zone).lastIndexOf(zone);
-  const at = lastOfZone >= 0 ? lastOfZone + 1 : zone === "left" ? 0 : rest.length;
+  const firstRight = rest.findIndex((placement) => placement.zone === "right");
+  const fallbackAt = zone === "left" ? 0 : zone === "center" ? (firstRight >= 0 ? firstRight : rest.length) : rest.length;
+  const at = lastOfZone >= 0 ? lastOfZone + 1 : fallbackAt;
   rest.splice(at, 0, { ...item, zone });
   return rest;
 }

@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { AGENT_NOTICE_DEFAULT_WIDTH, AGENT_NOTICE_MIN_HEIGHT, AGENT_NOTICE_MIN_WIDTH } from "../../../lib/settings/agentSettings.ts";
-import { MAX_NOTCH_WING_MAX, MIN_COLLAPSED_WIDTH_EXTRA, MIN_NOTCH_WING_MAX, MIN_PANEL_WIDTH } from "../../../lib/settings/settingsLimits.ts";
+import {
+  DEFAULT_COLLAPSED_FIXED_WIDTH,
+  DEFAULT_COLLAPSED_STRIP_PERCENT,
+  MAX_COLLAPSED_STRIP_PERCENT,
+  MAX_NOTCH_WING_MAX,
+  MIN_COLLAPSED_FIXED_WIDTH,
+  MIN_COLLAPSED_STRIP_PERCENT,
+  MIN_COLLAPSED_WIDTH_EXTRA,
+  MIN_NOTCH_WING_MAX,
+  MIN_PANEL_WIDTH,
+} from "../../../lib/settings/settingsLimits.ts";
 import { DEFAULT_SETTINGS } from "../../../lib/settings/settingsDefaults.ts";
 import { MIN_PAGE_PANEL_HEIGHT, withPageSize } from "../../../lib/settings/pageSizes.ts";
-import type { IslandSettings, PanelPageSize } from "../../../lib/settings/types";
+import type { CollapsedWidthMode, IslandSettings, PanelPageSize } from "../../../lib/settings/types";
 import { clamp } from "../../../utils/number.ts";
 import { throttle } from "../../../utils/throttle.ts";
 import { listenIslandResize, type IslandResizeDelta } from "../api";
-import { maxCollapsedWidthExtra, maxExpandedIslandHeight, maxExpandedIslandWidth } from "../layout";
+import { maxCollapsedBarWidth, maxCollapsedWidthExtra, maxExpandedIslandHeight, maxExpandedIslandWidth } from "../layout";
+import { screenRoom } from "../../../lib/settings/panelRoom.ts";
 import { defaultPageSize } from "../pageSize";
 import { collapsedDetents, heightDetents, notchWingDetents, panelPresets, snap, snapPreset, widthDetents, type PresetId } from "./detents.ts";
 import { endResizeDrag, getResizeState, setResizeLabel, type ResizeLabel } from "./session.ts";
@@ -17,10 +28,13 @@ const RESIZE_THROTTLE_MS = 16;
 
 export type IslandResizeModel = ReturnType<typeof useIslandResize>;
 
-type BarKey = "collapsedWidthExtra" | "notchWingMax";
+type BarKey = "collapsedWidthExtra" | "collapsedFixedWidth" | "collapsedStripPercent" | "notchWingMax";
 
-function barKey(notch: boolean): BarKey {
-  return notch ? "notchWingMax" : "collapsedWidthExtra";
+function barKey(notch: boolean, widthMode: CollapsedWidthMode, onTaskbar: boolean): BarKey {
+  if (notch) return "notchWingMax";
+  if (!onTaskbar && widthMode === "fixed") return "collapsedFixedWidth";
+  if (!onTaskbar && widthMode === "strip") return "collapsedStripPercent";
+  return "collapsedWidthExtra";
 }
 
 export type PopupResizeTarget = {
@@ -56,15 +70,26 @@ export function useIslandResize(
   const model = useMemo(() => {
     const width = { min: popupActive ? AGENT_NOTICE_MIN_WIDTH : MIN_PANEL_WIDTH, max: maxExpandedIslandWidth(settings.expandedScale) };
     const height = { min: popupActive ? AGENT_NOTICE_MIN_HEIGHT : MIN_PAGE_PANEL_HEIGHT, max: maxExpandedIslandHeight(settings.expandedScale) };
-    const collapsed = notch ? { min: MIN_NOTCH_WING_MAX, max: MAX_NOTCH_WING_MAX } : { min: MIN_COLLAPSED_WIDTH_EXTRA, max: maxCollapsedWidthExtra(settings.collapsedScale, { onTaskbar }) };
+    const key = barKey(notch, settings.collapsedWidthMode, onTaskbar);
+    const collapsed = key === "notchWingMax"
+      ? { min: MIN_NOTCH_WING_MAX, max: MAX_NOTCH_WING_MAX }
+      : key === "collapsedFixedWidth"
+        ? { min: MIN_COLLAPSED_FIXED_WIDTH, max: maxCollapsedBarWidth(settings.collapsedScale, { onTaskbar }) }
+        : key === "collapsedStripPercent"
+          ? { min: MIN_COLLAPSED_STRIP_PERCENT, max: MAX_COLLAPSED_STRIP_PERCENT }
+          : { min: MIN_COLLAPSED_WIDTH_EXTRA, max: maxCollapsedWidthExtra(settings.collapsedScale, { onTaskbar }) };
     const fallback = popupActive ? { width: AGENT_NOTICE_DEFAULT_WIDTH, height: 320 } : defaultPageSize(settings, page);
     return {
       notch,
-      barKey: barKey(notch),
+      barKey: key,
       limits: { width, height, collapsed },
       widths: widthDetents(fallback.width, width),
       heights: heightDetents(fallback.height, height),
-      collapsedSteps: notch ? notchWingDetents(DEFAULT_SETTINGS.notchWingMax, collapsed) : collapsedDetents(collapsed),
+      collapsedSteps: key === "notchWingMax"
+        ? notchWingDetents(DEFAULT_SETTINGS.notchWingMax, collapsed)
+        : key === "collapsedWidthExtra"
+          ? collapsedDetents(collapsed)
+          : [],
       presets: panelPresets(fallback, width, height),
     };
   }, [notch, onTaskbar, page, popupActive, settings]);
@@ -123,10 +148,16 @@ export function useIslandResize(
       if (done) startRef.current = null;
       const label: ResizeLabel = {};
       if (collapsed) {
-        const perSide = m.notch ? 2 : 1;
-        const snapped = snap(start.extra + width / perSide, m.collapsedSteps, spec?.preset ? 16 / perSide : undefined);
-        if (snapped.detent) label.width = snapped.detent;
-        saveCollapsed(clamp(Math.round(snapped.value), m.limits.collapsed.min, m.limits.collapsed.max));
+        if (m.barKey === "collapsedStripPercent") {
+          const room = Math.max(400, screenRoom().width / Math.max(0.1, current.collapsedScale));
+          const nextPercent = start.extra + (width / room) * 100;
+          saveCollapsed(clamp(Math.round(nextPercent), m.limits.collapsed.min, m.limits.collapsed.max));
+        } else {
+          const perSide = m.notch ? 2 : 1;
+          const snapped = snap(start.extra + width / perSide, m.collapsedSteps, spec?.preset ? 16 / perSide : undefined);
+          if (snapped.detent) label.width = snapped.detent;
+          saveCollapsed(clamp(Math.round(snapped.value), m.limits.collapsed.min, m.limits.collapsed.max));
+        }
       } else {
         let next = { width: start.width + width, height: start.height + height };
         const preset = spec?.preset ? snapPreset(next.width, next.height, m.presets) : null;
@@ -191,8 +222,13 @@ export function useIslandResize(
   }, [savePanel, savePopup]);
 
   const applyCollapsed = useCallback((extra: number) => {
-    const { limits, collapsedSteps } = latest.current.model;
-    const value = clamp(Math.round(extra), limits.collapsed.min, limits.collapsed.max);
+    const { limits, collapsedSteps, barKey: key } = latest.current.model;
+    const raw = extra === 0 && key === "collapsedFixedWidth"
+      ? DEFAULT_COLLAPSED_FIXED_WIDTH
+      : extra === 0 && key === "collapsedStripPercent"
+        ? DEFAULT_COLLAPSED_STRIP_PERCENT
+        : extra;
+    const value = clamp(Math.round(raw), limits.collapsed.min, limits.collapsed.max);
     saveCollapsed(value);
     setResizeLabel({ width: collapsedSteps.find((step) => step.value === value)?.id });
   }, [saveCollapsed]);

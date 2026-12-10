@@ -26,6 +26,7 @@ fn legacy_answer_reads_five_hour_and_seven_day() {
         Limits {
             five_hour: window(42.0, "2026-11-06T12:00:00+00:00"),
             seven_day: window(17.0, "2026-11-10T00:00:00+00:00"),
+            reset_credits: Vec::new(),
         }
     );
 }
@@ -45,7 +46,8 @@ fn limits_array_wins_over_the_legacy_objects() {
         parse_api_usage(body).unwrap(),
         Limits {
             five_hour: window(63.5, "s"),
-            seven_day: window(100.0, "w")
+            seven_day: window(100.0, "w"),
+            reset_credits: Vec::new(),
         }
     );
 }
@@ -225,6 +227,7 @@ fn ok() -> Result<Limits, FetchError> {
     Ok(Limits {
         five_hour: window(10.0, "r"),
         seven_day: None,
+        reset_credits: Vec::new(),
     })
 }
 
@@ -438,4 +441,47 @@ fn no_proxy_stops_before_reading_the_login() {
         let error = tauri::async_runtime::block_on(fetch_api(None, keychain, 0)).err();
         assert_eq!(error.map(|error| error.kind), Some(UsageErrorKind::NoProxy));
     }
+}
+
+#[test]
+fn parses_cedar_ember_reset_grants_and_drops_malformed_block() {
+    let valid = r#"{
+        "five_hour": {"utilization": 50.0},
+        "cedar_ember": {
+            "eligible": true,
+            "grants": [
+                {"id": "fable_5_2", "resets_total": 2, "resets_left": 1, "ends_at": "2027-03-08T22:00:00Z"},
+                {"id": "nov_full", "resets_total": 1, "resets_left": 1, "ends_at": "2026-12-10T22:00:00Z"},
+                {"id": "spent", "resets_total": 1, "resets_left": 0, "ends_at": "2026-12-10T22:00:00Z"},
+                {"id": "paused_one", "resets_total": 1, "resets_left": 1, "paused": true}
+            ]
+        }
+    }"#;
+    let parsed = parse_api_usage(valid).unwrap();
+    assert_eq!(parsed.reset_credits.len(), 2);
+    assert_eq!(parsed.reset_credits[0].id, "nov_full");
+    assert_eq!(parsed.reset_credits[0].remaining, 1);
+    assert_eq!(parsed.reset_credits[0].redeem_url.as_deref(), Some("https://clau.de/reset"));
+    assert_eq!(parsed.reset_credits[1].id, "fable_5_2");
+
+    let duplicate = r#"{
+        "five_hour": {"utilization": 50.0},
+        "cedar_ember": {
+            "eligible": true,
+            "grants": [
+                {"id": "dup_1", "resets_total": 1, "resets_left": 1},
+                {"id": "dup_1", "resets_total": 2, "resets_left": 1}
+            ]
+        }
+    }"#;
+    assert!(parse_api_usage(duplicate).unwrap().reset_credits.is_empty());
+
+    let overflow = r#"{
+        "five_hour": {"utilization": 50.0},
+        "cedar_ember": {
+            "eligible": true,
+            "grants": [{"id": "bad", "resets_total": 1, "resets_left": 2}]
+        }
+    }"#;
+    assert!(parse_api_usage(overflow).unwrap().reset_credits.is_empty());
 }

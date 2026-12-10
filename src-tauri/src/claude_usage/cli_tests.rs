@@ -87,7 +87,7 @@ fn claude_codes_cached_usage_counts_only_for_the_signed_in_account() {
 
 #[test]
 fn a_cli_failure_is_shown_when_the_api_could_not_even_try() {
-    let limits = || Limits { five_hour: Some(UsageWindow { percent: 5.0, resets_at: None }), seven_day: None };
+    let limits = || Limits { five_hour: Some(UsageWindow { percent: 5.0, resets_at: None }), seven_day: None, reset_credits: Vec::new() };
     let cli = || Some(FetchError::new(UsageErrorKind::Network, "cli timed out"));
     let local = FetchError::new(UsageErrorKind::NoCredentials, "keychain skipped");
     let remote = FetchError::new(UsageErrorKind::RateLimited, "429");

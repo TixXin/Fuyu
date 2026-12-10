@@ -54,5 +54,11 @@ pub(super) fn parse(config: &Value) -> Option<ClaudeUsage> {
         }
     }
     let limits = source::parse_api_usage(&cached["utilization"].to_string()).ok()?;
-    Some(ClaudeUsage { five_hour: limits.five_hour, seven_day: limits.seven_day, updated_at: Some(fetched_at), error: None })
+    Some(ClaudeUsage {
+        five_hour: limits.five_hour,
+        seven_day: limits.seven_day,
+        updated_at: Some(fetched_at),
+        error: None,
+        reset_credits: limits.reset_credits,
+    })
 }

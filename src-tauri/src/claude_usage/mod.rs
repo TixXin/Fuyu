@@ -115,6 +115,7 @@ pub(crate) struct ClaudeUsage {
     pub seven_day: Option<UsageWindow>,
     pub updated_at: Option<u64>,
     pub error: Option<UsageError>,
+    pub reset_credits: Vec<crate::agent_status::usage::ResetCredit>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -270,6 +271,7 @@ fn apply(state: &mut State, api: Result<Limits, FetchError>, now_ms: u64, now: I
                 seven_day: limits.seven_day,
                 updated_at: Some(now_ms),
                 error: None,
+                reset_credits: limits.reset_credits,
             };
             return;
         }
