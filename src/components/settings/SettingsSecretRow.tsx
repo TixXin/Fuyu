@@ -66,7 +66,7 @@ export function SettingsSecretRow({
           <SettingsLinkButton disabled={!value.trim() || saving} onClick={onSave}>
             {saveLabel}
           </SettingsLinkButton>
-          {onTest && (hasSecret || Boolean(value.trim())) ? (
+          {onTest ? (
             <SettingsLinkButton disabled={testing || saving} onClick={onTest}>
               {testLabel}
             </SettingsLinkButton>
