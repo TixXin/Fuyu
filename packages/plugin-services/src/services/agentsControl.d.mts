@@ -71,8 +71,4 @@ export interface AgentsControlV1Events {
  *
  * @since 0.3.17-beta.2
  */
-export declare const agentsControlV1: ServiceDefinition<
-  "agents.control/v1",
-  AgentsControlV1Methods,
-  AgentsControlV1Events
->;
+export declare const agentsControlV1: ServiceDefinition<AgentsControlV1Methods, AgentsControlV1Events, {}>;

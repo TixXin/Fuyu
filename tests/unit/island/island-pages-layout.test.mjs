@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/lib/settings/s
 import { arrangeIslandPages, customPageName, moveIslandPage, placeIslandPage, readIslandPages, resetIslandPageOrder, setIslandPageHidden, setIslandPageIcon, setIslandPageName, setIslandPagePlacement } from "../../../src/lib/settings/islandPages.ts";
 import * as islandFeatures from "../../../src/windows/island/features.ts";
 const { cycleShortcutPage, headerDotPages, isPageShown, pageForAltDigit, pageShortcutOrder, resolveIslandPage } = islandFeatures;
-import { resolveHomePage } from "../../../src/windows/island/homePage.ts";
+import { activityPage, resolveHomePage } from "../../../src/windows/island/homePage.ts";
 import { pageSlot } from "../../../src/windows/island/slots/pageSlot.ts";
 
 const every = { agents: true, todo: true, calendar: true, music: true, clipboard: true, shelf: true, screenshots: true, timer: true, qq: true, wechat: false, qqMail: false, translation: true };
@@ -102,39 +102,76 @@ test("naming a page keeps every other field, and clearing the last name drops th
   assert.deepEqual(resetIslandPageOrder(named), { order: [], hidden: [], icons: { todo: "star" }, names: { "panel:fuyu": "Desk" } });
 });
 
-test("resolveHomePage respects rememberLastPage, urgent popups, hidden Fuyu page and side-docked pages", () => {
+test("resolveHomePage follows the start-page strategy, urgent popups, hidden Fuyu page and side-docked pages", () => {
   const removeFuyu = pageSlot.add({ id: FUYU_PAGE_ID, shortcutOrder: 0, headerDot: true, component: () => null });
   try {
-    assert.equal(resolveHomePage({ rememberLastPage: false, urgentPage: null, page: "music", features: every }), FUYU_PAGE_ID);
-    assert.equal(resolveHomePage({ rememberLastPage: true, urgentPage: null, page: "music", features: every }), "music");
-    assert.equal(resolveHomePage({ rememberLastPage: true, urgentPage: "agents", page: "music", features: every }), "agents");
-    assert.equal(resolveHomePage({ rememberLastPage: true, urgentPage: "agents", page: "music", features: { ...every, agents: false } }), "music");
-    assert.equal(resolveHomePage({ rememberLastPage: true, urgentPage: null, page: "music", features: { ...every, music: false } }), FUYU_PAGE_ID);
+    const home = (strategy, rest = {}) => resolveHomePage({ strategy, urgentPage: null, page: "music", features: every, ...rest });
+    assert.equal(home("home"), FUYU_PAGE_ID);
+    assert.equal(home("last"), "music");
+    assert.equal(home("last", { urgentPage: "agents" }), "agents");
+    assert.equal(home("last", { urgentPage: "agents", features: { ...every, agents: false } }), "music");
+    assert.equal(home("last", { features: { ...every, music: false } }), FUYU_PAGE_ID);
     const hiddenMusic = { ...every, pageLayout: { order: [], hidden: ["music"] } };
-    assert.equal(resolveHomePage({ rememberLastPage: true, urgentPage: null, page: "music", features: hiddenMusic }), FUYU_PAGE_ID);
+    assert.equal(home("last", { features: hiddenMusic }), FUYU_PAGE_ID);
     const sideDockedMusic = {
       ...every,
       pageLayout: { order: [], hidden: [], placement: { music: "left" } },
       enabledSides: { left: true, right: false },
     };
-    assert.equal(resolveHomePage({ rememberLastPage: true, urgentPage: null, page: "music", features: sideDockedMusic }), FUYU_PAGE_ID);
+    assert.equal(home("last", { features: sideDockedMusic }), FUYU_PAGE_ID);
     const hiddenFuyu = { ...every, pageLayout: { order: ["timer", "todo", "agents"], hidden: [FUYU_PAGE_ID] } };
-    assert.equal(resolveHomePage({ rememberLastPage: false, urgentPage: null, page: "music", features: hiddenFuyu }), "timer");
-    assert.equal(resolveHomePage({ rememberLastPage: true, urgentPage: null, page: "music", features: hiddenFuyu }), "music");
+    assert.equal(home("home", { features: hiddenFuyu }), "timer");
+    assert.equal(home("last", { features: hiddenFuyu }), "music");
+
+    assert.equal(home("fixed", { fixedPage: "calendar" }), "calendar");
+    assert.equal(home("fixed", { fixedPage: "calendar", urgentPage: "agents" }), "agents");
+    assert.equal(home("fixed", { fixedPage: "" }), FUYU_PAGE_ID);
+    assert.equal(home("fixed", { fixedPage: "music", features: hiddenMusic }), FUYU_PAGE_ID);
+    assert.equal(home("fixed", { fixedPage: "calendar", page: "timer", features: { ...every, calendar: false } }), FUYU_PAGE_ID);
+    assert.equal(home("home", { fixedPage: "calendar" }), FUYU_PAGE_ID);
+
+    assert.equal(home("active", { activePage: "agents" }), "agents");
+    assert.equal(home("active", { activePage: null }), FUYU_PAGE_ID);
+    assert.equal(home("active", { activePage: "agents", urgentPage: "qq" }), "qq");
+    assert.equal(home("last", { activePage: "agents" }), "music");
   } finally {
     removeFuyu();
   }
 });
 
-test("islandExpandShortcut and rememberLastPage default to off and normalize safely", () => {
+test("activityPage takes the collapsed bar's top page, then a live hover card, and skips pages that are not shown", () => {
+  const agentLine = { page: "agents" };
+  const lyricLine = { page: "music" };
+  const reservedLyric = { page: "music", reserve: true };
+  const todoLine = {};
+  const unread = { category: "unread", page: "qq" };
+  const todoCard = { category: "todo", page: "todo" };
+  assert.equal(activityPage([agentLine, lyricLine], [unread], every), "agents");
+  assert.equal(activityPage([todoLine, lyricLine], [unread], every), "music");
+  assert.equal(activityPage([reservedLyric], [unread], every), "qq");
+  assert.equal(activityPage([agentLine], [unread], { ...every, agents: false }), "qq");
+  assert.equal(activityPage([], [todoCard], every), null);
+  assert.equal(activityPage([], [unread], { ...every, qq: false }), null);
+  assert.equal(activityPage([], [], every), null);
+});
+
+test("expandStartPage defaults to home and migrates the old rememberLastPage switch", () => {
   assert.equal(DEFAULT_SETTINGS.islandExpandShortcut, "");
   assert.equal(normalizeSettings({}).islandExpandShortcut, "");
   assert.equal(normalizeSettings({ islandExpandShortcut: 42 }).islandExpandShortcut, "");
   assert.equal(normalizeSettings({ islandExpandShortcut: " Ctrl+Alt+Space " }).islandExpandShortcut, "Ctrl+Alt+Space");
+  assert.equal(DEFAULT_SETTINGS.expandStartPage, "home");
+  assert.equal(DEFAULT_SETTINGS.expandStartPageId, "");
   assert.equal(DEFAULT_SETTINGS.rememberLastPage, false);
-  assert.equal(normalizeSettings({}).rememberLastPage, false);
-  assert.equal(normalizeSettings({ rememberLastPage: "yes" }).rememberLastPage, false);
-  assert.equal(normalizeSettings({ rememberLastPage: true }).rememberLastPage, true);
+  assert.equal(normalizeSettings({}).expandStartPage, "home");
+  assert.equal(normalizeSettings({ rememberLastPage: "yes" }).expandStartPage, "home");
+  assert.equal(normalizeSettings({ rememberLastPage: true }).expandStartPage, "last");
+  assert.equal(normalizeSettings({ rememberLastPage: true, expandStartPage: "active" }).expandStartPage, "active");
+  assert.equal(normalizeSettings({ rememberLastPage: true, expandStartPage: "active" }).rememberLastPage, false);
+  assert.equal(normalizeSettings({ expandStartPage: "last" }).rememberLastPage, true);
+  assert.equal(normalizeSettings({ expandStartPage: "sideways", rememberLastPage: true }).expandStartPage, "last");
+  assert.equal(normalizeSettings({ expandStartPage: "fixed", expandStartPageId: " calendar " }).expandStartPageId, "calendar");
+  assert.equal(normalizeSettings({ expandStartPageId: 3 }).expandStartPageId, "");
 });
 
 test("headerDotPages stays an order-preserving subsequence of pageShortcutOrder when unseen pages anchor to disabled pages", () => {

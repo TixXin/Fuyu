@@ -45,6 +45,8 @@ pub(crate) mod position_guard;
 pub(crate) mod screen;
 #[cfg(target_os = "macos")]
 mod screen_watch;
+#[cfg(target_os = "macos")]
+pub(crate) mod space_switch;
 mod stage_height;
 mod state;
 #[cfg_attr(not(windows), path = "taskbar_unsupported.rs")]

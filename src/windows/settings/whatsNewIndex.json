@@ -219,14 +219,14 @@
     },
     {
       "page": "behavior",
-      "since": "0.3.15-beta.1",
+      "since": "next",
       "zh-CN": {
         "group": "展开",
-        "title": "记住上次退出时的面板页面"
+        "title": "展开时先显示"
       },
       "en": {
         "group": "Opening",
-        "title": "Remember last panel page"
+        "title": "Open the panel on"
       }
     },
     {

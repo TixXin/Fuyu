@@ -1,0 +1,188 @@
+import { createHello, finishHello, handshakeKind, HandshakeError } from "./handshake.mjs";
+import { raceLinks } from "./race.mjs";
+import { RpcClient, RpcError } from "./rpc.mjs";
+
+export const HANDSHAKE_TIMEOUT_MS = 8000;
+
+function parse(data) {
+  if (typeof data !== "string") return null;
+  try {
+    const value = JSON.parse(data);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function dialWebSocket(candidate, signal, { WebSocketImpl = globalThis.WebSocket, deviceId, desktopId }) {
+  return new Promise((resolve, reject) => {
+    if (!WebSocketImpl) {
+      reject(new Error("WebSocket is not available"));
+      return;
+    }
+    const ws = new WebSocketImpl(candidate.url);
+    let settled = false;
+    const stop = () => {
+      settled = true;
+      signal?.removeEventListener?.("abort", onAbort);
+      ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+    };
+    const fail = (reason) => {
+      if (settled) return;
+      stop();
+      try {
+        ws.close();
+      } catch {
+        reject(new Error(reason));
+        return;
+      }
+      reject(new Error(reason));
+    };
+    const onAbort = () => fail("aborted");
+    signal?.addEventListener?.("abort", onAbort);
+    ws.onopen = () => {
+      const join = { type: "join", roomId: candidate.room ?? desktopId, deviceId, role: "mobile" };
+      if (candidate.accessCode) join.accessCode = candidate.accessCode;
+      ws.send(JSON.stringify(join));
+    };
+    ws.onmessage = (event) => {
+      const message = parse(event.data);
+      if (message?.type === "joined") {
+        stop();
+        resolve({ kind: candidate.kind, url: candidate.url, ws, peers: message.peers ?? [] });
+      } else if (message?.type === "error") {
+        fail(message.code ?? "relay error");
+      }
+    };
+    ws.onerror = () => fail("socket error");
+    ws.onclose = (event) => fail(`closed ${event?.code ?? ""}`.trim());
+  });
+}
+
+export class MobileClient {
+  constructor({ identity, deviceId, deviceName, desktop, WebSocketImpl = globalThis.WebSocket, schedule = setTimeout, cancel = clearTimeout, handshakeTimeoutMs = HANDSHAKE_TIMEOUT_MS }) {
+    this.identity = identity;
+    this.deviceId = deviceId;
+    this.deviceName = deviceName;
+    this.desktop = desktop;
+    this.WebSocketImpl = WebSocketImpl;
+    this.schedule = schedule;
+    this.cancel = cancel;
+    this.handshakeTimeoutMs = handshakeTimeoutMs;
+    this.link = null;
+    this.channel = null;
+    this.welcome = null;
+    this.closeListeners = new Set();
+    this.rpc = new RpcClient({ send: (message) => this.sendSecure(message), schedule, cancel });
+  }
+
+  async connect(candidates, { pairingToken, dial, directTimeoutMs, overallTimeoutMs } = {}) {
+    this.close();
+    const opener = dial ?? ((candidate, signal) => dialWebSocket(candidate, signal, { WebSocketImpl: this.WebSocketImpl, deviceId: this.deviceId, desktopId: this.desktop.id }));
+    const won = await raceLinks(candidates, {
+      dial: opener,
+      close: (link) => link.ws.close(),
+      directTimeoutMs,
+      overallTimeoutMs,
+      schedule: this.schedule,
+      cancel: this.cancel,
+    });
+    try {
+      await this.handshake(won.link, pairingToken);
+    } catch (error) {
+      won.link.ws.close();
+      throw error;
+    }
+    return { kind: won.kind, url: won.url, welcome: this.welcome };
+  }
+
+  handshake(link, pairingToken) {
+    return new Promise((resolve, reject) => {
+      const ws = link.ws;
+      let state = null;
+      let finished = false;
+      let inflight = null;
+      const timer = this.schedule(() => done(new HandshakeError("TIMEOUT", "desktop did not answer")), this.handshakeTimeoutMs);
+      const done = (error, result) => {
+        if (finished) return;
+        finished = true;
+        this.cancel(timer);
+        if (error) {
+          ws.onmessage = ws.onclose = null;
+          reject(error);
+          return;
+        }
+        this.attach(link, result);
+        resolve();
+      };
+      ws.onmessage = (event) => {
+        const message = parse(event.data);
+        if (!state || message?.type !== "cipher" || !["welcome", "denied"].includes(handshakeKind(message))) return;
+        inflight = finishHello(state, message).then((result) => done(null, result), (error) => done(error));
+      };
+      ws.onclose = (event) => {
+        const closed = () => done(new HandshakeError("CLOSED", `link closed ${event?.code ?? ""}`.trim()));
+        if (inflight) inflight.then(closed);
+        else closed();
+      };
+      createHello({ identity: this.identity, desktop: this.desktop, deviceId: this.deviceId, deviceName: this.deviceName, pairingToken })
+        .then((hello) => {
+          state = hello.state;
+          ws.send(JSON.stringify(hello.envelope));
+        })
+        .catch((error) => done(error));
+    });
+  }
+
+  attach(link, { channel, welcome }) {
+    this.link = link;
+    this.channel = channel;
+    this.welcome = welcome;
+    link.ws.onmessage = (event) => {
+      const message = parse(event.data);
+      if (message?.type !== "cipher" || (message.from && message.from !== this.desktop.id)) return;
+      channel.open(message).then((plain) => this.rpc.handle(plain), () => undefined);
+    };
+    link.ws.onclose = () => this.dropLink(new RpcError("DISCONNECTED", "link closed"));
+    void this.sendSecure({ t: "ready" });
+  }
+
+  async sendSecure(message) {
+    if (!this.channel || !this.link) throw new RpcError("DISCONNECTED", "not connected");
+    const envelope = await this.channel.seal(message, this.link.kind === "relay" ? { to: this.desktop.id } : {});
+    this.link.ws.send(JSON.stringify(envelope));
+  }
+
+  request(method, params, options) {
+    return this.rpc.request(method, params, options);
+  }
+
+  on(event, listener) {
+    return this.rpc.on(event, listener);
+  }
+
+  onClose(listener) {
+    this.closeListeners.add(listener);
+    return () => this.closeListeners.delete(listener);
+  }
+
+  dropLink(error) {
+    if (!this.link) return;
+    this.link = null;
+    this.channel = null;
+    this.rpc.failAll(error);
+    for (const listener of this.closeListeners) listener(error);
+  }
+
+  get connected() {
+    return Boolean(this.link);
+  }
+
+  close() {
+    const link = this.link;
+    if (!link) return;
+    link.ws.onclose = null;
+    this.dropLink(new RpcError("CLOSED", "client closed"));
+    link.ws.close();
+  }
+}

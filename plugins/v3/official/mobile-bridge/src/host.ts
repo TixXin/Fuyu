@@ -1,0 +1,182 @@
+import { hostname } from "node:os";
+import type { Context } from "@fuyu/plugin-base";
+import { secretsV1 } from "@fuyu/plugin-services";
+import { fingerprint, PAIRING_TTL_MS, type PairedDevice } from "../../../../../packages/mobile-client/src/index.mjs";
+import { bridgeServices } from "./handlers.ts";
+import { METHODS, TOPICS, normalizeConfig, type BridgeConfig, type BridgeState } from "./model.ts";
+import { startRuntime, type Runtime } from "./runtime.ts";
+import { ensureIdentity, readBook, readConfig, SECRET_ACCESS_CODE, writeBook, writeConfig, type SecretStore } from "./store.ts";
+
+export const name = "@fuyu/mobile-bridge";
+export const inject = {
+  clients: null,
+  "secrets/v1": null,
+  "agents/v1": { required: false },
+  "agents.transcript/v1": { required: false },
+  "agents.control/v1": { required: false },
+  "approvals/v1": { required: false },
+  "todos/v1": { required: false },
+  "system-control/v1": { required: false },
+};
+
+const RESTART_KEYS: (keyof BridgeConfig)[] = ["enabled", "port", "lan", "relayMode", "relayUrl"];
+
+function errorCode(error: unknown): string {
+  const code = (error as { code?: unknown })?.code;
+  return typeof code === "string" ? code : "START_FAILED";
+}
+
+export function apply(ctx: Context) {
+  const services = bridgeServices(ctx);
+  const secrets = ctx.services.get(secretsV1) as unknown as SecretStore;
+  let config = readConfig(ctx.dataDir);
+  const book = readBook(ctx.dataDir);
+  let runtime: Runtime | null = null;
+  let error: string | null = null;
+  let pairing: { code: string; expiresAt: number } | null = null;
+  let stopPairingTimer: (() => Promise<void>) | null = null;
+  let print: string | null = null;
+  let hasAccessCode = false;
+  let chain: Promise<unknown> = Promise.resolve();
+
+  const desktopName = () => config.desktopName || hostname().replace(/\.local$/, "").slice(0, 64) || "Fuyu";
+
+  const snapshot = (): BridgeState => ({
+    config,
+    running: runtime !== null,
+    error,
+    port: runtime?.port ?? null,
+    endpoints: runtime?.endpoints() ?? { lan: [], tailscale: [] },
+    relay: runtime?.relay() ?? null,
+    devices: (runtime?.devices() ?? book.devices.map((device) => ({ ...device, link: null }))).map(({ id, name: label, pairedAt, lastSeenAt, link }) => ({ id, name: label, pairedAt, lastSeenAt, link })),
+    pairing: pairing && pairing.expiresAt > Date.now() ? pairing : null,
+    fingerprint: print,
+    hasAccessCode,
+    updatedAt: Date.now(),
+  });
+
+  const publish = () => ctx.clients.publish(TOPICS.state, snapshot());
+
+  const saveDevices = (devices: PairedDevice[]) => {
+    book.devices = devices;
+    writeBook(ctx.dataDir, book);
+  };
+
+  const clearPairing = () => {
+    pairing = null;
+    if (stopPairingTimer) void stopPairingTimer();
+    stopPairingTimer = null;
+  };
+
+  async function stop() {
+    clearPairing();
+    const current = runtime;
+    runtime = null;
+    if (current) {
+      book.devices = current.devices();
+      await current.stop();
+    }
+  }
+
+  async function start() {
+    const identity = await ensureIdentity(secrets);
+    print = await fingerprint(identity.publicKey);
+    const accessCode = (await secrets.get({ name: SECRET_ACCESS_CODE }).catch(() => ({ value: null }))).value;
+    hasAccessCode = Boolean(accessCode);
+    runtime = await startRuntime({
+      identity,
+      desktopId: book.desktopId,
+      room: book.room,
+      devices: book.devices,
+      config: () => config,
+      desktopName,
+      accessCode,
+      services,
+      saveDevices,
+      changed: publish,
+    });
+  }
+
+  const restart = () => {
+    chain = chain.then(async () => {
+      await stop();
+      error = null;
+      if (config.enabled) {
+        try {
+          await start();
+        } catch (failure) {
+          error = errorCode(failure);
+          await stop();
+        }
+      }
+      publish();
+    });
+    return chain;
+  };
+
+  ctx.clients.handle(METHODS.state, async () => {
+    await chain;
+    if (!print) {
+      const { value } = await secrets.get({ name: SECRET_ACCESS_CODE }).catch(() => ({ value: null }));
+      hasAccessCode = Boolean(value);
+    }
+    return snapshot();
+  });
+
+  ctx.clients.handle(METHODS.setConfig, async (patch: unknown) => {
+    const before = config;
+    config = normalizeConfig(patch, config);
+    writeConfig(ctx.dataDir, config);
+    if (RESTART_KEYS.some((key) => before[key] !== config[key])) await restart();
+    else {
+      runtime?.syncKeepAwake();
+      publish();
+    }
+    return snapshot();
+  });
+
+  ctx.clients.handle(METHODS.setAccessCode, async (params: { value?: unknown }) => {
+    const value = typeof params?.value === "string" ? params.value.trim().slice(0, 256) : "";
+    if (value) await secrets.set({ name: SECRET_ACCESS_CODE, value });
+    else await secrets.remove({ name: SECRET_ACCESS_CODE });
+    hasAccessCode = Boolean(value);
+    if (runtime && config.relayMode !== "off") await restart();
+    else publish();
+    return snapshot();
+  });
+
+  ctx.clients.handle(METHODS.startPairing, async () => {
+    await chain;
+    if (!runtime) throw Object.assign(new Error("turn the bridge on first"), { code: "NOT_RUNNING" });
+    clearPairing();
+    pairing = runtime.pairingCode();
+    stopPairingTimer = ctx.setTimeout(() => {
+      pairing = null;
+      stopPairingTimer = null;
+      publish();
+    }, PAIRING_TTL_MS);
+    publish();
+    return snapshot();
+  });
+
+  ctx.clients.handle(METHODS.cancelPairing, () => {
+    clearPairing();
+    runtime?.gateway.cancelPairing();
+    publish();
+    return snapshot();
+  });
+
+  ctx.clients.handle(METHODS.revoke, (params: { id?: unknown }) => {
+    const id = typeof params?.id === "string" ? params.id : "";
+    if (runtime) runtime.revoke(id);
+    else saveDevices(book.devices.filter((device) => device.id !== id));
+    publish();
+    return snapshot();
+  });
+
+  ctx.effect(() => () => {
+    void stop();
+  });
+
+  if (config.enabled) void restart();
+}

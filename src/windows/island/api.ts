@@ -37,6 +37,13 @@ export function listenIslandNotch(handler: (notch: IslandNotch | null) => void):
   return listen<IslandNotch | null>(ISLAND_NOTCH_CHANGED_EVENT, ({ payload }) => handler(payload));
 }
 
+export type IslandSpaceSwitch = { direction: "left" | "right" | null; desktop: number | null; desktops: number };
+
+export const ISLAND_SPACE_SWITCHED_EVENT = "island-space-switched";
+
+export const listenIslandSpaceSwitch = (handler: (switched: IslandSpaceSwitch) => void): Promise<UnlistenFn> =>
+  listen<IslandSpaceSwitch>(ISLAND_SPACE_SWITCHED_EVENT, ({ payload }) => handler(payload));
+
 export type AutoForm = "notch" | "top";
 
 export const ISLAND_AUTO_FORM_CHANGED_EVENT = "island-auto-form-changed";

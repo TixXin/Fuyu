@@ -1,0 +1,61 @@
+.notch-space-sweep {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.notch-space-sweep__svg {
+  position: absolute;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.notch-space-sweep__line {
+  opacity: 0;
+}
+
+.notch-space-sweep__line--flash {
+  animation: notchSpaceFlash calc(var(--motion-slow) * 2) var(--motion-ease-out) backwards;
+}
+
+.notch-space-sweep__line--comet {
+  animation: notchSpaceComet calc(var(--motion-slow) * 2) var(--motion-ease-in-out) backwards;
+}
+
+.notch-space-sweep__line--fall {
+  animation: notchSpaceFall calc(var(--motion-slow) * 2) var(--motion-ease-in-out) backwards;
+}
+
+@keyframes notchSpaceFlash {
+  0% { opacity: 0; }
+  25%, 60% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes notchSpaceComet {
+  0% { stroke-dashoffset: 180; opacity: 0; }
+  12% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { stroke-dashoffset: -1000; opacity: 0; }
+}
+
+@keyframes notchSpaceFall {
+  0% { stroke-dashoffset: 220; opacity: 0; }
+  12% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { stroke-dashoffset: -1000; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notch-space-sweep__line--flash,
+  .notch-space-sweep__line--comet,
+  .notch-space-sweep__line--fall {
+    animation: none;
+  }
+
+  .notch-space-sweep__line--flash {
+    opacity: 1;
+  }
+}

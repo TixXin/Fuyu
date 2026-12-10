@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowUpRight, Blocks, Check, Layers, Power } from "lucide-react";
+import { ArrowUpRight, Blocks, Check, Layers, Monitor, Power } from "lucide-react";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { defineSlot, type IslandNoticeMeta } from "../../features/plugin-kernel/slots";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
@@ -9,6 +9,7 @@ import { openSettingsWindow } from "../settings/api";
 import { FirstHintActions, FirstHintNotice } from "./first-hints/FirstHintNotice";
 import type { FirstHintsController } from "./first-hints/useFirstHints";
 import type { IslandLayerNoticeController } from "./useIslandLayerNotice";
+import type { SpaceNoticeController } from "./useSpaceSwitch";
 import type { V2UpgradeNoticeController } from "./useV2UpgradeNotice";
 import { QUIT_GUARD_NOTICE_ID } from "./useIslandQuitNotice";
 import "./slots/builtins";
@@ -19,6 +20,7 @@ type NoticeSources = {
   firstHints: FirstHintsController;
   v2Upgrade?: V2UpgradeNoticeController;
   layer?: IslandLayerNoticeController;
+  space?: SpaceNoticeController;
 };
 
 const noticeSlot = defineSlot<NoticeSources, IslandNoticeMeta<NoticeSources>>("island.notice/v1");
@@ -39,6 +41,16 @@ function LayerContent({ layer }: NoticeSources) {
     <span className="first-hint" role="status">
       <Layers className="first-hint__icon" size={14} strokeWidth={2} aria-hidden="true" />
       <span className="first-hint__text">{layer.text}</span>
+    </span>
+  );
+}
+
+function SpaceContent({ space }: NoticeSources) {
+  if (!space?.text) return null;
+  return (
+    <span className="first-hint" role="status">
+      <Monitor className="first-hint__icon" size={14} strokeWidth={2} aria-hidden="true" />
+      <span className="first-hint__text">{space.text}</span>
     </span>
   );
 }
@@ -101,6 +113,7 @@ function FirstHintButtons({ firstHints }: NoticeSources) {
 
 noticeSlot.add({ id: QUIT_GUARD_NOTICE_ID, order: 5, component: QuitGuardContent, actions: NoButtons });
 noticeSlot.add({ id: "island-layer", order: 60, active: ({ layer }) => Boolean(layer?.active), component: LayerContent, actions: NoButtons });
+noticeSlot.add({ id: "island-space", order: 62, active: ({ space }) => Boolean(space?.active), component: SpaceContent, actions: NoButtons });
 noticeSlot.add({ id: "v2-plugin-migration", order: 65, active: ({ v2Upgrade }) => Boolean(v2Upgrade?.active), component: V2UpgradeContent, actions: V2UpgradeButtons });
 noticeSlot.add({ id: "first-hints", order: 70, active: ({ firstHints }) => Boolean(firstHints.current), component: FirstHintContent, actions: FirstHintButtons });
 

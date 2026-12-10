@@ -10,6 +10,7 @@ import {
 } from "../../../src/lib/settings/notchRingSettings.ts";
 import { ringGeometry } from "../../../src/windows/island/notch-ring/ringGeometry.ts";
 import { ringPlan } from "../../../src/windows/island/notch-ring/ringPlan.ts";
+import { spaceSweepPlan } from "../../../src/windows/island/notch-ring/sweepPlan.ts";
 
 const camera = { color: "#30d158", reason: "device-use.camera" };
 const message = { color: "#12b7f5", reason: "messages.qq" };
@@ -101,4 +102,29 @@ test("the ring hugs the notch: both ends on the screen edge, bottom one gap belo
   assert.equal(geometry.mid, geometry.width / 2, "centred on the notch");
   assert.equal(ringGeometry(0, 32, 2), null);
   assert.equal(ringGeometry(186, Number.NaN, 2), null);
+});
+
+test("desktop switches default on for a Mac only, and a saved choice survives", () => {
+  assert.equal(normalizeNotchRingSettings({}, true).notchRingSpaceSwitch, true);
+  assert.equal(normalizeNotchRingSettings({}, true).notchRingSpaceNumber, true);
+  assert.equal(normalizeNotchRingSettings({}, false).notchRingSpaceSwitch, false);
+  assert.equal(normalizeNotchRingSettings({}, false).notchRingSpaceNumber, false);
+  const saved = normalizeNotchRingSettings({ notchRingSpaceSwitch: false, notchRingSpaceNumber: "yes" }, true);
+  assert.equal(saved.notchRingSpaceSwitch, false, "a Mac user who turned it off keeps it off");
+  assert.equal(saved.notchRingSpaceNumber, true, "a broken value falls back to the default");
+});
+
+test("a desktop switch streaks the way you moved, and only flashes without motion", () => {
+  const look = { ...notchRingLook(DEFAULT_NOTCH_RING_SETTINGS, "Island"), color: "custom", customColor: "#123456" };
+  const right = spaceSweepPlan(look, { direction: "right", accent: "#0a84ff", motion: true });
+  const left = spaceSweepPlan(look, { direction: "left", accent: "#0a84ff", motion: true });
+  assert.equal(right.mirror, false, "the ring path runs left to right, so moving right plays it as drawn");
+  assert.equal(left.mirror, true);
+  assert.equal(right.color, "#123456");
+  assert.ok(right.layers.some((layer) => layer.animation === "comet" && layer.path === "ring"));
+  const unknown = spaceSweepPlan(look, { direction: null, accent: "#0a84ff", motion: true });
+  assert.equal(unknown.mirror, false);
+  assert.deepEqual([...new Set(unknown.layers.filter((layer) => layer.animation === "fall").map((layer) => layer.path))].sort(), ["left", "right"]);
+  const still = spaceSweepPlan(look, { direction: "right", accent: "#0a84ff", motion: false });
+  assert.deepEqual(still.layers.map((layer) => layer.animation), ["flash"]);
 });

@@ -6,8 +6,10 @@ import { SettingsFootnote } from "../../../../components/settings/SettingsFootno
 import { SettingsGroup } from "../../../../components/settings/SettingsGroup";
 import { SettingsMultiChoice } from "../../../../components/settings/SettingsMultiChoice";
 import { SettingsRow } from "../../../../components/settings/SettingsRow";
+import { SettingsToggleRow } from "../../../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../../../i18n";
 import { NOTCH_RIM_STYLES, notchRimLook } from "../../../../lib/settings/notchRimSettings";
+import { isMacOS } from "../../../../lib/platform";
 import { DEFAULT_NOTCH_RING_SETTINGS, NOTCH_RING_STYLES, notchRingExtra, notchRingLook } from "../../../../lib/settings/notchRingSettings";
 import {
   notchGap, notchLights, notchLinked, notchShared, notchStyles,
@@ -18,6 +20,7 @@ import type { IslandSettings } from "../../../../lib/settings/types";
 import { useAccentColor } from "../../../../lib/theme/useAccentColor";
 import { usePageHidden } from "../../../../lib/usePageHidden";
 import { ringLit } from "../../../island/notch-ring/ringPlan";
+import type { SpaceDirection, SpaceSweep } from "../../../island/notch-ring/sweepPlan";
 import { NotchFineRows } from "./NotchFineRows";
 import type { MockGlow } from "./NotchMock";
 import { NotchPreview } from "./NotchPreview";
@@ -26,7 +29,9 @@ import { NotchSwatches } from "./NotchSwatches";
 import "./NotchSettings.css";
 
 const DEFAULT_ACCENT = "var(--color-accent, #74d6ff)";
-const TRIES = ["camera", "mic", "message", "agent", "music"] as const;
+const TRIES = ["camera", "mic", "message", "agent", "music", "desktop"] as const;
+const SHOWN_TRIES = TRIES.filter((value) => isMacOS || value !== "desktop");
+const TRY_DIRECTIONS: SpaceDirection[] = ["right", "left", null];
 type Try = (typeof TRIES)[number];
 const TRY_GLOWS: [Try, NonNullable<MockGlow>][] = [
   ["camera", { color: "#30d158", reason: "device-use.camera" }],
@@ -35,7 +40,7 @@ const TRY_GLOWS: [Try, NonNullable<MockGlow>][] = [
   ["message", { color: "#12b7f5", reason: "messages.qq" }],
 ];
 const TRY_SONG_MS = 30_000;
-const LIGHTS = ["device", "status"] as const satisfies readonly (keyof NotchLights)[];
+const LIGHTS = (["device", "status", "space"] as const satisfies readonly (keyof NotchLights)[]).filter((key) => isMacOS || key !== "space");
 
 function firstState(settings: IslandSettings): NotchState {
   const collapsed = notchStyles(settings, "collapsed");
@@ -49,6 +54,7 @@ export function NotchSettings({ settings, onSettingsChange }: { settings: Island
   const [state, setState] = useState<NotchState>(() => firstState(settings));
   const [tries, setTries] = useState<readonly Try[]>([]);
   const [songAt, setSongAt] = useState(0);
+  const [sweep, setSweep] = useState<SpaceSweep | null>(null);
 
   const linked = notchLinked(settings);
   const styles = notchStyles(settings, state);
@@ -57,13 +63,21 @@ export function NotchSettings({ settings, onSettingsChange }: { settings: Island
   const glow = TRY_GLOWS.find(([key]) => tries.includes(key))?.[1] ?? null;
   const playback = tries.includes("music") ? { startedAt: songAt, durationMs: TRY_SONG_MS } : null;
   const rim = { island: notchRimLook(settings, "Island"), panel: notchRimLook(settings, "Panel"), accent, paused };
-  const ring = { island: notchRingLook(settings, "Island"), panel: notchRingLook(settings, "Panel"), accent, paused };
+  const ring = { island: notchRingLook(settings, "Island"), panel: notchRingLook(settings, "Panel"), accent, paused, sweep };
   const extra = state === "collapsed" ? notchRingExtra(settings, ringLit(ring.island, glow)) : 0;
   const editing = linked ? text.editing.both : text.editing[state];
   const aurora = styles.rim === "aurora" || styles.ring === "aurora";
   const ringDefaults = notchRingLook(DEFAULT_NOTCH_RING_SETTINGS, "Island");
 
   const toggleTry = (value: Try, selected: boolean) => {
+    if (value === "desktop") {
+      if (state !== "collapsed") setState("collapsed");
+      setSweep((current) => {
+        const key = (current?.key ?? 0) + 1;
+        return { key, direction: TRY_DIRECTIONS[(key - 1) % TRY_DIRECTIONS.length] };
+      });
+      return;
+    }
     if (value === "music" && selected) setSongAt(Date.now());
     setTries((current) => (selected ? [...current, value] : current.filter((item) => item !== value)));
   };
@@ -95,7 +109,7 @@ export function NotchSettings({ settings, onSettingsChange }: { settings: Island
             <span className="notch-settings__try-label">{text.tryLabel}</span>
             <SettingsMultiChoice
               values={tries}
-              options={TRIES.map((value) => ({ value, label: text.tries[value] }))}
+              options={SHOWN_TRIES.map((value) => ({ value, label: text.tries[value] }))}
               ariaLabel={text.tryLabel}
               onToggle={toggleTry}
             />
@@ -154,12 +168,20 @@ export function NotchSettings({ settings, onSettingsChange }: { settings: Island
         control={(
           <SettingsMultiChoice
             values={LIGHTS.filter((key) => lights[key])}
-            options={LIGHTS.map((value) => ({ value, label: value === "device" ? text.lightDevice : text.lightStatus }))}
+            options={LIGHTS.map((value) => ({ value, label: value === "device" ? text.lightDevice : value === "status" ? text.lightStatus : text.lightSpace }))}
             ariaLabel={text.lights}
             onToggle={(key, selected) => onSettingsChange(withNotchLights(settings, { [key]: selected }))}
           />
         )}
       />
+      {isMacOS && (
+        <SettingsToggleRow
+          title={text.spaceNumber}
+          hint={text.spaceNumberHint}
+          checked={settings.notchRingSpaceNumber}
+          onChange={(notchRingSpaceNumber) => onSettingsChange({ ...settings, notchRingSpaceNumber })}
+        />
+      )}
       <SettingsAdvanced label={text.fine}>
         <NotchFineRows
           text={text}

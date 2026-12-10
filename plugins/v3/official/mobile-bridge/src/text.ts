@@ -1,0 +1,154 @@
+import type { Locale } from "./locale.ts";
+import type { LinkKind } from "./model.ts";
+
+export interface Copy {
+  bridgeTitle: string;
+  bridgeHint: string;
+  enabled: string;
+  statusOff: string;
+  statusOn: (port: number | null) => string;
+  errors: Record<string, string>;
+  linkTitle: string;
+  direct: string;
+  directHint: string;
+  port: string;
+  relayMode: string;
+  relayOff: string;
+  relayCustom: string;
+  relayUrl: string;
+  relayUrlHint: string;
+  accessCode: string;
+  accessCodeSet: string;
+  accessCodeSave: string;
+  accessCodeClear: string;
+  relayState: Record<string, string>;
+  addresses: string;
+  noAddresses: string;
+  pairTitle: string;
+  pairHint: string;
+  pairStart: string;
+  pairCancel: string;
+  pairCopy: string;
+  pairCopied: string;
+  pairExpires: (seconds: number) => string;
+  pairNeedsOn: string;
+  fingerprint: string;
+  devicesTitle: string;
+  devicesEmpty: string;
+  revoke: string;
+  links: Record<LinkKind | "offline", string>;
+  lastSeen: (when: string) => string;
+  safetyTitle: string;
+  allowControl: string;
+  allowControlHint: string;
+  keepAwake: string;
+  keepAwakeHint: string;
+  desktopName: string;
+  desktopNamePlaceholder: string;
+}
+
+const ZH: Copy = {
+  bridgeTitle: "手机远控",
+  bridgeHint: "用手机查看和回复电脑上的 AI 会话、处理审批、同步待办。全程端到端加密，中继服务器看不到内容。",
+  enabled: "开启手机远控",
+  statusOff: "未开启：不占端口，不在后台联网。",
+  statusOn: (port) => (port ? `运行中，直连端口 ${port}` : "运行中（只走中继）"),
+  errors: {
+    PORT_IN_USE: "端口被别的程序占用了，换一个端口再试。",
+    LISTEN_FAILED: "直连端口打不开，看看防火墙设置。",
+    NO_ADDRESS: "直连和中继都关着，手机连不上，先打开一个。",
+    NOT_RUNNING: "先打开手机远控。",
+    START_FAILED: "启动失败，稍后再试。",
+  },
+  linkTitle: "连接方式",
+  direct: "局域网和 Tailscale 直连",
+  directHint: "手机和电脑在同一个网络或同一个 Tailscale 网络里时最快。",
+  port: "直连端口",
+  relayMode: "中继",
+  relayOff: "不用",
+  relayCustom: "自建中继",
+  relayUrl: "中继地址",
+  relayUrlHint: "填自建盲中继的 WebSocket 地址，例如 wss://relay.example.com/ws（部署包见 packages/mobile-relay）。",
+  accessCode: "接入码",
+  accessCodeSet: "已设置",
+  accessCodeSave: "保存",
+  accessCodeClear: "清除",
+  relayState: { connecting: "正在连接中继…", online: "中继已连上", offline: "中继断开，正在重连", error: "中继拒绝连接", stopped: "中继已停止" },
+  addresses: "手机会按顺序尝试",
+  noAddresses: "暂时没找到局域网地址",
+  pairTitle: "配对手机",
+  pairHint: "用浮屿手机 App 扫码。二维码 5 分钟内有效，只能用一次。",
+  pairStart: "生成配对二维码",
+  pairCancel: "作废",
+  pairCopy: "复制配对码",
+  pairCopied: "已复制",
+  pairExpires: (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} 后失效`,
+  pairNeedsOn: "打开手机远控后才能配对。",
+  fingerprint: "本机指纹",
+  devicesTitle: "已配对的设备",
+  devicesEmpty: "还没有配对的手机。",
+  revoke: "吊销",
+  links: { lan: "局域网", tailscale: "Tailscale", relay: "中继", offline: "离线" },
+  lastSeen: (when) => `最近活跃 ${when}`,
+  safetyTitle: "权限",
+  allowControl: "允许远程控制桌面",
+  allowControlHint: "默认关。打开后手机才能在需要时把窗口切到前台代为输入；不打开时只能静默发送到终端。",
+  keepAwake: "手机连着时不让电脑休眠",
+  keepAwakeHint: "手机断开或空闲后自动放开。",
+  desktopName: "在手机上显示的名字",
+  desktopNamePlaceholder: "默认用电脑名",
+};
+
+const EN: Copy = {
+  bridgeTitle: "Phone remote",
+  bridgeHint: "Read and answer the AI sessions on this computer, handle approvals and sync todos from your phone. End-to-end encrypted: a relay never sees the content.",
+  enabled: "Turn on phone remote",
+  statusOff: "Off: no port open, nothing running in the background.",
+  statusOn: (port) => (port ? `Running, direct port ${port}` : "Running (relay only)"),
+  errors: {
+    PORT_IN_USE: "Another program is using that port. Pick another one.",
+    LISTEN_FAILED: "The direct port could not be opened. Check the firewall.",
+    NO_ADDRESS: "Direct links and the relay are both off, so a phone cannot connect. Turn one on.",
+    NOT_RUNNING: "Turn on phone remote first.",
+    START_FAILED: "Could not start. Try again later.",
+  },
+  linkTitle: "Connection",
+  direct: "Direct over LAN and Tailscale",
+  directHint: "Fastest when the phone is on the same network or the same Tailscale network.",
+  port: "Direct port",
+  relayMode: "Relay",
+  relayOff: "None",
+  relayCustom: "My own relay",
+  relayUrl: "Relay address",
+  relayUrlHint: "The WebSocket address of your blind relay, such as wss://relay.example.com/ws (see packages/mobile-relay to deploy one).",
+  accessCode: "Access code",
+  accessCodeSet: "Set",
+  accessCodeSave: "Save",
+  accessCodeClear: "Clear",
+  relayState: { connecting: "Connecting to the relay…", online: "Relay connected", offline: "Relay lost, reconnecting", error: "The relay refused the connection", stopped: "Relay stopped" },
+  addresses: "The phone tries, in order",
+  noAddresses: "No LAN address found yet",
+  pairTitle: "Pair a phone",
+  pairHint: "Scan with the Fuyu phone app. The code works once, for 5 minutes.",
+  pairStart: "Show pairing code",
+  pairCancel: "Discard",
+  pairCopy: "Copy pairing code",
+  pairCopied: "Copied",
+  pairExpires: (seconds) => `Expires in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`,
+  pairNeedsOn: "Turn on phone remote to pair.",
+  fingerprint: "This computer's fingerprint",
+  devicesTitle: "Paired devices",
+  devicesEmpty: "No phone paired yet.",
+  revoke: "Revoke",
+  links: { lan: "LAN", tailscale: "Tailscale", relay: "Relay", offline: "Offline" },
+  lastSeen: (when) => `Last seen ${when}`,
+  safetyTitle: "Permissions",
+  allowControl: "Allow remote control of the desktop",
+  allowControlHint: "Off by default. When on, the phone may bring a window to the front to type for you; when off it can only send silently to terminals.",
+  keepAwake: "Keep the computer awake while a phone is connected",
+  keepAwakeHint: "Released when the phone disconnects or goes idle.",
+  desktopName: "Name shown on the phone",
+  desktopNamePlaceholder: "The computer's name",
+};
+
+export const TEXT: Record<Locale, Copy> = { "zh-CN": ZH, en: EN };

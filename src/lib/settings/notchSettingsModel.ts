@@ -13,7 +13,7 @@ export const NOTCH_WIDTH_LEVELS = { thin: 1, medium: 1.5, thick: 2.5 } as const;
 export type NotchWidthLevel = keyof typeof NOTCH_WIDTH_LEVELS;
 
 export type NotchShared = { color: NotchColor; customColor: string; width: number; intensity: number; motion: boolean };
-export type NotchLights = { device: boolean; status: boolean };
+export type NotchLights = { device: boolean; status: boolean; space: boolean };
 
 const TARGETS = ["Island", "Panel"] as const satisfies readonly NotchTarget[];
 
@@ -80,6 +80,7 @@ export function notchLights(settings: NotchSettings): NotchLights {
   return {
     device: notchRingLook(settings, "Panel").device,
     status: notchRingLook(settings, "Island").status,
+    space: settings.notchRingSpaceSwitch,
   };
 }
 
@@ -95,6 +96,7 @@ export function withNotchLights<S extends NotchSettings>(settings: S, patch: Par
       next = writeRim(next, target, { status: patch.status });
     }
   }
+  if (patch.space !== undefined) next = { ...next, notchRingSpaceSwitch: patch.space };
   return next;
 }
 

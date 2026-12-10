@@ -57,6 +57,7 @@ pub(crate) mod screen_stream;
 pub(crate) mod session;
 pub(crate) mod share;
 pub(crate) mod sibling_island;
+pub(crate) mod spaces;
 pub(crate) mod system_stats;
 pub(crate) mod terminal_tabs;
 pub(crate) mod top_space;

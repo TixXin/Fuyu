@@ -12,7 +12,7 @@ export type SettingsNotchText = {
   editing: { collapsed: string; expanded: string; both: string };
   tryLabel: string;
   tryHint: string;
-  tries: { camera: string; mic: string; message: string; agent: string; music: string };
+  tries: { camera: string; mic: string; message: string; agent: string; music: string; desktop: string };
   rim: string;
   rimHint: string;
   ring: string;
@@ -30,6 +30,9 @@ export type SettingsNotchText = {
   lightsHint: string;
   lightDevice: string;
   lightStatus: string;
+  lightSpace: string;
+  spaceNumber: string;
+  spaceNumberHint: string;
   fine: string;
   width: string;
   widths: Record<NotchWidthLevel, string>;
@@ -54,7 +57,7 @@ export const zhCN: SettingsNotchText = {
   editing: { collapsed: "正在改收起时：", expanded: "正在改展开时：", both: "收起和展开一起改：" },
   tryLabel: "试一下",
   tryHint: "假装发生了这件事，看看会怎么亮",
-  tries: { camera: "摄像头", mic: "麦克风", message: "新消息", agent: "Agent 等你", music: "放音乐" },
+  tries: { camera: "摄像头", mic: "麦克风", message: "新消息", agent: "Agent 等你", music: "放音乐", desktop: "切换桌面" },
   rim: "外框",
   rimHint: "岛和面板的外轮廓",
   ring: "内圈",
@@ -87,9 +90,12 @@ export const zhCN: SettingsNotchText = {
   colorHintAurora: "外框和内圈共用。极光用固定的几种颜色，颜色对它不起作用。",
   colors: { white: "白", accent: "强调色", violet: "紫", pink: "粉", mint: "薄荷", custom: "自定义" },
   lights: "什么时候亮",
-  lightsHint: "亮在内圈，样式是「关」也会亮：摄像头绿、麦克风橙（仅展开时），新消息用来源软件的颜色，Agent 等你时橙色闪。外框开着时跟着变色。",
+  lightsHint: "亮在内圈，样式是「关」也会亮：摄像头绿、麦克风橙（仅展开时），新消息用来源软件的颜色，Agent 等你时橙色闪。外框开着时跟着变色。切换桌面时一道光沿内圈扫过：往右切从左扫到右，往左切反过来。",
   lightDevice: "摄像头和麦克风",
   lightStatus: "新消息和 Agent",
+  lightSpace: "切换桌面",
+  spaceNumber: "切换桌面时显示是第几个",
+  spaceNumberHint: "收起的岛在刘海下面多出一行，显示「桌面 2」约 1 秒。只有一个桌面、切到全屏程序时不显示。",
   fine: "细调",
   width: "粗细",
   widths: { thin: "细", medium: "中", thick: "粗" },
@@ -114,7 +120,7 @@ export const en: SettingsNotchText = {
   editing: { collapsed: "Collapsed: ", expanded: "Expanded: ", both: "Both: " },
   tryLabel: "Try",
   tryHint: "Pretend this happened and see how it lights up",
-  tries: { camera: "Camera", mic: "Mic", message: "Message", agent: "Agent waits", music: "Music" },
+  tries: { camera: "Camera", mic: "Mic", message: "Message", agent: "Agent waits", music: "Music", desktop: "Switch desktop" },
   rim: "Border",
   rimHint: "Around the island and the panel",
   ring: "Ring",
@@ -147,9 +153,12 @@ export const en: SettingsNotchText = {
   colorHintAurora: "Shared by the border and the ring. Aurora uses its own colours, so this does not change it.",
   colors: { white: "White", accent: "Accent", violet: "Violet", pink: "Pink", mint: "Mint", custom: "Custom" },
   lights: "Light up for",
-  lightsHint: "The ring lights up even when its style is Off: green for the camera, orange for the mic (when expanded), the app's colour for a message, pulsing orange while an agent waits. The border changes colour when it is on.",
+  lightsHint: "The ring lights up even when its style is Off: green for the camera, orange for the mic (when expanded), the app's colour for a message, pulsing orange while an agent waits. The border changes colour when it is on. Switching desktops sends a streak along the ring: left to right when you move right, the other way when you move left.",
   lightDevice: "Camera and mic",
   lightStatus: "Messages and agents",
+  lightSpace: "Desktop switch",
+  spaceNumber: "Show the desktop number on switch",
+  spaceNumberHint: "The collapsed island drops a row below the notch showing \"Desktop 2\" for about a second. Not shown with only one desktop or for a full-screen app.",
   fine: "Fine-tune",
   width: "Thickness",
   widths: { thin: "Thin", medium: "Medium", thick: "Thick" },

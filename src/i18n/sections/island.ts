@@ -104,6 +104,7 @@ export type IslandText = {
     gotIt: string;
   };
   layerNotice: (shortcut: string | null) => string;
+  spaceNotice: (desktop: number) => string;
   pageArrow: { previous: (page: string) => string; next: (page: string) => string };
   sideDock: {
     title: string;
@@ -238,6 +239,7 @@ export const zhCN: IslandText = {
     gotIt: "知道了",
   },
   layerNotice: (shortcut) => (shortcut ? `岛退到窗口下面，再按 ${shortcut} 回来` : "岛退到窗口下面，点托盘图标可以叫回来"),
+  spaceNotice: (desktop) => `桌面 ${desktop}`,
   pageArrow: { previous: (page) => `上一页：${page}`, next: (page) => `下一页：${page}` },
   sideDock: {
     title: "侧边翼",
@@ -372,6 +374,7 @@ export const en: IslandText = {
     gotIt: "Got it",
   },
   layerNotice: (shortcut) => (shortcut ? `Going behind windows; press ${shortcut} to bring it back` : "Going behind windows; the tray icon brings it back"),
+  spaceNotice: (desktop) => `Desktop ${desktop}`,
   pageArrow: { previous: (page) => `Previous: ${page}`, next: (page) => `Next: ${page}` },
   sideDock: {
     title: "Side dock",

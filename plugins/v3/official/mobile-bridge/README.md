@@ -1,0 +1,111 @@
+# 手机远控 · Phone remote
+
+`@fuyu/mobile-bridge` · 浮屿官方插件 · Windows / macOS
+
+扫码配对手机，在手机上看和回复电脑上的 AI 会话、处理审批、同步待办。手机和电脑之间全程端到端加密，经过中继时中继也看不到内容。
+
+> 手机端 App（React Native + Expo）正在做（E113.6），这一版先把电脑这一侧和配对、加密、选路都备好。
+
+## 怎么用
+
+1. 在「设置 → 插件 → 手机远控」打开「开启手机远控」。
+2. 点「生成配对二维码」，用浮屿手机 App 扫。二维码 5 分钟内有效，只能用一次，用过或过期就作废。
+3. 配好的手机列在「已配对的设备」里，能看到它现在走的是局域网、Tailscale 还是中继；不想让它再连就点「吊销」，正连着的会马上断开。
+
+手机会按 **局域网 → Tailscale → 中继** 的顺序同时去连：局域网和 Tailscale 各等 1.5 秒，连不上就用中继，谁先通用谁。
+
+## 手机能做什么
+
+| 能力 | 说明 |
+|---|---|
+| 看会话 | 电脑上各家 AI Agent 的会话列表和对话历史，新消息实时推过去 |
+| 发消息 | 通过终端静默发送到会话（tmux、WezTerm、VS Code 终端、空闲的 CLI）；打开「允许远程控制桌面」后，没有静默通道时才允许切到前台代为输入 |
+| 审批 | 看等你审批的请求并允许或拒绝；要先在插件详情里给它「代你审批」的权限 |
+| 待办 | 查看、新增、勾选、删除，和岛上的待办实时同步 |
+
+## 设置
+
+改了马上生效。
+
+| 设置 | 默认 |
+|---|---|
+| 开启手机远控 | 关（关着时不开端口、不联网） |
+| 在手机上显示的名字 | 电脑名 |
+| 局域网和 Tailscale 直连 | 开，端口 47821 |
+| 中继：不用 / 自建中继 | 不用 |
+| 中继地址、接入码 | 空；接入码存在系统凭据里，不写进配置文件 |
+| 允许远程控制桌面 | 关 |
+| 手机连着时不让电脑休眠 | 关；手机都断开后自动放开 |
+
+## 自建中继
+
+中继是开源、无状态的盲中继，只转发密文，不落盘。用 Docker Compose 一条命令部署，见仓库的 `packages/mobile-relay/README.md`。部署好后把 `wss://你的域名/ws` 填进「中继地址」，设了接入码的一并填上。
+
+## 安全
+
+- 电脑第一次开启时生成自己的身份密钥（P-256），私钥存在系统凭据管理器里；设置页显示的「本机指纹」就是它的公钥指纹。
+- 每次连接都用双方的长期密钥加一次性临时密钥协商出新的会话密钥（ECDH + HKDF），每条消息用 AES-256-GCM 加密，带递增序号，重放和乱序的旧消息直接丢弃。
+- 没配对过的手机、已吊销的手机、只拿到公开信息冒充的手机都连不上。
+
+## 开销和数据来源
+
+- 关着时什么都不跑：不开端口、不联网、没有后台计时。
+- 开着时开一个直连端口（只在开启直连时），配了中继就和中继保持一条 WebSocket 连接，每 25 秒发一次心跳。
+- 读取的是浮屿自带的 Agent 会话、会话历史、审批和待办服务，不另外读文件。
+- 配对过的设备名和公钥存在本机的插件数据目录（`devices.json`）里。
+
+---
+
+# Phone remote
+
+Pair a phone with a QR code to read and answer the AI sessions on this computer, handle approvals and sync todos. Everything between the phone and the computer is end-to-end encrypted; a relay in between never sees the content.
+
+> The phone app (React Native + Expo) is in progress (E113.6). This version gets the computer side, pairing, encryption and link selection ready.
+
+## Using it
+
+1. Turn on **Turn on phone remote** in Settings → Plugins → Phone remote.
+2. Click **Show pairing code** and scan it with the Fuyu phone app. The code works once, for 5 minutes.
+3. Paired phones are listed under **Paired devices** with the link they use now (LAN, Tailscale or relay). **Revoke** cuts a phone off at once.
+
+The phone tries **LAN → Tailscale → relay** at the same time, waits up to 1.5 s for each direct link, and falls back to the relay.
+
+## What the phone can do
+
+| Feature | Notes |
+|---|---|
+| Sessions | The session lists and histories of the AI agents on this computer, with new messages pushed live |
+| Send | Silently to terminals (tmux, WezTerm, the VS Code terminal, an idle CLI); with **Allow remote control of the desktop** on, it may bring a window to the front when there is no silent channel |
+| Approvals | See pending requests and allow or deny them; grant the plugin the approval permission in its details first |
+| Todos | List, add, tick and delete, kept in sync with the island |
+
+## Settings
+
+Changes apply at once.
+
+| Setting | Default |
+|---|---|
+| Turn on phone remote | Off (no port, no network while off) |
+| Name shown on the phone | The computer's name |
+| Direct over LAN and Tailscale | On, port 47821 |
+| Relay: none / my own relay | None |
+| Relay address, access code | Empty; the access code is kept in the system credential store, not the config file |
+| Allow remote control of the desktop | Off |
+| Keep the computer awake while a phone is connected | Off; released once no phone is connected |
+
+## Your own relay
+
+The relay is open source and stateless: it forwards ciphertext only and writes nothing to disk. Deploy it with one Docker Compose command, see `packages/mobile-relay/README.md` in the repository, then enter `wss://your-domain/ws` (and the access code, if you set one).
+
+## Security
+
+- The computer makes its own identity key (P-256) the first time it is turned on and keeps the private key in the system credential store; the fingerprint in the settings is its public key's.
+- Each connection agrees on fresh session keys from both sides' long-term keys plus one-time keys (ECDH + HKDF). Every message is sealed with AES-256-GCM and a rising sequence number; replayed or older messages are dropped.
+- Unpaired phones, revoked phones and phones that only copied public details cannot connect.
+
+## Cost and data
+
+- While off nothing runs: no port, no network, no background timers.
+- While on it opens one direct port (when direct links are on) and, with a relay set, keeps one WebSocket to it with a heartbeat every 25 s.
+- It reads Fuyu's own agent session, history, approval and todo services, no other files.
+- Paired device names and public keys are kept in the plugin's data folder on this computer (`devices.json`).

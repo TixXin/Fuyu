@@ -1,0 +1,86 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createIdentity, loadIdentity, randomBytes, toBase64Url, type Identity, type PairedDevice } from "../../../../../packages/mobile-client/src/index.mjs";
+import { DEFAULT_CONFIG, normalizeConfig, type BridgeConfig } from "./model.ts";
+
+export const CONFIG_FILE = "config.json";
+export const BOOK_FILE = "devices.json";
+export const SECRET_IDENTITY = "identity";
+export const SECRET_ACCESS_CODE = "relayAccessCode";
+
+export interface DeviceBook {
+  desktopId: string;
+  room: string;
+  devices: PairedDevice[];
+}
+
+export interface SecretStore {
+  get(params: { name: string }): Promise<{ value: string | null }>;
+  set(params: { name: string; value: string }): Promise<unknown>;
+  remove(params: { name: string }): Promise<unknown>;
+}
+
+function readJson(dir: string, file: string): unknown {
+  const path = join(dir, file);
+  if (!existsSync(path)) return null;
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(dir: string, file: string, value: unknown): void {
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, file);
+  writeFileSync(`${path}.tmp`, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  renameSync(`${path}.tmp`, path);
+}
+
+export function readConfig(dir: string): BridgeConfig {
+  return normalizeConfig(readJson(dir, CONFIG_FILE), DEFAULT_CONFIG);
+}
+
+export function writeConfig(dir: string, config: BridgeConfig): void {
+  writeJson(dir, CONFIG_FILE, config);
+}
+
+function newId(prefix: string, bytes: number): string {
+  return `${prefix}${toBase64Url(randomBytes(bytes))}`;
+}
+
+function isDevice(value: unknown): value is PairedDevice {
+  const device = value as PairedDevice;
+  return Boolean(device) && typeof device.id === "string" && typeof device.publicKey === "string" && typeof device.name === "string"
+    && Number.isFinite(device.pairedAt) && Number.isFinite(device.lastSeenAt);
+}
+
+export function readBook(dir: string): DeviceBook {
+  const stored = readJson(dir, BOOK_FILE) as Partial<DeviceBook> | null;
+  const id = /^[A-Za-z0-9_-]{8,128}$/;
+  const book: DeviceBook = {
+    desktopId: typeof stored?.desktopId === "string" && id.test(stored.desktopId) ? stored.desktopId : newId("desk-", 12),
+    room: typeof stored?.room === "string" && id.test(stored.room) ? stored.room : newId("room-", 18),
+    devices: Array.isArray(stored?.devices) ? stored.devices.filter(isDevice).slice(0, 16) : [],
+  };
+  if (!stored || stored.desktopId !== book.desktopId || stored.room !== book.room) writeBook(dir, book);
+  return book;
+}
+
+export function writeBook(dir: string, book: DeviceBook): void {
+  writeJson(dir, BOOK_FILE, { desktopId: book.desktopId, room: book.room, devices: book.devices.map(({ id, name, publicKey, pairedAt, lastSeenAt }) => ({ id, name, publicKey, pairedAt, lastSeenAt })) });
+}
+
+export async function ensureIdentity(secrets: SecretStore): Promise<Identity> {
+  const { value } = await secrets.get({ name: SECRET_IDENTITY });
+  if (value) {
+    try {
+      return await loadIdentity(JSON.parse(value));
+    } catch {
+      await secrets.remove({ name: SECRET_IDENTITY });
+    }
+  }
+  const identity = await createIdentity();
+  await secrets.set({ name: SECRET_IDENTITY, value: JSON.stringify({ publicKey: identity.publicKey, privateJwk: identity.privateJwk }) });
+  return identity;
+}

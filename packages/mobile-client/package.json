@@ -1,0 +1,25 @@
+{
+  "name": "@fuyu/mobile-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fuyu mobile remote control: shared E2EE handshake, framing, pairing codes, link racing and the desktop gateway",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.mts",
+      "default": "./src/index.mjs"
+    },
+    "./node": {
+      "types": "./src/node/index.d.mts",
+      "default": "./src/node/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\""
+  }
+}

@@ -29,15 +29,35 @@ export async function checkBehaviorAndPowerMode(check: Check, { openPage, texts,
   );
   await act(async () => { leaveSwitch()!.click(); });
 
-  const rememberPageSwitch = () => settingRow("记住上次退出时的面板页面")?.querySelector<HTMLInputElement>("input");
-  check(rememberPageSwitch()?.checked === false, "Remember last panel page starts off by default");
-  await act(async () => { rememberPageSwitch()!.click(); });
+  const startTrigger = () => settingRow("展开时先显示")?.querySelector<HTMLButtonElement>(".select-control__trigger");
+  const pickOption = async (value: string) => {
+    await act(async () => { document.querySelector<HTMLElement>(`.select-control__option[data-value='${value}']`)!.click(); });
+  };
+  const startSaved = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { expandStartPage?: string; expandStartPageId?: string; rememberLastPage?: boolean };
+  check(startTrigger()?.textContent?.trim() === "首页" && !settingRow("指定的页面"), "The panel opens on Home by default, without the page picker");
+  await act(async () => { startTrigger()!.click(); });
   check(
-    rememberPageSwitch()?.checked === true &&
-      (JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { rememberLastPage?: boolean }).rememberLastPage === true,
-    "Turning remember last panel page on saves it",
+    [...document.querySelectorAll(".select-control__option")].map((option) => option.textContent?.trim()).join("|") === "首页|上次停留的页面|指定页面|当前活动",
+    "Start page offers Home, last page, a chosen page and current activity",
   );
-  await act(async () => { rememberPageSwitch()!.click(); });
+  await pickOption("last");
+  check(startSaved().expandStartPage === "last" && startSaved().rememberLastPage === true, "Choosing the last page saves it and keeps the old switch in step");
+  await act(async () => { startTrigger()!.click(); });
+  await pickOption("fixed");
+  const pageTrigger = () => settingRow("指定的页面")?.querySelector<HTMLButtonElement>(".select-control__trigger");
+  check(
+    pageTrigger() !== null && pageTrigger() !== undefined && startSaved().expandStartPage === "fixed" && startSaved().rememberLastPage === false && (startSaved().expandStartPageId ?? "") !== "",
+    "Choosing a chosen page shows the page picker and saves its first page",
+  );
+  await act(async () => { pageTrigger()!.click(); });
+  const lastPage = [...document.querySelectorAll<HTMLElement>(".select-control__option")].slice(-1)[0]!;
+  const lastLabel = lastPage.textContent?.trim();
+  const lastId = lastPage.dataset.value;
+  await act(async () => { lastPage.click(); });
+  check(startSaved().expandStartPageId === lastId && pageTrigger()?.textContent?.trim() === lastLabel, "Picking a page saves its id and shows its name");
+  await act(async () => { startTrigger()!.click(); });
+  await pickOption("home");
+  check(startSaved().expandStartPage === "home" && !settingRow("指定的页面"), "Back to Home hides the page picker");
 
   await act(async () => {
     [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((link) => link.textContent === "去设置")?.click();

@@ -32,7 +32,12 @@ export type NotchRingLook = {
 type Capitalized<K extends string> = K extends `${infer First}${infer Rest}` ? `${Uppercase<First>}${Rest}` : K;
 type RingKeys<T extends NotchRingTarget> = { [K in keyof NotchRingLook as `notchRing${T}${Capitalized<K & string>}`]: NotchRingLook[K] };
 
-export type NotchRingSettingValues = RingKeys<"Island"> & RingKeys<"Panel"> & { notchRingPanelSame: boolean; notchRingIslandBottom: NotchRingBottom };
+export type NotchRingSettingValues = RingKeys<"Island"> & RingKeys<"Panel"> & {
+  notchRingPanelSame: boolean;
+  notchRingIslandBottom: NotchRingBottom;
+  notchRingSpaceSwitch: boolean;
+  notchRingSpaceNumber: boolean;
+};
 
 const FIELDS = ["style", "color", "customColor", "width", "gap", "intensity", "motion", "device", "status"] as const satisfies readonly (keyof NotchRingLook)[];
 
@@ -44,6 +49,8 @@ export const NOTCH_RING_SETTING_KEYS = [
   ...NOTCH_RING_TARGETS.flatMap((target) => FIELDS.map((field) => notchRingKey(target, field))),
   "notchRingPanelSame",
   "notchRingIslandBottom",
+  "notchRingSpaceSwitch",
+  "notchRingSpaceNumber",
 ] as const satisfies readonly (keyof NotchRingSettingValues)[];
 
 function defaultLooks(mac: boolean): Record<NotchRingTarget, NotchRingLook> {
@@ -64,6 +71,8 @@ export function defaultNotchRingSettings(mac: boolean): NotchRingSettingValues {
     ...flatten("Panel", looks.Panel),
     notchRingPanelSame: false,
     notchRingIslandBottom: "sides",
+    notchRingSpaceSwitch: mac,
+    notchRingSpaceNumber: mac,
   } as NotchRingSettingValues;
 }
 
@@ -113,6 +122,8 @@ export function normalizeNotchRingSettings(saved: object | null | undefined, mac
     ...flatten("Panel", normalizeLook(record, "Panel", mac)),
     notchRingPanelSame: record?.notchRingPanelSame === true,
     notchRingIslandBottom: oneOf(NOTCH_RING_BOTTOMS, record?.notchRingIslandBottom, "sides"),
+    notchRingSpaceSwitch: typeof record?.notchRingSpaceSwitch === "boolean" ? record.notchRingSpaceSwitch : mac,
+    notchRingSpaceNumber: typeof record?.notchRingSpaceNumber === "boolean" ? record.notchRingSpaceNumber : mac,
   } as NotchRingSettingValues;
 }
 

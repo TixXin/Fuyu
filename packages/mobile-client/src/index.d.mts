@@ -1,0 +1,211 @@
+export type LinkKind = "lan" | "tailscale" | "relay";
+
+export interface CipherEnvelope {
+  type: "cipher";
+  alg?: string;
+  seq?: number;
+  iv: string;
+  data: string;
+  aad?: string;
+  to?: string;
+  from?: string;
+}
+
+export interface StoredIdentity {
+  publicKey: string;
+  privateJwk: JsonWebKey;
+}
+
+export interface Identity extends StoredIdentity {
+  keys: { privateKey: CryptoKey; publicKey: CryptoKey };
+}
+
+export interface DesktopInfo {
+  id: string;
+  publicKey: string;
+  name?: string;
+}
+
+export interface RelayEndpoint {
+  url: string;
+  room: string;
+  accessCode?: string;
+}
+
+export interface Endpoints {
+  lan: string[];
+  tailscale: string[];
+  relay: RelayEndpoint | null;
+}
+
+export interface Candidate {
+  kind: LinkKind;
+  url: string;
+  room?: string;
+  accessCode?: string;
+  timeoutMs?: number;
+}
+
+export interface PairedDevice {
+  id: string;
+  name: string;
+  publicKey: string;
+  pairedAt: number;
+  lastSeenAt: number;
+}
+
+export interface DeviceStatus extends PairedDevice {
+  link: LinkKind | null;
+}
+
+export interface GatewayLink {
+  id: string;
+  kind: LinkKind;
+  shared: boolean;
+  send(envelope: CipherEnvelope): void;
+  close(code?: number, reason?: string): void;
+}
+
+export interface GatewaySession {
+  deviceId: string;
+  link: GatewayLink;
+  verified: boolean;
+  data: Map<string, unknown>;
+}
+
+export interface HandlerContext {
+  deviceId: string;
+  session: GatewaySession;
+  gateway: DesktopGateway;
+}
+
+export type Handler = (params: Record<string, unknown>, context: HandlerContext) => unknown;
+
+export declare class ChannelError extends Error {
+  code: string;
+}
+export declare const CHANNEL_ALG: string;
+export declare const DIRECTION: { readonly toDesktop: 1; readonly toMobile: 2 };
+export declare class SecureChannel {
+  constructor(options: { sendKey: CryptoKey; recvKey: CryptoKey; sendDirection: number; recvDirection: number; nextSendSeq?: number; lastRecvSeq?: number });
+  seal(message: unknown, options?: { aad?: string; to?: string }): Promise<CipherEnvelope>;
+  open(envelope: CipherEnvelope): Promise<unknown>;
+}
+export declare function frameIv(direction: number, seq: number): Uint8Array;
+export declare function sealFrame(key: CryptoKey, direction: number, seq: number, message: unknown, options?: { aad?: string; to?: string }): Promise<CipherEnvelope>;
+export declare function openFrame(key: CryptoKey, direction: number, envelope: CipherEnvelope): Promise<unknown>;
+
+export declare function createIdentity(): Promise<Identity>;
+export declare function loadIdentity(stored: StoredIdentity): Promise<Identity>;
+export declare function exportPublicKey(key: CryptoKey): Promise<string>;
+export declare function fingerprint(publicKey: string): Promise<string>;
+export declare function randomBytes(length: number): Uint8Array;
+export declare function toBase64Url(bytes: Uint8Array | ArrayBuffer): string;
+export declare function fromBase64Url(text: string): Uint8Array;
+export declare function encodeJson(value: unknown): string;
+export declare function decodeJson(text: string): unknown;
+
+export declare class HandshakeError extends Error {
+  code: string;
+}
+export declare const HELLO_ALG: string;
+export declare const MAX_CLOCK_SKEW_MS: number;
+export declare function handshakeKind(envelope: unknown): string | null;
+export declare function createHello(options: { identity: Identity; desktop: DesktopInfo; deviceId: string; deviceName?: string; pairingToken?: string; now?: number }): Promise<{ envelope: CipherEnvelope; state: unknown }>;
+export declare function finishHello(state: unknown, envelope: CipherEnvelope): Promise<{ channel: SecureChannel; welcome: Record<string, unknown> }>;
+export declare function acceptHello(options: {
+  identity: Identity;
+  envelope: CipherEnvelope;
+  authorize(hello: { deviceId: string; publicKey: string; nonce: string; name: string; token?: string }): unknown;
+  welcome?: Record<string, unknown>;
+  now?: number;
+  maxSkewMs?: number;
+}): Promise<{ ok: boolean; deviceId: string; reason?: string; reply: CipherEnvelope; channel?: SecureChannel }>;
+
+export declare class PairingError extends Error {
+  code: string;
+}
+export declare const LINK_KINDS: readonly LinkKind[];
+export declare const PAIRING_PREFIX: string;
+export declare const PAIRING_TTL_MS: number;
+export declare function encodePairing(options: { desktop: DesktopInfo; endpoints: Partial<Endpoints>; token: string; expiresAt: number }): string;
+export declare function decodePairing(text: string, now?: number): { desktop: Required<DesktopInfo>; endpoints: Endpoints; token: string; expiresAt: number };
+export declare function candidatesFor(endpoints: Partial<Endpoints>): Candidate[];
+
+export declare const DIRECT_TIMEOUT_MS: number;
+export declare const OVERALL_TIMEOUT_MS: number;
+export declare class RaceError extends Error {
+  code: "NO_LINK";
+  failures: { kind: LinkKind; url: string; reason: string }[];
+}
+export declare function raceLinks<L>(candidates: Candidate[], options: {
+  dial(candidate: Candidate, signal: AbortSignal): Promise<L>;
+  close?(link: L): void;
+  directTimeoutMs?: number;
+  overallTimeoutMs?: number;
+}): Promise<Candidate & { link: L }>;
+
+export declare const RPC_TIMEOUT_MS: number;
+export declare class RpcError extends Error {
+  code: string;
+}
+export declare function createRpcError(code: string, message: string): { code: string; message: string };
+export declare function isRequest(message: unknown): boolean;
+export declare class RpcClient {
+  constructor(options: { send(message: unknown): unknown; timeoutMs?: number });
+  request<T = unknown>(method: string, params?: Record<string, unknown>, options?: { timeoutMs?: number }): Promise<T>;
+  on(event: string, listener: (...args: unknown[]) => void): () => void;
+  handle(message: unknown): void;
+  failAll(error: Error): void;
+}
+
+export declare class DesktopGateway {
+  constructor(options: {
+    identity: Identity;
+    desktop: { id: string; name?: string };
+    devices?: PairedDevice[];
+    handlers?: Record<string, Handler>;
+    welcome?: () => Record<string, unknown>;
+    now?: () => number;
+    onDevicesChanged?: (devices: DeviceStatus[]) => void;
+    onSessionsChanged?: (devices: DeviceStatus[]) => void;
+  });
+  stats: { replayed: number; rejected: number };
+  handlers: Record<string, Handler>;
+  createPairingToken(ttlMs?: number): { token: string; expiresAt: number };
+  cancelPairing(): void;
+  listDevices(): DeviceStatus[];
+  revoke(deviceId: string): boolean;
+  attach(link: GatewayLink): { receive(envelope: CipherEnvelope): Promise<void>; detach(): void };
+  dropPeer(link: GatewayLink, deviceId: string): void;
+  emit(event: string, data: unknown, filter?: (session: GatewaySession) => boolean): Promise<number>;
+  activeSessions(): GatewaySession[];
+}
+
+export declare const HANDSHAKE_TIMEOUT_MS: number;
+export declare function dialWebSocket(candidate: Candidate, signal: AbortSignal | undefined, options: { WebSocketImpl?: unknown; deviceId: string; desktopId: string }): Promise<{ kind: LinkKind; url: string; ws: WebSocket; peers: unknown[] }>;
+export declare class MobileClient {
+  constructor(options: { identity: Identity; deviceId: string; deviceName?: string; desktop: DesktopInfo; WebSocketImpl?: unknown; handshakeTimeoutMs?: number });
+  readonly deviceId: string;
+  readonly connected: boolean;
+  connect(candidates: Candidate[], options?: { pairingToken?: string; directTimeoutMs?: number; overallTimeoutMs?: number }): Promise<{ kind: LinkKind; url: string; welcome: Record<string, unknown> }>;
+  request<T = unknown>(method: string, params?: Record<string, unknown>, options?: { timeoutMs?: number }): Promise<T>;
+  on(event: string, listener: (data: unknown) => void): () => void;
+  onClose(listener: (error: Error) => void): () => void;
+  close(): void;
+}
+
+export interface RelayStatus {
+  state: "connecting" | "online" | "offline" | "error" | "stopped";
+  error: string | null;
+}
+export declare function connectDesktopRelay(options: {
+  gateway: DesktopGateway;
+  url: string;
+  room: string;
+  desktopId: string;
+  accessCode?: string;
+  authToken?: string;
+  WebSocketImpl?: unknown;
+  onStatus?: (status: RelayStatus) => void;
+}): { status(): RelayStatus; close(): void };

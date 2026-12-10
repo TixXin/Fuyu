@@ -81,7 +81,7 @@ test("a newly picked style is drawn in the colour the swatches show, even where 
 });
 
 test("camera and mic light only the open panel ring; messages and agents light both rings and recolour the border", () => {
-  assert.deepEqual(notchLights(defaults), { device: true, status: false });
+  assert.deepEqual(notchLights(defaults), { device: true, status: false, space: false });
   assert.equal(notchRingLook(defaults, "Island").device, false);
   assert.equal(notchRingLook(defaults, "Panel").device, true);
   const noDevice = withNotchLights(defaults, { device: false });
@@ -92,6 +92,15 @@ test("camera and mic light only the open panel ring; messages and agents light b
   assert.equal(notchRingLook(status, "Panel").device, true, "turning messages on leaves the camera light alone");
   const unlinked = withNotchLinked(withNotchLinked(defaults, true), false);
   assert.equal(notchRingLook(unlinked, "Panel").device, true, "linking and unlinking keeps the panel camera light");
+});
+
+test("the desktop-switch light is its own switch and leaves the ring looks alone", () => {
+  const mac = { ...DEFAULT_NOTCH_RIM_SETTINGS, ...defaultNotchRingSettings(true) };
+  assert.equal(notchLights(mac).space, true, "a Mac sweeps the ring on desktop switches by default");
+  const off = withNotchLights(mac, { space: false });
+  assert.equal(off.notchRingSpaceSwitch, false);
+  assert.equal(off.notchRingSpaceNumber, true, "the desktop number has its own switch");
+  assert.deepEqual(looks(off), looks(mac));
 });
 
 test("the gap moves the ring on both sides", () => {
