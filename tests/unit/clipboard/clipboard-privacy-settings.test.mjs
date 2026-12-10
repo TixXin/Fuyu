@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_CLIPBOARD_PRIVACY, normalizeClipboardPrivacy } from "../../../src/features/clipboard/privacySettings.ts";
+import { DEFAULT_CLIPBOARD_PRIVACY, normalizeClipboardPrivacy } from "../../../src/desktop/ui/features/clipboard/privacySettings.ts";
 
 test("missing privacy settings fall back to forgetting cleared entries and a 1 MB cap", () => {
   assert.deepEqual(normalizeClipboardPrivacy({}), DEFAULT_CLIPBOARD_PRIVACY);
@@ -13,7 +13,7 @@ test("only the offered choices are kept", () => {
 });
 
 test("entries from other devices are named by the given label instead of a program", async () => {
-  const { OTHER_DEVICE_SOURCE, sourceName } = await import("../../../src/features/clipboard/fileEntry.ts");
+  const { OTHER_DEVICE_SOURCE, sourceName } = await import("../../../src/desktop/ui/features/clipboard/fileEntry.ts");
   const remote = { kind: "text", source: { path: OTHER_DEVICE_SOURCE, name: "Other device" } };
   assert.equal(sourceName(remote, "Fuyu", "Screenshot", "其他设备"), "其他设备");
   assert.equal(sourceName(remote, "Fuyu"), "Other device");

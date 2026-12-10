@@ -86,7 +86,7 @@
 |---|---|
 | Cordis | `vendor/cordis/<包>/`：`core`（npm 名 `cordis`）、`loader`、`hmr`、`include`、`fs`、`fs-node`。拷的是 npm 上的构建产物，不用构建；`pnpm-workspace.yaml` 的 `overrides` 把全仓对这些包的引用都指到这里 |
 | 基座的 TS 包 | `packages/plugin-base`，npm 名 `@fuyu/plugin-base`（私有，不发布）。`.` 是插件用的接口，`./host` 是宿主。公开发布时再定正式的名字 |
-| 基座的 Rust 部分 | `src-tauri/crates/plugin-base`（crate 名 `plugin-base`）。`src-tauri/Cargo.toml` 加了 `[workspace]`，它是成员也是默认成员：工作区的根仍是 `src-tauri`，构建目录不变，`cargo test`、clippy 不加参数就连它一起跑。不依赖 `src-tauri` 的模块、不写 `unsafe`，作业对象和进程组经 `Containment` 由浮屿提供 |
+| 基座的 Rust 部分 | `src/desktop/tauri/crates/plugin-base`（crate 名 `plugin-base`）。`src/desktop/tauri/Cargo.toml` 加了 `[workspace]`，它是成员也是默认成员：工作区的根仍是 `src/desktop/tauri`，构建目录不变，`cargo test`、clippy 不加参数就连它一起跑。不依赖 `src/desktop/tauri` 的模块、不写 `unsafe`，作业对象和进程组经 `Containment` 由浮屿提供 |
 | 插件接口包 `fuyu-plugin` 2.0 | 第 5 阶段。第 1 阶段插件用 `@fuyu/plugin-base`；宿主把要共享的包名都指到同一份内核，所以以后加 `fuyu-plugin` 这个名字只是多登记一个别名 |
 
 原则：
@@ -95,8 +95,8 @@
 |---|---|---|
 | 拷进来的 Cordis | `vendor/` | 不受行数和「不写注释」的约束；`vendor/README.md` 记上游版本、提交号、本地改动 |
 | 基座的 TypeScript 包（内核包装、宿主入口、插槽、命令行工具） | `packages/` 下新建的包 | 不能 import `src/` 里的任何东西，lint 检查 |
-| 基座的 Rust 部分（看管宿主、管道、「标记即服务」的宏） | 独立的 crate，和 `src-tauri` 组成一个 Cargo 工作区 | 不能依赖 `src-tauri` 里的领域模块；`unsafe` 的规则照旧 |
-| 浮屿自己的内置插件 | `src/` 下，按现有的 `features/` 逐个改造 | 遵守 `src/AGENTS.md`；第 3 阶段开头更新它的目录地图和分层规则 |
+| 基座的 Rust 部分（看管宿主、管道、「标记即服务」的宏） | 独立的 crate，和 `src/desktop/tauri` 组成一个 Cargo 工作区 | 不能依赖 `src/desktop/tauri` 里的领域模块；`unsafe` 的规则照旧 |
+| 浮屿自己的内置插件 | `src/` 下，按现有的 `features/` 逐个改造 | 遵守 `src/desktop/ui/AGENTS.md`；第 3 阶段开头更新它的目录地图和分层规则 |
 | 第 2 版的 SDK `packages/fuyu-plugin` 0.x | 已删除（E36.6.6，2026-11-18） | 新的 2.0 在 `packages/plugin-cli` 里，npm 上发成 `fuyu-plugin` |
 | 第 0 阶段的临时代码 | 仓库之外 | 不合入 |
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasLoadedI18n, preloadI18n } from "../../../src/i18n/runtime.ts";
-import { serviceFeaturesForWindow } from "../../../src/windowServicesMap.ts";
+import { hasLoadedI18n, preloadI18n } from "../../../src/desktop/ui/i18n/runtime.ts";
+import { serviceFeaturesForWindow } from "../../../src/desktop/ui/windowServicesMap.ts";
 
 test("lightweight windows load zero feature window services while interactive windows load only needed ones", () => {
   for (const kind of ["pin", "drag-grid", "clipboard-preview", "tray-menu", "onboarding"]) {

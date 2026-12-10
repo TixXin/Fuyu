@@ -1,6 +1,6 @@
 # 社区怎么做 iOS 风格的毛玻璃，岛上怎么做得更好
 
-> 日期：2026-11-15。问题：主题商店能不能加一套 iOS 毛玻璃主题，底板可以加颜色或流动彩色，主题的设置里有参数能调风格；参考社区里 iOS 风格的产品（用户点名 Winstep Nexus），做得比现在的液态玻璃好。范围：WebSearch（Winstep Nexus、Windhawk、Rainmeter、DWMBlurGlass / OpenGlass、Windows 和 Mac 上的灵动岛类应用、Liquid Glass Web 库、Apple WWDC25 和评测）；本仓库 `src/features/appearance/glassSettings.ts`、`src/features/theme-market/`、`src-tauri/src/plugin_host/market_themes.rs`。相关任务：C97（依赖 C87）。技术可行性的前一份调研：[liquid-glass.md](liquid-glass.md)。预览页：`ios-glass-preview.html`。
+> 日期：2026-11-15。问题：主题商店能不能加一套 iOS 毛玻璃主题，底板可以加颜色或流动彩色，主题的设置里有参数能调风格；参考社区里 iOS 风格的产品（用户点名 Winstep Nexus），做得比现在的液态玻璃好。范围：WebSearch（Winstep Nexus、Windhawk、Rainmeter、DWMBlurGlass / OpenGlass、Windows 和 Mac 上的灵动岛类应用、Liquid Glass Web 库、Apple WWDC25 和评测）；本仓库 `src/desktop/ui/features/appearance/glassSettings.ts`、`src/desktop/ui/features/theme-market/`、`src/desktop/tauri/src/plugin_host/market_themes.rs`。相关任务：C97（依赖 C87）。技术可行性的前一份调研：[liquid-glass.md](liquid-glass.md)。预览页：`ios-glass-preview.html`。
 
 ## 结论
 

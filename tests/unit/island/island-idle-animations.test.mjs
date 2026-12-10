@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 
-const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../src");
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../src/desktop/ui");
 const jsxRuntime = { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
 const transpile = (rel) => ts.transpileModule(readFileSync(path.join(SRC, rel), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
@@ -168,7 +168,7 @@ test("idle jellyfish and intermittent centre patterns do not keep running infini
 });
 
 test("scheduleIdleBursts triggers single-shot animations on schedule, resets on finish, and stays silent when paused", async () => {
-  const { centerPatternBursts, jellyIdleBursts, scheduleIdleBursts } = await import("../../../src/lib/theme/idleBursts.ts");
+  const { centerPatternBursts, jellyIdleBursts, scheduleIdleBursts } = await import("../../../src/desktop/ui/lib/theme/idleBursts.ts");
   const clock = createFakeClock(), events = [];
   const makeAnim = (animationName, readNow = clock.timers.now) => {
     const a = {

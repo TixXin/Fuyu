@@ -113,7 +113,7 @@ while (-not $root) {
 
 $ProcessId = [int]$root.ProcessId
 if (-not $Output) {
-    $directory = Join-Path $repository 'src-tauri\target\perf'
+    $directory = Join-Path $repository 'src\desktop\tauri\target\perf'
     $null = New-Item -ItemType Directory -Path $directory -Force
     $Output = Join-Path $directory ((Get-Date -Format 'yyyyMMdd-HHmmss') + "-pid$ProcessId.csv")
 } else {

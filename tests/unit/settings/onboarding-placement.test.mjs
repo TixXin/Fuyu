@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { islandEnvelope, rememberOpenIsland } from "../../../src/windows/onboarding/islandEnvelope.ts";
-import { cardPlacement } from "../../../src/windows/onboarding/placement.ts";
-import { islandDemoUntil, parseWelcome } from "../../../src/windows/onboarding/storage.ts";
+import { islandEnvelope, rememberOpenIsland } from "../../../src/desktop/ui/windows/onboarding/islandEnvelope.ts";
+import { cardPlacement } from "../../../src/desktop/ui/windows/onboarding/placement.ts";
+import { islandDemoUntil, parseWelcome } from "../../../src/desktop/ui/windows/onboarding/storage.ts";
 
 const screen = { width: 1920, height: 1040 };
 const island = { x: 830, y: 0, width: 260, height: 38, expanded: false };

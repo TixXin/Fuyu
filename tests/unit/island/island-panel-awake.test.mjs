@@ -8,7 +8,7 @@ import {
   PREWARM_HOLD_MS,
   PREWARM_LEAVE_MS,
   syncPanelAwakeState,
-} from "../../../src/windows/island/panelAwake.ts";
+} from "../../../src/desktop/ui/windows/island/panelAwake.ts";
 
 test("collapsed startup stays awake while preparing and hibernates once preparation ends", () => {
   const startInput = {

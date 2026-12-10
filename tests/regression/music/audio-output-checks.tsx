@@ -1,12 +1,12 @@
 import { act, StrictMode } from "react";
 import type { Root } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
-import { I18nProvider } from "../../../src/i18n";
-import type { MediaState } from "../../../src/features/media/api";
-import { MusicPlayerPanel } from "../../../src/features/media/MusicPlayerPanel";
-import { LevelsWidget } from "../../../src/features/system-levels/plugin/levelsWidget";
-import { AUDIO_OUTPUTS_CHANGED_EVENT } from "../../../src/lib/audio-outputs/api";
-import type { AudioOutputDevice } from "../../../src/lib/audio-outputs/model.ts";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import type { MediaState } from "../../../src/desktop/ui/features/media/api";
+import { MusicPlayerPanel } from "../../../src/desktop/ui/features/media/MusicPlayerPanel";
+import { LevelsWidget } from "../../../src/desktop/ui/features/system-levels/plugin/levelsWidget";
+import { AUDIO_OUTPUTS_CHANGED_EVENT } from "../../../src/desktop/ui/lib/audio-outputs/api";
+import type { AudioOutputDevice } from "../../../src/desktop/ui/lib/audio-outputs/model.ts";
 import { until } from "../shared/pollUntil";
 
 export const INITIAL_MOCK_AUDIO_OUTPUTS: AudioOutputDevice[] = [

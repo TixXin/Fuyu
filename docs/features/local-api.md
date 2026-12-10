@@ -325,15 +325,15 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -d '{"completed":true}' \
 
 ## 实现说明
 
-AI Agent 状态由 Rust 直接处理（`src-tauri/src/agent_status/external.rs`）。待办和笔记存放在家目录的 `todos.json` 中（2026-11 起；更早的版本存在主窗口的 `localStorage`，首次启动时由主窗口迁移过来）。请求的处理流程是：
+AI Agent 状态由 Rust 直接处理（`src/desktop/tauri/src/agent_status/external.rs`）。待办和笔记存放在家目录的 `todos.json` 中（2026-11 起；更早的版本存在主窗口的 `localStorage`，首次启动时由主窗口迁移过来）。请求的处理流程是：
 
-1. Rust（`src-tauri/src/local_api/`）校验请求并转换成方法名，例如 `todos.add`。
+1. Rust（`src/desktop/tauri/src/local_api/`）校验请求并转换成方法名，例如 `todos.add`。
 2. 岛屿刚启动、主窗口还没完成迁移时，待办请求最多等 10 秒。
-3. 待办在 `todos.json` 时，由 Rust 直接读写（`src-tauri/src/todos/calls.rs`，规则与 `src/features/todos/apiCommands.ts` 相同），再通知主窗口刷新界面。主窗口卡住或没有显示时也能正常读写。
+3. 待办在 `todos.json` 时，由 Rust 直接读写（`src/desktop/tauri/src/todos/calls.rs`，规则与 `src/desktop/ui/features/todos/apiCommands.ts` 相同），再通知主窗口刷新界面。主窗口卡住或没有显示时也能正常读写。
 4. 只有迁移失败、这次运行仍在用 `localStorage` 时，才像以前一样通过事件 `local-api-request` 交给 `main` 窗口执行（2026-11-16 起由岛上的桥接住，经窗口里的 `todos/v1` 服务交给待办，E36.3.38）；窗口 5 秒内没有回应时返回 504。
 
 界面会实时刷新，修改也会和手动操作一样被保存。待办插件关着时这些路由回 503（见上面「功能关着时」）。
 
-HTTP 服务是内置插件 `local-api` 的后台 `server`（`src-tauri/src/local_api/background.rs`），由插件开关表起停；「功能关着时」的规则在 `local_api/switches.rs`；设置页的命令（`get_local_api_info`、`reset_local_api_token`、`copy_local_api_token`）在 `local_api/settings.rs`，页面在 `src/features/local-api/`（`LocalApiSettings.tsx` 组装各组，`LocalApiAccess.tsx` 是权限，`LocalApiSenders.tsx` 和 `senders.ts` 是消息来源，`LocalApiExample.tsx` 和 `example.ts` 是示例），令牌只由 Rust 写进剪贴板，不回窗口。岛上接 `local-api-request` 的桥在 `src/features/island-bridge/`（不是插件，runner 的拥有者是 `builtin`）：这座桥还给旧版插件的待办调用和岛屿实验台用，所以不归本机接口，关掉本机接口不撤它。
+HTTP 服务是内置插件 `local-api` 的后台 `server`（`src/desktop/tauri/src/local_api/background.rs`），由插件开关表起停；「功能关着时」的规则在 `local_api/switches.rs`；设置页的命令（`get_local_api_info`、`reset_local_api_token`、`copy_local_api_token`）在 `local_api/settings.rs`，页面在 `src/desktop/ui/features/local-api/`（`LocalApiSettings.tsx` 组装各组，`LocalApiAccess.tsx` 是权限，`LocalApiSenders.tsx` 和 `senders.ts` 是消息来源，`LocalApiExample.tsx` 和 `example.ts` 是示例），令牌只由 Rust 写进剪贴板，不回窗口。岛上接 `local-api-request` 的桥在 `src/desktop/ui/features/island-bridge/`（不是插件，runner 的拥有者是 `builtin`）：这座桥还给旧版插件的待办调用和岛屿实验台用，所以不归本机接口，关掉本机接口不撤它。
 
-弹消息（`local_api/notify.rs`）：Rust 校验字段、查「允许弹消息」、按来源限频并记住显示名，再经 `local-api-request`（方法 `notify`，参数 `{ source: "local-api/<source>", name, title, body, durationMs }`）交给岛；岛上的桥（`src/features/island-bridge/notice.ts`）记下这个来源、查它有没有被静音，没静音就调窗口里的 `island-notices/v1` 弹出，和插件的消息走同一个出口。静音和来源列表用的是插件消息那一套存储（`fuyu-plugin-notice-mutes`、`fuyu-plugin-notice-senders`，`src/lib/plugin-notice-mutes/`）。
+弹消息（`local_api/notify.rs`）：Rust 校验字段、查「允许弹消息」、按来源限频并记住显示名，再经 `local-api-request`（方法 `notify`，参数 `{ source: "local-api/<source>", name, title, body, durationMs }`）交给岛；岛上的桥（`src/desktop/ui/features/island-bridge/notice.ts`）记下这个来源、查它有没有被静音，没静音就调窗口里的 `island-notices/v1` 弹出，和插件的消息走同一个出口。静音和来源列表用的是插件消息那一套存储（`fuyu-plugin-notice-mutes`、`fuyu-plugin-notice-senders`，`src/desktop/ui/lib/plugin-notice-mutes/`）。

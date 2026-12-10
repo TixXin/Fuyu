@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { edgesAround, rulerBetween, spanAround } from "../../../src/features/screenshot/measure.ts";
+import { edgesAround, rulerBetween, spanAround } from "../../../src/desktop/ui/features/screenshot/measure.ts";
 
 function line(colors) {
   return new Uint8ClampedArray(colors.flatMap((value) => [value, value, value, 255]));

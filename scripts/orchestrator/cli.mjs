@@ -7,8 +7,8 @@ import { chooseModelPool, readAgyUsage } from "./runner.mjs";
 import { runSchedulerTick, syncRepoTasks } from "./scheduler.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const DEFAULT_DB = path.join(ROOT, "src-tauri", "target", "orchestrator", "state.db");
-const DEFAULT_LOG = path.join(ROOT, "src-tauri", "target", "orchestrator", "dry-run.ndjson");
+const DEFAULT_DB = path.join(ROOT, "src", "desktop", "tauri", "target", "orchestrator", "state.db");
+const DEFAULT_LOG = path.join(ROOT, "src", "desktop", "tauri", "target", "orchestrator", "dry-run.ndjson");
 
 function parseArgs(argv) {
   const options = {

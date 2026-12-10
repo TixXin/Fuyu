@@ -1,13 +1,13 @@
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/onboarding/OnboardingWindow.css";
-import { PushAct } from "../../../src/windows/onboarding/push/PushAct";
-import { PUSH_STEPS } from "../../../src/windows/onboarding/push/plan";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/onboarding/OnboardingWindow.css";
+import { PushAct } from "../../../src/desktop/ui/windows/onboarding/push/PushAct";
+import { PUSH_STEPS } from "../../../src/desktop/ui/windows/onboarding/push/plan";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { until } from "../shared/pollUntil";
 
 const query = new URLSearchParams(location.search);

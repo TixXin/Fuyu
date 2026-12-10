@@ -23,12 +23,12 @@
 
 | 阶段 | 任务 | 内容 | `--scope`（只改这些） | 依赖 |
 |---|---|---|---|---|
-| 1 | **B38** 抽出会话行组件 | 纯搬迁（`refactor(agent-status):`）：列表视图的一行拆到 `AgentSessionRow.tsx`，对应样式拆到 `AgentSessionRow.css`，行为、class 名不变 | `src/features/agent-status/AgentSessionsPanel.tsx`、`AgentSessionsPanel.css`、`AgentSessionRow.tsx`（新）、`AgentSessionRow.css`（新） | — |
-| 1 | **B39** 不把宿主注入的文本当成「你：」 | Rust：`user_prompt_in_record` 认出桌面版注入的块（只跳过注入的文本块，同一条记录里用户自己的文字照样取），标题回退也不取它；带脱敏样本的单元测试 | `src-tauri/src/agent_status/title.rs`、`src-tauri/src/agent_status/title_tests.rs`（新） | — |
+| 1 | **B38** 抽出会话行组件 | 纯搬迁（`refactor(agent-status):`）：列表视图的一行拆到 `AgentSessionRow.tsx`，对应样式拆到 `AgentSessionRow.css`，行为、class 名不变 | `src/desktop/ui/features/agent-status/AgentSessionsPanel.tsx`、`AgentSessionsPanel.css`、`AgentSessionRow.tsx`（新）、`AgentSessionRow.css`（新） | — |
+| 1 | **B39** 不把宿主注入的文本当成「你：」 | Rust：`user_prompt_in_record` 认出桌面版注入的块（只跳过注入的文本块，同一条记录里用户自己的文字照样取），标题回退也不取它；带脱敏样本的单元测试 | `src/desktop/tauri/src/agent_status/title.rs`、`src/desktop/tauri/src/agent_status/title_tests.rs`（新） | — |
 | 2 | **B40** 列表变动动效 | 新 hook `useListMotion.ts`（FLIP）：重排时行平移过去、新行淡入展开、离开的行收起（不是归档的那种），状态点换色过渡，状态变成「等你」时圆点脉冲一次；和归档动画不打架；减少动画时全部关掉。新回归页 `agent-list-motion` 测重排后位置和减少动画 | `useListMotion.ts`（新）、`AgentListMotion.css`（新）、`AgentSessionsPanel.tsx`、`useArchiveMotion.ts`、`tests/regression/agent-list-motion.*`（新）、`scripts/run-regression.mjs` | B38 |
-| 2 | **B41** 排版与图标 | 用量行、会话行右侧、状态点说明、工具行样式、宿主图标（见下面「要你定的」1、2、4），浅色岛对比度 | `AgentSessionRow.tsx`、`AgentSessionRow.css`、`SessionBody.tsx`、`SessionHostLabel.tsx`、`AgentUsageBar.tsx`、`AgentUsageBar.css`、`usage.ts`、`src/i18n/sections/agent.ts`、`tests/regression/agent/agent-sessions.tsx`、`docs/design/agent.md` | B38 |
-| 3 | **B42** 子 Agent 显示 | Rust 读 `subagents/agent-*.jsonl`，给会话带上子 Agent 列表（描述、状态、当前工具、开始时间）；前端按「要你定的」3 显示；顺带调研桌面版子会话能不能拿到父会话，拿不到就开 issue 记下来 | `src-tauri/src/agent_status/subagents.rs`（新，含测试）、`session_scan.rs`、`sessions.rs` 里调用的那一处、`api.ts`、`sessionList.ts`、`AgentSessionsPanel.tsx`、`AgentSubagents.tsx` / `.css`（新）、`src/i18n/sections/agent.ts`、`tests/regression/agent/agent-sessions.tsx` | B39、B40、B41 |
-| 4 | **B43** 行的交互 | 右键或 `⋯` 打开 `RowMenu`：跳到窗口、打开文件夹、复制路径 / 会话 id、归档、按目录隐藏（写进现有「隐藏会话」规则）；键盘 ↑↓ 选行、Enter 跳转、Delete 归档；悬停卡片显示完整标题、最近提问、路径 | `AgentSessionRow.tsx`、`AgentSessionRowMenu.tsx`（新）、`AgentSessionsPanel.tsx`、`src/i18n/sections/agent.ts`、`tests/regression/agent/agent-sessions.tsx`、`docs/design/agent.md` | B42 |
+| 2 | **B41** 排版与图标 | 用量行、会话行右侧、状态点说明、工具行样式、宿主图标（见下面「要你定的」1、2、4），浅色岛对比度 | `AgentSessionRow.tsx`、`AgentSessionRow.css`、`SessionBody.tsx`、`SessionHostLabel.tsx`、`AgentUsageBar.tsx`、`AgentUsageBar.css`、`usage.ts`、`src/desktop/ui/i18n/sections/agent.ts`、`tests/regression/agent/agent-sessions.tsx`、`docs/design/agent.md` | B38 |
+| 3 | **B42** 子 Agent 显示 | Rust 读 `subagents/agent-*.jsonl`，给会话带上子 Agent 列表（描述、状态、当前工具、开始时间）；前端按「要你定的」3 显示；顺带调研桌面版子会话能不能拿到父会话，拿不到就开 issue 记下来 | `src/desktop/tauri/src/agent_status/subagents.rs`（新，含测试）、`session_scan.rs`、`sessions.rs` 里调用的那一处、`api.ts`、`sessionList.ts`、`AgentSessionsPanel.tsx`、`AgentSubagents.tsx` / `.css`（新）、`src/desktop/ui/i18n/sections/agent.ts`、`tests/regression/agent/agent-sessions.tsx` | B39、B40、B41 |
+| 4 | **B43** 行的交互 | 右键或 `⋯` 打开 `RowMenu`：跳到窗口、打开文件夹、复制路径 / 会话 id、归档、按目录隐藏（写进现有「隐藏会话」规则）；键盘 ↑↓ 选行、Enter 跳转、Delete 归档；悬停卡片显示完整标题、最近提问、路径 | `AgentSessionRow.tsx`、`AgentSessionRowMenu.tsx`（新）、`AgentSessionsPanel.tsx`、`src/desktop/ui/i18n/sections/agent.ts`、`tests/regression/agent/agent-sessions.tsx`、`docs/design/agent.md` | B42 |
 
 阶段 1 两个并行，阶段 2 两个并行，阶段 3、4 各一个（都要改 `AgentSessionsPanel.tsx`、`agent.ts`、回归页）。B40 的设计说明由主 agent 收口时写进 `agent.md`（阶段 2 只让 B41 改它）。
 
@@ -37,7 +37,7 @@
 ## 每个会话怎样算做完
 
 - 前端：`pnpm check` + `pnpm build` + `pnpm test:regression`（含浅色岛对比度）；新 `animation` 带 `prefers-reduced-motion`。
-- Rust（B39、B42）：再加 `cargo test --manifest-path src-tauri/Cargo.toml` + `pnpm build:exe`，构建目录用 `src-tauri/target/agents`。
+- Rust（B39、B42）：再加 `cargo test --manifest-path src/desktop/tauri/Cargo.toml` + `pnpm build:exe`，构建目录用 `src/desktop/tauri/target/agents`。
 - 截图：每个会话在回归页里截深色、浅色、窄宽（400 弹出提醒宽）三张，放进任务文件或 PR 正文。
 - `pnpm tasks done <编号> --commit "<标题>"` 和功能提交放一起；按 workflow.md 攒批 `pnpm mq:land`。
 

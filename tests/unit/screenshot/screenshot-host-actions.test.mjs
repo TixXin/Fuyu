@@ -9,12 +9,12 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { screenshotActionsV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
-import { createScreenshotActionRegistry } from "../../../src/features/screenshot/host/actions.mjs";
-import { executeCardAction, shouldReadActionText } from "../../../src/features/screenshot/cardActionRun.ts";
-import { imageLine, todoTitle } from "../../../src/features/todos/host/screenshotActions.mjs";
-import { noteImagePaths } from "../../../src/features/todos/noteImages.ts";
+import { createScreenshotActionRegistry } from "../../../src/desktop/ui/features/screenshot/host/actions.mjs";
+import { executeCardAction, shouldReadActionText } from "../../../src/desktop/ui/features/screenshot/cardActionRun.ts";
+import { imageLine, todoTitle } from "../../../src/desktop/ui/features/todos/host/screenshotActions.mjs";
+import { noteImagePaths } from "../../../src/desktop/ui/features/todos/noteImages.ts";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const cleanup = [];
 after(async () => {
   for (const step of cleanup.reverse()) await step();

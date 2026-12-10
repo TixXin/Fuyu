@@ -3,14 +3,14 @@ import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { actionsV1, commandsV1, type ActionEntry, type ActionImportSource, type ActionSummaryInfo } from "@fuyu/plugin-services";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/SettingsWindow.css";
-import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS } from "../../../src/i18n";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
+import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import { checkAction } from "../../../packages/plugin-market/src/actions/index.mjs";
-import { ACTION_IMPORT_EVENT, type ActionRequest } from "../../../src/features/actions/api.ts";
-import { SHARE_LINK_PREFIX } from "../../../src/features/actions/share.ts";
+import { ACTION_IMPORT_EVENT, type ActionRequest } from "../../../src/desktop/ui/features/actions/api.ts";
+import { SHARE_LINK_PREFIX } from "../../../src/desktop/ui/features/actions/share.ts";
 
 const locale = document.documentElement.lang === "en" ? "en" : "zh-CN";
 const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -40,8 +40,8 @@ mockIPC(
 const copied: string[] = [];
 Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } });
 
-const { windowServices } = await import("../../../src/features/plugin-kernel/services");
-const { ActionsPage } = await import("../../../src/features/actions/settings/ActionsPage");
+const { windowServices } = await import("../../../src/desktop/ui/features/plugin-kernel/services");
+const { ActionsPage } = await import("../../../src/desktop/ui/features/actions/settings/ActionsPage");
 const t = TRANSLATIONS[locale].settings.actions;
 
 type Doc = Record<string, unknown> & { id: string };

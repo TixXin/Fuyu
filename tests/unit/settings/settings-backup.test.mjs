@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BACKUP_KEYS, backupFileName, buildBackup, parseBackup, switchesFromBackup, withSwitchSnapshot } from "../../../src/lib/settings-backup/backup.ts";
-import { collectBackup, registerBackupSwitches, restoreBackup } from "../../../src/lib/settings-backup/storage.ts";
+import { BACKUP_KEYS, backupFileName, buildBackup, parseBackup, switchesFromBackup, withSwitchSnapshot } from "../../../src/desktop/ui/lib/settings-backup/backup.ts";
+import { collectBackup, registerBackupSwitches, restoreBackup } from "../../../src/desktop/ui/lib/settings-backup/storage.ts";
 import {
   SETTINGS_FILE_WRITE_DEBOUNCE_MS,
   createSettingsFileSyncController,
   shouldSyncStorageKey,
   syncedKeys,
-} from "../../../src/lib/settings-backup/useSettingsFileSync.ts";
+} from "../../../src/desktop/ui/lib/settings-backup/useSettingsFileSync.ts";
 
 test("a backup holds the set settings keys and nothing else", () => {
   const stored = {

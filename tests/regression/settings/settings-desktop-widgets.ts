@@ -1,6 +1,6 @@
 import { act } from "react";
-import { DESKTOP_WIDGETS_STORAGE_KEY, type DesktopWidgetsSettings } from "../../../src/features/desktop-widgets/types";
-import type { SettingsCategory } from "../../../src/windows/settings/categories";
+import { DESKTOP_WIDGETS_STORAGE_KEY, type DesktopWidgetsSettings } from "../../../src/desktop/ui/features/desktop-widgets/types";
+import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
 import { until } from "../shared/pollUntil";
 import { desktopWidgetsCalls } from "../shared/settingsMocks";
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { songLine } from "../../../src/features/media/lyrics/songLine.ts";
+import { songLine } from "../../../src/desktop/ui/features/media/lyrics/songLine.ts";
 
 const playing = { title: "麻雀", artist: "李荣浩", playbackStatus: "playing" };
 

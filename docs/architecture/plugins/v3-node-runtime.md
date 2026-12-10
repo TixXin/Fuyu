@@ -2,7 +2,7 @@
 
 E36.1 第 4b 步（#291）。方案的决定 16：安装包不带 Node，先用电脑上的，没有或不能用才下载。这一页记下载 Node 和正式版带上宿主脚本的设计、实测和接线方法。
 
-## 下载 Node（`src-tauri/crates/plugin-base`）
+## 下载 Node（`src/desktop/tauri/crates/plugin-base`）
 
 | 文件 | 做什么 |
 |---|---|
@@ -62,7 +62,7 @@ E36.1 第 4b 步（#291）。方案的决定 16：安装包不带 Node，先用�
 
 手动测试的实测（2026-11-14，macOS arm64，家里的网络）：nodejs.org 10 秒、npmmirror 4 秒、腾讯 20 秒，三份都打印 `v26.13.1`（时间包括下载、解压和第一次运行 `--version`）。第 0 阶段量到的「新下载的 Node 第一次运行要 25 秒」这里没有单独量。
 
-### 怎么接线（给 `src-tauri/src/plugin_kernel/`）
+### 怎么接线（给 `src/desktop/tauri/src/plugin_kernel/`）
 
 现在 `plugin_kernel/mod.rs` 直接调 `find_node`。换成：
 
@@ -93,7 +93,7 @@ let chosen: Result<ChosenNode, String> = node_for_host(
 ### 打包（`scripts/plugins-v3/bundle-host.mjs`）
 
 ```bash
-node scripts/plugins-v3/bundle-host.mjs            # 输出到 src-tauri/target/plugins-v3/host/（不进 git）
+node scripts/plugins-v3/bundle-host.mjs            # 输出到 src/desktop/tauri/target/plugins-v3/host/（不进 git）
 node scripts/plugins-v3/bundle-host.mjs --minify --out <目录>
 ```
 
@@ -117,16 +117,16 @@ node scripts/plugins-v3/bundle-host.mjs --minify --out <目录>
 1. **一份资源映射**：`scripts/plugins-v3/release-resources.mjs` 导出 `RELEASE_RESOURCES`（`target/plugins-v3/host` → `plugins-v3/host`，`target/plugins-v3/builtins` → `plugins-v3/builtins`）、安装包里必须有的文件 `SHIPPED_FILES`，和 `prepareReleaseResources()`（打宿主、打内置插件；内置插件虽然打安装包前自动跑的 `pnpm build` 也会生成，这里先打一次，不靠那个顺序）。直接运行就是准备，加 `--overlay` 打印叠加用的 JSON。
 2. **Windows 两处都从它读**：`prepare-release-config.mjs` 和 `windowsOverlay()` 的 `bundle.resources` 都是 `releaseResources()`，写完叠加文件后跑 `prepareReleaseResources()`。
 3. **Mac**：`release-macos.yml` 在 Build 前跑 `node scripts/plugins-v3/release-resources.mjs`，Build 多一个 `--config "$(node … --overlay)"`。`tauri.bundle-macos.conf.json` 和 `build-app-macos.mjs` 不动。
-4. **Rust**：`plugin_kernel` 的 `host_files()`：正式版（非 `debug_assertions`）的资源目录里有 `plugins-v3/host/main.mjs` 时，宿主用它、`--builtins` 用 `plugins-v3/builtins`（打好的单个 `.mjs`，Node 22.15 就能加载；源码里的内置插件 import `.ts`，要 22.18）；否则退回仓库的 `packages/plugin-base/src/host/main.mjs` 和 `src/features`。开发版一直走仓库路径（热重载）；`pnpm build:exe` 从 D136 起也带宿主（见第 7 条）。启动时打一行 `[plugins-v3] host script <路径>`。
+4. **Rust**：`plugin_kernel` 的 `host_files()`：正式版（非 `debug_assertions`）的资源目录里有 `plugins-v3/host/main.mjs` 时，宿主用它、`--builtins` 用 `plugins-v3/builtins`（打好的单个 `.mjs`，Node 22.15 就能加载；源码里的内置插件 import `.ts`，要 22.18）；否则退回仓库的 `packages/plugin-base/src/host/main.mjs` 和 `src/desktop/ui/features`。开发版一直走仓库路径（热重载）；`pnpm build:exe` 从 D136 起也带宿主（见第 7 条）。启动时打一行 `[plugins-v3] host script <路径>`。
 6. **开关**：`plugin_kernel` 的 `enabled()` 原来要求调试版（fad39df2），正式版设了 `FUYU_PLUGINS_V3=1` 也不起宿主，安装包没法验收。现在开发版和正式版都只认 `FUYU_PLUGINS_V3=1`（只有正好是 `1` 才算），默认照旧关；正式版起宿主时日志写 `[plugins-v3] release build: starting the plugin host because FUYU_PLUGINS_V3=1`，参数里没有 `--dev`、`--expose-internals`，不热重载（`--watch` 只重读 `plugins.yml`）。设置窗口的插件页和岛上的插槽都看 Rust 返回的 `enabled`，跟着同一个开关。第 3 阶段地基主 agent 和经理 2026-11-15 定。
 5. **守住**：`tests/scripts/plugin/plugins-v3-release-resources.test.mjs` 检查 Windows 两处叠加一致、Mac 工作流先准备再叠加、`tauri*.conf.json` 里没有这份资源、`build:exe` 的打包参数带着第 7 条的叠加文件；冒烟测试检查 `SHIPPED_FILES`（Windows 是 `smoke-test.ps1`，Mac 是 `release-macos.yml` 的 Check 一步）。
-7. **`build:exe` 也带上（D136，#1374）**：原来 `build:exe` 不带资源，正式版的 Rust 找不到包里的宿主就退回编译时写死的仓库路径，而这个路径是**打包时**那份检出：`pnpm mq:verify` 在 `../Fuyu-verify` 里打的包，宿主跑的就是 `Fuyu-verify` 里的源码，那份工作树随时会被切到别的提交，Mac 上打开 `bundle/macos/Fuyu.app` 宿主时好时坏；Windows 上同样跑源码，只是仓库在本机所以没暴露。现在 `scripts/build-exe.mjs` 两个平台都先跑 `prepareLocalResources()`（就是 `prepareReleaseResources()`，再把 `resourcesOverlay()` 写到 `src-tauri/target/plugins-v3/tauri.local.conf.json`），打包参数多一个 `--config` 指向它。Windows 的 `--no-bundle` 没有安装包，靠 `tauri-build` 把资源拷到 `target/release/plugins-v3`，`fuyu.exe` 的资源目录就是自己所在目录；打完 `verifyShippedResources(target/release)`。Mac 打完查 `Contents/Resources` 和 `codesign --verify --deep --strict`，没设 `APPLE_SIGNING_IDENTITY` 时用 ad-hoc（`-`，和 `release-macos.yml` 没证书时一样），任何一项不过都不装进 `~/Applications`。
+7. **`build:exe` 也带上（D136，#1374）**：原来 `build:exe` 不带资源，正式版的 Rust 找不到包里的宿主就退回编译时写死的仓库路径，而这个路径是**打包时**那份检出：`pnpm mq:verify` 在 `../Fuyu-verify` 里打的包，宿主跑的就是 `Fuyu-verify` 里的源码，那份工作树随时会被切到别的提交，Mac 上打开 `bundle/macos/Fuyu.app` 宿主时好时坏；Windows 上同样跑源码，只是仓库在本机所以没暴露。现在 `scripts/build-exe.mjs` 两个平台都先跑 `prepareLocalResources()`（就是 `prepareReleaseResources()`，再把 `resourcesOverlay()` 写到 `src/desktop/tauri/target/plugins-v3/tauri.local.conf.json`），打包参数多一个 `--config` 指向它。Windows 的 `--no-bundle` 没有安装包，靠 `tauri-build` 把资源拷到 `target/release/plugins-v3`，`fuyu.exe` 的资源目录就是自己所在目录；打完 `verifyShippedResources(target/release)`。Mac 打完查 `Contents/Resources` 和 `codesign --verify --deep --strict`，没设 `APPLE_SIGNING_IDENTITY` 时用 ad-hoc（`-`，和 `release-macos.yml` 没证书时一样），任何一项不过都不装进 `~/Applications`。
 
 ### 叠加资源的实测
 
-2026-11-14，macOS arm64：先跑打包脚本，再 `CARGO_TARGET_DIR=src-tauri/target/agents pnpm tauri build --debug --bundles app --config '{"build":{"beforeBuildCommand":""},"bundle":{"resources":{"target/plugins-v3/host":"plugins-v3/host"}}}'`。
+2026-11-14，macOS arm64：先跑打包脚本，再 `CARGO_TARGET_DIR=src/desktop/tauri/target/agents pnpm tauri build --debug --bundles app --config '{"build":{"beforeBuildCommand":""},"bundle":{"resources":{"target/plugins-v3/host":"plugins-v3/host"}}}'`。
 
 - 构建通过。`Fuyu.app/Contents/Resources/` 里是 `en.lproj`、`zh-Hans.lproj`、`icon.icns` 和 `plugins-v3/host/` 的 6 个文件：macOS 原有的资源映射没有被冲掉。
 - 用电脑上的 Node 跑 `.app` 里的 `plugins-v3/host/main.mjs --dir <一个装了插件的目录>`（带 `--disallow-code-generation-from-strings`）：发出 `ready`，插件 `running`，`stop` 后退出。
-- 注意：`CARGO_TARGET_DIR` 的相对路径按 `src-tauri/` 解析，产物落在 `src-tauri/src-tauri/target/agents/`（进度文档的 Windows 测法里也提到了），用完删掉。
+- 注意：`CARGO_TARGET_DIR` 的相对路径按 `src/desktop/tauri/` 解析，产物落在 `src/desktop/tauri/src/desktop/tauri/target/agents/`（进度文档的 Windows 测法里也提到了），用完删掉。
 - 没有在 Windows 上做这次实测，也没有跑真正的发版构建；`pnpm build:exe` 没有跑，因为构建流程没改。

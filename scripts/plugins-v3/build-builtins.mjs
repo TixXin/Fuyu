@@ -9,8 +9,8 @@ import { HOST_SHARED_MODULES } from "@fuyu/plugin-base/protocol";
 import { BANNER, checkRuntimeFiles, loadEsbuild } from "./bundle-host.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-export const DEFAULT_SOURCE = join(ROOT, "src", "features");
-export const DEFAULT_OUT = join(ROOT, "src-tauri", "target", "plugins-v3", "builtins");
+export const DEFAULT_SOURCE = join(ROOT, "src", "desktop", "ui", "features");
+export const DEFAULT_OUT = join(ROOT, "src", "desktop", "tauri", "target", "plugins-v3", "builtins");
 const RETRIES = 5;
 const SOURCE_EXTENSION = /\.[cm]?[jt]s$/;
 const SHARED_EXACTLY = new RegExp(`^(${HOST_SHARED_MODULES.map((name) => name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")).join("|")})$`);

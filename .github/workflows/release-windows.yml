@@ -40,7 +40,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: src/desktop/tauri
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -49,7 +49,7 @@ jobs:
         run: node scripts/release/windows-build.mjs config "$env:VERSION"
 
       - name: Build
-        run: pnpm tauri build --ci --config src-tauri/tauri.release.conf.json --bundles nsis,msi
+        run: pnpm tauri build --ci --config src/desktop/tauri/tauri.release.conf.json --bundles nsis,msi
 
       - name: Collect
         run: node scripts/release/windows-build.mjs collect "$env:VERSION"

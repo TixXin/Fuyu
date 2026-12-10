@@ -1,9 +1,9 @@
 import { act, StrictMode } from "react";
 import type { Root } from "react-dom/client";
-import { I18nProvider } from "../../../src/i18n";
-import { AgentSessionsPanel } from "../../../src/features/agent-status/AgentSessionsPanel";
-import type { AgentSessionSummary } from "../../../src/features/agent-status/api";
-import { getAgentPageExpandedHeight } from "../../../src/features/agent-status/islandLayout";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
+import type { AgentSessionSummary } from "../../../src/desktop/ui/features/agent-status/api";
+import { getAgentPageExpandedHeight } from "../../../src/desktop/ui/features/agent-status/islandLayout";
 import { sampleSubagents } from "./agent-sessions-subagents";
 
 type Context = { root: Root; fixture: HTMLElement; sessions: AgentSessionSummary[]; chromeHeight: number };

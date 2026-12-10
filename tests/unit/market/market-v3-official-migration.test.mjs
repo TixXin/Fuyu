@@ -120,7 +120,7 @@ async function withUpdaterHost({ pluginsYml, setupData, indexKey, revokeKey, now
       }),
     );
     mkdirSync(join(builtinsDir, "updater", "host"), { recursive: true });
-    const entryUrl = new URL("../../../src/features/updater/host/index.mjs", import.meta.url).href;
+    const entryUrl = new URL("../../../src/desktop/ui/features/updater/host/index.mjs", import.meta.url).href;
     const trust = { index: [indexKey.entry], revocation: [revokeKey.entry] };
     writeFileSync(
       join(builtinsDir, "updater", "host", "index.mjs"),
@@ -253,7 +253,7 @@ test("market.refresh backfills official: true for legacy official market plugins
     world.routes.set(`${world.options.indexUrl}.sig`, () => textRes(signed.sigText));
     world.putRevoked(1, []);
 
-    const { createMarketService } = await import("../../../src/features/updater/host/market.mjs");
+    const { createMarketService } = await import("../../../src/desktop/ui/features/updater/host/market.mjs");
     const service = createMarketService({
       ...world.options,
       trust: { index: [indexKey.entry], revocation: world.options.trust.revocation },
@@ -303,7 +303,7 @@ test("migration does not mark an official plugin when trustedAuthors pins a non-
     world.routes.set(`${world.options.indexUrl}.sig`, () => textRes(signed.sigText));
     world.putRevoked(1, []);
 
-    const { createMarketService } = await import("../../../src/features/updater/host/market.mjs");
+    const { createMarketService } = await import("../../../src/desktop/ui/features/updater/host/market.mjs");
     const service = createMarketService({
       ...world.options,
       trust: { index: [indexKey.entry], revocation: world.options.trust.revocation },

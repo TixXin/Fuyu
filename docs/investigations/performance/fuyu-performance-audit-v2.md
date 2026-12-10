@@ -44,7 +44,7 @@ flowchart TD
 
 ### P0-1. `setup()` 主线程同步预建 2 个剪贴板 WebView 窗口 + 同步反序列化 MB 级历史文件
 - **位置**：
-  - [lib.rs](/src-tauri/src/lib.rs#L166-L168) -> [clipboard_history/mod.rs](/src-tauri/src/clipboard_history/mod.rs#L649-L690) -> [clipboard_history/background.rs](/src-tauri/src/clipboard_history/background.rs#L60-L100)
+  - [lib.rs](/src/desktop/tauri/src/lib.rs#L166-L168) -> [clipboard_history/mod.rs](/src/desktop/tauri/src/clipboard_history/mod.rs#L649-L690) -> [clipboard_history/background.rs](/src/desktop/tauri/src/clipboard_history/background.rs#L60-L100)
 - **根因分析**：
   1. `lib.rs:166` 调用 `plugin_kernel::builtins::init` 将 `Switches.ready` 设为 `true`（且该函数中 `read_disabled` 和 `read_config` 把同一个 `plugins.yml` 连续读取解析了 2 次）。
   2. 紧接着 `lib.rs:168` 调用 `clipboard_history::init`：
@@ -59,13 +59,13 @@ flowchart TD
 
 ### P0-2. 主岛折叠态（`mode === "collapsed"`）下，`.island__expanded` 内的活动面板仍常驻挂载并在后台高频重渲染
 - **位置**：
-  - [IslandShell.tsx](/src/windows/island/IslandShell.tsx#L199-L227) · [IslandShell.css](/src/windows/island/IslandShell.css#L142-L154) · [IslandPages.tsx](/src/windows/island/IslandPages.tsx#L30-L45)
+  - [IslandShell.tsx](/src/desktop/ui/windows/island/IslandShell.tsx#L199-L227) · [IslandShell.css](/src/desktop/ui/windows/island/IslandShell.css#L142-L154) · [IslandPages.tsx](/src/desktop/ui/windows/island/IslandPages.tsx#L30-L45)
 - **根因分析**：
   - 主岛折叠时，`.island__expanded` 仅设置 `opacity: 0; pointer-events: none;`，而 `<IslandPages />` 始终挂载当前 `page` 对应的完整面板组件。
   - 因为主岛窗口在桌面上始终可见（`document.visibilityState === "visible"`），**所有 `useVisibilityInterval` 在主岛折叠时都不会暂停**！导致：
-    1. 若上次打开的是 **音乐页（`page === "music"`）**，折叠后隐藏面板里的 [LyricsView.tsx](/src/features/media/lyrics/LyricsView.tsx#L26-L30)（**200ms / 5Hz**）和 [MusicProgress.tsx](/src/features/media/MusicProgress.tsx#L19-L23)（**500ms / 2Hz**）每秒触发 **7 次** 无意义的 React 状态更新与隐藏 DOM 排版；
-    2. 若上次打开的是 **Agent 页（`page === "agents"`）**，每个运行中会话的 [SessionElapsed.tsx](/src/features/agent-status/SessionElapsed.tsx#L12-L15) 每秒触发重渲染，且每次会话变化时 [useListMotion.ts](/src/features/agent-status/useListMotion.ts#L106-L126) 仍对隐藏行执行 `getBoundingClientRect()` 和 FLIP 动画；
-    3. 若上次打开的是 **剪贴板页（`page === "clipboard"`）**，每次用户按 `Ctrl+C` 复制时，隐藏的 [ClipboardHistoryPanel.tsx](/src/features/clipboard/ClipboardHistoryPanel.tsx#L120-L149) 都会重渲染数百行 DOM 并执行同步 `getBoundingClientRect()` FLIP 测量。
+    1. 若上次打开的是 **音乐页（`page === "music"`）**，折叠后隐藏面板里的 [LyricsView.tsx](/src/desktop/ui/features/media/lyrics/LyricsView.tsx#L26-L30)（**200ms / 5Hz**）和 [MusicProgress.tsx](/src/desktop/ui/features/media/MusicProgress.tsx#L19-L23)（**500ms / 2Hz**）每秒触发 **7 次** 无意义的 React 状态更新与隐藏 DOM 排版；
+    2. 若上次打开的是 **Agent 页（`page === "agents"`）**，每个运行中会话的 [SessionElapsed.tsx](/src/desktop/ui/features/agent-status/SessionElapsed.tsx#L12-L15) 每秒触发重渲染，且每次会话变化时 [useListMotion.ts](/src/desktop/ui/features/agent-status/useListMotion.ts#L106-L126) 仍对隐藏行执行 `getBoundingClientRect()` 和 FLIP 动画；
+    3. 若上次打开的是 **剪贴板页（`page === "clipboard"`）**，每次用户按 `Ctrl+C` 复制时，隐藏的 [ClipboardHistoryPanel.tsx](/src/desktop/ui/features/clipboard/ClipboardHistoryPanel.tsx#L120-L149) 都会重渲染数百行 DOM 并执行同步 `getBoundingClientRect()` FLIP 测量。
 - **改造方案**：
   - 在 `IslandShell` / `IslandPages` 中，当主岛处于折叠态且未处于展开预备/收起过渡期时，卸载 `<IslandPages />` 子树（或向各面板注入 `isOpen={mode === "expanded"}` 门控所有内部定时器与 FLIP 测量，如同 `TimerPanel.tsx:28` 的做法）。
 
@@ -73,10 +73,10 @@ flowchart TD
 
 ### P0-3. 液态玻璃高光层 `.island__glass::before` 在 `blur(20px)` 上对 `left`/`top` 做过渡，以及 3 处剩余 `width`/`height` 进度条动画
 - **位置**：
-  - [IslandGlass.css](/src/windows/island/IslandGlass.css#L58-L76)
-  - [TodoIslandPage.css](/src/features/todos/island/TodoIslandPage.css#L103-L109) · [TodoIslandHeader.tsx](/src/features/todos/island/TodoIslandHeader.tsx#L14)
-  - [UpdatePanel.css](/src/features/updater/UpdatePanel.css#L145-L151) · [UpdatePanel.tsx](/src/features/updater/UpdatePanel.tsx#L135)
-  - `src/features/plugin-views/PluginStatusChip.css#L112-L118` · `src/features/plugin-views/PluginStatusChip.tsx#L65`（第 2 版插件模块，已于 E36.6.5 删除）
+  - [IslandGlass.css](/src/desktop/ui/windows/island/IslandGlass.css#L58-L76)
+  - [TodoIslandPage.css](/src/desktop/ui/features/todos/island/TodoIslandPage.css#L103-L109) · [TodoIslandHeader.tsx](/src/desktop/ui/features/todos/island/TodoIslandHeader.tsx#L14)
+  - [UpdatePanel.css](/src/desktop/ui/features/updater/UpdatePanel.css#L145-L151) · [UpdatePanel.tsx](/src/desktop/ui/features/updater/UpdatePanel.tsx#L135)
+  - `src/desktop/ui/features/plugin-views/PluginStatusChip.css#L112-L118` · `src/desktop/ui/features/plugin-views/PluginStatusChip.tsx#L65`（第 2 版插件模块，已于 E36.6.5 删除）
 - **根因分析**：
   - `.island__glass::before` 带有 `filter: blur(20px)`，却配置了 `transition: left var(--motion-medium), top var(--motion-medium)`。鼠标在岛上移动时，每帧都在主线程触发 Layout + 20px 高斯模糊重绘（Paint）。
   - 待办完成进度条、自动更新下载进度条、折叠栏插件电池电量条仍在对 `width` / `height` 做过渡。
@@ -88,7 +88,7 @@ flowchart TD
 
 ### P0-4. `pinyin-pro`（212 KB）在常驻剪贴板窗口启动挂载时被无条件立即加载
 - **位置**：
-  - [ClipboardPopup.tsx](/src/features/clipboard/ClipboardPopup.tsx#L94-L96) · [useClipboardManager.ts](/src/features/clipboard/useClipboardManager.ts#L24-L26) · [useClipboardHistoryList.ts](/src/features/clipboard/useClipboardHistoryList.ts#L33-L38)
+  - [ClipboardPopup.tsx](/src/desktop/ui/features/clipboard/ClipboardPopup.tsx#L94-L96) · [useClipboardManager.ts](/src/desktop/ui/features/clipboard/useClipboardManager.ts#L24-L26) · [useClipboardHistoryList.ts](/src/desktop/ui/features/clipboard/useClipboardHistoryList.ts#L33-L38)
 - **根因分析**：
   - 虽然 `popupQuery.ts` 写了动态 `import("pinyin-pro")`，但 `ClipboardPopup.tsx:94` 在 `useEffect(..., [])` 挂载时无条件调用了 `void loadPinyin()`！因为 `clipboard` 是常驻窗口，导致应用一启动就立即加载并驻留 **212.2 KB** 的 `pinyin-pro` 字典。
 - **改造方案**：
@@ -98,7 +98,7 @@ flowchart TD
 
 ### P0-5. `agent_status` 的 `SESSION_CACHE` 远程与多目录会话缓存永不淘汰（U1）
 - **位置**：
-  - [session_scan.rs](/src-tauri/src/agent_status/session_scan.rs#L118-L125) 及 [session_scan.rs](/src-tauri/src/agent_status/session_scan.rs#L367-L376)
+  - [session_scan.rs](/src/desktop/tauri/src/agent_status/session_scan.rs#L118-L125) 及 [session_scan.rs](/src/desktop/tauri/src/agent_status/session_scan.rs#L367-L376)
 - **根因分析**：
   1. `scan()` 在第 118 行先调用 `forget_missing(home_dir, &sessions)`，在第 125 行才执行 `sessions.truncate(MAX_SESSIONS)`（12 条），导致 24 小时窗口内所有未进入前 12 名的历史 JSONL 会话缓存永远不会被 `forget_missing` 清理。
   2. `forget_missing` 使用 `!path.starts_with(home_dir)` 保护非当前扫描目录的缓存；当用户删除或切换远程 SSH 主机镜像目录（`remote-sessions/<host>`）后，旧主机目录下的 `CachedSession` 永远驻留内存。
@@ -111,22 +111,22 @@ flowchart TD
 
 ### P1-1. 公共入口包 `index.js`（668 KB）瘦身：语言包按需加载 + 按窗口加载 `plugin/services.ts`
 - **位置**：
-  - [src/main.tsx](/src/main.tsx#L10-L17) · [src/i18n/index.ts](/src/i18n/index.ts#L4-L14) · [SettingsSidebar.tsx](/src/windows/settings/SettingsSidebar.tsx#L7)
+  - [src/desktop/ui/main.tsx](/src/desktop/ui/main.tsx#L10-L17) · [src/desktop/ui/i18n/index.ts](/src/desktop/ui/i18n/index.ts#L4-L14) · [SettingsSidebar.tsx](/src/desktop/ui/windows/settings/SettingsSidebar.tsx#L7)
 - **问题量化**：
-  - `src/i18n/` 全量中英双语字典（源码 **535.3 KB**，其中 `settings` 独占 **231 KB**）被静态打入所有窗口共用的 `index.js`（**668.3 KB**）。
+  - `src/desktop/ui/i18n/` 全量中英双语字典（源码 **535.3 KB**，其中 `settings` 独占 **231 KB**）被静态打入所有窗口共用的 `index.js`（**668.3 KB**）。
   - `main.tsx:17` 的 `import.meta.glob("./features/*/plugin/services.ts", { eager: true })` 在 `pin`、`drag-grid`、`clipboard-preview`、`tray-menu`、`onboarding` 等完全不需要 `windowServices` 的轻量窗口中也全量执行，且在每个窗口启动时无条件发起 `get_builtin_plugins` IPC 请求。
   - `SettingsSidebar.tsx:7` 静态引入 **111.5 KB** 的 `searchIndex.json`，即使不搜索也占 `SettingsWindow` 20% 体积。
 - **改造方案**：
   1. `i18n` 改为按当前激活语言动态 `import()`，并将 `settings` / `onboarding` 专用词典拆出按窗口加载；
   2. `main.tsx` 的 `loadWindow()` 按 `windowKind` 仅加载该窗口所需的 `plugin/services.ts`；
   3. `SettingsSidebar.tsx` 在搜索框聚焦或输入时动态 `import("./searchIndex.json")`；
-  4. [useIslandNotices.ts](/src/features/messages/island/useIslandNotices.ts#L3) 改为从 `../mail/useMail` 导入 `useMail`，切断主岛常驻 runner 对 `MailPanel.tsx` 和 `dompurify` 的静态依赖。
+  4. [useIslandNotices.ts](/src/desktop/ui/features/messages/island/useIslandNotices.ts#L3) 改为从 `../mail/useMail` 导入 `useMail`，切断主岛常驻 runner 对 `MailPanel.tsx` 和 `dompurify` 的静态依赖。
 
 ---
 
 ### P1-2. 主岛剪贴板面板 `ClipboardHistoryPanel` 虚拟滚动与 FLIP 限流
 - **位置**：
-  - [ClipboardHistoryPanel.tsx](/src/features/clipboard/ClipboardHistoryPanel.tsx#L119-L149) · [ClipboardHistoryItemRow.tsx](/src/features/clipboard/ClipboardHistoryItemRow.tsx#L14) · [useClipboardHistoryList.ts](/src/features/clipboard/useClipboardHistoryList.ts#L50-L91)
+  - [ClipboardHistoryPanel.tsx](/src/desktop/ui/features/clipboard/ClipboardHistoryPanel.tsx#L119-L149) · [ClipboardHistoryItemRow.tsx](/src/desktop/ui/features/clipboard/ClipboardHistoryItemRow.tsx#L14) · [useClipboardHistoryList.ts](/src/desktop/ui/features/clipboard/useClipboardHistoryList.ts#L50-L91)
 - **问题量化**：
   - 独立剪贴板弹窗已用虚拟列表，但主岛内的 `ClipboardHistoryPanel` 仍直接 `.map()` 全量挂载最多 500 条记录（8,000+ DOM 节点 + 全部 Base64 缩略图），且 `ClipboardHistoryItemRow` 未 `React.memo`，每次变化时 `useClipboardHistoryList` 对全部 500 个节点同步调 `getBoundingClientRect()` 做 FLIP 动画。
 - **改造方案**：
@@ -136,8 +136,8 @@ flowchart TD
 
 ### P1-3. 精简常驻 OS 线程（从 ~35 个降至 ~15 个）与高频音频 COM 重建
 - **位置**：
-  - `src-tauri/src/plugin_host/mod.rs#L135-L141`（第 2 版插件宿主，已于 E36.6.5 删除）
-  - [system_levels/mod.rs](/src-tauri/src/system_levels/mod.rs#L67-L93) · [device_events/readers.rs](/src-tauri/src/device_events/readers.rs#L14-L25)
+  - `src/desktop/tauri/src/plugin_host/mod.rs#L135-L141`（第 2 版插件宿主，已于 E36.6.5 删除）
+  - [system_levels/mod.rs](/src/desktop/tauri/src/system_levels/mod.rs#L67-L93) · [device_events/readers.rs](/src/desktop/tauri/src/device_events/readers.rs#L14-L25)
   - Windows 各模块 `hotkey.rs`（8 个独立 `GetMessageW` 线程）
 - **问题量化**：
   1. 已冻结的 v2 `plugin_host` 在 `allow_third_party == false` 且无 v2 插件时，仍无条件常驻启动 **5 个 OS 线程**（`system-events`、`system-idle`、`plugin-hotkeys`、`plugin-lifecycle`、`plugin-updates`），且每次业务事件发布都在 `plugin_host/events.rs:84` 新 `spawn` 一个睡眠 200ms 的线程。
@@ -152,7 +152,7 @@ flowchart TD
 
 ### P1-4. 剪贴板缩略图接入 `fuyu-clip://` 协议与单项修改轻量化
 - **位置**：
-  - [image_protocol.rs](/src-tauri/src/clipboard_history/image_protocol.rs#L28-L37) · [clipboard_history/mod.rs](/src-tauri/src/clipboard_history/mod.rs#L621-L647)
+  - [image_protocol.rs](/src/desktop/tauri/src/clipboard_history/image_protocol.rs#L28-L37) · [clipboard_history/mod.rs](/src/desktop/tauri/src/clipboard_history/mod.rs#L621-L647)
 - **问题量化**：
   - 缩略图文件明明已落盘在 `clipboard-images/<hash>-thumb.png`，却仍编码为 Base64 塞进 `clipboard-history.json` 和每次 `get_clipboard_history` IPC 快照（2–8 MB）；每次点收藏、改备注都全量克隆并返回整份 500 条快照，同时广播事件让多窗口再次拉取全量快照。
 - **改造方案**：
@@ -164,11 +164,11 @@ flowchart TD
 
 | 编号 | 模块与位置 | 问题描述 | 改造方案 |
 |---|---|---|---|
-| **P2-1** | [useAudioLevel.ts](/src/features/media/useAudioLevel.ts#L36-L91)<br>[media/plugin/runners.tsx](/src/features/media/plugin/runners.tsx#L32-L44) | 播放音乐时 `audioPeak` 每 500ms 变化，因混在 `MediaState` 顶层，每 0.5s 触发 `MediaRunner`、歌词计算与整个 `MusicPlayerPanel` 重渲染；且展开音乐页显示歌词时仍在轮询音频峰值。 | 将 `audioPeak` 拆为独立小 store 仅由波形组件订阅；展开页有歌词时不轮询 `getAudioLevel`。 |
-| **P2-2** | [islandContributions.ts](/src/features/plugin-kernel/islandContributions.ts#L102-L154) | `aggregateContributions` 每次重新生成 `style.vars` 等新引用，导致 18 处 `useIslandContributed()` 订阅者在无关字段更新时全量重渲染。 | 复用未变化的子对象引用，并支持 `useIslandContributed(selector)`。 |
-| **P2-3** | [ScreenshotOverlay.tsx](/src/windows/screenshot/ScreenshotOverlay.tsx#L191)<br>[ClipboardImageEditor.tsx](/src/windows/clipboard/ClipboardImageEditor.tsx#L100)<br>[useVirtualRows.ts](/src/features/clipboard/useVirtualRows.ts#L12) 等 8 处 | 高频 `pointermove` / `scroll` 回调中直接同步 `getBoundingClientRect()` 并连续 `setState`，缺少 `requestAnimationFrame` 合帧。 | 拖拽开始时缓存容器 `getBoundingClientRect()`，用 `rAF` 合帧指针移动更新；虚拟列表仅在 `(start, end)` 行区间变化时更新 state。 |
-| **P2-4** | [timeline_clock.rs](/src-tauri/src/media_control/timeline_clock.rs#L60)<br>[audio_fallback.rs](/src-tauri/src/media_control/audio_fallback.rs#L45)<br>[opencode.rs](/src-tauri/src/agent_status/opencode.rs#L55)<br>`src-tauri/src/plugin_host/lifecycle.rs#L62`（第 2 版已删） | 5 处全局 `static Mutex<HashMap/Vec>`（U2–U6）缺少容量上限或过期清理。 | 分别补齐 `retain` 过期清理与容量上限（如 32/64 条）。 |
-| **P2-5** | [sound_packs.rs](/src-tauri/src/agent_status/sound_packs.rs#L63)<br>[pets/mod.rs](/src-tauri/src/pets/mod.rs#L59)<br>[file_shelf/availability.rs](/src-tauri/src/file_shelf/availability.rs#L60) | `import_sound_pack` / `pets` 在 `async fn` 中未用 `spawn_blocking` 直接做数 MB 文件 I/O；`file_shelf` 每次操作都为每个盘符 `thread::spawn` 探测线程且无正缓存。 | 补齐 `spawn_blocking`；为 `file_shelf` 盘符可达性增加 15s 正缓存 TTL。 |
+| **P2-1** | [useAudioLevel.ts](/src/desktop/ui/features/media/useAudioLevel.ts#L36-L91)<br>[media/plugin/runners.tsx](/src/desktop/ui/features/media/plugin/runners.tsx#L32-L44) | 播放音乐时 `audioPeak` 每 500ms 变化，因混在 `MediaState` 顶层，每 0.5s 触发 `MediaRunner`、歌词计算与整个 `MusicPlayerPanel` 重渲染；且展开音乐页显示歌词时仍在轮询音频峰值。 | 将 `audioPeak` 拆为独立小 store 仅由波形组件订阅；展开页有歌词时不轮询 `getAudioLevel`。 |
+| **P2-2** | [islandContributions.ts](/src/desktop/ui/features/plugin-kernel/islandContributions.ts#L102-L154) | `aggregateContributions` 每次重新生成 `style.vars` 等新引用，导致 18 处 `useIslandContributed()` 订阅者在无关字段更新时全量重渲染。 | 复用未变化的子对象引用，并支持 `useIslandContributed(selector)`。 |
+| **P2-3** | [ScreenshotOverlay.tsx](/src/desktop/ui/windows/screenshot/ScreenshotOverlay.tsx#L191)<br>[ClipboardImageEditor.tsx](/src/desktop/ui/windows/clipboard/ClipboardImageEditor.tsx#L100)<br>[useVirtualRows.ts](/src/desktop/ui/features/clipboard/useVirtualRows.ts#L12) 等 8 处 | 高频 `pointermove` / `scroll` 回调中直接同步 `getBoundingClientRect()` 并连续 `setState`，缺少 `requestAnimationFrame` 合帧。 | 拖拽开始时缓存容器 `getBoundingClientRect()`，用 `rAF` 合帧指针移动更新；虚拟列表仅在 `(start, end)` 行区间变化时更新 state。 |
+| **P2-4** | [timeline_clock.rs](/src/desktop/tauri/src/media_control/timeline_clock.rs#L60)<br>[audio_fallback.rs](/src/desktop/tauri/src/media_control/audio_fallback.rs#L45)<br>[opencode.rs](/src/desktop/tauri/src/agent_status/opencode.rs#L55)<br>`src/desktop/tauri/src/plugin_host/lifecycle.rs#L62`（第 2 版已删） | 5 处全局 `static Mutex<HashMap/Vec>`（U2–U6）缺少容量上限或过期清理。 | 分别补齐 `retain` 过期清理与容量上限（如 32/64 条）。 |
+| **P2-5** | [sound_packs.rs](/src/desktop/tauri/src/agent_status/sound_packs.rs#L63)<br>[pets/mod.rs](/src/desktop/tauri/src/pets/mod.rs#L59)<br>[file_shelf/availability.rs](/src/desktop/tauri/src/file_shelf/availability.rs#L60) | `import_sound_pack` / `pets` 在 `async fn` 中未用 `spawn_blocking` 直接做数 MB 文件 I/O；`file_shelf` 每次操作都为每个盘符 `thread::spawn` 探测线程且无正缓存。 | 补齐 `spawn_blocking`；为 `file_shelf` 盘符可达性增加 15s 正缓存 TTL。 |
 
 ---
 

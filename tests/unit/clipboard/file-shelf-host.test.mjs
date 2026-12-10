@@ -9,9 +9,9 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { fileShelfV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
-import { MAX_PATHS, fromRust, pathsOf, serviceItems } from "../../../src/features/file-shelf/host/index.mjs";
+import { MAX_PATHS, fromRust, pathsOf, serviceItems } from "../../../src/desktop/ui/features/file-shelf/host/index.mjs";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 
 const cleanup = [];
 after(async () => {

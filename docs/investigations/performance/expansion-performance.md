@@ -12,7 +12,7 @@
 
 ## 测量条件与边界
 
-- 使用仓库现有 `src-tauri/target/release/focusd-island.exe`，版本 `0.2.8`；没有重新构建应用。
+- 使用仓库现有 `src/desktop/tauri/target/release/focusd-island.exe`，版本 `0.2.8`；没有重新构建应用。
 - 可执行文件 SHA-256：`17CBD87B884A244243EC7FB16A0422930CD25BCBA0EE161659A06F453E741042`。
 - 诊断副本使用独立应用标识和 WebView2 数据目录；默认液态玻璃、待办页、空任务列表，窗口 `820 × 460`，设备像素比 `1.5`。
 - 通过本机 DevTools 协议记录点击后约 800 毫秒的 `requestAnimationFrame` 间隔、Long Task、Long Animation Frame 和 Chromium tracing；样式及 IPC 对照只作用于诊断副本。
@@ -56,7 +56,7 @@
 
 `src/App.tsx` 中，模式变化触发 `syncNativeInteraction`，调用 `set_island_interaction`。
 
-`src-tauri/src/lib.rs` 中，该命令每次都：
+`src/desktop/tauri/src/lib.rs` 中，该命令每次都：
 
 1. 调用 `apply_stage_geometry`，设置窗口尺寸并查询显示器；即使目标位置相同，也调用 `set_position`。
 2. 调用 `apply_glass_material`，清除 Acrylic，再调用 `SetWindowRgn(..., true)` 请求重绘；即使当前已经是 CSS 玻璃回退模式，也重复执行。
@@ -81,9 +81,9 @@
 
 ## 本机证据与验证
 
-诊断脚本位于忽略目录 `src-tauri/target/expand-investigation/`。原始采样摘要位于：
+诊断脚本位于忽略目录 `src/desktop/tauri/target/expand-investigation/`。原始采样摘要位于：
 
-`src-tauri/target/expand-investigation/18871f49e7ba4511bafc4020dec03265/evidence-summary.json`
+`src/desktop/tauri/target/expand-investigation/18871f49e7ba4511bafc4020dec03265/evidence-summary.json`
 
 同目录及其 `cold-*` 子目录保存 Chromium trace 的 `.json.gz` 文件，解压即可检查。压缩前后已比较 SHA-256；这些本机文件不会随本次文档提交入库，清理 Cargo target 时会一同失效。
 
@@ -112,7 +112,7 @@
 
 ### 实测（2026-11-21，开发版，MacBook 外接 4K 120Hz 主屏）
 
-方法：开发版里 `src/windows/island/devFrameProbe.ts`（只在 `import.meta.env.DEV` 下加载）在岛的 `island--expanded` 切换后记 700ms 的 rAF 时间，算首帧、最长一帧、中位数、掉帧（超过中位数 1.5 倍）和页面挂上的时刻，写进数据目录的 `frontend-errors.log`（`kind=island-frames`）。用实验台接口 `POST /v1/dev/island/action` 自动开合，每页 5–8 轮。rAF 只看得到网页主线程；GPU 进程里的栅格化看不到，录屏核对没做成（`screencapture` 要用户点系统权限）。
+方法：开发版里 `src/desktop/ui/windows/island/devFrameProbe.ts`（只在 `import.meta.env.DEV` 下加载）在岛的 `island--expanded` 切换后记 700ms 的 rAF 时间，算首帧、最长一帧、中位数、掉帧（超过中位数 1.5 倍）和页面挂上的时刻，写进数据目录的 `frontend-errors.log`（`kind=island-frames`）。用实验台接口 `POST /v1/dev/island/action` 自动开合，每页 5–8 轮。rAF 只看得到网页主线程；GPU 进程里的栅格化看不到，录屏核对没做成（`screencapture` 要用户点系统权限）。
 
 | 条件 | 700ms 内帧数 | 打开最长一帧（中位数 / 最差） | 每次打开掉帧 | 页面挂上 |
 | --- | ---: | --- | ---: | ---: |

@@ -1,11 +1,11 @@
 import { act, StrictMode, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
-import { TodoIslandPage } from "../../../src/features/todos/island/TodoIslandPage";
-import { TodoIslandRow } from "../../../src/features/todos/island/TodoIslandRow";
-import "../../../src/features/todos/plugin/CollapsedTodoAlert.css";
-import type { TodoItem, TodoPageProps } from "../../../src/features/todos/types";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import { getLocalDateString } from "../../../src/utils/date";
+import { TodoIslandPage } from "../../../src/desktop/ui/features/todos/island/TodoIslandPage";
+import { TodoIslandRow } from "../../../src/desktop/ui/features/todos/island/TodoIslandRow";
+import "../../../src/desktop/ui/features/todos/plugin/CollapsedTodoAlert.css";
+import type { TodoItem, TodoPageProps } from "../../../src/desktop/ui/features/todos/types";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { getLocalDateString } from "../../../src/desktop/ui/utils/date";
 
 type CheckFn = (condition: unknown, label: string) => void;
 

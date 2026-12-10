@@ -2,7 +2,7 @@
 
 > 状态：**已完成并归档（2026-12-08，用户拍板 5 项决策全部采用推荐的方案 A，实施见归档任务 [E109](../../tasks/0-archive/E/E109.md)）**。
 >
-> 日期：2026-12-08。问题：针对群反馈 `FB-69` 衍生单 [#1791](https://github.com/TixXin/Fuyu/issues/1791)，调研并设计「面向开发者开放桌面组件开发能力（基于岛插件扩展并复用岛数据）、支持自定义样式/动效/背景（含液态玻璃与单图/文件夹轮播）、明确安全与反向调用边界、并支持独立桌面组件市场分类」的完整方案。范围：核查浮屿仓内最新主干代码（含 #1609 / `C233` 桌面层与多屏画布、PR #1792 / #1783 `system-control/v1` 与 `layer: "desktop"`、#1685 插件市场精选、`packages/plugin-manifest`、`packages/plugin-market`、`plugins/v3/official/*`、`src/lib/theme/wallpaperSlice.ts`），并对比 Rainmeter、Übersicht、Seelen UI 与 Windows Widgets 等桌面组件生态。相关单据：#1791（任务 [E109](../../tasks/0-archive/E/E109.md)）、#1609（`C233`）、#1783、#1789。
+> 日期：2026-12-08。问题：针对群反馈 `FB-69` 衍生单 [#1791](https://github.com/TixXin/Fuyu/issues/1791)，调研并设计「面向开发者开放桌面组件开发能力（基于岛插件扩展并复用岛数据）、支持自定义样式/动效/背景（含液态玻璃与单图/文件夹轮播）、明确安全与反向调用边界、并支持独立桌面组件市场分类」的完整方案。范围：核查浮屿仓内最新主干代码（含 #1609 / `C233` 桌面层与多屏画布、PR #1792 / #1783 `system-control/v1` 与 `layer: "desktop"`、#1685 插件市场精选、`packages/plugin-manifest`、`packages/plugin-market`、`plugins/v3/official/*`、`src/desktop/ui/lib/theme/wallpaperSlice.ts`），并对比 Rainmeter、Übersicht、Seelen UI 与 Windows Widgets 等桌面组件生态。相关单据：#1791（任务 [E109](../../tasks/0-archive/E/E109.md)）、#1609（`C233`）、#1783、#1789。
 
 ## 结论与核心建议
 
@@ -27,11 +27,11 @@
 
 | 能力维度 | 当前实现位置 | 已具备能力 |
 |---|---|---|
-| **Windows / macOS 桌面层** | `src-tauri/src/win32/desktop_layer.rs`、`src-tauri/src/macos/desktop_layer.rs`、`src-tauri/src/desktop_widgets/` | 独立透明无边框窗口置于壁纸之上、普通窗口之下；不抢焦点、不进任务栏/Alt+Tab；多屏每屏独立画布（`desktop-widgets-<n>`）；空白桌面动态点击穿透；遮挡检测与 Windows 30 秒 `webview_suspend` 休眠 |
-| **共享画布 + 第三方发现** | `src/windows/desktop-widgets/DesktopWidgetsApp.tsx`、`src/features/desktop-widgets/plugin/settings.tsx` | 复用 `island.widget/v1`，自动发现已安装的第三方插件小组件并在「设置 → 外观 → 桌面组件」列出开关 |
-| **独立桌面层插件窗口** | `src-tauri/src/plugin_kernel/plugin_windows.rs`（#1783 合入） | `ctx.windows.create({ layer: "desktop" })` 与 `alwaysOnTop` 互斥，复用桌面层且受 `plugin-windows/v1` 护栏管控 |
-| **系统级 API 分级授权** | `docs/architecture/plugins/system-control.md`、`src-tauri/src/plugin_kernel/system_control*.rs`（#1783 合入） | 统一归口 `fuyu.permissions`（`system:read` 与 `system:audio/display/power/apps`），写操作默认关闭、主宿主专调、限速、50 条审计日志与防休眠锁自动释放 |
-| **壁纸坐标采样底座** | `get_wallpapers`、`wallpaper-changed`、`src/lib/theme/wallpaperSlice.ts` | 主岛已具备按显示器与屏幕矩形精准裁切当前系统壁纸并做模糊/饱和度/对比度保护的能力，**可直接复用于桌面组件的真壁纸液态玻璃** |
+| **Windows / macOS 桌面层** | `src/desktop/tauri/src/win32/desktop_layer.rs`、`src/desktop/tauri/src/macos/desktop_layer.rs`、`src/desktop/tauri/src/desktop_widgets/` | 独立透明无边框窗口置于壁纸之上、普通窗口之下；不抢焦点、不进任务栏/Alt+Tab；多屏每屏独立画布（`desktop-widgets-<n>`）；空白桌面动态点击穿透；遮挡检测与 Windows 30 秒 `webview_suspend` 休眠 |
+| **共享画布 + 第三方发现** | `src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp.tsx`、`src/desktop/ui/features/desktop-widgets/plugin/settings.tsx` | 复用 `island.widget/v1`，自动发现已安装的第三方插件小组件并在「设置 → 外观 → 桌面组件」列出开关 |
+| **独立桌面层插件窗口** | `src/desktop/tauri/src/plugin_kernel/plugin_windows.rs`（#1783 合入） | `ctx.windows.create({ layer: "desktop" })` 与 `alwaysOnTop` 互斥，复用桌面层且受 `plugin-windows/v1` 护栏管控 |
+| **系统级 API 分级授权** | `docs/architecture/plugins/system-control.md`、`src/desktop/tauri/src/plugin_kernel/system_control*.rs`（#1783 合入） | 统一归口 `fuyu.permissions`（`system:read` 与 `system:audio/display/power/apps`），写操作默认关闭、主宿主专调、限速、50 条审计日志与防休眠锁自动释放 |
+| **壁纸坐标采样底座** | `get_wallpapers`、`wallpaper-changed`、`src/desktop/ui/lib/theme/wallpaperSlice.ts` | 主岛已具备按显示器与屏幕矩形精准裁切当前系统壁纸并做模糊/饱和度/对比度保护的能力，**可直接复用于桌面组件的真壁纸液态玻璃** |
 | **内置岛数据服务** | `packages/plugin-services/`、`docs/plugins/services-and-slots.md` | 已稳定开放 `todos/v1`、`calendar/v1`、`timers/v1`、`agents/v1`、`approvals/v1`、`media/v1`、`lyrics/v1`、`messages/v1`、`clipboard/v1`、`system-context/v1`、`system-control/v1` 等 20+ 服务 |
 
 ### 1.2 对照 #1791 诉求的 5 个核心缺口
@@ -224,7 +224,7 @@ export interface DesktopWidgetProps {
 
 1. **四档卡片材质（`appearance.material`）**：
    - `solid`：经典纯色/主题底色 + `opacity`（`0–100%`，下限从当前 40% 放开到 0%，支持完全无底浮字）；
-   - `liquid-glass`：**真壁纸透出液态玻璃**。桌面画布位于壁纸正上方，**直接复用浮屿现有的 `get_wallpapers` + `src/lib/theme/wallpaperSlice.ts`**，按每张卡片在对应显示器的精确坐标裁切出背后壁纸图块，在卡片底层渲染 `blur + saturate + 镜面高光 + 油膜边 + 文字对比度保护`。相比 DXGI 抓屏，**CPU/GPU 开销接近静态图，且不存在 OBS 采集隐藏与 Win11 24H2 DWM 兼容问题**；
+   - `liquid-glass`：**真壁纸透出液态玻璃**。桌面画布位于壁纸正上方，**直接复用浮屿现有的 `get_wallpapers` + `src/desktop/ui/lib/theme/wallpaperSlice.ts`**，按每张卡片在对应显示器的精确坐标裁切出背后壁纸图块，在卡片底层渲染 `blur + saturate + 镜面高光 + 油膜边 + 文字对比度保护`。相比 DXGI 抓屏，**CPU/GPU 开销接近静态图，且不存在 OBS 采集隐藏与 Win11 24H2 DWM 兼容问题**；
    - `image`：**自定义背景图 / 文件夹轮播**：
      - 来源模式：`file`（单文件）或 `folder`（文件夹轮询）；
      - 适配方式：`cover`（填充裁切）、`contain`（完整适配）、`fill`（拉伸）；
@@ -266,7 +266,7 @@ export interface DesktopWidgetProps {
 
 ##### 1. 市场入口与分类结构
 
-目前市场页（`src/windows/settings/PluginMarketView.tsx`）把「动作」混在分类芯片里。引入桌面组件后，建议在市场页顶部升级为**清晰的一级形态切换（Segmented Tabs）**：
+目前市场页（`src/desktop/ui/windows/settings/PluginMarketView.tsx`）把「动作」混在分类芯片里。引入桌面组件后，建议在市场页顶部升级为**清晰的一级形态切换（Segmented Tabs）**：
 
 - **岛插件**（默认或记住上次位置）：展示 `kind === "island"` 与 `"hybrid"` 的插件，保留现有「精选 / 全部」和业务分类芯片；
 - **桌面组件**：展示 `kind === "desktop-widget"` 以及所有提供 `desktop.widget/v1` / `island.widget/v1` 的 `"hybrid"` 插件：
@@ -342,10 +342,10 @@ export interface DesktopWidgetProps {
 ## 来源与参考
 
 - 仓内架构与实现（2026-12-08 核查）：
-  - 桌面组件方案与实现：[desktop-widgets-plan.md](/docs/architecture/desktop-widgets-plan.md)、`src/windows/desktop-widgets/DesktopWidgetsApp.tsx`、`src/features/desktop-widgets/`
+  - 桌面组件方案与实现：[desktop-widgets-plan.md](/docs/architecture/desktop-widgets-plan.md)、`src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp.tsx`、`src/desktop/ui/features/desktop-widgets/`
   - 系统级 API 分级授权：[system-control.md](/docs/architecture/plugins/system-control.md)（PR #1792 / #1783）
   - 插件清单、服务与市场：[v3-package.md](/docs/architecture/plugins/v3-package.md)、[v3-market.md](/docs/architecture/plugins/v3-market.md)、[services-and-slots.md](/docs/plugins/services-and-slots.md)、[plugin-market-curation.md](/docs/research/plugin/plugin-market-curation.md)（#1685）
-  - 壁纸采样与液态玻璃：[liquid-glass.md](/docs/research/features/liquid-glass.md)、`src/lib/theme/wallpaperSlice.ts`
+  - 壁纸采样与液态玻璃：[liquid-glass.md](/docs/research/features/liquid-glass.md)、`src/desktop/ui/lib/theme/wallpaperSlice.ts`
 - 外部生态参考（2026-12-08 检索）：
   - Seelen UI 生态与统一资源市场：https://seelen.io/
   - Rainmeter Measures / Meters 架构：https://www.rainmeter.net/

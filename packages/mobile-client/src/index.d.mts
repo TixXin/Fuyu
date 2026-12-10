@@ -182,13 +182,20 @@ export declare class DesktopGateway {
   activeSessions(): GatewaySession[];
 }
 
+export interface MobileSocket {
+  send(text: string): void;
+  close(): void;
+  onmessage: ((event: { data: string }) => void) | null;
+  onclose: ((event: { code: number }) => void) | null;
+}
+
 export declare const HANDSHAKE_TIMEOUT_MS: number;
 export declare function dialWebSocket(candidate: Candidate, signal: AbortSignal | undefined, options: { WebSocketImpl?: unknown; deviceId: string; desktopId: string }): Promise<{ kind: LinkKind; url: string; ws: WebSocket; peers: unknown[] }>;
 export declare class MobileClient {
   constructor(options: { identity: Identity; deviceId: string; deviceName?: string; desktop: DesktopInfo; WebSocketImpl?: unknown; handshakeTimeoutMs?: number });
   readonly deviceId: string;
   readonly connected: boolean;
-  connect(candidates: Candidate[], options?: { pairingToken?: string; directTimeoutMs?: number; overallTimeoutMs?: number }): Promise<{ kind: LinkKind; url: string; welcome: Record<string, unknown> }>;
+  connect(candidates: Candidate[], options?: { pairingToken?: string; directTimeoutMs?: number; overallTimeoutMs?: number; dial?(candidate: Candidate, signal: AbortSignal): Promise<{ kind: LinkKind; url: string; ws: MobileSocket }> }): Promise<{ kind: LinkKind; url: string; welcome: Record<string, unknown> }>;
   request<T = unknown>(method: string, params?: Record<string, unknown>, options?: { timeoutMs?: number }): Promise<T>;
   on(event: string, listener: (data: unknown) => void): () => void;
   onClose(listener: (error: Error) => void): () => void;

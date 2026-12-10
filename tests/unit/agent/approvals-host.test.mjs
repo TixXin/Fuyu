@@ -11,9 +11,9 @@ import { approvalsV1 } from "@fuyu/plugin-services";
 import { check } from "../../../packages/plugin-cli/src/index.mjs";
 import { review } from "../../../packages/plugin-review/src/index.mjs";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
-import { createMarketService } from "../../../src/features/updater/host/market.mjs";
+import { createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 
 const cleanup = [];
 after(async () => {

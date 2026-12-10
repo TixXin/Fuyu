@@ -7,10 +7,10 @@ import {
   notchRingExtra,
   notchRingLook,
   withNotchRingLook,
-} from "../../../src/lib/settings/notchRingSettings.ts";
-import { ringGeometry } from "../../../src/windows/island/notch-ring/ringGeometry.ts";
-import { ringPlan } from "../../../src/windows/island/notch-ring/ringPlan.ts";
-import { spaceSweepPlan } from "../../../src/windows/island/notch-ring/sweepPlan.ts";
+} from "../../../src/desktop/ui/lib/settings/notchRingSettings.ts";
+import { ringGeometry } from "../../../src/desktop/ui/windows/island/notch-ring/ringGeometry.ts";
+import { ringPlan } from "../../../src/desktop/ui/windows/island/notch-ring/ringPlan.ts";
+import { spaceSweepPlan } from "../../../src/desktop/ui/windows/island/notch-ring/sweepPlan.ts";
 
 const camera = { color: "#30d158", reason: "device-use.camera" };
 const message = { color: "#12b7f5", reason: "messages.qq" };

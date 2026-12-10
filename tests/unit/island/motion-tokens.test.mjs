@@ -11,9 +11,9 @@ import {
   MOTION_FAST_MS,
   MOTION_MEDIUM_MS,
   MOTION_SLOW_MS,
-} from "../../../src/lib/theme/motionTokens.ts";
+} from "../../../src/desktop/ui/lib/theme/motionTokens.ts";
 
-const css = readFileSync(new URL("../../../src/styles/tokens.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const css = readFileSync(new URL("../../../src/desktop/ui/styles/tokens.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 test("tokens.css embeds the generated motion token block from motionTokens.ts", () => {
   assert.ok(css.includes(`\n${MOTION_CSS_BLOCK}\n`), "tokens.css :root block matches MOTION_CSS_BLOCK");

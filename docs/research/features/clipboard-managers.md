@@ -12,7 +12,7 @@
 
 ### 我们现在有什么（对照基线）
 
-读了 `src/features/clipboard/` 和 `src-tauri/src/clipboard_history/`：
+读了 `src/desktop/ui/features/clipboard/` 和 `src/desktop/tauri/src/clipboard_history/`：
 
 - 记录**文本**和**图片**（`arboard` 读写；图片存为 PNG 加缩略图，单张 PNG 上限 10 MB），`AddClipboardFormatListener` 监听，失败时每 2 秒轮询。
 - 历史条数 5～200，默认 30；超出时先删最旧的**非收藏**项。数据存在应用数据目录的 JSON 文件和 `clipboard-images/`。
@@ -78,7 +78,7 @@
 
 **为什么不能直接注册**：Win+V 被系统 shell 用 `RegisterHotKey` 占着。Windhawk 的一个模组正是在 explorer.exe、TextInputHost.exe、ShellExperienceHost.exe 里拦截 `RegisterHotKey(MOD_WIN, 'V')`，让它失败，然后要求重启 Explorer、结束 TextInputHost.exe，这样别的程序才能注册 Win+V（[gist](https://gist.github.com/nielpattin/82122f86e8161d85f39703b7482b77cc)）。由此可以知道占用者是 shell 的那几个进程。我们的 `parse_shortcut_binding` 支持 Win 修饰键，但用户录 Win+V 会注册失败。
 
-**做法 A：低级键盘钩子（EcoPaste）**。源码 `src-tauri/src/shortcut/win_v.rs`：
+**做法 A：低级键盘钩子（EcoPaste）**。源码 `src/desktop/tauri/src/shortcut/win_v.rs`：
 
 - 设置开关打开时起一个线程，`SetWindowsHookExW(WH_KEYBOARD_LL)` 后跑消息循环；关闭时 `PostThreadMessageW(WM_QUIT)` 退出并 `UnhookWindowsHookEx`。不碰注册表，也不重启任何进程。
 - 回调里只看 V：`GetAsyncKeyState(VK_LWIN/VK_RWIN)` 判断 Win 是否按住；是就返回 1 吞掉，并用原子变量区分首次按下和自动重复，只切换一次窗口；**V 的抬起也配对吞掉**，避免前台程序收到一个孤立的 KEYUP。
@@ -86,19 +86,19 @@
 - 窗口切换不在钩子线程里做，用 `run_on_main_thread` 回到主线程。
 - 更新日志：1.0.0（2026-07-03）「Added a Windows Win+V toggle, so EcoPaste can replace the system clipboard panel」（[CHANGELOG](https://github.com/EcoPasteHub/EcoPaste/blob/master/CHANGELOG.md)，对应 [PR #1273](https://github.com/EcoPasteHub/EcoPaste/pull/1273) 关闭了 [#1092](https://github.com/EcoPasteHub/EcoPaste/issues/1092)）。
 - 已知问题：[#1466](https://github.com/EcoPasteHub/EcoPaste/issues/1466)（2026-10-30，v1.1.0，Win11）：一直按住 Win，松开 V 再按，第二次会弹出系统面板，还没修。
-- 通用风险（Microsoft 文档）：低级钩子回调要在 `LowLevelHooksTimeout` 内返回，超时后系统会跳过它，Windows 7 起还会不通知地直接把钩子摘掉（[LowLevelKeyboardProc](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc)）。所以钩子线程只能做判断和投递消息，不能在里面做任何耗时操作。前台是管理员权限的窗口时，非管理员进程的钩子是否还能收到按键：**未核实**（EcoPaste 有「以管理员身份运行」选项 `src-tauri/src/admin.rs`，可能与此有关）。
+- 通用风险（Microsoft 文档）：低级钩子回调要在 `LowLevelHooksTimeout` 内返回，超时后系统会跳过它，Windows 7 起还会不通知地直接把钩子摘掉（[LowLevelKeyboardProc](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc)）。所以钩子线程只能做判断和投递消息，不能在里面做任何耗时操作。前台是管理员权限的窗口时，非管理员进程的钩子是否还能收到按键：**未核实**（EcoPaste 有「以管理员身份运行」选项 `src/desktop/tauri/src/admin.rs`，可能与此有关）。
 
 **做法 B：`DisabledHotkeys` + 重启 Explorer（QuickClipboard、TieZ）**。
 
-- QuickClipboard `src-tauri/src/services/system/win_v_hotkey.rs`：打开 `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced`，往字符串值 `DisabledHotkeys` 末尾加 `V`（已有就不加），`taskkill /F /IM explorer.exe` 后等 1 秒再 `start explorer.exe`；恢复时把 `V` 删掉，删空了就删除这个值，再重启一次 Explorer。
-- TieZ `src-tauri/src/app/commands/system_cmd.rs`（`trigger_registry_win_v_optimization`）做得更彻底：除了 `DisabledHotkeys`，还把 `HKCU\Software\Microsoft\Clipboard` 下的 `EnableClipboardHistory`、`EnableCloudClipboard` 设成 0；恢复时还会清除 `DisallowClipboardHistory`、`AllowClipboardHistory`、`AllowCrossDeviceClipboard` 这几个策略值。卸载时 `src-tauri/nsis/uninstall.nsh` 把上面全部改回去，再用 PowerShell 重启 Explorer。
+- QuickClipboard `src/desktop/tauri/src/services/system/win_v_hotkey.rs`：打开 `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced`，往字符串值 `DisabledHotkeys` 末尾加 `V`（已有就不加），`taskkill /F /IM explorer.exe` 后等 1 秒再 `start explorer.exe`；恢复时把 `V` 删掉，删空了就删除这个值，再重启一次 Explorer。
+- TieZ `src/desktop/tauri/src/app/commands/system_cmd.rs`（`trigger_registry_win_v_optimization`）做得更彻底：除了 `DisabledHotkeys`，还把 `HKCU\Software\Microsoft\Clipboard` 下的 `EnableClipboardHistory`、`EnableCloudClipboard` 设成 0；恢复时还会清除 `DisallowClipboardHistory`、`AllowClipboardHistory`、`AllowCrossDeviceClipboard` 这几个策略值。卸载时 `src/desktop/tauri/nsis/uninstall.nsh` 把上面全部改回去，再用 PowerShell 重启 Explorer。
 - `DisabledHotkeys` 本身是一个老的、没有正式文档的 Explorer 值（字母即对应 Win+字母），网上的资料都是第三方的（[gHacks](https://www.ghacks.net/2015/03/22/how-to-disable-specific-global-hotkeys-in-windows/)）。**没找到微软文档确认它在 Windows 11 当前版本上对 Win+V 有效**，但两个活跃项目都在用。
 - 副作用：杀 Explorer 会让任务栏、托盘图标、打开的资源管理器窗口全部重建（我们的托盘图标也会被重建，要处理 `TaskbarCreated`）；关闭功能、卸载、应用崩溃后能不能恢复全看清理逻辑写得好不好；这改的是用户全局设置。
 - 另一个更粗暴的做法：`HKLM\SOFTWARE\Microsoft\Clipboard\IsCloudAndHistoryFeatureAvailable = 0` 后重启，整个系统剪贴板历史功能从设置里消失（[EcoPaste #1092 的评论](https://github.com/EcoPasteHub/EcoPaste/issues/1092)）。要管理员权限，只适合作为文档里给用户的手动方案。
 
 **做法 C：不做（Ditto）**。维护者两次拒绝：[#143](https://github.com/sabrogden/Ditto/issues/143)（2021，建议 AutoHotkey；社区给出的方案是把 Ditto 设成 Win+Shift+V，再用 AHK 把 Win+V 映射过去）、[#783](https://github.com/sabrogden/Ditto/issues/783)（2025-01-16：「不 hook Windows 提供之外的快捷键」）。PowerToys Keyboard Manager 也可以改键。CopyQ：**没找到**内置接管 Win+V 的资料。
 
-**对我们的建议**：做成「快捷键」页里一个默认关闭的开关「使用 Win+V 打开剪贴板历史」，实现照 EcoPaste 的钩子方案，放在 `src-tauri/src/win32/` 里（钩子回调只判断并 `PostMessage` 到现有的剪贴板消息窗口）；剪贴板历史关闭时一起摘掉钩子。要处理 #1466 那种 Win 一直按住的情况（以 Win 抬起为周期重置状态，而不是 V 抬起）。不改注册表、不重启 Explorer。
+**对我们的建议**：做成「快捷键」页里一个默认关闭的开关「使用 Win+V 打开剪贴板历史」，实现照 EcoPaste 的钩子方案，放在 `src/desktop/tauri/src/win32/` 里（钩子回调只判断并 `PostMessage` 到现有的剪贴板消息窗口）；剪贴板历史关闭时一起摘掉钩子。要处理 #1466 那种 Win 一直按住的情况（以 Win 抬起为周期重置状态，而不是 V 抬起）。不改注册表、不重启 Explorer。
 
 ### 三、独立弹窗和粘贴回原窗口
 
@@ -106,12 +106,12 @@
 
 **焦点策略两种**：
 
-1. **弹窗不拿焦点（EcoPaste）**。`src-tauri/src/window/windows.rs`：显示剪贴板窗口前 `set_focusable(false)`，显示后开启 `keyboard::enable_navigation_keys`（又一个 `WH_KEYBOARD_LL` 钩子，只在窗口可见时装，吞掉并转发方向键、回车、Esc、Tab、空格预览，以及 Ctrl+数字等少数组合）和鼠标钩子（点窗口外面就隐藏）。用户要在搜索框打字或编辑备注时，临时 `set_focusable(true)` 并记下之前的前台窗口，编辑结束后 `SetForegroundWindow` 还回去。好处：原窗口的光标和选区完全不受影响，粘贴就是一次 `SendInput`。代价：可见期间多一个全局键盘钩子，搜索要先切到「编辑态」。
-2. **记住原窗口再还回去（Ditto、QuickClipboard）**。Ditto `src/ExternalWindowTracker.cpp`：弹出前 `GetForegroundWindow`，可选再用 `GetGUIThreadInfo` 拿到焦点控件；粘贴时 `AttachThreadInput` 到前台线程、`SetForegroundWindow`，然后 `WaitForActiveWnd` 轮询直到它真的回到前台（有超时设置），延迟一小段时间再发按键。还支持**按目标程序配置粘贴按键串**（`GetPasteString(app)`），以及给管理员权限窗口粘贴的辅助进程（`PasteAsAdmin`）。QuickClipboard `src-tauri/src/services/system/focus.rs`：用 WinEvent 钩子持续记录最后一个外部前台窗口（排除自己的窗口），粘贴前 `SetForegroundWindow`。
+1. **弹窗不拿焦点（EcoPaste）**。`src/desktop/tauri/src/window/windows.rs`：显示剪贴板窗口前 `set_focusable(false)`，显示后开启 `keyboard::enable_navigation_keys`（又一个 `WH_KEYBOARD_LL` 钩子，只在窗口可见时装，吞掉并转发方向键、回车、Esc、Tab、空格预览，以及 Ctrl+数字等少数组合）和鼠标钩子（点窗口外面就隐藏）。用户要在搜索框打字或编辑备注时，临时 `set_focusable(true)` 并记下之前的前台窗口，编辑结束后 `SetForegroundWindow` 还回去。好处：原窗口的光标和选区完全不受影响，粘贴就是一次 `SendInput`。代价：可见期间多一个全局键盘钩子，搜索要先切到「编辑态」。
+2. **记住原窗口再还回去（Ditto、QuickClipboard）**。Ditto `src/ExternalWindowTracker.cpp`：弹出前 `GetForegroundWindow`，可选再用 `GetGUIThreadInfo` 拿到焦点控件；粘贴时 `AttachThreadInput` 到前台线程、`SetForegroundWindow`，然后 `WaitForActiveWnd` 轮询直到它真的回到前台（有超时设置），延迟一小段时间再发按键。还支持**按目标程序配置粘贴按键串**（`GetPasteString(app)`），以及给管理员权限窗口粘贴的辅助进程（`PasteAsAdmin`）。QuickClipboard `src/desktop/tauri/src/services/system/focus.rs`：用 WinEvent 钩子持续记录最后一个外部前台窗口（排除自己的窗口），粘贴前 `SetForegroundWindow`。
 
 对我们来说：岛屿是 `main` 窗口，展开时是否拿焦点要看现有的窗口逻辑。比较稳的路线是方案 2：快捷键触发时（在 `WM_HOTKEY` 处理里，焦点还没变）记下前台窗口；选中条目后写剪贴板、收起岛屿、还焦点、`SendInput` Ctrl+V。
 
-**发什么键**：EcoPaste `src-tauri/src/keystroke/windows.rs` 发 Ctrl 按下、V 按下、V 抬起、Ctrl 抬起四个事件，注释写明不用 Shift+Insert，因为 Monaco（VS Code 聊天输入框等）把 Insert 当成改写模式切换。**终端例外**：Windows Terminal 默认把 Ctrl+V 绑定成自己的文本粘贴，图片要 Alt+V 才进到 Claude Code（见下一节）。
+**发什么键**：EcoPaste `src/desktop/tauri/src/keystroke/windows.rs` 发 Ctrl 按下、V 按下、V 抬起、Ctrl 抬起四个事件，注释写明不用 Shift+Insert，因为 Monaco（VS Code 聊天输入框等）把 Insert 当成改写模式切换。**终端例外**：Windows Terminal 默认把 Ctrl+V 绑定成自己的文本粘贴，图片要 Alt+V 才进到 Claude Code（见下一节）。
 
 **弹出位置**：EcoPaste `WindowPosition` 有 `FollowCursor`（默认）/ `Center` / `Remember`；QuickClipboard「跟随光标唤出」「记忆位置 / 尺寸」。Ditto 的源码里在选项和弹窗代码中引用了文本光标（caret）位置，即可以弹在输入光标旁边（`src/OptionsGeneral.cpp`、`src/QPasteWnd.cpp` 有 `CaretPos`，未逐行核实具体选项名）。我们是「岛」，固定在顶部展开反而是自己的特点，不一定要跟随鼠标。
 
@@ -122,8 +122,8 @@
 **格式**（[Microsoft Learn：Clipboard Formats](https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-formats)）：系统会在 `CF_BITMAP`、`CF_DIB`、`CF_DIBV5` 之间自动合成，所以放 `CF_DIB` 或 `CF_DIBV5` 一个就够；微软建议位图优先放 DIB 而不是 `CF_BITMAP`。`PNG` 是浏览器、截图工具常用的注册格式，能保留透明度。文件列表是 `CF_HDROP`。多种格式按「信息量从多到少」的顺序放。
 
 - 我们用的 `arboard`（3.7.0，2026-10-15）在 Windows 上写图片时**同时放 `PNG` 注册格式和 `CF_DIBV5`**；读图片时**先读 `PNG`，没有再读 `CF_DIBV5`**（[`src/platform/windows.rs`](https://github.com/1Password/arboard/blob/master/src/platform/windows.rs)）。所以我们写回的图片对一般程序来说没问题。
-- EcoPaste 读取时也是「PNG 直通优先」，没有 PNG 才解码 DIB 再编码（`src-tauri/src/clipboard/read.rs`）。
-- QuickClipboard 的 `set_clipboard_image_file`（`src-tauri/src/services/paste/clipboard_content.rs`）一次放三种：`CF_DIB`、`PNG`、`CF_HDROP`（指向图片文件）。这样贴到聊天软件、画图、资源管理器、终端都能用。
+- EcoPaste 读取时也是「PNG 直通优先」，没有 PNG 才解码 DIB 再编码（`src/desktop/tauri/src/clipboard/read.rs`）。
+- QuickClipboard 的 `set_clipboard_image_file`（`src/desktop/tauri/src/services/paste/clipboard_content.rs`）一次放三种：`CF_DIB`、`PNG`、`CF_HDROP`（指向图片文件）。这样贴到聊天软件、画图、资源管理器、终端都能用。
 
 **Claude Code CLI 在 Windows 上的情况**：
 
@@ -171,14 +171,14 @@
 | OCR | ✗ | ✗ | ✗ | ✗ | ✗ | QuickClipboard ✓ | ✗ |
 | 拖出到其他应用 | ✗ | 未核实 | ✓ | ✓ | 未核实 | 未核实 | ✗ |
 
-来源：各项目 README（[EcoPaste](https://github.com/EcoPasteHub/EcoPaste)、[PasteBar](https://github.com/PasteBar/PasteBarApp)、[QuickClipboard](https://github.com/mosheng1/QuickClipboard)、[TieZ](https://github.com/jimuzhe/tiez-clipboard)、[CrossPaste](https://github.com/CrossPaste/crosspaste-desktop)、[Maccy](https://github.com/p0deje/Maccy)）、[CopyQ 主页](https://hluk.github.io/CopyQ/)、EcoPaste `src-tauri/src/settings/model.rs`。Ditto 的部分功能来自第三方介绍（[How-To Geek](https://www.howtogeek.com/the-free-open-source-clipboard-manager-i-use-instead-of-the-built-in-one/)），没打开 Ditto 的选项页核实，表里标的「未核实」没有算作事实。
+来源：各项目 README（[EcoPaste](https://github.com/EcoPasteHub/EcoPaste)、[PasteBar](https://github.com/PasteBar/PasteBarApp)、[QuickClipboard](https://github.com/mosheng1/QuickClipboard)、[TieZ](https://github.com/jimuzhe/tiez-clipboard)、[CrossPaste](https://github.com/CrossPaste/crosspaste-desktop)、[Maccy](https://github.com/p0deje/Maccy)）、[CopyQ 主页](https://hluk.github.io/CopyQ/)、EcoPaste `src/desktop/tauri/src/settings/model.rs`。Ditto 的部分功能来自第三方介绍（[How-To Geek](https://www.howtogeek.com/the-free-open-source-clipboard-manager-i-use-instead-of-the-built-in-one/)），没打开 Ditto 的选项页核实，表里标的「未核实」没有算作事实。
 
 **几项值得细说的**：
 
 - **忽略密码管理器**。Microsoft 定义了三个注册格式（[Clipboard Formats › Cloud Clipboard and Clipboard History Formats](https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-formats#cloud-clipboard-and-clipboard-history-formats)）：`ExcludeClipboardContentFromMonitorProcessing`（有就不进历史也不同步）、`CanIncludeInClipboardHistory`（DWORD 0 = 不进历史）、`CanUploadToCloudClipboard`（DWORD 0 = 不同步）。CopyQ 在 Windows 上检查这三个外加老的 `Clipboard Viewer Ignore`，命中就不存（[docs/security.rst](https://github.com/hluk/CopyQ/blob/master/docs/security.rst)）；Ditto（`src/CP_Main.cpp` 等）、TieZ、CrossPaste、SyncClipboard 都在源码里查这个格式。KeePass、1Password、Bitwarden 等密码管理器复制密码时会带这些格式（具体是哪一个未逐一核实）。我们**现在没有检查**，密码会被写进历史 JSON。实现很小：在 `read_clipboard_capture` 前 `RegisterClipboardFormatW` 拿到这几个 id，`IsClipboardFormatAvailable` 判断，命中就跳过。`arboard` 写入时也有 `exclude_from_history` 等选项，可以用在我们自己的划词翻译临时复制上，让它不进 Windows 自带的历史。
-- **密钥内容检测**：EcoPaste `src-tauri/src/clipboard/secrets.rs` 只拦「高置信」的：PEM / OpenSSH 私钥块、带固定前缀的服务 token、AWS access key id、结构完整的 JWT、带明确字段名的 secret 赋值；刻意不拦普通长文本。可以直接参考这个范围（只写规则，不搬代码）。
-- **来源应用**：EcoPaste `src-tauri/src/clipboard/source.rs` 在剪贴板变化回调里**立即同步**取 `GetForegroundWindow` → `QueryFullProcessImageNameW`（只需 `PROCESS_QUERY_LIMITED_INFORMATION`，不要管理员），拿 exe 路径作 id、提取图标；注释强调晚了前台就可能已经换了。这同时是「按应用排除」的基础。（`GetClipboardOwner` 是另一条路，但很多程序用隐藏窗口持有剪贴板，未核实哪种更准。）
-- **回环抑制**：EcoPaste 写回前登记内容哈希，监听到同哈希就不新增（`src-tauri/src/clipboard/write.rs`）。我们用 `last_capture_hash` 做了同样的事。
+- **密钥内容检测**：EcoPaste `src/desktop/tauri/src/clipboard/secrets.rs` 只拦「高置信」的：PEM / OpenSSH 私钥块、带固定前缀的服务 token、AWS access key id、结构完整的 JWT、带明确字段名的 secret 赋值；刻意不拦普通长文本。可以直接参考这个范围（只写规则，不搬代码）。
+- **来源应用**：EcoPaste `src/desktop/tauri/src/clipboard/source.rs` 在剪贴板变化回调里**立即同步**取 `GetForegroundWindow` → `QueryFullProcessImageNameW`（只需 `PROCESS_QUERY_LIMITED_INFORMATION`，不要管理员），拿 exe 路径作 id、提取图标；注释强调晚了前台就可能已经换了。这同时是「按应用排除」的基础。（`GetClipboardOwner` 是另一条路，但很多程序用隐藏窗口持有剪贴板，未核实哪种更准。）
+- **回环抑制**：EcoPaste 写回前登记内容哈希，监听到同哈希就不新增（`src/desktop/tauri/src/clipboard/write.rs`）。我们用 `last_capture_hash` 做了同样的事。
 - **存储**：EcoPaste、Ditto、QuickClipboard、PasteBar 都用 SQLite。我们是一个 JSON 文件，最多 200 条时没问题；如果要做无限历史、全文搜索、分组，就得换 SQLite，那是一次对外契约变更（应用数据目录的文件名在 contracts.md 里）。
 - **同步**：做法分三类：自建服务器 / WebDAV / S3（SyncClipboard、TieZ、QuickClipboard）、局域网 P2P 加端到端加密（CrossPaste、UniClipboard、ClipCascade 的 P2P 模式）、系统账户（Win+V）。工作量都很大，而且和「悬浮岛」的定位关系不大。
 
@@ -209,9 +209,9 @@
 
 项目和源码（2026-11-09 查询）：
 
-- EcoPaste：<https://github.com/EcoPasteHub/EcoPaste>；源码 `src-tauri/src/shortcut/win_v.rs`、`keystroke/windows.rs`、`window/windows.rs`、`keyboard/windows.rs`、`clipboard/{read,write,secrets,source}.rs`、`settings/model.rs`、`admin.rs`；[CHANGELOG](https://github.com/EcoPasteHub/EcoPaste/blob/master/CHANGELOG.md)；[#1092](https://github.com/EcoPasteHub/EcoPaste/issues/1092)、[#1466](https://github.com/EcoPasteHub/EcoPaste/issues/1466)、[PR #1273](https://github.com/EcoPasteHub/EcoPaste/pull/1273)
-- QuickClipboard：<https://github.com/mosheng1/QuickClipboard>；`src-tauri/src/services/system/win_v_hotkey.rs`、`services/system/focus.rs`、`services/paste/clipboard_content.rs`
-- TieZ：<https://github.com/jimuzhe/tiez-clipboard>；`src-tauri/src/app/commands/system_cmd.rs`、`src-tauri/nsis/uninstall.nsh`
+- EcoPaste：<https://github.com/EcoPasteHub/EcoPaste>；源码 `src/desktop/tauri/src/shortcut/win_v.rs`、`keystroke/windows.rs`、`window/windows.rs`、`keyboard/windows.rs`、`clipboard/{read,write,secrets,source}.rs`、`settings/model.rs`、`admin.rs`；[CHANGELOG](https://github.com/EcoPasteHub/EcoPaste/blob/master/CHANGELOG.md)；[#1092](https://github.com/EcoPasteHub/EcoPaste/issues/1092)、[#1466](https://github.com/EcoPasteHub/EcoPaste/issues/1466)、[PR #1273](https://github.com/EcoPasteHub/EcoPaste/pull/1273)
+- QuickClipboard：<https://github.com/mosheng1/QuickClipboard>；`src/desktop/tauri/src/services/system/win_v_hotkey.rs`、`services/system/focus.rs`、`services/paste/clipboard_content.rs`
+- TieZ：<https://github.com/jimuzhe/tiez-clipboard>；`src/desktop/tauri/src/app/commands/system_cmd.rs`、`src/desktop/tauri/nsis/uninstall.nsh`
 - Ditto：<https://github.com/sabrogden/Ditto>；`src/ExternalWindowTracker.cpp`；[#143](https://github.com/sabrogden/Ditto/issues/143)、[#783](https://github.com/sabrogden/Ditto/issues/783)
 - CopyQ：<https://github.com/hluk/CopyQ>、<https://hluk.github.io/CopyQ/>、[docs/security.rst](https://github.com/hluk/CopyQ/blob/master/docs/security.rst)
 - PasteBar：<https://github.com/PasteBar/PasteBarApp>
@@ -433,4 +433,4 @@ Claude Code 和终端：
 
 GitHub（`gh api repos/...` 和 README，2026-11-10）：上面表格里的所有仓库链接，另外还有 [Maccy](https://github.com/p0deje/Maccy)、[Flycut](https://github.com/TermiT/Flycut)、[PowerToys](https://github.com/microsoft/PowerToys)、[CopyQ CHANGES](https://github.com/hluk/CopyQ/blob/master/CHANGES.md)。
 
-本机：下载的 README 放在 `%TEMP%\clipreadmes\`，不进仓库。我们的代码基线来自 `src/features/clipboard/ClipboardPopup.tsx`、`ClipboardPopupRow.tsx`、`popupKeys.ts` 和 `docs/design/clipboard.md`。
+本机：下载的 README 放在 `%TEMP%\clipreadmes\`，不进仓库。我们的代码基线来自 `src/desktop/ui/features/clipboard/ClipboardPopup.tsx`、`ClipboardPopupRow.tsx`、`popupKeys.ts` 和 `docs/design/clipboard.md`。

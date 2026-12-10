@@ -38,7 +38,7 @@ flowchart TD
 
 ## 触发器（ViewPill）
 
-统一复用 `src/components/list/ViewPill.tsx` 与 `src/components/list/ViewPill.css`（类名 `.island-view-pill`），不另造无字图标按钮或独立样式。
+统一复用 `src/desktop/ui/components/list/ViewPill.tsx` 与 `src/desktop/ui/components/list/ViewPill.css`（类名 `.island-view-pill`），不另造无字图标按钮或独立样式。
 
 ### 视觉与状态
 
@@ -81,8 +81,8 @@ flowchart TD
 
 | 级别 | 适用场景 | 共享组件 | ARIA 角色 | 点选后关闭规则 |
 |---|---|---|---|---|
-| **L1 列表菜单** | 单维互斥（3–6 项）或 2–4 组纵向轻选项（如消息布局、计时器布局、待办、Agent 额度栏） | `RowMenu`（`src/components/list/RowMenu.tsx`） | `aria-haspopup="menu"` + `role="menu"`；互斥组内 `role="menuitemradio"`，独立开关 `role="menuitemcheckbox"`，均带 `aria-checked` | **单维互斥：点选即关**；**多组或含开关：保持展开（`keepOpen: true`）**，支持一次连调多项 |
-| **L2 紧凑多维面板** | 3 个及以上维度并列、横向分段排布比纵向列表更紧凑清晰（如 Agent 会话区：布局 + 排序 + 分组 + 动效 + 隐藏已完成） | `DisplayPopover`（`src/components/list/DisplayPopover.tsx`） | `aria-haspopup="dialog"` + `role="dialog"`；每行 `role="radiogroup"` + `role="radio"`，底部开关 `role="switch"`，均带 `aria-checked` | **点选保持展开**；点外部、按 `Escape`、窗口失焦或收起岛时关闭 |
+| **L1 列表菜单** | 单维互斥（3–6 项）或 2–4 组纵向轻选项（如消息布局、计时器布局、待办、Agent 额度栏） | `RowMenu`（`src/desktop/ui/components/list/RowMenu.tsx`） | `aria-haspopup="menu"` + `role="menu"`；互斥组内 `role="menuitemradio"`，独立开关 `role="menuitemcheckbox"`，均带 `aria-checked` | **单维互斥：点选即关**；**多组或含开关：保持展开（`keepOpen: true`）**，支持一次连调多项 |
+| **L2 紧凑多维面板** | 3 个及以上维度并列、横向分段排布比纵向列表更紧凑清晰（如 Agent 会话区：布局 + 排序 + 分组 + 动效 + 隐藏已完成） | `DisplayPopover`（`src/desktop/ui/components/list/DisplayPopover.tsx`） | `aria-haspopup="dialog"` + `role="dialog"`；每行 `role="radiogroup"` + `role="radio"`，底部开关 `role="switch"`，均带 `aria-checked` | **点选保持展开**；点外部、按 `Escape`、窗口失焦或收起岛时关闭 |
 
 ### 菜单选中态规则（禁止 `disabled`）
 
@@ -123,7 +123,7 @@ flowchart TD
   - 触发器底色/边框/字色过渡用 `var(--motion-fast) var(--motion-ease)`；
   - 展开态下拉箭头 `ChevronDown` 仅旋转无文字的 SVG 图标（`var(--motion-fast) var(--motion-ease)`），减少动画由 `base.css` 统一收敛；
   - 弹层入场仅淡入（`opacity`），不对带文字的弹层做位移或缩放动画，`animation-fill-mode: backwards`，同文件写 `@media (prefers-reduced-motion: reduce)` 禁用入场动画。
-- 颜色全部走 `src/styles/tokens.css` 变量（`--overlay-rgb`、`--text-*`、`--popover-fill`、`--island-background-color`、`--color-accent`、`--color-focus-ring*`），确保深色岛、浅色岛（`.island-light`）与液态玻璃下对比度达标。
+- 颜色全部走 `src/desktop/ui/styles/tokens.css` 变量（`--overlay-rgb`、`--text-*`、`--popover-fill`、`--island-background-color`、`--color-accent`、`--color-focus-ring*`），确保深色岛、浅色岛（`.island-light`）与液态玻璃下对比度达标。
 
 ---
 

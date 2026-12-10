@@ -9,9 +9,9 @@ on:
     paths:
       - packages/plugin-base/**
       - packages/plugin-services/**
-      - src-tauri/crates/plugin-base/**
+      - src/desktop/tauri/crates/plugin-base/**
       - scripts/plugins-v3/**
-      - src/features/*/host/**
+      - src/desktop/ui/features/*/host/**
       - .github/workflows/node-compat.yml
 
 concurrency:
@@ -93,7 +93,7 @@ jobs:
         run: |
           probe="$RUNNER_TEMP/node-probe"
           mkdir -p "$probe/src"
-          crate="${GITHUB_WORKSPACE//\\//}/src-tauri/crates/plugin-base"
+          crate="${GITHUB_WORKSPACE//\\//}/src/desktop/tauri/crates/plugin-base"
           printf '%s\n' '[package]' 'name = "node-probe"' 'version = "0.0.0"' 'edition = "2021"' 'publish = false' '' '[dependencies]' "plugin-base = { path = \"$crate\" }" '' '[workspace]' > "$probe/Cargo.toml"
           printf '%s\n' \
             'fn main() {' \
@@ -254,4 +254,4 @@ jobs:
         run: mkdir -p dist
 
       - name: The official site and both mirrors serve the pinned Node, and a bad or broken download is refused
-        run: cargo test --manifest-path src-tauri/Cargo.toml -p plugin-base --test download -- --include-ignored
+        run: cargo test --manifest-path src/desktop/tauri/Cargo.toml -p plugin-base --test download -- --include-ignored

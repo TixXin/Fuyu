@@ -1,7 +1,7 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import { IconButtonTooltip } from "../../../src/components/IconButtonTooltip";
+import "../../../src/desktop/ui/styles/tokens.css";
+import { IconButtonTooltip } from "../../../src/desktop/ui/components/IconButtonTooltip";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

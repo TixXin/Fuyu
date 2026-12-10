@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
-import viteConfig from "../../../vite.config.ts";
+import viteConfig from "../../../src/desktop/ui/vite.config.ts";
 import {
   WATCH_IGNORED_GLOBS,
   createWatchIgnored,
@@ -19,30 +19,30 @@ const IGNORED_PATHS = [
   "plugins/v3/official/github-issues/tsconfig.json",
   "tests/regression/snapshots/settings/settings-feature-off.html",
   "tests/regression/snapshots/settings/settings-feature-off.light.html",
-  "src-tauri/src/agent_approval/decision.rs",
+  "src/desktop/tauri/src/agent_approval/decision.rs",
   "docs/tasks/G/G2.3.md",
-  "video/package.json",
+  "src/video/package.json",
   ".claude/skills/fuyu-task/SKILL.md",
 ];
 
 const WATCHED_PATHS = [
-  "src/main.tsx",
-  "src/windows/island/IslandApp.tsx",
-  "src/features/media/plugin/runners.tsx",
-  "src/features/plugin-kernel/slots.ts",
+  "src/desktop/ui/main.tsx",
+  "src/desktop/ui/windows/island/IslandApp.tsx",
+  "src/desktop/ui/features/media/plugin/runners.tsx",
+  "src/desktop/ui/features/plugin-kernel/slots.ts",
   "tests/regression/agent/agent-sessions.tsx",
   "tests/regression/agent/agent-sessions.html",
   "packages/plugin-base/src/index.ts",
-  "index.html",
+  "src/desktop/ui/index.html",
 ];
 
 test("WATCH_IGNORED_GLOBS covers non-runtime workspace directories", () => {
   assert.deepEqual(WATCH_IGNORED_GLOBS, [
-    "**/src-tauri/**",
+    "**/src/desktop/tauri/**",
     "**/plugins/**",
     "**/tests/regression/snapshots/**",
     "**/docs/**",
-    "**/video/**",
+    "**/src/video/**",
     "**/.claude/**",
   ]);
 });

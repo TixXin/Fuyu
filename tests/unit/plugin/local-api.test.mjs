@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runTodoApiCall } from "../../../src/features/todos/apiCommands.ts";
-import { dispatchLocalApiRequest } from "../../../src/features/island-bridge/dispatch.ts";
-import { showLocalApiNotice } from "../../../src/features/island-bridge/notice.ts";
+import { runTodoApiCall } from "../../../src/desktop/ui/features/todos/apiCommands.ts";
+import { dispatchLocalApiRequest } from "../../../src/desktop/ui/features/island-bridge/dispatch.ts";
+import { showLocalApiNotice } from "../../../src/desktop/ui/features/island-bridge/notice.ts";
 
 const todo = (id, title, completed = false) => ({ id, title, completed, createdAt: 1 });
 const state = (overrides = {}) => ({
@@ -166,7 +166,7 @@ test("dispatch finds handlers by own name and turns throws into 500", async () =
   assert.equal((await dispatchLocalApiRequest(handlers, "missing", null)).status, 404);
 });
 
-test("other days come from the archives and the scheduled list, like src-tauri/src/todos/history.rs", () => {
+test("other days come from the archives and the scheduled list, like src/desktop/tauri/src/todos/history.rs", () => {
   const history = state({
     scheduledTodos: [{ id: "s", title: "Later", date: "2026-11-20", createdAt: 1 }],
     archives: [
@@ -214,8 +214,8 @@ test("a local API message is shown under its sender's name, and a muted sender i
 });
 
 test("the settings page lists only the local API's own senders and its example can send a message", async () => {
-  const { localApiSenders } = await import("../../../src/features/local-api/senders.ts");
-  const { localApiExample } = await import("../../../src/features/local-api/example.ts");
+  const { localApiSenders } = await import("../../../src/desktop/ui/features/local-api/senders.ts");
+  const { localApiExample } = await import("../../../src/desktop/ui/features/local-api/example.ts");
   assert.deepEqual(
     localApiSenders("local-api", ["dev.example.sync", "local-api/ci", "local-api/"], ["local-api/backup", "local-api/ci", "other/ci"]),
     [{ id: "local-api/backup", source: "backup", muted: true }, { id: "local-api/ci", source: "ci", muted: true }],

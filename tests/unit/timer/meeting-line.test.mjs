@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aggregateContributions, lineBelow, LINE_PRIORITY, shownLine } from "../../../src/features/plugin-kernel/islandContributions.ts";
-import { meetingLineContributions, meetingSharesBar } from "../../../src/features/calendar/plugin/meetingLine.ts";
-import { lyricLineContribution } from "../../../src/features/media/plugin/lyricLine.ts";
+import { aggregateContributions, lineBelow, LINE_PRIORITY, shownLine } from "../../../src/desktop/ui/features/plugin-kernel/islandContributions.ts";
+import { meetingLineContributions, meetingSharesBar } from "../../../src/desktop/ui/features/calendar/plugin/meetingLine.ts";
+import { lyricLineContribution } from "../../../src/desktop/ui/features/media/plugin/lyricLine.ts";
 
 const t = { island: { nowPlaying: (text) => `Now playing: ${text}`, lyricLine: (text) => `Lyric: ${text}` } };
 const lyric = (text, lyricsFirst = false) => lyricLineContribution({ text, song: false, longest: "a long line" }, lyricsFirst ? LINE_PRIORITY.lyricsFirst : LINE_PRIORITY.lyrics, t);

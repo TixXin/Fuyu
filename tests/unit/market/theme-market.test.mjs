@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settings.ts";
-import { parseTheme } from "../../../src/lib/theme/theme.ts";
-import { isDualMarketTheme, isThemeInUse, readMarketThemes, withMarketTheme } from "../../../src/features/theme-market/model.ts";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { parseTheme } from "../../../src/desktop/ui/lib/theme/theme.ts";
+import { isDualMarketTheme, isThemeInUse, readMarketThemes, withMarketTheme } from "../../../src/desktop/ui/features/theme-market/model.ts";
 
 const midnight = { id: "fuyu.midnight", name: { "zh-CN": "午夜蓝", en: "Midnight" }, author: "TixXin", appearance: { islandBackgroundColor: "#0f1a2e", islandCornerRadius: 28 } };
 const polar = {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentMessage, sourceLine } from "../../../src/features/screenshot/agentMessage.ts";
+import { agentMessage, sourceLine } from "../../../src/desktop/ui/features/screenshot/agentMessage.ts";
 
 const text = { source: "来源：" };
 const path = "/Users/me/.fuyu/screenshots/a.png";

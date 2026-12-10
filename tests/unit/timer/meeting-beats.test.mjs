@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MEETING_BEAT_MS, meetingBeatAt, meetingBeats } from "../../../src/features/calendar/meetingBeats.ts";
+import { MEETING_BEAT_MS, meetingBeatAt, meetingBeats } from "../../../src/desktop/ui/features/calendar/meetingBeats.ts";
 
 const MIN = 60_000;
 

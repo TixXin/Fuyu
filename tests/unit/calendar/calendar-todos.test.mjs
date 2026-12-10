@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { scheduledTodoEvents, todoEvents } from "../../../src/features/calendar/todoEvents.ts";
+import { scheduledTodoEvents, todoEvents } from "../../../src/desktop/ui/features/calendar/todoEvents.ts";
 
 const now = new Date(2026, 10, 7, 9, 0).getTime();
 const at = (h, m) => new Date(2026, 10, 7, h, m).getTime();

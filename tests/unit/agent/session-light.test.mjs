@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sessionLight } from "../../../src/features/agent-status/sessionLight.ts";
+import { sessionLight } from "../../../src/desktop/ui/features/agent-status/sessionLight.ts";
 
 const light = (phase, extra = {}) => sessionLight({ phase, replyMarker: null, replyAsks: false, ...extra });
 

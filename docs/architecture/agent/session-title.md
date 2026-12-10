@@ -53,7 +53,7 @@
 [蓝灯]  <Codex 图标> 恢复 Windows 发布机环境
 ```
 
-- 图标：Claude Code、Codex 品牌小图标，与 QQ / 微信图标同尺寸，放在 `src/assets/brands/`。标题单行，超长省略号截断，不撑宽小岛（宽度沿用待办标题的计算）。
+- 图标：Claude Code、Codex 品牌小图标，与 QQ / 微信图标同尺寸，放在 `src/desktop/ui/assets/brands/`。标题单行，超长省略号截断，不撑宽小岛（宽度沿用待办标题的计算）。
 - 显示时机（`agentTitleMode`）：默认 `changes`，用 `useAgentInterjection`：开始新会话、一轮跑完、出错时显示 4 秒，等待确认时一直显示。`running` 是原来的规则（`useAgentSession`）：`running` 时显示；`completed` 后保留 3 秒再退回待办；`failed` / `stale` 时显示标题并配黄灯，直到状态被清除或下一次运行。
 - 优先级：消息预览 > Agent 标题 > 当前待办 / 剩余待办数。
 - 多个 Agent 同时运行时只显示最近有动静（`updatedAt` 最大）的一个。同一 Agent 的多个会话以最近一次提问的会话为准。
@@ -108,17 +108,17 @@ Agent hook（UserPromptSubmit）
 
 | 位置 | 内容 |
 |---|---|
-| `src-tauri/src/agent_status/hooks/fuyu-agent-running.cmd` | `capture` 参数：把 stdin 写入 hook-input 文件 |
-| `src-tauri/src/agent_status/claude_hooks.rs`、`codex_hooks.rs` | `UserPromptSubmit` 命令加 `capture` 参数 |
-| `src-tauri/src/agent_status/title.rs`（新增） | 纯逻辑：解析 hook 输入、读记录尾部 / 开头、查 Codex 索引、后备与截断、路径校验 |
-| `src-tauri/src/agent_status/title_cache.rs`（如需要） | 缓存与 Codex 首句提问的内存记录；全局状态封装在模块内部 |
-| `src-tauri/src/agent_status/snapshot.rs`、`mod.rs` | `AgentTaskStatus.title`，在 `read_agent_status` 中填充；清除状态时删除 hook-input |
-| `src/features/agent-status/api.ts`、`status.ts` | `title` 类型；选出当前要显示的 Agent 与标题，含完成后 3 秒保留 |
-| `src/windows/island/IslandCollapsedBar.tsx/.css` | 图标 + 标题行，优先级在消息预览之后、待办之前 |
-| `src/features/agent-status/AgentHooksSettingsSection.tsx` 或 `AgentSettingsPage.tsx` | 显示标题开关 |
-| `src/lib/settings/settings.ts`、`types.ts` | `agentTitleEnabled` 默认值与 normalize |
-| `src/i18n/types.ts`、`zh-CN.ts`、`en.ts` | 开关文案 |
-| `src/assets/brands/` | Claude Code、Codex 图标 |
+| `src/desktop/tauri/src/agent_status/hooks/fuyu-agent-running.cmd` | `capture` 参数：把 stdin 写入 hook-input 文件 |
+| `src/desktop/tauri/src/agent_status/claude_hooks.rs`、`codex_hooks.rs` | `UserPromptSubmit` 命令加 `capture` 参数 |
+| `src/desktop/tauri/src/agent_status/title.rs`（新增） | 纯逻辑：解析 hook 输入、读记录尾部 / 开头、查 Codex 索引、后备与截断、路径校验 |
+| `src/desktop/tauri/src/agent_status/title_cache.rs`（如需要） | 缓存与 Codex 首句提问的内存记录；全局状态封装在模块内部 |
+| `src/desktop/tauri/src/agent_status/snapshot.rs`、`mod.rs` | `AgentTaskStatus.title`，在 `read_agent_status` 中填充；清除状态时删除 hook-input |
+| `src/desktop/ui/features/agent-status/api.ts`、`status.ts` | `title` 类型；选出当前要显示的 Agent 与标题，含完成后 3 秒保留 |
+| `src/desktop/ui/windows/island/IslandCollapsedBar.tsx/.css` | 图标 + 标题行，优先级在消息预览之后、待办之前 |
+| `src/desktop/ui/features/agent-status/AgentHooksSettingsSection.tsx` 或 `AgentSettingsPage.tsx` | 显示标题开关 |
+| `src/desktop/ui/lib/settings/settings.ts`、`types.ts` | `agentTitleEnabled` 默认值与 normalize |
+| `src/desktop/ui/i18n/types.ts`、`zh-CN.ts`、`en.ts` | 开关文案 |
+| `src/desktop/ui/assets/brands/` | Claude Code、Codex 图标 |
 
 ## 8. 实施步骤
 
@@ -130,7 +130,7 @@ Agent hook（UserPromptSubmit）
 
 ## 9. 验证
 
-- 第 1、2 步：`cargo test --manifest-path src-tauri/Cargo.toml` + `pnpm tauri build --no-bundle`，并同步桌面快捷方式。
+- 第 1、2 步：`cargo test --manifest-path src/desktop/tauri/Cargo.toml` + `pnpm tauri build --no-bundle`，并同步桌面快捷方式。
 - 第 3 步：`pnpm check` + `pnpm build`。
 - 手动：点"安装/修复"后，在 Claude Code 和 Codex 中各发一句中文提问，确认小岛先显示首句提问或文件夹名，Claude Code 生成标题后切换为正式标题；完成后 3 秒退回待办；关闭开关后不再显示。
 

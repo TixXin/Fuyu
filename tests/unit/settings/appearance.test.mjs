@@ -10,14 +10,14 @@ import {
   normalizeSettings,
   withLayoutFrom,
   withThemeFrom,
-} from "../../../src/lib/settings/settings.ts";
+} from "../../../src/desktop/ui/lib/settings/settings.ts";
 import {
   COLLAPSED_TEXT_DEFAULT_MIGRATION_KEY,
   SETTINGS_PRESETS_STORAGE_KEY,
   STORAGE_KEY,
   loadSettingPresets,
   loadSettings,
-} from "../../../src/lib/settings/storage.ts";
+} from "../../../src/desktop/ui/lib/settings/storage.ts";
 
 function withStorage(entries, run) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -328,7 +328,7 @@ test("taking the appearance from other settings keeps todo and tuck behavior", (
 });
 
 test("every page has the panel's height; only the cards that open by themselves fit their rows (C27)", async () => {
-  const { getExpandedIslandHeight } = await import("../../../src/windows/island/expandedHeight.ts");
+  const { getExpandedIslandHeight } = await import("../../../src/desktop/ui/windows/island/expandedHeight.ts");
   assert.equal(getExpandedIslandHeight({ maxPanelHeight: 420 }), 420);
   assert.equal(getExpandedIslandHeight({ maxPanelHeight: 420, panel: { height: 180 } }), 180);
   assert.ok(getExpandedIslandHeight({ maxPanelHeight: 420, panel: { height: 186 }, popup: true }) < 186);

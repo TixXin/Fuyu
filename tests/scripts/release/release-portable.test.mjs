@@ -15,7 +15,7 @@ function put(path, text) {
 }
 
 function fakeBuild(root) {
-  const tauriDir = join(root, "src-tauri");
+  const tauriDir = join(root, "src", "desktop", "tauri");
   const releaseDir = join(tauriDir, "target", "release");
   put(join(releaseDir, "fuyu.exe"), "island");
   put(join(tauriDir, "target", "plugins-v3", "host", "main.mjs"), "host");

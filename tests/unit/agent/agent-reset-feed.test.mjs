@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { quotaAlertText } from "../../../src/features/agent-status/quotaAlerts.ts";
+import { quotaAlertText } from "../../../src/desktop/ui/features/agent-status/quotaAlerts.ts";
 import {
   activeBannerEvents,
   matchesResetSubscription,
   officialResetActionUrl,
   officialResetText,
-} from "../../../src/features/agent-status/reset-feed/model.ts";
+} from "../../../src/desktop/ui/features/agent-status/reset-feed/model.ts";
 import {
   DEFAULT_OFFICIAL_RESET_SETTINGS,
   normalizeOfficialResetSettings,
-} from "../../../src/features/agent-status/reset-feed/storage.ts";
-import { en as agentEn, zhCN as agentZh } from "../../../src/i18n/sections/agent.ts";
+} from "../../../src/desktop/ui/features/agent-status/reset-feed/storage.ts";
+import { en as agentEn, zhCN as agentZh } from "../../../src/desktop/ui/i18n/sections/agent.ts";
 
 const NOW = 1_796_828_400_000;
 

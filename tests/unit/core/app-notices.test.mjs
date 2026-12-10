@@ -9,7 +9,7 @@ import {
   readSelectedApps,
   toggleApp,
   writeSelectedApps,
-} from "../../../src/features/app-notices/appNotices.ts";
+} from "../../../src/desktop/ui/features/app-notices/appNotices.ts";
 
 test("the apps config is a JSON string of id and name that reads back the same", () => {
   const apps = [{ id: "com.squirrel.Teams.Teams", name: "Teams" }, { id: "Microsoft.OutlookForWindows_8wekyb3d8bbwe!Microsoft.OutlookforWindows", name: "Outlook" }];

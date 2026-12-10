@@ -1,6 +1,6 @@
 import type { MarketInspectedPackage } from "@fuyu/plugin-services";
-import type { SettingsPluginMarketText } from "../../../src/i18n/sections/settings/pluginMarket";
-import type { PluginMarketViewProps } from "../../../src/windows/settings/PluginMarketView";
+import type { SettingsPluginMarketText } from "../../../src/desktop/ui/i18n/sections/settings/pluginMarket";
+import type { PluginMarketViewProps } from "../../../src/desktop/ui/windows/settings/PluginMarketView";
 
 type MountResult = { stage: HTMLElement; unmount: () => Promise<void> };
 

@@ -6,7 +6,7 @@
 
 ## 现状
 
-- 吸附只有顶边：`src-tauri/src/island/top_edge.rs` 只比较 Y，离顶边 16 逻辑像素以内就贴上去，状态是一个布尔值 `top_attached`，事件 `island-top-attachment-changed` 的载荷也是布尔值。
+- 吸附只有顶边：`src/desktop/tauri/src/island/top_edge.rs` 只比较 Y，离顶边 16 逻辑像素以内就贴上去，状态是一个布尔值 `top_attached`，事件 `island-top-attachment-changed` 的载荷也是布尔值。
 - 贴边收起只往上缩：`geometry.rs` 用 `TUCKED_VISIBLE_EDGE_HEIGHT`（10px）算 `tucked_y`，只露出底下一条。
 - 岛窗口是透明舞台（2026-11-20 前固定 820 宽，之后至少 820、岛更宽时跟着变宽，见 `geometry.rs` 的 `stage_width_for`），岛在里面水平居中，展开时往下长；原生点击区域（`passthrough.rs`）按"顶部居中"计算。
 - 多显示器跟随（`follow.rs`）把收起的岛移到目标屏幕的顶部正中，拖动保存的位置（`fuyu-position`）随之清掉。
@@ -58,7 +58,7 @@
 
 ### 实现
 
-- 新模块 `src-tauri/src/island/taskbar_dock.rs`，Win32 调用放 `win32/taskbar.rs`（`ABM_GETTASKBARPOS`、`TaskbarCreated`、找托盘和小组件的位置）；macOS 不支持，`platforms.md` 写明。
+- 新模块 `src/desktop/tauri/src/island/taskbar_dock.rs`，Win32 调用放 `win32/taskbar.rs`（`ABM_GETTASKBARPOS`、`TaskbarCreated`、找托盘和小组件的位置）；macOS 不支持，`platforms.md` 写明。
 - 复用第一部分的"吸附边"状态，`Edge` 加 `Taskbar`；`fuyu-position` 的 `edge` 多一个 `taskbar` 值。
 - 先做验证页：在几种任务栏设置下（图标居中 / 靠左、自动隐藏、125% / 150% 缩放、副屏）截图记录，结果写进 `docs/investigations/taskbar-dock.md`，再决定是否从"实验"转正。
 

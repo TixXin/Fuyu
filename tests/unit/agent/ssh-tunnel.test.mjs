@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { customPortSetting, DEFAULT_CUSTOM_PORT, localProxySetting } from "../../../src/features/ssh-tunnel/tunnelConfig.ts";
-import { exportLine, parseRemotePort } from "../../../src/features/ssh-tunnel/tunnelPort.ts";
+import { customPortSetting, DEFAULT_CUSTOM_PORT, localProxySetting } from "../../../src/desktop/ui/features/ssh-tunnel/tunnelConfig.ts";
+import { exportLine, parseRemotePort } from "../../../src/desktop/ui/features/ssh-tunnel/tunnelPort.ts";
 
 test("the server port field takes whole ports from 1024 to 65535, or nothing", () => {
   assert.equal(parseRemotePort(" 10089 "), 10089);

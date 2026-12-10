@@ -7,16 +7,16 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
 const ISLAND_CSS_ROOTS = [
-  "src/windows/island",
-  "src/windows/side-dock",
-  "src/components/list",
-  "src/components/audio-outputs",
-  "src/features",
+  "src/desktop/ui/windows/island",
+  "src/desktop/ui/windows/side-dock",
+  "src/desktop/ui/components/list",
+  "src/desktop/ui/components/audio-outputs",
+  "src/desktop/ui/features",
 ];
 
 const NON_ISLAND_FILES = new Set([
-  "src/features/clipboard/ClipboardManager.css",
-  "src/features/clipboard/ClipboardPopup.css",
+  "src/desktop/ui/features/clipboard/ClipboardManager.css",
+  "src/desktop/ui/features/clipboard/ClipboardPopup.css",
 ]);
 
 function walkCss(dir) {

@@ -58,7 +58,7 @@ eIsland（344 star，GPLv3 加署名附加条款，2026-03 创建，27.0.2 刚�
 
 ### 歌词时间线（和 D55 相关）
 
-`plugins/windows/eisland-windows-smtc-helper/src/SmtcController.cs` 里的 `TimelineClock`：记下播放器上次发布的（位置、开始、结束、更新时间）。下次采样时，发布内容没变就从自己上次算出的位置按速率接着推；变了才用新的发布值重新推算。暂停和停止时不外推。采样结果带 `SampledAtMs` 交给前端。我们在 `src-tauri/src/media_control/session.rs` 的 `read_timeline` 只做了「从发布值推到现在」那一步。
+`plugins/windows/eisland-windows-smtc-helper/src/SmtcController.cs` 里的 `TimelineClock`：记下播放器上次发布的（位置、开始、结束、更新时间）。下次采样时，发布内容没变就从自己上次算出的位置按速率接着推；变了才用新的发布值重新推算。暂停和停止时不外推。采样结果带 `SampledAtMs` 交给前端。我们在 `src/desktop/tauri/src/media_control/session.rs` 的 `read_timeline` 只做了「从发布值推到现在」那一步。
 
 ## 来源
 

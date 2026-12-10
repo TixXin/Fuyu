@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { effectiveWeekStart, localeWeekStart } from "../../../src/features/calendar/monthView.ts";
-import { dayAgenda, monthGrid } from "../../../src/features/calendar/plugin/monthWidgetDays.ts";
+import { effectiveWeekStart, localeWeekStart } from "../../../src/desktop/ui/features/calendar/monthView.ts";
+import { dayAgenda, monthGrid } from "../../../src/desktop/ui/features/calendar/plugin/monthWidgetDays.ts";
 
 const ms = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
 const event = (title, startMs, endMs, fields = {}) => ({ uid: title, title, startMs, endMs, allDay: false, location: null, meetingLink: null, calendar: "work", ...fields });

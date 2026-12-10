@@ -3,11 +3,11 @@ import { join } from "node:path";
 import { msiNames } from "./msi-version.mjs";
 
 const REPO = "TixXin/fuyu";
-const CONFIG = "src-tauri/tauri.conf.json";
+const CONFIG = "src/desktop/tauri/tauri.conf.json";
 
 const args = process.argv.slice(2);
 const releaseFlag = args.indexOf("--release-dir");
-const RELEASE_DIR = releaseFlag >= 0 ? args[releaseFlag + 1] : "src-tauri/target/release";
+const RELEASE_DIR = releaseFlag >= 0 ? args[releaseFlag + 1] : "src/desktop/tauri/target/release";
 const BUNDLE_DIR = join(RELEASE_DIR, "bundle", "nsis");
 const MSI_DIR = join(RELEASE_DIR, "bundle", "msi");
 const notesFlag = args.indexOf("--notes-file");

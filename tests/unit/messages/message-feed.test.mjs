@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { READ_MAIL_WINDOW_MS, buildFeed, bucketOf, groupByConversation, groupRuns, unreadTotal } from "../../../src/features/messages/feed/feedModel.ts";
-import { DEFAULT_MESSAGE_LAYOUT, normalizeMessageLayout } from "../../../src/features/messages/feed/messageLayout.ts";
-import { HANDLED_LIMIT, normalizeHandled, withHandled } from "../../../src/features/messages/feed/storage.ts";
+import { READ_MAIL_WINDOW_MS, buildFeed, bucketOf, groupByConversation, groupRuns, unreadTotal } from "../../../src/desktop/ui/features/messages/feed/feedModel.ts";
+import { DEFAULT_MESSAGE_LAYOUT, normalizeMessageLayout } from "../../../src/desktop/ui/features/messages/feed/messageLayout.ts";
+import { HANDLED_LIMIT, normalizeHandled, withHandled } from "../../../src/desktop/ui/features/messages/feed/storage.ts";
 
 const now = new Date(2026, 10, 22, 15, 0, 0).getTime();
 const text = { wechat: "微信", newReminder: "有新提醒", plainReason: () => "托盘闪烁", flashBody: "有新消息", noSubject: "（无主题）" };

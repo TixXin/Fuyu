@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blockedShortcut, macSelectionCopyText, quietTextChecking } from "../../../src/lib/browserDefaults.ts";
+import { blockedShortcut, macSelectionCopyText, quietTextChecking } from "../../../src/desktop/ui/lib/browserDefaults.ts";
 
 const keys = (key, mods = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
 const mac = { mac: true, dev: false };

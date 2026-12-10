@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hoverFocusAction } from "../../../src/windows/island/hoverFocus.ts";
-import { CLICK_EXPAND_WINDOW_MS, expandedByClick, openIslandPageWithFocus, retryClickFocus } from "../../../src/windows/island/clickFocus.ts";
-import { gameModeEffects } from "../../../src/windows/island/gameMode.ts";
-import { holdsOpen, MAX_HOVER_HOLD_MS } from "../../../src/features/plugin-kernel/hoverHold.ts";
+import { hoverFocusAction } from "../../../src/desktop/ui/windows/island/hoverFocus.ts";
+import { CLICK_EXPAND_WINDOW_MS, expandedByClick, openIslandPageWithFocus, retryClickFocus } from "../../../src/desktop/ui/windows/island/clickFocus.ts";
+import { gameModeEffects } from "../../../src/desktop/ui/windows/island/gameMode.ts";
+import { holdsOpen, MAX_HOVER_HOLD_MS } from "../../../src/desktop/ui/features/plugin-kernel/hoverHold.ts";
 
 const state = (overrides) => ({ expanded: true, hovering: true, editing: false, blocked: false, ...overrides });
 

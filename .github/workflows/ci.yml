@@ -35,6 +35,7 @@ jobs:
       regression: ${{ steps.scope.outputs.regression }}
       rust: ${{ steps.scope.outputs.rust }}
       rust_macos: ${{ steps.scope.outputs.rust_macos }}
+      mobile: ${{ steps.scope.outputs.mobile }}
     steps:
       - uses: actions/checkout@v4
 
@@ -161,7 +162,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: src/desktop/tauri
 
       - uses: taiki-e/install-action@nextest
 
@@ -174,15 +175,15 @@ jobs:
 
       - name: Rust tests
         run: |
-          cargo nextest run --manifest-path src-tauri/Cargo.toml --no-fail-fast --retries 2
-          cargo test --manifest-path src-tauri/Cargo.toml --doc
+          cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
+          cargo test --manifest-path src/desktop/tauri/Cargo.toml --doc
 
       - name: comctl32 imports
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=json | node scripts/release/comctl32-check.mjs --cargo-artifacts fuyu_lib
+        run: cargo test --manifest-path src/desktop/tauri/Cargo.toml --lib --no-run --message-format=json | node scripts/release/comctl32-check.mjs --cargo-artifacts fuyu_lib
 
       # 结构重构后 clippy 为 0 告警（AGENTS.md），新告警直接让检查失败。
       - name: Clippy
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --manifest-path src/desktop/tauri/Cargo.toml --all-targets -- -D warnings
 
   # macOS 适配（G1）：Mac 上暂不支持的模块用 *_unsupported.rs / unsupported.rs，这里保证它们编得过、测试能跑。
   # A release PR opened on a Mac carries the mac-verified label: pnpm release:open turns on auto-merge only after
@@ -202,7 +203,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: src/desktop/tauri
 
       - uses: taiki-e/install-action@nextest
 
@@ -212,15 +213,45 @@ jobs:
 
       - name: Rust tests
         run: |
-          cargo nextest run --manifest-path src-tauri/Cargo.toml --no-fail-fast --retries 2
-          cargo test --manifest-path src-tauri/Cargo.toml --doc
+          cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
+          cargo test --manifest-path src/desktop/tauri/Cargo.toml --doc
 
       - name: Clippy
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --manifest-path src/desktop/tauri/Cargo.toml --all-targets -- -D warnings
+
+  mobile:
+    needs: scope
+    if: needs.scope.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src/mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: src/mobile/pnpm-lock.yaml
+
+      - name: Install mobile dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Export the web build
+        run: pnpm export:web
 
   check:
     if: always()
-    needs: [scope, docs, frontend, regression, rust, rust-macos]
+    needs: [scope, docs, frontend, regression, rust, rust-macos, mobile]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -232,14 +263,16 @@ jobs:
           RUN_REGRESSION: ${{ needs.scope.outputs.regression }}
           RUN_RUST: ${{ needs.scope.outputs.rust }}
           RUN_RUST_MACOS: ${{ needs.scope.outputs.rust_macos }}
+          RUN_MOBILE: ${{ needs.scope.outputs.mobile }}
           DOCS: ${{ needs.docs.result }}
           FRONTEND: ${{ needs.frontend.result }}
           REGRESSION: ${{ needs.regression.result }}
           RUST: ${{ needs.rust.result }}
           RUST_MACOS: ${{ needs.rust-macos.result }}
+          MOBILE: ${{ needs.mobile.result }}
           MAC_VERIFIED: ${{ contains(github.event.pull_request.labels.*.name, 'mac-verified') }}
         run: |
-          echo "scope=$SCOPE run-docs=$RUN_DOCS run-frontend=$RUN_FRONTEND run-regression=$RUN_REGRESSION run-rust=$RUN_RUST run-rust-macos=$RUN_RUST_MACOS mac-verified=$MAC_VERIFIED docs=$DOCS frontend=$FRONTEND regression=$REGRESSION rust=$RUST rust-macos=$RUST_MACOS"
+          echo "scope=$SCOPE run-docs=$RUN_DOCS run-frontend=$RUN_FRONTEND run-regression=$RUN_REGRESSION run-rust=$RUN_RUST run-rust-macos=$RUN_RUST_MACOS run-mobile=$RUN_MOBILE mac-verified=$MAC_VERIFIED docs=$DOCS frontend=$FRONTEND regression=$REGRESSION rust=$RUST rust-macos=$RUST_MACOS mobile=$MOBILE"
           [ "$SCOPE" = success ] || exit 1
           need_ok() {
             local want="$1" actual="$2"
@@ -253,6 +286,7 @@ jobs:
           need_ok "$RUN_FRONTEND" "$FRONTEND" || exit 1
           need_ok "$RUN_REGRESSION" "$REGRESSION" || exit 1
           need_ok "$RUN_RUST" "$RUST" || exit 1
+          need_ok "$RUN_MOBILE" "$MOBILE" || exit 1
           if [ "$RUN_RUST_MACOS" = true ] && [ "$MAC_VERIFIED" != true ]; then
             [ "$RUST_MACOS" = success ] || exit 1
           else

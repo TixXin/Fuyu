@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { itemLink, moveIndex, normalizeClipboardLinks, offeredLink, parseSites, siteMatches } from "../../../src/features/clipboard/linkRules.ts";
+import { itemLink, moveIndex, normalizeClipboardLinks, offeredLink, parseSites, siteMatches } from "../../../src/desktop/ui/features/clipboard/linkRules.ts";
 
 const base = { hash: "h", createdAt: 1, copiedAt: 1, kind: "text" };
 const item = (text) => ({ ...base, id: text, preview: text, text });

@@ -12,7 +12,7 @@
 | **2. 原生 Agent 读与控** | ACP（Zed/JetBrains JSON-RPC 2.0）、`codex-acp`、跨 Harness Session IR | **统一会话读层 `agents.transcript/v1`（IR 增量流）** + **三层控制路由 `agents.control/v1`**：L1 协议/Hook/PTY（复用 `approvals/v1`）→ L2 DeepLink + AX/UIA（热更新适配器插件 `@fuyu/native-agent-adapters`）→ L3 窗口截屏兜底 | **淘汰把每家 GUI 选择器写死在 Rust 主程序**（Electron 前端频繁改版，必须放在可当天热更新的市场插件里） |
 | **3. 跨端网络、手机端与商业模式** | `iroh`（QUIC + 盲中继）、Tailscale/`tsnet`、Expo（React Native）+ Paseo/Happy E2EE Relay | **React Native + Expo 手机端（共享 `@fuyu/mobile-client` TS 协议/加密层，同时支持导出自托管 Web）** + 应用层 E2EE（ECDH + AES-256-GCM）；传输三路竞速：**LAN → Tailscale → 开源自建/官方托管盲中继 WSS**；开源自建永久免费，官方托管盲中继与 APNs/FCM 离线推送走软件会员订阅覆盖服务器与 Apple Developer 成本 | **淘汰强绑海外单点中继**（大陆延迟高、见 `orca-mobile-connection.md`）；**淘汰仅靠 WebView 壳做长期旗舰手机端**（长对话滚动、键盘弹起与原生推送手感不如 Expo）；**淘汰纯 TLS 无应用层 E2EE**（中继不应能解密用户代码对话） |
 | **4. 权限与防失控护栏** | `system-control/v1`（浮屿已有 #1783）、`agent-desktop` `STALE_REF` 隔离 | 直接扩展浮屿现有 **`system-control/v1` L0–L3 授权体系**：新增 `computer:read`（L1）与 `computer:control`（L2，默认关闭、设置页显式授权、敏感应用硬黑名单、锁屏自动拒绝、限速、审计日志、全局快捷键急停） | **淘汰「装上插件即可静默操控全桌面」的同权模式**（间接提示词注入可诱导操控密码管理器/终端，风险不可接受） |
-| **5. 多形态壳与岛屿插件化** | Tauri 2 无头托盘守护进程 + 按需创建/休眠 WebView + Cordis 服务总线 | **渐进式解耦为 Headless Kernel + Pluggable Shells**：先把耦合在 `main` 窗口的全局 runner 迁至无头内核/独立协调层，让 `desktop-widgets`、`mobile-bridge`、`island` 成为平级形态壳，支持关闭主岛仅留桌面组件或远控 | **淘汰现在推倒重写 `src/windows/island`**（当前已有 `islandContributions.ts` 与 22 个内置插件，推倒重写无新增用户价值） |
+| **5. 多形态壳与岛屿插件化** | Tauri 2 无头托盘守护进程 + 按需创建/休眠 WebView + Cordis 服务总线 | **渐进式解耦为 Headless Kernel + Pluggable Shells**：先把耦合在 `main` 窗口的全局 runner 迁至无头内核/独立协调层，让 `desktop-widgets`、`mobile-bridge`、`island` 成为平级形态壳，支持关闭主岛仅留桌面组件或远控 | **淘汰现在推倒重写 `src/desktop/ui/windows/island`**（当前已有 `islandContributions.ts` 与 22 个内置插件，推倒重写无新增用户价值） |
 
 ---
 
@@ -32,7 +32,7 @@
 
 | 维度 | macOS 实现路径 | Windows 实现路径 | 关键陷阱与对策 |
 |---|---|---|---|
-| **底层 API / Rust 依赖** | `AXUIElement` / Application Services（可封装 `accessibility` / `axuielement` 或复用现有 `objc2` FFI） [5] | 官方 Microsoft `windows` crate 的 `Win32::UI::Accessibility`（`IUIAutomation`）+ `SendMessageW` / `PostMessageW` [6] | 严守 `src-tauri/AGENTS.md`：全部 `unsafe` 收敛在 `src-tauri/src/win32/` 与 `src-tauri/src/macos/` |
+| **底层 API / Rust 依赖** | `AXUIElement` / Application Services（可封装 `accessibility` / `axuielement` 或复用现有 `objc2` FFI） [5] | 官方 Microsoft `windows` crate 的 `Win32::UI::Accessibility`（`IUIAutomation`）+ `SendMessageW` / `PostMessageW` [6] | 严守 `src/desktop/tauri/AGENTS.md`：全部 `unsafe` 收敛在 `src/desktop/tauri/src/win32/` 与 `src/desktop/tauri/src/macos/` |
 | **Electron / WebView 树缺失问题** | Electron 默认隐藏内部 DOM 无障碍树，需先对目标 App 根 `AXUIElement` 调用 `AXUIElementSetAttributeValue(..., "AXManualAccessibility", kCFBooleanTrue)` 主动唤醒 [5] | Chromium/Electron 窗口首次收到 UIA 客户端查询（`ElementFromHandle`）时通常自动开启无障碍树，但存在 100–300 ms 冷激活延迟，需支持单次重试 | Antigravity、Cursor、Claude Desktop、WorkBuddy 全是 Electron/Chromium 系，**`AXManualAccessibility` 唤醒 + UIA 首次重试是成败关键** |
 | **后台无焦点操控** | 通过 `AXUIElementPerformAction(el, "AXPress")` 或设置 `AXValue` 属性，多数控件可不拉起前台窗口 [5] | 通过 UIA `InvokePattern::Invoke`、`ValuePattern::SetValue` 或定向 `SendMessageW` 投递，不劫持物理光标与焦点 [6] | 部分富文本编辑器（Monaco / ProseMirror / Lexical）不响应 `ValuePattern::SetValue`，需显式降级为「受控聚焦 → 备份剪贴板 → 粘贴 → 回车 → 恢复剪贴板」，且在调用返回中标明 `mode: "foreground-paste"` |
 | **系统权限与锁屏边界** | 需用户授予 macOS「辅助功能（Accessibility）」权限（截屏另需「屏幕录制」权限）；锁屏时 GUI 操作不可用 | 标准用户权限即可读同级进程 UIA（无法操作管理员提权窗口，受 UIPI 限制）；Windows 锁屏（Secure Desktop）时 UIA/窗口输入全部失效 | **必须接入浮屿已有的 `system-context/v1` `lock` 状态**：锁屏时直接返回结构化错误 `SCREEN_LOCKED`，明确告知手机端「当前电脑已锁屏，仅 L1 协议/审批可用」 |
@@ -61,7 +61,7 @@
 
 ### 2.2 浮屿的差异化架构：「非侵入式读 + 三层渐进式控」
 
-与 Orca / Paseo / Happy 必须「自己拉起子进程」不同，浮屿已内置 17+ 家 Agent 的本地发现与状态监控（`src-tauri/src/agent_status/`）以及跨家阻塞审批服务（`approvals/v1`）。只需补齐两层核心抽象：
+与 Orca / Paseo / Happy 必须「自己拉起子进程」不同，浮屿已内置 17+ 家 Agent 的本地发现与状态监控（`src/desktop/tauri/src/agent_status/`）以及跨家阻塞审批服务（`approvals/v1`）。只需补齐两层核心抽象：
 
 ```mermaid
 flowchart LR

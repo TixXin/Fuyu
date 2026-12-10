@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { layoutSideColumn, sideBubbleTop, sideColumnTarget, SIDE_COLUMN_MAX_HEIGHT } from "../../../src/windows/island/sideColumn.ts";
+import { layoutSideColumn, sideBubbleTop, sideColumnTarget, SIDE_COLUMN_MAX_HEIGHT } from "../../../src/desktop/ui/windows/island/sideColumn.ts";
 
 const rows = (count, height = 28) => Array.from({ length: count }, (_, index) => ({ id: `row-${index}`, height }));
 

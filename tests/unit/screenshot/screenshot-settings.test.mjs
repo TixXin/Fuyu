@@ -7,7 +7,7 @@ import {
   saveFolderOf,
   saveTargetOf,
   shortcutConfig,
-} from "../../../src/features/screenshot/settings.ts";
+} from "../../../src/desktop/ui/features/screenshot/settings.ts";
 
 test("missing or broken screenshot settings fall back to Ctrl+Shift+digits, no PrintScreen and a 3 s card", () => {
   assert.deepEqual(normalizeScreenshotSettings(null), DEFAULT_SCREENSHOT_SETTINGS);

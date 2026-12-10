@@ -124,15 +124,19 @@
           </div>
           <div class="settings-group__card">
             <div class="sync-tiles">
-              <div class="settings-row sync-tile sync-tile--on">
+              <div class="settings-row sync-tile sync-tile--on" data-search-hint="按条合并，同一天两边都改留冲突副本">
                 <label class="sync-tile__main" for="_id1_" title="按条合并待办与项目标签；同一天的每日笔记若两端同时改动会保留冲突副本。">
-                  <input aria-describedby="_id1_-hint" checked="" class="sync-tile__box" id="_id1_" type="checkbox">
+                  <input checked="" class="sync-tile__box" id="_id1_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
-                    <span class="settings-row__title sync-tile__name">
-                      待办、每日笔记与归档
-                    </span>
-                    <span class="settings-row__description sync-tile__hint" id="_id1_-hint">
-                      按条合并，同一天两边都改留冲突副本
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        待办、每日笔记与归档
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </span>
                   </span>
                   <span class="sync-badge sync-badge--ok">
@@ -140,15 +144,19 @@
                   </span>
                 </label>
               </div>
-              <div class="settings-row sync-tile sync-tile--on">
+              <div class="settings-row sync-tile sync-tile--on" data-search-hint="常用语和 AI 提示词模板">
                 <label class="sync-tile__main" for="_id2_" title="剪贴板里的常用语与 AI 提示词模板。">
-                  <input aria-describedby="_id2_-hint" checked="" class="sync-tile__box" id="_id2_" type="checkbox">
+                  <input checked="" class="sync-tile__box" id="_id2_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
-                    <span class="settings-row__title sync-tile__name">
-                      常用短语
-                    </span>
-                    <span class="settings-row__description sync-tile__hint" id="_id2_-hint">
-                      常用语和 AI 提示词模板
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        常用短语
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </span>
                   </span>
                   <span class="sync-badge sync-badge--ok">
@@ -156,15 +164,19 @@
                   </span>
                 </label>
               </div>
-              <div class="settings-row sync-tile sync-tile--on sync-tile--error">
+              <div class="settings-row sync-tile sync-tile--on sync-tile--error" data-search-hint="收藏的网址和顺序">
                 <label class="sync-tile__main" for="_id3_" title="剪贴板收藏的常用网址与排列顺序。">
-                  <input aria-describedby="_id3_-hint" checked="" class="sync-tile__box" id="_id3_" type="checkbox">
+                  <input checked="" class="sync-tile__box" id="_id3_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
-                    <span class="settings-row__title sync-tile__name">
-                      链接书签
-                    </span>
-                    <span class="settings-row__description sync-tile__hint" id="_id3_-hint">
-                      收藏的网址和顺序
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        链接书签
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </span>
                   </span>
                   <span class="sync-badge sync-badge--error">
@@ -175,15 +187,19 @@
                   links.json 无法读取：权限不足
                 </p>
               </div>
-              <div class="settings-row sync-tile sync-tile--on">
+              <div class="settings-row sync-tile sync-tile--on" data-search-hint="按白名单同步配色、行为和偏好">
                 <label class="sync-tile__main" for="_id4_" title="按白名单同步配色、行为与功能偏好；各功能总开关仅在首次并入时带入。">
-                  <input aria-describedby="_id4_-hint" checked="" class="sync-tile__box" id="_id4_" type="checkbox">
+                  <input checked="" class="sync-tile__box" id="_id4_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
-                    <span class="settings-row__title sync-tile__name">
-                      通用与功能设置
-                    </span>
-                    <span class="settings-row__description sync-tile__hint" id="_id4_-hint">
-                      按白名单同步配色、行为和偏好
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        通用与功能设置
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </span>
                   </span>
                   <span class="sync-badge sync-badge--ok">
@@ -191,15 +207,19 @@
                   </span>
                 </label>
               </div>
-              <div class="settings-row sync-tile sync-tile--on">
+              <div class="settings-row sync-tile sync-tile--on" data-search-hint="去掉显示器、尺寸这些本机的字段">
                 <label class="sync-tile__main" for="_id5_" title="已保存的外观样式预设（自动剔除显示器与尺寸等设备字段）。">
-                  <input aria-describedby="_id5_-hint" checked="" class="sync-tile__box" id="_id5_" type="checkbox">
+                  <input checked="" class="sync-tile__box" id="_id5_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
-                    <span class="settings-row__title sync-tile__name">
-                      我的主题预设
-                    </span>
-                    <span class="settings-row__description sync-tile__hint" id="_id5_-hint">
-                      去掉显示器、尺寸这些本机的字段
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        我的主题预设
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </span>
                   </span>
                   <span class="sync-badge sync-badge--ok">
@@ -207,15 +227,19 @@
                   </span>
                 </label>
               </div>
-              <div class="settings-row sync-tile sync-tile--on">
+              <div class="settings-row sync-tile sync-tile--on" data-search-hint="只同步收藏的纯文本，图片和打码的留在本机">
                 <label class="sync-tile__main" for="_id6_" title="默认关闭：仅按正文哈希去重合并已收藏的纯文本与备注；打码、密钥特征、隐私排除格式及图片均留在本机。">
-                  <input aria-describedby="_id6_-hint" class="sync-tile__box" id="_id6_" type="checkbox">
+                  <input class="sync-tile__box" id="_id6_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
-                    <span class="settings-row__title sync-tile__name">
-                      剪贴板收藏（仅文字）
-                    </span>
-                    <span class="settings-row__description sync-tile__hint" id="_id6_-hint">
-                      只同步收藏的纯文本，图片和打码的留在本机
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        剪贴板收藏（仅文字）
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </span>
                   </span>
                   <span class="sync-badge sync-badge--ok">
@@ -265,19 +289,23 @@
                 </div>
               </div>
             </div>
-            <div class="settings-row" data-search="off">
+            <div class="settings-row" data-search="off" data-search-hint="忘了口令或在新电脑解锁时可用；密钥不在页面显示，直接隐藏写入剪贴板或保存到「下载」文件夹。">
               <div class="settings-row__main">
                 <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-encryption__title">
-                      <svg aria-hidden="true" class="lucide lucide-key-round" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        恢复密钥
+                  <span class="settings-row__heading">
+                    <span class="settings-row__title">
+                      <span class="sync-encryption__title">
+                        <svg aria-hidden="true" class="lucide lucide-key-round" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                        <span>
+                          恢复密钥
+                        </span>
                       </span>
                     </span>
-                  </span>
-                  <span class="settings-row__description">
-                    忘了口令或在新电脑解锁时可用；密钥不在页面显示，直接隐藏写入剪贴板或保存到「下载」文件夹。
+                    <span class="settings-info-hint">
+                      <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                    </span>
                   </span>
                 </div>
               </div>
@@ -811,15 +839,19 @@
           </div>
           <div class="settings-group__card">
             <div class="sync-tiles">
-              <div class="settings-row sync-tile sync-tile--on">
+              <div class="settings-row sync-tile sync-tile--on" data-search-hint="按条合并，同一天两边都改留冲突副本">
                 <label class="sync-tile__main" for="_id14_" title="按条合并待办与项目标签；同一天的每日笔记若两端同时改动会保留冲突副本。">
-                  <input aria-describedby="_id14_-hint" checked="" class="sync-tile__box" id="_id14_" type="checkbox">
+                  <input checked="" class="sync-tile__box" id="_id14_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
-                    <span class="settings-row__title sync-tile__name">
-                      待办、每日笔记与归档
-                    </span>
-                    <span class="settings-row__description sync-tile__hint" id="_id14_-hint">
-                      按条合并，同一天两边都改留冲突副本
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        待办、每日笔记与归档
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </span>
                   </span>
                   <span class="sync-badge sync-badge--ok">
@@ -827,15 +859,19 @@
                   </span>
                 </label>
               </div>
-              <div class="settings-row sync-tile sync-tile--on">
+              <div class="settings-row sync-tile sync-tile--on" data-search-hint="常用语和 AI 提示词模板">
                 <label class="sync-tile__main" for="_id15_" title="剪贴板里的常用语与 AI 提示词模板。">
-                  <input aria-describedby="_id15_-hint" checked="" class="sync-tile__box" id="_id15_" type="checkbox">
+                  <input checked="" class="sync-tile__box" id="_id15_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
-                    <span class="settings-row__title sync-tile__name">
-                      常用短语
-                    </span>
-                    <span class="settings-row__description sync-tile__hint" id="_id15_-hint">
-                      常用语和 AI 提示词模板
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        常用短语
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </span>
                   </span>
                   <span class="sync-badge sync-badge--ok">
@@ -843,15 +879,19 @@
                   </span>
                 </label>
               </div>
-              <div class="settings-row sync-tile sync-tile--on sync-tile--error">
+              <div class="settings-row sync-tile sync-tile--on sync-tile--error" data-search-hint="收藏的网址和顺序">
                 <label class="sync-tile__main" for="_id16_" title="剪贴板收藏的常用网址与排列顺序。">
-                  <input aria-describedby="_id16_-hint" checked="" class="sync-tile__box" id="_id16_" type="checkbox">
+                  <input checked="" class="sync-tile__box" id="_id16_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
-                    <span class="settings-row__title sync-tile__name">
-                      链接书签
-                    </span>
-                    <span class="settings-row__description sync-tile__hint" id="_id16_-hint">
-                      收藏的网址和顺序
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        链接书签
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </span>
                   </span>
                   <span class="sync-badge sync-badge--error">
@@ -862,15 +902,19 @@
                   links.json 无法读取：权限不足
                 </p>
               </div>
-              <div class="settings-row sync-tile sync-tile--on">
+              <div class="settings-row sync-tile sync-tile--on" data-search-hint="按白名单同步配色、行为和偏好">
                 <label class="sync-tile__main" for="_id17_" title="按白名单同步配色、行为与功能偏好；各功能总开关仅在首次并入时带入。">
-                  <input aria-describedby="_id17_-hint" checked="" class="sync-tile__box" id="_id17_" type="checkbox">
+                  <input checked="" class="sync-tile__box" id="_id17_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
-                    <span class="settings-row__title sync-tile__name">
-                      通用与功能设置
-                    </span>
-                    <span class="settings-row__description sync-tile__hint" id="_id17_-hint">
-                      按白名单同步配色、行为和偏好
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        通用与功能设置
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </span>
                   </span>
                   <span class="sync-badge sync-badge--ok">
@@ -878,15 +922,19 @@
                   </span>
                 </label>
               </div>
-              <div class="settings-row sync-tile sync-tile--on">
+              <div class="settings-row sync-tile sync-tile--on" data-search-hint="去掉显示器、尺寸这些本机的字段">
                 <label class="sync-tile__main" for="_id18_" title="已保存的外观样式预设（自动剔除显示器与尺寸等设备字段）。">
-                  <input aria-describedby="_id18_-hint" checked="" class="sync-tile__box" id="_id18_" type="checkbox">
+                  <input checked="" class="sync-tile__box" id="_id18_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
-                    <span class="settings-row__title sync-tile__name">
-                      我的主题预设
-                    </span>
-                    <span class="settings-row__description sync-tile__hint" id="_id18_-hint">
-                      去掉显示器、尺寸这些本机的字段
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        我的主题预设
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </span>
                   </span>
                   <span class="sync-badge sync-badge--ok">
@@ -894,15 +942,19 @@
                   </span>
                 </label>
               </div>
-              <div class="settings-row sync-tile sync-tile--on">
+              <div class="settings-row sync-tile sync-tile--on" data-search-hint="只同步收藏的纯文本，图片和打码的留在本机">
                 <label class="sync-tile__main" for="_id19_" title="默认关闭：仅按正文哈希去重合并已收藏的纯文本与备注；打码、密钥特征、隐私排除格式及图片均留在本机。">
-                  <input aria-describedby="_id19_-hint" class="sync-tile__box" id="_id19_" type="checkbox">
+                  <input class="sync-tile__box" id="_id19_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
-                    <span class="settings-row__title sync-tile__name">
-                      剪贴板收藏（仅文字）
-                    </span>
-                    <span class="settings-row__description sync-tile__hint" id="_id19_-hint">
-                      只同步收藏的纯文本，图片和打码的留在本机
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        剪贴板收藏（仅文字）
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </span>
                   </span>
                   <span class="sync-badge sync-badge--ok">
@@ -952,19 +1004,23 @@
                 </div>
               </div>
             </div>
-            <div class="settings-row" data-search="off">
+            <div class="settings-row" data-search="off" data-search-hint="忘了口令或在新电脑解锁时可用；密钥不在页面显示，直接隐藏写入剪贴板或保存到「下载」文件夹。">
               <div class="settings-row__main">
                 <div class="settings-row__text">
-                  <span class="settings-row__title">
-                    <span class="sync-encryption__title">
-                      <svg aria-hidden="true" class="lucide lucide-key-round" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                      <span>
-                        恢复密钥
+                  <span class="settings-row__heading">
+                    <span class="settings-row__title">
+                      <span class="sync-encryption__title">
+                        <svg aria-hidden="true" class="lucide lucide-key-round" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                        <span>
+                          恢复密钥
+                        </span>
                       </span>
                     </span>
-                  </span>
-                  <span class="settings-row__description">
-                    忘了口令或在新电脑解锁时可用；密钥不在页面显示，直接隐藏写入剪贴板或保存到「下载」文件夹。
+                    <span class="settings-info-hint">
+                      <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                    </span>
                   </span>
                 </div>
               </div>
@@ -1466,17 +1522,24 @@
         </section>
       </div>
       <div style="width: 340px; display: grid; gap: 8px">
-        <div class="settings-row">
+        <div class="settings-row" data-search-hint="Windows 第一次打开时会弹出防火墙提示，请点「允许」并勾选专用网络。连不上时看看网络是不是被设成了「公用」，或路由器开了 AP 隔离。">
           <div class="settings-row__main">
             <div class="settings-row__text">
-              <span class="settings-row__title">
-                <span class="sync-webdav__label">
-                  <span>
-                    本机
+              <span class="settings-row__heading">
+                <span class="settings-row__title">
+                  <span class="sync-webdav__label">
+                    <span>
+                      本机
+                    </span>
+                    <span class="sync-badge sync-badge--ok">
+                      正在使用
+                    </span>
                   </span>
-                  <span class="sync-badge sync-badge--ok">
-                    正在使用
-                  </span>
+                </span>
+                <span class="settings-info-hint">
+                  <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
                 </span>
               </span>
               <span class="settings-row__description">
@@ -1580,9 +1643,6 @@
             </div>
           </div>
         </div>
-        <p class="sync-lan__hint">
-          Windows 第一次打开时会弹出防火墙提示，请点「允许」并勾选专用网络。连不上时看看网络是不是被设成了「公用」，或路由器开了 AP 隔离。
-        </p>
       </div>
     </div>
   </main>

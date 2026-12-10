@@ -6,8 +6,8 @@ import {
   createReportLimiter,
   isNoise,
   summarizeError,
-} from "../../../src/lib/crash-report/errorSummary.ts";
-import { CRASH_RELOAD_WINDOW_MS, RETRY_MEMORY_MS, crashVariant, nextCrashStep, parseReloadAt, retryFailed } from "../../../src/lib/crash-report/recovery.ts";
+} from "../../../src/desktop/ui/lib/crash-report/errorSummary.ts";
+import { CRASH_RELOAD_WINDOW_MS, RETRY_MEMORY_MS, crashVariant, nextCrashStep, parseReloadAt, retryFailed } from "../../../src/desktop/ui/lib/crash-report/recovery.ts";
 
 test("the first crash reloads, a crash right after a reload shows the fallback, a later one reloads again", () => {
   const at = 1_800_000_000_000;

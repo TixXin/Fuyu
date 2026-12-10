@@ -1,6 +1,6 @@
 # 上游 fly-island 的插件系统和第 3 版的区别
 
-> 日期：2026-11-16。问题：上游仓库 flyl1u/fly-island 也做了插件系统，它和我们正在做的插件平台第 3 版（万物皆插件）有什么区别。范围：上游 `main` 分支的 [docs/architecture/plugins.md](https://github.com/flyl1u/fly-island/blob/main/docs/architecture/plugins.md)、[docs/plugins/api.md](https://github.com/flyl1u/fly-island/blob/main/docs/plugins/api.md)、`plugins/` 目录、`src-tauri/src/plugin_host/` 的提交记录（`gh api`）；本仓库的 [v3-everything-plugin.md](../../architecture/plugins/v3-everything-plugin.md)。相关任务：E36。
+> 日期：2026-11-16。问题：上游仓库 flyl1u/fly-island 也做了插件系统，它和我们正在做的插件平台第 3 版（万物皆插件）有什么区别。范围：上游 `main` 分支的 [docs/architecture/plugins.md](https://github.com/flyl1u/fly-island/blob/main/docs/architecture/plugins.md)、[docs/plugins/api.md](https://github.com/flyl1u/fly-island/blob/main/docs/plugins/api.md)、`plugins/` 目录、`src/desktop/tauri/src/plugin_host/` 的提交记录（`gh api`）；本仓库的 [v3-everything-plugin.md](../../architecture/plugins/v3-everything-plugin.md)。相关任务：E36。
 
 ## 结论
 
@@ -29,5 +29,5 @@
 
 - 上游仓库信息和文件列表：`gh api repos/flyl1u/fly-island`、`gh api repos/flyl1u/fly-island/git/trees/HEAD?recursive=1`，2026-11-16。
 - [上游插件宿主说明](https://github.com/flyl1u/fly-island/blob/main/docs/architecture/plugins.md)、[上游插件 API v1](https://github.com/flyl1u/fly-island/blob/main/docs/plugins/api.md)，2026-11-16 读取。
-- 上游 `src-tauri/src/plugin_host` 的提交记录：`feat(plugins): 插件平台核心与 API v1 支持`（2026-11-15）到 `feat(发布): 暂时隐藏插件与邮箱验证码`（2026-11-16）。
+- 上游 `src/desktop/tauri/src/plugin_host` 的提交记录：`feat(plugins): 插件平台核心与 API v1 支持`（2026-11-15）到 `feat(发布): 暂时隐藏插件与邮箱验证码`（2026-11-16）。
 - 第 3 版：[v3-everything-plugin.md](../../architecture/plugins/v3-everything-plugin.md)「已经定下的」；第 2 版：[v2-platform.md](../../architecture/history/v2-platform.md)。

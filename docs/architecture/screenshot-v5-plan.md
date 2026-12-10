@@ -5,7 +5,7 @@ last_reviewed: 2026-12-08
 
 # 截图第五版：现状、缺口与计划
 
-> 日期：2026-12-05；复核：2026-12-09（状态：实现已完成，剩真机验收）。5.0–5.5 开发子任务（C204.1–C204.15、C204.17–C204.20）已全部完成归档，[C204](/docs/tasks/C/C204.md) 下仅剩 [C204.16](/docs/tasks/C/C204.16.md)（双不同 DPI Windows 选区复用抽查），[C204.17](/docs/tasks/0-archive/C/C204.17.md)（装英语 OCR 识别器后的 Windows 实测）已于 2026-12-09 验收归档；下表第二节中的 C150.1/2/4/13、G1.39/40、D116 任务均已归档，未测真机项见统一真机验收清单。原问题：用户要「继续完善、扩展、优化截图功能，先出整个报告」。依据：代码审计（`src/windows/screenshot/`、`src/features/screenshot/`、`src-tauri/src/screenshot/`、`src-tauri/src/recording/`）、任务和 issue（C40、C41、C150、C191、G1.x、D88/D92/D124）、补充竞品调研（[screenshot-tools.md](../research/features/screenshot-tools.md)「2026-12-05 补充」）。前四版计划见 [screenshot-plan.md](history/screenshot-plan.md)，功能说明见 [screenshot.md](../features/screenshot.md)。用户 2026-12-05 已定，见末节「已定」。
+> 日期：2026-12-05；复核：2026-12-09（状态：实现已完成，剩真机验收）。5.0–5.5 开发子任务（C204.1–C204.15、C204.17–C204.20）已全部完成归档，[C204](/docs/tasks/C/C204.md) 下仅剩 [C204.16](/docs/tasks/C/C204.16.md)（双不同 DPI Windows 选区复用抽查），[C204.17](/docs/tasks/0-archive/C/C204.17.md)（装英语 OCR 识别器后的 Windows 实测）已于 2026-12-09 验收归档；下表第二节中的 C150.1/2/4/13、G1.39/40、D116 任务均已归档，未测真机项见统一真机验收清单。原问题：用户要「继续完善、扩展、优化截图功能，先出整个报告」。依据：代码审计（`src/desktop/ui/windows/screenshot/`、`src/desktop/ui/features/screenshot/`、`src/desktop/tauri/src/screenshot/`、`src/desktop/tauri/src/recording/`）、任务和 issue（C40、C41、C150、C191、G1.x、D88/D92/D124）、补充竞品调研（[screenshot-tools.md](../research/features/screenshot-tools.md)「2026-12-05 补充」）。前四版计划见 [screenshot-plan.md](history/screenshot-plan.md)，功能说明见 [screenshot.md](../features/screenshot.md)。用户 2026-12-05 已定，见末节「已定」。
 
 ## 结论
 
@@ -22,21 +22,21 @@ last_reviewed: 2026-12-08
 
 | 环节 | 位置 |
 |---|---|
-| 快捷键 | Windows `src-tauri/src/screenshot/hotkeys.rs`（小键盘、PrintScreen 走 `win32/win_key_hook.rs`）；Mac `hotkeys_macos.rs` |
+| 快捷键 | Windows `src/desktop/tauri/src/screenshot/hotkeys.rs`（小键盘、PrintScreen 走 `win32/win_key_hook.rs`）；Mac `hotkeys_macos.rs` |
 | 冻结 | `session.rs` 起线程，每块屏并行截图、同时枚举窗口和控件；截图在 `capture.rs`（先 GDI BitBlt，黑屏或独占全屏时退到 WGC，判黑在 `blank.rs`）、`capture_macos.rs`（ScreenCaptureKit） |
-| 选区窗口 | `session.rs` 每块屏建一个 `screenshot-<n>`；前端 `src/windows/screenshot/main.tsx` 预取帧，`useScreenshotFrame.ts` 画到 canvas |
+| 选区窗口 | `session.rs` 每块屏建一个 `screenshot-<n>`；前端 `src/desktop/ui/windows/screenshot/main.tsx` 预取帧，`useScreenshotFrame.ts` 画到 canvas |
 | 传帧 | Windows 走 WebView2 SharedBuffer（`mod.rs` `screenshot_frame`）；Mac 走 IPC 原始字节 |
-| 标注 | `useAnnotations.ts`、`src/features/screenshot/drawAnnotations.ts`；结束时只把标注盖到的区域光栅化成 patch 发回 Rust |
-| 输出 | `mod.rs` `screenshot_finish` 分发：复制 / 保存 `output.rs`，贴图 `pin.rs`，历史 `remember`，长截图 `long.rs`，录屏转 `src-tauri/src/recording/` |
+| 标注 | `useAnnotations.ts`、`src/desktop/ui/features/screenshot/drawAnnotations.ts`；结束时只把标注盖到的区域光栅化成 patch 发回 Rust |
+| 输出 | `mod.rs` `screenshot_finish` 分发：复制 / 保存 `output.rs`，贴图 `pin.rs`，历史 `remember`，长截图 `long.rs`，录屏转 `src/desktop/tauri/src/recording/` |
 
 ### 体量
 
 | 部分 | 行数 | 贴近上限的文件 |
 |---|---|---|
-| `src/windows/screenshot/`（33 个文件） | 3726 | `ScreenshotOverlay.tsx` **399 / 400** |
-| `src/features/screenshot/` | 4936 | `api.ts` 381 / 400 |
-| `src-tauri/src/screenshot/` | 5168 | `mod.rs` 706 / 800、`session.rs` 506、`pin.rs` 445 |
-| `src-tauri/src/recording/` | 1758 | — |
+| `src/desktop/ui/windows/screenshot/`（33 个文件） | 3726 | `ScreenshotOverlay.tsx` **399 / 400** |
+| `src/desktop/ui/features/screenshot/` | 4936 | `api.ts` 381 / 400 |
+| `src/desktop/tauri/src/screenshot/` | 5168 | `mod.rs` 706 / 800、`session.rs` 506、`pin.rs` 445 |
+| `src/desktop/tauri/src/recording/` | 1758 | — |
 
 白名单里没有截图文件（白名单是空的）。`ScreenshotOverlay.tsx` 再加一行就超，第五版任何选区层的新功能都要先拆它。
 
@@ -177,4 +177,4 @@ Rust：`screenshot/tests.rs` 27 个、模块内 24 个、`recording/tests.rs` 21
 1. **截图美化**：做，推翻第一版计划的「不做」。
 2. **原位翻译**：只把识出的文字发给快捷翻译服务，在本机把译文画回去，不发图。
 3. **选区窗口复用**：C204.2 先量耗时，按数据定。
-4. **范围**：五批全做。C204.2 先做；C204.3–C204.6 等它拆完文件后再开工，它们都会改工具栏、设置页和 `src/i18n/sections/screenshot.ts`，同时做的会话先对齐再改。
+4. **范围**：五批全做。C204.2 先做；C204.3–C204.6 等它拆完文件后再开工，它们都会改工具栏、设置页和 `src/desktop/ui/i18n/sections/screenshot.ts`，同时做的会话先对齐再改。

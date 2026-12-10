@@ -1,5 +1,5 @@
 import { act } from "react";
-import { loadPinyin } from "../../../src/features/clipboard/popupQuery";
+import { loadPinyin } from "../../../src/desktop/ui/features/clipboard/popupQuery";
 
 type Check = (condition: unknown, label: string) => void;
 

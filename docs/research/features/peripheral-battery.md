@@ -42,7 +42,7 @@
 
 ## 结论
 
-**现状（C64）**：macOS 读 `system_profiler SPBluetoothDataType -json`，取 `device_minorType` 为鼠标、键盘、触控板的设备的 `device_batteryLevelMain`（见 `src-tauri/src/macos/bluetooth.rs`）；Windows 用 WinRT 枚举已连接的 BLE 设备，读 GATT 电池服务 0x180F 的 0x2A19（见 `src-tauri/src/win32/ble_battery.rs`），还没在 Windows 真机上测过。
+**现状（C64）**：macOS 读 `system_profiler SPBluetoothDataType -json`，取 `device_minorType` 为鼠标、键盘、触控板的设备的 `device_batteryLevelMain`（见 `src/desktop/tauri/src/macos/bluetooth.rs`）；Windows 用 WinRT 枚举已连接的 BLE 设备，读 GATT 电池服务 0x180F 的 0x2A19（见 `src/desktop/tauri/src/win32/ble_battery.rs`），还没在 Windows 真机上测过。
 
 几条要点：
 

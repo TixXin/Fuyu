@@ -14,9 +14,9 @@
 |---|---|---|
 | `rust-analyzer` 一直在跑 `cargo check --workspace`，两个 `rustc` 各占 85% | VS Code 的 Rust 插件每次保存就检查整个工作区；十几个代理会话一直在改文件，所以它几乎一直在编 | 不管 |
 | 本机起了无头 Chrome（回归页） | 有可能是远程连不上时**悄悄退回本机跑**，也有可能是某个会话设了 `FUYU_HEAVY_REMOTE=off` | 管，但会退回本机 |
-| `mds_stores`、`mdworker_shared` 合计约 70% | Spotlight 在给 `src-tauri/target`（几十 GB、一直在变）和 `node_modules` 建索引 | 不管 |
+| `mds_stores`、`mdworker_shared` 合计约 70% | Spotlight 在给 `src/desktop/tauri/target`（几十 GB、一直在变）和 `node_modules` 建索引 | 不管 |
 | `test:changed` 里的 ESLint、`node --test` | 直接在本机跑，没经过 heavy | 不管 |
-| 用户的 `pnpm tauri dev`（这次采样时没开） | 盯着 `src-tauri/`，任何会话改一个 `.rs` 就在本机重编 debug | 不管 |
+| 用户的 `pnpm tauri dev`（这次采样时没开） | 盯着 `src/desktop/tauri/`，任何会话改一个 `.rs` 就在本机重编 debug | 不管 |
 | Antigravity、Claude、WindowServer | 编辑器和代理本身 | 和编译无关 |
 
 **建议：把 Mac 变成「只写代码、只看结果」的机器**，按省得多到省得少排：
@@ -24,7 +24,7 @@
 1. **关掉 rust-analyzer 保存即检查**（工作区 `.vscode/settings.json` 写 `"rust-analyzer.checkOnSave": false`，并给它独立的目标目录，不和 `debug` 抢锁）。跳转、补全、悬停照样能用，只是红线要手动跑一下或看远程结果。这是现在本机编译最大的来源。Zed 文档也把「保存即检查 + 默认设置」列为大项目资源占用的头号原因。
 2. **远程失败时不再悄悄退回本机**：`remote.json` 加一项（例如 `"fallback": "fail"`），远程连不上就报错并说明原因，而不是在 Mac 上开编。宁可等，不要卡死。Chromium 的 Siso 也是默认退回本机，但提供 `--strict_remote=true` 只走远程。
 3. **`test:changed` 整条转到远程**：它本身就是「挑出要跑的再跑」，ESLint、`node --test`、`tsc` 也一起放进 heavy，Mac 上只剩算 diff。这样提交前的要求不用改，只是换了地方跑。
-4. **Spotlight 排除仓库**：系统设置 → Spotlight → 隐私里加 `~/Desktop/projects`（或至少 `src-tauri/target` 和 `node_modules`）。`.metadata_never_index` 这个老办法在新版 macOS 上已经不管用了。
+4. **Spotlight 排除仓库**：系统设置 → Spotlight → 隐私里加 `~/Desktop/projects`（或至少 `src/desktop/tauri/target` 和 `node_modules`）。`.metadata_never_index` 这个老办法在新版 macOS 上已经不管用了。
 5. **`tauri dev` 加 `--no-watch`**，或者平时不开 dev、用发布版（`/Applications/Fuyu.app`），只在自己要调界面时开。要不然别的会话每改一个 Rust 文件，你的 Mac 就重编一次。
 6. **还在本机跑的东西压到能效核**：用 `taskpolicy -b` 启动（只用能效核、降 IO 优先级），编得慢但不卡界面。heavy 现在在 Mac 上已经把 cargo 并行数设成能效核个数，可以再加这一层。
 7. **Mac 专属代码靠 CI**：`cfg(target_os = "macos")` 的代码 Windows 远程编不到，现在由推 PR 时 CI 的 `rust-macos` 兜底；要在 Mac 上真机试，可以学 Firefox 的「artifact build」，从 CI 下载编好的 `.app`，而不是在本机 `build:exe`（要加一个上传 macOS 产物的 job）。
@@ -59,7 +59,7 @@
 ### 本机为什么一直满
 
 - 负载：采样时 1 分钟负载 27、5 分钟 101、15 分钟 109，10 核机器。
-- rust-analyzer（PID 由 VS Code 拉起）先跑了一次 `cargo check --quiet --workspace … --keep-going`（构建脚本和过程宏），紧接着又跑 `cargo check --workspace`，两个 `fuyu_lib` 的 `rustc` 并行。它的产物写在 `src-tauri/target/debug` 和 `target/flycheck0`，`debug` 正是用户 `tauri dev` 用的目录，两边会互相等锁、互相触发重编。
+- rust-analyzer（PID 由 VS Code 拉起）先跑了一次 `cargo check --quiet --workspace … --keep-going`（构建脚本和过程宏），紧接着又跑 `cargo check --workspace`，两个 `fuyu_lib` 的 `rustc` 并行。它的产物写在 `src/desktop/tauri/target/debug` 和 `target/flycheck0`，`debug` 正是用户 `tauri dev` 用的目录，两边会互相等锁、互相触发重编。
 - heavy 的远程转发在这些情况下会改回本机跑并只打一行日志：ssh 连不上、打包改动失败、推不上去、远程启动不了（`scripts/heavy/remote.mjs`）。多个会话同时退回本机时，就是十几个编译一起在 Mac 上跑。
 - `scripts/test-changed.mjs` 里 ESLint（第 202 行）和 `node --test`（第 205 行）直接 `spawnSync`，回归页和 `cargo test` 才经过 heavy。
 

@@ -8,17 +8,17 @@ import { startHost } from "@fuyu/plugin-base/host";
 import { createServiceProxy } from "@fuyu/plugin-base/client";
 import { createWindowServices } from "@fuyu/plugin-base/client/window-services";
 import { defineService, lyricsV1, mediaV1 } from "@fuyu/plugin-services";
-import { zhCN as pluginHostText } from "../../../src/i18n/sections/settings/pluginHost.ts";
+import { zhCN as pluginHostText } from "../../../src/desktop/ui/i18n/sections/settings/pluginHost.ts";
 import {
   BUILTIN_PROVIDES,
   detectServiceConflicts,
   explainReplacedServices,
   explainWaitingFor,
   stateOf,
-} from "../../../src/windows/settings/pluginServiceStatus.ts";
-import { createWaitingMonitor } from "../../../src/features/plugin-kernel/waitingMonitor.ts";
+} from "../../../src/desktop/ui/windows/settings/pluginServiceStatus.ts";
+import { createWaitingMonitor } from "../../../src/desktop/ui/features/plugin-kernel/waitingMonitor.ts";
 
-const BUILTINS_DIR = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS_DIR = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const BUILTINS_JSON = JSON.parse(readFileSync(join(BUILTINS_DIR, "builtins.json"), "utf8"));
 
 const cleanup = [];

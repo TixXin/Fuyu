@@ -2,7 +2,7 @@
 
 ## 现状（2026-11-09，`9f1e3a7`）
 
-收起条（`src/windows/island/IslandCollapsedBar.tsx`）从左到右写死：
+收起条（`src/desktop/ui/windows/island/IslandCollapsedBar.tsx`）从左到右写死：
 
 | 位置 | 内容 | 来源 |
 |---|---|---|

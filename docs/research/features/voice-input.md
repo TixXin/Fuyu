@@ -1,6 +1,6 @@
 # 语音输入（说话转文字）
 
-> 日期：2026-11-15。问题：按快捷键说话、识别结果显示在岛上、可编辑后存成待办 / 笔记或复制（参考 eIsland 的语音转文字），两个系统各用什么识别、怎么录音和拿麦克风权限、怎么保证默认不上传云端。范围：Apple Speech 文档和 WWDC、微软 Learn 的语音识别和 Windows AI 文档、whisper.cpp / SenseVoice / sherpa-onnx / Vosk 的仓库和模型发布页、OpenAI / Azure / 阿里云 / 腾讯云 / 讯飞的计价页、cpal 和 wry / Tauri 的权限相关 PR，GitHub 上的 eIsland、Handy、VoiceInk、Buzz；本仓库 `src-tauri/src/device_use/`、`src-tauri/src/win32/audio_capture`（录屏的麦克风采集）。相关任务：C80（#335）。
+> 日期：2026-11-15。问题：按快捷键说话、识别结果显示在岛上、可编辑后存成待办 / 笔记或复制（参考 eIsland 的语音转文字），两个系统各用什么识别、怎么录音和拿麦克风权限、怎么保证默认不上传云端。范围：Apple Speech 文档和 WWDC、微软 Learn 的语音识别和 Windows AI 文档、whisper.cpp / SenseVoice / sherpa-onnx / Vosk 的仓库和模型发布页、OpenAI / Azure / 阿里云 / 腾讯云 / 讯飞的计价页、cpal 和 wry / Tauri 的权限相关 PR，GitHub 上的 eIsland、Handy、VoiceInk、Buzz；本仓库 `src/desktop/tauri/src/device_use/`、`src/desktop/tauri/src/win32/audio_capture`（录屏的麦克风采集）。相关任务：C80（#335）。
 
 ## 结论
 
@@ -123,4 +123,4 @@ Whisper 在 AISHELL 上的中文 CER 没查到可靠数字（未核实）。各�
 - OpenAI 价格：https://developers.openai.com/api/docs/pricing ；Azure：https://azure.microsoft.com/en-us/pricing/details/cognitive-services/speech-services/ ；阿里云：https://help.aliyun.com/zh/isi/product-overview/billing-10 ；腾讯云：https://cloud.tencent.com/developer/techpedia/1242 ；讯飞（旧）：https://blog.csdn.net/yuanlulu/article/details/81947880
 - cpal：https://crates.io/crates/cpal ；wry 权限接口：https://github.com/tauri-apps/wry/pull/1654 ；Tauri `on_permission_request`：https://github.com/tauri-apps/tauri/pull/14865 ；macOS 提示框被吞：https://github.com/tauri-apps/wry/issues/1195 、https://developer.apple.com/forums/thread/734363 ；WebView2 权限：https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2permissionkind
 - eIsland：https://github.com/JNTMTMTM/eIsland （`src/renderer/components/states/agentVoiceInput/hooks/useAgentVoiceInputRuntime.ts`，后端文档 `web/eisland-web-docs/src/api-backend/server-agent/`）
-- Handy：https://github.com/cjpais/Handy （`src-tauri/src/managers/model.rs`、`src-tauri/src/catalog/catalog.json`）；VoiceInk：https://github.com/Beingpax/VoiceInk ；Buzz：https://github.com/chidiwilliams/buzz
+- Handy：https://github.com/cjpais/Handy （`src/desktop/tauri/src/managers/model.rs`、`src/desktop/tauri/src/catalog/catalog.json`）；VoiceInk：https://github.com/Beingpax/VoiceInk ；Buzz：https://github.com/chidiwilliams/buzz

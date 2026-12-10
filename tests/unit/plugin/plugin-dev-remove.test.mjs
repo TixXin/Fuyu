@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { registerDevEntry } from "../../../packages/plugin-cli/src/dev.mjs";
 import { writeInstalledToYml } from "../../../packages/plugin-cli/src/installer.mjs";
-import { createMarketService } from "../../../src/features/updater/host/market.mjs";
-import { installedEntries } from "../../../src/windows/settings/pluginEntries.ts";
+import { createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
+import { installedEntries } from "../../../src/desktop/ui/windows/settings/pluginEntries.ts";
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), "fuyu-dev-remove-"));

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clampPageText, firstEmoji, formatPageIcon, parsePageIcon } from "../../../src/lib/settings/pageIconValue.ts";
-import { pushPageIconRecent, readPageIconImages, readPageIconRecent } from "../../../src/lib/settings/pageIconStore.ts";
-import { kebabIconName, searchIcons } from "../../../src/components/page-icons/lucideCatalog.ts";
+import { clampPageText, firstEmoji, formatPageIcon, parsePageIcon } from "../../../src/desktop/ui/lib/settings/pageIconValue.ts";
+import { pushPageIconRecent, readPageIconImages, readPageIconRecent } from "../../../src/desktop/ui/lib/settings/pageIconStore.ts";
+import { kebabIconName, searchIcons } from "../../../src/desktop/ui/components/page-icons/lucideCatalog.ts";
 
 test("icon names saved before C178 still read as plain icon names", () => {
   for (const name of ["star", "book-open", "gamepad-2", "calendar-days", "text", "jellyfish"]) {

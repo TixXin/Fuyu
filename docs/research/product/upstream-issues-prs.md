@@ -20,10 +20,10 @@
 
 | # | 问题 | 上游来源 | Fuyu 实锤位置 | 根因与修复要点 |
 |---|---|---|---|---|
-| 1 | **中文名邮箱附件保存时直接 Panic** | [PR #175](https://github.com/flyl1u/fly-island/pull/175) | `src-tauri/src/mail/attachments.rs:109-111` | 判断 Windows 保留设备名时写了 `stem.len() == 4 && (stem[..3].eq_ignore_ascii_case("COM") \|\| ...)`。遇到 `1月.xlsx`、`A股.pdf` 这类恰好 4 字节（1 ASCII + 3 字节汉字）的文件名，`stem[..3]` 切在 UTF-8 字符中间直接 panic。改为先判断 `stem.is_ascii()` 或按字节切片比较即可。 |
-| 2 | **`agent-focus.log` 超过 64 KiB 截半时 Panic** | [PR #175](https://github.com/flyl1u/fly-island/pull/175) | `src-tauri/src/agent_status/focus_log.rs:45-46` | `let half = text.len() / 2; text[half..].find('\n')` 未对齐 UTF-8 字符边界；日志含中文窗口标题或目录路径时可能直接 panic。改用 `text.ceil_char_boundary(half)`（或向后找合法边界）后再切。 |
-| 3 | **岛面结构裁剪用 `overflow: hidden`，内容偶发滚出画面** | [Issue #177](https://github.com/flyl1u/fly-island/issues/177)、[`ed7e8b2a`](https://github.com/flyl1u/fly-island/commit/ed7e8b2a) | `src/windows/island/IslandShell.css:115`（`.island__surface`）、`IslandOutline.css:11` | WebView2/Chromium 允许对 `overflow: hidden` 容器做隐式编程滚动（如焦点变化、选区、`scrollIntoView`），导致半个岛面消失且重启前无法恢复。把非滚动用途的结构裁剪容器改为 `overflow: clip`。 |
-| 4 | **歌词查询失败后永久卡在「无歌词」** | [Issue #211](https://github.com/flyl1u/fly-island/issues/211) | `src/features/media/lyrics/useLyrics.ts:40-53` | `lookup()` 抛出瞬时网络错误或返回空结果时，直接写入 `{ key, lines: [] }` 显示 `notFound: true`，既无自动退避重试也无手动刷新入口，只能切开关或重启恢复。建议区分请求异常与确认无歌词：异常时做有限次退避重试（如 5s / 15s），并在无歌词态增加手动重试按钮。 |
+| 1 | **中文名邮箱附件保存时直接 Panic** | [PR #175](https://github.com/flyl1u/fly-island/pull/175) | `src/desktop/tauri/src/mail/attachments.rs:109-111` | 判断 Windows 保留设备名时写了 `stem.len() == 4 && (stem[..3].eq_ignore_ascii_case("COM") \|\| ...)`。遇到 `1月.xlsx`、`A股.pdf` 这类恰好 4 字节（1 ASCII + 3 字节汉字）的文件名，`stem[..3]` 切在 UTF-8 字符中间直接 panic。改为先判断 `stem.is_ascii()` 或按字节切片比较即可。 |
+| 2 | **`agent-focus.log` 超过 64 KiB 截半时 Panic** | [PR #175](https://github.com/flyl1u/fly-island/pull/175) | `src/desktop/tauri/src/agent_status/focus_log.rs:45-46` | `let half = text.len() / 2; text[half..].find('\n')` 未对齐 UTF-8 字符边界；日志含中文窗口标题或目录路径时可能直接 panic。改用 `text.ceil_char_boundary(half)`（或向后找合法边界）后再切。 |
+| 3 | **岛面结构裁剪用 `overflow: hidden`，内容偶发滚出画面** | [Issue #177](https://github.com/flyl1u/fly-island/issues/177)、[`ed7e8b2a`](https://github.com/flyl1u/fly-island/commit/ed7e8b2a) | `src/desktop/ui/windows/island/IslandShell.css:115`（`.island__surface`）、`IslandOutline.css:11` | WebView2/Chromium 允许对 `overflow: hidden` 容器做隐式编程滚动（如焦点变化、选区、`scrollIntoView`），导致半个岛面消失且重启前无法恢复。把非滚动用途的结构裁剪容器改为 `overflow: clip`。 |
+| 4 | **歌词查询失败后永久卡在「无歌词」** | [Issue #211](https://github.com/flyl1u/fly-island/issues/211) | `src/desktop/ui/features/media/lyrics/useLyrics.ts:40-53` | `lookup()` 抛出瞬时网络错误或返回空结果时，直接写入 `{ key, lines: [] }` 显示 `notFound: true`，既无自动退避重试也无手动刷新入口，只能切开关或重启恢复。建议区分请求异常与确认无歌词：异常时做有限次退避重试（如 5s / 15s），并在无歌词态增加手动重试按钮。 |
 
 ## 二、高优先级增强：性能、网络与稳定性（P1）
 
@@ -31,7 +31,7 @@
 
 | # | 吸纳项 | 上游来源 | Fuyu 现状与差距 | 建议做法 |
 |---|---|---|---|---|
-| 5 | **多 GitHub 镜像测速、可固定、全链路共用** | [Issue #171](https://github.com/flyl1u/fly-island/issues/171)、[PR #178](https://github.com/flyl1u/fly-island/pull/178)、[`4bad8242`](https://github.com/flyl1u/fly-island/commit/4bad8242) | `src-tauri/src/system/download_mirrors.rs:5` 与 `src/features/updater/host/marketSources.mjs:2` 仅硬编码 `ghfast.top`、`gh-proxy.com` 两个镜像，串行回退、不可配置；国内 `ghfast.top` 经常 TLS 握手失败。 | 扩充镜像表，在设置里增加「GitHub 加速」开关、一键并发测速（6s 超时）与「自动 / 固定某站」选项，供更新、插件市场、语音/OCR 模型与主题市场共用。吸纳 `4bad8242` 经验：测速后按顺序回退下载，不盲目并发下载大文件，下载后照旧校验签名与 SHA-256。 |
+| 5 | **多 GitHub 镜像测速、可固定、全链路共用** | [Issue #171](https://github.com/flyl1u/fly-island/issues/171)、[PR #178](https://github.com/flyl1u/fly-island/pull/178)、[`4bad8242`](https://github.com/flyl1u/fly-island/commit/4bad8242) | `src/desktop/tauri/src/system/download_mirrors.rs:5` 与 `src/desktop/ui/features/updater/host/marketSources.mjs:2` 仅硬编码 `ghfast.top`、`gh-proxy.com` 两个镜像，串行回退、不可配置；国内 `ghfast.top` 经常 TLS 握手失败。 | 扩充镜像表，在设置里增加「GitHub 加速」开关、一键并发测速（6s 超时）与「自动 / 固定某站」选项，供更新、插件市场、语音/OCR 模型与主题市场共用。吸纳 `4bad8242` 经验：测速后按顺序回退下载，不盲目并发下载大文件，下载后照旧校验签名与 SHA-256。 |
 | 6 | **隐藏到托盘后挂起 WebView2 + 裁剪启动参数** | [Issue #147](https://github.com/flyl1u/fly-island/issues/147)、[PR #179](https://github.com/flyl1u/fly-island/pull/179)、[`555828c6`](https://github.com/flyl1u/fly-island/commit/555828c6)、[`7e15b4d4`](https://github.com/flyl1u/fly-island/commit/7e15b4d4) | `win32/webview_memory.rs` 仅做了 `SetMemoryUsageTargetLevel(LOW)`；`webview_gpu.rs` 只在 WARP 时写入 `--use-angle=warp`，未裁剪 Chromium 后台服务参数，也未在隐藏后调用 `TrySuspend`。 | ① 启动前为所有窗口统一追加 `--disable-background-networking --disable-component-update --disable-sync --disable-breakpad --no-first-run --metrics-recording-only`（用户已有环境变量时让位；吸纳 `7e15b4d4` 教训，**不**设 V8 堆上限）；② 隐藏到托盘 180 秒后调 `ICoreWebView2_3::TrySuspend`（上游实测省约 246 MB 工作集），显示或托盘派发事件前先 `Resume` 并用代际计数防竞态。 |
 | 7 | **SMTC / `NPSMSvc` 崩溃重启时的弹性退避** | [Issue #202](https://github.com/flyl1u/fly-island/issues/202) | `media_control/session.rs:34` 有 3 秒 `MANAGER_RETRY_COOLDOWN`，但 `media_control/events.rs:94` 在 `watch()` 出错后事件监听线程直接退出不再重启，且未针对 `NPSMSvc` 被结束/重启的 COM/RPC 失效错误做集中失效与指数退避验证。 | 核查 `session.rs` 与 `events.rs` 在 `NPSMSvc` 进程被终止/重启后的行为：收到 RPC 断开错误码时立刻 `invalidate_manager()` 并做指数退避重连，避免死循环重试或事件订阅永久失效。 |
 | 8 | **上下双屏布局下，下屏顶边露边防侵占上屏** | [Issue #103](https://github.com/flyl1u/fly-island/issues/103) | `island/side.rs` 与 `bottom_edge.rs` 已用 `is_outer(...)` 判断左/右/底边，但 `island/geometry.rs:386` 顶边贴边直接算负偏移 `tucked_y`，笔记本内屏在下、外接屏在上时露边窗口会伸进上屏任务栏。 | 顶边贴边时复用 `is_outer(Edge::Top, ...)`：上方紧邻另一块屏幕时，改用高度裁剪/缩窗而不是将 Y 坐标推入上屏。 |
@@ -43,7 +43,7 @@
 ### 1. 「外部存储」官方 v3 插件（高亮点）
 
 - **来源**：[PR #210](https://github.com/flyl1u/fly-island/pull/210)（作者 `@ChenWooong`，仍在审阅）
-- **核心体验**：插入 U 盘或移动硬盘时，不再只是弹 3 秒设备提示（Fuyu 现状 `src/features/device-events/`），而是展开询问「是否读取其中的文件？」。选「是」直接在岛内浏览子目录、重命名、复制/剪切/删除、直接拖出到资源管理器或微信、一键安全弹出；选「否」在该设备拔出前静默；选「稍候提醒」几分钟后再提示。
+- **核心体验**：插入 U 盘或移动硬盘时，不再只是弹 3 秒设备提示（Fuyu 现状 `src/desktop/ui/features/device-events/`），而是展开询问「是否读取其中的文件？」。选「是」直接在岛内浏览子目录、重命名、复制/剪切/删除、直接拖出到资源管理器或微信、一键安全弹出；选「否」在该设备拔出前静默；选「稍候提醒」几分钟后再提示。
 - **Fuyu 落地**：做成官方 v3 插件（Windows 用 `WM_DEVICECHANGE`，macOS 监听 `/Volumes` 挂载），复用 Fuyu 已有的文件拖出能力，对办公/拷贝文件场景极有记忆点。
 
 ### 2. 「健康提醒」官方 v3 插件（久坐 + 喝水 + 护眼通知模式）
@@ -63,7 +63,7 @@
 ### 4. 外设电池低电量阈值与迟滞防抖
 
 - **来源**：[PR #180](https://github.com/flyl1u/fly-island/pull/180)（作者 `@SeanWang114514`）
-- **核心体验**：Fuyu 的 `src/features/peripheral-battery/` 已有外设电量展示，但尚无低电量提醒阈值设置。可补齐「低电量提醒」开关 + 阈值滑杆（5%–50%，步进 5，默认 20%）+ 迟滞防抖（电量 `<= 阈值` 且未充电提醒一次，充电或回升到 `阈值 + 10%` 才重新武装，避免临界跳变反复弹窗）。
+- **核心体验**：Fuyu 的 `src/desktop/ui/features/peripheral-battery/` 已有外设电量展示，但尚无低电量提醒阈值设置。可补齐「低电量提醒」开关 + 阈值滑杆（5%–50%，步进 5，默认 20%）+ 迟滞防抖（电量 `<= 阈值` 且未充电提醒一次，充电或回升到 `阈值 + 10%` 才重新武装，避免临界跳变反复弹窗）。
 
 ### 5. 若干低成本体验微调（可并入现有模块或任务）
 
@@ -73,7 +73,7 @@
 | **天气插件微调** | [Issue #185](https://github.com/flyl1u/fly-island/issues/185)、[#192](https://github.com/flyl1u/fly-island/issues/192)、[PR #206](https://github.com/flyl1u/fly-island/pull/206) | Fuyu 的 `@fuyu/weather` 已有 7 天预报与降雨/极端天气提醒；可补：① 一键 IP 定位（免手动搜城市）；② 温度条上标出「今日当前温度白点」；③ 预报天数可选 7 / 15 天。 |
 | **按应用自动贴边（并入 `C209`）** | [Issue #127](https://github.com/flyl1u/fly-island/issues/127)、[PR #209](https://github.com/flyl1u/fly-island/pull/209) | ① 若做浏览器自动识别，吸纳 PR #209 规则：过滤注册表 `StartMenuInternet` 中位于 `Application\app\` 的 Electron 应用（如豆包），避免误判导致反复贴边；② 顺带评估 #127「前台窗口最大化时自动贴边、无最大化窗口时恢复」选项。 |
 | **滚轮切页流畅度** | [Issue #148](https://github.com/flyl1u/fly-island/issues/148) | 对照 `wheelPageSwitch.ts`：确认连续滚轮切换不必干等上次动画结束，以及是否开放「悬停顶栏/指定区免按 Ctrl 滚轮切页」。 |
-| **录屏交付体验** | [PR #191](https://github.com/flyl1u/fly-island/pull/191)、[`fb721c44`](https://github.com/flyl1u/fly-island/commit/fb721c44) | Fuyu 已有 `src-tauri/src/recording/` 与「放进文件中转站」；可补「录完一键复制 MP4 / GIF 到剪贴板」与轻量片头片尾剪切预览。 |
+| **录屏交付体验** | [PR #191](https://github.com/flyl1u/fly-island/pull/191)、[`fb721c44`](https://github.com/flyl1u/fly-island/commit/fb721c44) | Fuyu 已有 `src/desktop/tauri/src/recording/` 与「放进文件中转站」；可补「录完一键复制 MP4 / GIF 到剪贴板」与轻量片头片尾剪切预览。 |
 | **IM 与 Agent 增量** | [Issue #172](https://github.com/flyl1u/fly-island/issues/172)、[#139](https://github.com/flyl1u/fly-island/issues/139)、[#140](https://github.com/flyl1u/fly-island/issues/140)、[PR #141](https://github.com/flyl1u/fly-island/pull/141)、[PR #205](https://github.com/flyl1u/fly-island/pull/205) | IM：`im_sources/specs.rs` 已覆盖国际版飞书 Lark，可顺手补 **LINE**；微信可选评估联系人白名单。Agent：后续按需接 **豆包桌面端**（窗口标题 + `TH32CS_SNAPPROCESS` 兜底 + 区分最小化与关闭）、**Hermes 多 profile**（扫 `profiles/*/state.db`）、**Sub2API 中转站**（我们已有 `newapi` / `openrouter`）。 |
 
 ### 6. SignPath 开源代码签名政策与干跑工作流（并入 `D114`）
@@ -87,22 +87,22 @@
 
 | 上游 Issue / PR | 主题 | Fuyu 现状（代码证据） |
 |---|---|---|
-| [Issue #161](https://github.com/flyl1u/fly-island/issues/161)、[PR #168](https://github.com/flyl1u/fly-island/pull/168) | 通知轮询引发 WPN 大量写盘（67 MB/s） | **已解**：`src-tauri/src/toast_notifications/cache.rs` 已有 `AppInfoCache` 按通知 ID 缓存来源并在消失时回收 |
-| [Issue #203](https://github.com/flyl1u/fly-island/issues/203) | 有新提醒时不自动贴边收成线 | **已有**：`src/features/messages/island/tuckHold.ts` 已有 `autoTuckHoldMessages && state.messagesUnread` |
+| [Issue #161](https://github.com/flyl1u/fly-island/issues/161)、[PR #168](https://github.com/flyl1u/fly-island/pull/168) | 通知轮询引发 WPN 大量写盘（67 MB/s） | **已解**：`src/desktop/tauri/src/toast_notifications/cache.rs` 已有 `AppInfoCache` 按通知 ID 缓存来源并在消失时回收 |
+| [Issue #203](https://github.com/flyl1u/fly-island/issues/203) | 有新提醒时不自动贴边收成线 | **已有**：`src/desktop/ui/features/messages/island/tuckHold.ts` 已有 `autoTuckHoldMessages && state.messagesUnread` |
 | [Issue #194](https://github.com/flyl1u/fly-island/issues/194) | 关机/注销时 `tao 0.35.3` `WM_ENDSESSION` panic | **已领先**：Fuyu 用 `tao 0.37.2`（`Cargo.lock:5746`）且有独立 `win32/session_end.rs`（建议 Windows 真机关机顺手核实无回归） |
 | [Issue #169](https://github.com/flyl1u/fly-island/issues/169) | 设置页「立即截图」非 async 死锁主线程 | **无此问题**：`screenshot/mod.rs:151` 的 `screenshot_start` 非阻塞派发，未在主线程 `recv_timeout` 等待自身 |
 | [Issue #183](https://github.com/flyl1u/fly-island/issues/183) | 贴边唤醒后 0.5 秒缩回吞掉闲置贴边延迟 | **机制不同**：Fuyu 将 `autoTuckRetract` 与 `autoTuckRetractDelayMs` 做成独立设置项（`useIslandTucking.ts:19`） |
 | [Issue #195](https://github.com/flyl1u/fly-island/issues/195)、[PR #213](https://github.com/flyl1u/fly-island/pull/213) | `list_agent_effort_labels` 未注册导致每 5 秒报错 | **无此问题**：仅上游遗留代码 |
-| [PR #191](https://github.com/flyl1u/fly-island/pull/191) | Windows 区域录屏 | **已有更全**：`src-tauri/src/recording/` 已支持 Win/Mac 区域录屏、系统音+麦混音、GIF 导出、文件中转站投递 |
+| [PR #191](https://github.com/flyl1u/fly-island/pull/191) | Windows 区域录屏 | **已有更全**：`src/desktop/tauri/src/recording/` 已支持 Win/Mac 区域录屏、系统音+麦混音、GIF 导出、文件中转站投递 |
 | [Issue #176](https://github.com/flyl1u/fly-island/issues/176) | 岛上系统监控（CPU/GPU/温度/内存/网速） | **已有**：官方 v3 插件 `plugins/v3/official/system-monitor/` |
 | [Issue #122](https://github.com/flyl1u/fly-island/issues/122)、[#100](https://github.com/flyl1u/fly-island/issues/100) | 轻量级快速文件检索（对接 Everything） | **已有**：官方 v3 插件 `plugins/v3/official/file-search/` |
 | [Issue #185](https://github.com/flyl1u/fly-island/issues/185)、[#192](https://github.com/flyl1u/fly-island/issues/192)、[PR #206](https://github.com/flyl1u/fly-island/pull/206) | 天气未来几天预报与降雨提醒 | **已有更全**：`plugins/v3/official/weather/` 已支持多城市、多免费源自动回退、逐小时+7天预报、降雨与极端天气提醒 |
-| [Issue #172](https://github.com/flyl1u/fly-island/issues/172)（Lark 部分） | Lark 国际版飞书消息提醒 | **已有**：`src-tauri/src/im_sources/specs.rs:168-187` 已完整匹配 `Lark` / `LarkSuite` / `Lark.exe` |
-| [Issue #166](https://github.com/flyl1u/fly-island/issues/166)、[#61](https://github.com/flyl1u/fly-island/issues/61) | 放在屏幕底部/任务栏时向上展开 | **已有**：`src-tauri/src/island/bottom_edge.rs` 与 `IslandBottomEdge.css` |
+| [Issue #172](https://github.com/flyl1u/fly-island/issues/172)（Lark 部分） | Lark 国际版飞书消息提醒 | **已有**：`src/desktop/tauri/src/im_sources/specs.rs:168-187` 已完整匹配 `Lark` / `LarkSuite` / `Lark.exe` |
+| [Issue #166](https://github.com/flyl1u/fly-island/issues/166)、[#61](https://github.com/flyl1u/fly-island/issues/61) | 放在屏幕底部/任务栏时向上展开 | **已有**：`src/desktop/tauri/src/island/bottom_edge.rs` 与 `IslandBottomEdge.css` |
 | [PR #175](https://github.com/flyl1u/fly-island/pull/175)（部分） | 跟随主屏时挂起轮询线程、剪贴板原子写盘 | **已有**：`island/watch.rs:124` 已挂起；`clipboard_history/store/backup.rs:122` 已用 `replace_file`，且已有 SQLite 存储（D147） |
 | [Issue #113](https://github.com/flyl1u/fly-island/issues/113) | 睡眠唤醒后 WebView2 变黑矩形 | **已有**：`win32/webview_visibility.rs:62` 已监听 `WM_POWERBROADCAST` 唤醒重检，配 `webview_gpu.rs` WARP 恢复 |
-| [PR #182](https://github.com/flyl1u/fly-island/pull/182)、[Issue #57](https://github.com/flyl1u/fly-island/issues/57) | 跨设备配置同步（GitHub / WebDAV） | **已有**：`src-tauri/src/sync/` 支持同步文件夹与 WebDAV |
-| [Issue #144](https://github.com/flyl1u/fly-island/issues/144)、[#48](https://github.com/flyl1u/fly-island/issues/48) | 通用本地 HTTP 上报入口 / TRAE / ZCode | **已有**：`src/features/local-api/`（C190 实时活动/CLI/MCP）及 `agent_status/harness.rs`（含 TRAE / TRAE CN / ZCode 等 18+ 家） |
+| [PR #182](https://github.com/flyl1u/fly-island/pull/182)、[Issue #57](https://github.com/flyl1u/fly-island/issues/57) | 跨设备配置同步（GitHub / WebDAV） | **已有**：`src/desktop/tauri/src/sync/` 支持同步文件夹与 WebDAV |
+| [Issue #144](https://github.com/flyl1u/fly-island/issues/144)、[#48](https://github.com/flyl1u/fly-island/issues/48) | 通用本地 HTTP 上报入口 / TRAE / ZCode | **已有**：`src/desktop/ui/features/local-api/`（C190 实时活动/CLI/MCP）及 `agent_status/harness.rs`（含 TRAE / TRAE CN / ZCode 等 18+ 家） |
 | [PR #143](https://github.com/flyl1u/fly-island/pull/143) / [#146](https://github.com/flyl1u/fly-island/pull/146) / [#204](https://github.com/flyl1u/fly-island/pull/204) / [#208](https://github.com/flyl1u/fly-island/pull/208) | 居中时钟插件与防重叠/字号修正 | **已有替代**：`world-clock` 官方插件 + `CollapsedLanes` 布局 |
 
 ## 五、明确不建议吸纳的项

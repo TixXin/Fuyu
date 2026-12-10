@@ -21,7 +21,7 @@
 - **调用侧边界**：
   - 只读方法与 `changed` 事件允许宿主与窗口代码（含桌面小组件）调用，需声明 `system:read`；
   - 所有写方法（`setVolume`、`setMuted`、`setAudioOutput`、`setBrightness`、`setKeepAwake`、`launchApp`、`trimMemoryApps`）**仅限主宿主中的插件宿主代码调用**，前端窗口（含 `desktop-widgets`）须经 `ctx.host.call` 委托自己的宿主，受限宿主一律返回 `forbidden`。
-- **Rust 侧防篡改持久化与限速**（`src-tauri/src/plugin_kernel/system_control_grants.rs`、`system_control.rs`）：
+- **Rust 侧防篡改持久化与限速**（`src/desktop/tauri/src/plugin_kernel/system_control_grants.rs`、`system_control.rs`）：
   - 授权表存 `<fuyuHome>/system-control-plugin-grants.json`（位于插件数据目录外，不给 `#[host_service]` 写入口）；
   - Tauri 命令按窗口 label 强校验：`set_plugin_system_grant` 仅 `settings` 可授予，`main` 与 `desktop-widgets*` 仅可撤销，`plugin-window-*` 一律拒绝；
   - 连续写操作（`setVolume` / `setBrightness`）10 秒最多 40 次；离散写操作（`setMuted` / `setAudioOutput` / `setKeepAwake` / `launchApp`）10 秒最多 5 次；`trimMemoryApps` 额外 30 秒冷却；
@@ -30,7 +30,7 @@
 
 ## 三、桌面小组件开放与独立桌面层
 
-1. **第三方 `island.widget/v1` 上桌面**：`src/features/desktop-widgets/plugin/settings.tsx` 动态发现已加载且支持 `s`/`m`/`l` 尺寸的第三方插件小组件，在「设置 → 外观 → 桌面组件」提供开关。
+1. **第三方 `island.widget/v1` 上桌面**：`src/desktop/ui/features/desktop-widgets/plugin/settings.tsx` 动态发现已加载且支持 `s`/`m`/`l` 尺寸的第三方插件小组件，在「设置 → 外观 → 桌面组件」提供开关。
 2. **独立插件窗口桌面层**：`windows/v1`（`ctx.windows.create` / `update`）支持可选 `layer?: "normal" | "desktop"`（默认 `"normal"`），与 `alwaysOnTop: true` 互斥；`desktop` 层复用 `win32/desktop_layer.rs` 与 `macos/desktop_layer.rs` 附着在壁纸之上、普通窗口之下，且受 `plugin-windows/v1` 的 `hideAll` 护栏统一管辖。
 
 ## 四、本地伴生服务（Local Companion）推荐模式

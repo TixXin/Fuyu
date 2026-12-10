@@ -4,7 +4,7 @@
 
 ## 2026-12-03 复查（11-19 至 12-03）
 
-> 日期：2026-12-03。问题：把上游拉到本地，读文档和代码，和 Fuyu 对比，给一份吸纳报告。范围：`git clone https://github.com/flyl1u/fly-island` 到本机 `~/Desktop/projects/fly-island`（不进仓库，HEAD `590c68e6`，2026-12-03）；读 2026-11-19 之后 `main` 上的 269 个非合并提交（含 `AGENTS.md`、`DESIGN.md`、`docs/` 的改动），按四块逐条读改动，再在本仓库 `src/`、`src-tauri/src/`、`plugins/v3/official/`、`scripts/`、`docs/` 里找对应代码。
+> 日期：2026-12-03。问题：把上游拉到本地，读文档和代码，和 Fuyu 对比，给一份吸纳报告。范围：`git clone https://github.com/flyl1u/fly-island` 到本机 `~/Desktop/projects/fly-island`（不进仓库，HEAD `590c68e6`，2026-12-03）；读 2026-11-19 之后 `main` 上的 269 个非合并提交（含 `AGENTS.md`、`DESIGN.md`、`docs/` 的改动），按四块逐条读改动，再在本仓库 `src/`、`src/desktop/tauri/src/`、`plugins/v3/official/`、`scripts/`、`docs/` 里找对应代码。
 
 ### 结论
 
@@ -28,7 +28,7 @@
 
 | # | 借鉴什么 | 上游 | 我们差在哪 |
 |---|---|---|---|
-| 1 | 开机自启：Run 值带 `--autostart`；读 `StartupApproved\Run` 识别任务管理器里的禁用；exe 换了位置就自动改写；开机自启时首次查更新推迟 5 分钟 | 6836c28a、2f85ef14、6091c077、7f26d235 | `src-tauri/src/system/startup.rs` 只写 exe 路径、只查值在不在。任务管理器里禁用后开关仍显示开；换安装目录后自启失效；`updater/checkSchedule.ts` 一律 20 秒后查 |
+| 1 | 开机自启：Run 值带 `--autostart`；读 `StartupApproved\Run` 识别任务管理器里的禁用；exe 换了位置就自动改写；开机自启时首次查更新推迟 5 分钟 | 6836c28a、2f85ef14、6091c077、7f26d235 | `src/desktop/tauri/src/system/startup.rs` 只写 exe 路径、只查值在不在。任务管理器里禁用后开关仍显示开；换安装目录后自启失效；`updater/checkSchedule.ts` 一律 20 秒后查 |
 | 2 | 会话目录只在目录树变化时重新列出（上游实测闲置 CPU 从 3.72% 降到 0.78% 核） | f70c88d2 | `useIslandAgentSessions.ts:20` 每秒轮询一次，`session_scan.rs` 每次全列所有项目目录。macOS 要另做等价实现 |
 | 3 | 手填 GLM / Z Code Key 时一起存平台；额度解析放宽：小数百分比、字符串数值、缺 unit 时按重置时间判断窗口 | d0b24c47、f19540eb | `claude_usage/plan.rs` 一律查 bigmodel，但设置说明写 z.ai 的 Key 查 api.z.ai，说明和实际行为不一致；缺 unit 的行被丢掉 |
 | 4 | DSH：最近一次会话用第三方模型时，仍显示官方余额 | e868811e | `claude_usage/dsh.rs:220` 有同样的 bug |
@@ -118,7 +118,7 @@
 
 ## 2026-11-18 首次调研（11-05 至 11-19）
 
-> 日期：2026-11-18。问题：上游仓库 flyl1u/fly-island 最近的 PR 和改动里，有哪些值得我们借鉴。范围：上游 `main` 在 2026-11-05 到 2026-11-19 之间的约 100 个提交（`gh api repos/flyl1u/fly-island/commits`），合入的 PR #55、开着的 PR #69；逐条读提交的改动，再在本仓库的 `src/`、`src-tauri/src/`、`packages/`、`docs/` 里查我们有没有。插件系统的对比见 [upstream-plugin-system.md](../plugin/upstream-plugin-system.md)（2026-11-16），这里只写那之后的新东西。
+> 日期：2026-11-18。问题：上游仓库 flyl1u/fly-island 最近的 PR 和改动里，有哪些值得我们借鉴。范围：上游 `main` 在 2026-11-05 到 2026-11-19 之间的约 100 个提交（`gh api repos/flyl1u/fly-island/commits`），合入的 PR #55、开着的 PR #69；逐条读提交的改动，再在本仓库的 `src/`、`src/desktop/tauri/src/`、`packages/`、`docs/` 里查我们有没有。插件系统的对比见 [upstream-plugin-system.md](../plugin/upstream-plugin-system.md)（2026-11-16），这里只写那之后的新东西。
 
 ### 结论
 

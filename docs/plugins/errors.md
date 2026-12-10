@@ -225,7 +225,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `permission-requires`
 
-`fuyu.permissions` 声明了高风险写权限（`"approvals:decide"` 或 `"system:audio"` / `"system:display"` / `"system:power"` / `"system:apps"`），但没同时声明对应的读权限（`"approvals:read"` 或 `"system:read"`）。补齐对应的读权限即可。
+`fuyu.permissions` 声明了高风险写权限（`"approvals:decide"`、`"approvals:submit"` 或 `"system:audio"` / `"system:display"` / `"system:power"` / `"system:apps"`），但没同时声明对应的读权限（`"approvals:read"` 或 `"system:read"`）。补齐对应的读权限即可。
 
 ### `non-replaceable`
 
@@ -242,6 +242,11 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `approvals-decide-permission`
 
 源码在使用 `approvals/v1` 的同时调用了 `decide()`，但 `fuyu.permissions` 没声明 `"approvals:decide"`（告警）。若插件需要代为裁决审批，把 `"approvals:decide"`（与 `"approvals:read"` 一起）写进 `fuyu.permissions`。
+
+
+### `approvals-submit-permission`
+
+源码在使用 `approvals/v1` 的同时调用了 `submit()`，但 `fuyu.permissions` 没声明 `"approvals:submit"`（告警）。若插件要替没有审批钩子的代理在岛上弹审批卡片，把 `"approvals:submit"`（与 `"approvals:read"` 一起）写进 `fuyu.permissions`。
 
 ### `system-control-inject`
 

@@ -6,7 +6,7 @@ import {
   normalizeCapabilitiesParams,
   normalizeSendPromptParams,
   provideControlService,
-} from "../../../src/features/agent-status/host/controlHost.mjs";
+} from "../../../src/desktop/ui/features/agent-status/host/controlHost.mjs";
 
 function fakeCtx(probes = new Map(), sendHandler = null) {
   const rustCalls = [];

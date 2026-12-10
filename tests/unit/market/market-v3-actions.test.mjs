@@ -10,10 +10,10 @@ import { actionsV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
 import { PassThrough } from "node:stream";
 import { canonicalActionText } from "../../../packages/plugin-market/src/index.mjs";
-import { SETTINGS_ONLY_METHODS, createMarketService } from "../../../src/features/updater/host/market.mjs";
+import { SETTINGS_ONLY_METHODS, createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 import { DAY, binRes, createMarketWorld, iso, revocation } from "./market-v3-fixtures.mjs";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const cleanup = [];
 after(async () => {
   for (const step of cleanup.reverse()) await step();

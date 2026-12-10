@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-const TEMPLATE_PATH = join(ROOT, "src-tauri/src/agent_status/hooks/fuyu-dsh-plugin.js");
+const TEMPLATE_PATH = join(ROOT, "src/desktop/tauri/src/agent_status/hooks/fuyu-dsh-plugin.js");
 
 function fakeCordis() {
   const listeners = new Map();

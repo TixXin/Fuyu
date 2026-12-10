@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { TRAY_MARK_HEIGHT as H, TRAY_MARK_WIDTH as W, trayMarkAlpha } from "../../../src/components/jellyfish/pixel/trayMark.ts";
-import { PIXEL_GRIDS } from "../../../src/components/jellyfish/pixel/pixelGrids.ts";
-import { PIXEL_STYLES } from "../../../src/components/jellyfish/pixel/pixelStyles.ts";
+import { TRAY_MARK_HEIGHT as H, TRAY_MARK_WIDTH as W, trayMarkAlpha } from "../../../src/desktop/ui/components/jellyfish/pixel/trayMark.ts";
+import { PIXEL_GRIDS } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelGrids.ts";
+import { PIXEL_STYLES } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelStyles.ts";
 
 function holes(alpha) {
   const seen = new Uint8Array(W * H);

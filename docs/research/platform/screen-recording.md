@@ -4,18 +4,18 @@
 
 ## 结论
 
-1. **不卡的关键是画面全程留在 GPU 里**。截到的帧是 D3D11 纹理，在 GPU 上裁剪、缩放、转成 NV12，再直接交给显卡的硬件编码器，中间不拷回内存。OBS 23 起自己的 NVENC 就是这样省掉了「GPU → 内存 → GPU」两次搬运 [1]；Cap 的 Windows 管线、微软官方示例、FFmpeg 的 ddagrab 都是这个路子 [2][3][4][5]。我们现在截图用的 GDI `BitBlt`（`src-tauri/src/win32/screen_capture.rs`）每帧都走 CPU，**录屏不能沿用**。
+1. **不卡的关键是画面全程留在 GPU 里**。截到的帧是 D3D11 纹理，在 GPU 上裁剪、缩放、转成 NV12，再直接交给显卡的硬件编码器，中间不拷回内存。OBS 23 起自己的 NVENC 就是这样省掉了「GPU → 内存 → GPU」两次搬运 [1]；Cap 的 Windows 管线、微软官方示例、FFmpeg 的 ddagrab 都是这个路子 [2][3][4][5]。我们现在截图用的 GDI `BitBlt`（`src/desktop/tauri/src/win32/screen_capture.rs`）每帧都走 CPU，**录屏不能沿用**。
 2. **采集用 Windows Graphics Capture（WGC），编码用 Media Foundation 的硬件 H.264，不带 FFmpeg**。WGC 是 Win10 1903 起的系统接口，Cap、windows-capture、微软示例都用它 [2][3][5]；ShareX 22.0（2026-10-20）也加了不依赖 FFmpeg 的原生录屏 [6]。带 FFmpeg 会让安装包大几十 MB，Cap 用它只是为了封装 MP4 和软件编码兜底 [7]，我们可以用 Media Foundation 自己的 Sink Writer 完成封装和 AAC 音频。
 3. **采集和编码分开线程，中间是有界队列**。编码跟不上时丢新来的帧并计数，而不是让队列无限变长吃内存、越录越卡：Cap 队列 240 帧，5 秒内丢帧超过 5% 就告警 [7]；windows-capture 用的是无界队列，没有背压 [3]，这一点不要学。
 4. **帧节奏决定"看着流不流畅"**。WGC 只在画面变化时才给帧，静止时一帧都没有。正确做法是保留每帧真实的采集时间戳，只在静止超过 **3 个帧间隔**后才补重复帧；Cap 原来静止 1 个间隔就补，结果和稍晚到的真帧抢同一个时间位，出现"重复一帧 + 一帧只显示 11 微秒"的抖动，后来改成 3 个间隔才修好 [8]。`MinUpdateInterval` 只能限制上限帧率，不保证恒定帧率 [3]。
 5. **音画同步靠统一的时钟**。WGC 帧的 `SystemRelativeTime` 和 WASAPI 的设备时间都是 QPC，全部减去同一个起点换算成偏移，不在不同时钟之间换算 [9]。
 6. **系统声音有个大坑：没有声音在播时 WASAPI loopback 一个包都不给**，录出来的音轨会断、和画面错位。解决办法是在同一个输出设备上开一路一直播放静音的渲染流，或者自己按时间补零 [10][11]。系统声音和麦克风混成 48 kHz 立体声，Cap 的规则是：偏差 2 ms 以内当抖动不管，2–10 ms 慢慢修正（听不出来），超过 10 ms 直接对齐、空缺补静音 [12]。
 7. **GIF 单独一路编码，画质靠好的调色板**。Cap 用 gifski，放在单独的写文件线程里 [13]；ScreenToGif 提供 gifski、KGy SOFT、FFmpeg 几种编码器 [14]；ShareX 22.1 加了不依赖 FFmpeg 的原生 GIF [6]。**授权要注意**：浮屿是 GPL-3.0-or-later，gifski 是 AGPL-3.0-or-later，按 GPLv3 第 13 条可以合在一起发布，但 gifski 那部分仍按 AGPL；它底下的 imagequant 是 GPL-3.0，和我们完全一致 [15]。
-8. **别把浮屿自己录进去**。岛上要显示录制时长和停止按钮，这些窗口用 `WDA_EXCLUDEFROMCAPTURE` 排除，仓库里已经有现成的封装（`src-tauri/src/win32/window.rs`）。WGC 默认会在被录的屏幕上画黄框，Win11 上可以用 `IsBorderRequired = false` 关掉，旧系统不支持时要能降级 [5]。
+8. **别把浮屿自己录进去**。岛上要显示录制时长和停止按钮，这些窗口用 `WDA_EXCLUDEFROMCAPTURE` 排除，仓库里已经有现成的封装（`src/desktop/tauri/src/win32/window.rs`）。WGC 默认会在被录的屏幕上画黄框，Win11 上可以用 `IsBorderRequired = false` 关掉，旧系统不支持时要能降级 [5]。
 
 ### 建议的做法
 
-- **采集**：WGC，`CreateFreeThreaded` 的帧池（2–4 个缓冲，帧率越高越多，照 Cap [5]），整屏录显示器，选区录在 GPU 上裁剪（`CopySubresourceRegion`）。可以直接用 windows-capture（MIT，2.0.1，2026-08-08 更新 [3][15]），也可以照它和 Cap 的 `scap-direct3d` 自己写进 `src-tauri/src/win32/`。
+- **采集**：WGC，`CreateFreeThreaded` 的帧池（2–4 个缓冲，帧率越高越多，照 Cap [5]），整屏录显示器，选区录在 GPU 上裁剪（`CopySubresourceRegion`）。可以直接用 windows-capture（MIT，2.0.1，2026-08-08 更新 [3][15]），也可以照它和 Cap 的 `scap-direct3d` 自己写进 `src/desktop/tauri/src/win32/`。
 - **视频编码**：`ID3D11VideoProcessor` 把 BGRA 转成 NV12，用 `MFCreateDXGISurfaceBuffer` 把纹理包成样本，交给通过 `IMFDXGIDeviceManager` 拿到 D3D 设备的硬件 H.264 编码器（Cap 的 `enc-mediafoundation` 就是这样 [2]）。
   - 宽高取偶数，任一边超过 4096 就等比缩小（硬件 H.264 的常见上限，Cap 和 ShareX 22.4 都处理了这个 [6][16]）。
   - 硬件编码器创建失败或录制中卡住（Cap：输入 30 帧没有输出、5 秒没有输出）就换软件编码器，并且记住，下次直接用软件的 [2][7]。

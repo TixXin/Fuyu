@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_BEAUTIFY, beautifyHeader, beautifyLayout, normalizeBeautify } from "../../../src/features/screenshot/beautify.ts";
+import { DEFAULT_BEAUTIFY, beautifyHeader, beautifyLayout, normalizeBeautify } from "../../../src/desktop/ui/features/screenshot/beautify.ts";
 
 test("a saved style is read back with bad or missing fields replaced, and it starts switched off", () => {
   assert.deepEqual(normalizeBeautify(undefined), DEFAULT_BEAUTIFY);

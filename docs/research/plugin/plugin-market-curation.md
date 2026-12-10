@@ -1,6 +1,6 @@
 # 插件市场精选分层与版式统一调研
 
-> 日期：2026-12-07。问题：针对群反馈 `FB-73`（#1685）指出的「插件数量多（5000+）但实用性低、UI 不统一、整洁专业程度不如 ZTools」，盘点浮屿当前插件目录来源、排序与质量信号，对比 ZTools 与 uTools 的精选、分类与版式规范，给出浮屿插件市场的落地方案。范围：核查浮屿仓内市场索引/列表源码（`packages/plugin-market/`、`src/features/updater/host/`、`src/windows/settings/`）、群反馈附图 3 张，以及联网检索 `ztools.cn`、`ZToolsTeam/ZTools-extensions`、`u.tools`、`u-tools.cn` 公开文档与介绍。相关任务：[E105](/docs/tasks/0-archive/E/E105.md)（#1685）。
+> 日期：2026-12-07。问题：针对群反馈 `FB-73`（#1685）指出的「插件数量多（5000+）但实用性低、UI 不统一、整洁专业程度不如 ZTools」，盘点浮屿当前插件目录来源、排序与质量信号，对比 ZTools 与 uTools 的精选、分类与版式规范，给出浮屿插件市场的落地方案。范围：核查浮屿仓内市场索引/列表源码（`packages/plugin-market/`、`src/desktop/ui/features/updater/host/`、`src/desktop/ui/windows/settings/`）、群反馈附图 3 张，以及联网检索 `ztools.cn`、`ZToolsTeam/ZTools-extensions`、`u.tools`、`u-tools.cn` 公开文档与介绍。相关任务：[E105](/docs/tasks/0-archive/E/E105.md)（#1685）。
 
 ## 结论
 
@@ -18,12 +18,12 @@
 
 ### 1. 目录来源与准入
 
-- **来源**：签名索引 `index.v3.json` + `.sig`（由 `src/features/updater/host/marketIndex.mjs` 拉取，经 `packages/plugin-market/src/index.mjs` 验签并校验 `index-format.mjs`）。
+- **来源**：签名索引 `index.v3.json` + `.sig`（由 `src/desktop/ui/features/updater/host/marketIndex.mjs` 拉取，经 `packages/plugin-market/src/index.mjs` 验签并校验 `index-format.mjs`）。
 - **准入要求**：所有上架版本均须有 `reviewedAt`、40 位 GitHub commit、有效 `engines.fuyu` 与 `platforms`、`icon` 资产、中英文 `displayName` / `description`；官方插件限定 `@fuyu/*` 且来自 `TixXin/fuyu`，第三方插件必须附作者公钥签名（`authorSignature`）。
 
 ### 2. 当前默认排序与已有质量信号
 
-改动前（`src/windows/settings/pluginMarketModel.ts`）：
+改动前（`src/desktop/ui/windows/settings/pluginMarketModel.ts`）：
 - 默认排序 `recommended` 仅按 5 档粗排：`0` 可装官方 → `1` 可装第三方 → `2` 已装无更新 → `3` 无可装候选 → `4` `blocked` 或未装且 `revoked`。
 - 首页 `fresh`（「还没装的」）把**全部未装插件平铺展示**，包含：
   - 当前系统不支持或浮屿版本不够的 `blocked` 插件；
@@ -76,5 +76,5 @@
 
 - ZTools 官网与插件生态介绍（2026-12-07 查询）：https://www.ztools.cn/ 、https://github.com/ZToolsTeam/ZTools-extensions
 - uTools 插件应用市场与开发者规范（2026-12-07 查询）：https://u.tools/ 、https://www.u-tools.cn/docs/developer/information/overview.html
-- 浮屿仓内市场实现：`packages/plugin-market/src/index-format.mjs`、`src/features/updater/host/marketIndex.mjs`、`src/windows/settings/pluginMarketModel.ts`、`src/windows/settings/PluginMarketCard.tsx`、`src/windows/settings/PluginMarketDetailModal.tsx`
+- 浮屿仓内市场实现：`packages/plugin-market/src/index-format.mjs`、`src/desktop/ui/features/updater/host/marketIndex.mjs`、`src/desktop/ui/windows/settings/pluginMarketModel.ts`、`src/desktop/ui/windows/settings/PluginMarketCard.tsx`、`src/desktop/ui/windows/settings/PluginMarketDetailModal.tsx`
 - 群反馈原记录：`FB-73`（2026-12-06，附图保存在本机临时目录 `/tmp/fuxi-fb/FB-73/`，不进仓库）

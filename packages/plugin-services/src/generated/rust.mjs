@@ -15,6 +15,7 @@ export const RUST_METHODS = Object.freeze([
   "approvals.decide",
   "approvals.grantStatus",
   "approvals.list",
+  "approvals.submit",
   "approvals.watch",
   "calendar.events",
   "calendar.sources",

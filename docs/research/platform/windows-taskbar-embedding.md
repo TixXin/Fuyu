@@ -50,10 +50,10 @@
 
 ### 放到岛屿上要做什么
 
-现有代码：吸附边是 `src-tauri/src/island/state.rs` 的 `Edge { Top, Left, Right, Bottom }`，底边吸附在 `island/bottom_edge.rs`，设置页的选项在 `src/windows/settings/sections/PositionSettingsSection.tsx`，前端类型是 `src/lib/settings/api.ts` 的 `IslandDockEdge`。
+现有代码：吸附边是 `src/desktop/tauri/src/island/state.rs` 的 `Edge { Top, Left, Right, Bottom }`，底边吸附在 `island/bottom_edge.rs`，设置页的选项在 `src/desktop/ui/windows/settings/sections/PositionSettingsSection.tsx`，前端类型是 `src/desktop/ui/lib/settings/api.ts` 的 `IslandDockEdge`。
 
 1. **新的吸附位置**：`Edge` 加 `Taskbar`，前端 `IslandDockEdge` 加 `"taskbar"`，设置页「吸附到」加「任务栏」（只在 Windows 显示）。这会改写到设置里的值，旧版本读到 `taskbar` 要能退回默认（对外契约，见 contracts.md）。
-2. **窗口样式**（`src-tauri/src/win32/` 里加一个 `taskbar_owner.rs` 之类）：`FindWindowW("Shell_TrayWnd")`（副屏用 `Shell_SecondaryTrayWnd`，按岛所在显示器挑）；`SetWindowLongPtrW(GWLP_HWNDPARENT, tray)`；加 `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`。离开任务栏吸附时把 owner 设回 0、样式还原。
+2. **窗口样式**（`src/desktop/tauri/src/win32/` 里加一个 `taskbar_owner.rs` 之类）：`FindWindowW("Shell_TrayWnd")`（副屏用 `Shell_SecondaryTrayWnd`，按岛所在显示器挑）；`SetWindowLongPtrW(GWLP_HWNDPARENT, tray)`；加 `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`。离开任务栏吸附时把 owner 设回 0、样式还原。
 3. **位置和大小**：折叠态高度 = 任务栏高度（不同缩放和「小任务栏」下不一样，要按实际矩形算）。空白区域：
    - 靠左对齐：任务按钮的右边到 `TrayNotifyWnd` 的左边，岛靠托盘那一侧放（和汽水音乐一样）。
    - 居中对齐：任务按钮组左边或右边，挑宽的那边。
@@ -63,7 +63,7 @@
 5. **要跟随的变化**：任务栏自动隐藏（任务栏移出屏幕时岛也藏起来或跟着走）；任务栏位置、对齐、图标数量变化；DPI 和显示器变化；全屏应用（任务栏退到下面时岛也要让开，岛现在有没有全屏检测要查一下）。可以用 `SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE)` 盯 `Shell_TrayWnd`，再加一个慢的轮询兜底。
 6. **Explorer 重启**：不靠 `TaskbarCreated` 消息，每次刷新比对窗口的所有者和当前任务栏句柄，不一样就重新设（见下文实测）。
 
-C154.1 做出来的宿主（`src-tauri/src/taskbar_host/`）和上面几点的差别：不读 `TaskbarAl`，靠 UI Automation 量出任务栏上所有按钮和托盘，按空当排位，靠左、居中、竖着的任务栏都是同一套算法；跟随任务栏用 500ms 轮询，没有用 `SetWinEventHook`；宿主只移动窗口、报告状态（`taskbar-dock-changed`），隐藏不隐藏由窗口自己决定，免得和岛自己的显示隐藏规则打架。
+C154.1 做出来的宿主（`src/desktop/tauri/src/taskbar_host/`）和上面几点的差别：不读 `TaskbarAl`，靠 UI Automation 量出任务栏上所有按钮和托盘，按空当排位，靠左、居中、竖着的任务栏都是同一套算法；跟随任务栏用 500ms 轮询，没有用 `SetWinEventHook`；宿主只移动窗口、报告状态（`taskbar-dock-changed`），隐藏不隐藏由窗口自己决定，免得和岛自己的显示隐藏规则打架。
 
 ### Explorer 重启实测（2026-11-20）
 

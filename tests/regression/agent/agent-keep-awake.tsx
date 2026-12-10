@@ -2,15 +2,15 @@ import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/windows/settings/SettingsWindow.css";
-import { I18nProvider } from "../../../src/i18n";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settingsDefaults";
-import type { IslandSettings } from "../../../src/lib/settings/types";
-import { AgentKeepAwakeButton } from "../../../src/features/agent-status/keep-awake/AgentKeepAwakeButton";
-import { AgentKeepAwakeSettings } from "../../../src/features/agent-status/AgentKeepAwakeSettings";
-import { useAgentKeepAwakeSync, useKeepAwakeState } from "../../../src/features/agent-status/keep-awake/useKeepAwake";
-import type { KeepAwakeSnapshot } from "../../../src/features/agent-status/keep-awake/api";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults";
+import type { IslandSettings } from "../../../src/desktop/ui/lib/settings/types";
+import { AgentKeepAwakeButton } from "../../../src/desktop/ui/features/agent-status/keep-awake/AgentKeepAwakeButton";
+import { AgentKeepAwakeSettings } from "../../../src/desktop/ui/features/agent-status/AgentKeepAwakeSettings";
+import { useAgentKeepAwakeSync, useKeepAwakeState } from "../../../src/desktop/ui/features/agent-status/keep-awake/useKeepAwake";
+import type { KeepAwakeSnapshot } from "../../../src/desktop/ui/features/agent-status/keep-awake/api";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 

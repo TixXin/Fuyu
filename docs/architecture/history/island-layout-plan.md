@@ -20,7 +20,7 @@
 
 | 事实 | 在哪 |
 |---|---|
-| 收起条的位置、隐藏、放进小面板在 外观 → 收起条上的项目 | `src/windows/settings/sections/CollapsedItemsSection.tsx`，存 `fuyu-collapsed-items` |
+| 收起条的位置、隐藏、放进小面板在 外观 → 收起条上的项目 | `src/desktop/ui/windows/settings/sections/CollapsedItemsSection.tsx`，存 `fuyu-collapsed-items` |
 | 右键收起的岛弹勾选清单，和上面是同一份设置 | C139.1 |
 | 插件详情有「显示在岛上」开关，也是同一个值 | C139.1 |
 | 收起条项目的样式散在各功能页：状态灯样式、会话环样式在 AI Agent 页，「剩余 N 个待办」在待办页，歌词 / Agent 标题二选一在音乐页，中心图案、用量环选哪些 Agent 在插件设置 | [design/collapsed-bar.md](../../design/collapsed-bar.md) |
@@ -121,7 +121,7 @@
 
 - `fuyu-island-pages`：`{ version: 1, order: [页面 id], hidden: [页面 id] }`。没有这个 key 时是现在的顺序。
 - `fuyu-custom-panels`：`{ version: 1, panels: [{ id, name, icon, mode: "grid" | "free", items: [{ widget, size, x, y, w, h }] }] }`，`x/y/w/h` 单位 8px。
-- 两个都进同步白名单（`src-tauri/src/sync/settings_whitelist.json`）和设置备份。
+- 两个都进同步白名单（`src/desktop/tauri/src/sync/settings_whitelist.json`）和设置备份。
 
 ## 分步（已定 D：都做）
 

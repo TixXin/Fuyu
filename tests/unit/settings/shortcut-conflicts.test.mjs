@@ -1,21 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { APPROVAL_HOTKEYS } from "../../../src/features/agent-status/approvals/approvalShortcutText.ts";
-import { NEXT_WAITING_KEYBINDING } from "../../../src/features/agent-status/host/index.mjs";
-import { OPEN_KEYBINDING as ASK_OPEN_KEYBINDING } from "../../../src/features/ask/host/index.mjs";
-import { DEFAULT_CLIPBOARD_SHORTCUT } from "../../../src/features/clipboard/shortcut.ts";
-import { DEFAULT_SHORTCUTS as SCREENSHOT_DEFAULTS, SHORTCUT_ACTIONS } from "../../../src/features/screenshot/settings.ts";
-import { openKeybindingFor } from "../../../src/features/search/host/index.mjs";
-import { OPEN_KEYBINDING as TEXT_ACTIONS_OPEN_KEYBINDING } from "../../../src/features/text-actions/host/index.mjs";
-import { DEFAULT_TIMER_SHORTCUT } from "../../../src/features/timer/timerConfig.ts";
-import { DEFAULT_SETTINGS as TRANSLATION_DEFAULTS } from "../../../src/lib/ai-services/storage.ts";
-import { DEFAULT_VOICE_SHORTCUT } from "../../../src/features/voice-input/settings.ts";
+import { APPROVAL_HOTKEYS } from "../../../src/desktop/ui/features/agent-status/approvals/approvalShortcutText.ts";
+import { NEXT_WAITING_KEYBINDING } from "../../../src/desktop/ui/features/agent-status/host/index.mjs";
+import { OPEN_KEYBINDING as ASK_OPEN_KEYBINDING } from "../../../src/desktop/ui/features/ask/host/index.mjs";
+import { DEFAULT_CLIPBOARD_SHORTCUT } from "../../../src/desktop/ui/features/clipboard/shortcut.ts";
+import { DEFAULT_SHORTCUTS as SCREENSHOT_DEFAULTS, SHORTCUT_ACTIONS } from "../../../src/desktop/ui/features/screenshot/settings.ts";
+import { openKeybindingFor } from "../../../src/desktop/ui/features/search/host/index.mjs";
+import { OPEN_KEYBINDING as TEXT_ACTIONS_OPEN_KEYBINDING } from "../../../src/desktop/ui/features/text-actions/host/index.mjs";
+import { DEFAULT_TIMER_SHORTCUT } from "../../../src/desktop/ui/features/timer/timerConfig.ts";
+import { DEFAULT_SETTINGS as TRANSLATION_DEFAULTS } from "../../../src/desktop/ui/lib/ai-services/storage.ts";
+import { DEFAULT_VOICE_SHORTCUT } from "../../../src/desktop/ui/features/voice-input/settings.ts";
 import {
   DEFAULT_PAGE_DIGIT_MODIFIERS,
   DEFAULT_PAGE_NEXT_SHORTCUT,
   DEFAULT_PAGE_PREVIOUS_SHORTCUT,
-} from "../../../src/lib/settings/pageShortcuts.ts";
-import { findShortcutConflicts, findShortcutOwner, findShortcutOwners, shortcutKey } from "../../../src/lib/shortcut/conflicts.ts";
+} from "../../../src/desktop/ui/lib/settings/pageShortcuts.ts";
+import { findShortcutConflicts, findShortcutOwner, findShortcutOwners, shortcutKey } from "../../../src/desktop/ui/lib/shortcut/conflicts.ts";
 
 const owners = [
   { id: "window", label: "打开快捷翻译", shortcut: "Ctrl+Alt+Space" },

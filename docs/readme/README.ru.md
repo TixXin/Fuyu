@@ -61,7 +61,7 @@
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Обзор Fuyu: окна, разбросанные по рабочему столу, собираются в остров у верхнего края экрана; он по очереди раскрывает задачи, музыку с текстом песни, новые сообщения, буфер обмена, перевод и запрос на одобрение от ИИ-агента, а в конце сам сворачивается" width="800" height="450"></a>
     <br>
-    <sub>Весь обзор за 43 секунды. Остров на видео — настоящий фронтенд, а не запись экрана (<a href="../../video/README.md">как это сделано</a>, на китайском) · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4">Смотреть полное видео со звуком</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day-en.mp4">Один день с Fuyu (46 секунд, с озвучкой)</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work-en.mp4">Разработка Fuyu с помощью Fuyu (2 минуты, с озвучкой)</a></sub>
+    <sub>Весь обзор за 43 секунды. Остров на видео — настоящий фронтенд, а не запись экрана (<a href="../../src/video/README.md">как это сделано</a>, на китайском) · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4">Смотреть полное видео со звуком</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day-en.mp4">Один день с Fuyu (46 секунд, с озвучкой)</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work-en.mp4">Разработка Fuyu с помощью Fuyu (2 минуты, с озвучкой)</a></sub>
   </p>
 </div>
 
@@ -210,7 +210,7 @@ pnpm tauri build    # собрать установщики
 Fuyu мы делаем все вместе, и для вас здесь тоже найдётся место:
 
 - **Сообщайте о проблемах и идеях**: откройте [issue](https://github.com/TixXin/fuyu/issues) и расскажите, что мешает или чего не хватает.
-- **Меняйте код, документацию или переводы**: присылайте pull request. В [CONTRIBUTING.md](../../CONTRIBUTING.md) описано, как это сделать и какие проверки запустить перед этим; в [AGENTS.md](../../AGENTS.md) — как устроен код (на китайском).
+- **Меняйте код, документацию или переводы**: присылайте pull request. В [CONTRIBUTING.md](../../.github/CONTRIBUTING.md) описано, как это сделать и какие проверки запустить перед этим; в [AGENTS.md](../../AGENTS.md) — как устроен код (на китайском).
 - **Напишите плагин**: трогать сам остров не нужно; когда будет готов, опубликуйте его в [маркетплейсе плагинов](https://github.com/TixXin/fuyu-plugins).
 
 <a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="Участники проекта Fuyu"></a>
@@ -234,10 +234,10 @@ Fuyu мы делаем все вместе, и для вас здесь тоже
 
 ## Лицензия
 
-[AGPL-3.0](../../LICENSE). Авторы плагинов могут выбирать собственную лицензию. Сторонние зависимости и встроенные ресурсы распространяются под своими лицензиями: их происхождение и уведомления — в [уведомлениях о сторонних компонентах](../THIRD_PARTY_NOTICES.md), а встроенные шрифты — в [заметках о шрифтах](../../src/assets/fonts/README.md).
+[AGPL-3.0](../../LICENSE). Авторы плагинов могут выбирать собственную лицензию. Сторонние зависимости и встроенные ресурсы распространяются под своими лицензиями: их происхождение и уведомления — в [уведомлениях о сторонних компонентах](../THIRD_PARTY_NOTICES.md), а встроенные шрифты — в [заметках о шрифтах](../../src/desktop/ui/assets/fonts/README.md).
 
 > [!NOTE]
-> Проект совместно поддерживают [TixXin](https://github.com/TixXin) и [ShengLin1001](https://github.com/ShengLin1001); в ноябре 2026 года он был переименован из fly-island в Fuyu. Автор оригинала, [flyl1u](https://github.com/flyl1u/fly-island), предпочитает простой и минималистичный динамический остров. Чтобы дать острову больше возможностей и позволить большему числу людей добавлять на него свои самодельные функции, этот проект пошёл своим путём, развивается сообществом и обзавёлся маркетплейсом плагинов. Мы рады pull request'ам (см. [как помочь проекту](../../CONTRIBUTING.md)), а также вашим компонентам в [маркетплейсе плагинов](https://github.com/TixXin/fuyu-plugins) или собственным плагинам, установленным локально (см. [документацию по плагинам](../plugins/README.md)).
+> Проект совместно поддерживают [TixXin](https://github.com/TixXin) и [ShengLin1001](https://github.com/ShengLin1001); в ноябре 2026 года он был переименован из fly-island в Fuyu. Автор оригинала, [flyl1u](https://github.com/flyl1u/fly-island), предпочитает простой и минималистичный динамический остров. Чтобы дать острову больше возможностей и позволить большему числу людей добавлять на него свои самодельные функции, этот проект пошёл своим путём, развивается сообществом и обзавёлся маркетплейсом плагинов. Мы рады pull request'ам (см. [как помочь проекту](../../.github/CONTRIBUTING.md)), а также вашим компонентам в [маркетплейсе плагинов](https://github.com/TixXin/fuyu-plugins) или собственным плагинам, установленным локально (см. [документацию по плагинам](../plugins/README.md)).
 
 <p align="center">
   <a href="#readme-top"><img src="../assets/readme/island-tuck.svg" alt="Наверх" width="480" height="64"></a>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applySessionFilters, folderKey, matchesFilter, normalizeSessionFilters, similarFolderPattern } from "../../../src/features/agent-status/sessionFilters.ts";
+import { applySessionFilters, folderKey, matchesFilter, normalizeSessionFilters, similarFolderPattern } from "../../../src/desktop/ui/features/agent-status/sessionFilters.ts";
 
 const session = (cwd, title = null, lastPrompt = null) => ({ cwd, title, lastPrompt });
 

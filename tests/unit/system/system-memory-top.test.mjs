@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatMemoryBytes } from "../../../src/features/system-widgets/memoryFormat.ts";
+import { formatMemoryBytes } from "../../../src/desktop/ui/features/system-widgets/memoryFormat.ts";
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;

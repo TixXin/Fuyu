@@ -1,17 +1,17 @@
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
+import "../../../src/desktop/ui/styles/tokens.css";
 import { emit } from "@tauri-apps/api/event";
-import { useImSources } from "../../../src/features/messages/im-sources/useImSources";
-import { IM_SOURCE_IDS, type ImSourceId, type ImSourceSnapshot } from "../../../src/features/messages/im-sources/imSourcesState";
-import { useMail, type MailController, sanitizeMailHtml } from "../../../src/features/messages/mail/MailPanel";
-import type { MailContent, MailSnapshot } from "../../../src/features/messages/mail/api";
-import type { MessageSource } from "../../../src/features/messages/messagePreview";
-import { useQQNotifications } from "../../../src/features/messages/qq-notifications/QQNotifications";
-import { useWeChatReminders } from "../../../src/features/messages/wechat/WeChatReminders";
-import { MessagesPanel, messagePanelHeight, type MessageView } from "../../../src/features/messages/Messages";
-import "../../../src/windows/island/IslandApp.css";
+import { useImSources } from "../../../src/desktop/ui/features/messages/im-sources/useImSources";
+import { IM_SOURCE_IDS, type ImSourceId, type ImSourceSnapshot } from "../../../src/desktop/ui/features/messages/im-sources/imSourcesState";
+import { useMail, type MailController, sanitizeMailHtml } from "../../../src/desktop/ui/features/messages/mail/MailPanel";
+import type { MailContent, MailSnapshot } from "../../../src/desktop/ui/features/messages/mail/api";
+import type { MessageSource } from "../../../src/desktop/ui/features/messages/messagePreview";
+import { useQQNotifications } from "../../../src/desktop/ui/features/messages/qq-notifications/QQNotifications";
+import { useWeChatReminders } from "../../../src/desktop/ui/features/messages/wechat/WeChatReminders";
+import { MessagesPanel, messagePanelHeight, type MessageView } from "../../../src/desktop/ui/features/messages/Messages";
+import "../../../src/desktop/ui/windows/island/IslandApp.css";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const params = new URLSearchParams(location.search);

@@ -22,7 +22,7 @@ export function resolveIdentity(stored, { testIdentity = false } = {}) {
   if (testIdentity) return { ...TEST_IDENTITY };
   const missing = ["name", "publisher", "publisherDisplayName"].filter((key) => typeof stored?.[key] !== "string" || stored[key].trim() === "");
   if (missing.length > 0) {
-    throw new Error(`src-tauri/msix/store-identity.json is missing ${missing.join(", ")}. Fill it from Partner Center (Product identity), or pass --test-identity for a local test package.`);
+    throw new Error(`src/desktop/tauri/msix/store-identity.json is missing ${missing.join(", ")}. Fill it from Partner Center (Product identity), or pass --test-identity for a local test package.`);
   }
   if (!/^CN=/.test(stored.publisher)) throw new Error(`Publisher "${stored.publisher}" should start with CN=.`);
   return { name: stored.name.trim(), publisher: stored.publisher.trim(), publisherDisplayName: stored.publisherDisplayName.trim(), storeProductId: stored.storeProductId ?? "" };

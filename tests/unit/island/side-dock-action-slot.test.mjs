@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createLoader } from "@fuyu/plugin-base/client";
-import { windowSlots } from "../../../src/features/plugin-kernel/slots.ts";
+import { windowSlots } from "../../../src/desktop/ui/features/plugin-kernel/slots.ts";
 
 const Icon = () => null;
 const SLOT = "side-dock.action/v1";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pluginHubGroups, pluginHubSelection } from "../../../src/windows/settings/pluginSettingsHub.ts";
+import { pluginHubGroups, pluginHubSelection } from "../../../src/desktop/ui/windows/settings/pluginSettingsHub.ts";
 
 function entry(id, title, extra = {}) {
   return { id, title, description: null, publisher: null, settings: true, setup: null, ...extra };

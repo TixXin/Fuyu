@@ -10,7 +10,7 @@ import {
   reconcileWhatsNewState,
   replayWhatsNew,
   unreadWhatsNewPages,
-} from "../../../src/lib/settings/whatsNew.ts";
+} from "../../../src/desktop/ui/lib/settings/whatsNew.ts";
 
 const ITEMS = [
   { page: "general", since: "0.3.14" },

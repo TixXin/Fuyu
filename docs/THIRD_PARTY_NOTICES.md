@@ -37,8 +37,8 @@ SOFTWARE.
 
 ## wechatauto-replica
 
-- Used in: `src-tauri/src/wechat_reminders/gate.rs` — the approach of switching on WeChat 4.x's Qt accessibility by setting one byte in `Weixin.dll`, and the instruction pattern used to find that byte (from `wake_uia.py`).
-- 用于：`src-tauri/src/wechat_reminders/gate.rs`——通过改 `Weixin.dll` 里一个字节打开微信 4.x 的 Qt 辅助功能的做法，以及查找这个字节用的指令特征（来自 `wake_uia.py`）。
+- Used in: `src/desktop/tauri/src/wechat_reminders/gate.rs` — the approach of switching on WeChat 4.x's Qt accessibility by setting one byte in `Weixin.dll`, and the instruction pattern used to find that byte (from `wake_uia.py`).
+- 用于：`src/desktop/tauri/src/wechat_reminders/gate.rs`——通过改 `Weixin.dll` 里一个字节打开微信 4.x 的 Qt 辅助功能的做法，以及查找这个字节用的指令特征（来自 `wake_uia.py`）。
 - License: Apache License 2.0 — https://www.apache.org/licenses/LICENSE-2.0
 
 The code in `gate.rs` was rewritten in Rust and changed (address cache, restoring the byte, one candidate tried); it is not a copy of the original file.
@@ -47,8 +47,8 @@ The code in `gate.rs` was rewritten in Rust and changed (address cache, restorin
 
 ## gifski (ImageOptim / Kornel Lesiński)
 
-- Used in: screen recording to GIF (`src-tauri/src/recording/gif.rs`), linked as the Rust library `gifski` from crates.io, unmodified.
-- 用于：录屏出 GIF（`src-tauri/src/recording/gif.rs`），以 crates.io 上的 Rust 库 `gifski` 原样链接。
+- Used in: screen recording to GIF (`src/desktop/tauri/src/recording/gif.rs`), linked as the Rust library `gifski` from crates.io, unmodified.
+- 用于：录屏出 GIF（`src/desktop/tauri/src/recording/gif.rs`），以 crates.io 上的 Rust 库 `gifski` 原样链接。
 - License: AGPL-3.0-or-later. Fuyu is AGPL-3.0-only, which this license allows. Source: https://github.com/ImageOptim/gifski
 - 许可证：AGPL-3.0-or-later。浮屿是 AGPL-3.0-only，和它兼容。源码：https://github.com/ImageOptim/gifski
 

@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildHolidayMarkMap, isStatutoryWorkday, parseHolidayTitleMark } from "../../../src/utils/workday.ts";
+import { buildHolidayMarkMap, isStatutoryWorkday, parseHolidayTitleMark } from "../../../src/desktop/ui/utils/workday.ts";
 import {
   cycleCalendarColor,
   normalizeCalendarPrefs,
   prepareCalendarEvents,
   resolveCalendarColor,
-} from "../../../src/features/calendar/calendarPrefs.ts";
-import { dueMeetingBanner, upcomingMeeting } from "../../../src/features/calendar/upcoming.ts";
-import { parseTodoInlineSyntax } from "../../../src/features/todos/inlineSyntax.ts";
-import { hasPendingRecurringSchedule, nextOccurrenceDate, readRecurrence } from "../../../src/features/todos/recurrence.ts";
-import { readTags, withTags } from "../../../src/features/todos/tags.ts";
+} from "../../../src/desktop/ui/features/calendar/calendarPrefs.ts";
+import { dueMeetingBanner, upcomingMeeting } from "../../../src/desktop/ui/features/calendar/upcoming.ts";
+import { parseTodoInlineSyntax } from "../../../src/desktop/ui/features/todos/inlineSyntax.ts";
+import { hasPendingRecurringSchedule, nextOccurrenceDate, readRecurrence } from "../../../src/desktop/ui/features/todos/recurrence.ts";
+import { readTags, withTags } from "../../../src/desktop/ui/features/todos/tags.ts";
 
 test("parseHolidayTitleMark and isStatutoryWorkday handle statutory off days and weekend makeup workdays", () => {
   assert.equal(parseHolidayTitleMark("国庆节（休）"), "off");

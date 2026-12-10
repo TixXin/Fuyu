@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import * as collapsedFitStoreModule from "../../../src/windows/island/collapsedFitStore.ts";
-import * as collapsedOverflowModule from "../../../src/windows/island/collapsedOverflow.ts";
-import * as settingsLimitsModule from "../../../src/lib/settings/settingsLimits.ts";
+import * as collapsedFitStoreModule from "../../../src/desktop/ui/windows/island/collapsedFitStore.ts";
+import * as collapsedOverflowModule from "../../../src/desktop/ui/windows/island/collapsedOverflow.ts";
+import * as settingsLimitsModule from "../../../src/desktop/ui/lib/settings/settingsLimits.ts";
 
 class FakeElement {
   constructor({ tag = "span", classes = [], attrs = {}, width = 0, clientWidth = width, scrollWidth = width, left = 0, text = "", style = {}, children = [] } = {}) {
@@ -120,14 +120,14 @@ function createOverflowHooks() {
     return exports;
   };
   const fitStore = { ...collapsedFitStoreModule, collapsedFit: collapsedFitStoreModule.createCollapsedFit() };
-  const notchOverflow = compile("../../../src/windows/island/useCollapsedOverflow.ts", {
+  const notchOverflow = compile("../../../src/desktop/ui/windows/island/useCollapsedOverflow.ts", {
     react,
     "./collapsedFitStore": fitStore,
     "./collapsedOverflow": collapsedOverflowModule,
     "./notch": { NOTCH_WING: 56, reportNotchWing: () => {} },
     "../../lib/settings/settingsLimits": settingsLimitsModule,
   });
-  const pillOverflow = compile("../../../src/windows/island/usePillOverflow.ts", {
+  const pillOverflow = compile("../../../src/desktop/ui/windows/island/usePillOverflow.ts", {
     react,
     "./collapsedFitStore": fitStore,
     "./collapsedOverflow": collapsedOverflowModule,

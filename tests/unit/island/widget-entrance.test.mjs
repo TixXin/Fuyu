@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EMPTY_ENTRANCE_BAG, WIDGET_ENTRANCES, WIDGET_ENTRANCE_EFFECTS, drawEntrance } from "../../../src/lib/theme/widgetEntrance.ts";
-import { planEntrance } from "../../../src/lib/theme/widgetEntrancePlan.ts";
-import { countText } from "../../../src/windows/island/custom-panels/entrance/entranceData.ts";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
+import { EMPTY_ENTRANCE_BAG, WIDGET_ENTRANCES, WIDGET_ENTRANCE_EFFECTS, drawEntrance } from "../../../src/desktop/ui/lib/theme/widgetEntrance.ts";
+import { planEntrance } from "../../../src/desktop/ui/lib/theme/widgetEntrancePlan.ts";
+import { countText } from "../../../src/desktop/ui/windows/island/custom-panels/entrance/entranceData.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 
 function seeded(seed) {
   let state = seed;

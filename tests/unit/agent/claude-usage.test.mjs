@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { USAGE_STALE_MS } from "../../../src/lib/agent-usage/usage.ts";
+import { USAGE_STALE_MS } from "../../../src/desktop/ui/lib/agent-usage/usage.ts";
 import {
   HIDDEN_WITHOUT_NUMBERS,
   HOVER_USAGE_PROVIDERS,
@@ -15,8 +15,8 @@ import {
   usageCardLines,
   usageColor,
   usageRings,
-} from "../../../src/features/claude-usage/usageRing.ts";
-import { en, zhCN } from "../../../src/i18n/sections/claudeUsage.ts";
+} from "../../../src/desktop/ui/features/claude-usage/usageRing.ts";
+import { en, zhCN } from "../../../src/desktop/ui/i18n/sections/claudeUsage.ts";
 
 const NOW = Date.parse("2026-11-06T08:00:00Z");
 const MINUTE = 60_000;
@@ -338,7 +338,7 @@ test("WorkBuddy and DSH format hover-only credits and wallet balances, and expla
 });
 
 test("the usage rings' config falls back to its defaults and keeps the interval in range", async () => {
-  const { storedValue, usageConfig } = await import("../../../src/features/claude-usage/usageConfig.ts");
+  const { storedValue, usageConfig } = await import("../../../src/desktop/ui/features/claude-usage/usageConfig.ts");
   assert.deepEqual(usageConfig({}), {
     providers: { claudeCode: true, codex: false, antigravity: false, glm: false, kimi: false, cursor: false, workbuddy: false, dsh: false },
     show: "used",
@@ -375,7 +375,7 @@ test("the usage rings' config falls back to its defaults and keeps the interval 
 });
 
 test("agents/v1 usage reports turn back into the ring's usage", async () => {
-  const { isServiceOff, usageFromReport } = await import("../../../src/features/claude-usage/agentUsage.ts");
+  const { isServiceOff, usageFromReport } = await import("../../../src/desktop/ui/features/claude-usage/agentUsage.ts");
   const report = { updatedAt: NOW, fiveHour: { name: "", used: 10, resetsAt: null }, sevenDay: null, models: [], plan: "Pro", source: "api", error: "tokenExpired" };
   assert.deepEqual(usageFromReport(report), { ...report, source: "api", error: { kind: "tokenExpired", message: "" } });
   assert.deepEqual(usageFromReport({ ...report, source: "antigravity", error: "endpointChanged" }), { ...report, source: "antigravity", error: { kind: "endpointChanged", message: "" } });

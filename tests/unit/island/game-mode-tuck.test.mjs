@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { INITIAL_GAME_TUCK_STATE, nextGameTuckAction } from "../../../src/windows/island/gameMode.ts";
+import { INITIAL_GAME_TUCK_STATE, nextGameTuckAction } from "../../../src/desktop/ui/windows/island/gameMode.ts";
 
 function step(state, input) {
   return nextGameTuckAction(state, input);

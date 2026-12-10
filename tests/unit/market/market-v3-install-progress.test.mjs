@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMarketService } from "../../../src/features/updater/host/market.mjs";
+import { createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 import { createMarketWorld, textRes } from "./market-v3-fixtures.mjs";
 
 test("installing a market plugin reports download bytes against the index size, then install, then start", async () => {

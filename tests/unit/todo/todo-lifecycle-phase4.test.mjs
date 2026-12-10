@@ -4,7 +4,7 @@ import {
   collectTodoImageReferences,
   droppedNoteImages,
   isExportedArchive,
-} from "../../../src/features/todos/noteImages.ts";
+} from "../../../src/desktop/ui/features/todos/noteImages.ts";
 import {
   createTodoNote,
   dailyNoteIdForDate,
@@ -13,7 +13,7 @@ import {
   projectDailyNoteFromNotes,
   seedNotesFromLegacy,
   syncDailyNoteIntoNotes,
-} from "../../../src/features/todos/notes.ts";
+} from "../../../src/desktop/ui/features/todos/notes.ts";
 
 test("legacy notes without dailyDate normalize cleanly and seedNotesFromLegacy attaches dailyDate", () => {
   const legacy = normalizeTodoNotes([

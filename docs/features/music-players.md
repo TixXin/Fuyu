@@ -5,8 +5,8 @@
 ## 怎么认出一个播放软件
 
 1. **标识**：系统报给浮屿的来源标识。Windows 上是进程名（`cloudmusic.exe`）或应用标识（`SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify`），Mac 上是包名（`com.netease.163music`），读不到歌名时是出声进程的应用名（`汽水音乐`）。
-2. **名字表**：`src-tauri/src/media_control/players.rs` 的 `KNOWN_PLAYERS`，标识里含某个词就算这个播放软件，得到一个固定的名字（`NetEase Music`）。这个名字还用来比对「是不是同一个应用」和存进 `fuyu-music-sources`，所以不改已有的名字，只往后面加词；每项的第一个词还会拼成网页播放器的来源标识，不能动。
-3. **按语言显示**：`src/features/media/playerNames.ts` 把名字表的名字换成界面语言的写法，卡片顶上、音乐页、音乐来源列表和「添加播放器」的候选都用它。
+2. **名字表**：`src/desktop/tauri/src/media_control/players.rs` 的 `KNOWN_PLAYERS`，标识里含某个词就算这个播放软件，得到一个固定的名字（`NetEase Music`）。这个名字还用来比对「是不是同一个应用」和存进 `fuyu-music-sources`，所以不改已有的名字，只往后面加词；每项的第一个词还会拼成网页播放器的来源标识，不能动。
+3. **按语言显示**：`src/desktop/ui/features/media/playerNames.ts` 把名字表的名字换成界面语言的写法，卡片顶上、音乐页、音乐来源列表和「添加播放器」的候选都用它。
 4. **兜底**：名字表不认识的，Mac 上取应用包自己的名字（`汽水音乐.app` → 汽水音乐），由命令 `get_media_source_app` 给出；再没有就显示标识本身。
 5. **图标**：同一个命令按标识找到应用再取它的图标。Mac 按包名找（找不到再按应用名找正在运行的），Windows 按进程名找正在运行的进程。找不到时卡片上用专辑封面或音符。
 
@@ -56,7 +56,7 @@ Windows 的进程名和应用标识是按各平台的安装包和已有的名字
 
 ## 已知问题
 
-- Mac 上浮屿自己播放提示音时，系统的「正在播放」曾被它占走：读到的来源变成 `com.apple.WebKit.GPU`、歌名是「Fuyu」，音乐页和换歌提示暂时读不到歌名。原因是提示音用音频元素播放，WebKit 把它登记成「正在播放」。G1.36 把 Agent 音效和计时器到点改用 Web Audio（`src/lib/sound/playSound.ts`）后不再发生；以后在 WebView 里加会响的东西都用它，不用 `new Audio()`。
+- Mac 上浮屿自己播放提示音时，系统的「正在播放」曾被它占走：读到的来源变成 `com.apple.WebKit.GPU`、歌名是「Fuyu」，音乐页和换歌提示暂时读不到歌名。原因是提示音用音频元素播放，WebKit 把它登记成「正在播放」。G1.36 把 Agent 音效和计时器到点改用 Web Audio（`src/desktop/ui/lib/sound/playSound.ts`）后不再发生；以后在 WebView 里加会响的东西都用它，不用 `new Audio()`。
 - 岛屿实验台的「插件通知」按钮发的是没有人接的旧事件，点了岛上不会出现提示（2026-11-19 发现，没有修）。
 
 ### 本地播放器（E66.17）

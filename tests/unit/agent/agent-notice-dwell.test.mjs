@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AFTER_HOVER_MS, addNotices, hoverNotices, noticeStay, pruneNotices, refreshHoverActivity, sortNotices } from "../../../src/features/agent-status/noticeDwell.ts";
+import { AFTER_HOVER_MS, addNotices, hoverNotices, noticeStay, pruneNotices, refreshHoverActivity, sortNotices } from "../../../src/desktop/ui/features/agent-status/noticeDwell.ts";
 
 const session = (sessionId, phase, replyMarker = null) => ({
   provider: "claudeCode", sessionId, cwd: null, title: sessionId, model: null, effort: null,

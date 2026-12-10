@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bundleSummary, outsidePublishers, visibleBundles, withInstalled } from "../../../src/windows/settings/pluginBundles.ts";
+import { bundleSummary, outsidePublishers, visibleBundles, withInstalled } from "../../../src/desktop/ui/windows/settings/pluginBundles.ts";
 
 const text = (zh, en) => ({ "zh-CN": zh, en });
 const member = (name, state, reason) => (reason ? { name, state, reason } : { name, state });

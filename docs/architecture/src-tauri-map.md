@@ -3,14 +3,14 @@ status: active
 last_reviewed: 2026-12-08
 ---
 
-# Rust 目录地图（src-tauri/src/）
+# Rust 目录地图（src/desktop/tauri/src/）
 
-`src-tauri/src/` 下每个模块管什么、子文件怎么分、有哪些命令和事件、Mac 上换成哪个文件。这份是用来查的：动一个模块前搜它那一行（`grep -n "<模块名>" docs/architecture/src-tauri-map.md`），不用整份读。写法规则在 [src-tauri/AGENTS.md](../../src-tauri/AGENTS.md)，两处说法不一致时以它为准；工作区里的独立 crate（`src-tauri/crates/`）也写在那里。
+`src/desktop/tauri/src/` 下每个模块管什么、子文件怎么分、有哪些命令和事件、Mac 上换成哪个文件。这份是用来查的：动一个模块前搜它那一行（`grep -n "<模块名>" docs/architecture/src-tauri-map.md`），不用整份读。写法规则在 [src/desktop/tauri/AGENTS.md](../../src/desktop/tauri/AGENTS.md)，两处说法不一致时以它为准；工作区里的独立 crate（`src/desktop/tauri/crates/`）也写在那里。
 
 新增、移动、删除模块，或模块的职责、命令变了，在同一提交里改这里。
 
 ```text
-src-tauri/src/
+src/desktop/tauri/src/
 ├── main.rs                  # 只调用 fuyu_lib::run()
 ├── lib.rs                   # 只有 mod 声明和 run()：插件、setup、托盘、collect_commands!（汇总各模块的 tauri_commands!）
 ├── tray.rs                  # 托盘图标与事件：左键、右键都开关托盘卡片（tray_menu/），卡片窗口打不开时才弹原生精简菜单（显示 / 隐藏岛屿、设置、退出），文字跟随岛屿语言（命令 set_tray_language）；Mac 菜单栏图标跟随水母画风（命令 set_tray_mark，位图由 tray_mark.rs 核对尺寸后当模板图用，并存进数据目录的 tray-mark.bin 供下次启动直接用）
@@ -24,7 +24,7 @@ src-tauri/src/
 ├── desktop_widgets/         # 桌面组件多屏画布与受控背景媒体（C233 / E109）：Windows 与 macOS 按需每屏创建 desktop-widgets-<n>（?window=desktop-widgets&monitor=<key>）分别挂 win32/desktop_layer.rs 与 macos/desktop_layer.rs；geometry.rs 做卡片矩形命中/遮挡面积/多屏解析，media.rs 提供原生选图/选文件夹、desktop-widget-media.json 授权与 1280px 降采样缩略图缓存（经 plugin_kernel/protocol.rs 的 /desktop-media/<grantId>/<index> 安全分发），runtime.rs 管理多屏槽位、动态穿透、遮挡休眠与白名单跳岛限频；命令 set_desktop_widgets_enabled / get_desktop_widgets_status / list_desktop_widget_monitors / set_desktop_widget_rects / set_desktop_widgets_interactive / open_desktop_widget_island_page / pick_desktop_widget_media / list_desktop_widget_media / remove_desktop_widget_media；其他平台走 unsupported.rs
 ├── wallpaper/               # 读各显示器的桌面壁纸给岛的背景用（get_wallpapers，thumbnail.rs 缩成 JPEG），变了发 wallpaper-changed；Mac 上是 unsupported.rs
 ├── todos/                   # 待办与每日笔记：todos.json 持久化、从旧版 localStorage 迁移、原子跨天与方案 A 归档快照（rollover.rs，rollover_todos_day）、单源循环引擎与节假日缓存（recurrence.rs，set_todo_holiday_marks）、命令与插件/本地接口读写
-├── agent_approval/          # 在岛上审批（B6 第 2 期）与插件审批服务 `approvals/v1`（E99）：127.0.0.1 上的审批端点（标准库 TcpListener，挂起时能发现 Agent 断开）、按会话排队、等待上限、agent-approval.json；监听可以停下再绑回（`pause` / `resume`）；开发版只听自己的端口，在正式数据目录写 `agent-approval.lane-<编号>.json` 报地址、停下时删掉（lane_file.rs），不接手正式版的端口、不改正式版的文件，钩子脚本先试正式版再试 lane 文件；`grants.rs` 维护 `<fuyuHome>/approval-plugin-grants.json` 两档授权表、10s/5 次限速与 50 条审计及窗口级授权命令（`get_plugin_approval_grants` / `set_plugin_approval_grant` / `get_plugin_approval_audit`）；`host.rs` 提供 `#[host_service]`（`approvals.list` / `decide` / `watch` / `grantStatus` / `clearGrant`）与按订阅转发 `approvals.arrived` / `approvals.closed`
+├── agent_approval/          # 在岛上审批（B6 第 2 期）与插件审批服务 `approvals/v1`（E99）：127.0.0.1 上的审批端点（标准库 TcpListener，挂起时能发现 Agent 断开）、按会话排队、等待上限、agent-approval.json；监听可以停下再绑回（`pause` / `resume`）；开发版只听自己的端口，在正式数据目录写 `agent-approval.lane-<编号>.json` 报地址、停下时删掉（lane_file.rs），不接手正式版的端口、不改正式版的文件，钩子脚本先试正式版再试 lane 文件；`grants.rs` 维护 `<fuyuHome>/approval-plugin-grants.json` 两档授权表、10s/5 次限速与 50 条审计及窗口级授权命令（`get_plugin_approval_grants` / `set_plugin_approval_grant` / `get_plugin_approval_audit`）；`host.rs` 提供 `#[host_service]`（`approvals.list` / `decide` / `watch` / `grantStatus` / `clearGrant`）与按订阅转发 `approvals.arrived` / `approvals.closed`；`submit.rs` 提供 `approvals.submit`（B117）：插件替没有审批钩子的代理（`decision.rs` 的 `SUBMITTABLE`，目前只有不进 HTTP 路由的 `Agent::Antigravity`）入队，请求带 `submittedBy`，每插件同时 4 条、10 秒 10 次，结果经宿主事件 `approvals.submitted` 推回
 ├── agent_status/            # AI 代理状态：快照、运行标记、各家代理的钩子安装和会话读取，harness.rs 的 HARNESSES 登记 21 家（Codex、Claude Code、WorkBuddy、Antigravity、DeepSeek Harness、opencode、Qoder、CodeBuddy、Qwen Code、TRAE、TRAE CN、ZCode、Kimi Code、MiMo、Grok、Copilot、Droid、pi、Cursor、Doubao、Hermes），每家一个 `<名>.rs`，点会话跳窗口在 focus.rs 和 `*_focus.rs`（豆包桌面端含 `TH32CS_SNAPPROCESS` 兜底与唤醒在 `doubao.rs`），SSH 远程在 `remote_*.rs`；harnesses/*.json 是照抄 Claude Code 钩子的兼容代理（Qoder、CodeBuddy、Qwen Code）的描述，build.rs 生成 compat_harnesses.rs 再 include!；codex_oauth_usage.rs 为 Codex 可选只读官方 OAuth 额度与重置卡查询（B116，只读 `~/.codex/auth.json` 与 `config.toml`，绝不写回，由 `get_codex_usage` 与本地 `codex_usage.rs` 合并）；cost/ 是 Claude Code、Codex 的花费估算（B100.5，读本地 JSONL 日志，单价用编入的 prices.json，每天从 LiteLLM 更新一次存数据目录的 agent-prices.json，命令 get_agent_cost）；hooks/ 为编入二进制的 hook 脚本；sound_packs.rs 为导入的音效包（应用数据目录的 sound-packs/）；session_files.rs 为会话列表要读的会话文件：按目录树缓存，树没变（platform::tree_watch，Windows 的 FindFirstChangeNotificationW、Mac 的 FSEvents，只认新建、删除、改名）就沿用上次的列表、只重取时间窗口内文件的修改时间，每 10 秒兜底全列（B103）；status_watch.rs 在第一次 get_agent_status 后起线程每 200 ms 读状态快照，有变化才发 agent-status-changed（D153）；idle_probe.rs 是量闲置轮询耗时的忽略测试
 │                            #   reply_marker.rs：可选的回复状态标记（B9），增删 CLAUDE.md 里岛屿自己的那段说明、识别回复末行的标记
 │                            #   transcript/：统一会话历史增量读取服务 `agents.transcript/v1`（E113.1），locate.rs 定位 Claude（CLI/Desktop）、Antigravity、Codex、DeepSeek、WorkBuddy、Cursor 本地转录并防路径穿越，parsers.rs 规范化为 Session IR，mod.rs 做 8 KB UTF-8 截断、敏感字段脱敏、摘要降级与 #[host_service("agents.transcript.tail" / "watch")]，watch.rs 按订阅启停零后台轮询推送 agents.transcript.appended

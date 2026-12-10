@@ -1,0 +1,180 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import type { Context } from "@fuyu/plugin-base";
+import { approvalsV1 } from "@fuyu/plugin-services";
+import { antigravityPresent, install, installed, layoutOf, uninstall, type Layout } from "./install.ts";
+import { DEFAULT_CONFIG, METHODS, normalizeConfig, remember, TOPICS, type ApprovalConfig, type ApprovalState, type ProblemCode, type RecentCall, type Verdict } from "./model.ts";
+import { cliDecidesAlone, isCliSession, isReadOnly, parseCliRules, parseToolCall, replyFor, toolInputFor, WATCHED_TOOL, type HookReply, type ToolCall } from "./policy.ts";
+
+export const name = "@fuyu/antigravity-approval";
+export const inject = {
+  clients: null,
+  "approvals/v1": { required: false },
+};
+
+const VERSION = "0.1.0";
+const MAX_BODY_BYTES = 64 * 1024;
+
+function readConfig(dir: string): ApprovalConfig {
+  try {
+    return normalizeConfig(JSON.parse(readFileSync(join(dir, "config.json"), "utf8")));
+  } catch {
+    return DEFAULT_CONFIG;
+  }
+}
+
+function readCliRules(home: string) {
+  try {
+    return parseCliRules(JSON.parse(readFileSync(join(home, ".gemini", "antigravity-cli", "settings.json"), "utf8")));
+  } catch {
+    return parseCliRules(null);
+  }
+}
+
+function sameKey(given: unknown, key: string): boolean {
+  if (typeof given !== "string" || given.length !== key.length) return false;
+  return timingSafeEqual(Buffer.from(given), Buffer.from(key));
+}
+
+function readBody(req: IncomingMessage): Promise<string | null> {
+  return new Promise((resolve) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        resolve(null);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", () => resolve(null));
+  });
+}
+
+export function apply(ctx: Context) {
+  const approvals = ctx.services.get(approvalsV1);
+  // eslint-disable-next-line fuyu/review-sensitive -- the plugin installs its Antigravity hook under ~/.gemini and reads the agy CLI permission rules there
+  const home = homedir();
+  const layout: Layout = layoutOf(home);
+  let config = readConfig(ctx.dataDir);
+  let server: Server | null = null;
+  let problem: ProblemCode | null = null;
+  let recent: RecentCall[] = [];
+  let chain: Promise<unknown> = Promise.resolve();
+
+  const snapshot = (): ApprovalState => ({ config, installed: server !== null && installed(layout), problem, recent, updatedAt: Date.now() });
+  const publish = () => ctx.clients.publish(TOPICS.state, snapshot());
+  const note = (call: ToolCall, verdict: Verdict) => {
+    recent = remember(recent, { at: Date.now(), command: call.command || call.toolName, verdict });
+    publish();
+  };
+
+  const judge = async (raw: string): Promise<HookReply> => {
+    let call: ToolCall | null = null;
+    try {
+      call = parseToolCall(JSON.parse(raw));
+    } catch {
+      return {};
+    }
+    if (!call || call.toolName !== WATCHED_TOOL || !config.enabled) return {};
+    const quiet = (config.skipReadOnly && isReadOnly(call.command)) || (config.followCliRules && isCliSession(call.transcriptPath) && cliDecidesAlone(call.command, readCliRules(home)));
+    if (quiet) {
+      note(call, "skipped");
+      return {};
+    }
+    try {
+      const outcome = await approvals.submit({ agent: "antigravity", sessionId: call.sessionId, toolName: call.toolName, toolInput: toolInputFor(call), ...(call.cwd ? { cwd: call.cwd } : {}) });
+      if (problem === "no-approvals") problem = null;
+      note(call, outcome.decision);
+      return replyFor(outcome);
+    } catch (error) {
+      if ((error as { code?: unknown })?.code === "not-ready") problem = "no-approvals";
+      note(call, "ask");
+      return {};
+    }
+  };
+
+  const answer = (res: ServerResponse, reply: HookReply) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(reply));
+  };
+
+  const listen = (key: string) =>
+    new Promise<Server>((resolve, reject) => {
+      const next = createServer((req, res) => {
+        if (req.method !== "POST" || req.url !== "/pre-tool-use" || !sameKey(req.headers["x-fuyu-key"], key)) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        void readBody(req)
+          .then((raw) => (raw === null ? {} : judge(raw)))
+          .catch(() => ({}))
+          .then((reply) => answer(res, reply));
+      });
+      next.once("error", reject);
+      next.listen(0, "127.0.0.1", () => resolve(next));
+    });
+
+  async function stop() {
+    uninstall(layout);
+    const current = server;
+    server = null;
+    if (current) await new Promise<void>((resolve) => current.close(() => resolve()));
+  }
+
+  async function start() {
+    problem = null;
+    if (!config.enabled) return;
+    if (!antigravityPresent(layout)) {
+      problem = "no-antigravity";
+      return;
+    }
+    const key = randomBytes(24).toString("hex");
+    try {
+      server = await listen(key);
+      const address = server.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      install(layout, { node: process.execPath, platform: process.platform, version: VERSION, port, key });
+    } catch {
+      problem = "start-failed";
+      await stop();
+    }
+  }
+
+  const restart = () => {
+    chain = chain.then(async () => {
+      await stop();
+      await start();
+      publish();
+    });
+    return chain;
+  };
+
+  ctx.clients.handle(METHODS.state, async () => {
+    await chain;
+    return snapshot();
+  });
+
+  ctx.clients.handle(METHODS.setConfig, async (patch: unknown) => {
+    const before = config;
+    config = normalizeConfig(patch, config);
+    writeFileSync(join(ctx.dataDir, "config.json"), JSON.stringify(config), "utf8");
+    if (before.enabled !== config.enabled) await restart();
+    else publish();
+    return snapshot();
+  });
+
+  ctx.effect(() => () => {
+    uninstall(layout);
+    chain = chain.then(stop);
+  }, "antigravity-approval");
+
+  void restart();
+}

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { MEDIA_DIR } from "../../../src/features/updater/host/marketMedia.mjs";
+import { MEDIA_DIR } from "../../../src/desktop/ui/features/updater/host/marketMedia.mjs";
 import { createMarketWorld } from "./market-v3-fixtures.mjs";
 
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"/>');

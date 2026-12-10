@@ -2,9 +2,9 @@ import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import { I18nProvider } from "../../../src/i18n";
-import { PinWindow } from "../../../src/windows/screenshot/PinWindow";
+import "../../../src/desktop/ui/styles/tokens.css";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { PinWindow } from "../../../src/desktop/ui/windows/screenshot/PinWindow";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 

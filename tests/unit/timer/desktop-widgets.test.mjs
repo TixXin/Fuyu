@@ -23,7 +23,7 @@ import {
   updateDesktopWidgetPosition,
   widgetIdOf,
   widgetsForMonitor,
-} from "../../../src/features/desktop-widgets/layout.ts";
+} from "../../../src/desktop/ui/features/desktop-widgets/layout.ts";
 
 test("desktop widgets default to disabled with sensible starter layout and opacity", () => {
   assert.equal(DEFAULT_DESKTOP_WIDGETS_SETTINGS.enabled, false);

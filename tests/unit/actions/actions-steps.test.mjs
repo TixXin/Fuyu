@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { httpRequest } from "../../../src/features/actions/host/http.mjs";
-import { inputMatches, regexTest } from "../../../src/features/actions/host/match.mjs";
-import { cleanEnv, runProgram } from "../../../src/features/actions/host/program.mjs";
-import { runSteps } from "../../../src/features/actions/host/runner.mjs";
-import { createSteps } from "../../../src/features/actions/host/steps.mjs";
-import { transformText } from "../../../src/features/actions/host/transform.mjs";
+import { httpRequest } from "../../../src/desktop/ui/features/actions/host/http.mjs";
+import { inputMatches, regexTest } from "../../../src/desktop/ui/features/actions/host/match.mjs";
+import { cleanEnv, runProgram } from "../../../src/desktop/ui/features/actions/host/program.mjs";
+import { runSteps } from "../../../src/desktop/ui/features/actions/host/runner.mjs";
+import { createSteps } from "../../../src/desktop/ui/features/actions/host/steps.mjs";
+import { transformText } from "../../../src/desktop/ui/features/actions/host/transform.mjs";
 
 function fakeServices(overrides = {}) {
   const calls = [];
@@ -271,7 +271,7 @@ process.stdout.write(JSON.stringify({ calls, stalls, wrong }));
 `;
 
 test("a quick pattern still matches when the whole process stalls past 50 ms in the middle of a check", { skip: process.platform === "win32" && "Windows has no SIGSTOP" }, async () => {
-  const matcher = new URL("../../../src/features/actions/host/match.mjs", import.meta.url).href;
+  const matcher = new URL("../../../src/desktop/ui/features/actions/host/match.mjs", import.meta.url).href;
   const child = spawn(process.execPath, ["--input-type=module", "-e", STALLED_MATCHER, matcher], { stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   let running = true;

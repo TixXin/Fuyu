@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstPublishedAt, marketSince, packageIcon, pluginIcon, pluginKeywords, pluginScreenshots, versionScreenshots } from "../../../src/features/updater/host/marketListing.mjs";
+import { firstPublishedAt, marketSince, packageIcon, pluginIcon, pluginKeywords, pluginScreenshots, versionScreenshots } from "../../../src/desktop/ui/features/updater/host/marketListing.mjs";
 import { createMarketWorld } from "./market-v3-fixtures.mjs";
 
 const icon = (name) => ({ url: `https://example.com/${name}.svg`, sha256: "a".repeat(64) });

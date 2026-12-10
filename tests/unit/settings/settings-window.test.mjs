@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/lib/settings/settings.ts";
-import { AGENT_LIGHT_JELLYFISH_MIGRATION_KEY, COLLAPSED_TEXT_DEFAULT_MIGRATION_KEY, GLASS_BACKDROP_DEFAULT_MIGRATION_KEY, STORAGE_KEY } from "../../../src/lib/settings/storage.ts";
-import { createSettingsSyncController } from "../../../src/lib/settings/useIslandSettings.ts";
+import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { AGENT_LIGHT_JELLYFISH_MIGRATION_KEY, COLLAPSED_TEXT_DEFAULT_MIGRATION_KEY, GLASS_BACKDROP_DEFAULT_MIGRATION_KEY, STORAGE_KEY } from "../../../src/desktop/ui/lib/settings/storage.ts";
+import { createSettingsSyncController } from "../../../src/desktop/ui/lib/settings/useIslandSettings.ts";
 import {
   PANEL_PREVIEW_STORAGE_KEY,
   PANEL_PREVIEW_THROTTLE_MS,
   isFreshPositionReset,
   parsePanelPreview,
   requestPanelPreview,
-} from "../../../src/windows/settings/storage.ts";
+} from "../../../src/desktop/ui/windows/settings/storage.ts";
 
 function withMockStorage(initial, run) {
   const store = new Map(Object.entries(initial));

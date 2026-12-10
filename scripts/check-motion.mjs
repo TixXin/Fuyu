@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { DESKTOP_UI_DIR, isOtherAppDir } from "./app-dirs.mjs";
 
-const ROOT_DIR = "src";
-const EXEMPT = [/^src\/styles\/tokens\.css$/];
+const ROOT_DIR = DESKTOP_UI_DIR;
+const EXEMPT = [/^src\/desktop\/ui\/styles\/tokens\.css$/];
 const DECLARATION = /(^|[;{\s])((?:transition|animation)(?:-duration|-timing-function)?)\s*:([^;{}]*)/g;
 const KEYWORD = /(^|[\s,])(ease|ease-in|ease-out|ease-in-out)(?=[\s,]|$)/;
 const TIME = /(^|[\s,])(\d*\.?\d+)(ms|s)(?=[\s,]|$)/;
@@ -85,6 +86,7 @@ function cssFiles(dir, root) {
   const files = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
+    if (entry.isDirectory() && (entry.name === "node_modules" || isOtherAppDir(relative(root, full)))) continue;
     if (entry.isDirectory()) files.push(...cssFiles(full, root));
     else if (entry.name.endsWith(".css")) files.push(relative(root, full).split(sep).join("/"));
   }

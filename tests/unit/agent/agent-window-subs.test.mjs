@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { quotaAlertText } from "../../../src/features/agent-status/quotaAlerts.ts";
+import { quotaAlertText } from "../../../src/desktop/ui/features/agent-status/quotaAlerts.ts";
 import {
   collectPersonalCredits,
   creditAdviceBanners,
   takeExpiringCreditAlerts,
-} from "../../../src/features/agent-status/reset-feed/creditAdvisor.ts";
+} from "../../../src/desktop/ui/features/agent-status/reset-feed/creditAdvisor.ts";
 import {
   confirmWindowReset,
   detectEarlyResets,
@@ -15,8 +15,8 @@ import {
   subscribableWindows,
   takeDueWindowSubs,
   toggleWindowSub,
-} from "../../../src/features/agent-status/reset-feed/windowSubs.ts";
-import { en as agentEn, zhCN as agentZh } from "../../../src/i18n/sections/agent.ts";
+} from "../../../src/desktop/ui/features/agent-status/reset-feed/windowSubs.ts";
+import { en as agentEn, zhCN as agentZh } from "../../../src/desktop/ui/i18n/sections/agent.ts";
 
 const NOW = 1_796_828_400_000;
 

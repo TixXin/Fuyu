@@ -14,7 +14,7 @@ import { PeerHub } from "../../../packages/plugin-base/src/host/peer.mjs";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
 import { connectedSubscribers } from "../../../packages/plugin-base/src/host/sockets.mjs";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 
 const cleanup = [];
 after(async () => {

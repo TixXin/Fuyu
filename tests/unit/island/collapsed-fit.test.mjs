@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCollapsedFit, fitFloor, holdFitWidth } from "../../../src/windows/island/collapsedFitStore.ts";
-import { collapsedWidth } from "../../../src/windows/island/collapsedWidth.ts";
-import { MAX_COLLAPSED_ISLAND_WIDTH, MAX_FITTED_COLLAPSED_WIDTH, maxCollapsedIslandWidth, maxCollapsedWidthExtra } from "../../../src/windows/island/layout.ts";
-import { MAX_COLLAPSED_WIDTH_EXTRA, MIN_COLLAPSED_WIDTH_EXTRA } from "../../../src/lib/settings/settingsLimits.ts";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
+import { createCollapsedFit, fitFloor, holdFitWidth } from "../../../src/desktop/ui/windows/island/collapsedFitStore.ts";
+import { collapsedWidth } from "../../../src/desktop/ui/windows/island/collapsedWidth.ts";
+import { MAX_COLLAPSED_ISLAND_WIDTH, MAX_FITTED_COLLAPSED_WIDTH, maxCollapsedIslandWidth, maxCollapsedWidthExtra } from "../../../src/desktop/ui/windows/island/layout.ts";
+import { MAX_COLLAPSED_WIDTH_EXTRA, MIN_COLLAPSED_WIDTH_EXTRA } from "../../../src/desktop/ui/lib/settings/settingsLimits.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 
 test("a reading that changes every second settles on one width instead of following each value", () => {
   let held;

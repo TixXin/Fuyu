@@ -1,24 +1,24 @@
 import { act, StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/SettingsWindow.css";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
 import { ipc, locale, market, NORMAL, HOST } from "./pluginPageMocks";
 import { ICON_SVG, MARKET_BUNDLES, MARKET_PLUGINS, marketFixture, REMOTE_ICON, RSS_DETAILS, TOOLBOX_PACKAGE } from "./pluginMarketFixtures";
 import { checkDetailLead, checkUnifiedCardLayout } from "./pluginMarketCurationChecks";
 import { checkManualSignatureModals } from "./pluginMarketSignatureChecks";
-import { I18nProvider, TRANSLATIONS } from "../../../src/i18n";
-import type { PluginHostConnector } from "../../../src/windows/settings/usePluginHostStatus";
-import type { PluginMarketViewProps } from "../../../src/windows/settings/PluginMarketView";
+import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
+import type { PluginHostConnector } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
+import type { PluginMarketViewProps } from "../../../src/desktop/ui/windows/settings/PluginMarketView";
 
-const { PluginMarketPage } = await import("../../../src/windows/settings/PluginMarketPage");
-const { PluginMarketView } = await import("../../../src/windows/settings/PluginMarketView");
-const { PluginMarketHeaderActions } = await import("../../../src/windows/settings/PluginMarketHeaderActions");
-const { PluginsSettingsPage } = await import("../../../src/windows/settings/PluginsSettingsPage");
-const { requestMarketView, requestPluginDetail } = await import("../../../src/windows/settings/pluginPageHandoff");
-const { SettingsSidebar } = await import("../../../src/windows/settings/SettingsSidebar");
-await import("../../../src/windows/settings/slots/categories");
+const { PluginMarketPage } = await import("../../../src/desktop/ui/windows/settings/PluginMarketPage");
+const { PluginMarketView } = await import("../../../src/desktop/ui/windows/settings/PluginMarketView");
+const { PluginMarketHeaderActions } = await import("../../../src/desktop/ui/windows/settings/PluginMarketHeaderActions");
+const { PluginsSettingsPage } = await import("../../../src/desktop/ui/windows/settings/PluginsSettingsPage");
+const { requestMarketView, requestPluginDetail } = await import("../../../src/desktop/ui/windows/settings/pluginPageHandoff");
+const { SettingsSidebar } = await import("../../../src/desktop/ui/windows/settings/SettingsSidebar");
+await import("../../../src/desktop/ui/windows/settings/slots/categories");
 
 const text = TRANSLATIONS[locale].settings.pluginHost.marketPage;
 const zh = locale === "zh-CN";

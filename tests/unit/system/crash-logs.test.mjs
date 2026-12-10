@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { crashLogFileName, crashLogTarget } from "../../../src/windows/settings/sections/crashLogsModel.ts";
+import { crashLogFileName, crashLogTarget } from "../../../src/desktop/ui/windows/settings/sections/crashLogsModel.ts";
 
 describe("crashLogsModel", () => {
   it("extracts basename from Windows and POSIX crash log paths", () => {

@@ -20,7 +20,7 @@ E36.1（#291）第 9 步的测量：宿主进程本身的内存、启动时间�
 
 - **整个岛屿**：开着第 3 版（`FUYU_PLUGINS_V3=1`，没有插件）比关着多一个 Node 宿主进程，`phys_footprint` 一直是 24.8–25.1 MB，其余进程没有多出东西；在 40 MB 的验收线以内。三次交替测量的差是 −6、+13、+17 MB，被 WebKit 自己的起伏（同一种设置两次之间差 50 MB 以上）盖住了，所以按宿主进程本身算多 25 MB。冷启动开着和关着一样（690 对 679 ms），都比基线的约 0.8 秒快；岛屿不等宿主就绪，这和方案的设计一致。
 - 宿主自己约 28 MB，离方案的验收线（整个岛屿比基线多不超过 40 MB）有十来 MB 的余量，空插件几乎不占内存。真插件的代价要等第 3 阶段内置功能变成插件后再量。
-- **发现一处可以改的**：Rust 的看管（`src-tauri/crates/plugin-base/src/supervisor.rs` 的 `watch`）每过 `ping_every`（默认 1 秒）才看一次宿主退出没有，所以宿主崩溃后要 0–1 秒才被发现，平均多等约 0.5 秒。第 0 阶段的临时代码每 250 ms 查一次，恢复约 0.3 秒。建议：宿主的标准输出读到 EOF（管道那头没了）时唤醒看管线程（`Inner::wake`），这样崩溃后几毫秒就能发现，恢复时间回到约 0.16 秒；卡死仍然靠心跳。这只是看管的参数，不影响正确性。已在 #347 改好（读到 EOF 就唤醒看管），上面「按 1 秒间隔」那一行是改之前的情况。
+- **发现一处可以改的**：Rust 的看管（`src/desktop/tauri/crates/plugin-base/src/supervisor.rs` 的 `watch`）每过 `ping_every`（默认 1 秒）才看一次宿主退出没有，所以宿主崩溃后要 0–1 秒才被发现，平均多等约 0.5 秒。第 0 阶段的临时代码每 250 ms 查一次，恢复约 0.3 秒。建议：宿主的标准输出读到 EOF（管道那头没了）时唤醒看管线程（`Inner::wake`），这样崩溃后几毫秒就能发现，恢复时间回到约 0.16 秒；卡死仍然靠心跳。这只是看管的参数，不影响正确性。已在 #347 改好（读到 EOF 就唤醒看管），上面「按 1 秒间隔」那一行是改之前的情况。
 
 ## 环境
 
@@ -104,7 +104,7 @@ node scripts/plugins-v3/measure-host.mjs soak --plugins 10 --minutes 10 --every 
 
 测法和 [进度](../../architecture/plugins/v3-progress.md)「基线和实测」里 macOS 的基线一样，只多了开关这一项：
 
-- 构建：`CARGO_PROFILE_DEV_OPT_LEVEL=3 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=src-tauri/target/agents pnpm tauri build --debug --no-bundle`，代码是 `main` 的 `4170b870`。和 Windows 一样，这个目录相对 `src-tauri` 解析，产物在 `src-tauri/src-tauri/target/agents/debug/fuyu`（基线那次的记录写的是 `src-tauri/target/agents`）。同一个可执行文件量两种设置：开关只看环境变量，开发构建（`debug_assertions`）里设 `FUYU_PLUGINS_V3=1` 才拉起宿主。
+- 构建：`CARGO_PROFILE_DEV_OPT_LEVEL=3 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=src/desktop/tauri/target/agents pnpm tauri build --debug --no-bundle`，代码是 `main` 的 `4170b870`。和 Windows 一样，这个目录相对 `src/desktop/tauri` 解析，产物在 `src/desktop/tauri/src/desktop/tauri/target/agents/debug/fuyu`（基线那次的记录写的是 `src/desktop/tauri/target/agents`）。同一个可执行文件量两种设置：开关只看环境变量，开发构建（`debug_assertions`）里设 `FUYU_PLUGINS_V3=1` 才拉起宿主。
 - 身份：`FOCUSD_DEV_LANE=36`，数据是基线那次复制的副本。开着时宿主用这台电脑上的 Node 26.12.0（`/opt/homebrew/bin/node`），`plugins-v3/plugins.yml` 是 `[]`，也就是没有插件；每次启动的日志里都有 `[plugins-v3] host ready`。
 - 冷启动：临时项目的 `tools/launch-time` 拉起进程，到屏幕上出现这个进程的第一个窗口（每 2 ms 查一次）。每次看到窗口 3 秒后结束进程，隔 8 秒再启动。关、开交替，各 5 次。
 - 内存：`tools/mem.py <pid> 20 180`，岛屿进程加上记在它名下的全部进程（WebKit 的辅助进程、媒体适配脚本、音频辅助进程，开着时还有 Node 宿主）的 `phys_footprint` 之和，启动 20 秒后每 10 秒读一次、读 180 秒，取中位数。关、开交替，各 3 次。
@@ -169,7 +169,7 @@ node scripts/plugins-v3/measure-host.mjs soak --plugins 10 --minutes 10 --every 
 
 ### 宿主为什么是 64 MB
 
-2026-11-15 在同一台机器上查的。宿主用 `node scripts/plugins-v3/bundle-host.mjs` 打成的单文件（`src-tauri/target/plugins-v3/host/main.mjs`），没有插件，Node 26.12.0，启动 8 秒后读 5 次取中位数，每种跑 2 次。
+2026-11-15 在同一台机器上查的。宿主用 `node scripts/plugins-v3/bundle-host.mjs` 打成的单文件（`src/desktop/tauri/target/plugins-v3/host/main.mjs`），没有插件，Node 26.12.0，启动 8 秒后读 5 次取中位数，每种跑 2 次。
 
 | 进程 | 私有内存（MB） | 工作集（MB） |
 |---|---|---|
@@ -267,10 +267,10 @@ node scripts/plugins-v3/measure-host.mjs soak --plugins 10 --busy 1 --minutes 48
 1. 构建（PowerShell，在仓库根目录）：
 
    ```powershell
-   $env:CARGO_PROFILE_DEV_OPT_LEVEL='3'; $env:CARGO_PROFILE_DEV_DEBUG='0'; $env:CARGO_TARGET_DIR='src-tauri/target/agents'; pnpm tauri build --debug --no-bundle
+   $env:CARGO_PROFILE_DEV_OPT_LEVEL='3'; $env:CARGO_PROFILE_DEV_DEBUG='0'; $env:CARGO_TARGET_DIR='src/desktop/tauri/target/agents'; pnpm tauri build --debug --no-bundle
    ```
 
-   产物在 `src-tauri\src-tauri\target\agents\debug\fuyu.exe`。
+   产物在 `src\desktop\tauri\src\desktop\tauri\target\agents\debug\fuyu.exe`。
 2. 关着量：`$env:FOCUSD_DEV_LANE='36'`，不设 `FUYU_PLUGINS_V3`（或 `Remove-Item Env:FUYU_PLUGINS_V3`），按基线的做法量冷启动 5 次、内存 2 次（私有内存，岛屿进程和全部子孙进程之和）。
 3. 开着量：同一个窗口里再设 `$env:FUYU_PLUGINS_V3='1'`，用同一个 `fuyu.exe` 再量一遍。开着时子孙进程里会多一个 `node.exe`（宿主），它要用电脑上 22.15 以上的 Node，找不到时会下载官方的一份到数据目录，第一次启动要先等它下完再量；日志里出现 `[plugins-v3] host ready` 才算开着了。
 4. 关、开交替着量，减法照基线：数据副本里启用的第 2 版插件（PowerShell 约 162 MB、Node 约 21 MB）两边都在，或者两边都先关掉，写明是哪种。宿主的 `node.exe` 单独记一个数。

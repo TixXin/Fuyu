@@ -80,10 +80,10 @@
 
 ## 怎么守住
 
-1. **检查脚本**：新加 `scripts/check-secret-fields.mjs`，进 `pnpm check`。扫 `src-tauri/src/**/*.rs` 里带 `Serialize` 的结构体和枚举，字段名（`serde(rename_all)` 之前的蛇形名）按 `_` 切开后含 `token`、`secret`、`password`、`passwd`、`apikey`、`api_key`、`authorization`、`cookie`、`credential`、`private_key`、`device_key`，且类型是 `String`、`Option<String>`、`Vec<String>` 或 `serde_json::Value` 的，报错；`#[serde(skip)]`、`skip_serializing` 的不算，`bool` 不算（例如 `InfoItem.secret` 是开关）。只序列化到文件、不交给窗口的配置（`LocalApiConfig`、`ApprovalConfig` 等）和上面的例外名单登记在 `scripts/secret-fields-allowlist.json`，每条写 `{ file, type, field, reason }`。和行数白名单不同，这份可以新增，但新增要在 PR 正文写理由，评审时看。
+1. **检查脚本**：新加 `scripts/check-secret-fields.mjs`，进 `pnpm check`。扫 `src/desktop/tauri/src/**/*.rs` 里带 `Serialize` 的结构体和枚举，字段名（`serde(rename_all)` 之前的蛇形名）按 `_` 切开后含 `token`、`secret`、`password`、`passwd`、`apikey`、`api_key`、`authorization`、`cookie`、`credential`、`private_key`、`device_key`，且类型是 `String`、`Option<String>`、`Vec<String>` 或 `serde_json::Value` 的，报错；`#[serde(skip)]`、`skip_serializing` 的不算，`bool` 不算（例如 `InfoItem.secret` 是开关）。只序列化到文件、不交给窗口的配置（`LocalApiConfig`、`ApprovalConfig` 等）和上面的例外名单登记在 `scripts/secret-fields-allowlist.json`，每条写 `{ file, type, field, reason }`。和行数白名单不同，这份可以新增，但新增要在 PR 正文写理由，评审时看。
 2. **单元测试**：带密钥的网址那几处（第 3 行）各加一个测试，断言错误序列化后不含密钥；本机接口那项断言 `PluginsSnapshot` 序列化后不含令牌。
 3. **第 3 版的生成器**：E36.3.4 从 Rust 函数生成宿主入口和 TypeScript 类型时，生成的类型也跑同一个检查（字段名同一张表）；E36.3.8 的验收已经写了「密钥不出现在任何宿主可见的返回值里」。
-4. **仓库规则**：在 `src-tauri/AGENTS.md` 加一条「命令和事件不返回密钥明文，带密钥的网址发请求时错误去掉网址」，链到这份文档。
+4. **仓库规则**：在 `src/desktop/tauri/AGENTS.md` 加一条「命令和事件不返回密钥明文，带密钥的网址发请求时错误去掉网址」，链到这份文档。
 5. **数据表**：[data-storage.md](../data-storage.md) 里「`localStorage` 里没有密钥和令牌」那句保持成立；新加 `localStorage` key 时照这份文档核对。
 
 ## 后续子任务
@@ -92,10 +92,10 @@
 
 | 建议编号 | 标题 | scope | 编译 Rust | 验证 |
 |---|---|---|---|---|
-| 甲 | 本机接口令牌不回 JS：信息项的密值不出 Rust，复制由 Rust 写剪贴板 | `src-tauri/src/plugin_host/settings.rs`、`registry.rs`、`commands.rs`、`lib.rs` 的命令登记、`src/features/plugins/PluginInfoList.tsx`、`api.ts`、i18n（去掉「显示」）、相关回归页和快照、`contracts.md` | 要（主 crate） | Rust 一套 + `pnpm check` + `pnpm build` + `pnpm test:regression plugin` |
-| 乙 | 日历订阅链接不进错误详情 | `src-tauri/src/calendar/`（`mod.rs`、`caldav.rs`、测试） | 要 | `cargo test` + `pnpm build:exe` |
-| 丙 | 更新代理不回 JS | `src-tauri/src/system/updater.rs`、`update_channel.rs`、`src/features/updater/api.ts`、`updaterController.ts`、`contracts.md`。**注意**：工作区里 `src/features/updater/` 和 `system/update_runtime.rs` 正被别的会话改，开工前 `pnpm tasks conflicts` | 要 | Rust 一套 + `pnpm check` + `pnpm build` + `pnpm test:regression update` |
-| 丁 | 守门检查：`check-secret-fields` 脚本、白名单、规则 | `scripts/check-secret-fields.mjs`、`scripts/secret-fields-allowlist.json`、`tests/scripts/` 下的测试、`package.json` 的 `check`、`src-tauri/AGENTS.md` | 不要 | `pnpm check` |
+| 甲 | 本机接口令牌不回 JS：信息项的密值不出 Rust，复制由 Rust 写剪贴板 | `src/desktop/tauri/src/plugin_host/settings.rs`、`registry.rs`、`commands.rs`、`lib.rs` 的命令登记、`src/desktop/ui/features/plugins/PluginInfoList.tsx`、`api.ts`、i18n（去掉「显示」）、相关回归页和快照、`contracts.md` | 要（主 crate） | Rust 一套 + `pnpm check` + `pnpm build` + `pnpm test:regression plugin` |
+| 乙 | 日历订阅链接不进错误详情 | `src/desktop/tauri/src/calendar/`（`mod.rs`、`caldav.rs`、测试） | 要 | `cargo test` + `pnpm build:exe` |
+| 丙 | 更新代理不回 JS | `src/desktop/tauri/src/system/updater.rs`、`update_channel.rs`、`src/desktop/ui/features/updater/api.ts`、`updaterController.ts`、`contracts.md`。**注意**：工作区里 `src/desktop/ui/features/updater/` 和 `system/update_runtime.rs` 正被别的会话改，开工前 `pnpm tasks conflicts` | 要 | Rust 一套 + `pnpm check` + `pnpm build` + `pnpm test:regression update` |
+| 丁 | 守门检查：`check-secret-fields` 脚本、白名单、规则 | `scripts/check-secret-fields.mjs`、`scripts/secret-fields-allowlist.json`、`tests/scripts/` 下的测试、`package.json` 的 `check`、`src/desktop/tauri/AGENTS.md` | 不要 | `pnpm check` |
 
 顺序：甲、乙、丙互不依赖，可以并行（同时最多两个编译）；丁最后做，或者先做、把甲乙丙要改的那几项临时登记进白名单，各子任务做完时从白名单删掉。
 

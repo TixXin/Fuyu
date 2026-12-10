@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addBannerMessage, bannerClock, bannerKey } from "../../../src/features/messages/banner/bannerMessages.ts";
+import { addBannerMessage, bannerClock, bannerKey } from "../../../src/desktop/ui/features/messages/banner/bannerMessages.ts";
 
 const message = (source, receivedAt, title = "小林") => ({ source, title, body: "下午一起开会吗？", receivedAt, durationMs: 5_000, actions: [] });
 

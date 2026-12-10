@@ -67,13 +67,13 @@
 
 ### 任务 A：拖动与顶边吸附（问题 1、2）— 子会话 `mac-dock-drag`
 
-- scope：`src-tauri/src/island/state.rs`、`geometry.rs`、`top_edge.rs`、`drag_hint.rs`、`tests.rs`；如需前端配合（清掉 `fuyu-position`），只改 `src/windows/island/useIslandWindow.ts` 里处理 `island-position-cleared` 的那几行；`docs/design/macos.md`「位置」一节。
+- scope：`src/desktop/tauri/src/island/state.rs`、`geometry.rs`、`top_edge.rs`、`drag_hint.rs`、`tests.rs`；如需前端配合（清掉 `fuyu-position`），只改 `src/desktop/ui/windows/island/useIslandWindow.ts` 里处理 `island-position-cleared` 的那几行；`docs/design/macos.md`「位置」一节。
 - 不碰 `lib.rs`、`notch.rs`、`mod.rs`、`follow*.rs`（任务 B 在改）。
 - 做完：Mac 上拖动中不跳；拖回顶部正中回到默认位置（有刘海时回刘海）；拖到顶边但偏离正中时贴边造型正确；两种菜单栏设置下提示线位置和吸附位置一致。单元测试覆盖顶边计算和「回到正中」的判断。
 
 ### 任务 B：多显示器跟随与屏幕变化（问题 3、4）— 子会话 `mac-dock-screens`
 
-- scope：`src-tauri/src/island/mod.rs`（只改 follow 的 cfg）、`follow.rs`（拆出平台相关的取点）、新文件 `follow_macos.rs` 或平台层 `src-tauri/src/macos/` 下的新文件、`notch.rs`（`start_notch_watch` 改成屏幕监听，函数名不变，免得改 `lib.rs`）、`follow_unsupported.rs`。
+- scope：`src/desktop/tauri/src/island/mod.rs`（只改 follow 的 cfg）、`follow.rs`（拆出平台相关的取点）、新文件 `follow_macos.rs` 或平台层 `src/desktop/tauri/src/macos/` 下的新文件、`notch.rs`（`start_notch_watch` 改成屏幕监听，函数名不变，免得改 `lib.rs`）、`follow_unsupported.rs`。
 - 不碰任务 A 的文件。`platforms.md` 的「显示在」一行和 `macos-port-plan.md` 的记录写进笔记目录 `mac-dock-screens-docs.md`，主 agent 收口改。
 - 做完：Mac 上三种「显示在」都生效；拔插外接屏、改分辨率、改 Dock 位置后 2 秒内岛回到正确位置；Windows 行为不变（`follow.rs` 是 Windows 代码，要跑交叉 clippy）。
 
@@ -84,7 +84,7 @@
 
 ## 验证
 
-- 两个任务都是 Rust：`cargo test --manifest-path src-tauri/Cargo.toml`（`CARGO_TARGET_DIR=src-tauri/target/agents`）、`cargo clippy --all-targets -- -D warnings`、交叉 `cargo clippy --target x86_64-pc-windows-gnu --all-targets`（保证 Windows 不坏）、`pnpm build:exe`。
+- 两个任务都是 Rust：`cargo test --manifest-path src/desktop/tauri/Cargo.toml`（`CARGO_TARGET_DIR=src/desktop/tauri/target/agents`）、`cargo clippy --all-targets -- -D warnings`、交叉 `cargo clippy --target x86_64-pc-windows-gnu --all-targets`（保证 Windows 不坏）、`pnpm build:exe`。
 - 任务 A 若改了前端：再跑 `pnpm check`、`pnpm build`、`pnpm test:regression island`。
 
 ## 真机实测清单（用户在 `pnpm tauri dev` 里看）

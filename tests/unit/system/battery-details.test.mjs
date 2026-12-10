@@ -10,7 +10,7 @@ import {
   formatWatts,
   normalizeBatteryHistory,
   normalizeBatteryPrefs,
-} from "../../../src/features/system-widgets/batteryPrefs.ts";
+} from "../../../src/desktop/ui/features/system-widgets/batteryPrefs.ts";
 
 test("battery prefs default to showing curve and percentage chip", () => {
   assert.deepEqual(normalizeBatteryPrefs(null), DEFAULT_BATTERY_PREFS);

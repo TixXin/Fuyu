@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatAge, formatAgo } from "../../../src/components/list/formatAgo.ts";
-import { en, zhCN } from "../../../src/i18n/sections/common.ts";
+import { formatAge, formatAgo } from "../../../src/desktop/ui/components/list/formatAgo.ts";
+import { en, zhCN } from "../../../src/desktop/ui/i18n/sections/common.ts";
 
 const MINUTE = 60_000;
 

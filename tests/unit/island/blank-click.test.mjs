@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createIslandBackStack } from "../../../src/lib/island-back/backStack.ts";
-import { createOverlayDismissTracker, hasOpenOverlay, runBlankClick } from "../../../src/windows/island/blankClick.ts";
-import { OPEN_OVERLAY_TARGET } from "../../../src/windows/island/pageArrows.ts";
+import { createIslandBackStack } from "../../../src/desktop/ui/lib/island-back/backStack.ts";
+import { createOverlayDismissTracker, hasOpenOverlay, runBlankClick } from "../../../src/desktop/ui/windows/island/blankClick.ts";
+import { OPEN_OVERLAY_TARGET } from "../../../src/desktop/ui/windows/island/pageArrows.ts";
 
 test("hasOpenOverlay queries OPEN_OVERLAY_TARGET on the given root", () => {
   const queries = [];

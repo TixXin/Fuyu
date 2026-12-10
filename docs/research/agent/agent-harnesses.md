@@ -372,7 +372,7 @@ opencode 现在有两条线同时在发：**2.x**（2.0 在 2026-10 初发布，
      其中 `"allow"` 会**直接放行工具并跳过用户的交互确认框**（与 Claude Code 的 `PreToolUse` 语义相同，而与 Grok CLI 不同），`"deny"` 阻断并将原因传回模型，`"ask"` 交回终端让用户确认。
    - `wxtsky/CodeIsland` 和 `Octane0411/open-vibe-island` 之所以没给 Droid 做审批，是因为它们的通用 Claude 适配只把 `PermissionRequest` 路由到审批卡，而 Droid 没有 `PermissionRequest` 事件 [56][57]。
 2. **对浮屿的落地建议**：
-   - 浮屿在 B56 已经在 `claude_compat.rs` 中预留了 `Reply::PreToolUse(&'static str)` 和 `pre_tool_use_response`（见 `src-tauri/src/agent_approval/decision.rs` 第 286 行）。
+   - 浮屿在 B56 已经在 `claude_compat.rs` 中预留了 `Reply::PreToolUse(&'static str)` 和 `pre_tool_use_response`（见 `src/desktop/tauri/src/agent_approval/decision.rs` 第 286 行）。
    - 只需在 `droid.rs` 将 `SPEC.reply` 设为 `Reply::PreToolUse("^(Bash|Execute|RunCommand|Edit|Write|MultiEdit)$")`（只拦命令与写文件类工具，不拦 `Read`/`Grep`/`Glob`），并在 `decision.rs` 的 `Agent` 枚举和 `hooks/fuyu-agent-approval.*` 脚本中加入 `droid`，即可支持「允许 / 拒绝 / 交回终端」。
 
 #### 3. TRAE / TRAE CN（B29）：扩充工具范围 + 避免 `agent_id` 误判 + 说明自动模式配合法
@@ -381,7 +381,7 @@ opencode 现在有两条线同时在发：**2.x**（2.0 在 2026-10 初发布，
    - `wxtsky/CodeIsland`（对 TRAE IDE 只设 5 秒超时观察）和 `rullerzhou-afk/clawd-on-desk`（stdout 固定回 `{}`）都**没有**给 TRAE IDE 做岛上审批 [56][59]，浮屿目前已支持 `RunCommand` 的 `PreToolUse` 审批，走在最前面。
    - 但 `CodeIsland` 的 PR #341（`TraeHookPayloadTests.swift`）[47] 揭示了一个重要的真机细节：**TRAE 和 TRAE CN 的主会话在每个钩子事件里都会附带 `agent_id`**（例如内置的 `"solo_agent"`、`"builder_v3"` 或自定义 agent id）。在 Claude Code 里 `agent_id` 只在子代理事件出现；浮屿的 `decision.rs`（`HookInput::from_value`）和 `Activity::parse` 会读取 `agent_id`，需要确保 TRAE 路由下不会因为 `agent_id` 把主会话的审批或完成事件误当成子代理。
 2. **关于 #737 提的两个诉求**：
-   - **「覆盖其他工具调用」**：可以把 `src-tauri/src/agent_status/trae.rs` 的 `APPROVED_TOOLS` 从 `"RunCommand"` 扩充为覆盖命令、写改删文件与 MCP 的正则（例如 `"^(RunCommand|Bash|Write|Edit|MultiEdit|StrReplace|CreateFile|DeleteFile|WriteToFile|ReplaceInFile|mcp__.*)$"`），同时避开 `Read`/`View`/`Grep`/`Glob`/`List` 等只读工具，防止每次读文件都弹窗。
+   - **「覆盖其他工具调用」**：可以把 `src/desktop/tauri/src/agent_status/trae.rs` 的 `APPROVED_TOOLS` 从 `"RunCommand"` 扩充为覆盖命令、写改删文件与 MCP 的正则（例如 `"^(RunCommand|Bash|Write|Edit|MultiEdit|StrReplace|CreateFile|DeleteFile|WriteToFile|ReplaceInFile|mcp__.*)$"`），同时避开 `Read`/`View`/`Grep`/`Glob`/`List` 等只读工具，防止每次读文件都弹窗。
    - **「手动确认模式下 TRAE 里还要再点一下」**：核查 TRAE 官方文档（`docs.trae.ai` / `docs.trae.cn`）[42]，TRAE 的权限优先级规定：当用户在 TRAE 内把工具设为「手动确认」时，`PreToolUse` 钩子返回 `allow` 只代表钩子通过，**TRAE 仍会弹出 IDE 确认框**（只有 `deny` 能直接拦住）。这是 TRAE 客户端自身的安全限制，任何外部钩子回包都无法强行绕过。但反过来，只要用户在 TRAE 里开启**「自动执行（Auto Run）」**并打开浮屿的「在岛上审批」：
      - 每次匹配的工具调用先停在浮屿岛上；
      - 在岛上点 **允许**（回 `allow`）→ TRAE 自动执行，**不再需要去 TRAE 里点第二次**；

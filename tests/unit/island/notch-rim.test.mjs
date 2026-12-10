@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/lib/settings/settings.ts";
-import { NOTCH_RIM_SETTING_KEYS, NOTCH_RIM_STYLES, notchRimLook, withNotchRimLook } from "../../../src/lib/settings/notchRimSettings.ts";
-import { rimGeometry } from "../../../src/windows/island/notch-rim/rimGeometry.ts";
-import { rimPlan, rimShown } from "../../../src/windows/island/notch-rim/rimLook.ts";
-import { observeRimBox } from "../../../src/windows/island/notch-rim/useRimBox.ts";
+import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { NOTCH_RIM_SETTING_KEYS, NOTCH_RIM_STYLES, notchRimLook, withNotchRimLook } from "../../../src/desktop/ui/lib/settings/notchRimSettings.ts";
+import { rimGeometry } from "../../../src/desktop/ui/windows/island/notch-rim/rimGeometry.ts";
+import { rimPlan, rimShown } from "../../../src/desktop/ui/windows/island/notch-rim/rimLook.ts";
+import { observeRimBox } from "../../../src/desktop/ui/windows/island/notch-rim/useRimBox.ts";
 
 const BOX = { width: 340, height: 32, fillet: 6, corner: 14, k: 0.5523 };
 const ACCENT = "#74d6ff";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allowFromValid, chatLabel, freeProjectName } from "../../../src/features/cc-connect/api.ts";
-import { chosenProjects, planProjects, readyTargets } from "../../../src/windows/onboarding/push/plan.ts";
+import { allowFromValid, chatLabel, freeProjectName } from "../../../src/desktop/ui/features/cc-connect/api.ts";
+import { chosenProjects, planProjects, readyTargets } from "../../../src/desktop/ui/windows/onboarding/push/plan.ts";
 
 test("a new bot's project takes the first free name", () => {
   assert.equal(freeProjectName([]), "phone");

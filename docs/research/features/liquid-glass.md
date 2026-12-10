@@ -32,7 +32,7 @@
 
 1. **当初关原生 acrylic 的原因找到了**：v0.2.2（`92dea57f`，2026-08-03）的代码注释写着——岛的窗口是一块 820×460 的透明舞台，岛本身小得多；Windows 11 的 DWM Acrylic 铺满整个 HWND，`SetWindowRgn` 裁不干净，**岛周围留下一大块模糊的矩形**。所以改成原生材质全关、只在岛元素上画 CSS。这条注释在 `d5b17c55`（去注释）时删掉了，git 说明里没写，这里补上。上游 v0.2.18 暂停液态玻璃、v0.2.20 又打开，两个发布说明都没写原因，改动只是设置里的开关，和原生材质无关。
 2. **Windows 上「真透出桌面」现在做不到可靠的版本**：DWM 的系统背景材质（Acrylic / Mica / `DWMWA_SYSTEMBACKDROP_TYPE`）按整个窗口画，不认窗口区域和网页的透明像素；我们的窗口是比岛大的透明舞台、带点击穿透，这正好是它最不擅长的形状。可能的绕法（另开一个和岛一样大的「玻璃垫底窗口」跟着岛动，或把窗口改成和岛一样大）都要重做窗口几何，并且有已知的拖动 / 改尺寸卡顿（window-vibrancy 文档自己写着 Win10 1903+ / Win11 22000 上 acrylic 拖动、改尺寸时卡），展开收起的形变要和 CSS 动画逐帧对齐，风险大。Windows 10 只有未公开的 `SetWindowCompositionAttribute` 那条路（同样卡），关掉「透明效果」时什么都没有。**建议第 2 波不碰 Windows 原生材质**，只列进 Windows 实测清单，等那台机器上做一次小实验再说。
-3. **Mac 上可行，但也是另一份工作**：`macOSPrivateApi` 已经开着；window-vibrancy 0.7+ 有 `apply_vibrancy`（NSVisualEffectView，10.10+）和 `apply_liquid_glass`（macOS 26+ 的系统液态玻璃）。但它们同样铺满整个窗口，要给岛用得自己在 `src-tauri/src/macos/` 里加一个只有岛那么大的 effect view、用岛的形状做遮罩，并跟着展开收起改尺寸。和 G1.11 的关系：刘海形态下折叠岛必须是**纯黑**才能和真刘海融在一起，玻璃在那种状态下必须退回纯黑，只有展开态、离开刘海（药丸 / 贴顶）时才透。建议作为 Mac 上的后续实验（单独任务），不进第 2 波。
+3. **Mac 上可行，但也是另一份工作**：`macOSPrivateApi` 已经开着；window-vibrancy 0.7+ 有 `apply_vibrancy`（NSVisualEffectView，10.10+）和 `apply_liquid_glass`（macOS 26+ 的系统液态玻璃）。但它们同样铺满整个窗口，要给岛用得自己在 `src/desktop/tauri/src/macos/` 里加一个只有岛那么大的 effect view、用岛的形状做遮罩，并跟着展开收起改尺寸。和 G1.11 的关系：刘海形态下折叠岛必须是**纯黑**才能和真刘海融在一起，玻璃在那种状态下必须退回纯黑，只有展开态、离开刘海（药丸 / 贴顶）时才透。建议作为 Mac 上的后续实验（单独任务），不进第 2 波。
 4. **拿不到桌面时，CSS 能做的上限很清楚**：`backdrop-filter` 在透明 WebView 里只能模糊网页自己画的东西（岛后面在网页里什么都没有），所以「透过玻璃看到模糊的背景」做不出来；SVG `feDisplacementMap` 折射同理只能折射岛自己的内容，而且只在 Chromium 里能套进 `backdrop-filter`（WebView2 可以，Mac 的 WKWebView 不行）。能做的是：**会动的颜色、边缘的色散高光、跟鼠标的镜面高光、展开收起的液体形变**——这些都在岛自己的像素里，和背后是什么无关。
 5. **推荐**：第 2 波做「方向 1 流动彩色」为主，档位用预览页里的 **1B「慢流动」作默认**（几团预先模糊好的色块只用 `transform` 动，合成器完成，不重绘），可选 **1C「极光 + 油膜边」**；颜色默认跟 `--color-accent`，可选「跟封面」。再从「方向 2」里拿不依赖背景的部分：**边缘高光、随鼠标的镜面高光、展开收起的液体回弹**，叠在方向 1 上。「真透出桌面」拆成两个实验任务（Windows 垫底窗口、Mac effect view），不和本任务绑在一起。WebGL 着色器（1D）效果最好但要常驻一块 canvas 和 GPU 上下文，不建议作默认。
 6. **怎么停**：收起到边缘（`isTucked`）、游戏免打扰（`useGameMode`）、窗口隐藏、`prefers-reduced-motion: reduce` 时把动画的 `animation-play-state` 设为 `paused`（色块停在当前位置，不跳），WebGL 档停 `requestAnimationFrame`；折叠态默认也可以只在「有东西在放」（音乐、Agent 在跑）时动。现有空闲占用基线是收起时单核 10%（[idle-usage.md](../../investigations/performance/idle-usage.md)），新动画要在 Windows 上测一次，确认「收起、闲着」时不升。
@@ -132,7 +132,7 @@ Liquid Glass 的 Web 复刻都依赖「后面有东西可以折射」（文章�
 
 ## 来源
 
-- 本仓库：`git show f1365ca7 -- src-tauri/src/lib.rs`、`git show 92dea57f -- src-tauri/src/lib.rs`（注释原文）、`git show 48699bd1 -- README.md`
+- 本仓库：`git show f1365ca7 -- src/desktop/tauri/src/lib.rs`、`git show 92dea57f -- src/desktop/tauri/src/lib.rs`（注释原文）、`git show 48699bd1 -- README.md`
 - 上游发布说明：[v0.2.18 `daeb3968`](https://github.com/flyl1u/fly-island/commit/daeb3968)、[v0.2.20 `b52b13e6`](https://github.com/flyl1u/fly-island/commit/b52b13e6)
 - [window-vibrancy（tauri-apps）](https://github.com/tauri-apps/window-vibrancy)，[lib.rs 0.8.1 源码与文档](https://docs.rs/crate/window-vibrancy/latest/source/src/lib.rs)（acrylic / blur 拖动卡顿的说明、`apply_liquid_glass` macOS 26+）
 - [DWM_SYSTEMBACKDROP_TYPE（Microsoft Learn）](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwm_systembackdrop_type)

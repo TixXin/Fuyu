@@ -5,7 +5,7 @@ import {
   formatClockChip,
   msUntilNextTick,
   normalizeClockPrefs,
-} from "../../../src/features/system-widgets/clockPrefs.ts";
+} from "../../../src/desktop/ui/features/system-widgets/clockPrefs.ts";
 
 test("normalizeClockPrefs falls back on invalid values and keeps valid fields", () => {
   assert.deepEqual(normalizeClockPrefs(null), DEFAULT_CLOCK_PREFS);

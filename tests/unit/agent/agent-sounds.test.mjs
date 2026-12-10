@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { soundFor } from "../../../src/features/agent-status/sounds/events.ts";
-import { rememberedPhase } from "../../../src/features/agent-status/sessionLight.ts";
-import { planSoundPack } from "../../../src/features/agent-status/sounds/packManifest.ts";
-import { isQuietTime, parseClock } from "../../../src/features/agent-status/sounds/quietHours.ts";
-import { DEFAULT_AGENT_SOUND_SETTINGS, normalizeAgentSoundSettings } from "../../../src/features/agent-status/sounds/storage.ts";
+import { soundFor } from "../../../src/desktop/ui/features/agent-status/sounds/events.ts";
+import { rememberedPhase } from "../../../src/desktop/ui/features/agent-status/sessionLight.ts";
+import { planSoundPack } from "../../../src/desktop/ui/features/agent-status/sounds/packManifest.ts";
+import { isQuietTime, parseClock } from "../../../src/desktop/ui/features/agent-status/sounds/quietHours.ts";
+import { DEFAULT_AGENT_SOUND_SETTINGS, normalizeAgentSoundSettings } from "../../../src/desktop/ui/features/agent-status/sounds/storage.ts";
 
 const tool = (name) => ({ currentTool: name ? { name, detail: null } : null });
 

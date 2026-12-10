@@ -10,7 +10,7 @@ import {
   setCollapsedItemZone,
   shelfIds,
   zoneIds,
-} from "../../../src/lib/settings/collapsedItems.ts";
+} from "../../../src/desktop/ui/lib/settings/collapsedItems.ts";
 
 const offered = ["status-light", "mail", "update", "plugin:dev.a/clock", "device-use", "shelf", "music", "usage:claudeCode", "usage:codex", "session-count"];
 const ids = (placements) => placements.map(({ id, zone }) => `${zone[0]}:${id}`);

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { OUTPUT, render } from "../../../packages/plugin-cli/scripts/gen-preview-styles.mjs";
 import { findBrowser, preview, run } from "../../../packages/plugin-cli/src/index.mjs";
 import { escapeHtml, markdownHtml } from "../../../packages/plugin-cli/src/preview/markdown.mjs";
-import { parseMarkdown } from "../../../src/components/markdown/parseMarkdown.ts";
+import { parseMarkdown } from "../../../src/desktop/ui/components/markdown/parseMarkdown.ts";
 
 const HELLO = fileURLToPath(new URL("../../../packages/plugin-cli/test/fixtures/hello", import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), "plugin-cli-preview-"));

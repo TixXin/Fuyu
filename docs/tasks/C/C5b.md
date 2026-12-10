@@ -5,7 +5,7 @@ status: 进行中
 owner: mac-agy-3
 host: tixxindemacbook-air
 claimed: 2026-12-07 05:56
-scope: docs/architecture/calendar-graph-plan.md, docs/features/calendar.md, src/features/calendar/, src/i18n/sections/calendar.ts, src/i18n/sections/settings/calendar.ts, src/windows/settings/searchIndex.json, src/windows/settings/whatsNewIndex.json, tests/unit/calendar/calendar-week.test.mjs, tests/unit/calendar/calendar-prefs-and-upcoming.test.mjs, tests/regression/calendar/calendar.tsx, tests/regression/calendar/calendarExtraChecks.tsx, tests/regression/snapshots/calendar/calendar.html
+scope: docs/architecture/calendar-graph-plan.md, docs/features/calendar.md, src/desktop/ui/features/calendar/, src/desktop/ui/i18n/sections/calendar.ts, src/desktop/ui/i18n/sections/settings/calendar.ts, src/desktop/ui/windows/settings/searchIndex.json, src/desktop/ui/windows/settings/whatsNewIndex.json, tests/unit/calendar/calendar-week.test.mjs, tests/unit/calendar/calendar-prefs-and-upcoming.test.mjs, tests/regression/calendar/calendar.tsx, tests/regression/calendar/calendarExtraChecks.tsx, tests/regression/snapshots/calendar/calendar.html
 ---
 
 ## 交接

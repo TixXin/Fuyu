@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatPercent, summarizeUsage } from "../../../src/windows/settings/appUsage.ts";
+import { formatPercent, summarizeUsage } from "../../../src/desktop/ui/windows/settings/appUsage.ts";
 
 const MB = 1024 * 1024;
 const process = (pid, kind, cpuMs, memoryMb) => ({ pid, kind, cpuMs, memoryBytes: memoryMb === null ? null : memoryMb * MB });

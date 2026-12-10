@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blockedView } from "../../../src/features/updater/host/marketStore.mjs";
+import { blockedView } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
 
 const plugin = (versions) => ({ versions });
 const selected = (partial) => ({ install: null, manual: null, autoUpdate: null, skipped: [], ...partial });

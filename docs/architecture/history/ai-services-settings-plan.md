@@ -2,7 +2,7 @@
 
 > 日期：2026-12-06。任务 [C211](/docs/tasks/0-archive/C/C211.md)，issue [#1548](https://github.com/TixXin/fuyu/issues/1548)（ShengLin1001 提）。
 > 状态：**已全部落地（2026-12-07）**：用户把决定交给总管会话，「要用户定的」7 条全部按推荐定。第 1、2 步由 [C212](/docs/tasks/0-archive/C/C212.md)（#1592）实现；第 3 步方案见 [C213](/docs/tasks/0-archive/C/C213.md)（#1593），已由 [C221](/docs/tasks/0-archive/C/C221.md)（#1625）和 [C232](/docs/tasks/0-archive/C/C232.md)（#1670）落地；第 4 步已由 [E95](/docs/tasks/0-archive/E/E95.md)（#1566）完成；第 5 步已由 [C214](/docs/tasks/0-archive/C/C214.md)（#1594）完成（按用途指定翻译 / 问答与改写 / 看图模型）。下面的正文是定之前写的，行号是 2026-12-06 的。
-> 依据：读代码（`src/features/translation/`、`src-tauri/src/translation/`、`src/windows/settings/`、`src/features/plugin-kernel/`、`packages/plugin-base/`、各 AI 功能的调用处）。行号是 2026-12-06 本地 `main` 上的。没读到、没在真机上确认的地方集中写在最后一节。
+> 依据：读代码（`src/desktop/ui/features/translation/`、`src/desktop/tauri/src/translation/`、`src/desktop/ui/windows/settings/`、`src/desktop/ui/features/plugin-kernel/`、`packages/plugin-base/`、各 AI 功能的调用处）。行号是 2026-12-06 本地 `main` 上的。没读到、没在真机上确认的地方集中写在最后一节。
 
 ## 结论
 
@@ -22,61 +22,61 @@
 
 | 组（中文 / 英文） | 行 | 画它的组件 |
 |---|---|---|
-| 使用 / Using it | 翻译打开在（独立窗口 / 岛内页面）、打开时填入剪贴板、停稳后自动翻译 | `src/features/translation/TranslationSettingsSection.tsx:88-92`，第一行由 `TranslationSettingsPage.tsx:36-48` 传进来 |
+| 使用 / Using it | 翻译打开在（独立窗口 / 岛内页面）、打开时填入剪贴板、停稳后自动翻译 | `src/desktop/ui/features/translation/TranslationSettingsSection.tsx:88-92`，第一行由 `TranslationSettingsPage.tsx:36-48` 传进来 |
 | 翻译服务 / Translation service | 服务商下拉（行标题也叫「翻译服务」）、本机模型（检测 + 选择）、自定义接口地址（只在选「自定义接口」时出现）、模型、这个模型能看图、API 密钥（保存 / 删除 / 测试） | 同一个文件 `:93-144`；本机模型那一行是 `LocalModelDetect.tsx` |
 | 快问与划词 / Quick ask and selection | 岛上快问、划词动作条两个开关（切的是内置插件 `ask`、`text-actions`） | 同一个文件 `:145-148`，`AiPluginRow.tsx` |
 | 快捷键 | 打开快捷翻译、翻译选中文字 | `TranslationShortcutGroup.tsx` |
 
-要点：前三组是**同一个组件**一次画出来的，所以搬的时候要先把它拆开。页面注册在 `src/features/translation/plugin/settings.tsx:60`，归属是内置插件 `translation`。
+要点：前三组是**同一个组件**一次画出来的，所以搬的时候要先把它拆开。页面注册在 `src/desktop/ui/features/translation/plugin/settings.tsx:60`，归属是内置插件 `translation`。
 
 ### 数据存在哪
 
 | 内容 | 位置 | 备注 |
 |---|---|---|
-| 选中的服务商 `provider`、各家模型名 `models`、自定义接口地址 `customBaseUrl`、能看图的模型 `imageModels` | `localStorage` 的 `fuyu-translation-settings`（`src/features/translation/storage.ts:20`） | 和翻译自己的 `shortcut`、`selectionShortcut`、`direction`、`pasteClipboardOnOpen`、`autoTranslate` 在同一个 key 里 |
-| 各家的 API 密钥 | 系统凭据，服务名 `com.tixxin.fuyu.translation`，账户名是服务商 id（`src-tauri/src/translation/mod.rs:153-155`） | 每家一条；前端只能问「存没存」，读不到值 |
-| 自定义接口地址的第二份 | 同一个凭据服务名，账户名 `custom-address`（`src-tauri/src/translation/address.rs:21-25`） | 设置窗口里地址停稳 400 毫秒后经命令 `save_translation_custom_address` 交给 Rust（`useTranslationSettings.ts:19-30`），因为宿主侧读不到 `localStorage` |
-| 本机模型探测 | 不存。点「检测」时调命令 `detect_local_models`（`src-tauri/src/translation/local_models.rs:31-34`） | 只探本机 `127.0.0.1:11434`（Ollama）和 `:1234`（LM Studio），900 毫秒超时，不走代理，不在后台自动跑；选中一个模型后把服务商改成「自定义接口」并填好地址和模型名 |
-| 备份 | `fuyu-translation-settings` 整个 key 进设置备份（`src/lib/settings-backup/backup.ts` 的 `BACKUP_KEYS`） | 密钥不进备份 |
-| 跨设备同步 | 按字段拆：`provider`、`models`、`customBaseUrl`、`imageModels` 是可选组 `translationProvider`（默认关，界面上叫「翻译服务与模型选择」）；`direction` 等照常同步；快捷键只留本机（`src-tauri/src/sync/settings_whitelist.json:4`） | 密钥各台单独存 |
+| 选中的服务商 `provider`、各家模型名 `models`、自定义接口地址 `customBaseUrl`、能看图的模型 `imageModels` | `localStorage` 的 `fuyu-translation-settings`（`src/desktop/ui/features/translation/storage.ts:20`） | 和翻译自己的 `shortcut`、`selectionShortcut`、`direction`、`pasteClipboardOnOpen`、`autoTranslate` 在同一个 key 里 |
+| 各家的 API 密钥 | 系统凭据，服务名 `com.tixxin.fuyu.translation`，账户名是服务商 id（`src/desktop/tauri/src/translation/mod.rs:153-155`） | 每家一条；前端只能问「存没存」，读不到值 |
+| 自定义接口地址的第二份 | 同一个凭据服务名，账户名 `custom-address`（`src/desktop/tauri/src/translation/address.rs:21-25`） | 设置窗口里地址停稳 400 毫秒后经命令 `save_translation_custom_address` 交给 Rust（`useTranslationSettings.ts:19-30`），因为宿主侧读不到 `localStorage` |
+| 本机模型探测 | 不存。点「检测」时调命令 `detect_local_models`（`src/desktop/tauri/src/translation/local_models.rs:31-34`） | 只探本机 `127.0.0.1:11434`（Ollama）和 `:1234`（LM Studio），900 毫秒超时，不走代理，不在后台自动跑；选中一个模型后把服务商改成「自定义接口」并填好地址和模型名 |
+| 备份 | `fuyu-translation-settings` 整个 key 进设置备份（`src/desktop/ui/lib/settings-backup/backup.ts` 的 `BACKUP_KEYS`） | 密钥不进备份 |
+| 跨设备同步 | 按字段拆：`provider`、`models`、`customBaseUrl`、`imageModels` 是可选组 `translationProvider`（默认关，界面上叫「翻译服务与模型选择」）；`direction` 等照常同步；快捷键只留本机（`src/desktop/tauri/src/sync/settings_whitelist.json:4`） | 密钥各台单独存 |
 
 ### 谁在用 `ai/v1` 和 `translator/v1`，各自从哪读默认服务
 
-两个服务都由内置插件 `translation` 提供（`src/features/builtins.json` 里它的 `provides` 是 `["translator/v1", "ai/v1"]`），而且有两份实现：窗口里一份（`src/features/translation/plugin/services.ts`），插件宿主里一份（`src/features/translation/host/index.mjs`）。
+两个服务都由内置插件 `translation` 提供（`src/desktop/ui/features/builtins.json` 里它的 `provides` 是 `["translator/v1", "ai/v1"]`），而且有两份实现：窗口里一份（`src/desktop/ui/features/translation/plugin/services.ts`），插件宿主里一份（`src/desktop/ui/features/translation/host/index.mjs`）。
 
 | 调用方 | 调什么 | 传服务商了吗 | 跑在哪 |
 |---|---|---|---|
 | 翻译面板、岛上翻译小组件 | `translator.translate` | 传（把设置里选的那家显式传进去） | 窗口 |
-| 岛上快问 `src/features/ask/useAskConversation.ts:28,56` | `ai.status`、`ai.ask` | 不传 | 窗口 |
-| 划词动作条 `src/features/text-actions/useTextActionRun.ts:31,49,54` | `ai.status`、`ai.ask`、`translator.translate` | 不传 | 窗口 |
-| 截图问 AI `src/windows/screenshot/useScreenshotAsk.ts:57,106` | `ai.status`、`ai.ask` | 不传 | 窗口 |
-| 截图识字后翻译 `src/features/screenshot/useScreenshotText.ts:55` | `translator.translate` | 不传 | 窗口 |
-| 笔记生成标题 `src/features/todos/island/TodoIslandNotes.tsx:143,149` | `ai.status`、`ai.ask` | 不传 | 窗口 |
-| 剪贴板 AI 改写 `src/features/clipboard/ClipboardAiList.tsx:52` | `translator.rewrite` | 不传 | 窗口 |
-| 快捷动作的 AI 步骤 `src/features/actions/host/steps.mjs:136-143` | `ai.status`、`translator.rewrite` | 不传 | **宿主** |
-| 截图原位翻译 `src/windows/screenshot/useInPlaceTranslation.ts:21-33` | 不走服务，自己读设置、直接调命令 `translate_text` | 自己读 | 窗口 |
+| 岛上快问 `src/desktop/ui/features/ask/useAskConversation.ts:28,56` | `ai.status`、`ai.ask` | 不传 | 窗口 |
+| 划词动作条 `src/desktop/ui/features/text-actions/useTextActionRun.ts:31,49,54` | `ai.status`、`ai.ask`、`translator.translate` | 不传 | 窗口 |
+| 截图问 AI `src/desktop/ui/windows/screenshot/useScreenshotAsk.ts:57,106` | `ai.status`、`ai.ask` | 不传 | 窗口 |
+| 截图识字后翻译 `src/desktop/ui/features/screenshot/useScreenshotText.ts:55` | `translator.translate` | 不传 | 窗口 |
+| 笔记生成标题 `src/desktop/ui/features/todos/island/TodoIslandNotes.tsx:143,149` | `ai.status`、`ai.ask` | 不传 | 窗口 |
+| 剪贴板 AI 改写 `src/desktop/ui/features/clipboard/ClipboardAiList.tsx:52` | `translator.rewrite` | 不传 | 窗口 |
+| 快捷动作的 AI 步骤 `src/desktop/ui/features/actions/host/steps.mjs:136-143` | `ai.status`、`translator.rewrite` | 不传 | **宿主** |
+| 截图原位翻译 `src/desktop/ui/windows/screenshot/useInPlaceTranslation.ts:21-33` | 不走服务，自己读设置、直接调命令 `translate_text` | 自己读 | 窗口 |
 | 官方插件 | 没有调用这两个服务的；`ecdict` 只是注册了一个翻译引擎 | | |
 
 三点结论：
 
 - **没有任何功能另存一份服务商、模型、密钥或地址**。全都靠 `fuyu-translation-settings` 加凭据这一套。截图问 AI 另存的只有「同意过往哪家发图」（`fuyu-screenshot-ask-consent`），剪贴板另存的只有自定义提示词。所以「AI 服务」确实已经是事实上的全局配置，只是挂在翻译名下。
-- **不传服务商时，窗口和宿主的缺省不一样**。窗口那份读 `fuyu-translation-settings` 里选的服务和模型（`plugin/services.ts:10-14`）。宿主那份什么都不填（`host/index.mjs:33-40` 的 `engineOf` 返回空对象），到 Rust 里落到 `DEFAULT_PROVIDER_ID = "deepseek"`（`src-tauri/src/translation/provider.rs:56,71-72`）。也就是说用户选了硅基流动或本机 Ollama，快捷动作的 AI 步骤仍然去找 DeepSeek 的密钥；没存就报「AI 没配好」。给插件作者的文档（`docs/plugins/services-and-slots.md:15`）写的是「用翻译设置里的服务和模型」，和代码不一致。
+- **不传服务商时，窗口和宿主的缺省不一样**。窗口那份读 `fuyu-translation-settings` 里选的服务和模型（`plugin/services.ts:10-14`）。宿主那份什么都不填（`host/index.mjs:33-40` 的 `engineOf` 返回空对象），到 Rust 里落到 `DEFAULT_PROVIDER_ID = "deepseek"`（`src/desktop/tauri/src/translation/provider.rs:56,71-72`）。也就是说用户选了硅基流动或本机 Ollama，快捷动作的 AI 步骤仍然去找 DeepSeek 的密钥；没存就报「AI 没配好」。给插件作者的文档（`docs/plugins/services-and-slots.md:15`）写的是「用翻译设置里的服务和模型」，和代码不一致。
 - **截图原位翻译绕过了服务**，所以它不认插件注册的翻译引擎，也不受翻译开关影响（后一句是推断，没确认）。和这次关系不大，记一笔。
 
 ### 关掉翻译会怎样
 
-- **设置页**：翻译关着时侧栏不列「翻译」；从搜索或岛上的按钮进去，看到的是整页的「功能已关」占位（置灰的页头、一句说明、「启用」按钮），原来的分组一个都不渲染（`src/windows/settings/SettingsWindow.tsx:55-56,173-179`、`FeatureOffPage.tsx`）。也就是关掉翻译后，填 API Key 的地方就看不到了。
+- **设置页**：翻译关着时侧栏不列「翻译」；从搜索或岛上的按钮进去，看到的是整页的「功能已关」占位（置灰的页头、一句说明、「启用」按钮），原来的分组一个都不渲染（`src/desktop/ui/windows/settings/SettingsWindow.tsx:55-56,173-179`、`FeatureOffPage.tsx`）。也就是关掉翻译后，填 API Key 的地方就看不到了。
 - **服务**：窗口里的提供者按归属被跳过（`packages/plugin-base/src/client/window-services.mjs:35-41`），宿主里的随插件停掉，调用得到 `not-ready`。
 - **各功能的表现**：快问提示「快捷翻译插件关着，快问要用它的模型」；划词动作条、截图问 AI、剪贴板改写各有一句「翻译插件关着」；笔记生成标题显示的是「请先在设置 → 翻译里配置」（没有专门的「关着」提示）；快捷动作回错误码 `ai-not-set`，英文原话是让用户「打开快捷翻译并在它的设置里选模型」。
 
 ### 设置窗口现有的几套机制
 
-- **分类**：侧栏的分类是一张固定的表 `BUILTIN_CATEGORIES`（`src/features/plugin-kernel/settingsCategories.ts:17-75`），分类 id 是从它推导出来的联合类型，表里的先后就是侧栏的先后。四个组：基础、功能、AI Agent、扩展，外加不进组的概览和关于。
-- **常驻页和功能页的区别**：表里带 `feature` 的是功能页，功能关掉后不进侧栏、进去是占位页。不带 `feature`、注册时不传归属的是常驻页（通用、快捷键、本机接口等），永远在。还有一种现成的中间做法：页面常驻，内容由某个内置插件提供，插件关着时页面最上面多一张「XX 关着」的卡片带开关，下面的选项置灰（`src/windows/settings/slots/builtinModuleSwitches.tsx`，「本机接口」页就是这样）。
-- **搜索**：索引 `src/windows/settings/searchIndex.json` 由 `pnpm settings:index` 生成：无头浏览器把每一页渲染出来，按渲染出的行标题、说明、选项采集，中英文各一份。行靠「所在页 + 标题文字」认，不靠文案 key。分类另有一串页级关键词（`src/i18n/sections/settings/categories.ts` 的 `keywords`，翻译现在是「翻译服务 模型 密钥 API 语言」）。点搜索结果会切到那一页、滚到那一行并高亮。
-- **搬行的副作用**：一行换了页，生成脚本会把它当成新增行，自动标「本版新增」；不想标要给那一行写 `since="off"`（`src/AGENTS.md`「测试」一节）。
-- **从别处跳到某页**：`openSettingsWindow(section)` 先往 `localStorage` 写一次性请求 `fuyu-settings-focus`，再开设置窗口；`section` 只认一张固定的清单（`src/windows/settings/storage.ts:5,7`，里面有 `translation`）。没有通用的「跳到页内某一行」，只有少数几处用别名加页内自己监听的方式滚到某一行（邮箱、主题市场、保存路径）。
-- **现在跳到翻译页的地方**：快问（`src/features/ask/plugin/runners.tsx:36`）、划词动作条（`src/features/text-actions/plugin/runners.tsx:29`）、截图问 AI（`src/windows/screenshot/ScreenshotAskPanel.tsx:78`）、快捷动作的结果卡片（`src/features/actions/island/ActionResultCard.tsx:23`）在「没配好」时的「去翻译设置」按钮，以及翻译窗口和岛上翻译页自己的设置按钮。
+- **分类**：侧栏的分类是一张固定的表 `BUILTIN_CATEGORIES`（`src/desktop/ui/features/plugin-kernel/settingsCategories.ts:17-75`），分类 id 是从它推导出来的联合类型，表里的先后就是侧栏的先后。四个组：基础、功能、AI Agent、扩展，外加不进组的概览和关于。
+- **常驻页和功能页的区别**：表里带 `feature` 的是功能页，功能关掉后不进侧栏、进去是占位页。不带 `feature`、注册时不传归属的是常驻页（通用、快捷键、本机接口等），永远在。还有一种现成的中间做法：页面常驻，内容由某个内置插件提供，插件关着时页面最上面多一张「XX 关着」的卡片带开关，下面的选项置灰（`src/desktop/ui/windows/settings/slots/builtinModuleSwitches.tsx`，「本机接口」页就是这样）。
+- **搜索**：索引 `src/desktop/ui/windows/settings/searchIndex.json` 由 `pnpm settings:index` 生成：无头浏览器把每一页渲染出来，按渲染出的行标题、说明、选项采集，中英文各一份。行靠「所在页 + 标题文字」认，不靠文案 key。分类另有一串页级关键词（`src/desktop/ui/i18n/sections/settings/categories.ts` 的 `keywords`，翻译现在是「翻译服务 模型 密钥 API 语言」）。点搜索结果会切到那一页、滚到那一行并高亮。
+- **搬行的副作用**：一行换了页，生成脚本会把它当成新增行，自动标「本版新增」；不想标要给那一行写 `since="off"`（`src/desktop/ui/AGENTS.md`「测试」一节）。
+- **从别处跳到某页**：`openSettingsWindow(section)` 先往 `localStorage` 写一次性请求 `fuyu-settings-focus`，再开设置窗口；`section` 只认一张固定的清单（`src/desktop/ui/windows/settings/storage.ts:5,7`，里面有 `translation`）。没有通用的「跳到页内某一行」，只有少数几处用别名加页内自己监听的方式滚到某一行（邮箱、主题市场、保存路径）。
+- **现在跳到翻译页的地方**：快问（`src/desktop/ui/features/ask/plugin/runners.tsx:36`）、划词动作条（`src/desktop/ui/features/text-actions/plugin/runners.tsx:29`）、截图问 AI（`src/desktop/ui/windows/screenshot/ScreenshotAskPanel.tsx:78`）、快捷动作的结果卡片（`src/desktop/ui/features/actions/island/ActionResultCard.tsx:23`）在「没配好」时的「去翻译设置」按钮，以及翻译窗口和岛上翻译页自己的设置按钮。
 - **新手引导**里没有配置翻译服务或密钥的步骤，不受影响。
 
 ## 三种做法
@@ -104,7 +104,7 @@
   1. 一句说明：「快捷翻译、岛上快问、划词动作条、截图问 AI、剪贴板改写、快捷动作和插件，都用这里选的服务和模型。」
   2. 「默认服务」组：服务商、本机模型、自定义接口地址、模型、这个模型能看图、API 密钥。行的顺序、控件、行为和现在完全一样，脚注仍是「密钥只保存在本机凭据管理器 / 钥匙串」。
   3. 「用到 AI 的功能」组：岛上快问、划词动作条两个开关从翻译页搬过来（它们本来就不是翻译的设置）。要不要在这里再列出截图问 AI、剪贴板改写这些并给跳转，由用户定，第一版可以只搬这两个开关。
-- **页面归谁**：组件留在 `src/features/translation/` 里（它依赖翻译的存储和命令，功能之间不能互相 import），由翻译的 `plugin/settings.tsx` 注册，但**注册时不传归属**，这样它是常驻页，翻译关着也在。翻译页里现有的两个分节就是这么注册的，有先例。
+- **页面归谁**：组件留在 `src/desktop/ui/features/translation/` 里（它依赖翻译的存储和命令，功能之间不能互相 import），由翻译的 `plugin/settings.tsx` 注册，但**注册时不传归属**，这样它是常驻页，翻译关着也在。翻译页里现有的两个分节就是这么注册的，有先例。
 - **翻译关着时这一页怎么办（第 3 步做完之前）**：照「本机接口」页的现成做法，最上面多一张卡片「快捷翻译关着：AI 服务现在由快捷翻译提供，打开后这里的设置才会生效」带开关，下面的选项置灰。这样说的是实话：此时别的 AI 功能确实用不了。第 3 步做完后去掉这张卡片。
 
 ### 翻译页留下什么
@@ -155,7 +155,7 @@
 
 ### 中英文文案
 
-新增和改名的主要几条（实现时照 `src/i18n/sections/` 的分区放，中英文同一个文件）：
+新增和改名的主要几条（实现时照 `src/desktop/ui/i18n/sections/` 的分区放，中英文同一个文件）：
 
 | 位置 | 中文 | English |
 |---|---|---|
@@ -174,8 +174,8 @@
 
 要跟着改的现有文案和文档（由全仓搜索列出，行号没有逐条复核，实现时再搜一遍「翻译设置」「设置 → 翻译」「translation settings」）：
 
-- `src/i18n/sections/`：`ai.ts`（没配好、去设置、关着的几句）、`screenshot.ts`、`todoIsland.ts`、`errors.ts`（`translation.noKey`、`translation.noAddress` 等）、`clipboardActions.ts`、`settings/screenshot.ts`、`settings/clipboard.ts`、`settings/pluginHost.ts`、`settings/categories.ts`、`sync.ts`。
-- Rust 和宿主里的英文原话：`src-tauri/src/translation/address.rs:6`（"…in the translation settings first"）、`src/features/actions/host/steps.mjs:138`。改 Rust 文件要按 Rust 的验证跑，可以放到第 2 步的最后或者留到第 3 步一起。
+- `src/desktop/ui/i18n/sections/`：`ai.ts`（没配好、去设置、关着的几句）、`screenshot.ts`、`todoIsland.ts`、`errors.ts`（`translation.noKey`、`translation.noAddress` 等）、`clipboardActions.ts`、`settings/screenshot.ts`、`settings/clipboard.ts`、`settings/pluginHost.ts`、`settings/categories.ts`、`sync.ts`。
+- Rust 和宿主里的英文原话：`src/desktop/tauri/src/translation/address.rs:6`（"…in the translation settings first"）、`src/desktop/ui/features/actions/host/steps.mjs:138`。改 Rust 文件要按 Rust 的验证跑，可以放到第 2 步的最后或者留到第 3 步一起。
 - 文档：`docs/features/translation.md`、`ask.md`、`text-actions.md`、`screenshot.md`，`docs/privacy.md`，`docs/design/settings.md`（侧栏那一条）、`docs/design/translation.md`，`docs/plugins/services-and-slots.md`、`docs/architecture/plugins/v3-services.md`、`docs/architecture/plugins/actions.md`。
 - 给第三方的包：`packages/plugin-services/src/services/ai.d.mts` 的注释（"Settings > Translation"）、`packages/create-plugin/template/AGENTS.md`、`packages/plugin-market/src/actions/sentences.mjs`（有测试断言这句话）。这几处随 npm 包发布，改了要不要单独发版见最后一节。
 - 官方插件 `plugins/v3/official/ecdict` 的说明里提到去翻译设置选引擎的几句。
@@ -199,11 +199,11 @@
 
 纯前端，数据不动。
 
-- `src/features/plugin-kernel/settingsCategories.ts`：分类表加 `aiServices`（基础组，快捷键后）。
-- `src/features/translation/TranslationSettingsSection.tsx`：拆成「使用」一组和「AI 服务」两组各一个组件（搬迁和改写按仓库规则分开提交）。
-- 新增 `src/features/translation/AiServicesSettingsPage.tsx`（页面）和翻译页那一行链接；`TranslationSettingsPage.tsx`、`plugin/settings.tsx` 跟着改。
-- `src/i18n/sections/settings/categories.ts`（分类名、关键词）、`translator.ts`、`settings/translation.ts`。
-- 生成产物：`src/windows/settings/searchIndex.json`、`whatsNewIndex.json`（`pnpm settings:index`）。
+- `src/desktop/ui/features/plugin-kernel/settingsCategories.ts`：分类表加 `aiServices`（基础组，快捷键后）。
+- `src/desktop/ui/features/translation/TranslationSettingsSection.tsx`：拆成「使用」一组和「AI 服务」两组各一个组件（搬迁和改写按仓库规则分开提交）。
+- 新增 `src/desktop/ui/features/translation/AiServicesSettingsPage.tsx`（页面）和翻译页那一行链接；`TranslationSettingsPage.tsx`、`plugin/settings.tsx` 跟着改。
+- `src/desktop/ui/i18n/sections/settings/categories.ts`（分类名、关键词）、`translator.ts`、`settings/translation.ts`。
+- 生成产物：`src/desktop/ui/windows/settings/searchIndex.json`、`whatsNewIndex.json`（`pnpm settings:index`）。
 - 测试：`tests/regression/settings/settings-sidebar.tsx`（侧栏顺序写死了）、`settings.tsx`、`settings-search.tsx`、`settings-feature-off.tsx`（加一条：翻译关着时「AI 服务」页还在、卡片可以就地打开）、`tests/unit/settings/settings-search.test.mjs`。
 - 文档：`docs/design/settings.md`、`docs/design/translation.md`、`docs/features/translation.md`。
 - 推前验证：`pnpm check`、`pnpm build`、`pnpm test:regression`。
@@ -211,8 +211,8 @@
 
 ### 第 2 步：跳转和文案（可以单独发，要在第 1 步之后）
 
-- `src/windows/settings/storage.ts`：跳转清单加 `aiServices`；`docs/architecture/contracts.md` 的 `fuyu-settings-focus` 那一行同步改。
-- 跳转处：`src/features/ask/plugin/runners.tsx`、`src/features/text-actions/plugin/runners.tsx`、`src/windows/screenshot/ScreenshotAskPanel.tsx`、`src/features/actions/island/ActionResultCard.tsx`、翻译窗口和岛上翻译页里「配置密钥」的入口。
+- `src/desktop/ui/windows/settings/storage.ts`：跳转清单加 `aiServices`；`docs/architecture/contracts.md` 的 `fuyu-settings-focus` 那一行同步改。
+- 跳转处：`src/desktop/ui/features/ask/plugin/runners.tsx`、`src/desktop/ui/features/text-actions/plugin/runners.tsx`、`src/desktop/ui/windows/screenshot/ScreenshotAskPanel.tsx`、`src/desktop/ui/features/actions/island/ActionResultCard.tsx`、翻译窗口和岛上翻译页里「配置密钥」的入口。
 - 上一节列的 i18n 文案、功能文档、给插件作者的文档、官方插件说明。
 - 回归页 `ask-panel.tsx`、`text-actions.tsx`、`screenshot-ask.tsx` 现在不检查跳到哪一页，顺手加上。
 - 改到 `address.rs`、`steps.mjs` 里的英文原话时按 Rust / 宿主的验证跑。
@@ -225,7 +225,7 @@
 
 - `translator/v1` 的 `rewrite` 被剪贴板改写和快捷动作用着，`translate` 被划词和截图用着，所以两个服务要一起搬，不能只搬 `ai/v1`。
 - 现在「关掉翻译后，别的插件可以接管 `translator/v1`」是有测试保证的行为（`tests/unit/tools/translation-host.test.mjs`）；服务常驻以后第三方怎么替换翻译服务，要重新定。
-- Rust 模块 `src-tauri/src/translation/` 里服务商、请求、问答和翻译窗口、热键混在一个模块，目录要不要跟着拆。
+- Rust 模块 `src/desktop/tauri/src/translation/` 里服务商、请求、问答和翻译窗口、热键混在一个模块，目录要不要跟着拆。
 - 做完后「AI 服务」页的归属改到新插件，页面上「快捷翻译关着」的卡片去掉，各功能里「翻译插件关着」的提示删掉。
 
 涉及插件平台的清单和对外文档，动手前要按插件平台的流程看一遍（开工先读 `docs/architecture/plugins/v3-progress.md`）。
@@ -257,6 +257,6 @@
 - **「要跟着改的文案和文档」清单**来自全仓搜索，行号没有逐条复核，可能有漏的；实现时要重新搜。
 - **给第三方的 npm 包**（`@fuyu/plugin-services` 的注释、`create-fuyu-plugin` 的模板）改了文字后要不要单独发版，没查发版规则（`docs/architecture/plugins/sdk-release.md`）。
 - **第 3 步的可行性**只看到清单里有 `essential` 这个种类，没读它在宿主和开关表里的完整处理，也没读插件平台对「内置服务换提供者」有没有约定；所以第 3 步只给了方向，没有给做法。
-- **托盘菜单等 Rust 侧写跳转请求的地方**（`src-tauri/src/tray_menu/mod.rs:130-139`）传哪些取值没有逐个看；第 2 步只加取值不改旧值，不影响它们。
+- **托盘菜单等 Rust 侧写跳转请求的地方**（`src/desktop/tauri/src/tray_menu/mod.rs:130-139`）传哪些取值没有逐个看；第 2 步只加取值不改旧值，不影响它们。
 - 没有在真岛上点过现在的翻译设置页，界面的描述来自代码和文案。
 - macOS 和 Windows 两端这一页没有平台差别的代码（除了密钥脚注的措辞），没单独核对两端的搜索索引是否一致。

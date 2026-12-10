@@ -4,7 +4,7 @@ import {
   COMPLETED_TITLE_HOLD_MS,
   agentSessionExpiresAt,
   pickAgentSession,
-} from "../../../src/features/agent-status/session.ts";
+} from "../../../src/desktop/ui/features/agent-status/session.ts";
 
 const NOW = 1_800_000_000_000;
 

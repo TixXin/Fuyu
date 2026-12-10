@@ -44,7 +44,7 @@
 
 ### D47 的 10 小时长跑（0.3.8，2026-11-14 20:27 起）
 
-正式版 0.3.8，「正常使用」，每分钟采样一次，`src-tauri/target/perf/normal-use-20261114.csv`，用 `scripts/perf/summarize-memory.mjs` 汇总：
+正式版 0.3.8，「正常使用」，每分钟采样一次，`src/desktop/tauri/target/perf/normal-use-20261114.csv`，用 `scripts/perf/summarize-memory.mjs` 汇总：
 
 | 进程 | 开始 | 结束 | 每小时 |
 |---|---:|---:|---:|
@@ -59,7 +59,7 @@
 ### 分配器和堆
 
 - **mimalloc（D93）没有量过**。Meilisearch 把 mimalloc 换上后又在 Windows 上关掉了，文章没说原因（[Meilisearch 博客](https://www.meilisearch.com/blog/memory-leak-investigation)）；mimalloc 的说明里说 v3 在 Windows 上、尤其有线程池时提交的内存更少（[mimalloc readme](https://raw.githubusercontent.com/microsoft/mimalloc/main/readme.md)）；仓库锁定的 `libmimalloc-sys` 0.1.49 默认已经是 v3（`v2` 是可选 feature）。浮屿主进程里 Windows 线程池很多（D86 看到 7 个），这一点值得量：同一个正式构建开关 mimalloc 各跑 8 小时，比主进程私有内存。
-- **Segment Heap**：在应用清单的 `<windowsSettings>` 里加 `<heapType xmlns="http://schemas.microsoft.com/SMI/2020/WindowsSettings">SegmentHeap</heapType>`，Windows 10 2004 起生效，旧系统忽略。Edge 团队说内存最多少 27%（微软自己的数字，见 [Mozilla bug 1647009](https://bugzilla.mozilla.org/show_bug.cgi?id=1647009)），Chromium 的 [segment_heap.manifest](https://cobalt.googlesource.com/cobalt/+/refs/heads/master/build/win/segment_heap.manifest) 在用；Notepad3 量到的只是「少一点」（[PR #5490](https://gh.r-mj.com/rizonesoft/Notepad3/pull/5490)）。对浮屿：只管主进程（WebView2 子进程用自己的清单），而 Rust 的分配走 mimalloc，不经过系统堆，受影响的只有 COM、WinRT、WebView2Loader 这些系统组件的分配。浮屿已经自己嵌清单（`src-tauri/windows-app-manifest.xml`），改一行就行，但收益要和 mimalloc 一起量。
+- **Segment Heap**：在应用清单的 `<windowsSettings>` 里加 `<heapType xmlns="http://schemas.microsoft.com/SMI/2020/WindowsSettings">SegmentHeap</heapType>`，Windows 10 2004 起生效，旧系统忽略。Edge 团队说内存最多少 27%（微软自己的数字，见 [Mozilla bug 1647009](https://bugzilla.mozilla.org/show_bug.cgi?id=1647009)），Chromium 的 [segment_heap.manifest](https://cobalt.googlesource.com/cobalt/+/refs/heads/master/build/win/segment_heap.manifest) 在用；Notepad3 量到的只是「少一点」（[PR #5490](https://gh.r-mj.com/rizonesoft/Notepad3/pull/5490)）。对浮屿：只管主进程（WebView2 子进程用自己的清单），而 Rust 的分配走 mimalloc，不经过系统堆，受影响的只有 COM、WinRT、WebView2Loader 这些系统组件的分配。浮屿已经自己嵌清单（`src/desktop/tauri/windows-app-manifest.xml`），改一行就行，但收益要和 mimalloc 一起量。
 - **不要再引入定时 `EmptyWorkingSet`**：上面「不建议做的」照旧。
 
 ### 下一步（按收益排）
@@ -112,7 +112,7 @@
 
 - `MemoryUsageTargetLevel`（`ICoreWebView2_19`，SDK 1.0.1823.32 起）：设成 `Low` 是给浏览器的提示，可能丢掉缓存或把内存换出到磁盘；页面里的脚本和网络连接照常运行。适合「隐藏了但还要收事件」的窗口。
 - `TrySuspend` / `Resume`（`ICoreWebView2_3`）：暂停渲染进程，脚本停止。要求 WebView 不可见。`TrySuspend` 会自动把目标级别设成 Low，`Resume` 恢复成 Normal。文档写明两套做法二选一，暂停期间再设 `MemoryUsageTargetLevel` 会被忽略；也可以对隐藏的 WebView 定期 `Resume` 再 `TrySuspend` 让页面同步一次数据。（以上来自 [ICoreWebView2_19](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2_19)、[ICoreWebView2_3](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2_3) 的搜索摘要和性能最佳实践原文。）
-- Tauri 这边：`WebviewWindowBuilder` 没有任何和内存、挂起有关的方法；`background_throttling` 在 Windows 上不支持（[docs.rs，tauri 2.12.5](https://docs.rs/tauri/latest/tauri/webview/struct.WebviewWindowBuilder.html)）。`webview2-com` 0.39.1 的 `ICoreWebView2_19` 有 `SetMemoryUsageTargetLevel`（[docs.rs](https://docs.rs/webview2-com/latest/webview2_com/Microsoft/Web/WebView2/Win32/struct.ICoreWebView2_19.html)），仓库已经依赖 0.39，调用是 `unsafe`，按规则放进 `src-tauri/src/win32/`。
+- Tauri 这边：`WebviewWindowBuilder` 没有任何和内存、挂起有关的方法；`background_throttling` 在 Windows 上不支持（[docs.rs，tauri 2.12.5](https://docs.rs/tauri/latest/tauri/webview/struct.WebviewWindowBuilder.html)）。`webview2-com` 0.39.1 的 `ICoreWebView2_19` 有 `SetMemoryUsageTargetLevel`（[docs.rs](https://docs.rs/webview2-com/latest/webview2_com/Microsoft/Web/WebView2/Win32/struct.ICoreWebView2_19.html)），仓库已经依赖 0.39，调用是 `unsafe`，按规则放进 `src/desktop/tauri/src/win32/`。
 - 没有找到任何人公布过这两个 API 在 Tauri 应用里的前后对比数字（未核实），所以收益要自己量。
 
 ### 浏览器开关
@@ -154,7 +154,7 @@
 
 ### 构建配置
 
-- 现状：`src-tauri/Cargo.toml` 没有 `[profile.release]`，用的是 Cargo 默认值（`opt-level = 3`，不开 LTO，16 个 codegen unit，不 strip）。前端已经按窗口分包（`src/main.tsx` 里每个窗口动态 `import`），不需要再做。
+- 现状：`src/desktop/tauri/Cargo.toml` 没有 `[profile.release]`，用的是 Cargo 默认值（`opt-level = 3`，不开 LTO，16 个 codegen unit，不 strip）。前端已经按窗口分包（`src/desktop/ui/main.tsx` 里每个窗口动态 `import`），不需要再做。
 - Tauri 官方给的体积配置是 `codegen-units = 1`、`lto = true`、`opt-level = "s"`、`panic = "abort"`、`strip = true`（[App Size](https://v2.tauri.app/concept/size/)）。
 - 对浮屿的取舍：`lto`、`codegen-units = 1`、`strip` 可以加，换来更小的 exe 和安装包，构建会慢不少。`opt-level` 保持 3（要的是 CPU，不是体积）。`panic = "abort"` 不建议：现在某个后台线程 panic 只死那一个线程，改成 abort 后任何一处 panic 整个岛屿退出。
 - `removeUnusedCommands`（tauri 2.4 起）会去掉权限文件里没允许的命令，只影响体积；运行时动态加的权限它看不到，浮屿有插件相关的动态能力，开之前要核对。

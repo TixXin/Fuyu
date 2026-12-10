@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { visibilityInterval } from "../../../src/lib/useVisibilityInterval.ts";
+import { visibilityInterval } from "../../../src/desktop/ui/lib/useVisibilityInterval.ts";
 
 function installDom(initiallyHidden = false) {
   let nextId = 1;

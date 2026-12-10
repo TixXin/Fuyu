@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aiRequestFor, builtInActions, failureOf, isAiAction, MAX_SENT_TEXT, searchQueryOf, todoOf } from "../../../src/features/text-actions/actions.ts";
-import { createClipboardActionRegistry } from "../../../src/features/clipboard/host/actions.mjs";
+import { aiRequestFor, builtInActions, failureOf, isAiAction, MAX_SENT_TEXT, searchQueryOf, todoOf } from "../../../src/desktop/ui/features/text-actions/actions.ts";
+import { createClipboardActionRegistry } from "../../../src/desktop/ui/features/clipboard/host/actions.mjs";
 
 const all = { translate: true, ai: true, todo: true, search: true, ask: true };
 

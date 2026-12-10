@@ -1,8 +1,8 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS, useLocale, type LocaleCode } from "../../../src/i18n";
+import "../../../src/desktop/ui/styles/tokens.css";
+import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS, useLocale, type LocaleCode } from "../../../src/desktop/ui/i18n";
 
 const CURRENT = "0.3.9-beta.2";
 const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -21,10 +21,10 @@ mockIPC((command) => {
   }
 }, { shouldMockEvents: true });
 
-const { VersionHistory } = await import("../../../src/features/updater/VersionHistory");
-const { BUNDLED_RELEASES } = await import("../../../src/features/updater/bundledReleases");
+const { VersionHistory } = await import("../../../src/desktop/ui/features/updater/VersionHistory");
+const { BUNDLED_RELEASES } = await import("../../../src/desktop/ui/features/updater/bundledReleases");
 const RELEASES = BUNDLED_RELEASES.map((release, index) => ({ ...release, date: `2026-10-${String(1 + (index % 28)).padStart(2, "0")}` }));
-const { checkOnFirstVisit } = await import("../../../src/features/updater/updaterController");
+const { checkOnFirstVisit } = await import("../../../src/desktop/ui/features/updater/updaterController");
 
 const messages: string[] = [];
 const check = (condition: unknown, message: string) => {

@@ -19,7 +19,7 @@
 
 ## 取选中文字
 
-和「翻译选中文字」同一套（`src-tauri/src/translation/selection.rs`）：Mac 先用辅助功能读前台应用的选中文字；读不到时，Mac 和 Windows 都发一次复制快捷键，读剪贴板后恢复原内容，并且不记进剪贴板历史。顺序是**先取文字、再把焦点交给岛**，反过来复制快捷键就发到岛上了。这一步在 Rust 的插件快捷键分发里做（`plugin_kernel/keybindings.rs` 的 `CAPTURES_SELECTION`），文字随命令的 `args.text` 交给插件。
+和「翻译选中文字」同一套（`src/desktop/tauri/src/translation/selection.rs`）：Mac 先用辅助功能读前台应用的选中文字；读不到时，Mac 和 Windows 都发一次复制快捷键，读剪贴板后恢复原内容，并且不记进剪贴板历史。顺序是**先取文字、再把焦点交给岛**，反过来复制快捷键就发到岛上了。这一步在 Rust 的插件快捷键分发里做（`plugin_kernel/keybindings.rs` 的 `CAPTURES_SELECTION`），文字随命令的 `args.text` 交给插件。
 
 ## 插件加文本动作
 
@@ -52,12 +52,12 @@ ctx.inject(["clipboard.actions"], (inner) => {
 
 | 部分 | 位置 |
 |---|---|
-| 内置插件 `text-actions`（`defaultOff`）：命令 `open`、服务 `text-actions/v1` | `src/features/text-actions/host/index.mjs`、`packages/plugin-services/src/services/textActions.mjs` |
-| 岛上的「划词」页（`onDemand`） | `src/features/text-actions/TextActionsPanel.tsx`、`ActionResultView.tsx`、`plugin/` |
-| 有哪些动作、提示词、出错归类、待办标题 | `src/features/text-actions/actions.ts` |
-| 跑翻译、AI、插件动作 | `src/features/text-actions/useTextActionRun.ts` |
-| 插件动作的 `surfaces` | `src/features/clipboard/host/actions.mjs` |
-| 搜索带文字打开 | `search/v1` 的 `open({ query? })`（`src/features/search/host/`） |
-| 设置里的开关 | `src/features/ai-services/AiPluginRow.tsx` |
+| 内置插件 `text-actions`（`defaultOff`）：命令 `open`、服务 `text-actions/v1` | `src/desktop/ui/features/text-actions/host/index.mjs`、`packages/plugin-services/src/services/textActions.mjs` |
+| 岛上的「划词」页（`onDemand`） | `src/desktop/ui/features/text-actions/TextActionsPanel.tsx`、`ActionResultView.tsx`、`plugin/` |
+| 有哪些动作、提示词、出错归类、待办标题 | `src/desktop/ui/features/text-actions/actions.ts` |
+| 跑翻译、AI、插件动作 | `src/desktop/ui/features/text-actions/useTextActionRun.ts` |
+| 插件动作的 `surfaces` | `src/desktop/ui/features/clipboard/host/actions.mjs` |
+| 搜索带文字打开 | `search/v1` 的 `open({ query? })`（`src/desktop/ui/features/search/host/`） |
+| 设置里的开关 | `src/desktop/ui/features/ai-services/AiPluginRow.tsx` |
 
 不加 localStorage key。字段和契约见 [contracts.md](../architecture/contracts.md)「其他」里 C191.3 那条。

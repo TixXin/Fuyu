@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { storedIslandForm } from "../../../src/lib/settings/islandFormMigration.ts";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
-import { islandFormLayout, islandMarginY, shownIslandForm } from "../../../src/windows/island/islandForm.ts";
+import { storedIslandForm } from "../../../src/desktop/ui/lib/settings/islandFormMigration.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { islandFormLayout, islandMarginY, shownIslandForm } from "../../../src/desktop/ui/windows/island/islandForm.ts";
 
 const legacy = { menuBarPlacement: "notch", marginY: 0, opacity: 80 };
 

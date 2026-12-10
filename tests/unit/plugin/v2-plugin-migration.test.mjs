@@ -7,7 +7,7 @@ import {
   shouldShowIslandMigrationNotice,
   shouldShowSettingsMigrationCard,
   totalLegacyPlugins,
-} from "../../../src/features/plugin-kernel/v2Migration.ts";
+} from "../../../src/desktop/ui/features/plugin-kernel/v2Migration.ts";
 
 test("normalizeV2MigrationSnapshot tolerates null and malformed inputs", () => {
   assert.equal(normalizeV2MigrationSnapshot(null), EMPTY_V2_MIGRATION);

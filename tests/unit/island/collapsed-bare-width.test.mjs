@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { collapsedWidth } from "../../../src/windows/island/collapsedWidth.ts";
-import { contentNeed } from "../../../src/windows/island/collapsedContent.ts";
-import { MIN_BARE_COLLAPSED_WIDTH, MIN_COLLAPSED_ISLAND_WIDTH } from "../../../src/windows/island/layout.ts";
+import { collapsedWidth } from "../../../src/desktop/ui/windows/island/collapsedWidth.ts";
+import { contentNeed } from "../../../src/desktop/ui/windows/island/collapsedContent.ts";
+import { MIN_BARE_COLLAPSED_WIDTH, MIN_COLLAPSED_ISLAND_WIDTH } from "../../../src/desktop/ui/windows/island/layout.ts";
 
 const base = { lines: [], noticeText: null, appName: "Fuyu", showTitle: false, widthExtra: 0, peeking: false, center: false, centerWidth: 0, sideWidth: 0, viewportWidth: 820, devicePixelRatio: 1 };
 const todoLine = { id: "todos", item: "todos.line", measure: "3 个待办", order: 1 };

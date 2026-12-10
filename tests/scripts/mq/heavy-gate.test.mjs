@@ -14,25 +14,25 @@ test("light commands pass", () => {
 });
 
 test("raw cargo builds and tauri build are sent to the queue", () => {
-  for (const command of ["cargo test --manifest-path src-tauri/Cargo.toml", "cd src-tauri && cargo build --release", "pnpm tauri build --bundles app", "cargo +1.99.1 clippy --all-targets"]) {
+  for (const command of ["cargo test --manifest-path src/desktop/tauri/Cargo.toml", "cd src/desktop/tauri && cargo build --release", "pnpm tauri build --bundles app", "cargo +1.99.1 clippy --all-targets"]) {
     assert.match(heavyGate(command, env), /pnpm heavy --/, command);
   }
 });
 
 test("queued commands pass", () => {
-  assert.equal(heavyGate("pnpm heavy -- cargo test --manifest-path src-tauri/Cargo.toml > /tmp/x/log.txt 2>&1", env), null);
+  assert.equal(heavyGate("pnpm heavy -- cargo test --manifest-path src/desktop/tauri/Cargo.toml > /tmp/x/log.txt 2>&1", env), null);
   assert.equal(heavyGate("node scripts/heavy/heavy.mjs --label t -- cargo test", env), null);
 });
 
 test("a private target dir is refused even when queued", () => {
-  assert.match(heavyGate("CARGO_TARGET_DIR=src-tauri/target/agents-d58 pnpm heavy -- cargo test", env), /agents-d58/);
-  assert.equal(heavyGate("CARGO_TARGET_DIR=/Users/a/Fuyu/src-tauri/target/agents pnpm heavy -- cargo test", env), null);
+  assert.match(heavyGate("CARGO_TARGET_DIR=src/desktop/tauri/target/agents-d58 pnpm heavy -- cargo test", env), /agents-d58/);
+  assert.equal(heavyGate("CARGO_TARGET_DIR=/Users/a/Fuyu/src/desktop/tauri/target/agents pnpm heavy -- cargo test", env), null);
 });
 
 test("building inside a copy of the repo in a temp dir is refused", () => {
   assert.match(heavyGate("cd /private/tmp/claude-501/x/scratchpad/tree && pnpm heavy -- cargo test", env), /仓库副本/);
   assert.match(heavyGate("S=/private/tmp/claude-501/p/s/scratchpad/upd; cd $S/src; pnpm heavy -- cargo test", env), /仓库副本/);
-  assert.match(heavyGate("pnpm heavy -- cargo test --manifest-path /tmp/copy/src-tauri/Cargo.toml", env), /仓库副本/);
+  assert.match(heavyGate("pnpm heavy -- cargo test --manifest-path /tmp/copy/src/desktop/tauri/Cargo.toml", env), /仓库副本/);
 });
 
 test("the gate can be switched off", () => {
@@ -76,12 +76,12 @@ test("heredocs, commit messages, agent messages, quoted arguments, and comments 
     "git commit -m 'docs: explain tauri build, node --test, and tsc' -- docs/a.md",
     "pnpm tasks note F73 \"已跑 cargo test、pnpm check、node --test 和 tsc\"",
     "orca orchestration send --subject \"done\" --body \"跑了 cargo test 和 pnpm lint，CARGO_TARGET_DIR=foo 没动\"",
-    "cat > /tmp/report.md <<'EOF'\n跑了 cargo test --manifest-path src-tauri/Cargo.toml\npnpm tauri build\nnode --test tests/a.test.mjs\npnpm check\ntsc --noEmit\nEOF",
+    "cat > /tmp/report.md <<'EOF'\n跑了 cargo test --manifest-path src/desktop/tauri/Cargo.toml\npnpm tauri build\nnode --test tests/a.test.mjs\npnpm check\ntsc --noEmit\nEOF",
     "gh pr create --title \"fix\" --body \"$(cat <<'EOF'\n## 验证\n- cargo test 通过\n- pnpm check 通过\n- node --test 通过\nEOF\n)\"",
     "rg \"cargo test|pnpm check|tauri build\" docs/ scripts/",
     "echo \"cargo test\" && printf '%s\\n' 'node --test a.test.mjs' 'pnpm lint' 'tsc'",
-    "# cargo test --manifest-path src-tauri/Cargo.toml\ngit status",
-    "git commit -m \"CARGO_TARGET_DIR=src-tauri/target/mine cd /tmp/copy/repo\" && pnpm heavy -- cargo test",
+    "# cargo test --manifest-path src/desktop/tauri/Cargo.toml\ngit status",
+    "git commit -m \"CARGO_TARGET_DIR=src/desktop/tauri/target/mine cd /tmp/copy/repo\" && pnpm heavy -- cargo test",
   ];
   for (const command of harmless) {
     assert.equal(heavyGate(command, env), null, `local: ${command}`);
@@ -95,14 +95,14 @@ test("real heavy or test commands stay blocked even alongside harmless or queued
   assert.match(heavyGate("pnpm heavy -- cargo test && cargo clippy", env), /pnpm heavy --/);
   assert.match(heavyGate("env RUST_LOG=info cargo build", env), /pnpm heavy --/);
   assert.match(heavyGate("bash -c \"cargo test --lib\"", env), /pnpm heavy --/);
-  assert.match(heavyGate("export CARGO_TARGET_DIR=src-tauri/target/private && pnpm heavy -- cargo test", env), /private/);
-  assert.match(heavyGate("env CARGO_TARGET_DIR=src-tauri/target/private pnpm heavy -- cargo test", env), /private/);
+  assert.match(heavyGate("export CARGO_TARGET_DIR=src/desktop/tauri/target/private && pnpm heavy -- cargo test", env), /private/);
+  assert.match(heavyGate("env CARGO_TARGET_DIR=src/desktop/tauri/target/private pnpm heavy -- cargo test", env), /private/);
   assert.match(heavyGate("echo ok && node --test tests/a.test.mjs", {}, remote), /pnpm test:changed/);
   assert.match(heavyGate("pnpm heavy -- node --test a.test.mjs && pnpm check", {}, remote), /pnpm test:changed/);
   assert.match(heavyGate("bash -c \"pnpm lint\"", {}, remote), /pnpm test:changed/);
   assert.match(heavyGate("node scripts/run-regression.mjs settings", {}, remote), /pnpm test:changed/);
   assert.match(heavyGate("node scripts/test-changed.mjs --plan", {}, remote), /pnpm test:changed/);
   assert.equal(heavyGate("node scripts/test-changed.mjs --dry-run", {}, remote), null);
-  assert.match(heavyGate("$env:CARGO_TARGET_DIR = 'src-tauri\\target\\private'; pnpm heavy -- cargo test", env, undefined, { powershell: true }), /private/);
+  assert.match(heavyGate("$env:CARGO_TARGET_DIR = 'src\\desktop\\tauri\\target\\private'; pnpm heavy -- cargo test", env, undefined, { powershell: true }), /private/);
   assert.equal(heavyGate("@'\ncargo test\npnpm check\n'@ | Set-Content notes.md", {}, remote, { powershell: true }), null);
 });

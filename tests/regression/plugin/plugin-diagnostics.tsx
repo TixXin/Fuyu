@@ -1,15 +1,15 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/SettingsWindow.css";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
 import { ipc, locale, MB, PLUGIN, NORMAL, HOST } from "./pluginPageMocks";
-import { I18nProvider, TRANSLATIONS } from "../../../src/i18n";
-import type { PluginHostView } from "../../../src/windows/settings/usePluginHostStatus";
+import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
+import type { PluginHostView } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 
-const { PluginDiagnosticsView } = await import("../../../src/windows/settings/PluginDiagnosticsPage");
-const { takePluginDetailRequest } = await import("../../../src/windows/settings/pluginPageHandoff");
+const { PluginDiagnosticsView } = await import("../../../src/desktop/ui/windows/settings/PluginDiagnosticsPage");
+const { takePluginDetailRequest } = await import("../../../src/desktop/ui/windows/settings/pluginPageHandoff");
 Object.defineProperty(navigator, "hardwareConcurrency", { configurable: true, value: 10 });
 
 const t = TRANSLATIONS[locale].settings.pluginHost;
@@ -69,7 +69,11 @@ try {
   const groups = () => [...(usage?.querySelectorAll<HTMLElement>("[data-usage-group]") ?? [])].map((row) => `${row.dataset.usageGroup}:${row.querySelector(".app-usage__count")?.textContent}`).join("|");
   check(usage?.dataset.appUsage === "ready" && usage.querySelector("[data-usage='memory']")?.textContent === "340.0 MB" && groups() === `main:${t.page.diagnostics.self.processes(1)}|webview:${t.page.diagnostics.self.processes(2)}|other:${t.page.diagnostics.self.processes(1)}`,
     "The top card adds up Fuyu's own processes, web rendering included, in three groups");
-  check(usage?.querySelector(".app-usage__reference")?.textContent?.includes("430 MB") && [t.page.diagnostics.self.memoryTitle, t.page.diagnostics.self.memoryTitleMac].includes(usage?.querySelector("[data-usage='memory']")?.closest(".plugin-metric")?.getAttribute("title") ?? ""), "It names the measure and gives the idle numbers to compare with");
+  const referenceTrigger = usage?.querySelector<HTMLButtonElement>(".monitor-card__title .settings-info-hint__trigger");
+  await act(async () => referenceTrigger?.click());
+  const referenceText = document.querySelector("[data-usage-reference]")?.textContent ?? "";
+  await act(async () => referenceTrigger?.click());
+  check(!usage?.querySelector(".plugin-diag__intro") && referenceText.includes("430 MB") && [t.page.diagnostics.self.memoryTitle, t.page.diagnostics.self.memoryTitleMac].includes(usage?.querySelector("[data-usage='memory']")?.closest(".plugin-metric")?.getAttribute("title") ?? ""), "It names the measure and gives the idle numbers to compare with");
   const allCpuReady = () => {
     const meters = [...gallery.querySelectorAll<HTMLElement>("[data-app-usage] [data-usage='cpu']")];
     return meters.length === STAGES.length && meters.every((meter) => meter.textContent === "0.0%");

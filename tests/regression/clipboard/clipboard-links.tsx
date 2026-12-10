@@ -2,15 +2,15 @@ import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/components/list/IslandList.css";
-import { I18nProvider } from "../../../src/i18n";
-import type { ClipboardHistoryItem } from "../../../src/features/clipboard/api";
-import type { ClipboardLinks } from "../../../src/features/clipboard/links/api";
-import { ClipboardCopyNotice, ClipboardCopyNoticeActions } from "../../../src/features/clipboard/ClipboardCopyNotice";
-import { ClipboardLinksPanel } from "../../../src/features/clipboard/ClipboardLinksPanel";
-import { useClipboardCopyCard } from "../../../src/features/clipboard/useClipboardCopyCard";
-import { useClipboardLinks } from "../../../src/features/clipboard/useClipboardLinks";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/components/list/IslandList.css";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import type { ClipboardHistoryItem } from "../../../src/desktop/ui/features/clipboard/api";
+import type { ClipboardLinks } from "../../../src/desktop/ui/features/clipboard/links/api";
+import { ClipboardCopyNotice, ClipboardCopyNoticeActions } from "../../../src/desktop/ui/features/clipboard/ClipboardCopyNotice";
+import { ClipboardLinksPanel } from "../../../src/desktop/ui/features/clipboard/ClipboardLinksPanel";
+import { useClipboardCopyCard } from "../../../src/desktop/ui/features/clipboard/useClipboardCopyCard";
+import { useClipboardLinks } from "../../../src/desktop/ui/features/clipboard/useClipboardLinks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 

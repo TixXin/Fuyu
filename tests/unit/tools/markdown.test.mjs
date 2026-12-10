@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseInline, parseMarkdown } from "../../../src/components/markdown/parseMarkdown.ts";
+import { parseInline, parseMarkdown } from "../../../src/desktop/ui/components/markdown/parseMarkdown.ts";
 
 test("blocks: headings, paragraphs, lists, quotes, code and rules", () => {
   const blocks = parseMarkdown([

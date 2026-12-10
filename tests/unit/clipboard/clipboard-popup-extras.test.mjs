@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseLink } from "../../../src/features/clipboard/contentKind.ts";
-import { dayGroup, dayGroupStarts } from "../../../src/features/clipboard/dayGroup.ts";
-import { fileFolder, fileImageLabel, sourceName } from "../../../src/features/clipboard/fileEntry.ts";
+import { parseLink } from "../../../src/desktop/ui/features/clipboard/contentKind.ts";
+import { dayGroup, dayGroupStarts } from "../../../src/desktop/ui/features/clipboard/dayGroup.ts";
+import { fileFolder, fileImageLabel, sourceName } from "../../../src/desktop/ui/features/clipboard/fileEntry.ts";
 
 test("bare domains are links, file names and versions are not", () => {
   assert.equal(parseLink("edge.microsoft.com")?.href, "https://edge.microsoft.com/");
@@ -42,15 +42,15 @@ test("Fuyu's own pictures read as screenshots", () => {
 });
 
 test("holding space past the threshold makes the preview close on release", async () => {
-  const { PEEK_HOLD_MS, releaseEndsPeek } = await import("../../../src/features/clipboard/popupKeys.ts");
+  const { PEEK_HOLD_MS, releaseEndsPeek } = await import("../../../src/desktop/ui/features/clipboard/popupKeys.ts");
   assert.equal(releaseEndsPeek(PEEK_HOLD_MS - 1), false);
   assert.equal(releaseEndsPeek(PEEK_HOLD_MS), true);
 });
 
 test("image and single-image file entries always offer offline OCR and in-place translation", async () => {
-  const { popupActions } = await import("../../../src/features/clipboard/popupActions.ts");
-  const { previewCommandForKey } = await import("../../../src/features/clipboard/previewCommands.ts");
-  const { zhCN } = await import("../../../src/i18n/sections/clipboardActions.ts");
+  const { popupActions } = await import("../../../src/desktop/ui/features/clipboard/popupActions.ts");
+  const { previewCommandForKey } = await import("../../../src/desktop/ui/features/clipboard/previewCommands.ts");
+  const { zhCN } = await import("../../../src/desktop/ui/i18n/sections/clipboardActions.ts");
   const called = [];
   const handlers = {
     paste: (id, options) => called.push(["paste", id, options]),

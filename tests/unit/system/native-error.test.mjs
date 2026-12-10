@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { errorText, isNativeError } from "../../../src/i18n/nativeError.ts";
-import * as errors from "../../../src/i18n/sections/errors.ts";
-import { getErrorMessage } from "../../../src/utils/error.ts";
+import { errorText, isNativeError } from "../../../src/desktop/ui/i18n/nativeError.ts";
+import * as errors from "../../../src/desktop/ui/i18n/sections/errors.ts";
+import { getErrorMessage } from "../../../src/desktop/ui/utils/error.ts";
 
 const zh = { errors: errors.zhCN };
 const en = { errors: errors.en };
-const nativeCodes = JSON.parse(readFileSync(new URL("../../../src-tauri/src/user_error_codes.json", import.meta.url), "utf8"));
+const nativeCodes = JSON.parse(readFileSync(new URL("../../../src/desktop/tauri/src/user_error_codes.json", import.meta.url), "utf8"));
 
 test("a native error is worded in the island's language, what the service said after it", () => {
   const error = { code: "bark.status", args: { status: 500 }, detail: "busy", message: "Bark answered 500." };

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { detectLocale, isLocaleCode, loadLocale, saveLocale, LOCALE_STORAGE_KEY, TRANSLATIONS } from "../../../src/i18n/index.ts";
-import { messagePreviewText } from "../../../src/features/messages/messagePreview.ts";
-import { getCollapsedTextUnits } from "../../../src/utils/text.ts";
+import { detectLocale, isLocaleCode, loadLocale, saveLocale, LOCALE_STORAGE_KEY, TRANSLATIONS } from "../../../src/desktop/ui/i18n/index.ts";
+import { messagePreviewText } from "../../../src/desktop/ui/features/messages/messagePreview.ts";
+import { getCollapsedTextUnits } from "../../../src/desktop/ui/utils/text.ts";
 
 test("locale detection respects language preference order and regional tags", () => {
   assert.equal(detectLocale(["en-US", "zh-CN"]), "en");

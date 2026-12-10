@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pruneNotices } from "../../../src/features/agent-status/noticeDwell.ts";
-import { previewSamples } from "../../../src/features/agent-status/reminder-settings/previewSamples.ts";
-import { PREVIEW_EVENTS } from "../../../src/features/agent-status/reminder-settings/previewEvents.ts";
-import { zhCN } from "../../../src/i18n/sections/settings/agentNotice.ts";
+import { pruneNotices } from "../../../src/desktop/ui/features/agent-status/noticeDwell.ts";
+import { previewSamples } from "../../../src/desktop/ui/features/agent-status/reminder-settings/previewSamples.ts";
+import { PREVIEW_EVENTS } from "../../../src/desktop/ui/features/agent-status/reminder-settings/previewEvents.ts";
+import { zhCN } from "../../../src/desktop/ui/i18n/sections/settings/agentNotice.ts";
 import {
   TEST_HANDLED_MS,
   isTestSession,
@@ -13,7 +13,7 @@ import {
   testNoticeBlock,
   testNoticeRequest,
   testNotices,
-} from "../../../src/features/agent-status/testNotice.ts";
+} from "../../../src/desktop/ui/features/agent-status/testNotice.ts";
 
 const samples = previewSamples(zhCN.preview.sample);
 const DWELL = { completedMs: 5000, yourTurnMs: 0, failedMs: 0, hoverHold: true };

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { packageIconUrl } from "../../../src/features/plugin-kernel/packageIconUrl.ts";
+import { packageIconUrl } from "../../../src/desktop/ui/features/plugin-kernel/packageIconUrl.ts";
 
 const BASE = "fuyu-plugin://localhost";
 

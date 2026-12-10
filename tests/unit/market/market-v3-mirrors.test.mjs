@@ -4,8 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { PACKAGES_SUBDIR } from "../../../packages/plugin-cli/src/installer.mjs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DIRECT, MIRROR_PREFIXES, createMarketDownloader, sourcesFor } from "../../../src/features/updater/host/marketSources.mjs";
-import { readState } from "../../../src/features/updater/host/marketStore.mjs";
+import { DIRECT, MIRROR_PREFIXES, createMarketDownloader, sourcesFor } from "../../../src/desktop/ui/features/updater/host/marketSources.mjs";
+import { readState } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
 import { binRes, createMarketWorld, textRes } from "./market-v3-fixtures.mjs";
 
 const INDEX = "https://raw.githubusercontent.com/someone/market/main/index.v3.json";
@@ -26,7 +26,7 @@ function githubWorld(prefix) {
 }
 
 test("the market covers the shipped update mirrors and shares the expanded mirror list", () => {
-  const config = JSON.parse(readFileSync(new URL("../../../src-tauri/tauri.conf.json", import.meta.url), "utf8"));
+  const config = JSON.parse(readFileSync(new URL("../../../src/desktop/tauri/tauri.conf.json", import.meta.url), "utf8"));
   const endpoints = config.plugins.updater.endpoints.filter((url) => !url.startsWith("https://fuyu.tix.xin/"));
   const pool = sourcesFor(endpoints[0]).map((source) => `${source.prefix}${endpoints[0]}`);
   for (const shipped of endpoints) assert.ok(pool.includes(shipped), `missing shipped endpoint ${shipped}`);

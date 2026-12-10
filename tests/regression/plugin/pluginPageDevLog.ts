@@ -1,6 +1,6 @@
-import { TRANSLATIONS } from "../../../src/i18n";
-import type { DevLogLine, DevPluginTools } from "../../../src/windows/settings/pluginDevLog";
-import type { PluginHostView, PluginStatus } from "../../../src/windows/settings/usePluginHostStatus";
+import { TRANSLATIONS } from "../../../src/desktop/ui/i18n";
+import type { DevLogLine, DevPluginTools } from "../../../src/desktop/ui/windows/settings/pluginDevLog";
+import type { PluginHostView, PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 import { locale, NORMAL, PLUGIN } from "./pluginPageMocks";
 
 const text = TRANSLATIONS[locale].settings.pluginHost.page.devTools;

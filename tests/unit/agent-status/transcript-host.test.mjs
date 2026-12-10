@@ -6,7 +6,7 @@ import {
   normalizeTailParams,
   normalizeUnsubscribeParams,
   provideTranscriptService,
-} from "../../../src/features/agent-status/host/transcriptHost.mjs";
+} from "../../../src/desktop/ui/features/agent-status/host/transcriptHost.mjs";
 
 function fakeCtx() {
   const rustCalls = [];

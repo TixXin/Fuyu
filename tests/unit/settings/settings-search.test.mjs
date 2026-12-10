@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./settingsCategorySlot.mjs";
-import { DEFAULT_SETTINGS_CATEGORY, FEATURE_PAGES, entryOf, entryPages, isCategoryAvailable, pagesOfFeaturesOff, searchCategories, settingsCategories, settingsCategoryFor, settingsGroups, sidebarItemOf, parentOf, subPagesOf } from "../../../src/windows/settings/categories.ts";
-import { categorySlot } from "../../../src/windows/settings/slots/categorySlot.ts";
-import { shortcutLabel } from "../../../src/lib/shortcut/shortcut.ts";
-import { isTitleHit, isWhatsNewQuery, normalizeSearchText, searchSettingsRows, searchWords, visibleSearchEntries } from "../../../src/windows/settings/settingsSearch.ts";
-import { zhCN as CATEGORY_TEXT } from "../../../src/i18n/sections/settings/categories.ts";
+import { DEFAULT_SETTINGS_CATEGORY, FEATURE_PAGES, entryOf, entryPages, isCategoryAvailable, pagesOfFeaturesOff, searchCategories, settingsCategories, settingsCategoryFor, settingsGroups, sidebarItemOf, parentOf, subPagesOf } from "../../../src/desktop/ui/windows/settings/categories.ts";
+import { categorySlot } from "../../../src/desktop/ui/windows/settings/slots/categorySlot.ts";
+import { shortcutLabel } from "../../../src/desktop/ui/lib/shortcut/shortcut.ts";
+import { isTitleHit, isWhatsNewQuery, normalizeSearchText, searchSettingsRows, searchWords, visibleSearchEntries } from "../../../src/desktop/ui/windows/settings/settingsSearch.ts";
+import { zhCN as CATEGORY_TEXT } from "../../../src/desktop/ui/i18n/sections/settings/categories.ts";
 import { applyAutoSince, buildWhatsNewIndex, latestReleaseTag, mergeStates, pairLocales } from "../../../scripts/settings-search-index.mjs";
 
 const SETTINGS_CATEGORIES = settingsCategories();
@@ -217,8 +217,8 @@ test("applyAutoSince tags new top-level settings as next, skips indented and opt
 });
 
 test("committed searchIndex.json and whatsNewIndex.json stay in sync with valid since values", () => {
-  const search = JSON.parse(readFileSync("src/windows/settings/searchIndex.json", "utf8"));
-  const whatsNew = JSON.parse(readFileSync("src/windows/settings/whatsNewIndex.json", "utf8"));
+  const search = JSON.parse(readFileSync("src/desktop/ui/windows/settings/searchIndex.json", "utf8"));
+  const whatsNew = JSON.parse(readFileSync("src/desktop/ui/windows/settings/whatsNewIndex.json", "utf8"));
   const expected = buildWhatsNewIndex(search.entries);
   assert.deepEqual(whatsNew.entries, expected);
   const validSince = /^(?:next|\d+\.\d+\.\d+(?:-beta\.\d+)?)$/;
@@ -232,7 +232,7 @@ test("AI services leads the AI Agent group, stays when translation or AI Agent i
   const allOn = Object.fromEntries(Object.keys(FEATURE_PAGES).map((feature) => [feature, true]));
   assert.ok(!pagesOfFeaturesOff({ ...allOn, translation: false, agents: false }).has("aiServices"));
   assert.equal(settingsCategoryFor("aiServices"), "aiServices");
-  const entries = JSON.parse(readFileSync("src/windows/settings/searchIndex.json", "utf8")).entries;
+  const entries = JSON.parse(readFileSync("src/desktop/ui/windows/settings/searchIndex.json", "utf8")).entries;
   const pagesFor = (query, locale = "zh-CN") => searchSettingsRows(query, entries, locale, LOCALES, () => "").map((hit) => hit.page);
   assert.equal(pagesFor("API 密钥")[0], "aiServices");
   assert.equal(pagesFor("API key", "en")[0], "aiServices");

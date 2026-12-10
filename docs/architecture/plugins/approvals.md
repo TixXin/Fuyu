@@ -25,9 +25,9 @@
 | 项目 | 约定 |
 |---|---|
 | 服务名 / 导出常量 | `approvals/v1` / `approvalsV1`（`packages/plugin-services/src/services/approvals.{d.mts,mjs}`，经 `fuyu-plugin/services` 导出） |
-| 默认提供者 | 内置插件 `agents`（`src/features/agent-status/host/index.mjs`），随内置 `agents` 启停；`agents` 关闭时返回 `not-ready` |
+| 默认提供者 | 内置插件 `agents`（`src/desktop/ui/features/agent-status/host/index.mjs`），随内置 `agents` 启停；`agents` 关闭时返回 `not-ready` |
 | 是否允许第三方替换 | **不允许**（不可写进 `fuyu.replaces`，在 `Services` 侧与 `essential` 同等拦截，防止第三方插件劫持审批或伪造授权校验） |
-| Rust 宿主服务方法 | `#[host_service("approvals.list")]`、`approvals.decide`、`approvals.watch`（放在 `src-tauri/src/agent_approval/host.rs`） |
+| Rust 宿主服务方法 | `#[host_service("approvals.list")]`、`approvals.decide`、`approvals.watch`（放在 `src/desktop/tauri/src/agent_approval/host.rs`） |
 | 宿主内部推送事件 | `approvals.arrived`、`approvals.closed`（经 `crate::plugin_kernel::emit_to_host` 发往插件宿主） |
 | 调用侧限制 | `list()`、`permission()`、`arrived`、`closed` 允许宿主与窗口插件调用；`decide()` **仅限宿主代码调用**（与 `accounts/v1`、`secrets/v1` 一致，窗口侧经 `ctx.clients.call` 委托自己的宿主），`restricted` 层级插件禁止访问整个 `approvals/v1` |
 
@@ -179,13 +179,13 @@ export const approvalsV1: ServiceDefinition<ApprovalsMethods, ApprovalsEvents, {
 ### 3.3 授权弹窗与撤销界面入口
 
 1. **插件详情页（主授权与撤销入口）**：
-   - 在 `src/windows/settings/PluginDetailTabs.tsx` 的「概览」标签（紧邻 `<PluginWindowRulesGroup />`）新增 `<PluginApprovalGrantGroup />`。
+   - 在 `src/desktop/ui/windows/settings/PluginDetailTabs.tsx` 的「概览」标签（紧邻 `<PluginWindowRulesGroup />`）新增 `<PluginApprovalGrantGroup />`。
    - 仅当该插件清单声明了 `approvals:read` 或 `approvals:decide`（或已有遗留授权）时显示：
      - 仅声明 `approvals:read`：只读提示该插件可查看待审命令与审批事件（不能代为裁决）。
      - 声明了 `approvals:decide`：显示当前授权状态（「未授权」「只允许拒绝」「允许和拒绝」）、风险说明，以及「授权 / 更改权限」「撤销授权」按钮。
      - 点击「授权」或「更改权限」弹出明确确认弹窗：**默认选中「只允许拒绝」**，中英文均明确提示**「允许插件放行等同于你本人放行 Agent 的命令和文件操作，请仅在完全信任该插件时开启『允许和拒绝』」**，须用户主动点击确认后生效。
 2. **设置 → Agent → 审批（集中审计与撤销入口）**：
-   - 在 `src/features/agent-status/approvals/AgentApprovalSettings.tsx`（参照现有的 `<AgentAskCallers />`）增加「已授权审批的插件」分组：列出所有已获 `approvals:decide` 授权的插件、授权档位、授权时间与一键「撤销」按钮；无已授权插件时不占位。
+   - 在 `src/desktop/ui/features/agent-status/approvals/AgentApprovalSettings.tsx`（参照现有的 `<AgentAskCallers />`）增加「已授权审批的插件」分组：列出所有已获 `approvals:decide` 授权的插件、授权档位、授权时间与一键「撤销」按钮；无已授权插件时不占位。
 3. **岛上审批卡片快捷撤销**：
    - 插件完成裁决的回执卡片上直接提供「撤销授权」动作按钮（详见第四节）。
 
@@ -226,11 +226,11 @@ export const approvalsV1: ServiceDefinition<ApprovalsMethods, ApprovalsEvents, {
 
 ```text
 Agent Hook / OpenCode
-  └─▶ src-tauri/src/agent_approval/{mod,server}.rs (notify closure)
+  └─▶ src/desktop/tauri/src/agent_approval/{mod,server}.rs (notify closure)
         ├─▶ Tauri emit("agent-approval-requested" / "agent-approval-closed") ─▶ 岛窗口（卡片 + 插件回执）
         └─▶ 若 HOST_WATCHING == true:
               crate::plugin_kernel::emit_to_host("approvals.arrived" / "approvals.closed", payload)
-                └─▶ src/features/agent-status/host/index.mjs (agents 插件)
+                └─▶ src/desktop/ui/features/agent-status/host/index.mjs (agents 插件)
                       └─▶ approvalsProvider.emit("arrived" / "closed", payload)
                             └─▶ 订阅了 approvals/v1 的插件（已声明 approvals:read）
 ```
@@ -250,15 +250,15 @@ Agent Hook / OpenCode
    - `packages/plugin-base`：透传 `declared.permissions`、禁止第三方 `replaces` `approvals/v1`、暴露只读权限查询给 `services.mjs` / provider。
    - `packages/plugin-services`：新增 `approvals.{d.mts,mjs}` 与 `INTERFACES` 登记（`@since` 填目标版本）。
    - `packages/plugin-cli` & `packages/plugin-review`：静态检查与敏感审核标注。
-2. **Rust 后端**（`src-tauri/src/agent_approval/`）：
+2. **Rust 后端**（`src/desktop/tauri/src/agent_approval/`）：
    - `queue.rs`：`Outcome` 加 `decided_by`，重复 `decide` 返回 `already-decided`。
    - `grants.rs`（新）：`<fuyuHome>/approval-plugin-grants.json` 读写、Tauri 命令（`get_plugin_approval_grants` / `set_plugin_approval_grant`）与卸载清理钩子。
    - `host.rs`（新）：`#[host_service]` 注册 `approvals.list`、`approvals.decide`、`approvals.watch`，`pnpm gen:rust-types` 重新生成类型。
    - `mod.rs`：`notify` 闭包按 `HOST_WATCHING` 调用 `emit_to_host`，`ClosedPayload` 带 `decision` 与 `decidedBy`。
 3. **宿主提供者与前端 UI**：
-   - `src/features/agent-status/host/index.mjs`（拆独立模块 `approvalsHost.mjs` 控行数）：提供 `approvalsV1`，校验 `caller.plugin`、清单权限与宿主限定，接 `provider.onInterest` + `ctx.rust.on`。
-   - `src/windows/settings/PluginApprovalGrantGroup.tsx` & `PluginDetailTabs.tsx` & `PluginCapabilities.tsx`：插件详情权限展示、授权开关与撤销。
-   - `src/features/agent-status/approvals/`：`AgentApprovalSettings.tsx` 集中撤销列表、`useAgentApprovals.ts` 与 `AgentApprovalCard.tsx` / `AgentPlanCard.tsx` 插件裁决回执态与一键撤销，中英文文案。
+   - `src/desktop/ui/features/agent-status/host/index.mjs`（拆独立模块 `approvalsHost.mjs` 控行数）：提供 `approvalsV1`，校验 `caller.plugin`、清单权限与宿主限定，接 `provider.onInterest` + `ctx.rust.on`。
+   - `src/desktop/ui/windows/settings/PluginApprovalGrantGroup.tsx` & `PluginDetailTabs.tsx` & `PluginCapabilities.tsx`：插件详情权限展示、授权开关与撤销。
+   - `src/desktop/ui/features/agent-status/approvals/`：`AgentApprovalSettings.tsx` 集中撤销列表、`useAgentApprovals.ts` 与 `AgentApprovalCard.tsx` / `AgentPlanCard.tsx` 插件裁决回执态与一键撤销，中英文文案。
 4. **文档与测试**：
    - 更新 `docs/plugins/services-and-slots.md`、`docs/plugins/package.md`、`docs/architecture/contracts.md`。
    - Rust 单测（授权默认拒绝、未授权拒决、重复裁决、卸载清权、`HOST_WATCHING` 转发）；
@@ -300,3 +300,19 @@ Agent Hook / OpenCode
 4. **`whenInFront === false` 交互**：v1 保持既有行为（终端在前台且未勾选前台弹出时直接交回终端，文档写明）。
 5. **两档授权与默认档**：分「只允许拒绝（`deny-only`）」与「允许和拒绝（`allow-and-deny`）」，弹窗默认选「只允许拒绝」，越档调 `allow` 返回 `not-permitted`。
 6. **限速与审计**：同插件每 10 秒最多 5 次 `decide`，超限返回 `rate-limited` 并记审计。
+
+---
+
+## 八、提交入口 `submit()`（B117 / issue #1880，2026-12-10）
+
+Antigravity 这类代理只有在自己权限判断之前触发的 `PreToolUse`，没有审批钩子，主程序不拦（a556510de）。`submit()` 让插件按需替它们接管，复用原生卡片、快捷键、「等你」状态和手机远控，而不是各自画一套 UI。
+
+| 项目 | 约定 |
+|---|---|
+| 调用 | `submit({ agent, sessionId, cwd?, toolName, toolInput })`，仅宿主代码；方法超时 135 秒 |
+| 权限 | 清单声明 `approvals:submit`（须含 `approvals:read`）；不需要用户授权：提交只是请用户来批，结果只回给提交的插件，浮屿自己不执行任何东西。审核标为敏感 |
+| 能用哪些代理的名义 | 只限没有原生审批钩子的代理（Rust `decision.rs` 的 `SUBMITTABLE`，目前只有 `antigravity`）；`Agent::Antigravity` 不进 HTTP 路由，钩子打不到。其他返回 `unsupported-agent`，防止冒充 Claude Code 等的卡片 |
+| 防刷 | 每插件同时在审 4 条、10 秒内 10 次（`rate-limited`）；`sessionId` / `toolName` / `cwd` 去控制字符、最长 256，`toolInput` 最大 16 KB |
+| 来源可见 | 请求带 `submittedBy: { pluginId, displayName }`，岛上卡片标题前写「经插件『名字』」 |
+| 结果 | Rust 立即返回 `{ id }`，后台线程等用户处理（上限照旧 2 分钟），关闭后经宿主事件 `approvals.submitted` 推回；`agents` 宿主按 `id` 交给等着的 `submit()`，事件先于返回值到达也能对上。允许类（含总是允许、接受编辑）记 `allow`，拒绝记 `deny` 带理由，其余（交回、超时、断开、退出）一律 `ask` |
+| 失败方向 | 约定插件把 `ask` 和任何错误都当成「不表态」，让代理按自己的设置走，不能因为浮屿没开而卡住或拦下代理 |

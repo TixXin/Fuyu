@@ -12,9 +12,9 @@ import {
   sessionRingSummary,
   sessionSignal,
   ringSessions,
-} from "../../../src/features/session-ring/ringCounts.ts";
-import { ringConfig, storedRingValue } from "../../../src/features/session-ring/ringConfig.ts";
-import { en, zhCN } from "../../../src/i18n/sections/sessionRing.ts";
+} from "../../../src/desktop/ui/features/session-ring/ringCounts.ts";
+import { ringConfig, storedRingValue } from "../../../src/desktop/ui/features/session-ring/ringConfig.ts";
+import { en, zhCN } from "../../../src/desktop/ui/i18n/sections/sessionRing.ts";
 
 function session(sessionId, light, overrides = {}) {
   return {

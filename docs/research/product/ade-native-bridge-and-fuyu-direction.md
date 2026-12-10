@@ -120,7 +120,7 @@ flowchart TB
 #### 1) 为什么这个方向极有价值？
 - 它是 **208 个开源 ADE 里几乎没人做透的空白带**（现有 `Sozoro/CC Pocket`、`Happy`、`Paseo`、`Orca` 95% 以上都只驱动自己拉起的 CLI/PTY 进程，管不到用户在 Claude Desktop、Cursor GUI、Antigravity 2.0、WorkBuddy 里随手开的原生会话）。
 - 浮屿**已经完成了约 70% 的前半程地基**：
-  - 本地会话发现与历史读取：已接入 17+ 家 Agent（`src-tauri/src/agent_status/` 覆盖 Claude Code/Desktop、Codex、Cursor、Antigravity、WorkBuddy、DeepSeek Harness、TRAE、OpenCode、Copilot、Droid、Grok、ZCode、豆包等）。
+  - 本地会话发现与历史读取：已接入 17+ 家 Agent（`src/desktop/tauri/src/agent_status/` 覆盖 Claude Code/Desktop、Codex、Cursor、Antigravity、WorkBuddy、DeepSeek Harness、TRAE、OpenCode、Copilot、Droid、Grok、ZCode、豆包等）。
   - 精确窗口跳转与深链：已落地 `claude://claude.ai/epitaxy/local_<id>`（[claude-desktop-open-session.md](../agent/claude-desktop-open-session.md)）、`cursor://anysphere.cursor-deeplink/agent?id=`、`workbuddy://chat/<id>`（[workbuddy-open-session.md](../agent/workbuddy-open-session.md)）、终端/tmux/WezTerm/VS Code 扩展跳转。
   - 阻塞式审批与推送：已有 `agent_approval` 钩子审批队列、`phone_push`、`cc_connect` 和 `local_api`。
 
@@ -150,7 +150,7 @@ flowchart TB
   - `roadmap.md` 明确记录了现状：**市场仅 21 个插件（16 官方 + 5 第三方，来自 2 位作者）**；E36 真岛验收和 Windows 内存测量尚未收口；**第三方插件之间互相提供服务（`provides` + 依赖声明）** 和 **按需加载** 还在 E88.3 待做清单里。
 - **架构判断**：
   - **「核（Kernel）+ 多形态壳（Shell Plugins）」的愿景完全正确**——把「岛屿 UI」「桌面组件画布」「手机远控网关」「桌面操控引擎」视为平级的一等插件，共享同一套底层数据服务（`agents/v1`、`todos/v1`、`calendar/v1`、`approvals/v1`、`weather/v1`）。
-  - **但落地顺序不能反**：不要现在停下来把 `src/windows/island` 推倒重构成一个全新的「岛壳插件加载器」（那会重蹈「打磨框架当奶头乐」的覆辙）；**应该立刻先做两件真正解锁互通的事**：
+  - **但落地顺序不能反**：不要现在停下来把 `src/desktop/ui/windows/island` 推倒重构成一个全新的「岛壳插件加载器」（那会重蹈「打磨框架当奶头乐」的覆辙）；**应该立刻先做两件真正解锁互通的事**：
     1. **打通插件间服务互通（E88.3.4）**：让插件能声明 `provides` 供其他插件 `inject`（例如 `@fuyu/computer-control` 提供操控服务给 `@fuyu/mobile-bridge` 调用；`@fuyu/weather` 提供天气数据给桌面组件调用）。
     2. **让新形态直接以插件方式生长**：桌面组件（E109）、手机远控桥、电脑操控引擎、可选轻工作台，**从第一行代码就按插件写**；等这些新壳都跑顺了，再顺势把岛屿外壳本身挂成可开关/可替换的 `shell-island` 插件，零风险、零空转。
 

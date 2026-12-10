@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createEngineRegistry } from "../../../src/utils/aiEngines.mjs";
-import { fromRust, serviceCode, unwrapTranslatorError } from "../../../src/utils/aiErrors.mjs";
-import { isLoopbackCustomBaseUrl, registerTranslationEngine } from "../../../src/lib/ai-services/providers.ts";
-import { DEFAULT_SETTINGS, normalizeTranslationSettings, parseImageModelKey, purposeEngineChoice, reasoningEffortFor, reasoningEffortOf, reasoningEffortParam, resolvePurposeEngine, withPurposeOverride, withReasoningEffort } from "../../../src/lib/ai-services/storage.ts";
-import { buildPurposeProviderOptions, buildVisionModelOptions } from "../../../src/lib/ai-services/purposeOptions.ts";
-import { requestTranslationHandoffOpen, saveTranslationHandoff, takeTranslationHandoff } from "../../../src/lib/translation-handoff/storage.ts";
+import { createEngineRegistry } from "../../../src/desktop/ui/utils/aiEngines.mjs";
+import { fromRust, serviceCode, unwrapTranslatorError } from "../../../src/desktop/ui/utils/aiErrors.mjs";
+import { isLoopbackCustomBaseUrl, registerTranslationEngine } from "../../../src/desktop/ui/lib/ai-services/providers.ts";
+import { DEFAULT_SETTINGS, normalizeTranslationSettings, parseImageModelKey, purposeEngineChoice, reasoningEffortFor, reasoningEffortOf, reasoningEffortParam, resolvePurposeEngine, withPurposeOverride, withReasoningEffort } from "../../../src/desktop/ui/lib/ai-services/storage.ts";
+import { buildPurposeProviderOptions, buildVisionModelOptions } from "../../../src/desktop/ui/lib/ai-services/purposeOptions.ts";
+import { requestTranslationHandoffOpen, saveTranslationHandoff, takeTranslationHandoff } from "../../../src/desktop/ui/lib/translation-handoff/storage.ts";
 
 test("settings saved before providers existed keep DeepSeek and their shortcut and direction", () => {
   assert.deepEqual(normalizeTranslationSettings({ shortcut: "Ctrl+Q", direction: "en-zh" }), {

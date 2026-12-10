@@ -8,9 +8,9 @@ import {
   modelLabel,
   sameAgentSessions,
   sessionProject,
-} from "../../../src/features/agent-status/sessionList.ts";
-import { resolveIslandPage } from "../../../src/windows/island/features.ts";
-import { shownEffort } from "../../../src/features/agent-status/effortLabels.ts";
+} from "../../../src/desktop/ui/features/agent-status/sessionList.ts";
+import { resolveIslandPage } from "../../../src/desktop/ui/windows/island/features.ts";
+import { shownEffort } from "../../../src/desktop/ui/features/agent-status/effortLabels.ts";
 
 const session = (overrides = {}) => ({
   provider: "claudeCode",
@@ -74,8 +74,8 @@ test("the Agent page follows the AI Agent switch", () => {
 });
 
 test("Agent page rows and the Agent settings", async () => {
-  const { getAgentPageExpandedHeight } = await import("../../../src/features/agent-status/islandLayout.ts");
-  const { normalizeSettings, DEFAULT_SETTINGS } = await import("../../../src/lib/settings/settings.ts");
+  const { getAgentPageExpandedHeight } = await import("../../../src/desktop/ui/features/agent-status/islandLayout.ts");
+  const { normalizeSettings, DEFAULT_SETTINGS } = await import("../../../src/desktop/ui/lib/settings/settings.ts");
   assert.equal(getAgentPageExpandedHeight(3), 312);
   assert.equal(getAgentPageExpandedHeight(4) - getAgentPageExpandedHeight(3), 80);
   assert.equal(getAgentPageExpandedHeight(4, 0, "bento") - getAgentPageExpandedHeight(3, 0, "bento"), 80);
@@ -121,7 +121,7 @@ test("plugins rename an agent's effort for display only", () => {
 });
 
 test("sessions arrange by light or time, under computer, project or no headings", async () => {
-  const { arrangeSessions } = await import("../../../src/features/agent-status/sessionList.ts");
+  const { arrangeSessions } = await import("../../../src/desktop/ui/features/agent-status/sessionList.ts");
   const s = (id, updatedAt, phase = "completed", extra = {}) => ({ provider: "claudeCode", sessionId: id, phase, updatedAt, cwd: null, ...extra });
   const ids = (groups) => groups.map((group) => [group.host, group.project, group.sessions.map((session) => session.sessionId)]);
   const sessions = [

@@ -1,6 +1,6 @@
 # `@fuyu/plugin-base`（公开名：`tauri-cordis`）— Tauri + Node「万物皆插件」基座
 
-`@fuyu/plugin-base`（配合 Rust 侧 `src-tauri/crates/plugin-base` 与 `plugin-base-macros`，公开发布名定为 **`tauri-cordis`**，MIT 许可证）是浮屿插件平台第 3 版的独立基座。它不包含任何浮屿业务代码（由 `test/boundary.test.mjs` 强制检查），任何 Tauri 或桌面 WebView 应用都可以用它搭建「内置功能与第三方扩展同权、能力皆服务、界面皆插槽」的插件架构。
+`@fuyu/plugin-base`（配合 Rust 侧 `src/desktop/tauri/crates/plugin-base` 与 `plugin-base-macros`，公开发布名定为 **`tauri-cordis`**，MIT 许可证）是浮屿插件平台第 3 版的独立基座。它不包含任何浮屿业务代码（由 `test/boundary.test.mjs` 强制检查），任何 Tauri 或桌面 WebView 应用都可以用它搭建「内置功能与第三方扩展同权、能力皆服务、界面皆插槽」的插件架构。
 
 ---
 
@@ -48,8 +48,8 @@
 
 | 包 / Crate | 位置 | 用途 |
 |---|---|---|
-| `plugin-base`（Rust crate） | `src-tauri/crates/plugin-base` | 查找或下载 Node、启动并看管宿主进程（心跳、退避重启、进程组/Job Object）、stdio JSON-RPC 管道、自定义协议白名单文件服务、服务注册表 |
-| `plugin-base-macros`（Rust 宏） | `src-tauri/crates/plugin-base-macros` | `#[host_service]` 属性宏，把 Rust 自由函数登记为宿主可调用的 JSON-RPC 方法并配合 `ts-rs` 生成 TS 类型 |
+| `plugin-base`（Rust crate） | `src/desktop/tauri/crates/plugin-base` | 查找或下载 Node、启动并看管宿主进程（心跳、退避重启、进程组/Job Object）、stdio JSON-RPC 管道、自定义协议白名单文件服务、服务注册表 |
+| `plugin-base-macros`（Rust 宏） | `src/desktop/tauri/crates/plugin-base-macros` | `#[host_service]` 属性宏，把 Rust 自由函数登记为宿主可调用的 JSON-RPC 方法并配合 `ts-rs` 生成 TS 类型 |
 | `@fuyu/plugin-manifest` | `packages/plugin-manifest` | `package.json` 清单校验、确定性 `.fuyu`（zip）打包解包、Ed25519 作者签名与市场签名校验 |
 | `@fuyu/plugin-market` | `packages/plugin-market` | 市场索引 `index.v3.json` 与撤销名单 `revoked.v3.json` 的验签、序号单调性、过期、冷静期选版 |
 | `@fuyu/plugin-review` | `packages/plugin-review` | 逐版源码与产物差异分析器（绿/黄/红三档分级） |
@@ -93,7 +93,7 @@ node --test packages/plugin-base/test/minimal-app.test.mjs
 
 ## 五、每条保证的说明
 
-基座对插件和宿主应用的全部承诺逐条登记在 [docs/architecture/plugins/v3-guarantees.md](../../docs/architecture/plugins/v3-guarantees.md) 中，每条承诺都由自动化测试守住（共 63 条，分布在 `packages/plugin-base/test/*.test.mjs` 与 `src-tauri/crates/plugin-base/tests/`）：
+基座对插件和宿主应用的全部承诺逐条登记在 [docs/architecture/plugins/v3-guarantees.md](../../docs/architecture/plugins/v3-guarantees.md) 中，每条承诺都由自动化测试守住（共 63 条，分布在 `packages/plugin-base/test/*.test.mjs` 与 `src/desktop/tauri/crates/plugin-base/tests/`）：
 
 1. **依赖与启动顺序（#1–#5）**
    - 插件声明在 `inject` 里的服务未就绪时不启动，状态为 `waiting` 并指明等待的服务名；

@@ -78,7 +78,7 @@
 在仓库根目录执行：
 
 ```powershell
-cargo run --manifest-path src-tauri/Cargo.toml --example wechat_reminder_probe -- --watch-seconds 60
+cargo run --manifest-path src/desktop/tauri/Cargo.toml --example wechat_reminder_probe -- --watch-seconds 60
 ```
 
 可用 `--exe` 指定其他已安装的 `Weixin.exe` 或 `WeChat.exe` 绝对路径。工具使用与岛屿相同的原生事件接收模块，不显示窗口、不操作微信、不改变设置，输出只有状态和事件计数。
@@ -106,8 +106,8 @@ Windows 文档将 `RegisterShellHookWindow` 标为非通用接口，未来版本
 逻辑测试覆盖重复闪动合并、前台关注清除、禁用时清空状态、旧监听事件被拒绝、重绘/窗口创建不触发消息提醒，以及打开动作优先选择已运行主窗口。完整 Rust 测试通过 16 项，另有真实 QQ 通知和本机微信窗口检测的 2 项测试默认忽略；本机只读窗口选择测试已单独执行通过，未启动或激活微信。QQ 预览计时的 3 项 Node 测试通过。
 
 ```powershell
-cargo test --manifest-path src-tauri/Cargo.toml --lib
-cargo test --manifest-path src-tauri/Cargo.toml --lib wechat_reminders::tests::finds_existing_wechat_main_window_without_launching -- --ignored --exact
+cargo test --manifest-path src/desktop/tauri/Cargo.toml --lib
+cargo test --manifest-path src/desktop/tauri/Cargo.toml --lib wechat_reminders::tests::finds_existing_wechat_main_window_without_launching -- --ignored --exact
 node --test tests/unit/messages/qq-notification-timing.test.mjs
 pnpm build
 pnpm tauri build --no-bundle
@@ -120,7 +120,7 @@ pnpm tauri build --no-bundle
 2026-10-19 白屏修复：用户反馈直接唤回后的微信客户端白屏，而双击系统托盘可正常显示。直接恢复 HWND 的本机测试虽通过可见性检查，用户仍确认白屏，因此不能把窗口可见当作渲染成功。改用注册协议后，用户确认聊天界面恢复正常，本机进程检查仍为原主实例。对应集成测试连续唤回两次，验证恢复窗口仍属于原主进程；该测试不读取或比对聊天画面。
 
 ```powershell
-cargo test --manifest-path src-tauri/Cargo.toml --lib wechat_reminders::tests::window_activation_reuses_the_existing_wechat_process -- --ignored --exact
+cargo test --manifest-path src/desktop/tauri/Cargo.toml --lib wechat_reminders::tests::window_activation_reuses_the_existing_wechat_process -- --ignored --exact
 ```
 
 ## 微信正文只读探测（尚未接入应用）
@@ -134,11 +134,11 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib wechat_reminders::tests::w
 以下工具仅输出应用标识、控件/文字数量，不输出、落盘聊天正文或操作微信窗口。辅助功能探测限制在指定的微信进程窗口，最多检查 512 个控件和 8 层深度，并设置调用超时。
 
 ```powershell
-cargo run --manifest-path src-tauri/Cargo.toml --example wechat_notification_probe -- --watch-seconds 30
+cargo run --manifest-path src/desktop/tauri/Cargo.toml --example wechat_notification_probe -- --watch-seconds 30
 
 $wechatProcess = Get-Process -Name Weixin,WeChat -ErrorAction SilentlyContinue |
   Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-cargo run --manifest-path src-tauri/Cargo.toml --example wechat_accessibility_probe -- --window-handle $wechatProcess.MainWindowHandle
+cargo run --manifest-path src/desktop/tauri/Cargo.toml --example wechat_accessibility_probe -- --window-handle $wechatProcess.MainWindowHandle
 ```
 
 通知探测退出码 `2` 表示尚未验证到含正文的微信系统通知；辅助功能探测成功退出只代表检查完成，需同时核对 `windowMinimized`、`namedListItems`、`namedTextControls` 和 `bounded`，不能把窗口外壳当作可读取的聊天内容。

@@ -5,7 +5,7 @@ import {
   measureAsyncStage,
   recordMilestone,
   shouldDeferSettingsFileSync,
-} from "../../../src/lib/startupTrace.ts";
+} from "../../../src/desktop/ui/lib/startupTrace.ts";
 
 test("settings.json sync defers only on main island when localStorage already has settings", () => {
   assert.equal(shouldDeferSettingsFileSync(null, true), true);

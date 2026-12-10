@@ -2,23 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createWindowServices } from "@fuyu/plugin-base/client/window-services";
 import { remindersV1 } from "@fuyu/plugin-services";
-import { readIslandReminder } from "../../../src/features/timer/reminderParams.ts";
+import { readIslandReminder } from "../../../src/desktop/ui/features/timer/reminderParams.ts";
 import {
   completeIslandReminder,
   dismissIslandReminder,
   getIslandReminders,
   pushIslandReminder,
   snoozeIslandReminder,
-} from "../../../src/features/timer/reminders.ts";
-import { normalizeTodoTime, parseLeadingTodoTime, withLeadingTodoTime } from "../../../src/features/todos/leadingTime.ts";
-import { normalizeTodo } from "../../../src/features/todos/normalize.ts";
-import { nextOccurrenceDate, recurrencesLeftBehind } from "../../../src/features/todos/recurrence.ts";
-import { readTags, withTags } from "../../../src/features/todos/tags.ts";
+} from "../../../src/desktop/ui/features/timer/reminders.ts";
+import { normalizeTodoTime, parseLeadingTodoTime, withLeadingTodoTime } from "../../../src/desktop/ui/features/todos/leadingTime.ts";
+import { normalizeTodo } from "../../../src/desktop/ui/features/todos/normalize.ts";
+import { nextOccurrenceDate, recurrencesLeftBehind } from "../../../src/desktop/ui/features/todos/recurrence.ts";
+import { readTags, withTags } from "../../../src/desktop/ui/features/todos/tags.ts";
 import {
   collectDueTimedTodoReminders,
   dispatchTimedTodoReminders,
   scheduledTodoTimeMs,
-} from "../../../src/features/todos/useTodoTimedReminders.ts";
+} from "../../../src/desktop/ui/features/todos/useTodoTimedReminders.ts";
 
 const todo = (overrides) => ({ id: "t", title: "晨会", completed: false, createdAt: 1, ...overrides });
 

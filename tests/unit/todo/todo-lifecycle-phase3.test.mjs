@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createWindowServices } from "@fuyu/plugin-base/client";
 import { remindersV1 } from "@fuyu/plugin-services";
-import { BACKUP_KEYS } from "../../../src/lib/settings-backup/backup.ts";
-import { resolveTodoTime } from "../../../src/features/todos/leadingTime.ts";
-import { nextTodoReminderWakeMs, runTodoReminderCycle } from "../../../src/features/todos/reminderScheduler.ts";
-import { createReminderSeenStore } from "../../../src/features/todos/reminderSeenStore.ts";
+import { BACKUP_KEYS } from "../../../src/desktop/ui/lib/settings-backup/backup.ts";
+import { resolveTodoTime } from "../../../src/desktop/ui/features/todos/leadingTime.ts";
+import { nextTodoReminderWakeMs, runTodoReminderCycle } from "../../../src/desktop/ui/features/todos/reminderScheduler.ts";
+import { createReminderSeenStore } from "../../../src/desktop/ui/features/todos/reminderSeenStore.ts";
 import {
   nextTodoAlertBoundaryMs,
   resolveTodoAlertState,
   todoTimedCorrelationKey,
-} from "../../../src/features/todos/stagedReminders.ts";
-import { TODO_REMINDER_SEEN_STORAGE_KEY } from "../../../src/features/todos/storage.ts";
-import { todoTagHoverLines, withTags } from "../../../src/features/todos/tags.ts";
-import { normalizeTodoPrefs } from "../../../src/features/todos/todoPrefs.ts";
-import { scheduledTodoTimeMs } from "../../../src/features/todos/useTodoTimedReminders.ts";
+} from "../../../src/desktop/ui/features/todos/stagedReminders.ts";
+import { TODO_REMINDER_SEEN_STORAGE_KEY } from "../../../src/desktop/ui/features/todos/storage.ts";
+import { todoTagHoverLines, withTags } from "../../../src/desktop/ui/features/todos/tags.ts";
+import { normalizeTodoPrefs } from "../../../src/desktop/ui/features/todos/todoPrefs.ts";
+import { scheduledTodoTimeMs } from "../../../src/desktop/ui/features/todos/useTodoTimedReminders.ts";
 
 const TEXT = {
   ahead: (minutes) => `${minutes} 分钟后`,

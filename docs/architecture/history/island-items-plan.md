@@ -18,14 +18,14 @@
 
 | 事实 | 在哪 |
 |---|---|
-| 外观 → 收起条上的项目 能分左右、上移下移、隐藏，但列表是写死的内置项：状态灯、新邮件、更新、摄像头 / 麦克风、文件中转、音乐、用量环、会话数 | `src/windows/settings/sections/CollapsedItemsSection.tsx` |
-| 计时器和市场插件（天气、世界时钟、系统监控、番茄钟、倒计时、闹钟、待办环、GitHub Issues）经 `island.collapsed/v1` 上岛，不在这张列表里。想不显示只能关掉整个插件 | `src/features/*/plugin/island.tsx`、`plugins/v3/official/*/src/island.tsx` |
-| 存储（`fuyu-collapsed-items`）和排序（`arrangeCollapsedItems`）已经接受任意 id，岛上也按它渲染。缺的是设置窗口拿不到岛上的插件项清单：插槽注册表每个窗口一份 | `src/lib/settings/collapsedItems.ts`、`src/windows/island/collapsedBarItems.tsx` |
-| 刘海形态每侧 56–100 宽（未缩放），去掉内外边距可用约 80，放 2–3 个图标就满。放不下的没有提示 | `src/windows/island/notch.ts`（`NOTCH_WING`、`MAX_NOTCH_WING`） |
+| 外观 → 收起条上的项目 能分左右、上移下移、隐藏，但列表是写死的内置项：状态灯、新邮件、更新、摄像头 / 麦克风、文件中转、音乐、用量环、会话数 | `src/desktop/ui/windows/settings/sections/CollapsedItemsSection.tsx` |
+| 计时器和市场插件（天气、世界时钟、系统监控、番茄钟、倒计时、闹钟、待办环、GitHub Issues）经 `island.collapsed/v1` 上岛，不在这张列表里。想不显示只能关掉整个插件 | `src/desktop/ui/features/*/plugin/island.tsx`、`plugins/v3/official/*/src/island.tsx` |
+| 存储（`fuyu-collapsed-items`）和排序（`arrangeCollapsedItems`）已经接受任意 id，岛上也按它渲染。缺的是设置窗口拿不到岛上的插件项清单：插槽注册表每个窗口一份 | `src/desktop/ui/lib/settings/collapsedItems.ts`、`src/desktop/ui/windows/island/collapsedBarItems.tsx` |
+| 刘海形态每侧 56–100 宽（未缩放），去掉内外边距可用约 80，放 2–3 个图标就满。放不下的没有提示 | `src/desktop/ui/windows/island/notch.ts`（`NOTCH_WING`、`MAX_NOTCH_WING`） |
 | 刘海形态不放常驻文字（待办、歌词、Agent 标题、会议），只有消息和长提示会在刘海下面多长出一行 | [design/macos.md](../../design/macos.md)「刘海」，2026-11-13 定 |
 | 非刘海形态收起条最宽 520，超出时先让文字让位，再把项目在右边缘淡出 | `packages/plugin-base/src/index.d.mts` 的 `island.collapsed/v1` 说明 |
 | 中间文字位的先后是写死的：临时提示 > 会议 > 歌词 / Agent（一个开关二选一）> 待办。2026-11-09 定过「不做通用排序」 | [design/collapsed-bar.md](../../design/collapsed-bar.md)「收起条显示歌词」 |
-| 收起的岛上右键没有被占用（全局禁用了浏览器默认菜单） | `src/lib/browserDefaults.ts` |
+| 收起的岛上右键没有被占用（全局禁用了浏览器默认菜单） | `src/desktop/ui/lib/browserDefaults.ts` |
 
 ## 问题归到三条
 

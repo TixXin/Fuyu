@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const SCAN_ROOT = "src-tauri/src";
+export const SCAN_ROOT = "src/desktop/tauri/src";
 export const SECRET_WORDS = [
   ["token"],
   ["secret"],

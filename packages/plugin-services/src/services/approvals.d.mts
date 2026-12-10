@@ -39,6 +39,21 @@ export type ApprovalDecideResult = {
   decision: ApprovalDecision;
 };
 
+export type ApprovalSubmitParams = {
+  agent: "antigravity";
+  sessionId: string;
+  cwd?: string;
+  toolName: string;
+  toolInput: Json;
+};
+
+export type ApprovalSubmitResult = {
+  id: number;
+  decision: ApprovalDecision | "ask";
+  reason: ApprovalCloseReason;
+  message?: string;
+};
+
 export type ApprovalPermissionStatus = {
   readDeclared: boolean;
   decideDeclared: boolean;
@@ -49,6 +64,8 @@ export type ApprovalsMethods = {
   list(): ApprovalList;
   decide(params: ApprovalDecideParams): ApprovalDecideResult;
   permission(): ApprovalPermissionStatus;
+  /** @since 0.3.17-beta.4 */
+  submit(params: ApprovalSubmitParams): ApprovalSubmitResult;
 };
 
 export type ApprovalsEvents = {

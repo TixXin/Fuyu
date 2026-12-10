@@ -155,6 +155,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
         return { accepted: true, id: params.id, decision: params.decision };
       },
       permission: async () => ({ readDeclared: true, decideDeclared: true, decideGrant: "allow-and-deny" }),
+      submit: async () => ({ id: 1, decision: "ask", reason: "handedBack" }),
     });
     const unused = async () => ({});
     host.ctx.services.provide(systemControlV1, {

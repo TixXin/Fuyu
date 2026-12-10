@@ -1,7 +1,7 @@
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import "../../../src/features/plugin-kernel/PluginSlot.css";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/features/plugin-kernel/PluginSlot.css";
 import "../../../packages/plugin-base/src/client/ui.css";
 import { Button, EmptyState, ListRow, SegmentedControl, Select, Spinner, Switch, TextInput } from "../../../packages/plugin-base/src/client/ui.mjs";
 import { pressKeys } from "./realKeys";

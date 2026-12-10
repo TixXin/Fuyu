@@ -8,7 +8,7 @@
 
 ## 现状
 
-- `src-tauri/src/tray.rs`（213 行）：Tauri 原生 `Menu`，六项：显示 / 隐藏岛屿、快捷翻译、截图、暂停 / 恢复剪贴板记录、设置、退出；跟随界面语言（`set_tray_language`）。`show_menu_on_left_click(true)`，左键同时还会把岛显示出来。
+- `src/desktop/tauri/src/tray.rs`（213 行）：Tauri 原生 `Menu`，六项：显示 / 隐藏岛屿、快捷翻译、截图、暂停 / 恢复剪贴板记录、设置、退出；跟随界面语言（`set_tray_language`）。`show_menu_on_left_click(true)`，左键同时还会把岛显示出来。
 - `tray_mark.rs` 画 Mac 的模板图；`tray_visibility.rs` 是 C82「隐藏托盘图标」（存 `tray-icon.json`，隐藏后再次打开浮屿 → 显示岛 + 打开设置通用页）。
 - 设计约定：`docs/design/island.md` 的 F13（菜单三项，后来加到六项）、C82 两条。
 - 内存：D47（测量）、D48（隐藏窗口用 WebView2 内存 API，进行中）、D50（翻译 / 截图窗口按需创建、空闲销毁）、D51（隐藏窗口停定时器）。
@@ -62,8 +62,8 @@
   - `tray_menu_resize(width, height)`，见上。
 - **事件**：`tray-menu-open`（Rust → 卡片，每次要弹出前发，卡片刷新数据并把焦点放到第一个按钮）、`tray-menu-state`（状态变了才推，内容没变不发，D49）、`tray-menu-open-page`（Rust → 岛，payload 是页面名）。卡片第一次创建时页面还在加载，会收不到第一次的 `tray-menu-open`：前端挂载时也照「打开」处理一遍并调 `tray_menu_resize`；前端 700 毫秒内没调 resize 时 Rust 按上次的尺寸直接显示。失焦关由 Rust 处理（窗口失焦事件），前端不用自己关。
 - **已经有现成读写的不经这两个命令**：游戏勿扰、开机自启这类本来就有命令或 localStorage 的设置，前端直接用现有的；B 版的正在放的歌、下一个会议、Agent 会话数，前端用现有的命令和事件取（媒体、日历、Agent 状态各自的 `api.ts`），缺什么告诉组长再定，不在 `tray_menu_state` 里重复一份。
-- **C99.2 Rust**（`[C99.2] 托盘卡片的窗口和定位`）：scope `src-tauri/src/tray.rs`、`src-tauri/src/tray_menu/`（新目录：窗口创建、定位纯函数和单测、命令、失焦关闭）、`src-tauri/src/macos/tray_panel.rs`（新）、`src-tauri/src/lib.rs`（注册）、`src-tauri/capabilities/`、`src-tauri/tauri.conf.json`（如需）、`docs/architecture/contracts.md`、`docs/architecture/platforms.md`、`AGENTS.md` 的窗口表。验证：`cargo test` + `pnpm build:exe`；Mac 上用打出的 `Fuyu.app` 点图标看位置。
-- **C99.3 前端**（`[C99.3] 托盘卡片的界面和设置项`）：scope `src/windows/tray-menu/`（新，含 `api.ts`）、`src/main.tsx` 里加一个分支、`src/i18n/sections/trayMenu.ts`（新）和 i18n 的注册处、设置 → 通用里的样式选择（`src/windows/settings/GeneralSettingsPage.tsx` 及它的子组件、设置的 i18n、`searchIndex.json`）、`BACKUP_KEYS`、`tests/regression/tray-menu.*`、`docs/design/island.md`（替换 F13 那条，写三版和默认）。用 mock 接口先做，不等 Rust。验证：`pnpm check` + `pnpm build` + `pnpm test:regression`。
+- **C99.2 Rust**（`[C99.2] 托盘卡片的窗口和定位`）：scope `src/desktop/tauri/src/tray.rs`、`src/desktop/tauri/src/tray_menu/`（新目录：窗口创建、定位纯函数和单测、命令、失焦关闭）、`src/desktop/tauri/src/macos/tray_panel.rs`（新）、`src/desktop/tauri/src/lib.rs`（注册）、`src/desktop/tauri/capabilities/`、`src/desktop/tauri/tauri.conf.json`（如需）、`docs/architecture/contracts.md`、`docs/architecture/platforms.md`、`AGENTS.md` 的窗口表。验证：`cargo test` + `pnpm build:exe`；Mac 上用打出的 `Fuyu.app` 点图标看位置。
+- **C99.3 前端**（`[C99.3] 托盘卡片的界面和设置项`）：scope `src/desktop/ui/windows/tray-menu/`（新，含 `api.ts`）、`src/desktop/ui/main.tsx` 里加一个分支、`src/desktop/ui/i18n/sections/trayMenu.ts`（新）和 i18n 的注册处、设置 → 通用里的样式选择（`src/desktop/ui/windows/settings/GeneralSettingsPage.tsx` 及它的子组件、设置的 i18n、`searchIndex.json`）、`BACKUP_KEYS`、`tests/regression/tray-menu.*`、`docs/design/island.md`（替换 F13 那条，写三版和默认）。用 mock 接口先做，不等 Rust。验证：`pnpm check` + `pnpm build` + `pnpm test:regression`。
 - 两个都做完后组长在 Mac 上实测一遍；**Windows 的实测**要用户在 Windows 机器上看（任务栏四个方向、多屏、溢出托盘），组长把要点列成清单。
 
 ### 阶段 2：收尾（可并进 C99.2，或单开一个小会话）

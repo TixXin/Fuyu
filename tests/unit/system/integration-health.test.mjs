@@ -8,12 +8,12 @@ import {
   failureNoticeSignature,
   healthTone,
   isFailureHealth,
-} from "../../../src/lib/integration-health/health.ts";
+} from "../../../src/desktop/ui/lib/integration-health/health.ts";
 import {
   INTEGRATION_HEALTH_DISMISSED_KEY,
   loadDismissedIntegrationNotices,
   saveDismissedIntegrationNotices,
-} from "../../../src/lib/integration-health/storage.ts";
+} from "../../../src/desktop/ui/lib/integration-health/storage.ts";
 
 function memoryStorage() {
   const map = new Map();

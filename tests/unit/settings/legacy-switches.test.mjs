@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { migrateLegacySwitches, runLegacyMigration, switchOf, withSwitches } from "../../../src/features/plugin-kernel/legacySwitches.ts";
+import { migrateLegacySwitches, runLegacyMigration, switchOf, withSwitches } from "../../../src/desktop/ui/features/plugin-kernel/legacySwitches.ts";
 
 const list = (enabled) => [{ id: "translation", kind: "builtin", enabled, background: [], config: {} }];
 const messages = (config) => [{ id: "messages", kind: "builtin", enabled: true, background: [], config }];

@@ -19,7 +19,7 @@
 
 ## 二、诊断计数能力（`emit_diagnostics`）
 
-新增 [emit_diagnostics.rs](/src-tauri/src/emit_diagnostics.rs)（仅在 `cfg(any(debug_assertions, test))` 编译，发布产物零开销）：
+新增 [emit_diagnostics.rs](/src/desktop/tauri/src/emit_diagnostics.rs)（仅在 `cfg(any(debug_assertions, test))` 编译，发布产物零开销）：
 
 - 启动方式：`FUYU_EMIT_DIAGNOSTICS=1`（可选 `FUYU_EMIT_DIAGNOSTICS_INTERVAL_SECS=15`、`FUYU_EMIT_DIAGNOSTICS_PATH=<path>`），默认输出至 `<系统临时目录>/Fuyu-emit-diagnostics/emit-<pid>.json`。
 - 统计维度：对全仓 84 个已知事件名注册全局监听，按总次数降序记录每个事件的 `total`（总发送次数）、`duplicates`（连续相同负载次数）、`distinctPayloads`（不同 JSON 负载哈希数，直接对应 WebView2 新增内联脚本上限）和 `perMinute`（每分钟频率）。
@@ -28,7 +28,7 @@
 
 ## 三、全仓 84 个事件分类与三种场景每分钟频率清单
 
-对 `src-tauri/src/` 全部 `emit` / `emit_to` 调用点逐一排查后，三种典型场景下的每分钟发送次数如下：
+对 `src/desktop/tauri/src/` 全部 `emit` / `emit_to` 调用点逐一排查后，三种典型场景下的每分钟发送次数如下：
 
 ### 1. 收起闲置（鼠标静止或正常桌面办公移动）
 
@@ -66,7 +66,7 @@
 
 ## 四、本次改动汇总（D49 + D49.1 + M7）
 
-1. **诊断构建事件统计（`8c3d7730`）**：新增 `src-tauri/src/emit_diagnostics.rs`，支持 `FUYU_EMIT_DIAGNOSTICS=1` 按频率排序输出全事件计数与不同负载哈希数。
+1. **诊断构建事件统计（`8c3d7730`）**：新增 `src/desktop/tauri/src/emit_diagnostics.rs`，支持 `FUYU_EMIT_DIAGNOSTICS=1` 按频率排序输出全事件计数与不同负载哈希数。
 2. **游标追踪降频与量化去重（D49）**：
    - `passthrough.rs`（Windows）与 `passthrough_macos.rs`（macOS）移除 `tracking` 对 `active` 快轮询（12ms）的强制锁定，光标离开舞台唤醒区后恢复 48ms 休眠；
    - 光标在岛内（已有前端 `mousemove`）或岛处于贴边收起（`is_tucked`）时停发 `island-cursor-moved`；
@@ -76,5 +76,5 @@
    - `island/drag_grid_window.rs` 在辅助线窗口已存在且 `DragGridState` 未变时不重复 `emit_to`；
    - `system/fullscreen.rs` 由全局 `app.emit` 收窄为 `app.emit_to("main", ...)`。
 4. **前端高频事件节流（M7）**：
-   - 新增纯函数 [throttle.ts](/src/utils/throttle.ts) 与单测 [throttle.test.mjs](/tests/unit/core/throttle.test.mjs)（支持首帧立即响应、尾帧合并、`flush` 与 `cancel`）；
-   - 接入 `src/windows/island/useIslandResize.ts`（后拆分重构，Alt 拖拽尺寸中间帧 16ms 合并，`done: true` 立即落盘）、[IslandDragHint.tsx](/src/windows/island/IslandDragHint.tsx) 与 [PatternEyes.tsx](/src/features/center-pattern/PatternEyes.tsx)（高回报率鼠标 `mousemove` 16ms 节流）。
+   - 新增纯函数 [throttle.ts](/src/desktop/ui/utils/throttle.ts) 与单测 [throttle.test.mjs](/tests/unit/core/throttle.test.mjs)（支持首帧立即响应、尾帧合并、`flush` 与 `cancel`）；
+   - 接入 `src/desktop/ui/windows/island/useIslandResize.ts`（后拆分重构，Alt 拖拽尺寸中间帧 16ms 合并，`done: true` 立即落盘）、[IslandDragHint.tsx](/src/desktop/ui/windows/island/IslandDragHint.tsx) 与 [PatternEyes.tsx](/src/desktop/ui/features/center-pattern/PatternEyes.tsx)（高回报率鼠标 `mousemove` 16ms 节流）。

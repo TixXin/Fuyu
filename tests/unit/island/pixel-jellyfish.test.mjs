@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { composePixelJellyfish } from "../../../src/components/jellyfish/pixel/pixelCompose.ts";
-import { fitPixelGrid } from "../../../src/components/jellyfish/pixel/pixelFit.ts";
-import { PIXEL_GRIDS } from "../../../src/components/jellyfish/pixel/pixelGrids.ts";
-import { poseAt, stillPose, ticksUntilChange } from "../../../src/components/jellyfish/pixel/pixelPoses.ts";
-import { PIXEL_STYLES } from "../../../src/components/jellyfish/pixel/pixelStyles.ts";
-import { parseRgb, pixelTones } from "../../../src/components/jellyfish/pixel/pixelTones.ts";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
-import { JELLYFISH_STYLES } from "../../../src/lib/settings/settingsLimits.ts";
+import { composePixelJellyfish } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelCompose.ts";
+import { fitPixelGrid } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelFit.ts";
+import { PIXEL_GRIDS } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelGrids.ts";
+import { poseAt, stillPose, ticksUntilChange } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelPoses.ts";
+import { PIXEL_STYLES } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelStyles.ts";
+import { parseRgb, pixelTones } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelTones.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { JELLYFISH_STYLES } from "../../../src/desktop/ui/lib/settings/settingsLimits.ts";
 
 const MOODS = ["idle", "running", "waiting", "failed", "done", "sleep", "stale", "compacting"];
 const FILL = [246, 227, 211];

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createWindowServices } from "@fuyu/plugin-base/client";
 import { remindersV1 } from "@fuyu/plugin-services";
-import { formatTodoDocumentAsMarkdown, formatTodosAsMarkdown, getTodoSignature } from "../../../src/features/todos/markdown.ts";
+import { formatTodoDocumentAsMarkdown, formatTodosAsMarkdown, getTodoSignature } from "../../../src/desktop/ui/features/todos/markdown.ts";
 import {
   addTodoFocusMinutes,
   addTodoSubtask,
@@ -10,16 +10,16 @@ import {
   normalizeTodo,
   toggleTodoSubtask,
   updateTodoNote,
-} from "../../../src/features/todos/normalize.ts";
-import { DEFAULT_TODO_PREFS, normalizeTodoPrefs } from "../../../src/features/todos/todoPrefs.ts";
+} from "../../../src/desktop/ui/features/todos/normalize.ts";
+import { DEFAULT_TODO_PREFS, normalizeTodoPrefs } from "../../../src/desktop/ui/features/todos/todoPrefs.ts";
 import {
   TIMED_REMINDER_STARTUP_GRACE_MS,
   TIMED_REMINDER_WINDOW_MS,
   collectDueTimedTodoReminders,
   dispatchTimedTodoReminders,
   scheduledTodoTimeMs,
-} from "../../../src/features/todos/useTodoTimedReminders.ts";
-import { parseLeadingTodoTime } from "../../../src/features/todos/leadingTime.ts";
+} from "../../../src/desktop/ui/features/todos/useTodoTimedReminders.ts";
+import { parseLeadingTodoTime } from "../../../src/desktop/ui/features/todos/leadingTime.ts";
 
 const MINUTE = 60_000;
 

@@ -18,7 +18,7 @@
 
 用户发来 `flyl1u/fly-island` 的 PR 链接时，那个 PR 不归我们合，要做的是这几步：
 
-1. **看**：`gh pr view` 和 `gh pr diff` 读说明和关键代码，对照本仓库有没有同类功能（`grep` `src/features/`、`plugins/v3/`），给用户讲：做了什么、哪些值得借鉴、代码质量和问题、能不能照搬（通常不能：上游还是第 2 版结构和 `fly-island-*` 的 key）。
+1. **看**：`gh pr view` 和 `gh pr diff` 读说明和关键代码，对照本仓库有没有同类功能（`grep` `src/desktop/ui/features/`、`plugins/v3/`），给用户讲：做了什么、哪些值得借鉴、代码质量和问题、能不能照搬（通常不能：上游还是第 2 版结构和 `fly-island-*` 的 key）。
 2. **起草回复**：按下面的模板写，只填具体内容，先给用户看，不直接发。
 3. **用户说发**：正文写进 scratchpad 的文件，`gh pr comment <编号> --repo flyl1u/fly-island --body-file <文件>`，把评论链接给用户。
 4. **之后真做**：按 `fuyu-task` 开任务（新的 v3 插件），任务和提交说明里写「思路参考自 @作者 在 flyl1u/fly-island#<编号>」并附链接；实现基本相同的代码段，在提交里写明出处。

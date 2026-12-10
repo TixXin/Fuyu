@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { USAGE_STALE_MS } from "../../../src/lib/agent-usage/usage.ts";
+import { USAGE_STALE_MS } from "../../../src/desktop/ui/lib/agent-usage/usage.ts";
 import {
   compactBarProviders,
   normalizeCollapsedUsageBarMode,
   normalizeCollapsedUsageBarThreshold,
   pickCompactUsageBar,
   tightestUsageWindow,
-} from "../../../src/features/claude-usage/compactBar.ts";
-import { USAGE_COLORS, USAGE_PROVIDERS } from "../../../src/features/claude-usage/usageRing.ts";
+} from "../../../src/desktop/ui/features/claude-usage/compactBar.ts";
+import { USAGE_COLORS, USAGE_PROVIDERS } from "../../../src/desktop/ui/features/claude-usage/usageRing.ts";
 
 const NOW = Date.parse("2026-12-07T08:00:00Z");
 const MINUTE = 60_000;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dismissAutoUpdated, mergeAutoUpdated, normalizeAutoUpdated } from "../../../src/features/updater/host/marketAutoUpdated.mjs";
-import { changelogBetween, compareReleaseVersions } from "../../../src/windows/settings/marketAutoUpdated.ts";
+import { dismissAutoUpdated, mergeAutoUpdated, normalizeAutoUpdated } from "../../../src/desktop/ui/features/updater/host/marketAutoUpdated.mjs";
+import { changelogBetween, compareReleaseVersions } from "../../../src/desktop/ui/windows/settings/marketAutoUpdated.ts";
 import { DAY, createMarketWorld } from "./market-v3-fixtures.mjs";
 
 const CLOCK = "@someone/clock";

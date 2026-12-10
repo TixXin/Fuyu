@@ -35,7 +35,7 @@ test("planIncrementalSteps reruns regression on UI changes while still carrying 
     sha: B,
     requestedSteps: ["verify", "regression", "exe", "ci"],
     isAncestor: (a, b) => a === A && b === B,
-    diffFiles: () => ["src/windows/island/IslandApp.tsx"],
+    diffFiles: () => ["src/desktop/ui/windows/island/IslandApp.tsx"],
   });
   assert.deepEqual(plan.carried, { exe: A });
   assert.deepEqual(plan.runSteps, ["verify", "regression", "ci"]);
@@ -48,7 +48,7 @@ test("planIncrementalSteps reruns exe on Rust changes while carrying regression"
     sha: B,
     requestedSteps: ["verify", "regression", "exe", "ci"],
     isAncestor: (a, b) => a === A && b === B,
-    diffFiles: () => ["src-tauri/src/lib.rs"],
+    diffFiles: () => ["src/desktop/tauri/src/lib.rs"],
   });
   assert.deepEqual(plan.carried, { regression: A });
   assert.deepEqual(plan.runSteps, ["verify", "exe", "ci"]);

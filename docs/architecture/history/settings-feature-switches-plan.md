@@ -10,7 +10,7 @@
 
 | 功能 | 页面文件 | 开关怎么画 | 存在哪 |
 |---|---|---|---|
-| 待办 | `src/windows/settings/TodosSettingsPage.tsx` | `FeatureHeader`（页头右边的开关） | `fuyu-settings` 的 `todoEnabled` |
+| 待办 | `src/desktop/ui/windows/settings/TodosSettingsPage.tsx` | `FeatureHeader`（页头右边的开关） | `fuyu-settings` 的 `todoEnabled` |
 | 日历 | `CalendarSettingsPage.tsx` | `FeatureHeader` | `calendarEnabled` |
 | 音乐 | `MusicSettingsPage.tsx`（三个标签，关着时每个标签都只剩页头） | `FeatureHeader` | `musicEnabled` |
 | 翻译 | `TranslationSettingsPage.tsx`（关着时快捷键组仍显示） | `FeatureHeader` | `translationEnabled` |
@@ -49,7 +49,7 @@
 7. 回归页：`settings.tsx` 里点功能页开关的检查改成在概览上关、再看功能页是「已关闭」页；`settings-search` 搜「待办」仍能到待办页。`tests/regression/settings/settings.tsx` 正好 400 行，新检查放进新的回归页或拆出去，不让它超限。
 8. 文档：`docs/design/settings.md` 第 52 行（功能页头带总开关）和第 57 行（开关放各自设置页）改成新做法，写明用户 2026-11-15 的要求；`docs/features/` 里提到「在设置页里打开 XX」的说明一起改。
 
-认领范围（`--scope`）：`src/windows/settings/SettingsWindow.tsx`、`FeatureHeader.tsx`、`FeatureHeader.css`、`ModuleSwitchSection.tsx`、`TodosSettingsPage.tsx`、`CalendarSettingsPage.tsx`、`MusicSettingsPage.tsx`、`TranslationSettingsPage.tsx`、`ClipboardSettingsPage.tsx`、`ShelfSettingsPage.tsx`、`ScreenshotSettingsPage.tsx`、`AgentSettingsPage.tsx`、新的「已关闭」页组件、`src/windows/settings/searchIndex.json`、`src/i18n/sections/settings/`（modules 那一节）、`tests/regression/settings*.tsx`、`docs/design/settings.md`、`docs/features/`。
+认领范围（`--scope`）：`src/desktop/ui/windows/settings/SettingsWindow.tsx`、`FeatureHeader.tsx`、`FeatureHeader.css`、`ModuleSwitchSection.tsx`、`TodosSettingsPage.tsx`、`CalendarSettingsPage.tsx`、`MusicSettingsPage.tsx`、`TranslationSettingsPage.tsx`、`ClipboardSettingsPage.tsx`、`ShelfSettingsPage.tsx`、`ScreenshotSettingsPage.tsx`、`AgentSettingsPage.tsx`、新的「已关闭」页组件、`src/desktop/ui/windows/settings/searchIndex.json`、`src/desktop/ui/i18n/sections/settings/`（modules 那一节）、`tests/regression/settings*.tsx`、`docs/design/settings.md`、`docs/features/`。
 
 做完的标准：任何功能页里都没有启用开关；概览上关掉一个功能后，侧栏不列它，从搜索或深链接进去看到「已关闭」页，点「去概览」回到概览；打开后各页和原来一样。岛上的行为不变。
 
@@ -66,7 +66,7 @@
 5. 功能卡片关着时没有任何去设置页的入口，只能先打开。和 D64 的「已关闭」页配合：关着的卡也给一个淡一点的「设置 ›」？（默认不做，用户要再加。）
 6. AI Agent 的 7 个标签在窄窗口（约 650 宽以下）放不下，横向滚动但看不出还有，「SSH 远程」被截在外面。两侧加渐隐或换行。
 
-认领范围：`src/windows/settings/OverviewSettingsPage.tsx`、`OverviewSettingsPage.css`、`OverviewStage.tsx`、`OverviewStage.css`、`SettingsTabs.css`、`src/i18n/sections/settings/` 里 overview 那一节、`docs/design/settings.md` 里概览那几条（第 11–14 行）。回归页如果要改，新开一个 `tests/regression/settings-overview.tsx`，不碰 `settings.tsx`（D64 在改）。
+认领范围：`src/desktop/ui/windows/settings/OverviewSettingsPage.tsx`、`OverviewSettingsPage.css`、`OverviewStage.tsx`、`OverviewStage.css`、`SettingsTabs.css`、`src/desktop/ui/i18n/sections/settings/` 里 overview 那一节、`docs/design/settings.md` 里概览那几条（第 11–14 行）。回归页如果要改，新开一个 `tests/regression/settings-overview.tsx`，不碰 `settings.tsx`（D64 在改）。
 
 `docs/design/settings.md` 两个会话都要改，但改的是不同的段落；后提交的那个先 `git diff` 看一眼，只提交自己那几行（`git add -p` 不能用时整文件提交前确认对方的改动已经提交）。
 

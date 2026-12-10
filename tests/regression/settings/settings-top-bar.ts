@@ -1,5 +1,5 @@
 import { act } from "react";
-import type { SettingsCategory } from "../../../src/windows/settings/categories";
+import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
 import { until } from "../shared/pollUntil";
 import { islandTopInset } from "../shared/settingsMocks";
 

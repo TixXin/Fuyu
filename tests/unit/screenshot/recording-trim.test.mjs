@@ -6,7 +6,7 @@ import {
   isGifPath,
   MIN_TRIM_SECONDS,
   normalizeTrimRange,
-} from "../../../src/features/screenshot/recordingTrim.ts";
+} from "../../../src/desktop/ui/features/screenshot/recordingTrim.ts";
 
 test("normalizeTrimRange clamps bounds and enforces minimum clip span", () => {
   assert.deepEqual(normalizeTrimRange(-2, 20, 10), { startSec: 0, endSec: 10 });

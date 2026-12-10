@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { firstDayOfWeek, monthGrid, moveDate, nextMonday, placeCalendar, shiftMonth, weekdayNames } from "../../../src/features/todos/datePicker.ts";
+import { firstDayOfWeek, monthGrid, moveDate, nextMonday, placeCalendar, shiftMonth, weekdayNames } from "../../../src/desktop/ui/features/todos/datePicker.ts";
 
 test("month grid starts on the locale's first weekday and marks past, today and outside days", () => {
   const sunday = monthGrid("2026-11", "2026-11-14", 0);

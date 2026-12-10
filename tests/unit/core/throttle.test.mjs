@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { throttle } from "../../../src/utils/throttle.ts";
+import { throttle } from "../../../src/desktop/ui/utils/throttle.ts";
 
 function fakeClock() {
   let current = 1000;

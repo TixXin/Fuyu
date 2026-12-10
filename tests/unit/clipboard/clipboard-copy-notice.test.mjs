@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { copyNoticeLabel, copyNoticeThumbnail } from "../../../src/features/clipboard/copyNotice.ts";
+import { copyNoticeLabel, copyNoticeThumbnail } from "../../../src/desktop/ui/features/clipboard/copyNotice.ts";
 
 const base = { hash: "h", createdAt: 1, copiedAt: 1 };
 

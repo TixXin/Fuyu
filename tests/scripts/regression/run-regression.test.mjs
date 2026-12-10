@@ -149,8 +149,8 @@ test("regression Vite server disables HMR so TSX modules never require a Fast Re
   const { regressionViteConfig, withRegressionVite } = await import("../../../scripts/run-regression.mjs");
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
   assert.equal(regressionViteConfig(root, 4173).server.hmr, false);
-  await withRegressionVite(root, "page-switch.html", async (base) => {
-    const response = await fetch(`${base}page-switch.tsx`, { headers: { connection: "close" } });
+  await withRegressionVite(root, "island/page-switch.html", async (base) => {
+    const response = await fetch(`${base}island/page-switch.tsx`, { headers: { connection: "close" } });
     assert.equal(response.ok, true);
     const code = await response.text();
     assert.doesNotMatch(code, /can't detect preamble|\$RefreshReg\$/);

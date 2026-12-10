@@ -48,7 +48,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [command, arg] = process.argv.slice(2);
   try {
     if (command === "config") {
-      writeFileSync("src-tauri/tauri.release.conf.json", `${JSON.stringify(macOverlay(), null, 2)}\n`);
+      writeFileSync("src/desktop/tauri/tauri.release.conf.json", `${JSON.stringify(macOverlay(), null, 2)}\n`);
       await prepareReleaseResources();
       buildCli({ platform: "darwin" });
     } else if (command === "verify") {

@@ -61,7 +61,7 @@
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Tour pelo Fuyu: as janelas espalhadas pela área de trabalho são recolhidas na ilha no topo da tela, que vai abrindo as tarefas, a música com letra, mensagens novas, a área de transferência, a tradução e uma aprovação de um agente de IA, e no fim se recolhe sozinha" width="800" height="450"></a>
     <br>
-    <sub>O tour completo em 43 segundos. A ilha que você vê é o frontend de verdade, não uma gravação de tela (<a href="../../video/README.md">como foi feito</a>, em chinês) · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4">Ver o vídeo completo com som</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day-en.mp4">Um dia com o Fuyu (46 segundos, narrado)</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work-en.mp4">Construindo o Fuyu com o Fuyu (2 minutos, narrado)</a></sub>
+    <sub>O tour completo em 43 segundos. A ilha que você vê é o frontend de verdade, não uma gravação de tela (<a href="../../src/video/README.md">como foi feito</a>, em chinês) · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4">Ver o vídeo completo com som</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day-en.mp4">Um dia com o Fuyu (46 segundos, narrado)</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work-en.mp4">Construindo o Fuyu com o Fuyu (2 minutos, narrado)</a></sub>
   </p>
 </div>
 
@@ -210,7 +210,7 @@ Tem dúvidas, ideias ou só quer bater papo? Entre no nosso [servidor do Discord
 O Fuyu é feito por todos nós, e tem lugar para você:
 
 - **Relate problemas e ideias**: abra uma [issue](https://github.com/TixXin/fuyu/issues) e conte o que está atrapalhando ou o que você gostaria de ter.
-- **Mude código, documentação ou traduções**: abra um pull request. O [CONTRIBUTING.md](../../CONTRIBUTING.md) explica como fazer e quais verificações rodar antes; o [AGENTS.md](../../AGENTS.md) explica como o código está organizado (em chinês).
+- **Mude código, documentação ou traduções**: abra um pull request. O [CONTRIBUTING.md](../../.github/CONTRIBUTING.md) explica como fazer e quais verificações rodar antes; o [AGENTS.md](../../AGENTS.md) explica como o código está organizado (em chinês).
 - **Crie um plugin**: não precisa mexer na ilha; quando estiver pronto, publique na [loja de plugins](https://github.com/TixXin/fuyu-plugins).
 
 <a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="Pessoas que contribuem com o Fuyu"></a>
@@ -234,10 +234,10 @@ Cada estrela ajuda o Fuyu a seguir em frente.
 
 ## Licença
 
-[AGPL-3.0](../../LICENSE). Quem cria plugins pode escolher a própria licença. As dependências de terceiros e os recursos incluídos mantêm suas próprias licenças: a origem e os avisos estão nos [avisos de terceiros](../THIRD_PARTY_NOTICES.md), e as fontes incluídas, nas [notas sobre fontes](../../src/assets/fonts/README.md).
+[AGPL-3.0](../../LICENSE). Quem cria plugins pode escolher a própria licença. As dependências de terceiros e os recursos incluídos mantêm suas próprias licenças: a origem e os avisos estão nos [avisos de terceiros](../THIRD_PARTY_NOTICES.md), e as fontes incluídas, nas [notas sobre fontes](../../src/desktop/ui/assets/fonts/README.md).
 
 > [!NOTE]
-> Este projeto é mantido em conjunto por [TixXin](https://github.com/TixXin) e [ShengLin1001](https://github.com/ShengLin1001); em novembro de 2026 mudou de nome, de fly-island para Fuyu. O autor original, [flyl1u](https://github.com/flyl1u/fly-island), prefere uma ilha dinâmica simples e minimalista. Para dar mais funções à ilha e permitir que mais pessoas coloquem nela suas próprias funções feitas à mão, este projeto seguiu seu próprio caminho, mantido por todos, e desenvolveu uma loja de plugins. Pull requests são bem-vindos (veja [como contribuir](../../CONTRIBUTING.md)), assim como enviar seus componentes para a [loja de plugins](https://github.com/TixXin/fuyu-plugins) ou instalar seus próprios plugins localmente (veja a [documentação de plugins](../plugins/README.md)).
+> Este projeto é mantido em conjunto por [TixXin](https://github.com/TixXin) e [ShengLin1001](https://github.com/ShengLin1001); em novembro de 2026 mudou de nome, de fly-island para Fuyu. O autor original, [flyl1u](https://github.com/flyl1u/fly-island), prefere uma ilha dinâmica simples e minimalista. Para dar mais funções à ilha e permitir que mais pessoas coloquem nela suas próprias funções feitas à mão, este projeto seguiu seu próprio caminho, mantido por todos, e desenvolveu uma loja de plugins. Pull requests são bem-vindos (veja [como contribuir](../../.github/CONTRIBUTING.md)), assim como enviar seus componentes para a [loja de plugins](https://github.com/TixXin/fuyu-plugins) ou instalar seus próprios plugins localmente (veja a [documentação de plugins](../plugins/README.md)).
 
 <p align="center">
   <a href="#readme-top"><img src="../assets/readme/island-tuck.svg" alt="Voltar ao topo" width="480" height="64"></a>

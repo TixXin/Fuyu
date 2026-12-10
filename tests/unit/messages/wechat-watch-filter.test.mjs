@@ -4,7 +4,7 @@ import {
   formatWatchContacts,
   normalizeWatchContacts,
   parseWatchContacts,
-} from "../../../src/features/messages/wechat/watchFilter.ts";
+} from "../../../src/desktop/ui/features/messages/wechat/watchFilter.ts";
 
 test("parseWatchContacts splits newlines and English/Chinese commas, trims, and deduplicates case-insensitively", () => {
   assert.deepEqual(

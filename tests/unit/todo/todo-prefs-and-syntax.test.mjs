@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseTodoInlineSyntax } from "../../../src/features/todos/inlineSyntax.ts";
-import { formatTodosAsMarkdown, getTodoSignature } from "../../../src/features/todos/markdown.ts";
-import { TODO_PREFS_STORAGE_KEY, loadTodoPrefs, saveTodoPrefs } from "../../../src/features/todos/storage.ts";
+import { parseTodoInlineSyntax } from "../../../src/desktop/ui/features/todos/inlineSyntax.ts";
+import { formatTodosAsMarkdown, getTodoSignature } from "../../../src/desktop/ui/features/todos/markdown.ts";
+import { TODO_PREFS_STORAGE_KEY, loadTodoPrefs, saveTodoPrefs } from "../../../src/desktop/ui/features/todos/storage.ts";
 import {
   DEFAULT_TODO_PREFS,
   filterArchivesByRetention,
@@ -13,7 +13,7 @@ import {
   playTodoCompleteSound,
   sortTodos,
   todoElapsedLabel,
-} from "../../../src/features/todos/todoPrefs.ts";
+} from "../../../src/desktop/ui/features/todos/todoPrefs.ts";
 
 function withStorage(entries, run) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");

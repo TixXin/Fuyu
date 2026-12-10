@@ -34,7 +34,7 @@
 1. **检查**：当前提交在 `origin/main` 上，工作区干净；用 `tailscale status` 或直接 `ssh <windows 主机> exit` 确认 Windows 电脑在线。不在线时提示加 `--builders ci` 或 `--builders mac-local`（只有 Mac 在本机编，Windows 照旧走 Actions）。
 2. **两边同时编**：
    - Mac：在发版目录里跑现在 `release-macos.yml` 做的事：前端构建，`tauri build` 出 `.app` 和 dmg，用 `~/.tauri/fuyu/macos/` 里的自签名证书签名（证书本来就在这台 Mac 上），检查能启动。
-   - Windows：`ssh <windows 主机>`，在一个专用目录（比如 `D:\Fuyu-release-build`）里 `git fetch`、`git checkout --detach <提交>`、确认代码树一致，然后跑现在 `pnpm release --local` 用的那段 Windows 构建（`buildLocally()` 里写发布配置、编 NSIS 和 MSI 的部分）。编好用 `scp` 拷回 Mac 的 `src-tauri/target/publish/release`。Tailscale 直连时 85 MB 也就几秒。
+   - Windows：`ssh <windows 主机>`，在一个专用目录（比如 `D:\Fuyu-release-build`）里 `git fetch`、`git checkout --detach <提交>`、确认代码树一致，然后跑现在 `pnpm release --local` 用的那段 Windows 构建（`buildLocally()` 里写发布配置、编 NSIS 和 MSI 的部分）。编好用 `scp` 拷回 Mac 的 `src/desktop/tauri/target/publish/release`。Tailscale 直连时 85 MB 也就几秒。
 3. **后面不变**：在 Mac 上用 updater 私钥签名，生成 `latest.json`，上传草稿并核对 SHA-256，冒烟测试（仍在 GitHub 的干净 Windows 机器上跑），公开，读回两个通道，导入官网，issue 留言。
 
 和预构建配合：`pnpm release:open` 推上分支后，可以照样在两台电脑上「预先构建」。合入后代码树一样就直接用，和现在 `prebuild.json` 的做法一致。

@@ -9,10 +9,10 @@ import { fileURLToPath } from "node:url";
 import { startHost } from "@fuyu/plugin-base/host";
 import { actionsV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
-import { createActionScheduler, SCHEDULES_FILE } from "../../../src/features/actions/host/scheduler.mjs";
-import { latestDueBefore, nextOccurrence, nextOccurrences, parseCron, validateScheduleInput } from "../../../src/features/actions/schedule.ts";
+import { createActionScheduler, SCHEDULES_FILE } from "../../../src/desktop/ui/features/actions/host/scheduler.mjs";
+import { latestDueBefore, nextOccurrence, nextOccurrences, parseCron, validateScheduleInput } from "../../../src/desktop/ui/features/actions/schedule.ts";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const cleanup = [];
 after(async () => {
   for (const step of cleanup.reverse()) await step();

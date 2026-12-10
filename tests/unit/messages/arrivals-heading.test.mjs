@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrivalsHeading } from "../../../src/features/messages/island/arrivalsHeading.ts";
+import { arrivalsHeading } from "../../../src/desktop/ui/features/messages/island/arrivalsHeading.ts";
 
 const NAMES = new Map([["@fuyu/alarm", { "zh-CN": "闹钟", en: "Alarm" }]]);
 const ART = { sourceLabel: "汽水音乐", sourceIcon: "data:image/png;base64,AAAA" };

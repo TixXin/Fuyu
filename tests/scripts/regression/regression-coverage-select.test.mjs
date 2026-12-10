@@ -11,10 +11,10 @@ function fixture({ diffs = {}, existed = () => true, exists = () => true, texts 
     sha: SHA,
     at: "2026-11-22T00:00:00Z",
     pages: {
-      "a.html": { "src/shell.tsx": "1-3,10", "src/panel.tsx": "1-2", "src/i18n/sections/x.ts": "2-4" },
-      "b.html?test=1": { "src/shell.tsx": "1-3", "src/style.css": "*", "src/i18n/sections/x.ts": "2-4" },
+      "a.html": { "src/shell.tsx": "1-3,10", "src/panel.tsx": "1-2", "src/desktop/ui/i18n/sections/x.ts": "2-4" },
+      "b.html?test=1": { "src/shell.tsx": "1-3", "src/style.css": "*", "src/desktop/ui/i18n/sections/x.ts": "2-4" },
     },
-    mapped: { "src/shell.tsx": "1-3,8-10", "src/panel.tsx": "1-2,5-6", "src/i18n/sections/x.ts": "2-4" },
+    mapped: { "src/shell.tsx": "1-3,8-10", "src/panel.tsx": "1-2,5-6", "src/desktop/ui/i18n/sections/x.ts": "2-4" },
   };
   const git = { existedAt: (sha, file) => existed(file), diff: (sha, file) => diffs[file] ?? "" };
   const run = (changed, pages = ["a.html", "b.html?test=1", "c.html"]) => coveragePages({
@@ -73,20 +73,20 @@ test("changing a page's own test file picks it even when nothing else does", () 
 });
 
 test("i18n text picks the pages that show the old text, or whose test uses a word of it", () => {
-  const diffs = { "src/i18n/sections/x.ts": "@@ -3 +3 @@\n-  nothing: \"没有日程\",\n+  nothing: \"今天没有日程\",\n" };
+  const diffs = { "src/desktop/ui/i18n/sections/x.ts": "@@ -3 +3 @@\n-  nothing: \"没有日程\",\n+  nothing: \"今天没有日程\",\n" };
   const texts = { "a.html": { snapshot: "<p>没有日程</p>", source: "" }, "b.html?test=1": { snapshot: "<p>别的</p>", source: "" } };
-  assert.deepEqual(fixture({ diffs, texts }).run(["src/i18n/sections/x.ts"]), ["a.html"]);
-  const keywords = { "src/i18n/sections/x.ts": "@@ -3 +3 @@\n-  reminders: \"待办 提醒 音效\",\n+  reminders: \"待办 提醒\",\n" };
+  assert.deepEqual(fixture({ diffs, texts }).run(["src/desktop/ui/i18n/sections/x.ts"]), ["a.html"]);
+  const keywords = { "src/desktop/ui/i18n/sections/x.ts": "@@ -3 +3 @@\n-  reminders: \"待办 提醒 音效\",\n+  reminders: \"待办 提醒\",\n" };
   const typed = { "b.html?test=1": { snapshot: "", source: "await type(\"音效\");" } };
-  assert.deepEqual(fixture({ diffs: keywords, texts: typed }).run(["src/i18n/sections/x.ts"]), ["b.html?test=1"]);
+  assert.deepEqual(fixture({ diffs: keywords, texts: typed }).run(["src/desktop/ui/i18n/sections/x.ts"]), ["b.html?test=1"]);
 });
 
 test("i18n lines that are not plain key: text fall back to line coverage", () => {
   assert.equal(hunkTexts({ removed: ["  weekdays: ZH_WEEKDAYS,"], added: ["  weekdays: EN_WEEKDAYS,"] }), null);
   assert.equal(hunkTexts({ removed: ["    `${n} 项`,"], added: [] }), null);
   assert.deepEqual([...hunkTexts({ removed: ["  title: string;", "  title: \"日历\","], added: [] })], ["日历"]);
-  const diffs = { "src/i18n/sections/x.ts": "@@ -3 +3 @@\n-  weekdays: ZH,\n+  weekdays: EN,\n" };
-  assert.deepEqual(fixture({ diffs }).run(["src/i18n/sections/x.ts"]), ["a.html", "b.html?test=1"]);
+  const diffs = { "src/desktop/ui/i18n/sections/x.ts": "@@ -3 +3 @@\n-  weekdays: ZH,\n+  weekdays: EN,\n" };
+  assert.deepEqual(fixture({ diffs }).run(["src/desktop/ui/i18n/sections/x.ts"]), ["a.html", "b.html?test=1"]);
 });
 
 test("text matching follows HTML escaping, and a word counts only as a whole string in the test", () => {

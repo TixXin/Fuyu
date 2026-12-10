@@ -184,9 +184,9 @@ flowchart TD
 
 1. **文档规范落地**：新增 `docs/design/view-controls.md`，并在 `docs/design/README.md` 增加索引条目；在 `docs/design/island.md` / `agent.md` / `todos.md` 做交叉引用。
 2. **共享组件与 #1801 收口重构**：
-   - 新增 `src/components/list/ViewPill.tsx`（封装图标、短名、箭头、非默认圆点、`data-tooltip`、`data-window-drag="false"`）；
-   - 增强 `src/components/list/RowMenu.tsx` & `RowMenu.css`（支持 `role="menuitemradio"` / `role="menuitemcheckbox"`、`selected` 态、固定勾选槽、选中高亮样式）；
-   - 抽取 `src/components/list/DisplayPopover.tsx`（通用化 `AgentArrangeButton` 的多维分段弹层，补全键盘焦点与 `:focus-visible`）；
+   - 新增 `src/desktop/ui/components/list/ViewPill.tsx`（封装图标、短名、箭头、非默认圆点、`data-tooltip`、`data-window-drag="false"`）；
+   - 增强 `src/desktop/ui/components/list/RowMenu.tsx` & `RowMenu.css`（支持 `role="menuitemradio"` / `role="menuitemcheckbox"`、`selected` 态、固定勾选槽、选中高亮样式）；
+   - 抽取 `src/desktop/ui/components/list/DisplayPopover.tsx`（通用化 `AgentArrangeButton` 的多维分段弹层，补全键盘焦点与 `:focus-visible`）；
    - 为 Agent、待办面板补齐 `container-type: inline-size`；修复待办 `disabled` 选中态、重构额度栏分组菜单；更新对应单测与回归测试快照。
 3. **后续面板增量接入**：
    - 剪贴板面板 + 独立窗视图胶囊；

@@ -1,14 +1,14 @@
 # macOS 菜单栏图标收纳与浮屿插件可行性调研
 
-> 日期：2026-11-24。问题：开源工具 Ice 用什么语言与原理实现；macOS 27 菜单栏底层大改后，社区最新开源方案（Thaw 3、MenuBarHider、Pelmet、Bar27 等）如何隐藏与收纳图标；能否做成浮屿（Fuyu）的 macOS 菜单栏图标收纳插件，以及架构边界、签名/权限门槛与维护成本。范围：GitHub API 与源码审阅（`jordanbaird/Ice`、`thaw-app/Thaw`、`happy666End/MenuBarHider`、`ismatBabirli/pelmet`、`ATTILA-KRB/bar27`、`leonardovida/icey`、`51younglowkey/youngbar`），本机 macOS 27.2（Build `26B123`）实测（`MenuBarAgent`、`AXExtrasMenuBar`、`CGWindowListCopyWindowInfo`、`MenuBarClientCore.framework`、`group.com.apple.controlcenter`），仓库内架构与发布文档（[v3-everything-plugin.md](../../architecture/plugins/v3-everything-plugin.md)、[macos-distribution.md](macos-distribution.md)、`src-tauri/Cargo.toml`、`.github/workflows/release-macos.yml`）。相关任务：无（可行性预研）。
+> 日期：2026-11-24。问题：开源工具 Ice 用什么语言与原理实现；macOS 27 菜单栏底层大改后，社区最新开源方案（Thaw 3、MenuBarHider、Pelmet、Bar27 等）如何隐藏与收纳图标；能否做成浮屿（Fuyu）的 macOS 菜单栏图标收纳插件，以及架构边界、签名/权限门槛与维护成本。范围：GitHub API 与源码审阅（`jordanbaird/Ice`、`thaw-app/Thaw`、`happy666End/MenuBarHider`、`ismatBabirli/pelmet`、`ATTILA-KRB/bar27`、`leonardovida/icey`、`51younglowkey/youngbar`），本机 macOS 27.2（Build `26B123`）实测（`MenuBarAgent`、`AXExtrasMenuBar`、`CGWindowListCopyWindowInfo`、`MenuBarClientCore.framework`、`group.com.apple.controlcenter`），仓库内架构与发布文档（[v3-everything-plugin.md](../../architecture/plugins/v3-everything-plugin.md)、[macos-distribution.md](macos-distribution.md)、`src/desktop/tauri/Cargo.toml`、`.github/workflows/release-macos.yml`）。相关任务：无（可行性预研）。
 
 ## 结论
 
 1. **Ice 的技术栈**：纯 **Swift**（AppKit + SwiftUI + GPL-3.0），经典版本靠「超宽透明 `NSStatusItem` 把左侧图标顶出屏幕」+ `CGEvent` 模拟 `⌘`-拖动 + `CGWindowListCopyWindowInfo` / `ScreenCaptureKit` 逐窗口截图标。**这套老办法在 macOS 27 上已彻底失效**，原版 Ice 已长期未发正式版（最近预发布停在 2025-09）。
 2. **macOS 27 的核心变化（本机 27.2 实测印证）**：苹果把菜单栏重写为系统进程 **`MenuBarAgent`** + FrontBoardServices 场景，所有状态图标合并渲染在同一个 `Window Server / Menubar`（Layer 24）图层里，系统自带刘海左侧「溢出折叠（`<<` / `>>`）」，同时裁剪掉过宽的 `NSStatusItem`。因此 macOS 27 社区已分化出 **3 种新隐藏路线**（见下表）。
 3. **能不能做成浮屿插件？能，但不是纯第 3 版插件**：
-   - 按 [v3-everything-plugin.md](../../architecture/plugins/v3-everything-plugin.md)，第 3 版插件跑在 **Node 宿主 + WebView**，且市场安全规则禁止携带可执行程序或 `.node` 原生扩展；所有系统级调用必须写在 **`src-tauri`（Rust + `objc2`）**，通过服务（例如 `menubar/v1`）暴露给官方/内置插件的 UI。
-   - **产品契合度高**：把隐藏起来的菜单栏图标直接收进浮屿展开页或收起条下方的二级浮层（相当于把 Ice Bar / Thaw Bar 融进浮屿），体验非常自然；且 `src-tauri/Cargo.toml` 已经引入了 `objc2-app-kit`、`objc2-core-graphics`、`objc2-screen-capture-kit`，原生基础设施齐备。
+   - 按 [v3-everything-plugin.md](../../architecture/plugins/v3-everything-plugin.md)，第 3 版插件跑在 **Node 宿主 + WebView**，且市场安全规则禁止携带可执行程序或 `.node` 原生扩展；所有系统级调用必须写在 **`src/desktop/tauri`（Rust + `objc2`）**，通过服务（例如 `menubar/v1`）暴露给官方/内置插件的 UI。
+   - **产品契合度高**：把隐藏起来的菜单栏图标直接收进浮屿展开页或收起条下方的二级浮层（相当于把 Ice Bar / Thaw Bar 融进浮屿），体验非常自然；且 `src/desktop/tauri/Cargo.toml` 已经引入了 `objc2-app-kit`、`objc2-core-graphics`、`objc2-screen-capture-kit`，原生基础设施齐备。
 4. **现阶段不建议立刻立项做完整隐藏引擎，核心卡点有三个**：
    - **卡点 A（签名硬门槛）**：macOS 27 主流免录屏方案 `MBAssessmentModeAssertion` 被 `MenuBarAgent` 强制要求 **Apple Developer ID 正式签名**，ad-hoc 与自签名证书会被直接拒绝；而浮屿当前发布工作流尚未配置 Developer ID 证书（见 [macos-distribution.md](macos-distribution.md)）。
    - **卡点 B（私有 API 与系统开关风险）**：替代方案「读写 `group.com.apple.controlcenter` 的 `trackedApplications`」需调用私有 `_CFPreferences*WithContainer` 接口并申请「完全磁盘访问权限」或显式目录授权；它改写的是系统持久化开关，若应用异常退出未回滚，用户图标会一直保持隐藏，必须配持久化恢复日志（recovery journal）。
@@ -75,7 +75,7 @@
 
 ```mermaid
 flowchart LR
-  subgraph rust["src-tauri/src/macos/（Rust 原生主进程）"]
+  subgraph rust["src/desktop/tauri/src/macos/（Rust 原生主进程）"]
     scan["AXExtrasMenuBar 并行扫描\n列出所有菜单栏项目与坐标"]
     hide["隐藏引擎\nA: MenuBarClientCore 断言\nB: ControlCenter 开关\nC: 透明 NSStatusItem 占位"]
     cap["可选：ScreenCaptureKit\n按 AX 坐标裁切 Menubar 图层"]
@@ -98,11 +98,11 @@ flowchart LR
 ```
 
 #### 浮屿已有资产可直接复用
-查看 `src-tauri/Cargo.toml` 与 `src-tauri/src/macos/`，浮屿已经具备以下基础，不需要引入重型新依赖：
+查看 `src/desktop/tauri/Cargo.toml` 与 `src/desktop/tauri/src/macos/`，浮屿已经具备以下基础，不需要引入重型新依赖：
 - `objc2`、`objc2-app-kit`、`objc2-core-graphics`、`objc2-core-foundation`（已用于 `accessibility.rs`、`notch.rs`、`tray_panel.rs` 等）；
 - `objc2-screen-capture-kit`（已用于 `screen_capture.rs` / `screen_stream.rs`）；
 - `dlopen` / `dlsym` 动态加载私有框架在 Rust `libc` 下和 Swift 一样可行，缺符号时可优雅降级为不可用状态，不影响打包与老系统运行；
-- 若不想碰录屏权限，浮屿已有 `src-tauri/src/macos/app_icon.rs`，可直接用应用图标 + 应用名称渲染“岛内托盘列表”，再通过 `AXPress` 触发对应菜单栏项，省掉录屏权限和黄/紫点提示。
+- 若不想碰录屏权限，浮屿已有 `src/desktop/tauri/src/macos/app_icon.rs`，可直接用应用图标 + 应用名称渲染“岛内托盘列表”，再通过 `AXPress` 触发对应菜单栏项，省掉录屏权限和黄/紫点提示。
 
 #### 浮屿当前尚未满足的前提条件
 1. **Apple Developer ID 签名尚未就位**：`.github/workflows/release-macos.yml` 在缺少 `MACOS_CERTIFICATE` Secret 时会回退到 `APPLE_SIGNING_IDENTITY=-`（ad-hoc 签名）。这意味着**方案 A（`MBAssessmentModeAssertion`）在当前构建里根本跑不通**，且方案 B 的授权每次更新都会失效。
@@ -117,7 +117,7 @@ flowchart LR
 
 1. **选项 1（最省心，推荐当下）**：不做内置隐藏引擎，先把浮屿 v3 验收与正式签名推进完；个人日常在 macOS 27 上直接用 **Thaw 3** 或 **MenuBarHider**；如希望和浮屿联动，可做一个极薄的官方/社区插件调用 `thaw://` URL Scheme（几十行 JS，零维护成本）。
 2. **选项 2（低成本试验：Pelmet 占位 + 岛内 AX 列表）**：在没有 Developer ID 证书前，先在本机 macOS 27.2 做一个独立 Spike，验证「多段透明 `NSStatusItem` 挤进系统 `<<`」+「浮屿内用 `AXExtrasMenuBar` + `app_icon` 展示并 `AXPress` 触发」的实际手感，决定值不值得继续做。
-3. **选项 3（完整对标 Thaw / Ice Bar）**：等浮屿完成 Apple Developer ID 正式签名公证后，再立项实现 `src-tauri` 的 `menubar/v1`（方案 B 优先 + 方案 A 兜底 + 可选 `ScreenCaptureKit` 图标裁切）和浮屿展开页二级托盘插件。
+3. **选项 3（完整对标 Thaw / Ice Bar）**：等浮屿完成 Apple Developer ID 正式签名公证后，再立项实现 `src/desktop/tauri` 的 `menubar/v1`（方案 B 优先 + 方案 A 兜底 + 可选 `ScreenCaptureKit` 图标裁切）和浮屿展开页二级托盘插件。
 
 ---
 
@@ -131,4 +131,4 @@ flowchart LR
 - [leonardovida/icey](https://github.com/leonardovida/icey)（25 stars，Swift，GPL-3.0，2026-11-24 查询）
 - [51younglowkey/youngbar](https://github.com/51younglowkey/youngbar)（24 stars，Swift，GPL-3.0，2026-11-24 查询）
 - 本机实测（2026-11-24，macOS 27.2 Build `26B123`）：`AXExtrasMenuBar`、`CGWindowListCopyWindowInfo`、`/System/Library/CoreServices/MenuBarAgent.app`、`/System/Library/PrivateFrameworks/MenuBarClientCore.framework`、`~/Library/Group Containers/group.com.apple.controlcenter`
-- 仓库内文档：[docs/architecture/plugins/v3-everything-plugin.md](../../architecture/plugins/v3-everything-plugin.md)、[docs/research/macos/macos-distribution.md](macos-distribution.md)、[src-tauri/Cargo.toml](../../../src-tauri/Cargo.toml)、[.github/workflows/release-macos.yml](../../../.github/workflows/release-macos.yml)
+- 仓库内文档：[docs/architecture/plugins/v3-everything-plugin.md](../../architecture/plugins/v3-everything-plugin.md)、[docs/research/macos/macos-distribution.md](macos-distribution.md)、[src/desktop/tauri/Cargo.toml](../../../src/desktop/tauri/Cargo.toml)、[.github/workflows/release-macos.yml](../../../.github/workflows/release-macos.yml)

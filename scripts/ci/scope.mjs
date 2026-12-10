@@ -8,17 +8,17 @@ const FULL_CI_FILES = new Set([
 ]);
 
 const DOC_ONLY_EXCEPTIONS_IN_RUST = new Set([
-  "src-tauri/AGENTS.md",
+  "src/desktop/tauri/AGENTS.md",
 ]);
 
 const RUST_EXACT_FILES = new Set([
   "rust-toolchain.toml",
-  "src/features/builtins.json",
+  "src/desktop/ui/features/builtins.json",
   "scripts/ci/windows-release-smoke.ps1",
 ]);
 
 const RUST_PREFIXES = [
-  "src-tauri/",
+  "src/desktop/tauri/",
   ".cargo/",
   "plugins/",
   "packages/plugin-base/src/client/shims/",
@@ -30,9 +30,9 @@ const MACOS_RUST_EXACT_FILES = new Set([
 ]);
 
 const MACOS_RUST_PREFIXES = [
-  "src-tauri/src/macos/",
-  "src-tauri/crates/",
-  "src-tauri/capabilities/",
+  "src/desktop/tauri/src/macos/",
+  "src/desktop/tauri/crates/",
+  "src/desktop/tauri/capabilities/",
   ".cargo/",
 ];
 
@@ -54,7 +54,6 @@ const FRONTEND_CHECKED_DOC_PREFIXES = [
 ];
 
 const REGRESSION_EXACT_FILES = new Set([
-  "index.html",
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
@@ -63,7 +62,7 @@ const REGRESSION_EXACT_FILES = new Set([
 ]);
 
 const REGRESSION_PREFIXES = [
-  "src/",
+  "src/desktop/ui/",
   "tests/regression/",
   "packages/",
   "plugins/",
@@ -71,6 +70,11 @@ const REGRESSION_PREFIXES = [
   "scripts/heavy/",
   "scripts/plugins-v3/",
   "scripts/regression/",
+];
+
+const MOBILE_PREFIXES = [
+  "src/mobile/",
+  "packages/mobile-client/",
 ];
 
 const MAX_PR_FILES = 3000;
@@ -120,7 +124,7 @@ export function isMacosRustInput(file, readFile = defaultReadFile(process.cwd())
   if (MACOS_RUST_EXACT_FILES.has(file)) return true;
   if (MACOS_RUST_PREFIXES.some((prefix) => file.startsWith(prefix))) return true;
   if (MACOS_RUST_FILE_RE.test(file)) return true;
-  if (file.startsWith("src-tauri/src/win32/")) return false;
+  if (file.startsWith("src/desktop/tauri/src/win32/")) return false;
   if (file.endsWith(".rs")) {
     const content = readFile(file);
     if (content === null) return true;
@@ -149,8 +153,13 @@ export function isRegressionInput(file) {
   return REGRESSION_PREFIXES.some((prefix) => file.startsWith(prefix));
 }
 
+export function isMobileInput(file) {
+  if (isFullCiTrigger(file)) return true;
+  return MOBILE_PREFIXES.some((prefix) => file.startsWith(prefix));
+}
+
 export function fullCiScope() {
-  return { docs: false, frontend: true, regression: true, rust: true, rustMacos: true };
+  return { docs: false, frontend: true, regression: true, rust: true, rustMacos: true, mobile: true };
 }
 
 export function classifyCiScope(files, options = {}) {
@@ -162,7 +171,7 @@ export function classifyCiScope(files, options = {}) {
   if ((event === "merge_group" || event === "push") && normalized.length >= MAX_COMPARE_FILES) return fullCiScope();
   if (normalized.some(isFullCiTrigger)) return fullCiScope();
   if (normalized.every(isDocsOnlyFile)) {
-    return { docs: true, frontend: false, regression: false, rust: false, rustMacos: false };
+    return { docs: true, frontend: false, regression: false, rust: false, rustMacos: false, mobile: false };
   }
   const readFile = options.readFile ?? defaultReadFile(options.root ?? process.cwd());
   const rust = normalized.some(isRustInput);
@@ -172,6 +181,7 @@ export function classifyCiScope(files, options = {}) {
     regression: normalized.some(isRegressionInput),
     rust,
     rustMacos: rust && normalized.some((file) => isMacosRustInput(file, readFile)),
+    mobile: normalized.some(isMobileInput),
   };
 }
 
@@ -184,6 +194,7 @@ export function evaluateCheckGate(scope, results, options = {}) {
     ok(scope.frontend, results.frontend) &&
     ok(scope.regression, results.regression) &&
     ok(scope.rust, results.rust) &&
+    ok(scope.mobile, results.mobile) &&
     ok(scope.rustMacos && !macVerified, results.rustMacos)
   );
 }
@@ -195,6 +206,7 @@ export function formatGithubOutputs(scope) {
     `regression=${scope.regression}`,
     `rust=${scope.rust}`,
     `rust_macos=${scope.rustMacos}`,
+    `mobile=${scope.mobile}`,
   ].join("\n");
 }
 

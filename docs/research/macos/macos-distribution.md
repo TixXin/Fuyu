@@ -1,6 +1,6 @@
 # macOS 版的打包、签名、分发与更新
 
-> 日期：2026-11-13。问题：浮屿要正式发布 Mac 版（用户自己在 Mac 上用，也对外发布），打包、签名、公证、分发、自动更新和 CI 各要做什么、花多少钱、有哪些坑；现有 Windows 发布流程要改哪里。范围：Apple Developer 官方文档（会员、Developer ID 证书、Hardened Runtime、公证）与开发者论坛，Tauri 2 官方文档（macOS 签名、配置参考、updater 插件、WebView 版本、分发）和 `tauri-apps/plugins-workspace` 里 updater 的源码，`tauri-apps/tauri-action` README，GitHub Actions runner 文档与 changelog，Homebrew 官方文档与 5.0 / 6.0 发布公告，几家科技媒体对 macOS 26 / Intel 和 macOS 15 Gatekeeper 变化的报道；GitHub 上看了三个公开的 Tauri 2 应用的 Release 工作流（readest、clash-verge-rev、EcoPaste）。关键词：tauri macos code signing、notarytool、hardened runtime entitlements、darwin-universal latest.json、tauri-action universal-apple-darwin、macos-26-intel runner、homebrew cask gatekeeper、macOS Tahoe last Intel、Sequoia Open Anyway、TCC cdhash ad-hoc。仓库内读了 `docs/features/updater.md`、`docs/research/platform/release-pipeline.md`、`.github/workflows/`、`scripts/release/`、`src-tauri/tauri.conf.json`。相关任务：G1（macOS 适配，计划见 [macos-port-plan.md](../../architecture/macos-port-plan.md)）
+> 日期：2026-11-13。问题：浮屿要正式发布 Mac 版（用户自己在 Mac 上用，也对外发布），打包、签名、公证、分发、自动更新和 CI 各要做什么、花多少钱、有哪些坑；现有 Windows 发布流程要改哪里。范围：Apple Developer 官方文档（会员、Developer ID 证书、Hardened Runtime、公证）与开发者论坛，Tauri 2 官方文档（macOS 签名、配置参考、updater 插件、WebView 版本、分发）和 `tauri-apps/plugins-workspace` 里 updater 的源码，`tauri-apps/tauri-action` README，GitHub Actions runner 文档与 changelog，Homebrew 官方文档与 5.0 / 6.0 发布公告，几家科技媒体对 macOS 26 / Intel 和 macOS 15 Gatekeeper 变化的报道；GitHub 上看了三个公开的 Tauri 2 应用的 Release 工作流（readest、clash-verge-rev、EcoPaste）。关键词：tauri macos code signing、notarytool、hardened runtime entitlements、darwin-universal latest.json、tauri-action universal-apple-darwin、macos-26-intel runner、homebrew cask gatekeeper、macOS Tahoe last Intel、Sequoia Open Anyway、TCC cdhash ad-hoc。仓库内读了 `docs/features/updater.md`、`docs/research/platform/release-pipeline.md`、`.github/workflows/`、`scripts/release/`、`src/desktop/tauri/tauri.conf.json`。相关任务：G1（macOS 适配，计划见 [macos-port-plan.md](../../architecture/macos-port-plan.md)）
 
 ## 结论
 
@@ -154,7 +154,7 @@
 - **macOS 条目缺失 = Mac 用户检查更新报错**。如果某次只发了 Windows，`latest.json` 没有 darwin 键，Mac 客户端会报 `TargetsNotFound`（面板显示失败原因）。所以要么每次两个平台一起发，要么让 Mac 客户端读一份单独的清单（例如自定义 target 或另一个端点）。
 - 版本号两个平台必须一致，因为清单只有一个 `version`。
 - updater 下载的 `.app.tar.gz` 由我们自己的进程下载，一般不会带 quarantine 属性（推测，未核实），但新版本本身仍要签名公证，否则下次从 Finder 打开或 Gatekeeper 复查时可能被拦。
-- 现在的系统代理读取（`src-tauri/src/system/updater.rs`）读的是 Windows 注册表，macOS 要另写（读 `scutil --proxy` 或 SystemConfiguration），属于移植工作，不在本文范围。
+- 现在的系统代理读取（`src/desktop/tauri/src/system/updater.rs`）读的是 Windows 注册表，macOS 要另写（读 `scutil --proxy` 或 SystemConfiguration），属于移植工作，不在本文范围。
 
 ### 7. 分发渠道
 
@@ -210,7 +210,7 @@
 
 逐个文件：
 
-- `src-tauri/tauri.conf.json`：加 `bundle.macOS`（`minimumSystemVersion`、`entitlements`、可选 `signingIdentity` 留空走环境变量）；`bundle.targets: "all"` 在 macOS 上会出 `app` 和 `dmg`，可以保留或改成按平台指定；`icons/icon.icns` 已经在 `bundle.icon` 里。新增 `src-tauri/Entitlements.plist` 和合并用的 `src-tauri/Info.plist`（用途说明文案，含中英文的话要用 `InfoPlist.strings`，属于移植工作）。
+- `src/desktop/tauri/tauri.conf.json`：加 `bundle.macOS`（`minimumSystemVersion`、`entitlements`、可选 `signingIdentity` 留空走环境变量）；`bundle.targets: "all"` 在 macOS 上会出 `app` 和 `dmg`，可以保留或改成按平台指定；`icons/icon.icns` 已经在 `bundle.icon` 里。新增 `src/desktop/tauri/Entitlements.plist` 和合并用的 `src/desktop/tauri/Info.plist`（用途说明文案，含中英文的话要用 `InfoPlist.strings`，属于移植工作）。
 - `scripts/release/release.mjs`：
   - 现在写死 `--bundles nsis,msi`、找 `_x64-setup.exe` 和 MSI，要按平台分支，或拆成「建草稿」和「往草稿加平台产物」两步。
   - 公开前要等 macOS 工作流完成，并核对 Mac 产物的 SHA-256。
@@ -222,7 +222,7 @@
 - `scripts/release/smoke-test.mjs` / `smoke-test.ps1` 与 `.github/workflows/release-smoke.yml`：现在只装 `*_x64-setup.exe`。加一个 macOS 冒烟 job：下载草稿里的 dmg，`hdiutil attach`，拷到临时目录，`spctl -a -vv` 和 `stapler validate` 检查公证，启动后确认进程活着，再退出。辅助功能等授权在 runner 上无法给，冒烟只能验证「能启动、签名公证有效」。
 - `scripts/release/after-release.mjs`（`verifyChannels` 等）：读回 `latest.json` 时同时核对 darwin 键存在、版本正确。
 - `scripts/release/channel.mjs`：`beta-channel` 的清单刷新逻辑不变，但清单内容要包含 Mac 条目。
-- `.github/workflows/`：新增 `release-macos.yml`（`workflow_dispatch`，输入 tag；`runs-on: macos-26`；装 Rust 的 `aarch64-apple-darwin` 与 `x86_64-apple-darwin`；`pnpm tauri build --target universal-apple-darwin --config src-tauri/tauri.release.conf.json`；带签名公证环境变量；`gh release upload` 到草稿），密钥放在受保护的 environment 里。`ci.yml` 现在只在 `windows-latest` 跑前端检查，Mac 版开发起来后至少加一个 `macos-latest` 的 `cargo check` / `cargo test`，否则 Windows 专用代码（`src-tauri/src/win32/`）的 cfg 隔离漏了也发现不了。
+- `.github/workflows/`：新增 `release-macos.yml`（`workflow_dispatch`，输入 tag；`runs-on: macos-26`；装 Rust 的 `aarch64-apple-darwin` 与 `x86_64-apple-darwin`；`pnpm tauri build --target universal-apple-darwin --config src/desktop/tauri/tauri.release.conf.json`；带签名公证环境变量；`gh release upload` 到草稿），密钥放在受保护的 environment 里。`ci.yml` 现在只在 `windows-latest` 跑前端检查，Mac 版开发起来后至少加一个 `macos-latest` 的 `cargo check` / `cargo test`，否则 Windows 专用代码（`src/desktop/tauri/src/win32/`）的 cfg 隔离漏了也发现不了。
 - `docs/features/updater.md`：补 macOS 部分（平台键、提权行为、发布步骤、密钥位置）。
 - 新增 Homebrew tap 仓库（仓库外），以及发布后自动更新 cask 版本与 sha256 的步骤。
 

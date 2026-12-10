@@ -6,7 +6,7 @@ import {
   normalizeAudioOutputs,
   orderAudioOutputs,
   shortOutputName,
-} from "../../../src/lib/audio-outputs/model.ts";
+} from "../../../src/desktop/ui/lib/audio-outputs/model.ts";
 
 test("normalizeAudioOutputs filters invalid entries, deduplicates ids, and sorts default first", () => {
   assert.deepEqual(normalizeAudioOutputs(null), []);

@@ -33,13 +33,13 @@ description: >
 4. **查冲突，读规则**：`git status --short -- <scope 里的路径>`，再 `pnpm tasks conflicts`。
    - 认领前就有改动的文件是别的会话的，`pnpm tasks dirty` 看归谁，先问再动。
    - `tasks conflicts` 列的是整个本地 `main` 和 `origin/main` 的冲突，只看落在自己 `--scope` 里的；它只比已提交的内容，所以 land 前再跑一次。
-   - 改 `src/` 先读 `src/AGENTS.md`，改 `src-tauri/` 先读 `src-tauri/AGENTS.md`：子目录的规则文件不会自动加载。任务或简报点名的 skill、文档也在这一步读。
+   - 改 `src/` 先读 `src/desktop/ui/AGENTS.md`，改 `src/desktop/tauri/` 先读 `src/desktop/tauri/AGENTS.md`：子目录的规则文件不会自动加载。任务或简报点名的 skill、文档也在这一步读。
 5. **改**：在主工作区、本地 `main` 上，不开 worktree、不切分支，不 `git stash` / `git reset` / `git checkout -- <文件>`，工作区里有别的会话没提交的改动，这些命令会把它们冲掉。
    - 只提交自己的文件：新文件先 `git add <文件>`，再 `git commit -m "<标题>" -- <文件…>`。
    - 同一个文件里有别人的改动：`pnpm mq:commit-part --list <文件>` 列出每一处，再 `pnpm mq:commit-part -m "<标题>" --take <文件>:<编号,…>` 只带自己的，先加 `--dry-run` 看一眼。不手写 `GIT_INDEX_FILE`，照旧 `HEAD` 搭的提交会把别人刚提交的改动冲回去。
    - 热点文件（`package.json`、`workflow.md` 这类，列表在 `docs/architecture/workflow/shared-workspace.md`「没提交的文件」）：改之前 `git status --short -- <文件>` 看有没有别人没提交的改动，改完马上单独提交，混着别人的改动就用上一条。挂着不提交会让本地 `main` 跟不上 `origin/main`。
 6. **开发中不跑全量**：单次提交前只跑 `pnpm test:changed`，不跑 `pnpm check`、`pnpm test`、全量回归页、构建、`cargo test`、`mq:try`。下面几条在会话完成、准备 land 前按根 `AGENTS.md`「验证」的表跑时用：
-   - `cargo`、`tauri build` 写成 `pnpm heavy -- <命令>`，用共用的 `src-tauri/target/agents`，不跑 `pnpm tauri dev`（`docs/architecture/workflow/rust-build.md`）；没排队的会被钩子拦下。
+   - `cargo`、`tauri build` 写成 `pnpm heavy -- <命令>`，用共用的 `src/desktop/tauri/target/agents`，不跑 `pnpm tauri dev`（`docs/architecture/workflow/rust-build.md`）；没排队的会被钩子拦下。
    - 构建、`cargo test` 这类长命令放后台跑，前台的工具结束前读不到别的会话发来的消息。
    - `pnpm check` 是一串 `&&`，一步失败后面的都不跑。失败的是别人没提交的文件时不去改它，记下文件和哪一步，再把后面的步骤单独跑完（顺序看 `package.json` 的 `check`，例如 `pnpm run check:colors`、`pnpm test`），汇报里写明哪些失败不是自己造成的。
    - 这一批改了 Rust 的，land 前先后台跑 `pnpm mq:try --wait`，Windows CI 的 `rust` 过了再 land，PR 正文附 run 链接；新加 `host_service`、命令、窗口的尤其要跑。Mac 本地测试和交叉 clippy 查不出 Windows 链接期、运行期的问题，漏到整批 PR 才暴露会卡住所有人（`docs/architecture/workflow/land.md`「提前看 CI」）。

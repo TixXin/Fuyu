@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { nextOccurrenceDate, planNextOccurrence, readRecurrence, TODO_RECURRENCE_KINDS } from "../../../src/features/todos/recurrence.ts";
-import { parseTodoInlineSyntax } from "../../../src/features/todos/inlineSyntax.ts";
+import { nextOccurrenceDate, planNextOccurrence, readRecurrence, TODO_RECURRENCE_KINDS } from "../../../src/desktop/ui/features/todos/recurrence.ts";
+import { parseTodoInlineSyntax } from "../../../src/desktop/ui/features/todos/inlineSyntax.ts";
 
 const next = (date, kind, interval) => nextOccurrenceDate(date, interval ? { kind, interval } : { kind });
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lineActivity, needsAnswer, noticeActivity, normalizeActivities, percentText, pressKey } from "../../../src/features/local-api/activities/activityModel.ts";
+import { lineActivity, needsAnswer, noticeActivity, normalizeActivities, percentText, pressKey } from "../../../src/desktop/ui/features/local-api/activities/activityModel.ts";
 
 const raw = (id, extra = {}) => ({ id, source: "ci", sender: "local-api/ci", name: "CI", title: `Job ${id}`, body: null, progress: null, state: "running", icon: null, buttons: [], updatedAt: 1, ...extra });
 

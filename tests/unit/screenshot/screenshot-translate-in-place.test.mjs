@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { coversFor, edgeColor, fitText, splitTranslation, translationBlocks, wrapText } from "../../../src/features/screenshot/translateInPlace.ts";
+import { coversFor, edgeColor, fitText, splitTranslation, translationBlocks, wrapText } from "../../../src/desktop/ui/features/screenshot/translateInPlace.ts";
 
 const word = (text, x, y, width) => ({ text, x, y, width, height: 20 });
 

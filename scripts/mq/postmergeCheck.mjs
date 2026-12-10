@@ -261,7 +261,7 @@ function stripRustCommentsAndStrings(source) {
 }
 
 function checkComctl32(ctx) {
-  const rsFiles = ctx.changed.filter((f) => f.startsWith("src-tauri/") && f.endsWith(".rs"));
+  const rsFiles = ctx.changed.filter((f) => f.startsWith("src/desktop/tauri/") && f.endsWith(".rs"));
   if (!rsFiles.length) return false;
   const sources = readBlobs(ctx.cwd, ctx.head, rsFiles);
   for (const file of rsFiles) {

@@ -59,7 +59,7 @@ test("installed and macOS bundle verifiers check every shipped file from the sin
 test("development builds leave the resources out of the tauri configs", () => {
   const releaseKeys = new Set(Object.keys(RELEASE_RESOURCES));
   const releaseValues = new Set(Object.values(RELEASE_RESOURCES));
-  for (const file of ["src-tauri/tauri.conf.json", "src-tauri/tauri.macos.conf.json", BUNDLE_CONFIG]) {
+  for (const file of ["src/desktop/tauri/tauri.conf.json", "src/desktop/tauri/tauri.macos.conf.json", BUNDLE_CONFIG]) {
     const bundle = readJson(file).bundle ?? {};
     for (const [key, value] of Object.entries(bundle.resources ?? {})) {
       assert.ok(!releaseKeys.has(key) && !releaseValues.has(value) && key !== WINDOWS_STAGED, `${file} must not bundle ${key} -> ${value}`);

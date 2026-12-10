@@ -153,10 +153,10 @@ test("release bumping stamps since=\"next\" in source and settings indices and p
 
   const dir = mkdtempSync(path.join(tmpdir(), "fuyu-since-"));
   try {
-    mkdirSync(path.join(dir, "src/windows/settings/sections"), { recursive: true });
-    writeFileSync(path.join(dir, "src/windows/settings/sections/Demo.tsx"), '<SettingsRow title="A" since="next" /><SettingsRow title="Old" since="0.3.10" />\n');
+    mkdirSync(path.join(dir, "src/desktop/ui/windows/settings/sections"), { recursive: true });
+    writeFileSync(path.join(dir, "src/desktop/ui/windows/settings/sections/Demo.tsx"), '<SettingsRow title="A" since="next" /><SettingsRow title="Old" since="0.3.10" />\n');
     writeFileSync(
-      path.join(dir, "src/windows/settings/searchIndex.json"),
+      path.join(dir, "src/desktop/ui/windows/settings/searchIndex.json"),
       JSON.stringify({
         version: 1,
         entries: [
@@ -169,7 +169,7 @@ test("release bumping stamps since=\"next\" in source and settings indices and p
       }),
     );
     writeFileSync(
-      path.join(dir, "src/windows/settings/whatsNewIndex.json"),
+      path.join(dir, "src/desktop/ui/windows/settings/whatsNewIndex.json"),
       JSON.stringify({
         version: 1,
         entries: [
@@ -185,12 +185,12 @@ test("release bumping stamps since=\"next\" in source and settings indices and p
     assert.equal(result.count, 2);
     assert.deepEqual(result.expired, ["0.3.10"]);
     assert.equal(result.prunedCount, 2);
-    assert.deepEqual(result.files, ["src/windows/settings/sections/Demo.tsx", "src/windows/settings/searchIndex.json", "src/windows/settings/whatsNewIndex.json"]);
-    const demoText = readFileSync(path.join(dir, "src/windows/settings/sections/Demo.tsx"), "utf8");
+    assert.deepEqual(result.files, ["src/desktop/ui/windows/settings/sections/Demo.tsx", "src/desktop/ui/windows/settings/searchIndex.json", "src/desktop/ui/windows/settings/whatsNewIndex.json"]);
+    const demoText = readFileSync(path.join(dir, "src/desktop/ui/windows/settings/sections/Demo.tsx"), "utf8");
     assert.match(demoText, /since="0\.3\.14-beta\.2"/);
     assert.doesNotMatch(demoText, /0\.3\.10/);
-    const searchAfter = JSON.parse(readFileSync(path.join(dir, "src/windows/settings/searchIndex.json"), "utf8"));
-    const whatsNewAfter = JSON.parse(readFileSync(path.join(dir, "src/windows/settings/whatsNewIndex.json"), "utf8"));
+    const searchAfter = JSON.parse(readFileSync(path.join(dir, "src/desktop/ui/windows/settings/searchIndex.json"), "utf8"));
+    const whatsNewAfter = JSON.parse(readFileSync(path.join(dir, "src/desktop/ui/windows/settings/whatsNewIndex.json"), "utf8"));
     assert.equal(searchAfter.entries[0].since, "0.3.14-beta.2");
     assert.equal(searchAfter.entries[1].since, "0.3.14-beta.2");
     assert.equal(searchAfter.entries[4].since, undefined);

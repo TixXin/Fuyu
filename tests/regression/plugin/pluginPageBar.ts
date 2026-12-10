@@ -1,6 +1,6 @@
-import type { SettingsPluginPageText } from "../../../src/i18n/sections/settings/pluginPage";
-import type { BarUsageView } from "../../../src/windows/settings/usePluginBarUsage";
-import type { PluginStatus } from "../../../src/windows/settings/usePluginHostStatus";
+import type { SettingsPluginPageText } from "../../../src/desktop/ui/i18n/sections/settings/pluginPage";
+import type { BarUsageView } from "../../../src/desktop/ui/windows/settings/usePluginBarUsage";
+import type { PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 import { PLUGIN } from "./pluginPageMocks";
 
 export const ON_BAR: PluginStatus[] = [PLUGIN.weather, PLUGIN.clock, { ...PLUGIN.pomodoro, state: "disabled" }, PLUGIN.local, PLUGIN.gadget];

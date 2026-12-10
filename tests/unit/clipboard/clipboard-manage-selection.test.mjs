@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clickSelection, EMPTY_SELECTION, rangeIds, selectAll, visibleSelection } from "../../../src/features/clipboard/manageSelection.ts";
-import { deletedLabel, withoutPending } from "../../../src/features/clipboard/pendingItems.ts";
-import { visibleRows } from "../../../src/features/clipboard/virtualRows.ts";
+import { clickSelection, EMPTY_SELECTION, rangeIds, selectAll, visibleSelection } from "../../../src/desktop/ui/features/clipboard/manageSelection.ts";
+import { deletedLabel, withoutPending } from "../../../src/desktop/ui/features/clipboard/pendingItems.ts";
+import { visibleRows } from "../../../src/desktop/ui/features/clipboard/virtualRows.ts";
 
 const order = ["a", "b", "c", "d", "e"];
 const ids = (selection) => [...selection.ids].sort();

@@ -1,11 +1,11 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import { I18nProvider } from "../../../src/i18n";
-import { ScreenshotHistoryPanel } from "../../../src/features/screenshot/ScreenshotHistoryPanel";
-import { ClipboardHistoryPanel } from "../../../src/features/clipboard/ClipboardHistoryPanel";
-import type { ClipboardHistorySnapshot } from "../../../src/features/clipboard/api";
+import "../../../src/desktop/ui/styles/tokens.css";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { ScreenshotHistoryPanel } from "../../../src/desktop/ui/features/screenshot/ScreenshotHistoryPanel";
+import { ClipboardHistoryPanel } from "../../../src/desktop/ui/features/clipboard/ClipboardHistoryPanel";
+import type { ClipboardHistorySnapshot } from "../../../src/desktop/ui/features/clipboard/api";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 

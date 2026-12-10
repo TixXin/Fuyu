@@ -1,8 +1,8 @@
-import type { AgentSessionSummary } from "../../../src/features/agent-status/api";
-import type { CalendarEvent } from "../../../src/features/calendar/api";
-import type { MediaState } from "../../../src/features/media/api";
-import type { TrayMenuState } from "../../../src/windows/tray-menu/api";
-import { nextMeeting, trayAgents, trayMedia } from "../../../src/windows/tray-menu/trayCard";
+import type { AgentSessionSummary } from "../../../src/desktop/ui/features/agent-status/api";
+import type { CalendarEvent } from "../../../src/desktop/ui/features/calendar/api";
+import type { MediaState } from "../../../src/desktop/ui/features/media/api";
+import type { TrayMenuState } from "../../../src/desktop/ui/windows/tray-menu/api";
+import { nextMeeting, trayAgents, trayMedia } from "../../../src/desktop/ui/windows/tray-menu/trayCard";
 
 const COVER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='42'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff8a5b'/%3E%3Cstop offset='1' stop-color='%232bb4ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='42' height='42' fill='url(%23g)'/%3E%3C/svg%3E";
 

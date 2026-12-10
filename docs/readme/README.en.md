@@ -63,7 +63,7 @@
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4"><img src="../assets/readme/tour-en.gif" alt="Fuyu tour: the windows scattered over a desktop fold into the island at the top of the screen, which then opens todos, music with lyrics, new messages, the clipboard, translation and an AI agent approval before tucking itself away" width="800" height="450"></a>
     <br>
-    <sub>The whole tour in 43 seconds. The island on screen is the real frontend, not a screen recording (<a href="../../video/README.md">how it is made</a>, in Chinese) · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4">Watch the full video with sound</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day-en.mp4">A day with Fuyu (46 seconds, narrated)</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work-en.mp4">Building Fuyu with Fuyu (2 minutes, narrated)</a></sub>
+    <sub>The whole tour in 43 seconds. The island on screen is the real frontend, not a screen recording (<a href="../../src/video/README.md">how it is made</a>, in Chinese) · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-001-one-island-en.mp4">Watch the full video with sound</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-004-one-day-en.mp4">A day with Fuyu (46 seconds, narrated)</a> · <a href="https://github.com/TixXin/fuyu/releases/download/media-assets/promo-005-at-work-en.mp4">Building Fuyu with Fuyu (2 minutes, narrated)</a></sub>
   </p>
 </div>
 
@@ -159,7 +159,7 @@ How it was measured, with the numbers: [idle-usage.md](../investigations/perform
 ## Getting started
 
 1. **Download and install**: get the installer from [Releases](https://github.com/TixXin/fuyu/releases/latest).
-   - **Windows**: get the `_x64-setup.exe`. Installers are not yet code-signed; if SmartScreen warns, choose "More info → Run anyway". See the [Code Signing Policy](../../CODE_SIGNING_POLICY.md) for the signing roadmap, approval roles, and network/privacy disclosures.
+   - **Windows**: get the `_x64-setup.exe`. Installers are not yet code-signed; if SmartScreen warns, choose "More info → Run anyway". See the [Code Signing Policy](../CODE_SIGNING_POLICY.md) for the signing roadmap, approval roles, and network/privacy disclosures.
    - **Windows, portable**: rather not install? Get the `_x64-portable.zip`, unzip it somewhere you can write to (another drive, a USB stick) and run `fuyu.exe`; data stays in the `data` folder next to it. The portable version does not update itself; see the "便携模式" section of [data-home.md](../features/data-home.md) (in Chinese).
    - **macOS**: in the [release list](https://github.com/TixXin/fuyu/releases), get the `_aarch64.dmg` from the newest release that has one (a pre-release above the latest stable one, if the stable one has none) and drag Fuyu into Applications. The first time, open System Settings > Privacy & Security and click "Open Anyway"; see the [Mac install guide](https://fuyu.ing/#mac-install) for every step.
 2. **Open the island**: move the pointer onto the island at the top of the screen to expand it; the gear button or the tray icon (the menu bar icon on a Mac) opens Settings. On a Mac the welcome guide walks you through the system permissions Fuyu needs.
@@ -212,7 +212,7 @@ Questions, ideas, or just want to chat? Join our [Discord server](https://discor
 Fuyu is a shared effort, and there is room for you:
 
 - **Report a problem or an idea**: open an [issue](https://github.com/TixXin/fuyu/issues) and say what gets in your way or what you are missing.
-- **Change code, docs or translations**: open a pull request. [CONTRIBUTING.md](../../CONTRIBUTING.md) covers how, and which checks to run first; [AGENTS.md](../../AGENTS.md) explains how the code is laid out (in Chinese).
+- **Change code, docs or translations**: open a pull request. [CONTRIBUTING.md](../../.github/CONTRIBUTING.md) covers how, and which checks to run first; [AGENTS.md](../../AGENTS.md) explains how the code is laid out (in Chinese).
 - **Write a plugin**: no need to touch the island itself; publish it to the [plugin market](https://github.com/TixXin/fuyu-plugins).
 
 <a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="Fuyu's contributors"></a>
@@ -236,10 +236,10 @@ Every star keeps Fuyu moving.
 
 ## License
 
-[AGPL-3.0](../../LICENSE). Plugin authors choose their own license. Third-party dependencies and bundled assets keep their own licenses; see the [third-party notices](../THIRD_PARTY_NOTICES.md) for where they come from, the [font notices](../../src/assets/fonts/README.md) for bundled fonts, and the [Code Signing Policy](../../CODE_SIGNING_POLICY.md) for Windows code signing and network/privacy disclosures.
+[AGPL-3.0](../../LICENSE). Plugin authors choose their own license. Third-party dependencies and bundled assets keep their own licenses; see the [third-party notices](../THIRD_PARTY_NOTICES.md) for where they come from, the [font notices](../../src/desktop/ui/assets/fonts/README.md) for bundled fonts, and the [Code Signing Policy](../CODE_SIGNING_POLICY.md) for Windows code signing and network/privacy disclosures.
 
 > [!NOTE]
-> This project is maintained together by [TixXin](https://github.com/TixXin) and [ShengLin1001](https://github.com/ShengLin1001); it was renamed from fly-island to Fuyu in November 2026. The original author, [flyl1u](https://github.com/flyl1u/fly-island), prefers a lean, minimal island. To give the island more to do, and to let more people put their own DIY features on it, this project went its own way as a jointly maintained one and grew a plugin market. Pull requests are welcome (see [Contributing](../../CONTRIBUTING.md)), and so are your own components in the [plugin market](https://github.com/TixXin/fuyu-plugins), or plugins you install locally (see the [plugin docs](../plugins/README.md)).
+> This project is maintained together by [TixXin](https://github.com/TixXin) and [ShengLin1001](https://github.com/ShengLin1001); it was renamed from fly-island to Fuyu in November 2026. The original author, [flyl1u](https://github.com/flyl1u/fly-island), prefers a lean, minimal island. To give the island more to do, and to let more people put their own DIY features on it, this project went its own way as a jointly maintained one and grew a plugin market. Pull requests are welcome (see [Contributing](../../.github/CONTRIBUTING.md)), and so are your own components in the [plugin market](https://github.com/TixXin/fuyu-plugins), or plugins you install locally (see the [plugin docs](../plugins/README.md)).
 
 <p align="center">
   <a href="#readme-top"><img src="../assets/readme/island-tuck.svg" alt="Back to top" width="480" height="64"></a>

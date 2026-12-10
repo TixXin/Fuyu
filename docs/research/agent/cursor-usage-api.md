@@ -15,7 +15,7 @@
 
 ## 我们怎么改（B78 第二版）
 
-- 新增 `src-tauri/src/claude_usage/cursor_token.rs`：认出明文、`scoped:v1:` 和 `cursor-safe-storage:v1:` 三种存法；macOS 上用已有的 `keyring` 读 `Cursor Safe Storage`，用 `aes`、`cbc`、`pbkdf2`、`sha1`（只在 macOS 编译）解密。
+- 新增 `src/desktop/tauri/src/claude_usage/cursor_token.rs`：认出明文、`scoped:v1:` 和 `cursor-safe-storage:v1:` 三种存法；macOS 上用已有的 `keyring` 读 `Cursor Safe Storage`，用 `aes`、`cbc`、`pbkdf2`、`sha1`（只在 macOS 编译）解密。
 - `cursor.rs` 继续用 `GetCurrentPeriodUsage`，去掉 checksum 和 request id；解析补上 `used` / `remaining` 和 ISO 格式的 `billingCycleEnd`。
 
 ## 来源

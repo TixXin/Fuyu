@@ -38,9 +38,9 @@
 
 | 位置 | 放什么 |
 |---|---|
-| `src-tauri/src/screenshot/` | `capture.rs` 每个显示器截一张（GDI `BitBlt`，失败的显示器用 DXGI，见「技术选择」）；`targets.rs` 截图前取好窗口和控件的矩形（`EnumWindows` 加 UI Automation）；`overlay.rs` 选区窗口的创建、定位和显示；`output.rs` 保存 PNG、写剪贴板（位图 + PNG + 文件引用）、交给文件中转；`pin.rs` 贴图窗口；`mod.rs` 命令和快捷键。`unsafe` 只在 `src-tauri/src/win32/`，新的 Win32 调用加在那里 |
-| `src/windows/screenshot/` | 选区窗口（`?window=screenshot`）和贴图窗口（`?window=pin`）的根组件 |
-| `src/features/screenshot/` | 选区、放大镜、标注的状态和绘制（纯逻辑放 `.ts` 方便单测）；`api.ts`、`storage.ts`；设置页的分组；岛上的截图卡片 |
+| `src/desktop/tauri/src/screenshot/` | `capture.rs` 每个显示器截一张（GDI `BitBlt`，失败的显示器用 DXGI，见「技术选择」）；`targets.rs` 截图前取好窗口和控件的矩形（`EnumWindows` 加 UI Automation）；`overlay.rs` 选区窗口的创建、定位和显示；`output.rs` 保存 PNG、写剪贴板（位图 + PNG + 文件引用）、交给文件中转；`pin.rs` 贴图窗口；`mod.rs` 命令和快捷键。`unsafe` 只在 `src/desktop/tauri/src/win32/`，新的 Win32 调用加在那里 |
+| `src/desktop/ui/windows/screenshot/` | 选区窗口（`?window=screenshot`）和贴图窗口（`?window=pin`）的根组件 |
+| `src/desktop/ui/features/screenshot/` | 选区、放大镜、标注的状态和绘制（纯逻辑放 `.ts` 方便单测）；`api.ts`、`storage.ts`；设置页的分组；岛上的截图卡片 |
 | 设置 | 新页面「设置 → 功能 → 截图」：模块开关、快捷键、接管 PrintScreen、保存位置和格式、截完默认做什么（复制 / 打开工具栏）、截图卡片停留时间 |
 
 **对外契约的新增**（写进 [contracts.md](/docs/architecture/contracts.md)，只加不改）：窗口 label `screenshot-<显示器序号>`、`pin-<编号>`；`?window=screenshot` / `pin`；localStorage key `fuyu-screenshot-settings`；应用数据目录下的 `screenshots/`（截图文件，见「数据」）；新的 Tauri 命令和事件。
@@ -69,9 +69,9 @@
 ### 第二版（第一版合完再开工）
 
 - [x] **长截图**（[C41.7](/docs/tasks/0-archive/C/C41.7.md)，`Ctrl+Shift+5`，2026-11-13 做了自动滚动；C41.12 改成截图界面不退、带控制条，暂停时手动滚动也能拼）：选区后点「长截图」，模拟滚轮、截下一帧、按重叠区域拼接，内容不再变化或用户点停止时结束；先比较两帧找出不动的区域（吸顶的头部、侧栏），只在会动的区域里匹配（ShareX #8631 的思路）。另给手动滚动模式。
-- [x] **自动打码**（[C41.8](/docs/tasks/0-archive/C/C41.8.md)，2026-11-13；工具栏「自动打码」按钮，规则在 `src/features/screenshot/redact.ts`）：OCR 拿到文字和位置，按规则找出邮箱、手机号、IP、密钥样子的字符串，一键全部打码，每一处可以取消。
+- [x] **自动打码**（[C41.8](/docs/tasks/0-archive/C/C41.8.md)，2026-11-13；工具栏「自动打码」按钮，规则在 `src/desktop/ui/features/screenshot/redact.ts`）：OCR 拿到文字和位置，按规则找出邮箱、手机号、IP、密钥样子的字符串，一键全部打码，每一处可以取消。
 - [x] **截图历史**（[C41.9](/docs/tasks/0-archive/C/C41.9.md)，2026-11-13；岛上新页面「截图历史」，复制、保存、贴图的都留一份，最多 100 张，保留 1 / 7 / 30 / 90 天）：`screenshots/` 里的截图在岛上或设置里可以翻看、再次贴图或复制；保留多久可以设置。
-- [x] **像素测量**（[C41.10](/docs/tasks/0-archive/C/C41.10.md)，2026-11-13；按住 `M`，逻辑在 `src/features/screenshot/measure.ts`）：选区里按住一个键出现尺子，测两点间距离和元素边界（Shottr 的做法）。
+- [x] **像素测量**（[C41.10](/docs/tasks/0-archive/C/C41.10.md)，2026-11-13；按住 `M`，逻辑在 `src/desktop/ui/features/screenshot/measure.ts`）：选区里按住一个键出现尺子，测两点间距离和元素边界（Shottr 的做法）。
 
 ### 第三版
 

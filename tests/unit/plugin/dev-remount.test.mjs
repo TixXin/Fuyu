@@ -6,7 +6,7 @@ import {
   nextRemountStep,
   parseRemountAttempts,
   remountDelay,
-} from "../../../src/lib/devRemount.ts";
+} from "../../../src/desktop/ui/lib/devRemount.ts";
 
 test("reload delays double from three seconds and stop at the attempt limit", () => {
   assert.deepEqual([0, 1, 2, 3, 4].map(remountDelay), [3000, 6000, 12000, 24000, 48000]);

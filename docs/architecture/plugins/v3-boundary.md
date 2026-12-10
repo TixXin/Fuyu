@@ -18,7 +18,7 @@
 
 ## Rust 和宿主之间（协议 2）
 
-标准输入输出上的 JSON-RPC 2.0，一行一条消息（UTF-8，`\n` 结尾）。Rust 写宿主的标准输入、读它的标准输出；宿主的标准错误由 Rust 逐行转发到日志。实现：Rust 一侧在 `src-tauri/crates/plugin-base`（`rpc.rs`、`serve.rs`、`registry.rs`、`supervisor.rs`），宿主一侧在 `packages/plugin-base/src/host`（`rpc.mjs`、`rust.mjs`、`main.mjs`）。
+标准输入输出上的 JSON-RPC 2.0，一行一条消息（UTF-8，`\n` 结尾）。Rust 写宿主的标准输入、读它的标准输出；宿主的标准错误由 Rust 逐行转发到日志。实现：Rust 一侧在 `src/desktop/tauri/crates/plugin-base`（`rpc.rs`、`serve.rs`、`registry.rs`、`supervisor.rs`），宿主一侧在 `packages/plugin-base/src/host`（`rpc.mjs`、`rust.mjs`、`main.mjs`）。
 
 协议 2（2026-11-15 起，E36.3.3）在协议 1 上加了：宿主调 Rust 的方法、Rust 推事件给宿主、流式片段和取消。Rust 只认 2：`ready` 里的 `protocol` 不是 2 或没写，这次启动算失败，原因写明双方的版本（「the plugin host speaks protocol X, but Fuyu only speaks protocol 2」），照常按退避重启。
 
@@ -168,7 +168,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 
 帮用户找出是哪个第三方插件造成的问题：每一步停掉一部分第三方插件，看问题还在不在（2026-11-15 起，E36.3.10 做地基；挑哪一半、界面和 Tauri 命令是 E36.5.9）。
 
-- **名单在 Rust 一侧**：数据目录的 `plugins-v3/bisect.json`（`src-tauri/src/plugin_kernel/bisect.rs`），格式 `{ version, startedAt, updatedAt, step, suspects, off }`：`version` 现在是 `1`，两个时间是 Unix 毫秒，`step` 是走到第几步，`suspects` 是还有嫌疑的第三方插件，`off` 是这一步停掉的。文件坏了、`version` 不认识或有空 id，当作没在排查。
+- **名单在 Rust 一侧**：数据目录的 `plugins-v3/bisect.json`（`src/desktop/tauri/src/plugin_kernel/bisect.rs`），格式 `{ version, startedAt, updatedAt, step, suspects, off }`：`version` 现在是 `1`，两个时间是 Unix 毫秒，`step` 是走到第几步，`suspects` 是还有嫌疑的第三方插件，`off` 是这一步停掉的。文件坏了、`version` 不认识或有空 id，当作没在排查。
 - **宿主不记**（边界规则 7）：Rust 每次拉起宿主（包括崩溃后重启）都按文件把 `off` 作为启动参数带上（每个 id 一个 `--bisect=<id>`），名单里的插件从一开始就不加载；宿主就绪后 Rust 再用 `bisect` 请求发一次，补上启动期间文件变了的情况。不写回 `plugins.yml`。
 - **换一步**：Rust 先发 `bisect`，宿主收下了才写文件；宿主拒绝（`not-third-party`）时文件不动；宿主没在跑时只写文件，下次启动生效。宿主收到新名单后，新进名单的插件停下（撤掉全部副作用，依赖它的服务的插件回到 `waiting`），离开名单的重新启动。名单清空、文件删掉，排查就结束了。
 - **只停第三方插件**：`kind` 是 `third-party` 的才停（内置插件清单之外的都是，见上面「插件状态」）。`bisect` 请求里有内置插件就整个拒绝；启动参数里带了内置插件的 id 不报错，也不生效。
@@ -249,7 +249,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 （2026-11-15 起，E36.2.3）岛和设置窗口里能放界面的位置。内置功能和第三方插件走同一套规则。
 
 - **名单和规则**是纯数据，在 `@fuyu/plugin-base/protocol` 的 `SLOTS`（第 5 阶段 `fuyu-plugin build` / `check` 离线检查用）。注册表在 `@fuyu/plugin-base/client/slots`（`createSlots`），不 import Cordis，窗口首屏不用加载内核。
-- **每个窗口一个注册表**，模块加载时同步建好（`src/features/plugin-kernel/slots.ts` 的 `windowSlots("island")`、`windowSlots("settings")`）。内置功能在 `src/features/<领域>/plugin/` 里注册：岛的界面在 `island.tsx`、不画界面的接线在 `runners.tsx`，设置窗口的在 `settings.tsx`；窗口用 `import.meta.glob(..., { eager: true })` 把它们一次收进来（岛是 `src/windows/island/slots/pluginFiles.ts`，经 `slots/builtins.ts` 在外壳样式之后载入），首帧就有，加一个功能不用改集中的列表；顺序全靠各项的 `order`。功能那边用 `defineSlot` 拿自己要的那几个字段的类型，不 import 窗口；页面的元数据另放在 `plugin/page.ts`，单元测试不加载组件也能读到；宿主启用并连上之后，加载器只往这个已有的注册表里加第三方项。宿主没启用时代码路径不变，只多一次同步建表。
+- **每个窗口一个注册表**，模块加载时同步建好（`src/desktop/ui/features/plugin-kernel/slots.ts` 的 `windowSlots("island")`、`windowSlots("settings")`）。内置功能在 `src/desktop/ui/features/<领域>/plugin/` 里注册：岛的界面在 `island.tsx`、不画界面的接线在 `runners.tsx`，设置窗口的在 `settings.tsx`；窗口用 `import.meta.glob(..., { eager: true })` 把它们一次收进来（岛是 `src/desktop/ui/windows/island/slots/pluginFiles.ts`，经 `slots/builtins.ts` 在外壳样式之后载入），首帧就有，加一个功能不用改集中的列表；顺序全靠各项的 `order`。功能那边用 `defineSlot` 拿自己要的那几个字段的类型，不 import 窗口；页面的元数据另放在 `plugin/page.ts`，单元测试不加载组件也能读到；宿主启用并连上之后，加载器只往这个已有的注册表里加第三方项。宿主没启用时代码路径不变，只多一次同步建表。
 - **岛这边的类型**：`defineSlot<Props, Meta>(<插槽名>)` 给一个插槽绑上组件 props 和元数据的类型，元数据的类型在 `slots.ts`（`IslandPageMeta` 等）；渲染用 `SlotView`，要项的列表用 `useSlotEntries`。
 
 | 插槽 | 位置 | 种类 | 每插件上限 | 最多显示 | 元数据 |
@@ -289,7 +289,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 
 ### 岛的贡献表
 
-（2026-11-16 起，E36.3.51）功能怎么影响岛的形状：功能在自己的 `island.runner/v1` 项里跑 hook，用 `useIslandContributions(<拥有者>, <id>, <列表>)` 往贡献表里写一张清单，外壳（`src/windows/island/`）只读汇总后的结果（`useIslandContributed()`），不 import 功能。表和汇总在 `src/features/plugin-kernel/islandContributions.ts`，React 的接口在 `useIslandContributions.ts`。**第 5 阶段之前这些形状还会改**，现在只给内置功能用，不对第三方承诺。
+（2026-11-16 起，E36.3.51）功能怎么影响岛的形状：功能在自己的 `island.runner/v1` 项里跑 hook，用 `useIslandContributions(<拥有者>, <id>, <列表>)` 往贡献表里写一张清单，外壳（`src/desktop/ui/windows/island/`）只读汇总后的结果（`useIslandContributed()`），不 import 功能。表和汇总在 `src/desktop/ui/features/plugin-kernel/islandContributions.ts`，React 的接口在 `useIslandContributions.ts`。**第 5 阶段之前这些形状还会改**，现在只给内置功能用，不对第三方承诺。
 
 - **拥有者**是内置插件的 id（`features/<领域>/plugin/owner.ts`）。插件关掉后它写的不再计入汇总；表里原样留着，`builtins-off` 回归页拿它查「关掉的插件还在写」。外壳自己的状态用 `shell`。
 - **同一张清单再写一遍不通知**（按 JSON 比较），runner 每次渲染都可以写。
@@ -321,7 +321,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 
 ### 插槽的主题变量
 
-插件的组件放进插槽后，颜色、字体、圆角用插槽给的 CSS 变量，不写死颜色，也不用岛内部的变量名（`--text-1` 这些以后会改）。第三方的每一项外面包一层 `<div class="plugin-slot" data-slot="<插槽名>">`（`display: contents`，不占布局；内置项不包，2026-11-15 起，E36.2.3），在这一层按当前的岛主题（深色、浅色）给出下面这些变量。名单在 `@fuyu/plugin-base/protocol` 的 `SLOT_THEME`，岛这边的取值在 `src/features/plugin-kernel/PluginSlot.css`，单元测试 `tests/unit/plugin/plugin-slot-theme.test.mjs` 核对两边一致、示例插件只用这些。
+插件的组件放进插槽后，颜色、字体、圆角用插槽给的 CSS 变量，不写死颜色，也不用岛内部的变量名（`--text-1` 这些以后会改）。第三方的每一项外面包一层 `<div class="plugin-slot" data-slot="<插槽名>">`（`display: contents`，不占布局；内置项不包，2026-11-15 起，E36.2.3），在这一层按当前的岛主题（深色、浅色）给出下面这些变量。名单在 `@fuyu/plugin-base/protocol` 的 `SLOT_THEME`，岛这边的取值在 `src/desktop/ui/features/plugin-kernel/PluginSlot.css`，单元测试 `tests/unit/plugin/plugin-slot-theme.test.mjs` 核对两边一致、示例插件只用这些。
 
 | 变量 | 用途 | 现在对应岛的 |
 |---|---|---|

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { alwaysAllowRule, approvalPreview } from "../../../src/features/agent-status/approvals/preview.ts";
+import { alwaysAllowRule, approvalPreview } from "../../../src/desktop/ui/features/agent-status/approvals/preview.ts";
 
 test("a shell command shows the command and the agent's note", () => {
   assert.deepEqual(approvalPreview({ command: "npm test", description: "Run the tests" }), {
@@ -16,9 +16,9 @@ test("a Codex command list is joined into one line", () => {
 });
 
 test("file tools show the path, web tools the address", () => {
-  assert.deepEqual(approvalPreview({ file_path: "src/main.tsx", old_string: "a", new_string: "b" }), {
+  assert.deepEqual(approvalPreview({ file_path: "src/desktop/ui/main.tsx", old_string: "a", new_string: "b" }), {
     kind: "file",
-    text: "src/main.tsx",
+    text: "src/desktop/ui/main.tsx",
     note: null,
   });
   assert.equal(approvalPreview({ url: "https://example.com", prompt: "x" }).kind, "url");
@@ -54,7 +54,7 @@ async function withStorage(entries, body) {
 }
 
 test("approval settings: on for a new install, off for an island that ran before them, saved settings as saved", async () => {
-  const { loadAgentApprovalSettings, normalizeAgentApprovalSettings } = await import("../../../src/features/agent-status/approvals/storage.ts");
+  const { loadAgentApprovalSettings, normalizeAgentApprovalSettings } = await import("../../../src/desktop/ui/features/agent-status/approvals/storage.ts");
   assert.deepEqual(normalizeAgentApprovalSettings(null), { onIsland: true, whenInFront: true });
   assert.deepEqual(normalizeAgentApprovalSettings({ onIsland: true }), { onIsland: true, whenInFront: false });
   assert.deepEqual(normalizeAgentApprovalSettings({}), { onIsland: false, whenInFront: false });
@@ -65,7 +65,7 @@ test("approval settings: on for a new install, off for an island that ran before
 });
 
 test("agent sounds: every event for a new install; islands that ran before keep the quieter set", async () => {
-  const { DEFAULT_AGENT_SOUND_SETTINGS, loadAgentSoundSettings, normalizeAgentSoundSettings } = await import("../../../src/features/agent-status/sounds/storage.ts");
+  const { DEFAULT_AGENT_SOUND_SETTINGS, loadAgentSoundSettings, normalizeAgentSoundSettings } = await import("../../../src/desktop/ui/features/agent-status/sounds/storage.ts");
   assert.ok(Object.values(DEFAULT_AGENT_SOUND_SETTINGS.events).every(Boolean));
   assert.equal(DEFAULT_AGENT_SOUND_SETTINGS.quietWhenInFront, false);
   const earlier = (settings) => {
@@ -78,7 +78,7 @@ test("agent sounds: every event for a new install; islands that ran before keep 
 });
 
 test("edits count only the lines that change and keep every diff line for copying", async () => {
-  const { diffText, editPreview } = await import("../../../src/features/agent-status/approvals/editPreview.ts");
+  const { diffText, editPreview } = await import("../../../src/desktop/ui/features/agent-status/approvals/editPreview.ts");
   const edit = editPreview({ file_path: "src/a.ts", old_string: "keep\nold 1\nold 2\ntail\n", new_string: "keep\nnew 1\ntail\n" });
   assert.deepEqual(edit, { files: ["src/a.ts"], added: 1, removed: 2, lines: [{ sign: "-", text: "old 1" }, { sign: "-", text: "old 2" }, { sign: "+", text: "new 1" }] });
   const multi = editPreview({ file_path: "b.ts", edits: [{ old_string: "x", new_string: "y" }, { old_string: "", new_string: "z\r\nw" }] });
@@ -93,7 +93,7 @@ test("edits count only the lines that change and keep every diff line for copyin
 });
 
 test("apply_patch text is read from any field Codex might put it in", async () => {
-  const { editPreview } = await import("../../../src/features/agent-status/approvals/editPreview.ts");
+  const { editPreview } = await import("../../../src/desktop/ui/features/agent-status/approvals/editPreview.ts");
   const patch = "*** Begin Patch\n*** Update File: src/a.ts\n@@\n-old\n+new\n+more\n*** Add File: b.ts\n+fresh\n*** End Patch";
   const fromArray = editPreview({ command: ["apply_patch", patch] });
   assert.deepEqual(fromArray.files, ["src/a.ts", "b.ts"]);
@@ -104,7 +104,7 @@ test("apply_patch text is read from any field Codex might put it in", async () =
 });
 
 test("only a Claude Code ExitPlanMode permission request becomes a plan card", async () => {
-  const { isPlanRequest, planFeedback, planText, PLAN_REJECTED_MESSAGE } = await import("../../../src/features/agent-status/approvals/plan.ts");
+  const { isPlanRequest, planFeedback, planText, PLAN_REJECTED_MESSAGE } = await import("../../../src/desktop/ui/features/agent-status/approvals/plan.ts");
   const base = { agent: "claudeCode", kind: "permission", toolName: "ExitPlanMode" };
   assert.equal(isPlanRequest(base), true);
   assert.equal(isPlanRequest({ ...base, agent: "codex" }), false);
@@ -119,7 +119,7 @@ test("only a Claude Code ExitPlanMode permission request becomes a plan card", a
 });
 
 test("approval and question auto-expand policy gates expansion and prioritizes expandable requests while collapsed", async () => {
-  const { pickActiveApprovalRequest, shouldAutoExpandRequest } = await import("../../../src/features/agent-status/approvals/autoExpand.ts");
+  const { pickActiveApprovalRequest, shouldAutoExpandRequest } = await import("../../../src/desktop/ui/features/agent-status/approvals/autoExpand.ts");
   const permission = { id: 1, kind: "permission" };
   const question = { id: 2, kind: "question" };
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lastRegionFor } from "../../../src/features/screenshot/lastRegion.ts";
-import { autoAfterSelect, DEFAULT_SCREENSHOT_SETTINGS, DEFAULT_SHORTCUTS, SHORTCUT_ACTIONS } from "../../../src/features/screenshot/settings.ts";
+import { lastRegionFor } from "../../../src/desktop/ui/features/screenshot/lastRegion.ts";
+import { autoAfterSelect, DEFAULT_SCREENSHOT_SETTINGS, DEFAULT_SHORTCUTS, SHORTCUT_ACTIONS } from "../../../src/desktop/ui/features/screenshot/settings.ts";
 
 const saved = { window: "screenshot-0", width: 1920, height: 1080, rect: { x: 100, y: 200, width: 640, height: 360 } };
 

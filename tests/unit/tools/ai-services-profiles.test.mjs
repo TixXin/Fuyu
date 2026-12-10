@@ -15,8 +15,8 @@ import {
   syncActiveCustomProfile,
   toggleCustomProfile,
   toggleProviderEnabled,
-} from "../../../src/lib/ai-services/profiles.ts";
-import { TRANSLATION_PROVIDERS } from "../../../src/lib/ai-services/providers.ts";
+} from "../../../src/desktop/ui/lib/ai-services/profiles.ts";
+import { TRANSLATION_PROVIDERS } from "../../../src/desktop/ui/lib/ai-services/providers.ts";
 import {
   canSeeImages,
   DEFAULT_SETTINGS,
@@ -24,7 +24,7 @@ import {
   reasoningEffortOf,
   withImageModel,
   withReasoningEffort,
-} from "../../../src/lib/ai-services/storage.ts";
+} from "../../../src/desktop/ui/lib/ai-services/storage.ts";
 
 test("custom profiles save, duplicate with unique copy names, sync edits, toggle, and remove", () => {
   let seq = 0;

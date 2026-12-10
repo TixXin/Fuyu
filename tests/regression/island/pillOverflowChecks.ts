@@ -1,6 +1,6 @@
 import { act } from "react";
-import { boxWidth, flexBoxes, isMoreChip, isOpenButton } from "../../../src/windows/island/useCollapsedOverflow";
-import { PILL_TEXT_FLOOR } from "../../../src/windows/island/usePillOverflow";
+import { boxWidth, flexBoxes, isMoreChip, isOpenButton } from "../../../src/desktop/ui/windows/island/useCollapsedOverflow";
+import { PILL_TEXT_FLOOR } from "../../../src/desktop/ui/windows/island/usePillOverflow";
 
 type Helpers = {
   check: (condition: unknown, label: string) => void;

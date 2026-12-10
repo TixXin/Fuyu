@@ -7,8 +7,8 @@ import {
   alignCollapsedIslandWidth,
   getCollapsedIslandWidth,
   getTodoScrollStartRows,
-} from "../../../src/windows/island/layout.ts";
-import { ISLAND_POSITION_STORAGE_KEY, loadIslandPosition } from "../../../src/windows/island/storage.ts";
+} from "../../../src/desktop/ui/windows/island/layout.ts";
+import { ISLAND_POSITION_STORAGE_KEY, loadIslandPosition } from "../../../src/desktop/ui/windows/island/storage.ts";
 
 function withStorage(entries, run) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -80,8 +80,8 @@ test("a stored island position is rounded and invalid data is ignored", () => {
 });
 
 test("pages and message sources that are switched off fall back to ones still on", async () => {
-  const { isPageEnabled, resolveIslandPage } = await import("../../../src/windows/island/features.ts");
-  const { resolveMessageSource } = await import("../../../src/features/messages/island/messageSource.ts");
+  const { isPageEnabled, resolveIslandPage } = await import("../../../src/desktop/ui/windows/island/features.ts");
+  const { resolveMessageSource } = await import("../../../src/desktop/ui/features/messages/island/messageSource.ts");
   const all = { todo: true, music: true, clipboard: true, shelf: true, qq: true, wechat: true, qqMail: true };
   assert.equal(resolveIslandPage("music", all), "music");
   assert.equal(resolveIslandPage("todo", { ...all, todo: false }), "music");
@@ -97,8 +97,8 @@ test("pages and message sources that are switched off fall back to ones still on
 });
 
 test("Alt+number follows the header from left to right and skips modules that are off", async () => {
-  const { pageForAltDigit, pageShortcutLabel, cycleShortcutPage } = await import("../../../src/windows/island/features.ts");
-  const { pageDigitFromEvent, pageCycleDirection, normalizePageDigitModifiers, normalizePageCycleShortcut } = await import("../../../src/lib/settings/pageShortcuts.ts");
+  const { pageForAltDigit, pageShortcutLabel, cycleShortcutPage } = await import("../../../src/desktop/ui/windows/island/features.ts");
+  const { pageDigitFromEvent, pageCycleDirection, normalizePageDigitModifiers, normalizePageCycleShortcut } = await import("../../../src/desktop/ui/lib/settings/pageShortcuts.ts");
   const all = { agents: true, todo: true, music: true, clipboard: true, shelf: true, qq: true, wechat: false, qqMail: false };
   assert.equal(pageForAltDigit(all, 1), "agents");
   assert.equal(pageForAltDigit(all, 2), "todo");
@@ -130,8 +130,8 @@ test("Alt+number follows the header from left to right and skips modules that ar
 });
 
 test("page shortcuts go through every page in the header's order, from the header dots to the bell", async () => {
-  const { pageShortcutOrder, cycleShortcutPage, headerDotPages } = await import("../../../src/windows/island/features.ts");
-  const { pageSlot } = await import("../../../src/windows/island/slots/pageSlot.ts");
+  const { pageShortcutOrder, cycleShortcutPage, headerDotPages } = await import("../../../src/desktop/ui/windows/island/features.ts");
+  const { pageSlot } = await import("../../../src/desktop/ui/windows/island/slots/pageSlot.ts");
   const every = { agents: true, todo: true, calendar: true, music: true, clipboard: true, shelf: true, screenshots: true, timer: true, qq: true, wechat: false, qqMail: false, translation: true };
   const dots = (features) => headerDotPages(pageSlot.items(), features).map((item) => item.id);
   assert.deepEqual(pageShortcutOrder(every), ["agents", ...dots(every), "qq", "translation"]);
@@ -146,7 +146,7 @@ test("page shortcuts go through every page in the header's order, from the heade
 });
 
 test("the translation page comes last in the page shortcuts, and only when it is an island page", async () => {
-  const { pageForAltDigit, pageShortcutOrder } = await import("../../../src/windows/island/features.ts");
+  const { pageForAltDigit, pageShortcutOrder } = await import("../../../src/desktop/ui/windows/island/features.ts");
   const all = { agents: true, todo: true, music: true, clipboard: true, shelf: true, qq: true, wechat: true, qqMail: true };
   assert.equal(pageShortcutOrder(all).includes("translation"), false);
   assert.equal(pageForAltDigit({ ...all, translation: true }, 7), "translation");
@@ -154,7 +154,7 @@ test("the translation page comes last in the page shortcuts, and only when it is
 });
 
 test("pages the system lacks are switched off and the island skips them", async () => {
-  const { withoutUnsupported, resolveIslandPage } = await import("../../../src/windows/island/features.ts");
+  const { withoutUnsupported, resolveIslandPage } = await import("../../../src/desktop/ui/windows/island/features.ts");
   const all = { todo: true, calendar: true, music: true, clipboard: true, shelf: true, screenshots: true, qq: true, wechat: true, qqMail: true, agents: true, translation: true };
   const mac = withoutUnsupported(all, new Set(["music", "clipboard", "screenshot", "qq", "wechat", "translation"]));
   assert.equal(mac.music, false);
@@ -167,7 +167,7 @@ test("pages the system lacks are switched off and the island skips them", async 
 });
 
 test("with the clipboard on, screenshot history lives in the clipboard page instead of its own", async () => {
-  const { foldScreenshotsIntoClipboard, pageShortcutOrder, resolveIslandPage } = await import("../../../src/windows/island/features.ts");
+  const { foldScreenshotsIntoClipboard, pageShortcutOrder, resolveIslandPage } = await import("../../../src/desktop/ui/windows/island/features.ts");
   const all = { todo: true, calendar: true, music: true, clipboard: true, shelf: true, screenshots: true, qq: false, wechat: false, qqMail: false, agents: true, translation: false };
   const folded = foldScreenshotsIntoClipboard(all);
   assert.equal(folded.screenshots, false);
@@ -181,7 +181,7 @@ test("with the clipboard on, screenshot history lives in the clipboard page inst
 });
 
 test("screenshot history groups shots by calendar day, newest first", async () => {
-  const { groupByDay, clockTime } = await import("../../../src/features/screenshot/historyDays.ts");
+  const { groupByDay, clockTime } = await import("../../../src/desktop/ui/features/screenshot/historyDays.ts");
   const now = new Date(2026, 10, 14, 15, 0).getTime();
   const at = (day, hour, minute = 0) => ({ takenAt: new Date(2026, 10, day, hour, minute).getTime() });
   const days = groupByDay([at(14, 9), at(14, 8), at(13, 23), at(13, 0, 5), at(2, 12)], now);
@@ -191,7 +191,7 @@ test("screenshot history groups shots by calendar day, newest first", async () =
 });
 
 test("a first-run hint widens the island past the usual cap, up to 460px", async () => {
-  const { getNoticeIslandWidth, MAX_COLLAPSED_ISLAND_WIDTH } = await import("../../../src/windows/island/layout.ts");
+  const { getNoticeIslandWidth, MAX_COLLAPSED_ISLAND_WIDTH } = await import("../../../src/desktop/ui/windows/island/layout.ts");
   const long = getNoticeIslandWidth("Agent 会话显示在这里，点岛看全部", 200);
   assert.ok(long > MAX_COLLAPSED_ISLAND_WIDTH && long <= 460);
   assert.equal(getNoticeIslandWidth("短", 0), 280);
@@ -199,7 +199,7 @@ test("a first-run hint widens the island past the usual cap, up to 460px", async
 });
 
 test("single-flight frame queue coalesces bursts, trails in-flight work, and flushes on dispose", async () => {
-  const { createSingleFlightFrameQueue } = await import("../../../src/windows/island/windowSync.ts");
+  const { createSingleFlightFrameQueue } = await import("../../../src/desktop/ui/windows/island/windowSync.ts");
   const frames = [];
   let nextId = 1;
   const sent = [];
@@ -248,7 +248,7 @@ test("single-flight frame queue coalesces bursts, trails in-flight work, and flu
 });
 
 test("a hidden window flushes the frame queue on a timeout and goes back to animation frames once shown", async () => {
-  const { createSingleFlightFrameQueue } = await import("../../../src/windows/island/windowSync.ts");
+  const { createSingleFlightFrameQueue } = await import("../../../src/desktop/ui/windows/island/windowSync.ts");
   let hidden = true;
   const frames = [];
   const sent = [];
@@ -285,7 +285,7 @@ test("external resize tracker enters resizing mode only on rapid geometry Storag
     EXTERNAL_RESIZE_BURST_MS,
     EXTERNAL_RESIZE_SETTLE_MS,
     createExternalResizeTracker,
-  } = await import("../../../src/windows/island/windowSync.ts");
+  } = await import("../../../src/desktop/ui/windows/island/windowSync.ts");
   const states = [];
   const timers = [];
   let nextTimerId = 1;

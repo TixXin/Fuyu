@@ -1,11 +1,11 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/components/settings/SettingsGroup.css";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import { AgentRemoteHostsSettings } from "../../../src/features/agent-status/AgentRemoteHostsSettings";
-import type { CustomRemoteHost, RemoteHostStatus } from "../../../src/features/agent-status/api";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/components/settings/SettingsGroup.css";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { AgentRemoteHostsSettings } from "../../../src/desktop/ui/features/agent-status/AgentRemoteHostsSettings";
+import type { CustomRemoteHost, RemoteHostStatus } from "../../../src/desktop/ui/features/agent-status/api";
 
 const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);
 localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
@@ -73,7 +73,14 @@ const last = (command: string) => called(command)[called(command).length - 1];
 try {
   if (new URLSearchParams(location.search).has("empty")) { configHosts = []; chosen = []; await mount(); throw "manual"; }
   await mount();
-  check(host.querySelector(".agent-remote__intro")?.textContent?.includes("服务器上不用安装任何东西"), "The page opens with what it does and what it needs");
+  const hintText = async (trigger: HTMLButtonElement | null | undefined) => {
+    await act(async () => trigger?.click());
+    const content = document.querySelector(".settings-info-hint__popover")?.textContent ?? "";
+    await act(async () => trigger?.click());
+    return content;
+  };
+  check((await hintText(host.querySelector<HTMLButtonElement>(".agent-remote__intro .settings-info-hint__trigger"))).includes("服务器上不用安装任何东西")
+    && host.querySelector(".agent-remote__intro .settings-footnote") !== null, "The page opens with what it does behind an info icon and what it needs");
   check(row("devbox")?.textContent?.includes("来自 ~/.ssh/config") && row("devbox")?.textContent?.includes("3 个会话")
     && row("devbox")?.querySelector<HTMLInputElement>("[role='switch']")?.checked, "A chosen Host says where it comes from, when it was read and how many sessions it has");
   check(row("nas") && !row("nas")!.querySelector<HTMLInputElement>("[role='switch']")!.checked && !row("nas")!.querySelector(".agent-remote__remove"),
@@ -88,7 +95,7 @@ try {
 
   await act(async () => { button("添加主机")!.click(); });
   const submit = () => host.querySelector<HTMLButtonElement>(".agent-remote__submit")!;
-  check(submit().disabled && host.querySelector(".agent-remote__hint")?.textContent?.includes("不会改 ~/.ssh/config"),
+  check(submit().disabled && (await hintText(host.querySelector<HTMLButtonElement>(".agent-remote__adding .settings-info-hint__trigger"))).includes("不会改 ~/.ssh/config"),
     "The add form needs an address and says ~/.ssh/config is left alone");
   await type(field("主机地址"), " 10.0.0.5 ");
   await type(field("端口"), "99999");

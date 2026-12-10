@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { looksLikeMarkdown, markdownToPlainLine } from "../../../src/components/markdown/markdownText.ts";
-import { linkify, parseInline, parseMarkdown } from "../../../src/components/markdown/parseMarkdown.ts";
-import { messagePreviewText } from "../../../src/features/messages/messagePreview.ts";
+import { looksLikeMarkdown, markdownToPlainLine } from "../../../src/desktop/ui/components/markdown/markdownText.ts";
+import { linkify, parseInline, parseMarkdown } from "../../../src/desktop/ui/components/markdown/parseMarkdown.ts";
+import { messagePreviewText } from "../../../src/desktop/ui/features/messages/messagePreview.ts";
 
 const RANK = [
   "**WebDev 前 20 有变动**",

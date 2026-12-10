@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chatCapability, chatTone, needsAccess, summarizeSources } from "../../../src/features/messages/settings/sourceRows.ts";
+import { chatCapability, chatTone, needsAccess, summarizeSources } from "../../../src/desktop/ui/features/messages/settings/sourceRows.ts";
 
 const windows = { mac: false, wechatExposeUi: false };
 

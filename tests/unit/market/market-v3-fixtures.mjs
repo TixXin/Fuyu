@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { packFiles, sha256Hex } from "../../../packages/plugin-manifest/src/index.mjs";
 import { publicKeyOf, signCommit, signText } from "../../../packages/plugin-market/src/index.mjs";
-import { createMarketService } from "../../../src/features/updater/host/market.mjs";
+import { createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 
 export const DAY = 24 * 60 * 60 * 1000;
 export const BASE_NOW = Date.parse("2026-11-18T12:00:00Z");

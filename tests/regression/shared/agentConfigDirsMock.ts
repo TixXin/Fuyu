@@ -1,4 +1,4 @@
-import type { AgentConfigDirEntry } from "../../../src/features/agent-status/config-dirs/api";
+import type { AgentConfigDirEntry } from "../../../src/desktop/ui/features/agent-status/config-dirs/api";
 
 const INITIAL: AgentConfigDirEntry[] = [
   {

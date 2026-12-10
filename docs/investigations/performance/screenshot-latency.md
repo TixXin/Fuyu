@@ -37,7 +37,7 @@
 
 另有一行 `opening` 不从开始截图算，记的是快捷键回调（或托盘、命令）要求截图 → 开始截图，也就是上面所有行的起点之前那一段（C204.11 补）。系统把按键交给浮屿之前的时间量不到。
 
-代码在 `src-tauri/src/screenshot/timing.rs`。
+代码在 `src/desktop/tauri/src/screenshot/timing.rs`。
 
 先退出浮屿，再在设了这个变量的终端里启动它的程序：Windows 是安装目录里的 `fuyu.exe`（PowerShell 里 `$env:FUYU_SCREENSHOT_TIMING = "$env:TEMP\fuyu-shot.tsv"` 后运行），Mac 是 `Fuyu.app/Contents/MacOS/` 下的那个程序。
 
@@ -69,7 +69,7 @@
 - 浮屿启动时不预先建：第一次截图照旧新建（上表「冷启动后第一次」仍是 284 ms），之后几次复用隐藏的窗口。
 - 隐私：截图结束（复制、保存、贴图、取消）时，前端收到 `screenshot-ended` 就把 canvas 清成 0×0、丢掉选区和标注，共享内存里没被取走的帧也一起清掉；回归页 `screenshot-overlay` 和单元测试 `screenshot-frame-prefetch` 守着这一条。
 - 什么时候销毁重建：显示器增减、分辨率或缩放变了（窗口位置大小和记下的不一致就先关掉再建），关掉截图功能，岛的材质在经典和液态玻璃之间切换，以及最后一次截图后隐藏满 **3 分钟**。窗口 label 仍是 `screenshot-<n>`。
-- 代码：`src-tauri/src/screenshot/capture.rs` 的 `finish_overlays` 和 `KEEP_PARKED`，`session.rs` 的 `rebuild_if_moved`、`discard_parked`。
+- 代码：`src/desktop/tauri/src/screenshot/capture.rs` 的 `finish_overlays` 和 `KEEP_PARKED`，`session.rs` 的 `rebuild_if_moved`、`discard_parked`。
 
 **复用后**（2026-12-05，同一台测试机，自建 exe，量法同上）：热键到选区窗口出现约 80 ms（复用前 255–286 ms）；shown − captured 中位 65 ms，在 150 ms 以内。
 

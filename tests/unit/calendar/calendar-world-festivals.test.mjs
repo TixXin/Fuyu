@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chineseDay } from "../../../src/utils/lunar.ts";
-import { DEFAULT_CALENDAR_PREFS, normalizeCalendarPrefs } from "../../../src/features/calendar/calendarPrefs.ts";
+import { chineseDay } from "../../../src/desktop/ui/utils/lunar.ts";
+import { DEFAULT_CALENDAR_PREFS, normalizeCalendarPrefs } from "../../../src/desktop/ui/features/calendar/calendarPrefs.ts";
 import {
   HOLIDAY_REGIONS,
   ICLOUD_HOLIDAYS_HOST,
   hasChinaHolidays,
   hasHolidayRegion,
   holidayLinkFor,
-} from "../../../src/features/calendar/holidayRegions.ts";
-import { easterDate, internationalFestival } from "../../../src/features/calendar/worldFestivals.ts";
+} from "../../../src/desktop/ui/features/calendar/holidayRegions.ts";
+import { easterDate, internationalFestival } from "../../../src/desktop/ui/features/calendar/worldFestivals.ts";
 
 const day = (y, m, d) => new Date(y, m - 1, d);
 

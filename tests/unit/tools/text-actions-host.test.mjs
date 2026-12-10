@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { commandsV1, searchV1, textActionsV1 } from "@fuyu/plugin-services";
-import { MAX_TEXT } from "../../../src/features/text-actions/host/index.mjs";
+import { MAX_TEXT } from "../../../src/desktop/ui/features/text-actions/host/index.mjs";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const cleanup = [];
 after(async () => {
   for (const step of cleanup.reverse()) await step();

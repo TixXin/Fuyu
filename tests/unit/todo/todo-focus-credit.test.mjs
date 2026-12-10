@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createWindowServices } from "@fuyu/plugin-base/client";
 import { timersV1 } from "@fuyu/plugin-services";
-import { addTodoFocusMinutes, creditFocus, withoutFocus } from "../../../src/features/todos/normalize.ts";
-import { createFocusTimerTracker } from "../../../src/features/todos/useTodoFocusTimer.ts";
+import { addTodoFocusMinutes, creditFocus, withoutFocus } from "../../../src/desktop/ui/features/todos/normalize.ts";
+import { createFocusTimerTracker } from "../../../src/desktop/ui/features/todos/useTodoFocusTimer.ts";
 
 const MINUTE = 60_000;
 

@@ -3,9 +3,9 @@ status: active
 last_reviewed: 2026-12-08
 ---
 
-# 前端目录地图（src/）
+# 前端目录地图（src/desktop/ui/）
 
-`src/` 下每个窗口、功能和通用目录放什么、入口文件在哪。这份是用来查的：动一个目录前搜它那一行（`grep -n "<目录名>/" docs/architecture/src-map.md`），不用整份读。分层和写法规则在 [src/AGENTS.md](../../src/AGENTS.md)，两处说法不一致时以它为准；单个功能目录里该有哪些文件也写在那里。
+`src/desktop/ui/` 下每个窗口、功能和通用目录放什么、入口文件在哪。这份是用来查的：动一个目录前搜它那一行（`grep -n "<目录名>/" docs/architecture/src-map.md`），不用整份读。分层和写法规则在 [src/desktop/ui/AGENTS.md](../../src/desktop/ui/AGENTS.md)，两处说法不一致时以它为准；单个功能目录里该有哪些文件也写在那里。
 
 新增、移动、删除目录，或目录的职责变了，在同一提交里改这里。
 
@@ -17,11 +17,11 @@ src/
 ├── windows/                 # 每个 Tauri 窗口一个目录，只负责组合与窗口级行为
 │   ├── island/              # 主窗口：IslandApp（只做组装）、IslandShell、展开后的页面面板（IslandPages）、岛自己的接线 hook（useIslandTucking / Hover、窗口尺寸/拖拽/贴边、自动化）；外壳不 import 功能（plugin-kernel 除外，边界测试查）：功能的界面在 `features/<领域>/plugin/` 里注册插槽项，接线写进它的 runner，影响岛形状的往贡献表里交（规则见 `docs/architecture/plugins/v3-boundary.md`「岛的贡献表」）；slots/ 是外壳自己的插槽项和插槽句柄，builtins.ts 先载外壳样式再经 pluginFiles.ts 收各功能的插件文件；first-hints/ 是岛上的「第一次」提示
 │   ├── side-dock/           # 屏幕左右侧边翼（C182，?window=side&edge=left|right，窗口 side-left / side-right）：SideDockWindow 组装，抽屉里的页面复用 island.page/v1（useSideDockPages.ts），快捷按钮是 side-dock.action/v1 插槽（sideDockActionSlot.ts，SideDockActions.tsx 渲染，插件登记图标和 run），把手拖动（useSideDockHandleDrag.ts），玻璃透出（useSideDockGlass.ts、sideDockGlassCapture.ts），岛这一侧按设置开关窗口在 useSideDocksSync.ts；api.ts 是 sync_side_dock、set_side_dock_geometry、set_side_dock_visible 等命令和 side-dock-* 事件；设置 fuyu-side-docks 的模型在 lib/settings/sideDocks.ts，设置页在 windows/settings/SideDocksSettingsPage.tsx 和 island-layout/SideDock*
-│   ├── clipboard/           # 剪贴板独立窗口（ClipboardWindow，列表在 features/clipboard/ClipboardPopup.tsx，弹出、定位和粘贴在 src-tauri/src/clipboard_history/popup.rs）和空格预览窗口（ClipboardPreviewWindow，?window=clipboard-preview，不抢焦点，窗口在 clipboard_history/preview_window.rs）；ClipboardImageEditor 是图片条目的编辑
+│   ├── clipboard/           # 剪贴板独立窗口（ClipboardWindow，列表在 features/clipboard/ClipboardPopup.tsx，弹出、定位和粘贴在 src/desktop/tauri/src/clipboard_history/popup.rs）和空格预览窗口（ClipboardPreviewWindow，?window=clipboard-preview，不抢焦点，窗口在 clipboard_history/preview_window.rs）；ClipboardImageEditor 是图片条目的编辑
 │   ├── screenshot/          # 截图的选区窗口（ScreenshotOverlay，?window=screenshot，每个显示器一个）：冻结画面、选区拖动（useSelection.ts）、选区层的键盘和指针（useOverlayKeys.ts、useOverlayPointer.ts）、工具栏和放大镜、标注、测量、长截图、二维码、问 AI；贴图窗口（PinWindow，?window=pin，窗口 pin-<n>）和贴图上的标注
 │   ├── settings/            # 设置窗口；slots/ 是窗口这一侧的注册：categorySlot.ts（SettingsPageProps 和分类句柄）、categories.tsx（窗口自己的页面，并用 glob 收进各功能的 features/<领域>/plugin/settings.tsx）、layouts.tsx（将内置 classic 与 island 注册进 settings.layout/v1 自举，附 builtinLayoutContext.ts）、runners.ts（窗口自己的 settings.runner/v1 项）；layoutModel.ts / useActiveSettingsLayout.ts / useSettingsLayoutProps.ts / SettingsLayoutBoundary.tsx / SettingsLayoutGuardBanner.tsx 负责外部设置布局插件的 300ms 冷启动等待、独立崩溃降级与防自锁护栏；分类清单、句柄和快捷键页分节的类型在 features/plugin-kernel/（settingsCategories.ts、settingsSlots.ts），功能的设置页和注册写在功能里，不加进这里；sections/ 是设置页共用的分节组件（外观、行为、主题、预设、快捷键、数据与备份、系统权限）；island-layout/ 是「岛的布局」页（IslandLayoutPage，收起条的排布）、「面板」页（IslandPanelPage）、侧边翼设置的空间拖拽台和显示器预览（SideDock*），page-icon/ 是页面图标的选择器（图标、emoji、文字、图片）；SideDocksSettingsPage.tsx 是「侧边翼」页；island-first/ 是「以岛为中心」的可选设置布局（默认是经典侧栏，顶栏「布局」菜单可切换，选择记在 `fuyu-settings-layout`）：顶栏分岛、功能、AI Agent、通知、通用、插件、关于，岛页是可点的岛示意图，功能页是功能卡片，页面照用 categorySlot 的设置页；分组在 groups.ts，卡片上的常用开关在 quickSettings.ts，搜索在 search.ts
 │   ├── onboarding/          # 新手引导（?window=onboarding）：透明遮罩压暗屏幕、照亮真岛，旁边的卡片分幕讲解（有哪几幕、各在什么情况下出现，看 `OnboardingWindow.tsx` 的 `ACTS` 和它下面的筛选）；新装第一次启动时由 island/useFirstRunGuide.ts 打开，设置 → 关于里能再打开；引导开着时岛放演示内容（island/useOnboardingDemo.ts）
-│   ├── tray-menu/           # 托盘卡片（?window=tray-menu）：点托盘 / 菜单栏图标弹出的卡片，以及岛收起态的右键菜单（IslandMenuCard），几种布局、Agent / 媒体 / 会议块、功能按钮和卡片偏好（窗口的创建和定位在 src-tauri/src/tray_menu/）
+│   ├── tray-menu/           # 托盘卡片（?window=tray-menu）：点托盘 / 菜单栏图标弹出的卡片，以及岛收起态的右键菜单（IslandMenuCard），几种布局、Agent / 媒体 / 会议块、功能按钮和卡片偏好（窗口的创建和定位在 src/desktop/tauri/src/tray_menu/）
 │   ├── drag-grid/           # 拖岛时的中线辅助线（?window=drag-grid）：只画横竖两条线，状态由 Rust 经 api.ts 推来
 │   ├── taskbar-lyrics/      # Win11 任务栏上的歌词条（?window=taskbar-lyrics）：收岛的音乐 runner 推来的数据（features/media/taskbar/），挂到任务栏、按任务栏状态显示或隐藏；按钮经事件转回岛执行
 │   ├── desktop-widgets/     # 桌面组件多屏画布窗口（?window=desktop-widgets&monitor=<key>，C233 / E109）：同时承载 desktop.widget/v1 专槽与 island.widget/v1，支持多实例、16px 网格拖动与自由拉伸（useDesktopCardTransform.ts）、单卡外观/真壁纸液态玻璃/单图与文件夹轮播（DesktopWidgetBackdrop.tsx / DesktopWidgetAppearancePopover.tsx / useDesktopWallpapers.ts）、遮挡暂停与动态穿透

@@ -80,7 +80,7 @@
 ### 搜索索引
 
 - `tests/regression/settings/settings-search.tsx` 与 `pnpm settings:index` 在采集每行可搜索文本时，同时读取 `.settings-row__description` 与 `row.dataset.searchHint`（拼接或回退写入条目的 `description` 检索字段）。
-- 修改、增删设置行的 `hint` 或 `description` 后，按 `src/AGENTS.md` 要求运行 `pnpm settings:index` 同步更新 `src/windows/settings/searchIndex.json`。
+- 修改、增删设置行的 `hint` 或 `description` 后，按 `src/desktop/ui/AGENTS.md` 要求运行 `pnpm settings:index` 同步更新 `src/desktop/ui/windows/settings/searchIndex.json`。
 
 ---
 

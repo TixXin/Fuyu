@@ -17,9 +17,9 @@ import {
   notifyMessageArrival,
   registerMessageSource,
   resetMessageSourcesForTest,
-} from "../../../src/features/messages/host/sources.mjs";
+} from "../../../src/desktop/ui/features/messages/host/sources.mjs";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 
 const cleanup = [];
 after(async () => {

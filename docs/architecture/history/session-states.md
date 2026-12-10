@@ -21,7 +21,7 @@
 
 - `waiting` 状态：Notification（`permission_prompt` 等）和 PermissionRequest 钩子，`notifications.rs`。
 - 回复状态标记 B9（`124be29`，fly-island-pr3）：`reply_marker.rs`，`AgentSessionSummary.replyMarker`。
-- 会话环（`6588bb1`）：`src/features/session-ring/ringCounts.ts`，五态 `needs / yourturn / working / stale / done`。原来没有标记时把「还没看过」当成等你回复，任务 3 改成看问句。
+- 会话环（`6588bb1`）：`src/desktop/ui/features/session-ring/ringCounts.ts`，五态 `needs / yourturn / working / stale / done`。原来没有标记时把「还没看过」当成等你回复，任务 3 改成看问句。
 
 ## 调研结论（2026-11-07）
 

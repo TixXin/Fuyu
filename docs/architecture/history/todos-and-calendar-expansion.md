@@ -2,7 +2,7 @@
 
 > 日期：2026-11-17
 > 问题：用户反馈浮屿当前的「待办」与「日历」功能偏单薄、设置页几乎没有可配项（「待办和日历的功能太少了，设置里没啥选项」），需对标桌面端与菜单栏 / 灵动岛标杆产品，系统梳理功能差距并给出功能扩充与设置页重设计方案。
-> 搜索范围：Cultured Code（Things 3 官方文档）、TickTick（滴答清单）、Todoist、Raycast（Apple Reminders & Focus）、NotchNook、DynamicLake、Dato、Itsycal、MeetingBar（GitHub `leits/MeetingBar`）、Meeter、Fantastical、Notion Calendar 官方文档，Apple EventKit 与 Microsoft Graph / WinRT `AppointmentStore` 开发文档，以及本仓库 `src/features/todos/`、`src/features/calendar/`、`src-tauri/src/calendar/`、`src-tauri/src/todos/` 源码与设计文档。
+> 搜索范围：Cultured Code（Things 3 官方文档）、TickTick（滴答清单）、Todoist、Raycast（Apple Reminders & Focus）、NotchNook、DynamicLake、Dato、Itsycal、MeetingBar（GitHub `leits/MeetingBar`）、Meeter、Fantastical、Notion Calendar 官方文档，Apple EventKit 与 Microsoft Graph / WinRT `AppointmentStore` 开发文档，以及本仓库 `src/desktop/ui/features/todos/`、`src/desktop/ui/features/calendar/`、`src/desktop/tauri/src/calendar/`、`src/desktop/tauri/src/todos/` 源码与设计文档。
 > 关联文档与任务：[docs/design/todos.md](../../design/todos.md)、[docs/features/todo-tags.md](../../features/todo-tags.md)、[docs/features/calendar.md](../../features/calendar.md)、[docs/features/timer.md](../../features/timer.md)、[docs/architecture/history/settings-window-redesign-v2.md](settings-window-redesign-v2.md)、[C5b](../../tasks/C/C5b.md)
 
 ---
@@ -61,9 +61,9 @@
 
 ## 三、浮屿现状盘点与能力差距诊断
 
-通过对 `src/features/todos/`、`src-tauri/src/todos/`、`src/features/calendar/` 与 `src-tauri/src/calendar/` 的源码审计，可以将浮屿当前已实现底座与核心缺口精准对照如下。
+通过对 `src/desktop/ui/features/todos/`、`src/desktop/tauri/src/todos/`、`src/desktop/ui/features/calendar/` 与 `src/desktop/tauri/src/calendar/` 的源码审计，可以将浮屿当前已实现底座与核心缺口精准对照如下。
 
-### 3.1 待办模块现状与差距（`src/features/todos/`）
+### 3.1 待办模块现状与差距（`src/desktop/ui/features/todos/`）
 
 - **已实现能力盘点**：
   - **四视图胶囊框架**（`TodoIslandHeader.tsx`、`TodoIslandPage.tsx`）：`今天 N`、`笔记`、`已安排 N`（仅在有计划待办时显示）、`归档`（按月分组，支持点进单日只读回看），右上角显示 `今天完成 X/Y` 细进度条与 `⋯` 菜单（保存 Markdown、清除已完成）。
@@ -76,7 +76,7 @@
   2. **项目组**（`TodoProjectsSection.tsx`）：项目重命名、上下移、删除、回车新建。
   3. **保存位置组**（`SavePathSettingsSection.tsx`）：单个纯文本路径输入框（连原生「选择文件夹…」按钮都尚未接入，已在 `settings-window-redesign-v2.md` 指出）。
 
-### 3.2 日历模块现状与差距（`src/features/calendar/` + `src-tauri/src/calendar/`）
+### 3.2 日历模块现状与差距（`src/desktop/ui/features/calendar/` + `src/desktop/tauri/src/calendar/`）
 
 - **已实现能力盘点**：
   - **双协议拉取与容错**（`caldav.rs`、`ics.rs`、`mod.rs`）：支持 CalDAV（含 RFC 6764 `/.well-known/caldav` 探测与钉钉 `PROPFIND` + `calendar-multiget` 降级）和 HTTPS/webcal ICS 订阅（含 gzip 解压、16MB 上限、15 分钟内存缓存）；密码与私密链接存入系统凭据管理器（`com.tixxin.fuyu.calendar`）。
@@ -159,7 +159,7 @@ flowchart LR
 
 ### 4.2 「设置 → 待办」重设计完整蓝图
 
-重设计后，`TodosSettingsPage` 从原本单薄的 3 组 5 项扩充为职责清晰的 **5 个设置分组**（或拆分为 **「任务与专注」「项目与归档」2 个顶部 Tab**，与剪贴板、音乐设置页的 Tab 范式保持一致），所有控件严格复用 `src/components/settings/` 现有标准组件：
+重设计后，`TodosSettingsPage` 从原本单薄的 3 组 5 项扩充为职责清晰的 **5 个设置分组**（或拆分为 **「任务与专注」「项目与归档」2 个顶部 Tab**，与剪贴板、音乐设置页的 Tab 范式保持一致），所有控件严格复用 `src/desktop/ui/components/settings/` 现有标准组件：
 
 | 分组（SettingsGroup） | 设置项标题 | 控件类型 | 默认值 | 说明与交互细节 |
 |---|---|---|---|---|
@@ -191,11 +191,11 @@ flowchart LR
 ### 5.1 核心功能扩充方案（7 大特性）
 
 1. **系统原生日历零配置直读与现代 OAuth 授权**
-   - **macOS `EventKit` 原生日历直读（高优）**：在 `src-tauri/src/macos/` 封装 `EKEventStore` 只读访问（请求 `NSCalendarsFullAccessUsageDescription` 权限 [24]）。用户在 macOS 系统「日历」里早已配好的 iCloud、Exchange、Google、飞书日程，只需在浮屿设置页点一下「读取系统日历」并授权，**1 秒内全部出数，无需手抄任何密码或 URL**（这也是 Dato、Itsycal、MeetingBar、NotchNook 体验丝滑的共同秘诀）。
+   - **macOS `EventKit` 原生日历直读（高优）**：在 `src/desktop/tauri/src/macos/` 封装 `EKEventStore` 只读访问（请求 `NSCalendarsFullAccessUsageDescription` 权限 [24]）。用户在 macOS 系统「日历」里早已配好的 iCloud、Exchange、Google、飞书日程，只需在浮屿设置页点一下「读取系统日历」并授权，**1 秒内全部出数，无需手抄任何密码或 URL**（这也是 Dato、Itsycal、MeetingBar、NotchNook 体验丝滑的共同秘诀）。
    - **Microsoft Graph 与 Google Calendar OAuth 2.0（承接 `C5b`）**：针对 Windows 端痛点——正如 `docs/features/calendar.md` 已验证，Windows 传统 `AppointmentStore` API 要求 MSIX 包标识且新版 Outlook（WebView 架构）已不再向系统 `AppointmentStore` 写入日程 [26]；同时大量外企与高校的 Microsoft 365 / Google Workspace 管理员禁用了公开 ICS 链接发布。因此 Windows 端最稳妥的正道是提供 **Microsoft Graph API（PKCE 浏览器登录授权）[25]** 与 **Google Calendar API OAuth**，令牌同样加密保存在系统凭据管理器中。
 
 2. **子日历独立开关、原生日历色标与场景过滤**
-   - **修复子日历覆盖问题**：当前 `src-tauri/src/calendar/mod.rs` 在读取 CalDAV 后将所有事件的 `event.calendar` 统一覆写为顶层 `source.name`，导致一个飞书或 iCloud 账号下的「个人日历」「部门公共日历」「会议室预定」「同事共享日历」混成一团。
+   - **修复子日历覆盖问题**：当前 `src/desktop/tauri/src/calendar/mod.rs` 在读取 CalDAV 后将所有事件的 `event.calendar` 统一覆写为顶层 `source.name`，导致一个飞书或 iCloud 账号下的「个人日历」「部门公共日历」「会议室预定」「同事共享日历」混成一团。
    - **子日历级控制**：在 `caldav.rs` 的 `PROPFIND` 阶段同时读取每个子日历的 `DAV:displayname` 与 `apple:calendar-color`（或 `EventKit` 的 `CGColor`），存入 `calendar-sources.json` 的 `calendars[]` 列表。用户在设置页展开任意账号即可**单独勾选显示哪些子日历**、修改色点，甚至勾选**「仅展示在月历，不触发会前倒计时」**（专门对付公共假期日历或团队请假表）。
 
 3. **国内外视频会议链接全识别与一键入会增强**
@@ -283,9 +283,9 @@ flowchart LR
 
 | 阶段 | 核心交付项 | 涉及主要代码路径 | 开发工作量 | 用户感知收益 | 契约与兼容风险 |
 |---|---|---|---|---|---|
-| **P0 快赢** | **先把设置页充实起来 + 零迁移成本体验提升**：①待办按优先级排序、`!1`/`@明天` 行内语法、进行中显示已用分钟数（读 `startedAt`）、完成轻音效、`dayStartHour` 跨天时间、保存目录接入 `<SettingsFolderRow>`；②日历 `ics.rs` 解析 `PARTSTAT`/`TRANSP` 过滤已拒绝日程、`meeting_link.rs` 补齐腾讯 `/s/` 与企微/华为云链接、收起条倒计时格式与保留时长设置、月历周数开关 | `src/features/todos/`、`src/features/calendar/`、`src-tauri/src/calendar/ics.rs`、`meeting_link.rs`、`src/lib/settings/` | 小（约 3–5 天，可拆 3–4 个独立任务） | **极高**：设置页立即从 4+2 项丰满至实用完备状态，熬夜翻篇与拒绝会议误报两大痛点当场解决 | **极低**：`todos.json` 结构零变更，新增设置字段全部带默认值向后兼容 |
-| **P1 核心增强** | **打通跨插件闭环与桌面全局流**：①待办全局快速录入热键、单层 `subtasks` 检查项、点击「开始」联动 `timers/v1` 开启番茄计时；②日历接入 `reminders/v1` 会前强提醒横幅、全局一键入会热键、入会暂停媒体、`caldav.rs` 保留子日历名与颜色并支持按子日历勾选显隐 | `src/features/todos/`、`src/features/timer/`、`src/features/calendar/`、`src-tauri/src/calendar/caldav.rs`、`sources.rs` | 中（约 1.5–2 周） | **极高**：真正形成「随时录入 → 番茄专注 → 强提醒不漏会 → 一秒入会」的灵动岛核心竞争力 | **低**：`TodoItem` 新增可选 `subtasks?`/`focusMinutes?` 字段，`calendar-sources.json` 新增可选 `calendars?` 数组，旧版本忽略未知字段或平滑升级 |
-| **P2 深度生态** | **消除账号接入壁垒与高阶规划**：①日历 macOS `EventKit` 原生直读（`src-tauri/src/macos/`）、Microsoft Graph / Google OAuth 2.0 登录授权（完成 `C5b`）、7 日议程与紧凑周视图、日程详情浮层与快速新建；②待办结合中国调休日历的重复规则（`recurrence`）、具体时刻准点提醒与 `deadline` 截止日（需与 `C91` 跨设备同步 HLC 字段协同设计） | `src-tauri/src/macos/`、`src-tauri/src/calendar/`、`src-tauri/src/todos/`、前后端设置与视图组件 | 大（约 3–4 周，按独立史诗拆解） | **高**：扫清 Mac 用户与 Microsoft 365 / Google 企业用户的日历接入障碍，覆盖周期性例行工作流 | **中**：macOS 需补充日历权限声明（Entitlements & `Info.plist`）；待办重复规则需与 `C91` 跨端同步模型对齐版本号 |
+| **P0 快赢** | **先把设置页充实起来 + 零迁移成本体验提升**：①待办按优先级排序、`!1`/`@明天` 行内语法、进行中显示已用分钟数（读 `startedAt`）、完成轻音效、`dayStartHour` 跨天时间、保存目录接入 `<SettingsFolderRow>`；②日历 `ics.rs` 解析 `PARTSTAT`/`TRANSP` 过滤已拒绝日程、`meeting_link.rs` 补齐腾讯 `/s/` 与企微/华为云链接、收起条倒计时格式与保留时长设置、月历周数开关 | `src/desktop/ui/features/todos/`、`src/desktop/ui/features/calendar/`、`src/desktop/tauri/src/calendar/ics.rs`、`meeting_link.rs`、`src/desktop/ui/lib/settings/` | 小（约 3–5 天，可拆 3–4 个独立任务） | **极高**：设置页立即从 4+2 项丰满至实用完备状态，熬夜翻篇与拒绝会议误报两大痛点当场解决 | **极低**：`todos.json` 结构零变更，新增设置字段全部带默认值向后兼容 |
+| **P1 核心增强** | **打通跨插件闭环与桌面全局流**：①待办全局快速录入热键、单层 `subtasks` 检查项、点击「开始」联动 `timers/v1` 开启番茄计时；②日历接入 `reminders/v1` 会前强提醒横幅、全局一键入会热键、入会暂停媒体、`caldav.rs` 保留子日历名与颜色并支持按子日历勾选显隐 | `src/desktop/ui/features/todos/`、`src/desktop/ui/features/timer/`、`src/desktop/ui/features/calendar/`、`src/desktop/tauri/src/calendar/caldav.rs`、`sources.rs` | 中（约 1.5–2 周） | **极高**：真正形成「随时录入 → 番茄专注 → 强提醒不漏会 → 一秒入会」的灵动岛核心竞争力 | **低**：`TodoItem` 新增可选 `subtasks?`/`focusMinutes?` 字段，`calendar-sources.json` 新增可选 `calendars?` 数组，旧版本忽略未知字段或平滑升级 |
+| **P2 深度生态** | **消除账号接入壁垒与高阶规划**：①日历 macOS `EventKit` 原生直读（`src/desktop/tauri/src/macos/`）、Microsoft Graph / Google OAuth 2.0 登录授权（完成 `C5b`）、7 日议程与紧凑周视图、日程详情浮层与快速新建；②待办结合中国调休日历的重复规则（`recurrence`）、具体时刻准点提醒与 `deadline` 截止日（需与 `C91` 跨设备同步 HLC 字段协同设计） | `src/desktop/tauri/src/macos/`、`src/desktop/tauri/src/calendar/`、`src/desktop/tauri/src/todos/`、前后端设置与视图组件 | 大（约 3–4 周，按独立史诗拆解） | **高**：扫清 Mac 用户与 Microsoft 365 / Google 企业用户的日历接入障碍，覆盖周期性例行工作流 | **中**：macOS 需补充日历权限声明（Entitlements & `Info.plist`）；待办重复规则需与 `C91` 跨端同步模型对齐版本号 |
 
 ---
 

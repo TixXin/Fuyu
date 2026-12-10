@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settings.ts";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings.ts";
 import {
   AGENT_LIGHT_JELLYFISH_MIGRATION_KEY,
   COLLAPSED_TEXT_DEFAULT_MIGRATION_KEY,
   GLASS_BACKDROP_DEFAULT_MIGRATION_KEY,
   STORAGE_KEY,
   loadSettings,
-} from "../../../src/lib/settings/storage.ts";
+} from "../../../src/desktop/ui/lib/settings/storage.ts";
 
 function withStorage(entries, run) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");

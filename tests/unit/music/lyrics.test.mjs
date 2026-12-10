@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { karaokeWords, lineIndexAt, longestLyric, lyricAt, parseLrc, playbackPosition, trackKey, wordFill } from "../../../src/features/media/lyrics/lrc.ts";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
-import { suggestsChineseSources } from "../../../src/features/media/lyrics/chineseHint.ts";
+import { karaokeWords, lineIndexAt, longestLyric, lyricAt, parseLrc, playbackPosition, trackKey, wordFill } from "../../../src/desktop/ui/features/media/lyrics/lrc.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { suggestsChineseSources } from "../../../src/desktop/ui/features/media/lyrics/chineseHint.ts";
 
 test("LRC lines are parsed, sorted and shifted by the offset tag", () => {
   const lines = parseLrc(
@@ -98,7 +98,7 @@ test("the collapsed island's line: none before the first line or in a break, and
 test("LyricLine only attaches island__lyric--center when centerLyric is enabled and showTitle is off", () => {
   let registered = null;
   let state = null;
-  const code = ts.transpileModule(readFileSync(new URL("../../../src/features/media/plugin/line.tsx", import.meta.url), "utf8"), {
+  const code = ts.transpileModule(readFileSync(new URL("../../../src/desktop/ui/features/media/plugin/line.tsx", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const modules = {

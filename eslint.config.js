@@ -21,14 +21,14 @@ const ipcDynamicImport = {
   message: "不要用动态 import 绕过 api.ts 的 IPC 收口。",
 };
 
-const pluginSwitchDirs = ["src/features/plugin-kernel/**", "src/windows/settings/**", "src/windows/island/**"];
+const pluginSwitchDirs = ["src/desktop/ui/features/plugin-kernel/**", "src/desktop/ui/windows/settings/**", "src/desktop/ui/windows/island/**"];
 
 const buildKindGate = {
   selector: "MemberExpression[object.type='MetaProperty'][object.meta.name='import'][property.name='env']",
   message: "插件平台和设置页显示与否只看 Rust 报告的开关（getPluginHostConnection().enabled），不看前端构建类型 import.meta.env。",
 };
 
-const hostFiles =["src/features/*/host/**/*.{js,mjs,ts,mts}", "packages/plugin-base/src/host/**/*.{js,mjs,ts,mts}"];
+const hostFiles =["src/desktop/ui/features/*/host/**/*.{js,mjs,ts,mts}", "packages/plugin-base/src/host/**/*.{js,mjs,ts,mts}"];
 
 const hostMessage = "宿主部分跑在 Node 里，不能依赖浏览器和 Tauri，见 docs/architecture/plugins/v3-builtins.md「内置插件的宿主部分怎么写」。";
 
@@ -65,7 +65,7 @@ const hostBrowserImportExpression = `/${[
 ].join("|")}/`;
 
 export default tseslint.config(
-  { ignores: ["dist/**", "node_modules/**", "src-tauri/**"] },
+  { ignores: ["dist/**", "node_modules/**", "src/desktop/tauri/**", "src/mobile/{.expo,ios,android,dist}/**"] },
   {
     files: ["src/**/*.{ts,tsx}"],
     extends: [tseslint.configs.base],
@@ -97,7 +97,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/utils/**/*.ts"],
+    files: ["src/desktop/ui/utils/**/*.ts"],
     rules: {
       "no-restricted-imports": [
         "error",

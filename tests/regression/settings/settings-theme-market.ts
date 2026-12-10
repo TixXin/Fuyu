@@ -1,5 +1,5 @@
 import { act } from "react";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settingsDefaults";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults";
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
 

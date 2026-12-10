@@ -1,15 +1,15 @@
 # 离线装插件：带 Node 运行时的离线包（方案，E94）
 
-2026-12-06，已实现（E94，`src-tauri/src/plugin_kernel/node_import.rs`）。起因、验收见 [E94](/docs/tasks/0-archive/E/E94.md)。
+2026-12-06，已实现（E94，`src/desktop/tauri/src/plugin_kernel/node_import.rs`）。起因、验收见 [E94](/docs/tasks/0-archive/E/E94.md)。
 
 ## 现在为什么装不上
 
 没联网的电脑上装插件要跨两道坎，第二道是这次要补的：
 
 1. **插件文件**：已经能从 `.fuyu` 文件装（设置「插件」页右上角菜单「从文件安装」，或双击 `.fuyu`），见 [v3-package.md](v3-package.md)。
-2. **Node.js**：插件跑在 Node 写的插件宿主里。宿主先找本机的 Node（≥ 22.15，`src-tauri/crates/plugin-base/src/node.rs`），找不到就从三个源（nodejs.org、npmmirror、腾讯云镜像）下载钉死的 `NODE_RELEASE`（现在是 26.13.1），按 `runtime.rs` 里写死的 SHA-256 校验，只解出 `node` / `node.exe` 一个文件，放进 `<家目录>/runtime/node-v26.13.1-<平台>/`，旁边写 `.fuyu-sha256`（[v3-node-runtime.md](v3-node-runtime.md)）。下次启动 `installed_node` 看到标记和钉死的哈希一致就直接用，不联网。
+2. **Node.js**：插件跑在 Node 写的插件宿主里。宿主先找本机的 Node（≥ 22.15，`src/desktop/tauri/crates/plugin-base/src/node.rs`），找不到就从三个源（nodejs.org、npmmirror、腾讯云镜像）下载钉死的 `NODE_RELEASE`（现在是 26.13.1），按 `runtime.rs` 里写死的 SHA-256 校验，只解出 `node` / `node.exe` 一个文件，放进 `<家目录>/runtime/node-v26.13.1-<平台>/`，旁边写 `.fuyu-sha256`（[v3-node-runtime.md](v3-node-runtime.md)）。下次启动 `installed_node` 看到标记和钉死的哈希一致就直接用，不联网。
 
-没网又没装 Node 时，宿主起不来，而**从 `.fuyu` 文件安装本身也是宿主里的服务**（`src/features/updater/host/market.mjs` 的 `inspectPackage` / `installFile`），所以连 `.fuyu` 都装不了。`.fuyu` 也装不下 Node：包格式拒收可执行文件（`packages/plugin-manifest/src/package.mjs`、`executable.mjs`），上限 20 MB。安装包本身不带 Node 是 E36.0 定的（Mac 的 dmg 会从 13 MB 涨到 57 MB），这里不改这个决定。
+没网又没装 Node 时，宿主起不来，而**从 `.fuyu` 文件安装本身也是宿主里的服务**（`src/desktop/ui/features/updater/host/market.mjs` 的 `inspectPackage` / `installFile`），所以连 `.fuyu` 都装不了。`.fuyu` 也装不下 Node：包格式拒收可执行文件（`packages/plugin-manifest/src/package.mjs`、`executable.mjs`），上限 20 MB。安装包本身不带 Node 是 E36.0 定的（Mac 的 dmg 会从 13 MB 涨到 57 MB），这里不改这个决定。
 
 ## 方案
 
@@ -25,7 +25,7 @@
   2. 算 SHA-256，必须等于 `runtime.rs` 里这个平台、这个架构钉死的那一个。只认官方原样的压缩包，不另设信任：被改过、下载不完整、版本不对、平台不对都对不上。
   3. 对上了就走下载成功之后的同一段代码：解出 `node` / `node.exe`，放进 `runtime/node-v<版本>-<平台>/`，写标记，删掉别的版本。代码上是把 `download.rs` 的 `prepare_node` 拆成「取得压缩包」和「校验、解压、就位」两段，导入只换前一段。
   4. 成功后触发一次 `retry_plugin_host_node`，宿主起来，「从文件安装」`.fuyu` 照旧可用。
-- 失败时说清楚是哪一种，不只给哈希（错误码进 `user_error_codes.json` 和 `src/i18n/sections/errors.ts`）：
+- 失败时说清楚是哪一种，不只给哈希（错误码进 `user_error_codes.json` 和 `src/desktop/ui/i18n/sections/errors.ts`）：
 
   | 情况 | 怎么认出来 | 给用户的话（大意） |
   |---|---|---|

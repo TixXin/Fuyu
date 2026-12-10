@@ -3,17 +3,17 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { classDomains, ipcDomains, namesOf } from "../../../src/features/plugin-kernel/featureDomains.ts";
-import { installIpcLedger } from "../../../src/features/plugin-kernel/ipcLedger.ts";
+import { classDomains, ipcDomains, namesOf } from "../../../src/desktop/ui/features/plugin-kernel/featureDomains.ts";
+import { installIpcLedger } from "../../../src/desktop/ui/features/plugin-kernel/ipcLedger.ts";
 
-const SRC = fileURLToPath(new URL("../../../src/", import.meta.url));
+const SRC = fileURLToPath(new URL("../../../src/desktop/ui/", import.meta.url));
 const catalog = JSON.parse(readFileSync(join(SRC, "features", "builtins.json"), "utf8"));
 
 function apiSources(dir = SRC, found = {}) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) apiSources(path, found);
-    else if (entry.name === "api.ts") found[`/src/${relative(SRC, path).replaceAll("\\", "/")}`] = readFileSync(path, "utf8");
+    else if (entry.name === "api.ts") found[`/src/desktop/ui/${relative(SRC, path).replaceAll("\\", "/")}`] = readFileSync(path, "utf8");
   }
   return found;
 }
@@ -30,10 +30,10 @@ test("commands and events go to the built-in plugin whose api.ts alone names the
 
 test("a name that two places use belongs to neither", () => {
   const domains = ipcDomains({
-    "/src/features/a/api.ts": 'const E = "shared-event";\ninvoke<string>("only_a");\ninvoke("both");\nlisten<number>(E, h);\nlisten("a-event", h);',
-    "/src/features/b/api.ts": 'invoke("both");\nlisten(E, h);',
-    "/src/windows/island/api.ts": 'invoke("a_too");',
-    "/src/features/a/more/api.ts": 'invoke("a_too");',
+    "/src/desktop/ui/features/a/api.ts": 'const E = "shared-event";\ninvoke<string>("only_a");\ninvoke("both");\nlisten<number>(E, h);\nlisten("a-event", h);',
+    "/src/desktop/ui/features/b/api.ts": 'invoke("both");\nlisten(E, h);',
+    "/src/desktop/ui/windows/island/api.ts": 'invoke("a_too");',
+    "/src/desktop/ui/features/a/more/api.ts": 'invoke("a_too");',
   }, [{ id: "plug-a", root: "a" }, { id: "plug-b", root: "b" }]);
   assert.deepEqual(namesOf(domains, "plug-a"), { commands: ["only_a"], events: ["a-event"] });
   assert.deepEqual(namesOf(domains, "plug-b"), { commands: [], events: [] });
@@ -88,9 +88,9 @@ test("a configurable but read-only invoke is swapped in place and put back on st
 
 test("a class belongs to the built-in plugin whose CSS alone defines it", () => {
   const classes = classDomains({
-    "/src/features/timer/TimerChip.css": ".timer-chip { color: red; }\n.timer-chip__dot:hover, .shared { margin: .5rem; background: url(./a.png); }\n/* .commented */",
-    "/src/components/list.css": ".shared { }",
-    "/src/features/media/x.css": ".media-wave { }",
+    "/src/desktop/ui/features/timer/TimerChip.css": ".timer-chip { color: red; }\n.timer-chip__dot:hover, .shared { margin: .5rem; background: url(./a.png); }\n/* .commented */",
+    "/src/desktop/ui/components/list.css": ".shared { }",
+    "/src/desktop/ui/features/media/x.css": ".media-wave { }",
   }, [{ id: "timer", root: "timer" }, { id: "music", root: "media" }]);
   assert.deepEqual([...classes].sort(), [["media-wave", "music"], ["timer-chip", "timer"], ["timer-chip__dot", "timer"]]);
 });

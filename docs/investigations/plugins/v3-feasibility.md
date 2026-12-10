@@ -267,7 +267,7 @@ Node 作为 Tauri 的附带程序（`bundle.externalBin`），`signingIdentity` 
 
 ### Windows（2026-11-15，WebView2 157）
 
-同一个应用不带 Node 打包（`npx tauri build --config src-tauri/tauri.unbundled.conf.json`，release），CSP 不变。页面地址是 `http://tauri.localhost`，令牌在 Windows 上取不到 `/dev/urandom`，用了临时代码里的后备取法（测试用，不代表正式做法）。本机 Node 和官方 Node 各跑一遍：
+同一个应用不带 Node 打包（`npx tauri build --config src/desktop/tauri/tauri.unbundled.conf.json`，release），CSP 不变。页面地址是 `http://tauri.localhost`，令牌在 Windows 上取不到 `/dev/urandom`，用了临时代码里的后备取法（测试用，不代表正式做法）。本机 Node 和官方 Node 各跑一遍：
 
 | 项目 | 本机 Node 26.12 | 官方 Node 26.13.1 |
 |---|---|---|
@@ -395,7 +395,7 @@ Rust 每 250 ms 看一次宿主进程还在不在，并经标准输入发一次�
 - **睡眠唤醒没测。** 要测的话：在终端里跑下面这条（应用没有窗口，20 分钟后自己退出），合上盖子几分钟再打开，然后看 `runs/sleep/timers-host.jsonl`：唤醒后应当有一行的「最晚」等于睡了多久，之后恢复到每 10 秒 99–100 次。
 
 ```bash
-cd ~/Desktop/projects/fuyu-v3-spike && mkdir -p runs/sleep && SPIKE_OUT=$PWD/runs/sleep SPIKE_SCENARIO=timers SPIKE_DURATION=1200 app/src-tauri/target/release/bundle/macos/FuyuV3Spike.app/Contents/MacOS/fuyu-v3-spike
+cd ~/Desktop/projects/fuyu-v3-spike && mkdir -p runs/sleep && SPIKE_OUT=$PWD/runs/sleep SPIKE_SCENARIO=timers SPIKE_DURATION=1200 app/src/desktop/tauri/target/release/bundle/macos/FuyuV3Spike.app/Contents/MacOS/fuyu-v3-spike
 ```
 
 ### Windows（2026-11-15）

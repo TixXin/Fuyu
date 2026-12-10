@@ -18,7 +18,7 @@ globalThis.window = {
   },
 };
 
-const { disabledBuiltinIds, subscribeBuiltinPlugins } = await import("../../../src/features/plugin-kernel/builtinSwitches.ts");
+const { disabledBuiltinIds, subscribeBuiltinPlugins } = await import("../../../src/desktop/ui/features/plugin-kernel/builtinSwitches.ts");
 
 async function until(check, ms = 2000) {
   const deadline = Date.now() + ms;

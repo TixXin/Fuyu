@@ -4,7 +4,7 @@
 
 ## 结论
 
-> 2026-11-13 更新：第一条视频（任务 D32）没有用下面建议的 Remotion，也没有用录屏。实际做法见本节末尾「实际采用的做法」，工具在 [video/](/video/README.md)。
+> 2026-11-13 更新：第一条视频（任务 D32）没有用下面建议的 Remotion，也没有用录屏。实际做法见本节末尾「实际采用的做法」，工具在 [src/video/](/src/video/README.md)。
 - **Claude（包括 Fable 5.2）不直接生成视频画面，它写代码，代码渲染出视频。** 现在公开的做法几乎都是这一条路：Claude Code 写 React（Remotion）或 HTML + GSAP（HyperFrames），逐帧渲染成 MP4，再用 ffmpeg 拼接、配音轨。Veo、Kling、Seedance 这类「文生视频」模型是另一类东西，生成的是实拍感的镜头，画不出准确的软件界面。
 - **对浮屿最合适的是「真实界面 + 代码动画」**：界面必须是真的（真组件渲染或真机录屏），标题、字幕、转场、配乐由代码生成。文生视频模型最多用来做开头两三秒的氛围镜头，界面一律不让模型生成，否则等于展示不存在的功能。
 - **建议的技术栈**（都是开源或对个人免费）：
@@ -22,7 +22,7 @@
 
 试做时发现两件事，方案因此改了：
 
-- **浮屿的前端可以整个在浏览器里跑。** 把 Tauri 的调用换成一个假后端（`@tauri-apps/api/mocks`，回归页已经在用），`src/main.tsx` 不改一行就能启动。岛屿启动时调大约 45 个命令，其中十来个要返回正确的结构，其余返回空值即可。这样视频里的岛屿就是真的应用：展开回弹、歌词逐字、消息弹出、审批卡片都是它自己的代码在跑，不用截图，也不用重做动效。
+- **浮屿的前端可以整个在浏览器里跑。** 把 Tauri 的调用换成一个假后端（`@tauri-apps/api/mocks`，回归页已经在用），`src/desktop/ui/main.tsx` 不改一行就能启动。岛屿启动时调大约 45 个命令，其中十来个要返回正确的结构，其余返回空值即可。这样视频里的岛屿就是真的应用：展开回弹、歌词逐字、消息弹出、审批卡片都是它自己的代码在跑，不用截图，也不用重做动效。
 - **无界面 Chrome 能把时钟交给外部控制。** chrome-headless-shell 的 `Emulation.setVirtualTimePolicy` 加 `HeadlessExperimental.beginFrame`：每帧让虚拟时间前进 1/60 秒再截图，`setTimeout`、`Date.now()`、CSS 过渡和动画都跟着走。实测 60 帧的 CSS 过渡每帧位置精确，同样的脚本每次渲染结果一样。这正好解决了上面担心的「CSS 动效逐帧渲染会跳帧」，Remotion 做不到这一点（它要求动画由帧号驱动）。要注意的是 `frameTimeTicks` 要从一个比系统运行时间大的值起算，否则动画时钟不走。
 
 所以合成框架没有用 Remotion 或 HyperFrames：舞台就是一个普通的 Vite 页面，字幕、镜头、开头的窗口用 React 和 CSS 写，岛屿嵌在里面，渲染器是一个约 200 行的脚本。依赖只有 puppeteer-core 和 ffmpeg，没有许可问题。Remotion 的现成组件和工作室界面用不上，预览就是在浏览器里打开舞台页面。录屏工具（OpenScreen）这一条也没用上，以后要拍「岛屿在真实桌面上和别的软件一起工作」时再用。
@@ -167,7 +167,7 @@
 - 概念：用「一天」串起所有功能。天色从清晨到夜晚渐变，一个大号的时间数字和一条时间轴告诉观众现在几点；岛屿从第一帧就在屏幕顶上，每个时刻展示一个功能。这样「全面」有了顺序，不是功能清单。
 - 设计：海报式排版（左下大数字、右下一句话）、每个时刻一组天色、一个太阳沿弧线走、全片一层颗粒；字只用两种（数字用 Bahnschrift，中文用雅黑），动效只有数字换位、天色渐变和岛屿自己的动效。
 - 开头第一帧就有岛和标题，旁白第一句是痛点；每句旁白同时是画面上的字，静音也能看。
-- 界面仍然是真的前端，没有重画任何界面。实现见 [video/README.md](/video/README.md)。
+- 界面仍然是真的前端，没有重画任何界面。实现见 [src/video/README.md](/src/video/README.md)。
 ## 来源
 
 - Remotion：[仓库](https://github.com/remotion-dev/remotion)、[skills](https://github.com/remotion-dev/skills)、[价格](https://www.remotion.dev/docs/license/pricing.md)、[提示词库](https://www.remotion.dev/prompts/launch-video-on-x)

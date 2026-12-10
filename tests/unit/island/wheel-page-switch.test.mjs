@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { IDLE_SWIPE, swipeStep } from "../../../src/windows/island/pageSwipe.ts";
-import * as wheelPageSwitch from "../../../src/windows/island/wheelPageSwitch.ts";
+import { IDLE_SWIPE, swipeStep } from "../../../src/desktop/ui/windows/island/pageSwipe.ts";
+import * as wheelPageSwitch from "../../../src/desktop/ui/windows/island/wheelPageSwitch.ts";
 const {
   createWheelPageSwitchTracker,
   normalizeWheelDelta,

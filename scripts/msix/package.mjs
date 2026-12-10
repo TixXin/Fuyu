@@ -68,7 +68,7 @@ export async function packMsix({
 } = {}) {
   if (process.platform !== "win32") throw new Error("MSIX packages are built on Windows.");
   const main = mainCheckout(cwd);
-  const tauriDir = path.join(cwd, "src-tauri");
+  const tauriDir = path.join(cwd, "src", "desktop", "tauri");
   const msixDir = path.join(tauriDir, "msix");
   const iconsDir = path.join(tauriDir, "icons");
   const resolvedExe = path.resolve(exe ?? path.join(targetDir(main, "release"), "fuyu.exe"));
@@ -130,9 +130,9 @@ async function main() {
     console.log(`pnpm msix [--exe <fuyu.exe>] [--out <dir>] [--test-identity] [--allow-prerelease] [--test-cert <thumbprint>]
 
 Packs the release fuyu.exe, v3 plugin resources and CLI into an unsigned MSIX for Microsoft Store submission.
-  --exe               defaults to src-tauri/target/release/fuyu.exe (build it first with pnpm build:exe)
-  --out               defaults to src-tauri/target/msix
-  --test-identity     use a local test identity instead of src-tauri/msix/store-identity.json
+  --exe               defaults to src/desktop/tauri/target/release/fuyu.exe (build it first with pnpm build:exe)
+  --out               defaults to src/desktop/tauri/target/msix
+  --test-identity     use a local test identity instead of src/desktop/tauri/msix/store-identity.json
   --allow-prerelease  allow a beta version (local tests only, the Store takes stable versions)
   --test-cert         sign a copy with this certificate thumbprint from CurrentUser\\My for a local install`);
     process.exit(0);

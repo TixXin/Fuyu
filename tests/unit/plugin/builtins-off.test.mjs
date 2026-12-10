@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const catalog = JSON.parse(readFileSync(join(BUILTINS, "builtins.json"), "utf8"));
 const RUST_WRITES = (off) => (off.length ? off.map((id) => `- id: ${id}\n  disabled: true\n`).join("") : "[]\n");
 const COUNTED = ["timers", "listeners", "services", "clients"];

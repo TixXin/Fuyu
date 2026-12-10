@@ -319,4 +319,4 @@ GitHub 搜中文时按单个字匹配，搜「空岛」会把只含「空」和�
 - SKYHOLM 商标申请：[markinton.com](https://markinton.com/trademark/skyholm-97436756)（第三方站点，页面本身没能打开，内容来自搜索摘要）。
 - Sky 公司的商标诉讼：[Morrison Foerster 对 SkyKick 案判决的说明](https://mofo.com/resources/insights/241115-uk-supreme-court-ruling-sky-falls)。
 - 不在 GitHub 上的同类产品：[AlternativeTo: WinIsland Alternatives](https://alternativeto.net/software/winisland/)、[toolradar: Isle Notch](https://toolradar.com/tools/isle-notch)。
-- 仓库里现在的名字和标识：`src-tauri/tauri.conf.json`、`package.json`、`src-tauri/Cargo.toml`、`packages/*/package.json`、[contracts.md](../../architecture/contracts.md)，出现次数用 `git grep` 数的。
+- 仓库里现在的名字和标识：`src/desktop/tauri/tauri.conf.json`、`package.json`、`src/desktop/tauri/Cargo.toml`、`packages/*/package.json`、[contracts.md](../../architecture/contracts.md)，出现次数用 `git grep` 数的。

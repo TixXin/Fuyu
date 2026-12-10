@@ -2,8 +2,8 @@
 
 方案「从 rutis 借鉴的」里的「保证清单，每条配测试」（[方案](v3-everything-plugin.md)）。这一页列出内核（宿主进程、它和 Rust 之间的管道、它给窗口开的 WebSocket）对插件和对浮屿的每一条承诺，一条一行，每条都写明哪个测试在守着它。做成开源基座以后，这是别人敢用的依据。
 
-- 测试文件都在 `packages/plugin-base/test/`（表里省掉这个前缀），Rust 的在 `src-tauri/crates/plugin-base/`。
-- 跑法：`node --test packages/plugin-base/test/`（也在 `pnpm test` 里）；Rust 的 `cargo test --manifest-path src-tauri/Cargo.toml -p plugin-base`。
+- 测试文件都在 `packages/plugin-base/test/`（表里省掉这个前缀），Rust 的在 `src/desktop/tauri/crates/plugin-base/`。
+- 跑法：`node --test packages/plugin-base/test/`（也在 `pnpm test` 里）；Rust 的 `cargo test --manifest-path src/desktop/tauri/Cargo.toml -p plugin-base`。
 - **状态**：「守住」= 测试通过；「做不到」= 内核现在做不到，测试已经写好并标成 `todo`（跑的时候显示 ⚠，不算失败），改好之后去掉 `todo`，状态改成「守住」。
 - 加承诺、改承诺时，测试和这一页在同一个提交里改。一条承诺没有测试，就不算承诺。
 

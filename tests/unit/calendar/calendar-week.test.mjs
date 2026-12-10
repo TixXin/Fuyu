@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeCalendarPrefs } from "../../../src/features/calendar/calendarPrefs.ts";
-import { shiftWeek, weekDayBuckets, weekDays, weekStartOf } from "../../../src/features/calendar/weekView.ts";
+import { normalizeCalendarPrefs } from "../../../src/desktop/ui/features/calendar/calendarPrefs.ts";
+import { shiftWeek, weekDayBuckets, weekDays, weekStartOf } from "../../../src/desktop/ui/features/calendar/weekView.ts";
 
 const dayMs = (year, month, day, hour = 0, minute = 0) => new Date(year, month - 1, day, hour, minute).getTime();
 const event = (title, startMs, endMs, fields = {}) => ({

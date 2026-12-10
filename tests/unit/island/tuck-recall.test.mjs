@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { nextTuckSource, shouldRecallIdleTuck } from "../../../src/windows/island/tuckRecall.ts";
+import { nextTuckSource, shouldRecallIdleTuck } from "../../../src/desktop/ui/windows/island/tuckRecall.ts";
 
 const tucked = { isTucked: true, tuckSource: "idle", hold: true, autoTuck: true };
 

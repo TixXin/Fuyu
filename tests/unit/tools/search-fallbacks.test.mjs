@@ -13,11 +13,11 @@ import {
   normalizeSearchFallbacks,
   removeFallback,
   toggleEntryFallback,
-} from "../../../src/features/search/fallbacks.ts";
-import { MARKET_SOURCE, parseMarketItemId } from "../../../src/features/search/marketTarget.ts";
-import { marketItems, marketSource } from "../../../src/features/search/host/marketSource.mjs";
-import { createSearchRegistry } from "../../../src/features/search/host/registry.mjs";
-import { requestSettingsFocus, SETTINGS_FOCUS_STORAGE_KEY, takeFocusRequest } from "../../../src/windows/settings/storage.ts";
+} from "../../../src/desktop/ui/features/search/fallbacks.ts";
+import { MARKET_SOURCE, parseMarketItemId } from "../../../src/desktop/ui/features/search/marketTarget.ts";
+import { marketItems, marketSource } from "../../../src/desktop/ui/features/search/host/marketSource.mjs";
+import { createSearchRegistry } from "../../../src/desktop/ui/features/search/host/registry.mjs";
+import { requestSettingsFocus, SETTINGS_FOCUS_STORAGE_KEY, takeFocusRequest } from "../../../src/desktop/ui/windows/settings/storage.ts";
 
 const LABELS = {
   webTitle: (query) => `网页搜索「${query}」`,

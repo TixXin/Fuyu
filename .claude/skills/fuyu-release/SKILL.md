@@ -17,7 +17,7 @@ description: >
 
 只在配了 updater 签名私钥的机器上发版：`~/.tauri/fuyu/release.json`（Windows 是 `%USERPROFILE%\.tauri\fuyu\release.json`）存在，私钥能用。持有私钥的是仓库管理员 TixXin 的两台机器和协作者 ShengLin1001，哪台都能发；没配的机器上被要求发版时告诉用户换机器，不要另生成密钥，换密钥后已装的客户端都会拒绝更新。
 
-发版前在发版 shell 里 `echo $FUYU_BOT_INBOX`：没设时 `pnpm release` 不会把分享图推给微信 / QQ 机器人（用户要收），先按 `bot/README.md`「astrbot_plugin_fuyu_release」设好再发。
+发版前在发版 shell 里 `echo $FUYU_BOT_INBOX`：没设时 `pnpm release` 不会把分享图推给微信 / QQ 机器人（用户要收），先按 `src/bot/README.md`「astrbot_plugin_fuyu_release」设好再发。
 
 **每一步推 Bark 到用户手机**（用户定的）：`pnpm release` 自己推它的每一步；在它之前的步骤（PR 合入时；`pnpm release:open` 自己推「发版 PR 开了」和本机验证没过）由你在那一刻跑 `node scripts/release/notify.mjs "Fuyu v<版本号> · <步骤>" "<一句话>"`。它读 `~/.tauri/fuyu/bark.json`，缺了会报错：先配好再发（格式见 `docs/features/updater.md`「发布一个可自动更新的版本」），用户不在电脑前时靠它知道进度。
 
@@ -40,7 +40,7 @@ description: >
    - 开了自动合并后，在主工作区后台 `pnpm mq:wait <PR 号>` 等合入（合入后本地 `main` 自动跟上）。没合入就不要往下走。
    - **陷阱**：合入前别的 PR 先合入，这个 PR 会被更新到新的 `main` 上，那批提交就进了这一版，预构建也作废、`pnpm release` 要重编。所以 `pnpm release:open` 前，用 `gh pr list --repo TixXin/Fuyu --state open --json number,author,autoMergeRequest` 列出**所有**开着自动合并的 PR（协作者的也算，不只总控提的），逐个 `gh pr merge <号> --disable-auto`，告诉开它的会话或人；发版 PR 合入后逐个重新打开。
    - GitHub 的 Mac 机器不够时，任务排 15 分钟没排到会被取消（注释写 `not acquired by Runner`），不是代码问题。`pnpm mq:wait` 和 `pnpm release` 认得出，会自动重跑没过的任务（最多 2 次）；它们没在跑时，手动 `gh run rerun <运行号> --failed`，别等。
-7. 合入后在发版目录 `git fetch origin && git checkout --detach <合并提交>`，后台运行 `pnpm release`（本机已有一份在跑时它直接退出：同一段对话可能有两个副本在发，见到这个报错就去盯那一份的日志，不要重启），日志写到 scratchpad。它会：代码树和预构建一样时直接用预构建（日志里有 `Using the prebuild`），否则在 GitHub Actions 上编 Windows 和 Mac 版（约 6 分钟；正式版顺带打出未签名 `.msix` 放到主工作区 `src-tauri/target/msix/`，不上传 GitHub Release，测试版不打）；下载回来用本机私钥签名，上传草稿并核对 SHA-256，等 `release-smoke.yml` 冒烟测试（用了预构建时 Windows 一编完就开始测，否则测草稿，约 1 分钟），通过才公开；然后换主工作区的本机程序、刷新 beta 通道、读回两个通道、把这一版导入官网 fuyu.tix.xin 并读回、在 issue 下留言，关联任务都完成的 issue 顺手关掉。
+7. 合入后在发版目录 `git fetch origin && git checkout --detach <合并提交>`，后台运行 `pnpm release`（本机已有一份在跑时它直接退出：同一段对话可能有两个副本在发，见到这个报错就去盯那一份的日志，不要重启），日志写到 scratchpad。它会：代码树和预构建一样时直接用预构建（日志里有 `Using the prebuild`），否则在 GitHub Actions 上编 Windows 和 Mac 版（约 6 分钟；正式版顺带打出未签名 `.msix` 放到主工作区 `src/desktop/tauri/target/msix/`，不上传 GitHub Release，测试版不打）；下载回来用本机私钥签名，上传草稿并核对 SHA-256，等 `release-smoke.yml` 冒烟测试（用了预构建时 Windows 一编完就开始测，否则测草稿，约 1 分钟），通过才公开；然后换主工作区的本机程序、刷新 beta 通道、读回两个通道、把这一版导入官网 fuyu.tix.xin 并读回、在 issue 下留言，关联任务都完成的 issue 顺手关掉。
 8. **看日志，不只看退出码**（管道到 `tail` 时退出码总是 0）。要看到 `✓ Published`、`✓ Channels read back` 和 `Uploaded to the QQ bot inbox`；最后一行缺了就是没推分享图，按日志末尾的提示补推。
 9. **检查官方插件自动上架（用户定）**：发版完成后跑 `pnpm plugin:publish-official --dry-run`，有未上架或版本落后的官方插件直接跑 `pnpm plugin:publish-official --yes` 发起 `TixXin/fuyu-plugins` 上架 PR，防止随主程序合入的新官方插件漏上架。正式版还要确认日志末尾给出 `Microsoft Store package ready: …`，提醒用户将该 `.msix` 上传到 Partner Center 提交商店更新（见 `docs/features/microsoft-store.md`「已上架与后续发版更新」）。
 
@@ -55,4 +55,4 @@ description: >
 
 ## 回报
 
-中文，简短：Release 地址；构建、冒烟测试、通道核对的结果；本机主工作区的 release 程序已换成新版本（不用再 `build:exe`；桌面快捷方式不动）；正式版附上 `src-tauri/target/msix/` 里的 `.msix` 路径提醒上传 Partner Center；留言了哪些 issue；说明里写了哪几项（一句话）；分享图推给机器人了没有；版本号提交的提交号。没跑或失败的步骤照实说。
+中文，简短：Release 地址；构建、冒烟测试、通道核对的结果；本机主工作区的 release 程序已换成新版本（不用再 `build:exe`；桌面快捷方式不动）；正式版附上 `src/desktop/tauri/target/msix/` 里的 `.msix` 路径提醒上传 Partner Center；留言了哪些 issue；说明里写了哪几项（一句话）；分享图推给机器人了没有；版本号提交的提交号。没跑或失败的步骤照实说。

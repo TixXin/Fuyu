@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
-import { pageSlot } from "../../../src/windows/island/slots/pageSlot.ts";
+import { pageSlot } from "../../../src/desktop/ui/windows/island/slots/pageSlot.ts";
 
-const FEATURES = new URL("../../../src/features/", import.meta.url);
+const FEATURES = new URL("../../../src/desktop/ui/features/", import.meta.url);
 
 for (const feature of readdirSync(FEATURES).sort()) {
   const file = new URL(`${feature}/plugin/page.ts`, FEATURES);

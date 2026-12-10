@@ -26,7 +26,7 @@
 
 | 分组 | 现有的项 | 文件 |
 |---|---|---|
-| 小岛显示与排序 | 空闲时显示剩余数、进行中已用时长、多任务流动和停留秒数、排序方式、允许拖动 | `src/features/todos/TodoSettingsSection.tsx` |
+| 小岛显示与排序 | 空闲时显示剩余数、进行中已用时长、多任务流动和停留秒数、排序方式、允许拖动 | `src/desktop/ui/features/todos/TodoSettingsSection.tsx` |
 | 快速录入与轻语法 | 行内语法开关、新待办插在顶部还是底部 | 同上 |
 | 专注联动与提醒 | 开始时启动专注倒计时和时长、带时刻的待办到点提醒、子任务全勾完自动完成 | `TodoFocusSettingsSection.tsx` |
 | 快捷键 | 全局快速添加 | `TodoShortcutSection.tsx` |
@@ -41,10 +41,10 @@
 | 带时刻的待办只在到点后 5 分钟内提醒一次，没有提前量 | `useTodoTimedReminders.ts`（`TIMED_REMINDER_WINDOW_MS`） |
 | 已安排的待办到期时只提醒高优先级的，写死 | `dueReminders.ts`（`pickDueReminders`） |
 | 顺延时每条待办换新 id、`createdAt` 改成顺延那一刻，所以现在算不出「顺延了几天」，「按创建时间排序」对顺延过的待办也不准 | `useTodoRollover.ts` |
-| 待办没有截止日字段；Rust 侧的结构是逐个字段列出的，加字段要前后端一起改 | `types.ts`、`src-tauri/src/todos/model.rs` |
-| 每日 Markdown 的文件名固定是 `日期.md` | `src-tauri/src/system/todo_export.rs` |
+| 待办没有截止日字段；Rust 侧的结构是逐个字段列出的，加字段要前后端一起改 | `types.ts`、`src/desktop/tauri/src/todos/model.rs` |
+| 每日 Markdown 的文件名固定是 `日期.md` | `src/desktop/tauri/src/system/todo_export.rs` |
 | 导出时项目名、子任务、备注总是写出，只有优先级和用时能选 | `markdown.ts` |
-| 偏好存在 `fuyu-todo-prefs`，已在同步白名单里，读取时缺的字段补默认值 | `todoPrefs.ts`、`src-tauri/src/sync/settings_whitelist.json` |
+| 偏好存在 `fuyu-todo-prefs`，已在同步白名单里，读取时缺的字段补默认值 | `todoPrefs.ts`、`src/desktop/tauri/src/sync/settings_whitelist.json` |
 
 ## 第 1 步：提醒
 
@@ -59,7 +59,7 @@
 
 偏好字段：`timedReminderLeadMinutes`（0、5、10、15、30）、`dueReminderScope`（`off`、`high`、`highMedium`、`all`）、`wrapUpReminderEnabled`、`wrapUpReminderTime`。
 
-核实的结果（C140.1，2026-11-19）：带时刻的待办同时会映射成今天的日程（`src/features/calendar/todoEvents.ts`），日历默认在开始前 1 分钟弹会前提醒（`useMeetingBanner.ts`），待办自己到点再弹一次。两边都是默认开，所以这个重复在加提前量之前就有。日历是经 `todos/v1` 服务拿待办的，要让它知道「待办自己会提醒」得给这个对外的服务加字段，C140.1 没动它，怎么去重等用户定。
+核实的结果（C140.1，2026-11-19）：带时刻的待办同时会映射成今天的日程（`src/desktop/ui/features/calendar/todoEvents.ts`），日历默认在开始前 1 分钟弹会前提醒（`useMeetingBanner.ts`），待办自己到点再弹一次。两边都是默认开，所以这个重复在加提前量之前就有。日历是经 `todos/v1` 服务拿待办的，要让它知道「待办自己会提醒」得给这个对外的服务加字段，C140.1 没动它，怎么去重等用户定。
 
 ## 第 2 步：设置页分标签，补默认值和导出选项
 
@@ -74,7 +74,7 @@
 
 偏好字段：`defaultProject`（项目 id，空字符串是「临时」）、`defaultPriority`、`recurrenceHolidayAware`、`markdownProject`、`markdownSubtasks`、`markdownNote`、`noteTemplate`、`markdownFileName`。
 
-分标签的实现：功能目录不能引用设置窗口里的组件，标签条要用 `src/components/settings/` 里共用的，或者照「外观」页的做法；动手时先看它是怎么接的。
+分标签的实现：功能目录不能引用设置窗口里的组件，标签条要用 `src/desktop/ui/components/settings/` 里共用的，或者照「外观」页的做法；动手时先看它是怎么接的。
 
 ## 第 3 步：截止日和顺延天数
 
@@ -139,9 +139,9 @@
 
 | 子任务 | 范围 | 验证 |
 |---|---|---|
-| C140.1 提醒 | `src/features/todos/`（偏好、两个提醒钩子、设置分节、文案） | `pnpm check`、`pnpm build`、单元测试补提前量和范围的用例、`pnpm test:regression` |
-| C140.2 分标签和小项 | `src/features/todos/`、`src/i18n/`、`src-tauri/src/system/todo_export.rs`（只有做文件名格式时） | 同上；做文件名格式时加 `cargo test` 和 `pnpm build:exe` |
-| C140.3 截止日和顺延天数 | `src/features/todos/`、`src-tauri/src/todos/`、`packages/plugin-services/`、`docs/architecture/contracts.md` | `pnpm check`、`cargo test`、`pnpm build:exe`、双机同步的用例 |
-| C140.4 本周小结 | `src/features/todos/island/` | `pnpm check`、`pnpm build`、`pnpm test:regression` |
+| C140.1 提醒 | `src/desktop/ui/features/todos/`（偏好、两个提醒钩子、设置分节、文案） | `pnpm check`、`pnpm build`、单元测试补提前量和范围的用例、`pnpm test:regression` |
+| C140.2 分标签和小项 | `src/desktop/ui/features/todos/`、`src/desktop/ui/i18n/`、`src/desktop/tauri/src/system/todo_export.rs`（只有做文件名格式时） | 同上；做文件名格式时加 `cargo test` 和 `pnpm build:exe` |
+| C140.3 截止日和顺延天数 | `src/desktop/ui/features/todos/`、`src/desktop/tauri/src/todos/`、`packages/plugin-services/`、`docs/architecture/contracts.md` | `pnpm check`、`cargo test`、`pnpm build:exe`、双机同步的用例 |
+| C140.4 本周小结 | `src/desktop/ui/features/todos/island/` | `pnpm check`、`pnpm build`、`pnpm test:regression` |
 
 每步做完都要 `pnpm settings:index` 重写设置搜索索引，并把定下来的界面约定写进 [design/todos.md](../../design/todos.md)。

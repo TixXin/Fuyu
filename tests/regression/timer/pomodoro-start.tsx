@@ -1,11 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import "../../../src/components/island-widget/IslandWidget.css";
-import "../../../src/features/daily-widgets/dailyWidgets.css";
-import { I18nProvider } from "../../../src/i18n";
-import { DAILY_WIDGETS_KEY } from "../../../src/features/daily-widgets/storage";
-import { PomodoroWidget } from "../../../src/features/daily-widgets/FocusWidgets";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/components/island-widget/IslandWidget.css";
+import "../../../src/desktop/ui/features/daily-widgets/dailyWidgets.css";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { DAILY_WIDGETS_KEY } from "../../../src/desktop/ui/features/daily-widgets/storage";
+import { PomodoroWidget } from "../../../src/desktop/ui/features/daily-widgets/FocusWidgets";
 
 localStorage.removeItem(DAILY_WIDGETS_KEY);
 

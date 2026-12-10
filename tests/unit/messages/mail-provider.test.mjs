@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mailProviderOf, sharedMailProvider } from "../../../src/features/messages/mail/mailProvider.ts";
+import { mailProviderOf, sharedMailProvider } from "../../../src/desktop/ui/features/messages/mail/mailProvider.ts";
 
 test("mailProviderOf knows the services with a logo by the address's domain", () => {
   assert.equal(mailProviderOf("me@qq.com"), "qq");

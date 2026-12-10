@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addPieces, EMPTY_QUEUE, moveKey, queueParts, queueRows, queueSteps, removeKey, toggleEntry } from "../../../src/features/clipboard/pasteQueue.ts";
-import { MAX_SPLIT_PARTS, nextSplitMode, splitText } from "../../../src/features/clipboard/splitText.ts";
+import { addPieces, EMPTY_QUEUE, moveKey, queueParts, queueRows, queueSteps, removeKey, toggleEntry } from "../../../src/desktop/ui/features/clipboard/pasteQueue.ts";
+import { MAX_SPLIT_PARTS, nextSplitMode, splitText } from "../../../src/desktop/ui/features/clipboard/splitText.ts";
 
 const item = (id, text) => ({ id, kind: "text", text, preview: text, hash: "", createdAt: 1, copiedAt: 1, favorite: false });
 

@@ -15,8 +15,8 @@ import {
   todoFrom,
   truncateForEdit,
   updateQueuedQuestion,
-} from "../../../src/features/ask/conversation.ts";
-import { voiceViewOf } from "../../../src/features/ask/voiceView.ts";
+} from "../../../src/desktop/ui/features/ask/conversation.ts";
+import { voiceViewOf } from "../../../src/desktop/ui/features/ask/voiceView.ts";
 
 const done = (id, question, answer) => ({ id, question, answer, state: "done", failure: null });
 

@@ -10,11 +10,11 @@
 | AGENTS.md 目录总览 | `plugins/` 写成「示例、待签名的官方插件…」 | 现在只有 `v3/official/` 和冻结的第 2 版索引（overview.md 是对的） |
 | AGENTS.md 常用命令 | `pnpm check` 的说明漏了 `check:secrets`、`check:rust-types`；表里没有 `check:rust-types`、`gen:rust-types`、`verify` | 对照 package.json 补上 |
 | AGENTS.md 对外契约 | 窗口 label 只列 4 个 | 和上面的窗口表、`tauri.conf.json` 对齐 |
-| src-tauri/AGENTS.md 目标结构 | 少 `timer/`、`sync/`、`voice_input/`、`wallpaper/`、`im_sources/`、`toast_notifications/`、`theme_market.rs`、`uninstall_cleanup.rs`、`tray_visibility.rs`、`messages_plugin.rs`、`emit_diagnostics.rs`、`user_error_codes.json`；`phone_push`、`device_use` 现在是目录 | 更新目录地图 |
-| src-tauri/AGENTS.md | `macos/`「第 0 步只有空实现」 | 现在 42 个文件，都是真实现 |
-| src-tauri/AGENTS.md 第 149 行 | `undocumented_unsafe_blocks` 为 deny | Cargo.toml 只有 `unwrap_used`、`expect_used`；删掉这一项 |
-| src/AGENTS.md 目标结构 | 漏 `windows/drag-grid/`、`windows/tray-menu/`、`features/timer/`、`voice-input/`、`sync/` | 更新 |
-| src/AGENTS.md 新增命令清单第 1 步 | 写「在 `generate_handler!` 中注册」 | 现在是各模块的 `tauri_commands!`，由 `lib.rs` 的 `collect_commands!` 汇总 |
+| src/desktop/tauri/AGENTS.md 目标结构 | 少 `timer/`、`sync/`、`voice_input/`、`wallpaper/`、`im_sources/`、`toast_notifications/`、`theme_market.rs`、`uninstall_cleanup.rs`、`tray_visibility.rs`、`messages_plugin.rs`、`emit_diagnostics.rs`、`user_error_codes.json`；`phone_push`、`device_use` 现在是目录 | 更新目录地图 |
+| src/desktop/tauri/AGENTS.md | `macos/`「第 0 步只有空实现」 | 现在 42 个文件，都是真实现 |
+| src/desktop/tauri/AGENTS.md 第 149 行 | `undocumented_unsafe_blocks` 为 deny | Cargo.toml 只有 `unwrap_used`、`expect_used`；删掉这一项 |
+| src/desktop/ui/AGENTS.md 目标结构 | 漏 `windows/drag-grid/`、`windows/tray-menu/`、`features/timer/`、`voice-input/`、`sync/` | 更新 |
+| src/desktop/ui/AGENTS.md 新增命令清单第 1 步 | 写「在 `generate_handler!` 中注册」 | 现在是各模块的 `tauri_commands!`，由 `lib.rs` 的 `collect_commands!` 汇总 |
 
 ## 第 2 批：架构现状文档
 
@@ -67,8 +67,8 @@
 合并：research/clipboard-managers.md 和 clipboard-apps.md；desktop-frameworks 三份。合并或在附属文件开头写「附录」。
 
 功能文档里写错的：
-- features/voice-input.md：路径改到 `src/features/voice-input/`
-- features/onboarding.md 第 57 行：改到 `src/windows/island/first-hints/`
+- features/voice-input.md：路径改到 `src/desktop/ui/features/voice-input/`
+- features/onboarding.md 第 57 行：改到 `src/desktop/ui/windows/island/first-hints/`
 - features/data-home.md 第 52 行：`scripts/tasks/install-island-plugin.mjs` 不存在
 - features/updater.md 第 70、174 行：`plugin_host/market.rs` 已删，lane 已去掉
 - features/local-api.md 第 3 行：现在是第 3 版内置插件 `local-api`
@@ -87,6 +87,6 @@
 
 ## 代码问题（不在这五批里，另开任务）
 
-- `src-tauri/src/win32/plugin_window/`（desktop.rs、mod.rs、paint.rs）还在 git 里，`win32/mod.rs` 没声明，是死代码。
+- `src/desktop/tauri/src/win32/plugin_window/`（desktop.rs、mod.rs、paint.rs）还在 git 里，`win32/mod.rs` 没声明，是死代码。
 - `tests/unit/settings/feature-boundaries.test.mjs:34` 的 `SHELL_READS` 还有已删的 `plugins`、`plugin-views`。
-- `src-tauri/src/emit_diagnostics.rs:66` 还有没人发的 `plugin-notification`。
+- `src/desktop/tauri/src/emit_diagnostics.rs:66` 还有没人发的 `plugin-notification`。

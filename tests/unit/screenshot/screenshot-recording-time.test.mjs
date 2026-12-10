@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clockTime, elapsedOf } from "../../../src/features/screenshot/recordingTime.ts";
+import { clockTime, elapsedOf } from "../../../src/desktop/ui/features/screenshot/recordingTime.ts";
 
 const recording = { phase: "recording", countdown: 0, paused: false, elapsedMs: 4_000, sinceMs: 10_000 };
 

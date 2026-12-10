@@ -1,8 +1,8 @@
 import { act } from "react";
 import { emit } from "@tauri-apps/api/event";
-import { DEV_ISLAND_ACTION_EVENT } from "../../../src/features/island-bridge/api";
-import { windowSlots } from "../../../src/features/plugin-kernel/slots";
-import type { IpcLedger } from "../../../src/features/plugin-kernel/ipcLedger";
+import { DEV_ISLAND_ACTION_EVENT } from "../../../src/desktop/ui/features/island-bridge/api";
+import { windowSlots } from "../../../src/desktop/ui/features/plugin-kernel/slots";
+import type { IpcLedger } from "../../../src/desktop/ui/features/plugin-kernel/ipcLedger";
 
 export type Places = Map<string, Set<string>>;
 

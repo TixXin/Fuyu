@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { asksUser, isUnseen, markSeen, sessionKey } from "../../../src/features/agent-status/unseen.ts";
+import { asksUser, isUnseen, markSeen, sessionKey } from "../../../src/desktop/ui/features/agent-status/unseen.ts";
 
 const session = (phase, updatedAt, turnStartedAt = updatedAt - 100) => ({
   provider: "claudeCode", sessionId: "s1", phase, updatedAt, turnStartedAt,

@@ -1,13 +1,13 @@
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import "../../../src/styles/tokens.css";
+import "../../../src/desktop/ui/styles/tokens.css";
 import { switchOff } from "../plugin/builtinsOffMocks";
 import { until } from "../shared/pollUntil";
-import { windowSlots } from "../../../src/features/plugin-kernel/slots";
-import { islandContributions } from "../../../src/features/plugin-kernel/useIslandContributions";
-import { IslandApp } from "../../../src/windows/island/IslandApp";
-import { ONBOARDING_DEMO_STORAGE_KEY } from "../../../src/windows/onboarding/storage";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
+import { windowSlots } from "../../../src/desktop/ui/features/plugin-kernel/slots";
+import { islandContributions } from "../../../src/desktop/ui/features/plugin-kernel/useIslandContributions";
+import { IslandApp } from "../../../src/desktop/ui/windows/island/IslandApp";
+import { ONBOARDING_DEMO_STORAGE_KEY } from "../../../src/desktop/ui/windows/onboarding/storage";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const original = new Map(Object.entries(localStorage).filter(([key]) => key.startsWith("fuyu-")));

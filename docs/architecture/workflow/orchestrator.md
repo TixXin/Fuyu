@@ -29,5 +29,5 @@ node scripts/orchestrator/cli.mjs sync
 node scripts/orchestrator/cli.mjs usage
 node scripts/orchestrator/cli.mjs status
 node scripts/orchestrator/cli.mjs run --dry-run --once
-node scripts/orchestrator/cli.mjs run --dry-run --hours 1 --interval-sec 60 --log src-tauri/target/orchestrator/dry-run.ndjson --stop-file src-tauri/target/orchestrator/dry-run.stop
+node scripts/orchestrator/cli.mjs run --dry-run --hours 1 --interval-sec 60 --log src/desktop/tauri/target/orchestrator/dry-run.ndjson --stop-file src/desktop/tauri/target/orchestrator/dry-run.stop
 ```

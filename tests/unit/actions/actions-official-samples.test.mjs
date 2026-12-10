@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { actionIdOfPath, checkAction, reviewActionText } from "../../../packages/plugin-market/src/actions/index.mjs";
-import { httpRequest } from "../../../src/features/actions/host/http.mjs";
-import { inputMatches } from "../../../src/features/actions/host/match.mjs";
-import { runSteps } from "../../../src/features/actions/host/runner.mjs";
-import { createSteps } from "../../../src/features/actions/host/steps.mjs";
-import { MARKET_SAMPLE_NAMES, marketSampleText, officialSample, SAMPLE_KEYS } from "../../../src/features/actions/settings/officialActions.ts";
-import { templateDoc } from "../../../src/features/actions/settings/templates.ts";
+import { httpRequest } from "../../../src/desktop/ui/features/actions/host/http.mjs";
+import { inputMatches } from "../../../src/desktop/ui/features/actions/host/match.mjs";
+import { runSteps } from "../../../src/desktop/ui/features/actions/host/runner.mjs";
+import { createSteps } from "../../../src/desktop/ui/features/actions/host/steps.mjs";
+import { MARKET_SAMPLE_NAMES, marketSampleText, officialSample, SAMPLE_KEYS } from "../../../src/desktop/ui/features/actions/settings/officialActions.ts";
+import { templateDoc } from "../../../src/desktop/ui/features/actions/settings/templates.ts";
 
 const MARKET_KEYS = SAMPLE_KEYS.filter((key) => key !== "vscode");
 

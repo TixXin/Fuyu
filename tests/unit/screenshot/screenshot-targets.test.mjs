@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fullWindowAt, layersAt, layersKey, stepLayer } from "../../../src/features/screenshot/targets.ts";
+import { fullWindowAt, layersAt, layersKey, stepLayer } from "../../../src/desktop/ui/features/screenshot/targets.ts";
 
 const BOUNDS = { width: 1920, height: 1080 };
 const window = (z, x, y, width, height) => ({ window: z, element: false, x, y, width, height });

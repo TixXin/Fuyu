@@ -2,19 +2,19 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/base.css";
-import { isPanelOpen } from "../../../src/components/island-widget/panelAwake";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settings";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/base.css";
+import { isPanelOpen } from "../../../src/desktop/ui/components/island-widget/panelAwake";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
 import {
   DESKTOP_WIDGETS_STORAGE_KEY,
   type DesktopWidgetRect,
   type DesktopWidgetsSettings,
-} from "../../../src/features/desktop-widgets/types";
-import { DESKTOP_GRID_STEP } from "../../../src/features/desktop-widgets/layout";
-import { DESKTOP_WIDGETS_VISIBILITY_EVENT } from "../../../src/features/desktop-widgets/api";
-import { TodosGate } from "../../../src/features/todos/TodosGate";
+} from "../../../src/desktop/ui/features/desktop-widgets/types";
+import { DESKTOP_GRID_STEP } from "../../../src/desktop/ui/features/desktop-widgets/layout";
+import { DESKTOP_WIDGETS_VISIBILITY_EVENT } from "../../../src/desktop/ui/features/desktop-widgets/api";
+import { TodosGate } from "../../../src/desktop/ui/features/todos/TodosGate";
 import { until } from "../shared/pollUntil";
 
 const automated = new URLSearchParams(location.search).has("test");
@@ -143,10 +143,10 @@ mockIPC((command, payload) => {
 }, { shouldMockEvents: true });
 mockWindows("desktop-widgets", "main");
 
-const { DesktopWidgetsApp } = await import("../../../src/windows/desktop-widgets/DesktopWidgetsApp");
-await import("../../../src/features/desktop-widgets/plugin/settings");
-const { settingsSections } = await import("../../../src/features/plugin-kernel/settingsSlots");
-const { SlotView } = await import("../../../src/features/plugin-kernel/SlotView");
+const { DesktopWidgetsApp } = await import("../../../src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp");
+await import("../../../src/desktop/ui/features/desktop-widgets/plugin/settings");
+const { settingsSections } = await import("../../../src/desktop/ui/features/plugin-kernel/settingsSlots");
+const { SlotView } = await import("../../../src/desktop/ui/features/plugin-kernel/SlotView");
 
 const stage = document.getElementById("stage")!;
 const narrow = document.getElementById("narrow")!;

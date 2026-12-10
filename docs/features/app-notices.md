@@ -12,8 +12,8 @@
 
 ## 怎么实现
 
-- 内置插件 `app-notices`（`src/features/builtins.json`，`defaultOff: true`），后台程序 `listener`。前端在 `src/features/app-notices/`，后端在 `src-tauri/src/app_notices/`。
-- 后端订阅共用的 Toast 监听中心 `src-tauri/src/toast_notifications/`（和 QQ、7 款聊天软件共用一个 `UserNotificationListener` 轮询线程），按勾选应用的 AUMID 精确匹配。
+- 内置插件 `app-notices`（`src/desktop/ui/features/builtins.json`，`defaultOff: true`），后台程序 `listener`。前端在 `src/desktop/ui/features/app-notices/`，后端在 `src/desktop/tauri/src/app_notices/`。
+- 后端订阅共用的 Toast 监听中心 `src/desktop/tauri/src/toast_notifications/`（和 QQ、7 款聊天软件共用一个 `UserNotificationListener` 轮询线程），按勾选应用的 AUMID 精确匹配。
 - 开启或改勾选后，第一次轮询只记下通知中心里已有的通知，不弹；之后新出现的才弹，每次轮询最多 5 条。和另一个浮屿实例共存、本实例让位时不弹（`coexist::banner_visible`）。
 - 横幅走 `island-notices/v1` 窗口服务（`pluginId: "app-notices"`），带一个「打开」按钮，动作 ID 是 `open:<AUMID>`。打开应用：AUMID 带 `!` 的打包应用用 `IApplicationActivationManager` 激活，其他的用 `explorer.exe shell:AppsFolder\<AUMID>`。只能打开出现在最近列表或已勾选里的应用。
 - 图标用 `AppInfo.GetFromAppUserModelId(...).DisplayInfo.GetLogo(64×64)` 读成 data URL，按应用缓存在内存里；读不到就不带图标。

@@ -2,8 +2,9 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
+import { DESKTOP_UI_DIR, isOtherAppDir } from "./app-dirs.mjs";
 
-const ROOT_DIR = "src";
+const ROOT_DIR = DESKTOP_UI_DIR;
 
 function getAttr(opening, name, sf) {
   for (const prop of opening.attributes.properties) {
@@ -154,6 +155,7 @@ function collectFiles(dir, root, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === "node_modules" || entry.name === "dist") continue;
     const full = join(dir, entry.name);
+    if (entry.isDirectory() && isOtherAppDir(relative(root, full))) continue;
     if (entry.isDirectory()) collectFiles(full, root, out);
     else if (entry.name.endsWith(".tsx") || entry.name.endsWith(".css")) {
       out.push(relative(root, full).split(sep).join("/"));

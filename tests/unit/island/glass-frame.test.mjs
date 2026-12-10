@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { frameLuminance, glassFramePlacement, parseGlassMessage } from "../../../src/windows/island/glassFrame.ts";
-import { resolveGlassStatus, taskbarHidesGlass } from "../../../src/windows/island/glassStatus.ts";
+import { frameLuminance, glassFramePlacement, parseGlassMessage } from "../../../src/desktop/ui/windows/island/glassFrame.ts";
+import { resolveGlassStatus, taskbarHidesGlass } from "../../../src/desktop/ui/windows/island/glassStatus.ts";
 
 function frameBytes(rect, width, height, pixel) {
   const bytes = new Uint8Array(24 + width * height * 4);

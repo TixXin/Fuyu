@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { I18nProvider, TRANSLATIONS } from "../../../src/i18n";
-import type { SyncStatus } from "../../../src/features/sync/api";
+import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
+import type { SyncStatus } from "../../../src/desktop/ui/features/sync/api";
 
 type Tools = {
   check: (condition: unknown, message: string) => void;
@@ -12,7 +12,7 @@ type Tools = {
 };
 
 export async function checkLanSection(parent: HTMLElement, status: SyncStatus, { check, settle, setInputValue, overflowing, calls }: Tools) {
-  const { SyncLanSection } = await import("../../../src/features/sync/SyncLanSection");
+  const { SyncLanSection } = await import("../../../src/desktop/ui/features/sync/SyncLanSection");
   const lanBox = document.createElement("div");
   lanBox.style.cssText = "width: 340px; display: grid; gap: 8px;";
   parent.append(lanBox);

@@ -113,17 +113,17 @@ test("a smoke test started ahead counts only for the Windows build the release u
 test("the release PR starts only from a version commit that changes nothing but the version, the notes, the settings indices and their snapshot", () => {
   const files = [
     "package.json",
-    "src-tauri/tauri.conf.json",
-    "src-tauri/Cargo.toml",
-    "src-tauri/Cargo.lock",
+    "src/desktop/tauri/tauri.conf.json",
+    "src/desktop/tauri/Cargo.toml",
+    "src/desktop/tauri/Cargo.lock",
     "docs/releases/v1.2.0-beta.1.md",
-    "src/windows/settings/searchIndex.json",
-    "src/windows/settings/whatsNewIndex.json",
+    "src/desktop/ui/windows/settings/searchIndex.json",
+    "src/desktop/ui/windows/settings/whatsNewIndex.json",
     "tests/regression/snapshots/release/version-history.html",
   ];
   assert.equal(versionCommitProblem({ subject: "chore(release): 1.2.0-beta.1", files, version: "1.2.0-beta.1" }), null);
   assert.match(versionCommitProblem({ subject: "feat(x): y", files, version: "1.2.0-beta.1" }), /not "chore\(release\): 1\.2\.0-beta\.1"/);
-  assert.match(versionCommitProblem({ subject: "chore(release): 1.2.0-beta.1", files: [...files, "src/main.tsx"], version: "1.2.0-beta.1" }), /also changes src\/main\.tsx/);
+  assert.match(versionCommitProblem({ subject: "chore(release): 1.2.0-beta.1", files: [...files, "src/desktop/ui/main.tsx"], version: "1.2.0-beta.1" }), /also changes src\/desktop\/ui\/main\.tsx/);
   assert.match(openRequest([]).error, /--body/);
   assert.deepEqual(openRequest(["--body", "package.json", "--unverified"]), { body: "package.json", unverified: true });
 });

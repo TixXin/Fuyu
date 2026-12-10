@@ -8,7 +8,7 @@
 | [regression/](regression/README.md) | 回归页：一个 `.html` 加一个 `.tsx`，在无头 Chrome 里跑，带 DOM 快照 | `pnpm test:regression [词]` |
 | [scripts/](scripts/README.md) | 仓库自己的脚本（发布、合并队列、门禁、各项检查）的单测 | `pnpm test:changed`；单个文件见下 |
 
-Rust 的测试在 `src-tauri/` 里（内联测试或同目录 `tests.rs`），不在这里。
+Rust 的测试在 `src/desktop/tauri/` 里（内联测试或同目录 `tests.rs`），不在这里。
 
 ## 常用命令
 

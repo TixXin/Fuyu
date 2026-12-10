@@ -12,7 +12,7 @@ const lint = async (code, filePath) => {
   return result.messages.map(({ ruleId, line }) => `${line}:${ruleId}`);
 };
 
-const hostPaths = ["src/features/timer/host/probe.mjs", "src/features/notes/host/index.mjs", "src/features/timer/host/probe.ts", "packages/plugin-base/src/host/probe.mjs"];
+const hostPaths = ["src/desktop/ui/features/timer/host/probe.mjs", "src/desktop/ui/features/notes/host/index.mjs", "src/desktop/ui/features/timer/host/probe.ts", "packages/plugin-base/src/host/probe.mjs"];
 
 const violations = [
   'import { invoke } from "@tauri-apps/api/core";',
@@ -62,7 +62,7 @@ test("node modules, the base and pure domain functions are allowed in host code"
 
 test("code outside host/ keeps the browser rules only", async () => {
   const code = 'import { useState } from "react";\nimport { readStorage } from "../../lib/storage.ts";\nexport const x = [useState, readStorage, window.innerWidth];';
-  assert.deepEqual(await lint(code, "src/features/timer/TimerPanel.tsx"), []);
+  assert.deepEqual(await lint(code, "src/desktop/ui/features/timer/TimerPanel.tsx"), []);
   assert.deepEqual(await lint(code, "packages/plugin-base/src/client/probe.mjs"), []);
 });
 

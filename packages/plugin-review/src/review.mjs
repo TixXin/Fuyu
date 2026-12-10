@@ -173,6 +173,9 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
   if (facts.permissions.includes("approvals:decide")) {
     add("yellow", "sensitive", "声明了 Agent 审批裁决权限（approvals:decide），可代用户允许或拒绝 Agent 命令", { file: "package.json", detail: "approvals:decide", kind: "approvals-decide" });
   }
+  if (facts.permissions.includes("approvals:submit")) {
+    add("yellow", "sensitive", "声明了 Agent 审批提交权限（approvals:submit），可以替没有审批钩子的代理在岛上弹审批卡片，并据结果放行或拦截它的命令", { file: "package.json", detail: "approvals:submit", kind: "approvals-submit" });
+  }
   if (facts.permissions.includes("system:read")) {
     add("yellow", "manifest", "声明了系统状态读取权限（system:read），可读取音量、亮度、音频设备、硬件与防休眠状态", { file: "package.json", detail: "system:read" });
   }

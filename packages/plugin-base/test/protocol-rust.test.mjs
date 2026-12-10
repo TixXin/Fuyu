@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { SHARED_MODULES } from "@fuyu/plugin-base/protocol";
 
-const rustTable = fileURLToPath(new URL("../../../src-tauri/src/plugin_kernel/protocol.rs", import.meta.url));
+const rustTable = fileURLToPath(new URL("../../../src/desktop/tauri/src/plugin_kernel/protocol.rs", import.meta.url));
 
 function servedByRust() {
   const source = readFileSync(rustTable, "utf8");

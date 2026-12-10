@@ -1,15 +1,15 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import { ClipboardHistoryPanel } from "../../../src/features/clipboard/ClipboardHistoryPanel";
-import type { ClipboardHistoryItem, ClipboardHistorySnapshot } from "../../../src/features/clipboard/api";
-import { FileShelfPanel } from "../../../src/features/file-shelf/FileShelfPanel";
-import type { FileShelfItem } from "../../../src/features/file-shelf/api";
-import type { FileShelfController } from "../../../src/features/file-shelf/useFileShelf";
-import { loadPinyin } from "../../../src/features/clipboard/popupQuery";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { ClipboardHistoryPanel } from "../../../src/desktop/ui/features/clipboard/ClipboardHistoryPanel";
+import type { ClipboardHistoryItem, ClipboardHistorySnapshot } from "../../../src/desktop/ui/features/clipboard/api";
+import { FileShelfPanel } from "../../../src/desktop/ui/features/file-shelf/FileShelfPanel";
+import type { FileShelfItem } from "../../../src/desktop/ui/features/file-shelf/api";
+import type { FileShelfController } from "../../../src/desktop/ui/features/file-shelf/useFileShelf";
+import { loadPinyin } from "../../../src/desktop/ui/features/clipboard/popupQuery";
 import { until } from "../shared/pollUntil";
 
 const automated = new URLSearchParams(location.search).has("test");

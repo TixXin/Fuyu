@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FIRST_HINTS } from "../../../src/windows/island/first-hints/catalog.ts";
+import { FIRST_HINTS } from "../../../src/desktop/ui/windows/island/first-hints/catalog.ts";
 import {
   dueHints,
   EMPTY_FIRST_HINTS,
@@ -10,8 +10,8 @@ import {
   nextFirstHint,
   normalizeFirstHints,
   setFirstHintsOff,
-} from "../../../src/windows/island/first-hints/hints.ts";
-import { en, zhCN } from "../../../src/i18n/sections/island.ts";
+} from "../../../src/desktop/ui/windows/island/first-hints/hints.ts";
+import { en, zhCN } from "../../../src/desktop/ui/i18n/sections/island.ts";
 
 const day = (d, h = 10) => new Date(2026, 10, d, h).getTime();
 const spec = (id) => FIRST_HINTS.find((item) => item.id === id);

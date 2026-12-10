@@ -5,11 +5,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import * as storageModule from "../../../src/features/todos/storage.ts";
-import * as todoPrefsModule from "../../../src/features/todos/todoPrefs.ts";
-import * as todoStoreModule from "../../../src/features/todos/todoStore.ts";
+import * as storageModule from "../../../src/desktop/ui/features/todos/storage.ts";
+import * as todoPrefsModule from "../../../src/desktop/ui/features/todos/todoPrefs.ts";
+import * as todoStoreModule from "../../../src/desktop/ui/features/todos/todoStore.ts";
 
-const TODOS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../src/features/todos");
+const TODOS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../src/desktop/ui/features/todos");
 const SHARED_MODULES = new Map([
   [path.join(TODOS_DIR, "storage.ts"), storageModule],
   [path.join(TODOS_DIR, "todoPrefs.ts"), todoPrefsModule],

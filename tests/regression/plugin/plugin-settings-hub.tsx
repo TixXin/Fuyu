@@ -1,15 +1,15 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/SettingsWindow.css";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
 import { configCalls, HOST, ipc, PLUGIN, held, market } from "./pluginPageMocks";
-import { I18nProvider } from "../../../src/i18n";
-import type { PluginHostView, PluginStatus } from "../../../src/windows/settings/usePluginHostStatus";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import type { PluginHostView, PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 
-const { PluginSettingsHubView } = await import("../../../src/windows/settings/PluginSettingsHubPage");
-const { takePluginDetailRequest } = await import("../../../src/windows/settings/pluginPageHandoff");
+const { PluginSettingsHubView } = await import("../../../src/desktop/ui/windows/settings/PluginSettingsHubPage");
+const { takePluginDetailRequest } = await import("../../../src/desktop/ui/windows/settings/pluginPageHandoff");
 
 market.reach = true;
 const open = (plugins: PluginStatus[]): PluginHostView => ({ connection: "open", plugins, host: HOST, memory: null, safeMode: null });

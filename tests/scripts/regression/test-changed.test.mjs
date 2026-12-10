@@ -49,58 +49,58 @@ test("a page or test is picked when a file it imports, directly or not, changed"
 test("builtins-off runs only the part of the switched-off feature whose files changed, and every part for shared code", (t) => {
   const root = fixture({
     "tests/regression/plugin/builtins-off.html": '<script type="module" src="/tests/regression/plugin/builtins-off.tsx"></script>',
-    "tests/regression/plugin/builtins-off.tsx": 'import "../../../src/windows/island/shell.ts";',
-    "src/windows/island/shell.ts": "export {};",
-    "src/features/timer/plugin/island.tsx": "export {};",
-    "src/features/media/MusicPlayerPanel.tsx": "export {};",
+    "tests/regression/plugin/builtins-off.tsx": 'import "../../../src/desktop/ui/windows/island/shell.ts";',
+    "src/desktop/ui/windows/island/shell.ts": "export {};",
+    "src/desktop/ui/features/timer/plugin/island.tsx": "export {};",
+    "src/desktop/ui/features/media/MusicPlayerPanel.tsx": "export {};",
   });
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const pages = ["plugin/builtins-off.html?self", "plugin/builtins-off.html?only=timer", "plugin/builtins-off.html?only=music"];
   const picked = (changed) => select({ changed, pages, unitTests: [], root }).pages;
-  assert.deepEqual(picked(["src/features/timer/plugin/island.tsx"]), ["plugin/builtins-off.html?only=timer"]);
-  assert.deepEqual(picked(["src/features/media/MusicPlayerPanel.tsx"]), ["plugin/builtins-off.html?only=music"]);
-  assert.deepEqual(picked(["src/windows/island/shell.ts"]), pages);
+  assert.deepEqual(picked(["src/desktop/ui/features/timer/plugin/island.tsx"]), ["plugin/builtins-off.html?only=timer"]);
+  assert.deepEqual(picked(["src/desktop/ui/features/media/MusicPlayerPanel.tsx"]), ["plugin/builtins-off.html?only=music"]);
+  assert.deepEqual(picked(["src/desktop/ui/windows/island/shell.ts"]), pages);
   assert.deepEqual(picked(["tests/regression/plugin/builtins-off.html"]), pages);
   assert.deepEqual(picked(["src/elsewhere.ts"]), []);
 });
 
 test("Rust changes run the tests of the touched modules, anything else runs the whole lib", () => {
   assert.equal(rustFilters(["src/a.ts"]), null);
-  assert.deepEqual(rustFilters(["src-tauri/src/island/geometry.rs", "src-tauri/src/island/tests.rs", "src-tauri/src/tray.rs"]), ["island::", "tray::"]);
-  assert.deepEqual(rustFilters(["src-tauri/src/lib.rs"]), []);
-  assert.deepEqual(rustFilters(["src-tauri/Cargo.toml"]), []);
+  assert.deepEqual(rustFilters(["src/desktop/tauri/src/island/geometry.rs", "src/desktop/tauri/src/island/tests.rs", "src/desktop/tauri/src/tray.rs"]), ["island::", "tray::"]);
+  assert.deepEqual(rustFilters(["src/desktop/tauri/src/lib.rs"]), []);
+  assert.deepEqual(rustFilters(["src/desktop/tauri/Cargo.toml"]), []);
 });
 
-test("a data file outside src-tauri runs the tests of the Rust modules that read it", (t) => {
+test("a data file outside src/desktop/tauri runs the tests of the Rust modules that read it", (t) => {
   const root = fixture({
-    "src/features/builtins.json": "[]",
-    "src/features/timer/island.tsx": "export {};",
+    "src/desktop/ui/features/builtins.json": "[]",
+    "src/desktop/ui/features/timer/island.tsx": "export {};",
     "packages/generated/rust.mjs": "export {};",
-    "src-tauri/tauri.conf.json": "{}",
-    "src-tauri/src/plugin_kernel/builtins.rs": 'const CATALOG: &str = include_str!("../../../src/features/builtins.json");',
-    "src-tauri/src/plugin_kernel/mod.rs": 'fn dir() -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/features") }',
-    "src-tauri/src/plugin_kernel/tests.rs": 'const GENERATED: &str = "../packages/generated";\nconst CONF: &str = include_str!("../../tauri.conf.json");',
-    "src-tauri/src/pets/tests.rs": 'assert!(reject("../x.webp"));',
+    "src/desktop/tauri/tauri.conf.json": "{}",
+    "src/desktop/tauri/src/plugin_kernel/builtins.rs": 'const CATALOG: &str = include_str!("../../../ui/features/builtins.json");',
+    "src/desktop/tauri/src/plugin_kernel/mod.rs": 'fn dir() -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ui/features") }',
+    "src/desktop/tauri/src/plugin_kernel/tests.rs": 'const GENERATED: &str = "../../../packages/generated";\nconst CONF: &str = include_str!("../../tauri.conf.json");',
+    "src/desktop/tauri/src/pets/tests.rs": 'assert!(reject("../x.webp"));',
   });
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const readers = rustReaders(root);
   const rust = (changed) => select({ changed, pages: [], unitTests: [], root, readers }).rust;
-  assert.deepEqual(rust(["src/features/builtins.json"]), ["plugin_kernel::"]);
+  assert.deepEqual(rust(["src/desktop/ui/features/builtins.json"]), ["plugin_kernel::"]);
   assert.deepEqual(rust(["packages/generated/rust.mjs"]), ["plugin_kernel::"]);
-  assert.equal(rust(["src/features/timer/island.tsx"]), null);
-  assert.deepEqual(rust(["src/features/builtins.json", "src-tauri/src/pets/mod.rs"]), ["pets::", "plugin_kernel::"]);
-  assert.deepEqual(rust(["src/features/builtins.json", "src-tauri/tauri.conf.json"]), []);
+  assert.equal(rust(["src/desktop/ui/features/timer/island.tsx"]), null);
+  assert.deepEqual(rust(["src/desktop/ui/features/builtins.json", "src/desktop/tauri/src/pets/mod.rs"]), ["pets::", "plugin_kernel::"]);
+  assert.deepEqual(rust(["src/desktop/ui/features/builtins.json", "src/desktop/tauri/tauri.conf.json"]), []);
 });
 
 test("in this repo, changing builtins.json runs the plugin_kernel tests (0.3.12 slipped past test:changed)", () => {
-  assert.deepEqual(rustFilters(["src/features/builtins.json"], rustReaders(REPO)), ["plugin_kernel::"]);
+  assert.deepEqual(rustFilters(["src/desktop/ui/features/builtins.json"], rustReaders(REPO)), ["plugin_kernel::"]);
 });
 
 test("ESLint gets the changed scripts that still exist, not Rust, styles or deleted files", () => {
   const exists = (file) => !file.endsWith("gone.ts");
   assert.deepEqual(
-    lintable(["src/features/agent-status/useFullscreenAgentAlerts.ts", "scripts/mq/wait.mjs", "src/a.css", "src-tauri/src/lib.rs", "src-tauri/scripts/x.mjs", "src/gone.ts", "docs/x.md"], exists),
-    ["src/features/agent-status/useFullscreenAgentAlerts.ts", "scripts/mq/wait.mjs"],
+    lintable(["src/desktop/ui/features/agent-status/useFullscreenAgentAlerts.ts", "scripts/mq/wait.mjs", "src/a.css", "src/desktop/tauri/src/lib.rs", "src/desktop/tauri/scripts/x.mjs", "src/gone.ts", "docs/x.md"], exists),
+    ["src/desktop/ui/features/agent-status/useFullscreenAgentAlerts.ts", "scripts/mq/wait.mjs"],
   );
 });
 

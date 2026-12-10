@@ -11,11 +11,11 @@ description: >
 
 # 浮屿宣传视频
 
-工具的用法、目录和每种舞台的说明在 `video/README.md`，为什么这样做在 `docs/research/product/ai-promo-videos.md`。下面排顺序，并记下做前四条时踩过的坑。做到哪一步读哪一节。
+工具的用法、目录和每种舞台的说明在 `src/video/README.md`，为什么这样做在 `docs/research/product/ai-promo-videos.md`。下面排顺序，并记下做前四条时踩过的坑。做到哪一步读哪一节。
 
 ## 不变的几条
 
-- **界面必须是真的。** 画面里的岛屿是 `src/` 的前端对着假后端（`video/src/app/`）在跑，时间表往里放数据、发事件、点真的按钮。不重画界面，不用文生视频模型生成界面。
+- **界面必须是真的。** 画面里的岛屿是 `src/desktop/ui/` 的前端对着假后端（`src/video/src/app/`）在跑，时间表往里放数据、发事件、点真的按钮。不重画界面，不用文生视频模型生成界面。
 - **不用 AI 生成的实拍镜头。** 用户看过后定的：太假。只做软件画面。
 - **内容要有出处，素材要是编的。** 画面上的每句话能在 README 或 `docs/features/` 找到；歌名、歌词、人名、聊天内容、邮件都自己编，不用真实的歌和真人。
 - **Logo 用水母定稿**：`docs/assets/logo/` 里的母版，配色和用法见 `docs/design/logo.md`，不另画；字标仍是「浮屿 Fuyu」。结尾卡的链接写 `官网:https://fuyu.ing`，英文版写 `Website: https://fuyu.ing`。
@@ -24,9 +24,9 @@ description: >
 
 ## 顺序
 
-1. **建任务**：`pnpm tasks add D<n> --title .. --claim --as <会话名> --scope "video/"`。
+1. **建任务**：`pnpm tasks add D<n> --title .. --claim --as <会话名> --scope "src/video/"`。
 2. **定概念，先告诉用户再动手**：一句话的想法、时长、每段展示什么。一条视频只讲一个想法（总览、单个功能、一天的时间线），不是功能清单。用户让「全网学习」时，把结论写进 `docs/research/product/ai-promo-videos.md` 的一个带日期的新节。
-3. **新建视频模块**：复制最接近的一条（`video/src/videos/`），在 `src/main.tsx` 的 `VIDEOS` 登记。三种舞台按需要选：
+3. **新建视频模块**：复制最接近的一条（`src/video/src/videos/`），在 `src/video/src/main.tsx` 的 `VIDEOS` 登记。三种舞台按需要选：
    - 默认：自画壁纸，开头可以有一堆窗口（001、002）。
    - `backdrop` + `look: "recording"`：Windows 桌面录屏的样子（003）。
    - `scenery` + `look: "editorial"`：海报式排版，背景不随镜头缩放（004）。
@@ -53,16 +53,16 @@ description: >
 本机用 CosyVoice 3（仓库外，`E:\Projects\tools\CosyVoice`，自带 `.venv`）。
 
 ```powershell
-cd video
+cd src\video
 & E:\Projects\tools\CosyVoice\.venv\Scripts\python.exe voice\synth.py --video <视频 id> --cosyvoice E:\Projects\tools\CosyVoice --reference E:\Projects\tools\cosy-run\ref-clean.wav --reference-text "第三件，一堆图片要压缩、换格式，系统自带的办法得绕好几步。" --lang zh,en
-& E:\Projects\tools\CosyVoice\.venv\Scripts\python.exe ..\.claude\skills\fuyu-video\scripts\readback.py --lang zh (Get-ChildItem assets\voice\<视频 id>\zh\*.mp3 | ForEach-Object FullName)
+& E:\Projects\tools\CosyVoice\.venv\Scripts\python.exe ..\..\.claude\skills\fuyu-video\scripts\readback.py --lang zh (Get-ChildItem assets\voice\<视频 id>\zh\*.mp3 | ForEach-Object FullName)
 ```
 
 - 只重做几句：加 `--only l3,l5`。改了台词就重新合成，时间表自己会跟上。
 - `ref-clean.wav` 是从用户给的参考女声里取的 6.6 秒，已经去掉背景音乐；`--reference-text` 必须是这段音频里说的原话。参考音频不进仓库。
 - 换参考音色时：先转写找一段 5–10 秒、纯中文、句子完整的；音频里有背景音乐就先做人声分离（`python -m demucs --two-stems vocals -n htdemucs`），再裁成 16 kHz 单声道。句间空隙的音量从 -21 dB 降到 -49 dB 才算干净。
 - 克隆的声音会公开发布，换新的参考音色时向用户确认有权使用。
-- 沿用前一条视频的声音时，参考音频从仓库里那条的旁白重建，不用找原始参考：`ffmpeg -i video/assets/voice/<旧 id>/zh/l1.mp3 -i video/assets/voice/<旧 id>/zh/l3.mp3 -filter_complex "[0:a]apad=pad_dur=0.35[a];[a][1:a]concat=n=2:v=0:a=1,aresample=16000,aformat=channel_layouts=mono" <ref.wav>`，`--reference-text` 是那两句在旧视频 `narration.json` 里的原文连起来。中英两版用同一段中文参考。
+- 沿用前一条视频的声音时，参考音频从仓库里那条的旁白重建，不用找原始参考：`ffmpeg -i src/video/assets/voice/<旧 id>/zh/l1.mp3 -i src/video/assets/voice/<旧 id>/zh/l3.mp3 -filter_complex "[0:a]apad=pad_dur=0.35[a];[a][1:a]concat=n=2:v=0:a=1,aresample=16000,aformat=channel_layouts=mono" <ref.wav>`，`--reference-text` 是那两句在旧视频 `narration.json` 里的原文连起来。中英两版用同一段中文参考。
 - 重装环境：Python 3.10；RTX 50 系要 `torch==2.7.1` 和 `torchaudio==2.7.1` 的 cu128 版，不能用仓库钉的 2.3.1；`openai-whisper` 不钉版本并加 `setuptools<81`；另外装 `pyworld`（只要预编译包）、`faster-whisper`、`demucs`（`--no-deps`）、`sphn`。模型从 ModelScope 下 `FunAudioLLM/Fun-CosyVoice3-0.5B-2512`。
 
 ## 配乐
@@ -75,14 +75,14 @@ uv run python E:\Projects\fuyu\.claude\skills\fuyu-video\scripts\bgm.py --ace . 
 ```
 
 - 时长比视频长 15 秒以上。一次出两首（批量上限是 2），用可量的指标挑：`ebur128` 的 LRA 小（平稳）、中间没有静音、`readback.py` 回读是空的（没有人声）。
-- 转成成片用的文件：裁到尾部静音之前，`loudnorm=I=-16:TP=-1.5`，结尾 1–1.5 秒淡出，存成 `video/assets/bgm/<视频 id>.mp3`。
+- 转成成片用的文件：裁到尾部静音之前，`loudnorm=I=-16:TP=-1.5`，结尾 1–1.5 秒淡出，存成 `src/video/assets/bgm/<视频 id>.mp3`。
 - 渲染器会循环铺满、开头结尾淡入淡出、有旁白时压低。压得太狠就听不见：现在的参数在 `render/render.mjs` 的 `sidechaincompress` 和 `volume=0.8`。
 - 显存 4 GB 左右的卡（如 GTX 1050 Ti）：加 `--offload`、`--seeds` 一次只给一个、设 `ACESTEP_GENERATION_TIMEOUT=3600`，一首约 8 分钟；两首一起跑会撞上它默认 600 秒的超时。加载主模型时内存峰值高，空闲内存不到 8 GB 先别跑。模型不在 `<ace>/checkpoints` 时设 `ACESTEP_CHECKPOINTS_DIR`。
 - 模型下载卡住时设 `$env:ACESTEP_DOWNLOAD_SOURCE = 'modelscope'` 再 `uv run acestep-download`（文档里写的 `--download-source` 参数下载器不认）。
 
 ## 踩过的坑
 
-- **渲染期间不要改 `video/src/`，也不要 rebase 或 land。** 渲染器自带的 Vite 会热更新，正在渲染的那条会坏。要改就等它结束，或者先停掉它的 `node`、`chrome-headless-shell`、`ffmpeg`。
+- **渲染期间不要改 `src/video/src/`，也不要 rebase 或 land。** 渲染器自带的 Vite 会热更新，正在渲染的那条会坏。要改就等它结束，或者先停掉它的 `node`、`chrome-headless-shell`、`ffmpeg`。
 - **一条 45 秒的片子渲染约 3–4 分钟**（带颗粒和大面积渐变的更慢），四个文件放后台跑。
 - **PowerShell 里 `pnpm still '2.5,6,9'` 要加引号**，逗号会被拆成多个参数。
 - **改岛屿设置用 `world.settings`**，只写要改的几项，启动时会和默认值合并。直接往 `localStorage` 存几项会让岛屿按旧版本安装处理，岛上审批被关掉。

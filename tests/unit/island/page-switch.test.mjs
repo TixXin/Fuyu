@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   CAROUSEL_EFFECTS, PAGE_SWITCH_EFFECTS, indicatorDuration, indicatorFrames, overlayLayers, pageLayers, pageSwitchSpeed, resolveIndicator, resolvePageSwitch, switchOrigin,
-} from "../../../src/lib/theme/pageSwitch.ts";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
+} from "../../../src/desktop/ui/lib/theme/pageSwitch.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 
 const box = { width: 560, height: 300 };
 const request = (effect, extra = {}) => ({ effect, direction: 1, axis: "x", box, origin: null, speed: 1, random: () => 0.5, ...extra });

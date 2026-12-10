@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
-import { createScreenshotActionRegistry, registerScreenshotAction, screenshotActions } from "../../../src/features/screenshot/host/actions.mjs";
+import { createScreenshotActionRegistry, registerScreenshotAction, screenshotActions } from "../../../src/desktop/ui/features/screenshot/host/actions.mjs";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const cleanup = [];
 after(async () => {
   for (const step of cleanup.reverse()) await step();

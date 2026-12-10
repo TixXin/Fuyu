@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { APPROVAL_HOTKEYS, ariaShortcut, shortcutKey, shortcutModifiers, shortcutTitle } from "../../../src/features/agent-status/approvals/approvalShortcutText.ts";
+import { APPROVAL_HOTKEYS, ariaShortcut, shortcutKey, shortcutModifiers, shortcutTitle } from "../../../src/desktop/ui/features/agent-status/approvals/approvalShortcutText.ts";
 
 test("approval shortcuts use Ctrl+Alt+Y / N / E and format cleanly per platform", () => {
   assert.deepEqual(APPROVAL_HOTKEYS, [

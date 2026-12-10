@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
-import { actionFileText, exportFileName, SHARE_LINK_LIMIT, SHARE_LINK_PREFIX, shareLinkOf } from "../../../src/features/actions/share.ts";
-import { importOfferOf, isActionFileName } from "../../../src/features/actions/settings/importOffer.ts";
+import { actionFileText, exportFileName, SHARE_LINK_LIMIT, SHARE_LINK_PREFIX, shareLinkOf } from "../../../src/desktop/ui/features/actions/share.ts";
+import { importOfferOf, isActionFileName } from "../../../src/desktop/ui/features/actions/settings/importOffer.ts";
 
 const DOC = {
   format: 1,

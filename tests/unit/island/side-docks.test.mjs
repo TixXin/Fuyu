@@ -7,7 +7,7 @@ import {
   pagesForDockZone,
   readIslandPages,
   setIslandPagePlacement,
-} from "../../../src/lib/settings/islandPages.ts";
+} from "../../../src/desktop/ui/lib/settings/islandPages.ts";
 import {
   DEFAULT_SIDE_DOCKS,
   applySideDockSplitPreset,
@@ -16,17 +16,17 @@ import {
   normalizeSideDocks,
   readSideDocks,
   sideDockEnabledSides,
-} from "../../../src/lib/settings/sideDocks.ts";
+} from "../../../src/desktop/ui/lib/settings/sideDocks.ts";
 import {
   sideDockWindowSize,
   stripWidthFor,
   targetVisualStateOnTrigger,
-} from "../../../src/windows/side-dock/dockGeometry.ts";
+} from "../../../src/desktop/ui/windows/side-dock/dockGeometry.ts";
 import {
   IDLE_SIDE_SWIPE,
   SIDE_SWIPE_THRESHOLD_PX,
   stepSideDockGesture,
-} from "../../../src/windows/side-dock/sideDockSwipe.ts";
+} from "../../../src/desktop/ui/windows/side-dock/sideDockSwipe.ts";
 
 describe("islandPages placement", () => {
   it("defaults missing or invalid placement to top and keeps v1 compatibility", () => {

@@ -5,7 +5,7 @@ import {
   convertibleFormatsFor,
   formatLabel,
   imageExtensionOf,
-} from "../../../src/features/file-shelf/convert.ts";
+} from "../../../src/desktop/ui/features/file-shelf/convert.ts";
 
 test("imageExtensionOf extracts lowercase extensions and ignores dotfiles or extensionless names", () => {
   assert.equal(imageExtensionOf("photo.PNG"), "png");

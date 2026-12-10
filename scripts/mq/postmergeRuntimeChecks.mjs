@@ -11,20 +11,20 @@ const CONTRACT_FILES = new Set([
   "packages/plugin-base/src/tokens.mjs",
   "packages/plugin-base/src/client/tokens.css",
   "packages/plugin-base/src/client/ui.css",
-  "src/features/plugin-kernel/PluginSlot.css",
+  "src/desktop/ui/features/plugin-kernel/PluginSlot.css",
   "packages/plugin-cli/src/shots/harness.mjs",
 ]);
 const SETTINGS_SOURCES = [
-  { key: "fuyu-settings", file: "src/lib/settings/settingsDefaults.ts", expr: "m.DEFAULT_SETTINGS" },
-  { key: "fuyu-translation-settings", file: "src/lib/ai-services/storage.ts", expr: "m.DEFAULT_SETTINGS" },
-  { key: "fuyu-screenshot-settings", file: "src/features/screenshot/settings.ts", expr: "m.normalizeScreenshotSettings(undefined)" },
-  { key: "fuyu-agent-sounds", file: "src/features/agent-status/sounds/storage.ts", expr: "m.DEFAULT_AGENT_SOUND_SETTINGS" },
-  { key: "fuyu-agent-approval", file: "src/features/agent-status/approvals/storage.ts", expr: "m.DEFAULT_AGENT_APPROVAL_SETTINGS" },
-  { key: "fuyu-agent-push", file: "src/features/agent-status/push/storage.ts", expr: "m.DEFAULT_AGENT_PUSH_SETTINGS" },
-  { key: "fuyu-voice-input", file: "src/features/voice-input/settings.ts", expr: "m.DEFAULT_VOICE_INPUT_SETTINGS" },
+  { key: "fuyu-settings", file: "src/desktop/ui/lib/settings/settingsDefaults.ts", expr: "m.DEFAULT_SETTINGS" },
+  { key: "fuyu-translation-settings", file: "src/desktop/ui/lib/ai-services/storage.ts", expr: "m.DEFAULT_SETTINGS" },
+  { key: "fuyu-screenshot-settings", file: "src/desktop/ui/features/screenshot/settings.ts", expr: "m.normalizeScreenshotSettings(undefined)" },
+  { key: "fuyu-agent-sounds", file: "src/desktop/ui/features/agent-status/sounds/storage.ts", expr: "m.DEFAULT_AGENT_SOUND_SETTINGS" },
+  { key: "fuyu-agent-approval", file: "src/desktop/ui/features/agent-status/approvals/storage.ts", expr: "m.DEFAULT_AGENT_APPROVAL_SETTINGS" },
+  { key: "fuyu-agent-push", file: "src/desktop/ui/features/agent-status/push/storage.ts", expr: "m.DEFAULT_AGENT_PUSH_SETTINGS" },
+  { key: "fuyu-voice-input", file: "src/desktop/ui/features/voice-input/settings.ts", expr: "m.DEFAULT_VOICE_INPUT_SETTINGS" },
 ];
-const BACKUP_FILE = "src/lib/settings-backup/backup.ts";
-const WHITELIST_FILE = "src-tauri/src/sync/settings_whitelist.json";
+const BACKUP_FILE = "src/desktop/ui/lib/settings-backup/backup.ts";
+const WHITELIST_FILE = "src/desktop/tauri/src/sync/settings_whitelist.json";
 const SETTINGS_TRIGGER_FILES = new Set([WHITELIST_FILE, BACKUP_FILE, ...SETTINGS_SOURCES.map((s) => s.file)]);
 const VALID_SYNC_MODES = new Set(["sync", "local", "firstMergeOnly", "byId", "optional"]);
 
@@ -117,13 +117,13 @@ export function checkPlugins(ctx) {
     if (tokensCss !== null && tokensCss.replace(/\r\n/g, "\n") !== expectedCss) {
       ctx.fail("plugins", "packages/plugin-base/src/client/tokens.css", "tokens.css 与 packages/plugin-base/src/tokens.mjs 不同步");
     }
-    const slotCss = ctx.readBlob(ctx.cwd, ctx.head, "src/features/plugin-kernel/PluginSlot.css");
+    const slotCss = ctx.readBlob(ctx.cwd, ctx.head, "src/desktop/ui/features/plugin-kernel/PluginSlot.css");
     if (slotCss !== null) {
       if (JSON.stringify(declaredTokens(slotCss)) !== JSON.stringify(expectedTokens)) {
-        ctx.fail("plugins", "src/features/plugin-kernel/PluginSlot.css", `PluginSlot.css token 列表与 SLOT_THEME（${expectedTokens.length}）不一致`);
+        ctx.fail("plugins", "src/desktop/ui/features/plugin-kernel/PluginSlot.css", `PluginSlot.css token 列表与 SLOT_THEME（${expectedTokens.length}）不一致`);
       }
       if (!/\.plugin-slot\s*\{[^}]*color-scheme:\s*dark;/s.test(slotCss) || !/\.island-light\s+\.plugin-slot\s*\{[^}]*color-scheme:\s*light;/s.test(slotCss)) {
-        ctx.fail("plugins", "src/features/plugin-kernel/PluginSlot.css", "PluginSlot.css 必须设置 .plugin-slot dark 与 .island-light .plugin-slot light");
+        ctx.fail("plugins", "src/desktop/ui/features/plugin-kernel/PluginSlot.css", "PluginSlot.css 必须设置 .plugin-slot dark 与 .island-light .plugin-slot light");
       }
     }
     const harness = ctx.readBlob(ctx.cwd, ctx.head, "packages/plugin-cli/src/shots/harness.mjs");
@@ -178,10 +178,10 @@ export function checkPlugins(ctx) {
 }
 
 export function checkI18n(ctx) {
-  const i18nChanged = [...ctx.changed, ...ctx.deleted].filter((f) => f.startsWith("src/i18n/"));
-  if (!i18nChanged.length || !ctx.tree.files.has("src/i18n/index.ts")) return false;
+  const i18nChanged = [...ctx.changed, ...ctx.deleted].filter((f) => f.startsWith("src/desktop/ui/i18n/"));
+  if (!i18nChanged.length || !ctx.tree.files.has("src/desktop/ui/i18n/index.ts")) return false;
   const result = withRootFor(ctx.cwd, ctx.head, ["src"], (root) => {
-    const url = pathToFileURL(path.join(root, "src/i18n/index.ts")).href;
+    const url = pathToFileURL(path.join(root, "src/desktop/ui/i18n/index.ts")).href;
     const script = [
       `import { TRANSLATIONS } from ${JSON.stringify(url)};`,
       `const flat = (v, p = "") => Object.entries(v).flatMap(([k, x]) => x && typeof x === "object" ? flat(x, p + k + ".") : [[p + k, x]]);`,
@@ -195,18 +195,18 @@ export function checkI18n(ctx) {
     return evalNode(root, script);
   });
   if (result.error) {
-    ctx.fail("i18n", i18nChanged[0] ?? "src/i18n/index.ts", `检查 i18n 失败：${result.error}`);
+    ctx.fail("i18n", i18nChanged[0] ?? "src/desktop/ui/i18n/index.ts", `检查 i18n 失败：${result.error}`);
     return true;
   }
   for (const { key, msg } of result.data) {
     const [section, sub] = key.split(".");
     const guessed = [
-      `src/i18n/sections/${section}/${sub}.ts`,
-      `src/i18n/sections/${section}.ts`,
+      `src/desktop/ui/i18n/sections/${section}/${sub}.ts`,
+      `src/desktop/ui/i18n/sections/${section}.ts`,
       ...i18nChanged,
-      "src/i18n/index.ts",
+      "src/desktop/ui/i18n/index.ts",
     ].find((f) => ctx.changed.includes(f) || ctx.tree.files.has(f));
-    ctx.fail("i18n", guessed ?? "src/i18n/index.ts", msg);
+    ctx.fail("i18n", guessed ?? "src/desktop/ui/i18n/index.ts", msg);
   }
   return true;
 }

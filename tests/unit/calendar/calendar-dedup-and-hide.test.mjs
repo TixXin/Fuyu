@@ -4,10 +4,10 @@ import {
   DEFAULT_CALENDAR_PREFS,
   normalizeCalendarPrefs,
   prepareCalendarEvents,
-} from "../../../src/features/calendar/calendarPrefs.ts";
-import { eventCalendars, mergeDuplicateEvents } from "../../../src/features/calendar/dedup.ts";
-import { dayMark, eventsOn } from "../../../src/features/calendar/monthView.ts";
-import { dueMeetingBanner, upcomingMeeting } from "../../../src/features/calendar/upcoming.ts";
+} from "../../../src/desktop/ui/features/calendar/calendarPrefs.ts";
+import { eventCalendars, mergeDuplicateEvents } from "../../../src/desktop/ui/features/calendar/dedup.ts";
+import { dayMark, eventsOn } from "../../../src/desktop/ui/features/calendar/monthView.ts";
+import { dueMeetingBanner, upcomingMeeting } from "../../../src/desktop/ui/features/calendar/upcoming.ts";
 
 const MIN = 60_000;
 const dayMs = (year, month, day, hour = 0, minute = 0) => new Date(year, month - 1, day, hour, minute).getTime();

@@ -21,8 +21,8 @@ import { createNotifier } from "./notify.mjs";
 import { EXE_NAME, installExe, lockHeld, takeLock } from "../build-exe.mjs";
 import { mainCheckout, PUBLISH_DIR, targetDir } from "../build-dirs.mjs";
 
-const CONFIG = "src-tauri/tauri.conf.json";
-const OVERLAY = "src-tauri/tauri.release.conf.json";
+const CONFIG = "src/desktop/tauri/tauri.conf.json";
+const OVERLAY = "src/desktop/tauri/tauri.release.conf.json";
 const PUBLISH_TARGET = targetDir(mainCheckout(), PUBLISH_DIR);
 const RELEASE_DIR = join(PUBLISH_TARGET, "release");
 const BUNDLE_DIR = join(RELEASE_DIR, "bundle", "nsis");
@@ -305,14 +305,14 @@ if (siteProblems.length > 0) {
 }
 
 function renderShareImage() {
-  const out = join(mainCheckout(), "src-tauri", "target", "release-share", tag);
+  const out = join(mainCheckout(), "src/desktop/tauri", "target", "release-share", tag);
   const push = Boolean(process.env.FUYU_BOT_INBOX || process.env.FUYU_FUXI);
   const result = run(process.execPath, [join("scripts", "release", "share-card.mjs"), version, "--out", out, ...(push ? ["--push"] : [])], { allowFailure: true });
   if (result.status !== 0) {
     const retry = `run pnpm release:share ${version} --no-open --push, leaving FUYU_BOT_INBOX or FUYU_FUXI empty for the group that already has it`;
     console.error(`  Could not render or push the share image for ${tag}; ${retry}.`);
     notify?.problem(`The ${tag} share image did not reach every group; ${retry}.`);
-  } else if (!push) console.error(`\n! The share image was not pushed anywhere: neither FUYU_BOT_INBOX (QQ bot, see bot/README.md) nor FUYU_FUXI (WeChat through Fuxi) is set on this machine. Set one, then run pnpm release:share ${version} --push.`);
+  } else if (!push) console.error(`\n! The share image was not pushed anywhere: neither FUYU_BOT_INBOX (QQ bot, see src/bot/README.md) nor FUYU_FUXI (WeChat through Fuxi) is set on this machine. Set one, then run pnpm release:share ${version} --push.`);
 }
 
 function installLocally() {

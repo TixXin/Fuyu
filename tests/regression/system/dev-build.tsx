@@ -1,8 +1,8 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS } from "../../../src/i18n";
+import "../../../src/desktop/ui/styles/tokens.css";
+import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 
 const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);
 localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
@@ -37,11 +37,11 @@ mockIPC((command, payload) => {
   }
 }, { shouldMockEvents: true });
 
-const { DevWatermark } = await import("../../../src/components/DevWatermark");
-const { BehaviorSettingsSection } = await import("../../../src/windows/settings/sections/BehaviorSettingsSection");
-const { UpdatePanel } = await import("../../../src/features/updater/UpdatePanel");
-const { DevBar } = await import("../../../src/windows/settings/DevBar");
-const { AgentHooksSummary } = await import("../../../src/features/agent-status/AgentHooksSummary");
+const { DevWatermark } = await import("../../../src/desktop/ui/components/DevWatermark");
+const { BehaviorSettingsSection } = await import("../../../src/desktop/ui/windows/settings/sections/BehaviorSettingsSection");
+const { UpdatePanel } = await import("../../../src/desktop/ui/features/updater/UpdatePanel");
+const { DevBar } = await import("../../../src/desktop/ui/windows/settings/DevBar");
+const { AgentHooksSummary } = await import("../../../src/desktop/ui/features/agent-status/AgentHooksSummary");
 let hookInstalls = 0;
 
 const text = TRANSLATIONS["zh-CN"].settings.devBuild;

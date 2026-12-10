@@ -62,7 +62,7 @@ last_reviewed: 2026-12-08
 不改任何功能，只让 Rust 端在 macOS 上编得过、`cargo test` 跑得起来。这一步的收益和要不要出 Mac 版无关：代理在 Mac 上就能跑 Rust 测试和 clippy。
 
 - [x] **G1.2 平台隔离。**
-  - 先列迁移表：`src-tauri/src` 里直接用 `windows::` 或 `crate::win32` 的模块（2026-11-13 约 26 个，`win32/` 约 3400 行），每个模块写清楚 Mac 上是「暂不支持」「换实现」还是「通用」。表写在本节下面。
+  - 先列迁移表：`src/desktop/tauri/src` 里直接用 `windows::` 或 `crate::win32` 的模块（2026-11-13 约 26 个，`win32/` 约 3400 行），每个模块写清楚 Mac 上是「暂不支持」「换实现」还是「通用」。表写在本节下面。
   - `windows`、`windows-future` 等依赖挪到 `[target.'cfg(windows)'.dependencies]`；`win32/` 和直接调 Windows API 的代码加 `cfg(windows)`，Mac 上先给「不支持」的空实现。
   - 前端：新增查询平台和能力的命令，Mac 上不支持的功能在设置和岛上隐藏，不报错。（2026-11-13 已做：命令 `get_platform_support`；设置侧边栏隐藏音乐、翻译、剪贴板、截图、手机连接、远程主机，消息页隐藏 QQ 和微信；岛上这些页面关掉，快捷键跳过）
   - CI 加一个 `macos-latest` 的 `cargo check` + `cargo test` + clippy job，并入 `check` 汇总。
@@ -72,7 +72,7 @@ last_reviewed: 2026-12-08
 
 - [ ] **G1.3 悬浮岛窗口。** Tauri 升到 ≥ 2.12.1（单独提交，M9）；主窗口用 `tauri-nspanel` 转成非激活 NSPanel，`collectionBehavior` 设所有桌面、全屏辅助、不进 Cmd+Tab；`ActivationPolicy::Accessory`；鼠标穿透沿用「轮询 + 整窗开关」；定位改用逻辑坐标，避开多显示器缩放比不同时的坐标 bug（tauri#7890、tao#816）；顶部正中形态（M4；默认压在菜单栏上，设置里可改成贴在菜单栏下面，M5），全屏应用时照常显示还是隐藏做成设置（M6），界面约定见 [design/macos.md](../design/macos.md)。新手引导遮罩和截图选区窗口在 Mac 上可用。验收：Retina 内屏 + 1x 外接屏下定位正确；两种菜单栏设置下位置都正确；全屏应用时两种设置的行为都正确；点岛不抢前台焦点；打成 dmg 后透明窗口不变白（tauri#13415）。
 - [x] **G1.4 系统集成。** 菜单栏图标（模板图）；开机自启用 SMAppService；凭据换 Keychain（`keyring` 的 apple-native）；全局快捷键（2026-11-13 挪到 G1.6：用它的功能在 Mac 上都还没做，随剪贴板一起做）；`fuyu://` 用 Info.plist 声明；单实例；数据目录与家目录在 Mac 上的位置写进 contracts.md 和 data-storage.md。
-- [x] **G1.5 Mac 上的开发流程。** `pnpm dev:app`、`build:exe`（Mac 上改成把 `.app` 放进 `~/Applications`）、停止运行中岛屿的脚本、`run-regression.mjs` 找浏览器、`prune:target` 等在 Mac 上可用；AGENTS.md 和 lanes.md 补 Mac 上的命令和验证要求。（2026-11-13 已做：单元测试在 Mac 上全过，市场包按解压后的内容比较；`build:exe` 装 `.app`；停止岛屿、回归页找浏览器、`--fresh` 支持 Mac；lane 预览改进程名，WebView 存储和主工作区分开）。**之后的变化**：`pnpm dev:lane` 随 F32 去掉 lane 删除（2026-11-13），现在用户自己跑 `pnpm tauri dev`，开发版用独立身份 `com.tixxin.fuyu.lane-<N>`（`dev_lane.rs`），见 [workflow/dev-and-release.md](workflow/dev-and-release.md)；`build:exe` 默认只打出 `src-tauri/target/release/bundle/macos/Fuyu.app`，不再碰 `~/Applications`（设 `FUYU_SYNC_SHORTCUT=1` 才放进去）
+- [x] **G1.5 Mac 上的开发流程。** `pnpm dev:app`、`build:exe`（Mac 上改成把 `.app` 放进 `~/Applications`）、停止运行中岛屿的脚本、`run-regression.mjs` 找浏览器、`prune:target` 等在 Mac 上可用；AGENTS.md 和 lanes.md 补 Mac 上的命令和验证要求。（2026-11-13 已做：单元测试在 Mac 上全过，市场包按解压后的内容比较；`build:exe` 装 `.app`；停止岛屿、回归页找浏览器、`--fresh` 支持 Mac；lane 预览改进程名，WebView 存储和主工作区分开）。**之后的变化**：`pnpm dev:lane` 随 F32 去掉 lane 删除（2026-11-13），现在用户自己跑 `pnpm tauri dev`，开发版用独立身份 `com.tixxin.fuyu.lane-<N>`（`dev_lane.rs`），见 [workflow/dev-and-release.md](workflow/dev-and-release.md)；`build:exe` 默认只打出 `src/desktop/tauri/target/release/bundle/macos/Fuyu.app`，不再碰 `~/Applications`（设 `FUYU_SYNC_SHORTCUT=1` 才放进去）
 - [x] **G1.34 开发版的固定签名（M1 的开发版部分）。** `tauri dev` 经 `build.runner`（`scripts/macos/dev-cargo.sh`）编出的 `target/debug/fuyu` 用登录钥匙串里免费的 Apple Development 证书重签，标识 `com.tixxin.fuyu.dev`，带 Team ID，钥匙串的分区列表记 `teamid:`，重编后「始终允许」不再失效；没有这张证书时退回 `~/.tauri/fuyu/macos-dev/` 的自签名证书并警告（自签名没有 Team ID，分区列表记 cdhash，照样每次弹）；release 原样交给 cargo。建证书的步骤见 [workflow/dev-and-release.md](workflow/dev-and-release.md)。
 - [ ] **G1.6 日常功能。** 全局快捷键的 Mac 平台层（Carbon `RegisterEventHotKey`，不劫持系统组合键，剪贴板默认 ⌘⇧V，从 G1.4 挪来）；剪贴板历史（`changeCount` 轮询，隐私提示按 M14）、文件中转（含拖出到 Finder）、截图（ScreenCaptureKit）和 OCR（Vision）、划词翻译（AX 读选中文字）、音量、摄像头 / 麦克风占用、设备插拔与电源、锁屏与空闲、强调色、网络计费、全屏判断。每项需要的权限在首次使用时引导，设置里能看到授权状态。
 - [ ] **G1.7 AI 代理状态。** hook 安装改用 `~/.claude` 等路径和 sh 脚本，命令里写绝对路径（hook 环境的 PATH 不含 `/opt/homebrew/bin`）；点会话跳转支持 Terminal、iTerm2、VS Code（AppleScript / URL scheme / AX）；用量读取的路径。
@@ -253,7 +253,7 @@ Mac 上跳过的测试（依赖 Windows 路径、程序或 API，标了 `#[cfg(w
 - [x] ~~`fuyu://` 链接（G1.4）~~：不用验了，链接随第 2 版插件宿主删除，`Info.plist` 也不再声明协议（E36.6.5，2026-11-18）；第 3 版待接手（E56，#893）
 - [ ] 开机自启（G1.4）：打包后的 `.app` 在设置里打开自启，「系统设置 → 通用 → 登录项」里出现浮屿，重新登录后岛自动起来；关掉后登录项消失
 
-- [ ] 开发版签名（G1.34）：`pnpm tauri dev` 启动时有一行 `[dev-signing] signed … with Apple Development: …`；钥匙串条目第一次弹框点「始终允许」后，改一行 Rust 重编两次，不再弹；`codesign -dv src-tauri/target/debug/fuyu` 有 `TeamIdentifier`
+- [ ] 开发版签名（G1.34）：`pnpm tauri dev` 启动时有一行 `[dev-signing] signed … with Apple Development: …`；钥匙串条目第一次弹框点「始终允许」后，改一行 Rust 重编两次，不再弹；`codesign -dv src/desktop/tauri/target/debug/fuyu` 有 `TeamIdentifier`
 
 ### G1.13 发布（等 G1.12 的证书）
 

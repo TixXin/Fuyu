@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { provideSystemControlService } from "../../../src/features/device-events/host/systemControlHost.mjs";
+import { provideSystemControlService } from "../../../src/desktop/ui/features/device-events/host/systemControlHost.mjs";
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");

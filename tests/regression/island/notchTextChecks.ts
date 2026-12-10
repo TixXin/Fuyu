@@ -1,6 +1,6 @@
 import { act } from "react";
-import { DEFAULT_NOTCH_TEXT, saveNotchText, type NotchTextMode } from "../../../src/lib/settings/collapsedText";
-import type { MessagePreview } from "../../../src/features/messages/messagePreview";
+import { DEFAULT_NOTCH_TEXT, saveNotchText, type NotchTextMode } from "../../../src/desktop/ui/lib/settings/collapsedText";
+import type { MessagePreview } from "../../../src/desktop/ui/features/messages/messagePreview";
 
 type Helpers = {
   check: (condition: unknown, label: string) => void;

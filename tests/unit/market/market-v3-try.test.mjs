@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { TRY_DIR, TRY_KEEP, tryPackageId } from "../../../src/features/updater/host/marketTry.mjs";
+import { TRY_DIR, TRY_KEEP, tryPackageId } from "../../../src/desktop/ui/features/updater/host/marketTry.mjs";
 import { binRes, createMarketWorld } from "./market-v3-fixtures.mjs";
 
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");

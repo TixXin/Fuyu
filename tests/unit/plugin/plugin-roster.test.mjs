@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRosterSync } from "../../../src/features/updater/pluginRosterSync.ts";
+import { createRosterSync } from "../../../src/desktop/ui/features/updater/pluginRosterSync.ts";
 import {
   MAX_ROSTER_CONFIG_BYTES,
   dismissRosterItems,
@@ -10,9 +10,9 @@ import {
   reconcileRoster,
   rosterGaps,
   rosterItemOf,
-} from "../../../src/lib/plugin-roster/roster.ts";
-import { BACKUP_KEYS } from "../../../src/lib/settings-backup/backup.ts";
-import { applyRosterConfig, installRosterItem, planMissing } from "../../../src/windows/settings/pluginRosterModel.ts";
+} from "../../../src/desktop/ui/lib/plugin-roster/roster.ts";
+import { BACKUP_KEYS } from "../../../src/desktop/ui/lib/settings-backup/backup.ts";
+import { applyRosterConfig, installRosterItem, planMissing } from "../../../src/desktop/ui/windows/settings/pluginRosterModel.ts";
 
 const EMPTY = { seen: {}, dismissed: [] };
 const weather = (config = { city: "Hangzhou" }, enabled = true) => ({ id: "@fuyu/weather", source: "market", enabled, config });

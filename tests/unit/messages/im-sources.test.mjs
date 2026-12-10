@@ -9,9 +9,9 @@ import {
   imUnreadTotal,
   nextImPreviewState,
   sortImSourcesForSettings,
-} from "../../../src/features/messages/im-sources/imSourcesState.ts";
-import { resolveMessageSource } from "../../../src/features/messages/island/messageSource.ts";
-import { hasUnreadMessages } from "../../../src/features/messages/island/tuckHold.ts";
+} from "../../../src/desktop/ui/features/messages/im-sources/imSourcesState.ts";
+import { resolveMessageSource } from "../../../src/desktop/ui/features/messages/island/messageSource.ts";
+import { hasUnreadMessages } from "../../../src/desktop/ui/features/messages/island/tuckHold.ts";
 
 test("settings sort installed IM apps first while keeping canonical order within each group", () => {
   const snapshots = createEmptyImSnapshots();

@@ -1,19 +1,19 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createLoader, createSlots } from "@fuyu/plugin-base/client";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/SettingsWindow.css";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
 import { configCalls, HOST, NORMAL } from "./pluginPageMocks";
-import { I18nProvider } from "../../../src/i18n";
-import type { PluginHostConnector } from "../../../src/windows/settings/usePluginHostStatus";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import type { PluginHostConnector } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 
-const { openPluginSettings, setPluginSettingsOpener } = await import("../../../src/features/plugin-kernel/settingsOpener");
-const { openPluginSettingsWindow } = await import("../../../src/windows/settings/api");
-const { SETTINGS_FOCUS_STORAGE_KEY, takeFocusRequest } = await import("../../../src/windows/settings/storage");
-const { requestPluginDetail } = await import("../../../src/windows/settings/pluginPageHandoff");
-const { PluginsSettingsPage } = await import("../../../src/windows/settings/PluginsSettingsPage");
+const { openPluginSettings, setPluginSettingsOpener } = await import("../../../src/desktop/ui/features/plugin-kernel/settingsOpener");
+const { openPluginSettingsWindow } = await import("../../../src/desktop/ui/windows/settings/api");
+const { SETTINGS_FOCUS_STORAGE_KEY, takeFocusRequest } = await import("../../../src/desktop/ui/windows/settings/storage");
+const { requestPluginDetail } = await import("../../../src/desktop/ui/windows/settings/pluginPageHandoff");
+const { PluginsSettingsPage } = await import("../../../src/desktop/ui/windows/settings/PluginsSettingsPage");
 
 const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, ...rest: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
 const invoked: string[] = [];

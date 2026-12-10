@@ -4,7 +4,7 @@ import {
   DEFAULT_SYSTEM_LEVELS_CONFIG,
   readSystemLevelsConfig,
   shouldHideNativeOsd,
-} from "../../../src/features/system-levels/systemLevelsConfig.ts";
+} from "../../../src/desktop/ui/features/system-levels/systemLevelsConfig.ts";
 
 test("hideNativeOsd defaults to false and only accepts boolean true", () => {
   assert.deepEqual(DEFAULT_SYSTEM_LEVELS_CONFIG, { hideNativeOsd: false });

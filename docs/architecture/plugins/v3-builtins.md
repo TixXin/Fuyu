@@ -33,10 +33,10 @@
 
 | | 清单目录（`--builtins`） | 宿主入口 |
 |---|---|---|
-| 开发版 | 仓库的 `src/features/`，清单是 `src/features/builtins.json` | 源码，例如 `src/features/timer/host/index.mjs`，可以直接 import 同一个功能里的 `.ts` |
-| 正式构建 | `src-tauri/target/plugins-v3/builtins/`（`pnpm build` 生成，不进 git），和宿主的 `src-tauri/target/plugins-v3/host/` 是同一套产物 | 打包后的单个 `.mjs`，路径和源码一样（`timer/host/index.mjs`），清单原样拷过去，只把 `.ts` 入口的扩展名换成 `.mjs` |
+| 开发版 | 仓库的 `src/desktop/ui/features/`，清单是 `src/desktop/ui/features/builtins.json` | 源码，例如 `src/desktop/ui/features/timer/host/index.mjs`，可以直接 import 同一个功能里的 `.ts` |
+| 正式构建 | `src/desktop/tauri/target/plugins-v3/builtins/`（`pnpm build` 生成，不进 git），和宿主的 `src/desktop/tauri/target/plugins-v3/host/` 是同一套产物 | 打包后的单个 `.mjs`，路径和源码一样（`timer/host/index.mjs`），清单原样拷过去，只把 `.ts` 入口的扩展名换成 `.mjs` |
 
-Rust 拉宿主时传 `--builtins`：开发版是 `<仓库>/src/features`（和找宿主脚本一样按 `CARGO_MANIFEST_DIR`），`build:exe` 从 D136 起和正式版一样用资源目录里的 `plugins-v3/builtins`。安装包里还没有宿主和内置插件：E36.3.15（#514）把 `src-tauri/target/plugins-v3/builtins/` 和宿主的 `plugins-v3/host/` 一起加进 `bundle.resources`（做法见 [v3-node-runtime.md](v3-node-runtime.md)「让正式构建带上它」），正式版的 Rust 改成从 `resource_dir()` 找。
+Rust 拉宿主时传 `--builtins`：开发版是 `<仓库>/src/desktop/ui/features`（和找宿主脚本一样按 `CARGO_MANIFEST_DIR`），`build:exe` 从 D136 起和正式版一样用资源目录里的 `plugins-v3/builtins`。安装包里还没有宿主和内置插件：E36.3.15（#514）把 `src/desktop/tauri/target/plugins-v3/builtins/` 和宿主的 `plugins-v3/host/` 一起加进 `bundle.resources`（做法见 [v3-node-runtime.md](v3-node-runtime.md)「让正式构建带上它」），正式版的 Rust 改成从 `resource_dir()` 找。
 
 ## 和 `plugins.yml` 合起来
 
@@ -90,7 +90,7 @@ Rust 拉宿主时传 `--builtins`：开发版是 `<仓库>/src/features`（和�
 窗口层的细节：
 
 - **哪些算迁完了**：在岛或设置窗口的插槽注册表里拥有至少一个项的插件。没迁完的跳过，结果里列成 `SKIP`，不算失败。清单的 `background` 不能当这个标准：E36.3.23 先给 8 个插件填了 `background: []`，它们的界面还没搬。`?all=1` 不管迁没迁完全都查（看还剩多少），`?only=timer,translation` 只查点名的。
-- **按领域记账**：`features/plugin-kernel/featureDomains.ts` 从源码里找出只属于一个插件的命令、事件（`api.ts`）和 class（`src/features/<root>/` 下的 CSS），几个功能共用的名字不算谁的。计时器的命令和事件都和岛、Agent 推送共用，所以它只能靠 class 查出来。`ipcLedger.ts` 包住 `__TAURI_INTERNALS__.invoke`，数每个命令调了几次、每个事件现在有几个监听。
+- **按领域记账**：`features/plugin-kernel/featureDomains.ts` 从源码里找出只属于一个插件的命令、事件（`api.ts`）和 class（`src/desktop/ui/features/<root>/` 下的 CSS），几个功能共用的名字不算谁的。计时器的命令和事件都和岛、Agent 推送共用，所以它只能靠 class 查出来。`ipcLedger.ts` 包住 `__TAURI_INTERNALS__.invoke`，数每个命令调了几次、每个事件现在有几个监听。
 - 回归页自带一个假插件，证明「拥有者被关掉、项跟着消失」不算残留，「留在页面上的 class、还在调的命令、还在听的事件」都查得出。
 
 真岛上（开发版）还能看：
@@ -102,7 +102,7 @@ E36.3.27 用计时器和翻译做样板，`?only=timer,translation` 查出的残
 
 ## 内置插件的宿主部分怎么写
 
-- 放在 `src/features/<功能>/host/`，入口是清单里的 `host`。可以写 `.mjs`（配 `.d.mts`）或 `.ts`；可以 import 同一个功能里的纯函数（计时器 import `../timers.ts`），不复制。不能 import 浏览器的东西和 `@tauri-apps/api`（宿主是 Node）。`pnpm lint` 检查 `src/features/*/host/` 和 `packages/plugin-base/src/host/`（`eslint.config.js` 末尾那段）：禁止 `@tauri-apps/*`、`react`、`react-dom`、`lucide-react`、`dompurify`、`@fuyu/plugin-base/client`，以及 `api` / `api.ts`、`.tsx`、`.css`、`lib/`、`components/`、`windows/`、`client/` 下的模块（动态 `import()` 也拦），禁止用 `window`、`document`、`localStorage`、`sessionStorage`；测试在 `tests/scripts/check/host-lint.test.mjs`。用的是禁止名单而不是放行名单：放行名单要列每个领域的纯函数文件，每加一个内置插件都要改。lint 只看宿主文件自己的 import，它 import 的纯函数文件再往下 import 了什么查不到，那一层靠打包和加载时的报错。
+- 放在 `src/desktop/ui/features/<功能>/host/`，入口是清单里的 `host`。可以写 `.mjs`（配 `.d.mts`）或 `.ts`；可以 import 同一个功能里的纯函数（计时器 import `../timers.ts`），不复制。不能 import 浏览器的东西和 `@tauri-apps/api`（宿主是 Node）。`pnpm lint` 检查 `src/desktop/ui/features/*/host/` 和 `packages/plugin-base/src/host/`（`eslint.config.js` 末尾那段）：禁止 `@tauri-apps/*`、`react`、`react-dom`、`lucide-react`、`dompurify`、`@fuyu/plugin-base/client`，以及 `api` / `api.ts`、`.tsx`、`.css`、`lib/`、`components/`、`windows/`、`client/` 下的模块（动态 `import()` 也拦），禁止用 `window`、`document`、`localStorage`、`sessionStorage`；测试在 `tests/scripts/check/host-lint.test.mjs`。用的是禁止名单而不是放行名单：放行名单要列每个领域的纯函数文件，每加一个内置插件都要改。lint 只看宿主文件自己的 import，它 import 的纯函数文件再往下 import 了什么查不到，那一层靠打包和加载时的报错。
 - 宿主共享的模块由宿主提供同一份内核，打包时留在外面：名单是 `@fuyu/plugin-base/protocol` 的 `HOST_SHARED_MODULES`，宿主的 `shareModules` 和打包脚本都读它，现在是 `@fuyu/plugin-base`、`fuyu-plugin`（E36.3.16，两个都指向宿主的内核）和 `@fuyu/plugin-base/services`（E36.3.17，指向宿主的 `services.mjs`，`defineService` 在这里）；浮屿用 `--api` 还能再追加名字。只认这几个名字本身，它们的子路径（如 `@fuyu/plugin-base/protocol`）和别的依赖（`@fuyu/plugin-services` 等）都打进去。插件不直接 import `cordis`。
 - 数据写到 `ctx.dataDir`（见下），不要用 `ctx.baseUrl` 拼路径。
 - 不在运行时按 `import.meta.url` 找别的文件（打包后只剩一个文件，构建会检查并报错）。
@@ -110,7 +110,7 @@ E36.3.27 用计时器和翻译做样板，`?only=timer,translation` 查出的残
 ### 打包（`scripts/plugins-v3/build-builtins.mjs`）
 
 ```bash
-node scripts/plugins-v3/build-builtins.mjs          # 输出到 src-tauri/target/plugins-v3/builtins/
+node scripts/plugins-v3/build-builtins.mjs          # 输出到 src/desktop/tauri/target/plugins-v3/builtins/
 node scripts/plugins-v3/build-builtins.mjs --minify --out <目录> --source <清单目录>
 ```
 
@@ -122,7 +122,7 @@ node scripts/plugins-v3/build-builtins.mjs --minify --out <目录> --source <清
 ## 开发版的热重载
 
 - 宿主带 `--dev` 时，Cordis 的 hmr 照旧监视数据目录（`plugins-v3/`），但**不再监视 `data/`**（插件的数据文件写一次就让它空跑一次比对，见 E36.3.5 的约定）。
-- 另外监视清单里每个内置插件的 `root`（开发版就是 `src/features/<功能>/`），改了就交给 hmr 换代码：改 `timers.ts` 计时器插件跟着重载，宿主不重启。
+- 另外监视清单里每个内置插件的 `root`（开发版就是 `src/desktop/ui/features/<功能>/`），改了就交给 hmr 换代码：改 `timers.ts` 计时器插件跟着重载，宿主不重启。
 - 测试 `packages/plugin-base/test/builtins-dev.test.mjs`：改内置插件 import 的文件后它重载；改 `data/` 下的文件不重载。
 
 ## 插件的数据目录（`ctx.dataDir`）
@@ -156,5 +156,5 @@ node scripts/plugins-v3/build-builtins.mjs --minify --out <目录> --source <清
 | `v3-boundary.md`「插件状态」 | `kind` 来自内置插件清单，不是 `plugins.yml`；E36.3.9 加的 `source`、`blocked`、`undeclared` | 已改（ce3ca4bb） |
 | `contracts.md` 第 3 版那一条 | 内置插件清单的位置和格式、`plugins.yml` 里内置插件只记 `disabled` / `config`、插件来源、`data/<id>/` | 已改（0f3c751c） |
 | `data-storage.md` | `plugins-v3/data/<插件 id>/`、`plugins-v3/packages/` | 已改（9cd2b6f7） |
-| `src/AGENTS.md` | `features/<功能>/host/` 的规则（上面「宿主部分怎么写」）；`src/features/builtins.json` | 已改（2c8d1937） |
+| `src/desktop/ui/AGENTS.md` | `features/<功能>/host/` 的规则（上面「宿主部分怎么写」）；`src/desktop/ui/features/builtins.json` | 已改（2c8d1937） |
 | lint | `host/` 里不能 import 浏览器的东西和 `@tauri-apps/api`（计划第 3 条） | 已做（E36.3.21） |

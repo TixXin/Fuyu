@@ -1,4 +1,4 @@
-import type { SettingsPluginMarketText } from "../../../src/i18n/sections/settings/pluginMarket";
+import type { SettingsPluginMarketText } from "../../../src/desktop/ui/i18n/sections/settings/pluginMarket";
 
 export function checkUnifiedCardLayout(
   stage: ParentNode,

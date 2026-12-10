@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { colorAt, edgesIn } from "../../../src/features/screenshot/picture.ts";
+import { colorAt, edgesIn } from "../../../src/desktop/ui/features/screenshot/picture.ts";
 
 function picture(rows) {
   const width = rows[0].length;

@@ -2,11 +2,11 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/base.css";
-import { DragGrid } from "../../../src/windows/drag-grid/DragGrid";
-import { DragGridWindow } from "../../../src/windows/drag-grid/DragGridWindow";
-import type { DragGridState } from "../../../src/windows/drag-grid/api";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/base.css";
+import { DragGrid } from "../../../src/desktop/ui/windows/drag-grid/DragGrid";
+import { DragGridWindow } from "../../../src/desktop/ui/windows/drag-grid/DragGridWindow";
+import type { DragGridState } from "../../../src/desktop/ui/windows/drag-grid/api";
 
 const automated = new URLSearchParams(location.search).has("test");
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: automated });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { alertTag, freshAlerts, islandHiddenByFullscreen, phasesOf } from "../../../src/features/agent-status/fullscreenAlerts.ts";
+import { alertTag, freshAlerts, islandHiddenByFullscreen, phasesOf } from "../../../src/desktop/ui/features/agent-status/fullscreenAlerts.ts";
 
 const session = (sessionId, phase, extra = {}) => ({ provider: "claudeCode", sessionId, phase, title: "修复登录", cwd: null, model: null, effort: null, lastMessage: null, updatedAt: 0, host: null, turnStartedAt: null, ...extra });
 const tuck = { gameAutoTuck: true, gameDoNotDisturb: false };

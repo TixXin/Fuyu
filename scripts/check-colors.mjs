@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { DESKTOP_UI_DIR, isOtherAppDir } from "./app-dirs.mjs";
 
-const ROOT_DIR = "src";
-const EXEMPT = [/^src\/styles\/tokens\.css$/, /^src\/windows\/screenshot\//, /^src\/features\/screenshot\//];
+const ROOT_DIR = DESKTOP_UI_DIR;
+const EXEMPT = [/^src\/desktop\/ui\/styles\/tokens\.css$/, /^src\/desktop\/ui\/windows\/screenshot\//, /^src\/desktop\/ui\/features\/screenshot\//];
 const PROPERTY = /^(color|background(-color)?|border(-(top|right|bottom|left))?(-color)?|outline(-color)?|fill|stroke|caret-color|text-decoration-color|column-rule-color)$/;
 const LITERAL = /#[0-9a-f]{3,8}\b|\brgba?\(\s*[0-9.]+\s*[, ]\s*[0-9.]+|\bhsla?\(\s*[0-9.]+|\b(white|black)\b/gi;
 
@@ -70,6 +71,7 @@ function cssFiles(dir, root) {
   const files = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
+    if (entry.isDirectory() && (entry.name === "node_modules" || isOtherAppDir(relative(root, full)))) continue;
     if (entry.isDirectory()) files.push(...cssFiles(full, root));
     else if (entry.name.endsWith(".css")) files.push(relative(root, full).split(sep).join("/"));
   }

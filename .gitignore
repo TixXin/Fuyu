@@ -10,15 +10,19 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
-src-tauri/target
-src-tauri/gen
-src-tauri/tauri.release.conf.json
+src/desktop/tauri/target
+src/desktop/tauri/gen
+src/desktop/tauri/tauri.release.conf.json
+/src-tauri/
+/video/
+/bot/
+/ai-guide/
 
-# Output of `tsc -b` (tsconfig.node.json is composite). A stray vite.config.js would
+# Output of `tsc -b` (src/desktop/ui/tsconfig.node.json is composite). A stray vite.config.js would
 # win over vite.config.ts, so keep these out of the tree.
 *.tsbuildinfo
-/vite.config.js
-/vite.config.d.ts
+/src/desktop/ui/vite.config.js
+/src/desktop/ui/vite.config.d.ts
 /.vite/
 
 *.key
@@ -42,7 +46,7 @@ src-tauri/tauri.release.conf.json
 *.sln
 *.sw?
 /demo.mp4
-/video/out
-/video/.browser
-/video/.tmp
+/src/video/out
+/src/video/.browser
+/src/video/.tmp
 *.vsix

@@ -4,7 +4,7 @@ description: >
   ALWAYS invoke BEFORE creating, editing, testing, or debugging an official v3 plugin under
   plugins/v3/official/ (including a small fix, UI tweak, setting addition, or screenshot refresh).
   Do NOT edit files in plugins/v3/official/ without loading this skill first. Do NOT invoke for
-  built-in features under src/features/, frozen v2 market files under plugins/packages/, or
+  built-in features under src/desktop/ui/features/, frozen v2 market files under plugins/packages/, or
   plugin host/SDK work under packages/.
   触发：开发官方插件、改天气插件、完善插件、加个官方插件、插件在 dev 没更新、热重载官方插件、插件截图、官方插件发版准备、上架官方插件、自动上架插件。
 ---
@@ -15,7 +15,7 @@ description: >
 
 ## 第一步：开工即挂进 DEV 岛持续热重载（用户定）
 
-`pnpm tauri dev` 只监听 `src/features/` 下的内置插件；官方市场插件若在 DEV 岛装过市场版，`plugins.yml` 里是 `source: market`，直接改仓库源码不会生效。
+`pnpm tauri dev` 只监听 `src/desktop/ui/features/` 下的内置插件；官方市场插件若在 DEV 岛装过市场版，`plugins.yml` 里是 `source: market`，直接改仓库源码不会生效。
 
 开工修改 `plugins/v3/official/<名>/` 时，立即在后台启动常驻热重载（daemon 模式，不要在提交前杀掉，留给用户实时预览）：
 

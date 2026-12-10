@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_SETTINGS, THEME_SETTING_KEYS, withPresetFrom } from "../../../src/lib/settings/settings.ts";
-import { buildTheme, parseTheme, themeFileName } from "../../../src/lib/theme/theme.ts";
+import { DEFAULT_SETTINGS, THEME_SETTING_KEYS, withPresetFrom } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { buildTheme, parseTheme, themeFileName } from "../../../src/desktop/ui/lib/theme/theme.ts";
 
 const current = { ...DEFAULT_SETTINGS, opacity: 80, pulseColor: "#112233" };
 

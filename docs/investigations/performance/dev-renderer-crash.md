@@ -15,7 +15,7 @@ case CompositedPaintStatus::kComposited:
 
 元素上缓存的「clip-path 动画走合成器」状态还是 `kComposited`，但这时已经找不到那个可合成的 clip-path 动画了（动画被取消、结束或换掉，状态没跟着改），CHECK 失败，渲染进程自己崩掉。这是 Chromium 的 bug（合成 clip-path 动画，`CompositeClipPathAnimation` 特性），不是我们的页面写错了什么；但触发它的是我们自己的代码。
 
-岛上唯一用 Web Animations 动 `clip-path` 的地方是 Agent 页的列表动效 `src/features/agent-status/useListMotion.ts`（`e878d306`，2026-11-15 02:55 合入，三小时后出现这两次崩溃）：会话进出列表时 `row.animate([{ clipPath: "inset(0 0 100% 0)" }, …])`，下一次重排时先 `moving.get(row)?.cancel()` 再给同一行开新动画；离开的行是克隆节点，动画结束后 `remove()`。「刚取消或刚移除一个合成的 clip-path 动画，下一帧的预绘制就去读它」正好对得上这个 CHECK。崩溃那会儿有多个 Claude Code 会话在起停，Agent 列表在频繁增删。
+岛上唯一用 Web Animations 动 `clip-path` 的地方是 Agent 页的列表动效 `src/desktop/ui/features/agent-status/useListMotion.ts`（`e878d306`，2026-11-15 02:55 合入，三小时后出现这两次崩溃）：会话进出列表时 `row.animate([{ clipPath: "inset(0 0 100% 0)" }, …])`，下一次重排时先 `moving.get(row)?.cancel()` 再给同一行开新动画；离开的行是克隆节点，动画结束后 `remove()`。「刚取消或刚移除一个合成的 clip-path 动画，下一帧的预绘制就去读它」正好对得上这个 CHECK。崩溃那会儿有多个 Claude Code 会话在起停，Agent 列表在频繁增删。
 
 这条因果链有一半是推断：调用栈和 CHECK 是确定的，「是 `useListMotion` 触发的」没有复现过（见下文「还没做的」）。
 
@@ -52,7 +52,7 @@ jmp  msedge+0x4da69c2         ; int3 —— CHECK 失败
 ## 和我们页面的关系
 
 - **clip-path 动画**：见「结论」。全仓库 `src/` 里只有 `useListMotion.ts` 用 `clipPath` 做动画；`IslandTopEdge.css`、`IslandBottomEdge.css` 的 `clip-path: polygon(...)` 是静态的，没有 transition，不会进入这条路径。
-- **React StrictMode**（`src/main.tsx`，只在 dev 下双调用 effect）和 **HMR**：会让 `useLayoutEffect` 多跑一次、组件重挂，增加「动画刚开就被取消、节点刚加就被移除」的机会，可能是 dev 下更容易碰到的原因，但不是必要条件。
+- **React StrictMode**（`src/desktop/ui/main.tsx`，只在 dev 下双调用 effect）和 **HMR**：会让 `useLayoutEffect` 多跑一次、组件重挂，增加「动画刚开就被取消、节点刚加就被移除」的机会，可能是 dev 下更容易碰到的原因，但不是必要条件。
 - **插件平台的 WebSocket**（`packages/plugin-base/src/client/connection.mjs`）：第二份转储里出现这个路径只是因为模块在内存里，和崩溃的调用栈无关。
 - **透明窗口、GPU**：崩溃发生在主线程预绘制，跟窗口透明和 GPU 栅格化无关。
 
@@ -64,7 +64,7 @@ jmp  msedge+0x4da69c2         ; int3 —— CHECK 失败
 
 能，而且改动很小：不再用 `clip-path` 做列表行的进出动画，只用 `opacity` + `transform`（例如 `translateY` 加轻微 `scaleY`），或者让行内容在一个 `overflow: hidden` 的容器里位移出现。这样就不会走 Chromium 的合成 clip-path 动画路径。等 Chromium 修好后也没必要改回来。
 
-建议新任务（由主 agent 决定是否建）：**Agent 页列表动效不再动画 `clip-path`，避开 WebView2 157 渲染进程崩溃**，范围 `src/features/agent-status/useListMotion.ts`（和对应的回归页），验收：动效观感接近；在 `pnpm tauri dev` 下反复让会话进出列表不再出现崩溃页。可以顺手加一个回归页或浏览器脚本，在 Chrome 157 里快速 `animate` → `cancel` → 再 `animate` clip-path，看能不能直接复现。
+建议新任务（由主 agent 决定是否建）：**Agent 页列表动效不再动画 `clip-path`，避开 WebView2 157 渲染进程崩溃**，范围 `src/desktop/ui/features/agent-status/useListMotion.ts`（和对应的回归页），验收：动效观感接近；在 `pnpm tauri dev` 下反复让会话进出列表不再出现崩溃页。可以顺手加一个回归页或浏览器脚本，在 Chrome 157 里快速 `animate` → `cancel` → 再 `animate` clip-path，看能不能直接复现。
 
 崩溃后自动重载（D66）仍然需要：这是浏览器内核的 CHECK，别的页面写法将来也可能撞上别的 CHECK。
 

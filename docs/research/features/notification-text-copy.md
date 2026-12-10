@@ -1,6 +1,6 @@
 # 消息与邮件通知的文本复制及验证码提取调研
 
-> 日期：2026-11-17。问题：[flyl1u/fly-island#83](https://github.com/flyl1u/fly-island/issues/83)（「建议：邮箱消息通知支持复制文本」，含验证码、链接、地址、订单号及任意段落复制）是否也是浮屿的问题；全网操作系统、开源通知中心、验证码提取工具与刘海岛竞品是怎么做的；浮屿应该怎么看、怎么做。范围：本仓 `src/features/messages/`、`src/windows/island/`、`src-tauri/src/` 代码核查；GitHub 搜索与 REST API（`verification code mail copy`、`MessAuto`、`SmsCode`、`SwayNotificationCenter`、`dunst`、`raycast/extensions`、`PowerToys`、`boring.notch`、`Atoll`）；Windows 11 / macOS Sonoma+ 系统通知机制文档与社区反馈。相关任务：C109（[#809](https://github.com/TixXin/fuyu/issues/809)）
+> 日期：2026-11-17。问题：[flyl1u/fly-island#83](https://github.com/flyl1u/fly-island/issues/83)（「建议：邮箱消息通知支持复制文本」，含验证码、链接、地址、订单号及任意段落复制）是否也是浮屿的问题；全网操作系统、开源通知中心、验证码提取工具与刘海岛竞品是怎么做的；浮屿应该怎么看、怎么做。范围：本仓 `src/desktop/ui/features/messages/`、`src/desktop/ui/windows/island/`、`src/desktop/tauri/src/` 代码核查；GitHub 搜索与 REST API（`verification code mail copy`、`MessAuto`、`SmsCode`、`SwayNotificationCenter`、`dunst`、`raycast/extensions`、`PowerToys`、`boring.notch`、`Atoll`）；Windows 11 / macOS Sonoma+ 系统通知机制文档与社区反馈。相关任务：C109（[#809](https://github.com/TixXin/fuyu/issues/809)）
 
 ## 结论
 
@@ -36,12 +36,12 @@ flowchart LR
 
 | 界面层级 | 本仓对应位置 | 当前行为 | 用户痛点 |
 |---|---|---|---|
-| 全局基底样式 | `/src/styles/base.css` | `body { user-select: none; }` | 桌面壳防误选的合理默认值，但意味着所有需要复制的文本区必须显式豁免或提供复制按钮 |
-| 折叠岛横幅与到达面板 | `/src/features/messages/banner/MessageBanner.tsx`、`/src/features/messages/arrivals/MessageArrivalsPanel.tsx` | 整行包裹在 `<button>` 内，点击即打开；`actions` 动作按钮槽位已实现，但目前只有 `plugin` 来源传入动作，`qqMail` 和 `qq` 均传空数组 `[]` | 横幅上看得到标题里的验证码或 QQ 消息摘要，却不能点按钮复制，也不能右键复制 |
-| 邮箱后台同步数据 | `/src/features/messages/mail/useMail.ts`、`/docs/features/mail.md` | 同步阶段只拉最近 20 封邮件头（发件人、主题、时间、未读），点开某封邮件时才发 `BODY.PEEK` 拉正文 | 若验证码只在邮件正文、不在主题里，到达横幅阶段还没有正文内容 |
-| QQ 通知列表页 | `/src/features/messages/qq-notifications/QQNotifications.tsx` | 列表项是 `<button onClick={() => void openQQ()}>` | **死胡同**：列表里明明已经有消息正文摘要，但点哪里都直接打开 QQ，没有任何办法在岛上复制 |
-| 邮件阅读页 | `/src/features/messages/mail/MailPanel.tsx`、`MailPanel.css` | 仅 `.qq-mail-body` 设了 `user-select: text`；`.qq-mail-reader__subject` 与 `.qq-mail-reader__meta` 不可选；`<a>` 点击直接调默认浏览器 | 标题里的验证码/单号选不中；发件人邮箱选不中；长登录链接无法单独复制地址；没有一键复制全文入口 |
-| 窗口焦点与菜单（双端） | `/src-tauri/src/lib.rs`、`/src/windows/island/useHoverFocus.ts`、`/src/lib/browserDefaults.ts` | `browserDefaults.ts` 已为非空选区保留原生右键菜单；但 macOS 为 `Accessory` 模式且无 AppKit `Edit` 菜单；`useHoverFocus` 仅在 `input/textarea` 聚焦时锁住焦点 | macOS 下选中文字按 `Cmd+C` 可能无响应；Windows/macOS 下拖选后光标滑出岛边缘即丢焦点，按 `Ctrl+C` 失败 |
+| 全局基底样式 | `/src/desktop/ui/styles/base.css` | `body { user-select: none; }` | 桌面壳防误选的合理默认值，但意味着所有需要复制的文本区必须显式豁免或提供复制按钮 |
+| 折叠岛横幅与到达面板 | `/src/desktop/ui/features/messages/banner/MessageBanner.tsx`、`/src/desktop/ui/features/messages/arrivals/MessageArrivalsPanel.tsx` | 整行包裹在 `<button>` 内，点击即打开；`actions` 动作按钮槽位已实现，但目前只有 `plugin` 来源传入动作，`qqMail` 和 `qq` 均传空数组 `[]` | 横幅上看得到标题里的验证码或 QQ 消息摘要，却不能点按钮复制，也不能右键复制 |
+| 邮箱后台同步数据 | `/src/desktop/ui/features/messages/mail/useMail.ts`、`/docs/features/mail.md` | 同步阶段只拉最近 20 封邮件头（发件人、主题、时间、未读），点开某封邮件时才发 `BODY.PEEK` 拉正文 | 若验证码只在邮件正文、不在主题里，到达横幅阶段还没有正文内容 |
+| QQ 通知列表页 | `/src/desktop/ui/features/messages/qq-notifications/QQNotifications.tsx` | 列表项是 `<button onClick={() => void openQQ()}>` | **死胡同**：列表里明明已经有消息正文摘要，但点哪里都直接打开 QQ，没有任何办法在岛上复制 |
+| 邮件阅读页 | `/src/desktop/ui/features/messages/mail/MailPanel.tsx`、`MailPanel.css` | 仅 `.qq-mail-body` 设了 `user-select: text`；`.qq-mail-reader__subject` 与 `.qq-mail-reader__meta` 不可选；`<a>` 点击直接调默认浏览器 | 标题里的验证码/单号选不中；发件人邮箱选不中；长登录链接无法单独复制地址；没有一键复制全文入口 |
+| 窗口焦点与菜单（双端） | `/src/desktop/tauri/src/lib.rs`、`/src/desktop/ui/windows/island/useHoverFocus.ts`、`/src/desktop/ui/lib/browserDefaults.ts` | `browserDefaults.ts` 已为非空选区保留原生右键菜单；但 macOS 为 `Accessory` 模式且无 AppKit `Edit` 菜单；`useHoverFocus` 仅在 `input/textarea` 聚焦时锁住焦点 | macOS 下选中文字按 `Cmd+C` 可能无响应；Windows/macOS 下拖选后光标滑出岛边缘即丢焦点，按 `Ctrl+C` 失败 |
 
 ---
 
@@ -125,7 +125,7 @@ SwayNC 的 [Issue #775](https://github.com/ErikReider/SwayNotificationCenter/iss
 
 ### 建议的分阶段方案
 
-> 注：当前仓库正在推进插件平台第 3 版（万物皆插件），消息源宿主也在模块化演进中；以下改动集中在消息视图组件、岛焦点管理与邮件/消息文本工具函数，不触碰已冻结的旧插件宿主（`src-tauri/src/plugin_host/`）。
+> 注：当前仓库正在推进插件平台第 3 版（万物皆插件），消息源宿主也在模块化演进中；以下改动集中在消息视图组件、岛焦点管理与邮件/消息文本工具函数，不触碰已冻结的旧插件宿主（`src/desktop/tauri/src/plugin_host/`）。
 
 #### 第一阶段（P0）：补齐「任意文本与链接可复制」的地基（零误报、改动小、立竿见影）
 

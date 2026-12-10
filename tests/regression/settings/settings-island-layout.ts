@@ -1,6 +1,6 @@
 import { act } from "react";
-import { saveCollapsedText } from "../../../src/lib/settings/collapsedText";
-import { FUYU_PANEL_ID, PANEL_ICONS, saveCustomPanels } from "../../../src/lib/settings/customPanels";
+import { saveCollapsedText } from "../../../src/desktop/ui/lib/settings/collapsedText";
+import { FUYU_PANEL_ID, PANEL_ICONS, saveCustomPanels } from "../../../src/desktop/ui/lib/settings/customPanels";
 
 const styleTab = () => document.querySelector<HTMLElement>(".lane-styles__tabs [aria-selected='true']")?.dataset.item;
 const styleTitles = () => [...document.querySelectorAll(".lane-styles__body .settings-row__title")].map((title) => title.textContent);

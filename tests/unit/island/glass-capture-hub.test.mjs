@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createGlassCaptureHub } from "../../../src/windows/island/glassCaptureHub.ts";
+import { createGlassCaptureHub } from "../../../src/desktop/ui/windows/island/glassCaptureHub.ts";
 
 function rig() {
   const calls = { starts: 0, stops: 0 };

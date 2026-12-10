@@ -69,13 +69,13 @@
 
 核对当前仓库 `main` 分支代码，浮屿已经具备良好的用量与推送地基，但距离「三家官网重置额度消息订阅通知」还有 5 处明显缺口：
 
-1. **告警逻辑写死两家且漏掉模型窗口**：`src/features/agent-status/quotaAlerts.ts` 中 `QuotaAgent = "claude" | "codex"`、`QuotaWindow = "fiveHour" | "sevenDay"`，完全不包含 **Antigravity**（以及它的 `models` 字段里的 `3p5h` / `3p7d`）。
+1. **告警逻辑写死两家且漏掉模型窗口**：`src/desktop/ui/features/agent-status/quotaAlerts.ts` 中 `QuotaAgent = "claude" | "codex"`、`QuotaWindow = "fiveHour" | "sevenDay"`，完全不包含 **Antigravity**（以及它的 `models` 字段里的 `3p5h` / `3p7d`）。
 2. **个人重置检测过于脆弱**：`takeQuotaAlerts` 依赖内存里的 `state.reached` 记录曾触发 ≥80% 提醒线，随后观测到用量下跌 ≥30% 才触发 `reset`；且 `isStale()` 超过 15 分钟即跳过、`liveUsage()` 过了 `resetsAt` 会直接把窗口置 `null`。结果是：**重启应用即丢失状态；用满额度停手后，Codex（仅读本地 JSONL）和 Claude（`statusLine`）静置不更新，根本收不到重置通知**。
-3. **额度提醒未接通手机推送**：`src/features/agent-status/reminder-settings/tableEvents.ts` 中 `quotaLow` 与 `quotaReset` 两行的 `push` 字段均为 `null`；尽管浮屿已有完整的 **Bark**（`src-tauri/src/phone_push/mod.rs`）和 **cc-connect**（`src/features/agent-status/push/sendPush.ts`，支持微信/飞书/钉钉/Telegram/Discord），但目前只推会话事件（`waiting` / `completed` / `failed`）。
+3. **额度提醒未接通手机推送**：`src/desktop/ui/features/agent-status/reminder-settings/tableEvents.ts` 中 `quotaLow` 与 `quotaReset` 两行的 `push` 字段均为 `null`；尽管浮屿已有完整的 **Bark**（`src/desktop/tauri/src/phone_push/mod.rs`）和 **cc-connect**（`src/desktop/ui/features/agent-status/push/sendPush.ts`，支持微信/飞书/钉钉/Telegram/Discord），但目前只推会话事件（`waiting` / `completed` / `failed`）。
 4. **完全没有「官网全员重置公告」与「手动重置卡」能力**：
    - 无任何官网重置公告源拉取、去重与展示。
-   - `src-tauri/src/claude_usage/source.rs` 请求 `/api/oauth/usage` 未附带 `?cedar_ember=1`，未读取个人重置卡。
-   - `src-tauri/src/agent_status/codex_usage.rs` 仅解析本地 `~/.codex/sessions/*.jsonl`，未接只读 OAuth `wham/usage` 与 `wham/rate-limit-reset-credits`。
+   - `src/desktop/tauri/src/claude_usage/source.rs` 请求 `/api/oauth/usage` 未附带 `?cedar_ember=1`，未读取个人重置卡。
+   - `src/desktop/tauri/src/agent_status/codex_usage.rs` 仅解析本地 `~/.codex/sessions/*.jsonl`，未接只读 OAuth `wham/usage` 与 `wham/rate-limit-reset-credits`。
 5. **岛上提醒偏瞬时**：`useQuotaAlert.ts` 的 `QUOTA_ALERT_MS = 4000`，仅闪现 4 秒且不进最近通知记录，用户离开工位几秒就会错过，也没有入口查看「最近官网何时重置过」或「手头有没有快过期的重置卡」。
 
 ---
@@ -128,7 +128,7 @@ flowchart LR
   ADVISOR --> PUSH
 ```
 
-### 2. 官网重置订阅引擎（`src-tauri/src/reset_feed/`）
+### 2. 官网重置订阅引擎（`src/desktop/tauri/src/reset_feed/`）
 
 **拉取策略**：
 - **默认轮询间隔**：15 分钟（设置可调 5–60 分钟），支持手动「立即检查」（最小间隔 60 秒防刷）。
@@ -184,7 +184,7 @@ type ResetNoticeEvent = {
   - 达到 `resetsAt + 15s` 时，按各家能力做一次轻量复核（Claude 走已有 `fallback`、AGY 走本地 LS/Cloud、Codex 若开启 OAuth 只读则查 `wham/usage`）；若成功且确认用量归零，发出「已确认重置」通知；若离线或遇到 429 限流，优雅降级发出「已到官网预计重置时间（待联网确认）」，绝不静默吞掉通知。
 - **提前全局重置实测感知**：当本地/OAuth 读到某窗口距上次 `resetsAt` 仍有 > 30 分钟，但已用比例突然从 ≥ 20% 归零且 `resetsAt` 前移时，参考 CodexBar 间隔 ≥ 60 秒二次复核确认后，发出「检测到账号额度提前重置」提示（与官网公告相互印证）。
 - **个人手动重置卡读取（P1）**：
-  - **Claude**：`src-tauri/src/claude_usage/source.rs` 改为请求 `https://api.anthropic.com/api/oauth/usage?cedar_ember=1`，解析 `cedar_ember.grants`（单条字段异常则整块丢弃防误报，保持不刷新 token 原则）。
+  - **Claude**：`src/desktop/tauri/src/claude_usage/source.rs` 改为请求 `https://api.anthropic.com/api/oauth/usage?cedar_ember=1`，解析 `cedar_ember.grants`（单条字段异常则整块丢弃防误报，保持不刷新 token 原则）。
   - **Codex**：新增可选（默认关闭或随用量开启）只读路径读取 `~/.codex/auth.json` 调用 `GET https://chatgpt.com/backend-api/wham/usage` 与 `GET .../wham/rate-limit-reset-credits`（遵守 `config.toml` 的 `chatgpt_base_url`，不修改 `auth.json`）。
   - **到期与决策联动**：剩余可用卡在到期前 **3 天 / 24 小时 / 1 小时** 提醒；当同时存在「官网预告即将全员重置」与「手头有可用重置卡」时，提醒文案附注“官网预告即将全员重置，可暂缓手动消耗”。
 
@@ -215,9 +215,9 @@ type ResetNoticeEvent = {
 
 | 阶段 | 核心交付 | 改动面（预估） | 风险与验证 |
 |---|---|---|---|
-| **P0（MVP）** | 1. Rust 后台 `reset_feed` 模块（主源 `allresets.com` + 三家备源降级 + X `postId` 去重 + 首次基线静默 + 复用代理）；<br>2. 前端设置项（三家开关 + 事件粒度 + 立即推手机选项）与提醒表接入；<br>3. 灵动岛胶囊 + 最近通知 + 音效 + **Bark / cc-connect** 推送；<br>4. Agent 页轻量重置动态条 + 原帖/兑换链接；<br>5. 补齐 `quotaAlerts.ts` 支持 **Antigravity**（含 `3p5h` / `3p7d`） | Rust：`src-tauri/src/reset_feed/` + 命令封装<br>前端：`agent-status/` 提醒表、推送、额度区、i18n | 风险低、不碰账号凭据；单测覆盖主备解析/去重/基线静默 + 回归页验证 |
+| **P0（MVP）** | 1. Rust 后台 `reset_feed` 模块（主源 `allresets.com` + 三家备源降级 + X `postId` 去重 + 首次基线静默 + 复用代理）；<br>2. 前端设置项（三家开关 + 事件粒度 + 立即推手机选项）与提醒表接入；<br>3. 灵动岛胶囊 + 最近通知 + 音效 + **Bark / cc-connect** 推送；<br>4. Agent 页轻量重置动态条 + 原帖/兑换链接；<br>5. 补齐 `quotaAlerts.ts` 支持 **Antigravity**（含 `3p5h` / `3p7d`） | Rust：`src/desktop/tauri/src/reset_feed/` + 命令封装<br>前端：`agent-status/` 提醒表、推送、额度区、i18n | 风险低、不碰账号凭据；单测覆盖主备解析/去重/基线静默 + 回归页验证 |
 | **P1（个人深化）** | 1. 个人窗口一键铃铛持久化订阅 + 到点轻复核；<br>2. Claude `source.rs` 补 `?cedar_ember=1` 读重置卡；<br>3. Codex 增可选只读 `wham/usage` + `wham/rate-limit-reset-credits` + 双读防假重置；<br>4. 重置卡 3d/24h/1h 到期提醒与「预告重置 vs 暂缓烧卡」联动提示 | Rust：`claude_usage/source.rs`、`agent_status/codex_usage.rs`<br>前端：`quotaAlerts.ts`、额度悬停卡片 | 需注意 OAuth 429 限流与不修改官方凭据文件；需在 Mac/Win 真机核对三家样本 |
-| **P2（生态与国内优化）** | 1. 在 `fuyu.tix.xin` 部署 Cloudflare Worker 轻量聚合镜像（5 分钟边缘缓存 + 中文摘要，国内免代理直连）；<br>2. 补通用 Webhook 与 `ntfy`（合盖预约推送）；<br>3. 可选自定义 RSS/JSON 源 | `website/` 或独立 Worker + `phone_push` 扩展 | 几乎零运维成本（CF Worker 免费额度充裕） |
+| **P2（生态与国内优化）** | 1. 在 `fuyu.tix.xin` 部署 Cloudflare Worker 轻量聚合镜像（5 分钟边缘缓存 + 中文摘要，国内免代理直连）；<br>2. 补通用 Webhook 与 `ntfy`（合盖预约推送）；<br>3. 可选自定义 RSS/JSON 源 | `src/website/` 或独立 Worker + `phone_push` 扩展 | 几乎零运维成本（CF Worker 免费额度充裕） |
 
 ### 需要确认的决策点
 
@@ -252,5 +252,5 @@ type ResetNoticeEvent = {
 - 仓库内既有参考与现状代码：
   - [claude-code-usage-sources.md](claude-code-usage-sources.md)
   - [harnesses.md](/docs/architecture/agent/harnesses.md)
-  - [quotaAlerts.ts](/src/features/agent-status/quotaAlerts.ts) 、[useQuotaAlert.ts](/src/features/agent-status/useQuotaAlert.ts) 、[tableEvents.ts](/src/features/agent-status/reminder-settings/tableEvents.ts)
-  - [codex_usage.rs](/src-tauri/src/agent_status/codex_usage.rs) 、[antigravity.rs](/src-tauri/src/claude_usage/antigravity.rs) 、[source.rs](/src-tauri/src/claude_usage/source.rs) 、[phone_push/mod.rs](/src-tauri/src/phone_push/mod.rs)
+  - [quotaAlerts.ts](/src/desktop/ui/features/agent-status/quotaAlerts.ts) 、[useQuotaAlert.ts](/src/desktop/ui/features/agent-status/useQuotaAlert.ts) 、[tableEvents.ts](/src/desktop/ui/features/agent-status/reminder-settings/tableEvents.ts)
+  - [codex_usage.rs](/src/desktop/tauri/src/agent_status/codex_usage.rs) 、[antigravity.rs](/src/desktop/tauri/src/claude_usage/antigravity.rs) 、[source.rs](/src/desktop/tauri/src/claude_usage/source.rs) 、[phone_push/mod.rs](/src/desktop/tauri/src/phone_push/mod.rs)

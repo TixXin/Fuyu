@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { anchorShiftedDate, rescheduleTaggedTodo, retagScheduledTodo } from "../../../src/features/todos/anchorMove.ts";
-import { alignToRecurrenceAnchor } from "../../../src/features/todos/recurrence.ts";
+import { anchorShiftedDate, rescheduleTaggedTodo, retagScheduledTodo } from "../../../src/desktop/ui/features/todos/anchorMove.ts";
+import { alignToRecurrenceAnchor } from "../../../src/desktop/ui/features/todos/recurrence.ts";
 
 const MONDAY = "2026-12-07";
 const todo = (overrides) => ({ id: "t1", title: "写周报", completed: false, createdAt: 1, ...overrides });

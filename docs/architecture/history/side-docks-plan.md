@@ -151,7 +151,7 @@ stateDiagram-v2
 
 侧边悬停入口在双屏/三屏交界处极易造成灾难性误触，必须从第一天立死规则：
 
-1. **只认物理外侧边**：复用 `src-tauri/src/island/side.rs` 的相邻屏幕判定——两块显示器拼接共享的那条边**禁止**出现侧边翼。例如左屏 + 右屏横向排列时，左侧翼只能贴左屏最左边，右侧翼只能贴右屏最右边。
+1. **只认物理外侧边**：复用 `src/desktop/tauri/src/island/side.rs` 的相邻屏幕判定——两块显示器拼接共享的那条边**禁止**出现侧边翼。例如左屏 + 右屏横向排列时，左侧翼只能贴左屏最左边，右侧翼只能贴右屏最右边。
 2. **指定显示器策略**：设置里支持「主显示器（默认，若该侧有相邻屏则自动落到最外侧屏）」「指定某块显示器」「跟随鼠标所在屏（仅当该屏这一侧为外侧边时显示）」。
 3. **防误触三保险**：
    - 把手热区高度受限（不铺满整条屏幕边），避开窗口右上角关闭按钮、编辑器滚动条和顶部菜单栏/任务栏；
@@ -213,14 +213,14 @@ flowchart LR
 - **按需创建，关闭零开销**：新增窗口标签 `side-left`、`side-right`，URL 为 `?window=side&edge=left` 和 `?window=side&edge=right`。未开启的侧边翼**不创建 WebView**，不占内存和 GPU。
 - **不把侧边翼塞进 `main` 窗口**：主岛的透明舞台已经有刘海、贴顶、贴底、任务栏、悬停变胖、四合一改尺寸等复杂状态机。拆分独立窗口后，顶岛和侧边翼的展开/收起、动画、点击穿透完全隔离，互不拖累。
 - **复用原生底层**：
-  - 现有 `src-tauri/src/island/` 中的 `screen.rs`（屏幕工作区与相邻屏判定）、`passthrough.rs` / `passthrough_macos.rs`（透明舞台穿透）、`glass.rs` / `glass_macos.rs`（液态玻璃原生透出）、`focus.rs`（不抢焦点与焦点归还）可抽成共享辅助或封装进 `src-tauri/src/side_dock/` 模块；
+  - 现有 `src/desktop/tauri/src/island/` 中的 `screen.rs`（屏幕工作区与相邻屏判定）、`passthrough.rs` / `passthrough_macos.rs`（透明舞台穿透）、`glass.rs` / `glass_macos.rs`（液态玻璃原生透出）、`focus.rs`（不抢焦点与焦点归还）可抽成共享辅助或封装进 `src/desktop/tauri/src/side_dock/` 模块；
   - 新增一组对称命令（例如 `side_dock_set_layout`、`side_dock_set_hit_rects`、`side_dock_set_along`），由前端上报把手 / 快捷条 / 抽屉矩形，原生精确计算穿透区域。
 
 ### 5.2 插槽与页面分流（零改造成本兼容全部内置页与插件）
 
 核心设计：**不新建一套“侧边专用页面插槽”**，直接复用现有 `island.page/v1`！
 
-1. **页面归属配置**：在现有 `fuyu-island-pages`（`src/lib/settings/islandPages.ts`）里扩展一个可选字段 `placement`：
+1. **页面归属配置**：在现有 `fuyu-island-pages`（`src/desktop/ui/lib/settings/islandPages.ts`）里扩展一个可选字段 `placement`：
 
    ```ts
    export type DockZone = "top" | "left" | "right";

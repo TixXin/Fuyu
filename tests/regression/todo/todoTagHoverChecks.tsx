@@ -1,9 +1,9 @@
 import { act, StrictMode, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
-import { IconButtonTooltip } from "../../../src/components/IconButtonTooltip";
-import { TodoIslandPage } from "../../../src/features/todos/island/TodoIslandPage";
-import type { TodoArchive, TodoItem, TodoPageMode, TodoPageProps } from "../../../src/features/todos/types";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
+import { IconButtonTooltip } from "../../../src/desktop/ui/components/IconButtonTooltip";
+import { TodoIslandPage } from "../../../src/desktop/ui/features/todos/island/TodoIslandPage";
+import type { TodoArchive, TodoItem, TodoPageMode, TodoPageProps } from "../../../src/desktop/ui/features/todos/types";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 
 type CheckFn = (condition: unknown, label: string) => void;
 

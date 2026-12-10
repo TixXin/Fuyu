@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aggregateContributions } from "../../../src/features/plugin-kernel/islandContributions.ts";
+import { aggregateContributions } from "../../../src/desktop/ui/features/plugin-kernel/islandContributions.ts";
 import {
   DEFAULT_HOVER_PREVIEW_SOURCES,
   normalizeHoverPreviewSettings,
-} from "../../../src/lib/settings/hoverPreviewSettings.ts";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
+} from "../../../src/desktop/ui/lib/settings/hoverPreviewSettings.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 import {
   buildPreviewCards,
   matchHoverCardForChip,
   pickVisibleCards,
   previewHeight,
   previewWidth,
-} from "../../../src/windows/island/hoverPreview.ts";
+} from "../../../src/desktop/ui/windows/island/hoverPreview.ts";
 
 const LABELS = {
   agent: "AI Agent",

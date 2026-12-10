@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { writeClipboardText } from "../../../src/lib/crash-report/clipboard.ts";
+import { writeClipboardText } from "../../../src/desktop/ui/lib/crash-report/clipboard.ts";
 
 test("in Tauri mode, uses native clipboard even when browser clipboard rejects after async IPC", async () => {
   const written = [];

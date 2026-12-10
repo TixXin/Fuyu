@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { fillManifest, packageFileName, resolveIdentity, sdkVersionsNewestFirst, storeVersion, TEST_IDENTITY } from "../../../scripts/msix/manifest.mjs";
 import { stageMsixFiles } from "../../../scripts/msix/package.mjs";
 
-const REPO_TAURI = fileURLToPath(new URL("../../../src-tauri", import.meta.url));
+const REPO_TAURI = fileURLToPath(new URL("../../../src/desktop/tauri", import.meta.url));
 
 test("store versions keep the fourth part at zero and refuse betas unless asked", () => {
   assert.equal(storeVersion("0.3.12"), "0.3.12.0");
@@ -27,7 +27,7 @@ test("an empty store identity stops the build instead of packing placeholders", 
 });
 
 test("the shipped template fills every placeholder and escapes the publisher", () => {
-  const template = readFileSync(new URL("../../../src-tauri/msix/AppxManifest.xml.in", import.meta.url), "utf8");
+  const template = readFileSync(new URL("../../../src/desktop/tauri/msix/AppxManifest.xml.in", import.meta.url), "utf8");
   const filled = fillManifest(template, { name: "TixXin.Fuyu", publisher: 'CN=A & "B"', publisherDisplayName: "<TixXin>" }, "1.2.3.0");
   assert.doesNotMatch(filled, /@[A-Z_]+@/);
   assert.match(filled, /Publisher="CN=A &amp; &quot;B&quot;"/);
@@ -44,7 +44,7 @@ test("the newest SDK is picked by number, not by text", () => {
 test("MSIX staging bundles v3 plugin resources, built-in plugins and the CLI beside fuyu.exe", () => {
   const root = mkdtempSync(path.join(tmpdir(), "fuyu-msix-stage-"));
   try {
-    const tauriDir = path.join(root, "src-tauri");
+    const tauriDir = path.join(root, "src", "desktop", "tauri");
     const exe = path.join(root, "fuyu.exe");
     const stage = path.join(root, "stage");
     writeFileSync(exe, "exe");

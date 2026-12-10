@@ -39,13 +39,13 @@ QQ 消息上岛首版使用 Windows 系统通知作为来源。只有同一台�
 检查状态（只读）：
 
 ```powershell
-powershell -NoProfile -File src-tauri/src/qq_notifications/repair-qq-notification-registration.ps1
+powershell -NoProfile -File src/desktop/tauri/src/qq_notifications/repair-qq-notification-registration.ps1
 ```
 
 自动修复未完成时，也可在确认安装正常后手动执行修复：
 
 ```powershell
-powershell -NoProfile -File src-tauri/src/qq_notifications/repair-qq-notification-registration.ps1 -Repair
+powershell -NoProfile -File src/desktop/tauri/src/qq_notifications/repair-qq-notification-registration.ps1 -Repair
 ```
 
 脚本确认开始菜单中的 QQ 标识和腾讯签名，备份 QQ 通知设置，再用一条静默、明确标注「不是聊天消息」的本机测试通知初始化 Windows 发送者记录。结束后仅移除这一条测试通知。已有正常注册时直接返回，不做修改。
@@ -69,13 +69,13 @@ powershell -NoProfile -File src-tauri/src/qq_notifications/repair-qq-notificatio
 在仓库根目录执行，只检查当前状态：
 
 ```powershell
-cargo run --manifest-path src-tauri/Cargo.toml --example qq_notification_probe -- --watch-seconds 0
+cargo run --manifest-path src/desktop/tauri/Cargo.toml --example qq_notification_probe -- --watch-seconds 0
 ```
 
 监听 30 秒，在此期间接收一条新 QQ 消息，并检查它是否出现在 Windows 通知中心：
 
 ```powershell
-cargo run --manifest-path src-tauri/Cargo.toml --example qq_notification_probe -- --watch-seconds 30
+cargo run --manifest-path src/desktop/tauri/Cargo.toml --example qq_notification_probe -- --watch-seconds 30
 ```
 
 工具使用与应用相同版本的 Rust `windows` 依赖。它仅读取 Windows 通知 API，不申请权限、不修改系统设置，也不发送或清除通知。输出只包含状态和计数，聊天文本只用于在内存中判断是否可读，不输出或保存。
@@ -114,9 +114,9 @@ cargo run --manifest-path src-tauri/Cargo.toml --example qq_notification_probe -
 
 ```powershell
 node --test tests/unit/messages/qq-notification-timing.test.mjs
-cargo test --manifest-path src-tauri/Cargo.toml --lib qq_notifications::tests
+cargo test --manifest-path src/desktop/tauri/Cargo.toml --lib qq_notifications::tests
 # 需要本机 QQ 有一条仍在通知中心的真实通知，或在测试的 60 秒内接收一条：
-cargo test --manifest-path src-tauri/Cargo.toml --lib qq_notifications::tests::reads_a_real_qq_system_notification -- --ignored --exact
+cargo test --manifest-path src/desktop/tauri/Cargo.toml --lib qq_notifications::tests::reads_a_real_qq_system_notification -- --ignored --exact
 pnpm build
 pnpm tauri build --no-bundle
 ```
@@ -130,9 +130,9 @@ pnpm tauri build --no-bundle
 当前通过 QQ 自身的 Electron 托盘回调恢复主界面。图标 ID 由 Windows Shell 查询，兼容登录后重建图标，不硬编码首个 ID；入口不唯一时返回明确错误。恢复后优先选择 QQ 自己激活的窗口，不再按尺寸强行显示隐藏窗口。本机原实例唤回、联系人页切换及任务栏按钮已验证。可单独运行：
 
 ```powershell
-cargo test --manifest-path src-tauri/Cargo.toml --lib qq_notifications::tests::window_activation_reuses_the_existing_qq_process -- --ignored --exact
+cargo test --manifest-path src/desktop/tauri/Cargo.toml --lib qq_notifications::tests::window_activation_reuses_the_existing_qq_process -- --ignored --exact
 # 上一步恢复主界面后，只读检查主任务栏中的 QQ 应用按钮（Windows 11）：
-cargo test --manifest-path src-tauri/Cargo.toml --lib qq_notifications::tests::restored_qq_has_a_taskbar_button -- --ignored --exact
+cargo test --manifest-path src/desktop/tauri/Cargo.toml --lib qq_notifications::tests::restored_qq_has_a_taskbar_button -- --ignored --exact
 ```
 
 ## 参考

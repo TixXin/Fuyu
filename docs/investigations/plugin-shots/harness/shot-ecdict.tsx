@@ -1,12 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import "../../src/styles/tokens.css";
-import "../../src/styles/fonts.css";
-import "../../src/styles/base.css";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
-import { registerTranslationEngine } from "../../src/features/translation/providers";
-import { DEFAULT_SETTINGS, STORAGE_KEY } from "../../src/features/translation/storage";
+import "../../src/desktop/ui/styles/tokens.css";
+import "../../src/desktop/ui/styles/fonts.css";
+import "../../src/desktop/ui/styles/base.css";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/desktop/ui/i18n";
+import { registerTranslationEngine } from "../../src/desktop/ui/features/translation/providers";
+import { DEFAULT_SETTINGS, STORAGE_KEY } from "../../src/desktop/ui/features/translation/storage";
 import data from "./shot-data.json";
 
 type Report = { state: "pending" } | { state: "failed"; error: string } | { state: "ready"; rect: { x: number; y: number; width: number; height: number } };
@@ -56,7 +56,7 @@ async function until(ready: () => boolean, what: string) {
 }
 
 async function main() {
-  const { TranslationWindow } = await import("../../src/windows/translation/TranslationWindow");
+  const { TranslationWindow } = await import("../../src/desktop/ui/windows/translation/TranslationWindow");
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <I18nProvider>

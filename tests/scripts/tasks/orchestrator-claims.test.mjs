@@ -42,7 +42,7 @@ test("inferKind flags tasks requiring external accounts, M365, OBS, or real API 
     "needs_user",
   );
   assert.equal(
-    inferKind({ fields: { id: "C99", title: "修复布局溢出", scope: ["src/features/timer/"] }, body: "纯前端改动" }),
+    inferKind({ fields: { id: "C99", title: "修复布局溢出", scope: ["src/desktop/ui/features/timer/"] }, body: "纯前端改动" }),
     "code",
   );
 });

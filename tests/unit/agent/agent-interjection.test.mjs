@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { phasesOf, trackWaiting } from "../../../src/features/agent-status/alerts.ts";
-import { interjectingSession, remindingSession } from "../../../src/features/agent-status/interjection.ts";
+import { phasesOf, trackWaiting } from "../../../src/desktop/ui/features/agent-status/alerts.ts";
+import { interjectingSession, remindingSession } from "../../../src/desktop/ui/features/agent-status/interjection.ts";
 
 const session = (sessionId, phase, updatedAt = 0, extra = {}) => ({
   provider: "claudeCode", sessionId, cwd: null, title: sessionId, model: null, effort: null,

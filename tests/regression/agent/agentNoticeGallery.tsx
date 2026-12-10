@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
-import type { AgentSessionSummary } from "../../../src/features/agent-status/api";
-import type { AgentApprovalRequest } from "../../../src/features/agent-status/approvals/api";
-import type { AgentApprovals } from "../../../src/features/agent-status/approvals/useAgentApprovals";
-import { AgentApprovalCard } from "../../../src/features/agent-status/approvals/AgentApprovalCard";
-import { AgentQuestionCard } from "../../../src/features/agent-status/approvals/AgentQuestionCard";
-import { AgentPlanCard } from "../../../src/features/agent-status/approvals/AgentPlanCard";
-import { AgentSessionsPanel } from "../../../src/features/agent-status/AgentSessionsPanel";
-import { DEFAULT_AGENT_NOTICE_OPTIONS, type AgentNoticeOptions } from "../../../src/features/agent-status/notice/noticeOptions";
-import type { AgentNoticeStyle } from "../../../src/features/agent-status/agentSettings";
-import { sessionKey } from "../../../src/features/agent-status/unseen";
+import type { AgentSessionSummary } from "../../../src/desktop/ui/features/agent-status/api";
+import type { AgentApprovalRequest } from "../../../src/desktop/ui/features/agent-status/approvals/api";
+import type { AgentApprovals } from "../../../src/desktop/ui/features/agent-status/approvals/useAgentApprovals";
+import { AgentApprovalCard } from "../../../src/desktop/ui/features/agent-status/approvals/AgentApprovalCard";
+import { AgentQuestionCard } from "../../../src/desktop/ui/features/agent-status/approvals/AgentQuestionCard";
+import { AgentPlanCard } from "../../../src/desktop/ui/features/agent-status/approvals/AgentPlanCard";
+import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
+import { DEFAULT_AGENT_NOTICE_OPTIONS, type AgentNoticeOptions } from "../../../src/desktop/ui/features/agent-status/notice/noticeOptions";
+import type { AgentNoticeStyle } from "../../../src/desktop/ui/features/agent-status/agentSettings";
+import { sessionKey } from "../../../src/desktop/ui/features/agent-status/unseen";
 
 export const STYLES: AgentNoticeStyle[] = ["status", "compact", "wings"];
 

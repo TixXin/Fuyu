@@ -8,7 +8,7 @@
 
 | 任务 | 做什么 | 子会话 | 哪一步 |
 |---|---|---|---|
-| F42 | 门禁钩子改成一张表；加两条：改 `src/`、`src-tauri/` 前要读过对应的规则文件；再给各个 skill 配上能配的行 | `gate-table` | 第一步开始，做得最久 |
+| F42 | 门禁钩子改成一张表；加两条：改 `src/`、`src/desktop/tauri/` 前要读过对应的规则文件；再给各个 skill 配上能配的行 | `gate-table` | 第一步开始，做得最久 |
 | F48 | 写 skill 和规则文件用的 skill（改写自协作者的 `p-agent-doc-writing`） | `skill-writing` | 第一步 |
 | F49 | `doc-preview` 搬进仓库 | `doc-preview-move` | 第一步 |
 | F43 | `fuyu-task` skill：做一个任务从认领到关 issue 的顺序清单 | `task-skill` | 第二步，带着 F48 的草稿写（这就是 F48 的试做） |
@@ -29,8 +29,8 @@ F47 留给「机器名会变」那张卡片，见「顺带发现」。
 | 事实 | 数字 | 对方案的影响 |
 |---|---|---|
 | 写过 `src/` 的会话怎么写文件 | 53 个里：只用 Edit / Write 的 8 个，只用 Bash 的 27 个，两种都用的 18 个；6 个用内联 python 写 | 门禁只拦 Edit / Write 的话，一半会话拦不到，Bash 的识别是主要工作量 |
-| 写过 `src-tauri/` 的会话 | 43 个里：只用工具 20 个，只用 Bash 8 个，都用 15 个 | 同上 |
-| 规则文件是怎么被读到的 | 没有一次用 Read 工具，全是 Bash 里 `cat`、`sed -n`；`src/AGENTS.md` 53 个里 19 个读过，`src-tauri/AGENTS.md` 43 个里 12 个读过 | 「读过」必须认 Bash 里的读法 |
+| 写过 `src/desktop/tauri/` 的会话 | 43 个里：只用工具 20 个，只用 Bash 8 个，都用 15 个 | 同上 |
+| 规则文件是怎么被读到的 | 没有一次用 Read 工具，全是 Bash 里 `cat`、`sed -n`；`src/desktop/ui/AGENTS.md` 53 个里 19 个读过，`src/desktop/tauri/AGENTS.md` 43 个里 12 个读过 | 「读过」必须认 Bash 里的读法 |
 | 子目录规则文件的自动加载 | 会话记录里自动加载的只有根 `AGENTS.md`（198 次）和本机记忆（9 次），子目录的 0 次 | 和调研一致，不能指望自动加载 |
 | 手写 `GIT_INDEX_FILE` | 19 个会话、72 条命令（调研时 14 个、48 次） | 还在涨 |
 | 手写时怎么提交 | 36 条用临时索引直接 `git commit`，8 条用 `commit-tree`；同一条命令里核对了 `HEAD` 有没有变的 13 条，把共用索引对齐了的 18 条（后面另起一条命令补做的没有统计） | 见第 3 节的两个风险 |
@@ -48,9 +48,9 @@ F47 留给「机器名会变」那张卡片，见「顺带发现」。
 | 行 | 路径 | 要求 |
 |---|---|---|
 | 现有的一行，行为不变 | 那二十几个接入点文件，加上新建的 `agent_status/*.rs` | 加载过 `fuyu-agent-harness` |
-| 新增 | `src/` | 读过 `src/AGENTS.md` |
-| 新增 | `src-tauri/`（不含 `target/`、`gen/`） | 读过 `src-tauri/AGENTS.md` |
-| 以后的界面 skill、引导 skill（这次不做） | 例如 `src/windows/onboarding/` | 加载过对应的 skill；到时候往表里加一行、测试里加一条 |
+| 新增 | `src/` | 读过 `src/desktop/ui/AGENTS.md` |
+| 新增 | `src/desktop/tauri/`（不含 `target/`、`gen/`） | 读过 `src/desktop/tauri/AGENTS.md` |
+| 以后的界面 skill、引导 skill（这次不做） | 例如 `src/desktop/ui/windows/onboarding/` | 加载过对应的 skill；到时候往表里加一行、测试里加一条 |
 
 **「读过」怎么判断**：看会话记录（子代理看它自己的那份），下面任一条成立就算。
 
@@ -60,7 +60,7 @@ F47 留给「机器名会变」那张卡片，见「顺带发现」。
 
 根 `AGENTS.md` 的正文里本来就提到这两个路径，所以不能只在记录里搜字符串，要解析到工具调用这一层。不判断读了多少行：读了前 5 行也算。
 
-**每个会话只拦一次**：沿用现在的做法，在临时目录里按（会话，子代理，规则）各放一个标记文件。第一次碰到某条规则时查一次会话记录：读过就记下、放行，以后不再查；没读过就记下、拦这一次，提示去读，重做时放行。一次操作同时碰到两条规则（例如改 `src/features/agent-status/status.ts`）时合成一条提示，只拦一次。会话记录最大的有 60 MB，所以每条规则只查一次。
+**每个会话只拦一次**：沿用现在的做法，在临时目录里按（会话，子代理，规则）各放一个标记文件。第一次碰到某条规则时查一次会话记录：读过就记下、放行，以后不再查；没读过就记下、拦这一次，提示去读，重做时放行。一次操作同时碰到两条规则（例如改 `src/desktop/ui/features/agent-status/status.ts`）时合成一条提示，只拦一次。会话记录最大的有 60 MB，所以每条规则只查一次。
 
 **Bash 里写文件拦不拦得到**：
 
@@ -74,11 +74,11 @@ F47 留给「机器名会变」那张卡片，见「顺带发现」。
 
 只读的命令不会被误拦：`rg foo src/ > /tmp/out.txt` 写的是 `/tmp`。现有那一行保持原来的认法（命令里有写入的迹象并且提到了那个文件），所以原来的三条测试原样通过。
 
-**验收里加一步回放**：拿新门禁的识别逻辑过一遍本机的会话记录，报告每个写过 `src/`、`src-tauri/` 的会话会在哪条命令上第一次被拦、漏掉几个、误拦的例子有哪些，数字记进任务。
+**验收里加一步回放**：拿新门禁的识别逻辑过一遍本机的会话记录，报告每个写过 `src/`、`src/desktop/tauri/` 的会话会在哪条命令上第一次被拦、漏掉几个、误拦的例子有哪些，数字记进任务。
 
 **怎么上线**：钩子直接跑工作区里的脚本，所有会话共用。新门禁在 `scripts/gate/` 下开发，开发期间不接线；测试和回放都过了、主 agent 看过 diff，最后一步才改 `.claude/settings.json` 指过去。旧路径留一个只做转发的小文件，免得还没刷新配置的会话每次工具调用都报「脚本不存在」，过一周删。会话环境里设 `FUYU_GATE=off` 可以整个关掉。
 
-**接线那一刻的影响**：这台机器上正在跑的会话，下一次改 `src/` 或 `src-tauri/` 时各被拦一次，被要求读 1.7 万或 2.4 万字节的规则文件。这是想要的效果，但会同时发生在二十来个会话上。
+**接线那一刻的影响**：这台机器上正在跑的会话，下一次改 `src/` 或 `src/desktop/tauri/` 时各被拦一次，被要求读 1.7 万或 2.4 万字节的规则文件。这是想要的效果，但会同时发生在二十来个会话上。
 
 **管不到的**：钩子只对 Claude Code 生效，Codex、opencode 的会话靠根文件开头那两句话。上下文压缩之后规则不在上下文里了，这次不重新拦。
 
@@ -257,11 +257,11 @@ pnpm mq:commit-part -m "<标题>" [-F <说明文件>]
 |---|---|---|---|
 | `fuyu-agent-harness` | 已经配了 | 二十几个接入点文件，加上新建的 `agent_status/*.rs` | 不变 |
 | `fuyu-release` | 能 | 命令：`pnpm release`、`pnpm release:version`、`pnpm release:prebuild`，以及直接跑 `scripts/release/` 下那几个脚本 | 配。发版一步错了代价大，命令很好认，误拦少 |
-| `fuyu-video` | 能 | 路径：写 `video/` 下的文件 | 配。只在 Windows 那台机器上做视频，两天里一次都没加载过，进实测清单 |
+| `fuyu-video` | 能 | 路径：写 `src/video/` 下的文件 | 配。只在 Windows 那台机器上做视频，两天里一次都没加载过，进实测清单 |
 | `fuyu-lead` | 能，但要挑时机 | 工具：一个会话第二次派出会话之前（`start_session`，`user_asked`）。只派一个不拦，那是普通的分一件事出去 | 配。派到第二个才算在统筹 |
 | `fuyu-task`（F43） | 能 | 命令：`pnpm task:claim`、`pnpm tasks add … --claim` | 配。认领是这条链的第二步，拦在这里最准；主会话的简报漏写也不怕 |
 | `fuyu-skill-writing`（F48） | 能 | 路径：写 `.claude/skills/` 下的文件 | 配 |
-| 同上，三份 `AGENTS.md` | 能，不建议 | 路径：`AGENTS.md`、`src/AGENTS.md`、`src-tauri/AGENTS.md` | 先不配。根文件改过 116 次，绝大多数是加一行，拦下来多半是误拦 |
+| 同上，三份 `AGENTS.md` | 能，不建议 | 路径：`AGENTS.md`、`src/desktop/ui/AGENTS.md`、`src/desktop/tauri/AGENTS.md` | 先不配。根文件改过 116 次，绝大多数是加一行，拦下来多半是误拦 |
 | `doc-preview`（F49） | 配不好 | 它是写完之后才用的；该不该打开，取决于这份文档是不是给你读的，路径看不出来 | 不配。误拦的代价是浏览器里弹出没人要看的页面 |
 | 以后的界面 skill、引导 skill | 能 | 路径，到时候各加一行 | 这次不做 |
 
@@ -343,7 +343,7 @@ F46 收口时建，其余确认之后就建，标题按 `[编号] 标题`：
 - `[F48] fuyu-skill-writing：写 skill 和规则文件的规则（改写自 ShengLin1001 的 p-agent-doc-writing）`
 - `[F49] doc-preview 搬进仓库，skill 和钩子都放项目级`
 
-- `[F42] 门禁钩子按表配置：改 src/、src-tauri/ 前要读过对应的规则文件`
+- `[F42] 门禁钩子按表配置：改 src/、src/desktop/tauri/ 前要读过对应的规则文件`
 - `[F43] fuyu-task skill：做一个任务从认领到关 issue 的顺序清单`
 - `[F44] pnpm mq:commit-part：同一个文件里只提交自己的改动`
 - `[F45] pnpm progress：一屏看清进行中的任务、没推的提交、没提交的文件、PR 和没关的 issue`
@@ -355,7 +355,7 @@ F46 收口时建，其余确认之后就建，标题按 `[编号] 标题`：
 - `mq:commit-part`：`core.autocrlf=true` 加 CRLF 文件只带一部分；`git hook run` 在 Git for Windows 上可用；索引被锁时的重试。
 - `pnpm progress`：`gh` 输出里的中文标题；机器名和 land 分支名对不对得上。
 - `fuyu-task`：Windows 那台机器上的会话带着它做一次任务。
-- 各 skill 的门禁行：`fuyu-video` 那一行只能在 Windows 上试（写 `video/` 下的文件被拦一次）；`fuyu-release` 那一行在配了签名私钥的机器上，下次发版时看一眼有没有先被拦。
+- 各 skill 的门禁行：`fuyu-video` 那一行只能在 Windows 上试（写 `src/video/` 下的文件被拦一次）；`fuyu-release` 那一行在配了签名私钥的机器上，下次发版时看一眼有没有先被拦。
 - `doc-preview`：Windows 上从仓库里的路径跑一次，确认能打开浏览器。
 
 ## 顺带发现（不在四项里）

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { devicesInUse, sameDeviceUse } from "../../../src/features/device-use/deviceUse.ts";
+import { devicesInUse, sameDeviceUse } from "../../../src/desktop/ui/features/device-use/deviceUse.ts";
 
 test("devices in use are listed camera first", () => {
   assert.deepEqual(devicesInUse({ camera: [], microphone: [] }), []);

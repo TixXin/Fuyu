@@ -25,7 +25,7 @@
 
 三轮报告中的全新 WebView2 数据、独立原生数据、QQ 默认启用、微信默认启用均为 `true`。QQ 启动基线不重放，验收记录的数量来自监听后新进入岛内缓冲区的通知。微信记录的是客户端任务栏请求关注事件，不等同于聊天正文或准确消息数量。
 
-完整本地报告保存在 `src-tauri/target/first-run-verification/<运行标识>/verification.json`，测试目录由 Git 忽略。自动验收完成后结束临时副本；测试前若已有正式程序运行，脚本会恢复正式程序。
+完整本地报告保存在 `src/desktop/tauri/target/first-run-verification/<运行标识>/verification.json`，测试目录由 Git 忽略。自动验收完成后结束临时副本；测试前若已有正式程序运行，脚本会恢复正式程序。
 
 ## 安装包与公开下载检查
 
@@ -38,7 +38,7 @@
 | NSIS 中的 `focusd-island.exe` | `CE99F7358D84BCED7C092A9318F94DA4021B7156001348A59BA910FC8EDFA2F5` |
 | `target/release/bundle/msi/fly-island_0.2.4_x64_en-US.msi` | `E84B82CB6874A037C74AA2751A367F8AE9E75B2F1FEBA9748D81B1D31DE8B516` |
 
-以上路径相对于 `src-tauri/`。打包后的程序与直接构建程序哈希不同，因此单独验收了 NSIS 内的程序，不能将两者视为相同字节。
+以上路径相对于 `src/desktop/tauri/`。打包后的程序与直接构建程序哈希不同，因此单独验收了 NSIS 内的程序，不能将两者视为相同字节。
 
 检查时 [GitHub 最新公开版本仍为 v0.2.4](https://github.com/flyl1u/fly-island/releases/tag/v0.2.4)，发布于 2026-09-26，对应 `def8de9`。仓库提交记录确认 QQ、微信及默认开启逻辑均在该标签之后加入。公开 NSIS 文件 `FocuSD.Island_0.2.4_x64-setup.exe` 的 SHA-256 为 `B3E5638986856723A435D911407C7FDE83A5BE5890D7B34A83A51AADD6F145E0`，不是本次验收构建。
 
@@ -76,6 +76,6 @@ powershell -NoProfile -File scripts/verify-first-run-notifications.ps1 -Observat
 ## 本次检查
 
 - `pnpm tauri build`：前端、Rust release、NSIS、MSI 构建成功。
-- `cargo test --manifest-path src-tauri/Cargo.toml --lib`：30 项通过，4 项真实会话集成检查默认忽略；真实消息接收由上述桌面程序验收覆盖，不把忽略项算作通过。
+- `cargo test --manifest-path src/desktop/tauri/Cargo.toml --lib`：30 项通过，4 项真实会话集成检查默认忽略；真实消息接收由上述桌面程序验收覆盖，不把忽略项算作通过。
 - PowerShell 脚本语法解析通过；安装包程序的本地报告满足脚本全部通过条件。
 - 桌面 `fly-island.lnk` 已重新读取验证，目标、工作目录、图标均指向本仓库 release 程序；正式程序已重新启动。

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const SCAN_ROOTS = ["src", "src-tauri/src", "src-tauri/crates", "src-tauri/examples", "scripts", "tests", "packages"];
+export const SCAN_ROOTS = ["src", "scripts", "tests", "packages"];
 export const INLINE_TEST_LIMIT = 150;
 
 const LINE_LIMITS = {
@@ -16,9 +16,9 @@ const LINE_LIMITS = {
 };
 
 const EXEMPT_PATTERNS = [
-  /^src\/i18n\/locales\/[^/]+\.ts$/,
-  /^src\/i18n\/sections\/.+\.ts$/,
-  /^src\/i18n\/types\.ts$/,
+  /^src\/desktop\/ui\/i18n\/locales\/[^/]+\.ts$/,
+  /^src\/desktop\/ui\/i18n\/sections\/.+\.ts$/,
+  /^src\/desktop\/ui\/i18n\/types\.ts$/,
   /(^|\/)tests\.rs$/,
 ];
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "target", "gen", "dist"]);

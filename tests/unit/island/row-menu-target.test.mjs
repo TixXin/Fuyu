@@ -219,7 +219,7 @@ const CLICK = { button: 0, detail: 1, stopPropagation() {}, preventDefault() {} 
 
 test("RowMenu closes on window blur and ignores non-Node targets without throwing WebKit Node.contains TypeError", () => {
   const env = createStrictDomEnv();
-  const { RowMenu } = env.load("src/components/list/RowMenu.tsx");
+  const { RowMenu } = env.load("src/desktop/ui/components/list/RowMenu.tsx");
   const openChanges = [];
   const menu = env.mount(RowMenu, {
     label: "More",
@@ -258,7 +258,7 @@ test("RowMenu closes on window blur and ignores non-Node targets without throwin
 
 test("DisplayPopover handles non-Node targets on pointerdown, keydown, and window blur without throwing", () => {
   const env = createStrictDomEnv();
-  const { DisplayPopover } = env.load("src/components/list/DisplayPopover.tsx");
+  const { DisplayPopover } = env.load("src/desktop/ui/components/list/DisplayPopover.tsx");
   const popover = env.mount(DisplayPopover, {
     label: "Display",
     rows: [{ key: "sort", title: "Sort", value: "recent", options: [{ value: "recent", label: "Recent" }], onSelect() {} }],

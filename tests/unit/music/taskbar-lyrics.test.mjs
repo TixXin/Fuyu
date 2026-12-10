@@ -5,8 +5,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
-import { TASKBAR_LYRICS_ICON_WIDTH, TASKBAR_LYRICS_WIDTH, taskbarLyricsWidth } from "../../../src/features/media/taskbar/taskbarLyricsActive.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { TASKBAR_LYRICS_ICON_WIDTH, TASKBAR_LYRICS_WIDTH, taskbarLyricsWidth } from "../../../src/desktop/ui/features/media/taskbar/taskbarLyricsActive.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -37,7 +37,7 @@ test("the strip takes no taskbar room when nothing plays unless it should leave 
 });
 
 test("clicking taskbar lyrics opens the music page and requests island click focus", async () => {
-  const raw = readFileSync(path.join(ROOT, "src/features/media/plugin/runners.tsx"), "utf8");
+  const raw = readFileSync(path.join(ROOT, "src/desktop/ui/features/media/plugin/runners.tsx"), "utf8");
   const code = ts.transpileModule(raw, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;

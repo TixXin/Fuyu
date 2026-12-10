@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 
 const SOURCE = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json";
-const TARGET = new URL("../src-tauri/src/agent_status/cost/prices.json", import.meta.url);
+const TARGET = new URL("../src/desktop/tauri/src/agent_status/cost/prices.json", import.meta.url);
 const NAME = /^(claude-|gpt-|o\d|codex-)/;
 const FIELDS = ["input_cost_per_token", "output_cost_per_token", "cache_creation_input_token_cost", "cache_creation_input_token_cost_above_1hr", "cache_read_input_token_cost"];
 

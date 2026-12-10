@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatTodoDocumentAsMarkdown, formatTodosAsMarkdown, getTodoSignature } from "../../../src/features/todos/markdown.ts";
+import { formatTodoDocumentAsMarkdown, formatTodosAsMarkdown, getTodoSignature } from "../../../src/desktop/ui/features/todos/markdown.ts";
 import {
   DAILY_NOTE_STORAGE_KEY,
   TODOS_STORAGE_KEY,
@@ -17,7 +17,7 @@ import {
   saveActiveTodoId,
   saveSaveDirectory,
   saveTodos,
-} from "../../../src/features/todos/storage.ts";
+} from "../../../src/desktop/ui/features/todos/storage.ts";
 
 function withStorage(entries, run) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -123,7 +123,7 @@ test("blocked storage falls back to defaults instead of throwing", () => {
 });
 
 test("scheduled dates are real days and step across months", async () => {
-  const { addDays, isDateString } = await import("../../../src/features/todos/schedule.ts");
+  const { addDays, isDateString } = await import("../../../src/desktop/ui/features/todos/schedule.ts");
   assert.equal(isDateString("2026-11-05"), true);
   assert.equal(isDateString("2026-02-30"), false);
   assert.equal(isDateString("2026-1-5"), false);
@@ -133,7 +133,7 @@ test("scheduled dates are real days and step across months", async () => {
 });
 
 test("due scheduled todos are split off in date order and keep their ids", async () => {
-  const { splitDueTodos, toTodoItems } = await import("../../../src/features/todos/schedule.ts");
+  const { splitDueTodos, toTodoItems } = await import("../../../src/desktop/ui/features/todos/schedule.ts");
   const todos = [
     { id: "c", title: "later", date: "2026-11-09", createdAt: 3 },
     { id: "b", title: "today", date: "2026-11-05", createdAt: 2 },
@@ -148,7 +148,7 @@ test("due scheduled todos are split off in date order and keep their ids", async
 });
 
 test("stored scheduled todos drop invalid entries and sort by date", async () => {
-  const { SCHEDULED_TODOS_STORAGE_KEY, loadScheduledTodos } = await import("../../../src/features/todos/storage.ts");
+  const { SCHEDULED_TODOS_STORAGE_KEY, loadScheduledTodos } = await import("../../../src/desktop/ui/features/todos/storage.ts");
   const stored = [
     { id: "2", title: " Later ", date: "2026-12-01", createdAt: 5 },
     { id: "1", title: "Sooner", date: "2026-11-20" },

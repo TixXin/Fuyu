@@ -39,15 +39,15 @@
 
 | 部分 | 位置 |
 |---|---|
-| 命令、快捷键回调 | `src-tauri/src/voice_input/mod.rs` |
+| 命令、快捷键回调 | `src/desktop/tauri/src/voice_input/mod.rs` |
 | 录音状态机（开始、结束、取消、2 分钟上限、发 `voice-input-state`） | `voice_input/session.rs` |
 | 录音 | Windows：`voice_input/capture.rs` 复用录屏的 WASAPI 麦克风采集 `win32/audio_capture.rs`（48 kHz 立体声，混成单声道）；Mac：`voice_input/capture_macos.rs` → `macos/microphone.rs`（`AVAudioEngine` 输入节点取第一个声道，`AVAudioApplication` 申请麦克风权限） |
-| 识别 | `voice_input/engine.rs` 调 `src-tauri/crates/sherpa-runtime`：运行时加载 sherpa-onnx 的 C API，只包了离线识别用到的函数和配置结构体（布局按 2.0.1 的 `c-api.h`，有测试核对大小和偏移），CPU，最多 4 个线程，采样率由 sherpa-onnx 自己转成 16 kHz |
+| 识别 | `voice_input/engine.rs` 调 `src/desktop/tauri/crates/sherpa-runtime`：运行时加载 sherpa-onnx 的 C API，只包了离线识别用到的函数和配置结构体（布局按 2.0.1 的 `c-api.h`，有测试核对大小和偏移），CPU，最多 4 个线程，采样率由 sherpa-onnx 自己转成 16 kHz |
 | 下载、校验、解压 | `voice_input/packs.rs`（每个平台的下载地址、大小、SHA-256、要留的文件）、`voice_input/download.rs`、`voice_input/model.rs` |
 | 全局快捷键 | Windows：`voice_input/hotkey.rs`（隐藏消息窗口 + `RegisterHotKey`）；Mac：`voice_input/hotkey_macos.rs`（共用 `macos/hotkeys.rs` 的管理器） |
-| 前端 | `src/features/voice-input/`：`api.ts`、设置（`settings.ts`、`storage.ts`、`VoiceInputSettingsSection.tsx`、`VoiceShortcutRow.tsx`、`VoiceInputShortcutGroup.tsx`）、岛上（`useVoiceInput.ts`、`VoiceInputNotice.tsx`）、模型下载（`useVoiceModel.ts`）、岛的接线 `useIslandVoiceInput.tsx`（收起条上的提示按 `islandNotice.tsx` 的优先级排在录屏之后）、设置页 `VoiceInputSettingsPage.tsx`；`plugin/` 是内置插件的入口（开关、设置、岛上部件） |
+| 前端 | `src/desktop/ui/features/voice-input/`：`api.ts`、设置（`settings.ts`、`storage.ts`、`VoiceInputSettingsSection.tsx`、`VoiceShortcutRow.tsx`、`VoiceInputShortcutGroup.tsx`）、岛上（`useVoiceInput.ts`、`VoiceInputNotice.tsx`）、模型下载（`useVoiceModel.ts`）、岛的接线 `useIslandVoiceInput.tsx`（收起条上的提示按 `islandNotice.tsx` 的优先级排在录屏之后）、设置页 `VoiceInputSettingsPage.tsx`；`plugin/` 是内置插件的入口（开关、设置、岛上部件） |
 
-Mac 上 `Info.plist` 有 `NSMicrophoneUsageDescription`（中英文在 `src-tauri/macos/*.lproj/InfoPlist.strings`），`Entitlements.plist` 有 `com.apple.security.device.audio-input`，还有 `com.apple.security.cs.disable-library-validation`：发布版开了 hardened runtime，不关库校验就加载不了下载来的识别组件（原因、风险和约束见 [macos-port-plan.md](../architecture/macos-port-plan.md) 2026-11-15 那行）。第一次录音时系统弹框问麦克风权限。
+Mac 上 `Info.plist` 有 `NSMicrophoneUsageDescription`（中英文在 `src/desktop/tauri/macos/*.lproj/InfoPlist.strings`），`Entitlements.plist` 有 `com.apple.security.device.audio-input`，还有 `com.apple.security.cs.disable-library-validation`：发布版开了 hardened runtime，不关库校验就加载不了下载来的识别组件（原因、风险和约束见 [macos-port-plan.md](../architecture/macos-port-plan.md) 2026-11-15 那行）。第一次录音时系统弹框问麦克风权限。
 
 ## 依赖
 

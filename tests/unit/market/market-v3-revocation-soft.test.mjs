@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readState } from "../../../src/features/updater/host/marketStore.mjs";
+import { readState } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
 import { DAY, createMarketWorld, revocation, textRes } from "./market-v3-fixtures.mjs";
 
 async function installedWorld(prefix) {

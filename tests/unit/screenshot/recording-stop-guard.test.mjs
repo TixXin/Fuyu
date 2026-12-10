@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isStopGuarded, RECORDING_STOP_GUARD_MS, remainingStopGuardMs, shouldStartStopGuard } from "../../../src/features/screenshot/recordingStopGuard.ts";
+import { isStopGuarded, RECORDING_STOP_GUARD_MS, remainingStopGuardMs, shouldStartStopGuard } from "../../../src/desktop/ui/features/screenshot/recordingStopGuard.ts";
 
 test("recording stop guard blocks accidental clicks within 350 ms of appearing and releases immediately after", () => {
   assert.equal(RECORDING_STOP_GUARD_MS, 350);

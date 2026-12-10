@@ -4,14 +4,14 @@ import {
   buildShortcutFromEvent,
   isPrimaryKey,
   normalizeShortcutKeyLabel,
-} from "../../../src/lib/shortcut/shortcut.ts";
+} from "../../../src/desktop/ui/lib/shortcut/shortcut.ts";
 import {
   DEFAULT_CLIPBOARD_SHORTCUT,
   matchesClipboardShortcut,
   normalizeClipboardShortcut,
   openShortcutLabel,
-} from "../../../src/features/clipboard/shortcut.ts";
-import { DEFAULT_CLIPBOARD_HISTORY, normalizeClipboardSettings } from "../../../src/features/clipboard/settings.ts";
+} from "../../../src/desktop/ui/features/clipboard/shortcut.ts";
+import { DEFAULT_CLIPBOARD_HISTORY, normalizeClipboardSettings } from "../../../src/desktop/ui/features/clipboard/settings.ts";
 
 const key = (k, mods = {}) => ({ key: k, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
 

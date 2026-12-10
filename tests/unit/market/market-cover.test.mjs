@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { iconTint, isStripShot } from "../../../src/windows/settings/marketCover.ts";
+import { iconTint, isStripShot } from "../../../src/desktop/ui/windows/settings/marketCover.ts";
 
 const OFFICIAL = new URL("../../../plugins/v3/official/", import.meta.url);
 const svg = (fill) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="${fill}" fill-opacity="0.16"/><g stroke="${fill}"><path d="M12 2v2"/></g></svg>`;

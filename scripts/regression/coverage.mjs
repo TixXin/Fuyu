@@ -170,7 +170,7 @@ export function filePages(table) {
 }
 
 const git = (root, args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-const TRACKED = ["src", "tests", "packages", "vendor", "index.html", ":(exclude)tests/regression/snapshots"];
+const TRACKED = ["src", "tests", "packages", "vendor", ":(exclude)tests/regression/snapshots"];
 
 export function wantsCoverage({ words, shard, env = process.env }) {
   if (env.REGRESSION_COVERAGE === "0") return false;

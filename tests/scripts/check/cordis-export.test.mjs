@@ -26,7 +26,7 @@ test("the export lays Fuyu's files out the way tauri-cordis 0.2.0 does", () => {
   withRepo((root) => {
     put(root, "packages/plugin-base/src/host/kernel.mjs", 'import Loader from "@cordisjs/loader";\nimport { Context } from "cordis";\nconst HMR = import.meta.resolve("@cordisjs/hmr");\n');
     put(root, "packages/plugin-review/src/files.mjs", 'import { a } from "@fuyu/plugin-manifest";\nimport { b } from "../../plugin-manifest/src/executable.mjs";\n');
-    put(root, "src-tauri/crates/plugin-base-macros/src/lib.rs", "quote!(::plugin_base::Call);\npub use plugin_base_macros::host_service;\n");
+    put(root, "src/desktop/tauri/crates/plugin-base-macros/src/lib.rs", "quote!(::plugin_base::Call);\npub use plugin_base_macros::host_service;\n");
     put(root, "vendor/cordis/fs/lib/index.js", 'import { Service } from "cordis";\n');
     put(root, "vendor/cordis/fs/node_modules/x/index.js", "");
     const files = exportFiles(root, map);

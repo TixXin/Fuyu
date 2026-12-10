@@ -1,4 +1,4 @@
 {
-  "extends": "../tsconfig.json",
-  "include": ["../src/vite-env.d.ts", "regression/**/*.tsx"]
+  "extends": "../src/desktop/ui/tsconfig.json",
+  "include": ["../src/desktop/ui/vite-env.d.ts", "regression/**/*.tsx"]
 }

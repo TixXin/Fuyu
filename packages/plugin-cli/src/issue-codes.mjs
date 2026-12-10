@@ -57,6 +57,7 @@ export const ISSUE_CODES = Object.freeze({
   "approvals-inject": 'Add "approvals/v1" to fuyu.inject.required or fuyu.inject.optional.',
   "approvals-permission": 'Add "approvals:read" to fuyu.permissions to list or subscribe to agent approvals.',
   "approvals-decide-permission": 'Add "approvals:decide" (alongside "approvals:read") to fuyu.permissions if this plugin calls approvals/v1.decide().',
+  "approvals-submit-permission": 'Add "approvals:submit" (alongside "approvals:read") to fuyu.permissions if this plugin calls approvals/v1.submit().',
   "system-control-inject": 'Add "system-control/v1" to fuyu.inject.required or fuyu.inject.optional.',
   "system-control-permission": 'Add "system:read" to fuyu.permissions to read or subscribe to system-control/v1.',
   "system-control-write-permission": 'Add the matching system write scope ("system:audio", "system:display", "system:power", or "system:apps") alongside "system:read" in fuyu.permissions.',

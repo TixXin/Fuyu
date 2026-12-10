@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createAudioPeakStore } from "../../../src/features/media/audioPeakStore.ts";
-import { DEFAULT_MEDIA_STATE, isSameMediaState } from "../../../src/features/media/mediaState.ts";
-import { MUSIC_SOURCE_PRIORITY_STORAGE_KEY, loadMusicSourcePriority } from "../../../src/features/media/storage.ts";
+import { createAudioPeakStore } from "../../../src/desktop/ui/features/media/audioPeakStore.ts";
+import { DEFAULT_MEDIA_STATE, isSameMediaState } from "../../../src/desktop/ui/features/media/mediaState.ts";
+import { MUSIC_SOURCE_PRIORITY_STORAGE_KEY, loadMusicSourcePriority } from "../../../src/desktop/ui/features/media/storage.ts";
 
 function withStorage(entries, run) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");

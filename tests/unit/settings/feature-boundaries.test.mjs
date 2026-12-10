@@ -28,11 +28,11 @@ function resolveImport(from, specifier) {
 }
 
 const repoPath = (path) => relative(ROOT, path).replaceAll("\\", "/");
-const featureOf = (path) => path.match(/^src\/features\/([^/]+)\//)?.[1] ?? null;
+const featureOf = (path) => path.match(/^src\/desktop\/ui\/features\/([^/]+)\//)?.[1] ?? null;
 const sharedLayer = (path) => /^src\/(lib|components|utils)\//.test(path);
 const PLATFORM = "plugin-kernel";
 const SHELL_READS = new Set([PLATFORM]);
-const isShell = (path) => path.startsWith("src/windows/island/");
+const isShell = (path) => path.startsWith("src/desktop/ui/windows/island/");
 
 function crossings() {
   const features = [];
@@ -45,7 +45,7 @@ function crossings() {
       const target = resolveImport(file, match[2]);
       if (!target) continue;
       const to = repoPath(target);
-      if (featureOf(from) && to.startsWith("src/windows/")) windows.push(`${from} -> ${to}`);
+      if (featureOf(from) && to.startsWith("src/desktop/ui/windows/")) windows.push(`${from} -> ${to}`);
       const toFeature = featureOf(to);
       if (!toFeature) continue;
       if (isShell(from) && !SHELL_READS.has(toFeature)) island.push(`${from} -> ${to}`);
@@ -60,7 +60,7 @@ function crossings() {
 function compare(kind, found, allowed) {
   const extra = found.filter((edge) => !allowed.includes(edge));
   const gone = allowed.filter((edge) => !found.includes(edge));
-  assert.deepEqual(extra, [], `${kind}: new imports across the boundary. Go through a service, or lift the shared code into src/lib, src/components or src/utils.`);
+  assert.deepEqual(extra, [], `${kind}: new imports across the boundary. Go through a service, or lift the shared code into src/desktop/ui/lib, src/desktop/ui/components or src/utils.`);
   assert.deepEqual(gone, [], `${kind}: these imports are gone, remove them from scripts/feature-boundary-allowlist.json.`);
 }
 
@@ -68,12 +68,12 @@ test("a feature does not import another feature, except what the allowlist still
   compare("features", crossings().features, ALLOWLIST.features);
 });
 
-test("src/lib, src/components and src/utils do not import features, except what the allowlist still holds", () => {
+test("src/desktop/ui/lib, src/desktop/ui/components and src/desktop/ui/utils do not import features, except what the allowlist still holds", () => {
   compare("shared", crossings().shared, ALLOWLIST.shared);
 });
 
 test("a feature does not import a window", () => {
-  assert.deepEqual(crossings().windows, [], "Features sit below the windows: take slot handles from src/features/plugin-kernel, and move what a window shares into src/lib or src/components.");
+  assert.deepEqual(crossings().windows, [], "Features sit below the windows: take slot handles from src/desktop/ui/features/plugin-kernel, and move what a window shares into src/desktop/ui/lib or src/components.");
 });
 
 test("the allowlist is sorted and has no duplicates", () => {
@@ -83,7 +83,7 @@ test("the allowlist is sorted and has no duplicates", () => {
 });
 
 test("the island shell imports no feature besides the plugin kernel", () => {
-  assert.deepEqual(crossings().island, [], "The shell reads what features contribute: register a slot item or a runner in src/features/<feature>/plugin/ instead.");
+  assert.deepEqual(crossings().island, [], "The shell reads what features contribute: register a slot item or a runner in src/desktop/ui/features/<feature>/plugin/ instead.");
 });
 
 test("every removedBy entry names an edge the allowlist still holds and a task that is still open", () => {

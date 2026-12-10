@@ -10,9 +10,9 @@ export const HOT_FILES = Object.freeze([
   "package.json",
   "docs/architecture/contracts.md",
   "docs/architecture/platforms.md",
-  "src-tauri/Cargo.toml",
-  "src-tauri/src/lib.rs",
-  "src/windows/settings/searchIndex.json",
+  "src/desktop/tauri/Cargo.toml",
+  "src/desktop/tauri/src/lib.rs",
+  "src/desktop/ui/windows/settings/searchIndex.json",
 ]);
 
 export function normalizeScope(entries) {

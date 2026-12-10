@@ -13,11 +13,11 @@ import {
   isDeviceStale,
   toggleCategoryList,
   toggleOptionalGroupList,
-} from "../../../src/features/sync/syncState.ts";
-import { en, zhCN } from "../../../src/i18n/sections/sync.ts";
+} from "../../../src/desktop/ui/features/sync/syncState.ts";
+import { en, zhCN } from "../../../src/desktop/ui/i18n/sections/sync.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const WHITELIST = JSON.parse(readFileSync(join(ROOT, "src-tauri/src/sync/settings_whitelist.json"), "utf8"));
+const WHITELIST = JSON.parse(readFileSync(join(ROOT, "src/desktop/tauri/src/sync/settings_whitelist.json"), "utf8"));
 
 test("sync starts with no pre-filled folder, primary categories on, clipFavorites off, and all optional groups off", () => {
   assert.equal(DEFAULT_SYNC_STATUS.phase, "off");

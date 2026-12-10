@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { looksEnglish } from "../../../src/features/screenshot/ocrLanguage.ts";
+import { looksEnglish } from "../../../src/desktop/ui/features/screenshot/ocrLanguage.ts";
 
 test("an English paragraph counts as English, even when it was read badly", () => {
   assert.equal(looksEnglish("The quick brown foxjumps ove r the lazy dog"), true);

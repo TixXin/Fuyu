@@ -8,9 +8,9 @@ import {
   snap,
   snapPreset,
   widthDetents,
-} from "../../../src/windows/island/resize/detents.ts";
-import { cursorForHandle, zoneAt } from "../../../src/windows/island/resize/zones.ts";
-import { shouldOpenResizeContextMenu } from "../../../src/windows/island/resize/contextMenu.ts";
+} from "../../../src/desktop/ui/windows/island/resize/detents.ts";
+import { cursorForHandle, zoneAt } from "../../../src/desktop/ui/windows/island/resize/zones.ts";
+import { shouldOpenResizeContextMenu } from "../../../src/desktop/ui/windows/island/resize/contextMenu.ts";
 
 const width = { min: 480, max: 1600 };
 const height = { min: 240, max: 800 };

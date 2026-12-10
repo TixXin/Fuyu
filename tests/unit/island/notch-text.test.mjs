@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { advanceFlash, anyNotchText, changedTexts, flashLive, pruneFlash, queueFlash, routeNotchText } from "../../../src/windows/island/notchText.ts";
-import { DEFAULT_NOTCH_TEXT, flashEventTexts, readNotchText } from "../../../src/lib/settings/collapsedText.ts";
+import { advanceFlash, anyNotchText, changedTexts, flashLive, pruneFlash, queueFlash, routeNotchText } from "../../../src/desktop/ui/windows/island/notchText.ts";
+import { DEFAULT_NOTCH_TEXT, flashEventTexts, readNotchText } from "../../../src/desktop/ui/lib/settings/collapsedText.ts";
 
 const line = (item, extra = {}) => ({ kind: "line", item, priority: 0, ...extra });
 const TODO = line("todos.title", { measure: "写周报", label: "当前任务：写周报" });

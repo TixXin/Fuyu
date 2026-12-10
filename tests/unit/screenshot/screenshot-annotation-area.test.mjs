@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { annotationArea, annotationBounds } from "../../../src/features/screenshot/annotations.ts";
+import { annotationArea, annotationBounds } from "../../../src/desktop/ui/features/screenshot/annotations.ts";
 
 const selection = { x: 100, y: 100, width: 400, height: 300 };
 const rect = { kind: "rect", color: "#FF3B30", width: 4, from: { x: 150, y: 160 }, to: { x: 200, y: 220 } };

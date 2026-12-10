@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aggregateContributions } from "../../../src/features/plugin-kernel/islandContributions.ts";
-import { heldOnHover, remainingAtHover } from "../../../src/features/messages/island/heldPreview.ts";
-import { BAR_HEIGHT, FIT_ROUNDS, fitGrow, INITIAL_FIT, MAX_GROWN_HEIGHT, stepFit } from "../../../src/features/messages/island/summaryFit.ts";
+import { aggregateContributions } from "../../../src/desktop/ui/features/plugin-kernel/islandContributions.ts";
+import { heldOnHover, remainingAtHover } from "../../../src/desktop/ui/features/messages/island/heldPreview.ts";
+import { BAR_HEIGHT, FIT_ROUNDS, fitGrow, INITIAL_FIT, MAX_GROWN_HEIGHT, stepFit } from "../../../src/desktop/ui/features/messages/island/summaryFit.ts";
 
 const fits = { deficit: 0, available: 300, chrome: 0, content: 0 };
 

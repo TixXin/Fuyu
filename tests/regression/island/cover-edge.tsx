@@ -1,16 +1,16 @@
 import { act, StrictMode, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/windows/island/IslandApp";
-import "../../../src/windows/island/IslandTopEdge.css";
-import { I18nProvider } from "../../../src/i18n";
-import { IslandShell } from "../../../src/windows/island/IslandShell";
-import { MusicPlayerPanel } from "../../../src/features/media/MusicPlayerPanel";
-import { DEFAULT_MEDIA_STATE } from "../../../src/features/media/mediaState";
-import type { MediaState } from "../../../src/features/media/api";
-import { coverAccentVariables } from "../../../src/features/media/useCoverColor";
-import { hexToRgba } from "../../../src/lib/settings/settings";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/windows/island/IslandApp";
+import "../../../src/desktop/ui/windows/island/IslandTopEdge.css";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
+import { MusicPlayerPanel } from "../../../src/desktop/ui/features/media/MusicPlayerPanel";
+import { DEFAULT_MEDIA_STATE } from "../../../src/desktop/ui/features/media/mediaState";
+import type { MediaState } from "../../../src/desktop/ui/features/media/api";
+import { coverAccentVariables } from "../../../src/desktop/ui/features/media/useCoverColor";
+import { hexToRgba } from "../../../src/desktop/ui/lib/settings/settings";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 mockIPC((command) => {

@@ -2,12 +2,12 @@ import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { actionsV1, commandsV1, type ActionEntry, type ActionRunParams, type ActionRunResult, type ActionScheduleEntry, type ActionScheduleInput, type ActionSummaryInfo, type CommandItem } from "@fuyu/plugin-services";
-import { nextOccurrences } from "../../../src/features/actions/schedule.ts";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/SettingsWindow.css";
-import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS } from "../../../src/i18n";
+import { nextOccurrences } from "../../../src/desktop/ui/features/actions/schedule.ts";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
+import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import { checkAction } from "../../../packages/plugin-market/src/actions/index.mjs";
 
 const locale = document.documentElement.lang === "en" ? "en" : "zh-CN";
@@ -25,8 +25,8 @@ mockIPC((command) => {
   return null;
 });
 
-const { windowServices } = await import("../../../src/features/plugin-kernel/services");
-const { ActionsPage } = await import("../../../src/features/actions/settings/ActionsPage");
+const { windowServices } = await import("../../../src/desktop/ui/features/plugin-kernel/services");
+const { ActionsPage } = await import("../../../src/desktop/ui/features/actions/settings/ActionsPage");
 const t = TRANSLATIONS[locale].settings.actions;
 
 type Doc = Record<string, unknown> & { id: string };

@@ -1,14 +1,14 @@
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { I18nProvider } from "../../../src/i18n";
-import { AgentSessionsPanel } from "../../../src/features/agent-status/AgentSessionsPanel";
-import type { AgentSessionSummary } from "../../../src/features/agent-status/api";
-import { getAgentPageExpandedHeight } from "../../../src/features/agent-status/islandLayout";
-import { DEFAULT_USAGE_VIEW, type UsageView } from "../../../src/features/agent-status/usage";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
+import type { AgentSessionSummary } from "../../../src/desktop/ui/features/agent-status/api";
+import { getAgentPageExpandedHeight } from "../../../src/desktop/ui/features/agent-status/islandLayout";
+import { DEFAULT_USAGE_VIEW, type UsageView } from "../../../src/desktop/ui/features/agent-status/usage";
 import { checkUsageLayouts } from "./agent-usage-layouts";
 import { checkUsageAllHidden } from "./agent-usage-hidden";
-import { SessionLightStyleContext } from "../../../src/features/agent-status/SessionLightMark";
-import { JellyfishStyleContext } from "../../../src/components/jellyfish/jellyfishStyleContext";
+import { SessionLightStyleContext } from "../../../src/desktop/ui/features/agent-status/SessionLightMark";
+import { JellyfishStyleContext } from "../../../src/desktop/ui/components/jellyfish/jellyfishStyleContext";
 
 type Context = { root: Root; fixture: HTMLElement; sessions: AgentSessionSummary[]; check: (condition: unknown, label: string) => void; chromeHeight: number };
 

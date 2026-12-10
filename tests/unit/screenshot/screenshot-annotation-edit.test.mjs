@@ -9,8 +9,8 @@ import {
   hitsAnnotation,
   moveAnnotation,
   restyleAnnotation,
-} from "../../../src/features/screenshot/annotationEdit.ts";
-import { EMPTY_HISTORY, addAnnotation, redoAnnotation, removeAnnotation, replaceAnnotation, undoAnnotation } from "../../../src/features/screenshot/annotations.ts";
+} from "../../../src/desktop/ui/features/screenshot/annotationEdit.ts";
+import { EMPTY_HISTORY, addAnnotation, redoAnnotation, removeAnnotation, replaceAnnotation, undoAnnotation } from "../../../src/desktop/ui/features/screenshot/annotations.ts";
 
 const rect = { kind: "rect", color: "#FF3B30", width: 4, from: { x: 10, y: 10 }, to: { x: 110, y: 60 } };
 const ellipse = { kind: "ellipse", color: "#FF3B30", width: 4, from: { x: 0, y: 0 }, to: { x: 100, y: 50 } };

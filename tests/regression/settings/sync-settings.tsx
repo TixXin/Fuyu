@@ -1,10 +1,10 @@
 import { act, StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/SettingsWindow.css";
-import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS, useLocale, type LocaleCode } from "../../../src/i18n";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
+import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS, useLocale, type LocaleCode } from "../../../src/desktop/ui/i18n";
 import { installSyncSettingsMocks, NEXT_PICKED_FOLDER } from "./syncSettingsMocks";
 
 const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -18,7 +18,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, isTauri: true });
 const harness = installSyncSettingsMocks();
 const { calls } = harness;
 
-const { SyncSettingsPage } = await import("../../../src/windows/settings/SyncSettingsPage");
+const { SyncSettingsPage } = await import("../../../src/desktop/ui/windows/settings/SyncSettingsPage");
 const { renderGuideFixture } = await import("./syncGuideFixture");
 const { checkLanSection } = await import("./syncLanChecks");
 
@@ -159,8 +159,8 @@ try {
       && !tileBoxes[5].checked
       && tiles[0].querySelector(".sync-badge")?.textContent === zh.categories.states.ok
       && tiles[0].querySelector("label")?.title === zh.categories.items.todos.description
-      && tiles[0].querySelector(".sync-tile__hint")?.textContent === zh.categories.items.todos.hint,
-    "What to sync is six checkbox tiles: five on, clipboard favorites off, with a badge, a one-line hint and the full description on hover",
+      && tiles[0].querySelector(".sync-tile__heading .settings-info-hint__trigger") && tiles[0].dataset.searchHint === zh.categories.items.todos.hint,
+    "What to sync is six checkbox tiles: five on, clipboard favorites off, with a badge, the hint behind an info icon and the full description on hover",
   );
   check(getComputedStyle(catGroup.querySelector(".sync-tiles")!).gridTemplateColumns.split(" ").length === 2, "Tiles sit in two columns in a wide window");
   const narrowTiles = narrow.querySelector<HTMLElement>(".sync-tiles");
@@ -365,7 +365,7 @@ try {
   await settle();
   check(
     wide.textContent?.includes(en.optional.groupTitle)
-      && wide.textContent?.includes(en.categories.items.todos.hint)
+      && [...wide.querySelectorAll<HTMLElement>(".sync-tile")].some((tile) => tile.dataset.searchHint === en.categories.items.todos.hint)
       && [...wide.querySelectorAll<HTMLElement>(".settings-row")].some((row) => (row.dataset.searchHint ?? "").includes("Off by default:"))
       && wide.textContent?.includes(en.encryption.groupTitle)
       && wide.textContent?.includes(en.help.items.nutstoreWebdav.title),

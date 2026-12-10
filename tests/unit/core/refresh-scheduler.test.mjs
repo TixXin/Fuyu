@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CALENDAR_REFRESH_SPEC } from "../../../src/features/calendar/storage.ts";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
+import { CALENDAR_REFRESH_SPEC } from "../../../src/desktop/ui/features/calendar/storage.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 import {
   resolveEffectivePowerMode,
   resolveTaskInterval,
   shouldRefreshOnWake,
-} from "../../../src/lib/refresh-scheduler/policy.ts";
-import { createRefreshScheduler } from "../../../src/lib/refresh-scheduler/scheduler.ts";
+} from "../../../src/desktop/ui/lib/refresh-scheduler/policy.ts";
+import { createRefreshScheduler } from "../../../src/desktop/ui/lib/refresh-scheduler/scheduler.ts";
 
 function createFakeClock(start = 1_000_000) {
   let now = start;

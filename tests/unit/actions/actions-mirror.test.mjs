@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fingerprint, normalizeMirrorLocal, parseMirror, reconcileMirror } from "../../../src/features/actions/mirror.ts";
-import { createMirrorSync } from "../../../src/features/actions/mirrorSync.ts";
-import { ACTIONS_KEY, ACTIONS_LOCAL_KEY } from "../../../src/features/actions/storage.ts";
-import { BACKUP_KEYS } from "../../../src/lib/settings-backup/backup.ts";
+import { fingerprint, normalizeMirrorLocal, parseMirror, reconcileMirror } from "../../../src/desktop/ui/features/actions/mirror.ts";
+import { createMirrorSync } from "../../../src/desktop/ui/features/actions/mirrorSync.ts";
+import { ACTIONS_KEY, ACTIONS_LOCAL_KEY } from "../../../src/desktop/ui/features/actions/storage.ts";
+import { BACKUP_KEYS } from "../../../src/desktop/ui/lib/settings-backup/backup.ts";
 
 const doc = (id, title = id) => ({ format: 1, id, title, steps: [{ type: "copy", text: title }] });
 const seenOf = (...docs) => ({ seen: Object.fromEntries(docs.map((item) => [item.id, fingerprint(item)])) });

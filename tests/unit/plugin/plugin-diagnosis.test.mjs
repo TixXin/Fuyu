@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DIAGNOSIS } from "@fuyu/plugin-base/diagnosis";
-import { en, zhCN } from "../../../src/i18n/sections/settings/pluginDiagnosis.ts";
-import { marketProvidersOf, normalizeDiagnosis, problemText } from "../../../src/windows/settings/pluginDiagnosis.ts";
+import { en, zhCN } from "../../../src/desktop/ui/i18n/sections/settings/pluginDiagnosis.ts";
+import { marketProvidersOf, normalizeDiagnosis, problemText } from "../../../src/desktop/ui/windows/settings/pluginDiagnosis.ts";
 
 const placeholders = (...texts) => new Set(texts.flatMap((text) => [...text.matchAll(/\{([a-zA-Z]+)\}/g)].map((match) => match[1])));
 

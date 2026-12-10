@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createFramePrefetcher } from "../../../src/features/screenshot/framePrefetch.ts";
+import { createFramePrefetcher } from "../../../src/desktop/ui/features/screenshot/framePrefetch.ts";
 
 function setupMockEnv() {
   const listeners = new Map();

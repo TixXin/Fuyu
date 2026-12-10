@@ -6,7 +6,7 @@ import {
   arrivalKey,
   estimateArrivalsHeight,
   removeArrival,
-} from "../../../src/features/messages/arrivals/messageArrivals.ts";
+} from "../../../src/desktop/ui/features/messages/arrivals/messageArrivals.ts";
 
 const message = (source, receivedAt, title = "小林") => ({ source, title, body: "下午一起开会吗？", receivedAt, actions: [] });
 

@@ -1,6 +1,6 @@
 import { act } from "react";
-import { setBuiltinConfig } from "../../../src/features/plugin-kernel/builtinSwitches";
-import { HOVER_USAGE_PROVIDERS, USAGE_PROVIDERS } from "../../../src/features/claude-usage/usageRing";
+import { setBuiltinConfig } from "../../../src/desktop/ui/features/plugin-kernel/builtinSwitches";
+import { HOVER_USAGE_PROVIDERS, USAGE_PROVIDERS } from "../../../src/desktop/ui/features/claude-usage/usageRing";
 import { mockBuiltinPlugins } from "../shared/settingsMocks";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

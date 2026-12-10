@@ -13,7 +13,7 @@
 
 | 东西 | 名字 |
 |---|---|
-| 内置插件 | id `search`，代码 `src/features/search/`，没有 Rust 后台（`background: []`） |
+| 内置插件 | id `search`，代码 `src/desktop/ui/features/search/`，没有 Rust 后台（`background: []`） |
 | 接缝 | 宿主注入名 `search.sources`，访问器 `ctx.searchSources` |
 | 服务 | `search/v1`（窗口用）：方法 `open()`、`sources()`、`catalog()`、`query()`、`run()`；事件 `changed`、`results`、`open` |
 | 命令 | `search` 插件的 `open`（全局快捷键，默认 `Ctrl+Alt+Space`，Mac 上是 ⌃⌥⌘Space，见第八节） |
@@ -27,7 +27,7 @@
 | 适合 | 条目有限、能一次列全：应用、命令、待办、剪贴板最近 50 条、动作 | 条目太多或要现算：文件、计算、网络结果 |
 | 谁来匹配 | 窗口在本地匹配（含拼音），宿主不加载拼音词典 | 来源自己按输入找，宿主不再过滤 |
 | 什么时候调 | 搜索页打开时取一次（宿主缓存，来源报 `changed` 或过了 `cacheMs` 后作废，默认 60 秒） | 每次输入变化（窗口防抖 80 ms） |
-| 拼音 | 窗口用 `src/lib/pinyin`（`pinyin-pro`，岛上已有懒加载） | 来源自己决定（文件名交给 Everything / Spotlight） |
+| 拼音 | 窗口用 `src/desktop/ui/lib/pinyin`（`pinyin-pro`，岛上已有懒加载） | 来源自己决定（文件名交给 Everything / Spotlight） |
 
 为什么把拼音放窗口：`pinyin-pro` 进宿主要多约 10 MB 常驻堆；目录型条目一共几百条，窗口本地匹配一次不到 1 ms，也省掉每个键往返一次宿主。
 
@@ -196,7 +196,7 @@ sequenceDiagram
 
 ## 十一、和动作对齐（E84.8）
 
-E84.8 起，动作执行器 `actions` 注册来源 `actions`（目录型加查询型，`order` 50，`cacheMs: 0`，代码在 `src/features/actions/host/searchSource.mjs`）：
+E84.8 起，动作执行器 `actions` 注册来源 `actions`（目录型加查询型，`order` 50，`cacheMs: 0`，代码在 `src/desktop/ui/features/actions/host/searchSource.mjs`）：
 
 - **目录**：每个 `surfaces` 含 `search`、能在本机用、没被关掉的动作一条，`id` 是动作 id，`title` / `icon` / `keyword` 直接从动作文件来，`keywords` 是另一种语言的标题加动作的 `keywords`，`subtitle` 是说明，有触发词时后面加 `<触发词> …` 提示，`dedupe` 是 `action:<动作 id>`。动作增删改、开关时调 `changed("actions")`。
 - **查询**：要文字、写了 `accepts.match` 的动作，输入整段对得上时作为结果给出（`score` 0.65，同样的 `dedupe`），和剪贴板里只给对得上的动作一样；没写 `match` 的动作不跟着每次输入出现。

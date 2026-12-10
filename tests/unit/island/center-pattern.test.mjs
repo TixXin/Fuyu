@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gazeOffset, petMoodOf, petRow, petSheetRows, petSpriteLayout } from "../../../src/features/center-pattern/patterns.ts";
+import { gazeOffset, petMoodOf, petRow, petSheetRows, petSpriteLayout } from "../../../src/desktop/ui/features/center-pattern/patterns.ts";
 import {
   PET_DONE_HOLD_MS,
   centerConfig,
@@ -10,7 +10,7 @@ import {
   petMoodChangesAt,
   centerMoodFor,
   storedCenterValue,
-} from "../../../src/features/center-pattern/centerSettings.ts";
+} from "../../../src/desktop/ui/features/center-pattern/centerSettings.ts";
 
 test("pet moods map to petdex rows and their frame counts", () => {
   assert.deepEqual(petRow("idle"), { row: 0, frames: 6, durationMs: 1100 });

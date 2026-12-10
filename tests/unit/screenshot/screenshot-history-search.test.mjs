@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compactText, coverFrame, findInLines, searchHistory } from "../../../src/features/screenshot/historySearch.ts";
+import { compactText, coverFrame, findInLines, searchHistory } from "../../../src/desktop/ui/features/screenshot/historySearch.ts";
 
 const word = (text, x = 0) => ({ text, x, y: 0.1, width: 0.1, height: 0.05 });
 const shots = [

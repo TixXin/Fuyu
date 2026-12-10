@@ -1,0 +1,77 @@
+import { useState } from "react";
+import { SettingsGroup } from "../../../components/settings/SettingsGroup";
+import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
+import { SettingsRow } from "../../../components/settings/SettingsRow";
+import { useLocale, useTranslation } from "../../../i18n";
+import { CommunityCard } from "./CommunityCard";
+import { CommunityQrViewer } from "./CommunityQrViewer";
+import { openCommunityLink } from "./communityActions.ts";
+import { COMMUNITY_PAGE_URL, groupsFor, isExpired } from "./communityGroups.ts";
+import { useCommunityImages } from "./useCommunityImages.ts";
+import { useCommunityList } from "./useCommunityList.ts";
+import "./CommunitySection.css";
+
+export function CommunitySection() {
+  const text = useTranslation().settings.project.community;
+  const { locale } = useLocale();
+  const { state, retry } = useCommunityList();
+  const images = useCommunityImages(state.status === "ready" ? state.list.source : null);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const groups = state.status === "ready" ? groupsFor(state.list.groups, locale) : [];
+  const zoomable = groups.filter((group) => group.qr && !isExpired(group));
+  const viewIndex = zoomable.findIndex((group) => group.id === viewing);
+
+  const close = () => {
+    const from = viewing;
+    setViewing(null);
+    if (from) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-community-qr='${from}']`)?.focus());
+  };
+
+  if (state.status !== "ready" || groups.length === 0) {
+    return (
+      <SettingsGroup title={text.title}>
+        {state.status === "loading" && <SettingsRow title={text.loading} searchable={false} />}
+        {state.status === "failed" && (
+          <SettingsRow
+            title={text.failed}
+            searchable={false}
+            control={
+              <>
+                <SettingsLinkButton onClick={retry}>{text.retry}</SettingsLinkButton>
+                <SettingsLinkButton onClick={() => openCommunityLink(COMMUNITY_PAGE_URL)}>{text.openPage}</SettingsLinkButton>
+              </>
+            }
+          />
+        )}
+        {state.status === "ready" && <SettingsRow title={text.empty} searchable={false} />}
+      </SettingsGroup>
+    );
+  }
+
+  return (
+    <SettingsGroup title={text.title} plain>
+      <div className="community-grid">
+        {groups.map((group) => (
+          <CommunityCard
+            key={group.id}
+            group={group}
+            src={images.srcOf(group)}
+            onImageError={() => images.fail(group)}
+            onRetry={() => images.retry(group)}
+            onZoom={() => setViewing(group.id)}
+          />
+        ))}
+      </div>
+      {viewIndex >= 0 && (
+        <CommunityQrViewer
+          groups={zoomable}
+          index={viewIndex}
+          srcOf={images.srcOf}
+          onImageError={images.fail}
+          onIndex={(next) => setViewing(zoomable[next]?.id ?? null)}
+          onClose={close}
+        />
+      )}
+    </SettingsGroup>
+  );
+}

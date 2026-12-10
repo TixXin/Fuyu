@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { releaseNoteLines } from "../../../src/features/updater/releaseNotes.ts";
+import { releaseNoteLines } from "../../../src/desktop/ui/features/updater/releaseNotes.ts";
 
 const NOTES = `## 更新内容
 

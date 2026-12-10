@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizePluginTools, toolsOffOf, toolsOffValue } from "../../../src/features/local-api/pluginTools.ts";
+import { normalizePluginTools, toolsOffOf, toolsOffValue } from "../../../src/desktop/ui/features/local-api/pluginTools.ts";
 
 test("the settings list keeps only tools it can switch, with a title in both languages", () => {
   const tools = normalizePluginTools({

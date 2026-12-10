@@ -1,9 +1,9 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { I18nProvider } from "../../../src/i18n";
-import { en } from "../../../src/i18n/sections/clipboard";
-import { ClipboardPopup } from "../../../src/features/clipboard/ClipboardPopup";
-import type { ClipboardHistoryItem } from "../../../src/features/clipboard/api";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { en } from "../../../src/desktop/ui/i18n/sections/clipboard";
+import { ClipboardPopup } from "../../../src/desktop/ui/features/clipboard/ClipboardPopup";
+import type { ClipboardHistoryItem } from "../../../src/desktop/ui/features/clipboard/api";
 
 type Check = (condition: unknown, label: string) => void;
 

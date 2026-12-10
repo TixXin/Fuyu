@@ -17,8 +17,8 @@ import {
   textOn,
   textSize,
   undoAnnotation,
-} from "../../../src/features/screenshot/annotations.ts";
-import { normalizeAnnotationStyle } from "../../../src/features/screenshot/storage.ts";
+} from "../../../src/desktop/ui/features/screenshot/annotations.ts";
+import { normalizeAnnotationStyle } from "../../../src/desktop/ui/features/screenshot/storage.ts";
 
 const STYLE = { color: "#FF3B30", level: 1, fill: "none", box: false, recent: [] };
 

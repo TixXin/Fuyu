@@ -6,7 +6,7 @@
 
 ## 1. 诊断开关与零开销设计
 
-本次在 Rust 侧新增 `src-tauri/src/startup_trace/`，前端侧新增 `src/lib/startupTrace.ts` 与 `src/lib/startup-trace/api.ts`，分段记录启动关键阶段耗时与里程碑：
+本次在 Rust 侧新增 `src/desktop/tauri/src/startup_trace/`，前端侧新增 `src/desktop/ui/lib/startupTrace.ts` 与 `src/desktop/ui/lib/startup-trace/api.ts`，分段记录启动关键阶段耗时与里程碑：
 
 - **开启方式**（满足任一即可，默认关闭）：
   - 环境变量：`FUYU_STARTUP_TRACE=1`（支持 `1` / `true` / `yes`）
@@ -61,7 +61,7 @@
     - `frontend.main.load_window`：**76.5–79.5 ms**
     - `frontend.main.window_font`：**59.8–69.7 ms**
     - `frontend.main.preload_i18n`：**51.0–53.5 ms**
-- **优化措施**：在 `src/main.tsx` 中，主岛窗口启动时立即并行调用 `prepareTodoStore()`（其内部幂等缓存 `prepared ??= run()`），使其 ~82 ms 的 `migrate_todos` IPC 与动态 `import` 模块加载完全重叠，挂载 `TodosGate` 后仅需 **7 ms** 即可渲染主岛内容，不再产生串行瀑布等待。
+- **优化措施**：在 `src/desktop/ui/main.tsx` 中，主岛窗口启动时立即并行调用 `prepareTodoStore()`（其内部幂等缓存 `prepared ??= run()`），使其 ~82 ms 的 `migrate_todos` IPC 与动态 `import` 模块加载完全重叠，挂载 `TodosGate` 后仅需 **7 ms** 即可渲染主岛内容，不再产生串行瀑布等待。
 
 ### Top 3：`settings.json` 跨进程同步（~251–289 ms）与 Rust 后台通知/监听初始化（~66 ms）
 

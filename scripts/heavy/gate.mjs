@@ -280,7 +280,7 @@ export function heavyGate(command, env = process.env, remote = () => remoteConfi
   if (summary.heavy) {
     const own = ownTargets(text, { powershell });
     if (own.length) {
-      return `这条命令把 Rust 编译结果放进了自己的目录（${own.join("、")}），会从零编译、和别的会话抢 CPU。改用共用的 src-tauri/target/agents（不写 CARGO_TARGET_DIR 时 pnpm heavy -- cargo … 和 pnpm verify 默认就用它；build:exe 用 target/release），见 docs/architecture/workflow/rust-build.md。`;
+      return `这条命令把 Rust 编译结果放进了自己的目录（${own.join("、")}），会从零编译、和别的会话抢 CPU。改用共用的 src/desktop/tauri/target/agents（不写 CARGO_TARGET_DIR 时 pnpm heavy -- cargo … 和 pnpm verify 默认就用它；build:exe 用 target/release），见 docs/architecture/workflow/rust-build.md。`;
     }
     if (summary.tempCopy) {
       return "不要在临时目录里的仓库副本上跑 cargo / tauri build：副本没有 rust-toolchain.toml、编译缓存也用不上，每份都从零编译。在主工作区里用 pnpm heavy -- <命令> 跑，别的会话没提交的改动让检查报错时，在交接里写明哪些失败不是你造成的。";

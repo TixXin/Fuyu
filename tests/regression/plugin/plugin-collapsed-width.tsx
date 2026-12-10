@@ -1,17 +1,17 @@
 import { act, StrictMode, useMemo, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/windows/island/IslandApp";
-import { IslandShell } from "../../../src/windows/island/IslandShell";
-import { boxWidth, flexBoxes, isOpenButton } from "../../../src/windows/island/useCollapsedOverflow";
-import { useCollapsedGauges } from "../../../src/windows/island/useCollapsedGauges";
-import { useCollapsedWidth } from "../../../src/windows/island/useCollapsedWidth";
-import { PILL_TEXT_FLOOR } from "../../../src/windows/island/usePillOverflow";
-import { MAX_FITTED_COLLAPSED_WIDTH, maxCollapsedIslandWidth } from "../../../src/windows/island/layout";
-import type { IslandFeatures } from "../../../src/windows/island/features";
-import { windowSlots } from "../../../src/features/plugin-kernel/slots";
-import { measureBarUsage } from "../../../src/features/plugin-kernel/barMeasure";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/windows/island/IslandApp";
+import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
+import { boxWidth, flexBoxes, isOpenButton } from "../../../src/desktop/ui/windows/island/useCollapsedOverflow";
+import { useCollapsedGauges } from "../../../src/desktop/ui/windows/island/useCollapsedGauges";
+import { useCollapsedWidth } from "../../../src/desktop/ui/windows/island/useCollapsedWidth";
+import { PILL_TEXT_FLOOR } from "../../../src/desktop/ui/windows/island/usePillOverflow";
+import { MAX_FITTED_COLLAPSED_WIDTH, maxCollapsedIslandWidth } from "../../../src/desktop/ui/windows/island/layout";
+import type { IslandFeatures } from "../../../src/desktop/ui/windows/island/features";
+import { windowSlots } from "../../../src/desktop/ui/features/plugin-kernel/slots";
+import { measureBarUsage } from "../../../src/desktop/ui/features/plugin-kernel/barMeasure";
 import { useFixtureLines } from "../shared/islandLines";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });

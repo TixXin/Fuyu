@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answerOf, answersFor, answersOnPick, EMPTY_PICK, parseQuestions, togglePick } from "../../../src/features/agent-status/approvals/questions.ts";
+import { answerOf, answersFor, answersOnPick, EMPTY_PICK, parseQuestions, togglePick } from "../../../src/desktop/ui/features/agent-status/approvals/questions.ts";
 
 const input = {
   questions: [

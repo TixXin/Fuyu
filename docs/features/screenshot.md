@@ -78,9 +78,9 @@
 
 | 部分 | 位置 |
 |---|---|
-| 工具栏按钮、面板、对话 | `src/windows/screenshot/ScreenshotToolbar.tsx`、`ScreenshotAskPanel.tsx`、`useScreenshotAsk.ts` |
-| 发什么、要不要问、消息怎么拼、面板摆在哪 | `src/features/screenshot/ask.ts`；压图在 `askImage.ts` |
-| 「这个模型能看图」 | `src/lib/ai-services/storage.ts` 的 `imageModels`，经内置插件 `ai-services` 提供的 `ai/v1.status` 的 `images` 交给截图窗口（关闭快捷翻译不影响截图问 AI 与截图翻译） |
+| 工具栏按钮、面板、对话 | `src/desktop/ui/windows/screenshot/ScreenshotToolbar.tsx`、`ScreenshotAskPanel.tsx`、`useScreenshotAsk.ts` |
+| 发什么、要不要问、消息怎么拼、面板摆在哪 | `src/desktop/ui/features/screenshot/ask.ts`；压图在 `askImage.ts` |
+| 「这个模型能看图」 | `src/desktop/ui/lib/ai-services/storage.ts` 的 `imageModels`，经内置插件 `ai-services` 提供的 `ai/v1.status` 的 `images` 交给截图窗口（关闭快捷翻译不影响截图问 AI 与截图翻译） |
 
 ## 截完之后
 
@@ -112,7 +112,7 @@
 - 系统语言列表里的语言都没有识别器时，改用第一个装了的识别器，不再直接认不出字。
 - Mac 用 Vision，同时认中英日，没有这一行。
 
-选引擎和合并在 `src-tauri/src/ocr_language/`（纯逻辑，有单元测试），调用在 `src-tauri/src/win32/ocr.rs`。
+选引擎和合并在 `src/desktop/tauri/src/ocr_language/`（纯逻辑，有单元测试），调用在 `src/desktop/tauri/src/win32/ocr.rs`。
 
 ## 录屏
 

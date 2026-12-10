@@ -191,6 +191,13 @@ function checkPrivilegedServices(dir, pkg, appKey) {
       message: `code calls decide() alongside approvals/v1: add "approvals:decide" to ${appKey}.permissions if this plugin decides agent approvals`,
     });
   }
+  if (usesApprovals && /\.\s*submit\s*\(/.test(sources) && !permissions.includes("approvals:submit")) {
+    warnings.push({
+      path: `${appKey}.permissions`,
+      code: "approvals-submit-permission",
+      message: `code calls submit() alongside approvals/v1: add "approvals:submit" to ${appKey}.permissions if this plugin puts approvals on the island`,
+    });
+  }
   const usesSystemControl = /\bsystemControlV1\b|["']system-control\/v1["']/.test(sources);
   const injectsSystemControl = inject.includes("system-control/v1");
   if (usesSystemControl && !injectsSystemControl) {

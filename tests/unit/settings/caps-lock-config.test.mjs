@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readCapsLockConfig, shouldFlash, showsBadge } from "../../../src/features/caps-lock/capsLockConfig.ts";
+import { readCapsLockConfig, shouldFlash, showsBadge } from "../../../src/desktop/ui/features/caps-lock/capsLockConfig.ts";
 
 const DEFAULTS = { mode: "both", offAlert: true, badgeClick: true, passwordWarn: true, numLock: false };
 

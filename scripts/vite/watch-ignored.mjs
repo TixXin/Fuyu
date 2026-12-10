@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 export const WATCH_IGNORED_DIRS = [
-  "src-tauri",
+  "src/desktop/tauri",
   "plugins",
   "tests/regression/snapshots",
   "docs",
-  "video",
+  "src/video",
   ".claude",
 ];
 

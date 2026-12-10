@@ -2,13 +2,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { CalendarDays, ClipboardList, FolderOpen, NotebookPen, NotebookText, type LucideIcon } from "lucide-react";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/base.css";
-import { I18nProvider } from "../../../src/i18n";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settings";
-import { ISLAND_PAGES_KEY } from "../../../src/lib/settings/islandPages";
-import { DEFAULT_SIDE_DOCKS, SIDE_DOCKS_KEY, type SideDockEdge } from "../../../src/lib/settings/sideDocks";
-import { sideDockWindowSize, stripHeightFor, type SideDockVisualState } from "../../../src/windows/side-dock/dockGeometry";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/base.css";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
+import { ISLAND_PAGES_KEY } from "../../../src/desktop/ui/lib/settings/islandPages";
+import { DEFAULT_SIDE_DOCKS, SIDE_DOCKS_KEY, type SideDockEdge } from "../../../src/desktop/ui/lib/settings/sideDocks";
+import { sideDockWindowSize, stripHeightFor, type SideDockVisualState } from "../../../src/desktop/ui/windows/side-dock/dockGeometry";
 import { until } from "../shared/pollUntil";
 
 const automated = new URLSearchParams(location.search).has("test");
@@ -72,9 +72,9 @@ mockIPC((command, payload) => {
 }, { shouldMockEvents: true });
 mockWindows("side-right", "side-left");
 
-const { pageSlot } = await import("../../../src/windows/island/slots/pageSlot");
-const { sideDockActionSlot } = await import("../../../src/windows/side-dock/sideDockActionSlot");
-const { SideDockWindow } = await import("../../../src/windows/side-dock/SideDockWindow");
+const { pageSlot } = await import("../../../src/desktop/ui/windows/island/slots/pageSlot");
+const { sideDockActionSlot } = await import("../../../src/desktop/ui/windows/side-dock/sideDockActionSlot");
+const { SideDockWindow } = await import("../../../src/desktop/ui/windows/side-dock/SideDockWindow");
 
 for (const id of [...PAGES.left, ...PAGES.right]) {
   pageSlot.add({ id, title: PAGE_TEXT[id], icon: PAGE_ICON[id], order: 900, component: () => <div className="sd-test-page" data-page={id}>{PAGE_TEXT[id]}</div> });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   canPan, clampView, fitScale, fitView, isFit, panBy, scaleLimits, stepZoom, toggleActual, wheelFactor, zoomBy, zoomPercent,
-} from "../../../src/features/clipboard/imageZoom.ts";
+} from "../../../src/desktop/ui/features/clipboard/imageZoom.ts";
 
 const frame = { viewport: { width: 400, height: 300 }, image: { width: 1600, height: 900 }, unit: 1 };
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} ≈ ${expected}`);

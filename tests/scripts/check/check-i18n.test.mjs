@@ -14,7 +14,7 @@ test("detects hardcoded Chinese and English UI copy in JSX text, expressions, an
       );
     }
   `;
-  const hits = scanSource("src/features/demo/Demo.tsx", source);
+  const hits = scanSource("src/desktop/ui/features/demo/Demo.tsx", source);
   assert.deepEqual(
     hits.map((hit) => hit.kind),
     ["attr-cjk", "attr-en", "attr-en", "jsx-cjk", "attr-en", "jsx-cjk", "jsx-en"],
@@ -39,7 +39,7 @@ test("ignores universal keycaps, units, URLs, CLI commands, and brand names in J
       );
     }
   `;
-  assert.deepEqual(scanSource("src/features/demo/Clean.tsx", source), []);
+  assert.deepEqual(scanSource("src/desktop/ui/features/demo/Clean.tsx", source), []);
 });
 
 test("detects untranslated English in zhCN strings/functions and stray CJK in en blocks", () => {
@@ -57,7 +57,7 @@ test("detects untranslated English in zhCN strings/functions and stray CJK in en
       strayFn: (n: number) => \`共 \${n} items\`,
     };
   `;
-  const hits = scanSource("src/i18n/sections/demo.ts", source);
+  const hits = scanSource("src/desktop/ui/i18n/sections/demo.ts", source);
   assert.deepEqual(
     hits.map((hit) => hit.kind),
     ["zh-en", "zh-en", "en-cjk", "en-cjk"],

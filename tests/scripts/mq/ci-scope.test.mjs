@@ -13,6 +13,7 @@ import {
   hasMacosCfg,
   isDocsOnlyFile,
   isMacosRustInput,
+  isMobileInput,
   isRegressionInput,
   isRustInput,
   normalizeChangedFiles,
@@ -22,12 +23,14 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const CI_YML = path.join(ROOT, ".github/workflows/ci.yml");
 const SCOPE_SCRIPT = path.join(ROOT, "scripts/ci/scope.mjs");
 
-const DOCS_ONLY = { docs: true, frontend: false, regression: false, rust: false, rustMacos: false };
-const FRONTEND_ONLY = { docs: false, frontend: true, regression: false, rust: false, rustMacos: false };
-const FRONTEND_REG = { docs: false, frontend: true, regression: true, rust: false, rustMacos: false };
-const RUST_WIN_ONLY = { docs: false, frontend: true, regression: false, rust: true, rustMacos: false };
-const RUST_WITH_MAC = { docs: false, frontend: true, regression: false, rust: true, rustMacos: true };
-const FULL_NO_MAC = { docs: false, frontend: true, regression: true, rust: true, rustMacos: false };
+const DOCS_ONLY = { docs: true, frontend: false, regression: false, rust: false, rustMacos: false, mobile: false };
+const FRONTEND_ONLY = { docs: false, frontend: true, regression: false, rust: false, rustMacos: false, mobile: false };
+const FRONTEND_REG = { docs: false, frontend: true, regression: true, rust: false, rustMacos: false, mobile: false };
+const RUST_WIN_ONLY = { docs: false, frontend: true, regression: false, rust: true, rustMacos: false, mobile: false };
+const RUST_WITH_MAC = { docs: false, frontend: true, regression: false, rust: true, rustMacos: true, mobile: false };
+const MOBILE_ONLY = { docs: false, frontend: true, regression: false, rust: false, rustMacos: false, mobile: true };
+const MOBILE_REG = { docs: false, frontend: true, regression: true, rust: false, rustMacos: false, mobile: true };
+const FULL_NO_MAC = { docs: false, frontend: true, regression: true, rust: true, rustMacos: false, mobile: false };
 
 function findBash() {
   const candidates = process.platform === "win32" ? ["C:\\Program Files\\Git\\bin\\bash.exe", "bash"] : ["bash"];
@@ -54,6 +57,7 @@ function jobResults(overrides = {}) {
     regression: "skipped",
     rust: "skipped",
     rustMacos: "skipped",
+    mobile: "skipped",
     ...overrides,
   };
 }
@@ -66,19 +70,21 @@ function gateEnv(scope, results, macVerified = false) {
     RUN_REGRESSION: scope ? String(scope.regression) : "",
     RUN_RUST: scope ? String(scope.rust) : "",
     RUN_RUST_MACOS: scope ? String(scope.rustMacos) : "",
+    RUN_MOBILE: scope ? String(scope.mobile) : "",
     MAC_VERIFIED: String(macVerified),
     DOCS: results.docs,
     FRONTEND: results.frontend,
     REGRESSION: results.regression,
     RUST: results.rust,
     RUST_MACOS: results.rustMacos,
+    MOBILE: results.mobile,
   };
 }
 
 test("docs/, *.md, and docs/tasks/ PRs run only the lightweight docs job", () => {
   const cases = [
     ["README.md"],
-    ["AGENTS.md", "src/AGENTS.md", "src-tauri/AGENTS.md"],
+    ["AGENTS.md", "src/desktop/ui/AGENTS.md", "src/desktop/tauri/AGENTS.md"],
     ["docs/tasks/F/F78.md", "docs/tasks/0-archive/D/D160.md"],
     ["docs/architecture/overview.md", "docs/assets/readme/contributors.svg"],
     ["docs/design/mock-preview.html", "docs/research/notes.png"],
@@ -98,7 +104,7 @@ test("code-checked docs and pure script changes run frontend but skip regression
     ["docs/assets/readme/island-zh.svg"],
     ["scripts/mq/wait.mjs", "tests/scripts/mq-wait.test.mjs"],
     ["tests/unit/screenshot/recording-trim.test.mjs", "docs/tasks/C/C229.md"],
-    ["bot/src/index.ts"],
+    ["src/bot/astrbot/astrbot_plugin_fuyu_release/main.py"],
   ];
   for (const files of cases) {
     assert.deepEqual(classifyCiScope(files, { event: "pull_request" }), FRONTEND_ONLY, JSON.stringify(files));
@@ -107,16 +113,25 @@ test("code-checked docs and pure script changes run frontend but skip regression
 
 test("frontend UI changes run frontend and regression while skipping rust and rust-macos", () => {
   const cases = [
-    ["src/windows/island/Island.css"],
-    ["src/features/peripheral-battery/api.ts", "tests/regression/settings/settings.tsx"],
+    ["src/desktop/ui/windows/island/Island.css"],
+    ["src/desktop/ui/features/peripheral-battery/api.ts", "tests/regression/settings/settings.tsx"],
     ["packages/plugin-base/src/host/index.ts"],
     ["package.json", "pnpm-lock.yaml"],
     ["scripts/run-regression.mjs"],
-    ["vite.config.ts"],
+    ["src/desktop/ui/vite.config.ts"],
   ];
   for (const files of cases) {
     assert.deepEqual(classifyCiScope(files, { event: "pull_request" }), FRONTEND_REG, JSON.stringify(files));
   }
+});
+
+test("mobile app and shared mobile protocol changes run the mobile job", () => {
+  assert.deepEqual(classifyCiScope(["src/mobile/app/(tabs)/index.tsx"], { event: "pull_request" }), MOBILE_ONLY);
+  assert.deepEqual(classifyCiScope(["src/mobile/pnpm-lock.yaml", "docs/tasks/E/E113.6.md"], { event: "pull_request" }), MOBILE_ONLY);
+  assert.deepEqual(classifyCiScope(["packages/mobile-client/src/race.mjs"], { event: "pull_request" }), MOBILE_REG);
+  assert.equal(isMobileInput("src/mobile-notes.md"), false);
+  assert.equal(isMobileInput("packages/mobile-relay/src/relay.mjs"), false);
+  assert.equal(isMobileInput("src/desktop/ui/main.tsx"), false);
 });
 
 test("rust-macos runs on PRs only for macOS paths, build manifests, crates, or macOS cfg Rust files", () => {
@@ -125,49 +140,49 @@ test("rust-macos runs on PRs only for macOS paths, build manifests, crates, or m
   const notWinRs = () => "#[cfg_attr(not(windows), allow(dead_code))]\nmod pacing;\n";
 
   for (const file of [
-    "src-tauri/src/win32/video_trim.rs",
-    "src-tauri/src/recording/trim.rs",
+    "src/desktop/tauri/src/win32/video_trim.rs",
+    "src/desktop/tauri/src/recording/trim.rs",
     "scripts/ci/windows-release-smoke.ps1",
     "packages/vscode-extension/README.md",
   ]) {
     assert.deepEqual(classifyCiScope([file], { event: "pull_request", readFile: plainRs }), RUST_WIN_ONLY, file);
   }
   assert.deepEqual(
-    classifyCiScope(["src-tauri/src/win32/deleted.rs"], { event: "pull_request", readFile: () => null }),
+    classifyCiScope(["src/desktop/tauri/src/win32/deleted.rs"], { event: "pull_request", readFile: () => null }),
     RUST_WIN_ONLY,
   );
   assert.deepEqual(
-    classifyCiScope(["src-tauri/src/recording/deleted.rs"], { event: "pull_request", readFile: () => null }),
+    classifyCiScope(["src/desktop/tauri/src/recording/deleted.rs"], { event: "pull_request", readFile: () => null }),
     RUST_WITH_MAC,
   );
   assert.deepEqual(
-    classifyCiScope(["src-tauri/src/recording/delivery.rs"], { event: "pull_request", readFile: macCfgRs }),
+    classifyCiScope(["src/desktop/tauri/src/recording/delivery.rs"], { event: "pull_request", readFile: macCfgRs }),
     RUST_WITH_MAC,
   );
   assert.deepEqual(
-    classifyCiScope(["src-tauri/src/recording/mod.rs"], { event: "pull_request", readFile: notWinRs }),
+    classifyCiScope(["src/desktop/tauri/src/recording/mod.rs"], { event: "pull_request", readFile: notWinRs }),
     RUST_WITH_MAC,
   );
 
   for (const file of [
-    "src-tauri/src/macos/pasteboard.rs",
-    "src-tauri/src/recording/trim_macos.rs",
-    "src-tauri/src/foo_unsupported.rs",
-    "src-tauri/src/foo/unsupported.rs",
-    "src-tauri/crates/plugin-base/src/lib.rs",
-    "src-tauri/crates/plugin-base/tests/app_handle.md",
-    "src-tauri/Cargo.toml",
-    "src-tauri/Cargo.lock",
+    "src/desktop/tauri/src/macos/pasteboard.rs",
+    "src/desktop/tauri/src/recording/trim_macos.rs",
+    "src/desktop/tauri/src/foo_unsupported.rs",
+    "src/desktop/tauri/src/foo/unsupported.rs",
+    "src/desktop/tauri/crates/plugin-base/src/lib.rs",
+    "src/desktop/tauri/crates/plugin-base/tests/app_handle.md",
+    "src/desktop/tauri/Cargo.toml",
+    "src/desktop/tauri/Cargo.lock",
     "rust-toolchain.toml",
-    "src-tauri/build.rs",
-    "src-tauri/tauri.conf.json",
-    "src-tauri/capabilities/default.json",
+    "src/desktop/tauri/build.rs",
+    "src/desktop/tauri/tauri.conf.json",
+    "src/desktop/tauri/capabilities/default.json",
   ]) {
     assert.deepEqual(classifyCiScope([file], { event: "pull_request", readFile: plainRs }), RUST_WITH_MAC, file);
   }
 
   for (const file of [
-    "src/features/builtins.json",
+    "src/desktop/ui/features/builtins.json",
     "packages/plugin-base/src/client/shims/ui.js",
     "plugins/v3/official/weather/manifest.json",
   ]) {
@@ -175,17 +190,17 @@ test("rust-macos runs on PRs only for macOS paths, build manifests, crates, or m
   }
   assert.equal(hasMacosCfg('#[cfg(target_os = "macos")]'), true);
   assert.equal(hasMacosCfg("#[cfg(windows)]"), false);
-  assert.equal(isMacosRustInput("src-tauri/AGENTS.md", plainRs), false);
-  assert.equal(isRustInput("src-tauri/AGENTS.md"), false);
-  assert.equal(isDocsOnlyFile("src-tauri/AGENTS.md"), true);
-  assert.equal(isRegressionInput("src/AGENTS.md"), false);
+  assert.equal(isMacosRustInput("src/desktop/tauri/AGENTS.md", plainRs), false);
+  assert.equal(isRustInput("src/desktop/tauri/AGENTS.md"), false);
+  assert.equal(isDocsOnlyFile("src/desktop/tauri/AGENTS.md"), true);
+  assert.equal(isRegressionInput("src/desktop/ui/AGENTS.md"), false);
 });
 
 test("push events scope changed files while schedule, workflow_dispatch, CI edits, empty lists, and API caps fall back to full CI", () => {
   const full = fullCiScope();
   const plainRs = () => "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
   assert.deepEqual(classifyCiScope(["README.md"], { event: "push" }), DOCS_ONLY);
-  assert.deepEqual(classifyCiScope(["src-tauri/src/win32/video_trim.rs"], { event: "push", readFile: plainRs }), RUST_WIN_ONLY);
+  assert.deepEqual(classifyCiScope(["src/desktop/tauri/src/win32/video_trim.rs"], { event: "push", readFile: plainRs }), RUST_WIN_ONLY);
   assert.deepEqual(classifyCiScope([], { event: "push" }), full);
   assert.deepEqual(classifyCiScope(["docs/tasks/F/F78.md"], { event: "schedule" }), full);
   assert.deepEqual(classifyCiScope(["docs/tasks/F/F78.md"], { event: "workflow_dispatch" }), full);
@@ -208,12 +223,12 @@ test("push events scope changed files while schedule, workflow_dispatch, CI edit
 test("scope CLI reads changed .rs files from --root and writes GitHub Actions key=value outputs", () => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "fuyu-ci-scope-"));
   try {
-    mkdirSync(path.join(tmp, "src-tauri/src/demo"), { recursive: true });
-    writeFileSync(path.join(tmp, "src-tauri/src/demo/plain.rs"), "pub fn ok() -> bool { true }\n", "utf8");
-    writeFileSync(path.join(tmp, "src-tauri/src/demo/mac.rs"), '#[cfg(target_os = "macos")]\npub fn mac() {}\n', "utf8");
+    mkdirSync(path.join(tmp, "src/desktop/tauri/src/demo"), { recursive: true });
+    writeFileSync(path.join(tmp, "src/desktop/tauri/src/demo/plain.rs"), "pub fn ok() -> bool { true }\n", "utf8");
+    writeFileSync(path.join(tmp, "src/desktop/tauri/src/demo/mac.rs"), '#[cfg(target_os = "macos")]\npub fn mac() {}\n', "utf8");
 
     const plainList = path.join(tmp, "plain.txt");
-    writeFileSync(plainList, "src-tauri/src/demo/plain.rs\n", "utf8");
+    writeFileSync(plainList, "src/desktop/tauri/src/demo/plain.rs\n", "utf8");
     const plainRun = spawnSync(process.execPath, [SCOPE_SCRIPT, "--event", "pull_request", "--root", tmp, "--files", plainList], {
       encoding: "utf8",
     });
@@ -221,7 +236,7 @@ test("scope CLI reads changed .rs files from --root and writes GitHub Actions ke
     assert.equal(plainRun.stdout.trim(), formatGithubOutputs(RUST_WIN_ONLY));
 
     const macList = path.join(tmp, "mac.txt");
-    writeFileSync(macList, "src-tauri/src/demo/mac.rs\n", "utf8");
+    writeFileSync(macList, "src/desktop/tauri/src/demo/mac.rs\n", "utf8");
     const macRun = spawnSync(process.execPath, [SCOPE_SCRIPT, "--event", "pull_request", "--root", tmp, "--files", macList], {
       encoding: "utf8",
     });
@@ -256,15 +271,19 @@ test("evaluateCheckGate enforces required jobs and allows skipped rust-macos on 
     evaluateCheckGate(RUST_WITH_MAC, jobResults({ frontend: "success", rust: "success" }), { macVerified: true }),
     true,
   );
+  assert.equal(evaluateCheckGate(MOBILE_ONLY, jobResults({ frontend: "success", mobile: "success" })), true);
+  assert.equal(evaluateCheckGate(MOBILE_ONLY, jobResults({ frontend: "success", mobile: "failure" })), false);
+  assert.equal(evaluateCheckGate(MOBILE_ONLY, jobResults({ frontend: "success" })), false);
 });
 
-test("ci.yml wires all five scope outputs and check gate bash script matches every scenario", () => {
+test("ci.yml wires all six scope outputs and check gate bash script matches every scenario", () => {
   const yml = readFileSync(CI_YML, "utf8").replace(/\r\n/g, "\n");
   assert.match(yml, /docs:\s*\$\{\{\s*steps\.scope\.outputs\.docs\s*\}\}/);
   assert.match(yml, /frontend:\s*\$\{\{\s*steps\.scope\.outputs\.frontend\s*\}\}/);
   assert.match(yml, /regression:\s*\$\{\{\s*steps\.scope\.outputs\.regression\s*\}\}/);
   assert.match(yml, /rust:\s*\$\{\{\s*steps\.scope\.outputs\.rust\s*\}\}/);
   assert.match(yml, /rust_macos:\s*\$\{\{\s*steps\.scope\.outputs\.rust_macos\s*\}\}/);
+  assert.match(yml, /mobile:\s*\$\{\{\s*steps\.scope\.outputs\.mobile\s*\}\}/);
   assert.match(yml, /branches:\s*\['try\/\*\*'\]/);
   assert.match(yml, /compare\/main\.\.\.\$GITHUB_SHA/);
   assert.match(yml, /schedule:/);
@@ -278,7 +297,9 @@ test("ci.yml wires all five scope outputs and check gate bash script matches eve
     yml,
     /\n  rust-macos:\n    needs: scope\n    if: needs\.scope\.outputs\.rust_macos == 'true' && !contains\(github\.event\.pull_request\.labels\.\*\.name, 'mac-verified'\)/,
   );
-  assert.match(yml, /\n  check:\n    if: always\(\)\n    needs: \[scope, docs, frontend, regression, rust, rust-macos\]/);
+  assert.match(yml, /\n  mobile:\n    needs: scope\n    if: needs\.scope\.outputs\.mobile == 'true'/);
+  assert.match(yml, /cache-dependency-path: src\/mobile\/pnpm-lock\.yaml/);
+  assert.match(yml, /\n  check:\n    if: always\(\)\n    needs: \[scope, docs, frontend, regression, rust, rust-macos, mobile\]/);
 
   const bash = findBash();
   if (!bash) return;
@@ -290,6 +311,8 @@ test("ci.yml wires all five scope outputs and check gate bash script matches eve
     ["windows-only rust passes with skipped rust-macos", true, gateEnv(RUST_WIN_ONLY, jobResults({ frontend: "success", rust: "success" }))],
     ["mac-touching rust fails when rust-macos cancelled", false, gateEnv(RUST_WITH_MAC, jobResults({ frontend: "success", rust: "success", rustMacos: "cancelled" }))],
     ["mac-touching rust passes with mac-verified label", true, gateEnv(RUST_WITH_MAC, jobResults({ frontend: "success", rust: "success" }), true)],
+    ["mobile passes when the mobile job passes", true, gateEnv(MOBILE_ONLY, jobResults({ frontend: "success", mobile: "success" }))],
+    ["mobile fails when the mobile job fails", false, gateEnv(MOBILE_ONLY, jobResults({ frontend: "success", mobile: "failure" }))],
     ["fails when scope job fails", false, gateEnv(null, jobResults({ scope: "failure" }))],
   ];
 

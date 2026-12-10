@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blockSlidPage, createPageHoverGate, leavePageHover, pageHoverBlocked, pageHoverMoved, pageHoverRestarts, pageHoverWait, PAGE_HOVER_INTENT_MS, PAGE_SWITCH_SETTLE_MS, settlePageHover } from "../../../src/windows/island/pageHoverGate.ts";
+import { blockSlidPage, createPageHoverGate, leavePageHover, pageHoverBlocked, pageHoverMoved, pageHoverRestarts, pageHoverWait, PAGE_HOVER_INTENT_MS, PAGE_SWITCH_SETTLE_MS, settlePageHover } from "../../../src/desktop/ui/windows/island/pageHoverGate.ts";
 
 test("a pointer that moves onto a page button counts", () => {
   const gate = createPageHoverGate();

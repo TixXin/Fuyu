@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { pluginRowStatus } from "../../../src/windows/settings/pluginRowStatus.ts";
+import { pluginRowStatus } from "../../../src/desktop/ui/windows/settings/pluginRowStatus.ts";
 import { createMarketWorld } from "./market-v3-fixtures.mjs";
 
 const versionOnDisk = (world, name) => JSON.parse(readFileSync(join(world.root, "packages", ...name.split("/"), "package.json"), "utf8")).version;

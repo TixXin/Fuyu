@@ -1,15 +1,15 @@
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/SettingsWindow.css";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settings";
-import { defaultNotchRingSettings } from "../../../src/lib/settings/notchRingSettings";
-import type { IslandSettings } from "../../../src/lib/settings/types";
-import { NotchSettings } from "../../../src/windows/settings/sections/notch/NotchSettings";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
+import { defaultNotchRingSettings } from "../../../src/desktop/ui/lib/settings/notchRingSettings";
+import type { IslandSettings } from "../../../src/desktop/ui/lib/settings/types";
+import { NotchSettings } from "../../../src/desktop/ui/windows/settings/sections/notch/NotchSettings";
 import { animationsDone, steady } from "../shared/pollUntil";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });

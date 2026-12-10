@@ -6,7 +6,7 @@ import {
   GITHUB_ISSUES_NEW_URL,
   parseAckTimestamp,
   shouldShowRecentCrashNotice,
-} from "../../../src/lib/crash-report/diagnostics.ts";
+} from "../../../src/desktop/ui/lib/crash-report/diagnostics.ts";
 
 test("parseAckTimestamp accepts positive integer timestamps and rejects invalid inputs", () => {
   assert.equal(parseAckTimestamp("1700000000123"), 1700000000123);

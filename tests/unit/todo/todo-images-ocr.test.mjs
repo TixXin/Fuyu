@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { todoNote, todoTitle } from "../../../src/features/todos/host/screenshotActions.mjs";
-import { planNewTodoAddition } from "../../../src/features/todos/newTodoDefaults.ts";
-import { MAX_TODO_NOTE_LENGTH } from "../../../src/features/todos/normalize.ts";
+import { todoNote, todoTitle } from "../../../src/desktop/ui/features/todos/host/screenshotActions.mjs";
+import { planNewTodoAddition } from "../../../src/desktop/ui/features/todos/newTodoDefaults.ts";
+import { MAX_TODO_NOTE_LENGTH } from "../../../src/desktop/ui/features/todos/normalize.ts";
 import {
   applyOcrToComposerDraft,
   buildSplitImageTasks,
@@ -18,8 +18,8 @@ import {
   removeNoteImageTag,
   stripNoteImages,
   unreferencedNoteImages,
-} from "../../../src/features/todos/noteImages.ts";
-import { normalizeScheduledTodo, toTodoItems } from "../../../src/features/todos/schedule.ts";
+} from "../../../src/desktop/ui/features/todos/noteImages.ts";
+import { normalizeScheduledTodo, toTodoItems } from "../../../src/desktop/ui/features/todos/schedule.ts";
 
 test("stripNoteImages hides markdown image paths while preserving user note text", () => {
   const onlyImages = "![截图](</kept/a.png>) ![Screenshot](</kept/b.png>)";

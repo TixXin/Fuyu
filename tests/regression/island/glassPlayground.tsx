@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
-import { I18nProvider } from "../../../src/i18n";
-import { GlassSettingsSection } from "../../../src/windows/settings/sections/GlassSettingsSection";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settingsDefaults";
-import type { IslandSettings } from "../../../src/lib/settings/types";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { GlassSettingsSection } from "../../../src/desktop/ui/windows/settings/sections/GlassSettingsSection";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults";
+import type { IslandSettings } from "../../../src/desktop/ui/lib/settings/types";
 
 const query = new URLSearchParams(location.search);
 const initial: IslandSettings = { ...DEFAULT_SETTINGS, appearanceMode: "liquidGlass", glassBackdrop: "wallpaper", ...JSON.parse(query.get("glass") ?? "{}") };

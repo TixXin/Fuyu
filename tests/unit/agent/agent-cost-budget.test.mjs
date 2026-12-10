@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeBudget } from "../../../src/lib/settings/agentSettings.ts";
-import { emptyQuotaState, quotaAlertText, takeBudgetAlerts } from "../../../src/features/agent-status/quotaAlerts.ts";
-import { EMPTY_USAGES, usageLines, DEFAULT_USAGE_VIEW } from "../../../src/features/agent-status/usage.ts";
-import { en, zhCN } from "../../../src/i18n/sections/agent.ts";
+import { normalizeBudget } from "../../../src/desktop/ui/lib/settings/agentSettings.ts";
+import { emptyQuotaState, quotaAlertText, takeBudgetAlerts } from "../../../src/desktop/ui/features/agent-status/quotaAlerts.ts";
+import { EMPTY_USAGES, usageLines, DEFAULT_USAGE_VIEW } from "../../../src/desktop/ui/features/agent-status/usage.ts";
+import { en, zhCN } from "../../../src/desktop/ui/i18n/sections/agent.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const totals = (today, week, fiveHour = 0) => ({ fiveHour, blockStart: null, blockEnd: null, today, week, unpriced: [] });

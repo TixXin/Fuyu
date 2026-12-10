@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bundleText, parseRecommendedBundle, recommendedBundle } from "../../../src/lib/onboarding-bundle/recommend.ts";
+import { bundleText, parseRecommendedBundle, recommendedBundle } from "../../../src/desktop/ui/lib/onboarding-bundle/recommend.ts";
 
 const text = (zh, en) => ({ "zh-CN": zh, en });
 const plugin = (name, zh, en) => ({ name, displayName: text(zh, en) });

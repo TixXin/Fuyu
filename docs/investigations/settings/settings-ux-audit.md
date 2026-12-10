@@ -2,7 +2,7 @@
 
 2026-11-22。用户看过刘海设置（C168）和岛屿布局改 tab 之后，想知道还有哪些设置页也该这样改，先要一份清单再挑。
 
-**怎么看的**：读了每页的组件代码和 `src/windows/settings/searchIndex.json`（每页有哪些行、说明、选项）。没有跑回归页、没有截图；窄窗口是否挤是按代码推断的（`SettingsChoice` 不换行、`settings-row__control` 不收缩），标了「待看」的要上真窗口确认。岛屿布局三个 tab（收起的岛 / 展开的面板 / 显示与刘海）和刘海组正在别的会话里改，不在这份清单里。
+**怎么看的**：读了每页的组件代码和 `src/desktop/ui/windows/settings/searchIndex.json`（每页有哪些行、说明、选项）。没有跑回归页、没有截图；窄窗口是否挤是按代码推断的（`SettingsChoice` 不换行、`settings-row__control` 不收缩），标了「待看」的要上真窗口确认。岛屿布局三个 tab（收起的岛 / 展开的面板 / 显示与刘海）和刘海组正在别的会话里改，不在这份清单里。
 
 预览页：`settings-ux-audit-preview.html`，7 项各有「现在 / 改后」，改后能点。
 
@@ -14,7 +14,7 @@
 
 - **只换界面，不动存储**：不改任何 `localStorage` key、字段名、取值和默认值，不改 Tauri 命令。旧页名（`agentAlerts`、`sounds`、`agentPush`、`calendar`、`calendarSources`、`behaviorTuck`、`generalSync`、`clipboardHistory`…）照旧能打开，落在原来那块内容所在的 tab。
 - **新页名只有两个**：`agentNoticeLook`（通知的样子 / Notice look）和 `calendarAlerts`（提醒 / Reminders）。它们在 `settingsCategories.ts` 和 i18n 的 `categories.ts` 里由统筹会话先登记好，做这两项的会话只在各自功能的 `plugin/settings.tsx` 里挂页面，不再改那两个文件。
-- **缩略图条用共用组件** `src/components/settings/SettingsThumbStrip.tsx`（统筹会话先建好）：一排按钮，`role="group"` + `aria-pressed`，键盘 Tab 能到，悬停或聚焦的那格和选中的那格 `live`（只有这时缩略图才动），选中项的一句话说明写在条下面，窄窗口横向滚动。不各写一份。
+- **缩略图条用共用组件** `src/desktop/ui/components/settings/SettingsThumbStrip.tsx`（统筹会话先建好）：一排按钮，`role="group"` + `aria-pressed`，键盘 Tab 能到，悬停或聚焦的那格和选中的那格 `live`（只有这时缩略图才动），选中项的一句话说明写在条下面，窄窗口横向滚动。不各写一份。
 - **动效**：缩略图、预览只在悬停 / 聚焦 / 点「试一下」时动，没指着的停着；系统开了减少动态效果时停在静止的样子。时长和曲线用 `--motion-*` token，写动效前加载 `fuyu-motion` skill。预览和演示只在设置窗口里演，不写设置、不让真岛动（已有的「在真岛上试一下」除外）。
 - **文案**：中英文都写，中文短、直白；行名缩短时，旧行名要还能在设置搜索里搜到（写进说明或 `keywords`）。窄窗口（580 宽；760 以下侧栏收起）里不溢出：表格列头换成图标、缩略图条横向滚动、分段选择放不下时换行。
 - **平台**：Mac 上本来就隐藏或换文案的行（Win+V、PrtSc、托盘 / 菜单栏、贴到终端的说明）照旧。

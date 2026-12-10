@@ -13,7 +13,7 @@
 
 | 编号 | 问题现象 | 代码定位 | 根本原因 |
 |---|---|---|---|
-| **R1** | 宽屏下右侧出现 50%+ 大片空白，内容死贴左侧 | `src/windows/settings/SettingsWindow.css:34-41` | `.settings-stage .editor-panel` 写死了 `grid-template-columns: minmax(0, 860px)` 且未居中（默认靠左），除「全部功能卡片」单独覆写外，所有设置页都被锁在左侧 860px 窄列里 |
+| **R1** | 宽屏下右侧出现 50%+ 大片空白，内容死贴左侧 | `src/desktop/ui/windows/settings/SettingsWindow.css:34-41` | `.settings-stage .editor-panel` 写死了 `grid-template-columns: minmax(0, 860px)` 且未居中（默认靠左），除「全部功能卡片」单独覆写外，所有设置页都被锁在左侧 860px 窄列里 |
 | **R2** | 页头、标签栏与正文宽度完全割裂（两套布局表现不一） | `SettingsWindow.css:29-32`、`SettingsTabs.css:4`、`IslandFirstLayout.css:255-262` | ① 经典布局给页头和标签栏写死 `max-width: 908px` 且 `padding-right: 146px`，宽屏下操作按钮偏在中间左侧；② 以岛为中心布局 `.isf-detail__head` **无 `max-width`**，导致截图 2 里右上角「刷新 / 从文件安装」跑到屏幕最右端，而正文卡在左侧 860px，`.isf-tabs` 底线又在 908px 处突然截断 |
 | **R3** | 网格/画廊类页面无法随窗口增宽扩列，或列数写死 | `PluginMarket.css:33`、`InstalledPlugins.css:95`、`FeatureCards.css:1-4` | ① 插件市场 `.market-grid` 写死 `repeat(2, minmax(0, 1fr))`，拉再宽也只有 2 列；② 已装插件推荐 `.plugin-suggest__grid` 写死 `repeat(4, minmax(0, 1fr))`，中屏极度拥挤、大屏留白；③ 概览、已装插件、动作、快捷键速查等原本写了 `auto-fill` 的页面全被外层 `860px` 锁死；④ 唯一放开宽度的 `.isf-cards` 又完全无上限，超宽屏会铺满成 8–10 列 |
 | **R4** | 大量页面用窗口 `@media` 判断断点，而非内容区 `@container` | `SideDockSpatialBoard.css:171`、`SideDockSettings.css:330`、`PanelEditor.css:25`、`SettingsSliderRow.css:70`、`PageSwitchGroup.css:79` | 以岛为中心布局左侧 `IslandMap` 占 250–330px，经典侧栏占 212px。窗口宽 760–960px 时，内容区实际只剩 **450–620px**，但基于窗口的 `@media (max-width: 720px)` 根本不会触发，导致三栏空间看板、四列卡片、滑块行在中等窗口下直接被挤变形 |
@@ -39,7 +39,7 @@ flowchart TD
 
 具体 7 项缺陷清单：
 
-1. **只存不读（`src-tauri/src/settings_window/mod.rs:60-76`）**：`bounds::save` 把 `width` 和 `height` 写进了 `settings-window.json`，但 `open()` 里直接写 `let wanted = sizing::wanted_for(layout);`，**从未读取 `saved.width` 与 `saved.height`**。
+1. **只存不读（`src/desktop/tauri/src/settings_window/mod.rs:60-76`）**：`bounds::save` 把 `width` 和 `height` 写进了 `settings-window.json`，但 `open()` 里直接写 `let wanted = sizing::wanted_for(layout);`，**从未读取 `saved.width` 与 `saved.height`**。
 2. **前端挂载二次强行覆盖（`SettingsWindow.tsx:105-115` + `mod.rs:197-229`）**：窗口加载后前端 `useEffect` 立即调用 `setSettingsWindowLayout(initialLayoutRef.current, false)`，后端 `set_settings_window_layout` 再次用固定默认尺寸调用 `resize_to_logical`，把任何已恢复的尺寸覆盖掉。
 3. **默认尺寸 `1255 × 1193` 脱离主流屏幕比例（`sizing.rs:19-22`、`tauri.conf.json:85-86`）**：`1193px` 逻辑高度在 1080p@100%（工作区高 ~1040）、1080p@125%（~824）、MacBook 14"（~900–982）上全部超高，每次打开都被 `fit()` 顶满整个屏幕高度；而在 4K 100% 屏上又变成近似正方形的巨窗。
 4. **不记忆最大化状态，且最大化关闭时跳过所有保存（`bounds.rs:35`）**：`if window.is_minimized() || window.is_maximized() { return; }` 导致最大化关闭后下次不恢复最大化，且顺带丢弃新切换的 `layout`。
@@ -272,7 +272,7 @@ sequenceDiagram
 如果方案确认，建议按 3 个清晰可验证的阶段提交落地：
 
 1. **阶段 1（后端窗口尺寸与状态持久化）**：
-   - 升级 `src-tauri/src/settings_window/{bounds.rs, sizing.rs, mod.rs}` 与 `platform/window_frame.rs`（macOS + Windows）；
+   - 升级 `src/desktop/tauri/src/settings_window/{bounds.rs, sizing.rs, mod.rs}` 与 `platform/window_frame.rs`（macOS + Windows）；
    - 同步更新 `tauri.conf.json` 默认尺寸与 `docs/architecture/data-storage.md`；
    - 补齐 `settings_window` 单元测试（旧格式迁移、各布局尺寸记忆、最大化保留普通态、多屏越界钳制、贴边全高窗口不被误缩）。
 2. **阶段 2（前端宽屏居中 + 双档宽度 + 多列流式网格）**：

@@ -25,7 +25,7 @@
 1. **Rust `crash.log` 无调用栈且符号被 strip**：只记 `file:line:col` 一行且 `Cargo.toml` 开 `strip = true` 无 PDB/dSYM 归档；且钩子在 `home_dir::init()` 之后才装，早期启动 panic 全丢。
 2. **原生/系统级崩溃与启动前 DLL 错零记录**：Windows SEH 异常、进程 `abort`、以及像 `FB-80`（#1623 `GetWindowSubclass` 缺符号）这种未进 `main()` 就死的错误完全不触发 `panic::set_hook`。
 3. **WebView2 日志缺版本/原因/浏览器进程退出，且 macOS 彻底空白**：`webview-crashes.log` 没记版本号、OS/WebView2 版本与 `FailureReason`（如 `OUT_OF_MEMORY`），丢弃了 `BROWSER_PROCESS_EXITED`；macOS `webview_recovery_unsupported.rs` 对 `WKWebView` 进程终止完全是空实现。
-4. **Node 插件宿主崩溃在 Release 下彻底「哑巴」**：`src-tauri/src/plugin_kernel/mod.rs` 把宿主 `Event::Stderr` 与 `HostState::Down { reason }` 全部 `eprintln!`，而 Windows Release 带 `#![windows_subsystem = "windows"]`、macOS 为 `.app`，stderr 直接丢弃；`safe-mode.json` 只留一个失败计数。
+4. **Node 插件宿主崩溃在 Release 下彻底「哑巴」**：`src/desktop/tauri/src/plugin_kernel/mod.rs` 把宿主 `Event::Stderr` 与 `HostState::Down { reason }` 全部 `eprintln!`，而 Windows Release 带 `#![windows_subsystem = "windows"]`、macOS 为 `.app`，stderr 直接丢弃；`safe-mode.json` 只留一个失败计数。
 5. **前端堆栈无 sourcemap 映射且截断过狠**：`vite.config.ts` 不产出 sourcemap，`frontend-errors.log` 单行 600 字上限经常把压缩栈顶裁断，无法还原到源码行。
 6. **无聚合、无主动提示、用户手工找日志门槛高**：设置页只能定位「最新单个文件」（忽略 `webview-gpu.json` 与 `safe-mode.json`），没有一键复制脱敏诊断摘要，也没有版本级聚合手段。
 
@@ -106,15 +106,15 @@
 
 | 崩溃 / 异常面 | 现有实现源码 | 本地落盘文件与规则 | 现在能知道什么 | 现在的盲区（不知道什么） |
 |---|---|---|---|---|
-| **1. Rust Panic** | [panic_log.rs](../../../src-tauri/src/home_dir/panic_log.rs)、[home_dir.rs](../../../src-tauri/src/home_dir.rs#L198)、[lib.rs](../../../src-tauri/src/lib.rs#L133) | `<home>/crash.log`，64 KB 封顶删前半，每条 1 行（msg 截 240 字） | 时间、`vVERSION`、线程名、`info.location()`（`file:line:col`）、单行脱敏 msg | ① **无调用栈（backtrace）**，遇到 `core::panicking` 或通用 helper 无法定位上层调用者；② [Cargo.toml](../../../src-tauri/Cargo.toml#L116-L118) 开 `strip = true` 且无 PDB/dSYM 归档；③ hook 在 `home_dir::init()` 后才装，此前启动阶段（`rename_migration`、`dev_lane` 等）panic 丢失 |
-| **2. 原生崩溃 / 启动前加载失败** | [main.rs](../../../src-tauri/src/main.rs)（Release 隐藏控制台） | **无** | **几乎为零** | Windows SEH（访问冲突、栈溢出）、FFI/C 库 abort、`FB-80`（#1623 `GetWindowSubclass` 缺符号在 `main()` 前由 OS Loader 终止）、macOS `SIGSEGV`/`EXC_BAD_ACCESS` 均不走 Rust `panic::set_hook`，本地无任何记录 |
-| **3. Windows WebView2 进程崩溃/白屏** | [webview_recovery.rs](../../../src-tauri/src/webview_recovery.rs)、[win32/webview_crash.rs](../../../src-tauri/src/win32/webview_crash.rs)、[webview_gpu.rs](../../../src-tauri/src/webview_gpu.rs)、[webview_visibility.rs](../../../src-tauri/src/webview_visibility.rs) | `<home>/webview-crashes.log`（64 KB 封顶）+ `webview-gpu.json` | 窗口 label、`renderer-exited` / `renderer-unresponsive` / `gpu-process-exited`、退出码、自愈动作（`reloaded` / `gave-up` / `switch-to-warp-restart`）及窗口可见性自愈 | ① 日志行**缺 `vVERSION`、OS 版本与 WebView2 Runtime 版本**，升级后多版本混在一份文件里难区分；② `classify_kind()` 丢弃了 `BROWSER_PROCESS_EXITED`、`FRAME_RENDER_PROCESS_EXITED`、`UTILITY_PROCESS_EXITED`；③ 未读取 `COREWEBVIEW2_PROCESS_FAILED_REASON`（如 `OUT_OF_MEMORY`、`UNEXPECTED`） |
-| **4. macOS WKWebView 崩溃/白屏** | [webview_recovery_unsupported.rs](../../../src-tauri/src/webview_recovery_unsupported.rs) | 仅调用 `panic_log::install()`，**无 WebView 恢复与日志** | **零** | 未挂接 `WKNavigationDelegate` 的 `webViewWebContentProcessDidTerminate:`，macOS 上 WebContent 进程 OOM/崩掉导致白屏时既不自动重载，也不留任何日志 |
-| **5. 前端 JS / React 异常** | [crashReporter.ts](../../../src/lib/crash-report/crashReporter.ts)、[errorSummary.ts](../../../src/lib/crash-report/errorSummary.ts)、[recovery.ts](../../../src/lib/crash-report/recovery.ts)、[main.tsx](../../../src/main.tsx)、[frontend_log.rs](../../../src-tauri/src/home_dir/frontend_log.rs) | `<home>/frontend-errors.log`，64 KB 封顶，单行 600 字；单会话限流 20 条 | 覆盖面较好：`error`、`unhandledrejection`、React `render`/`uncaught`、`startup`、`slot`、`island-frames`；记录时间、`vVERSION`、窗口 label、kind、消息与脱敏去 origin 的压缩栈；支持 60s 内重载一次再进兜底页 | ① [vite.config.ts](../../../vite.config.ts) 不生成 sourcemap，日志里只有压缩后 `assets/xxx.js:1:2345`，难以反查源码行；② Rust 侧单行 600 字上限经常把 message 后的关键栈帧截断；③ 通过 Tauri `invoke` 上报，若启动期 IPC/WebView 桥损坏则落盘失败 |
-| **6. Node 插件宿主崩溃与退出** | [plugin_kernel/mod.rs](../../../src-tauri/src/plugin_kernel/mod.rs#L245-L260)、[safe_mode.rs](../../../src-tauri/src/plugin_kernel/safe_mode.rs)、[supervisor.rs](../../../src-tauri/crates/plugin-base/src/supervisor.rs#L285-L299) | `plugins-v3/safe-mode.json`（仅 `{ failures, updatedAt }`） | 安全模式触发计数与时间戳；开发控制台可见 stderr | **重大盲区**：`mod.rs:256-257` 将 `HostState::Down { reason }` 与全部 `Event::Stderr(line)` 仅打到 `eprintln!`；Release 版无控制台，**所有 Node 宿主崩溃堆栈、退出码、插件加载报错在用户机器上彻底蒸发**，导致 `FB-74`/`FB-75`/`FB-2` 事后无从取证 |
-| **7. 用户取证入口与发版级聚合** | [CrashLogsSection.tsx](../../../src/windows/settings/sections/CrashLogsSection.tsx)、[home_dir/commands.rs](../../../src-tauri/src/home_dir/commands.rs#L31-L40)、[panic_log.rs](../../../src-tauri/src/home_dir/panic_log.rs#L60) | 设置页只调用 `latest_crash_log()` | 有日志时在资源管理器/访达高亮最新那 **1 个**文件 | ① 只扫描 3 个文件，忽略 `webview-gpu.json`、`safe-mode.json` 与宿主错误；② 只能开单文件，多文件并发故障（如 GPU 崩 + 前端报错）易漏；③ 无「一键复制脱敏诊断包」、无「上次异常退出」提示、无跨用户按版本聚合，开发侧只能等群友手动找文件截图 |
+| **1. Rust Panic** | [panic_log.rs](../../../src/desktop/tauri/src/home_dir/panic_log.rs)、[home_dir.rs](../../../src/desktop/tauri/src/home_dir.rs#L198)、[lib.rs](../../../src/desktop/tauri/src/lib.rs#L133) | `<home>/crash.log`，64 KB 封顶删前半，每条 1 行（msg 截 240 字） | 时间、`vVERSION`、线程名、`info.location()`（`file:line:col`）、单行脱敏 msg | ① **无调用栈（backtrace）**，遇到 `core::panicking` 或通用 helper 无法定位上层调用者；② [Cargo.toml](../../../src/desktop/tauri/Cargo.toml#L116-L118) 开 `strip = true` 且无 PDB/dSYM 归档；③ hook 在 `home_dir::init()` 后才装，此前启动阶段（`rename_migration`、`dev_lane` 等）panic 丢失 |
+| **2. 原生崩溃 / 启动前加载失败** | [main.rs](../../../src/desktop/tauri/src/main.rs)（Release 隐藏控制台） | **无** | **几乎为零** | Windows SEH（访问冲突、栈溢出）、FFI/C 库 abort、`FB-80`（#1623 `GetWindowSubclass` 缺符号在 `main()` 前由 OS Loader 终止）、macOS `SIGSEGV`/`EXC_BAD_ACCESS` 均不走 Rust `panic::set_hook`，本地无任何记录 |
+| **3. Windows WebView2 进程崩溃/白屏** | [webview_recovery.rs](../../../src/desktop/tauri/src/webview_recovery.rs)、[win32/webview_crash.rs](../../../src/desktop/tauri/src/win32/webview_crash.rs)、[webview_gpu.rs](../../../src/desktop/tauri/src/webview_gpu.rs)、[webview_visibility.rs](../../../src/desktop/tauri/src/webview_visibility.rs) | `<home>/webview-crashes.log`（64 KB 封顶）+ `webview-gpu.json` | 窗口 label、`renderer-exited` / `renderer-unresponsive` / `gpu-process-exited`、退出码、自愈动作（`reloaded` / `gave-up` / `switch-to-warp-restart`）及窗口可见性自愈 | ① 日志行**缺 `vVERSION`、OS 版本与 WebView2 Runtime 版本**，升级后多版本混在一份文件里难区分；② `classify_kind()` 丢弃了 `BROWSER_PROCESS_EXITED`、`FRAME_RENDER_PROCESS_EXITED`、`UTILITY_PROCESS_EXITED`；③ 未读取 `COREWEBVIEW2_PROCESS_FAILED_REASON`（如 `OUT_OF_MEMORY`、`UNEXPECTED`） |
+| **4. macOS WKWebView 崩溃/白屏** | [webview_recovery_unsupported.rs](../../../src/desktop/tauri/src/webview_recovery_unsupported.rs) | 仅调用 `panic_log::install()`，**无 WebView 恢复与日志** | **零** | 未挂接 `WKNavigationDelegate` 的 `webViewWebContentProcessDidTerminate:`，macOS 上 WebContent 进程 OOM/崩掉导致白屏时既不自动重载，也不留任何日志 |
+| **5. 前端 JS / React 异常** | [crashReporter.ts](../../../src/desktop/ui/lib/crash-report/crashReporter.ts)、[errorSummary.ts](../../../src/desktop/ui/lib/crash-report/errorSummary.ts)、[recovery.ts](../../../src/desktop/ui/lib/crash-report/recovery.ts)、[main.tsx](../../../src/desktop/ui/main.tsx)、[frontend_log.rs](../../../src/desktop/tauri/src/home_dir/frontend_log.rs) | `<home>/frontend-errors.log`，64 KB 封顶，单行 600 字；单会话限流 20 条 | 覆盖面较好：`error`、`unhandledrejection`、React `render`/`uncaught`、`startup`、`slot`、`island-frames`；记录时间、`vVERSION`、窗口 label、kind、消息与脱敏去 origin 的压缩栈；支持 60s 内重载一次再进兜底页 | ① [src/desktop/ui/vite.config.ts](../../../src/desktop/ui/vite.config.ts) 不生成 sourcemap，日志里只有压缩后 `assets/xxx.js:1:2345`，难以反查源码行；② Rust 侧单行 600 字上限经常把 message 后的关键栈帧截断；③ 通过 Tauri `invoke` 上报，若启动期 IPC/WebView 桥损坏则落盘失败 |
+| **6. Node 插件宿主崩溃与退出** | [plugin_kernel/mod.rs](../../../src/desktop/tauri/src/plugin_kernel/mod.rs#L245-L260)、[safe_mode.rs](../../../src/desktop/tauri/src/plugin_kernel/safe_mode.rs)、[supervisor.rs](../../../src/desktop/tauri/crates/plugin-base/src/supervisor.rs#L285-L299) | `plugins-v3/safe-mode.json`（仅 `{ failures, updatedAt }`） | 安全模式触发计数与时间戳；开发控制台可见 stderr | **重大盲区**：`mod.rs:256-257` 将 `HostState::Down { reason }` 与全部 `Event::Stderr(line)` 仅打到 `eprintln!`；Release 版无控制台，**所有 Node 宿主崩溃堆栈、退出码、插件加载报错在用户机器上彻底蒸发**，导致 `FB-74`/`FB-75`/`FB-2` 事后无从取证 |
+| **7. 用户取证入口与发版级聚合** | [CrashLogsSection.tsx](../../../src/desktop/ui/windows/settings/sections/CrashLogsSection.tsx)、[home_dir/commands.rs](../../../src/desktop/tauri/src/home_dir/commands.rs#L31-L40)、[panic_log.rs](../../../src/desktop/tauri/src/home_dir/panic_log.rs#L60) | 设置页只调用 `latest_crash_log()` | 有日志时在资源管理器/访达高亮最新那 **1 个**文件 | ① 只扫描 3 个文件，忽略 `webview-gpu.json`、`safe-mode.json` 与宿主错误；② 只能开单文件，多文件并发故障（如 GPU 崩 + 前端报错）易漏；③ 无「一键复制脱敏诊断包」、无「上次异常退出」提示、无跨用户按版本聚合，开发侧只能等群友手动找文件截图 |
 
-> 顺带核实：[uninstall_cleanup.rs](../../../src-tauri/src/uninstall_cleanup.rs#L15-L19) 清单同时包含历史文件名 `"panic.log"` 与现行 `"crash.log"`、`webview-crashes.log`、`frontend-errors.log`，卸载清理已覆盖现行三份日志；后续若新增 `plugin-host-errors.log` 须同步加入该清单及 [data-storage.md](../../architecture/data-storage.md)。
+> 顺带核实：[uninstall_cleanup.rs](../../../src/desktop/tauri/src/uninstall_cleanup.rs#L15-L19) 清单同时包含历史文件名 `"panic.log"` 与现行 `"crash.log"`、`webview-crashes.log`、`frontend-errors.log`，卸载清理已覆盖现行三份日志；后续若新增 `plugin-host-errors.log` 须同步加入该清单及 [data-storage.md](../../architecture/data-storage.md)。
 
 ---
 
@@ -124,21 +124,21 @@
 
 #### P0：先堵住 4 个最痛的本地盲区（1–2 天，纯后端/原生改动，零隐私风险）
 1. **插件宿主错误落盘（`plugin-host-errors.log`，64 KB 滚动）**：
-   - 在 [plugin_kernel/mod.rs](../../../src-tauri/src/plugin_kernel/mod.rs#L254-L260) 中维护一个 30 行环形内存缓冲存 `Event::Stderr`（脱敏去除绝对用户路径），当触发 `HostState::Down { generation, reason }` 或 `safe_mode` 升级时，将 `time vVERSION gen=... reason=...` 连同最近 10–20 行 stderr 摘要追加写入 `<home>/plugin-host-errors.log`（复用 `append_capped`），并同步加入 `latest_crash_log()` 与 `uninstall_cleanup.rs`。
+   - 在 [plugin_kernel/mod.rs](../../../src/desktop/tauri/src/plugin_kernel/mod.rs#L254-L260) 中维护一个 30 行环形内存缓冲存 `Event::Stderr`（脱敏去除绝对用户路径），当触发 `HostState::Down { generation, reason }` 或 `safe_mode` 升级时，将 `time vVERSION gen=... reason=...` 连同最近 10–20 行 stderr 摘要追加写入 `<home>/plugin-host-errors.log`（复用 `append_capped`），并同步加入 `latest_crash_log()` 与 `uninstall_cleanup.rs`。
 2. **Rust `crash.log` 提前安装 + 精简回溯帧**：
    - 在 `fuyu_lib::run()` 开头即安装 panic hook（若 `home_dir::current()` 尚未就绪，退回 `std::env::temp_dir().join("fuyu-early-crash.log")`），并在 hook 内以 `std::backtrace::Backtrace::force_capture()` 抽取前 12 帧非 `std::`/`core::` 符号（或原始帧地址），单条上限从 240 放宽到 1024 字节，仍保持 64 KB 总上限。
 3. **补齐双端 WebView 崩溃字段**：
-   - Windows（[win32/webview_crash.rs](../../../src-tauri/src/win32/webview_crash.rs) + [webview_recovery.rs](../../../src-tauri/src/webview_recovery.rs)）：日志头补 `vVERSION`、OS 版本与 WebView2 版本；通过 `ICoreWebView2ProcessFailedEventArgs2::Reason` 读取并记录失败原因（如 `OUT_OF_MEMORY`）；补录 `BROWSER_PROCESS_EXITED`、`FRAME_RENDER_PROCESS_EXITED`、`UTILITY_PROCESS_EXITED`（后两类仅记日志不强行整窗重载）。
-   - macOS（[webview_recovery_unsupported.rs](../../../src-tauri/src/webview_recovery_unsupported.rs) → 拆出 `macos` 实现）：挂载 `webViewWebContentProcessDidTerminate:` 回调，复用同一限流恢复与 `webview-crashes.log` 格式记录并尝试重载。
+   - Windows（[win32/webview_crash.rs](../../../src/desktop/tauri/src/win32/webview_crash.rs) + [webview_recovery.rs](../../../src/desktop/tauri/src/webview_recovery.rs)）：日志头补 `vVERSION`、OS 版本与 WebView2 版本；通过 `ICoreWebView2ProcessFailedEventArgs2::Reason` 读取并记录失败原因（如 `OUT_OF_MEMORY`）；补录 `BROWSER_PROCESS_EXITED`、`FRAME_RENDER_PROCESS_EXITED`、`UTILITY_PROCESS_EXITED`（后两类仅记日志不强行整窗重载）。
+   - macOS（[webview_recovery_unsupported.rs](../../../src/desktop/tauri/src/webview_recovery_unsupported.rs) → 拆出 `macos` 实现）：挂载 `webViewWebContentProcessDidTerminate:` 回调，复用同一限流恢复与 `webview-crashes.log` 格式记录并尝试重载。
 4. **放宽 `frontend-errors.log` 单行预算**：
-   - [frontend_log.rs](../../../src-tauri/src/home_dir/frontend_log.rs) 将单行上限从 600 字节提至 1200 字节（单独给 `msg` 300 字 + `stack` 900 字），避免长报错把顶层调用栈全截掉。
+   - [frontend_log.rs](../../../src/desktop/tauri/src/home_dir/frontend_log.rs) 将单行上限从 600 字节提至 1200 字节（单独给 `msg` 300 字 + `stack` 900 字），避免长报错把顶层调用栈全截掉。
 
 #### P1：把用户报障变成「一键复制脱敏诊断摘要」（1–2 天）
 1. **新增 Tauri 命令 `collect_diagnostic_summary`**：
    - 一次性读取并拼装纯文本 Markdown 诊断块（≤ 8 KB）：应用版本、OS 版本/架构、WebView 运行时版本、GPU 模式（`webview-gpu.json`）、插件安全模式（`safe-mode.json`），以及 `crash.log` / `webview-crashes.log` / `frontend-errors.log` / `plugin-host-errors.log` 各自最近 5 条记录。
    - 统一脱敏管线：把用户主目录替换为 `~`、剔除 `email`/`token`/`key=` 类片段，绝不读取剪贴板、消息正文或密钥文件。
 2. **设置页与崩溃兜底页加一键按钮**：
-   - 在 [CrashLogsSection.tsx](../../../src/windows/settings/sections/CrashLogsSection.tsx) 与 `WindowCrashFallback` 并排提供「复制诊断摘要」和「打开预填 Issue」按钮（保留原有「定位日志」入口），用户往微信群或 GitHub 粘贴一次就能交齐全部现场。
+   - 在 [CrashLogsSection.tsx](../../../src/desktop/ui/windows/settings/sections/CrashLogsSection.tsx) 与 `WindowCrashFallback` 并排提供「复制诊断摘要」和「打开预填 Issue」按钮（保留原有「定位日志」入口），用户往微信群或 GitHub 粘贴一次就能交齐全部现场。
 3. **上次崩溃轻提醒（可选开关）**：
    - 启动时比对四份日志最新时间戳与 `localStorage` 里记录的 `lastAckCrashAt`：若检测到上次运行后新增崩溃日志（如 GPU 刚自动切 WARP 或刚触发插件安全模式），在设置入口或岛内弹出一次性轻提示，引导一键复制反馈。
 
@@ -155,29 +155,29 @@
 - 浮汐群反馈快照（只读）：`fuxi-fb list --days 30`（查询时间 2026-12-07 22:42，80 条：`FB-1` 至 `FB-80`）。
 - GitHub Issue 检索（查询时间 2026-12-07）：`gh issue list --repo TixXin/Fuyu --state all --label from-wechat`（42 条）与 `--search "[群反馈] in:title"`（39 条）。
 - 仓库崩溃与日志源码：
-  - [src-tauri/src/main.rs](../../../src-tauri/src/main.rs)
-  - [src-tauri/src/lib.rs](../../../src-tauri/src/lib.rs)
-  - [src-tauri/Cargo.toml](../../../src-tauri/Cargo.toml)
-  - [src-tauri/src/home_dir.rs](../../../src-tauri/src/home_dir.rs)
-  - [src-tauri/src/home_dir/panic_log.rs](../../../src-tauri/src/home_dir/panic_log.rs)
-  - [src-tauri/src/home_dir/frontend_log.rs](../../../src-tauri/src/home_dir/frontend_log.rs)
-  - [src-tauri/src/home_dir/commands.rs](../../../src-tauri/src/home_dir/commands.rs)
-  - [src-tauri/src/webview_recovery.rs](../../../src-tauri/src/webview_recovery.rs)
-  - [src-tauri/src/webview_recovery_unsupported.rs](../../../src-tauri/src/webview_recovery_unsupported.rs)
-  - [src-tauri/src/win32/webview_crash.rs](../../../src-tauri/src/win32/webview_crash.rs)
-  - [src-tauri/src/webview_gpu.rs](../../../src-tauri/src/webview_gpu.rs)
-  - [src-tauri/src/webview_visibility.rs](../../../src-tauri/src/webview_visibility.rs)
-  - [src-tauri/src/uninstall_cleanup.rs](../../../src-tauri/src/uninstall_cleanup.rs)
-  - [src-tauri/src/plugin_kernel/mod.rs](../../../src-tauri/src/plugin_kernel/mod.rs)
-  - [src-tauri/src/plugin_kernel/safe_mode.rs](../../../src-tauri/src/plugin_kernel/safe_mode.rs)
-  - [src-tauri/crates/plugin-base/src/supervisor.rs](../../../src-tauri/crates/plugin-base/src/supervisor.rs)
-  - [src/main.tsx](../../../src/main.tsx)
-  - [src/lib/crash-report/crashReporter.ts](../../../src/lib/crash-report/crashReporter.ts)
-  - [src/lib/crash-report/errorSummary.ts](../../../src/lib/crash-report/errorSummary.ts)
-  - [src/lib/crash-report/recovery.ts](../../../src/lib/crash-report/recovery.ts)
-  - [src/lib/crash-report/api.ts](../../../src/lib/crash-report/api.ts)
-  - [src/components/window-crash/WindowCrashBoundary.tsx](../../../src/components/window-crash/WindowCrashBoundary.tsx)
-  - [src/windows/settings/sections/CrashLogsSection.tsx](../../../src/windows/settings/sections/CrashLogsSection.tsx)
-  - [vite.config.ts](../../../vite.config.ts)
+  - [src/desktop/tauri/src/main.rs](../../../src/desktop/tauri/src/main.rs)
+  - [src/desktop/tauri/src/lib.rs](../../../src/desktop/tauri/src/lib.rs)
+  - [src/desktop/tauri/Cargo.toml](../../../src/desktop/tauri/Cargo.toml)
+  - [src/desktop/tauri/src/home_dir.rs](../../../src/desktop/tauri/src/home_dir.rs)
+  - [src/desktop/tauri/src/home_dir/panic_log.rs](../../../src/desktop/tauri/src/home_dir/panic_log.rs)
+  - [src/desktop/tauri/src/home_dir/frontend_log.rs](../../../src/desktop/tauri/src/home_dir/frontend_log.rs)
+  - [src/desktop/tauri/src/home_dir/commands.rs](../../../src/desktop/tauri/src/home_dir/commands.rs)
+  - [src/desktop/tauri/src/webview_recovery.rs](../../../src/desktop/tauri/src/webview_recovery.rs)
+  - [src/desktop/tauri/src/webview_recovery_unsupported.rs](../../../src/desktop/tauri/src/webview_recovery_unsupported.rs)
+  - [src/desktop/tauri/src/win32/webview_crash.rs](../../../src/desktop/tauri/src/win32/webview_crash.rs)
+  - [src/desktop/tauri/src/webview_gpu.rs](../../../src/desktop/tauri/src/webview_gpu.rs)
+  - [src/desktop/tauri/src/webview_visibility.rs](../../../src/desktop/tauri/src/webview_visibility.rs)
+  - [src/desktop/tauri/src/uninstall_cleanup.rs](../../../src/desktop/tauri/src/uninstall_cleanup.rs)
+  - [src/desktop/tauri/src/plugin_kernel/mod.rs](../../../src/desktop/tauri/src/plugin_kernel/mod.rs)
+  - [src/desktop/tauri/src/plugin_kernel/safe_mode.rs](../../../src/desktop/tauri/src/plugin_kernel/safe_mode.rs)
+  - [src/desktop/tauri/crates/plugin-base/src/supervisor.rs](../../../src/desktop/tauri/crates/plugin-base/src/supervisor.rs)
+  - [src/desktop/ui/main.tsx](../../../src/desktop/ui/main.tsx)
+  - [src/desktop/ui/lib/crash-report/crashReporter.ts](../../../src/desktop/ui/lib/crash-report/crashReporter.ts)
+  - [src/desktop/ui/lib/crash-report/errorSummary.ts](../../../src/desktop/ui/lib/crash-report/errorSummary.ts)
+  - [src/desktop/ui/lib/crash-report/recovery.ts](../../../src/desktop/ui/lib/crash-report/recovery.ts)
+  - [src/desktop/ui/lib/crash-report/api.ts](../../../src/desktop/ui/lib/crash-report/api.ts)
+  - [src/desktop/ui/components/window-crash/WindowCrashBoundary.tsx](../../../src/desktop/ui/components/window-crash/WindowCrashBoundary.tsx)
+  - [src/desktop/ui/windows/settings/sections/CrashLogsSection.tsx](../../../src/desktop/ui/windows/settings/sections/CrashLogsSection.tsx)
+  - [src/desktop/ui/vite.config.ts](../../../src/desktop/ui/vite.config.ts)
   - [.github/workflows/release-smoke.yml](../../../.github/workflows/release-smoke.yml)
 - 相关调研文档：[docs/research/agent/autonomous-dev-pipeline.md](../agent/autonomous-dev-pipeline.md)。

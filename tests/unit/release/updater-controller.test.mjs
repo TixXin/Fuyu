@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_UPDATE_PREFERENCES, normalizeUpdateChannel, normalizeUpdatePreferences } from "../../../src/features/updater/storage.ts";
-import { nextUpdateCheckAt } from "../../../src/features/updater/checkSchedule.ts";
+import { DEFAULT_UPDATE_PREFERENCES, normalizeUpdateChannel, normalizeUpdatePreferences } from "../../../src/desktop/ui/features/updater/storage.ts";
+import { nextUpdateCheckAt } from "../../../src/desktop/ui/features/updater/checkSchedule.ts";
 import { runtime } from "./updaterTestRuntime.mjs";
 
 const hour = 3_600_000;

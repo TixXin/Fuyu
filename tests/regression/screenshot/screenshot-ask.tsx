@@ -2,10 +2,10 @@ import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { aiV1, todosV1, type AiMessage, type AiStatus } from "@fuyu/plugin-services";
-import "../../../src/styles/tokens.css";
-import { I18nProvider } from "../../../src/i18n";
-import { windowServices } from "../../../src/features/plugin-kernel/services";
-import { ScreenshotOverlay } from "../../../src/windows/screenshot/ScreenshotOverlay";
+import "../../../src/desktop/ui/styles/tokens.css";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
+import { ScreenshotOverlay } from "../../../src/desktop/ui/windows/screenshot/ScreenshotOverlay";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 localStorage.setItem("fuyu-screenshot-settings", JSON.stringify({ askAi: true, shortcutPanel: "off", version: 2 }));

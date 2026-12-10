@@ -1,4 +1,4 @@
-import type { DownloadEvent, UpdateInfo } from "../../../src/features/updater/api";
+import type { DownloadEvent, UpdateInfo } from "../../../src/desktop/ui/features/updater/api";
 
 export const DEMO_CURRENT_VERSION = "0.3.3";
 

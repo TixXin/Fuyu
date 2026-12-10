@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MOTION_SLOW_MS } from "../../../src/lib/theme/motionTokens.ts";
+import { MOTION_SLOW_MS } from "../../../src/desktop/ui/lib/theme/motionTokens.ts";
 import {
   NOTICE_PULSE_CYCLES,
   NOTICE_PULSE_MS,
   noticePulseSignal,
   shouldTriggerNoticePulse,
-} from "../../../src/windows/island/noticePulse.ts";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
+} from "../../../src/desktop/ui/windows/island/noticePulse.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 
 test("noticePulse timing derives directly from MOTION_SLOW_MS for a dual-flash cycle", () => {
   assert.equal(NOTICE_PULSE_CYCLES, 2);
@@ -60,7 +60,7 @@ test("shouldTriggerNoticePulse fires once per new notice signature and does not 
 });
 
 test("NoticeRimPulse.css uses motion tokens and honors prefers-reduced-motion", () => {
-  const css = readFileSync(new URL("../../../src/windows/island/NoticeRimPulse.css", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../../../src/desktop/ui/windows/island/NoticeRimPulse.css", import.meta.url), "utf8");
   assert.match(css, /var\(--motion-slow\)/);
   assert.match(css, /var\(--motion-ease-out\)/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);

@@ -6,10 +6,10 @@ import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { createServiceProxy, createWindowServices } from "@fuyu/plugin-base/client";
 import { startHost } from "@fuyu/plugin-base/host";
-import { createTimerController } from "../../../src/features/timer/timerController.ts";
-import { normalizeTimers, remainingOf } from "../../../src/features/timer/timers.ts";
+import { createTimerController } from "../../../src/desktop/ui/features/timer/timerController.ts";
+import { normalizeTimers, remainingOf } from "../../../src/desktop/ui/features/timer/timers.ts";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const MINUTE = 60_000;
 
 const cleanup = [];

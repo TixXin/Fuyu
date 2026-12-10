@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readJson, readString, removeItem, writeJson, writeString } from "../../../src/lib/storage.ts";
+import { readJson, readString, removeItem, writeJson, writeString } from "../../../src/desktop/ui/lib/storage.ts";
 
 function withWindow(windowValue, run) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");

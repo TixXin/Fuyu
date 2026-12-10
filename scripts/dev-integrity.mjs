@@ -15,7 +15,7 @@ function icacls(args) {
 
 export function restoreDebugIntegrity(root, platform = process.platform) {
   if (platform !== "win32") return "skipped";
-  const debugDir = path.join(root, "src-tauri", "target", "debug");
+  const debugDir = path.join(root, "src", "desktop", "tauri", "target", "debug");
   try {
     mkdirSync(debugDir, { recursive: true });
     if (!hasLowLabel(icacls([debugDir]))) return "fine";

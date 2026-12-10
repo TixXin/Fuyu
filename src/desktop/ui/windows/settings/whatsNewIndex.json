@@ -1,0 +1,821 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "page": "general",
+      "since": "0.3.16-beta.11",
+      "zh-CN": {
+        "group": "GitHub 加速",
+        "title": "启用 GitHub 加速"
+      },
+      "en": {
+        "group": "GitHub acceleration",
+        "title": "Enable GitHub acceleration"
+      }
+    },
+    {
+      "page": "general",
+      "since": "0.3.16-beta.11",
+      "zh-CN": {
+        "group": "GitHub 加速",
+        "title": "选站方式"
+      },
+      "en": {
+        "group": "GitHub acceleration",
+        "title": "Selection mode"
+      }
+    },
+    {
+      "page": "appearance",
+      "since": "next",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "收起条宽度模式"
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Collapsed bar width mode"
+      }
+    },
+    {
+      "page": "appearance",
+      "since": "next",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "收起条厚度"
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Collapsed bar height"
+      }
+    },
+    {
+      "page": "appearance",
+      "since": "0.3.16-beta.2",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "边缘拖动调宽"
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Drag edges to resize"
+      }
+    },
+    {
+      "page": "appearance",
+      "since": "0.3.16-beta.2",
+      "zh-CN": {
+        "group": "折叠岛屿",
+        "title": "拖动时显示宽度"
+      },
+      "en": {
+        "group": "Collapsed island",
+        "title": "Show width while dragging"
+      }
+    },
+    {
+      "page": "appearance",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "桌面组件",
+        "title": "在桌面上显示组件"
+      },
+      "en": {
+        "group": "Desktop widgets",
+        "title": "Show widgets on desktop"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "岛的形态与排布",
+        "title": "岛的形态"
+      },
+      "en": {
+        "group": "Island shape & arrangement",
+        "title": "Island form"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "岛的形态与排布",
+        "title": "两侧内容对齐"
+      },
+      "en": {
+        "group": "Island shape & arrangement",
+        "title": "Align items beside the notch"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "岛的形态与排布",
+        "title": "想让项目在正中间"
+      },
+      "en": {
+        "group": "Island shape & arrangement",
+        "title": "Put items in the middle"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "尺寸与细节",
+        "title": "显示右侧快速收起圆点"
+      },
+      "en": {
+        "group": "Size & details",
+        "title": "Show right-side quick tuck dot"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "",
+        "title": "时间格式"
+      },
+      "en": {
+        "group": "",
+        "title": "Time format"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "",
+        "title": "显示秒"
+      },
+      "en": {
+        "group": "",
+        "title": "Show seconds"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "",
+        "title": "附带日期"
+      },
+      "en": {
+        "group": "",
+        "title": "Show date"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "",
+        "title": "点击时钟"
+      },
+      "en": {
+        "group": "",
+        "title": "On click"
+      }
+    },
+    {
+      "page": "islandPanel",
+      "since": "0.3.15-beta.1",
+      "zh-CN": {
+        "group": "页签名称与图标 · 首页",
+        "title": "名称"
+      },
+      "en": {
+        "group": "Tab name and icon · Home",
+        "title": "Name"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "展开",
+        "title": "修饰键 + 滚轮切页"
+      },
+      "en": {
+        "group": "Opening",
+        "title": "Modifier + wheel to switch pages"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "展开",
+        "title": "展开时先显示"
+      },
+      "en": {
+        "group": "Opening",
+        "title": "Open the panel on"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "开合动画",
+        "title": "动画速度"
+      },
+      "en": {
+        "group": "Open and close",
+        "title": "Animation speed"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "开合动画",
+        "title": "新通知光效"
+      },
+      "en": {
+        "group": "Open and close",
+        "title": "New notice glow"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "前台窗口最大化时自动贴边"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck when the front window is maximized"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "浏览器在前台时自动贴边"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck while a browser is in front"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "0.3.16-beta.8",
+      "zh-CN": {
+        "group": "按应用",
+        "title": "最近用过的应用"
+      },
+      "en": {
+        "group": "By app",
+        "title": "Recently used apps"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "0.3.16-beta.8",
+      "zh-CN": {
+        "group": "按应用",
+        "title": "手动添加"
+      },
+      "en": {
+        "group": "By app",
+        "title": "Add by name"
+      }
+    },
+    {
+      "page": "behavior",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "省电",
+        "title": "省电模式"
+      },
+      "en": {
+        "group": "Power",
+        "title": "Power mode"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "临期提醒"
+      },
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Approaching alert"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "到达提醒"
+      },
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Due alert"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "逾期提醒"
+      },
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Overdue alert"
+      }
+    },
+    {
+      "page": "calendar",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "哪些日程不算",
+        "title": "合并多来源重复日程"
+      },
+      "en": {
+        "group": "Events to leave out",
+        "title": "Merge duplicate events"
+      }
+    },
+    {
+      "page": "musicLyrics",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "歌词",
+        "title": "按播放源补偿人声提前量"
+      },
+      "en": {
+        "group": "Lyrics",
+        "title": "Adaptive vocal lead by player"
+      }
+    },
+    {
+      "page": "translation",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "使用",
+        "title": "翻译用的 AI 服务"
+      },
+      "en": {
+        "group": "Using it",
+        "title": "AI service for translation"
+      }
+    },
+    {
+      "page": "clipboardHistory",
+      "since": "0.3.16-beta.6",
+      "zh-CN": {
+        "group": "导入导出",
+        "title": "历史存储方式"
+      },
+      "en": {
+        "group": "Import and export",
+        "title": "History storage"
+      }
+    },
+    {
+      "page": "screenshot",
+      "since": "0.3.16-beta.6",
+      "zh-CN": {
+        "group": "截完之后",
+        "title": "选好区域后"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "After choosing a region"
+      }
+    },
+    {
+      "page": "screenshot",
+      "since": "0.3.16-beta.6",
+      "zh-CN": {
+        "group": "截完之后",
+        "title": "文件名"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "File name"
+      }
+    },
+    {
+      "page": "screenshot",
+      "since": "0.3.16-beta.5",
+      "zh-CN": {
+        "group": "截完之后",
+        "title": "保存格式"
+      },
+      "en": {
+        "group": "After capturing",
+        "title": "Save as"
+      }
+    },
+    {
+      "page": "screenshot",
+      "since": "0.3.15-beta.3",
+      "zh-CN": {
+        "group": "截图问 AI",
+        "title": "选区工具栏显示「问 AI」"
+      },
+      "en": {
+        "group": "Ask AI about a screenshot",
+        "title": "Show Ask AI on the selection toolbar"
+      }
+    },
+    {
+      "page": "screenshot",
+      "since": "0.3.16-beta.8",
+      "zh-CN": {
+        "group": "识别文字",
+        "title": "识别语言"
+      },
+      "en": {
+        "group": "Reading text",
+        "title": "Recognition languages"
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "since": "0.3.15-beta.2",
+      "zh-CN": {
+        "group": "在小岛上提示",
+        "title": "外设电量放到 Fuyu 面板"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Device batteries on the Fuyu panel"
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "在小岛上提示",
+        "title": "低电量提醒"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Low battery alert"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "LINE"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "LINE"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "since": "0.3.15-beta.3",
+      "zh-CN": {
+        "group": "其他应用的通知",
+        "title": "在岛上显示"
+      },
+      "en": {
+        "group": "Other apps' notifications",
+        "title": "Show on the island"
+      }
+    },
+    {
+      "page": "aiServices",
+      "since": "0.3.16-beta.9",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "思考深度"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Reasoning effort"
+      }
+    },
+    {
+      "page": "aiServices",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "按用途指定",
+        "title": "翻译"
+      },
+      "en": {
+        "group": "Override by purpose",
+        "title": "Translation"
+      }
+    },
+    {
+      "page": "aiServices",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "按用途指定",
+        "title": "问答与改写"
+      },
+      "en": {
+        "group": "Override by purpose",
+        "title": "Ask and rewrite"
+      }
+    },
+    {
+      "page": "aiServices",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "按用途指定",
+        "title": "看图"
+      },
+      "en": {
+        "group": "Override by purpose",
+        "title": "Vision"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "有 Agent 运行或等待时自动防休眠"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Prevent sleep while an Agent is active"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "同时保持屏幕常亮"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Also keep display awake"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "手动限时防休眠"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Manual timed lock"
+      }
+    },
+    {
+      "page": "agentRings",
+      "since": "0.3.15-beta.3",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "现在的花费"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Spent so far"
+      }
+    },
+    {
+      "page": "agentRings",
+      "since": "0.3.15-beta.3",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "每日预算"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Daily budget"
+      }
+    },
+    {
+      "page": "agentRings",
+      "since": "0.3.15-beta.3",
+      "zh-CN": {
+        "group": "花费估算与预算",
+        "title": "每周预算"
+      },
+      "en": {
+        "group": "Spend estimate and budget",
+        "title": "Weekly budget"
+      }
+    },
+    {
+      "page": "agentRings",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "显示口径与直连查询",
+        "title": "收起条紧凑额度微条"
+      },
+      "en": {
+        "group": "Display and direct query",
+        "title": "Collapsed compact usage bar"
+      }
+    },
+    {
+      "page": "agentAlerts",
+      "since": "next",
+      "zh-CN": {
+        "group": "官网重置额度订阅",
+        "title": "订阅官网重置公告"
+      },
+      "en": {
+        "group": "Official quota reset subscriptions",
+        "title": "Subscribe to official reset feeds"
+      }
+    },
+    {
+      "page": "agentAlerts",
+      "since": "next",
+      "zh-CN": {
+        "group": "官网重置额度订阅",
+        "title": "读取 Codex 官方只读额度与重置卡"
+      },
+      "en": {
+        "group": "Official quota reset subscriptions",
+        "title": "Read Codex official usage & reset credits"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "0.3.17-beta.1",
+      "zh-CN": {
+        "group": "停留多久",
+        "title": "鼠标移开后再停留"
+      },
+      "en": {
+        "group": "How long notices stay",
+        "title": "Stay after pointer leaves"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "0.3.17-beta.1",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "通知弹窗宽度"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Notice width"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "0.3.17-beta.1",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "通知最大高度"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Maximum notice height"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "0.3.17-beta.1",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "悬停时展开至"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Expand on hover to"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "0.3.17-beta.1",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "允许拖拽通知边缘调整大小"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Allow dragging notice edges to resize"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "0.3.17-beta.1",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "在 Agent 页顶部保留最近通知"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Keep recent notices at the top of the Agent page"
+      }
+    },
+    {
+      "page": "generalApi",
+      "since": "0.3.15-beta.3",
+      "zh-CN": {
+        "group": "权限",
+        "title": "允许实时活动"
+      },
+      "en": {
+        "group": "Access",
+        "title": "Allow live activities"
+      }
+    },
+    {
+      "page": "generalApi",
+      "since": "0.3.15-beta.3",
+      "zh-CN": {
+        "group": "给 AI 工具用（MCP）",
+        "title": "fuyu 命令"
+      },
+      "en": {
+        "group": "For AI tools (MCP)",
+        "title": "fuyu command"
+      }
+    },
+    {
+      "page": "aboutHelp",
+      "since": "0.3.16-beta.8",
+      "zh-CN": {
+        "group": "帮助",
+        "title": "在岛上显示小贴士"
+      },
+      "en": {
+        "group": "Help",
+        "title": "Show tips on the island"
+      }
+    },
+    {
+      "page": "aboutHelp",
+      "since": "0.3.16-beta.8",
+      "zh-CN": {
+        "group": "帮助",
+        "title": "浮屿占用"
+      },
+      "en": {
+        "group": "Help",
+        "title": "Fuyu's usage"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "岛的形态与排布",
+        "title": "有摘要文字时，居中项目"
+      },
+      "en": {
+        "group": "Island shape & arrangement",
+        "title": "When summary text shows"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "岛的形态与排布",
+        "title": "摘要文字对齐"
+      },
+      "en": {
+        "group": "Island shape & arrangement",
+        "title": "Summary text alignment"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "尺寸与细节",
+        "title": "收起条宽度模式"
+      },
+      "en": {
+        "group": "Size & details",
+        "title": "Collapsed bar width mode"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "尺寸与细节",
+        "title": "收起条厚度"
+      },
+      "en": {
+        "group": "Size & details",
+        "title": "Collapsed bar height"
+      }
+    }
+  ]
+}

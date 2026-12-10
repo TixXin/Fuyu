@@ -1,11 +1,11 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/features/todos/plugin/widget";
-import { defineSlot, type IslandWidgetMeta, type IslandWidgetProps } from "../../../src/features/plugin-kernel/slots";
-import { I18nProvider } from "../../../src/i18n";
-import { TodoIslandPage } from "../../../src/features/todos/island/TodoIslandPage";
-import { todosIsland } from "../../../src/features/todos/plugin/islandState";
-import { addDays } from "../../../src/features/todos/schedule";
+import "../../../src/desktop/ui/features/todos/plugin/widget";
+import { defineSlot, type IslandWidgetMeta, type IslandWidgetProps } from "../../../src/desktop/ui/features/plugin-kernel/slots";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { TodoIslandPage } from "../../../src/desktop/ui/features/todos/island/TodoIslandPage";
+import { todosIsland } from "../../../src/desktop/ui/features/todos/plugin/islandState";
+import { addDays } from "../../../src/desktop/ui/features/todos/schedule";
 import {
   ACTIVE_TODO_STORAGE_KEY,
   DAILY_NOTE_STORAGE_KEY,
@@ -16,11 +16,11 @@ import {
   TODO_NOTES_SEEDED_STORAGE_KEY,
   TODO_NOTES_STORAGE_KEY,
   TODOS_STORAGE_KEY,
-} from "../../../src/features/todos/storage";
-import type { ScheduledTodo, TodoItem } from "../../../src/features/todos/types";
-import type { TodoApiHandlers } from "../../../src/features/todos/useTodoApiHandlers";
-import { useTodos } from "../../../src/features/todos/useTodos";
-import { getLocalDateString } from "../../../src/utils/date";
+} from "../../../src/desktop/ui/features/todos/storage";
+import type { ScheduledTodo, TodoItem } from "../../../src/desktop/ui/features/todos/types";
+import type { TodoApiHandlers } from "../../../src/desktop/ui/features/todos/useTodoApiHandlers";
+import { useTodos } from "../../../src/desktop/ui/features/todos/useTodos";
+import { getLocalDateString } from "../../../src/desktop/ui/utils/date";
 
 type CheckFn = (condition: unknown, label: string) => void;
 

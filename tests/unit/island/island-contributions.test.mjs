@@ -14,7 +14,7 @@ import {
   shownLine,
   urgentPopupPage,
   visibleLines,
-} from "../../../src/features/plugin-kernel/islandContributions.ts";
+} from "../../../src/desktop/ui/features/plugin-kernel/islandContributions.ts";
 
 const line = (item, priority, extra = {}) => ({ kind: "line", item, priority, ...extra });
 

@@ -1,6 +1,6 @@
 import { emit } from "@tauri-apps/api/event";
-import type { DownloadEvent, UpdateSnapshot } from "../../../src/features/updater/api";
-import { UPDATE_STATE_EVENT } from "../../../src/features/updater/api";
+import type { DownloadEvent, UpdateSnapshot } from "../../../src/desktop/ui/features/updater/api";
+import { UPDATE_STATE_EVENT } from "../../../src/desktop/ui/features/updater/api";
 import { DEMO_UPDATE, playDemoDownload } from "./updateDemo";
 
 let snapshot: UpdateSnapshot = {
