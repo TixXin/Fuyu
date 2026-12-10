@@ -300,7 +300,7 @@ export function IslandApp() {
     appearanceMode: settings.appearanceMode,
     nativeGlassState,
     hoverGrow: settings.islandHover,
-    hoverBounce: settings.islandBounce,
+    hoverBounce: settings.islandBounce, noticePulse: settings.noticePulse,
     glass: { ...glass, nativeState: nativeGlassState },
     isTucked, isDimmed,
     tuckStyle: settings.tuckStyle,

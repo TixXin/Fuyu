@@ -31,6 +31,8 @@ mod plugin_view;
 #[cfg_attr(target_os = "macos", path = "popup_macos.rs")]
 mod popup;
 mod popup_place;
+#[cfg(windows)]
+mod popup_passive;
 pub(crate) mod preview_window;
 pub(crate) mod preview_size;
 mod privacy;

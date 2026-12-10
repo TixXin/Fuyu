@@ -8,6 +8,7 @@ import {
   noticePulseSignal,
   shouldTriggerNoticePulse,
 } from "../../../src/windows/island/noticePulse.ts";
+import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
 
 test("noticePulse timing derives directly from MOTION_SLOW_MS for a dual-flash cycle", () => {
   assert.equal(NOTICE_PULSE_CYCLES, 2);
@@ -65,4 +66,10 @@ test("NoticeRimPulse.css uses motion tokens and honors prefers-reduced-motion", 
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.doesNotMatch(css, /cubic-bezier\(/);
   assert.doesNotMatch(css, /will-change/);
+});
+
+test("the notice glow is on for new and old settings and stays off once switched off", () => {
+  assert.equal(normalizeSettings({}).noticePulse, true);
+  assert.equal(normalizeSettings({ noticePulse: "off" }).noticePulse, true);
+  assert.equal(normalizeSettings({ noticePulse: false }).noticePulse, false);
 });

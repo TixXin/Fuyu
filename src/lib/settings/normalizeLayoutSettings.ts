@@ -112,6 +112,7 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
       : DEFAULT_SETTINGS.islandMotionSpeed,
     widgetEntrance: oneOf(WIDGET_ENTRANCES, settings?.widgetEntrance, DEFAULT_SETTINGS.widgetEntrance),
     widgetDataMotion: typeof settings?.widgetDataMotion === "boolean" ? settings.widgetDataMotion : DEFAULT_SETTINGS.widgetDataMotion,
+    noticePulse: typeof settings?.noticePulse === "boolean" ? settings.noticePulse : DEFAULT_SETTINGS.noticePulse,
     maxPanelHeight: typeof settings?.maxPanelHeight === "number" && Number.isFinite(settings.maxPanelHeight)
       ? clamp(Math.round(settings.maxPanelHeight), MIN_MAX_PANEL_HEIGHT, MAX_MAX_PANEL_HEIGHT)
       : LEGACY_FALLBACKS.maxPanelHeight,

@@ -208,6 +208,12 @@ export function ExpandSettingsSection({
           checked={settings.widgetDataMotion}
           onChange={(widgetDataMotion) => update({ widgetDataMotion })}
         />
+        <SettingsToggleRow
+          title={expand.noticePulse}
+          hint={expand.noticePulseHint}
+          checked={settings.noticePulse}
+          onChange={(noticePulse) => update({ noticePulse })}
+        />
       </SettingsGroup>
       <PageSwitchGroup settings={settings} update={update} />
     </>

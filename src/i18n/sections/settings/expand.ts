@@ -95,6 +95,8 @@ export type SettingsExpandText = {
   widgetEntrances: Record<WidgetEntrance, string>;
   widgetData: string;
   widgetDataHint: string;
+  noticePulse: string;
+  noticePulseHint: string;
   switchTitle: string;
   switchPanel: string;
   switchPanelHint: string;
@@ -278,6 +280,8 @@ export const zhCN: SettingsExpandText = {
   },
   widgetData: "数据动效",
   widgetDataHint: "小组件出现时，圆环扫出来、数字跳到位、进度条灌满、格子一波波亮起",
+  noticePulse: "新通知光效",
+  noticePulseHint: "新通知到达时，折叠的岛边缘按来源颜色描边闪两下，上下边扫过一道光波纹。通知上的按钮优先响应点击、不会误展开岛（操作防误触），这一项一直开着，不受这个开关影响",
   switchTitle: "切换动效",
   switchPanel: "面板换页",
   switchPanelHint: "点页签、箭头，按 ← → 或左右滑动换页时；面板刚展开时由开合动画负责，不播",
@@ -506,6 +510,8 @@ export const en: SettingsExpandText = {
   },
   widgetData: "Data motion",
   widgetDataHint: "As widgets appear, rings sweep in, numbers count up, bars fill and grids light up in a wave",
+  noticePulse: "New notice glow",
+  noticePulseHint: "When a new notice arrives, the collapsed island's edge flashes twice in the source's color and a light ripple sweeps along its top and bottom. Buttons on a notice always take the click first instead of expanding the island (accidental-click guard); that stays on and is not affected by this switch",
   switchTitle: "Page transitions",
   switchPanel: "Panel pages",
   switchPanelHint: "When you click a tab or an arrow, press ← → or swipe; not when the panel first opens, the open animation covers that",
