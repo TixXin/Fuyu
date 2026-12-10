@@ -5,7 +5,7 @@ description: ALWAYS invoke BEFORE running, installing, screenshotting or clickin
 
 # 手机 App 在模拟器里跑
 
-做完的标准：App 装进模拟器，截图或读界面确认过要看的地方；用完关掉自己开的安卓模拟器（`-Mode stop`）。winrel 上只有一台虚拟手机，开着会占 4 GB 内存，别的会话也要用它。
+做完的标准：App 装进模拟器，截图或读界面确认过要看的地方。安卓模拟器开起来就一直开着，用完不关（用户定）；winrel 上只有一台虚拟手机，别的会话直接接着用。
 
 | | iOS | 安卓 |
 |---|---|---|
@@ -28,7 +28,8 @@ description: ALWAYS invoke BEFORE running, installing, screenshotting or clickin
 **远程执行**：PowerShell 脚本先在本机写好，`scp` 到 `C:\Users\tixxin\fuyu-aitest\android\`，再执行 `ssh winrel "powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/tixxin/fuyu-aitest/android/<脚本>.ps1"`。别在 ssh 命令行里直接写 `$env:`，会被本机 zsh 和远端 shell 先吃掉。
 
 **开关模拟器**一律用仓库里的 `scripts/mobile/android-emulator.ps1`：先 `scp` 到 `C:/Users/tixxin/fuyu-aitest/android/android-emulator.ps1`（每次都拷，免得 winrel 上是旧版），再按上面的方式带 `-Mode <status|headless|window|stop>` 跑。它会等到开机完成或关干净才返回。
-- 先跑 `status`。已经在跑而且不是你开的，问用户或那个会话，不要停。
+- 先跑 `status`。已经在跑就直接用，不要停也不要换方式；没在跑优先用 `window` 开，用户能在 winrel 桌面上看到。
+- 启动前脚本会把模拟器的崩溃报告设成「从不发送」并删掉留下的崩溃转储：`stop` 是强制结束进程，下次启动会先弹「Android Emulator closed unexpectedly」的框，不点掉就一直不开机。
 - 只有自己要看：用 `headless`，不打扰 winrel 桌面。用户要看：用 `window`，它注册并启动计划任务 `FuyuAndroidEmulator`，在桌面会话里开窗口。两种方式共用同一台虚拟手机，换方式前先 `stop`。
 - 每次都冷启动（`-no-snapshot`），开机要 25–130 秒，装的 App 和数据都保留。不要改回快照启动：带窗口运行后关掉，再加载快照会卡在 `offline`。
 - 不要在 ssh 里直接跑 `emulator` 或 `android emulator start`：进程跟着 ssh 会话，ssh 断开时会被一起杀掉，或者把 ssh 卡住。这个脚本用 WMI 和计划任务把它拉到会话外面。

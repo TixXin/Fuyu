@@ -23,6 +23,12 @@ function RegisterWindowTask {
   $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries
   Register-ScheduledTask -TaskName $task -Action $action -Principal $principal -Settings $settings -Force | Out-Null
 }
+function NoCrashPrompt {
+  $key = 'HKCU:\Software\Android Open Source Project\Emulator\set'
+  if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+  Set-ItemProperty -Path $key -Name crashReportPreference -Value 2
+  Get-ChildItem "$env:TEMP\AndroidEmulator" -Filter 'emu-crash-*.db' -Directory -ErrorAction SilentlyContinue | ForEach-Object { Get-ChildItem "$($_.FullName)\reports" -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue }
+}
 function Status {
   $list = Emulators
   if ($list.Count -eq 0) { "emulator: not running" }
@@ -34,6 +40,7 @@ switch ($Mode) {
   'status' { Status }
   'headless' {
     if ((Emulators).Count) { Status; "already running: stop it first if you need another mode"; break }
+    NoCrashPrompt
     $cmd = "`"$emulator`" -avd $avd -no-window -no-audio -no-boot-anim -no-snapshot"
     $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd }
     "started pid $($r.ProcessId)"
@@ -42,6 +49,7 @@ switch ($Mode) {
   'window' {
     if ((Emulators).Count) { Status; "already running: stop it first if you need another mode"; break }
     Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+    NoCrashPrompt
     RegisterWindowTask
     Start-ScheduledTask -TaskName $task
     WaitBoot
