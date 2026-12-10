@@ -19,8 +19,10 @@ test("verify runs every step by default, a page list means only the regression p
   assert.deepEqual(verifyRequest(["--only", "ci"]).steps, ["ci"]);
   assert.match(verifyRequest(["--only", "ci", "--no-ci"]).error, /--no-ci/);
   assert.deepEqual(verifyRequest(["abc123", "--only", "verify,exe"]).steps, ["verify", "exe"]);
+  assert.deepEqual(verifyRequest(["--only", "verify", "ci"]), { commit: null, steps: ["verify", "ci"], pages: [], force: false });
+  assert.deepEqual(verifyRequest(["--only", "verify,", "exe", "abc123"]), { commit: "abc123", steps: ["verify", "exe"], pages: [], force: false });
   assert.deepEqual(verifyRequest(["--pages", "todos-off", "settings"]), { commit: null, steps: ["regression"], pages: ["todos-off", "settings"], force: false });
-  assert.match(verifyRequest(["--only", "lint"]).error, /--only/);
+  assert.match(verifyRequest(["--only", "lint"]).error, /--only verify ci/);
   assert.match(verifyRequest(["--only", "exe", "--pages", "x"]).error, /--pages/);
   assert.match(verifyRequest(["a", "b"]).error, /一个提交号/);
 });

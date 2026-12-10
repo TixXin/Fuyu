@@ -50,9 +50,11 @@ export function verifyRequest(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--only") {
-      const named = (args[++i] ?? "").split(",").filter(Boolean);
+      const parts = (arg) => (arg ?? "").split(",").filter(Boolean);
+      const named = parts(args[++i]);
+      while (parts(args[i + 1]).length && parts(args[i + 1]).every((step) => STEPS.includes(step))) named.push(...parts(args[++i]));
       const unknown = named.find((step) => !STEPS.includes(step));
-      if (!named.length || unknown) return { error: `--only 后面写 ${STEPS.join("、")} 里的几项，用逗号隔开。` };
+      if (!named.length || unknown) return { error: `--only 后面写 ${STEPS.join("、")} 里的几项，用逗号或空格隔开，例如 --only verify,ci 或 --only verify ci。` };
       steps.push(...named);
     } else if (arg === "--pages") {
       while (args[i + 1] && !args[i + 1].startsWith("--")) pages.push(args[++i]);
