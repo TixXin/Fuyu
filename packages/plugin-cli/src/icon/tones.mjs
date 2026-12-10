@@ -12,6 +12,7 @@ export const OFFICIAL_ICONS = Object.freeze({
   "@fuyu/now-playing": { color: "#f0559a", glyph: "music-2" },
   "@fuyu/off-work-countdown": { color: "#e07040", glyph: "sunset" },
   "@fuyu/pomodoro": { color: "#f25a4c", glyph: null },
+  "@fuyu/settings-spotlight": { color: "#5b9bff", glyph: null },
   "@fuyu/stock": { color: "#e04f5f", glyph: "chart-candlestick" },
   "@fuyu/system-monitor": { color: "#1fb877", glyph: "activity" },
   "@fuyu/teleprompter": { color: "#7862e8", glyph: "scroll-text" },
