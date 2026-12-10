@@ -1,0 +1,25 @@
+const SWITCHES = ["--no-upload", "--no-issue-comments", "--no-smoke-test", "--no-mac", "--local", "--no-share-image", "--no-prebuild", "--no-site"];
+
+export const RELEASE_USAGE = `Usage: pnpm release [--base-url <https url>] [${SWITCHES.join("] [")}]
+
+Builds, signs and publishes the version already set by pnpm release:version.
+  --base-url <url>       download base for latest.json (HTTPS)
+  --no-upload            build only, publish nothing (also skips the Mac build)
+  --local                build Windows on this machine instead of GitHub Actions
+  --no-mac               release Windows only
+  --no-prebuild          build again instead of reusing the release PR's prebuild
+  --no-smoke-test        skip the installer smoke test
+  --no-issue-comments    do not comment on or close the shipped issues
+  --no-share-image       do not render or push the share image
+  --no-site              do not publish the notes to the website
+  -h, --help             print this and exit`;
+
+export function releaseArgsProblem(args) {
+  if (args.includes("--help") || args.includes("-h")) return { help: true };
+  const unknown = [];
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === "--base-url") i += 1;
+    else if (!SWITCHES.includes(args[i])) unknown.push(args[i]);
+  }
+  return unknown.length ? { unknown } : null;
+}

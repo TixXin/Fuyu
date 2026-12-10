@@ -45,7 +45,12 @@ export function parseArgs(argv) {
 export function planOfficialPublish(localPlugins, marketSubmissions, { mainSha = "", currentToolsCommit = "", toolsChanged = false } = {}) {
   const created = [];
   const updated = [];
+  const skipped = [];
   for (const plugin of [...localPlugins].sort((a, b) => a.dir.localeCompare(b.dir))) {
+    if (plugin.experimental?.length) {
+      skipped.push(plugin);
+      continue;
+    }
     const existing = marketSubmissions.get(plugin.dir);
     if (!existing) {
       created.push(plugin);
@@ -63,6 +68,7 @@ export function planOfficialPublish(localPlugins, marketSubmissions, { mainSha =
   return {
     created,
     updated,
+    skipped,
     bumpTools,
     nextToolsCommit: bumpTools ? mainSha : null,
   };
@@ -153,6 +159,7 @@ function collectLocalOfficialPlugins(repoRoot, ref) {
       version: pkg.version,
       commit,
       path: relDir,
+      experimental: Array.isArray(pkg.fuyu?.experimental) ? pkg.fuyu.experimental : [],
     });
   }
   return plugins;
@@ -219,6 +226,9 @@ function main() {
       toolsChanged,
     });
 
+    for (const item of plan.skipped) {
+      console.log(`  - [skip]   ${item.name}@${item.version}: fuyu.experimental (${item.experimental.join(", ")}), the market rejects experimental slots`);
+    }
     if (plan.created.length === 0 && plan.updated.length === 0) {
       console.log(`All ${localPlugins.length} official v3 plugins are up to date in ${options.marketRepo}.`);
       return;

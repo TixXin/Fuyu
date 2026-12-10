@@ -120,3 +120,16 @@ test("buildPrTitleAndBody summarizes new plugins, updates, and tools bump", () =
   assert.match(body, /@fuyu\/teleprompter/);
   assert.match(body, /1\.5\.1 -> 1\.7\.0/);
 });
+
+test("planOfficialPublish leaves out plugins that declare fuyu.experimental, new or already listed", () => {
+  const plugins = [
+    { dir: "weather", name: "@fuyu/weather", version: "1.1.0", commit: "a".repeat(40), path: "plugins/v3/official/weather", experimental: [] },
+    { dir: "settings-spotlight", name: "@fuyu/settings-spotlight", version: "0.1.0", commit: "b".repeat(40), path: "plugins/v3/official/settings-spotlight", experimental: ["settings.layout/v1"] },
+    { dir: "lab", name: "@fuyu/lab", version: "2.0.0", commit: "c".repeat(40), path: "plugins/v3/official/lab", experimental: ["island.x/v1"] },
+  ];
+  const market = new Map([["lab", { versions: [{ version: "1.0.0" }] }]]);
+  const plan = planOfficialPublish(plugins, market);
+  assert.deepEqual(plan.created.map((item) => item.dir), ["weather"]);
+  assert.deepEqual(plan.updated, []);
+  assert.deepEqual(plan.skipped.map((item) => item.dir), ["lab", "settings-spotlight"]);
+});

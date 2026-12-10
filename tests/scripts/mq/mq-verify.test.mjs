@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
-import { ciVerdict, pushDraftPr, runCi } from "../../../scripts/mq/verifyCi.mjs";
+import { ciVerdict, onlyCancelled, pushDraftPr, runCi } from "../../../scripts/mq/verifyCi.mjs";
 import { runnerOptions } from "../../../scripts/run-regression.mjs";
 import { commandsFor, failedPages, formatElapsed, heartbeatLines, lastLineOf, nextRecord, verificationRefusal, verifiedAt, verifiedCover, verifyDirOf, verifyRequest } from "../../../scripts/mq/verify.mjs";
 
@@ -137,6 +137,24 @@ test("ci reports a failed job before the run finishes and keeps the branch until
   assert.match(result.detail, /挂了：frontend \(windows\)（https:\/\/ci\/7）/);
   assert.match(result.detail, /pnpm mq:try --clean/);
   assert.deepEqual(fake.removed, [], "a run of an older push on the same branch is ignored, and a running branch is not deleted");
+});
+
+test("a cancelled CI run is rerun once with --failed and then waited for; a second cancel or a real failure ends it", async () => {
+  const cancelled = { runs: [run("completed", "cancelled")], jobs: [{ name: "frontend (windows)", status: "completed", conclusion: "cancelled" }] };
+  const passed = { runs: [run("completed", "success")], jobs: [{ name: "frontend (windows)", status: "completed", conclusion: "success" }] };
+  const fake = fakeCi([cancelled, { runs: [run("in_progress")], jobs: [{ name: "frontend (windows)", status: "in_progress" }] }, passed]);
+  const reruns = [];
+  fake.github.rerunFailed = (id) => reruns.push(id);
+  const result = await runCi({ sha: SHA, ...fake, now: () => 0 });
+  assert.equal(result.ok, true);
+  assert.deepEqual(reruns, [7]);
+  const twice = fakeCi([cancelled]);
+  twice.github.rerunFailed = () => {};
+  const again = await runCi({ sha: SHA, ...twice, now: () => 0 });
+  assert.equal(again.ok, false);
+  assert.match(again.detail, /挂了：frontend \(windows\)/);
+  assert.equal(onlyCancelled(cancelled.runs, [{ name: "rust", status: "completed", conclusion: "failure" }, ...cancelled.jobs]), false);
+  assert.equal(onlyCancelled([run("in_progress")], [{ name: "rust", status: "completed", conclusion: "cancelled" }]), true);
 });
 
 test("ci fails instead of waiting forever when no run shows up, and when the push itself fails", async () => {

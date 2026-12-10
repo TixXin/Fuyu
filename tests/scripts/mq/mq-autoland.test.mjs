@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { autoland } from "../../../scripts/mq/autoland.mjs";
 import { alertMessage, raiseAlert, readAlert, wakePrompt } from "../../../scripts/mq/autolandAlert.mjs";
-import { autolandRequest, batchDue, batchKind, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "../../../scripts/mq/autolandPlan.mjs";
+import { autolandRequest, batchDue, batchKind, openReleasePr, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "../../../scripts/mq/autolandPlan.mjs";
 import { launchdPlist, stableNode, windowsTaskArgs } from "../../../scripts/mq/autolandSchedule.mjs";
 
 for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
@@ -143,7 +143,8 @@ async function runAutoland({ root, dispatch }, outputs = {}, options = {}) {
   const calls = [];
   const alerts = [];
   const closed = [];
-  const code = await autoland({ maxAgeMinutes: 60, maxCommits: 10, dryRun: false, ...options }, {
+  const { openPrs, ...flags } = options;
+  const code = await autoland({ maxAgeMinutes: 60, maxCommits: 10, dryRun: false, ...flags }, {
     root,
     env: { FUYU_DISPATCH_DIR: dispatch },
     log: () => {},
@@ -157,6 +158,10 @@ async function runAutoland({ root, dispatch }, outputs = {}, options = {}) {
     alert: (_dir, alert) => alerts.push(alert),
     closeIssues: (_root, numbers) => { closed.push(...numbers); return []; },
     notifyUser: () => true,
+    openPrHeads: () => {
+      if (openPrs instanceof Error) throw openPrs;
+      return openPrs ?? [];
+    },
   });
   return { code, calls, alerts, closed, landLog: readFileSync(path.join(root, "docs/architecture/workflow/land-log.md"), "utf8") };
 }
@@ -206,4 +211,13 @@ test("a failed step stops the round, raises one alert and records the fault in l
   const failed = await runAutoland(verifyFailed, { verify: { code: 1, output: "[verify] abc 还差：regression、exe；挂的页：x\n" } });
   assert.deepEqual(failed.calls, [`verify ${verifyFailed.head}`]);
   assert.deepEqual(failed.alerts[0].failed, ["regression", "exe"]);
+});
+
+test("an open release PR, or not being able to list PRs, keeps the round from landing", async (t) => {
+  assert.equal(openReleasePr([{ number: 5, headRefName: "land/TixXin/mac-main" }]), null);
+  assert.equal(openReleasePr([{ number: 6, headRefName: "land/TixXin/release-1.4.0" }]).number, 6);
+  const repo = repoWith(t, { files: { "src/desktop/ui/a.ts": "export {};\n" } });
+  assert.deepEqual((await runAutoland(repo, {}, { openPrs: [{ number: 6, headRefName: "land/TixXin/release-1.4.0" }] })).calls, []);
+  assert.deepEqual((await runAutoland(repo, {}, { openPrs: new Error("gh: offline") })).calls, []);
+  assert.deepEqual((await runAutoland(repo, {}, { openPrs: [{ number: 5, headRefName: "land/TixXin/mac-main" }] })).calls.length, 2);
 });
