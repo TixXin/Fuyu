@@ -1,0 +1,76 @@
+{
+  "name": "@fuyu/antigravity-approval",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Experimental: approve Antigravity's commands on the island; read-only ones pass, and nothing waits when Fuyu is off.",
+  "keywords": [
+    "Antigravity",
+    "agy",
+    "审批",
+    "岛上审批",
+    "命令确认",
+    "Gemini",
+    "approvals",
+    "command approval",
+    "experimental"
+  ],
+  "license": "MIT",
+  "author": "TixXin",
+  "repository": "https://github.com/TixXin/fuyu",
+  "engines": {
+    "fuyu": ">=0.3.17-beta.3"
+  },
+  "scripts": {
+    "dev": "fuyu-plugin dev --official",
+    "build": "fuyu-plugin build --official",
+    "check": "fuyu-plugin check --official --market",
+    "package": "fuyu-plugin pack --official",
+    "typecheck": "tsc",
+    "lint": "eslint ."
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "Antigravity 岛上审批",
+      "en": "Antigravity island approval"
+    },
+    "description": {
+      "zh-CN": "实验：Antigravity 跑命令前先在岛上弹审批，只读命令不打扰，浮屿没开时照常放行。",
+      "en": "Experimental: approve Antigravity's commands on the island; read-only ones pass, and nothing waits when Fuyu is off."
+    },
+    "icon": "assets/icon.svg",
+    "screenshots": [
+      {
+        "path": "screenshots/settings.png",
+        "caption": {
+          "zh-CN": "设置页：开关、只读放行、跟随 CLI 权限和最近的命令",
+          "en": "Settings: switch, read-only pass, CLI permissions and recent commands"
+        }
+      }
+    ],
+    "categories": [
+      "developer",
+      "productivity"
+    ],
+    "platforms": [
+      "windows",
+      "macos"
+    ],
+    "host": "dist/host.js",
+    "client": {
+      "settings": "dist/settings.js"
+    },
+    "inject": {
+      "optional": [
+        "approvals/v1"
+      ]
+    },
+    "permissions": [
+      "approvals:read",
+      "approvals:submit"
+    ],
+    "slots": [
+      "settings.section/v1"
+    ]
+  }
+}

@@ -1,0 +1,131 @@
+.fuyu-agy-approval {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  font-family: var(--fuyu-plugin-font);
+  font-size: 13px;
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-agy-approval__group,
+.fuyu-agy-approval__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fuyu-agy-approval__stack {
+  gap: 4px;
+}
+
+.fuyu-agy-approval__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.fuyu-agy-approval__hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fuyu-plugin-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.fuyu-agy-approval__indent {
+  padding-left: 22px;
+}
+
+.fuyu-agy-approval__status {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fuyu-plugin-text-secondary);
+}
+
+.fuyu-agy-approval__status.is-error {
+  color: var(--fuyu-plugin-danger);
+}
+
+.fuyu-agy-approval__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.fuyu-agy-approval__check input {
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--fuyu-plugin-accent);
+}
+
+.fuyu-agy-approval__check span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fuyu-agy-approval__list,
+.fuyu-agy-approval__limits {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fuyu-agy-approval__limits {
+  padding-left: 16px;
+  list-style: disc;
+}
+
+.fuyu-agy-approval__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--fuyu-plugin-border);
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-surface);
+}
+
+.fuyu-agy-approval__time {
+  flex: none;
+  font-size: 11px;
+  color: var(--fuyu-plugin-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fuyu-agy-approval__command {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fuyu-agy-approval__badge {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--fuyu-plugin-surface-hover);
+  color: var(--fuyu-plugin-text-muted);
+  font-size: 11px;
+}
+
+.fuyu-agy-approval__badge.is-allow {
+  background: var(--fuyu-plugin-accent);
+  color: var(--fuyu-plugin-on-accent);
+}
+
+.fuyu-agy-approval__badge.is-deny {
+  color: var(--fuyu-plugin-danger);
+}
+
+.fuyu-agy-approval__badge.is-ask {
+  color: var(--fuyu-plugin-warning);
+}
