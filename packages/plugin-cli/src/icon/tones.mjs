@@ -9,7 +9,7 @@ export const OFFICIAL_ICONS = Object.freeze({
   "@fuyu/health-reminders": { color: "#34d399", glyph: "heart-pulse" },
   "@fuyu/image-host": { color: "#9cb52a", glyph: "image-up" },
   "@fuyu/launcher": { color: "#e0a020", glyph: "rocket" },
-  "@fuyu/mobile-bridge": { color: "#c05ad8", glyph: "smartphone" },
+  "@fuyu/mobile-bridge": { color: "#2fa36b", glyph: "smartphone" },
   "@fuyu/now-playing": { color: "#f0559a", glyph: "music-2" },
   "@fuyu/off-work-countdown": { color: "#e07040", glyph: "sunset" },
   "@fuyu/pomodoro": { color: "#f25a4c", glyph: null },
