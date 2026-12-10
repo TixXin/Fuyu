@@ -11,13 +11,13 @@ import { msiNames, msiVersion } from "./msi-version.mjs";
 import { loadSigningEnvironment } from "./release-signing.mjs";
 import { smokeTest } from "./smoke-test.mjs";
 import { GIVE_UP_ENV, SHORTAGE_LIMIT_MS } from "./ci-build.mjs";
-import { finishMacBuild, macFiles, startMacBuild } from "./mac-build.mjs";
+import { macFiles } from "./mac-build.mjs";
 import { buildMacHere, localMacProblem } from "./mac-local.mjs";
-import { buildWindowsRemote, windowsRemoteProblem } from "./windows-remote.mjs";
-import { finishWindowsBuild, stageWindowsMsix, startWindowsBuild, windowsFiles, writeWindowsMsix, writeWindowsPortable } from "./windows-build.mjs";
+import { stageWindowsMsix, windowsFiles, writeWindowsMsix, writeWindowsPortable } from "./windows-build.mjs";
 import { checkExe } from "./comctl32-check.mjs";
-import { changedFiles, dropRun, forgetPrebuild, matchingPrebuild, OUTSIDE_INSTALLER, readPrebuild, rememberBuild, reusedRuns } from "./prebuild.mjs";
-import { forgetPrefetch, PLATFORMS, prefetchSummary, readyPrefetch, smokeAhead, takePrefetched } from "./prefetch.mjs";
+import { forgetPrebuild } from "./prebuild.mjs";
+import { forgetPrefetch, smokeAhead } from "./prefetch.mjs";
+import { finishBuilds, startBuilds } from "./builds.mjs";
 import { releaseClock } from "./timing.mjs";
 import { publishToSite, siteDown } from "./site-import.mjs";
 import { createNotifier } from "./notify.mjs";
@@ -156,95 +156,16 @@ if (upload) {
   }
 }
 
-let macBuild = null;
-let windowsBuild = null;
-let prebuilt = null;
-let record = null;
 const macLocal = { problem: () => localMacProblem(run), build: () => buildMacHere(run, { version, dir: MAC_DIR, target: PUBLISH_TARGET }) };
-if (withMac && macHere) {
-  const why = macLocal.problem();
-  if (why) fail(`${windowsRemote ? "--local" : "--mac-local"}: ${why}.\nNothing was built or published.`);
-  macBuild = { here: true };
-}
-if (windowsRemote) {
-  const why = windowsRemoteProblem();
-  if (why) fail(`--local: ${why}.\nNothing was built or published.`);
-}
-if ((withMac && !macHere) || !local) {
-  const revision = run("git", ["rev-parse", "HEAD"], { capture: true }).stdout.trim();
-  const remote = run("git", ["branch", "-r", "--contains", revision], { capture: true, allowFailure: true }).stdout;
-  if (!remote.includes("origin/")) fail(`${revision} is not on GitHub yet, so GitHub Actions cannot build it. Land it first, or pass --local --no-mac.`);
-  const tree = run("git", ["rev-parse", "HEAD^{tree}"], { capture: true }).stdout.trim();
-  const saved = usePrebuild ? readPrebuild() : null;
-  prebuilt = matchingPrebuild(saved, { version, tree, changed: saved?.revision && saved.tree !== tree ? changedFiles(run, saved.revision) : null });
-  if (prebuilt && prebuilt.tree !== tree) console.log(`Main moved on since the prebuild at ${prebuilt.revision.slice(0, 8)}, but only in files the installer does not ship (${OUTSIDE_INSTALLER.join(", ")}), so its builds still count.`);
-  record = prebuilt ?? { version, revision, tree, at: new Date().toISOString() };
-  const reused = reusedRuns(prebuilt, { windows: !local, mac: withMac && !macHere }, REPO);
-  for (const line of reused.lines) console.log(line);
-  if (withMac && !macHere) {
-    macBuild = reused.mac ?? startMacBuild(run, { repo: REPO, revision, version });
-    if (macBuild.problem) fail(`${macBuild.problem}\nPass --no-mac to release Windows only.`);
-  }
-  if (!local) {
-    windowsBuild = reused.windows ?? startWindowsBuild(run, { repo: REPO, revision, version });
-    if (windowsBuild.problem) fail(`${windowsBuild.problem}\nPass --local to build Windows on this machine.`);
-  }
-  const started = [windowsBuild?.since && "Windows", macBuild?.since && "macOS"].filter(Boolean);
-  if (started.length) console.log(`Started on GitHub Actions: ${started.join(" and ")} build.`);
-}
+const buildOptions = { withMac, macHere, local, windowsRemote, usePrebuild };
+const builds = startBuilds({ run, fail, version, repo: REPO, options: buildOptions, macLocal });
+const { macBuild, prebuilt } = builds;
 
 releaseClock.done("checks", "Version, notes, signing keys and GitHub are ready.");
 takeLock(PUBLISH_LOCK);
 process.env[GIVE_UP_ENV] = String(Date.now() + SHORTAGE_LIMIT_MS);
 process.on("exit", () => rmSync(PUBLISH_LOCK, { force: true }));
-if (prebuilt) await readyPrefetch(prebuilt, [windowsBuild && "windows", macBuild?.runId && "mac"].filter(Boolean), { version });
-const windowsAhead = windowsBuild && takeAhead("windows", RELEASE_DIR);
-if (windowsBuild && !windowsAhead) {
-  const problem = finishWindowsBuild(run, { repo: REPO, version, since: windowsBuild.since, runId: windowsBuild.runId, releaseDir: RELEASE_DIR, onBuilt: succeeded("windows") });
-  if (problem) failBuild("windows", `${problem}\nNothing was published. Fix it, or pass --local to build Windows on this machine${windowsBuild.runId ? ", or --no-prebuild to build again" : ""}.`);
-} else if (windowsRemote) {
-  const problem = buildWindowsRemote({ version, releaseDir: RELEASE_DIR });
-  if (problem) fail(`${problem}\nNothing was published. Drop --local to build Windows on GitHub Actions.`);
-} else if (!windowsBuild) {
-  await buildLocally();
-  releaseClock.done("Windows local build", "Built Windows on this machine.");
-}
-if (windowsBuild) keepBuild("windows", record.windows, windowsAhead ? null : RELEASE_DIR);
-
-function keepBuild(platform, runId, dir) {
-  try {
-    record = rememberBuild(record, platform, runId, { version, dir });
-  } catch (error) {
-    console.error(`  Could not keep the ${PLATFORMS[platform].label} build for a rerun: ${error.message}`);
-  }
-}
-
-function succeeded(platform) {
-  return ({ databaseId }) => keepBuild(platform, databaseId, null);
-}
-
-function failBuild(platform, message) {
-  if (Number.isInteger(record?.[platform]) && !record.built?.includes(platform)) {
-    try {
-      record = dropRun(record, platform);
-    } catch {
-    }
-  }
-  fail(message);
-}
-
-function takeAhead(platform, dest) {
-  if (!Number.isInteger(prebuilt?.[platform])) return false;
-  const { label } = PLATFORMS[platform];
-  const taken = takePrefetched(platform, { record: prebuilt, version, dest });
-  if (taken.problem) {
-    console.log(`  Not using the ${label} build downloaded ahead: ${taken.problem}. Downloading it now.`);
-    return false;
-  }
-  releaseClock.done(`${label} downloaded ahead`, `Using the ${label} build downloaded and signed ahead; its SHA-256 match. Back then:`);
-  for (const line of prefetchSummary(taken.manifest)) console.log(line);
-  return true;
-}
+await finishBuilds(builds, { run, fail, version, repo: REPO, options: buildOptions, dirs: { releaseDir: RELEASE_DIR, macDir: MAC_DIR }, macLocal, buildLocally });
 
 async function buildLocally() {
   run("node", ["scripts/release/prepare-release-config.mjs"]);
@@ -268,14 +189,6 @@ async function buildLocally() {
   writeWindowsPortable(RELEASE_DIR, version);
   await writeWindowsMsix(RELEASE_DIR, version);
 }
-
-const macAhead = macBuild && !macBuild.here && takeAhead("mac", MAC_DIR);
-if (macBuild && !macAhead) {
-  rmSync(MAC_DIR, { recursive: true, force: true });
-  const problem = macBuild.here ? macLocal.build() : finishMacBuild(run, { repo: REPO, version, since: macBuild.since, runId: macBuild.runId, dir: MAC_DIR, onBuilt: succeeded("mac"), local: process.platform === "darwin" ? macLocal : null });
-  if (problem) failBuild("mac", `${problem}\nNothing was published${windowsBuild ? "; the Windows build is kept, so running pnpm release again reuses it instead of building it again" : ""}. Fix it, or pass --no-mac to release Windows only.`);
-}
-if (macBuild && !macBuild.here && record.built?.includes("mac")) keepBuild("mac", record.mac, macAhead ? null : MAC_DIR);
 
 const latestArgs = ["scripts/release/make-latest-json.mjs", "--notes-file", notesFile, "--release-dir", RELEASE_DIR];
 if (macBuild) latestArgs.push("--mac-dir", MAC_DIR);
