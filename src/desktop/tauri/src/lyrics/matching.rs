@@ -162,9 +162,7 @@ pub(super) fn track_rank(playing: (&str, &str, i64), found: (&str, &str, i64), a
     if !allow_title_fallback || !title_fallback_eligible(&playing_title) {
         return None;
     }
-    let Some(diff) = known_diff.filter(|diff| *diff <= FALLBACK_DURATION_TOLERANCE_MS) else {
-        return None;
-    };
+    let diff = known_diff.filter(|diff| *diff <= FALLBACK_DURATION_TOLERANCE_MS)?;
     if variant_conflict(&playing_title, &found_title) {
         return None;
     }
