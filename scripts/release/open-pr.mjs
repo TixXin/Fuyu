@@ -5,6 +5,7 @@ import { readRecord, verifiedAt } from "../mq/verify.mjs";
 import { mergedWith } from "../mq/upto.mjs";
 import { git, mainCheckoutOf, tryGit } from "../mq/settings.mjs";
 import { createNotifier } from "./notify.mjs";
+import { sleep } from "./smoke-test.mjs";
 import { readVersion, VERSION_FILES, writeVersion } from "./versions.mjs";
 
 const REPO = "TixXin/fuyu";
@@ -47,6 +48,28 @@ export function openRequest(args) {
   return { body, unverified: args.includes("--unverified") };
 }
 
+const runGh = (args) => spawnSync("gh", args, { encoding: "utf8" });
+
+export function ensurePr({ branch, version, body, label, gh = runGh, wait = sleep, lookups = 4 }) {
+  const find = () => gh(["pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number,url", "--jq", ".[0].url // \"\""]).stdout?.trim() ?? "";
+  const title = `Release ${version}`;
+  let url = find();
+  if (!url) {
+    const made = gh(["pr", "create", "--repo", REPO, "--base", "main", "--head", branch, "--title", title, "--body-file", body, ...(label ? ["--label", MAC_VERIFIED] : [])]);
+    if (made.status === 0) return { url: made.stdout.trim().split("\n").pop(), created: true };
+    const reason = made.stderr?.trim() || `gh exited with ${made.status}`;
+    for (let attempt = 0; attempt < lookups && !url; attempt += 1) {
+      if (attempt > 0) wait(5000);
+      url = find();
+    }
+    if (!url) throw new Error(`Could not open the PR: ${reason}`);
+    console.warn(`gh pr create failed (${reason.split("\n")[0]}), but ${url} is open on ${branch}; carrying on with it.`);
+  }
+  gh(["pr", "edit", url, "--repo", REPO, "--title", title, "--body-file", body, ...(label ? ["--add-label", MAC_VERIFIED] : [])]);
+  if (!label) gh(["pr", "edit", url, "--repo", REPO, "--remove-label", MAC_VERIFIED]);
+  return { url, created: false };
+}
+
 function run(command, args) {
   const result = spawnSync(command, args, { stdio: "inherit", windowsHide: true, shell: process.platform === "win32" && command !== process.execPath });
   return result.status === 0;
@@ -75,16 +98,7 @@ function open({ body, unverified }) {
   const current = tryGit(["ls-remote", "origin", ref]).out.split(/\s+/)[0] ?? "";
   if (!run("git", ["push", `--force-with-lease=${ref}:${current}`, "origin", `${rev}:${ref}`])) throw new Error(`Could not push ${branch}.`);
   if (macLabel) spawnSync("gh", ["label", "create", MAC_VERIFIED, "--repo", REPO, "--force", "--color", "0e8a16", "--description", "Release PR verified on a Mac, or only bumping the version and docs: CI skips rust-macos"], { encoding: "utf8" });
-  const listed = spawnSync("gh", ["pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number,url", "--jq", ".[0].url // \"\""], { encoding: "utf8" });
-  let url = listed.stdout?.trim();
-  if (!url) {
-    const made = spawnSync("gh", ["pr", "create", "--repo", REPO, "--base", "main", "--head", branch, "--title", `Release ${version}`, "--body-file", body, ...(macLabel ? ["--label", MAC_VERIFIED] : [])], { encoding: "utf8" });
-    if (made.status !== 0) throw new Error(`Could not open the PR: ${made.stderr.trim()}`);
-    url = made.stdout.trim().split("\n").pop();
-  } else {
-    spawnSync("gh", ["pr", "edit", url, "--repo", REPO, "--title", `Release ${version}`, "--body-file", body, ...(macLabel ? ["--add-label", MAC_VERIFIED] : [])], { encoding: "utf8" });
-    if (!macLabel) spawnSync("gh", ["pr", "edit", url, "--repo", REPO, "--remove-label", MAC_VERIFIED], { encoding: "utf8" });
-  }
+  const { url } = ensurePr({ branch, version, body, label: macLabel });
   const carried = Number(tryGit(["rev-list", "--count", "--no-merges", `origin/main..${rev}`]).out || 0);
   const notify = createNotifier({ prefix: `Fuyu v${version} · ` });
   console.log(`✓ ${url}: ${carried} commit(s) with the version bump; its CI runs now.`);
