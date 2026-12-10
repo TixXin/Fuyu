@@ -30,6 +30,15 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
   },
+  locales: {
+    "zh-Hans": {
+      ios: {
+        CFBundleDisplayName: "浮屿",
+        NSLocalNetworkUsageDescription: "浮屿要通过局域网连接你的电脑，才能显示 AI 会话、审批和待办。",
+        NSCameraUsageDescription: "浮屿用相机扫描电脑上显示的配对码。",
+      },
+    },
+  },
   web: {
     favicon: "./assets/favicon.png",
     output: "single",
@@ -42,6 +51,7 @@ const config: ExpoConfig = {
     "expo-router",
     "expo-localization",
     "expo-secure-store",
+    ["expo-camera", { cameraPermission: camera, microphonePermission: false, recordAudioAndroid: false }],
     "react-native-quick-crypto",
     ["expo-build-properties", { android: { usesCleartextTraffic: true } }],
   ],

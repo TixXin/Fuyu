@@ -1,15 +1,26 @@
 import "../src/platform/polyfills";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
+import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { connection } from "../src/core/connection.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 
 export default function RootLayout() {
   const palette = useTheme();
+  useEffect(() => {
+    void connection.load();
+    const subscription = AppState.addEventListener("change", (state) => connection.setActive(state === "active"));
+    return () => subscription.remove();
+  }, []);
   return (
     <SafeAreaProvider>
       <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.background } }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.background } }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="scan" options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: "#000000" } }} />
+      </Stack>
     </SafeAreaProvider>
   );
 }
