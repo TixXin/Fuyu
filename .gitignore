@@ -16,6 +16,7 @@ src/desktop/tauri/tauri.release.conf.json
 /src-tauri/
 /video/
 /bot/
+/ai-guide/
 
 # Output of `tsc -b` (src/desktop/ui/tsconfig.node.json is composite). A stray vite.config.js would
 # win over vite.config.ts, so keep these out of the tree.
