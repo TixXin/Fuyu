@@ -46,13 +46,14 @@ description: >
    - GitHub 的 Mac 机器不够时，任务排 15 分钟没排到会被取消（注释写 `not acquired by Runner`），不是代码问题。`pnpm mq:wait` 认得出，自动重跑没过的任务（最多 2 次）；它没在跑时，手动 `gh run rerun <运行号> --failed`，别等。`pnpm release` 的处理见第 7 步。
 7. 合入后在发版目录 `git fetch origin && git checkout --detach <合并提交>`，后台运行 `pnpm release`（本机已有一份在跑时它直接退出：同一段对话可能有两个副本在发，见到这个报错就去盯那一份的日志，不要重启），日志写到 scratchpad。它会：代码树和预构建一样、或 `main` 只多了不进安装包的文件时直接用预构建（日志里有 `Using the prebuild`），否则在 GitHub Actions 上编 Windows 和 Mac 版（各约 10–15 分钟，Mac 常要先排队；正式版顺带打出未签名 `.msix` 放到主工作区 `src/desktop/tauri/target/msix/`，不上传 GitHub Release，测试版不打）；下载回来用本机私钥签名，上传草稿并核对 SHA-256，等 `release-smoke.yml` 冒烟测试（用了预构建时 Windows 一编完就开始测，否则测草稿，约 1 分钟），通过才公开；然后换主工作区的本机程序、刷新 beta 通道、读回两个通道、把这一版导入官网 fuyu.tix.xin 并读回、在 issue 下留言，关联任务都完成的 issue 顺手关掉。拿不准参数就跑 `pnpm release --help`：它和不认识的参数都只打印用法后退出，不会开始发版。
    - **Mac 排不到机器**：`pnpm release` 一直重跑到 90 分钟才放弃，已经编好签好的 Windows 包留着。发版机是 Apple 芯片 Mac 且证书配好了（`node scripts/release/mac-local.mjs check` 打 `✓`）时，GitHub 第一次因为没机器取消 Mac 构建，它就改在本机编，签名和 CI 一样；没配好只提示一次、继续在 GitHub 上重跑。配证书要用户在钥匙串里操作一次，步骤见 `docs/features/updater.md`「在本机编 Mac 版」，不要替用户动钥匙串。已经知道 GitHub 排不上时，直接 `pnpm release --mac-local`。
+   - **用户说「本地」**（「发版 本地」「发 beta 本地」「本地发」，用户定的）：第 7 步改跑 `pnpm release --local`，其余步骤照旧。在 Mac 上它把 Windows 版交给 winrel 编、拉回签名，Mac 版在本机编，不用 GitHub 构建也不用预构建；在 Windows 上它本机编 Windows 版，Mac 版仍在 GitHub 上编。要求整个工作区干净；winrel 连不上或编挂了什么都不发布，告诉用户，用户同意再去掉 `--local` 重跑。没说「本地」就照常用 GitHub：正常发版时构建已经藏在预构建里，本地编不更快。细节见 `docs/features/updater.md`「Mac 上的 `--local`」。
    - **重跑 `pnpm release`**（失败后或被打断）：同一版本、同一代码树上已经编成功的 Windows / Mac 构建直接复用（日志 `Reusing the … build that already succeeded`），只补编缺的那边，所以失败后直接重跑，不要加 `--no-prebuild`。
 8. **看日志，不只看退出码**（管道到 `tail` 时退出码总是 0）。要看到 `✓ Published`、`✓ Channels read back` 和 `Uploaded to the QQ bot inbox`；最后一行缺了就是没推分享图，按日志末尾的提示补推。
 9. **检查官方插件自动上架（用户定）**：发版完成后跑 `pnpm plugin:publish-official --dry-run`，有未上架或版本落后的官方插件直接跑 `pnpm plugin:publish-official --yes` 发起 `TixXin/fuyu-plugins` 上架 PR，防止随主程序合入的新官方插件漏上架。`package.json` 里 `fuyu.experimental` 非空的官方插件会被跳过（日志打 `[skip]`）：市场审核不收这类插件，放进上架 PR 只会让它挂，别手动加回去；去掉实验项后下一次运行自动补上。正式版还要确认日志末尾给出 `Microsoft Store package ready: …`，提醒用户将该 `.msix` 上传到 Partner Center 提交商店更新（见 `docs/features/microsoft-store.md`「已上架与后续发版更新」）。
 
 ## 出问题
 
-- CI 构建失败：什么都不会发布。看日志里的运行地址；GitHub Actions 整体不可用又急着发时，`pnpm release --local` 在本机编 Windows 版（要求整个工作区干净），Mac 版加 `--no-mac` 之后补。
+- CI 构建失败：什么都不会发布。看日志里的运行地址；GitHub Actions 整体不可用又急着发时，`pnpm release --local`（见第 7 步「用户说『本地』」）。
 - 发版目录被删了或坏了：`git worktree prune`，再按第 1 步重建。
 - 冒烟测试没过：Release 停在草稿，不会公开。看日志里的运行地址；修好后发下一个版本号，草稿用 `gh release delete <tag> --repo TixXin/Fuyu` 删掉（只删草稿，已公开的不删）。
 - 已公开但通道核对不对，或版本本身有问题：按 updater.md「撤回有问题的版本」，先告诉用户再动。

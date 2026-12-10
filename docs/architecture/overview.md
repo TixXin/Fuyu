@@ -90,6 +90,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
   - `vscode-extension`：切到会话终端的 VS Code 扩展，不在 workspace 里，`pnpm dlx @vscode/vsce package --no-dependencies` 打包。
   - `mobile-relay`：手机远控的零依赖无状态 E2EE 盲中继与 Docker Compose 一键自托管部署包（E113.4），不在 workspace 里，单测由根 `pnpm test` 自动覆盖。
   - `mobile-client`：手机远控的共享协议包（E113.5）：ECDH 握手与 AES-256-GCM 防重放帧、一次性配对码、局域网 → Tailscale → 中继三路选路、桌面网关；只用 WebCrypto，手机 App 和桌面插件共用，`node` 子路径是桌面直连的 WebSocket 服务端。不在 workspace 里，官方插件 `@fuyu/mobile-bridge` 按相对路径打进自己的产物，单测由根 `pnpm test` 自动覆盖。
+  - `jellyfish-pixel`：像素画风水母的造型、表情动作、上色和取格子（C177 的六种像素画风），只产出逐格颜色，不碰浏览器和画布。桌面岛（`src/desktop/ui/components/jellyfish/pixel/` 用画布画）和手机 App（用 SVG 画）按相对路径共用，不在 workspace 里，单测在 `tests/unit/island/`。
 - `plugins/`：插件市场，不进入发布产物。
   - `v3/official/` 第 3 版的官方插件。
   - 冻结的第 2 版市场，只给切换到 `TixXin/fuyu-plugins` 之前发布的旧岛屿读，内容不再改（E36.6.6）：`index.json` 与 `index.json.sig` 索引，`revoked.json` 与 `revoked.json.sig` 撤销名单，`packages/` 已签名的 zip；`signing-keys.json`（旧岛屿编译进去的可信公钥）、`legacy-index-key.json`（给索引签名的旧密钥）、`author-key.json`（官方作者公钥）。紧急撤销时用 `pnpm plugins:resign` 重签，见 [market-ops.md](plugins/market-ops.md)。第 2 版的示例插件、草稿、单文件 SDK 和协议描述已删除。

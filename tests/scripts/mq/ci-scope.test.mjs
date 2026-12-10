@@ -288,7 +288,7 @@ test("ci.yml wires all six scope outputs and check gate bash script matches ever
   assert.match(yml, /compare\/main\.\.\.\$GITHUB_SHA/);
   assert.match(yml, /schedule:/);
   assert.match(yml, /workflow_dispatch:/);
-  assert.match(yml, /node scripts\/ci\/scope\.mjs --event "\$EVENT" --files "\$changed"/);
+  assert.match(yml, /node scripts\/ci\/scope\.mjs --event "\$EVENT" --files "\$changed" --ci-patch "\$ci_patch"/);
   assert.match(yml, /node scripts\/check-doc-links\.mjs/);
   assert.match(yml, /\n  frontend:\n    needs: scope\n    if: needs\.scope\.outputs\.frontend == 'true'/);
   assert.match(yml, /\n  regression:\n    needs: scope\n    if: needs\.scope\.outputs\.regression == 'true'/);

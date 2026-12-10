@@ -53,20 +53,24 @@ jobs:
           MERGE_BASE: ${{ github.event.merge_group.base_sha }}
           MERGE_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
+          files_json="$RUNNER_TEMP/files.json"
           changed="$RUNNER_TEMP/changed.txt"
-          : > "$changed"
+          ci_patch="$RUNNER_TEMP/ci.patch"
+          : > "$files_json"
           if [ "$EVENT" = pull_request ]; then
-            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate -q '.[] | .filename, (.previous_filename // empty)' > "$changed"
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate > "$files_json"
           elif [ "$EVENT" = merge_group ] && [ -n "$MERGE_BASE" ] && [ -n "$MERGE_HEAD" ]; then
-            if ! gh api "repos/$GITHUB_REPOSITORY/compare/$MERGE_BASE...$MERGE_HEAD" --jq '.files[] | .filename, (.previous_filename // empty)' > "$changed"; then
-              : > "$changed"
+            if ! gh api "repos/$GITHUB_REPOSITORY/compare/$MERGE_BASE...$MERGE_HEAD" --jq '.files' > "$files_json"; then
+              : > "$files_json"
             fi
           elif [ "$EVENT" = push ]; then
-            if ! gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq '.files[] | .filename, (.previous_filename // empty)' > "$changed"; then
-              : > "$changed"
+            if ! gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq '.files' > "$files_json"; then
+              : > "$files_json"
             fi
           fi
-          node scripts/ci/scope.mjs --event "$EVENT" --files "$changed" | tee -a "$GITHUB_OUTPUT"
+          jq -r '.[] | .filename, (.previous_filename // empty)' "$files_json" > "$changed"
+          jq -r '.[] | select(.filename == ".github/workflows/ci.yml" and .status == "modified") | .patch // empty' "$files_json" > "$ci_patch"
+          node scripts/ci/scope.mjs --event "$EVENT" --files "$changed" --ci-patch "$ci_patch" | tee -a "$GITHUB_OUTPUT"
 
   docs:
     needs: scope

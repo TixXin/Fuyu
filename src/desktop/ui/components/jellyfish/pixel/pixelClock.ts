@@ -1,4 +1,4 @@
-import { PIXEL_TICK_MS } from "./pixelPoses.ts";
+import { PIXEL_TICK_MS } from "../../../../../../packages/jellyfish-pixel/src/pixelPoses.ts";
 
 type Wake = () => void;
 

@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { idsFromUrl } from "./flaky.mjs";
 
 export const MAX_SHORTAGE_RERUNS = 2;
@@ -71,4 +73,33 @@ export function runShortage(run, repo, runId) {
   const github = actions(run, repo);
   const failed = github.failed(runId);
   return failed.length > 0 && rerunStarved(github, failed, { log: () => {} }) === "rerun";
+}
+
+export function dryRunShortage(run, repo, runId) {
+  const github = actions(run, repo);
+  const failed = github.failed(runId);
+  const asked = [];
+  const reasons = failed.map(({ name, url }) => ({ name, url, messages: github.annotations(idsFromUrl(url).job) }));
+  const verdict = failed.length > 0 ? rerunStarved({ ...github, rerunFailed: (id) => asked.push(id) }, failed, { log: () => {} }) : null;
+  return { rerun: verdict === "rerun", runId: asked[0] ?? null, failed: reasons };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [command, runId, ...rest] = process.argv.slice(2);
+  const repoFlag = rest.indexOf("--repo");
+  const repo = repoFlag >= 0 ? rest[repoFlag + 1] : "TixXin/fuyu";
+  if (command !== "dry-run" || !/^\d+$/.test(runId ?? "") || !repo) {
+    console.error("usage: node scripts/mq/runnerShortage.mjs dry-run <run id> [--repo owner/name]");
+    process.exit(2);
+  }
+  const run = (cmd, args) => {
+    const result = spawnSync(cmd, args, { encoding: "utf8" });
+    return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+  };
+  const { rerun, failed } = dryRunShortage(run, repo, Number(runId));
+  for (const { name, url, messages } of failed) console.log(`  ${name}: ${url}\n    ${messages.length ? messages.join("\n    ") : "(no annotations)"}`);
+  console.log(rerun
+    ? `✓ run ${runId} only failed for want of a runner: pnpm release and mq:wait would rerun it (dry run, nothing was rerun).`
+    : `✗ run ${runId} ${failed.length ? "failed for another reason: it would be reported as a failure" : "has no failed jobs: there is nothing to rerun"} (dry run).`);
+  process.exit(rerun ? 0 : 1);
 }

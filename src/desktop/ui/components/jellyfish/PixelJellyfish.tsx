@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { useReducedMotion } from "../../lib/theme/useReducedMotion";
 import type { LivelyJelly } from "./useLivelyJelly";
 import { createPixelRenderer } from "./pixel/pixelRuntime";
-import type { PixelJellyfishStyle } from "./pixel/pixelStyles";
+import type { PixelJellyfishStyle } from "../../../../../packages/jellyfish-pixel/src/pixelStyles";
 import "./JellyfishMark.css";
 import "./PixelJellyfish.css";
 

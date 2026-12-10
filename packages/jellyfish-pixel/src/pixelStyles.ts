@@ -1,8 +1,7 @@
-import type { JellyfishStyle } from "../../../lib/settings/types";
 import type { PixelGridKey } from "./pixelGrids.ts";
 import type { PixelPaint } from "./pixelTones.ts";
 
-export type PixelJellyfishStyle = Exclude<JellyfishStyle, "vector">;
+export type PixelJellyfishStyle = "flat" | "sticker" | "mono" | "neon" | "chunky" | "fine";
 
 export const PIXEL_STYLES: Record<PixelJellyfishStyle, { paint: PixelPaint; grids: readonly PixelGridKey[] }> = {
   flat: { paint: "flat", grids: ["M", "S"] },

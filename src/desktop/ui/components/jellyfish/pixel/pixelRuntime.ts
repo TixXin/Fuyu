@@ -1,10 +1,10 @@
 import { cancelWake, pixelTick, wakeAt } from "./pixelClock.ts";
-import { composePixelJellyfish } from "./pixelCompose.ts";
-import { fitPixelGrid } from "./pixelFit.ts";
-import { PIXEL_GRIDS } from "./pixelGrids.ts";
-import { lookingPose, poseAt, stillPose, ticksUntilChange, type PixelMood } from "./pixelPoses.ts";
-import { PIXEL_STYLES, type PixelJellyfishStyle } from "./pixelStyles.ts";
-import { mixRgb, parseRgb, pixelTones, type Rgb } from "./pixelTones.ts";
+import { composePixelJellyfish } from "../../../../../../packages/jellyfish-pixel/src/pixelCompose.ts";
+import { fitPixelGrid } from "../../../../../../packages/jellyfish-pixel/src/pixelFit.ts";
+import { PIXEL_GRIDS } from "../../../../../../packages/jellyfish-pixel/src/pixelGrids.ts";
+import { lookingPose, poseAt, stillPose, ticksUntilChange, type PixelMood } from "../../../../../../packages/jellyfish-pixel/src/pixelPoses.ts";
+import { PIXEL_STYLES, type PixelJellyfishStyle } from "../../../../../../packages/jellyfish-pixel/src/pixelStyles.ts";
+import { mixRgb, parseRgb, pixelTones, type Rgb } from "../../../../../../packages/jellyfish-pixel/src/pixelTones.ts";
 
 export type PixelRenderOptions = { style: PixelJellyfishStyle; mood: PixelMood; paused: boolean; still: boolean; lookX: number; lookY: number };
 
