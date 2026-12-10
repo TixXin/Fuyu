@@ -14,8 +14,22 @@ export const PREBUILD_FILE = join(targetDir(mainCheckout(), PUBLISH_DIR), "prebu
 
 const LABELS = { windows: "Windows", mac: "macOS" };
 
-export function matchingPrebuild(record, { version, tree }) {
-  if (!record || record.version !== version || record.tree !== tree) return null;
+const SHIPPED_DOCS = ["docs/releases/", "docs/assets/logo/"];
+export const OUTSIDE_INSTALLER = ["docs/", "tests/", ".claude/"];
+
+export function shipsInInstaller(path) {
+  const clean = path.replaceAll("\\", "/");
+  return SHIPPED_DOCS.some((prefix) => clean.startsWith(prefix)) || !OUTSIDE_INSTALLER.some((prefix) => clean.startsWith(prefix));
+}
+
+export function changedFiles(run, from) {
+  const diff = run("git", ["-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", from, "HEAD"], { capture: true, allowFailure: true });
+  return diff.status === 0 ? diff.stdout.split("\n").map((line) => line.trim()).filter(Boolean) : null;
+}
+
+export function matchingPrebuild(record, { version, tree, changed = null }) {
+  if (!record || record.version !== version) return null;
+  if (record.tree !== tree && !(Array.isArray(changed) && changed.every((path) => !shipsInInstaller(path)))) return null;
   return Number.isInteger(record.windows) || Number.isInteger(record.mac) ? record : null;
 }
 
