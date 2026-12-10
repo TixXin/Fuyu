@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 import { ciVerdict, pushDraftPr, runCi } from "../../../scripts/mq/verifyCi.mjs";
-import { failedPages, formatElapsed, heartbeatLines, lastLineOf, nextRecord, verificationRefusal, verifiedAt, verifiedCover, verifyDirOf, verifyRequest } from "../../../scripts/mq/verify.mjs";
+import { runnerOptions } from "../../../scripts/run-regression.mjs";
+import { commandsFor, failedPages, formatElapsed, heartbeatLines, lastLineOf, nextRecord, verificationRefusal, verifiedAt, verifiedCover, verifyDirOf, verifyRequest } from "../../../scripts/mq/verify.mjs";
 
 const SHA = "a".repeat(40);
 const NEXT = "b".repeat(40);
@@ -22,6 +23,12 @@ test("verify runs every step by default, a page list means only the regression p
   assert.match(verifyRequest(["--only", "lint"]).error, /--only/);
   assert.match(verifyRequest(["--only", "exe", "--pages", "x"]).error, /--pages/);
   assert.match(verifyRequest(["a", "b"]).error, /一个提交号/);
+});
+
+test("the verify regression step starts Vite from a cold dependency cache like a fresh CI checkout", () => {
+  const [, script, ...args] = commandsFor(6).regression;
+  assert.equal(script, "test:regression");
+  assert.deepEqual(runnerOptions(args).vite, { optimizeDeps: { force: true } });
 });
 
 test("failed regression pages are read from the runner's ✗ lines", () => {

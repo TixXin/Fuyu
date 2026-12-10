@@ -11,9 +11,9 @@ import { planIncrementalSteps, suggestBisect } from "./verifyScope.mjs";
 export const STEPS = ["verify", "regression", "exe", "ci"];
 const REGRESSION_JOBS_LOCAL = Math.min(6, Math.max(3, Math.floor(os.availableParallelism() / 3)));
 const REGRESSION_JOBS_REMOTE = 6;
-const commandsFor = (regressionJobs) => ({
+export const commandsFor = (regressionJobs) => ({
   verify: ["pnpm", "verify"],
-  regression: ["pnpm", "test:regression", "--jobs", String(regressionJobs)],
+  regression: ["pnpm", "test:regression", "--jobs", String(regressionJobs), "--fresh-deps"],
   exe: ["pnpm", "build:exe"],
 });
 const DOCS_ONLY = /(^docs\/|\.md$)/;
