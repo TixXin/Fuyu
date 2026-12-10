@@ -62,6 +62,10 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(async () => ({
   plugins: [desktopEntryPlugin(), stripDevI18nPlugin(), fontScaleCssPlugin(), react(), releaseDatesPlugin()],
 
+  optimizeDeps: {
+    entries: [ENTRY, "tests/regression/**/*.html", "scripts/island-lab/index.html"],
+  },
+
   build: {
     rollupOptions: {
       input: ENTRY,
