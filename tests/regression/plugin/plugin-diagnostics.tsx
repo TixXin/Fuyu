@@ -89,7 +89,7 @@ try {
   const ids = rows().map((row) => row.dataset.diagRow!);
   check(ipc.builtins.every((builtin) => ids.includes(builtin.id)) && ids.includes("@fuyu/weather") && !ids.includes("counter"), "Show all lists every built-in module next to installed plugins");
   const nameParts = (id: string) => [...(safe.querySelector(`[data-diag-row='${id}'] .plugin-diag__name`)?.querySelectorAll(".plugin-diag__id, .plugin-diag__name-text") ?? [])].map((part) => part.textContent).join("|");
-  check(nameParts("agents") === `@fuyu/agents|${t.builtinNames.agents}` && nameParts(PLUGIN.weather.id) === `${PLUGIN.weather.id}|${locale === "en" ? "Weather" : "天气"}` && nameParts(PLUGIN.feeds.id) === `${PLUGIN.feeds.id}|${PLUGIN.feeds.name}`, "Every row shows its id, then its display name when it has one");
+  check(nameParts("agents") === `${t.builtinNames.agents}|@fuyu/agents` && nameParts(PLUGIN.weather.id) === `${locale === "en" ? "Weather" : "天气"}|${PLUGIN.weather.id}` && nameParts(PLUGIN.feeds.id) === `${PLUGIN.feeds.name}|${PLUGIN.feeds.id}`, "Every row shows its display name, then its id");
   await click(safe.querySelector("[data-diag-row='agents']"));
   check(opened.includes("safe:agents"), "Clicking a built-in module opens its own settings page");
   await click(safe.querySelector(`[data-diag-row='${PLUGIN.feeds.id}']`));

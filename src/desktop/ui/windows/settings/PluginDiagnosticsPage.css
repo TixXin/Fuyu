@@ -316,14 +316,14 @@
 .plugin-diag__id {
   min-width: 0;
   overflow: hidden;
-  font-weight: 500;
+  color: var(--text-2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .plugin-diag__name-text {
   flex: none;
-  color: var(--text-2);
+  font-weight: 500;
 }
 
 .plugin-diag__dot {
