@@ -291,13 +291,14 @@ export function pushCommit({
   now = Date.now,
   sleep = sleepSync,
   pollMs = 50,
+  alsoRefs = [],
 }) {
   const lockPath = pushLockPath(remote, env);
   const release = acquirePushLock(lockPath, { host, isAlive, now, sleep, log, pollMs });
   try {
     const args = ["push", "--quiet", "--no-verify"];
     if (receivePack) args.push(`--receive-pack=${receivePack}`);
-    args.push(remote, `${sha}:${ref}`);
+    args.push(remote, `${sha}:${ref}`, ...alsoRefs);
     return spawnSync("git", args, {
       cwd,
       env: { ...env, GIT_SSH_COMMAND: env.GIT_SSH_COMMAND || ["ssh", ...SSH].join(" ") },
@@ -309,6 +310,12 @@ export function pushCommit({
   }
 }
 
+export function trackingRefspecs(cwd) {
+  const found = spawnSync("git", ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/main"], { cwd, encoding: "utf8" });
+  const sha = found.status === 0 ? found.stdout.trim() : "";
+  return sha ? [`+${sha}:refs/remotes/origin/main`] : [];
+}
+
 const readPs1 = (name) => readFileSync(path.join(HERE, name), "utf8").replace(/^\uFEFF/, "");
 
 export function prepushCommit(sha, config, { cwd = process.cwd(), env = process.env, log = console.log } = {}) {
@@ -317,7 +324,7 @@ export function prepushCommit(sha, config, { cwd = process.cwd(), env = process.
   const prepared = ssh(config, jobScript({ step: "prepare", root: config.root, origin }, body), ["ignore", "pipe", "pipe"]);
   if (prepared.status !== 0) return false;
   const id = `verify-${jobId()}`;
-  const pushed = pushCommit({ cwd, env, remote: `${config.host}:${config.root}/repo`, sha, ref: `refs/fuyu-jobs/${id}`, host: config.host, log });
+  const pushed = pushCommit({ cwd, env, remote: `${config.host}:${config.root}/repo`, sha, ref: `refs/fuyu-jobs/${id}`, host: config.host, log, alsoRefs: trackingRefspecs(cwd) });
   return pushed.status === 0;
 }
 
@@ -342,7 +349,7 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
       log(`[heavy:remote] 打包本机改动失败：${error.message}`);
       return null;
     }
-    const pushed = pushCommit({ cwd, env, remote: `${config.host}:${config.root}/repo`, sha: snapshot.sha, ref: `refs/fuyu-jobs/${id}`, host: config.host, log });
+    const pushed = pushCommit({ cwd, env, remote: `${config.host}:${config.root}/repo`, sha: snapshot.sha, ref: `refs/fuyu-jobs/${id}`, host: config.host, log, alsoRefs: trackingRefspecs(cwd) });
     if (pushed.status !== 0) {
       log(`[heavy:remote] 代码送不到 ${config.host}：${pushed.stderr.trim()}`);
       return null;

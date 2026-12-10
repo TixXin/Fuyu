@@ -7,7 +7,7 @@ import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { targetDir, TARGET_ROOT_ENV } from "../../../scripts/build-dirs.mjs";
 import { run } from "../../../scripts/heavy/heavy.mjs";
-import { DEFAULT_IDLE_TIMEOUT_SEC, followJob, forwardedEnv, isTestCommand, jobScript, psLiteral, pushCommit, pushLockPath, remoteConfig, remoteIdleTimeoutSec, snapshotCommit } from "../../../scripts/heavy/remote.mjs";
+import { DEFAULT_IDLE_TIMEOUT_SEC, followJob, forwardedEnv, isTestCommand, jobScript, psLiteral, pushCommit, pushLockPath, remoteConfig, remoteIdleTimeoutSec, snapshotCommit, trackingRefspecs } from "../../../scripts/heavy/remote.mjs";
 
 const saved = (json) => () => JSON.stringify(json);
 
@@ -273,7 +273,7 @@ test("concurrent pushes of the same new commit to one repository all succeed", a
   }
 });
 
-test("pushCommit reclaims a stale lock left behind by an exited process", () => {
+test("pushCommit reclaims a stale lock left behind by an exited process and carries origin/main along", () => {
   const root = mkdtempSync(path.join(tmpdir(), "heavy-push-stale-"));
   const src = path.join(root, "src");
   const dst = path.join(root, "dst.git");
@@ -294,9 +294,12 @@ test("pushCommit reclaims a stale lock left behind by an exited process", () => 
     mkdirSync(lockPath, { recursive: true });
     writeFileSync(path.join(lockPath, "owner.json"), JSON.stringify({ pid: 999_999, token: "dead", since: Date.now() - 60_000 }));
 
-    const res = pushCommit({ cwd: src, env, remote: dst, sha, ref: "refs/fuyu-jobs/stale-1", receivePack: null, isAlive: () => false, log: () => {} });
+    assert.deepEqual(trackingRefspecs(src), []);
+    git(src, "update-ref", "refs/remotes/origin/main", sha);
+    const res = pushCommit({ cwd: src, env, remote: dst, sha, ref: "refs/fuyu-jobs/stale-1", receivePack: null, isAlive: () => false, log: () => {}, alsoRefs: trackingRefspecs(src) });
     assert.equal(res.status, 0, res.stderr);
     assert.equal(git(dst, "rev-parse", "refs/fuyu-jobs/stale-1"), sha);
+    assert.equal(git(dst, "rev-parse", "refs/remotes/origin/main"), sha);
     assert.equal(existsSync(lockPath), false);
   } finally {
     rmSync(root, { recursive: true, force: true });

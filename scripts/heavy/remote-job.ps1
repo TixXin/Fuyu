@@ -119,6 +119,21 @@ function Get-LogSize([string]$logPath) {
   }
 }
 
+function Get-ProcessTreeLines([int]$rootId) {
+  $all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Select-Object ProcessId, ParentProcessId, CommandLine)
+  $lines = @()
+  $queue = [System.Collections.Generic.Queue[int]]::new()
+  $queue.Enqueue($rootId)
+  while ($queue.Count -gt 0) {
+    $id = $queue.Dequeue()
+    foreach ($child in $all | Where-Object { $_.ParentProcessId -eq $id }) {
+      $lines += "  pid $($child.ProcessId): $($child.CommandLine)"
+      $queue.Enqueue([int]$child.ProcessId)
+    }
+  }
+  return $lines
+}
+
 function Invoke-MonitoredNode([string]$script, [object[]]$argv, [string]$workDir, [string]$logPath, [int]$idleTimeoutSec) {
   $nodeExe = (Get-Command node).Source
   $psi = [System.Diagnostics.ProcessStartInfo]::new($nodeExe)
@@ -139,7 +154,8 @@ function Invoke-MonitoredNode([string]$script, [object[]]$argv, [string]$workDir
       $lastSize = $size
       $lastAt = Get-Date
     } elseif ($idleTimeoutSec -gt 0 -and ((Get-Date) - $lastAt).TotalSeconds -ge $idleTimeoutSec) {
-      Write-Host "[heavy:remote] 超过 $idleTimeoutSec 秒无输出，终止进程树（pid $($child.Id)）并释放槽位。"
+      Write-Host "[heavy:remote] 超过 $idleTimeoutSec 秒无输出，终止进程树（pid $($child.Id)）并释放槽位。中止时还在跑的子命令（最后一行是最里层）："
+      foreach ($line in Get-ProcessTreeLines $child.Id) { Write-Host $line }
       & taskkill /PID $child.Id /T /F 2>&1 | Out-Null
       try { [void]$child.WaitForExit(5000) } catch {}
       $child.Dispose()

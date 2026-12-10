@@ -33,6 +33,32 @@ test("a job nested inside another queued job leaves pruning to the outer one", (
   assert.equal(pruned, 0);
 });
 
+test("a re-runnable remote job aborted for silence is retried once, other jobs are not", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "heavy-run-"));
+  const env = { FUYU_HEAVY_DIR: dir, FUYU_HEAVY: "" };
+  const attempt = (label, codes) => {
+    const calls = [];
+    const logs = [];
+    const code = run(["--label", label, "--", "node", "scripts/land-check.mjs"], env, {
+      afterJob: () => {},
+      log: (line) => logs.push(line),
+      remote: () => { calls.push(label); return codes[calls.length - 1]; },
+      hostOf: () => ({ host: "winrel-test", root: "C:/fuyu-runner", worktrees: 1, fallback: "fail" }),
+    });
+    return { code, calls: calls.length, logs };
+  };
+  try {
+    const retried = attempt("verify", [124, 0]);
+    assert.deepEqual([retried.code, retried.calls], [0, 2]);
+    assert.ok(retried.logs.some((line) => line.includes("重试一次")));
+    assert.deepEqual([attempt("verify", [124, 124]).code, attempt("verify", [124, 124]).calls], [124, 2]);
+    assert.deepEqual([attempt("verify", [1]).code, attempt("verify", [1]).calls], [1, 1]);
+    assert.deepEqual([attempt("test:changed", [124, 0]).code, attempt("test:changed", [124, 0]).calls], [124, 1]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("cargo build commands without a target dir default to src/desktop/tauri/target/agents", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "heavy-run-"));
   const baseEnv = { FUYU_HEAVY_DIR: dir, FUYU_HEAVY_SLOTS: "1", FUYU_HEAVY: "", FUYU_HEAVY_REMOTE: "off" };
