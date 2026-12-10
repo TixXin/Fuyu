@@ -100,6 +100,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     height: window.innerHeight || 800,
   }));
   const [popoverId, setPopoverId] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const cardRefs = useRef(new Map<string, HTMLDivElement>());
   const closePopover = useCallback(() => setPopoverId(null), []);
   const { drag, resize, beginDrag, moveDrag, finishDrag, beginResize, moveResize, finishResize } =
@@ -167,20 +168,29 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
 
   const reportRects = useCallback(() => {
     const rects: DesktopWidgetRect[] = [];
-    for (const node of cardRefs.current.values()) {
+    for (const [id, node] of cardRefs.current.entries()) {
       const box = node.getBoundingClientRect();
       if (box.width > 0 && box.height > 0) {
         rects.push({ x: box.left, y: box.top, width: box.width, height: box.height });
       }
+      if (id === hoveredId || id === popoverId || drag?.id === id) {
+        const extBar = node.querySelector<HTMLElement>(".desktop-widget-card__bar--external");
+        if (extBar) {
+          const barBox = extBar.getBoundingClientRect();
+          if (barBox.width > 0 && barBox.height > 0) {
+            rects.push({ x: barBox.left, y: barBox.top, width: barBox.width, height: barBox.height });
+          }
+        }
+      }
     }
     void setDesktopWidgetRects(rects).catch(() => undefined);
-  }, []);
+  }, [drag?.id, hoveredId, popoverId]);
 
   useLayoutEffect(() => {
     reportRects();
     const frame = window.requestAnimationFrame(reportRects);
     return () => window.cancelAnimationFrame(frame);
-  }, [drag, popoverId, reportRects, resize, visibleWidgets, viewport]);
+  }, [drag, hoveredId, popoverId, reportRects, resize, visibleWidgets, viewport]);
 
   const handleCardClickCapture = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
@@ -255,6 +265,8 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
           ? { width: resizing.width, height: resizing.height }
           : desktopWidgetDimensions(renderSize, item);
         const clamped = clampDesktopWidgetPosition(item.x, item.y, renderSize, viewport.width, viewport.height, dims);
+        const cardX = resizing ? resizing.x : clamped.x;
+        const cardY = resizing ? resizing.y : clamped.y;
         const moving = drag?.id === item.id ? drag : null;
         const effectiveMonitor = resolveWidgetMonitorKey(item, settings.monitorKey, monitors);
         const canMoveMonitor = !settings.locked && monitors.length > 1;
@@ -265,8 +277,8 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             item={item}
             entry={entry}
             renderSize={renderSize}
-            x={clamped.x}
-            y={clamped.y}
+            x={cardX}
+            y={cardY}
             width={dims.width}
             height={dims.height}
             dx={moving?.dx ?? 0}
@@ -289,9 +301,12 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             onBeginDrag={beginDrag(item)}
             onMoveDrag={moveDrag}
             onEndDrag={finishDrag}
-            onBeginResize={beginResize(item, dims.width, dims.height, entry?.desktopMeta?.resizable)}
+            onBeginResize={beginResize(item, cardX, cardY, dims.width, dims.height, entry?.desktopMeta?.resizable)}
             onMoveResize={moveResize}
             onEndResize={finishResize}
+            onHoverChange={(hovered) =>
+              setHoveredId((current) => (hovered ? item.id : current === item.id ? null : current))
+            }
             onCycleSize={() =>
               save((prev) => cycleDesktopWidgetSize(prev, item.id, availableSizes, viewport.width, viewport.height))
             }

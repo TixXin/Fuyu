@@ -9,11 +9,42 @@ import {
   updateDesktopWidgetConfig,
 } from "./appearance.ts";
 import {
+  DESKTOP_CANVAS_MARGIN,
+  DESKTOP_CARD_GAP,
+  DESKTOP_GRID_STEP,
+  MAX_DESKTOP_HEIGHT,
+  MAX_DESKTOP_WIDTH,
+  MIN_DESKTOP_HEIGHT,
+  MIN_DESKTOP_WIDTH,
+} from "./constants.ts";
+import {
+  DESKTOP_RESIZE_DIRECTIONS,
+  computeResizedRect,
+  updateDesktopWidgetRect,
+  type DesktopResizeBounds,
+  type DesktopResizeDirection,
+} from "./resize.ts";
+import {
   STARTER_DESKTOP_WIDGETS,
   type DesktopWidgetItem,
   type DesktopWidgetSize,
   type DesktopWidgetsSettings,
 } from "./types.ts";
+
+export {
+  DESKTOP_CANVAS_MARGIN,
+  DESKTOP_CARD_GAP,
+  DESKTOP_GRID_STEP,
+  DESKTOP_RESIZE_DIRECTIONS,
+  MAX_DESKTOP_HEIGHT,
+  MAX_DESKTOP_WIDTH,
+  MIN_DESKTOP_HEIGHT,
+  MIN_DESKTOP_WIDTH,
+  computeResizedRect,
+  updateDesktopWidgetRect,
+  type DesktopResizeBounds,
+  type DesktopResizeDirection,
+};
 
 export {
   nextMonitorKey,
@@ -31,14 +62,6 @@ export {
   updateDesktopWidgetAppearance,
   updateDesktopWidgetConfig,
 };
-
-export const DESKTOP_GRID_STEP = 16;
-export const DESKTOP_CANVAS_MARGIN = 16;
-export const DESKTOP_CARD_GAP = 16;
-export const MIN_DESKTOP_WIDTH = 128;
-export const MAX_DESKTOP_WIDTH = 960;
-export const MIN_DESKTOP_HEIGHT = 96;
-export const MAX_DESKTOP_HEIGHT = 720;
 
 export const DESKTOP_WIDGET_BOX: Readonly<Record<DesktopWidgetSize, { width: number; height: number }>> = {
   s: { width: 208, height: 144 },

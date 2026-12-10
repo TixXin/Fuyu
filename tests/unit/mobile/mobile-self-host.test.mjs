@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyLinkSettings, normalizeRelayUrl, readLinkSettings } from "../../../src/mobile/src/core/selfHost.ts";
+import { applyLinkSettings, normalizeRelayUrl, reachableFrom, readLinkSettings } from "../../../src/mobile/src/core/selfHost.ts";
 
 const endpoints = { lan: ["ws://192.168.1.5:47899/ws"], tailscale: ["ws://100.64.0.2:47899/ws"], relay: { url: "wss://relay.fuyu.app/ws", room: "room-abcdefgh12345678", accessCode: "desk" } };
 
@@ -44,4 +44,12 @@ test("a self-hosted relay replaces the address and access code but keeps the com
 test("a self-hosted relay is skipped when the pairing code carried no room", () => {
   const out = applyLinkSettings({ ...endpoints, relay: null }, { mode: "selfHost", relayUrl: "wss://mine.example/ws", accessCode: "" });
   assert.equal(out.relay, null);
+});
+
+test("a page served over https only keeps the links the browser lets it open", () => {
+  const endpoints = { lan: ["ws://192.168.1.5:47821/ws"], tailscale: ["ws://100.64.1.2:47821/ws", "wss://desk.tail.ts.net/ws"], relay: { url: "wss://relay.example.com/ws", room: "r1" } };
+  assert.deepEqual(reachableFrom(endpoints, "https:"), { lan: [], tailscale: ["wss://desk.tail.ts.net/ws"], relay: { url: "wss://relay.example.com/ws", room: "r1" } });
+  assert.equal(reachableFrom({ ...endpoints, relay: { url: "ws://relay.local/ws", room: "r1" } }, "https:").relay, null);
+  assert.deepEqual(reachableFrom(endpoints, "http:"), endpoints);
+  assert.deepEqual(reachableFrom(endpoints, undefined), endpoints);
 });

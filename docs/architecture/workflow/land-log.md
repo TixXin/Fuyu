@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-10 | Mac | #1896 | 10 | 约 26 分 | 47 分 | 2 | ① exe 第一次在 winrel 上 600 秒无输出被中止，自动重试后过，白耗约 28 分；② 首轮 verify 里 `remote-job.ps1` 空闲超时测试（winrel 计时）和回归页 `settings/settings-feature-off.html`「关翻译后 AI 服务页」挂了，这批没碰，`--only verify,regression` 重跑过；CI 一次过（ci.yml 改了代码行，照跑全量 rust-macos 12 分） | exe 卡住是这批最大耗时，winrel 的 build:exe 无输出卡住要查；两条偶发再出现就派人 |
 | 2026-12-10 | Mac | #1892 | 12 | 约 23 分 | 7 分 | 1 | 无（碰了 `scripts/gate`、`scripts/mq`、`scripts/release`，推手审 diff 后 `mq:verify` 一轮全过，exe 沿用上一轮） | 无 |
 | 2026-12-10 | Mac | #1891 | 13 | 约 56 分 | 23 分 | 1（autoland 验） | 无；autoland 12:21 开始验，12:36 验完发 review 报警等推手审 `.github`、`scripts/release` 的 diff，叫醒推手失败（ListAgents 只列有进程的会话），新推手接班后 12:43 审完即推，复用草稿 PR 的绿勾，12:44 合入；用时里约 8 分是等人审 | 叫醒推手要换成不靠 ListAgents 的办法；review 报警没带开始验证时间和等待分钟，推手手算记错过一次 |
 | 2026-12-10 | Mac | #1890 | 6 | 约 5 分 | 12 分 | 1 | CI 的 regression (3/3) 里 `agent/agent-sessions-interact.html`「minimal：菜单里 ↓ 选下一项」挂了，这批没碰这块，rerun 后过；最近 15 次 CI 里只这一次挂，按偶发处理 | 这页的菜单键盘检查在 CI 上偶发，待派人查 |

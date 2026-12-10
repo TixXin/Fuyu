@@ -4,10 +4,12 @@ import {
   addDesktopWidgetInstance,
   clampDesktopOpacity,
   clampDesktopWidgetPosition,
+  computeResizedRect,
   cycleDesktopWidgetSize,
   DEFAULT_DESKTOP_WIDGETS_SETTINGS,
   DESKTOP_CANVAS_MARGIN,
   DESKTOP_GRID_STEP,
+  DESKTOP_RESIZE_DIRECTIONS,
   nextMonitorKey,
   normalizeDesktopWidgetsSettings,
   removeDesktopWidgetInstance,
@@ -21,6 +23,7 @@ import {
   updateDesktopWidgetConfig,
   updateDesktopWidgetDimensions,
   updateDesktopWidgetPosition,
+  updateDesktopWidgetRect,
   widgetIdOf,
   widgetsForMonitor,
 } from "../../../src/desktop/ui/features/desktop-widgets/layout.ts";
@@ -195,4 +198,57 @@ test("multi-instance cards, free resizing, per-card appearance, and config norma
   state = removeDesktopWidgetInstance(reparsed, "weather#2");
   assert.equal(state.widgets.some((item) => item.id === "weather#2"), false);
   assert.equal(state.widgets.some((item) => item.id === "weather"), true);
+});
+
+test("computeResizedRect supports all 8 directions, keeps opposite edges pinned, and enforces bounds", () => {
+  assert.equal(DESKTOP_RESIZE_DIRECTIONS.length, 8);
+  const origin = { x: 208, y: 160, width: 320, height: 176 };
+  const viewport = { width: 1280, height: 800 };
+  const bounds = { minWidth: 160, minHeight: 112, maxWidth: 480, maxHeight: 320, step: 16 };
+
+  const east = computeResizedRect(origin, "e", 34, 50, viewport, bounds);
+  assert.deepEqual(east, { x: 208, y: 160, width: 352, height: 176 });
+
+  const west = computeResizedRect(origin, "w", -34, 0, viewport, bounds);
+  assert.deepEqual(west, { x: 176, y: 160, width: 352, height: 176 });
+  assert.equal(west.x + west.width, origin.x + origin.width);
+
+  const westMin = computeResizedRect(origin, "w", 300, 0, viewport, bounds);
+  assert.deepEqual(westMin, { x: 368, y: 160, width: 160, height: 176 });
+  assert.equal(westMin.x + westMin.width, origin.x + origin.width);
+
+  const north = computeResizedRect(origin, "n", 0, -34, viewport, bounds);
+  assert.deepEqual(north, { x: 208, y: 128, width: 320, height: 208 });
+  assert.equal(north.y + north.height, origin.y + origin.height);
+
+  const nw = computeResizedRect(origin, "nw", -48, -32, viewport, bounds);
+  assert.deepEqual(nw, { x: 160, y: 128, width: 368, height: 208 });
+  assert.equal(nw.x + nw.width, origin.x + origin.width);
+  assert.equal(nw.y + nw.height, origin.y + origin.height);
+
+  const ne = computeResizedRect(origin, "ne", 64, -32, viewport, bounds);
+  assert.deepEqual(ne, { x: 208, y: 128, width: 384, height: 208 });
+  assert.equal(ne.y + ne.height, origin.y + origin.height);
+
+  const sw = computeResizedRect(origin, "sw", -32, 48, viewport, bounds);
+  assert.deepEqual(sw, { x: 176, y: 160, width: 352, height: 224 });
+  assert.equal(sw.x + sw.width, origin.x + origin.width);
+
+  const se = computeResizedRect(origin, "se", 400, 400, viewport, bounds);
+  assert.deepEqual(se, { x: 208, y: 160, width: 480, height: 320 });
+
+  const clampedLeft = computeResizedRect({ x: 32, y: 32, width: 208, height: 144 }, "w", -200, 0, viewport, { maxWidth: 480 });
+  assert.equal(clampedLeft.x, DESKTOP_CANVAS_MARGIN);
+  assert.equal(clampedLeft.x + clampedLeft.width, 32 + 208);
+
+  const smooth = computeResizedRect(origin, "nw", -13, -9, viewport, bounds, { snap: false });
+  assert.deepEqual(smooth, { x: 195, y: 151, width: 333, height: 185 });
+
+  let state = normalizeDesktopWidgetsSettings(null);
+  state = updateDesktopWidgetRect(state, "todos", nw, viewport.width, viewport.height, bounds);
+  const updated = state.widgets.find((item) => item.id === "todos");
+  assert.equal(updated?.x, 160);
+  assert.equal(updated?.y, 128);
+  assert.equal(updated?.width, 368);
+  assert.equal(updated?.height, 208);
 });

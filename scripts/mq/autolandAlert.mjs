@@ -2,9 +2,10 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { formatMinutes } from "./autolandPlan.mjs";
+import { wakeLander, wakeNote } from "./autolandWake.mjs";
 
 export const ALERT_FILE = "land-alert.json";
-export const PUSHER_NAME = "[推手]";
 
 export function dispatchDir(env = process.env) {
   return env.FUYU_DISPATCH_DIR?.trim() || path.join(os.homedir(), ".fuyu-dispatch");
@@ -29,35 +30,10 @@ export function alertMessage(alert) {
     alert.pr ? `PR：#${alert.pr}` : null,
     alert.failed?.length ? `挂的项：${alert.failed.join("、")}` : null,
     alert.batch ? `这一批：${alert.commits} 个提交，到 ${alert.batch.slice(0, 9)}` : null,
+    alert.startedAt ? `开始验证：${alert.startedAt}；land-log「等待」写约 ${formatMinutes(alert.waitMinutes ?? 0)}，「用时」从开始验证算到合入` : null,
     alert.log ? `日志：${alert.log}` : null,
     `报警文件：${alert.file}（处理完删掉它，autoland 下一轮自动恢复）`,
   ].filter(Boolean).join("\n");
-}
-
-export function wakePrompt(name, message) {
-  return [
-    `Call ListAgents once. Find the peer session whose name starts with "${name}".`,
-    "If there is exactly one, call SendMessage to it with the text between the markers below, copied exactly, then print SENT.",
-    "If there is none or more than one, print NOT_FOUND and send nothing. Do nothing else.",
-    "<<<",
-    message,
-    ">>>",
-  ].join("\n");
-}
-
-export function wakePusher(message, { env = process.env, spawn = spawnSync, name = env.FUYU_AUTOLAND_PUSHER || PUSHER_NAME, cwd = os.tmpdir() } = {}) {
-  if (env.FUYU_AUTOLAND_NO_WAKE === "1") return { ok: false, why: "FUYU_AUTOLAND_NO_WAKE=1" };
-  const result = spawn("claude", ["-p", "--model", "haiku", "--allowedTools", "ListAgents,SendMessage", "--", wakePrompt(name, message)], {
-    cwd,
-    encoding: "utf8",
-    timeout: 180_000,
-    stdio: ["ignore", "pipe", "pipe"],
-    shell: process.platform === "win32",
-  });
-  const out = `${result.stdout ?? ""}`;
-  if (result.status === 0 && /\bSENT\b/.test(out)) return { ok: true };
-  const why = result.error?.message || (/NOT_FOUND/.test(out) ? `没找到名字以 ${name} 开头的会话` : `claude 退出码 ${result.status}`);
-  return { ok: false, why };
 }
 
 export function notify(title, text, { platform = process.platform, spawn = spawnSync } = {}) {
@@ -66,15 +42,36 @@ export function notify(title, text, { platform = process.platform, spawn = spawn
   return spawn("osascript", ["-e", `display notification ${quote(text)} with title ${quote(title)}`], { stdio: "ignore" }).status === 0;
 }
 
-export function raiseAlert(dir, alert, { now = new Date(), wake = wakePusher, notifyUser = notify, log = console.log } = {}) {
+export function raiseAlert(dir, alert, { now = new Date(), wake = (message, summary) => wakeLander(dir, message, summary), notifyUser = notify, log = console.log } = {}) {
   mkdirSync(dir, { recursive: true });
   const file = path.join(dir, ALERT_FILE);
   const record = { at: now.toISOString(), ...alert, file };
   writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
   const message = alertMessage(record);
-  const woke = wake(message);
-  selfcheck(dir, `${alert.summary}${alert.pr ? ` PR #${alert.pr}` : ""}；${woke.ok ? "已叫醒推手会话" : `没叫醒推手会话（${woke.why}），只写了报警文件`}；日志 ${alert.log ?? "-"}`, now);
+  const woke = wake(message, alert.summary);
+  selfcheck(dir, `${alert.summary}${alert.pr ? ` PR #${alert.pr}` : ""}；${wakeNote(woke)}；日志 ${alert.log ?? "-"}`, now);
   notifyUser("浮屿 autoland", alert.summary);
   log(message);
   return { record, woke };
+}
+
+export function reviewMessage(review) {
+  const short = review.batch.slice(0, 9);
+  const files = review.files.slice(0, 20);
+  return [
+    `[autoland] ${review.summary}`,
+    `这一批：${review.commits} 个提交，到 ${short}；${review.startedAt} 开始 mq:verify，最早的提交等了约 ${formatMinutes(review.waitMinutes)}`,
+    `受保护文件：${files.join("、")}${review.files.length > files.length ? ` 等 ${review.files.length} 个` : ""}`,
+    `看 diff：git diff ${review.base}...${short} -- ${files.join(" ")}`,
+    `日志：${review.log}`,
+    "这条不写报警文件，只为让审 diff 和验证并行；验完 autoland 会再写报警叫你推。",
+  ].join("\n");
+}
+
+export function requestReview(dir, review, { now = new Date(), wake = (message, summary) => wakeLander(dir, message, summary), log = console.log } = {}) {
+  const message = reviewMessage(review);
+  const woke = wake(message, review.summary);
+  selfcheck(dir, `${review.summary}；${wakeNote(woke)}；日志 ${review.log}`, now);
+  log(message);
+  return { woke };
 }

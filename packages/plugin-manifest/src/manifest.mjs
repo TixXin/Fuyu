@@ -171,7 +171,10 @@ function checkDesktopWidgets(value, path, check) {
   if (value.supportsFrameless !== undefined && typeof value.supportsFrameless !== "boolean") {
     check.error(`${path}.supportsFrameless`, "type", `${path}.supportsFrameless must be true or false`);
   }
-  check.unknown(value, ["defaultSize", "resizable", "supportsFrameless"], `${path}.`);
+  if (value.lockChrome !== undefined && typeof value.lockChrome !== "boolean") {
+    check.error(`${path}.lockChrome`, "type", `${path}.lockChrome must be true or false`);
+  }
+  check.unknown(value, ["defaultSize", "resizable", "supportsFrameless", "lockChrome"], `${path}.`);
 }
 
 function checkApp(app, check, options) {

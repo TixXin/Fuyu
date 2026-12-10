@@ -49,7 +49,7 @@ export const SLOTS = {
   "desktop.widget/v1": {
     kind: "list",
     perPlugin: 8,
-    meta: ["label", "description", "icon", "sizes", "defaultSize", "resizable", "defaultChrome", "allowCustomBackdrop", "multipleInstances", "configSchema"],
+    meta: ["label", "description", "icon", "sizes", "defaultSize", "resizable", "defaultChrome", "lockChrome", "allowCustomBackdrop", "multipleInstances", "configSchema"],
   },
   "island.alert/v1": { kind: "list", perPlugin: 1, meta: ["trailing", "popup"] },
   "island.notice/v1": { kind: "list", perPlugin: 1, meta: ["active", "actions"] },

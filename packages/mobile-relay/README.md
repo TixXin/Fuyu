@@ -31,7 +31,16 @@ docker compose --profile tls up -d --build
 部署完成后：
 - WebSocket 盲中继地址：`wss://relay.your-domain.com/ws`
 - 健康检查：`https://relay.your-domain.com/healthz`
-- 如需同时托管导出的 Expo Web 静态端，将产物放入 `./web-dist/`（或通过 `FUYU_WEB_DIST` 指定目录），即可经 `https://relay.your-domain.com/remote/` 访问。
+- 如需同时托管手机 App 的网页版，先在仓库根目录导出（要先装手机端依赖），再让 Caddy 指向导出目录，即可经 `https://relay.your-domain.com/remote/` 访问：
+
+  ```bash
+  pnpm --dir src/mobile install
+  pnpm --dir src/mobile export:web
+  cd packages/mobile-relay
+  FUYU_WEB_DIST=../../src/mobile/dist/web docker compose --profile tls up -d --build
+  ```
+
+  也可以把 `src/mobile/dist/web/` 里的文件复制进 `./web-dist/`，不设 `FUYU_WEB_DIST`。网页版只能走这台中继的 `wss://`：浏览器不让 HTTPS 页面连局域网和 Tailscale 的 `ws://` 地址，App 会直接跳过它们。网页版第一次打开时，在首页点「粘贴配对码」，贴上电脑浮屿「手机远控」里复制的配对码即可配对。
 
 ### 方式二：挂在已有反代后（Nginx / Cloudflare Tunnel / Traefik）
 

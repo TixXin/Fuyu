@@ -42,3 +42,9 @@ export function applyLinkSettings(endpoints: Endpoints, settings: LinkSettings):
   if (!room || !settings.relayUrl) return { ...endpoints, relay: null };
   return { ...endpoints, relay: { url: settings.relayUrl, room, ...(settings.accessCode ? { accessCode: settings.accessCode } : {}) } };
 }
+
+export function reachableFrom(endpoints: Endpoints, pageProtocol: string | undefined): Endpoints {
+  if (pageProtocol !== "https:") return endpoints;
+  const secure = (url: string) => url.startsWith("wss://");
+  return { lan: endpoints.lan.filter(secure), tailscale: endpoints.tailscale.filter(secure), relay: endpoints.relay && secure(endpoints.relay.url) ? endpoints.relay : null };
+}

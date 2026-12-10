@@ -5,7 +5,7 @@ import path from "node:path";
 
 export const LAUNCHD_LABEL = "com.tixxin.fuyu.autoland";
 export const WINDOWS_TASK = "FuyuAutoland";
-export const INTERVAL_MINUTES = 30;
+export const INTERVAL_MINUTES = 10;
 
 const xml = (value) => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 

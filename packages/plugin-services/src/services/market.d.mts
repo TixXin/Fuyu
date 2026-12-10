@@ -72,6 +72,7 @@ export type MarketDesktopWidgetsMeta = {
   defaultSize?: "s" | "m" | "l" | "w" | "xl";
   resizable?: boolean;
   supportsFrameless?: boolean;
+  lockChrome?: boolean;
 };
 
 export type MarketCatalogPlugin = {
