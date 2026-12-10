@@ -68,8 +68,6 @@ export type SettingsProjectText = {
     retry: string;
     openPage: string;
     empty: string;
-    showQr: string;
-    hideQr: string;
     openLink: string;
     copyNumber: string;
     copied: string;
@@ -80,6 +78,17 @@ export type SettingsProjectText = {
     imageFailed: string;
     scanHint: (app: string) => string;
     qrAlt: (name: string) => string;
+    zoom: (name: string) => string;
+    zoomHint: string;
+    reloadImage: string;
+    viewerHint: (app: string) => string;
+    copyImage: string;
+    imageCopied: string;
+    imageCopyFailed: string;
+    close: string;
+    prev: string;
+    next: string;
+    position: (index: number, total: number) => string;
     platforms: Record<"wechat" | "qq" | "discord" | "telegram" | "other", string>;
   };
   update: {
@@ -255,8 +264,6 @@ export const zhCN: SettingsProjectText = {
     retry: "重试",
     openPage: "去网页看",
     empty: "暂时没有交流群。",
-    showQr: "显示二维码",
-    hideQr: "收起",
     openLink: "打开链接",
     copyNumber: "复制群号",
     copied: "已复制",
@@ -267,6 +274,17 @@ export const zhCN: SettingsProjectText = {
     imageFailed: "二维码图片加载不出来，可能是网络不通。",
     scanHint: (app) => `用${app}扫一扫加入`,
     qrAlt: (name) => `${name}的二维码`,
+    zoom: (name) => `放大${name}的二维码`,
+    zoomHint: "点击放大",
+    reloadImage: "重新加载",
+    viewerHint: (app) => `用手机${app}扫一扫加入；手机不在手边，可以复制图片发到电脑版${app}里识别`,
+    copyImage: "复制图片",
+    imageCopied: "已复制图片",
+    imageCopyFailed: "复制图片失败",
+    close: "关闭",
+    prev: "上一个群",
+    next: "下一个群",
+    position: (index, total) => `${index} / ${total}`,
     platforms: { wechat: "微信", qq: "QQ", discord: "Discord", telegram: "Telegram", other: "其他" },
   },
   update: {
@@ -442,8 +460,6 @@ export const en: SettingsProjectText = {
     retry: "Retry",
     openPage: "Open on the web",
     empty: "No groups yet.",
-    showQr: "Show QR code",
-    hideQr: "Hide",
     openLink: "Open link",
     copyNumber: "Copy number",
     copied: "Copied",
@@ -454,6 +470,17 @@ export const en: SettingsProjectText = {
     imageFailed: "The QR code image could not be loaded. The network may be down.",
     scanHint: (app) => `Scan with ${app} to join`,
     qrAlt: (name) => `QR code for ${name}`,
+    zoom: (name) => `Enlarge the QR code for ${name}`,
+    zoomHint: "Click to enlarge",
+    reloadImage: "Reload",
+    viewerHint: (app) => `Scan with ${app} on your phone to join. No phone at hand? Copy the image and open it in ${app} on your computer`,
+    copyImage: "Copy image",
+    imageCopied: "Image copied",
+    imageCopyFailed: "Couldn't copy the image",
+    close: "Close",
+    prev: "Previous group",
+    next: "Next group",
+    position: (index, total) => `${index} / ${total}`,
     platforms: { wechat: "WeChat", qq: "QQ", discord: "Discord", telegram: "Telegram", other: "Other" },
   },
   update: {

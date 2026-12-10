@@ -1,0 +1,96 @@
+import { act } from "react";
+import { until } from "../shared/pollUntil";
+import { SAMPLE_QR } from "./onboardingFetch";
+
+const LIST = {
+  version: 1,
+  groups: [
+    { id: "wechat-users", platform: "wechat", name: { "zh-CN": "浮屿用户交流群", en: "Fuyu users" }, qr: "wechat-group.png", expiresAt: "2099-12-31" },
+    { id: "qq-users", platform: "qq", name: { "zh-CN": "Fuyu-浮屿交流群", en: "Fuyu QQ group" }, qr: "qq-group.png", number: "610594458", link: "https://qm.qq.com/q/sample" },
+    { id: "old-group", platform: "wechat", name: { "zh-CN": "过期的群", en: "Old group" }, qr: "old-group.png", expiresAt: "2000-01-01" },
+  ],
+};
+
+const isCommunityAsset = (url: string) => url.includes("docs/assets/community/");
+
+function stubCommunity() {
+  const originalFetch = window.fetch;
+  const originalSetAttribute = Element.prototype.setAttribute;
+  const clipboard = navigator.clipboard;
+  const originalWrite = clipboard.write;
+  const written: ClipboardItem[] = [];
+  window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith("community.json")) return new Response(JSON.stringify(LIST), { status: 200 });
+    if (isCommunityAsset(url)) return originalFetch(SAMPLE_QR);
+    return originalFetch(input, init);
+  }) as typeof window.fetch;
+  Element.prototype.setAttribute = function (name: string, value: string) {
+    const swapped = this instanceof HTMLImageElement && name === "src" && isCommunityAsset(value) ? SAMPLE_QR : value;
+    originalSetAttribute.call(this, name, swapped);
+  };
+  clipboard.write = async (items: ClipboardItems) => { written.push(...items); };
+  const restore = () => {
+    window.fetch = originalFetch;
+    Element.prototype.setAttribute = originalSetAttribute;
+    clipboard.write = originalWrite;
+  };
+  return { written, restore };
+}
+
+const viewer = () => document.querySelector<HTMLElement>("[data-community-viewer]");
+const zoom = (id: string) => document.querySelector<HTMLButtonElement>(`[data-community-qr='${id}']`);
+const press = (key: string) => act(async () => { viewer()!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+
+const settingRow = (title: string) => [...document.querySelectorAll<HTMLElement>(".settings-row")].find((row) => row.querySelector(".settings-row__title")?.textContent === title);
+
+export async function checkAboutHelp(check: (condition: unknown, message: string) => void) {
+  const tipsSwitch = () => settingRow("在岛上显示小贴士")?.querySelector<HTMLInputElement>("input");
+  const tipsOff = () => (JSON.parse(localStorage.getItem("fuyu-first-hints") ?? "{}") as { off?: boolean }).off === true;
+  check(tipsSwitch()?.checked === true && !tipsOff(), "Help has the island tips switch, on by default");
+  await act(async () => { tipsSwitch()!.click(); }); check(tipsSwitch()?.checked === false && tipsOff(), "Turning island tips off saves it where the island reads it");
+  await act(async () => { tipsSwitch()!.click(); }); check(tipsSwitch()?.checked === true && !tipsOff(), "Turning them back on clears it");
+  await checkCommunity(check);
+}
+
+async function checkCommunity(check: (condition: unknown, message: string) => void) {
+  const stub = stubCommunity();
+  try {
+    await act(async () => { document.querySelector<HTMLElement>(".settings-tabs__tab[data-tab='aboutChangelog']")!.click(); });
+    await act(async () => { document.querySelector<HTMLElement>(".settings-tabs__tab[data-tab='aboutHelp']")!.click(); });
+    await until(() => zoom("wechat-users") && zoom("qq-users"));
+    const grid = document.querySelector<HTMLElement>(".community-grid")!;
+    const boxes = () => [...grid.querySelectorAll<HTMLElement>(".community-card")].map((card) => card.getBoundingClientRect());
+    grid.style.width = "760px";
+    const [wide1, wide2] = boxes();
+    check(Math.abs(wide1.top - wide2.top) < 1 && wide2.left > wide1.right, "Community groups sit in two columns when there is room");
+    grid.style.width = "400px";
+    const [narrow1, narrow2] = boxes();
+    check(narrow2.top >= narrow1.bottom && Math.abs(narrow2.left - narrow1.left) < 1, "…and stack into one column in a narrow window");
+    grid.style.width = "";
+    const expired = document.querySelector("[data-community='old-group']");
+    check(expired?.textContent?.includes("已过期") && !zoom("old-group"), "An expired QR code says so and cannot be enlarged");
+
+    await act(async () => { zoom("wechat-users")!.click(); });
+    check(viewer()?.dataset.communityViewer === "wechat-users" && viewer()!.getAttribute("aria-modal") === "true" && document.activeElement?.getAttribute("aria-label") === "关闭", "Clicking a QR code opens it enlarged, with focus on Close");
+    check(viewer()!.querySelector(".community-viewer__position")?.textContent === "1 / 2", "The enlarged view counts only the groups that have a usable QR code");
+    await press("ArrowRight");
+    check(viewer()?.dataset.communityViewer === "qq-users", "The right arrow moves to the next group");
+    await press("ArrowRight");
+    check(viewer()?.dataset.communityViewer === "qq-users", "…and stops at the last one");
+    await act(async () => { viewer()!.querySelector<HTMLButtonElement>("[data-community-copy-image]")!.click(); });
+    await until(() => stub.written.length === 1);
+    const pngType = stub.written[0]?.types.includes("image/png");
+    const png = pngType ? await stub.written[0].getType("image/png") : null;
+    check(png && png.type === "image/png" && png.size > 0 && viewer()!.textContent?.includes("已复制图片"), "Copy image puts the QR code on the clipboard as a PNG");
+    await press("Escape");
+    await until(() => !viewer() && document.activeElement === zoom("qq-users"));
+    check(!viewer() && document.activeElement === zoom("qq-users"), "Esc closes the enlarged view and returns focus to the QR code last shown");
+    await act(async () => { zoom("wechat-users")!.click(); });
+    const backdrop = document.querySelector<HTMLElement>(".community-viewer")!;
+    await act(async () => { backdrop.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+    check(!viewer(), "Clicking outside the enlarged card closes it");
+  } finally {
+    stub.restore();
+  }
+}
