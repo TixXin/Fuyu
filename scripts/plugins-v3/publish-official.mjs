@@ -14,6 +14,9 @@ const TOOLS_PATHS = [
   "packages/plugin-base",
 ];
 const BRANCH_PREFIX = "publish/official-v3";
+const CHECK_POLL_MS = 15_000;
+const CHECK_TIMEOUT_MS = 30 * 60_000;
+const NO_CHECKS_GRACE_MS = 5 * 60_000;
 
 export function parseArgs(argv) {
   const options = {
@@ -126,6 +129,64 @@ export function buildPrTitleAndBody(plan, { mainSha = "" } = {}) {
     }
   }
   return { title, body: lines.join("\n") };
+}
+
+export function requiredChecksVerdict(checks) {
+  if (!Array.isArray(checks) || checks.length === 0) return "none";
+  if (checks.some((check) => check?.bucket === "fail" || check?.bucket === "cancel")) return "fail";
+  if (checks.some((check) => check?.bucket === "pending")) return "pending";
+  return "pass";
+}
+
+function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function prState(prUrl, options, cwd) {
+  return run("gh", ["pr", "view", prUrl, "--repo", options.marketRepo, "--json", "state", "--jq", ".state"], { cwd, allowFailure: true }).stdout;
+}
+
+function waitForRequiredChecks(prUrl, options, cwd) {
+  const started = Date.now();
+  let last = "";
+  while (Date.now() - started < CHECK_TIMEOUT_MS) {
+    if (prState(prUrl, options, cwd) === "MERGED") return "merged";
+    const res = run("gh", ["pr", "checks", prUrl, "--repo", options.marketRepo, "--required", "--json", "name,bucket"], { cwd, allowFailure: true });
+    let checks = [];
+    try {
+      checks = res.stdout ? JSON.parse(res.stdout) : [];
+    } catch {
+      checks = [];
+    }
+    const verdict = requiredChecksVerdict(checks);
+    if (verdict === "pass" || verdict === "fail") return verdict;
+    if (verdict === "none" && Date.now() - started > NO_CHECKS_GRACE_MS) return "none";
+    if (verdict !== last) console.log(`Waiting for the required checks on ${prUrl} (${verdict})...`);
+    last = verdict;
+    sleep(CHECK_POLL_MS);
+  }
+  return "timeout";
+}
+
+function mergeWhenChecksPass(prUrl, options, cwd) {
+  const verdict = waitForRequiredChecks(prUrl, options, cwd);
+  if (verdict === "merged") {
+    console.log(`Auto-merge merged ${prUrl}; Publish v3 will sign and update index.v3.json.`);
+    return;
+  }
+  if (verdict !== "pass") {
+    const reason = { fail: "failed", none: "never reported", timeout: "did not finish in 30 minutes" }[verdict];
+    console.log(`The required checks ${reason}. Fix the PR and re-run this script, or merge it by hand: ${prUrl}`);
+    process.exitCode = 1;
+    return;
+  }
+  const merged = run("gh", ["pr", "merge", prUrl, "--repo", options.marketRepo, "--merge", "--delete-branch"], { cwd, allowFailure: true });
+  if (merged.status === 0 || prState(prUrl, options, cwd) === "MERGED") {
+    console.log(`Merged ${prUrl}; Publish v3 will sign and update index.v3.json.`);
+    return;
+  }
+  console.log(`Could not merge (${merged.stderr || "unknown error"}). Please merge it at: ${prUrl}`);
+  process.exitCode = 1;
 }
 
 function run(command, args, { cwd, allowFailure = false } = {}) {
@@ -255,6 +316,7 @@ function main() {
     const existingPr = openPrs.find((pr) => typeof pr.headRefName === "string" && pr.headRefName.startsWith(BRANCH_PREFIX));
     if (existingPr) {
       console.log(`An official publish PR is already open: #${existingPr.number} ${existingPr.url} (${existingPr.headRefName})`);
+      if (options.autoMerge) mergeWhenChecksPass(existingPr.url, options, cloneDir);
       return;
     }
 
@@ -285,11 +347,10 @@ function main() {
 
     if (options.autoMerge) {
       const merged = run("gh", ["pr", "merge", prUrl, "--repo", options.marketRepo, "--auto", "--merge", "--delete-branch"], { cwd: cloneDir, allowFailure: true });
-      if (merged.status === 0) {
-        console.log("Auto-merge enabled; Publish v3 will sign and update index.v3.json after checks pass.");
-      } else {
-        console.log(`Could not enable auto-merge automatically (${merged.stderr || "permission denied"}). Please merge or enable auto-merge at: ${prUrl}`);
+      if (merged.status !== 0) {
+        console.log(`Could not enable auto-merge (${merged.stderr || "permission denied"}); merging directly once the required checks pass.`);
       }
+      mergeWhenChecksPass(prUrl, options, cloneDir);
     }
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });

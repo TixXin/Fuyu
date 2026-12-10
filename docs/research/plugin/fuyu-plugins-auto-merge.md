@@ -9,6 +9,12 @@
 3. **#68 改成 0 个审批后也不合，是因为改规则集不会唤醒自动合并（推断）。** 自动合并只在 PR 上有新事件（推提交、检查跑完、提交审批）时重新判断。#68 的检查在 12-09 17:07Z 就跑完了，05:17Z 改规则集之后 PR 上再没有任何事件，自动合并就一直睡着，05:24Z 被手动合入。GitHub 官方文档没写「改规则集不触发重判」，这一条是按事件时间线推出来的，没在 GitHub 那边核实。
 4. **#69 的原因没能从配置上找出来，已排除的见下表；暂定为 GitHub 异步自动合并在这个仓库上没被触发。** #69 打开自动合并时审批数已经是 0；最后一个提交 `b0d40ba` 的两个必需检查 `check`、`v3-report` 在 18:03:11Z 全绿；18:11:35Z 手动合入时规则集评估（rule-suite）四条规则全是 `pass` 而不是 `bypass`，即手动合并并没有用到管理员绕过，说明合并条件当时确实满足。同样的设置在 `TixXin/fuyu` 主仓库里自动合并 6–7 秒内就触发（[#1887](https://github.com/TixXin/fuyu/pull/1887)、[#1879](https://github.com/TixXin/fuyu/pull/1879)），所以不是账号或 `gh` 用法问题。
 
+## 处理结果（2026-12-10，用户定：建议 1–3 都照做）
+
+- 建议 1：`scripts/plugins-v3/publish-official.mjs` 开 PR 后仍先开自动合并兜底，再前台每 15 秒用 `gh pr checks --required --json` 查必需检查，全绿就 `gh pr merge --merge --delete-branch`；检查失败、5 分钟内一个必需检查都没报上来、30 分钟没跑完都以退出码 1 打出 PR 地址。已有上架 PR 开着时，重跑脚本会接着等它的检查再合，所以修好 PR 或改了规则集后重跑一次就行（建议 3 也靠这个落地）。
+- 建议 2：fuyu-plugins 的旧式分支保护已删（`DELETE /repos/TixXin/fuyu-plugins/branches/main/protection`），删前只有 `enforce_admins: true`；规则集的 4 条规则仍生效，`main` 仍显示受保护。要恢复就重建一条只勾「Do not allow bypassing the above settings」的 `main` 规则。下一次上架时看自动合并有没有在检查通过后几秒内抢先合入，就能知道它是不是原因（脚本会打 `Auto-merge merged …`）。
+- 建议 3：写进了 `fuyu-official-plugin` skill 第 5 步（改规则集后重跑脚本）。
+
 ## 建议（改设置和改脚本都等用户定）
 
 按推荐顺序：

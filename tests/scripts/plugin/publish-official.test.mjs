@@ -5,6 +5,7 @@ import {
   buildPrTitleAndBody,
   parseArgs,
   planOfficialPublish,
+  requiredChecksVerdict,
 } from "../../../scripts/plugins-v3/publish-official.mjs";
 
 test("parseArgs defaults to dry-run unless --yes is passed", () => {
@@ -132,4 +133,14 @@ test("planOfficialPublish leaves out plugins that declare fuyu.experimental, new
   assert.deepEqual(plan.created.map((item) => item.dir), ["weather"]);
   assert.deepEqual(plan.updated, []);
   assert.deepEqual(plan.skipped.map((item) => item.dir), ["lab", "settings-spotlight"]);
+});
+
+test("requiredChecksVerdict merges only once every required check reported and none failed", () => {
+  assert.equal(requiredChecksVerdict([]), "none");
+  assert.equal(requiredChecksVerdict(undefined), "none");
+  assert.equal(requiredChecksVerdict([{ name: "check", bucket: "pass" }, { name: "v3-report", bucket: "pending" }]), "pending");
+  assert.equal(requiredChecksVerdict([{ name: "check", bucket: "pending" }, { name: "v3-report", bucket: "fail" }]), "fail");
+  assert.equal(requiredChecksVerdict([{ name: "check", bucket: "pass" }, { name: "v3-report", bucket: "cancel" }]), "fail");
+  assert.equal(requiredChecksVerdict([{ name: "check", bucket: "pass" }, { name: "v3-report", bucket: "skipping" }]), "pass");
+  assert.equal(requiredChecksVerdict([{ name: "check", bucket: "pass" }, { name: "v3-report", bucket: "pass" }]), "pass");
 });
