@@ -55,6 +55,7 @@ test("resolveCenterUnits applies hide, left, right, and coexist policies on summ
   const narrowCoexist = resolveCenterUnits({ ...base, conflict: "coexist", coexistFits: false });
   assert.equal(narrowCoexist.coexist, false);
   assert.deepEqual(narrowCoexist.centerUnits, []);
+  assert.deepEqual(narrowCoexist.rightUnits, ["clock", "r1"]);
 
   const interrupt = resolveCenterUnits({ ...base, hasStrongInterrupt: true, conflict: "left" });
   assert.deepEqual(interrupt.leftUnits, ["l1"]);

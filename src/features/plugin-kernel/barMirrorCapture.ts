@@ -110,5 +110,6 @@ export function captureBarMirror(): MirrorFrame {
     more: one(".island__more-chip"),
     middle: one(form === "notch" ? ".island__notch-gap" : bar.hasAttribute("data-coexist") ? ".island__center-slot" : ".island__open-button"),
     center: one(".island__center-slot"),
+    hiding: bar.dataset.hiding === "all" || bar.dataset.hiding === "center" ? bar.dataset.hiding : null,
   };
 }

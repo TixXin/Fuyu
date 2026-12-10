@@ -187,7 +187,7 @@ export const zhCN: SettingsCollapsedItemsText = {
   rules: {
     title: "尺寸与细节",
     centerConflict: "有摘要文字时，居中项目",
-    centerConflictHint: "收起条中间出现待办、Agent、歌词、会议或岛屿名称时，中间车道里的项目如何让位；消息预览和强提醒仍优先完整显示。「宽条共存」需要较宽的收起条或顶部长条，空间不足时自动暂时隐藏。",
+    centerConflictHint: "收起条中间出现待办、Agent、歌词、会议或岛屿名称时，中间车道里的项目如何让位；消息预览和强提醒仍优先完整显示。「宽条共存」时中间项目留在正中，文字挪到左边；收起条不够宽时改成退到右侧。",
     centerConflictOptions: { hide: "暂时隐藏", left: "退到左侧", right: "退到右侧", coexist: "宽条共存" },
     textAlign: "摘要文字对齐",
     textAlignHint: "控制待办、Agent、会议、歌词与岛屿名称在中间文字区的对齐方式。",
@@ -294,7 +294,7 @@ export const en: SettingsCollapsedItemsText = {
   rules: {
     title: "Size & details",
     centerConflict: "When summary text shows",
-    centerConflictHint: "How items in the middle lane step aside while a to-do, agent title, lyrics, meeting or island name is showing; passing message previews and alerts still take priority. Coexist requires a wider or top-strip bar and falls back to Hide when room is tight.",
+    centerConflictHint: "How items in the middle lane step aside while a to-do, agent title, lyrics, meeting or island name is showing; passing message previews and alerts still take priority. Coexist keeps the items in the centre and moves the text to the left; when the bar is too narrow they move right instead.",
     centerConflictOptions: { hide: "Hide", left: "Move left", right: "Move right", coexist: "Coexist" },
     textAlign: "Summary text alignment",
     textAlignHint: "Aligns to-do, agent, meeting, lyrics and island name text in the middle summary area.",

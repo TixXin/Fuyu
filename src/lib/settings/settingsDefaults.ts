@@ -51,7 +51,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   collapsedFixedWidth: DEFAULT_COLLAPSED_FIXED_WIDTH,
   collapsedStripPercent: DEFAULT_COLLAPSED_STRIP_PERCENT,
   collapsedHeightPreset: "standard",
-  collapsedCenterConflict: "hide",
+  collapsedCenterConflict: "coexist",
   collapsedTextAlign: "left",
   collapsedShowQuietButton: true,
   collapsedEdgeResize: "alt",

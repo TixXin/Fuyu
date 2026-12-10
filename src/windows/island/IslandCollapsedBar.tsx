@@ -306,6 +306,7 @@ export function IslandCollapsedBar({
       ref={barRef}
       className="island__collapsed"
       data-coexist={resolved.coexist && showCenter ? "" : undefined}
+      data-hiding={hasStrongInterrupt ? "all" : centerItems.length > 0 && !resolved.centerShownAsBar ? "center" : undefined}
       aria-hidden={isExpanded}
       inert={isExpanded}
       onContextMenu={openItemsMenu}

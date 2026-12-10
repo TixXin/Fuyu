@@ -44,7 +44,7 @@ export function resolveCenterUnits<Unit>({
   if (conflict === "left") {
     return { leftUnits: [...left, ...center], centerUnits: [], rightUnits: right, coexist: false, centerShownAsBar: true };
   }
-  if (conflict === "right") {
+  if (conflict === "right" || (conflict === "coexist" && !coexistFits)) {
     return { leftUnits: left, centerUnits: [], rightUnits: [...center, ...right], coexist: false, centerShownAsBar: true };
   }
   if (conflict === "coexist" && coexistFits) {

@@ -21,6 +21,7 @@ export interface MirrorBox { left: number; top: number; width: number; height: n
 export interface MirrorItem { id: string; box: MirrorBox }
 
 export type MirrorMiss = "away" | "big";
+export type MirrorHiding = "all" | "center";
 
 export interface MirrorFrame {
   shown: boolean;
@@ -33,6 +34,7 @@ export interface MirrorFrame {
   more: MirrorBox | null;
   middle: MirrorBox | null;
   center: MirrorBox | null;
+  hiding?: MirrorHiding | null;
 }
 
 const size = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) && value >= 0 && value < 10_000 ? value : null);
@@ -47,7 +49,7 @@ function readBox(value: unknown): MirrorBox | null {
 
 export function readMirrorFrame(payload: unknown): MirrorFrame | null {
   if (!payload || typeof payload !== "object") return null;
-  const { shown, miss, form, width, height, html, items, more, middle, center } = payload as Record<string, unknown>;
+  const { shown, miss, form, width, height, html, items, more, middle, center, hiding } = payload as Record<string, unknown>;
   const [w, h] = [size(width), size(height)];
   if (typeof html !== "string" || html.length > MIRROR_HTML_LIMIT || w === null || h === null || !Array.isArray(items)) return null;
   const read = items.slice(0, MIRROR_ITEM_LIMIT).flatMap((item): MirrorItem[] => {
@@ -67,5 +69,6 @@ export function readMirrorFrame(payload: unknown): MirrorFrame | null {
     more: readBox(more),
     middle: readBox(middle),
     center: readBox(center),
+    hiding: hiding === "all" || hiding === "center" ? hiding : null,
   };
 }
