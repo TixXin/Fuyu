@@ -65,7 +65,7 @@ export function CommunityCard({
         <div className="community-card__body">
           <h3 className="community-card__name">{name}</h3>
           <p className="community-card__meta">{group.note ? `${group.note[locale]} · ${details}` : details}</p>
-          {group.qr && !expired && src && <p className="community-card__hint">{text.scanHint(app)} · {text.zoomHint}</p>}
+          {group.qr && !expired && src && <p className="community-card__caption">{text.scanHint(app)} · {text.zoomHint}</p>}
           {(group.number || group.link) && (
             <div className="community-card__actions">
               {group.number && <SettingsLinkButton onClick={() => void copyNumber()}>{copy ? text[copy] : text.copyNumber}</SettingsLinkButton>}

@@ -121,7 +121,7 @@
 }
 
 .community-card__meta,
-.community-card__hint {
+.community-card__caption {
   margin: 0;
   color: rgba(var(--overlay-rgb, 255, 255, 255), 0.6);
   font-size: 12px;
@@ -129,7 +129,7 @@
   overflow-wrap: anywhere;
 }
 
-.community-card__hint {
+.community-card__caption {
   color: rgba(var(--overlay-rgb, 255, 255, 255), 0.48);
 }
 
