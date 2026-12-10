@@ -10,7 +10,7 @@ import { settings as fullSettings } from "../../../src/i18n/locales/settings-en.
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const FEATURES = join(ROOT, "src/features");
 const EXTENSIONS = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"];
-const SETTINGS_WINDOW_ONLY = /^(settings|runners)\.tsx?$/;
+const SETTINGS_WINDOW_ONLY = /^settings\.tsx?$/;
 
 const repoPath = (path) => relative(ROOT, path).replaceAll("\\", "/");
 
@@ -84,6 +84,7 @@ test("island-side code reads only the settings copy that ships in the core slice
   assert.ok(reads.has(join(FEATURES, "agent-status/plugin/island.tsx")));
   assert.ok(reads.has(join(FEATURES, "agent-status/AgentArrangeButton.tsx")));
   assert.ok(reads.has(join(ROOT, "src/windows/island/IslandHoverPreview.tsx")));
+  assert.ok(reads.has(join(ROOT, "src/lib/integration-health/useIntegrationHealthNotices.ts")));
 
   const offenders = [];
   for (const [file, list] of reads) {

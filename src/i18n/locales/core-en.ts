@@ -30,6 +30,7 @@ import { en as sessionRing } from "../sections/sessionRing.ts";
 import { en as settingsCalendar } from "../sections/settings/calendar.ts";
 import { en as collapsedItems } from "../sections/settings/collapsedItems.ts";
 import { en as devBuild } from "../sections/settings/devBuild.ts";
+import { en as integrationHealth } from "../sections/settings/integrationHealth.ts";
 import { en as presets } from "../sections/settings/presets.ts";
 import { en as project } from "../sections/settings/project.ts";
 import { en as timer } from "../sections/timer.ts";
@@ -46,6 +47,7 @@ const coreSettings = {
   devBuild,
   calendar: settingsCalendar,
   collapsedItems,
+  integrationHealth,
   project,
   presets,
 } as SettingsText;
