@@ -6,6 +6,7 @@ import { channelProblems, finishedIssues, readTasks, shippedIssues, tellIssues }
 import { commandLine } from "./command-line.mjs";
 import { BETA_CHANNEL_TAG, isPrerelease, shouldUpdateBetaManifest } from "./channel.mjs";
 import { baseTag, downloadLinks, DRAFT_MARKER } from "./notes-draft.mjs";
+import { releaseArgsProblem, RELEASE_USAGE } from "./release-args.mjs";
 import { readVersion, VERSION_FILES } from "./versions.mjs";
 import { msiNames, msiVersion } from "./msi-version.mjs";
 import { loadSigningEnvironment } from "./release-signing.mjs";
@@ -36,6 +37,12 @@ const PUBLISH_LOCK = join(PUBLISH_TARGET, ".release.lock");
 const REPO = "TixXin/fuyu";
 
 const args = process.argv.slice(2);
+const argsProblem = releaseArgsProblem(args);
+if (argsProblem) {
+  if (argsProblem.unknown) console.error(`✗ Unknown argument${argsProblem.unknown.length > 1 ? "s" : ""}: ${argsProblem.unknown.join(" ")}. Nothing was built or published.\n`);
+  console.log(RELEASE_USAGE);
+  process.exit(argsProblem.help ? 0 : 2);
+}
 const baseFlag = args.indexOf("--base-url");
 const baseUrl = baseFlag >= 0 ? args[baseFlag + 1] : "";
 const upload = !args.includes("--no-upload");
