@@ -4,7 +4,7 @@
 
 > 状态：**P5、P6、P7、P9、P10 已完成**（2026-11-05，见各节末尾的「完成记录」；P6 的单独发版和真实数据升级验证还要人工完成）；P10 的 npm 包已发布 0.1.0（2026-11-05），PowerShell Gallery 还没发；P8 第一轮技术验证不通过，换成不经过 Tauri 的独立 WebView2 后第二轮验证通过并已实现（见 [p8-webview-validation.md](../../investigations/plugins/p8-webview-validation.md)），2026-11-06 人工验收通过；P11 完成了岛屿端（多签名、黑名单、发布者信任、后台检查与自动更新、市场搜索与分类），独立索引仓库 [TixXin/focusd-plugins](https://github.com/TixXin/focusd-plugins) 和 CI 签名已建好，岛屿还没改读新仓库。
 > 现状见 [插件开发文档](../../plugins/README.md)（旧版「与 VS Code 的对比」`docs/plugins/vscode.md` 已随第 2 版下线删除）；第 1 版的设计与路线图（P1–P4）见 [v1-design.md](v1-design.md)。本文接着它的 P5。
-> 编码规则仍以 [AGENTS.md](../../../AGENTS.md)、[src/desktop/ui/AGENTS.md](../../../src/desktop/ui/AGENTS.md)、[src-tauri/AGENTS.md](../../../src-tauri/AGENTS.md) 为准；每个阶段都要登记新增的对外契约（[contracts.md](../contracts.md)）。
+> 编码规则仍以 [AGENTS.md](../../../AGENTS.md)、[src/desktop/ui/AGENTS.md](../../../src/desktop/ui/AGENTS.md)、[src/desktop/tauri/AGENTS.md](../../../src/desktop/tauri/AGENTS.md) 为准；每个阶段都要登记新增的对外契约（[contracts.md](../contracts.md)）。
 
 ## 0. 摘要
 
@@ -155,7 +155,7 @@ VS Code 在 `package.json` 的 `contributes` 里静态声明能力，包括：`c
 
 ### 3.5 验证
 
-- Rust 改动：`cargo test --manifest-path src-tauri/Cargo.toml`、`cargo clippy --all-targets`、`pnpm tauri build --no-bundle`，然后同步桌面快捷方式。
+- Rust 改动：`cargo test --manifest-path src/desktop/tauri/Cargo.toml`、`cargo clippy --all-targets`、`pnpm tauri build --no-bundle`，然后同步桌面快捷方式。
 - 前端改动：`pnpm check` + `pnpm build`；岛上界面改动还要更新 `tests/` 下的浏览器回归页，并在 `pnpm tauri dev` 中检查折叠态、展开态、贴边收起。
 - 示例插件：每个阶段至少新增或更新一个示例，放在 `plugins/examples/`，并用 P10 的模拟宿主写自动化测试（P10 之前用 Rust 单元测试加手动验证）。
 
@@ -222,7 +222,7 @@ VS Code 在 `package.json` 的 `contributes` 里静态声明能力，包括：`c
 **设计**
 
 1. **待办与笔记由 Rust 持有**
-   - 新模块 `src-tauri/src/todos/`：`store.rs`（读写应用数据目录下的 `todos.json`，原子写入：先写临时文件再改名）、`model.rs`（与 `features/todos/storage.ts` 的格式完全一致）、`mod.rs`（命令 `get_todos_state`、`apply_todos_change`，事件 `todos-changed`）。
+   - 新模块 `src/desktop/tauri/src/todos/`：`store.rs`（读写应用数据目录下的 `todos.json`，原子写入：先写临时文件再改名）、`model.rs`（与 `features/todos/storage.ts` 的格式完全一致）、`mod.rs`（命令 `get_todos_state`、`apply_todos_change`，事件 `todos-changed`）。
    - 前端 `features/todos/storage.ts` 改为调用这些命令，并订阅 `todos-changed`，同时更新内存中的状态。
    - **迁移**：见下面的“从已发布的旧版本升级”。
    - 这是对外契约变更（数据位置），必须在同一提交里完成前后端、迁移和兼容读取，并在提交说明中写明（根目录 AGENTS.md）。
@@ -378,7 +378,7 @@ VS Code 在 `package.json` 的 `contributes` 里静态声明能力，包括：`c
 4. **资源显示**：每 5 秒读取 Job 的内存和 CPU 时间（复用 `win32/process_times.rs`），在插件卡片上显示；连续 1 分钟占用 CPU 超过 25% 时在卡片上提醒。
 5. **启动影响**：设置页显示每个插件的启动耗时（从启动进程到 `initialize` 完成）。
 
-**测试**：自动推导激活事件、排队投递、空闲停止的状态机单测；Job Object 用一个会拉起子进程的测试程序（`src-tauri/examples/`）验证结束后不留下子进程。
+**测试**：自动推导激活事件、排队投递、空闲停止的状态机单测；Job Object 用一个会拉起子进程的测试程序（`src/desktop/tauri/examples/`）验证结束后不留下子进程。
 
 **验收**：装 10 个非常驻插件，岛屿空闲时只运行常驻的那些；点某插件的命令，它被拉起并执行，1 分钟后自动退出；插件里 `Start-Process notepad` 启动的程序在停用插件后被一起关掉。
 

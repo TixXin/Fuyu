@@ -53,7 +53,7 @@
 | `Cargo.toml` | `objc2-web-kit` 加进 Mac 的依赖并开需要的 feature | 几行 |
 | 测试 | 可测的只有纯函数：来源、路径、消息解析、脚本里的通道适配。建页面、拦截、导航、透明、焦点都要在真机上看 | |
 
-合计约 500–600 行，其中一半是 Objective-C 委托的样板。按 `src-tauri/AGENTS.md`，`unsafe` 只能在 `macos/` 里。
+合计约 500–600 行，其中一半是 Objective-C 委托的样板。按 `src/desktop/tauri/AGENTS.md`，`unsafe` 只能在 `macos/` 里。
 
 ### 风险
 

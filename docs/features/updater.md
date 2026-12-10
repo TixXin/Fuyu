@@ -17,7 +17,7 @@
 「关于 → 概览」的「更新通道」可选**稳定版**或**测试版（beta）**，保存在 `fuyu-update-channel`。没选过时，beta 版本的程序默认测试版（是用户特意装的），其他版本默认稳定版，所以**不主动选测试版的用户永远收不到 beta**：
 
 - **稳定版**读 `plugins.updater.endpoints`：官网 `https://fuyu.tix.xin/api/update/stable/latest.json`（D63，2026-11-20 起）和 GitHub 的 `releases/latest/download/latest.json` 及它的两个加速前缀，两边同时查、取版本高的（见下面「检查与安装流程」）。GitHub 的 latest 永远不会是 Pre-release，而 beta 版都发成 Pre-release。0.3.0 及更早的客户端没有通道设置，也只读这里；0.3.12-beta.1 及更早的客户端只读 GitHub 的三个端点。
-- **测试版**读官网的 `https://fuyu.tix.xin/api/update/beta/latest.json`（正式版和测试版里版本号最新的那个）和同一组 GitHub 镜像下的 `releases/download/beta-channel/latest.json`（都由 `src-tauri/src/system/update_channel.rs` 从稳定端点换算：官网把结尾的 `/api/update/stable/latest.json` 换成 `/api/update/beta/latest.json`），全部取不到时再退回稳定版端点，所以 beta 清单缺失或下载失败时，测试版用户仍能收到正式版。`beta-channel` 是一个固定的 Pre-release，只放这份清单，**不要删除**。
+- **测试版**读官网的 `https://fuyu.tix.xin/api/update/beta/latest.json`（正式版和测试版里版本号最新的那个）和同一组 GitHub 镜像下的 `releases/download/beta-channel/latest.json`（都由 `src/desktop/tauri/src/system/update_channel.rs` 从稳定端点换算：官网把结尾的 `/api/update/stable/latest.json` 换成 `/api/update/beta/latest.json`），全部取不到时再退回稳定版端点，所以 beta 清单缺失或下载失败时，测试版用户仍能收到正式版。`beta-channel` 是一个固定的 Pre-release，只放这份清单，**不要删除**。
 - 每次 `pnpm release`（正式版和 beta 版都算）发布后会刷新 `beta-channel` 上的清单，除非它已经指向更新的版本。所以测试版用户也会收到正式版；从测试版切回稳定版不会降级，要等稳定版追上当前版本才收到更新。
 - 官网的两份清单由官网数据库生成，`pnpm release` 在刷新 `beta-channel` 之后调官网仓库（默认 `../fuyu-desktop`，`FUYU_SITE_DIR` 可改）的 `pnpm releases:import <tag>`，从 GitHub 下载这一版、核对 SHA-256 后导入，再读回两个通道（`scripts/release/site-import.mjs`）。导入在公开后马上开始，和换本机程序、刷新 `beta-channel`、读回通道、issue 留言、分享图同时跑，最后才等它（D121.8）。失败时重试 3 次，仍不行就在最后报错、退出码 1，并给出手动导入的命令；`--no-site` 跳过。0.3.12-beta.3 及更早的客户端先读官网、读到就不再看 GitHub，漏导入时它们收不到这一版（0.3.12-beta.2、beta.3 就是这样漏的）；之后的客户端两边都查，官网落后时仍从 GitHub 拿到新版，但官网用户多、下载快，照样要导入。
 
@@ -35,19 +35,19 @@
 
 ## 检查与安装流程
 
-1. 设置页调用 `updater_check`（按通道选端点，`src-tauri/src/system/update_channel.rs`），端点分成官网和 GitHub 两组同时查：每组内按顺序尝试（GitHub 组是直连、`ghfast.top`、`gh-proxy.com`），第一个能取到清单的代表这一组；两组都有结果时取版本高的，版本相同取官网的；一组连不上不算失败，两组都连不上才报错（`source_groups`、`pick_newest`）。
+1. 设置页调用 `updater_check`（按通道选端点，`src/desktop/tauri/src/system/update_channel.rs`），端点分成官网和 GitHub 两组同时查：每组内按顺序尝试（GitHub 组是直连、`ghfast.top`、`gh-proxy.com`），第一个能取到清单的代表这一组；两组都有结果时取版本高的，版本相同取官网的；一组连不上不算失败，两组都连不上才报错（`source_groups`、`pick_newest`）。
 2. 清单里的 `version` 高于当前版本时，界面显示「发现新版本 vX.Y.Z」。
 3. 点「下载并安装」后，安装包下载到本地临时目录，边下边用清单里的 `signature` 校验。
 4. Windows 走 NSIS 安装模式 `passive`：显示安装进度条，装完由安装器拉起新版本，旧进程自动退出。
 
 便携版（`fuyu.exe` 旁边有 `fuyu-portable.txt`，见 [家目录](/docs/features/data-home.md)「便携模式」）照常检查（2026-12-03 起，D139），但不下载、不安装：更新包是安装程序，会装到别处、用回 `~\.fuyu`。发现新版本时按钮换成「下载便携版」，打开那个版本的 Release 页，下面写着退出浮屿、把新压缩包里的文件覆盖到程序文件夹；「自动下载或安装」那一项不显示。`updater_download`、`updater_install` 在便携版里直接拒绝，前端（`updaterController.ts` 的 `portable`）也不会调用。
 
-检查与下载的状态由原生进程统一保存（`src-tauri/src/system/update_runtime.rs`），每次变化广播 `updater-state-changed`，岛屿和设置窗口看到的是同一份：设置窗口关掉不会中断检查或下载，两个窗口不会同时检查（后来的那个收到 `updater.busy`，界面不当作错误显示）。安装时带上界面当时显示的版本和通道，候选版本在此期间变了就拒绝（`updater.targetChanged`）。切换到 beta 通道时，只有检查成功才保存新通道。前端 `features/updater/updaterController.ts` 只镜像这份状态，按 `revision` 丢弃迟到的旧快照。
+检查与下载的状态由原生进程统一保存（`src/desktop/tauri/src/system/update_runtime.rs`），每次变化广播 `updater-state-changed`，岛屿和设置窗口看到的是同一份：设置窗口关掉不会中断检查或下载，两个窗口不会同时检查（后来的那个收到 `updater.busy`，界面不当作错误显示）。安装时带上界面当时显示的版本和通道，候选版本在此期间变了就拒绝（`updater.targetChanged`）。切换到 beta 通道时，只有检查成功才保存新通道。前端 `features/updater/updaterController.ts` 只镜像这份状态，按 `revision` 丢弃迟到的旧快照。
 
 相关代码：
 
-- `src-tauri/tauri.conf.json`：`plugins.updater`（端点、安装模式）
-- `src-tauri/capabilities/default.json`：`updater:default` 权限
+- `src/desktop/tauri/tauri.conf.json`：`plugins.updater`（端点、安装模式）
+- `src/desktop/tauri/capabilities/default.json`：`updater:default` 权限
 - `src/desktop/ui/features/updater/updaterController.ts`：检查 / 下载 / 安装状态机，跨页面存活
 - `src/desktop/ui/features/updater/UpdatePanel.tsx`：设置页里的检查更新面板，只负责渲染
 - `scripts/release/prepare-release-config.mjs`：构建发布包时写入公钥与签名开关
@@ -69,7 +69,7 @@
 在「设置 → 关于 → 概览」的「更新设置」里，以及「关于 → 更新日志」中展开的近期旧版本说明里，可以把程序回退到旧版本：
 
 - **可回退范围**：目标版本必须严格低于当前版本，且不低于 `0.3.11`（涵盖升级前备份恢复与插件平台第 3 版的兼容底线）。概览页优先识别最近一次升级前的备份并给出「一键回退到 vX.Y.Z」，也可切换选择最近 5 个构建或最近 2 个正式版；更新日志里对这些范围内的旧版本提供「回退到 vX.Y.Z」入口。
-- **下载与验签**：由 `src-tauri/src/system/update_rollback.rs`（`updater_rollback_prepare`、`updater_rollback_install`）从 `releases/download/v<目标版本>/latest.json` 读取该版本的签名清单，走现有的 GitHub 下载镜像池与系统代理，通过 `tauri-plugin-updater` 的 `version_comparator` 精确匹配目标版本与当前平台包，并用同一内置公钥校验 minisign 签名。与升级共用 `update_runtime.rs` 的状态锁（`operation: "rollback"`）。
+- **下载与验签**：由 `src/desktop/tauri/src/system/update_rollback.rs`（`updater_rollback_prepare`、`updater_rollback_install`）从 `releases/download/v<目标版本>/latest.json` 读取该版本的签名清单，走现有的 GitHub 下载镜像池与系统代理，通过 `tauri-plugin-updater` 的 `version_comparator` 精确匹配目标版本与当前平台包，并用同一内置公钥校验 minisign 签名。与升级共用 `update_runtime.rs` 的状态锁（`operation: "rollback"`）。
 - **执行顺序与防反复升级**：先为当前版本打一份保护性数据备份，再下载并验签目标安装包；只有安装包验签通过后，才把当前版本自动写入 `skippedVersion`（避免重启后立刻被自动更新升回去，后续发布更新版本仍照常推送），如果用户勾选了「同时恢复升级前的数据备份」则把 `skippedVersion`（以及从测试版退回正式版时勾选的切回稳定版通道）合并进恢复快照后落盘 `restore-pending.json`，最后安装并重启。
 - **受限形态**：便携版不自动覆盖，改为给出对应版本 Release 页的便携包下载链接；开发版照常展示回退入口以便预览，点击开始回退时提示开发版不支持应用内回退；商店版（MSIX）不显示应用内回退入口。
 
@@ -80,7 +80,7 @@ GitHub 的 `github.com` 在国内经常连不上（`api.github.com` 往往还能
 - **多端点**：`tauri.conf.json` 里先配官网 `fuyu.tix.xin` 的接口（D63），再配 GitHub 直连和两个公共加速前缀，官网和 GitHub 两组同时查、取版本高的，组内按顺序尝试、任一成功即代表这一组。官网清单和 GitHub 上的 `latest.json` 格式相同，安装包地址是 `https://fuyu.tix.xin/files/<哈希>/<文件名>`，签名和 GitHub 上的是同一份。面板失败时会显示「原因：…」方便判断是网络问题还是清单缺失。
 - **安装包换源**（D57）：清单里的安装包地址只有一个（默认 GitHub 直连）。下载失败时（连不上、超时、返回错误状态或签名对不上），`system/update_channel.rs` 把地址套上和清单端点相同的两个前缀（`system/download_mirrors.rs` 的 `MIRROR_PREFIXES`，有测试保证和 `tauri.conf.json` 一致）依次重下，顺序是「直连 → ghfast.top → gh-proxy.com」。官网清单里的安装包在 `fuyu.tix.xin` 上，只直连、不套前缀，下载源显示为 `fuyu.tix.xin`；它下载失败就报错，不会再换到 GitHub（清单是哪个端点给的，安装包就从哪里下）。三个源下回来的都是同一个文件，都用内置公钥验同一份 minisign 签名，换源不放松校验。每个源连接超时 10 秒、30 秒没收到数据算卡住（`configure_client` 设到 updater 插件的 HTTP 客户端上），整次下载上限仍是 10 分钟。正在用 / 最后成功的源写进更新状态快照的 `downloadSource`（`"GitHub"`、`"ghfast.top"`、`"gh-proxy.com"`），关于页的更新面板在下载中、待安装、安装中和装完时显示「本次下载源」。
 - **InfLink-rs 和插件市场**：网易云插件 InfLink-rs 的一键安装（`lyrics/inflink.rs`，D53）和第 3 版插件市场的索引、插件包与主题数据共用同一组国内加速镜像（`system/download_mirrors.rs`）：GitHub 地址（`github.com`、`raw.githubusercontent.com` 等）按同样顺序重试，sha256 / 签名校验不变，镜像返回的文件对不上就换下一个源。`api.github.com` 不走前缀（公共前缀不代理它），InfLink-rs 查最新版本失败时直接报「连不上 GitHub（api.github.com）」。
-- **系统代理**：`updater_check` 每次检查时在 Rust 里读代理（`src-tauri/src/system/updater.rs` 的 `get_updater_proxy`），依次读 `HTTPS_PROXY` / `HTTP_PROXY` 环境变量和 Windows 系统代理（`Internet Settings\ProxyServer`），设到这次检查上，下载和安装沿用。开了 Clash 之类的系统代理时，更新自动走代理。代理地址里可能写着账号密码，所以只在 Rust 里用，不交给窗口（E36.3.13，2026-11-15 起；之前前端启动时取一次再传回 `updater_check`）；地址解析不了时报 `net.proxy`，错误里也不带地址。歌词、日历、cc-connect 和换源下载用同一个代理（`reqwest_proxy()`），报错方式一样。
+- **系统代理**：`updater_check` 每次检查时在 Rust 里读代理（`src/desktop/tauri/src/system/updater.rs` 的 `get_updater_proxy`），依次读 `HTTPS_PROXY` / `HTTP_PROXY` 环境变量和 Windows 系统代理（`Internet Settings\ProxyServer`），设到这次检查上，下载和安装沿用。开了 Clash 之类的系统代理时，更新自动走代理。代理地址里可能写着账号密码，所以只在 Rust 里用，不交给窗口（E36.3.13，2026-11-15 起；之前前端启动时取一次再传回 `updater_check`）；地址解析不了时报 `net.proxy`，错误里也不带地址。歌词、日历、cc-connect 和换源下载用同一个代理（`reqwest_proxy()`），报错方式一样。
 
 清单同时提供 `windows-x86_64-nsis` 与 `windows-x86_64-msi`，客户端按当前安装格式选择对应包；通用 `windows-x86_64` 入口保留为 NSIS 回退。
 
@@ -167,7 +167,7 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
    pnpm release:version 0.3.4          # 测试版写 0.3.4-beta.1
    ```
 
-   它一次改好四处版本号（`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`，以及 `src-tauri/Cargo.lock` 里岛屿自己那一项），先确认新版本号比已发布的都新。`docs/releases/vX.Y.Z.md` 还不存在时，它会写一份草稿：测试版或正式版固定的开头和下载说明，再加上一条注释，列出上一个版本以来面向用户的 feat / fix / perf 提交。测试版从上一个任意版本算起，正式版从上一个正式版算起，所以正式版的说明会包含它之前的几个测试版。不要再手动改版本号。这样的提交 land 时只跑 `pnpm check`：Rust 那几个文件除了岛屿版本号没有别的变化时，`land-check.mjs` 不跑 `cargo test`。
+   它一次改好四处版本号（`package.json`、`src/desktop/tauri/tauri.conf.json`、`src/desktop/tauri/Cargo.toml`，以及 `src/desktop/tauri/Cargo.lock` 里岛屿自己那一项），先确认新版本号比已发布的都新。`docs/releases/vX.Y.Z.md` 还不存在时，它会写一份草稿：测试版或正式版固定的开头和下载说明，再加上一条注释，列出上一个版本以来面向用户的 feat / fix / perf 提交。测试版从上一个任意版本算起，正式版从上一个正式版算起，所以正式版的说明会包含它之前的几个测试版。不要再手动改版本号。这样的提交 land 时只跑 `pnpm check`：Rust 那几个文件除了岛屿版本号没有别的变化时，`land-check.mjs` 不跑 `cargo test`。
 2. 把草稿改写成面向用户的中英文说明（写法见 [docs/releases/README.md](/docs/releases/README.md)），删掉开头的 `<!-- release-notes-draft -->` 标记和提交列表。标记还在时 `pnpm release` 会拒绝发布。发布说明会成为 `latest.json` 里的 `notes`，同时作为 Release 正文。
 3. Windows 发布机器配置一次上述本机凭据即可；其他机器或 CI 设置发布环境变量：
 
@@ -189,19 +189,19 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
 
    - 每完成一步（下面每行 `✓`）、出错和结束时各推一条 Bark 到手机（D121.5）：地址和设备 Key 放在本机的 `~/.tauri/fuyu/bark.json`（`{ "endpoint": "https://…", "deviceKeys": ["…"] }`，只本机可读，不进仓库），也可以用环境变量 `FUYU_BARK_ENDPOINT`、`FUYU_BARK_KEYS`（逗号分隔）覆盖，`FUYU_BARK=0` 关掉。没配时只打一行提示，照常发布；推送失败不影响发布；
    - 校验四处版本号一致、`docs/releases/vX.Y.Z.md` 存在且不是草稿、版本号和发布说明没有未提交改动、当前提交已在 GitHub 上、`gh` 已登录，并先读一次官网的 `/api/update/stable/latest.json`：读不到时立刻提示并推到手机（官网接口挂了，最后的导入会失败），发布照常继续，可以先修官网，或加 `--no-site` 之后补导入。工作区里别的文件有改动不要紧：安装包不在本机工作区里编（F35）；
-   - 触发 `.github/workflows/release-windows.yml` 和 `release-macos.yml`，在 GitHub 的 runner 上按当前提交编 Windows 的 NSIS、MSI 和 Mac 的 dmg（两边同时跑，构建时不碰任何 Secrets 里的 updater 私钥），本机等它们跑完，下载到主工作区的 `src-tauri/target/publish/release`，再用本机的 updater 私钥签出各自的 `.sig`。设计和密钥的取舍见 [release-ci.md](/docs/architecture/release-ci.md)；
-   - 加 `--local` 时照旧在本机编 Windows 版：生成 `src-tauri/tauri.release.conf.json`（公钥 + `createUpdaterArtifacts`，该文件已被 git 忽略），`tauri build --config` 出带签名的 NSIS、MSI 安装包与各自 `.sig`，这时要求整个工作区没有未提交改动。GitHub Actions 不可用时用它兜底。构建统一落在主工作区的 `src-tauri/target/publish`（D24，`scripts/build-dirs.mjs`），每次都是增量编译；同一台机器上已有一份 `pnpm release` 在跑（`target/publish/.release.lock`，进程还活着）时，后启动的直接报错退出，不排队，免得同一版本发两次（D121.5）。`pnpm prune:target` 也清理这个目录；
+   - 触发 `.github/workflows/release-windows.yml` 和 `release-macos.yml`，在 GitHub 的 runner 上按当前提交编 Windows 的 NSIS、MSI 和 Mac 的 dmg（两边同时跑，构建时不碰任何 Secrets 里的 updater 私钥），本机等它们跑完，下载到主工作区的 `src/desktop/tauri/target/publish/release`，再用本机的 updater 私钥签出各自的 `.sig`。设计和密钥的取舍见 [release-ci.md](/docs/architecture/release-ci.md)；
+   - 加 `--local` 时照旧在本机编 Windows 版：生成 `src/desktop/tauri/tauri.release.conf.json`（公钥 + `createUpdaterArtifacts`，该文件已被 git 忽略），`tauri build --config` 出带签名的 NSIS、MSI 安装包与各自 `.sig`，这时要求整个工作区没有未提交改动。GitHub Actions 不可用时用它兜底。构建统一落在主工作区的 `src/desktop/tauri/target/publish`（D24，`scripts/build-dirs.mjs`），每次都是增量编译；同一台机器上已有一份 `pnpm release` 在跑（`target/publish/.release.lock`，进程还活着）时，后启动的直接报错退出，不排队，免得同一版本发两次（D121.5）。`pnpm prune:target` 也清理这个目录；
    - 生成 `latest.json`；
    - 生成两种安装包的 `SHA256SUMS.txt`；
    - 创建指向当前提交的 Release 草稿，上传安装包、`.sig`、`latest.json` 与校验文件；
    - 比较 GitHub 上每个文件的 SHA-256 与本地产物；
    - 冒烟测试（D26）：触发 `.github/workflows/release-smoke.yml`，在干净的 Windows runner 上下载草稿里的 NSIS 安装包，静默安装，像新用户一样启动，确认进程活着、有可见窗口，再卸载（`scripts/release/smoke-test.ps1`），`pnpm release` 等它跑完。用了预构建时，后台下载在 Windows 构建一编完就用这次构建的安装包（`build_run`）开始冒烟测试，和下载、上传同时跑；`pnpm release` 直接等这一次的结果，它一直分不到 runner 时取消，改测草稿（D121.7）。本机做不了：release 构建和你自己的岛屿用同一个应用标识、数据目录和单实例锁。没通过时 Release 留在草稿，不会公开。约 2–4 分钟，加 `--no-smoke-test` 跳过；
    - 以上都通过才公开并设为最新版本；已存在的版本会被拒绝，避免覆盖用户正在下载的更新包；
-   - 把刚发布的 `fuyu.exe` 复制到主工作区的 `src-tauri/target/release`（和 `pnpm build:exe` 一样：正在运行的旧 exe 先改名挪开，等它的构建锁）；不改桌面快捷方式，设了 `FUYU_SYNC_SHORTCUT=1` 才改。本机跑的就是用户拿到的那一份，不用再花几分钟重编；复制失败只打印提示，不影响发布；
+   - 把刚发布的 `fuyu.exe` 复制到主工作区的 `src/desktop/tauri/target/release`（和 `pnpm build:exe` 一样：正在运行的旧 exe 先改名挪开，等它的构建锁）；不改桌面快捷方式，设了 `FUYU_SYNC_SHORTCUT=1` 才改。本机跑的就是用户拿到的那一份，不用再花几分钟重编；复制失败只打印提示，不影响发布；
    - 刷新 beta 通道的清单；
    - 用 `gh` 读回两个通道的 `latest.json`（直接用 curl 访问下载地址，GitHub 有时返回 504），确认正式版两个通道都是新版本，测试版只有 beta 通道是新版本、稳定通道不是。GitHub 切换 Latest 可能要几秒，读不对时隔 5 秒重试，最多 4 次，还不对就报错并指向下面的「撤回有问题的版本」；
    - 找出这次发布的提交范围里完成的任务（任务文件的 `issue` 字段和「提交」列表），在对应的 GitHub issue 下留言「已随 vX.Y.Z 发布」，附 Release 地址和任务文档。每个 issue 每个版本只留一次（留言里有标记），所以重跑不会重复。留言之后，如果这个 issue 关联的任务都已完成（或不做）而 issue 还开着，就把它关掉：issue 本该在合入时由做事的会话关闭，这一步收掉漏关的。不想留言时加 `--no-issue-comments`。
-   - 生成这一版的分享图（`pnpm release:share <版本号>`，见 [docs/releases/README.md](../releases/README.md)「分享图」）：中英文各一张，写到主工作区的 `src-tauri/target/release-share/v<版本号>/`，中文那张复制进剪贴板并打开文件夹。画图失败只打印提示，不影响发布；不想要时加 `--no-share-image`。
+   - 生成这一版的分享图（`pnpm release:share <版本号>`，见 [docs/releases/README.md](../releases/README.md)「分享图」）：中英文各一张，写到主工作区的 `src/desktop/tauri/target/release-share/v<版本号>/`，中文那张复制进剪贴板并打开文件夹。画图失败只打印提示，不影响发布；不想要时加 `--no-share-image`。
 
    只出包不上传用 `pnpm release --no-upload`；安装包走镜像分发用 `pnpm release --base-url "https://..."`。
 
@@ -223,7 +223,7 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
 - runner 用 Environment `release` 的 Secrets 里的自签名证书签名（`MACOS_CERTIFICATE`、`MACOS_CERTIFICATE_PASSWORD`、`MACOS_SIGNING_IDENTITY`），并确认应用能启动；没有这三项时退回 ad hoc 签名并给出警告（那样用户每次更新后要重新授权）。证书用 `node scripts/macos/self-signed-cert.mjs` 在 `~/.tauri/fuyu/macos/` 生成一次，`--upload` 写进 Environment `release` 的 Secrets（这个 Environment 只允许 `main` 上的 workflow 读，F35）。**不要重新生成**：换证书后所有 Mac 用户要重新授权一次。证书和密码文件要备份。
 - 本机等 runner 跑完，下载 `Fuyu_<版本>_aarch64.app.tar.gz` 和 dmg，用本机的 updater 私钥签出 `.sig`（私钥不上传到 GitHub），`latest.json` 加 `darwin-aarch64` 和 `darwin-aarch64-app` 两个键，和 Windows 的产物一起上传、核对 SHA-256，`SHA256SUMS.txt` 包含 dmg。
 - Mac 构建失败时什么都不发布；要先只发 Windows 版，加 `--no-mac`（那样 Mac 用户检查更新会看不到 darwin 条目，之后要补发）。`--no-upload` 时不出 Mac 版。
-- 打包时框架靠 `src-tauri/tauri.bundle-macos.conf.json` 加进去，工作流和 `pnpm build:exe` 都带了这个配置。
+- 打包时框架靠 `src/desktop/tauri/tauri.bundle-macos.conf.json` 加进去，工作流和 `pnpm build:exe` 都带了这个配置。
 - 没有苹果开发者账号的公证，用户第一次打开要手动放行，步骤见 [macos-install.md](macos-install.md)。有了账号（G1.12）后在工作流里加上 Developer ID 证书和公证即可，其余不变。
 
 updater 私钥不放进 GitHub Secrets（F35，见 [release-ci.md](/docs/architecture/release-ci.md)）：它泄露就等于能给所有用户推更新。签名始终在持有私钥的人的电脑上做；`tauri signer sign` 在 Mac 上也能跑，把私钥经密码管理器拷过去、用上面三个环境变量提供，Mac 上也能签（配置见上面「Mac 本机自动读取」；DPAPI 密码只在 Windows 上能解开，Mac 用钥匙串）。

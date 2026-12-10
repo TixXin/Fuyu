@@ -33,7 +33,7 @@ test("regular PR ci.yml does not build release fuyu.exe or run windows-release-s
   const macStart = yml.indexOf("\n  rust-macos:\n");
   assert.ok(rustStart !== -1 && macStart > rustStart);
   const rustJob = yml.slice(rustStart, macStart);
-  assert.doesNotMatch(rustJob, /cargo build --manifest-path src-tauri\/Cargo\.toml --release --bin fuyu/);
+  assert.doesNotMatch(rustJob, /cargo build --manifest-path src\/desktop\/tauri\/Cargo\.toml --release --bin fuyu/);
   assert.doesNotMatch(rustJob, /windows-release-smoke\.ps1/);
   assert.match(yml, /needs:\s*\[scope,\s*docs,\s*frontend,\s*regression,\s*rust,\s*rust-macos\]/);
 });
@@ -67,7 +67,7 @@ test("windows-release-smoke.ps1 validates embedded Common-Controls 6.0 manifests
   const shell = pickShell();
   assert.ok(shell, "expected pwsh or powershell.exe on Windows");
 
-  const missing = runSmoke(shell, ["-Exe", path.join(ROOT, "src-tauri/target/release/does-not-exist.exe"), "-ManifestOnly"]);
+  const missing = runSmoke(shell, ["-Exe", path.join(ROOT, "src/desktop/tauri/target/release/does-not-exist.exe"), "-ManifestOnly"]);
   assert.notEqual(missing.status, 0);
   assert.match(`${missing.stdout}\n${missing.stderr}`, /Executable not found/);
 
@@ -79,7 +79,7 @@ test("windows-release-smoke.ps1 validates embedded Common-Controls 6.0 manifests
   }
 
   const positiveCandidates = [
-    path.join(ROOT, "src-tauri/target/release/fuyu.exe"),
+    path.join(ROOT, "src/desktop/tauri/target/release/fuyu.exe"),
     path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskmgr.exe"),
     path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "notepad.exe"),
   ];

@@ -33,7 +33,7 @@
 ### 插件的界面代码现在怎么跑
 
 - **没有隔离，也没有权限表。** 插件「和浮屿同权」（[docs/plugins/README.md](../../plugins/README.md) 第 7 行）。用户的「同意」就是安装确认那一下。
-- 界面部分是直接 `import()` 进岛窗口和设置窗口自己的 JS 环境的（`packages/plugin-base/src/client/loader.mjs` 20–30 行，`src/desktop/ui/features/plugin-kernel/runtime.ts`）。所以它够得着窗口里的一切：Tauri 命令、所有窗口服务（[v3-boundary.md](../../architecture/plugins/v3-boundary.md)「任何窗口都能调任何服务」）、`localStorage`、任意 `https` 请求（`src-tauri/tauri.conf.json` 149 行的 `connect-src`）。
+- 界面部分是直接 `import()` 进岛窗口和设置窗口自己的 JS 环境的（`packages/plugin-base/src/client/loader.mjs` 20–30 行，`src/desktop/ui/features/plugin-kernel/runtime.ts`）。所以它够得着窗口里的一切：Tauri 命令、所有窗口服务（[v3-boundary.md](../../architecture/plugins/v3-boundary.md)「任何窗口都能调任何服务」）、`localStorage`、任意 `https` 请求（`src/desktop/tauri/tauri.conf.json` 149 行的 `connect-src`）。
 - 文件来自 `fuyu-plugin://localhost`（Mac）或 `http://fuyu-plugin.localhost`（Windows），只放行已安装的包（v3-boundary.md「窗口能读的文件」）。
 - 界面代码拿到的 `ctx` 只有四样：`slots`、`settings`、`island`、`host`（`loader.mjs` 第 10 行）。官方插件的岛上代码实际只用了 `ctx.slots.add`、`ctx.host.call`、`ctx.host.on`。
 - React 是岛给的（`installShared`，`packages/plugin-base/src/client/react.mjs`）。所以安装包里的 `dist/island.js` 离开浮屿跑不起来。
@@ -49,7 +49,7 @@
 ### 和隔离有关的几件事
 
 - 应用的 CSP 没写 `frame-src`，回落到 `default-src`，里面没有 `https:`。所以页面里的 iframe 不能被导航到外网地址。`script-src` 不许内联脚本。
-- `fuyu-plugin` 协议给每个回应带自己的 CSP 头（`src-tauri/src/plugin_kernel/protocol.rs` 10、253 行），现在放行 `img-src https:`。
+- `fuyu-plugin` 协议给每个回应带自己的 CSP 头（`src/desktop/tauri/src/plugin_kernel/protocol.rs` 10、253 行），现在放行 `img-src https:`。
 - 宿主的 WebSocket 查来源名单和令牌（`packages/plugin-base/src/host/sockets.mjs` 28 行）。
 - Tauri 2.12 的源码（本机 cargo 缓存里的 2.12.7）：调用命令的脚本和调用密钥标的是「只进主框架」（`manager/webview.rs` 161–184 行）；每次调用都核对密钥（`webview/mod.rs` 2010 行）；走自定义协议的调用还要一个合法的 `Origin`（`ipc/protocol.rs` 487–495 行）；**应用自己注册的协议算「本地」来源**（`webview/mod.rs` 1978–2000 行），也就是 `fuyu-plugin://` 下的页面在权限上和岛同级。
 - 联网查到的和上一条有出入的地方：Windows 的 WebView2 会把这些脚本注入每一个框架，包括沙箱 iframe，修它的 wry PR 还开着 [T3]。有项目在 Tauri 2.12.5 上实测：沙箱 iframe 看得到这些全局对象，但调用因为来源是 `null` 被拒 [T4]。**这一点没在我们自己的机器上试过。**
@@ -191,7 +191,7 @@
 0. **真机验证（先做，约两天，决定做不做）**：做一个最小的试用页，在 Windows 和 Mac 的设置窗口里各打开一次，逐项试：看不看得到 `window.__TAURI_INTERNALS__`、`window.ipc`、`chrome.webview`、`webkit.messageHandlers`；调一个 Tauri 命令；连宿主的 WebSocket；`fetch`、图片、WebRTC、表单、把自己导航走；死循环时设置窗口卡不卡。结果写进 `docs/investigations/`。任何一项能碰到命令或用户数据，就停在 (a)，或者改用不经过 Tauri 的独立 WebView（[macos-webview.md](../../architecture/history/macos-webview.md) 里评估过的 wry 那条路，工作量再加一档）。
 1. **作者工具**：`packages/plugin-cli/src/shots/`（`harness.mjs` 加试用模式，`bundle.mjs` 出压缩过的单个网页）、`fuyu-plugin check` 加检查（选了试用就得有示例数据、岛上代码不碰 `localStorage` 和网络）、`packages/plugin-manifest/`（新字段）、文档 `docs/plugins/screenshots.md`、`package.md`。
 2. **索引和 CI**：`packages/plugin-market/src/index-format.mjs`（可选的 `demo`）、`v3-market.md`、`contracts.md`；市场仓库的 `scripts/v3/` 构建并上传试用包。
-3. **宿主和 Rust**：`src/desktop/ui/features/updater/host/` 加下载和缓存（照 `marketMedia.mjs` 的做法）、`market/v1` 加一个方法；`src-tauri/src/plugin_kernel/protocol.rs` 加试用路径和回应头，配 Rust 测试。
+3. **宿主和 Rust**：`src/desktop/ui/features/updater/host/` 加下载和缓存（照 `marketMedia.mjs` 的做法）、`market/v1` 加一个方法；`src/desktop/tauri/src/plugin_kernel/protocol.rs` 加试用路径和回应头，配 Rust 测试。
 4. **界面**：`PluginMarketDetailModal.tsx`、`PluginMarketDetailTabs.tsx`（或截图条旁边的「试用」按钮）、新组件、`PluginMarket.css`、文案；回归页断言 iframe 的 `sandbox` 属性、没有试用包时不出现入口。
 5. **给官方插件开**：等 E77.6 的示例数据合入后逐个选择加入，每个在两个系统上点一遍。
 6. **对第三方开放**（E77.8.5，2026-12-04）：试用放进单独的试用窗口后，第三方插件的详情也显示「试用」；试用包和安装包一样由市场 CI 从审核过的提交打出。

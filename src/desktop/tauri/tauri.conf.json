@@ -7,7 +7,7 @@
     "beforeDevCommand": "node scripts/stop-running-island.mjs && pnpm dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "pnpm build",
-    "frontendDist": "../dist"
+    "frontendDist": "../../../dist"
   },
   "app": {
     "macOSPrivateApi": true,

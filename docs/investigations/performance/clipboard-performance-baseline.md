@@ -22,10 +22,10 @@ Excel、WPS 的这些格式都是**延迟渲染**：复制时只登记格式，�
 
 ### 怎么量
 
-探针 `src-tauri/examples/clipboard_delayed_probe.rs` 扮演 Excel：用一个消息窗口把 `CF_UNICODETEXT`、`HTML Format`、`Biff12`、`CF_DIB` 都登记成延迟渲染，谁要哪个就现场生成（HTML 的样式照 Excel 的写法）并记下格式、大小和生成耗时；另一个线程照浮屿的顺序读（文件列表 → 文字 → HTML），改前（`before`）总是读 HTML，改后（`after`）按 `reads_html` 的规则读。参数是行数、列数、文字上限（KB）、每种重复几次。
+探针 `src/desktop/tauri/examples/clipboard_delayed_probe.rs` 扮演 Excel：用一个消息窗口把 `CF_UNICODETEXT`、`HTML Format`、`Biff12`、`CF_DIB` 都登记成延迟渲染，谁要哪个就现场生成（HTML 的样式照 Excel 的写法）并记下格式、大小和生成耗时；另一个线程照浮屿的顺序读（文件列表 → 文字 → HTML），改前（`before`）总是读 HTML，改后（`after`）按 `reads_html` 的规则读。参数是行数、列数、文字上限（KB）、每种重复几次。
 
 ```bash
-pnpm heavy -- cargo run --manifest-path src-tauri/Cargo.toml --example clipboard_delayed_probe -- 20000 10 1024 3
+pnpm heavy -- cargo run --manifest-path src/desktop/tauri/Cargo.toml --example clipboard_delayed_probe -- 20000 10 1024 3
 ```
 
 `pnpm heavy` 把它转到 Windows 远程机，在 SSH 的会话 0 里跑，用的是那个会话自己的剪贴板，不碰桌面上用户的剪贴板和正在运行的浮屿。每一轮输出一行 JSON：`readMs` 是读完一次的耗时，`rendered` 是被逼出来的格式。探针是 debug 构建，生成耗时只用来比较前后；真 Excel 生成 HTML 要算格式，比探针慢得多，所以真机上省下的时间只会更多。

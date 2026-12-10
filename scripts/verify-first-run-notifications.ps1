@@ -6,10 +6,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $taskRepository = Split-Path -Parent $PSScriptRoot
-$taskProductionExecutable = (Resolve-Path -LiteralPath (Join-Path $taskRepository 'src-tauri\target\release\fuyu.exe')).Path
+$taskProductionExecutable = (Resolve-Path -LiteralPath (Join-Path $taskRepository 'src\desktop\tauri\target\release\fuyu.exe')).Path
 $taskExecutable = if ($ExecutablePath) { (Resolve-Path -LiteralPath $ExecutablePath).Path } else { $taskProductionExecutable }
 $taskRunId = [Guid]::NewGuid().ToString('N')
-$taskRunDirectory = Join-Path $taskRepository ('src-tauri\target\first-run-verification\' + $taskRunId)
+$taskRunDirectory = Join-Path $taskRepository ('src\desktop\tauri\target\first-run-verification\' + $taskRunId)
 $taskProfile = Join-Path $taskRunDirectory 'WebView2'
 $taskIdentifier = 'com.tixxin.fuyu.verification.' + $taskRunId
 $taskReportPath = Join-Path ([IO.Path]::GetTempPath()) ('Fuyu-notification-verification\' + $taskRunId + '.json')

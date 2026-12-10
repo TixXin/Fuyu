@@ -4,7 +4,7 @@
 
 ## 机制
 
-Tauri 2 先按 `tauri.conf.json` 建窗口，再跑 `src-tauri/src/lib.rs` 的 `.setup()` 闭包。webview 的 IPC 请求能在 setup 没执行完时就被处理，于是「在 setup 的某个 `init()` 里 set、在命令里 get」的全局状态会读到空。
+Tauri 2 先按 `tauri.conf.json` 建窗口，再跑 `src/desktop/tauri/src/lib.rs` 的 `.setup()` 闭包。webview 的 IPC 请求能在 setup 没执行完时就被处理，于是「在 setup 的某个 `init()` 里 set、在命令里 get」的全局状态会读到空。
 
 **更新后更容易撞上**：首次启动要做 `apply_pending_restore`、改名迁移、插件重装等额外工作，setup 变长，窗口抢跑的机会变大。这解释了「有时候」和「重启就好」。
 
@@ -25,7 +25,7 @@ setup 里无条件执行的步骤顺序（Windows，只数无条件的，`mail::
 
 ## 怎么扫的
 
-机械扫 `src-tauri/src/` 里 `static X: OnceLock<..>` 且同时有 `.set(` 和 `.get()` 的点，再逐个追命令可达性；另加 `OnceLock<Mutex<Option<T>>>` 一类（外层 `get_or_init` 看着安全，内层 Option 只有 init 才填）。
+机械扫 `src/desktop/tauri/src/` 里 `static X: OnceLock<..>` 且同时有 `.set(` 和 `.get()` 的点，再逐个追命令可达性；另加 `OnceLock<Mutex<Option<T>>>` 一类（外层 `get_or_init` 看着安全，内层 Option 只有 init 才填）。
 
 两个盲点，记下来免得下次再漏：
 

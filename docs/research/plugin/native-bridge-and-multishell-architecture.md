@@ -32,7 +32,7 @@
 
 | 维度 | macOS 实现路径 | Windows 实现路径 | 关键陷阱与对策 |
 |---|---|---|---|
-| **底层 API / Rust 依赖** | `AXUIElement` / Application Services（可封装 `accessibility` / `axuielement` 或复用现有 `objc2` FFI） [5] | 官方 Microsoft `windows` crate 的 `Win32::UI::Accessibility`（`IUIAutomation`）+ `SendMessageW` / `PostMessageW` [6] | 严守 `src-tauri/AGENTS.md`：全部 `unsafe` 收敛在 `src-tauri/src/win32/` 与 `src-tauri/src/macos/` |
+| **底层 API / Rust 依赖** | `AXUIElement` / Application Services（可封装 `accessibility` / `axuielement` 或复用现有 `objc2` FFI） [5] | 官方 Microsoft `windows` crate 的 `Win32::UI::Accessibility`（`IUIAutomation`）+ `SendMessageW` / `PostMessageW` [6] | 严守 `src/desktop/tauri/AGENTS.md`：全部 `unsafe` 收敛在 `src/desktop/tauri/src/win32/` 与 `src/desktop/tauri/src/macos/` |
 | **Electron / WebView 树缺失问题** | Electron 默认隐藏内部 DOM 无障碍树，需先对目标 App 根 `AXUIElement` 调用 `AXUIElementSetAttributeValue(..., "AXManualAccessibility", kCFBooleanTrue)` 主动唤醒 [5] | Chromium/Electron 窗口首次收到 UIA 客户端查询（`ElementFromHandle`）时通常自动开启无障碍树，但存在 100–300 ms 冷激活延迟，需支持单次重试 | Antigravity、Cursor、Claude Desktop、WorkBuddy 全是 Electron/Chromium 系，**`AXManualAccessibility` 唤醒 + UIA 首次重试是成败关键** |
 | **后台无焦点操控** | 通过 `AXUIElementPerformAction(el, "AXPress")` 或设置 `AXValue` 属性，多数控件可不拉起前台窗口 [5] | 通过 UIA `InvokePattern::Invoke`、`ValuePattern::SetValue` 或定向 `SendMessageW` 投递，不劫持物理光标与焦点 [6] | 部分富文本编辑器（Monaco / ProseMirror / Lexical）不响应 `ValuePattern::SetValue`，需显式降级为「受控聚焦 → 备份剪贴板 → 粘贴 → 回车 → 恢复剪贴板」，且在调用返回中标明 `mode: "foreground-paste"` |
 | **系统权限与锁屏边界** | 需用户授予 macOS「辅助功能（Accessibility）」权限（截屏另需「屏幕录制」权限）；锁屏时 GUI 操作不可用 | 标准用户权限即可读同级进程 UIA（无法操作管理员提权窗口，受 UIPI 限制）；Windows 锁屏（Secure Desktop）时 UIA/窗口输入全部失效 | **必须接入浮屿已有的 `system-context/v1` `lock` 状态**：锁屏时直接返回结构化错误 `SCREEN_LOCKED`，明确告知手机端「当前电脑已锁屏，仅 L1 协议/审批可用」 |
@@ -61,7 +61,7 @@
 
 ### 2.2 浮屿的差异化架构：「非侵入式读 + 三层渐进式控」
 
-与 Orca / Paseo / Happy 必须「自己拉起子进程」不同，浮屿已内置 17+ 家 Agent 的本地发现与状态监控（`src-tauri/src/agent_status/`）以及跨家阻塞审批服务（`approvals/v1`）。只需补齐两层核心抽象：
+与 Orca / Paseo / Happy 必须「自己拉起子进程」不同，浮屿已内置 17+ 家 Agent 的本地发现与状态监控（`src/desktop/tauri/src/agent_status/`）以及跨家阻塞审批服务（`approvals/v1`）。只需补齐两层核心抽象：
 
 ```mermaid
 flowchart LR

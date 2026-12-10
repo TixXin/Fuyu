@@ -78,7 +78,7 @@ function gateEnv(scope, results, macVerified = false) {
 test("docs/, *.md, and docs/tasks/ PRs run only the lightweight docs job", () => {
   const cases = [
     ["README.md"],
-    ["AGENTS.md", "src/desktop/ui/AGENTS.md", "src-tauri/AGENTS.md"],
+    ["AGENTS.md", "src/desktop/ui/AGENTS.md", "src/desktop/tauri/AGENTS.md"],
     ["docs/tasks/F/F78.md", "docs/tasks/0-archive/D/D160.md"],
     ["docs/architecture/overview.md", "docs/assets/readme/contributors.svg"],
     ["docs/design/mock-preview.html", "docs/research/notes.png"],
@@ -125,43 +125,43 @@ test("rust-macos runs on PRs only for macOS paths, build manifests, crates, or m
   const notWinRs = () => "#[cfg_attr(not(windows), allow(dead_code))]\nmod pacing;\n";
 
   for (const file of [
-    "src-tauri/src/win32/video_trim.rs",
-    "src-tauri/src/recording/trim.rs",
+    "src/desktop/tauri/src/win32/video_trim.rs",
+    "src/desktop/tauri/src/recording/trim.rs",
     "scripts/ci/windows-release-smoke.ps1",
     "packages/vscode-extension/README.md",
   ]) {
     assert.deepEqual(classifyCiScope([file], { event: "pull_request", readFile: plainRs }), RUST_WIN_ONLY, file);
   }
   assert.deepEqual(
-    classifyCiScope(["src-tauri/src/win32/deleted.rs"], { event: "pull_request", readFile: () => null }),
+    classifyCiScope(["src/desktop/tauri/src/win32/deleted.rs"], { event: "pull_request", readFile: () => null }),
     RUST_WIN_ONLY,
   );
   assert.deepEqual(
-    classifyCiScope(["src-tauri/src/recording/deleted.rs"], { event: "pull_request", readFile: () => null }),
+    classifyCiScope(["src/desktop/tauri/src/recording/deleted.rs"], { event: "pull_request", readFile: () => null }),
     RUST_WITH_MAC,
   );
   assert.deepEqual(
-    classifyCiScope(["src-tauri/src/recording/delivery.rs"], { event: "pull_request", readFile: macCfgRs }),
+    classifyCiScope(["src/desktop/tauri/src/recording/delivery.rs"], { event: "pull_request", readFile: macCfgRs }),
     RUST_WITH_MAC,
   );
   assert.deepEqual(
-    classifyCiScope(["src-tauri/src/recording/mod.rs"], { event: "pull_request", readFile: notWinRs }),
+    classifyCiScope(["src/desktop/tauri/src/recording/mod.rs"], { event: "pull_request", readFile: notWinRs }),
     RUST_WITH_MAC,
   );
 
   for (const file of [
-    "src-tauri/src/macos/pasteboard.rs",
-    "src-tauri/src/recording/trim_macos.rs",
-    "src-tauri/src/foo_unsupported.rs",
-    "src-tauri/src/foo/unsupported.rs",
-    "src-tauri/crates/plugin-base/src/lib.rs",
-    "src-tauri/crates/plugin-base/tests/app_handle.md",
-    "src-tauri/Cargo.toml",
-    "src-tauri/Cargo.lock",
+    "src/desktop/tauri/src/macos/pasteboard.rs",
+    "src/desktop/tauri/src/recording/trim_macos.rs",
+    "src/desktop/tauri/src/foo_unsupported.rs",
+    "src/desktop/tauri/src/foo/unsupported.rs",
+    "src/desktop/tauri/crates/plugin-base/src/lib.rs",
+    "src/desktop/tauri/crates/plugin-base/tests/app_handle.md",
+    "src/desktop/tauri/Cargo.toml",
+    "src/desktop/tauri/Cargo.lock",
     "rust-toolchain.toml",
-    "src-tauri/build.rs",
-    "src-tauri/tauri.conf.json",
-    "src-tauri/capabilities/default.json",
+    "src/desktop/tauri/build.rs",
+    "src/desktop/tauri/tauri.conf.json",
+    "src/desktop/tauri/capabilities/default.json",
   ]) {
     assert.deepEqual(classifyCiScope([file], { event: "pull_request", readFile: plainRs }), RUST_WITH_MAC, file);
   }
@@ -175,9 +175,9 @@ test("rust-macos runs on PRs only for macOS paths, build manifests, crates, or m
   }
   assert.equal(hasMacosCfg('#[cfg(target_os = "macos")]'), true);
   assert.equal(hasMacosCfg("#[cfg(windows)]"), false);
-  assert.equal(isMacosRustInput("src-tauri/AGENTS.md", plainRs), false);
-  assert.equal(isRustInput("src-tauri/AGENTS.md"), false);
-  assert.equal(isDocsOnlyFile("src-tauri/AGENTS.md"), true);
+  assert.equal(isMacosRustInput("src/desktop/tauri/AGENTS.md", plainRs), false);
+  assert.equal(isRustInput("src/desktop/tauri/AGENTS.md"), false);
+  assert.equal(isDocsOnlyFile("src/desktop/tauri/AGENTS.md"), true);
   assert.equal(isRegressionInput("src/desktop/ui/AGENTS.md"), false);
 });
 
@@ -185,7 +185,7 @@ test("push events scope changed files while schedule, workflow_dispatch, CI edit
   const full = fullCiScope();
   const plainRs = () => "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
   assert.deepEqual(classifyCiScope(["README.md"], { event: "push" }), DOCS_ONLY);
-  assert.deepEqual(classifyCiScope(["src-tauri/src/win32/video_trim.rs"], { event: "push", readFile: plainRs }), RUST_WIN_ONLY);
+  assert.deepEqual(classifyCiScope(["src/desktop/tauri/src/win32/video_trim.rs"], { event: "push", readFile: plainRs }), RUST_WIN_ONLY);
   assert.deepEqual(classifyCiScope([], { event: "push" }), full);
   assert.deepEqual(classifyCiScope(["docs/tasks/F/F78.md"], { event: "schedule" }), full);
   assert.deepEqual(classifyCiScope(["docs/tasks/F/F78.md"], { event: "workflow_dispatch" }), full);
@@ -208,12 +208,12 @@ test("push events scope changed files while schedule, workflow_dispatch, CI edit
 test("scope CLI reads changed .rs files from --root and writes GitHub Actions key=value outputs", () => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "fuyu-ci-scope-"));
   try {
-    mkdirSync(path.join(tmp, "src-tauri/src/demo"), { recursive: true });
-    writeFileSync(path.join(tmp, "src-tauri/src/demo/plain.rs"), "pub fn ok() -> bool { true }\n", "utf8");
-    writeFileSync(path.join(tmp, "src-tauri/src/demo/mac.rs"), '#[cfg(target_os = "macos")]\npub fn mac() {}\n', "utf8");
+    mkdirSync(path.join(tmp, "src/desktop/tauri/src/demo"), { recursive: true });
+    writeFileSync(path.join(tmp, "src/desktop/tauri/src/demo/plain.rs"), "pub fn ok() -> bool { true }\n", "utf8");
+    writeFileSync(path.join(tmp, "src/desktop/tauri/src/demo/mac.rs"), '#[cfg(target_os = "macos")]\npub fn mac() {}\n', "utf8");
 
     const plainList = path.join(tmp, "plain.txt");
-    writeFileSync(plainList, "src-tauri/src/demo/plain.rs\n", "utf8");
+    writeFileSync(plainList, "src/desktop/tauri/src/demo/plain.rs\n", "utf8");
     const plainRun = spawnSync(process.execPath, [SCOPE_SCRIPT, "--event", "pull_request", "--root", tmp, "--files", plainList], {
       encoding: "utf8",
     });
@@ -221,7 +221,7 @@ test("scope CLI reads changed .rs files from --root and writes GitHub Actions ke
     assert.equal(plainRun.stdout.trim(), formatGithubOutputs(RUST_WIN_ONLY));
 
     const macList = path.join(tmp, "mac.txt");
-    writeFileSync(macList, "src-tauri/src/demo/mac.rs\n", "utf8");
+    writeFileSync(macList, "src/desktop/tauri/src/demo/mac.rs\n", "utf8");
     const macRun = spawnSync(process.execPath, [SCOPE_SCRIPT, "--event", "pull_request", "--root", tmp, "--files", macList], {
       encoding: "utf8",
     });

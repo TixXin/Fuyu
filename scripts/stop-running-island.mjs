@@ -58,7 +58,7 @@ function stopPid(pid) {
 }
 
 async function stopSideBuild(root) {
-  const debugDir = path.join(root, "src-tauri", "target", "debug");
+  const debugDir = path.join(root, "src", "desktop", "tauri", "target", "debug");
   const pids = debugBuildPids(listProcesses(), debugDir);
   if (pids.length === 0) return;
   for (const pid of pids) stopPid(pid);

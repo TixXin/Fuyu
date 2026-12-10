@@ -33,7 +33,7 @@ flowchart TD
 
 ### 1. Node 插件宿主 V8 内存参数收敛与防回退（D124.1）
 
-- **现状**：`src-tauri/src/plugin_kernel/mod.rs` 的 `host_args` 仅传入 `--disallow-code-generation-from-strings`。在 16 GB+ 内存机器上，Node 22+ 默认新生代半空间约 16–32 MB、老生代上限达 4 GB，V8 极少主动回收，导致轻量宿主常驻 50–80 MB；此外内置插件若残留运行期 `.ts` 导入，会唤醒 Node 内置 TypeScript 剥离器 `amaro`（额外 ~7 MB 源码与 WASM 缓冲）。
+- **现状**：`src/desktop/tauri/src/plugin_kernel/mod.rs` 的 `host_args` 仅传入 `--disallow-code-generation-from-strings`。在 16 GB+ 内存机器上，Node 22+ 默认新生代半空间约 16–32 MB、老生代上限达 4 GB，V8 极少主动回收，导致轻量宿主常驻 50–80 MB；此外内置插件若残留运行期 `.ts` 导入，会唤醒 Node 内置 TypeScript 剥离器 `amaro`（额外 ~7 MB 源码与 WASM 缓冲）。
 - **方案**：
   1. 在 `host_args` 默认注入轻量级 V8 约束：`--max-semi-space-size=2`（降低新生代常驻脏页）与 `--max-old-space-size=192`（倒逼低水位老生代回收，同时为第三方插件留足空间，并支持通过 `FUYU_PLUGIN_HOST_MAX_OLD_SPACE_MB` 覆盖）。
   2. 为 `scripts/plugins-v3/` 打包产物增加静态检查单测：确认打进发布包的内置插件不残留 `.ts` / `.tsx` 运行期导入。
@@ -56,7 +56,7 @@ flowchart TD
 
 ### 4. 主岛收起态物理舞台按需收缩（D124.4）
 
-- **现状**：`src-tauri/src/island/geometry.rs` 中 `STAGE_WINDOW_WIDTH = 820.0`、`STAGE_WINDOW_HEIGHT = 460.0`。哪怕主岛处于 `340×38` 的收起胶囊态，底层透明窗口也一直维持至少 `820×460`（2x 屏即 `1640×920`），致使 Windows WebView2 GPU 进程高达 ~157 MB、macOS 每次重绘整窗即冲至 49–70 MB。
+- **现状**：`src/desktop/tauri/src/island/geometry.rs` 中 `STAGE_WINDOW_WIDTH = 820.0`、`STAGE_WINDOW_HEIGHT = 460.0`。哪怕主岛处于 `340×38` 的收起胶囊态，底层透明窗口也一直维持至少 `820×460`（2x 屏即 `1640×920`），致使 Windows WebView2 GPU 进程高达 ~157 MB、macOS 每次重绘整窗即冲至 49–70 MB。
 - **方案**：
   1. 复用并扩展 `geometry.rs` 已有的 `resize_stage` / `shrink_stage`（展开瞬间放大，收起延迟收缩）机制，引入严格的纯函数计算收起态紧凑舞台尺寸（覆盖胶囊宽度、展开触发阴影、左右圆角、收起提醒弹条高度 `grown_collapsed_height` 及安全边距）。
   2. 仅在标准顶部/底部收起态且无展开、无拖拽、无全屏引导覆盖时延迟收缩物理舞台；一旦进入 hover 预热、展开、弹横幅或高度增长，立即同步扩回完整舞台并保持居中对齐与前端坐标零跳变。
@@ -72,8 +72,8 @@ flowchart TD
 ### 6. Windows 侧内存收口：托盘隐藏主岛 `SetIsVisible`、Win OCR 子进程化与 D48 验收（D124.6）
 
 - **现状**：
-  1. `src-tauri/src/webview_visibility.rs` 将 `main` 排除在 `SetIsVisible` 同步之外；但 v3 插件后台逻辑已迁至 Node 宿主与 Rust 主进程，主岛隐藏到托盘时允许同步 `SetIsVisible(false)` 停掉渲染与动画帧。
-  2. `src-tauri/src/win32/ocr.rs` 仍在主进程内调用 WinRT `OcrEngine`，存在与 macOS Vision OCR（常驻 55 MB 模型）相同的模型滞留风险。
+  1. `src/desktop/tauri/src/webview_visibility.rs` 将 `main` 排除在 `SetIsVisible` 同步之外；但 v3 插件后台逻辑已迁至 Node 宿主与 Rust 主进程，主岛隐藏到托盘时允许同步 `SetIsVisible(false)` 停掉渲染与动画帧。
+  2. `src/desktop/tauri/src/win32/ocr.rs` 仍在主进程内调用 WinRT `OcrEngine`，存在与 macOS Vision OCR（常驻 55 MB 模型）相同的模型滞留风险。
   3. `D48`（`MemoryUsageTargetLevel = Low`）与 `D47`（0.3.14 8 小时长跑）仍需在 Windows 真机完成验收收口。
 - **方案**：
   1. 将 `main` 窗口的托盘隐藏/恢复显式联动 `webview_visibility`（仅托盘隐藏时设不可见，贴边收起和正常显示仍保持可见）；
@@ -91,14 +91,14 @@ flowchart TD
 | 编号 | 职责 | 主要文件范围 |
 |---|---|---|
 | `D124` | 父任务：浮屿深水区内存瘦身专项 | `docs/architecture/history/memory-optimization-plan.md` |
-| `D124.1` | Node 插件宿主 V8 内存参数收敛与防 `.ts` 导入门禁 | `src-tauri/src/plugin_kernel/`, `scripts/plugins-v3/`, `tests/unit/` |
-| `D124.2` | 副窗口空闲销毁收紧与多屏截图选区窗口空闲回收 | `src-tauri/src/translation/`, `src-tauri/src/clipboard_history/`, `src-tauri/src/tray_menu/`, `src-tauri/src/screenshot/` |
+| `D124.1` | Node 插件宿主 V8 内存参数收敛与防 `.ts` 导入门禁 | `src/desktop/tauri/src/plugin_kernel/`, `scripts/plugins-v3/`, `tests/unit/` |
+| `D124.2` | 副窗口空闲销毁收紧与多屏截图选区窗口空闲回收 | `src/desktop/tauri/src/translation/`, `src/desktop/tauri/src/clipboard_history/`, `src/desktop/tauri/src/tray_menu/`, `src/desktop/tauri/src/screenshot/` |
 | `D124.3` | 主岛展开页按需懒加载拆分（解除 `pluginFiles.ts` 全量 `eager`） | `src/desktop/ui/windows/island/`, `src/desktop/ui/features/*/plugin/` |
-| `D124.4` | 主岛收起态物理舞台按需收缩（降低 GPU 合成层内存） | `src-tauri/src/island/`, `src/desktop/ui/windows/island/` |
+| `D124.4` | 主岛收起态物理舞台按需收缩（降低 GPU 合成层内存） | `src/desktop/tauri/src/island/`, `src/desktop/ui/windows/island/` |
 | `D124.5` | Node 宿主禁用内置插件启动零加载 | `packages/plugin-base/src/host/`, `tests/unit/` |
-| `D124.6` | Windows 内存收口：托盘主岛 `SetIsVisible`、Win OCR 子进程化与实测清单 | `src-tauri/src/webview_visibility.rs`, `src-tauri/src/win32/ocr.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/tray.rs` |
-| `D125` | 移除 `mimalloc` 全局分配器，回退系统原生分配器消除 Rust 主进程 130+ MB 私有内存膨胀 | `src-tauri/src/main.rs`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` |
-| `D48` | 默认开启 Windows 隐藏窗口 WebView2 低内存模式（`MemoryUsageTargetLevel = Low`） | `src-tauri/src/webview_memory.rs`, `src-tauri/AGENTS.md` |
+| `D124.6` | Windows 内存收口：托盘主岛 `SetIsVisible`、Win OCR 子进程化与实测清单 | `src/desktop/tauri/src/webview_visibility.rs`, `src/desktop/tauri/src/win32/ocr.rs`, `src/desktop/tauri/src/lib.rs`, `src/desktop/tauri/src/tray.rs` |
+| `D125` | 移除 `mimalloc` 全局分配器，回退系统原生分配器消除 Rust 主进程 130+ MB 私有内存膨胀 | `src/desktop/tauri/src/main.rs`, `src/desktop/tauri/Cargo.toml`, `src/desktop/tauri/Cargo.lock` |
+| `D48` | 默认开启 Windows 隐藏窗口 WebView2 低内存模式（`MemoryUsageTargetLevel = Low`） | `src/desktop/tauri/src/webview_memory.rs`, `src/desktop/tauri/AGENTS.md` |
 
 ## 五、Windows 11 真机实测结果（2026-11-25）
 

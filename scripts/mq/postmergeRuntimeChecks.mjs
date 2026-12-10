@@ -24,7 +24,7 @@ const SETTINGS_SOURCES = [
   { key: "fuyu-voice-input", file: "src/desktop/ui/features/voice-input/settings.ts", expr: "m.DEFAULT_VOICE_INPUT_SETTINGS" },
 ];
 const BACKUP_FILE = "src/desktop/ui/lib/settings-backup/backup.ts";
-const WHITELIST_FILE = "src-tauri/src/sync/settings_whitelist.json";
+const WHITELIST_FILE = "src/desktop/tauri/src/sync/settings_whitelist.json";
 const SETTINGS_TRIGGER_FILES = new Set([WHITELIST_FILE, BACKUP_FILE, ...SETTINGS_SOURCES.map((s) => s.file)]);
 const VALID_SYNC_MODES = new Set(["sync", "local", "firstMergeOnly", "byId", "optional"]);
 

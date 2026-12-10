@@ -2,7 +2,7 @@
 
 岛接了二十一家 AI 代理（harness）：Claude Code、Codex、WorkBuddy（国内版和 WorkBuddy AI）、Antigravity、DeepSeek Harness（DSH）、opencode，钩子照抄 Claude Code 的三家 Qoder、CodeBuddy Code、Qwen Code（B48），TRAE、TRAE CN（B29），ZCode（B53）、Kimi Code（B52）、MiMo Code（B54）、Grok CLI（B57）、GitHub Copilot CLI（B55）、Droid（B58）、pi（B71）、Cursor（编辑器 Agent）、豆包桌面端（B109）和 Hermes（B109），另支持通用的第三方代理文件与会话目录接入（`third_party.rs`，B71）。除 Claude Code 和 Codex 外，各家与通用第三方各有一节在后面。这张表记每家有哪些形态、数据在哪，以及每项功能做到哪一步。改了哪家的哪一项，就在同一个提交里改这里。接入新的一家或给已有功能扩一家，按 `.claude/skills/fuyu-agent-harness/SKILL.md` 的清单走。
 
-各家要声明哪些东西、以后怎么改成描述文件，见 [Agent 接入协议](harness-protocol.md)（B76）。Qoder、CodeBuddy、Qwen Code 已经只有描述文件 `src-tauri/src/agent_status/harnesses/<id>.json`，由 `build.rs` 生成模块（B77）。
+各家要声明哪些东西、以后怎么改成描述文件，见 [Agent 接入协议](harness-protocol.md)（B76）。Qoder、CodeBuddy、Qwen Code 已经只有描述文件 `src/desktop/tauri/src/agent_status/harnesses/<id>.json`，由 `build.rs` 生成模块（B77）。
 
 核对日期：2026-12-01（按 `main` 上的代码）。这份文档是各家接入细节的唯一来源：[agent-status-hooks.md](../../features/agent-status-hooks.md) 只写用户看得到的行为并链到这里，[contracts.md](../contracts.md) 只记对外契约（文件路径格式、标记格式、命令），每项功能在 Windows / macOS 上做到哪一步只记在 [platforms.md](../platforms.md)。各家的调研和来源见 [agent-harnesses.md](../../research/agent/agent-harnesses.md)。标「未实测」的项都列在实测清单 #179 里。
 
@@ -54,7 +54,7 @@
 
 ## 回复标记写哪个文件
 
-打开「回复状态标记」后，岛在下表的文件末尾追加一段 `<!-- fuyu: reply marker v5 -->` … `<!-- /fuyu: reply marker -->`（标记格式和命令见 [contracts.md](../contracts.md)）。这张表按 `src-tauri/src/agent_status/reply_marker.rs` 的 `PROMPT_FILES` 写，每家的路径在自己模块的 `prompt_files` 里（Qoder、CodeBuddy、Qwen Code 在描述文件的 `promptFiles`）；改了哪家的路径就在同一个提交里改这张表。所在目录不存在（没装这家）就不写、不建目录。环境变量只认绝对路径。
+打开「回复状态标记」后，岛在下表的文件末尾追加一段 `<!-- fuyu: reply marker v5 -->` … `<!-- /fuyu: reply marker -->`（标记格式和命令见 [contracts.md](../contracts.md)）。这张表按 `src/desktop/tauri/src/agent_status/reply_marker.rs` 的 `PROMPT_FILES` 写，每家的路径在自己模块的 `prompt_files` 里（Qoder、CodeBuddy、Qwen Code 在描述文件的 `promptFiles`）；改了哪家的路径就在同一个提交里改这张表。所在目录不存在（没装这家）就不写、不建目录。环境变量只认绝对路径。
 
 | 代理 | 本机 | SSH 远程（`remote_reply_marker.rs`） |
 |---|---|---|
@@ -85,7 +85,7 @@
 
 Claude Code 和 Codex 是最早接的，很多地方曾把「代理」写死成这两家，后来的几家起初只接进了会话列表。B31（#358）起，这些地方都改成按一份代理列表走，缺的功能不再是「写死漏了」，而是这一家在列表里还没声明那项能力：
 
-- **Rust**：`src-tauri/src/agent_status/harness.rs` 的 `HARNESSES`。每家在自己的模块里声明一个 `HARNESS`（`codex.rs`、`claude_code.rs`、`workbuddy.rs`、`antigravity.rs`、`dsh.rs`、`opencode.rs` 等），字段是这家有的能力：`hooks`（`Hooks { install, check, uninstall }`：怎么装、怎么判断装没装、怎么无损移除浮屿受管项；本机没有这家时 `check` 返回 `absent`，`uninstall` 只清浮屿受管条目/标记块/独占插件文件而不新建空配置或改动用户的其他钩子，B73.1）、`status_light`（状态灯的标记文件，快照 `agent-status.json` 里有这一家的键）、`sessions`（不走 JSONL 扫描的会话读取，本机和远程镜像两条路都会调，`ScanRoots::local_app_dir` 为空表示在读镜像）、`remote`（SSH 远程要拉的会话文件，同时决定 `mirror_path` 白名单和 `external.rs` 收的 `agent` 字段；`checkpoint_dirs` 里的 `.json` 整份拉取，不超过 512 KB）。安装/修复、移除钩子（`uninstall_agent_status_hooks`）、Windows 卸载前清理（`cleanup_for_app_uninstall`）与重装恢复（`restore_hooks_after_reinstall`，读 `uninstalled-hooks.json`）、改名后的重装、钩子状态、快照、清除状态都遍历这份列表；命令钩子包裹脚本存在性守卫、外部 JS 插件先校验家目录存在，脚本被手动删除后静默退出 0 且不重建 `~/.fuyu`（B73）。回复标记的提示词文件在 `reply_marker.rs` 的 `PROMPT_FILES`，每家的 `prompt_files` 写在自己的模块里，测试保证它和 `HARNESSES` 一致。
+- **Rust**：`src/desktop/tauri/src/agent_status/harness.rs` 的 `HARNESSES`。每家在自己的模块里声明一个 `HARNESS`（`codex.rs`、`claude_code.rs`、`workbuddy.rs`、`antigravity.rs`、`dsh.rs`、`opencode.rs` 等），字段是这家有的能力：`hooks`（`Hooks { install, check, uninstall }`：怎么装、怎么判断装没装、怎么无损移除浮屿受管项；本机没有这家时 `check` 返回 `absent`，`uninstall` 只清浮屿受管条目/标记块/独占插件文件而不新建空配置或改动用户的其他钩子，B73.1）、`status_light`（状态灯的标记文件，快照 `agent-status.json` 里有这一家的键）、`sessions`（不走 JSONL 扫描的会话读取，本机和远程镜像两条路都会调，`ScanRoots::local_app_dir` 为空表示在读镜像）、`remote`（SSH 远程要拉的会话文件，同时决定 `mirror_path` 白名单和 `external.rs` 收的 `agent` 字段；`checkpoint_dirs` 里的 `.json` 整份拉取，不超过 512 KB）。安装/修复、移除钩子（`uninstall_agent_status_hooks`）、Windows 卸载前清理（`cleanup_for_app_uninstall`）与重装恢复（`restore_hooks_after_reinstall`，读 `uninstalled-hooks.json`）、改名后的重装、钩子状态、快照、清除状态都遍历这份列表；命令钩子包裹脚本存在性守卫、外部 JS 插件先校验家目录存在，脚本被手动删除后静默退出 0 且不重建 `~/.fuyu`（B73）。回复标记的提示词文件在 `reply_marker.rs` 的 `PROMPT_FILES`，每家的 `prompt_files` 写在自己的模块里，测试保证它和 `HARNESSES` 一致。
 - **前端**：`src/desktop/ui/features/agent-status/agents.ts` 的 `AGENTS` 表写每家的名称和能力，`SessionProvider`、`AgentProvider`（有状态灯的）、`RemoteProvider` 从表里推出来；图标在 `AgentProviderIcon.tsx`。设置里「显示哪些 Agent」按 `AGENT_PROVIDER_LABELS` 生成，隐藏的存在 `agentHiddenProviders`，新加一家不用加设置字段。
 - **仍按家写的**：审批的 `Agent` 枚举（`agent_approval/decision.rs`，现在有六家；加一家要加一个枚举值、`path` 的一个分支、答复格式和 `AGENTS` 一项；opencode 2.x 的审批不走钩子，由 `agent_approval/opencode.rs` 轮询后台服务、经 `external.rs` 进队列；1.x 由插件 `hooks/fuyu-opencode-plugin.js` POST 到 `/opencode/permission`；提问另有 `question_path`：Claude Code 的 `/claude/ask-user-question`，opencode 和 MiMo 插件的 `/opencode/question`、`/mimo/question`，ZCode 的 `/zcode/ask-user-question`，B100.7）、Claude Code 和 Codex 的 JSONL 会话扫描（`session_scan.rs`）、`hooks/` 里的钩子脚本（running、status、approval 认五家）、远程钩子（`remote_setup.rs`，只有 Claude Code 和 Antigravity）、cc-connect 的配置（`cc_connect/config_file.rs`）、推送接管命令（`push/pushText.ts`）、用量环。
 - **不按家写的提问**：MCP 工具 `ask_user`（C190.4，2026-12-01 起）让任何支持 MCP 的代理在岛上向用户提问并等答案，不用装钩子，也不进审批的 `Agent` 枚举：`fuyu mcp` 转成本机接口的 `POST /v1/ask`，岛上排在审批队列后面，用审批卡同一套外观。图标按 MCP 客户端名猜（`asks/askModel.ts` 的 `askProvider`，认不出的用通用机器人图标）。见 [local-api.md](../../features/local-api.md)「向用户提问」。
@@ -153,7 +153,7 @@ opencode，id `opencode`。代码在 `opencode.rs`、`opencode_plugin.rs`、`ope
 
 ## Claude Code 兼容的三家（B48）
 
-Qoder（含 Qoder CN）、CodeBuddy Code、Qwen Code 的钩子格式和会话目录都照抄 Claude Code，所以走一个声明层 `claude_compat.rs`：每家只有一份描述文件 `src-tauri/src/agent_status/harnesses/<id>.json`（B77，格式见 [Agent 接入协议](harness-protocol.md)），`build.rs` 由它生成原来 `qoder.rs` 这类模块里的 `Compat`（id、名字、配置目录和环境变量、会话子目录、记录格式、全局提示词文件、等授权用哪个事件）和 `HARNESS`，钩子安装和状态、会话列表、标题、等你、审批都由声明层做。再接一家这样的 CLI：加一份描述文件，再在 `HARNESSES`、`claude_compat.rs` 的 `SPECS`、`reply_marker.rs` 的 `PROMPT_FILES`、三份钩子脚本、审批的 `Agent` 枚举和前端 `AGENTS` 里各加一项。三家都还没在真机上跑过（#179）。
+Qoder（含 Qoder CN）、CodeBuddy Code、Qwen Code 的钩子格式和会话目录都照抄 Claude Code，所以走一个声明层 `claude_compat.rs`：每家只有一份描述文件 `src/desktop/tauri/src/agent_status/harnesses/<id>.json`（B77，格式见 [Agent 接入协议](harness-protocol.md)），`build.rs` 由它生成原来 `qoder.rs` 这类模块里的 `Compat`（id、名字、配置目录和环境变量、会话子目录、记录格式、全局提示词文件、等授权用哪个事件）和 `HARNESS`，钩子安装和状态、会话列表、标题、等你、审批都由声明层做。再接一家这样的 CLI：加一份描述文件，再在 `HARNESSES`、`claude_compat.rs` 的 `SPECS`、`reply_marker.rs` 的 `PROMPT_FILES`、三份钩子脚本、审批的 `Agent` 枚举和前端 `AGENTS` 里各加一项。三家都还没在真机上跑过（#179）。
 
 B56 起声明多了三项，给钩子格式相近、外壳不同的几家用（Grok CLI、Copilot CLI、Droid 用上了）：
 

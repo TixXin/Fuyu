@@ -67,7 +67,7 @@ test("a done task is reported only when its issue is open and no other task stil
 
 test("in-progress tasks show the session and machine as written, with their uncommitted files, issue and handoff", () => {
   const tasks = [
-    doing("E36.3.3", "v3-rust-channel", "tixxindemacbook-air", { scope: ["src-tauri/"], issue: "467" }, "## 交接\n\n- 做到一半"),
+    doing("E36.3.3", "v3-rust-channel", "tixxindemacbook-air", { scope: ["src/desktop/tauri/"], issue: "467" }, "## 交接\n\n- 做到一半"),
     doing("C80", "voice-input", "tixxindeair", { scope: ["src/desktop/ui/features/voice/"], issue: "335" }),
     task("B6", { status: "进行中" }),
     task("B6.1", { parent: "B6", status: "已完成" }),
@@ -75,8 +75,8 @@ test("in-progress tasks show the session and machine as written, with their unco
     task("F9"),
   ];
   const dirty = [
-    { file: "src-tauri/src/lib.rs", staged: true, mtimeMs: NOW - 5 * HOUR },
-    { file: "src-tauri/src/a.rs", staged: false, mtimeMs: NOW },
+    { file: "src/desktop/tauri/src/lib.rs", staged: true, mtimeMs: NOW - 5 * HOUR },
+    { file: "src/desktop/tauri/src/a.rs", staged: false, mtimeMs: NOW },
     { file: "src/desktop/ui/features/voice/x.ts", staged: false, mtimeMs: NOW },
     { file: "notes.txt", staged: false, untracked: true, mtimeMs: NOW },
   ];

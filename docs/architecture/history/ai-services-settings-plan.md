@@ -2,7 +2,7 @@
 
 > 日期：2026-12-06。任务 [C211](/docs/tasks/0-archive/C/C211.md)，issue [#1548](https://github.com/TixXin/fuyu/issues/1548)（ShengLin1001 提）。
 > 状态：**已全部落地（2026-12-07）**：用户把决定交给总管会话，「要用户定的」7 条全部按推荐定。第 1、2 步由 [C212](/docs/tasks/0-archive/C/C212.md)（#1592）实现；第 3 步方案见 [C213](/docs/tasks/0-archive/C/C213.md)（#1593），已由 [C221](/docs/tasks/0-archive/C/C221.md)（#1625）和 [C232](/docs/tasks/0-archive/C/C232.md)（#1670）落地；第 4 步已由 [E95](/docs/tasks/0-archive/E/E95.md)（#1566）完成；第 5 步已由 [C214](/docs/tasks/0-archive/C/C214.md)（#1594）完成（按用途指定翻译 / 问答与改写 / 看图模型）。下面的正文是定之前写的，行号是 2026-12-06 的。
-> 依据：读代码（`src/desktop/ui/features/translation/`、`src-tauri/src/translation/`、`src/desktop/ui/windows/settings/`、`src/desktop/ui/features/plugin-kernel/`、`packages/plugin-base/`、各 AI 功能的调用处）。行号是 2026-12-06 本地 `main` 上的。没读到、没在真机上确认的地方集中写在最后一节。
+> 依据：读代码（`src/desktop/ui/features/translation/`、`src/desktop/tauri/src/translation/`、`src/desktop/ui/windows/settings/`、`src/desktop/ui/features/plugin-kernel/`、`packages/plugin-base/`、各 AI 功能的调用处）。行号是 2026-12-06 本地 `main` 上的。没读到、没在真机上确认的地方集中写在最后一节。
 
 ## 结论
 
@@ -34,11 +34,11 @@
 | 内容 | 位置 | 备注 |
 |---|---|---|
 | 选中的服务商 `provider`、各家模型名 `models`、自定义接口地址 `customBaseUrl`、能看图的模型 `imageModels` | `localStorage` 的 `fuyu-translation-settings`（`src/desktop/ui/features/translation/storage.ts:20`） | 和翻译自己的 `shortcut`、`selectionShortcut`、`direction`、`pasteClipboardOnOpen`、`autoTranslate` 在同一个 key 里 |
-| 各家的 API 密钥 | 系统凭据，服务名 `com.tixxin.fuyu.translation`，账户名是服务商 id（`src-tauri/src/translation/mod.rs:153-155`） | 每家一条；前端只能问「存没存」，读不到值 |
-| 自定义接口地址的第二份 | 同一个凭据服务名，账户名 `custom-address`（`src-tauri/src/translation/address.rs:21-25`） | 设置窗口里地址停稳 400 毫秒后经命令 `save_translation_custom_address` 交给 Rust（`useTranslationSettings.ts:19-30`），因为宿主侧读不到 `localStorage` |
-| 本机模型探测 | 不存。点「检测」时调命令 `detect_local_models`（`src-tauri/src/translation/local_models.rs:31-34`） | 只探本机 `127.0.0.1:11434`（Ollama）和 `:1234`（LM Studio），900 毫秒超时，不走代理，不在后台自动跑；选中一个模型后把服务商改成「自定义接口」并填好地址和模型名 |
+| 各家的 API 密钥 | 系统凭据，服务名 `com.tixxin.fuyu.translation`，账户名是服务商 id（`src/desktop/tauri/src/translation/mod.rs:153-155`） | 每家一条；前端只能问「存没存」，读不到值 |
+| 自定义接口地址的第二份 | 同一个凭据服务名，账户名 `custom-address`（`src/desktop/tauri/src/translation/address.rs:21-25`） | 设置窗口里地址停稳 400 毫秒后经命令 `save_translation_custom_address` 交给 Rust（`useTranslationSettings.ts:19-30`），因为宿主侧读不到 `localStorage` |
+| 本机模型探测 | 不存。点「检测」时调命令 `detect_local_models`（`src/desktop/tauri/src/translation/local_models.rs:31-34`） | 只探本机 `127.0.0.1:11434`（Ollama）和 `:1234`（LM Studio），900 毫秒超时，不走代理，不在后台自动跑；选中一个模型后把服务商改成「自定义接口」并填好地址和模型名 |
 | 备份 | `fuyu-translation-settings` 整个 key 进设置备份（`src/desktop/ui/lib/settings-backup/backup.ts` 的 `BACKUP_KEYS`） | 密钥不进备份 |
-| 跨设备同步 | 按字段拆：`provider`、`models`、`customBaseUrl`、`imageModels` 是可选组 `translationProvider`（默认关，界面上叫「翻译服务与模型选择」）；`direction` 等照常同步；快捷键只留本机（`src-tauri/src/sync/settings_whitelist.json:4`） | 密钥各台单独存 |
+| 跨设备同步 | 按字段拆：`provider`、`models`、`customBaseUrl`、`imageModels` 是可选组 `translationProvider`（默认关，界面上叫「翻译服务与模型选择」）；`direction` 等照常同步；快捷键只留本机（`src/desktop/tauri/src/sync/settings_whitelist.json:4`） | 密钥各台单独存 |
 
 ### 谁在用 `ai/v1` 和 `translator/v1`，各自从哪读默认服务
 
@@ -60,7 +60,7 @@
 三点结论：
 
 - **没有任何功能另存一份服务商、模型、密钥或地址**。全都靠 `fuyu-translation-settings` 加凭据这一套。截图问 AI 另存的只有「同意过往哪家发图」（`fuyu-screenshot-ask-consent`），剪贴板另存的只有自定义提示词。所以「AI 服务」确实已经是事实上的全局配置，只是挂在翻译名下。
-- **不传服务商时，窗口和宿主的缺省不一样**。窗口那份读 `fuyu-translation-settings` 里选的服务和模型（`plugin/services.ts:10-14`）。宿主那份什么都不填（`host/index.mjs:33-40` 的 `engineOf` 返回空对象），到 Rust 里落到 `DEFAULT_PROVIDER_ID = "deepseek"`（`src-tauri/src/translation/provider.rs:56,71-72`）。也就是说用户选了硅基流动或本机 Ollama，快捷动作的 AI 步骤仍然去找 DeepSeek 的密钥；没存就报「AI 没配好」。给插件作者的文档（`docs/plugins/services-and-slots.md:15`）写的是「用翻译设置里的服务和模型」，和代码不一致。
+- **不传服务商时，窗口和宿主的缺省不一样**。窗口那份读 `fuyu-translation-settings` 里选的服务和模型（`plugin/services.ts:10-14`）。宿主那份什么都不填（`host/index.mjs:33-40` 的 `engineOf` 返回空对象），到 Rust 里落到 `DEFAULT_PROVIDER_ID = "deepseek"`（`src/desktop/tauri/src/translation/provider.rs:56,71-72`）。也就是说用户选了硅基流动或本机 Ollama，快捷动作的 AI 步骤仍然去找 DeepSeek 的密钥；没存就报「AI 没配好」。给插件作者的文档（`docs/plugins/services-and-slots.md:15`）写的是「用翻译设置里的服务和模型」，和代码不一致。
 - **截图原位翻译绕过了服务**，所以它不认插件注册的翻译引擎，也不受翻译开关影响（后一句是推断，没确认）。和这次关系不大，记一笔。
 
 ### 关掉翻译会怎样
@@ -175,7 +175,7 @@
 要跟着改的现有文案和文档（由全仓搜索列出，行号没有逐条复核，实现时再搜一遍「翻译设置」「设置 → 翻译」「translation settings」）：
 
 - `src/desktop/ui/i18n/sections/`：`ai.ts`（没配好、去设置、关着的几句）、`screenshot.ts`、`todoIsland.ts`、`errors.ts`（`translation.noKey`、`translation.noAddress` 等）、`clipboardActions.ts`、`settings/screenshot.ts`、`settings/clipboard.ts`、`settings/pluginHost.ts`、`settings/categories.ts`、`sync.ts`。
-- Rust 和宿主里的英文原话：`src-tauri/src/translation/address.rs:6`（"…in the translation settings first"）、`src/desktop/ui/features/actions/host/steps.mjs:138`。改 Rust 文件要按 Rust 的验证跑，可以放到第 2 步的最后或者留到第 3 步一起。
+- Rust 和宿主里的英文原话：`src/desktop/tauri/src/translation/address.rs:6`（"…in the translation settings first"）、`src/desktop/ui/features/actions/host/steps.mjs:138`。改 Rust 文件要按 Rust 的验证跑，可以放到第 2 步的最后或者留到第 3 步一起。
 - 文档：`docs/features/translation.md`、`ask.md`、`text-actions.md`、`screenshot.md`，`docs/privacy.md`，`docs/design/settings.md`（侧栏那一条）、`docs/design/translation.md`，`docs/plugins/services-and-slots.md`、`docs/architecture/plugins/v3-services.md`、`docs/architecture/plugins/actions.md`。
 - 给第三方的包：`packages/plugin-services/src/services/ai.d.mts` 的注释（"Settings > Translation"）、`packages/create-plugin/template/AGENTS.md`、`packages/plugin-market/src/actions/sentences.mjs`（有测试断言这句话）。这几处随 npm 包发布，改了要不要单独发版见最后一节。
 - 官方插件 `plugins/v3/official/ecdict` 的说明里提到去翻译设置选引擎的几句。
@@ -225,7 +225,7 @@
 
 - `translator/v1` 的 `rewrite` 被剪贴板改写和快捷动作用着，`translate` 被划词和截图用着，所以两个服务要一起搬，不能只搬 `ai/v1`。
 - 现在「关掉翻译后，别的插件可以接管 `translator/v1`」是有测试保证的行为（`tests/unit/tools/translation-host.test.mjs`）；服务常驻以后第三方怎么替换翻译服务，要重新定。
-- Rust 模块 `src-tauri/src/translation/` 里服务商、请求、问答和翻译窗口、热键混在一个模块，目录要不要跟着拆。
+- Rust 模块 `src/desktop/tauri/src/translation/` 里服务商、请求、问答和翻译窗口、热键混在一个模块，目录要不要跟着拆。
 - 做完后「AI 服务」页的归属改到新插件，页面上「快捷翻译关着」的卡片去掉，各功能里「翻译插件关着」的提示删掉。
 
 涉及插件平台的清单和对外文档，动手前要按插件平台的流程看一遍（开工先读 `docs/architecture/plugins/v3-progress.md`）。
@@ -257,6 +257,6 @@
 - **「要跟着改的文案和文档」清单**来自全仓搜索，行号没有逐条复核，可能有漏的；实现时要重新搜。
 - **给第三方的 npm 包**（`@fuyu/plugin-services` 的注释、`create-fuyu-plugin` 的模板）改了文字后要不要单独发版，没查发版规则（`docs/architecture/plugins/sdk-release.md`）。
 - **第 3 步的可行性**只看到清单里有 `essential` 这个种类，没读它在宿主和开关表里的完整处理，也没读插件平台对「内置服务换提供者」有没有约定；所以第 3 步只给了方向，没有给做法。
-- **托盘菜单等 Rust 侧写跳转请求的地方**（`src-tauri/src/tray_menu/mod.rs:130-139`）传哪些取值没有逐个看；第 2 步只加取值不改旧值，不影响它们。
+- **托盘菜单等 Rust 侧写跳转请求的地方**（`src/desktop/tauri/src/tray_menu/mod.rs:130-139`）传哪些取值没有逐个看；第 2 步只加取值不改旧值，不影响它们。
 - 没有在真岛上点过现在的翻译设置页，界面的描述来自代码和文案。
 - macOS 和 Windows 两端这一页没有平台差别的代码（除了密钥脚注的措辞），没单独核对两端的搜索索引是否一致。

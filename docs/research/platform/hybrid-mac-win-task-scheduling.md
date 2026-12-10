@@ -22,8 +22,8 @@ last_reviewed: 2026-12-09
 
 **推荐五项联动优化（按投入产出比排序）：**
 
-1. **给 `winrel` 拆成「Rust 重池 + JS/浏览器轻池」+ 权重预算调度（最高收益，零 Mac 负担）**：`wt/1..3` 留给 Rust（复用 `target` 缓存），新增 `wt-light/1..4`（无 `src-tauri/target`，共约 1 GB / 1.4 TB 可用）专跑 `node --test` / `eslint` / `tsc` / 回归页；用 **CPU + 内存加权预算**取代现在的扁平 `slots = 4`，`winrel` 可稳定同时跑 **1 个 `mq:verify` + 3~4 个并发 `test:changed`**，彻底消灭轻量测试被堵死。
-2. **`mq:verify` 接入增量范围复用（复用 `scripts/ci/scope.mjs`）+ 动态提升回归页并发**：对比上次已验祖先提交的 diff，未碰 `src-tauri/` 时自动沿用 `exe`，未碰 UI/前端时自动沿用 `regression`；需要跑全量回归页时在 20 线程 `winrel` 上把 `--jobs` 从写死的 `3` 提到 `6`（受 `browserCap = 10` 保护），全量耗时直接砍半；同一次 `mq:verify` 只向 `winrel` 推一次提交（而非推 3 次）。
+1. **给 `winrel` 拆成「Rust 重池 + JS/浏览器轻池」+ 权重预算调度（最高收益，零 Mac 负担）**：`wt/1..3` 留给 Rust（复用 `target` 缓存），新增 `wt-light/1..4`（无 `src/desktop/tauri/target`，共约 1 GB / 1.4 TB 可用）专跑 `node --test` / `eslint` / `tsc` / 回归页；用 **CPU + 内存加权预算**取代现在的扁平 `slots = 4`，`winrel` 可稳定同时跑 **1 个 `mq:verify` + 3~4 个并发 `test:changed`**，彻底消灭轻量测试被堵死。
+2. **`mq:verify` 接入增量范围复用（复用 `scripts/ci/scope.mjs`）+ 动态提升回归页并发**：对比上次已验祖先提交的 diff，未碰 `src/desktop/tauri/` 时自动沿用 `exe`，未碰 UI/前端时自动沿用 `regression`；需要跑全量回归页时在 20 线程 `winrel` 上把 `--jobs` 从写死的 `3` 提到 `6`（受 `browserCap = 10` 保护），全量耗时直接砍半；同一次 `mq:verify` 只向 `winrel` 推一次提交（而非推 3 次）。
 3. **Mac 启用「健康门控的能效核快车道」（混合模式 `mode: "hybrid"`）**：只有当 Mac 实时健康（`kern.memorystatus_vm_pressure_level == 1` 且 `1m load < 5.0` 且本机轻槽位空闲）**且**任务为纯轻量 JS/TS（如 `eslint`、≤ 20 个 `node --test`、`tsc -p tests/tsconfig.json`、不含 Rust/回归页的 `test:changed`）时，用 `taskpolicy -b` 压到 6 个能效核本地跑（2~8 秒出结果）；一旦 Mac 内存压力升到 `2`（如刚才实测）或负载升高，**自动无缝切回 `winrel` 轻池**。Rust 与大回归页永不落 Mac。
 4. **`mq:verify` 锁队列支持「自动搭车」**：排队中的旧提交看到正在跑的是自己的后代提交（`isAncestor(mySha, holder.sha)`）时，不再傻等重跑，直接附着等它结束并复用结果。
 5. **顺手修两个现存调度损耗**：清掉 `remote-job.ps1` / `remote-lock.ps1` 拼接时的 UTF-8 BOM 报错；解耦「占 worktree 锁」与「排 heavy 槽位」的双重阻塞。
@@ -72,7 +72,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     CMD["pnpm heavy / test:changed / mq:verify"] --> CLS["1. 任务分级器 classifyJob()"]
-    CLS -->|"Tier 1: rust-heavy<br/>(cargo / build:exe / 含 Rust 的 verify)"| W_RUST["winrel Rust 重池 wt/1..3<br/>(保留独立 src-tauri/target)"]
+    CLS -->|"Tier 1: rust-heavy<br/>(cargo / build:exe / 含 Rust 的 verify)"| W_RUST["winrel Rust 重池 wt/1..3<br/>(保留独立 src/desktop/tauri/target)"]
     CLS -->|"Tier 2: regression-heavy<br/>(全量回归 / >6 页)"| W_LIGHT["winrel 轻池 wt-light/1..4<br/>(无 target，~250MB/份)"]
     CLS -->|"Tier 3: js-light<br/>(eslint / ≤20 个 node --test / 单包 tsc)"| GATE{"Mac 实时健康门控<br/>pressure==1 && load1m<5.0<br/>&& 本地轻槽 < 2 ?"}
     GATE -->|"健康（空闲）"| MAC_E["Mac 本地能效核执行<br/>taskpolicy -b (6 E-cores)<br/>2~8 秒出结果"]

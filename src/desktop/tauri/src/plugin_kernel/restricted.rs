@@ -61,7 +61,7 @@ pub(super) fn host_root(files: &HostFiles) -> PathBuf {
     if files.bundled {
         files.script.parent().and_then(Path::parent).map_or_else(|| files.script.clone(), Path::to_path_buf)
     } else {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
     }
 }
 

@@ -52,7 +52,7 @@
 ### 进阶功能怎么做
 
 - **长截图**：ShareX 的做法是截可见区域、模拟滚轮或 PageDown、再截，用重叠区域匹配拼接，内容不再变化时停 [25]。难点是吸顶的头部和侧栏导致错位或提前停止；ShareX #8631 的提议是先比较两帧找出不动的区域，只在会动的区域里匹配，保留第一帧的头部和最后一帧的底部 [26a]。还有人要手动滚动模式（#8896）[28]。
-- **OCR**：本地离线是默认做法（PixPin、CleanShot、Snow Shot）[4][7][2]。浮屿的剪贴板历史已经在用 Windows.Media.Ocr（`src-tauri/src/win32/ocr.rs`）。
+- **OCR**：本地离线是默认做法（PixPin、CleanShot、Snow Shot）[4][7][2]。浮屿的剪贴板历史已经在用 Windows.Media.Ocr（`src/desktop/tauri/src/win32/ocr.rs`）。
 - **贴图**：置顶、半透明、缩放、旋转、鼠标穿透、直接选中贴图里的文字 [4][26]。
 - **自动打码**：Snagit 用 AI [14]；PixPin 按规则认邮箱、IP、URL [4]；微信认头像、昵称、手机号 [19]。规则做法配合 OCR 的文字位置就能实现。
 - **AI**：截图翻译（PixPin 会员、微信、Snow Shot）、AI 裁剪（Windows）、AI 打码（Snagit）。"截图后直接交给 AI 会话"没找到成熟的主流实现（未核实）。

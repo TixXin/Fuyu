@@ -16,7 +16,7 @@
 | 通知 | `NotchAlert.tsx`：设备提醒 > 额度提醒 > 音量亮度，三选一按固定优先级；`hasNotchAlert` | 消息横幅 `MessageBanner` 是单个组件，不算列表 |
 | 设置分类 | `src/desktop/ui/windows/settings/categories.ts`：`SETTINGS_CATEGORIES`、`SETTINGS_GROUPS`、`SETTINGS_TABS`、`FEATURE_PAGES`、`PAGE_FEATURES`、`MERGED_CATEGORIES`；`SettingsSidebar.tsx` 的 `CATEGORY_ICONS`；`SettingsWindow.tsx` 一串 `category === "x" && <Page/>` | 设置搜索索引 `searchIndex.json` 由 `pnpm settings:index` 按分类名生成 |
 | 设置分节 | 各 `*SettingsPage.tsx` 里按顺序写死的 `<XxxSection/>` | |
-| 菜单 | 岛上只有第 2 版插件的右键菜单（`features/plugins/PluginContextMenu.tsx`，已冻结）；托盘菜单在 Rust（`src-tauri/src/tray.rs`） | 见「要你定的事」第 1 条 |
+| 菜单 | 岛上只有第 2 版插件的右键菜单（`features/plugins/PluginContextMenu.tsx`，已冻结）；托盘菜单在 Rust（`src/desktop/tauri/src/tray.rs`） | 见「要你定的事」第 1 条 |
 
 第 1 阶段的插槽：`packages/plugin-base/src/client/slots.mjs` 的 `createSlots`（list / single、`order`、`max`、`perPlugin`、按 `id` 替换并记下 `replaces`、往没声明的插槽注册就抛 `no-slot`），`react.mjs` 的 `SlotItems`（每项包错误边界和 `Suspense`）；岛这边 `src/desktop/ui/features/plugin-kernel/runtime.ts` 只在宿主启用时**异步**建注册表，`PluginSlot.tsx` 在注册表就绪前渲染 `null`，外面包 `.plugin-slot` 给主题变量。
 
@@ -142,8 +142,8 @@
 
 | 事 | 建议 |
 |---|---|
-| 插件页「内存」显示工作集（含共享页，Windows 约 68 MB），验收按私有工作集（约 25 MB） | **放进来**，单独一个子任务 E36.2.10，和阶段 C 并行：改成显示私有工作集（Windows）/ `phys_footprint`（macOS），标签写清口径。scope：`src-tauri/src/plugin_kernel/` 里读进程内存的部分、`src/desktop/ui/windows/settings/PluginsV3SettingsPage.tsx`、对应 i18n。只能在 Windows 上测准的部分列进实测清单 |
-| 安全模式缺「启动时按 Shift」「连续两次启动失败自动进入」 | **放进来但单独做**，E36.2.11，Rust 为主（`src-tauri/src/plugin_kernel/`），和前端完全不撞，随时可以派。和 E36.2.10 都碰 `plugin_kernel/`，两个排先后或交给同一个会话 |
+| 插件页「内存」显示工作集（含共享页，Windows 约 68 MB），验收按私有工作集（约 25 MB） | **放进来**，单独一个子任务 E36.2.10，和阶段 C 并行：改成显示私有工作集（Windows）/ `phys_footprint`（macOS），标签写清口径。scope：`src/desktop/tauri/src/plugin_kernel/` 里读进程内存的部分、`src/desktop/ui/windows/settings/PluginsV3SettingsPage.tsx`、对应 i18n。只能在 Windows 上测准的部分列进实测清单 |
+| 安全模式缺「启动时按 Shift」「连续两次启动失败自动进入」 | **放进来但单独做**，E36.2.11，Rust 为主（`src/desktop/tauri/src/plugin_kernel/`），和前端完全不撞，随时可以派。和 E36.2.10 都碰 `plugin_kernel/`，两个排先后或交给同一个会话 |
 
 ## 要开的 issue
 

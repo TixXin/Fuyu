@@ -10,7 +10,7 @@
 
 ### 推荐的窗口方案
 
-1. **Tauri 升到 ≥ 2.12.1**（仓库当前锁的是 tauri 2.11.5 / tao 0.35.3 / wry 0.55.1，2026-11-13 查 `src-tauri/Cargo.lock`）。2.12.1 起透明和全屏不再需要 `macOSPrivateApi` / `macos-private-api` 特性，可以上架 App Store 级别的「不用私有 API」；低于这个版本就要在 `tauri.conf.json` 里开 `app.macOSPrivateApi: true`（会用私有 API，Mac App Store 不收，直接分发不影响）。
+1. **Tauri 升到 ≥ 2.12.1**（仓库当前锁的是 tauri 2.11.5 / tao 0.35.3 / wry 0.55.1，2026-11-13 查 `src/desktop/tauri/Cargo.lock`）。2.12.1 起透明和全屏不再需要 `macOSPrivateApi` / `macos-private-api` 特性，可以上架 App Store 级别的「不用私有 API」；低于这个版本就要在 `tauri.conf.json` 里开 `app.macOSPrivateApi: true`（会用私有 API，Mac App Store 不收，直接分发不影响）。
 2. **主岛窗口**：沿用现有配置（`transparent`、`decorations: false`、`shadow: false`、`alwaysOnTop`、`skipTaskbar`），在 macOS 上启动后用 **tauri-nspanel** 把它转成 NSPanel：
    - styleMask：`borderless` + `nonactivating_panel`（点击不激活应用、不抢前台焦点）；
    - collectionBehavior：`can_join_all_spaces` + `stationary` + `full_screen_auxiliary` + `ignores_cycle`（所有桌面、全屏应用上方、不进 Cmd+Tab、不随 Mission Control 移动）；
@@ -19,7 +19,7 @@
 3. **应用级**：`app.set_activation_policy(ActivationPolicy::Accessory)`（不在 Dock、不进 Cmd+Tab；放在 `#[cfg(target_os = "macos")]` 里）；托盘照用 Tauri tray（在 Mac 上就是菜单栏图标），图标设为 template（`icon_as_template(true)`）以适配深浅菜单栏。
 4. **点击穿透**：保持现在的做法——大的透明「舞台窗口」+ 后台线程轮询鼠标位置 + 在岛外时 `set_ignore_cursor_events(true)`。macOS 的 `ignoresMouseEvents` 也是整窗开关，没有按区域穿透，所以轮询方案原样适用；只要把 `win32::window::cursor_position`、`is_alt_key_down` 换成 macOS 实现（`NSEvent.mouseLocation`、`NSEvent.modifierFlags`），或直接用 Tauri 的 `cursor_position()`。
 5. **刘海几何**：自己写一小段 objc2 代码读 `NSScreen.safeAreaInsets.top` 和 `auxiliaryTopLeftArea` / `auxiliaryTopRightArea`（macOS 12+），两块之间的空隙就是刘海的宽，`safeAreaInsets.top` 是刘海高；没有刘海时这两个值为 nil / 0，回退到「顶部正中」。
-6. **需要自己写的原生代码**（建议放 `src-tauri/src/macos/`，与 `win32/` 对称，`unsafe` 只在这里）：刘海几何、鼠标位置与修饰键、全局快捷键之外的键盘状态、屏幕录制权限检查、多显示器坐标换算的修正（见下文 tao 的 bug）、截图（ScreenCaptureKit）。窗口层级和面板化尽量交给 tauri-nspanel。
+6. **需要自己写的原生代码**（建议放 `src/desktop/tauri/src/macos/`，与 `win32/` 对称，`unsafe` 只在这里）：刘海几何、鼠标位置与修饰键、全局快捷键之外的键盘状态、屏幕录制权限检查、多显示器坐标换算的修正（见下文 tao 的 bug）、截图（ScreenCaptureKit）。窗口层级和面板化尽量交给 tauri-nspanel。
 
 ### 主要风险（按严重程度）
 
@@ -48,7 +48,7 @@
 
 ### 0. 浮屿在 Windows 上做了哪些窗口技巧（读代码所得）
 
-- 主窗口是固定 820×460（会按展开高度加高）的透明「舞台」，岛画在舞台里；位置、缩放、贴边、动画都在 `src-tauri/src/island/geometry.rs` 用物理像素计算，`top_edge.rs` 做贴顶吸附（16 逻辑像素）、`follow.rs` 每 300ms 轮询判断是否跟随鼠标所在显示器。
+- 主窗口是固定 820×460（会按展开高度加高）的透明「舞台」，岛画在舞台里；位置、缩放、贴边、动画都在 `src/desktop/tauri/src/island/geometry.rs` 用物理像素计算，`top_edge.rs` 做贴顶吸附（16 逻辑像素）、`follow.rs` 每 300ms 轮询判断是否跟随鼠标所在显示器。
 - 点击穿透：`island/passthrough.rs` 后台线程轮询鼠标，在岛外或横幅外时整窗 `set_ignore_cursor_events(true)`，同时发 hover、Alt 拖动等事件给前端。新手引导（`onboarding_window/overlay.rs`）和截图贴图（`screenshot/pin.rs`）也用同样方法。
 - 焦点：`island/focus.rs` 悬停时把岛激活为前台、记住之前的前台窗口，离开时还回去；`win32/window.rs` 里有 `WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW` 判断、`force_foreground`。
 - DWM：`win32/dwm.rs` 关闭窗口过渡动画、读扩展边框；玻璃材质已经退回到 CSS（`island/glass.rs` 只清 acrylic）。

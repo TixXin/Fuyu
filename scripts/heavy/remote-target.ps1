@@ -1,5 +1,5 @@
 function Initialize-CheckoutTarget([string]$wt) {
-  $target = Join-Path $wt "src-tauri\target"
+  $target = Join-Path $wt "src\desktop\tauri\target"
   $existing = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
   if ($existing) {
     if ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint) {

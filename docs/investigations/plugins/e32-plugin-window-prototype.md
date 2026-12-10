@@ -16,7 +16,7 @@
 
 ## 做法
 
-- 原型没有进主工作区。把 `src-tauri`（连同 `dist` 和编译期要读的几个文件）复制到仓库外的临时目录，在副本里加一个模块，只在设了环境变量 `FUYU_E32_ID` 时生效；用 `cargo build --release --features tauri/custom-protocol` 构建。
+- 原型没有进主工作区。把 `src/desktop/tauri`（连同 `dist` 和编译期要读的几个文件）复制到仓库外的临时目录，在副本里加一个模块，只在设了环境变量 `FUYU_E32_ID` 时生效；用 `cargo build --release --features tauri/custom-protocol` 构建。
 - 隔离：应用标识改成 `com.tixxin.fuyu.verification.e32<id>`，`FUYU_HOME` 指向临时目录。启动时跳过全部初始化（托盘、快捷键、链接注册、通知、Agent 钩子都不启动），岛屿前端的命令除两个只读的以外一律拒绝，所以不碰真实数据、注册表和正在运行的岛屿。岛屿、翻译、剪贴板三个 Tauri 窗口照常创建但不显示，Tauri 的命令通道在它们的页面里是好的（`plugin:app|version` 返回版本号），用来对照。
 - 窗口：`RegisterClassW` 加 `CreateWindowExW` 建的 `WS_POPUP` 顶层窗口，不经过 Tauri 和 tao。页面用原样的 `win32::webview_page::create`，环境从岛屿的 webview 拿，资源、跳转规则、CSP 和注入脚本直接调用 `plugin_host::webviews` 里现有的函数。
 - 副本里对 `webview_page.rs` 的改动只有增加：两个取控制器和 webview 的方法，一个用 `CreateCoreWebView2CompositionControllerWithOptions` 的 `create_composition`。拦截请求、拦截跳转、加固设置的代码没有动。

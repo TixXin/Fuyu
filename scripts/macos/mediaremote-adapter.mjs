@@ -30,7 +30,7 @@ const SOURCES = [
 ];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const outputDir = path.join(root, "src-tauri", "target", "mediaremote-adapter");
+export const outputDir = path.join(root, "src", "desktop", "tauri", "target", "mediaremote-adapter");
 
 export function infoPlist(version) {
   return `<?xml version="1.0" encoding="UTF-8"?>

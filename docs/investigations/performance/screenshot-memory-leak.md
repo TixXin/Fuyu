@@ -31,7 +31,7 @@ flowchart LR
 | 每次截图增量 | 8 MB（1080p）/ 33 MB（4K）× 2–3 份拷贝 |
 | 释放时机 | `screenshot-ended` 事件触发 → `setPicture(null)` + `canvas.width = 0` |
 
-**现象**：截图窗口在 Tauri 侧是 `hide()` 而非 `destroy()`（[session.rs L407-412](../../../src-tauri/src/screenshot/session.rs#L407-L412)），WebView 进程常驻。每次截图：
+**现象**：截图窗口在 Tauri 侧是 `hide()` 而非 `destroy()`（[session.rs L407-412](../../../src/desktop/tauri/src/screenshot/session.rs#L407-L412)），WebView 进程常驻。每次截图：
 
 1. `getScreenshotFrame()` 从 Rust 拿到完整 RGBA 的 `ArrayBuffer`（8–33 MB）
 2. `new Uint8ClampedArray(buffer)` 创建一份视图
@@ -68,7 +68,7 @@ listenScreenshotEnded(() => {
 
 | 项目 | 值 |
 |---|---|
-| 位置 | [pin.rs L40, L142](../../../src-tauri/src/screenshot/pin.rs#L40) |
+| 位置 | [pin.rs L40, L142](../../../src/desktop/tauri/src/screenshot/pin.rs#L40) |
 | 每次贴图增量 | 8–33 MB（取决于选区大小和分辨率） |
 | 释放时机 | 仅在用户手动关闭贴图时 |
 
@@ -118,7 +118,7 @@ fn place(...) -> Result<(), String> {
 
 | 项目 | 值 |
 |---|---|
-| 位置 | [session.rs L319-321](../../../src-tauri/src/screenshot/session.rs#L319-L321) |
+| 位置 | [session.rs L319-321](../../../src/desktop/tauri/src/screenshot/session.rs#L319-L321) |
 | 每次调用增量 | 8–33 MB 临时分配 |
 | 释放时机 | IPC 传输完成后 |
 
@@ -161,7 +161,7 @@ pub(crate) fn frame(label: &str) -> Option<Arc<Vec<u8>>> {
 
 | 项目 | 值 |
 |---|---|
-| 位置 | [mod.rs L290-301](../../../src-tauri/src/screenshot/mod.rs#L290-L301)、[output.rs L144-153](../../../src-tauri/src/screenshot/output.rs#L144-L153) |
+| 位置 | [mod.rs L290-301](../../../src/desktop/tauri/src/screenshot/mod.rs#L290-L301)、[output.rs L144-153](../../../src/desktop/tauri/src/screenshot/output.rs#L144-L153) |
 | 每次截图增量 | 8–33 MB × 2（remember 一份 + thumbnail 一份） |
 | 释放时机 | 后台线程结束后 |
 
@@ -315,7 +315,7 @@ getPinImage().then(async (png) => {
 
 | 项目 | 值 |
 |---|---|
-| 位置 | [long.rs L189-237](../../../src-tauri/src/screenshot/long.rs#L189-L237) |
+| 位置 | [long.rs L189-237](../../../src/desktop/tauri/src/screenshot/long.rs#L189-L237) |
 | 额外内存 | ~16–24 MB 常驻（热循环期间） |
 
 ```rust
@@ -334,7 +334,7 @@ match stitcher.push(previous.clone()) { ... }  // 再 8 MB
 
 | 项目 | 值 |
 |---|---|
-| 位置 | [history.rs L20](../../../src-tauri/src/screenshot/history.rs#L20)、[ScreenshotHistoryPanel.tsx](../../../src/desktop/ui/features/screenshot/ScreenshotHistoryPanel.tsx) |
+| 位置 | [history.rs L20](../../../src/desktop/tauri/src/screenshot/history.rs#L20)、[ScreenshotHistoryPanel.tsx](../../../src/desktop/ui/features/screenshot/ScreenshotHistoryPanel.tsx) |
 | 内存 | ~1 MB（100 张 × ~10 KB） |
 
 `THUMBNAILS` 是一个 `HashMap<PathBuf, (SystemTime, String)>`，缓存所有历史截图的 base64 缩略图。`list()` 调用时 `retain` 清理已删除文件的条目，但在调用之间只增不减。受 `KEEP_FILES=100` 约束，实际影响不大。

@@ -22,7 +22,7 @@
 |---|---:|---|
 | 文档断链（`check:doc-links`） | 7 | `47853517027`（`orchestrator.md`）、`47846194284`/`47842184807`/`47840904559`/`47840205259`/`47839623330`（`fly-island-issue-76.md`）、`47839330955`（`E95.md` 归档前旧链接） |
 | 快照未随改动更新 | 6 | `47859906888`/`47853517027`（`page-switch.html` 新增 GitHub 加速区块 143 行）、`47844491352`/`47842575811`（`plugin-diagnostics.html` 20 行、`notch-settings.html` 6 行）、`47774671462`（`notch-settings.html` 6 行）、`47674092776`（`plugin-diagnostics.html` 8 行） |
-| 单文件行数超限（`check:size`） | 4 | `47844499298`（`src-tauri/src/agent_status/mod.rs` 804 > 800）、`47825180988`/`47825076894`/`47824600619`/`47824569201`（`tests/regression/settings/settings.tsx` 403 > 400） |
+| 单文件行数超限（`check:size`） | 4 | `47844499298`（`src/desktop/tauri/src/agent_status/mod.rs` 804 > 800）、`47825180988`/`47825076894`/`47824600619`/`47824569201`（`tests/regression/settings/settings.tsx` 403 > 400） |
 | Rust 编译 / Clippy / 单测真错 | 6 | `47859906888`（`MirrorProbeResult`/`MirrorMode` 缺失导入）、`47858978465`/`47853517027`（Clippy 告警）、`47519429291`（`rust` 与 `rust-macos` Clippy `type_complexity`）、`47534367651`（`a_notch_left_behind_by_a_drag_is_settled_again` 断言随新逻辑需改） |
 | 设置同步白名单缺失 | 2 | `47824156077`/`47824127286`（`every field of the object settings is in the sync whitelist`） |
 | 功能 PR 回归断言失败 | 4 | `47844491352`/`47842575811`（`island-blank-click.html` 翻译页交接在 `ai-services` 拆分 PR 上失败）、`47651721410`（`island-blank-click.html` 分组菜单上线首版菜单文案匹配失败）、`47638446517`（`liquid-glass.html` PR 首版停 rAF 未达预期，随后已修） |
@@ -110,6 +110,6 @@
 ### 复盘结论与后续建议
 
 1. 本次清理后，最近 3 天 CI 中除 `win-agy-4` 负责的 `fuyu-dsh-plugin` `ENOTEMPTY` 外，所有可归因于测试或运行器竞态的抖动（12 次未修 + 6 次近期主干已修）均已完成根因修复。
-2. 机器不足的 14 次失败 100% 集中在 `macos-latest`。据此在 `F78`（按改动路径分流）与 `F82`（PR 上按需运行 `rust-macos`）中确立以下策略：**Mac runner 排队是当前合入的最大瓶颈，PR 阶段仅在改动可能影响 macOS 编译时（`src-tauri/src/macos/**`、含 `cfg(target_os = "macos")` / `not(windows)` / `unix` 的 `.rs`、`*_macos.rs`/`*_unsupported.rs`、`Cargo.toml`/`Cargo.lock`/`rust-toolchain.toml`/`build.rs`/`tauri.conf.json`/`capabilities/**`、`src-tauri/crates/**`）才触发 `rust-macos`，纯 Windows 与其余跨平台 Rust PR 跳过 `rust-macos`；`main` 分支 `push` 始终全量运行 `rust-macos` 兜底。**
+2. 机器不足的 14 次失败 100% 集中在 `macos-latest`。据此在 `F78`（按改动路径分流）与 `F82`（PR 上按需运行 `rust-macos`）中确立以下策略：**Mac runner 排队是当前合入的最大瓶颈，PR 阶段仅在改动可能影响 macOS 编译时（`src/desktop/tauri/src/macos/**`、含 `cfg(target_os = "macos")` / `not(windows)` / `unix` 的 `.rs`、`*_macos.rs`/`*_unsupported.rs`、`Cargo.toml`/`Cargo.lock`/`rust-toolchain.toml`/`build.rs`/`tauri.conf.json`/`capabilities/**`、`src/desktop/tauri/crates/**`）才触发 `rust-macos`，纯 Windows 与其余跨平台 Rust PR 跳过 `rust-macos`；`main` 分支 `push` 始终全量运行 `rust-macos` 兜底。**
 3. **已知权衡与兜底纪律**：不带 `cfg` 属性的跨平台 `.rs` 文件也可能只在 macOS 下触发 clippy 告警或编译错误（例如 D162 的 `download_mirrors/mod.rs` 因某个 `pub use` 在 macOS 上无调用方而触发 `unused_imports`）。这类问题会漏到 `main` 分支 `push` 的全量 `rust-macos` 才暴露；一旦 `main` 上 `rust-macos` 失败，须当场修复，不可积压。
 

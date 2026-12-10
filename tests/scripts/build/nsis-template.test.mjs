@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 
-const template = readFileSync(new URL("../../../src-tauri/windows/installer.nsi", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-const config = JSON.parse(readFileSync(new URL("../../../src-tauri/tauri.conf.json", import.meta.url), "utf8"));
+const template = readFileSync(new URL("../../../src/desktop/tauri/windows/installer.nsi", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const config = JSON.parse(readFileSync(new URL("../../../src/desktop/tauri/tauri.conf.json", import.meta.url), "utf8"));
 
 test("the NSIS template was copied from the installed Tauri CLI", () => {
   const cli = createRequire(import.meta.url)("@tauri-apps/cli/package.json").version;

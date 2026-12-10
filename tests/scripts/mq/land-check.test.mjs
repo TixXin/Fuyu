@@ -13,7 +13,7 @@ test("a landing of Markdown docs alone runs the doc checks, except docs a test c
   assert.equal(docsOnly(["docs/a.md", "scripts/x.mjs"]), false);
   assert.equal(docsOnly([]), false);
   assert.deepEqual(checksFor(["docs/tasks/F1.md"]), { frontend: "docs", rust: false });
-  assert.deepEqual(checksFor(["src-tauri/src/lib.rs", "docs/a.md"]), { frontend: "full", rust: true });
+  assert.deepEqual(checksFor(["src/desktop/tauri/src/lib.rs", "docs/a.md"]), { frontend: "full", rust: true });
   assert.deepEqual(checksFor(null), { frontend: "full", rust: true });
 });
 
@@ -48,18 +48,18 @@ test("only this repo's own commits are held to it; a contributor's may carry the
 
 test("cargo test runs only when a landing touches what the Rust side reads", () => {
   assert.equal(needsRust(["src/App.tsx", "docs/plugins/README.md"]), false);
-  assert.equal(needsRust(["src-tauri/src/lib.rs"]), true);
-  assert.equal(needsRust(["src-tauri/src/agent_status/hooks/fuyu-agent-status.ps1"]), true);
+  assert.equal(needsRust(["src/desktop/tauri/src/lib.rs"]), true);
+  assert.equal(needsRust(["src/desktop/tauri/src/agent_status/hooks/fuyu-agent-status.ps1"]), true);
   assert.equal(needsRust(["scripts/release/release.mjs"]), false);
   assert.equal(needsRust(["plugins/index.json"]), true);
   assert.equal(needsRust([]), false);
 });
 
 test("a release bump that changes only the app version does not call for cargo test", () => {
-  const bump = ["package.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "docs/releases/v0.3.6.md"];
-  const versionOnly = (file) => file !== "src-tauri/src/lib.rs";
+  const bump = ["package.json", "src/desktop/tauri/tauri.conf.json", "src/desktop/tauri/Cargo.toml", "src/desktop/tauri/Cargo.lock", "docs/releases/v0.3.6.md"];
+  const versionOnly = (file) => file !== "src/desktop/tauri/src/lib.rs";
   assert.equal(needsRust(bump, versionOnly), false);
-  assert.equal(needsRust([...bump, "src-tauri/src/lib.rs"], versionOnly), true);
+  assert.equal(needsRust([...bump, "src/desktop/tauri/src/lib.rs"], versionOnly), true);
   assert.deepEqual(checksFor(bump, versionOnly), { frontend: "release", rust: false });
   assert.deepEqual(checksFor([...bump, "src/desktop/ui/main.tsx"], versionOnly), { frontend: "full", rust: false });
   assert.deepEqual(checksFor(bump, () => false), { frontend: "full", rust: true });
@@ -67,26 +67,26 @@ test("a release bump that changes only the app version does not call for cargo t
 });
 
 test("the four version fields must agree", () => {
-  const files = { "package.json": '{ "version": "1.2.3" }', "src-tauri/tauri.conf.json": '{ "version": "1.2.3" }', "src-tauri/Cargo.toml": '[package]\nname = "fuyu"\nversion = "1.2.3"\n', "src-tauri/Cargo.lock": '[[package]]\nname = "fuyu"\nversion = "1.2.3"\n' };
+  const files = { "package.json": '{ "version": "1.2.3" }', "src/desktop/tauri/tauri.conf.json": '{ "version": "1.2.3" }', "src/desktop/tauri/Cargo.toml": '[package]\nname = "fuyu"\nversion = "1.2.3"\n', "src/desktop/tauri/Cargo.lock": '[[package]]\nname = "fuyu"\nversion = "1.2.3"\n' };
   assert.equal(versionMismatch((file) => files[file]), null);
   assert.match(versionMismatch((file) => (file === "package.json" ? '{ "version": "1.2.4" }' : files[file])), /disagree/);
 });
 
 test("a version file counts as version-only when nothing but the app version changed", () => {
   const toml = (version, extra = "") => `[package]\nname = "fuyu"\nversion = "${version}"\n${extra}\n[dependencies]\nserde = "1"\n`;
-  assert.equal(versionOnlyChange("src-tauri/Cargo.toml", toml("0.3.5"), toml("0.3.6-beta.1")), true);
-  assert.equal(versionOnlyChange("src-tauri/Cargo.toml", toml("0.3.5"), toml("0.3.6").replace(/\n/g, "\r\n")), true);
-  assert.equal(versionOnlyChange("src-tauri/Cargo.toml", toml("0.3.5"), toml("0.3.6", 'edition = "2024"')), false);
-  assert.equal(versionOnlyChange("src-tauri/Cargo.toml", toml("0.3.5"), toml("0.3.6").replace('serde = "1"', 'serde = "2"')), false);
+  assert.equal(versionOnlyChange("src/desktop/tauri/Cargo.toml", toml("0.3.5"), toml("0.3.6-beta.1")), true);
+  assert.equal(versionOnlyChange("src/desktop/tauri/Cargo.toml", toml("0.3.5"), toml("0.3.6").replace(/\n/g, "\r\n")), true);
+  assert.equal(versionOnlyChange("src/desktop/tauri/Cargo.toml", toml("0.3.5"), toml("0.3.6", 'edition = "2024"')), false);
+  assert.equal(versionOnlyChange("src/desktop/tauri/Cargo.toml", toml("0.3.5"), toml("0.3.6").replace('serde = "1"', 'serde = "2"')), false);
 
   const lock = (app, dep) => `[[package]]\nname = "fuyu"\nversion = "${app}"\n\n[[package]]\nname = "serde"\nversion = "${dep}"\n`;
-  assert.equal(versionOnlyChange("src-tauri/Cargo.lock", lock("0.3.5", "1.0.1"), lock("0.3.6", "1.0.1")), true);
-  assert.equal(versionOnlyChange("src-tauri/Cargo.lock", lock("0.3.5", "1.0.1"), lock("0.3.6", "1.0.2")), false);
+  assert.equal(versionOnlyChange("src/desktop/tauri/Cargo.lock", lock("0.3.5", "1.0.1"), lock("0.3.6", "1.0.1")), true);
+  assert.equal(versionOnlyChange("src/desktop/tauri/Cargo.lock", lock("0.3.5", "1.0.1"), lock("0.3.6", "1.0.2")), false);
 
   const conf = (version, name = "fly-island") => `{\n  "productName": "${name}",\n  "version": "${version}"\n}\n`;
-  assert.equal(versionOnlyChange("src-tauri/tauri.conf.json", conf("0.3.5"), conf("0.3.6")), true);
-  assert.equal(versionOnlyChange("src-tauri/tauri.conf.json", conf("0.3.5"), conf("0.3.6", "x")), false);
+  assert.equal(versionOnlyChange("src/desktop/tauri/tauri.conf.json", conf("0.3.5"), conf("0.3.6")), true);
+  assert.equal(versionOnlyChange("src/desktop/tauri/tauri.conf.json", conf("0.3.5"), conf("0.3.6", "x")), false);
 
-  assert.equal(versionOnlyChange("src-tauri/src/lib.rs", "a", "a"), false);
-  assert.equal(versionOnlyChange("src-tauri/Cargo.toml", null, toml("0.3.6")), false);
+  assert.equal(versionOnlyChange("src/desktop/tauri/src/lib.rs", "a", "a"), false);
+  assert.equal(versionOnlyChange("src/desktop/tauri/Cargo.toml", null, toml("0.3.6")), false);
 });

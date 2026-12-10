@@ -161,7 +161,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: src/desktop/tauri
 
       - uses: taiki-e/install-action@nextest
 
@@ -174,15 +174,15 @@ jobs:
 
       - name: Rust tests
         run: |
-          cargo nextest run --manifest-path src-tauri/Cargo.toml --no-fail-fast --retries 2
-          cargo test --manifest-path src-tauri/Cargo.toml --doc
+          cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
+          cargo test --manifest-path src/desktop/tauri/Cargo.toml --doc
 
       - name: comctl32 imports
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=json | node scripts/release/comctl32-check.mjs --cargo-artifacts fuyu_lib
+        run: cargo test --manifest-path src/desktop/tauri/Cargo.toml --lib --no-run --message-format=json | node scripts/release/comctl32-check.mjs --cargo-artifacts fuyu_lib
 
       # 结构重构后 clippy 为 0 告警（AGENTS.md），新告警直接让检查失败。
       - name: Clippy
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --manifest-path src/desktop/tauri/Cargo.toml --all-targets -- -D warnings
 
   # macOS 适配（G1）：Mac 上暂不支持的模块用 *_unsupported.rs / unsupported.rs，这里保证它们编得过、测试能跑。
   # A release PR opened on a Mac carries the mac-verified label: pnpm release:open turns on auto-merge only after
@@ -202,7 +202,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: src/desktop/tauri
 
       - uses: taiki-e/install-action@nextest
 
@@ -212,11 +212,11 @@ jobs:
 
       - name: Rust tests
         run: |
-          cargo nextest run --manifest-path src-tauri/Cargo.toml --no-fail-fast --retries 2
-          cargo test --manifest-path src-tauri/Cargo.toml --doc
+          cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
+          cargo test --manifest-path src/desktop/tauri/Cargo.toml --doc
 
       - name: Clippy
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --manifest-path src/desktop/tauri/Cargo.toml --all-targets -- -D warnings
 
   check:
     if: always()

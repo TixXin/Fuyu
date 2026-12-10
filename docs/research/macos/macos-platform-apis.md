@@ -11,7 +11,7 @@
 
 ### 总表
 
-模块名指 `src-tauri/src/` 下的目录。「可行性」：可做 = 有公开 API、权限常规；受限 = 能做但要私有 API / 敏感权限 / 体验打折；基本做不了 = 公开途径已封或只剩很脆弱的办法。
+模块名指 `src/desktop/tauri/src/` 下的目录。「可行性」：可做 = 有公开 API、权限常规；受限 = 能做但要私有 API / 敏感权限 / 体验打折；基本做不了 = 公开途径已封或只剩很脆弱的办法。
 
 | 功能 | Windows 现在的实现 | macOS 方案 | 所需权限 | 可行性 | 风险 |
 |---|---|---|---|---|---|
@@ -63,7 +63,7 @@
 
 ### 1. 浮屿用到的原生能力清单（来自代码）
 
-`src-tauri/src/win32/` 下的封装和调用它们的模块（2026-11-13 的 lane/1 工作树）：
+`src/desktop/tauri/src/win32/` 下的封装和调用它们的模块（2026-11-13 的 lane/1 工作树）：
 
 - 窗口与输入：`window`、`dwm`、`input`（Alt/鼠标状态、模拟 Ctrl+C/V/Enter）、`win_key_hook`（Win+V、小键盘）、`hotkey`、`shell_hook`、`taskbar`（任务栏按钮闪烁）、`desktop`（最小化全部）、`message_window`、`message_box`
 - 系统：`registry`、`known_folder`、`credentials`、`url_protocol`、`power`、`session_notifications`（锁屏、空闲）、`notification_state`（全屏/勿扰）、`chinese`（简繁转换，用于歌词）

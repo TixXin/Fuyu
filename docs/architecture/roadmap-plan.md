@@ -153,7 +153,7 @@ last_reviewed: 2026-12-08
 | 本机模型 | 自定义地址为本机回环时免密钥（C110），Ollama / LM Studio 走这条 | 3.6 |
 | 划词 | `useQuickTranslation.ts` 监听选中文字 | 3.2 |
 | 剪贴板 AI 改写与动作接缝 | `ClipboardAiList.tsx`、`clipboard/host/actions.mjs`（`clipboard.actions`） | 3.2 |
-| OCR | `src-tauri/src/win32/ocr.rs`、`src-tauri/src/macos/ocr.rs`（各带 `ocr_worker.rs`），截图已用（`screenshot_find_words`） | 3.3 |
+| OCR | `src/desktop/tauri/src/win32/ocr.rs`、`src/desktop/tauri/src/macos/ocr.rs`（各带 `ocr_worker.rs`），截图已用（`screenshot_find_words`） | 3.3 |
 | 离线语音 | `src/desktop/ui/features/voice-input` | 3.4 |
 | 启动器、文件搜索 | 官方插件 `@fuyu/launcher`、`@fuyu/file-search`（Windows Everything，Mac `mdfind`） | 3.5 |
 | 拼音 | `src/desktop/ui/lib/pinyin`（剪贴板、插件市场在用） | 3.5 |

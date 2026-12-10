@@ -1,7 +1,7 @@
 # 微信监控联系人白名单可行性评估与方案（C230 / #1663）
 
 日期：2026-12-07  
-来源：参考上游 Issue #139「微信消息提醒希望可以设置只监控某个人的消息」，结合浮屿当前 `src-tauri/src/wechat_reminders/` 架构做的可行性评估与待拍板方案。
+来源：参考上游 Issue #139「微信消息提醒希望可以设置只监控某个人的消息」，结合浮屿当前 `src/desktop/tauri/src/wechat_reminders/` 架构做的可行性评估与待拍板方案。
 
 ## 1. 现状与能力边界
 
@@ -9,9 +9,9 @@
 
 | 平台与模式 | 监听来源 | 能否拿到联系人名与消息摘要 | 代码位置 |
 | --- | --- | --- | --- |
-| Windows + 开启「显示联系人和消息摘要」（`expose_ui = true`）且微信主窗口未收进托盘 | `HSHELL_FLASH` 触发后读微信 4.x UIA 会话列表（`Session { key, contact, preview, unread, muted, mentioned, official }`） | **能**（当前会话列表可见行里的备注/昵称/群名与末条摘要） | `src-tauri/src/wechat_reminders/chats.rs`、`reader.rs`、`monitor.rs` |
+| Windows + 开启「显示联系人和消息摘要」（`expose_ui = true`）且微信主窗口未收进托盘 | `HSHELL_FLASH` 触发后读微信 4.x UIA 会话列表（`Session { key, contact, preview, unread, muted, mentioned, official }`） | **能**（当前会话列表可见行里的备注/昵称/群名与末条摘要） | `src/desktop/tauri/src/wechat_reminders/chats.rs`、`reader.rs`、`monitor.rs` |
 | Windows 未开 `expose_ui`，或开了但微信已最小化到系统托盘（`PlainReason::Tray`）/ 列表暂不可读（`Unreadable` / `Baseline`） | 仅任务栏闪烁信号（`Flash::Plain`） | **不能**（只知道微信闪烁了，不知道是谁发的） | `reader.rs`、`mod.rs` |
-| macOS | 程序坞微信图标 `AXStatusLabel` 未读数（`dock_badges.rs`） | **不能**（只知道总未读数增加了） | `src-tauri/src/wechat_reminders/macos.rs` |
+| macOS | 程序坞微信图标 `AXStatusLabel` 未读数（`dock_badges.rs`） | **不能**（只知道总未读数增加了） | `src/desktop/tauri/src/wechat_reminders/macos.rs` |
 
 核心结论：
 - **技术可行（低改动成本）**：在 Windows 且已开启 `expose_ui` 的路径上，`reader.rs` 的 `chats::new_messages(&before, &rows)` 已经产出了结构化的 `Session` 列表，且自带 `contact`（显示名/备注）、`preview`（摘要）、`mentioned`（群里 `@我`）字段；在 `deliver()` 之前或 `ReminderState::receive()` 增加过滤函数即可，不碰 `gate.rs`，也不增加任何新的 Win32 / UIA 开销。

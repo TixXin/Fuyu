@@ -1,6 +1,6 @@
 # Rust 构建目录越来越大怎么办
 
-> 日期：2026-11-16。问题：`src-tauri/target` 涨到 172 GB，Mac 磁盘只剩 8.7 GB；别人怎么处理 Rust 项目构建缓存越积越多，我们能不能加脚本自动删旧的。范围：Rust 官方博客与 Cargo 文档、rust-lang/cargo 的 GC 相关 issue 和 PR、cargo-sweep / cargo-clean-all / kondo / cargo-mark-sweep / cargogc 等第三方工具、users.rust-lang.org 与 r/rust 的讨论；关键词 cargo target directory size、cargo-sweep、cargo gc target、line-tables-only、embed-metadata。
+> 日期：2026-11-16。问题：`src/desktop/tauri/target` 涨到 172 GB，Mac 磁盘只剩 8.7 GB；别人怎么处理 Rust 项目构建缓存越积越多，我们能不能加脚本自动删旧的。范围：Rust 官方博客与 Cargo 文档、rust-lang/cargo 的 GC 相关 issue 和 PR、cargo-sweep / cargo-clean-all / kondo / cargo-mark-sweep / cargogc 等第三方工具、users.rust-lang.org 与 r/rust 的讨论；关键词 cargo target directory size、cargo-sweep、cargo gc target、line-tables-only、embed-metadata。
 
 ## 结论
 
@@ -27,9 +27,9 @@
 
 | 位置 | 清理前 | 说明 |
 |---|---|---|
-| `src-tauri/target/agents` | 91 GB | 代理会话共用；`debug/deps` 38 GB、`debug/incremental` 34 GB、交叉编译 Windows 8.8 GB |
-| `src-tauri/target/debug` | 71 GB | 用户的 `pnpm tauri dev`；`deps` 40 GB、`incremental` 29 GB |
-| `src-tauri/target/release` | 7.2 GB | `build:exe` |
+| `src/desktop/tauri/target/agents` | 91 GB | 代理会话共用；`debug/deps` 38 GB、`debug/incremental` 34 GB、交叉编译 Windows 8.8 GB |
+| `src/desktop/tauri/target/debug` | 71 GB | 用户的 `pnpm tauri dev`；`deps` 40 GB、`incremental` 29 GB |
+| `src/desktop/tauri/target/release` | 7.2 GB | `build:exe` |
 
 删掉两个 `incremental` 和整个 `agents` 后，磁盘可用空间从 8.7 GB 回到 126 GB。
 

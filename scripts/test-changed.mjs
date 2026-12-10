@@ -75,15 +75,15 @@ function rustSources(dir) {
   });
 }
 
-export function rustReaders(root, files = rustSources(path.join(root, "src-tauri", "src")), read = (file) => readFileSync(file, "utf8"), stat = (file) => (existsSync(file) ? statSync(file) : null)) {
+export function rustReaders(root, files = rustSources(path.join(root, "src", "desktop", "tauri", "src")), read = (file) => readFileSync(file, "utf8"), stat = (file) => (existsSync(file) ? statSync(file) : null)) {
   const readers = [];
   for (const file of files) {
     const source = rel(root, file);
-    const module = source.slice("src-tauri/src/".length).split("/")[0].replace(/\.rs$/, "");
+    const module = source.slice("src/desktop/tauri/src/".length).split("/")[0].replace(/\.rs$/, "");
     for (const [, literal] of read(file).matchAll(RUST_PATH)) {
-      for (const candidate of [path.resolve(path.dirname(file), literal), path.resolve(root, "src-tauri", literal)]) {
+      for (const candidate of [path.resolve(path.dirname(file), literal), path.resolve(root, "src", "desktop", "tauri", literal)]) {
         const target = rel(root, candidate);
-        if (target.startsWith("..") || target.startsWith("src-tauri/")) continue;
+        if (target.startsWith("..") || target.startsWith("src/desktop/tauri/")) continue;
         const info = stat(candidate);
         if (!info) continue;
         const dir = info.isDirectory();
@@ -103,11 +103,11 @@ export function rustFilters(changed, readers = []) {
       modules.add(`${reader.module}::`);
     }
   }
-  const rust = changed.filter((file) => file.startsWith("src-tauri/"));
+  const rust = changed.filter((file) => file.startsWith("src/desktop/tauri/"));
   if (!rust.length) return modules.size ? [...modules].sort() : null;
-  if (rust.some((file) => !/^src-tauri\/src\/.+\.rs$/.test(file))) return [];
+  if (rust.some((file) => !/^src\/desktop\/tauri\/src\/.+\.rs$/.test(file))) return [];
   for (const file of rust) {
-    const [first] = file.slice("src-tauri/src/".length).split("/");
+    const [first] = file.slice("src/desktop/tauri/src/".length).split("/");
     const name = first.replace(/\.rs$/, "");
     if (name === "lib" || name === "main") return [];
     modules.add(`${name}::`);
@@ -159,7 +159,7 @@ function changedFiles(since) {
   ])];
 }
 
-export const lintable = (changed, exists = existsSync) => changed.filter((file) => /\.(ts|tsx|mjs|js)$/.test(file) && !file.startsWith("src-tauri/") && exists(path.join(ROOT, file)));
+export const lintable = (changed, exists = existsSync) => changed.filter((file) => /\.(ts|tsx|mjs|js)$/.test(file) && !file.startsWith("src/desktop/tauri/") && exists(path.join(ROOT, file)));
 
 const ESLINT_CONFIGS = ["eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", "eslint.config.mts"];
 
@@ -189,7 +189,7 @@ function runPlan({ lint, tests, pages, rust }) {
   }
   if (tests.length) code ||= spawnSync(process.execPath, ["--test", "--test-timeout=120000", ...tests], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
   if (pages.length) code ||= spawnSync("pnpm", ["test:regression", "--jobs", String(Math.min(REGRESSION_JOBS, pages.length)), ...pages], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
-  if (rust) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "cargo", "test", "--manifest-path", "src-tauri/Cargo.toml", "--lib", "--", ...rust], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+  if (rust) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--lib", "--", ...rust], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
   return code;
 }
 

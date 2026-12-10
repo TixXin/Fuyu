@@ -3,14 +3,14 @@ status: active
 last_reviewed: 2026-12-08
 ---
 
-# Rust 目录地图（src-tauri/src/）
+# Rust 目录地图（src/desktop/tauri/src/）
 
-`src-tauri/src/` 下每个模块管什么、子文件怎么分、有哪些命令和事件、Mac 上换成哪个文件。这份是用来查的：动一个模块前搜它那一行（`grep -n "<模块名>" docs/architecture/src-tauri-map.md`），不用整份读。写法规则在 [src-tauri/AGENTS.md](../../src-tauri/AGENTS.md)，两处说法不一致时以它为准；工作区里的独立 crate（`src-tauri/crates/`）也写在那里。
+`src/desktop/tauri/src/` 下每个模块管什么、子文件怎么分、有哪些命令和事件、Mac 上换成哪个文件。这份是用来查的：动一个模块前搜它那一行（`grep -n "<模块名>" docs/architecture/src-tauri-map.md`），不用整份读。写法规则在 [src/desktop/tauri/AGENTS.md](../../src/desktop/tauri/AGENTS.md)，两处说法不一致时以它为准；工作区里的独立 crate（`src/desktop/tauri/crates/`）也写在那里。
 
 新增、移动、删除模块，或模块的职责、命令变了，在同一提交里改这里。
 
 ```text
-src-tauri/src/
+src/desktop/tauri/src/
 ├── main.rs                  # 只调用 fuyu_lib::run()
 ├── lib.rs                   # 只有 mod 声明和 run()：插件、setup、托盘、collect_commands!（汇总各模块的 tauri_commands!）
 ├── tray.rs                  # 托盘图标与事件：左键、右键都开关托盘卡片（tray_menu/），卡片窗口打不开时才弹原生精简菜单（显示 / 隐藏岛屿、设置、退出），文字跟随岛屿语言（命令 set_tray_language）；Mac 菜单栏图标跟随水母画风（命令 set_tray_mark，位图由 tray_mark.rs 核对尺寸后当模板图用，并存进数据目录的 tray-mark.bin 供下次启动直接用）

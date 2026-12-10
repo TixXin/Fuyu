@@ -45,11 +45,11 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: src/desktop/tauri
 
       - name: Check the version
         run: |
-          found=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+          found=$(node -p 'require("./src/desktop/tauri/tauri.conf.json").version')
           [ "$found" = "$VERSION" ] || { echo "::error::tauri.conf.json is $found, not $VERSION"; exit 1; }
 
       - name: Install dependencies
@@ -86,11 +86,11 @@ jobs:
         run: node scripts/release/mac-build.mjs config
 
       - name: Build
-        run: pnpm tauri build --ci --bundles app,dmg --config src-tauri/tauri.bundle-macos.conf.json --config src-tauri/tauri.release.conf.json
+        run: pnpm tauri build --ci --bundles app,dmg --config src/desktop/tauri/tauri.bundle-macos.conf.json --config src/desktop/tauri/tauri.release.conf.json
 
       - name: Package
         run: |
-          bundle=src-tauri/target/release/bundle
+          bundle=src/desktop/tauri/target/release/bundle
           mkdir -p out
           tar -czf "out/Fuyu_${VERSION}_aarch64.app.tar.gz" -C "$bundle/macos" Fuyu.app
           dmg=$(ls "$bundle"/dmg/*.dmg | head -n 1)
@@ -99,7 +99,7 @@ jobs:
 
       - name: Check the signature and that it starts
         run: |
-          app=src-tauri/target/release/bundle/macos/Fuyu.app
+          app=src/desktop/tauri/target/release/bundle/macos/Fuyu.app
           node scripts/release/mac-build.mjs verify "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dv "$app" 2>&1 | grep -E "Authority|Signature|Identifier"

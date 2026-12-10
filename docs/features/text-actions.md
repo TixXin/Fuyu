@@ -19,7 +19,7 @@
 
 ## 取选中文字
 
-和「翻译选中文字」同一套（`src-tauri/src/translation/selection.rs`）：Mac 先用辅助功能读前台应用的选中文字；读不到时，Mac 和 Windows 都发一次复制快捷键，读剪贴板后恢复原内容，并且不记进剪贴板历史。顺序是**先取文字、再把焦点交给岛**，反过来复制快捷键就发到岛上了。这一步在 Rust 的插件快捷键分发里做（`plugin_kernel/keybindings.rs` 的 `CAPTURES_SELECTION`），文字随命令的 `args.text` 交给插件。
+和「翻译选中文字」同一套（`src/desktop/tauri/src/translation/selection.rs`）：Mac 先用辅助功能读前台应用的选中文字；读不到时，Mac 和 Windows 都发一次复制快捷键，读剪贴板后恢复原内容，并且不记进剪贴板历史。顺序是**先取文字、再把焦点交给岛**，反过来复制快捷键就发到岛上了。这一步在 Rust 的插件快捷键分发里做（`plugin_kernel/keybindings.rs` 的 `CAPTURES_SELECTION`），文字随命令的 `args.text` 交给插件。
 
 ## 插件加文本动作
 

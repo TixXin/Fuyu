@@ -120,7 +120,7 @@ flowchart TB
 #### 1) 为什么这个方向极有价值？
 - 它是 **208 个开源 ADE 里几乎没人做透的空白带**（现有 `Sozoro/CC Pocket`、`Happy`、`Paseo`、`Orca` 95% 以上都只驱动自己拉起的 CLI/PTY 进程，管不到用户在 Claude Desktop、Cursor GUI、Antigravity 2.0、WorkBuddy 里随手开的原生会话）。
 - 浮屿**已经完成了约 70% 的前半程地基**：
-  - 本地会话发现与历史读取：已接入 17+ 家 Agent（`src-tauri/src/agent_status/` 覆盖 Claude Code/Desktop、Codex、Cursor、Antigravity、WorkBuddy、DeepSeek Harness、TRAE、OpenCode、Copilot、Droid、Grok、ZCode、豆包等）。
+  - 本地会话发现与历史读取：已接入 17+ 家 Agent（`src/desktop/tauri/src/agent_status/` 覆盖 Claude Code/Desktop、Codex、Cursor、Antigravity、WorkBuddy、DeepSeek Harness、TRAE、OpenCode、Copilot、Droid、Grok、ZCode、豆包等）。
   - 精确窗口跳转与深链：已落地 `claude://claude.ai/epitaxy/local_<id>`（[claude-desktop-open-session.md](../agent/claude-desktop-open-session.md)）、`cursor://anysphere.cursor-deeplink/agent?id=`、`workbuddy://chat/<id>`（[workbuddy-open-session.md](../agent/workbuddy-open-session.md)）、终端/tmux/WezTerm/VS Code 扩展跳转。
   - 阻塞式审批与推送：已有 `agent_approval` 钩子审批队列、`phone_push`、`cc_connect` 和 `local_api`。
 

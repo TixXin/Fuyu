@@ -30,8 +30,8 @@
 | 岛上的快问页（`onDemand`，不进页头和 Alt+数字） | `src/desktop/ui/features/ask/AskPanel.tsx`、`AskTurnView.tsx`、`plugin/` |
 | 拼对话、裁剪、出错归类、待办标题 | `src/desktop/ui/features/ask/conversation.ts` |
 | 问答本身、是否配好和是否本机 | 服务 `ai/v1` 的 `ask` / `status`（内置插件 `ai-services` 提供，关闭快捷翻译不影响快问，见 [translation.md](translation.md)「AI 问答」） |
-| 语音：录音带用途 `ask` | `src-tauri/src/voice_input/session.rs`（`Purpose`）、`src/desktop/ui/features/ask/useAskVoice.ts` |
+| 语音：录音带用途 `ask` | `src/desktop/tauri/src/voice_input/session.rs`（`Purpose`）、`src/desktop/ui/features/ask/useAskVoice.ts` |
 | 设置里的开关 | `src/desktop/ui/features/ai-services/AiPluginRow.tsx`（切内置插件 `ask` 的开关） |
-| 按快捷键时先给岛焦点 | `src-tauri/src/plugin_kernel/keybindings.rs` 的 `FOCUSES_ISLAND` |
+| 按快捷键时先给岛焦点 | `src/desktop/tauri/src/plugin_kernel/keybindings.rs` 的 `FOCUSES_ISLAND` |
 
 不加 localStorage key。字段和契约见 [contracts.md](../architecture/contracts.md)「其他」里 C191.2 那条。

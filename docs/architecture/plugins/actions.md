@@ -500,7 +500,7 @@
 
 ## 二十、分享的细节（E84.5 实现时定下的，2026-12-01）
 
-链接和文件的解析在 `src-tauri/src/plugin_kernel/action_link.rs`，界面在 `src/desktop/ui/features/actions/settings/`（导入确认框 `ActionImportDialog.tsx`、纯逻辑 `importOffer.ts`），生成链接和文件名在 `src/desktop/ui/features/actions/share.ts`。对外的格式和命令见 [contracts.md](../contracts.md)「动作的分享（E84.5）」。
+链接和文件的解析在 `src/desktop/tauri/src/plugin_kernel/action_link.rs`，界面在 `src/desktop/ui/features/actions/settings/`（导入确认框 `ActionImportDialog.tsx`、纯逻辑 `importOffer.ts`），生成链接和文件名在 `src/desktop/ui/features/actions/share.ts`。对外的格式和命令见 [contracts.md](../contracts.md)「动作的分享（E84.5）」。
 
 ### 进来的三条路
 

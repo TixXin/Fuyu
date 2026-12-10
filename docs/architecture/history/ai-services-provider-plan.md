@@ -1,8 +1,8 @@
 # 让 AI 服务不跟着翻译的开关停：拆出常驻的服务提供者（方案）
 
 > 日期：2026-12-07。任务 [C213](/docs/tasks/0-archive/C/C213.md)，issue [#1593](https://github.com/TixXin/fuyu/issues/1593)，前序方案 [ai-services-settings-plan.md](/docs/architecture/history/ai-services-settings-plan.md)（C211 第 3 步）。
-> 状态：**已落地（2026-12-07）**：用户把决定交给总管会话，「要用户（或总管）定的问题」5 条全部按推荐定——1 选 A（`kind: "builtin"`，默认常开、概览和插件页不放开关，不改 `packages/plugin-base`，保留第三方 `replaces` 单服务让位/接回）；2 id 与目录用 `ai-services`（`src/desktop/ui/features/ai-services/`）；3 Rust `src-tauri/src/translation/` 这次不拆目录；4 实现在 C219（#1608）和 E95（#1566）之后分两步落地：步骤 1–2 由 [C221](/docs/tasks/0-archive/C/C221.md)（#1625，PR #1645）完成，步骤 3–4 由 [C232](/docs/tasks/0-archive/C/C232.md)（#1670）完成；5 `useQuickTranslation.ts` 已在 C221 切到 `translator/v1`。下面的正文是定之前写的，行号是 2026-12-07 本地 `main` 上的。
-> 依据：读 2026-12-07 本地 `main` 代码（含 C212 `16d982c03` 与 C218 `6476d23f6` 改动），核对 `src/desktop/ui/features/builtins.json`、`src/desktop/ui/features/translation/`、`src-tauri/src/translation/`、`src-tauri/src/plugin_kernel/builtins.rs`、`packages/plugin-base/src/host/`、`packages/plugin-base/src/client/window-services.mjs`、`src/desktop/ui/features/plugin-kernel/`、`src/desktop/ui/windows/settings/`、`plugins/v3/official/ecdict/`、`tests/unit/tools/translation-host.test.mjs`、`tests/unit/plugin/builtins-off.test.mjs`、`tests/regression/plugin/builtins-off.tsx` 与 `docs/architecture/plugins/`。没读到、没在真机确认的地方集中在最后一节。
+> 状态：**已落地（2026-12-07）**：用户把决定交给总管会话，「要用户（或总管）定的问题」5 条全部按推荐定——1 选 A（`kind: "builtin"`，默认常开、概览和插件页不放开关，不改 `packages/plugin-base`，保留第三方 `replaces` 单服务让位/接回）；2 id 与目录用 `ai-services`（`src/desktop/ui/features/ai-services/`）；3 Rust `src/desktop/tauri/src/translation/` 这次不拆目录；4 实现在 C219（#1608）和 E95（#1566）之后分两步落地：步骤 1–2 由 [C221](/docs/tasks/0-archive/C/C221.md)（#1625，PR #1645）完成，步骤 3–4 由 [C232](/docs/tasks/0-archive/C/C232.md)（#1670）完成；5 `useQuickTranslation.ts` 已在 C221 切到 `translator/v1`。下面的正文是定之前写的，行号是 2026-12-07 本地 `main` 上的。
+> 依据：读 2026-12-07 本地 `main` 代码（含 C212 `16d982c03` 与 C218 `6476d23f6` 改动），核对 `src/desktop/ui/features/builtins.json`、`src/desktop/ui/features/translation/`、`src/desktop/tauri/src/translation/`、`src/desktop/tauri/src/plugin_kernel/builtins.rs`、`packages/plugin-base/src/host/`、`packages/plugin-base/src/client/window-services.mjs`、`src/desktop/ui/features/plugin-kernel/`、`src/desktop/ui/windows/settings/`、`plugins/v3/official/ecdict/`、`tests/unit/tools/translation-host.test.mjs`、`tests/unit/plugin/builtins-off.test.mjs`、`tests/regression/plugin/builtins-off.tsx` 与 `docs/architecture/plugins/`。没读到、没在真机确认的地方集中在最后一节。
 
 ## 结论
 
@@ -12,7 +12,7 @@
    - 读 `packages/plugin-base/src/host/builtins.mjs:92-109` 与 `services.mjs:132-165` 证实：**`kind: "essential"` 会把 `provides` 锁进 `essentialServices`，强制拒绝任何第三方插件通过 `replaces` 替换它（抛 `reserved`）**。目前全仓只有 `updater`（`market/v1`）是 `essential`，保护的是安装/更新/撤回安全边界。
    - `search`、`actions`、`messages` 都是先例：同为 `kind: "builtin"`、默认常开、概览里没有用户开关、能被第三方通过 `replaces` 单服务接管，也接受 `builtins-off` 三层守门与 `minimal` 安全模式约束。
    - 选做法 1 **零改动开源基座 `packages/plugin-base`（`tauri-cordis`）**；第三方插件声明 `replaces: ["translator/v1"]` 时，`ai-services` 自动只让出 `translator/v1`、`ai/v1` 照常运行，第三方停用或出错时自动接回，比以前「关掉整个 `translation` 才能替换」更干净。
-4. **Rust 模块 `src-tauri/src/translation/` 这次不拆目录**：Rust 侧 9 个 AI/翻译请求命令和 5 个 `#[host_service]` 方法本来就不检查 `translation::is_enabled()`，`ai-services` 也没有 Rust 后台线程；不拆目录既能 100% 实现功能目标，又避免和正在改 `src-tauri/src/translation/` 的 C219、E95 撞车。
+4. **Rust 模块 `src/desktop/tauri/src/translation/` 这次不拆目录**：Rust 侧 9 个 AI/翻译请求命令和 5 个 `#[host_service]` 方法本来就不检查 `translation::is_enabled()`，`ai-services` 也没有 Rust 后台线程；不拆目录既能 100% 实现功能目标，又避免和正在改 `src/desktop/tauri/src/translation/` 的 C219、E95 撞车。
 5. **前端共用存储和类型上提到 `src/desktop/ui/lib/ai-services/`**（纯读写 `fuyu-translation-settings`，不调 IPC），避免 `features/translation` 和 `features/ai-services` 跨 feature import，同时彻底解开 `builtins-off` 按目录记账的冲突（`translation/api.ts` 只留窗口和热键命令，`ai-services/api.ts` 承接密钥、地址、本机模型与 AI 请求命令）。
 6. **对外契约几乎零破坏**：插件看到的服务名（`ai/v1`、`translator/v1`）、扩展点名（`translator.engines`）、`localStorage` key（`fuyu-translation-settings`，含 C218 的 `reasoningEfforts`）、凭据服务名（`com.tixxin.fuyu.translation`）、全部 Tauri 命令名和 `#[host_service]` 方法名、`fuyu-settings-focus` 全部保持不变；仅 `builtins.json` 新增 `ai-services` 条目，服务提供者 id 由 `translation` 变为 `ai-services`。
 
@@ -28,7 +28,7 @@ flowchart LR
   Manifest --> Window["窗口 Webview<br/>features/translation/plugin/services.ts<br/>windowServices.provide(..., owner: translation)"]
   RustBg -.->|"builtin-plugins-changed"| Window
   RustBg -.->|"写 plugins.yml disabled: true"| Host
-  Host -->|"#[host_service] translator.*"| RustSvc["Rust 命令与服务<br/>src-tauri/src/translation/<br/>(不检查 translation 开关)"]
+  Host -->|"#[host_service] translator.*"| RustSvc["Rust 命令与服务<br/>src/desktop/tauri/src/translation/<br/>(不检查 translation 开关)"]
   Window -->|"invoke translate_text / ask_ai / ..."| RustSvc
 ```
 
@@ -37,7 +37,7 @@ flowchart LR
 | 内置清单 | `src/desktop/ui/features/builtins.json:10`（共 28 项，仅 `updater` 为 `essential`） | `translation` 同时声明 `background: ["shortcuts", "window"]` 和 `provides: ["translator/v1", "ai/v1"]` |
 | 宿主侧（Node） | `src/desktop/ui/features/translation/host/index.mjs:44-123` | 写入 `plugins.yml` 的 `disabled: true` 后，Cordis 停掉整个 `translation` 插件：`translator/v1`、`ai/v1` 和 `translator.engines` 一并撤除，进行中的请求被取消并报 `peer-gone`，后续调用报 `not-ready`。**注意：该文件里一行翻译窗口/热键代码都没有，100% 是服务提供者。** |
 | 窗口侧（Webview） | `src/desktop/ui/features/translation/plugin/services.ts:35-105`、`src/desktop/ui/windowServicesMap.ts:1-65` | 在 `main`、`side`、`settings`、`screenshot`、`clipboard`、`translation` 六类窗口加载，注册时写死 `{ owner: "translation" }`。`src/desktop/ui/features/plugin-kernel/services.ts:12` 订阅 Rust 开关表并调 `setDisabledOwners`；`translation` 一关，本地提供者被跳过，转发到同样已停掉的宿主，统一得到 `not-ready` |
-| Rust 侧 | `src-tauri/src/translation/mod.rs`、`background.rs`、`ask.rs`、`rewrite.rs`、`address.rs`、`local_models.rs`、`provider.rs` | `background.rs:147-154` 只登记 `shortcuts` 和 `window` 两个后台；全模块里只有 `capture_and_emit_selection`（`mod.rs:57`）和 `open_translator`（`mod.rs:353`）检查 `is_enabled()`。全部 9 个 AI/密钥/翻译命令和 5 个 `#[host_service]` 本来就不受翻译开关限制 |
+| Rust 侧 | `src/desktop/tauri/src/translation/mod.rs`、`background.rs`、`ask.rs`、`rewrite.rs`、`address.rs`、`local_models.rs`、`provider.rs` | `background.rs:147-154` 只登记 `shortcuts` 和 `window` 两个后台；全模块里只有 `capture_and_emit_selection`（`mod.rs:57`）和 `open_translator`（`mod.rs:353`）检查 `is_enabled()`。全部 9 个 AI/密钥/翻译命令和 5 个 `#[host_service]` 本来就不受翻译开关限制 |
 
 ### C212 的临时状态与 `builtins-off` 为什么拦着不让画服务组
 
@@ -144,22 +144,22 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
    - `src/desktop/ui/windows/translation/TranslationWindow.tsx` 和 `src/desktop/ui/windows/screenshot/useInPlaceTranslation.ts` 位于 `windows/` 层，按 `src/desktop/ui/AGENTS.md:46` 可以合法 import `src/desktop/ui/features/ai-services/` 和 `src/desktop/ui/lib/ai-services/`。
    - `src/desktop/ui/windowServicesMap.ts`：所有原先含 `"translation"` 的窗口列表（`ALL_SERVICE_FEATURES`、`SETTINGS_SERVICE_FEATURES`、`SCREENSHOT_SERVICE_FEATURES`、`CLIPBOARD_SERVICE_FEATURES`、`TRANSLATION_SERVICE_FEATURES`）把 `"translation"` 换成 `"ai-services"`。
 
-### 4. Rust 模块 `src-tauri/src/translation/` 要不要跟着拆
+### 4. Rust 模块 `src/desktop/tauri/src/translation/` 要不要跟着拆
 
-**推荐：这次不拆 `src-tauri/src/translation/` 目录。**
+**推荐：这次不拆 `src/desktop/tauri/src/translation/` 目录。**
 
 理由：
 
 1. **功能上不需要拆**：
-   - 读 `src-tauri/src/translation/mod.rs`、`background.rs`、`ask.rs`、`rewrite.rs`、`address.rs`、`local_models.rs` 证实：Rust 侧只有 `shortcuts` 和 `window` 两个后台登记在 `translation` 插件名下；9 个 AI/密钥/翻译 Tauri 命令和 5 个 `#[host_service]` 方法都不检查 `translation::is_enabled()`。
+   - 读 `src/desktop/tauri/src/translation/mod.rs`、`background.rs`、`ask.rs`、`rewrite.rs`、`address.rs`、`local_models.rs` 证实：Rust 侧只有 `shortcuts` 和 `window` 两个后台登记在 `translation` 插件名下；9 个 AI/密钥/翻译 Tauri 命令和 5 个 `#[host_service]` 方法都不检查 `translation::is_enabled()`。
    - `ai-services` 的 `background` 是 `[]`，不需要在 Rust 里登记任何新后台。
-   - 唯一要改的 Rust 代码是 `src-tauri/src/plugin_kernel/builtins_tests.rs:54-56`（把内置插件数量 28 → 29，名单加入 `"ai-services"`）。注意：修改 `src/desktop/ui/features/builtins.json` 会经 `include_str!` 编入二进制，按 `src-tauri/AGENTS.md:100` 仍需跑完整 Rust 验证与 Windows try CI。
+   - 唯一要改的 Rust 代码是 `src/desktop/tauri/src/plugin_kernel/builtins_tests.rs:54-56`（把内置插件数量 28 → 29，名单加入 `"ai-services"`）。注意：修改 `src/desktop/ui/features/builtins.json` 会经 `include_str!` 编入二进制，按 `src/desktop/tauri/AGENTS.md:100` 仍需跑完整 Rust 验证与 Windows try CI。
 2. **避免与并发任务冲突**：
-   - `c211-ai` 的 C219 正在改 `src-tauri/src/translation/provider.rs` 和 `address.rs`；
-   - Windows `win-agy-3` 的 E95 即将改 `src-tauri/src/translation/ask.rs`、`mod.rs`、`rewrite.rs`、`provider.rs`、`address.rs`（可能新增存默认服务商/模型的子模块）。
+   - `c211-ai` 的 C219 正在改 `src/desktop/tauri/src/translation/provider.rs` 和 `address.rs`；
+   - Windows `win-agy-3` 的 E95 即将改 `src/desktop/tauri/src/translation/ask.rs`、`mod.rs`、`rewrite.rs`、`provider.rs`、`address.rs`（可能新增存默认服务商/模型的子模块）。
    - 此时拆目录会制造大规模合并冲突，却不带来任何用户可感知收益。
 3. **未来可单独纯重构**：
-   - 若后续（E95 合入后）想让 Rust 模块名和前端目录对齐，可另开纯搬迁提交 `refactor(translation): split ai_services Rust module`：把 `provider.rs`、`address.rs`、`request.rs`、`stream.rs`、`ask.rs`、`rewrite.rs`、`local_models.rs` 及密钥/翻译函数搬到 `src-tauri/src/ai_services/`，`src-tauri/src/translation/` 只留 `background.rs`、`hotkey*.rs`、`placement*.rs`、`selection.rs` 和窗口命令；所有 Tauri 命令名、`#[host_service("translator.*")]` 方法名和凭据服务名 `com.tixxin.fuyu.translation` 保持原样。
+   - 若后续（E95 合入后）想让 Rust 模块名和前端目录对齐，可另开纯搬迁提交 `refactor(translation): split ai_services Rust module`：把 `provider.rs`、`address.rs`、`request.rs`、`stream.rs`、`ask.rs`、`rewrite.rs`、`local_models.rs` 及密钥/翻译函数搬到 `src/desktop/tauri/src/ai_services/`，`src/desktop/tauri/src/translation/` 只留 `background.rs`、`hotkey*.rs`、`placement*.rs`、`selection.rs` 和窗口命令；所有 Tauri 命令名、`#[host_service("translator.*")]` 方法名和凭据服务名 `com.tixxin.fuyu.translation` 保持原样。
 
 ### 5. 做完后「AI 服务」页归属与各处「翻译插件关着」提示怎么收
 
@@ -198,7 +198,7 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
 
 - **服务名与定义**：`ai/v1`、`translator/v1` 的方法名、参数、返回结构、事件（`changed`）、错误码全部不变（`@fuyu/plugin-services` 零破坏）。
 - **扩展点接缝**：`translator.engines`（宿主 `ctx.translatorEngines.register`）和 `packages/plugin-base/src/protocol.mjs:28` 的 `EXTENSION_POINTS` 全部不变；`@fuyu/ecdict` 等官方/第三方插件无需改代码、无需发新版本。
-- **`localStorage` key 与数据格式**：`fuyu-translation-settings` 的 key 名与全部字段不变（含 C218 新增的 `reasoningEfforts` 及旧 `reasoningEffort` 迁移逻辑）；`fuyu-settings-focus` 不变；设置备份 `BACKUP_KEYS` 与跨设备同步 `src-tauri/src/sync/settings_whitelist.json` 的 `translationProvider` 可选组不变。
+- **`localStorage` key 与数据格式**：`fuyu-translation-settings` 的 key 名与全部字段不变（含 C218 新增的 `reasoningEfforts` 及旧 `reasoningEffort` 迁移逻辑）；`fuyu-settings-focus` 不变；设置备份 `BACKUP_KEYS` 与跨设备同步 `src/desktop/tauri/src/sync/settings_whitelist.json` 的 `translationProvider` 可选组不变。
 - **系统凭据**：服务名 `com.tixxin.fuyu.translation`、各服务商账户名与 `custom-address` 不变，升级不丢密钥、不触发 macOS 钥匙串重新授权。
 - **Tauri 命令与 `#[host_service]` 方法名**：9 个 AI/翻译请求命令、8 个翻译窗口/热键命令、3 个翻译事件名、5 个 `#[host_service("translator.*")]` 方法名全部不变；`packages/plugin-services/src/generated/rust.d.mts` 不变。
 
@@ -211,7 +211,7 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
 
 ### 插件平台流程核对（按 `docs/architecture/plugins/v3-progress.md`）
 
-- **是否修改公共基座（`packages/plugin-base`、`packages/plugin-services`、`src-tauri/crates/plugin-base`）**：选推荐的做法 1 时**不修改**任何基座代码和协议定义，无需走 `v3-workflow.md`「改公共定义先单独合入」流程，也不需要发新 npm 包（只改给插件作者看的文档）。若改选做法 2，则必须先单开一个基座任务合入 `packages/plugin-base` 改动。
+- **是否修改公共基座（`packages/plugin-base`、`packages/plugin-services`、`src/desktop/tauri/crates/plugin-base`）**：选推荐的做法 1 时**不修改**任何基座代码和协议定义，无需走 `v3-workflow.md`「改公共定义先单独合入」流程，也不需要发新 npm 包（只改给插件作者看的文档）。若改选做法 2，则必须先单开一个基座任务合入 `packages/plugin-base` 改动。
 - **同步更新的文档**：
   - `docs/architecture/contracts.md`（内置插件清单数量与提供者、`ai/v1` / `translator/v1` 所属）
   - `docs/architecture/plugins/v3-services.md`（`ai/v1`、`translator/v1` 的提供者改为 `ai-services`；替换说明更新为 `replaces: ["translator/v1"]` 单服务让位）
@@ -227,7 +227,7 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
 | **C212**（#1592） | `c211-ai`，已提交在本地 `main`（`16d982c03`） | 前置任务，建好了「AI 服务」设置页和跳转 | C213 直接接管 `AiServicesSettingsPage`、`AiServiceGroup`、`LocalModelDetect`、`AiPluginRow` 并拆掉其中的 `translation` 依赖 |
 | **C218**（#1607） | `c211-ai`，已提交在本地 `main`（`6476d23f6`） | 在 `storage.ts`、`AiServiceGroup.tsx`、`plugin/services.ts`、`useQuickTranslation.ts`、`useInPlaceTranslation.ts` 加上了按 `<provider>:<model>` 存储的 `reasoningEfforts` 和测试失败提示 | C213 搬迁 `storage.ts`、`AiServiceGroup.tsx`、`services.ts` 时原样保留全部 C218 逻辑、单测和回归测试 `settings-reasoning-effort.ts`；`useQuickTranslation.ts` 切到 `translator/v1` 后经 `ai-services/plugin/services.ts` 继续带 `reasoningEffort` |
 | **C219**（#1608） | `c211-ai`，进行中 | 把界面外残余的「翻译设置」改指「设置 › AI 服务」，正在改 `v3-services.md`、`services-and-slots.md`、`docs/features/`、`steps.mjs`、`provider.rs`、`address.rs` | **C213 实现任务排在 C219 合入之后**，避免在同一批文档和 `steps.mjs` 上撞车 |
-| **E95**（#1566） | `win-agy-3`（Windows），进行中 | 让插件宿主不传 `engine` 时读用户选的服务商和模型，而不是写死的 `deepseek`；将改前端同步代码（原 `useTranslationSettings.ts` + `api.ts`）、宿主 `host/index.mjs` 和 Rust `src-tauri/src/translation/` | 1. C213 **不拆 Rust 目录**，与 E95 的 Rust 改动零冲突。<br>2. **最佳排期**：等 E95 合入后再动 C213 的代码搬迁，一次性把 E95 新增的同步命令与宿主默认读取一起搬进 `src/desktop/ui/features/ai-services/`（同步逻辑放进 `useAiServiceSync.ts` + `plugin/runners.tsx`）。<br>3. 若 C213 先于 E95 启动：先把步骤 1–2（搬迁与拆分 `ai-services`）合入并通知 `win-agy-3` 在 `src/desktop/ui/features/ai-services/` 上做 E95；C213 预留好 `useAiServiceSync.ts` 与 `plugin/runners.tsx`，E95 只需在那里追加同步字段 |
+| **E95**（#1566） | `win-agy-3`（Windows），进行中 | 让插件宿主不传 `engine` 时读用户选的服务商和模型，而不是写死的 `deepseek`；将改前端同步代码（原 `useTranslationSettings.ts` + `api.ts`）、宿主 `host/index.mjs` 和 Rust `src/desktop/tauri/src/translation/` | 1. C213 **不拆 Rust 目录**，与 E95 的 Rust 改动零冲突。<br>2. **最佳排期**：等 E95 合入后再动 C213 的代码搬迁，一次性把 E95 新增的同步命令与宿主默认读取一起搬进 `src/desktop/ui/features/ai-services/`（同步逻辑放进 `useAiServiceSync.ts` + `plugin/runners.tsx`）。<br>3. 若 C213 先于 E95 启动：先把步骤 1–2（搬迁与拆分 `ai-services`）合入并通知 `win-agy-3` 在 `src/desktop/ui/features/ai-services/` 上做 E95；C213 预留好 `useAiServiceSync.ts` 与 `plugin/runners.tsx`，E95 只需在那里追加同步字段 |
 | **C214**（#1594） | 待做，第一版不做（依赖 E95） | 按用途覆盖默认模型（翻译 / 问答与改写 / 看图） | C213 完成后，C214 直接落在 `src/desktop/ui/features/ai-services/` 与 `src/desktop/ui/lib/ai-services/storage.ts`，不再侵入 `translation/` |
 
 ## 分步实现计划与每步验收
@@ -254,7 +254,7 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
 - 清单与宿主：
   - `src/desktop/ui/features/builtins.json`：新增 `ai-services`（`kind: "builtin"`，`root: "ai-services"`，`host: "host/index.mjs"`，`background: []`，`provides: ["ai/v1", "translator/v1"]`）；`translation` 去掉 `provides`。
   - 搬迁 `src/desktop/ui/features/translation/host/index.mjs` → `src/desktop/ui/features/ai-services/host/index.mjs`（`name = "ai-services"`，继续提供 `ai/v1`、`translator/v1`、`translator.engines`）；`src/desktop/ui/features/translation/host/index.mjs` 改成空壳。
-  - `src-tauri/src/plugin_kernel/builtins_tests.rs`：28 → 29，清单加 `"ai-services"`。
+  - `src/desktop/tauri/src/plugin_kernel/builtins_tests.rs`：28 → 29，清单加 `"ai-services"`。
 - 窗口服务、IPC 与设置页搬迁：
   - 新建 `src/desktop/ui/features/ai-services/api.ts`（9 个 AI/密钥/翻译请求命令，以及若 E95 已合入的新命令）；`src/desktop/ui/features/translation/api.ts` 删掉这 9 个命令，只留 8 个翻译窗口/热键命令与 3 个事件。
   - 搬迁 `plugin/services.ts`（`OWNER = "ai-services"`）、`AiServicesSettingsPage.tsx`、`AiServiceGroup.tsx`、`LocalModelDetect.tsx`、`AiPluginRow.tsx`、`useTranslatorEngines.ts`、`useAiServiceSync.ts`、`TranslationSettingsSection.css` → `src/desktop/ui/features/ai-services/`。
@@ -270,7 +270,7 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
     - `tests/unit/tools/translation-host.test.mjs`（拆/更名为 `ai-services-host.test.mjs` 或同步断言：关掉 `translation` 时 `ai/v1`、`translator/v1`、`translator.engines` 全部正常；第三方 `replaces: ["translator/v1"]` 自动让位且不影响 `ai/v1`，停用后自动接回）
     - `tests/unit/settings/feature-boundaries.test.mjs`（零跨 feature 引用）
     - `tests/regression/plugin/builtins-off.html?only=translation` 与 `builtins-off.html?only=ai-services` 全绿
-    - `pnpm heavy -- cargo test --manifest-path src-tauri/Cargo.toml plugin_kernel::` 全绿（因改了 `builtins.json`）
+    - `pnpm heavy -- cargo test --manifest-path src/desktop/tauri/Cargo.toml plugin_kernel::` 全绿（因改了 `builtins.json`）
 
 ### 第 3 步：移除「快捷翻译关着」卡片与收口各功能文案及测试
 
@@ -310,7 +310,7 @@ C212（`16d982c03`）已经把设置页拆成常驻的「设置 › AI 服务」
    - 选项 B：`kind: "essential"` + 改动开源基座 `packages/plugin-base` 增加单服务可替换声明。
    - 选项 C：`kind: "essential"`，不改基座，放弃第三方整体替换 `translator/v1`（只留 `translator.engines` 加引擎）。
 2. **新内置插件 id 与目录名**：推荐 `ai-services`（目录 `src/desktop/ui/features/ai-services/`），备选 `ai`。同意用 `ai-services` 吗？
-3. **Rust 模块 `src-tauri/src/translation/` 这次是否不拆目录**：推荐这次先不拆（功能零影响、避免和 C219 / E95 冲突），等 E95 合入后有需要再单独纯搬迁。同意吗？
+3. **Rust 模块 `src/desktop/tauri/src/translation/` 这次是否不拆目录**：推荐这次先不拆（功能零影响、避免和 C219 / E95 冲突），等 E95 合入后有需要再单独纯搬迁。同意吗？
 4. **实现排期**：推荐等 C219 和 E95 合入后再开实现任务（一次把 E95 的宿主默认服务同步一起搬进 `src/desktop/ui/features/ai-services/`）；如果急着先做，也可以先落步骤 1–2 再让 E95 在 `src/desktop/ui/features/ai-services/` 上收尾。按哪种排？
 5. **`useQuickTranslation.ts`（划词快捷翻译）是否顺手切到 `translator/v1`**：推荐切（既解耦 `translation/api.ts` 对 `translate_text`/`has_translation_secret` 的直接调用、让 `builtins-off` 记账彻底干净，又顺带让划词快捷翻译支持 `@fuyu/ecdict` 和第三方翻译插件）。同意吗？
 

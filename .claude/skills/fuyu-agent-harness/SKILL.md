@@ -5,7 +5,7 @@ description: >
   extending an agent feature (hooks, status light, waiting, approval, reply marker,
   usage ring, SSH remote, cc-connect, push, session list) to more harnesses, including
   a small fix where one harness is missing from a list. Do NOT change per-agent wiring
-  in src/desktop/ui/features/agent-status or src-tauri/src/agent_status without loading this
+  in src/desktop/ui/features/agent-status or src/desktop/tauri/src/agent_status without loading this
   skill first. 触发：接入新的 agent / harness、支持某个 AI 代理、给某家补钩子、某家没显示、
   只有 Claude Code 和 Codex、安装/修复漏了、移除钩子漏了、远程侧适配、cc-connect 接入、用量环加一家。
 ---
@@ -46,7 +46,7 @@ description: >
 | cc-connect | `cc_connect/config_file.rs`、`src/desktop/ui/features/cc-connect/` |
 | 其他 | 推送（`push/pushText.ts`、`push_detail.rs`）、`plugin_host/effort_labels.rs`、`builtin.rs` 里的说明文字、实验台 `scripts/island-lab/`、引导和外观预览 |
 
-找漏网的地方：`rg -il "<已有的一家，例如 workbuddy>" src src-tauri/src scripts packages/vscode-extension`，再和 `rg -il claudeCode` 的结果对比，Claude Code 有、这家没有的每个文件都要过一遍。
+找漏网的地方：`rg -il "<已有的一家，例如 workbuddy>" src src/desktop/tauri/src scripts packages/vscode-extension`，再和 `rg -il claudeCode` 的结果对比，Claude Code 有、这家没有的每个文件都要过一遍。
 
 ## 4. 验证和文档
 

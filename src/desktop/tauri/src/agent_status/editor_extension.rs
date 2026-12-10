@@ -14,17 +14,17 @@ use super::window_focus;
 use crate::system::{windows_home_dir, CREATE_NO_WINDOW};
 use crate::user_error::UserError;
 
-const PACKAGE_JSON: &str = include_str!("../../../packages/vscode-extension/package.json");
+const PACKAGE_JSON: &str = include_str!("../../../../../packages/vscode-extension/package.json");
 
 const FILES: &[(&str, &[u8])] = &[
     ("extension/package.json", PACKAGE_JSON.as_bytes()),
-    ("extension/extension.js", include_bytes!("../../../packages/vscode-extension/extension.js")),
-    ("extension/bridge.js", include_bytes!("../../../packages/vscode-extension/bridge.js")),
-    ("extension/match.js", include_bytes!("../../../packages/vscode-extension/match.js")),
-    ("extension/README.md", include_bytes!("../../../packages/vscode-extension/README.md")),
-    ("extension/CHANGELOG.md", include_bytes!("../../../packages/vscode-extension/CHANGELOG.md")),
-    ("extension/LICENSE.txt", include_bytes!("../../../packages/vscode-extension/LICENSE")),
-    ("extension/icon.png", include_bytes!("../../../packages/vscode-extension/icon.png")),
+    ("extension/extension.js", include_bytes!("../../../../../packages/vscode-extension/extension.js")),
+    ("extension/bridge.js", include_bytes!("../../../../../packages/vscode-extension/bridge.js")),
+    ("extension/match.js", include_bytes!("../../../../../packages/vscode-extension/match.js")),
+    ("extension/README.md", include_bytes!("../../../../../packages/vscode-extension/README.md")),
+    ("extension/CHANGELOG.md", include_bytes!("../../../../../packages/vscode-extension/CHANGELOG.md")),
+    ("extension/LICENSE.txt", include_bytes!("../../../../../packages/vscode-extension/LICENSE")),
+    ("extension/icon.png", include_bytes!("../../../../../packages/vscode-extension/icon.png")),
 ];
 
 const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="utf-8"?>

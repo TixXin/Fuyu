@@ -19,8 +19,8 @@ export function windowsArtifact(version) {
 
 export function windowsOverlay(config, version) {
   const pubkey = (config.plugins?.updater?.pubkey ?? "").trim();
-  if (!pubkey) throw new Error("src-tauri/tauri.conf.json has no plugins.updater.pubkey; the built app would reject every update.");
-  if (config.version !== version) throw new Error(`src-tauri/tauri.conf.json is ${config.version}, not ${version}.`);
+  if (!pubkey) throw new Error("src/desktop/tauri/tauri.conf.json has no plugins.updater.pubkey; the built app would reject every update.");
+  if (config.version !== version) throw new Error(`src/desktop/tauri/tauri.conf.json is ${config.version}, not ${version}.`);
   const wix = msiVersion(version);
   return {
     plugins: { updater: { pubkey } },
@@ -47,7 +47,7 @@ export function portableResources() {
   return withCli({ resources: releaseResources() }, "win32").resources;
 }
 
-export function writeWindowsPortable(releaseDir, version, tauriDir = "src-tauri") {
+export function writeWindowsPortable(releaseDir, version, tauriDir = "src/desktop/tauri") {
   const files = windowsFiles(releaseDir, version);
   return writePortableZip({ exe: files.exe, resources: portableResources(), tauriDir, out: files.portable });
 }
@@ -93,10 +93,10 @@ export function finishWindowsBuild(run, { repo, version, since, runId, releaseDi
 }
 
 async function collect(version) {
-  const built = windowsFiles("src-tauri/target/release", version);
+  const built = windowsFiles("src/desktop/tauri/target/release", version);
   const problems = checkExe(built.exe);
   if (problems.length) throw new Error(`${built.exe}: ${problems.join("; ")}`);
-  writeWindowsPortable("src-tauri/target/release", version);
+  writeWindowsPortable("src/desktop/tauri/target/release", version);
   const out = "out";
   for (const [path, dest] of [
     [built.installer, join(out, "bundle", "nsis")],
@@ -118,8 +118,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [command, version] = process.argv.slice(2);
   try {
     if (command === "config") {
-      const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
-      writeFileSync("src-tauri/tauri.release.conf.json", `${JSON.stringify(windowsOverlay(config, version), null, 2)}\n`);
+      const config = JSON.parse(readFileSync("src/desktop/tauri/tauri.conf.json", "utf8"));
+      writeFileSync("src/desktop/tauri/tauri.release.conf.json", `${JSON.stringify(windowsOverlay(config, version), null, 2)}\n`);
       await prepareReleaseResources();
       buildCli({ platform: "win32" });
     } else if (command === "collect") {

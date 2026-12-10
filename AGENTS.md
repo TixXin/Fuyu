@@ -2,15 +2,15 @@
 
 本文件是仓库总规则，面向 AI 编程代理与协作者。规则按目录就近生效（冲突时以子目录为准）：
 
-- 修改 `src/` 先读 [src/desktop/ui/AGENTS.md](src/desktop/ui/AGENTS.md)；修改 `src-tauri/` 先读 [src-tauri/AGENTS.md](src-tauri/AGENTS.md)。
+- 修改 `src/` 先读 [src/desktop/ui/AGENTS.md](src/desktop/ui/AGENTS.md)；修改 `src/desktop/tauri/` 先读 [src/desktop/tauri/AGENTS.md](src/desktop/tauri/AGENTS.md)。
 - 目标架构、窗口清单与目录细节见 [docs/architecture/overview.md](docs/architecture/overview.md)。
 - 做 `docs/tasks` 任务或处理 issue：先读 [docs/tasks/README.md](docs/tasks/README.md) 并加载 `fuyu-task` skill。
-- **插件平台第 3 版（万物皆插件）**代码已完成，待真岛验收；开工先读 [docs/architecture/plugins/v3-progress.md](docs/architecture/plugins/v3-progress.md)；流程 [v3-workflow.md](docs/architecture/plugins/v3-workflow.md) 与方案 [v3-everything-plugin.md](docs/architecture/plugins/v3-everything-plugin.md) 不整份读，按它的「方案和流程什么时候查」读对应的节。第 2 版宿主与 SDK 已删，仅剩 `src-tauri/src/plugin_kernel/v2_migration.rs`、`v2_builtins.rs` 做迁移；`plugins/` 下冻结的第 2 版市场文件只给旧岛屿读，不再改。
+- **插件平台第 3 版（万物皆插件）**代码已完成，待真岛验收；开工先读 [docs/architecture/plugins/v3-progress.md](docs/architecture/plugins/v3-progress.md)；流程 [v3-workflow.md](docs/architecture/plugins/v3-workflow.md) 与方案 [v3-everything-plugin.md](docs/architecture/plugins/v3-everything-plugin.md) 不整份读，按它的「方案和流程什么时候查」读对应的节。第 2 版宿主与 SDK 已删，仅剩 `src/desktop/tauri/src/plugin_kernel/v2_migration.rs`、`v2_builtins.rs` 做迁移；`plugins/` 下冻结的第 2 版市场文件只给旧岛屿读，不再改。
 
 ## 通用开发约定
 
 - 和用户说话用中文（回复、计划、总结、提问、按钮、会话标题）；提交标题和 PR 标题用英文。
-- **代码和脚本不写注释**（用户定）：适用于 `src/`、`src-tauri/`、`scripts/`、`tests/`、`packages/`、`bot/` 全部源码与脚本。解释"为什么"写进提交说明、`docs/` 或任务文件。唯一例外是工具指令（`eslint-disable*`、`@ts-expect-error` / `@ts-ignore`、`/// <reference>`、`#!`、`#Requires`、`@vite-ignore`）和发布给第三方插件开发者的 `*.d.mts` JSDoc。
+- **代码和脚本不写注释**（用户定）：适用于 `src/`、`src/desktop/tauri/`、`scripts/`、`tests/`、`packages/`、`bot/` 全部源码与脚本。解释"为什么"写进提交说明、`docs/` 或任务文件。唯一例外是工具指令（`eslint-disable*`、`@ts-expect-error` / `@ts-ignore`、`/// <reference>`、`#!`、`#Requires`、`@vite-ignore`）和发布给第三方插件开发者的 `*.d.mts` JSDoc。
 - 优先复用现有组件、类型、工具函数和 CSS class，不为小改动引入新抽象层。
 - 前端状态继续用 `localStorage` 持久化，除非明确要求迁到文件、数据库或云同步。
 - 新增 Tauri 命令时同步更新 Rust handler、前端类型化封装和权限配置（细则见子目录规则）。
@@ -27,7 +27,7 @@
 - **完成可验证功能单元即主动提交，无需再次确认**：同一功能单元的改动合在一个提交里，提交前跑 `pnpm test:changed`。用户可感知的提交在正文末尾写一行 `Release note: <中文一句>` 和一行 `Release note (en): <英文一句>`（写法见 `docs/releases/README.md`），需真机确认的加 `Manual check: <在哪台机器上看什么>`。汇报时给出提交号，并写明跑了 `test:changed`、全量没跑。
 - **修补未推提交**：`HEAD` 是自己刚做的提交就 `git commit --amend -- <文件>`，否则新开小提交写明补哪个提交；禁止 `git rebase`；已合入 `main` 的提交不再改写（仅用户明确要求去 Claude 署名行时按 `docs/architecture/workflow/land.md`「改写已推送的提交」处理）。
 - **只有推手推 PR**（用户定）：干活的会话提交并跑完 `pnpm test:changed` 就算完成，汇报提交号后停下，不跑 `mq:verify`、不 `mq:land`、不等合入，也不关 issue；每台机器只有一个推手（总管指定，没指定时总管自己推）整批推，合入后由推手核实并关 issue，细则见 `docs/architecture/workflow/land.md`「谁来推：每台一个推手」。几个会话各自 land 会抢同一条 land 分支、互相顶掉 PR，还要排队等同一把验证锁。用户明确说先不推的除外。`main` 不手动直推，紧急时管理员可 `gh pr merge --admin`。
-- **Rust 构建与重任务**：代理用共用 `src-tauri/target/agents`，不碰 `debug`、不另建缓存目录、不跑 `pnpm tauri dev`；`cargo build/test/check/clippy`、`tauri build` 统一走 `pnpm heavy -- <命令>`。测试一律转远程：别的会话在用远程不是本机跑的理由（那边自己排队），不加 `FUYU_HEAVY_REMOTE=off` / `FUYU_HEAVY_LOCAL_TESTS=1`，远程连不上就告诉用户（用户定）。
+- **Rust 构建与重任务**：代理用共用 `src/desktop/tauri/target/agents`，不碰 `debug`、不另建缓存目录、不跑 `pnpm tauri dev`；`cargo build/test/check/clippy`、`tauri build` 统一走 `pnpm heavy -- <命令>`。测试一律转远程：别的会话在用远程不是本机跑的理由（那边自己排队），不加 `FUYU_HEAVY_REMOTE=off` / `FUYU_HEAVY_LOCAL_TESTS=1`，远程连不上就告诉用户（用户定）。
 
 ## 验证
 
@@ -42,13 +42,13 @@
 |---|---|
 | 仅文档 | 无需构建，确认 Markdown 可读 |
 | 前端逻辑、样式、依赖或脚本 | `pnpm check` + `pnpm build` |
-| Rust、Tauri 命令、窗口、托盘、注册表、系统 API、桌面配置 | `cargo test --manifest-path src-tauri/Cargo.toml` + `pnpm build:exe` |
+| Rust、Tauri 命令、窗口、托盘、注册表、系统 API、桌面配置 | `cargo test --manifest-path src/desktop/tauri/Cargo.toml` + `pnpm build:exe` |
 | 岛屿 / 消息 / 设置界面或 `api.ts` 类型 | 另加 `pnpm test:regression`（同步更新 mock 与快照） |
 | 发布相关 | `pnpm tauri build` |
 
 ## 本机更新与桌面快捷方式
 
-- `pnpm build:exe` 随推前验证跑，生成 `src-tauri/target/release/fuyu.exe`（Mac 为 `Fuyu.app`）；`pnpm release` 后不用重跑。
+- `pnpm build:exe` 随推前验证跑，生成 `src/desktop/tauri/target/release/fuyu.exe`（Mac 为 `Fuyu.app`）；`pnpm release` 后不用重跑。
 - **默认不改桌面快捷方式 / `~/Applications/Fuyu.app`**（用户定）：仅用户明确要求时设 `FUYU_SYNC_SHORTCUT=1` 再跑（Windows 同步指向并重读确认，Mac 写 `Fuyu.app.new` 再替换）。
 
 ## 代码规模规则（全局）
@@ -105,7 +105,7 @@
 
 ```text
 src/            # React 前端（src/desktop/ui/AGENTS.md）；src/website/ 是官网（独立 Vite 项目，不在 workspace，不进发布产物）
-src-tauri/      # Tauri / Rust 桌面端（src-tauri/AGENTS.md）：src/、examples/、capabilities/、tauri.conf.json
+src/desktop/tauri/      # Tauri / Rust 桌面端（src/desktop/tauri/AGENTS.md）：src/、examples/、capabilities/、tauri.conf.json
 tests/          # unit/、scripts/（node:test *.test.mjs）；regression/（*.html + *.tsx）
 vendor/         # 第三方代码（cordis/），豁免行数与无注释规则
 packages/       # plugin-base（禁 import src/）与插件开发工具，不进发布产物
@@ -116,7 +116,7 @@ video/ bot/     # 宣传视频与 QQ 机器人插件，不进发布产物
 docs/           # 文档与任务（docs/README.md、docs/tasks/）
 ```
 
-细节见 `docs/architecture/overview.md`「仓库目录」。注意：被 `include_str!` 编入 Rust 的文件改动按 Rust 验证，除了模块旁的（`src-tauri/src/agent_status/hooks/`、`src-tauri/src/qq_notifications/`），还有 `src/desktop/ui/features/builtins.json`、`packages/plugin-base/src/client/shims/*.js`、`packages/vscode-extension/package.json`。
+细节见 `docs/architecture/overview.md`「仓库目录」。注意：被 `include_str!` 编入 Rust 的文件改动按 Rust 验证，除了模块旁的（`src/desktop/tauri/src/agent_status/hooks/`、`src/desktop/tauri/src/qq_notifications/`），还有 `src/desktop/ui/features/builtins.json`、`packages/plugin-base/src/client/shims/*.js`、`packages/vscode-extension/package.json`。
 
 ## 文档
 

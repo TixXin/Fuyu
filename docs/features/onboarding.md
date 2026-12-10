@@ -22,7 +22,7 @@
 
 ## macOS 菜单栏与 Dock 安全区适配
 
-- Rust 覆层线程（`src-tauri/src/onboarding_window/overlay.rs`）基于当前显示器的 `work_area()` 与覆层窗口边界实时计算 `SafeInsets { top, bottom, left, right }` 并经 `onboarding-insets` 事件推给前端（显示窗口瞬间及 Dock 位置/大小变动时均会同步）。
+- Rust 覆层线程（`src/desktop/tauri/src/onboarding_window/overlay.rs`）基于当前显示器的 `work_area()` 与覆层窗口边界实时计算 `SafeInsets { top, bottom, left, right }` 并经 `onboarding-insets` 事件推给前端（显示窗口瞬间及 Dock 位置/大小变动时均会同步）。
 - 前端将安全区注入 `cardPlacement()` 与 `--safe-top / --safe-bottom / --safe-left / --safe-right` CSS 变量，确保主卡片底栏、右上角 `DirectorHud` 控台与左下角微信二维码卡片均自动避让 macOS 菜单栏及底边/左右侧 Dock。
 
 ## 真岛自动化演示导演系统

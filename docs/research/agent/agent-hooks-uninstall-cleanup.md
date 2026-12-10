@@ -8,7 +8,7 @@
 
 `flyl1u/fly-island#80` 报告的缺陷在浮屿中**完全存在**，并且因为浮屿后续演进了**家目录外迁（`~/.fuyu`，D30.3）**与**18 家 AI 代理全量接入 + 回复状态标记 + SSH 远程钩子 + 编辑器扩展**，实际表现为四个层面的叠加问题：
 
-1. **Windows 卸载器完全未清理外部配置**：`src-tauri/windows/installer.nsi` 的 `Section Uninstall` 只删除安装目录、快捷方式与开机自启注册表项；勾选 `Delete the application data` 时只执行 `RmDir /r "$APPDATA\com.tixxin.fuyu"` 和 `$LOCALAPPDATA\com.tixxin.fuyu`，从未移除写入 18 家 AI 代理配置目录的钩子、插件脚本或全局提示词里的回复标记。
+1. **Windows 卸载器完全未清理外部配置**：`src/desktop/tauri/windows/installer.nsi` 的 `Section Uninstall` 只删除安装目录、快捷方式与开机自启注册表项；勾选 `Delete the application data` 时只执行 `RmDir /r "$APPDATA\com.tixxin.fuyu"` 和 `$LOCALAPPDATA\com.tixxin.fuyu`，从未移除写入 18 家 AI 代理配置目录的钩子、插件脚本或全局提示词里的回复标记。
 2. **家目录迁出后，`Delete the application data` 连 `~/.fuyu` 本身都漏删了（双刃剑效应）**：
    - **路径 A（普通用户运行 `uninstall.exe` 并勾选删除应用数据）**：2026-11-12 起浮屿把数据与 `fuyu-agent-*.{cmd,ps1}` 放在 `%USERPROFILE%\.fuyu`（或 `%APPDATA%\com.tixxin.fuyu\home.json` 指向的自定义目录）。卸载器只删了 `%APPDATA%\com.tixxin.fuyu`（把指针文件 `home.json` 删了），**`%USERPROFILE%\.fuyu` 整棵目录残留在硬盘上**——一方面违背了用户勾选「删除应用数据」清理待办、剪贴板、截图隐私数据的预期；另一方面因为脚本还在 `~/.fuyu`，18 家 AI 代理每次提问、调工具、结束仍会继续拉起 `cmd.exe` / `powershell.exe` / `curl.exe` 写状态文件并探测已关闭的 `127.0.0.1:47830` 审批端口，`CLAUDE.md` / `AGENTS.md` 里的回复标记也会让所有 AI 持续在回复末尾输出 `↩` / `⋯` / `✓`。
    - **路径 B（一旦补上删除 `~/.fuyu`，或用户手动删 `~/.fuyu` / 使用 Geek Uninstaller 等强力卸载工具 / 0.3.7 前未迁移路径）**：立刻触发比 `fly-island#80` 大 9 倍的故障面——15 家命令行钩子报脚本缺失错误；DeepSeek Harness 的 `cordis.patch.yml` 因找不到 `~/.fuyu/dsh-plugin/index.js` 加载插件失败；更隐蔽的是，残留在外部配置目录的 `opencode`、`MiMo Code`、`pi` 插件脚本内部写了 `mkdir(FUYU_DIR, { recursive: true })`，下次启动这些代理时会把刚删掉的 `~/.fuyu` **重新建出来（死灰复燃）**。
@@ -53,7 +53,7 @@
    - `git-credential-manager` 在 Windows / macOS / Linux 卸载时统一调用自身二进制 `git-credential-manager unconfigure`（macOS pkg 卸载脚本用 `sudo -u $(/usr/bin/logname)` 切回当前登录用户执行），由主程序自己的配置模块安全读写 `~/.gitconfig` [8]。
    - Tauri v2 项目如 `andrealo20/crest`（在卸载前执行 `ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --restore-banners'` 恢复被接管的系统状态）[9] 与 `loss-and-quick/Kasumi-Proxy`（`ExecWait '"$INSTDIR\kasumi-helper.exe" --uninstall'`）[10]，均采用**在删除二进制前同步调用自身 CLI 参数**的模式。
 2. **Tauri NSIS 模板里的三个关键时序陷阱（必须避开）**：
-   - **陷阱 A：`NSIS_HOOK_PREUNINSTALL` 早于 `CheckIfAppIsRunning`**。在 Tauri `installer.nsi`（第 855–860 行）中，`NSIS_HOOK_PREUNINSTALL` 在检测并关闭运行中实例**之前**执行。如果浮屿正在运行，用户在「需要关闭正在运行的 Fuyu」弹窗点了取消卸载，放在 `PREUNINSTALL` 里的钩子清理已经提前跑完，会导致应用留着但钩子没了；或者主程序后台线程（如 SSH 会话同步、设置回写）还在写文件时发生竞争。因此**清理调用必须放在 `CheckIfAppIsRunning` 之后、`Delete "$INSTDIR\${MAINBINARYNAME}.exe"` 之前**（浮屿本来就自维护了 `src-tauri/windows/installer.nsi`，可直接精确定位）。
+   - **陷阱 A：`NSIS_HOOK_PREUNINSTALL` 早于 `CheckIfAppIsRunning`**。在 Tauri `installer.nsi`（第 855–860 行）中，`NSIS_HOOK_PREUNINSTALL` 在检测并关闭运行中实例**之前**执行。如果浮屿正在运行，用户在「需要关闭正在运行的 Fuyu」弹窗点了取消卸载，放在 `PREUNINSTALL` 里的钩子清理已经提前跑完，会导致应用留着但钩子没了；或者主程序后台线程（如 SSH 会话同步、设置回写）还在写文件时发生竞争。因此**清理调用必须放在 `CheckIfAppIsRunning` 之后、`Delete "$INSTDIR\${MAINBINARYNAME}.exe"` 之前**（浮屿本来就自维护了 `src/desktop/tauri/windows/installer.nsi`，可直接精确定位）。
    - **陷阱 B：手动覆盖安装（`PageLeaveReinstall`）运行 `uninstall.exe` 时 `$UpdateMode` 为 `0`**。Tauri 自动更新器传 `/P /UPDATE`，此时 `$UpdateMode = 1`；但用户手动双击新版安装包覆盖旧版、并保持默认第一项「先卸载旧版本再安装（`uninstallBeforeInstalling`）」（`installer.nsi` 第 291–410 行）时，`ExecWait` 调起旧 `uninstall.exe` **没有传 `/UPDATE`**！若不加区分，用户每次手动装新版安装包都会把已装好的 AI 钩子全卸掉。修复方法是在 `PageLeaveReinstall` 的升级/重装分支向 `uninstall.exe` 追加自定义参数 `/REINSTALL`，卸载端遇到 `$UpdateMode = 1` 或 `/REINSTALL` 均跳过外部配置清理。
    - **陷阱 C：不在 `PREINSTALL` 里调旧版 `fuyu.exe`**。如 `andrealo20/crest` 注释所警示 [9]：覆盖安装前磁盘上的旧版 `fuyu.exe` 还不认识新增的 `--uninstall-cleanup` 参数，若在安装钩子里调它，旧版会直接当作普通启动拉起 GUI 并阻塞安装进程。而在 `Section Uninstall` 中，`uninstall.exe` 与同目录的 `fuyu.exe` 永远是同一次安装写入的同版本产物，100% 认识该参数。
    - **陷阱 D：`tauri_plugin_single_instance` 与 GUI 子系统干扰**。浮屿使用 `windows_subsystem = "windows"`（Windows 下无黑框闪烁），但 `lib.rs` 注册了 `tauri_plugin_single_instance` 和 `home_dir::init`。因此 `--uninstall-cleanup` **必须在 `run()` 第一行、任何单实例锁与 WebView2 初始化之前拦截并直接 `std::process::exit(0)`**，否则既可能唤醒残留实例，又会在 `EBWebView` 目录重新生成缓存导致卸载删不干净。
@@ -64,7 +64,7 @@
 
 ### 一、各渠道外部写入点全量清单
 
-我们对 `src-tauri/src/` 进行了全量盘点，浮屿在自身安装目录之外共写入 **7 类外部位置**：
+我们对 `src/desktop/tauri/src/` 进行了全量盘点，浮屿在自身安装目录之外共写入 **7 类外部位置**：
 
 | 类别 | 涉及代理 / 模块 | 外部文件路径（Windows / macOS） | 卸载未清理且删掉 `~/.fuyu` 后的实际后果 |
 |---|---|---|---|
@@ -95,7 +95,7 @@ flowchart TD
 
 建议新建一个 `B` 组（或跨 `B` + `D` 组）任务推进，拆分为 **4 个内聚步骤**（可按 2–3 个功能单元提交）：
 
-### 第 1 步：Rust 侧补齐统一的钩子与外部配置反安装能力（`src-tauri/src/agent_status/`）
+### 第 1 步：Rust 侧补齐统一的钩子与外部配置反安装能力（`src/desktop/tauri/src/agent_status/`）
 
 1. **扩展 `Harness` 的 `Hooks` 契约**（`harness.rs`）：
    - 将 `Hooks` 从 `{ install, check }` 扩展为 `{ install, check, uninstall }`（签名均为 `fn(&HookEnv) -> Result<(), String>`）。利用 Rust 编译器详尽性检查，保证当前 18 家代理一个不漏，且未来按 `fuyu-agent-harness` skill 新增代理时强制同时提供 `uninstall`。
@@ -138,9 +138,9 @@ flowchart LR
     CLI2 --> RM_APPDATA["NSIS 删除 $APPDATA / $LOCALAPPDATA\\com.tixxin.fuyu\n及安装目录与快捷方式"]
 ```
 
-1. **进程入口最早拦截（`src-tauri/src/lib.rs`）**：
+1. **进程入口最早拦截（`src/desktop/tauri/src/lib.rs`）**：
    - 在 `pub fn run()` 最顶部（早于 `rename_migration::before_start()`、`home_dir::init()`、`tauri_plugin_single_instance` 与任何窗口/WebView 创建）检查 `std::env::args()` 是否含 `--uninstall-cleanup`；
-   - 命中后走纯原生同步清理模块 `src-tauri/src/uninstall_cleanup.rs`，不创建 WebView、不占单实例锁，执行完毕直接 `std::process::exit(0)`。
+   - 命中后走纯原生同步清理模块 `src/desktop/tauri/src/uninstall_cleanup.rs`，不创建 WebView、不占单实例锁，执行完毕直接 `std::process::exit(0)`。
 2. **「保留数据卸载」与「删除数据卸载」的分级策略**：
    - **未勾选 `Delete the application data`（仅 `--uninstall-cleanup`）**：
      - 先读取当前是否装有 Agent 钩子或回复标记，若有则在数据目录写一份极简的 `uninstalled-hooks.json`（`{ "hooks": true, "replyMarker": true }`）；
@@ -152,7 +152,7 @@ flowchart LR
        - 读取 `%APPDATA%\com.tixxin.fuyu\home.json`（必须在 NSIS `RmDir /r "$APPDATA\${BUNDLEID}"` **之前**由 `fuyu.exe` 读取！）；
        - 若家目录就是默认的 `%USERPROFILE%\.fuyu`（严格校验：路径有父目录、不等于 `%USERPROFILE%` / `%APPDATA%` / 盘符根目录、且末级目录名为 `.fuyu`），执行 `fs::remove_dir_all` 彻底删除；
        - 若家目录是用户通过 `home.json` 或 `FUYU_HOME` 指定的**自定义目录**（例如用户指到了 `D:\OneDrive\Sync` 甚至 `D:\Documents`），**绝对禁止对整个目录调用 `remove_dir_all`**，仅按浮屿受管文件名/子目录名清单（`todos.json`、`settings.json`、`clipboard-*`、`screenshots/`、`plugins*`、`backups/`、`agent-*`、`fuyu-*`、`dsh-plugin/`、`runtime/` 等）逐项删除，若删完后目录已空再尝试一次非递归 `fs::remove_dir`（非空自动保留用户自己的其他文件）。
-3. **NSIS 模板精确接入（`src-tauri/windows/installer.nsi`）**：
+3. **NSIS 模板精确接入（`src/desktop/tauri/windows/installer.nsi`）**：
    - 在 `PageLeaveReinstall`（第 406 行附近）非更新模式的重装卸载命令后追加 `/REINSTALL`，并在 `un.onInit` 中用 `${GetOptions} $CMDLINE "/REINSTALL"` 解析到 `Var ReinstallMode`；
    - 在 `Section Uninstall` 的 `!insertmacro CheckIfAppIsRunning`（第 859 行）**之后**、`Delete "$INSTDIR\${MAINBINARYNAME}.exe"`（第 863 行）**之前**加入 `; Fuyu:` 标记段：当 `$UpdateMode <> 1` 且 `$ReinstallMode <> 1` 时，根据 `$DeleteAppDataCheckboxState` 调用 `ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --uninstall-cleanup [--delete-data]'`；
    - 保持 `installer.nsi` 纯 ASCII 编码，确保 `tests/scripts/build/nsis-template.test.mjs` 通过，并补充脚本单测校验卸载段落顺序。
@@ -190,6 +190,6 @@ flowchart LR
 6. [PeonPing/peon-ping — `uninstall.sh`、`uninstall.ps1`](https://github.com/PeonPing/peon-ping)（5,118 star，2026-11-17 查询）
 7. [entireio/cli — `cmd/entire/cli/uninstall_output.go`](https://github.com/entireio/cli)（5,342 star，2026-11-17 查询）
 8. [git-ecosystem/git-credential-manager — `unconfigure` 命令与卸载器设计](https://github.com/git-ecosystem/git-credential-manager/blob/main/docs/usage.md)（2026-11-17 查询）
-9. [andrealo20/crest — `src-tauri/windows/hooks.nsh`（Tauri NSIS 卸载前回调自身二进制恢复系统状态及 PREINSTALL 旧版本陷阱说明）](https://github.com/andrealo20/crest/blob/main/src-tauri/windows/hooks.nsh)（2026-11-17 查询）
-10. [loss-and-quick/Kasumi-Proxy — `src-tauri/installer-hooks.nsh`](https://github.com/loss-and-quick/Kasumi-Proxy/blob/main/src-tauri/installer-hooks.nsh)（2026-11-17 查询）
+9. [andrealo20/crest — `src/desktop/tauri/windows/hooks.nsh`（Tauri NSIS 卸载前回调自身二进制恢复系统状态及 PREINSTALL 旧版本陷阱说明）](https://github.com/andrealo20/crest/blob/main/src/desktop/tauri/windows/hooks.nsh)（2026-11-17 查询）
+10. [loss-and-quick/Kasumi-Proxy — `src/desktop/tauri/installer-hooks.nsh`](https://github.com/loss-and-quick/Kasumi-Proxy/blob/main/src/desktop/tauri/installer-hooks.nsh)（2026-11-17 查询）
 11. [Tauri v2 Documentation — Windows Installer / NSIS Installer Hooks](https://v2.tauri.app/distribute/windows-installer/)（2026-11-17 查询）

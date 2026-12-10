@@ -23,7 +23,7 @@ export function validateReleaseConfig(tag, config) {
   }
   const pubkey = typeof config?.plugins?.updater?.pubkey === "string" ? config.plugins.updater.pubkey.trim() : "";
   if (!pubkey) {
-    throw new Error("src-tauri/tauri.conf.json is missing plugins.updater.pubkey.");
+    throw new Error("src/desktop/tauri/tauri.conf.json is missing plugins.updater.pubkey.");
   }
   return parsed;
 }
@@ -89,7 +89,7 @@ export function verifyDryRunArtifacts(outDir, version) {
 function main(argv) {
   const [command, ...rest] = argv;
   if (command === "validate-tag") {
-    const [tag, configPath = "src-tauri/tauri.conf.json"] = rest;
+    const [tag, configPath = "src/desktop/tauri/tauri.conf.json"] = rest;
     const config = JSON.parse(readFileSync(configPath, "utf8"));
     const { version } = validateReleaseConfig(tag, config);
     if (process.env.GITHUB_OUTPUT) {

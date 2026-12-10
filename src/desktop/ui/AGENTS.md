@@ -109,7 +109,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 
 ## 新增 Tauri 命令清单
 
-1. Rust 侧实现命令，加进所在模块的 `tauri_commands!`（由 `lib.rs` 的 `collect_commands!` 汇总，见 `src-tauri/AGENTS.md`「lib.rs 与模块组织」）。
+1. Rust 侧实现命令，加进所在模块的 `tauri_commands!`（由 `lib.rs` 的 `collect_commands!` 汇总，见 `src/desktop/tauri/AGENTS.md`「lib.rs 与模块组织」）。
 2. 在对应 feature 的 `api.ts` 中添加类型化封装和返回类型。
-3. 如果用到插件或核心权限，更新 `src-tauri/capabilities/default.json`。
+3. 如果用到插件或核心权限，更新 `src/desktop/tauri/capabilities/default.json`。
 4. 运行 `pnpm build` 和 Rust 侧要求的验证。

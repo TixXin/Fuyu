@@ -15,13 +15,13 @@
 
 ## 清单
 
-模板在 `src-tauri/msix/AppxManifest.xml.in`，中英文名称在 `src-tauri/msix/Strings/<语言>/Resources.resw`。要点：
+模板在 `src/desktop/tauri/msix/AppxManifest.xml.in`，中英文名称在 `src/desktop/tauri/msix/Strings/<语言>/Resources.resw`。要点：
 
 - 完全信任的桌面应用：`runFullTrust`，`uap10:RuntimeBehavior="packagedClassicApp"`，`mediumIL`，最低 Windows 10 19041，只出 x64。
 - 能力：`userNotificationListener`（QQ 和即时通讯来源读系统通知）、`graphicsCaptureProgrammatic` 和 `graphicsCaptureWithoutBorder`（截图、录屏不弹黄框）、`microphone`（语音输入、录屏收音）、`bluetooth`（蓝牙电量）。提交时 `runFullTrust` 要写用途说明。
 - 扩展：开机自启任务、`.fuyu` 插件包和 `.fuyuaction` 动作文件关联、`fuyu://` 自定义协议（`windows.protocol`）。
 
-商店身份（包名、Publisher、发布者显示名、商店产品 ID）在 `src-tauri/msix/store-identity.json`，要在 Partner Center 保留名字后从「产品标识」页抄进来；一旦用了就不要再改，换身份等于换一个应用，自启设置和商店版的数据都会丢。
+商店身份（包名、Publisher、发布者显示名、商店产品 ID）在 `src/desktop/tauri/msix/store-identity.json`，要在 Partner Center 保留名字后从「产品标识」页抄进来；一旦用了就不要再改，换身份等于换一个应用，自启设置和商店版的数据都会丢。
 
 ## 打包
 
@@ -30,7 +30,7 @@ pnpm build:exe
 pnpm msix
 ```
 
-`pnpm msix` 读 `tauri.conf.json` 的版本（`0.3.12` → `0.3.12.0`，商店要求第四段是 0，测试版本默认拒绝），把 `fuyu.exe`、`plugins-v3/host`、`plugins-v3/builtins`、`bin/fuyu.exe`（`fuyu` 命令行，缺少时自动构建）、图标和名称资源放进临时打包目录，用 Windows SDK 的 MakePri 生成 `resources.pri`、MakeAppx 打成 `src-tauri/target/msix/<包名>_<版本>_x64.msix`，旁边写一份 `.sha256`。要装 Windows SDK（10.0.26100 或更新）。参数见 `pnpm msix --help`：
+`pnpm msix` 读 `tauri.conf.json` 的版本（`0.3.12` → `0.3.12.0`，商店要求第四段是 0，测试版本默认拒绝），把 `fuyu.exe`、`plugins-v3/host`、`plugins-v3/builtins`、`bin/fuyu.exe`（`fuyu` 命令行，缺少时自动构建）、图标和名称资源放进临时打包目录，用 Windows SDK 的 MakePri 生成 `resources.pri`、MakeAppx 打成 `src/desktop/tauri/target/msix/<包名>_<版本>_x64.msix`，旁边写一份 `.sha256`。要装 Windows SDK（10.0.26100 或更新）。参数见 `pnpm msix --help`：
 
 - `--test-identity`：身份还没填时用本地测试身份 `Fuyu.LocalTest` / `CN=FuyuLocalTest`。
 - `--allow-prerelease`：允许测试版本号，只用于本地测试。
@@ -61,7 +61,7 @@ pnpm msix --test-identity --allow-prerelease --test-cert $cert.Thumbprint
 ```
 
 ```powershell
-Add-AppxPackage -Path .\src-tauri\target\msix\Fuyu.LocalTest_0.3.12.0_x64.msix
+Add-AppxPackage -Path .\src\desktop\tauri\target\msix\Fuyu.LocalTest_0.3.12.0_x64.msix
 ```
 
 用完卸载：`Get-AppxPackage Fuyu.LocalTest | Remove-AppxPackage`，再从 `Cert:\LocalMachine\TrustedPeople` 删掉那张证书。
@@ -75,5 +75,5 @@ Add-AppxPackage -Path .\src-tauri\target\msix\Fuyu.LocalTest_0.3.12.0_x64.msix
 
 后续每次发布**正式版**（测试版不提交商店）：
 
-1. 正常走 `pnpm release`：Windows CI（`release-windows.yml`）在 `collect` 阶段会用同一次构建的 `fuyu.exe`、v3 插件资源和 `fuyu` CLI 自动打好未签名的 `.msix` 和 `.msix.sha256`，下载回本机后复制到主工作区的 `src-tauri/target/msix/tixxin.32360F23C93D_<版本>.0_x64.msix`（无论在 Windows 还是 Mac 上发版都会落地；未签名包不上传到 GitHub Release，免得用户误下无法直接安装）。
-2. 在 Partner Center 新建一次应用提交，上传上述 `.msix` 并填写更新说明即可。商店身份（`src-tauri/msix/store-identity.json`）切勿修改。
+1. 正常走 `pnpm release`：Windows CI（`release-windows.yml`）在 `collect` 阶段会用同一次构建的 `fuyu.exe`、v3 插件资源和 `fuyu` CLI 自动打好未签名的 `.msix` 和 `.msix.sha256`，下载回本机后复制到主工作区的 `src/desktop/tauri/target/msix/tixxin.32360F23C93D_<版本>.0_x64.msix`（无论在 Windows 还是 Mac 上发版都会落地；未签名包不上传到 GitHub Release，免得用户误下无法直接安装）。
+2. 在 Partner Center 新建一次应用提交，上传上述 `.msix` 并填写更新说明即可。商店身份（`src/desktop/tauri/msix/store-identity.json`）切勿修改。

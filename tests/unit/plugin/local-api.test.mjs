@@ -166,7 +166,7 @@ test("dispatch finds handlers by own name and turns throws into 500", async () =
   assert.equal((await dispatchLocalApiRequest(handlers, "missing", null)).status, 404);
 });
 
-test("other days come from the archives and the scheduled list, like src-tauri/src/todos/history.rs", () => {
+test("other days come from the archives and the scheduled list, like src/desktop/tauri/src/todos/history.rs", () => {
   const history = state({
     scheduledTodos: [{ id: "s", title: "Later", date: "2026-11-20", createdAt: 1 }],
     archives: [

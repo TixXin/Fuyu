@@ -20,7 +20,7 @@
   ```powershell
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/perf/sample-memory.ps1 [-ProcessId <PID>] [-Hours 8] [-IntervalSeconds 60]
   ```
-  每分钟枚举目标 `fuyu.exe` 及其完整子进程树，按 `msedgewebview2.exe` 的 `--type` / `--utility-sub-type` 分类记录 `privateBytes`、`workingSetBytes`、`handles`、`gdi`、`user`，输出 CSV 与 `.meta.json` 至 `src-tauri/target/perf/`（支持 `-StopFile` 优雅停止，目标进程退出自动停止）。
+  每分钟枚举目标 `fuyu.exe` 及其完整子进程树，按 `msedgewebview2.exe` 的 `--type` / `--utility-sub-type` 分类记录 `privateBytes`、`workingSetBytes`、`handles`、`gdi`、`user`，输出 CSV 与 `.meta.json` 至 `src/desktop/tauri/target/perf/`（支持 `-StopFile` 优雅停止，目标进程退出自动停止）。
 - 汇总脚本：[scripts/perf/summarize-memory.mjs](../../../scripts/perf/summarize-memory.mjs)：
   ```bash
   node scripts/perf/summarize-memory.mjs <采样得到的.csv>
@@ -31,7 +31,7 @@
 
 测试机均为 Windows 11 专业工作站版（`tixxin-computer`，i5-14600KF，RTX 5070），测量对象为安装版 `%LOCALAPPDATA%\Fuyu\fuyu.exe`。
 
-| 轮次 | 版本 | 场景 | 时段 | 样本数 / 时长 | 结束原因 | 原始 CSV（`src-tauri/target/perf/`） |
+| 轮次 | 版本 | 场景 | 时段 | 样本数 / 时长 | 结束原因 | 原始 CSV（`src/desktop/tauri/target/perf/`） |
 |---|---|---|---|---|---|---|
 | 1 | `0.3.8` | 正常使用（D49/D50 前） | `2026-11-14 20:26` – `2026-11-15 06:26` | 598 次 / **9.99 h** | 跑满 | `normal-use-20261114.csv` |
 | 2 | `0.3.16-beta.12` | 放着不动（D49/D50 后） | `2026-12-07 20:27` – `21:24` | 58 次 / **0.96 h** | 空闲自动更新到 `beta.13` | `idle-20261207-beta12.csv` |

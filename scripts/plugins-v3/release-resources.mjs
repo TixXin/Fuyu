@@ -19,7 +19,7 @@ export function resourcesOverlay() {
   return { bundle: { resources: releaseResources() } };
 }
 
-export const LOCAL_OVERLAY = "src-tauri/target/plugins-v3/tauri.local.conf.json";
+export const LOCAL_OVERLAY = "src/desktop/tauri/target/plugins-v3/tauri.local.conf.json";
 
 export function writeLocalOverlay(root = ROOT) {
   const file = join(root, LOCAL_OVERLAY);

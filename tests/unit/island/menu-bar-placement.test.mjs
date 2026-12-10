@@ -9,7 +9,7 @@ import { searchSettingsRows, visibleSearchEntries } from "../../../src/desktop/u
 
 const searchIndex = JSON.parse(readFileSync(new URL("../../../src/desktop/ui/windows/settings/searchIndex.json", import.meta.url), "utf8"));
 const whatsNewIndex = JSON.parse(readFileSync(new URL("../../../src/desktop/ui/windows/settings/whatsNewIndex.json", import.meta.url), "utf8"));
-const syncWhitelist = JSON.parse(readFileSync(new URL("../../../src-tauri/src/sync/settings_whitelist.json", import.meta.url), "utf8"));
+const syncWhitelist = JSON.parse(readFileSync(new URL("../../../src/desktop/tauri/src/sync/settings_whitelist.json", import.meta.url), "utf8"));
 
 test("Windows defaults to staying below top bars and migrates unchosen v1 defaults", () => {
   assert.equal(DEFAULT_SETTINGS.menuBarPlacement, "below");

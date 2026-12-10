@@ -144,23 +144,23 @@
 
 各部分放在哪、怎么写，照 E36.3.29（翻译）的样板：任务文件 `docs/tasks/0-archive/E/E36.3.29.md`「备注」有完整的表。
 
-验证：`pnpm check` + `pnpm build` + `pnpm test:regression`；改了 Rust 的再加 `pnpm heavy -- cargo test --manifest-path src-tauri/Cargo.toml`、Windows 交叉 clippy、`pnpm build:exe`。
+验证：`pnpm check` + `pnpm build` + `pnpm test:regression`；改了 Rust 的再加 `pnpm heavy -- cargo test --manifest-path src/desktop/tauri/Cargo.toml`、Windows 交叉 clippy、`pnpm build:exe`。
 
 ### 第 0 批：地基上再补一层（先做，后面都依赖它）
 
 | 编号 | 内容 | scope | 依赖 | 编译 | 做完的标志 |
 |---|---|---|---|---|---|
-| **E36.3.23** | **内置插件的开关表**（设计第 1、3 条）：Rust 的开关表和 `get_builtin_plugins` / `set_builtin_plugin_enabled` / `builtin-plugins-changed`；写 `plugins.yml`，并让在跑的宿主重读；后台登记的接口（`start` / `stop` / `running`）和它按 `builtins.json` 逐个开关的通用测试；`builtins.json` 一次列全 21 个内置插件（加上 `updater` 共 22 个，`updater` 是 `essential`），每个领域放一个空的宿主入口；窗口里的开关读取（hook 加事件）；注册表按拥有者的开关过滤；插件页列出全部内置插件、能开关（宿主没开时也能用）；插件名的中英文一次加全 | `src-tauri/src/plugin_kernel/`、`src-tauri/src/lib.rs`（只加一行登记）、`src/desktop/ui/features/builtins.json`、`src/desktop/ui/features/*/host/index.mjs`（新建的空入口，已有的两个不动）、`src/desktop/ui/features/plugin-kernel/`、`packages/plugin-base/src/client/slots.mjs` 及测试、`src/desktop/ui/windows/settings/PluginsV3SettingsPage.tsx` 和它的 css、对应 i18n 分区、`contracts.md`、`data-storage.md` | 无 | 要 | 关掉一个插件后它的插槽项消失、Rust 登记的后台停掉；宿主没开时开关照样生效；通用的 Rust 测试和宿主测试在两个样板上跑通 |
+| **E36.3.23** | **内置插件的开关表**（设计第 1、3 条）：Rust 的开关表和 `get_builtin_plugins` / `set_builtin_plugin_enabled` / `builtin-plugins-changed`；写 `plugins.yml`，并让在跑的宿主重读；后台登记的接口（`start` / `stop` / `running`）和它按 `builtins.json` 逐个开关的通用测试；`builtins.json` 一次列全 21 个内置插件（加上 `updater` 共 22 个，`updater` 是 `essential`），每个领域放一个空的宿主入口；窗口里的开关读取（hook 加事件）；注册表按拥有者的开关过滤；插件页列出全部内置插件、能开关（宿主没开时也能用）；插件名的中英文一次加全 | `src/desktop/tauri/src/plugin_kernel/`、`src/desktop/tauri/src/lib.rs`（只加一行登记）、`src/desktop/ui/features/builtins.json`、`src/desktop/ui/features/*/host/index.mjs`（新建的空入口，已有的两个不动）、`src/desktop/ui/features/plugin-kernel/`、`packages/plugin-base/src/client/slots.mjs` 及测试、`src/desktop/ui/windows/settings/PluginsV3SettingsPage.tsx` 和它的 css、对应 i18n 分区、`contracts.md`、`data-storage.md` | 无 | 要 | 关掉一个插件后它的插槽项消失、Rust 登记的后台停掉；宿主没开时开关照样生效；通用的 Rust 测试和宿主测试在两个样板上跑通 |
 | **E36.3.24** | **共享代码上提**（设计第 4 条前半，纯搬迁）：`appearance` 拆成 `src/desktop/ui/lib/settings`（类型、默认值、读写）、`src/desktop/ui/lib/theme`（主题、强调色、动效），各设置分节组件搬进 `src/desktop/ui/windows/settings`；歌词、日历、待办、Agent 那一份设置搬回各自的功能，`appearance` 改成从各功能汇总；快捷键工具搬到 `src/desktop/ui/lib/shortcut`，`useReducedMotion` 搬到 `src/desktop/ui/lib`；`settings-backup`、`system-permissions` 搬到 `src/desktop/ui/lib` 和 `src/desktop/ui/windows/settings`，`first-hints` 搬到 `src/desktop/ui/windows/island`；加功能边界测试和白名单 | `src/desktop/ui/features/appearance/`、`settings-backup/`、`system-permissions/`、`first-hints/`、`src/desktop/ui/lib/`、`src/desktop/ui/windows/settings/`（只改 import 和搬进来的组件）、各处 import 这些东西的文件（只改 import 路径）、`tests/unit/` 里对应的 import、新的边界测试和白名单 | 无 | 不要 | 零行为变化，回归页 DOM 快照全部不变；边界白名单列出剩下的跨功能 import |
 | **E36.3.25** | **岛的外壳不再 import 功能**（设计第 2 条，纯搬迁）：`windows/island/slots/` 里各功能的注册搬到 `src/desktop/ui/features/<领域>/plugin/island.tsx`，用 glob 收集；加 `island.notice/v1`、`island.runner/v1`，把 `islandNotice.tsx` 的提示、外壳里直接 import 的会议行、设备弹窗、音量弹窗、歌词，以及 `IslandApp.tsx` 里的接线 hook 改成插槽项；外壳要读的功能状态改成元数据。拥有者暂时仍是 `builtin` | `src/desktop/ui/windows/island/`（除了 E36.3.23 碰的文件）、`src/desktop/ui/features/*/plugin/island.tsx`、`src/desktop/ui/features/*/plugin/runners.tsx`、`packages/plugin-base/src/protocol.mjs` 和 `.d.mts`（只加插槽定义）、`v3-boundary.md`「插槽」一节 | E36.3.24 | 不要 | 外壳只 import `plugin-kernel` 和 `lib` / `components`；回归页 DOM 快照全部不变 |
 | **E36.3.26** | **设置窗口不再 import 功能**（同上，设置窗口这一半）：各设置页的分节注册搬到 `src/desktop/ui/features/<领域>/plugin/settings.tsx`；`categories.tsx` 的分类注册也搬过去；加 `settings.runner/v1`，把 `SettingsWindow.tsx` 挂的 QQ、微信 hook、快捷键页的跨功能 import 改成插槽项 | `src/desktop/ui/windows/settings/`（除了 E36.3.23 碰的文件）、`src/desktop/ui/features/*/plugin/settings.tsx`、`searchIndex.json`（重新生成，应当不变） | E36.3.24；和 E36.3.25 并行（文件不重叠） | 不要 | 同上；`pnpm settings:index` 跑出来的和以前一样 |
-| **E36.3.27** | **窗口里的服务表和通用检查**（设计第 4 条后半、第 6 条）：`@fuyu/plugin-base/client` 加窗口服务表（`provide` / `get`，先找本窗口，再找宿主）；回归页 `builtins-off` 和 mock 的记账；宿主的 `builtins-off` 测试；开发版的诊断命令和 `pnpm lab` 的按钮 | `packages/plugin-base/src/client/services*.mjs` 及测试、`tests/regression/builtins-off.*`、`scripts/run-regression.mjs`（只加页面）、`tests/unit/plugin/builtins-off.test.mjs`、`src-tauri/src/local_api/lab.rs` 和诊断命令、`scripts/island-lab/` | E36.3.23 | 要（诊断命令） | 两个样板（计时器、翻译）在三层检查里都能被查出「关掉后还有残留」，修好后通过 |
+| **E36.3.27** | **窗口里的服务表和通用检查**（设计第 4 条后半、第 6 条）：`@fuyu/plugin-base/client` 加窗口服务表（`provide` / `get`，先找本窗口，再找宿主）；回归页 `builtins-off` 和 mock 的记账；宿主的 `builtins-off` 测试；开发版的诊断命令和 `pnpm lab` 的按钮 | `packages/plugin-base/src/client/services*.mjs` 及测试、`tests/regression/builtins-off.*`、`scripts/run-regression.mjs`（只加页面）、`tests/unit/plugin/builtins-off.test.mjs`、`src/desktop/tauri/src/local_api/lab.rs` 和诊断命令、`scripts/island-lab/` | E36.3.23 | 要（诊断命令） | 两个样板（计时器、翻译）在三层检查里都能被查出「关掉后还有残留」，修好后通过 |
 
 地基留下的两个跟进也放进第 0 批，任务和 issue 已经建好：
 
 | 编号 | 内容 | scope | 依赖 | 编译 | 做完的标志 |
 |---|---|---|---|---|---|
-| **E36.3.22**（#552） | **安全：`fuyu-plugin://` 不再把 `data/` 和配置交给窗口**。改成白名单，只放行 `__shared/`、`packages/` 下已安装的包和开发文件夹（以后的 `builtin/<id>/`、`dev/<id>/` 映射也走白名单），`data/`、`plugins.yml*`、`safe-mode.json`、`bisect.json` 和没登记的路径一律 404；另外评估 `Access-Control-Allow-Origin: *` 能不能收窄。不依赖开关表 | `src-tauri/src/plugin_kernel/protocol.rs` 及它的测试；要动 `plugin_kernel/mod.rs` 时先告诉组长，和 E36.3.23 错开；`v3-builtins.md`「界面文件的地址」、`v3-sources.md` 里相关的几行 | 无 | 要 | 任务文件的验收；窗口读 `data/`、`plugins.yml` 都是 404，演示插件和已安装的包照常加载 |
+| **E36.3.22**（#552） | **安全：`fuyu-plugin://` 不再把 `data/` 和配置交给窗口**。改成白名单，只放行 `__shared/`、`packages/` 下已安装的包和开发文件夹（以后的 `builtin/<id>/`、`dev/<id>/` 映射也走白名单），`data/`、`plugins.yml*`、`safe-mode.json`、`bisect.json` 和没登记的路径一律 404；另外评估 `Access-Control-Allow-Origin: *` 能不能收窄。不依赖开关表 | `src/desktop/tauri/src/plugin_kernel/protocol.rs` 及它的测试；要动 `plugin_kernel/mod.rs` 时先告诉组长，和 E36.3.23 错开；`v3-builtins.md`「界面文件的地址」、`v3-sources.md` 里相关的几行 | 无 | 要 | 任务文件的验收；窗口读 `data/`、`plugins.yml` 都是 404，演示插件和已安装的包照常加载 |
 | **E36.3.21**（#551） | **宿主部分的 lint**：`src/desktop/ui/features/*/host/` 和 `packages/plugin-base/src/host/` 不能 import 浏览器的东西和 `@tauri-apps/api`，不能用 `window`、`document`、`localStorage`。赶在 E36.3.23 加一大批 `host/` 入口之前或同时上 | `eslint.config.js`、根 `package.json` 的 lint 脚本（只改这一行）、`tests/scripts/` 下的规则测试、`v3-builtins.md` 的后续表、`src/desktop/ui/AGENTS.md` 的 `host/` 说明 | 无 | 不要 | 任务文件的验收 |
 
 顺序：E36.3.23 和 E36.3.22（都要编译，正好占满两个名额），加上 E36.3.24、E36.3.21（都不编译）同时开工 → E36.3.25 和 E36.3.26 并行 → E36.3.27。E36.3.23 和 E36.3.22 都在 `plugin_kernel/` 里：E36.3.23 不碰 `protocol.rs`，E36.3.22 不碰开关表的文件，`mod.rs` 谁要动先说。第 0 批大约要一周。
@@ -181,7 +181,7 @@
 | E36.3.29 | translation | 拥有者改成 `translation`；翻译窗口改成开着才建；快捷键在关着时一开机就不注册；剪贴板的 AI 改写、截图转翻译改成调 `translator/v1`（窗口服务，宿主没开时也能用） | 第 0 批 | 要 |
 | E36.3.30 | calendar | 拥有者改成 `calendar`；会议行留在外壳，关掉时靠旧开关的镜像停轮询、不显示，改经插槽挪给 E36.3.51（会议行和歌词轮播、弹窗先后、加入按钮缠在一起，属于外壳算布局）；`calendar/v1` 服务（读日程，第 4 阶段的日历来源建在它上面） | 第 0 批 | 要（服务标记） |
 
-翻译样板之后接着做 **E36.3.20**（#550）：用户在设置里存的自定义翻译地址交给 Rust 保存，宿主这条路上的 `translator/v1` 用 Rust 存的地址重新开放自定义引擎；宿主入口照旧不收地址参数，已经填过地址的用户升级后不用重填。scope 是 `src-tauri/src/translation/`、`src/desktop/ui/features/translation/` 里存设置的部分、`v3-services.md`、`v3-secrets.md`、`data-storage.md`、`contracts.md`。它依赖 E36.3.29（两个都改 `translation/`，不能同时做），而且必须在 E36.3.47（默认打开）之前完成。要编译。
+翻译样板之后接着做 **E36.3.20**（#550）：用户在设置里存的自定义翻译地址交给 Rust 保存，宿主这条路上的 `translator/v1` 用 Rust 存的地址重新开放自定义引擎；宿主入口照旧不收地址参数，已经填过地址的用户升级后不用重填。scope 是 `src/desktop/tauri/src/translation/`、`src/desktop/ui/features/translation/` 里存设置的部分、`v3-services.md`、`v3-secrets.md`、`data-storage.md`、`contracts.md`。它依赖 E36.3.29（两个都改 `translation/`，不能同时做），而且必须在 E36.3.47（默认打开）之前完成。要编译。
 
 三个样板做完后，组长回看一次：迁移标准有没有要改的地方，基座的接口有没有因为样板变过；结论写进这份计划，再派第 2 批。
 
@@ -250,7 +250,7 @@ E36.3.21（111b02d5）的 lint 禁止宿主部分 import 任何 `lib/`、`compon
 | `src/desktop/ui/features/builtins.json` | E36.3.23 一次列全，之后不再是热点。改 `kind` 等字段先告诉组长 |
 | `packages/plugin-services/src/index.mjs`、`index.d.mts`、`test/types.check.mts` | 每个服务只加自己的几行，加完马上用 `pnpm mq:commit-part --take` 单独提交 |
 | `packages/plugin-services/src/generated/rust.d.mts`、`rust.mjs` | `pnpm gen:rust-types` 会把别的会话还没提交的标记也生成进去。所以**同一时间只有一个会话加 `#[host_service]` 标记**（组长按编译名额排），提交时只带自己的那几行 |
-| `src-tauri/src/lib.rs`、`Cargo.toml`、`tauri.conf.json`、`capabilities/` | 只改自己那一行，改完马上单独提交。剪贴板（E36.3.34）和翻译（E36.3.29）都要改 `tauri.conf.json` 的窗口，两个不同时做 |
+| `src/desktop/tauri/src/lib.rs`、`Cargo.toml`、`tauri.conf.json`、`capabilities/` | 只改自己那一行，改完马上单独提交。剪贴板（E36.3.34）和翻译（E36.3.29）都要改 `tauri.conf.json` 的窗口，两个不同时做 |
 | `contracts.md`、`data-storage.md`、`platforms.md`、`v3-services.md` 的服务清单 | 每个任务只加自己的行，改完马上提交 |
 | `src/desktop/ui/windows/settings/searchIndex.json` | 改了设置项就重新生成，马上提交 |
 | `packages/plugin-base/src/protocol.*`（插槽定义） | 只在 E36.3.25、E36.3.26 里加，之后要加插槽先找组长 |

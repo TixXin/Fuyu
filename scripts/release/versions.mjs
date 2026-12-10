@@ -2,9 +2,9 @@ import { compareVersions } from "./channel.mjs";
 
 export const VERSION_FILES = {
   package: "package.json",
-  tauri: "src-tauri/tauri.conf.json",
-  cargo: "src-tauri/Cargo.toml",
-  cargoLock: "src-tauri/Cargo.lock",
+  tauri: "src/desktop/tauri/tauri.conf.json",
+  cargo: "src/desktop/tauri/Cargo.toml",
+  cargoLock: "src/desktop/tauri/Cargo.lock",
 };
 
 const CRATE = "fuyu";

@@ -8,7 +8,7 @@ import { pruneMainTarget } from "./prune-build-cache.mjs";
 import { checkLandingReleaseNotes } from "./check-release-notes.mjs";
 import { readVersion, VERSION_FILES, writeVersion } from "./release/versions.mjs";
 
-const RUST_INPUTS = ["src-tauri/", "plugins/"];
+const RUST_INPUTS = ["src/desktop/tauri/", "plugins/"];
 
 const CHECKED_DOCS = ["docs/plugins/services-and-slots.md"];
 
@@ -197,7 +197,7 @@ function main(args = []) {
     return 0;
   }
   const target = process.env.CARGO_TARGET_DIR ?? targetDir(mainCheckout(), "agents");
-  if (run("cargo test --manifest-path src-tauri/Cargo.toml", { CARGO_TARGET_DIR: target, ...backgroundBuildEnv() }) !== 0) return 1;
+  if (run("cargo test --manifest-path src/desktop/tauri/Cargo.toml", { CARGO_TARGET_DIR: target, ...backgroundBuildEnv() }) !== 0) return 1;
   record("cargo");
   pruneMainTarget();
   return 0;

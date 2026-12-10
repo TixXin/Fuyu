@@ -18,7 +18,7 @@ last_reviewed: 2026-12-08
 | `src/desktop/ui/windows/island/` | 183 | 岛外壳、折叠条、面板、悬停 |
 | `src/desktop/ui/windows/settings/` | 174 | 页面、插件页、市场、快捷键、`use*` 钩子；`searchIndex.json` 被发布脚本和调度读 |
 | `src/desktop/ui/features/agent-status/` | 159 | 已有 `views/`、`git/`、`sounds/`、`approvals/` 等子目录，还有一批平铺 |
-| `src-tauri/src/agent_status/` | 126 | 钩子、会话、用量、远程 |
+| `src/desktop/tauri/src/agent_status/` | 126 | 钩子、会话、用量、远程 |
 | `src/desktop/ui/features/todos/` | 91 | |
 | `src/desktop/ui/features/clipboard/` | 102 | |
 
@@ -36,7 +36,7 @@ last_reviewed: 2026-12-08
 
 ## 顺序
 
-1. `src/desktop/ui/features/agent-status/` 和 `src-tauri/src/agent_status/`：两边要对着分，等代理相关的会话收尾后做。
+1. `src/desktop/ui/features/agent-status/` 和 `src/desktop/tauri/src/agent_status/`：两边要对着分，等代理相关的会话收尾后做。
 2. `src/desktop/ui/windows/settings/`：先处理上面第 4 条的外部读者，再搬。
 3. `src/desktop/ui/windows/island/`。
 4. `src/desktop/ui/features/todos/`、`clipboard/`。

@@ -21,16 +21,16 @@ const shell = (command) => ({ tool_name: "Bash", tool_input: { command } });
 
 test("edits to the per-agent lists and new agent modules count as wiring; other files do not", () => {
   assert.equal(touchesWiring(edit(join(ROOT, "src", "desktop", "ui", "features", "agent-status", "status.ts")), ROOT), "src/desktop/ui/features/agent-status/status.ts");
-  assert.equal(touchesWiring(edit("src-tauri/src/agent_status/hooks/fuyu-agent-running.cmd"), ROOT), "src-tauri/src/agent_status/hooks/fuyu-agent-running.cmd");
-  assert.equal(touchesWiring(edit("src-tauri/src/agent_status/kimi.rs", "Write"), ROOT, () => false), "src-tauri/src/agent_status/kimi.rs");
-  assert.equal(touchesWiring(edit("src-tauri/src/agent_status/title.rs", "Write"), ROOT, () => true), null);
+  assert.equal(touchesWiring(edit("src/desktop/tauri/src/agent_status/hooks/fuyu-agent-running.cmd"), ROOT), "src/desktop/tauri/src/agent_status/hooks/fuyu-agent-running.cmd");
+  assert.equal(touchesWiring(edit("src/desktop/tauri/src/agent_status/kimi.rs", "Write"), ROOT, () => false), "src/desktop/tauri/src/agent_status/kimi.rs");
+  assert.equal(touchesWiring(edit("src/desktop/tauri/src/agent_status/title.rs", "Write"), ROOT, () => true), null);
   assert.equal(touchesWiring(edit("src/desktop/ui/features/todo/TodoList.tsx"), ROOT), null);
   assert.equal(touchesWiring(edit(resolve("/", "elsewhere", "src", "features", "agent-status", "status.ts")), ROOT), null);
 });
 
 test("shell commands count only when they write to a wiring file", () => {
-  assert.equal(touchesWiring(shell("sed -i 's/a/b/' src-tauri/src/agent_status/session_scan.rs"), ROOT), "src-tauri/src/agent_status/session_scan.rs");
-  assert.equal(touchesWiring(shell("grep -n codex src-tauri/src/agent_status/session_scan.rs"), ROOT), null);
+  assert.equal(touchesWiring(shell("sed -i 's/a/b/' src/desktop/tauri/src/agent_status/session_scan.rs"), ROOT), "src/desktop/tauri/src/agent_status/session_scan.rs");
+  assert.equal(touchesWiring(shell("grep -n codex src/desktop/tauri/src/agent_status/session_scan.rs"), ROOT), null);
   assert.equal(touchesWiring({ tool_name: "Read", tool_input: { file_path: "src/desktop/ui/features/agent-status/status.ts" } }, ROOT), null);
 });
 
@@ -76,12 +76,12 @@ test("the table has the nine rows and each one names when it applies, what it ne
   assert.deepEqual(activeRules(ROOT, present).map((entry) => entry.id), RULES.map((entry) => entry.id).filter((id) => id !== "fuyu-task"));
 });
 
-test("writes under src/ and src-tauri/ hit their rows; build output and files outside the repo do not", () => {
+test("writes under src/ and src/desktop/tauri/ hit their rows; build output and files outside the repo do not", () => {
   assert.equal(touches(rule("src-rules"), edit(join(ROOT, "src", "desktop", "ui", "features", "todo", "TodoList.tsx")), ROOT), "src/desktop/ui/features/todo/TodoList.tsx");
-  assert.equal(touches(rule("src-rules"), edit("src-tauri/src/lib.rs"), ROOT), null);
-  assert.equal(touches(rule("src-tauri-rules"), edit("src-tauri/src/lib.rs", "Write"), ROOT), "src-tauri/src/lib.rs");
-  assert.equal(touches(rule("src-tauri-rules"), edit("src-tauri/target/agents/x.d"), ROOT), null);
-  assert.equal(touches(rule("src-tauri-rules"), edit("src-tauri/gen/schemas/desktop-schema.json"), ROOT), null);
+  assert.equal(touches(rule("src-rules"), edit("src/desktop/tauri/src/lib.rs"), ROOT), null);
+  assert.equal(touches(rule("src-tauri-rules"), edit("src/desktop/tauri/src/lib.rs", "Write"), ROOT), "src/desktop/tauri/src/lib.rs");
+  assert.equal(touches(rule("src-tauri-rules"), edit("src/desktop/tauri/target/agents/x.d"), ROOT), null);
+  assert.equal(touches(rule("src-tauri-rules"), edit("src/desktop/tauri/gen/schemas/desktop-schema.json"), ROOT), null);
   assert.equal(touches(rule("src-rules"), edit(resolve("/", "elsewhere", "src", "x.ts")), ROOT), null);
   assert.equal(touches(rule("src-rules"), { tool_name: "NotebookEdit", tool_input: { notebook_path: "src/desktop/ui/x.ipynb" } }, ROOT), "src/desktop/ui/x.ipynb");
   assert.equal(touches(rule("src-rules"), shell("cd packages/plugin-base && cat > src/host/x.mjs <<'EOF'\nx\nEOF"), ROOT), null);
@@ -98,10 +98,10 @@ test("writes under src/ and src-tauri/ hit their rows; build output and files ou
 });
 
 test("the harness row sees inline writes to a wiring file and ignores commands that only name one", () => {
-  const python = "python3 - <<'EOF'\np = \"src-tauri/src/agent_status/mod.rs\"\ns = open(p).read()\nopen(p, \"w\").write(s)\nEOF";
-  assert.equal(touchesWiring(shell(python), ROOT), "src-tauri/src/agent_status/mod.rs");
-  assert.equal(touchesWiring(shell("cat > src-tauri/src/agent_status/hooks/fuyu-agent-status.sh <<'EOF'\nx\nEOF"), ROOT), "src-tauri/src/agent_status/hooks/fuyu-agent-status.sh");
-  assert.equal(touchesWiring(shell("pnpm task:claim B46 --as x --scope src-tauri/src/agent_status/session_scan.rs 2>&1 | tail -5"), ROOT), null);
+  const python = "python3 - <<'EOF'\np = \"src/desktop/tauri/src/agent_status/mod.rs\"\ns = open(p).read()\nopen(p, \"w\").write(s)\nEOF";
+  assert.equal(touchesWiring(shell(python), ROOT), "src/desktop/tauri/src/agent_status/mod.rs");
+  assert.equal(touchesWiring(shell("cat > src/desktop/tauri/src/agent_status/hooks/fuyu-agent-status.sh <<'EOF'\nx\nEOF"), ROOT), "src/desktop/tauri/src/agent_status/hooks/fuyu-agent-status.sh");
+  assert.equal(touchesWiring(shell("pnpm task:claim B46 --as x --scope src/desktop/tauri/src/agent_status/session_scan.rs 2>&1 | tail -5"), ROOT), null);
   assert.equal(touchesWiring(shell("ls src/desktop/ui/features/agent-status/status.ts 2>&1; git log --oneline -3 -- src/desktop/ui/features/agent-status/status.ts > /tmp/log.txt"), ROOT), null);
   assert.equal(touchesWiring(shell("cp src/desktop/ui/features/agent-status/status.ts /tmp/status.ts"), ROOT), null);
 });
@@ -111,8 +111,8 @@ test("shell writes are found by where they write: redirects, heredocs, tee, sed 
   assert.deepEqual(targets("printf 'x' >> src/x.ts; echo hi | tee -a src/log.txt"), inRepo("src/x.ts", "src/log.txt"));
   assert.deepEqual(targets("sed -i '' -e 's/a/b/' src/a.ts src/b.ts"), inRepo("src/a.ts", "src/b.ts"));
   assert.deepEqual(targets("sed -i 's/a/b/' src/a.ts && perl -pi -e 's/a/b/' src/b.ts"), inRepo("src/a.ts", "src/b.ts"));
-  assert.deepEqual(targets("mv src/a.ts src/b.ts && cp /tmp/x src-tauri/src/y.rs"), [...inRepo("src/a.ts", "src/b.ts"), "/repo/src-tauri/src/y.rs"]);
-  assert.deepEqual(targets("cd src-tauri && sed -i '' 's/a/b/' src/lib.rs"), inRepo("src-tauri/src/lib.rs"));
+  assert.deepEqual(targets("mv src/a.ts src/b.ts && cp /tmp/x src/desktop/tauri/src/y.rs"), [...inRepo("src/a.ts", "src/b.ts"), "/repo/src/desktop/tauri/src/y.rs"]);
+  assert.deepEqual(targets("cd src/desktop/tauri && sed -i '' 's/a/b/' src/lib.rs"), inRepo("src/desktop/tauri/src/lib.rs"));
   assert.deepEqual(targets("F=src/a.ts; echo x > \"$F\""), inRepo("src/a.ts"));
   assert.deepEqual(targets("for f in src/a.ts src/b.ts; do sed -i '' 's/a/b/' \"$f\"; done"), inRepo("src/a.ts", "src/b.ts"));
   assert.deepEqual(targets("rg -l foo src/desktop/ui/features | xargs sed -i '' 's/foo/bar/g'"), inRepo("foo", "src/desktop/ui/features"));
@@ -124,7 +124,7 @@ test("shell writes are found by where they write: redirects, heredocs, tee, sed 
 test("inline python, node and patches are read for the files they write", () => {
   assert.deepEqual(targets("python3 - <<'PY'\nimport pathlib\np = pathlib.Path('src/desktop/ui/features/x.ts')\ns = p.read_text()\np.write_text(s.replace('a', 'b'))\nPY"), inRepo("src/desktop/ui/features/x.ts"));
   assert.deepEqual(targets("python3 - <<'PY'\nfiles = [\n  'src/a.ts',\n  'src/b.ts',\n]\nfor f in files:\n    s = open(f).read()\n    open(f, 'w').write(s)\nPY"), inRepo("src/a.ts", "src/b.ts"));
-  assert.deepEqual(targets("cd src-tauri && python3 -c \"p='src/lib.rs'; s=open(p).read(); open(p,'w').write(s)\""), inRepo("src-tauri/src/lib.rs"));
+  assert.deepEqual(targets("cd src/desktop/tauri && python3 -c \"p='src/lib.rs'; s=open(p).read(); open(p,'w').write(s)\""), inRepo("src/desktop/tauri/src/lib.rs"));
   assert.deepEqual(targets("F=src/a.ts; node -e \"require('fs').writeFileSync(process.argv[1], 'x')\" \"$F\""), inRepo("src/a.ts"));
   assert.deepEqual(targets("node --input-type=module -e \"import { writeFileSync } from 'node:fs'; const p = 'src/z.ts'; writeFileSync(p, '')\""), inRepo("src/z.ts"));
   assert.deepEqual(targets("git apply <<'EOF'\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\nEOF"), inRepo("src/a.ts"));
@@ -159,12 +159,12 @@ test("a rule file counts as read through the Read tool, a shell reader or an aut
   assert.equal(read(calls([["PowerShell", { command: "Get-Content src\\desktop\\ui\\AGENTS.md -TotalCount 5" }]])), true);
   assert.equal(read(loaded(join(ROOT, "src", "desktop", "ui", "AGENTS.md"))), true);
   assert.equal(read(loaded(join(ROOT, "AGENTS.md"), "修改 `src/` 时还须遵守 [src/desktop/ui/AGENTS.md](src/desktop/ui/AGENTS.md)")), false);
-  assert.equal(read(calls([["Read", { file_path: join(ROOT, "AGENTS.md") }], ["Read", { file_path: join(ROOT, "src-tauri", "AGENTS.md") }]])), false);
+  assert.equal(read(calls([["Read", { file_path: join(ROOT, "AGENTS.md") }], ["Read", { file_path: join(ROOT, "src", "desktop", "tauri", "AGENTS.md") }]])), false);
   assert.equal(read(calls([["Bash", { command: "wc -l src/desktop/ui/AGENTS.md; ls src/desktop/ui/AGENTS.md; grep -n rule src/desktop/ui/AGENTS.md; git add src/desktop/ui/AGENTS.md" }]])), false);
   assert.equal(read(calls([["Bash", { command: "sed -i '' 's/a/b/' src/desktop/ui/AGENTS.md" }]])), false);
   assert.equal(read(JSON.stringify({ type: "user", message: { content: "cat src/desktop/ui/AGENTS.md" } })), false);
   assert.equal(read("not json src/desktop/ui/AGENTS.md \"type\":\"assistant\""), false);
-  assert.equal(read(calls([["Bash", { command: "cat src-tauri/AGENTS.md" }]]), "src-tauri/AGENTS.md"), true);
+  assert.equal(read(calls([["Bash", { command: "cat src/desktop/tauri/AGENTS.md" }]]), "src/desktop/tauri/AGENTS.md"), true);
   assert.deepEqual(readTargets("cat a.md; wc -l b.md", { base: ROOT }).map((path) => path.replaceAll("\\", "/").replace(/^[A-Za-z]:/, "")), ["/repo/a.md"]);
 });
 
@@ -176,7 +176,7 @@ test("each rule blocks once per session, remembers a rule that is already met an
     assert.match(blocked, /src\/desktop\/ui\/AGENTS\.md/);
     assert.match(blocked, /这次会话只拦一次/);
     assert.equal(run(first, { root: space.root, temp: space.temp, env: {} }), null);
-    assert.match(run(space.input(edit(join(space.root, "src-tauri", "src", "lib.rs"))), { root: space.root, temp: space.temp, env: {} }), /src-tauri\/AGENTS\.md/);
+    assert.match(run(space.input(edit(join(space.root, "src", "desktop", "tauri", "src", "lib.rs"))), { root: space.root, temp: space.temp, env: {} }), /src\/desktop\/tauri\/AGENTS\.md/);
     assert.match(run(space.input(first, { session_id: "s2" }), { root: space.root, temp: space.temp, env: {} }), /src\/desktop\/ui\/AGENTS\.md/);
     writeFileSync(space.transcript, `${calls([["Bash", { command: "cat src/desktop/ui/AGENTS.md" }]], space.root)}\n`);
     assert.equal(run(space.input(first, { session_id: "s3" }), { root: space.root, temp: space.temp, env: {} }), null);
@@ -216,7 +216,7 @@ test("one operation that meets several rules gets one message and each rule is b
     assert.match(message, /src\/desktop\/ui\/AGENTS\.md/);
     assert.equal(message.split("\n").length, 3);
     assert.equal(run(both, { root: space.root, temp: space.temp, env: {} }), null);
-    const crossing = space.input(shell("sed -i '' 's/a/b/' src/desktop/ui/x.ts src-tauri/src/lib.rs"), { session_id: "s2" });
+    const crossing = space.input(shell("sed -i '' 's/a/b/' src/desktop/ui/x.ts src/desktop/tauri/src/lib.rs"), { session_id: "s2" });
     assert.match(run(crossing, { root: space.root, temp: space.temp, env: {} }), /碰到 2 条规则/);
   } finally {
     space.done();

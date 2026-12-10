@@ -27,10 +27,10 @@
 
 | 能力维度 | 当前实现位置 | 已具备能力 |
 |---|---|---|
-| **Windows / macOS 桌面层** | `src-tauri/src/win32/desktop_layer.rs`、`src-tauri/src/macos/desktop_layer.rs`、`src-tauri/src/desktop_widgets/` | 独立透明无边框窗口置于壁纸之上、普通窗口之下；不抢焦点、不进任务栏/Alt+Tab；多屏每屏独立画布（`desktop-widgets-<n>`）；空白桌面动态点击穿透；遮挡检测与 Windows 30 秒 `webview_suspend` 休眠 |
+| **Windows / macOS 桌面层** | `src/desktop/tauri/src/win32/desktop_layer.rs`、`src/desktop/tauri/src/macos/desktop_layer.rs`、`src/desktop/tauri/src/desktop_widgets/` | 独立透明无边框窗口置于壁纸之上、普通窗口之下；不抢焦点、不进任务栏/Alt+Tab；多屏每屏独立画布（`desktop-widgets-<n>`）；空白桌面动态点击穿透；遮挡检测与 Windows 30 秒 `webview_suspend` 休眠 |
 | **共享画布 + 第三方发现** | `src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp.tsx`、`src/desktop/ui/features/desktop-widgets/plugin/settings.tsx` | 复用 `island.widget/v1`，自动发现已安装的第三方插件小组件并在「设置 → 外观 → 桌面组件」列出开关 |
-| **独立桌面层插件窗口** | `src-tauri/src/plugin_kernel/plugin_windows.rs`（#1783 合入） | `ctx.windows.create({ layer: "desktop" })` 与 `alwaysOnTop` 互斥，复用桌面层且受 `plugin-windows/v1` 护栏管控 |
-| **系统级 API 分级授权** | `docs/architecture/plugins/system-control.md`、`src-tauri/src/plugin_kernel/system_control*.rs`（#1783 合入） | 统一归口 `fuyu.permissions`（`system:read` 与 `system:audio/display/power/apps`），写操作默认关闭、主宿主专调、限速、50 条审计日志与防休眠锁自动释放 |
+| **独立桌面层插件窗口** | `src/desktop/tauri/src/plugin_kernel/plugin_windows.rs`（#1783 合入） | `ctx.windows.create({ layer: "desktop" })` 与 `alwaysOnTop` 互斥，复用桌面层且受 `plugin-windows/v1` 护栏管控 |
+| **系统级 API 分级授权** | `docs/architecture/plugins/system-control.md`、`src/desktop/tauri/src/plugin_kernel/system_control*.rs`（#1783 合入） | 统一归口 `fuyu.permissions`（`system:read` 与 `system:audio/display/power/apps`），写操作默认关闭、主宿主专调、限速、50 条审计日志与防休眠锁自动释放 |
 | **壁纸坐标采样底座** | `get_wallpapers`、`wallpaper-changed`、`src/desktop/ui/lib/theme/wallpaperSlice.ts` | 主岛已具备按显示器与屏幕矩形精准裁切当前系统壁纸并做模糊/饱和度/对比度保护的能力，**可直接复用于桌面组件的真壁纸液态玻璃** |
 | **内置岛数据服务** | `packages/plugin-services/`、`docs/plugins/services-and-slots.md` | 已稳定开放 `todos/v1`、`calendar/v1`、`timers/v1`、`agents/v1`、`approvals/v1`、`media/v1`、`lyrics/v1`、`messages/v1`、`clipboard/v1`、`system-context/v1`、`system-control/v1` 等 20+ 服务 |
 

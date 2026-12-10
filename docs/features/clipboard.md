@@ -28,4 +28,4 @@
 ## 扩展与实现
 
 - **对外服务**：提供 `clipboard/v1`（`history`、`copyText`、`pasteText`）与扩展接缝 `clipboard.actions`（详见 [services-and-slots.md](../plugins/services-and-slots.md)）。
-- **实现位置**：Rust 侧在 `src-tauri/src/clipboard_history/`，前端在 `src/desktop/ui/features/clipboard/` 与 `src/desktop/ui/windows/clipboard/`。
+- **实现位置**：Rust 侧在 `src/desktop/tauri/src/clipboard_history/`，前端在 `src/desktop/ui/features/clipboard/` 与 `src/desktop/ui/windows/clipboard/`。

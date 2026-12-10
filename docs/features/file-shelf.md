@@ -44,8 +44,8 @@
 
 | 部分 | 位置 |
 |---|---|
-| 列表、清理规则、命令 | `src-tauri/src/file_shelf/`（`mod.rs` 命令，`store.rs` 读写与规则，`availability.rs` 按卷检查是否可访问，`thumbnail.rs` 缩略图） |
-| 拖出 | Windows：`src-tauri/src/win32/ole.rs`：`SHDoDragDrop` + 资源管理器自己的数据对象。允许复制、移动、链接，首选复制。只允许复制时资源管理器会拒绝投放，这是没有直接用 `drag` crate 的原因；Mac：`src-tauri/src/file_shelf/transfer_macos.rs` 用 `drag` crate 拖出，图标取文件自己的图标 |
+| 列表、清理规则、命令 | `src/desktop/tauri/src/file_shelf/`（`mod.rs` 命令，`store.rs` 读写与规则，`availability.rs` 按卷检查是否可访问，`thumbnail.rs` 缩略图） |
+| 拖出 | Windows：`src/desktop/tauri/src/win32/ole.rs`：`SHDoDragDrop` + 资源管理器自己的数据对象。允许复制、移动、链接，首选复制。只允许复制时资源管理器会拒绝投放，这是没有直接用 `drag` crate 的原因；Mac：`src/desktop/tauri/src/file_shelf/transfer_macos.rs` 用 `drag` crate 拖出，图标取文件自己的图标 |
 | 复制到剪贴板 | Windows：`clipboard-win` 写入文件列表（CF_HDROP），与资源管理器的复制相同；Mac：`transfer_macos.rs` 写进系统剪贴板的文件列表 |
 | 拖入 | Tauri 的 `onDragDropEvent`，`src/desktop/ui/features/file-shelf/island/useFileShelfDrop.ts`，由 file-shelf 内置插件的 runner（`plugin/runners.tsx`）挂上，计数、侧边行和页面读 `plugin/islandState.ts` |
 | 页面 | `src/desktop/ui/features/file-shelf/` |

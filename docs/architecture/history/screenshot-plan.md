@@ -38,7 +38,7 @@
 
 | 位置 | 放什么 |
 |---|---|
-| `src-tauri/src/screenshot/` | `capture.rs` 每个显示器截一张（GDI `BitBlt`，失败的显示器用 DXGI，见「技术选择」）；`targets.rs` 截图前取好窗口和控件的矩形（`EnumWindows` 加 UI Automation）；`overlay.rs` 选区窗口的创建、定位和显示；`output.rs` 保存 PNG、写剪贴板（位图 + PNG + 文件引用）、交给文件中转；`pin.rs` 贴图窗口；`mod.rs` 命令和快捷键。`unsafe` 只在 `src-tauri/src/win32/`，新的 Win32 调用加在那里 |
+| `src/desktop/tauri/src/screenshot/` | `capture.rs` 每个显示器截一张（GDI `BitBlt`，失败的显示器用 DXGI，见「技术选择」）；`targets.rs` 截图前取好窗口和控件的矩形（`EnumWindows` 加 UI Automation）；`overlay.rs` 选区窗口的创建、定位和显示；`output.rs` 保存 PNG、写剪贴板（位图 + PNG + 文件引用）、交给文件中转；`pin.rs` 贴图窗口；`mod.rs` 命令和快捷键。`unsafe` 只在 `src/desktop/tauri/src/win32/`，新的 Win32 调用加在那里 |
 | `src/desktop/ui/windows/screenshot/` | 选区窗口（`?window=screenshot`）和贴图窗口（`?window=pin`）的根组件 |
 | `src/desktop/ui/features/screenshot/` | 选区、放大镜、标注的状态和绘制（纯逻辑放 `.ts` 方便单测）；`api.ts`、`storage.ts`；设置页的分组；岛上的截图卡片 |
 | 设置 | 新页面「设置 → 功能 → 截图」：模块开关、快捷键、接管 PrintScreen、保存位置和格式、截完默认做什么（复制 / 打开工具栏）、截图卡片停留时间 |

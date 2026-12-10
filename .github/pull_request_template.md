@@ -9,7 +9,7 @@
 ## 验证 / Verification
 
 - [ ] `pnpm check` / `pnpm build`（前端 / frontend）
-- [ ] `cargo test --manifest-path src-tauri/Cargo.toml`（Rust）
+- [ ] `cargo test --manifest-path src/desktop/tauri/Cargo.toml`（Rust）
 - [ ] `pnpm test:regression`（界面组件 / UI components）
 - [ ] 只改了文档 / docs only
 

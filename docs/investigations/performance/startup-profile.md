@@ -6,7 +6,7 @@
 
 ## 1. 诊断开关与零开销设计
 
-本次在 Rust 侧新增 `src-tauri/src/startup_trace/`，前端侧新增 `src/desktop/ui/lib/startupTrace.ts` 与 `src/desktop/ui/lib/startup-trace/api.ts`，分段记录启动关键阶段耗时与里程碑：
+本次在 Rust 侧新增 `src/desktop/tauri/src/startup_trace/`，前端侧新增 `src/desktop/ui/lib/startupTrace.ts` 与 `src/desktop/ui/lib/startup-trace/api.ts`，分段记录启动关键阶段耗时与里程碑：
 
 - **开启方式**（满足任一即可，默认关闭）：
   - 环境变量：`FUYU_STARTUP_TRACE=1`（支持 `1` / `true` / `yes`）

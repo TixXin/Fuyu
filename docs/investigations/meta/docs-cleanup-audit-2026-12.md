@@ -68,7 +68,7 @@
 
 需先核对再改：`updater.md` 和 fuyu-release skill 引用的 `releases:import`、`scripts/import-release.mjs` 本仓库没有，可能在官网仓库；根 `README.md:160`「尚未代码签名」12-07 已加 SignPath 策略，可能过时。
 
-好消息：根 `AGENTS.md` 14.8KB（上限 24KB）、`src/desktop/ui/AGENTS.md` 13.6KB、`src-tauri/AGENTS.md` 14.0KB 都合规；`.claude/skills` 的 SKILL.md 里仓库路径都存在；`docs/README.md` 没有指向不存在文件的链接。
+好消息：根 `AGENTS.md` 14.8KB（上限 24KB）、`src/desktop/ui/AGENTS.md` 13.6KB、`src/desktop/tauri/AGENTS.md` 14.0KB 都合规；`.claude/skills` 的 SKILL.md 里仓库路径都存在；`docs/README.md` 没有指向不存在文件的链接。
 
 ## 五、investigations / research / releases
 

@@ -417,7 +417,7 @@ Qoder：
 - [Q7] Qoder CLI 用量（`/usage`，Credits）：https://docs.qoder.com/cli/usage.md
 - [Q8] tape 的 Qoder 适配器（说是 Qwen ChatRecord 格式）：https://github.com/chenhg5/tape/blob/c40d46d16a32295da63221629293a000b0675df2/internal/source/qoder/qoder.go
 - [Q9] Qoder CLI 会话管理：https://docs.qoder.com/cli/sessions.md
-- [Q10] ORG2 用 Anthropic JSONL 解析器读 Qoder CLI：https://github.com/org2AI/ORG2/blob/main/src-tauri/crates/orgtrack-core/src/sources/qoder_cli/history.rs
+- [Q10] ORG2 用 Anthropic JSONL 解析器读 Qoder CLI：https://github.com/org2AI/ORG2/blob/main/src/desktop/tauri/crates/orgtrack-core/src/sources/qoder_cli/history.rs
 - [Q11] Qoder CLI 配置参考（`QODER_CONFIG_DIR`、`QODER_PROGRAM_STATUS`、statusLine）：https://docs.qoder.com/cli/settings-reference.md 、https://docs.qoder.com/cli/interface.md
 - [Q12] Qoder CLI 记忆（`~/.qoder/AGENTS.md`）：https://docs.qoder.com/cli/memory.md
 - [Q13] 新 Qoder 应用 Hooks：https://docs.qoder.com/qoder/hooks.md

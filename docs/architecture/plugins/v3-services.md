@@ -144,7 +144,7 @@ export async function apply(ctx) {
 ### Rust 那条路
 
 - **宿主调 Rust**：不是服务，是 E36.3.3 的 `ctx.rust.call(方法, 参数)`，**只有内置插件能用**，别的插件回 `forbidden`（E36.3.18，见 [v3-boundary.md](v3-boundary.md)「宿主发给 Rust 的请求」）。内置插件把它包成服务（`translator/v1` 的实现里调 `ctx.rust.call("translator.translate", …)`），第三方插件和窗口用的是服务。
-- **Rust 一侧怎么提供方法**（E36.3.4）：在领域的自由函数上标 `#[plugin_base::host_service("translator.translate")]`，同步或 `async` 都行，可以和 `#[tauri::command]` 叠在同一个函数上（原函数原样保留，Tauri 那边照旧）。例子是 `src-tauri/src/platform_support.rs` 的 `get_platform_support`（`app.platformSupport`）和 `src-tauri/src/plugin_kernel/methods.rs`。
+- **Rust 一侧怎么提供方法**（E36.3.4）：在领域的自由函数上标 `#[plugin_base::host_service("translator.translate")]`，同步或 `async` 都行，可以和 `#[tauri::command]` 叠在同一个函数上（原函数原样保留，Tauri 那边照旧）。例子是 `src/desktop/tauri/src/platform_support.rs` 的 `get_platform_support`（`app.platformSupport`）和 `src/desktop/tauri/src/plugin_kernel/methods.rs`。
 
   ```rust
   #[derive(Serialize)]
@@ -172,7 +172,7 @@ export async function apply(ctx) {
 
 - **方法体里也不直接用 `AppHandle`**（E36.3.30、E36.3.32）：理由同上一条宏拒绝参数，服务不依赖 tauri。写法：要数据目录用 `crate::home_dir::current()`；要发事件或调别的要 `AppHandle` 的代码，在模块的 `init(app)` 里登记一个 `OnceLock<Box<dyn Fn(…) + Send + Sync>>`，闭包里拿着 `app.clone()`，方法里只调这个闭包（例子是 `file_shelf/mod.rs` 的 `notify_island`、`announce_change`）。服务的状态结构体里也不要放 `AppHandle`。
 
-  这条以前是硬性限制：`inventory` 登记让方法连同它直接或间接调到的代码都留在 Rust 测试程序里，走到 tauri 运行时就会导入 comctl32 v6 才有的 `TaskDialogIndirect`，没有 manifest 的测试程序在 Windows 上一启动就报 `0xc0000139`，一个测试都不跑（日历 c811bcbf、文件中转 dbe0cc6e 修过）。D77（#657）起 `src-tauri/build.rs` 给 Windows MSVC 上链接出的所有程序（`fuyu.exe`、examples、测试程序）用链接器嵌同一份带 Common-Controls v6 的 manifest（`src-tauri/windows-app-manifest.xml`，内容和 tauri-build 原来嵌进 `fuyu.exe` 的一样），测试程序不再因此起不来：dbe0cc6e 修之前的那份代码原样跑 Windows CI 报 `0xc0000139`，加上 manifest 后通过。只把 `emit_to` 留进测试程序并不会触发它，D77 试过。D159（#1623）起 comctl32 还改成延迟加载（`/DELAYLOAD:comctl32.dll`），程序启动时不再因为只有 v6 才有的函数起不来，manifest 照旧嵌；`scripts/release/comctl32-check.mjs` 在 Windows CI 和发版构建里核对启动时的导入表里没有只在 v6 才有的 comctl32 函数，延迟导入里也只留 `TaskDialogIndirect`（tauri 的 WebView2 出错对话框）。
+  这条以前是硬性限制：`inventory` 登记让方法连同它直接或间接调到的代码都留在 Rust 测试程序里，走到 tauri 运行时就会导入 comctl32 v6 才有的 `TaskDialogIndirect`，没有 manifest 的测试程序在 Windows 上一启动就报 `0xc0000139`，一个测试都不跑（日历 c811bcbf、文件中转 dbe0cc6e 修过）。D77（#657）起 `src/desktop/tauri/build.rs` 给 Windows MSVC 上链接出的所有程序（`fuyu.exe`、examples、测试程序）用链接器嵌同一份带 Common-Controls v6 的 manifest（`src/desktop/tauri/windows-app-manifest.xml`，内容和 tauri-build 原来嵌进 `fuyu.exe` 的一样），测试程序不再因此起不来：dbe0cc6e 修之前的那份代码原样跑 Windows CI 报 `0xc0000139`，加上 manifest 后通过。只把 `emit_to` 留进测试程序并不会触发它，D77 试过。D159（#1623）起 comctl32 还改成延迟加载（`/DELAYLOAD:comctl32.dll`），程序启动时不再因为只有 v6 才有的函数起不来，manifest 照旧嵌；`scripts/release/comctl32-check.mjs` 在 Windows CI 和发版构建里核对启动时的导入表里没有只在 v6 才有的 comctl32 函数，延迟导入里也只留 `TaskDialogIndirect`（tauri 的 WebView2 出错对话框）。
 
 - **登记和重名**：每个标记生成一条 `inventory` 登记，`Serve::registered()` 读出全部；两个函数用了同一个方法名时它返回错误，写明两边的函数路径和文件行号，`plugin_kernel` 启动时就报出来，插件内核不启动。浮屿自己的方法表就是 `Serve::registered()` 加上 Tauri 的 `block_on`（`plugin_kernel/methods.rs`；那里还 `manage` 了 `AppHandle`，但宏不让任何方法取它）。
 - **生成的类型**：被标记函数的参数和返回值的类型在测试构建里派生 `ts_rs::TS`（`#[cfg_attr(test, derive(ts_rs::TS))]`，正式版不编译 `ts-rs`）。Rust 单元测试 `plugin_kernel::tests::the_generated_typescript_for_rust_methods_is_up_to_date` 把它们和方法表生成出来，和 `packages/plugin-services/src/generated/rust.d.mts`、`rust.mjs` 比对，不一致就失败；`pnpm gen:rust-types` 重写这两个文件。`rust.d.mts` 里是每个类型的声明和 `RustMethods`（`{ "<方法>": { params, result } }`），`rust.mjs` 是方法名清单 `RUST_METHODS`，都从 `@fuyu/plugin-services` 导出。`pnpm check` 里的 `check:rust-types` 不编译，只核对源码里标记的方法名和清单一致、生成的文本字段没有像密钥的名字（规则同 `check:secrets`，[v3-secrets.md](v3-secrets.md)）。
@@ -251,7 +251,7 @@ export async function apply(ctx) {
 | 宿主的服务表和窗口分发 | `packages/plugin-base/src/host/services.mjs`；`kernel.mjs` 装上访问器、`main.mjs` 的 `onCall`、快照和增量接上；测试 `packages/plugin-base/test/services.test.mjs` | 第二步，已做（Rust 来的 `service.call` 留给 E36.3.3，窗口来的 `progress` 留给 E36.3.8） |
 | 窗口的代理 | `packages/plugin-base/src/client/services.mjs`，测试 `test/service-proxy.test.mjs` 和 `services.test.mjs` 里经真 WebSocket 的那条 | 已做 |
 | 窗口里的服务表 | `packages/plugin-base/src/client/window-services.mjs`（子路径 `@fuyu/plugin-base/client/window-services`），浮屿的接线在 `src/desktop/ui/features/plugin-kernel/services.ts`、`runtime.ts`；测试 `test/window-services.test.mjs` | E36.3.27，已做 |
-| Rust 生成的类型 | `packages/plugin-services/src/generated/`（`rust.d.mts`、`rust.mjs`），生成脚本 `scripts/plugins-v3/gen-rust-types.mjs`，宏在 `src-tauri/crates/plugin-base-macros` | E36.3.4，已做 |
+| Rust 生成的类型 | `packages/plugin-services/src/generated/`（`rust.d.mts`、`rust.mjs`），生成脚本 `scripts/plugins-v3/gen-rust-types.mjs`，宏在 `src/desktop/tauri/crates/plugin-base-macros` | E36.3.4，已做 |
 
 `plugin-base` 的源码**不 import `@fuyu/plugin-services`**（依赖是反过来的，`plugin-services` 依赖 `plugin-base`）：`plugin-base` 是要单独开源的基座，不能依赖浮屿的服务名单。它按形状认定义（`{ name, methods, events }`，和 `isServiceDefinition` 同一套检查）。
 

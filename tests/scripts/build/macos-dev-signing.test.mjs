@@ -10,7 +10,7 @@ import { cargoOriginal, replaceWithCopy, signViaTemp, DEV_IDENTIFIER, DEV_IDENTI
 import { IDENTITY } from "../../../scripts/macos/self-signed-cert.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const cwd = "/repo/src-tauri";
+const cwd = "/repo/src/desktop/tauri";
 const mac = { env: {}, cwd, platform: "darwin" };
 
 test("tauri dev's run and a debug build are signed, the binary found in cargo's target dir", () => {

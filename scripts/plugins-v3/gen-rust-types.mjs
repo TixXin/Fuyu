@@ -8,7 +8,7 @@ import { isSecretName } from "../check-secret-fields.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export const GENERATED = "packages/plugin-services/src/generated";
-export const SOURCES = "src-tauri/src";
+export const SOURCES = "src/desktop/tauri/src";
 const MARK = /#\[\s*(?:plugin_base::)?host_service\s*\(\s*"([^"]+)"/g;
 const TEST = "plugin_kernel::tests::the_generated_typescript_for_rust_methods_is_up_to_date";
 
@@ -54,8 +54,8 @@ export function problems(root = ROOT) {
 }
 
 function generate(root) {
-  const env = { ...process.env, FUYU_WRITE_RUST_TYPES: "1", CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? join("src-tauri", "target", "agents") };
-  const args = ["heavy", "--label", "gen-rust-types", "--", "cargo", "test", "--manifest-path", join("src-tauri", "Cargo.toml"), "--lib", TEST];
+  const env = { ...process.env, FUYU_WRITE_RUST_TYPES: "1", CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? join("src", "desktop", "tauri", "target", "agents") };
+  const args = ["heavy", "--label", "gen-rust-types", "--", "cargo", "test", "--manifest-path", join("src", "desktop", "tauri", "Cargo.toml"), "--lib", TEST];
   const run = spawnSync("pnpm", args, { cwd: root, env, stdio: "inherit", shell: process.platform === "win32" });
   return run.status ?? 1;
 }

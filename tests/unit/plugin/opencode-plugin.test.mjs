@@ -7,7 +7,7 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-const TEMPLATE_PATH = join(ROOT, "src-tauri/src/agent_status/hooks/fuyu-opencode-plugin.js");
+const TEMPLATE_PATH = join(ROOT, "src/desktop/tauri/src/agent_status/hooks/fuyu-opencode-plugin.js");
 const TOKEN = "island-token";
 
 const QUESTION = {

@@ -27,7 +27,7 @@ export function installApp(source, applications = path.join(homedir(), "Applicat
   return app;
 }
 
-export const BUNDLE_CONFIG = "src-tauri/tauri.bundle-macos.conf.json";
+export const BUNDLE_CONFIG = "src/desktop/tauri/tauri.bundle-macos.conf.json";
 export const BUILD_APP_ARGS = Object.freeze(["tauri", "build", "--bundles", "app", "--config", BUNDLE_CONFIG, "--config", LOCAL_OVERLAY]);
 
 export function signingEnv(env = process.env) {

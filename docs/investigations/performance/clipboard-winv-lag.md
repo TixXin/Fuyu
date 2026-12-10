@@ -6,7 +6,7 @@
 
 ## 唤起链路（Windows）
 
-1. 键盘钩子线程 `fuyu-keyboard-hook`（`src-tauri/src/win32/win_key_hook.rs` 的 `keyboard_proc`）：认出 Win+V 后发一次掩码键，再 `PostMessageW` 给剪贴板监听窗口。**这里很轻，不是瓶颈。**
+1. 键盘钩子线程 `fuyu-keyboard-hook`（`src/desktop/tauri/src/win32/win_key_hook.rs` 的 `keyboard_proc`）：认出 Win+V 后发一次掩码键，再 `PostMessageW` 给剪贴板监听窗口。**这里很轻，不是瓶颈。**
 2. 剪贴板监听线程的消息循环（`clipboard_history/listener.rs:107`）收到 `WIN_V_MESSAGE` → `service.emit_shortcut()`（`service.rs:543`）→ `popup::toggle`（`popup.rs:27`）。**`toggle` 跑在监听线程上，不在主线程。**
 3. `toggle` 里依次调用：`is_visible`、`set_content_protected`、`hwnd`、`monitor_from_point`（固定位置的检查一次、指针位置再一次）、`primary_monitor`、`set_size`、`set_position`、两次 `emit_to`、`webview_memory::showing`、`show`、`set_focus`，最后 `activate_from_background`（`AttachThreadInput` + `SetForegroundWindow`）。在 Tauri 里，非主线程调用这些 getter 都要发到主线程、**同步等它回话**；主线程正忙（岛的动画、别的窗口在重绘）时，每一次都要排队等。尺寸和位置也分了两次设置。
 4. 前端（`src/desktop/ui/windows/clipboard/ClipboardWindow.tsx:35`）收到 `clipboard-popup-opened` → `openCount + 1` → `ClipboardPopup.tsx:66-75` 依次执行 `flush()`、6 个 setState，其中 `setNow(Date.now())` 每次都会变 → `filterPopupItems`、按天分组、最近统计全部重算 → **整张列表重新渲染**。
@@ -58,9 +58,9 @@
   1. 打点：设环境变量 `FUYU_CLIPBOARD_TRACE=1` 时，把「钩子消息到达 → toggle 各段 → show → set_focus → 前端回报第一帧」的毫秒数追加写到应用数据目录下的 `clipboard-open-trace.log`；不设时不做任何事。前端那一段由 D78 在第一帧画出来后 `emit` 一个事件回来，Rust 这边监听并写入（事件名两边在任务文件里约好，写进 `contracts.md`）。
   2. 把 `toggle` 里要用主线程的部分合成一次 `run_on_main_thread` 执行（取前台窗口、取显示器、定位、显示、聚焦都在里面），不再从监听线程一次次同步等主线程；尺寸和位置合成一次 `set_bounds` / 一次 `SetWindowPos`。
   3. 先 emit `clipboard-popup-opened`，再 show 的顺序保留（让页面先开始准备），其余行为不变：固定位置、跟随指针、居中、内容保护、取消序列粘贴、记下粘贴目标窗口都照旧。
-- `--scope`：`src-tauri/src/clipboard_history/popup.rs`、`src-tauri/src/clipboard_history/service.rs`、`src-tauri/src/clipboard_history/listener.rs`、新文件 `src-tauri/src/clipboard_history/open_trace.rs`、`src-tauri/src/clipboard_history/mod.rs`、`docs/architecture/contracts.md`
+- `--scope`：`src/desktop/tauri/src/clipboard_history/popup.rs`、`src/desktop/tauri/src/clipboard_history/service.rs`、`src/desktop/tauri/src/clipboard_history/listener.rs`、新文件 `src/desktop/tauri/src/clipboard_history/open_trace.rs`、`src/desktop/tauri/src/clipboard_history/mod.rs`、`docs/architecture/contracts.md`
 - **和 D48 冲突**：D48（进行中，Mac 那台，owner `d48`）的 scope 里也有 `popup.rs`。D79 只动 `toggle` 的定位和显示部分，`webview_memory::showing` / `hidden` 两行原样保留。开工前先 `pnpm tasks conflicts`，并 SendMessage 告诉 D48 的会话。
-- 做完：`cargo test --manifest-path src-tauri/Cargo.toml`（用 `pnpm heavy --`）、`pnpm build:exe`；在任务里写实测清单（Windows 真机：设 `FUYU_CLIPBOARD_TRACE=1` 后唤起 10 次，记下各段耗时；分别用 30 条和 500 条历史测）。
+- 做完：`cargo test --manifest-path src/desktop/tauri/Cargo.toml`（用 `pnpm heavy --`）、`pnpm build:exe`；在任务里写实测清单（Windows 真机：设 `FUYU_CLIPBOARD_TRACE=1` 后唤起 10 次，记下各段耗时；分别用 30 条和 500 条历史测）。
 
 ### D78 剪贴板窗口唤起时不整表重渲染（前端）
 
@@ -113,7 +113,7 @@ D79、D78 的提交交给 `Fuyu-[总控] 全局` 整批合入；合入后请用�
 
 ### 设置窗口
 
-- **每次打开都新建一个 WebView2**：`settings` 窗口是 `create: false`，关掉就销毁。`settings_window::open`（`src-tauri/src/settings_window/mod.rs:16`）每次都新建窗口，重新加载整套前端，再渲染设置页。这是 Windows 上最贵的一步，WebView2 启动比 Mac 的 WKWebView 慢得多。
+- **每次打开都新建一个 WebView2**：`settings` 窗口是 `create: false`，关掉就销毁。`settings_window::open`（`src/desktop/tauri/src/settings_window/mod.rs:16`）每次都新建窗口，重新加载整套前端，再渲染设置页。这是 Windows 上最贵的一步，WebView2 启动比 Mac 的 WKWebView 慢得多。
 - **等前端说「好了」才显示**：窗口建好时是隐藏的。前端在 `SettingsWindow.tsx:60` 等两次 `requestAnimationFrame` 后才调用 `show_settings_window`；一直没调用的话，Rust 侧 2 秒后兜底显示。WebView2 在窗口隐藏时可能不跑 `requestAnimationFrame`，那样每次都要等满 2 秒兜底。要打点确认：如果每次都正好约 2 秒，就是这个原因。
 
 ### 托盘卡片
@@ -142,7 +142,7 @@ D79、D78 的提交交给 `Fuyu-[总控] 全局` 整批合入；合入后请用�
 2. 关设置窗口时改成隐藏、不销毁；再次打开直接显示，前端重新读一次设置、回到该去的页。退出岛、更新重启这些真正退出的路径照常关。
 3. 显示时机：窗口隐藏时 `requestAnimationFrame` 靠不住，改成前端第一次渲染完（`useEffect` 里）就请求显示；Rust 的兜底从 2 秒降到 600 毫秒左右。
 4. 可选，看你定：岛启动后空闲时（例如 10 秒后）在后台预先建好隐藏的设置窗口，第一次打开也快。
-- `--scope`：`src-tauri/src/settings_window/`、`src/desktop/ui/windows/settings/SettingsWindow.tsx`、`src/desktop/ui/windows/settings/api.ts`、`src/desktop/ui/windows/settings/WindowControls.tsx`、`docs/architecture/contracts.md`
+- `--scope`：`src/desktop/tauri/src/settings_window/`、`src/desktop/ui/windows/settings/SettingsWindow.tsx`、`src/desktop/ui/windows/settings/api.ts`、`src/desktop/ui/windows/settings/WindowControls.tsx`、`docs/architecture/contracts.md`
 - 验证：Rust 单元测试（`pnpm heavy --` 排队）、`pnpm build:exe`、`pnpm check`、`pnpm build`、`pnpm test:regression settings`；真机实测清单写进任务。
 
 **D83 托盘卡片打开变快（Windows）**
@@ -151,7 +151,7 @@ D79、D78 的提交交给 `Fuyu-[总控] 全局` 整批合入；合入后请用�
 2. 收到打开事件后，先用上一次的数据量尺寸、显示，四样数据在显示后再刷新（尺寸变了照常 `resize`）。只有第一次打开、还没有旧数据时才等。
 3. 岛启动后空闲时预先建好隐藏的托盘卡片窗口，第一次点击不用现建。
 4. `resize` 之后的显示不再另排一次 `run_on_main_thread`，少排一次队。
-- `--scope`：`src-tauri/src/tray_menu/window.rs`、`src-tauri/src/tray_menu/mod.rs`、`src-tauri/src/lib.rs`（只加预建的调用）、`src/desktop/ui/windows/tray-menu/TrayMenuWindow.tsx`、`src/desktop/ui/windows/tray-menu/useTrayMenuSize.ts`
+- `--scope`：`src/desktop/tauri/src/tray_menu/window.rs`、`src/desktop/tauri/src/tray_menu/mod.rs`、`src/desktop/tauri/src/lib.rs`（只加预建的调用）、`src/desktop/ui/windows/tray-menu/TrayMenuWindow.tsx`、`src/desktop/ui/windows/tray-menu/useTrayMenuSize.ts`
 - 验证：Rust 单元测试（`pnpm heavy --` 排队）、`pnpm build:exe`、`pnpm check`、`pnpm build`、`pnpm test:regression tray`；真机实测清单写进任务。
 
 ### 用户定的（2026-11-16，按推荐）

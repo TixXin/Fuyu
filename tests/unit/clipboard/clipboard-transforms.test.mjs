@@ -6,7 +6,7 @@ const run = (id, text, html) => TRANSFORMS.find((t) => t.id === id).run({ text, 
 const block = (id, text, html) => TRANSFORMS.find((t) => t.id === id).block?.({ text, html }) ?? null;
 
 test("a command split over lines becomes one line", () => {
-  assert.equal(flattenCommand("cargo test --manifest-path src-tauri/Cargo.toml \\\n  --quiet"), "cargo test --manifest-path src-tauri/Cargo.toml --quiet");
+  assert.equal(flattenCommand("cargo test --manifest-path src/desktop/tauri/Cargo.toml \\\n  --quiet"), "cargo test --manifest-path src/desktop/tauri/Cargo.toml --quiet");
   assert.equal(flattenCommand("$ cd app\n$ pnpm install"), "cd app && pnpm install");
   assert.equal(flattenCommand("PS D:/repo> Get-Item a `\n  -Force"), "Get-Item a -Force");
   assert.equal(flattenCommand("docker run\n  -p 80:80\n  nginx"), "docker run -p 80:80 nginx");

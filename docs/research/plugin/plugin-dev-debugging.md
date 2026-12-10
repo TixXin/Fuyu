@@ -1,6 +1,6 @@
 # 插件开发调试：别家怎么做、浮屿缺什么
 
-> 第一轮：2026-12-03。问题：群里有人反馈第三方作者调试浮屿插件不方便，全网看别家插件平台怎么支持开发调试，盘点浮屿现有能力，给出缺口和要做的事。范围：VS Code、Raycast、Obsidian、uTools、Quicker、Chrome MV3、Figma、Stream Deck、Tauri、Electron、Zed 的官方开发文档（来源见文末）；浮屿仓库 `packages/plugin-cli/`、`packages/plugin-base/src/host/`、`docs/plugins/`、`src-tauri/src/plugin_kernel/`，并用脚本实测了开发插件的热重载。相关任务：E89（issue 见任务文件）。
+> 第一轮：2026-12-03。问题：群里有人反馈第三方作者调试浮屿插件不方便，全网看别家插件平台怎么支持开发调试，盘点浮屿现有能力，给出缺口和要做的事。范围：VS Code、Raycast、Obsidian、uTools、Quicker、Chrome MV3、Figma、Stream Deck、Tauri、Electron、Zed 的官方开发文档（来源见文末）；浮屿仓库 `packages/plugin-cli/`、`packages/plugin-base/src/host/`、`docs/plugins/`、`src/desktop/tauri/src/plugin_kernel/`，并用脚本实测了开发插件的热重载。相关任务：E89（issue 见任务文件）。
 
 > 第二轮：2026-12-04。问题：E89 系列（热重载、开发日志、`logs`、`--inspect`、窗口侧日志、设置里的日志和重新加载按钮、`data`）做完以后，从各个方面再看插件开发调试还能怎么完善。范围：重新盘点仓库里作者能用的全部工具（`packages/plugin-cli`、`create-plugin`、`plugin-base/src/host`、`docs/plugins`、官方插件的测试写法）；联网看了第一轮没看的方面：给作者的测试工具（VS Code、Koishi、Cordis、Grafana、JetBrains、WordPress、Obsidian 社区）、兼容和迁移（JetBrains Verifier、Raycast `ray migrate`、Grafana `create-plugin update`、Obsidian `versions.json`）、静态审核（Obsidian ESLint 和每版本扫描、Stream Deck `validate`、WordPress Plugin Check）、AI 辅助开发（llms.txt、文档 MCP、Next.js / Expo / Grafana / Obsidian 模板里的 AGENTS.md、Chrome DevTools for agents、Tauri MCP）、宿主内检查器（Home Assistant 开发者工具、Koishi 沙盒、`@cordisjs/insight`、CrabNebula DevTools、Angular 注入树）、发布后的反馈（Raycast、JetBrains、Chrome Web Store）。来源在文末「第二轮来源」。
 
@@ -139,7 +139,7 @@
 
 ## 来源
 
-浮屿仓库（2026-12-03，`main` 在 b849c2ef0）：`packages/plugin-cli/src/dev.mjs`、`packages/plugin-base/src/host/{kernel,logs,main,reload,sources,versioned,status,access}.mjs`、`vendor/cordis/hmr/lib/index.js`（`_watch` 只盯 `baseDir`）、`src-tauri/src/plugin_kernel/mod.rs`、`docs/plugins/{cli,first-plugin}.md`。
+浮屿仓库（2026-12-03，`main` 在 b849c2ef0）：`packages/plugin-cli/src/dev.mjs`、`packages/plugin-base/src/host/{kernel,logs,main,reload,sources,versioned,status,access}.mjs`、`vendor/cordis/hmr/lib/index.js`（`_watch` 只盯 `baseDir`）、`src/desktop/tauri/src/plugin_kernel/mod.rs`、`docs/plugins/{cli,first-plugin}.md`。
 
 外部（2026-12-03 读过的官方页面）：
 

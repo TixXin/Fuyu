@@ -25,7 +25,7 @@ test("Windows ships the command as bin/fuyu.exe, away from the island's own fuyu
   const root = mkdtempSync(join(tmpdir(), "fuyu-cli-win-"));
   const { run, calls } = fakeCargo(root);
   const staged = buildCli({ root, platform: "win32", env: {}, run });
-  assert.equal(staged, join(root, "src-tauri", "target", "fuyu-cli", "fuyu.exe"));
+  assert.equal(staged, join(root, "src", "desktop", "tauri", "target", "fuyu-cli", "fuyu.exe"));
   assert.equal(readFileSync(staged, "utf8"), "win");
   assert.deepEqual(calls[0].args.slice(0, 4), ["build", "--release", "-p", "fuyu-cli"]);
   assert.deepEqual(cliBundle("win32"), { resources: { "target/fuyu-cli/fuyu.exe": "bin/fuyu.exe" } });
@@ -37,7 +37,7 @@ test("macOS stages a sidecar named with the host triple and honours CARGO_TARGET
   const target = join(root, "publish-target");
   const { run, calls } = fakeCargo(root);
   const staged = buildCli({ root, platform: "darwin", env: { CARGO_TARGET_DIR: target }, run });
-  assert.equal(staged, join(root, "src-tauri", "target", "fuyu-cli", "fuyu-cli-aarch64-apple-darwin"));
+  assert.equal(staged, join(root, "src", "desktop", "tauri", "target", "fuyu-cli", "fuyu-cli-aarch64-apple-darwin"));
   assert.equal(readFileSync(staged, "utf8"), "mac");
   assert.equal(calls[0].env.CARGO_TARGET_DIR, target);
   assert.deepEqual(withCli({ resources: { a: "b" } }, "darwin"), { resources: { a: "b" }, externalBin: ["target/fuyu-cli/fuyu-cli"] });
@@ -48,6 +48,6 @@ test("a failed or missing build stops the release instead of shipping without th
   const root = mkdtempSync(join(tmpdir(), "fuyu-cli-fail-"));
   assert.throws(() => buildCli({ root, platform: "win32", env: {}, run: fakeCargo(root, { status: 101 }).run }), /failed/);
   assert.throws(() => buildCli({ root, platform: "win32", env: {}, run: fakeCargo(root, { writes: false }).run }), /not built/);
-  assert.ok(!existsSync(join(root, "src-tauri", "target", "fuyu-cli", "fuyu.exe")));
+  assert.ok(!existsSync(join(root, "src", "desktop", "tauri", "target", "fuyu-cli", "fuyu.exe")));
   rmSync(root, { recursive: true, force: true });
 });

@@ -57,7 +57,7 @@
 
 1. **内置插件补齐 `provides` 声明**：在 `src/desktop/ui/features/builtins.json` 里为提供公开服务的内置插件补上 `provides` 字段（例如 `translation` → `["translator/v1"]`，`timer` → `["timers/v1", "reminders/v1"]`，`calendar` → `["calendar/v1"]`，`music` → `["media/v1", "lyrics/v1"]` 等）。
 2. **启用前静态冲突检查**：
-   - Rust 的开关表与插件配置管理（`src-tauri/src/plugin_kernel/`）读取所有已启用内置插件的 `provides` 和已安装第三方插件 `package.json` 的 `fuyu.provides` / `fuyu.replaces`。
+   - Rust 的开关表与插件配置管理（`src/desktop/tauri/src/plugin_kernel/`）读取所有已启用内置插件的 `provides` 和已安装第三方插件 `package.json` 的 `fuyu.provides` / `fuyu.replaces`。
    - 当用户在设置 → 插件页打开某个插件（或安装后启用）时，若它声明的 `provides` 与当前已启用的另一个插件重合：
      - 若新插件声明了 `replaces` 包含该服务，或用户在弹窗中确认「用 `<新插件>` 替换 `<旧插件>` 的 `<服务名>`」，则原子地将该服务的拥有权切给新插件（若旧插件只提供这一个功能，自动停用旧插件；若旧插件还管别的部分，在 `plugins.yml` 记录 `disabledServices: ["lyrics/v1"]`，让旧插件跳过该服务的 `provide`）。
      - 插件页在条目上显示「**已替换 `translation` 的 `translator/v1`**」，被替换的内置插件显示「**由 `@someone/deepl` 接管**」并提供「恢复内置」按钮。
@@ -137,17 +137,17 @@
 
 | 编号 | 内容 | `--scope` | 依赖 | 编译 |
 |---|---|---|---|---|
-| **E36.4.1** | **服务替换、启用冲突选择与缺依赖提醒**：`builtins.json` 补齐 `provides`；开关表支持 `disabledServices`（只停用冲突的那项服务而不必关掉整个内置插件）和启用时冲突检测命令；当第三方插件替换某项服务时，窗口内同名内置服务自动让出，改走宿主 WebSocket；插件页显示「谁替换了什么」「在等哪个服务」及冲突选择弹窗；内置插件 `waiting` 超 10 秒在岛上提示 | `packages/plugin-base/`、`src-tauri/src/plugin_kernel/`、`src/desktop/ui/features/builtins.json`、`src/desktop/ui/features/plugin-kernel/`、`src/desktop/ui/windows/settings/PluginsV3SettingsPage.tsx`、`src/desktop/ui/windows/settings/BuiltinPluginsGroup.tsx`、对应 i18n 与测试 | E36.3.23, E36.3.27 | 要 |
+| **E36.4.1** | **服务替换、启用冲突选择与缺依赖提醒**：`builtins.json` 补齐 `provides`；开关表支持 `disabledServices`（只停用冲突的那项服务而不必关掉整个内置插件）和启用时冲突检测命令；当第三方插件替换某项服务时，窗口内同名内置服务自动让出，改走宿主 WebSocket；插件页显示「谁替换了什么」「在等哪个服务」及冲突选择弹窗；内置插件 `waiting` 超 10 秒在岛上提示 | `packages/plugin-base/`、`src/desktop/tauri/src/plugin_kernel/`、`src/desktop/ui/features/builtins.json`、`src/desktop/ui/features/plugin-kernel/`、`src/desktop/ui/windows/settings/PluginsV3SettingsPage.tsx`、`src/desktop/ui/windows/settings/BuiltinPluginsGroup.tsx`、对应 i18n 与测试 | E36.3.23, E36.3.27 | 要 |
 
 ### 第 1 批：7 个接缝（互不重叠，可并行推进）
 
 | 编号 | 接缝 | 要点 | `--scope` | 依赖 | 编译 |
 |---|---|---|---|---|---|
 | **E36.4.2** | **翻译引擎接缝** | 翻译窗口与岛上翻译页统一改调 `translator/v1`；支持插件注册自定义翻译引擎并出现在翻译设置下拉框，也支持整体替换 `translator/v1` | `packages/plugin-services/src/services/translator.*`、`src/desktop/ui/features/translation/`、`src/desktop/ui/windows/translation/`、`tests/unit/translation*` | E36.3.29 | 否 |
-| **E36.4.3** | **歌词来源接缝** | 新增 `lyrics/v1` 服务与 Rust `#[host_service("lyrics.lookup")]`；`useLyrics.ts` 改调 `lyrics/v1`；支持插件注册额外歌词来源或整体替换 `lyrics/v1` | `packages/plugin-services/src/services/lyrics.*`、`src-tauri/src/lyrics/`、`src/desktop/ui/features/media/lyrics/`、`src/desktop/ui/features/media/host/`、`tests/unit/lyrics*` | E36.3.33 | 要 |
+| **E36.4.3** | **歌词来源接缝** | 新增 `lyrics/v1` 服务与 Rust `#[host_service("lyrics.lookup")]`；`useLyrics.ts` 改调 `lyrics/v1`；支持插件注册额外歌词来源或整体替换 `lyrics/v1` | `packages/plugin-services/src/services/lyrics.*`、`src/desktop/tauri/src/lyrics/`、`src/desktop/ui/features/media/lyrics/`、`src/desktop/ui/features/media/host/`、`tests/unit/lyrics*` | E36.3.33 | 要 |
 | **E36.4.4** | **日历来源接缝** | `useCalendar.ts` 改调 `calendar/v1`；支持插件向 `calendar/v1` 注册自定义日历来源并合并日程，或整体替换 `calendar/v1` | `packages/plugin-services/src/services/calendar.*`、`src/desktop/ui/features/calendar/`、`tests/unit/calendar*` | E36.3.30 | 否 |
 | **E36.4.5** | **AI 代理接入接缝** | `agents/v1` 支持插件贡献外部会话列表、窗口聚焦器与额度来源；会话环、用量环与 Agent 页无感汇总 | `packages/plugin-services/src/services/agents.*`、`src/desktop/ui/features/agent-status/`、`tests/unit/agents*` | E36.3.37 | 否 |
-| **E36.4.6** | **剪贴板动作接缝** | `clipboard/v1` 补 `copyText` / `pasteText`；开放剪贴板动作注册表，接入弹窗 `ClipboardActionPanel` 与剪贴板页 | `packages/plugin-services/src/services/clipboard.*`、`src-tauri/src/clipboard/`、`src/desktop/ui/features/clipboard/`、`tests/unit/clipboard*` | E36.3.34 | 要 |
+| **E36.4.6** | **剪贴板动作接缝** | `clipboard/v1` 补 `copyText` / `pasteText`；开放剪贴板动作注册表，接入弹窗 `ClipboardActionPanel` 与剪贴板页 | `packages/plugin-services/src/services/clipboard.*`、`src/desktop/tauri/src/clipboard/`、`src/desktop/ui/features/clipboard/`、`tests/unit/clipboard*` | E36.3.34 | 要 |
 | **E36.4.7** | **截图后动作接缝** | 开放截图后动作注册表；把「加进中转、发给 Agent、翻译」迁为内置注册项，支持插件往截图通知卡片和历史面板加动作 | `packages/plugin-services/src/services/screenshot.*`、`src/desktop/ui/features/screenshot/`、`tests/unit/screenshot*` | E36.3.35 | 否 |
 | **E36.4.8** | **消息来源接缝** | 新增 `messages/v1`；把邮箱、QQ、微信三个来源抽成标准消息来源注册项；支持插件推送到达通知、注册新消息来源或替换内置来源 | `packages/plugin-services/src/services/messages.*`、`src/desktop/ui/features/messages/`、`tests/unit/messages*` | E36.3.44 | 否 |
 

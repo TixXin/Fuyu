@@ -6,7 +6,7 @@
 
 - **#646 的原因已经确认**：
   - 2026-05 起 Antigravity 分成了两款产品。原来的 VS Code 分支改名叫「Antigravity IDE」，Windows 上的程序是 `Antigravity IDE.exe`；新出的代理平台叫「Antigravity 2.0」，程序还叫 `Antigravity.exe`。[1][4][5]
-  - 我们在 Windows 上找窗口时，把程序文件名转小写、去掉扩展名，再和写死的 `antigravity` 比（`src-tauri/src/agent_status/focus.rs` 的 `prefer_app`、`window_focus.rs` 的 `app_name`）。`antigravity ide` 对不上，所以找不到窗口。
+  - 我们在 Windows 上找窗口时，把程序文件名转小写、去掉扩展名，再和写死的 `antigravity` 比（`src/desktop/tauri/src/agent_status/focus.rs` 的 `prefer_app`、`window_focus.rs` 的 `app_name`）。`antigravity ide` 对不上，所以找不到窗口。
   - 报告人的回复也对上了：浮屿 0.3.10-beta.2，程序名 `Antigravity IDE.exe`。
   - 报告人贴了 `agent-focus.log`，共 49 次点击：
     - 48 次是 `process=unknown, prefer=antigravity | not found`。也就是说进程链从来没找到过，按 `antigravity` 找程序也落空，最后按文件夹名比窗口标题这一步也没找到。
@@ -75,18 +75,18 @@
 5. https://github.com/fleetdm/fleet/blob/main/ee/maintained-apps/inputs/winget/antigravity-ide.json
 6. https://discuss.ai.google.dev/t/fix-for-antigravity-2-0-hijacking-the-ide-and-how-to-restore-your-lost-settings-extensions-for-windows-user/146158
 7. https://github.com/edison7009/EchoBird/blob/main/tools/antigravitydesktop/paths.json
-8. https://github.com/jlcodes99/cockpit-tools/blob/main/src-tauri/src/modules/process_launch_candidates.rs
+8. https://github.com/jlcodes99/cockpit-tools/blob/main/src/desktop/tauri/src/modules/process_launch_candidates.rs
 9. https://github.com/Homebrew/homebrew-cask/blob/main/Casks/a/antigravity-ide.rb
 10. https://github.com/Homebrew/homebrew-cask/blob/main/Casks/a/antigravity.rb
-11. https://github.com/jlcodes99/cockpit-tools/blob/main/src-tauri/src/modules/process_path_resolution.rs
+11. https://github.com/jlcodes99/cockpit-tools/blob/main/src/desktop/tauri/src/modules/process_path_resolution.rs
 12. https://github.com/yuaotian/antigravity-proxy/blob/main/docs/antigravity-2.0-issue-85.md
-13. https://github.com/lbjlaq/Antigravity-Manager/blob/main/src-tauri/src/modules/process.rs
+13. https://github.com/lbjlaq/Antigravity-Manager/blob/main/src/desktop/tauri/src/modules/process.rs
 14. https://discuss.ai.google.dev/t/do-antigravity-ide-2-0-actually-execute-plugin-hooks-pretooluse-posttooluse-or-is-that-cli-only-right-now/176814
 15. https://antigravity.google/docs/hooks.md
 16. https://github.com/karabogadev/crewnotch/blob/main/CrewNotch/Resources/crewnotch-hook.py
 17. https://github.com/karabogadev/crewnotch/blob/main/CrewNotch/Services/Window/SessionFocuser.swift
 18. https://github.com/raycast/extensions/blob/main/extensions/visual-studio-code-recent-projects/src/utils/editor.ts
-19. https://github.com/jlcodes99/cockpit-tools/blob/main/src-tauri/src/modules/process_detection_matching.rs
+19. https://github.com/jlcodes99/cockpit-tools/blob/main/src/desktop/tauri/src/modules/process_detection_matching.rs
 20. https://github.com/yuaotian/antigravity-proxy/blob/main/src/hooks/ProcessName.hpp
 21. https://github.com/wxtsky/CodeIsland/blob/main/Sources/CodeIslandCore/SessionSnapshot.swift
 22. https://github.com/littlemelon77/hey-claude/blob/main/Sources/HeyClaudeKit/Config/LaunchTarget.swift

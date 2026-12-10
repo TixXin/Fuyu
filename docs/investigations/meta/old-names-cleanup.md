@@ -39,7 +39,7 @@
 
 | 什么 | 在哪 | 怎么改 |
 |---|---|---|
-| `FOCUSD_DEV_LANE`、`FOCUSD_DEV_LANE_CENTER` | `src-tauri/src/dev_lane.rs`、`scripts/stop-running-island.mjs`、`scripts/plugins-v3/install-demo.mjs`、`src-tauri/AGENTS.md` | 改成 `FUYU_DEV_LANE*`，旧名照样读一段时间（用户的终端里可能设着） |
+| `FOCUSD_DEV_LANE`、`FOCUSD_DEV_LANE_CENTER` | `src/desktop/tauri/src/dev_lane.rs`、`scripts/stop-running-island.mjs`、`scripts/plugins-v3/install-demo.mjs`、`src/desktop/tauri/AGENTS.md` | 改成 `FUYU_DEV_LANE*`，旧名照样读一段时间（用户的终端里可能设着） |
 | `FOCUSD_VERIFY_NOTIFICATIONS` 等三个 | `notification_diagnostics.rs`、`scripts/verify-first-run-notifications.ps1` | 两边一起改成 `FUYU_*`，临时目录 `FocuSD-notification-verification` 一起改 |
 | `FOCUSD_SESSION_NAME` | `scripts/tasks/tasks.mjs` | 认 `FUYU_SESSION_NAME`，旧名照样读 |
 | 早就不存在的旧产物名 | `scripts/stop-running-island.mjs` 的 `focusd-island.exe`、`fly-island.exe`；`scripts/prune-build-cache.mjs` 的 `focusd_island*` | 删掉（`target` 里的旧产物 2026-11-10 后早过了 3 天的清理期） |
@@ -50,7 +50,7 @@
 
 - `docs/features/*`（agent-status-hooks、updater、timer、data-home 等 13 份）、`docs/architecture/` 下的当前文档（agent/、collapsed-bar-items、data-storage、overview、platforms、workflow）、`docs/design/collapsed-bar.md`：讲当前行为的地方换成新名字；说明旧名兼容的句子并到 contracts.md 的新节里，原处只留链接。
 - `contracts.md`：把散在各节的「改名前是 …」收拢成一节「改名兼容（D17）」，就是下面 B 类那张表，写上每条在哪、什么时候能删。
-- `AGENTS.md` 第 17、122、125 行和 `src/desktop/ui/AGENTS.md`、`src-tauri/AGENTS.md` 里的旧名：项目概览那句「改名前叫 FocuSD Island，仓库名 fly-island」和对外契约里的「改名前是 …」改成一句链接到 contracts.md 的新节（改规则文件要先加载 `fuyu-skill-writing`）。`src/desktop/ui/AGENTS.md` 和 `src-tauri/AGENTS.md` 里的 `focusd.cc-connect` 这类内置插件 id 等 E36.3 迁完再改。
+- `AGENTS.md` 第 17、122、125 行和 `src/desktop/ui/AGENTS.md`、`src/desktop/tauri/AGENTS.md` 里的旧名：项目概览那句「改名前叫 FocuSD Island，仓库名 fly-island」和对外契约里的「改名前是 …」改成一句链接到 contracts.md 的新节（改规则文件要先加载 `fuyu-skill-writing`）。`src/desktop/ui/AGENTS.md` 和 `src/desktop/tauri/AGENTS.md` 里的 `focusd.cc-connect` 这类内置插件 id 等 E36.3 迁完再改。
 - README 末尾「2026 年 11 月由 fly-island 改名为浮屿」和 9 份翻译：**等用户定**（见下面问题 3）。
 - 不改：`docs/investigations/` 里的排查记录（写的是当时的事），进行中任务文件里的旧 id（随任务归档）。
 
@@ -66,7 +66,7 @@
 
 | 兼容什么 | 在哪 | 删了会怎样 |
 |---|---|---|
-| 旧数据目录 `com.focusd.island`、旧安装项、旧 exe、旧凭据 | `src-tauri/src/rename_migration/`（已经是一个模块） | 老用户升级后数据、凭据全空 |
+| 旧数据目录 `com.focusd.island`、旧安装项、旧 exe、旧凭据 | `src/desktop/tauri/src/rename_migration/`（已经是一个模块） | 老用户升级后数据、凭据全空 |
 | localStorage `focusd-island-*` → `fuyu-*` | `src/desktop/ui/lib/renamedKeys.ts`（已经是一个文件） | 同上 |
 | 开机自启旧值 `FocuSD Island` | `system/startup.rs` | 旧值留在注册表，开机启动两次或指向不存在的 exe |
 | Agent hook 旧签名 `focusd-agent-`、旧标记块、旧请求头 `x-focusd-remote` | `agent_status/{mod,claude_hooks,codex_hooks}.rs`、`agent_approval/http.rs` | 用户机器上的旧 hook 不再被识别成「需要修复」，旧块永远留在配置里 |
@@ -89,7 +89,7 @@
 133 个文件、844 处，占了总数的一半：
 
 - `plugins/examples/dev.focusd.*`（7 个示例插件、31 个文件、451 处）、`plugins/packages/*.zip`（已签名发布）、`plugins/market/`、`plugins/drafts/`、`plugins/index.json`（签名的市场索引，地址还是 `TixXin/fly-island`，给旧版岛屿读）。
-- `src-tauri/src/plugin_host/`：内置插件 id `focusd.*`、`FOCUSD_PLUGIN_*` 环境变量、旧清单名、`--focusd-*` CSS 变量、`acquireFocusdApi`、页面来源 `*.plugin.focusd.invalid`、签名域串 `focusd-plugin-package/1`。
+- `src/desktop/tauri/src/plugin_host/`：内置插件 id `focusd.*`、`FOCUSD_PLUGIN_*` 环境变量、旧清单名、`--focusd-*` CSS 变量、`acquireFocusdApi`、页面来源 `*.plugin.focusd.invalid`、签名域串 `focusd-plugin-package/1`。
 - 前端里内置插件的 id 常量 `focusd.cc-connect`、`focusd.ssh-proxy-tunnel`、`focusd.center-pattern`、`focusd.claude-usage`、`focusd.session-ring`：E36.3.39–E36.3.45 把它们迁成第 3 版内置插件时自然换掉，第 3 版用不带前缀的 id（计时器已经是 `timer`）；`plugin_kernel/v2_builtins.rs` 里从 `focusd.*` 迁设置的映射要留到 E36.6。
 - `packages/fuyu-plugin`、`packages/create-fuyu-plugin`、`packages/powershell`、`plugins/sdk`、`plugins/schema`、`scripts/plugins/` 的旧名兼容（`focusd-plugin.json`、`.focusdignore`、`*-Focusd*` 别名、`lib/focusd.ps1`）；`docs/plugins/`、`docs/architecture/plugins/{v1-design,v2-platform,author-signing,builtins}.md`；对应的 `tests/scripts/*-plugin.test.mjs`。
 - 理由：改名计划定过「旧名字至少保留到插件 API 下一个大版本」，第 3 版就是这个大版本；示例插件改 id 或改 `lib/` 要升版本、用作者密钥重新签名，而 E36.6 本来就要用新接口把 7 个官方插件整体重写、删掉整个第 2 版。现在单独改是白干一遍，还会撞正在跑的 E36.3 任务。
@@ -122,9 +122,9 @@
 | 任务 | 内容 | `--scope` | 能不能马上开 | 验证 |
 |---|---|---|---|---|
 | D81 | 父任务：去掉旧名（A 类全部，B / C / E 的去向写在任务里） | — | — | — |
-| D81.1 | A1 Rust 内部名字、测试样例、内部协议标记，加 E 类的 IMAP ID | 上面 A1 表里的文件，`src-tauri/src/mail/client_id.rs`、`src-tauri/examples/probes/qq_notification.rs` | 马上；开工前 `pnpm tasks conflicts` 看 D48（截图、剪贴板弹窗、翻译）有没有碰同一个文件，`agent_status/` 要确认 E36.3.37 还没认领 | `cargo test`、`pnpm build:exe`，`pnpm mq:try` 拿 Windows CI |
-| D81.2 | A2 剪贴板导出文件名、音效包清单名 | `src-tauri/src/clipboard_history/transfer.rs`、`src/desktop/ui/features/agent-status/sounds/`、`src/desktop/ui/i18n/sections/settings/sounds.ts`、`tests/unit/agent/agent-sounds.test.mjs`、`docs/architecture/contracts.md` | 马上，和 D81.1 并行（文件不重叠） | `cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build`，设置窗口的回归页 |
-| D81.3 | A3 开发工具的环境变量和脚本 | `src-tauri/src/dev_lane.rs`、`src-tauri/src/dev_lane/`、`src-tauri/src/notification_diagnostics.rs`、`scripts/{stop-running-island,prune-build-cache,verify-first-run-notifications}.*`、`scripts/plugins-v3/install-demo.mjs`、`scripts/tasks/`、对应的 `tests/scripts/` | 等 D81.1 或 D81.2 有一个做完（同时最多 2 个要编译的会话） | `cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build` |
+| D81.1 | A1 Rust 内部名字、测试样例、内部协议标记，加 E 类的 IMAP ID | 上面 A1 表里的文件，`src/desktop/tauri/src/mail/client_id.rs`、`src/desktop/tauri/examples/probes/qq_notification.rs` | 马上；开工前 `pnpm tasks conflicts` 看 D48（截图、剪贴板弹窗、翻译）有没有碰同一个文件，`agent_status/` 要确认 E36.3.37 还没认领 | `cargo test`、`pnpm build:exe`，`pnpm mq:try` 拿 Windows CI |
+| D81.2 | A2 剪贴板导出文件名、音效包清单名 | `src/desktop/tauri/src/clipboard_history/transfer.rs`、`src/desktop/ui/features/agent-status/sounds/`、`src/desktop/ui/i18n/sections/settings/sounds.ts`、`tests/unit/agent/agent-sounds.test.mjs`、`docs/architecture/contracts.md` | 马上，和 D81.1 并行（文件不重叠） | `cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build`，设置窗口的回归页 |
+| D81.3 | A3 开发工具的环境变量和脚本 | `src/desktop/tauri/src/dev_lane.rs`、`src/desktop/tauri/src/dev_lane/`、`src/desktop/tauri/src/notification_diagnostics.rs`、`scripts/{stop-running-island,prune-build-cache,verify-first-run-notifications}.*`、`scripts/plugins-v3/install-demo.mjs`、`scripts/tasks/`、对应的 `tests/scripts/` | 等 D81.1 或 D81.2 有一个做完（同时最多 2 个要编译的会话） | `cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build` |
 | D81.4 | A4 当前文档、`contracts.md` 新节、三份 AGENTS.md | 上面 A4 列的文档 | 马上，只写文档不算编译名额；`contracts.md` 等 D81.2 提交后再动，免得同时改 | 无需构建，Markdown 能读；改 AGENTS.md 先加载 `fuyu-skill-writing` |
 | D81.5 | A5 前端测试样例 | `tests/regression/`、`tests/unit/` 里的样例 | 等 E36.3.51、E36.3.37 合入 | `pnpm check`、`pnpm test:regression --update-snapshots`（快照只该变样例文字） |
 

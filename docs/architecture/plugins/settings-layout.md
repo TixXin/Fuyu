@@ -24,7 +24,7 @@
 |---|---|---|
 | **1. 布局渲染分支** | [SettingsWindow.tsx](/src/desktop/ui/windows/settings/SettingsWindow.tsx) | 直接做 `layout === "island" ? <IslandFirstLayout> : <LayoutEditor>` 二选一，没有布局插槽分发 |
 | **2. 布局清单与存储** | [storage.ts](/src/desktop/ui/windows/settings/island-first/storage.ts)、[LayoutSwitch.tsx](/src/desktop/ui/windows/settings/island-first/LayoutSwitch.tsx) | `SETTINGS_LAYOUTS` 写死为 `["classic", "island"]`，未知值一律回退 `"classic"`；右上角「布局」菜单无法发现插件注册的布局 |
-| **3. Rust 窗口尺寸记忆** | [sizing.rs](/src-tauri/src/settings_window/sizing.rs)、[bounds.rs](/src-tauri/src/settings_window/bounds.rs) | `SettingsLayout` 为闭枚举 `{ Island, Classic }`，`LayoutSizes` 只有两个固定字段；外部布局既不能声明默认窗口尺寸，也无法按布局独立记忆用户拖过的窗口大小 |
+| **3. Rust 窗口尺寸记忆** | [sizing.rs](/src/desktop/tauri/src/settings_window/sizing.rs)、[bounds.rs](/src/desktop/tauri/src/settings_window/bounds.rs) | `SettingsLayout` 为闭枚举 `{ Island, Classic }`，`LayoutSizes` 只有两个固定字段；外部布局既不能声明默认窗口尺寸，也无法按布局独立记忆用户拖过的窗口大小 |
 | **4. 布局所需上下文未开放** | [LayoutEditor.tsx](/src/desktop/ui/windows/settings/LayoutEditor.tsx)、[IslandFirstLayout.tsx](/src/desktop/ui/windows/settings/island-first/IslandFirstLayout.tsx) | 分类清单/多语言标题/图标、当前页 `{children}`、拼音与同义词搜索、版本 `whatsNew` 未读角标、功能总开关、页头操作区 `titleAction`、Windows 窗口控制按钮与换页动效全是 `windows/settings/` 内部私有 |
 | **5. 冷启动加载时序** | [SettingsWindow.tsx](/src/desktop/ui/windows/settings/SettingsWindow.tsx)、[PluginShortcutOwners.tsx](/src/desktop/ui/windows/settings/PluginShortcutOwners.tsx) | 设置窗口挂载后立刻 `showSettingsWindow()`；外部插件须连上 Node 宿主后异步 `import()`，晚于首帧且目前仅由快捷键页 runner 间接拉起，直接展示会产生先闪经典侧栏再跳变的问题 |
 | **6. 故障兜底与防自锁** | — | 布局插件包裹整个设置窗口，若渲染报错、漏渲染「布局」切换菜单或遮挡「插件」页，用户将无法进入插件页停用它 |
@@ -153,7 +153,7 @@ export interface SettingsLayoutProps {
 - 放宽 `fuyu-settings-layout` 为任意合法布局 ID 字符串（字符集 `[a-z0-9._:-]`，最长 64 字符），非法值回退 `"classic"`。
 - **区分“配置偏好”与“当前生效布局”**：当用户选了外部布局 `foo:compact`，但该插件当前未安装、被禁用、加载超时或运行崩溃时，界面临时回退 `"classic"`，**不覆写 `localStorage`**；仅在用户主动通过「布局」菜单或逃生快捷键切换时才写入新值。这样可以避免插件热重载或版本升级期间无故重置用户的布局偏好。
 
-### 2. Rust 侧泛化（`src-tauri/src/settings_window/`）
+### 2. Rust 侧泛化（`src/desktop/tauri/src/settings_window/`）
 
 - `sizing.rs`：将 `enum SettingsLayout { Island, Classic }` 替换为透明新类型 `SettingsLayoutId(String)`，默认值为 `"classic"`；保留 `CLASSIC_WANTED`（`980×720`）与 `ISLAND_WANTED`（`1120×760`），其余布局使用前端传入的 `default_size`（经 `[min, screen - 2*margin]` 钳制，缺省 `CLASSIC_WANTED`）。
 - `bounds.rs`：`LayoutSizes` 从两个具名字段 `{ island, classic }` 升级为 `BTreeMap<String, Size>`：
@@ -233,7 +233,7 @@ sequenceDiagram
 
 | 阶段 | 内容 | 涉及范围 | 验收标准 |
 |---|---|---|---|
-| **Phase 1：插槽与内核泛化** | 1. 协议注册 `settings.layout/v1`（实验态）；<br>2. Rust `settings_window` 泛化 `SettingsLayoutId(String)` + `BTreeMap<String, Size>`；<br>3. 前端 `fuyu-settings-layout` 与 `LayoutSwitch` 动态读插槽；<br>4. 将内置 `classic` 与 `island` 迁入该插槽自举 | `packages/plugin-base/`、`src/desktop/ui/features/plugin-kernel/`、`src/desktop/ui/windows/settings/`、`src-tauri/src/settings_window/` | 内置两种布局行为、尺寸记忆、快捷搜索与全部既有设置回归页 100% 无回归；Rust 兼容读取旧版 `settings-window.json` |
+| **Phase 1：插槽与内核泛化** | 1. 协议注册 `settings.layout/v1`（实验态）；<br>2. Rust `settings_window` 泛化 `SettingsLayoutId(String)` + `BTreeMap<String, Size>`；<br>3. 前端 `fuyu-settings-layout` 与 `LayoutSwitch` 动态读插槽；<br>4. 将内置 `classic` 与 `island` 迁入该插槽自举 | `packages/plugin-base/`、`src/desktop/ui/features/plugin-kernel/`、`src/desktop/ui/windows/settings/`、`src/desktop/tauri/src/settings_window/` | 内置两种布局行为、尺寸记忆、快捷搜索与全部既有设置回归页 100% 无回归；Rust 兼容读取旧版 `settings-window.json` |
 | **Phase 2：冷启动、隔离与防自锁** | 1. `SettingsWindow` 主动拉起 `pluginRuntime("settings")` 并实现 `300ms` 等待窗口；<br>2. `<SettingsLayoutBoundary>` 崩溃降级与警告条；<br>3. `Cmd/Ctrl+Shift+L` 逃生快捷键 + 漏渲染 `layoutSwitch` 兜底浮钮 + 安全模式锁定 | `src/desktop/ui/windows/settings/`、`tests/regression/settings/`、`tests/unit/settings/` | 新增回归页覆盖：正常切换外部布局、超时回退、渲染抛错降级、漏渲染 `layoutSwitch` 自动补兜底按钮、逃生快捷键切回 |
 | **Phase 3：作者工具链与首个示例验证** | 1. 补齐 `*.d.mts` 类型与 `docs/plugins/` 作者指南；<br>2. `plugin-review` 增加布局插件静态红线规则；<br>3. 编写 1 个真实示例/官方布局插件并在 Windows + macOS 真机验收，决定是否转正 | `packages/plugin-base/`、`packages/plugin-review/`、`packages/create-plugin/`、`docs/plugins/` | 外部作者能按文档独立打包并加载一个完整设置布局插件，通过 `plugin-cli check` 与双平台真机验收 |
 

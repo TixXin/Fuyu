@@ -169,7 +169,7 @@ flowchart TD
    - 通过 `taiki-e/install-action@nextest` 几秒装好预编译二进制，用 `cargo nextest run --workspace --retries 2` 替代 `cargo test`（doc tests 单独跑 `cargo test --doc`），并发度大幅提升且自带偶发失败重试。
    - **顺手查一次为什么 `rust-macos` 要跑 228 秒**：`ci.yml` 中 `rust-macos` 既跑 `cargo test` 又跑 `cargo clippy --all-targets`，两次编译目标略有差异会触发额外编译；配合 `Swatinem/rust-cache` + `nextest` 可明显压缩。
 3. **`winrel` 本机启用 `sccache`**：
-   - `winrel` 上 `wt/1..3` 为了隔离 `.cargo-lock` 各自维护独立 `src-tauri/target`，互不共享编译缓存。在 `winrel` 安装 `sccache` 并指向本机 NVMe 磁盘目录（如 `C:/fuyu-runner/sccache-cache`，上限 30 GB），3 个 worktree 切换分支时编译 crate 直接命中缓存，不再各自重复编。
+   - `winrel` 上 `wt/1..3` 为了隔离 `.cargo-lock` 各自维护独立 `src/desktop/tauri/target`，互不共享编译缓存。在 `winrel` 安装 `sccache` 并指向本机 NVMe 磁盘目录（如 `C:/fuyu-runner/sccache-cache`，上限 30 GB），3 个 worktree 切换分支时编译 crate 直接命中缓存，不再各自重复编。
 
 ### P2：双阶段锁分离与高并发演进边界
 

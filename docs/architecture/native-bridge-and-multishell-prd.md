@@ -47,7 +47,7 @@ last_reviewed: 2026-12-09
 
 ```mermaid
 flowchart TB
-  subgraph OS["操作系统层 (Rust · src-tauri/src/win32 & macos)"]
+  subgraph OS["操作系统层 (Rust · src/desktop/tauri/src/win32 & macos)"]
     O1["Desktop Layer\n(Progman Owner / NSWindow DesktopLevel)"]
     O2["Accessibility Engine (新增)\n(Windows IUIAutomation / macOS AXUIElement + AXManualAccessibility)"]
     O3["Window Capture & Focus\n(DeepLink · PTY/tmux · 窗口压缩截屏)"]
@@ -171,7 +171,7 @@ sequenceDiagram
 
 #### M2.1 Rust 原生无障碍与窗口截屏服务 `computer-control/v1`
 
-- **架构归属**：`src-tauri/src/win32/ui_automation.rs`（Win32 `IUIAutomation` + `SendMessageW`）、`src-tauri/src/macos/accessibility.rs`（`AXUIElement` + `AXManualAccessibility`），通过 `src-tauri/src/platform.rs` 暴露统一签名，业务与授权收口在 `src-tauri/src/plugin_kernel/computer_control.rs`。
+- **架构归属**：`src/desktop/tauri/src/win32/ui_automation.rs`（Win32 `IUIAutomation` + `SendMessageW`）、`src/desktop/tauri/src/macos/accessibility.rs`（`AXUIElement` + `AXManualAccessibility`），通过 `src/desktop/tauri/src/platform.rs` 暴露统一签名，业务与授权收口在 `src/desktop/tauri/src/plugin_kernel/computer_control.rs`。
 - **核心接口（遵循 `Observe → Act → Verify`）**：
   - `listWindows()` → `[{ windowId, pid, appName, bundleOrExe, title, bounds, isFocused, isMinimized, restricted }]`（需 `computer:read`）
   - `snapshot({ windowId, maxDepth?, interactiveOnly? })` → `{ generationId, windowId, takenAt, nodes: [{ ref, role, name, value?, bounds, actions[], enabled, focused }] }`（Electron 窗口自动置 `AXManualAccessibility=true` / UIA 首次重试；单次扫描目标 P95 < 300ms）
@@ -274,13 +274,13 @@ flowchart LR
 | 任务号 | Issue | 阶段 | 标题 | 核心交付与边界 | 涉及主要目录 | 前置依赖 | 真机依赖 |
 |---|---|---|---|---|---|---|---|
 | **`E113`** | [#1838](https://github.com/TixXin/Fuyu/issues/1838) | 总纲 | 下一代架构总纲：多形态壳、非侵入式原生 Agent 接管、手机远控与桌面操控引擎 | 追踪 M0–M3 全部子单、架构契约与验收口径 | `docs/architecture/` | 无 | — |
-| **`E113.1`** | [#1839](https://github.com/TixXin/Fuyu/issues/1839) | M0 | 新增统一会话历史增量读取服务 `agents.transcript/v1` | Rust 增量解析为 Session IR，严格按 `Claude (CLI+Desktop) > Antigravity > Codex > DeepSeek > WorkBuddy > Cursor` 覆盖，无人订阅零开销 | `src-tauri/src/agent_status/` `packages/plugin-services/` | 无 | 否（全单测可验） |
-| **`E113.2`** | [#1840](https://github.com/TixXin/Fuyu/issues/1840) | M0 | 新增三层会话控制路由服务 `agents.control/v1` 与 L1 终端注入 | 定义 `capabilities`/`sendPrompt`/`registerAdapter`；实现 L1 终端（tmux/WezTerm/VS Code 扩展/CLI）静默注入 | `src-tauri/src/agent_status/` `packages/plugin-services/` | `E113.1` | 抽测一次 |
+| **`E113.1`** | [#1839](https://github.com/TixXin/Fuyu/issues/1839) | M0 | 新增统一会话历史增量读取服务 `agents.transcript/v1` | Rust 增量解析为 Session IR，严格按 `Claude (CLI+Desktop) > Antigravity > Codex > DeepSeek > WorkBuddy > Cursor` 覆盖，无人订阅零开销 | `src/desktop/tauri/src/agent_status/` `packages/plugin-services/` | 无 | 否（全单测可验） |
+| **`E113.2`** | [#1840](https://github.com/TixXin/Fuyu/issues/1840) | M0 | 新增三层会话控制路由服务 `agents.control/v1` 与 L1 终端注入 | 定义 `capabilities`/`sendPrompt`/`registerAdapter`；实现 L1 终端（tmux/WezTerm/VS Code 扩展/CLI）静默注入 | `src/desktop/tauri/src/agent_status/` `packages/plugin-services/` | `E113.1` | 抽测一次 |
 | **`E113.3`** | [#1841](https://github.com/TixXin/Fuyu/issues/1841) | M0 | 开放高频官方插件只读数据服务（供桌面组件与手机端复用） | 沿 `fuyu.weather/v1` 样板为 `pomodoro`/`countdown`/`world-clock`/`stock` 开放只读 `fuyu.<name>/v1` 数据服务，衔接 `#1609` | `plugins/v3/official/*` `packages/plugin-services/` | 无 | 否 |
 | **`E113.4`** | [#1842](https://github.com/TixXin/Fuyu/issues/1842) | M1 | 开源无状态 E2EE 盲中继与自托管部署包（含官方会员鉴权与推送预留） | 无状态 WSS 盲中继 + Docker Compose 一键自托管部署包 + 可选会员令牌鉴权/限流/APNs·FCM 唤醒钩子 | 独立部署包（官方节点挂 `fuyu-desktop`） | 无 | 否（全单测） |
-| **`E113.5`** | [#1843](https://github.com/TixXin/Fuyu/issues/1843) | M1 | 开发桌面远控网关插件 `@fuyu/mobile-bridge`（扫码配对、E2EE、三路选路） | 按需加载桌面插件 + 共享 TS 包 `@fuyu/mobile-client`：5 分钟二维码配对、设备吊销、LAN→Tailscale→盲中继三路竞速 | `plugins/v3/official/mobile-bridge/` `src-tauri/src/plugin_kernel/` | `E113.1`, `E113.2`, `E113.4` | 需局域网+外出真机 |
+| **`E113.5`** | [#1843](https://github.com/TixXin/Fuyu/issues/1843) | M1 | 开发桌面远控网关插件 `@fuyu/mobile-bridge`（扫码配对、E2EE、三路选路） | 按需加载桌面插件 + 共享 TS 包 `@fuyu/mobile-client`：5 分钟二维码配对、设备吊销、LAN→Tailscale→盲中继三路竞速 | `plugins/v3/official/mobile-bridge/` `src/desktop/tauri/src/plugin_kernel/` | `E113.1`, `E113.2`, `E113.4` | 需局域网+外出真机 |
 | **`E113.6`** | [#1844](https://github.com/TixXin/Fuyu/issues/1844) | M1 | 基于 React Native + Expo 开发手机远控 App（支持自托管与官方托管） | iOS/Android App（含 Expo Web 自托管导出）：复用 `@fuyu/mobile-client`，扫码配对、实时对话流、审批卡片、L1 回复、待办同步、自托管地址与会员入口 | 独立 Expo 应用工程 | `E113.5` | 需 iOS/Android 真机 |
-| **`E113.7`** | [#1845](https://github.com/TixXin/Fuyu/issues/1845) | M2 | 新增 Rust 原生桌面无障碍与截屏服务 `computer-control/v1`（含 L1/L2 安全护栏） | Win32 `IUIAutomation`/`SendMessageW` + macOS `AXUIElement`（自动 `AXManualAccessibility=true`）；`@ref`/`STALE_REF`、窗口截屏；复用 `#1783` 授权、硬黑名单、锁屏阻断、限速、审计与急停 | `src-tauri/src/win32/` `src-tauri/src/macos/` `src-tauri/src/plugin_kernel/` `packages/plugin-services/` | 无（可与 M1 并行） | **是（双端真机）** |
+| **`E113.7`** | [#1845](https://github.com/TixXin/Fuyu/issues/1845) | M2 | 新增 Rust 原生桌面无障碍与截屏服务 `computer-control/v1`（含 L1/L2 安全护栏） | Win32 `IUIAutomation`/`SendMessageW` + macOS `AXUIElement`（自动 `AXManualAccessibility=true`）；`@ref`/`STALE_REF`、窗口截屏；复用 `#1783` 授权、硬黑名单、锁屏阻断、限速、审计与急停 | `src/desktop/tauri/src/win32/` `src/desktop/tauri/src/macos/` `src/desktop/tauri/src/plugin_kernel/` `packages/plugin-services/` | 无（可与 M1 并行） | **是（双端真机）** |
 
 ### 第二批待立项任务（M0/M1 跑通后建单）
 

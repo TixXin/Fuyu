@@ -31,7 +31,7 @@ WebView2 画网页用的缩放（`RasterizationScale`）默认是「显示器缩
 证据：
 
 - 五个窗口的尺寸代码互不相干（`tray_menu/window.rs`、`island/screen.rs`、`onboarding_window/` 等），却同时出问题，共同点只有「CSS 像素 × `scale_factor()`」这一步。
-- wry 0.57.2、tauri-runtime-wry 2.12.5 和 `src-tauri/src/` 里都没有碰 `RasterizationScale`、`ShouldDetectMonitorScaleChanges`，走的是 WebView2 的默认行为。
+- wry 0.57.2、tauri-runtime-wry 2.12.5 和 `src/desktop/tauri/src/` 里都没有碰 `RasterizationScale`、`ShouldDetectMonitorScaleChanges`，走的是 WebView2 的默认行为。
 - 微软文档写明这个缩放是显示器 DPI 和用户文本缩放的乘积；WebView2 团队在反馈里确认是按文本大小整体放大内容，不是只放大文字。
 
 没确认的：出问题那台电脑的文本大小到底是多少。
@@ -61,10 +61,10 @@ WebView2 画网页用的缩放（`RasterizationScale`）默认是「显示器缩
 
 | 文件 | 内容 |
 |---|---|
-| `src-tauri/src/win32/webview_scale.rs`（新） | 平台层，`unsafe` 只在这里。`pin(controller, scale)`：把 `ICoreWebView2Controller` 转成 `ICoreWebView2Controller3`，`SetShouldDetectMonitorScaleChanges(false)`，再 `SetRasterizationScale(scale)`。转不了（WebView2 运行时太旧）就返回错误，调用方只记日志、保持现状 |
-| `src-tauri/src/webview_scale.rs`（新）和 `webview_scale_unsupported.rs`（Mac 上的空实现） | `attach(webview)`：取窗口的 `scale_factor()`，`with_webview` 拿到控制器后调 `pin`。写法照 `webview_visibility.rs` |
-| `src-tauri/src/lib.rs` | `on_page_load` 里加一行 `webview_scale::attach(webview)`；`on_window_event` 里遇到 `WindowEvent::ScaleFactorChanged` 时对这个窗口的 WebView 再调一次 |
-| `src-tauri/AGENTS.md`、`docs/architecture/platforms.md` | 目录地图加这两个文件；写明 Windows 上不跟随系统文本大小 |
+| `src/desktop/tauri/src/win32/webview_scale.rs`（新） | 平台层，`unsafe` 只在这里。`pin(controller, scale)`：把 `ICoreWebView2Controller` 转成 `ICoreWebView2Controller3`，`SetShouldDetectMonitorScaleChanges(false)`，再 `SetRasterizationScale(scale)`。转不了（WebView2 运行时太旧）就返回错误，调用方只记日志、保持现状 |
+| `src/desktop/tauri/src/webview_scale.rs`（新）和 `webview_scale_unsupported.rs`（Mac 上的空实现） | `attach(webview)`：取窗口的 `scale_factor()`，`with_webview` 拿到控制器后调 `pin`。写法照 `webview_visibility.rs` |
+| `src/desktop/tauri/src/lib.rs` | `on_page_load` 里加一行 `webview_scale::attach(webview)`；`on_window_event` 里遇到 `WindowEvent::ScaleFactorChanged` 时对这个窗口的 WebView 再调一次 |
+| `src/desktop/tauri/AGENTS.md`、`docs/architecture/platforms.md` | 目录地图加这两个文件；写明 Windows 上不跟随系统文本大小 |
 
 `webview2-com 0.39.1` 已经有这几个接口（`SetRasterizationScale`、`SetShouldDetectMonitorScaleChanges`），不用加依赖。
 

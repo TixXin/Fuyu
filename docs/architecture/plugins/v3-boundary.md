@@ -18,7 +18,7 @@
 
 ## Rust 和宿主之间（协议 2）
 
-标准输入输出上的 JSON-RPC 2.0，一行一条消息（UTF-8，`\n` 结尾）。Rust 写宿主的标准输入、读它的标准输出；宿主的标准错误由 Rust 逐行转发到日志。实现：Rust 一侧在 `src-tauri/crates/plugin-base`（`rpc.rs`、`serve.rs`、`registry.rs`、`supervisor.rs`），宿主一侧在 `packages/plugin-base/src/host`（`rpc.mjs`、`rust.mjs`、`main.mjs`）。
+标准输入输出上的 JSON-RPC 2.0，一行一条消息（UTF-8，`\n` 结尾）。Rust 写宿主的标准输入、读它的标准输出；宿主的标准错误由 Rust 逐行转发到日志。实现：Rust 一侧在 `src/desktop/tauri/crates/plugin-base`（`rpc.rs`、`serve.rs`、`registry.rs`、`supervisor.rs`），宿主一侧在 `packages/plugin-base/src/host`（`rpc.mjs`、`rust.mjs`、`main.mjs`）。
 
 协议 2（2026-11-15 起，E36.3.3）在协议 1 上加了：宿主调 Rust 的方法、Rust 推事件给宿主、流式片段和取消。Rust 只认 2：`ready` 里的 `protocol` 不是 2 或没写，这次启动算失败，原因写明双方的版本（「the plugin host speaks protocol X, but Fuyu only speaks protocol 2」），照常按退避重启。
 
@@ -168,7 +168,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 
 帮用户找出是哪个第三方插件造成的问题：每一步停掉一部分第三方插件，看问题还在不在（2026-11-15 起，E36.3.10 做地基；挑哪一半、界面和 Tauri 命令是 E36.5.9）。
 
-- **名单在 Rust 一侧**：数据目录的 `plugins-v3/bisect.json`（`src-tauri/src/plugin_kernel/bisect.rs`），格式 `{ version, startedAt, updatedAt, step, suspects, off }`：`version` 现在是 `1`，两个时间是 Unix 毫秒，`step` 是走到第几步，`suspects` 是还有嫌疑的第三方插件，`off` 是这一步停掉的。文件坏了、`version` 不认识或有空 id，当作没在排查。
+- **名单在 Rust 一侧**：数据目录的 `plugins-v3/bisect.json`（`src/desktop/tauri/src/plugin_kernel/bisect.rs`），格式 `{ version, startedAt, updatedAt, step, suspects, off }`：`version` 现在是 `1`，两个时间是 Unix 毫秒，`step` 是走到第几步，`suspects` 是还有嫌疑的第三方插件，`off` 是这一步停掉的。文件坏了、`version` 不认识或有空 id，当作没在排查。
 - **宿主不记**（边界规则 7）：Rust 每次拉起宿主（包括崩溃后重启）都按文件把 `off` 作为启动参数带上（每个 id 一个 `--bisect=<id>`），名单里的插件从一开始就不加载；宿主就绪后 Rust 再用 `bisect` 请求发一次，补上启动期间文件变了的情况。不写回 `plugins.yml`。
 - **换一步**：Rust 先发 `bisect`，宿主收下了才写文件；宿主拒绝（`not-third-party`）时文件不动；宿主没在跑时只写文件，下次启动生效。宿主收到新名单后，新进名单的插件停下（撤掉全部副作用，依赖它的服务的插件回到 `waiting`），离开名单的重新启动。名单清空、文件删掉，排查就结束了。
 - **只停第三方插件**：`kind` 是 `third-party` 的才停（内置插件清单之外的都是，见上面「插件状态」）。`bisect` 请求里有内置插件就整个拒绝；启动参数里带了内置插件的 id 不报错，也不生效。

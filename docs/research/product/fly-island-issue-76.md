@@ -44,11 +44,11 @@
 
 - **是否是浮屿的问题**：**是，完全同源。**
 - **浮屿当前实现**：
-  - 翻译已迁为第 3 版内置插件 `translation`（[/src/desktop/ui/features/builtins.json](/src/desktop/ui/features/builtins.json#L10)），关闭整个翻译插件时会注销全部后台热键（[/src-tauri/src/translation/background.rs](/src-tauri/src/translation/background.rs#L23-L56)）。
+  - 翻译已迁为第 3 版内置插件 `translation`（[/src/desktop/ui/features/builtins.json](/src/desktop/ui/features/builtins.json#L10)），关闭整个翻译插件时会注销全部后台热键（[/src/desktop/tauri/src/translation/background.rs](/src/desktop/tauri/src/translation/background.rs#L23-L56)）。
   - 但只要开启翻译功能，两个全局快捷键——「打开快捷翻译」（默认 `Ctrl+Shift+F`）和「翻译选中文字」（默认 `Ctrl+Alt+T`）——**全部强制注册，无法单独关闭其中某一个，也无法全部关掉只靠岛内顶栏图标点开翻译**：
     1. 前端 [/src/desktop/ui/features/translation/TranslationShortcutRows.tsx](/src/desktop/ui/features/translation/TranslationShortcutRows.tsx#L69-L96) 只有「恢复默认」和「录制」，没有开关也没有清除按钮；
     2. 前端存储 [/src/desktop/ui/lib/ai-services/storage.ts](/src/desktop/ui/lib/ai-services/storage.ts#L74-L79)（原 `src/desktop/ui/features/translation/storage.ts`）对空字符串强制回退默认值；
-    3. 后端 [/src-tauri/src/translation/mod.rs](/src-tauri/src/translation/mod.rs#L267-L297) 的 `set_translation_shortcut` 与 `set_translation_selection_shortcut` 对空字符串直接报错 `shortcut.invalid`（尽管底层 `change_hotkey(None)` 已经支持传 `None` 注销热键，见 [/src-tauri/src/translation/hotkey.rs](/src-tauri/src/translation/hotkey.rs#L122-L128)）。
+    3. 后端 [/src/desktop/tauri/src/translation/mod.rs](/src/desktop/tauri/src/translation/mod.rs#L267-L297) 的 `set_translation_shortcut` 与 `set_translation_selection_shortcut` 对空字符串直接报错 `shortcut.invalid`（尽管底层 `change_hotkey(None)` 已经支持传 `None` 注销热键，见 [/src/desktop/tauri/src/translation/hotkey.rs](/src/desktop/tauri/src/translation/hotkey.rs#L122-L128)）。
 
 ### 开源项目做法对比
 
@@ -56,7 +56,7 @@
 
 | 项目 | 快捷键单条禁用交互 | 底层实现 |
 |---|---|---|
-| [pot-app/pot-desktop](https://github.com/pot-app/pot-desktop)（★19.3k，GPL-3.0，Tauri） | 快捷键输入框右侧带「清除（Clear）」按钮，清空后即不注册该动作的热键（如只留划词翻译、关掉输入翻译热键） | `src-tauri/src/hotkey.rs`：配置值为空字符串 `""` 时跳过 `global_shortcut_manager().register(...)`，直接返回 `Ok(())` |
+| [pot-app/pot-desktop](https://github.com/pot-app/pot-desktop)（★19.3k，GPL-3.0，Tauri） | 快捷键输入框右侧带「清除（Clear）」按钮，清空后即不注册该动作的热键（如只留划词翻译、关掉输入翻译热键） | `src/desktop/tauri/src/hotkey.rs`：配置值为空字符串 `""` 时跳过 `global_shortcut_manager().register(...)`，直接返回 `Ok(())` |
 | [STranslate/STranslate](https://github.com/STranslate/STranslate)（★8.6k，MIT，WPF） | 每条全局热键录制框旁有清除按钮，清空后显示「无快捷键」 | 空键位不调 `RegisterHotKey`，互不影响其他翻译入口 |
 | [EcoPasteHub/EcoPaste](https://github.com/EcoPasteHub/EcoPaste)（★7.6k，Apache-2.0，Tauri 2） | 快捷键录制控件支持一键清空取消绑定；特定系统键（`Win+V`）单列独立布尔开关 | 通用热键走空值解绑，特殊钩子走布尔开关 |
 | **浮屿内部其他模块**（截图 / 语音输入 / 计时器） | 录制按钮旁统一放 `<X />` 清空按钮（`onClick={() => apply("")}`） | 空字符串 `""` 表示不注册该热键，功能本身仍可从界面点击使用 |
@@ -76,8 +76,8 @@
 - 上游 `fly-island` 只有顶部贴边一种形态，收起后是一截较宽的药丸底边，因此用户抱怨「露边上下边距过于宽了，有点丑」。
 - 浮屿在 `C54.1`（左右侧吸附）、`C54.3`（底边吸附）、`C65`（贴顶/药丸/刘海三形态）之后已有更细的设计：
   - **左右侧边收起**：变成紧凑的 `12px × 72px` 把手，内嵌 `6px` Agent 状态圆点与 `4px` 未读点（[/src/desktop/ui/windows/island/IslandSideHandle.tsx](/src/desktop/ui/windows/island/IslandSideHandle.tsx#L12-L41)）。
-  - **模拟刘海收起**：高度缩至 **`6px`** 纯黑窄边（`SIMULATED_NOTCH_TUCKED_VISIBLE = 6.0`，[/src-tauri/src/island/notch.rs](/src-tauri/src/island/notch.rs#L14-L18)）。
-  - **顶边贴顶 / 悬空药丸 / 底边收起**：窗口缩进屏幕边缘后，**固定露出 `10px`**（`TUCKED_VISIBLE_EDGE_HEIGHT = 10.0`，[/src-tauri/src/island/geometry.rs](/src-tauri/src/island/geometry.rs#L46)），且保持折叠态全宽与原底色不透明度。在浅色壁纸或全屏阅读器顶栏上方，一条 200 多像素宽、`10px` 厚的深色条确实仍然偏显眼。
+  - **模拟刘海收起**：高度缩至 **`6px`** 纯黑窄边（`SIMULATED_NOTCH_TUCKED_VISIBLE = 6.0`，[/src/desktop/tauri/src/island/notch.rs](/src/desktop/tauri/src/island/notch.rs#L14-L18)）。
+  - **顶边贴顶 / 悬空药丸 / 底边收起**：窗口缩进屏幕边缘后，**固定露出 `10px`**（`TUCKED_VISIBLE_EDGE_HEIGHT = 10.0`，[/src/desktop/tauri/src/island/geometry.rs](/src/desktop/tauri/src/island/geometry.rs#L46)），且保持折叠态全宽与原底色不透明度。在浅色壁纸或全屏阅读器顶栏上方，一条 200 多像素宽、`10px` 厚的深色条确实仍然偏显眼。
 
 ### 开源项目做法对比
 
@@ -128,7 +128,7 @@
 
 - **是否是浮屿的问题**：**是，痛点完全成立；但浮屿刚刚铺好了比硬塞内置爬虫更优雅的 v3 插件底座。**
 - **浮屿现状**：
-  - 内置仅支持 7 个 OpenAI 兼容大模型接口（硅基流动、DeepSeek、火山方舟、通义千问、Kimi、OpenAI、自定义），**全部强制在系统凭据库校验 API Key**（[/src-tauri/src/translation/request.rs](/src-tauri/src/translation/request.rs#L18-L33)，甚至本地免密钥的 Ollama 走 `custom` 也会被 `translation.noKey` 拦住），且只有整段互译提示词，没有音标、词性、多义项的词典视图。
+  - 内置仅支持 7 个 OpenAI 兼容大模型接口（硅基流动、DeepSeek、火山方舟、通义千问、Kimi、OpenAI、自定义），**全部强制在系统凭据库校验 API Key**（[/src/desktop/tauri/src/translation/request.rs](/src/desktop/tauri/src/translation/request.rs#L18-L33)，甚至本地免密钥的 Ollama 走 `custom` 也会被 `translation.noKey` 拦住），且只有整段互译提示词，没有音标、词性、多义项的词典视图。
   - 新用户装好浮屿想随手查个英文单词，必须先去云厂商注册账号、实名认证、建 API Key、填模型名——门槛对低频查词用户确实太高。
   - **关键进展**：2026-11-17 刚完成的 `E36.4.2`（[/src/desktop/ui/utils/aiEngines.mjs](/src/desktop/ui/utils/aiEngines.mjs#L39-L93)，原 `src/desktop/ui/features/translation/host/engines.mjs`）已经开放了 `ctx.translatorEngines.register(spec)`，支持注册 `hasSecret: true` 的免配密钥翻译引擎并直接出现在翻译设置下拉框中。
 
@@ -159,7 +159,7 @@
 
 - **是否是浮屿的问题**：**已经不是。浮屿在这块大幅领先上游。**
 - 上游 `fly-island` 目前仅支持 Claude Code、Codex、DeepSeek Harness 和 WorkBuddy 4 家。
-- 浮屿已在 `B29`（2026-11-15）、`A14`、`B72.3`（2026-11-17）完整内置了 **`TRAE`（`~/.trae/hooks.json`）与 `TRAE CN`（`~/.trae-cn/hooks.json`）**（源码见 [/src-tauri/src/agent_status/trae.rs](/src-tauri/src/agent_status/trae.rs#L1-L301)，已覆盖总计 16+ 种国内外编程代理）：
+- 浮屿已在 `B29`（2026-11-15）、`A14`、`B72.3`（2026-11-17）完整内置了 **`TRAE`（`~/.trae/hooks.json`）与 `TRAE CN`（`~/.trae-cn/hooks.json`）**（源码见 [/src/desktop/tauri/src/agent_status/trae.rs](/src/desktop/tauri/src/agent_status/trae.rs#L1-L301)，已覆盖总计 16+ 种国内外编程代理）：
   - 支持一键安装/修复钩子、运行蓝灯/完成绿灯、基于钩子落盘拼装会话列表、等待确认提醒，以及在岛上直接审批 `RunCommand` / 文件增删改 / `mcp__*` 工具调用。
   - 文档 [/docs/features/agent-status-hooks.md](/docs/features/agent-status-hooks.md#L366-L377) 已明确记载了 TRAE 的三项自身机制限制（SQLCipher 会话库加密无历史透视、需开 TRAE「自动执行」模式配合岛上审批、需关闭 TRAE「沙盒运行 Hooks」和「导入 Claude Code hooks」）。
 
@@ -186,7 +186,7 @@
 ### 6-2. 取消钉选后点击窗口外自动关闭剪贴板
 
 - **上游根因**：`flyl1u/fly-island` 的 `clipboard_window/mod.rs` 只监听了 `CloseRequested`，根本没有失焦（`Focused(false)`）隐藏逻辑，取消置顶只是清掉 `alwaysOnTop`，窗口依然挂在桌面上。
-- **浮屿现状**：**已完整解决**（`fa0f2cc7`、`C69`、`C101.3/C101.4`）。[/src/desktop/ui/windows/clipboard/ClipboardWindow.tsx](/src/desktop/ui/windows/clipboard/ClipboardWindow.tsx#L47-L50) 与 [/src-tauri/src/clipboard_history/mod.rs](/src-tauri/src/clipboard_history/mod.rs#L554-L573) 实现了「未钉选时点击外部失焦自动收起，钉选时常驻并更新粘贴目标窗口」，且精细排除了空格预览编辑、正在截图、展开管理视图三种不应自动关窗的场景。这与 EcoPaste、QuickClipboard、Maccy、Ditto 的标准交互完全一致，**无需再加多余开关**。
+- **浮屿现状**：**已完整解决**（`fa0f2cc7`、`C69`、`C101.3/C101.4`）。[/src/desktop/ui/windows/clipboard/ClipboardWindow.tsx](/src/desktop/ui/windows/clipboard/ClipboardWindow.tsx#L47-L50) 与 [/src/desktop/tauri/src/clipboard_history/mod.rs](/src/desktop/tauri/src/clipboard_history/mod.rs#L554-L573) 实现了「未钉选时点击外部失焦自动收起，钉选时常驻并更新粘贴目标窗口」，且精细排除了空格预览编辑、正在截图、展开管理视图三种不应自动关窗的场景。这与 EcoPaste、QuickClipboard、Maccy、Ditto 的标准交互完全一致，**无需再加多余开关**。
 
 ### 6-2.99. 按类型检索剪贴板历史
 
@@ -200,9 +200,9 @@
      - 在 Windows 标准安装路径（`C:\Program Files\...`）下，普通权限运行的进程写入同目录会直接触发 **UAC 权限拒绝**；
      - 即使装在用户目录（`%LOCALAPPDATA%\Programs\...`），**NSIS 自动更新或重装/卸载清理安装目录时极易把用户的剪贴板图片库、待办和笔记一并清空**！
   3. **开源项目怎么区分「改数据盘」和「便携模式（Portable）」**：
-     - **QuickClipboard**（`src-tauri/src/services/settings/storage.rs:41-59`）、**STranslate**、**Everything**、**ShareX** 的通行做法是：**安装包版**数据一律放用户数据目录（支持在设置里指向 D 盘独立文件夹，如 `D:\FuyuData`，与程序目录解耦）；仅针对免安装绿色压缩包提供**标记文件便携模式**——检测到 `.exe` 同目录存在 `portable` / `portable.flag` 文件时，才把数据读写到 `./data/`（且禁用覆盖式卸载清理）。
+     - **QuickClipboard**（`src/desktop/tauri/src/services/settings/storage.rs:41-59`）、**STranslate**、**Everything**、**ShareX** 的通行做法是：**安装包版**数据一律放用户数据目录（支持在设置里指向 D 盘独立文件夹，如 `D:\FuyuData`，与程序目录解耦）；仅针对免安装绿色压缩包提供**标记文件便携模式**——检测到 `.exe` 同目录存在 `portable` / `portable.flag` 文件时，才把数据读写到 `./data/`（且禁用覆盖式卸载清理）。
   4. **浮屿目前真实欠缺的两小点**：
-     - [/src-tauri/src/home_dir.rs](/src-tauri/src/home_dir.rs#L48-L62) 强制校验 `is_absolute()`，不支持同级 `portable` 标记文件；
+     - [/src/desktop/tauri/src/home_dir.rs](/src/desktop/tauri/src/home_dir.rs#L48-L62) 强制校验 `is_absolute()`，不支持同级 `portable` 标记文件；
      - 虽然 `D66` 已在 `~/.fuyu/webview-crashes.log` 记录 WebView2 渲染崩溃，但**设置页里没有「查看/打开诊断日志」入口，也没有注册 Rust `std::panic::set_hook` 把宿主原生崩溃写进 `~/.fuyu/crash.log`**——一旦发生 6-5 那样的原生闪退，用户打开数据目录也找不到对应崩溃记录。
 - **看法与建议**：坚持「数据目录与安装目录分离」的安全原则（文档或设置提示里可点明切勿选软件安装目录）；补一个 **Rust panic 落盘日志 + 设置页「打开日志目录」小入口** 很有实用价值；`portable` 标记文件仅在未来发布免安装 `.zip` 便携版时再配套加入。
 
@@ -219,7 +219,7 @@
 
 #### 2. 代码级根因还原
 
-我们在上游 `fly-island` 与浮屿当前 `main` 分支（[/src-tauri/src/island/focus.rs](/src-tauri/src/island/focus.rs#L41-L53)、[/src/desktop/ui/windows/island/useHoverFocus.ts](/src/desktop/ui/windows/island/useHoverFocus.ts#L34-L58)、[/src/desktop/ui/windows/island/hoverFocus.ts](/src/desktop/ui/windows/island/hoverFocus.ts#L13-L17)、[/src/desktop/ui/windows/island/useCollapseOnBlur.ts](/src/desktop/ui/windows/island/useCollapseOnBlur.ts#L19-L32)）中完整还原了触发全过程：
+我们在上游 `fly-island` 与浮屿当前 `main` 分支（[/src/desktop/tauri/src/island/focus.rs](/src/desktop/tauri/src/island/focus.rs#L41-L53)、[/src/desktop/ui/windows/island/useHoverFocus.ts](/src/desktop/ui/windows/island/useHoverFocus.ts#L34-L58)、[/src/desktop/ui/windows/island/hoverFocus.ts](/src/desktop/ui/windows/island/hoverFocus.ts#L13-L17)、[/src/desktop/ui/windows/island/useCollapseOnBlur.ts](/src/desktop/ui/windows/island/useCollapseOnBlur.ts#L19-L32)）中完整还原了触发全过程：
 
 ```mermaid
 sequenceDiagram
@@ -248,7 +248,7 @@ sequenceDiagram
 **为什么用户观察到「之后再按快捷键就不需要长按，直到岛再次失去焦点才复发」？**
 因为一旦岛成功保持过一次聚焦，按快捷键收起岛时 `PREVIOUS_FOREGROUND` 已经被清空为 `0`，**折叠后的岛仍然停留在系统前台焦点上**（`foreground == island`）。下次再按快捷键时，`focus_island_for_shortcut` 发现 `foreground == island`，**不会往 `PREVIOUS_FOREGROUND` 写入旧窗口**（保持 `0`），于是 `releaseIslandHoverFocus()` 读到 `0` 什么都不做，岛就不会失焦自关——直到用户点一下别的软件让岛真正失去焦点，整条死循环再次武装！
 
-此外，浮屿主岛在折叠态还带有 `WS_EX_NOACTIVATE`（[/src-tauri/src/island/focus.rs](/src-tauri/src/island/focus.rs#L75-L76)），`focus_island_for_shortcut` 在前端切到 `expanded` 清掉 `WS_EX_NOACTIVATE` 之前就调 `window.set_focus()`，也没有像 `take_focus` 那样先走 `activate_from_background`，进一步放大了焦点时序不稳。
+此外，浮屿主岛在折叠态还带有 `WS_EX_NOACTIVATE`（[/src/desktop/tauri/src/island/focus.rs](/src/desktop/tauri/src/island/focus.rs#L75-L76)），`focus_island_for_shortcut` 在前端切到 `expanded` 清掉 `WS_EX_NOACTIVATE` 之前就调 `window.set_focus()`，也没有像 `take_focus` 那样先走 `activate_from_background`，进一步放大了焦点时序不稳。
 
 #### 3. 修复建议
 
@@ -271,7 +271,7 @@ sequenceDiagram
 #### 2. 浮屿已修掉的部分 vs 仍然存活的 3 处隐患
 
 浮屿在近期性能优化中已经精准修掉了两处上游还没有修的大雷：
-- **已修 1（`e88766a2`，2026-11-14）**：把 `WH_KEYBOARD_LL` 从 `clipboard-listener` 线程拆到了**独立纯消息泵线程 `"fuyu-keyboard-hook"`**（[/src-tauri/src/win32/win_key_hook.rs](/src-tauri/src/win32/win_key_hook.rs#L213-L254)），回调只做微秒级原子读取和异步 `PostMessageW`，彻底消除了钩子线程被主线程拖死导致全局输入卡顿的路径（且浮屿全仓不使用 `WH_MOUSE_LL`）。
+- **已修 1（`e88766a2`，2026-11-14）**：把 `WH_KEYBOARD_LL` 从 `clipboard-listener` 线程拆到了**独立纯消息泵线程 `"fuyu-keyboard-hook"`**（[/src/desktop/tauri/src/win32/win_key_hook.rs](/src/desktop/tauri/src/win32/win_key_hook.rs#L213-L254)），回调只做微秒级原子读取和异步 `PostMessageW`，彻底消除了钩子线程被主线程拖死导致全局输入卡顿的路径（且浮屿全仓不使用 `WH_MOUSE_LL`）。
 - **已修 2（`D78 / D79`，2026-11-16）**：在 [/docs/investigations/clipboard-winv-lag.md](/docs/investigations/performance/clipboard-winv-lag.md) 中查明并修复了「剪贴板窗口隐藏在后台期间，睡眠/锁屏阶段积压大量含 base64 缩略图的 `getClipboardHistory` 渲染任务，唤醒首次按快捷键弹出时集中爆发卡死 WebView2」的问题。
 
 **但核查确认，浮屿在「点击复制」与「睡眠唤醒恢复」链路上仍有 3 处未堵住的真实隐患**：
@@ -286,14 +286,14 @@ flowchart LR
 ```
 
 1. **隐患一（最直接）：`copy_clipboard_history_item` 与 `copy_clipboard_history_item_as` 仍是同步 `#[tauri::command] pub fn`！**
-   - 位置：[/src-tauri/src/clipboard_history/mod.rs](/src-tauri/src/clipboard_history/mod.rs#L490-L502) 与 [/src-tauri/src/clipboard_history/service.rs](/src-tauri/src/clipboard_history/service.rs#L88-L162)。
+   - 位置：[/src/desktop/tauri/src/clipboard_history/mod.rs](/src/desktop/tauri/src/clipboard_history/mod.rs#L490-L502) 与 [/src/desktop/tauri/src/clipboard_history/service.rs](/src/desktop/tauri/src/clipboard_history/service.rs#L88-L162)。
    - 在 Tauri 2 中，不带 `async` 的命令直接在 **Win32 主线程（窗口消息循环线程）** 上同步运行！（独立窗口用的 `paste_clipboard_history_item` 虽标了 `async`，但也没包 `spawn_blocking`，直接在 Tokio 线程同步跑阻塞 I/O 并持锁阻塞其他线程）。
    - 点一下复制，主线程要串行干完三件重活：① 读磁盘 PNG 并解码成未压缩 RGBA 位图；② 调 `OpenClipboard`（唤醒瞬间剪贴板常被云同步/杀软锁住，`retry_clipboard_write` 在主线程硬睡最多 `280ms`）；③ **持有 `Mutex` 锁把整份最多 500 条、含内联 base64 缩略图的约 5.4 MB JSON 做 `to_string_pretty` 美化序列化并同步写盘替换**！系统刚从睡眠唤醒、SSD/机械盘或 Windows Defender 扫描刚启动时，这一步就能把 Win32 主线程卡死数秒。
 2. **隐患二：WebView2 崩溃自愈漏掉了睡眠唤醒最高发的 `GPU_PROCESS_EXITED`**
-   - 位置：[/src-tauri/src/win32/webview_crash.rs](/src-tauri/src/win32/webview_crash.rs#L55-L59)。
+   - 位置：[/src/desktop/tauri/src/win32/webview_crash.rs](/src/desktop/tauri/src/win32/webview_crash.rs#L55-L59)。
    - `D66` 目前只监听了 `RENDER_PROCESS_EXITED` 和 `RENDER_PROCESS_UNRESPONSIVE`，没有处理 `COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED`。Windows 睡眠唤醒驱动重置导致 GPU 进程挂掉时，透明窗口会出现画面冻结无响应或合成异常。
 3. **隐患三：未把剪贴板与窗口状态接入 `WM_POWERBROADCAST` 睡眠唤醒恢复**
-   - `src-tauri/src/win32/session_notifications.rs`（旧路径，已随 v2 插件宿主下线拆分重组）已有现成的 `PBT_APMSUSPEND` / `PBT_APMRESUMEAUTOMATIC` 监听，但目前只给旧 v2 插件宿主发通知（无启用 v2 插件时甚至不启动）。
+   - `src/desktop/tauri/src/win32/session_notifications.rs`（旧路径，已随 v2 插件宿主下线拆分重组）已有现成的 `PBT_APMSUSPEND` / `PBT_APMRESUMEAUTOMATIC` 监听，但目前只给旧 v2 插件宿主发通知（无启用 v2 插件时甚至不启动）。
 
 #### 3. 开源项目对标与修复建议
 
@@ -309,9 +309,9 @@ flowchart LR
 
 1. 上游议题与源码（查询日期：2026-11-17）：
    - [flyl1u/fly-island#76](https://github.com/flyl1u/fly-island/issues/76)：用户原始反馈与作者回复。
-   - `flyl1u/fly-island` 默认分支源码（经 `gh api` 读取）：`src/desktop/ui/windows/clipboard/ClipboardWindow.css`、`src-tauri/src/clipboard_window/mod.rs`、`src-tauri/src/island/focus.rs`、`src/desktop/ui/windows/island/useHoverFocus.ts`、`src/desktop/ui/windows/island/useIslandWindow.ts`、`src/desktop/ui/features/translation/TranslationShortcutRows.tsx`。
+   - `flyl1u/fly-island` 默认分支源码（经 `gh api` 读取）：`src/desktop/ui/windows/clipboard/ClipboardWindow.css`、`src/desktop/tauri/src/clipboard_window/mod.rs`、`src/desktop/tauri/src/island/focus.rs`、`src/desktop/ui/windows/island/useHoverFocus.ts`、`src/desktop/ui/windows/island/useIslandWindow.ts`、`src/desktop/ui/features/translation/TranslationShortcutRows.tsx`。
 2. 开源翻译与词典项目（查询日期：2026-11-17）：
-   - [pot-app/pot-desktop](https://github.com/pot-app/pot-desktop)（★19,321，GPL-3.0）：[`src/services/translate/bing/index.jsx`](https://github.com/pot-app/pot-desktop/blob/master/src/services/translate/bing/index.jsx)、[`src/services/translate/google/index.jsx`](https://github.com/pot-app/pot-desktop/blob/master/src/services/translate/google/index.jsx)、[`src-tauri/src/hotkey.rs`](https://github.com/pot-app/pot-desktop/blob/master/src-tauri/src/hotkey.rs)。
+   - [pot-app/pot-desktop](https://github.com/pot-app/pot-desktop)（★19,321，GPL-3.0）：[`src/services/translate/bing/index.jsx`](https://github.com/pot-app/pot-desktop/blob/master/src/services/translate/bing/index.jsx)、[`src/services/translate/google/index.jsx`](https://github.com/pot-app/pot-desktop/blob/master/src/services/translate/google/index.jsx)、[`src/desktop/tauri/src/hotkey.rs`](https://github.com/pot-app/pot-desktop/blob/master/src/desktop/tauri/src/hotkey.rs)。
    - [STranslate/STranslate](https://github.com/STranslate/STranslate)（★8,632，MIT）：[`src/Plugins/STranslate.Plugin.Translate.MicrosoftBuiltIn/Main.cs`](https://github.com/STranslate/STranslate/blob/main/src/Plugins/STranslate.Plugin.Translate.MicrosoftBuiltIn/Main.cs) 及 `src/Plugins/` 目录内置免配插件清单。
    - [tisfeng/Easydict](https://github.com/tisfeng/Easydict)（★15,347，GPL-3.0）。
    - [skywind3000/ECDICT](https://github.com/skywind3000/ECDICT)（★8,635，MIT）：开源英汉词典数据库。
@@ -319,7 +319,7 @@ flowchart LR
    - [LibreTranslate/LibreTranslate](https://github.com/LibreTranslate/LibreTranslate)（★17,782，AGPL-3.0）。
 3. 开源剪贴板与灵动岛/桌面浮窗项目（查询日期：2026-11-17）：
    - [EcoPasteHub/EcoPaste](https://github.com/EcoPasteHub/EcoPaste)（★7,572，Apache-2.0）：[`src/pages/Clipboard/components/cards/NoteAnnotation.tsx`](https://github.com/EcoPasteHub/EcoPaste/blob/master/src/pages/Clipboard/components/cards/NoteAnnotation.tsx) 及本仓库既有调研 [clipboard-managers.md](../features/clipboard-managers.md)。
-   - [mosheng1/QuickClipboard](https://github.com/mosheng1/QuickClipboard)（★2,061，Apache-2.0）：[`src-tauri/src/services/settings/storage.rs`](https://github.com/mosheng1/QuickClipboard/blob/main/src-tauri/src/services/settings/storage.rs)（便携模式检测）、[`src-tauri/src/windows/main_window/edge_monitor.rs`](https://github.com/mosheng1/QuickClipboard/blob/main/src-tauri/src/windows/main_window/edge_monitor.rs)（贴边唤醒监控）。
+   - [mosheng1/QuickClipboard](https://github.com/mosheng1/QuickClipboard)（★2,061，Apache-2.0）：[`src/desktop/tauri/src/services/settings/storage.rs`](https://github.com/mosheng1/QuickClipboard/blob/main/src/desktop/tauri/src/services/settings/storage.rs)（便携模式检测）、[`src/desktop/tauri/src/windows/main_window/edge_monitor.rs`](https://github.com/mosheng1/QuickClipboard/blob/main/src/desktop/tauri/src/windows/main_window/edge_monitor.rs)（贴边唤醒监控）。
    - [jimuzhe/tiez-clipboard](https://github.com/jimuzhe/tiez-clipboard)（★3,099，GPL-3.0）。
    - [TheBoredTeam/boring.notch](https://github.com/TheBoredTeam/boring.notch)（★11,393，GPL-3.0）：[`boringNotch/ContentView.swift`](https://github.com/TheBoredTeam/boring.notch/blob/main/boringNotch/ContentView.swift)、[`boringNotch/sizing/matters.swift`](https://github.com/TheBoredTeam/boring.notch/blob/main/boringNotch/sizing/matters.swift)（展开/收起同心圆角缩放与零高度隐藏热区）。
    - [unchihugo/FluentFlyout](https://github.com/unchihugo/FluentFlyout)（★4,929，GPL-3.0）。

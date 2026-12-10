@@ -112,7 +112,7 @@
 - 系统语言列表里的语言都没有识别器时，改用第一个装了的识别器，不再直接认不出字。
 - Mac 用 Vision，同时认中英日，没有这一行。
 
-选引擎和合并在 `src-tauri/src/ocr_language/`（纯逻辑，有单元测试），调用在 `src-tauri/src/win32/ocr.rs`。
+选引擎和合并在 `src/desktop/tauri/src/ocr_language/`（纯逻辑，有单元测试），调用在 `src/desktop/tauri/src/win32/ocr.rs`。
 
 ## 录屏
 

@@ -27,7 +27,7 @@
 | 服务名 / 导出常量 | `approvals/v1` / `approvalsV1`（`packages/plugin-services/src/services/approvals.{d.mts,mjs}`，经 `fuyu-plugin/services` 导出） |
 | 默认提供者 | 内置插件 `agents`（`src/desktop/ui/features/agent-status/host/index.mjs`），随内置 `agents` 启停；`agents` 关闭时返回 `not-ready` |
 | 是否允许第三方替换 | **不允许**（不可写进 `fuyu.replaces`，在 `Services` 侧与 `essential` 同等拦截，防止第三方插件劫持审批或伪造授权校验） |
-| Rust 宿主服务方法 | `#[host_service("approvals.list")]`、`approvals.decide`、`approvals.watch`（放在 `src-tauri/src/agent_approval/host.rs`） |
+| Rust 宿主服务方法 | `#[host_service("approvals.list")]`、`approvals.decide`、`approvals.watch`（放在 `src/desktop/tauri/src/agent_approval/host.rs`） |
 | 宿主内部推送事件 | `approvals.arrived`、`approvals.closed`（经 `crate::plugin_kernel::emit_to_host` 发往插件宿主） |
 | 调用侧限制 | `list()`、`permission()`、`arrived`、`closed` 允许宿主与窗口插件调用；`decide()` **仅限宿主代码调用**（与 `accounts/v1`、`secrets/v1` 一致，窗口侧经 `ctx.clients.call` 委托自己的宿主），`restricted` 层级插件禁止访问整个 `approvals/v1` |
 
@@ -226,7 +226,7 @@ export const approvalsV1: ServiceDefinition<ApprovalsMethods, ApprovalsEvents, {
 
 ```text
 Agent Hook / OpenCode
-  └─▶ src-tauri/src/agent_approval/{mod,server}.rs (notify closure)
+  └─▶ src/desktop/tauri/src/agent_approval/{mod,server}.rs (notify closure)
         ├─▶ Tauri emit("agent-approval-requested" / "agent-approval-closed") ─▶ 岛窗口（卡片 + 插件回执）
         └─▶ 若 HOST_WATCHING == true:
               crate::plugin_kernel::emit_to_host("approvals.arrived" / "approvals.closed", payload)
@@ -250,7 +250,7 @@ Agent Hook / OpenCode
    - `packages/plugin-base`：透传 `declared.permissions`、禁止第三方 `replaces` `approvals/v1`、暴露只读权限查询给 `services.mjs` / provider。
    - `packages/plugin-services`：新增 `approvals.{d.mts,mjs}` 与 `INTERFACES` 登记（`@since` 填目标版本）。
    - `packages/plugin-cli` & `packages/plugin-review`：静态检查与敏感审核标注。
-2. **Rust 后端**（`src-tauri/src/agent_approval/`）：
+2. **Rust 后端**（`src/desktop/tauri/src/agent_approval/`）：
    - `queue.rs`：`Outcome` 加 `decided_by`，重复 `decide` 返回 `already-decided`。
    - `grants.rs`（新）：`<fuyuHome>/approval-plugin-grants.json` 读写、Tauri 命令（`get_plugin_approval_grants` / `set_plugin_approval_grant`）与卸载清理钩子。
    - `host.rs`（新）：`#[host_service]` 注册 `approvals.list`、`approvals.decide`、`approvals.watch`，`pnpm gen:rust-types` 重新生成类型。

@@ -135,7 +135,7 @@ test("catches new settings keys and fields missing from settings_whitelist.json"
   const { repo, baseSha, cleanup } = makeTempRepo({
     "src/desktop/ui/lib/settings-backup/backup.ts": `export const BACKUP_KEYS = ["fuyu-settings"];\n`,
     "src/desktop/ui/lib/settings/settingsDefaults.ts": `export const DEFAULT_SETTINGS = { theme: "dark" };\n`,
-    "src-tauri/src/sync/settings_whitelist.json": JSON.stringify({
+    "src/desktop/tauri/src/sync/settings_whitelist.json": JSON.stringify({
       keys: { "fuyu-settings": { fields: { theme: "sync" } } },
       optionalGroups: {},
     }),
@@ -156,12 +156,12 @@ test("catches new settings keys and fields missing from settings_whitelist.json"
 
 test("catches comctl32 v6-only Rust imports while ignoring comments and strings", () => {
   const { repo, baseSha, cleanup } = makeTempRepo({
-    "src-tauri/src/win32/sample.rs": "pub fn ok() {}\n",
+    "src/desktop/tauri/src/win32/sample.rs": "pub fn ok() {}\n",
   });
   try {
     writeRel(
       repo,
-      "src-tauri/src/win32/sample.rs",
+      "src/desktop/tauri/src/win32/sample.rs",
       [
         "// GetWindowSubclass in comment is fine",
         "const NOTE: &str = \"LoadIconMetric in string is fine\";",
@@ -176,7 +176,7 @@ test("catches comctl32 v6-only Rust imports while ignoring comments and strings"
     assert.ok(res.ran.includes("comctl32"));
     const hits = res.problems.filter((p) => p.check === "comctl32");
     assert.equal(hits.length, 2);
-    assert.ok(hits.every((p) => p.file === "src-tauri/src/win32/sample.rs" && p.commit.startsWith(sha)));
+    assert.ok(hits.every((p) => p.file === "src/desktop/tauri/src/win32/sample.rs" && p.commit.startsWith(sha)));
     assert.match(hits[0].message, /:3\b.*GetWindowSubclass/);
     assert.match(hits[1].message, /:4\b.*GetWindowSubclass/);
   } finally {
@@ -200,7 +200,7 @@ test("mq:land stops before push when postmerge-check fails and proceeds with --s
     writeRel(app, "README.md", "# App\n");
     commitAll(app, "init");
     git(["push", "-q", "origin", "main"], app);
-    writeRel(app, "src-tauri/src/bad.rs", "use windows::Win32::UI::Shell::GetWindowSubclass;\n");
+    writeRel(app, "src/desktop/tauri/src/bad.rs", "use windows::Win32::UI::Shell::GetWindowSubclass;\n");
     commitAll(app, "feat: break comctl32");
 
     process.chdir(app);
@@ -286,7 +286,7 @@ test("checks settings whitelist against a non-HEAD target revision via temporary
   const { repo, baseSha, cleanup } = makeTempRepo({
     "src/desktop/ui/lib/settings-backup/backup.ts": `export const BACKUP_KEYS = ["fuyu-settings"];\n`,
     "src/desktop/ui/lib/settings/settingsDefaults.ts": `export const DEFAULT_SETTINGS = { theme: "dark" };\n`,
-    "src-tauri/src/sync/settings_whitelist.json": JSON.stringify({
+    "src/desktop/tauri/src/sync/settings_whitelist.json": JSON.stringify({
       keys: { "fuyu-settings": { fields: { theme: "sync" } } },
       optionalGroups: {},
     }),

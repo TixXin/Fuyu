@@ -26,7 +26,7 @@ function githubWorld(prefix) {
 }
 
 test("the market covers the shipped update mirrors and shares the expanded mirror list", () => {
-  const config = JSON.parse(readFileSync(new URL("../../../src-tauri/tauri.conf.json", import.meta.url), "utf8"));
+  const config = JSON.parse(readFileSync(new URL("../../../src/desktop/tauri/tauri.conf.json", import.meta.url), "utf8"));
   const endpoints = config.plugins.updater.endpoints.filter((url) => !url.startsWith("https://fuyu.tix.xin/"));
   const pool = sourcesFor(endpoints[0]).map((source) => `${source.prefix}${endpoints[0]}`);
   for (const shipped of endpoints) assert.ok(pool.includes(shipped), `missing shipped endpoint ${shipped}`);

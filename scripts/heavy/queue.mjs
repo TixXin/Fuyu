@@ -119,7 +119,7 @@ export function canRunWeighted({
   return used.cpu + needCpu <= cpuBudget && used.ramGB + needRamGB <= ramBudgetGB;
 }
 
-export const DEFAULT_CARGO_TARGET_DIR = "src-tauri/target/agents";
+export const DEFAULT_CARGO_TARGET_DIR = "src/desktop/tauri/target/agents";
 const CARGO_BIN = /(^|[\\/])cargo(\.exe)?$/i;
 const CARGO_SUBCOMMANDS = new Set(["build", "test", "check", "clippy", "nextest", "run", "bench"]);
 

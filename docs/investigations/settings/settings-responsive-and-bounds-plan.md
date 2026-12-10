@@ -39,7 +39,7 @@ flowchart TD
 
 具体 7 项缺陷清单：
 
-1. **只存不读（`src-tauri/src/settings_window/mod.rs:60-76`）**：`bounds::save` 把 `width` 和 `height` 写进了 `settings-window.json`，但 `open()` 里直接写 `let wanted = sizing::wanted_for(layout);`，**从未读取 `saved.width` 与 `saved.height`**。
+1. **只存不读（`src/desktop/tauri/src/settings_window/mod.rs:60-76`）**：`bounds::save` 把 `width` 和 `height` 写进了 `settings-window.json`，但 `open()` 里直接写 `let wanted = sizing::wanted_for(layout);`，**从未读取 `saved.width` 与 `saved.height`**。
 2. **前端挂载二次强行覆盖（`SettingsWindow.tsx:105-115` + `mod.rs:197-229`）**：窗口加载后前端 `useEffect` 立即调用 `setSettingsWindowLayout(initialLayoutRef.current, false)`，后端 `set_settings_window_layout` 再次用固定默认尺寸调用 `resize_to_logical`，把任何已恢复的尺寸覆盖掉。
 3. **默认尺寸 `1255 × 1193` 脱离主流屏幕比例（`sizing.rs:19-22`、`tauri.conf.json:85-86`）**：`1193px` 逻辑高度在 1080p@100%（工作区高 ~1040）、1080p@125%（~824）、MacBook 14"（~900–982）上全部超高，每次打开都被 `fit()` 顶满整个屏幕高度；而在 4K 100% 屏上又变成近似正方形的巨窗。
 4. **不记忆最大化状态，且最大化关闭时跳过所有保存（`bounds.rs:35`）**：`if window.is_minimized() || window.is_maximized() { return; }` 导致最大化关闭后下次不恢复最大化，且顺带丢弃新切换的 `layout`。
@@ -272,7 +272,7 @@ sequenceDiagram
 如果方案确认，建议按 3 个清晰可验证的阶段提交落地：
 
 1. **阶段 1（后端窗口尺寸与状态持久化）**：
-   - 升级 `src-tauri/src/settings_window/{bounds.rs, sizing.rs, mod.rs}` 与 `platform/window_frame.rs`（macOS + Windows）；
+   - 升级 `src/desktop/tauri/src/settings_window/{bounds.rs, sizing.rs, mod.rs}` 与 `platform/window_frame.rs`（macOS + Windows）；
    - 同步更新 `tauri.conf.json` 默认尺寸与 `docs/architecture/data-storage.md`；
    - 补齐 `settings_window` 单元测试（旧格式迁移、各布局尺寸记忆、最大化保留普通态、多屏越界钳制、贴边全高窗口不被误缩）。
 2. **阶段 2（前端宽屏居中 + 双档宽度 + 多列流式网格）**：

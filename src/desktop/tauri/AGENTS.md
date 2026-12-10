@@ -1,11 +1,11 @@
-# Rust / Tauri 规则（src-tauri/）
+# Rust / Tauri 规则（src/desktop/tauri/）
 
-适用于 `src-tauri/` 下的所有文件，在根目录 [AGENTS.md](../AGENTS.md) 的基础上补充原生侧细则。各模块从旧位置迁到新位置的映射见 [docs/architecture/history/migration-map.md](../docs/architecture/history/migration-map.md)。
+适用于 `src/desktop/tauri/` 下的所有文件，在根目录 [AGENTS.md](../../../AGENTS.md) 的基础上补充原生侧细则。各模块从旧位置迁到新位置的映射见 [docs/architecture/history/migration-map.md](../../../docs/architecture/history/migration-map.md)。
 
 ## 目标结构
 
 ```text
-src-tauri/src/
+src/desktop/tauri/src/
 ├── main.rs                # 只调用 fuyu_lib::run()
 ├── lib.rs                 # 只有 mod 声明和 run()：插件、setup、托盘、collect_commands!（汇总各模块的 tauri_commands!）
 ├── <功能>/ 或 <功能>.rs     # 每个功能一个模块，清单在下面说的地图里
@@ -18,13 +18,13 @@ src-tauri/src/
 └── win32/                 # Win32 / COM 的安全封装，和 macos/ 一起是 crate 中允许 unsafe 的地方
 ```
 
-每个模块管什么、子文件怎么分、有哪些命令和事件、Mac 上换成哪个文件，在 [docs/architecture/src-tauri-map.md](../docs/architecture/src-tauri-map.md)。那份是用来查的：动一个模块前搜它那一行（`grep -n "<模块名>" docs/architecture/src-tauri-map.md`），不用整份读；新增、移动、删除模块，或模块的职责、命令变了，在同一提交里改它。
+每个模块管什么、子文件怎么分、有哪些命令和事件、Mac 上换成哪个文件，在 [docs/architecture/src-tauri-map.md](../../../docs/architecture/src-tauri-map.md)。那份是用来查的：动一个模块前搜它那一行（`grep -n "<模块名>" docs/architecture/src-tauri-map.md`），不用整份读；新增、移动、删除模块，或模块的职责、命令变了，在同一提交里改它。
 
-`src-tauri/crates/` 放和 `src-tauri` 同在一个 Cargo 工作区（`src-tauri/Cargo.toml` 的 `[workspace]`，构建目录仍是 `src-tauri/target`）的独立 crate，`cargo test`、clippy 默认连它们一起跑：
+`src/desktop/tauri/crates/` 放和 `src/desktop/tauri` 同在一个 Cargo 工作区（`src/desktop/tauri/Cargo.toml` 的 `[workspace]`，构建目录仍是 `src/desktop/tauri/target`）的独立 crate，`cargo test`、clippy 默认连它们一起跑：
 
-- `crates/plugin-base`：插件平台第 3 版基座的 Rust 部分（找 Node、和宿主之间的 JSON-RPC、看管宿主：就绪、心跳、退避重启、停止）。不能依赖 `src-tauri` 的任何模块，也不写 `unsafe`：作业对象和进程组由使用方经 `Containment` 提供（浮屿的在 `src/plugin_kernel/containment.rs`）。协议见 [v3-boundary.md](../docs/architecture/plugins/v3-boundary.md)。
-- `crates/plugin-base-macros`：过程宏 `#[host_service("<方法>")]`，经 `plugin_base::host_service` 使用，把领域函数登记成插件宿主能调的 Rust 方法；参数和返回值的类型要在测试构建里派生 `ts_rs::TS`，写法见 [v3-services.md](../docs/architecture/plugins/v3-services.md)「Rust 那条路」。
-- `crates/fuyu-cli`：`fuyu` 命令行（二进制名 `fuyu-cli`），从终端调岛的本机接口（`fuyu activity …` 等），`fuyu mcp` 把它做成 MCP 服务给 AI 代理用；只经 HTTP 和岛通信，不依赖 `src-tauri` 的模块。
+- `crates/plugin-base`：插件平台第 3 版基座的 Rust 部分（找 Node、和宿主之间的 JSON-RPC、看管宿主：就绪、心跳、退避重启、停止）。不能依赖 `src/desktop/tauri` 的任何模块，也不写 `unsafe`：作业对象和进程组由使用方经 `Containment` 提供（浮屿的在 `src/plugin_kernel/containment.rs`）。协议见 [v3-boundary.md](../../../docs/architecture/plugins/v3-boundary.md)。
+- `crates/plugin-base-macros`：过程宏 `#[host_service("<方法>")]`，经 `plugin_base::host_service` 使用，把领域函数登记成插件宿主能调的 Rust 方法；参数和返回值的类型要在测试构建里派生 `ts_rs::TS`，写法见 [v3-services.md](../../../docs/architecture/plugins/v3-services.md)「Rust 那条路」。
+- `crates/fuyu-cli`：`fuyu` 命令行（二进制名 `fuyu-cli`），从终端调岛的本机接口（`fuyu activity …` 等），`fuyu mcp` 把它做成 MCP 服务给 AI 代理用；只经 HTTP 和岛通信，不依赖 `src/desktop/tauri` 的模块。
 - `crates/sherpa-runtime`：语音输入（C80）在运行时用 `libloading` 加载下载来的 sherpa-onnx 2.0.1 C API 动态库，只包了离线识别（SenseVoice）用到的几个函数和配置结构体（布局按 2.0.1 的 `c-api.h`，有测试核对大小和偏移）。这是 `win32/`、`macos/` 之外唯一允许 `unsafe` 的地方（2026-11-15 用户定），对外只暴露安全的 `Runtime` / `Recognizer`；升级 sherpa-onnx 版本时要同时改这里的结构体、`VERSION` 和 `voice_input/packs.rs` 的下载地址和 SHA-256。
 
 ## lib.rs 与模块组织
@@ -50,7 +50,7 @@ src-tauri/src/
 - 命令函数保持薄：只做参数校验，然后调用服务或领域函数。
 - 命令名就是函数名，属于对外契约。纯重构中可以移动函数所在模块，但不能改函数名或参数名。
 - 事件名定义为模块内的 `const`，向特定窗口发事件时使用窗口 label 常量（例如 `settings_window::WINDOW_LABEL`），不写字面量。
-- **命令和事件不返回密钥明文**（E36.3.7）：返回值和事件里不放密码、令牌、API 密钥、授权码，前端只拿 `has_xxx → bool` 这类状态；要用密钥的请求在 Rust 里拼好发出去。带密钥的网址发请求时，错误里去掉网址（reqwest 错误先 `without_url()`，或 `redact`）再 `.detail`。`pnpm check:secrets`（`scripts/check-secret-fields.mjs`）扫带 `Serialize` 的结构体，字段名像密钥、类型是字符串或 `Value` 的会报错；只写文件、不交给窗口的配置和例外登记在 `scripts/secret-fields-allowlist.json`，每条写理由，新增要在 PR 正文说明。规则和例外名单见 [v3-secrets.md](../docs/architecture/plugins/v3-secrets.md)。
+- **命令和事件不返回密钥明文**（E36.3.7）：返回值和事件里不放密码、令牌、API 密钥、授权码，前端只拿 `has_xxx → bool` 这类状态；要用密钥的请求在 Rust 里拼好发出去。带密钥的网址发请求时，错误里去掉网址（reqwest 错误先 `without_url()`，或 `redact`）再 `.detail`。`pnpm check:secrets`（`scripts/check-secret-fields.mjs`）扫带 `Serialize` 的结构体，字段名像密钥、类型是字符串或 `Value` 的会报错；只写文件、不交给窗口的配置和例外登记在 `scripts/secret-fields-allowlist.json`，每条写理由，新增要在 PR 正文说明。规则和例外名单见 [v3-secrets.md](../../../docs/architecture/plugins/v3-secrets.md)。
 - 新增命令后，同步更新前端对应的 `api.ts`；用到插件权限时更新 `capabilities/default.json`。新窗口的 label 必须加入 capabilities 的 `windows` 列表。
 
 ## 错误处理
@@ -62,7 +62,7 @@ src-tauri/src/
 
 ## 平台（Windows 与 macOS）
 
-- 做法见 [overview.md](../docs/architecture/overview.md)「平台层」，计划与迁移表见 [macos-port-plan.md](../docs/architecture/macos-port-plan.md)。
+- 做法见 [overview.md](../../../docs/architecture/overview.md)「平台层」，计划与迁移表见 [macos-port-plan.md](../../../docs/architecture/macos-port-plan.md)。
 - `windows`、`windows-future`、`webview2-com`、`clipboard-win` 在 `Cargo.toml` 的 `[target.'cfg(windows)'.dependencies]` 里，只在 Windows 上编译；用到它们的代码必须在 `cfg(windows)` 下。
 - 只在 Windows 上有的模块（或子模块）用 `#[cfg_attr(not(windows), path = "<名字>_unsupported.rs")]`（目录模块用 `<目录>/unsupported.rs`）换成 Mac 上的空实现：保留同样的命令名和参数、`tauri_commands!` 清单，以及其他模块用到的函数；命令用 `crate::user_error::unsupported_commands!` 生成，返回 `platform.unsupported`；开关类命令写成空函数。Windows 上的原文件不为 Mac 改动。
 - 两个平台都要用的系统能力放在 `win32/` 和 `macos/` 的同名模块里，签名一致，业务代码写 `crate::platform::<模块>`。
@@ -99,5 +99,5 @@ src-tauri/src/
 - 修改 `tauri.conf.json` 中的窗口配置时，同步检查 `capabilities/default.json`、前端 `main.tsx` 的窗口分发，以及 Rust 中的 label 常量。
 - `agent_status/hooks/` 下的全部文件（各家的钩子脚本、statusline、opencode / pi / dsh 插件）、`qq_notifications/repair-qq-notification-registration.ps1`，以及仓库其他目录的 `src/desktop/ui/features/builtins.json`、`packages/plugin-base/src/client/shims/*.js`、`packages/vscode-extension/package.json` 通过 `include_str!` 编入二进制，修改后需要完整的 Rust 验证。
 - clippy lint 在 `Cargo.toml` 的 `[lints.clippy]` 中声明（`unwrap_used`、`expect_used` 为 deny），测试代码的放行写在 `clippy.toml`；不要在源文件中用 `#![warn]` / `#[allow]` 重复声明这些 lint。`cargo clippy --all-targets` 保持 0 告警；个别确实无法消除的默认 lint（例如参数即 IPC 契约的命令触发 `too_many_arguments`）在该项上用带 `reason` 的 `#[expect(...)]`。
-- 验证（提交前 `pnpm test:changed` 会跑改到的模块的测试，全量推 PR 前用 `pnpm mq:verify`，见根 `AGENTS.md`「验证」）：`cargo test --manifest-path src-tauri/Cargo.toml` + `pnpm build:exe`。涉及窗口、托盘、注册表行为的改动，在风险需要时请用户在 `pnpm tauri dev` 里手动检查折叠态、展开态、贴边收起和托盘隐藏。
+- 验证（提交前 `pnpm test:changed` 会跑改到的模块的测试，全量推 PR 前用 `pnpm mq:verify`，见根 `AGENTS.md`「验证」）：`cargo test --manifest-path src/desktop/tauri/Cargo.toml` + `pnpm build:exe`。涉及窗口、托盘、注册表行为的改动，在风险需要时请用户在 `pnpm tauri dev` 里手动检查折叠态、展开态、贴边收起和托盘隐藏。
 - 成功生成 release 可执行文件后，桌面快捷方式按根目录规则处理（默认不动）。

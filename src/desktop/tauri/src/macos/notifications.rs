@@ -261,7 +261,7 @@ mod tests {
     fn recognizes_executables_inside_an_app_bundle() {
         assert!(is_app_bundle_path(Path::new("/Applications/Fuyu.app/Contents/MacOS/fuyu")));
         assert!(is_app_bundle_path(Path::new("/Users/me/Fuyu.app/Contents/MacOS/fuyu")));
-        assert!(!is_app_bundle_path(Path::new("/Users/me/Fuyu/src-tauri/target/debug/fuyu")));
+        assert!(!is_app_bundle_path(Path::new("/Users/me/Fuyu/src/desktop/tauri/target/debug/fuyu")));
         assert!(!is_app_bundle_path(Path::new("/tmp/Contents/MacOS/fuyu")));
         assert!(!is_app_bundle_path(Path::new("/Applications/Fuyu.app/fuyu")));
     }

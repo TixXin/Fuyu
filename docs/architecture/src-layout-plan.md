@@ -102,6 +102,8 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 - 改写：`tauri.conf.json` 的 `frontendDist`（`../dist` → `../../../dist`）和其他相对路径；所有 `--manifest-path src-tauri/Cargo.toml`；CI 的 `rust-cache` `workspaces`；`.gitignore`；`scripts/heavy/queue.mjs` 的默认缓存目录；`scripts/gate/rules.mjs` 的受保护路径；Rust 里 `include_str!` 指向 `packages/…` 的层数；`src-tauri/AGENTS.md` 及根 `AGENTS.md` 里「Rust 构建」那一条。
 - Tauri CLI 会自己往下找 `tauri.conf.json`，`pnpm tauri dev/build` 的命令本身不用改；改完在本机实际跑一次 `pnpm heavy -- pnpm tauri build` 确认。
 - 发版工作树 `../Fuyu-release`、验证工作树 `../Fuyu-verify` 都是 detached 的，切到新提交即可；里面旧的 `src-tauri/target` 也照上面的办法挪。
+- 搬完的实际改动：本机整个目录一次 `mv`（缓存、`gen`、发版覆盖配置一起走），`git add` 认出 1109 个改名；目录外引用按上一步的办法改写，`join(…, "src-tauri", …)` 拆成三段，`src-tauri-map.md`、门禁 `src-tauri-rules` 这类名字和日志、密钥识别里的示例路径不动。Rust 里按 `CARGO_MANIFEST_DIR` 拼的路径（插件宿主、内置功能目录、开发态宿主根、生成类型目录）多退两层。CI 分流的「跑回归页」前缀从 `src/` 收窄到 `src/desktop/ui/`，只改 Rust 时不跑回归页，和搬迁前一样；行数检查的扫描根去掉被 `src` 包含的三项。
+- 过渡期：根 `.gitignore` 加 `/src-tauri/`，拉到新提交的工作区里留下的旧缓存不会变成未跟踪文件；远程执行机的 `info/exclude` 同时写新旧两处缓存和新的 `gen`，因为执行机会对整个工作区 `git add -A` 生成补丁。winrel 执行机各槽位的缓存没有挪：槽位轮流跑新旧提交，各留一份，新布局第一次在每个槽位从头编译一次。Windows 主工作区 `E:\Projects\fuyu` 拉到新提交后再挪 `src-tauri\target`（第 4 步）。
 
 ### 第 4 步：收尾
 

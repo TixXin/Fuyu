@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-export const DEFAULT_HOST = join(ROOT, "src-tauri", "target", "plugins-v3", "host", "main.mjs");
-export const DEFAULT_BUILTINS = join(ROOT, "src-tauri", "target", "plugins-v3", "builtins");
+export const DEFAULT_HOST = join(ROOT, "src", "desktop", "tauri", "target", "plugins-v3", "host", "main.mjs");
+export const DEFAULT_BUILTINS = join(ROOT, "src", "desktop", "tauri", "target", "plugins-v3", "builtins");
 export const PROBE_ID = "compat-probe";
 const PROBE_PLUGIN = `export const name = "${PROBE_ID}";
 export function apply(ctx) {

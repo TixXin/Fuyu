@@ -233,7 +233,7 @@ export type CollapsedHeightPreset = "compact" | "standard" | "tall";
      - 首版**不做** Windows AppBar 工作区挤占（`SHAppBarMessage` 侵入性高、与全屏游戏/多屏兼容性风险大，后续按实际需求再单独评估）。
 4. **Rust 端最小改动（仅高度档位涉及）**：
    - 宽度方面 C192 已放开到屏幕可用宽，`stage_width_for` 与命中区会自动跟随。
-   - 高度方面 `src-tauri/src/island/geometry.rs` 当前 `grown_collapsed_height` 把下限钳在 `COLLAPSED_ISLAND_HEIGHT (38.0)`；改为允许基准收起高度下限放宽到 `MIN_COLLAPSED_ISLAND_HEIGHT = 28.0`（范围 `28.0..=140.0`），并同步核对 `IslandCollapsedBar.css` 中元素最大高度（`compact` 30px 下用量环/图标自动微缩到 20px，保持垂直居中与呼吸感）。
+   - 高度方面 `src/desktop/tauri/src/island/geometry.rs` 当前 `grown_collapsed_height` 把下限钳在 `COLLAPSED_ISLAND_HEIGHT (38.0)`；改为允许基准收起高度下限放宽到 `MIN_COLLAPSED_ISLAND_HEIGHT = 28.0`（范围 `28.0..=140.0`），并同步核对 `IslandCollapsedBar.css` 中元素最大高度（`compact` 30px 下用量环/图标自动微缩到 20px，保持垂直居中与呼吸感）。
 
 ---
 
@@ -337,7 +337,7 @@ export type ClockPrefs = {
 
 ## 8. 存储契约、同步白名单与兼容性清单
 
-上线对应阶段时同步更新 `docs/architecture/contracts.md`、`docs/design/collapsed-bar.md` 与 `src-tauri/src/sync/settings_whitelist.json`：
+上线对应阶段时同步更新 `docs/architecture/contracts.md`、`docs/design/collapsed-bar.md` 与 `src/desktop/tauri/src/sync/settings_whitelist.json`：
 
 | 存储位置 | 字段 / Key | 类型与默认值 | 备份 (`BACKUP_KEYS`) | 同步 (`settings_whitelist.json`) | 降级/兼容 |
 |---|---|---|---|---|---|
@@ -368,8 +368,8 @@ export type ClockPrefs = {
 ### 各任务关键 `--scope` 文件边界
 
 - **T1**：`src/desktop/ui/lib/settings/collapsedItems.ts`、`src/desktop/ui/windows/island/IslandCollapsedBar.tsx` / `.css`、`src/desktop/ui/windows/island/collapsedContent.ts`、`src/desktop/ui/windows/island/useCollapsedContent.ts`、`src/desktop/ui/windows/island/usePillOverflow.ts`、`src/desktop/ui/windows/island/collapsedOverflow.ts`、`src/desktop/ui/features/plugin-kernel/barMirrorCapture.ts`、`src/desktop/ui/features/center-pattern/`（接入编排）、对应 `tests/unit/island/` 与 `tests/regression/island/collapsed-slots.*`。
-- **T2**：`src/desktop/ui/lib/settings/types.ts`、`settingsDefaults.ts`、`normalizeLayoutSettings.ts`、`src-tauri/src/sync/settings_whitelist.json`、`src/desktop/ui/windows/island/IslandCollapsedBar.tsx` / `.css`、`IslandSummary.css`、`src/desktop/ui/windows/settings/island-layout/`（`IslandLayoutPage`、`CollapsedLanes`、`useLaneDrag`、`laneMoves`、`ChipMenu`、`IslandBarPreview`、`BarMirror`、`itemPlace`、`centerItems`）、`src/desktop/ui/i18n/sections/settings/collapsedItems.ts` / `layout.ts`、对应单测与回归页。
-- **T3**：`src/desktop/ui/windows/island/layout.ts`、`collapsedWidth.ts`、`useCollapsedWidth.ts`、`IslandApp.tsx`、`IslandShell.css`、`IslandTopEdge.css`、`src/desktop/ui/windows/island/resize/useIslandResize.ts` / `detents.ts`、`src/desktop/ui/windows/settings/sections/LayoutSettingsSection.tsx`、`src-tauri/src/island/geometry.rs` / `mod.rs` / `tests.rs`、对应单测与 `tests/regression/island/island-resize.*`。
+- **T2**：`src/desktop/ui/lib/settings/types.ts`、`settingsDefaults.ts`、`normalizeLayoutSettings.ts`、`src/desktop/tauri/src/sync/settings_whitelist.json`、`src/desktop/ui/windows/island/IslandCollapsedBar.tsx` / `.css`、`IslandSummary.css`、`src/desktop/ui/windows/settings/island-layout/`（`IslandLayoutPage`、`CollapsedLanes`、`useLaneDrag`、`laneMoves`、`ChipMenu`、`IslandBarPreview`、`BarMirror`、`itemPlace`、`centerItems`）、`src/desktop/ui/i18n/sections/settings/collapsedItems.ts` / `layout.ts`、对应单测与回归页。
+- **T3**：`src/desktop/ui/windows/island/layout.ts`、`collapsedWidth.ts`、`useCollapsedWidth.ts`、`IslandApp.tsx`、`IslandShell.css`、`IslandTopEdge.css`、`src/desktop/ui/windows/island/resize/useIslandResize.ts` / `detents.ts`、`src/desktop/ui/windows/settings/sections/LayoutSettingsSection.tsx`、`src/desktop/tauri/src/island/geometry.rs` / `mod.rs` / `tests.rs`、对应单测与 `tests/regression/island/island-resize.*`。
 - **T4**：`src/desktop/ui/features/system-widgets/`（新增 `clockPrefs.ts`、`useClockPrefs.ts`、`ClockChip.tsx` / `.css`，并在 `plugin/island.tsx` & `plugin/settings.tsx` 注册）、`src/desktop/ui/windows/settings/island-layout/useCollapsedLayout.ts`、`IslandBarPreview.tsx`、`src/desktop/ui/lib/settings-backup/backup.ts`、`plugins/v3/official/world-clock/src/island.tsx`。
 
 ---
@@ -384,7 +384,7 @@ export type ClockPrefs = {
   - `collapsed-bare-width.test.mjs`：纯中区紧凑宽度、左宽右窄对称测宽、`fixed` / `strip` 宽度与屏宽钳位。
   - `collapsed-overflow.test.mjs`：三区溢出折入优先级（先翼后中）。
   - 新增 `clock-prefs.test.mjs`：时间/日期格式化、12h/24h、下一次整分对齐延迟计算。
-  - Rust 单测（`src-tauri/src/island/tests.rs`）：紧凑高度 `30px` 下 `grown_collapsed_height`、`stage_width_for` 与窗口矩形计算。
+  - Rust 单测（`src/desktop/tauri/src/island/tests.rs`）：紧凑高度 `30px` 下 `grown_collapsed_height`、`stage_width_for` 与窗口矩形计算。
 - **回归页（`tests/regression/`）**：
   - `island/collapsed-slots`：新增纯中区、三区平衡、有摘要文字下 `hide` / `left` / `right` / `coexist`、摘要居中、隐藏收起圆点、长条形态截图与断言。
   - `settings/settings-collapsed-lanes` & `settings/settings-island-layout`：拖入中间车道、右键「放在中间」、`BarMirror` 中区命中区。

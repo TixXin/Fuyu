@@ -36,8 +36,8 @@
 
 - **涉及**：用量环 `claude-usage`、`cc-connect`、会话环 `session-ring`、本机接口 `local-api`、SSH 隧道 `ssh-tunnel`、中心图案 `center-pattern`。
 - **原因**：
-  - v0.3.10 的迁移表只有计时器一项（`git show v0.3.10:src-tauri/src/plugin_kernel/v2_builtins.rs` 第 40 行）。
-  - 「没开过就写成关闭」的规则 `off_without_grant` 是 v0.3.10 之后才加的（`fcf96486^:src-tauri/src/plugin_kernel/v2_builtins.rs:102-108`），后来在 fcf96486（E36.6.5）里随 `v2_builtins.rs` 一起删掉了。
+  - v0.3.10 的迁移表只有计时器一项（`git show v0.3.10:src/desktop/tauri/src/plugin_kernel/v2_builtins.rs` 第 40 行）。
+  - 「没开过就写成关闭」的规则 `off_without_grant` 是 v0.3.10 之后才加的（`fcf96486^:src/desktop/tauri/src/plugin_kernel/v2_builtins.rs:102-108`），后来在 fcf96486（E36.6.5）里随 `v2_builtins.rs` 一起删掉了。
   - 现在启动只跑 `v2_migration::migrate_and_scan`（`builtins.rs:342`），`plugins.yml` 里没有的内置插件一律当作开着；`src/desktop/ui/features/builtins.json` 也没有「默认关」的字段。
   - `contracts.md:230` 说这段迁移「已跑满一个发版周期」，这只对测试版用户成立，正式版用户一次都没跑过。
 - **后果**：

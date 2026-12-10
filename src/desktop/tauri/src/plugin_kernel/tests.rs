@@ -543,7 +543,7 @@ fn restarts_that_were_asked_for_and_heartbeats_missed_across_sleep_are_not_failu
     assert_eq!(tracker.starting(6).map(|safe| safe.cause), Some(Cause::Failures));
 }
 
-const GENERATED: &str = "../packages/plugin-services/src/generated";
+const GENERATED: &str = "../../../packages/plugin-services/src/generated";
 
 #[test]
 fn the_apps_own_rust_methods_are_registered_once() {

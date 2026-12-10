@@ -5,7 +5,7 @@
 ## 怎么认出一个播放软件
 
 1. **标识**：系统报给浮屿的来源标识。Windows 上是进程名（`cloudmusic.exe`）或应用标识（`SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify`），Mac 上是包名（`com.netease.163music`），读不到歌名时是出声进程的应用名（`汽水音乐`）。
-2. **名字表**：`src-tauri/src/media_control/players.rs` 的 `KNOWN_PLAYERS`，标识里含某个词就算这个播放软件，得到一个固定的名字（`NetEase Music`）。这个名字还用来比对「是不是同一个应用」和存进 `fuyu-music-sources`，所以不改已有的名字，只往后面加词；每项的第一个词还会拼成网页播放器的来源标识，不能动。
+2. **名字表**：`src/desktop/tauri/src/media_control/players.rs` 的 `KNOWN_PLAYERS`，标识里含某个词就算这个播放软件，得到一个固定的名字（`NetEase Music`）。这个名字还用来比对「是不是同一个应用」和存进 `fuyu-music-sources`，所以不改已有的名字，只往后面加词；每项的第一个词还会拼成网页播放器的来源标识，不能动。
 3. **按语言显示**：`src/desktop/ui/features/media/playerNames.ts` 把名字表的名字换成界面语言的写法，卡片顶上、音乐页、音乐来源列表和「添加播放器」的候选都用它。
 4. **兜底**：名字表不认识的，Mac 上取应用包自己的名字（`汽水音乐.app` → 汽水音乐），由命令 `get_media_source_app` 给出；再没有就显示标识本身。
 5. **图标**：同一个命令按标识找到应用再取它的图标。Mac 按包名找（找不到再按应用名找正在运行的），Windows 按进程名找正在运行的进程。找不到时卡片上用专辑封面或音符。

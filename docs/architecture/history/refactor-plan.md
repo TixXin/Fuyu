@@ -19,11 +19,11 @@
 | `src/App.tsx` | 5644 | 0（已删除） | 5644 / 400 | — | 行数 |
 | `src/App.css` | 3865 | 0（已删除） | 3865 / 500 | — | 行数 |
 | `src/QQMail.tsx` | 404 | 360（已移出白名单） | 404 / 400 | — | 行数 |
-| `src-tauri/src/qq_mail.rs` | 2162 | 0（已拆为 `qq_mail/`） | 1465 / 800 | 697 / 150 | 生产代码、测试 |
-| `src-tauri/src/lib.rs` | 1973 | 141（只剩组装代码，已移出白名单） | 1770 / 800 | 203 / 150 | 生产代码、测试 |
-| `src-tauri/src/clipboard_history.rs` | 1068 | 0（已拆为 `clipboard_history/`） | 1068 / 800 | 0 | 生产代码 |
-| `src-tauri/src/media_control.rs` | 829 | 0（已拆为 `media_control/`） | 829 / 800 | 0 | 生产代码 |
-| `src-tauri/src/qq_notifications.rs` | 1081 | 0（已拆为 `qq_notifications/`） | 789 / 800 | 292 / 150 | 测试 |
+| `src/desktop/tauri/src/qq_mail.rs` | 2162 | 0（已拆为 `qq_mail/`） | 1465 / 800 | 697 / 150 | 生产代码、测试 |
+| `src/desktop/tauri/src/lib.rs` | 1973 | 141（只剩组装代码，已移出白名单） | 1770 / 800 | 203 / 150 | 生产代码、测试 |
+| `src/desktop/tauri/src/clipboard_history.rs` | 1068 | 0（已拆为 `clipboard_history/`） | 1068 / 800 | 0 | 生产代码 |
+| `src/desktop/tauri/src/media_control.rs` | 829 | 0（已拆为 `media_control/`） | 829 / 800 | 0 | 生产代码 |
+| `src/desktop/tauri/src/qq_notifications.rs` | 1081 | 0（已拆为 `qq_notifications/`） | 789 / 800 | 292 / 150 | 测试 |
 
 其他基线指标：
 
@@ -42,16 +42,16 @@
   - `check:size`：运行行数检查脚本
   - `check`：依次运行 `tsc`、`check:size`、`test`。`lint` 在 0.3 中加入 `check`。
 - [x] **0.2 行数检查脚本。** 新增 `scripts/check-file-size.mjs` 和 `scripts/file-size-allowlist.json`：
-  - 扫描 `src/`、`src-tauri/src/`、`src-tauri/examples/`、`scripts/`、`tests/`，按根目录规则的上限和豁免清单检查；`.rs` 另外检查内联测试模块不超过 150 行；
+  - 扫描 `src/`、`src/desktop/tauri/src/`、`src/desktop/tauri/examples/`、`scripts/`、`tests/`，按根目录规则的上限和豁免清单检查；`.rs` 另外检查内联测试模块不超过 150 行；
   - 白名单分为 `lines` 和 `inlineTests` 两部分，记录上面基线表中的超限项。超过记录值时报错；变短时提示更新记录值；降到上限以下或文件已不存在时，报错要求删除条目；
   - 测试见 `tests/check-file-size.test.mjs`。
 - [x] **0.3 ESLint。** 引入 `eslint`、`typescript-eslint`、`eslint-plugin-react-hooks`，使用 flat config（`eslint.config.js`）：
   - 启用 `react-hooks/rules-of-hooks`（error）和 `react-hooks/exhaustive-deps`（warn）；
   - 用 `no-restricted-imports` / `no-restricted-syntax` 落实分层规则：只有 `api.ts` 可以导入 `invoke` / `listen`，`utils/` 不得导入 React 和 Tauri。对存量文件暂时设为 warn，完成迁移后改为 error。
 - [x] **0.4 TypeScript。** 在 `tsconfig.json` 中开启 `erasableSyntaxOnly`，保证 Node 能直接加载被测的 `.ts` 文件。
-- [x] **0.5 Rust 静态检查。** 新增 `src-tauri/rustfmt.toml`（使用默认风格，只固定 edition），在 `Cargo.toml` 的 `[lints.clippy]` 中开启：
+- [x] **0.5 Rust 静态检查。** 新增 `src/desktop/tauri/rustfmt.toml`（使用默认风格，只固定 edition），在 `Cargo.toml` 的 `[lints.clippy]` 中开启：
   - `undocumented_unsafe_blocks = "warn"`
-  - `unwrap_used = "warn"`、`expect_used = "warn"`，测试代码通过 `src-tauri/clippy.toml` 的 `allow-unwrap-in-tests` / `allow-expect-in-tests` 放行。
+  - `unwrap_used = "warn"`、`expect_used = "warn"`，测试代码通过 `src/desktop/tauri/clippy.toml` 的 `allow-unwrap-in-tests` / `allow-expect-in-tests` 放行。
 
   （原方案是在 `lib.rs` 中写 `#![warn]`、在测试模块上加 `#[allow]`，但这会让白名单中的 `lib.rs`、`qq_mail.rs`、`qq_notifications.rs` 变长，违反"只减不增"规则，因此改为在配置文件中声明。）
 
@@ -167,7 +167,7 @@
   - [x] 微信：`win32/process_times.rs`（进程启动时间，复用 `process.rs` 中改为 `pub(super)` 的句柄类型）、`win32/shell_hook.rs`（`SHELLHOOK` 消息与注册），`message_window.rs` 增加工具弹窗、销毁窗口、注销类和 `PeekMessageW` 派发，`window.rs` 增加 `is_minimized`。`wechat_reminders/mod.rs`、`source.rs` 不再含 `unsafe`。示例程序 `wechat_reminder_probe.rs` 同步引入 `message_window.rs`、`shell_hook.rs`、`window.rs`，只用到其中一部分的两个文件加了 `#[allow(dead_code)]`。至此生产代码中 `win32/` 以外没有 `unsafe`（`messenger_activation.rs` 测试模块里的 1 处除外）。
 - [x] **6.3** 清理生产代码中剩余的 `unwrap` / `expect`，将 Phase 0 中的 clippy lint 从 warn 升级为 deny。
   - [x] `Cargo.toml` 的 `undocumented_unsafe_blocks`、`unwrap_used`、`expect_used` 升级为 deny（测试中的 `unwrap` / `expect` 仍由 `clippy.toml` 放行）。CI 的 `cargo clippy --all-targets` 遇到这三条会失败。
-  - [x] `expect`：窗口状态锁改为 `unwrap_or_else(PoisonError::into_inner)`（与 `island/mod.rs` 拖动结束时的写法一致）；默认剪贴板快捷键改为返回 `Option`，调用方不再 panic，新增测试确认默认值能解析且解析后的标签与常量相同；`lib.rs` 中 `run()` 的启动失败先保留了 `expect` 并用 `#[expect(clippy::expect_used)]` 标注（`c5110f5`），随后按 src-tauri/AGENTS.md"生产代码禁止 `expect`"改为打印错误后 `exit(1)`（见 6.3（3/n））。
+  - [x] `expect`：窗口状态锁改为 `unwrap_or_else(PoisonError::into_inner)`（与 `island/mod.rs` 拖动结束时的写法一致）；默认剪贴板快捷键改为返回 `Option`，调用方不再 panic，新增测试确认默认值能解析且解析后的标签与常量相同；`lib.rs` 中 `run()` 的启动失败先保留了 `expect` 并用 `#[expect(clippy::expect_used)]` 标注（`c5110f5`），随后按 src/desktop/tauri/AGENTS.md"生产代码禁止 `expect`"改为打印错误后 `exit(1)`（见 6.3（3/n））。
   - [x] 测试与示例中的 `unsafe` 块补上 `// SAFETY:` 注释（`qq_notifications/tests.rs` 7、`wechat_reminders/tests.rs` 3、`messenger_activation.rs` 测试模块 1、3 个探测示例 11），只加注释，不改代码。升级为 deny 后这些位置也会被检查。
 
 **验收**：除 `win32/` 外，生产代码中不再出现 `unsafe`；clippy 没有告警；`cargo test` 和 `pnpm tauri build --no-bundle` 通过。
@@ -237,7 +237,7 @@ Phase 6 剩余部分（6.1 的窗口与 COM、6.2、6.3）留给后续贡献者�
 
 - [x] **7.1** 白名单清空，删除白名单机制中的存量条目。（5.6 完成后 `lines`、`inlineTests` 均为空；检查脚本保留，用于阻止新的超限文件）
 - [x] **7.2** 把 ESLint 中的存量 warn 全部升级为 error。（`exhaustive-deps` 是唯一的 warn 规则；5 处存量警告在 `14eff59` 处理后升级，ESLint 0 error / 0 warning）
-- [x] **7.3** 更新根目录 `AGENTS.md`，删除"结构重构进行中"的说明；更新两份子目录 `AGENTS.md` 中的目录地图。如果 README 中的项目结构说明也受影响，同步更新中英文两个版本。（根目录改为"已完成"并指向计划中的待人工验收项；`src-tauri/AGENTS.md` 的 `win32/` 地图、`unsafe` 规则与 clippy 规则按 Phase 6 结果更新；`src/desktop/ui/AGENTS.md` 的地图与实际目录一致，无需修改；三份 README 没有项目结构说明，不受影响；`overview.md` 的 Rust 迁移映射标记 6.x 完成。）
+- [x] **7.3** 更新根目录 `AGENTS.md`，删除"结构重构进行中"的说明；更新两份子目录 `AGENTS.md` 中的目录地图。如果 README 中的项目结构说明也受影响，同步更新中英文两个版本。（根目录改为"已完成"并指向计划中的待人工验收项；`src/desktop/tauri/AGENTS.md` 的 `win32/` 地图、`unsafe` 规则与 clippy 规则按 Phase 6 结果更新；`src/desktop/ui/AGENTS.md` 的地图与实际目录一致，无需修改；三份 README 没有项目结构说明，不受影响；`overview.md` 的 Rust 迁移映射标记 6.x 完成。）
 - [x] **7.4** 运行完整的 `pnpm tauri build`，在本机做一轮回归。
   - [x] 完整构建（2026-11-04，`108e806`）：在干净 worktree 中对 HEAD 运行 `pnpm install --frozen-lockfile` 与 `pnpm tauri build`，生成 `fly-island_0.2.14_x64_en-US.msi` 与 `fly-island_0.2.14_x64-setup.exe`，无错误。用干净 worktree 是为了排除其他会话未提交的改动。
   - [x] 本机回归：2026-11-04 用户在本机完成测试（检查项见"待人工验收"中 6.1–6.3 一行）。

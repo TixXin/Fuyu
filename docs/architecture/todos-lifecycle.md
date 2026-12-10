@@ -44,7 +44,7 @@ last_reviewed: 2026-12-08
 
 ### 2.2 顺延实体连续性与同步键隔离（关键不变量）
 
-现行 `src-tauri/src/sync/categories/todos.rs` 将 `todos`、`scheduled`、`archives[*].todos` 与 `notes` 统一放入 `Doc.entries` 并以 `id` 为主键、`place` 区分位置。若同一 `id` 同时出现在昨日归档和今日列表，旧版同步对端会发生键覆盖。
+现行 `src/desktop/tauri/src/sync/categories/todos.rs` 将 `todos`、`scheduled`、`archives[*].todos` 与 `notes` 统一放入 `Doc.entries` 并以 `id` 为主键、`place` 区分位置。若同一 `id` 同时出现在昨日归档和今日列表，旧版同步对端会发生键覆盖。
 
 - **推荐方案（方案 A — 活跃保 `id`、快照隔离键）**：
   - 未完成待办跨天顺延时，**今日活跃待办保留原 `id`**（仅重置 `startedAt` / `focusMinutes` / `focusedAt`，按规则设置 `carriedFrom`）。
@@ -103,7 +103,7 @@ flowchart LR
 ## 4. 循环待办单源派生
 
 - **统一标识 `seriesId`**：首次为待办挂载 `recurrence` 时生成 UUID 写入 `seriesId`，后续每次派生的下一次 `ScheduledTodo` 继承同一 `seriesId`。
-- **单源引擎下沉 Rust（`src-tauri/src/todos/recurrence.rs`）**：
+- **单源引擎下沉 Rust（`src/desktop/tauri/src/todos/recurrence.rs`）**：
   - 统一实现 `daily` / `workdays`（支持调休节假日表）/ `weekly`（`weekdays`）/ `monthly`（`monthDay`）/ `yearly` 与 `lunarYearly`（`month` + `monthDay`），以及 `remaining` 递减归零停止（`#1531`、`#1564`）。
   - 去重判定优先匹配 `scheduled` 中同 `seriesId` 且日期晚于基准日的条目；无 `seriesId` 的旧数据回退现行 `(title, project, recurrence)` 匹配。
   - **所有完成入口同源**：UI 勾选、本地 HTTP API / MCP（`todos.update`）、插件 `todos/v1`、子任务全勾自动完成，全部在 Rust 变更事务内同步完成「标记 `completed = true` + 派生下一条 `ScheduledTodo`」，**单次 revision 原子提交**。前端不再依赖 `subscribeTodoCompletions` 二次补写，从根本上消灭 `#1381` 类丢派生缺陷。

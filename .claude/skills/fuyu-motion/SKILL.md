@@ -27,7 +27,7 @@ description: ALWAYS invoke BEFORE adding or changing motion in the Fuyu UI - a C
 
 ## 坑
 
-- **外壳过渡超过 560ms 会被切掉**：原生侧缩窗口前固定等 600ms（`src-tauri/src/island/geometry.rs` 的 `STAGE_SHRINK_DELAY`），收起动画没跑完窗口就变小了。拉长预设时两个数一起看。
+- **外壳过渡超过 560ms 会被切掉**：原生侧缩窗口前固定等 600ms（`src/desktop/tauri/src/island/geometry.rs` 的 `STAGE_SHRINK_DELAY`），收起动画没跑完窗口就变小了。拉长预设时两个数一起看。
 - **回弹往外冲会被窗口边缘截掉**：窗口只比岛高一点，Q 弹的高度回弹只往回不往外，加新回弹也照此办。
 - **Mac 上过渡失效**：WebKit 里一个元素的 `transition` 列表只要有一个 `@property` 注册的变量，普通属性的过渡就全不生效。同一元素要过渡几样，都改成过渡注册变量，在 Playwright 的 WebKit 里逐帧量过再交；Windows 的 WebView2 上看不出这个问题。
 - **`will-change` 和 `forwards` 不常驻**：残留的合成层会让文字一直发虚，进场用 `animation-fill-mode: backwards`。

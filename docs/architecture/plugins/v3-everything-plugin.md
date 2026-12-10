@@ -409,7 +409,7 @@ Cordis 没有「用到时才加载」：挂上去的插件依赖一就绪就运�
 | `provides`、`replaces` | 否 | 提供哪些服务、替换哪些内置服务。启用时用来检查冲突；市场和安装确认会写明「这个插件会替换内置的翻译」。替换只在插件真在运行时生效：被安全模式拦下、出错停用、二分排查暂时关掉或没启动起来时，内置的那项照常提供，插件停了内置的接回来（`packages/plugin-base/src/host/services.mjs`）；必需插件（`builtins.json` 里 `kind: essential`，如 `market/v1`）提供的服务第三方插件不能提供也不能替换 |
 | `slots` | 否 | 往哪些插槽放界面 |
 | `commands` | 否 | 命令和默认快捷键；不运行插件也能列出来、检查冲突 |
-| `network` | 否 | 要连的域名。审核时看，安装确认里显示；内核提供的 `ctx.http` 只放行这些。**它不是沙箱**：窗口里的页面不受它限制，岛窗口的 CSP 放行任意 `http:` / `https:`（`src-tauri/tauri.conf.json` 的 `connect-src`、`img-src`）；宿主部分能直接用 Node 的网络接口，Node 的权限开关是整个进程的、分不到单个插件，所以这里靠的是打包时的扫描和审核。它的作用是让「悄悄把数据发到陌生服务器」必须先在审核里露面 |
+| `network` | 否 | 要连的域名。审核时看，安装确认里显示；内核提供的 `ctx.http` 只放行这些。**它不是沙箱**：窗口里的页面不受它限制，岛窗口的 CSP 放行任意 `http:` / `https:`（`src/desktop/tauri/tauri.conf.json` 的 `connect-src`、`img-src`）；宿主部分能直接用 Node 的网络接口，Node 的权限开关是整个进程的、分不到单个插件，所以这里靠的是打包时的扫描和审核。它的作用是让「悄悄把数据发到陌生服务器」必须先在审核里露面 |
 | `config` | 否 | 设置项的 schema（含默认值）：设置窗口自动生成表单 |
 | `experimental` | 否 | 用到的实验接口，逐个按名字写。写了的只能在开发模式加载或作为内置插件，市场拒收 |
 | `nodeApis` | 自动 | 打包时扫描出来的、宿主部分用到的 Node 内置模块（`fs`、`child_process`、`net`、`http`……）。市场和安装确认据此显示「会读写文件」「会运行程序」「会联网」；作者不能自己填 |
@@ -655,7 +655,7 @@ SES、ShadowRealm（还在提案阶段）、把插件放进 WASM 里的 QuickJS 
 - `vendor/` 是拷进来的第三方代码：不受行数上限和「不写注释」的约束，`check:size`、ESLint 都跳过它；在 `vendor/README.md` 记录上游版本、提交号和本地改动。
 - `src/desktop/ui/AGENTS.md` 的目录地图和分层规则改成插件结构：功能只能通过服务和事件互相调用，不能直接 import；副作用只能经内核。
 - `docs/architecture/contracts.md`：第 2 版的插件契约在第 6 阶段整体移除；第 3 版的服务名、插槽名、包格式、`plugins.yml`、索引格式登记为新契约。
-- 基座的包放在 `packages/` 下（Rust 部分是 `src-tauri/` 之外的独立 crate），不能 import 浮屿的业务代码（`src/desktop/ui/features/`、`src-tauri/src/` 里的领域模块），加 lint 规则检查；根 `AGENTS.md` 的目录总览同步。
+- 基座的包放在 `packages/` 下（Rust 部分是 `src/desktop/tauri/` 之外的独立 crate），不能 import 浮屿的业务代码（`src/desktop/ui/features/`、`src/desktop/tauri/src/` 里的领域模块），加 lint 规则检查；根 `AGENTS.md` 的目录总览同步。
 - `.fuyu` 后缀登记进 `contracts.md`。
 - `docs/architecture/overview.md`、`platforms.md` 每阶段同步。
 

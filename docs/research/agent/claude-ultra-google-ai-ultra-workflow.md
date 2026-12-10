@@ -213,7 +213,7 @@ Antigravity 官方在 Paid Pro 与 Ultra 上提供了 **Orchestrator**（不是�
 |---|---|---|
 | 外部方案调研、竞品对比、Spec 起草（`docs/research/`） | 池 ④（Gemini 桌面端强锁 Carbon + 本地文件夹 + Deep Research） | 周额度目前 0%，直接落盘到 `docs/`，零消耗编码代理的 5h 窗口 |
 | 岛屿 UI、动效（`fuyu-motion`）、设置页、回归页验收 | 池 ②（Antigravity + Built-in Browser Subagent） | 改完 CSS/React 直接在内置浏览器截图、查 Console 报错、验窄窗溢出，闭环最短 |
-| Rust 核心（`src-tauri/`）、Windows/macOS 系统 API、复杂重构 | 池 ①（Claude Code / Claude Ultra）；5h >80% 切池 ③ 顶班 | 高精度推理，Fable 留给最硬卡点；撞 5h 墙无缝切 Antigravity Claude 5.5 不中断 |
+| Rust 核心（`src/desktop/tauri/`）、Windows/macOS 系统 API、复杂重构 | 池 ①（Claude Code / Claude Ultra）；5h >80% 切池 ③ 顶班 | 高精度推理，Fable 留给最硬卡点；撞 5h 墙无缝切 Antigravity Claude 5.5 不中断 |
 | 官方 v3 插件批量补齐、多语言 i18n / README 同步 | 池 ②（Antigravity `/swarm` 或 `/run-workflow`） | 任务可按插件目录或语言文件干净切分，并行速度最快 |
 | 合入前跨模型 PR / Diff 复审 | 池 ③（Antigravity Claude 5.5 `@verifier`）或池 ④（Gemini 桌面端 Carbon 读本地目录复审） | 不领 Claude API 也能做异构互审，把目前 100% 满血的池 ③ 与 0% 周消耗的池 ④ 盘活 |
 | 录屏/截图素材整理、应用发布后台表单点选等 GUI 杂活 | 池 ④（Gemini 桌面端 Tasks 后台隔离窗口 Computer Use） | 不抢主屏幕鼠标，边跑杂活边在终端写代码 |

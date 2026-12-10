@@ -113,9 +113,9 @@ test("a smoke test started ahead counts only for the Windows build the release u
 test("the release PR starts only from a version commit that changes nothing but the version, the notes, the settings indices and their snapshot", () => {
   const files = [
     "package.json",
-    "src-tauri/tauri.conf.json",
-    "src-tauri/Cargo.toml",
-    "src-tauri/Cargo.lock",
+    "src/desktop/tauri/tauri.conf.json",
+    "src/desktop/tauri/Cargo.toml",
+    "src/desktop/tauri/Cargo.lock",
     "docs/releases/v1.2.0-beta.1.md",
     "src/desktop/ui/windows/settings/searchIndex.json",
     "src/desktop/ui/windows/settings/whatsNewIndex.json",

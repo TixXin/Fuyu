@@ -26,7 +26,7 @@
 ### 应用这边缺什么（正式版也一样）
 
 - Rust 侧没有订阅 WebView2 的 `ProcessFailed` 事件（全仓库搜不到 `ProcessFailed`）。渲染进程一崩，窗口就一直停在崩溃页。岛是置顶窗口，崩溃页会盖在别的窗口上面，只能手动点「刷新」。
-- 基础设施已经有了：`src-tauri/src/win32/webview_page.rs` 已经在用 `webview2-com`，`plugin_host` 里有 `with_webview` 的写法。
+- 基础设施已经有了：`src/desktop/tauri/src/win32/webview_page.rs` 已经在用 `webview2-com`，`plugin_host` 里有 `with_webview` 的写法。
 
 ### 是不是只在 dev 下出现
 
@@ -47,7 +47,7 @@
 
 ### 录帧结果（2026-11-15，D69，没有复现白帧）
 
-做法：`src-tauri/target/release/fuyu.exe`（2026-11-15 01:49 构建）的诊断副本，用通知验收的独立标识（`FOCUSD_VERIFY_NOTIFICATIONS=1` 加 32 位运行号）隔开应用数据和 WebView2 数据，开远程调试。每次是新进程第一次展开：CDP `Page.startScreencast` 录页面合成出的每一帧，ffmpeg `ddagrab` 以 120 fps 录屏幕上真实显示的画面（桌面复制，含 DWM 合成），同时记 rAF 间隔。屏幕 3840 × 2160，缩放 125%。液态玻璃关（`classic`）。展开用 CDP 的鼠标事件点收起的岛。测完诊断副本都已退出，数据目录已删。
+做法：`src/desktop/tauri/target/release/fuyu.exe`（2026-11-15 01:49 构建）的诊断副本，用通知验收的独立标识（`FOCUSD_VERIFY_NOTIFICATIONS=1` 加 32 位运行号）隔开应用数据和 WebView2 数据，开远程调试。每次是新进程第一次展开：CDP `Page.startScreencast` 录页面合成出的每一帧，ffmpeg `ddagrab` 以 120 fps 录屏幕上真实显示的画面（桌面复制，含 DWM 合成），同时记 rAF 间隔。屏幕 3840 × 2160，缩放 125%。液态玻璃关（`classic`）。展开用 CDP 的鼠标事件点收起的岛。测完诊断副本都已退出，数据目录已删。
 
 | 场景 | 主题 | 首次展开最大 rAF 间隔 | 屏幕上有没有白帧 |
 |---|---|---:|---|
@@ -76,16 +76,16 @@
    - 根因：`useIslandPreparing.ts` 在 `main` 窗口尚未完成初始交互同步与 `show_ready_island` 可见化时即跑完定时器并卸载 `<IslandPages />`，可见 HWND 从未完成展开层 GPU 瓦片预热；随后首次展开在 Frame 0 同一帧内同时发起 `.island--expanded` 外壳过渡与整棵面板组件树的同步冷挂载（实测 83–233 ms），吞掉前 120 ms `fadeDelay` 并在合成器超时或深浅过渡时闪出空白/浅色帧。
    - 修复：`useIslandPreparing.ts` 监听页面可见状态与初始窗口尺寸同步窗口期，确保可见窗口完成 GPU 瓦片预热后再休眠；`IslandShell.tsx` 在折叠态 `onPointerEnter` / `onPointerDown` 提前激活短暂预唤醒（无操作自动过期重新休眠），让点击松手或悬停展开前已完成 `<IslandPages />` 挂载；`panelAwake.ts` 与 `IslandPages.tsx` 对未预唤醒的快捷键/消息冷展开采用 `1-rAF` 外壳先行（Frame 0 先零阻塞启动纯色外壳形变，Frame 1 在 `fadeDelay` 面板透明窗口期内挂载内容）。
 2. **插件子 WebView2 未设透明创建选项且导航完成前提前置顶显示**
-   - 根因：`src-tauri/src/win32/webview_page.rs` 调用 `CreateCoreWebView2ControllerOptions()` 时未通过 `ICoreWebView2ControllerOptions3::SetDefaultBackgroundColor` 设 `(0, 0, 0, 0)` 全透明底色；且 `AddScriptToExecuteOnDocumentCreated` 与 `Navigate` 尚未完成首帧文档加载时，`src-tauri/src/plugin_host/webviews.rs` 已通过 `page.place(...)` 立即调用 `SetIsVisible(true)` 与 `SetWindowPos(HWND_TOP)` 将纯白 `#FFFFFF` 子控制器置顶露白。
+   - 根因：`src/desktop/tauri/src/win32/webview_page.rs` 调用 `CreateCoreWebView2ControllerOptions()` 时未通过 `ICoreWebView2ControllerOptions3::SetDefaultBackgroundColor` 设 `(0, 0, 0, 0)` 全透明底色；且 `AddScriptToExecuteOnDocumentCreated` 与 `Navigate` 尚未完成首帧文档加载时，`src/desktop/tauri/src/plugin_host/webviews.rs` 已通过 `page.place(...)` 立即调用 `SetIsVisible(true)` 与 `SetWindowPos(HWND_TOP)` 将纯白 `#FFFFFF` 子控制器置顶露白。
    - 修复：创建控制器选项时通过 `ICoreWebView2ControllerOptions3` 设全透明默认背景 `(0, 0, 0, 0)`；在 `Page` 内引入 `VisibilityGate` 记录目标可见意图（`SetBounds` 仍立即生效以保证首帧视口尺寸准确），待首次 `NavigationCompleted` 后再执行 `SetIsVisible(true)` 与置顶，并收严 `webviews.rs` 异步创建与关闭的 `generation` 校验。
 3. **`island/glass.rs` 遗留死代码强制擦除重绘（待 `C90` 合入后随 `D56.3` 清理）**
-   - 根因：Windows `src-tauri/src/island/glass.rs` 首次同步仍调用已废弃的 `window_vibrancy::clear_acrylic` 与 `SetWindowRgn(hwnd, None, true)`（`bRedraw = true` 同步擦除重绘整个 HWND）。为避免与正在修改 `glass.rs` 的并行会话 `C90` 冲突，留待 `C90` 合入后在 `D56.3` 一并移除。
+   - 根因：Windows `src/desktop/tauri/src/island/glass.rs` 首次同步仍调用已废弃的 `window_vibrancy::clear_acrylic` 与 `SetWindowRgn(hwnd, None, true)`（`bRedraw = true` 同步擦除重绘整个 HWND）。为避免与正在修改 `glass.rs` 的并行会话 `C90` 冲突，留待 `C90` 合入后在 `D56.3` 一并移除。
 
 ## 3. 岛有时看不见，要点托盘图标才出来
 
 `main` 窗口在配置里是 `visible: false`。只有前端挂载后，在 `useIslandWindow.ts` 的 effect 里调用 `show_ready_island`，窗口才显示。所以只要前端没挂载，岛就看不见。dev 下有几条路会走到这里：
 
-- **最可能：Rust 重新编译后重启。** 别的会话改了 `src-tauri/` 后，`pnpm tauri dev` 会重新编译并重启应用，窗口又从 `visible: false` 开始。这时如果有会话的前端文件写到一半，`main.tsx` 动态 import 失败，页面不挂载，岛就一直不显示。`devReload.ts`（`69a3ff80`、`a73ccaa7`）只在**下一次 Vite 更新**时重载页面；没有新的改动时，岛一直藏着。
+- **最可能：Rust 重新编译后重启。** 别的会话改了 `src/desktop/tauri/` 后，`pnpm tauri dev` 会重新编译并重启应用，窗口又从 `visible: false` 开始。这时如果有会话的前端文件写到一半，`main.tsx` 动态 import 失败，页面不挂载，岛就一直不显示。`devReload.ts`（`69a3ff80`、`a73ccaa7`）只在**下一次 Vite 更新**时重载页面；没有新的改动时，岛一直藏着。
 - **托盘的「显示」不管页面挂没挂载。** `tray_visibility::reopen` → `island::show_island` 只是把窗口 `show` 出来，所以点托盘能让岛出现，这和用户描述的一样；但页面没挂载时，显示出来的是一块空白，要等下一次代码改动才恢复。
 - **渲染进程崩溃。** 见第 1 节：崩的时候窗口还在，但只剩崩溃页，或者被刷新成空页。
 - **用户自己的设置导致的（要确认）：** 最小化按钮在「最小化到托盘」设置下会 `hide_island`；贴边收成细条（C54.1）时几乎看不见；全屏游戏模式会自动收起（`gameMode.ts`）；开发版在正式版的岛挡着时会让到屏幕左侧四分之一处（`dev_lane/beside.rs`）。这几种不是 bug，但看起来都像「岛不见了」。
@@ -124,7 +124,7 @@ D71 第一次复现时脚本把空运行号传了进去，诊断副本没拿到�
 ## 4. 排查中发现的其他问题（「等」）
 
 - **崩溃页不会自己恢复**（见第 1 节），正式版也一样。
-- **旧的开发版数据目录还留着：** `%LOCALAPPDATA%` 和 `%APPDATA%` 下有 `com.tixxin.fuyu.lane-5/6/7/20/36/37`、`com.tixxin.fuyu.v3spike`、`com.tixxin.fuyu.lane-1.before-copy-1794684861186`，每个都带一份 `EBWebView`。lane 已经在 F32 去掉了，`pnpm prune:target` 只清 `src-tauri/target`，不清这些目录。不算正在用的 `lane-1`，这些目录在 `%LOCALAPPDATA%` 下一共约 570 MB（`before-copy` 134 MB，`lane-7` 108 MB，`lane-6` 100 MB，`lane-37` 76 MB，`v3spike` 54 MB，`lane-20` 44 MB，`lane-5` 41 MB，`lane-36` 12 MB），`%APPDATA%` 下约 11 MB。用户 2026-11-15 定：直接删掉，不另开任务；由用户自己删（会话里的删除命令被自动模式拦下）。
+- **旧的开发版数据目录还留着：** `%LOCALAPPDATA%` 和 `%APPDATA%` 下有 `com.tixxin.fuyu.lane-5/6/7/20/36/37`、`com.tixxin.fuyu.v3spike`、`com.tixxin.fuyu.lane-1.before-copy-1794684861186`，每个都带一份 `EBWebView`。lane 已经在 F32 去掉了，`pnpm prune:target` 只清 `src/desktop/tauri/target`，不清这些目录。不算正在用的 `lane-1`，这些目录在 `%LOCALAPPDATA%` 下一共约 570 MB（`before-copy` 134 MB，`lane-7` 108 MB，`lane-6` 100 MB，`lane-37` 76 MB，`v3spike` 54 MB，`lane-20` 44 MB，`lane-5` 41 MB，`lane-36` 12 MB），`%APPDATA%` 下约 11 MB。用户 2026-11-15 定：直接删掉，不另开任务；由用户自己删（会话里的删除命令被自动模式拦下）。
 - **托盘「显示」显示出空白岛**（见第 3 节）。
 
 ## 5. 开发版启动就 panic（WebView2 0x800700AA）
@@ -144,7 +144,7 @@ Failed to setup app: runtime error: failed to create webview: WebView2 error: Wi
 **确认**（一分钟）：
 
 ```powershell
-icacls src-tauri\target\debug\fuyu.exe | Select-String Mandatory
+icacls src\desktop\tauri\target\debug\fuyu.exe | Select-String Mandatory
 # 出现 Low Mandatory Level 就是它
 ```
 
@@ -153,7 +153,7 @@ icacls src-tauri\target\debug\fuyu.exe | Select-String Mandatory
 **修法**：
 
 ```powershell
-icacls src-tauri\target\debug /setintegritylevel "(OI)(CI)M"
+icacls src\desktop\tauri\target\debug /setintegritylevel "(OI)(CI)M"
 ```
 
 只改 `target\debug` 这一个目录：里面已有的文件跟着继承成 Medium，以后编译出的文件也是 Medium。不动文件内容、所有者和其他权限项。

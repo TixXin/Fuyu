@@ -73,7 +73,7 @@
 ### H7 `native-error`：只认 `UserError::new("字面量")`，看不见变量传进来的错误码
 
 - **文件**：`tests/unit/system/native-error.test.mjs`，「every code the native side sends has its wording」。
-- **问题**：用 `/UserError::new\("([A-Za-z.]+)"/` 扫 `src-tauri/src/**/*.rs`，再查 `errors.ts` 里都有文案。错误码用变量传入的 4 处（`user_error.rs:141`、`lyrics/inflink.rs:118`、`calendar/mod.rs:117`、`system/download_mirrors.rs:84`），以及 `http_error("calendar.read", …)`、`failed("credential.save", …)` 这类包装函数都扫不到。现在这些码碰巧都有文案，以后新加一个没文案的，用户会看到原始错误码，测试照样过。
+- **问题**：用 `/UserError::new\("([A-Za-z.]+)"/` 扫 `src/desktop/tauri/src/**/*.rs`，再查 `errors.ts` 里都有文案。错误码用变量传入的 4 处（`user_error.rs:141`、`lyrics/inflink.rs:118`、`calendar/mod.rs:117`、`system/download_mirrors.rs:84`），以及 `http_error("calendar.read", …)`、`failed("credential.save", …)` 这类包装函数都扫不到。现在这些码碰巧都有文案，以后新加一个没文案的，用户会看到原始错误码，测试照样过。
 - **属于**：「放在哪一层」：漏一处它不挂。
 - **建议**：Rust 侧把错误码收进一个列表（`const CODES` 或给 `UserError::new` 用的枚举），用 `cargo test` 把列表和 `src/desktop/ui/i18n/sections/errors.ts` 对一遍，或者导出成 JSON 让前端测试读。工作量 M–L，要动 Rust。
 
@@ -236,7 +236,7 @@ D74（#535）不算时好时坏：那 4 页存的是过一会儿会自己变回�
 | **3 源码字符串改成行为或 lint** | H3、H5、M6、L4 里值得改的 | `tests/unit/`、`eslint.config.js`、`tests/regression/plugin/plugin-slot.tsx`、`scripts/check-colors*` | S–M | `pnpm check`、`pnpm test:regression plugin-slot` |
 | **4 发布相关** | H4、M7、M8 | `scripts/release/`、`.github/workflows/release-macos.yml`、`tests/scripts/` | M | 完整的 `pnpm tauri build`，再 `pnpm mq:try --wait` 看两个平台 |
 | **5 减少动效（和 D85 一起）** | H6，以及 L4 的 `motion-tokens` | `tests/unit/island/reduced-motion.test.mjs`、相关回归页 | M | `pnpm test:regression`；先和 D85 的会话商量先后 |
-| **6 Rust 错误码** | H7 | `src-tauri/src/user_error.rs` 等、`tests/unit/system/native-error.test.mjs` | M–L | `cargo test`、`pnpm build:exe` |
+| **6 Rust 错误码** | H7 | `src/desktop/tauri/src/user_error.rs` 等、`tests/unit/system/native-error.test.mjs` | M–L | `cargo test`、`pnpm build:exe` |
 | **7 其余固定等待（可以缓）** | M2 剩下的页 | `tests/regression/` 各页 | L，按页拆 | 每页单独连跑 |
 
 ## 要你定的

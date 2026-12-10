@@ -16,4 +16,4 @@ LRCLIB 的中文歌收录较少。调研见 C4 的会话记录：BetterLyrics、
 
 ## 交接
 
-- 2026-11-07 04:10 第一版：酷狗、网易云（明文接口；有 InfLink 的 NCM-id 时按 ID 取）、翻译行、按歌偏移已完成。还没做：QQ 音乐（QRC 要移植魔改 DES，约 1.5–2 天）、逐字高亮（酷狗 KRC 已带逐字时间，只差前端）、网易云逐字（yrc 要 eapi 加密）。接口细节见提交说明和 src-tauri/src/lyrics/{kugou,netease,krc}.rs
+- 2026-11-07 04:10 第一版：酷狗、网易云（明文接口；有 InfLink 的 NCM-id 时按 ID 取）、翻译行、按歌偏移已完成。还没做：QQ 音乐（QRC 要移植魔改 DES，约 1.5–2 天）、逐字高亮（酷狗 KRC 已带逐字时间，只差前端）、网易云逐字（yrc 要 eapi 加密）。接口细节见提交说明和 src/desktop/tauri/src/lyrics/{kugou,netease,krc}.rs

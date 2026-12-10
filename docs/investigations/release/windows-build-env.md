@@ -9,7 +9,7 @@
 - release 构建在 `aws-lc-sys` 报 LNK1104；
 - 233 个 Rust 测试建不了 `%TEMP%` 下的目录。
 
-原因是仓库根目录有一条可继承的 Low 完整性标记，cargo 编出来的 exe 跟着带 Low 标记，启动后以低完整性运行，写不了 Medium 的 `%TEMP%`。LNK1104 打不开的其实是 link.exe 追加归档时写的 `%TEMP%\lnk{GUID}.tmp`。c135-1 只给 `src-tauri/target` 设了 Medium，没改代码；现在全套 Rust 测试 1293 个全过，`build:exe` 能打出 exe。本组也独立复现了这个结论。
+原因是仓库根目录有一条可继承的 Low 完整性标记，cargo 编出来的 exe 跟着带 Low 标记，启动后以低完整性运行，写不了 Medium 的 `%TEMP%`。LNK1104 打不开的其实是 link.exe 追加归档时写的 `%TEMP%\lnk{GUID}.tmp`。c135-1 只给 `src/desktop/tauri/target` 设了 Medium，没改代码；现在全套 Rust 测试 1293 个全过，`build:exe` 能打出 exe。本组也独立复现了这个结论。
 
 本文只管剩下的两件：
 
@@ -41,7 +41,7 @@
 |---|---|
 | `E:\Projects\fuyu`（根） | 显式 `Low (OI)(CI)(NW)`，同时还有 `Everyone:(CI)(DENY)(DC)` 和两条 `S-1-4-…:(OI)(CI)(W,D,DC)` |
 | `packages`、`scripts`、`vendor`、`dist` 等 | 继承 Low |
-| `src-tauri/target` | 显式 Medium（c135-1 设的），下面的 `debug`、`release`、`agents` 都继承 Medium |
+| `src/desktop/tauri/target` | 显式 Medium（c135-1 设的），下面的 `debug`、`release`、`agents` 都继承 Medium |
 | `node_modules` | 显式 Medium（不知道谁设的），`esbuild.exe` 等是 Medium |
 
 **哪来的**：这几条都是 Claude 桌面版会话沙箱（`dev-island-issues.md` 第 5 节记作 VibeDev / DSH 的 Windows 沙箱）在工作区根目录加的，显式、不继承，加的时间不详。`NW`（No-Write-Up）的意思是完整性低于 Low 的进程不能写，所以这条标记的作用是**让以 Low 完整性运行的沙箱进程也能写工作区**。两条 `S-1-4-…` 允许项是沙箱进程令牌里的能力 SID，给它们写和删的权限；`Everyone DENY DC` 不让任何人通过父目录删除子项。
@@ -53,9 +53,9 @@
 
 **不去掉的话还会不会出问题**：只有**放在仓库里的 exe** 会受影响，node、cargo、rustc、cl.exe 这些装在仓库外的程序不受影响。
 
-- 已经处理的：`src-tauri/target`、`node_modules`（Medium）。
+- 已经处理的：`src/desktop/tauri/target`、`node_modules`（Medium）。
 - 还可能出事的：
-  - 有人把 `src-tauri/target` 整个删掉重建（`cargo clean`、手动删），新目录会重新继承 Low，问题原样回来；
+  - 有人把 `src/desktop/tauri/target` 整个删掉重建（`cargo clean`、手动删），新目录会重新继承 Low，问题原样回来；
   - 新的构建目录在 `target` 以外（目前没有）；
   - `node_modules` 删了重装时同样会继承 Low。AGENTS.md 里「`vite build` 删不掉临时目录里的 esbuild 文件（Access is denied）」那条，很可能就是 `esbuild.exe` 当时是 Low 造成的。
 
@@ -81,7 +81,7 @@
 
 **可选：F63 构建前自动检查 `target` 和 `node_modules` 的完整性标记**（F 组，开发工具）
 
-- 做什么：把 `scripts/dev-integrity.mjs` 现在只管 `target/debug` 的检查推广到 `src-tauri/target` 和 `node_modules`：有 Low 就提成 Medium，并在提示里写上症状（LNK1104、测试报拒绝访问、esbuild Access is denied）。在 `pnpm heavy`、`build:exe`、`pnpm verify` 开头调用；`workflow.md`「排障」加一条，链到本文。
+- 做什么：把 `scripts/dev-integrity.mjs` 现在只管 `target/debug` 的检查推广到 `src/desktop/tauri/target` 和 `node_modules`：有 Low 就提成 Medium，并在提示里写上症状（LNK1104、测试报拒绝访问、esbuild Access is denied）。在 `pnpm heavy`、`build:exe`、`pnpm verify` 开头调用；`workflow.md`「排障」加一条，链到本文。
 - `--scope`：`scripts/dev-integrity.mjs,scripts/heavy/heavy.mjs,scripts/build-exe.mjs,scripts/stop-running-island.mjs,tests/scripts/mq/dev-integrity.test.mjs,docs/architecture/workflow.md`
 - 怎样算做完：单元测试覆盖「Low → 提升」「已是 Medium → 不动」「非 Windows → 跳过」；`pnpm check` + `pnpm build` 通过。
 - 作用：防 `target` 或 `node_modules` 重建后复发。不做也行，复发时按下面第 3 步手动修。
@@ -103,9 +103,9 @@
 3. **以后又碰到 release 构建 LNK1104 或 Rust 测试拒绝访问时**，先看 `target` 是不是又变回 Low，PowerShell：
 
    ```powershell
-   icacls E:\Projects\fuyu\src-tauri\target | Select-String Mandatory
+   icacls E:\Projects\fuyu\src\desktop\tauri\target | Select-String Mandatory
    # 是 Low 就运行：
-   icacls E:\Projects\fuyu\src-tauri\target /setintegritylevel "(OI)(CI)M" /T /Q
+   icacls E:\Projects\fuyu\src\desktop\tauri\target /setintegritylevel "(OI)(CI)M" /T /Q
    ```
 
 4. **只有决定去掉根目录 Low 标记时才做**（不建议），PowerShell：

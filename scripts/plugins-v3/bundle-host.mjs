@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PACKAGE = join(ROOT, "packages", "plugin-base");
 const HOST_SOURCES = join(PACKAGE, "src", "host");
-export const DEFAULT_OUT = join(ROOT, "src-tauri", "target", "plugins-v3", "host");
+export const DEFAULT_OUT = join(ROOT, "src", "desktop", "tauri", "target", "plugins-v3", "host");
 
 const ENTRIES = [
   { out: "main", in: "./src/host/main.mjs" },

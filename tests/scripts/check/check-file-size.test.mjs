@@ -20,12 +20,12 @@ test("limits follow the file type and exempt dictionaries and extracted Rust tes
   assert.equal(lineLimitFor("src/desktop/ui/utils/text.ts"), 400);
   assert.equal(lineLimitFor("tests/i18n.test.mjs"), 400);
   assert.equal(lineLimitFor("src/App.css"), 500);
-  assert.equal(lineLimitFor("src-tauri/src/lib.rs"), 800);
-  assert.equal(lineLimitFor("src-tauri/src/agent_status/hooks/fuyu-agent-status.ps1"), 400);
+  assert.equal(lineLimitFor("src/desktop/tauri/src/lib.rs"), 800);
+  assert.equal(lineLimitFor("src/desktop/tauri/src/agent_status/hooks/fuyu-agent-status.ps1"), 400);
   assert.equal(lineLimitFor("src/desktop/ui/i18n/locales/en.ts"), null);
   assert.equal(lineLimitFor("src/desktop/ui/i18n/types.ts"), null);
   assert.equal(lineLimitFor("src/desktop/ui/i18n/sections/settings/plugins.ts"), null);
-  assert.equal(lineLimitFor("src-tauri/src/mail/tests.rs"), null);
+  assert.equal(lineLimitFor("src/desktop/tauri/src/mail/tests.rs"), null);
   assert.equal(lineLimitFor("src/desktop/ui/i18n/index.ts"), 400);
   assert.equal(lineLimitFor("docs/features/i18n.md"), null);
 });
@@ -40,9 +40,9 @@ test("inline test modules are measured from the attribute to the column-0 closin
 });
 
 test("Rust production size excludes inline tests and oversized inline tests fail", () => {
-  const ok = checkFiles([{ path: "src-tauri/src/a.rs", source: rustWithTests(800, 140) }]);
+  const ok = checkFiles([{ path: "src/desktop/tauri/src/a.rs", source: rustWithTests(800, 140) }]);
   assert.deepEqual(ok.errors, []);
-  const tooManyTests = checkFiles([{ path: "src-tauri/src/a.rs", source: rustWithTests(10, 149) }]);
+  const tooManyTests = checkFiles([{ path: "src/desktop/tauri/src/a.rs", source: rustWithTests(10, 149) }]);
   assert.match(tooManyTests.errors.join("\n"), /内联测试模块行数 152 超过上限 150/);
 });
 
@@ -69,9 +69,9 @@ test("allowlisted files may shrink but never grow", () => {
 });
 
 test("allowlist entries must be removed once a file fits or no longer exists", () => {
-  const allowlist = { lines: { "src/App.tsx": 1000, "src/Gone.tsx": 900 }, inlineTests: { "src-tauri/src/gone.rs": 200 } };
+  const allowlist = { lines: { "src/App.tsx": 1000, "src/Gone.tsx": 900 }, inlineTests: { "src/desktop/tauri/src/gone.rs": 200 } };
   const errors = checkFiles([{ path: "src/App.tsx", source: lines(400) }], allowlist).errors.join("\n");
   assert.match(errors, /src\/App\.tsx: 行数 400 已不超过上限 400，请从白名单中删除该条目/);
   assert.match(errors, /src\/Gone\.tsx: 白名单 lines 中的文件不存在/);
-  assert.match(errors, /src-tauri\/src\/gone\.rs: 白名单 inlineTests 中的文件不存在/);
+  assert.match(errors, /src\/desktop\/tauri\/src\/gone\.rs: 白名单 inlineTests 中的文件不存在/);
 });

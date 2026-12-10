@@ -1,6 +1,6 @@
 # 第 3 阶段前回看 rutis，选生成 TypeScript 类型的工具
 
-> 日期：2026-11-15。问题：插件平台第 3 版第 3 阶段开工前（方案决定 13、流程「第 3 阶段开始前回头评估 rutis」），rutis 从第 0 阶段读的提交 `1dd73888` 到现在有什么变化，要不要让它当「外层」接管 Rust ↔ 宿主那一段；顺带在 `ts-rs`、`specta` / `tauri-specta`、照 rutis 读源码三条路里选生成 TypeScript 类型的工具。范围：`arcships/rutis` 的 GitHub release、tag、CHANGELOG、`1dd73888...main` 的提交、`main`（`3d244c10`，2026-11-15）的源码和指南；crates.io 的版本、下载量和反向依赖；npm 下载量；GitHub 代码搜索（`rutis` in `Cargo.toml`、`@arcships/rutis` in `package.json`）；`Aleph-Alpha/ts-rs`、`specta-rs/specta`、`specta-rs/tauri-specta` 的仓库、release 和 crates.io 数据；本仓库 `src-tauri/Cargo.toml`。**没有编译**，全部是读文档、源码和公开数据。相关任务：E36.3.1（#465），影响 E36.3.3、E36.3.4。上一份：[cordis-vs-rutis.md](cordis-vs-rutis.md)、[第 0 阶段小样](../../investigations/plugins/v3-feasibility.md#8-rutis-小样)。
+> 日期：2026-11-15。问题：插件平台第 3 版第 3 阶段开工前（方案决定 13、流程「第 3 阶段开始前回头评估 rutis」），rutis 从第 0 阶段读的提交 `1dd73888` 到现在有什么变化，要不要让它当「外层」接管 Rust ↔ 宿主那一段；顺带在 `ts-rs`、`specta` / `tauri-specta`、照 rutis 读源码三条路里选生成 TypeScript 类型的工具。范围：`arcships/rutis` 的 GitHub release、tag、CHANGELOG、`1dd73888...main` 的提交、`main`（`3d244c10`，2026-11-15）的源码和指南；crates.io 的版本、下载量和反向依赖；npm 下载量；GitHub 代码搜索（`rutis` in `Cargo.toml`、`@arcships/rutis` in `package.json`）；`Aleph-Alpha/ts-rs`、`specta-rs/specta`、`specta-rs/tauri-specta` 的仓库、release 和 crates.io 数据；本仓库 `src/desktop/tauri/Cargo.toml`。**没有编译**，全部是读文档、源码和公开数据。相关任务：E36.3.1（#465），影响 E36.3.3、E36.3.4。上一份：[cordis-vs-rutis.md](cordis-vs-rutis.md)、[第 0 阶段小样](../../investigations/plugins/v3-feasibility.md#8-rutis-小样)。
 
 ## 结论
 
@@ -82,7 +82,7 @@
 | 接进我们的宏 | 宏为每个服务函数生成一个参数结构体并 `#[derive(Deserialize, TS)]`，生成脚本从登记表拼出方法签名；第 0 阶段小样就是这样做的 | 宏可以直接拿 specta 的函数签名，不用自己生成参数结构体，省一点 | 不现实 |
 | 窗口 `invoke` 的封装 | 不管 | 能，但要把 `generate_handler!` 换成它的 builder，300 多个命令的参数和返回类型全都要派生 `specta::Type` | 不管 |
 
-- 本仓库现在**哪个都没用**：`src-tauri/Cargo.toml` 和 `src-tauri/crates/*/Cargo.toml` 里没有 `ts-rs`、`specta`、`tauri-specta`，`serde` / `serde_json` 是 1.x。
+- 本仓库现在**哪个都没用**：`src/desktop/tauri/Cargo.toml` 和 `src/desktop/tauri/crates/*/Cargo.toml` 里没有 `ts-rs`、`specta`、`tauri-specta`，`serde` / `serde_json` 是 1.x。
 - **选 `ts-rs` 的理由**：生成的只是第 3 阶段要给宿主的那部分服务（计时器、翻译起步），参数列表我们的宏本来就掌握；`ts-rs` 稳定、用的人最多、只干这一件事，出了问题容易换。`specta` 能省的是「宏里生成参数结构体」的几十行，换来的是跟一个两年没定稿的 RC。
 - **`tauri-specta` 的价值在另一件事上**（给现有 `invoke` 生成类型）：那要碰全部命令和 `api.ts`，属于独立的大改动，而且第 3 版的方向是窗口经宿主调服务，`invoke` 会逐步变少，现在不值得。将来真要做，再单独评估；到时 `specta` 2 若已稳定，可以连同服务的类型一起换（两者都是给类型加一个派生，换起来是机械活）。
 

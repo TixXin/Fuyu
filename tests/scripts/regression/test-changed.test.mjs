@@ -66,21 +66,21 @@ test("builtins-off runs only the part of the switched-off feature whose files ch
 
 test("Rust changes run the tests of the touched modules, anything else runs the whole lib", () => {
   assert.equal(rustFilters(["src/a.ts"]), null);
-  assert.deepEqual(rustFilters(["src-tauri/src/island/geometry.rs", "src-tauri/src/island/tests.rs", "src-tauri/src/tray.rs"]), ["island::", "tray::"]);
-  assert.deepEqual(rustFilters(["src-tauri/src/lib.rs"]), []);
-  assert.deepEqual(rustFilters(["src-tauri/Cargo.toml"]), []);
+  assert.deepEqual(rustFilters(["src/desktop/tauri/src/island/geometry.rs", "src/desktop/tauri/src/island/tests.rs", "src/desktop/tauri/src/tray.rs"]), ["island::", "tray::"]);
+  assert.deepEqual(rustFilters(["src/desktop/tauri/src/lib.rs"]), []);
+  assert.deepEqual(rustFilters(["src/desktop/tauri/Cargo.toml"]), []);
 });
 
-test("a data file outside src-tauri runs the tests of the Rust modules that read it", (t) => {
+test("a data file outside src/desktop/tauri runs the tests of the Rust modules that read it", (t) => {
   const root = fixture({
     "src/desktop/ui/features/builtins.json": "[]",
     "src/desktop/ui/features/timer/island.tsx": "export {};",
     "packages/generated/rust.mjs": "export {};",
-    "src-tauri/tauri.conf.json": "{}",
-    "src-tauri/src/plugin_kernel/builtins.rs": 'const CATALOG: &str = include_str!("../../../src/desktop/ui/features/builtins.json");',
-    "src-tauri/src/plugin_kernel/mod.rs": 'fn dir() -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/desktop/ui/features") }',
-    "src-tauri/src/plugin_kernel/tests.rs": 'const GENERATED: &str = "../packages/generated";\nconst CONF: &str = include_str!("../../tauri.conf.json");',
-    "src-tauri/src/pets/tests.rs": 'assert!(reject("../x.webp"));',
+    "src/desktop/tauri/tauri.conf.json": "{}",
+    "src/desktop/tauri/src/plugin_kernel/builtins.rs": 'const CATALOG: &str = include_str!("../../../ui/features/builtins.json");',
+    "src/desktop/tauri/src/plugin_kernel/mod.rs": 'fn dir() -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ui/features") }',
+    "src/desktop/tauri/src/plugin_kernel/tests.rs": 'const GENERATED: &str = "../../../packages/generated";\nconst CONF: &str = include_str!("../../tauri.conf.json");',
+    "src/desktop/tauri/src/pets/tests.rs": 'assert!(reject("../x.webp"));',
   });
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const readers = rustReaders(root);
@@ -88,8 +88,8 @@ test("a data file outside src-tauri runs the tests of the Rust modules that read
   assert.deepEqual(rust(["src/desktop/ui/features/builtins.json"]), ["plugin_kernel::"]);
   assert.deepEqual(rust(["packages/generated/rust.mjs"]), ["plugin_kernel::"]);
   assert.equal(rust(["src/desktop/ui/features/timer/island.tsx"]), null);
-  assert.deepEqual(rust(["src/desktop/ui/features/builtins.json", "src-tauri/src/pets/mod.rs"]), ["pets::", "plugin_kernel::"]);
-  assert.deepEqual(rust(["src/desktop/ui/features/builtins.json", "src-tauri/tauri.conf.json"]), []);
+  assert.deepEqual(rust(["src/desktop/ui/features/builtins.json", "src/desktop/tauri/src/pets/mod.rs"]), ["pets::", "plugin_kernel::"]);
+  assert.deepEqual(rust(["src/desktop/ui/features/builtins.json", "src/desktop/tauri/tauri.conf.json"]), []);
 });
 
 test("in this repo, changing builtins.json runs the plugin_kernel tests (0.3.12 slipped past test:changed)", () => {
@@ -99,7 +99,7 @@ test("in this repo, changing builtins.json runs the plugin_kernel tests (0.3.12 
 test("ESLint gets the changed scripts that still exist, not Rust, styles or deleted files", () => {
   const exists = (file) => !file.endsWith("gone.ts");
   assert.deepEqual(
-    lintable(["src/desktop/ui/features/agent-status/useFullscreenAgentAlerts.ts", "scripts/mq/wait.mjs", "src/a.css", "src-tauri/src/lib.rs", "src-tauri/scripts/x.mjs", "src/gone.ts", "docs/x.md"], exists),
+    lintable(["src/desktop/ui/features/agent-status/useFullscreenAgentAlerts.ts", "scripts/mq/wait.mjs", "src/a.css", "src/desktop/tauri/src/lib.rs", "src/desktop/tauri/scripts/x.mjs", "src/gone.ts", "docs/x.md"], exists),
     ["src/desktop/ui/features/agent-status/useFullscreenAgentAlerts.ts", "scripts/mq/wait.mjs"],
   );
 });

@@ -54,5 +54,5 @@
 在 Windows 真机核对各客户端真实 `AppUserModelId`、显示名与任务栏闪烁事件时，可在仓库根目录运行只读探测工具（不修改系统设置，不输出或落盘任何聊天正文）：
 
 ```powershell
-cargo run --manifest-path src-tauri/Cargo.toml --example im_notification_probe -- --watch-seconds 30
+cargo run --manifest-path src/desktop/tauri/Cargo.toml --example im_notification_probe -- --watch-seconds 30
 ```

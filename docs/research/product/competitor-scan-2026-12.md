@@ -41,7 +41,7 @@
 - **谁有**：Vibe Island（2026-10~11，Agent 活跃时保持 Mac 唤醒）[1]、Atoll v3.0+（2026-11，防休眠功能）[2]、PowerToys v0.103.3151（2026-11-13，Awake 增强）[3]。
 - **为什么值得做**：长耗时 Claude Code / Codex / Antigravity 任务跑到一半电脑睡眠断网是最常见的开发者翻车点；系统 API 极简（Windows `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)`，macOS `IOPMAssertionCreateWithName`），零额外权限、零后台轮询、进程退出自动释放。
 - **Windows / Mac 哪边做**：双端（两平台各自封装几十行电源断言，共享引用计数管理器与前端控制）。
-- **大致改哪些目录**：`src-tauri/src/win32/`、`src-tauri/src/macos/`、`src-tauri/src/system/`、`src/desktop/ui/features/agent-status/`、`src/desktop/ui/i18n/sections/`（手动开关也可按阶段 4.4 兼作官方插件样板 `plugins/v3/official/`）。
+- **大致改哪些目录**：`src/desktop/tauri/src/win32/`、`src/desktop/tauri/src/macos/`、`src/desktop/tauri/src/system/`、`src/desktop/ui/features/agent-status/`、`src/desktop/ui/i18n/sections/`（手动开关也可按阶段 4.4 兼作官方插件样板 `plugins/v3/official/`）。
 - **能不能不靠真机验证**：引用计数合并（手动锁 + Agent 锁）、超时释放、异常释放与设置联动可完全靠 Rust / `node:test` 单测与回归页验证；实际阻止系统睡眠需真机静置一次抽测确认。
 
 ### 2. Windows 隐藏系统原生音量/亮度 OSD 弹窗（防双弹窗）
@@ -50,7 +50,7 @@
 - **谁有**：FluentFlyout v2.16.1（2026-10-27，优化原生音量 OSD 隐藏防双弹）[4]、OpenPixel v0.5.145（2026-12-05，Native Windows OSD Replacement）[5]。
 - **为什么值得做**：浮屿已有音量/亮度岛内提示，但 Windows 用户按音量键常出现「左上角原生条 + 顶部浮屿」双弹窗，观感割裂；在 Windows 岛类工具里属于呼声极高的体验分水岭。
 - **Windows / Mac 哪边做**：仅 Windows（macOS 的 `OSDUIHelper` 受 SIP 限制不宜强杀，Mac 设置里隐藏该项）。
-- **大致改哪些目录**：`src-tauri/src/win32/`、`src-tauri/src/system_levels/`、`src/desktop/ui/lib/settings/`、`src/desktop/ui/features/system-levels/`、`src/desktop/ui/i18n/sections/settings/`。
+- **大致改哪些目录**：`src/desktop/tauri/src/win32/`、`src/desktop/tauri/src/system_levels/`、`src/desktop/ui/lib/settings/`、`src/desktop/ui/features/system-levels/`、`src/desktop/ui/i18n/sections/settings/`。
 - **能不能不靠真机验证**：**不能完全不靠真机**——窗口类名筛选与恢复状态机可写 Rust 单测，但真实 Win11 硬件音量/亮度键压制与退出恢复必须在 Windows 真机确认。
 
 ### 3. 统一搜索「快捷固定栏」与快捷键直达（`Alt+1~9` / `⌘1~9`）
@@ -91,11 +91,11 @@
 
 ### 7. AI Agent 费用按「项目 / 模型」维度拆分排行
 
-- **是什么**：在已有 `src-tauri/src/agent_status/cost/`（当前只输出 Claude/Codex 的 5h / 今日 / 本周总花费）基础上，直接利用 `Ledger` 已解析的记录按「项目目录」与「模型名」做二级聚合，在 Agent 费用面板提供「总览 / 按项目 / 按模型」切换排行（今日与本周）。
+- **是什么**：在已有 `src/desktop/tauri/src/agent_status/cost/`（当前只输出 Claude/Codex 的 5h / 今日 / 本周总花费）基础上，直接利用 `Ledger` 已解析的记录按「项目目录」与「模型名」做二级聚合，在 Agent 费用面板提供「总览 / 按项目 / 按模型」切换排行（今日与本周）。
 - **谁有**：CodexBar v0.85.0（2026-11-21，Claude/Pi cost by session & project + Models view in Usage & Spend）[11]。
 - **为什么值得做**：底层日志解析和价格表都已就绪，几乎零新增磁盘 I/O；让重度开发者一眼定位「哪个项目或哪个模型最烧钱」，明显增强浮屿 Agent 面板的专业度。
 - **Windows / Mac 哪边做**：双端（通用 Rust 聚合 + 前端视图）。
-- **大致改哪些目录**：`src-tauri/src/agent_status/cost/`、`src/desktop/ui/features/claude-usage/`、`src/desktop/ui/features/agent-status/`、`src/desktop/ui/i18n/sections/`、`tests/regression/`。
+- **大致改哪些目录**：`src/desktop/tauri/src/agent_status/cost/`、`src/desktop/ui/features/claude-usage/`、`src/desktop/ui/features/agent-status/`、`src/desktop/ui/i18n/sections/`、`tests/regression/`。
 - **能不能不靠真机验证**：**能**（Rust 侧用样本 JSONL 单测验证项目/模型归集与排序，前端用回归页验证空态与长项目名截断）。
 
 ### 8. AI Agent 自定义配置目录覆盖（按家覆盖）
@@ -104,7 +104,7 @@
 - **谁有**：CC Switch v4.0.49（2026-12-06，全部 19 家应用支持配置目录覆盖，优先于环境变量）[12]。
 - **为什么值得做**：用户使用多账号隔离目录、便携盘或非标 `*_HOME` 路径时，当前只能靠修改系统环境变量且重启浮屿生效；可视化按家覆盖直接解决「明明在跑但浮屿扫不到」的长期痛点。
 - **Windows / Mac 哪边做**：双端（Rust `agent_status` 统一路径解析 + 前端设置项）。
-- **大致改哪些目录**：`src-tauri/src/agent_status/harness.rs`、`src-tauri/src/agent_status/mod.rs`、`src-tauri/src/agent_status/session_scan.rs`、`src/desktop/ui/features/agent-status/`、`src/desktop/ui/i18n/sections/settings/`、`docs/architecture/contracts.md`。
+- **大致改哪些目录**：`src/desktop/tauri/src/agent_status/harness.rs`、`src/desktop/tauri/src/agent_status/mod.rs`、`src/desktop/tauri/src/agent_status/session_scan.rs`、`src/desktop/ui/features/agent-status/`、`src/desktop/ui/i18n/sections/settings/`、`docs/architecture/contracts.md`。
 - **能不能不靠真机验证**：**能**（用临时目录覆盖测试各家扫描、安装/卸载钩子与回退逻辑，100% Rust 单测 + 设置回归页可覆盖）。
 
 ### 9. AI 审批与提问分开自动展开策略 + 收起条紧凑额度微条
@@ -122,7 +122,7 @@
 - **谁有**：boring.notch v2.8-rc.1（2026-09-25，Audio output selector）[13]、Atoll v2.3+/3.0（输出切换）[2]、FluentFlyout v2.17.0（2026-12-03，动态音频端点图标）[14]。
 - **为什么值得做**：听歌/开会在耳机、音箱、显示器之间切输出是高频刚需；浮屿在 `device_events` 里已具备双端输出设备枚举，只需补一个「设为默认输出」命令和轻量弹出选择器。
 - **Windows / Mac 哪边做**：双端（macOS 用 CoreAudio `AudioObjectSetPropertyData(kAudioHardwarePropertyDefaultOutputDevice)`；Windows 用 `IPolicyConfig::SetDefaultEndpoint`）。
-- **大致改哪些目录**：`src-tauri/src/macos/audio.rs`、`src-tauri/src/win32/audio.rs`、`src-tauri/src/system_levels/`、`src/desktop/ui/features/system-widgets/`、`src/desktop/ui/features/media/`、`src/desktop/ui/i18n/sections/`。
+- **大致改哪些目录**：`src/desktop/tauri/src/macos/audio.rs`、`src/desktop/tauri/src/win32/audio.rs`、`src/desktop/tauri/src/system_levels/`、`src/desktop/ui/features/system-widgets/`、`src/desktop/ui/features/media/`、`src/desktop/ui/i18n/sections/`。
 - **能不能不靠真机验证**：**不能完全不靠真机**——设备列表映射、图标分类与 UI 交互可单测/回归页覆盖，但实际切换系统默认音频输出需在 Windows 与 Mac 真机接多设备实测。
 
 ### 11. 文件中转一键图片格式转换与多选 ZIP 压缩
@@ -131,16 +131,16 @@
 - **谁有**：DynamicLake v2.0（2026-Q4，DynaDrop 文件快捷格式转换）[15]、NotchNook（文件架压缩与转换）[competitive-landscape.md](competitive-landscape.md)。
 - **为什么值得做**：高度契合路线图「处理完，不只是看到」与阶段 4.4 样板规划；仓库已内置 `zip` crate 与图像编解码能力，零外网隐私风险，两天内即可完备交付。
 - **Windows / Mac 哪边做**：双端（纯 Rust 离线文件处理 + 通用前端）。
-- **大致改哪些目录**：`src-tauri/src/file_shelf/`、`src/desktop/ui/features/file-shelf/`、`src/desktop/ui/i18n/sections/`、`tests/regression/`。
+- **大致改哪些目录**：`src/desktop/tauri/src/file_shelf/`、`src/desktop/ui/features/file-shelf/`、`src/desktop/ui/i18n/sections/`、`tests/regression/`。
 - **能不能不靠真机验证**：**能**（图片转码、透明通道转白底 JPG、ZIP 打包、重名防覆盖与坏文件报错全可 Rust 单测覆盖，菜单交互走回归页）。
 
 ### 12. 系统组件「高内存进程 Top 5 一览 + Windows 安全释放」
 
 - **是什么**：在系统组件的内存监控卡片上支持展开「内存占用 Top 5 应用」，显示进程名与当前内存；Windows 侧提供免管理员权限的「整理后台内存」及单应用「释放」按钮（调用 `EmptyWorkingSet` / `SetProcessWorkingSetSizeEx(-1, -1)`，强制跳过前台窗口、全屏游戏与系统核心进程）；macOS 侧仅提供只读 Top 5 展示。
 - **谁有**：OpenPixel v0.5.148（2026-12-06，RAM Optimizer Tab：Top Memory Apps + Smart Clean / Per-app Trim，保护前台与全屏游戏，免 UAC）[16]。
-- **为什么值得做**：用户看到系统组件内存条变红时，最直接的诉求是「谁占的」和「顺手缓一下」；底层 `private_memory` 与进程遍历代码在 `src-tauri/src/win32/` 与 `macos/` 已现成，复用成本极低。
+- **为什么值得做**：用户看到系统组件内存条变红时，最直接的诉求是「谁占的」和「顺手缓一下」；底层 `private_memory` 与进程遍历代码在 `src/desktop/tauri/src/win32/` 与 `macos/` 已现成，复用成本极低。
 - **Windows / Mac 哪边做**：双端 Top 5 只读列表 + Windows 专属安全 Trim（macOS 内存压缩由内核管理，不提供清理按钮）。
-- **大致改哪些目录**：`src-tauri/src/system_widgets/`、`src-tauri/src/win32/`、`src-tauri/src/macos/`、`src/desktop/ui/features/system-widgets/`、`src/desktop/ui/i18n/sections/`。
+- **大致改哪些目录**：`src/desktop/tauri/src/system_widgets/`、`src/desktop/tauri/src/win32/`、`src/desktop/tauri/src/macos/`、`src/desktop/ui/features/system-widgets/`、`src/desktop/ui/i18n/sections/`。
 - **能不能不靠真机验证**：进程聚合、按应用名归并、前台/系统白名单保护与 UI 展示可完全单测 + 回归页覆盖；Windows 侧实际 Trim 行为建议在 winrel 真机抽测一次。
 
 ### 13. 浏览器/原生播放器歌词人声提前量补偿 + 滚轮切页方向反转

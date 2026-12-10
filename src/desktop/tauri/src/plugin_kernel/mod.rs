@@ -108,11 +108,11 @@ fn switched_on() -> bool {
 }
 
 fn host_script() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../packages/plugin-base/src/host/main.mjs")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../packages/plugin-base/src/host/main.mjs")
 }
 
 fn builtins_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/desktop/ui/features")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ui/features")
 }
 
 const BUNDLED_HOST: &str = "plugins-v3/host/main.mjs";

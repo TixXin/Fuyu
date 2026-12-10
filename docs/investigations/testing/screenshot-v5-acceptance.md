@@ -115,7 +115,7 @@ OBS 没装；它「显示器采集」的「DXGI 桌面复制」方式和上面�
 
 Mac 上的 G1.39（录屏）、G1.40（控件吸附）、G1.6（截图整体）、G1.32（拖动提示）、G1.20（外接屏剪贴板截屏隐藏）、C191.6 的 Mac 部分、C150.13 的 Mac 部分都没测成，原因：
 
-1. 本机最新的已发布包是 `src-tauri/target/publish/release/macos/` 里的 0.3.16-beta.3（beta.4 的 Mac 包不在这台机器上）。解压到临时目录启动后，系统弹出钥匙串授权框「"浮屿"想要访问钥匙串中的密钥 "Cursor Safe Storage"」：要输登录密码才能允许，不能代用户点。退出测试包后这个框还停在最前面，computer-use 的全屏操作（截图快捷键、拖选区、按住 Control）全部被拒；只能后台截到岛的画面，测不了这些项。用户在睡觉，统管会话已记下等用户处理。
+1. 本机最新的已发布包是 `src/desktop/tauri/target/publish/release/macos/` 里的 0.3.16-beta.3（beta.4 的 Mac 包不在这台机器上）。解压到临时目录启动后，系统弹出钥匙串授权框「"浮屿"想要访问钥匙串中的密钥 "Cursor Safe Storage"」：要输登录密码才能允许，不能代用户点。退出测试包后这个框还停在最前面，computer-use 的全屏操作（截图快捷键、拖选区、按住 Control）全部被拒；只能后台截到岛的画面，测不了这些项。用户在睡觉，统管会话已记下等用户处理。
 2. 用户自己开着 `pnpm tauri dev`（Ghostty 里，10:07 起），⌃⇧1–7、⌘⇧V 这些全局快捷键在开发版手里，正式包注册不到。下次测要先在正式包里把截图快捷键临时改到不冲突的组合（例如 ⌃⇧8、⌃⇧9），或者等开发版关掉。
 3. 改用 `/Applications/Fuyu.app`（0.3.15，已有授权）启动后同样被那个授权框挡住；测完已退出（它原来没开着）。
 
@@ -184,7 +184,7 @@ Mac 上的 G1.39（录屏）、G1.40（控件吸附）、G1.6（截图整体）�
 
 没在真机上验的：
 
-1. 装了英语 OCR 语言包后整行英文改由英语识别器认、中文行不变。要一台系统语言是中文、另外装了英语 OCR 语言包的 Windows。选引擎和按行合并只有单元测试（`src-tauri/src/ocr_language/tests.rs`，15 条，在 Windows 远程机器上跑过）。
+1. 装了英语 OCR 语言包后整行英文改由英语识别器认、中文行不变。要一台系统语言是中文、另外装了英语 OCR 语言包的 Windows。选引擎和按行合并只有单元测试（`src/desktop/tauri/src/ocr_language/tests.rs`，15 条，在 Windows 远程机器上跑过）。
 2. 安装版里「设置 → 截图 → 识别文字」那一行和岛上的一次性提示的实际样子。这两处只在回归页里验了（`settings-feature-off.html` 的「识别语言」检查、`screenshot-card.html` 的岛上提示检查，Windows 的浏览器标识）。没有在测试机上跑没发布的整包：它和安装版共用应用标识和数据目录，不拿用户的数据试没发布的代码。等带这次改动的测试版自动更新到测试机后再看。
 
 ## Mac：C204.12、C204.13、C204.15 第 2 条（2026-12-07）
@@ -248,7 +248,7 @@ win-agy-6 在 Windows 测试机 `tixxin-computer`（Win11 专业工作站版，�
 
 ## C204.17：安装英语 OCR 语言包后真机验收（Windows `0.3.17-beta.1`，2026-12-09）
 
-经用户授权在 `tixxin-computer`（Win11 专业工作站版，系统显示语言仍为简体中文）通过管理员 PowerShell 执行 `Add-WindowsCapability -Online -Name Language.OCR~~~en-US~0.0.1.0` 安装英语（美国）OCR 语言包后，win-orca 使用本地最新构建的 `src-tauri/target/release/fuyu.exe`（`0.3.17-beta.1`）配合独立 `FUYU_HOME` 复测第 1 条全部验收项（22px 白底黑字：英文 Segoe UI，中文微软雅黑，直接喂给 `fuyu.exe --fuyu-ocr` 并在隔离实例中检查设置页 UI）：
+经用户授权在 `tixxin-computer`（Win11 专业工作站版，系统显示语言仍为简体中文）通过管理员 PowerShell 执行 `Add-WindowsCapability -Online -Name Language.OCR~~~en-US~0.0.1.0` 安装英语（美国）OCR 语言包后，win-orca 使用本地最新构建的 `src/desktop/tauri/target/release/fuyu.exe`（`0.3.17-beta.1`）配合独立 `FUYU_HOME` 复测第 1 条全部验收项（22px 白底黑字：英文 Segoe UI，中文微软雅黑，直接喂给 `fuyu.exe --fuyu-ocr` 并在隔离实例中检查设置页 UI）：
 
 | 项 | 结果 |
 |---|---|

@@ -10,7 +10,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const NOTES_DIR = join(ROOT, "docs/releases");
 const TEMPLATE = join(ROOT, "scripts/release/share-card.html");
 const ICON = join(ROOT, "docs/assets/logo/app-icon.svg");
-const OUT_ROOT = join(ROOT, "src-tauri/target/release-share");
+const OUT_ROOT = join(ROOT, "src/desktop/tauri/target/release-share");
 const WIDTH = 1080;
 const BROWSERS = [
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
@@ -32,7 +32,7 @@ function usage() {
     "  <version>   0.3.12-beta.2 or v0.3.12-beta.2; defaults to the newest docs/releases/v*.md",
     "  --lang      only one language (default: both)",
     "  --scale     pixel ratio of the PNG (default 2, i.e. 2160px wide)",
-    "  --out       output folder (default src-tauri/target/release-share/v<version>)",
+    "  --out       output folder (default src/desktop/tauri/target/release-share/v<version>)",
     "  --no-copy   do not copy the image to the clipboard (only the Chinese image is copied)",
     "  --no-open   do not open the folder afterwards",
     `  --push      send the Chinese image to the QQ bot inbox in ${BOT_INBOX_ENV} and/or to the WeChat release group through Fuxi in ${FUXI_ENV}`,

@@ -10,7 +10,7 @@ import { BACKUP_KEYS } from "../../../src/desktop/ui/lib/settings-backup/backup.
 import { DEFAULT_SETTINGS as DEFAULT_TRANSLATION_SETTINGS } from "../../../src/desktop/ui/lib/ai-services/storage.ts";
 import { DEFAULT_VOICE_INPUT_SETTINGS } from "../../../src/desktop/ui/features/voice-input/settings.ts";
 
-const whitelist = JSON.parse(readFileSync(new URL("../../../src-tauri/src/sync/settings_whitelist.json", import.meta.url), "utf8"));
+const whitelist = JSON.parse(readFileSync(new URL("../../../src/desktop/tauri/src/sync/settings_whitelist.json", import.meta.url), "utf8"));
 const MODES = new Set(["sync", "local", "firstMergeOnly", "byId", "optional"]);
 
 const OBJECT_SETTINGS = {
@@ -26,7 +26,7 @@ const OBJECT_SETTINGS = {
 const sorted = (values) => [...values].sort();
 
 test("every backed-up setting key is in the sync whitelist and nothing else is", () => {
-  assert.deepEqual(sorted(Object.keys(whitelist.keys)), sorted(BACKUP_KEYS), "add the new key to src-tauri/src/sync/settings_whitelist.json and decide sync / local / firstMergeOnly");
+  assert.deepEqual(sorted(Object.keys(whitelist.keys)), sorted(BACKUP_KEYS), "add the new key to src/desktop/tauri/src/sync/settings_whitelist.json and decide sync / local / firstMergeOnly");
 });
 
 test("every field of the object settings is in the sync whitelist", () => {

@@ -4,7 +4,7 @@
 
 ## 简体中文
 
-谢谢你愿意改进浮屿。代码怎么组织、有哪些规则，见 [AGENTS.md](AGENTS.md) 和 `src/`、`src-tauri/` 下各自的 `AGENTS.md`；这里只讲怎么把改动合进 `main`。
+谢谢你愿意改进浮屿。代码怎么组织、有哪些规则，见 [AGENTS.md](AGENTS.md) 和 `src/`、`src/desktop/tauri/` 下各自的 `AGENTS.md`；这里只讲怎么把改动合进 `main`。
 
 ### 合入 `main` 的唯一途径：PR
 
@@ -35,7 +35,7 @@
 ### 提 PR 前
 
 - 前端改动：`pnpm check` 和 `pnpm build`；改到界面组件再跑 `pnpm test:regression`。
-- Rust 改动：`cargo test --manifest-path src-tauri/Cargo.toml`。
+- Rust 改动：`cargo test --manifest-path src/desktop/tauri/Cargo.toml`。
 - 只改 Markdown 时 CI 只检查任务文件，半分钟左右。
 - 一个 PR 做一件事。用户可见的文案要有中英文。代码里不写注释，原因写进提交说明或 `docs/`。
 - 提交说明和 PR 描述里不加 AI 署名行（`Co-Authored-By: Claude ...` 之类）。
@@ -43,7 +43,7 @@
 
 ## English
 
-Thanks for helping with Fuyu. How the code is laid out and the rules it follows are in [AGENTS.md](AGENTS.md) and the `AGENTS.md` files under `src/` and `src-tauri/`; this page only covers getting a change into `main`.
+Thanks for helping with Fuyu. How the code is laid out and the rules it follows are in [AGENTS.md](AGENTS.md) and the `AGENTS.md` files under `src/` and `src/desktop/tauri/`; this page only covers getting a change into `main`.
 
 **Pull requests are the only way into `main`**, for everyone including the owner: no direct pushes, CI's `check` must pass, and the PR must be built on the latest `main`. You do not have to keep it current yourself: a workflow brings PRs on auto-merge up to date one at a time, in the order auto-merge was turned on.
 
@@ -53,6 +53,6 @@ Thanks for helping with Fuyu. How the code is laid out and the rules it follows 
 
 **Setting up:** `pnpm install` points `core.hooksPath` at `.githooks` (pre-push blocks direct pushes to `main` and checks for AI attribution lines and task files; pre-commit asks for the files to be named when committing on `main`, `git commit -- <files>`, and leaves your own branches alone; commit-msg rejects Claude attribution lines), unless it is already set to another path. The repository's `.claude/settings.json` turns off Claude Code's commit and PR attribution. The maintainer's agent sessions work side by side on local `main` in the main checkout and land in batches (see [workflow.md](docs/architecture/workflow.md)); collaborators keep working on their own branches.
 
-Before opening a PR, run `pnpm check` and `pnpm build` for frontend changes (plus `pnpm test:regression` for UI components) and `cargo test --manifest-path src-tauri/Cargo.toml` for Rust. Keep one change per PR, give user-facing text in both Chinese and English, leave comments out of the code (put the reasons in the commit message or `docs/`), and do not add AI attribution lines to commits or PR descriptions.
+Before opening a PR, run `pnpm check` and `pnpm build` for frontend changes (plus `pnpm test:regression` for UI components) and `cargo test --manifest-path src/desktop/tauri/Cargo.toml` for Rust. Keep one change per PR, give user-facing text in both Chinese and English, leave comments out of the code (put the reasons in the commit message or `docs/`), and do not add AI attribution lines to commits or PR descriptions.
 
 When you change the README, update the Chinese `README.md` and the English `docs/readme/README.en.md` first; the other translations in `docs/readme/` may lag behind, and each one says at the top which date of the Chinese README it follows. Native speakers are welcome to proofread them or add another language.

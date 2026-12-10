@@ -9,12 +9,12 @@ import test from "node:test";
 const script = fileURLToPath(new URL("../../../scripts/release/make-latest-json.mjs", import.meta.url));
 function fixture({ msiSignature = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "focusd-manifest-test-"));
-  const nsis = join(root, "src-tauri/target/release/bundle/nsis");
-  const msi = join(root, "src-tauri/target/release/bundle/msi");
+  const nsis = join(root, "src/desktop/tauri/target/release/bundle/nsis");
+  const msi = join(root, "src/desktop/tauri/target/release/bundle/msi");
   mkdirSync(nsis, { recursive: true });
   mkdirSync(msi, { recursive: true });
   mkdirSync(join(root, "docs/releases"), { recursive: true });
-  writeFileSync(join(root, "src-tauri/tauri.conf.json"), JSON.stringify({ version: "0.2.12" }));
+  writeFileSync(join(root, "src/desktop/tauri/tauri.conf.json"), JSON.stringify({ version: "0.2.12" }));
   writeFileSync(join(root, "docs/releases/v0.2.12.md"), "Fixture release notes");
   writeFileSync(join(nsis, "fly-island_0.2.12_x64-setup.exe"), "fixture exe");
   writeFileSync(join(nsis, "fly-island_0.2.12_x64-setup.exe.sig"), "fixture NSIS signature\n");

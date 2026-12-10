@@ -33,7 +33,7 @@ last_reviewed: 2026-12-08
 
 ### 推荐做法（W1）实现细则
 
-新增平台模块 `src-tauri/src/win32/desktop_layer.rs`（遵循 `src-tauri/AGENTS.md`：`unsafe` 全部收敛在 `win32/`）：
+新增平台模块 `src/desktop/tauri/src/win32/desktop_layer.rs`（遵循 `src/desktop/tauri/AGENTS.md`：`unsafe` 全部收敛在 `win32/`）：
 1. **窗口样式**：无边框透明窗口，移除标题栏，加 `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`（不进任务栏与 `Alt+Tab`，点击不抢前台焦点）。
 2. **Owner 绑定防 `Win+D` 最小化**：通过 `FindWindowW("Progman", None)` 找到桌面宿主句柄，用 `SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, progman)` 建立 Owner 关系（**绝不调用 `SetParent`**）。
 3. **锁在最底层**：
@@ -42,13 +42,13 @@ last_reviewed: 2026-12-08
 4. **Explorer 重启与显示变更自愈**：
    - 监听 `RegisterWindowMessageW("TaskbarCreated")`，重新绑定新 `Progman` 并执行一次 `SetWindowPos(HWND_BOTTOM)`。
    - 监听 `WM_DISPLAYCHANGE` / `WM_DPICHANGED`，同步更新画布尺寸与卡片工作区边界钳位（防止拔掉副屏后卡片丢在屏外）。
-5. **与 `win32::desktop` 协作**：注意 `src-tauri/src/win32/desktop.rs` 已有的「最小化全部窗口」（新手引导用），桌面组件因为有 `WS_EX_TOOLWINDOW` + `Progman` Owner，不会误被引导流程最小化或干扰。
+5. **与 `win32::desktop` 协作**：注意 `src/desktop/tauri/src/win32/desktop.rs` 已有的「最小化全部窗口」（新手引导用），桌面组件因为有 `WS_EX_TOOLWINDOW` + `Progman` Owner，不会误被引导流程最小化或干扰。
 
 ---
 
 ## 3. macOS 桌面层实现
 
-macOS 原生窗口层语义远比 Windows 干净，新增平台模块 `src-tauri/src/macos/desktop_layer.rs`（通过 `objc2-app-kit` 操作 Tauri `WebviewWindow` 的底层 `NSWindow`）：
+macOS 原生窗口层语义远比 Windows 干净，新增平台模块 `src/desktop/tauri/src/macos/desktop_layer.rs`（通过 `objc2-app-kit` 操作 Tauri `WebviewWindow` 的底层 `NSWindow`）：
 
 1. **窗口层级**：
    - 设为 `CGWindowLevelForKey(kCGDesktopIconWindowLevelKey) + 1`（位于桌面壁纸与桌面图标之上、所有普通应用窗口 `NSNormalWindowLevel` 之下）。
@@ -93,7 +93,7 @@ macOS 原生窗口层语义远比 Windows 干净，新增平台模块 `src-tauri
 
 ### 5.2 与 `windows/v1`（插件独立窗口）的关系
 
-`src-tauri/src/plugin_kernel/plugin_windows.rs` 已经实现了 `plugin-window-<n>`（支持 `kind: "overlay" | "widget"`、`alwaysOnTop`、`clickThrough` 与 `plugin-windows/v1` 护栏）。
+`src/desktop/tauri/src/plugin_kernel/plugin_windows.rs` 已经实现了 `plugin-window-<n>`（支持 `kind: "overlay" | "widget"`、`alwaysOnTop`、`clickThrough` 与 `plugin-windows/v1` 护栏）。
 - **推荐分工**：
   - **桌面卡片**（网格、小尺寸、信息展示）走 **桌面画布 + `island.widget/v1`**，统一由浮屿管理排版、透明度、锁定与省电休眠，用户可在「设置 → 桌面组件」或岛首页右键一键「放到桌面」。
   - **独立插件桌面窗口**（需要自定义任意形状或独立生命周期的插件）在阶段 2 可为 `windows/v1` 的 `create` / `update` 增量扩展可选字段 `layer?: "normal" | "desktop"`（默认 `"normal"`，与 `alwaysOnTop: true` 互斥，并受 `plugin-windows/v1` 的「隐藏全部窗口」护栏管辖），底层直接复用 `win32/desktop_layer.rs` 与 `macos/desktop_layer.rs`。
@@ -117,7 +117,7 @@ macOS 原生窗口层语义远比 Windows 干净，新增平台模块 `src-tauri
    - Rust 侧低频（2–3 秒或前台窗口切换事件触发）判断桌面画布所在显示器是否被**全屏应用、最大化窗口、锁屏或休眠**完全遮挡。
    - 被完全遮挡时向前端同步 `desktopVisible = false`，接入 `refresh-scheduler`（`smart` 档降频、`saver` 档暂停所有非关键轮询；停止秒级时钟/系统监控采样）。
 3. **WebView2 自动挂起（Windows）**：
-   - 复用已有 `src-tauri/src/win32/webview_suspend.rs`（`ICoreWebView2_3::TrySuspend` / `Resume`）：
+   - 复用已有 `src/desktop/tauri/src/win32/webview_suspend.rs`（`ICoreWebView2_3::TrySuspend` / `Resume`）：
      - 桌面被持续遮挡超过阈值（例如 30 秒）或进入省电模式时，自动挂起桌面画布 WebView2（CPU 归零、释放脚本定时器与部分工作集内存）。
      - 检测到用户返回桌面（`Win+D`、最大化窗口切走/最小化、鼠标进入卡片矩形）时立刻 `resume()`（实测恢复通常 < 50ms），并触发一次 `refreshOnWake` 补齐最新时间/待办/天气。
 4. **零装饰动效与减少动画**：

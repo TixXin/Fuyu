@@ -7,7 +7,7 @@
 通过核查 10 余个同类桌面工具与上游客户端源码，原先「Windows 全部简单照搬 QQ 系统通知、macOS 逐个复制 Dock 轮询」的设想有 **4 处关键事实需要修正**：
 
 1. **Telegram Desktop 在 Windows 上默认不发系统 Toast 通知**：`telegramdesktop/tdesktop` 源码 `notifications_manager_win.cpp` 明确将 Windows 的 `ByDefault()` 设为 `false`，新装默认走 Qt 自绘右下角弹窗加任务栏闪烁（`_flashBounceNotify = true`），只有用户在 Telegram 设置里手动打开「Use Windows notifications」才会进系统通知中心；此外便携版的 `AppUserModelId` 会动态拼接 32 位实例哈希（`Telegram.TelegramDesktop.<hash>`），精确匹配固定字符串会漏掉所有便携版用户。
-2. **TIM 已无原生 macOS 桌面版，且 Windows 版仍是旧架构**：2026-11-17 实测腾讯 TIM 官网（`office.qq.com`）版本接口，官方仅保留 Windows（`3.5.1.22172`，2025-05-27 更新）、Android、iOS 三个平台，原生 macOS 版已下架（Homebrew Cask 亦无收录）。同时 Windows 版 TIM 仍是经典 `TXGuiFoundation` 架构而非 NTQQ（Electron），**不存在**现版 QQ 唤回所依赖的 `Electron_NotifyIconHostWindow`，不能直接照搬 [launcher.rs](/src-tauri/src/qq_notifications/launcher.rs)。
+2. **TIM 已无原生 macOS 桌面版，且 Windows 版仍是旧架构**：2026-11-17 实测腾讯 TIM 官网（`office.qq.com`）版本接口，官方仅保留 Windows（`3.5.1.22172`，2025-05-27 更新）、Android、iOS 三个平台，原生 macOS 版已下架（Homebrew Cask 亦无收录）。同时 Windows 版 TIM 仍是经典 `TXGuiFoundation` 架构而非 NTQQ（Electron），**不存在**现版 QQ 唤回所依赖的 `Electron_NotifyIconHostWindow`，不能直接照搬 [launcher.rs](/src/desktop/tauri/src/qq_notifications/launcher.rs)。
 3. **未打包 Win32 应用在 Windows 上无法订阅 `NotificationChanged` 事件，但共享轮询必须缓存 `AppInfo`**：`Seelen-UI`（18.5k ★）与 `YASB`（5.8k ★）均证实 `UserNotificationListener.NotificationChanged` 仅对 MSIX/UWP 打包应用生效，普通桌面程序只能每秒轮询 `GetNotificationsAsync`（或像 `YASB` 调未公开的 `ntdll` WNF）。轮询时 `notification.AppInfo()` 是跨进程 WinRT 调用，通知中心攒有几十条通知时逐条重查开销明显——应借鉴 `YASB` 按通知 `Id` 缓存 `AppInfo` 解析结果，且绝不采用 `dynamic-island-on-windows` 篡改系统免打扰或调用 `RemoveNotification` 删用户通知中心的侵入做法。
 4. **应用唤起必须兼容商店 MSIX 包，macOS 应合并为单线程 Dock 监听**：
    - Windows 上 WhatsApp Desktop（`5319275A.WhatsAppDesktop_*!App`）与商店版 Telegram 没有传统 `Uninstall` 注册表路径，需结合「已运行主窗口前置 → Toast `INotificationActivationCallback`（支持时直跳会话）→ `IApplicationActivationManager` / `shell:AppsFolder\<AUMID>` 或 URL 协议」三级唤起。
@@ -43,7 +43,7 @@
 
 - **`NotificationChanged` 的打包限制**：Windows 要求调用进程具备 Package Identity（MSIX / Sparse Package）才能收到 `UserNotificationListener.NotificationChanged` 回调；浮屿是 NSIS 安装的纯 Win32 程序，注册回调会返回错误或静默不触发（`Seelen-UI` 源码中已证实同样回退到 1 秒轮询）。
 - **不引入未公开的 `ntdll` WNF**：`YASB` 订阅 `WNF_SHEL_NOTIFICATIONS` 状态名虽然能省去空轮询，但状态名常量属于未文档化的内核内部约定，且浮屿规则明确将 `unsafe` 收敛在标准 Win32/WinRT 平台层。
-- **真正值得借鉴的优化——缓存通知元数据**：在 [listener.rs](/src-tauri/src/qq_notifications/listener.rs) 现行实现里，每秒都会对系统通知中心里所有现存 Toast（跨所有应用，常驻几十条）逐条调用 `notification.AppInfo()?.AppUserModelId()`。抽成公共监听层后，维护一张内存 `HashMap<u32, ParsedToastMeta>`（每次仅保留仍在当前 `notifications` 集合中的 `Id`）：
+- **真正值得借鉴的优化——缓存通知元数据**：在 [listener.rs](/src/desktop/tauri/src/qq_notifications/listener.rs) 现行实现里，每秒都会对系统通知中心里所有现存 Toast（跨所有应用，常驻几十条）逐条调用 `notification.AppInfo()?.AppUserModelId()`。抽成公共监听层后，维护一张内存 `HashMap<u32, ParsedToastMeta>`（每次仅保留仍在当前 `notifications` 集合中的 `Id`）：
   - 已见过的通知 `Id` 直接命中内存缓存，**零跨进程 COM 调用**；
   - 只有新出现的 `Id` 才读取一次 `AppInfo`（`AppUserModelId` + `DisplayInfo.DisplayName`）与 `ToastGeneric` 文本。
 
@@ -61,7 +61,7 @@
 
 1. **已运行可交互窗口前置**：按进程名（如 `Telegram.exe`、`Discord.exe`、`Feishu.exe`/`Lark.exe`、`DingTalk.exe`、`WXWork.exe`、`TIM.exe`）或窗口类名枚举顶层主窗口（过滤尺寸过小的悬浮窗/登录框及 `ApplicationFrameHost` 空壳），若窗口可见且可交互，直接 `AllowSetForegroundWindow` + 前置激活。
 2. **客户端自有唤回通道（收进托盘时）**：
-   - **QQ（NTQQ）**：保持现有 `Electron_NotifyIconHostWindow` 托盘消息双击唤回（[launcher.rs](/src-tauri/src/qq_notifications/launcher.rs)）；
+   - **QQ（NTQQ）**：保持现有 `Electron_NotifyIconHostWindow` 托盘消息双击唤回（[launcher.rs](/src/desktop/tauri/src/qq_notifications/launcher.rs)）；
    - **协议唤回**：Telegram（`tg://`）、Discord（`discord://`）、WhatsApp（`whatsapp://`）、飞书（`feishu://` / `lark://`）、钉钉（`dingtalk://`）、企业微信（`wxwork://`）均注册了系统 URL 协议，向单实例客户端发协议请求可由客户端自己从托盘恢复主窗口；
    - **MSIX 商店包激活**：对 `!` 分隔的打包 AUMID（如 WhatsApp `5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App`、商店版 Telegram），调用公开的 `IApplicationActivationManager::ActivateApplication`（公开 Win32 COM 接口），无需猜安装路径。
 3. **TIM 托盘恢复**：经典 `TXGuiFoundation` 架构下的 `TIM.exe` 在收进托盘时主窗口隐藏，不存在 `Electron_NotifyIconHostWindow`；需要在 Windows 真机用探测脚本确认其托盘宿主窗口类名或 `tim://` / `tencent://` 协议行为后再固化，未确认前先激活可见主窗口并在不可见时给出清晰提示（绝不强行 `ShowWindow` 破坏客户端内部状态）。
@@ -79,7 +79,7 @@
 | **3. 通知中心横幅 AX 抓取（`com.apple.NotificationCenter`）** | `otp-banner-watch.swift`、Otifier | 辅助功能 | 仅横幅弹出那几秒能抓到标题与正文 | macOS 27 实测 `AXObserver` 完全不回调，只能每秒扫窗口树；专注模式/锁屏/横幅关闭时全漏，拿不到历史与清零信号，CPU 开销高 | **不采用** |
 | **4. 读 `usernoted` SQLite 数据库** | Sequoia 之前的旧工具 | 完全磁盘访问（FDA）+ 触碰 TCC 保护区 | 是 | macOS 15 Sequoia 起移入 `group.com.apple.usernoted` 受保护组容器，Apple 已将越权读取列为安全漏洞（CVE-2024-40838 等），详见 [macos-platform-apis.md](/docs/research/macos/macos-platform-apis.md) | **坚决不做** |
 
-因此 macOS 端保持与 Issue #642 一致的预期：**显示未读数，数字上升时上岛提醒，切到前台或角标清零时自动去掉**；架构上把 [dock_badges.rs](/src-tauri/src/macos/dock_badges.rs) 改造为「单线程每 3 秒遍历一次 Dock 树，一次性匹配所有已启用来源的候选 Bundle ID 列表」。
+因此 macOS 端保持与 Issue #642 一致的预期：**显示未读数，数字上升时上岛提醒，切到前台或角标清零时自动去掉**；架构上把 [dock_badges.rs](/src/desktop/tauri/src/macos/dock_badges.rs) 改造为「单线程每 3 秒遍历一次 Dock 树，一次性匹配所有已启用来源的候选 Bundle ID 列表」。
 
 ---
 
@@ -97,7 +97,7 @@
 | `dingtalk` | 钉钉 | `DingTalk.exe` | 含 `DingTalk`（待真机核对） | 默认常见钉钉自绘飘窗 + 任务栏闪烁，也可走系统通知 | 已运行窗口前置 → `dingtalk://` | `com.alibaba.DingTalkMac`、`com.dingtalk.mac`（Homebrew Cask 已核实） |
 | `wecom` | 企业微信 | `WXWork.exe` | 含 `WXWork` / `WeChatWork` / `企业微信`（待真机核对） | 独立于微信（`Weixin.exe`）；客户端内支持消息浮窗与任务栏闪烁，系统 Toast 视版本与系统设置而定 | 已运行窗口前置 → `wxwork://` | `com.tencent.WeWorkMac`（Homebrew Cask 已核实） |
 
-> **关于企业微信与微信的边界**：微信（`Weixin.exe`）的「显示联系人和消息摘要」依赖针对 `Weixin.dll`（Qt 4.x）的特征码内存开关（[gate.rs](/src-tauri/src/wechat_reminders/gate.rs)）。企业微信（`WXWork.exe`）采用完全不同的 `WeWorkWindow` / DirectUI + CEF 架构，**绝不能复用 `gate.rs`**，只复用无侵入的「系统 Toast 读取 + `HSHELL_FLASH` 任务栏闪烁兜底」。
+> **关于企业微信与微信的边界**：微信（`Weixin.exe`）的「显示联系人和消息摘要」依赖针对 `Weixin.dll`（Qt 4.x）的特征码内存开关（[gate.rs](/src/desktop/tauri/src/wechat_reminders/gate.rs)）。企业微信（`WXWork.exe`）采用完全不同的 `WeWorkWindow` / DirectUI + CEF 架构，**绝不能复用 `gate.rs`**，只复用无侵入的「系统 Toast 读取 + `HSHELL_FLASH` 任务栏闪烁兜底」。
 
 ---
 
@@ -149,13 +149,13 @@ flowchart TD
 
 1. **第 1 步：抽离双端共享监听底座（重构步，零行为变化）**
    - Windows：新建共享系统通知读取与 `Id → AppInfo` 缓存模块，把 QQ 迁到该模块上，预留按规则分发给多来源及未来 [C57](/docs/tasks/0-archive/C/C57.md)「列出最近发过通知的应用」的只读接口；同时把 `HSHELL_FLASH` 按可执行文件名订阅的能力做成多来源可复用。
-   - macOS：扩展 [dock_badges.rs](/src-tauri/src/macos/dock_badges.rs) 支持一次遍历 Dock 树查询一组 `(source_id, &[bundle_id])` 并统一跟踪前台应用切入；全部来源关闭时线程退出。
+   - macOS：扩展 [dock_badges.rs](/src/desktop/tauri/src/macos/dock_badges.rs) 支持一次遍历 Dock 树查询一组 `(source_id, &[bundle_id])` 并统一跟踪前台应用切入；全部来源关闭时线程退出。
    - 验证：现有 QQ、微信单元测试与回归页 100% 不变。
 
 2. **第 2 步：接入 7 个聊天软件后端、三级唤起与只读探测工具**
-   - 用一张声明式来源表注册 `telegram`、`discord`、`whatsapp`、`tim`、`feishu`、`dingtalk`、`wecom` 七个后台 worker 到 [messages_plugin.rs](/src-tauri/src/messages_plugin.rs) 和 [builtins.json](/src/desktop/ui/features/builtins.json)（与 `qq`、`wechat`、`mail` 并列）。
+   - 用一张声明式来源表注册 `telegram`、`discord`、`whatsapp`、`tim`、`feishu`、`dingtalk`、`wecom` 七个后台 worker 到 [messages_plugin.rs](/src/desktop/tauri/src/messages_plugin.rs) 和 [builtins.json](/src/desktop/ui/features/builtins.json)（与 `qq`、`wechat`、`mail` 并列）。
    - 提供统一的按 `source` 参数调用的 Tauri 命令（查询快照、清空、设置自动清除、打开对应应用、检测本机已安装来源列表），不膨胀几十个重复命令名。
-   - 新增只读探测程序 `src-tauri/examples/im_notification_probe.rs`：在 Windows 真机运行即可打印当前通知中心里各应用的真实 `AppUserModelId`、显示名及窗口闪烁事件（不输出聊天正文），供真机核对飞书/钉钉/企业微信/TIM 的精确标识。
+   - 新增只读探测程序 `src/desktop/tauri/examples/im_notification_probe.rs`：在 Windows 真机运行即可打印当前通知中心里各应用的真实 `AppUserModelId`、显示名及窗口闪烁事件（不输出聊天正文），供真机核对飞书/钉钉/企业微信/TIM 的精确标识。
    - 验证：`cargo test` + `pnpm mq:try --wait` 跑通 Windows CI 编译与测试。
 
 3. **第 3 步：前端面板、品牌图标、设置页、回归测试与文档**
@@ -191,9 +191,9 @@ flowchart TD
 - Windows 通知与激活开源参考：
   - [eythaann/Seelen-UI](https://github.com/eythaann/Seelen-UI)（18,542 ★）：`src/background/system_modules/notifications/application/windows/mod.rs`、`activation.rs`、`content.rs`
   - [amnweb/yasb](https://github.com/amnweb/yasb)（5,808 ★）：`src/core/widgets/services/notifications/windows_notification.py`、`toast_activation.py`
-  - [GEORGEWWWU/NetSpeed-Dynamic](https://github.com/GEORGEWWWU/NetSpeed-Dynamic)（318 ★）：`src-tauri/src/notification.rs`
+  - [GEORGEWWWU/NetSpeed-Dynamic](https://github.com/GEORGEWWWU/NetSpeed-Dynamic)（318 ★）：`src/desktop/tauri/src/notification.rs`
   - [RavelloH/WinToastRelay](https://github.com/RavelloH/WinToastRelay)（46 ★）：`Services/NotificationRelayService.cs`、`Services/NotificationContentParser.cs`
-  - [warpirate/pillar-dynamic-island-for-windows](https://github.com/warpirate/pillar-dynamic-island-for-windows)（27 ★）：`src-tauri/src/platform/windows.rs`
+  - [warpirate/pillar-dynamic-island-for-windows](https://github.com/warpirate/pillar-dynamic-island-for-windows)（27 ★）：`src/desktop/tauri/src/platform/windows.rs`
   - [sadeeshasathsara/dynamic-island-on-windows](https://github.com/sadeeshasathsara/dynamic-island-on-windows)（9 ★）：`Services/NotificationListener.cs`
   - [marcimastro98/Xenon](https://github.com/marcimastro98/Xenon)：`server/notification-open/match.js`
 - macOS 角标与通知中心开源参考：

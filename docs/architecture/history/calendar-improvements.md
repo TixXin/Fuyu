@@ -60,7 +60,7 @@ PR 自己写死了 2025–2027 年的节假日表，每年 11 月要手动更新
 **E. 节假日日历保留整年**（缺口 3）
 - 识别为节假日订阅的 ICS（`hasChinaHolidays` 已经能认），读取范围放宽到今年 1 月 1 日至明年 12 月 31 日，其余日历不变。
 - 这样往后翻月也有「休 / 班」，`useHolidayMarks` 给待办重复用的数据也够远。
-- 改 Rust `src-tauri/src/calendar/` 的读取范围，要跑 `cargo test` 和 `build:exe`。
+- 改 Rust `src/desktop/tauri/src/calendar/` 的读取范围，要跑 `cargo test` 和 `build:exe`。
 
 **F. 下一个假期倒计时**
 - 日历页标题现在写「13 天后小雪」。有节假日订阅时，在它后面或换成「距国庆还有 N 天 · 放 7 天」，也就是最近的一段「休」。

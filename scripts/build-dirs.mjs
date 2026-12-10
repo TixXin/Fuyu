@@ -10,7 +10,7 @@ export function mainCheckout(cwd = process.cwd()) {
 
 export function targetDir(main, name = "", env = process.env) {
   const root = env[TARGET_ROOT_ENV]?.trim();
-  return path.join(root || path.join(main, "src-tauri", "target"), name);
+  return path.join(root || path.join(main, "src", "desktop", "tauri", "target"), name);
 }
 
 export const PUBLISH_DIR = "publish";

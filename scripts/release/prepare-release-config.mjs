@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import { prepareReleaseResources, releaseResources } from "../plugins-v3/release-resources.mjs";
 import { buildCli, withCli } from "../fuyu-cli/bundle.mjs";
 
-const TARGET = "src-tauri/tauri.release.conf.json";
+const TARGET = "src/desktop/tauri/tauri.release.conf.json";
 
 export function localReleaseOverlay(base, env = process.env) {
   const pubkey = (env.TAURI_UPDATER_PUBKEY ?? "").trim();
@@ -18,7 +18,7 @@ export function localReleaseOverlay(base, env = process.env) {
   const shippedKey = (base.plugins?.updater?.pubkey ?? "").trim();
   if (shippedKey && shippedKey !== pubkey) {
     throw new Error(
-      "TAURI_UPDATER_PUBKEY does not match plugins.updater.pubkey in src-tauri/tauri.conf.json.\n" +
+      "TAURI_UPDATER_PUBKEY does not match plugins.updater.pubkey in src/desktop/tauri/tauri.conf.json.\n" +
         "Installed builds trust only the shipped key and would reject this release.",
     );
   }
@@ -55,14 +55,14 @@ export function localReleaseOverlay(base, env = process.env) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const base = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
+    const base = JSON.parse(readFileSync("src/desktop/tauri/tauri.conf.json", "utf8"));
     const overlay = localReleaseOverlay(base, process.env);
     await prepareReleaseResources();
     buildCli({ platform: "win32" });
     writeFileSync(TARGET, `${JSON.stringify(overlay, null, 2)}\n`);
     console.log(`Wrote ${TARGET} for v${overlay.version ?? base.version}`);
     if (!overlay.plugins.updater.endpoints?.length) {
-      console.log("Endpoints: inherited from src-tauri/tauri.conf.json");
+      console.log("Endpoints: inherited from src/desktop/tauri/tauri.conf.json");
     }
   } catch (error) {
     console.error(error.message);

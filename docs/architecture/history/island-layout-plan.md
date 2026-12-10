@@ -121,7 +121,7 @@
 
 - `fuyu-island-pages`：`{ version: 1, order: [页面 id], hidden: [页面 id] }`。没有这个 key 时是现在的顺序。
 - `fuyu-custom-panels`：`{ version: 1, panels: [{ id, name, icon, mode: "grid" | "free", items: [{ widget, size, x, y, w, h }] }] }`，`x/y/w/h` 单位 8px。
-- 两个都进同步白名单（`src-tauri/src/sync/settings_whitelist.json`）和设置备份。
+- 两个都进同步白名单（`src/desktop/tauri/src/sync/settings_whitelist.json`）和设置备份。
 
 ## 分步（已定 D：都做）
 

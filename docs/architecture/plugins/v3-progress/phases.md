@@ -40,7 +40,7 @@
 
 | # | 条件 | 状态 | 证据 |
 |---|---|---|---|
-| 1 | 第 1 阶段做完，内核的保证清单都有测试 | 已满足 | E36.1（#291）2026-11-15 完成；[v3-guarantees.md](../v3-guarantees.md) 登记 62 条承诺，由 `packages/plugin-base/test/*.test.mjs` 与 `src-tauri/crates/plugin-base/tests/` 全部守住 |
+| 1 | 第 1 阶段做完，内核的保证清单都有测试 | 已满足 | E36.1（#291）2026-11-15 完成；[v3-guarantees.md](../v3-guarantees.md) 登记 62 条承诺，由 `packages/plugin-base/test/*.test.mjs` 与 `src/desktop/tauri/crates/plugin-base/tests/` 全部守住 |
 | 2 | 第 3 阶段里至少有三个内置功能已经是插件（计时器、翻译，再加一个界面重的），而且期间接口没有因为新功能再大改 | 已满足 | 计时器（E36.3.28）、翻译（E36.3.29）、日历（E36.3.30）三个样板及后续待办、剪贴板、音乐、截图、Agent、消息等十余个内置功能均已按同一套写法迁成插件；期间 `@fuyu/plugin-base` 接口未发生破坏性变更（仅增量加入窗口服务表 `createWindowServices`） |
 | 3 | 有一个不带浮屿业务的最小示例应用能跑起来：证明它确实不依赖浮屿 | 已满足 | `packages/plugin-base/examples/minimal-app/`（外壳管道 + Node 宿主 + 内置服务插件 `notes` + 第三方插件 `@demo/word-count` + 窗口客户端与插槽 `main.panel/v1`），不引任何浮屿业务代码，可由 `node packages/plugin-base/examples/minimal-app/run.mjs` 直接跑通，并由 `packages/plugin-base/test/minimal-app.test.mjs` 自动化守门 |
 | 4 | 写好了文档和每条保证的说明 | 已满足 | [packages/plugin-base/README.md](../../../../packages/plugin-base/README.md) 写明架构、各包与子路径导出、宿主可配置项、最小示例应用与九类保证说明；每条承诺与对应测试见 [v3-guarantees.md](../v3-guarantees.md) |

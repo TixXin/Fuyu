@@ -2,19 +2,19 @@
 
 [开发与合入流程](../workflow.md) 的细则：开发版的独立身份、数据和凭据的副本、Mac 上开发版的签名、Agent 状态怎么读、两个岛抢快捷键和端口时谁让谁。
 
-Mac 上平时用 `pnpm dev:app`（`tauri dev --no-watch`）起开发版：前端照样热更新，Rust 改了不自动重编，要看 Rust 改动时自己停了再起。主工作区里十几个会话一直在改 `src-tauri/`，开着文件监视时每改一个 `.rs` 文件就在本机重编一次（2026-12-04 起，见 [mac-zero-local-build.md](../../research/macos/mac-zero-local-build.md)）。
+Mac 上平时用 `pnpm dev:app`（`tauri dev --no-watch`）起开发版：前端照样热更新，Rust 改了不自动重编，要看 Rust 改动时自己停了再起。主工作区里十几个会话一直在改 `src/desktop/tauri/`，开着文件监视时每改一个 `.rs` 文件就在本机重编一次（2026-12-04 起，见 [mac-zero-local-build.md](../../research/macos/mac-zero-local-build.md)）。
 
-`pnpm tauri dev` 起的开发版和安装的正式版可以同时开着（F38、F39）。调试构建默认用独立身份 `com.tixxin.fuyu.lane-1`（`src-tauri/src/dev_lane.rs`），单实例锁、数据目录、WebView2 的数据目录和进程组、凭据都和正式版分开：
+`pnpm tauri dev` 起的开发版和安装的正式版可以同时开着（F38、F39）。调试构建默认用独立身份 `com.tixxin.fuyu.lane-1`（`src/desktop/tauri/src/dev_lane.rs`），单实例锁、数据目录、WebView2 的数据目录和进程组、凭据都和正式版分开：
 
-- 启动前只停本仓库 `src-tauri/target/debug/` 里的 `fuyu.exe`（`scripts/stop-running-island.mjs` 按可执行文件路径判断），安装的正式版和别处的岛屿不动。
-- 岛默认放在中间；只有正式版在跑、并且开发版放中间会和正式版的岛撞上时，才让到屏幕左侧四分之一处（F39.6，`src-tauri/src/dev_lane/beside.rs`）。正式版在不在跑看它的单实例锁：Windows 查命名 mutex `com.tixxin.fuyu-sim`；Mac 的锁是 `/tmp/com_tixxin_fuyu_si.sock`，连上去会让正式版把岛弹出来，所以只看这个文件在不在，再加上正式数据目录的 `fuyu.lock` 是本机、心跳没过期。正式版的岛在哪：用 `fuyu.lock` 里的 pid 找它宽 820 的舞台窗口。正式版在跑但找不到窗口（例如收进了托盘）时照旧让开。开发版每 3 秒看一次，结果变了就滑到新位置。设 `FUYU_DEV_LANE_CENTER=1` 则始终放中间。
+- 启动前只停本仓库 `src/desktop/tauri/target/debug/` 里的 `fuyu.exe`（`scripts/stop-running-island.mjs` 按可执行文件路径判断），安装的正式版和别处的岛屿不动。
+- 岛默认放在中间；只有正式版在跑、并且开发版放中间会和正式版的岛撞上时，才让到屏幕左侧四分之一处（F39.6，`src/desktop/tauri/src/dev_lane/beside.rs`）。正式版在不在跑看它的单实例锁：Windows 查命名 mutex `com.tixxin.fuyu-sim`；Mac 的锁是 `/tmp/com_tixxin_fuyu_si.sock`，连上去会让正式版把岛弹出来，所以只看这个文件在不在，再加上正式数据目录的 `fuyu.lock` 是本机、心跳没过期。正式版的岛在哪：用 `fuyu.lock` 里的 pid 找它宽 820 的舞台窗口。正式版在跑但找不到窗口（例如收进了托盘）时照旧让开。开发版每 3 秒看一次，结果变了就滑到新位置。设 `FUYU_DEV_LANE_CENTER=1` 则始终放中间。
 - 想再开一个互不相干的开发版，设 `FUYU_DEV_LANE=<2–999>`（改名前的 `FOCUSD_DEV_LANE*` 也认，见 [contracts.md](../contracts.md)「改名兼容（D17）」）。
 - 要用正式身份和正式数据跑调试版（调数据迁移、开机自启这类只有正式身份才做的事），设 `FUYU_DEV_SHARED_IDENTITY=1` 再 `pnpm tauri dev`。这时和 F38 之前一样：启动前停掉所有岛屿，不能和正式版同时开。两个变量 `stop-running-island.mjs`、`pnpm lab` 和 Rust 读的是同一套规则。
 - `cargo test`、release 构建和通知验证（`FUYU_VERIFY_NOTIFICATIONS`）不受影响；`tauri build --debug` 出的调试版也是独立身份。
 
 数据是正式数据的一份副本（F39.3）：开发版第一次启动时把正式数据目录（`FUYU_HOME` → `home.json` 指针 → `~/.fuyu`）复制到 `%APPDATA%\com.tixxin.fuyu.lane-<n>`，之后各改各的，不同步。
 
-- 不带过来的：锁文件和数据目录指针、两个迁移状态文件（带着 `home-migration.json` 会把 Agent 钩子改指向开发版目录）、审批 / 本地接口 / 实验台的端口配置、`agent-` 开头的文件和文件夹（钩子脚本的产物、远程主机配置）、钩子脚本、SSH 隧道配置、微信的状态、缓存，以及剪贴板历史和图片、截图（用户 2026-11-15 定）。清单在 `src-tauri/src/dev_lane/data_copy.rs` 的 `carried`。
+- 不带过来的：锁文件和数据目录指针、两个迁移状态文件（带着 `home-migration.json` 会把 Agent 钩子改指向开发版目录）、审批 / 本地接口 / 实验台的端口配置、`agent-` 开头的文件和文件夹（钩子脚本的产物、远程主机配置）、钩子脚本、SSH 隧道配置、微信的状态、缓存，以及剪贴板历史和图片、截图（用户 2026-11-15 定）。清单在 `src/desktop/tauri/src/dev_lane/data_copy.rs` 的 `carried`。
 - 复制过来的 `settings.json` 里关掉了 QQ、微信、邮件提醒和手机推送，免得同一件事两个岛各提醒一次；要在开发版里调这些功能，到设置里再打开。
 - 目录里原来就有数据（例如 lane 时期留下的）时，旧目录和旧的 WebView2 数据目录改名成 `….before-copy-<毫秒时间>` 留着，不删；确认不要了自己删。
 - 做没做过记在开发版数据目录的 `dev-copy.json`（`{ credentials, data, from, at }`）。想重新复制一份：关掉开发版，删掉 `dev-copy.json` 再启动（现在的开发版数据会被改名留着）。
@@ -42,7 +42,7 @@ Agent 状态从正式数据目录只读地读（F39.3）：钩子脚本把状态
 
 抢同一个系统资源时谁让谁（F39.4）：开发版设置窗口顶部、「DEV」旁边有一个两档切换，默认「正式版优先」，选择存在开发版数据目录的 `dev-priority.json`。
 
-- 开发版每 0.1 秒探测一次正式版在不在：正式版（包括已安装的 0.3.8）运行时持有单实例插件的互斥量 `com.tixxin.fuyu-sim`，能打开它就是在跑，不需要正式版配合（`src-tauri/src/coexist/`）。
+- 开发版每 0.1 秒探测一次正式版在不在：正式版（包括已安装的 0.3.8）运行时持有单实例插件的互斥量 `com.tixxin.fuyu-sim`，能打开它就是在跑，不需要正式版配合（`src/desktop/tauri/src/coexist/`）。
 - 「正式版优先」且正式版在跑时，开发版让出：五处全局快捷键（翻译、剪贴板、截图、审批、插件）都不注册，Win+V、PrintScreen、小键盘截图键不接管，QQ、微信、邮件有新消息时不弹横幅（列表照常更新）。正式版一退，开发版在零点几秒内全部拿回；正式版再开，又让出。切换旁边的文字显示当前是哪种情况。
 - 「开发版优先」时反过来，正式版让（F39.5，正式版要是带这段代码的版本，0.3.8 没有）：开发版持有互斥量 `com.tixxin.fuyu.dev-first`；正式版每 0.5 秒探测一次，在就放掉五处快捷键、系统键和提醒横幅，停掉审批端口上的监听，然后持有 `com.tixxin.fuyu.release-yielded` 表示已经放手。开发版看到后重新注册快捷键。正式版停了审批监听，钩子连不上它，就去找开发版报的地址，所以 Agent 的审批请求到开发版。开发版拨回、退出或崩溃时互斥量消失，正式版在 0.5 秒内拿回快捷键并重新绑定原来的审批端口（先重试 5 秒，实在绑不上才换端口）。正式版太旧不会让时，切换旁边会写明，两边照旧互相抢。
 - 正式版里的监视线程只在本机 `%APPDATA%` 下有 `com.tixxin.fuyu.lane-*` 目录时才启动，没有开发版数据的机器上没有这个线程。

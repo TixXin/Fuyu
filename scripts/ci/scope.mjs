@@ -8,7 +8,7 @@ const FULL_CI_FILES = new Set([
 ]);
 
 const DOC_ONLY_EXCEPTIONS_IN_RUST = new Set([
-  "src-tauri/AGENTS.md",
+  "src/desktop/tauri/AGENTS.md",
 ]);
 
 const RUST_EXACT_FILES = new Set([
@@ -18,7 +18,7 @@ const RUST_EXACT_FILES = new Set([
 ]);
 
 const RUST_PREFIXES = [
-  "src-tauri/",
+  "src/desktop/tauri/",
   ".cargo/",
   "plugins/",
   "packages/plugin-base/src/client/shims/",
@@ -30,9 +30,9 @@ const MACOS_RUST_EXACT_FILES = new Set([
 ]);
 
 const MACOS_RUST_PREFIXES = [
-  "src-tauri/src/macos/",
-  "src-tauri/crates/",
-  "src-tauri/capabilities/",
+  "src/desktop/tauri/src/macos/",
+  "src/desktop/tauri/crates/",
+  "src/desktop/tauri/capabilities/",
   ".cargo/",
 ];
 
@@ -63,7 +63,7 @@ const REGRESSION_EXACT_FILES = new Set([
 ]);
 
 const REGRESSION_PREFIXES = [
-  "src/",
+  "src/desktop/ui/",
   "tests/regression/",
   "packages/",
   "plugins/",
@@ -120,7 +120,7 @@ export function isMacosRustInput(file, readFile = defaultReadFile(process.cwd())
   if (MACOS_RUST_EXACT_FILES.has(file)) return true;
   if (MACOS_RUST_PREFIXES.some((prefix) => file.startsWith(prefix))) return true;
   if (MACOS_RUST_FILE_RE.test(file)) return true;
-  if (file.startsWith("src-tauri/src/win32/")) return false;
+  if (file.startsWith("src/desktop/tauri/src/win32/")) return false;
   if (file.endsWith(".rs")) {
     const content = readFile(file);
     if (content === null) return true;

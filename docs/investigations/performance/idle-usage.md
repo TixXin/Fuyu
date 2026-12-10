@@ -105,7 +105,7 @@ Windows 上截完图不再销毁选区窗口，隐藏着留给下一次，最后
 | `get_agent_status`（读状态文件和运行标记） | 每 200 ms | Rust 线程每 200 ms 在进程内读一次，有变化才发 `agent-status-changed`；前端只留 5 秒一次兜底 |
 | `list_agent_sessions`（扫所有 agent 近 24 小时的会话） | 每 1 s | 有会话在跑或等你时每 1 s，否则每 3 s；收到 `agent-status-changed` 立刻重读 |
 
-单次耗时用 `src-tauri/src/agent_status/idle_probe.rs`（忽略的测试，读本机真实数据）量，在 winrel（Windows 11，日常数据，近 24 小时没有会话）上：
+单次耗时用 `src/desktop/tauri/src/agent_status/idle_probe.rs`（忽略的测试，读本机真实数据）量，在 winrel（Windows 11，日常数据，近 24 小时没有会话）上：
 
 | 项 | 改前 | 改后 |
 |---|---|---|
@@ -116,7 +116,7 @@ Windows 上截完图不再销毁选区窗口，隐藏着留给下一次，最后
 
 Cursor 读取器原来每秒把三个 SQLite 库整表读一遍（`state.vscdb` 的 `cursorDiskKV` 里每条 `composerData` 都解析 JSON），近 24 小时没有 Cursor 会话也照读；库的大小随用户的 Cursor 历史增长，重度用户远不止 21 ms。现在先按修改时间筛出时间窗口内的会话记录，一个都没有就不开库；标题表按三个库（含 `-wal`）的修改时间和大小缓存，库没变就复用。
 
-自己量：`pnpm heavy -- cargo test --manifest-path src-tauri/Cargo.toml --lib idle_probe -- --ignored --nocapture`（配了远程机器时在 winrel 上跑，读那台机器的数据）。
+自己量：`pnpm heavy -- cargo test --manifest-path src/desktop/tauri/Cargo.toml --lib idle_probe -- --ignored --nocapture`（配了远程机器时在 winrel 上跑，读那台机器的数据）。
 
 整机前后对比：winrel（Windows 11，60 Hz，日常数据和官方插件，近 24 小时没有 Agent 会话），岛收起、启动约 40 秒后统计 `fuyu.exe` 和它的全部子进程，采样 60 秒：
 
@@ -134,7 +134,7 @@ Cursor 读取器原来每秒把三个 SQLite 库整表读一遍（`state.vscdb` 
 
 ## 设置里能直接看（D150，2026-12-06）
 
-「插件 › 运行诊断」最上面的「浮屿自身」一块，和「关于 › 帮助」里的「浮屿占用」一行，读的是同一棵进程树：浮屿主进程和它的全部子进程（Windows 上按 `CreateToolhelp32Snapshot` 的父进程号往下找，WebView2 的浏览器、渲染、GPU 进程和插件宿主都在里面；Mac 上用 `responsibility_get_pid_responsible_for_pid` 把 launchd 拉起的 WebKit 进程算回浮屿）。命令 `get_app_usage`（`src-tauri/src/system/app_usage.rs`）只在这两处开着时每 2 秒读一次。
+「插件 › 运行诊断」最上面的「浮屿自身」一块，和「关于 › 帮助」里的「浮屿占用」一行，读的是同一棵进程树：浮屿主进程和它的全部子进程（Windows 上按 `CreateToolhelp32Snapshot` 的父进程号往下找，WebView2 的浏览器、渲染、GPU 进程和插件宿主都在里面；Mac 上用 `responsibility_get_pid_responsible_for_pid` 把 launchd 拉起的 WebKit 进程算回浮屿）。命令 `get_app_usage`（`src/desktop/tauri/src/system/app_usage.rs`）只在这两处开着时每 2 秒读一次。
 
 - CPU：两次读之间各进程用掉的处理器时间（Windows `GetProcessTimes`，Mac `proc_pid_rusage` 换算成毫秒）除以间隔，按单核算，和上面几张表一样；悬停能看到折成全部核的数字（任务管理器的算法）。
 - 内存：各进程的私有工作集（Windows，和任务管理器「内存」一栏一样）或 `phys_footprint`（Mac，和活动监视器一样）相加。上面几张表的「私有内存」是 `PrivateMemorySize64`（提交大小），一般比私有工作集大，所以设置里的数会比表里的低一些。

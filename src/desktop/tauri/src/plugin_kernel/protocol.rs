@@ -22,9 +22,9 @@ const TRY_ORIGINS: [&str; 2] = ["fuyu-plugin://localhost", "http://fuyu-plugin.l
 const PRIVATE_FILES: [&str; 3] = ["plugins.yml", "safe-mode.json", "bisect.json"];
 
 const SHIMS: [(&str, &str); 3] = [
-    ("__shared/react.js", include_str!("../../../packages/plugin-base/src/client/shims/react.js")),
-    ("__shared/react-jsx-runtime.js", include_str!("../../../packages/plugin-base/src/client/shims/react-jsx-runtime.js")),
-    ("__shared/ui.js", include_str!("../../../packages/plugin-base/src/client/shims/ui.js")),
+    ("__shared/react.js", include_str!("../../../../../packages/plugin-base/src/client/shims/react.js")),
+    ("__shared/react-jsx-runtime.js", include_str!("../../../../../packages/plugin-base/src/client/shims/react-jsx-runtime.js")),
+    ("__shared/ui.js", include_str!("../../../../../packages/plugin-base/src/client/shims/ui.js")),
 ];
 
 fn mime(path: &str) -> &'static str {

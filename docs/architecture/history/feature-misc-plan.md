@@ -11,9 +11,9 @@
 
 | 任务 | 现状 | 要改的地方 |
 |---|---|---|
-| C124（#897）收起条长消息自适应展开 | `CollapsedMessageContent.css` 里发送人、正文都是 `white-space: nowrap` + 省略号，收起条宽度固定；鼠标停在岛上时消息预览照常按时消失 | 前端：`src/desktop/ui/features/messages/CollapsedMessageContent.*`、`island/useLatestMessagePreview.ts`（停留不消失）、岛壳的收起条样式和收起宽度；原生：`src-tauri/src/island/state.rs`（收起尺寸、点击区域） |
-| C127（#900）歌词源加 QQ QRC、酷狗本地 KRC、网易 yrc | `src-tauri/src/lyrics/` 已有酷狗在线（KRC，逐字）、网易云（逐行，有 ID 时先试 AMLL 逐字）、lrclib、本地 `.lrc` / `.ttml`；C4c 当时只做了酷狗逐字，QRC（魔改 DES）和 yrc（eapi 加密）推迟。前端来源列表在 `src/desktop/ui/features/media/host/lyricsSources.mjs`。依赖里有 `base64`、`flate2`，没有 DES / AES | `src-tauri/src/lyrics/` 新增 `qq.rs`、`qrc.rs`、`kugou_cache.rs`，改 `netease.rs`（yrc）、`mod.rs`（来源顺序、逐字优先）；前端来源列表和文案 |
-| C122（#901）微信会话定位重试 | `src-tauri/src/wechat_reminders/chats.rs` 的 `open()` 读一次列表就点，找不到、不在可视区就直接失败 | 只改 `chats.rs` 的 `open()`（重试循环写在 `chats.rs` 里，复用 `uia_list::list_rows` 和 `click_in`）：3 秒内反复取样，两次位置一致才点；超时照旧只唤出微信 |
+| C124（#897）收起条长消息自适应展开 | `CollapsedMessageContent.css` 里发送人、正文都是 `white-space: nowrap` + 省略号，收起条宽度固定；鼠标停在岛上时消息预览照常按时消失 | 前端：`src/desktop/ui/features/messages/CollapsedMessageContent.*`、`island/useLatestMessagePreview.ts`（停留不消失）、岛壳的收起条样式和收起宽度；原生：`src/desktop/tauri/src/island/state.rs`（收起尺寸、点击区域） |
+| C127（#900）歌词源加 QQ QRC、酷狗本地 KRC、网易 yrc | `src/desktop/tauri/src/lyrics/` 已有酷狗在线（KRC，逐字）、网易云（逐行，有 ID 时先试 AMLL 逐字）、lrclib、本地 `.lrc` / `.ttml`；C4c 当时只做了酷狗逐字，QRC（魔改 DES）和 yrc（eapi 加密）推迟。前端来源列表在 `src/desktop/ui/features/media/host/lyricsSources.mjs`。依赖里有 `base64`、`flate2`，没有 DES / AES | `src/desktop/tauri/src/lyrics/` 新增 `qq.rs`、`qrc.rs`、`kugou_cache.rs`，改 `netease.rs`（yrc）、`mod.rs`（来源顺序、逐字优先）；前端来源列表和文案 |
+| C122（#901）微信会话定位重试 | `src/desktop/tauri/src/wechat_reminders/chats.rs` 的 `open()` 读一次列表就点，找不到、不在可视区就直接失败 | 只改 `chats.rs` 的 `open()`（重试循环写在 `chats.rs` 里，复用 `uia_list::list_rows` 和 `click_in`）：3 秒内反复取样，两次位置一致才点；超时照旧只唤出微信 |
 | C123（#902）岛上翻译页打开不往下跳 | `TranslationPanel.tsx:60` 和 `:69`、`useTranslationRequest.ts:89` 用普通 `focus()` | 三处改成 `focus({ preventScroll: true })` |
 
 D104（#835，需要用户本人）是 Windows 真机验收单，第 1 项正好是「快捷键以岛上页面打开翻译时的焦点」，C123 的实测并进去：C123 的会话在 D104 的正文加第 5 项，用户验 D104 时一起看。
@@ -24,9 +24,9 @@ D104（#835，需要用户本人）是 Windows 真机验收单，第 1 项正好
 
 | 会话 | 任务 | 要编译 | `--scope` |
 |---|---|---|---|
-| `[C127] 歌词源加 QQ、酷狗本地缓存和网易逐字` | C127 | 是（cargo） | `src-tauri/src/lyrics/,src/desktop/ui/features/media/host/lyricsSources.mjs,src/desktop/ui/features/media/lyrics/,src/desktop/ui/i18n/sections/settings/lyrics.ts,docs/research/features/lyrics-sources.md`（要加 crate 时再加 `src-tauri/Cargo.toml,src-tauri/Cargo.lock`，热点文件，改完单独先提交） |
-| `[C122] 微信会话定位重试和翻译页不跳` | C122 + C123 | 是（cargo，Windows 交叉 clippy） | C122：`src-tauri/src/wechat_reminders/chats.rs`（`uia_list` 在平台层 `src-tauri/src/win32/`，归 Win 适配，尽量不动；非动不可时先问组长，组长和 `[任务] Win 适配零散` 对过再加）；C123：`src/desktop/ui/features/translation/TranslationPanel.tsx,src/desktop/ui/features/translation/useTranslationRequest.ts,docs/tasks/D/D104.md` |
-| `[C124] 收起条长消息自适应展开` | C124 | 是（cargo + 回归页） | `src/desktop/ui/features/messages/CollapsedMessageContent.tsx,src/desktop/ui/features/messages/CollapsedMessageContent.css,src/desktop/ui/features/messages/island/,src-tauri/src/island/state.rs,tests/regression/collapsed-message-animation.*,tests/regression/snapshots/island/collapsed-message-animation.html`，另加 `notch.rs`、`geometry.rs`，岛壳收起条样式的文件由会话找到后再加（见下） |
+| `[C127] 歌词源加 QQ、酷狗本地缓存和网易逐字` | C127 | 是（cargo） | `src/desktop/tauri/src/lyrics/,src/desktop/ui/features/media/host/lyricsSources.mjs,src/desktop/ui/features/media/lyrics/,src/desktop/ui/i18n/sections/settings/lyrics.ts,docs/research/features/lyrics-sources.md`（要加 crate 时再加 `src/desktop/tauri/Cargo.toml,src/desktop/tauri/Cargo.lock`，热点文件，改完单独先提交） |
+| `[C122] 微信会话定位重试和翻译页不跳` | C122 + C123 | 是（cargo，Windows 交叉 clippy） | C122：`src/desktop/tauri/src/wechat_reminders/chats.rs`（`uia_list` 在平台层 `src/desktop/tauri/src/win32/`，归 Win 适配，尽量不动；非动不可时先问组长，组长和 `[任务] Win 适配零散` 对过再加）；C123：`src/desktop/ui/features/translation/TranslationPanel.tsx,src/desktop/ui/features/translation/useTranslationRequest.ts,docs/tasks/D/D104.md` |
+| `[C124] 收起条长消息自适应展开` | C124 | 是（cargo + 回归页） | `src/desktop/ui/features/messages/CollapsedMessageContent.tsx,src/desktop/ui/features/messages/CollapsedMessageContent.css,src/desktop/ui/features/messages/island/,src/desktop/tauri/src/island/state.rs,tests/regression/collapsed-message-animation.*,tests/regression/snapshots/island/collapsed-message-animation.html`，另加 `notch.rs`、`geometry.rs`，岛壳收起条样式的文件由会话找到后再加（见下） |
 
 ### 顺序
 
@@ -38,9 +38,9 @@ D104（#835，需要用户本人）是 Windows 真机验收单，第 1 项正好
 
 2026-11-18 问过 `Fuyu-[总控] UI 外观`，回复：**不重叠，C124 可以先做**。它近期只有 C125（#898，闲置贴边的岛叫回来），改 `src/desktop/ui/windows/island/useIslandNavigation.ts`、`useIslandTucking.ts`、新文件 `tuckRecall.ts` 和 `tests/unit/island/tuck-recall.test.mjs`，不碰收起条样式、收起宽度、`messages/`、`state.rs`、`notch.rs`。C124 不要动这四个文件。
 
-Mac 组的 **G1.33**（#725，刘海屏融合）认领范围里有 `src-tauri/src/island/state.rs`、`notch.rs`、`geometry.rs`。2026-11-18 问过 `Fuyu-[总控] Mac 适配`，回复：**G1.33 已改完并合入，只等用户在 Mac 上验收，C124 可以直接认领这三个文件**；用户验收时如果还要改 `notch.rs`，Mac 适配会先找组长协调，不直接动。认领时 `task:claim` 若因 G1.33 的旧范围报重叠，用 `--force`，并在 issue 回复里写明已协调。
+Mac 组的 **G1.33**（#725，刘海屏融合）认领范围里有 `src/desktop/tauri/src/island/state.rs`、`notch.rs`、`geometry.rs`。2026-11-18 问过 `Fuyu-[总控] Mac 适配`，回复：**G1.33 已改完并合入，只等用户在 Mac 上验收，C124 可以直接认领这三个文件**；用户验收时如果还要改 `notch.rs`，Mac 适配会先找组长协调，不直接动。认领时 `task:claim` 若因 G1.33 的旧范围报重叠，用 `--force`，并在 issue 回复里写明已协调。
 
-C124 的 `--scope` 因此定为：`src/desktop/ui/features/messages/CollapsedMessageContent.tsx,src/desktop/ui/features/messages/CollapsedMessageContent.css,src/desktop/ui/features/messages/island/,src-tauri/src/island/state.rs,src-tauri/src/island/notch.rs,src-tauri/src/island/geometry.rs,tests/regression/island/collapsed-message-animation.tsx,tests/regression/snapshots/island/collapsed-message-animation.html`，岛壳收起条样式的文件由任务会话找到后报给组长再加。不碰 C125 的 `useIslandNavigation.ts`、`useIslandTucking.ts`、`tuckRecall.ts`。
+C124 的 `--scope` 因此定为：`src/desktop/ui/features/messages/CollapsedMessageContent.tsx,src/desktop/ui/features/messages/CollapsedMessageContent.css,src/desktop/ui/features/messages/island/,src/desktop/tauri/src/island/state.rs,src/desktop/tauri/src/island/notch.rs,src/desktop/tauri/src/island/geometry.rs,tests/regression/island/collapsed-message-animation.tsx,tests/regression/snapshots/island/collapsed-message-animation.html`，岛壳收起条样式的文件由任务会话找到后报给组长再加。不碰 C125 的 `useIslandNavigation.ts`、`useIslandTucking.ts`、`tuckRecall.ts`。
 
 ### 每个任务怎样算做完
 
@@ -108,7 +108,7 @@ QQ 音乐、网易 yrc 是在线接口，Mac 上就能测。
 
 - **删除入口**：岛上剪贴板的行菜单用公共组件 `src/desktop/ui/components/list/RowMenu.tsx`，菜单放在 portal 里，位置按 `window.innerHeight` 算：下面放不下、上面放得下才往上翻；两边都放不下时照旧往下。岛的窗口是透明的大窗口，看得见的面板比窗口小，菜单可能落在面板下面的透明区域，那里的点击会穿透到桌面。这是最可能的原因，要看录屏核对。独立剪贴板窗口（`ClipboardPopupRow.tsx`）的删除入口是另一套，也要查。#847（D105）修的是确认态被 `pointerdown` 提前清掉，和位置无关。
 - `RowMenu.tsx` 不只剪贴板在用，文件中转、待办、Agent 会话的行菜单也用它，改了它，这几处都要看一眼。
-- **密钥内容**：已经有设置项「密钥和令牌」（`secrets`：打码 / 不记录 / 照常，**默认打码**，打码的条目可以设到时删除）。识别在 `src-tauri/src/clipboard_history/secrets.rs`：常见前缀（`sk-`、`ghp_`、`AKIA`、`AIza`、`hf_` 等）、JWT、私钥、银行卡号、身份证号，以及 32 位以上、大小写字母和数字都有的长串。**故意不算**纯小写 hex，免得把 git 提交号当密钥。智谱 GLM 的 key 是 `<32 位 hex>.<16 位大小写字母数字>`，按现在的规则大概率能认出来，但没有专门的规则，也没有测试；火山方舟的 key 是 UUID 样式，认不出来。
+- **密钥内容**：已经有设置项「密钥和令牌」（`secrets`：打码 / 不记录 / 照常，**默认打码**，打码的条目可以设到时删除）。识别在 `src/desktop/tauri/src/clipboard_history/secrets.rs`：常见前缀（`sk-`、`ghp_`、`AKIA`、`AIza`、`hf_` 等）、JWT、私钥、银行卡号、身份证号，以及 32 位以上、大小写字母和数字都有的长串。**故意不算**纯小写 hex，免得把 git 提交号当密钥。智谱 GLM 的 key 是 `<32 位 hex>.<16 位大小写字母数字>`，按现在的规则大概率能认出来，但没有专门的规则，也没有测试；火山方舟的 key 是 UUID 样式，认不出来。
 - **E36.3.34**（剪贴板迁成内置插件）已完成，没有进行中的任务占着 `src/desktop/ui/features/clipboard/` 或 `clipboard_history/`。
 
 ### 计划
@@ -117,7 +117,7 @@ QQ 音乐、网易 yrc 是在线接口，Mac 上就能测。
 
 - 先修删除入口：在岛上和独立剪贴板窗口里，把最后一行、窗口边缘、面板贴底几种情况都复现一遍；菜单按**看得见的面板**的边界翻转、往里收，上下都放不下时贴边显示，保证整个菜单都能点到。回归页覆盖最后一行的菜单位置；用了 `RowMenu` 的其他几处回归页一起跑。
 - 密钥识别按用户的决定改（见下），`secrets.rs` 加对应测试，中英文案齐全。
-- `--scope`：`src/desktop/ui/components/list/RowMenu.tsx,src/desktop/ui/features/clipboard/,src-tauri/src/clipboard_history/secrets.rs,src/desktop/ui/i18n/sections/settings/clipboard.ts`，加上剪贴板相关的回归页和快照（具体文件由会话找到后报组长）。
+- `--scope`：`src/desktop/ui/components/list/RowMenu.tsx,src/desktop/ui/features/clipboard/,src/desktop/tauri/src/clipboard_history/secrets.rs,src/desktop/ui/i18n/sections/settings/clipboard.ts`，加上剪贴板相关的回归页和快照（具体文件由会话找到后报组长）。
 - 验证：`pnpm check`、`pnpm build`、`pnpm test:regression clipboard`；改了 Rust 就再跑 Rust 测试、clippy（含 Windows 交叉）和 `pnpm mq:try`。Windows 上岛面板外的点击穿透写进 C129 的实测清单。
 - 「查 GLM 用量能不能不让用户手动复制 key」属于 AI Agent 领域的用量环，C133 不做，转给 `Fuyu-[总控] AI Agent`，由它决定要不要建任务。
 

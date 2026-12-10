@@ -17,7 +17,7 @@
 | 项目 | 结果 |
 | --- | --- |
 | `node --test tests/*.test.mjs` | 24 项通过 |
-| `cargo test --manifest-path src-tauri/Cargo.toml --lib --locked` | 48 通过、5 项真实 QQ/微信环境测试跳过 |
+| `cargo test --manifest-path src/desktop/tauri/Cargo.toml --lib --locked` | 48 通过、5 项真实 QQ/微信环境测试跳过 |
 | `pnpm release --no-upload` | 完整签名构建通过，生成 EXE、MSI、签名、清单与校验文件 |
 | 安装包签名 | 使用与 updater 相同的 `minisign-verify` 0.2.5 校验库，两种安装包均通过 |
 | 安装包篡改拒绝 | 分别修改 EXE、MSI 的一个字节，两个签名校验均拒绝 |

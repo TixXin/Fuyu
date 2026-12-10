@@ -65,7 +65,7 @@ const hostBrowserImportExpression = `/${[
 ].join("|")}/`;
 
 export default tseslint.config(
-  { ignores: ["dist/**", "node_modules/**", "src-tauri/**"] },
+  { ignores: ["dist/**", "node_modules/**", "src/desktop/tauri/**"] },
   {
     files: ["src/**/*.{ts,tsx}"],
     extends: [tseslint.configs.base],

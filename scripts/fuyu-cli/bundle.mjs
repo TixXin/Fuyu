@@ -35,7 +35,7 @@ export function stagedFile(tauriDir, platform, triple) {
 }
 
 export function buildCli({ root = ".", platform = process.platform, env = process.env, run = spawnSync } = {}) {
-  const tauriDir = join(root, "src-tauri");
+  const tauriDir = join(root, "src", "desktop", "tauri");
   const targetDir = env.CARGO_TARGET_DIR ? resolve(env.CARGO_TARGET_DIR) : join(tauriDir, "target");
   const args = ["build", "--release", "-p", "fuyu-cli", "--manifest-path", join(tauriDir, "Cargo.toml")];
   const status = run("cargo", args, { stdio: "inherit", env: { ...env, CARGO_TARGET_DIR: targetDir } }).status;

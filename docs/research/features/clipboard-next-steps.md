@@ -53,14 +53,14 @@
 
 | 建议名 | 内容 | 分组 | 工作量 | 涉及文件 |
 |---|---|---|---|---|
-| Mac 剪贴板权限与「只复制」模式 | 建议 2、3：探测与读取分开，主线程查 `accessBehavior`，状态显示和直达设置；首次选粘贴方式，辅助功能说明 | G | 小–中 | `src-tauri/src/macos/pasteboard.rs`、`src-tauri/src/clipboard_history/listener_macos.rs`、`system_macos.rs`、`src/desktop/ui/features/clipboard/ClipboardRecordSettings.tsx`、`settings.ts`、i18n |
-| 粘不进去时的降级 | 建议 4、5：目标是管理员窗口时只复制并提示；远程桌面和虚拟机列表（放在终端列表旁）；「模拟键入」动作 | C | 中 | `src-tauri/src/clipboard_history/popup_place.rs`、`clipboard_io.rs`、`actions.rs`、`src-tauri/src/win32/`、`src/desktop/ui/features/clipboard/popupActions.ts` |
-| 剪贴板小修：失效条目和输入法 | 建议 6、7 | C | 小 | `src/desktop/ui/features/clipboard/ClipboardPopup.tsx`、`useStrayKeys.ts`、`fileEntry.ts`、`ClipboardPopupRow.tsx`、`src-tauri/src/clipboard_history/file_image.rs` |
-| 剪贴板性能基线和 Excel 大复制 | 建议 8、9：测打开耗时（已有 `FUYU_CLIPBOARD_TRACE`）、内存、Excel / WPS 10 万格复制耗时和闪烁，再决定读格式的改法 | D | 小–中 | `src-tauri/src/clipboard_history/open_trace.rs`、`background.rs`、`listener.rs`、`bitmap.rs`、`clipboard_io.rs`；结果写 `docs/investigations/` |
-| 剪贴板存储换 SQLite（分步） | 建议 1：先在 `docs/architecture/` 写分步计划；导出先上线；再迁移、搜索、保留策略 | D | 大 | `src-tauri/src/clipboard_history/persist.rs`、`store.rs`、`mod.rs`、`service.rs`、`deletion.rs`、`transfer.rs`、`favorites_sync.rs`、`image_protocol.rs`、`src-tauri/Cargo.toml`；`docs/architecture/contracts.md`、`data-storage.md` |
-| 插件剪贴板事件和图片 / 文件动作 | 建议 10 | E | 中 | `packages/plugin-services/src/services/clipboard.mjs`、`clipboard.d.mts`、`clipboardActions.mjs`、`src/desktop/ui/features/clipboard/host/`、`usePopupPluginActions.ts`、`src-tauri/src/clipboard_history/host.rs` |
-| MCP 剪贴板写工具和岛上审批 | 建议 11，加建议 14 的 AI 去向说明可顺手 | C | 中 | `packages/plugin-cli/src/app/mcp.mjs`、`src-tauri/src/local_api/routes.rs`、`ask.rs`、`src-tauri/src/clipboard_history/secrets.rs`、`src/desktop/ui/features/clipboard/ClipboardAiPromptSettings.tsx` |
-| 可见粘贴队列和拆分 | 建议 12 | C | 中 | `src-tauri/src/clipboard_history/sequence.rs`、`sequence_watch_macos.rs`、`src/desktop/ui/features/clipboard/ClipboardPopup.tsx`、`ClipboardPopupFooter.tsx`、`popupKeys.ts` |
+| Mac 剪贴板权限与「只复制」模式 | 建议 2、3：探测与读取分开，主线程查 `accessBehavior`，状态显示和直达设置；首次选粘贴方式，辅助功能说明 | G | 小–中 | `src/desktop/tauri/src/macos/pasteboard.rs`、`src/desktop/tauri/src/clipboard_history/listener_macos.rs`、`system_macos.rs`、`src/desktop/ui/features/clipboard/ClipboardRecordSettings.tsx`、`settings.ts`、i18n |
+| 粘不进去时的降级 | 建议 4、5：目标是管理员窗口时只复制并提示；远程桌面和虚拟机列表（放在终端列表旁）；「模拟键入」动作 | C | 中 | `src/desktop/tauri/src/clipboard_history/popup_place.rs`、`clipboard_io.rs`、`actions.rs`、`src/desktop/tauri/src/win32/`、`src/desktop/ui/features/clipboard/popupActions.ts` |
+| 剪贴板小修：失效条目和输入法 | 建议 6、7 | C | 小 | `src/desktop/ui/features/clipboard/ClipboardPopup.tsx`、`useStrayKeys.ts`、`fileEntry.ts`、`ClipboardPopupRow.tsx`、`src/desktop/tauri/src/clipboard_history/file_image.rs` |
+| 剪贴板性能基线和 Excel 大复制 | 建议 8、9：测打开耗时（已有 `FUYU_CLIPBOARD_TRACE`）、内存、Excel / WPS 10 万格复制耗时和闪烁，再决定读格式的改法 | D | 小–中 | `src/desktop/tauri/src/clipboard_history/open_trace.rs`、`background.rs`、`listener.rs`、`bitmap.rs`、`clipboard_io.rs`；结果写 `docs/investigations/` |
+| 剪贴板存储换 SQLite（分步） | 建议 1：先在 `docs/architecture/` 写分步计划；导出先上线；再迁移、搜索、保留策略 | D | 大 | `src/desktop/tauri/src/clipboard_history/persist.rs`、`store.rs`、`mod.rs`、`service.rs`、`deletion.rs`、`transfer.rs`、`favorites_sync.rs`、`image_protocol.rs`、`src/desktop/tauri/Cargo.toml`；`docs/architecture/contracts.md`、`data-storage.md` |
+| 插件剪贴板事件和图片 / 文件动作 | 建议 10 | E | 中 | `packages/plugin-services/src/services/clipboard.mjs`、`clipboard.d.mts`、`clipboardActions.mjs`、`src/desktop/ui/features/clipboard/host/`、`usePopupPluginActions.ts`、`src/desktop/tauri/src/clipboard_history/host.rs` |
+| MCP 剪贴板写工具和岛上审批 | 建议 11，加建议 14 的 AI 去向说明可顺手 | C | 中 | `packages/plugin-cli/src/app/mcp.mjs`、`src/desktop/tauri/src/local_api/routes.rs`、`ask.rs`、`src/desktop/tauri/src/clipboard_history/secrets.rs`、`src/desktop/ui/features/clipboard/ClipboardAiPromptSettings.tsx` |
+| 可见粘贴队列和拆分 | 建议 12 | C | 中 | `src/desktop/tauri/src/clipboard_history/sequence.rs`、`sequence_watch_macos.rs`、`src/desktop/ui/features/clipboard/ClipboardPopup.tsx`、`ClipboardPopupFooter.tsx`、`popupKeys.ts` |
 | （不新建）多屏全屏实测 | 建议 13 写进 C101.5、G1.20 的实测清单 | C / G | 小 | `docs/tasks/C/C101.5.md`、`docs/tasks/G/G1.20.md` |
 
 ## 详细
@@ -71,11 +71,11 @@
 
 **别人怎么做。** 2026 年活跃的项目几乎都用 SQLite：EcoPaste（Tauri 2，`sqlx`，WAL）、TieZ 和 QuickClipboard（`rusqlite` 内置版）、Ditto、CrossPaste、Clipy；Maccy 的 SwiftData 底层也是 SQLite；只有 CopyQ 还按标签页存文件，它的 SQLite 分支因为加密需求搁置了（[CopyQ #510](https://github.com/hluk/CopyQ/issues/510)）。
 
-共识是主表只放元数据和可搜索文本，大块数据外置：EcoPaste 的图片按 blake3 哈希命名、按前两位分 256 个子目录，同一张图只落盘一次，缩略图在前端第一次取时才生成（[storage.rs](https://github.com/EcoPasteHub/EcoPaste/blob/master/src-tauri/src/clipboard/storage.rs)）；CopyQ 超过 1 KB 的数据就写外部文件、按 sha256 寻址（[serialize.cpp](https://github.com/hluk/CopyQ/blob/master/src/item/serialize.cpp)）。
+共识是主表只放元数据和可搜索文本，大块数据外置：EcoPaste 的图片按 blake3 哈希命名、按前两位分 256 个子目录，同一张图只落盘一次，缩略图在前端第一次取时才生成（[storage.rs](https://github.com/EcoPasteHub/EcoPaste/blob/master/src/desktop/tauri/src/clipboard/storage.rs)）；CopyQ 超过 1 KB 的数据就写外部文件、按 sha256 寻址（[serialize.cpp](https://github.com/hluk/CopyQ/blob/master/src/item/serialize.cpp)）。
 
-保留策略是「时长（含永久）加可选条数上限，固定和收藏豁免，后台定时清理」，EcoPaste 默认永久、不限条数（[cleanup.rs](https://github.com/EcoPasteHub/EcoPaste/blob/master/src-tauri/src/clipboard/cleanup.rs)）；CrossPaste 还按图片、文件分别设时长，并设总容量上限（[AppConfig.kt](https://github.com/CrossPaste/crosspaste-desktop/blob/main/shared/src/commonMain/kotlin/com/crosspaste/config/AppConfig.kt)）。
+保留策略是「时长（含永久）加可选条数上限，固定和收藏豁免，后台定时清理」，EcoPaste 默认永久、不限条数（[cleanup.rs](https://github.com/EcoPasteHub/EcoPaste/blob/master/src/desktop/tauri/src/clipboard/cleanup.rs)）；CrossPaste 还按图片、文件分别设时长，并设总容量上限（[AppConfig.kt](https://github.com/CrossPaste/crosspaste-desktop/blob/main/shared/src/commonMain/kotlin/com/crosspaste/config/AppConfig.kt)）。
 
-**搜索，特别是中文两字词。** 做全文索引的项目都选了 SQLite FTS5 的 `trigram` 分词器，因为它对中日韩文字和子串都能用；硬伤是**少于 3 个字的查询永远搜不到**（[SQLite FTS5](https://www.sqlite.org/fts5.html)），而中文最常见的就是两字词。EcoPaste 的规则最务实：按空白切词，每个词都不少于 3 个字才走全文索引，有一个短词就整条退回 `LIKE '%词%'`（[items.rs](https://github.com/EcoPasteHub/EcoPaste/blob/master/src-tauri/src/db/items.rs)）。
+**搜索，特别是中文两字词。** 做全文索引的项目都选了 SQLite FTS5 的 `trigram` 分词器，因为它对中日韩文字和子串都能用；硬伤是**少于 3 个字的查询永远搜不到**（[SQLite FTS5](https://www.sqlite.org/fts5.html)），而中文最常见的就是两字词。EcoPaste 的规则最务实：按空白切词，每个词都不少于 3 个字才走全文索引，有一个短词就整条退回 `LIKE '%词%'`（[items.rs](https://github.com/EcoPasteHub/EcoPaste/blob/master/src/desktop/tauri/src/db/items.rs)）。
 
 本机合成基准（Apple M4，SQLite 3.54.0，10 万行中英混合文本，脚本在本次会话临时目录）：搜罕见词时 LIKE 全表扫描 26–55 ms（中文 39–55 ms），trigram 不到 0.1 ms；代价是库从 34.9 MB 涨到 118.9 MB（`detail=none` 时 73.3 MB）。也就是说两字词走 LIKE 在 10 万条以内也只是几十毫秒，加 150–200 ms 输入防抖就感觉不到。
 
@@ -83,14 +83,14 @@
 
 **迁移要防的坑。** Maccy 从 Core Data 换到 SwiftData 时丢了级联删除，孤儿数据让库在 11 天里涨到 1.89 GB（[#1496](https://github.com/p0deje/Maccy/issues/1496)），清空后文件也不缩（[#1240](https://github.com/p0deje/Maccy/issues/1240)）；Clipy 1.3.0 迁库时在发布说明里写「可能失败，先导出」（[Clipy releases](https://github.com/Clipy/Clipy/releases)）；CopyQ 17.0.0 换数据目录后旧版读不到新数据（[CHANGES](https://github.com/hluk/CopyQ/blob/master/CHANGES.md)）；TieZ 用 Rust 的 `DefaultHasher` 算去重哈希，而 Rust 文档写明这个算法不保证跨版本稳定（[Rust 文档](https://doc.rust-lang.org/std/collections/hash_map/struct.DefaultHasher.html)）。
 
-TieZ 做得好的是把三个旧版本的库结构存成测试夹具，并用 `EXPLAIN QUERY PLAN` 断言按时间倒序的查询走索引（[migrations.rs](https://github.com/jimuzhe/tiez-clipboard/blob/master/src-tauri/src/infrastructure/repository/migrations.rs)）。
+TieZ 做得好的是把三个旧版本的库结构存成测试夹具，并用 `EXPLAIN QUERY PLAN` 断言按时间倒序的查询走索引（[migrations.rs](https://github.com/jimuzhe/tiez-clipboard/blob/master/src/desktop/tauri/src/infrastructure/repository/migrations.rs)）。
 
 **建议的做法**（细节放进分步计划，这里只定方向）：
 
 | 方面 | 建议 | 依据 |
 |---|---|---|
 | 库 | `rusqlite` 内置 SQLite（保证 trigram 可用，不依赖系统版本），单写线程；WAL、`synchronous=NORMAL`、`busy_timeout`、`auto_vacuum=INCREMENTAL` | EcoPaste、TieZ 的参数；[rusqlite](https://github.com/rusqlite/rusqlite) 0.43.0 |
-| 表 | 一张窄表：id、种类、内容哈希（blake3 等稳定算法）、摘要（约 256 字）、截断的搜索文本、大小、来源、时间、固定 / 收藏 / 打码；正文、HTML 放单独的表；图片沿用 PNG 文件，改成按哈希分片 | [EcoPaste 0001_init.sql](https://github.com/EcoPasteHub/EcoPaste/blob/master/src-tauri/migrations/0001_init.sql) |
+| 表 | 一张窄表：id、种类、内容哈希（blake3 等稳定算法）、摘要（约 256 字）、截断的搜索文本、大小、来源、时间、固定 / 收藏 / 打码；正文、HTML 放单独的表；图片沿用 PNG 文件，改成按哈希分片 | [EcoPaste 0001_init.sql](https://github.com/EcoPasteHub/EcoPaste/blob/master/src/desktop/tauri/migrations/0001_init.sql) |
 | 列表 | 按 `(时间, id)` 键集分页给虚拟列表，不用深 OFFSET | [CrossPaste PasteDatabase.sq](https://github.com/CrossPaste/crosspaste-desktop/blob/main/shared/src/commonMain/sqldelight/com/crosspaste/db/PasteDatabase.sq)、TieZ |
 | 搜索 | trigram 外部内容表，只在搜索文本变化时重建；有短词就 LIKE；保留拼音和斜杠规则 | EcoPaste、CrossPaste |
 | 保留 | 时长（含永久）加可选条数或容量上限；固定、收藏、有备注的豁免；后台清理时一并删无引用的图片并做增量 vacuum | EcoPaste、CrossPaste；Edge-Drop「有备注就不自动删」（[v0.4.0](https://github.com/Deepender25/Edge-Drop/releases/tag/v0.4.0)） |
@@ -149,7 +149,7 @@ TieZ 做得好的是把三个旧版本的库结构存成测试夹具，并用 `E
 
 值得照抄的细节有三个：Raycast 的 AI 改写条目前有确认步骤，审批弹窗说明要做什么、影响是什么（[Raycast 2.3](https://www.raycast.com/changelog/macos/2-3)）；clipboard-history-mcp 把密钥类条目只以元数据列出，取原文要调 `unlock_secret(id, reason)` 并过 Touch ID（[README](https://github.com/d-khomenko/clipboard-history-mcp)）；cyanheads 的实现开只读模式时写工具从工具列表里消失，但它明说不会对内容里的密钥脱敏（[README](https://github.com/cyanheads/clipboard-mcp-server)），这正是我们打码能力的用武之地。
 
-我们的 MCP 工具在 `packages/plugin-cli/src/app/mcp.mjs`，走本地接口；本地接口已有岛上提问（`src-tauri/src/local_api/ask.rs`）。建议：新增搜索、取单条、置顶、删除、写回剪贴板，读类工具沿用「允许本地接口读取历史」开关，写类工具每次在岛上弹审批（说清是哪个智能体、要改哪一条），打码条目只给元数据，解锁要写理由并在岛上确认。
+我们的 MCP 工具在 `packages/plugin-cli/src/app/mcp.mjs`，走本地接口；本地接口已有岛上提问（`src/desktop/tauri/src/local_api/ask.rs`）。建议：新增搜索、取单条、置顶、删除、写回剪贴板，读类工具沿用「允许本地接口读取历史」开关，写类工具每次在岛上弹审批（说清是哪个智能体、要改哪一条），打码条目只给元数据，解锁要写理由并在岛上确认。
 
 **AI 的告知和成本。** 行业做法已经一致：AI 默认关、非 AI 动作保证在本机、本机模型和在线模型并列、可以按动作选。PowerToys Advanced Paste 是 Windows 上的参照：AI 默认关，可接 Ollama、Foundry Local、Phi Silica 等本机模型，组策略能禁用在线模型，12-01 起开启时显示 AI 合规提示（[Microsoft Learn](https://learn.microsoft.com/en-us/windows/powertoys/advanced-paste)、[0.102.3290](https://github.com/microsoft/PowerToys/releases/tag/v0.102.3290)）。
 
@@ -251,6 +251,6 @@ EcoPaste 2.0 只做 macOS，对 Windows 用户等于停止维护（推断）；�
 
 **用户声音**：GitHub issue 见正文各处链接（赞数和评论数是 REST search API 的 `reactions.total_count` 与 `comments`，不分正负表情）；HN [macOS 27.3 辅助功能警告](https://news.ycombinator.com/item?id=50752861)、[Edge Drop 帖评论](https://news.ycombinator.com/item?id=49078497)、[CliperX](https://news.ycombinator.com/item?id=48457344)；V2EX [13 款 Mac 剪贴板测评](https://www.v2ex.com/t/1186248)、[浮贴](https://global.v2ex.co/t/1217742)；[少数派](https://sspai.com/post/100668)；[WPS 社区](https://bbs.wps.cn/topic/55564)。
 
-**本仓库**：[clipboard-managers.md](clipboard-managers.md)、[clipboard-apps.md](clipboard-apps.md)、[macos-platform-apis.md](../macos/macos-platform-apis.md)、[idle-usage.md](../../investigations/performance/idle-usage.md)、[macos-memory.md](../../investigations/macos/macos-memory.md)、[clipboard-winv-lag.md](../../investigations/performance/clipboard-winv-lag.md)；代码基线读自 `src/desktop/ui/features/clipboard/`、`src/desktop/ui/windows/clipboard/`、`src-tauri/src/clipboard_history/`、`src-tauri/src/macos/pasteboard.rs`、`packages/plugin-services/src/services/clipboard.mjs`、`packages/plugin-cli/src/app/mcp.mjs`。
+**本仓库**：[clipboard-managers.md](clipboard-managers.md)、[clipboard-apps.md](clipboard-apps.md)、[macos-platform-apis.md](../macos/macos-platform-apis.md)、[idle-usage.md](../../investigations/performance/idle-usage.md)、[macos-memory.md](../../investigations/macos/macos-memory.md)、[clipboard-winv-lag.md](../../investigations/performance/clipboard-winv-lag.md)；代码基线读自 `src/desktop/ui/features/clipboard/`、`src/desktop/ui/windows/clipboard/`、`src/desktop/tauri/src/clipboard_history/`、`src/desktop/tauri/src/macos/pasteboard.rs`、`packages/plugin-services/src/services/clipboard.mjs`、`packages/plugin-cli/src/app/mcp.mjs`。
 
 **本机**：SQLite 合成基准脚本在本次会话的临时目录（`/private/tmp/claude-501/s/102270762064/scratchpad/bench/`），不进仓库；源码只做了浅克隆阅读，没有保存。

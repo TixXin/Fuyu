@@ -12,7 +12,7 @@
 - 第 4 阶段（E36.4，#294）与第 5 阶段（E36.5，#295）及跟进闭环（E33、E43–E54）均已完成（见 [v3-progress/phases.md](v3-progress/phases.md)「阶段」）；第 6 阶段（下线第 2 版，E36.6）2026-11-18 全部完成（[v3-phase6-plan.md](../history/v3-phase6-plan.md)）。
 - **第 3 版默认打开（E54，2026-11-18）**：E36.3.15（#514）安装包内置宿主、E36.3.20（#550）`custom` 翻译地址收口、E36.3.22（#552）`fuyu-plugin://` 目录白名单、E52 应用与协议级严格 CSP（禁 `eval` 与远程脚本）均已合入；E54 起开发版、测试版与正式版均默认启动第 3 版宿主（不设环境变量即启动，需紧急关闭时设 `FUYU_PLUGINS_V3=0`）。没有 Node 时插件页显示下载进度，失败能重试。
 - 自己试第 3 版：`node scripts/plugins-v3/install-demo.mjs` 装演示插件，再用 `pnpm tauri dev` 或 `pnpm build:exe` 启动（均默认开启宿主，`FUYU_PLUGINS_V3=0` 关掉），展开岛屿后最上面有一行插件的问候和每秒加一的计数。正式版和 `build:exe` 用包里的宿主（D136），开发版用仓库里的。
-- 包和目录的名字定在 [流程](v3-workflow.md)「代码放哪」：Cordis 在 `vendor/cordis/`，基座的 TS 包是 `packages/plugin-base`，Rust 部分是 `src-tauri/crates/plugin-base`。
+- 包和目录的名字定在 [流程](v3-workflow.md)「代码放哪」：Cordis 在 `vendor/cordis/`，基座的 TS 包是 `packages/plugin-base`，Rust 部分是 `src/desktop/tauri/crates/plugin-base`。
 
 ## 各节在哪
 

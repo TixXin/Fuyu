@@ -23,8 +23,8 @@
 
 ### lrclib（已接入，核实现状）
 
-- 代码：`src-tauri/src/lyrics/lrclib.rs`，请求 `https://lrclib.net/api`，`User-Agent` 写明 `Fuyu/<版本> (https://github.com/TixXin/fuyu)`。
-- 来源顺序（`src-tauri/src/lyrics/mod.rs` 的 `source_order`，2026-11-18 起 C127 加了 QQ 音乐）：
+- 代码：`src/desktop/tauri/src/lyrics/lrclib.rs`，请求 `https://lrclib.net/api`，`User-Agent` 写明 `Fuyu/<版本> (https://github.com/TixXin/fuyu)`。
+- 来源顺序（`src/desktop/tauri/src/lyrics/mod.rs` 的 `source_order`，2026-11-18 起 C127 加了 QQ 音乐）：
   - 「中文歌词来源」关（默认）：只有 lrclib。
   - 开着、歌名或歌手含汉字：酷狗 → QQ 音乐 → 网易云 → lrclib。
   - 开着、不含汉字：lrclib → 酷狗 → QQ 音乐 → 网易云。
@@ -45,7 +45,7 @@
 ### 本地 `.ttml`（已接入）
 
 - 歌词文件夹里的 `.ttml` 和 `.lrc` 用同一套文件名匹配（`歌手 - 歌名`、`歌名 - 歌手`、`歌名`），同名的两个都在时先用 `.ttml`，`.ttml` 解析不出歌词时回落到 `.lrc`。
-- 解析（`src-tauri/src/lyrics/ttml.rs`，用已有的 `quick-xml` 依赖）：
+- 解析（`src/desktop/tauri/src/lyrics/ttml.rs`，用已有的 `quick-xml` 依赖）：
   - 每个 `<p>` 一行；带 `begin` 的 `<span>` 是一个字 / 词，输出成现有的逐字 LRC：`[行开始]<字开始>字<下一个字开始>…<行结束>`，前端 `lrc.ts` 的卡拉 OK 直接能用，前端不用改。
   - 两个字之间有空隙时插一个结束标记，前端据此让上一个字在它真正结束的时候填满。
   - 只有行时间（`itunes:timing="Line"`）的 `<p>` 输出成普通 LRC 行；没有时间的行跳过。
@@ -63,7 +63,7 @@
 - 质量：只对网易云 ID 对应的音频保证时间轴；README 明确不收直接搬运的 Apple Music TTML。实测一首（网易云 2048982668）是逐字 + 中文翻译，格式和 `ttml.rs` 的测试样例一致。
 - 能用的场景：岛只在两种情况下知道网易云 ID——InfLink 给的 `NCM-<ID>`，以及网易云搜索已经找到的歌。别的播放器（Spotify、Apple Music、QQ 音乐）的曲目 ID 现在拿不到。
 - 风险：`raw.githubusercontent.com` 在国内常常慢或连不上，要短超时并回落；路径结构是 README 写明给下游用的，算稳定。
-- 接入方式（用户 2026-11-15 定「按建议接」，代码在 `src-tauri/src/lyrics/amll.rs`，从 `netease.rs` 调用）：
+- 接入方式（用户 2026-11-15 定「按建议接」，代码在 `src/desktop/tauri/src/lyrics/amll.rs`，从 `netease.rs` 调用）：
   - 只在知道网易云 ID 时用：InfLink 给的 `NCM-<ID>`，或网易云搜索找到的歌。拿到 ID 后同时请求 AMLL 的 `ncm-lyrics/<ID>.ttml` 和网易云的歌词接口，AMLL 有能解析的逐字歌词就用它（含翻译），404、超时（4 秒）、解析不出时用网易云的逐行歌词；AMLL 失败不影响网易云的结果。
   - 因为要靠网易云 ID，挂在现有「中文歌词来源」开关下，没有新开关，前端不变；结果的来源仍记为 `netease`。
   - 来源顺序不变：开着开关时，InfLink 给了网易云 ID 的歌先走网易云（于是先走 AMLL）；含汉字的歌先走酷狗（酷狗本身就有逐字），找不到再到网易云。
@@ -79,7 +79,7 @@
 
 ### QQ 音乐 QRC（C127 已接入）
 
-- 代码：`src-tauri/src/lyrics/qq.rs`（搜索和取歌词）、`qrc.rs`（解密和解析）。
+- 代码：`src/desktop/tauri/src/lyrics/qq.rs`（搜索和取歌词）、`qrc.rs`（解密和解析）。
 - 搜索：`https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=<歌名 歌手>&format=json`，`data.song.list[]` 里有 `songmid`、`songname`、`singer[].name`、`interval`（秒），按歌名、歌手、时长和现有来源一样匹配（`matching::same_track`）。
 - 歌词：`https://u.y.qq.com/cgi-bin/musicu.fcg?data=<JSON>`，模块 `music.musichallSong.PlayLyricInfo`、方法 `GetPlayLyricInfo`，参数 `songMid`、`qrc: 1`、`crypt: 1`、`trans: 1`。要 Referer `https://y.qq.com/`，不要登录。2026-11-18 在 Mac 上实测《晴天》能取到。
 - 加密：`lyric`、`trans` 是十六进制。解法是 3DES（先用 `!@#)(NHL` 解密、再用 `123ZXC!@` 加密、再用 `!@#)(*$%` 解密），但不是标准 DES：每 8 字节按两个小端 32 位读写；子密钥取 PC2 右半时错一位；S 盒 2、4 各有一个值不同。解出来再 zlib 解压。用别的项目公开的测试向量核对过。
@@ -88,14 +88,14 @@
 
 ### 网易云逐字 yrc（C127 已接入）
 
-- 代码：`src-tauri/src/lyrics/netease.rs`。歌词接口换成 `https://music.163.com/api/song/lyric/v1`，比原来多带 `yv=-1&ytv=-1&yrv=-1`；它失败时回落到原来的 `/api/song/lyric`。
+- 代码：`src/desktop/tauri/src/lyrics/netease.rs`。歌词接口换成 `https://music.163.com/api/song/lyric/v1`，比原来多带 `yv=-1&ytv=-1&yrv=-1`；它失败时回落到原来的 `/api/song/lyric`。
 - 2026-11-18 实测：有逐字歌词的歌回 `yrc`（和逐字翻译 `ytlrc`），只要 Referer，**不需要 eapi 加密**；没有逐字的歌（例如《晴天》）只回 `lrc`。
 - `yrc` 每行 `[行开始,行时长](开始,时长,0)字(开始,时长,0)字`，时间是绝对毫秒、写在字前面；开头几行是 JSON 的署名，跳过。
 - 顺序：AMLL TTML DB 有逐字时仍先用 AMLL，其次 yrc，最后逐行 `lrc`。
 
 ### 酷狗客户端本地 KRC 缓存（C127 已接入，只有 Windows）
 
-- 代码：`src-tauri/src/lyrics/kugou_cache.rs`。只读，不写、不删酷狗的文件。
+- 代码：`src/desktop/tauri/src/lyrics/kugou_cache.rs`。只读，不写、不删酷狗的文件。
 - 目录：先读 `%APPDATA%\KuGou8\KuGou.ini` 的 `LyricPath=`（UTF-8 或 UTF-16，限 64 KiB），再看 `%SystemDrive%\KuGou\Lyric`。
 - 文件名形如 `歌手 - 歌名-<32 位十六进制>-<十六进制>….krc`，按文件名的歌名歌手先挑（最新的 6 个），再解密（和在线 KRC 同一套，只是没有 base64），用文件头 `[ti:]`、`[ar:]`、`[total:]` 再核对歌名、歌手和时长，对不上就跳过。单个文件限 2 MiB。
 - Mac 上本机没有装酷狗，没有找到 Mac 客户端的缓存目录，暂不支持；`APPDATA`、`SystemDrive` 不存在时直接跳过。
