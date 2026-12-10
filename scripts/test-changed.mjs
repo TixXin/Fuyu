@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { sizeTargets } from "./check-file-size.mjs";
 import { HEAVY_ENV } from "./heavy/queue.mjs";
 import { remoteConfig } from "./heavy/remote.mjs";
 import { builtinsOffReached, featureOfFile, isBuiltinsOffPage } from "./regression/builtins-off-pages.mjs";
@@ -207,21 +208,45 @@ export function lintGroups(files, exists = existsSync, root = ROOT) {
   return groups;
 }
 
+const TS_PROJECTS = [
+  { project: "src/desktop/ui", hit: (file) => /^src\/desktop\/ui\/.+\.(tsx?|json)$/.test(file) },
+  { project: "tests/tsconfig.json", hit: (file) => /^tests\/regression\/.+\.tsx?$/.test(file) || file === "tests/tsconfig.json" },
+  { project: "packages/tsconfig.json", hit: (file) => /^packages\/.+\.(d|check)\.mts$/.test(file) || file === "packages/tsconfig.json" },
+];
+
+export function tscProjects(changed, regressionReached = false) {
+  const projects = TS_PROJECTS.filter(({ hit }) => changed.some(hit)).map(({ project }) => project);
+  if (regressionReached && projects.includes("src/desktop/ui") && !projects.includes("tests/tsconfig.json")) projects.splice(1, 0, "tests/tsconfig.json");
+  return projects;
+}
+
+export function buildPlan({ changed, linted, tests, pages, rust, importPages = [] }) {
+  return { size: sizeTargets(changed), lint: [...lintGroups(linted)], tsc: tscProjects(changed, importPages.length > 0), tests, pages: pages.map(pageWord), rust, clippy: rust !== null };
+}
+
 const pageWord = (page) => (isBuiltinsOffPage(page) ? page : page.split("?")[0]);
 
 export const encodePlan = (plan) => deflateRawSync(JSON.stringify(plan)).toString("base64url");
 export const decodePlan = (text) => JSON.parse(inflateRawSync(Buffer.from(text, "base64url")).toString("utf8"));
-export const planIsEmpty = (plan) => !plan.lint.length && !plan.tests.length && !plan.pages.length && !plan.rust;
+export const planIsEmpty = (plan) => !plan.lint.length && !plan.tests.length && !plan.pages.length && !plan.rust && !plan.size?.length && !plan.tsc?.length && !plan.clippy;
 
-function runPlan({ lint, tests, pages, rust }) {
+export const CLIPPY_ARGS = ["cargo", "clippy", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--all-targets", "--", "-D", "warnings"];
+
+function runPlan({ size = [], lint, tsc = [], tests, pages, rust, clippy = false }) {
   let code = 0;
+  if (size.length) code ||= spawnSync(process.execPath, ["scripts/check-file-size.mjs", ...size], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
   for (const [dir, files] of lint) {
     const status = spawnSync("pnpm", ["exec", "eslint", "--no-warn-ignored", ...files], { cwd: path.join(ROOT, dir), shell: WINDOWS, stdio: "inherit" }).status ?? 1;
     code ||= status;
   }
+  for (const project of tsc) {
+    console.log(`[test:changed] tsc -p ${project}`);
+    code ||= spawnSync("pnpm", ["exec", "tsc", "-p", project, "--noEmit"], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+  }
   if (tests.length) code ||= spawnSync(process.execPath, ["--test", "--test-timeout=120000", ...tests], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
   if (pages.length) code ||= spawnSync("pnpm", ["test:regression", "--jobs", String(Math.min(REGRESSION_JOBS, pages.length)), ...pages], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
   if (rust) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--lib", "--", ...rust], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+  if (clippy) code ||= spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", ...CLIPPY_ARGS], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
   return code;
 }
 
@@ -262,8 +287,11 @@ function main(args, env = process.env) {
   for (const test of tests) console.log(`  测  ${test}`);
   const linted = lintable(changed);
   if (linted.length) console.log(`[test:changed] ESLint 查改动的 ${linted.length} 个脚本文件`);
+  const plan = buildPlan({ changed, linted, tests, pages, rust, importPages: picked.pages });
+  if (plan.size.length) console.log(`[test:changed] 行数上限查改动的 ${plan.size.length} 个文件`);
+  for (const project of plan.tsc) console.log(`[test:changed] 类型检查 tsc -p ${project}`);
+  if (plan.clippy) console.log(`[test:changed] Rust 另跑 ${CLIPPY_ARGS.join(" ")}`);
   if (dryRun) return 0;
-  const plan = { lint: [...lintGroups(linted)], tests, pages: pages.map(pageWord), rust };
   if (planIsEmpty(plan)) return report(0);
   const remote = env[HEAVY_ENV] !== "1" ? remoteConfig(env, undefined, { tests: true }) : null;
   if (remote) return runRemotely(plan, remote);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkFiles, countLines, inlineTestLines, lineLimitFor } from "../../../scripts/check-file-size.mjs";
+import { checkFiles, checkPaths, countLines, inlineTestLines, lineLimitFor, sizeTargets } from "../../../scripts/check-file-size.mjs";
 
 const lines = (count) => "x\n".repeat(count);
 
@@ -74,4 +74,21 @@ test("allowlist entries must be removed once a file fits or no longer exists", (
   assert.match(errors, /src\/App\.tsx: 行数 400 已不超过上限 400，请从白名单中删除该条目/);
   assert.match(errors, /src\/Gone\.tsx: 白名单 lines 中的文件不存在/);
   assert.match(errors, /src\/desktop\/tauri\/src\/gone\.rs: 白名单 inlineTests 中的文件不存在/);
+});
+
+test("test:changed checks only the changed files that have a limit, and the allowlist when it changed", () => {
+  assert.deepEqual(
+    sizeTargets(["src/a.ts", "docs/x.md", "scripts\\b.mjs", "src/desktop/tauri/target/gen/c.rs", "tests/regression/p.html", "scripts/file-size-allowlist.json"]),
+    ["src/a.ts", "scripts/b.mjs", "scripts/file-size-allowlist.json"],
+  );
+});
+
+test("checking changed paths reports their own problems, not the rest of the allowlist", () => {
+  const files = { "src/long.ts": lines(401), "src/ok.ts": lines(10), "src/old.ts": lines(450) };
+  const allowlist = { lines: { "src/old.ts": 500, "src/elsewhere.ts": 900, "src/gone.ts": 600 } };
+  const check = (paths) => checkPaths("R", paths, allowlist, (file) => file in files, (file) => files[file]);
+  assert.deepEqual(check(["src/ok.ts", "docs/a.md"]), { checked: 1, errors: [], warnings: [] });
+  assert.deepEqual(check(["src/long.ts"]).errors, ["src/long.ts: 行数 401 超过上限 400"]);
+  assert.deepEqual(check(["src/old.ts"]).warnings, ["src/old.ts: 行数已降到 450，请把白名单记录从 500 更新为 450"]);
+  assert.deepEqual(check(["src/gone.ts"]).errors, ["src/gone.ts: 白名单 lines 中的文件不存在或不在检查范围内，请删除该条目"]);
 });

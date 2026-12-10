@@ -11,7 +11,7 @@ last_reviewed: 2026-12-10
 
 1. **所有会话都在主工作区、本地 `main` 上工作。** 用户的 `pnpm tauri dev` 也在这里，改动马上就能看到。不开 worktree，不切分支（切分支会冲掉别的会话正在改的文件）。例外只有两个 detached worktree：发版目录 `../Fuyu-release`，停在 `origin/main` 上，只用来改版本号和跑 `pnpm release`，这样本地 `main` 上没推的提交和别人没提交的文件都不挡发版、也不会混进去（2026-11-15 起，用户定）；验证目录 `../Fuyu-verify`，推 PR 前在本地 `main` 的某个固定提交上跑验证（见 [workflow/verify.md](workflow/verify.md)，2026-11-20 起，用户定）。
 2. **只提交自己的文件**：`git add <具体文件>` 或 `git commit -- <文件>`，不用 `git add -A` / `git add .`，别的会话还没提交的改动不要带上。`.githooks/pre-commit` 把关：在 `main` 上不带文件名的 `git commit`（含 `-a`）会被拒绝，合并、cherry-pick、rebase 过程中的提交除外；确实要提交整个暂存区时设 `FUYU_COMMIT_WHOLE_INDEX=1`。同一个文件里还有别的会话的改动时用 `pnpm mq:commit-part` 只带自己的那几处（见 [workflow/shared-workspace.md](workflow/shared-workspace.md)「同一个文件里只提交自己的改动」），不手写 `GIT_INDEX_FILE`。两个会话不要同时改同一个文件：认领任务时写 `--scope`，`pnpm tasks conflicts` 能查出和别人声明的范围重叠的文件。
-3. **只有推手推 PR**（用户定）。开发过程中每次提交前只跑 `pnpm test:changed`，不跑全量检查和构建（根 `AGENTS.md`「验证」）。干活的会话提交后报提交号就停下，不验证、不 land；每台一个推手整批推，常规改动 `--unverified` 靠 PR 的 CI 把关，改了 Rust 或受保护路径才先 `pnpm mq:verify`（[workflow/land.md](workflow/land.md)「谁来推：每台一个推手」）。用户明确说先不推的除外。
+3. **只有推手推 PR**（用户定）。开发过程中每次提交前只跑 `pnpm test:changed`（改到的文件连同行数、`tsc`、Rust 的 clippy 一起查，见 [workflow/verify.md](workflow/verify.md)），不跑全量检查和构建（根 `AGENTS.md`「验证」）。干活的会话提交后报提交号就停下，不验证、不 land；每台一个推手整批推，常规改动 `--unverified` 靠 PR 的 CI 把关，改了 Rust 或受保护路径才先 `pnpm mq:verify`（[workflow/land.md](workflow/land.md)「谁来推：每台一个推手」）。用户明确说先不推的除外。
 
    本地 `main` 是一条线，一个提交在 CI 上卡住，后面的全进不去；合入的 PR 卡住超过半小时，照 [workflow/land.md](workflow/land.md)「先合入前面的提交」截一刀。
 4. land 之后在后台 `pnpm mq:wait`：CI 的 `check` 通过、GitHub 合入后，它把本地 `main` 跟上 `origin/main`。PR 合入才算完成，CI 没过、冲突都不算。
