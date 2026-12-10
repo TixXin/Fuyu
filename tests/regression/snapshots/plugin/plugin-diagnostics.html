@@ -35,6 +35,11 @@
                   <div class="monitor-card__titles">
                     <h3 class="monitor-card__title">
                       浮屿自身
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </h3>
                     <span class="monitor-card__sub">
                       主进程、网页渲染和插件进程汇总 · 每 2 秒刷新
@@ -133,9 +138,6 @@
                   </span>
                 </div>
               </div>
-              <p class="plugin-diag__intro app-usage__reference">
-                参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
-              </p>
             </section>
             <section class="plugin-card monitor-card monitor-process" data-process="open">
               <header class="monitor-card__head">
@@ -159,9 +161,10 @@
                 </div>
               </header>
               <div class="plugin-metrics monitor-kpis monitor-kpis--3">
-                <div class="plugin-metric monitor-kpi" title="和任务管理器「内存」一栏同一个口径，不含和别的进程共享的页。">
+                <div class="plugin-metric monitor-kpi" title="内存（私有工作集）
+和任务管理器「内存」一栏同一个口径，不含和别的进程共享的页。">
                   <span>
-                    内存（私有工作集）
+                    内存
                   </span>
                   <b data-measure="private-working-set">
                     25.2 MB
@@ -243,6 +246,11 @@
                 <div class="monitor-card__titles">
                   <h3 class="monitor-card__title">
                     模块监控
+                    <span class="settings-info-hint">
+                      <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                    </span>
                   </h3>
                   <span class="monitor-card__sub">
                     已装 6 个插件 · 29 个内置模块
@@ -779,11 +787,6 @@
               开始排查
             </button>
           </section>
-          <div class="monitor-footnotes">
-            <p class="plugin-foot">
-              CPU 为登记回调的同步近似值；JS 堆为 V8 采样到的存活堆近似值（不含 Buffer 堆外内存与界面渲染占用）。点一行打开那个插件；内置模块的开关在各自的设置页。
-            </p>
-          </div>
         </div>
       </div>
     </section>
@@ -803,6 +806,11 @@
                   <div class="monitor-card__titles">
                     <h3 class="monitor-card__title">
                       浮屿自身
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </h3>
                     <span class="monitor-card__sub">
                       主进程、网页渲染和插件进程汇总 · 每 2 秒刷新
@@ -901,9 +909,6 @@
                   </span>
                 </div>
               </div>
-              <p class="plugin-diag__intro app-usage__reference">
-                参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
-              </p>
             </section>
             <section class="plugin-card monitor-card monitor-process" data-process="open">
               <header class="monitor-card__head">
@@ -927,9 +932,10 @@
                 </div>
               </header>
               <div class="plugin-metrics monitor-kpis monitor-kpis--3">
-                <div class="plugin-metric monitor-kpi" title="插件进程自己报的常驻内存，含共享页，比实际占用大。">
+                <div class="plugin-metric monitor-kpi" title="内存（工作集）
+插件进程自己报的常驻内存，含共享页，比实际占用大。">
                   <span>
-                    内存（工作集）
+                    内存
                   </span>
                   <b data-measure="rss">
                     42.0 MB
@@ -1011,6 +1017,11 @@
                 <div class="monitor-card__titles">
                   <h3 class="monitor-card__title">
                     模块监控
+                    <span class="settings-info-hint">
+                      <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                    </span>
                   </h3>
                   <span class="monitor-card__sub">
                     已装 6 个插件 · 29 个内置模块
@@ -1546,11 +1557,6 @@
               开始排查
             </button>
           </section>
-          <div class="monitor-footnotes">
-            <p class="plugin-foot">
-              CPU 为登记回调的同步近似值；JS 堆为 V8 采样到的存活堆近似值（不含 Buffer 堆外内存与界面渲染占用）。点一行打开那个插件；内置模块的开关在各自的设置页。
-            </p>
-          </div>
         </div>
       </div>
     </section>
@@ -1570,6 +1576,11 @@
                   <div class="monitor-card__titles">
                     <h3 class="monitor-card__title">
                       浮屿自身
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </h3>
                     <span class="monitor-card__sub">
                       主进程、网页渲染和插件进程汇总 · 每 2 秒刷新
@@ -1668,9 +1679,6 @@
                   </span>
                 </div>
               </div>
-              <p class="plugin-diag__intro app-usage__reference">
-                参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
-              </p>
             </section>
             <section class="plugin-card monitor-card monitor-process" data-process="reconnecting">
               <header class="monitor-card__head">
@@ -1738,6 +1746,11 @@
                 <div class="monitor-card__titles">
                   <h3 class="monitor-card__title">
                     模块监控
+                    <span class="settings-info-hint">
+                      <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                    </span>
                   </h3>
                   <span class="monitor-card__sub">
                     已装 6 个插件 · 29 个内置模块
@@ -2273,11 +2286,6 @@
               开始排查
             </button>
           </section>
-          <div class="monitor-footnotes">
-            <p class="plugin-foot">
-              CPU 为登记回调的同步近似值；JS 堆为 V8 采样到的存活堆近似值（不含 Buffer 堆外内存与界面渲染占用）。点一行打开那个插件；内置模块的开关在各自的设置页。
-            </p>
-          </div>
         </div>
       </div>
     </section>
@@ -2297,6 +2305,11 @@
                   <div class="monitor-card__titles">
                     <h3 class="monitor-card__title">
                       浮屿自身
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
                     </h3>
                     <span class="monitor-card__sub">
                       主进程、网页渲染和插件进程汇总 · 每 2 秒刷新
@@ -2395,9 +2408,6 @@
                   </span>
                 </div>
               </div>
-              <p class="plugin-diag__intro app-usage__reference">
-                参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。
-              </p>
             </section>
             <section class="plugin-card monitor-card monitor-process" data-process="off">
               <header class="monitor-card__head">
@@ -2468,6 +2478,11 @@
                 <div class="monitor-card__titles">
                   <h3 class="monitor-card__title">
                     模块监控
+                    <span class="settings-info-hint">
+                      <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                    </span>
                   </h3>
                   <span class="monitor-card__sub">
                     已装 0 个插件 · 29 个内置模块
@@ -2969,11 +2984,6 @@
               开始排查
             </button>
           </section>
-          <div class="monitor-footnotes">
-            <p class="plugin-foot">
-              CPU 为登记回调的同步近似值；JS 堆为 V8 采样到的存活堆近似值（不含 Buffer 堆外内存与界面渲染占用）。点一行打开那个插件；内置模块的开关在各自的设置页。
-            </p>
-          </div>
         </div>
       </div>
     </section>

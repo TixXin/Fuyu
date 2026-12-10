@@ -81,6 +81,9 @@
 }
 
 .monitor-card__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   margin: 0;
   color: var(--text-1);
   font-size: 13.5px;
@@ -465,11 +468,6 @@
   justify-content: center;
   padding: 9px;
   border-top: 1px solid var(--color-white-a06);
-}
-
-.monitor-footnotes {
-  display: grid;
-  gap: 4px;
 }
 
 .settings-stage--light .plugin-diag .plugin-card {

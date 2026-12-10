@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronRight, Layers, Search, X } from "lucide-react";
 import type { MarketDownloadSource } from "@fuyu/plugin-services";
 import { useLocale, useTranslation } from "../../i18n";
+import { SettingsInfoHint } from "../../components/settings/SettingsInfoHint";
 import type { BuiltinPluginName } from "../../i18n/sections/settings/pluginHost";
 import type { BuiltinPlugin } from "../../features/plugin-kernel/api";
 import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugins";
@@ -145,7 +146,10 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
               <Layers size={15} strokeWidth={2.1} />
             </span>
             <div className="monitor-card__titles">
-              <h3 className="monitor-card__title">{text.allModules}</h3>
+              <h3 className="monitor-card__title">
+                {text.allModules}
+                <SettingsInfoHint content={<span data-monitor-note="">{text.footnote}</span>} />
+              </h3>
               <span className="monitor-card__sub">{text.allModulesMeta(summary.plugins, summary.builtins)}</span>
             </div>
           </div>
@@ -287,10 +291,7 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
 
       <PluginBisectCard plugins={entries.map((entry) => ({ id: entry.id, title: entry.title }))} onBisect={live ? view.bisect : undefined} onOpenPlugin={openPlugin} />
 
-      <div className="monitor-footnotes">
-        <p className="plugin-foot">{text.footnote}</p>
-        {marketSource ? <p className="plugin-foot" data-market-source={marketSource.name}>{text.marketSource(marketSource.name, formatMarketTime(marketSource.at, locale, now))}</p> : null}
-      </div>
+      {marketSource ? <p className="plugin-foot" data-market-source={marketSource.name}>{text.marketSource(marketSource.name, formatMarketTime(marketSource.at, locale, now))}</p> : null}
     </div>
   );
 }

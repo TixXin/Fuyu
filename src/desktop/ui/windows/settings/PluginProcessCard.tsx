@@ -62,8 +62,8 @@ export function PluginProcessCard({ view, hostOff, now, summary, activeFilter, o
       ) : open ? (
         <>
           <div className="plugin-metrics monitor-kpis monitor-kpis--3">
-            <div className="plugin-metric monitor-kpi" title={t.memoryNotes[memoryKey]}>
-              <span>{t.memoryTitles[memoryKey]}</span>
+            <div className="plugin-metric monitor-kpi" title={`${t.memoryTitles[memoryKey]}\n${t.memoryNotes[memoryKey]}`}>
+              <span>{t.memoryShort}</span>
               <b data-measure={memoryKey}>{megabytes(measured ? measured.bytes : host.rssBytes)}</b>
             </div>
             <div className="plugin-metric monitor-kpi">

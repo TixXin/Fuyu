@@ -1,5 +1,6 @@
 import { Cpu } from "lucide-react";
 import { useTranslation } from "../../i18n";
+import { SettingsInfoHint } from "../../components/settings/SettingsInfoHint";
 import { isMacOS } from "../../lib/platform";
 import { formatPercent, type ProcessKind } from "./appUsage";
 import { megabytes } from "./pluginDisplay";
@@ -28,7 +29,10 @@ export function AppUsageCard() {
             <Cpu size={15} strokeWidth={2.1} />
           </span>
           <div className="monitor-card__titles">
-            <h3 className="monitor-card__title">{text.title}</h3>
+            <h3 className="monitor-card__title">
+              {text.title}
+              <SettingsInfoHint content={<span data-usage-reference="">{isMacOS ? text.referenceMac : text.reference}</span>} />
+            </h3>
             <span className="monitor-card__sub">{text.note}</span>
           </div>
         </div>
@@ -80,7 +84,6 @@ export function AppUsageCard() {
           </div>
         </>
       )}
-      <p className="plugin-diag__intro app-usage__reference">{isMacOS ? text.referenceMac : text.reference}</p>
     </section>
   );
 }

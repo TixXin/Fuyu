@@ -46,6 +46,7 @@ export type SettingsPluginHostText = {
   stateCol: string;
   builtinSummaries: Record<BuiltinPluginName, string>;
   builtinNames: Record<BuiltinPluginName, string>;
+  memoryShort: string;
   memoryTitles: Record<HostMemoryMeasureText, string>;
   memoryNotes: Record<HostMemoryMeasureText, string>;
   hostCpu: string;
@@ -214,6 +215,7 @@ export const zhCN: SettingsPluginHostText = {
     "theme-market": "主题市场",
     updater: "自动更新",
   },
+  memoryShort: "内存",
   memoryTitles: { "private-working-set": "内存（私有工作集）", "phys-footprint": "内存（phys_footprint）", rss: "内存（工作集）" },
   memoryNotes: {
     "private-working-set": "和任务管理器「内存」一栏同一个口径，不含和别的进程共享的页。",
@@ -410,6 +412,7 @@ export const en: SettingsPluginHostText = {
     "theme-market": "Theme market",
     updater: "Updates",
   },
+  memoryShort: "Memory",
   memoryTitles: { "private-working-set": "Memory (private working set)", "phys-footprint": "Memory (phys_footprint)", rss: "Memory (working set)" },
   memoryNotes: {
     "private-working-set": "Same measure as Task Manager's Memory column; pages shared with other processes are left out.",
