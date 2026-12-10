@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>浮屿手机远控 · 设计预览</title>
+<style>
+  :root {
+    --page-bg: #e9e7e2;
+    --page-text: #18181e;
+    --page-muted: rgba(24, 24, 30, 0.62);
+    --page-card: #f6f4ef;
+    --page-border: rgba(24, 24, 30, 0.1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --page-bg: #0b0b0d; --page-text: #f8f6f0; --page-muted: rgba(248, 246, 240, 0.6); --page-card: #161618; --page-border: rgba(248, 246, 240, 0.1); }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page-bg); color: var(--page-text); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif; }
+  header.top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--page-bg) 88%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--page-border); padding: 14px 28px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+  header.top h1 { font-size: 17px; margin: 0; }
+  header.top p { margin: 2px 0 0; color: var(--page-muted); font-size: 12.5px; }
+  .toggles { display: flex; gap: 10px; flex-wrap: wrap; }
+  .seg { display: inline-flex; background: var(--page-card); border: 1px solid var(--page-border); border-radius: 999px; padding: 3px; }
+  .seg button { border: 0; background: transparent; color: var(--page-muted); padding: 5px 12px; border-radius: 999px; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .seg button.on { background: var(--page-text); color: var(--page-bg); }
+  main { padding: 24px 28px 64px; max-width: 1680px; margin: 0 auto; }
+  .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-bottom: 28px; }
+  .note { background: var(--page-card); border: 1px solid var(--page-border); border-radius: 14px; padding: 14px 16px; }
+  .note h3 { margin: 0 0 6px; font-size: 13.5px; }
+  .note ul { margin: 0; padding-left: 18px; color: var(--page-muted); font-size: 12.5px; }
+  .note li { margin: 3px 0; }
+  .note b { color: var(--page-text); font-weight: 600; }
+  section.screen { margin: 0 0 40px; }
+  section.screen > h2 { font-size: 15px; margin: 0 0 4px; }
+  section.screen > p { margin: 0 0 14px; color: var(--page-muted); font-size: 12.5px; max-width: 880px; }
+  .frames { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+
+  .phone { --bg: #f6f4ef; --surface: #ffffff; --surface-2: #efede8; --border: rgba(24, 24, 30, 0.09); --text: #18181e; --muted: rgba(24, 24, 30, 0.62); --subtle: rgba(24, 24, 30, 0.42); --accent: #0a7fd1; --on-accent: #ffffff; --accent-soft: rgba(10, 127, 209, 0.1); --wait: #c98a00; --wait-soft: rgba(255, 205, 60, 0.2); --run: #2f86d6; --ok: #1f9d6b; --ok-soft: rgba(94, 214, 158, 0.18); --danger: #d64545; --danger-soft: rgba(242, 85, 76, 0.12); --code: #f1efea; --shadow: 0 18px 50px rgba(24, 24, 30, 0.14);
+    width: 390px; height: 844px; border-radius: 52px; background: var(--bg); color: var(--text); position: relative; overflow: hidden; box-shadow: 0 0 0 10px #1b1b1e, 0 0 0 11px #3a3a3e, var(--shadow); flex: none; display: flex; flex-direction: column; font-size: 15px; }
+  .phone[data-theme="dark"] { --bg: #0d0d0f; --surface: #18181b; --surface-2: #222226; --border: rgba(248, 246, 240, 0.08); --text: #f8f6f0; --muted: rgba(248, 246, 240, 0.66); --subtle: rgba(248, 246, 240, 0.42); --accent: #74d6ff; --on-accent: #06202c; --accent-soft: rgba(116, 214, 255, 0.13); --wait: #ffcd3c; --wait-soft: rgba(255, 205, 60, 0.14); --run: #6db6f4; --ok: #5ed69e; --ok-soft: rgba(94, 214, 158, 0.14); --danger: #f2554c; --danger-soft: rgba(242, 85, 76, 0.16); --code: #141416; --shadow: 0 18px 50px rgba(0, 0, 0, 0.5); }
+  .frame-label { font-size: 11.5px; color: var(--page-muted); margin: 0 0 10px 6px; }
+  .status { height: 50px; flex: none; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 34px 6px 40px; font-size: 15px; font-weight: 600; }
+  .status .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 124px; height: 36px; border-radius: 20px; background: #000; }
+  .status .sys { display: flex; gap: 6px; align-items: center; }
+  .status .sys i { display: inline-block; width: 24px; height: 11px; border: 1.5px solid currentColor; border-radius: 4px; position: relative; opacity: .9; }
+  .status .sys i::after { content: ""; position: absolute; inset: 1.5px 5px 1.5px 1.5px; background: currentColor; border-radius: 1.5px; }
+  .appbar { flex: none; padding: 6px 18px 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .appbar .title { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+  .desk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .desk b { color: var(--text); font-weight: 600; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .pill.lan { color: var(--ok); background: var(--ok-soft); }
+  .pill.relay { color: var(--accent); background: var(--accent-soft); }
+  .pill.wait { color: var(--wait); background: var(--wait-soft); }
+  .pill.off { color: var(--danger); background: var(--danger-soft); }
+  .pill.muted { color: var(--muted); background: var(--surface-2); }
+  .scroll { flex: 1; overflow: hidden; padding: 0 14px; }
+  .group-h { display: flex; align-items: center; gap: 8px; margin: 14px 6px 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .group-h .count { font-weight: 500; color: var(--subtle); }
+  .list { background: var(--surface); border-radius: 18px; border: 1px solid var(--border); overflow: hidden; }
+  .row { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--border); align-items: start; }
+  .row:first-child { border-top: 0; }
+  .row .jf { width: 28px; height: 21px; margin-top: 1px; }
+  .row .head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .row .name { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .name span { color: var(--muted); font-weight: 500; }
+  .row .preview { margin-top: 3px; font-size: 13.5px; color: var(--muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .row .meta { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 12px; color: var(--subtle); }
+  .brand { width: 16px; height: 16px; border-radius: 4px; object-fit: cover; flex: none; }
+  .badge { font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+  .badge.l2 { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .badge.view { color: var(--subtle); }
+  .tabbar { flex: none; height: 84px; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 92%, transparent); display: grid; grid-template-columns: repeat(4, 1fr); padding: 8px 8px 28px; }
+  .tab { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; color: var(--subtle); position: relative; }
+  .tab.on { color: var(--accent); }
+  .tab svg { width: 25px; height: 25px; }
+  .tab .num { position: absolute; top: -3px; left: calc(50% + 6px); min-width: 17px; height: 17px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 10.5px; display: grid; place-items: center; padding: 0 4px; }
+  .ico { width: 18px; height: 18px; flex: none; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 14px; padding: 13px 16px; font-weight: 600; font-size: 15px; border: 0; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); }
+  .btn.ghost { background: var(--surface-2); color: var(--text); }
+  .btn.danger-ghost { background: var(--danger-soft); color: var(--danger); }
+  .btn.sm { padding: 9px 12px; font-size: 14px; border-radius: 12px; }
+  .btn.block { width: 100%; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 14px; }
+  .muted { color: var(--muted); }
+  .subtle { color: var(--subtle); }
+
+  .welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 30px; gap: 14px; }
+  .welcome .hero { width: 116px; height: 87px; }
+  .welcome h2 { margin: 6px 0 0; font-size: 24px; letter-spacing: -0.01em; }
+  .welcome p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.55; }
+  .steps { text-align: left; width: 100%; display: grid; gap: 10px; margin: 8px 0 6px; }
+  .steps div { display: grid; grid-template-columns: 24px 1fr; gap: 10px; font-size: 14px; color: var(--muted); }
+  .steps b { width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 12.5px; }
+  .lockline { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--subtle); margin-top: 6px; }
+
+  .camera { flex: 1; background: #050506; position: relative; display: flex; align-items: center; justify-content: center; }
+  .camera .bg { position: absolute; inset: 0; background: radial-gradient(circle at 40% 35%, #2a2c33 0, #101114 60%); opacity: .9; }
+  .viewfinder { width: 250px; height: 250px; position: relative; }
+  .viewfinder i { position: absolute; width: 42px; height: 42px; border: 4px solid #fff; border-radius: 6px; }
+  .viewfinder i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+  .viewfinder i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; }
+  .viewfinder i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; }
+  .viewfinder i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+  .qr { position: absolute; inset: 40px; border-radius: 8px; background: repeating-conic-gradient(#e8e8e8 0 25%, #1a1a1a 0 50%) 0 0 / 17px 17px; opacity: .55; }
+  .cam-top { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 8px 18px; color: #fff; z-index: 2; }
+  .cam-hint { position: absolute; bottom: 150px; left: 0; right: 0; text-align: center; color: rgba(255,255,255,.85); font-size: 14px; z-index: 2; }
+  .sheet { position: absolute; left: 8px; right: 8px; bottom: 8px; background: var(--surface); color: var(--text); border-radius: 34px; padding: 22px 20px 28px; z-index: 3; box-shadow: 0 -10px 40px rgba(0,0,0,.35); }
+  .sheet h3 { margin: 0 0 4px; font-size: 19px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13.5px; margin: 14px 0 18px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; text-align: right; }
+
+  .detail-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 12px 10px; border-bottom: 1px solid var(--border); }
+  .detail-bar .t { flex: 1; min-width: 0; }
+  .detail-bar .t b { display: block; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .detail-bar .t span { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .chat { flex: 1; overflow: hidden; padding: 12px 14px 0; display: flex; flex-direction: column; gap: 10px; }
+  .bubble-me { align-self: flex-end; max-width: 82%; background: var(--accent); color: var(--on-accent); padding: 9px 13px; border-radius: 18px 18px 6px 18px; font-size: 14.5px; }
+  .bubble-me + .receipt { align-self: flex-end; font-size: 11px; color: var(--subtle); margin-top: -6px; }
+  .ai { font-size: 14.5px; line-height: 1.55; }
+  .fold { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px 11px; font-size: 13px; color: var(--muted); }
+  .fold .ico { width: 15px; height: 15px; }
+  .fold .grow { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fold .ok { color: var(--ok); }
+  .code { background: var(--code); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .code .bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; font-size: 11.5px; color: var(--subtle); border-bottom: 1px solid var(--border); }
+  .code pre { margin: 0; padding: 10px 12px; white-space: pre; overflow: hidden; line-height: 1.55; position: relative; }
+  .code pre::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 36px; background: linear-gradient(90deg, transparent, var(--code)); }
+  .k { color: #c678dd; } .s { color: #2fa36b; } .f { color: var(--accent); }
+  .inline-approve { border: 1px solid color-mix(in srgb, var(--wait) 45%, transparent); background: var(--wait-soft); border-radius: 14px; padding: 10px 12px; font-size: 13.5px; }
+  .inline-approve .acts { display: flex; gap: 8px; margin-top: 9px; }
+  .composer { flex: none; padding: 8px 12px 30px; border-top: 1px solid var(--border); background: var(--bg); }
+  .composer .chips { display: flex; gap: 6px; margin-bottom: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+  .composer .box { display: flex; align-items: flex-end; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 6px 6px 6px 14px; }
+  .composer .box .hint { flex: 1; color: var(--subtle); font-size: 15px; padding: 6px 0; }
+  .send { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+
+  .scroll > *, .approval > * { min-width: 0; }
+  .approval { display: grid; gap: 10px; min-width: 0; }
+  .approval .top { display: flex; align-items: center; gap: 8px; }
+  .approval .tool { font-weight: 700; font-size: 15px; }
+  .approval .src { margin-left: auto; font-size: 12px; color: var(--subtle); display: flex; align-items: center; gap: 5px; }
+  .approval .cmd { background: var(--code); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; white-space: pre-wrap; word-break: break-all; }
+  .approval .acts { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 8px; }
+  .diff { background: var(--code); border: 1px solid var(--border); border-radius: 10px; padding: 8px 0; }
+  .diff div { padding: 0 11px; white-space: pre; overflow: hidden; }
+  .diff .add { background: var(--ok-soft); color: var(--ok); }
+  .diff .del { background: var(--danger-soft); color: var(--danger); }
+  .opts { display: grid; gap: 7px; }
+  .opts div { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-size: 14px; display: flex; justify-content: space-between; }
+
+  .datebar { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 10px; }
+  .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 0 2px 12px; }
+  .days div { text-align: center; padding: 6px 0; border-radius: 12px; font-size: 11px; color: var(--subtle); }
+  .days div b { display: block; font-size: 16px; color: var(--text); font-weight: 600; margin-top: 2px; }
+  .days div.on { background: var(--accent); color: var(--on-accent); }
+  .days div.on b { color: var(--on-accent); }
+  .todo { display: flex; gap: 12px; align-items: center; padding: 13px 14px; border-top: 1px solid var(--border); font-size: 15px; }
+  .todo:first-child { border-top: 0; }
+  .todo .cb { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--subtle); flex: none; display: grid; place-items: center; }
+  .todo.done .cb { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .todo.done .txt { color: var(--subtle); text-decoration: line-through; }
+  .todo .when { margin-left: auto; font-size: 12px; color: var(--subtle); }
+  .addbar { margin: 12px 0 0; display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; color: var(--subtle); }
+  .sync { display: flex; align-items: center; gap: 6px; justify-content: center; font-size: 12px; color: var(--subtle); margin-top: 10px; }
+
+  .sec { margin: 16px 6px 7px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .set { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--border); font-size: 15px; }
+  .set:first-child { border-top: 0; }
+  .set .r { margin-left: auto; color: var(--subtle); font-size: 13.5px; display: flex; align-items: center; gap: 6px; }
+  .set .sub { display: block; font-size: 12px; color: var(--subtle); }
+  .icon-box { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); flex: none; }
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px; }
+  .modes div { border: 1px solid var(--border); border-radius: 12px; padding: 9px 6px; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .modes div.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .modes div.soon { opacity: .5; }
+  .modes small { display: block; font-weight: 500; font-size: 10.5px; color: var(--subtle); }
+  .field { padding: 10px 14px; border-top: 1px solid var(--border); }
+  .field label { font-size: 12px; color: var(--subtle); display: block; }
+  .field div { font-size: 14.5px; margin-top: 2px; }
+  .member { background: linear-gradient(135deg, #03101f, #17306b 55%, #3b1d7a); color: #eaf6ff; border-radius: 18px; padding: 15px; position: relative; overflow: hidden; }
+  .member b { font-size: 15.5px; }
+  .member p { margin: 4px 0 10px; font-size: 12.5px; color: rgba(234, 246, 255, 0.72); }
+  .member .soon { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,.14); }
+  .member svg.mjf { position: absolute; right: -6px; bottom: -8px; width: 92px; opacity: .9; }
+
+  .banner { margin: 4px 14px 0; border-radius: 14px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; font-size: 13px; }
+  .banner.off { background: var(--danger-soft); color: var(--danger); }
+  .banner.wait { background: var(--wait-soft); color: var(--wait); }
+  .banner .grow { flex: 1; color: var(--text); }
+  .banner .grow small { display: block; color: var(--muted); font-size: 12px; }
+  .states { display: grid; gap: 10px; padding: 0 14px; }
+  .state-row { display: flex; align-items: center; justify-content: space-between; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 11px 13px; font-size: 13.5px; }
+  .state-row small { display: block; color: var(--subtle); font-size: 12px; }
+  .diag { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; align-items: end; height: 64px; margin-top: 8px; }
+  .diag i { display: block; background: var(--ok); border-radius: 3px 3px 0 0; opacity: .8; }
+  .diag i.r { background: var(--accent); }
+  .web-note { margin-top: 6px; font-size: 12px; color: var(--subtle); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1 data-t="浮屿手机远控 · 设计预览|Fuyu phone remote · design preview"></h1>
+    <p data-t="E113.6 · 每一屏都可切深浅色和中英文；数据是假的，只看布局和样式。|E113.6 · every screen in light and dark, Chinese and English; the data is fake, judge the layout and style."></p>
+  </div>
+  <div class="toggles">
+    <div class="seg" id="theme"><button data-v="both" class="on" data-t="深浅并排|Both"></button><button data-v="light" data-t="浅色|Light"></button><button data-v="dark" data-t="深色|Dark"></button></div>
+    <div class="seg" id="lang"><button data-v="zh" class="on">中文</button><button data-v="en">English</button></div>
+  </div>
+</header>
+<main>
+  <div class="notes" id="notes"></div>
+  <div id="screens"></div>
+</main>
+<script>
+const BRAND = "../../../src/desktop/ui/assets/brands/";
+let lang = "zh";
+let theme = "both";
+const T = (zh, en) => (lang === "zh" ? zh : en);
+
+const JF = { idle: "#F6E3D3", run: "#6DB6F4", wait: "#FFCD3C", fail: "#F2554C", done: "#5ED69E" };
+function jelly(color, cls = "jf") {
+  return `<svg class="${cls}" viewBox="0 0 64 48" aria-hidden="true"><g fill="${color}"><circle cx="18" cy="39" r="6.6"/><circle cx="27.3" cy="39" r="6.6"/><circle cx="36.7" cy="39" r="6.6"/><circle cx="46" cy="39" r="6.6"/><path d="M5 30.5C5 16 17 7 32 7S59 16 59 30.5c0 3-2.4 5.5-5.4 5.5H10.4C7.4 36 5 33.5 5 30.5Z"/></g><g fill="#FF8FA0" opacity=".72"><ellipse cx="17.6" cy="31.5" rx="3.6" ry="2.2"/><ellipse cx="46.4" cy="31.5" rx="3.6" ry="2.2"/></g><g fill="#1D1B22"><ellipse cx="24" cy="25" rx="2.7" ry="3.9"/><ellipse cx="40" cy="25" rx="2.7" ry="3.9"/></g></svg>`;
+}
+const P = {
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+  list: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  send: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
+  paste: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  term: '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
+  brain: '<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+  laptop: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/>',
+  monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>',
+  wifi: '<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/>',
+  cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+  server: '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/>',
+  pulse: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  msg: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+};
+const I = (name, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[name]}</svg>`;
+const brand = (file) => `<img class="brand" src="${BRAND}${file}" alt="">`;
+
+const status = (dark) => `<div class="status"><span>9:41</span><span class="island"></span><span class="sys">${I("wifi", "ico")}<i></i></span></div>`;
+function tabbar(active, approvals = 2) {
+  const tabs = [["chat", T("会话", "Sessions")], ["shield", T("审批", "Approvals")], ["list", T("待办", "Todos")], ["gear", T("设置", "Settings")]];
+  return `<nav class="tabbar">${tabs.map(([icon, label], i) => `<div class="tab ${i === active ? "on" : ""}">${I(icon, "")}${i === 1 && approvals ? `<span class="num">${approvals}</span>` : ""}${label}</div>`).join("")}</nav>`;
+}
+const linkPill = (kind) => ({
+  lan: `<span class="pill lan"><span class="dot"></span>${T("局域网", "LAN")}</span>`,
+  ts: `<span class="pill lan"><span class="dot"></span>Tailscale</span>`,
+  relay: `<span class="pill relay"><span class="dot"></span>${T("中继", "Relay")}</span>`,
+  wait: `<span class="pill wait"><span class="dot"></span>${T("重连中…", "Reconnecting…")}</span>`,
+  off: `<span class="pill off"><span class="dot"></span>${T("离线", "Offline")}</span>`,
+}[kind]);
+const desk = (link = "lan") => `<div class="desk">${I("laptop")}<b>MacBook Air</b>${I("down", "ico")}</div>${linkPill(link)}`;
+
+function session(jf, brandFile, project, title, level, preview, time, extra = "") {
+  const lv = { l1: `<span class="badge">${T("L1 静默", "L1 silent")}</span>`, l2: `<span class="badge l2">${T("L2 亮屏", "L2 screen")}</span>`, view: `<span class="badge view">${T("仅查看", "View only")}</span>` }[level];
+  return `<div class="row">${jelly(jf)}<div style="min-width:0"><div class="head"><span class="name">${project} <span>· ${title}</span></span></div><div class="preview">${preview}</div>${extra}</div><div class="meta">${time}${brand(brandFile)}${lv}</div></div>`;
+}
+
+const SCREENS = [
+  {
+    id: "pair",
+    title: () => T("1 · 第一次打开：配对", "1 · First launch: pairing"),
+    desc: () => T("没有配过电脑时只有这一屏。扫码是主路径；Web 版和没有相机时用「粘贴配对码」（电脑设置页有「复制配对码」）。", "The only screen until a computer is paired. Scanning is the main path; the web build and phones without a camera paste the pairing code (the desktop settings page can copy it)."),
+    body: () => `${status()}<div class="welcome">${jelly(JF.idle, "hero")}<h2>${T("把手机连到电脑", "Connect to your computer")}</h2><p>${T("在手机上看 AI 会话、批审批、回消息、同步待办。", "Read your AI sessions, answer approvals, reply and sync todos from your phone.")}</p><div class="steps"><div><b>1</b>${T("电脑上打开浮屿：设置 → 插件 → 手机远控", "On the computer: Fuyu Settings → Plugins → Phone remote")}</div><div><b>2</b>${T("打开「开启手机远控」，点「生成配对二维码」", "Turn it on and click Show pairing code")}</div><div><b>3</b>${T("用下面的按钮扫码，5 分钟内有效", "Scan it below within 5 minutes")}</div></div><button class="btn primary block">${I("scan")}${T("扫码配对", "Scan pairing code")}</button><button class="btn ghost block">${I("paste")}${T("粘贴配对码", "Paste pairing code")}</button><div class="lockline">${I("lock", "ico")}${T("端到端加密，经过中继也看不到内容", "End-to-end encrypted, relays never see the content")}</div></div>`,
+  },
+  {
+    id: "scan",
+    title: () => T("2 · 扫码与确认", "2 · Scan and confirm"),
+    desc: () => T("扫到后先弹确认：电脑名、指纹（和电脑设置页的「本机指纹」对一下）、能走哪几条路。确认后立刻连，连上即进会话页。", "After a scan, confirm first: computer name, fingerprint (matches the one in the desktop settings), and which links it offers. Connecting starts at once and lands on Sessions."),
+    body: () => `${status()}<div class="camera"><div class="bg"></div><div class="cam-top">${I("x")}<span style="font-weight:600">${T("扫描配对码", "Scan pairing code")}</span>${I("paste")}</div><div class="viewfinder"><i></i><i></i><i></i><i></i><div class="qr"></div></div><div class="sheet"><h3>${T("连接到 MacBook Air？", "Connect to MacBook Air?")}</h3><div class="muted" style="font-size:13.5px">${T("确认指纹和电脑上显示的一致", "Check the fingerprint matches the computer")}</div><dl class="kv"><dt>${T("指纹", "Fingerprint")}</dt><dd class="mono">3F2A-91C0-7B44-E1D8-0A2C</dd><dt>${T("可用链路", "Links")}</dt><dd>${T("局域网 · Tailscale · 中继", "LAN · Tailscale · Relay")}</dd><dt>${T("有效期", "Expires")}</dt><dd>${T("还剩 4 分 12 秒", "4:12 left")}</dd></dl><button class="btn primary block">${T("连接", "Connect")}</button></div></div>`,
+  },
+  {
+    id: "sessions",
+    title: () => T("3 · 会话", "3 · Sessions"),
+    desc: () => T("按「等你处理 / 运行中 / 空闲」分组，行内是水母状态灯（颜色同岛上）、项目 · 标题、最近一条、品牌图标和控制等级徽章：L1 静默（终端里直接发）、L2 亮屏（要切到前台代输入）、仅查看。顶上是当前电脑和它走的链路。", "Grouped into Needs you / Running / Idle. Each row: jellyfish light (island colours), project · title, last message, brand and control level: L1 silent (typed into the terminal), L2 screen (brings the window forward), view only. The current computer and its link sit on top."),
+    body: () => `${status()}<div class="appbar"><span class="title">${T("会话", "Sessions")}</span></div><div class="appbar" style="padding-top:0">${desk("lan")}</div><div class="scroll"><div class="group-h">${T("等你处理", "Needs you")}<span class="count">2</span></div><div class="list">${session(JF.wait, "claude-code.png", "Fuyu", T("修复截图偏移", "Fix screenshot offset"), "l1", T("需要你批准：<span class='mono'>pnpm heavy -- cargo test</span>", "Approval needed: <span class='mono'>pnpm heavy -- cargo test</span>"), "1m")}${session(JF.wait, "codex.webp", "blog", T("迁移到 Astro 5", "Move to Astro 5"), "l2", T("两种写法你选哪个？A 保留旧路由；B 全部改成内容集合。", "Which one? A keeps the old routes; B moves everything to content collections."), "6m")}</div><div class="group-h">${T("运行中", "Running")}<span class="count">2</span></div><div class="list">${session(JF.run, "claude-code.png", "Fuyu", T("E113.6 手机远控 App", "E113.6 phone remote app"), "l1", T("正在写 src/mobile/src/core/connection.ts …", "Writing src/mobile/src/core/connection.ts …"), "4m")}${session(JF.run, "cursor.png", "api", T("加速冷启动", "Speed up cold start"), "view", T("跑基准：p95 从 820ms 降到 310ms", "Benchmark: p95 down from 820ms to 310ms"), "12m")}</div><div class="group-h">${T("空闲", "Idle")}<span class="count">3</span></div><div class="list">${session(JF.done, "opencode.png", "notes", T("整理周报", "Weekly notes"), "l1", T("已经按项目分好组，写进 weekly.md。", "Grouped by project and written to weekly.md."), "1h")}</div></div>${tabbar(0)}`,
+  },
+  {
+    id: "detail",
+    title: () => T("4 · 会话详情与 L1 回复", "4 · Session and L1 reply"),
+    desc: () => T("历史流实时追加；思考和工具调用默认折叠成一行，点开看；代码块横向滚动、右上角复制。等你批的请求就地出现。底部输入框直接发到终端，会话支持时显示模型 / effort 胶囊，发出后显示回执（送到哪条通道）。", "History streams in live. Thinking and tool calls fold to one line; code blocks scroll sideways and copy from the corner. Pending approvals show in place. The composer types into the terminal; model and effort chips appear when the session supports them, and each send shows where it went."),
+    body: () => `${status()}<div class="detail-bar">${I("back")}<div class="t"><b>Fuyu · ${T("修复截图偏移", "Fix screenshot offset")}</b><span>${brand("claude-code.png")}Claude Code · <span class="badge">${T("L1 静默", "L1 silent")}</span></span></div>${linkPill("lan")}</div><div class="chat"><div class="bubble-me">${T("多屏下截图往右偏了一截，看看是不是缩放没算对", "Screenshots shift right on multi-monitor setups, check the scale factor")}</div><div class="receipt">${T("已送达 · tmux 会话 fuyu:2", "Delivered · tmux fuyu:2")}</div><div class="fold">${I("brain")}<span class="grow">${T("思考了 14 秒", "Thought for 14s")}</span>${I("down")}</div><div class="fold">${I("term")}<span class="grow mono">rg -n "scale_factor" src/desktop/tauri</span><span class="ok">${I("check")}</span></div><div class="ai">${T("问题在副屏的坐标没乘它自己的缩放，改成按显示器取：", "The secondary display's coordinates skip its own scale factor. Use the per-monitor value:")}</div><div class="code"><div class="bar"><span>rust</span>${I("copy")}</div><pre class="mono"><span class="k">let</span> scale = monitor.<span class="f">scale_factor</span>(); <span class="k">let</span> origin = monitor.<span class="f">position</span>().<span class="f">to_logical</span>::&lt;f64&gt;(scale);</pre></div><div class="inline-approve"><b>${T("等你批准", "Needs approval")}</b> · <span class="mono">pnpm heavy -- cargo test</span><div class="acts"><button class="btn sm ghost">${T("拒绝", "Deny")}</button><button class="btn sm primary">${T("允许", "Allow")}</button></div></div></div><div class="composer"><div class="chips"><span class="chip">Opus 5.5 ${I("down", "ico")}</span><span class="chip">effort · high ${I("down", "ico")}</span></div><div class="box"><span class="hint">${T("回复 Claude Code…", "Reply to Claude Code…")}</span><span class="send">${I("send")}</span></div></div>`,
+  },
+  {
+    id: "approvals",
+    title: () => T("5 · 审批", "5 · Approvals"),
+    desc: () => T("所有电脑上等你处理的审批和提问汇在一起，Tab 上有角标。命令完整显示，文件改动给差异摘要。三个按钮：拒绝、附言拒绝（写一句为什么）、允许。提问直接点选项。", "Every approval and question waiting on any computer, with a badge on the tab. Commands show in full, edits show a diff summary. Three actions: deny, deny with a note, allow. Questions answer with one tap."),
+    body: () => `${status()}<div class="appbar"><span class="title">${T("审批", "Approvals")}</span></div><div class="scroll" style="display:grid;gap:10px;align-content:start"><div class="card approval"><div class="top">${I("term")}<span class="tool">Bash</span><span class="src">${brand("claude-code.png")}Fuyu · 1m</span></div><div class="cmd mono">pnpm heavy -- cargo test --manifest-path src/desktop/tauri/Cargo.toml capture::</div><div class="subtle" style="font-size:12px">~/Desktop/projects/Fuyu</div><div class="acts"><button class="btn sm danger-ghost">${T("拒绝", "Deny")}</button><button class="btn sm ghost">${T("附言拒绝", "Deny + note")}</button><button class="btn sm primary">${T("允许", "Allow")}</button></div></div><div class="card approval"><div class="top">${I("file")}<span class="tool">Edit</span><span class="mono subtle" style="font-size:12px">capture.rs</span><span class="src">${brand("claude-code.png")}Fuyu · 2m</span></div><div class="diff mono"><div class="del">- let origin = monitor.position();</div><div class="add">+ let scale = monitor.scale_factor();</div><div class="add">+ let origin = monitor.position().to_logical(scale);</div></div><div class="acts"><button class="btn sm danger-ghost">${T("拒绝", "Deny")}</button><button class="btn sm ghost">${T("附言拒绝", "Deny + note")}</button><button class="btn sm primary">${T("允许", "Allow")}</button></div></div><div class="card approval"><div class="top">${I("msg")}<span class="tool">${T("提问", "Question")}</span><span class="src">${brand("codex.webp")}blog · 6m</span></div><div style="font-size:14.5px">${T("路由怎么迁？", "How should the routes move?")}</div><div class="opts"><div>${T("A 保留旧路由", "A Keep the old routes")}${I("right")}</div><div>${T("B 全部改成内容集合", "B Move all to content collections")}${I("right")}</div></div></div></div>${tabbar(1)}`,
+  },
+  {
+    id: "todos",
+    title: () => T("6 · 待办", "6 · Todos"),
+    desc: () => T("和岛上的待办是同一份，双向实时同步。顶上一周日期条换天；底部一直有新增输入框；勾选有完成动画。", "The same todos as the island, synced both ways in real time. A week strip switches days, the add field stays at the bottom, ticking animates."),
+    body: () => {
+      const week = T("一二三四五六日", "MTWTFSS").split("");
+      return `${status()}<div class="appbar"><span class="title">${T("待办", "Todos")}</span>${linkPill("relay")}</div><div class="scroll"><div class="datebar"><b>${T("12 月 10 日 · 今天", "Dec 10 · Today")}</b><span class="subtle">${I("cal")}</span></div><div class="days">${week.map((d, i) => `<div class="${i === 2 ? "on" : ""}">${d}<b>${8 + i}</b></div>`).join("")}</div><div class="list"><div class="todo done"><span class="cb">${I("check", "ico")}</span><span class="txt">${T("合入 E113.5 手机网关", "Land the E113.5 phone gateway")}</span></div><div class="todo"><span class="cb"></span><span class="txt">${T("给手机 App 定设计", "Settle the phone app design")}</span><span class="when">14:00</span></div><div class="todo"><span class="cb"></span><span class="txt">${T("winrel 上跑一次中继实测", "Relay test on winrel")}</span></div><div class="todo"><span class="cb"></span><span class="txt">${T("回复群里的截图反馈", "Answer the screenshot feedback")}</span><span class="when">${T("今晚", "Tonight")}</span></div></div><div class="addbar">${I("plus")}${T("添加待办", "Add a todo")}</div><div class="sync">${I("refresh", "ico")}${T("和岛上实时同步", "Synced with the island")}</div></div>${tabbar(2)}`;
+    },
+  },
+  {
+    id: "settings",
+    title: () => T("7 · 设置：电脑、连接方式、会员", "7 · Settings: computers, connection, membership"),
+    desc: () => T("可以配多台电脑，各自显示在线状态和链路。连接方式三选一：自托管（填自己的中继地址和接入码）、仅局域网与 Tailscale、官方托管（E113.7 上线前置灰）。会员卡片先放说明和「即将推出」。关于里有连接诊断（最近 20 次切回前台的重连耗时）和加密自检。", "Several computers, each with its status and link. Three connection modes: self-hosted (your relay URL and access code), LAN and Tailscale only, official hosting (greyed out until E113.7). The membership card only explains for now. About holds connection diagnostics (the last 20 foreground reconnects) and the encryption self check."),
+    body: () => `${status()}<div class="appbar"><span class="title">${T("设置", "Settings")}</span></div><div class="scroll"><div class="sec">${T("电脑", "Computers")}</div><div class="list"><div class="set"><span class="icon-box">${I("laptop")}</span><span>MacBook Air<span class="sub">${T("当前 · 刚刚", "Current · just now")}</span></span><span class="r">${linkPill("lan")}</span></div><div class="set"><span class="icon-box">${I("monitor")}</span><span>${T("Windows 台式机", "Windows desktop")}<span class="sub">${T("2 小时前", "2 hours ago")}</span></span><span class="r">${linkPill("off")}</span></div><div class="set" style="color:var(--accent)"><span class="icon-box" style="color:var(--accent)">${I("plus")}</span>${T("添加电脑", "Add a computer")}</div></div><div class="sec">${T("连接方式", "Connection")}</div><div class="list"><div class="modes"><div class="on">${I("server")}<br>${T("自托管", "Self-hosted")}</div><div>${I("wifi")}<br>${T("仅局域网", "LAN only")}<small>+ Tailscale</small></div><div class="soon">${I("cloud")}<br>${T("官方托管", "Official")}<small>${T("即将推出", "Coming soon")}</small></div></div><div class="field"><label>${T("中继地址", "Relay URL")}</label><div class="mono">wss://relay.example.com/ws</div></div><div class="field"><label>${T("接入码", "Access code")}</label><div>••••••••</div></div></div><div class="sec">${T("会员", "Membership")}</div><div class="member"><b>${T("浮屿会员", "Fuyu membership")}</b><p>${T("官方高速中继、离线审批推送、多台设备。", "Fast official relays, offline approval pushes, more devices.")}</p><span class="soon">${T("即将推出", "Coming soon")}</span>${jelly("#DFF6FF", "mjf")}</div><div class="sec">${T("关于", "About")}</div><div class="list"><div class="set"><span class="icon-box">${I("pulse")}</span><span>${T("连接诊断", "Diagnostics")}<span class="sub">${T("最近重连 0.42 秒 · 最慢 0.91 秒", "Last reconnect 0.42s · slowest 0.91s")}</span></span><span class="r">${I("right")}</span></div><div class="set"><span class="icon-box">${I("lock")}</span>${T("加密自检", "Encryption self check")}<span class="r" style="color:var(--ok)">${T("通过", "Passed")}</span></div></div></div>${tabbar(3)}`,
+  },
+  {
+    id: "states",
+    title: () => T("8 · 连接状态", "8 · Connection states"),
+    desc: () => T("链路胶囊的五种样子，以及电脑离线和重连中时列表顶上的横幅。诊断页的柱子是最近 20 次切回前台的重连耗时（绿是局域网，蓝是中继），验收看最高那根低于 1.5 秒。Web 版只走中继。", "The link pill's five looks, and the banner above the list when the computer is offline or reconnecting. The diagnostics bars are the last 20 foreground reconnects (green LAN, blue relay); acceptance needs the tallest under 1.5 s. The web build only uses the relay."),
+    body: () => `${status()}<div class="appbar"><span class="title">${T("连接", "Connection")}</span></div><div class="banner off">${I("info")}<span class="grow">${T("Windows 台式机离线", "Windows desktop is offline")}<small>${T("上次连上 2 小时前，局域网和中继都连不上", "Last seen 2 hours ago, neither LAN nor relay answers")}</small></span><button class="btn sm ghost">${T("重试", "Retry")}</button></div><div class="banner wait">${I("refresh")}<span class="grow">${T("正在重连 MacBook Air…", "Reconnecting to MacBook Air…")}<small>${T("先试上次走的中继，再试局域网", "Trying the last relay link first, then LAN")}</small></span></div><div class="sec" style="margin-left:20px">${T("链路胶囊", "Link pill")}</div><div class="states"><div class="state-row"><span>${T("局域网直连", "LAN")}<small>${T("同一个 Wi-Fi", "Same Wi-Fi")}</small></span>${linkPill("lan")}</div><div class="state-row"><span>Tailscale<small>${T("不在一个网络，但都开着 Tailscale", "Different networks, both on Tailscale")}</small></span>${linkPill("ts")}</div><div class="state-row"><span>${T("中继", "Relay")}<small>${T("自建或官方中继，全程密文", "Self-hosted or official, encrypted end to end")}</small></span>${linkPill("relay")}</div><div class="state-row"><span>${T("重连中", "Reconnecting")}<small>${T("切回前台时", "On returning to the app")}</small></span>${linkPill("wait")}</div><div class="state-row"><span>${T("离线", "Offline")}<small>${T("所有链路都连不上", "No link answers")}</small></span>${linkPill("off")}</div></div><div class="sec" style="margin-left:20px">${T("连接诊断", "Diagnostics")}</div><div class="states"><div class="card"><div style="display:flex;justify-content:space-between;font-size:13.5px"><span>${T("切回前台重连", "Foreground reconnects")}</span><b>${T("最慢 0.91 秒", "slowest 0.91s")}</b></div><div class="diag">${[22, 30, 18, 41, 26, 60, 24, 35, 28, 20].map((h, i) => `<i class="${i % 3 === 1 ? "r" : ""}" style="height:${h}px"></i>`).join("")}</div><div class="web-note">${T("Web 版（/remote/）只走中继：HTTPS 页面连不了局域网。", "The web build (/remote/) is relay only: an HTTPS page cannot reach the LAN.")}</div></div></div>`,
+  },
+];
+
+const NOTES = () => [
+  [T("设计方向", "Direction"), [
+    T("<b>沿用岛上的视觉</b>：暖白 / 近黑底、强调色 <span class='mono'>#0a7fd1</span> / <span class='mono'>#74d6ff</span>，状态灯用岛上的小水母和同一套颜色（等你黄、运行蓝、完成绿、出错红、空闲米白）", "<b>Same look as the island</b>: warm white / near-black, accent <span class='mono'>#0a7fd1</span> / <span class='mono'>#74d6ff</span>, the island's jellyfish lights in the same colours"),
+    T("<b>系统原生结构</b>：iOS 大标题、底部 Tab、卡片分组列表；Android 同一套布局", "<b>Native structure</b>: large titles, bottom tabs, grouped lists; Android uses the same layout"),
+    T("各家 Agent 用岛上已有的品牌图标", "Agent brands reuse the island's icons"),
+  ]],
+  [T("想请你定的", "Please decide"), [
+    T("<b>Tab 数</b>：这里是 4 个（会话、审批、待办、设置）。PRD 写的是把待办和设置合成一个，再加一个「桌面」Tab；桌面 Tab 这次不做", "<b>Tabs</b>: four here (sessions, approvals, todos, settings). The PRD merges todos with settings and adds a Desktop tab, which is out of scope this time"),
+    T("<b>状态灯</b>：小水母（像岛上选了水母样式时）还是圆点", "<b>Status light</b>: jellyfish (as on the island with that style) or dots"),
+    T("<b>审批</b>：会话里就地出现的审批卡要不要保留（和审批 Tab 重复）", "<b>Approvals</b>: keep the in-session approval card too, or only the tab"),
+  ]],
+  [T("这一版不做", "Not in this version"), [
+    T("桌面 Tab（窗口列表、截屏、快捷键）：网关还没开放这些方法", "Desktop tab (windows, screenshots, keys): the gateway has no methods for it yet"),
+    T("官方托管和会员购买：要等 E113.7 的官方中继", "Official hosting and buying membership: waits for E113.7's official relay"),
+    T("离线推送：同样等 E113.7", "Offline push: also waits for E113.7"),
+  ]],
+];
+
+function render() {
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.querySelectorAll("[data-t]").forEach((el) => { const [zh, en] = el.dataset.t.split("|"); el.textContent = T(zh, en); });
+  document.getElementById("notes").innerHTML = NOTES().map(([h, items]) => `<div class="note"><h3>${h}</h3><ul>${items.map((x) => `<li>${x}</li>`).join("")}</ul></div>`).join("");
+  const themes = theme === "both" ? ["light", "dark"] : [theme];
+  document.getElementById("screens").innerHTML = SCREENS.map((s) => `<section class="screen" id="${s.id}"><h2>${s.title()}</h2><p>${s.desc()}</p><div class="frames">${themes.map((th) => `<div><div class="frame-label">${th === "light" ? T("浅色", "Light") : T("深色", "Dark")}</div><div class="phone" data-theme="${th}">${s.body()}</div></div>`).join("")}</div></section>`).join("");
+}
+function bind(id, set) {
+  document.getElementById(id).addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    document.querySelectorAll(`#${id} button`).forEach((x) => x.classList.toggle("on", x === b));
+    set(b.dataset.v);
+    render();
+  });
+}
+bind("theme", (v) => (theme = v));
+bind("lang", (v) => (lang = v));
+render();
+</script>
+</body>
+</html>
