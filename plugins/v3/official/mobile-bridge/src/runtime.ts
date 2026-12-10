@@ -1,0 +1,134 @@
+import { connectDesktopRelay, DesktopGateway, encodePairing, type DeviceStatus, type Identity, type PairedDevice, type RelayStatus } from "../../../../../packages/mobile-client/src/index.mjs";
+import { localEndpoints, startDirectServer } from "../../../../../packages/mobile-client/src/node/index.mjs";
+import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
+import { relayActive, type BridgeConfig } from "./model.ts";
+
+export interface RuntimeOptions {
+  identity: Identity;
+  desktopId: string;
+  room: string;
+  devices: PairedDevice[];
+  config: () => BridgeConfig;
+  desktopName: () => string;
+  accessCode: string | null;
+  services: BridgeServices;
+  host?: string;
+  saveDevices(devices: PairedDevice[]): void;
+  changed(): void;
+}
+
+export interface Runtime {
+  readonly gateway: DesktopGateway;
+  readonly port: number | null;
+  relay(): RelayStatus | null;
+  endpoints(): { lan: string[]; tailscale: string[] };
+  devices(): DeviceStatus[];
+  pairingCode(): { code: string; expiresAt: number };
+  revoke(deviceId: string): boolean;
+  syncKeepAwake(): void;
+  stop(): Promise<void>;
+}
+
+export class BridgeStartError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
+  const { services, config } = options;
+  const fanout = new TranscriptFanout(services);
+  let relayStatus: RelayStatus | null = null;
+  let awake = false;
+  let port: number | null = null;
+
+  const endpoints = () => (port === null ? { lan: [], tailscale: [] } : localEndpoints(port));
+
+  const syncKeepAwake = () => {
+    const want = config().keepAwake && gateway.activeSessions().length > 0;
+    if (want === awake) return;
+    awake = want;
+    services.system.setKeepAwake({ active: want }).catch(() => {
+      awake = !want;
+    });
+  };
+
+  const gateway: DesktopGateway = new DesktopGateway({
+    identity: options.identity,
+    desktop: { id: options.desktopId, name: options.desktopName() },
+    devices: options.devices,
+    handlers: createHandlers(services, fanout, config, options.desktopName),
+    welcome: () => ({ endpoints: endpoints() }),
+    onDevicesChanged: (list) => options.saveDevices(list),
+    onSessionsChanged: () => {
+      syncKeepAwake();
+      void fanout.keepOnly(new Set(gateway.activeSessions().map((session) => session.deviceId)));
+      options.changed();
+    },
+  });
+
+  let server: ReturnType<typeof startDirectServer> | null = null;
+  if (config().lan) {
+    server = startDirectServer({ gateway, desktopId: options.desktopId, host: options.host ?? "0.0.0.0", port: config().port });
+    try {
+      port = await server.ready;
+    } catch (error) {
+      const code = (error as { code?: string })?.code === "EADDRINUSE" ? "PORT_IN_USE" : "LISTEN_FAILED";
+      throw new BridgeStartError(code, (error as Error)?.message ?? String(error));
+    }
+  }
+
+  const current = config();
+  const relay = relayActive(current)
+    ? connectDesktopRelay({
+        gateway,
+        url: current.relayUrl,
+        room: options.room,
+        desktopId: options.desktopId,
+        accessCode: options.accessCode ?? undefined,
+        onStatus: (status) => {
+          relayStatus = status;
+          options.changed();
+        },
+      })
+    : null;
+
+  const offs = forwardEvents(services, gateway, fanout);
+
+  return {
+    gateway,
+    port,
+    relay: () => relayStatus,
+    endpoints,
+    devices: () => gateway.listDevices(),
+    pairingCode() {
+      const direct = endpoints();
+      const relayEndpoint = relay ? { url: current.relayUrl, room: options.room, ...(options.accessCode ? { accessCode: options.accessCode } : {}) } : null;
+      if (!direct.lan.length && !direct.tailscale.length && !relayEndpoint) throw new BridgeStartError("NO_ADDRESS", "no LAN, Tailscale or relay address to pair over");
+      const { token, expiresAt } = gateway.createPairingToken();
+      const code = encodePairing({
+        desktop: { id: options.desktopId, publicKey: options.identity.publicKey, name: options.desktopName() },
+        endpoints: { ...direct, relay: relayEndpoint },
+        token,
+        expiresAt,
+      });
+      return { code, expiresAt };
+    },
+    revoke: (deviceId) => gateway.revoke(deviceId),
+    syncKeepAwake,
+    async stop() {
+      gateway.cancelPairing();
+      await Promise.all(offs.map((off) => Promise.resolve(off()).catch(() => undefined)));
+      relay?.close();
+      await server?.close();
+      await fanout.clear();
+      if (awake) {
+        awake = false;
+        await services.system.setKeepAwake({ active: false }).catch(() => undefined);
+      }
+    },
+  };
+}

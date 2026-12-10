@@ -1,0 +1,148 @@
+import type { Context } from "@fuyu/plugin-base";
+import { agentsControlV1, agentsTranscriptV1, agentsV1, approvalsV1, systemControlV1, todosV1 } from "@fuyu/plugin-services";
+import type { DesktopGateway, Handler } from "../../../../../packages/mobile-client/src/index.mjs";
+import { bool, integer, sessionRef, text, type BridgeConfig } from "./model.ts";
+
+export const BRIDGE_VERSION = 1;
+
+export function bridgeServices(ctx: Context) {
+  return {
+    agents: ctx.services.get(agentsV1),
+    transcript: ctx.services.get(agentsTranscriptV1),
+    control: ctx.services.get(agentsControlV1),
+    approvals: ctx.services.get(approvalsV1),
+    todos: ctx.services.get(todosV1),
+    system: ctx.services.get(systemControlV1),
+  };
+}
+
+export type BridgeServices = ReturnType<typeof bridgeServices>;
+
+type Params = Record<string, unknown>;
+type Ref = { provider: string; sessionId: string };
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function date(params: Params, key: string): string | undefined {
+  const value = text(params, key, 10, true);
+  if (value !== undefined && !DATE.test(value)) throw Object.assign(new Error(`${key} must be YYYY-MM-DD`), { code: "BAD_PARAMS" });
+  return value;
+}
+
+function keyOf(ref: Ref): string {
+  return `${ref.provider}\u0000${ref.sessionId}`;
+}
+
+export class TranscriptFanout {
+  readonly watchers = new Map<string, { ref: Ref; devices: Set<string> }>();
+  readonly services: Pick<BridgeServices, "transcript">;
+
+  constructor(services: Pick<BridgeServices, "transcript">) {
+    this.services = services;
+  }
+
+  async subscribe(deviceId: string, ref: Ref, cursor?: string): Promise<{ watching: boolean }> {
+    const key = keyOf(ref);
+    const entry = this.watchers.get(key);
+    if (entry) {
+      entry.devices.add(deviceId);
+      return { watching: true };
+    }
+    await this.services.transcript.subscribe(cursor ? { ...ref, cursor } : ref);
+    this.watchers.set(key, { ref, devices: new Set([deviceId]) });
+    return { watching: true };
+  }
+
+  async unsubscribe(deviceId: string, ref: Ref): Promise<{ watching: boolean }> {
+    const key = keyOf(ref);
+    const entry = this.watchers.get(key);
+    if (!entry) return { watching: false };
+    entry.devices.delete(deviceId);
+    if (entry.devices.size === 0) {
+      this.watchers.delete(key);
+      await this.services.transcript.unsubscribe(ref).catch(() => undefined);
+    }
+    return { watching: false };
+  }
+
+  async keepOnly(active: Set<string>): Promise<void> {
+    for (const entry of [...this.watchers.values()]) {
+      for (const deviceId of [...entry.devices]) if (!active.has(deviceId)) await this.unsubscribe(deviceId, entry.ref);
+    }
+  }
+
+  devicesFor(ref: Ref): Set<string> {
+    return this.watchers.get(keyOf(ref))?.devices ?? new Set();
+  }
+
+  async clear(): Promise<void> {
+    await this.keepOnly(new Set());
+  }
+}
+
+export function createHandlers(services: BridgeServices, fanout: TranscriptFanout, config: () => BridgeConfig, desktopName: () => string): Record<string, Handler> {
+  const handlers: Record<string, Handler> = {
+    "desktop.about": () => ({
+      name: desktopName(),
+      protocol: BRIDGE_VERSION,
+      controlAllowed: config().allowDesktopControl,
+      keepAwake: config().keepAwake,
+      methods: Object.keys(handlers).sort(),
+    }),
+    "agents.sessions": () => services.agents.sessions(),
+    "transcript.tail": (params: Params) => {
+      const ref = sessionRef(params);
+      const limit = integer(params, "limit", 1, 200, true);
+      const cursor = text(params, "cursor", 512, true);
+      return services.transcript.tail({ ...ref, ...(limit === undefined ? {} : { limit }), ...(cursor === undefined ? {} : { cursor }) });
+    },
+    "transcript.subscribe": (params: Params, { deviceId }) => fanout.subscribe(deviceId, sessionRef(params), text(params, "cursor", 512, true)),
+    "transcript.unsubscribe": (params: Params, { deviceId }) => fanout.unsubscribe(deviceId, sessionRef(params)),
+    "control.capabilities": (params: Params) => services.control.capabilities(sessionRef(params)),
+    "control.sendPrompt": (params: Params) => {
+      const ref = sessionRef(params);
+      const prompt = text(params, "text", 32_768) as string;
+      const effort = text(params, "effort", 32, true);
+      const model = text(params, "model", 128, true);
+      const foreground = bool(params, "allowForegroundFallback") === true && config().allowDesktopControl;
+      return services.control.sendPrompt({ ...ref, text: prompt, allowForegroundFallback: foreground, ...(effort ? { effort } : {}), ...(model ? { model } : {}) });
+    },
+    "approvals.list": () => services.approvals.list(),
+    "approvals.decide": (params: Params) => {
+      const id = integer(params, "id", 0, Number.MAX_SAFE_INTEGER) as number;
+      const decision = params.decision;
+      if (decision !== "allow" && decision !== "deny") throw Object.assign(new Error("decision must be allow or deny"), { code: "BAD_PARAMS" });
+      const message = text(params, "message", 2000, true);
+      return services.approvals.decide({ id, decision, ...(message ? { message } : {}) });
+    },
+    "todos.list": (params: Params) => {
+      const day = date(params, "date");
+      return services.todos.list(day ? { date: day } : {});
+    },
+    "todos.add": (params: Params) => {
+      const day = date(params, "date");
+      return services.todos.add({ title: text(params, "title", 500) as string, ...(day ? { date: day } : {}) });
+    },
+    "todos.update": (params: Params) => {
+      const title = text(params, "title", 500, true);
+      const completed = bool(params, "completed");
+      return services.todos.update({ id: text(params, "id", 128) as string, ...(title ? { title } : {}), ...(completed === undefined ? {} : { completed }) });
+    },
+    "todos.remove": (params: Params) => services.todos.remove({ id: text(params, "id", 128) as string }),
+  };
+  return handlers;
+}
+
+export function forwardEvents(services: BridgeServices, gateway: DesktopGateway, fanout: TranscriptFanout): (() => unknown)[] {
+  const send = (event: string) => (data: unknown) => void gateway.emit(event, data);
+  return [
+    services.agents.on("changed", send("agents.changed")),
+    services.approvals.on("arrived", send("approvals.arrived")),
+    services.approvals.on("closed", send("approvals.closed")),
+    services.todos.on("changed", send("todos.changed")),
+    services.transcript.on("appended", (data) => {
+      const watchers = fanout.devicesFor({ provider: data.provider, sessionId: data.sessionId });
+      if (watchers.size) void gateway.emit("transcript.appended", data, (session) => watchers.has(session.deviceId));
+    }),
+  ];
+}

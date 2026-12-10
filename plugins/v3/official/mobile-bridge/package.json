@@ -1,0 +1,92 @@
+{
+  "name": "@fuyu/mobile-bridge",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Pair a phone to answer AI sessions, approvals and todos, end-to-end encrypted.",
+  "keywords": [
+    "手机远控",
+    "手机",
+    "远程",
+    "扫码配对",
+    "审批",
+    "端到端加密",
+    "Tailscale",
+    "中继",
+    "phone remote",
+    "mobile",
+    "remote control",
+    "pairing",
+    "approvals",
+    "end-to-end encryption",
+    "relay"
+  ],
+  "license": "MIT",
+  "author": "TixXin",
+  "repository": "https://github.com/TixXin/fuyu",
+  "engines": {
+    "fuyu": ">=0.3.17-beta.2"
+  },
+  "scripts": {
+    "dev": "fuyu-plugin dev --official",
+    "build": "fuyu-plugin build --official",
+    "check": "fuyu-plugin check --official --market",
+    "package": "fuyu-plugin pack --official",
+    "typecheck": "tsc",
+    "lint": "eslint ."
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "手机远控",
+      "en": "Phone remote"
+    },
+    "description": {
+      "zh-CN": "扫码配对手机，在手机上看和回复 AI 会话、处理审批、同步待办，端到端加密。",
+      "en": "Pair a phone to answer AI sessions, approvals and todos, end-to-end encrypted."
+    },
+    "icon": "assets/icon.svg",
+    "screenshots": [
+      {
+        "path": "screenshots/settings.png",
+        "caption": {
+          "zh-CN": "设置页：配对二维码、已配对设备、连接方式和权限",
+          "en": "Settings: pairing code, paired devices, connection and permissions"
+        }
+      }
+    ],
+    "categories": [
+      "productivity",
+      "developer"
+    ],
+    "platforms": [
+      "windows",
+      "macos"
+    ],
+    "host": "dist/host.js",
+    "client": {
+      "settings": "dist/settings.js"
+    },
+    "inject": {
+      "required": [
+        "secrets/v1"
+      ],
+      "optional": [
+        "agents/v1",
+        "agents.transcript/v1",
+        "agents.control/v1",
+        "approvals/v1",
+        "todos/v1",
+        "system-control/v1"
+      ]
+    },
+    "permissions": [
+      "approvals:read",
+      "approvals:decide",
+      "system:read",
+      "system:power"
+    ],
+    "slots": [
+      "settings.section/v1"
+    ]
+  }
+}
