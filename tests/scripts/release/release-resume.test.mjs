@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { downloadCiBuild, giveUpAt, GIVE_UP_ENV, SHORTAGE_LIMIT_MS } from "../../../scripts/release/ci-build.mjs";
-import { matchingPrebuild, readPrebuild, rememberBuild } from "../../../scripts/release/prebuild.mjs";
+import { dropRun, matchingPrebuild, readPrebuild, rememberBuild, reusedRuns } from "../../../scripts/release/prebuild.mjs";
 import { takePrefetched } from "../../../scripts/release/prefetch.mjs";
 import { createClock } from "../../../scripts/release/timing.mjs";
 
@@ -109,6 +109,50 @@ test("a Windows build that was downloaded and signed is kept, so the next releas
     assert.equal(readFileSync(join(dest, "bundle", "nsis", "Fuyu_0.4.0_x64-setup.exe.sig"), "utf8"), "sig");
     assert.deepEqual(Object.keys(taken.manifest.files).sort(), ["bundle/msi/Fuyu_0.4.0_x64_en-US.msi", "bundle/nsis/Fuyu_0.4.0_x64-setup.exe", "bundle/nsis/Fuyu_0.4.0_x64-setup.exe.sig", "fuyu.exe"]);
     assert.match(takePrefetched("windows", { record: next, version: "0.4.1", dest, root: prefetched }).problem, /another build/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("every build that succeeded is written down as it succeeds, and a rerun reuses it with a line saying so", () => {
+  const root = mkdtempSync(join(tmpdir(), "fuyu-resume-"));
+  try {
+    const file = join(root, "prebuild.json");
+    let record = { version: "0.3.17-beta.4", revision: "3a4d61b57aa", tree: "t1", at: "2026-12-10T17:13:00Z" };
+    record = rememberBuild(record, "windows", 48591561988, { file });
+    record = rememberBuild(record, "mac", 48591562001, { file });
+    assert.deepEqual(readPrebuild(file), record);
+    assert.deepEqual(record.built, ["windows", "mac"]);
+    const again = matchingPrebuild(readPrebuild(file), { version: "0.3.17-beta.4", tree: "t1" });
+    const reused = reusedRuns(again, { windows: true, mac: true }, "TixXin/fuyu");
+    assert.deepEqual(reused.windows, { runId: 48591561988 });
+    assert.deepEqual(reused.mac, { runId: 48591562001 });
+    assert.deepEqual(reused.lines, [
+      "Reusing the Windows build that already succeeded for v0.3.17-beta.4 with these files, instead of building it again: https://github.com/TixXin/fuyu/actions/runs/48591561988",
+      "Reusing the macOS build that already succeeded for v0.3.17-beta.4 with these files, instead of building it again: https://github.com/TixXin/fuyu/actions/runs/48591562001",
+      "  (pass --no-prebuild to build again)",
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a prebuild still running is waited for, a build that failed is dropped so the rerun starts it afresh", () => {
+  const root = mkdtempSync(join(tmpdir(), "fuyu-resume-"));
+  try {
+    const file = join(root, "prebuild.json");
+    const prebuild = { version: "0.4.0", revision: "abcdef1234", tree: "t1", windows: 11, mac: 12, built: ["windows"] };
+    const both = reusedRuns(prebuild, { windows: true, mac: true }, "o/r");
+    assert.match(both.lines[0], /^Reusing the Windows build/);
+    assert.equal(both.lines[1], "Using the macOS prebuild started at abcdef12: https://github.com/o/r/actions/runs/12");
+    const windowsOnly = reusedRuns(prebuild, { windows: true, mac: false }, "o/r");
+    assert.equal(windowsOnly.mac, undefined);
+    const dropped = dropRun(prebuild, "mac", { file });
+    assert.equal(dropped.mac, undefined);
+    assert.deepEqual(dropped.built, ["windows"]);
+    assert.equal(reusedRuns(readPrebuild(file), { windows: true, mac: true }, "o/r").mac, undefined);
+    assert.equal(matchingPrebuild(dropRun(dropped, "windows", { file }), { version: "0.4.0", tree: "t1" }), null);
+    assert.deepEqual(reusedRuns(null, { windows: true, mac: true }, "o/r"), { lines: [] });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

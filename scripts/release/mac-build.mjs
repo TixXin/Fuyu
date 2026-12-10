@@ -34,8 +34,8 @@ export function startMacBuild(run, { repo, revision, version }) {
   return startCiBuild(run, { workflow: MAC_WORKFLOW, repo, revision, version });
 }
 
-export function finishMacBuild(run, { repo, version, since, runId, dir, clock = releaseClock }) {
-  const problem = downloadCiBuild(run, { workflow: MAC_WORKFLOW, label: "macOS", repo, artifact: macArtifact(version), since, runId, dir, clock });
+export function finishMacBuild(run, { repo, version, since, runId, dir, clock = releaseClock, onBuilt = null }) {
+  const problem = downloadCiBuild(run, { workflow: MAC_WORKFLOW, label: "macOS", repo, artifact: macArtifact(version), since, runId, dir, clock, onBuilt });
   if (problem) return problem;
   const files = macFiles(dir, version);
   if (!existsSync(files.archive) || !existsSync(files.dmg)) return `the macOS build has no ${files.archive} or ${files.dmg}`;
