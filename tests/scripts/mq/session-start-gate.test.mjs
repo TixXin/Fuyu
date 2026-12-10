@@ -3,13 +3,13 @@ import { test } from "node:test";
 import { START_TOOL, afterStartNote, sessionStartHook, startedSession, titleProblem } from "../../../scripts/gate/sessionStart.mjs";
 
 test("accepts the sidebar title styles", () => {
-  for (const title of ["C258 展开面板首页策略", "E113.6 手机远控 App（先出计划）", "[修复] 回归页菜单焦点偶发失败", "[开发] test:changed 补跑类型", "#1878 日历同步失败提醒崩溃修复", "[C135.1] Windows DXGI 采集与玻璃"]) {
+  for (const title of ["C258 展开面板首页策略", "E113.6 手机远控 App（先出计划）", "[修复] 回归页菜单焦点偶发失败", "[开发] test:changed 补跑类型", "#1878 日历同步失败提醒崩溃修复", "[C135.1] Windows DXGI 采集与玻璃", "[问答] 疑问", "[总管] 调度"]) {
     assert.equal(titleProblem(title), null, title);
   }
 });
 
 test("rejects titles without a prefix or Chinese subject", () => {
-  for (const title of ["test:changed 补跑 tsc、clippy 和行数检查", "修 agent-sessions-interact 菜单焦点偶发", "[fix] menu focus flake", "C258", "", undefined]) {
+  for (const title of ["test:changed 补跑 tsc、clippy 和行数检查", "修 agent-sessions-interact 菜单焦点偶发", "[fix] menu focus flake", "[随便] 不在名单里的分类", "C258", "", undefined]) {
     assert.match(titleProblem(title), /不合规矩/, String(title));
   }
 });

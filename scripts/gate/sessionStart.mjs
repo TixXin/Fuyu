@@ -4,13 +4,15 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const START_TOOL = "mcp__ccd_session__start_session";
-const PREFIX = /^(?:\[[^[\]\s]{1,12}\]|[A-Z]\d+(?:\.\d+)*|#\d+) +\S/;
+export const CATEGORIES = ["总管", "推手", "问答", "任务", "修复", "开发", "设计", "调研", "文档", "发版", "插件", "浮汐", "杂项"];
+const ID = String.raw`[A-Z]\d+(?:\.\d+)*|#\d+`;
+const PREFIX = new RegExp(String.raw`^(?:\[(?:${CATEGORIES.join("|")}|${ID})\]|${ID}) +\S`);
 const CHINESE = /[㐀-鿿]/;
 
 export function titleProblem(title) {
   const text = String(title ?? "").trim();
   if (PREFIX.test(text) && CHINESE.test(text.replace(PREFIX, ""))) return null;
-  return `会话标题「${text}」不合规矩：title 要写成「编号 中文主题」（如「C258 展开面板首页策略」「E113.6 手机远控 App」）或「[分类] 中文主题」（如「[修复] 回归页菜单焦点偶发失败」）。侧栏显示的就是这个标题，自动命名改不掉它。改好 title 再开（根 AGENTS.md「开子会话」）。`;
+  return `会话标题「${text}」不合规矩：title 要写成「编号 中文主题」（如「C258 展开面板首页策略」「E113.6 手机远控 App」）或「[分类] 中文主题」（如「[修复] 回归页菜单焦点偶发失败」），分类只能用 ${CATEGORIES.map((name) => `[${name}]`).join(" ")}。侧栏显示的就是这个标题，自动命名改不掉它。改好 title 再开（根 AGENTS.md「开子会话」）。`;
 }
 
 export function startedSession(response) {
