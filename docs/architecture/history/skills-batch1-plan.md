@@ -257,7 +257,7 @@ pnpm mq:commit-part -m "<标题>" [-F <说明文件>]
 |---|---|---|---|
 | `fuyu-agent-harness` | 已经配了 | 二十几个接入点文件，加上新建的 `agent_status/*.rs` | 不变 |
 | `fuyu-release` | 能 | 命令：`pnpm release`、`pnpm release:version`、`pnpm release:prebuild`，以及直接跑 `scripts/release/` 下那几个脚本 | 配。发版一步错了代价大，命令很好认，误拦少 |
-| `fuyu-video` | 能 | 路径：写 `video/` 下的文件 | 配。只在 Windows 那台机器上做视频，两天里一次都没加载过，进实测清单 |
+| `fuyu-video` | 能 | 路径：写 `src/video/` 下的文件 | 配。只在 Windows 那台机器上做视频，两天里一次都没加载过，进实测清单 |
 | `fuyu-lead` | 能，但要挑时机 | 工具：一个会话第二次派出会话之前（`start_session`，`user_asked`）。只派一个不拦，那是普通的分一件事出去 | 配。派到第二个才算在统筹 |
 | `fuyu-task`（F43） | 能 | 命令：`pnpm task:claim`、`pnpm tasks add … --claim` | 配。认领是这条链的第二步，拦在这里最准；主会话的简报漏写也不怕 |
 | `fuyu-skill-writing`（F48） | 能 | 路径：写 `.claude/skills/` 下的文件 | 配 |
@@ -355,7 +355,7 @@ F46 收口时建，其余确认之后就建，标题按 `[编号] 标题`：
 - `mq:commit-part`：`core.autocrlf=true` 加 CRLF 文件只带一部分；`git hook run` 在 Git for Windows 上可用；索引被锁时的重试。
 - `pnpm progress`：`gh` 输出里的中文标题；机器名和 land 分支名对不对得上。
 - `fuyu-task`：Windows 那台机器上的会话带着它做一次任务。
-- 各 skill 的门禁行：`fuyu-video` 那一行只能在 Windows 上试（写 `video/` 下的文件被拦一次）；`fuyu-release` 那一行在配了签名私钥的机器上，下次发版时看一眼有没有先被拦。
+- 各 skill 的门禁行：`fuyu-video` 那一行只能在 Windows 上试（写 `src/video/` 下的文件被拦一次）；`fuyu-release` 那一行在配了签名私钥的机器上，下次发版时看一眼有没有先被拦。
 - `doc-preview`：Windows 上从仓库里的路径跑一次，确认能打开浏览器。
 
 ## 顺带发现（不在四项里）

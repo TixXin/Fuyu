@@ -10,7 +10,7 @@
 | `src-rules` | 写 `src/desktop/ui/` | 读过 `src/desktop/ui/AGENTS.md` |
 | `src-tauri-rules` | 写 `src/desktop/tauri/`（不含 `target/`、`gen/`） | 读过 `src/desktop/tauri/AGENTS.md` |
 | `fuyu-release` | 跑 `pnpm release`、`release:version`、`release:prebuild`、`release:open`，或直接跑 `scripts/release/` 下的脚本 | 加载过这个 skill |
-| `fuyu-video` | 写 `video/` | 加载过这个 skill |
+| `fuyu-video` | 写 `src/video/` | 加载过这个 skill |
 | `fuyu-task` | `pnpm task:claim`、`pnpm tasks add … --claim` | 加载过这个 skill |
 | `fuyu-skill-writing` | 写 `.claude/skills/` | 加载过这个 skill |
 | `fuyu-official-plugin` | 写 `plugins/v3/official/` | 加载过这个 skill |

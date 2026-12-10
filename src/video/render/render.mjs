@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SOUND_FILES = path.resolve(root, "..", "src", "desktop", "ui", "assets", "sounds", "thumb-piano");
+const SOUND_FILES = path.resolve(root, "..", "..", "src", "desktop", "ui", "assets", "sounds", "thumb-piano");
 const SYNTH = {
   click: { source: "sine=frequency=1500:duration=0.04", fx: "afade=t=out:st=0:d=0.04,volume=0.22" },
   whoosh: { source: "anoisesrc=color=pink:duration=0.9:amplitude=0.7", fx: "bandpass=f=650:width_type=o:w=2,afade=t=in:d=0.4,afade=t=out:st=0.45:d=0.45,volume=0.55" },
@@ -118,7 +118,7 @@ function freePort() {
 
 async function startVite() {
   const port = await freePort();
-  const vite = path.resolve(root, "..", "node_modules", "vite", "bin", "vite.js");
+  const vite = path.resolve(root, "..", "..", "node_modules", "vite", "bin", "vite.js");
   const child = spawn(process.execPath, [vite, "--config", path.join(root, "vite.config.ts"), "--port", String(port), "--strictPort", "--host", "127.0.0.1"], { cwd: root, stdio: "ignore", env: { ...process.env, VIDEO_CAPTURE: "1" } });
   const url = `http://127.0.0.1:${port}`;
   const deadline = Date.now() + 30_000;

@@ -1,15 +1,15 @@
-import { AGENTS } from "../../../src/desktop/ui/features/agent-status/agents";
-import type { AgentSessionSummary, AgentStatusSnapshot, AgentUsage } from "../../../src/desktop/ui/features/agent-status/api";
-import type { AgentApprovalRequest } from "../../../src/desktop/ui/features/agent-status/approvals/api";
-import type { CalendarEvent } from "../../../src/desktop/ui/features/calendar/api";
-import type { ClipboardHistoryItem } from "../../../src/desktop/ui/features/clipboard/api";
-import type { MediaState } from "../../../src/desktop/ui/features/media/api";
-import type { Lyrics } from "../../../src/desktop/ui/features/media/lyrics/api";
-import type { MailContent, MailSnapshot } from "../../../src/desktop/ui/features/messages/mail/api";
-import type { QQNotificationSnapshot } from "../../../src/desktop/ui/features/messages/qq-notifications/api";
-import type { ReminderSnapshot } from "../../../src/desktop/ui/features/messages/wechat/api";
-import type { BuiltinPlugin } from "../../../src/desktop/ui/features/plugin-kernel/api";
-import type { TodosData } from "../../../src/desktop/ui/features/todos/api";
+import { AGENTS } from "../../../desktop/ui/features/agent-status/agents";
+import type { AgentSessionSummary, AgentStatusSnapshot, AgentUsage } from "../../../desktop/ui/features/agent-status/api";
+import type { AgentApprovalRequest } from "../../../desktop/ui/features/agent-status/approvals/api";
+import type { CalendarEvent } from "../../../desktop/ui/features/calendar/api";
+import type { ClipboardHistoryItem } from "../../../desktop/ui/features/clipboard/api";
+import type { MediaState } from "../../../desktop/ui/features/media/api";
+import type { Lyrics } from "../../../desktop/ui/features/media/lyrics/api";
+import type { MailContent, MailSnapshot } from "../../../desktop/ui/features/messages/mail/api";
+import type { QQNotificationSnapshot } from "../../../desktop/ui/features/messages/qq-notifications/api";
+import type { ReminderSnapshot } from "../../../desktop/ui/features/messages/wechat/api";
+import type { BuiltinPlugin } from "../../../desktop/ui/features/plugin-kernel/api";
+import type { TodosData } from "../../../desktop/ui/features/todos/api";
 
 export type MarketPlugin = {
   id: string;

@@ -312,7 +312,7 @@ function renderShareImage() {
     const retry = `run pnpm release:share ${version} --no-open --push, leaving FUYU_BOT_INBOX or FUYU_FUXI empty for the group that already has it`;
     console.error(`  Could not render or push the share image for ${tag}; ${retry}.`);
     notify?.problem(`The ${tag} share image did not reach every group; ${retry}.`);
-  } else if (!push) console.error(`\n! The share image was not pushed anywhere: neither FUYU_BOT_INBOX (QQ bot, see bot/README.md) nor FUYU_FUXI (WeChat through Fuxi) is set on this machine. Set one, then run pnpm release:share ${version} --push.`);
+  } else if (!push) console.error(`\n! The share image was not pushed anywhere: neither FUYU_BOT_INBOX (QQ bot, see src/bot/README.md) nor FUYU_FUXI (WeChat through Fuxi) is set on this machine. Set one, then run pnpm release:share ${version} --push.`);
 }
 
 function installLocally() {

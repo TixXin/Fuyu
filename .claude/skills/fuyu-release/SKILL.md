@@ -17,7 +17,7 @@ description: >
 
 只在配了 updater 签名私钥的机器上发版：`~/.tauri/fuyu/release.json`（Windows 是 `%USERPROFILE%\.tauri\fuyu\release.json`）存在，私钥能用。持有私钥的是仓库管理员 TixXin 的两台机器和协作者 ShengLin1001，哪台都能发；没配的机器上被要求发版时告诉用户换机器，不要另生成密钥，换密钥后已装的客户端都会拒绝更新。
 
-发版前在发版 shell 里 `echo $FUYU_BOT_INBOX`：没设时 `pnpm release` 不会把分享图推给微信 / QQ 机器人（用户要收），先按 `bot/README.md`「astrbot_plugin_fuyu_release」设好再发。
+发版前在发版 shell 里 `echo $FUYU_BOT_INBOX`：没设时 `pnpm release` 不会把分享图推给微信 / QQ 机器人（用户要收），先按 `src/bot/README.md`「astrbot_plugin_fuyu_release」设好再发。
 
 **每一步推 Bark 到用户手机**（用户定的）：`pnpm release` 自己推它的每一步；在它之前的步骤（PR 合入时；`pnpm release:open` 自己推「发版 PR 开了」和本机验证没过）由你在那一刻跑 `node scripts/release/notify.mjs "Fuyu v<版本号> · <步骤>" "<一句话>"`。它读 `~/.tauri/fuyu/bark.json`，缺了会报错：先配好再发（格式见 `docs/features/updater.md`「发布一个可自动更新的版本」），用户不在电脑前时靠它知道进度。
 

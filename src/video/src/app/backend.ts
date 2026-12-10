@@ -1,7 +1,7 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import type { TodosChange, TodosData } from "../../../src/desktop/ui/features/todos/api";
-import packageJson from "../../../package.json";
+import type { TodosChange, TodosData } from "../../../desktop/ui/features/todos/api";
+import packageJson from "../../../../package.json";
 import type { World } from "./world";
 
 type Args = Record<string, unknown>;

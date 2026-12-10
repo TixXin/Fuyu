@@ -276,7 +276,7 @@ AGENTS.md 末尾新加的规则是：「自生成的 skill 只保留关键步骤
 | [fuyu-agent-harness](../../../.claude/skills/fuyu-agent-harness/SKILL.md) | 55 | 19 次、18 个会话 | 符合：只排顺序、列判断，现状和细节指向 `docs/` | 不动 |
 | `.claude/skills/fuyu-lead/SKILL.md`（后已移除） | 42 | 10 次 | 第 13 行末尾一句是历史记录（哪天在哪个 issue 上第一次用）；第 2 节第 4 条是一长段子会话约束 | 删掉历史句；`fuyu-task` 做出来后把第 4 条缩成一句指过去 |
 | [fuyu-release](../../../.claude/skills/fuyu-release/SKILL.md) | 41 | 2 次、1 个会话 | 符合：步骤和命令指向 `docs/features/updater.md` 和 `docs/releases/README.md` | 不动 |
-| [fuyu-video](../../../.claude/skills/fuyu-video/SKILL.md) | 95，带 `scripts/` | 0 次（只在 Windows 上做视频） | 「重装环境」一条和模型下载的细节属于环境搭建；「踩过的坑」13 条是陷阱，符合规范，但已经占了全文四分之一 | 环境搭建搬到 [video/README.md](../../../video/README.md)；以后再加坑先看能不能合并 |
+| [fuyu-video](../../../.claude/skills/fuyu-video/SKILL.md) | 95，带 `scripts/` | 0 次（只在 Windows 上做视频） | 「重装环境」一条和模型下载的细节属于环境搭建；「踩过的坑」13 条是陷阱，符合规范，但已经占了全文四分之一 | 环境搭建搬到 [src/video/README.md](../../../src/video/README.md)；以后再加坑先看能不能合并 |
 
 - 四个的描述都是英文加中文触发词，三个写了不适用的边界；长度离 500 行的上限很远，和真实仓库里签入的 skill 相当。
 - `fuyu-release` 有副作用、由人发起。Claude Code 文档建议这类流程加 `disable-model-invocation: true`、由用户输入 `/fuyu-release` 调用（[Extend Claude Code](https://code.claude.com/docs/en/features-overview)）；代价是说「发版」不再自动加载，改不改由用户定。

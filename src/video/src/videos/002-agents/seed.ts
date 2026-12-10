@@ -1,4 +1,4 @@
-import type { AgentSessionSummary } from "../../../../src/desktop/ui/features/agent-status/api";
+import type { AgentSessionSummary } from "../../../../desktop/ui/features/agent-status/api";
 import type { World } from "../../app/world";
 import type { Lang } from "../types";
 import { copyFor, type Copy } from "./copy";

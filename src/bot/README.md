@@ -3,7 +3,7 @@
 这里放围绕浮屿这个项目写的 QQ 机器人插件，不进入岛屿的发布产物。插件跑在自己部署的 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 上，QQ 由 [NapCat](https://github.com/NapNeko/NapCatQQ) 接入（AstrBot 的 aiocqhttp 平台，OneBot 11）。
 
 ```text
-bot/
+src/bot/
 └── astrbot/
     └── astrbot_plugin_fuyu_release/   # 发版后把分享图推到 QQ
 ```
@@ -23,7 +23,7 @@ bot/
 ## 测试
 
 ```bash
-cd bot/astrbot/astrbot_plugin_fuyu_release && python3 -m unittest discover -s tests
+cd src/bot/astrbot/astrbot_plugin_fuyu_release && python3 -m unittest discover -s tests
 ```
 
 ## astrbot_plugin_fuyu_release

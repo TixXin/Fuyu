@@ -15,9 +15,11 @@ src/
 │   ├── ui/          现在的 src/（React 界面，跑在 WebView 里，含 AGENTS.md）
 │   └── tauri/       现在的 src-tauri/（Rust 后端、tauri.conf.json、capabilities、crates，含 AGENTS.md）
 ├── mobile/          新的 Expo 手机 App（E113.6）
-└── website/         现在的 website/（官网，独立 Vite 项目）
+├── website/         现在的 website/（官网，独立 Vite 项目）
+├── video/           现在的 video/（宣传视频，第 5 步）
+└── bot/             现在的 bot/（QQ 机器人插件，第 5 步）
 packages/            两端共用的包（mobile-client、mobile-relay、插件 SDK），不动
-plugins/ scripts/ tests/ docs/ vendor/ video/ bot/   不动
+plugins/ scripts/ tests/ docs/ vendor/   不动
 index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只改里面的路径
 ```
 
@@ -113,6 +115,13 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 - 两台恢复自动派活，通知各会话新路径。
 - 已做：三份 `AGENTS.md`、`src-map.md`、`overview.md`「仓库目录」、`workflow/gate.md` 的路径和说法；本机在线的会话已通知。没做：仓库外的手册和代理记忆、Windows 主工作区 `E:\Projects\fuyu` 拉到新提交后挪 `src-tauri\target`、两台恢复自动派活（派活是 12-07 因别的事停的，恢复由用户定）。
 
+### 第 5 步：`video/`、`bot/` → `src/video/`、`src/bot/`
+
+- 用户 2026-12-10 加的一步：这两个也是能单独跑的应用。`plugins/`（旧版岛按 `main/plugins/…` 的地址读冻结的第 2 版市场，挪了旧用户的插件市场就坏）、`packages/`、`scripts/`、`tests/`、`vendor/` 仍不挪。
+- 先修两处第 2 步漏改的路径（视频渲染器关帧探针的判断、读岛屿音效的目录），再把超过 500 行的两份视频 CSS 在规则边界切开（进了 `src/` 就受行数检查），最后整个目录 `mv`，连没进仓库的 `node_modules`、`out`、`.browser` 一起走。
+- 改写：两个目录里指向外面的相对路径多退一层（视频的 `package.json` 脚本、`tsconfig.json`、`vite.config.ts` 的 `fs.allow`、渲染器按 `..` 拼的路径）；目录外的 `video/…`、`bot/…` 加上 `src/`；Vite 监听忽略、门禁 `fuyu-video` 那一行、`scripts/app-dirs.mjs` 的独立应用清单一起改。CI 分流不受影响：这两处改动和搬迁前一样只跑前端检查。
+- 过渡期：根 `.gitignore` 加 `/video/`、`/bot/`，别的工作区拉到新提交后留在旧位置的渲染产物和依赖不会变成未跟踪文件；Windows 主工作区拉到新提交后把 `video\out`、`video\node_modules`、`video\.browser` 挪进 `src\video\`。
+
 ## 验证
 
 每一步都跑：`pnpm mq:verify`（`pnpm verify`、全量回归页、`build:exe`、try CI），另跑 `pnpm check:doc-links`。第 3 步加跑 `pnpm heavy -- pnpm tauri build`，并在两台真机上启动打包产物，确认岛、设置、插件宿主都正常。
@@ -120,5 +129,5 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 ## 不做
 
 - 不改任何对外契约，不顺手改名、改格式、改逻辑。
-- 不挪 `packages/`、`plugins/`、`tests/`：它们服务所有端，不属于某一个应用。
+- 不挪 `packages/`、`plugins/`、`tests/`、`scripts/`、`vendor/`：它们服务所有端，不属于某一个应用；`plugins/` 还有旧版岛读的冻结市场文件。
 - 不调整 Cargo workspace 的组织方式：仍以 `src/desktop/tauri/Cargo.toml` 为根，`crates/` 跟着一起挪。

@@ -2,7 +2,7 @@
 
 本文件是仓库总规则，面向 AI 编程代理与协作者。规则按目录就近生效（冲突时以子目录为准）：
 
-- 修改 `src/desktop/ui/` 先读 [src/desktop/ui/AGENTS.md](src/desktop/ui/AGENTS.md)；修改 `src/desktop/tauri/` 先读 [src/desktop/tauri/AGENTS.md](src/desktop/tauri/AGENTS.md)。`src/website/`（官网）和 `src/mobile/`（手机 App）是独立应用，只守本文件；颜色、动效、多语言、无障碍检查不扫它们（`scripts/app-dirs.mjs`）。
+- 修改 `src/desktop/ui/` 先读 [src/desktop/ui/AGENTS.md](src/desktop/ui/AGENTS.md)；修改 `src/desktop/tauri/` 先读 [src/desktop/tauri/AGENTS.md](src/desktop/tauri/AGENTS.md)。`src/website/`（官网）、`src/mobile/`（手机 App）、`src/video/`（宣传视频）、`src/bot/`（QQ 机器人插件）是独立应用，只守本文件；颜色、动效、多语言、无障碍检查不扫它们（`scripts/app-dirs.mjs`）。
 - 目标架构、窗口清单与目录细节见 [docs/architecture/overview.md](docs/architecture/overview.md)。
 - 做 `docs/tasks` 任务或处理 issue：先读 [docs/tasks/README.md](docs/tasks/README.md) 并加载 `fuyu-task` skill。
 - **插件平台第 3 版（万物皆插件）**代码已完成，待真岛验收；开工先读 [docs/architecture/plugins/v3-progress.md](docs/architecture/plugins/v3-progress.md)；流程 [v3-workflow.md](docs/architecture/plugins/v3-workflow.md) 与方案 [v3-everything-plugin.md](docs/architecture/plugins/v3-everything-plugin.md) 不整份读，按它的「方案和流程什么时候查」读对应的节。第 2 版宿主与 SDK 已删，仅剩 `src/desktop/tauri/src/plugin_kernel/v2_migration.rs`、`v2_builtins.rs` 做迁移；`plugins/` 下冻结的第 2 版市场文件只给旧岛屿读，不再改。
@@ -10,7 +10,7 @@
 ## 通用开发约定
 
 - 和用户说话用中文（回复、计划、总结、提问、按钮、会话标题）；提交标题和 PR 标题用英文。
-- **代码和脚本不写注释**（用户定）：适用于 `src/`、`scripts/`、`tests/`、`packages/`、`bot/` 全部源码与脚本。解释"为什么"写进提交说明、`docs/` 或任务文件。唯一例外是工具指令（`eslint-disable*`、`@ts-expect-error` / `@ts-ignore`、`/// <reference>`、`#!`、`#Requires`、`@vite-ignore`）和发布给第三方插件开发者的 `*.d.mts` JSDoc。
+- **代码和脚本不写注释**（用户定）：适用于 `src/`、`scripts/`、`tests/`、`packages/` 全部源码与脚本。解释"为什么"写进提交说明、`docs/` 或任务文件。唯一例外是工具指令（`eslint-disable*`、`@ts-expect-error` / `@ts-ignore`、`/// <reference>`、`#!`、`#Requires`、`@vite-ignore`）和发布给第三方插件开发者的 `*.d.mts` JSDoc。
 - 优先复用现有组件、类型、工具函数和 CSS class，不为小改动引入新抽象层。
 - 前端状态继续用 `localStorage` 持久化，除非明确要求迁到文件、数据库或云同步。
 - 新增 Tauri 命令时同步更新 Rust handler、前端类型化封装和权限配置（细则见子目录规则）。
@@ -107,12 +107,12 @@
 src/desktop/ui/     # 桌面端 React 界面（src/desktop/ui/AGENTS.md）
 src/desktop/tauri/  # 桌面端 Tauri / Rust（src/desktop/tauri/AGENTS.md）：src/、crates/、examples/、capabilities/、tauri.conf.json
 src/website/        # 官网（独立 Vite 项目，不在 workspace，不进发布产物）
+src/video/ src/bot/ # 宣传视频与 QQ 机器人插件，不进发布产物
 tests/          # unit/、scripts/（node:test *.test.mjs）；regression/（*.html + *.tsx）
 vendor/         # 第三方代码（cordis/），豁免行数与无注释规则
 packages/       # plugin-base（禁 import src/）与插件开发工具，不进发布产物
 plugins/        # v3/official/ 官方插件 + 冻结的第 2 版市场，不进发布产物
 scripts/        # 发布、合并队列（mq/）、门禁（gate/）、各项检查与开发脚本
-video/ bot/     # 宣传视频与 QQ 机器人插件，不进发布产物
 .githooks/      # pre-push、pre-commit（main 提交必写文件名）、commit-msg（拒 Claude 署名行）
 docs/           # 文档与任务（docs/README.md、docs/tasks/）
 ```

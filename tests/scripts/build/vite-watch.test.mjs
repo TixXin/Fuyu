@@ -21,7 +21,7 @@ const IGNORED_PATHS = [
   "tests/regression/snapshots/settings/settings-feature-off.light.html",
   "src/desktop/tauri/src/agent_approval/decision.rs",
   "docs/tasks/G/G2.3.md",
-  "video/package.json",
+  "src/video/package.json",
   ".claude/skills/fuyu-task/SKILL.md",
 ];
 
@@ -42,7 +42,7 @@ test("WATCH_IGNORED_GLOBS covers non-runtime workspace directories", () => {
     "**/plugins/**",
     "**/tests/regression/snapshots/**",
     "**/docs/**",
-    "**/video/**",
+    "**/src/video/**",
     "**/.claude/**",
   ]);
 });

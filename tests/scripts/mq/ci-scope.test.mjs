@@ -98,7 +98,7 @@ test("code-checked docs and pure script changes run frontend but skip regression
     ["docs/assets/readme/island-zh.svg"],
     ["scripts/mq/wait.mjs", "tests/scripts/mq-wait.test.mjs"],
     ["tests/unit/screenshot/recording-trim.test.mjs", "docs/tasks/C/C229.md"],
-    ["bot/src/index.ts"],
+    ["src/bot/astrbot/astrbot_plugin_fuyu_release/main.py"],
   ];
   for (const files of cases) {
     assert.deepEqual(classifyCiScope(files, { event: "pull_request" }), FRONTEND_ONLY, JSON.stringify(files));

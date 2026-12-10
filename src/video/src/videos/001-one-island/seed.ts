@@ -1,7 +1,7 @@
 import type { World } from "../../app/world";
-import type { MediaState } from "../../../../src/desktop/ui/features/media/api";
-import type { AgentSessionSummary } from "../../../../src/desktop/ui/features/agent-status/api";
-import type { ClipboardHistoryItem } from "../../../../src/desktop/ui/features/clipboard/api";
+import type { MediaState } from "../../../../desktop/ui/features/media/api";
+import type { AgentSessionSummary } from "../../../../desktop/ui/features/agent-status/api";
+import type { ClipboardHistoryItem } from "../../../../desktop/ui/features/clipboard/api";
 import type { Lang } from "../types";
 import { copyFor, type Copy } from "./copy";
 

@@ -52,7 +52,7 @@ export const RULES = [
   },
   {
     id: "fuyu-video",
-    when: { paths: ["video/"], except: ["video/node_modules/"] },
+    when: { paths: ["src/video/"], except: ["src/video/node_modules/"] },
     require: { skill: "fuyu-video" },
     hint: "改 {target} 是在做宣传视频",
   },

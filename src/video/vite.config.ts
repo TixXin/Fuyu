@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { releaseDatesPlugin } from "../scripts/vite/release-dates.mjs";
+import { releaseDatesPlugin } from "../../scripts/vite/release-dates.mjs";
 
 const disableDevFrameProbe: Plugin = {
   name: "video-disable-dev-frame-probe",
@@ -19,7 +19,7 @@ export default defineConfig({
   server: {
     port: 1430,
     strictPort: false,
-    fs: { allow: [".."] },
+    fs: { allow: ["../.."] },
     ...(capturing ? { hmr: false, watch: null } : {}),
   },
 });

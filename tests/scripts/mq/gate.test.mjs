@@ -86,7 +86,7 @@ test("writes under src/ and src/desktop/tauri/ hit their rows; build output and 
   assert.equal(touches(rule("src-rules"), { tool_name: "NotebookEdit", tool_input: { notebook_path: "src/desktop/ui/x.ipynb" } }, ROOT), "src/desktop/ui/x.ipynb");
   assert.equal(touches(rule("src-rules"), shell("cd packages/plugin-base && cat > src/host/x.mjs <<'EOF'\nx\nEOF"), ROOT), null);
   assert.equal(touches(rule("src-rules"), { ...shell("sed -i '' 's/a/b/' api.ts"), cwd: join(ROOT, "src", "desktop", "ui", "features") }, ROOT), "src/desktop/ui/features/api.ts");
-  assert.equal(touches(rule("fuyu-video"), edit("video/src/cut.ts"), ROOT), "video/src/cut.ts");
+  assert.equal(touches(rule("fuyu-video"), edit("src/video/src/cut.ts"), ROOT), "src/video/src/cut.ts");
   assert.equal(touches(rule("fuyu-skill-writing"), edit(".claude/skills/fuyu-task/SKILL.md", "Write"), ROOT), ".claude/skills/fuyu-task/SKILL.md");
   assert.equal(touches(rule("fuyu-official-plugin"), edit("plugins/v3/official/weather/src/host.ts"), ROOT), "plugins/v3/official/weather/src/host.ts");
   assert.equal(touches(rule("fuyu-official-plugin"), edit("plugins/packages/dev.focusd.weather-1.0.0.zip"), ROOT), null);

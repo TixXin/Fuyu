@@ -2,21 +2,21 @@
 
 这里用代码做浮屿的宣传视频。画面里的岛屿不是录屏，也不是画出来的：它就是 `src/` 里真的前端，在浏览器里跑，Tauri 那一侧换成了一个假的后端。视频脚本按时间往假后端里放数据、发事件、点真的按钮，无界面浏览器一帧一帧截下来，ffmpeg 压成 MP4。
 
-为什么这样做、对比过哪些工具，见 [docs/research/product/ai-promo-videos.md](../docs/research/product/ai-promo-videos.md)。
+为什么这样做、对比过哪些工具，见 [docs/research/product/ai-promo-videos.md](../../docs/research/product/ai-promo-videos.md)。
 
-做一条新视频的顺序、核对方法和踩过的坑整理成了 skill：[.claude/skills/fuyu-video/SKILL.md](../.claude/skills/fuyu-video/SKILL.md)（旁白、配乐、拼静帧的脚本在它的 `scripts/` 里）。
+做一条新视频的顺序、核对方法和踩过的坑整理成了 skill：[.claude/skills/fuyu-video/SKILL.md](../../.claude/skills/fuyu-video/SKILL.md)（旁白、配乐、拼静帧的脚本在它的 `scripts/` 里）。
 
 ## 准备
 
 ```powershell
-cd video
+cd src/video
 pnpm install --ignore-workspace
 pnpm browser
 winget install Gyan.FFmpeg
 ```
 
 - `pnpm install --ignore-workspace`：这个目录不在 pnpm workspace 里，只装渲染用的两个包。React、Vite、TypeScript 用仓库根目录的，所以先在根目录 `pnpm install`。
-- `pnpm browser`：下载 chrome-headless-shell 到 `video/.browser/`（约 220 MB）。逐帧渲染要用它，普通 Chrome 不行。
+- `pnpm browser`：下载 chrome-headless-shell 到 `src/video/.browser/`（约 220 MB）。逐帧渲染要用它，普通 Chrome 不行。
 - ffmpeg 要在 `PATH` 里，或者渲染时用 `--ffmpeg <路径>` 指定。
 
 ## 常用命令
@@ -31,7 +31,7 @@ winget install Gyan.FFmpeg
 | 只渲染一段 | `pnpm render --from 18 --to 24`（没有声音） |
 | 类型检查 | `pnpm check` |
 
-成片和静帧在 `video/out/<视频 id>/`，不进仓库。默认 1920×1080、60 帧；`--scale 3` 出 3840×2160，`--fps 30` 出 30 帧。
+成片和静帧在 `src/video/out/<视频 id>/`，不进仓库。默认 1920×1080、60 帧；`--scale 3` 出 3840×2160，`--fps 30` 出 30 帧。
 
 ## 已有的视频
 
@@ -45,7 +45,7 @@ winget install Gyan.FFmpeg
 
 ## README 里的动图和截图
 
-仓库首页 README 的动图和截图都从 `001-one-island` 出，放在 `docs/assets/readme/`，中英各一份，文件名以 `-zh` / `-en` 结尾。README 里链接的完整视频是 Release `media-assets` 里的 `promo-001-one-island.mp4`（中文）和 `promo-001-one-island-en.mp4`（英文），不进仓库，更新用 `gh release upload media-assets <文件>#<名字> --clobber`。这条视频或岛屿的界面改了之后，在 `video/` 里重出一遍（下面是中文版，英文版把 `zh` 换成 `en`，成片的文件名加 `-en`）：
+仓库首页 README 的动图和截图都从 `001-one-island` 出，放在 `docs/assets/readme/`，中英各一份，文件名以 `-zh` / `-en` 结尾。README 里链接的完整视频是 Release `media-assets` 里的 `promo-001-one-island.mp4`（中文）和 `promo-001-one-island-en.mp4`（英文），不进仓库，更新用 `gh release upload media-assets <文件>#<名字> --clobber`。这条视频或岛屿的界面改了之后，在 `src/video/` 里重出一遍（下面是中文版，英文版把 `zh` 换成 `en`，成片的文件名加 `-en`）：
 
 ```powershell
 pnpm render --v 001-one-island --lang zh
@@ -78,7 +78,7 @@ ffmpeg -y -i out\001-one-island\still-zh-018.00.png -vf "crop=1920:240:0:0,scale
 ## 目录
 
 ```text
-video/
+src/video/
 ├── index.html            舞台页面：桌面、镜头、字幕、光标、结尾卡
 ├── app.html              岛屿页面：真的前端加假后端，嵌在舞台里
 ├── src/
@@ -131,4 +131,4 @@ video/
 页面里的时钟默认是 10:24。要让界面上显示别的时间（例如新消息的到达时间），在视频文件夹里放 `render.json`：`{ "clock": "11:19:55" }`。
 ## 声音
 
-`sound("名字")` 在时间表里记一个声音，渲染结束时由 ffmpeg 混进去。`start`、`approval`、`ack`、`complete` 是岛屿自带的音效（`src/desktop/ui/assets/sounds/thumb-piano/`，原创，MIT）；`click` 和 `whoosh` 是 ffmpeg 现合成的。没有配乐：要加的话放一首确认可商用的曲子进 `video/assets/`，在这里记下来源和授权。
+`sound("名字")` 在时间表里记一个声音，渲染结束时由 ffmpeg 混进去。`start`、`approval`、`ack`、`complete` 是岛屿自带的音效（`src/desktop/ui/assets/sounds/thumb-piano/`，原创，MIT）；`click` 和 `whoosh` 是 ffmpeg 现合成的。没有配乐：要加的话放一首确认可商用的曲子进 `src/video/assets/`，在这里记下来源和授权。

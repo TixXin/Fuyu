@@ -8,7 +8,7 @@ export const WATCH_IGNORED_DIRS = [
   "plugins",
   "tests/regression/snapshots",
   "docs",
-  "video",
+  "src/video",
   ".claude",
 ];
 

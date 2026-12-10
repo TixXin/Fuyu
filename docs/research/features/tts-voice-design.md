@@ -1,6 +1,6 @@
 # 用本地 TTS 给宣传片「造」一个旁白音色
 
-> 日期：2026-11-17。问题：浮屿宣传片（约 2 分钟，中英两版，语气轻快、像产品片、不要播音腔）怎么用本地 TTS 创作一个合适的旁白音色，而不只是克隆现成的声音；机器是 GTX 1050 Ti 4 GB 显存、16 GB 内存，声音要公开发布。范围：CosyVoice 仓库（README、`example.py`、`cosyvoice/cli/cosyvoice.py`、`cli/frontend.py`、`utils/common.py`、`tokenizer/tokenizer.py`）和 Fun-CosyVoice3 模型卡；Qwen3-TTS 仓库和 VoiceDesign 模型卡；VoxCPM 仓库；Parler-TTS mini v1 模型卡；WebSearch「Qwen3-TTS VoiceDesign license VRAM」「open source TTS voice design Apache」。Breeze TTS 2 已排除（要约 8 GB 显存，权重非商用）。相关任务：无。现有做法见 `fuyu-video` skill「旁白」一节和 `video/voice/synth.py`。
+> 日期：2026-11-17。问题：浮屿宣传片（约 2 分钟，中英两版，语气轻快、像产品片、不要播音腔）怎么用本地 TTS 创作一个合适的旁白音色，而不只是克隆现成的声音；机器是 GTX 1050 Ti 4 GB 显存、16 GB 内存，声音要公开发布。范围：CosyVoice 仓库（README、`example.py`、`cosyvoice/cli/cosyvoice.py`、`cli/frontend.py`、`utils/common.py`、`tokenizer/tokenizer.py`）和 Fun-CosyVoice3 模型卡；Qwen3-TTS 仓库和 VoiceDesign 模型卡；VoxCPM 仓库；Parler-TTS mini v1 模型卡；WebSearch「Qwen3-TTS VoiceDesign license VRAM」「open source TTS voice design Apache」。Breeze TTS 2 已排除（要约 8 GB 显存，权重非商用）。相关任务：无。现有做法见 `fuyu-video` skill「旁白」一节和 `src/video/voice/synth.py`。
 
 ## 结论
 

@@ -12,7 +12,7 @@
 | 4 | README 各语言和 roadmap 的代理家数改 21；offline-bundle、actions 状态改已实现；motion、`dev:lane`、索引缺项等更正；5 份已完成计划和 lanes 移 history |
 | 5 | G1.29、G1.30、G1.31、E77.8 标已完成并归档（issue 本来就已关） |
 | 6 | 新增 `pnpm check:doc-age`：状态行写着草案、进行中等且超过 30 天没改的文档只提醒不挂 |
-| 7 | 6 个宣传视频（~78 MB）迁至 GitHub prerelease `media-assets`，更新全部 README、`video/README.md`、`fuyu-video` skill 和官网配置，删仓库内 mp4 |
+| 7 | 6 个宣传视频（~78 MB）迁至 GitHub prerelease `media-assets`，更新全部 README、`src/video/README.md`、`fuyu-video` skill 和官网配置，删仓库内 mp4 |
 | 8 | 合并全部 Mac / Windows 真机验收任务与 `macos-port-plan.md` 清单为 [real-device-checklist-mac.md](../testing/real-device-checklist-mac.md) 和 [real-device-checklist-windows.md](../testing/real-device-checklist-windows.md)；压缩 C190.5、C191.6 实测日志；F39.6 清理 23 天过期认领并转「待用户确认」 |
 | 9 | 复核 `todos-lifecycle.md`、`screenshot-v5-plan.md`、`macos-port-plan.md`（标 G1.15 不做并勾选 2026-12-07 已验项），删残留 `official-plugins-listing-preview/` |
 | 10 | 新增 `pnpm check:doc-index`（并入 `pnpm check` 与 CI `docs` job）自动校验 `docs/README.md`、`research/README.md`、`investigations/README.md` 索引覆盖；全部顶层 `docs/architecture/*.md` 补 `status` 与 `last_reviewed` front matter 并由 `check:doc-age` 识别 |
@@ -79,7 +79,7 @@
 
 ## 六、大二进制
 
-- `docs/assets` 6 个 mp4 共 68MB、2 个 gif 共 9.9MB，前 8 名（promo-004/005/001 的中英版和 tour-en/zh.gif）都被 README、`docs/readme/*` 和 website 引用，不能直接删。mp4 由 `video/` 的 `pnpm render` 生成但依赖 `video/assets` 的 76 个 mp3（12.95MB），不是一键。
+- `docs/assets` 6 个 mp4 共 68MB、2 个 gif 共 9.9MB，前 8 名（promo-004/005/001 的中英版和 tour-en/zh.gif）都被 README、`docs/readme/*` 和 website 引用，不能直接删。mp4 由 `src/video/` 的 `pnpm render` 生成但依赖 `src/video/assets` 的 76 个 mp3（12.95MB），不是一键。
 - 死图可删：`tasks/E64.2/*` 4 张（约 0.77MB）、`tasks/B41/{dark,light}.png`（约 0.27MB）。
 - 长期：视频、gif 迁 GitHub Release asset 或 LFS，README 改链接；这会动 README 和官网引用，需要单独评估。
 
