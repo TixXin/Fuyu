@@ -244,9 +244,10 @@ declare module "cordis" {
        * `settings.layout/v1` (experimental: list `"settings.layout/v1"` in `fuyu.experimental`) registers an
        * alternative outer layout shell for the Settings window. Provide `title` and `description` (`LocalizedText`),
        * and optionally `defaultSize: { width, height }` and `initialCategory`. The component receives
-       * `SettingsLayoutProps` (`children`, `categories`, `activeCategory`, `onSelectCategory`, `onFocusRow`,
-       * `search`, `layoutSwitch`, `titleAction`, `windowControls`, `devBar`, `featureSwitches`, `whatsNew`, `env`).
-       * Built-in `"classic"` is protected and cannot be replaced.
+       * `SettingsLayoutProps` (`children`, `categories`, `groupLabels`, `activeCategory`, `onSelectCategory`,
+       * `onFocusRow`, `search`, `layoutSwitch`, `titleAction`, `windowControls`, `devBar`, `featureSwitches`,
+       * `whatsNew`, `env`). Mark your search `<input>` with `data-settings-search` so Cmd/Ctrl+F and Cmd/Ctrl+K
+       * focus it automatically. Built-in `"classic"` is protected and cannot be replaced.
        */
       add(name: SlotName, item: { id: string; order?: number; component: unknown; [meta: string]: unknown }): () => Promise<void>;
     };
@@ -290,6 +291,7 @@ export interface SettingsLayoutSearchHit {
 
 export interface SettingsLayoutFeatureSwitch {
   readonly id: string;
+  readonly categoryId: string;
   readonly label: string;
   readonly enabled: boolean;
   readonly available: boolean;
@@ -300,6 +302,7 @@ export interface SettingsLayoutProps {
   readonly children: ReactNode;
   readonly activeCategory: string;
   readonly categories: readonly SettingsLayoutCategory[];
+  readonly groupLabels: Readonly<Record<string, string>>;
   readonly pageTitle: string;
   readonly pageWidth: "standard" | "wide";
   readonly onSelectCategory: (categoryId: string) => void;
@@ -317,6 +320,7 @@ export interface SettingsLayoutProps {
   };
   readonly env: {
     readonly isMacOS: boolean;
+    readonly locale: string;
     readonly tone: "dark" | "light";
     readonly reducedMotion: boolean;
     readonly entering: boolean;

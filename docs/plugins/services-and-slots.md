@@ -123,7 +123,7 @@
 | `settings.category/v1` | `settings` | `list` | 2 | `group`, `icon`, `tabs`, `available`, `feature`, `aliases` | 设置窗口左侧导航栏的一级分类 |
 | `settings.section/v1` | `settings` | `list` | 4 | `category`（按 `category` 分组） | 设置窗口某个分类页内的配置分组卡片 |
 | `settings.runner/v1` | `settings` | `list` | 1 | 无 | 设置窗口无界面挂钩 |
-| `settings.layout/v1` | `settings` | `list` | 2 | `title`, `description`, `defaultSize`, `initialCategory` | 设置窗口整体布局外壳（实验接口，须在 `fuyu.experimental` 声明 `"settings.layout/v1"`，禁止替换内置 `"classic"`）：组件收到 `SettingsLayoutProps`（`children`、`categories`、`activeCategory`、`onSelectCategory`、`onFocusRow`、`search`、`layoutSwitch`、`titleAction`、`windowControls`、`devBar`、`featureSwitches`、`whatsNew`、`env`）；宿主内置独立崩溃降级、`Cmd/Ctrl+Shift+L` 逃生快捷键、漏渲染 `layoutSwitch` 兜底浮钮与安全模式锁定；审核红线禁止探测密码/密钥框、捕获级窃听键盘输入、使用 `MutationObserver` 或隐藏宿主护栏 |
+| `settings.layout/v1` | `settings` | `list` | 2 | `title`, `description`, `defaultSize`, `initialCategory` | 设置窗口整体布局外壳（实验接口，须在 `fuyu.experimental` 声明 `"settings.layout/v1"`，禁止替换内置 `"classic"`）：组件收到 `SettingsLayoutProps`（`children`、`categories`、`groupLabels`、`activeCategory`、`onSelectCategory`、`onFocusRow`、`search`、`layoutSwitch`、`titleAction`、`windowControls`、`devBar`、`featureSwitches`、`whatsNew`、`env`）；给搜索框加 `data-settings-search` 可自动接入 `Cmd/Ctrl+F` 与 `Cmd/Ctrl+K` 聚焦；宿主内置独立崩溃降级、`Cmd/Ctrl+Shift+L` 逃生快捷键、漏渲染 `layoutSwitch` 兜底浮钮与安全模式锁定；审核红线禁止探测密码/密钥框、捕获级窃听键盘输入、使用 `MutationObserver` 或隐藏宿主护栏 |
 | `plugin-window.view/v1` | `plugin-window` | `list` | 8 | `windowId`, `title` | 独立插件窗口（宿主代码用 `ctx.windows` 打开）的内容视图插槽。2026-12-04 转正，不用再在 `fuyu.experimental` 里写 `"windows/v1"`，写了的 `fuyu-plugin check` 提示 `not-experimental`，市场照收 |
 
 ### 插件的岛页面（`island.page/v1`）

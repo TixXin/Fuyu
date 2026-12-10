@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LOCALE_CODES, useLocale, useTranslation } from "../../i18n";
 import { usePinyin } from "../../lib/pinyin/usePinyin";
 import { isMacOS } from "../../lib/platform";
@@ -64,6 +64,7 @@ export function useSettingsLayoutProps({
   const { locale } = useLocale();
   const [searchEntries, setSearchEntries] = useState<SettingsSearchEntry[] | null>(getCachedSearchEntries);
   const [searchUsed, setSearchUsed] = useState(false);
+  const searchUsedRef = useRef(false);
   const pinyin = usePinyin(searchUsed);
 
   useEffect(() => {
@@ -108,6 +109,7 @@ export function useSettingsLayoutProps({
     const firstPageOf = (feature: SettingsFeature): SettingsCategory => (feature === "agents" ? "agents" : feature);
     return SETTINGS_FEATURES.map((feature) => ({
       id: feature,
+      categoryId: firstPageOf(feature),
       label: labelOf(feature),
       enabled: switches[feature].on,
       available: available(firstPageOf(feature)),
@@ -118,7 +120,10 @@ export function useSettingsLayoutProps({
   const search = useCallback(
     (query: string): readonly SettingsLayoutSearchHit[] => {
       if (query.trim() === "") return [];
-      if (!searchUsed) setSearchUsed(true);
+      if (!searchUsedRef.current) {
+        searchUsedRef.current = true;
+        queueMicrotask(() => setSearchUsed(true));
+      }
       if (!searchEntries) return [];
       const visible = searchEntries.filter((entry) => available(entry.page));
       return searchSettingsRows(query, visible, locale, LOCALE_CODES, pinyin).map((hit) => ({
@@ -129,7 +134,7 @@ export function useSettingsLayoutProps({
         ...(hit.description ? { hint: hit.description } : {}),
       }));
     },
-    [available, locale, pinyin, searchEntries, searchUsed, t.settings.categories],
+    [available, locale, pinyin, searchEntries, t.settings.categories],
   );
 
   const pageTitle = useMemo(() => {
@@ -149,18 +154,22 @@ export function useSettingsLayoutProps({
   const env = useMemo(
     () => ({
       isMacOS,
+      locale,
       tone: (light ? "light" : "dark") as "dark" | "light",
       reducedMotion,
       entering,
     }),
-    [entering, light, reducedMotion],
+    [entering, light, locale, reducedMotion],
   );
+
+  const groupLabels = useMemo<Readonly<Record<string, string>>>(() => ({ ...t.settings.categories.groups }), [t.settings.categories.groups]);
 
   return useMemo<SettingsLayoutProps>(
     () => ({
       children,
       activeCategory,
       categories,
+      groupLabels,
       pageTitle,
       pageWidth: pageWidthOf(activeCategory),
       onSelectCategory,
@@ -181,6 +190,7 @@ export function useSettingsLayoutProps({
       devBar,
       env,
       featureSwitches,
+      groupLabels,
       layoutSwitch,
       onFocusRow,
       onSelectCategory,

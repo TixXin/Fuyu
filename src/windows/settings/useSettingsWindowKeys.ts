@@ -17,15 +17,17 @@ export function useSettingsWindowKeys() {
         void getCurrentWindow().close().catch(failed);
         return;
       }
-      if (!isMacOS || !event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const primary = isMacOS ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+      if (!primary || event.altKey || event.shiftKey) return;
       const key = event.key.toLowerCase();
-      if (key === "w") {
+      if (isMacOS && key === "w") {
         event.preventDefault();
         void getCurrentWindow().close().catch(failed);
-      } else if (key === "m") {
+      } else if (isMacOS && key === "m") {
         event.preventDefault();
         void getCurrentWindow().minimize().catch(failed);
-      } else if (key === "f") {
+      } else if (key === "f" || key === "k") {
+        if (document.querySelector(MODAL_DIALOG)) return;
         const search = document.querySelector<HTMLInputElement>(SEARCH_INPUT);
         if (!search) return;
         event.preventDefault();
