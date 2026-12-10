@@ -191,7 +191,7 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
    - 校验四处版本号一致、`docs/releases/vX.Y.Z.md` 存在且不是草稿、版本号和发布说明没有未提交改动、当前提交已在 GitHub 上、`gh` 已登录，并先读一次官网的 `/api/update/stable/latest.json`：读不到时立刻提示并推到手机（官网接口挂了，最后的导入会失败），发布照常继续，可以先修官网，或加 `--no-site` 之后补导入。工作区里别的文件有改动不要紧：安装包不在本机工作区里编（F35）；
    - 触发 `.github/workflows/release-windows.yml` 和 `release-macos.yml`，在 GitHub 的 runner 上按当前提交编 Windows 的 NSIS、MSI 和 Mac 的 dmg（两边同时跑，构建时不碰任何 Secrets 里的 updater 私钥），本机等它们跑完，下载到主工作区的 `src/desktop/tauri/target/publish/release`，再用本机的 updater 私钥签出各自的 `.sig`。设计和密钥的取舍见 [release-ci.md](/docs/architecture/release-ci.md)；
    - 断点续跑（v0.3.17-beta.4 复盘 #7）：Windows 或 Mac 的构建在 GitHub 上一跑成功，就把运行编号记进 `target/publish/prebuild.json`（`built` 列出成功的平台），下载签好后再把文件和 SHA-256 清单拷进 `target/publish/prebuilt/`。这一版后面哪一步失败，再跑 `pnpm release` 时同一版本、同样文件的平台直接拿这次的结果，日志里每个平台一行 `Reusing the … build that already succeeded`，只重新编没成功的那个；没成功的运行从记录里删掉，下次重新开始编。`--no-prebuild` 不用这些记录，两边都重编；发布成功后记录删掉；
-   - 加 `--local` 时照旧在本机编 Windows 版：生成 `src/desktop/tauri/tauri.release.conf.json`（公钥 + `createUpdaterArtifacts`，该文件已被 git 忽略），`tauri build --config` 出带签名的 NSIS、MSI 安装包与各自 `.sig`，这时要求整个工作区没有未提交改动。GitHub Actions 不可用时用它兜底。构建统一落在主工作区的 `src/desktop/tauri/target/publish`（D24，`scripts/build-dirs.mjs`），每次都是增量编译；同一台机器上已有一份 `pnpm release` 在跑（`target/publish/.release.lock`，进程还活着）时，后启动的直接报错退出，不排队，免得同一版本发两次（D121.5）。`pnpm prune:target` 也清理这个目录；
+   - 加 `--local` 时不用 GitHub Actions 编（「发版 本地」「发 beta 本地」就是它）。在 Mac 上跑：Windows 版交给 `pnpm heavy` 的 Windows 远程机器（`~/.config/fuyu-heavy/remote.json`，即 winrel）编，Mac 版在本机编（等于同时加了 `--mac-local`，见下面「在本机编 Mac 版」），细节见「Mac 上的 `--local`」。在 Windows 上跑：生成 `src/desktop/tauri/tauri.release.conf.json`（公钥 + `createUpdaterArtifacts`，该文件已被 git 忽略），`tauri build --config` 出带签名的 NSIS、MSI 安装包与各自 `.sig`，这时要求整个工作区没有未提交改动。GitHub Actions 不可用时用它兜底。构建统一落在主工作区的 `src/desktop/tauri/target/publish`（D24，`scripts/build-dirs.mjs`），每次都是增量编译；同一台机器上已有一份 `pnpm release` 在跑（`target/publish/.release.lock`，进程还活着）时，后启动的直接报错退出，不排队，免得同一版本发两次（D121.5）。`pnpm prune:target` 也清理这个目录；
    - 生成 `latest.json`；
    - 生成两种安装包的 `SHA256SUMS.txt`；
    - 创建指向当前提交的 Release 草稿，上传安装包、`.sig`、`latest.json` 与校验文件；
@@ -236,6 +236,16 @@ GitHub 的 Apple 芯片 runner 不够时（v0.3.17-beta.4 复盘：7 次 Mac 任
 - **`--mac-local`**：一开始就在本机编，不触发 GitHub 的 Mac 构建、不用 Mac 预构建；证书没配好时在开始任何构建之前就停下。想先试一遍不发布：`pnpm release --no-upload --mac-local`（Windows 照常在 GitHub 上编，什么都不上传）。
 - **和 CI 一样的做法**：`node scripts/release/mac-build.mjs config` 写发布配置，`pnpm tauri build --ci --bundles app,dmg` 带 `tauri.bundle-macos.conf.json` 和 `tauri.release.conf.json`，`APPLE_SIGNING_IDENTITY` 设成同一张 `Fuyu Self-Signed Code Signing`，编在主工作区的 `src/desktop/tauri/target/publish`（增量）。编完核对 `codesign --verify --deep --strict`、`codesign -dv` 里有 `Authority=Fuyu Self-Signed Code Signing`（签名不是这张证书就不发：用户会被要求重新授权）、打包进去的插件资源和命令行工具，再打成 `Fuyu_<版本>_aarch64.app.tar.gz` 和 dmg 放进 `target/publish/release/macos`，用 updater 私钥签名，后面和 CI 的产物走同一条路。CI 里「启动 15 秒看会不会退出」这一步本机不做：发版机上正开着浮屿，同一个应用标识的第二个进程会被单实例锁交给它。
 - 本机编的 Mac 版不记进 `prebuild.json`，重跑 `pnpm release` 会再编一次（增量，比第一次快）。
+
+#### Mac 上的 `--local`
+
+`scripts/release/windows-remote.mjs` 把 Windows 版交给 winrel 编，再拉回 Mac 签名：
+
+- 经 `pnpm heavy` 的远程通道把当前提交送到 winrel，在重池 worktree（带 Rust 增量缓存）里跑 `node scripts/release/windows-build.mjs remote <版本> <远程目录>`：和 `release-windows.yml` 同样的 `config` → `pnpm tauri build --ci --config src/desktop/tauri/tauri.release.conf.json --bundles nsis,msi` → `collect`，再跑 `windows-release-smoke.ps1 -ManifestOnly` 核对清单，产物复制到 `<root>/out/release-windows-<版本>`。
+- 不在 winrel 上启动编出来的 `fuyu.exe`：那台是装着浮屿、挂着各家 agent 钩子的测试机，起第二个浮屿会改动真实数据。发布后照常在 GitHub 的干净 Windows runner 上做安装冒烟（`--no-smoke-test` 可跳过）。
+- 用 `scp -r` 拉回 `target/publish/release`，目录结构和 CI 产物一样，之后核对文件齐全、用 updater 私钥签名，和 CI 下载的走同一条路。
+- winrel 连不上或编译失败时什么都不发布，去掉 `--local` 改回 GitHub 编。Mac 上没有远程配置时在开始任何构建之前就停下。
+- 不触发 GitHub 构建、不用预构建、不记进 `prebuild.json`；要求整个工作区干净（远程拿的是提交）。先编 Windows 再编 Mac，两边不并行。
 
 **一次性准备（用户自己做，脚本不碰钥匙串和密码）**：证书就是 CI 用的那张，在 `~/.tauri/fuyu/macos/`（见上面 Mac 版一节，**不要重新生成**，缺了从备份拷回来）。
 

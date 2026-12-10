@@ -13,6 +13,7 @@ import { smokeTest } from "./smoke-test.mjs";
 import { GIVE_UP_ENV, SHORTAGE_LIMIT_MS } from "./ci-build.mjs";
 import { finishMacBuild, macFiles, startMacBuild } from "./mac-build.mjs";
 import { buildMacHere, localMacProblem } from "./mac-local.mjs";
+import { buildWindowsRemote, windowsRemoteProblem } from "./windows-remote.mjs";
 import { finishWindowsBuild, stageWindowsMsix, startWindowsBuild, windowsFiles, writeWindowsMsix, writeWindowsPortable } from "./windows-build.mjs";
 import { checkExe } from "./comctl32-check.mjs";
 import { changedFiles, dropRun, forgetPrebuild, matchingPrebuild, OUTSIDE_INSTALLER, readPrebuild, rememberBuild, reusedRuns } from "./prebuild.mjs";
@@ -47,9 +48,10 @@ const baseUrl = baseFlag >= 0 ? args[baseFlag + 1] : "";
 const upload = !args.includes("--no-upload");
 const issueComments = !args.includes("--no-issue-comments");
 const smoke = !args.includes("--no-smoke-test");
-const macHere = args.includes("--mac-local");
-const withMac = (upload || macHere) && !args.includes("--no-mac");
 const local = args.includes("--local");
+const windowsRemote = local && process.platform === "darwin";
+const macHere = args.includes("--mac-local") || windowsRemote;
+const withMac = (upload || macHere) && !args.includes("--no-mac");
 const shareImage = !args.includes("--no-share-image");
 const usePrebuild = !args.includes("--no-prebuild");
 const toSite = !args.includes("--no-site");
@@ -161,8 +163,12 @@ let record = null;
 const macLocal = { problem: () => localMacProblem(run), build: () => buildMacHere(run, { version, dir: MAC_DIR, target: PUBLISH_TARGET }) };
 if (withMac && macHere) {
   const why = macLocal.problem();
-  if (why) fail(`--mac-local: ${why}.\nNothing was built or published.`);
+  if (why) fail(`${windowsRemote ? "--local" : "--mac-local"}: ${why}.\nNothing was built or published.`);
   macBuild = { here: true };
+}
+if (windowsRemote) {
+  const why = windowsRemoteProblem();
+  if (why) fail(`--local: ${why}.\nNothing was built or published.`);
 }
 if ((withMac && !macHere) || !local) {
   const revision = run("git", ["rev-parse", "HEAD"], { capture: true }).stdout.trim();
@@ -196,6 +202,9 @@ const windowsAhead = windowsBuild && takeAhead("windows", RELEASE_DIR);
 if (windowsBuild && !windowsAhead) {
   const problem = finishWindowsBuild(run, { repo: REPO, version, since: windowsBuild.since, runId: windowsBuild.runId, releaseDir: RELEASE_DIR, onBuilt: succeeded("windows") });
   if (problem) failBuild("windows", `${problem}\nNothing was published. Fix it, or pass --local to build Windows on this machine${windowsBuild.runId ? ", or --no-prebuild to build again" : ""}.`);
+} else if (windowsRemote) {
+  const problem = buildWindowsRemote({ version, releaseDir: RELEASE_DIR });
+  if (problem) fail(`${problem}\nNothing was published. Drop --local to build Windows on GitHub Actions.`);
 } else if (!windowsBuild) {
   await buildLocally();
   releaseClock.done("Windows local build", "Built Windows on this machine.");

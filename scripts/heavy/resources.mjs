@@ -31,7 +31,7 @@ function countTestFiles(words) {
 export function classifyJob(command) {
   const words = command.map(String);
   const joined = words.join(" ");
-  if (words.some((word) => /(^|[\\/])build-exe\.mjs$/.test(word)) || /\bbuild:exe\b|\btauri\s+build\b/.test(joined)) {
+  if (words.some((word) => /(^|[\\/])(build-exe|windows-build)\.mjs$/.test(word)) || /\bbuild:exe\b|\btauri\s+build\b/.test(joined)) {
     return { tier: "rust-release", pool: "rust", cpu: 8, ramGB: 6, localEligible: false };
   }
   if (isCargoBuild(words)) {

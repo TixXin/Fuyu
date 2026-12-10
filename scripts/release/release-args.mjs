@@ -5,7 +5,9 @@ export const RELEASE_USAGE = `Usage: pnpm release [--base-url <https url>] [${SW
 Builds, signs and publishes the version already set by pnpm release:version.
   --base-url <url>       download base for latest.json (HTTPS)
   --no-upload            build only, publish nothing (also skips the Mac build, unless --mac-local)
-  --local                build Windows on this machine instead of GitHub Actions
+  --local                build on our own machines instead of GitHub Actions: on Windows,
+                         Windows here; on a Mac, Windows on the pnpm heavy Windows machine
+                         and the Mac version here (same as --mac-local)
   --no-mac               release Windows only
   --mac-local            build the Mac version on this Mac instead of GitHub Actions
                          (on a Mac this also happens by itself once GitHub has no runner)
