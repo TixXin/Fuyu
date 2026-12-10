@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>浮屿手机远控 · 设计预览（第三版）</title>
+<title>浮屿手机远控 · 设计预览（第四版）</title>
 <style>
   :root { --page-bg: #e6e4df; --page-text: #18181e; --page-muted: rgba(24, 24, 30, 0.62); --page-card: #f4f2ed; --page-border: rgba(24, 24, 30, 0.1); }
   @media (prefers-color-scheme: dark) { :root { --page-bg: #0a0a0b; --page-text: #f8f6f0; --page-muted: rgba(248, 246, 240, 0.6); --page-card: #161618; --page-border: rgba(248, 246, 240, 0.1); } }
@@ -44,7 +44,7 @@
 
   .topbar { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 20px 6px; }
   .mark { display: flex; align-items: center; gap: 8px; }
-  .mark img { width: 36px; height: 27px; }
+  .mark .fj { margin-right: 2px; }
   .mark b { font-size: 25px; font-weight: 800; letter-spacing: -0.02em; }
   .mark span { font-size: 13px; color: var(--subtle); font-weight: 600; letter-spacing: 0.04em; margin-top: 6px; }
   .actions { display: flex; gap: 18px; align-items: center; }
@@ -62,11 +62,6 @@
   .appicon.lg { width: 44px; height: 44px; border-radius: 11px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 
   .hero { flex: 1; position: relative; display: flex; flex-direction: column; overflow: hidden; }
-  .hero::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 6px 6px; -webkit-mask-image: radial-gradient(ellipse 75% 55% at 55% 35%, #000 25%, transparent 75%); mask-image: radial-gradient(ellipse 75% 55% at 55% 35%, #000 25%, transparent 75%); pointer-events: none; }
-  .hero .art { flex: 1; position: relative; }
-  .hero .art canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  @keyframes bob { 50% { transform: translateY(-8px); } }
-  @media (prefers-reduced-motion: reduce) { .live canvas { animation: none; } }
   .copy { flex: none; padding: 0 28px 46px; position: relative; z-index: 1; }
   .copy .eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 10px; }
   .copy .acts { display: flex; align-items: center; gap: 18px; }
@@ -100,7 +95,7 @@
   .ask .acts { display: flex; gap: 8px; justify-content: flex-end; }
   .tobottom { position: absolute; right: 12px; bottom: 12px; display: inline-flex; gap: 6px; align-items: center; height: 34px; padding: 0 12px; border-radius: 17px; background: var(--fill); font-size: 13px; font-weight: 600; }
   .live { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 0 10px; font-size: 13px; color: var(--muted); }
-  .live canvas { width: 30px; height: 23px; animation: bob 2.4s ease-in-out infinite; }
+
   .dock { flex: none; display: flex; gap: 10px; align-items: center; padding: 0 16px 34px; }
   .round { width: 56px; height: 56px; border-radius: 28px; background: var(--fill); display: grid; place-items: center; flex: none; }
   .talk { flex: 1; height: 64px; border-radius: 32px; background: var(--ink); color: var(--on-ink); display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 19px; font-weight: 700; letter-spacing: 0.04em; }
@@ -233,16 +228,119 @@
   .lv { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px; background: var(--fill); color: var(--muted); }
   .lv.lv-w { background: var(--wait-soft); color: var(--wait); }
   .lv.lv-c { background: var(--danger-soft); color: var(--danger); }
+  .fj { display: inline-block; position: relative; flex: none; vertical-align: middle; }
+  .fj svg { width: 100%; height: 100%; display: block; }
+  .fj canvas { position: absolute; image-rendering: pixelated; pointer-events: none; }
+  .fj .e { fill: #1d1b22; }
+  .fj .l { fill: none; stroke: #1d1b22; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+  .fj[data-style="vector"][data-mood="running"] .fj-body { animation: fj-bob 1.2s ease-in-out infinite; }
+  .fj[data-style="vector"][data-mood="waiting"] .fj-body { animation: fj-hop 2.4s ease-in-out infinite; }
+  .fj[data-style="vector"][data-mood="sleep"] .fj-body, .fj[data-style="vector"][data-mood="idle"] .fj-body { animation: fj-bob 4.8s ease-in-out infinite; }
+  @keyframes fj-bob { 50% { transform: translateY(-1.2px); } }
+  @keyframes fj-hop { 0%, 40%, 100% { transform: translateY(0); } 10%, 30% { transform: translateY(-3px); } }
+  .alt { font-size: 15px; font-weight: 600; color: var(--muted); }
+  .va-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: 6px; }
+  .va-desk { width: 330px; height: 236px; border-radius: 18px 18px 6px 6px; background: var(--surface); border: 1.5px solid var(--border); position: relative; box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+  .va-menubar { height: 20px; border-bottom: 1px solid var(--border); display: flex; gap: 5px; align-items: center; padding: 0 10px; }
+  .va-menubar i { width: 7px; height: 7px; border-radius: 50%; background: var(--fill); }
+  .va-island { position: absolute; top: 28px; left: 50%; transform: translateX(-50%); height: 30px; border-radius: 15px; background: #0b0b0c; color: #f5f4f0; display: flex; align-items: center; gap: 7px; padding: 0 13px 0 9px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .va-drop { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); background: #0b0b0c; color: #f5f4f0; border-radius: 18px; padding: 10px; display: flex; gap: 11px; align-items: center; width: 248px; }
+  .va-drop b { display: block; font-size: 13.5px; }
+  .va-drop small { font-size: 11.5px; color: rgba(245,244,240,.55); }
+  .va-base { width: 356px; height: 12px; border-radius: 0 0 14px 14px; background: var(--fill); border: 1.5px solid var(--border); border-top: 0; }
+  .va-trail { display: flex; flex-direction: column; gap: 7px; align-items: center; margin-top: 16px; }
+  .va-trail i { width: 5px; height: 5px; border-radius: 1px; background: var(--subtle); animation: va-drip 1.6s ease-in-out infinite; }
+  .va-trail i:nth-child(2) { animation-delay: .2s; } .va-trail i:nth-child(3) { animation-delay: .4s; } .va-trail i:nth-child(4) { animation-delay: .6s; }
+  @keyframes va-drip { 0%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  .vb { flex: 1; padding: 0 20px 20px; display: flex; flex-direction: column; justify-content: center; }
+  .vb-hi { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 18px; }
+  .vb-bubble { background: var(--surface); border: 1px solid var(--border); border-radius: 16px 16px 16px 4px; padding: 8px 12px; font-size: 14px; margin-bottom: 30px; }
+  .vb h2 { font-size: 32px; margin: 0 0 16px; letter-spacing: -0.01em; }
+  .vb-steps .cell { align-items: flex-start; padding: 14px 16px; }
+  .vb-steps .cell + .cell::before { left: 58px; }
+  .vb-n { width: 28px; height: 28px; border-radius: 14px; background: var(--ink); color: var(--on-ink); display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; }
+  .vb-steps small.link { color: var(--run); font-weight: 600; }
+  .vb-foot, .vf-foot { flex: none; padding: 0 20px 40px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .vc-radar { flex: none; height: 300px; display: grid; place-items: center; position: relative; }
+  .vc-radar i { position: absolute; width: 120px; height: 120px; border-radius: 50%; border: 1.5px solid var(--run); opacity: 0; animation: vc-ring 3s ease-out infinite; }
+  .vc-radar i:nth-child(2) { animation-delay: 1s; } .vc-radar i:nth-child(3) { animation-delay: 2s; }
+  .vc-radar.off i { display: none; }
+  @keyframes vc-ring { 0% { transform: scale(.7); opacity: .7; } 100% { transform: scale(2.4); opacity: 0; } }
+  .vc-copy { padding: 0 28px 16px; text-align: center; }
+  .vc-copy h2 { font-size: 26px; margin: 0 0 6px; }
+  .vc-copy p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  .vc-found { margin: 0 16px; }
+  .vc-ghost { opacity: .45; }
+  .vc-bar { display: block; height: 10px; width: 120px; border-radius: 5px; background: var(--fill); }
+  .vc-bar.s { width: 70px; margin-top: 6px; }
+  .vc-foot { margin-top: auto; padding: 0 0 40px; text-align: center; font-size: 14.5px; color: var(--muted); }
+  .vc-foot b { color: var(--text); }
+  .vc-foot2 { margin-top: auto; padding: 0 20px 40px; display: flex; gap: 10px; justify-content: center; }
+  .vd-frame { margin: 56px 24px 0; height: 400px; border-radius: 32px; background: #121214; position: relative; display: grid; place-items: center; }
+  .vd-jelly { position: absolute; top: -38px; right: 34px; }
+  .vd-c { position: absolute; width: 34px; height: 34px; border: 3.5px solid #f5f4f0; }
+  .vd-c.tl { top: 22px; left: 22px; border-right: 0; border-bottom: 0; border-radius: 12px 0 0 0; }
+  .vd-c.tr { top: 22px; right: 22px; border-left: 0; border-bottom: 0; border-radius: 0 12px 0 0; }
+  .vd-c.bl { bottom: 22px; left: 22px; border-right: 0; border-top: 0; border-radius: 0 0 0 12px; }
+  .vd-c.br { bottom: 22px; right: 22px; border-left: 0; border-top: 0; border-radius: 0 0 12px 0; }
+  .vd-ask { display: grid; justify-items: center; gap: 14px; color: #f5f4f0; text-align: center; padding: 0 40px; }
+  .vd-ask small { font-size: 12px; color: rgba(245,244,240,.55); }
+  .vd-allow { background: #f5f4f0; color: #111; }
+  .vd-cam { position: absolute; inset: 0; border-radius: 32px; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #3a3f4a, #15171b 75%); display: grid; place-items: center; }
+  .vd-screen { width: 190px; height: 150px; border-radius: 10px; background: #0b0b0c; display: grid; place-items: center; transform: perspective(500px) rotateX(8deg) rotateZ(-3deg); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .vd-line { position: absolute; left: 40px; right: 40px; top: 50%; height: 2px; background: linear-gradient(90deg, transparent, #6db6f4, transparent); animation: vd-scan 2.2s ease-in-out infinite; }
+  @keyframes vd-scan { 0%, 100% { transform: translateY(-110px); } 50% { transform: translateY(110px); } }
+  .vd-found { position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); height: 36px; border-radius: 18px; background: var(--ok); color: #fff; display: inline-flex; gap: 6px; align-items: center; padding: 0 14px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .vd-copy { padding: 36px 24px 0; }
+  .vd-copy h2 { font-size: 26px; margin: 0 0 6px; }
+  .vd-copy p { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+  .vd-row { display: flex; gap: 10px; }
+  .vd-row .btn { flex: 1; padding: 0 12px; font-size: 15px; }
+  .ve-track { flex: 1; display: flex; gap: 12px; padding: 44px 0 0 24px; overflow: hidden; }
+  .ve-mock + .ve-mock { margin-top: 10px; }
+  .ve-card { flex: none; width: 300px; height: 470px; border-radius: 28px; background: var(--surface); border: 1px solid var(--border); padding: 56px 20px 20px; position: relative; display: flex; flex-direction: column; }
+  .ve-card.peek { opacity: .55; }
+  .ve-jelly { position: absolute; top: -22px; left: 20px; }
+  .ve-mock { border-radius: 18px; background: var(--group); padding: 14px; display: grid; gap: 10px; }
+  .ve-head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .ve-head small { color: var(--muted); }
+  .ve-cmd { background: var(--surface); border-radius: 10px; padding: 8px 10px; }
+  .ve-btns { display: flex; gap: 8px; justify-content: flex-end; }
+  .ve-ask { font-size: 13.5px; }
+  .ve-t { margin-top: auto; font-size: 21px; line-height: 1.25; }
+  .ve-s { color: var(--muted); font-size: 13.5px; margin-top: 6px; }
+  .ve-dots { display: flex; gap: 6px; justify-content: center; padding: 18px 0 10px; }
+  .ve-dots i { width: 7px; height: 7px; border-radius: 4px; background: var(--fill); }
+  .ve-dots i.on { width: 20px; background: var(--ink); }
+  .vf { flex: 1; position: relative; padding: 30px 26px 0; }
+  .vf h1 { font-size: 64px; line-height: 1.02; letter-spacing: -0.03em; margin: 0; font-weight: 850; }
+  .vf-art { position: absolute; right: 38px; bottom: 26px; }
+  .vf-z { position: absolute; left: -10px; top: -30px; font-weight: 800; color: var(--subtle); }
+  .vf-z i { position: absolute; font-style: normal; animation: vf-z 3.6s ease-in-out infinite; opacity: 0; }
+  .vf-z i:nth-child(1) { font-size: 26px; } .vf-z i:nth-child(2) { font-size: 20px; animation-delay: 1.2s; } .vf-z i:nth-child(3) { font-size: 15px; animation-delay: 2.4s; }
+  @keyframes vf-z { 0% { transform: translate(0, 10px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(-24px, -40px); opacity: 0; } }
+  .vf-foot .eyebrow { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .fj-body, .va-trail i, .vc-radar i, .vd-line, .vf-z i { animation: none !important; } .vc-radar i { opacity: .25; } .vf-z i { opacity: .8; } }
+  .vg { flex: 1; padding: 40px 24px 0; }
+  .vg h2 { font-size: 34px; margin: 0 0 8px; letter-spacing: -0.01em; }
+  .vg p { margin: 0 0 26px; color: var(--muted); font-size: 15px; }
+  .vg-row { display: flex; justify-content: space-between; margin: 10px 0 34px; }
+  .vg-row span { display: grid; justify-items: center; gap: 6px; }
+  .vg-row small { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .vg-sample { position: relative; border: 1.5px dashed var(--border); border-radius: 22px; padding: 14px 12px 4px; opacity: .7; }
+  .vg-tag { position: absolute; top: -11px; left: 16px; background: var(--bg); padding: 0 8px; font-size: 12px; font-weight: 700; color: var(--subtle); }
+  .vg-sample .sess small { display: flex; align-items: center; gap: 5px; }
 </style>
 </head>
 <body>
 <header class="top">
   <div>
-    <h1 data-t="浮屿手机远控 · 设计预览（第三版）|Fuyu phone remote · design preview (v3)"></h1>
-    <p data-t="E113.6 · 参考用户给的截图改成单页加弹层：顶栏图标、会话与电脑两个胶囊、点阵水母、黑色胶囊按钮。数据是假的。|E113.6 · reworked into one home screen with sheets after the user's references: top-bar icons, session and computer pills, a dot-matrix jellyfish, black pill buttons. Fake data."></p>
+    <h1 data-t="浮屿手机远控 · 设计预览（第四版）|Fuyu phone remote · design preview (v4)"></h1>
+    <p data-t="E113.6 · 参考用户给的截图改成单页加弹层：顶栏图标、会话与电脑两个胶囊、黑色胶囊按钮；水母和桌面端同一套，右上可切 7 种画风。数据是假的。|E113.6 · reworked into one home screen with sheets after the user's references: top-bar icons, session and computer pills, black pill buttons; the same jellyfish as the desktop, with its 7 looks switchable at top right. Fake data."></p>
   </div>
   <div class="toggles">
     <div class="seg" id="theme"><button data-v="both" class="on" data-t="深浅并排|Both"></button><button data-v="light" data-t="浅色|Light"></button><button data-v="dark" data-t="深色|Dark"></button></div>
+    <div class="seg" id="jstyle"><button data-v="vector" class="on" data-t="矢量|Smooth"></button><button data-v="flat" data-t="扁平|Flat"></button><button data-v="sticker" data-t="描边|Outlined"></button><button data-v="mono" data-t="单色|One colour"></button><button data-v="neon" data-t="霓虹|Neon"></button><button data-v="chunky" data-t="大颗粒|Chunky"></button><button data-v="fine" data-t="精细|Fine"></button></div>
     <div class="seg" id="lang"><button data-v="zh" class="on">中文</button><button data-v="en">English</button></div>
   </div>
 </header>
@@ -250,10 +348,13 @@
   <div class="notes" id="notes"></div>
   <div id="screens"></div>
 </main>
+<script src="pixel-jelly.js"></script>
+<script src="jelly.js"></script>
 <script>
 const BRAND = "../../../src/desktop/ui/assets/brands/";
 let lang = "zh";
 let theme = "both";
+let jstyle = "vector";
 const T = (zh, en) => (lang === "zh" ? zh : en);
 const JF = { idle: "#F6E3D3", run: "#6DB6F4", wait: "#FFCD3C", fail: "#F2554C", done: "#5ED69E" };
 
@@ -317,7 +418,8 @@ const P = {
 };
 const I = (name, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[name]}</svg>`;
 const app = (file, cls = "appicon") => `<img class="${cls}" src="${BRAND}${file}" alt="">`;
-const pix = (kind, tone = "") => `<canvas class="pix" data-kind="${kind}" data-tone="${tone}"></canvas>`;
+const TONE_MOOD = { run: "running", wait: "waiting", done: "done", fail: "failed" };
+const pix = (kind, tone = "") => jelly(TONE_MOOD[tone] || "idle", kind === "live" ? 22 : 13);
 const wave = (n = 7) => `<span class="wave">${Array.from({ length: n }, (_, i) => `<i style="height:${[8, 16, 22, 12, 20, 10, 6][i % 7]}px"></i>`).join("")}</span>`;
 const status = (island = "", light = false) => `<div class="status"${light ? ' style="color:#fff"' : ""}><span>9:41</span><span class="island ${island ? "wide" : ""}">${island}</span><span class="sys">${I("wifi", "ico sm")}<i></i></span></div>`;
 const linkDot = (k) => `<span class="dot ${k}"></span>`;
@@ -327,7 +429,7 @@ function topbar({ paired = true, approvals = 2 } = {}) {
   const right = paired
     ? `<span class="a">${I("list", "ico lg")}</span><span class="a">${I("shield", "ico lg")}${approvals ? `<span class="num">${approvals}</span>` : ""}</span><span class="a">${I("scan", "ico lg")}</span><span class="a">${I("gear", "ico lg")}</span>`
     : `<span class="a">${I("scan", "ico lg")}</span><span class="a">${I("gear", "ico lg")}</span>`;
-  return `<div class="topbar"><div class="mark"><img src="../../assets/logo/jellyfish.svg" alt=""><b>${T("浮屿", "Fuyu")}</b></div><div class="actions">${right}</div></div>`;
+  return `<div class="topbar"><div class="mark">${jelly("idle", 28)}<b>${T("浮屿", "Fuyu")}</b></div><div class="actions">${right}</div></div>`;
 }
 const deskPill = (k = "lan", name = "MacBook Air") => `<span class="pill end">${I("laptop")}<span class="t">${name}</span>${linkDot(k)}${I("down", "ico sm")}</span>`;
 const sessPill = (brand = "claude-code.png", title = () => T("修复截图偏移", "Fix screenshot offset")) => `<span class="pill outline grow">${app(brand)}<span class="t">${title()}</span>${I("updown", "ico sm")}</span>`;
@@ -373,13 +475,72 @@ function auditPage() {
   return sheetOpen(`<div class="label">${T("今天", "Today")}</div><div class="group">${row("clip", T("粘到光标处 · VS Code", "Pasted at cursor · VS Code"), "iPhone · " + T("剪贴板", "Clipboard"), "10:42")}${row("music", T("暂停音乐", "Paused music"), "iPhone · " + T("音乐", "Music"), "10:31")}${row("clip", T("复制到电脑", "Copied to computer"), "iPhone · " + T("剪贴板", "Clipboard"), "10:30")}${row("volume", T("音量调到 30%", "Volume to 30%"), "iPad · " + T("声音与屏幕", "Sound and screen"), "09:58")}${row("zap", T("运行「下班」被拒：没有授权", "Run Leave refused: not granted"), "iPhone · " + T("动作", "Actions"), "09:12", true)}</div><div class="foot" style="text-align:left;margin:0 8px">${T("只记最近 100 条写操作和控制操作，不记剪贴板原文。电脑设置页里能看到同一份。", "Keeps the last 100 writes and controls, never clipboard text. The computer's settings show the same list.")}</div>`, T("手机做过的事", "What the phones did"));
 }
 
-const SCREENS = [
+function qr(size = 120) {
+  const n = 21;
+  const cells = [];
+  const finder = (x, y) => (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
+  const ring = (x, y) => {
+    const fx = x < 7 ? x : x - (n - 7);
+    const fy = y < 7 ? y : y - (n - 7);
+    const d = Math.max(Math.abs(fx - 3), Math.abs(fy - 3));
+    return d === 3 || d <= 1;
+  };
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const on = finder(x, y) ? ring(x, y) : (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 > 0.5 || (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 < -0.5;
+    if (on) cells.push(`<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`);
+  }
+  return `<svg class="qrs" viewBox="-1 -1 ${n + 2} ${n + 2}" width="${size}" height="${size}"><rect x="-1" y="-1" width="${n + 2}" height="${n + 2}" fill="#fff" rx="1.4"/><g fill="#141414">${cells.join("")}</g></svg>`;
+}
+const pairActs = (scan = T("扫描配对码", "Scan code")) => `<div class="acts"><span class="btn ink">${I("scan")}${scan}</span><span class="alt">${T("粘贴配对码", "Paste code")}</span></div>`;
+const EMPTY_VARIANTS = [
   {
-    id: "empty",
-    title: () => T("1 · 首页：还没连电脑", "1 · Home: no computer yet"),
-    desc: () => T("上半屏是半调点阵的水母群：一只带表情的大水母，三只远近不一的小水母，触须慢慢摆、整体轻轻浮动（减少动画时静止）。背景网格只在插画周围淡淡出现。下半屏一行小字说明加密，大标题，一句说明，黑色胶囊「扫描配对码」，旁边是给 Web 版和没相机时用的「粘贴配对码」。", "The top half is a halftone swarm: one big jellyfish with a face and three smaller ones at different depths, tentacles swaying and drifting (still with reduced motion). The grid fades in only around the art. Below: a small encryption line, a large title, one sentence, the black Scan code pill and a Paste code link for the web build or no camera."),
-    body: () => `${status()}${topbar({ paired: false })}<div class="pills">${`<span class="pill end">${I("laptop")}${T("连接电脑", "Connect")}${I("down", "ico sm")}</span>`}</div><div class="hero"><div class="art"><canvas class="hero-jelly"></canvas></div><div class="copy"><span class="eyebrow">${I("lock", "ico sm")}${T("端到端加密 · 局域网优先", "End-to-end encrypted · LAN first")}</span><h2>${T("连接你的电脑", "Connect your computer")}</h2><p>${T("打开电脑上的浮屿，扫描配对码。", "Open Fuyu on your computer and scan its pairing code.")}</p><div class="acts"><span class="btn ink">${I("scan")}${T("扫描配对码", "Scan code")}</span><span class="alt">${T("粘贴配对码", "Paste code")}</span></div></div></div>`,
+    id: "empty-a",
+    title: () => T("1A · 还没连电脑：画出配对码在哪", "1A · No computer yet: show where the code lives"),
+    desc: () => T("插画就是操作说明：一台电脑，顶上是浮屿的岛，岛展开后露出二维码。用户最常卡在「配对码在电脑哪里」，这一版直接画给他看。参考 WhatsApp「关联设备」、Telegram 扫码登录把电脑端路径写在扫码页上。", "The illustration is the instruction: a computer with the Fuyu island opened to its QR code. People get stuck on where the code is, so we draw it, like WhatsApp linked devices and Telegram QR login spell out the desktop path."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="va-stage"><div class="va-desk"><div class="va-menubar"><i></i><i></i><i></i></div><div class="va-island">${jelly("waiting", 18)}<span>${T("添加手机", "Add phone")}</span></div><div class="va-drop">${qr(96)}<div><b>${T("用手机扫一扫", "Scan with your phone")}</b><small>${T("2 分钟内有效", "Valid for 2 minutes")}</small></div></div></div><div class="va-base"></div><div class="va-trail"><i></i><i></i><i></i><i></i></div></div><div class="copy"><span class="eyebrow">${I("laptop", "ico sm")}${T("电脑上：点岛屿 › 设置 › 手机", "On the computer: island › Settings › Phone")}</span><h2>${T("在电脑上打开配对码", "Open the pairing code on your computer")}</h2><p>${T("扫一下就连上，之后自动重连。", "Scan once; it reconnects by itself after that.")}</p>${pairActs()}</div>`,
   },
+  {
+    id: "empty-b",
+    title: () => T("1B · 还没连电脑：水母带你走三步", "1B · No computer yet: the jellyfish walks you through three steps"),
+    desc: () => T("吉祥物 + 清单。水母在左上打招呼，三步写成分组卡片，第一步带「还没装？把下载链接发到电脑」。按钮通栏放到底部拇指区。参考 Duolingo、Headspace 用角色开场，Tailscale、Raycast 把步骤写成清单。", "Mascot plus checklist. The jellyfish says hi, the three steps are a grouped card, step one offers to send the download link to the computer. The button spans the thumb zone. After Duolingo and Headspace openers and Tailscale or Raycast checklists."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="vb"><div class="vb-hi">${jelly("idle", 64, "vb-jelly")}<span class="vb-bubble">${T("嗨，我在电脑的岛上等你", "Hi, I'm waiting on your computer's island")}</span></div><h2>${T("三步连上电脑", "Three steps to your computer")}</h2><div class="group vb-steps"><div class="cell"><span class="vb-n">1</span><span class="main">${T("电脑上打开浮屿", "Open Fuyu on your computer")}<small class="link">${T("还没装？把下载链接发到电脑", "Not installed? Send the link to your computer")}</small></span></div><div class="cell"><span class="vb-n">2</span><span class="main">${T("岛屿 › 设置 › 手机", "Island › Settings › Phone")}<small>${T("点「添加手机」，弹出二维码", "Tap Add phone to show a QR code")}</small></span></div><div class="cell"><span class="vb-n">3</span><span class="main">${T("用这台手机扫一扫", "Scan it with this phone")}<small>${T("局域网直连，端到端加密", "Direct on your LAN, end-to-end encrypted")}</small></span></div></div></div><div class="vb-foot"><span class="btn ink block">${I("scan")}${T("扫描配对码", "Scan code")}</span><span class="alt">${T("粘贴配对码", "Paste code")}</span></div>`,
+  },
+  {
+    id: "empty-c",
+    title: () => T("1C · 还没连电脑：自动找同一 Wi‑Fi 里的电脑", "1C · No computer yet: find computers on the same Wi‑Fi"),
+    desc: () => T("打开就开始找：水母在中间发出一圈圈波纹，找到的电脑像 AirDrop、LocalSend、KDE Connect 那样直接列出来，点「连接」后电脑上弹窗确认（不用扫码）。找不到时退回扫码。需要电脑在局域网广播自己（mDNS），现在的 E113.6 还没有，选这个要加一步。", "It starts looking at once: ripples around the jellyfish, found computers listed like AirDrop, LocalSend or KDE Connect; Connect asks the computer to confirm, no scanning. Falls back to scanning. Needs the computer to announce itself on the LAN (mDNS), which E113.6 does not have yet."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="vc-radar"><i></i><i></i><i></i>${jelly("running", 78)}</div><div class="vc-copy"><h2>${T("正在找你的电脑", "Looking for your computer")}</h2><p>${T("同一个 Wi‑Fi 里开着浮屿的电脑会出现在下面。", "Computers on this Wi‑Fi with Fuyu open show up below.")}</p></div><div class="group vc-found"><div class="cell">${I("laptop")}<span class="main"><span class="t">MacBook Air</span><small>${T("浮屿 0.9 · 刚刚发现", "Fuyu 0.9 · just found")}</small></span><span class="btn sm ink">${T("连接", "Connect")}</span></div><div class="cell vc-ghost">${I("monitor")}<span class="main"><span class="vc-bar"></span><span class="vc-bar s"></span></span></div></div><div class="vc-foot">${T("没找到？", "Not there?")} <b>${T("扫描配对码", "Scan a code")}</b></div>`,
+    second: () => `${status()}${topbar({ paired: false })}<div class="vc-radar off">${jelly("stale", 78)}</div><div class="vc-copy"><h2>${T("没找到电脑", "No computer found")}</h2><p>${T("可能不在同一个 Wi‑Fi，或者电脑上的浮屿没开。", "It may be on another Wi‑Fi, or Fuyu is not open.")}</p></div><div class="group vc-found"><div class="cell">${I("wifi")}<span class="main">${T("手机和电脑连同一个 Wi‑Fi", "Put both on the same Wi‑Fi")}</span></div><div class="cell">${I("jelly")}<span class="main">${T("电脑上的浮屿开着", "Fuyu is open on the computer")}</span></div><div class="cell">${I("globe")}<span class="main">${T("不在一起？扫码后走中继也能连", "Apart? Scan once and use the relay")}</span></div></div><div class="vc-foot2"><span class="btn ink">${I("scan")}${T("扫描配对码", "Scan code")}</span><span class="btn soft">${I("refresh")}${T("再找一次", "Search again")}</span></div>`,
+  },
+  {
+    id: "empty-d",
+    title: () => T("1D · 还没连电脑：首页就是取景框", "1D · No computer yet: the home screen is the viewfinder"),
+    desc: () => T("扫码是唯一的事，就把取景框放在首页：水母趴在框上沿。相机权限没给时框里只有一个「允许使用相机」，给了以后直接扫，不用再点进扫码页。参考 Telegram、Discord 的扫码登录和 Phone Link 的配对页。", "Scanning is the only job, so the viewfinder sits on the home screen with the jellyfish perched on top. Before camera access the frame holds one Allow camera button; after it, scanning starts here. After Telegram and Discord QR login and the Phone Link pairing page."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="vd-frame">${jelly("idle", 52, "vd-jelly")}<span class="vd-c tl"></span><span class="vd-c tr"></span><span class="vd-c bl"></span><span class="vd-c br"></span><div class="vd-ask">${I("scan", "ico lg")}<span class="btn sm vd-allow">${T("允许使用相机", "Allow camera")}</span><small>${T("只在这一页用相机，不拍照不存图", "Used only on this page; nothing is saved")}</small></div></div><div class="vd-copy"><h2>${T("对准电脑上的二维码", "Point at the QR code on your computer")}</h2><p>${T("电脑上：岛屿 › 设置 › 手机 › 添加手机", "On the computer: island › Settings › Phone › Add phone")}</p><div class="vd-row"><span class="btn soft">${I("copy")}${T("粘贴配对码", "Paste code")}</span><span class="btn soft">${I("help")}${T("找不到？", "Can't find it?")}</span></div></div>`,
+    second: () => `${status()}${topbar({ paired: false })}<div class="vd-frame live">${jelly("waiting", 52, "vd-jelly")}<div class="vd-cam"><div class="vd-screen">${qr(118)}</div></div><span class="vd-c tl"></span><span class="vd-c tr"></span><span class="vd-c bl"></span><span class="vd-c br"></span><span class="vd-line"></span><span class="vd-found">${I("check", "ico sm")}${T("找到 MacBook Air", "Found MacBook Air")}</span></div><div class="vd-copy"><h2>${T("对准电脑上的二维码", "Point at the QR code on your computer")}</h2><p>${T("电脑上：岛屿 › 设置 › 手机 › 添加手机", "On the computer: island › Settings › Phone › Add phone")}</p><div class="vd-row"><span class="btn soft">${I("copy")}${T("粘贴配对码", "Paste code")}</span><span class="btn soft">${I("help")}${T("找不到？", "Can't find it?")}</span></div></div>`,
+  },
+  {
+    id: "empty-e",
+    title: () => T("1E · 还没连电脑：先看连上后能做什么", "1E · No computer yet: see what you get first"),
+    desc: () => T("第一次打开的人还不知道这 App 干嘛用，就先给三张卡：批准 Agent 的命令、看电脑剪贴板、切歌调音量，每张一只不同状态的水母（等你是黄、完成是绿、播放是蓝）。左右滑，底下一直是扫码按钮。参考 Linear、Notion 等的首启价值卡。", "First-timers do not know what the app is for, so three cards come first: approve an agent's command, read the computer's clipboard, control music, each with a jellyfish in a matching state. Swipe sideways; the scan button stays put. After Linear and Notion first-run value cards."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="ve-track"><div class="ve-card">${jelly("waiting", 46, "ve-jelly")}<div class="ve-mock"><div class="ve-head">${app("claude-code.png")}<b>Claude Code</b><small>${T("想运行", "wants to run")}</small></div><div class="mono ve-cmd">pnpm test</div><div class="ve-btns"><span class="btn sm line">${T("拒绝", "Deny")}</span><span class="btn sm ink">${T("批准", "Approve")}</span></div></div><div class="ve-mock"><div class="ve-head">${app("codex.webp")}<b>Codex</b><small>${T("问你", "asks")}</small></div><div class="ve-ask">${T("要不要顺便把旧接口删掉？", "Remove the old API while I\x27m at it?")}</div></div><b class="ve-t">${T("不在电脑前，也能批准 Agent", "Approve agents away from your desk")}</b><small class="ve-s">${T("Claude Code、Codex 等你点头时，手机上直接批。", "When Claude Code or Codex waits on you, answer from the phone.")}</small></div><div class="ve-card peek">${jelly("done", 46, "ve-jelly")}<div class="ve-mock"><div class="clip-text">${T("会议纪要：周五前把 E113 合进去", "Notes: land E113 by Friday")}</div></div></div></div><div class="ve-dots"><i class="on"></i><i></i><i></i></div><div class="copy">${pairActs()}</div>`,
+  },
+  {
+    id: "empty-f",
+    title: () => T("1F · 还没连电脑：大字 + 睡着的水母", "1F · No computer yet: big type and a sleeping jellyfish"),
+    desc: () => T("最克制的一版：左上三行大字，右下一只睡着的大水母，冒着 Z。没有插画背景、没有网格。连上的那一刻水母醒来变绿、冒星星（右边「另一状态」），这个瞬间就是品牌记忆点。参考 Things、Arc 的大字排版和 Teenage Engineering 的留白。", "The quietest one: three lines of big type top left, a big sleeping jellyfish bottom right puffing Zs, no background art or grid. When pairing succeeds it wakes up green with sparkles (other state), the brand moment. After Things and Arc typography and Teenage Engineering whitespace."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="vf"><h1>${T("电脑<br>还没<br>连上", "No<br>computer<br>yet")}</h1><div class="vf-art"><span class="vf-z"><i>Z</i><i>z</i><i>z</i></span>${jelly("sleep", 150)}</div></div><div class="vf-foot"><span class="eyebrow">${I("lock", "ico sm")}${T("端到端加密 · 局域网优先", "End-to-end encrypted · LAN first")}</span><span class="btn ink block">${I("scan")}${T("扫描配对码", "Scan code")}</span><span class="alt">${T("粘贴配对码 · 怎么连？", "Paste code · How to connect?")}</span></div>`,
+    second: () => `${status()}${topbar({ paired: false })}<div class="vf"><h1>${T("连上<br>啦", "All<br>set")}</h1><div class="vf-art">${jelly("done", 150)}</div></div><div class="vf-foot"><span class="eyebrow">${I("laptop", "ico sm")}MacBook Air · ${T("局域网直连", "Direct on LAN")}</span><span class="btn ink block">${T("开始使用", "Get started")}</span><span class="alt">${T("给这台手机起个名字", "Name this phone")}</span></div>`,
+  },
+];
+EMPTY_VARIANTS.push({
+  id: "empty-g",
+  title: () => T("1G · 还没连电脑：四色水母 + 示例会话", "1G · No computer yet: four jellyfish and a sample session"),
+  desc: () => T("把首页连上后的样子先摆出来，标着「示例」：四只水母就是桌面端的四种状态色（运行蓝、等你黄、出错红、完成绿），轮流动起来，底下一张半透明的示例会话卡。用户一眼知道这些颜色以后代表什么。参考 Happy 的价值首屏和 NN/g 的「空状态要教会用户」。", "Show the paired home in advance, marked Sample: four jellyfish in the desktop's status colours (running blue, waiting amber, failed red, done green) take turns moving, above a faded sample session card. People learn what the colours will mean. After Happy's value screen and NN/g's teach-in-place empty states."),
+  body: () => `${status()}${topbar({ paired: false })}<div class="vg"><h2>${T("还没连上电脑", "No computer yet")}</h2><p>${T("连上后，你的 AI 会话会在这里实时亮起。", "Once connected, your AI sessions light up here live.")}</p><div class="vg-row"><span>${jelly("running", 40)}<small>${T("运行中", "Running")}</small></span><span>${jelly("waiting", 40)}<small>${T("等你", "Waiting")}</small></span><span>${jelly("failed", 40)}<small>${T("出错", "Failed")}</small></span><span>${jelly("done", 40)}<small>${T("完成", "Done")}</small></span></div><div class="vg-sample"><span class="vg-tag">${T("示例", "Sample")}</span><div class="sess">${app("claude-code.png", "appicon lg")}<span class="main"><span class="t">${T("修复截图偏移", "Fix screenshot offset")}</span><small class="w">${jelly("waiting", 13)}${T("等你批准 · pnpm test", "Needs approval · pnpm test")}</small></span></div><div class="sess">${app("codex.webp", "appicon lg")}<span class="main"><span class="t">${T("补设置页翻译", "Translate settings")}</span><small>${jelly("running", 13)}${T("运行中 · 6 分钟", "Running · 6 min")}</small></span></div><div class="sess">${app("cursor.png", "appicon lg")}<span class="main"><span class="t">${T("升级依赖", "Upgrade dependencies")}</span><small>${jelly("done", 13)}${T("完成 · 刚刚", "Done · just now")}</small></span></div></div></div><div class="copy">${pairActs()}</div>`,
+});
+const SCREENS = [
+  ...EMPTY_VARIANTS,
   {
     id: "scan",
     title: () => T("2 · 扫码", "2 · Scan"),
@@ -436,7 +597,7 @@ const SCREENS = [
     id: "settings",
     title: () => T("9 · 设置（上半）", "9 · Settings (top)"),
     desc: () => T("整页弹层，大标题加右上「完成」。分组卡片、线条图标、黑色开关。第一组会员（即将推出，等官方托管上线）；电脑与连接；偏好里的开关都是这个 App 自己的：水母动画、触感反馈、灵动岛回执、按住说话转文字、系统通知（离线推送要等官方托管，先置灰）。", "A full sheet with a large title and Done. Grouped cards, line icons, black switches. Membership first (coming with official hosting); computers and connection; then this app's own switches: jellyfish animation, haptics, Dynamic Island receipts, speech to text for hold-to-talk, notifications (offline push needs official hosting, greyed out)."),
-    body: () => `${status()}<div class="sheet-wrap"><div class="scrim"></div><div class="sheet"><div class="sheet-head"><span></span><span class="done">${T("完成", "Done")}</span></div><div class="sheet-title">${T("设置", "Settings")}</div><div class="sheet-body"><div class="group"><div class="cell">${I("card")}<span class="main">${T("浮屿会员", "Fuyu membership")}<small>${T("官方高速中继、离线审批推送 · 即将推出", "Fast official relays, offline pushes · coming soon")}</small></span>${I("right", "ico sm")}</div></div><div class="group"><div class="cell">${I("laptop")}<span class="main">${T("电脑", "Computers")}</span><span class="r">${T("2 台", "2")} ${I("right", "ico sm")}</span></div><div class="cell">${I("server")}<span class="main">${T("连接方式", "Connection")}</span><span class="r">${T("自托管", "Self-hosted")} ${I("right", "ico sm")}</span></div></div><div class="group"><div class="cell">${I("globe")}<span class="main">${T("语言", "Language")}</span><span class="r" style="color:var(--text)">${T("跟随系统", "System")} ${I("updown", "ico sm")}</span></div><div class="cell">${I("jelly")}<span class="main">${T("水母动画", "Jellyfish animation")}</span><span class="switch on"></span></div><div class="cell">${I("hand")}<span class="main">${T("触感反馈", "Haptics")}</span><span class="switch on"></span></div><div class="cell">${I("pill")}<span class="main">${T("灵动岛回执", "Island receipts")}</span><span class="switch on"></span></div><div class="cell">${I("pulse")}<span class="main">${T("按住说话转文字", "Speech to text")}</span><span class="switch on"></span></div><div class="cell" style="opacity:.45">${I("bell")}<span class="main">${T("系统通知", "Notifications")}<small>${T("要官方托管", "Needs official hosting")}</small></span><span class="switch"></span></div></div></div></div></div>`,
+    body: () => `${status()}<div class="sheet-wrap"><div class="scrim"></div><div class="sheet"><div class="sheet-head"><span></span><span class="done">${T("完成", "Done")}</span></div><div class="sheet-title">${T("设置", "Settings")}</div><div class="sheet-body"><div class="group"><div class="cell">${I("card")}<span class="main">${T("浮屿会员", "Fuyu membership")}<small>${T("官方高速中继、离线审批推送 · 即将推出", "Fast official relays, offline pushes · coming soon")}</small></span>${I("right", "ico sm")}</div></div><div class="group"><div class="cell">${I("laptop")}<span class="main">${T("电脑", "Computers")}</span><span class="r">${T("2 台", "2")} ${I("right", "ico sm")}</span></div><div class="cell">${I("server")}<span class="main">${T("连接方式", "Connection")}</span><span class="r">${T("自托管", "Self-hosted")} ${I("right", "ico sm")}</span></div></div><div class="group"><div class="cell">${I("globe")}<span class="main">${T("语言", "Language")}</span><span class="r" style="color:var(--text)">${T("跟随系统", "System")} ${I("updown", "ico sm")}</span></div><div class="cell">${jelly("idle", 20)}<span class="main">${T("水母画风", "Jellyfish look")}<small>${T("默认跟电脑一致，也可以单独选", "Follows the computer unless you pick one")}</small></span><span class="r">${T("跟随电脑", "Same as computer")} ${I("right", "ico sm")}</span></div><div class="cell">${I("jelly")}<span class="main">${T("水母动画", "Jellyfish animation")}</span><span class="switch on"></span></div><div class="cell">${I("hand")}<span class="main">${T("触感反馈", "Haptics")}</span><span class="switch on"></span></div><div class="cell">${I("pill")}<span class="main">${T("灵动岛回执", "Island receipts")}</span><span class="switch on"></span></div><div class="cell">${I("pulse")}<span class="main">${T("按住说话转文字", "Speech to text")}</span><span class="switch on"></span></div><div class="cell" style="opacity:.45">${I("bell")}<span class="main">${T("系统通知", "Notifications")}<small>${T("要官方托管", "Needs official hosting")}</small></span><span class="switch"></span></div></div></div></div></div>`,
   },
   {
     id: "settings2",
@@ -479,7 +640,7 @@ const NOTES = () => [
   [T("这一版改了什么", "What changed"), [
     T("<b>去掉底部 Tab</b>：一个首页 + 弹层。会话和电脑是首页顶上的两个胶囊，待办、审批、扫码、设置是顶栏图标", "<b>No tab bar</b>: one home screen plus sheets. Session and computer are two pills on top; todos, approvals, scan and settings are top-bar icons"),
     T("<b>黑白为主</b>：主按钮、开关、选中态都用黑（深色模式反白），彩色只留给状态（链路点、等你批准、差异）", "<b>Mostly monochrome</b>: primary buttons, switches and selection are black (white in dark mode); colour only marks state (link dots, approvals, diffs)"),
-    T("<b>点阵水母</b>当吉祥物：空状态整屏一只，会话里一只小的说 Agent 在干嘛，顶栏是小标", "<b>Dot-matrix jellyfish</b> as the mascot: a big one on the empty screen, a small one saying what the agent does, a tiny mark in the top bar"),
+    T("<b>水母和桌面端同一套</b>：同一个造型、同样的状态表情和颜色（运行蓝、等你黄、出错红、完成绿），7 种画风跟电脑的设置走，手机设置里也能单独改；顶栏、会话状态、空首页都用它。像素画风直接打包自桌面端的绘制代码（pixel-jelly.js）", "<b>The same jellyfish as the desktop</b>: one shape with the same moods and colours (running blue, waiting amber, failed red, done green); the 7 looks follow the computer and can be changed on the phone; used in the top bar, session status and empty home. The pixel looks reuse the desktop drawing code (pixel-jelly.js)"),
     T("<b>按住说话</b>当主输入，键盘是备选：手机上说一句比打字快", "<b>Hold to talk</b> is the main input, the keyboard the fallback: speaking beats typing on a phone"),
     T("<b>插件上手机</b>（第 12–14 屏，群反馈 FB-107）：电脑胶囊进「电脑」页，剪贴板双向、遥控器、第三方插件卡片，按只读 / 可写 / 控制电脑三档授权。方案见 docs/architecture/plugins/mobile-surface.md", "<b>Plugins on the phone</b> (screens 12–14, group feedback FB-107): the computer pill opens a Computer page with a two-way clipboard, remote controls and third-party cards, granted as read / write / control. Plan: docs/architecture/plugins/mobile-surface.md"),
   ]],
@@ -494,210 +655,6 @@ const NOTES = () => [
   ]],
 ];
 
-const BELL = new Path2D("M5 30.5C5 16 17 7 32 7S59 16 59 30.5c0 3-2.4 5.5-5.4 5.5H10.4C7.4 36 5 33.5 5 30.5Z");
-function jellyMask(scale) {
-  const c = document.createElement("canvas");
-  c.width = 64 * scale;
-  c.height = 48 * scale;
-  const g = c.getContext("2d");
-  g.scale(scale, scale);
-  const shade = g.createLinearGradient(0, 6, 0, 48);
-  shade.addColorStop(0, "rgb(120,120,120)");
-  shade.addColorStop(0.55, "rgb(70,70,70)");
-  shade.addColorStop(1, "rgb(30,30,30)");
-  g.fillStyle = shade;
-  for (const x of [18, 27.3, 36.7, 46]) { g.beginPath(); g.arc(x, 39, 6.6, 0, Math.PI * 2); g.fill(); }
-  g.fill(BELL);
-  g.fillStyle = "rgb(250,250,250)";
-  g.beginPath(); g.ellipse(19, 14, 7.5, 3.4, -26 * Math.PI / 180, 0, Math.PI * 2); g.fill();
-  g.fillStyle = "rgb(200,60,90)";
-  for (const x of [17.6, 46.4]) { g.beginPath(); g.ellipse(x, 31.5, 3.6, 2.2, 0, 0, Math.PI * 2); g.fill(); }
-  g.fillStyle = "rgb(0,0,0)";
-  for (const x of [24, 40]) { g.beginPath(); g.ellipse(x, 25, 2.9, 4.1, 0, 0, Math.PI * 2); g.fill(); }
-  return g.getImageData(0, 0, c.width, c.height);
-}
-const SPEC = { live: { w: 30, h: 23, cell: 2 }, dot: { w: 14, h: 11, cell: 1.6 } };
-function hexRgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
-function hash(x, y) { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); }
-function sample(img, u, v) {
-  if (u < 0 || v < 0 || u >= 1 || v >= 1) return null;
-  const i = (Math.floor(v * img.height) * img.width + Math.floor(u * img.width)) * 4;
-  return img.data[i + 3] < 128 ? null : [img.data[i], img.data[i + 1], img.data[i + 2]];
-}
-function drawPix(canvas) {
-  const kind = canvas.dataset.kind;
-  const spec = SPEC[kind];
-  const dark = canvas.closest(".phone")?.dataset.theme === "dark";
-  const tone = canvas.dataset.tone ? hexRgb(JF[canvas.dataset.tone]) : null;
-  const ratio = window.devicePixelRatio || 1;
-  canvas.width = spec.w * ratio;
-  canvas.height = spec.h * ratio;
-  canvas.style.width = spec.w + "px";
-  canvas.style.height = spec.h + "px";
-  const g = canvas.getContext("2d");
-  g.scale(ratio, ratio);
-  const cols = Math.floor(spec.w / spec.cell);
-  const rows = Math.floor(spec.h / spec.cell);
-  const img = jellyMask(4);
-  const ink = dark ? [238, 236, 230] : [22, 22, 22];
-  const swarm = [{ x: 0, y: (1 - spec.w * 0.75 / spec.h) / 2, s: 1 }];
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      const px = (x + 0.5) / cols;
-      const py = (y + 0.5) / rows;
-      let hit = null;
-      let size = 1;
-      for (const j of swarm) {
-        const w = j.s;
-        const h = j.s * 0.75 * spec.w / spec.h;
-        const c = sample(img, (px - j.x) / w, (py - j.y) / h);
-        if (c) { hit = c; size = j.s; }
-      }
-      if (!hit) continue;
-      const [r, gg, b] = hit;
-      if (r > 240 && gg > 240) continue;
-      let color = tone || ink;
-      let density;
-      if (r === 0 && gg === 0 && b === 0) continue;
-      else if (r > 180 && gg < 100) { color = [244, 114, 150]; density = 0.9; }
-      else density = tone ? 0.75 + (1 - r / 255) * 0.25 : 0.3 + (1 - r / 255) * 0.7;
-      if (kind === "hero" && hash(x, y) > density + 0.15) continue;
-      const d = spec.cell * (kind === "hero" ? 0.45 + density * 0.4 : 0.82);
-      g.fillStyle = `rgba(${color[0]},${color[1]},${color[2]},${kind === "hero" ? 0.55 + density * 0.45 : 1})`;
-      g.fillRect(x * spec.cell + (spec.cell - d) / 2, y * spec.cell + (spec.cell - d) / 2, d, d);
-    }
-  }
-}
-
-const HERO_JELLIES = [
-  { x: 0.55, y: 0.3, r: 0.25, rot: -0.16, face: true, speed: 1 },
-  { x: 0.19, y: 0.15, r: 0.095, rot: 0.38, face: false, speed: 1.4 },
-  { x: 0.85, y: 0.58, r: 0.07, rot: -0.42, face: false, speed: 1.8 },
-  { x: 0.15, y: 0.62, r: 0.05, rot: 0.22, face: false, speed: 2.2 },
-];
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-function paintJelly(g, j, W, H, t) {
-  const r = j.r * W;
-  const bob = Math.sin(t * 0.8 * j.speed + j.x * 9) * r * 0.1;
-  g.save();
-  g.translate(j.x * W, j.y * H + bob);
-  g.rotate(j.rot + Math.sin(t * 0.6 + j.y * 7) * 0.05);
-  const n = 7;
-  for (let i = 0; i < n; i++) {
-    const x0 = -r * 0.8 + (i / (n - 1)) * r * 1.6;
-    const len = r * (1.6 + 0.9 * Math.abs(Math.sin(i * 1.7 + 0.4)));
-    for (let s = 0; s <= 48; s++) {
-      const u = s / 48;
-      const x = x0 * (1 - u * 0.3) + Math.sin(u * 5 - t * 2 * j.speed + i * 0.9) * r * 0.17 * u;
-      g.globalAlpha = 1 - u * 0.85;
-      g.fillStyle = "rgb(80,80,130)";
-      g.beginPath();
-      g.arc(x, r * 0.1 + u * len, r * (0.06 - u * 0.04), 0, Math.PI * 2);
-      g.fill();
-    }
-  }
-  for (const side of [-1, 1]) {
-    for (let s = 0; s <= 50; s++) {
-      const u = s / 50;
-      const x = side * r * 0.17 + Math.sin(u * 7 - t * 1.6 * j.speed + side) * r * 0.11;
-      g.globalAlpha = 1 - u * 0.7;
-      g.fillStyle = "rgb(70,70,70)";
-      g.beginPath();
-      g.ellipse(x, r * 0.15 + u * r * 1.3, r * (0.13 - u * 0.07), r * 0.06, 0, 0, Math.PI * 2);
-      g.fill();
-    }
-  }
-  g.globalAlpha = 1;
-  const bell = new Path2D();
-  bell.moveTo(-r, r * 0.12);
-  bell.bezierCurveTo(-r * 1.02, -r * 0.62, -r * 0.55, -r * 0.92, 0, -r * 0.92);
-  bell.bezierCurveTo(r * 0.55, -r * 0.92, r * 1.02, -r * 0.62, r, r * 0.12);
-  for (let k = 0; k < 6; k++) {
-    const xa = r - (k * 2 * r) / 6;
-    const xb = r - ((k + 1) * 2 * r) / 6;
-    bell.quadraticCurveTo((xa + xb) / 2, r * 0.32, xb, r * 0.12);
-  }
-  bell.closePath();
-  const shade = g.createLinearGradient(0, -r * 0.92, 0, r * 0.3);
-  shade.addColorStop(0, "rgb(170,170,170)");
-  shade.addColorStop(0.6, "rgb(105,105,105)");
-  shade.addColorStop(1, "rgb(40,40,40)");
-  g.fillStyle = shade;
-  g.fill(bell);
-  g.fillStyle = "rgb(225,225,225)";
-  g.beginPath();
-  g.ellipse(-r * 0.42, -r * 0.5, r * 0.26, r * 0.11, -0.55, 0, Math.PI * 2);
-  g.fill();
-  if (j.face) {
-    g.fillStyle = "rgb(255,0,0)";
-    for (const ex of [-0.27, 0.27]) { g.beginPath(); g.ellipse(ex * r, -r * 0.08, r * 0.075, r * 0.11, 0, 0, Math.PI * 2); g.fill(); }
-    g.fillStyle = "rgb(255,0,255)";
-    for (const ex of [-0.5, 0.5]) { g.beginPath(); g.ellipse(ex * r, r * 0.07, r * 0.11, r * 0.055, 0, 0, Math.PI * 2); g.fill(); }
-  }
-  g.restore();
-}
-function drawHero(canvas, t) {
-  const box = canvas.parentElement.getBoundingClientRect();
-  const W = Math.round(box.width);
-  const H = Math.round(box.height);
-  if (!W || !H) return;
-  const dark = canvas.closest(".phone")?.dataset.theme === "dark";
-  const cell = 3.4;
-  const cols = Math.floor(W / cell);
-  const rows = Math.floor(H / cell);
-  const off = canvas._off || (canvas._off = document.createElement("canvas"));
-  off.width = cols;
-  off.height = rows;
-  const og = off.getContext("2d", { willReadFrequently: true });
-  og.clearRect(0, 0, cols, rows);
-  og.save();
-  og.scale(cols / W, rows / H);
-  for (const j of HERO_JELLIES) paintJelly(og, j, W, H, t);
-  og.restore();
-  const data = og.getImageData(0, 0, cols, rows).data;
-  const ratio = window.devicePixelRatio || 1;
-  if (canvas.width !== W * ratio) { canvas.width = W * ratio; canvas.height = H * ratio; }
-  const g = canvas.getContext("2d");
-  g.setTransform(ratio, 0, 0, ratio, 0, 0);
-  g.clearRect(0, 0, W, H);
-  const ink = dark ? [236, 234, 228] : [24, 24, 24];
-  const tint = dark ? [109, 182, 244] : [47, 134, 214];
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      const i = (y * cols + x) * 4;
-      const a = data[i + 3] / 255;
-      if (a < 0.08) continue;
-      const [r, gg, b] = [data[i], data[i + 1], data[i + 2]];
-      let color = ink;
-      let density;
-      if (r > 200 && gg < 60 && b < 60) { if (dark) continue; density = 1; }
-      else if (r > 200 && gg < 60 && b > 200) { color = [244, 114, 150]; density = 0.85; }
-      else {
-        const lum = r / 255;
-        density = (dark ? 0.38 + lum * 0.62 : 1 - lum * 0.82) * a;
-        if (b - r > 25) color = ink.map((c, k) => Math.round(c * 0.55 + tint[k] * 0.45));
-      }
-      if (density < (BAYER[(y % 4) * 4 + (x % 4)] / 16) * 0.55) continue;
-      const d = cell * (0.28 + 0.62 * Math.min(1, density));
-      g.fillStyle = `rgba(${color[0]},${color[1]},${color[2]},${0.45 + 0.55 * Math.min(1, density)})`;
-      g.fillRect(x * cell + (cell - d) / 2, y * cell + (cell - d) / 2, d, d);
-    }
-  }
-}
-let heroLoop = 0;
-function startHeroes() {
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const draw = (now) => document.querySelectorAll("canvas.hero-jelly").forEach((c) => drawHero(c, now / 1000));
-  cancelAnimationFrame(heroLoop);
-  draw(0);
-  if (still) return;
-  let last = 0;
-  const tick = (now) => {
-    if (now - last > 70) { last = now; draw(now); }
-    heroLoop = requestAnimationFrame(tick);
-  };
-  heroLoop = requestAnimationFrame(tick);
-}
 function render() {
   document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   document.querySelectorAll("[data-t]").forEach((el) => { const [zh, en] = el.dataset.t.split("|"); el.textContent = T(zh, en); });
@@ -712,8 +669,7 @@ function render() {
     }
     return `<section class="screen" id="${s.id}"><h2>${s.title()}</h2><p>${s.desc()}</p><div class="frames">${frames.join("")}</div></section>`;
   }).join("");
-  document.querySelectorAll("canvas.pix").forEach(drawPix);
-  startHeroes();
+  paintJellies(jstyle);
 }
 function bind(id, set) {
   document.getElementById(id).addEventListener("click", (e) => {
@@ -726,6 +682,7 @@ function bind(id, set) {
 }
 bind("theme", (v) => (theme = v));
 bind("lang", (v) => (lang = v));
+bind("jstyle", (v) => (jstyle = v));
 render();
 </script>
 </body>
