@@ -2,8 +2,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+const CI_WORKFLOW = ".github/workflows/ci.yml";
+
 const FULL_CI_FILES = new Set([
-  ".github/workflows/ci.yml",
+  CI_WORKFLOW,
   "scripts/ci/scope.mjs",
 ]);
 
@@ -98,6 +100,16 @@ export function isFullCiTrigger(file) {
   return FULL_CI_FILES.has(file);
 }
 
+export function isCommentOnlyPatch(patch) {
+  if (typeof patch !== "string") return false;
+  const changed = patch
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .filter((line) => line.startsWith("+") || line.startsWith("-"))
+    .map((line) => line.slice(1).trim());
+  return changed.length > 0 && changed.every((line) => line === "" || (line.startsWith("#") && !line.includes("${{")));
+}
+
 export function isRustInput(file) {
   if (DOC_ONLY_EXCEPTIONS_IN_RUST.has(file)) return false;
   if (RUST_EXACT_FILES.has(file)) return true;
@@ -162,17 +174,21 @@ export function fullCiScope() {
   return { docs: false, frontend: true, regression: true, rust: true, rustMacos: true, mobile: true };
 }
 
+function docsOnlyScope() {
+  return { docs: true, frontend: false, regression: false, rust: false, rustMacos: false, mobile: false };
+}
+
 export function classifyCiScope(files, options = {}) {
   const event = options.event ?? "pull_request";
   if (event !== "pull_request" && event !== "merge_group" && event !== "push") return fullCiScope();
-  const normalized = normalizeChangedFiles(files);
-  if (normalized.length === 0) return fullCiScope();
-  if (event === "pull_request" && normalized.length >= MAX_PR_FILES) return fullCiScope();
-  if ((event === "merge_group" || event === "push") && normalized.length >= MAX_COMPARE_FILES) return fullCiScope();
+  const all = normalizeChangedFiles(files);
+  if (all.length === 0) return fullCiScope();
+  if (event === "pull_request" && all.length >= MAX_PR_FILES) return fullCiScope();
+  if ((event === "merge_group" || event === "push") && all.length >= MAX_COMPARE_FILES) return fullCiScope();
+  const normalized = isCommentOnlyPatch(options.ciPatch) ? all.filter((file) => file !== CI_WORKFLOW) : all;
+  if (normalized.length === 0) return docsOnlyScope();
   if (normalized.some(isFullCiTrigger)) return fullCiScope();
-  if (normalized.every(isDocsOnlyFile)) {
-    return { docs: true, frontend: false, regression: false, rust: false, rustMacos: false, mobile: false };
-  }
+  if (normalized.every(isDocsOnlyFile)) return docsOnlyScope();
   const readFile = options.readFile ?? defaultReadFile(options.root ?? process.cwd());
   const rust = normalized.some(isRustInput);
   return {
@@ -213,6 +229,7 @@ export function formatGithubOutputs(scope) {
 function parseArgs(argv) {
   let event = "pull_request";
   let filesPath = "";
+  let ciPatchPath = "";
   let root = process.cwd();
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--event" && argv[i + 1]) {
@@ -221,16 +238,19 @@ function parseArgs(argv) {
     } else if (argv[i] === "--files" && argv[i + 1]) {
       filesPath = argv[i + 1];
       i += 1;
+    } else if (argv[i] === "--ci-patch" && argv[i + 1]) {
+      ciPatchPath = argv[i + 1];
+      i += 1;
     } else if (argv[i] === "--root" && argv[i + 1]) {
       root = argv[i + 1];
       i += 1;
     }
   }
-  return { event, filesPath, root };
+  return { event, filesPath, ciPatchPath, root };
 }
 
 function main(argv) {
-  const { event, filesPath, root } = parseArgs(argv);
+  const { event, filesPath, ciPatchPath, root } = parseArgs(argv);
   let lines = [];
   if (filesPath) {
     try {
@@ -239,7 +259,15 @@ function main(argv) {
       lines = [];
     }
   }
-  const scope = classifyCiScope(lines, { event, root });
+  let ciPatch = null;
+  if (ciPatchPath) {
+    try {
+      ciPatch = readFileSync(ciPatchPath, "utf8");
+    } catch {
+      ciPatch = null;
+    }
+  }
+  const scope = classifyCiScope(lines, { event, root, ciPatch });
   process.stdout.write(`${formatGithubOutputs(scope)}\n`);
   return 0;
 }
