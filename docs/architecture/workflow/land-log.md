@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-10 | Mac | #1890 | 6 | 约 5 分 | 12 分 | 1 | CI 的 regression (3/3) 里 `agent/agent-sessions-interact.html`「minimal：菜单里 ↓ 选下一项」挂了，这批没碰这块，rerun 后过；最近 15 次 CI 里只这一次挂，按偶发处理 | 这页的菜单键盘检查在 CI 上偶发，待派人查 |
 | 2026-12-10 | Mac | #1889 | 13 | 约 2 小时 31 分 | 47 分 | 2 | autoland 首次实跑：verify、regression、exe 过，CI 的 frontend 里 runner 上 pwsh 启动就崩（`Microsoft.Management.Infrastructure` 程序集名无效），heavy 远程锁 3 条测试超时，job 跑满 30 分钟被取消，autoland 报警；这批没碰相关代码，推手 `gh run rerun --failed` 后全绿。同一提交再跑 `mq:verify --only ci` 只复用旧 run，不会重跑 | `mq:verify --only ci` 碰到已取消或失败的 run 时应自己触发 rerun；heavy 锁测试等 pwsh 时缺超时，崩了要等满 job 时限 |
 
 | 2026-12-10 | Mac | #1886 | 24 | 约 48 分 | 33 分 | 3 | ① 8fcd7e158 顺带提交了设置页懒加载但没带测试修正，f71823877 那轮回归页挂 4–5 页，改推到带修正的 1e1820d35；② 8fcd7e158 新加的「提示收进信息图标」检查在 CI 上扫到关于页二维码说明（class 以 `__hint` 结尾），推手补了 267042ec0 改 class 名；③ CI 的 regression (3/3) 浏览器 60 秒没起来，环境问题，下一轮过；④ winrel 上插件宿主 stdin 关闭两条测试超时，下一轮过 | 提交时只带自己任务的文件（8fcd7e158 混进了别的会话的改动）；autoland 已装成定时任务，后面由它推 |
