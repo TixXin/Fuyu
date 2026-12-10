@@ -24,7 +24,7 @@ const ICONS: Record<string, ReactNode> = {
   "peripheral-battery": <BatteryMedium size={13} strokeWidth={2.2} />,
   "session-count": <LayoutGrid size={13} strokeWidth={2.2} />,
   center: <Sparkles size={13} strokeWidth={2.2} />,
-  clock: <Clock size={13} strokeWidth={2.2} />,
+  "bar-clock": <Clock size={13} strokeWidth={2.2} />,
   "todos-count": <ListTodo size={13} strokeWidth={2.2} />,
 };
 

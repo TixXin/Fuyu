@@ -107,10 +107,10 @@ test("items can be placed into the center zone and clock defaults to hidden in c
   assert.deepEqual(zoneIds(withCenter, "center", offered), ["music"]);
   assert.ok(!zoneIds(withCenter, "right", offered).includes("music"));
 
-  const withClock = ["status-light", "clock", "music"];
-  assert.equal(isCollapsedItemHidden([], "clock"), true);
+  const withClock = ["status-light", "bar-clock", "music"];
+  assert.equal(isCollapsedItemHidden([], "bar-clock"), true);
   const arranged = arrangeCollapsedItems(withClock, []);
   assert.deepEqual(zoneIds(arranged, "center", withClock), []);
-  const shown = setCollapsedItemHidden(arranged, "clock", false);
-  assert.deepEqual(zoneIds(shown, "center", withClock), ["clock"]);
+  const shown = setCollapsedItemHidden(arranged, "bar-clock", false);
+  assert.deepEqual(zoneIds(shown, "center", withClock), ["bar-clock"]);
 });

@@ -19,7 +19,7 @@ export function builtinNames(t: Translations): Record<string, string> {
   return {
     "status-light": item.statusLight,
     center: item.center,
-    clock: item.clock,
+    "bar-clock": item.clock,
     mail: item.mail,
     update: item.update,
     "device-use": item.deviceUse,

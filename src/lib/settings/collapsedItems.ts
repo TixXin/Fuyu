@@ -8,7 +8,7 @@ const LAYOUT_VERSION = 1;
 const DEFAULT_ORDER: readonly { id: string; zone: CollapsedZone }[] = [
   { id: "status-light", zone: "left" },
   { id: "center", zone: "center" },
-  { id: "clock", zone: "center" },
+  { id: "bar-clock", zone: "center" },
   { id: "mail", zone: "right" },
   { id: "update", zone: "right" },
   { id: "plugin:", zone: "right" },
@@ -19,7 +19,7 @@ const DEFAULT_ORDER: readonly { id: string; zone: CollapsedZone }[] = [
   { id: "session-count", zone: "right" },
 ];
 
-const HIDDEN_BY_DEFAULT: ReadonlySet<string> = new Set(["clock", "battery", "peripheral-battery"]);
+const HIDDEN_BY_DEFAULT: ReadonlySet<string> = new Set(["bar-clock", "battery", "peripheral-battery"]);
 
 export const COLLAPSED_ITEM_PLUGINS: Readonly<Record<string, string>> = {
   center: "center-pattern",

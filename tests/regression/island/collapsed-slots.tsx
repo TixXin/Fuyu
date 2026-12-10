@@ -247,7 +247,7 @@ async function runChecks() {
     check(bar().querySelector(".island__lyric .karaoke__track--moving"), "放不下的长句会跟着往左移");
     await set({ agentTitle: undefined, lyric: undefined, karaoke: undefined, task: null });
 
-    await arrange([{ id: "status-light", zone: "left" }, { id: "clock", zone: "center" }]);
+    await arrange([{ id: "status-light", zone: "left" }, { id: "bar-clock", zone: "center" }]);
     await set({ task: null, agents: false, count: 0, showQuietButton: false, slots: {} });
     const clockSlot = bar().querySelector<HTMLElement>(".island__center-slot .clock-chip");
     check(clockSlot !== null && !bar().querySelector(".island__quiet-button"),

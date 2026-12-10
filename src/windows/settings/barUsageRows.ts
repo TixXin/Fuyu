@@ -92,7 +92,7 @@ export function barUsageModel(entries: readonly BarUsageEntry[], report: BarUsag
     });
   }
   const rank = new Map(placements.map((placement, index) => [placement.id, index]));
-  for (const zone of ["left", "right"] as const) {
+  for (const zone of ["left", "center", "right"] as const) {
     const line = rows
       .filter((row) => row.item !== null && row.zone === zone && (measured ? VISIBLE.includes(row.state) : row.state === "unmeasured"))
       .sort((a, b) => (rank.get(a.item!) ?? 0) - (rank.get(b.item!) ?? 0));
