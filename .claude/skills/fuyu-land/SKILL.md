@@ -9,6 +9,16 @@ description: ALWAYS invoke BEFORE pushing a batch of local Fuyu main commits to 
 
 规则本体在 `docs/architecture/workflow/land.md`「谁来推：每台一个推手」和 `docs/architecture/workflow/verify.md`，这里只写顺序和坑。
 
+## 平时是 `pnpm mq:autoland` 在推
+
+Mac 上 launchd 每 30 分钟跑一次 `pnpm mq:autoland`，到了门槛就按下面的顺序自己推，推手会话不用盯着、也不用等别的会话报号（会话闲着醒不过来，等别人报号会一直卡住）。推手只在三种时候动手：
+
+- **被报警叫醒**（消息来自 `[autoland]`，`~/.fuyu-dispatch/land-alert.json` 存在）：读报警里的 `kind`、`failed`、`log`，按「挂了怎么查」处理；处理完**删掉 `land-alert.json`**，不删的话 autoland 一直跳过、谁都推不了。
+- **受保护路径待审**（报警写「等推手审 diff」）：读 `git diff origin/main..<提交> -- <列出的路径>`，没问题就照下面的顺序手动 `mq:land`（它已经验过的话不用重验），再删报警文件。
+- **用户说「推」**：照下面的顺序手动推。
+
+`pnpm mq:autoland --dry-run` 看它这一轮会做什么；`--uninstall` / `--install` 卸载和重装定时任务。
+
 ## 顺序
 
 1. **开工就记时间**（`date`），日志要算从开始验证到合入的用时。
@@ -31,4 +41,4 @@ description: ALWAYS invoke BEFORE pushing a batch of local Fuyu main commits to 
 
 ## 批次别太大
 
-`mq:pending` 提示「请尽快」、最早的提交等了超过 1 小时、或者攒了 10 个以上提交，就推，不等别人催。一批里有搬目录、改构建配置这类大改动时，单独 `--upto` 先推它，再推后面的功能提交，挂了容易定位。
+autoland 的门槛是最早的提交等了 1 小时或攒了 10 个；手动推也守这条线，不等别人催。一批里有搬目录、改构建配置这类大改动时，单独 `--upto` 先推它，再推后面的功能提交，挂了容易定位。
