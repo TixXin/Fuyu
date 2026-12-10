@@ -82,6 +82,7 @@ pub(super) fn parse_quotas(text: &str, now_ms: i64) -> Option<AgentUsage> {
         plan: account["plan"].as_str().map(plan_label),
         source: UsageSource::Magpie,
         error: None,
+        reset_credits: Vec::new(),
     };
     for value in account["windows"].as_array()? {
         let Some(name) = value["name"].as_str().map(str::trim) else { continue };

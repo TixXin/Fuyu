@@ -48,6 +48,7 @@ fn empty() -> AgentUsage {
         plan: None,
         source: UsageSource::Cursor,
         error: None,
+        reset_credits: Vec::new(),
     }
 }
 
@@ -97,6 +98,7 @@ async fn fetch(now: i64) -> Result<AgentUsage, UsageError> {
         plan: login.plan,
         source: UsageSource::Cursor,
         error: None,
+        reset_credits: Vec::new(),
     })
 }
 

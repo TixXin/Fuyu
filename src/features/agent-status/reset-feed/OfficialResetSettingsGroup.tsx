@@ -71,6 +71,12 @@ export function OfficialResetSettingsGroup() {
         checked={settings.enabled}
         onChange={(enabled) => setSettings({ ...settings, enabled })}
       />
+      <SettingsToggleRow
+        title={text.codexOfficialUsage}
+        hint={text.codexOfficialUsageHint}
+        checked={settings.codexOfficialUsage}
+        onChange={(codexOfficialUsage) => setSettings({ ...settings, codexOfficialUsage })}
+      />
       {settings.enabled && (
         <>
           {OFFICIAL_RESET_PROVIDERS.map((provider) => (

@@ -257,14 +257,17 @@ export function agentSessionsInFront(sessions: Pick<AgentSessionSummary, "provid
   });
 }
 
-export type { AgentCost, AgentUsage, AgentUsageError, AgentUsageErrorKind, CostTotals, HoverProviderId, HoverUsage, UsageWindow } from "../../lib/agent-usage/types";
+export type { AgentCost, AgentUsage, AgentUsageError, AgentUsageErrorKind, CostTotals, HoverProviderId, HoverUsage, ResetCredit, UsageWindow } from "../../lib/agent-usage/types";
 
 export function getAgentUsage() {
   return invoke<AgentUsage | null>("get_agent_usage");
 }
 
-export function getCodexUsage() {
-  return invoke<AgentUsage | null>("get_codex_usage");
+export function getCodexUsage(options?: { askOpenai?: boolean; refresh?: boolean }) {
+  const args: Record<string, boolean> = {};
+  if (options?.askOpenai) args.askOpenai = true;
+  if (options?.refresh) args.refresh = true;
+  return Object.keys(args).length > 0 ? invoke<AgentUsage | null>("get_codex_usage", args) : invoke<AgentUsage | null>("get_codex_usage");
 }
 
 export function getAgentCost() {
@@ -275,8 +278,8 @@ export function getPlanUsage(provider: "glm" | "kimi") {
   return invoke<AgentUsage>("get_plan_usage", { provider, refresh: false });
 }
 
-export function getAntigravityUsage() {
-  return invoke<AgentUsage>("get_antigravity_usage", { refresh: false });
+export function getAntigravityUsage(refresh = false) {
+  return invoke<AgentUsage>("get_antigravity_usage", { refresh });
 }
 
 export function getCursorUsage() {

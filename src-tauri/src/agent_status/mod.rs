@@ -19,6 +19,7 @@ mod harness;
 mod hooks_state;
 mod host;
 pub(crate) mod host_icon;
+mod codex_oauth_usage;
 mod codex_usage;
 mod cost;
 mod codex_version;
@@ -601,11 +602,9 @@ pub async fn get_agent_usage(app: AppHandle) -> Result<Option<usage::AgentUsage>
 }
 
 #[tauri::command]
-pub async fn get_codex_usage() -> Result<Option<usage::AgentUsage>, String> {
+pub async fn get_codex_usage(ask_openai: Option<bool>, refresh: Option<bool>) -> Result<Option<usage::AgentUsage>, String> {
     let home_dir = windows_home_dir()?;
-    tauri::async_runtime::spawn_blocking(move || codex_usage::read_usage(&home_dir))
-        .await
-        .map_err(|error| format!("Failed to join the Codex usage task: {error}"))
+    codex_oauth_usage::read_merged(&home_dir, ask_openai.unwrap_or(false), refresh.unwrap_or(false)).await
 }
 
 #[tauri::command]

@@ -10,7 +10,7 @@ export type QuotaWindow = "fiveHour" | "sevenDay" | string;
 export type BudgetPeriod = "day" | "week";
 export type Budgets = Record<BudgetPeriod, number>;
 
-export type WindowAlert = { kind: "low" | "reset"; agent: QuotaAgent; window: QuotaWindow; used: number; resetsAt: number | null };
+export type WindowAlert = { kind: "low" | "reset"; agent: QuotaAgent; window: QuotaWindow; used: number; resetsAt: number | null; estimated?: boolean };
 export type BudgetAlert = { kind: "budget"; period: BudgetPeriod; spent: number; budget: number };
 export type OfficialResetAlert = { kind: "officialReset"; event: OfficialResetEvent };
 export type QuotaAlert = WindowAlert | BudgetAlert | OfficialResetAlert;
@@ -116,5 +116,6 @@ export function quotaAlertText(
   const agent = AGENT_LABELS[alert.agent];
   const span = windowLabel(alert.window, text);
   if (alert.kind === "low") return { label: text.low(agent, span, Math.round(alert.used)), short: `${Math.round(alert.used)}%` };
+  if (alert.estimated && text.resetEstimated) return { label: text.resetEstimated(agent, span), short: span };
   return { label: text.reset(agent, span), short: span };
 }

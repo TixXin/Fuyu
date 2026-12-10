@@ -104,6 +104,7 @@ pub(super) fn parse_rollout(text: &str) -> Option<AgentUsage> {
             plan: limits["plan_type"].as_str().and_then(plan_label),
             source: UsageSource::Codex,
             error: None,
+            reset_credits: Vec::new(),
         };
         for (slot, fallback_five_hours) in [("primary", true), ("secondary", false)] {
             let Some((minutes, limit)) = window(&limits[slot], at_ms) else { continue };

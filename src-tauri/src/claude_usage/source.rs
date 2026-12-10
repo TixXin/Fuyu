@@ -1,12 +1,16 @@
 use super::{UsageErrorKind, UsageWindow};
+use crate::agent_status::{parse_timestamp_ms, usage::ResetCredit};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
+    collections::HashSet,
     path::PathBuf,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-const USAGE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
+const USAGE_URL: &str = "https://api.anthropic.com/api/oauth/usage?cedar_ember=1";
+const CLAUDE_REDEEM_URL: &str = "https://clau.de/reset";
+const MAX_GRANT_RESETS: u32 = 100;
 const OAUTH_BETA: &str = "oauth-2025-04-20";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
@@ -15,6 +19,7 @@ const MAX_RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
 pub(super) struct Limits {
     pub five_hour: Option<UsageWindow>,
     pub seven_day: Option<UsageWindow>,
+    pub reset_credits: Vec<ResetCredit>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -435,10 +440,97 @@ pub(super) fn parse_api_usage(body: &str) -> Result<Limits, FetchError> {
     limits.seven_day = limits
         .seven_day
         .or_else(|| window(value.get("seven_day"), &["utilization"]));
+    limits.reset_credits = parse_cedar_ember(value.get("cedar_ember"));
     if limits.five_hour.is_none() && limits.seven_day.is_none() {
         return Err(invalid("The usage answer has no 5-hour or 7-day limit."));
     }
     Ok(limits)
+}
+
+fn valid_grant_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 40
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'-'))
+}
+
+fn parse_grant_count(value: &Value) -> Option<u32> {
+    let raw = value.as_u64()?;
+    let count = u32::try_from(raw).ok()?;
+    (count <= MAX_GRANT_RESETS).then_some(count)
+}
+
+fn parse_grant_time(value: &Value) -> Option<Option<i64>> {
+    if value.is_null() {
+        return Some(None);
+    }
+    if let Some(text) = value.as_str() {
+        if text.trim().is_empty() {
+            return Some(None);
+        }
+        return parse_timestamp_ms(text).map(Some);
+    }
+    if let Some(number) = value.as_f64().filter(|n| n.is_finite() && *n > 0.0) {
+        let ms = if number > 1e12 { number } else { number * 1000.0 };
+        return Some(Some(ms.round() as i64));
+    }
+    None
+}
+
+pub(super) fn parse_cedar_ember(value: Option<&Value>) -> Vec<ResetCredit> {
+    let Some(block) = value.and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    if block.get("eligible").and_then(Value::as_bool).is_none() {
+        return Vec::new();
+    }
+    let grants = match block.get("grants") {
+        None | Some(Value::Null) => return Vec::new(),
+        Some(Value::Array(items)) => items,
+        Some(_) => return Vec::new(),
+    };
+    let mut seen = HashSet::new();
+    let mut parsed = Vec::new();
+    for item in grants {
+        let Some(obj) = item.as_object() else {
+            return Vec::new();
+        };
+        let Some(id) = obj.get("id").and_then(Value::as_str).filter(|id| valid_grant_id(id)) else {
+            return Vec::new();
+        };
+        if !seen.insert(id.to_string()) {
+            return Vec::new();
+        }
+        let Some(total) = obj.get("resets_total").and_then(parse_grant_count) else {
+            return Vec::new();
+        };
+        let Some(left) = obj.get("resets_left").and_then(parse_grant_count) else {
+            return Vec::new();
+        };
+        if left > total {
+            return Vec::new();
+        }
+        let Some(expires_at) = obj.get("ends_at").map_or(Some(None), parse_grant_time) else {
+            return Vec::new();
+        };
+        if obj.get("starts_at").is_some_and(|starts| parse_grant_time(starts).is_none()) {
+            return Vec::new();
+        }
+        let paused = obj.get("paused").and_then(Value::as_bool).unwrap_or(false);
+        if paused || left == 0 {
+            continue;
+        }
+        parsed.push(ResetCredit {
+            id: id.to_string(),
+            remaining: left,
+            total,
+            expires_at,
+            redeem_url: Some(CLAUDE_REDEEM_URL.to_string()),
+        });
+    }
+    parsed.sort_by(|a, b| a.expires_at.cmp(&b.expires_at).then_with(|| a.id.cmp(&b.id)));
+    parsed
 }
 
 pub(super) fn unix_ms(time: SystemTime) -> u64 {

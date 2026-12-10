@@ -494,6 +494,18 @@
       }
     },
     {
+      "page": "agentAlerts",
+      "since": "next",
+      "zh-CN": {
+        "group": "官网重置额度订阅",
+        "title": "读取 Codex 官方只读额度与重置卡"
+      },
+      "en": {
+        "group": "Official quota reset subscriptions",
+        "title": "Read Codex official usage & reset credits"
+      }
+    },
+    {
       "page": "agentNoticeLook",
       "since": "0.3.17-beta.1",
       "zh-CN": {

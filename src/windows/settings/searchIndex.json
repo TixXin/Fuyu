@@ -5516,6 +5516,20 @@
       "since": "next"
     },
     {
+      "page": "agentAlerts",
+      "zh-CN": {
+        "group": "官网重置额度订阅",
+        "title": "读取 Codex 官方只读额度与重置卡",
+        "description": "只读复用 ~/.codex/auth.json 查询当前 5h/7d 额度与可用重置卡（不写回、不刷新 token，默认关闭）"
+      },
+      "en": {
+        "group": "Official quota reset subscriptions",
+        "title": "Read Codex official usage & reset credits",
+        "description": "Read-only lookup via ~/.codex/auth.json for fresher 5h/7d windows and banked reset credits (never writes or refreshes tokens; off by default)"
+      },
+      "since": "next"
+    },
+    {
       "page": "agentNoticeLook",
       "zh-CN": {
         "group": "停留多久",

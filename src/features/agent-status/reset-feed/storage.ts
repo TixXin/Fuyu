@@ -19,6 +19,7 @@ export type OfficialResetSettings = {
   events: OfficialResetEventFlags;
   intervalMinutes: number;
   pushImmediately: boolean;
+  codexOfficialUsage: boolean;
 };
 
 export const DEFAULT_OFFICIAL_RESET_SETTINGS: OfficialResetSettings = {
@@ -27,6 +28,7 @@ export const DEFAULT_OFFICIAL_RESET_SETTINGS: OfficialResetSettings = {
   events: { completed: true, scheduled: true, banked: true },
   intervalMinutes: 15,
   pushImmediately: true,
+  codexOfficialUsage: false,
 };
 
 export function normalizeOfficialResetSettings(value: unknown): OfficialResetSettings {
@@ -50,6 +52,7 @@ export function normalizeOfficialResetSettings(value: unknown): OfficialResetSet
       ? (raw.intervalMinutes as number)
       : fallback.intervalMinutes,
     pushImmediately: bool(raw.pushImmediately, fallback.pushImmediately),
+    codexOfficialUsage: bool(raw.codexOfficialUsage, fallback.codexOfficialUsage),
   };
 }
 

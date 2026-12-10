@@ -4,6 +4,14 @@ export type UsageWindow = {
   resetsAt: number | null;
 };
 
+export type ResetCredit = {
+  id: string;
+  remaining: number;
+  total: number;
+  expiresAt: number | null;
+  redeemUrl: string | null;
+};
+
 export type AgentUsage = {
   updatedAt: number | null;
   fiveHour: UsageWindow | null;
@@ -12,6 +20,7 @@ export type AgentUsage = {
   plan: string | null;
   source?: "hud" | "statusline" | "api" | "magpie" | "codex" | "glm" | "kimi" | "antigravity" | "antigravityCloud" | "cursor";
   error?: AgentUsageError | null;
+  resetCredits?: ResetCredit[];
 };
 
 export type AgentUsageErrorKind =

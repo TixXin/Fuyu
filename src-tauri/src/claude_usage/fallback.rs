@@ -76,7 +76,13 @@ pub(crate) async fn usage(stale: bool) -> Option<ClaudeUsage> {
                 state.failures = 0;
                 state.error = None;
                 state.next_try = Some(now + GAP);
-                state.usage = Some(ClaudeUsage { five_hour: limits.five_hour, seven_day: limits.seven_day, updated_at: Some(now_ms), error: None });
+                state.usage = Some(ClaudeUsage {
+                    five_hour: limits.five_hour,
+                    seven_day: limits.seven_day,
+                    updated_at: Some(now_ms),
+                    error: None,
+                    reset_credits: limits.reset_credits,
+                });
             }
             Err(error) => {
                 state.next_try = Some(now + wait_after(state.failures, error.retry_after));
