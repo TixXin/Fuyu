@@ -1,11 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { IDENTITY } from "../macos/self-signed-cert.mjs";
 import { signUpdate } from "./ci-build.mjs";
 import { macFiles, verifyMacResources } from "./mac-build.mjs";
 import { releaseClock } from "./timing.mjs";
+import { loadSigningEnvironment } from "./release-signing.mjs";
+import { readVersion, VERSION_FILES } from "./versions.mjs";
+import { lockHeld, takeLock } from "../build-exe.mjs";
+import { mainCheckout, PUBLISH_DIR, targetDir } from "../build-dirs.mjs";
 
 export const SETUP_DOC = "docs/features/updater.md「在本机编 Mac 版」";
 const BUNDLE_CONFIGS = ["--config", "src/desktop/tauri/tauri.bundle-macos.conf.json", "--config", "src/desktop/tauri/tauri.release.conf.json"];
@@ -56,16 +61,54 @@ export function buildMacHere(run, { version, dir, target, clock = releaseClock, 
   return null;
 }
 
+function cliRun(command, args, options = {}) {
+  const result = spawnSync(command, args, { encoding: "utf8", stdio: options.capture ? "pipe" : "inherit", env: options.env ? { ...process.env, ...options.env } : process.env });
+  return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+}
+
+function packedProblem(run, files) {
+  const listed = run("tar", ["-tzf", files.archive], { capture: true });
+  if (listed.status !== 0 || !listed.stdout.split("\n").includes("Fuyu.app/Contents/MacOS/fuyu")) return `${files.archive} does not hold Fuyu.app/Contents/MacOS/fuyu`;
+  if (run("hdiutil", ["verify", files.dmg], { capture: true }).status !== 0) return `hdiutil does not accept ${files.dmg}`;
+  return null;
+}
+
+function buildHere(argv) {
+  const targetFlag = argv.indexOf("--target");
+  const target = targetFlag >= 0 ? argv[targetFlag + 1] : targetDir(mainCheckout(), PUBLISH_DIR);
+  const lock = join(targetDir(mainCheckout(), PUBLISH_DIR), ".release.lock");
+  let holder = null;
+  try {
+    holder = JSON.parse(readFileSync(lock, "utf8"));
+  } catch {
+  }
+  if (lockHeld(holder)) return `a pnpm release (pid ${holder.pid}) is running; try again after it`;
+  const why = localMacProblem(cliRun);
+  if (why) return why;
+  Object.assign(process.env, loadSigningEnvironment());
+  const version = readVersion("tauri", readFileSync(VERSION_FILES.tauri, "utf8"));
+  const dir = join(mkdtempSync(join(tmpdir(), "fuyu-mac-local-")), "macos");
+  takeLock(lock);
+  process.on("exit", () => rmSync(lock, { force: true }));
+  console.log(`Building v${version} for macOS on this machine into ${dir} (cargo target ${target}); nothing is uploaded or published.`);
+  const problem = buildMacHere(cliRun, { version, dir, target }) ?? packedProblem(cliRun, macFiles(dir, version));
+  if (problem) return problem;
+  for (const name of readdirSync(dir)) console.log(`  ${name}  ${(statSync(join(dir, name)).size / 1048576).toFixed(1)} MB`);
+  return null;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const run = (command, args) => {
-    const result = spawnSync(command, args, { encoding: "utf8" });
-    return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
-  };
-  if (process.argv[2] !== "check") {
-    console.error("usage: node scripts/release/mac-local.mjs check");
+  const [command, ...rest] = process.argv.slice(2);
+  if (command === "check") {
+    const problem = localMacProblem(cliRun);
+    console.log(problem ? `✗ ${problem}` : `✓ "${IDENTITY}" is ready; pnpm release can build the Mac version on this machine.`);
+    process.exit(problem ? 1 : 0);
+  }
+  if (command !== "build") {
+    console.error("usage: node scripts/release/mac-local.mjs check | build [--target <cargo target dir>]");
     process.exit(2);
   }
-  const problem = localMacProblem(run);
-  console.log(problem ? `✗ ${problem}` : `✓ "${IDENTITY}" is ready; pnpm release can build the Mac version on this machine.`);
+  const problem = buildHere(rest);
+  console.log(problem ? `✗ ${problem}` : "✓ Built, signed, packed and verified the Mac version on this machine (dry run, nothing uploaded).");
   process.exit(problem ? 1 : 0);
 }
