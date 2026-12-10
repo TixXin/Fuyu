@@ -366,7 +366,7 @@ if (!automated) {
     await press("下一步");
     await until(() => Boolean(document.querySelector("[data-whats-new-page]")));
     const pages = [...document.querySelectorAll<HTMLElement>("[data-whats-new-page]")].map((node) => node.dataset.whatsNewPage).sort().join();
-    check(title() === "设置里新加了这些" && pages === "behavior,behaviorAlerts,islandPanel", "The second act lists the settings added since the last version seen, by settings page");
+    check(title() === "设置里新加了这些" && pages === "behaviorAlerts,islandPanel", "The second act lists the settings added since the last version seen, by settings page");
     check(Boolean(document.querySelector(".side-dock-split")) && !document.querySelector("[data-island-form]"), "It offers the side-dock card because these notes change the wings, and leaves out the form picker they do not touch");
     const spanImg = document.querySelector<HTMLImageElement>(".wechat-corner__qr img");
     if (spanImg) spanImg.src = SAMPLE_QR;

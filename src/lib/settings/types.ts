@@ -44,6 +44,7 @@ export type IslandMotion = "unified" | "pop" | "lively" | "spring" | "snappy" | 
 export type IslandHover = "bounce" | "near" | "subtle" | "bold" | "drop" | "touch" | "none";
 export type HoverHapticStrength = "light" | "medium" | "strong";
 export type PanelWheelSwitchModifiers = "off" | "Alt" | "Ctrl" | "Shift";
+export type ExpandStartPage = "home" | "last" | "fixed" | "active";
 export type IslandBounce = "subtle" | "regular" | "bouncy";
 export type PageSwitchEffect = "carousel" | "fade" | "ripple" | "wipe" | "sheen" | "pixel" | "none";
 export type PageSwitchIndicator = "stretch" | "slide" | "jump";
@@ -152,6 +153,8 @@ export type IslandSettings = CalendarSettingValues &
   wheelSwitchPage: boolean;
   panelWheelSwitchModifiers: PanelWheelSwitchModifiers;
   rememberLastPage: boolean;
+  expandStartPage: ExpandStartPage;
+  expandStartPageId: string;
   fuyuTabIcon: boolean;
   minimizeAction: MinimizeAction;
   tuckedHoverAction: TuckedHoverAction;

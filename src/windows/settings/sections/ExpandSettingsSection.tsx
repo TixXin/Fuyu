@@ -26,6 +26,7 @@ import { IslandMotionRow } from "./IslandMotionRow";
 import { IslandHoverRow } from "./IslandHoverRow";
 import { WidgetEntranceRow } from "./WidgetEntranceRow";
 import { PageSwitchGroup } from "./PageSwitchGroup";
+import { ExpandStartPageRow } from "./ExpandStartPageRow";
 import type { ExpandTrigger, HoverHapticStrength, IslandSettings, PanelWheelSwitchModifiers } from "../../../lib/settings/types";
 
 export function ExpandSettingsSection({
@@ -143,11 +144,7 @@ export function ExpandSettingsSection({
             />
           }
         />
-        <SettingsToggleRow
-          title={expand.rememberLastPage}
-          checked={settings.rememberLastPage}
-          onChange={(rememberLastPage) => update({ rememberLastPage })}
-        />
+        <ExpandStartPageRow settings={settings} update={update} />
         {onOpenPageKeys && (
           <SettingsRow
             searchable={false}

@@ -1,4 +1,4 @@
-import type { HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSource, IslandHover, IslandMotion, PageSwitchEffect, PageSwitchIndicator, PageSwitchSpeed, PanelWheelSwitchModifiers, TuckHintStyle, TuckStyle, WidgetEntrance } from "../../../lib/settings/types";
+import type { ExpandStartPage, HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSource, IslandHover, IslandMotion, PageSwitchEffect, PageSwitchIndicator, PageSwitchSpeed, PanelWheelSwitchModifiers, TuckHintStyle, TuckStyle, WidgetEntrance } from "../../../lib/settings/types";
 
 export type TuckHold = "todo" | "agent" | "music" | "messages";
 
@@ -40,8 +40,10 @@ export type SettingsExpandText = {
   panelWheelSwitchOptions: Record<PanelWheelSwitchModifiers, string>;
   panelWheelSwitchMacAlt: string;
   panelWheelSwitchMacCtrl: string;
-  rememberLastPage: string;
-  rememberLastPageHint: string;
+  expandStartPage: string;
+  expandStartPageHint: string;
+  expandStartPageOptions: Record<ExpandStartPage, string>;
+  expandStartPageId: string;
   tuckTitle: string;
   revealTitle: string;
   holdMusic: string;
@@ -211,8 +213,10 @@ export const zhCN: SettingsExpandText = {
   panelWheelSwitchOptions: { off: "关闭", Alt: "Alt", Ctrl: "Ctrl", Shift: "Shift" },
   panelWheelSwitchMacAlt: "⌥ Option",
   panelWheelSwitchMacCtrl: "⌘ / Ctrl",
-  rememberLastPage: "记住上次退出时的面板页面",
-  rememberLastPageHint: "下次展开面板时回到上次收起或退出前停留的页面，而不是每次都回到首页",
+  expandStartPage: "展开时先显示",
+  expandStartPageHint: "悬停、点击或快捷键展开面板时先进哪一页。「当前活动」按收起栏正在显示的内容选页面，例如正在执行的 Agent、正在播放的音乐、快开始的会议，没有时看有没有未读消息，再没有就回到首页。有待处理的紧急提醒（如 Agent 待批准）时总是先打开它",
+  expandStartPageOptions: { home: "首页", last: "上次停留的页面", fixed: "指定页面", active: "当前活动" },
+  expandStartPageId: "指定的页面",
   tuckTitle: "贴边隐藏",
   revealTitle: "露出",
   holdMusic: "音乐播放中不收起",
@@ -441,8 +445,10 @@ export const en: SettingsExpandText = {
   panelWheelSwitchOptions: { off: "Off", Alt: "Alt", Ctrl: "Ctrl", Shift: "Shift" },
   panelWheelSwitchMacAlt: "⌥ Option",
   panelWheelSwitchMacCtrl: "⌘ / Ctrl",
-  rememberLastPage: "Remember last panel page",
-  rememberLastPageHint: "Reopen the page you were on before closing the panel or quitting, instead of returning to the Home page each time",
+  expandStartPage: "Open the panel on",
+  expandStartPageHint: "Which page the panel shows first when it opens by hover, click or shortcut. Current activity follows what the collapsed bar is showing, such as a running agent, playing music or an upcoming meeting; then unread messages; otherwise Home. An urgent alert (such as an agent waiting for approval) always opens first",
+  expandStartPageOptions: { home: "Home", last: "Last page you were on", fixed: "A chosen page", active: "Current activity" },
+  expandStartPageId: "Page to open",
   tuckTitle: "Tuck to edge",
   revealTitle: "Sliding out",
   holdMusic: "Stay out while music plays",

@@ -1959,13 +1959,15 @@
       "page": "behavior",
       "zh-CN": {
         "group": "展开",
-        "title": "记住上次退出时的面板页面"
+        "title": "展开时先显示",
+        "description": "悬停、点击或快捷键展开面板时先进哪一页。「当前活动」按收起栏正在显示的内容选页面，例如正在执行的 Agent、正在播放的音乐、快开始的会议，没有时看有没有未读消息，再没有就回到首页。有待处理的紧急提醒（如 Agent 待批准）时总是先打开它"
       },
       "en": {
         "group": "Opening",
-        "title": "Remember last panel page"
+        "title": "Open the panel on",
+        "description": "Which page the panel shows first when it opens by hover, click or shortcut. Current activity follows what the collapsed bar is showing, such as a running agent, playing music or an upcoming meeting; then unread messages; otherwise Home. An urgent alert (such as an agent waiting for approval) always opens first"
       },
-      "since": "0.3.15-beta.1"
+      "since": "next"
     },
     {
       "page": "behavior",

@@ -68,7 +68,7 @@ import { useIdleDim } from "./useIdleDim";
 import { overlaySlot } from "./slots/overlay";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import type { IslandPage } from "./types";
-import { resolveHomePage } from "./homePage";
+import { useHomePage } from "./useHomePage";
 import { noticeMeasure, urgentPopupPage } from "../../features/plugin-kernel/islandContributions";
 import { FUYU_PAGE_ID } from "../../lib/settings/customPanels";
 import { IslandResize } from "./resize/IslandResize";
@@ -155,7 +155,7 @@ export function IslandApp() {
     islandSide: side,
   });
   const urgentPage = urgentPopupPage(popups) as IslandPage | null;
-  const homePage = resolveHomePage({ rememberLastPage: settings.rememberLastPage, urgentPage, page, features });
+  const homePage = useHomePage(settings, urgentPage, page, features);
   const openPopup = [...popups.values()].find((entry) => entry.open === true);
   const hasOpenPopup = openPopup !== undefined;
   useRememberLastPage(mode, page, hasOpenPopup);

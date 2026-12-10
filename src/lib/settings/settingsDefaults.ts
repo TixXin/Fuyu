@@ -112,6 +112,8 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   wheelSwitchPage: false,
   panelWheelSwitchModifiers: "off",
   rememberLastPage: false,
+  expandStartPage: "home",
+  expandStartPageId: "",
   fuyuTabIcon: false,
   minimizeAction: "tuck",
   tuckedHoverAction: "reveal",

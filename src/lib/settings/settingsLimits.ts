@@ -3,6 +3,7 @@ import type { CollapsedCenterConflict, CollapsedEdgeResize, CollapsedHeightPrese
 export const AGENT_ALERT_SECONDS = [3, 5, 8, 15, 30] as const;
 export const MESSAGE_PANEL_SECONDS = AGENT_ALERT_SECONDS;
 export const MESSAGE_NOTICES = ["line", "banner", "panel"] as const;
+export const EXPAND_START_PAGES = ["home", "last", "fixed", "active"] as const;
 export const TUCK_STYLES = ["edge", "line", "hidden"] as const;
 export const TUCK_HINT_STYLES = ["none", "dot", "glow"] as const;
 export const TUCK_HINT_COLORS = ["contrast", "island", "custom"] as const;

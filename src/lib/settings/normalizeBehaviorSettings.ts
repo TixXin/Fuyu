@@ -11,7 +11,7 @@ import { DEFAULT_SETTINGS, LEGACY_FALLBACKS, PANEL_WHEEL_SWITCH_MODIFIERS } from
 import {
   MAX_AUTO_TUCK_RETRACT_DELAY_MS, MAX_HOVER_COLLAPSE_DELAY_MS, MAX_HOVER_EXPAND_DELAY_MS, MAX_HOVER_SWITCH_DELAY_MS, MAX_IDLE_DIM_OPACITY, MAX_SHELF_ITEMS, MAX_SIDE_HEIGHT,
   MIN_AUTO_TUCK_RETRACT_DELAY_MS, MIN_HOVER_COLLAPSE_DELAY_MS, MIN_HOVER_EXPAND_DELAY_MS, MIN_HOVER_SWITCH_DELAY_MS, MIN_IDLE_DIM_OPACITY, MIN_SHELF_ITEMS, MIN_SIDE_HEIGHT,
-  JELLYFISH_STYLES, HOVER_HAPTIC_STRENGTHS, MESSAGE_NOTICES, MESSAGE_PANEL_SECONDS, POWER_MODES, SHELF_CLEANUP_DAYS, TUCK_HINT_COLORS, TUCK_HINT_STYLES, TUCK_STYLES, oneOf,
+  EXPAND_START_PAGES, JELLYFISH_STYLES, HOVER_HAPTIC_STRENGTHS, MESSAGE_NOTICES, MESSAGE_PANEL_SECONDS, POWER_MODES, SHELF_CLEANUP_DAYS, TUCK_HINT_COLORS, TUCK_HINT_STYLES, TUCK_STYLES, oneOf,
 } from "./settingsLimits.ts";
 import { PAGE_SWITCH_EFFECTS, PAGE_SWITCH_INDICATORS, PAGE_SWITCH_SPEEDS } from "../theme/pageSwitch.ts";
 import { normalizeTuckedHoverDelay, normalizeTuckLip, TUCK_LIP_HEIGHT_RANGE, TUCK_LIP_WIDTH_RANGE } from "./tuckLip.ts";
@@ -20,6 +20,13 @@ import type { IslandSettings, LegacyIslandSettings } from "./types";
 function chosenIslandLayerShortcut(settings: LegacyIslandSettings | null | undefined) {
   if (settings?.islandLayerShortcutChosen !== true || typeof settings.islandLayerShortcut !== "string") return "";
   return settings.islandLayerShortcut.trim();
+}
+
+function normalizeExpandStartPage(settings: LegacyIslandSettings | null | undefined) {
+  const legacy = settings?.rememberLastPage === true ? "last" : "home";
+  const expandStartPage = oneOf(EXPAND_START_PAGES, settings?.expandStartPage, legacy);
+  const expandStartPageId = typeof settings?.expandStartPageId === "string" ? settings.expandStartPageId.trim() : "";
+  return { expandStartPage, expandStartPageId, rememberLastPage: expandStartPage === "last" };
 }
 
 export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null | undefined) {
@@ -82,7 +89,7 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
       : DEFAULT_SETTINGS.hoverSwitchDelayMs,
     wheelSwitchPage: settings?.wheelSwitchPage === true,
     panelWheelSwitchModifiers: oneOf(PANEL_WHEEL_SWITCH_MODIFIERS, settings?.panelWheelSwitchModifiers, DEFAULT_SETTINGS.panelWheelSwitchModifiers),
-    rememberLastPage: settings?.rememberLastPage === true,
+    ...normalizeExpandStartPage(settings),
     fuyuTabIcon: settings?.fuyuTabIcon === true,
     minimizeAction: settings?.minimizeAction === "tuck" ? "tuck" : "tray",
     tuckedHoverAction: settings?.tuckedHoverAction === "expand" ? "expand" : "reveal",
