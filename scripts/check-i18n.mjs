@@ -2,8 +2,9 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
+import { DESKTOP_UI_DIR, isOtherAppDir } from "./app-dirs.mjs";
 
-const ROOTS = ["src", "plugins/v3/official"];
+const ROOTS = [DESKTOP_UI_DIR, "plugins/v3/official"];
 const CJK = /[\u4e00-\u9fff]/;
 const EN_PHRASE = /[A-Za-z]{2,}\s+(?:[A-Za-z]+\s+)*[A-Za-z]{2,}/;
 const UI_ATTRS = new Set([
@@ -273,6 +274,7 @@ function collectFiles(dir, root, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === "node_modules" || entry.name === "dist" || entry.name === "shots") continue;
     const full = join(dir, entry.name);
+    if (entry.isDirectory() && isOtherAppDir(relative(root, full))) continue;
     if (entry.isDirectory()) collectFiles(full, root, out);
     else if ((entry.name.endsWith(".tsx") || entry.name.endsWith(".ts")) && !entry.name.endsWith(".d.ts")) {
       const rel = relative(root, full).split(sep).join("/");

@@ -61,12 +61,12 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 
 ### 第 0 步：先建 `src/mobile/`（不搬任何东西，E113.6 开工时做）
 
-- `pnpm-workspace.yaml` 加 `src/mobile`；根 `tsconfig.json` 加 `"exclude": ["src/mobile", "src/website"]`，`eslint.config.js` 的 `ignores` 加这两个目录，免得桌面端的类型检查和 lint 扫进手机端。
+- `pnpm-workspace.yaml` 加 `src/mobile`；根 `tsconfig.json` 的 `exclude` 加 `src/mobile`（`src/website` 第 1 步已排除）。根 `eslint.config.js` 的规则能直接用于官网，手机端（React Native）不一定，不合适时再在 `ignores` 里排除 `src/mobile`。
 - `check-file-size.mjs` 的扫描范围已经包含 `src`，手机端照样受 400 行上限约束；不写注释的规则同样适用。
-- `scripts/check-colors.mjs` 和 `scripts/check-motion.mjs` 的 `ROOT_DIR` 是 `src`，会扫进手机端和官网。这两项是桌面端设计令牌的规则，这一步把它们限定在桌面端界面（第 2 步之前是 `src` 去掉 `src/mobile`、`src/website`，之后是 `src/desktop/ui`）；手机端和官网用各自的配色。
+- 颜色、动效、多语言、无障碍四项检查是桌面端界面的规则，第 1 步已通过 `scripts/app-dirs.mjs` 的 `OTHER_APP_DIRS` 跳过 `src/website` 和 `src/mobile`，这一步不用再改。
 - 这一步不碰别人的文件，可以随时做。
 
-### 第 1 步：`website/` → `src/website/`
+### 第 1 步：`website/` → `src/website/`（已完成：8db4b11dd 拆文件，下一个提交搬迁）
 
 - 只有 3 篇文档、1 个 skill、根 `AGENTS.md` 的目录总览引用它，脚本、测试、CI 都没有。
 - 它仍是独立 Vite 项目，不进 workspace；`node_modules`、`dist` 已被 `.gitignore`，搬之前删掉重装即可（7 MB）。
@@ -85,11 +85,13 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
   1. **先拆文件**（`refactor(website): split oversized files`）：还在 `website/` 里时按职责拆开，页面渲染一字不变（拆前拆后各截一次首页和沙盒，逐像素比对）。
   2. **再搬**（`refactor(layout): move website into src/website`）：纯搬迁，搬完 `check:size` 直接是 0。
 - 根 `AGENTS.md`「不写注释」本来就覆盖整个 `src/`，搬进来自动适用，不用加条目；只把目录总览里的 `website/` 改成新位置。
+- 搬完的实际改动：官网 `vite.config.ts`、`tsconfig.json` 里指向 `../src/assets`、`../docs` 的相对路径；根 `tsconfig.json` 排除 `src/website`（官网有自己的 tsconfig）；新增 `scripts/app-dirs.mjs`（`DESKTOP_UI_DIR`、`OTHER_APP_DIRS`），颜色、动效、多语言、无障碍四项检查从它读扫描范围；`src/AGENTS.md` 写明官网和手机端不守前端细则。官网照样过根目录的 eslint、行数和 CSS 语法检查。搬迁前后构建产物逐字节一致。
+- 官网有约 12 处无障碍问题（只有图标的按钮、滑块缺 `aria-label`），补上会改页面 DOM，不放进纯搬迁，作为后续单独修复。
 
 ### 第 2 步：`src/*` → `src/desktop/ui/`
 
 - `git mv` 搬全部内容，包括 `src/AGENTS.md`。
-- 改写：测试的相对 import（约 590 个文件）、`index.html` 的两个入口脚本、`vite.config.ts` 里 i18n 的路径匹配、`tsconfig.json` 的 `include`（改成 `src/desktop/ui`，第 0 步的 `exclude` 随之去掉）、`eslint.config.js` 里所有 `src/**` glob、上面列的脚本和白名单、`plugin-cli` 的预览样式路径、文档。
+- 改写：测试的相对 import（约 590 个文件）、`index.html` 的两个入口脚本、`vite.config.ts` 里 i18n 的路径匹配、`tsconfig.json` 的 `include`（改成 `src/desktop/ui`，`exclude` 随之去掉）、`scripts/app-dirs.mjs` 的 `DESKTOP_UI_DIR`（改成 `src/desktop/ui`）、`eslint.config.js` 里所有 `src/**` glob、上面列的脚本和白名单、`plugin-cli` 的预览样式路径、文档。
 - Rust 的 `include_str!("../../../src/features/builtins.json")` 要改成 `.../src/desktop/ui/features/builtins.json`，所以这一步也要按 Rust 验证。
 - 回归页快照必须一字不变。
 

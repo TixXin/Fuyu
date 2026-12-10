@@ -115,9 +115,9 @@
 | [NotchNook](https://getnotchnook.com) / [Alcove](https://tryalcove.com) / [Boring Notch](https://theboring.name) | 顶部灵动岛悬停弹性形变、媒体歌词频谱、文件拖放中转站与音量/亮度 HUD 替换演示 |
 | Awwwards 航天科幻 HUD 作品 | 驾驶舱视角 FUI、坐标追踪准星、宏观星轨到微观模块的视觉节奏 |
 
-### 新官网落地架构（`website/`）
+### 新官网落地架构（`src/website/`）
 
-- 独立于旧站，全新构建在 `website/`（Vite + React 19 + TypeScript），复用工作区依赖零额外安装成本，产物输出 `website/dist/`。
+- 独立于旧站，全新构建在 `src/website/`（Vite + React 19 + TypeScript），复用工作区依赖零额外安装成本，产物输出 `src/website/dist/`。
 - 内置双层实机体验：浏览器顶边常驻可交互「真·悬浮岛」 + 页面中央「全功能桌面沙盒」（支持切换 Windows 11 / macOS 15 壳、切换矢量/像素水母与 7 种状态、亲自试玩 AI Agent 审批、待办专注、音乐歌词、消息弹窗、剪贴板/文件中转、大模型翻译、音量亮度系统 HUD）。
 - 完整覆盖 17 家 AI 代理矩阵、16 个官方 v3 插件、双端安装引导与中英文实时切换。
 

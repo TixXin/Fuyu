@@ -41,7 +41,7 @@ description: >
 
 ## 边界与坑
 
-- **只发到 `../fuyu-desktop`**：线上 `fuyu.tix.xin` 仅由 `../fuyu-desktop` 部署；`../fuyu-site` 已废弃并拒绝部署，`website/` 只是改版沙箱，不要把分享文档放错地方。
+- **只发到 `../fuyu-desktop`**：线上 `fuyu.tix.xin` 仅由 `../fuyu-desktop` 部署；`../fuyu-site` 已废弃并拒绝部署，`src/website/` 只是改版沙箱，不要把分享文档放错地方。
 - **固定走 `/share/<slug>/`**：`../fuyu-desktop` 的 `deploy/nginx.conf`、`scripts/sitemap.mjs`、`classic/public/robots.txt` 已对该前缀统一屏蔽搜索引擎收录与站点地图；不要塞进公开的 `/docs/` 或会被索引的 `/preview/`。
 - **不直接读写 `../fuyu-desktop/.env.deploy`**：该文件含服务器 SSH 信息且被钩子拦截，`pnpm site:deploy` 内部自行读取，切勿在对话、提交或命令里查看和输出它。
 - **只渲染可信文档**：脚本按原样把 HTML 片段交给浏览器渲染，不用于外部来路不明的 Markdown。

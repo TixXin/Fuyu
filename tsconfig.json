@@ -22,5 +22,6 @@
     "erasableSyntaxOnly": true
   },
   "include": ["src"],
+  "exclude": ["src/website"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

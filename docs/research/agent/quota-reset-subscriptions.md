@@ -217,7 +217,7 @@ type ResetNoticeEvent = {
 |---|---|---|---|
 | **P0（MVP）** | 1. Rust 后台 `reset_feed` 模块（主源 `allresets.com` + 三家备源降级 + X `postId` 去重 + 首次基线静默 + 复用代理）；<br>2. 前端设置项（三家开关 + 事件粒度 + 立即推手机选项）与提醒表接入；<br>3. 灵动岛胶囊 + 最近通知 + 音效 + **Bark / cc-connect** 推送；<br>4. Agent 页轻量重置动态条 + 原帖/兑换链接；<br>5. 补齐 `quotaAlerts.ts` 支持 **Antigravity**（含 `3p5h` / `3p7d`） | Rust：`src-tauri/src/reset_feed/` + 命令封装<br>前端：`agent-status/` 提醒表、推送、额度区、i18n | 风险低、不碰账号凭据；单测覆盖主备解析/去重/基线静默 + 回归页验证 |
 | **P1（个人深化）** | 1. 个人窗口一键铃铛持久化订阅 + 到点轻复核；<br>2. Claude `source.rs` 补 `?cedar_ember=1` 读重置卡；<br>3. Codex 增可选只读 `wham/usage` + `wham/rate-limit-reset-credits` + 双读防假重置；<br>4. 重置卡 3d/24h/1h 到期提醒与「预告重置 vs 暂缓烧卡」联动提示 | Rust：`claude_usage/source.rs`、`agent_status/codex_usage.rs`<br>前端：`quotaAlerts.ts`、额度悬停卡片 | 需注意 OAuth 429 限流与不修改官方凭据文件；需在 Mac/Win 真机核对三家样本 |
-| **P2（生态与国内优化）** | 1. 在 `fuyu.tix.xin` 部署 Cloudflare Worker 轻量聚合镜像（5 分钟边缘缓存 + 中文摘要，国内免代理直连）；<br>2. 补通用 Webhook 与 `ntfy`（合盖预约推送）；<br>3. 可选自定义 RSS/JSON 源 | `website/` 或独立 Worker + `phone_push` 扩展 | 几乎零运维成本（CF Worker 免费额度充裕） |
+| **P2（生态与国内优化）** | 1. 在 `fuyu.tix.xin` 部署 Cloudflare Worker 轻量聚合镜像（5 分钟边缘缓存 + 中文摘要，国内免代理直连）；<br>2. 补通用 Webhook 与 `ntfy`（合盖预约推送）；<br>3. 可选自定义 RSS/JSON 源 | `src/website/` 或独立 Worker + `phone_push` 扩展 | 几乎零运维成本（CF Worker 免费额度充裕） |
 
 ### 需要确认的决策点
 

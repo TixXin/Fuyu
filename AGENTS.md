@@ -104,7 +104,7 @@
 ## 目录总览
 
 ```text
-src/            # React 前端（src/AGENTS.md）
+src/            # React 前端（src/AGENTS.md）；src/website/ 是官网（独立 Vite 项目，不在 workspace，不进发布产物）
 src-tauri/      # Tauri / Rust 桌面端（src-tauri/AGENTS.md）：src/、examples/、capabilities/、tauri.conf.json
 tests/          # unit/、scripts/（node:test *.test.mjs）；regression/（*.html + *.tsx）
 vendor/         # 第三方代码（cordis/），豁免行数与无注释规则
@@ -112,7 +112,6 @@ packages/       # plugin-base（禁 import src/）与插件开发工具，不进
 plugins/        # v3/official/ 官方插件 + 冻结的第 2 版市场，不进发布产物
 scripts/        # 发布、合并队列（mq/）、门禁（gate/）、各项检查与开发脚本
 video/ bot/     # 宣传视频与 QQ 机器人插件，不进发布产物
-website/        # 官网改版的独立 Vite 项目（不在 workspace），不进发布产物
 .githooks/      # pre-push、pre-commit（main 提交必写文件名）、commit-msg（拒 Claude 署名行）
 docs/           # 文档与任务（docs/README.md、docs/tasks/）
 ```

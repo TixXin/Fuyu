@@ -1,6 +1,6 @@
 # 前端规则（src/）
 
-适用于 `src/` 下的所有文件，在根目录 [AGENTS.md](../AGENTS.md) 的基础上补充前端细则。各文件从旧位置迁到新位置的映射见 [docs/architecture/history/migration-map.md](../docs/architecture/history/migration-map.md)。
+适用于 `src/` 下的桌面端界面代码，在根目录 [AGENTS.md](../AGENTS.md) 的基础上补充前端细则。`src/website/`（官网）和 `src/mobile/`（手机 App）是独立应用，不守这份细则，只守根目录的通用约定（不写注释、行数上限）；颜色、动效、多语言、无障碍检查也不扫它们（`scripts/app-dirs.mjs`）。各文件从旧位置迁到新位置的映射见 [docs/architecture/history/migration-map.md](../docs/architecture/history/migration-map.md)。
 
 ## 目标结构
 
