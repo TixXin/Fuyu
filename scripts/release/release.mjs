@@ -2,10 +2,9 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { channelProblems, finishedIssues, readTasks, shippedIssues, tellIssues } from "./after-release.mjs";
 import { commandLine } from "./command-line.mjs";
-import { BETA_CHANNEL_TAG, isPrerelease, shouldUpdateBetaManifest } from "./channel.mjs";
-import { baseTag, downloadLinks, DRAFT_MARKER } from "./notes-draft.mjs";
+import { isPrerelease } from "./channel.mjs";
+import { downloadLinks, DRAFT_MARKER } from "./notes-draft.mjs";
 import { releaseArgsProblem, RELEASE_USAGE } from "./release-args.mjs";
 import { readVersion, VERSION_FILES } from "./versions.mjs";
 import { msiNames, msiVersion } from "./msi-version.mjs";
@@ -19,7 +18,8 @@ import { forgetPrefetch, PLATFORMS, prefetchSummary, readyPrefetch, smokeAhead, 
 import { releaseClock } from "./timing.mjs";
 import { publishToSite, siteDown } from "./site-import.mjs";
 import { createNotifier } from "./notify.mjs";
-import { EXE_NAME, installExe, lockHeld, takeLock } from "../build-exe.mjs";
+import { installLocally, renderShareImage, tellShippedIssues, updateBetaChannel, verifyChannels } from "./post-publish.mjs";
+import { lockHeld, takeLock } from "../build-exe.mjs";
 import { mainCheckout, PUBLISH_DIR, targetDir } from "../build-dirs.mjs";
 
 const CONFIG = "src/desktop/tauri/tauri.conf.json";
@@ -28,10 +28,7 @@ const PUBLISH_TARGET = targetDir(mainCheckout(), PUBLISH_DIR);
 const RELEASE_DIR = join(PUBLISH_TARGET, "release");
 const BUNDLE_DIR = join(RELEASE_DIR, "bundle", "nsis");
 const MSI_DIR = join(RELEASE_DIR, "bundle", "msi");
-const EXE = join(RELEASE_DIR, EXE_NAME);
 const MSI_OVERLAY = join(RELEASE_DIR, "msi-version.conf.json");
-const BETA_CHANNEL_DIR = join(RELEASE_DIR, "beta-channel");
-const CHECK_DIR = join(RELEASE_DIR, "channel-check");
 const MAC_DIR = join(RELEASE_DIR, "macos");
 const PUBLISH_LOCK = join(PUBLISH_TARGET, ".release.lock");
 const REPO = "TixXin/fuyu";
@@ -292,16 +289,17 @@ releaseClock.done("publish", `Published ${tag}${prerelease ? " as a pre-release 
 
 forgetPrebuild();
 forgetPrefetch();
+const steps = { run, fail, notify, version, tag, prerelease };
 const siteImport = toSite ? publishToSite({ main: mainCheckout(), tag, version }) : Promise.resolve([]);
-installLocally();
+installLocally(steps);
 const stagedMsix = stageWindowsMsix(RELEASE_DIR, version, targetDir(mainCheckout(), "msix"));
 if (stagedMsix) console.log(`Microsoft Store package ready: ${stagedMsix} (upload in Partner Center).`);
 
-updateBetaChannel(revision);
-verifyChannels();
-if (issueComments) await tellShippedIssues(revision);
+updateBetaChannel(revision, steps);
+verifyChannels(steps);
+if (issueComments) await tellShippedIssues(revision, steps);
 releaseClock.mark("issue comments");
-if (shareImage) renderShareImage();
+if (shareImage) renderShareImage(steps);
 releaseClock.mark("share image");
 const siteProblems = await siteImport;
 if (siteProblems.length === 0 && toSite) releaseClock.done("official site", `The official site offers ${tag}.`);
@@ -311,87 +309,3 @@ if (siteProblems.length > 0) {
   process.exitCode = 1;
 }
 
-function renderShareImage() {
-  const out = join(mainCheckout(), "src/desktop/tauri", "target", "release-share", tag);
-  const push = Boolean(process.env.FUYU_BOT_INBOX || process.env.FUYU_FUXI);
-  const result = run(process.execPath, [join("scripts", "release", "share-card.mjs"), version, "--out", out, ...(push ? ["--push"] : [])], { allowFailure: true });
-  if (result.status !== 0) {
-    const retry = `run pnpm release:share ${version} --no-open --push, leaving FUYU_BOT_INBOX or FUYU_FUXI empty for the group that already has it`;
-    console.error(`  Could not render or push the share image for ${tag}; ${retry}.`);
-    notify?.problem(`The ${tag} share image did not reach every group; ${retry}.`);
-  } else if (!push) console.error(`\n! The share image was not pushed anywhere: neither FUYU_BOT_INBOX (QQ bot, see src/bot/README.md) nor FUYU_FUXI (WeChat through Fuxi) is set on this machine. Set one, then run pnpm release:share ${version} --push.`);
-}
-
-function installLocally() {
-  try {
-    const exe = installExe(EXE);
-    releaseClock.done("install here", `This machine now runs ${tag}: ${exe}`);
-  } catch (error) {
-    console.error(`  Could not put ${tag}'s exe in place (${error.message}); run pnpm build:exe instead.`);
-    releaseClock.mark("install here");
-  }
-}
-
-function updateBetaChannel(target) {
-  const dir = BETA_CHANNEL_DIR;
-  mkdirSync(dir, { recursive: true });
-  const exists = run("gh", ["release", "view", BETA_CHANNEL_TAG, "--repo", REPO], { capture: true, allowFailure: true });
-  if (exists.status !== 0) {
-    const notes = join(dir, "notes.md");
-    writeFileSync(notes, "Update manifest of the beta channel, refreshed by every release. Do not delete.\n");
-    run("gh", [
-      "release", "create", BETA_CHANNEL_TAG, "--repo", REPO, "--target", target,
-      "--prerelease", "--latest=false", "--title", BETA_CHANNEL_TAG, "--notes-file", notes,
-    ]);
-  }
-  const current = run("gh", [
-    "release", "download", BETA_CHANNEL_TAG, "--repo", REPO, "--pattern", "latest.json", "--dir", dir, "--clobber",
-  ], { capture: true, allowFailure: true });
-  const currentVersion = current.status === 0
-    ? JSON.parse(readFileSync(join(dir, "latest.json"), "utf8")).version
-    : null;
-  if (!shouldUpdateBetaManifest(version, currentVersion)) {
-    console.log(`Beta channel keeps v${currentVersion}, which is newer than ${tag}.`);
-    releaseClock.mark("beta channel");
-    return;
-  }
-  run("gh", ["release", "upload", BETA_CHANNEL_TAG, `${BUNDLE_DIR}/latest.json`, "--repo", REPO, "--clobber"]);
-  releaseClock.done("beta channel", `Beta channel now offers ${tag}.`);
-}
-
-function verifyChannels() {
-  const read = (name, tagArgs) => {
-    const dir = join(CHECK_DIR, name);
-    mkdirSync(dir, { recursive: true });
-    const result = run("gh", ["release", "download", ...tagArgs, "--repo", REPO, "--pattern", "latest.json", "--dir", dir, "--clobber"], { capture: true, allowFailure: true });
-    return result.status === 0 ? JSON.parse(readFileSync(join(dir, "latest.json"), "utf8")).version : null;
-  };
-  let problems = [];
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    if (attempt > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
-    problems = channelProblems(version, { stable: read("stable", []), beta: read("beta", [BETA_CHANNEL_TAG]) });
-    if (problems.length === 0) break;
-  }
-  if (problems.length > 0) {
-    fail(`${tag} is published, but the update channels are off:\n${problems.join("\n")}\nSee "撤回有问题的版本" in docs/features/updater.md.`);
-  }
-  releaseClock.done("channels", `Channels read back: stable offers ${prerelease ? "the last final release" : tag}, beta offers ${tag}.`);
-}
-
-async function tellShippedIssues(target) {
-  run("git", ["fetch", "--quiet", "--tags", "origin"], { allowFailure: true });
-  const tags = run("git", ["tag", "--list", "v*"], { capture: true }).stdout.split("\n").map((line) => line.trim()).filter(Boolean);
-  const base = baseTag(version, tags);
-  const log = run("git", ["log", "--no-merges", "--format=%H%x09%s", base ? `${base}..${target}` : target], { capture: true }).stdout;
-  const commits = log.split("\n").filter(Boolean).map((line) => {
-    const [hash, ...subject] = line.split("\t");
-    return { hash, subject: subject.join("\t") };
-  });
-  const tasks = readTasks();
-  const shipped = shippedIssues(tasks, commits);
-  const url = `https://github.com/${REPO}/releases/tag/${tag}`;
-  const dir = join(CHECK_DIR, "comments");
-  mkdirSync(dir, { recursive: true });
-  for (const line of await tellIssues(shipped, { tag, url, repo: REPO, dir, finished: finishedIssues(tasks) })) console.log(line);
-  if (shipped.size === 0) console.log(`No GitHub issue has a task with a commit in ${tag}.`);
-}
