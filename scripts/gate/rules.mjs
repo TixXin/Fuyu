@@ -57,6 +57,12 @@ export const RULES = [
     hint: "改 {target} 是在做宣传视频",
   },
   {
+    id: "fuyu-mobile-sim",
+    when: { commands: ["expo run:ios", "expo run:android", "pnpm ios", "pnpm android", "xcrun simctl", "adb"] },
+    require: { skill: "fuyu-mobile-sim" },
+    hint: "{target} 是在模拟器里跑手机 App",
+  },
+  {
     id: "fuyu-task",
     when: { commands: ["pnpm task:claim", "pnpm tasks add --claim"] },
     require: { skill: "fuyu-task" },
