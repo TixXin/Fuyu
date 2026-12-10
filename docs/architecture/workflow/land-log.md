@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-10 | Mac | #1892 | 12 | 约 23 分 | 7 分 | 1 | 无（碰了 `scripts/gate`、`scripts/mq`、`scripts/release`，推手审 diff 后 `mq:verify` 一轮全过，exe 沿用上一轮） | 无 |
+| 2026-12-10 | Mac | #1891 | 13 | 约 2 小时 19 分 | 1 分 | 0（autoland 已验） | 无；autoland 验过后发 review 报警等推手审 `.github`、`scripts/release` 的 diff，新推手接班后审完即推，复用草稿 PR 的绿勾 | 受保护路径的批次要等推手醒着审，等待时间主要耗在这里 |
 | 2026-12-10 | Mac | #1890 | 6 | 约 5 分 | 12 分 | 1 | CI 的 regression (3/3) 里 `agent/agent-sessions-interact.html`「minimal：菜单里 ↓ 选下一项」挂了，这批没碰这块，rerun 后过；最近 15 次 CI 里只这一次挂，按偶发处理 | 这页的菜单键盘检查在 CI 上偶发，待派人查 |
 | 2026-12-10 | Mac | #1889 | 13 | 约 2 小时 31 分 | 47 分 | 2 | autoland 首次实跑：verify、regression、exe 过，CI 的 frontend 里 runner 上 pwsh 启动就崩（`Microsoft.Management.Infrastructure` 程序集名无效），heavy 远程锁 3 条测试超时，job 跑满 30 分钟被取消，autoland 报警；这批没碰相关代码，推手 `gh run rerun --failed` 后全绿。同一提交再跑 `mq:verify --only ci` 只复用旧 run，不会重跑 | `mq:verify --only ci` 碰到已取消或失败的 run 时应自己触发 rerun；heavy 锁测试等 pwsh 时缺超时，崩了要等满 job 时限 |
 
