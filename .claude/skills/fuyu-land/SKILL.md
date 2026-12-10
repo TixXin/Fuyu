@@ -17,7 +17,7 @@ Mac 上 launchd 每 30 分钟跑一次 `pnpm mq:autoland`，到了门槛就按�
 - **受保护路径待审**（报警写「等推手审 diff」）：读 `git diff origin/main..<提交> -- <列出的路径>`，没问题就照下面的顺序手动 `mq:land`（它已经验过的话不用重验），再删报警文件。
 - **用户说「推」**：照下面的顺序手动推。
 
-`pnpm mq:autoland --dry-run` 看它这一轮会做什么；`--uninstall` / `--install` 卸载和重装定时任务。
+`pnpm mq:autoland --dry-run` 看它这一轮会做什么；`--uninstall` / `--install` 卸载和重装定时任务。有开着的 `land/*/release-*` 发版 PR（或列不出 PR）时它这一轮什么都不做，发版期间不用卸；手动推也一样，发版 PR 开着时别推，推了会让它的预构建作废。
 
 ## 顺序
 
@@ -36,6 +36,8 @@ Mac 上 launchd 每 30 分钟跑一次 `pnpm mq:autoland`，到了门槛就按�
 - **别用 `pnpm heavy -- …` 重跑来判断能不能推**：heavy 会把主工作区里别的会话没提交的改动一起带过去（输出写「含没提交的改动」），结果不算数。要在干净的提交上重跑，用 `mq:verify <提交> --only regression --pages <词…>`。
 - 测试断言没跟上本批改动（权限枚举、`ci.yml` 的 job 列表这类）：推手直接补一个 `test:` 提交，正文写明补的是哪个提交，再用 SendMessage 告诉作者会话（land.md 规定）。
 - `[heavy:remote] 超过 600 秒无输出` 是远程卡住，不是代码挂了，重跑那一项。
+- `mq:verify` 的 ci 一步遇到 CI 被取消，会自己 `gh run rerun --failed` 一次接着等（日志「CI 被取消了…已重跑一次」），不用手动重跑；再被取消或混着真失败才报挂。再推一次同一个提交不会起新的 CI，只会接着用被取消的那次。
+- 报 `PowerShell is broken on this machine, failing fast instead of waiting` 的是那台 Windows（远程或 CI runner）的 pwsh 起不来，不是代码挂了：日志里记成故障，那台恢复后重跑那一项。
 - 本地 `cargo test` 里单个测试偶发失败、CI（nextest，每个测试单独一个进程）却过的，多半是测试之间共用全局状态：在日志里记下，交给作者修，不拦这一批。
 - `mq:land` 的推前整合检查自己崩了（报 Node 的错，不是检查结果）：同一个提交的 CI 已经全绿时加 `--skip-postmerge`，正文「注意」里写明，日志里记成故障。
 

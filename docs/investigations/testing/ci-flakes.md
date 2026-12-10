@@ -93,6 +93,13 @@
 
 - `fuyu-dsh-plugin handles allow, deny, hand-back, cancellation, and status files`（`ENOTEMPTY`，Run `47858741443`）：已分配给 `win-agy-4`，本任务未改动。
 
+### 4.4 后续补记
+
+- **`tests/regression/agent/agent-sessions-interact.tsx`（2026-12-10，PR #1890 的 Run `48625570992`，regression 3/3，rerun 后通过）**
+  - **现象**：`FAIL Error: minimal：菜单里 ↓ 选下一项`。
+  - **根因**：按 `ArrowDown`、放出暂存的 `requestAnimationFrame` 回调后，马上同步判断 `document.activeElement` 是不是下一项；菜单靠 rAF 和 React 提交移焦点，CI 负载高时这一刻焦点还没移过去。同一页里行列表与菜单的其他按键（`ArrowUp` / `Home` / `End` / `Escape` / `Delete` / `Backspace`，以及各视图的「↓ 选下一项」）也都是按键后同步断言。
+  - **修复**：这些按键后的焦点和归档断言全改成 `await until(...)`（`tests/regression/shared/pollUntil.ts`，每 50ms 查一次、最多 2s），检查内容不变。winrel 上单独连跑 20 次全过。
+
 ---
 
 ## 五、Windows（`winrel`）连续 30 次压测验证

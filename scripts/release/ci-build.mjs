@@ -1,10 +1,18 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { MAX_SHORTAGE_RERUNS, runShortage } from "../mq/runnerShortage.mjs";
+import { runShortage } from "../mq/runnerShortage.mjs";
 import { commandLine } from "./command-line.mjs";
 import { dispatchedRun, sleep, watchRun } from "./smoke-test.mjs";
-import { releaseClock, sizeText } from "./timing.mjs";
+import { clockText, releaseClock, sizeText } from "./timing.mjs";
+
+export const SHORTAGE_LIMIT_MS = 90 * 60_000;
+export const GIVE_UP_ENV = "FUYU_RELEASE_GIVE_UP_AT";
+
+export function giveUpAt(env = process.env) {
+  const at = Number(env[GIVE_UP_ENV]);
+  return Number.isFinite(at) && at > 0 ? at : null;
+}
 
 export function signerArgs(env, file) {
   const key = env.TAURI_SIGNING_PRIVATE_KEY ?? "";
@@ -50,13 +58,16 @@ export function dirBytes(dir) {
   return total;
 }
 
-export function downloadCiBuild(run, { workflow, label, repo, artifact, since, runId, dir, clock = releaseClock, wait = sleep, now = Date.now, onBuilt = null, shortage = runShortage }) {
+export function downloadCiBuild(run, { workflow, label, repo, artifact, since, runId, dir, clock = releaseClock, wait = sleep, now = Date.now, onBuilt = null, shortage = runShortage, limit = SHORTAGE_LIMIT_MS, until = giveUpAt() }) {
   const found = runId ? { databaseId: runId, url: `https://github.com/${repo}/actions/runs/${runId}` } : findCiRun(run, { workflow, repo, since });
   if (!found) return `${workflow} was started but its run did not show up within a minute`;
   console.log(`${clock.stamp()} ${label} build running: ${found.url}`);
+  const deadline = until ?? now() + limit;
   for (let reruns = 0; !watchRun(run, { repo, id: found.databaseId, interval: 20 }); reruns += 1) {
-    if (reruns >= MAX_SHORTAGE_RERUNS || !shortage(run, repo, found.databaseId)) return `the ${label} build failed: ${found.url}`;
-    console.log(`${clock.stamp()} GitHub had no ${label} runner free and cancelled the build; rerunning it: ${found.url}`);
+    const left = deadline - now();
+    if (left <= 0) return `the ${label} build did not succeed in time${reruns > 0 ? ` (GitHub cancelled it ${reruns} time${reruns > 1 ? "s" : ""} for want of a runner)` : ""}: ${found.url}`;
+    if (!shortage(run, repo, found.databaseId)) return `the ${label} build failed: ${found.url}`;
+    console.log(`${clock.stamp()} GitHub had no ${label} runner free and cancelled the build; rerunning it (gives up in ${clockText(left)}): ${found.url}`);
     wait(15000);
   }
   clock.done(`${label} build`, `The ${label} build finished on GitHub Actions.`);

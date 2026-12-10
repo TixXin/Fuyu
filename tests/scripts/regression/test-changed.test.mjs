@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { closure, decodePlan, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustReaders, select, specifiers } from "../../../scripts/test-changed.mjs";
+import { buildPlan, CLIPPY_ARGS, closure, decodePlan, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustReaders, select, specifiers, tscProjects } from "../../../scripts/test-changed.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..", "..", "..");
 
@@ -151,4 +151,35 @@ test("the run plan sent to the remote runner survives a Windows shell as one arg
   assert.deepEqual(decodePlan(encoded), plan);
   assert.equal(planIsEmpty({ lint: [], tests: [], pages: [], rust: null }), true);
   assert.equal(planIsEmpty({ lint: [], tests: [], pages: [], rust: [] }), false, "an empty Rust filter list means the whole lib");
+});
+
+test("a changed .ts or .tsx type-checks its project, and the tests project when a regression page imports it", () => {
+  assert.deepEqual(tscProjects(["docs/a.md", "scripts/x.mjs", "src/desktop/tauri/src/lib.rs"]), []);
+  assert.deepEqual(tscProjects(["src/desktop/ui/components/IslandHeader.tsx"]), ["src/desktop/ui"]);
+  assert.deepEqual(tscProjects(["src/desktop/ui/api.ts"], true), ["src/desktop/ui", "tests/tsconfig.json"]);
+  assert.deepEqual(tscProjects(["tests/regression/agent/agent-sessions-interact.tsx"]), ["tests/tsconfig.json"]);
+  assert.deepEqual(tscProjects(["packages/plugin-base/src/index.d.mts", "packages/plugin-base/src/index.mjs"]), ["packages/tsconfig.json"]);
+  assert.deepEqual(tscProjects(["src/desktop/ui/features/builtins.json", "tests/tsconfig.json"], true), ["src/desktop/ui", "tests/tsconfig.json"]);
+});
+
+test("the plan adds the line-limit check, tsc and clippy, and none of them alone leaves it empty", () => {
+  const plan = (changed, rust = null, importPages = []) => buildPlan({ changed, linted: [], tests: [], pages: [], rust, importPages });
+  assert.deepEqual(plan(["docs/a.md"]), { size: [], lint: [], tsc: [], tests: [], pages: [], rust: null, clippy: false });
+  assert.equal(planIsEmpty(plan(["docs/a.md"])), true);
+  const ui = plan(["src/desktop/ui/components/IslandHeader.tsx"], null, ["island.html"]);
+  assert.deepEqual(ui.size, ["src/desktop/ui/components/IslandHeader.tsx"]);
+  assert.deepEqual(ui.tsc, ["src/desktop/ui", "tests/tsconfig.json"]);
+  assert.equal(ui.clippy, false);
+  const rust = plan(["src/desktop/tauri/src/agent_status/mod.rs"], ["agent_status::"]);
+  assert.equal(rust.clippy, true);
+  assert.deepEqual(rust.size, ["src/desktop/tauri/src/agent_status/mod.rs"]);
+  assert.equal(plan(["src/desktop/ui/features/builtins.json"], ["plugin_kernel::"]).clippy, true, "a file include_str! reads into Rust counts as a Rust change");
+  assert.equal(planIsEmpty({ size: ["scripts/file-size-allowlist.json"], lint: [], tsc: [], tests: [], pages: [], rust: null, clippy: false }), false);
+  assert.equal(planIsEmpty({ size: [], lint: [], tsc: ["tests/tsconfig.json"], tests: [], pages: [], rust: null, clippy: false }), false);
+  assert.equal(planIsEmpty({ size: [], lint: [], tsc: [], tests: [], pages: [], rust: null, clippy: true }), false);
+});
+
+test("clippy runs with the same targets and deny-warnings flags as the CI rust job", () => {
+  const ci = readFileSync(path.join(REPO, ".github", "workflows", "ci.yml"), "utf8").replace(/\r/g, "");
+  assert.ok(ci.includes(`run: ${CLIPPY_ARGS.join(" ")}`), "ci.yml runs the clippy command test:changed runs");
 });

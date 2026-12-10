@@ -1,8 +1,9 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const SCAN_ROOTS = ["src", "scripts", "tests", "packages"];
+export const ALLOWLIST_PATH = "scripts/file-size-allowlist.json";
 export const INLINE_TEST_LIMIT = 150;
 
 const LINE_LIMITS = {
@@ -130,14 +131,26 @@ export function collectFiles(root, scanRoots = SCAN_ROOTS) {
   return files.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-function main() {
+const inScope = (path) => SCAN_ROOTS.some((scanRoot) => path.startsWith(`${scanRoot}/`)) && !path.split("/").some((part) => SKIPPED_DIRECTORIES.has(part));
+
+export const sizeTargets = (changed) => changed.map((file) => file.replaceAll("\\", "/")).filter((file) => file === ALLOWLIST_PATH || (lineLimitFor(file) !== null && inScope(file)));
+
+export function checkPaths(root, paths, allowlist, exists = (file) => existsSync(join(root, file)), read = (file) => readFileSync(join(root, file), "utf8")) {
+  const wanted = new Set(sizeTargets(paths));
+  if (wanted.has(ALLOWLIST_PATH)) return checkFiles(collectFiles(root), allowlist);
+  const result = checkFiles([...wanted].filter(exists).sort().map((path) => ({ path, source: read(path) })), allowlist);
+  const mine = (message) => wanted.has(message.slice(0, message.indexOf(": ")));
+  return { ...result, errors: result.errors.filter(mine), warnings: result.warnings.filter(mine) };
+}
+
+function main(paths) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const allowlist = JSON.parse(readFileSync(join(root, "scripts", "file-size-allowlist.json"), "utf8"));
-  const { checked, errors, warnings } = checkFiles(collectFiles(root), allowlist);
+  const allowlist = JSON.parse(readFileSync(join(root, ALLOWLIST_PATH), "utf8"));
+  const { checked, errors, warnings } = paths.length ? checkPaths(root, paths, allowlist) : checkFiles(collectFiles(root), allowlist);
   for (const warning of warnings) console.warn(`提示 ${warning}`);
   for (const error of errors) console.error(`错误 ${error}`);
   console.log(`已检查 ${checked} 个文件：${errors.length} 个错误，${warnings.length} 个提示。`);
   if (errors.length > 0) process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));

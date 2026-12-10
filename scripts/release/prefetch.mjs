@@ -92,6 +92,18 @@ export function takePrefetched(platform, { record, version, dest, root = PREFETC
   return copied ? { problem: copied } : { manifest };
 }
 
+export function keepPrefetched(platform, { record, version, src, root = PREFETCH_ROOT }) {
+  const base = prefetchDir(record, root);
+  const dir = join(base, platform);
+  rmSync(dir, { recursive: true, force: true });
+  for (const path of PLATFORMS[platform].clear) {
+    if (!existsSync(join(src, path))) continue;
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    cpSync(join(src, path), join(dir, path), { recursive: true });
+  }
+  writeFileSync(manifestFile(base, platform), `${JSON.stringify({ platform, runId: record[platform], version, files: fileHashes(dir), stages: [] }, null, 2)}\n`);
+}
+
 export function smokeAhead(record, root = PREFETCH_ROOT) {
   const started = readJson(smokeFile(prefetchDir(record, root)));
   return started && started.buildRun === record.windows && Number.isInteger(started.databaseId) ? started : null;

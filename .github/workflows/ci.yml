@@ -188,6 +188,8 @@ jobs:
   # macOS 适配（G1）：Mac 上暂不支持的模块用 *_unsupported.rs / unsupported.rs，这里保证它们编得过、测试能跑。
   # A release PR opened on a Mac carries the mac-verified label: pnpm release:open turns on auto-merge only after
   # pnpm verify (with the Rust tests) passed on that Mac, so this job would repeat it and wait for a scarce macOS runner.
+  # It also gets the label when its diff against main only bumps the version and touches docs, the settings indices or the
+  # version-history snapshot: main already passed this job on the same Rust code.
   rust-macos:
     needs: scope
     if: needs.scope.outputs.rust_macos == 'true' && !contains(github.event.pull_request.labels.*.name, 'mac-verified')

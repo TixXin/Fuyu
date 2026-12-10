@@ -126,6 +126,7 @@ docs/           # 文档与任务（docs/README.md、docs/tasks/）
 - **调研与交付物进 `docs/`**：联网调研、竞品对比写 `docs/research/<主题>.md`（规则见 `docs/research/README.md`）；排查、方案、预览页按 `docs/README.md` 用英文小写短横线放进对应目录，同主题更新原文件。本仓库不用 `ai-guide/`。
 - **任务流程**（细则见 `docs/tasks/README.md`）：查任务用 `pnpm tasks next|show`，看整体进度用 `pnpm progress`；认领用 `pnpm task:claim <编号> --as <会话> --scope <路径>`；新任务先 `gh issue create` 再 `pnpm tasks add --issue <N>`；有 issue 的动手前先回复、合入后回复并 `gh issue close`；`pnpm tasks done <编号> --commit "<标题>"` 与功能改动同提交；停下用 `pnpm tasks note` 交接。
 - **会话间消息**（ListAgents / SendMessage）：仅用于告知与协商接口，长命令放后台以便及时读消息，等其他会话用 `notify_when_idle`。
+- **开子会话**（`start_session`，用户定）：先 `list_sessions` 看有没有会话已在做同一件事，有就转给它；`title` 直接写「编号 中文主题」或「[分类] 中文主题」，侧栏显示的就是它，自动命名不会改掉；本会话在侧栏置顶时（`get_session self` 的 `pinned`，如总管、推手），开完马上 `detach_session` 移到顶层，免得它每个回合都叫醒你、挤在置顶区；没置顶的会话开的照常挂成子会话。
 
 ## Skill 编写规范
 
