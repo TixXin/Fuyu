@@ -10,19 +10,12 @@ import { lightMood, providerName } from "../src/ui/agents.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { Jellyfish } from "../src/ui/jelly/Jellyfish.tsx";
 import { Composer } from "../src/ui/session/Composer.tsx";
-import { MessageView, type Message } from "../src/ui/session/MessageView.tsx";
+import { MessageView } from "../src/ui/session/MessageView.tsx";
+import { useTranscript } from "../src/ui/session/useTranscript.ts";
 
 type Params = { provider: string; sessionId: string; title?: string; light?: string };
-type Tail = { messages: Message[]; nextCursor: string | null; hasMore: boolean };
 type Caps = { canSendPrompt: boolean; needsUnlock: boolean };
 type Sent = { accepted: boolean; errorCode?: string; message?: string };
-type Appended = { provider: string; sessionId: string; messages: Message[] };
-
-function merge(current: Message[] | null, incoming: Message[]): Message[] {
-  const byId = new Map((current ?? []).map((message) => [message.id, message]));
-  for (const message of incoming) byId.set(message.id, message);
-  return [...byId.values()].sort((a, b) => a.seq - b.seq);
-}
 
 export default function SessionScreen() {
   const palette = useTheme();
@@ -30,40 +23,20 @@ export default function SessionScreen() {
   const insets = useSafeAreaInsets();
   const { provider, sessionId, title, light } = useLocalSearchParams<Params>();
   const online = useConnection().state === "online";
-  const [messages, setMessages] = useState<Message[] | null>(null);
+  const { messages, problem, canLoadEarlier, loadingEarlier, loadEarlier } = useTranscript(provider, sessionId, online);
   const [caps, setCaps] = useState<Caps | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
     const client = connection.rpc;
     if (!online || !client) return undefined;
     let alive = true;
     const ref = { provider, sessionId };
-    const off = client.on("transcript.appended", (data) => {
-      const event = data as Appended;
-      if (event.provider === provider && event.sessionId === sessionId) setMessages((current) => merge(current, event.messages));
-    });
-    void (async () => {
-      try {
-        const tail = await client.request<Tail>("transcript.tail", { ...ref, limit: 80 });
-        if (!alive) return;
-        setMessages((current) => merge(current, tail.messages));
-        setProblem(null);
-        await client.request("transcript.subscribe", tail.nextCursor ? { ...ref, cursor: tail.nextCursor } : ref);
-      } catch (failure) {
-        if (!alive) return;
-        setProblem(errorCode(failure));
-        setMessages((current) => current ?? []);
-      }
-    })();
     client
       .request<Caps>("control.capabilities", ref)
       .then((result) => alive && setCaps(result))
       .catch(() => alive && setCaps(null));
     return () => {
       alive = false;
-      off();
-      void client.request("transcript.unsubscribe", ref).catch(() => undefined);
     };
   }, [online, provider, sessionId]);
 
@@ -107,6 +80,13 @@ export default function SessionScreen() {
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => <MessageView message={item} />}
           contentContainerStyle={styles.list}
+          ListFooterComponent={
+            canLoadEarlier ? (
+              <Pressable accessibilityRole="button" disabled={loadingEarlier} onPress={loadEarlier} style={styles.earlier}>
+                {loadingEarlier ? <ActivityIndicator color={palette.textMuted} /> : <Text style={[styles.earlierText, { color: palette.accent }]}>{t("sessionLoadEarlier")}</Text>}
+              </Pressable>
+            ) : undefined
+          }
           ListEmptyComponent={<Text style={[styles.empty, { color: palette.textMuted }]}>{problem ? t(errorKey(problem) ?? "errFAILED") : t("sessionEmpty")}</Text>}
         />
       )}
@@ -124,5 +104,7 @@ const styles = StyleSheet.create({
   sub: { fontSize: 12, marginTop: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   list: { paddingVertical: 12 },
+  earlier: { alignItems: "center", paddingVertical: 14 },
+  earlierText: { fontSize: 14, fontWeight: "600" },
   empty: { fontSize: 14, textAlign: "center", padding: 32, transform: [{ scaleY: -1 }] },
 });

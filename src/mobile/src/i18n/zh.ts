@@ -110,6 +110,7 @@ export const zh = {
   approvalFailed: "没处理成功",
   sessionBack: "返回",
   sessionEmpty: "这个会话还没有消息。",
+  sessionLoadEarlier: "加载更早的消息",
   sessionThinking: "思考：",
   sessionNoOutput: "（没有输出）",
   sessionReplyTo: "回复 {agent}",

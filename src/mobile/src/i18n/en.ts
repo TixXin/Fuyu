@@ -112,6 +112,7 @@ export const en: Record<TextKey, string> = {
   approvalFailed: "Couldn't send your decision",
   sessionBack: "Back",
   sessionEmpty: "No messages in this session yet.",
+  sessionLoadEarlier: "Load earlier messages",
   sessionThinking: "Thinking:",
   sessionNoOutput: "(no output)",
   sessionReplyTo: "Reply to {agent}",
