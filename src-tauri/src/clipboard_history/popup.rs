@@ -49,6 +49,11 @@ fn toggle_on_main(
 ) -> Result<(), String> {
     let window = popup_window(app)?;
     if window.is_visible().unwrap_or(false) {
+        if super::popup_passive::active() {
+            super::popup_passive::take_focus(&window);
+            trace.mark("focus");
+            return Ok(());
+        }
         trace.hiding();
         let hidden = hide(app);
         trace.mark("hide");
@@ -70,6 +75,15 @@ fn toggle_on_main(
     let _ = window.emit_to(crate::onboarding_window::WINDOW_LABEL, OPENED_EVENT, trace.opened_payload());
     trace.mark("emit");
     crate::webview_memory::showing(&window);
+    if super::popup_passive::is_shell_flyout(foreground) {
+        super::popup_passive::show(app, &window)?;
+        if settings.popup_pinned {
+            let _ = window.set_skip_taskbar(false);
+        }
+        trace.shown();
+        trace.mark("show");
+        return Ok(());
+    }
     window.show().map_err(|error| error.to_string())?;
     if settings.popup_pinned {
         let _ = window.set_skip_taskbar(false);
@@ -125,7 +139,14 @@ pub(super) fn hide(app: &AppHandle) -> Result<(), String> {
     let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
         return Ok(());
     };
+    let passive = super::popup_passive::active();
+    super::popup_passive::end();
     window.hide().map_err(|error| error.to_string())?;
+    if passive {
+        if let Ok(hwnd) = window.hwnd() {
+            win32::window::hide_window(hwnd);
+        }
+    }
     crate::webview_memory::hidden_auxiliary(&window);
     Ok(())
 }
