@@ -38,7 +38,10 @@ export function AgentSessionRowMenu({
   useEffect(() => {
     if (!open) return;
     const anchor = anchorRef.current;
-    const frame = window.requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(MENU_ITEMS)?.focus({ preventScroll: true }));
+    const frame = window.requestAnimationFrame(() => {
+      if (document.activeElement?.closest(".row-menu")) return;
+      document.querySelector<HTMLButtonElement>(MENU_ITEMS)?.focus({ preventScroll: true });
+    });
     return () => {
       window.cancelAnimationFrame(frame);
       const row = anchor?.closest("li")?.querySelector<HTMLElement>(".agent-session, .agent-card");

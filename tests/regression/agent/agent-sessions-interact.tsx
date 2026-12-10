@@ -81,6 +81,15 @@ const openMenu = async (target: Element) => {
   await until(menu);
 };
 const HOVER_DELAY_MS = 600;
+const holdFrames = () => {
+  const held: FrameRequestCallback[] = [];
+  const original = window.requestAnimationFrame;
+  window.requestAnimationFrame = (callback) => held.push(callback);
+  return () => act(async () => {
+    window.requestAnimationFrame = original;
+    held.splice(0).forEach((callback) => callback(performance.now()));
+  });
+};
 
 async function menuChecks(view: AgentSessionView) {
   await render(view);
@@ -89,10 +98,12 @@ async function menuChecks(view: AgentSessionView) {
   check(more?.getAttribute("aria-haspopup") === "menu" && more.getAttribute("aria-label")?.includes("更多操作"), `${view}：每行有「更多操作」按钮`);
   check(await until(() => getComputedStyle(first.querySelector(".agent-session__more")!).opacity === "0"), `${view}：平时「⋯」不显示`);
 
+  const releaseFrames = holdFrames();
   await openMenu(first.querySelector(ROW)!);
   check(menu() && menuLabels().join("|") === "跳到窗口|在文件夹中显示|复制路径|复制会话 id|归档|隐藏这个目录的会话", `${view}：右键一行弹出行菜单，项齐全`);
   check(await until(() => document.activeElement === menuItem("跳到窗口")), `${view}：菜单打开后焦点在第一项`);
   await press(document.activeElement!, "ArrowDown");
+  await releaseFrames();
   check(document.activeElement === menuItem("在文件夹中显示"), `${view}：菜单里 ↓ 选下一项`);
   await press(document.activeElement!, "ArrowUp");
   await press(document.activeElement!, "ArrowUp");
