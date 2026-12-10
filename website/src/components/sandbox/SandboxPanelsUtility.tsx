@@ -21,22 +21,10 @@ import {
   Image as ImageIcon,
   FileText,
 } from "lucide-react";
-import {
-  JELLY_STYLE_LIST,
-  TRANSLATION_PRESETS,
-  type DemoClipboardItem,
-  type DemoMessage,
-  type JellyStyle,
-  type Lang,
-} from "../../data/siteData";
+import { JELLY_STYLE_LIST, type JellyStyle, type Lang } from "../../data/siteData";
+import { TRANSLATION_PRESETS, type DemoClipboardItem, type DemoMessage } from "../../data/sandboxDemo";
 import { sfx } from "../../utils/sfx";
-
-export interface StagedFile {
-  id: string;
-  name: string;
-  size: string;
-  kind: string;
-}
+import type { StagedFile } from "./sandboxTypes";
 
 interface UtilityPanelsProps {
   tab: "clipboard" | "shelf" | "translate" | "messages" | "timer" | "hud";

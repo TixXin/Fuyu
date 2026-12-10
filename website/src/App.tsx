@@ -20,6 +20,8 @@ import {
 } from "./utils/sitePrefs";
 import { setSfxEnabled } from "./utils/sfx";
 import "./components/Sections.css";
+import "./components/SectionsPlugins.css";
+import "./components/SectionsDownload.css";
 
 export function App() {
   const [lang, setLang] = useState<Lang>(detectInitialLang);
