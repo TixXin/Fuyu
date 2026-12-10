@@ -76,6 +76,13 @@ fn toggle_on_main(
     trace.mark("emit");
     crate::webview_memory::showing(&window);
     if super::popup_passive::is_shell_flyout(foreground) {
+        let placed = placed.map(|(position, size)| {
+            let clear = super::popup_passive::clear_of_flyout(app, foreground, position, size);
+            if clear != position {
+                apply(&window, clear, size);
+            }
+            (clear, size)
+        });
         super::popup_passive::show(app, &window)?;
         settle(&window, placed);
         if settings.popup_pinned {
@@ -156,13 +163,10 @@ pub(super) fn hide(app: &AppHandle) -> Result<(), String> {
     let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
         return Ok(());
     };
-    let passive = super::popup_passive::active();
     super::popup_passive::end();
     window.hide().map_err(|error| error.to_string())?;
-    if passive {
-        if let Ok(hwnd) = window.hwnd() {
-            win32::window::hide_window(hwnd);
-        }
+    if let Ok(hwnd) = window.hwnd() {
+        win32::window::hide_window(hwnd);
     }
     crate::webview_memory::hidden_auxiliary(&window);
     Ok(())
