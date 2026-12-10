@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { defaultOutDir, detectDevPluginsDir, resolvePluginDir, restoreMarketEntry } from "../../../scripts/plugins-v3/dev-official.mjs";
+import { snapshotPluginSources } from "../../../packages/plugin-cli/src/dev.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-plugin-dev-test-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -79,4 +80,29 @@ test("the default dev build folder stays out of the system temp folder", () => {
   const temp = realpathSync(tmpdir());
   assert.ok(!out.startsWith(tmpdir()) && !out.startsWith(temp), `${out} is under ${temp}, which macOS empties of files untouched for three days`);
   assert.ok(out.endsWith(join("fuyu-plugin-dev", "alarm")));
+});
+
+test("snapshotPluginSources ignores touch-only mtime noise and detects content or asset edits", () => {
+  const dir = join(scratch, "fp-plugin");
+  mkdirSync(join(dir, "src"), { recursive: true });
+  mkdirSync(join(dir, "assets"), { recursive: true });
+  const pkg = join(dir, "package.json");
+  const entry = join(dir, "src", "settings.tsx");
+  const icon = join(dir, "assets", "icon.svg");
+  writeFileSync(pkg, '{"name":"@test/fp","version":"0.1.0"}\n');
+  writeFileSync(entry, "export default function apply() {}\n");
+  writeFileSync(icon, "<svg/>\n");
+
+  const initial = snapshotPluginSources(dir);
+  utimesSync(pkg, new Date(10_000), new Date(10_000));
+  utimesSync(entry, new Date(10_000), new Date(10_000));
+  assert.equal(snapshotPluginSources(dir), initial);
+
+  writeFileSync(entry, "export default function apply() { return 1; }\n");
+  const afterSrc = snapshotPluginSources(dir);
+  assert.notEqual(afterSrc, initial);
+
+  writeFileSync(icon, "<svg viewBox=\"0 0 24 24\"/>\n");
+  const afterAsset = snapshotPluginSources(dir);
+  assert.notEqual(afterAsset, afterSrc);
 });
