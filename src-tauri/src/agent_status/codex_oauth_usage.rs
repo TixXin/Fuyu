@@ -359,12 +359,8 @@ pub(super) async fn read(home_dir: &Path, force: bool) -> Option<AgentUsage> {
     .await
     .ok()
     .flatten();
-    let Some((auth, base)) = loaded else {
-        return None;
-    };
-    let Some(client) = build_client() else {
-        return None;
-    };
+    let (auth, base) = loaded?;
+    let client = build_client()?;
     let now = now_ms();
     let usage_body = get_wham(&client, &format!("{base}/wham/usage"), &auth).await;
     let Some(mut usage) = usage_body.as_deref().and_then(|body| parse_wham_usage(body, now)) else {
