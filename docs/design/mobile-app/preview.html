@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>浮屿手机远控 · 设计预览（第二版）</title>
+<title>浮屿手机远控 · 设计预览（第三版）</title>
 <style>
   :root { --page-bg: #e6e4df; --page-text: #18181e; --page-muted: rgba(24, 24, 30, 0.62); --page-card: #f4f2ed; --page-border: rgba(24, 24, 30, 0.1); }
   @media (prefers-color-scheme: dark) { :root { --page-bg: #0a0a0b; --page-text: #f8f6f0; --page-muted: rgba(248, 246, 240, 0.6); --page-card: #161618; --page-border: rgba(248, 246, 240, 0.1); } }
@@ -201,12 +201,43 @@
   .banner { margin: 0 12px 10px; border-radius: 18px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; font-size: 13.5px; background: var(--danger-soft); }
   .banner .grow { flex: 1; }
   .banner small { display: block; color: var(--muted); font-size: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .tile { background: var(--surface); border-radius: 22px; padding: 12px 13px; display: grid; gap: 7px; min-width: 0; align-content: start; }
+  .tile > * { min-width: 0; }
+  .tile.wide { grid-column: span 2; }
+  .tile.off { opacity: .5; }
+  .tile .th { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .tile .th .more { margin-left: auto; color: var(--subtle); display: grid; }
+  .tile .big { display: block; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile small { display: block; color: var(--subtle); font-size: 12.5px; }
+  .clipline { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 6px 0 0; border-top: 1px solid var(--border); }
+  .np { display: flex; gap: 10px; align-items: center; }
+  .art { width: 44px; height: 44px; border-radius: 10px; background: linear-gradient(135deg, #f2a65a, #c0507a); flex: none; }
+  .ctrls { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .cbtn { width: 36px; height: 36px; border-radius: 18px; background: var(--fill); display: grid; place-items: center; flex: none; }
+  .cbtn.ink { background: var(--ink); color: var(--on-ink); }
+  .slider { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .slider .bar { flex: 1; height: 26px; border-radius: 13px; background: var(--fill); position: relative; overflow: hidden; }
+  .slider .bar i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--ink); }
+  .chip.on { background: var(--ink); color: var(--on-ink); }
+  .search-in { display: flex; align-items: center; gap: 8px; height: 42px; border-radius: 21px; background: var(--surface); padding: 0 14px; color: var(--subtle); font-size: 15px; margin-bottom: 10px; }
+  .clip-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 15px; word-break: break-all; }
+  .thumb { width: 54px; height: 40px; border-radius: 8px; background: repeating-linear-gradient(45deg, var(--fill) 0 6px, var(--border) 6px 12px); flex: none; }
+  .sendbar { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 14px 30px; background: var(--group); border-top: 1px solid var(--border); display: grid; gap: 8px; }
+  .sendbar .field { background: var(--surface); border: 1.5px solid var(--border); border-radius: 20px; padding: 10px 14px; font-size: 15px; }
+  .sendbar .caret { display: inline-block; width: 2px; height: 17px; background: var(--run); vertical-align: -3px; margin-left: 1px; }
+  .sendbar .row { display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px; align-items: center; }
+  .round.sm { width: 38px; height: 38px; border-radius: 19px; }
+  .lvs { display: flex; gap: 4px; margin-top: 5px; }
+  .lv { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px; background: var(--fill); color: var(--muted); }
+  .lv.lv-w { background: var(--wait-soft); color: var(--wait); }
+  .lv.lv-c { background: var(--danger-soft); color: var(--danger); }
 </style>
 </head>
 <body>
 <header class="top">
   <div>
-    <h1 data-t="浮屿手机远控 · 设计预览（第二版）|Fuyu phone remote · design preview (v2)"></h1>
+    <h1 data-t="浮屿手机远控 · 设计预览（第三版）|Fuyu phone remote · design preview (v3)"></h1>
     <p data-t="E113.6 · 参考用户给的截图改成单页加弹层：顶栏图标、会话与电脑两个胶囊、点阵水母、黑色胶囊按钮。数据是假的。|E113.6 · reworked into one home screen with sheets after the user's references: top-bar icons, session and computer pills, a dot-matrix jellyfish, black pill buttons. Fake data."></p>
   </div>
   <div class="toggles">
@@ -226,6 +257,19 @@ const T = (zh, en) => (lang === "zh" ? zh : en);
 const JF = { idle: "#F6E3D3", run: "#6DB6F4", wait: "#FFCD3C", fail: "#F2554C", done: "#5ED69E" };
 
 const P = {
+  clip: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  volume: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  timer: '<path d="M10 2h4"/><path d="M12 14l3-3"/><circle cx="12" cy="14" r="8"/>',
+  folder: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+  chart: '<path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  prev: '<path d="M19 20 9 12l10-8v16z"/><path d="M5 19V5"/>',
+  next: '<path d="m5 4 10 8-10 8V4z"/><path d="M19 5v14"/>',
+  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
   history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
   scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4" rx=".5"/><rect x="13" y="7" width="4" height="4" rx=".5"/><rect x="7" y="13" width="4" height="4" rx=".5"/><path d="M14 14h3v3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -292,6 +336,42 @@ function conversation({ ask = true } = {}) {
 <span class="k">let</span> origin = monitor.<span class="f">position</span>().<span class="f">to_logical</span>::&lt;f64&gt;(scale);</pre></div></div><span class="tobottom">${I("down", "ico sm")}${T("回到底部", "Latest")}</span></div>`;
 }
 
+function sheetOpen(inner, title, headLeft = "<span></span>") {
+  return `${status()}<div class="sheet-wrap"><div class="scrim"></div><div class="sheet"><div class="sheet-head">${headLeft}<span class="done">${T("完成", "Done")}</span></div>${title ? `<div class="sheet-title">${title}</div>` : ""}<div class="sheet-body">${inner}</div></div></div>`;
+}
+function tile(icon, name, body, { wide = false, off = false } = {}) {
+  return `<div class="tile ${wide ? "wide" : ""} ${off ? "off" : ""}"><div class="th">${I(icon, "ico sm")}${name}<span class="more">${I("right", "ico sm")}</span></div>${off ? `<small>${T("在电脑上打开", "Turn on at the computer")}</small>` : body}</div>`;
+}
+function computerPage(granted) {
+  const head = `<span class="pill" style="height:44px">${I("laptop")}<span class="t">MacBook Air</span>${linkDot("lan")}<small style="color:var(--subtle);font-weight:500">${linkName("lan")}</small>${I("down", "ico sm")}</span>`;
+  const off = !granted;
+  const clip = tile("clip", T("剪贴板", "Clipboard"), `<div class="clipline mono">wss://relay.example.com/ws</div><div class="clipline">${T("把截图偏移的修复合进去", "Land the screenshot offset fix")}</div>`, { wide: true, off });
+  const music = tile("music", T("正在播放", "Now playing"), `<div class="np"><span class="art"></span><span style="min-width:0"><span class="big">${T("晴天", "Clear Day")}</span><small>${T("周杰伦", "Jay Chou")}</small></span></div><div class="ctrls"><span class="cbtn">${I("prev", "ico sm")}</span><span class="cbtn ink">${I("pause", "ico sm")}</span><span class="cbtn">${I("next", "ico sm")}</span></div>`, { wide: true, off });
+  const sound = tile("volume", T("声音与屏幕", "Sound and screen"), `<div class="slider">${I("volume", "ico sm")}<span class="bar"><i style="width:62%"></i></span></div><div class="slider">${I("sun", "ico sm")}<span class="bar"><i style="width:80%"></i></span></div><div class="ctrls" style="justify-content:flex-start;gap:6px"><span class="chip on">${T("防休眠", "Keep awake")}</span><span class="chip">${T("静音", "Mute")}</span></div>`, { off });
+  const timer = tile("timer", T("计时器", "Timers"), `<span class="big mono" style="font-size:24px">18:42</span><small>${T("番茄钟 · 第 2 轮", "Pomodoro · round 2")}</small><div class="ctrls" style="justify-content:flex-start;gap:6px"><span class="cbtn ink">${I("pause", "ico sm")}</span><span class="cbtn">${I("plus", "ico sm")}</span></div>`, { off });
+  const shelf = tile("folder", T("文件中转", "File shelf"), `<span class="big">${T("3 个文件", "3 files")}</span><small>${T("点开取回手机", "Open to fetch")}</small>`, { off });
+  const actions = tile("zap", T("动作", "Actions"), `<div class="ctrls" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><span class="chip">${T("开会模式", "Meeting")}</span><span class="chip">${T("下班", "Leave")}</span></div>`, { off });
+  const weather = tile("cloud", T("天气 · 插件", "Weather · plugin"), `<span class="big">${T("上海 12°", "Shanghai 12°")}</span><small>${T("多云，傍晚有雨", "Cloudy, rain by evening")}</small>`, { off });
+  const stock = tile("chart", T("股票 · 插件", "Stocks · plugin"), `<span class="big" style="color:var(--ok)">+1.82%</span><small>${T("自选 6 只", "6 watched")}</small>`, { off });
+  return sheetOpen(`<div class="grid2">${clip}${music}${sound}${timer}${shelf}${actions}</div><div class="label">${T("插件", "Plugins")}</div><div class="grid2">${weather}${stock}</div><div class="group"><div class="cell">${I("shieldOk")}<span class="main">${T("管理哪些插件能上手机", "Choose what reaches the phone")}</span>${I("right", "ico sm")}</div></div>`, "", head);
+}
+function clipboardPage(sent) {
+  const item = (text, src, time, { mono = false, img = false } = {}) => `<div class="cell">${img ? `<span class="thumb"></span>` : ""}<span class="main"><span class="clip-text ${mono ? "mono" : ""}">${text}</span><small>${src} · ${time}</small></span><span class="r">${I("copy", "ico sm")}</span></div>`;
+  const list = `<div class="search-in">${I("search", "ico sm")}${T("搜索复制过的内容", "Search what you copied")}</div><div class="ctrls" style="justify-content:flex-start;gap:6px;margin:0 2px 12px"><span class="chip on">${T("全部", "All")}</span><span class="chip">${T("文字", "Text")}</span><span class="chip">${T("链接", "Links")}</span><span class="chip">${T("图片", "Images")}</span></div><div class="group">${item("wss://relay.example.com/ws", "Safari", T("刚刚", "now"), { mono: true })}${item(T("把截图偏移的修复合进去，顺便看一下多屏缩放的单测", "Land the screenshot offset fix and check the multi-monitor scale tests"), "Slack", T("2 分钟前", "2m"))}${item(T("截图 1280×720", "Screenshot 1280×720"), T("截图", "Screenshot"), T("5 分钟前", "5m"), { img: true })}<div class="cell" style="color:var(--subtle)">${I("lock", "ico sm")}<span class="main" style="font-size:14px">${T("敏感内容，没有同步", "Sensitive, not synced")}<small>1Password · ${T("8 分钟前", "8m")}</small></span></div>${item("let origin = monitor.position().to_logical(scale);", "VS Code", T("12 分钟前", "12m"), { mono: true })}</div>`;
+  const bar = `<div class="sendbar"><div class="field">${sent ? `<span style="color:var(--subtle)">${T("发到电脑的文字", "Text for the computer")}</span>` : `${T("跑一下多屏截图的测试", "Run the multi-monitor screenshot test")}<span class="caret"></span>`}</div><div class="row"><span class="round sm">${I("mic", "ico")}</span><span class="btn sm line">${T("复制到电脑", "Copy to computer")}</span><span class="btn sm ink">${T("粘到光标处", "Paste at cursor")}</span></div></div>`;
+  const island = sent ? `${I("check", "ico sm")}<span>${T("已粘到 VS Code", "Pasted into VS Code")}</span>${pix("live", "done")}` : "";
+  return `${status(island)}<div class="sheet-wrap"><div class="scrim"></div><div class="sheet"><div class="sheet-head"><span></span><span class="done">${T("完成", "Done")}</span></div><div class="sheet-title">${T("剪贴板", "Clipboard")}</div><div class="sheet-body">${list}</div>${bar}</div></div>`;
+}
+function grantsPage() {
+  const lv = (k) => `<span class="lv lv-${k}">${{ r: T("只读", "Read"), w: T("可写", "Write"), c: T("控制电脑", "Control") }[k]}</span>`;
+  const row = (icon, name, what, levels, on) => `<div class="cell">${I(icon)}<span class="main"><span class="t">${name}</span><small>${what}</small><span class="lvs">${levels.map(lv).join("")}</span></span><span class="switch ${on ? "on" : ""}"></span></div>`;
+  return sheetOpen(`<div class="group">${row("clip", T("剪贴板", "Clipboard"), T("看历史 · 发到电脑 · 粘到光标处", "History · copy · paste at cursor"), ["r", "w", "c"], true)}${row("music", T("音乐", "Music"), T("正在播放 · 切歌", "Now playing · skip"), ["r", "w"], true)}${row("volume", T("声音与屏幕", "Sound and screen"), T("音量 · 亮度 · 防休眠", "Volume · brightness · keep awake"), ["r", "c"], true)}${row("timer", T("计时器", "Timers"), T("看 · 暂停 · 延长", "View · pause · extend"), ["r", "w"], true)}${row("zap", T("动作", "Actions"), T("运行保存好的动作", "Run saved actions"), ["c"], false)}</div><div class="label">${T("第三方插件", "Third-party plugins")}</div><div class="group">${row("cloud", T("天气", "Weather"), "fuyu.weather", ["r"], true)}${row("chart", T("股票", "Stocks"), "fuyu.stock", ["r"], false)}</div><div class="foot" style="text-align:left;margin:0 8px 16px">${T("要打开某一项，去电脑上的浮屿：设置 → 插件 → 手机远控。手机这里只能关。", "To turn one on, use Fuyu on the computer: Settings → Plugins → Phone remote. The phone can only turn things off.")}</div>`, T("插件权限", "Plugin access"));
+}
+function auditPage() {
+  const row = (icon, what, who, time, red = false) => `<div class="cell">${I(icon, "ico sm")}<span class="main"><span class="t" style="${red ? "color:var(--danger)" : ""}">${what}</span><small>${who}</small></span><span class="r" style="font-size:13px">${time}</span></div>`;
+  return sheetOpen(`<div class="label">${T("今天", "Today")}</div><div class="group">${row("clip", T("粘到光标处 · VS Code", "Pasted at cursor · VS Code"), "iPhone · " + T("剪贴板", "Clipboard"), "10:42")}${row("music", T("暂停音乐", "Paused music"), "iPhone · " + T("音乐", "Music"), "10:31")}${row("clip", T("复制到电脑", "Copied to computer"), "iPhone · " + T("剪贴板", "Clipboard"), "10:30")}${row("volume", T("音量调到 30%", "Volume to 30%"), "iPad · " + T("声音与屏幕", "Sound and screen"), "09:58")}${row("zap", T("运行「下班」被拒：没有授权", "Run Leave refused: not granted"), "iPhone · " + T("动作", "Actions"), "09:12", true)}</div><div class="foot" style="text-align:left;margin:0 8px">${T("只记最近 100 条写操作和控制操作，不记剪贴板原文。电脑设置页里能看到同一份。", "Keeps the last 100 writes and controls, never clipboard text. The computer's settings show the same list.")}</div>`, T("手机做过的事", "What the phones did"));
+}
+
 const SCREENS = [
   {
     id: "empty",
@@ -354,7 +434,7 @@ const SCREENS = [
   {
     id: "settings",
     title: () => T("9 · 设置（上半）", "9 · Settings (top)"),
-    desc: () => T("整页弹层，大标题加右上「完成」。分组卡片、线条图标、黑色开关。第一组会员（即将推出，等 E113.7 的官方托管）；电脑与连接；偏好里的开关都是这个 App 自己的：水母动画、触感反馈、灵动岛回执、按住说话转文字、系统通知（离线推送要等官方托管，先置灰）。", "A full sheet with a large title and Done. Grouped cards, line icons, black switches. Membership first (coming with E113.7's official hosting); computers and connection; then this app's own switches: jellyfish animation, haptics, Dynamic Island receipts, speech to text for hold-to-talk, notifications (offline push needs official hosting, greyed out)."),
+    desc: () => T("整页弹层，大标题加右上「完成」。分组卡片、线条图标、黑色开关。第一组会员（即将推出，等官方托管上线）；电脑与连接；偏好里的开关都是这个 App 自己的：水母动画、触感反馈、灵动岛回执、按住说话转文字、系统通知（离线推送要等官方托管，先置灰）。", "A full sheet with a large title and Done. Grouped cards, line icons, black switches. Membership first (coming with official hosting); computers and connection; then this app's own switches: jellyfish animation, haptics, Dynamic Island receipts, speech to text for hold-to-talk, notifications (offline push needs official hosting, greyed out)."),
     body: () => `${status()}<div class="sheet-wrap"><div class="scrim"></div><div class="sheet"><div class="sheet-head"><span></span><span class="done">${T("完成", "Done")}</span></div><div class="sheet-title">${T("设置", "Settings")}</div><div class="sheet-body"><div class="group"><div class="cell">${I("card")}<span class="main">${T("浮屿会员", "Fuyu membership")}<small>${T("官方高速中继、离线审批推送 · 即将推出", "Fast official relays, offline pushes · coming soon")}</small></span>${I("right", "ico sm")}</div></div><div class="group"><div class="cell">${I("laptop")}<span class="main">${T("电脑", "Computers")}</span><span class="r">${T("2 台", "2")} ${I("right", "ico sm")}</span></div><div class="cell">${I("server")}<span class="main">${T("连接方式", "Connection")}</span><span class="r">${T("自托管", "Self-hosted")} ${I("right", "ico sm")}</span></div></div><div class="group"><div class="cell">${I("globe")}<span class="main">${T("语言", "Language")}</span><span class="r" style="color:var(--text)">${T("跟随系统", "System")} ${I("updown", "ico sm")}</span></div><div class="cell">${I("jelly")}<span class="main">${T("水母动画", "Jellyfish animation")}</span><span class="switch on"></span></div><div class="cell">${I("hand")}<span class="main">${T("触感反馈", "Haptics")}</span><span class="switch on"></span></div><div class="cell">${I("pill")}<span class="main">${T("灵动岛回执", "Island receipts")}</span><span class="switch on"></span></div><div class="cell">${I("pulse")}<span class="main">${T("按住说话转文字", "Speech to text")}</span><span class="switch on"></span></div><div class="cell" style="opacity:.45">${I("bell")}<span class="main">${T("系统通知", "Notifications")}<small>${T("要官方托管", "Needs official hosting")}</small></span><span class="switch"></span></div></div></div></div></div>`,
   },
   {
@@ -367,9 +447,30 @@ const SCREENS = [
   {
     id: "desks",
     title: () => T("11 · 换电脑与掉线", "11 · Switch computer and going offline"),
-    desc: () => T("电脑胶囊弹出小菜单：每台电脑的状态和链路，最下面「添加电脑」。左边是菜单；右边是掉线时：胶囊里的点变红，会话区上面出一条横幅带「重试」，小水母变灰。", "The computer pill opens a small menu with each computer's state and link, and Add a computer. Left: the menu. Right: offline, the pill's dot turns red, a banner with Retry sits above the history and the jellyfish greys out."),
+    desc: () => T("电脑页页头的电脑名弹出小菜单（见第 12 屏）：每台电脑的状态和链路，最下面「添加电脑」。左边是菜单；右边是掉线时：胶囊里的点变红，会话区上面出一条横幅带「重试」，小水母变灰。", "The computer name on the computer page (screen 12) opens a small menu with each computer's state and link, and Add a computer. Left: the menu. Right: offline, the pill's dot turns red, a banner with Retry sits above the history and the jellyfish greys out."),
     body: () => `${status()}${topbar()}<div class="pills">${sessPill()}${deskPill("lan")}</div>${conversation({ ask: false })}<div class="live">${pix("live", "run")}${T("Claude Code 运行中 · 4 分钟", "Claude Code running · 4 min")}</div><div class="dock"><span class="round">${I("kbd", "ico lg")}</span><span class="talk">${wave()}${T("按住说话", "Hold to talk")}${wave()}</span></div><div class="sheet-wrap"><div class="scrim" style="background:rgba(0,0,0,.12);backdrop-filter:none"></div><div class="menu"><div class="cell">${I("laptop")}<span class="main"><span class="t">MacBook Air</span><small>${linkName("lan")} · ${T("当前", "current")}</small></span>${I("check", "ico sm")}</div><div class="cell">${I("monitor")}<span class="main"><span class="t">${T("Windows 台式机", "Windows desktop")}</span><small>${linkName("relay")}</small></span>${linkDot("relay")}</div><div class="cell">${I("monitor")}<span class="main"><span class="t">${T("办公室 iMac", "Office iMac")}</span><small>${T("离线 · 2 小时前", "Offline · 2h ago")}</small></span>${linkDot("off")}</div><div class="cell">${I("plus")}<span class="main">${T("添加电脑", "Add a computer")}</span></div></div></div>`,
     second: () => `${status()}${topbar({ approvals: 0 })}<div class="pills">${sessPill()}${deskPill("off")}</div><div class="banner">${I("info")}<span class="grow">${T("MacBook Air 连不上", "MacBook Air is unreachable")}<small>${T("局域网和中继都没回应 · 显示的是断开前的内容", "Neither LAN nor relay answers · showing what was loaded")}</small></span><span class="btn sm ink">${T("重试", "Retry")}</span></div>${conversation({ ask: false })}<div class="live" style="opacity:.6">${pix("live", "idle")}${T("断开 · 上次连上 2 分钟前", "Disconnected · last seen 2 min ago")}</div><div class="dock" style="opacity:.45"><span class="round">${I("kbd", "ico lg")}</span><span class="talk">${wave()}${T("按住说话", "Hold to talk")}${wave()}</span></div>`,
+  },
+  {
+    id: "computer",
+    title: () => T("12 · 电脑页", "12 · Computer page"),
+    desc: () => T("点首页的电脑胶囊进来。页头是电脑名和链路，点它换电脑（第 11 屏的小菜单挪到这里）。格子：剪贴板（最近两条）、正在播放、声音与屏幕、计时器、文件中转、动作；再往下是第三方插件的通用卡片，最后一行管理哪些插件能上手机。右边是还没在电脑上授权时：格子变灰，写着「在电脑上打开」。", "Opened from the computer pill. The header shows the computer and its link; tap it to switch (the menu from screen 11 moves here). Tiles: clipboard (latest two), now playing, sound and screen, timers, file shelf, actions; then third-party plugin cards and a row to manage what reaches the phone. Right: before anything is granted on the computer, tiles are grey and say Turn on at the computer."),
+    body: () => computerPage(true),
+    second: () => computerPage(false),
+  },
+  {
+    id: "clipboard",
+    title: () => T("13 · 剪贴板", "13 · Clipboard"),
+    desc: () => T("电脑上复制过的东西，App 开着时实时出现在最上面。敏感条目（密码、验证码）永远不传，只显示一行灰字。点一条复制到手机。底部把文字发到电脑：「复制到电脑」放进电脑剪贴板，「粘到光标处」直接打到电脑当前窗口，左边按住说话就是隔空语音输入。右边是粘完以后：灵动岛和岛上都提示粘到了哪个应用。", "What the computer copied, live at the top while the app is open. Sensitive items (passwords, codes) never leave the computer; a grey line says so. Tap one to copy it on the phone. The bottom bar sends text the other way: Copy to computer puts it on the computer's clipboard, Paste at cursor types it into the focused window, and hold-to-talk on the left makes it a voice keyboard. Right: after pasting, the Dynamic Island and the desktop island say where it went."),
+    body: () => clipboardPage(false),
+    second: () => clipboardPage(true),
+  },
+  {
+    id: "grants",
+    title: () => T("14 · 插件权限与记录", "14 · Plugin access and log"),
+    desc: () => T("哪些插件能上手机、各到哪一档：只读、可写、能控制电脑（红）。授权只能在电脑上开，手机这里只能关。第三方插件在清单里声明过才会出现。右边是「手机做过的事」：最近的写操作和控制操作，不记剪贴板原文。", "Which plugins reach the phone and at what level: read, write, control the computer (red). Granting happens only on the computer; the phone can only turn things off. Third-party plugins appear only if their manifest declares it. Right: what the phones did, recent writes and controls, without clipboard text."),
+    body: () => grantsPage(),
+    second: () => auditPage(),
   },
 ];
 
@@ -379,6 +480,7 @@ const NOTES = () => [
     T("<b>黑白为主</b>：主按钮、开关、选中态都用黑（深色模式反白），彩色只留给状态（链路点、等你批准、差异）", "<b>Mostly monochrome</b>: primary buttons, switches and selection are black (white in dark mode); colour only marks state (link dots, approvals, diffs)"),
     T("<b>点阵水母</b>当吉祥物：空状态整屏一只，会话里一只小的说 Agent 在干嘛，顶栏是小标", "<b>Dot-matrix jellyfish</b> as the mascot: a big one on the empty screen, a small one saying what the agent does, a tiny mark in the top bar"),
     T("<b>按住说话</b>当主输入，键盘是备选：手机上说一句比打字快", "<b>Hold to talk</b> is the main input, the keyboard the fallback: speaking beats typing on a phone"),
+    T("<b>插件上手机</b>（第 12–14 屏，群反馈 FB-107）：电脑胶囊进「电脑」页，剪贴板双向、遥控器、第三方插件卡片，按只读 / 可写 / 控制电脑三档授权。方案见 docs/architecture/plugins/mobile-surface.md", "<b>Plugins on the phone</b> (screens 12–14, group feedback FB-107): the computer pill opens a Computer page with a two-way clipboard, remote controls and third-party cards, granted as read / write / control. Plan: docs/architecture/plugins/mobile-surface.md"),
   ]],
   [T("想请你定的", "Please decide"), [
     T("<b>按住说话</b>：用系统的语音识别（iOS / Android 自带，免费、可离线）还是接云端模型", "<b>Hold to talk</b>: the system's speech recognition (built in, free, works offline) or a cloud model"),
@@ -386,8 +488,8 @@ const NOTES = () => [
     T("<b>会话里钉住的审批</b>要不要留：和审批弹层重复，但不用切出去", "<b>Pinned approval in the session</b>: duplicates the approvals sheet but saves a switch"),
   ]],
   [T("这一版不做", "Not in this version"), [
-    T("看桌面截屏、窗口列表、键鼠操作：网关还没开放这些方法", "Desktop screenshots, window list, keyboard and mouse: the gateway has no methods for them yet"),
-    T("官方托管、会员购买、离线推送：等 E113.7", "Official hosting, buying membership, offline push: wait for E113.7"),
+    T("看桌面截屏、窗口列表、键鼠操作：在 E113.9，依赖 E113.7 的桌面操控服务", "Desktop screenshots, window list, keyboard and mouse: E113.9, after E113.7's computer-control service"),
+    T("官方托管、会员购买、离线推送：等官方托管立项", "Official hosting, buying membership, offline push: wait for official hosting"),
   ]],
 ];
 
