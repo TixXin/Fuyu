@@ -7,7 +7,7 @@ import test from "node:test";
 import { autoland } from "../../../scripts/mq/autoland.mjs";
 import { alertMessage, raiseAlert, readAlert, wakePrompt } from "../../../scripts/mq/autolandAlert.mjs";
 import { autolandRequest, batchDue, batchKind, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "../../../scripts/mq/autolandPlan.mjs";
-import { launchdPlist, windowsTaskArgs } from "../../../scripts/mq/autolandSchedule.mjs";
+import { launchdPlist, stableNode, windowsTaskArgs } from "../../../scripts/mq/autolandSchedule.mjs";
 
 for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
 
@@ -84,6 +84,8 @@ test("the schedule runs mq.mjs autoland every 30 minutes from the repo, on both 
   assert.match(plist, /<string>\/opt\/node<\/string>\s*<string>\/work\/Fuyu\/scripts\/mq\/mq\.mjs<\/string>\s*<string>autoland<\/string>/);
   assert.match(plist, /<key>WorkingDirectory<\/key>\s*<string>\/work\/Fuyu<\/string>/);
   assert.match(plist, /\.fuyu-dispatch\/autoland\.out\.log/);
+  assert.equal(stableNode("/opt/homebrew/Cellar/node/26.12.0/bin/node", (file) => file === "/opt/homebrew/bin/node"), "/opt/homebrew/bin/node");
+  assert.equal(stableNode("/Users/u/.nvm/versions/node/v26/bin/node", () => true), "/Users/u/.nvm/versions/node/v26/bin/node");
   const args = windowsTaskArgs({ node: "C:\\node\\node.exe", root: "C:\\Fuyu" });
   assert.deepEqual(args.slice(0, 7), ["/Create", "/TN", "FuyuAutoland", "/SC", "MINUTE", "/MO", "30"]);
   assert.match(args[8], /cd \/d "C:\\Fuyu" && "C:\\node\\node\.exe" scripts\\mq\\mq\.mjs autoland/);

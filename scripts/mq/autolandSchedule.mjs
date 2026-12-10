@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -46,11 +46,15 @@ export function windowsTaskArgs({ node, root }) {
   return ["/Create", "/TN", WINDOWS_TASK, "/SC", "MINUTE", "/MO", String(INTERVAL_MINUTES), "/TR", command, "/F"];
 }
 
+export function stableNode(execPath = process.execPath, exists = existsSync) {
+  return ["/opt/homebrew/bin/node", "/usr/local/bin/node"].find((candidate) => execPath.includes("/Cellar/node/") && exists(candidate)) ?? execPath;
+}
+
 export function plistPath(home = os.homedir()) {
   return path.join(home, "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`);
 }
 
-export function installSchedule({ root, dir, platform = process.platform, env = process.env, node = process.execPath, home = os.homedir(), spawn = spawnSync, uid = process.getuid?.() } = {}) {
+export function installSchedule({ root, dir, platform = process.platform, env = process.env, node = stableNode(), home = os.homedir(), spawn = spawnSync, uid = process.getuid?.() } = {}) {
   mkdirSync(dir, { recursive: true });
   if (platform === "win32") {
     const result = spawn("schtasks", windowsTaskArgs({ node, root }), { encoding: "utf8" });
