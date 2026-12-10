@@ -21,6 +21,7 @@ last_reviewed: 2026-12-08
 | 要做的事 | 读哪份 | 里面的节 |
 |---|---|---|
 | 谁来推、推 PR、等合入、先合前面的提交、紧急修复、提前看 CI、写 PR 正文 | [workflow/land.md](workflow/land.md) | 「谁来推：每台一个推手」「`pnpm mq:land` 做了什么」「先合入前面的提交」「紧急修复」「提前看 CI」「PR 的标题和正文」「改写已推送的提交」 |
+| 每次推 PR 的用时、故障和改进记录（推手每推一次记一行） | [workflow/land-log.md](workflow/land-log.md) | 全文 |
 | 推前验证、提交前的定向测试、回归页和快照 | [workflow/verify.md](workflow/verify.md) | 「验证」 |
 | 热点文件、没提交的文件、同一个文件里只提交自己的改动 | [workflow/shared-workspace.md](workflow/shared-workspace.md) | 「没提交的文件」「同一个文件里只提交自己的改动」 |
 | 认领任务、机器名、两台机器怎么配合、平台差异 | [workflow/tasks-and-machines.md](workflow/tasks-and-machines.md) | 「任务认领」「两台机器」 |
