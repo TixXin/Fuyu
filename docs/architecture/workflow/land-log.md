@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-10 | Mac | #1889 | 13 | 约 2 小时 31 分 | 47 分 | 2 | autoland 首次实跑：verify、regression、exe 过，CI 的 frontend 里 runner 上 pwsh 启动就崩（`Microsoft.Management.Infrastructure` 程序集名无效），heavy 远程锁 3 条测试超时，job 跑满 30 分钟被取消，autoland 报警；这批没碰相关代码，推手 `gh run rerun --failed` 后全绿。同一提交再跑 `mq:verify --only ci` 只复用旧 run，不会重跑 | `mq:verify --only ci` 碰到已取消或失败的 run 时应自己触发 rerun；heavy 锁测试等 pwsh 时缺超时，崩了要等满 job 时限 |
+
 | 2026-12-10 | Mac | #1886 | 24 | 约 48 分 | 33 分 | 3 | ① 8fcd7e158 顺带提交了设置页懒加载但没带测试修正，f71823877 那轮回归页挂 4–5 页，改推到带修正的 1e1820d35；② 8fcd7e158 新加的「提示收进信息图标」检查在 CI 上扫到关于页二维码说明（class 以 `__hint` 结尾），推手补了 267042ec0 改 class 名；③ CI 的 regression (3/3) 浏览器 60 秒没起来，环境问题，下一轮过；④ winrel 上插件宿主 stdin 关闭两条测试超时，下一轮过 | 提交时只带自己任务的文件（8fcd7e158 混进了别的会话的改动）；autoland 已装成定时任务，后面由它推 |
 | 2026-12-10 | Mac | #1881 | 32 | 约 3 小时 40 分 | 65 分 | 3 | ① 两处测试断言没跟上本批改动（`approvals:submit` 权限枚举、`ci.yml` 新加的 mobile job），推手补了 f554b9f3e；② Vite 配置搬进 `src/desktop/ui` 后只扫桌面入口的依赖，CI 全新检出时回归页中途重载（设置页、歌词页 0 checks 或超时），winrel 有旧缓存所以一直过，被当成偶发多跑了一轮，推手补了 078c988c4；③ 远程 verify 卡在 `land-check` 600 秒无输出被中止；④ 本地 `cargo test` 里 grok 测试共用全局缓存偶发失败（CI 过）；⑤ 推前整合检查在 `node_modules` 路径下加载 `.ts` 崩了，用 `--skip-postmerge` 跳过 | 批次太大（含目录搬家），应先单独推搬家；回归页前清 Vite 缓存、`test:changed` 补 workflow 和 manifest 测试的映射、heavy 卡住后重试、修整合检查和 grok 测试，已派给修复会话；写了 `fuyu-land` skill |
 | 2026-12-09 | Mac | #1877 | 2 | 约 10 分 | 13 分 | 1 | 无（改了 `scripts/mq`，先跑 `mq:verify` 全过） | 无 |
