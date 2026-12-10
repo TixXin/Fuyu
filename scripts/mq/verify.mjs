@@ -5,7 +5,7 @@ import path from "node:path";
 import { PREPUSHED_SHA_ENV, prepushCommit, remoteConfig } from "../heavy/remote.mjs";
 import { INTEGRATION_BRANCH, git, mainCheckoutOf, tryGit } from "./settings.mjs";
 import { runCi } from "./verifyCi.mjs";
-import { releaseOnExit, verifyLockFile, waitForVerifyLock } from "./verifyLock.mjs";
+import { VERIFY_SUPERSEDED_EXIT, releaseOnExit, verifyLockFile, waitForVerifyLock } from "./verifyLock.mjs";
 import { planIncrementalSteps, suggestBisect } from "./verifyScope.mjs";
 
 export const STEPS = ["verify", "regression", "exe", "ci"];
@@ -278,6 +278,7 @@ export async function verifyCommand(args) {
     shouldSkip: checkCovered,
     isDescendant: (holderSha) => Boolean(holderSha && holderSha !== sha && tryGit(["merge-base", "--is-ancestor", sha, holderSha], main).ok),
   });
+  if (release?.supersededBy) return VERIFY_SUPERSEDED_EXIT;
   if (!release) return 0;
   const unlock = releaseOnExit(release);
   try {

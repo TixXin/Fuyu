@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { formatElapsed } from "../../../scripts/mq/verify.mjs";
-import { releaseOnExit, takeVerifyLock, verifyLockFile, verifyWaitersDir, waitForVerifyLock } from "../../../scripts/mq/verifyLock.mjs";
+import { VERIFY_SUPERSEDED_EXIT, releaseOnExit, takeVerifyLock, verifyLockFile, verifyWaitersDir, waitForVerifyLock } from "../../../scripts/mq/verifyLock.mjs";
 
 const SHA = "a".repeat(40);
 const NEXT = "b".repeat(40);
@@ -162,7 +162,7 @@ test("a queued verify exits without waiting for the lock if shouldSkip becomes t
   first.release();
 }));
 
-test("an older queued verify yields to a newer descendant waiter covering its steps and exits via piggyback", () => withLock(async (file) => {
+test("an older queued verify waits while the lock is held and exits as superseded once its turn comes and a newer descendant waiter covers its steps", () => withLock(async (file) => {
   const OLD = "1".repeat(40);
   const MID = "2".repeat(40);
   const TIP = "3".repeat(40);
@@ -173,10 +173,8 @@ test("an older queued verify yields to a newer descendant waiter covering its st
   writeFileSync(path.join(verifyWaitersDir(file), "42.json"), JSON.stringify({ pid: 42, sha: TIP, steps: fullSteps, since: 1000 }));
   let clock = 5_000;
   let polls = 0;
-  let tipLock = null;
-  let covered = false;
   const lines = [];
-  const release = await waitForVerifyLock({
+  const result = await waitForVerifyLock({
     file,
     sha: MID,
     steps: fullSteps,
@@ -185,78 +183,55 @@ test("an older queued verify yields to a newer descendant waiter covering its st
     now: () => clock,
     elapsed: formatElapsed,
     log: (line) => lines.push(line),
-    shouldSkip: () => (covered ? "[verify] 222222222 已被 333333333 覆盖，跳过" : null),
     isDescendant: (other) => other === TIP,
     sleep: async (ms) => {
+      assert.equal(holderOf(file).pid, 40, "the running verify is never interrupted");
       clock += ms;
       polls += 1;
-      if (polls === 1) first.release();
-      if (polls === 2) tipLock = takeVerifyLock({ file, sha: TIP, pid: 42, isAlive: () => true, now: () => clock });
-      if (polls === 3) {
-        covered = true;
-        tipLock.release();
-      }
+      if (polls === 3) first.release();
     },
   });
-  assert.equal(release, null);
-  assert.equal(tipLock?.ok, true, "the newer descendant claimed the lock while the older waiter yielded");
-  assert.ok(lines.some((line) => /优先让它先验以便直接搭车/.test(line)));
-  assert.match(lines.at(-1), /已被 333333333 覆盖/);
+  assert.equal(polls, 3, "it keeps queueing while the lock is held");
+  assert.deepEqual(result, { supersededBy: TIP });
+  assert.equal(VERIFY_SUPERSEDED_EXIT, 3);
+  assert.equal(existsSync(file), false, "a superseded verify does not take the lock");
+  assert.equal(existsSync(path.join(verifyWaitersDir(file), "41.json")), false, "its waiter entry is cleaned up");
+  assert.equal(existsSync(path.join(verifyWaitersDir(file), "42.json")), true, "the newer waiter stays queued");
+  assert.match(lines.at(-1), /222222222 已被 333333333 取代/);
+  assert.match(lines.at(-1), /退出码 3/);
+  assert.match(lines.at(-1), /--upto 333333333/);
 }));
 
-test("a queued verify does not yield to a partial-step waiter and reclaims the lock after yieldGraceMs", () => withLock(async (file) => {
-  const OLD = "1".repeat(40);
+test("a queued verify still runs when the only newer waiter verifies fewer steps, is not a descendant, or has died", () => withLock(async (file) => {
   const MID = "2".repeat(40);
   const TIP = "3".repeat(40);
+  const SIDE = "4".repeat(40);
   const fullSteps = ["verify", "regression", "exe", "ci"];
-
-  const first = takeVerifyLock({ file, sha: OLD, pid: 50, isAlive: () => true, now: () => 0 });
-  mkdirSync(verifyWaitersDir(file), { recursive: true });
-  writeFileSync(path.join(verifyWaitersDir(file), "52.json"), JSON.stringify({ pid: 52, sha: TIP, steps: ["verify"], since: 1000 }));
-  let clock = 5_000;
-  let polls = 0;
-  const lines = [];
-  const rel1 = await waitForVerifyLock({
-    file,
-    sha: MID,
-    steps: fullSteps,
-    pid: 51,
-    isAlive: () => true,
-    now: () => clock,
-    elapsed: formatElapsed,
-    log: (line) => lines.push(line),
-    isDescendant: (other) => other === TIP,
-    sleep: async (ms) => {
-      clock += ms;
-      polls += 1;
-      if (polls === 1) first.release();
-    },
-  });
-  assert.equal(polls, 1, "does not yield to a waiter that only verifies a subset of steps");
-  rel1();
-
-  const second = takeVerifyLock({ file, sha: OLD, pid: 60, isAlive: () => true, now: () => 0 });
-  writeFileSync(path.join(verifyWaitersDir(file), "62.json"), JSON.stringify({ pid: 62, sha: TIP, steps: fullSteps, since: 1000 }));
-  clock = 5_000;
-  polls = 0;
-  const rel2 = await waitForVerifyLock({
-    file,
-    sha: MID,
-    steps: fullSteps,
-    pid: 61,
-    isAlive: () => true,
-    now: () => clock,
-    yieldGraceMs: 10_000,
-    elapsed: formatElapsed,
-    log: () => {},
-    isDescendant: (other) => other === TIP,
-    sleep: async (ms) => {
-      clock += ms;
-      polls += 1;
-      if (polls === 1) second.release();
-    },
-  });
-  assert.equal(polls, 3, "yields during grace period then takes the lock if the newer waiter stalls");
-  assert.equal(holderOf(file).pid, 61);
-  rel2();
+  const waiters = verifyWaitersDir(file);
+  mkdirSync(waiters, { recursive: true });
+  const cases = [
+    [{ pid: 52, sha: TIP, steps: ["verify"], since: 1000 }, () => true],
+    [{ pid: 53, sha: SIDE, steps: fullSteps, since: 1000 }, () => true],
+    [{ pid: 54, sha: TIP, steps: fullSteps, since: 1000 }, (pid) => pid !== 54],
+  ];
+  for (const [entry, isAlive] of cases) {
+    writeFileSync(path.join(waiters, `${entry.pid}.json`), JSON.stringify(entry));
+    const lines = [];
+    const release = await waitForVerifyLock({
+      file,
+      sha: MID,
+      steps: fullSteps,
+      pid: 51,
+      isAlive,
+      elapsed: formatElapsed,
+      log: (line) => lines.push(line),
+      isDescendant: (other) => other === TIP,
+      sleep: () => assert.fail("the lock is free, no waiting"),
+    });
+    assert.equal(typeof release, "function", `pid ${entry.pid} does not supersede it`);
+    assert.equal(holderOf(file).pid, 51);
+    assert.ok(!lines.some((line) => /取代/.test(line)));
+    release();
+    rmSync(path.join(waiters, `${entry.pid}.json`), { force: true });
+  }
 }));
