@@ -16,11 +16,17 @@ const t = TRANSLATIONS[locale].settings.pluginHost;
 const NOW = HOST.startedAt + 65_000;
 const bisectCalls: string[] = [];
 const bisect = (off: readonly string[]) => (bisectCalls.push(off.join(",")), Promise.resolve({ off: [...off], unknown: [] }));
-const plugins = [...NORMAL, PLUGIN.feeds, PLUGIN.flaky, { id: "agents", name: "agents", state: "running", kind: "builtin" as const, usage: { cpuMs: 900, calls: 300, applyMs: 1.2, timers: 2, listeners: 4, services: 1, clients: 0, errors: 0 } }];
+const plugins = [
+  ...NORMAL.map((plugin) => (plugin.id === PLUGIN.weather.id && plugin.usage ? { ...plugin, usage: { ...plugin.usage, heapBytes: 5.5 * MB, heapDeltaBytes: 1.8 * MB } } : plugin.usage ? { ...plugin, usage: { ...plugin.usage, heapBytes: 32 * 1024 } } : plugin)),
+  { ...PLUGIN.feeds, usage: { ...PLUGIN.feeds.usage!, heapBytes: 2.1 * MB } },
+  { ...PLUGIN.flaky, usage: { ...PLUGIN.flaky.usage!, heapBytes: 1.2 * MB } },
+  { id: "agents", name: "agents", state: "running", kind: "builtin" as const, usage: { cpuMs: 900, calls: 300, applyMs: 1.2, timers: 2, listeners: 4, services: 1, clients: 0, errors: 0, heapBytes: 8.4 * MB } },
+];
+const MONITOR_HOST = { ...HOST, externalBytes: 6 * MB, arrayBuffersBytes: 4 * MB };
 const STAGES: { key: string; title: string; view: PluginHostView; hostOff?: boolean }[] = [
-  { key: "safe", title: "安全模式 / Safe mode", view: { connection: "open", plugins, host: { ...HOST, safe: "third-party" }, memory: { pid: HOST.pid, bytes: 25.2 * MB, measure: "private-working-set" }, safeMode: { mode: "third-party", cause: "shift", failures: 0 }, bisect } },
-  { key: "running", title: "正常 / Running", view: { connection: "open", plugins, host: HOST, memory: null, safeMode: null, bisect } },
-  { key: "offline", title: "连不上 / Offline", view: { connection: "reconnecting", plugins, host: HOST, memory: null, safeMode: null } },
+  { key: "safe", title: "安全模式 / Safe mode", view: { connection: "open", plugins, host: { ...MONITOR_HOST, safe: "third-party" }, memory: { pid: HOST.pid, bytes: 25.2 * MB, measure: "private-working-set" }, safeMode: { mode: "third-party", cause: "shift", failures: 0 }, bisect } },
+  { key: "running", title: "正常 / Running", view: { connection: "open", plugins, host: MONITOR_HOST, memory: null, safeMode: null, bisect } },
+  { key: "offline", title: "连不上 / Offline", view: { connection: "reconnecting", plugins, host: MONITOR_HOST, memory: null, safeMode: null } },
   { key: "hostOff", title: "插件功能被关掉 / Plugins off", view: { connection: "closed", plugins: [], host: null, memory: null, safeMode: null }, hostOff: true },
 ];
 
@@ -93,6 +99,9 @@ try {
   await click(safe.querySelector("[data-monitor-filter='all']"));
   await click(safe.querySelector("[data-monitor-sort='cpu']"));
   check(rows()[0].dataset.diagRow === "agents", "Sorting by CPU puts the busiest module first");
+  await click(safe.querySelector("[data-monitor-sort='memory']"));
+  check(rows()[0].dataset.diagRow === "agents" && rows()[1].dataset.diagRow === PLUGIN.weather.id, "Sorting by JS heap puts the heaviest sampled modules first");
+  check(Boolean(safe.querySelector(`[data-diag-row='${PLUGIN.weather.id}'] [data-heap-growth]`)), "A plugin growing by more than 1 MB shows a growth pill");
   await click(safe.querySelector("[data-monitor-sort='errors']"));
   check(rows()[0].dataset.diagRow === PLUGIN.flaky.id, "Sorting by errors returns failing modules to the top");
 

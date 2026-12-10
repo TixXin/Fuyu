@@ -160,8 +160,10 @@ try {
   }
   if (link) link.host = host;
   await host.settle();
+  await host.sampleMemory();
   if (link) {
     host.watchStatus(() => void link.report(), USAGE_TICK_MS);
+    setInterval(() => void host.sampleMemory(), HOST_TICK_MS).unref();
     await link.report();
     rpc.notify("ready", { protocol: HOST_PROTOCOL, pid: process.pid, node: process.versions.node, plugins: host.status(), safe, windows: null, tier: "restricted" });
   } else {
@@ -170,6 +172,7 @@ try {
       origins: values.origin.length ? values.origin : WINDOW_ORIGINS,
       snapshot: (caller) => {
         if (!caller?.plugin) void host.activation.forWindow(caller?.window);
+        if (caller?.window === "settings") void host.sampleMemory();
         if (caller?.plugin) {
           return { plugins: [], clients: [], services: host.services(), host: null, locale: host.locale.current() };
         }
@@ -233,7 +236,10 @@ try {
         rpc.notify("restricted", { plugins: ids });
       }
     }, USAGE_TICK_MS);
-    setInterval(() => windows.publish("host", host.info(), { privilegedOnly: true }), HOST_TICK_MS).unref();
+    setInterval(() => {
+      if (windows.windows().includes("settings")) void host.sampleMemory();
+      windows.publish("host", host.info(), { privilegedOnly: true });
+    }, HOST_TICK_MS).unref();
     const tellRust = (clients) => rpc.notify("clients", { paths: [...new Set(clients.map((entry) => entry.path))], roots: host.clientRoots(clients) });
     host.watchClients((clients) => {
       tellRust(clients);

@@ -67,6 +67,8 @@
 }
 
 .monitor-heap__track {
+  display: flex;
+  gap: 2px;
   height: 5px;
   overflow: hidden;
   border-radius: var(--radius-pill);
@@ -77,8 +79,15 @@
   display: block;
   height: 100%;
   border-radius: var(--radius-pill);
-  background: var(--color-accent);
   transition: width var(--motion-medium) var(--motion-ease);
+}
+
+.monitor-heap__seg--js {
+  background: var(--color-accent);
+}
+
+.monitor-heap__seg--ext {
+  background: var(--pie-3);
 }
 
 .monitor-health {

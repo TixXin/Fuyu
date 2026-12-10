@@ -9,10 +9,10 @@ import { AppUsageCard } from "./AppUsageCard";
 import type { SettingsCategory } from "./categories";
 import { PluginBisectCard } from "./PluginBisectCard";
 import { PluginProcessCard } from "./PluginProcessCard";
-import { BUILTIN_PAGES, milliseconds } from "./pluginDisplay";
+import { BUILTIN_PAGES, megabytes, milliseconds } from "./pluginDisplay";
 import { installedEntries } from "./pluginEntries";
 import { formatMarketTime } from "./pluginMarketModel";
-import { cpuShare, filterMonitorRows, resourceCount, sortMonitorRows, summarizeMonitorRows, type MonitorFilter, type MonitorRow, type MonitorSortKey, type SortDirection } from "./pluginMonitorModel";
+import { cpuShare, filterMonitorRows, formatHeapLabel, heapShare, resourceCount, significantHeapGrowth, sortMonitorRows, summarizeMonitorRows, type MonitorFilter, type MonitorRow, type MonitorSortKey, type SortDirection } from "./pluginMonitorModel";
 import { RuntimeBanner, SafeBanner } from "./PluginPageBanners";
 import { requestPluginDetail } from "./pluginPageHandoff";
 import { stateOf } from "./pluginServiceStatus";
@@ -25,17 +25,18 @@ import "./PluginDiagnosticsPage.css";
 
 const PREVIEW_ROWS = 8;
 
-function SortHeader({ label, sortKey, activeKey, direction, align = "left", onSort }: {
+function SortHeader({ label, sortKey, activeKey, direction, align = "left", title, onSort }: {
   label: string;
   sortKey: Exclude<MonitorSortKey, "default">;
   activeKey: MonitorSortKey;
   direction: SortDirection;
   align?: "left" | "right";
+  title?: string;
   onSort: (key: Exclude<MonitorSortKey, "default">) => void;
 }) {
   const active = activeKey === sortKey;
   return (
-    <th className={align === "right" ? "plugin-diag__num" : undefined} aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : "none"}>
+    <th className={align === "right" ? "plugin-diag__num" : undefined} title={title} aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : "none"}>
       <button
         type="button"
         className={`monitor-sort${align === "right" ? " monitor-sort--right" : ""}${active ? " monitor-sort--active" : ""}`}
@@ -199,6 +200,7 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
                   <SortHeader label={text.name} sortKey="name" activeKey={sortKey} direction={sortDir} onSort={toggleSort} />
                   <th>{t.stateCol}</th>
                   <SortHeader label={t.cpu} sortKey="cpu" activeKey={sortKey} direction={sortDir} align="right" onSort={toggleSort} />
+                  <SortHeader label={text.heapCol} sortKey="memory" activeKey={sortKey} direction={sortDir} align="right" title={text.heapColTitle} onSort={toggleSort} />
                   <SortHeader label={t.apply} sortKey="apply" activeKey={sortKey} direction={sortDir} align="right" onSort={toggleSort} />
                   <SortHeader label={t.resourcesCol} sortKey="resources" activeKey={sortKey} direction={sortDir} align="right" onSort={toggleSort} />
                   <SortHeader label={t.errors} sortKey="errors" activeKey={sortKey} direction={sortDir} align="right" onSort={toggleSort} />
@@ -210,6 +212,9 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
                   const u = row.usage;
                   const resources = resourceCount(u);
                   const ratio = cpuShare(u?.cpuMs, summary.maxCpuMs);
+                  const memRatio = heapShare(u?.heapBytes, summary.maxHeapBytes);
+                  const memLabel = formatHeapLabel(u?.heapBytes, text.heapTiny, megabytes);
+                  const growth = significantHeapGrowth(u?.heapDeltaBytes);
                   const resourceTitle = u ? text.resourceBreakdown(u.timers, u.listeners, u.services, u.clients) : undefined;
                   const rowTitle = row.builtin ? text.openBuiltinTitle : text.openPluginTitle;
                   return (
@@ -240,6 +245,17 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
                           <span className="monitor-bar" aria-hidden="true">
                             <i style={{ width: `${Math.round(ratio * 100)}%` }} />
                           </span>
+                        </div>
+                      </td>
+                      <td className="plugin-diag__num" data-diag-heap={typeof u?.heapBytes === "number" ? String(u.heapBytes) : undefined} title={growth ? text.heapDeltaTitle(megabytes(growth)) : text.heapColTitle}>
+                        <div className="monitor-cpu-cell">
+                          {growth ? <span className="monitor-growth-pill" data-heap-growth="">+{megabytes(growth)}</span> : null}
+                          <span className={memLabel === text.heapTiny || memLabel === "–" ? "monitor-zero" : undefined}>{memLabel}</span>
+                          {typeof u?.heapBytes === "number" ? (
+                            <span className="monitor-bar monitor-bar--mem" aria-hidden="true">
+                              <i style={{ width: `${Math.round(memRatio * 100)}%` }} />
+                            </span>
+                          ) : null}
                         </div>
                       </td>
                       <td className="plugin-diag__num">{u && u.applyMs !== null ? milliseconds(u.applyMs) : "–"}</td>

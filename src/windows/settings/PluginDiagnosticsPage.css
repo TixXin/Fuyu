@@ -284,7 +284,8 @@
 }
 
 .monitor-sort--right {
-  margin-left: auto;
+  width: 100%;
+  justify-content: flex-end;
 }
 
 .monitor-sort:hover,
@@ -405,6 +406,22 @@
   border-radius: var(--radius-pill);
   background: var(--color-accent);
   transition: width var(--motion-base) var(--motion-ease);
+}
+
+.monitor-bar--mem i {
+  background: var(--pie-3);
+}
+
+.monitor-growth-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  color: var(--warning-text, #ffd166);
+  background: color-mix(in srgb, var(--warning-text, #ffd166) 14%, transparent);
+  font-size: 10.5px;
+  font-weight: 600;
 }
 
 .monitor-err-pill {

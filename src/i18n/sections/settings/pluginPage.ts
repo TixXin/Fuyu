@@ -298,6 +298,11 @@ export type SettingsPluginPageText = {
     hostOff: string;
     heapLabel: string;
     heapShare: (used: string, total: string) => string;
+    heapBreakdown: (used: string, external: string, total: string) => string;
+    heapCol: string;
+    heapColTitle: string;
+    heapTiny: string;
+    heapDeltaTitle: (delta: string) => string;
     health: {
       label: string;
       running: string;
@@ -677,8 +682,13 @@ export const zhCN: SettingsPluginPageText = {
     states: { connecting: "正在连接", open: "正常运行", reconnecting: "重连中", failed: "连不上", closed: "已断开" },
     processDetail: (pid, node) => `进程 ${pid} · Node ${node}`,
     hostOff: "插件功能被启动参数关掉了，这次没有插件进程。",
-    heapLabel: "JS 堆内存",
+    heapLabel: "JS 堆与堆外内存",
     heapShare: (used, total) => `JS 堆 ${used} / 常驻 ${total}`,
+    heapBreakdown: (used, external, total) => `JS 堆 ${used} · 堆外 ${external} / 常驻 ${total}`,
+    heapCol: "JS 堆",
+    heapColTitle: "V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用",
+    heapTiny: "< 0.1 MB",
+    heapDeltaTitle: (delta) => `近 1 分钟持续增长 ${delta}`,
     health: {
       label: "模块状态概览",
       running: "运行中",
@@ -704,7 +714,7 @@ export const zhCN: SettingsPluginPageText = {
     openPluginTitle: "打开该插件的活动详情",
     openBuiltinTitle: "打开该内置模块的设置页",
     resourceBreakdown: (timers, listeners, services, clients) => `定时器 ${timers} · 监听器 ${listeners} · 服务 ${services} · 界面文件 ${clients}`,
-    footnote: "CPU 是近似值：只算登记过的回调（事件、定时器、启动）的同步部分。点一行打开那个插件；内置模块的开关在各自的设置页。",
+    footnote: "CPU 为登记回调的同步近似值；JS 堆为 V8 采样到的存活堆近似值（不含 Buffer 堆外内存与界面渲染占用）。点一行打开那个插件；内置模块的开关在各自的设置页。",
     marketSource: (name, time) => `插件市场最近一次下载走的是 ${name}（${time}）。连不上 GitHub 时会自动换镜像，校验照旧。`,
     self: {
       title: "浮屿自身",
@@ -1058,8 +1068,13 @@ export const en: SettingsPluginPageText = {
     states: { connecting: "Connecting", open: "Running", reconnecting: "Reconnecting", failed: "Can't connect", closed: "Disconnected" },
     processDetail: (pid, node) => `Process ${pid} · Node ${node}`,
     hostOff: "Plugins are turned off by a launch option, so there's no plugin process this time.",
-    heapLabel: "JS heap",
+    heapLabel: "JS heap & off-heap",
     heapShare: (used, total) => `JS heap ${used} / RSS ${total}`,
+    heapBreakdown: (used, external, total) => `JS heap ${used} · Off-heap ${external} / RSS ${total}`,
+    heapCol: "JS heap",
+    heapColTitle: "Approximate live V8 JS heap via allocation sampling; excludes off-heap Buffers and UI rendering",
+    heapTiny: "< 0.1 MB",
+    heapDeltaTitle: (delta) => `Grew by ${delta} over the last minute`,
     health: {
       label: "Module overview",
       running: "Running",
@@ -1085,7 +1100,7 @@ export const en: SettingsPluginPageText = {
     openPluginTitle: "Open this plugin's activity details",
     openBuiltinTitle: "Open this built-in module's settings",
     resourceBreakdown: (timers, listeners, services, clients) => `Timers ${timers} · Listeners ${listeners} · Services ${services} · UI files ${clients}`,
-    footnote: "CPU is approximate: only the synchronous part of registered callbacks (events, timers, startup). Click a row to open that plugin; built-in modules are switched on their own settings pages.",
+    footnote: "CPU is approximate (synchronous registered callbacks only); JS heap is an approximate V8 live allocation sample (excludes off-heap Buffers and UI rendering). Click a row to open that plugin; built-in modules are switched on their own settings pages.",
     marketSource: (name, time) => `The plugin market last downloaded through ${name} (${time}). When GitHub can't be reached it switches to a mirror; everything is still verified.`,
     self: {
       title: "Fuyu itself",

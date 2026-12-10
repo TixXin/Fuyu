@@ -29,6 +29,7 @@ import { PluginConfig } from "./plugin-config.mjs";
 import { DevPerf } from "./perf.mjs";
 import { DEV_WATCHED, watchBuiltins } from "./reload.mjs";
 import { HostLocale } from "./locale.mjs";
+import { MemorySampler, collectModuleRoots } from "./memory.mjs";
 import { RustBridge } from "./rust.mjs";
 import { PluginAccounts } from "./accounts.mjs";
 import { PluginSecrets } from "./secrets.mjs";
@@ -96,12 +97,27 @@ function sourcesOf(ctx, peer) {
 function hostInfo(startedAt, safe, dev) {
   const memory = process.memoryUsage();
   const cpu = process.cpuUsage();
-  return { pid: process.pid, node: process.versions.node, startedAt, safe, dev, rssBytes: memory.rss, heapUsedBytes: memory.heapUsed, cpuMs: Math.round((cpu.user + cpu.system) / 1000) };
+  return {
+    pid: process.pid,
+    node: process.versions.node,
+    startedAt,
+    safe,
+    dev,
+    rssBytes: memory.rss,
+    heapUsedBytes: memory.heapUsed,
+    externalBytes: memory.external,
+    arrayBuffersBytes: memory.arrayBuffers,
+    cpuMs: Math.round((cpu.user + cpu.system) / 1000),
+  };
 }
 
-export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, accessSaveMs = SAVE_AFTER_MS, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch, clock = globalThis, tier = "all", remote = null } = {}) {
+export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, accessSaveMs = SAVE_AFTER_MS, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch, clock = globalThis, tier = "all", remote = null, memorySampling = true } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   if (!TIERS.includes(tier)) throw new Error(`unknown tier ${tier}; use ${TIERS.join(", ")}`);
+  const memory = new MemorySampler({ enabled: memorySampling });
+  await memory.start();
+  let started = false;
+  try {
   const restricted = tier === "restricted";
   const peer = tier === "main" ? new PeerHub() : null;
   const startedAt = Date.now();
@@ -238,7 +254,8 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     watchDevBuilds(ctx, { dir, include, onReload: (roots) => devLog.reloaded(roots) });
   }
   if (rpc) void commands.syncIfChanged();
-  const report = () => usage.report(ctx, timers.counts(), (plugin) => gate.report(plugin), rust.counts());
+  const sampleMemory = () => memory.sample(collectModuleRoots(ctx, INTERNAL));
+  const report = () => usage.report(ctx, timers.counts(), (plugin) => gate.report(plugin), rust.counts(), memory.snapshot());
   const extras = {
     gate,
     usage: report,
@@ -272,6 +289,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     ctx.effect(() => watchStatus(ctx, logs, writeDiagnosis, { ...extras, usage: undefined, delayMs: DIAGNOSIS_DELAY_MS }), "development diagnosis");
     writeDiagnosis();
   }
+  started = true;
   return {
     ctx,
     logs,
@@ -279,6 +297,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     diagnose: (plugin) => (typeof plugin === "string" ? (diagnoseAll().find((item) => item.id === plugin) ?? null) : diagnoseAll()),
     watchStatus: (onChange, tickMs = 0) => watchStatus(ctx, logs, (list) => onChange(peer ? peer.merge(list) : list), { ...extras, tickMs }),
     info: () => hostInfo(startedAt, safe, dev),
+    sampleMemory,
     builtins: () => catalog?.plugins.map(({ id, kind }) => ({ id, kind })) ?? [],
     fault,
     devLog,
@@ -311,9 +330,13 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
       try {
         await ctx.fiber.dispose();
       } finally {
+        await memory.stop();
         recorded.access.save();
         unrecord();
       }
     },
   };
+  } finally {
+    if (!started) await memory.stop();
+  }
 }
