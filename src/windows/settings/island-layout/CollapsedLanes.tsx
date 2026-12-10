@@ -46,6 +46,8 @@ export function CollapsedLanes({ layout, editor, notch, frame, styled, selected,
   const noRoom = useCollapsedOverflowIds();
   const seen = useMemo(() => seenOnBar(frame, view.filter((placement) => listed.has(placement.id) && !placement.hidden && !placement.shelf), noRoom), [frame, view, listed, noRoom]);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [showEmpty, setShowEmpty] = useState(false);
+  const empty = [...seen.values()].filter((state) => state === "empty").length;
   const root = useRef<HTMLDivElement>(null);
   const centerName: Record<string, string> = { center: t.item.center, "todos-count": t.item.todoCount };
   const name = (id: string) => names.get(id) ?? centerName[id] ?? id;
@@ -158,7 +160,7 @@ export function CollapsedLanes({ layout, editor, notch, frame, styled, selected,
 
   return (
     <SettingsGroup title={t.title} footer={t.hint}>
-      <div className="collapsed-lanes" ref={root} data-dragging={drag ? "" : undefined} data-notch={notch || undefined}>
+      <div className="collapsed-lanes" ref={root} data-dragging={drag ? "" : undefined} data-notch={notch || undefined} data-fold-empty={!showEmpty && empty > 0 ? "" : undefined}>
         <p className="collapsed-lanes__keys">{text.keys}</p>
         <div className="collapsed-lanes__bucket">
           <header className="collapsed-lanes__head">
@@ -184,6 +186,11 @@ export function CollapsedLanes({ layout, editor, notch, frame, styled, selected,
             })}
           </div>
         </div>
+        {empty > 0 ? (
+          <button className="collapsed-lanes__empty-toggle" type="button" aria-expanded={showEmpty} onClick={() => setShowEmpty((shown) => !shown)}>
+            {showEmpty ? text.hideEmpty : text.showEmpty(empty)}
+          </button>
+        ) : null}
         <div className="collapsed-lanes__bucket collapsed-lanes__off" data-lane="off" data-over={drag?.lane === "off" ? "drop" : undefined}>
           <header className="collapsed-lanes__head">
             <span className="collapsed-lanes__shape" data-dashed="" aria-hidden="true" />

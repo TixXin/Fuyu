@@ -89,59 +89,47 @@
       "page": "islandLayout",
       "since": "next",
       "zh-CN": {
-        "group": "中区与排版规则",
-        "title": "有摘要文字时，居中项目"
+        "group": "岛的形态与排布",
+        "title": "岛的形态"
       },
       "en": {
-        "group": "Middle & bar layout",
-        "title": "When summary text shows"
+        "group": "Island shape & arrangement",
+        "title": "Island form"
       }
     },
     {
       "page": "islandLayout",
       "since": "next",
       "zh-CN": {
-        "group": "中区与排版规则",
-        "title": "摘要文字对齐"
+        "group": "岛的形态与排布",
+        "title": "两侧内容对齐"
       },
       "en": {
-        "group": "Middle & bar layout",
-        "title": "Summary text alignment"
+        "group": "Island shape & arrangement",
+        "title": "Align items beside the notch"
       }
     },
     {
       "page": "islandLayout",
       "since": "next",
       "zh-CN": {
-        "group": "中区与排版规则",
-        "title": "收起条宽度模式"
+        "group": "岛的形态与排布",
+        "title": "想让项目在正中间"
       },
       "en": {
-        "group": "Middle & bar layout",
-        "title": "Collapsed bar width mode"
+        "group": "Island shape & arrangement",
+        "title": "Put items in the middle"
       }
     },
     {
       "page": "islandLayout",
       "since": "next",
       "zh-CN": {
-        "group": "中区与排版规则",
-        "title": "收起条厚度"
-      },
-      "en": {
-        "group": "Middle & bar layout",
-        "title": "Collapsed bar height"
-      }
-    },
-    {
-      "page": "islandLayout",
-      "since": "next",
-      "zh-CN": {
-        "group": "中区与排版规则",
+        "group": "尺寸与细节",
         "title": "显示右侧快速收起圆点"
       },
       "en": {
-        "group": "Middle & bar layout",
+        "group": "Size & details",
         "title": "Show right-side quick tuck dot"
       }
     },
@@ -779,6 +767,54 @@
       "en": {
         "group": "Help",
         "title": "Fuyu's usage"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "岛的形态与排布",
+        "title": "有摘要文字时，居中项目"
+      },
+      "en": {
+        "group": "Island shape & arrangement",
+        "title": "When summary text shows"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "岛的形态与排布",
+        "title": "摘要文字对齐"
+      },
+      "en": {
+        "group": "Island shape & arrangement",
+        "title": "Summary text alignment"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "尺寸与细节",
+        "title": "收起条宽度模式"
+      },
+      "en": {
+        "group": "Size & details",
+        "title": "Collapsed bar width mode"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "since": "next",
+      "zh-CN": {
+        "group": "尺寸与细节",
+        "title": "收起条厚度"
+      },
+      "en": {
+        "group": "Size & details",
+        "title": "Collapsed bar height"
       }
     }
   ]

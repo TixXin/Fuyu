@@ -157,6 +157,18 @@
   padding-left: 0;
 }
 
+.island__notch-row:is([data-wing-align="in"], [data-wing-align="center"]) .island__notch-wing--right > .island__open-button {
+  flex: 0 1 auto;
+}
+
+.island__notch-row[data-wing-align="in"] .island__notch-wing--left {
+  justify-content: flex-end;
+}
+
+.island__notch-row[data-wing-align="center"] .island__notch-wing {
+  justify-content: center;
+}
+
 .island__notch-gap {
   flex: 0 0 calc(var(--island-notch-width) / var(--island-collapsed-scale, 1));
   align-self: stretch;

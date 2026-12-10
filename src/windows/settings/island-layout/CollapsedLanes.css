@@ -212,6 +212,28 @@
   justify-self: start;
 }
 
+.collapsed-lanes[data-notch] .collapsed-lanes__lane[data-lane="center"]:not([data-over]) {
+  border-color: var(--color-white-a16);
+}
+
+.collapsed-lanes[data-fold-empty] .lane-chip[data-seen="empty"]:not([aria-selected="true"], :focus-visible) {
+  display: none;
+}
+
+.collapsed-lanes__empty-toggle {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.collapsed-lanes__empty-toggle:hover {
+  color: var(--color-text);
+}
+
 .collapsed-lanes__live {
   position: absolute;
   width: 1px;

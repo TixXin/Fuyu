@@ -41,6 +41,7 @@
         "pageSizes": "local",
         "collapsedOverflowMore": "sync",
         "notchWingMax": "local",
+        "notchWingAlign": "sync",
         "collapsedWidthExtra": "local",
         "collapsedWidthMode": "sync",
         "collapsedFixedWidth": "local",

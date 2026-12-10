@@ -2,7 +2,7 @@ import { clamp } from "../../utils/number.ts";
 import { getColorSetting } from "../../utils/color.ts";
 import { DEFAULT_SETTINGS, LEGACY_FALLBACKS } from "./settingsDefaults.ts";
 import {
-  COLLAPSED_CENTER_CONFLICTS, COLLAPSED_EDGE_RESIZES, COLLAPSED_HEIGHT_PRESETS, COLLAPSED_TEXT_ALIGNS, COLLAPSED_WIDTH_MODES,
+  COLLAPSED_CENTER_CONFLICTS, COLLAPSED_EDGE_RESIZES, COLLAPSED_HEIGHT_PRESETS, COLLAPSED_TEXT_ALIGNS, COLLAPSED_WIDTH_MODES, NOTCH_WING_ALIGNS,
   CUSTOM_FONT_ID_PATTERN, ISLAND_FONTS, MAX_FONT_SCALE, MIN_FONT_SCALE,
   MAX_ISLAND_CORNER_RADIUS, MAX_ISLAND_MOTION_SPEED, MAX_ISLAND_OPACITY, MAX_MAX_PANEL_HEIGHT, MAX_TOP_FILLET_RADIUS,
   MIN_ISLAND_CORNER_RADIUS, MIN_ISLAND_MOTION_SPEED, MIN_ISLAND_OPACITY, MIN_MAX_PANEL_HEIGHT, MIN_TOP_FILLET_RADIUS,
@@ -170,6 +170,7 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     notchWingMax: typeof settings?.notchWingMax === "number" && Number.isFinite(settings.notchWingMax)
       ? clamp(Math.round(settings.notchWingMax), MIN_NOTCH_WING_MAX, MAX_NOTCH_WING_MAX)
       : DEFAULT_SETTINGS.notchWingMax,
+    notchWingAlign: oneOf(NOTCH_WING_ALIGNS, settings?.notchWingAlign, DEFAULT_SETTINGS.notchWingAlign),
   } satisfies Partial<IslandSettings>;
 }
 

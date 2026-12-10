@@ -1,4 +1,4 @@
-import type { CollapsedCenterConflict, CollapsedEdgeResize, CollapsedHeightPreset, CollapsedTextAlign, CollapsedWidthMode, HoverHapticStrength, PowerMode } from "./types";
+import type { CollapsedCenterConflict, CollapsedEdgeResize, CollapsedHeightPreset, CollapsedTextAlign, CollapsedWidthMode, HoverHapticStrength, NotchWingAlign, PowerMode } from "./types";
 
 export const AGENT_ALERT_SECONDS = [3, 5, 8, 15, 30] as const;
 export const MESSAGE_PANEL_SECONDS = AGENT_ALERT_SECONDS;
@@ -61,6 +61,7 @@ export const MIN_COLLAPSED_STRIP_PERCENT = 50;
 export const MAX_COLLAPSED_STRIP_PERCENT = 100;
 export const COLLAPSED_CENTER_CONFLICTS = ["hide", "left", "right", "coexist"] as const satisfies readonly CollapsedCenterConflict[];
 export const COLLAPSED_TEXT_ALIGNS = ["left", "center"] as const satisfies readonly CollapsedTextAlign[];
+export const NOTCH_WING_ALIGNS = ["in", "out", "center"] as const satisfies readonly NotchWingAlign[];
 export const COLLAPSED_WIDTH_MODES = ["auto", "fixed", "strip"] as const satisfies readonly CollapsedWidthMode[];
 export const COLLAPSED_HEIGHT_PRESETS = ["compact", "standard", "tall"] as const satisfies readonly CollapsedHeightPreset[];
 export const COLLAPSED_HEIGHT_PX: Readonly<Record<CollapsedHeightPreset, number>> = { compact: 30, standard: 38, tall: 44 };

@@ -21,6 +21,7 @@ export type IslandCornerShape = "squircle" | "round";
 export type CollapsedEdgeResize = "alt" | "hold" | "hover" | "off";
 export type CollapsedCenterConflict = "hide" | "left" | "right" | "coexist";
 export type CollapsedTextAlign = "left" | "center";
+export type NotchWingAlign = "in" | "out" | "center";
 export type CollapsedWidthMode = "auto" | "fixed" | "strip";
 export type CollapsedHeightPreset = "compact" | "standard" | "tall";
 export type ThemeMode = "dark" | "light" | "system";
@@ -124,6 +125,7 @@ export type IslandSettings = CalendarSettingValues &
   showCollapsedText: boolean;
   collapsedOverflowMore: boolean;
   notchWingMax: number;
+  notchWingAlign: NotchWingAlign;
   showIdleTodoCount: boolean;
   carryOverIncompleteTodos: boolean;
   enableTodoReorder: boolean;

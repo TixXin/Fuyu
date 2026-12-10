@@ -146,6 +146,7 @@ async function checkMirror(check: Check) {
     "A right-lane item the island shows left of the summary is marked as shown on the left");
   await act(async () => { mail!.click(); });
   check(mail?.getAttribute("aria-pressed") === "true" && chip("mail")?.classList.contains("lane-chip--found"), "Clicking an item in the mirror finds its chip below");
+  mail!.scrollIntoView({ block: "center" });
   const from = middle(mail!);
   const to = middle(document.querySelector(".bar-mirror__zone[data-lane='left']")!);
   await act(async () => { pointer("pointerdown", mail!, from.x, from.y); pointer("pointermove", window, to.x, to.y); });

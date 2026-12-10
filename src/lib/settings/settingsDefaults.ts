@@ -81,6 +81,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   showCollapsedText: true,
   collapsedOverflowMore: true,
   notchWingMax: 100,
+  notchWingAlign: "in",
   showIdleTodoCount: true,
   carryOverIncompleteTodos: false,
   enableTodoReorder: false,

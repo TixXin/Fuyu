@@ -316,6 +316,7 @@ export function IslandApp() {
     showCollapsedText: barText,
     overflowMore: settings.collapsedOverflowMore,
     notchWingMax: settings.notchWingMax,
+    notchWingAlign: settings.notchWingAlign,
     barCap,
     collapsedWidthPx: collapsedIslandWidth,
     centerConflict: settings.collapsedCenterConflict,

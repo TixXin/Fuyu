@@ -42,6 +42,17 @@ export type SettingsCollapsedItemsText = {
     textAlignOptions: Record<"left" | "center", string>;
     showQuietButton: string;
     showQuietButtonHint: string;
+    sizeNotch: string;
+    sizeNotchHint: string;
+  };
+  arrange: {
+    title: string;
+    wingAlign: string;
+    wingAlignHint: string;
+    wingAlignOptions: Record<"in" | "out" | "center", string>;
+    toCenter: string;
+    toCenterHint: string;
+    toCenterAction: string;
   };
 };
 
@@ -86,6 +97,8 @@ export type SettingsCollapsedLanesText = {
   resetDone: string;
   styles: string;
   notOn: string;
+  showEmpty: (count: number) => string;
+  hideEmpty: string;
 };
 
 export const zhCN: SettingsCollapsedItemsText = {
@@ -145,6 +158,8 @@ export const zhCN: SettingsCollapsedItemsText = {
     resetDone: "已恢复默认排列",
     styles: "样式",
     notOn: "没放上去",
+    showEmpty: (count) => `另有 ${count} 个项目现在没内容，点开看`,
+    hideEmpty: "收起现在没内容的项目",
   },
   place: {
     left: (position) => `左侧第 ${position} 个`,
@@ -170,7 +185,7 @@ export const zhCN: SettingsCollapsedItemsText = {
     usage: (agent) => `用量环 · ${agent}`,
   },
   rules: {
-    title: "中区与排版规则",
+    title: "尺寸与细节",
     centerConflict: "有摘要文字时，居中项目",
     centerConflictHint: "收起条中间出现待办、Agent、歌词、会议或岛屿名称时，中间车道里的项目如何让位；消息预览和强提醒仍优先完整显示。「宽条共存」需要较宽的收起条或顶部长条，空间不足时自动暂时隐藏。",
     centerConflictOptions: { hide: "暂时隐藏", left: "退到左侧", right: "退到右侧", coexist: "宽条共存" },
@@ -179,6 +194,17 @@ export const zhCN: SettingsCollapsedItemsText = {
     textAlignOptions: { left: "靠左", center: "居中" },
     showQuietButton: "显示右侧快速收起圆点",
     showQuietButtonHint: "没有会话数时在收起条最右侧显示贴边收起小圆点。关掉后，仅保留中间项目时左右完全对称。",
+    sizeNotch: "宽度和厚度",
+    sizeNotchHint: "贴着刘海时，岛的宽和高跟着刘海走；每侧最多多宽在「显示与刘海」里调。",
+  },
+  arrange: {
+    title: "岛的形态与排布",
+    wingAlign: "两侧内容对齐",
+    wingAlignHint: "刘海挡住了正中间，项目分在刘海两侧。贴紧刘海：两侧都挨着刘海，左右对称；靠外：两侧各自贴着岛的外边；各自居中：在每一侧的空位里居中。",
+    wingAlignOptions: { in: "贴紧刘海", out: "靠外", center: "各自居中" },
+    toCenter: "想让项目在正中间",
+    toCenterHint: "刘海挡住了正中间，「中间」的项目会排在刘海右边最前。把岛放到菜单栏下方，时钟这类项目就能在屏幕正中。",
+    toCenterAction: "改成菜单栏下 · 贴顶",
   },
 };
 
@@ -239,6 +265,8 @@ export const en: SettingsCollapsedItemsText = {
     resetDone: "Back to the default layout",
     styles: "Style",
     notOn: "Not on the bar",
+    showEmpty: (count) => `${count} more items have nothing to show now; show them`,
+    hideEmpty: "Hide items with nothing to show",
   },
   place: {
     left: (position) => `left, no. ${position}`,
@@ -264,7 +292,7 @@ export const en: SettingsCollapsedItemsText = {
     usage: (agent) => `Usage ring · ${agent}`,
   },
   rules: {
-    title: "Middle & bar layout",
+    title: "Size & details",
     centerConflict: "When summary text shows",
     centerConflictHint: "How items in the middle lane step aside while a to-do, agent title, lyrics, meeting or island name is showing; passing message previews and alerts still take priority. Coexist requires a wider or top-strip bar and falls back to Hide when room is tight.",
     centerConflictOptions: { hide: "Hide", left: "Move left", right: "Move right", coexist: "Coexist" },
@@ -273,5 +301,16 @@ export const en: SettingsCollapsedItemsText = {
     textAlignOptions: { left: "Left", center: "Center" },
     showQuietButton: "Show right-side quick tuck dot",
     showQuietButtonHint: "Shows the small edge-tuck dot on the far right when no session count is shown. Turning it off keeps pure centered layouts visually symmetrical.",
+    sizeNotch: "Width and height",
+    sizeNotchHint: "Around the notch, the island's width and height follow the notch; set how wide each side may grow under Display & notch.",
+  },
+  arrange: {
+    title: "Island shape & arrangement",
+    wingAlign: "Align items beside the notch",
+    wingAlignHint: "The notch covers the middle, so items sit on its two sides. Hug the notch: both sides sit against it, mirrored. Outer edges: each side sits against the island's edge. Centered: each side is centered in its own space.",
+    wingAlignOptions: { in: "Hug the notch", out: "Outer edges", center: "Centered" },
+    toCenter: "Put items in the middle",
+    toCenterHint: "The notch covers the middle, so Middle items go first on its right. Move the island below the menu bar and items such as the clock sit in the centre of the screen.",
+    toCenterAction: "Below the menu bar",
   },
 };

@@ -1098,25 +1098,23 @@
     {
       "page": "islandLayout",
       "zh-CN": {
-        "group": "中区与排版规则",
-        "title": "有摘要文字时，居中项目",
-        "description": "收起条中间出现待办、Agent、歌词、会议或岛屿名称时，中间车道里的项目如何让位；消息预览和强提醒仍优先完整显示。「宽条共存」需要较宽的收起条或顶部长条，空间不足时自动暂时隐藏。",
+        "group": "岛的形态与排布",
+        "title": "岛的形态",
+        "description": "药丸离顶 10px，带投影；刘海是顶部正中 240×32 的黑色刘海，折叠时两边放图标。",
         "options": [
-          "暂时隐藏",
-          "退到左侧",
-          "退到右侧",
-          "宽条共存"
+          "贴顶",
+          "悬空药丸",
+          "刘海"
         ]
       },
       "en": {
-        "group": "Middle & bar layout",
-        "title": "When summary text shows",
-        "description": "How items in the middle lane step aside while a to-do, agent title, lyrics, meeting or island name is showing; passing message previews and alerts still take priority. Coexist requires a wider or top-strip bar and falls back to Hide when room is tight.",
+        "group": "Island shape & arrangement",
+        "title": "Island form",
+        "description": "The pill floats 10px below the top with a shadow; the notch is a 240×32 black notch at the top centre with icons on both sides when collapsed.",
         "options": [
-          "Hide",
-          "Move left",
-          "Move right",
-          "Coexist"
+          "Top",
+          "Floating pill",
+          "Notch"
         ]
       },
       "since": "next"
@@ -1124,21 +1122,23 @@
     {
       "page": "islandLayout",
       "zh-CN": {
-        "group": "中区与排版规则",
-        "title": "摘要文字对齐",
-        "description": "控制待办、Agent、会议、歌词与岛屿名称在中间文字区的对齐方式。",
+        "group": "岛的形态与排布",
+        "title": "两侧内容对齐",
+        "description": "刘海挡住了正中间，项目分在刘海两侧。贴紧刘海：两侧都挨着刘海，左右对称；靠外：两侧各自贴着岛的外边；各自居中：在每一侧的空位里居中。",
         "options": [
-          "靠左",
-          "居中"
+          "贴紧刘海",
+          "靠外",
+          "各自居中"
         ]
       },
       "en": {
-        "group": "Middle & bar layout",
-        "title": "Summary text alignment",
-        "description": "Aligns to-do, agent, meeting, lyrics and island name text in the middle summary area.",
+        "group": "Island shape & arrangement",
+        "title": "Align items beside the notch",
+        "description": "The notch covers the middle, so items sit on its two sides. Hug the notch: both sides sit against it, mirrored. Outer edges: each side sits against the island's edge. Centered: each side is centered in its own space.",
         "options": [
-          "Left",
-          "Center"
+          "Hug the notch",
+          "Outer edges",
+          "Centered"
         ]
       },
       "since": "next"
@@ -1146,60 +1146,26 @@
     {
       "page": "islandLayout",
       "zh-CN": {
-        "group": "中区与排版规则",
-        "title": "收起条宽度模式",
-        "description": "刘海或任务栏模式下宽度受硬件/任务栏约束，此项暂不生效。",
-        "options": [
-          "自适应",
-          "固定宽度",
-          "顶部长条"
-        ]
+        "group": "岛的形态与排布",
+        "title": "想让项目在正中间",
+        "description": "刘海挡住了正中间，「中间」的项目会排在刘海右边最前。把岛放到菜单栏下方，时钟这类项目就能在屏幕正中。"
       },
       "en": {
-        "group": "Middle & bar layout",
-        "title": "Collapsed bar width mode",
-        "description": "Disabled in Notch or Taskbar mode where width is constrained.",
-        "options": [
-          "Auto",
-          "Fixed width",
-          "Top strip"
-        ]
+        "group": "Island shape & arrangement",
+        "title": "Put items in the middle",
+        "description": "The notch covers the middle, so Middle items go first on its right. Move the island below the menu bar and items such as the clock sit in the centre of the screen."
       },
       "since": "next"
     },
     {
       "page": "islandLayout",
       "zh-CN": {
-        "group": "中区与排版规则",
-        "title": "收起条厚度",
-        "description": "调整收起条的基准高度；顶部长条形态下用「紧凑」更不易遮挡应用标题栏。",
-        "options": [
-          "紧凑 30px",
-          "标准 38px",
-          "宽松 44px"
-        ]
-      },
-      "en": {
-        "group": "Middle & bar layout",
-        "title": "Collapsed bar height",
-        "description": "Adjusts the collapsed bar thickness; Compact works well with Top strip to stay clear of title bars.",
-        "options": [
-          "Compact 30px",
-          "Standard 38px",
-          "Tall 44px"
-        ]
-      },
-      "since": "next"
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "中区与排版规则",
+        "group": "尺寸与细节",
         "title": "显示右侧快速收起圆点",
         "description": "没有会话数时在收起条最右侧显示贴边收起小圆点。关掉后，仅保留中间项目时左右完全对称。"
       },
       "en": {
-        "group": "Middle & bar layout",
+        "group": "Size & details",
         "title": "Show right-side quick tuck dot",
         "description": "Shows the small edge-tuck dot on the far right when no session count is shown. Turning it off keeps pure centered layouts visually symmetrical."
       },
@@ -6619,6 +6585,102 @@
         "description": "Now: CPU Measuring (one core) · memory 190.0 MB CPU and memory Fuyu uses, with its web rendering and plugin processes."
       },
       "since": "0.3.16-beta.8"
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "岛的形态与排布",
+        "title": "有摘要文字时，居中项目",
+        "description": "收起条中间出现待办、Agent、歌词、会议或岛屿名称时，中间车道里的项目如何让位；消息预览和强提醒仍优先完整显示。「宽条共存」需要较宽的收起条或顶部长条，空间不足时自动暂时隐藏。",
+        "options": [
+          "暂时隐藏",
+          "退到左侧",
+          "退到右侧",
+          "宽条共存"
+        ]
+      },
+      "en": {
+        "group": "Island shape & arrangement",
+        "title": "When summary text shows",
+        "description": "How items in the middle lane step aside while a to-do, agent title, lyrics, meeting or island name is showing; passing message previews and alerts still take priority. Coexist requires a wider or top-strip bar and falls back to Hide when room is tight.",
+        "options": [
+          "Hide",
+          "Move left",
+          "Move right",
+          "Coexist"
+        ]
+      },
+      "since": "next"
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "岛的形态与排布",
+        "title": "摘要文字对齐",
+        "description": "控制待办、Agent、会议、歌词与岛屿名称在中间文字区的对齐方式。",
+        "options": [
+          "靠左",
+          "居中"
+        ]
+      },
+      "en": {
+        "group": "Island shape & arrangement",
+        "title": "Summary text alignment",
+        "description": "Aligns to-do, agent, meeting, lyrics and island name text in the middle summary area.",
+        "options": [
+          "Left",
+          "Center"
+        ]
+      },
+      "since": "next"
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "尺寸与细节",
+        "title": "收起条宽度模式",
+        "description": "自适应：随文字和图标多少伸缩；固定宽度：锁定像素宽，切内容不跳宽；顶部长条：按当前显示器宽度占比铺开，搭配悬空药丸即为顶部悬浮长条。",
+        "options": [
+          "自适应",
+          "固定宽度",
+          "顶部长条"
+        ]
+      },
+      "en": {
+        "group": "Size & details",
+        "title": "Collapsed bar width mode",
+        "description": "Auto follows content; Fixed locks a steady pixel width; Top strip spans a percentage of the display width and pairs with Floating pill as a floating top bar.",
+        "options": [
+          "Auto",
+          "Fixed width",
+          "Top strip"
+        ]
+      },
+      "since": "next"
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "尺寸与细节",
+        "title": "收起条厚度",
+        "description": "调整收起条的基准高度；顶部长条形态下用「紧凑」更不易遮挡应用标题栏。",
+        "options": [
+          "紧凑 30px",
+          "标准 38px",
+          "宽松 44px"
+        ]
+      },
+      "en": {
+        "group": "Size & details",
+        "title": "Collapsed bar height",
+        "description": "Adjusts the collapsed bar thickness; Compact works well with Top strip to stay clear of title bars.",
+        "options": [
+          "Compact 30px",
+          "Standard 38px",
+          "Tall 44px"
+        ]
+      },
+      "since": "next"
     },
     {
       "page": "behavior",

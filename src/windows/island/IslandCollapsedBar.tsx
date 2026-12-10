@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, type MouseEvent, type ReactNode } from "re
 import { useCollapsedBarItems, type CollapsedBarItem } from "./collapsedBarItems";
 import { arrangeCollapsedItems, saveCollapsedOverflow, shelfIds, zoneIds, type CollapsedZone } from "../../lib/settings/collapsedItems";
 import { useCollapsedPlacements } from "../../lib/settings/useCollapsedPlacements";
-import type { CollapsedCenterConflict, CollapsedTextAlign } from "../../lib/settings/types";
+import type { CollapsedCenterConflict, CollapsedTextAlign, NotchWingAlign } from "../../lib/settings/types";
 import { useTranslation } from "../../i18n";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { shownLine, visibleLines } from "../../features/plugin-kernel/islandContributions";
@@ -43,6 +43,7 @@ type IslandCollapsedBarProps = {
   slots?: CollapsedSlots;
   overflowMore?: boolean;
   notchWingMax?: number;
+  notchWingAlign?: NotchWingAlign;
   notchText?: boolean;
   barCap?: number;
   collapsedWidthPx?: number;
@@ -97,6 +98,7 @@ export function IslandCollapsedBar({
   slots = NO_SLOTS,
   overflowMore = true,
   notchWingMax = MAX_NOTCH_WING,
+  notchWingAlign = "in",
   notchText = false,
   barCap,
   collapsedWidthPx,
@@ -317,7 +319,7 @@ export function IslandCollapsedBar({
       <DevWatermark place="collapsed" />
       {notch ? (
         <>
-          <div className="island__notch-row">
+          <div className="island__notch-row" data-wing-align={wings === "idle" || wings === "dropped" ? notchWingAlign : undefined}>
             <div key={`left:${wings}`} ref={leftWingRef} className="island__notch-wing island__notch-wing--left" {...{ [OPENS_BAR]: "" }}>{alerted && activeAlert ? <NotchAlertLeading alert={activeAlert} sources={alertSources} /> : messaged && preview ? lineView(`${preview.item}.leading`) : left}</div>
             <span className="island__notch-gap" aria-hidden="true" {...{ [OPENS_BAR]: "" }} />
             <div key={`right:${wings}`} ref={rightWingRef} className="island__notch-wing island__notch-wing--right" {...{ [OPENS_BAR]: "" }}>{alerted && activeAlert ? <NotchAlertTrailing alert={activeAlert} sources={alertSources} /> : messaged && preview ? lineView(`${preview.item}.trailing`) : dropped ? <>{more("right")}{right}</> : <>{more("right")}{message}{right}</>}</div>

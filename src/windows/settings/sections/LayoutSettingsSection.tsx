@@ -4,7 +4,6 @@ import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { SettingsSliderRow } from "../../../components/settings/SettingsSliderRow";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../../i18n";
-import { isMacOS } from "../../../lib/platform";
 import {
   COLLAPSED_EDGE_RESIZES,
   COLLAPSED_HEIGHT_PRESETS,
@@ -21,15 +20,14 @@ import {
   MIN_PANEL_WIDTH,
   MIN_TOP_FILLET_RADIUS,
 } from "../../../lib/settings/settings";
+import { isMacOS } from "../../../lib/platform";
 import { maxPanelHeightFor, maxPanelWidthFor } from "../../../lib/settings/panelRoom";
 import { maxCollapsedBarWidth, maxCollapsedWidthExtra } from "../../island/layout";
-import type { CollapsedEdgeResize, CollapsedHeightPreset, CollapsedWidthMode, IslandCornerShape, IslandForm, IslandSettings } from "../../../lib/settings/types";
+import type { CollapsedEdgeResize, CollapsedHeightPreset, CollapsedWidthMode, IslandCornerShape, IslandSettings } from "../../../lib/settings/types";
 import { useIslandNotchShown } from "../useIslandNotchShown";
 import { PageSizesRows } from "./PageSizesRows";
-import { useIslandDockEdge } from "./useIslandDockEdge";
+import { IslandFormRow } from "./IslandFormRow";
 
-const FORMS = ["top", "pill", "notch"] as const satisfies readonly IslandForm[];
-const MAC_FORMS = ["auto", ...FORMS] as const satisfies readonly IslandForm[];
 const scale = (value: number) => `${value.toFixed(2)}x`;
 const pixels = (value: number) => `${Math.round(value)} px`;
 const percent = (value: number) => `${Math.round(value)}%`;
@@ -211,25 +209,9 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
 
 function IslandFormGroup({ settings, onSettingsChange }: LayoutSectionProps) {
   const text = useTranslation().settings.layout;
-  const edge = useIslandDockEdge() ?? "top";
-  const offTop = edge !== "top";
-  const forms = (isMacOS ? MAC_FORMS : FORMS).map((value) => ({ value, label: text.formOptions[value] }));
-
   return (
     <SettingsGroup title={text.formTitle}>
-      <SettingsRow
-        title={text.form}
-        hint={offTop ? text.formOffTopHint : isMacOS ? text.formHintMac : text.formHint}
-        control={
-          <SettingsChoice<IslandForm>
-            value={settings.islandForm}
-            options={forms}
-            ariaLabel={text.form}
-            disabled={offTop}
-            onChange={(islandForm) => onSettingsChange({ ...settings, islandForm })}
-          />
-        }
-      />
+      <IslandFormRow settings={settings} onSettingsChange={onSettingsChange} />
     </SettingsGroup>
   );
 }
