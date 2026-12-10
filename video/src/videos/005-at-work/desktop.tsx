@@ -12,6 +12,7 @@ import { useStore } from "../../stage/store";
 import wallpaper from "../003-messages/wallpaper.jpg";
 import { scene } from "./state";
 import "./at-work.css";
+import "./props.css";
 
 export const TERMINALS = [
   { id: "claudeCode", label: "Claude Code", icon: claudeIcon },

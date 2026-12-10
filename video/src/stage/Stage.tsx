@@ -7,6 +7,7 @@ import { Wallpaper } from "./Wallpaper";
 import { FORMAT, ISLAND_FRAME_WIDTH, SCREEN_HEIGHT, SCREEN_TOP, STAGE_HEIGHT, STAGE_WIDTH, stage } from "./stageState";
 import { useStore } from "./store";
 import "./stage.css";
+import "./overlays.css";
 
 type StageProps = {
   lang: string;
