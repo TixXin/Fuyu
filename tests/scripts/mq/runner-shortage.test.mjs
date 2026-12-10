@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { rerunStarved, runShortage, starvedRun } from "../../../scripts/mq/runnerShortage.mjs";
+import { dryRunShortage, rerunStarved, runShortage, starvedRun } from "../../../scripts/mq/runnerShortage.mjs";
 import { waitFor } from "../../../scripts/mq/wait.mjs";
 import { downloadCiBuild } from "../../../scripts/release/ci-build.mjs";
 import { createClock } from "../../../scripts/release/timing.mjs";
@@ -77,4 +77,20 @@ test("runShortage reads the run's unfinished jobs and their annotations through 
   };
   assert.equal(runShortage(run, "o/r", 8), true);
   assert.deepEqual(calls, ["api repos/o/r/actions/runs/8/jobs", "api repos/o/r/check-runs/1/annotations", "run rerun"]);
+});
+
+test("the dry run gives the same verdict as runShortage but never asks gh to rerun", () => {
+  const calls = [];
+  const fake = (annotations) => (_command, args) => {
+    calls.push(args.slice(0, 2).join(" "));
+    if (args[1] === "repos/o/r/actions/runs/8/jobs") return { status: 0, stdout: JSON.stringify([{ id: 1, name: "build" }]) };
+    if (args[1] === "repos/o/r/check-runs/1/annotations") return { status: 0, stdout: JSON.stringify(annotations) };
+    return { status: 0, stdout: "" };
+  };
+  const starved = dryRunShortage(fake([NO_RUNNER]), "o/r", 8);
+  assert.equal(starved.rerun, true);
+  assert.equal(starved.runId, 8);
+  assert.deepEqual(starved.failed.map(({ name, messages }) => [name, messages]), [["build", [NO_RUNNER]]]);
+  assert.equal(dryRunShortage(fake([]), "o/r", 8).rerun, false, "a job cancelled by hand is not a shortage");
+  assert.ok(!calls.some((call) => call.startsWith("run ")), "a dry run must not rerun anything");
 });
