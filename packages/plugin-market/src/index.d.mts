@@ -21,6 +21,7 @@ export type DesktopWidgetsSummary = {
   readonly defaultSize?: DesktopWidgetSizeName;
   readonly resizable?: boolean;
   readonly supportsFrameless?: boolean;
+  readonly lockChrome?: boolean;
 };
 
 export type ManifestSummary = {

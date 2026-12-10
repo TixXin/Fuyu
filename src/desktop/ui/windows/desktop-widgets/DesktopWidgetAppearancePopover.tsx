@@ -24,11 +24,17 @@ type ConfigProperty = {
 type PopoverProps = {
   item: DesktopWidgetItem;
   globalOpacity: number;
+  defaultMaterial?: DesktopWidgetMaterial;
+  chromeLocked?: boolean;
   configSchema?: Record<string, unknown>;
   onPatchAppearance: (patch: Partial<DesktopWidgetAppearance>) => void;
   onPatchConfig: (patch: Record<string, unknown>) => void;
   onClose: () => void;
 };
+
+export function hasDesktopWidgetConfigSchema(schema?: Record<string, unknown>): boolean {
+  return schemaProperties(schema).length > 0;
+}
 
 function schemaProperties(schema?: Record<string, unknown>): Array<[string, ConfigProperty]> {
   const props = schema?.properties;
@@ -41,13 +47,15 @@ function schemaProperties(schema?: Record<string, unknown>): Array<[string, Conf
 export function DesktopWidgetAppearancePopover({
   item,
   globalOpacity,
+  defaultMaterial = "solid",
+  chromeLocked = false,
   configSchema,
   onPatchAppearance,
   onPatchConfig,
   onClose,
 }: PopoverProps) {
   const text = useTranslation().desktopWidgets.appearance;
-  const material: DesktopWidgetMaterial = item.appearance?.material ?? "solid";
+  const material: DesktopWidgetMaterial = chromeLocked ? "frameless" : (item.appearance?.material ?? defaultMaterial);
   const opacity = item.appearance?.opacity ?? globalOpacity;
   const blur = item.appearance?.blur ?? 24;
   const image = item.appearance?.image ?? null;
@@ -89,24 +97,26 @@ export function DesktopWidgetAppearancePopover({
           <X size={12} strokeWidth={2.3} aria-hidden="true" />
         </button>
       </div>
-      <div className="desktop-widget-popover__section">
-        <span className="desktop-widget-popover__label">{text.materialLabel}</span>
-        <div className="desktop-widget-popover__seg">
-          {MATERIALS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              className="desktop-widget-popover__chip"
-              data-material={id}
-              aria-pressed={material === id}
-              onClick={() => onPatchAppearance({ material: id })}
-            >
-              {text.materials[id]}
-            </button>
-          ))}
+      {!chromeLocked && (
+        <div className="desktop-widget-popover__section">
+          <span className="desktop-widget-popover__label">{text.materialLabel}</span>
+          <div className="desktop-widget-popover__seg">
+            {MATERIALS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="desktop-widget-popover__chip"
+                data-material={id}
+                aria-pressed={material === id}
+                onClick={() => onPatchAppearance({ material: id })}
+              >
+                {text.materials[id]}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-      {material !== "frameless" && (
+      )}
+      {!chromeLocked && material !== "frameless" && (
         <label className="desktop-widget-popover__slider">
           <span>{text.opacityLabel} · {opacity}%</span>
           <input
@@ -120,7 +130,7 @@ export function DesktopWidgetAppearancePopover({
           />
         </label>
       )}
-      {material === "liquid-glass" && (
+      {!chromeLocked && material === "liquid-glass" && (
         <label className="desktop-widget-popover__slider">
           <span>{text.blurLabel} · {blur}px</span>
           <input
@@ -134,7 +144,7 @@ export function DesktopWidgetAppearancePopover({
           />
         </label>
       )}
-      {material === "image" && (
+      {!chromeLocked && material === "image" && (
         <div className="desktop-widget-popover__section">
           <div className="desktop-widget-popover__row">
             <button type="button" className="desktop-widget-popover__chip" onClick={() => void pickMedia("file")}>

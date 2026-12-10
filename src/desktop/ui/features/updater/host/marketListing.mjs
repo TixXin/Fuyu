@@ -101,6 +101,7 @@ export function pluginDesktopWidgets(manifest) {
   if (typeof dw.defaultSize === "string" && DESKTOP_WIDGET_SIZES.has(dw.defaultSize)) out.defaultSize = dw.defaultSize;
   if (typeof dw.resizable === "boolean") out.resizable = dw.resizable;
   if (typeof dw.supportsFrameless === "boolean") out.supportsFrameless = dw.supportsFrameless;
+  if (typeof dw.lockChrome === "boolean") out.lockChrome = dw.lockChrome;
   return Object.keys(out).length > 0 ? out : undefined;
 }
 

@@ -210,7 +210,7 @@ test("a command may ask to be listed in the island's right-click menu and the tr
 test("fuyu.kind and fuyu.desktopWidgets validate allowed values", () => {
   const ok = validateManifest(withApp((app) => {
     app.kind = "desktop-widget";
-    app.desktopWidgets = { defaultSize: "m", resizable: true, supportsFrameless: true };
+    app.desktopWidgets = { defaultSize: "m", resizable: true, supportsFrameless: true, lockChrome: true };
   }));
   assert.equal(ok.ok, true);
   assert.deepEqual(ok.warnings, []);
@@ -218,6 +218,6 @@ test("fuyu.kind and fuyu.desktopWidgets validate allowed values", () => {
     app.kind = "sidebar";
   }), "fuyu.kind:type");
   fails(withApp((app) => {
-    app.desktopWidgets = { defaultSize: "xxl", resizable: "yes" };
-  }), "fuyu.desktopWidgets.defaultSize:type", "fuyu.desktopWidgets.resizable:type");
+    app.desktopWidgets = { defaultSize: "xxl", resizable: "yes", lockChrome: "always" };
+  }), "fuyu.desktopWidgets.defaultSize:type", "fuyu.desktopWidgets.resizable:type", "fuyu.desktopWidgets.lockChrome:type");
 });

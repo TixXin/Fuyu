@@ -16,6 +16,7 @@ import { DESKTOP_GRID_STEP } from "../../../src/desktop/ui/features/desktop-widg
 import { DESKTOP_WIDGETS_VISIBILITY_EVENT } from "../../../src/desktop/ui/features/desktop-widgets/api";
 import { TodosGate } from "../../../src/desktop/ui/features/todos/TodosGate";
 import { until } from "../shared/pollUntil";
+import { runDesktopWidgetContainerChecks } from "./desktop-widgets-container";
 
 const automated = new URLSearchParams(location.search).has("test");
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: automated });
@@ -349,6 +350,8 @@ async function run() {
     });
     await until(() => isPanelOpen());
     check(isPanelOpen(), "回到桌面后即时恢复 panelAwake 刷新");
+
+    await runDesktopWidgetContainerChecks({ stage, stored, rectHistory, check });
 
     const checkNoOverflow = (localeLabel: string) => {
       const rows = [...narrow.querySelectorAll<HTMLElement>(".settings-row")];

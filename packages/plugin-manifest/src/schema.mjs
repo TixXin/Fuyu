@@ -52,6 +52,7 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
           defaultSize: { enum: DESKTOP_WIDGET_SIZES },
           resizable: { type: "boolean" },
           supportsFrameless: { type: "boolean" },
+          lockChrome: { type: "boolean" },
         },
       },
       experimental: list(),

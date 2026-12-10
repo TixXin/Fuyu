@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { DesktopResizeDirection } from "../../features/desktop-widgets/layout";
 import type {
   DesktopWidgetAppearance,
   DesktopWidgetItem,
@@ -25,10 +26,12 @@ import type { ImageSize, ScreenRect } from "../../lib/theme/wallpaperSlice";
 import { widgetSlot } from "../island/slots/widget";
 import { desktopWidgetSlot } from "./desktopWidgetSlot";
 import { DesktopWidgetBackdrop } from "./DesktopWidgetBackdrop";
-import { DesktopWidgetAppearancePopover } from "./DesktopWidgetAppearancePopover";
+import { DesktopWidgetAppearancePopover, hasDesktopWidgetConfigSchema } from "./DesktopWidgetAppearancePopover";
+import { DesktopWidgetResizeHandles } from "./DesktopWidgetResizeHandles";
 
 const CARD_PADDING_X = 14;
 const CARD_PADDING_Y = 12;
+const EXTERNAL_BAR_TOP_THRESHOLD = 28;
 
 type CardEntry = {
   slot: "desktop" | "island";
@@ -66,9 +69,10 @@ type DesktopWidgetCardProps = {
   onBeginDrag: (event: ReactPointerEvent<HTMLElement>) => void;
   onMoveDrag: (event: ReactPointerEvent<HTMLElement>) => void;
   onEndDrag: (commit: boolean) => void;
-  onBeginResize: (event: ReactPointerEvent<HTMLElement>) => void;
+  onBeginResize: (dir: DesktopResizeDirection) => (event: ReactPointerEvent<HTMLElement>) => void;
   onMoveResize: (event: ReactPointerEvent<HTMLElement>) => void;
   onEndResize: (commit: boolean) => void;
+  onHoverChange: (hovered: boolean) => void;
   onCycleSize: () => void;
   onToggleLock: () => void;
   onDuplicate: () => void;
@@ -122,6 +126,7 @@ export function DesktopWidgetCard({
   onBeginResize,
   onMoveResize,
   onEndResize,
+  onHoverChange,
   onCycleSize,
   onToggleLock,
   onDuplicate,
@@ -135,16 +140,22 @@ export function DesktopWidgetCard({
   const copy = useTranslation().desktopWidgets.canvas;
   const widgetId = entry?.id ?? item.widgetId ?? item.id;
   const name = entry?.name ?? localizedTitle(entry?.desktopMeta?.label, locale) ?? widgetId;
-  const material: DesktopWidgetMaterial = item.appearance?.material ?? defaultMaterialFor(entry?.desktopMeta);
+  const defaultMaterial = defaultMaterialFor(entry?.desktopMeta);
+  const chromeLocked = Boolean(entry?.desktopMeta?.lockChrome && entry.desktopMeta.defaultChrome === "frameless");
+  const material: DesktopWidgetMaterial = chromeLocked ? "frameless" : (item.appearance?.material ?? defaultMaterial);
   const opacity = item.appearance?.opacity ?? globalOpacity;
   const frameless = material === "frameless";
   const canResize = !locked && (entry?.sizes.length ?? 0) > 1;
   const allowFreeResize = !locked && (entry?.slot !== "desktop" || entry.desktopMeta?.resizable !== undefined);
   const allowDuplicate = !locked && entry?.desktopMeta?.multipleInstances !== false;
-  const paddingX = frameless ? 4 : CARD_PADDING_X;
-  const paddingY = frameless ? 4 : CARD_PADDING_Y;
-  const contentWidth = Math.max(64, width - paddingX * 2);
-  const contentHeight = Math.max(48, height - paddingY * 2);
+  const hasConfig = hasDesktopWidgetConfigSchema(entry?.desktopMeta?.configSchema);
+  const showAppearanceBtn = !locked && (!chromeLocked || hasConfig);
+  const showBar = !(locked && chromeLocked);
+  const externalBar = showBar && chromeLocked && !locked && y >= EXTERNAL_BAR_TOP_THRESHOLD;
+  const paddingX = frameless ? 0 : CARD_PADDING_X;
+  const paddingY = frameless ? 0 : CARD_PADDING_Y;
+  const contentWidth = frameless ? width : Math.max(64, width - paddingX * 2);
+  const contentHeight = frameless ? height : Math.max(48, height - paddingY * 2);
   const cardScreenRect: ScreenRect = {
     x: monitorOrigin.x + x + dx,
     y: monitorOrigin.y + y + dy,
@@ -165,6 +176,16 @@ export function DesktopWidgetCard({
 
   const islandSize = renderSize === "xl" ? "l" : renderSize;
 
+  const handleBodyPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (locked || event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    const handle = target?.closest("[data-fuyu-drag-handle]");
+    if (!handle) return;
+    const interactive = target?.closest("button, a, input, textarea, select");
+    if (interactive && interactive !== handle && handle.contains(interactive)) return;
+    onBeginDrag(event);
+  };
+
   return (
     <div
       ref={setCardNode}
@@ -174,8 +195,11 @@ export function DesktopWidgetCard({
       data-instance={item.id}
       data-size={renderSize}
       data-material={material}
+      data-chrome-locked={chromeLocked ? "true" : undefined}
       data-dragging={dragging || resizing ? true : undefined}
       onClickCapture={onCardClickCapture}
+      onPointerEnter={externalBar ? () => onHoverChange(true) : undefined}
+      onPointerLeave={externalBar ? () => onHoverChange(false) : undefined}
     >
       <DesktopWidgetBackdrop
         material={material}
@@ -186,103 +210,111 @@ export function DesktopWidgetCard({
         wallpapers={wallpapers}
         wallpaperSizes={wallpaperSizes}
       />
-      <div className="desktop-widget-card__bar">
-        {!locked && (
-          <button
-            type="button"
-            className="desktop-widget-card__drag"
-            aria-label={copy.dragAria(name)}
-            title={copy.dragAria(name)}
-            onPointerDown={onBeginDrag}
-            onPointerMove={onMoveDrag}
-            onPointerUp={() => onEndDrag(true)}
-            onPointerCancel={() => onEndDrag(false)}
-          >
-            <GripHorizontal size={13} strokeWidth={2.2} aria-hidden="true" />
-          </button>
-        )}
-        <div className="desktop-widget-card__actions">
+      {showBar && (
+        <div className={`desktop-widget-card__bar${externalBar ? " desktop-widget-card__bar--external" : ""}`}>
           {!locked && (
             <button
               type="button"
-              className="desktop-widget-card__btn"
-              data-action="appearance"
-              aria-label={copy.appearanceAria(name)}
-              title={copy.appearanceAria(name)}
-              aria-expanded={popoverOpen}
-              onClick={(event) => {
-                event.stopPropagation();
-                onTogglePopover();
-              }}
+              className="desktop-widget-card__drag"
+              aria-label={copy.dragAria(name)}
+              title={copy.dragAria(name)}
+              onPointerDown={onBeginDrag}
+              onPointerMove={onMoveDrag}
+              onPointerUp={() => onEndDrag(true)}
+              onPointerCancel={() => onEndDrag(false)}
             >
-              <SlidersHorizontal size={11} strokeWidth={2.2} aria-hidden="true" />
+              <GripHorizontal size={13} strokeWidth={2.2} aria-hidden="true" />
             </button>
           )}
-          {allowDuplicate && (
-            <button
-              type="button"
-              className="desktop-widget-card__btn"
-              data-action="duplicate"
-              aria-label={copy.duplicateAria(name)}
-              title={copy.duplicateAria(name)}
-              onClick={onDuplicate}
-            >
-              <CopyPlus size={11} strokeWidth={2.2} aria-hidden="true" />
-            </button>
-          )}
-          {canResize && (
-            <button
-              type="button"
-              className="desktop-widget-card__btn"
-              data-action="resize"
-              aria-label={copy.resizeAria(name)}
-              title={copy.resizeAria(name)}
-              onClick={onCycleSize}
-            >
-              <Maximize2 size={11} strokeWidth={2.2} aria-hidden="true" />
-            </button>
-          )}
-          {canMoveMonitor && (
-            <button
-              type="button"
-              className="desktop-widget-card__btn"
-              data-action="move-monitor"
-              aria-label={copy.moveMonitorAria(name)}
-              title={copy.moveMonitorAria(name)}
-              onClick={onMoveMonitor}
-            >
-              <Monitor size={11} strokeWidth={2.2} aria-hidden="true" />
-            </button>
-          )}
-          <button
-            type="button"
-            className="desktop-widget-card__btn"
-            data-action="lock"
-            aria-label={locked ? copy.unlockAria : copy.lockAria}
-            title={locked ? copy.unlockAria : copy.lockAria}
-            onClick={onToggleLock}
-          >
-            {locked ? (
-              <Lock size={11} strokeWidth={2.2} aria-hidden="true" />
-            ) : (
-              <Unlock size={11} strokeWidth={2.2} aria-hidden="true" />
+          <div className="desktop-widget-card__actions">
+            {showAppearanceBtn && (
+              <button
+                type="button"
+                className="desktop-widget-card__btn"
+                data-action="appearance"
+                aria-label={copy.appearanceAria(name)}
+                title={copy.appearanceAria(name)}
+                aria-expanded={popoverOpen}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onTogglePopover();
+                }}
+              >
+                <SlidersHorizontal size={11} strokeWidth={2.2} aria-hidden="true" />
+              </button>
             )}
-          </button>
-          {!locked && (
+            {allowDuplicate && (
+              <button
+                type="button"
+                className="desktop-widget-card__btn"
+                data-action="duplicate"
+                aria-label={copy.duplicateAria(name)}
+                title={copy.duplicateAria(name)}
+                onClick={onDuplicate}
+              >
+                <CopyPlus size={11} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            )}
+            {canResize && (
+              <button
+                type="button"
+                className="desktop-widget-card__btn"
+                data-action="resize"
+                aria-label={copy.resizeAria(name)}
+                title={copy.resizeAria(name)}
+                onClick={onCycleSize}
+              >
+                <Maximize2 size={11} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            )}
+            {canMoveMonitor && (
+              <button
+                type="button"
+                className="desktop-widget-card__btn"
+                data-action="move-monitor"
+                aria-label={copy.moveMonitorAria(name)}
+                title={copy.moveMonitorAria(name)}
+                onClick={onMoveMonitor}
+              >
+                <Monitor size={11} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               className="desktop-widget-card__btn"
-              data-action="remove"
-              aria-label={copy.removeAria(name)}
-              title={copy.removeAria(name)}
-              onClick={onRemove}
+              data-action="lock"
+              aria-label={locked ? copy.unlockAria : copy.lockAria}
+              title={locked ? copy.unlockAria : copy.lockAria}
+              onClick={onToggleLock}
             >
-              <X size={11} strokeWidth={2.4} aria-hidden="true" />
+              {locked ? (
+                <Lock size={11} strokeWidth={2.2} aria-hidden="true" />
+              ) : (
+                <Unlock size={11} strokeWidth={2.2} aria-hidden="true" />
+              )}
             </button>
-          )}
+            {!locked && (
+              <button
+                type="button"
+                className="desktop-widget-card__btn"
+                data-action="remove"
+                aria-label={copy.removeAria(name)}
+                title={copy.removeAria(name)}
+                onClick={onRemove}
+              >
+                <X size={11} strokeWidth={2.4} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
-      </div>
-      <div className="desktop-widget-card__body">
+      )}
+      <div
+        className="desktop-widget-card__body"
+        onPointerDown={handleBodyPointerDown}
+        onPointerMove={onMoveDrag}
+        onPointerUp={() => onEndDrag(true)}
+        onPointerCancel={() => onEndDrag(false)}
+      >
         {entry ? (
           entry.slot === "desktop" ? (
             <SlotView
@@ -329,20 +361,19 @@ export function DesktopWidgetCard({
         )}
       </div>
       {allowFreeResize && (
-        <div
-          className="desktop-widget-card__resize"
-          role="separator"
-          aria-label={copy.resizeHandleAria(name)}
-          onPointerDown={onBeginResize}
-          onPointerMove={onMoveResize}
-          onPointerUp={() => onEndResize(true)}
-          onPointerCancel={() => onEndResize(false)}
+        <DesktopWidgetResizeHandles
+          ariaLabel={copy.resizeHandleAria(name)}
+          onBeginResize={onBeginResize}
+          onMoveResize={onMoveResize}
+          onEndResize={onEndResize}
         />
       )}
-      {popoverOpen && (
+      {popoverOpen && showAppearanceBtn && (
         <DesktopWidgetAppearancePopover
           item={item}
           globalOpacity={globalOpacity}
+          defaultMaterial={defaultMaterial}
+          chromeLocked={chromeLocked}
           configSchema={entry?.desktopMeta?.configSchema}
           onPatchAppearance={onPatchAppearance}
           onPatchConfig={onPatchConfig}

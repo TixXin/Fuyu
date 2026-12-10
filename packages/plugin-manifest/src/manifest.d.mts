@@ -8,6 +8,7 @@ export interface PluginDesktopWidgetsMeta {
   defaultSize?: DesktopWidgetSizeName;
   resizable?: boolean;
   supportsFrameless?: boolean;
+  lockChrome?: boolean;
 }
 
 export type SystemControlWritePermission = "system:audio" | "system:display" | "system:power" | "system:apps";

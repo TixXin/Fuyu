@@ -92,6 +92,7 @@ function checkManifest(report, manifest, path) {
       if (dw.defaultSize !== undefined) report.check(DESKTOP_WIDGET_SIZES.includes(dw.defaultSize), `${path}.desktopWidgets.defaultSize`, `must be one of ${DESKTOP_WIDGET_SIZES.join(", ")}`);
       if (dw.resizable !== undefined) report.check(typeof dw.resizable === "boolean", `${path}.desktopWidgets.resizable`, "must be true or false");
       if (dw.supportsFrameless !== undefined) report.check(typeof dw.supportsFrameless === "boolean", `${path}.desktopWidgets.supportsFrameless`, "must be true or false");
+      if (dw.lockChrome !== undefined) report.check(typeof dw.lockChrome === "boolean", `${path}.desktopWidgets.lockChrome`, "must be true or false");
     }
   }
   if (manifest.keywords !== undefined) {

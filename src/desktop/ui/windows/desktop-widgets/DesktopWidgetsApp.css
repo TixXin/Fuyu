@@ -50,16 +50,21 @@ html.island-light .desktop-widget-card--solid {
 }
 
 .desktop-widget-card--frameless {
-  padding: 4px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
   background: transparent;
-  border-color: transparent;
   box-shadow: none;
   backdrop-filter: none;
+  overflow: visible;
 }
 
-.desktop-widget-card--frameless:hover,
+.desktop-widget-card--frameless > .desktop-widget-card__body {
+  overflow: hidden;
+}
+
 .desktop-widget-card--frameless[data-dragging="true"] {
-  border-color: rgba(var(--overlay-rgb), 0.18);
+  outline: 1px dashed color-mix(in srgb, var(--color-accent) 60%, transparent);
 }
 
 .desktop-widget-card[data-dragging="true"] {
@@ -119,6 +124,20 @@ html.island-light .desktop-widget-card--solid {
   transition: opacity var(--motion-fast) var(--ease-standard);
 }
 
+.desktop-widget-card__bar--external {
+  top: auto;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  padding-bottom: 6px;
+}
+
+.desktop-widget-card:hover .desktop-widget-card__bar--external,
+.desktop-widget-card:focus-within .desktop-widget-card__bar--external,
+.desktop-widget-card[data-dragging="true"] .desktop-widget-card__bar--external {
+  pointer-events: auto;
+}
+
 .desktop-widget-card:hover .desktop-widget-card__bar,
 .desktop-widget-card:focus-within .desktop-widget-card__bar,
 .desktop-widget-card[data-dragging="true"] .desktop-widget-card__bar {
@@ -173,24 +192,75 @@ html.island-light .desktop-widget-card--solid {
   flex-direction: column;
 }
 
-.desktop-widget-card__resize {
+.desktop-widget-card__resize-handle {
   position: absolute;
-  right: 2px;
-  bottom: 2px;
   z-index: 7;
-  width: 14px;
-  height: 14px;
-  cursor: nwse-resize;
-  opacity: 0;
-  border-right: 2px solid rgba(var(--island-ink-rgb), 0.42);
-  border-bottom: 2px solid rgba(var(--island-ink-rgb), 0.42);
-  border-bottom-right-radius: 6px;
-  transition: opacity var(--motion-fast) var(--ease-standard);
+  background: transparent;
+  touch-action: none;
 }
 
-.desktop-widget-card:hover .desktop-widget-card__resize,
-.desktop-widget-card[data-dragging="true"] .desktop-widget-card__resize {
-  opacity: 1;
+.desktop-widget-card__resize-handle--n {
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.desktop-widget-card__resize-handle--s {
+  bottom: 0;
+  left: 10px;
+  right: 10px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.desktop-widget-card__resize-handle--w {
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.desktop-widget-card__resize-handle--e {
+  right: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.desktop-widget-card__resize-handle--nw {
+  top: 0;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  cursor: nwse-resize;
+}
+
+.desktop-widget-card__resize-handle--ne {
+  top: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  cursor: nesw-resize;
+}
+
+.desktop-widget-card__resize-handle--sw {
+  bottom: 0;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  cursor: nesw-resize;
+}
+
+.desktop-widget-card__resize-handle--se {
+  bottom: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  cursor: nwse-resize;
 }
 
 .desktop-widget-popover {
@@ -313,7 +383,6 @@ html.island-light .desktop-widget-card--solid {
 .desktop-widgets-root[data-motion="none"] .desktop-widget-card__bar,
 .desktop-widgets-root[data-motion="none"] .desktop-widget-card__drag,
 .desktop-widgets-root[data-motion="none"] .desktop-widget-card__btn,
-.desktop-widgets-root[data-motion="none"] .desktop-widget-card__resize,
 .desktop-widgets-root[data-motion="none"] .desktop-widget-backdrop__img {
   transition: none;
 }
@@ -323,7 +392,6 @@ html.island-light .desktop-widget-card--solid {
   .desktop-widget-card__bar,
   .desktop-widget-card__drag,
   .desktop-widget-card__btn,
-  .desktop-widget-card__resize,
   .desktop-widget-backdrop__img {
     transition: none;
   }

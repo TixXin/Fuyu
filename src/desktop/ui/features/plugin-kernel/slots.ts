@@ -103,6 +103,7 @@ export interface DesktopWidgetSlotMeta {
   defaultSize?: DesktopWidgetSlotSize;
   resizable?: DesktopWidgetResizable;
   defaultChrome?: DesktopWidgetChrome;
+  lockChrome?: boolean;
   allowCustomBackdrop?: boolean;
   multipleInstances?: boolean;
   configSchema?: Record<string, unknown>;
