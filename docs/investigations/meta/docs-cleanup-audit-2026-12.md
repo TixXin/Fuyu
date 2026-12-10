@@ -68,14 +68,14 @@
 
 需先核对再改：`updater.md` 和 fuyu-release skill 引用的 `releases:import`、`scripts/import-release.mjs` 本仓库没有，可能在官网仓库；根 `README.md:160`「尚未代码签名」12-07 已加 SignPath 策略，可能过时。
 
-好消息：根 `AGENTS.md` 14.8KB（上限 24KB）、`src/AGENTS.md` 13.6KB、`src-tauri/AGENTS.md` 14.0KB 都合规；`.claude/skills` 的 SKILL.md 里仓库路径都存在；`docs/README.md` 没有指向不存在文件的链接。
+好消息：根 `AGENTS.md` 14.8KB（上限 24KB）、`src/desktop/ui/AGENTS.md` 13.6KB、`src-tauri/AGENTS.md` 14.0KB 都合规；`.claude/skills` 的 SKILL.md 里仓库路径都存在；`docs/README.md` 没有指向不存在文件的链接。
 
 ## 五、investigations / research / releases
 
 - 已落地但没标「历史」的 investigations（按引用任务已归档判断，未逐篇核代码）：system-monitor-plan、official-plugins-audit、plugin-release-readiness、release-0.3.12-retro、release-timing、startup-races、emit-frequency-audit、island-jitter、e32-plugin-window-prototype、v3-feasibility 等。
 - 被代码推翻：`expansion-performance.md` 已推翻；`updater-release-20261030.md` 部分推翻（除 DPAPI 还有 Mac Keychain，稳定版端点改到官网）；`notification-first-run-verification.md` 很可能过时，未核。
 - 重复：clipboard-*、desktop-frameworks 三份文内已声明系列或附录，不是真重复；真正没互链的是 dotnet-rewrite 两份、upstream-* 加 `fly-island-issue-76` 共四份、内存/性能八份。
-- `docs/releases`（87 个，928KB）：60 个 beta 已有正式版（453KB）。脚本层面可删，但 `src/features/updater/bundledReleases.ts` 用 glob 把所有说明打进应用做版本历史，`tests/unit/release/release-history.test.mjs` 和 `scripts/ci/scope.mjs` 硬引用 `v0.3.9-beta.1.md`。体积小，不建议动。
+- `docs/releases`（87 个，928KB）：60 个 beta 已有正式版（453KB）。脚本层面可删，但 `src/desktop/ui/features/updater/bundledReleases.ts` 用 glob 把所有说明打进应用做版本历史，`tests/unit/release/release-history.test.mjs` 和 `scripts/ci/scope.mjs` 硬引用 `v0.3.9-beta.1.md`。体积小，不建议动。
 
 ## 六、大二进制
 

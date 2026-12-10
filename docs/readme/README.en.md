@@ -236,7 +236,7 @@ Every star keeps Fuyu moving.
 
 ## License
 
-[AGPL-3.0](../../LICENSE). Plugin authors choose their own license. Third-party dependencies and bundled assets keep their own licenses; see the [third-party notices](../THIRD_PARTY_NOTICES.md) for where they come from, the [font notices](../../src/assets/fonts/README.md) for bundled fonts, and the [Code Signing Policy](../../CODE_SIGNING_POLICY.md) for Windows code signing and network/privacy disclosures.
+[AGPL-3.0](../../LICENSE). Plugin authors choose their own license. Third-party dependencies and bundled assets keep their own licenses; see the [third-party notices](../THIRD_PARTY_NOTICES.md) for where they come from, the [font notices](../../src/desktop/ui/assets/fonts/README.md) for bundled fonts, and the [Code Signing Policy](../../CODE_SIGNING_POLICY.md) for Windows code signing and network/privacy disclosures.
 
 > [!NOTE]
 > This project is maintained together by [TixXin](https://github.com/TixXin) and [ShengLin1001](https://github.com/ShengLin1001); it was renamed from fly-island to Fuyu in November 2026. The original author, [flyl1u](https://github.com/flyl1u/fly-island), prefers a lean, minimal island. To give the island more to do, and to let more people put their own DIY features on it, this project went its own way as a jointly maintained one and grew a plugin market. Pull requests are welcome (see [Contributing](../../CONTRIBUTING.md)), and so are your own components in the [plugin market](https://github.com/TixXin/fuyu-plugins), or plugins you install locally (see the [plugin docs](../plugins/README.md)).

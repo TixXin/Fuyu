@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { htmlToPlainText, mailCopyableText, notificationCopyableText } from "../../../src/features/messages/messageCopy.ts";
+import { htmlToPlainText, mailCopyableText, notificationCopyableText } from "../../../src/desktop/ui/features/messages/messageCopy.ts";
 
 test("htmlToPlainText strips tags, styles and scripts while keeping paragraph and table structure", () => {
   const html = "<style>body{color:red}</style><h2>订单确认</h2><p>您的订单号：<strong>SF123456789</strong><br>收货地址：北京市海淀区中关村 1 号</p><table><tr><th>商品</th><th>数量</th></tr><tr><td>键盘</td><td>1</td></tr></table><script>alert(1)</script>";

@@ -653,9 +653,9 @@ SES、ShadowRealm（还在提案阶段）、把插件放进 WASM 里的 QuickJS 
 ## 仓库规则要跟着改
 
 - `vendor/` 是拷进来的第三方代码：不受行数上限和「不写注释」的约束，`check:size`、ESLint 都跳过它；在 `vendor/README.md` 记录上游版本、提交号和本地改动。
-- `src/AGENTS.md` 的目录地图和分层规则改成插件结构：功能只能通过服务和事件互相调用，不能直接 import；副作用只能经内核。
+- `src/desktop/ui/AGENTS.md` 的目录地图和分层规则改成插件结构：功能只能通过服务和事件互相调用，不能直接 import；副作用只能经内核。
 - `docs/architecture/contracts.md`：第 2 版的插件契约在第 6 阶段整体移除；第 3 版的服务名、插槽名、包格式、`plugins.yml`、索引格式登记为新契约。
-- 基座的包放在 `packages/` 下（Rust 部分是 `src-tauri/` 之外的独立 crate），不能 import 浮屿的业务代码（`src/features/`、`src-tauri/src/` 里的领域模块），加 lint 规则检查；根 `AGENTS.md` 的目录总览同步。
+- 基座的包放在 `packages/` 下（Rust 部分是 `src-tauri/` 之外的独立 crate），不能 import 浮屿的业务代码（`src/desktop/ui/features/`、`src-tauri/src/` 里的领域模块），加 lint 规则检查；根 `AGENTS.md` 的目录总览同步。
 - `.fuyu` 后缀登记进 `contracts.md`。
 - `docs/architecture/overview.md`、`platforms.md` 每阶段同步。
 

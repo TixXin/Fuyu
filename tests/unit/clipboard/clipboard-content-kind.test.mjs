@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { colorFormats, contentKind, linkLabel, parseColor, stripTracking } from "../../../src/features/clipboard/contentKind.ts";
-import { isPinyinLoaded, loadPinyin, matchesPopupQuery, parsePopupQuery, queryNeedsPinyin } from "../../../src/features/clipboard/popupQuery.ts";
+import { colorFormats, contentKind, linkLabel, parseColor, stripTracking } from "../../../src/desktop/ui/features/clipboard/contentKind.ts";
+import { isPinyinLoaded, loadPinyin, matchesPopupQuery, parsePopupQuery, queryNeedsPinyin } from "../../../src/desktop/ui/features/clipboard/popupQuery.ts";
 
 const text = (value, extra = {}) => ({ id: value, kind: "text", hash: value, createdAt: 0, copiedAt: 0, preview: value, text: value, ...extra });
 

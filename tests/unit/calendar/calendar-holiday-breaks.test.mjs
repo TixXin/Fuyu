@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { holidayEve, nextHolidayBreak } from "../../../src/features/calendar/holidayBreaks.ts";
-import { holidayTitleName } from "../../../src/utils/workday.ts";
+import { holidayEve, nextHolidayBreak } from "../../../src/desktop/ui/features/calendar/holidayBreaks.ts";
+import { holidayTitleName } from "../../../src/desktop/ui/utils/workday.ts";
 
 const DAY = 86_400_000;
 const allDay = (title, y, m, d, days = 1) => {

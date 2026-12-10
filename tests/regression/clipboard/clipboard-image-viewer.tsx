@@ -2,12 +2,12 @@ import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/features/clipboard/ClipboardPopup.css";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import { ClipboardPopupPreview } from "../../../src/features/clipboard/ClipboardPopupPreview";
-import type { ClipboardHistoryItem } from "../../../src/features/clipboard/api";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/features/clipboard/ClipboardPopup.css";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { ClipboardPopupPreview } from "../../../src/desktop/ui/features/clipboard/ClipboardPopupPreview";
+import type { ClipboardHistoryItem } from "../../../src/desktop/ui/features/clipboard/api";
 
 const automated = new URLSearchParams(location.search).has("test");
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: automated });

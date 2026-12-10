@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matchesClipboardQuery } from "../../../src/features/clipboard/clipboardSearch.ts";
-import { parseExcludedApps } from "../../../src/features/clipboard/settings.ts";
+import { matchesClipboardQuery } from "../../../src/desktop/ui/features/clipboard/clipboardSearch.ts";
+import { parseExcludedApps } from "../../../src/desktop/ui/features/clipboard/settings.ts";
 
 const item = (fields) => ({ id: "1", kind: "text", hash: "h", createdAt: 0, copiedAt: 0, preview: "", ...fields });
 

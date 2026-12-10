@@ -7,8 +7,8 @@ import {
   normalizeTuckLip,
   normalizeTuckedHoverDelay,
   tuckLipHeight,
-} from "../../../src/lib/settings/tuckLip.ts";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
+} from "../../../src/desktop/ui/lib/settings/tuckLip.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 
 test("0 and bad strip values mean the preset height and the full island width", () => {
   for (const value of [0, -4, Number.NaN, Number.POSITIVE_INFINITY, "8", null, undefined]) {

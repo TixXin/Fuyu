@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./islandPageSlot.mjs";
-import { FUYU_PAGE_ID } from "../../../src/lib/settings/customPanels.ts";
-import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/lib/settings/settings.ts";
-import { arrangeIslandPages, customPageName, moveIslandPage, placeIslandPage, readIslandPages, resetIslandPageOrder, setIslandPageHidden, setIslandPageIcon, setIslandPageName, setIslandPagePlacement } from "../../../src/lib/settings/islandPages.ts";
-import * as islandFeatures from "../../../src/windows/island/features.ts";
+import { FUYU_PAGE_ID } from "../../../src/desktop/ui/lib/settings/customPanels.ts";
+import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { arrangeIslandPages, customPageName, moveIslandPage, placeIslandPage, readIslandPages, resetIslandPageOrder, setIslandPageHidden, setIslandPageIcon, setIslandPageName, setIslandPagePlacement } from "../../../src/desktop/ui/lib/settings/islandPages.ts";
+import * as islandFeatures from "../../../src/desktop/ui/windows/island/features.ts";
 const { cycleShortcutPage, headerDotPages, isPageShown, pageForAltDigit, pageShortcutOrder, resolveIslandPage } = islandFeatures;
-import { activityPage, resolveHomePage } from "../../../src/windows/island/homePage.ts";
-import { pageSlot } from "../../../src/windows/island/slots/pageSlot.ts";
+import { activityPage, resolveHomePage } from "../../../src/desktop/ui/windows/island/homePage.ts";
+import { pageSlot } from "../../../src/desktop/ui/windows/island/slots/pageSlot.ts";
 
 const every = { agents: true, todo: true, calendar: true, music: true, clipboard: true, shelf: true, screenshots: true, timer: true, qq: true, wechat: false, qqMail: false, translation: true };
 const dots = (features) => headerDotPages(pageSlot.items(), features).map((item) => item.id);

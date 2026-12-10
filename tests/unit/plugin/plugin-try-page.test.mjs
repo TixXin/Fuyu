@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readTryQuery, tryFrameHeight, tryPageUrl } from "../../../src/windows/plugin-try/tryPage.ts";
+import { readTryQuery, tryFrameHeight, tryPageUrl } from "../../../src/desktop/ui/windows/plugin-try/tryPage.ts";
 
 const ID = "ab".repeat(32);
 

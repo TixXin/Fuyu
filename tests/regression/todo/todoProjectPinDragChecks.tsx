@@ -1,10 +1,10 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { I18nProvider } from "../../../src/i18n";
-import { TodoIslandTasks } from "../../../src/features/todos/island/TodoIslandTasks";
-import { TodoProjectsSection } from "../../../src/features/todos/TodoProjectsSection";
-import { TODO_PREFS_STORAGE_KEY } from "../../../src/features/todos/storage";
-import type { TodoItem } from "../../../src/features/todos/types";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { TodoIslandTasks } from "../../../src/desktop/ui/features/todos/island/TodoIslandTasks";
+import { TodoProjectsSection } from "../../../src/desktop/ui/features/todos/TodoProjectsSection";
+import { TODO_PREFS_STORAGE_KEY } from "../../../src/desktop/ui/features/todos/storage";
+import type { TodoItem } from "../../../src/desktop/ui/features/todos/types";
 
 type CheckFn = (condition: unknown, label: string) => void;
 

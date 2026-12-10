@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aggregateContributions, LINE_PRIORITY } from "../../../src/features/plugin-kernel/islandContributions.ts";
-import { agentLineContribution, pickAgentSession } from "../../../src/features/agent-status/plugin/agentLine.ts";
+import { aggregateContributions, LINE_PRIORITY } from "../../../src/desktop/ui/features/plugin-kernel/islandContributions.ts";
+import { agentLineContribution, pickAgentSession } from "../../../src/desktop/ui/features/agent-status/plugin/agentLine.ts";
 
 const named = { provider: "claude", label: "Claude Code", title: "Write the report" };
 const interjection = { provider: "codex", label: "Codex", title: "Needs your answer" };

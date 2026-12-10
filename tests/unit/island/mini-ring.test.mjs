@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ringArc, ringRadius, segmentStarts } from "../../../src/utils/ring.ts";
+import { ringArc, ringRadius, segmentStarts } from "../../../src/desktop/ui/utils/ring.ts";
 
 const near = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < 1e-9, `${label}: ${actual} ≠ ${expected}`);
 const dash = (arc) => arc.dashArray.split(" ").map(Number);

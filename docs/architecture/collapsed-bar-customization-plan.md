@@ -26,7 +26,7 @@ issue: 1863
 
 | 维度 | 当前实现 | 导致的体验局限 |
 |---|---|---|
-| **1. 车道模型锁死** | `CollapsedZone = "left" \| "right"`（`src/lib/settings/collapsedItems.ts`）；设置页虽然画了四条车道，但 `center` 被写死为只读的 `CENTER_ITEMS = ["center", "todos-count"]`（`src/windows/settings/island-layout/centerItems.ts`），拖入任何项都会触发 `denyCenter` 拒绝；右键菜单 `ChipMenu.tsx` 亦无「中间」选项 | 任何普通模块（时钟、天气、番茄钟、下班倒计时、音乐、系统监控、用量环等）都无法居中 |
+| **1. 车道模型锁死** | `CollapsedZone = "left" \| "right"`（`src/desktop/ui/lib/settings/collapsedItems.ts`）；设置页虽然画了四条车道，但 `center` 被写死为只读的 `CENTER_ITEMS = ["center", "todos-count"]`（`src/desktop/ui/windows/settings/island-layout/centerItems.ts`），拖入任何项都会触发 `denyCenter` 拒绝；右键菜单 `ChipMenu.tsx` 亦无「中间」选项 | 任何普通模块（时钟、天气、番茄钟、下班倒计时、音乐、系统监控、用量环等）都无法居中 |
 | **2. 两套割裂渲染层** | 收起项走 `island.collapsed/v1` 排在左右两侧；中央区域硬编码由 `IslandSummary`（`island.line/v1`）与绝对定位的 `slots.center`（`island.collapsed-center/v1`）霸占（`IslandCollapsedBar.tsx`） | 有摘要文字时居中内容只能硬编码消失，无法退让到左/右侧；摘要文字除歌词特例 `.island__lyric--center` 外一律左对齐 |
 | **3. 强制破坏对称的固定元素** | 最右侧的快速贴边收起灰点 `island__quiet-button` 硬编码在 JSX 末尾（`IslandCollapsedBar.tsx:238-249`），不在编排体系中，不能隐藏也无法移位 | 即使用户拿掉左侧水母、只保留单一模块，右侧仍固定多出 12px + gap 的占位，永远无法视觉绝对对称 |
 | **4. 宽度与高度模型单一** | 虽已通过 C192 把最大宽度放开到显示器可用宽（`layout.ts`、`geometry.rs`），但设置仅提供相对内容宽度的增量偏移 `collapsedWidthExtra`（`+N px`），无定宽/屏宽占比模式；高度锁死 `COLLAPSED_ISLAND_HEIGHT = 38px` | 无法获得宽度恒定不跳变的「顶部悬浮长条 / 状态栏」；任务或通知进出时条宽反复伸缩 |
@@ -34,7 +34,7 @@ issue: 1863
 
 ### 1.3 可直接复用的底层能力
 
-- **真居中测宽公式已在位**：`src/windows/island/collapsedContent.ts` 的 `contentNeed` 已实现 `center + 2 * Math.max(padStart + left, padEnd + right)` 对称留白公式。
+- **真居中测宽公式已在位**：`src/desktop/ui/windows/island/collapsedContent.ts` 的 `contentNeed` 已实现 `center + 2 * Math.max(padStart + left, padEnd + right)` 对称留白公式。
 - **全屏宽舞台已在位**：C192 已将前端 `maxCollapsedBarWidth` 与 Rust 端 `max_collapsed_width` / `stage_width_for` 放开至当前显示器可用宽度。
 - **四车道编辑器与真岛镜像已在位**：C156.5 已搭好 `CollapsedLanes`、`IslandBarPreview` 和 `BarMirror` 真实 DOM 镜像框架，只需把 `center` 车道从只读解锁为可读写并补齐中区命中区。
 
@@ -69,7 +69,7 @@ issue: 1863
 
 ### 3.1 数据模型升级与兼容性
 
-`src/lib/settings/collapsedItems.ts`：
+`src/desktop/ui/lib/settings/collapsedItems.ts`：
 
 ```ts
 export type CollapsedZone = "left" | "center" | "right";
@@ -245,11 +245,11 @@ export type CollapsedHeightPreset = "compact" | "standard" | "tall";
 |---|---|---|
 | **开箱门槛** | 零安装；在「岛屿布局 → 收起条」直接拖上去就能用 | 需去插件市场搜并安装，且先添加城市 |
 | **定位清晰度** | 专注「本地当前时间 / 日期 / 星期」，极简省电 | 专注「多城市跨时区对比、昼夜图标、时差」 |
-| **维护成本** | 归入 `src/features/system-widgets/`，复用电池项同类模式，代码约 150 行 | 仍需补本地时间逻辑 + 市场引导 |
+| **维护成本** | 归入 `src/desktop/ui/features/system-widgets/`，复用电池项同类模式，代码约 150 行 | 仍需补本地时间逻辑 + 市场引导 |
 
 ### 6.2 内置时钟项技术设计
 
-参照现有内置电量项（`src/features/system-widgets/BatteryChip.tsx` + `batteryPrefs.ts` + `plugin/island.tsx` + `plugin/settings.tsx`）：
+参照现有内置电量项（`src/desktop/ui/features/system-widgets/BatteryChip.tsx` + `batteryPrefs.ts` + `plugin/island.tsx` + `plugin/settings.tsx`）：
 
 - **收起项 ID**：`"clock"`
 - **默认落位**：`DEFAULT_ORDER` 中声明 `{ id: "clock", zone: "center" }`；加入 `HIDDEN_BY_DEFAULT`（老用户升级后不突然多出一个时钟打扰原布局，新用户在「可以放上去」一栏点 `+` 或拖入收起条即刻上岛，且默认落位就是「中间」）。
@@ -367,10 +367,10 @@ export type ClockPrefs = {
 
 ### 各任务关键 `--scope` 文件边界
 
-- **T1**：`src/lib/settings/collapsedItems.ts`、`src/windows/island/IslandCollapsedBar.tsx` / `.css`、`src/windows/island/collapsedContent.ts`、`src/windows/island/useCollapsedContent.ts`、`src/windows/island/usePillOverflow.ts`、`src/windows/island/collapsedOverflow.ts`、`src/features/plugin-kernel/barMirrorCapture.ts`、`src/features/center-pattern/`（接入编排）、对应 `tests/unit/island/` 与 `tests/regression/island/collapsed-slots.*`。
-- **T2**：`src/lib/settings/types.ts`、`settingsDefaults.ts`、`normalizeLayoutSettings.ts`、`src-tauri/src/sync/settings_whitelist.json`、`src/windows/island/IslandCollapsedBar.tsx` / `.css`、`IslandSummary.css`、`src/windows/settings/island-layout/`（`IslandLayoutPage`、`CollapsedLanes`、`useLaneDrag`、`laneMoves`、`ChipMenu`、`IslandBarPreview`、`BarMirror`、`itemPlace`、`centerItems`）、`src/i18n/sections/settings/collapsedItems.ts` / `layout.ts`、对应单测与回归页。
-- **T3**：`src/windows/island/layout.ts`、`collapsedWidth.ts`、`useCollapsedWidth.ts`、`IslandApp.tsx`、`IslandShell.css`、`IslandTopEdge.css`、`src/windows/island/resize/useIslandResize.ts` / `detents.ts`、`src/windows/settings/sections/LayoutSettingsSection.tsx`、`src-tauri/src/island/geometry.rs` / `mod.rs` / `tests.rs`、对应单测与 `tests/regression/island/island-resize.*`。
-- **T4**：`src/features/system-widgets/`（新增 `clockPrefs.ts`、`useClockPrefs.ts`、`ClockChip.tsx` / `.css`，并在 `plugin/island.tsx` & `plugin/settings.tsx` 注册）、`src/windows/settings/island-layout/useCollapsedLayout.ts`、`IslandBarPreview.tsx`、`src/lib/settings-backup/backup.ts`、`plugins/v3/official/world-clock/src/island.tsx`。
+- **T1**：`src/desktop/ui/lib/settings/collapsedItems.ts`、`src/desktop/ui/windows/island/IslandCollapsedBar.tsx` / `.css`、`src/desktop/ui/windows/island/collapsedContent.ts`、`src/desktop/ui/windows/island/useCollapsedContent.ts`、`src/desktop/ui/windows/island/usePillOverflow.ts`、`src/desktop/ui/windows/island/collapsedOverflow.ts`、`src/desktop/ui/features/plugin-kernel/barMirrorCapture.ts`、`src/desktop/ui/features/center-pattern/`（接入编排）、对应 `tests/unit/island/` 与 `tests/regression/island/collapsed-slots.*`。
+- **T2**：`src/desktop/ui/lib/settings/types.ts`、`settingsDefaults.ts`、`normalizeLayoutSettings.ts`、`src-tauri/src/sync/settings_whitelist.json`、`src/desktop/ui/windows/island/IslandCollapsedBar.tsx` / `.css`、`IslandSummary.css`、`src/desktop/ui/windows/settings/island-layout/`（`IslandLayoutPage`、`CollapsedLanes`、`useLaneDrag`、`laneMoves`、`ChipMenu`、`IslandBarPreview`、`BarMirror`、`itemPlace`、`centerItems`）、`src/desktop/ui/i18n/sections/settings/collapsedItems.ts` / `layout.ts`、对应单测与回归页。
+- **T3**：`src/desktop/ui/windows/island/layout.ts`、`collapsedWidth.ts`、`useCollapsedWidth.ts`、`IslandApp.tsx`、`IslandShell.css`、`IslandTopEdge.css`、`src/desktop/ui/windows/island/resize/useIslandResize.ts` / `detents.ts`、`src/desktop/ui/windows/settings/sections/LayoutSettingsSection.tsx`、`src-tauri/src/island/geometry.rs` / `mod.rs` / `tests.rs`、对应单测与 `tests/regression/island/island-resize.*`。
+- **T4**：`src/desktop/ui/features/system-widgets/`（新增 `clockPrefs.ts`、`useClockPrefs.ts`、`ClockChip.tsx` / `.css`，并在 `plugin/island.tsx` & `plugin/settings.tsx` 注册）、`src/desktop/ui/windows/settings/island-layout/useCollapsedLayout.ts`、`IslandBarPreview.tsx`、`src/desktop/ui/lib/settings-backup/backup.ts`、`plugins/v3/official/world-clock/src/island.tsx`。
 
 ---
 

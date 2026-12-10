@@ -179,7 +179,7 @@
 - 套装只是一张清单。装完之后每个插件各自更新、停用、卸载，本机不记录「装过哪个套装」，套装改了成员也不会替用户补装或卸载。
 - 格式由 `validateIndex` 校验（`packages/plugin-market/src/bundles.mjs`）；上限和下限是 `MIN_BUNDLE_PLUGINS`、`MAX_BUNDLE_PLUGINS`。
 
-宿主怎么用（`src/features/updater/host/marketBundles.mjs`）：
+宿主怎么用（`src/desktop/ui/features/updater/host/marketBundles.mjs`）：
 
 - `market/v1` 的 `catalog` / `refresh` 快照多 `bundles`：`[{ id, displayName, description, onboarding, members: [{ name, state, reason? }] }]`。`state` 是 `installed`（装着并开着）、`disabled`（装着但关了）、`available`（没装，市场有能直接装的版本）或 `unavailable`；`unavailable` 时 `reason` 是 `platform`、`engines`、`revoked`、`warned`（市场给这个版本挂了警告，要到它自己的详情里装）、`missing`（索引里没有）或 `other`。
 - 成员里不是 `unavailable` 的不到 2 个时，这个套装不出现在快照里。
@@ -234,7 +234,7 @@
 - 格式由 `validateIndex` 校验（`packages/plugin-market/src/actionIndex.mjs`）。
 - 市场 CI 的审核分档用同一个包里的 `reviewActionText(text, { previousText, expectedId })`：返回 `tier`（`green` / `yellow` / `red`）和每条理由（`code` 加中英文）。红：校验不过（`invalid`，包括域名不写死）、不是两格缩进的 JSON（`not-canonical`）、`id` 和文件位置对不上（`id-mismatch`，位置由 `actionIdOfPath` 算）、版本号不比上一版新（`not-newer`）、带 `run` 步骤（`run`，第一版市场不收；以后有别的高风险步骤记成 `high`）、给了 `previousText` 却读不出或校验不过（`previous-unreadable`，这时不当成第一次上架）。黄：有中风险步骤（`medium`）、第一次上架（`first`，即没给 `previousText`）、比上一版多了域名、插件、密钥或 AI（`new-domains`、`new-plugins`、`new-secrets`、`new-ai`）。都没有是绿。
 
-宿主怎么用（`src/features/updater/host/marketActions.mjs`）：
+宿主怎么用（`src/desktop/ui/features/updater/host/marketActions.mjs`）：
 
 - 动作文件仍由内置插件 `actions` 存（`actions/v1`），市场只负责下载、校验和选版本：装、更新都是 `actions/v1.save({ doc, from: "market" })`，卸载是 `actions/v1.remove`。`actions` 插件关着时这些都回 `actions-off`，快照里 `actionsAvailable: false`。
 - **认出装的是市场上的哪个版本**：把本机的动作文件按 `canonicalActionText` 重新写一遍算 SHA-256，和索引里各版本的比；对上的是 `installed: "market"`，同 id 对不上的（从文件导入的、别的电脑同步来又改过的）是 `"other"`。不用额外记「从市场装过」，文件跟着备份同步到别的电脑后照样认得出来。

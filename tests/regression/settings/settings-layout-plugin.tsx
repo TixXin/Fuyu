@@ -1,14 +1,14 @@
 import { act, StrictMode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import { settingsLayouts, type SettingsLayoutProps } from "../../../src/features/plugin-kernel/settingsSlots";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import { settingsLayouts, type SettingsLayoutProps } from "../../../src/desktop/ui/features/plugin-kernel/settingsSlots";
 import { SlotError } from "@fuyu/plugin-base/client/slots";
-import { SettingsWindow } from "../../../src/windows/settings/SettingsWindow";
-import { SETTINGS_LAYOUT_STORAGE_KEY } from "../../../src/windows/settings/island-first/storage";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settings";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
+import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
+import { SETTINGS_LAYOUT_STORAGE_KEY } from "../../../src/desktop/ui/windows/settings/island-first/storage";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { setMockPluginHostSafeMode, settingsLayoutCalls } from "../shared/settingsMocks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });

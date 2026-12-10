@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aggregateContributions, LINE_PRIORITY } from "../../../src/features/plugin-kernel/islandContributions.ts";
-import { textRanks } from "../../../src/features/plugin-kernel/textRanks.ts";
-import { lyricsBeforeAgent, readCollapsedText, saveCollapsedText, saveNotchText, textOrder, COLLAPSED_TEXT_KEY, DEFAULT_NOTCH_TEXT } from "../../../src/lib/settings/collapsedText.ts";
+import { aggregateContributions, LINE_PRIORITY } from "../../../src/desktop/ui/features/plugin-kernel/islandContributions.ts";
+import { textRanks } from "../../../src/desktop/ui/features/plugin-kernel/textRanks.ts";
+import { lyricsBeforeAgent, readCollapsedText, saveCollapsedText, saveNotchText, textOrder, COLLAPSED_TEXT_KEY, DEFAULT_NOTCH_TEXT } from "../../../src/desktop/ui/lib/settings/collapsedText.ts";
 
 const line = (item, priority) => ({ kind: "line", item, priority });
 const sorted = (lines) => aggregateContributions([lines], true).lines.map((entry) => entry.item);

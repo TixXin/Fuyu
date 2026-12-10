@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SLOTS } from "../../../packages/plugin-base/src/protocol.mjs";
-import { collapsedOpensTarget } from "../../../src/windows/island/collapsedOpens.ts";
+import { collapsedOpensTarget } from "../../../src/desktop/ui/windows/island/collapsedOpens.ts";
 
 const pages = [
   { id: "world-clock", owner: "@test/world-clock" },

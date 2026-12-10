@@ -11,8 +11,8 @@ import {
   normalizeBreakReminders,
   snoozedProgress,
   SNOOZE_MS,
-} from "../../../src/features/timer/breakReminders.ts";
-import { withoutReminder, withReminder, withSource } from "../../../src/features/timer/reminderQueue.ts";
+} from "../../../src/desktop/ui/features/timer/breakReminders.ts";
+import { withoutReminder, withReminder, withSource } from "../../../src/desktop/ui/features/timer/reminderQueue.ts";
 
 const here = { idleSeconds: 3, locked: false };
 const on = { ...DEFAULT_BREAK_REMINDERS, enabled: true };

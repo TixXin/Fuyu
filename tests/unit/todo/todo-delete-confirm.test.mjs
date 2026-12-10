@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isSameConfirmTarget, keepValidConfirmTarget, stepConfirmTarget } from "../../../src/features/todos/todoDeleteConfirm.ts";
+import { isSameConfirmTarget, keepValidConfirmTarget, stepConfirmTarget } from "../../../src/desktop/ui/features/todos/todoDeleteConfirm.ts";
 
 test("stepConfirmTarget arms on first click and confirms only on second click of the same target", () => {
   const first = stepConfirmTarget(null, { kind: "todo", id: "a" });

@@ -45,7 +45,7 @@
 - **文件**：`tests/unit/plugin/plugins-v3-settings-gate.test.mjs:16-18`，「the plugin platform v3 window code follows the Rust switch, not the build kind」。
 - **问题**：对 4 个点名的文件断言不含 `import.meta.env.DEV`，再对 `usePluginHostStatus.ts` 匹配 `/connection\?\.enabled === true/`。第 5 个文件写了 `DEV`，或者写成 `import.meta.env.MODE === "development"`，测试照样过，结果是插件平台的设置页只在开发版里出现。反过来，把判断写成 `Boolean(connection?.enabled)` 或者把 hook 挪到别的文件，测试就挂。
 - **属于**：「放在哪一层」：不用 `readFileSync` 匹配字符串，漏一处它不挂，换个写法它就挂。
-- **建议**：改成 ESLint `no-restricted-syntax`，对 `src/features/plugin-kernel/**` 和插件宿主的 hook 禁用 `import.meta.env.DEV` / `MODE`（按 AST 查，覆盖所有文件）；删掉 `=== true` 那条正则，同文件第 1 条测试已经测了 `isCategoryAvailable`。工作量 S。
+- **建议**：改成 ESLint `no-restricted-syntax`，对 `src/desktop/ui/features/plugin-kernel/**` 和插件宿主的 hook 禁用 `import.meta.env.DEV` / `MODE`（按 AST 查，覆盖所有文件）；删掉 `=== true` 那条正则，同文件第 1 条测试已经测了 `isCategoryAvailable`。工作量 S。
 
 ### H4 `plugins-v3-release-resources`：拿字符串查发布配置和 macOS 工作流
 
@@ -75,7 +75,7 @@
 - **文件**：`tests/unit/system/native-error.test.mjs`，「every code the native side sends has its wording」。
 - **问题**：用 `/UserError::new\("([A-Za-z.]+)"/` 扫 `src-tauri/src/**/*.rs`，再查 `errors.ts` 里都有文案。错误码用变量传入的 4 处（`user_error.rs:141`、`lyrics/inflink.rs:118`、`calendar/mod.rs:117`、`system/download_mirrors.rs:84`），以及 `http_error("calendar.read", …)`、`failed("credential.save", …)` 这类包装函数都扫不到。现在这些码碰巧都有文案，以后新加一个没文案的，用户会看到原始错误码，测试照样过。
 - **属于**：「放在哪一层」：漏一处它不挂。
-- **建议**：Rust 侧把错误码收进一个列表（`const CODES` 或给 `UserError::new` 用的枚举），用 `cargo test` 把列表和 `src/i18n/sections/errors.ts` 对一遍，或者导出成 JSON 让前端测试读。工作量 M–L，要动 Rust。
+- **建议**：Rust 侧把错误码收进一个列表（`const CODES` 或给 `UserError::new` 用的枚举），用 `cargo test` 把列表和 `src/desktop/ui/i18n/sections/errors.ts` 对一遍，或者导出成 JSON 让前端测试读。工作量 M–L，要动 Rust。
 
 ---
 

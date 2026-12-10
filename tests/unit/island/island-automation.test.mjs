@@ -9,8 +9,8 @@ const transpile = (path) => ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
 ).outputText;
 const sources = {
-  automation: transpile("../../../src/windows/island/useIslandAutomation.ts"),
-  rotation: transpile("../../../src/features/todos/useTodoRotation.ts"),
+  automation: transpile("../../../src/desktop/ui/windows/island/useIslandAutomation.ts"),
+  rotation: transpile("../../../src/desktop/ui/features/todos/useTodoRotation.ts"),
 };
 
 function mount(name, initialArgs) {

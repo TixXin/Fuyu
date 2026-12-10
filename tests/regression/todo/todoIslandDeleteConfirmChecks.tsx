@@ -1,8 +1,8 @@
 import { act, StrictMode, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import { TodoIslandPage } from "../../../src/features/todos/island/TodoIslandPage";
-import type { ScheduledTodo, TodoItem, TodoPageMode, TodoPageProps } from "../../../src/features/todos/types";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { TodoIslandPage } from "../../../src/desktop/ui/features/todos/island/TodoIslandPage";
+import type { ScheduledTodo, TodoItem, TodoPageMode, TodoPageProps } from "../../../src/desktop/ui/features/todos/types";
 import { click, settle } from "./todoIslandImageChecks";
 
 const noop = () => undefined;

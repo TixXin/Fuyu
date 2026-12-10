@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../src");
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../src/desktop/ui");
 
 const COLOUR_ONLY = new Set([".shelf-item--recent"]);
 

@@ -69,9 +69,9 @@
 
 核对当前仓库 `main` 分支代码，浮屿已经具备良好的用量与推送地基，但距离「三家官网重置额度消息订阅通知」还有 5 处明显缺口：
 
-1. **告警逻辑写死两家且漏掉模型窗口**：`src/features/agent-status/quotaAlerts.ts` 中 `QuotaAgent = "claude" | "codex"`、`QuotaWindow = "fiveHour" | "sevenDay"`，完全不包含 **Antigravity**（以及它的 `models` 字段里的 `3p5h` / `3p7d`）。
+1. **告警逻辑写死两家且漏掉模型窗口**：`src/desktop/ui/features/agent-status/quotaAlerts.ts` 中 `QuotaAgent = "claude" | "codex"`、`QuotaWindow = "fiveHour" | "sevenDay"`，完全不包含 **Antigravity**（以及它的 `models` 字段里的 `3p5h` / `3p7d`）。
 2. **个人重置检测过于脆弱**：`takeQuotaAlerts` 依赖内存里的 `state.reached` 记录曾触发 ≥80% 提醒线，随后观测到用量下跌 ≥30% 才触发 `reset`；且 `isStale()` 超过 15 分钟即跳过、`liveUsage()` 过了 `resetsAt` 会直接把窗口置 `null`。结果是：**重启应用即丢失状态；用满额度停手后，Codex（仅读本地 JSONL）和 Claude（`statusLine`）静置不更新，根本收不到重置通知**。
-3. **额度提醒未接通手机推送**：`src/features/agent-status/reminder-settings/tableEvents.ts` 中 `quotaLow` 与 `quotaReset` 两行的 `push` 字段均为 `null`；尽管浮屿已有完整的 **Bark**（`src-tauri/src/phone_push/mod.rs`）和 **cc-connect**（`src/features/agent-status/push/sendPush.ts`，支持微信/飞书/钉钉/Telegram/Discord），但目前只推会话事件（`waiting` / `completed` / `failed`）。
+3. **额度提醒未接通手机推送**：`src/desktop/ui/features/agent-status/reminder-settings/tableEvents.ts` 中 `quotaLow` 与 `quotaReset` 两行的 `push` 字段均为 `null`；尽管浮屿已有完整的 **Bark**（`src-tauri/src/phone_push/mod.rs`）和 **cc-connect**（`src/desktop/ui/features/agent-status/push/sendPush.ts`，支持微信/飞书/钉钉/Telegram/Discord），但目前只推会话事件（`waiting` / `completed` / `failed`）。
 4. **完全没有「官网全员重置公告」与「手动重置卡」能力**：
    - 无任何官网重置公告源拉取、去重与展示。
    - `src-tauri/src/claude_usage/source.rs` 请求 `/api/oauth/usage` 未附带 `?cedar_ember=1`，未读取个人重置卡。
@@ -252,5 +252,5 @@ type ResetNoticeEvent = {
 - 仓库内既有参考与现状代码：
   - [claude-code-usage-sources.md](claude-code-usage-sources.md)
   - [harnesses.md](/docs/architecture/agent/harnesses.md)
-  - [quotaAlerts.ts](/src/features/agent-status/quotaAlerts.ts) 、[useQuotaAlert.ts](/src/features/agent-status/useQuotaAlert.ts) 、[tableEvents.ts](/src/features/agent-status/reminder-settings/tableEvents.ts)
+  - [quotaAlerts.ts](/src/desktop/ui/features/agent-status/quotaAlerts.ts) 、[useQuotaAlert.ts](/src/desktop/ui/features/agent-status/useQuotaAlert.ts) 、[tableEvents.ts](/src/desktop/ui/features/agent-status/reminder-settings/tableEvents.ts)
   - [codex_usage.rs](/src-tauri/src/agent_status/codex_usage.rs) 、[antigravity.rs](/src-tauri/src/claude_usage/antigravity.rs) 、[source.rs](/src-tauri/src/claude_usage/source.rs) 、[phone_push/mod.rs](/src-tauri/src/phone_push/mod.rs)

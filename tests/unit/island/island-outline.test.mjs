@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ISLAND_OUTLINE_STYLE } from "../../../src/windows/island/islandOutline.ts";
+import { ISLAND_OUTLINE_STYLE } from "../../../src/desktop/ui/windows/island/islandOutline.ts";
 
 const EDGES = ["top", "bottom", "left", "right"];
 

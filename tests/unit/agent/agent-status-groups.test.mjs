@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { nextWaitingSession, statusGroupOf } from "../../../src/features/agent-status/statusGroups.ts";
-import { arrangeSessions } from "../../../src/features/agent-status/sessionList.ts";
+import { nextWaitingSession, statusGroupOf } from "../../../src/desktop/ui/features/agent-status/statusGroups.ts";
+import { arrangeSessions } from "../../../src/desktop/ui/features/agent-status/sessionList.ts";
 
 const session = (sessionId, phase, extra = {}) => ({
   provider: "claudeCode", sessionId, cwd: "/work", title: sessionId, model: null, phase, lastMessage: null, updatedAt: 0, turnStartedAt: null, ...extra,

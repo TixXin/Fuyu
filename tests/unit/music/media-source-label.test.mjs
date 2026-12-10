@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { playerName } from "../../../src/features/media/playerNames.ts";
-import { sourceLabel } from "../../../src/features/media/sourceLabel.ts";
+import { playerName } from "../../../src/desktop/ui/features/media/playerNames.ts";
+import { sourceLabel } from "../../../src/desktop/ui/features/media/sourceLabel.ts";
 
 const state = (id, label) => ({ sourceApp: id, activeSessionId: id, sessions: id ? [{ id, label }] : [] });
 

@@ -1,4 +1,4 @@
-import type { GlassLookId } from "../../../../src/lib/theme/glassLooks";
+import type { GlassLookId } from "../../../../src/desktop/ui/lib/theme/glassLooks";
 import type { Director } from "../../stage/director";
 import { island } from "../../stage/island";
 import { sound } from "../../stage/sound";

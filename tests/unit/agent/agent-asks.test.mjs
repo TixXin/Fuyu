@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { askProvider, callerKey, isAllowedCaller, normalizeAsks, normalizeCallers, replyOf, withCaller, withoutCaller } from "../../../src/features/agent-status/asks/askModel.ts";
+import { askProvider, callerKey, isAllowedCaller, normalizeAsks, normalizeCallers, replyOf, withCaller, withoutCaller } from "../../../src/desktop/ui/features/agent-status/asks/askModel.ts";
 
 const raw = (id, extra = {}) => ({ id, source: "mcp-codex", name: "Codex", cwd: "/w", title: `Q${id}`, body: null, options: [], allowText: false, askedAt: 1, expiresAt: 2, ...extra });
 

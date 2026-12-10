@@ -8,8 +8,8 @@ import {
   isAgentAttentionPhase,
   partitionAgentProviders,
   withoutHiddenProviders,
-} from "../../../src/features/agent-status/status.ts";
-import { TRANSLATIONS } from "../../../src/i18n/index.ts";
+} from "../../../src/desktop/ui/features/agent-status/status.ts";
+import { TRANSLATIONS } from "../../../src/desktop/ui/i18n/index.ts";
 
 const t = TRANSLATIONS.en;
 const snapshot = (codex, claudeCode) => ({

@@ -9,10 +9,10 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { actionsV1, clipboardActionsV1, commandsV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
-import { ACTION_TIMEOUT_MS } from "../../../src/features/actions/host/runner.mjs";
-import { secretKey } from "../../../src/features/actions/host/secrets.mjs";
+import { ACTION_TIMEOUT_MS } from "../../../src/desktop/ui/features/actions/host/runner.mjs";
+import { secretKey } from "../../../src/desktop/ui/features/actions/host/secrets.mjs";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const cleanup = [];
 after(async () => {
   for (const step of cleanup.reverse()) await step();

@@ -16,7 +16,7 @@ import {
   resizeRect,
   toCss,
   toPixels,
-} from "../../../src/features/screenshot/selection.ts";
+} from "../../../src/desktop/ui/features/screenshot/selection.ts";
 
 const BOUNDS = { width: 2560, height: 1440 };
 

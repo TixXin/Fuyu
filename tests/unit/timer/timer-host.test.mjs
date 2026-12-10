@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
-import { elapsedOf, remainingOf } from "../../../src/features/timer/timers.ts";
+import { elapsedOf, remainingOf } from "../../../src/desktop/ui/features/timer/timers.ts";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const SERVICES = import.meta.resolve("@fuyu/plugin-services");
 const MINUTE = 60_000;
 

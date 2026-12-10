@@ -16,8 +16,8 @@ export const HOT_FILES = [
   "src-tauri/Cargo.lock",
   "src-tauri/src/lib.rs",
   "src-tauri/capabilities/",
-  "src/windows/settings/searchIndex.json",
-  "src/i18n/types.ts",
+  "src/desktop/ui/windows/settings/searchIndex.json",
+  "src/desktop/ui/i18n/types.ts",
   "scripts/file-size-allowlist.json",
   "scripts/color-literal-allowlist.json",
 ];

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveCenterUnits } from "../../../src/windows/island/collapsedCenter.ts";
-import { fitTriPill } from "../../../src/windows/island/collapsedOverflow.ts";
-import { resolveCollapsedModeWidth } from "../../../src/windows/island/layout.ts";
+import { resolveCenterUnits } from "../../../src/desktop/ui/windows/island/collapsedCenter.ts";
+import { fitTriPill } from "../../../src/desktop/ui/windows/island/collapsedOverflow.ts";
+import { resolveCollapsedModeWidth } from "../../../src/desktop/ui/windows/island/layout.ts";
 
 test("resolveCenterUnits keeps center items centered when idle and routes to right wing in notch mode", () => {
   const idle = resolveCenterUnits({

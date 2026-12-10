@@ -1,6 +1,6 @@
 import { act } from "react";
-import { listenMessageSampleRequested } from "../../../src/features/messages/api";
-import type { SettingsCategory } from "../../../src/windows/settings/categories";
+import { listenMessageSampleRequested } from "../../../src/desktop/ui/features/messages/api";
+import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
 import { mockBuiltinPlugins } from "../shared/settingsMocks";
 
 type Check = (condition: unknown, message: string) => void;

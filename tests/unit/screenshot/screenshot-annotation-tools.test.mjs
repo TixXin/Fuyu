@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { annotationArea, extendAnnotation, isMeaningful, snapLine, startAnnotation, toolForKey, toolStyles, TOOL_KEYS, ANNOTATION_TOOLS } from "../../../src/features/screenshot/annotations.ts";
-import { annotationHandles, dragHandle, hitsAnnotation, restyleAnnotation } from "../../../src/features/screenshot/annotationEdit.ts";
+import { annotationArea, extendAnnotation, isMeaningful, snapLine, startAnnotation, toolForKey, toolStyles, TOOL_KEYS, ANNOTATION_TOOLS } from "../../../src/desktop/ui/features/screenshot/annotations.ts";
+import { annotationHandles, dragHandle, hitsAnnotation, restyleAnnotation } from "../../../src/desktop/ui/features/screenshot/annotationEdit.ts";
 
 const STYLE = { color: "#FF3B30", level: 1, fill: "none", box: false, recent: [] };
 const selection = { x: 0, y: 0, width: 400, height: 300 };

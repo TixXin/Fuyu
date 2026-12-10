@@ -94,6 +94,7 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 - 改写：测试的相对 import（约 590 个文件）、`index.html` 的两个入口脚本、`vite.config.ts` 里 i18n 的路径匹配、`tsconfig.json` 的 `include`（改成 `src/desktop/ui`，`exclude` 随之去掉）、`scripts/app-dirs.mjs` 的 `DESKTOP_UI_DIR`（改成 `src/desktop/ui`）、`eslint.config.js` 里所有 `src/**` glob、上面列的脚本和白名单、`plugin-cli` 的预览样式路径、文档。
 - Rust 的 `include_str!("../../../src/features/builtins.json")` 要改成 `.../src/desktop/ui/features/builtins.json`，所以这一步也要按 Rust 验证。
 - 回归页快照必须一字不变。
+- 搬完的实际改动：路径按旧位置解析后改写（含正则里转义的 `src\/`、`join(root, "src", …)` 分段拼的路径、不带扩展名的 import）；门禁 `src-rules` 和发布说明的「用户可见」前缀收窄到 `src/desktop/ui/`；`plugin_kernel` 开发态读 `CARGO_MANIFEST_DIR/../src/desktop/ui/features`。`eslint.config.js` 的 `src/**` 通配不收窄，官网照样守这些 lint 规则。
 
 ### 第 3 步：`src-tauri/` → `src/desktop/tauri/`
 

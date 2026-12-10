@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileFolder, fileImageLabel, fileKind, itemFileKind, sourceName } from "../../../src/features/clipboard/fileEntry.ts";
+import { fileFolder, fileImageLabel, fileKind, itemFileKind, sourceName } from "../../../src/desktop/ui/features/clipboard/fileEntry.ts";
 
 const files = (paths, extra = {}) => ({ id: "f", kind: "files", hash: "", createdAt: 0, copiedAt: 0, preview: "", files: paths, ...extra });
 

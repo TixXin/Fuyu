@@ -7,15 +7,15 @@ import {
   lunarMonthDays,
   lunarParts,
   lunarToSolar,
-} from "../../../src/utils/lunar.ts";
+} from "../../../src/desktop/ui/utils/lunar.ts";
 import {
   convertDateBetweenCalendars,
   countdownTarget,
   daysBetween,
   formatCountdownLunar,
   normalizeLunarDateText,
-} from "../../../src/features/daily-widgets/countdowns.ts";
-import { parseDaily, serializeDaily } from "../../../src/features/daily-widgets/dailyFormat.ts";
+} from "../../../src/desktop/ui/features/daily-widgets/countdowns.ts";
+import { parseDaily, serializeDaily } from "../../../src/desktop/ui/features/daily-widgets/dailyFormat.ts";
 
 const ymd = (date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;

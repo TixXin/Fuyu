@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadPinyin } from "../../../src/lib/pinyin/pinyin.ts";
-import { FEW_SETTINGS_RESULTS, marketSearchRank, marketSuggestions, matchesQuery, queryWantsPinyin, searchMarket } from "../../../src/windows/settings/marketSearch.ts";
+import { loadPinyin } from "../../../src/desktop/ui/lib/pinyin/pinyin.ts";
+import { FEW_SETTINGS_RESULTS, marketSearchRank, marketSuggestions, matchesQuery, queryWantsPinyin, searchMarket } from "../../../src/desktop/ui/windows/settings/marketSearch.ts";
 
 const plugin = (name, zh, en, more = {}) => ({
   name, official: name.startsWith("@fuyu/"), publisher: { github: name.split("/")[0].replace("@", ""), official: false },

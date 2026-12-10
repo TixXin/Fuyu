@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const USER_FACING_PREFIXES = ["src/", "src-tauri/src/", "plugins/v3/official/"];
+export const USER_FACING_PREFIXES = ["src/desktop/ui/", "src-tauri/src/", "plugins/v3/official/"];
 const INTERNAL_SCOPES = new Set(["tooling", "release", "tasks", "docs", "ci", "tests", "test", "dev", "mq", "scripts", "island-lab"]);
 const SUBJECT_RE = /^(feat|fix|perf)(?:\(([^)]+)\))?!?:\s*/;
 const NOTE_LINE = /^Release note( \(en\))?:\s*(.+)$/;

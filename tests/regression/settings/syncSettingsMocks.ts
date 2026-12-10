@@ -1,7 +1,7 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { SYNC_STATUS_EVENT, type LanState, type OptionalSyncGroup, type SyncCategory, type SyncStatus } from "../../../src/features/sync/api";
-import { DEFAULT_ENABLED_CATEGORIES, SYNC_CATEGORY_ITEMS } from "../../../src/features/sync/syncState";
+import { SYNC_STATUS_EVENT, type LanState, type OptionalSyncGroup, type SyncCategory, type SyncStatus } from "../../../src/desktop/ui/features/sync/api";
+import { DEFAULT_ENABLED_CATEGORIES, SYNC_CATEGORY_ITEMS } from "../../../src/desktop/ui/features/sync/syncState";
 
 export const LAST_SYNC = Date.UTC(2026, 10, 15, 1, 30);
 export const OLD_DEVICE_SYNC = Date.UTC(2026, 1, 1, 0, 0);

@@ -4,18 +4,18 @@ import { dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { coreEn } from "../../../src/i18n/locales/core-en.ts";
-import { settings as fullSettings } from "../../../src/i18n/locales/settings-en.ts";
+import { coreEn } from "../../../src/desktop/ui/i18n/locales/core-en.ts";
+import { settings as fullSettings } from "../../../src/desktop/ui/i18n/locales/settings-en.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const FEATURES = join(ROOT, "src/features");
+const FEATURES = join(ROOT, "src/desktop/ui/features");
 const EXTENSIONS = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"];
 const SETTINGS_WINDOW_ONLY = /^settings\.tsx?$/;
 
 const repoPath = (path) => relative(ROOT, path).replaceAll("\\", "/");
 
 function islandEntries() {
-  const entries = [join(ROOT, "src/windows/island/IslandApp.tsx")];
+  const entries = [join(ROOT, "src/desktop/ui/windows/island/IslandApp.tsx")];
   for (const feature of readdirSync(FEATURES)) {
     const dir = join(FEATURES, feature, "plugin");
     if (!existsSync(dir)) continue;
@@ -69,7 +69,7 @@ function islandReachableFiles() {
     reads.set(file, settingsReads);
     for (const specifier of imports) {
       const target = resolveImport(file, specifier);
-      if (target && !repoPath(target).startsWith("src/i18n/")) stack.push(target);
+      if (target && !repoPath(target).startsWith("src/desktop/ui/i18n/")) stack.push(target);
     }
   }
   return reads;
@@ -83,8 +83,8 @@ test("island-side code reads only the settings copy that ships in the core slice
   const reads = islandReachableFiles();
   assert.ok(reads.has(join(FEATURES, "agent-status/plugin/island.tsx")));
   assert.ok(reads.has(join(FEATURES, "agent-status/AgentArrangeButton.tsx")));
-  assert.ok(reads.has(join(ROOT, "src/windows/island/IslandHoverPreview.tsx")));
-  assert.ok(reads.has(join(ROOT, "src/lib/integration-health/useIntegrationHealthNotices.ts")));
+  assert.ok(reads.has(join(ROOT, "src/desktop/ui/windows/island/IslandHoverPreview.tsx")));
+  assert.ok(reads.has(join(ROOT, "src/desktop/ui/lib/integration-health/useIntegrationHealthNotices.ts")));
 
   const offenders = [];
   for (const [file, list] of reads) {

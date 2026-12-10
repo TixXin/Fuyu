@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cpuShare, filterMonitorRows, formatHeapLabel, heapRatio, heapShare, hostMemorySegments, isIssueRow, memoryShares, resourceCount, significantHeapGrowth, sortMonitorRows, summarizeMonitorRows } from "../../../src/windows/settings/pluginMonitorModel.ts";
+import { cpuShare, filterMonitorRows, formatHeapLabel, heapRatio, heapShare, hostMemorySegments, isIssueRow, memoryShares, resourceCount, significantHeapGrowth, sortMonitorRows, summarizeMonitorRows } from "../../../src/desktop/ui/windows/settings/pluginMonitorModel.ts";
 
 const usage = (overrides = {}) => ({ cpuMs: 0, calls: 0, applyMs: null, timers: 0, listeners: 0, services: 0, clients: 0, errors: 0, ...overrides });
 

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { pillParts, shortEffort } = await import("../../../src/features/agent-status/sessionPill.ts");
-const { splitToolDetail } = await import("../../../src/features/agent-status/toolDetail.ts");
+const { pillParts, shortEffort } = await import("../../../src/desktop/ui/features/agent-status/sessionPill.ts");
+const { splitToolDetail } = await import("../../../src/desktop/ui/features/agent-status/toolDetail.ts");
 
 test("pill splits the model label into model and a short effort", () => {
   assert.deepEqual(pillParts("Opus 5.5 · Medium", "Opus 5.5"), { model: "Opus 5.5", effort: "M" });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MIRROR_HTML_LIMIT, readMirrorFrame } from "../../../src/features/plugin-kernel/barMirror.ts";
+import { MIRROR_HTML_LIMIT, readMirrorFrame } from "../../../src/desktop/ui/features/plugin-kernel/barMirror.ts";
 
 const box = (left, width = 20) => ({ left, top: 4, width, height: 20 });
 const frame = (extra = {}) => ({ shown: true, form: "notch", width: 400, height: 32, html: "<section></section>", items: [], more: null, middle: box(100, 200), center: null, ...extra });
@@ -31,7 +31,7 @@ test("frames that are malformed or too large are dropped", () => {
 });
 
 test("copied styles leave out CSS variables, logical duplicates and motion, which WebKit lists and would bloat every element", async () => {
-  const { styleValues } = await import("../../../src/features/plugin-kernel/barMirrorStyle.ts");
+  const { styleValues } = await import("../../../src/desktop/ui/features/plugin-kernel/barMirrorStyle.ts");
   const names = ["--island-scale", "color", "block-size", "height", "margin-inline-start", "margin-left", "-webkit-margin-start", "transition-duration", "min-width", "border-start-start-radius", "border-top-left-radius"];
   const style = Object.assign(Object.fromEntries(names.map((name, index) => [index, name])), { length: names.length, getPropertyValue: (name) => `v:${name}` });
   assert.deepEqual([...styleValues(style).keys()], ["color", "height", "margin-left", "min-width", "border-top-left-radius"]);

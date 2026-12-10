@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cropRect, fitScale, imageEditKey, rotatedSize, toImagePoint } from "../../../src/features/clipboard/imageEdit.ts";
+import { cropRect, fitScale, imageEditKey, rotatedSize, toImagePoint } from "../../../src/desktop/ui/features/clipboard/imageEdit.ts";
 
 const key = (init) => ({ key: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...init });
 

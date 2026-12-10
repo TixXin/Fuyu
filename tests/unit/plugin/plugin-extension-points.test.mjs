@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { EXTENSION_POINTS } from "@fuyu/plugin-base/protocol";
 
-const features = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const features = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const hostCode = readdirSync(features, { recursive: true })
   .map(String)
   .filter((file) => /[\\/]host[\\/].*\.mjs$/.test(file) && !file.includes("test"))

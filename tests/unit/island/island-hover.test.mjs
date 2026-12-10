@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { advanceHoverSpring, hoverNearness, islandHoverShape } from "../../../src/lib/theme/islandHover.ts";
-import { shouldCollapseOnLeave } from "../../../src/windows/island/hoverCollapse.ts";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
+import { advanceHoverSpring, hoverNearness, islandHoverShape } from "../../../src/desktop/ui/lib/theme/islandHover.ts";
+import { shouldCollapseOnLeave } from "../../../src/desktop/ui/windows/island/hoverCollapse.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 
 test("the hover effect defaults to bouncing on touch, and users who turned the open motion off keep a still island", () => {
   assert.equal(normalizeSettings({}).islandHover, "bounce");

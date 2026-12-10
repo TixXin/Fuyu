@@ -9,11 +9,11 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { RUST_METHODS, lyricsV1, mediaV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
-import { fromRust, positionOf, serviceNowPlaying } from "../../../src/features/media/host/index.mjs";
-import { lyricsQueryOf, normalizeLyricsResult } from "../../../src/features/media/host/lyricsSources.mjs";
-import { CHANGE_SETTLE_MS } from "../../../src/features/media/host/nowPlayingFeed.mjs";
+import { fromRust, positionOf, serviceNowPlaying } from "../../../src/desktop/ui/features/media/host/index.mjs";
+import { lyricsQueryOf, normalizeLyricsResult } from "../../../src/desktop/ui/features/media/host/lyricsSources.mjs";
+import { CHANGE_SETTLE_MS } from "../../../src/desktop/ui/features/media/host/nowPlayingFeed.mjs";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 
 const cleanup = [];
 after(async () => {

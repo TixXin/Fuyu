@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { anchorRestoreTarget, groupDirectorScenes, resolveDirectorScenes } from "../../../src/windows/onboarding/directorScenes.ts";
-import { clampIndex, resolveExtensions, resolveMainSteps, resolveSetupSteps, resolveWhatsNewSteps } from "../../../src/windows/onboarding/flow.ts";
-import { parseReleaseShowcase, splitHighlightItem } from "../../../src/windows/onboarding/releaseShowcase.ts";
-import { isNewerGuideVersion, parseDirectorCommand } from "../../../src/windows/onboarding/storage.ts";
+import { anchorRestoreTarget, groupDirectorScenes, resolveDirectorScenes } from "../../../src/desktop/ui/windows/onboarding/directorScenes.ts";
+import { clampIndex, resolveExtensions, resolveMainSteps, resolveSetupSteps, resolveWhatsNewSteps } from "../../../src/desktop/ui/windows/onboarding/flow.ts";
+import { parseReleaseShowcase, splitHighlightItem } from "../../../src/desktop/ui/windows/onboarding/releaseShowcase.ts";
+import { isNewerGuideVersion, parseDirectorCommand } from "../../../src/desktop/ui/windows/onboarding/storage.ts";
 
 const sampleBundle = {
   id: "pomodoro-flow",

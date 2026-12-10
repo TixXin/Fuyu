@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { focusesWindowOnly, sessionHoverLines } from "../../../src/features/agent-status/focusHint.ts";
-import { zhCN } from "../../../src/i18n/sections/agent.ts";
+import { focusesWindowOnly, sessionHoverLines } from "../../../src/desktop/ui/features/agent-status/focusHint.ts";
+import { zhCN } from "../../../src/desktop/ui/i18n/sections/agent.ts";
 
 const baseSession = {
   provider: "claudeCode",

@@ -1,12 +1,12 @@
 import { act, StrictMode, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/windows/island/IslandApp";
-import "../../../src/windows/island/topEdge";
-import { IslandShell } from "../../../src/windows/island/IslandShell";
-import type { TuckHintSettings } from "../../../src/windows/island/IslandTuckHint";
-import type { TuckStyle } from "../../../src/lib/settings/types";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/windows/island/IslandApp";
+import "../../../src/desktop/ui/windows/island/topEdge";
+import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
+import type { TuckHintSettings } from "../../../src/desktop/ui/windows/island/IslandTuckHint";
+import type { TuckStyle } from "../../../src/desktop/ui/lib/settings/types";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const automated = new URLSearchParams(location.search).has("test");

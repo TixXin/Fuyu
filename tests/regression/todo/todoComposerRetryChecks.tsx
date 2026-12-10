@@ -1,8 +1,8 @@
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { I18nProvider } from "../../../src/i18n";
-import { TodoIslandComposer } from "../../../src/features/todos/island/TodoIslandComposer";
-import type { AddTodoOptions } from "../../../src/features/todos/types";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { TodoIslandComposer } from "../../../src/desktop/ui/features/todos/island/TodoIslandComposer";
+import type { AddTodoOptions } from "../../../src/desktop/ui/features/todos/types";
 import { click, pickFiles, pngFile, settle } from "./todoIslandImageChecks";
 
 type CheckFn = (condition: unknown, label: string) => void;

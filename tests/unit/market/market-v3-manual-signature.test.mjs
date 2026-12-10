@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { generateSigningKey, packFiles, readPackage, sha256Hex, signPackage } from "../../../packages/plugin-manifest/src/index.mjs";
 import { signCommit, signText } from "../../../packages/plugin-market/src/index.mjs";
-import { DEFAULT_TRUST, createMarketService } from "../../../src/features/updater/host/market.mjs";
+import { DEFAULT_TRUST, createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 
 const NOW = Date.parse("2026-11-18T12:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();

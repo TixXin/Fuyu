@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SLOTS } from "@fuyu/plugin-base/protocol";
-import { activeUsageGaugeIds } from "../../../src/features/claude-usage/usageConfig.ts";
-import { collapsedItemName, collapsedMenuIds, collapsedMenuRows, toggleCollapsedMenuItem } from "../../../src/windows/island/collapsedMenu.ts";
+import { activeUsageGaugeIds } from "../../../src/desktop/ui/features/claude-usage/usageConfig.ts";
+import { collapsedItemName, collapsedMenuIds, collapsedMenuRows, toggleCollapsedMenuItem } from "../../../src/desktop/ui/windows/island/collapsedMenu.ts";
 
 const builtin = (id, extra = {}) => ({ id, owner: "builtin", external: false, ...extra });
 const plugin = (id, owner) => ({ id, owner, external: true });
@@ -73,8 +73,8 @@ test("toggling an item that is not on the island changes nothing", () => {
 });
 
 test("the island window's dictionary carries the built-in item names the menu shows", async () => {
-  const { coreZhCN } = await import("../../../src/i18n/locales/core-zh-CN.ts");
-  const { coreEn } = await import("../../../src/i18n/locales/core-en.ts");
+  const { coreZhCN } = await import("../../../src/desktop/ui/i18n/locales/core-zh-CN.ts");
+  const { coreEn } = await import("../../../src/desktop/ui/i18n/locales/core-en.ts");
   for (const dictionary of [coreZhCN, coreEn]) {
     const item = dictionary.settings.collapsedItems.item;
     for (const key of ["statusLight", "mail", "update", "deviceUse", "shelf", "music", "sessionCount"]) assert.equal(typeof item[key], "string", key);

@@ -2,10 +2,10 @@ import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
-import "../../../src/styles/tokens.css";
-import { useSourceReconcile } from "../../../src/features/messages/plugin/useSourceSwitches";
-import { QQNotificationControls, useQQNotifications, type QQNotificationsController } from "../../../src/features/messages/qq-notifications/QQNotifications";
-import { WeChatReminderControls, useWeChatReminders, type WeChatRemindersController } from "../../../src/features/messages/wechat/WeChatReminders";
+import "../../../src/desktop/ui/styles/tokens.css";
+import { useSourceReconcile } from "../../../src/desktop/ui/features/messages/plugin/useSourceSwitches";
+import { QQNotificationControls, useQQNotifications, type QQNotificationsController } from "../../../src/desktop/ui/features/messages/qq-notifications/QQNotifications";
+import { WeChatReminderControls, useWeChatReminders, type WeChatRemindersController } from "../../../src/desktop/ui/features/messages/wechat/WeChatReminders";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const keys = ["fuyu-qq-notifications-enabled", "fuyu-wechat-reminders-enabled", "fuyu-qq-notification-access-requested"];

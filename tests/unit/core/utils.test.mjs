@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clamp } from "../../../src/utils/number.ts";
-import { HEX_COLOR_PATTERN, getColorSetting } from "../../../src/utils/color.ts";
-import { getErrorMessage } from "../../../src/utils/error.ts";
-import { getDisplayDateParts, getLocalDateString } from "../../../src/utils/date.ts";
+import { clamp } from "../../../src/desktop/ui/utils/number.ts";
+import { HEX_COLOR_PATTERN, getColorSetting } from "../../../src/desktop/ui/utils/color.ts";
+import { getErrorMessage } from "../../../src/desktop/ui/utils/error.ts";
+import { getDisplayDateParts, getLocalDateString } from "../../../src/desktop/ui/utils/date.ts";
 
 test("clamp keeps values inside the inclusive range", () => {
   assert.equal(clamp(5, 0, 10), 5);

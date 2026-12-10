@@ -2,17 +2,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import * as storage from "../../../src/features/updater/storage.ts";
-import { nextUpdateCheckAt } from "../../../src/features/updater/checkSchedule.ts";
-import * as rollback from "../../../src/features/updater/rollback.ts";
-import * as localSnapshot from "../../../src/lib/settings-backup/localSnapshot.ts";
-import { isNativeError } from "../../../src/i18n/nativeError.ts";
+import * as storage from "../../../src/desktop/ui/features/updater/storage.ts";
+import { nextUpdateCheckAt } from "../../../src/desktop/ui/features/updater/checkSchedule.ts";
+import * as rollback from "../../../src/desktop/ui/features/updater/rollback.ts";
+import * as localSnapshot from "../../../src/desktop/ui/lib/settings-backup/localSnapshot.ts";
+import { isNativeError } from "../../../src/desktop/ui/i18n/nativeError.ts";
 
 const transpile = (path) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-const source = transpile("../../../src/features/updater/updaterController.ts");
-const apiSource = transpile("../../../src/features/updater/api.ts");
+const source = transpile("../../../src/desktop/ui/features/updater/updaterController.ts");
+const apiSource = transpile("../../../src/desktop/ui/features/updater/api.ts");
 
 export function runtime({
   check = async () => null,

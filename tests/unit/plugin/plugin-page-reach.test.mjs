@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { packageReach } from "../../../src/features/updater/host/marketListing.mjs";
-import { pluginIslandPage, readIslandPluginPageRequest } from "../../../src/features/plugin-kernel/islandPageRequest.ts";
-import { compareLooseVersions, newestMarketVersion, pluginPlaces, pluginSettingsKnown, versionStanding } from "../../../src/windows/settings/pluginReach.ts";
+import { packageReach } from "../../../src/desktop/ui/features/updater/host/marketListing.mjs";
+import { pluginIslandPage, readIslandPluginPageRequest } from "../../../src/desktop/ui/features/plugin-kernel/islandPageRequest.ts";
+import { compareLooseVersions, newestMarketVersion, pluginPlaces, pluginSettingsKnown, versionStanding } from "../../../src/desktop/ui/windows/settings/pluginReach.ts";
 
 const reach = (slots, services = [], config = false) => ({ slots, services, config });
 

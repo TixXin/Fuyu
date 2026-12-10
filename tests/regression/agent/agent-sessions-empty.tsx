@@ -1,11 +1,11 @@
 import { act, StrictMode, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { I18nProvider } from "../../../src/i18n";
-import { AgentSessionsPanel } from "../../../src/features/agent-status/AgentSessionsPanel";
-import { AgentEmptyState } from "../../../src/features/agent-status/AgentEmptyState";
-import type { AgentEmptyStyle, AgentSettingValues } from "../../../src/features/agent-status/agentSettings";
-import type { AgentSessionSummary } from "../../../src/features/agent-status/api";
-import { DEFAULT_USAGE_VIEW, type AgentUsages, type UsageView } from "../../../src/features/agent-status/usage";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
+import { AgentEmptyState } from "../../../src/desktop/ui/features/agent-status/AgentEmptyState";
+import type { AgentEmptyStyle, AgentSettingValues } from "../../../src/desktop/ui/features/agent-status/agentSettings";
+import type { AgentSessionSummary } from "../../../src/desktop/ui/features/agent-status/api";
+import { DEFAULT_USAGE_VIEW, type AgentUsages, type UsageView } from "../../../src/desktop/ui/features/agent-status/usage";
 
 type Context = { root: Root; sessions: AgentSessionSummary[]; check: (condition: unknown, label: string) => void };
 

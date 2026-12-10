@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { STARTED_HOLD_MS, nextChangeAt, upcomingMeeting } from "../../../src/features/calendar/upcoming.ts";
-import { DEFAULT_CALENDAR_SETTINGS, normalizeCalendarSettings } from "../../../src/features/calendar/calendarSettings.ts";
-import { sourceHealth } from "../../../src/features/calendar/syncStatus.ts";
+import { STARTED_HOLD_MS, nextChangeAt, upcomingMeeting } from "../../../src/desktop/ui/features/calendar/upcoming.ts";
+import { DEFAULT_CALENDAR_SETTINGS, normalizeCalendarSettings } from "../../../src/desktop/ui/features/calendar/calendarSettings.ts";
+import { sourceHealth } from "../../../src/desktop/ui/features/calendar/syncStatus.ts";
 
 const MIN = 60_000;
 const event = (title, startMs, endMs, fields = {}) => ({ uid: title, title, startMs, endMs, allDay: false, location: null, meetingLink: null, calendar: "工作", ...fields });

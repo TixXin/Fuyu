@@ -7,12 +7,12 @@ import {
   MIN_PERIPHERAL_LOW_BATTERY_THRESHOLD,
   normalizePeripheralBatterySettings,
   normalizePeripheralLowBatteryThreshold,
-} from "../../../src/lib/settings/peripheralBatterySettings.ts";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
+} from "../../../src/desktop/ui/lib/settings/peripheralBatterySettings.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 import {
   PeripheralLowBatteryMonitor,
   rearmBatteryThreshold,
-} from "../../../src/features/peripheral-battery/lowBatteryMonitor.ts";
+} from "../../../src/desktop/ui/features/peripheral-battery/lowBatteryMonitor.ts";
 
 test("peripheral battery settings normalize threshold to 5-50% in 5% steps with 20% default", () => {
   assert.equal(normalizePeripheralLowBatteryThreshold(undefined), DEFAULT_PERIPHERAL_LOW_BATTERY_THRESHOLD);

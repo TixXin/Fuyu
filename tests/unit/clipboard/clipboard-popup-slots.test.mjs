@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { popupSlotOffsets, skippedHeight } from "../../../src/features/clipboard/popupSlots.ts";
-import { visibleSlots } from "../../../src/features/clipboard/virtualRows.ts";
+import { popupSlotOffsets, skippedHeight } from "../../../src/desktop/ui/features/clipboard/popupSlots.ts";
+import { visibleSlots } from "../../../src/desktop/ui/features/clipboard/virtualRows.ts";
 
 const sizes = { row: 44, section: 21, divider: 9, gap: 1 };
 

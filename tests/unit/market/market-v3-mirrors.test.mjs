@@ -4,8 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { PACKAGES_SUBDIR } from "../../../packages/plugin-cli/src/installer.mjs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DIRECT, MIRROR_PREFIXES, createMarketDownloader, sourcesFor } from "../../../src/features/updater/host/marketSources.mjs";
-import { readState } from "../../../src/features/updater/host/marketStore.mjs";
+import { DIRECT, MIRROR_PREFIXES, createMarketDownloader, sourcesFor } from "../../../src/desktop/ui/features/updater/host/marketSources.mjs";
+import { readState } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
 import { binRes, createMarketWorld, textRes } from "./market-v3-fixtures.mjs";
 
 const INDEX = "https://raw.githubusercontent.com/someone/market/main/index.v3.json";

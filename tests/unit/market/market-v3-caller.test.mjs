@@ -10,7 +10,7 @@ import { marketV1, timersV1 } from "@fuyu/plugin-services";
 
 const WebSocket = createRequire(new URL("../../../packages/plugin-base/package.json", import.meta.url))("ws");
 import { packFiles } from "../../../packages/plugin-manifest/src/index.mjs";
-import { SETTINGS_ONLY_METHODS } from "../../../src/features/updater/host/market.mjs";
+import { SETTINGS_ONLY_METHODS } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 
 function manualZip(name = "@localdev/notes-helper") {
   const pkg = {
@@ -58,7 +58,7 @@ async function withHost(run) {
       }),
     );
     mkdirSync(join(builtinsDir, "updater", "host"), { recursive: true });
-    const entryUrl = new URL("../../../src/features/updater/host/index.mjs", import.meta.url).href;
+    const entryUrl = new URL("../../../src/desktop/ui/features/updater/host/index.mjs", import.meta.url).href;
     writeFileSync(join(builtinsDir, "updater", "host", "index.mjs"), `export { name, apply } from ${JSON.stringify(entryUrl)};\n`);
     writeFileSync(join(root, "plugins.yml"), "[]\n");
     host = await startHost({ dir: root, builtins: builtinsDir, appVersion: "0.3.11" });
@@ -171,11 +171,11 @@ test("plugin code running in the settings window gets its own plugin identity vi
     mkdirSync(join(builtinsDir, "timer", "host"), { recursive: true });
     writeFileSync(
       join(builtinsDir, "updater", "host", "index.mjs"),
-      `export { name, apply } from ${JSON.stringify(new URL("../../../src/features/updater/host/index.mjs", import.meta.url).href)};\n`,
+      `export { name, apply } from ${JSON.stringify(new URL("../../../src/desktop/ui/features/updater/host/index.mjs", import.meta.url).href)};\n`,
     );
     writeFileSync(
       join(builtinsDir, "timer", "host", "index.mjs"),
-      `export { name, apply } from ${JSON.stringify(new URL("../../../src/features/timer/host/index.mjs", import.meta.url).href)};\n`,
+      `export { name, apply } from ${JSON.stringify(new URL("../../../src/desktop/ui/features/timer/host/index.mjs", import.meta.url).href)};\n`,
     );
     writeFileSync(join(root, "plugins.yml"), "[]\n");
     host = await startHost({ dir: root, builtins: builtinsDir, appVersion: "0.3.14" });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { missingItems, rangeStart, recentItems } from "../../../src/features/clipboard/recentRange.ts";
+import { missingItems, rangeStart, recentItems } from "../../../src/desktop/ui/features/clipboard/recentRange.ts";
 
 const item = (id, copiedAt, favorite = false) => ({ id, kind: "text", hash: id, createdAt: copiedAt, copiedAt, preview: id, favorite });
 

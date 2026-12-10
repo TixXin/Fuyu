@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { arrangeCollapsedItems } from "../../../src/lib/settings/collapsedItems.ts";
-import { emptierZone, placeFreshItems } from "../../../src/windows/island/pluginPlacement.ts";
-import { itemPlace } from "../../../src/windows/settings/island-layout/itemPlace.ts";
+import { arrangeCollapsedItems } from "../../../src/desktop/ui/lib/settings/collapsedItems.ts";
+import { emptierZone, placeFreshItems } from "../../../src/desktop/ui/windows/island/pluginPlacement.ts";
+import { itemPlace } from "../../../src/desktop/ui/windows/settings/island-layout/itemPlace.ts";
 
 const offered = ["status-light", "music", "session-count", "plugin:weather"];
 

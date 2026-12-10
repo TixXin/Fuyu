@@ -5,9 +5,9 @@ import {
   mergeArchiveTodos,
   originTodoId,
   toArchiveSnapshotTodos,
-} from "../../../src/features/todos/archiveSnapshot.ts";
-import { normalizeLocalTodoKeys, normalizeTodo } from "../../../src/features/todos/normalize.ts";
-import { normalizeScheduledTodo, toTodoItems } from "../../../src/features/todos/schedule.ts";
+} from "../../../src/desktop/ui/features/todos/archiveSnapshot.ts";
+import { normalizeLocalTodoKeys, normalizeTodo } from "../../../src/desktop/ui/features/todos/normalize.ts";
+import { normalizeScheduledTodo, toTodoItems } from "../../../src/desktop/ui/features/todos/schedule.ts";
 import {
   adoptTodoFileData,
   flushTodoChanges,
@@ -15,7 +15,7 @@ import {
   subscribeTodoFile,
   switchToTodoFile,
   todoFileData,
-} from "../../../src/features/todos/todoStore.ts";
+} from "../../../src/desktop/ui/features/todos/todoStore.ts";
 
 Object.defineProperty(globalThis, "window", {
   configurable: true,

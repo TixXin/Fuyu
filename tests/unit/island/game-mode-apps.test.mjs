@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addGameModeApp, findGameModeApp, MAX_GAME_MODE_APPS, normalizeGameModeApps } from "../../../src/lib/settings/gameModeApps.ts";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
-import { notifyUnlessGameQuiet } from "../../../src/features/todos/gameQuiet.ts";
-import { gameModeEffects } from "../../../src/windows/island/gameMode.ts";
+import { addGameModeApp, findGameModeApp, MAX_GAME_MODE_APPS, normalizeGameModeApps } from "../../../src/desktop/ui/lib/settings/gameModeApps.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { notifyUnlessGameQuiet } from "../../../src/desktop/ui/features/todos/gameQuiet.ts";
+import { gameModeEffects } from "../../../src/desktop/ui/windows/island/gameMode.ts";
 
 const off = { gameDoNotDisturb: false, gameAutoTuck: false, maximizedAutoTuck: false, browserAutoTuck: false };
 const noFullscreen = { active: false, onIslandMonitor: false };

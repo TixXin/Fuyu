@@ -1,7 +1,7 @@
 import { act } from "react";
 import type { Root } from "react-dom/client";
-import { I18nProvider } from "../../../src/i18n";
-import { MeetingBannerActions, MeetingBannerNotice } from "../../../src/features/calendar/MeetingBannerNotice";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { MeetingBannerActions, MeetingBannerNotice } from "../../../src/desktop/ui/features/calendar/MeetingBannerNotice";
 import { until } from "../shared/pollUntil";
 
 export async function runMeetingBannerChecks({

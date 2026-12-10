@@ -2,12 +2,12 @@ import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { useAgentApprovals, type AgentApprovals } from "../../../src/features/agent-status/approvals/useAgentApprovals";
-import { AgentSessionsPanel } from "../../../src/features/agent-status/AgentSessionsPanel";
-import { AgentAskCallers } from "../../../src/features/agent-status/asks/AgentAskCallers";
-import { DEFAULT_AGENT_NOTICE_OPTIONS } from "../../../src/features/agent-status/notice/noticeOptions";
+import { useAgentApprovals, type AgentApprovals } from "../../../src/desktop/ui/features/agent-status/approvals/useAgentApprovals";
+import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
+import { AgentAskCallers } from "../../../src/desktop/ui/features/agent-status/asks/AgentAskCallers";
+import { DEFAULT_AGENT_NOTICE_OPTIONS } from "../../../src/desktop/ui/features/agent-status/notice/noticeOptions";
 import { until } from "../shared/pollUntil";
-import "../../../src/styles/tokens.css";
+import "../../../src/desktop/ui/styles/tokens.css";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 window.localStorage.removeItem("fuyu-agent-ask-callers");

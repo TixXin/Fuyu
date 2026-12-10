@@ -1,16 +1,16 @@
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/windows/island/IslandApp";
-import { IslandShell } from "../../../src/windows/island/IslandShell";
-import { IslandPages } from "../../../src/windows/island/IslandPages";
-import { useCustomPanelPages } from "../../../src/windows/island/custom-panels/useCustomPanelPages";
-import type { IslandFeatures } from "../../../src/windows/island/features";
-import { windowSlots } from "../../../src/features/plugin-kernel/slots";
-import { FUYU_PAGE_ID } from "../../../src/lib/settings/customPanels";
-import { normalizeSettings } from "../../../src/lib/settings/settings";
-import type { IslandSettings, WidgetEntrance } from "../../../src/lib/settings/types";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/windows/island/IslandApp";
+import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
+import { IslandPages } from "../../../src/desktop/ui/windows/island/IslandPages";
+import { useCustomPanelPages } from "../../../src/desktop/ui/windows/island/custom-panels/useCustomPanelPages";
+import type { IslandFeatures } from "../../../src/desktop/ui/windows/island/features";
+import { windowSlots } from "../../../src/desktop/ui/features/plugin-kernel/slots";
+import { FUYU_PAGE_ID } from "../../../src/desktop/ui/lib/settings/customPanels";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings";
+import type { IslandSettings, WidgetEntrance } from "../../../src/desktop/ui/lib/settings/types";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 mockIPC(() => undefined, { shouldMockEvents: true });
@@ -29,7 +29,7 @@ const Gauge = () => (
 const Plain = () => <div className="island-widget test-plain">plain widget</div>;
 if (query.has("real")) {
   localStorage.removeItem("fuyu-custom-panels");
-  await Promise.all([import("../../../src/features/system-widgets/plugin/widget"), import("../../../src/features/daily-widgets/plugin/widget")]);
+  await Promise.all([import("../../../src/desktop/ui/features/system-widgets/plugin/widget"), import("../../../src/desktop/ui/features/daily-widgets/plugin/widget")]);
 } else {
   const registry = windowSlots("island");
   registry.add("island.widget/v1", { id: "test-gauge", sizes: ["s"], label: "Gauge", component: Gauge }, "@test/gauge", { external: true });

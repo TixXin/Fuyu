@@ -112,7 +112,7 @@ fn host_script() -> PathBuf {
 }
 
 fn builtins_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/features")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/desktop/ui/features")
 }
 
 const BUNDLED_HOST: &str = "plugins-v3/host/main.mjs";

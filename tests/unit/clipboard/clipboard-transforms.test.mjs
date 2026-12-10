@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { TRANSFORMS, flattenCommand, looksLikeSplitCommand, toHalfWidth } from "../../../src/features/clipboard/textTransforms.ts";
+import { TRANSFORMS, flattenCommand, looksLikeSplitCommand, toHalfWidth } from "../../../src/desktop/ui/features/clipboard/textTransforms.ts";
 
 const run = (id, text, html) => TRANSFORMS.find((t) => t.id === id).run({ text, html });
 const block = (id, text, html) => TRANSFORMS.find((t) => t.id === id).block?.({ text, html }) ?? null;

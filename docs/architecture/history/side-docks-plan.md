@@ -220,7 +220,7 @@ flowchart LR
 
 核心设计：**不新建一套“侧边专用页面插槽”**，直接复用现有 `island.page/v1`！
 
-1. **页面归属配置**：在现有 `fuyu-island-pages`（`src/lib/settings/islandPages.ts`）里扩展一个可选字段 `placement`：
+1. **页面归属配置**：在现有 `fuyu-island-pages`（`src/desktop/ui/lib/settings/islandPages.ts`）里扩展一个可选字段 `placement`：
 
    ```ts
    export type DockZone = "top" | "left" | "right";

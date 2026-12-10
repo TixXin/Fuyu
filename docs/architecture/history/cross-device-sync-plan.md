@@ -55,8 +55,8 @@ C91.1 ──▶ C91.2 ┐
   - 新模块 `src-tauri/src/sync/`：`clock.rs`（HLC：`(物理毫秒, 计数器, 设备 id)`，可序列化成能按字符串排序的形式，收到远端时间时推进本机时钟，时钟回拨时不倒退）、`device.rs`（设备 id：应用数据目录 `sync-device.json`，没有就生成随机 id；第一版不和机器指纹绑定，靠「不在家目录里」防复制）、`record.rs`（墓碑类型 `{ id, deletedAt: HLC, deviceId }`，保留 90 天的清理函数）。
   - `todos.json` 升到 `version: 2`：`todos`、`scheduled`、归档里的待办每条加 `updatedAt`、`deviceId`；新增 `tombstones`（删掉的待办 id）；`dailyNoteUpdatedAt`；归档加 `updatedAt`。旧文件（`version: 1`）读入时补上：`updatedAt` 取 `createdAt` 换成的 HLC。
   - 打时间放在 `service.rs`：新旧两份逐条比较，**只有内容字段变了才更新**（只改 `activeTodoId`、`date` 不算），消失的 id 进墓碑。插件和本地接口走 `call`，也要经过同一个函数。
-  - 前端的 `TodosChange` 不传这些字段：Rust 回给前端的数据里带不带它们，前端类型要能容忍（`src/features/todos/` 只在类型上加可选字段，不在前端算时间）。
-- **scope**：`src-tauri/src/sync/,src-tauri/src/todos/,src/features/todos/api.ts,src/features/todos/types.ts,docs/architecture/contracts.md,docs/architecture/data-storage.md`（另加 `lib.rs` 注册模块；前端类型文件以实际文件名为准）
+  - 前端的 `TodosChange` 不传这些字段：Rust 回给前端的数据里带不带它们，前端类型要能容忍（`src/desktop/ui/features/todos/` 只在类型上加可选字段，不在前端算时间）。
+- **scope**：`src-tauri/src/sync/,src-tauri/src/todos/,src/desktop/ui/features/todos/api.ts,src/desktop/ui/features/todos/types.ts,docs/architecture/contracts.md,docs/architecture/data-storage.md`（另加 `lib.rs` 注册模块；前端类型文件以实际文件名为准）
 - **做完**：旧 `todos.json` 读入、改一条、写回后，其余条目的 `updatedAt` 不变；HLC 比较、时钟回拨、墓碑过期都有单元测试；`contracts.md` 写清 v2 格式和旧版本岛屿读到 v2 时会怎样（现在是报「较新版本写的」并拒绝，要在说明里点明降级不能回读）。
 - **验证**：`pnpm heavy -- cargo test --manifest-path src-tauri/Cargo.toml`、`pnpm build:exe`、`pnpm check`、`pnpm build`；动了待办界面的类型时跑 `pnpm test:regression todo`。
 
@@ -84,21 +84,21 @@ C91.1 ──▶ C91.2 ┐
   - 安全阀：第一次并入前做本地备份（复用 D58）；一次要删掉大部分数据或远端被清空时停下来，状态里报「需要确认」；读不了的文件跳过；远端 `schemaVersion` 比本机新时这一类停止。
   - 合并结果写回：待办、短语、书签经各自的 service（不重新打时间）；设置写回 `settings.json` 并发事件，前端收到后应用（运行中生效，不只启动时读）。
   - 命令：取同步状态、设置同步文件夹和类别、立即同步、确认大量删除；事件：状态变化。同步配置（文件夹路径、开了哪些类别）是本机设置，不同步。
-- **scope**：`src-tauri/src/sync/`（C91 的文件除外，要改先说）、`src-tauri/src/todos/service.rs`、`src-tauri/src/clipboard_history/service.rs`、`src-tauri/src/settings_file.rs`、`src/features/sync/api.ts`、`src/features/settings-backup/`、`docs/architecture/contracts.md`、`docs/architecture/data-storage.md`、`docs/architecture/platforms.md`
+- **scope**：`src-tauri/src/sync/`（C91 的文件除外，要改先说）、`src-tauri/src/todos/service.rs`、`src-tauri/src/clipboard_history/service.rs`、`src-tauri/src/settings_file.rs`、`src/desktop/ui/features/sync/api.ts`、`src/desktop/ui/features/settings-backup/`、`docs/architecture/contracts.md`、`docs/architecture/data-storage.md`、`docs/architecture/platforms.md`
 - **做完**：用两个临时目录模拟两台设备的测试：增、改、删、并发改同一条、每日笔记冲突、首次并入、大量删除刹车、目录不在、远端版本更新；`api.ts` 的类型写好给 C92.2 用。
 - **验证**：`cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build`。
 
 ### C92.2 同步设置页
 
-- **做什么**：设置里新加「同步」页（`src/windows/settings/SyncSettingsPage.tsx`，分节放进 `src/features/sync/`）：选文件夹、同步哪几类、立即同步、上次结果、设备列表、大量删除时的确认；帮助写 OneDrive / iCloud / 坚果云同步盘 / Syncthing / NAS 共享的用法；中英文。**分节拆成单独的文件**，后端选择留成可扩展的列表，给 C93（WebDAV 表单）、C94（加密开关）各留一个位置，它们只加自己的文件、在列表里加一行。
-- **scope**：`src/features/sync/`（`api.ts` 归 C92.1）、`src/windows/settings/SyncSettingsPage.tsx`、`src/windows/settings/slots/`（注册分类）、`src/i18n/sections/sync.ts`、`src/windows/settings/searchIndex.json`、`tests/regression/sync-settings.*`
+- **做什么**：设置里新加「同步」页（`src/desktop/ui/windows/settings/SyncSettingsPage.tsx`，分节放进 `src/desktop/ui/features/sync/`）：选文件夹、同步哪几类、立即同步、上次结果、设备列表、大量删除时的确认；帮助写 OneDrive / iCloud / 坚果云同步盘 / Syncthing / NAS 共享的用法；中英文。**分节拆成单独的文件**，后端选择留成可扩展的列表，给 C93（WebDAV 表单）、C94（加密开关）各留一个位置，它们只加自己的文件、在列表里加一行。
+- **scope**：`src/desktop/ui/features/sync/`（`api.ts` 归 C92.1）、`src/desktop/ui/windows/settings/SyncSettingsPage.tsx`、`src/desktop/ui/windows/settings/slots/`（注册分类）、`src/desktop/ui/i18n/sections/sync.ts`、`src/desktop/ui/windows/settings/searchIndex.json`、`tests/regression/sync-settings.*`
 - **做完**：`pnpm settings:index`；新回归页（深浅两色、窄窗口不溢出）和快照。
 - **验证**：`pnpm check`、`pnpm build`、`pnpm test:regression`。
 
 ### C93 WebDAV
 
 - **做什么**：`src-tauri/src/sync/backend_webdav.rs`（加 `webdav/` 子目录也行）：PROPFIND（Depth: 1，750 条分页）、GET、PUT、DELETE、MKCOL；`Accept-Encoding: identity`；ETag 带不带引号都认；不用 LOCK；503 退避；请求预算（600 次 / 30 分钟内留余量）。地址、用户名是本机设置，应用密码进凭据管理器 / 钥匙串（走已有的 `keyring`）。设置页加 WebDAV 表单和「测试连接」，帮助写坚果云应用密码、Nextcloud、群晖。
-- **scope**：`src-tauri/src/sync/backend_webdav*.rs`（或 `src-tauri/src/sync/webdav/`）、`src/features/sync/WebdavSection.tsx`（以 C92.2 留的位置为准）、新文案文件 `src/i18n/sections/syncWebdav.ts`、`Cargo.toml`（XML 解析库）
+- **scope**：`src-tauri/src/sync/backend_webdav*.rs`（或 `src-tauri/src/sync/webdav/`）、`src/desktop/ui/features/sync/WebdavSection.tsx`（以 C92.2 留的位置为准）、新文案文件 `src/desktop/ui/i18n/sections/syncWebdav.ts`、`Cargo.toml`（XML 解析库）
 - **做完**：用本地起的 WebDAV 服务（例如测试里起一个最小的 mock 服务器）跑通两台设备的合并；坚果云分页、ETag、503 有单元测试；断网、密码错、超频率的提示。
 - **验证**：`cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build`、`pnpm test:regression sync`。
 - **只能人测**：真坚果云账号、Nextcloud 或群晖（见实测清单）。
@@ -106,14 +106,14 @@ C91.1 ──▶ C91.2 ┐
 ### C95 剪贴板收藏（默认关）
 
 - **做什么**：`sync/categories/clip_favorites.rs`；收藏 / 取消收藏带时间（`clipboard_history/pins.rs`）；只同步文字，按内容 hash 去重；`pinKey` 合并后重复时按 HLC 裁决、输的那条去掉固定键；敏感、打码、带排除格式的不上传也不被覆盖。设置页类别列表里加一行（默认不勾）和说明。
-- **scope**：`src-tauri/src/sync/categories/clip_favorites.rs`、`src-tauri/src/clipboard_history/pins.rs`、`src-tauri/src/clipboard_history/privacy.rs`（只读，要改先说）、C92.2 类别列表文件里的一行、新文案文件 `src/i18n/sections/syncFavorites.ts`
+- **scope**：`src-tauri/src/sync/categories/clip_favorites.rs`、`src-tauri/src/clipboard_history/pins.rs`、`src-tauri/src/clipboard_history/privacy.rs`（只读，要改先说）、C92.2 类别列表文件里的一行、新文案文件 `src/desktop/ui/i18n/sections/syncFavorites.ts`
 - **做完**：两台各收藏、取消、删除、复制同一段字后的合并测试；开关和说明中英文。
 - **验证**：`cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build`、`pnpm test:regression sync`。
 
 ### C94 端到端加密（可选，默认关）
 
 - **做什么**：`src-tauri/src/sync/crypto/`：Argon2id（64 MiB、3 轮）派生密钥包住随机数据密钥，放 `meta.json`；XChaCha20-Poly1305，AAD 绑定远端路径和 `schemaVersion`；数据密钥进钥匙串，口令不存；密钥校验值；恢复密钥导出；重置远端；开关加密时远端整体重写。插进 C92.1 留的 `codec.rs`。设置页加密分节：打开时明确提醒「忘了口令数据就找不回来」。
-- **scope**：`src-tauri/src/sync/crypto/`、`src-tauri/src/sync/codec.rs`、`src-tauri/src/sync/layout.rs`（`meta.json` 字段）、`src/features/sync/EncryptionSection.tsx`、新文案文件 `src/i18n/sections/syncEncryption.ts`、`Cargo.toml`（`argon2`、`chacha20poly1305`）
+- **scope**：`src-tauri/src/sync/crypto/`、`src-tauri/src/sync/codec.rs`、`src-tauri/src/sync/layout.rs`（`meta.json` 字段）、`src/desktop/ui/features/sync/EncryptionSection.tsx`、新文案文件 `src/desktop/ui/i18n/sections/syncEncryption.ts`、`Cargo.toml`（`argon2`、`chacha20poly1305`）
 - **做完**：加解密、口令错、改口令、恢复密钥、开关加密的迁移测试；同步文件夹和 WebDAV 两种后端都过一遍。
 - **验证**：`cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build`、`pnpm test:regression sync`。
 

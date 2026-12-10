@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultPageSize, islandPageSize, widestPageWidth } from "../../../src/windows/island/pageSize.ts";
+import { defaultPageSize, islandPageSize, widestPageWidth } from "../../../src/desktop/ui/windows/island/pageSize.ts";
 
 const defaults = { panelWidth: 800, maxPanelHeight: 320, pageSizes: {} };
 

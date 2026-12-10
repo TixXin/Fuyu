@@ -7,8 +7,8 @@ import {
   remainingMinutes,
   selectedManualOption,
   shouldKeepAwakeForAgents,
-} from "../../../src/features/agent-status/keep-awake/model.ts";
-import { normalizeAgentSettings } from "../../../src/lib/settings/agentSettings.ts";
+} from "../../../src/desktop/ui/features/agent-status/keep-awake/model.ts";
+import { normalizeAgentSettings } from "../../../src/desktop/ui/lib/settings/agentSettings.ts";
 
 const LABELS = {
   off: "Sleep allowed",

@@ -7,8 +7,8 @@
 | 文件 | 作用 |
 |---|---|
 | `shoot.mjs` | 入口。在 Node 里跑两个插件的宿主代码得到数据，把下面的页面临时放进 `tests/regression/`，起 vite、开无头 Chrome、截图、关掉，最后把放进去的文件全部删掉 |
-| `shot-ecdict.html` / `.tsx` | 快捷翻译窗口（`src/windows/translation/TranslationWindow.tsx`） |
-| `shot-todo-digest-settings.html` / `.tsx` | 插件详情对话框的「设置」页（`src/windows/settings/PluginDetailModal.tsx`），里面是插件自己的设置组件 `plugins/v3/official/todo-digest/src/settings.tsx` |
+| `shot-ecdict.html` / `.tsx` | 快捷翻译窗口（`src/desktop/ui/windows/translation/TranslationWindow.tsx`） |
+| `shot-todo-digest-settings.html` / `.tsx` | 插件详情对话框的「设置」页（`src/desktop/ui/windows/settings/PluginDetailModal.tsx`），里面是插件自己的设置组件 `plugins/v3/official/todo-digest/src/settings.tsx` |
 | `shot-todo-digest-notice.html` / `.tsx` | 岛上的新消息弹层（`IslandShell` + `MessageArrivalsPanel`） |
 | `shot-image-host-settings.html` / `.tsx` | 插件详情对话框的「设置」页，里面是截图图床自己的设置组件 `plugins/v3/official/image-host/src/settings.tsx` |
 
@@ -86,4 +86,4 @@ node docs/investigations/plugin-shots/harness/shoot.mjs
 
 ## 没验证的
 
-读代码时发现一件事，这次没有在真机上确认，也没有改：窗口里的 `translator/v1` 由 `src/features/translation/plugin/services.ts` 在窗口本地提供，引擎列表读的是窗口自己的引擎表；而 `@fuyu/ecdict` 是在宿主（Node）里通过 `translator.engines` 登记的，`src/` 里没有地方把宿主的引擎同步到窗口的表里。照这样，真机上「离线词典」可能不会出现在翻译服务下拉框里，选了也会被 `normalizeTranslationSettings` 改回默认服务。把这三张图当作「引擎出现在窗口里之后的样子」；发版前在真机上装上插件看一眼设置 → 翻译 → 翻译服务。
+读代码时发现一件事，这次没有在真机上确认，也没有改：窗口里的 `translator/v1` 由 `src/desktop/ui/features/translation/plugin/services.ts` 在窗口本地提供，引擎列表读的是窗口自己的引擎表；而 `@fuyu/ecdict` 是在宿主（Node）里通过 `translator.engines` 登记的，`src/` 里没有地方把宿主的引擎同步到窗口的表里。照这样，真机上「离线词典」可能不会出现在翻译服务下拉框里，选了也会被 `normalizeTranslationSettings` 改回默认服务。把这三张图当作「引擎出现在窗口里之后的样子」；发版前在真机上装上插件看一眼设置 → 翻译 → 翻译服务。

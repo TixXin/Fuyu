@@ -1,7 +1,7 @@
-import type { AgentApprovalRequest } from "../../../../src/features/agent-status/approvals/api";
-import type { AgentSessionSummary } from "../../../../src/features/agent-status/api";
-import { ISLAND_SETTINGS_KEY } from "../../../../src/lib/settings/installState";
-import { GLASS_LOOK_VALUES, type GlassLookId } from "../../../../src/lib/theme/glassLooks";
+import type { AgentApprovalRequest } from "../../../../src/desktop/ui/features/agent-status/approvals/api";
+import type { AgentSessionSummary } from "../../../../src/desktop/ui/features/agent-status/api";
+import { ISLAND_SETTINGS_KEY } from "../../../../src/desktop/ui/lib/settings/installState";
+import { GLASS_LOOK_VALUES, type GlassLookId } from "../../../../src/desktop/ui/lib/theme/glassLooks";
 import type { IslandFrame } from "../../app/boot";
 import { island, sleep } from "../../stage/island";
 import { sound } from "../../stage/sound";

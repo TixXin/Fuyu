@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_AGENT_SETTINGS } from "../../../src/features/agent-status/agentSettings.ts";
-import { focusedEvent, playSeconds, previewShow, previewStay, previewSwitch } from "../../../src/features/agent-status/reminder-settings/previewEvents.ts";
+import { DEFAULT_AGENT_SETTINGS } from "../../../src/desktop/ui/features/agent-status/agentSettings.ts";
+import { focusedEvent, playSeconds, previewShow, previewStay, previewSwitch } from "../../../src/desktop/ui/features/agent-status/reminder-settings/previewEvents.ts";
 
 const settings = (patch = {}) => ({ ...DEFAULT_AGENT_SETTINGS, agentAlertSeconds: 5, ...patch });
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { firstSpilled, laneIds, placeItem, restoreItem, sameLayout, stepItem } from "../../../src/windows/settings/island-layout/laneMoves.ts";
+import { firstSpilled, laneIds, placeItem, restoreItem, sameLayout, stepItem } from "../../../src/desktop/ui/windows/settings/island-layout/laneMoves.ts";
 
 const listed = new Set(["status-light", "mail", "music", "timer", "session-count"]);
 const base = [

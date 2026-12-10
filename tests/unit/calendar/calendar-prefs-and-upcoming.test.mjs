@@ -6,10 +6,10 @@ import {
   normalizeCalendarPrefs,
   parseMeetingDomain,
   prepareCalendarEvents,
-} from "../../../src/features/calendar/calendarPrefs.ts";
-import { CALENDAR_REMIND_MINUTES, normalizeCalendarSettings } from "../../../src/features/calendar/calendarSettings.ts";
-import { agendaDayStarts, isoWeekNumber, monthDays, monthStart, monthWeekNumbers } from "../../../src/features/calendar/monthView.ts";
-import { scheduledTodoEvents } from "../../../src/features/calendar/todoEvents.ts";
+} from "../../../src/desktop/ui/features/calendar/calendarPrefs.ts";
+import { CALENDAR_REMIND_MINUTES, normalizeCalendarSettings } from "../../../src/desktop/ui/features/calendar/calendarSettings.ts";
+import { agendaDayStarts, isoWeekNumber, monthDays, monthStart, monthWeekNumbers } from "../../../src/desktop/ui/features/calendar/monthView.ts";
+import { scheduledTodoEvents } from "../../../src/desktop/ui/features/calendar/todoEvents.ts";
 import {
   dueMeetingBanner,
   formatMeetingBanner,
@@ -17,7 +17,7 @@ import {
   meetingBannerUntil,
   nextChangeAt,
   upcomingMeeting,
-} from "../../../src/features/calendar/upcoming.ts";
+} from "../../../src/desktop/ui/features/calendar/upcoming.ts";
 
 const MIN = 60_000;
 const dayMs = (year, month, day, hour = 0, minute = 0) => new Date(year, month - 1, day, hour, minute).getTime();

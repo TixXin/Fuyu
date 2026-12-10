@@ -1,16 +1,16 @@
-import "../../../src/styles/tokens.css";
+import "../../../src/desktop/ui/styles/tokens.css";
 import { act, StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { actionsV1, todosV1, type ActionEntry, type ActionRunParams, type ActionRunResult } from "@fuyu/plugin-services";
-import { I18nProvider, LOCALE_STORAGE_KEY, useLocale, type LocaleCode } from "../../../src/i18n";
-import { windowServices } from "../../../src/features/plugin-kernel/services";
-import "../../../src/features/clipboard/plugin/services";
-import { ActionNotice, ActionNoticeActions } from "../../../src/features/actions/island/ActionNotice";
-import { ActionsPageView } from "../../../src/features/actions/island/ActionsPageView";
-import { ActionsWidget } from "../../../src/features/actions/island/ActionsWidget";
-import { togglePlace, usePicks } from "../../../src/features/actions/island/picksStore";
-import { useActionRuns } from "../../../src/features/actions/island/useActionRuns";
+import { I18nProvider, LOCALE_STORAGE_KEY, useLocale, type LocaleCode } from "../../../src/desktop/ui/i18n";
+import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
+import "../../../src/desktop/ui/features/clipboard/plugin/services";
+import { ActionNotice, ActionNoticeActions } from "../../../src/desktop/ui/features/actions/island/ActionNotice";
+import { ActionsPageView } from "../../../src/desktop/ui/features/actions/island/ActionsPageView";
+import { ActionsWidget } from "../../../src/desktop/ui/features/actions/island/ActionsWidget";
+import { togglePlace, usePicks } from "../../../src/desktop/ui/features/actions/island/picksStore";
+import { useActionRuns } from "../../../src/desktop/ui/features/actions/island/useActionRuns";
 
 const KEYS = [LOCALE_STORAGE_KEY, "fuyu-actions", "fuyu-actions-island"];
 const saved = KEYS.map((key) => [key, localStorage.getItem(key)] as const);

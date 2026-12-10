@@ -10,8 +10,8 @@ import { readVersion, VERSION_FILES } from "./versions.mjs";
 const REPO = "TixXin/fuyu";
 const SNAPSHOT = "tests/regression/snapshots/release/version-history.html";
 const SETTINGS_INDICES = [
-  "src/windows/settings/searchIndex.json",
-  "src/windows/settings/whatsNewIndex.json",
+  "src/desktop/ui/windows/settings/searchIndex.json",
+  "src/desktop/ui/windows/settings/whatsNewIndex.json",
 ];
 export const MAC_VERIFIED = "mac-verified";
 export const LOCAL_STEPS = ["verify", "regression", "exe"];

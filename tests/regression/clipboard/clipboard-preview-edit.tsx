@@ -1,6 +1,6 @@
 import { act } from "react";
 import { emit } from "@tauri-apps/api/event";
-import type { ClipboardHistoryItem } from "../../../src/features/clipboard/api";
+import type { ClipboardHistoryItem } from "../../../src/desktop/ui/features/clipboard/api";
 
 type Check = (condition: unknown, label: string) => void;
 

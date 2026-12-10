@@ -10,7 +10,7 @@ import {
   normalizeMirrorPolicy,
   orderedSourceNames,
   sourcesFor,
-} from "../../../src/features/updater/host/marketSources.mjs";
+} from "../../../src/desktop/ui/features/updater/host/marketSources.mjs";
 import { textRes } from "../market/market-v3-fixtures.mjs";
 
 const ASSET = "https://github.com/TixXin/fuyu/releases/download/v1.0.0/demo.fuyu";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { emptyQuotaState, takeQuotaAlerts } from "../../../src/features/agent-status/quotaAlerts.ts";
-import { compactStarted, emptyIdleSessions, takeIdleSessions } from "../../../src/features/agent-status/sounds/idle.ts";
+import { emptyQuotaState, takeQuotaAlerts } from "../../../src/desktop/ui/features/agent-status/quotaAlerts.ts";
+import { compactStarted, emptyIdleSessions, takeIdleSessions } from "../../../src/desktop/ui/features/agent-status/sounds/idle.ts";
 
 const NOW = 1_000_000_000;
 const usage = (fiveHour, sevenDay = null) => ({

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cellsToPx, GRID_UNIT_PX, itemBoxPx, setPanelMode } from "../../../src/lib/settings/customPanels.ts";
-import { FUYU_ISLAND_SIZE, stripRoom } from "../../../src/windows/island/custom-panels/panelSize.ts";
-import { MAX_CELL_SCALE, MIN_CELL_SCALE, STRIP_STEP_PX, stripGeometry } from "../../../src/windows/island/custom-panels/stripGeometry.ts";
+import { cellsToPx, GRID_UNIT_PX, itemBoxPx, setPanelMode } from "../../../src/desktop/ui/lib/settings/customPanels.ts";
+import { FUYU_ISLAND_SIZE, stripRoom } from "../../../src/desktop/ui/windows/island/custom-panels/panelSize.ts";
+import { MAX_CELL_SCALE, MIN_CELL_SCALE, STRIP_STEP_PX, stripGeometry } from "../../../src/desktop/ui/windows/island/custom-panels/stripGeometry.ts";
 
 const panel = (sizes, mode = "grid") => ({
   id: "fuyu",

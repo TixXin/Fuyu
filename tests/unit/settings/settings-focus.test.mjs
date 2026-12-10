@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ABOUT_TAB_STORAGE_KEY, FOCUS_REQUEST_MAX_AGE_MS, SETTINGS_FOCUS_STORAGE_KEY, rememberAboutPage, rememberedAboutPage, requestSettingsFocus, takeFocusRequest } from "../../../src/windows/settings/storage.ts";
+import { ABOUT_TAB_STORAGE_KEY, FOCUS_REQUEST_MAX_AGE_MS, SETTINGS_FOCUS_STORAGE_KEY, rememberAboutPage, rememberedAboutPage, requestSettingsFocus, takeFocusRequest } from "../../../src/desktop/ui/windows/settings/storage.ts";
 
 const emptyMarket = { marketQuery: null, marketDetail: null, marketCategory: null };
 

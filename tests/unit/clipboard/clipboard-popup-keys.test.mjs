@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isImeKey, popupIndexAfterKey } from "../../../src/features/clipboard/popupKeys.ts";
+import { isImeKey, popupIndexAfterKey } from "../../../src/desktop/ui/features/clipboard/popupKeys.ts";
 
 test("arrows move the clipboard window's selection and wrap round", () => {
   assert.deepEqual(popupIndexAfterKey("ArrowDown", 0, 3, true), { index: 1, paste: false });
@@ -20,7 +20,7 @@ test("digits paste that row only while the search box is empty", () => {
 });
 
 test("picking entries for a sequence adds them in order and a second pick takes one out", async () => {
-  const { toggleQueued } = await import("../../../src/features/clipboard/popupKeys.ts");
+  const { toggleQueued } = await import("../../../src/desktop/ui/features/clipboard/popupKeys.ts");
   assert.deepEqual(toggleQueued([], "a"), ["a"]);
   assert.deepEqual(toggleQueued(["a"], "b"), ["a", "b"]);
   assert.deepEqual(toggleQueued(["a", "b", "c"], "b"), ["a", "c"]);

@@ -1,11 +1,11 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import { I18nProvider } from "../../../src/i18n";
-import { AgentSessionsPanel } from "../../../src/features/agent-status/AgentSessionsPanel";
-import type { AgentSessionSummary } from "../../../src/features/agent-status/api";
-import { getAgentPageExpandedHeight } from "../../../src/features/agent-status/islandLayout";
+import "../../../src/desktop/ui/styles/tokens.css";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
+import type { AgentSessionSummary } from "../../../src/desktop/ui/features/agent-status/api";
+import { getAgentPageExpandedHeight } from "../../../src/desktop/ui/features/agent-status/islandLayout";
 import { checkNarrow, renderShowcase } from "./agent-sessions-showcase";
 import { checkUsage } from "./agent-sessions-usage";
 import { checkUsageViewAndEmpty } from "./agent-sessions-empty";
@@ -17,7 +17,7 @@ import { checkGitActions, gitIpc } from "./agent-sessions-git";
 import { checkExpandByDefault } from "./agent-sessions-expand";
 import { checkAgeColumns, renderAgeColumns } from "./agent-sessions-age";
 import { until } from "../shared/pollUntil";
-import type { AgentCardEffects, AgentHostDisplay, AgentSessionView } from "../../../src/features/agent-status/agentSettings";
+import type { AgentCardEffects, AgentHostDisplay, AgentSessionView } from "../../../src/desktop/ui/features/agent-status/agentSettings";
 
 const ISLAND_CHROME_HEIGHT = 86;
 const RESIZE_GRAB_REACH = 21;

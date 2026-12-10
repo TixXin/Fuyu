@@ -45,7 +45,7 @@
 
 ### 明确边界（不在本规范隐藏范围内）
 
-- **设置窗口**（`src/windows/settings/`）与版本历史页（`VersionHistory.css`）：常规桌面窗口，按 [settings.md](settings.md) 正常滚动。
+- **设置窗口**（`src/desktop/ui/windows/settings/`）与版本历史页（`VersionHistory.css`）：常规桌面窗口，按 [settings.md](settings.md) 正常滚动。
 - **独立系统窗口**：独立剪贴板弹窗（`ClipboardPopup` 独立窗）与独立翻译窗（`TranslationWindow`）。
 - **Agent 弹出通知卡的自定义叠加细指示条**（`.agent-notice-message__thumb`）：自绘 3px 叠加指示条（非原生滚动条，见 [agent.md](agent.md)），其原生滚动条本身已隐藏。
 
@@ -93,7 +93,7 @@
 去掉原生滚动条后，长列表通过自然视觉线索传达「下方还有更多」：
 
 - 尽量让列表底部自然露出半行或微裁边缘，不刻意留白挡住下一项；
-- 内置长列表可使用 `useScrollFade`（参考 `src/features/agent-status/AgentSessionsPanel.css`）在顶/底边缘叠加柔和渐隐遮罩；
+- 内置长列表可使用 `useScrollFade`（参考 `src/desktop/ui/features/agent-status/AgentSessionsPanel.css`）在顶/底边缘叠加柔和渐隐遮罩；
 - 顶部或分组标题保留条数徽标（如 `8 条未关闭`），让用户直观知道总量；
 - 始终设置 `overscroll-behavior: contain`，防止滚到尽头时误触岛屿翻页或外层穿透。
 

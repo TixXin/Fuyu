@@ -6,7 +6,7 @@ import {
   createSpotlightStore,
   readIslandSpotlightRequest,
   showsOnIsland,
-} from "../../../src/features/plugin-kernel/islandSpotlight.ts";
+} from "../../../src/desktop/ui/features/plugin-kernel/islandSpotlight.ts";
 
 function fakeClock() {
   let now = 0;

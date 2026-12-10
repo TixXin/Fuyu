@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkAction } from "../../../packages/plugin-market/src/actions/index.mjs";
-import { copyAsLocal, defaultStep, groupProblems, insertAt, moveStep, newLocalId, setInput, variablesAt, variableToken, withStepId } from "../../../src/features/actions/settings/draft.ts";
-import { followSiteTitle, SEARCH_SITES, TEMPLATE_KEYS, templateDoc } from "../../../src/features/actions/settings/templates.ts";
+import { copyAsLocal, defaultStep, groupProblems, insertAt, moveStep, newLocalId, setInput, variablesAt, variableToken, withStepId } from "../../../src/desktop/ui/features/actions/settings/draft.ts";
+import { followSiteTitle, SEARCH_SITES, TEMPLATE_KEYS, templateDoc } from "../../../src/desktop/ui/features/actions/settings/templates.ts";
 
 const STEP_TYPES = ["transform", "show", "copy", "paste", "openUrl", "todo", "note", "http", "ai", "command", "run"];
 

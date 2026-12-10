@@ -2,7 +2,7 @@
 
 任务 E36.4（#294），父任务 E36（#289）。**状态：已完成（E36.4.1–E36.4.9 全部完成，待真岛验收）**（2026-11-17）。
 
-第 3 阶段（E36.3）把 `src/features/` 的各个领域原样迁成了内置插件，并建起了宿主 `ctx.services` 与窗口 `windowServices` 两套同构的服务表。第 4 阶段在此基础上，把 7 项核心能力做成**可替换、可扩展的接缝（Seam = 接口定义 + 提供者 + 使用者）**，并补齐**服务冲突时的启用选择、替换关系展示、内置插件缺依赖超时提醒**。
+第 3 阶段（E36.3）把 `src/desktop/ui/features/` 的各个领域原样迁成了内置插件，并建起了宿主 `ctx.services` 与窗口 `windowServices` 两套同构的服务表。第 4 阶段在此基础上，把 7 项核心能力做成**可替换、可扩展的接缝（Seam = 接口定义 + 提供者 + 使用者）**，并补齐**服务冲突时的启用选择、替换关系展示、内置插件缺依赖超时提醒**。
 
 开工前先读这份计划，再读 [进度](../plugins/v3-progress.md)、[流程](../plugins/v3-workflow.md)、[服务契约](../plugins/v3-services.md)、[内置插件](../plugins/v3-builtins.md)、[边界](../plugins/v3-boundary.md)。
 
@@ -27,7 +27,7 @@
 | 接缝 | 现有服务 / 插槽 | 现在的提供者与使用者 | 还差什么才算「可替换接缝」 |
 |---|---|---|---|
 | **1. 翻译引擎** | `translator/v1`（`translate`、`rewrite`、`engines`） | `translation` 插件提供；翻译窗口、岛上翻译页、剪贴板 AI 改写、截图翻译调它 | ① `builtins.json` 和 `package.json` 还没标 `provides: ["translator/v1"]` 参与启用冲突选择；② 外部插件只能整套换掉 `translator/v1`，还不能只往内置翻译里**多加一个翻译引擎**（如 DeepL、本地 Ollama）而复用现有翻译窗口与改写界面 |
-| **2. 歌词来源** | 尚无 `lyrics/v1`（目前只有 `media/v1` 管播放状态与控制） | `src/features/media/lyrics/useLyrics.ts` 直接调 Tauri 命令 `get_lyrics`（Rust 读本地 `.lrc`、网易云、QQ 音乐、LRCLIB） | 歌词查询还绑在 `media/lyrics/api.ts` 的 `invoke("get_lyrics")` 上，没有抽成 `lyrics/v1` 服务；插件既换不掉歌词实现，也加不了新的歌词源 |
+| **2. 歌词来源** | 尚无 `lyrics/v1`（目前只有 `media/v1` 管播放状态与控制） | `src/desktop/ui/features/media/lyrics/useLyrics.ts` 直接调 Tauri 命令 `get_lyrics`（Rust 读本地 `.lrc`、网易云、QQ 音乐、LRCLIB） | 歌词查询还绑在 `media/lyrics/api.ts` 的 `invoke("get_lyrics")` 上，没有抽成 `lyrics/v1` 服务；插件既换不掉歌词实现，也加不了新的歌词源 |
 | **3. 日历来源** | `calendar/v1`（`events`、`sources`） | `calendar` 插件提供（Rust 拉取 ICS 订阅与 CalDAV）；岛上日历页、会议倒计时调它 | 日历页 `CalendarPanel` 仍直接调 `getCalendarEvents` 命令而非 `calendar/v1`；外部插件还不能作为新增的日历源（例如飞书日历、Google Calendar OAuth、本地日程）把日程汇入 `calendar/v1` |
 | **4. AI 代理接入** | `agents/v1`（`sessions`、`usage`、`focus`、`remoteHosts`） | `agents` 插件提供；会话环、用量环、中心图案、截图「发给 Agent」调它 | 现有的会话来源（Claude、Codex、Gemini 等）和用量来源写死在 Rust `agent_status` 与前端设置里；外部插件还不能经标准服务接口往 `agents/v1` 贡献新的 Agent 会话流、额度卡片或窗口聚焦器 |
 | **5. 剪贴板动作** | `clipboard/v1`（只有 `history` 读最近文本） | `clipboard` 插件提供；剪贴板弹窗 `ClipboardActionPanel` 的动作列表在 `popupActions.ts` 里写死 | 弹窗 `Ctrl+K` 动作面板和条目右键/快捷动作是写死的数组；插件没法往剪贴板条目上注册自定义动作（如「发到飞书」「Base64 解码」「上传图床」），也没法拿到当前选中条目的文本并写回/粘贴 |
@@ -55,7 +55,7 @@
 
 按 [方案](../plugins/v3-everything-plugin.md)「服务的替换和冲突」与 [v3-services.md](../plugins/v3-services.md)「替换和冲突」：
 
-1. **内置插件补齐 `provides` 声明**：在 `src/features/builtins.json` 里为提供公开服务的内置插件补上 `provides` 字段（例如 `translation` → `["translator/v1"]`，`timer` → `["timers/v1", "reminders/v1"]`，`calendar` → `["calendar/v1"]`，`music` → `["media/v1", "lyrics/v1"]` 等）。
+1. **内置插件补齐 `provides` 声明**：在 `src/desktop/ui/features/builtins.json` 里为提供公开服务的内置插件补上 `provides` 字段（例如 `translation` → `["translator/v1"]`，`timer` → `["timers/v1", "reminders/v1"]`，`calendar` → `["calendar/v1"]`，`music` → `["media/v1", "lyrics/v1"]` 等）。
 2. **启用前静态冲突检查**：
    - Rust 的开关表与插件配置管理（`src-tauri/src/plugin_kernel/`）读取所有已启用内置插件的 `provides` 和已安装第三方插件 `package.json` 的 `fuyu.provides` / `fuyu.replaces`。
    - 当用户在设置 → 插件页打开某个插件（或安装后启用）时，若它声明的 `provides` 与当前已启用的另一个插件重合：
@@ -90,7 +90,7 @@
   - 方法：`lookup({ title, artist, album?, durationMs?, trackId?, chinese? })` → `{ lrc: string; translation?: string; source: string } | null`；`sources()` → `{ sources: { id, name }[] }`。
 - **提供者与使用者解耦**：
   - 内置 `music` 插件在宿主和窗口提供 `lyrics/v1`（底层调 Rust 的 `lyrics.lookup`，涵盖本地 `.lrc`、InfLink、网易云、QQ、LRCLIB）；
-  - `src/features/media/lyrics/useLyrics.ts` 改为调 `windowServices.get(lyricsV1).lookup(...)`，不再直接调 Tauri 命令 `get_lyrics`；
+  - `src/desktop/ui/features/media/lyrics/useLyrics.ts` 改为调 `windowServices.get(lyricsV1).lookup(...)`，不再直接调 Tauri 命令 `get_lyrics`；
   - 第三方插件既可以整体替换 `lyrics/v1`，也可以通过歌词源扩展注册新的在线/本地歌词提供者（按优先级参与回退查找）。
 
 ### 接缝 3：日历来源（`calendar/v1`）
@@ -137,19 +137,19 @@
 
 | 编号 | 内容 | `--scope` | 依赖 | 编译 |
 |---|---|---|---|---|
-| **E36.4.1** | **服务替换、启用冲突选择与缺依赖提醒**：`builtins.json` 补齐 `provides`；开关表支持 `disabledServices`（只停用冲突的那项服务而不必关掉整个内置插件）和启用时冲突检测命令；当第三方插件替换某项服务时，窗口内同名内置服务自动让出，改走宿主 WebSocket；插件页显示「谁替换了什么」「在等哪个服务」及冲突选择弹窗；内置插件 `waiting` 超 10 秒在岛上提示 | `packages/plugin-base/`、`src-tauri/src/plugin_kernel/`、`src/features/builtins.json`、`src/features/plugin-kernel/`、`src/windows/settings/PluginsV3SettingsPage.tsx`、`src/windows/settings/BuiltinPluginsGroup.tsx`、对应 i18n 与测试 | E36.3.23, E36.3.27 | 要 |
+| **E36.4.1** | **服务替换、启用冲突选择与缺依赖提醒**：`builtins.json` 补齐 `provides`；开关表支持 `disabledServices`（只停用冲突的那项服务而不必关掉整个内置插件）和启用时冲突检测命令；当第三方插件替换某项服务时，窗口内同名内置服务自动让出，改走宿主 WebSocket；插件页显示「谁替换了什么」「在等哪个服务」及冲突选择弹窗；内置插件 `waiting` 超 10 秒在岛上提示 | `packages/plugin-base/`、`src-tauri/src/plugin_kernel/`、`src/desktop/ui/features/builtins.json`、`src/desktop/ui/features/plugin-kernel/`、`src/desktop/ui/windows/settings/PluginsV3SettingsPage.tsx`、`src/desktop/ui/windows/settings/BuiltinPluginsGroup.tsx`、对应 i18n 与测试 | E36.3.23, E36.3.27 | 要 |
 
 ### 第 1 批：7 个接缝（互不重叠，可并行推进）
 
 | 编号 | 接缝 | 要点 | `--scope` | 依赖 | 编译 |
 |---|---|---|---|---|---|
-| **E36.4.2** | **翻译引擎接缝** | 翻译窗口与岛上翻译页统一改调 `translator/v1`；支持插件注册自定义翻译引擎并出现在翻译设置下拉框，也支持整体替换 `translator/v1` | `packages/plugin-services/src/services/translator.*`、`src/features/translation/`、`src/windows/translation/`、`tests/unit/translation*` | E36.3.29 | 否 |
-| **E36.4.3** | **歌词来源接缝** | 新增 `lyrics/v1` 服务与 Rust `#[host_service("lyrics.lookup")]`；`useLyrics.ts` 改调 `lyrics/v1`；支持插件注册额外歌词来源或整体替换 `lyrics/v1` | `packages/plugin-services/src/services/lyrics.*`、`src-tauri/src/lyrics/`、`src/features/media/lyrics/`、`src/features/media/host/`、`tests/unit/lyrics*` | E36.3.33 | 要 |
-| **E36.4.4** | **日历来源接缝** | `useCalendar.ts` 改调 `calendar/v1`；支持插件向 `calendar/v1` 注册自定义日历来源并合并日程，或整体替换 `calendar/v1` | `packages/plugin-services/src/services/calendar.*`、`src/features/calendar/`、`tests/unit/calendar*` | E36.3.30 | 否 |
-| **E36.4.5** | **AI 代理接入接缝** | `agents/v1` 支持插件贡献外部会话列表、窗口聚焦器与额度来源；会话环、用量环与 Agent 页无感汇总 | `packages/plugin-services/src/services/agents.*`、`src/features/agent-status/`、`tests/unit/agents*` | E36.3.37 | 否 |
-| **E36.4.6** | **剪贴板动作接缝** | `clipboard/v1` 补 `copyText` / `pasteText`；开放剪贴板动作注册表，接入弹窗 `ClipboardActionPanel` 与剪贴板页 | `packages/plugin-services/src/services/clipboard.*`、`src-tauri/src/clipboard/`、`src/features/clipboard/`、`tests/unit/clipboard*` | E36.3.34 | 要 |
-| **E36.4.7** | **截图后动作接缝** | 开放截图后动作注册表；把「加进中转、发给 Agent、翻译」迁为内置注册项，支持插件往截图通知卡片和历史面板加动作 | `packages/plugin-services/src/services/screenshot.*`、`src/features/screenshot/`、`tests/unit/screenshot*` | E36.3.35 | 否 |
-| **E36.4.8** | **消息来源接缝** | 新增 `messages/v1`；把邮箱、QQ、微信三个来源抽成标准消息来源注册项；支持插件推送到达通知、注册新消息来源或替换内置来源 | `packages/plugin-services/src/services/messages.*`、`src/features/messages/`、`tests/unit/messages*` | E36.3.44 | 否 |
+| **E36.4.2** | **翻译引擎接缝** | 翻译窗口与岛上翻译页统一改调 `translator/v1`；支持插件注册自定义翻译引擎并出现在翻译设置下拉框，也支持整体替换 `translator/v1` | `packages/plugin-services/src/services/translator.*`、`src/desktop/ui/features/translation/`、`src/desktop/ui/windows/translation/`、`tests/unit/translation*` | E36.3.29 | 否 |
+| **E36.4.3** | **歌词来源接缝** | 新增 `lyrics/v1` 服务与 Rust `#[host_service("lyrics.lookup")]`；`useLyrics.ts` 改调 `lyrics/v1`；支持插件注册额外歌词来源或整体替换 `lyrics/v1` | `packages/plugin-services/src/services/lyrics.*`、`src-tauri/src/lyrics/`、`src/desktop/ui/features/media/lyrics/`、`src/desktop/ui/features/media/host/`、`tests/unit/lyrics*` | E36.3.33 | 要 |
+| **E36.4.4** | **日历来源接缝** | `useCalendar.ts` 改调 `calendar/v1`；支持插件向 `calendar/v1` 注册自定义日历来源并合并日程，或整体替换 `calendar/v1` | `packages/plugin-services/src/services/calendar.*`、`src/desktop/ui/features/calendar/`、`tests/unit/calendar*` | E36.3.30 | 否 |
+| **E36.4.5** | **AI 代理接入接缝** | `agents/v1` 支持插件贡献外部会话列表、窗口聚焦器与额度来源；会话环、用量环与 Agent 页无感汇总 | `packages/plugin-services/src/services/agents.*`、`src/desktop/ui/features/agent-status/`、`tests/unit/agents*` | E36.3.37 | 否 |
+| **E36.4.6** | **剪贴板动作接缝** | `clipboard/v1` 补 `copyText` / `pasteText`；开放剪贴板动作注册表，接入弹窗 `ClipboardActionPanel` 与剪贴板页 | `packages/plugin-services/src/services/clipboard.*`、`src-tauri/src/clipboard/`、`src/desktop/ui/features/clipboard/`、`tests/unit/clipboard*` | E36.3.34 | 要 |
+| **E36.4.7** | **截图后动作接缝** | 开放截图后动作注册表；把「加进中转、发给 Agent、翻译」迁为内置注册项，支持插件往截图通知卡片和历史面板加动作 | `packages/plugin-services/src/services/screenshot.*`、`src/desktop/ui/features/screenshot/`、`tests/unit/screenshot*` | E36.3.35 | 否 |
+| **E36.4.8** | **消息来源接缝** | 新增 `messages/v1`；把邮箱、QQ、微信三个来源抽成标准消息来源注册项；支持插件推送到达通知、注册新消息来源或替换内置来源 | `packages/plugin-services/src/services/messages.*`、`src/desktop/ui/features/messages/`、`tests/unit/messages*` | E36.3.44 | 否 |
 
 ### 第 2 批：收口与双端验收
 
@@ -172,7 +172,7 @@
 
 ## 七、收口总结（2026-11-17）
 
-1. **服务替换与等待诊断（E36.4.1）**：`src/features/builtins.json` 补齐全部内置服务提供者的 `provides`；宿主 `builtins.mjs` 与 `services.mjs` 支持 `disabledServices` 与 `replaces`（仅让出冲突的那项服务而不停掉整个内置插件，如 `music` 让出 `lyrics/v1` 时 `media/v1` 照常运行）；窗口 `createWindowServices` 在宿主有非同名拥有者提供同一服务或设了 `setDisabledServices` 时自动让出给宿主，恢复后自动切回；插件设置页展示「谁替换了什么」与 `waitingFor` 三种原因说明；主窗口内置插件 `waiting` 超 10 秒通过 `island-notices/v1` 弹提示。
+1. **服务替换与等待诊断（E36.4.1）**：`src/desktop/ui/features/builtins.json` 补齐全部内置服务提供者的 `provides`；宿主 `builtins.mjs` 与 `services.mjs` 支持 `disabledServices` 与 `replaces`（仅让出冲突的那项服务而不停掉整个内置插件，如 `music` 让出 `lyrics/v1` 时 `media/v1` 照常运行）；窗口 `createWindowServices` 在宿主有非同名拥有者提供同一服务或设了 `setDisabledServices` 时自动让出给宿主，恢复后自动切回；插件设置页展示「谁替换了什么」与 `waitingFor` 三种原因说明；主窗口内置插件 `waiting` 超 10 秒通过 `island-notices/v1` 弹提示。
 2. **7 个接缝全部落地并经端到端测试验证（E36.4.2–E36.4.9）**：
    - **翻译引擎接缝（E36.4.2）**：`translator/v1` + `ctx.translatorEngines` / `registerTranslationEngine`，翻译主面板、独立翻译窗口、选区浮条与设置页统一走 `translator/v1`。
    - **歌词来源接缝（E36.4.3）**：新增 `lyrics/v1`（`lookup`、`sources`、`changed`）+ `ctx.lyricsSources` / `registerLyricsSource`，`useLyrics.ts` 统一走 `lyrics/v1`。

@@ -4,7 +4,7 @@
 
 > 状态：**P5、P6、P7、P9、P10 已完成**（2026-11-05，见各节末尾的「完成记录」；P6 的单独发版和真实数据升级验证还要人工完成）；P10 的 npm 包已发布 0.1.0（2026-11-05），PowerShell Gallery 还没发；P8 第一轮技术验证不通过，换成不经过 Tauri 的独立 WebView2 后第二轮验证通过并已实现（见 [p8-webview-validation.md](../../investigations/plugins/p8-webview-validation.md)），2026-11-06 人工验收通过；P11 完成了岛屿端（多签名、黑名单、发布者信任、后台检查与自动更新、市场搜索与分类），独立索引仓库 [TixXin/focusd-plugins](https://github.com/TixXin/focusd-plugins) 和 CI 签名已建好，岛屿还没改读新仓库。
 > 现状见 [插件开发文档](../../plugins/README.md)（旧版「与 VS Code 的对比」`docs/plugins/vscode.md` 已随第 2 版下线删除）；第 1 版的设计与路线图（P1–P4）见 [v1-design.md](v1-design.md)。本文接着它的 P5。
-> 编码规则仍以 [AGENTS.md](../../../AGENTS.md)、[src/AGENTS.md](../../../src/AGENTS.md)、[src-tauri/AGENTS.md](../../../src-tauri/AGENTS.md) 为准；每个阶段都要登记新增的对外契约（[contracts.md](../contracts.md)）。
+> 编码规则仍以 [AGENTS.md](../../../AGENTS.md)、[src/desktop/ui/AGENTS.md](../../../src/desktop/ui/AGENTS.md)、[src-tauri/AGENTS.md](../../../src-tauri/AGENTS.md) 为准；每个阶段都要登记新增的对外契约（[contracts.md](../contracts.md)）。
 
 ## 0. 摘要
 
@@ -307,7 +307,7 @@ VS Code 在 `package.json` 的 `contributes` 里静态声明能力，包括：`c
 
 **改动位置**
 
-- 前端：新目录 `src/features/plugin-views/`（`PluginViewPage.tsx`、`templates/ListTemplate.tsx`、`DetailTemplate.tsx`、`FormTemplate.tsx`、`StatusTemplate.tsx`、`model.ts` 负责校验和规范化插件数据、`api.ts`）；`windows/island/` 的页面类型、导航、快捷键、高度计算；设置窗口增加“岛上页面”的显示与排序。
+- 前端：新目录 `src/desktop/ui/features/plugin-views/`（`PluginViewPage.tsx`、`templates/ListTemplate.tsx`、`DetailTemplate.tsx`、`FormTemplate.tsx`、`StatusTemplate.tsx`、`model.ts` 负责校验和规范化插件数据、`api.ts`）；`windows/island/` 的页面类型、导航、快捷键、高度计算；设置窗口增加“岛上页面”的显示与排序。
 - Rust：`plugin_host/views.rs`（缓存每个视图的最新模型、限流、按窗口转发），事件 `plugin-view-changed`。
 - 回归页：`tests/regression/plugin-views.html` + `.tsx`，覆盖四种模板、窄宽度、超长文字、空状态、恶意 Markdown。
 
@@ -509,7 +509,7 @@ plugins/schema/                 # 协议的唯一来源，岛屿和上面的包�
 - **索引仓库已建，岛屿还没切过去**：岛屿仍从 fork 的 `main` 读市场（见下面“索引仓库”）。
 - **发布者信息**来自 `plugins/market/<id>.json`，不显示 GitHub 头像（避免在设置页请求外部图片）。
 - **预发布版本**（2026-11-06）：按插件选择。插件详情页有「接收这个插件的预发布版本」开关（`plugins.json` 的 `plugins.<id>.preRelease`，新命令 `set_plugin_pre_release`）；打开后更新取比正式版新的最新预发布版本。版本比较按 semver（`compare_versions`：`1.3.0-beta.1` < `1.3.0-beta.2` < `1.3.0`），只用于判断市场版本是否更新；岛屿版本兼容检查仍忽略预发布后缀。市场页只列正式版，只有预发布版本的插件不上架。没有采用设计里“偶数次版本号为正式版”的约定。
-- **详情页**（2026-11-06）：插件文件夹里的 `README.md` 和 `CHANGELOG.md` 由 `pnpm plugins:index` 写进索引的 `readme`、`changelog`（各最多 16 KB，和索引一起签名），市场详情里显示为「插件说明」和可展开的「版本历史」。渲染用 `src/components/markdown/` 的小型 Markdown 子集，只生成元素、不插入 HTML，链接只放行 http(s) 并交给默认浏览器打开。示例插件把这两个文件写进 `.focusdignore`，所以加文档不会改变已发布的包。没有单独的“这个版本的更新说明”，看版本历史的第一节。「报告问题」在索引写了 `repo` 时指向那个仓库的 issue，否则指向本仓库。
+- **详情页**（2026-11-06）：插件文件夹里的 `README.md` 和 `CHANGELOG.md` 由 `pnpm plugins:index` 写进索引的 `readme`、`changelog`（各最多 16 KB，和索引一起签名），市场详情里显示为「插件说明」和可展开的「版本历史」。渲染用 `src/desktop/ui/components/markdown/` 的小型 Markdown 子集，只生成元素、不插入 HTML，链接只放行 http(s) 并交给默认浏览器打开。示例插件把这两个文件写进 `.focusdignore`，所以加文档不会改变已发布的包。没有单独的“这个版本的更新说明”，看版本历史的第一节。「报告问题」在索引写了 `repo` 时指向那个仓库的 issue，否则指向本仓库。
 - **作者签名、“已验证”发布者**没做（设计里本来就是以后再做）；设计见 [plugin-author-signing.md](author-signing.md)（2026-11-06 已审：签名可选、自动更新只给签了名的插件、“已验证”发布者要做）。
 
 **索引仓库（2026-11-05）** ✅ [`TixXin/focusd-plugins`](https://github.com/TixXin/focusd-plugins) 已建好并运行：

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { summarizeWeek, weekStartOf } from "../../../src/features/todos/weekSummary.ts";
+import { summarizeWeek, weekStartOf } from "../../../src/desktop/ui/features/todos/weekSummary.ts";
 
 let nextId = 0;
 const todo = (title, completed = false, extra = {}) => ({ id: `t${nextId++}`, title, completed, createdAt: 0, ...extra });

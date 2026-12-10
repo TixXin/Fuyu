@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { marketV1 } from "@fuyu/plugin-services";
-import { apply } from "../../../src/features/updater/host/index.mjs";
-import { firstFetchStep, needsFirstFetch } from "../../../src/windows/settings/marketFirstOpen.ts";
+import { apply } from "../../../src/desktop/ui/features/updater/host/index.mjs";
+import { firstFetchStep, needsFirstFetch } from "../../../src/desktop/ui/windows/settings/marketFirstOpen.ts";
 import { createMarketWorld } from "./market-v3-fixtures.mjs";
 
 const EMPTY = { updatedAt: null, plugins: [] };

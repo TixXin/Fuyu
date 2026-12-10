@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_NOTCH_RIM_SETTINGS, notchRimLook } from "../../../src/lib/settings/notchRimSettings.ts";
-import { defaultNotchRingSettings, notchRingLook } from "../../../src/lib/settings/notchRingSettings.ts";
+import { DEFAULT_NOTCH_RIM_SETTINGS, notchRimLook } from "../../../src/desktop/ui/lib/settings/notchRimSettings.ts";
+import { defaultNotchRingSettings, notchRingLook } from "../../../src/desktop/ui/lib/settings/notchRingSettings.ts";
 import {
   nearestWidthLevel,
   notchEditTarget,
@@ -14,7 +14,7 @@ import {
   withNotchLinked,
   withNotchShared,
   withNotchStyle,
-} from "../../../src/lib/settings/notchSettingsModel.ts";
+} from "../../../src/desktop/ui/lib/settings/notchSettingsModel.ts";
 
 const defaults = { ...DEFAULT_NOTCH_RIM_SETTINGS, ...defaultNotchRingSettings(false) };
 const looks = (settings) => [

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { draggedTo } from "../../../src/windows/island/custom-panels/boardDrag.ts";
-import { snapMove, snapStretch } from "../../../src/windows/island/custom-panels/freeSnap.ts";
+import { draggedTo } from "../../../src/desktop/ui/windows/island/custom-panels/boardDrag.ts";
+import { snapMove, snapStretch } from "../../../src/desktop/ui/windows/island/custom-panels/freeSnap.ts";
 
 const free = (items) => ({ id: "fuyu", name: "", icon: "layout", mode: "free", items });
 const box = (left, top, width = 120, height = 120) => ({ left, top, width, height });

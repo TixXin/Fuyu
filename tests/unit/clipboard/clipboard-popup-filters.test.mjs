@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parsePopupQuery } from "../../../src/features/clipboard/popupQuery.ts";
-import { filterPopupItems, nextPopupFilter, popupFilters, popupTags } from "../../../src/features/clipboard/popupFilters.ts";
+import { parsePopupQuery } from "../../../src/desktop/ui/features/clipboard/popupQuery.ts";
+import { filterPopupItems, nextPopupFilter, popupFilters, popupTags } from "../../../src/desktop/ui/features/clipboard/popupFilters.ts";
 
 const item = (id, extra = {}) => ({ id, kind: "text", hash: id, createdAt: 0, copiedAt: 0, preview: id, ...extra });
 const ITEMS = [

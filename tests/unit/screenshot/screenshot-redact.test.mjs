@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lineText, newMosaics, redactionRects, sensitiveRanges } from "../../../src/features/screenshot/redact.ts";
+import { lineText, newMosaics, redactionRects, sensitiveRanges } from "../../../src/desktop/ui/features/screenshot/redact.ts";
 
 const found = (text) => sensitiveRanges(text).map(({ start, end }) => text.slice(start, end));
 

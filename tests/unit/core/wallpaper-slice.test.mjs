@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { contrastFrost, luminanceSpread, monitorUnder, placeImage, sampleBox, settleFrost, wallpaperPlacement } from "../../../src/lib/theme/wallpaperSlice.ts";
-import { relativeLuminance } from "../../../src/utils/color.ts";
+import { contrastFrost, luminanceSpread, monitorUnder, placeImage, sampleBox, settleFrost, wallpaperPlacement } from "../../../src/desktop/ui/lib/theme/wallpaperSlice.ts";
+import { relativeLuminance } from "../../../src/desktop/ui/utils/color.ts";
 
 const left = { x: -1920, y: 0, width: 1920, height: 1080, image: "data:left" };
 const right = { x: 0, y: 0, width: 3840, height: 2160, image: "data:right" };

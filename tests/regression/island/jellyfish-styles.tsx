@@ -1,16 +1,16 @@
 import { act, StrictMode, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import { JellyfishMark, type JellyMood } from "../../../src/components/jellyfish/JellyfishMark";
-import { JellyfishStyleContext } from "../../../src/components/jellyfish/jellyfishStyleContext";
-import { fitPixelGrid } from "../../../src/components/jellyfish/pixel/pixelFit";
-import { PIXEL_GRIDS } from "../../../src/components/jellyfish/pixel/pixelGrids";
-import { PIXEL_STYLES } from "../../../src/components/jellyfish/pixel/pixelStyles";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settingsDefaults";
-import { JELLYFISH_STYLES } from "../../../src/lib/settings/settingsLimits";
-import type { IslandPreset, JellyfishStyle } from "../../../src/lib/settings/types";
-import { JellyfishStyleArt } from "../../../src/windows/settings/island-layout/JellyfishStyleArt";
-import { PresetSettingsSection } from "../../../src/windows/settings/sections/PresetSettingsSection";
+import "../../../src/desktop/ui/styles/tokens.css";
+import { JellyfishMark, type JellyMood } from "../../../src/desktop/ui/components/jellyfish/JellyfishMark";
+import { JellyfishStyleContext } from "../../../src/desktop/ui/components/jellyfish/jellyfishStyleContext";
+import { fitPixelGrid } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelFit";
+import { PIXEL_GRIDS } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelGrids";
+import { PIXEL_STYLES } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelStyles";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults";
+import { JELLYFISH_STYLES } from "../../../src/desktop/ui/lib/settings/settingsLimits";
+import type { IslandPreset, JellyfishStyle } from "../../../src/desktop/ui/lib/settings/types";
+import { JellyfishStyleArt } from "../../../src/desktop/ui/windows/settings/island-layout/JellyfishStyleArt";
+import { PresetSettingsSection } from "../../../src/desktop/ui/windows/settings/sections/PresetSettingsSection";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

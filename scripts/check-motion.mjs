@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { DESKTOP_UI_DIR, isOtherAppDir } from "./app-dirs.mjs";
 
 const ROOT_DIR = DESKTOP_UI_DIR;
-const EXEMPT = [/^src\/styles\/tokens\.css$/];
+const EXEMPT = [/^src\/desktop\/ui\/styles\/tokens\.css$/];
 const DECLARATION = /(^|[;{\s])((?:transition|animation)(?:-duration|-timing-function)?)\s*:([^;{}]*)/g;
 const KEYWORD = /(^|[\s,])(ease|ease-in|ease-out|ease-in-out)(?=[\s,]|$)/;
 const TIME = /(^|[\s,])(\d*\.?\d+)(ms|s)(?=[\s,]|$)/;

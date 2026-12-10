@@ -24,16 +24,16 @@
 
 - 索引 `index.v3.json` 由市场仓库 `TixXin/fuyu-plugins` 的 CI 生成，用索引密钥签名，每天重签，7 天过期，`serial` 只增（[v3-market.md](../../architecture/plugins/v3-market.md)）。撤销名单 `revoked.v3.json` 用另一把离线的撤销密钥签。
 - 索引里不认识的字段会被忽略：`validateIndex` 只检查它认识的字段（`packages/plugin-market/src/index-format.mjs` 147–156 行），文档也写明「以后只加可选字段」。签名签的是原文，加字段不影响验签。
-- 装一个插件：`installMarket({ name, version? })`（`src/features/updater/host/market.mjs` 139 行起）。先用 `selectVersions` 按平台、浮屿版本、冷静期、撤销挑版本，再把它 `requires` 的插件排进来，最后 `downloadAndInstallSteps`（`marketInstall.mjs` 22–64 行）：全部下载并核对 SHA-256，全部解到暂存区，一起落盘。任何一步失败都不落盘。
+- 装一个插件：`installMarket({ name, version? })`（`src/desktop/ui/features/updater/host/market.mjs` 139 行起）。先用 `selectVersions` 按平台、浮屿版本、冷静期、撤销挑版本，再把它 `requires` 的插件排进来，最后 `downloadAndInstallSteps`（`marketInstall.mjs` 22–64 行）：全部下载并核对 SHA-256，全部解到暂存区，一起落盘。任何一步失败都不落盘。
 - 第三方插件每个版本要有作者签名；官方插件靠 `TixXin/fuyu` 受保护的 `main`。
 - 安装确认框 `PluginInstallConfirmModal.tsx` 列出这个插件要连的域名、用的 Node 模块、提供和替换的服务、放界面的位置。流程在 `usePluginInstallFlow.tsx`。
-- 插件页已有「推荐」卡片（`InstalledPluginSuggestions.tsx`），一次装一个。新手引导的分幕在 `src/windows/onboarding/OnboardingWindow.tsx` 38 行的 `ACTS`，现在没有讲插件的一幕。
+- 插件页已有「推荐」卡片（`InstalledPluginSuggestions.tsx`），一次装一个。新手引导的分幕在 `src/desktop/ui/windows/onboarding/OnboardingWindow.tsx` 38 行的 `ACTS`，现在没有讲插件的一幕。
 - 官方插件 12 个（`plugins/v3/official/`）。例子里的三个都在：`@fuyu/pomodoro`、`@fuyu/todo-ring`、`@fuyu/todo-digest`，两个系统都支持。
 
 ### 插件的界面代码现在怎么跑
 
 - **没有隔离，也没有权限表。** 插件「和浮屿同权」（[docs/plugins/README.md](../../plugins/README.md) 第 7 行）。用户的「同意」就是安装确认那一下。
-- 界面部分是直接 `import()` 进岛窗口和设置窗口自己的 JS 环境的（`packages/plugin-base/src/client/loader.mjs` 20–30 行，`src/features/plugin-kernel/runtime.ts`）。所以它够得着窗口里的一切：Tauri 命令、所有窗口服务（[v3-boundary.md](../../architecture/plugins/v3-boundary.md)「任何窗口都能调任何服务」）、`localStorage`、任意 `https` 请求（`src-tauri/tauri.conf.json` 149 行的 `connect-src`）。
+- 界面部分是直接 `import()` 进岛窗口和设置窗口自己的 JS 环境的（`packages/plugin-base/src/client/loader.mjs` 20–30 行，`src/desktop/ui/features/plugin-kernel/runtime.ts`）。所以它够得着窗口里的一切：Tauri 命令、所有窗口服务（[v3-boundary.md](../../architecture/plugins/v3-boundary.md)「任何窗口都能调任何服务」）、`localStorage`、任意 `https` 请求（`src-tauri/tauri.conf.json` 149 行的 `connect-src`）。
 - 文件来自 `fuyu-plugin://localhost`（Mac）或 `http://fuyu-plugin.localhost`（Windows），只放行已安装的包（v3-boundary.md「窗口能读的文件」）。
 - 界面代码拿到的 `ctx` 只有四样：`slots`、`settings`、`island`、`host`（`loader.mjs` 第 10 行）。官方插件的岛上代码实际只用了 `ctx.slots.add`、`ctx.host.call`、`ctx.host.on`。
 - React 是岛给的（`installShared`，`packages/plugin-base/src/client/react.mjs`）。所以安装包里的 `dist/island.js` 离开浮屿跑不起来。
@@ -131,9 +131,9 @@
 
 1. **格式和纯函数**：`packages/plugin-market/src/index-format.mjs`（校验可选的 `bundles`）、新文件 `bundles.mjs`（给定索引、平台、撤销、已装，算出每个成员的状态）、`index.d.mts`、`packages/plugin-market/test/`；文档 `v3-market.md`、`contracts.md`。
 2. **市场 CI**（另一个仓库 `TixXin/fuyu-plugins`）：`bundles/*.json`、`scripts/v3/` 里拼索引和 PR 检查。
-3. **宿主服务**：`packages/plugin-services/src/services/market.mjs`（快照加 `bundles`，新方法 `installBundle`）、`src/features/updater/host/market.mjs`、`marketInstall.mjs`、`marketListing.mjs`；模拟数据 `tests/regression/plugin/pluginPageMocks.ts`。
-4. **界面**：`PluginMarketBrowse.tsx`、新的套装卡片和对话框、`PluginMarket.css`、`marketSearch.ts`、文案 `src/i18n/sections/settings/pluginMarket.ts`；回归页 `tests/regression/plugin/plugin-market.tsx` 加断言。
-5. **新手引导的一幕**：`src/windows/onboarding/`。
+3. **宿主服务**：`packages/plugin-services/src/services/market.mjs`（快照加 `bundles`，新方法 `installBundle`）、`src/desktop/ui/features/updater/host/market.mjs`、`marketInstall.mjs`、`marketListing.mjs`；模拟数据 `tests/regression/plugin/pluginPageMocks.ts`。
+4. **界面**：`PluginMarketBrowse.tsx`、新的套装卡片和对话框、`PluginMarket.css`、`marketSearch.ts`、文案 `src/desktop/ui/i18n/sections/settings/pluginMarket.ts`；回归页 `tests/regression/plugin/plugin-market.tsx` 加断言。
+5. **新手引导的一幕**：`src/desktop/ui/windows/onboarding/`。
 
 ## 二、先试再装
 
@@ -191,7 +191,7 @@
 0. **真机验证（先做，约两天，决定做不做）**：做一个最小的试用页，在 Windows 和 Mac 的设置窗口里各打开一次，逐项试：看不看得到 `window.__TAURI_INTERNALS__`、`window.ipc`、`chrome.webview`、`webkit.messageHandlers`；调一个 Tauri 命令；连宿主的 WebSocket；`fetch`、图片、WebRTC、表单、把自己导航走；死循环时设置窗口卡不卡。结果写进 `docs/investigations/`。任何一项能碰到命令或用户数据，就停在 (a)，或者改用不经过 Tauri 的独立 WebView（[macos-webview.md](../../architecture/history/macos-webview.md) 里评估过的 wry 那条路，工作量再加一档）。
 1. **作者工具**：`packages/plugin-cli/src/shots/`（`harness.mjs` 加试用模式，`bundle.mjs` 出压缩过的单个网页）、`fuyu-plugin check` 加检查（选了试用就得有示例数据、岛上代码不碰 `localStorage` 和网络）、`packages/plugin-manifest/`（新字段）、文档 `docs/plugins/screenshots.md`、`package.md`。
 2. **索引和 CI**：`packages/plugin-market/src/index-format.mjs`（可选的 `demo`）、`v3-market.md`、`contracts.md`；市场仓库的 `scripts/v3/` 构建并上传试用包。
-3. **宿主和 Rust**：`src/features/updater/host/` 加下载和缓存（照 `marketMedia.mjs` 的做法）、`market/v1` 加一个方法；`src-tauri/src/plugin_kernel/protocol.rs` 加试用路径和回应头，配 Rust 测试。
+3. **宿主和 Rust**：`src/desktop/ui/features/updater/host/` 加下载和缓存（照 `marketMedia.mjs` 的做法）、`market/v1` 加一个方法；`src-tauri/src/plugin_kernel/protocol.rs` 加试用路径和回应头，配 Rust 测试。
 4. **界面**：`PluginMarketDetailModal.tsx`、`PluginMarketDetailTabs.tsx`（或截图条旁边的「试用」按钮）、新组件、`PluginMarket.css`、文案；回归页断言 iframe 的 `sandbox` 属性、没有试用包时不出现入口。
 5. **给官方插件开**：等 E77.6 的示例数据合入后逐个选择加入，每个在两个系统上点一遍。
 6. **对第三方开放**（E77.8.5，2026-12-04）：试用放进单独的试用窗口后，第三方插件的详情也显示「试用」；试用包和安装包一样由市场 CI 从审核过的提交打出。

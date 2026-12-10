@@ -61,7 +61,7 @@ test("a release bump that changes only the app version does not call for cargo t
   assert.equal(needsRust(bump, versionOnly), false);
   assert.equal(needsRust([...bump, "src-tauri/src/lib.rs"], versionOnly), true);
   assert.deepEqual(checksFor(bump, versionOnly), { frontend: "release", rust: false });
-  assert.deepEqual(checksFor([...bump, "src/main.tsx"], versionOnly), { frontend: "full", rust: false });
+  assert.deepEqual(checksFor([...bump, "src/desktop/ui/main.tsx"], versionOnly), { frontend: "full", rust: false });
   assert.deepEqual(checksFor(bump, () => false), { frontend: "full", rust: true });
   assert.equal(releaseBumpOnly(["docs/releases/v0.3.6.md"], versionOnly), false);
 });

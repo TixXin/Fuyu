@@ -7,7 +7,7 @@ import {
   MAX_HIDDEN,
   normalizeHiddenSessions,
   unhideSession,
-} from "../../../src/features/agent-status/hiddenSessions.ts";
+} from "../../../src/desktop/ui/features/agent-status/hiddenSessions.ts";
 
 const session = (sessionId, updatedAt, provider = "claudeCode") => ({ provider, sessionId, updatedAt });
 
@@ -32,7 +32,7 @@ test("a removed session with a known turn comes back only when a new turn starts
 });
 
 test("looked-at turns are kept across restarts, newest first when trimmed", async () => {
-  const { markSeen, normalizeSeen, MAX_SEEN } = await import("../../../src/features/agent-status/unseen.ts");
+  const { markSeen, normalizeSeen, MAX_SEEN } = await import("../../../src/desktop/ui/features/agent-status/unseen.ts");
   assert.deepEqual(normalizeSeen({ "claudeCode:a": 5, "codex:b": "x" }), { "claudeCode:a": 5 });
   assert.deepEqual(normalizeSeen(null), {});
   let turns = { since: 0, seen: {} };

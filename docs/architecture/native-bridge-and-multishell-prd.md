@@ -161,7 +161,7 @@ sequenceDiagram
 
 - **目标**：不破坏默认「开机即显灵动岛」的体验，同时解除「必须开着 `main` 窗口，托盘插件命令和全局快捷键才能工作」的历史耦合。
 - **核心改动**：
-  1. 将 `useTrayMenuCommands` 等非 UI 协调逻辑从 `src/windows/island/` 迁至宿主/Rust 侧直接同步；
+  1. 将 `useTrayMenuCommands` 等非 UI 协调逻辑从 `src/desktop/ui/windows/island/` 迁至宿主/Rust 侧直接同步；
   2. 新增「桌面形态」设置组：允许独立开关「灵动岛（主窗口）」「桌面小组件」「侧边翼」；至少保留系统托盘常驻；
   3. 关闭灵动岛时**真正销毁 `main` WebView 释放内存**，开启时按需重建，桌面小组件与手机远控继续正常运转。
 

@@ -30,7 +30,7 @@
 
 ## 三、桌面小组件开放与独立桌面层
 
-1. **第三方 `island.widget/v1` 上桌面**：`src/features/desktop-widgets/plugin/settings.tsx` 动态发现已加载且支持 `s`/`m`/`l` 尺寸的第三方插件小组件，在「设置 → 外观 → 桌面组件」提供开关。
+1. **第三方 `island.widget/v1` 上桌面**：`src/desktop/ui/features/desktop-widgets/plugin/settings.tsx` 动态发现已加载且支持 `s`/`m`/`l` 尺寸的第三方插件小组件，在「设置 → 外观 → 桌面组件」提供开关。
 2. **独立插件窗口桌面层**：`windows/v1`（`ctx.windows.create` / `update`）支持可选 `layer?: "normal" | "desktop"`（默认 `"normal"`），与 `alwaysOnTop: true` 互斥；`desktop` 层复用 `win32/desktop_layer.rs` 与 `macos/desktop_layer.rs` 附着在壁纸之上、普通窗口之下，且受 `plugin-windows/v1` 的 `hideAll` 护栏统一管辖。
 
 ## 四、本地伴生服务（Local Companion）推荐模式

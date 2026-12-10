@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { advanceClock, alignClock, clockPosition, hasTimeline, holdIntentTimeline, keepIslandTimeline, NO_CLOCK, settleClockAt, startClockAt } from "../../../src/features/media/trackClock.ts";
+import { advanceClock, alignClock, clockPosition, hasTimeline, holdIntentTimeline, keepIslandTimeline, NO_CLOCK, settleClockAt, startClockAt } from "../../../src/desktop/ui/features/media/trackClock.ts";
 
 test("players that report no position are timed by the island", () => {
   assert.equal(hasTimeline({ positionMs: 0, durationMs: 0 }), false);

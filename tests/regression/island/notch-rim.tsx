@@ -1,17 +1,17 @@
 import { act, StrictMode, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/windows/island/IslandApp";
-import "../../../src/windows/island/topEdge";
-import { IslandShell } from "../../../src/windows/island/IslandShell";
-import { applyIslandNotch, notchFittedWidth } from "../../../src/windows/island/notch";
-import type { IslandNotch } from "../../../src/windows/island/api";
-import type { NotchRimView } from "../../../src/windows/island/notch-rim/NotchRim";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settings";
-import { NOTCH_RIM_STYLES, notchRimLook, type NotchRimLook, type NotchRimStyle } from "../../../src/lib/settings/notchRimSettings";
-import { useIslandContributions } from "../../../src/features/plugin-kernel/useIslandContributions";
-import type { IslandContribution } from "../../../src/features/plugin-kernel/islandContributions";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/windows/island/IslandApp";
+import "../../../src/desktop/ui/windows/island/topEdge";
+import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
+import { applyIslandNotch, notchFittedWidth } from "../../../src/desktop/ui/windows/island/notch";
+import type { IslandNotch } from "../../../src/desktop/ui/windows/island/api";
+import type { NotchRimView } from "../../../src/desktop/ui/windows/island/notch-rim/NotchRim";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
+import { NOTCH_RIM_STYLES, notchRimLook, type NotchRimLook, type NotchRimStyle } from "../../../src/desktop/ui/lib/settings/notchRimSettings";
+import { useIslandContributions } from "../../../src/desktop/ui/features/plugin-kernel/useIslandContributions";
+import type { IslandContribution } from "../../../src/desktop/ui/features/plugin-kernel/islandContributions";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 mockIPC((command) => {

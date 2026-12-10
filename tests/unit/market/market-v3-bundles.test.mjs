@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createMarketService } from "../../../src/features/updater/host/market.mjs";
+import { createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 import { createMarketWorld } from "./market-v3-fixtures.mjs";
 
 const text = (zh, en) => ({ "zh-CN": zh, en });

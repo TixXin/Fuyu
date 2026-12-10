@@ -2,7 +2,7 @@
 
 > **日期**：2026-11-17
 > **问题**：全网调研主流现代桌面效率软件与平台设计规范，盘点浮屿当前全部 23 个侧边栏页面（共 50 个分类与子标签）的交互与视觉痛点，给出完整的设置窗口优化设计与分批实施计划。
-> **搜索范围**：Apple macOS Human Interface Guidelines、Microsoft Windows 11 Fluent 2 设计规范、Nielsen Norman Group（NN/g）复杂设置渐进式披露研究、Raycast、Linear、Cursor、CleanShot X、Paste、Things 3，以及桌面刘海/灵动岛同类工具（Alcove、NotchNook、BoringNotch、DynamicLake）；并逐行审计本仓 `src/windows/settings/` 与 `src/features/*/` 下全部设置源码。
+> **搜索范围**：Apple macOS Human Interface Guidelines、Microsoft Windows 11 Fluent 2 设计规范、Nielsen Norman Group（NN/g）复杂设置渐进式披露研究、Raycast、Linear、Cursor、CleanShot X、Paste、Things 3，以及桌面刘海/灵动岛同类工具（Alcove、NotchNook、BoringNotch、DynamicLake）；并逐行审计本仓 `src/desktop/ui/windows/settings/` 与 `src/desktop/ui/features/*/` 下全部设置源码。
 > **关联文档**：[第 1 轮设置窗口改版分析（2026-11-06）](../../research/features/settings-window-redesign.md) · [已确认的设置窗口约定](/docs/design/settings.md)
 
 ---
@@ -52,7 +52,7 @@
 
 ## 三、全仓设置窗口现状诊断全景
 
-基于 `src/features/plugin-kernel/settingsCategories.ts` 全量 23 个侧边栏入口的源码审计，当前核心摩擦归纳如下：
+基于 `src/desktop/ui/features/plugin-kernel/settingsCategories.ts` 全量 23 个侧边栏入口的源码审计，当前核心摩擦归纳如下：
 
 ```mermaid
 flowchart TD
@@ -93,7 +93,7 @@ flowchart TD
 
 ## 四、窗口外壳、概览与「基础」组优化设计
 
-### 0. 共用底座先行（`src/components/settings/`）
+### 0. 共用底座先行（`src/desktop/ui/components/settings/`）
 在逐页改造前，先补齐 3 个高频复用原语，从根源防止各模块各自造轮子：
 1. **`SettingsSecretRow`**：统一 API Key / 授权码 / Token 的输入（`password` 框 + 明文切换可选）、已保存状态提示（支持直接粘贴新值覆盖替换，不再像 Bark 那样必须先点清除）、可选「测试」动作，以及危险删除/重置的 4 秒行内确认。
 2. **`SettingsFolderRow`**：统一目录展示、调用 Tauri `dialog` 选择文件夹、调用 `opener` 打开所在目录、恢复默认路径。
@@ -244,14 +244,14 @@ flowchart LR
 
 | 阶段 | 包含范围 | 核心交付物 | 必跑验证 |
 |---|---|---|---|
-| **Phase 1：共用底座与全站轻量快赢** | `src/components/settings/` + 全站 2～3 项下拉改分段 + 24 处裸页脚改 `SettingsFootnote` + 移除 4 处 `window.confirm` | 新增 `SettingsSecretRow`、`SettingsFolderRow`、行内二次确认；录屏/文件中转/位置/快捷键页脚统一 | `pnpm check` + `pnpm build` + `pnpm test:regression settings settings-search` |
+| **Phase 1：共用底座与全站轻量快赢** | `src/desktop/ui/components/settings/` + 全站 2～3 项下拉改分段 + 24 处裸页脚改 `SettingsFootnote` + 移除 4 处 `window.confirm` | 新增 `SettingsSecretRow`、`SettingsFolderRow`、行内二次确认；录屏/文件中转/位置/快捷键页脚统一 | `pnpm check` + `pnpm build` + `pnpm test:regression settings settings-search` |
 | **Phase 2：「基础」组体验升级** | `generalData`、`generalSync`、`generalApi`、`theme`、`themeStyle`、`appearanceCollapsed`、`behavior`、`behaviorTuck`、`shortcuts` | 液态玻璃 21 行拆 3 组 + 预设卡片；外观吸顶紧凑预览；中心图案实时动画小样与条件显隐；贴边 4 开关合并 `SettingsMultiChoice`；同步未配置态渐进折叠；剪贴板键盘速查表 | `pnpm settings:index` + `pnpm check` + `pnpm test:regression settings liquid-glass tucked-hover` |
 | **Phase 3：「功能」组（剪贴板与截图）** | `clipboard`（3 Tab）、`screenshot`（2 Tab） | 剪贴板 10 行/14 行长墙拆组 + 弹窗形态/定位微缩示意图 + 常用语空状态与假行清理；截图行为置顶、热键下移 | `pnpm settings:index` + `pnpm check` + `pnpm test:regression settings clipboard screenshot` |
 | **Phase 4：「功能」组（其余 8 页）** | `todos`、`calendar`、`music`（3 Tab）、`translation`、`shelf`、`voiceInput`、`behaviorAlerts`、`messages` | 待办/歌词目录选择器 + 新建项目按钮；日历取消按钮与 URL 明文修复；歌词非逐字预览修复与就地开启；翻译连通性测试；邮箱空状态修复与 IMAP 预设；计时器试听与页内热键 | `pnpm settings:index` + `pnpm check` + `pnpm test:regression settings calendar timer` |
 | **Phase 5：「AI Agent」组收口** | `agentRings`、`agentPush`、`agentSessions`、`agentAlerts`、`cc-connect` | 用量环拆组与微缩双环预览；`CcConnectSection` / `CcConnectSetup` 迁移至 `SettingsGroup` 卡片体系；Bark Key 原地替换；卡片光效示意 | `pnpm settings:index` + `pnpm check` + `pnpm test:regression settings claude-usage onboarding-push` |
 | **Phase 6：「扩展」组与「关于」页收尾** | `pluginsV3`、`themeMarket`、`market`、`pluginsDev`、`about` | `pluginsV3` 9 列诊断表精简为 5 核心列 + 顶栏对齐；`pluginsDev` 默认展开修复；主题市场筛选与容器统一；关于页窄列控件优化 | `pnpm settings:index` + `pnpm check` + `pnpm test:regression settings plugins-v3 version-history` |
 
-> **实施铁律**：任何新增、删除或改名 `SettingsRow` 的批次，必须在同一次提交中运行 `pnpm settings:index` 同步更新 `src/windows/settings/searchIndex.json`，并通过浅色岛对比度检查（≥ 4.5:1 / 3:1）与 `prefers-reduced-motion` 检查。
+> **实施铁律**：任何新增、删除或改名 `SettingsRow` 的批次，必须在同一次提交中运行 `pnpm settings:index` 同步更新 `src/desktop/ui/windows/settings/searchIndex.json`，并通过浅色岛对比度检查（≥ 4.5:1 / 3:1）与 `prefers-reduced-motion` 检查。
 
 ---
 

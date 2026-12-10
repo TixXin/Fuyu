@@ -1,9 +1,9 @@
 import { act, StrictMode, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
+import "../../../src/desktop/ui/styles/tokens.css";
 import { createSlots } from "@fuyu/plugin-base/client";
 import { SLOT_THEME } from "@fuyu/plugin-base/protocol";
-import { PluginSlotItems } from "../../../src/features/plugin-kernel/PluginSlot";
+import { PluginSlotItems } from "../../../src/desktop/ui/features/plugin-kernel/PluginSlot";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

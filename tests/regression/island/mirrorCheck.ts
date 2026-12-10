@@ -1,7 +1,7 @@
 import { act } from "react";
-import { captureBarMirror } from "../../../src/features/plugin-kernel/barMirrorCapture";
-import { endBarMirrorWatch, holdBarMirrorWatch } from "../../../src/features/plugin-kernel/barMirrorWatch";
-import { paintMirror } from "../../../src/windows/settings/island-layout/mirrorPaint";
+import { captureBarMirror } from "../../../src/desktop/ui/features/plugin-kernel/barMirrorCapture";
+import { endBarMirrorWatch, holdBarMirrorWatch } from "../../../src/desktop/ui/features/plugin-kernel/barMirrorWatch";
+import { paintMirror } from "../../../src/desktop/ui/windows/settings/island-layout/mirrorPaint";
 
 const TOLERANCE = 1;
 const LOOKS = ["color", "background-color", "opacity", "border-top-left-radius", "font-size", "font-weight"];

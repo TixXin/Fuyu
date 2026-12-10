@@ -125,7 +125,7 @@
 | `fuyu-plugin preview --watch`：不装浮屿在浏览器里点岛上页面，示例数据应答调用 | `packages/plugin-cli/src/preview/` | 界面调试够用：真浏览器有 DevTools、改了自动刷新。文档没把它当调试工具讲 |
 | `fuyu-plugin shots`、示例数据 `shots/sample.ts` | `docs/plugins/screenshots.md` | 就是模拟数据，能推事件 |
 | `fuyu-plugin check` | 清单、试构建、审核扫描 | 静态检查够用 |
-| 设置 → 插件：状态、启动失败原因、CPU、定时器、监听器、未声明的服务和网络、安全模式、二分排查 | `src/windows/settings/`、`host/status.mjs` | 能看到「失败了」和一段错误，看不到插件自己打的日志 |
+| 设置 → 插件：状态、启动失败原因、CPU、定时器、监听器、未声明的服务和网络、安全模式、二分排查 | `src/desktop/ui/windows/settings/`、`host/status.mjs` | 能看到「失败了」和一段错误，看不到插件自己打的日志 |
 | 插件详情的访问记录（服务、域名、路径、程序） | E88.3.1 | 看权限和网络够用 |
 | `pnpm lab` 实验台、`pnpm plugin:dev` | 仓库内部 | 只给浮屿自己的开发者，第三方用不到 |
 | 宿主日志缓冲（200 条）、`log` 通知（只转 warn / error） | `host/logs.mjs`、`host/main.mjs` | Rust 只 `eprintln!`，正式版看不到；插件的 `console.log` 进宿主标准错误后同样丢掉 |
@@ -168,7 +168,7 @@
 | 类型和文档 | 手写 `.d.mts`，没有生成的 API 参考；VitePress 文档站只有中文，没有 `llms.txt`；npm 包里带一份 `docs/` | `packages/plugin-base/src/index.d.mts`、`docs/plugins/` |
 | 兼容 | `engines.fuyu` 必填，市场按它挑版本，宿主按它校验（dev 插件跳过）；服务和插槽靠名字里的 `/v1` 区分；没有 `since` 记录，没有弃用提示 | `packages/plugin-manifest/src/manifest.mjs`、`packages/plugin-market/src/select.mjs`、`packages/plugin-base/src/host/sources.mjs` |
 | 预览和截图 | 只覆盖 `island.page/v1`、`island.collapsed/v1`，宿主部分不跑，外观只有默认值 | `packages/plugin-cli/src/preview/`、`docs/plugins/screenshots.md` |
-| 性能 | 插件详情有累计 CPU、`apply` 耗时、计时器、监听器、连接数、错误数；诊断页有宿主进程的内存和 CPU、按插件排序；设置里有安全模式和插件二分 | `src/windows/settings/PluginDetailTabs.tsx`、`PluginDiagnosticsPage.tsx`、`pluginBisect.ts`、`packages/plugin-base/src/host/usage.mjs` |
+| 性能 | 插件详情有累计 CPU、`apply` 耗时、计时器、监听器、连接数、错误数；诊断页有宿主进程的内存和 CPU、按插件排序；设置里有安全模式和插件二分 | `src/desktop/ui/windows/settings/PluginDetailTabs.tsx`、`PluginDiagnosticsPage.tsx`、`pluginBisect.ts`、`packages/plugin-base/src/host/usage.mjs` |
 | VS Code 扩展 | 只处理 `vscode://tixxin.fuyu/focus` 链接，把 agent 会话的终端切到前面，和写插件无关 | `packages/vscode-extension/` |
 | 其他毛糙处 | `--inspect` 在 Windows 打包的 Node 上没验过；`migrate-from-v2.md` 对照表都是「待补」；换签名密钥「待补」；文档中文而 AGENTS.md 和命令行输出是英文 | E89 交接、`docs/plugins/cli.md` |
 

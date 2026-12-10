@@ -1,8 +1,8 @@
 import { act } from "react";
 import { marketV1, pluginConfigV1 } from "@fuyu/plugin-services";
-import type { TRANSLATIONS } from "../../../src/i18n";
-import { ROSTER_KEY, ROSTER_LOCAL_KEY, type RosterItem } from "../../../src/lib/plugin-roster/roster";
-import { loadRoster, loadRosterLocal, saveRoster, saveRosterLocal } from "../../../src/lib/plugin-roster/storage";
+import type { TRANSLATIONS } from "../../../src/desktop/ui/i18n";
+import { ROSTER_KEY, ROSTER_LOCAL_KEY, type RosterItem } from "../../../src/desktop/ui/lib/plugin-roster/roster";
+import { loadRoster, loadRosterLocal, saveRoster, saveRosterLocal } from "../../../src/desktop/ui/lib/plugin-roster/storage";
 import { configCalls, market, windowServices } from "./pluginPageMocks";
 
 interface RosterCheckTools {

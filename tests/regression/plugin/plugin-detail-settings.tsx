@@ -2,19 +2,19 @@ import { act, StrictMode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { commandsV1, pluginConfigV1, type CommandItem } from "@fuyu/plugin-services";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/SettingsWindow.css";
-import "../../../src/windows/settings/PluginPage.css";
-import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS } from "../../../src/i18n";
-import type { AccessReader } from "../../../src/windows/settings/PluginAccessRecord";
-import { normalizeAccess } from "../../../src/windows/settings/pluginAccess";
-import type { InstalledEntry } from "../../../src/windows/settings/pluginEntries";
-import type { PluginDetailTab } from "../../../src/windows/settings/pluginPageHandoff";
-import type { DiagnosisLinks } from "../../../src/windows/settings/PluginDiagnosisTab";
-import type { PluginDiagnosis } from "../../../src/windows/settings/pluginDiagnosis";
-import type { PluginStatus } from "../../../src/windows/settings/usePluginHostStatus";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
+import "../../../src/desktop/ui/windows/settings/PluginPage.css";
+import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
+import type { AccessReader } from "../../../src/desktop/ui/windows/settings/PluginAccessRecord";
+import { normalizeAccess } from "../../../src/desktop/ui/windows/settings/pluginAccess";
+import type { InstalledEntry } from "../../../src/desktop/ui/windows/settings/pluginEntries";
+import type { PluginDetailTab } from "../../../src/desktop/ui/windows/settings/pluginPageHandoff";
+import type { DiagnosisLinks } from "../../../src/desktop/ui/windows/settings/PluginDiagnosisTab";
+import type { PluginDiagnosis } from "../../../src/desktop/ui/windows/settings/pluginDiagnosis";
+import type { PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 
 const locale = "zh-CN";
 const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -63,9 +63,9 @@ mockIPC((command, payload) => {
   return null;
 });
 
-const { windowServices } = await import("../../../src/features/plugin-kernel/services");
-const { windowSlots } = await import("../../../src/features/plugin-kernel/slots");
-const { PluginDetailModal } = await import("../../../src/windows/settings/PluginDetailModal");
+const { windowServices } = await import("../../../src/desktop/ui/features/plugin-kernel/services");
+const { windowSlots } = await import("../../../src/desktop/ui/features/plugin-kernel/slots");
+const { PluginDetailModal } = await import("../../../src/desktop/ui/windows/settings/PluginDetailModal");
 
 const t = TRANSLATIONS[locale].settings.pluginHost.page.detail;
 const ta = t.access;

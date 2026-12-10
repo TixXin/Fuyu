@@ -13,7 +13,7 @@ use super::builtins_file;
 use crate::user_error::UserError;
 
 pub(crate) const CHANGED_EVENT: &str = "builtin-plugins-changed";
-const CATALOG: &str = include_str!("../../../src/features/builtins.json");
+const CATALOG: &str = include_str!("../../../src/desktop/ui/features/builtins.json");
 const CATALOG_FORMAT: u32 = 1;
 const DIR: &str = "plugins-v3";
 const FILE: &str = "plugins.yml";

@@ -1,6 +1,6 @@
 # 待办的优先级、颜色与效率偏好
 
-> 任务：[C72](/docs/tasks/0-archive/C/C72.md)（issue #323）、[C114.1](/docs/tasks/0-archive/C/C114.1.md)（issue #828）。代码在 `src/features/todos/`（`tags.ts`、`todoPrefs.ts`、`useTodoPrefs.ts`、`inlineSyntax.ts`、`dueReminders.ts`、`island/TodoTagMenu.tsx`）。
+> 任务：[C72](/docs/tasks/0-archive/C/C72.md)（issue #323）、[C114.1](/docs/tasks/0-archive/C/C114.1.md)（issue #828）。代码在 `src/desktop/ui/features/todos/`（`tags.ts`、`todoPrefs.ts`、`useTodoPrefs.ts`、`inlineSyntax.ts`、`dueReminders.ts`、`island/TodoTagMenu.tsx`）。
 
 ## 优先级与颜色标签
 

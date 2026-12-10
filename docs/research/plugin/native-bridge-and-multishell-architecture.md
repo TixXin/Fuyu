@@ -12,7 +12,7 @@
 | **2. 原生 Agent 读与控** | ACP（Zed/JetBrains JSON-RPC 2.0）、`codex-acp`、跨 Harness Session IR | **统一会话读层 `agents.transcript/v1`（IR 增量流）** + **三层控制路由 `agents.control/v1`**：L1 协议/Hook/PTY（复用 `approvals/v1`）→ L2 DeepLink + AX/UIA（热更新适配器插件 `@fuyu/native-agent-adapters`）→ L3 窗口截屏兜底 | **淘汰把每家 GUI 选择器写死在 Rust 主程序**（Electron 前端频繁改版，必须放在可当天热更新的市场插件里） |
 | **3. 跨端网络、手机端与商业模式** | `iroh`（QUIC + 盲中继）、Tailscale/`tsnet`、Expo（React Native）+ Paseo/Happy E2EE Relay | **React Native + Expo 手机端（共享 `@fuyu/mobile-client` TS 协议/加密层，同时支持导出自托管 Web）** + 应用层 E2EE（ECDH + AES-256-GCM）；传输三路竞速：**LAN → Tailscale → 开源自建/官方托管盲中继 WSS**；开源自建永久免费，官方托管盲中继与 APNs/FCM 离线推送走软件会员订阅覆盖服务器与 Apple Developer 成本 | **淘汰强绑海外单点中继**（大陆延迟高、见 `orca-mobile-connection.md`）；**淘汰仅靠 WebView 壳做长期旗舰手机端**（长对话滚动、键盘弹起与原生推送手感不如 Expo）；**淘汰纯 TLS 无应用层 E2EE**（中继不应能解密用户代码对话） |
 | **4. 权限与防失控护栏** | `system-control/v1`（浮屿已有 #1783）、`agent-desktop` `STALE_REF` 隔离 | 直接扩展浮屿现有 **`system-control/v1` L0–L3 授权体系**：新增 `computer:read`（L1）与 `computer:control`（L2，默认关闭、设置页显式授权、敏感应用硬黑名单、锁屏自动拒绝、限速、审计日志、全局快捷键急停） | **淘汰「装上插件即可静默操控全桌面」的同权模式**（间接提示词注入可诱导操控密码管理器/终端，风险不可接受） |
-| **5. 多形态壳与岛屿插件化** | Tauri 2 无头托盘守护进程 + 按需创建/休眠 WebView + Cordis 服务总线 | **渐进式解耦为 Headless Kernel + Pluggable Shells**：先把耦合在 `main` 窗口的全局 runner 迁至无头内核/独立协调层，让 `desktop-widgets`、`mobile-bridge`、`island` 成为平级形态壳，支持关闭主岛仅留桌面组件或远控 | **淘汰现在推倒重写 `src/windows/island`**（当前已有 `islandContributions.ts` 与 22 个内置插件，推倒重写无新增用户价值） |
+| **5. 多形态壳与岛屿插件化** | Tauri 2 无头托盘守护进程 + 按需创建/休眠 WebView + Cordis 服务总线 | **渐进式解耦为 Headless Kernel + Pluggable Shells**：先把耦合在 `main` 窗口的全局 runner 迁至无头内核/独立协调层，让 `desktop-widgets`、`mobile-bridge`、`island` 成为平级形态壳，支持关闭主岛仅留桌面组件或远控 | **淘汰现在推倒重写 `src/desktop/ui/windows/island`**（当前已有 `islandContributions.ts` 与 22 个内置插件，推倒重写无新增用户价值） |
 
 ---
 

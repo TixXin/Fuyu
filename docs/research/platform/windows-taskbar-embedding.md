@@ -50,7 +50,7 @@
 
 ### 放到岛屿上要做什么
 
-现有代码：吸附边是 `src-tauri/src/island/state.rs` 的 `Edge { Top, Left, Right, Bottom }`，底边吸附在 `island/bottom_edge.rs`，设置页的选项在 `src/windows/settings/sections/PositionSettingsSection.tsx`，前端类型是 `src/lib/settings/api.ts` 的 `IslandDockEdge`。
+现有代码：吸附边是 `src-tauri/src/island/state.rs` 的 `Edge { Top, Left, Right, Bottom }`，底边吸附在 `island/bottom_edge.rs`，设置页的选项在 `src/desktop/ui/windows/settings/sections/PositionSettingsSection.tsx`，前端类型是 `src/desktop/ui/lib/settings/api.ts` 的 `IslandDockEdge`。
 
 1. **新的吸附位置**：`Edge` 加 `Taskbar`，前端 `IslandDockEdge` 加 `"taskbar"`，设置页「吸附到」加「任务栏」（只在 Windows 显示）。这会改写到设置里的值，旧版本读到 `taskbar` 要能退回默认（对外契约，见 contracts.md）。
 2. **窗口样式**（`src-tauri/src/win32/` 里加一个 `taskbar_owner.rs` 之类）：`FindWindowW("Shell_TrayWnd")`（副屏用 `Shell_SecondaryTrayWnd`，按岛所在显示器挑）；`SetWindowLongPtrW(GWLP_HWNDPARENT, tray)`；加 `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`。离开任务栏吸附时把 owner 设回 0、样式还原。

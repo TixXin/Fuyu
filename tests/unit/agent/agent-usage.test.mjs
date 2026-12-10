@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isStale, shownUsagePercent, tightestWindow, untilReset, usageLevel } from "../../../src/features/agent-status/usage.ts";
+import { isStale, shownUsagePercent, tightestWindow, untilReset, usageLevel } from "../../../src/desktop/ui/features/agent-status/usage.ts";
 
 const window = (name, used, resetsAt = null) => ({ name, used, resetsAt });
 
@@ -29,8 +29,8 @@ test("primary quota windows win over auxiliary model limits, falling back when p
 });
 
 test("one usage line per agent that reports numbers, and the card names the source", async () => {
-  const { EMPTY_USAGES, hasUsageNumbers, usageLineCount, usageSourceLines } = await import("../../../src/features/agent-status/usage.ts");
-  const { zhCN } = await import("../../../src/i18n/sections/claudeUsage.ts");
+  const { EMPTY_USAGES, hasUsageNumbers, usageLineCount, usageSourceLines } = await import("../../../src/desktop/ui/features/agent-status/usage.ts");
+  const { zhCN } = await import("../../../src/desktop/ui/i18n/sections/claudeUsage.ts");
   const usage = (overrides = {}) => ({ updatedAt: 0, fiveHour: window("", 10), sevenDay: null, models: [], plan: null, ...overrides });
   assert.equal(usageLineCount(EMPTY_USAGES), 0);
   assert.equal(usageLineCount({ ...EMPTY_USAGES, claude: usage() }), 1);
@@ -42,8 +42,8 @@ test("one usage line per agent that reports numbers, and the card names the sour
 });
 
 test("an old snapshot gets one stale line in days with the reason, not two times in different units", async () => {
-  const { usageSourceLines } = await import("../../../src/features/agent-status/usage.ts");
-  const { zhCN, en } = await import("../../../src/i18n/sections/claudeUsage.ts");
+  const { usageSourceLines } = await import("../../../src/desktop/ui/features/agent-status/usage.ts");
+  const { zhCN, en } = await import("../../../src/desktop/ui/i18n/sections/claudeUsage.ts");
   const usage = { updatedAt: 0, fiveHour: window("", 29), sevenDay: null, models: [], plan: null, source: "hud" };
   const now = 2758 * 60_000;
   assert.deepEqual(usageSourceLines(usage, now, zhCN), [
@@ -56,7 +56,7 @@ test("an old snapshot gets one stale line in days with the reason, not two times
 });
 
 test("a window that reset after the snapshot was taken is dropped", async () => {
-  const { liveUsage } = await import("../../../src/features/agent-status/usage.ts");
+  const { liveUsage } = await import("../../../src/desktop/ui/features/agent-status/usage.ts");
   const hour = 60 * 60_000;
   const usage = { updatedAt: 0, fiveHour: window("", 29, 2 * hour), sevenDay: window("", 46, 100 * hour), models: [window("Fable", 24, 3 * hour)], plan: null };
   assert.deepEqual(liveUsage(usage, hour), usage);

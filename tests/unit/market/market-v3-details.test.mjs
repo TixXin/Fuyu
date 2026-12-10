@@ -8,7 +8,7 @@ import { startHost } from "@fuyu/plugin-base/host";
 import { marketV1 } from "@fuyu/plugin-services";
 import { packFiles, sha256Hex } from "../../../packages/plugin-manifest/src/index.mjs";
 import { publicKeyOf, signCommit, signText } from "../../../packages/plugin-market/src/index.mjs";
-import { createMarketService } from "../../../src/features/updater/host/market.mjs";
+import { createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-11-18T12:00:00Z");
@@ -293,7 +293,7 @@ test("details reads local manual .fuyu docs and metadata offline without network
       JSON.stringify({ format: 1, plugins: [{ id: "updater", kind: "essential", root: "updater", host: "host/index.mjs", background: [], provides: ["market/v1"] }] }),
     );
     mkdirSync(join(builtinsDir, "updater", "host"), { recursive: true });
-    const entryUrl = new URL("../../../src/features/updater/host/index.mjs", import.meta.url).href;
+    const entryUrl = new URL("../../../src/desktop/ui/features/updater/host/index.mjs", import.meta.url).href;
     writeFileSync(join(builtinsDir, "updater", "host", "index.mjs"), `export { name, apply } from ${JSON.stringify(entryUrl)};\n`);
 
     host = await startHost({ dir: root, builtins: builtinsDir, appVersion: "0.3.11" });

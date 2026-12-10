@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { longBarPlace } from "../../../src/features/screenshot/selection.ts";
+import { longBarPlace } from "../../../src/desktop/ui/features/screenshot/selection.ts";
 
 const view = { width: 1000, height: 700 };
 const box = { width: 176, height: 400 };

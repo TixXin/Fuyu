@@ -2,15 +2,15 @@ import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import { I18nProvider } from "../../../src/i18n";
+import "../../../src/desktop/ui/styles/tokens.css";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { agentsV1, screenshotActionsV1, translatorV1, type AgentSessionEntry } from "@fuyu/plugin-services";
-import { windowServices } from "../../../src/features/plugin-kernel/services";
-import "../../../src/features/file-shelf/plugin/services.ts";
-import { ScreenshotNotice, ScreenshotNoticeActions } from "../../../src/features/screenshot/ScreenshotNotice";
-import { useScreenshotNotice } from "../../../src/features/screenshot/useScreenshotNotice";
-import { useScreenshotCard } from "../../../src/features/screenshot/useScreenshotCard";
-import { useScreenshotText } from "../../../src/features/screenshot/useScreenshotText";
+import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
+import "../../../src/desktop/ui/features/file-shelf/plugin/services.ts";
+import { ScreenshotNotice, ScreenshotNoticeActions } from "../../../src/desktop/ui/features/screenshot/ScreenshotNotice";
+import { useScreenshotNotice } from "../../../src/desktop/ui/features/screenshot/useScreenshotNotice";
+import { useScreenshotCard } from "../../../src/desktop/ui/features/screenshot/useScreenshotCard";
+import { useScreenshotText } from "../../../src/desktop/ui/features/screenshot/useScreenshotText";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 

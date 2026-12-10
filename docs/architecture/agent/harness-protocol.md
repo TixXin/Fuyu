@@ -42,7 +42,7 @@ Schema 和示例在 [protocol/](protocol/)：
 | `protocol` | 协议版本，现在是 `1`。三种描述都有这个字段，不兼容的改动才加一 |
 | `id` | 驼峰，`[a-z][A-Za-z0-9]{0,31}`，和现有的 provider id 一致（`claudeCode`、`traeCn`）。写进 `agent-status.json`、会话 key、设置里的隐藏列表，定了就不改 |
 | `name` | 显示名，`{ "zh-CN": …, "en": … }`；两种语言一样时可以只写一个字符串 |
-| `icon` | 品牌图标的文件名，放在 `src/assets/brands/`，来源写进同目录的 `README.md` |
+| `icon` | 品牌图标的文件名，放在 `src/desktop/ui/assets/brands/`，来源写进同目录的 `README.md` |
 | `aliases` | 改名前的旧 id，读旧数据时认 |
 
 ### 形态 `forms`

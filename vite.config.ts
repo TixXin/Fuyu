@@ -16,8 +16,8 @@ function stripDevI18nPlugin() {
       if (!importer || importer.startsWith("\0")) return null;
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
       const cleanId = resolved?.id.split("?")[0].replace(/\\/g, "/");
-      if (cleanId?.endsWith("/src/i18n/devFallback.ts")) return VIRTUAL_DEV_I18N_ID;
-      if (cleanId?.endsWith("/src/i18n/translations.ts")) return VIRTUAL_PROD_TRANSLATIONS_ID;
+      if (cleanId?.endsWith("/src/desktop/ui/i18n/devFallback.ts")) return VIRTUAL_DEV_I18N_ID;
+      if (cleanId?.endsWith("/src/desktop/ui/i18n/translations.ts")) return VIRTUAL_PROD_TRANSLATIONS_ID;
       return null;
     },
     load(id: string) {
@@ -40,11 +40,11 @@ export default defineConfig(async () => ({
         manualChunks(id) {
           const clean = id.replace(/\\/g, "/");
           if (
-            clean.includes("/src/i18n/sections/") &&
-            !clean.includes("/src/i18n/sections/settings/") &&
-            !clean.endsWith("/src/i18n/sections/onboarding.ts") &&
-            !clean.endsWith("/src/i18n/sections/screenshot.ts") &&
-            !clean.endsWith("/src/i18n/sections/common.ts")
+            clean.includes("/src/desktop/ui/i18n/sections/") &&
+            !clean.includes("/src/desktop/ui/i18n/sections/settings/") &&
+            !clean.endsWith("/src/desktop/ui/i18n/sections/onboarding.ts") &&
+            !clean.endsWith("/src/desktop/ui/i18n/sections/screenshot.ts") &&
+            !clean.endsWith("/src/desktop/ui/i18n/sections/common.ts")
           ) {
             return "i18n-core";
           }

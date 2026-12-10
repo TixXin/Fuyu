@@ -7,7 +7,7 @@ import { snapshotFile } from "./snapshots.mjs";
 export const MAX_AGE_DAYS = 14;
 const CODE = /\.(tsx?|jsx?|mjs|json|css)$/;
 const SOURCE = /^(src|tests|packages|vendor)\//;
-const TEXT_DIRS = ["src/i18n/sections/", "src/i18n/locales/"];
+const TEXT_DIRS = ["src/desktop/ui/i18n/sections/", "src/desktop/ui/i18n/locales/"];
 const KEY = /^\s*(?:"([^"]+)"|'([^']+)'|([A-Za-z_$][\w$]*))\??\s*:/;
 
 export function usableTable(table, { now = Date.now(), hasCommit = () => true } = {}) {

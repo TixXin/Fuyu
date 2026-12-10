@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adoptActiveTodo, isInProgress, latestStartedId, toggleStarted } from "../../../src/features/todos/activeTodos.ts";
-import { normalizeTodo } from "../../../src/features/todos/normalize.ts";
+import { adoptActiveTodo, isInProgress, latestStartedId, toggleStarted } from "../../../src/desktop/ui/features/todos/activeTodos.ts";
+import { normalizeTodo } from "../../../src/desktop/ui/features/todos/normalize.ts";
 
 const todo = (id, fields = {}) => ({ id, title: id, completed: false, createdAt: 0, ...fields });
 

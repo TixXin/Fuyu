@@ -96,7 +96,7 @@
 | 拷进来的 Cordis | `vendor/` | 不受行数和「不写注释」的约束；`vendor/README.md` 记上游版本、提交号、本地改动 |
 | 基座的 TypeScript 包（内核包装、宿主入口、插槽、命令行工具） | `packages/` 下新建的包 | 不能 import `src/` 里的任何东西，lint 检查 |
 | 基座的 Rust 部分（看管宿主、管道、「标记即服务」的宏） | 独立的 crate，和 `src-tauri` 组成一个 Cargo 工作区 | 不能依赖 `src-tauri` 里的领域模块；`unsafe` 的规则照旧 |
-| 浮屿自己的内置插件 | `src/` 下，按现有的 `features/` 逐个改造 | 遵守 `src/AGENTS.md`；第 3 阶段开头更新它的目录地图和分层规则 |
+| 浮屿自己的内置插件 | `src/` 下，按现有的 `features/` 逐个改造 | 遵守 `src/desktop/ui/AGENTS.md`；第 3 阶段开头更新它的目录地图和分层规则 |
 | 第 2 版的 SDK `packages/fuyu-plugin` 0.x | 已删除（E36.6.6，2026-11-18） | 新的 2.0 在 `packages/plugin-cli` 里，npm 上发成 `fuyu-plugin` |
 | 第 0 阶段的临时代码 | 仓库之外 | 不合入 |
 

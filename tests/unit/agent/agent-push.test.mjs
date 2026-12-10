@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_AGENT_PUSH_SETTINGS, normalizeAgentPushSettings, pushRoute } from "../../../src/features/agent-status/push/storage.ts";
-import { queuePushes, takeDuePushes } from "../../../src/features/agent-status/push/pushQueue.ts";
-import { ccConnectText, pushBody, takeoverCommands } from "../../../src/features/agent-status/push/pushText.ts";
+import { DEFAULT_AGENT_PUSH_SETTINGS, normalizeAgentPushSettings, pushRoute } from "../../../src/desktop/ui/features/agent-status/push/storage.ts";
+import { queuePushes, takeDuePushes } from "../../../src/desktop/ui/features/agent-status/push/pushQueue.ts";
+import { ccConnectText, pushBody, takeoverCommands } from "../../../src/desktop/ui/features/agent-status/push/pushText.ts";
 
 test("phone push is off by default and pushes only after 5 minutes away", () => {
   assert.deepEqual(normalizeAgentPushSettings(null), DEFAULT_AGENT_PUSH_SETTINGS);

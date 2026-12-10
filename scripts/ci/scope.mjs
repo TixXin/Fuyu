@@ -13,7 +13,7 @@ const DOC_ONLY_EXCEPTIONS_IN_RUST = new Set([
 
 const RUST_EXACT_FILES = new Set([
   "rust-toolchain.toml",
-  "src/features/builtins.json",
+  "src/desktop/ui/features/builtins.json",
   "scripts/ci/windows-release-smoke.ps1",
 ]);
 

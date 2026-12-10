@@ -1,11 +1,11 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/components/settings/SettingsGroup.css";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import { AgentRemoteHostsSettings } from "../../../src/features/agent-status/AgentRemoteHostsSettings";
-import type { CustomRemoteHost, RemoteHostStatus } from "../../../src/features/agent-status/api";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/components/settings/SettingsGroup.css";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { AgentRemoteHostsSettings } from "../../../src/desktop/ui/features/agent-status/AgentRemoteHostsSettings";
+import type { CustomRemoteHost, RemoteHostStatus } from "../../../src/desktop/ui/features/agent-status/api";
 
 const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);
 localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");

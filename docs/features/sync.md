@@ -33,4 +33,4 @@
 ## 实现位置
 
 - Rust 同步引擎、WebDAV 客户端与加密模块：`src-tauri/src/sync/`；局域网直连在 `src-tauri/src/sync/lan/`（身份与配对 `identity.rs`、`pairing.rs`、`peers.rs`，传输 `tls.rs`、`wire.rs`、`server.rs`、`client.rs`，发现 `discovery.rs`，同步后端 `store.rs`，剪贴板 `clip.rs`）。
-- 前端设置页与状态接口：`src/features/sync/`。
+- 前端设置页与状态接口：`src/desktop/ui/features/sync/`。

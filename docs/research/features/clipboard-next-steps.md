@@ -53,14 +53,14 @@
 
 | 建议名 | 内容 | 分组 | 工作量 | 涉及文件 |
 |---|---|---|---|---|
-| Mac 剪贴板权限与「只复制」模式 | 建议 2、3：探测与读取分开，主线程查 `accessBehavior`，状态显示和直达设置；首次选粘贴方式，辅助功能说明 | G | 小–中 | `src-tauri/src/macos/pasteboard.rs`、`src-tauri/src/clipboard_history/listener_macos.rs`、`system_macos.rs`、`src/features/clipboard/ClipboardRecordSettings.tsx`、`settings.ts`、i18n |
-| 粘不进去时的降级 | 建议 4、5：目标是管理员窗口时只复制并提示；远程桌面和虚拟机列表（放在终端列表旁）；「模拟键入」动作 | C | 中 | `src-tauri/src/clipboard_history/popup_place.rs`、`clipboard_io.rs`、`actions.rs`、`src-tauri/src/win32/`、`src/features/clipboard/popupActions.ts` |
-| 剪贴板小修：失效条目和输入法 | 建议 6、7 | C | 小 | `src/features/clipboard/ClipboardPopup.tsx`、`useStrayKeys.ts`、`fileEntry.ts`、`ClipboardPopupRow.tsx`、`src-tauri/src/clipboard_history/file_image.rs` |
+| Mac 剪贴板权限与「只复制」模式 | 建议 2、3：探测与读取分开，主线程查 `accessBehavior`，状态显示和直达设置；首次选粘贴方式，辅助功能说明 | G | 小–中 | `src-tauri/src/macos/pasteboard.rs`、`src-tauri/src/clipboard_history/listener_macos.rs`、`system_macos.rs`、`src/desktop/ui/features/clipboard/ClipboardRecordSettings.tsx`、`settings.ts`、i18n |
+| 粘不进去时的降级 | 建议 4、5：目标是管理员窗口时只复制并提示；远程桌面和虚拟机列表（放在终端列表旁）；「模拟键入」动作 | C | 中 | `src-tauri/src/clipboard_history/popup_place.rs`、`clipboard_io.rs`、`actions.rs`、`src-tauri/src/win32/`、`src/desktop/ui/features/clipboard/popupActions.ts` |
+| 剪贴板小修：失效条目和输入法 | 建议 6、7 | C | 小 | `src/desktop/ui/features/clipboard/ClipboardPopup.tsx`、`useStrayKeys.ts`、`fileEntry.ts`、`ClipboardPopupRow.tsx`、`src-tauri/src/clipboard_history/file_image.rs` |
 | 剪贴板性能基线和 Excel 大复制 | 建议 8、9：测打开耗时（已有 `FUYU_CLIPBOARD_TRACE`）、内存、Excel / WPS 10 万格复制耗时和闪烁，再决定读格式的改法 | D | 小–中 | `src-tauri/src/clipboard_history/open_trace.rs`、`background.rs`、`listener.rs`、`bitmap.rs`、`clipboard_io.rs`；结果写 `docs/investigations/` |
 | 剪贴板存储换 SQLite（分步） | 建议 1：先在 `docs/architecture/` 写分步计划；导出先上线；再迁移、搜索、保留策略 | D | 大 | `src-tauri/src/clipboard_history/persist.rs`、`store.rs`、`mod.rs`、`service.rs`、`deletion.rs`、`transfer.rs`、`favorites_sync.rs`、`image_protocol.rs`、`src-tauri/Cargo.toml`；`docs/architecture/contracts.md`、`data-storage.md` |
-| 插件剪贴板事件和图片 / 文件动作 | 建议 10 | E | 中 | `packages/plugin-services/src/services/clipboard.mjs`、`clipboard.d.mts`、`clipboardActions.mjs`、`src/features/clipboard/host/`、`usePopupPluginActions.ts`、`src-tauri/src/clipboard_history/host.rs` |
-| MCP 剪贴板写工具和岛上审批 | 建议 11，加建议 14 的 AI 去向说明可顺手 | C | 中 | `packages/plugin-cli/src/app/mcp.mjs`、`src-tauri/src/local_api/routes.rs`、`ask.rs`、`src-tauri/src/clipboard_history/secrets.rs`、`src/features/clipboard/ClipboardAiPromptSettings.tsx` |
-| 可见粘贴队列和拆分 | 建议 12 | C | 中 | `src-tauri/src/clipboard_history/sequence.rs`、`sequence_watch_macos.rs`、`src/features/clipboard/ClipboardPopup.tsx`、`ClipboardPopupFooter.tsx`、`popupKeys.ts` |
+| 插件剪贴板事件和图片 / 文件动作 | 建议 10 | E | 中 | `packages/plugin-services/src/services/clipboard.mjs`、`clipboard.d.mts`、`clipboardActions.mjs`、`src/desktop/ui/features/clipboard/host/`、`usePopupPluginActions.ts`、`src-tauri/src/clipboard_history/host.rs` |
+| MCP 剪贴板写工具和岛上审批 | 建议 11，加建议 14 的 AI 去向说明可顺手 | C | 中 | `packages/plugin-cli/src/app/mcp.mjs`、`src-tauri/src/local_api/routes.rs`、`ask.rs`、`src-tauri/src/clipboard_history/secrets.rs`、`src/desktop/ui/features/clipboard/ClipboardAiPromptSettings.tsx` |
+| 可见粘贴队列和拆分 | 建议 12 | C | 中 | `src-tauri/src/clipboard_history/sequence.rs`、`sequence_watch_macos.rs`、`src/desktop/ui/features/clipboard/ClipboardPopup.tsx`、`ClipboardPopupFooter.tsx`、`popupKeys.ts` |
 | （不新建）多屏全屏实测 | 建议 13 写进 C101.5、G1.20 的实测清单 | C / G | 小 | `docs/tasks/C/C101.5.md`、`docs/tasks/G/G1.20.md` |
 
 ## 详细
@@ -251,6 +251,6 @@ EcoPaste 2.0 只做 macOS，对 Windows 用户等于停止维护（推断）；�
 
 **用户声音**：GitHub issue 见正文各处链接（赞数和评论数是 REST search API 的 `reactions.total_count` 与 `comments`，不分正负表情）；HN [macOS 27.3 辅助功能警告](https://news.ycombinator.com/item?id=50752861)、[Edge Drop 帖评论](https://news.ycombinator.com/item?id=49078497)、[CliperX](https://news.ycombinator.com/item?id=48457344)；V2EX [13 款 Mac 剪贴板测评](https://www.v2ex.com/t/1186248)、[浮贴](https://global.v2ex.co/t/1217742)；[少数派](https://sspai.com/post/100668)；[WPS 社区](https://bbs.wps.cn/topic/55564)。
 
-**本仓库**：[clipboard-managers.md](clipboard-managers.md)、[clipboard-apps.md](clipboard-apps.md)、[macos-platform-apis.md](../macos/macos-platform-apis.md)、[idle-usage.md](../../investigations/performance/idle-usage.md)、[macos-memory.md](../../investigations/macos/macos-memory.md)、[clipboard-winv-lag.md](../../investigations/performance/clipboard-winv-lag.md)；代码基线读自 `src/features/clipboard/`、`src/windows/clipboard/`、`src-tauri/src/clipboard_history/`、`src-tauri/src/macos/pasteboard.rs`、`packages/plugin-services/src/services/clipboard.mjs`、`packages/plugin-cli/src/app/mcp.mjs`。
+**本仓库**：[clipboard-managers.md](clipboard-managers.md)、[clipboard-apps.md](clipboard-apps.md)、[macos-platform-apis.md](../macos/macos-platform-apis.md)、[idle-usage.md](../../investigations/performance/idle-usage.md)、[macos-memory.md](../../investigations/macos/macos-memory.md)、[clipboard-winv-lag.md](../../investigations/performance/clipboard-winv-lag.md)；代码基线读自 `src/desktop/ui/features/clipboard/`、`src/desktop/ui/windows/clipboard/`、`src-tauri/src/clipboard_history/`、`src-tauri/src/macos/pasteboard.rs`、`packages/plugin-services/src/services/clipboard.mjs`、`packages/plugin-cli/src/app/mcp.mjs`。
 
 **本机**：SQLite 合成基准脚本在本次会话的临时目录（`/private/tmp/claude-501/s/102270762064/scratchpad/bench/`），不进仓库；源码只做了浅克隆阅读，没有保存。

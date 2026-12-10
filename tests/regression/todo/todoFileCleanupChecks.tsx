@@ -1,19 +1,19 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { I18nProvider } from "../../../src/i18n";
-import type { TodosData } from "../../../src/features/todos/api";
-import { addDays } from "../../../src/features/todos/schedule";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import type { TodosData } from "../../../src/desktop/ui/features/todos/api";
+import { addDays } from "../../../src/desktop/ui/features/todos/schedule";
 import {
   TODO_LAST_SAVED_SIGNATURE_STORAGE_KEY,
   TODO_PREFS_STORAGE_KEY,
   TODO_SAVE_DIRECTORY_STORAGE_KEY,
   loadTodoPrefs,
   saveTodoPrefs,
-} from "../../../src/features/todos/storage";
-import { adoptTodoFileData, switchToTodoFile, todoFileData } from "../../../src/features/todos/todoStore";
-import type { TodoItem } from "../../../src/features/todos/types";
-import { useTodos } from "../../../src/features/todos/useTodos";
-import { getLocalDateString } from "../../../src/utils/date";
+} from "../../../src/desktop/ui/features/todos/storage";
+import { adoptTodoFileData, switchToTodoFile, todoFileData } from "../../../src/desktop/ui/features/todos/todoStore";
+import type { TodoItem } from "../../../src/desktop/ui/features/todos/types";
+import { useTodos } from "../../../src/desktop/ui/features/todos/useTodos";
+import { getLocalDateString } from "../../../src/desktop/ui/utils/date";
 import { settle, wait } from "./todoIslandImageChecks";
 
 type CheckFn = (condition: unknown, label: string) => void;

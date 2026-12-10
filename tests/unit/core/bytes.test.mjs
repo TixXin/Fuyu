@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatBytes } from "../../../src/utils/bytes.ts";
+import { formatBytes } from "../../../src/desktop/ui/utils/bytes.ts";
 
 test("byte counts read as B, KB, MB and GB", () => {
   assert.equal(formatBytes(0), "0 B");

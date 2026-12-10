@@ -6,10 +6,10 @@ import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { actionsV1, searchV1, textActionsV1 } from "@fuyu/plugin-services";
-import { SEARCH_MATCH_SCORE, SEARCH_SOURCE, actionSearchItem, actionSearchSource, refusalOf } from "../../../src/features/actions/host/searchSource.mjs";
-import { catalogItemOf } from "../../../src/features/search/host/spec.mjs";
+import { SEARCH_MATCH_SCORE, SEARCH_SOURCE, actionSearchItem, actionSearchSource, refusalOf } from "../../../src/desktop/ui/features/actions/host/searchSource.mjs";
+import { catalogItemOf } from "../../../src/desktop/ui/features/search/host/spec.mjs";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const cleanup = [];
 after(async () => {
   for (const step of cleanup.reverse()) await step();

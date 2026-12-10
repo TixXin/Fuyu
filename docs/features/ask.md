@@ -13,7 +13,7 @@
 
 ## 本地还是云端
 
-输入条左边的标识说明这次会发到哪里：「本地」是请求发往本机回环地址（Ollama、LM Studio 等），问题不离开这台电脑；「云端」是发给「设置 › AI 服务」里的云端服务。没配好模型（缺密钥或地址）时不显示标识，直接给出「去 AI 服务设置」的引导，什么也不发。标识组件 `src/components/ai-source/AiSourceBadge.tsx` 由快问、划词动作条（C191.3）、截图问 AI（C191.4）共用。
+输入条左边的标识说明这次会发到哪里：「本地」是请求发往本机回环地址（Ollama、LM Studio 等），问题不离开这台电脑；「云端」是发给「设置 › AI 服务」里的云端服务。没配好模型（缺密钥或地址）时不显示标识，直接给出「去 AI 服务设置」的引导，什么也不发。标识组件 `src/desktop/ui/components/ai-source/AiSourceBadge.tsx` 由快问、划词动作条（C191.3）、截图问 AI（C191.4）共用。
 
 ## 不做的事
 
@@ -26,12 +26,12 @@
 
 | 部分 | 位置 |
 |---|---|
-| 内置插件 `ask`（`defaultOff`）：命令 `open`、服务 `ask/v1` | `src/features/ask/host/index.mjs`、`packages/plugin-services/src/services/ask.mjs` |
-| 岛上的快问页（`onDemand`，不进页头和 Alt+数字） | `src/features/ask/AskPanel.tsx`、`AskTurnView.tsx`、`plugin/` |
-| 拼对话、裁剪、出错归类、待办标题 | `src/features/ask/conversation.ts` |
+| 内置插件 `ask`（`defaultOff`）：命令 `open`、服务 `ask/v1` | `src/desktop/ui/features/ask/host/index.mjs`、`packages/plugin-services/src/services/ask.mjs` |
+| 岛上的快问页（`onDemand`，不进页头和 Alt+数字） | `src/desktop/ui/features/ask/AskPanel.tsx`、`AskTurnView.tsx`、`plugin/` |
+| 拼对话、裁剪、出错归类、待办标题 | `src/desktop/ui/features/ask/conversation.ts` |
 | 问答本身、是否配好和是否本机 | 服务 `ai/v1` 的 `ask` / `status`（内置插件 `ai-services` 提供，关闭快捷翻译不影响快问，见 [translation.md](translation.md)「AI 问答」） |
-| 语音：录音带用途 `ask` | `src-tauri/src/voice_input/session.rs`（`Purpose`）、`src/features/ask/useAskVoice.ts` |
-| 设置里的开关 | `src/features/ai-services/AiPluginRow.tsx`（切内置插件 `ask` 的开关） |
+| 语音：录音带用途 `ask` | `src-tauri/src/voice_input/session.rs`（`Purpose`）、`src/desktop/ui/features/ask/useAskVoice.ts` |
+| 设置里的开关 | `src/desktop/ui/features/ai-services/AiPluginRow.tsx`（切内置插件 `ask` 的开关） |
 | 按快捷键时先给岛焦点 | `src-tauri/src/plugin_kernel/keybindings.rs` 的 `FOCUSES_ISLAND` |
 
 不加 localStorage key。字段和契约见 [contracts.md](../architecture/contracts.md)「其他」里 C191.2 那条。

@@ -25,7 +25,7 @@
 | 项目 | 约定 |
 |---|---|
 | 服务名 / 导出常量 | `approvals/v1` / `approvalsV1`（`packages/plugin-services/src/services/approvals.{d.mts,mjs}`，经 `fuyu-plugin/services` 导出） |
-| 默认提供者 | 内置插件 `agents`（`src/features/agent-status/host/index.mjs`），随内置 `agents` 启停；`agents` 关闭时返回 `not-ready` |
+| 默认提供者 | 内置插件 `agents`（`src/desktop/ui/features/agent-status/host/index.mjs`），随内置 `agents` 启停；`agents` 关闭时返回 `not-ready` |
 | 是否允许第三方替换 | **不允许**（不可写进 `fuyu.replaces`，在 `Services` 侧与 `essential` 同等拦截，防止第三方插件劫持审批或伪造授权校验） |
 | Rust 宿主服务方法 | `#[host_service("approvals.list")]`、`approvals.decide`、`approvals.watch`（放在 `src-tauri/src/agent_approval/host.rs`） |
 | 宿主内部推送事件 | `approvals.arrived`、`approvals.closed`（经 `crate::plugin_kernel::emit_to_host` 发往插件宿主） |
@@ -179,13 +179,13 @@ export const approvalsV1: ServiceDefinition<ApprovalsMethods, ApprovalsEvents, {
 ### 3.3 授权弹窗与撤销界面入口
 
 1. **插件详情页（主授权与撤销入口）**：
-   - 在 `src/windows/settings/PluginDetailTabs.tsx` 的「概览」标签（紧邻 `<PluginWindowRulesGroup />`）新增 `<PluginApprovalGrantGroup />`。
+   - 在 `src/desktop/ui/windows/settings/PluginDetailTabs.tsx` 的「概览」标签（紧邻 `<PluginWindowRulesGroup />`）新增 `<PluginApprovalGrantGroup />`。
    - 仅当该插件清单声明了 `approvals:read` 或 `approvals:decide`（或已有遗留授权）时显示：
      - 仅声明 `approvals:read`：只读提示该插件可查看待审命令与审批事件（不能代为裁决）。
      - 声明了 `approvals:decide`：显示当前授权状态（「未授权」「只允许拒绝」「允许和拒绝」）、风险说明，以及「授权 / 更改权限」「撤销授权」按钮。
      - 点击「授权」或「更改权限」弹出明确确认弹窗：**默认选中「只允许拒绝」**，中英文均明确提示**「允许插件放行等同于你本人放行 Agent 的命令和文件操作，请仅在完全信任该插件时开启『允许和拒绝』」**，须用户主动点击确认后生效。
 2. **设置 → Agent → 审批（集中审计与撤销入口）**：
-   - 在 `src/features/agent-status/approvals/AgentApprovalSettings.tsx`（参照现有的 `<AgentAskCallers />`）增加「已授权审批的插件」分组：列出所有已获 `approvals:decide` 授权的插件、授权档位、授权时间与一键「撤销」按钮；无已授权插件时不占位。
+   - 在 `src/desktop/ui/features/agent-status/approvals/AgentApprovalSettings.tsx`（参照现有的 `<AgentAskCallers />`）增加「已授权审批的插件」分组：列出所有已获 `approvals:decide` 授权的插件、授权档位、授权时间与一键「撤销」按钮；无已授权插件时不占位。
 3. **岛上审批卡片快捷撤销**：
    - 插件完成裁决的回执卡片上直接提供「撤销授权」动作按钮（详见第四节）。
 
@@ -230,7 +230,7 @@ Agent Hook / OpenCode
         ├─▶ Tauri emit("agent-approval-requested" / "agent-approval-closed") ─▶ 岛窗口（卡片 + 插件回执）
         └─▶ 若 HOST_WATCHING == true:
               crate::plugin_kernel::emit_to_host("approvals.arrived" / "approvals.closed", payload)
-                └─▶ src/features/agent-status/host/index.mjs (agents 插件)
+                └─▶ src/desktop/ui/features/agent-status/host/index.mjs (agents 插件)
                       └─▶ approvalsProvider.emit("arrived" / "closed", payload)
                             └─▶ 订阅了 approvals/v1 的插件（已声明 approvals:read）
 ```
@@ -256,9 +256,9 @@ Agent Hook / OpenCode
    - `host.rs`（新）：`#[host_service]` 注册 `approvals.list`、`approvals.decide`、`approvals.watch`，`pnpm gen:rust-types` 重新生成类型。
    - `mod.rs`：`notify` 闭包按 `HOST_WATCHING` 调用 `emit_to_host`，`ClosedPayload` 带 `decision` 与 `decidedBy`。
 3. **宿主提供者与前端 UI**：
-   - `src/features/agent-status/host/index.mjs`（拆独立模块 `approvalsHost.mjs` 控行数）：提供 `approvalsV1`，校验 `caller.plugin`、清单权限与宿主限定，接 `provider.onInterest` + `ctx.rust.on`。
-   - `src/windows/settings/PluginApprovalGrantGroup.tsx` & `PluginDetailTabs.tsx` & `PluginCapabilities.tsx`：插件详情权限展示、授权开关与撤销。
-   - `src/features/agent-status/approvals/`：`AgentApprovalSettings.tsx` 集中撤销列表、`useAgentApprovals.ts` 与 `AgentApprovalCard.tsx` / `AgentPlanCard.tsx` 插件裁决回执态与一键撤销，中英文文案。
+   - `src/desktop/ui/features/agent-status/host/index.mjs`（拆独立模块 `approvalsHost.mjs` 控行数）：提供 `approvalsV1`，校验 `caller.plugin`、清单权限与宿主限定，接 `provider.onInterest` + `ctx.rust.on`。
+   - `src/desktop/ui/windows/settings/PluginApprovalGrantGroup.tsx` & `PluginDetailTabs.tsx` & `PluginCapabilities.tsx`：插件详情权限展示、授权开关与撤销。
+   - `src/desktop/ui/features/agent-status/approvals/`：`AgentApprovalSettings.tsx` 集中撤销列表、`useAgentApprovals.ts` 与 `AgentApprovalCard.tsx` / `AgentPlanCard.tsx` 插件裁决回执态与一键撤销，中英文文案。
 4. **文档与测试**：
    - 更新 `docs/plugins/services-and-slots.md`、`docs/plugins/package.md`、`docs/architecture/contracts.md`。
    - Rust 单测（授权默认拒绝、未授权拒决、重复裁决、卸载清权、`HOST_WATCHING` 转发）；

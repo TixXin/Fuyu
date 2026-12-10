@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/lib/settings/settings.ts";
+import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 
 test("agent notice settings default to the recommended set and fall back per field", () => {
   const notice = normalizeSettings({});
@@ -69,7 +69,7 @@ test("agent notice settings default to the recommended set and fall back per fie
 });
 
 test("reset to default covers all 25 notice items and leaves the alert switches alone", async () => {
-  const { AGENT_NOTICE_KEYS, agentNoticeDefaults, isAgentNoticeDefault } = await import("../../../src/features/agent-status/agentNoticeDefaults.ts");
+  const { AGENT_NOTICE_KEYS, agentNoticeDefaults, isAgentNoticeDefault } = await import("../../../src/desktop/ui/features/agent-status/agentNoticeDefaults.ts");
   assert.equal(new Set(AGENT_NOTICE_KEYS).size, 25);
   const changed = {
     ...DEFAULT_SETTINGS,

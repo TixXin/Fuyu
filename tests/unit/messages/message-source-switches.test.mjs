@@ -9,7 +9,7 @@ import {
   MESSAGE_SOURCES,
   migrateSources,
   sourceSwitch,
-} from "../../../src/features/messages/plugin/sourceSwitches.ts";
+} from "../../../src/desktop/ui/features/messages/plugin/sourceSwitches.ts";
 
 test("all eleven message sources are unified under messages.config", () => {
   assert.deepEqual(MESSAGE_SOURCES, [

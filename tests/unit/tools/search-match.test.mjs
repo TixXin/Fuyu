@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadPinyin } from "../../../src/lib/pinyin/pinyin.ts";
-import { matchScore, parseInput, rankEntries, recordUse, usageKey } from "../../../src/features/search/match.ts";
-import { isPinned, MAX_PINS, normalizeSearchPins, pinItem, pinShortcutIndex, pinShortcutLabel, pinShortcutRangeLabel, reorderPins, resolvePinnedItems, unpinItem } from "../../../src/features/search/pins.ts";
-import { normalizeSearchUsage } from "../../../src/features/search/storage.ts";
-import { clipboardSearchItems } from "../../../src/features/clipboard/host/searchSource.mjs";
-import { todoSearchItems, todoSearchSource } from "../../../src/features/todos/host/searchSource.mjs";
+import { loadPinyin } from "../../../src/desktop/ui/lib/pinyin/pinyin.ts";
+import { matchScore, parseInput, rankEntries, recordUse, usageKey } from "../../../src/desktop/ui/features/search/match.ts";
+import { isPinned, MAX_PINS, normalizeSearchPins, pinItem, pinShortcutIndex, pinShortcutLabel, pinShortcutRangeLabel, reorderPins, resolvePinnedItems, unpinItem } from "../../../src/desktop/ui/features/search/pins.ts";
+import { normalizeSearchUsage } from "../../../src/desktop/ui/features/search/storage.ts";
+import { clipboardSearchItems } from "../../../src/desktop/ui/features/clipboard/host/searchSource.mjs";
+import { todoSearchItems, todoSearchSource } from "../../../src/desktop/ui/features/todos/host/searchSource.mjs";
 
 const pinyin = await loadPinyin();
 const label = { "zh-CN": "来源", en: "Source" };

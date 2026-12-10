@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { availableLines, EMPTY_USAGES, expiredLines, formatCredit, rulerSpots, shownUsage, usageLines, usageWindows } from "../../../src/features/agent-status/usage.ts";
-import { creditRingActive, creditRingColor, creditRingSpec, ringArcColor, ringArcSpecs, ringExtraCount, ringGeometry } from "../../../src/features/agent-status/usageRings.ts";
-import { emptyTide, normalizeTide, recordTide, tideArea, tideDayKey, tideMinutes, tideSlot } from "../../../src/features/agent-status/tide.ts";
+import { availableLines, EMPTY_USAGES, expiredLines, formatCredit, rulerSpots, shownUsage, usageLines, usageWindows } from "../../../src/desktop/ui/features/agent-status/usage.ts";
+import { creditRingActive, creditRingColor, creditRingSpec, ringArcColor, ringArcSpecs, ringExtraCount, ringGeometry } from "../../../src/desktop/ui/features/agent-status/usageRings.ts";
+import { emptyTide, normalizeTide, recordTide, tideArea, tideDayKey, tideMinutes, tideSlot } from "../../../src/desktop/ui/features/agent-status/tide.ts";
 
 const window = (name, used, resetsAt = null) => ({ name, used, resetsAt });
 const usage = { updatedAt: 0, fiveHour: window("5h", 42), sevenDay: window("7d", 16), models: [window("Opus", 63)], plan: null };
 
 test("settings saved before the usage options keep showing every window and the sleeping jellyfish", async () => {
-  const { normalizeSettings, DEFAULT_SETTINGS } = await import("../../../src/lib/settings/settings.ts");
+  const { normalizeSettings, DEFAULT_SETTINGS } = await import("../../../src/desktop/ui/lib/settings/settings.ts");
   const old = normalizeSettings({ agentShowUsage: true });
   assert.deepEqual(old.agentUsageHidden, []);
   assert.equal(old.agentUsageTightest, false);

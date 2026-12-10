@@ -48,7 +48,7 @@ test("real V8 coverage marks the body of an uncalled function as not run and the
 });
 
 test("Vite URLs map to repository paths and leave dependencies out", () => {
-  assert.equal(repoPath("http://127.0.0.1:5173/src/i18n/index.ts?t=123", root), "src/i18n/index.ts");
+  assert.equal(repoPath("http://127.0.0.1:5173/src/desktop/ui/i18n/index.ts?t=123", root), "src/desktop/ui/i18n/index.ts");
   assert.equal(repoPath("http://127.0.0.1:5173/src/a%20b.css?import", root), "src/a b.css");
   assert.equal(repoPath("http://127.0.0.1:5173/tests/regression/timer.tsx", root), "tests/regression/timer.tsx");
   assert.equal(repoPath(`http://127.0.0.1:5173/@fs${path.join(root, "packages/plugin-base/src/index.mjs").split(path.sep).join("/").replace(/^([A-Za-z]:)/, "/$1")}`, root), "packages/plugin-base/src/index.mjs");

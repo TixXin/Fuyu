@@ -1,10 +1,10 @@
 import { act, StrictMode } from "react";
 import type { Root } from "react-dom/client";
-import { I18nProvider } from "../../../src/i18n";
-import { AgentSessionsPanel } from "../../../src/features/agent-status/AgentSessionsPanel";
-import type { AgentSessionSummary, AgentSubagent } from "../../../src/features/agent-status/api";
-import type { AgentSessionView } from "../../../src/features/agent-status/agentSettings";
-import { getAgentPageExpandedHeight } from "../../../src/features/agent-status/islandLayout";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
+import type { AgentSessionSummary, AgentSubagent } from "../../../src/desktop/ui/features/agent-status/api";
+import type { AgentSessionView } from "../../../src/desktop/ui/features/agent-status/agentSettings";
+import { getAgentPageExpandedHeight } from "../../../src/desktop/ui/features/agent-status/islandLayout";
 
 type Context = { root: Root; fixture: HTMLElement; sessions: AgentSessionSummary[]; check: (condition: unknown, label: string) => void; chromeHeight: number };
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settings.ts";
-import { MODULES, NO_ANSWER, PERSONAS, enabledModules, moduleSwitchChanges, modulesFor, personaModules, takenOff, togglePersona, withModules } from "../../../src/windows/onboarding/personas.ts";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { MODULES, NO_ANSWER, PERSONAS, enabledModules, moduleSwitchChanges, modulesFor, personaModules, takenOff, togglePersona, withModules } from "../../../src/desktop/ui/windows/onboarding/personas.ts";
 
 test("each answer picks its own set, and several answers take every module any of them uses", () => {
   assert.deepEqual([...modulesFor(["fun"])].sort(), ["music", "screenshot", "shelf"]);

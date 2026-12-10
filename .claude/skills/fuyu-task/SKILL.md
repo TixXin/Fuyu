@@ -33,7 +33,7 @@ description: >
 4. **查冲突，读规则**：`git status --short -- <scope 里的路径>`，再 `pnpm tasks conflicts`。
    - 认领前就有改动的文件是别的会话的，`pnpm tasks dirty` 看归谁，先问再动。
    - `tasks conflicts` 列的是整个本地 `main` 和 `origin/main` 的冲突，只看落在自己 `--scope` 里的；它只比已提交的内容，所以 land 前再跑一次。
-   - 改 `src/` 先读 `src/AGENTS.md`，改 `src-tauri/` 先读 `src-tauri/AGENTS.md`：子目录的规则文件不会自动加载。任务或简报点名的 skill、文档也在这一步读。
+   - 改 `src/` 先读 `src/desktop/ui/AGENTS.md`，改 `src-tauri/` 先读 `src-tauri/AGENTS.md`：子目录的规则文件不会自动加载。任务或简报点名的 skill、文档也在这一步读。
 5. **改**：在主工作区、本地 `main` 上，不开 worktree、不切分支，不 `git stash` / `git reset` / `git checkout -- <文件>`，工作区里有别的会话没提交的改动，这些命令会把它们冲掉。
    - 只提交自己的文件：新文件先 `git add <文件>`，再 `git commit -m "<标题>" -- <文件…>`。
    - 同一个文件里有别人的改动：`pnpm mq:commit-part --list <文件>` 列出每一处，再 `pnpm mq:commit-part -m "<标题>" --take <文件>:<编号,…>` 只带自己的，先加 `--dry-run` 看一眼。不手写 `GIT_INDEX_FILE`，照旧 `HEAD` 搭的提交会把别人刚提交的改动冲回去。

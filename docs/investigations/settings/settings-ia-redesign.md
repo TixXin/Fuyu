@@ -4,7 +4,7 @@
 
 预览页：`settings-ia-redesign-preview.html`（定稿方案，可点）。四套候选（A 合并瘦身 / B 以岛为中心 / C 搜索优先 / D 常用与全部两层）的预览没有进仓库，只用来选方向。
 
-**怎么看的**：读了 `src/features/plugin-kernel/settingsCategories.ts`（`BUILTIN_CATEGORIES`）、`src/i18n/sections/settings/categories.ts`、`src/windows/settings/searchIndex.json`（每页有哪些行）和 `SettingsSidebar.tsx`、`categories.ts`，以及两轮改版文档 [settings-window-redesign.md](../../research/features/settings-window-redesign.md)、[settings-window-redesign-v2.md](../../architecture/history/settings-window-redesign-v2.md) 和 [settings-ux-audit.md](settings-ux-audit.md)。没有上真窗口；预览页里的说明文字和数值部分是 Gemini 编的，只看结构和交互（例如通知中心表里待办、日历的「声音」「手机」开关目前并没有这个能力，见第五节第 2 条）。预览页用 ego-browser 实测过：首页搜索 `tx` 出 32 条分组结果、「只看我改过的」列表与恢复默认、点岛「左侧边翼」跳到「岛 › 侧边翼」并高亮、通知中心表点行展开。
+**怎么看的**：读了 `src/desktop/ui/features/plugin-kernel/settingsCategories.ts`（`BUILTIN_CATEGORIES`）、`src/desktop/ui/i18n/sections/settings/categories.ts`、`src/desktop/ui/windows/settings/searchIndex.json`（每页有哪些行）和 `SettingsSidebar.tsx`、`categories.ts`，以及两轮改版文档 [settings-window-redesign.md](../../research/features/settings-window-redesign.md)、[settings-window-redesign-v2.md](../../architecture/history/settings-window-redesign-v2.md) 和 [settings-ux-audit.md](settings-ux-audit.md)。没有上真窗口；预览页里的说明文字和数值部分是 Gemini 编的，只看结构和交互（例如通知中心表里待办、日历的「声音」「手机」开关目前并没有这个能力，见第五节第 2 条）。预览页用 ego-browser 实测过：首页搜索 `tx` 出 32 条分组结果、「只看我改过的」列表与恢复默认、点岛「左侧边翼」跳到「岛 › 侧边翼」并高亮、通知中心表点行展开。
 
 ## 一、为什么乱
 
@@ -59,7 +59,7 @@
 
 - 顶栏右侧按钮「只看我改过的 N」，点开后右侧换成与默认值不同的设置，按入口分组，每行写「默认：…」和「恢复默认」；顶部「全部恢复默认」用行内二次确认（`SettingsInlineConfirm`），不用 `window.confirm`。
 - 改过的设置在自己的页里，标题旁有小蓝点。
-- 限制：对比基准用 `src/lib/settings/settingsDefaults.ts` 的 `DEFAULT_SETTINGS`，只覆盖 `IslandSettings` 里的字段；Agent、日历、剪贴板等存在独立 `localStorage` key 里的设置第一期不进这份列表。字段 → 搜索索引行（页 + 行标题）需要一张新的映射表。
+- 限制：对比基准用 `src/desktop/ui/lib/settings/settingsDefaults.ts` 的 `DEFAULT_SETTINGS`，只覆盖 `IslandSettings` 里的字段；Agent、日历、剪贴板等存在独立 `localStorage` key 里的设置第一期不进这份列表。字段 → 搜索索引行（页 + 行标题）需要一张新的映射表。
 
 ### 点岛定位（来自方案 B）
 

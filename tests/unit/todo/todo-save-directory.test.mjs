@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { movedSaveDirectory, sameDirectory } from "../../../src/features/todos/saveDirectory.ts";
+import { movedSaveDirectory, sameDirectory } from "../../../src/desktop/ui/features/todos/saveDirectory.ts";
 
 const legacy = String.raw`C:\Users\me\Documents\FocuSD`;
 const home = String.raw`C:\Users\me\.fuyu\todo`;

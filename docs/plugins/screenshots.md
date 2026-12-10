@@ -133,7 +133,7 @@ export default {
 
 `cover.png`，默认 1280 × 800：插件主色的浅底（深色图是主色 22% 叠在深底上，浅色图是 14% 叠在白底上，和市场卡片封面的底色一样）中间放第一张图（优先展开页），带一圈投影。主色取图标 `assets/icon.svg` 里第一个 `<rect>` 的 `fill`（`fuyu-plugin icon` 生成的图标就是主色），也可以用 `--color` 给。
 
-市场卡片上的封面不用这张图：浮屿在卡片上用清单里第一张截图和图标的主色现场拼（`src/windows/settings/PluginMarketCover.tsx`）。`cover.png` 是给 README、发布说明和分享用的，不必写进 `fuyu.screenshots`。
+市场卡片上的封面不用这张图：浮屿在卡片上用清单里第一张截图和图标的主色现场拼（`src/desktop/ui/windows/settings/PluginMarketCover.tsx`）。`cover.png` 是给 README、发布说明和分享用的，不必写进 `fuyu.screenshots`。
 
 ## 给官方插件加截图
 

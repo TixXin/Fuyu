@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { arrangeSessions } from "../../../src/features/agent-status/sessionList.ts";
+import { arrangeSessions } from "../../../src/desktop/ui/features/agent-status/sessionList.ts";
 import {
   addBoundedSet,
   pruneExpiredMap,
   pruneMapByKeys,
   setBoundedMap,
   touchBoundedMap,
-} from "../../../src/lib/boundedCache.ts";
-import { pruneWallpaperImages } from "../../../src/lib/theme/wallpaperSlice.ts";
+} from "../../../src/desktop/ui/lib/boundedCache.ts";
+import { pruneWallpaperImages } from "../../../src/desktop/ui/lib/theme/wallpaperSlice.ts";
 
 function fakeSession(id, updatedAt) {
   return {
@@ -105,32 +105,32 @@ test("arrangeSessions evicts stale firstSeenAt entries after many rotated sessio
 });
 
 test("useHoverFocus clears focusout timer on unmount", () => {
-  const source = fs.readFileSync("src/windows/island/useHoverFocus.ts", "utf8");
+  const source = fs.readFileSync("src/desktop/ui/windows/island/useHoverFocus.ts", "utf8");
   const focusOutBlock = source.slice(source.indexOf("handleFocusOut"));
   assert.match(focusOutBlock, /clearTimeout\s*\(/);
 });
 
 test("AgentProviderMenu delegates to RowMenu without unmanaged animation frames", () => {
-  const source = fs.readFileSync("src/features/agent-status/AgentProviderMenu.tsx", "utf8");
+  const source = fs.readFileSync("src/desktop/ui/features/agent-status/AgentProviderMenu.tsx", "utf8");
   assert.doesNotMatch(source, /requestAnimationFrame\s*\(/);
 });
 
 test("clipboard resident caches enforce bounded eviction", () => {
   for (const file of [
-    "src/features/clipboard/useLinkPreview.ts",
-    "src/features/clipboard/useAppIcon.ts",
-    "src/features/clipboard/ClipboardPreviewEditor.tsx",
+    "src/desktop/ui/features/clipboard/useLinkPreview.ts",
+    "src/desktop/ui/features/clipboard/useAppIcon.ts",
+    "src/desktop/ui/features/clipboard/ClipboardPreviewEditor.tsx",
   ]) {
     const source = fs.readFileSync(file, "utf8");
     assert.match(source, /setBoundedMap\s*\(/, file);
   }
-  const preview = fs.readFileSync("src/windows/clipboard/ClipboardPreviewWindow.tsx", "utf8");
+  const preview = fs.readFileSync("src/desktop/ui/windows/clipboard/ClipboardPreviewWindow.tsx", "utf8");
   assert.match(preview, /addBoundedSet\s*\(/);
 });
 
 test("settings resident market image cache evicts old entries and PluginMenu cancels animation frame", () => {
-  const market = fs.readFileSync("src/windows/settings/marketImages.ts", "utf8");
+  const market = fs.readFileSync("src/desktop/ui/windows/settings/marketImages.ts", "utf8");
   assert.match(market, /setBoundedMap\s*\(/);
-  const menu = fs.readFileSync("src/windows/settings/PluginMenu.tsx", "utf8");
+  const menu = fs.readFileSync("src/desktop/ui/windows/settings/PluginMenu.tsx", "utf8");
   assert.match(menu, /cancelAnimationFrame\s*\(/);
 });

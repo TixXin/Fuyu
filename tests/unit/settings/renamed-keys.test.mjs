@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { copyRenamedKeys, renamedKey } from "../../../src/lib/renamedKeys.ts";
+import { copyRenamedKeys, renamedKey } from "../../../src/desktop/ui/lib/renamedKeys.ts";
 
 function memoryStorage(entries, { full = false } = {}) {
   const map = new Map(Object.entries(entries));

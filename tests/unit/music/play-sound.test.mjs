@@ -49,7 +49,7 @@ const saved = { AudioContext: globalThis.AudioContext, Audio: globalThis.Audio, 
 let serial = 0;
 async function load() {
   serial += 1;
-  return import(`../../../src/lib/sound/playSound.ts?case=${serial}`);
+  return import(`../../../src/desktop/ui/lib/sound/playSound.ts?case=${serial}`);
 }
 
 beforeEach(() => install());

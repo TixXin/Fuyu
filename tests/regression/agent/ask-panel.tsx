@@ -1,12 +1,12 @@
-import "../../../src/styles/tokens.css";
+import "../../../src/desktop/ui/styles/tokens.css";
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { aiV1, todosV1, type AiMessage } from "@fuyu/plugin-services";
-import { I18nProvider } from "../../../src/i18n";
-import { windowServices } from "../../../src/features/plugin-kernel/services";
-import { AskPanel } from "../../../src/features/ask/AskPanel";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
+import { AskPanel } from "../../../src/desktop/ui/features/ask/AskPanel";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const copied: string[] = [];

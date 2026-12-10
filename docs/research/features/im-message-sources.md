@@ -153,15 +153,15 @@ flowchart TD
    - 验证：现有 QQ、微信单元测试与回归页 100% 不变。
 
 2. **第 2 步：接入 7 个聊天软件后端、三级唤起与只读探测工具**
-   - 用一张声明式来源表注册 `telegram`、`discord`、`whatsapp`、`tim`、`feishu`、`dingtalk`、`wecom` 七个后台 worker 到 [messages_plugin.rs](/src-tauri/src/messages_plugin.rs) 和 [builtins.json](/src/features/builtins.json)（与 `qq`、`wechat`、`mail` 并列）。
+   - 用一张声明式来源表注册 `telegram`、`discord`、`whatsapp`、`tim`、`feishu`、`dingtalk`、`wecom` 七个后台 worker 到 [messages_plugin.rs](/src-tauri/src/messages_plugin.rs) 和 [builtins.json](/src/desktop/ui/features/builtins.json)（与 `qq`、`wechat`、`mail` 并列）。
    - 提供统一的按 `source` 参数调用的 Tauri 命令（查询快照、清空、设置自动清除、打开对应应用、检测本机已安装来源列表），不膨胀几十个重复命令名。
    - 新增只读探测程序 `src-tauri/examples/im_notification_probe.rs`：在 Windows 真机运行即可打印当前通知中心里各应用的真实 `AppUserModelId`、显示名及窗口闪烁事件（不输出聊天正文），供真机核对飞书/钉钉/企业微信/TIM 的精确标识。
    - 验证：`cargo test` + `pnpm mq:try --wait` 跑通 Windows CI 编译与测试。
 
 3. **第 3 步：前端面板、品牌图标、设置页、回归测试与文档**
-   - 按 [src/assets/brands/README.md](/src/assets/brands/README.md) 规范补齐 7 个官方图标并在 [MessageSourceIcon.tsx](/src/features/messages/MessageSourceIcon.tsx) 支持。
+   - 按 [src/desktop/ui/assets/brands/README.md](/src/desktop/ui/assets/brands/README.md) 规范补齐 7 个官方图标并在 [MessageSourceIcon.tsx](/src/desktop/ui/features/messages/MessageSourceIcon.tsx) 支持。
    - 把 `QQNotificationPanel` 提炼为通用组件供 QQ 与 7 个新来源共用：有正文通知时展示发件人与摘要卡片，仅闪烁兜底或 macOS 角标时展示未读提醒；处理好 350px 窄岛面板顶部 `.message-sources` 多来源开启时的横向滚动与紧凑间距，防止溢出。
-   - 在 [MessagesSettingsPage.tsx](/src/features/messages/MessagesSettingsPage.tsx)「即时通讯」子页加入 7 个来源开关、「看过后从岛上去掉」，以及针对 Telegram / 企业微信 / 钉钉等可开启系统通知以获取正文的简短说明；Mac 上若本机未装旧版 TIM 则隐藏 TIM 项并在 `platforms.md` 标明原因；重跑 `pnpm settings:index`。
+   - 在 [MessagesSettingsPage.tsx](/src/desktop/ui/features/messages/MessagesSettingsPage.tsx)「即时通讯」子页加入 7 个来源开关、「看过后从岛上去掉」，以及针对 Telegram / 企业微信 / 钉钉等可开启系统通知以获取正文的简短说明；Mac 上若本机未装旧版 TIM 则隐藏 TIM 项并在 `platforms.md` 标明原因；重跑 `pnpm settings:index`。
    - 补齐中英文文案、单元测试、回归页，撰写 `docs/features/` 说明并同步 `contracts.md`、`platforms.md`。
 
 ---

@@ -1,11 +1,11 @@
 import { act, StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import { WindowCrashBoundary, type WindowCrashOutcome } from "../../../src/components/window-crash/WindowCrashBoundary";
-import { clearCompileError, showCompileError } from "../../../src/devCompileError";
-import { I18nProvider } from "../../../src/i18n/runtime";
-import { DIAGNOSTIC_ACK_STORAGE_KEY } from "../../../src/lib/crash-report/diagnostics";
-import { RecentCrashBanner } from "../../../src/windows/settings/RecentCrashBanner";
+import "../../../src/desktop/ui/styles/tokens.css";
+import { WindowCrashBoundary, type WindowCrashOutcome } from "../../../src/desktop/ui/components/window-crash/WindowCrashBoundary";
+import { clearCompileError, showCompileError } from "../../../src/desktop/ui/devCompileError";
+import { I18nProvider } from "../../../src/desktop/ui/i18n/runtime";
+import { DIAGNOSTIC_ACK_STORAGE_KEY } from "../../../src/desktop/ui/lib/crash-report/diagnostics";
+import { RecentCrashBanner } from "../../../src/desktop/ui/windows/settings/RecentCrashBanner";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

@@ -1,15 +1,15 @@
 import { StrictMode, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/island/IslandShell.css";
-import { I18nProvider } from "../../../src/i18n";
-import { IslandPreview } from "../../../src/components/island-preview/IslandPreview";
-import { BUILTIN_THEME_IDS, BUILTIN_THEMES, builtinThemeInUse, withBuiltinTheme, type BuiltinThemeId } from "../../../src/lib/theme/builtinThemes";
-import { DEFAULT_SETTINGS, hexToRgba, normalizeSettings } from "../../../src/lib/settings/settings";
-import { inkVariables, resolveThemeColors, type ThemeTone } from "../../../src/lib/theme/themeMode";
-import { isLightIsland } from "../../../src/utils/color";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/island/IslandShell.css";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { IslandPreview } from "../../../src/desktop/ui/components/island-preview/IslandPreview";
+import { BUILTIN_THEME_IDS, BUILTIN_THEMES, builtinThemeInUse, withBuiltinTheme, type BuiltinThemeId } from "../../../src/desktop/ui/lib/theme/builtinThemes";
+import { DEFAULT_SETTINGS, hexToRgba, normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings";
+import { inkVariables, resolveThemeColors, type ThemeTone } from "../../../src/desktop/ui/lib/theme/themeMode";
+import { isLightIsland } from "../../../src/desktop/ui/utils/color";
 
 const query = new URLSearchParams(location.search);
 const automated = query.has("test");

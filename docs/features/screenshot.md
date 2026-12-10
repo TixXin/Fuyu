@@ -78,9 +78,9 @@
 
 | 部分 | 位置 |
 |---|---|
-| 工具栏按钮、面板、对话 | `src/windows/screenshot/ScreenshotToolbar.tsx`、`ScreenshotAskPanel.tsx`、`useScreenshotAsk.ts` |
-| 发什么、要不要问、消息怎么拼、面板摆在哪 | `src/features/screenshot/ask.ts`；压图在 `askImage.ts` |
-| 「这个模型能看图」 | `src/lib/ai-services/storage.ts` 的 `imageModels`，经内置插件 `ai-services` 提供的 `ai/v1.status` 的 `images` 交给截图窗口（关闭快捷翻译不影响截图问 AI 与截图翻译） |
+| 工具栏按钮、面板、对话 | `src/desktop/ui/windows/screenshot/ScreenshotToolbar.tsx`、`ScreenshotAskPanel.tsx`、`useScreenshotAsk.ts` |
+| 发什么、要不要问、消息怎么拼、面板摆在哪 | `src/desktop/ui/features/screenshot/ask.ts`；压图在 `askImage.ts` |
+| 「这个模型能看图」 | `src/desktop/ui/lib/ai-services/storage.ts` 的 `imageModels`，经内置插件 `ai-services` 提供的 `ai/v1.status` 的 `images` 交给截图窗口（关闭快捷翻译不影响截图问 AI 与截图翻译） |
 
 ## 截完之后
 

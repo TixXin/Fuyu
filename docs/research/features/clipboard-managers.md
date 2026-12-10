@@ -12,7 +12,7 @@
 
 ### 我们现在有什么（对照基线）
 
-读了 `src/features/clipboard/` 和 `src-tauri/src/clipboard_history/`：
+读了 `src/desktop/ui/features/clipboard/` 和 `src-tauri/src/clipboard_history/`：
 
 - 记录**文本**和**图片**（`arboard` 读写；图片存为 PNG 加缩略图，单张 PNG 上限 10 MB），`AddClipboardFormatListener` 监听，失败时每 2 秒轮询。
 - 历史条数 5～200，默认 30；超出时先删最旧的**非收藏**项。数据存在应用数据目录的 JSON 文件和 `clipboard-images/`。
@@ -433,4 +433,4 @@ Claude Code 和终端：
 
 GitHub（`gh api repos/...` 和 README，2026-11-10）：上面表格里的所有仓库链接，另外还有 [Maccy](https://github.com/p0deje/Maccy)、[Flycut](https://github.com/TermiT/Flycut)、[PowerToys](https://github.com/microsoft/PowerToys)、[CopyQ CHANGES](https://github.com/hluk/CopyQ/blob/master/CHANGES.md)。
 
-本机：下载的 README 放在 `%TEMP%\clipreadmes\`，不进仓库。我们的代码基线来自 `src/features/clipboard/ClipboardPopup.tsx`、`ClipboardPopupRow.tsx`、`popupKeys.ts` 和 `docs/design/clipboard.md`。
+本机：下载的 README 放在 `%TEMP%\clipreadmes\`，不进仓库。我们的代码基线来自 `src/desktop/ui/features/clipboard/ClipboardPopup.tsx`、`ClipboardPopupRow.tsx`、`popupKeys.ts` 和 `docs/design/clipboard.md`。

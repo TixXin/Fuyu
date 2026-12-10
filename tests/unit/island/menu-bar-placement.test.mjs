@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { storedMenuBarPlacement, storedTopEdgeLayoutVersion } from "../../../src/lib/settings/normalizeLayoutSettings.ts";
-import { DEFAULT_SETTINGS, normalizeSettings, withLayoutFrom, withPresetFrom } from "../../../src/lib/settings/settings.ts";
-import { buildTheme, parseTheme } from "../../../src/lib/theme/theme.ts";
-import { islandFormLayout } from "../../../src/windows/island/islandForm.ts";
-import { searchSettingsRows, visibleSearchEntries } from "../../../src/windows/settings/settingsSearch.ts";
+import { storedMenuBarPlacement, storedTopEdgeLayoutVersion } from "../../../src/desktop/ui/lib/settings/normalizeLayoutSettings.ts";
+import { DEFAULT_SETTINGS, normalizeSettings, withLayoutFrom, withPresetFrom } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { buildTheme, parseTheme } from "../../../src/desktop/ui/lib/theme/theme.ts";
+import { islandFormLayout } from "../../../src/desktop/ui/windows/island/islandForm.ts";
+import { searchSettingsRows, visibleSearchEntries } from "../../../src/desktop/ui/windows/settings/settingsSearch.ts";
 
-const searchIndex = JSON.parse(readFileSync(new URL("../../../src/windows/settings/searchIndex.json", import.meta.url), "utf8"));
-const whatsNewIndex = JSON.parse(readFileSync(new URL("../../../src/windows/settings/whatsNewIndex.json", import.meta.url), "utf8"));
+const searchIndex = JSON.parse(readFileSync(new URL("../../../src/desktop/ui/windows/settings/searchIndex.json", import.meta.url), "utf8"));
+const whatsNewIndex = JSON.parse(readFileSync(new URL("../../../src/desktop/ui/windows/settings/whatsNewIndex.json", import.meta.url), "utf8"));
 const syncWhitelist = JSON.parse(readFileSync(new URL("../../../src-tauri/src/sync/settings_whitelist.json", import.meta.url), "utf8"));
 
 test("Windows defaults to staying below top bars and migrates unchosen v1 defaults", () => {

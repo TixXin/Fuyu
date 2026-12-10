@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/lib/settings/settings.ts";
-import { buildBackup, parseBackup } from "../../../src/lib/settings-backup/backup.ts";
-import { canIdleDim, effectiveIslandOpacity } from "../../../src/windows/island/idleDim.ts";
+import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { buildBackup, parseBackup } from "../../../src/desktop/ui/lib/settings-backup/backup.ts";
+import { canIdleDim, effectiveIslandOpacity } from "../../../src/desktop/ui/windows/island/idleDim.ts";
 
 const baseBlockers = {
   mode: "collapsed",

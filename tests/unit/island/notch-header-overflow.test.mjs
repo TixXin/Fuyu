@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NOTCH_MENU_MAX_HEIGHT, NOTCH_MENU_MIN_HEIGHT, notchHeaderMenuMaxHeight, splitNotchHeaderTabs } from "../../../src/windows/island/notchHeaderOverflow.ts";
+import { NOTCH_MENU_MAX_HEIGHT, NOTCH_MENU_MIN_HEIGHT, notchHeaderMenuMaxHeight, splitNotchHeaderTabs } from "../../../src/desktop/ui/windows/island/notchHeaderOverflow.ts";
 
 test("all tabs stay visible when they fit without a more button", () => {
   assert.equal(splitNotchHeaderTabs(210, [54, 28, 28, 28, 28]), 5);

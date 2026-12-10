@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { recordRecentNotices, removeRecentNotice, syncRecentNotices, trimRecentNotices } from "../../../src/features/agent-status/recentNotices.ts";
-import { TEST_SESSION_PREFIX } from "../../../src/features/agent-status/testNotice.ts";
+import { recordRecentNotices, removeRecentNotice, syncRecentNotices, trimRecentNotices } from "../../../src/desktop/ui/features/agent-status/recentNotices.ts";
+import { TEST_SESSION_PREFIX } from "../../../src/desktop/ui/features/agent-status/testNotice.ts";
 
 const session = (sessionId, lastMessage = null) => ({
   provider: "claudeCode",

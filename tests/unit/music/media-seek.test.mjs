@@ -7,7 +7,7 @@ import {
   seekMsFromRatio,
   seekMsFromWheel,
   WHEEL_SEEK_STEP_MS,
-} from "../../../src/features/media/seek.ts";
+} from "../../../src/desktop/ui/features/media/seek.ts";
 
 test("clampSeekMs and seekMsFromRatio clamp to track bounds", () => {
   assert.equal(clampSeekMs(-500, 180_000), 0);

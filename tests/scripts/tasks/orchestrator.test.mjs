@@ -51,17 +51,17 @@ test("concurrent lease acquisition across independent DB connections succeeds fo
 });
 
 test("scope path lock prevents overlapping directories or files while allowing disjoint scopes", () => {
-  assert.ok(scopesConflict(["src/features/timer/"], ["src/features/timer/store.ts"]).length > 0);
-  assert.equal(scopesConflict(["src/features/timer/"], ["src/features/todos/"]).length, 0);
-  assert.ok(scopesConflict([], ["src/features/timer/"], { allowEmptyOverlap: false }).length > 0);
-  assert.equal(scopesConflict([], ["src/features/timer/"], { allowEmptyOverlap: true }).length, 0);
+  assert.ok(scopesConflict(["src/desktop/ui/features/timer/"], ["src/desktop/ui/features/timer/store.ts"]).length > 0);
+  assert.equal(scopesConflict(["src/desktop/ui/features/timer/"], ["src/desktop/ui/features/todos/"]).length, 0);
+  assert.ok(scopesConflict([], ["src/desktop/ui/features/timer/"], { allowEmptyOverlap: false }).length > 0);
+  assert.equal(scopesConflict([], ["src/desktop/ui/features/timer/"], { allowEmptyOverlap: true }).length, 0);
 
   const db = openDb(":memory:");
   try {
     const now = 1_700_000_000_000;
-    upsertTask(db, { taskId: "C1", title: "Timer core", scope: ["src/features/timer/"] });
-    upsertTask(db, { taskId: "C2", title: "Timer panel", scope: ["src/features/timer/TimerPanel.tsx"] });
-    upsertTask(db, { taskId: "C3", title: "Todos list", scope: ["src/features/todos/"] });
+    upsertTask(db, { taskId: "C1", title: "Timer core", scope: ["src/desktop/ui/features/timer/"] });
+    upsertTask(db, { taskId: "C2", title: "Timer panel", scope: ["src/desktop/ui/features/timer/TimerPanel.tsx"] });
+    upsertTask(db, { taskId: "C3", title: "Todos list", scope: ["src/desktop/ui/features/todos/"] });
 
     const first = acquireLease(db, { taskId: "C1", host: "winrel", slot: "wt-1", now });
     assert.equal(first.ok, true);
@@ -312,19 +312,19 @@ test("scheduler syncs docs/tasks, filters blocked/user/mac/real-device tasks, an
   );
   writeFileSync(
     path.join(repo, "docs", "tasks", "C", "C10.md"),
-    "---\nid: C10\ntitle: 修复计时器边界\nstatus: 待做\nscope: src/features/timer/\n---\n",
+    "---\nid: C10\ntitle: 修复计时器边界\nstatus: 待做\nscope: src/desktop/ui/features/timer/\n---\n",
   );
   writeFileSync(
     path.join(repo, "docs", "tasks", "C", "C11.md"),
-    "---\nid: C11\ntitle: 计时器样式微调\nstatus: 待做\nscope: src/features/timer/Timer.css\n---\n",
+    "---\nid: C11\ntitle: 计时器样式微调\nstatus: 待做\nscope: src/desktop/ui/features/timer/Timer.css\n---\n",
   );
   writeFileSync(
     path.join(repo, "docs", "tasks", "C", "C12.md"),
-    "---\nid: C12\ntitle: 待办导出\nstatus: 待做\nscope: src/features/todos/\n---\n",
+    "---\nid: C12\ntitle: 待办导出\nstatus: 待做\nscope: src/desktop/ui/features/todos/\n---\n",
   );
   writeFileSync(
     path.join(repo, "docs", "tasks", "C", "C13.md"),
-    "---\nid: C13\ntitle: 依赖未完任务\nstatus: 待做\ndepends: C10\nscope: src/features/ask/\n---\n",
+    "---\nid: C13\ntitle: 依赖未完任务\nstatus: 待做\ndepends: C10\nscope: src/desktop/ui/features/ask/\n---\n",
   );
   writeFileSync(
     path.join(repo, "docs", "tasks", "C", "C14.md"),

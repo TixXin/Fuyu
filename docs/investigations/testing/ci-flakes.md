@@ -75,7 +75,7 @@
    - **根因**：页面错峰（每段 `settle(80)`）挂载了 4 个 `<PluginDiagnosticsView>`，每个内部各自运行 `useAppUsage()` 并在 2000ms 后将 `[data-usage='cpu']` 从 `"—"` 更新为 `"0.0%"`。测试只等待了第 1 个阶段（`safe`）到达 `"0.0%"`，导致第 2~4 阶段在 `testResult = "passed"` 之后 ~80~240ms 更新 DOM。
    - **修复**：轮询直到全部 4 个阶段的 `[data-app-usage] [data-usage='cpu']` 全部就绪为 `"0.0%"` 再继续断言与上报通过。
 
-5. **`src/features/messages/island/useSummaryFit.ts` — `collapsed-message-animation.html`（2 次：`47692019892`、`47675355082`）**
+5. **`src/desktop/ui/features/messages/island/useSummaryFit.ts` — `collapsed-message-animation.html`（2 次：`47692019892`、`47675355082`）**
    - **现象**：`FAIL Error: 等待超时：放不下一行的消息换行`。
    - **根因**：`useSummaryFit` 首次 `measure()` 若在 Web 字体就绪前执行或返回 `deficit <= 1`，`stepFit` 返回原状态且不再预约 `timer`；后续字体加载完成使文字在固定宽度裁剪容器内变宽，但外框 `clientWidth` 不变、`ResizeObserver` 不会再次触发。
    - **修复**：在 `useSummaryFit` 中监听 `document.fonts?.ready`（带 `cancelled` 守卫）再次触发 `measure()`。

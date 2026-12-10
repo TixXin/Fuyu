@@ -9,7 +9,7 @@ import { marketV1 } from "@fuyu/plugin-services";
 import { packFiles, sha256Hex } from "../../../packages/plugin-manifest/src/index.mjs";
 import { isPublicKeyEntry, publicKeyOf, signCommit, signText, trustOverlaps } from "../../../packages/plugin-market/src/index.mjs";
 import { signRevokedDocument } from "../../../scripts/plugins-v3/sign-revoked.mjs";
-import { DEFAULT_TRUST, createMarketService } from "../../../src/features/updater/host/market.mjs";
+import { DEFAULT_TRUST, createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-11-18T12:00:00Z");
@@ -357,7 +357,7 @@ test("essential updater built-in provides market/v1 inside startHost", async () 
       }),
     );
     mkdirSync(join(builtinsDir, "updater", "host"), { recursive: true });
-    const entryUrl = new URL("../../../src/features/updater/host/index.mjs", import.meta.url).href;
+    const entryUrl = new URL("../../../src/desktop/ui/features/updater/host/index.mjs", import.meta.url).href;
     writeFileSync(join(builtinsDir, "updater", "host", "index.mjs"), `export { name, apply } from ${JSON.stringify(entryUrl)};\n`);
     writeFileSync(join(root, "plugins.yml"), "[]\n");
 

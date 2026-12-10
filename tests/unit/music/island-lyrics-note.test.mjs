@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { islandLyricsNote } from "../../../src/features/media/lyrics/islandLyricsNote.ts";
-import { DEFAULT_NOTCH_TEXT } from "../../../src/lib/settings/collapsedText.ts";
+import { islandLyricsNote } from "../../../src/desktop/ui/features/media/lyrics/islandLyricsNote.ts";
+import { DEFAULT_NOTCH_TEXT } from "../../../src/desktop/ui/lib/settings/collapsedText.ts";
 
 const settings = (change = {}) => ({ showCollapsedText: true, lyricsOnline: true, lyricsFolder: "", islandForm: "top", ...change });
 const text = (change = {}) => ({ notch: DEFAULT_NOTCH_TEXT, hidden: [], ...change });

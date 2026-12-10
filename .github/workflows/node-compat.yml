@@ -11,7 +11,7 @@ on:
       - packages/plugin-services/**
       - src-tauri/crates/plugin-base/**
       - scripts/plugins-v3/**
-      - src/features/*/host/**
+      - src/desktop/ui/features/*/host/**
       - .github/workflows/node-compat.yml
 
 concurrency:

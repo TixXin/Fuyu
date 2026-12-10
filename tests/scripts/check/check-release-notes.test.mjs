@@ -11,7 +11,7 @@ import {
 } from "../../../scripts/check-release-notes.mjs";
 
 test("isUserFacingFile includes app/plugin production code and excludes tests, docs, tasks, and CI", () => {
-  assert.equal(isUserFacingFile("src/windows/settings/SettingsWindow.tsx"), true);
+  assert.equal(isUserFacingFile("src/desktop/ui/windows/settings/SettingsWindow.tsx"), true);
   assert.equal(isUserFacingFile("src-tauri/src/home_dir/diagnostics.rs"), true);
   assert.equal(isUserFacingFile("plugins/v3/official/weather/src/styles.css"), true);
 
@@ -26,19 +26,19 @@ test("isUserFacingFile includes app/plugin production code and excludes tests, d
 });
 
 test("needsReleaseNote requires feat/fix/perf commits modifying user-facing code and skips internal scopes or non-feature commits", () => {
-  assert.equal(needsReleaseNote({ subject: "feat(market): add curation", files: ["src/windows/settings/PluginMarketView.tsx"] }), true);
+  assert.equal(needsReleaseNote({ subject: "feat(market): add curation", files: ["src/desktop/ui/windows/settings/PluginMarketView.tsx"] }), true);
   assert.equal(needsReleaseNote({ subject: "fix(macos): avoid crash", files: ["src-tauri/src/macos/webview_crash.rs"] }), true);
-  assert.equal(needsReleaseNote({ subject: "perf(runtime): reduce polling", files: ["src/features/calendar/useCalendar.ts"] }), true);
+  assert.equal(needsReleaseNote({ subject: "perf(runtime): reduce polling", files: ["src/desktop/ui/features/calendar/useCalendar.ts"] }), true);
   assert.equal(needsReleaseNote({ subject: "fix(weather): high contrast bar", files: ["plugins/v3/official/weather/src/styles.css"] }), true);
 
   assert.equal(needsReleaseNote({ subject: "docs(tasks): archive F86", files: ["docs/tasks/0-archive/F/F86.md"] }), false);
-  assert.equal(needsReleaseNote({ subject: "refactor(settings): split helper", files: ["src/windows/settings/api.ts"] }), false);
+  assert.equal(needsReleaseNote({ subject: "refactor(settings): split helper", files: ["src/desktop/ui/windows/settings/api.ts"] }), false);
   assert.equal(needsReleaseNote({ subject: "test(home): add unit tests", files: ["src-tauri/src/home_dir/tests.rs"] }), false);
   assert.equal(needsReleaseNote({ subject: "fix(tests): update snapshot", files: ["tests/regression/snapshots/plugin/plugin-page.html"] }), false);
   assert.equal(needsReleaseNote({ subject: "feat(tasks): reserve id atomically", files: ["scripts/tasks/tasks.mjs"] }), false);
   assert.equal(needsReleaseNote({ subject: "fix(ci): cache node modules", files: [".github/workflows/ci.yml"] }), false);
   assert.equal(needsReleaseNote({ subject: "feat(dev): preview lane helper", files: ["src-tauri/src/dev_lane.rs"] }), false);
-  assert.equal(needsReleaseNote({ subject: "feat(island-lab): add simulator override", files: ["src/windows/island/IslandApp.tsx"] }), false);
+  assert.equal(needsReleaseNote({ subject: "feat(island-lab): add simulator override", files: ["src/desktop/ui/windows/island/IslandApp.tsx"] }), false);
   assert.equal(needsReleaseNote({ subject: "fix(home): only rust test", files: ["src-tauri/src/home_dir/tests.rs"] }), false);
 });
 
@@ -59,13 +59,13 @@ test("findMissingReleaseNotes and formatMissingReleaseNotes list missing commits
       hash: "aaaa111",
       subject: "feat(island): add smooth scroll",
       body: "feat(island): add smooth scroll\n\nRelease note: 支持平滑滚动\nRelease note (en): Support smooth scrolling\n",
-      files: ["src/windows/island/IslandApp.tsx"],
+      files: ["src/desktop/ui/windows/island/IslandApp.tsx"],
     },
     {
       hash: "bbbb222",
       subject: "fix(todos): preserve archived note",
       body: "fix(todos): preserve archived note\n\nDetails only.\n",
-      files: ["src/features/todos/useTodoArchives.ts", "tests/unit/todo/todos.test.mjs"],
+      files: ["src/desktop/ui/features/todos/useTodoArchives.ts", "tests/unit/todo/todos.test.mjs"],
     },
     {
       hash: "cccc333",
@@ -86,7 +86,7 @@ test("findMissingReleaseNotes and formatMissingReleaseNotes list missing commits
     hash: "bbbb222",
     subject: "fix(todos): preserve archived note",
     missing: ["Release note:", "Release note (en):"],
-    files: ["src/features/todos/useTodoArchives.ts"],
+    files: ["src/desktop/ui/features/todos/useTodoArchives.ts"],
   });
   assert.deepEqual(missing[1], {
     hash: "cccc333",

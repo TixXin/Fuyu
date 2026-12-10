@@ -1,11 +1,11 @@
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import { SettingsSidebar } from "../../../src/windows/settings/SettingsSidebar";
-import type { SettingsWhatsNewView } from "../../../src/windows/settings/useSettingsWhatsNew";
-import "../../../src/windows/settings/slots/categories";
-import { FEATURE_PAGES, settingsCategoryFor, type SettingsCategory } from "../../../src/windows/settings/categories";
+import "../../../src/desktop/ui/styles/tokens.css";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { SettingsSidebar } from "../../../src/desktop/ui/windows/settings/SettingsSidebar";
+import type { SettingsWhatsNewView } from "../../../src/desktop/ui/windows/settings/useSettingsWhatsNew";
+import "../../../src/desktop/ui/windows/settings/slots/categories";
+import { FEATURE_PAGES, settingsCategoryFor, type SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
 
 const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);
 localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");

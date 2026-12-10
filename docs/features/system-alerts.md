@@ -17,4 +17,4 @@
 ## 实现位置
 
 - Rust 侧：`src-tauri/src/system_levels/`、`src-tauri/src/device_events/`、`src-tauri/src/device_use/`、`src-tauri/src/caps_lock/`。
-- 前端侧：`src/features/system-levels/`、`src/features/device-events/`、`src/features/device-use/`、`src/features/caps-lock/`。
+- 前端侧：`src/desktop/ui/features/system-levels/`、`src/desktop/ui/features/device-events/`、`src/desktop/ui/features/device-use/`、`src/desktop/ui/features/caps-lock/`。

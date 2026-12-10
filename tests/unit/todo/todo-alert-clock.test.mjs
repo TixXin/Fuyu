@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import * as leadingTimeModule from "../../../src/features/todos/leadingTime.ts";
-import * as stagedRemindersModule from "../../../src/features/todos/stagedReminders.ts";
-import { resolveTodoAlertState } from "../../../src/features/todos/stagedReminders.ts";
-import * as todoAlertStateModule from "../../../src/features/todos/todoAlertState.ts";
-import * as todoPrefsModule from "../../../src/features/todos/todoPrefs.ts";
-import { normalizeTodoPrefs } from "../../../src/features/todos/todoPrefs.ts";
-import { scheduledTodoTimeMs } from "../../../src/features/todos/useTodoTimedReminders.ts";
+import * as leadingTimeModule from "../../../src/desktop/ui/features/todos/leadingTime.ts";
+import * as stagedRemindersModule from "../../../src/desktop/ui/features/todos/stagedReminders.ts";
+import { resolveTodoAlertState } from "../../../src/desktop/ui/features/todos/stagedReminders.ts";
+import * as todoAlertStateModule from "../../../src/desktop/ui/features/todos/todoAlertState.ts";
+import * as todoPrefsModule from "../../../src/desktop/ui/features/todos/todoPrefs.ts";
+import { normalizeTodoPrefs } from "../../../src/desktop/ui/features/todos/todoPrefs.ts";
+import { scheduledTodoTimeMs } from "../../../src/desktop/ui/features/todos/useTodoTimedReminders.ts";
 
 function mountAlertClock(initialNow, initialArgs) {
   let now = initialNow;
@@ -77,7 +77,7 @@ function mountAlertClock(initialNow, initialArgs) {
     "./todoPrefs.ts": todoPrefsModule,
   };
   const code = ts.transpileModule(
-    readFileSync(new URL("../../../src/features/todos/useTodoAlertClock.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("../../../src/desktop/ui/features/todos/useTodoAlertClock.ts", import.meta.url), "utf8"),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
   ).outputText;
   const exports = {};

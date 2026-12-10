@@ -1,12 +1,12 @@
-import "../../../src/styles/tokens.css";
+import "../../../src/desktop/ui/styles/tokens.css";
 import { act, StrictMode, type CSSProperties, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { I18nProvider } from "../../../src/i18n";
-import { TodoIslandArchive } from "../../../src/features/todos/island/TodoIslandArchive";
-import { TodoIslandPage } from "../../../src/features/todos/island/TodoIslandPage";
-import type { TodoArchive, TodoItem, TodoPageMode, TodoPageProps } from "../../../src/features/todos/types";
-import { TODO_ROW_HEIGHT } from "../../../src/windows/island/layout";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { TodoIslandArchive } from "../../../src/desktop/ui/features/todos/island/TodoIslandArchive";
+import { TodoIslandPage } from "../../../src/desktop/ui/features/todos/island/TodoIslandPage";
+import type { TodoArchive, TodoItem, TodoPageMode, TodoPageProps } from "../../../src/desktop/ui/features/todos/types";
+import { TODO_ROW_HEIGHT } from "../../../src/desktop/ui/windows/island/layout";
 import { runTodoIslandArchiveNoteChecks } from "./todoIslandArchiveNoteChecks";
 import { runTodoComposerRetryChecks } from "./todoComposerRetryChecks";
 import { runTodoFileCleanupChecks } from "./todoFileCleanupChecks";

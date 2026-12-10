@@ -2,14 +2,14 @@ import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/windows/island/IslandCollapsedBar.css";
-import { I18nProvider } from "../../../src/i18n";
-import { ActivityLine } from "../../../src/features/local-api/activities/ActivityLine";
-import { ActivityNotice, ActivityNoticeActions } from "../../../src/features/local-api/activities/ActivityNotice";
-import { lineActivity, noticeActivity } from "../../../src/features/local-api/activities/activityModel";
-import { useLocalApiActivities } from "../../../src/features/local-api/activities/useLocalApiActivities";
-import "../../../src/features/screenshot/ScreenshotNotice.css";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/windows/island/IslandCollapsedBar.css";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { ActivityLine } from "../../../src/desktop/ui/features/local-api/activities/ActivityLine";
+import { ActivityNotice, ActivityNoticeActions } from "../../../src/desktop/ui/features/local-api/activities/ActivityNotice";
+import { lineActivity, noticeActivity } from "../../../src/desktop/ui/features/local-api/activities/activityModel";
+import { useLocalApiActivities } from "../../../src/desktop/ui/features/local-api/activities/useLocalApiActivities";
+import "../../../src/desktop/ui/features/screenshot/ScreenshotNotice.css";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 

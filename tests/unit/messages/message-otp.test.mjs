@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extractVerificationCode, hasVerificationClue, otpActionId, parseOtpAction } from "../../../src/features/messages/otp.ts";
+import { extractVerificationCode, hasVerificationClue, otpActionId, parseOtpAction } from "../../../src/desktop/ui/features/messages/otp.ts";
 
 test("extracts Chinese and English verification codes from subjects and bodies", () => {
   assert.equal(

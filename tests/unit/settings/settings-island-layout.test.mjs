@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { BUILTIN_CATEGORIES } from "../../../src/features/plugin-kernel/settingsCategories.ts";
-import { en, zhCN } from "../../../src/i18n/sections/settings/index.ts";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settings.ts";
-import { FEATURE_CARDS, ISLAND_HOME, ISLAND_REGIONS, TOP_TABS, alertsOf, cardOf, pagesOf, regionOf, tabOf } from "../../../src/windows/settings/island-first/groups.ts";
-import { QUICK_ITEMS, quickItemsOn } from "../../../src/windows/settings/island-first/quickSettings.ts";
-import { searchSettingsRows, wordVariants } from "../../../src/windows/settings/island-first/search.ts";
-import { DEFAULT_SETTINGS_LAYOUT, SETTINGS_LAYOUTS, isValidSettingsLayoutId, normalizeSettingsLayout } from "../../../src/windows/settings/island-first/storage.ts";
-import { isEscapeLayoutShortcut, layoutDefaultSize, layoutIdOf, resolveActiveLayout, shouldWaitForExternalLayout } from "../../../src/windows/settings/layoutModel.ts";
-import { WIDE_SETTINGS_PAGES, pageWidthOf } from "../../../src/windows/settings/pageWidth.ts";
+import { BUILTIN_CATEGORIES } from "../../../src/desktop/ui/features/plugin-kernel/settingsCategories.ts";
+import { en, zhCN } from "../../../src/desktop/ui/i18n/sections/settings/index.ts";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { FEATURE_CARDS, ISLAND_HOME, ISLAND_REGIONS, TOP_TABS, alertsOf, cardOf, pagesOf, regionOf, tabOf } from "../../../src/desktop/ui/windows/settings/island-first/groups.ts";
+import { QUICK_ITEMS, quickItemsOn } from "../../../src/desktop/ui/windows/settings/island-first/quickSettings.ts";
+import { searchSettingsRows, wordVariants } from "../../../src/desktop/ui/windows/settings/island-first/search.ts";
+import { DEFAULT_SETTINGS_LAYOUT, SETTINGS_LAYOUTS, isValidSettingsLayoutId, normalizeSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage.ts";
+import { isEscapeLayoutShortcut, layoutDefaultSize, layoutIdOf, resolveActiveLayout, shouldWaitForExternalLayout } from "../../../src/desktop/ui/windows/settings/layoutModel.ts";
+import { WIDE_SETTINGS_PAGES, pageWidthOf } from "../../../src/desktop/ui/windows/settings/pageWidth.ts";
 
-const searchIndex = JSON.parse(readFileSync(new URL("../../../src/windows/settings/searchIndex.json", import.meta.url), "utf8"));
+const searchIndex = JSON.parse(readFileSync(new URL("../../../src/desktop/ui/windows/settings/searchIndex.json", import.meta.url), "utf8"));
 const pages = BUILTIN_CATEGORIES.filter((item) => !("parent" in item)).map((item) => item.id);
 const norm = (text) => text.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
 

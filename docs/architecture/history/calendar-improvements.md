@@ -8,7 +8,7 @@
 
 | PR #99 做的 | Fuyu 现在 | 在哪 |
 |---|---|---|
-| 农历 | 有，1900–2100 数据表，同一套 | `src/features/calendar/lunar.ts` |
+| 农历 | 有，1900–2100 数据表，同一套 | `src/desktop/ui/features/calendar/lunar.ts` |
 | 二十四节气 | 有，公式加修正表，2000–2099 | `lunar.ts` 的 `solarTerm` |
 | 传统节日、公历节日 | 有（春节、元宵、端午、中秋、除夕、元旦、国庆等 24 个） | `lunar.ts` 的 `festival` |
 | 法定节假日「休」、调休「班」 | 有，来自订阅的苹果节假日日历（ICS），每年自动更新 | `monthView.ts` 的 `dayMark`、`utils/workday.ts` |

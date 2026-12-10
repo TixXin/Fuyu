@@ -1,6 +1,6 @@
 import { act } from "react";
 import { until } from "../shared/pollUntil";
-import { STORAGE_KEY } from "../../../src/lib/ai-services/storage";
+import { STORAGE_KEY } from "../../../src/desktop/ui/lib/ai-services/storage";
 
 type Check = (condition: unknown, message: string) => void;
 

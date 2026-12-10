@@ -154,7 +154,7 @@
 
 ### 构建配置
 
-- 现状：`src-tauri/Cargo.toml` 没有 `[profile.release]`，用的是 Cargo 默认值（`opt-level = 3`，不开 LTO，16 个 codegen unit，不 strip）。前端已经按窗口分包（`src/main.tsx` 里每个窗口动态 `import`），不需要再做。
+- 现状：`src-tauri/Cargo.toml` 没有 `[profile.release]`，用的是 Cargo 默认值（`opt-level = 3`，不开 LTO，16 个 codegen unit，不 strip）。前端已经按窗口分包（`src/desktop/ui/main.tsx` 里每个窗口动态 `import`），不需要再做。
 - Tauri 官方给的体积配置是 `codegen-units = 1`、`lto = true`、`opt-level = "s"`、`panic = "abort"`、`strip = true`（[App Size](https://v2.tauri.app/concept/size/)）。
 - 对浮屿的取舍：`lto`、`codegen-units = 1`、`strip` 可以加，换来更小的 exe 和安装包，构建会慢不少。`opt-level` 保持 3（要的是 CPU，不是体积）。`panic = "abort"` 不建议：现在某个后台线程 panic 只死那一个线程，改成 abort 后任何一处 panic 整个岛屿退出。
 - `removeUnusedCommands`（tauri 2.4 起）会去掉权限文件里没允许的命令，只影响体积；运行时动态加的权限它看不到，浮屿有插件相关的动态能力，开之前要核对。

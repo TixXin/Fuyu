@@ -1,8 +1,8 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { commandsV1, marketV1, pluginConfigV1, pluginWindowsV1, type CommandItem, type InstalledPluginReach, type MarketAutoUpdated, type MarketBundleInstallResult, type MarketCatalogPlugin, type MarketInspectedPackage, type MarketInstallProgress, type MarketPluginDetails, type MarketVersionCandidate, type PluginConfigValues, type PluginWindowRules } from "@fuyu/plugin-services";
-import { LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import type { HostNodeStatus } from "../../../src/features/plugin-kernel/api";
-import type { HostInfo, PluginStatus } from "../../../src/windows/settings/usePluginHostStatus";
+import { LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import type { HostNodeStatus } from "../../../src/desktop/ui/features/plugin-kernel/api";
+import type { HostInfo, PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 import { ICON_SVG } from "./pluginMarketFixtures";
 import { marketActionMethods, marketActions } from "./marketActionMocks";
 
@@ -16,7 +16,7 @@ window.addEventListener("beforeunload", () => {
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, isTauri: true });
 
 export const MB = 1024 * 1024;
-const catalog = (await import("../../../src/features/builtins.json")).default as { plugins: { id: string; kind: "builtin" | "essential" }[] };
+const catalog = (await import("../../../src/desktop/ui/features/builtins.json")).default as { plugins: { id: string; kind: "builtin" | "essential" }[] };
 export const ipc = {
   builtins: catalog.plugins.map(({ id, kind }) => ({ id, kind, enabled: id !== "todos", background: [] as { name: string; registered: boolean; running: boolean }[], config: {} })),
   calls: [] as string[],
@@ -100,7 +100,7 @@ mockIPC((command, payload) => {
   return null;
 });
 
-const { windowServices } = await import("../../../src/features/plugin-kernel/services");
+const { windowServices } = await import("../../../src/desktop/ui/features/plugin-kernel/services");
 export { windowServices };
 
 const loc = (zh: string, en: string) => ({ "zh-CN": zh, en });

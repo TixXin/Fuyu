@@ -11,8 +11,8 @@ import {
   normalizeSourceOffsets,
   setSourceOffset,
   SOURCE_OFFSETS_STORAGE_KEY,
-} from "../../../src/features/media/lyrics/sourceOffsets.ts";
-import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/lib/settings/settings.ts";
+} from "../../../src/desktop/ui/features/media/lyrics/sourceOffsets.ts";
+import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 
 test("classifyLyricsSource distinguishes browsers, native players, and Electron false positives", () => {
   for (const app of [

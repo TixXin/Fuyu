@@ -9,12 +9,12 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { RUST_METHODS, clipboardV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
-import { MAX_LIMIT, capturedOf, copyParamsOf, fromRust, limitOf, pasteParamsOf, serviceTexts } from "../../../src/features/clipboard/host/index.mjs";
-import { clearClipboardActionsForTest, createClipboardActionRegistry, getClipboardActionsForItem, registerClipboardAction, resolveClipboardActionLabel } from "../../../src/features/clipboard/host/actions.mjs";
-import { MAX_WIRE_FILES, wireItemOf } from "../../../src/features/clipboard/host/actionService.mjs";
-import { filterActions, withPluginClipboardActions } from "../../../src/features/clipboard/popupActions.ts";
+import { MAX_LIMIT, capturedOf, copyParamsOf, fromRust, limitOf, pasteParamsOf, serviceTexts } from "../../../src/desktop/ui/features/clipboard/host/index.mjs";
+import { clearClipboardActionsForTest, createClipboardActionRegistry, getClipboardActionsForItem, registerClipboardAction, resolveClipboardActionLabel } from "../../../src/desktop/ui/features/clipboard/host/actions.mjs";
+import { MAX_WIRE_FILES, wireItemOf } from "../../../src/desktop/ui/features/clipboard/host/actionService.mjs";
+import { filterActions, withPluginClipboardActions } from "../../../src/desktop/ui/features/clipboard/popupActions.ts";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 
 const cleanup = [];
 after(async () => {

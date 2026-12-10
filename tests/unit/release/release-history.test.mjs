@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { compareVersions, historyNoteLines, parseVersion, releaseGroups, versionOfNotePath } from "../../../src/features/updater/releaseHistory.ts";
+import { compareVersions, historyNoteLines, parseVersion, releaseGroups, versionOfNotePath } from "../../../src/desktop/ui/features/updater/releaseHistory.ts";
 import { parseAddedDates, parseTagDates } from "../../../scripts/vite/release-dates.mjs";
 
 const entry = (version, date = null) => ({ version, date });

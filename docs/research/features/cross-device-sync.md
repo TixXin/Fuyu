@@ -65,7 +65,7 @@ S3 兼容等有用户要时再建任务。到时先评估 Apache OpenDAL，看�
 | 截图、文件中转、计时器、Agent 相关、SSH 隧道、cc-connect | 家目录各文件 | | | | | 不同步（体积大、敏感，或本身就是本机的进程 / 路径） |
 | 全部凭据 | 凭据管理器 / 钥匙串 | | | | | **永不同步**（和 C24.10 当时的倾向一致） |
 
-代码出处：`TodoItem` 在 `src-tauri/src/todos/model.rs`（`id, title, completed, created_at, project, started_at`，没有修改时间）；`BACKUP_KEYS` 在 `src/features/settings-backup/backup.ts`；短语在 `src-tauri/src/clipboard_history/snippets.rs`；书签在 `clipboard_history/links.rs`。
+代码出处：`TodoItem` 在 `src-tauri/src/todos/model.rs`（`id, title, completed, created_at, project, started_at`，没有修改时间）；`BACKUP_KEYS` 在 `src/desktop/ui/features/settings-backup/backup.ts`；短语在 `src-tauri/src/clipboard_history/snippets.rs`；书签在 `clipboard_history/links.rs`。
 
 **`BACKUP_KEYS` 逐个判断**：
 
@@ -73,7 +73,7 @@ S3 兼容等有用户要时再建任务。到时先评估 Apache OpenDAL，看�
 |---|---|---|
 | `fuyu-locale`、`fuyu-qq-mail-remote-images`、`fuyu-plugin-market-favorites`、`fuyu-screenshot-annotation`、`fuyu-agent-sounds`、`fuyu-agent-session-filters`、`fuyu-agent-approval`、`fuyu-lyrics-offsets`；`fuyu-settings` 和 `fuyu-setting-presets` 的通用字段；`fuyu-translation-settings` 除快捷键外；`fuyu-screenshot-settings` 除快捷键和保存目录外；`fuyu-agent-push` 的 `events` | `fuyu-music-sources`、`fuyu-save-directory`、`fuyu-update-preferences`、QQ / 微信的四个开关（只在 Windows 上有）、`fuyu-agent-push` 的 `server` / `mutedHosts` / `ccConnect` | `fuyu-qq-mail-settings`、`fuyu-collapsed-items`、`fuyu-plugin-pages`、`fuyu-update-channel` |
 
-`fuyu-settings` 约 130 个字段里，设备相关的有：`islandMonitor`、`marginY`、`lyricsFolder`、`menuBarPlacement`、`windowsDark`、翻页快捷键、`topEdgeLayoutVersion`；和屏幕尺寸有关、建议默认不同步的有：`collapsedWidthExtra`、`collapsedScale`、`expandedScale`、`panelWidth`、`maxPanelHeight`。各模块的总开关（`musicEnabled`、`mailEnabled`……）两台不一定想一样，建议只在第一次并入时带过去。字段的判断是按名字和 `src/features/appearance/types.ts` 做的，实现时要逐个追到使用处再确认。`todoProjects`（待办项目列表）有 id，应当和待办一样按条合并。
+`fuyu-settings` 约 130 个字段里，设备相关的有：`islandMonitor`、`marginY`、`lyricsFolder`、`menuBarPlacement`、`windowsDark`、翻页快捷键、`topEdgeLayoutVersion`；和屏幕尺寸有关、建议默认不同步的有：`collapsedWidthExtra`、`collapsedScale`、`expandedScale`、`panelWidth`、`maxPanelHeight`。各模块的总开关（`musicEnabled`、`mailEnabled`……）两台不一定想一样，建议只在第一次并入时带过去。字段的判断是按名字和 `src/desktop/ui/features/appearance/types.ts` 做的，实现时要逐个追到使用处再确认。`todoProjects`（待办项目列表）有 id，应当和待办一样按条合并。
 
 **要按条合并，数据结构还缺**：
 - 每条的修改时间（HLC），而且只在内容真的变了时才更新：打开、选中、展开都不能刷新时间。Raycast 的手册里记着这个坑：打开一篇没改过的笔记，会覆盖另一台上更新的编辑。
@@ -223,7 +223,7 @@ fuyu-sync/
 
 各子调研的完整来源列表和原始笔记在本机（主 agent 会话的共享笔记文件夹 `~/Library/Application Support/Claude/side-session-notes/local_996d98a9-…/c68-{a,b,c,d}-*.md`，不进仓库）。下面是正文用到的主要来源。
 
-- 本仓库：`src-tauri/src/todos/model.rs`、`src/features/settings-backup/backup.ts`、`src/features/settings-backup/settingsFile.ts`、`src-tauri/src/clipboard_history/{store,snippets,links,pins}.rs`、`src-tauri/src/plugin_host/store.rs`、`src-tauri/tauri.conf.json`、`src-tauri/tauri.macos.conf.json`、[data-storage.md](/docs/architecture/data-storage.md)、[data-home.md](/docs/features/data-home.md)、[clipboard-managers.md](/docs/research/features/clipboard-managers.md)
+- 本仓库：`src-tauri/src/todos/model.rs`、`src/desktop/ui/features/settings-backup/backup.ts`、`src/desktop/ui/features/settings-backup/settingsFile.ts`、`src-tauri/src/clipboard_history/{store,snippets,links,pins}.rs`、`src-tauri/src/plugin_host/store.rs`、`src-tauri/tauri.conf.json`、`src-tauri/tauri.macos.conf.json`、[data-storage.md](/docs/architecture/data-storage.md)、[data-home.md](/docs/features/data-home.md)、[clipboard-managers.md](/docs/research/features/clipboard-managers.md)
 - 坚果云：[第三方应用授权 WebDAV](https://help.jianguoyun.com/?p=2064)、[价格页](https://www.jianguoyun.com/s/pricing)、[pipidu/markQ#1（ETag 不带引号）](https://github.com/pipidu/markQ/pull/1)、[cwuom/NeriPlayer#524（LOCK 403、gzip 弱 ETag）](https://github.com/cwuom/NeriPlayer/pull/524)
 - WebDAV：[RFC 4918](https://datatracker.ietf.org/doc/html/rfc4918)、[sabre/dav Server.php](https://github.com/sabre-io/dav/blob/master/lib/DAV/Server.php)、[komikku#1936（群晖 ETag 要引号）](https://github.com/komikku-app/komikku/pull/1936)、[koreader#15707](https://github.com/koreader/koreader/issues/15707)、[InfiniCLOUD](https://infini-cloud.net/en/)、[Zotero WebDAV 服务列表](https://www.zotero.org/support/kb/webdav_services)
 - S3：[AWS 条件写](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html)、[R2 S3 兼容性](https://developers.cloudflare.com/r2/api/s3/api/)、[R2 价格](https://developers.cloudflare.com/r2/pricing/)、[OSS 不支持 If-Match](https://help.aliyun.com/zh/oss/user-guide/0017-00000245)、[COS PUT Object](https://www.tencentcloud.com/document/api/436/7749)、[COS 免费额度](https://www.tencentcloud.com/zh/document/product/436/6240)

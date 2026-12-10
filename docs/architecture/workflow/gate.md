@@ -7,7 +7,7 @@
 | 行 | 什么时候拦 | 要求 |
 |---|---|---|
 | `fuyu-agent-harness` | 写各家 AI 代理的接入点文件，或在 `src-tauri/src/agent_status/` 下新建 `.rs` | 加载过这个 skill |
-| `src-rules` | 写 `src/` | 读过 `src/AGENTS.md` |
+| `src-rules` | 写 `src/` | 读过 `src/desktop/ui/AGENTS.md` |
 | `src-tauri-rules` | 写 `src-tauri/`（不含 `target/`、`gen/`） | 读过 `src-tauri/AGENTS.md` |
 | `fuyu-release` | 跑 `pnpm release`、`release:version`、`release:prebuild`、`release:open`，或直接跑 `scripts/release/` 下的脚本 | 加载过这个 skill |
 | `fuyu-video` | 写 `video/` | 加载过这个 skill |

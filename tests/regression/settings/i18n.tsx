@@ -1,12 +1,12 @@
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import { IslandApp } from "../../../src/windows/island/IslandApp";
-import { TranslationWindow } from "../../../src/windows/translation/TranslationWindow";
-import { SettingsWindow } from "../../../src/windows/settings/SettingsWindow";
-import { saveSettingsLayout } from "../../../src/windows/settings/island-first/storage";
-import { I18nProvider, LOCALE_STORAGE_KEY, preloadI18n, TRANSLATIONS, useLocale } from "../../../src/i18n";
+import "../../../src/desktop/ui/styles/tokens.css";
+import { IslandApp } from "../../../src/desktop/ui/windows/island/IslandApp";
+import { TranslationWindow } from "../../../src/desktop/ui/windows/translation/TranslationWindow";
+import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
+import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
+import { I18nProvider, LOCALE_STORAGE_KEY, preloadI18n, TRANSLATIONS, useLocale } from "../../../src/desktop/ui/i18n";
 
 const query = new URLSearchParams(location.search);
 const automated = query.has("test");

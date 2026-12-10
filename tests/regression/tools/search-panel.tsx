@@ -1,13 +1,13 @@
-import "../../../src/styles/tokens.css";
+import "../../../src/desktop/ui/styles/tokens.css";
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { askV1, searchV1, type SearchQueryItem } from "@fuyu/plugin-services";
-import { I18nProvider } from "../../../src/i18n";
-import { windowServices } from "../../../src/features/plugin-kernel/services";
-import { SearchPanel } from "../../../src/features/search/SearchPanel";
-import { SEARCH_FALLBACKS_KEY } from "../../../src/features/search/fallbackStorage";
-import type { MarketFocusTarget } from "../../../src/features/search/marketTarget";
-import { SEARCH_PINS_KEY, SEARCH_USAGE_KEY } from "../../../src/features/search/storage";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
+import { SearchPanel } from "../../../src/desktop/ui/features/search/SearchPanel";
+import { SEARCH_FALLBACKS_KEY } from "../../../src/desktop/ui/features/search/fallbackStorage";
+import type { MarketFocusTarget } from "../../../src/desktop/ui/features/search/marketTarget";
+import { SEARCH_PINS_KEY, SEARCH_USAGE_KEY } from "../../../src/desktop/ui/features/search/storage";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 localStorage.removeItem(SEARCH_USAGE_KEY);

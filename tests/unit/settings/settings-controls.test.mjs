@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { shortcutKeyCaps } from "../../../src/utils/shortcutKeys.ts";
-import { splitLead } from "../../../src/utils/splitLead.ts";
-import { dayPeriod } from "../../../src/utils/dayPeriod.ts";
+import { shortcutKeyCaps } from "../../../src/desktop/ui/utils/shortcutKeys.ts";
+import { splitLead } from "../../../src/desktop/ui/utils/splitLead.ts";
+import { dayPeriod } from "../../../src/desktop/ui/utils/dayPeriod.ts";
 
 test("shortcut labels split into one cap per key", () => {
   assert.deepEqual(shortcutKeyCaps("Ctrl+Shift+F"), ["Ctrl", "Shift", "F"]);

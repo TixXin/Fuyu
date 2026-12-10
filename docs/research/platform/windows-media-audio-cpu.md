@@ -54,7 +54,7 @@
 | 检查项 | `fly-island` v3.2.4（#75） | 浮屿当前 `HEAD` 现状 | 风险评级 |
 |---|---|---|---|
 | `on_media_thread` 线程模型 | 每次新建 OS 线程 + `CoInitializeEx` | D52 已改为常驻 `media-com-worker` 单线程（[session.rs](/src-tauri/src/media_control/session.rs#L42-L99)）；但外层命令每次仍包一层 `tauri::async_runtime::spawn_blocking` 等待 channel（[mod.rs](/src-tauri/src/media_control/mod.rs#L48-L65)） | 🟡 已部分缓解 |
-| 500 ms 峰值轮询 `read_system_audio_peak()` | 每次 `CoCreateInstance(CLSCTX_ALL)` + 遍历 3 角色 `Activate::<IAudioMeterInformation>(CLSCTX_ALL)` | **一字未改**（[audio.rs](/src-tauri/src/media_control/audio.rs#L29-L55)、[win32/audio.rs](/src-tauri/src/win32/audio.rs#L51-L88)）。且主岛折叠未贴边时，哪怕折叠栏正在显示歌词而非波形，`waveformVisible` 也恒为 `true`（[runners.tsx](/src/features/media/plugin/runners.tsx#L38-L42)） | 🔴 **完全受影响（#75 主因）** |
+| 500 ms 峰值轮询 `read_system_audio_peak()` | 每次 `CoCreateInstance(CLSCTX_ALL)` + 遍历 3 角色 `Activate::<IAudioMeterInformation>(CLSCTX_ALL)` | **一字未改**（[audio.rs](/src-tauri/src/media_control/audio.rs#L29-L55)、[win32/audio.rs](/src-tauri/src/win32/audio.rs#L51-L88)）。且主岛折叠未贴边时，哪怕折叠栏正在显示歌词而非波形，`waveformVisible` 也恒为 `true`（[runners.tsx](/src/desktop/ui/features/media/plugin/runners.tsx#L38-L42)） | 🔴 **完全受影响（#75 主因）** |
 | `TimelinePropertiesChanged` 事件节流 | `98fcde91` 已加 80 ms 合并 + **1 秒节流** | **无任何节流或去重！** [events.rs](/src-tauri/src/media_control/events.rs#L223-L228) 将其映射为 `Signal::Playback`，第 137 行收到即 `emit("media-session-changed")`，前端收到立即调全量 `get_media_state`（注：[emit-frequency-audit.md](/docs/investigations/performance/emit-frequency-audit.md#L50) 误以为已按播放状态去重，实际源码只对 `Signal::Track` 按歌名去了重） | 🔴 **比 `fly-island` 更重** |
 | `get_media_state` 内部开销 | `98fcde91` 已在有会话时跳过读峰值；仍每次 `RequestAsync()` + `read_master_volume()` + `TryGetMediaPropertiesAsync()` | **不仅没跳过峰值，还多了全系统扫描**：<br>1. 每次重新 `MediaSessionManager::RequestAsync()`（[session.rs](/src-tauri/src/media_control/session.rs#L101-L107)）；<br>2. 每次无条件调 `read_system_audio_peak()`（第 317 行）+ `read_master_volume()`（第 319 行）；<br>3. **C107 新增**：哪怕 SMTC 正在正常播放，第 321 行仍**无条件调 `discover_fallback_sessions()`**（[audio_fallback.rs](/src-tauri/src/media_control/audio_fallback.rs#L187-L202)），每次打开枚举器遍历 2 个角色的全部音频会话、`CreateToolhelp32Snapshot` 扫全系统进程父子表、`EnumWindows` 扫全桌面可见窗口并逐个 `OpenProcess` 查路径！ | 🔴 **比 `fly-island` 重得多** |
 | 切歌静音检测 `sound_onset` | 无 | 切歌时最多 2 秒内**每 15 ms（66 Hz）**调一次 `read_system_audio_peak()`（[events.rs](/src-tauri/src/media_control/events.rs#L250-L265)），2 秒内最多触发 **133 次** `CoCreateInstance` + **399 次** `Activate` | 🔴 **瞬时风暴** |
@@ -115,7 +115,7 @@ flowchart LR
 
 ### 分阶段实施步骤与文件边界
 
-> **多会话协作冲突检查**：当前进行中的 [D97.4](/docs/tasks/0-archive/D/D97.4.md) 锁定了前端 `src/features/media/*`，未触碰任何 `src-tauri/` 文件；[D86](/docs/tasks/0-archive/D/D86.md) 锁定了 `session_scan.rs` 与 `passthrough.rs`。因此 **阶段一、阶段二纯改 Rust 侧（`src-tauri/`），现在即可零冲突独立实施**；阶段三涉及前端 1 行条件收窄，等 D97.4 合入后再做。
+> **多会话协作冲突检查**：当前进行中的 [D97.4](/docs/tasks/0-archive/D/D97.4.md) 锁定了前端 `src/desktop/ui/features/media/*`，未触碰任何 `src-tauri/` 文件；[D86](/docs/tasks/0-archive/D/D86.md) 锁定了 `session_scan.rs` 与 `passthrough.rs`。因此 **阶段一、阶段二纯改 Rust 侧（`src-tauri/`），现在即可零冲突独立实施**；阶段三涉及前端 1 行条件收窄，等 D97.4 合入后再做。
 >
 > **对外契约核查**：Tauri 命令名（`get_media_state`、`get_audio_level` 等）、返回字段结构、事件名（`media-session-changed`、`system-level-changed`、`device-alert`）和 `localStorage` key **全部保持不变**。
 
@@ -162,7 +162,7 @@ flowchart LR
 
 #### 阶段三：前端波形按需轮询收口与真机验收（等 D97.4 合入后）
 
-- **涉及文件**：`src/features/media/plugin/runners.tsx`
+- **涉及文件**：`src/desktop/ui/features/media/plugin/runners.tsx`
 - **具体改动**：
   - 修正 `waveformVisible` 判断：当主岛折叠态正在展示歌词行、折叠栏上并未渲染 `MusicWaveButton` 时（或窗口被全屏应用遮挡时），`waveformVisible` 设为 `false`，暂停 500 ms 的 `getAudioLevel` 轮询；播放状态本身已由 GSMTC 事件驱动，不需要靠 500 ms 峰值轮询维持。
 

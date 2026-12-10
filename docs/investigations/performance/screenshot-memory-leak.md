@@ -27,7 +27,7 @@ flowchart LR
 
 | 项目 | 值 |
 |---|---|
-| 位置 | [useScreenshotFrame.ts](../../../src/windows/screenshot/useScreenshotFrame.ts#L45-L62)、[ScreenshotOverlay.tsx](../../../src/windows/screenshot/ScreenshotOverlay.tsx#L53) |
+| 位置 | [useScreenshotFrame.ts](../../../src/desktop/ui/windows/screenshot/useScreenshotFrame.ts#L45-L62)、[ScreenshotOverlay.tsx](../../../src/desktop/ui/windows/screenshot/ScreenshotOverlay.tsx#L53) |
 | 每次截图增量 | 8 MB（1080p）/ 33 MB（4K）× 2–3 份拷贝 |
 | 释放时机 | `screenshot-ended` 事件触发 → `setPicture(null)` + `canvas.width = 0` |
 
@@ -213,7 +213,7 @@ pub(super) fn thumbnail(picture: &Picture) -> Option<String> {
 
 | 项目 | 值 |
 |---|---|
-| 位置 | [drawAnnotations.ts L20-31](../../../src/features/screenshot/drawAnnotations.ts#L20-L31) |
+| 位置 | [drawAnnotations.ts L20-31](../../../src/desktop/ui/features/screenshot/drawAnnotations.ts#L20-L31) |
 | 频率 | 每个马赛克标注 × 每次重绘（鼠标移动时持续触发） |
 
 ```typescript
@@ -242,7 +242,7 @@ function drawMosaic(context, picture, rect, block) {
 
 | 项目 | 值 |
 |---|---|
-| 位置 | [drawAnnotations.ts L117-128](../../../src/features/screenshot/drawAnnotations.ts#L117-L128) |
+| 位置 | [drawAnnotations.ts L117-128](../../../src/desktop/ui/features/screenshot/drawAnnotations.ts#L117-L128) |
 | 频率 | 每次点「完成」时一次 |
 
 ```typescript
@@ -271,7 +271,7 @@ return result;
 
 | 项目 | 值 |
 |---|---|
-| 位置 | [PinWindow.tsx L48-66](../../../src/windows/screenshot/PinWindow.tsx#L48-L66) |
+| 位置 | [PinWindow.tsx L48-66](../../../src/desktop/ui/windows/screenshot/PinWindow.tsx#L48-L66) |
 | 触发条件 | `info` 快速变化（多次 `listenPinAssigned` 事件） |
 
 ```typescript
@@ -334,7 +334,7 @@ match stitcher.push(previous.clone()) { ... }  // 再 8 MB
 
 | 项目 | 值 |
 |---|---|
-| 位置 | [history.rs L20](../../../src-tauri/src/screenshot/history.rs#L20)、[ScreenshotHistoryPanel.tsx](../../../src/features/screenshot/ScreenshotHistoryPanel.tsx) |
+| 位置 | [history.rs L20](../../../src-tauri/src/screenshot/history.rs#L20)、[ScreenshotHistoryPanel.tsx](../../../src/desktop/ui/features/screenshot/ScreenshotHistoryPanel.tsx) |
 | 内存 | ~1 MB（100 张 × ~10 KB） |
 
 `THUMBNAILS` 是一个 `HashMap<PathBuf, (SystemTime, String)>`，缓存所有历史截图的 base64 缩略图。`list()` 调用时 `retain` 清理已删除文件的条目，但在调用之间只增不减。受 `KEEP_FILES=100` 约束，实际影响不大。

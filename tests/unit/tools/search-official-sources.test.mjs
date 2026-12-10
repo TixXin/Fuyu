@@ -8,7 +8,7 @@ import { startHost } from "@fuyu/plugin-base/host";
 import { searchV1 } from "@fuyu/plugin-services";
 import { installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const CALCULATOR = fileURLToPath(new URL("../../../plugins/v3/official/calculator", import.meta.url));
 const cleanup = [];
 after(async () => {

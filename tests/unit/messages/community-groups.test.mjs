@@ -7,7 +7,7 @@ import {
   isExpired,
   loadCommunityList,
   parseCommunityList,
-} from "../../../src/features/updater/community/communityGroups.ts";
+} from "../../../src/desktop/ui/features/updater/community/communityGroups.ts";
 
 const wechat = { id: "wechat", platform: "wechat", name: { "zh-CN": "用户群", en: "Users" }, qr: "wechat-group.png", expiresAt: "2026-11-25" };
 

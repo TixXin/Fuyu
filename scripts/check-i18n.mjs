@@ -90,7 +90,7 @@ const KNOWN_NON_TRANSLATABLE = new Set([
 ]);
 
 function isI18nFile(file) {
-  return file.startsWith("src/i18n/sections/") || /^plugins\/v3\/official\/[^/]+\/src\/(text|i18n|copy|strings)\.ts$/.test(file);
+  return file.startsWith("src/desktop/ui/i18n/sections/") || /^plugins\/v3\/official\/[^/]+\/src\/(text|i18n|copy|strings)\.ts$/.test(file);
 }
 
 function looksTechnicalOrBrand(text) {

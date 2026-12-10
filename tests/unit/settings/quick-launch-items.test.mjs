@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_LAUNCHER, hiddenBuiltins, launcherGrid, moveItem, normalizeLauncher, serializeLauncher, withApp } from "../../../src/features/system-widgets/launcherItems.ts";
+import { DEFAULT_LAUNCHER, hiddenBuiltins, launcherGrid, moveItem, normalizeLauncher, serializeLauncher, withApp } from "../../../src/desktop/ui/features/system-widgets/launcherItems.ts";
 
 test("a missing or unreadable list falls back to the four built-in items", () => {
   assert.deepEqual(normalizeLauncher(undefined), DEFAULT_LAUNCHER);

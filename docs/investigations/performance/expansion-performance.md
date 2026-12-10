@@ -112,7 +112,7 @@
 
 ### 实测（2026-11-21，开发版，MacBook 外接 4K 120Hz 主屏）
 
-方法：开发版里 `src/windows/island/devFrameProbe.ts`（只在 `import.meta.env.DEV` 下加载）在岛的 `island--expanded` 切换后记 700ms 的 rAF 时间，算首帧、最长一帧、中位数、掉帧（超过中位数 1.5 倍）和页面挂上的时刻，写进数据目录的 `frontend-errors.log`（`kind=island-frames`）。用实验台接口 `POST /v1/dev/island/action` 自动开合，每页 5–8 轮。rAF 只看得到网页主线程；GPU 进程里的栅格化看不到，录屏核对没做成（`screencapture` 要用户点系统权限）。
+方法：开发版里 `src/desktop/ui/windows/island/devFrameProbe.ts`（只在 `import.meta.env.DEV` 下加载）在岛的 `island--expanded` 切换后记 700ms 的 rAF 时间，算首帧、最长一帧、中位数、掉帧（超过中位数 1.5 倍）和页面挂上的时刻，写进数据目录的 `frontend-errors.log`（`kind=island-frames`）。用实验台接口 `POST /v1/dev/island/action` 自动开合，每页 5–8 轮。rAF 只看得到网页主线程；GPU 进程里的栅格化看不到，录屏核对没做成（`screencapture` 要用户点系统权限）。
 
 | 条件 | 700ms 内帧数 | 打开最长一帧（中位数 / 最差） | 每次打开掉帧 | 页面挂上 |
 | --- | ---: | --- | ---: | ---: |

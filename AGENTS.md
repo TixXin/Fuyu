@@ -2,7 +2,7 @@
 
 本文件是仓库总规则，面向 AI 编程代理与协作者。规则按目录就近生效（冲突时以子目录为准）：
 
-- 修改 `src/` 先读 [src/AGENTS.md](src/AGENTS.md)；修改 `src-tauri/` 先读 [src-tauri/AGENTS.md](src-tauri/AGENTS.md)。
+- 修改 `src/` 先读 [src/desktop/ui/AGENTS.md](src/desktop/ui/AGENTS.md)；修改 `src-tauri/` 先读 [src-tauri/AGENTS.md](src-tauri/AGENTS.md)。
 - 目标架构、窗口清单与目录细节见 [docs/architecture/overview.md](docs/architecture/overview.md)。
 - 做 `docs/tasks` 任务或处理 issue：先读 [docs/tasks/README.md](docs/tasks/README.md) 并加载 `fuyu-task` skill。
 - **插件平台第 3 版（万物皆插件）**代码已完成，待真岛验收；开工先读 [docs/architecture/plugins/v3-progress.md](docs/architecture/plugins/v3-progress.md)；流程 [v3-workflow.md](docs/architecture/plugins/v3-workflow.md) 与方案 [v3-everything-plugin.md](docs/architecture/plugins/v3-everything-plugin.md) 不整份读，按它的「方案和流程什么时候查」读对应的节。第 2 版宿主与 SDK 已删，仅剩 `src-tauri/src/plugin_kernel/v2_migration.rs`、`v2_builtins.rs` 做迁移；`plugins/` 下冻结的第 2 版市场文件只给旧岛屿读，不再改。
@@ -61,7 +61,7 @@
 | `.css` | 500 行 |
 | `.rs` | 生产代码 800 行；内联测试 150 行（超出移到同目录 `tests.rs`，不设上限） |
 
-- 豁免：`src/i18n/locales/*.ts`、`src/i18n/sections/**/*.ts`、`src/i18n/types.ts`、锁文件、二进制资源、生成产物、`vendor/`。
+- 豁免：`src/desktop/ui/i18n/locales/*.ts`、`src/desktop/ui/i18n/sections/**/*.ts`、`src/desktop/ui/i18n/types.ts`、锁文件、二进制资源、生成产物、`vendor/`。
 - 存量白名单 `scripts/file-size-allowlist.json` **只减不增**：变短同步改小，降到上限以下或移走必须删条目；不往超限文件加新功能。
 - 一文件一职责，不新建 `helpers.ts`、`common.rs`、`misc.css` 等杂物文件。
 
@@ -104,7 +104,7 @@
 ## 目录总览
 
 ```text
-src/            # React 前端（src/AGENTS.md）；src/website/ 是官网（独立 Vite 项目，不在 workspace，不进发布产物）
+src/            # React 前端（src/desktop/ui/AGENTS.md）；src/website/ 是官网（独立 Vite 项目，不在 workspace，不进发布产物）
 src-tauri/      # Tauri / Rust 桌面端（src-tauri/AGENTS.md）：src/、examples/、capabilities/、tauri.conf.json
 tests/          # unit/、scripts/（node:test *.test.mjs）；regression/（*.html + *.tsx）
 vendor/         # 第三方代码（cordis/），豁免行数与无注释规则
@@ -116,7 +116,7 @@ video/ bot/     # 宣传视频与 QQ 机器人插件，不进发布产物
 docs/           # 文档与任务（docs/README.md、docs/tasks/）
 ```
 
-细节见 `docs/architecture/overview.md`「仓库目录」。注意：被 `include_str!` 编入 Rust 的文件改动按 Rust 验证，除了模块旁的（`src-tauri/src/agent_status/hooks/`、`src-tauri/src/qq_notifications/`），还有 `src/features/builtins.json`、`packages/plugin-base/src/client/shims/*.js`、`packages/vscode-extension/package.json`。
+细节见 `docs/architecture/overview.md`「仓库目录」。注意：被 `include_str!` 编入 Rust 的文件改动按 Rust 验证，除了模块旁的（`src-tauri/src/agent_status/hooks/`、`src-tauri/src/qq_notifications/`），还有 `src/desktop/ui/features/builtins.json`、`packages/plugin-base/src/client/shims/*.js`、`packages/vscode-extension/package.json`。
 
 ## 文档
 

@@ -7,8 +7,8 @@ import {
   mergeRollbackPreferences,
   MIN_ROLLBACK_VERSION,
   recentRollbackVersions,
-} from "../../../src/features/updater/rollback.ts";
-import { CHANNEL_KEY, UPDATE_PREFERENCES_KEY } from "../../../src/features/updater/storage.ts";
+} from "../../../src/desktop/ui/features/updater/rollback.ts";
+import { CHANNEL_KEY, UPDATE_PREFERENCES_KEY } from "../../../src/desktop/ui/features/updater/storage.ts";
 import { runtime } from "./updaterTestRuntime.mjs";
 
 const entry = (version) => ({ version, date: "2026-12-01" });

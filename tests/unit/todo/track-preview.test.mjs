@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { withTrackArt } from "../../../src/features/messages/island/trackPreview.ts";
+import { withTrackArt } from "../../../src/desktop/ui/features/messages/island/trackPreview.ts";
 
 const track = { source: "plugin", title: "安和桥", mediaControls: true, iconUrl: "note" };
 

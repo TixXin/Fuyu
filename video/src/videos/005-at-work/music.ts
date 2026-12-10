@@ -1,4 +1,4 @@
-import type { MediaState } from "../../../../src/features/media/api";
+import type { MediaState } from "../../../../src/desktop/ui/features/media/api";
 import type { Copy } from "./copy";
 
 export const LINE_MS = 2600;

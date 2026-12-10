@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { unreadRows } from "../../../src/features/messages/plugin/unreadRows.ts";
+import { unreadRows } from "../../../src/desktop/ui/features/messages/plugin/unreadRows.ts";
 
 const none = { qq: 0, wechat: false, mail: 0, other: 0, pendingIm: null };
 

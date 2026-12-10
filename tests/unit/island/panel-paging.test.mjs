@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cellBox, layoutStrip, readCustomPanels } from "../../../src/lib/settings/customPanels.ts";
-import { boardTarget, liftWidget, pageCountOf, pageOfItem, pageTarget, pushedWidgets, spotTarget } from "../../../src/windows/island/custom-panels/paging/gridTarget.ts";
-import { FUYU_ISLAND_SIZE, stripRoom } from "../../../src/windows/island/custom-panels/panelSize.ts";
-import { stripGeometry } from "../../../src/windows/island/custom-panels/stripGeometry.ts";
+import { cellBox, layoutStrip, readCustomPanels } from "../../../src/desktop/ui/lib/settings/customPanels.ts";
+import { boardTarget, liftWidget, pageCountOf, pageOfItem, pageTarget, pushedWidgets, spotTarget } from "../../../src/desktop/ui/windows/island/custom-panels/paging/gridTarget.ts";
+import { FUYU_ISLAND_SIZE, stripRoom } from "../../../src/desktop/ui/windows/island/custom-panels/panelSize.ts";
+import { stripGeometry } from "../../../src/desktop/ui/windows/island/custom-panels/stripGeometry.ts";
 
 const COLUMNS = 6;
 const STEP = 6 * 128;

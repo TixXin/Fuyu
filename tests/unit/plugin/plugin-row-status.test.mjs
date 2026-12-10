@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { firstLine, marketActionCandidate, pluginRowStatus } from "../../../src/windows/settings/pluginRowStatus.ts";
+import { firstLine, marketActionCandidate, pluginRowStatus } from "../../../src/desktop/ui/windows/settings/pluginRowStatus.ts";
 
 const live = { live: true, runtime: "ready", builtins: [{ id: "todos", enabled: false }, { id: "music", enabled: true }] };
 const plugin = (more = {}) => ({ id: "lin-dev/pomo-stats", name: "Pomo", state: "running", kind: "third-party", source: "market", ...more });

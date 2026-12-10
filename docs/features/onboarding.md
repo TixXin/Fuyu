@@ -2,13 +2,13 @@
 
 新装的浮屿第一次启动时，岛先出现，约 1.2 秒后打开首次安装引导（label `onboarding`，`?window=onboarding`）；老用户从旧版本升级到新版本时（已有设置且 `fuyu-onboarding-guide-version` 小于当前版本），只打开精简的**版本更新引导（What's New）**，不重走安装引导。新装用户走完首次引导后会写入当前版本号，不会重复弹出本版本的更新引导。
 
-## 三轨道可扩展架构（`src/windows/onboarding/flow.ts`）
+## 三轨道可扩展架构（`src/desktop/ui/windows/onboarding/flow.ts`）
 
 引导由声明式注册表编排为三条轨道：
 
 1. **首次安装主线（`STEP_REGISTRY`，5 幕，macOS 需权限时自动在练习前插入权限幕）**
    - **认识浮屿（`hello`）**：双栏宽舞台（`760px`），顶部真岛自动演示场景胶囊、可点击切换矢量/像素画风的水母徽标、界面语言切换。
-   - **形态与外观（`shape`）**：覆盖浮屿全部真实形态（贴顶 / 悬空药丸 / 刘海 / 底边 / 左侧 / 右侧，Windows 任务栏可用时含任务栏嵌入及透明/跟随主题外观）并支持「轮播形态」；内置主题预设（`src/lib/theme/builtinThemes.ts` 的 12 套，有几套自带液态玻璃）+ 单独的「液态玻璃」一项 + 强调色 + 水母画风 + 开合动画现场试播。
+   - **形态与外观（`shape`）**：覆盖浮屿全部真实形态（贴顶 / 悬空药丸 / 刘海 / 底边 / 左侧 / 右侧，Windows 任务栏可用时含任务栏嵌入及透明/跟随主题外观）并支持「轮播形态」；内置主题预设（`src/desktop/ui/lib/theme/builtinThemes.ts` 的 12 套，有几套自带液态玻璃）+ 单独的「液态玻璃」一项 + 强调色 + 水母画风 + 开合动画现场试播。
    - **能力全景（`outfit`）**：4 组身份预设（可多选与无痛撤回）+ 11 项真实内置能力开关（待办、日历、音乐、AI Agent、剪贴板、文件中转、截图、翻译、计时器、语音输入、邮箱），右侧显示聚焦能力介绍并可「在真岛打开这一页」或「自动巡礼已选」；底部内嵌**左右侧翼一键分流卡片**（`SideDockSplitCard`），一键把待办/剪贴板/文件中转/日历分流到左右侧翼并实时展开预览，降低顶岛信息密度。
    - **系统权限（`permissions`，仅 macOS 且需要时，前置在练习之前）**：自动撤掉压暗黑幕，方便切系统设置；可点「跳过此步」。
    - **上手体验（`play`）**：在真岛上完成展开、拖文件、剪贴板快捷键三项任务，每完成一项点亮一颗星；可点「跳过此步」。
@@ -27,7 +27,7 @@
 
 ## 真岛自动化演示导演系统
 
-- 导演场景注册表（`src/windows/onboarding/directorScenes.ts`）与前端导演 hook（`useOnboardingDirector.ts`）将真实演示分为三组并在真岛上连播或按需点播：
+- 导演场景注册表（`src/desktop/ui/windows/onboarding/directorScenes.ts`）与前端导演 hook（`useOnboardingDirector.ts`）将真实演示分为三组并在真岛上连播或按需点播：
   1. **形态与吸附（`forms`）**：落岛问候 → 悬空胶囊（`pill`）→ 刘海双翼（`notch`）→ 右侧吸附 → 左侧吸附 → 底边吸附 → 任务栏嵌入（Windows 可用时）→ 贴边收起（`tuck`）→ 唤出回位（`collapse`）。
   2. **Agent 通知（`agents`，启用 AI Agent 时出现）**：直接复用 `requestAgentTestNotice` + `previewSamples` 驱动真岛展示全部真实 Agent 通知形态——审批弹窗（`approval`）、提问卡片（`question`）、等待回复（`yourTurn`）、任务完成（`done`）、运行异常（`failed`）与多条堆叠（`stack`）。
   3. **面板与侧翼（`panels`）**：经跨窗口键 `fuyu-onboarding-director` 驱动真岛依次展开 Fuyu 看板、Agent 页与音乐歌词页（**100% 真实的 `IslandShell` 和 `IslandPages`**），并紧接演示**左右侧翼一键分流（`sideSplit`）**、**右侧翼抽屉（`sideRight`）**与**左侧翼抽屉（`sideLeft`）**（通过 `applySideDockSplitPreset` + `previewSideDock` 实时在屏幕左右边缘展开真侧翼）。
@@ -36,7 +36,7 @@
 
 ## 左下角微信交流群二维码
 
-- 首次引导与版本更新引导左下角常驻 `WechatCommunityCorner`，直接复用 `src/features/updater/community/` 的线上拉取机制（读 `community.json`、自动镜像源切换与过期判断）。
+- 首次引导与版本更新引导左下角常驻 `WechatCommunityCorner`，直接复用 `src/desktop/ui/features/updater/community/` 的线上拉取机制（读 `community.json`、自动镜像源切换与过期判断）。
 - 去掉独立放大按钮，默认展示 **`128 × 128px`** 清晰竖版二维码卡片（自动避让 macOS Dock），整个卡片任意位置点击即可弹出屏幕正中央的 `320 × 320px` 超大白底二维码灯箱，点击遮罩空白、关闭按钮或按 `Esc` 关闭；右上角提供「收起」折叠为小胶囊。
 - `useCardRect.ts` 通过 `requestAnimationFrame` 合帧并去重，将主卡片、右上角导演 HUD、左下角二维码卡片及打开时的居中灯箱矩形列表上报给 Rust 的 `set_onboarding_card_rects`，保证所有悬浮控件精准接鼠标、其余区域完全穿透到真岛和桌面。
 

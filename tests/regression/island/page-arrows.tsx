@@ -1,17 +1,17 @@
 import { act, StrictMode, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/windows/island/IslandApp";
-import { I18nProvider } from "../../../src/i18n";
-import { IslandShell } from "../../../src/windows/island/IslandShell";
-import { IslandPageArrows } from "../../../src/windows/island/IslandPageArrows";
-import { usePageArrowKeys } from "../../../src/windows/island/usePageArrowKeys";
-import { usePageSwipe } from "../../../src/windows/island/usePageSwipe";
-import { useIslandKeyboard } from "../../../src/windows/island/useIslandKeyboard";
-import { headerPageOrder, type IslandFeatures } from "../../../src/windows/island/features";
-import type { PanelWheelSwitchModifiers } from "../../../src/lib/settings/types";
-import type { IslandMode, IslandPage } from "../../../src/windows/island/types";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/windows/island/IslandApp";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
+import { IslandPageArrows } from "../../../src/desktop/ui/windows/island/IslandPageArrows";
+import { usePageArrowKeys } from "../../../src/desktop/ui/windows/island/usePageArrowKeys";
+import { usePageSwipe } from "../../../src/desktop/ui/windows/island/usePageSwipe";
+import { useIslandKeyboard } from "../../../src/desktop/ui/windows/island/useIslandKeyboard";
+import { headerPageOrder, type IslandFeatures } from "../../../src/desktop/ui/windows/island/features";
+import type { PanelWheelSwitchModifiers } from "../../../src/desktop/ui/lib/settings/types";
+import type { IslandMode, IslandPage } from "../../../src/desktop/ui/windows/island/types";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 mockIPC((command) => {

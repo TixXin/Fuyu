@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { DEFAULT_AGENT_APPROVAL_SETTINGS } from "../../../src/features/agent-status/approvals/storage.ts";
-import { DEFAULT_AGENT_PUSH_SETTINGS } from "../../../src/features/agent-status/push/storage.ts";
-import { DEFAULT_AGENT_SOUND_SETTINGS } from "../../../src/features/agent-status/sounds/storage.ts";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settingsDefaults.ts";
-import { normalizeScreenshotSettings } from "../../../src/features/screenshot/settings.ts";
-import { BACKUP_KEYS } from "../../../src/lib/settings-backup/backup.ts";
-import { DEFAULT_SETTINGS as DEFAULT_TRANSLATION_SETTINGS } from "../../../src/lib/ai-services/storage.ts";
-import { DEFAULT_VOICE_INPUT_SETTINGS } from "../../../src/features/voice-input/settings.ts";
+import { DEFAULT_AGENT_APPROVAL_SETTINGS } from "../../../src/desktop/ui/features/agent-status/approvals/storage.ts";
+import { DEFAULT_AGENT_PUSH_SETTINGS } from "../../../src/desktop/ui/features/agent-status/push/storage.ts";
+import { DEFAULT_AGENT_SOUND_SETTINGS } from "../../../src/desktop/ui/features/agent-status/sounds/storage.ts";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults.ts";
+import { normalizeScreenshotSettings } from "../../../src/desktop/ui/features/screenshot/settings.ts";
+import { BACKUP_KEYS } from "../../../src/desktop/ui/lib/settings-backup/backup.ts";
+import { DEFAULT_SETTINGS as DEFAULT_TRANSLATION_SETTINGS } from "../../../src/desktop/ui/lib/ai-services/storage.ts";
+import { DEFAULT_VOICE_INPUT_SETTINGS } from "../../../src/desktop/ui/features/voice-input/settings.ts";
 
 const whitelist = JSON.parse(readFileSync(new URL("../../../src-tauri/src/sync/settings_whitelist.json", import.meta.url), "utf8"));
 const MODES = new Set(["sync", "local", "firstMergeOnly", "byId", "optional"]);
@@ -74,7 +74,7 @@ const modeOf = (member) => {
 };
 
 test("every optional setting belongs to exactly one optional group", () => {
-  assert.deepEqual(sorted(Object.keys(whitelist.optionalGroups)), OPTIONAL_GROUPS, "keep src/features/sync/api.ts OPTIONAL_SYNC_GROUPS in step");
+  assert.deepEqual(sorted(Object.keys(whitelist.optionalGroups)), OPTIONAL_GROUPS, "keep src/desktop/ui/features/sync/api.ts OPTIONAL_SYNC_GROUPS in step");
   const members = Object.values(whitelist.optionalGroups).flat();
   for (const member of members) assert.equal(modeOf(member), "optional", `${member} is in a group but not optional`);
   assert.equal(new Set(members).size, members.length, "a setting is in two groups");

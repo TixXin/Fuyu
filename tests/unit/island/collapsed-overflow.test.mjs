@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { balancedLanes, fitCollapsedZones, fitPill, HYDRATE_GRACE_MS, isUnbalanced, leastWing, overflowCount, pillWidestWidth, resolveUnitWidth } from "../../../src/windows/island/collapsedOverflow.ts";
+import { balancedLanes, fitCollapsedZones, fitPill, HYDRATE_GRACE_MS, isUnbalanced, leastWing, overflowCount, pillWidestWidth, resolveUnitWidth } from "../../../src/desktop/ui/windows/island/collapsedOverflow.ts";
 
 const GAP = 8;
 const CHIP = 26;

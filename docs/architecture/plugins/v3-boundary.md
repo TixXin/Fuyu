@@ -249,7 +249,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 （2026-11-15 起，E36.2.3）岛和设置窗口里能放界面的位置。内置功能和第三方插件走同一套规则。
 
 - **名单和规则**是纯数据，在 `@fuyu/plugin-base/protocol` 的 `SLOTS`（第 5 阶段 `fuyu-plugin build` / `check` 离线检查用）。注册表在 `@fuyu/plugin-base/client/slots`（`createSlots`），不 import Cordis，窗口首屏不用加载内核。
-- **每个窗口一个注册表**，模块加载时同步建好（`src/features/plugin-kernel/slots.ts` 的 `windowSlots("island")`、`windowSlots("settings")`）。内置功能在 `src/features/<领域>/plugin/` 里注册：岛的界面在 `island.tsx`、不画界面的接线在 `runners.tsx`，设置窗口的在 `settings.tsx`；窗口用 `import.meta.glob(..., { eager: true })` 把它们一次收进来（岛是 `src/windows/island/slots/pluginFiles.ts`，经 `slots/builtins.ts` 在外壳样式之后载入），首帧就有，加一个功能不用改集中的列表；顺序全靠各项的 `order`。功能那边用 `defineSlot` 拿自己要的那几个字段的类型，不 import 窗口；页面的元数据另放在 `plugin/page.ts`，单元测试不加载组件也能读到；宿主启用并连上之后，加载器只往这个已有的注册表里加第三方项。宿主没启用时代码路径不变，只多一次同步建表。
+- **每个窗口一个注册表**，模块加载时同步建好（`src/desktop/ui/features/plugin-kernel/slots.ts` 的 `windowSlots("island")`、`windowSlots("settings")`）。内置功能在 `src/desktop/ui/features/<领域>/plugin/` 里注册：岛的界面在 `island.tsx`、不画界面的接线在 `runners.tsx`，设置窗口的在 `settings.tsx`；窗口用 `import.meta.glob(..., { eager: true })` 把它们一次收进来（岛是 `src/desktop/ui/windows/island/slots/pluginFiles.ts`，经 `slots/builtins.ts` 在外壳样式之后载入），首帧就有，加一个功能不用改集中的列表；顺序全靠各项的 `order`。功能那边用 `defineSlot` 拿自己要的那几个字段的类型，不 import 窗口；页面的元数据另放在 `plugin/page.ts`，单元测试不加载组件也能读到；宿主启用并连上之后，加载器只往这个已有的注册表里加第三方项。宿主没启用时代码路径不变，只多一次同步建表。
 - **岛这边的类型**：`defineSlot<Props, Meta>(<插槽名>)` 给一个插槽绑上组件 props 和元数据的类型，元数据的类型在 `slots.ts`（`IslandPageMeta` 等）；渲染用 `SlotView`，要项的列表用 `useSlotEntries`。
 
 | 插槽 | 位置 | 种类 | 每插件上限 | 最多显示 | 元数据 |
@@ -289,7 +289,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 
 ### 岛的贡献表
 
-（2026-11-16 起，E36.3.51）功能怎么影响岛的形状：功能在自己的 `island.runner/v1` 项里跑 hook，用 `useIslandContributions(<拥有者>, <id>, <列表>)` 往贡献表里写一张清单，外壳（`src/windows/island/`）只读汇总后的结果（`useIslandContributed()`），不 import 功能。表和汇总在 `src/features/plugin-kernel/islandContributions.ts`，React 的接口在 `useIslandContributions.ts`。**第 5 阶段之前这些形状还会改**，现在只给内置功能用，不对第三方承诺。
+（2026-11-16 起，E36.3.51）功能怎么影响岛的形状：功能在自己的 `island.runner/v1` 项里跑 hook，用 `useIslandContributions(<拥有者>, <id>, <列表>)` 往贡献表里写一张清单，外壳（`src/desktop/ui/windows/island/`）只读汇总后的结果（`useIslandContributed()`），不 import 功能。表和汇总在 `src/desktop/ui/features/plugin-kernel/islandContributions.ts`，React 的接口在 `useIslandContributions.ts`。**第 5 阶段之前这些形状还会改**，现在只给内置功能用，不对第三方承诺。
 
 - **拥有者**是内置插件的 id（`features/<领域>/plugin/owner.ts`）。插件关掉后它写的不再计入汇总；表里原样留着，`builtins-off` 回归页拿它查「关掉的插件还在写」。外壳自己的状态用 `shell`。
 - **同一张清单再写一遍不通知**（按 JSON 比较），runner 每次渲染都可以写。
@@ -321,7 +321,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 
 ### 插槽的主题变量
 
-插件的组件放进插槽后，颜色、字体、圆角用插槽给的 CSS 变量，不写死颜色，也不用岛内部的变量名（`--text-1` 这些以后会改）。第三方的每一项外面包一层 `<div class="plugin-slot" data-slot="<插槽名>">`（`display: contents`，不占布局；内置项不包，2026-11-15 起，E36.2.3），在这一层按当前的岛主题（深色、浅色）给出下面这些变量。名单在 `@fuyu/plugin-base/protocol` 的 `SLOT_THEME`，岛这边的取值在 `src/features/plugin-kernel/PluginSlot.css`，单元测试 `tests/unit/plugin/plugin-slot-theme.test.mjs` 核对两边一致、示例插件只用这些。
+插件的组件放进插槽后，颜色、字体、圆角用插槽给的 CSS 变量，不写死颜色，也不用岛内部的变量名（`--text-1` 这些以后会改）。第三方的每一项外面包一层 `<div class="plugin-slot" data-slot="<插槽名>">`（`display: contents`，不占布局；内置项不包，2026-11-15 起，E36.2.3），在这一层按当前的岛主题（深色、浅色）给出下面这些变量。名单在 `@fuyu/plugin-base/protocol` 的 `SLOT_THEME`，岛这边的取值在 `src/desktop/ui/features/plugin-kernel/PluginSlot.css`，单元测试 `tests/unit/plugin/plugin-slot-theme.test.mjs` 核对两边一致、示例插件只用这些。
 
 | 变量 | 用途 | 现在对应岛的 |
 |---|---|---|

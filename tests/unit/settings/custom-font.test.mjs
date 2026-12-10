@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_SETTINGS, normalizeSettings, withThemeFrom } from "../../../src/lib/settings/settings.ts";
+import { DEFAULT_SETTINGS, normalizeSettings, withThemeFrom } from "../../../src/desktop/ui/lib/settings/settings.ts";
 import {
   MONO_FONT_STACK,
   PIXEL_FONT_STACK,
@@ -11,7 +11,7 @@ import {
   fontScaleCssValue,
   previewFontStackFor,
   uiFontStackFor,
-} from "../../../src/lib/theme/fonts.ts";
+} from "../../../src/desktop/ui/lib/theme/fonts.ts";
 import { transformFontScaleCss } from "../../../scripts/vite/font-scale.mjs";
 
 test("custom font family, custom font id and font scale are normalized and carried with theme presets", () => {

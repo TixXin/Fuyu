@@ -5,13 +5,13 @@ import {
   nextOccurrenceDate,
   planNextOccurrence,
   recurrencesLeftBehind,
-} from "../../../src/features/todos/recurrence.ts";
+} from "../../../src/desktop/ui/features/todos/recurrence.ts";
 import {
   queueTodoChange,
   subscribeTodoFile,
   switchToTodoFile,
   todoFileData,
-} from "../../../src/features/todos/todoStore.ts";
+} from "../../../src/desktop/ui/features/todos/todoStore.ts";
 
 Object.defineProperty(globalThis, "window", {
   configurable: true,

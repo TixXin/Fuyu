@@ -8,14 +8,14 @@ import {
   ISLAND_HOVER_CHANGED_EVENT,
   ISLAND_REVEAL_REQUESTED_EVENT,
   setIslandBannerRect,
-} from "../../../src/windows/island/api";
-import { useIslandHoldListener } from "../../../src/windows/island/islandHold";
-import { useHoverExpand } from "../../../src/windows/island/useHoverExpand";
-import { useIdleDim } from "../../../src/windows/island/useIdleDim";
-import { useIdleTuck } from "../../../src/windows/island/useIslandAutomation";
-import { useIslandNavigation } from "../../../src/windows/island/useIslandNavigation";
-import { useTuckPeek } from "../../../src/windows/island/useTuckPeek";
-import { useTuckedHoverOpen } from "../../../src/windows/island/useTuckedHoverOpen";
+} from "../../../src/desktop/ui/windows/island/api";
+import { useIslandHoldListener } from "../../../src/desktop/ui/windows/island/islandHold";
+import { useHoverExpand } from "../../../src/desktop/ui/windows/island/useHoverExpand";
+import { useIdleDim } from "../../../src/desktop/ui/windows/island/useIdleDim";
+import { useIdleTuck } from "../../../src/desktop/ui/windows/island/useIslandAutomation";
+import { useIslandNavigation } from "../../../src/desktop/ui/windows/island/useIslandNavigation";
+import { useTuckPeek } from "../../../src/desktop/ui/windows/island/useTuckPeek";
+import { useTuckedHoverOpen } from "../../../src/desktop/ui/windows/island/useTuckedHoverOpen";
 import { until } from "../shared/pollUntil";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });

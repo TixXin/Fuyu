@@ -16,7 +16,7 @@
 |---|---|---|---|
 | 收口 | E88.1 | 真岛验收、Windows 测量、Node 兼容、两个验收尾巴 | `docs/architecture/plugins/v3-progress/`、CI 工作流、验收中发现的问题 |
 | 作者侧 | E88.2 | 用 AI 写插件、不装浮屿就能预览、一步发布、题目墙、文档站 | `packages/create-plugin`、`packages/plugin-cli`、`packages/vscode-extension`、`docs/plugins/` |
-| 内核 | E88.3 | 访问记录、按需加载、分级宿主、能力补缺、Cordis 升级 | `packages/plugin-base`、`plugin-manifest`、`plugin-services`、`plugin-review`、`plugin-market`、`vendor/cordis`、`src-tauri/crates/plugin-base`、`src-tauri/src/plugin_kernel`、`src/features/plugin-kernel`、设置窗口的插件页 |
+| 内核 | E88.3 | 访问记录、按需加载、分级宿主、能力补缺、Cordis 升级 | `packages/plugin-base`、`plugin-manifest`、`plugin-services`、`plugin-review`、`plugin-market`、`vendor/cordis`、`src-tauri/crates/plugin-base`、`src-tauri/src/plugin_kernel`、`src/desktop/ui/features/plugin-kernel`、设置窗口的插件页 |
 
 一条线一个会话。三条可以同时开工，碰头的地方见下一节「线之间的接口」。
 

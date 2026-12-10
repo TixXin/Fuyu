@@ -13,7 +13,7 @@ import { review } from "../../../packages/plugin-review/src/index.mjs";
 import { translatorV1 } from "../../../packages/plugin-services/src/index.mjs";
 import { LONG_SENTENCE_MESSAGE, loadDefaultEcdictEngine } from "../../../plugins/v3/official/ecdict/src/dictionary.ts";
 
-const BUILTINS_DIR = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS_DIR = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/ecdict", import.meta.url));
 const PLUGIN_ID = "@fuyu/ecdict";
 

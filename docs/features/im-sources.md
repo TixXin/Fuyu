@@ -19,7 +19,7 @@
   - 共用单实例 `UserNotificationListener` 轮询（按通知 `Id` 缓存跨进程 `AppInfo`，避免重复 COM 调用）和 `RegisterShellHookWindow` 任务栏闪烁监听，所有相关来源关闭时线程立即退出。
   - 当客户端发出标准 Windows 系统通知（`kind: "toast"`）时，岛上展示品牌图标、发送人/群名与消息摘要，支持悬停复制消息文本及横幅/到达面板一键复制验证码。
   - 当客户端处于软件自绘弹窗模式（如 Telegram Windows 版默认设置，或部分版本的 TIM、飞书、钉钉、企业微信）仅触发 `HSHELL_FLASH` 而未发系统通知时，自动退化生成「有新提醒」条目（`kind: "flash"`）；若 2 秒内同一来源补发了真实系统 Toast，后端通过 `replacedId` 将闪烁条目原位升级为真实正文卡片，横幅与到达面板不重复计数、不留空白残影。
-  - **各来源能不能看到发送人和内容**（C188，#1309）：浮屿对每个来源都一样处理，没有隐私模式；能不能看到内容只取决于客户端发不发 Windows 系统通知。设置页每个来源都标着能看到什么，并有一条「怎么看到内容」说明（文案在 `src/i18n/sections/settings/messageSources.ts` 的 `imContentHint`，能力表在 `src/features/messages/settings/sourceRows.ts`）：
+  - **各来源能不能看到发送人和内容**（C188，#1309）：浮屿对每个来源都一样处理，没有隐私模式；能不能看到内容只取决于客户端发不发 Windows 系统通知。设置页每个来源都标着能看到什么，并有一条「怎么看到内容」说明（文案在 `src/desktop/ui/i18n/sections/settings/messageSources.ts` 的 `imContentHint`，能力表在 `src/desktop/ui/features/messages/settings/sourceRows.ts`）：
 
     | 来源 | 设置页标注 | 说明 |
     |---|---|---|

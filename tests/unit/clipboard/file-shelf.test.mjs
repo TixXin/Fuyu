@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatFileSize, getFileKind, quickLookTargetOnSpace, shouldAcceptFileDrop } from "../../../src/features/file-shelf/fileShelf.ts";
+import { formatFileSize, getFileKind, quickLookTargetOnSpace, shouldAcceptFileDrop } from "../../../src/desktop/ui/features/file-shelf/fileShelf.ts";
 
 test("shelf icons follow the file extension, case-insensitively", () => {
   assert.equal(getFileKind("Photos", true), "folder");
@@ -25,7 +25,7 @@ test("file sizes use binary units with one decimal below ten", () => {
 });
 
 test("a drop reports the entries it added and whether they were all on the shelf already", async () => {
-  const { getDropResult } = await import("../../../src/features/file-shelf/fileShelf.ts");
+  const { getDropResult } = await import("../../../src/desktop/ui/features/file-shelf/fileShelf.ts");
   const before = [{ path: String.raw`C:\a.txt` }];
   const after = [
     { id: "2", path: String.raw`C:\b.txt` },
@@ -38,7 +38,7 @@ test("a drop reports the entries it added and whether they were all on the shelf
 });
 
 test("clicks select entries like Explorer: plain, Ctrl-toggle and Shift-range", async () => {
-  const { EMPTY_SELECTION, selectEntry, keepVisible, targetIds } = await import("../../../src/features/file-shelf/selection.ts");
+  const { EMPTY_SELECTION, selectEntry, keepVisible, targetIds } = await import("../../../src/desktop/ui/features/file-shelf/selection.ts");
   const visible = ["a", "b", "c", "d"];
   let selection = selectEntry(EMPTY_SELECTION, visible, "b", "single");
   assert.deepEqual(selection, { ids: ["b"], anchor: "b" });
@@ -56,7 +56,7 @@ test("clicks select entries like Explorer: plain, Ctrl-toggle and Shift-range", 
 });
 
 test("the shelf search matches name or path, ignoring case and slash style", async () => {
-  const { filterShelfItems } = await import("../../../src/features/file-shelf/selection.ts");
+  const { filterShelfItems } = await import("../../../src/desktop/ui/features/file-shelf/selection.ts");
   const items = [
     { name: "Report.docx", path: String.raw`D:\Work\Report.docx` },
     { name: "photo.png", path: String.raw`C:\Users\me\Pictures\photo.png` },

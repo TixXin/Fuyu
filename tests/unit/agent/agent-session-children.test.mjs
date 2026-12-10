@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { childrenAlert, nestSessions } from "../../../src/features/agent-status/sessionChildren.ts";
+import { childrenAlert, nestSessions } from "../../../src/desktop/ui/features/agent-status/sessionChildren.ts";
 
 const session = (sessionId, parentId, extra = {}) => ({
   provider: "claudeCode", sessionId, parentId, phase: "running", updatedAt: 1, replyMarker: null, replyAsks: false, backgroundTasks: 0, ...extra,

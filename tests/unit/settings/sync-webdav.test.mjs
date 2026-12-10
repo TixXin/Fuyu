@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activeSyncBackend, DEFAULT_SYNC_STATUS, isSyncActive } from "../../../src/features/sync/syncState.ts";
+import { activeSyncBackend, DEFAULT_SYNC_STATUS, isSyncActive } from "../../../src/desktop/ui/features/sync/syncState.ts";
 import {
   canReuseSavedWebdavPassword,
   canSubmitWebdavForm,
   normalizeDraftWebdavUrl,
-} from "../../../src/features/sync/webdavForm.ts";
-import { SYNC_BACKENDS } from "../../../src/features/sync/syncBackends.ts";
-import { en, zhCN } from "../../../src/i18n/sections/sync.ts";
+} from "../../../src/desktop/ui/features/sync/webdavForm.ts";
+import { SYNC_BACKENDS } from "../../../src/desktop/ui/features/sync/syncBackends.ts";
+import { en, zhCN } from "../../../src/desktop/ui/i18n/sections/sync.ts";
 
 test("sync backends list folder, webdav and the local network link with localized labels", () => {
   assert.deepEqual(

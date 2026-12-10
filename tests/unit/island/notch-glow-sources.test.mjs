@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentGlow, justCompleted, sessionPhases } from "../../../src/features/agent-status/plugin/agentGlow.ts";
-import { playbackContribution } from "../../../src/features/media/plugin/playbackContribution.ts";
-import { messageGlowColor } from "../../../src/features/messages/messageGlow.ts";
+import { agentGlow, justCompleted, sessionPhases } from "../../../src/desktop/ui/features/agent-status/plugin/agentGlow.ts";
+import { playbackContribution } from "../../../src/desktop/ui/features/media/plugin/playbackContribution.ts";
+import { messageGlowColor } from "../../../src/desktop/ui/features/messages/messageGlow.ts";
 
 const session = (sessionId, phase) => ({ provider: "claude", sessionId, phase });
 

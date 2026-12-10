@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seenOnBar } from "../../../src/windows/settings/island-layout/mirrorItemState.ts";
+import { seenOnBar } from "../../../src/desktop/ui/windows/settings/island-layout/mirrorItemState.ts";
 
 const box = (left) => ({ left, top: 0, width: 20, height: 20 });
 const frame = (hiding) => ({

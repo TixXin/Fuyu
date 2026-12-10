@@ -6,7 +6,7 @@ import {
   calendarShortcutConfigValue,
   readCalendarJoinShortcut,
   resolveJoinShortcutTarget,
-} from "../../../src/features/calendar/plugin/joinShortcut.ts";
+} from "../../../src/desktop/ui/features/calendar/plugin/joinShortcut.ts";
 import {
   cancelQuickAdd,
   IDLE_QUICK_ADD,
@@ -14,9 +14,9 @@ import {
   syncQuickAddIsland,
   todoShortcutConfigValue,
   triggerQuickAdd,
-} from "../../../src/features/todos/plugin/quickAdd.ts";
+} from "../../../src/desktop/ui/features/todos/plugin/quickAdd.ts";
 
-const BUILTINS_PATH = fileURLToPath(new URL("../../../src/features/builtins.json", import.meta.url));
+const BUILTINS_PATH = fileURLToPath(new URL("../../../src/desktop/ui/features/builtins.json", import.meta.url));
 const catalog = JSON.parse(readFileSync(BUILTINS_PATH, "utf8"));
 
 test("todos and calendar declare shortcuts in builtins.json background", () => {

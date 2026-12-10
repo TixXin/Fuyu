@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settingsDefaults.ts";
-import { islandMenuLight, meetingStartsIn, nextMeeting, trayAgents, trayMedia } from "../../../src/windows/tray-menu/trayCard.ts";
-import { normalizeTrayMenuLayout } from "../../../src/windows/tray-menu/storage.ts";
-import { entryShown, shownFeatures, shownStatus } from "../../../src/windows/tray-menu/builtinEntries.ts";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults.ts";
+import { islandMenuLight, meetingStartsIn, nextMeeting, trayAgents, trayMedia } from "../../../src/desktop/ui/windows/tray-menu/trayCard.ts";
+import { normalizeTrayMenuLayout } from "../../../src/desktop/ui/windows/tray-menu/storage.ts";
+import { entryShown, shownFeatures, shownStatus } from "../../../src/desktop/ui/windows/tray-menu/builtinEntries.ts";
 
 const NOW = Date.UTC(2026, 10, 15, 7, 0);
 const event = (uid, startMin, endMin, extra = {}) => ({
@@ -51,7 +51,7 @@ test("media shows only when something is loaded", () => {
 });
 
 test("tray card page names map onto island pages and nothing else gets through", async () => {
-  const { trayMenuIslandPage } = await import("../../../src/windows/island/trayMenuPage.ts");
+  const { trayMenuIslandPage } = await import("../../../src/desktop/ui/windows/island/trayMenuPage.ts");
   assert.equal(trayMenuIslandPage("file-shelf"), "shelf");
   assert.equal(trayMenuIslandPage("agent"), "agents");
   assert.equal(trayMenuIslandPage("notes"), "todo");

@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   createLyricsLookupController,
   LYRICS_RETRY_DELAYS_MS,
-} from "../../../src/features/media/lyrics/lyricsLookup.ts";
+} from "../../../src/desktop/ui/features/media/lyrics/lyricsLookup.ts";
 
 function deferred() {
   let resolve;

@@ -4,7 +4,7 @@ import {
   formatShare,
   overviewCostRows,
   rankedCostRows,
-} from "../../../src/features/agent-status/costBreakdown.ts";
+} from "../../../src/desktop/ui/features/agent-status/costBreakdown.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const totals = (today, week, fiveHour = 0) => ({

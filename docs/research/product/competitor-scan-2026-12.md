@@ -41,7 +41,7 @@
 - **谁有**：Vibe Island（2026-10~11，Agent 活跃时保持 Mac 唤醒）[1]、Atoll v3.0+（2026-11，防休眠功能）[2]、PowerToys v0.103.3151（2026-11-13，Awake 增强）[3]。
 - **为什么值得做**：长耗时 Claude Code / Codex / Antigravity 任务跑到一半电脑睡眠断网是最常见的开发者翻车点；系统 API 极简（Windows `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)`，macOS `IOPMAssertionCreateWithName`），零额外权限、零后台轮询、进程退出自动释放。
 - **Windows / Mac 哪边做**：双端（两平台各自封装几十行电源断言，共享引用计数管理器与前端控制）。
-- **大致改哪些目录**：`src-tauri/src/win32/`、`src-tauri/src/macos/`、`src-tauri/src/system/`、`src/features/agent-status/`、`src/i18n/sections/`（手动开关也可按阶段 4.4 兼作官方插件样板 `plugins/v3/official/`）。
+- **大致改哪些目录**：`src-tauri/src/win32/`、`src-tauri/src/macos/`、`src-tauri/src/system/`、`src/desktop/ui/features/agent-status/`、`src/desktop/ui/i18n/sections/`（手动开关也可按阶段 4.4 兼作官方插件样板 `plugins/v3/official/`）。
 - **能不能不靠真机验证**：引用计数合并（手动锁 + Agent 锁）、超时释放、异常释放与设置联动可完全靠 Rust / `node:test` 单测与回归页验证；实际阻止系统睡眠需真机静置一次抽测确认。
 
 ### 2. Windows 隐藏系统原生音量/亮度 OSD 弹窗（防双弹窗）
@@ -50,7 +50,7 @@
 - **谁有**：FluentFlyout v2.16.1（2026-10-27，优化原生音量 OSD 隐藏防双弹）[4]、OpenPixel v0.5.145（2026-12-05，Native Windows OSD Replacement）[5]。
 - **为什么值得做**：浮屿已有音量/亮度岛内提示，但 Windows 用户按音量键常出现「左上角原生条 + 顶部浮屿」双弹窗，观感割裂；在 Windows 岛类工具里属于呼声极高的体验分水岭。
 - **Windows / Mac 哪边做**：仅 Windows（macOS 的 `OSDUIHelper` 受 SIP 限制不宜强杀，Mac 设置里隐藏该项）。
-- **大致改哪些目录**：`src-tauri/src/win32/`、`src-tauri/src/system_levels/`、`src/lib/settings/`、`src/features/system-levels/`、`src/i18n/sections/settings/`。
+- **大致改哪些目录**：`src-tauri/src/win32/`、`src-tauri/src/system_levels/`、`src/desktop/ui/lib/settings/`、`src/desktop/ui/features/system-levels/`、`src/desktop/ui/i18n/sections/settings/`。
 - **能不能不靠真机验证**：**不能完全不靠真机**——窗口类名筛选与恢复状态机可写 Rust 单测，但真实 Win11 硬件音量/亮度键压制与退出恢复必须在 Windows 真机确认。
 
 ### 3. 统一搜索「快捷固定栏」与快捷键直达（`Alt+1~9` / `⌘1~9`）
@@ -59,7 +59,7 @@
 - **谁有**：PowerToys Command Palette v0.102（2026-10-21，Quick-Access Shelf + `Alt+1~9` / 拖拽重排）[6]。
 - **为什么值得做**：目前统一搜索每次都需键入关键词过滤；补上固定栏后，高频打开终端、文档或一键动作变成「呼出 + 数字键」两下完成，与浮屿「一眼 + 一下」理念高度契合。
 - **Windows / Mac 哪边做**：双端（纯前端 + `localStorage`）。
-- **大致改哪些目录**：`src/features/search/`、`src/i18n/sections/`、`tests/unit/`、`tests/regression/`、`docs/architecture/contracts.md`。
+- **大致改哪些目录**：`src/desktop/ui/features/search/`、`src/desktop/ui/i18n/sections/`、`tests/unit/`、`tests/regression/`、`docs/architecture/contracts.md`。
 - **能不能不靠真机验证**：**能**（固定项存储/归一化、拖拽顺序、快捷键分发走 `node:test` 单测，界面走统一搜索回归页快照）。
 
 ### 4. 统一搜索直达插件市场 + 自定义兜底搜索项（Fallbacks）
@@ -68,7 +68,7 @@
 - **谁有**：uTools v8.0.2（2026-11，搜索框新增应用市场分类直达）[7]、Raycast（2026-11~12，动作面板一键 `Add to / Remove from Fallbacks`）[8]。
 - **为什么值得做**：解决启动器「搜不到即死胡同」的断点，同时给浮屿插件市场增加高频曝光入口，促进生态转化。
 - **Windows / Mac 哪边做**：双端（通用前端 + Node 搜索宿主）。
-- **大致改哪些目录**：`src/features/search/`、`src/features/search/host/`、`src/windows/settings/`（接收市场定位参数）、`src/i18n/sections/`、`tests/unit/`、`tests/regression/`。
+- **大致改哪些目录**：`src/desktop/ui/features/search/`、`src/desktop/ui/features/search/host/`、`src/desktop/ui/windows/settings/`（接收市场定位参数）、`src/desktop/ui/i18n/sections/`、`tests/unit/`、`tests/regression/`。
 - **能不能不靠真机验证**：**能**（兜底规则、URL/动作拼装与市场索引匹配全可 `node:test` 与回归页覆盖）。
 
 ### 5. 应用级定时动作调度器（Cron / 每日 / 间隔触发已有「动作」）
@@ -77,16 +77,16 @@
 - **谁有**：ZTools v3.3.0（2026-12-01，应用级定时任务与错过补执行）[9] 及 v3.3.1-beta.1（2026-12-07，五段式 Cron + 预览下次运行时间 + 插件定时任务 API）[10]。
 - **为什么值得做**：浮屿已有声明式多步骤动作（HTTP、命令、写待办、调 AI、发通知），补上定时触发后，每日定时汇总、周期接口巡检、准点打开工作流全部无需写脚本或折腾系统任务计划，且顺带可复用为插件 `ctx.schedule` 底座。
 - **Windows / Mac 哪边做**：双端（Node 插件宿主 + 前端动作设置页）。
-- **大致改哪些目录**：`src/features/actions/host/`、`src/features/actions/settings/`、`src/i18n/sections/`、`tests/unit/`、`tests/regression/`。
+- **大致改哪些目录**：`src/desktop/ui/features/actions/host/`、`src/desktop/ui/features/actions/settings/`、`src/desktop/ui/i18n/sections/`、`tests/unit/`、`tests/regression/`。
 - **能不能不靠真机验证**：**能**（Cron 解析、未来触发点预览、错过补跑判定与虚拟时钟调度均可用 `node:test` 全覆，界面走动作设置回归页）。
 
 ### 6. 岛上快问流式生成时「追问排队」与「编辑重发上一条」
 
-- **是什么**：解除 `src/features/ask/useAskConversation.ts` 当前在 `state === "asking"` 时丢弃新输入的限制：回答流式生成期间允许继续输入并回车加入「待发队列」（展示排队条，支持编辑或取消），当前轮结束自动接续发送；同时在已发送的问题上提供「编辑并重发」，修改后截断该轮后续对话并重新请求。
+- **是什么**：解除 `src/desktop/ui/features/ask/useAskConversation.ts` 当前在 `state === "asking"` 时丢弃新输入的限制：回答流式生成期间允许继续输入并回车加入「待发队列」（展示排队条，支持编辑或取消），当前轮结束自动接续发送；同时在已发送的问题上提供「编辑并重发」，修改后截断该轮后续对话并重新请求。
 - **谁有**：Raycast AI Chat（2026-11~12，Queue follow-up messages while responding + Edit and resend earlier messages）[8]。
 - **为什么值得做**：短平快的岛上快问最常出现「刚发出去发现漏了条件」或「边看前半段回答边想到下一个问题」；改动完全局限在前端会话状态机，投入小、体感提升大。
 - **Windows / Mac 哪边做**：双端（纯前端通用代码）。
-- **大致改哪些目录**：`src/features/ask/`、`src/i18n/sections/`、`tests/unit/`、`tests/regression/`。
+- **大致改哪些目录**：`src/desktop/ui/features/ask/`、`src/desktop/ui/i18n/sections/`、`tests/unit/`、`tests/regression/`。
 - **能不能不靠真机验证**：**能**（队列入队/出队/取消、流式中断竞态、编辑截断重发全可 `node:test` 单测 + 快问回归页覆盖）。
 
 ### 7. AI Agent 费用按「项目 / 模型」维度拆分排行
@@ -95,7 +95,7 @@
 - **谁有**：CodexBar v0.85.0（2026-11-21，Claude/Pi cost by session & project + Models view in Usage & Spend）[11]。
 - **为什么值得做**：底层日志解析和价格表都已就绪，几乎零新增磁盘 I/O；让重度开发者一眼定位「哪个项目或哪个模型最烧钱」，明显增强浮屿 Agent 面板的专业度。
 - **Windows / Mac 哪边做**：双端（通用 Rust 聚合 + 前端视图）。
-- **大致改哪些目录**：`src-tauri/src/agent_status/cost/`、`src/features/claude-usage/`、`src/features/agent-status/`、`src/i18n/sections/`、`tests/regression/`。
+- **大致改哪些目录**：`src-tauri/src/agent_status/cost/`、`src/desktop/ui/features/claude-usage/`、`src/desktop/ui/features/agent-status/`、`src/desktop/ui/i18n/sections/`、`tests/regression/`。
 - **能不能不靠真机验证**：**能**（Rust 侧用样本 JSONL 单测验证项目/模型归集与排序，前端用回归页验证空态与长项目名截断）。
 
 ### 8. AI Agent 自定义配置目录覆盖（按家覆盖）
@@ -104,7 +104,7 @@
 - **谁有**：CC Switch v4.0.49（2026-12-06，全部 19 家应用支持配置目录覆盖，优先于环境变量）[12]。
 - **为什么值得做**：用户使用多账号隔离目录、便携盘或非标 `*_HOME` 路径时，当前只能靠修改系统环境变量且重启浮屿生效；可视化按家覆盖直接解决「明明在跑但浮屿扫不到」的长期痛点。
 - **Windows / Mac 哪边做**：双端（Rust `agent_status` 统一路径解析 + 前端设置项）。
-- **大致改哪些目录**：`src-tauri/src/agent_status/harness.rs`、`src-tauri/src/agent_status/mod.rs`、`src-tauri/src/agent_status/session_scan.rs`、`src/features/agent-status/`、`src/i18n/sections/settings/`、`docs/architecture/contracts.md`。
+- **大致改哪些目录**：`src-tauri/src/agent_status/harness.rs`、`src-tauri/src/agent_status/mod.rs`、`src-tauri/src/agent_status/session_scan.rs`、`src/desktop/ui/features/agent-status/`、`src/desktop/ui/i18n/sections/settings/`、`docs/architecture/contracts.md`。
 - **能不能不靠真机验证**：**能**（用临时目录覆盖测试各家扫描、安装/卸载钩子与回退逻辑，100% Rust 单测 + 设置回归页可覆盖）。
 
 ### 9. AI 审批与提问分开自动展开策略 + 收起条紧凑额度微条
@@ -113,7 +113,7 @@
 - **谁有**：Vibe Island v1.0.57（2026-11-27，Usage on the Collapsed Island opt-in；审批与提问分开控制自动展开）[1]。
 - **为什么值得做**：多 Agent 并发时，用户对「阻塞审批」和「非紧急提问」的打扰容忍度不同；收起态高水位微条能在不点开面板的情况下提前感知 5 小时限额逼近。
 - **Windows / Mac 哪边做**：双端（纯前端设置与收起条组件）。
-- **大致改哪些目录**：`src/lib/settings/`、`src/features/agent-status/`、`src/features/claude-usage/`、`src/windows/island/`、`src/i18n/sections/`、`tests/unit/`、`tests/regression/`。
+- **大致改哪些目录**：`src/desktop/ui/lib/settings/`、`src/desktop/ui/features/agent-status/`、`src/desktop/ui/features/claude-usage/`、`src/desktop/ui/windows/island/`、`src/desktop/ui/i18n/sections/`、`tests/unit/`、`tests/regression/`。
 - **能不能不靠真机验证**：**能**（自动展开决策函数与高水位阈值计算走 `node:test` 单测，收起条窄宽排版走回归页快照验证）。
 
 ### 10. 音频输出设备一键切换（岛内系统组件 / 音乐页）
@@ -122,7 +122,7 @@
 - **谁有**：boring.notch v2.8-rc.1（2026-09-25，Audio output selector）[13]、Atoll v2.3+/3.0（输出切换）[2]、FluentFlyout v2.17.0（2026-12-03，动态音频端点图标）[14]。
 - **为什么值得做**：听歌/开会在耳机、音箱、显示器之间切输出是高频刚需；浮屿在 `device_events` 里已具备双端输出设备枚举，只需补一个「设为默认输出」命令和轻量弹出选择器。
 - **Windows / Mac 哪边做**：双端（macOS 用 CoreAudio `AudioObjectSetPropertyData(kAudioHardwarePropertyDefaultOutputDevice)`；Windows 用 `IPolicyConfig::SetDefaultEndpoint`）。
-- **大致改哪些目录**：`src-tauri/src/macos/audio.rs`、`src-tauri/src/win32/audio.rs`、`src-tauri/src/system_levels/`、`src/features/system-widgets/`、`src/features/media/`、`src/i18n/sections/`。
+- **大致改哪些目录**：`src-tauri/src/macos/audio.rs`、`src-tauri/src/win32/audio.rs`、`src-tauri/src/system_levels/`、`src/desktop/ui/features/system-widgets/`、`src/desktop/ui/features/media/`、`src/desktop/ui/i18n/sections/`。
 - **能不能不靠真机验证**：**不能完全不靠真机**——设备列表映射、图标分类与 UI 交互可单测/回归页覆盖，但实际切换系统默认音频输出需在 Windows 与 Mac 真机接多设备实测。
 
 ### 11. 文件中转一键图片格式转换与多选 ZIP 压缩
@@ -131,7 +131,7 @@
 - **谁有**：DynamicLake v2.0（2026-Q4，DynaDrop 文件快捷格式转换）[15]、NotchNook（文件架压缩与转换）[competitive-landscape.md](competitive-landscape.md)。
 - **为什么值得做**：高度契合路线图「处理完，不只是看到」与阶段 4.4 样板规划；仓库已内置 `zip` crate 与图像编解码能力，零外网隐私风险，两天内即可完备交付。
 - **Windows / Mac 哪边做**：双端（纯 Rust 离线文件处理 + 通用前端）。
-- **大致改哪些目录**：`src-tauri/src/file_shelf/`、`src/features/file-shelf/`、`src/i18n/sections/`、`tests/regression/`。
+- **大致改哪些目录**：`src-tauri/src/file_shelf/`、`src/desktop/ui/features/file-shelf/`、`src/desktop/ui/i18n/sections/`、`tests/regression/`。
 - **能不能不靠真机验证**：**能**（图片转码、透明通道转白底 JPG、ZIP 打包、重名防覆盖与坏文件报错全可 Rust 单测覆盖，菜单交互走回归页）。
 
 ### 12. 系统组件「高内存进程 Top 5 一览 + Windows 安全释放」
@@ -140,7 +140,7 @@
 - **谁有**：OpenPixel v0.5.148（2026-12-06，RAM Optimizer Tab：Top Memory Apps + Smart Clean / Per-app Trim，保护前台与全屏游戏，免 UAC）[16]。
 - **为什么值得做**：用户看到系统组件内存条变红时，最直接的诉求是「谁占的」和「顺手缓一下」；底层 `private_memory` 与进程遍历代码在 `src-tauri/src/win32/` 与 `macos/` 已现成，复用成本极低。
 - **Windows / Mac 哪边做**：双端 Top 5 只读列表 + Windows 专属安全 Trim（macOS 内存压缩由内核管理，不提供清理按钮）。
-- **大致改哪些目录**：`src-tauri/src/system_widgets/`、`src-tauri/src/win32/`、`src-tauri/src/macos/`、`src/features/system-widgets/`、`src/i18n/sections/`。
+- **大致改哪些目录**：`src-tauri/src/system_widgets/`、`src-tauri/src/win32/`、`src-tauri/src/macos/`、`src/desktop/ui/features/system-widgets/`、`src/desktop/ui/i18n/sections/`。
 - **能不能不靠真机验证**：进程聚合、按应用名归并、前台/系统白名单保护与 UI 展示可完全单测 + 回归页覆盖；Windows 侧实际 Trim 行为建议在 winrel 真机抽测一次。
 
 ### 13. 浏览器/原生播放器歌词人声提前量补偿 + 滚轮切页方向反转
@@ -149,7 +149,7 @@
 - **谁有**：DynotchFlow v1.0.5（2026-12-07，浏览器 +0.38s / 原生 +0.28s 自适应人声提前量补偿）[17]、boring.notch v2.8-rc.2（2026-10-10，非自然滚动手势方向归一化）[18]。
 - **为什么值得做**：网页听歌（B 站 / YouTube Music / 网页版网易云）逐字歌词慢半拍、以及非自然滚动用户切页方向相反，都是极易影响日常第一印象的小痛点；纯逻辑改动、零性能负担。
 - **Windows / Mac 哪边做**：双端（通用前端 + 歌词时钟计算）。
-- **大致改哪些目录**：`src/features/media/`、`src/windows/island/usePageSwipe.ts`、`src/lib/settings/`、`src/i18n/sections/`、`tests/unit/`。
+- **大致改哪些目录**：`src/desktop/ui/features/media/`、`src/desktop/ui/windows/island/usePageSwipe.ts`、`src/desktop/ui/lib/settings/`、`src/desktop/ui/i18n/sections/`、`tests/unit/`。
 - **能不能不靠真机验证**：**能**（来源分类、偏移计算与持久化、滚轮方向映射均为纯函数，100% `node:test` 单测覆盖）。
 
 ### 14. AI 服务商配置复制 / 快速启停 + 录屏停止按钮防误触保护
@@ -158,7 +158,7 @@
 - **谁有**：ZTools v3.3.0（2026-12-01，AI 供应商复制）[9]、uTools v8.0.2（2026-11，自定义大模型一键启停）[7]、Atoll v3.0.1（2026-11-30，录屏停止按钮防出现瞬间误触）[19]。
 - **为什么值得做**：每项半天到一天可完结，风险接近零，能直接消除设置页配置繁琐与录屏误触两类挫败感，非常适合做无人值守队列里的轻量插空任务。
 - **Windows / Mac 哪边做**：双端（纯前端通用代码）。
-- **大致改哪些目录**：`src/features/ai-services/`、`src/lib/ai-services/`、`src/features/recording/`（或录屏控制条组件）、`src/i18n/sections/`、`tests/unit/`、`tests/regression/`。
+- **大致改哪些目录**：`src/desktop/ui/features/ai-services/`、`src/desktop/ui/lib/ai-services/`、`src/desktop/ui/features/recording/`（或录屏控制条组件）、`src/desktop/ui/i18n/sections/`、`tests/unit/`、`tests/regression/`。
 - **能不能不靠真机验证**：**能**（配置复制/启停状态转换与 350 ms 冷却窗口全走 `node:test` 单测 + 回归页）。
 
 ---

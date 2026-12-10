@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { allowsAutoHooks, autoHookKey, autoHookTargets, hookWork, repairTargets } from "../../../src/features/agent-status/hookPlan.ts";
+import { allowsAutoHooks, autoHookKey, autoHookTargets, hookWork, repairTargets } from "../../../src/desktop/ui/features/agent-status/hookPlan.ts";
 
 const PROVIDERS = ["codex", "claudeCode", "qoder", "dsh", "grok"];
 const AUTO = { install: true, update: true };

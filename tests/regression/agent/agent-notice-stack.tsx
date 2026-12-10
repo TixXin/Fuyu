@@ -1,16 +1,16 @@
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { AgentSessionSummary } from "../../../src/features/agent-status/api";
-import type { AgentNoticeStack as StackMode } from "../../../src/features/agent-status/agentSettings";
-import { AgentNoticeStack } from "../../../src/features/agent-status/notice/AgentNoticeStack";
-import { AgentSessionNotice } from "../../../src/features/agent-status/notice/AgentSessionNotice";
-import { DEFAULT_AGENT_NOTICE_OPTIONS, noticeTone } from "../../../src/features/agent-status/notice/noticeOptions";
-import type { AgentNoticeStackItem } from "../../../src/features/agent-status/notice/noticeStack";
-import { sessionKey } from "../../../src/features/agent-status/unseen";
+import type { AgentSessionSummary } from "../../../src/desktop/ui/features/agent-status/api";
+import type { AgentNoticeStack as StackMode } from "../../../src/desktop/ui/features/agent-status/agentSettings";
+import { AgentNoticeStack } from "../../../src/desktop/ui/features/agent-status/notice/AgentNoticeStack";
+import { AgentSessionNotice } from "../../../src/desktop/ui/features/agent-status/notice/AgentSessionNotice";
+import { DEFAULT_AGENT_NOTICE_OPTIONS, noticeTone } from "../../../src/desktop/ui/features/agent-status/notice/noticeOptions";
+import type { AgentNoticeStackItem } from "../../../src/desktop/ui/features/agent-status/notice/noticeStack";
+import { sessionKey } from "../../../src/desktop/ui/features/agent-status/unseen";
 import { SESSIONS } from "./agentNoticeGallery";
 import { checkNoticeJellies } from "./agent-notice-jelly";
 import { until } from "../shared/pollUntil";
-import "../../../src/styles/tokens.css";
+import "../../../src/desktop/ui/styles/tokens.css";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const automated = new URLSearchParams(location.search).has("test");

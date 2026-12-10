@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createWindowServices } from "@fuyu/plugin-base/client";
 import { remindersV1 } from "@fuyu/plugin-services";
-import { pickDueReminders } from "../../../src/features/todos/dueReminders.ts";
-import { DEFAULT_TODO_PREFS, normalizeTodoPrefs, parseClockTime } from "../../../src/features/todos/todoPrefs.ts";
-import { collectDueTimedTodoReminders, scheduledTodoTimeMs } from "../../../src/features/todos/useTodoTimedReminders.ts";
+import { pickDueReminders } from "../../../src/desktop/ui/features/todos/dueReminders.ts";
+import { DEFAULT_TODO_PREFS, normalizeTodoPrefs, parseClockTime } from "../../../src/desktop/ui/features/todos/todoPrefs.ts";
+import { collectDueTimedTodoReminders, scheduledTodoTimeMs } from "../../../src/desktop/ui/features/todos/useTodoTimedReminders.ts";
 import {
   WRAP_UP_REMINDER_WINDOW_MS,
   dispatchWrapUpReminder,
   dueWrapUpReminder,
-} from "../../../src/features/todos/useTodoWrapUpReminder.ts";
+} from "../../../src/desktop/ui/features/todos/useTodoWrapUpReminder.ts";
 
 const DATE = "2026-11-18";
 const MINUTE = 60_000;

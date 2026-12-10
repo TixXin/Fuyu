@@ -92,9 +92,9 @@
 
 | 建议编号 | 标题 | scope | 编译 Rust | 验证 |
 |---|---|---|---|---|
-| 甲 | 本机接口令牌不回 JS：信息项的密值不出 Rust，复制由 Rust 写剪贴板 | `src-tauri/src/plugin_host/settings.rs`、`registry.rs`、`commands.rs`、`lib.rs` 的命令登记、`src/features/plugins/PluginInfoList.tsx`、`api.ts`、i18n（去掉「显示」）、相关回归页和快照、`contracts.md` | 要（主 crate） | Rust 一套 + `pnpm check` + `pnpm build` + `pnpm test:regression plugin` |
+| 甲 | 本机接口令牌不回 JS：信息项的密值不出 Rust，复制由 Rust 写剪贴板 | `src-tauri/src/plugin_host/settings.rs`、`registry.rs`、`commands.rs`、`lib.rs` 的命令登记、`src/desktop/ui/features/plugins/PluginInfoList.tsx`、`api.ts`、i18n（去掉「显示」）、相关回归页和快照、`contracts.md` | 要（主 crate） | Rust 一套 + `pnpm check` + `pnpm build` + `pnpm test:regression plugin` |
 | 乙 | 日历订阅链接不进错误详情 | `src-tauri/src/calendar/`（`mod.rs`、`caldav.rs`、测试） | 要 | `cargo test` + `pnpm build:exe` |
-| 丙 | 更新代理不回 JS | `src-tauri/src/system/updater.rs`、`update_channel.rs`、`src/features/updater/api.ts`、`updaterController.ts`、`contracts.md`。**注意**：工作区里 `src/features/updater/` 和 `system/update_runtime.rs` 正被别的会话改，开工前 `pnpm tasks conflicts` | 要 | Rust 一套 + `pnpm check` + `pnpm build` + `pnpm test:regression update` |
+| 丙 | 更新代理不回 JS | `src-tauri/src/system/updater.rs`、`update_channel.rs`、`src/desktop/ui/features/updater/api.ts`、`updaterController.ts`、`contracts.md`。**注意**：工作区里 `src/desktop/ui/features/updater/` 和 `system/update_runtime.rs` 正被别的会话改，开工前 `pnpm tasks conflicts` | 要 | Rust 一套 + `pnpm check` + `pnpm build` + `pnpm test:regression update` |
 | 丁 | 守门检查：`check-secret-fields` 脚本、白名单、规则 | `scripts/check-secret-fields.mjs`、`scripts/secret-fields-allowlist.json`、`tests/scripts/` 下的测试、`package.json` 的 `check`、`src-tauri/AGENTS.md` | 不要 | `pnpm check` |
 
 顺序：甲、乙、丙互不依赖，可以并行（同时最多两个编译）；丁最后做，或者先做、把甲乙丙要改的那几项临时登记进白名单，各子任务做完时从白名单删掉。

@@ -238,13 +238,13 @@ export function checkTokenContracts(root) {
     problems.push("packages/plugin-base/src/client/tokens.css is out of sync with packages/plugin-base/src/tokens.mjs");
   }
 
-  const slotCssPath = join(root, "src/features/plugin-kernel/PluginSlot.css");
+  const slotCssPath = join(root, "src/desktop/ui/features/plugin-kernel/PluginSlot.css");
   const slotCss = readFileSync(slotCssPath, "utf8");
   if (JSON.stringify(declaredTokens(slotCss)) !== JSON.stringify(expected)) {
-    problems.push(`src/features/plugin-kernel/PluginSlot.css tokens differ from SLOT_THEME (${expected.length})`);
+    problems.push(`src/desktop/ui/features/plugin-kernel/PluginSlot.css tokens differ from SLOT_THEME (${expected.length})`);
   }
   if (!/\.plugin-slot\s*\{[^}]*color-scheme:\s*dark;/s.test(slotCss) || !/\.island-light\s+\.plugin-slot\s*\{[^}]*color-scheme:\s*light;/s.test(slotCss)) {
-    problems.push("src/features/plugin-kernel/PluginSlot.css must set color-scheme: dark on .plugin-slot and color-scheme: light on .island-light .plugin-slot");
+    problems.push("src/desktop/ui/features/plugin-kernel/PluginSlot.css must set color-scheme: dark on .plugin-slot and color-scheme: light on .island-light .plugin-slot");
   }
 
   const harnessPath = join(root, "packages/plugin-cli/src/shots/harness.mjs");

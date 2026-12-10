@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupByProject, mapProjects, moveTodoToProject, normalizeTodoProjects, readProject, reorderTodoItem, sortTodoProjects, splitProjectPrefix } from "../../../src/features/todos/project.ts";
-import { applyProjectEdit, readTodoProjectEdit } from "../../../src/features/todos/projectEdits.ts";
-import { formatTodosAsMarkdown } from "../../../src/features/todos/markdown.ts";
-import { parseScheduledTodos, parseTodos } from "../../../src/features/todos/normalize.ts";
-import { toTodoItems } from "../../../src/features/todos/schedule.ts";
+import { groupByProject, mapProjects, moveTodoToProject, normalizeTodoProjects, readProject, reorderTodoItem, sortTodoProjects, splitProjectPrefix } from "../../../src/desktop/ui/features/todos/project.ts";
+import { applyProjectEdit, readTodoProjectEdit } from "../../../src/desktop/ui/features/todos/projectEdits.ts";
+import { formatTodosAsMarkdown } from "../../../src/desktop/ui/features/todos/markdown.ts";
+import { parseScheduledTodos, parseTodos } from "../../../src/desktop/ui/features/todos/normalize.ts";
+import { toTodoItems } from "../../../src/desktop/ui/features/todos/schedule.ts";
 
 test("#name at the start of a todo puts it in a project; a number does not", () => {
   assert.deepEqual(splitProjectPrefix("#论文 写引言"), { title: "写引言", project: "论文" });

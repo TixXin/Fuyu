@@ -1,18 +1,18 @@
 import { act, StrictMode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import { ClipboardShortcutRows } from "../../../src/features/clipboard/ClipboardShortcutRows";
-import { DEFAULT_CLIPBOARD_HISTORY } from "../../../src/features/clipboard/settings";
-import { TranslationShortcutRows } from "../../../src/features/translation/TranslationShortcutRows";
-import { DEFAULT_SETTINGS as TRANSLATION_DEFAULTS } from "../../../src/lib/ai-services/storage";
-import { APPROVAL_HOTKEYS } from "../../../src/features/agent-status/approvals/api";
-import { findShortcutConflicts, findShortcutOwner, type ShortcutOwner } from "../../../src/lib/shortcut/conflicts";
-import { shortcutLabel } from "../../../src/lib/shortcut/shortcut";
-import { ShortcutConflictsBanner } from "../../../src/windows/settings/ShortcutConflictsBanner";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { ClipboardShortcutRows } from "../../../src/desktop/ui/features/clipboard/ClipboardShortcutRows";
+import { DEFAULT_CLIPBOARD_HISTORY } from "../../../src/desktop/ui/features/clipboard/settings";
+import { TranslationShortcutRows } from "../../../src/desktop/ui/features/translation/TranslationShortcutRows";
+import { DEFAULT_SETTINGS as TRANSLATION_DEFAULTS } from "../../../src/desktop/ui/lib/ai-services/storage";
+import { APPROVAL_HOTKEYS } from "../../../src/desktop/ui/features/agent-status/approvals/api";
+import { findShortcutConflicts, findShortcutOwner, type ShortcutOwner } from "../../../src/desktop/ui/lib/shortcut/conflicts";
+import { shortcutLabel } from "../../../src/desktop/ui/lib/shortcut/shortcut";
+import { ShortcutConflictsBanner } from "../../../src/desktop/ui/windows/settings/ShortcutConflictsBanner";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 

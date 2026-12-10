@@ -16,9 +16,9 @@ const LINE_LIMITS = {
 };
 
 const EXEMPT_PATTERNS = [
-  /^src\/i18n\/locales\/[^/]+\.ts$/,
-  /^src\/i18n\/sections\/.+\.ts$/,
-  /^src\/i18n\/types\.ts$/,
+  /^src\/desktop\/ui\/i18n\/locales\/[^/]+\.ts$/,
+  /^src\/desktop\/ui\/i18n\/sections\/.+\.ts$/,
+  /^src\/desktop\/ui\/i18n\/types\.ts$/,
   /(^|\/)tests\.rs$/,
 ];
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "target", "gen", "dist"]);

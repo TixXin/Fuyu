@@ -2,13 +2,13 @@ import { StrictMode, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { commandsV1, pluginConfigV1 } from "@fuyu/plugin-services";
-import "../../src/styles/tokens.css";
-import "../../src/styles/fonts.css";
-import "../../src/styles/base.css";
-import "../../src/windows/settings/SettingsWindow.css";
-import "../../src/windows/settings/PluginPage.css";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/i18n";
-import type { InstalledEntry } from "../../src/windows/settings/pluginEntries";
+import "../../src/desktop/ui/styles/tokens.css";
+import "../../src/desktop/ui/styles/fonts.css";
+import "../../src/desktop/ui/styles/base.css";
+import "../../src/desktop/ui/windows/settings/SettingsWindow.css";
+import "../../src/desktop/ui/windows/settings/PluginPage.css";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../src/desktop/ui/i18n";
+import type { InstalledEntry } from "../../src/desktop/ui/windows/settings/pluginEntries";
 import manifest from "../../plugins/v3/official/todo-digest/package.json";
 import icon from "../../plugins/v3/official/todo-digest/assets/icon.svg";
 import data from "./shot-data.json";
@@ -58,9 +58,9 @@ async function settle(root: Element) {
 }
 
 async function main() {
-  const { windowServices } = await import("../../src/features/plugin-kernel/services");
-  const { windowSlots } = await import("../../src/features/plugin-kernel/slots");
-  const { PluginDetailModal } = await import("../../src/windows/settings/PluginDetailModal");
+  const { windowServices } = await import("../../src/desktop/ui/features/plugin-kernel/services");
+  const { windowSlots } = await import("../../src/desktop/ui/features/plugin-kernel/slots");
+  const { PluginDetailModal } = await import("../../src/desktop/ui/windows/settings/PluginDetailModal");
   const { default: applySettings } = await import("../../plugins/v3/official/todo-digest/src/settings.tsx");
 
   windowServices.provide(pluginConfigV1, {

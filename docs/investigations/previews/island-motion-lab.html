@@ -70,7 +70,7 @@ pre{white-space:pre-wrap;background:#202127;padding:8px;border-radius:8px;font-s
 <script>
 const $ = (id) => document.getElementById(id);
 
-// Same curves as src/features/appearance/motionCurves.ts.
+// Same curves as src/desktop/ui/features/appearance/motionCurves.ts.
 function springFn(d) {
   const s = Math.log(1000), sw = Math.sqrt(1 - d * d), w = s / d;
   return (t) => t >= 1 ? 1 : 1 - Math.exp(-d * w * t) * (Math.cos(sw * w * t) + (d / sw) * Math.sin(sw * w * t));

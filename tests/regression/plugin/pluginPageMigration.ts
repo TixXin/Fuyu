@@ -1,5 +1,5 @@
-import type { TRANSLATIONS } from "../../../src/i18n";
-import type { MarketViewRequest } from "../../../src/windows/settings/pluginPageHandoff";
+import type { TRANSLATIONS } from "../../../src/desktop/ui/i18n";
+import type { MarketViewRequest } from "../../../src/desktop/ui/windows/settings/pluginPageHandoff";
 
 interface MigrationCheckTools {
   check: (condition: unknown, message: string) => void;

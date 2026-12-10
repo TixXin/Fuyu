@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sameSelection, webLink } from "../../../src/features/screenshot/qrText.ts";
+import { sameSelection, webLink } from "../../../src/desktop/ui/features/screenshot/qrText.ts";
 
 test("only a whole http(s) address is offered as a link to open", () => {
   assert.equal(webLink(" https://example.com/a?b=1 "), "https://example.com/a?b=1");

@@ -13,7 +13,7 @@
 
 | 编号 | 问题现象 | 代码定位 | 根本原因 |
 |---|---|---|---|
-| **R1** | 宽屏下右侧出现 50%+ 大片空白，内容死贴左侧 | `src/windows/settings/SettingsWindow.css:34-41` | `.settings-stage .editor-panel` 写死了 `grid-template-columns: minmax(0, 860px)` 且未居中（默认靠左），除「全部功能卡片」单独覆写外，所有设置页都被锁在左侧 860px 窄列里 |
+| **R1** | 宽屏下右侧出现 50%+ 大片空白，内容死贴左侧 | `src/desktop/ui/windows/settings/SettingsWindow.css:34-41` | `.settings-stage .editor-panel` 写死了 `grid-template-columns: minmax(0, 860px)` 且未居中（默认靠左），除「全部功能卡片」单独覆写外，所有设置页都被锁在左侧 860px 窄列里 |
 | **R2** | 页头、标签栏与正文宽度完全割裂（两套布局表现不一） | `SettingsWindow.css:29-32`、`SettingsTabs.css:4`、`IslandFirstLayout.css:255-262` | ① 经典布局给页头和标签栏写死 `max-width: 908px` 且 `padding-right: 146px`，宽屏下操作按钮偏在中间左侧；② 以岛为中心布局 `.isf-detail__head` **无 `max-width`**，导致截图 2 里右上角「刷新 / 从文件安装」跑到屏幕最右端，而正文卡在左侧 860px，`.isf-tabs` 底线又在 908px 处突然截断 |
 | **R3** | 网格/画廊类页面无法随窗口增宽扩列，或列数写死 | `PluginMarket.css:33`、`InstalledPlugins.css:95`、`FeatureCards.css:1-4` | ① 插件市场 `.market-grid` 写死 `repeat(2, minmax(0, 1fr))`，拉再宽也只有 2 列；② 已装插件推荐 `.plugin-suggest__grid` 写死 `repeat(4, minmax(0, 1fr))`，中屏极度拥挤、大屏留白；③ 概览、已装插件、动作、快捷键速查等原本写了 `auto-fill` 的页面全被外层 `860px` 锁死；④ 唯一放开宽度的 `.isf-cards` 又完全无上限，超宽屏会铺满成 8–10 列 |
 | **R4** | 大量页面用窗口 `@media` 判断断点，而非内容区 `@container` | `SideDockSpatialBoard.css:171`、`SideDockSettings.css:330`、`PanelEditor.css:25`、`SettingsSliderRow.css:70`、`PageSwitchGroup.css:79` | 以岛为中心布局左侧 `IslandMap` 占 250–330px，经典侧栏占 212px。窗口宽 760–960px 时，内容区实际只剩 **450–620px**，但基于窗口的 `@media (max-width: 720px)` 根本不会触发，导致三栏空间看板、四列卡片、滑块行在中等窗口下直接被挤变形 |

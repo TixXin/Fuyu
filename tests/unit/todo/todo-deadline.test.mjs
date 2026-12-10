@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runTodoApiCall } from "../../../src/features/todos/apiCommands.ts";
+import { runTodoApiCall } from "../../../src/desktop/ui/features/todos/apiCommands.ts";
 import {
   carriedDaysCount,
   deadlineStatus,
@@ -9,11 +9,11 @@ import {
   formatDeadlineBadge,
   nextCarriedFrom,
   pickDeadlineReminders,
-} from "../../../src/features/todos/deadline.ts";
-import { formatTodosAsMarkdown, getTodoSignature } from "../../../src/features/todos/markdown.ts";
-import { normalizeTodo } from "../../../src/features/todos/normalize.ts";
-import { withTags } from "../../../src/features/todos/tags.ts";
-import { DEFAULT_TODO_PREFS, normalizeTodoPrefs, sortTodos } from "../../../src/features/todos/todoPrefs.ts";
+} from "../../../src/desktop/ui/features/todos/deadline.ts";
+import { formatTodosAsMarkdown, getTodoSignature } from "../../../src/desktop/ui/features/todos/markdown.ts";
+import { normalizeTodo } from "../../../src/desktop/ui/features/todos/normalize.ts";
+import { withTags } from "../../../src/desktop/ui/features/todos/tags.ts";
+import { DEFAULT_TODO_PREFS, normalizeTodoPrefs, sortTodos } from "../../../src/desktop/ui/features/todos/todoPrefs.ts";
 
 const FORMAT_TEXT = {
   dueToday: "今天截止",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runTodoApiCall } from "../../../src/features/todos/apiCommands.ts";
-import { normalizeTodo } from "../../../src/features/todos/normalize.ts";
+import { runTodoApiCall } from "../../../src/desktop/ui/features/todos/apiCommands.ts";
+import { normalizeTodo } from "../../../src/desktop/ui/features/todos/normalize.ts";
 import {
   nextOccurrenceDate,
   parseRecurrenceRemaining,
@@ -9,9 +9,9 @@ import {
   readRecurrence,
   recurrencesLeftBehind,
   sameRecurrence,
-} from "../../../src/features/todos/recurrence.ts";
-import { normalizeScheduledTodo, toTodoItems } from "../../../src/features/todos/schedule.ts";
-import { withTags } from "../../../src/features/todos/tags.ts";
+} from "../../../src/desktop/ui/features/todos/recurrence.ts";
+import { normalizeScheduledTodo, toTodoItems } from "../../../src/desktop/ui/features/todos/schedule.ts";
+import { withTags } from "../../../src/desktop/ui/features/todos/tags.ts";
 
 const todo = (overrides) => ({ id: "t", title: "背单词", completed: false, createdAt: 1, ...overrides });
 

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatTodosAsMarkdown, getTodoSignature } from "../../../src/features/todos/markdown.ts";
-import { parseScheduledTodos, parseTodoArchives, parseTodos } from "../../../src/features/todos/normalize.ts";
-import { toTodoItems } from "../../../src/features/todos/schedule.ts";
-import { hasTodoTags, readTags, todoTagHoverLines, withTags } from "../../../src/features/todos/tags.ts";
-import { dueReminderId, pickDueReminders } from "../../../src/features/todos/dueReminders.ts";
-import { en as todoEn, zhCN as todoZh } from "../../../src/i18n/sections/todoIsland.ts";
+import { formatTodosAsMarkdown, getTodoSignature } from "../../../src/desktop/ui/features/todos/markdown.ts";
+import { parseScheduledTodos, parseTodoArchives, parseTodos } from "../../../src/desktop/ui/features/todos/normalize.ts";
+import { toTodoItems } from "../../../src/desktop/ui/features/todos/schedule.ts";
+import { hasTodoTags, readTags, todoTagHoverLines, withTags } from "../../../src/desktop/ui/features/todos/tags.ts";
+import { dueReminderId, pickDueReminders } from "../../../src/desktop/ui/features/todos/dueReminders.ts";
+import { en as todoEn, zhCN as todoZh } from "../../../src/desktop/ui/i18n/sections/todoIsland.ts";
 
 test("old todos without priority or color read back unchanged", () => {
   const old = [{ id: "a", title: "写周报", completed: false, createdAt: 1 }];

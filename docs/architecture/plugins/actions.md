@@ -163,7 +163,7 @@
 
 ## 七、执行器：内置插件 `actions`
 
-按「万物皆插件」的做法，动作的执行器做成一个内置插件，代码放在 `src/features/actions/`：
+按「万物皆插件」的做法，动作的执行器做成一个内置插件，代码放在 `src/desktop/ui/features/actions/`：
 
 - **host**：读动作文件、校验、按入口注册（`clipboard.actions`、命令、以后的划词和搜索接缝）、逐步执行。
 - **island**：参数小表单、结果卡、出错提示。
@@ -250,7 +250,7 @@
 
 - 插件市场里多一个分类「动作」，卡片用动作的图标和标题，不要求截图。
 - 详情页显示：步骤列表（编辑器的只读视图）、「它会做什么」、出现在哪些入口、版本记录。`fuyu://action/install/<id>` 打开的也是这个详情。
-- 实现在 `src/features/actions/settings/market/`，市场页 `PluginMarketView` 只接上分类和弹窗（E84.6）。
+- 实现在 `src/desktop/ui/features/actions/settings/market/`，市场页 `PluginMarketView` 只接上分类和弹窗（E84.6）。
 - 套装（`bundles`）以后可以同时放插件和动作。第一版不做。
 
 ## 十、编辑器
@@ -268,7 +268,7 @@
 
 ### 实现（E84.4，2026-12-01）
 
-代码在 `src/features/actions/settings/`，由 `actions/plugin/settings.tsx` 注册成侧栏「扩展」下的分类 `actions`（插件关掉时这一页跟着撤）。只调 `actions/v1` 和 `commands/v1`；校验和「它会做什么」直接用 `packages/plugin-market/src/actions/` 的 `checkAction`（经 `settings/validator.ts` 相对导入，根目录不依赖 `@fuyu/plugin-market`）。
+代码在 `src/desktop/ui/features/actions/settings/`，由 `actions/plugin/settings.tsx` 注册成侧栏「扩展」下的分类 `actions`（插件关掉时这一页跟着撤）。只调 `actions/v1` 和 `commands/v1`；校验和「它会做什么」直接用 `packages/plugin-market/src/actions/` 的 `checkAction`（经 `settings/validator.ts` 相对导入，根目录不依赖 `@fuyu/plugin-market`）。
 
 - 模板在 `templates.ts`：用某个网站搜（`openUrl`，「常用网站」下拉里有 Google、Bing、DuckDuckGo、百度、GitHub、Wikipedia、YouTube、Bilibili、知乎、MDN，选了直接填好网址）、改格式后复制（整理 JSON → 复制 → 显示）、问 AI（总结 → 显示）、跑一条命令（`git --version` → 显示）、空白。新动作的 id 是 `local/` 加 8 位随机字母数字，标题用当时的界面语言写成一个字符串。
 - 加一步时的默认内容：前面有带输出的步骤就填 `{{prev}}`，否则要文字的动作填 `{{input}}`；网址里用 `{{input|url}}`。只有 `command`、`run` 加上时就不合法（要用户填命令、程序），错误标在那张卡上。
@@ -282,7 +282,7 @@
 
 ### 官方样板（E84.7，2026-12-01）
 
-10 个官方样板写在 `src/features/actions/settings/officialActions.ts`，设置「动作」页的「新建动作」下面单列一组「官方样板」，点一个打开一份本地副本（去掉 `version`、`engines`，换 `local/` id，标题、说明保留中英文）。其中 9 个以 `@fuyu/<名字>` 上架市场，文件在市场仓库 `actions/fuyu/`，内容由同一个文件写出（`marketSampleText`，两格缩进、结尾一个换行）：
+10 个官方样板写在 `src/desktop/ui/features/actions/settings/officialActions.ts`，设置「动作」页的「新建动作」下面单列一组「官方样板」，点一个打开一份本地副本（去掉 `version`、`engines`，换 `local/` id，标题、说明保留中英文）。其中 9 个以 `@fuyu/<名字>` 上架市场，文件在市场仓库 `actions/fuyu/`，内容由同一个文件写出（`marketSampleText`，两格缩进、结尾一个换行）：
 
 | 样板 | 市场 id | 风险 | 做法 |
 |---|---|---|---|
@@ -415,7 +415,7 @@
 
 ## 十八、执行器的细节（E84.2 实现时定下的，2026-12-01）
 
-代码在 `src/features/actions/`：`host/` 是内置插件 `actions` 的宿主部分（默认开，`provides: ["actions/v1"]`），窗口侧只有岛上的一个 `island.runner/v1`（`actions.mirror`，备份同步用）。岛上的表单、结果卡（E84.3）和设置页（E84.4）都还没有，它们只调下面的 `actions/v1`。
+代码在 `src/desktop/ui/features/actions/`：`host/` 是内置插件 `actions` 的宿主部分（默认开，`provides: ["actions/v1"]`），窗口侧只有岛上的一个 `island.runner/v1`（`actions.mirror`，备份同步用）。岛上的表单、结果卡（E84.3）和设置页（E84.4）都还没有，它们只调下面的 `actions/v1`。
 
 ### 文件
 
@@ -462,7 +462,7 @@
 
 - **剪贴板、划词**：`surfaces` 里有 `clipboard` 或 `selection` 且要文字的动作，在宿主的 `clipboard.actions` 接缝注册 `action:<id>`（`group: "entry"`、`order: 500`），`match` 用 `accepts` 判断，打码的条目不给动作。剪贴板窗口原来只看得到窗口里注册的动作，现在经新服务 `clipboard.actions/v1`（剪贴板插件提供）在打开 `Ctrl+K` 面板时向宿主要列表、执行，第三方插件在宿主里注册的剪贴板动作也因此出现在面板里。在剪贴板运行要确认、填参数或密钥的动作时面板什么都不显示，确认框等 E84.3 接 `run` 事件。
 - **快捷键**：写了 `keybinding` 或 `surfaces` 里有 `hotkey` 的动作注册成命令：要文字的是 `text:<id>`，不要的是 `run:<id>`，标题「动作：<标题>」，快捷键走插件命令那套（冲突检查、改键、设置里的快捷键表）。Rust 收到 `actions` 插件 `text:` 开头命令的快捷键时先取选中文字，**不**把焦点给岛（要粘贴回原来的应用），再把文字作为 `args.text` 交给命令；取不到时用剪贴板历史里最近一条文字。
-- **统一搜索**（E84.8）：在 `search.sources` 注册来源 `actions`（`src/features/actions/host/searchSource.mjs`）。目录里每个 `surfaces` 含 `search`、能在本机用、没关掉的动作一条（标题、图标、`keywords`、`keyword` 来自动作文件）；要文字、写了 `accepts.match` 的动作，输入整段对得上时也作为结果出现。运行时 `surface: "search"`，输入是触发词后面的文字或整段输入；要文字的动作先按 `accepts` 核对，没有文字或对不上时在搜索页底部说明、不跑。回「还要问」的三种结果时搜索页不收起，交给岛上的动作页（第十九节）；跑超过 8 秒时先收起，动作接着跑。细节见 [search.md](search.md) 第十一节。
+- **统一搜索**（E84.8）：在 `search.sources` 注册来源 `actions`（`src/desktop/ui/features/actions/host/searchSource.mjs`）。目录里每个 `surfaces` 含 `search`、能在本机用、没关掉的动作一条（标题、图标、`keywords`、`keyword` 来自动作文件）；要文字、写了 `accepts.match` 的动作，输入整段对得上时也作为结果出现。运行时 `surface: "search"`，输入是触发词后面的文字或整段输入；要文字的动作先按 `accepts` 核对，没有文字或对不上时在搜索页底部说明、不跑。回「还要问」的三种结果时搜索页不收起，交给岛上的动作页（第十九节）；跑超过 8 秒时先收起，动作接着跑。细节见 [search.md](search.md) 第十一节。
 - 划词动作条里的动作就是上面「剪贴板、划词」那一项：它和剪贴板共用 `clipboard.actions`，只看 `surfaces` 含 `selection` 的；E84.8 补了测试（`tests/unit/actions/actions-surfaces.test.mjs`）。岛上的 `island` 入口见第十九节（E84.3）。
 
 ### 密钥
@@ -475,7 +475,7 @@
 
 ## 十九、岛上的部分（E84.3 实现时定下的，2026-12-01）
 
-代码在 `src/features/actions/island/`（界面和纯逻辑 `runModel.ts`）和 `plugin/`（注册）。岛只调 `actions/v1`，不碰动作文件。
+代码在 `src/desktop/ui/features/actions/island/`（界面和纯逻辑 `runModel.ts`）和 `plugin/`（注册）。岛只调 `actions/v1`，不碰动作文件。
 
 ### 谁来问
 
@@ -500,7 +500,7 @@
 
 ## 二十、分享的细节（E84.5 实现时定下的，2026-12-01）
 
-链接和文件的解析在 `src-tauri/src/plugin_kernel/action_link.rs`，界面在 `src/features/actions/settings/`（导入确认框 `ActionImportDialog.tsx`、纯逻辑 `importOffer.ts`），生成链接和文件名在 `src/features/actions/share.ts`。对外的格式和命令见 [contracts.md](../contracts.md)「动作的分享（E84.5）」。
+链接和文件的解析在 `src-tauri/src/plugin_kernel/action_link.rs`，界面在 `src/desktop/ui/features/actions/settings/`（导入确认框 `ActionImportDialog.tsx`、纯逻辑 `importOffer.ts`），生成链接和文件名在 `src/desktop/ui/features/actions/share.ts`。对外的格式和命令见 [contracts.md](../contracts.md)「动作的分享（E84.5）」。
 
 ### 进来的三条路
 

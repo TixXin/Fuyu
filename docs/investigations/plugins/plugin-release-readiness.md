@@ -38,7 +38,7 @@
 - **原因**：
   - v0.3.10 的迁移表只有计时器一项（`git show v0.3.10:src-tauri/src/plugin_kernel/v2_builtins.rs` 第 40 行）。
   - 「没开过就写成关闭」的规则 `off_without_grant` 是 v0.3.10 之后才加的（`fcf96486^:src-tauri/src/plugin_kernel/v2_builtins.rs:102-108`），后来在 fcf96486（E36.6.5）里随 `v2_builtins.rs` 一起删掉了。
-  - 现在启动只跑 `v2_migration::migrate_and_scan`（`builtins.rs:342`），`plugins.yml` 里没有的内置插件一律当作开着；`src/features/builtins.json` 也没有「默认关」的字段。
+  - 现在启动只跑 `v2_migration::migrate_and_scan`（`builtins.rs:342`），`plugins.yml` 里没有的内置插件一律当作开着；`src/desktop/ui/features/builtins.json` 也没有「默认关」的字段。
   - `contracts.md:230` 说这段迁移「已跑满一个发版周期」，这只对测试版用户成立，正式版用户一次都没跑过。
 - **后果**：
   - 正式版用户升级、新装用户首次启动，这六个都会开着。本机接口开着就会起服务（`local_api/background.rs:18-19`）。
@@ -63,7 +63,7 @@
 ### 升级迁移
 
 - **M1 旧开关迁移先写标记、后切开关**（确定）：`useLegacySwitches.ts:20-24`。切换失败或中途崩溃后不会再迁，原本关掉的功能会变成开着。应该每切成功一项再写那一项的标记。
-- **M2 同步白名单里留着已删的键**（确定）：`settings_whitelist.json:10,199-200` 里还有 `fuyu-plugin-pages` 和 `fuyu-plugin-market-favorites`，同步设置里还显示「插件岛上页面顺序与隐藏」这个开关（`src/i18n/sections/sync.ts:267`），但它已经不起作用。
+- **M2 同步白名单里留着已删的键**（确定）：`settings_whitelist.json:10,199-200` 里还有 `fuyu-plugin-pages` 和 `fuyu-plugin-market-favorites`，同步设置里还显示「插件岛上页面顺序与隐藏」这个开关（`src/desktop/ui/i18n/sections/sync.ts:267`），但它已经不起作用。
 - **M3 文档写错**（确定）：`data-storage.md:42` 说「本机接口的设置第一次启动时搬过来」，现在已经不是这样。
 
 ### 第三方插件和市场

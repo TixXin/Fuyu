@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { actionStatus, filterActions, localizedText, revocationReason, sortActions } from "../../../src/features/actions/settings/market/actionMarketModel.ts";
+import { actionStatus, filterActions, localizedText, revocationReason, sortActions } from "../../../src/desktop/ui/features/actions/settings/market/actionMarketModel.ts";
 
 const candidate = (version, more = {}) => ({ version, risk: "low", publishedAt: "2026-11-10T00:00:00Z", fresh: false, warned: false, urgent: false, ...more });
 const action = (id, more = {}) => ({

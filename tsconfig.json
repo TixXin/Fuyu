@@ -21,7 +21,6 @@
     "noFallthroughCasesInSwitch": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["src"],
-  "exclude": ["src/website"],
+  "include": ["src/desktop/ui"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

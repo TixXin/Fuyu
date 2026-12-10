@@ -1,9 +1,9 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import catalog from "../../../src/features/builtins.json";
-import { IM_SOURCE_IDS, type ImSourceId } from "../../../src/features/messages/im-sources/imSourcesState";
-import type { MailSnapshot } from "../../../src/features/messages/mail/api";
-import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin } from "../../../src/features/plugin-kernel/api";
+import catalog from "../../../src/desktop/ui/features/builtins.json";
+import { IM_SOURCE_IDS, type ImSourceId } from "../../../src/desktop/ui/features/messages/im-sources/imSourcesState";
+import type { MailSnapshot } from "../../../src/desktop/ui/features/messages/mail/api";
+import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin } from "../../../src/desktop/ui/features/plugin-kernel/api";
 import { DEMO_CURRENT_VERSION } from "./updateDemo";
 import { agentConfigDirsMock } from "./agentConfigDirsMock";
 import { githubMirrorsMock } from "./githubMirrorsMock";

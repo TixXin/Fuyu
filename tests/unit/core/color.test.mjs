@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { inkOn, relativeLuminance } from "../../../src/utils/color.ts";
+import { inkOn, relativeLuminance } from "../../../src/desktop/ui/utils/color.ts";
 
 test("relative luminance runs from black to white", () => {
   assert.equal(relativeLuminance("#000000"), 0);

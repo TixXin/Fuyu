@@ -147,7 +147,7 @@
 
 | 期 | 内容 | 涉及 |
 |---|---|---|
-| 1 | 签名格式；SDK `keygen` / `pack --sign` / `sign`；focusd-plugins 的登记、CI 校验、索引字段；岛屿校验、首次信任后固定密钥、“签名密钥变了”提示与确认、“作者已签名”标签；官方插件签名 | `packages/fuyu-plugin`、focusd-plugins `scripts/`、`plugin_host/{market,signature,updates,store}.rs`、`src/features/plugins/` |
+| 1 | 签名格式；SDK `keygen` / `pack --sign` / `sign`；focusd-plugins 的登记、CI 校验、索引字段；岛屿校验、首次信任后固定密钥、“签名密钥变了”提示与确认、“作者已签名”标签；官方插件签名 | `packages/fuyu-plugin`、focusd-plugins `scripts/`、`plugin_host/{market,signature,updates,store}.rs`、`src/desktop/ui/features/plugins/` |
 | 2 ✅ | 换密钥证明（`keys rotate`、CI 校验、岛屿自动接受） | 同上 |
 | 3 ✅ | “已验证”发布者 | focusd-plugins CI、市场页 |
 

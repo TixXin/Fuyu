@@ -50,7 +50,7 @@
 
 - `docs/features/*`（agent-status-hooks、updater、timer、data-home 等 13 份）、`docs/architecture/` 下的当前文档（agent/、collapsed-bar-items、data-storage、overview、platforms、workflow）、`docs/design/collapsed-bar.md`：讲当前行为的地方换成新名字；说明旧名兼容的句子并到 contracts.md 的新节里，原处只留链接。
 - `contracts.md`：把散在各节的「改名前是 …」收拢成一节「改名兼容（D17）」，就是下面 B 类那张表，写上每条在哪、什么时候能删。
-- `AGENTS.md` 第 17、122、125 行和 `src/AGENTS.md`、`src-tauri/AGENTS.md` 里的旧名：项目概览那句「改名前叫 FocuSD Island，仓库名 fly-island」和对外契约里的「改名前是 …」改成一句链接到 contracts.md 的新节（改规则文件要先加载 `fuyu-skill-writing`）。`src/AGENTS.md` 和 `src-tauri/AGENTS.md` 里的 `focusd.cc-connect` 这类内置插件 id 等 E36.3 迁完再改。
+- `AGENTS.md` 第 17、122、125 行和 `src/desktop/ui/AGENTS.md`、`src-tauri/AGENTS.md` 里的旧名：项目概览那句「改名前叫 FocuSD Island，仓库名 fly-island」和对外契约里的「改名前是 …」改成一句链接到 contracts.md 的新节（改规则文件要先加载 `fuyu-skill-writing`）。`src/desktop/ui/AGENTS.md` 和 `src-tauri/AGENTS.md` 里的 `focusd.cc-connect` 这类内置插件 id 等 E36.3 迁完再改。
 - README 末尾「2026 年 11 月由 fly-island 改名为浮屿」和 9 份翻译：**等用户定**（见下面问题 3）。
 - 不改：`docs/investigations/` 里的排查记录（写的是当时的事），进行中任务文件里的旧 id（随任务归档）。
 
@@ -67,15 +67,15 @@
 | 兼容什么 | 在哪 | 删了会怎样 |
 |---|---|---|
 | 旧数据目录 `com.focusd.island`、旧安装项、旧 exe、旧凭据 | `src-tauri/src/rename_migration/`（已经是一个模块） | 老用户升级后数据、凭据全空 |
-| localStorage `focusd-island-*` → `fuyu-*` | `src/lib/renamedKeys.ts`（已经是一个文件） | 同上 |
+| localStorage `focusd-island-*` → `fuyu-*` | `src/desktop/ui/lib/renamedKeys.ts`（已经是一个文件） | 同上 |
 | 开机自启旧值 `FocuSD Island` | `system/startup.rs` | 旧值留在注册表，开机启动两次或指向不存在的 exe |
 | Agent hook 旧签名 `focusd-agent-`、旧标记块、旧请求头 `x-focusd-remote` | `agent_status/{mod,claude_hooks,codex_hooks}.rs`、`agent_approval/http.rs` | 用户机器上的旧 hook 不再被识别成「需要修复」，旧块永远留在配置里 |
 | 回复标记旧文件 `rules/focusd-island-reply-marker.md` | `agent_status/reply_marker.rs` | 旧规则文件不再被清掉，提示词里出现两份标记说明 |
 | SSH 远端旧目录 `~/.focusd-island/` | `agent_status/{remote_setup,remote_fetch}.rs` | 没修复 hook 的远端主机的通知读不到 |
 | VS Code 旧扩展 `tixxin.focusd-island` | `agent_status/editor_terminal.rs` | 只装了旧扩展的用户点会话跳不到终端 |
 | 链接协议 `focusd://` | 已删除（E36.6.5，2026-11-18：`fuyu://` 一起删了，第 3 版待接手见 E56，#893） | 第三方插件注册过的 OAuth 回调失效（也属 C 类，随 E36.6 一起定） |
-| 旧设置备份和主题文件 `"app": "fly-island"` | `system/settings_backup.rs`、`src/lib/settings-backup/backup.ts`、`src/lib/theme/theme.ts` | 改名前导出的备份导不回来 |
-| 待办迁移命令的旧 key 名 | `todos/migration.rs`、`src/features/todos/{api,normalize,storage}.ts` | `migrate_todos` 的参数就是这几个名字；E36.3.38 正在改待办，等它合入后再看能不能顺手收进新的服务里 |
+| 旧设置备份和主题文件 `"app": "fly-island"` | `system/settings_backup.rs`、`src/desktop/ui/lib/settings-backup/backup.ts`、`src/desktop/ui/lib/theme/theme.ts` | 改名前导出的备份导不回来 |
+| 待办迁移命令的旧 key 名 | `todos/migration.rs`、`src/desktop/ui/features/todos/{api,normalize,storage}.ts` | `migrate_todos` 的参数就是这几个名字；E36.3.38 正在改待办，等它合入后再看能不能顺手收进新的服务里 |
 | 待办旧默认目录 `Documents\FocuSD` | `home_dir/migration.rs`、`system/todo_export.rs` | 老用户的 Markdown 待办迁不进家目录 |
 | 旧版 QQ 诊断通知的标题 `FocuSD QQ 通知诊断` / `FocuSD QQ notification diagnostic` | `qq_notifications/listener.rs`、`examples/probes/qq_notification.rs` | 这里是认出诊断通知好过滤掉，不是显示；发出的通知（`repair-qq-notification-registration.ps1`）早就叫 Fuyu。删了旧版留下的诊断通知会被当成 QQ 消息（D81.1 原计划放在 A 类，改错后在 a39da7fa 恢复） |
 | 开发版找旧快捷方式 | `scripts/build-exe.mjs` | 只在开发机上用，影响很小，也可以现在删 |
@@ -123,7 +123,7 @@
 |---|---|---|---|---|
 | D81 | 父任务：去掉旧名（A 类全部，B / C / E 的去向写在任务里） | — | — | — |
 | D81.1 | A1 Rust 内部名字、测试样例、内部协议标记，加 E 类的 IMAP ID | 上面 A1 表里的文件，`src-tauri/src/mail/client_id.rs`、`src-tauri/examples/probes/qq_notification.rs` | 马上；开工前 `pnpm tasks conflicts` 看 D48（截图、剪贴板弹窗、翻译）有没有碰同一个文件，`agent_status/` 要确认 E36.3.37 还没认领 | `cargo test`、`pnpm build:exe`，`pnpm mq:try` 拿 Windows CI |
-| D81.2 | A2 剪贴板导出文件名、音效包清单名 | `src-tauri/src/clipboard_history/transfer.rs`、`src/features/agent-status/sounds/`、`src/i18n/sections/settings/sounds.ts`、`tests/unit/agent/agent-sounds.test.mjs`、`docs/architecture/contracts.md` | 马上，和 D81.1 并行（文件不重叠） | `cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build`，设置窗口的回归页 |
+| D81.2 | A2 剪贴板导出文件名、音效包清单名 | `src-tauri/src/clipboard_history/transfer.rs`、`src/desktop/ui/features/agent-status/sounds/`、`src/desktop/ui/i18n/sections/settings/sounds.ts`、`tests/unit/agent/agent-sounds.test.mjs`、`docs/architecture/contracts.md` | 马上，和 D81.1 并行（文件不重叠） | `cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build`，设置窗口的回归页 |
 | D81.3 | A3 开发工具的环境变量和脚本 | `src-tauri/src/dev_lane.rs`、`src-tauri/src/dev_lane/`、`src-tauri/src/notification_diagnostics.rs`、`scripts/{stop-running-island,prune-build-cache,verify-first-run-notifications}.*`、`scripts/plugins-v3/install-demo.mjs`、`scripts/tasks/`、对应的 `tests/scripts/` | 等 D81.1 或 D81.2 有一个做完（同时最多 2 个要编译的会话） | `cargo test`、`pnpm build:exe`、`pnpm check`、`pnpm build` |
 | D81.4 | A4 当前文档、`contracts.md` 新节、三份 AGENTS.md | 上面 A4 列的文档 | 马上，只写文档不算编译名额；`contracts.md` 等 D81.2 提交后再动，免得同时改 | 无需构建，Markdown 能读；改 AGENTS.md 先加载 `fuyu-skill-writing` |
 | D81.5 | A5 前端测试样例 | `tests/regression/`、`tests/unit/` 里的样例 | 等 E36.3.51、E36.3.37 合入 | `pnpm check`、`pnpm test:regression --update-snapshots`（快照只该变样例文字） |

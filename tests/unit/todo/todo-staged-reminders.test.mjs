@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createWindowServices } from "@fuyu/plugin-base/client";
 import { remindersV1 } from "@fuyu/plugin-services";
-import { formatDeadlineBadge } from "../../../src/features/todos/deadline.ts";
+import { formatDeadlineBadge } from "../../../src/desktop/ui/features/todos/deadline.ts";
 import {
   collectStagedDeadlineReminders,
   collectStagedTimedReminders,
@@ -11,9 +11,9 @@ import {
   nextTodoAlertBoundaryMs,
   resolveTodoAlertState,
   todoNotificationTag,
-} from "../../../src/features/todos/stagedReminders.ts";
-import { DEFAULT_TODO_PREFS, normalizeTodoPrefs } from "../../../src/features/todos/todoPrefs.ts";
-import { scheduledTodoTimeMs } from "../../../src/features/todos/useTodoTimedReminders.ts";
+} from "../../../src/desktop/ui/features/todos/stagedReminders.ts";
+import { DEFAULT_TODO_PREFS, normalizeTodoPrefs } from "../../../src/desktop/ui/features/todos/todoPrefs.ts";
+import { scheduledTodoTimeMs } from "../../../src/desktop/ui/features/todos/useTodoTimedReminders.ts";
 
 const DATE = "2026-12-06";
 const at = (hours, minutes = 0) => scheduledTodoTimeMs(DATE, hours, minutes);

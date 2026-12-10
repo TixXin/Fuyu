@@ -1,26 +1,26 @@
 import { act, StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/SettingsWindow.css";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
 import { marketV1 } from "@fuyu/plugin-services";
 import { ipc, locale, market, configCalls, windowServices, PLUGIN, NORMAL, HOST, MB, REASON, held } from "./pluginPageMocks";
-import { I18nProvider, TRANSLATIONS } from "../../../src/i18n";
-import type { HostNodeStatus } from "../../../src/features/plugin-kernel/api";
-import type { PluginHostView, PluginStatus } from "../../../src/windows/settings/usePluginHostStatus";
-import type { BarUsageView } from "../../../src/windows/settings/usePluginBarUsage";
+import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
+import type { HostNodeStatus } from "../../../src/desktop/ui/features/plugin-kernel/api";
+import type { PluginHostView, PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
+import type { BarUsageView } from "../../../src/desktop/ui/windows/settings/usePluginBarUsage";
 import { BAR, BAR_OPEN, ON_BAR, checkBarUsage } from "./pluginPageBar";
 import { checkRoster } from "./pluginPageRoster";
 import { checkMigration } from "./pluginPageMigration";
 import { checkAttention } from "./pluginPageAttention";
 import { checkDevTools, devStages } from "./pluginPageDevLog";
 import { checkNodeImport } from "./pluginPageNodeImport";
-import type { PluginDetailRequest } from "../../../src/windows/settings/pluginPageHandoff";
+import type { PluginDetailRequest } from "../../../src/desktop/ui/windows/settings/pluginPageHandoff";
 
-const { PluginsView } = await import("../../../src/windows/settings/PluginsSettingsPage");
-const { PluginPageActions } = await import("../../../src/windows/settings/PluginPageActions");
-const { takeMarketViewRequest } = await import("../../../src/windows/settings/pluginPageHandoff");
+const { PluginsView } = await import("../../../src/desktop/ui/windows/settings/PluginsSettingsPage");
+const { PluginPageActions } = await import("../../../src/desktop/ui/windows/settings/PluginPageActions");
+const { takeMarketViewRequest } = await import("../../../src/desktop/ui/windows/settings/pluginPageHandoff");
 
 const t = TRANSLATIONS[locale].settings.pluginHost.page;
 market.revocationCases = true;

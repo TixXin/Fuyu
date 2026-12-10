@@ -25,7 +25,7 @@ import { sha256Hex, signRequest } from "../../../plugins/v3/official/image-host/
 import { testPicture } from "../../../plugins/v3/official/image-host/src/upload.ts";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/image-host", import.meta.url));
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const ID = "@fuyu/image-host";
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-image-host-"));
 const cleanup = [];

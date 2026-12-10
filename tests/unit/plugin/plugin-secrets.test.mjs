@@ -9,7 +9,7 @@ import { startHost } from "@fuyu/plugin-base/host";
 import { secretsV1 } from "@fuyu/plugin-services";
 import { registerDevEntry } from "../../../packages/plugin-cli/src/dev.mjs";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
-import { createMarketService } from "../../../src/features/updater/host/market.mjs";
+import { createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 
 const cleanup = [];
 after(async () => {

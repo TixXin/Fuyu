@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeSettings } from "../../../src/lib/settings/settings.ts";
-import { EDITABLE_TARGET, pageArrowAction, pageArrowTargetAllows } from "../../../src/windows/island/pageArrows.ts";
+import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { EDITABLE_TARGET, pageArrowAction, pageArrowTargetAllows } from "../../../src/desktop/ui/windows/island/pageArrows.ts";
 
 const key = (name, overrides) => ({
   key: name,
@@ -88,7 +88,7 @@ test("fields whose arrows change a value keep them even when empty", () => {
 });
 
 test("a sideways swipe turns one page and the rest of the gesture does nothing", async () => {
-  const { IDLE_SWIPE, swipeStep, SWIPE_QUIET_MS } = await import("../../../src/windows/island/pageSwipe.ts");
+  const { IDLE_SWIPE, swipeStep, SWIPE_QUIET_MS } = await import("../../../src/desktop/ui/windows/island/pageSwipe.ts");
   let state = IDLE_SWIPE;
   const turns = [];
   for (let at = 0; at < 400; at += 16) {
@@ -102,7 +102,7 @@ test("a sideways swipe turns one page and the rest of the gesture does nothing",
 });
 
 test("on a Mac trackpad a second swipe turns again while the first one's momentum is still dying out", async () => {
-  const { IDLE_SWIPE, swipeStep } = await import("../../../src/windows/island/pageSwipe.ts");
+  const { IDLE_SWIPE, swipeStep } = await import("../../../src/desktop/ui/windows/island/pageSwipe.ts");
   const swipe = [2, 6, 12, 20, 26, 22, 16];
   const momentum = [12, 10, 8, 6, 5, 4, 3, 2, 2, 1, 1, 1];
   const replay = (deltas) => {
@@ -122,7 +122,7 @@ test("on a Mac trackpad a second swipe turns again while the first one's momentu
 });
 
 test("a mostly vertical scroll never turns the page", async () => {
-  const { IDLE_SWIPE, swipeStep } = await import("../../../src/windows/island/pageSwipe.ts");
+  const { IDLE_SWIPE, swipeStep } = await import("../../../src/desktop/ui/windows/island/pageSwipe.ts");
   let state = IDLE_SWIPE;
   let turned = false;
   for (let at = 0; at < 400; at += 16) {

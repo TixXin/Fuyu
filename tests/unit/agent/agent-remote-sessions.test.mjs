@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isRemoteSessionReport, remoteSessions, withRemoteSessions } from "../../../src/features/agent-status/remoteSessions.ts";
+import { isRemoteSessionReport, remoteSessions, withRemoteSessions } from "../../../src/desktop/ui/features/agent-status/remoteSessions.ts";
 
 const report = (fields) => ({ id: "local-api/r-1", name: "Claude Code", phase: "running", updatedAt: 5000, ...fields });
 

@@ -1,5 +1,5 @@
-import type { AgentApprovalRequest } from "../../../../src/features/agent-status/approvals/api";
-import type { AgentSessionSummary } from "../../../../src/features/agent-status/api";
+import type { AgentApprovalRequest } from "../../../../src/desktop/ui/features/agent-status/approvals/api";
+import type { AgentSessionSummary } from "../../../../src/desktop/ui/features/agent-status/api";
 import durations from "../../../assets/voice/002-agents/durations.json";
 import type { Director } from "../../stage/director";
 import { island } from "../../stage/island";

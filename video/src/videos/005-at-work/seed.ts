@@ -1,4 +1,4 @@
-import type { AgentSessionSummary, SessionProvider } from "../../../../src/features/agent-status/api";
+import type { AgentSessionSummary, SessionProvider } from "../../../../src/desktop/ui/features/agent-status/api";
 import type { World } from "../../app/world";
 import wallpaper from "../003-messages/wallpaper.jpg";
 import type { Lang } from "../types";

@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
-import { zhCN, en } from "../../../src/i18n/sections/settings/pluginHost.ts";
-import { disabledBuiltinIds, normalizeBuiltinPlugins } from "../../../src/features/plugin-kernel/builtinSwitches.ts";
+import { zhCN, en } from "../../../src/desktop/ui/i18n/sections/settings/pluginHost.ts";
+import { disabledBuiltinIds, normalizeBuiltinPlugins } from "../../../src/desktop/ui/features/plugin-kernel/builtinSwitches.ts";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const catalog = JSON.parse(readFileSync(join(BUILTINS, "builtins.json"), "utf8"));
 const ids = catalog.plugins.map((plugin) => plugin.id);
 const RUST_WRITES = (off) => (off.length ? off.map((id) => `- id: ${id}\n  disabled: true\n`).join("") : "[]\n");

@@ -1,11 +1,11 @@
-import { AGENT_APPROVAL_STORAGE_KEY, DEFAULT_AGENT_APPROVAL_SETTINGS } from "../../../src/features/agent-status/approvals/storage";
-import { FIRST_HINTS_STORAGE_KEY } from "../../../src/windows/island/first-hints/storage";
-import { ISLAND_LAST_PAGE_STORAGE_KEY } from "../../../src/windows/island/storage";
-import { ISLAND_SETTINGS_KEY } from "../../../src/lib/settings/installState";
-import { DEFAULT_SETTINGS } from "../../../src/lib/settings/settingsDefaults";
-import { LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import { deliverNotice } from "../../../src/features/messages/plugin/notices";
-import type { IslandNotice } from "../../../src/lib/island-notices/service";
+import { AGENT_APPROVAL_STORAGE_KEY, DEFAULT_AGENT_APPROVAL_SETTINGS } from "../../../src/desktop/ui/features/agent-status/approvals/storage";
+import { FIRST_HINTS_STORAGE_KEY } from "../../../src/desktop/ui/windows/island/first-hints/storage";
+import { ISLAND_LAST_PAGE_STORAGE_KEY } from "../../../src/desktop/ui/windows/island/storage";
+import { ISLAND_SETTINGS_KEY } from "../../../src/desktop/ui/lib/settings/installState";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults";
+import { LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { deliverNotice } from "../../../src/desktop/ui/features/messages/plugin/notices";
+import type { IslandNotice } from "../../../src/desktop/ui/lib/island-notices/service";
 import { installBackend } from "./backend";
 import { createWorld, type World } from "./world";
 
@@ -50,22 +50,22 @@ host.__emit = backend.emit;
 host.__notice = deliverNotice;
 
 await Promise.all([
-  import("../../../src/features/agent-status/AgentSessionsPanel"),
-  import("../../../src/features/agent-status/AgentEmptyState"),
-  import("../../../src/features/todos/island/TodoIslandPage"),
-  import("../../../src/features/media/MusicPlayerPanel"),
-  import("../../../src/features/calendar/CalendarPanel"),
-  import("../../../src/features/clipboard/ClipboardHistoryPanel"),
-  import("../../../src/features/messages/Messages"),
-  import("../../../src/features/messages/arrivals/MessageArrivalsPanel"),
-  import("../../../src/features/translation/TranslationPanel"),
-  import("../../../src/features/timer/TimerPanel"),
-  import("../../../src/features/file-shelf/FileShelfPanel"),
-  import("../../../src/features/screenshot/ScreenshotHistoryPanel"),
-  import("../../../src/features/search/SearchPanel"),
-  import("../../../src/features/ask/AskPanel"),
-  import("../../../src/features/text-actions/TextActionsPanel"),
-  import("../../../src/features/actions/plugin/ActionsPage"),
+  import("../../../src/desktop/ui/features/agent-status/AgentSessionsPanel"),
+  import("../../../src/desktop/ui/features/agent-status/AgentEmptyState"),
+  import("../../../src/desktop/ui/features/todos/island/TodoIslandPage"),
+  import("../../../src/desktop/ui/features/media/MusicPlayerPanel"),
+  import("../../../src/desktop/ui/features/calendar/CalendarPanel"),
+  import("../../../src/desktop/ui/features/clipboard/ClipboardHistoryPanel"),
+  import("../../../src/desktop/ui/features/messages/Messages"),
+  import("../../../src/desktop/ui/features/messages/arrivals/MessageArrivalsPanel"),
+  import("../../../src/desktop/ui/features/translation/TranslationPanel"),
+  import("../../../src/desktop/ui/features/timer/TimerPanel"),
+  import("../../../src/desktop/ui/features/file-shelf/FileShelfPanel"),
+  import("../../../src/desktop/ui/features/screenshot/ScreenshotHistoryPanel"),
+  import("../../../src/desktop/ui/features/search/SearchPanel"),
+  import("../../../src/desktop/ui/features/ask/AskPanel"),
+  import("../../../src/desktop/ui/features/text-actions/TextActionsPanel"),
+  import("../../../src/desktop/ui/features/actions/plugin/ActionsPage"),
 ]);
 
-await import("../../../src/main.tsx");
+await import("../../../src/desktop/ui/main.tsx");

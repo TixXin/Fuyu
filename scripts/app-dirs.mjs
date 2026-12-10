@@ -1,4 +1,4 @@
-export const DESKTOP_UI_DIR = "src";
+export const DESKTOP_UI_DIR = "src/desktop/ui";
 export const OTHER_APP_DIRS = ["src/website", "src/mobile"];
 
 export function isOtherAppDir(relativePath) {

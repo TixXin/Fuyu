@@ -1,4 +1,4 @@
-import type { AgentApprovalRequest } from "../../../../src/features/agent-status/approvals/api";
+import type { AgentApprovalRequest } from "../../../../src/desktop/ui/features/agent-status/approvals/api";
 import type { Director } from "../../stage/director";
 import { island } from "../../stage/island";
 import { sound } from "../../stage/sound";

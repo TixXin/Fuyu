@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CARD_OFFSET, cardLeft, cardTop } from "../../../src/components/hoverCardPlacement.ts";
+import { CARD_OFFSET, cardLeft, cardTop } from "../../../src/desktop/ui/components/hoverCardPlacement.ts";
 
 const covers = (left, pointer) => left < pointer + 22 && left + 200 > pointer - 8;
 

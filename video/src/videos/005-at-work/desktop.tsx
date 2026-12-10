@@ -1,10 +1,10 @@
 import type { CSSProperties } from "react";
-import claudeIcon from "../../../../src/assets/brands/claude-code.png";
-import codexIcon from "../../../../src/assets/brands/codex.webp";
-import copilotIcon from "../../../../src/assets/brands/copilot.png";
-import kimiIcon from "../../../../src/assets/brands/kimi-code.png";
-import opencodeIcon from "../../../../src/assets/brands/opencode.png";
-import qwenIcon from "../../../../src/assets/brands/qwen.png";
+import claudeIcon from "../../../../src/desktop/ui/assets/brands/claude-code.png";
+import codexIcon from "../../../../src/desktop/ui/assets/brands/codex.webp";
+import copilotIcon from "../../../../src/desktop/ui/assets/brands/copilot.png";
+import kimiIcon from "../../../../src/desktop/ui/assets/brands/kimi-code.png";
+import opencodeIcon from "../../../../src/desktop/ui/assets/brands/opencode.png";
+import qwenIcon from "../../../../src/desktop/ui/assets/brands/qwen.png";
 import { Taskbar } from "../../stage/desktop/Taskbar";
 import "../../stage/desktop/desktop.css";
 import { FORMAT, SCREEN_HEIGHT, STAGE_WIDTH, stage } from "../../stage/stageState";

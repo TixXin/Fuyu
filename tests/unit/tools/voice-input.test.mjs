@@ -10,7 +10,7 @@ import {
   reconcileVoiceSwitch,
   voiceClock,
   withVoicePluginSwitch,
-} from "../../../src/features/voice-input/settings.ts";
+} from "../../../src/desktop/ui/features/voice-input/settings.ts";
 
 test("voice input is off until turned on and keeps a default shortcut", () => {
   assert.deepEqual(normalizeVoiceInputSettings(undefined), DEFAULT_VOICE_INPUT_SETTINGS);

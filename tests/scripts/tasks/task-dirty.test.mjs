@@ -18,16 +18,16 @@ test("parseStatus keeps the leading space, marks staged and untracked files and 
 
 test("dirty files are grouped by the claims that cover them, and the rest are called out", () => {
   const entries = [
-    { file: "src/features/a/x.ts", mtimeMs: now - HOUR },
+    { file: "src/desktop/ui/features/a/x.ts", mtimeMs: now - HOUR },
     { file: "docs/tasks/A/A1.md", mtimeMs: now - HOUR },
     { file: "docs/architecture/platforms.md", mtimeMs: now - HOUR, staged: true },
     { file: "src/orphan.ts", mtimeMs: now - 5 * HOUR },
     { file: "gone.ts", mtimeMs: null },
   ];
-  const tasks = [task("A1", "src/features/a/"), task("B2", "docs/architecture/platforms.md"), task("C3", "src/", "待做")];
+  const tasks = [task("A1", "src/desktop/ui/features/a/"), task("B2", "docs/architecture/platforms.md"), task("C3", "src/", "待做")];
   const report = dirtyReport(entries, tasks, { now });
   assert.deepEqual(report.tasks.map(({ task: t, files }) => [t.fields.id, files.map((f) => f.file)]), [
-    ["A1", ["src/features/a/x.ts", "docs/tasks/A/A1.md"]],
+    ["A1", ["src/desktop/ui/features/a/x.ts", "docs/tasks/A/A1.md"]],
     ["B2", ["docs/architecture/platforms.md"]],
   ]);
   assert.deepEqual(report.unowned.map((e) => e.file), ["src/orphan.ts", "gone.ts"]);

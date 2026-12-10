@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { contrastRatio, coverAccents, hexToRgb, pickCoverColor, readableOn } from "../../../src/features/media/coverColor.ts";
+import { contrastRatio, coverAccents, hexToRgb, pickCoverColor, readableOn } from "../../../src/desktop/ui/features/media/coverColor.ts";
 
 const DARK = "#000000";
 const LIGHT = "#f2f2f5";
@@ -64,7 +64,7 @@ test("a custom island background is used for its own tone", () => {
 });
 
 test("the karaoke highlight follows the cover only when the setting is on, and old settings read as off", async () => {
-  const { DEFAULT_LYRICS_SETTINGS, karaokeLook, normalizeLyricsSettings } = await import("../../../src/features/media/lyrics/lyricsSettings.ts");
+  const { DEFAULT_LYRICS_SETTINGS, karaokeLook, normalizeLyricsSettings } = await import("../../../src/desktop/ui/features/media/lyrics/lyricsSettings.ts");
   assert.equal(DEFAULT_LYRICS_SETTINGS.lyricsCoverColor, false);
   assert.equal(normalizeLyricsSettings({}).lyricsCoverColor, false);
   assert.equal(normalizeLyricsSettings({ lyricsCoverColor: true }).lyricsCoverColor, true);

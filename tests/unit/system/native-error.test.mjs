@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { errorText, isNativeError } from "../../../src/i18n/nativeError.ts";
-import * as errors from "../../../src/i18n/sections/errors.ts";
-import { getErrorMessage } from "../../../src/utils/error.ts";
+import { errorText, isNativeError } from "../../../src/desktop/ui/i18n/nativeError.ts";
+import * as errors from "../../../src/desktop/ui/i18n/sections/errors.ts";
+import { getErrorMessage } from "../../../src/desktop/ui/utils/error.ts";
 
 const zh = { errors: errors.zhCN };
 const en = { errors: errors.en };

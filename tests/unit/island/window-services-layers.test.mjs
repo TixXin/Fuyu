@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createServiceProxy } from "@fuyu/plugin-base/client";
 import { defineService } from "@fuyu/plugin-services";
-import { windowServices } from "../../../src/features/plugin-kernel/services.ts";
+import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services.ts";
 
 const echoV1 = defineService("demo.layers/v1", { methods: { echo: true } });
 const ENTRY = { name: "demo.layers/v1", plugin: "demo", methods: ["echo"], events: [] };

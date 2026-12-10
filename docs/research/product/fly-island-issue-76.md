@@ -44,10 +44,10 @@
 
 - **是否是浮屿的问题**：**是，完全同源。**
 - **浮屿当前实现**：
-  - 翻译已迁为第 3 版内置插件 `translation`（[/src/features/builtins.json](/src/features/builtins.json#L10)），关闭整个翻译插件时会注销全部后台热键（[/src-tauri/src/translation/background.rs](/src-tauri/src/translation/background.rs#L23-L56)）。
+  - 翻译已迁为第 3 版内置插件 `translation`（[/src/desktop/ui/features/builtins.json](/src/desktop/ui/features/builtins.json#L10)），关闭整个翻译插件时会注销全部后台热键（[/src-tauri/src/translation/background.rs](/src-tauri/src/translation/background.rs#L23-L56)）。
   - 但只要开启翻译功能，两个全局快捷键——「打开快捷翻译」（默认 `Ctrl+Shift+F`）和「翻译选中文字」（默认 `Ctrl+Alt+T`）——**全部强制注册，无法单独关闭其中某一个，也无法全部关掉只靠岛内顶栏图标点开翻译**：
-    1. 前端 [/src/features/translation/TranslationShortcutRows.tsx](/src/features/translation/TranslationShortcutRows.tsx#L69-L96) 只有「恢复默认」和「录制」，没有开关也没有清除按钮；
-    2. 前端存储 [/src/lib/ai-services/storage.ts](/src/lib/ai-services/storage.ts#L74-L79)（原 `src/features/translation/storage.ts`）对空字符串强制回退默认值；
+    1. 前端 [/src/desktop/ui/features/translation/TranslationShortcutRows.tsx](/src/desktop/ui/features/translation/TranslationShortcutRows.tsx#L69-L96) 只有「恢复默认」和「录制」，没有开关也没有清除按钮；
+    2. 前端存储 [/src/desktop/ui/lib/ai-services/storage.ts](/src/desktop/ui/lib/ai-services/storage.ts#L74-L79)（原 `src/desktop/ui/features/translation/storage.ts`）对空字符串强制回退默认值；
     3. 后端 [/src-tauri/src/translation/mod.rs](/src-tauri/src/translation/mod.rs#L267-L297) 的 `set_translation_shortcut` 与 `set_translation_selection_shortcut` 对空字符串直接报错 `shortcut.invalid`（尽管底层 `change_hotkey(None)` 已经支持传 `None` 注销热键，见 [/src-tauri/src/translation/hotkey.rs](/src-tauri/src/translation/hotkey.rs#L122-L128)）。
 
 ### 开源项目做法对比
@@ -64,7 +64,7 @@
 ### 看法与建议
 
 - **应该做，且应统一仓库内交互范式**。很多用户开启翻译后只用「选中文字按 `Ctrl+Alt+T`」，不想额外占掉 `Ctrl+Shift+F`（容易和 IDE 全局搜索冲突）；也有用户只想点岛顶栏翻译按钮，一个全局热键都不想占。
-- **做法建议**：不要像剪贴板那样再加两个布尔开关行把设置页拉长，直接复用浮屿自己的截图（[/src/features/screenshot/ScreenshotShortcutRows.tsx](/src/features/screenshot/ScreenshotShortcutRows.tsx#L73-L77)）、语音输入、计时器已有的 **`<X />` 置空即关闭** 模式：前后端允许 `shortcut` / `selectionShortcut` 保存为 `""`，为空时底层调 `change_hotkey(None)` 注销热键即可，改动不到 50 行。
+- **做法建议**：不要像剪贴板那样再加两个布尔开关行把设置页拉长，直接复用浮屿自己的截图（[/src/desktop/ui/features/screenshot/ScreenshotShortcutRows.tsx](/src/desktop/ui/features/screenshot/ScreenshotShortcutRows.tsx#L73-L77)）、语音输入、计时器已有的 **`<X />` 置空即关闭** 模式：前后端允许 `shortcut` / `selectionShortcut` 保存为 `""`，为空时底层调 `change_hotkey(None)` 注销热键即可，改动不到 50 行。
 
 ---
 
@@ -75,7 +75,7 @@
 - **是否是浮屿的问题**：**上游更粗糙，浮屿已解决一半（形态分化），但顶/底露边像素仍是硬编码。**
 - 上游 `fly-island` 只有顶部贴边一种形态，收起后是一截较宽的药丸底边，因此用户抱怨「露边上下边距过于宽了，有点丑」。
 - 浮屿在 `C54.1`（左右侧吸附）、`C54.3`（底边吸附）、`C65`（贴顶/药丸/刘海三形态）之后已有更细的设计：
-  - **左右侧边收起**：变成紧凑的 `12px × 72px` 把手，内嵌 `6px` Agent 状态圆点与 `4px` 未读点（[/src/windows/island/IslandSideHandle.tsx](/src/windows/island/IslandSideHandle.tsx#L12-L41)）。
+  - **左右侧边收起**：变成紧凑的 `12px × 72px` 把手，内嵌 `6px` Agent 状态圆点与 `4px` 未读点（[/src/desktop/ui/windows/island/IslandSideHandle.tsx](/src/desktop/ui/windows/island/IslandSideHandle.tsx#L12-L41)）。
   - **模拟刘海收起**：高度缩至 **`6px`** 纯黑窄边（`SIMULATED_NOTCH_TUCKED_VISIBLE = 6.0`，[/src-tauri/src/island/notch.rs](/src-tauri/src/island/notch.rs#L14-L18)）。
   - **顶边贴顶 / 悬空药丸 / 底边收起**：窗口缩进屏幕边缘后，**固定露出 `10px`**（`TUCKED_VISIBLE_EDGE_HEIGHT = 10.0`，[/src-tauri/src/island/geometry.rs](/src-tauri/src/island/geometry.rs#L46)），且保持折叠态全宽与原底色不透明度。在浅色壁纸或全屏阅读器顶栏上方，一条 200 多像素宽、`10px` 厚的深色条确实仍然偏显眼。
 
@@ -104,9 +104,9 @@
 
 - **是否是浮屿的问题**：**对主岛而言已不是问题；仅独立弹窗圆角固定。**
 - 用户在 `#76` 中吐槽的现象（「只有贴边圆角设定，没有展开窗口圆角设定，上下 R 角不一致逼死强迫症」）在浮屿里已经被多轮迭代彻底解决：
-  1. **展开态大窗口 R 角可调**：「设置 → 主题 → 样式」已有「岛屿圆角 `islandCornerRadius`」滑块（**`16–40px`**，默认 `32px`）和「圆角样式 `islandCornerShape`」（**方圆 `squircle` / 正圆 `round`**），调的正是展开态外框圆角，折叠态按 `22 / 30` 比例自动联动（[/src/windows/island/IslandShell.css](/src/windows/island/IslandShell.css#L29-L34)），拖动滑块时主岛自动展开实时预览。
-  2. **脱离贴边时上下四角严格对称**：2026-11-13 起，只要拖离顶边或处于悬空药丸形态（`.island--detached`），顶角强制等于底角（[/src/windows/island/IslandShell.css](/src/windows/island/IslandShell.css#L99-L105)）。
-  3. **贴边处无缝衔接**：2026-11-17 刚合入的 `C106`（[/src/windows/island/islandOutline.ts](/src/windows/island/islandOutline.ts#L15-L134)）把贴边反向圆弧与岛本体合成为单条 `clip-path: shape()` 连续轮廓。
+  1. **展开态大窗口 R 角可调**：「设置 → 主题 → 样式」已有「岛屿圆角 `islandCornerRadius`」滑块（**`16–40px`**，默认 `32px`）和「圆角样式 `islandCornerShape`」（**方圆 `squircle` / 正圆 `round`**），调的正是展开态外框圆角，折叠态按 `22 / 30` 比例自动联动（[/src/desktop/ui/windows/island/IslandShell.css](/src/desktop/ui/windows/island/IslandShell.css#L29-L34)），拖动滑块时主岛自动展开实时预览。
+  2. **脱离贴边时上下四角严格对称**：2026-11-13 起，只要拖离顶边或处于悬空药丸形态（`.island--detached`），顶角强制等于底角（[/src/desktop/ui/windows/island/IslandShell.css](/src/desktop/ui/windows/island/IslandShell.css#L99-L105)）。
+  3. **贴边处无缝衔接**：2026-11-17 刚合入的 `C106`（[/src/desktop/ui/windows/island/islandOutline.ts](/src/desktop/ui/windows/island/islandOutline.ts#L15-L134)）把贴边反向圆弧与岛本体合成为单条 `clip-path: shape()` 连续轮廓。
   4. **内外同心圆公式**：内层卡片圆角定义为 `--island-panel-radius: max(8px, calc(var(--island-radius) - 20px))`，与 `20px` 外框内边距严格同心。
 - **唯一没联动的地方**：独立翻译窗口（写死 `18px`）、独立剪贴板窗口（写死 `16px`）、托盘卡片（写死 `16px`）。
 
@@ -130,7 +130,7 @@
 - **浮屿现状**：
   - 内置仅支持 7 个 OpenAI 兼容大模型接口（硅基流动、DeepSeek、火山方舟、通义千问、Kimi、OpenAI、自定义），**全部强制在系统凭据库校验 API Key**（[/src-tauri/src/translation/request.rs](/src-tauri/src/translation/request.rs#L18-L33)，甚至本地免密钥的 Ollama 走 `custom` 也会被 `translation.noKey` 拦住），且只有整段互译提示词，没有音标、词性、多义项的词典视图。
   - 新用户装好浮屿想随手查个英文单词，必须先去云厂商注册账号、实名认证、建 API Key、填模型名——门槛对低频查词用户确实太高。
-  - **关键进展**：2026-11-17 刚完成的 `E36.4.2`（[/src/utils/aiEngines.mjs](/src/utils/aiEngines.mjs#L39-L93)，原 `src/features/translation/host/engines.mjs`）已经开放了 `ctx.translatorEngines.register(spec)`，支持注册 `hasSecret: true` 的免配密钥翻译引擎并直接出现在翻译设置下拉框中。
+  - **关键进展**：2026-11-17 刚完成的 `E36.4.2`（[/src/desktop/ui/utils/aiEngines.mjs](/src/desktop/ui/utils/aiEngines.mjs#L39-L93)，原 `src/desktop/ui/features/translation/host/engines.mjs`）已经开放了 `ctx.translatorEngines.register(spec)`，支持注册 `hasSecret: true` 的免配密钥翻译引擎并直接出现在翻译设置下拉框中。
 
 ### 开源翻译项目全景调研
 
@@ -173,20 +173,20 @@
 
 ### 6-1. 独立窗口长备注只显示 5 个字符、拉宽窗口也不变
 
-- **上游根因定位**：我们在 `flyl1u/fly-island` 的 `src/windows/clipboard/ClipboardWindow.css:41` 抓到了精确现场：
+- **上游根因定位**：我们在 `flyl1u/fly-island` 的 `src/desktop/ui/windows/clipboard/ClipboardWindow.css:41` 抓到了精确现场：
   `grid-template-columns: minmax(0, 1fr) minmax(0, 64px) auto;`
   第二列备注最大宽度被死锁在 `64px`，扣除左右内边距 `16px`、图标 `12px`、间距 `5px` 后只剩 **`31px`**，在 `11px` 字号下刚好只能塞下 **5 个英文字母**，且因上限写死 `64px`，把窗口拉得再宽也纹丝不动。
 - **浮屿现状**：
   - 主问题已在 `C29`（岛内改版）、`C37`（独立弹窗改版）、`C69`（管理视图）中通过**双行弹性布局**解决：第二行备注（`.island-list-row__meta` 与 `.clipboard-popup__note`）均无 `max-width` 限制，支持 `#标签` 拆分与最多 80 字备注。
   - **但本次核查抓出浮屿自己的两处细节遗漏**：
-    1. **空格大预览窗与宽版右侧详情栏漏掉了备注正文**：[/src/features/clipboard/ClipboardPopupPreview.tsx](/src/features/clipboard/ClipboardPopupPreview.tsx#L60-L67) 底部的 `<dl className="clipboard-popup__pane-meta">` 渲染了「来源」「复制时间」「`#标签`」，唯独**漏掉了 `item.note`**！导致用户写了五六十的长备注在列表单行里被省略号截断后，按空格打开预览窗竟然也看不到完整备注。
-    2. **宽版（640px）左侧列表偏窄**：[/src/features/clipboard/ClipboardPopup.css](/src/features/clipboard/ClipboardPopup.css#L135-L138) 将 `.clipboard-popup--wide .clipboard-popup__list` 固定为 `flex: 0 0 330px`，比标准窄版（`380px`）还窄了 `50px`。
+    1. **空格大预览窗与宽版右侧详情栏漏掉了备注正文**：[/src/desktop/ui/features/clipboard/ClipboardPopupPreview.tsx](/src/desktop/ui/features/clipboard/ClipboardPopupPreview.tsx#L60-L67) 底部的 `<dl className="clipboard-popup__pane-meta">` 渲染了「来源」「复制时间」「`#标签`」，唯独**漏掉了 `item.note`**！导致用户写了五六十的长备注在列表单行里被省略号截断后，按空格打开预览窗竟然也看不到完整备注。
+    2. **宽版（640px）左侧列表偏窄**：[/src/desktop/ui/features/clipboard/ClipboardPopup.css](/src/desktop/ui/features/clipboard/ClipboardPopup.css#L135-L138) 将 `.clipboard-popup--wide .clipboard-popup__list` 固定为 `flex: 0 0 330px`，比标准窄版（`380px`）还窄了 `50px`。
 - **开源参考与建议**：EcoPaste（`NoteAnnotation.tsx`）把非空备注直接作为条目高优先级多行批注展示并支持关键词高亮；Ditto 支持悬停完整浮层与详情预览。**建议我们在 `ClipboardPopupPreview.tsx` 补上 `item.note` 行**（几行代码即可闭环），让空格预览和宽版详情栏能完整读到长备注。
 
 ### 6-2. 取消钉选后点击窗口外自动关闭剪贴板
 
 - **上游根因**：`flyl1u/fly-island` 的 `clipboard_window/mod.rs` 只监听了 `CloseRequested`，根本没有失焦（`Focused(false)`）隐藏逻辑，取消置顶只是清掉 `alwaysOnTop`，窗口依然挂在桌面上。
-- **浮屿现状**：**已完整解决**（`fa0f2cc7`、`C69`、`C101.3/C101.4`）。[/src/windows/clipboard/ClipboardWindow.tsx](/src/windows/clipboard/ClipboardWindow.tsx#L47-L50) 与 [/src-tauri/src/clipboard_history/mod.rs](/src-tauri/src/clipboard_history/mod.rs#L554-L573) 实现了「未钉选时点击外部失焦自动收起，钉选时常驻并更新粘贴目标窗口」，且精细排除了空格预览编辑、正在截图、展开管理视图三种不应自动关窗的场景。这与 EcoPaste、QuickClipboard、Maccy、Ditto 的标准交互完全一致，**无需再加多余开关**。
+- **浮屿现状**：**已完整解决**（`fa0f2cc7`、`C69`、`C101.3/C101.4`）。[/src/desktop/ui/windows/clipboard/ClipboardWindow.tsx](/src/desktop/ui/windows/clipboard/ClipboardWindow.tsx#L47-L50) 与 [/src-tauri/src/clipboard_history/mod.rs](/src-tauri/src/clipboard_history/mod.rs#L554-L573) 实现了「未钉选时点击外部失焦自动收起，钉选时常驻并更新粘贴目标窗口」，且精细排除了空格预览编辑、正在截图、展开管理视图三种不应自动关窗的场景。这与 EcoPaste、QuickClipboard、Maccy、Ditto 的标准交互完全一致，**无需再加多余开关**。
 
 ### 6-2.99. 按类型检索剪贴板历史
 
@@ -195,7 +195,7 @@
 ### 6-3 & 6-5 附带：数据目录放到软件目录下、目录名不一致、找不到日志
 
 - **浮屿现状**：
-  1. **目录命名与自定义搬迁已解决**：上游仍残留旧包名 `focusd` 导致用户找不到数据目录；浮屿在 `D30` 已统一迁至直观的 `~/.fuyu`（Windows 为 `%USERPROFILE%\.fuyu`），并在「设置 → 通用 → 数据文件夹」（[/src/windows/settings/sections/DataHomeSection.tsx](/src/windows/settings/sections/DataHomeSection.tsx#L68-L71)）提供**一键「在资源管理器中显示」**与**更换到任意磁盘目录（自动迁移旧数据）**，完全满足用户「复制东西多、不想占 C 盘默认位置」的核心诉求。
+  1. **目录命名与自定义搬迁已解决**：上游仍残留旧包名 `focusd` 导致用户找不到数据目录；浮屿在 `D30` 已统一迁至直观的 `~/.fuyu`（Windows 为 `%USERPROFILE%\.fuyu`），并在「设置 → 通用 → 数据文件夹」（[/src/desktop/ui/windows/settings/sections/DataHomeSection.tsx](/src/desktop/ui/windows/settings/sections/DataHomeSection.tsx#L68-L71)）提供**一键「在资源管理器中显示」**与**更换到任意磁盘目录（自动迁移旧数据）**，完全满足用户「复制东西多、不想占 C 盘默认位置」的核心诉求。
   2. **为什么绝不能引导安装版用户「把 data 放到软件安装目录下」**：
      - 在 Windows 标准安装路径（`C:\Program Files\...`）下，普通权限运行的进程写入同目录会直接触发 **UAC 权限拒绝**；
      - 即使装在用户目录（`%LOCALAPPDATA%\Programs\...`），**NSIS 自动更新或重装/卸载清理安装目录时极易把用户的剪贴板图片库、待办和笔记一并清空**！
@@ -219,7 +219,7 @@
 
 #### 2. 代码级根因还原
 
-我们在上游 `fly-island` 与浮屿当前 `main` 分支（[/src-tauri/src/island/focus.rs](/src-tauri/src/island/focus.rs#L41-L53)、[/src/windows/island/useHoverFocus.ts](/src/windows/island/useHoverFocus.ts#L34-L58)、[/src/windows/island/hoverFocus.ts](/src/windows/island/hoverFocus.ts#L13-L17)、[/src/windows/island/useCollapseOnBlur.ts](/src/windows/island/useCollapseOnBlur.ts#L19-L32)）中完整还原了触发全过程：
+我们在上游 `fly-island` 与浮屿当前 `main` 分支（[/src-tauri/src/island/focus.rs](/src-tauri/src/island/focus.rs#L41-L53)、[/src/desktop/ui/windows/island/useHoverFocus.ts](/src/desktop/ui/windows/island/useHoverFocus.ts#L34-L58)、[/src/desktop/ui/windows/island/hoverFocus.ts](/src/desktop/ui/windows/island/hoverFocus.ts#L13-L17)、[/src/desktop/ui/windows/island/useCollapseOnBlur.ts](/src/desktop/ui/windows/island/useCollapseOnBlur.ts#L19-L32)）中完整还原了触发全过程：
 
 ```mermaid
 sequenceDiagram
@@ -309,7 +309,7 @@ flowchart LR
 
 1. 上游议题与源码（查询日期：2026-11-17）：
    - [flyl1u/fly-island#76](https://github.com/flyl1u/fly-island/issues/76)：用户原始反馈与作者回复。
-   - `flyl1u/fly-island` 默认分支源码（经 `gh api` 读取）：`src/windows/clipboard/ClipboardWindow.css`、`src-tauri/src/clipboard_window/mod.rs`、`src-tauri/src/island/focus.rs`、`src/windows/island/useHoverFocus.ts`、`src/windows/island/useIslandWindow.ts`、`src/features/translation/TranslationShortcutRows.tsx`。
+   - `flyl1u/fly-island` 默认分支源码（经 `gh api` 读取）：`src/desktop/ui/windows/clipboard/ClipboardWindow.css`、`src-tauri/src/clipboard_window/mod.rs`、`src-tauri/src/island/focus.rs`、`src/desktop/ui/windows/island/useHoverFocus.ts`、`src/desktop/ui/windows/island/useIslandWindow.ts`、`src/desktop/ui/features/translation/TranslationShortcutRows.tsx`。
 2. 开源翻译与词典项目（查询日期：2026-11-17）：
    - [pot-app/pot-desktop](https://github.com/pot-app/pot-desktop)（★19,321，GPL-3.0）：[`src/services/translate/bing/index.jsx`](https://github.com/pot-app/pot-desktop/blob/master/src/services/translate/bing/index.jsx)、[`src/services/translate/google/index.jsx`](https://github.com/pot-app/pot-desktop/blob/master/src/services/translate/google/index.jsx)、[`src-tauri/src/hotkey.rs`](https://github.com/pot-app/pot-desktop/blob/master/src-tauri/src/hotkey.rs)。
    - [STranslate/STranslate](https://github.com/STranslate/STranslate)（★8,632，MIT）：[`src/Plugins/STranslate.Plugin.Translate.MicrosoftBuiltIn/Main.cs`](https://github.com/STranslate/STranslate/blob/main/src/Plugins/STranslate.Plugin.Translate.MicrosoftBuiltIn/Main.cs) 及 `src/Plugins/` 目录内置免配插件清单。

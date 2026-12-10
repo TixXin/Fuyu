@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ANNOTATION_TOOLS, TOOL_KEYS } from "../../../src/features/screenshot/annotations.ts";
-import { DEFAULT_SCREENSHOT_SETTINGS, normalizeScreenshotSettings } from "../../../src/features/screenshot/settings.ts";
-import { cornerPosition, nearestCorner, shortcutSheet } from "../../../src/features/screenshot/shortcutSheet.ts";
+import { ANNOTATION_TOOLS, TOOL_KEYS } from "../../../src/desktop/ui/features/screenshot/annotations.ts";
+import { DEFAULT_SCREENSHOT_SETTINGS, normalizeScreenshotSettings } from "../../../src/desktop/ui/features/screenshot/settings.ts";
+import { cornerPosition, nearestCorner, shortcutSheet } from "../../../src/desktop/ui/features/screenshot/shortcutSheet.ts";
 
 const keysOf = (groups) => groups.flatMap((group) => group.rows.flatMap((row) => row.keys));
 

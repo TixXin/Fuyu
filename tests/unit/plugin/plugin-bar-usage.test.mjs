@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { barItemName, barUsageReport, readBarUsageReport } from "../../../src/features/plugin-kernel/barUsage.ts";
-import { barUsageModel, swapBarItems } from "../../../src/windows/settings/barUsageRows.ts";
+import { barItemName, barUsageReport, readBarUsageReport } from "../../../src/desktop/ui/features/plugin-kernel/barUsage.ts";
+import { barUsageModel, swapBarItems } from "../../../src/desktop/ui/windows/settings/barUsageRows.ts";
 
 const entry = (id, extra = {}) => ({ id, title: id.toUpperCase(), running: true, declaresBar: true, settings: false, ...extra });
 const box = (left, width, wanted = width) => ({ left, width, wanted, clipped: wanted > width });

@@ -1,11 +1,11 @@
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import type { AgentSessionSummary } from "../../../src/features/agent-status/api";
-import { useAgentAlerts, type AlertedNotice, type AlertedSession, type NoticeDwell, type RecentNotice } from "../../../src/features/agent-status/useAgentAlerts";
-import { DEFAULT_AGENT_NOTICE_OPTIONS } from "../../../src/features/agent-status/notice/noticeOptions";
-import { AgentSessionsPanel } from "../../../src/features/agent-status/AgentSessionsPanel";
-import type { AgentAlertStarted } from "../../../src/features/agent-status/agentSettings";
+import type { AgentSessionSummary } from "../../../src/desktop/ui/features/agent-status/api";
+import { useAgentAlerts, type AlertedNotice, type AlertedSession, type NoticeDwell, type RecentNotice } from "../../../src/desktop/ui/features/agent-status/useAgentAlerts";
+import { DEFAULT_AGENT_NOTICE_OPTIONS } from "../../../src/desktop/ui/features/agent-status/notice/noticeOptions";
+import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
+import type { AgentAlertStarted } from "../../../src/desktop/ui/features/agent-status/agentSettings";
 import { until } from "../shared/pollUntil";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });

@@ -4,7 +4,7 @@ import {
   classifyHoverIntent,
   isHeadingTowardActionZone,
   isPointInActionZone,
-} from "../../../src/windows/island/hoverActionZone.ts";
+} from "../../../src/desktop/ui/windows/island/hoverActionZone.ts";
 
 const ACTION_RECTS = [
   { left: 260, top: 8, right: 310, bottom: 30 },

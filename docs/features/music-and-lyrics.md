@@ -20,9 +20,9 @@
 
 - 设置 → 音乐 → 岛上显示的「任务栏」组里打开「在任务栏显示歌词」（`lyricsTaskbar`，默认关；Mac 没有任务栏，不显示这一组）。打开后任务栏空白处多一条小窗口 `taskbar-lyrics`：封面、当前一句歌词（按岛的设置逐字高亮）、歌名和歌手，带上一首 / 暂停 / 下一首，点它打开岛的音乐页。
 - 数据由岛窗口的音乐 runner 推过去，不另外轮询；按钮也转回岛执行。和吸附到任务栏的岛共用排位，歌词条在岛的左边；任务栏自动隐藏、全屏或放不下时隐藏。只支持任务栏在屏幕下边，还没在 Windows 真机上实测（见 [platforms.md](../architecture/platforms.md)）。
-- 代码：Rust `src-tauri/src/taskbar_lyrics/`、`taskbar_host/`，前端 `src/features/media/taskbar/`（设置、数据推送）和 `src/windows/taskbar-lyrics/`（窗口本身）。
+- 代码：Rust `src-tauri/src/taskbar_lyrics/`、`taskbar_host/`，前端 `src/desktop/ui/features/media/taskbar/`（设置、数据推送）和 `src/desktop/ui/windows/taskbar-lyrics/`（窗口本身）。
 
 ## 扩展与实现
 
 - **对外服务与接缝**：提供 `media/v1`（`nowPlaying`、`playPause`、`next`、`previous`、`seek`、`changed` 事件）、`lyrics/v1`（`lookup`、`sources`）及歌词来源接缝 `lyrics.sources`（见 [services-and-slots.md](../plugins/services-and-slots.md)）。
-- **实现位置**：Rust 侧在 `src-tauri/src/media_control/` 与 `src-tauri/src/lyrics/`，前端在 `src/features/media/`。
+- **实现位置**：Rust 侧在 `src-tauri/src/media_control/` 与 `src-tauri/src/lyrics/`，前端在 `src/desktop/ui/features/media/`。

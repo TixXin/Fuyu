@@ -1,9 +1,9 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
-import { I18nProvider } from "../../../src/i18n";
-import { ClipboardPopup } from "../../../src/features/clipboard/ClipboardPopup";
-import type { ClipboardHistoryItem, ClipboardPeek } from "../../../src/features/clipboard/api";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { ClipboardPopup } from "../../../src/desktop/ui/features/clipboard/ClipboardPopup";
+import type { ClipboardHistoryItem, ClipboardPeek } from "../../../src/desktop/ui/features/clipboard/api";
 
 type Check = (condition: unknown, label: string) => void;
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveGuideSpan, settingsInSpan, spanTouches } from "../../../src/windows/onboarding/whatsNewSpan.ts";
+import { resolveGuideSpan, settingsInSpan, spanTouches } from "../../../src/desktop/ui/windows/onboarding/whatsNewSpan.ts";
 
 const releases = ["0.3.13", "0.3.14-beta.1", "0.3.14-beta.2", "0.3.14", "0.3.15-beta.1", "0.3.15-beta.2"].map((version) => ({ version }));
 const versions = (span) => span.releases.map((entry) => entry.version);

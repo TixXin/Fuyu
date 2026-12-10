@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fitHeaderTabs } from "../../../src/windows/island/headerTabFit.ts";
+import { fitHeaderTabs } from "../../../src/desktop/ui/windows/island/headerTabFit.ts";
 
 const base = { split: 2, fullExtra: 0, compactExtra: 0, rowMin: 96, more: 42, gap: 2 };
 const full = [52, 34, 34, 34, 34, 34];

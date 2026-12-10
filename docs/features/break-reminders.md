@@ -1,6 +1,6 @@
 # 休息提醒
 
-> 任务：[C78](/docs/tasks/0-archive/C/C78.md)，issue #333。和计时器（[timer.md](timer.md)）放在同一个模块 `src/features/timer/`，归内置插件 `timer`：计时在它的 runner `timer.break-reminders` 里跑，设置在它的设置页里，计时器插件关掉时休息提醒也一起撤掉。
+> 任务：[C78](/docs/tasks/0-archive/C/C78.md)，issue #333。和计时器（[timer.md](timer.md)）放在同一个模块 `src/desktop/ui/features/timer/`，归内置插件 `timer`：计时在它的 runner `timer.break-reminders` 里跑，设置在它的设置页里，计时器插件关掉时休息提醒也一起撤掉。
 
 按间隔在岛上提醒起身、远眺。默认关，在 **设置 → 计时与提醒 → 计时与休息** 的「休息提醒」里打开。
 
@@ -23,13 +23,13 @@
 
 ## 在岛上
 
-收起条上的提示和计时器到点一样（`screenshot-notice` 那套样式）：图标 + 「名字 · 提示语」，几条一起时写「还有 N 条」；右侧两个按钮「5 分钟后再提醒」「跳过」。排在录屏、语音、计时器到点、截图卡片、复制卡片之后，新手提示之前（`src/windows/island/islandNotice.tsx`）。
+收起条上的提示和计时器到点一样（`screenshot-notice` 那套样式）：图标 + 「名字 · 提示语」，几条一起时写「还有 N 条」；右侧两个按钮「5 分钟后再提醒」「跳过」。排在录屏、语音、计时器到点、截图卡片、复制卡片之后，新手提示之前（`src/desktop/ui/windows/island/islandNotice.tsx`）。
 
 **前台全屏时不显示**（`get_foreground_fullscreen` 和 `foreground-fullscreen-changed` 事件），退出全屏后再出来；全屏期间到点的不会丢。
 
 ## 通用提醒队列
 
-提醒卡片和队列不只给休息提醒用（C72 的「高优先级待办到期」也要推进来），在 `src/features/timer/reminders.ts`：
+提醒卡片和队列不只给休息提醒用（C72 的「高优先级待办到期」也要推进来），在 `src/desktop/ui/features/timer/reminders.ts`：
 
 - `pushIslandReminder({ id, source, icon, title, detail?, snoozable?, onSnooze?, onDismiss? })`：推一条，同 id 的替换。
 - `replaceIslandReminders(source, reminders)`：把某个来源的提醒整体换成这一组（休息提醒每次计时后这样同步）。

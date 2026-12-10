@@ -1,6 +1,6 @@
-import mailIcon from "../../../../src/assets/brands/mail.png";
-import qqIcon from "../../../../src/assets/brands/qq.png";
-import wechatIcon from "../../../../src/assets/brands/wechat.png";
+import mailIcon from "../../../../src/desktop/ui/assets/brands/mail.png";
+import qqIcon from "../../../../src/desktop/ui/assets/brands/qq.png";
+import wechatIcon from "../../../../src/desktop/ui/assets/brands/wechat.png";
 import type { CodeLine, DesktopWindow } from "../../stage/desktop/AppWindow";
 import { WindowsDesktop } from "../../stage/desktop/WindowsDesktop";
 import type { Format } from "../../stage/stageState";

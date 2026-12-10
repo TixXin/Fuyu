@@ -1,8 +1,8 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import catalog from "../../../src/features/builtins.json";
-import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin } from "../../../src/features/plugin-kernel/api";
-import { installIpcLedger, type IpcInternals } from "../../../src/features/plugin-kernel/ipcLedger";
+import catalog from "../../../src/desktop/ui/features/builtins.json";
+import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin } from "../../../src/desktop/ui/features/plugin-kernel/api";
+import { installIpcLedger, type IpcInternals } from "../../../src/desktop/ui/features/plugin-kernel/ipcLedger";
 
 export const FAKE = "lab.leaky";
 export const BUILTINS = catalog.plugins.map(({ id, kind, root }) => ({ id, root, essential: kind === "essential" }));

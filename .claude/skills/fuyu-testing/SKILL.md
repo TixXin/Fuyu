@@ -19,7 +19,7 @@ description: ALWAYS invoke BEFORE adding, changing or deleting a test in the Fuy
 
 ## 放在哪一层
 
-- 纯逻辑：抽到不含 JSX 的 `.ts`，`tests/unit/*.test.mjs` 测输入输出（写法约束见 `src/AGENTS.md`「测试」）。
+- 纯逻辑：抽到不含 JSX 的 `.ts`，`tests/unit/*.test.mjs` 测输入输出（写法约束见 `src/desktop/ui/AGENTS.md`「测试」）。
 - 界面：回归页断言用户看得到的契约（某个控件在、点了之后变成什么），不新增整页快照来顶替断言。整页 DOM 快照只防意外变化，不证明界面是对的。
 - Rust：`cargo test` 测公开行为，不为测试加生产分支或导出。
 - 架构规则：查 import 关系，像 `tests/unit/settings/feature-boundaries.test.mjs`。不用 `readFileSync` 读源码或配置（含 `.github/workflows/`）匹配字符串：换个写法它就挂，漏了一处它又不挂。配置解析成结构再断言字段；要守「CI 跑了某个脚本」「发布带上某个文件」这类事实，直接跑那个脚本、查产物，或在临时目录里跑一遍。

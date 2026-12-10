@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { en, zhCN } from "../../../src/i18n/sections/common.ts";
+import { en, zhCN } from "../../../src/desktop/ui/i18n/sections/common.ts";
 import {
   APP_QUIT_CONFIRM_EVENT,
   DEFAULT_QUIT_CONFIRM_MS,
   clampQuitConfirmDuration,
-} from "../../../src/lib/quit-guard/timing.ts";
+} from "../../../src/desktop/ui/lib/quit-guard/timing.ts";
 
 function mountUseQuitConfirm(initialEnabled) {
   let enabled = initialEnabled;
@@ -64,7 +64,7 @@ function mountUseQuitConfirm(initialEnabled) {
   };
 
   const code = ts.transpileModule(
-    readFileSync(new URL("../../../src/lib/quit-guard/useQuitConfirm.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("../../../src/desktop/ui/lib/quit-guard/useQuitConfirm.ts", import.meta.url), "utf8"),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
   ).outputText;
 

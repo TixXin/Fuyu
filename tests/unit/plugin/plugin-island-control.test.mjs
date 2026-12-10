@@ -8,8 +8,8 @@ import {
   sendIslandNoticeAction,
   setLocalIslandControl,
   setLocalIslandNotices,
-} from "../../../src/features/plugin-kernel/islandControl.ts";
-import { ownIslandPage, showsOwnIslandPage } from "../../../src/features/plugin-kernel/islandPageRequest.ts";
+} from "../../../src/desktop/ui/features/plugin-kernel/islandControl.ts";
+import { ownIslandPage, showsOwnIslandPage } from "../../../src/desktop/ui/features/plugin-kernel/islandPageRequest.ts";
 
 const pages = [
   { id: "todo", owner: "builtin", external: false },

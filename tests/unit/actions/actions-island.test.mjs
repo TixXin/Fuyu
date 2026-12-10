@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardOf, DOCK_MAX, isIslandAction, normalizePicks, paramValuesOf, promptOf, togglePick } from "../../../src/features/actions/island/runModel.ts";
+import { cardOf, DOCK_MAX, isIslandAction, normalizePicks, paramValuesOf, promptOf, togglePick } from "../../../src/desktop/ui/features/actions/island/runModel.ts";
 
 const result = (fields) => ({ runId: "r1", actionId: "local/abcd1234", state: "done", output: null, shown: [], ai: null, error: null, ...fields });
 

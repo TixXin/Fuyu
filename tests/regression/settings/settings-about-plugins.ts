@@ -1,5 +1,5 @@
 import { act } from "react";
-import catalog from "../../../src/features/builtins.json";
+import catalog from "../../../src/desktop/ui/features/builtins.json";
 
 export async function checkAboutPlugins(check: (condition: unknown, message: string) => void) {
   const click = (selector: string) => act(async () => { document.querySelector<HTMLElement>(selector)?.click(); });

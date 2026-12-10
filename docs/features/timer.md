@@ -10,7 +10,7 @@
 - 全局快捷键 `Ctrl+Alt+K`（**设置 → 快捷键 → 计时器**里改或关掉；被别的程序占了时那里提示）：展开岛、打开计时器页，光标落在输入框。快捷键由 Rust 的 `src-tauri/src/timer/` 注册，配置存在 `plugins.yml` 里计时器的 `config.shortcut`。
 - 输入时长按 Enter 开始倒计时。认得的写法：`10`（不写单位按分钟）、`2.5`、`10m`、`1h30m`、`90s`、`1:30`（分:秒）、`1:00:00`（时:分:秒）、`10 分钟`、`1小时30分`、`45秒`。最短 1 秒，最长 24 小时，读不懂时输入框下面提示。
 - 输入框旁的秒表按钮开一个秒表。
-- 计时器页有四种布局：左右双栏（默认）、双模式大表盘、速启卡片网格、时间中枢（计时和休息提醒的进度放在一屏），在页上或 **设置 → 计时与提醒 → 计时与休息** 里切换，存在 `config.layout`（2026-11-25 起，代码在 `src/features/timer/layouts/`）。
+- 计时器页有四种布局：左右双栏（默认）、双模式大表盘、速启卡片网格、时间中枢（计时和休息提醒的进度放在一屏），在页上或 **设置 → 计时与提醒 → 计时与休息** 里切换，存在 `config.layout`（2026-11-25 起，代码在 `src/desktop/ui/features/timer/layouts/`）。
 - 展开面板能放一个「秒表」小组件（`plugin/stopwatchWidget.tsx`，只有小尺寸）：显示最近的秒表，可以开始、暂停、清掉，旁边的按钮打开计时器页。
 - 最多同时 12 个计时，每个可以暂停、继续、取消。
 
@@ -26,4 +26,4 @@
 
 ## 数据
 
-计时由内置插件宿主经 `timers/v1` 存在 `plugins-v3/data/timer/timers.json`（只在本机，不进设置备份，所有窗口关闭时仍在宿主里继续计时，宿主重启后按实际时间恢复；2026-11-17 起，[E36.3.48](/docs/tasks/0-archive/E/E36.3.48.md)，issue #596）。升级后首次连上宿主时，将旧版 `localStorage` 的 `fuyu-timers` 一次性并入宿主并写入迁移标记 `fuyu-timers-migrated-v1`，旧 key 保留不删供降级兼容；宿主未启用时回退到窗口内读写 `fuyu-timers`。纯规则在 `src/features/timer/timers.ts` 与 `host/rules.mjs`（单元测试 `tests/unit/timer/timer.test.mjs`、`tests/unit/timer/timer-host.test.mjs`、`tests/unit/timer/timer-store.test.mjs`），窗口状态和迁移在 `timerController.ts`、`store.ts`，回归页 `tests/regression/timer/timer.tsx`。插件的部分在 `src/features/timer/plugin/`（岛页、收起条、提示、设置、`island.runner/v1`，`services.ts` 里的窗口服务 `reminders/v1`，拥有者 `OWNER = "timer"`），关掉后的残留由回归页 `builtins-off?only=timer` 查。
+计时由内置插件宿主经 `timers/v1` 存在 `plugins-v3/data/timer/timers.json`（只在本机，不进设置备份，所有窗口关闭时仍在宿主里继续计时，宿主重启后按实际时间恢复；2026-11-17 起，[E36.3.48](/docs/tasks/0-archive/E/E36.3.48.md)，issue #596）。升级后首次连上宿主时，将旧版 `localStorage` 的 `fuyu-timers` 一次性并入宿主并写入迁移标记 `fuyu-timers-migrated-v1`，旧 key 保留不删供降级兼容；宿主未启用时回退到窗口内读写 `fuyu-timers`。纯规则在 `src/desktop/ui/features/timer/timers.ts` 与 `host/rules.mjs`（单元测试 `tests/unit/timer/timer.test.mjs`、`tests/unit/timer/timer-host.test.mjs`、`tests/unit/timer/timer-store.test.mjs`），窗口状态和迁移在 `timerController.ts`、`store.ts`，回归页 `tests/regression/timer/timer.tsx`。插件的部分在 `src/desktop/ui/features/timer/plugin/`（岛页、收起条、提示、设置、`island.runner/v1`，`services.ts` 里的窗口服务 `reminders/v1`，拥有者 `OWNER = "timer"`），关掉后的残留由回归页 `builtins-off?only=timer` 查。

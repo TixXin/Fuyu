@@ -67,7 +67,7 @@
 
 ### 任务 A：拖动与顶边吸附（问题 1、2）— 子会话 `mac-dock-drag`
 
-- scope：`src-tauri/src/island/state.rs`、`geometry.rs`、`top_edge.rs`、`drag_hint.rs`、`tests.rs`；如需前端配合（清掉 `fuyu-position`），只改 `src/windows/island/useIslandWindow.ts` 里处理 `island-position-cleared` 的那几行；`docs/design/macos.md`「位置」一节。
+- scope：`src-tauri/src/island/state.rs`、`geometry.rs`、`top_edge.rs`、`drag_hint.rs`、`tests.rs`；如需前端配合（清掉 `fuyu-position`），只改 `src/desktop/ui/windows/island/useIslandWindow.ts` 里处理 `island-position-cleared` 的那几行；`docs/design/macos.md`「位置」一节。
 - 不碰 `lib.rs`、`notch.rs`、`mod.rs`、`follow*.rs`（任务 B 在改）。
 - 做完：Mac 上拖动中不跳；拖回顶部正中回到默认位置（有刘海时回刘海）；拖到顶边但偏离正中时贴边造型正确；两种菜单栏设置下提示线位置和吸附位置一致。单元测试覆盖顶边计算和「回到正中」的判断。
 

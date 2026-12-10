@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { alertKind, detectAlerts, phasesOf } from "../../../src/features/agent-status/alerts.ts";
+import { alertKind, detectAlerts, phasesOf } from "../../../src/desktop/ui/features/agent-status/alerts.ts";
 
 const session = (sessionId, phase) => ({
   provider: "claudeCode", sessionId, cwd: null, title: sessionId, model: null, effort: null,
@@ -167,8 +167,8 @@ test("a turn finished between looks keeps its ending marker", () => {
 });
 
 test("reminders: once per wait, after the delay, for sessions still waiting on the user", async () => {
-  const { isWaitingOnUser, takeDueReminders } = await import("../../../src/features/agent-status/alerts.ts");
-  const { reminderSound } = await import("../../../src/features/agent-status/sounds/events.ts");
+  const { isWaitingOnUser, takeDueReminders } = await import("../../../src/desktop/ui/features/agent-status/alerts.ts");
+  const { reminderSound } = await import("../../../src/desktop/ui/features/agent-status/sounds/events.ts");
   assert.equal(isWaitingOnUser(session("a", "waiting")), true);
   assert.equal(isWaitingOnUser({ ...session("a", "completed"), replyMarker: "yourTurn" }), true);
   assert.equal(isWaitingOnUser({ ...session("a", "completed"), replyMarker: "done" }), false);
@@ -195,8 +195,8 @@ test("reminders: once per wait, after the delay, for sessions still waiting on t
 });
 
 test("approval and question auto-expand switches filter waiting alerts independently and migrate legacy agentAlertWaiting", async () => {
-  const { alertKindsOf, waitingAllowed, waitingCategory } = await import("../../../src/features/agent-status/alerts.ts");
-  const { normalizeAgentSettings } = await import("../../../src/lib/settings/agentSettings.ts");
+  const { alertKindsOf, waitingAllowed, waitingCategory } = await import("../../../src/desktop/ui/features/agent-status/alerts.ts");
+  const { normalizeAgentSettings } = await import("../../../src/desktop/ui/lib/settings/agentSettings.ts");
 
   const approvalSession = { ...session("perm", "waiting"), currentTool: { name: "Bash", detail: "npm test" } };
   const questionToolSession = { ...session("ask", "waiting"), currentTool: { name: "AskUserQuestion", detail: null } };

@@ -23,8 +23,8 @@ import {
   resizePanelItem,
   setPanelMode,
   stretchFreeItem,
-} from "../../../src/lib/settings/customPanels.ts";
-import { applyPanelTemplate } from "../../../src/lib/settings/panelTemplates.ts";
+} from "../../../src/desktop/ui/lib/settings/customPanels.ts";
+import { applyPanelTemplate } from "../../../src/desktop/ui/lib/settings/panelTemplates.ts";
 
 const empty = { id: "p1", name: "Work", icon: "star", mode: "grid", items: [] };
 const boxes = (panel) => panel.items.map((item) => [item.widget, cellBox(item).col, cellBox(item).row]);

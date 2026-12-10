@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./islandPageSlot.mjs";
-import { pageSlot } from "../../../src/windows/island/slots/pageSlot.ts";
-import { cycleShortcutPage, headerDotPages, pageForAltDigit, pageShortcutOrder, resolveIslandPage } from "../../../src/windows/island/features.ts";
-import { localizedTitle, packageLabel } from "../../../src/features/plugin-kernel/slotTitle.ts";
-import { pluginNames, updatePluginNames } from "../../../src/features/plugin-kernel/pluginNames.ts";
+import { pageSlot } from "../../../src/desktop/ui/windows/island/slots/pageSlot.ts";
+import { cycleShortcutPage, headerDotPages, pageForAltDigit, pageShortcutOrder, resolveIslandPage } from "../../../src/desktop/ui/windows/island/features.ts";
+import { localizedTitle, packageLabel } from "../../../src/desktop/ui/features/plugin-kernel/slotTitle.ts";
+import { pluginNames, updatePluginNames } from "../../../src/desktop/ui/features/plugin-kernel/pluginNames.ts";
 
 const every = { agents: true, todo: true, calendar: true, music: true, clipboard: true, shelf: true, screenshots: true, timer: true, qq: true, wechat: false, qqMail: false, translation: true };
 const View = () => null;

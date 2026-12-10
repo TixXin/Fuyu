@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_COMPILE_ERROR_CHARS, compileErrorSummary } from "../../../src/lib/devCompileError.ts";
+import { MAX_COMPILE_ERROR_CHARS, compileErrorSummary } from "../../../src/desktop/ui/lib/devCompileError.ts";
 
 test("an esbuild error becomes the file with its line and column, and the message without the path or the header", () => {
   const file = "/Users/someone/projects/Fuyu/src/i18n/sections/settings/collapsedItems.ts";

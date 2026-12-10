@@ -120,7 +120,7 @@
 
 ## 三、改版方案
 
-### 1. 先做一套设置专用组件（`src/windows/settings/` 下）
+### 1. 先做一套设置专用组件（`src/desktop/ui/windows/settings/` 下）
 
 把规矩写进组件里，以后每一页都只能这样写，不会再各写各的：
 

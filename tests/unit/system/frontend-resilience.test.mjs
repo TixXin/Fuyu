@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseTodoArchives, parseTodos } from "../../../src/features/todos/normalize.ts";
-import { recoverStartupFailure } from "../../../src/lib/crash-report/recovery.ts";
-import { SETTINGS_PRESETS_STORAGE_KEY, loadSettingPresets } from "../../../src/lib/settings/storage.ts";
+import { parseTodoArchives, parseTodos } from "../../../src/desktop/ui/features/todos/normalize.ts";
+import { recoverStartupFailure } from "../../../src/desktop/ui/lib/crash-report/recovery.ts";
+import { SETTINGS_PRESETS_STORAGE_KEY, loadSettingPresets } from "../../../src/desktop/ui/lib/settings/storage.ts";
 
 function withLocalStorage(entries, run) {
   const map = new Map(entries);

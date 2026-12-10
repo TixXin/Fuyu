@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EMPTY_DAILY, parseDaily, serializeDaily, withoutHabit } from "../../../src/features/daily-widgets/dailyFormat.ts";
-import { countdownTarget, daysBetween, normalizeDateText } from "../../../src/features/daily-widgets/countdowns.ts";
-import { cityForZone } from "../../../src/features/daily-widgets/cities.ts";
-import { sunPlace, zonedClock } from "../../../src/features/daily-widgets/sun.ts";
+import { EMPTY_DAILY, parseDaily, serializeDaily, withoutHabit } from "../../../src/desktop/ui/features/daily-widgets/dailyFormat.ts";
+import { countdownTarget, daysBetween, normalizeDateText } from "../../../src/desktop/ui/features/daily-widgets/countdowns.ts";
+import { cityForZone } from "../../../src/desktop/ui/features/daily-widgets/cities.ts";
+import { sunPlace, zonedClock } from "../../../src/desktop/ui/features/daily-widgets/sun.ts";
 
 const OLD_SAVE = {
   version: 1,

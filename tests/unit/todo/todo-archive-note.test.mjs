@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readArchiveNote } from "../../../src/features/todos/archiveNote.ts";
+import { readArchiveNote } from "../../../src/desktop/ui/features/todos/archiveNote.ts";
 
 test("readArchiveNote reports empty state for blank or missing notes", () => {
   assert.deepEqual(readArchiveNote(""), { hasNote: false, body: "", summary: "", imageCount: 0 });

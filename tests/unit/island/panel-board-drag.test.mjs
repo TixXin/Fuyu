@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addPanelItem, itemBoxPx } from "../../../src/lib/settings/customPanels.ts";
-import { draggedTo, dropIncoming, keptInside } from "../../../src/windows/island/custom-panels/boardDrag.ts";
+import { addPanelItem, itemBoxPx } from "../../../src/desktop/ui/lib/settings/customPanels.ts";
+import { draggedTo, dropIncoming, keptInside } from "../../../src/desktop/ui/windows/island/custom-panels/boardDrag.ts";
 
 const board = { width: 1400, height: 248 };
 const grid = (...widgets) => widgets.reduce((panel, widget) => addPanelItem(panel, widget, "s"), { id: "fuyu", name: "", icon: "layout", mode: "grid", items: [] });

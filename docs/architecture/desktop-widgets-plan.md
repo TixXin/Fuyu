@@ -84,12 +84,12 @@ macOS 原生窗口层语义远比 Windows 干净，新增平台模块 `src-tauri
 
 ### 5.1 复用现有 `island.widget/v1`（一套代码，双端运行）
 
-仓库目前已有 17 个内置小组件和官方天气插件注册在 `island.widget/v1`（见 `src/windows/island/slots/widget.ts`、`plugins/v3/official/weather/`）：
+仓库目前已有 17 个内置小组件和官方天气插件注册在 `island.widget/v1`（见 `src/desktop/ui/windows/island/slots/widget.ts`、`plugins/v3/official/weather/`）：
 - 桌面画布（`?window=desktop-widgets`）直接作为 `island.widget/v1` 的第二个承载容器渲染 `SlotView`（每个卡片自带错误边界，单个插件异常不影响其他桌面卡片或主岛）。
 - 传递相同的 `IslandWidgetProps`（`width`、`height`、尺寸档位）与主题 CSS 变量（`tokens.css`、深浅色、强调色、液态玻璃/经典底色，并支持独立的桌面卡片透明度）。
 - **状态零重复**：
   - 内置小组件（待办、日历、天气、计时器、系统监控等）：直接复用各自 `features/<领域>/` 的 Tauri 命令、事件和 `localStorage` `storage` 同步（在桌面勾选待办，悬浮岛立即同步；在岛上新建日程，桌面立即刷新）。
-  - 第三方插件小组件：桌面画布通过同一本机 WebSocket 连入第 3 版插件宿主（复用 `src/features/plugin-kernel/`），渲染插件提供的 `island.widget/v1` 组件包（含 `fuyu-plugin/ui`）。
+  - 第三方插件小组件：桌面画布通过同一本机 WebSocket 连入第 3 版插件宿主（复用 `src/desktop/ui/features/plugin-kernel/`），渲染插件提供的 `island.widget/v1` 组件包（含 `fuyu-plugin/ui`）。
 
 ### 5.2 与 `windows/v1`（插件独立窗口）的关系
 
@@ -108,7 +108,7 @@ macOS 原生窗口层语义远比 Windows 干净，新增平台模块 `src-tauri
 
 ## 6. 性能、内存与省电设计
 
-桌面组件是长时间常驻窗口，必须严格遵循浮屿轻量化目标并与 D158（`src/lib/refresh-scheduler/`）对齐：
+桌面组件是长时间常驻窗口，必须严格遵循浮屿轻量化目标并与 D158（`src/desktop/ui/lib/refresh-scheduler/`）对齐：
 
 1. **按需创建与销毁**：
    - 功能默认关闭；仅当总开关开启且至少有 1 张卡片时才创建 `desktop-widgets` 窗口。

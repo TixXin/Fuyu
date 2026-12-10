@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatTodosAsMarkdown, getTodoSignature, todoMarkdownOptions } from "../../../src/features/todos/markdown.ts";
-import { composerTarget, defaultProjectName, hasNoteContent, newTodoPriority } from "../../../src/features/todos/newTodoDefaults.ts";
-import { DEFAULT_TODO_PREFS, MAX_NOTE_TEMPLATE_LENGTH, normalizeTodoPrefs } from "../../../src/features/todos/todoPrefs.ts";
+import { formatTodosAsMarkdown, getTodoSignature, todoMarkdownOptions } from "../../../src/desktop/ui/features/todos/markdown.ts";
+import { composerTarget, defaultProjectName, hasNoteContent, newTodoPriority } from "../../../src/desktop/ui/features/todos/newTodoDefaults.ts";
+import { DEFAULT_TODO_PREFS, MAX_NOTE_TEMPLATE_LENGTH, normalizeTodoPrefs } from "../../../src/desktop/ui/features/todos/todoPrefs.ts";
 
 const DATE = "2026-11-18";
 const todo = {

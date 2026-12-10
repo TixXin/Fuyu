@@ -187,13 +187,13 @@ const shellProps = (mode, part) => ({
 
 test("collapsing IslandShell without pointerdown or blur closes open portal and inline menus/popovers", () => {
   const env = createEnv();
-  const { IslandShell } = env.load("src/windows/island/IslandShell.tsx");
-  const { RowMenu } = env.load("src/components/list/RowMenu.tsx");
-  const { SelectControl } = env.load("src/components/controls/SelectControl.tsx");
-  const { TodoDatePicker } = env.load("src/features/todos/TodoDatePicker.tsx");
-  const { DisplayPopover } = env.load("src/components/list/DisplayPopover.tsx");
-  const { CityPicker } = env.load("src/features/daily-widgets/CityPicker.tsx");
-  env.load("src/features/screenshot/plugin/island.tsx", {
+  const { IslandShell } = env.load("src/desktop/ui/windows/island/IslandShell.tsx");
+  const { RowMenu } = env.load("src/desktop/ui/components/list/RowMenu.tsx");
+  const { SelectControl } = env.load("src/desktop/ui/components/controls/SelectControl.tsx");
+  const { TodoDatePicker } = env.load("src/desktop/ui/features/todos/TodoDatePicker.tsx");
+  const { DisplayPopover } = env.load("src/desktop/ui/components/list/DisplayPopover.tsx");
+  const { CityPicker } = env.load("src/desktop/ui/features/daily-widgets/CityPicker.tsx");
+  env.load("src/desktop/ui/features/screenshot/plugin/island.tsx", {
     "./islandState": { screenshotIsland: { use: () => ({ startDelayed: noop, recording: null, delay: null, notice: null }) } },
   });
   const ScreenshotButton = env.slotRegistry.get("island.header/v1")?.find((e) => e.id === "screenshot")?.component;
@@ -235,10 +235,10 @@ test("collapsing IslandShell without pointerdown or blur closes open portal and 
 
 test("TodoTagMenu popovers, NotchHeaderMore, and MailPanel link menu close on collapse while taskbar bar part stays inert", () => {
   const env = createEnv();
-  const { IslandShell } = env.load("src/windows/island/IslandShell.tsx");
-  const { NotchHeaderMore } = env.load("src/windows/island/NotchHeaderMore.tsx");
-  const { TodoTagMenu } = env.load("src/features/todos/island/TodoTagMenu.tsx");
-  const { MailPanel } = env.load("src/features/messages/mail/MailPanel.tsx");
+  const { IslandShell } = env.load("src/desktop/ui/windows/island/IslandShell.tsx");
+  const { NotchHeaderMore } = env.load("src/desktop/ui/windows/island/NotchHeaderMore.tsx");
+  const { TodoTagMenu } = env.load("src/desktop/ui/features/todos/island/TodoTagMenu.tsx");
+  const { MailPanel } = env.load("src/desktop/ui/features/messages/mail/MailPanel.tsx");
 
   const shell = env.mount(IslandShell, shellProps("expanded", "panel"));
   const notchMore = env.mount(NotchHeaderMore, { items: [{ page: "todo", label: "Todo", icon: null, active: false }], page: "todo", isExpanded: true, onSelect: noop });
@@ -277,8 +277,8 @@ test("TodoTagMenu popovers, NotchHeaderMore, and MailPanel link menu close on co
 
 test("closing SideDock drawer dismisses open portal overlays", () => {
   const env = createEnv();
-  const { useSideDockState } = env.load("src/windows/side-dock/useSideDockState.ts");
-  const { RowMenu } = env.load("src/components/list/RowMenu.tsx");
+  const { useSideDockState } = env.load("src/desktop/ui/windows/side-dock/useSideDockState.ts");
+  const { RowMenu } = env.load("src/desktop/ui/components/list/RowMenu.tsx");
 
   let dock = null;
   env.mount((p) => { dock = useSideDockState(p); return null; }, {
@@ -304,7 +304,7 @@ test("closing SideDock drawer dismisses open portal overlays", () => {
 });
 
 test("dismissOverlays direct subscription and CollapsedMore hidden guard clean up cleanly", async () => {
-  const { dismissIslandOverlays, subscribeIslandOverlayDismiss } = await import("../../../src/lib/island-overlay/dismissOverlays.ts");
+  const { dismissIslandOverlays, subscribeIslandOverlayDismiss } = await import("../../../src/desktop/ui/lib/island-overlay/dismissOverlays.ts");
   const bus = new EventTarget();
   let calls = 0;
   const stop = subscribeIslandOverlayDismiss(() => { calls += 1; }, bus);
@@ -316,8 +316,8 @@ test("dismissOverlays direct subscription and CollapsedMore hidden guard clean u
   assert.equal(calls, 1);
 
   const env = createEnv();
-  const { CollapsedMore } = env.load("src/windows/island/CollapsedMore.tsx");
-  const { dismissIslandSurfaceOverlays, HIDE_TOOLTIP_EVENT } = await import("../../../src/lib/island-overlay/dismissOverlays.ts");
+  const { CollapsedMore } = env.load("src/desktop/ui/windows/island/CollapsedMore.tsx");
+  const { dismissIslandSurfaceOverlays, HIDE_TOOLTIP_EVENT } = await import("../../../src/desktop/ui/lib/island-overlay/dismissOverlays.ts");
   const more = env.mount(CollapsedMore, { rows: [{ id: "todo", name: "Todo", page: "todo" }], onOpenPage: noop, hidden: false });
   findNode(more.tree, (n) => n.type === "button").props.onClick(ev);
   assert.ok(findNode(more.tree, (n) => n.props?.role === "menu"));
@@ -335,14 +335,14 @@ test("dismissOverlays direct subscription and CollapsedMore hidden guard clean u
   assert.equal(tooltipEvents, 1);
   assert.equal(nativeClosed, 1);
 
-  const { LauncherWidget } = env.load("src/features/system-widgets/LauncherWidget.tsx");
+  const { LauncherWidget } = env.load("src/desktop/ui/features/system-widgets/LauncherWidget.tsx");
   const launcher = env.mount(LauncherWidget, { width: 240, height: 120 });
   findNode(launcher.tree, (n) => n.props?.className === "sys-launcher__edit").props.onClick(ev);
   assert.equal(findNode(launcher.tree, (n) => n.props?.["data-editing"] === true)?.props?.["data-editing"], true);
   dismissIslandSurfaceOverlays({ target: env.win, doc: env.doc });
   assert.equal(findNode(launcher.tree, (n) => n.props?.["data-editing"] === true), null);
 
-  const { useTodoDeleteConfirm } = env.load("src/features/todos/useTodoDeleteConfirm.ts");
+  const { useTodoDeleteConfirm } = env.load("src/desktop/ui/features/todos/useTodoDeleteConfirm.ts");
   let confirmState = null;
   env.mount(() => {
     confirmState = useTodoDeleteConfirm({
@@ -371,7 +371,7 @@ test("ScreenshotButton delay menu portals to .stage and clamps within narrow and
     rect: (el) => (el.props?.role === "menu" ? box(0, 0, capWidth(el, 132), 96) : anchorRect),
     closest: (_el, sel) => (sel === ".stage" ? stageEl : sel === ".island-light" ? (panelLight ? lightEl : null) : [".island__expanded", ".island__surface", ".island"].includes(sel) ? panelEl : null),
   });
-  env.load("src/features/screenshot/plugin/island.tsx", {
+  env.load("src/desktop/ui/features/screenshot/plugin/island.tsx", {
     "./islandState": { screenshotIsland: { use: () => ({ startDelayed: noop, recording: null, delay: null, notice: null }) } },
   });
   const ScreenshotButton = env.slotRegistry.get("island.header/v1")?.find((e) => e.id === "screenshot")?.component;

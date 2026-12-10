@@ -155,7 +155,7 @@
 
 ### 原因
 
-切换页面时 `usePageFadeIn`（`src/windows/island/usePageFadeIn.ts`）用 Web Animations 给新页面放 220ms 的淡入，同时 `transform: translateY(6px)` 上滑。这正是前几轮说要避免的位移动画：图层每帧停在小数设备像素上，文字按像素一级级挪动，结束时再落一下。开合时的滑入在第三轮已经去掉，切换页面的这一处没跟着改。切换页面时外壳的宽高不变（C27 起所有页面同一个面板尺寸），所以不是第四轮的外壳宽度问题。
+切换页面时 `usePageFadeIn`（`src/desktop/ui/windows/island/usePageFadeIn.ts`）用 Web Animations 给新页面放 220ms 的淡入，同时 `transform: translateY(6px)` 上滑。这正是前几轮说要避免的位移动画：图层每帧停在小数设备像素上，文字按像素一级级挪动，结束时再落一下。开合时的滑入在第三轮已经去掉，切换页面的这一处没跟着改。切换页面时外壳的宽高不变（C27 起所有页面同一个面板尺寸），所以不是第四轮的外壳宽度问题。
 
 ### 测量
 

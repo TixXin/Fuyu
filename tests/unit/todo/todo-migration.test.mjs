@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeLocalTodoKeys } from "../../../src/features/todos/normalize.ts";
+import { normalizeLocalTodoKeys } from "../../../src/desktop/ui/features/todos/normalize.ts";
 import {
   adoptTodoFileData,
   queueTodoChange,
@@ -10,7 +10,7 @@ import {
   switchToTodoFile,
   takeTodoStoreNotice,
   todoFileData,
-} from "../../../src/features/todos/todoStore.ts";
+} from "../../../src/desktop/ui/features/todos/todoStore.ts";
 
 Object.defineProperty(globalThis, "window", {
   configurable: true,

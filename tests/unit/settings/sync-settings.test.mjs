@@ -13,8 +13,8 @@ import {
   isDeviceStale,
   toggleCategoryList,
   toggleOptionalGroupList,
-} from "../../../src/features/sync/syncState.ts";
-import { en, zhCN } from "../../../src/i18n/sections/sync.ts";
+} from "../../../src/desktop/ui/features/sync/syncState.ts";
+import { en, zhCN } from "../../../src/desktop/ui/i18n/sections/sync.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const WHITELIST = JSON.parse(readFileSync(join(ROOT, "src-tauri/src/sync/settings_whitelist.json"), "utf8"));

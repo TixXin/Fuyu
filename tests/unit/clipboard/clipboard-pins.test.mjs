@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { digitSlot, itemForPinKey, movedPinOrder, pinKeyFromCode, pinnedLayout, PIN_KEYS } from "../../../src/features/clipboard/pins.ts";
+import { digitSlot, itemForPinKey, movedPinOrder, pinKeyFromCode, pinnedLayout, PIN_KEYS } from "../../../src/desktop/ui/features/clipboard/pins.ts";
 
 const item = (id, copiedAt, extra = {}) => ({ id, kind: "text", hash: id, createdAt: copiedAt, copiedAt, preview: id, text: id, ...extra });
 

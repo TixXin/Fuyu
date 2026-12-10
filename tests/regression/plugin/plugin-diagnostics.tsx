@@ -1,15 +1,15 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/SettingsWindow.css";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
 import { ipc, locale, MB, PLUGIN, NORMAL, HOST } from "./pluginPageMocks";
-import { I18nProvider, TRANSLATIONS } from "../../../src/i18n";
-import type { PluginHostView } from "../../../src/windows/settings/usePluginHostStatus";
+import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
+import type { PluginHostView } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 
-const { PluginDiagnosticsView } = await import("../../../src/windows/settings/PluginDiagnosticsPage");
-const { takePluginDetailRequest } = await import("../../../src/windows/settings/pluginPageHandoff");
+const { PluginDiagnosticsView } = await import("../../../src/desktop/ui/windows/settings/PluginDiagnosticsPage");
+const { takePluginDetailRequest } = await import("../../../src/desktop/ui/windows/settings/pluginPageHandoff");
 Object.defineProperty(navigator, "hardwareConcurrency", { configurable: true, value: 10 });
 
 const t = TRANSLATIONS[locale].settings.pluginHost;

@@ -49,7 +49,7 @@ flowchart TD
 
 ### 3. 主岛展开页按需懒加载拆分（D124.3）
 
-- **现状**：`src/windows/island/slots/pluginFiles.ts` 同步 `eager: true` 收集全部 20 个 `features/*/plugin/island.tsx`、24 个 `runners.tsx` 等文件，导致主岛在收起闲置时即同步加载编译 > 1.25 MB JS（`IslandApp.js` 556 KB + `index.js` 472 KB + 共享大块 211 KB）。
+- **现状**：`src/desktop/ui/windows/island/slots/pluginFiles.ts` 同步 `eager: true` 收集全部 20 个 `features/*/plugin/island.tsx`、24 个 `runners.tsx` 等文件，导致主岛在收起闲置时即同步加载编译 > 1.25 MB JS（`IslandApp.js` 556 KB + `index.js` 472 KB + 共享大块 211 KB）。
 - **方案**：
   1. 保留 `island.tsx` 里极轻的插槽元数据（`id`、排序、标题、条件等），将重量级展开面板组件改为 `React.lazy(() => import(...))` 懒加载模块，由 `IslandPages` 统一包一层无闪烁 `Suspense` 边界，并结合 `isPreparing` / hover 预热当前激活页。
   2. 核查未启用内置功能在 `runners.tsx` 中是否真正零订阅/零定时器，减少收起态无效状态更新。
@@ -93,8 +93,8 @@ flowchart TD
 | `D124` | 父任务：浮屿深水区内存瘦身专项 | `docs/architecture/history/memory-optimization-plan.md` |
 | `D124.1` | Node 插件宿主 V8 内存参数收敛与防 `.ts` 导入门禁 | `src-tauri/src/plugin_kernel/`, `scripts/plugins-v3/`, `tests/unit/` |
 | `D124.2` | 副窗口空闲销毁收紧与多屏截图选区窗口空闲回收 | `src-tauri/src/translation/`, `src-tauri/src/clipboard_history/`, `src-tauri/src/tray_menu/`, `src-tauri/src/screenshot/` |
-| `D124.3` | 主岛展开页按需懒加载拆分（解除 `pluginFiles.ts` 全量 `eager`） | `src/windows/island/`, `src/features/*/plugin/` |
-| `D124.4` | 主岛收起态物理舞台按需收缩（降低 GPU 合成层内存） | `src-tauri/src/island/`, `src/windows/island/` |
+| `D124.3` | 主岛展开页按需懒加载拆分（解除 `pluginFiles.ts` 全量 `eager`） | `src/desktop/ui/windows/island/`, `src/desktop/ui/features/*/plugin/` |
+| `D124.4` | 主岛收起态物理舞台按需收缩（降低 GPU 合成层内存） | `src-tauri/src/island/`, `src/desktop/ui/windows/island/` |
 | `D124.5` | Node 宿主禁用内置插件启动零加载 | `packages/plugin-base/src/host/`, `tests/unit/` |
 | `D124.6` | Windows 内存收口：托盘主岛 `SetIsVisible`、Win OCR 子进程化与实测清单 | `src-tauri/src/webview_visibility.rs`, `src-tauri/src/win32/ocr.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/tray.rs` |
 | `D125` | 移除 `mimalloc` 全局分配器，回退系统原生分配器消除 Rust 主进程 130+ MB 私有内存膨胀 | `src-tauri/src/main.rs`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` |

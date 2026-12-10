@@ -9,12 +9,12 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { agentsV1, commandsV1, systemContextV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
-import { CHANGE_SETTLE_MS, changeKey, changedEvent, focusParams, fromRust, reportEntry, sessionEntry, usageReport } from "../../../src/features/agent-status/host/index.mjs";
-import { createAgentSourceRegistry } from "../../../src/features/agent-status/host/sources.mjs";
-import { agentFeedOf, announceAgentsChanged, watchWindowAgentsFeed } from "../../../src/features/agent-status/plugin/agentFeed.ts";
-import { activityOf } from "../../../src/features/center-pattern/centerSettings.ts";
+import { CHANGE_SETTLE_MS, changeKey, changedEvent, focusParams, fromRust, reportEntry, sessionEntry, usageReport } from "../../../src/desktop/ui/features/agent-status/host/index.mjs";
+import { createAgentSourceRegistry } from "../../../src/desktop/ui/features/agent-status/host/sources.mjs";
+import { agentFeedOf, announceAgentsChanged, watchWindowAgentsFeed } from "../../../src/desktop/ui/features/agent-status/plugin/agentFeed.ts";
+import { activityOf } from "../../../src/desktop/ui/features/center-pattern/centerSettings.ts";
 
-const BUILTINS = fileURLToPath(new URL("../../../src/features/", import.meta.url));
+const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 
 const cleanup = [];
 after(async () => {

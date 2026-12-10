@@ -1,8 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { I18nProvider } from "../../../src/i18n";
-import type { SyncStatus } from "../../../src/features/sync/api";
-import { SyncSetupGuide } from "../../../src/features/sync/SyncSetupGuide";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import type { SyncStatus } from "../../../src/desktop/ui/features/sync/api";
+import { SyncSetupGuide } from "../../../src/desktop/ui/features/sync/SyncSetupGuide";
 
 export function renderGuideFixture(host: HTMLElement, status: SyncStatus) {
   createRoot(host).render(

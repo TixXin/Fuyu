@@ -1,12 +1,12 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import type { AgentLightStyle } from "../../../src/lib/settings/types";
-import type { AgentNoticeStyle } from "../../../src/features/agent-status/agentSettings";
-import type { AgentSessionSummary } from "../../../src/features/agent-status/api";
-import { AgentNoticeWings } from "../../../src/features/agent-status/notice/AgentNoticeWings";
-import { AgentSessionNotice } from "../../../src/features/agent-status/notice/AgentSessionNotice";
-import { DEFAULT_AGENT_NOTICE_OPTIONS } from "../../../src/features/agent-status/notice/noticeOptions";
-import { SessionLightStyleContext } from "../../../src/features/agent-status/SessionLightMark";
+import type { AgentLightStyle } from "../../../src/desktop/ui/lib/settings/types";
+import type { AgentNoticeStyle } from "../../../src/desktop/ui/features/agent-status/agentSettings";
+import type { AgentSessionSummary } from "../../../src/desktop/ui/features/agent-status/api";
+import { AgentNoticeWings } from "../../../src/desktop/ui/features/agent-status/notice/AgentNoticeWings";
+import { AgentSessionNotice } from "../../../src/desktop/ui/features/agent-status/notice/AgentSessionNotice";
+import { DEFAULT_AGENT_NOTICE_OPTIONS } from "../../../src/desktop/ui/features/agent-status/notice/noticeOptions";
+import { SessionLightStyleContext } from "../../../src/desktop/ui/features/agent-status/SessionLightMark";
 import { SESSIONS } from "./agentNoticeGallery";
 
 type Check = (condition: unknown, label: string) => void;

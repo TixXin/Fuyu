@@ -1,9 +1,9 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import { TodoIslandArchive } from "../../../src/features/todos/island/TodoIslandArchive";
-import { TodoIslandPage } from "../../../src/features/todos/island/TodoIslandPage";
-import { addDays } from "../../../src/features/todos/schedule";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { TodoIslandArchive } from "../../../src/desktop/ui/features/todos/island/TodoIslandArchive";
+import { TodoIslandPage } from "../../../src/desktop/ui/features/todos/island/TodoIslandPage";
+import { addDays } from "../../../src/desktop/ui/features/todos/schedule";
 import {
   ACTIVE_TODO_STORAGE_KEY,
   DAILY_NOTE_STORAGE_KEY,
@@ -14,10 +14,10 @@ import {
   TODO_NOTES_SEEDED_STORAGE_KEY,
   TODO_NOTES_STORAGE_KEY,
   TODOS_STORAGE_KEY,
-} from "../../../src/features/todos/storage";
-import type { TodoArchive } from "../../../src/features/todos/types";
-import { useTodos } from "../../../src/features/todos/useTodos";
-import { getLocalDateString } from "../../../src/utils/date";
+} from "../../../src/desktop/ui/features/todos/storage";
+import type { TodoArchive } from "../../../src/desktop/ui/features/todos/types";
+import { useTodos } from "../../../src/desktop/ui/features/todos/useTodos";
+import { getLocalDateString } from "../../../src/desktop/ui/utils/date";
 
 const STORAGE_KEYS = [
   TODO_DATE_STORAGE_KEY,

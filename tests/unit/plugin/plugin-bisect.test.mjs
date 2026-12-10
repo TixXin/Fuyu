@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerBisect, bisectOffList, startBisect } from "../../../src/windows/settings/pluginBisect.ts";
+import { answerBisect, bisectOffList, startBisect } from "../../../src/desktop/ui/windows/settings/pluginBisect.ts";
 
 test("startBisect and answerBisect narrow 5 third-party plugins down to the single culprit", () => {
   assert.deepEqual(startBisect([]), { phase: "idle" });

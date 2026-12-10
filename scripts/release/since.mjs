@@ -7,8 +7,8 @@ const JSON_NEXT_SINCE = /("since"\s*:\s*)"next"/g;
 const JSX_ANY_SINCE = /\bsince=(?:"([^"]+)"|\{"([^"]+)"\})/g;
 const SEMVER = /^(\d+\.\d+\.\d+)(?:-beta\.\d+)?$/;
 
-const SEARCH_INDEX_FILE = "src/windows/settings/searchIndex.json";
-const WHATS_NEW_INDEX_FILE = "src/windows/settings/whatsNewIndex.json";
+const SEARCH_INDEX_FILE = "src/desktop/ui/windows/settings/searchIndex.json";
+const WHATS_NEW_INDEX_FILE = "src/desktop/ui/windows/settings/whatsNewIndex.json";
 
 export function stampSinceText(text, version) {
   let count = 0;
@@ -77,7 +77,7 @@ export function stampNextSince(rootDir, version, keepBases = 3) {
   let prunedCount = 0;
   const allVersions = [];
 
-  const tsFiles = walkTsFiles(path.join(rootDir, "src"));
+  const tsFiles = walkTsFiles(path.join(rootDir, "src", "desktop", "ui"));
   const tsContents = new Map();
   for (const file of tsFiles) {
     const original = readFileSync(file, "utf8");

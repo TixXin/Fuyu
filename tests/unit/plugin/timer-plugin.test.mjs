@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readReminder } from "../../../src/features/timer/reminderParams.ts";
-import { DEFAULT_TIMER_LAYOUT, DEFAULT_TIMER_SHORTCUT, timerConfig } from "../../../src/features/timer/timerConfig.ts";
+import { readReminder } from "../../../src/desktop/ui/features/timer/reminderParams.ts";
+import { DEFAULT_TIMER_LAYOUT, DEFAULT_TIMER_SHORTCUT, timerConfig } from "../../../src/desktop/ui/features/timer/timerConfig.ts";
 
 test("the timer's config in plugins.yml falls back to a sound, split layout and Ctrl+Alt+K", () => {
   assert.deepEqual(timerConfig({}), { sound: true, shortcut: DEFAULT_TIMER_SHORTCUT, layout: DEFAULT_TIMER_LAYOUT });

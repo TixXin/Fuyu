@@ -166,7 +166,7 @@ function loadBaseline(root, indexPath) {
       .filter(Boolean);
     const tag = latestReleaseTag(tags);
     if (tag) {
-      const raw = execFileSync("git", ["show", `${tag}:src/windows/settings/searchIndex.json`], {
+      const raw = execFileSync("git", ["show", `${tag}:src/desktop/ui/windows/settings/searchIndex.json`], {
         cwd: root,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"],
@@ -195,7 +195,7 @@ async function main() {
     }
     return collected;
   });
-  const file = path.join(root, "src/windows/settings/searchIndex.json");
+  const file = path.join(root, "src/desktop/ui/windows/settings/searchIndex.json");
   const paired = pairLocales(byLocale);
   const baseline = loadBaseline(root, file);
   const { entries, autoTagged, expired } = skipAuto
@@ -203,7 +203,7 @@ async function main() {
     : applyAutoSince(paired, baseline);
   writeFileSync(file, `${JSON.stringify({ version: 1, entries }, null, 2)}\n`);
   const whatsNew = buildWhatsNewIndex(entries);
-  const whatsNewFile = path.join(root, "src/windows/settings/whatsNewIndex.json");
+  const whatsNewFile = path.join(root, "src/desktop/ui/windows/settings/whatsNewIndex.json");
   writeFileSync(whatsNewFile, `${JSON.stringify({ version: 1, entries: whatsNew }, null, 2)}\n`);
   console.log(`Wrote ${entries.length} settings (${whatsNew.length} tagged with since) to ${path.relative(root, file)} and ${path.relative(root, whatsNewFile)}.`);
   if (autoTagged.length > 0) {

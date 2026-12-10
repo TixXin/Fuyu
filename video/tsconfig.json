@@ -17,5 +17,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "../src/vite-env.d.ts"]
+  "include": ["src", "../src/desktop/ui/vite-env.d.ts"]
 }

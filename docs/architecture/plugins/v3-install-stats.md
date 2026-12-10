@@ -93,4 +93,4 @@ jobs:
           fi
 ```
 
-> 客户端（`src/features/updater/host/marketListing.mjs` 与设置页插件市场）已在 #1789 就绪只读展示与同档位排序，索引签名更新后即自动生效，无需再次发版。
+> 客户端（`src/desktop/ui/features/updater/host/marketListing.mjs` 与设置页插件市场）已在 #1789 就绪只读展示与同档位排序，索引签名更新后即自动生效，无需再次发版。

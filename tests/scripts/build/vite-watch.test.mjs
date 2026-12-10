@@ -26,10 +26,10 @@ const IGNORED_PATHS = [
 ];
 
 const WATCHED_PATHS = [
-  "src/main.tsx",
-  "src/windows/island/IslandApp.tsx",
-  "src/features/media/plugin/runners.tsx",
-  "src/features/plugin-kernel/slots.ts",
+  "src/desktop/ui/main.tsx",
+  "src/desktop/ui/windows/island/IslandApp.tsx",
+  "src/desktop/ui/features/media/plugin/runners.tsx",
+  "src/desktop/ui/features/plugin-kernel/slots.ts",
   "tests/regression/agent/agent-sessions.tsx",
   "tests/regression/agent/agent-sessions.html",
   "packages/plugin-base/src/index.ts",

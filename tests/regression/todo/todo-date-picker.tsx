@@ -1,11 +1,11 @@
-import "../../../src/styles/tokens.css";
+import "../../../src/desktop/ui/styles/tokens.css";
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { calendarV1 } from "@fuyu/plugin-services";
-import { I18nProvider } from "../../../src/i18n";
-import { windowServices } from "../../../src/features/plugin-kernel/services";
-import { TodoIslandPage } from "../../../src/features/todos/island/TodoIslandPage";
-import type { TodoPageProps } from "../../../src/features/todos/types";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
+import { TodoIslandPage } from "../../../src/desktop/ui/features/todos/island/TodoIslandPage";
+import type { TodoPageProps } from "../../../src/desktop/ui/features/todos/types";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const TODAY = "2026-11-14";

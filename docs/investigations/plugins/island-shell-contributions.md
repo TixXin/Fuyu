@@ -6,7 +6,7 @@
 
 ## 现在是什么样
 
-E36.3.25 之后，`src/windows/island/` 还有 46 个文件 import 功能目录（清单在 [E36.3.25 的备注](../../tasks/0-archive/E/E36.3.25.md)）。外壳的数据流是：`IslandApp` 调各功能的 hook，拿到状态后自己算收起条显示什么、多宽、贴边要不要保持、弹窗、颜色、弹出多高，再把整包状态往 `IslandShell`、`IslandCollapsedBar`、`IslandSideColumn`、`IslandPages` 里传。功能的插槽项（E36.3.25 搬进 `features/<领域>/plugin/` 的那些）拿到的也是外壳拼好的 props。
+E36.3.25 之后，`src/desktop/ui/windows/island/` 还有 46 个文件 import 功能目录（清单在 [E36.3.25 的备注](../../tasks/0-archive/E/E36.3.25.md)）。外壳的数据流是：`IslandApp` 调各功能的 hook，拿到状态后自己算收起条显示什么、多宽、贴边要不要保持、弹窗、颜色、弹出多高，再把整包状态往 `IslandShell`、`IslandCollapsedBar`、`IslandSideColumn`、`IslandPages` 里传。功能的插槽项（E36.3.25 搬进 `features/<领域>/plugin/` 的那些）拿到的也是外壳拼好的 props。
 
 所以要做的不是删 import，而是把数据流倒过来：**功能自己跑 hook，把结果交出来；外壳只认交上来的通用数据，不知道是谁交的。**
 
@@ -23,7 +23,7 @@ runner 的 props（`IslandRunnerProps`）补外壳本来就有、功能要用的
 
 ### 2. 贡献存在 plugin-kernel，按拥有者撤
 
-新文件 `src/features/plugin-kernel/islandContributions.ts`：
+新文件 `src/desktop/ui/features/plugin-kernel/islandContributions.ts`：
 
 - 一个窗口内的表，键是 `<拥有者>:<id>`，值是这一项交的贡献数组。
 - `useIslandContributions(id, list)`：在 `useLayoutEffect` 里写入，浅比较没变就不写；组件卸下时删掉自己那一项。
@@ -146,7 +146,7 @@ Agent 和歌词的先后现在是 `agentTitleMode` 和 `lyricsIslandPriority` �
 
 ## 边界测试
 
-现在 `tests/unit/settings/feature-boundaries.test.mjs` 只管功能之间、共享层和功能 import 窗口，**没有管窗口 import 功能**，所以白名单里还没有外壳的条目。验收「外壳相关的条目清零」我的理解是：加一条测试，`src/windows/island/` 只能 import `src/features/plugin-kernel/`，其余功能目录一律不行；白名单新加 `island` 一组，最后只剩第 2 版插件系统（`plugins`、`plugin-views`，冻结，第 6 阶段随第 2 版删）的那些 import（`usePluginPages`、`usePluginOpenView`、`usePluginKeybindings`、`usePluginHostEvents`、`useFirstRunGuide`、`PluginPageButtons`、权限提示、右键菜单、插件通知）。第 2 版冻结、不加新接口，没法改成贡献。**要组长确认**这样算不算清零；不算的话，第 2 版那几处要另想办法（比如收进一个 `src/windows/island/v2/` 目录单独放行）。
+现在 `tests/unit/settings/feature-boundaries.test.mjs` 只管功能之间、共享层和功能 import 窗口，**没有管窗口 import 功能**，所以白名单里还没有外壳的条目。验收「外壳相关的条目清零」我的理解是：加一条测试，`src/desktop/ui/windows/island/` 只能 import `src/desktop/ui/features/plugin-kernel/`，其余功能目录一律不行；白名单新加 `island` 一组，最后只剩第 2 版插件系统（`plugins`、`plugin-views`，冻结，第 6 阶段随第 2 版删）的那些 import（`usePluginPages`、`usePluginOpenView`、`usePluginKeybindings`、`usePluginHostEvents`、`useFirstRunGuide`、`PluginPageButtons`、权限提示、右键菜单、插件通知）。第 2 版冻结、不加新接口，没法改成贡献。**要组长确认**这样算不算清零；不算的话，第 2 版那几处要另想办法（比如收进一个 `src/desktop/ui/windows/island/v2/` 目录单独放行）。
 
 ## 分几个提交
 
@@ -176,7 +176,7 @@ Agent 和歌词的先后现在是 `agentTitleMode` 和 `lyricsIslandPriority` �
 
 ## 和别的会话撞的地方
 
-- `src/windows/island/IslandRunners.tsx`、`api.ts` 现在有托盘卡片（C99.3）没提交的改动，`trayMenuPage.ts`、`useTrayMenuOpenPage.ts` 也是它的。第 2 步改 `IslandRunnerProps` 之前等它提交。G1.31 也在 `src/windows/island/`，动同一个文件前先看 `git status`。
+- `src/desktop/ui/windows/island/IslandRunners.tsx`、`api.ts` 现在有托盘卡片（C99.3）没提交的改动，`trayMenuPage.ts`、`useTrayMenuOpenPage.ts` 也是它的。第 2 步改 `IslandRunnerProps` 之前等它提交。G1.31 也在 `src/desktop/ui/windows/island/`，动同一个文件前先看 `git status`。
 - **file-shelf 归 E36.3.32**：`useIslandShelf`、`useFileShelfDrop` 和 `features/file-shelf/plugin/` 留到最后，等 E36.3.32 合入后再挪，或者请 E36.3.32 顺手把这两个 hook 挪进它的 runner（只交 `side` 贡献）。**要组长定**。
 - 第 2 批里等 E36.3.51 的五个任务（E36.3.31、.33、.37、.38、.44）：第 5 步做完一个功能，那个功能的迁移任务就可以开工，不用等整个 E36.3.51 做完。组长可以据此提早派。
 

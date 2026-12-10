@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { NOTICE_SENDERS_LIMIT, normalizeNoticeIds, noticeSwitchShown, withNoticeMuted, withNoticeSender } from "../../../src/lib/plugin-notice-mutes/mutes.ts";
+import { NOTICE_SENDERS_LIMIT, normalizeNoticeIds, noticeSwitchShown, withNoticeMuted, withNoticeSender } from "../../../src/desktop/ui/lib/plugin-notice-mutes/mutes.ts";
 import {
   PLUGIN_NOTICE_MUTES_KEY,
   PLUGIN_NOTICE_SENDERS_KEY,
@@ -9,8 +9,8 @@ import {
   loadNoticeSenders,
   rememberNoticeSender,
   saveNoticeMuted,
-} from "../../../src/lib/plugin-notice-mutes/storage.ts";
-import { BACKUP_KEYS } from "../../../src/lib/settings-backup/backup.ts";
+} from "../../../src/desktop/ui/lib/plugin-notice-mutes/storage.ts";
+import { BACKUP_KEYS } from "../../../src/desktop/ui/lib/settings-backup/backup.ts";
 
 function withStorage(entries, run) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");

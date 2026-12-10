@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { countdownClock, countdownTickDelay } from "../../../src/features/daily-widgets/countdown.ts";
+import { countdownClock, countdownTickDelay } from "../../../src/desktop/ui/features/daily-widgets/countdown.ts";
 
 test("a 25 minute pomodoro reads 25:00 right after it starts, never 25:01", () => {
   assert.equal(countdownClock(25 * 60_000), "25:00");

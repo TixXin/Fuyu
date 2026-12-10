@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { openRevoked, publicKeyOf, signText } from "../../packages/plugin-market/src/index.mjs";
-import { DEFAULT_TRUST } from "../../src/features/updater/host/market.mjs";
+import { DEFAULT_TRUST } from "../../src/desktop/ui/features/updater/host/market.mjs";
 
 export const REVOCATION_KEY_ENV = "FUYU_REVOCATION_V3_SIGNING_KEY";
 

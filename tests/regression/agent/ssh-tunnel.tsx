@@ -1,13 +1,13 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/LayoutEditor.css";
-import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/i18n";
-import type { SshTunnelHost, SshTunnelProxy } from "../../../src/features/ssh-tunnel/api";
-import { SshTunnelSettings } from "../../../src/features/ssh-tunnel/SshTunnelSettings";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/LayoutEditor.css";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import type { SshTunnelHost, SshTunnelProxy } from "../../../src/desktop/ui/features/ssh-tunnel/api";
+import { SshTunnelSettings } from "../../../src/desktop/ui/features/ssh-tunnel/SshTunnelSettings";
 import { until } from "../shared/pollUntil";
 
 const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);

@@ -11,8 +11,8 @@ import {
   toggleTodoNotePin,
   updateTodoNoteContent,
   updateTodoNoteTitle,
-} from "../../../src/features/todos/notes.ts";
-import { droppedNoteImages, unreferencedNoteImages } from "../../../src/features/todos/noteImages.ts";
+} from "../../../src/desktop/ui/features/todos/notes.ts";
+import { droppedNoteImages, unreferencedNoteImages } from "../../../src/desktop/ui/features/todos/noteImages.ts";
 
 test("sortTodoNotes keeps pinned notes first and orders each group by modifiedAt desc", () => {
   const n1 = createTodoNote("older", 100, "n1", false);

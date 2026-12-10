@@ -9,7 +9,7 @@
 1. 键盘钩子线程 `fuyu-keyboard-hook`（`src-tauri/src/win32/win_key_hook.rs` 的 `keyboard_proc`）：认出 Win+V 后发一次掩码键，再 `PostMessageW` 给剪贴板监听窗口。**这里很轻，不是瓶颈。**
 2. 剪贴板监听线程的消息循环（`clipboard_history/listener.rs:107`）收到 `WIN_V_MESSAGE` → `service.emit_shortcut()`（`service.rs:543`）→ `popup::toggle`（`popup.rs:27`）。**`toggle` 跑在监听线程上，不在主线程。**
 3. `toggle` 里依次调用：`is_visible`、`set_content_protected`、`hwnd`、`monitor_from_point`（固定位置的检查一次、指针位置再一次）、`primary_monitor`、`set_size`、`set_position`、两次 `emit_to`、`webview_memory::showing`、`show`、`set_focus`，最后 `activate_from_background`（`AttachThreadInput` + `SetForegroundWindow`）。在 Tauri 里，非主线程调用这些 getter 都要发到主线程、**同步等它回话**；主线程正忙（岛的动画、别的窗口在重绘）时，每一次都要排队等。尺寸和位置也分了两次设置。
-4. 前端（`src/windows/clipboard/ClipboardWindow.tsx:35`）收到 `clipboard-popup-opened` → `openCount + 1` → `ClipboardPopup.tsx:66-75` 依次执行 `flush()`、6 个 setState，其中 `setNow(Date.now())` 每次都会变 → `filterPopupItems`、按天分组、最近统计全部重算 → **整张列表重新渲染**。
+4. 前端（`src/desktop/ui/windows/clipboard/ClipboardWindow.tsx:35`）收到 `clipboard-popup-opened` → `openCount + 1` → `ClipboardPopup.tsx:66-75` 依次执行 `flush()`、6 个 setState，其中 `setNow(Date.now())` 每次都会变 → `filterPopupItems`、按天分组、最近统计全部重算 → **整张列表重新渲染**。
 5. 列表（`ClipboardPopupList.tsx:48`）**没有虚拟化，行组件也没有 memo**：历史上限 500 条，默认 30 条。每行算 `formatAgo`、`contentKind`，挂 `useLinkPreview`；图片和文件行的缩略图是内联的 base64 data URL（`api.ts:66、73`）。
 6. 窗口隐藏期间每复制一次，`useClipboardHistory.ts:77-79` 都会重新拉整份历史（缩略图都内联在里面），再整表 setState。被藏起来的 WebView2 会被节流，这些更新可能积压到唤起那一刻才一起执行。
 7. Windows 独有：`useAccentColor.ts:22` 每次 `visibilitychange` 都会 invoke `getWindowsAccentColor`，颜色变了还会重写根元素的 CSS 变量。
@@ -70,9 +70,9 @@
   2. 行组件 `memo`；列表改用已有的 `useVirtualRows`（`ClipboardManager` 在用），只渲染看得见的几十行。键盘上下选择、Alt+字母钉选、拖动排序、按天分组的分隔线、收藏置顶分隔线都要照常工作。
   3. 缩略图 `<img>` 加 `decoding="async"`、`loading="lazy"`。
   4. 窗口隐藏时收到 `clipboard-history-changed` 只记一笔「有更新」，显示时（opened 事件）再拉一次；显示中照旧实时拉。不能出现先显示旧数据再跳变的情况：拉取在 opened 事件里就开始，比 show 更早。
-  5. `useAccentColor` 在 Windows 上 `visibilitychange` 时的 invoke，改到 opened 事件之后再做，不挡第一帧（只改剪贴板窗口用到的路径，不改全局行为的，就不动 `src/lib/theme/`）。
+  5. `useAccentColor` 在 Windows 上 `visibilitychange` 时的 invoke，改到 opened 事件之后再做，不挡第一帧（只改剪贴板窗口用到的路径，不改全局行为的，就不动 `src/desktop/ui/lib/theme/`）。
   6. 打点：设了 trace 时，第一帧画出来后把耗时 emit 给 Rust（事件名和 D79 一致）。
-- `--scope`：`src/features/clipboard/ClipboardPopup.tsx`、`ClipboardPopupList.tsx`、`ClipboardPopupRow.tsx`、`ClipboardRowLead.tsx`、`useClipboardHistory.ts`、`src/windows/clipboard/`，以及 `tests/regression/` 里剪贴板弹窗的回归页
+- `--scope`：`src/desktop/ui/features/clipboard/ClipboardPopup.tsx`、`ClipboardPopupList.tsx`、`ClipboardPopupRow.tsx`、`ClipboardRowLead.tsx`、`useClipboardHistory.ts`、`src/desktop/ui/windows/clipboard/`，以及 `tests/regression/` 里剪贴板弹窗的回归页
 - 做完：`pnpm check`、`pnpm build`、`pnpm test:regression clipboard`（界面不该变，快照只在虚拟化后 DOM 结构确实变化时更新，并在提交说明里写清）。
 - 和 D51 的关系：剪贴板窗口里的 `setInterval` 顺手在隐藏时停掉，D78 做完后在 D51 的任务文件里记一笔「剪贴板窗口已由 D78 处理」。
 
@@ -94,7 +94,7 @@ D79、D78 的提交交给 `Fuyu-[总控] 全局` 整批合入；合入后请用�
 
 - 2026-11-16：D79（原 D77，合并 `origin/main` 时改号）`5012bba1`、D78 `d559bffc` 已在本地提交，组长看过 diff；`pnpm tasks dirty` 里没有它们留下的文件。交给 `Fuyu-[总控] 全局` 整批合入。
 - D78 更新了 `clipboard-popup` 回归页的快照：原来有一帧整张渲染了约 460 行，虚拟化后只渲染看得见的行，所以快照少了约 1.3 万行；另加了一帧 300 条的虚拟化检查。
-- D78 改了 `src/features/clipboard/api.ts` 的 `listenClipboardPopupOpened`（多带一个 `trace` 参数）。Mac 那台 C101.3 的认领范围里也有这个文件，合并时留意。
+- D78 改了 `src/desktop/ui/features/clipboard/api.ts` 的 `listenClipboardPopupOpened`（多带一个 `trace` 参数）。Mac 那台 C101.3 的认领范围里也有这个文件，合并时留意。
 
 ## 合入后在 Windows 真机上实测
 
@@ -142,7 +142,7 @@ D79、D78 的提交交给 `Fuyu-[总控] 全局` 整批合入；合入后请用�
 2. 关设置窗口时改成隐藏、不销毁；再次打开直接显示，前端重新读一次设置、回到该去的页。退出岛、更新重启这些真正退出的路径照常关。
 3. 显示时机：窗口隐藏时 `requestAnimationFrame` 靠不住，改成前端第一次渲染完（`useEffect` 里）就请求显示；Rust 的兜底从 2 秒降到 600 毫秒左右。
 4. 可选，看你定：岛启动后空闲时（例如 10 秒后）在后台预先建好隐藏的设置窗口，第一次打开也快。
-- `--scope`：`src-tauri/src/settings_window/`、`src/windows/settings/SettingsWindow.tsx`、`src/windows/settings/api.ts`、`src/windows/settings/WindowControls.tsx`、`docs/architecture/contracts.md`
+- `--scope`：`src-tauri/src/settings_window/`、`src/desktop/ui/windows/settings/SettingsWindow.tsx`、`src/desktop/ui/windows/settings/api.ts`、`src/desktop/ui/windows/settings/WindowControls.tsx`、`docs/architecture/contracts.md`
 - 验证：Rust 单元测试（`pnpm heavy --` 排队）、`pnpm build:exe`、`pnpm check`、`pnpm build`、`pnpm test:regression settings`；真机实测清单写进任务。
 
 **D83 托盘卡片打开变快（Windows）**
@@ -151,7 +151,7 @@ D79、D78 的提交交给 `Fuyu-[总控] 全局` 整批合入；合入后请用�
 2. 收到打开事件后，先用上一次的数据量尺寸、显示，四样数据在显示后再刷新（尺寸变了照常 `resize`）。只有第一次打开、还没有旧数据时才等。
 3. 岛启动后空闲时预先建好隐藏的托盘卡片窗口，第一次点击不用现建。
 4. `resize` 之后的显示不再另排一次 `run_on_main_thread`，少排一次队。
-- `--scope`：`src-tauri/src/tray_menu/window.rs`、`src-tauri/src/tray_menu/mod.rs`、`src-tauri/src/lib.rs`（只加预建的调用）、`src/windows/tray-menu/TrayMenuWindow.tsx`、`src/windows/tray-menu/useTrayMenuSize.ts`
+- `--scope`：`src-tauri/src/tray_menu/window.rs`、`src-tauri/src/tray_menu/mod.rs`、`src-tauri/src/lib.rs`（只加预建的调用）、`src/desktop/ui/windows/tray-menu/TrayMenuWindow.tsx`、`src/desktop/ui/windows/tray-menu/useTrayMenuSize.ts`
 - 验证：Rust 单元测试（`pnpm heavy --` 排队）、`pnpm build:exe`、`pnpm check`、`pnpm build`、`pnpm test:regression tray`；真机实测清单写进任务。
 
 ### 用户定的（2026-11-16，按推荐）

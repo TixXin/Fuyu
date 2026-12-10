@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_PIN_SCALE, MIN_PIN_OPACITY, MIN_PIN_SCALE, isDoubleClick, nextOpacity, nextScale, pinKeyCommand } from "../../../src/features/screenshot/pin.ts";
+import { MAX_PIN_SCALE, MIN_PIN_OPACITY, MIN_PIN_SCALE, isDoubleClick, nextOpacity, nextScale, pinKeyCommand } from "../../../src/desktop/ui/features/screenshot/pin.ts";
 
 test("the wheel zooms a pin in and out within its limits, snapping back to its own size", () => {
   assert.equal(nextScale(1, -100), 1.1);

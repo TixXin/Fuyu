@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clearlyInFront, frontQuery } from "../../../src/features/agent-status/frontSessions.ts";
+import { clearlyInFront, frontQuery } from "../../../src/desktop/ui/features/agent-status/frontSessions.ts";
 
 const ref = (sessionId, extra = {}) => ({ provider: "claudeCode", sessionId, ...extra });
 

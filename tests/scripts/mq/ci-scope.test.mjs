@@ -78,7 +78,7 @@ function gateEnv(scope, results, macVerified = false) {
 test("docs/, *.md, and docs/tasks/ PRs run only the lightweight docs job", () => {
   const cases = [
     ["README.md"],
-    ["AGENTS.md", "src/AGENTS.md", "src-tauri/AGENTS.md"],
+    ["AGENTS.md", "src/desktop/ui/AGENTS.md", "src-tauri/AGENTS.md"],
     ["docs/tasks/F/F78.md", "docs/tasks/0-archive/D/D160.md"],
     ["docs/architecture/overview.md", "docs/assets/readme/contributors.svg"],
     ["docs/design/mock-preview.html", "docs/research/notes.png"],
@@ -107,8 +107,8 @@ test("code-checked docs and pure script changes run frontend but skip regression
 
 test("frontend UI changes run frontend and regression while skipping rust and rust-macos", () => {
   const cases = [
-    ["src/windows/island/Island.css"],
-    ["src/features/peripheral-battery/api.ts", "tests/regression/settings/settings.tsx"],
+    ["src/desktop/ui/windows/island/Island.css"],
+    ["src/desktop/ui/features/peripheral-battery/api.ts", "tests/regression/settings/settings.tsx"],
     ["packages/plugin-base/src/host/index.ts"],
     ["package.json", "pnpm-lock.yaml"],
     ["scripts/run-regression.mjs"],
@@ -167,7 +167,7 @@ test("rust-macos runs on PRs only for macOS paths, build manifests, crates, or m
   }
 
   for (const file of [
-    "src/features/builtins.json",
+    "src/desktop/ui/features/builtins.json",
     "packages/plugin-base/src/client/shims/ui.js",
     "plugins/v3/official/weather/manifest.json",
   ]) {
@@ -178,7 +178,7 @@ test("rust-macos runs on PRs only for macOS paths, build manifests, crates, or m
   assert.equal(isMacosRustInput("src-tauri/AGENTS.md", plainRs), false);
   assert.equal(isRustInput("src-tauri/AGENTS.md"), false);
   assert.equal(isDocsOnlyFile("src-tauri/AGENTS.md"), true);
-  assert.equal(isRegressionInput("src/AGENTS.md"), false);
+  assert.equal(isRegressionInput("src/desktop/ui/AGENTS.md"), false);
 });
 
 test("push events scope changed files while schedule, workflow_dispatch, CI edits, empty lists, and API caps fall back to full CI", () => {

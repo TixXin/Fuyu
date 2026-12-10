@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readCapsLockConfig, shouldFlash, shouldFlashNumLock, showsBadge } from "../../../src/features/caps-lock/capsLockConfig.ts";
-import { fitCollapsedZones } from "../../../src/windows/island/collapsedOverflow.ts";
+import { readCapsLockConfig, shouldFlash, shouldFlashNumLock, showsBadge } from "../../../src/desktop/ui/features/caps-lock/capsLockConfig.ts";
+import { fitCollapsedZones } from "../../../src/desktop/ui/windows/island/collapsedOverflow.ts";
 
 test("readCapsLockConfig fills defaults including C174 passwordWarn and numLock", () => {
   assert.deepEqual(readCapsLockConfig({}), {

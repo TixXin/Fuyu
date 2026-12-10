@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { DevLog } from "../../../packages/plugin-base/src/host/dev-log.mjs";
-import { normalizeDevLog } from "../../../src/windows/settings/pluginDevLog.ts";
+import { normalizeDevLog } from "../../../src/desktop/ui/windows/settings/pluginDevLog.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "plugin-dev-log-"));
 after(() => rmSync(dir, { recursive: true, force: true }));

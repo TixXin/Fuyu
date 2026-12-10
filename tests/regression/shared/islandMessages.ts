@@ -1,14 +1,14 @@
 import type { ComponentProps } from "react";
-import type { MessageBanner } from "../../../src/features/messages/banner/MessageBanner";
-import type { ImSourcesController } from "../../../src/features/messages/im-sources/useImSources";
-import type { useIslandMessagePanel } from "../../../src/features/messages/island/useIslandMessagePanel";
-import type { MailController } from "../../../src/features/messages/mail/MailPanel";
-import type { MessagePreview, MessageSource } from "../../../src/features/messages/messagePreview";
-import { useSummaryGrow } from "../../../src/features/messages/island/useSummaryFit";
-import { useMessagesIsland } from "../../../src/features/messages/plugin/islandMessages";
-import type { QQNotificationsController } from "../../../src/features/messages/qq-notifications/QQNotifications";
-import type { WeChatRemindersController } from "../../../src/features/messages/wechat/WeChatReminders";
-import type { PluginNotificationsController } from "../../../src/features/messages/island/usePluginNotifications";
+import type { MessageBanner } from "../../../src/desktop/ui/features/messages/banner/MessageBanner";
+import type { ImSourcesController } from "../../../src/desktop/ui/features/messages/im-sources/useImSources";
+import type { useIslandMessagePanel } from "../../../src/desktop/ui/features/messages/island/useIslandMessagePanel";
+import type { MailController } from "../../../src/desktop/ui/features/messages/mail/MailPanel";
+import type { MessagePreview, MessageSource } from "../../../src/desktop/ui/features/messages/messagePreview";
+import { useSummaryGrow } from "../../../src/desktop/ui/features/messages/island/useSummaryFit";
+import { useMessagesIsland } from "../../../src/desktop/ui/features/messages/plugin/islandMessages";
+import type { QQNotificationsController } from "../../../src/desktop/ui/features/messages/qq-notifications/QQNotifications";
+import type { WeChatRemindersController } from "../../../src/desktop/ui/features/messages/wechat/WeChatReminders";
+import type { PluginNotificationsController } from "../../../src/desktop/ui/features/messages/island/usePluginNotifications";
 
 export type FixtureMessages = {
   qq: QQNotificationsController;

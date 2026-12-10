@@ -1,15 +1,15 @@
 import { act, StrictMode, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/SettingsWindow.css";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
 import { locale, marketSnapshot } from "./pluginPageMocks";
 import { marketActions, seedMarketActions } from "./marketActionMocks";
-import { I18nProvider, TRANSLATIONS } from "../../../src/i18n";
+import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 
-const { PluginMarketView } = await import("../../../src/windows/settings/PluginMarketView");
-const { ActionImportDialog } = await import("../../../src/features/actions/settings/ActionImportDialog");
+const { PluginMarketView } = await import("../../../src/desktop/ui/windows/settings/PluginMarketView");
+const { ActionImportDialog } = await import("../../../src/desktop/ui/features/actions/settings/ActionImportDialog");
 
 const text = TRANSLATIONS[locale].settings.pluginHost.marketPage.actions;
 const messages: string[] = [];

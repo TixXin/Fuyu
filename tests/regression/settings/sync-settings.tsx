@@ -1,10 +1,10 @@
 import { act, StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../src/styles/tokens.css";
-import "../../../src/styles/fonts.css";
-import "../../../src/styles/base.css";
-import "../../../src/windows/settings/SettingsWindow.css";
-import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS, useLocale, type LocaleCode } from "../../../src/i18n";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
+import { I18nProvider, LOCALE_STORAGE_KEY, TRANSLATIONS, useLocale, type LocaleCode } from "../../../src/desktop/ui/i18n";
 import { installSyncSettingsMocks, NEXT_PICKED_FOLDER } from "./syncSettingsMocks";
 
 const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -18,7 +18,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, isTauri: true });
 const harness = installSyncSettingsMocks();
 const { calls } = harness;
 
-const { SyncSettingsPage } = await import("../../../src/windows/settings/SyncSettingsPage");
+const { SyncSettingsPage } = await import("../../../src/desktop/ui/windows/settings/SyncSettingsPage");
 const { renderGuideFixture } = await import("./syncGuideFixture");
 const { checkLanSection } = await import("./syncLanChecks");
 

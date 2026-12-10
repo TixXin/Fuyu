@@ -17,7 +17,7 @@
 
 ## 出过的问题
 
-1. **默认关闭的新内置插件让第 2 版迁移测试挂了**。写代码的会话提交前跑了 `pnpm test:changed`，但改 `src/features/builtins.json` 没挑出 `plugin_kernel` 的 Rust 测试，到推前验证才发现，多一轮验证。
+1. **默认关闭的新内置插件让第 2 版迁移测试挂了**。写代码的会话提交前跑了 `pnpm test:changed`，但改 `src/desktop/ui/features/builtins.json` 没挑出 `plugin_kernel` 的 Rust 测试，到推前验证才发现，多一轮验证。
 2. **只在 Windows 挂的脚本测试**。Windows 上 `pnpm heavy` 经 cmd 跑命令，测试里的 `node -e "…"` 被拆坏。Mac 上的验证查不出，开 PR 后才挂，多一轮 CI（约 10 分钟）。
 3. **回归页互相影响**。CI 的一个分片在同一个浏览器里依次跑几十页，前一页留下的 localStorage 改了 settings 页的起点。拆分 builtins-off 后分片和顺序变了才暴露；本机验证三个浏览器并行、顺序不同，所以本机过了。CI 重跑照样挂，两轮 CI，最后由别的会话修好。
 4. **同一段对话两个副本**。会话中断后桌面端的副本和另一个客户端里的副本各自往下做，两边都启动了 `pnpm release`，后启动的一份停在「另一个构建在跑」的排队里，看上去像卡住。两边权限模式不同，会话之间的消息被扣住直到过期。

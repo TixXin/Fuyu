@@ -14,7 +14,7 @@ import {
   resumed,
   shownMs,
   shownTimer,
-} from "../../../src/features/timer/timers.ts";
+} from "../../../src/desktop/ui/features/timer/timers.ts";
 import {
   DEFAULT_TIMER_LAYOUT,
   extendedRunningByMs,
@@ -23,7 +23,7 @@ import {
   progressOf,
   pushRecentMinutes,
   sortPanelTimers,
-} from "../../../src/features/timer/timerLayout.ts";
+} from "../../../src/desktop/ui/features/timer/timerLayout.ts";
 
 const MIN = 60_000;
 

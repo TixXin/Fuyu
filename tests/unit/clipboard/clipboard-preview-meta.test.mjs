@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { previewMetaRows, previewNote } from "../../../src/features/clipboard/previewMeta.ts";
+import { previewMetaRows, previewNote } from "../../../src/desktop/ui/features/clipboard/previewMeta.ts";
 
 const LABELS = {
   source: "来源",
