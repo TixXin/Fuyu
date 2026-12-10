@@ -99,16 +99,17 @@ fn lists_sessions_from_the_session_folders() {
     let app = home.join("app");
     let roots = ScanRoots { home_dir: &home, local_app_dir: Some(&app) };
     let now = system_time_to_unix_millis(SystemTime::now()).unwrap();
-    let listed = sessions(&roots, now, 60 * 60 * 1000);
+    let cache: SessionCache = Mutex::new(None);
+    let listed = scan_sessions(&cache, &roots, now, 60 * 60 * 1000);
     assert_eq!(listed.len(), 1);
     let session = &listed[0];
     assert_eq!((session.provider, session.session_id.as_str()), (PROVIDER, "0199aaaa-bbbb-7ccc-8ddd-eeeeffff0001"));
     assert_eq!((session.title.as_deref(), session.cwd.as_deref()), (Some("登录修复"), Some("/work/shop")));
     assert_eq!((session.model.as_deref(), session.effort.as_deref(), session.phase), (Some("grok-build"), Some("high"), "completed"));
     assert_eq!((session.last_prompt.as_deref(), session.last_message.as_deref()), (Some("修一下登录"), Some("好了。")));
-    let cached = |path: &Path| CACHE.lock().unwrap().as_ref().is_some_and(|cache| cache.contains_key(path));
+    let cached = |path: &Path| cache.lock().unwrap().as_ref().is_some_and(|cache| cache.contains_key(path));
     assert!(cached(&dir));
-    assert!(sessions(&roots, now + 2 * 60 * 60 * 1000, 60 * 60 * 1000).is_empty());
+    assert!(scan_sessions(&cache, &roots, now + 2 * 60 * 60 * 1000, 60 * 60 * 1000).is_empty());
     assert!(!cached(&dir));
     fs::remove_dir_all(&home).unwrap();
 }

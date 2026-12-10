@@ -86,6 +86,10 @@ pub(super) fn prompt_files(home_dir: &Path) -> Vec<PathBuf> {
 }
 
 fn sessions(roots: &ScanRoots, now: i64, window_ms: i64) -> Vec<AgentSessionSummary> {
+    scan_sessions(&CACHE, roots, now, window_ms)
+}
+
+fn scan_sessions(cache: &SessionCache, roots: &ScanRoots, now: i64, window_ms: i64) -> Vec<AgentSessionSummary> {
     if roots.local_app_dir.is_none() {
         return Vec::new();
     }
@@ -93,9 +97,9 @@ fn sessions(roots: &ScanRoots, now: i64, window_ms: i64) -> Vec<AgentSessionSumm
     let listed = claude_compat::home_dirs(&SPEC, roots.home_dir)
         .iter()
         .flat_map(|home| session_dirs(home))
-        .filter_map(|dir| cached_session(&dir, now, window_ms, &mut seen))
+        .filter_map(|dir| cached_session(cache, &dir, now, window_ms, &mut seen))
         .collect();
-    if let Some(cache) = CACHE.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+    if let Some(cache) = cache.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
         cache.retain(|dir, _| seen.contains(dir));
     }
     listed
@@ -118,13 +122,15 @@ struct Cached {
     summary: Option<(AgentSessionSummary, TurnState)>,
 }
 
-static CACHE: Mutex<Option<HashMap<PathBuf, Cached>>> = Mutex::new(None);
+type SessionCache = Mutex<Option<HashMap<PathBuf, Cached>>>;
+
+static CACHE: SessionCache = Mutex::new(None);
 
 fn stamp_of(path: &Path) -> (u64, Option<SystemTime>) {
     fs::metadata(path).map(|meta| (meta.len(), meta.modified().ok())).unwrap_or((0, None))
 }
 
-fn cached_session(dir: &Path, now: i64, window_ms: i64, seen: &mut HashSet<PathBuf>) -> Option<AgentSessionSummary> {
+fn cached_session(cache: &SessionCache, dir: &Path, now: i64, window_ms: i64, seen: &mut HashSet<PathBuf>) -> Option<AgentSessionSummary> {
     let files = [dir.join("events.jsonl"), dir.join("chat_history.jsonl"), dir.join("summary.json")];
     let stamp: Stamp = [stamp_of(&files[0]), stamp_of(&files[1]), stamp_of(&files[2])];
     let updated_at = stamp.iter().filter_map(|(_, modified)| modified.and_then(system_time_to_unix_millis)).max()?;
@@ -132,7 +138,7 @@ fn cached_session(dir: &Path, now: i64, window_ms: i64, seen: &mut HashSet<PathB
         return None;
     }
     seen.insert(dir.to_path_buf());
-    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
     let cache = cache.get_or_insert_with(HashMap::new);
     if cache.get(dir).is_none_or(|cached| cached.stamp != stamp) {
         let summary = read_session(dir, updated_at);
