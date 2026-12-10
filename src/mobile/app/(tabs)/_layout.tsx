@@ -19,7 +19,7 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontSize: 13, fontWeight: "600" },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: t("tabSessions") }} />
+      <Tabs.Screen name="index" options={{ title: t("tabSessions"), headerShown: false, tabBarStyle: { display: "none" } }} />
       <Tabs.Screen name="approvals" options={{ title: t("tabApprovals") }} />
       <Tabs.Screen name="todos" options={{ title: t("tabTodos") }} />
       <Tabs.Screen name="settings" options={{ title: t("tabSettings") }} />
