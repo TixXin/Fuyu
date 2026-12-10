@@ -228,6 +228,45 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
 - 打包时框架靠 `src/desktop/tauri/tauri.bundle-macos.conf.json` 加进去，工作流和 `pnpm build:exe` 都带了这个配置。
 - 没有苹果开发者账号的公证，用户第一次打开要手动放行，步骤见 [macos-install.md](macos-install.md)。有了账号（G1.12）后在工作流里加上 Developer ID 证书和公证即可，其余不变。
 
+### 在本机编 Mac 版
+
+GitHub 的 Apple 芯片 runner 不够时（v0.3.17-beta.4 复盘：7 次 Mac 任务里 6 次排了 15 分钟没排上被取消），在 Apple 芯片的 Mac 发版机上可以直接本机编 Mac 版（`scripts/release/mac-local.mjs`）：
+
+- **自动兜底**：在 Mac 上跑 `pnpm release`，CI 的 Mac 构建第一次因为排不到机器被取消（注释 `not acquired by Runner`），就不再让 GitHub 重排，改在本机编；真正的编译失败不会转到本机。用了预构建时，后台下载在 Mac 上看到同样的取消也会停下，留给 `pnpm release` 本机编。本机没配好证书时打一行 `Not building macOS on this machine: …`，照旧在 GitHub 上重跑到 90 分钟。
+- **`--mac-local`**：一开始就在本机编，不触发 GitHub 的 Mac 构建、不用 Mac 预构建；证书没配好时在开始任何构建之前就停下。想先试一遍不发布：`pnpm release --no-upload --mac-local`（Windows 照常在 GitHub 上编，什么都不上传）。
+- **和 CI 一样的做法**：`node scripts/release/mac-build.mjs config` 写发布配置，`pnpm tauri build --ci --bundles app,dmg` 带 `tauri.bundle-macos.conf.json` 和 `tauri.release.conf.json`，`APPLE_SIGNING_IDENTITY` 设成同一张 `Fuyu Self-Signed Code Signing`，编在主工作区的 `src/desktop/tauri/target/publish`（增量）。编完核对 `codesign --verify --deep --strict`、`codesign -dv` 里有 `Authority=Fuyu Self-Signed Code Signing`（签名不是这张证书就不发：用户会被要求重新授权）、打包进去的插件资源和命令行工具，再打成 `Fuyu_<版本>_aarch64.app.tar.gz` 和 dmg 放进 `target/publish/release/macos`，用 updater 私钥签名，后面和 CI 的产物走同一条路。CI 里「启动 15 秒看会不会退出」这一步本机不做：发版机上正开着浮屿，同一个应用标识的第二个进程会被单实例锁交给它。
+- 本机编的 Mac 版不记进 `prebuild.json`，重跑 `pnpm release` 会再编一次（增量，比第一次快）。
+
+**一次性准备（用户自己做，脚本不碰钥匙串和密码）**：证书就是 CI 用的那张，在 `~/.tauri/fuyu/macos/`（见上面 Mac 版一节，**不要重新生成**，缺了从备份拷回来）。
+
+1. 确认三个文件都在：
+
+   ```bash
+   ls ~/.tauri/fuyu/macos/fuyu-codesign.p12 ~/.tauri/fuyu/macos/fuyu-codesign.pem ~/.tauri/fuyu/macos/fuyu-codesign.password
+   ```
+
+2. 导入登录钥匙串，允许 `codesign` 用它：
+
+   ```bash
+   security import ~/.tauri/fuyu/macos/fuyu-codesign.p12 -k ~/Library/Keychains/login.keychain-db -P "$(cat ~/.tauri/fuyu/macos/fuyu-codesign.password)" -T /usr/bin/codesign
+   ```
+
+3. 信任它用于代码签名（和 CI 的 `add-trusted-cert` 一样，只是放在自己的登录钥匙串；会弹窗要登录密码）：
+
+   ```bash
+   security add-trusted-cert -r trustRoot -p codeSign -k ~/Library/Keychains/login.keychain-db ~/.tauri/fuyu/macos/fuyu-codesign.pem
+   ```
+
+4. 让 `codesign` 用这把私钥时不再弹窗（发版常在没人看着时跑，弹窗会让构建一直卡住；终端里会问登录钥匙串的密码）：
+
+   ```bash
+   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -l "Fuyu Self-Signed Code Signing" ~/Library/Keychains/login.keychain-db
+   ```
+
+   之后第一次本机编时如果还弹「codesign 想要使用钥匙串中的密钥」，点「始终允许」。
+
+5. 检查：`node scripts/release/mac-local.mjs check` 打 `✓` 才算好；打 `✗` 时按它说的补。登录钥匙串要处于解锁状态（登录着就是），开发用的 `Fuyu Development Code Signing`（`scripts/macos/dev-signing.mjs`）是另一张证书，不能代替。
+
 updater 私钥不放进 GitHub Secrets（F35，见 [release-ci.md](/docs/architecture/release-ci.md)）：它泄露就等于能给所有用户推更新。签名始终在持有私钥的人的电脑上做；`tauri signer sign` 在 Mac 上也能跑，把私钥经密码管理器拷过去、用上面三个环境变量提供，Mac 上也能签（配置见上面「Mac 本机自动读取」；DPAPI 密码只在 Windows 上能解开，Mac 用钥匙串）。
 
 ## 撤回有问题的版本
