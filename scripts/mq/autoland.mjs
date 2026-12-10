@@ -3,10 +3,10 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync }
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { alive } from "../heavy/queue.mjs";
-import { dispatchDir, notify, raiseAlert, readAlert, selfcheck } from "./autolandAlert.mjs";
+import { dispatchDir, notify, raiseAlert, readAlert, requestReview, selfcheck } from "./autolandAlert.mjs";
 import { github as realGitHub } from "./github.mjs";
 import { autolandRequest, batchDue, batchKind, openReleasePr, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "./autolandPlan.mjs";
-import { installSchedule, uninstallSchedule } from "./autolandSchedule.mjs";
+import { INTERVAL_MINUTES, installSchedule, uninstallSchedule } from "./autolandSchedule.mjs";
 import { takeLandLock } from "./landLock.mjs";
 import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
 
@@ -93,7 +93,7 @@ function appendLandLog(root, row) {
 }
 
 export async function autoland(options, deps = {}) {
-  const { root = ROOT, env = process.env, now = Date.now, log = console.log, run = runMq, alert = raiseAlert, platform = process.platform, isAlive = alive, closeIssues = closeDoneIssues, notifyUser = notify, openPrHeads = () => realGitHub.openPrHeads() } = deps;
+  const { root = ROOT, env = process.env, now = Date.now, log = console.log, run = runMq, alert = raiseAlert, review = requestReview, platform = process.platform, isAlive = alive, closeIssues = closeDoneIssues, notifyUser = notify, openPrHeads = () => realGitHub.openPrHeads() } = deps;
   const dir = dispatchDir(env);
   const common = path.resolve(root, tryGit(["rev-parse", "--git-common-dir"], root).out.trim() || ".git");
   const existing = readAlert(dir);
@@ -116,7 +116,8 @@ export async function autoland(options, deps = {}) {
   }
   if (!options.dryRun) tryGit(["fetch", "origin", INTEGRATION_BRANCH, "--quiet"], root);
   const commits = pendingBatch(root);
-  const due = batchDue(commits, options, now());
+  const kind = commits.length ? batchKind(changedFiles(root, commits.at(-1).sha)) : null;
+  const due = batchDue(commits, options, now(), kind);
   log(`[autoland] ${due.reason}`);
   if (!due.due) return 0;
   const target = commits.at(-1).sha;
@@ -153,12 +154,11 @@ export async function autoland(options, deps = {}) {
     log(`[autoland] 发版 PR #${release.number}（${release.headRefName}）还开着，这一轮不推，免得它预先打的包作废。`);
     return 0;
   }
-  const kind = batchKind(changedFiles(root, target));
   const steps = [
     ...(kind.verify ? [["verify", short]] : []),
     ...(kind.review ? [] : [["land", "--yes", ...(kind.verify ? [] : ["--unverified"]), "--upto", short], ["wait"]]),
   ];
-  log(`[autoland] 这一批 ${commits.length} 个提交，到 ${short}：${kind.review ? `碰了受保护路径（${kind.protectedFiles.slice(0, 5).join("、")}${kind.protectedFiles.length > 5 ? " …" : ""}），验过也不推，等推手审 diff` : kind.verify ? "改了 Rust，先验再推" : "常规改动，直接推"}`);
+  log(`[autoland] 这一批 ${commits.length} 个提交，到 ${short}：${kind.review ? `碰了受保护路径（${kind.protectedFiles.slice(0, 5).join("、")}${kind.protectedFiles.length > 5 ? " …" : ""}），开始验证时叫推手审 diff，验过也不推` : kind.verify ? "改了 Rust，先验再推" : "常规改动，直接推"}`);
   for (const step of steps) log(`  pnpm mq:${step.join(" ")}`);
   if (options.dryRun) return 0;
   const lock = takeLandLock({ file: path.join(common, "fuyu-autoland.lock"), isAlive });
@@ -177,6 +177,10 @@ export async function autoland(options, deps = {}) {
     alert(dir, { kind: extra.kind ?? "failed", summary, batch: target, commits: commits.length, log: logFile, ...extra }, { log });
     return 1;
   };
+  const startedAt = new Date(started).toISOString();
+  if (kind.review) {
+    review(dir, { summary: `这一批碰了受保护路径，开始验证 ${short}，请先审 diff`, batch: target, base: `origin/${INTEGRATION_BRANCH}`, commits: commits.length, files: kind.protectedFiles, startedAt, waitMinutes: due.ageMinutes, log: logFile }, { log });
+  }
   try {
     let pr = null;
     for (const [name, ...args] of steps) {
@@ -190,7 +194,7 @@ export async function autoland(options, deps = {}) {
       return fail(checks.length ? "PR 的 CI 没过" : "mq:wait 没等到合入（冲突、被关或超时）", { pr, failed: checks.length ? checks : ["wait"] });
     }
     if (kind.review) {
-      alert(dir, { kind: "review", summary: `这一批碰了受保护路径，${short} 已验过，等推手审 diff 后推`, batch: target, commits: commits.length, log: logFile, failed: [], files: kind.protectedFiles }, { log });
+      alert(dir, { kind: "review", summary: `这一批碰了受保护路径，${short} 已验过，等推手审 diff 后推`, batch: target, commits: commits.length, log: logFile, failed: [], files: kind.protectedFiles, startedAt, waitMinutes: due.ageMinutes, verifyMinutes: minutes(now() - started) }, { log });
       return 0;
     }
     const output = readFileSync(logFile, "utf8");
@@ -215,7 +219,7 @@ export async function autolandCommand(args) {
   }
   if (options.install || options.uninstall) {
     const result = options.install ? installSchedule({ root: ROOT, dir: dispatchDir() }) : uninstallSchedule();
-    console.log(result.ok ? `[autoland] 已${options.install ? "装上每 30 分钟一次的定时任务" : "去掉定时任务"}：${result.where}` : `[autoland] 没${options.install ? "装" : "去"}成：${result.why}`);
+    console.log(result.ok ? `[autoland] 已${options.install ? `装上每 ${INTERVAL_MINUTES} 分钟一次的定时任务` : "去掉定时任务"}：${result.where}` : `[autoland] 没${options.install ? "装" : "去"}成：${result.why}`);
     return result.ok ? 0 : 1;
   }
   return autoland(options);

@@ -24,9 +24,10 @@ export function autolandRequest(args) {
   return options;
 }
 
-export function batchDue(commits, { maxAgeMinutes, maxCommits }, now = Date.now()) {
+export function batchDue(commits, { maxAgeMinutes, maxCommits }, now = Date.now(), kind = null) {
   if (!commits.length) return { due: false, reason: "没有没推的提交" };
   const ageMinutes = Math.max(0, Math.round((now - Math.min(...commits.map((commit) => commit.at))) / 60_000));
+  if (kind?.verify) return { due: true, ageMinutes, reason: `这一批${kind.review ? "碰了受保护路径" : "改了 Rust"}，不等攒批门槛（${commits.length} 个提交，最早的等了 ${ageMinutes} 分钟）` };
   if (commits.length >= maxCommits) return { due: true, ageMinutes, reason: `攒了 ${commits.length} 个提交（门槛 ${maxCommits}）` };
   if (ageMinutes >= maxAgeMinutes) return { due: true, ageMinutes, reason: `最早的提交等了 ${ageMinutes} 分钟（门槛 ${maxAgeMinutes}）` };
   return { due: false, ageMinutes, reason: `${commits.length} 个提交，最早的等了 ${ageMinutes} 分钟，还没到门槛（${maxCommits} 个或 ${maxAgeMinutes} 分钟）` };

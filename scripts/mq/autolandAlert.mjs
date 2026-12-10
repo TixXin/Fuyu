@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { formatMinutes } from "./autolandPlan.mjs";
 import { wakeLander, wakeNote } from "./autolandWake.mjs";
 
 export const ALERT_FILE = "land-alert.json";
@@ -29,6 +30,7 @@ export function alertMessage(alert) {
     alert.pr ? `PR：#${alert.pr}` : null,
     alert.failed?.length ? `挂的项：${alert.failed.join("、")}` : null,
     alert.batch ? `这一批：${alert.commits} 个提交，到 ${alert.batch.slice(0, 9)}` : null,
+    alert.startedAt ? `开始验证：${alert.startedAt}；land-log「等待」写约 ${formatMinutes(alert.waitMinutes ?? 0)}，「用时」从开始验证算到合入` : null,
     alert.log ? `日志：${alert.log}` : null,
     `报警文件：${alert.file}（处理完删掉它，autoland 下一轮自动恢复）`,
   ].filter(Boolean).join("\n");
@@ -51,4 +53,25 @@ export function raiseAlert(dir, alert, { now = new Date(), wake = (message, summ
   notifyUser("浮屿 autoland", alert.summary);
   log(message);
   return { record, woke };
+}
+
+export function reviewMessage(review) {
+  const short = review.batch.slice(0, 9);
+  const files = review.files.slice(0, 20);
+  return [
+    `[autoland] ${review.summary}`,
+    `这一批：${review.commits} 个提交，到 ${short}；${review.startedAt} 开始 mq:verify，最早的提交等了约 ${formatMinutes(review.waitMinutes)}`,
+    `受保护文件：${files.join("、")}${review.files.length > files.length ? ` 等 ${review.files.length} 个` : ""}`,
+    `看 diff：git diff ${review.base}...${short} -- ${files.join(" ")}`,
+    `日志：${review.log}`,
+    "这条不写报警文件，只为让审 diff 和验证并行；验完 autoland 会再写报警叫你推。",
+  ].join("\n");
+}
+
+export function requestReview(dir, review, { now = new Date(), wake = (message, summary) => wakeLander(dir, message, summary), log = console.log } = {}) {
+  const message = reviewMessage(review);
+  const woke = wake(message, review.summary);
+  selfcheck(dir, `${review.summary}；${wakeNote(woke)}；日志 ${review.log}`, now);
+  log(message);
+  return { woke };
 }
