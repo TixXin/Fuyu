@@ -125,6 +125,7 @@ export function IslandHeader({
   const icons = features.pageLayout?.icons;
   const iconName = (id: string) => (id === FUYU_PAGE_ID ? fuyuPageIconName(icons, id, fuyuTabIcon) : icons?.[id]);
   const iconKey = tabs.map((entry) => `${entry.id}:${iconName(entry.id) ?? ""}`).join(",");
+  const pillIconKey = dots.map((item) => `${item.id}:${iconName(item.id) ?? ""}`).join(",");
   const tabMetrics = tabs.map((entry) => {
     if (entry.kind === "agents" || entry.kind === "messages") return { id: entry.id, textIcon: false };
     const chosen = iconName(entry.id);
@@ -141,7 +142,7 @@ export function IslandHeader({
   const visibleTabs = tabs.slice(0, visibleCount);
   const visibleIds = new Set<string>(visibleTabs.map((entry) => entry.id));
   const hiddenTabs = tabs.slice(visibleCount);
-  const pillRef = usePagePill(headerRef, dotsRef, isExpanded ? `${page}|${showTitle}|${iconKey}|${compactTabs}|${notchHeader ? 0 : hiddenTabs.length}` : page);
+  const pillRef = usePagePill(headerRef, dotsRef, `${page}|${showTitle}|${pillIconKey}|${compactTabs}|${notchHeader ? 0 : hiddenTabs.length}`);
   const AgentsIcon = pageIconComponent(iconName("agents"), Bot) ?? Bot;
   const buttons: IslandHeaderContext = {
     page,
