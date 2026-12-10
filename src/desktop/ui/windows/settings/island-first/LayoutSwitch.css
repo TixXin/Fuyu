@@ -54,7 +54,7 @@
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
 }
 
-.layout-switch__hint {
+.layout-switch__caption {
   margin: 4px 8px 6px;
   color: var(--color-text-muted);
   font-size: 11.5px;

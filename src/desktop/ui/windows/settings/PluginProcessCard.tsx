@@ -58,7 +58,7 @@ export function PluginProcessCard({ view, hostOff, now, summary, activeFilter, o
       </header>
 
       {hostOff ? (
-        <p className="plugin-diag__intro">{text.hostOff}</p>
+        <p className="plugin-diag__status">{text.hostOff}</p>
       ) : open ? (
         <>
           <div className="plugin-metrics monitor-kpis monitor-kpis--3">

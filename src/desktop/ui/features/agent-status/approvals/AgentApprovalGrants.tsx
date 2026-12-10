@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { useTranslation } from "../../../i18n";
@@ -42,7 +41,7 @@ export function AgentApprovalGrants() {
   };
 
   return (
-    <SettingsGroup title={text.title} footer={<SettingsFootnote text={text.hint} />}>
+    <SettingsGroup title={text.title} hint={text.hint}>
       {grants.map((grant) => (
         <SettingsRow
           key={grant.pluginId}

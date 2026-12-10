@@ -3,3 +3,10 @@
   align-items: center;
   gap: 4px;
 }
+
+.cc-connect-remote__status {
+  margin: -4px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}

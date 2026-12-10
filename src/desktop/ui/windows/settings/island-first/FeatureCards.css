@@ -158,7 +158,7 @@
   font-weight: 650;
 }
 
-.isf-card__hint {
+.isf-card__summary {
   color: var(--color-text-muted);
   font-size: 11.5px;
   line-height: 1.45;

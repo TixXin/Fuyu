@@ -1,6 +1,5 @@
 import { useTranslation } from "../../../i18n";
 import { SettingsChoice } from "../../../components/settings/SettingsChoice";
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { usePowerModeSnapshot } from "../../../lib/refresh-scheduler/usePowerMode";
@@ -26,7 +25,7 @@ export function PowerModeSettingsSection({
   const lowPowerOverride = snapshot.systemLowPower && settings.powerMode !== "saver";
 
   return (
-    <SettingsGroup title={text.title} footer={<SettingsFootnote text={text.hint} />}>
+    <SettingsGroup title={text.title} hint={text.hint}>
       <SettingsRow
         title={text.label}
         hint={modeHint}

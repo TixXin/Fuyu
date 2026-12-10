@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { DEFAULT_SETTINGS_CATEGORY, featureOf, isCategoryAvailable, settingsCategoryFor, type SettingsCategory } from "./categories";
 import { DevBar } from "./DevBar";
@@ -232,22 +232,24 @@ export function SettingsWindow() {
           onOpenOverview={() => changeCategory("overview")}
         />
       )}
-      <SlotView
-        slot={categorySlot}
-        props={{
-          settings,
-          locale,
-          unsupported,
-          features: features.switches,
-          presets,
-          onLocaleChange: setLocale,
-          onSettingsChange: setSettings,
-          onOpenPage: changeCategory,
-          onShowPage: setCategory,
-          onOpenShortcuts: openShortcuts,
-        }}
-        select={(items) => items.filter((item) => item.id === page)}
-      />
+      <Suspense fallback={null}>
+        <SlotView
+          slot={categorySlot}
+          props={{
+            settings,
+            locale,
+            unsupported,
+            features: features.switches,
+            presets,
+            onLocaleChange: setLocale,
+            onSettingsChange: setSettings,
+            onOpenPage: changeCategory,
+            onShowPage: setCategory,
+            onOpenShortcuts: openShortcuts,
+          }}
+          select={(items) => items.filter((item) => item.id === page)}
+        />
+      </Suspense>
     </>
   );
 

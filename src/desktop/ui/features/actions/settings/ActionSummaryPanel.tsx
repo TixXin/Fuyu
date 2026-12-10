@@ -24,7 +24,7 @@ export function ActionSummaryPanel({ check, other, stepProblems }: { check: Acti
             ))}
           </ul>
         ) : null}
-        {stepProblems > 0 ? <p className="actions-summary__note">{t.summaryStepProblems}</p> : null}
+        {stepProblems > 0 ? <p className="actions-summary__caption">{t.summaryStepProblems}</p> : null}
       </section>
     );
   }
@@ -47,7 +47,7 @@ export function ActionSummaryPanel({ check, other, stepProblems }: { check: Acti
       ) : null}
       {check.warnings.length > 0 ? (
         <div className="actions-summary__warnings">
-          <span className="actions-summary__note">{t.summaryWarnings}</span>
+          <span className="actions-summary__caption">{t.summaryWarnings}</span>
           <ul className="actions-summary__list">
             {check.warnings.map((problem, at) => (
               <li key={at}>

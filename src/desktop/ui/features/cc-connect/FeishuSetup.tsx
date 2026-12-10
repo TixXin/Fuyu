@@ -29,7 +29,7 @@ export function FeishuSetup({ onEnd }: { onEnd: () => void }) {
   if (running) {
     return (
       <div className="cc-connect-setup__qr">
-        {state?.qr ? <img src={state.qr} alt={t.feishuQr} width={180} height={180} /> : <p className="settings-section__hint">{t.feishuWaiting}</p>}
+        {state?.qr ? <img src={state.qr} alt={t.feishuQr} width={180} height={180} /> : <p className="cc-connect-setup__status">{t.feishuWaiting}</p>}
         <div className="cc-connect-setup__actions">
           {state?.url ? (
             <button className="settings-button settings-button--quiet" type="button" onClick={() => void openCcConnectLink(state.url ?? "")}>
@@ -46,7 +46,7 @@ export function FeishuSetup({ onEnd }: { onEnd: () => void }) {
   if (state?.done)
     return (
       <>
-        <p className="settings-section__hint">{t.feishuDone(state.allowFrom)}</p>
+        <p className="cc-connect-setup__status">{t.feishuDone(state.allowFrom)}</p>
         {state.allowFrom ? null : <p className="plugin-card__error">{t.feishuNoOwner}</p>}
       </>
     );

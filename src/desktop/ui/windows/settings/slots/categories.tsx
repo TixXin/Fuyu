@@ -1,21 +1,5 @@
-import type { ComponentProps, ComponentType } from "react";
-import { AppearanceSettingsPage } from "../AppearanceSettingsPage";
+import { lazy, type ComponentProps, type ComponentType } from "react";
 import { requestMarketView } from "../pluginPageHandoff";
-import { BehaviorSettingsPage } from "../BehaviorSettingsPage";
-import { ThemeSettingsPage } from "../ThemeSettingsPage";
-import { GeneralSettingsPage } from "../GeneralSettingsPage";
-import { SyncSettingsPage } from "../SyncSettingsPage";
-import { OverviewSettingsPage } from "../OverviewSettingsPage";
-import { ShortcutsSettingsPage } from "../ShortcutsSettingsPage";
-import { AboutSettingsPage } from "../AboutSettingsPage";
-import { PluginsSettingsPage } from "../PluginsSettingsPage";
-import { PluginMarketPage } from "../PluginMarketPage";
-import { PluginDiagnosticsPage } from "../PluginDiagnosticsPage";
-import { PluginSettingsHubPage } from "../PluginSettingsHubPage";
-import { IslandLayoutPage } from "../island-layout/IslandLayoutPage";
-import { IslandPanelPage } from "../island-layout/IslandPanelPage";
-import { SideDocksSettingsPage } from "../SideDocksSettingsPage";
-import { DisplaySettingsSection } from "../sections/DisplaySettingsSection";
 import { SlotView } from "../../../features/plugin-kernel/SlotView";
 import { addSettingsCategory, type SettingsCategory, type SettingsLink, type SettingsPageProps } from "./categorySlot";
 import { settingsSections } from "./sectionSlot";
@@ -25,6 +9,23 @@ import "../island-layout/registerPlacementLinks";
 import "../island-layout/registerStatusLightStyle";
 
 export type { SettingsPageProps };
+
+const AppearanceSettingsPage = lazy(() => import("../AppearanceSettingsPage").then((m) => ({ default: m.AppearanceSettingsPage })));
+const BehaviorSettingsPage = lazy(() => import("../BehaviorSettingsPage").then((m) => ({ default: m.BehaviorSettingsPage })));
+const ThemeSettingsPage = lazy(() => import("../ThemeSettingsPage").then((m) => ({ default: m.ThemeSettingsPage })));
+const GeneralSettingsPage = lazy(() => import("../GeneralSettingsPage").then((m) => ({ default: m.GeneralSettingsPage })));
+const SyncSettingsPage = lazy(() => import("../SyncSettingsPage").then((m) => ({ default: m.SyncSettingsPage })));
+const OverviewSettingsPage = lazy(() => import("../OverviewSettingsPage").then((m) => ({ default: m.OverviewSettingsPage })));
+const ShortcutsSettingsPage = lazy(() => import("../ShortcutsSettingsPage").then((m) => ({ default: m.ShortcutsSettingsPage })));
+const AboutSettingsPage = lazy(() => import("../AboutSettingsPage").then((m) => ({ default: m.AboutSettingsPage })));
+const PluginsSettingsPage = lazy(() => import("../PluginsSettingsPage").then((m) => ({ default: m.PluginsSettingsPage })));
+const PluginMarketPage = lazy(() => import("../PluginMarketPage").then((m) => ({ default: m.PluginMarketPage })));
+const PluginDiagnosticsPage = lazy(() => import("../PluginDiagnosticsPage").then((m) => ({ default: m.PluginDiagnosticsPage })));
+const PluginSettingsHubPage = lazy(() => import("../PluginSettingsHubPage").then((m) => ({ default: m.PluginSettingsHubPage })));
+const IslandLayoutPage = lazy(() => import("../island-layout/IslandLayoutPage").then((m) => ({ default: m.IslandLayoutPage })));
+const IslandPanelPage = lazy(() => import("../island-layout/IslandPanelPage").then((m) => ({ default: m.IslandPanelPage })));
+const SideDocksSettingsPage = lazy(() => import("../SideDocksSettingsPage").then((m) => ({ default: m.SideDocksSettingsPage })));
+const DisplaySettingsSection = lazy(() => import("../sections/DisplaySettingsSection").then((m) => ({ default: m.DisplaySettingsSection })));
 
 type Page = ComponentType<SettingsPageProps>;
 

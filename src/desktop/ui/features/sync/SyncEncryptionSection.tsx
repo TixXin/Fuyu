@@ -109,7 +109,7 @@ export function SyncEncryptionSection({ status, busy, startOpen = false }: SyncS
         : copy.offDescription;
 
   return (
-    <SettingsGroup title={copy.groupTitle} footer={<SettingsFootnote text={copy.footnote} />}>
+    <SettingsGroup title={copy.groupTitle} hint={copy.hint} footer={<SettingsFootnote text={copy.footnote} />}>
       <SettingsRow
         title={
           <span className="sync-encryption__title">
@@ -127,7 +127,7 @@ export function SyncEncryptionSection({ status, busy, startOpen = false }: SyncS
             <span>{statusDescription}</span>
             {keyId ? <span className="sync-encryption__key-id">{copy.keyIdLabel(keyId)}</span> : null}
             {!activeBackend && encState === "off" ? (
-              <span className="sync-encryption__hint">{copy.needBackendHint}</span>
+              <span className="sync-encryption__requirement">{copy.needBackendHint}</span>
             ) : null}
           </span>
         }

@@ -107,7 +107,7 @@ export function TrialAsk({ actionId, result, extra, onContinue }: { actionId: st
       </ul>
       {confirm.commands.length > 0 ? (
         <>
-          <span className="actions-summary__note">{t.trialConfirmCommand}</span>
+          <span className="actions-summary__caption">{t.trialConfirmCommand}</span>
           <pre className="actions-summary__commands">{confirm.commands.join("\n")}</pre>
         </>
       ) : null}

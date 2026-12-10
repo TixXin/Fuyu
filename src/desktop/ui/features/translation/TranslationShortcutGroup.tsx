@@ -21,7 +21,7 @@ export function TranslationShortcutGroup({ title, action, enabled, translation, 
     <SettingsGroup
       title={title}
       action={action}
-      footer={!enabled ? undefined : onTurnOn ? t.settings.translation.selectionShortcutHint : `${t.settings.shortcuts.globalHint} ${t.settings.translation.selectionShortcutHint}`}
+      hint={!enabled ? undefined : onTurnOn ? t.settings.translation.selectionShortcutHint : `${t.settings.shortcuts.globalHint} ${t.settings.translation.selectionShortcutHint}`}
     >
       {enabled
         ? <TranslationShortcutRows settings={translation} onSettingsChange={onTranslationChange} takenBy={takenBy} />

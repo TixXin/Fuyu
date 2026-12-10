@@ -1,7 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { SettingsChoice } from "../../components/settings/SettingsChoice";
 import { SettingsChoiceCards } from "../../components/settings/SettingsChoiceCards";
-import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsSwitch } from "../../components/settings/SettingsSwitch";
@@ -64,7 +63,7 @@ export function AgentUsagePageSettings({ settings, onSettingsChange }: Props) {
     <SettingsGroup
       title={text.usagePageTitle}
       action={<SettingsSwitch id={switchId} ariaLabel={text.usagePageTitle} checked={on} onChange={(agentShowUsage) => update({ agentShowUsage })} />}
-      footer={<SettingsFootnote text={text.usagePageHint} />}
+      hint={text.usagePageHint}
     >
       {on && (
         <SettingsRow title={text.usageShowTitle} hint={text.usageShowHint}>
@@ -100,9 +99,9 @@ export function AgentUsagePageSettings({ settings, onSettingsChange }: Props) {
             </div>
             <AgentStageIsland settings={settings} label={text.usagePreview}>
               {usages.readAt === 0 ? (
-                <p className="agent-stage-island__note">{text.usageReading}</p>
+                <p className="agent-stage-island__status">{text.usageReading}</p>
               ) : sources.length === 0 ? (
-                <p className="agent-stage-island__note">{text.usageNone}</p>
+                <p className="agent-stage-island__status">{text.usageNone}</p>
               ) : (
                 <AgentUsageBar usages={usages} view={view} onToggle={toggle} />
               )}
@@ -125,7 +124,7 @@ export function AgentUsagePageSettings({ settings, onSettingsChange }: Props) {
                 </button>
               ))}
             </div>
-            {noRead.length > 0 && <p className="agent-stage__note">{text.usageNoRead(noRead)}</p>}
+            {noRead.length > 0 && <p className="agent-stage__status">{text.usageNoRead(noRead)}</p>}
           </div>
         </SettingsRow>
       )}

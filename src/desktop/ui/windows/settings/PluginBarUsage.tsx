@@ -70,7 +70,7 @@ export function PluginBarUsage({ entries, usage, onOpenSettings }: {
           </div>
         </div>
       ) : null}
-      {note ? <p className="plugin-bar__note" data-bar-note>{note}</p> : null}
+      {note ? <p className="plugin-bar__status" data-bar-note>{note}</p> : null}
       <ul className="plugin-bar__list">
         {model.rows.map((row) => {
           const number = onBar.indexOf(row);
@@ -98,7 +98,7 @@ export function PluginBarUsage({ entries, usage, onOpenSettings }: {
           );
         })}
       </ul>
-      {model.clipped > 0 ? <p className="plugin-bar__note" data-bar-why>{text.cap}</p> : null}
+      {model.clipped > 0 ? <p className="plugin-bar__warning" data-bar-why>{text.cap}</p> : null}
     </section>
   );
 }

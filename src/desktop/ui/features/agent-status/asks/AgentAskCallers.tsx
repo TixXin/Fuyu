@@ -1,4 +1,3 @@
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { useTranslation } from "../../../i18n";
@@ -11,7 +10,7 @@ export function AgentAskCallers() {
   const { callers, revoke } = useAskCallers();
   if (callers.length === 0) return null;
   return (
-    <SettingsGroup title={text.title} footer={<SettingsFootnote text={text.hint} />}>
+    <SettingsGroup title={text.title} hint={text.hint}>
       {callers.map((caller) => {
         const key = callerKey(caller);
         return (

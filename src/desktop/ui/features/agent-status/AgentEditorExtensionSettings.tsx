@@ -44,9 +44,10 @@ export function AgentEditorExtensionSettings() {
   return (
     <SettingsGroup
       title={text.title}
+      hint={text.hint}
       footer={
         <>
-          <SettingsFootnote text={text.hint} />
+          <SettingsFootnote text={text.note} />
           {message ? <p role="status">{message}</p> : null}
         </>
       }

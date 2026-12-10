@@ -93,7 +93,7 @@ export function ActionEditor({
           )}
         </span>
       </div>
-      {readOnly ? <p className="actions-page__hint">{t.readOnlyHint}</p> : null}
+      {readOnly ? <p className="actions-page__notice">{t.readOnlyHint}</p> : null}
       {draft.save.phase === "failed" ? (
         <p className="actions-page__error" role="alert">
           {t.saveFailed(errorText(draft.save.failure))}

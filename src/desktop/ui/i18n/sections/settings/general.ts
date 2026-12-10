@@ -16,7 +16,7 @@ export type SettingsGeneralLogsText = {
     dismiss: string;
   };
   hint: string;
-  hintMac: string;
+  privacy: string;
   graphics: {
     compatTitle: string;
     compatHint: string;
@@ -49,11 +49,11 @@ export const zhCN: SettingsGeneralLogsText = {
       : "可以一键复制脱敏诊断摘要或打开预填 Issue 反馈（不会自动上传任何数据）。",
     dismiss: "忽略此次提醒",
   },
-  hint: "原生闪退、WebView 崩溃、前端异常或插件宿主退出时，脱敏记录会自动写入数据文件夹下的 crash.log、webview-crashes.log、frontend-errors.log 与 plugin-host-errors.log（各保留最近 64 KB）。诊断摘要会自动替换用户路径并隐藏密钥与邮箱，仅在您点击时复制到剪贴板或打开预填 Issue 页面，不会自动上传。",
-  hintMac: "原生闪退、WebView 崩溃、前端异常或插件宿主退出时，脱敏记录会自动写入数据文件夹下的 crash.log、webview-crashes.log、frontend-errors.log 与 plugin-host-errors.log（各保留最近 64 KB）。诊断摘要会自动替换用户路径并隐藏密钥与邮箱，仅在您点击时复制到剪贴板或打开预填 Issue 页面，不会自动上传。",
+  hint: "原生闪退、WebView 崩溃、前端异常或插件宿主退出时，脱敏记录会自动写入数据文件夹下的 crash.log、webview-crashes.log、frontend-errors.log 与 plugin-host-errors.log（各保留最近 64 KB）。诊断摘要会自动替换用户路径并隐藏密钥与邮箱。",
+  privacy: "日志只存在本机，只在你点击时复制摘要或打开预填 Issue 页面，不会自动上传。",
   graphics: {
     compatTitle: "兼容软渲染模式（WARP）",
-    compatHint: "绕过显卡硬件加速改用系统 WARP 软渲染（保持透明窗口），可缓解显卡驱动或虚拟显示软件导致的岛屿不显示、设置黑屏。",
+    compatHint: "绕过显卡硬件加速改用系统 WARP 软渲染（保持透明窗口），可缓解显卡驱动或虚拟显示软件导致的岛屿不显示、设置黑屏。也可以用 --software-rendering 启动参数临时启用。",
     autoNotice: (reason) => reason
       ? `检测到显卡渲染进程反复崩溃（${reason}），已自动切换为兼容软渲染。更新驱动或排查冲突显示软件后可尝试关闭并重启。`
       : "检测到显卡渲染进程反复崩溃，已自动切换为兼容软渲染。更新驱动或排查冲突显示软件后可尝试关闭并重启。",
@@ -62,7 +62,7 @@ export const zhCN: SettingsGeneralLogsText = {
     clearCacheTitle: "清理 WebView 图形缓存",
     clearCacheHint: "仅删除着色器与 GPU 缓存并重启，不清除本地设置和待办数据。",
     clearCacheAction: "清理并重启",
-    footnote: "Windows 硬件模式下若 1 分钟内 GPU 进程连崩 3 次，浮屿会自动切入兼容软渲染并重启；也可以用 --software-rendering 启动参数临时启用。",
+    footnote: "GPU 进程 1 分钟内连崩 3 次时，浮屿会自动切到兼容软渲染并重启。",
   },
 };
 
@@ -85,11 +85,11 @@ export const en: SettingsGeneralLogsText = {
       : "Copy a sanitized diagnostic summary or open a prefilled GitHub issue (nothing is uploaded automatically).",
     dismiss: "Dismiss notice",
   },
-  hint: "Native crashes, WebView exits, frontend errors, and plugin host exits are recorded to crash.log, webview-crashes.log, frontend-errors.log, and plugin-host-errors.log in the data folder (capped at 64 KB each). Diagnostic summaries replace home paths and redact tokens and emails; they are only copied to your clipboard or opened in a prefilled GitHub issue page when you click, never uploaded automatically.",
-  hintMac: "Native crashes, WebView exits, frontend errors, and plugin host exits are recorded to crash.log, webview-crashes.log, frontend-errors.log, and plugin-host-errors.log in the data folder (capped at 64 KB each). Diagnostic summaries replace home paths and redact tokens and emails; they are only copied to your clipboard or opened in a prefilled GitHub issue page when you click, never uploaded automatically.",
+  hint: "Native crashes, WebView exits, frontend errors, and plugin host exits are recorded to crash.log, webview-crashes.log, frontend-errors.log, and plugin-host-errors.log in the data folder (capped at 64 KB each). Diagnostic summaries replace home paths and redact tokens and emails.",
+  privacy: "Logs stay on this computer. The summary is only copied or opened in a prefilled issue page when you click; nothing is uploaded automatically.",
   graphics: {
     compatTitle: "Compatibility software rendering (WARP)",
-    compatHint: "Uses Windows WARP software rendering instead of hardware GPU acceleration while keeping window transparency. Helps recover from blank islands or black screens caused by GPU drivers or virtual display software.",
+    compatHint: "Uses Windows WARP software rendering instead of hardware GPU acceleration while keeping window transparency. Helps recover from blank islands or black screens caused by GPU drivers or virtual display software. You can also launch with --software-rendering to turn it on once.",
     autoNotice: (reason) => reason
       ? `Switched to compatibility rendering automatically after repeated GPU crashes (${reason}). Turn off and restart after updating your graphics driver.`
       : "Switched to compatibility rendering automatically after repeated GPU crashes. Turn off and restart after updating your graphics driver.",
@@ -98,6 +98,6 @@ export const en: SettingsGeneralLogsText = {
     clearCacheTitle: "Clear WebView graphics cache",
     clearCacheHint: "Removes only GPU shader caches and restarts; keeps settings, todos, and local data intact.",
     clearCacheAction: "Clear & restart",
-    footnote: "If the WebView2 GPU process crashes 3 times within a minute on Windows, Fuyu switches to WARP rendering and restarts automatically. You can also launch with --software-rendering.",
+    footnote: "If the GPU process crashes 3 times within a minute, Fuyu switches to WARP rendering and restarts automatically.",
   },
 };

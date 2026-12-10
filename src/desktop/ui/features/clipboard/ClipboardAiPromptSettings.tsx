@@ -34,7 +34,8 @@ export function ClipboardAiPromptSettings({ clipboardSettings, onChange }: {
   return (
     <SettingsGroup
       title={text.title}
-      footer={<SettingsFootnote text={`${isMacOS ? text.hintTitleMac : text.hintTitle}。${text.hint}`} />}
+      hint={<>{isMacOS ? text.hintTitleMac : text.hintTitle}<br />{text.hint}</>}
+      footer={<SettingsFootnote text={text.note} />}
       action={
         !draft && prompts.length < 20 ? (
           <SettingsLinkButton onClick={() => setDraft({ id: null, title: "", prompt: "" })}>

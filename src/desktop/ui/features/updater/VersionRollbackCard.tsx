@@ -75,7 +75,7 @@ export function VersionRollbackCard({
     return (
       <div className={panelClass} role="region" aria-label={text.confirmTitle(currentVersion, targetVersion)}>
         <p className="version-rollback__title">{text.confirmTitle(currentVersion, targetVersion)}</p>
-        <p className="version-rollback__note">{text.portableHint(targetVersion)}</p>
+        <p className="version-rollback__detail">{text.portableHint(targetVersion)}</p>
         {releasePage.failed && <p className="version-rollback__error" role="alert">{t.settings.project.openFailed}</p>}
         <div className="version-rollback__actions">
           <SettingsLinkButton onClick={onCancel}>{t.common.cancel}</SettingsLinkButton>
@@ -96,7 +96,7 @@ export function VersionRollbackCard({
   return (
     <div className={panelClass} role="region" aria-label={text.confirmTitle(currentVersion, targetVersion)}>
       <p className="version-rollback__title">{text.confirmTitle(currentVersion, targetVersion)}</p>
-      <p className="version-rollback__note">{text.skipNotice(currentVersion)}</p>
+      <p className="version-rollback__detail">{text.skipNotice(currentVersion)}</p>
       {(matchingBackup !== null || offerSwitchStable) && (
         <div className="version-rollback__options">
           {matchingBackup !== null && (

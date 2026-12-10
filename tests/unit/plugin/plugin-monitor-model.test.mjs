@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cpuShare, filterMonitorRows, formatHeapLabel, heapRatio, heapShare, hostMemorySegments, isIssueRow, memoryShares, resourceCount, significantHeapGrowth, sortMonitorRows, summarizeMonitorRows } from "../../../src/desktop/ui/windows/settings/pluginMonitorModel.ts";
+import { cpuShare, filterMonitorRows, formatHeapLabel, monitorRowId, heapRatio, heapShare, hostMemorySegments, isIssueRow, memoryShares, resourceCount, significantHeapGrowth, sortMonitorRows, summarizeMonitorRows } from "../../../src/desktop/ui/windows/settings/pluginMonitorModel.ts";
 
 const usage = (overrides = {}) => ({ cpuMs: 0, calls: 0, applyMs: null, timers: 0, listeners: 0, services: 0, clients: 0, errors: 0, ...overrides });
 
@@ -34,6 +34,11 @@ test("filterMonitorRows narrows by scope and case-insensitive name or ID", () =>
   assert.deepEqual(filterMonitorRows(ROWS, "issues", "").map((r) => r.id), ["@fuyu/flaky"]);
   assert.deepEqual(filterMonitorRows(ROWS, "all", "FUYU/WEA").map((r) => r.id), ["@fuyu/weather"]);
   assert.deepEqual(filterMonitorRows(ROWS, "builtins", "agent").map((r) => r.id), ["agents"]);
+  assert.deepEqual(filterMonitorRows(ROWS, "all", "@fuyu/todo").map((r) => r.id), ["todos"]);
+});
+
+test("monitorRowId shows built-in modules under the @fuyu/ scope and leaves plugin IDs as they are", () => {
+  assert.deepEqual(ROWS.map(monitorRowId), ["@fuyu/weather", "@fuyu/flaky", "@fuyu/agents", "@fuyu/todos"]);
 });
 
 test("sortMonitorRows ranks errors first by default and keeps unmeasured rows last on metric sorts", () => {

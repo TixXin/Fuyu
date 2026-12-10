@@ -38,7 +38,7 @@ export function ClipboardKindPane({ kind, source, linkPreview, onPasteText }: {
     return (
       <div className="clipboard-kind">
         <div className="clipboard-kind__swatch" style={{ background: `rgba(${r}, ${g}, ${b}, ${a})` }}>{formats.hex}</div>
-        <span className="clipboard-kind__hint">{text.colorPick}</span>
+        <span className="clipboard-kind__caption">{text.colorPick}</span>
         <div className="clipboard-kind__formats">
           {([["HEX", formats.hex], ["RGB", formats.rgb], ["HSL", formats.hsl]] as const).map(([name, value]) => (
             <button key={name} type="button" tabIndex={-1} className="clipboard-kind__format" onClick={() => onPasteText(value)}>
@@ -67,7 +67,7 @@ export function ClipboardKindPane({ kind, source, linkPreview, onPasteText }: {
             <b>{text.linkCleaned}</b>{cleaned}
           </button>
         )}
-        {!linkPreview && <span className="clipboard-kind__hint">{text.linkOffline}</span>}
+        {!linkPreview && <span className="clipboard-kind__caption">{text.linkOffline}</span>}
       </div>
     );
   }

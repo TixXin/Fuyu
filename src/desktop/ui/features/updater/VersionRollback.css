@@ -20,7 +20,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.version-rollback__note {
+.version-rollback__detail {
   margin: 0;
   color: var(--color-text-subtle);
   font-size: 12px;

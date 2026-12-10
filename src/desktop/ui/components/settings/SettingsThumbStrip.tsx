@@ -67,7 +67,7 @@ export function SettingsThumbStrip<T extends string>({
           );
         })}
       </div>
-      {hint ? <p className="settings-thumbs__hint">{hint}</p> : null}
+      {hint ? <p className="settings-thumbs__current">{hint}</p> : null}
     </div>
   );
 }

@@ -52,7 +52,7 @@ function Card({ page, featureTone, name, hint, on, fresh, action, onSwitch, onOp
               {fresh ? <span className="settings-tabs__new">{t.categories.whatsNew.badge}</span> : null}
             </span>
           </button>
-          <span className="isf-card__hint">{hint}</span>
+          <span className="isf-card__summary">{hint}</span>
         </span>
         {onSwitch && <SettingsSwitch id={id} checked={Boolean(on)} onChange={onSwitch} />}
       </header>

@@ -1,6 +1,5 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { FolderOpen } from "lucide-react";
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsInlineConfirm } from "../../../components/settings/SettingsInlineConfirm";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
@@ -72,16 +71,10 @@ export function SoundPacksGroup({
     void openSoundPackFolder(pack.id).catch((error: unknown) => setStatus({ kind: "error", text: errorText(error) }));
   };
 
-  const footer = (
-    <>
-      <SettingsFootnote text={text.packsFooter} />
-      {status.kind === "done" && <p role="status">{status.text}</p>}
-      {status.kind === "error" && <p className="sound-packs__error" role="alert">{status.text}</p>}
-    </>
-  );
+  const footer = status.kind === "done" ? <p role="status">{status.text}</p> : status.kind === "error" ? <p className="sound-packs__error" role="alert">{status.text}</p> : null;
 
   return (
-    <SettingsGroup title={text.packsTitle} footer={footer}>
+    <SettingsGroup title={text.packsTitle} hint={text.packsFooter} footer={footer}>
       {packs.length === 0 && <SettingsRow searchable={false} title={<span className="sound-packs__empty">{text.packsEmpty}</span>} />}
       {packs.map((pack) => (
         <SettingsRow searchable={false}

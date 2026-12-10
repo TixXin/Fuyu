@@ -51,7 +51,7 @@ export function PanelEditor({ panel, library, selected, onSelect, onChange, stri
   };
 
   return (
-    <SettingsGroup title={text.title} footer={text.hint}>
+    <SettingsGroup title={text.title} hint={text.hint}>
       <PanelHead panel={panel} onChange={onChange} strip={strip} />
       <div className="panel-buckets">
         <section className="panel-bucket" data-bucket="in" aria-label={text.inPanel}>

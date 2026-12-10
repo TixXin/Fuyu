@@ -48,7 +48,7 @@ export async function checkBarUsage({ check, click, press, settle, within, all, 
   await press([...document.querySelectorAll<HTMLElement>("[data-plugin-detail='@fuyu/weather']")].pop()!, "Escape");
   await click(barRow("bar", "weather")?.querySelector(".plugin-bar__row"));
   await click(within("narrow-bar", "[data-bar-seg='clock']"));
-  const barSpills = all("narrow-bar", ".plugin-bar, .plugin-bar__map, .plugin-bar__row, .plugin-bar__actions, .plugin-bar__note").filter((element) => element.scrollWidth > element.clientWidth + 1);
+  const barSpills = all("narrow-bar", ".plugin-bar, .plugin-bar__map, .plugin-bar__row, .plugin-bar__actions, .plugin-bar__status, .plugin-bar__warning").filter((element) => element.scrollWidth > element.clientWidth + 1);
   check(islandLink("narrow-bar", "clock") && barSpills.length === 0, barSpills.length ? `Narrow: ${barSpills.map((element) => element.className).join(", ")} spill out sideways at 340 px` : "Narrow: the bar drawing, its rows and an open row's actions fit in 340 px");
   await click(within("narrow-bar", "[data-bar-seg='clock']"));
   localStorage.removeItem("fuyu-collapsed-items");

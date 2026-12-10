@@ -79,8 +79,8 @@ try {
     await act(async () => trigger?.click());
     return content;
   };
-  check((await hintText(host.querySelector<HTMLButtonElement>(".agent-remote__intro .settings-info-hint__trigger"))).includes("服务器上不用安装任何东西")
-    && host.querySelector(".agent-remote__intro .settings-footnote") !== null, "The page opens with what it does behind an info icon and what it needs");
+  check((await hintText(host.querySelector<HTMLButtonElement>(".agent-remote__banner .settings-info-hint__trigger"))).includes("服务器上不用安装任何东西")
+    && host.querySelector(".agent-remote__banner .settings-footnote") !== null, "The page opens with what it does behind an info icon and what it needs");
   check(row("devbox")?.textContent?.includes("来自 ~/.ssh/config") && row("devbox")?.textContent?.includes("3 个会话")
     && row("devbox")?.querySelector<HTMLInputElement>("[role='switch']")?.checked, "A chosen Host says where it comes from, when it was read and how many sessions it has");
   check(row("nas") && !row("nas")!.querySelector<HTMLInputElement>("[role='switch']")!.checked && !row("nas")!.querySelector(".agent-remote__remove"),

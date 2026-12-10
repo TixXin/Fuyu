@@ -83,7 +83,7 @@ export function PluginMenu({ label, items, outlined = false }: { label: string; 
                 <span className="plugin-menu__label">{item.label}</span>
                 {item.checked !== undefined ? <span className="plugin-menu__check" aria-hidden="true">{item.checked ? <Check size={14} strokeWidth={2.4} /> : null}</span> : null}
               </button>
-              {item.hint ? <div className="plugin-menu__hint">{item.hint}</div> : null}
+              {item.hint ? <div className="plugin-menu__effect">{item.hint}</div> : null}
             </div>
           ))}
         </div>

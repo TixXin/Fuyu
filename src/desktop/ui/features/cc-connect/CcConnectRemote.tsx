@@ -14,7 +14,7 @@ export function CcConnectRemote({ host, remote }: { host: string; remote: Return
 
   return (
     <>
-      {state?.reading ? <p className="settings-section__hint">{t.reading}</p> : null}
+      {state?.reading ? <p className="cc-connect-remote__status">{t.reading}</p> : null}
       {status ? (
         <div className="plugin-info">
           {status.exe ? <InfoRow label={t.program} value={status.exe} /> : null}
@@ -26,7 +26,7 @@ export function CcConnectRemote({ host, remote }: { host: string; remote: Return
       ) : null}
       {status && !status.exe ? <p className="plugin-card__error">{t.notFound}</p> : null}
       {status?.exe && !status.running ? <p className="plugin-card__error">{t.remoteNotRunning}</p> : null}
-      {status?.exe && projects.length === 0 ? <p className="settings-section__hint">{t.noProjects}</p> : null}
+      {status?.exe && projects.length === 0 ? <p className="cc-connect-remote__status">{t.noProjects}</p> : null}
       {state?.error ? <p className="plugin-card__error">{state.error}</p> : null}
       <div className="plugin-setting">
         <label className="plugin-setting__row">

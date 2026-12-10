@@ -18,7 +18,7 @@ export function AgentUsageFix({ onFix = defaultFix }: { onFix?: () => Promise<bo
     }
   };
   if (state === "done" || state === "error") {
-    return <span className={`agent-usage-fix__note agent-usage-fix__note--${state}`} role="status">{state === "done" ? text.fixed : text.fixFailed}</span>;
+    return <span className={`agent-usage-fix__status agent-usage-fix__status--${state}`} role="status">{state === "done" ? text.fixed : text.fixFailed}</span>;
   }
   return (
     <button type="button" className="agent-usage-fix" disabled={state === "working"} onClick={(event) => { event.stopPropagation(); void run(); }}>

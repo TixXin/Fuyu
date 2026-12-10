@@ -73,7 +73,7 @@ const dragsWindowAt = (x: number, y: number) => {
 const chooseLayout = async (layout: string) => {
   await click(".layout-switch__button");
   check(document.querySelectorAll(".layout-switch__item[role='menuitemradio']").length === 2, "The layout menu lists the island-first and classic layouts");
-  const hint = element(".layout-switch__hint").getBoundingClientRect();
+  const hint = element(".layout-switch__caption").getBoundingClientRect();
   check(!dragsWindowAt((hint.left + hint.right) / 2, (hint.top + hint.bottom) / 2), "Open popovers under the top bar do not drag the window");
   await click(`.layout-switch__item[data-layout='${layout}']`);
 };
@@ -99,7 +99,7 @@ try {
       && !menuItems[1]?.querySelector("em"),
     "The layout menu lists the classic sidebar first as default and island-first second",
   );
-  const initialHint = element(".layout-switch__hint").getBoundingClientRect();
+  const initialHint = element(".layout-switch__caption").getBoundingClientRect();
   check(!dragsWindowAt((initialHint.left + initialHint.right) / 2, (initialHint.top + initialHint.bottom) / 2), "Open popovers under the top bar do not drag the window");
   await click(".layout-switch__item[data-layout='island']");
   check(document.querySelector(".isf") && !document.querySelector(".settings-sidebar") && localStorage.getItem(SETTINGS_LAYOUT_STORAGE_KEY) === "island", "Choosing the island-first layout switches to it and remembers it");

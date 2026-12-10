@@ -146,7 +146,7 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
         {notes ? (
           <section className="market-notes" data-update-notes={notes.loading ? "loading" : notes.body ? "ready" : "none"}>
             <h4 className="market-notes__title">{copy.notes.title}</h4>
-            {notes.loading ? <p className="market-notes__note">{copy.notes.loading}</p> : notes.body ? <Markdown className="market-notes__body market-markdown" text={notes.body} onOpenLink={openHttpUrl} /> : <p className="market-notes__note">{copy.notes.none}</p>}
+            {notes.loading ? <p className="market-notes__status">{copy.notes.loading}</p> : notes.body ? <Markdown className="market-notes__body market-markdown" text={notes.body} onOpenLink={openHttpUrl} /> : <p className="market-notes__status">{copy.notes.none}</p>}
           </section>
         ) : null}
         {pending.fresh && kind !== "file" ? (

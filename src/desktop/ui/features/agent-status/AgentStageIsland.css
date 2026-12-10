@@ -34,7 +34,7 @@
   margin-bottom: 0;
 }
 
-.agent-stage-island__note {
+.agent-stage-island__status {
   margin: 0;
   padding: 10px 0;
   color: var(--text-3);
@@ -114,7 +114,7 @@
   font-size: 10.5px;
 }
 
-.agent-stage__note {
+.agent-stage__status {
   margin: 0;
   color: var(--color-text-subtle);
   font-size: 12px;

@@ -64,7 +64,7 @@ export function OfficialResetSettingsGroup() {
         : text.neverChecked);
 
   return (
-    <SettingsGroup title={text.title} footer={<SettingsFootnote text={text.footer} />}>
+    <SettingsGroup title={text.title} hint={text.hint} footer={<SettingsFootnote text={text.footer} />}>
       <SettingsToggleRow
         title={text.enabled}
         hint={text.enabledHint}

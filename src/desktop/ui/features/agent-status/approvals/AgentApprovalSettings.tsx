@@ -1,4 +1,3 @@
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../../i18n";
@@ -33,7 +32,7 @@ export function AgentApprovalSettings({ islandSettings, onIslandSettingsChange }
 
   return (
     <>
-      <SettingsGroup title={text.title} footer={<SettingsFootnote text={isMacOS ? text.hintMac : text.hint} />}>
+      <SettingsGroup title={text.title} hint={isMacOS ? text.hintMac : text.hint}>
         <SettingsToggleRow title={text.onIsland} checked={settings.onIsland} onChange={(onIsland) => setSettings({ ...settings, onIsland })} />
         {settings.onIsland && (
           <>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BadgeCheck, Check, Moon, RefreshCcw, Search, Sun } from "lucide-react";
 import { IslandPreview } from "../../components/island-preview/IslandPreview";
 import { SettingsChoice } from "../../components/settings/SettingsChoice";
-import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
+import { SettingsInfoHint } from "../../components/settings/SettingsInfoHint";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { takePendingSection } from "../../lib/settings/sectionFocus";
@@ -89,7 +89,9 @@ export function ThemeMarketPage({ settings, onSettingsChange, onSave }: {
 
   return (
     <section ref={section} className="settings-group plugins-panel theme-market">
-      <div className="settings-group__header"><h2 className="settings-group__title">{text.title}</h2></div>
+      <div className="settings-group__header">
+        <h2 className="settings-group__title settings-group__title--hinted">{text.title}<SettingsInfoHint content={text.hint} /></h2>
+      </div>
       <div className="plugin-market__header">
         <span className="plugin-market__status" aria-live="polite">{status}</span>
         <div className="theme-market__toolbar">
@@ -119,9 +121,9 @@ export function ThemeMarketPage({ settings, onSettingsChange, onSave }: {
         </div>
       </div>
       {failed ? <p className="plugin-card__error" role="alert">{text.loadFailed}</p> : null}
-      {themes === null && loading ? <p className="settings-section__hint">{text.loading}</p> : null}
-      {themes !== null && themes.length === 0 && !failed ? <p className="settings-section__hint">{text.empty}</p> : null}
-      {themes !== null && themes.length > 0 && shownLooks.length === 0 ? <p className="settings-section__hint">{text.noMatches}</p> : null}
+      {themes === null && loading ? <p className="theme-market__status">{text.loading}</p> : null}
+      {themes !== null && themes.length === 0 && !failed ? <p className="theme-market__status">{text.empty}</p> : null}
+      {themes !== null && themes.length > 0 && shownLooks.length === 0 ? <p className="theme-market__status">{text.noMatches}</p> : null}
       <div className="plugin-market__grid theme-market__grid">
         {shownLooks.map(({ theme, dual, applied }) => {
           const inUse = isThemeInUse(settings, theme);
@@ -193,9 +195,6 @@ export function ThemeMarketPage({ settings, onSettingsChange, onSave }: {
             </article>
           );
         })}
-      </div>
-      <div className="settings-group__footer">
-        <SettingsFootnote text={text.hint} />
       </div>
     </section>
   );

@@ -39,7 +39,7 @@ export function AppUsageCard() {
         {summary && summary.count > 0 ? <span className="monitor-chip">{text.processes(summary.count)}</span> : null}
       </header>
       {failed && !summary?.count ? (
-        <p className="plugin-diag__intro">{text.unavailable}</p>
+        <p className="plugin-diag__status">{text.unavailable}</p>
       ) : (
         <>
           <div className="plugin-metrics monitor-kpis">

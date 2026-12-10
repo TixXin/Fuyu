@@ -68,7 +68,7 @@ export function LayoutSwitch({
       </button>
       {open && (
         <div className="layout-switch__list" role="menu" aria-label={text.menu}>
-          <p className="layout-switch__hint">{text.menuHint}</p>
+          <p className="layout-switch__caption">{text.menuHint}</p>
           {items.map((item) => (
             <button
               key={item.id}

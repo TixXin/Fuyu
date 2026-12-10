@@ -27,7 +27,7 @@
   outline-offset: 1px;
 }
 
-.agent-provider-menu__hint {
+.agent-provider-menu__tip {
   margin-top: 3px;
   padding: 7px 10px 5px;
   color: rgba(var(--row-ink, 241, 240, 246), 0.62);

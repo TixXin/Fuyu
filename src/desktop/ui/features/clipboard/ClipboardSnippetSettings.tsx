@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsInput } from "../../components/settings/SettingsInput";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
@@ -52,7 +51,7 @@ export function ClipboardSnippetSettings() {
   return (
     <SettingsGroup
       title={text.title}
-      footer={<SettingsFootnote text={`${text.hintTitle}。${text.hint}`} />}
+      hint={<>{text.hintTitle}<br />{text.hint}</>}
       action={
         !draft ? (
           <SettingsLinkButton onClick={() => setDraft({ id: null, title: "", text: "" })}>

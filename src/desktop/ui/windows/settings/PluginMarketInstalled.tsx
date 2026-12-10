@@ -32,7 +32,7 @@ export function PluginMarketInstalled({ plugins, open, onToggle, categoryName, h
             {plugins.length > PEEK ? <span className="market-owned__more">+{plugins.length - PEEK}</span> : null}
           </span>
         )}
-        <span className="market-owned__hint">{open ? text.sections.hideInstalled : text.sections.showInstalled}</span>
+        <span className="market-owned__action">{open ? text.sections.hideInstalled : text.sections.showInstalled}</span>
       </button>
       {open ? (
         <div className="plugin-card market-updates market-owned__list" id={listId}>

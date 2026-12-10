@@ -1,5 +1,4 @@
 import { SettingsChoice } from "../../../components/settings/SettingsChoice";
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
@@ -48,7 +47,7 @@ export function PositionSettingsSection({
   const menuBarOptions = (["notch", "below"] as const).map((value) => ({ value, label: topBarLabels[value] }));
 
   return (
-    <SettingsGroup title={t.settings.position.title} footer={<SettingsFootnote text={`${t.settings.position.moveHint} ${t.settings.position.monitorHint}`} />}>
+    <SettingsGroup title={t.settings.position.title} hint={`${t.settings.position.moveHint} ${t.settings.position.monitorHint}`}>
       <div className="position-layout">
         <PositionDiagram monitor={settings.islandMonitor} edge={dockEdge} marginY={settings.marginY} menuBar={showTopBar ? settings.menuBarPlacement : null} />
         <div className="position-layout__rows">

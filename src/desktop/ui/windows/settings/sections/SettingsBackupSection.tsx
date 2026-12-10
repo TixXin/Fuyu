@@ -93,6 +93,7 @@ export function SettingsBackupSection({ onNote }: { onNote: (note: ReactNode) =>
     <>
       <SettingsRow
         title={text.save}
+        hint={isMacOS ? text.hintMac : text.hint}
         control={
           <SettingsLinkButton onClick={save}>
             <Download size={13} strokeWidth={2.2} aria-hidden="true" />

@@ -112,22 +112,26 @@
       "page": "generalData",
       "zh-CN": {
         "group": "数据",
-        "title": "数据文件夹"
+        "title": "数据文件夹",
+        "description": "待办、设置、剪贴板历史、插件和每日待办 Markdown 都放在这里。换到一个空文件夹时会把现有数据复制过去；换到已经有浮屿数据的文件夹（比如网盘里同步来的）就直接用它的。旧文件夹不会删除。重启岛屿后生效。"
       },
       "en": {
         "group": "Data",
-        "title": "Data folder"
+        "title": "Data folder",
+        "description": "Todos, settings, clipboard history, plugins and the daily todo Markdown live here. Moving to an empty folder copies the current data there; a folder that already has Fuyu data (synced from a cloud drive, say) is used as it is. The old folder is not deleted. Takes effect after a restart."
       }
     },
     {
       "page": "generalData",
       "zh-CN": {
         "group": "数据",
-        "title": "导出设置"
+        "title": "导出设置",
+        "description": "把外观、展开收起、快捷键、翻译、消息、AI Agent（提醒、审批、手机推送、声音）、歌词偏移、插件页面、更新等设置导出成一个文件，重装系统或换电脑后再导入。不包含待办、窗口位置和保存在 Windows 凭据管理器里的密钥与授权码。"
       },
       "en": {
         "group": "Data",
-        "title": "Export settings"
+        "title": "Export settings",
+        "description": "Export appearance, expand and tuck, shortcuts, translation, messages, AI Agent (alerts, approvals, phone push, sounds), lyrics offsets, plugin pages, updates and other settings to a file, and import it after reinstalling or on another computer. Todos, window positions, and keys and codes kept in Windows Credential Manager are not included."
       }
     },
     {
@@ -145,11 +149,13 @@
       "page": "generalData",
       "zh-CN": {
         "group": "",
-        "title": "崩溃诊断日志"
+        "title": "崩溃诊断日志",
+        "description": "原生闪退、WebView 崩溃、前端异常或插件宿主退出时，脱敏记录会自动写入数据文件夹下的 crash.log、webview-crashes.log、frontend-errors.log 与 plugin-host-errors.log（各保留最近 64 KB）。诊断摘要会自动替换用户路径并隐藏密钥与邮箱。"
       },
       "en": {
         "group": "",
-        "title": "Crash logs"
+        "title": "Crash logs",
+        "description": "Native crashes, WebView exits, frontend errors, and plugin host exits are recorded to crash.log, webview-crashes.log, frontend-errors.log, and plugin-host-errors.log in the data folder (capped at 64 KB each). Diagnostic summaries replace home paths and redact tokens and emails."
       }
     },
     {
@@ -157,12 +163,12 @@
       "zh-CN": {
         "group": "",
         "title": "兼容软渲染模式（WARP）",
-        "description": "绕过显卡硬件加速改用系统 WARP 软渲染（保持透明窗口），可缓解显卡驱动或虚拟显示软件导致的岛屿不显示、设置黑屏。"
+        "description": "绕过显卡硬件加速改用系统 WARP 软渲染（保持透明窗口），可缓解显卡驱动或虚拟显示软件导致的岛屿不显示、设置黑屏。也可以用 --software-rendering 启动参数临时启用。"
       },
       "en": {
         "group": "",
         "title": "Compatibility software rendering (WARP)",
-        "description": "Uses Windows WARP software rendering instead of hardware GPU acceleration while keeping window transparency. Helps recover from blank islands or black screens caused by GPU drivers or virtual display software."
+        "description": "Uses Windows WARP software rendering instead of hardware GPU acceleration while keeping window transparency. Helps recover from blank islands or black screens caused by GPU drivers or virtual display software. You can also launch with --software-rendering to turn it on once."
       }
     },
     {
@@ -940,8 +946,7 @@
           "Fixed width",
           "Top strip"
         ]
-      },
-      "since": "next"
+      }
     },
     {
       "page": "appearance",
@@ -977,8 +982,7 @@
           "Standard 38px",
           "Tall 44px"
         ]
-      },
-      "since": "next"
+      }
     },
     {
       "page": "appearance",
@@ -1116,8 +1120,7 @@
           "Floating pill",
           "Notch"
         ]
-      },
-      "since": "next"
+      }
     },
     {
       "page": "islandLayout",
@@ -1140,8 +1143,7 @@
           "Outer edges",
           "Centered"
         ]
-      },
-      "since": "next"
+      }
     },
     {
       "page": "islandLayout",
@@ -1154,8 +1156,7 @@
         "group": "Island shape & arrangement",
         "title": "Put items in the middle",
         "description": "The notch covers the middle, so Middle items go first on its right. Move the island below the menu bar and items such as the clock sit in the centre of the screen."
-      },
-      "since": "next"
+      }
     },
     {
       "page": "islandLayout",
@@ -1168,8 +1169,7 @@
         "group": "Size & details",
         "title": "Show right-side quick tuck dot",
         "description": "Shows the small edge-tuck dot on the far right when no session count is shown. Turning it off keeps pure centered layouts visually symmetrical."
-      },
-      "since": "next"
+      }
     },
     {
       "page": "islandLayout",
@@ -1292,8 +1292,7 @@
           "24-hour",
           "12-hour"
         ]
-      },
-      "since": "next"
+      }
     },
     {
       "page": "islandLayout",
@@ -1306,8 +1305,7 @@
         "group": "",
         "title": "Show seconds",
         "description": "When off, updates only on the minute to save power."
-      },
-      "since": "next"
+      }
     },
     {
       "page": "islandLayout",
@@ -1332,8 +1330,7 @@
           "Weekday",
           "Date & weekday"
         ]
-      },
-      "since": "next"
+      }
     },
     {
       "page": "islandLayout",
@@ -1354,8 +1351,7 @@
           "Open calendar",
           "Expand island"
         ]
-      },
-      "since": "next"
+      }
     },
     {
       "page": "islandLayout",
@@ -1918,8 +1914,7 @@
           "Ctrl",
           "Shift"
         ]
-      },
-      "since": "next"
+      }
     },
     {
       "page": "behavior",
@@ -1932,8 +1927,7 @@
         "group": "Opening",
         "title": "Open the panel on",
         "description": "Which page the panel shows first when it opens by hover, click or shortcut. Current activity follows what the collapsed bar is showing, such as a running agent, playing music or an upcoming meeting; then unread messages; otherwise Home. An urgent alert (such as an agent waiting for approval) always opens first"
-      },
-      "since": "next"
+      }
     },
     {
       "page": "behavior",
@@ -2035,8 +2029,7 @@
         "group": "Open and close",
         "title": "New notice glow",
         "description": "When a new notice arrives, the collapsed island's edge flashes twice in the source's color and a light ripple sweeps along its top and bottom. Buttons on a notice always take the click first instead of expanding the island (accidental-click guard); that stays on and is not affected by this switch"
-      },
-      "since": "next"
+      }
     },
     {
       "page": "behavior",
@@ -5780,8 +5773,7 @@
         "group": "Official quota reset subscriptions",
         "title": "Subscribe to official reset feeds",
         "description": "Poll official global resets, scheduled resets, and free reset cards for Codex, Antigravity, and Claude"
-      },
-      "since": "next"
+      }
     },
     {
       "page": "agentAlerts",
@@ -5794,8 +5786,7 @@
         "group": "Official quota reset subscriptions",
         "title": "Read Codex official usage & reset credits",
         "description": "Read-only lookup via ~/.codex/auth.json for fresher 5h/7d windows and banked reset credits (never writes or refreshes tokens; off by default)"
-      },
-      "since": "next"
+      }
     },
     {
       "page": "agentNoticeLook",
@@ -6625,8 +6616,7 @@
           "Move right",
           "Coexist"
         ]
-      },
-      "since": "next"
+      }
     },
     {
       "page": "islandLayout",
@@ -6647,8 +6637,7 @@
           "Left",
           "Center"
         ]
-      },
-      "since": "next"
+      }
     },
     {
       "page": "islandLayout",
@@ -6671,8 +6660,7 @@
           "Fixed width",
           "Top strip"
         ]
-      },
-      "since": "next"
+      }
     },
     {
       "page": "islandLayout",
@@ -6695,8 +6683,7 @@
           "Standard 38px",
           "Tall 44px"
         ]
-      },
-      "since": "next"
+      }
     },
     {
       "page": "behavior",

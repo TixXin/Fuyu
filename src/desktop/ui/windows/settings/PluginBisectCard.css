@@ -12,6 +12,13 @@
   gap: 2px;
 }
 
+.monitor-bisect__lead {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
 .monitor-bisect--active {
   display: block;
   padding: 14px 16px;

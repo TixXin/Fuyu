@@ -74,6 +74,7 @@ export function DataHomeSection({ onMoved, onNote }: { onMoved: (from: string, t
   return (
     <SettingsFolderRow
       title={text.title}
+      hint={text.hint}
       description={description}
       value={draft}
       readOnly={locked}

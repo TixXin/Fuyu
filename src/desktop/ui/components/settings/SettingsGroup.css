@@ -66,6 +66,10 @@
   transition: color var(--motion-medium) var(--motion-ease);
 }
 
+.settings-group__footer:empty {
+  display: none;
+}
+
 .settings-group__footer p {
   margin: 0;
 }

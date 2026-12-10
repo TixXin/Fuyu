@@ -2,7 +2,6 @@ import { useState, type ReactNode } from "react";
 import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { useTranslation } from "../../../i18n";
-import { isMacOS } from "../../../lib/platform";
 import { DataHomeSection } from "./DataHomeSection";
 import { SettingsBackupSection } from "./SettingsBackupSection";
 import { UpdateBackupsSection } from "./UpdateBackupsSection";
@@ -18,9 +17,8 @@ export function DataSettingsSection({ onMoved }: { onMoved: (from: string, to: s
         title={text.dataHome.groupTitle}
         footer={
           <>
-            <SettingsFootnote text={text.dataHome.hint} />
+            <SettingsFootnote text={text.dataHome.sharedWarning} />
             {homeNote}
-            <SettingsFootnote text={isMacOS ? text.backup.hintMac : text.backup.hint} />
             {backupNote}
           </>
         }

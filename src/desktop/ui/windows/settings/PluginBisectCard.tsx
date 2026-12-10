@@ -31,7 +31,7 @@ export function PluginBisectCard({ plugins, onBisect, onOpenPlugin }: {
         </span>
         <div className="monitor-bisect__copy">
           <h3 className="monitor-card__title">{text.bisectTitle}</h3>
-          <p className="plugin-diag__intro">{plugins.length > 0 ? text.bisectIntro : text.bisectNone}</p>
+          <p className="monitor-bisect__lead">{plugins.length > 0 ? text.bisectIntro : text.bisectNone}</p>
         </div>
         <button
           className="plugin-btn"

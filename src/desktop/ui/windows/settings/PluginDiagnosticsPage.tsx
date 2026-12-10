@@ -13,7 +13,7 @@ import { PluginProcessCard } from "./PluginProcessCard";
 import { BUILTIN_PAGES, megabytes, milliseconds } from "./pluginDisplay";
 import { installedEntries } from "./pluginEntries";
 import { formatMarketTime } from "./pluginMarketModel";
-import { cpuShare, filterMonitorRows, formatHeapLabel, heapShare, resourceCount, significantHeapGrowth, sortMonitorRows, summarizeMonitorRows, type MonitorFilter, type MonitorRow, type MonitorSortKey, type SortDirection } from "./pluginMonitorModel";
+import { cpuShare, filterMonitorRows, monitorRowId, formatHeapLabel, heapShare, resourceCount, significantHeapGrowth, sortMonitorRows, summarizeMonitorRows, type MonitorFilter, type MonitorRow, type MonitorSortKey, type SortDirection } from "./pluginMonitorModel";
 import { RuntimeBanner, SafeBanner } from "./PluginPageBanners";
 import { requestPluginDetail } from "./pluginPageHandoff";
 import { stateOf } from "./pluginServiceStatus";
@@ -234,7 +234,7 @@ export function PluginDiagnosticsView({ view, hostOff = false, now = Date.now(),
                       <td>
                         <span className="plugin-diag__name">
                           <span className={`plugin-diag__dot plugin-icon__dot--${row.dot}`} aria-hidden="true" />
-                          <span className="plugin-diag__id">{row.id}</span>
+                          <span className="plugin-diag__id">{monitorRowId(row)}</span>
                           {row.name !== row.id ? <span className="plugin-diag__name-text">{row.name}</span> : null}
                           <span className={`plugin-diag__kind${row.builtin ? "" : " plugin-diag__kind--plugin"}`}>
                             {row.builtin ? text.kindBuiltin : text.kindPlugin}

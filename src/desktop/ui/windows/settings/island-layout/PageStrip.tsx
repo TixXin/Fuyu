@@ -21,7 +21,7 @@ export function PageStrip({ rows, layout, save, current, onPick, pluginsListed }
   const customized = layout.order.length > 0 || layout.hidden.length > 0;
 
   return (
-    <SettingsGroup title={text.title} footer={text.hint}>
+    <SettingsGroup title={text.title} hint={text.hint}>
       <div className="layout-chips island-pages" role="listbox" aria-label={text.title}>
         {rows.map((row) => {
           const Icon = row.icon;
@@ -64,7 +64,7 @@ export function PageStrip({ rows, layout, save, current, onPick, pluginsListed }
           );
         })}
       </div>
-      {pluginsListed ? null : <p className="settings-section__hint">{text.loading}</p>}
+      {pluginsListed ? null : <p className="layout-chips__status">{text.loading}</p>}
       <div className="layout-chips__actions">
         <button className="layout-chips__reset" type="button" disabled={!customized} onClick={() => save(resetIslandPageOrder(layout))}>
           {text.reset}

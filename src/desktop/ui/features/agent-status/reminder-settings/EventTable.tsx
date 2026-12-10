@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { Monitor, Play, Smartphone, Volume2, type LucideIcon } from "lucide-react";
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
+import { SettingsInfoHint } from "../../../components/settings/SettingsInfoHint";
 import { SettingsSelect } from "../../../components/settings/SettingsSelect";
 import { SettingsSwitch } from "../../../components/settings/SettingsSwitch";
 import { useTranslation } from "../../../i18n";
@@ -193,7 +193,7 @@ export function EventTable({
   const offClass = (off: boolean) => (off ? "agent-event-table__cell agent-event-table__cell--off" : "agent-event-table__cell");
 
   return (
-    <SettingsGroup title={text.eventsTitle} footer={<SettingsFootnote text={`${table.footer} ${alerts.hint}`} />}>
+    <SettingsGroup title={text.eventsTitle} hint={`${table.footer} ${alerts.hint}`}>
       <div className="agent-event-table">
         <table>
           <thead>
@@ -222,8 +222,10 @@ export function EventTable({
             {TABLE_ROWS.map((row) => (
               <tr key={row.id} className={rowClass(row)} onClick={pick(row)}>
                 <th scope="row" className="agent-event-table__event">
-                  <span className="agent-event-table__title">{table.events[row.id].title}</span>
-                  <span className="agent-event-table__hint">{table.events[row.id].hint}</span>
+                  <span className="agent-event-table__title">
+                    {table.events[row.id].title}
+                    <SettingsInfoHint content={table.events[row.id].hint} />
+                  </span>
                 </th>
                 <td className="agent-event-table__cell">{island(row)}</td>
                 <td className={offClass(soundOff)}>{sound(row)}</td>

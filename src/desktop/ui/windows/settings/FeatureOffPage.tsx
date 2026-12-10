@@ -16,7 +16,7 @@ export function FeatureOffPage({
   return (
     <div className="feature-off" data-feature={feature} data-search="off">
       <FeatureHeader feature={feature} icon={settingsCategoryIcon(feature)} off />
-      <div className="feature-off__note">
+      <div className="feature-off__status">
         <p>{text.offNote}</p>
         <div className="feature-off__actions">
           {onEnable ? (

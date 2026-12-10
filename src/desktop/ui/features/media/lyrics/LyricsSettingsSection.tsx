@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "../../../i18n";
 import { SettingsFolderRow } from "../../../components/settings/SettingsFolderRow";
-import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { SettingsSliderRow } from "../../../components/settings/SettingsSliderRow";
@@ -76,7 +75,7 @@ export function LyricsSettingsSection({
   }
 
   return (
-    <SettingsGroup title={text.title} footer={<SettingsFootnote text={text.hint} />}>
+    <SettingsGroup title={text.title} hint={text.hint}>
       <SettingsFolderRow
         title={text.folder}
         hint={text.folderHint}

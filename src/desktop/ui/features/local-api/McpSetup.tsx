@@ -30,7 +30,7 @@ export function McpSetup({ disabled = false }: { disabled?: boolean }) {
   };
 
   return (
-    <SettingsGroup title={t.title} footer={<SettingsFootnote text={error ? errorText(error) : t.hint} />}>
+    <SettingsGroup title={t.title} hint={t.hint} footer={error ? <SettingsFootnote text={errorText(error)} /> : undefined}>
       <SettingsRow
         title={<SettingsIconTitle icon={<Terminal size={14} strokeWidth={2} />}>{t.command}</SettingsIconTitle>}
         hint={command ? t.commandHint : undefined}

@@ -99,7 +99,7 @@ export function SourcesSection({ settings, qqNotifications, wechatReminders, imS
       )}
       <SettingsGroup
         title={labels.mainTitle}
-        footer={mainHint ? <SettingsFootnote text={mainHint} /> : undefined}
+        hint={mainHint || undefined}
       >
         {hasQQ && <QQSourceRows controller={qqNotifications} />}
         {hasWeChat && <WeChatSourceRows controller={wechatReminders} />}

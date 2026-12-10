@@ -97,6 +97,7 @@ export type SettingsTodoText = {
   rotationSeconds: string;
   projects: string;
   projectsHint: string;
+  projectsNote: string;
   projectsEmpty: string;
   newProject: string;
   addProject: string;
@@ -236,7 +237,8 @@ export const zhCN: SettingsTodoText = {
   rotateTodos: "多任务流动",
   rotationSeconds: "每个任务停留时间（秒）",
   projects: "项目",
-  projectsHint: "待办页的筛选条和新建待办时可选这些项目，没选项目的待办归「临时」。改名会连同计划中和历史归档里的待办一起改，已保存的每日 Markdown 会重写；删除项目后，它今天和计划中的待办归到「临时」，历史归档不变。",
+  projectsHint: "待办页的筛选条和新建待办时可选这些项目，没选项目的待办归「临时」。改名会连同计划中和历史归档里的待办一起改；删除项目不动历史归档。",
+  projectsNote: "改名会重写已保存的每日 Markdown；删除后它的待办归到「临时」。",
   projectsEmpty: "还没有项目。在下面输入名字，或在待办页点筛选条上的 +。",
   newProject: "新项目名，回车添加",
   addProject: "添加",
@@ -376,7 +378,8 @@ export const en: SettingsTodoText = {
   rotateTodos: "Rotate through pending tasks",
   rotationSeconds: "Time per task (seconds)",
   projects: "Projects",
-  projectsHint: "The todo page's filter and new tasks offer these projects; a task without one is in the Inbox. Renaming one renames it in planned tasks and the archive too, and saved daily Markdown is written again; removing one moves its tasks of today and later to the Inbox and leaves the archive as it was.",
+  projectsHint: "The todo page's filter and new tasks offer these projects; a task without one is in the Inbox. Renaming one renames it in planned tasks and the archive too; removing one leaves the archive as it was.",
+  projectsNote: "Renaming rewrites saved daily Markdown; removing one moves its tasks to the Inbox.",
   projectsEmpty: "No projects yet. Type a name below, or press + on the todo page's filter.",
   newProject: "New project name, Enter to add",
   addProject: "Add",

@@ -73,7 +73,7 @@ try {
   await act(async () => referenceTrigger?.click());
   const referenceText = document.querySelector("[data-usage-reference]")?.textContent ?? "";
   await act(async () => referenceTrigger?.click());
-  check(!usage?.querySelector(".plugin-diag__intro") && referenceText.includes("430 MB") && [t.page.diagnostics.self.memoryTitle, t.page.diagnostics.self.memoryTitleMac].includes(usage?.querySelector("[data-usage='memory']")?.closest(".plugin-metric")?.getAttribute("title") ?? ""), "It names the measure and gives the idle numbers to compare with");
+  check(!usage?.querySelector(".plugin-diag__status") && referenceText.includes("430 MB") && [t.page.diagnostics.self.memoryTitle, t.page.diagnostics.self.memoryTitleMac].includes(usage?.querySelector("[data-usage='memory']")?.closest(".plugin-metric")?.getAttribute("title") ?? ""), "It names the measure and gives the idle numbers to compare with");
   const allCpuReady = () => {
     const meters = [...gallery.querySelectorAll<HTMLElement>("[data-app-usage] [data-usage='cpu']")];
     return meters.length === STAGES.length && meters.every((meter) => meter.textContent === "0.0%");
@@ -89,7 +89,7 @@ try {
   const ids = rows().map((row) => row.dataset.diagRow!);
   check(ipc.builtins.every((builtin) => ids.includes(builtin.id)) && ids.includes("@fuyu/weather") && !ids.includes("counter"), "Show all lists every built-in module next to installed plugins");
   const nameParts = (id: string) => [...(safe.querySelector(`[data-diag-row='${id}'] .plugin-diag__name`)?.querySelectorAll(".plugin-diag__id, .plugin-diag__name-text") ?? [])].map((part) => part.textContent).join("|");
-  check(nameParts("agents") === `agents|${t.builtinNames.agents}` && nameParts(PLUGIN.weather.id) === `${PLUGIN.weather.id}|${locale === "en" ? "Weather" : "天气"}` && nameParts(PLUGIN.feeds.id) === `${PLUGIN.feeds.id}|${PLUGIN.feeds.name}`, "Every row shows its id, then its display name when it has one");
+  check(nameParts("agents") === `@fuyu/agents|${t.builtinNames.agents}` && nameParts(PLUGIN.weather.id) === `${PLUGIN.weather.id}|${locale === "en" ? "Weather" : "天气"}` && nameParts(PLUGIN.feeds.id) === `${PLUGIN.feeds.id}|${PLUGIN.feeds.name}`, "Every row shows its id, then its display name when it has one");
   await click(safe.querySelector("[data-diag-row='agents']"));
   check(opened.includes("safe:agents"), "Clicking a built-in module opens its own settings page");
   await click(safe.querySelector(`[data-diag-row='${PLUGIN.feeds.id}']`));

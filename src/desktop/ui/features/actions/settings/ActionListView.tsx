@@ -107,7 +107,7 @@ export function ActionListView({
               <button key={key} className="actions-template" type="button" role="listitem" data-template={key} onClick={() => onCreate(key)}>
                 <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
                 <span className="actions-template__title">{t.templates[key].title}</span>
-                <span className="actions-template__hint">{t.templates[key].hint}</span>
+                <span className="actions-template__caption">{t.templates[key].hint}</span>
               </button>
             );
           })}
@@ -123,7 +123,7 @@ export function ActionListView({
               <button key={key} className="actions-template" type="button" role="listitem" data-sample={key} title={hint} onClick={() => onCreate(key)}>
                 <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
                 <span className="actions-template__title">{textOf(doc.title, lang)}</span>
-                <span className="actions-template__hint actions-template__hint--clamp">{hint}</span>
+                <span className="actions-template__caption actions-template__caption--clamp">{hint}</span>
               </button>
             );
           })}

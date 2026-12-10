@@ -11,7 +11,7 @@ export function ActionField({ label, htmlFor, hint, invalid = false, wide = fals
         <span className="actions-field__label">{label}</span>
       )}
       {children}
-      {hint ? <span className="actions-field__hint">{hint}</span> : null}
+      {hint ? <span className="actions-field__help">{hint}</span> : null}
     </div>
   );
 }

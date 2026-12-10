@@ -95,6 +95,7 @@ export type SettingsAgentNoticeText = {
   };
   officialReset: {
     title: string;
+    hint: string;
     footer: string;
     enabled: string;
     enabledHint: string;
@@ -277,7 +278,8 @@ export const zhCN: SettingsAgentNoticeText = {
   },
   officialReset: {
     title: "官网重置额度订阅",
-    footer: "只读取公开追踪源（allresets.com，按厂降级 didcodexreset.com / agyreset.com / claude-reset.com），不登录账号也不自动消耗重置卡。首次开启会静默建立基线，不补推历史旧公告。",
+    hint: "追踪源是 allresets.com，按厂降级到 didcodexreset.com / agyreset.com / claude-reset.com。首次开启会静默建立基线，不补推历史旧公告。",
+    footer: "只读公开追踪源，不登录账号，也不自动消耗重置卡。",
     enabled: "订阅官网重置公告",
     enabledHint: "定时检查 Codex、Antigravity 与 Claude 的官方全员重置、预告与免费重置卡动态",
     providerTitle: (name) => `订阅 ${name}`,
@@ -478,7 +480,8 @@ export const en: SettingsAgentNoticeText = {
   },
   officialReset: {
     title: "Official quota reset subscriptions",
-    footer: "Reads public tracker feeds only (allresets.com, with per-provider fallback to didcodexreset.com, agyreset.com, and claude-reset.com). No account sign-in or automatic redemption. Enabling silently records the current baseline without replaying past posts.",
+    hint: "The feed is allresets.com, with per-provider fallback to didcodexreset.com, agyreset.com, and claude-reset.com. Enabling silently records the current baseline without replaying past posts.",
+    footer: "Reads public tracker feeds only: no account sign-in and no automatic redemption.",
     enabled: "Subscribe to official reset feeds",
     enabledHint: "Poll official global resets, scheduled resets, and free reset cards for Codex, Antigravity, and Claude",
     providerTitle: (name) => `Subscribe to ${name}`,

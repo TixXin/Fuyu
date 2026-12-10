@@ -22,7 +22,7 @@ export async function checkAgentNoticeSettings(check: (condition: unknown, messa
   const deskButton = (label: string) => [...(desk()?.querySelectorAll("button") ?? [])].find((button) => button.textContent?.startsWith(label));
   const play = () => document.querySelector<HTMLButtonElement>(".agent-reminder-stage__play");
   const tryOnIsland = () => document.querySelector<HTMLButtonElement>(".agent-reminder-stage__try");
-  const stageNote = () => document.querySelector(".agent-reminder-stage__note")?.textContent ?? "";
+  const stageNote = () => document.querySelector(".agent-reminder-stage__caption")?.textContent ?? "";
   const tests = () => emittedTo.filter((sent) => sent.event === "agent-test-notice").map((sent) => ({ label: sent.label, ...(sent.payload as { id: number; event: string; sessions: unknown[]; request: unknown }) }));
   const toggle = (key: string) => document.querySelector<HTMLInputElement>(`#agent-reminder-${key}`);
   const soundSwitch = (name: string) => document.querySelector<HTMLInputElement>(`#agent-sound-${name}`);

@@ -200,7 +200,7 @@ export function ActionScheduleEditor({
               aria-label={t.intervalLabel}
               onChange={(event) => setIntervalMinutes(event.target.value)}
             />
-            <span className="action-schedules__hint">{t.intervalUnit}</span>
+            <span className="action-schedules__unit">{t.intervalUnit}</span>
           </div>
           <div className="action-schedules__chips">
             {INTERVAL_PRESETS.map((minutes) => (
@@ -289,7 +289,7 @@ export function ActionScheduleEditor({
             ))}
           </ol>
         ) : (
-          <span className="action-schedules__hint">{t.previewEmpty}</span>
+          <span className="action-schedules__empty">{t.previewEmpty}</span>
         )}
       </div>
 

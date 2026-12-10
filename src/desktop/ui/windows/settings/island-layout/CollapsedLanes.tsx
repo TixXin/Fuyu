@@ -159,7 +159,7 @@ export function CollapsedLanes({ layout, editor, notch, frame, styled, selected,
   const menuItem = menu ? byId.get(menu.id) : undefined;
 
   return (
-    <SettingsGroup title={t.title} footer={t.hint}>
+    <SettingsGroup title={t.title} hint={t.hint}>
       <div className="collapsed-lanes" ref={root} data-dragging={drag ? "" : undefined} data-notch={notch || undefined} data-fold-empty={!showEmpty && empty > 0 ? "" : undefined}>
         <p className="collapsed-lanes__keys">{text.keys}</p>
         <div className="collapsed-lanes__bucket">

@@ -24,7 +24,7 @@ function SessionTitleSection({ settings, onSettingsChange }: AgentSectionProps) 
 
   return (
     <>
-      <SettingsGroup title={text.lightSectionTitle} footer={text.lightSectionHint}>
+      <SettingsGroup title={text.lightSectionTitle} hint={text.lightSectionHint}>
         <IslandPlacementRow item="status-light" />
       </SettingsGroup>
       <SettingsGroup title={text.sessionTitleSection}>

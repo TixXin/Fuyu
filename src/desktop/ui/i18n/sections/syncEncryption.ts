@@ -1,5 +1,6 @@
 export type SyncEncryptionText = {
   groupTitle: string;
+  hint: string;
   footnote: string;
   rowTitle: string;
   badges: {
@@ -63,8 +64,8 @@ export type SyncEncryptionText = {
 
 export const zhCN: SyncEncryptionText = {
   groupTitle: "端到端加密",
-  footnote:
-    "口令经 Argon2id（64 MiB、3 轮）派生密钥封装随机数据密钥，数据用 XChaCha20-Poly1305 加密且绑定远端路径与格式版本；解开的数据密钥仅存本机系统钥匙串，口令本身永不落盘。",
+  hint: "口令经 Argon2id（64 MiB、3 轮）派生密钥封装随机数据密钥，数据用 XChaCha20-Poly1305 加密且绑定远端路径与格式版本。",
+  footnote: "解开的数据密钥只存本机系统钥匙串，口令本身永不落盘。",
   rowTitle: "端到端加密",
   badges: {
     off: "默认关闭",
@@ -134,8 +135,8 @@ export const zhCN: SyncEncryptionText = {
 
 export const en: SyncEncryptionText = {
   groupTitle: "End-to-end encryption",
-  footnote:
-    "Your passphrase derives a wrapping key via Argon2id (64 MiB, 3 rounds) to protect a random data key; device files use XChaCha20-Poly1305 bound to remote path and schema version, while the unlocked data key stays in your OS keychain.",
+  hint: "Your passphrase derives a wrapping key via Argon2id (64 MiB, 3 rounds) to protect a random data key; device files use XChaCha20-Poly1305 bound to remote path and schema version.",
+  footnote: "The unlocked data key stays in your OS keychain, and the passphrase is never written to disk.",
   rowTitle: "End-to-end encryption",
   badges: {
     off: "Off by default",
