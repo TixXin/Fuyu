@@ -23,6 +23,8 @@ src/desktop/tauri/tauri.release.conf.json
 *.tsbuildinfo
 /src/desktop/ui/vite.config.js
 /src/desktop/ui/vite.config.d.ts
+/vite.config.js
+/vite.config.d.ts
 /.vite/
 
 *.key
