@@ -5,7 +5,7 @@ import { readRecord, verifiedAt } from "../mq/verify.mjs";
 import { mergedWith } from "../mq/upto.mjs";
 import { git, mainCheckoutOf, tryGit } from "../mq/settings.mjs";
 import { createNotifier } from "./notify.mjs";
-import { readVersion, VERSION_FILES } from "./versions.mjs";
+import { readVersion, VERSION_FILES, writeVersion } from "./versions.mjs";
 
 const REPO = "TixXin/fuyu";
 const SNAPSHOT = "tests/regression/snapshots/release/version-history.html";
@@ -20,6 +20,17 @@ export const locallyVerified = (record, sha) => record?.sha === sha && LOCAL_STE
 
 export function releaseFiles(version) {
   return [...Object.values(VERSION_FILES), `docs/releases/v${version}.md`, ...SETTINGS_INDICES, SNAPSHOT];
+}
+
+export function onlyVersionBump(kind, before, after) {
+  const version = readVersion(kind, after);
+  return Boolean(version) && readVersion(kind, before) !== null && writeVersion(kind, before, version) === after;
+}
+
+export function skipsRustMacos(files, bumpOnly) {
+  const kinds = Object.fromEntries(Object.entries(VERSION_FILES).map(([kind, path]) => [path, kind]));
+  const passive = new Set([...SETTINGS_INDICES, SNAPSHOT]);
+  return files.length > 0 && files.every((file) => file.startsWith("docs/") || passive.has(file) || (kinds[file] !== undefined && bumpOnly(kinds[file], file)));
 }
 
 export function versionCommitProblem({ subject, files, version }) {
@@ -57,12 +68,13 @@ function open({ body, unverified }) {
   const touched = git(["diff", "--name-only", `origin/main...${rev}`]).split("\n").filter(Boolean);
   const onlyRelease = touched.every((file) => releaseFiles(version).includes(file) || /(^docs\/|\.md$)/.test(file));
   const already = unverified || onlyRelease || verifiedAt(readRecord(main), rev) || locallyVerified(readRecord(main), rev);
-  const macLabel = process.platform === "darwin" && !unverified && !onlyRelease;
+  const bumpOnly = (kind, file) => onlyVersionBump(kind, tryGit(["show", `origin/main:${file}`]).out, tryGit(["show", `${rev}:${file}`]).out);
+  const macLabel = (process.platform === "darwin" && !unverified && !onlyRelease) || skipsRustMacos(touched, bumpOnly);
   const branch = `land/TixXin/release-${version}`;
   const ref = `refs/heads/${branch}`;
   const current = tryGit(["ls-remote", "origin", ref]).out.split(/\s+/)[0] ?? "";
   if (!run("git", ["push", `--force-with-lease=${ref}:${current}`, "origin", `${rev}:${ref}`])) throw new Error(`Could not push ${branch}.`);
-  if (macLabel) spawnSync("gh", ["label", "create", MAC_VERIFIED, "--repo", REPO, "--force", "--color", "0e8a16", "--description", "Release PR verified on a Mac: CI skips rust-macos"], { encoding: "utf8" });
+  if (macLabel) spawnSync("gh", ["label", "create", MAC_VERIFIED, "--repo", REPO, "--force", "--color", "0e8a16", "--description", "Release PR verified on a Mac, or only bumping the version and docs: CI skips rust-macos"], { encoding: "utf8" });
   const listed = spawnSync("gh", ["pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number,url", "--jq", ".[0].url // \"\""], { encoding: "utf8" });
   let url = listed.stdout?.trim();
   if (!url) {
@@ -71,6 +83,7 @@ function open({ body, unverified }) {
     url = made.stdout.trim().split("\n").pop();
   } else {
     spawnSync("gh", ["pr", "edit", url, "--repo", REPO, "--title", `Release ${version}`, "--body-file", body, ...(macLabel ? ["--add-label", MAC_VERIFIED] : [])], { encoding: "utf8" });
+    if (!macLabel) spawnSync("gh", ["pr", "edit", url, "--repo", REPO, "--remove-label", MAC_VERIFIED], { encoding: "utf8" });
   }
   const carried = Number(tryGit(["rev-list", "--count", "--no-merges", `origin/main..${rev}`]).out || 0);
   const notify = createNotifier({ prefix: `Fuyu v${version} · ` });
