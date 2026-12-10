@@ -26,7 +26,14 @@ export function ciVerdict(runs, jobs) {
 function look(github, branch, rev) {
   const runs = github.runs(branch).filter((run) => run.headSha === rev);
   const jobs = runs.flatMap((run) => github.runJobs(run.databaseId));
-  return { url: runs[0]?.url ?? "", verdict: ciVerdict(runs, jobs) };
+  return { url: runs[0]?.url ?? "", verdict: ciVerdict(runs, jobs), runs, jobs };
+}
+
+export function onlyCancelled(runs, jobs) {
+  const bad = (item) => FAILED.has(item.conclusion);
+  const failedJobs = jobs.filter(bad);
+  const failedRuns = runs.filter((run) => run.status === "completed" && bad(run));
+  return failedJobs.length + failedRuns.length > 0 && [...failedJobs, ...failedRuns].every((item) => item.conclusion === "cancelled");
 }
 
 export function pushDraftPr({ github = realGitHub, host = null, aliases = null, head = "HEAD", branch = INTEGRATION_BRANCH, what = `本地 ${branch}`, tag = "verify", fallbackTry = pushTry } = {}) {
@@ -91,6 +98,7 @@ export async function runCi({ sha, github = realGitHub, remote = remoteGit, host
   const { rev, remoteBranch, keepBranch = false } = pushed;
   const start = now();
   let url = "";
+  let reran = false;
   for (;;) {
     let seen = null;
     try {
@@ -101,6 +109,20 @@ export async function runCi({ sha, github = realGitHub, remote = remoteGit, host
     }
     const verdict = seen?.verdict;
     if (verdict?.state === "passed") return finish(remote, remoteBranch, true, "", url, true, keepBranch);
+    if (verdict?.state === "failed" && !reran && onlyCancelled(seen.runs, seen.jobs)) {
+      if (verdict.finished) {
+        const ids = seen.runs.filter((run) => run.conclusion === "cancelled" || run.status === "completed").map((run) => run.databaseId);
+        try {
+          for (const id of new Set(ids)) github.rerunFailed(id);
+          reran = true;
+          console.log(`[verify] CI 被取消了（${verdict.failed.join("、")}），已 gh run rerun --failed 重跑一次，接着等${url ? `：${url}` : ""}`);
+        } catch (error) {
+          return finish(remote, remoteBranch, false, `CI 被取消，重跑也没发起来：${`${error.stderr ?? error.message}`.trim().split("\n")[0]}`, url, true, keepBranch);
+        }
+      } else state.lastLine = `有 job 被取消，等这次跑完后重跑${url ? ` · ${url}` : ""}`;
+      await sleep(POLL_MS);
+      continue;
+    }
     if (verdict?.state === "failed") return finish(remote, remoteBranch, false, `挂了：${verdict.failed.join("、")}`, url, verdict.finished, keepBranch);
     const waited = now() - start;
     if (verdict?.state === "none" && waited > START_LIMIT_MS) return { ok: false, detail: `CI 没在 ${remoteBranch} 上跑起来，稍后 gh run list --branch ${remoteBranch} 看` };
