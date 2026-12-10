@@ -1,6 +1,6 @@
 ---
 status: active
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-10
 ---
 
 # 开发与合入流程
@@ -30,6 +30,7 @@ last_reviewed: 2026-12-08
 | 门禁钩子怎么拦、怎么加一行、怎么关 | [workflow/gate.md](workflow/gate.md) | 「门禁钩子」 |
 | 开发版和正式版同时开、Mac 开发版签名、谁让谁 | [workflow/dev-and-release.md](workflow/dev-and-release.md) | 「开发版和正式版同时开」 |
 | 开发版启动、land、同步、CI 出问题 | [workflow/troubleshooting.md](workflow/troubleshooting.md) | 「排障」 |
+| v0.3.17-beta.4 发版为什么用了 2 小时：时间轴、暴露的问题、已修和待修的整改、提速方案 | [workflow/release-retro-v0.3.17-beta.4.md](workflow/release-retro-v0.3.17-beta.4.md) | 「端到端时间轴与耗时拆解」「本次暴露的问题」「整改措施」「提速与流程优化」 |
 | 常驻调度守护进程（`scripts/orchestrator/`）怎么抢租约、回收崩溃 | [workflow/orchestrator.md](workflow/orchestrator.md) | 全文 |
 | 为什么不用 lane、旧机器怎么迁（历史，平时不用读） | [history/lanes.md](history/lanes.md) | 「为什么不再用 lane」「从 lane 迁过来」 |
 

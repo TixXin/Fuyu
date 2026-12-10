@@ -1,6 +1,6 @@
 ---
 status: active
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-10
 ---
 
 # 发版：构建在 GitHub，签名在本地（F35）
@@ -41,6 +41,8 @@ Environment `release` 只允许 `main`（2026-11-14 建）。证书文件在 Mac
 ## 提速（F37，2026-11-14）
 
 0.3.8 的实际用时：版本号 PR 4 分钟，Windows CI 6.6 分钟，Mac CI 5.8 分钟（两边同时），下载、签名、上传约 1.2 分钟，冒烟测试 49 秒；写正式版说明另外约 15 分钟。
+
+**这个基准已过时（2026-12-10 更新）**：2026-12 第二周的发版构建，Windows 每次 10–15 分钟（Rust 缓存命中时单 Build 步骤约 11.6 分钟），Mac 有缓存时约 11–12 分钟。v0.3.17-beta.4 的 Mac 没有 Rust 缓存（当天 Tauri 目录搬到 `src/desktop/tauri`，缓存键变了），全量编译 17.7 分钟；下一版应已恢复。关键路径上更大的变数是 GitHub 的 macOS arm64 机器排队：那一版 7 次 Mac 任务里 6 次排 15 分钟没排到被取消，端到端用了约 2 小时。时间轴、问题和整改见 [workflow/release-retro-v0.3.17-beta.4.md](workflow/release-retro-v0.3.17-beta.4.md)。
 
 - **预构建**：`pnpm release:prebuild`（`scripts/release/prebuild.mjs`）在版本号提交推上 `land/…` 分支之后马上触发两边的构建（`pnpm release:open` 开完 PR 自动跑它，D121.6），把版本号、提交、代码树和两次运行的编号记在 `src/desktop/tauri/target/publish/prebuild.json`。PR 合入后 `pnpm release` 比较合并提交的代码树：一样就下载这两次运行的产物（签名仍在本机），不一样（合入时 `main` 又进了别的提交）就照常重新构建；`--no-prebuild` 强制重新构建。构建和 PR 的 CI 重叠，一次发版约省 4–5 分钟。发布成功后删掉记录。
 - **提前下载（D119，2026-11-22）**：`pnpm release:prebuild` 记下两次运行后，默认起一个后台进程（`scripts/release/prefetch.mjs`），等两个构建跑完就把 Windows、Mac 两份产物**同时**下载、用本机私钥签名到 `src/desktop/tauri/target/publish/prebuilt/<Windows 运行编号>/`，每份写一个清单记下每个文件的 SHA-256 和各段用时，日志在同目录的 `download.log`；`--no-download` 关掉。`pnpm release` 用预构建时：后台还在下就等它下完；没下或下失败的那份当场两份并行再下一次；清单的运行编号、版本对得上、拷进发布目录后哈希也对得上才用（日志里有 `downloaded and signed ahead`），否则照旧下载。发布成功后连同 `prebuild.json` 一起删掉。
