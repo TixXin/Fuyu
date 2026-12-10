@@ -1,0 +1,25 @@
+{
+  "name": "@fuyu/mobile-relay",
+  "version": "0.1.0",
+  "description": "Zero-dependency stateless E2EE blind WebSocket relay for Fuyu mobile remote control",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "private": true,
+  "main": "./src/relay.mjs",
+  "bin": {
+    "fuyu-mobile-relay": "./src/cli.mjs"
+  },
+  "exports": {
+    ".": "./src/relay.mjs",
+    "./config": "./src/config.mjs",
+    "./protocol": "./src/protocol.mjs",
+    "./ws": "./src/ws.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node ./src/cli.mjs",
+    "test": "node --test ./test/*.test.mjs"
+  }
+}
