@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, type ComponentType } from "react";
+import { lazy, useEffect, useLayoutEffect, type ComponentType } from "react";
 import { FeaturePageLink } from "../../../components/settings/FeaturePageLink";
 import { useTranslation } from "../../../i18n";
 import { onSectionFocus } from "../../../lib/settings/sectionFocus";
@@ -12,10 +12,12 @@ import { useBuiltinPlugins } from "../../plugin-kernel/useBuiltinPlugins";
 import { announceSaveDirectorySetting, holdSaveDirectorySetting } from "../saveDirectoryStore";
 import { TodoCountStyleRow } from "../TodoCountStyleRow";
 import { TodoShortcutSection } from "../TodoShortcutSection";
-import { TodosSettingsPage, type TodoSettingsTab } from "../TodosSettingsPage";
+import type { TodoSettingsTab } from "../TodosSettingsPage";
 import { useSaveDirectorySetting } from "../useSaveDirectorySetting";
 import { useTodoQuickAddShortcut } from "../useTodoShortcut";
 import { OWNER } from "./owner.ts";
+
+const TodosSettingsPage = lazy(() => import("../TodosSettingsPage").then((m) => ({ default: m.TodosSettingsPage })));
 
 type PageProps = {
   settings: IslandSettings;

@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import { FeaturePageLink } from "../../../components/settings/FeaturePageLink";
 import { useTranslation } from "../../../i18n";
 import type { IslandSettings } from "../../../lib/settings/types";
@@ -5,9 +6,10 @@ import { useReportShortcutOwners } from "../../../lib/shortcut/useReportShortcut
 import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
 import { settingsRunners, shortcutSections, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
 import { useVoiceInputSettings } from "../useVoiceInputSettings";
-import { VoiceInputSettingsPage } from "../VoiceInputSettingsPage";
 import { VoiceInputShortcutGroup } from "../VoiceInputShortcutGroup";
 import { OWNER } from "./owner.ts";
+
+const VoiceInputSettingsPage = lazy(() => import("../VoiceInputSettingsPage").then((m) => ({ default: m.VoiceInputSettingsPage })));
 
 type PageProps = {
   settings: IslandSettings;

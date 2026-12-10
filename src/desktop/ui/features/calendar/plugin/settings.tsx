@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { lazy, type ComponentType } from "react";
 import { FeaturePageLink } from "../../../components/settings/FeaturePageLink";
 import { useTranslation } from "../../../i18n";
 import type { IslandSettings } from "../../../lib/settings/types";
@@ -8,10 +8,12 @@ import { isBuiltinEnabled, switchBuiltinPlugin } from "../../plugin-kernel/built
 import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
 import { settingsRunners, settingsSections, shortcutSections, type SettingsRunnerProps, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
 import { useBuiltinPlugins } from "../../plugin-kernel/useBuiltinPlugins";
-import { CalendarSettingsPage, type CalendarSettingsTab } from "../CalendarSettingsPage";
+import type { CalendarSettingsTab } from "../CalendarSettingsPage";
 import { CalendarShortcutSection } from "../CalendarShortcutSection";
 import { useCalendarJoinShortcut } from "../useCalendarShortcut";
 import { OWNER } from "./owner.ts";
+
+const CalendarSettingsPage = lazy(() => import("../CalendarSettingsPage").then((m) => ({ default: m.CalendarSettingsPage })));
 
 type PageProps = {
   settings: IslandSettings;

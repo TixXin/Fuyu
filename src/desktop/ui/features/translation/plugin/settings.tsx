@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import { useTranslation } from "../../../i18n";
 import { settingsRunners, type SettingsRunnerProps } from "../../plugin-kernel/settingsSlots";
 import { useReportShortcutOwners } from "../../../lib/shortcut/useReportShortcutOwners";
@@ -8,10 +9,11 @@ import { useBuiltinPlugins } from "../../plugin-kernel/useBuiltinPlugins";
 import { FeaturePageLink } from "../../../components/settings/FeaturePageLink";
 import { ShortcutReferenceGroup } from "../../../components/settings/ShortcutReferenceGroup";
 import { shortcutReferences, shortcutSections, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
-import { TranslationSettingsPage } from "../TranslationSettingsPage";
 import { TranslationShortcutGroup } from "../TranslationShortcutGroup";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { OWNER } from "./owner.ts";
+
+const TranslationSettingsPage = lazy(() => import("../TranslationSettingsPage").then((m) => ({ default: m.TranslationSettingsPage })));
 
 type PageProps = {
   settings: IslandSettings;

@@ -1,4 +1,5 @@
 import { act } from "react";
+import { until } from "../shared/pollUntil";
 import { saveCollapsedText } from "../../../src/desktop/ui/lib/settings/collapsedText";
 import { FUYU_PANEL_ID, PANEL_ICONS, saveCustomPanels } from "../../../src/desktop/ui/lib/settings/customPanels";
 
@@ -45,7 +46,10 @@ const activeTab = () => document.querySelector<HTMLElement>(".settings-tabs__tab
 const rowTitles = () => [...document.querySelectorAll(".editor-panel .settings-row__title")].map((title) => title.textContent);
 const headActions = () => [...document.querySelectorAll<HTMLElement>(".expanded-preview__action")].map((action) => action.dataset.action).join();
 const islandBox = () => document.querySelector<HTMLElement>(".expanded-preview__island")?.style;
-const openTab = (tab: string) => act(async () => { document.querySelector<HTMLButtonElement>(`.settings-tabs__tab[data-tab='${tab}']`)!.click(); });
+const openTab = async (tab: string) => {
+  await act(async () => { document.querySelector<HTMLButtonElement>(`.settings-tabs__tab[data-tab='${tab}']`)!.click(); });
+  await until(() => document.querySelector(".editor-panel")?.querySelector(".settings-group, .settings-section"), 8000);
+};
 
 export async function checkIslandPages(check: (condition: unknown, message: string) => void) {
   localStorage.removeItem("fuyu-island-pages");

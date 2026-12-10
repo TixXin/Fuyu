@@ -1,14 +1,15 @@
-import { useLayoutEffect, useMemo } from "react";
+import { lazy, useLayoutEffect, useMemo } from "react";
 import { settingsRunners } from "../../plugin-kernel/settingsSlots";
 import { useImSources } from "../im-sources/useImSources";
 import { useQQNotifications } from "../qq-notifications/QQNotifications";
 import { useWeChatReminders } from "../wechat/WeChatReminders";
 import { announceMessageControllers, holdMessageControllers } from "../settingsControllers";
 import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
-import { MessagesSettingsPage } from "../MessagesSettingsPage";
 import type { IslandSettings } from "../../../lib/settings/types";
 import type { PlatformFeature } from "../../../lib/platform";
 import { OWNER } from "./owner.ts";
+
+const MessagesSettingsPage = lazy(() => import("../MessagesSettingsPage").then((m) => ({ default: m.MessagesSettingsPage })));
 
 type PageProps = {
   settings: IslandSettings;

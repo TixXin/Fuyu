@@ -1,14 +1,16 @@
+import { lazy } from "react";
 import { FeatureHeader } from "../../../components/settings/FeatureHeader";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { useTranslation } from "../../../i18n";
 import { useReportShortcutOwners } from "../../../lib/shortcut/useReportShortcutOwners";
 import { addSettingsCategory, settingsCategoryIcon } from "../../plugin-kernel/settingsCategories";
 import { settingsRunners, shortcutSections, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
-import { BreakRemindersGroup } from "../BreakRemindersGroup";
 import { TimerShortcutRow } from "../TimerShortcutRow";
-import { TimerSoundGroup } from "../TimerSoundGroup";
 import { useTimerConfig } from "../useTimerConfig";
 import { OWNER } from "./owner.ts";
+
+const BreakRemindersGroup = lazy(() => import("../BreakRemindersGroup").then((m) => ({ default: m.BreakRemindersGroup })));
+const TimerSoundGroup = lazy(() => import("../TimerSoundGroup").then((m) => ({ default: m.TimerSoundGroup })));
 
 addSettingsCategory("timerAlerts", () => (
   <>

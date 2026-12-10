@@ -1,4 +1,6 @@
+import { lazy } from "react";
 import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
-import { AiServicesSettingsPage } from "../AiServicesSettingsPage";
+
+const AiServicesSettingsPage = lazy(() => import("../AiServicesSettingsPage").then((m) => ({ default: m.AiServicesSettingsPage })));
 
 addSettingsCategory("aiServices", () => <AiServicesSettingsPage />);

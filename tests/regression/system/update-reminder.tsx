@@ -9,6 +9,7 @@ import type { IslandMode } from "../../../src/desktop/ui/windows/island/types";
 import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
 import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
 import { unfoldSettingsSidebar } from "../settings/unfoldSidebar";
+import { until } from "../shared/pollUntil";
 import { requestSettingsFocus } from "../../../src/desktop/ui/windows/settings/storage";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { useQQNotifications } from "../../../src/desktop/ui/features/messages/qq-notifications/QQNotifications";
@@ -69,6 +70,7 @@ async function mount() {
   });
   await update(checkForUpdate);
   await unfoldSettingsSidebar();
+  await until(() => document.querySelector("#settings .update-status"), 8000);
 }
 
 const messages: string[] = [];

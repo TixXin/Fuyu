@@ -3,16 +3,17 @@ import { settingsRunners, type SettingsRunnerProps } from "../../plugin-kernel/s
 import { useReportShortcutOwners } from "../../../lib/shortcut/useReportShortcutOwners";
 import { SHORTCUT_ACTIONS } from "../settings";
 import { useScreenshotSettings } from "../useScreenshotSettings";
-import type { ComponentProps, ComponentType } from "react";
+import { lazy, type ComponentProps, type ComponentType } from "react";
 import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
 import { isBuiltinEnabled, switchBuiltinPlugin } from "../../plugin-kernel/builtinSwitches";
 import { useBuiltinPlugins } from "../../plugin-kernel/useBuiltinPlugins";
 import { FeaturePageLink } from "../../../components/settings/FeaturePageLink";
 import { shortcutSections, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
-import { ScreenshotSettingsPage } from "../ScreenshotSettingsPage";
 import { ScreenshotShortcutGroup } from "../ScreenshotShortcutGroup";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { OWNER } from "./owner.ts";
+
+const ScreenshotSettingsPage = lazy(() => import("../ScreenshotSettingsPage").then((m) => ({ default: m.ScreenshotSettingsPage })));
 
 type PageProps = {
   settings: IslandSettings;
