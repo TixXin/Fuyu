@@ -8,6 +8,7 @@ import { font, radius, space } from "../../src/theme/tokens.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
 import { Screen } from "../../src/ui/Screen.tsx";
 import { Icon } from "../../src/ui/Icon.tsx";
+import { LinkModeCard } from "../../src/ui/settings/LinkModeCard.tsx";
 
 export default function SettingsScreen() {
   const palette = useTheme();
@@ -48,6 +49,8 @@ export default function SettingsScreen() {
           <Text style={{ color: palette.textMuted, fontSize: font.body }}>{t("settingsNotPaired")}</Text>
         )}
       </View>
+      <Text style={[styles.section, { color: palette.textMuted }]}>{t("modeTitle")}</Text>
+      <LinkModeCard />
       <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsAbout")}</Text>
       <View style={card}>
         <View style={styles.row}>

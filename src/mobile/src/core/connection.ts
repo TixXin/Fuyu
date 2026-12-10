@@ -1,9 +1,11 @@
 import { candidatesFor, decodePairing, MobileClient, type DesktopInfo, type Endpoints, type LinkKind } from "./client.ts";
 import { ensureDevice, ensureIdentity, renameDevice } from "./identity.ts";
 import { resumeLog } from "./resumeLog.ts";
+import { applyLinkSettings, DEFAULT_LINK, readLinkSettings, type LinkSettings } from "./selfHost.ts";
 import { readJson, removeKey, writeJson } from "./storage.ts";
 
 const PAIRED_KEY = "fuyu.paired.v1";
+const LINK_KEY = "fuyu.link.v1";
 const RETRY_MS = [0, 1000, 3000, 8000, 15000, 30000];
 const REUSE_WITHIN_MS = 20_000;
 const PROBE_MS = 600;
@@ -18,6 +20,7 @@ export type ConnectionSnapshot = {
   latencyMs: number | null;
   error: string | null;
   deviceName: string | null;
+  linkSettings: LinkSettings;
 };
 
 type Timer = ReturnType<typeof setTimeout>;
@@ -39,7 +42,7 @@ function mergeEndpoints(stored: Endpoints, welcome: unknown): Endpoints {
 }
 
 export class Connection {
-  private snap: ConnectionSnapshot = { loaded: false, paired: null, state: "idle", link: null, latencyMs: null, error: null, deviceName: null };
+  private snap: ConnectionSnapshot = { loaded: false, paired: null, state: "idle", link: null, latencyMs: null, error: null, deviceName: null, linkSettings: DEFAULT_LINK };
   private listeners = new Set<() => void>();
   private client: MobileClient | null = null;
   private retry: Timer | null = null;
@@ -66,8 +69,8 @@ export class Connection {
 
   load(): Promise<void> {
     this.loading ??= (async () => {
-      const [paired, device] = await Promise.all([readJson<PairedDesktop>(PAIRED_KEY), ensureDevice(), resumeLog.load()]);
-      this.set({ loaded: true, paired: paired?.desktop?.id ? paired : null, deviceName: device.name });
+      const [paired, device, link] = await Promise.all([readJson<PairedDesktop>(PAIRED_KEY), ensureDevice(), readJson<unknown>(LINK_KEY), resumeLog.load()]);
+      this.set({ loaded: true, paired: paired?.desktop?.id ? paired : null, deviceName: device.name, linkSettings: readLinkSettings(link) });
       if (this.snap.paired) void this.reconnect();
     })().catch(() => this.set({ loaded: true }));
     return this.loading;
@@ -85,7 +88,7 @@ export class Connection {
     this.set({ state: "connecting", error: null });
     try {
       const client = await this.makeClient(parsed.desktop);
-      const result = await client.connect(candidatesFor(parsed.endpoints), { pairingToken: parsed.token });
+      const result = await client.connect(candidatesFor(applyLinkSettings(parsed.endpoints, this.snap.linkSettings)), { pairingToken: parsed.token });
       const desktop = { ...parsed.desktop, name: parsed.desktop.name || String((result.welcome?.desktop as DesktopInfo | undefined)?.name ?? "") };
       const paired: PairedDesktop = { desktop, endpoints: mergeEndpoints(parsed.endpoints, result.welcome), pairedAt: Date.now(), onboarded: false };
       await writeJson(PAIRED_KEY, paired);
@@ -109,7 +112,7 @@ export class Connection {
     let client: MobileClient | null = null;
     try {
       client = await this.makeClient(paired.desktop);
-      const result = await client.connect(candidatesFor(paired.endpoints));
+      const result = await client.connect(candidatesFor(applyLinkSettings(paired.endpoints, this.snap.linkSettings)));
       if (this.client !== client || this.snap.paired?.desktop.id !== paired.desktop.id) {
         client.close();
         return;
@@ -184,6 +187,16 @@ export class Connection {
     this.client = null;
     current.close();
     this.set({ state: "offline", link: null });
+    await this.reconnect();
+  }
+
+  async setLinkSettings(next: LinkSettings): Promise<void> {
+    const settings = readLinkSettings(next);
+    await writeJson(LINK_KEY, settings);
+    this.set({ linkSettings: settings });
+    const current = this.client;
+    if (current) this.drop(current);
+    this.attempt = 0;
     await this.reconnect();
   }
 
