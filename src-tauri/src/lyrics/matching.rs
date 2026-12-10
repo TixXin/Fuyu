@@ -1,6 +1,6 @@
 pub(super) const DURATION_TOLERANCE_MS: i64 = 3000;
 pub(super) const RELAXED_DURATION_TOLERANCE_MS: i64 = 6000;
-pub(super) const FALLBACK_DURATION_TOLERANCE_MS: i64 = 15_000;
+pub(super) const FALLBACK_DURATION_TOLERANCE_MS: i64 = 3_000;
 
 const VERSION_WORDS: &[&str] = &["live", "remaster", "remastered", "version", "edit", "mix", "mono", "stereo", "伴奏", "现场"];
 const VARIANT_MARKERS: &[&str] = &["dj", "remix", "伴奏", "纯音乐", "instrumental", "karaoke", "童声", "加快", "加速", "降调", "慢摇", "sped up", "slowed", "nightcore"];
@@ -162,12 +162,15 @@ pub(super) fn track_rank(playing: (&str, &str, i64), found: (&str, &str, i64), a
     if !allow_title_fallback || !title_fallback_eligible(&playing_title) {
         return None;
     }
-    if variant_conflict(&playing_title, &found_title) || !close_within(playing.2, found.2, FALLBACK_DURATION_TOLERANCE_MS) {
+    let Some(diff) = known_diff.filter(|diff| *diff <= FALLBACK_DURATION_TOLERANCE_MS) else {
+        return None;
+    };
+    if variant_conflict(&playing_title, &found_title) {
         return None;
     }
     let tier = if exact_title { 2 } else { 3 };
     let dj_penalty = !artist_looks_like_dj(&playing_artist) && artist_looks_like_dj(&found_artist);
-    Some((tier, dj_penalty, known_diff.unwrap_or(FALLBACK_DURATION_TOLERANCE_MS)))
+    Some((tier, dj_penalty, diff))
 }
 
 fn artist_names(artists: &str) -> Vec<String> {
@@ -270,11 +273,14 @@ mod tests {
         assert_eq!(base_title("(Intro)"), "(intro)");
         assert_eq!(track_rank(("听雨的声音(司凤版)", "李大吨", 140_000), ("听雨的声音", "李大吨", 139_000), false), Some((1, false, 1000)));
         assert_eq!(track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧", "张小健", 174_000), false), None);
-        let plain = track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧", "张小健", 174_000), true);
-        let dj_artist = track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧", "DJ鬼鬼于航", 174_000), true);
+        let plain = track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧", "张小健", 183_000), true);
+        let dj_artist = track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧", "DJ鬼鬼于航", 183_000), true);
         assert!(plain.is_some() && dj_artist.is_some() && plain < dj_artist);
-        assert_eq!(track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧 (童声版)", "江小六", 176_000), true), None);
-        assert_eq!(track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧 (DJ版)", "灿哥", 172_000), true), None);
+        assert_eq!(track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧 (童声版)", "江小六", 184_000), true), None);
+        assert_eq!(track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧 (DJ版)", "灿哥", 184_000), true), None);
+        assert_eq!(track_rank(("半生半醉半愚昧", "泽桐", 184_000), ("半生半醉半愚昧", "张小健", 174_000), true), None);
+        assert_eq!(track_rank(("有能耐整死我(他们嘲笑我贬低我)", "颜十七", 167_000), ("有能耐整死我", "姜拾八", 0), true), None);
+        assert_eq!(track_rank(("风过之后残花败柳(藏风禅意对唱版)", "放牛老马, 7paste, 阿佳央金", 146_500), ("风过之后残花败柳(慵懒朋克版)", "kaiii恩恩", 150_000), true), None);
         assert!(track_rank(("松花", "悟莫", 212_000), ("松花", "浮萍草、东北宣传队", 212_000), true).is_some());
         assert!(!title_fallback_eligible("你"));
         assert!(!title_fallback_eligible("Go"));

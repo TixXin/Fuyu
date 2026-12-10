@@ -107,6 +107,7 @@ fn spawn_stream(paths: &Paths) -> std::io::Result<Child> {
         .arg(&paths.script)
         .arg(&paths.framework)
         .arg("stream")
+        .arg("--micros")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

@@ -12,6 +12,9 @@ fn the_adapter_payload_becomes_a_published_timeline() {
     let bare = json!({ "elapsedTime": 3.5 });
     let timeline = published(bare.as_object().unwrap(), 42);
     assert_eq!((timeline.position_ms, timeline.updated_ms, timeline.duration_ms), (3_500, Some(42), 0));
+    let micros = json!({ "elapsedTimeMicros": 1_155_193, "durationMicros": 223_640_000, "timestampEpochMicros": 1_796_898_126_934_738_i64, "playbackRate": 0 });
+    let timeline = published(micros.as_object().unwrap(), 0);
+    assert_eq!((timeline.position_ms, timeline.updated_ms, timeline.duration_ms), (1_155, Some(1_796_898_126_934), 223_640));
     assert_eq!(repeat_label(Some(3.0)), "list");
     assert_eq!(repeat_label(None), "unknown");
 }

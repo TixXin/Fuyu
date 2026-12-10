@@ -164,14 +164,14 @@ mod ranking_tests {
         assert!(check_search(&json!({ "status": 1, "errcode": 0 })).is_ok());
         assert!(check_search(&json!({ "status": 0, "errcode": 1001 })).is_err());
         let search = json!({ "status": 1, "errcode": 0, "data": { "info": [
-            { "hash": "dj", "songname": "半生半醉半愚昧", "singername": "DJ鬼鬼于航", "duration": 174 },
+            { "hash": "dj", "songname": "半生半醉半愚昧", "singername": "DJ鬼鬼于航", "duration": 183 },
             { "hash": "child", "songname": "半生半醉半愚昧 (童声版)", "singername": "江小六", "duration": 176 },
-            { "hash": "plain", "songname": "半生半醉半愚昧", "singername": "张小健", "duration": 174 },
+            { "hash": "plain", "songname": "半生半醉半愚昧", "singername": "张小健", "duration": 183 },
         ] } });
         assert!(ranked_songs(&search, "半生半醉半愚昧", "泽桐", 184_000, false).is_empty());
         assert_eq!(
             ranked_songs(&search, "半生半醉半愚昧", "泽桐", 184_000, true),
-            [("plain".to_string(), 174_000), ("dj".to_string(), 174_000)]
+            [("plain".to_string(), 183_000), ("dj".to_string(), 183_000)]
         );
         let spaced = json!({ "status": 1, "errcode": 0, "data": { "info": [
             { "hash": "h1", "songname": "听雨的声音 (司凤版)", "singername": "李大吨", "duration": 139 },

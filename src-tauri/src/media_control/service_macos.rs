@@ -23,17 +23,31 @@ fn number(info: &Map<String, Value>, key: &str) -> Option<f64> {
     info.get(key).and_then(Value::as_f64).filter(|value| value.is_finite())
 }
 
+fn millis(info: &Map<String, Value>, key: &str) -> Option<i64> {
+    number(info, &format!("{key}Micros"))
+        .map(|micros| micros / 1000.0)
+        .or_else(|| number(info, key).map(|seconds| seconds * 1000.0))
+        .map(|ms| ms.max(0.0) as i64)
+}
+
 fn timestamp_ms(info: &Map<String, Value>) -> Option<i64> {
+    if let Some(micros) = number(info, "timestampEpochMicros") {
+        return Some((micros / 1000.0) as i64);
+    }
     let stamp = text(info, "timestamp")?;
     chrono::DateTime::parse_from_rfc3339(&stamp).ok().map(|time| time.timestamp_millis())
 }
 
+fn halted(info: &Map<String, Value>) -> bool {
+    number(info, "playbackRate") == Some(0.0)
+}
+
 pub(super) fn published(info: &Map<String, Value>, fallback_ms: i64) -> Published {
     Published {
-        position_ms: (number(info, "elapsedTime").unwrap_or(0.0) * 1000.0).max(0.0) as i64,
+        position_ms: millis(info, "elapsedTime").unwrap_or(0),
         updated_ms: Some(timestamp_ms(info).unwrap_or(fallback_ms)),
         rate: number(info, "playbackRate").unwrap_or(1.0),
-        duration_ms: number(info, "duration").map_or(0, |seconds| (seconds * 1000.0).max(0.0) as i64),
+        duration_ms: millis(info, "duration").unwrap_or(0),
     }
 }
 
@@ -97,9 +111,10 @@ fn from_snapshot(snapshot: &Snapshot, force_playing: bool) -> MediaState {
         return MediaState { volume: volume(), ..MediaState::empty() };
     };
     let playing = force_playing || info.get("playing").and_then(Value::as_bool).unwrap_or(false);
-    let duration_ms = number(info, "duration").map_or(0, |seconds| (seconds * 1000.0) as i64);
+    let duration_ms = millis(info, "duration").unwrap_or(0);
     let track = track_key(Some(&title), artist.as_deref(), text(info, "album").as_deref(), duration_ms);
-    let position_ms = timeline_clock::sample(source.as_deref().unwrap_or_default(), &track, published(info, snapshot.received_ms), playing, current_unix_millis());
+    let moving = playing && (force_playing || !halted(info));
+    let position_ms = timeline_clock::sample(source.as_deref().unwrap_or_default(), &track, published(info, snapshot.received_ms), moving, current_unix_millis());
     let shuffle = number(info, "shuffleMode");
     let repeat = number(info, "repeatMode");
     MediaState {

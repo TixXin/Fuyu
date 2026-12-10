@@ -38,7 +38,7 @@ fn to_simplified(_text: &str) -> Option<String> {
 
 const CACHE_DIR_NAME: &str = "lyrics-cache";
 const MISSING_TTL: Duration = Duration::from_secs(24 * 60 * 60);
-const CACHE_MATCHER_VERSION: u8 = 2;
+const CACHE_MATCHER_VERSION: u8 = 3;
 const MAX_CACHED: usize = 2000;
 const CHINESE_KEY: &str = "\u{1f}cn";
 const APPLE_KEY: &str = "\u{1f}am";
@@ -156,6 +156,7 @@ fn read_cache(dir: &Path, key: &str, now: u64) -> Option<Option<Answer>> {
     }
     match entry.lrc {
         Some(_) if entry.source.as_deref() == Some("kugou") && !entry.word_times => None,
+        Some(_) if entry.matcher_version < CACHE_MATCHER_VERSION => None,
         Some(_) if entry.source.as_deref() == Some(APPLE_SOURCE) && !key.contains(APPLE_KEY) => None,
         Some(lrc) if key.ends_with(CHINESE_KEY) && !entry.words_first && !has_word_times(&lrc) => None,
         Some(lrc) => {
@@ -435,15 +436,17 @@ mod tests {
         assert_eq!(read_cache(&dir, "b", now + 60), Some(None));
         assert_eq!(read_cache(&dir, "b", now + MISSING_TTL.as_secs()), None);
         fs::write(cache_path(&dir, "old"), r#"{"key":"old","lrc":"[00:01.00]y","fetchedAt":1}"#).unwrap();
-        assert_eq!(read_cache(&dir, "old", now), Some(Some(("lrclib", found("[00:01.00]y", None)))));
+        assert_eq!(read_cache(&dir, "old", now), None);
+        fs::write(cache_path(&dir, "plain"), format!(r#"{{"key":"plain","lrc":"[00:01.00]y","matcherVersion":{CACHE_MATCHER_VERSION},"fetchedAt":1}}"#)).unwrap();
+        assert_eq!(read_cache(&dir, "plain", now), Some(Some(("lrclib", found("[00:01.00]y", None)))));
         fs::write(cache_path(&dir, "k"), r#"{"key":"k","lrc":"[00:01.00]z","source":"kugou","fetchedAt":1}"#).unwrap();
         assert_eq!(read_cache(&dir, "k", now), None);
-        let line = |key: &str| format!(r#"{{"key":"{key}","lrc":"[00:01.00]n","source":"netease","wordTimes":true,"fetchedAt":1}}"#);
+        let line = |key: &str| format!(r#"{{"key":"{key}","lrc":"[00:01.00]n","source":"netease","wordTimes":true,"matcherVersion":{CACHE_MATCHER_VERSION},"fetchedAt":1}}"#);
         fs::write(cache_path(&dir, "n\u{1f}cn"), line("n\u{1f}cn")).unwrap();
         assert_eq!(read_cache(&dir, "n\u{1f}cn", now), None);
         fs::write(cache_path(&dir, "n"), line("n")).unwrap();
         assert_eq!(read_cache(&dir, "n", now), Some(Some(("netease", found("[00:01.00]n", None)))));
-        let timed = r#"{"key":"t","lrc":"[00:01.00]<00:01.00>t<00:02.00>","source":"netease","wordTimes":true,"fetchedAt":1}"#;
+        let timed = format!(r#"{{"key":"t","lrc":"[00:01.00]<00:01.00>t<00:02.00>","source":"netease","wordTimes":true,"matcherVersion":{CACHE_MATCHER_VERSION},"fetchedAt":1}}"#);
         fs::write(cache_path(&dir, "t"), timed).unwrap();
         assert_eq!(read_cache(&dir, "t", now).unwrap().unwrap().0, "netease");
         write_cache(&dir, "q", Some(&("qq", found("[00:01.00]q", None))), now);

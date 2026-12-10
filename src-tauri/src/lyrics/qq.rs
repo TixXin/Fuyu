@@ -201,7 +201,7 @@ mod tests {
         assert!(check_search(&smartbox).is_ok());
         assert!(check_search(&json!({ "code": 2001 })).is_err());
         assert!(ranked_songs(&smartbox, "半生半醉半愚昧", "泽桐", 184_000, false).is_empty());
-        assert_eq!(ranked_songs(&smartbox, "半生半醉半愚昧", "泽桐", 184_000, true), ["003plain", "003dj"]);
+        assert!(ranked_songs(&smartbox, "半生半醉半愚昧", "泽桐", 184_000, true).is_empty());
         let same_artist_box = json!({ "code": 0, "data": { "song": { "itemlist": [
             { "mid": "002B0nRE23Fl3a", "name": "听雨的声音", "singer": "李大吨" },
         ] } } });
