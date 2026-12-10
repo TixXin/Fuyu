@@ -210,7 +210,7 @@ pnpm tauri build    # インストーラーをビルド
 Fuyu はみんなで作っています。あなたもぜひ参加してください：
 
 - **問題やアイデアを伝える**：[Issues](https://github.com/TixXin/fuyu/issues) で、使いにくいところや欲しい機能を教えてください。
-- **コード、ドキュメント、翻訳を直す**：そのまま PR を送ってください。送り方と事前に実行するチェックは [CONTRIBUTING.md](../../CONTRIBUTING.md)、コードの構成は [AGENTS.md](../../AGENTS.md) をご覧ください（中国語）。
+- **コード、ドキュメント、翻訳を直す**：そのまま PR を送ってください。送り方と事前に実行するチェックは [CONTRIBUTING.md](../../.github/CONTRIBUTING.md)、コードの構成は [AGENTS.md](../../AGENTS.md) をご覧ください（中国語）。
 - **プラグインを書く**：島本体に手を入れる必要はありません。できたら[プラグインマーケット](https://github.com/TixXin/fuyu-plugins)に公開してください。
 
 <a href="https://github.com/TixXin/fuyu/graphs/contributors"><img src="../assets/readme/contributors.svg" alt="Fuyu のコントリビューター"></a>
@@ -237,7 +237,7 @@ Fuyu はみんなで作っています。あなたもぜひ参加してくださ
 [AGPL-3.0](../../LICENSE)。プラグインの作者はライセンスを自由に選べます。サードパーティの依存関係と同梱リソースはそれぞれのライセンスに従います。出典と表記は[サードパーティ表記](../THIRD_PARTY_NOTICES.md)、同梱フォントは[フォントについて](../../src/desktop/ui/assets/fonts/README.md)をご覧ください。
 
 > [!NOTE]
-> 本プロジェクトは [TixXin](https://github.com/TixXin) と [ShengLin1001](https://github.com/ShengLin1001) が共同でメンテナンスしており、2026 年 11 月に fly-island から Fuyu（浮屿）に改名しました。原作者の [flyl1u](https://github.com/flyl1u/fly-island) はシンプルなダイナミックアイランドの画面を志向しています。島の機能をさらに充実させ、より多くの人が自作の機能を島に載せられるように、本プロジェクトは別の系統として独立し、みんなで共同メンテナンスする形でプラグインマーケットを育ててきました。PR によるコードの貢献（[コントリビュート](../../CONTRIBUTING.md)を参照）、自作コンポーネントの[プラグインマーケット](https://github.com/TixXin/fuyu-plugins)への公開、自作プラグインのローカルへのインストール（[プラグインのドキュメント](../plugins/README.md)を参照）を歓迎します。
+> 本プロジェクトは [TixXin](https://github.com/TixXin) と [ShengLin1001](https://github.com/ShengLin1001) が共同でメンテナンスしており、2026 年 11 月に fly-island から Fuyu（浮屿）に改名しました。原作者の [flyl1u](https://github.com/flyl1u/fly-island) はシンプルなダイナミックアイランドの画面を志向しています。島の機能をさらに充実させ、より多くの人が自作の機能を島に載せられるように、本プロジェクトは別の系統として独立し、みんなで共同メンテナンスする形でプラグインマーケットを育ててきました。PR によるコードの貢献（[コントリビュート](../../.github/CONTRIBUTING.md)を参照）、自作コンポーネントの[プラグインマーケット](https://github.com/TixXin/fuyu-plugins)への公開、自作プラグインのローカルへのインストール（[プラグインのドキュメント](../plugins/README.md)を参照）を歓迎します。
 
 <p align="center">
   <a href="#readme-top"><img src="../assets/readme/island-tuck.svg" alt="トップに戻る" width="480" height="64"></a>

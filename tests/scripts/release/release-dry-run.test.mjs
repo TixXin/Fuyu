@@ -96,7 +96,7 @@ test("Windows dry-run workflow is manual-only, least-privilege, injection-safe, 
 });
 
 test("CODE_SIGNING_POLICY.md covers SignPath Foundation requirements and is linked from both READMEs", () => {
-  const policy = readFileSync(join(ROOT, "CODE_SIGNING_POLICY.md"), "utf8");
+  const policy = readFileSync(join(ROOT, "docs", "CODE_SIGNING_POLICY.md"), "utf8");
   assert.match(policy, /Free code signing provided by \[SignPath\.io\]/);
   assert.match(policy, /SignPath Foundation/);
   assert.match(policy, /Authors \/ Committers/);
@@ -108,6 +108,6 @@ test("CODE_SIGNING_POLICY.md covers SignPath Foundation requirements and is link
 
   const zhReadme = readFileSync(join(ROOT, "README.md"), "utf8");
   const enReadme = readFileSync(join(ROOT, "docs/readme/README.en.md"), "utf8");
-  assert.match(zhReadme, /\(CODE_SIGNING_POLICY\.md\)/);
-  assert.match(enReadme, /\(\.\.\/\.\.\/CODE_SIGNING_POLICY\.md\)/);
+  assert.match(zhReadme, /\(docs\/CODE_SIGNING_POLICY\.md\)/);
+  assert.match(enReadme, /\(\.\.\/CODE_SIGNING_POLICY\.md\)/);
 });

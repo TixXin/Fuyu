@@ -6,7 +6,7 @@
 
 ## 简体中文
 
-本文件说明 **浮屿 / Fuyu**（仓库 [`TixXin/fuyu`](https://github.com/TixXin/fuyu)，许可证 [AGPL-3.0](LICENSE)）的 Windows 代码签名政策、团队角色、人工审批流程以及隐私与联网行为披露。
+本文件说明 **浮屿 / Fuyu**（仓库 [`TixXin/fuyu`](https://github.com/TixXin/fuyu)，许可证 [AGPL-3.0](../LICENSE)）的 Windows 代码签名政策、团队角色、人工审批流程以及隐私与联网行为披露。
 
 > **当前状态**：浮屿正在为申请 **SignPath Foundation** 免费开源代码签名计划做前置准备（见 [#1654](https://github.com/TixXin/fuyu/issues/1654)）。在正式获批并启用签名工作流之前，GitHub Releases 发布的 Windows 安装包仍为未签名构建。
 >
@@ -78,7 +78,7 @@
 
 ## English
 
-This document describes the Windows code signing policy, governance roles, manual approval process, and complete network/privacy disclosure for **Fuyu** (repository [`TixXin/fuyu`](https://github.com/TixXin/fuyu), licensed under [AGPL-3.0](LICENSE)).
+This document describes the Windows code signing policy, governance roles, manual approval process, and complete network/privacy disclosure for **Fuyu** (repository [`TixXin/fuyu`](https://github.com/TixXin/fuyu), licensed under [AGPL-3.0](../LICENSE)).
 
 > **Current status**: Fuyu is preparing its application for the **SignPath Foundation** free open-source code signing program (tracked in [#1654](https://github.com/TixXin/fuyu/issues/1654)). Until the application is approved and the signing integration is enabled, Windows installers published on GitHub Releases remain unsigned.
 >
