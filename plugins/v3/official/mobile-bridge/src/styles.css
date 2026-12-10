@@ -185,11 +185,11 @@
 }
 
 .fuyu-mobile-bridge__qr-bg {
-  fill: light-dark(#ffffff, #ffffff);
+  fill: light-dark(#ffffff, #f8f8f8);
 }
 
 .fuyu-mobile-bridge__qr-fg {
-  fill: light-dark(#111111, #111111);
+  fill: light-dark(#111111, #000000);
 }
 
 .fuyu-mobile-bridge__code {
