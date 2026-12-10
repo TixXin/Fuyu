@@ -124,7 +124,7 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 
 ### 第 6 步：桌面端的前端配置 → `src/desktop/ui/`
 
-- 用户 2026-12-10 加的一步，为了根目录少文件：`index.html`、`vite.config.ts`、`tsconfig.json`、`tsconfig.node.json` 挪进 `src/desktop/ui/`。同一批还把 `CONTRIBUTING.md` 挪到 `.github/`、`CODE_SIGNING_POLICY.md` 挪到 `docs/`；`LESSONS.md`、`IMPOSSIBLE.md` 留在根目录，浮汐的夜间自动驾驶按根目录读写它们。
+- 用户 2026-12-10 加的一步，为了根目录少文件：`index.html`、`vite.config.ts`、`tsconfig.json`、`tsconfig.node.json` 挪进 `src/desktop/ui/`。同一批还把 `CONTRIBUTING.md` 挪到 `.github/`、`CODE_SIGNING_POLICY.md` 挪到 `docs/`，`LESSONS.md`、`IMPOSSIBLE.md` 也挪到 `docs/`（浮汐夜审先找 `docs/`，找不到再读根目录，两边先后合入都不断）。
 - Vite 的根目录仍是仓库根：回归页（`/tests/regression/*.html`）、`pnpm dev` 后手动打开回归页、代码里以 `/src/` 开头的 glob、Tauri 的 `devUrl` 和 `frontendDist`、构建产物 `dist/` 都依赖它，改了牵扯太大。配置里加两件事代替根目录的 `index.html`：开发服务器把 `/`、`/index.html` 转到 `src/desktop/ui/index.html`；构建以它为入口，产出的页面仍写成 `dist/index.html`。
 - 改写：`package.json` 的 `dev`、`build`、`preview`、`check` 指向新的配置和 `tsconfig`；回归页的 Vite 服务器原来靠根目录自动找到配置，现在显式传 `configFile`；`tests/tsconfig.json` 的 `extends`、`.gitignore` 里 `tsc -b` 可能留下的 `vite.config.js`、CI 分流和覆盖率表里的 `index.html` 一起改。
 - 本机：`pnpm tauri dev` 和别的会话开着的 `pnpm dev` 要在拉到新提交后重启一次；根目录留下的 `tsconfig*.tsbuildinfo` 是旧缓存，可以删。
