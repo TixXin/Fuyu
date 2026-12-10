@@ -51,7 +51,7 @@ test("waiting for the CI run and downloading it are separate stages, and a faile
       }
       return { status: 0, stdout: "", stderr: "" };
     };
-    const problem = downloadCiBuild(run, { workflow: "release-windows.yml", label: "Windows", repo: "o/r", artifact: "a", runId: 7, dir, clock, wait: () => {}, now: fakeTime(100_000, 140_000), onBuilt: (found) => calls.push(`built ${found.databaseId}`) });
+    const problem = downloadCiBuild(run, { workflow: "release-windows.yml", label: "Windows", repo: "o/r", artifact: "a", runId: 7, dir, clock, wait: () => {}, now: fakeTime(0, 100_000, 140_000), onBuilt: (found) => calls.push(`built ${found.databaseId}`) });
     assert.equal(problem, null);
     assert.deepEqual(calls, ["run watch", "built 7", "run download"]);
     assert.deepEqual(clock.stages().map(({ stage, ms }) => [stage, ms]), [["Windows build", 300_000], ["Windows download", 40_000]]);
@@ -77,7 +77,7 @@ test("the download stage reports the size and speed of the new files only", () =
       if (args[1] === "download") writeFileSync(join(dir, "setup.exe"), Buffer.alloc(20_000_000));
       return { status: 0, stdout: "", stderr: "" };
     };
-    downloadCiBuild(run, { workflow: "w", label: "Windows", repo: "o/r", artifact: "a", runId: 7, dir, clock, now: fakeTime(1_000, 41_000) });
+    downloadCiBuild(run, { workflow: "w", label: "Windows", repo: "o/r", artifact: "a", runId: 7, dir, clock, now: fakeTime(0, 1_000, 41_000) });
     assert.deepEqual(clock.stages().map(({ stage, ms }) => [stage, ms]), [["Windows build", 1_000], ["Windows download", 40_000]]);
     assert.match(said[1], /^✓ \[\+0:41\] Downloaded the Windows build: 20\.0 MB in 0:40 \(0\.5 MB\/s\)\.$/);
   } finally {

@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { mainCheckout, PUBLISH_DIR, targetDir } from "../build-dirs.mjs";
 import { findCiRun } from "./ci-build.mjs";
 import { MAC_WORKFLOW, startMacBuild } from "./mac-build.mjs";
-import { startPrefetch } from "./prefetch.mjs";
+import { keepPrefetched, startPrefetch } from "./prefetch.mjs";
 import { readVersion, VERSION_FILES } from "./versions.mjs";
 import { startWindowsBuild, WINDOWS_WORKFLOW } from "./windows-build.mjs";
 
@@ -23,6 +23,14 @@ export function readPrebuild(file = PREBUILD_FILE) {
   } catch {
     return null;
   }
+}
+
+export function rememberBuild(record, platform, runId, { version, dir = null, file = PREBUILD_FILE, root } = {}) {
+  const next = { ...record, [platform]: runId, built: [...new Set([...(record.built ?? []), platform])] };
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
+  if (dir) keepPrefetched(platform, { record: next, version, src: dir, root });
+  return next;
 }
 
 export function forgetPrebuild(file = PREBUILD_FILE) {
