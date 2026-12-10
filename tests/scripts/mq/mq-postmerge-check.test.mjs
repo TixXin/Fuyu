@@ -305,3 +305,30 @@ test("checks settings whitelist against a non-HEAD target revision via temporary
     cleanup();
   }
 });
+
+test("loads TypeScript sources from a temporary checkout when the repo has node_modules", () => {
+  const { repo, baseSha, cleanup } = makeTempRepo({
+    ".gitignore": "node_modules/\n",
+    "src/desktop/ui/i18n/index.ts": `import { title } from "demo-pkg"; export const TRANSLATIONS = { "zh-CN": { app: { title } }, en: { app: { title } } };\n`,
+  });
+  try {
+    writeRel(repo, "node_modules/demo-pkg/package.json", JSON.stringify({ name: "demo-pkg", type: "module", exports: "./index.mjs" }));
+    writeRel(repo, "node_modules/demo-pkg/index.mjs", `export const title = "Fuyu";\n`);
+    writeRel(
+      repo,
+      "src/desktop/ui/i18n/index.ts",
+      `import { title } from "demo-pkg"; const zh: Record<string, string> = { title, extra: "多出" }; export const TRANSLATIONS = { "zh-CN": { app: zh }, en: { app: { title } } };\n`,
+    );
+    commitAll(repo, "feat(i18n): add key without en translation");
+    writeRel(repo, "src/desktop/ui/AGENTS.md", "# dirty change from another session\n");
+
+    const res = runPostmergeCheck({ cwd: repo, base: baseSha, head: "HEAD" });
+    assert.ok(res.ran.includes("i18n"));
+    assert.deepEqual(
+      res.problems.map((p) => p.message),
+      ["缺失 en 翻译键：app.extra"],
+    );
+  } finally {
+    cleanup();
+  }
+});
