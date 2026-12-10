@@ -112,6 +112,7 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
   assert.deepEqual(schema.properties.fuyu.properties.permissions.items.enum, [
     "approvals:read",
     "approvals:decide",
+    "approvals:submit",
     "system:read",
     "system:audio",
     "system:display",

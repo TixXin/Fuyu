@@ -35,7 +35,7 @@ test("regular PR ci.yml does not build release fuyu.exe or run windows-release-s
   const rustJob = yml.slice(rustStart, macStart);
   assert.doesNotMatch(rustJob, /cargo build --manifest-path src\/desktop\/tauri\/Cargo\.toml --release --bin fuyu/);
   assert.doesNotMatch(rustJob, /windows-release-smoke\.ps1/);
-  assert.match(yml, /needs:\s*\[scope,\s*docs,\s*frontend,\s*regression,\s*rust,\s*rust-macos\]/);
+  assert.match(yml, /needs:\s*\[scope,\s*docs,\s*frontend,\s*regression,\s*rust,\s*rust-macos,\s*mobile\]/);
 });
 
 test("release-windows.yml runs windows-release-smoke.ps1 after collect and before upload-artifact", () => {
