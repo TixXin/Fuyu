@@ -238,98 +238,219 @@
   .fj[data-style="vector"][data-mood="sleep"] .fj-body, .fj[data-style="vector"][data-mood="idle"] .fj-body { animation: fj-bob 4.8s ease-in-out infinite; }
   @keyframes fj-bob { 50% { transform: translateY(-1.2px); } }
   @keyframes fj-hop { 0%, 40%, 100% { transform: translateY(0); } 10%, 30% { transform: translateY(-3px); } }
-  .alt { font-size: 15px; font-weight: 600; color: var(--muted); }
-  .va-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: 6px; }
-  .va-desk { width: 330px; height: 236px; border-radius: 18px 18px 6px 6px; background: var(--surface); border: 1.5px solid var(--border); position: relative; box-shadow: 0 10px 30px rgba(0,0,0,.08); }
-  .va-menubar { height: 20px; border-bottom: 1px solid var(--border); display: flex; gap: 5px; align-items: center; padding: 0 10px; }
-  .va-menubar i { width: 7px; height: 7px; border-radius: 50%; background: var(--fill); }
-  .va-island { position: absolute; top: 28px; left: 50%; transform: translateX(-50%); height: 30px; border-radius: 15px; background: #0b0b0c; color: #f5f4f0; display: flex; align-items: center; gap: 7px; padding: 0 13px 0 9px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-  .va-drop { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); background: #0b0b0c; color: #f5f4f0; border-radius: 18px; padding: 10px; display: flex; gap: 11px; align-items: center; width: 248px; }
-  .va-drop b { display: block; font-size: 13.5px; }
-  .va-drop small { font-size: 11.5px; color: rgba(245,244,240,.55); }
-  .va-base { width: 356px; height: 12px; border-radius: 0 0 14px 14px; background: var(--fill); border: 1.5px solid var(--border); border-top: 0; }
-  .va-trail { display: flex; flex-direction: column; gap: 7px; align-items: center; margin-top: 16px; }
-  .va-trail i { width: 5px; height: 5px; border-radius: 1px; background: var(--subtle); animation: va-drip 1.6s ease-in-out infinite; }
-  .va-trail i:nth-child(2) { animation-delay: .2s; } .va-trail i:nth-child(3) { animation-delay: .4s; } .va-trail i:nth-child(4) { animation-delay: .6s; }
-  @keyframes va-drip { 0%, 100% { opacity: .25; } 40% { opacity: 1; } }
-  .vb { flex: 1; padding: 0 20px 20px; display: flex; flex-direction: column; justify-content: center; }
-  .vb-hi { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 18px; }
-  .vb-bubble { background: var(--surface); border: 1px solid var(--border); border-radius: 16px 16px 16px 4px; padding: 8px 12px; font-size: 14px; margin-bottom: 30px; }
-  .vb h2 { font-size: 32px; margin: 0 0 16px; letter-spacing: -0.01em; }
-  .vb-steps .cell { align-items: flex-start; padding: 14px 16px; }
-  .vb-steps .cell + .cell::before { left: 58px; }
-  .vb-n { width: 28px; height: 28px; border-radius: 14px; background: var(--ink); color: var(--on-ink); display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; }
-  .vb-steps small.link { color: var(--run); font-weight: 600; }
-  .vb-foot, .vf-foot { flex: none; padding: 0 20px 40px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-  .vc-radar { flex: none; height: 300px; display: grid; place-items: center; position: relative; }
-  .vc-radar i { position: absolute; width: 120px; height: 120px; border-radius: 50%; border: 1.5px solid var(--run); opacity: 0; animation: vc-ring 3s ease-out infinite; }
-  .vc-radar i:nth-child(2) { animation-delay: 1s; } .vc-radar i:nth-child(3) { animation-delay: 2s; }
-  .vc-radar.off i { display: none; }
-  @keyframes vc-ring { 0% { transform: scale(.7); opacity: .7; } 100% { transform: scale(2.4); opacity: 0; } }
-  .vc-copy { padding: 0 28px 16px; text-align: center; }
-  .vc-copy h2 { font-size: 26px; margin: 0 0 6px; }
-  .vc-copy p { margin: 0; color: var(--muted); font-size: 14.5px; }
-  .vc-found { margin: 0 16px; }
-  .vc-ghost { opacity: .45; }
-  .vc-bar { display: block; height: 10px; width: 120px; border-radius: 5px; background: var(--fill); }
-  .vc-bar.s { width: 70px; margin-top: 6px; }
-  .vc-foot { margin-top: auto; padding: 0 0 40px; text-align: center; font-size: 14.5px; color: var(--muted); }
-  .vc-foot b { color: var(--text); }
-  .vc-foot2 { margin-top: auto; padding: 0 20px 40px; display: flex; gap: 10px; justify-content: center; }
-  .vd-frame { margin: 56px 24px 0; height: 400px; border-radius: 32px; background: #121214; position: relative; display: grid; place-items: center; }
-  .vd-jelly { position: absolute; top: -38px; right: 34px; }
-  .vd-c { position: absolute; width: 34px; height: 34px; border: 3.5px solid #f5f4f0; }
-  .vd-c.tl { top: 22px; left: 22px; border-right: 0; border-bottom: 0; border-radius: 12px 0 0 0; }
-  .vd-c.tr { top: 22px; right: 22px; border-left: 0; border-bottom: 0; border-radius: 0 12px 0 0; }
-  .vd-c.bl { bottom: 22px; left: 22px; border-right: 0; border-top: 0; border-radius: 0 0 0 12px; }
-  .vd-c.br { bottom: 22px; right: 22px; border-left: 0; border-top: 0; border-radius: 0 0 12px 0; }
-  .vd-ask { display: grid; justify-items: center; gap: 14px; color: #f5f4f0; text-align: center; padding: 0 40px; }
-  .vd-ask small { font-size: 12px; color: rgba(245,244,240,.55); }
-  .vd-allow { background: #f5f4f0; color: #111; }
-  .vd-cam { position: absolute; inset: 0; border-radius: 32px; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #3a3f4a, #15171b 75%); display: grid; place-items: center; }
-  .vd-screen { width: 190px; height: 150px; border-radius: 10px; background: #0b0b0c; display: grid; place-items: center; transform: perspective(500px) rotateX(8deg) rotateZ(-3deg); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
-  .vd-line { position: absolute; left: 40px; right: 40px; top: 50%; height: 2px; background: linear-gradient(90deg, transparent, #6db6f4, transparent); animation: vd-scan 2.2s ease-in-out infinite; }
-  @keyframes vd-scan { 0%, 100% { transform: translateY(-110px); } 50% { transform: translateY(110px); } }
-  .vd-found { position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); height: 36px; border-radius: 18px; background: var(--ok); color: #fff; display: inline-flex; gap: 6px; align-items: center; padding: 0 14px; font-size: 14px; font-weight: 600; white-space: nowrap; }
-  .vd-copy { padding: 36px 24px 0; }
-  .vd-copy h2 { font-size: 26px; margin: 0 0 6px; }
-  .vd-copy p { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
-  .vd-row { display: flex; gap: 10px; }
-  .vd-row .btn { flex: 1; padding: 0 12px; font-size: 15px; }
-  .ve-track { flex: 1; display: flex; gap: 12px; padding: 44px 0 0 24px; overflow: hidden; }
-  .ve-mock + .ve-mock { margin-top: 10px; }
-  .ve-card { flex: none; width: 300px; height: 470px; border-radius: 28px; background: var(--surface); border: 1px solid var(--border); padding: 56px 20px 20px; position: relative; display: flex; flex-direction: column; }
-  .ve-card.peek { opacity: .55; }
-  .ve-jelly { position: absolute; top: -22px; left: 20px; }
-  .ve-mock { border-radius: 18px; background: var(--group); padding: 14px; display: grid; gap: 10px; }
-  .ve-head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-  .ve-head small { color: var(--muted); }
-  .ve-cmd { background: var(--surface); border-radius: 10px; padding: 8px 10px; }
-  .ve-btns { display: flex; gap: 8px; justify-content: flex-end; }
-  .ve-ask { font-size: 13.5px; }
-  .ve-t { margin-top: auto; font-size: 21px; line-height: 1.25; }
-  .ve-s { color: var(--muted); font-size: 13.5px; margin-top: 6px; }
-  .ve-dots { display: flex; gap: 6px; justify-content: center; padding: 18px 0 10px; }
-  .ve-dots i { width: 7px; height: 7px; border-radius: 4px; background: var(--fill); }
-  .ve-dots i.on { width: 20px; background: var(--ink); }
-  .vf { flex: 1; position: relative; padding: 30px 26px 0; }
-  .vf h1 { font-size: 64px; line-height: 1.02; letter-spacing: -0.03em; margin: 0; font-weight: 850; }
-  .vf-art { position: absolute; right: 38px; bottom: 26px; }
-  .vf-z { position: absolute; left: -10px; top: -30px; font-weight: 800; color: var(--subtle); }
+  .alt { font-size: 14px; font-weight: 500; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; gap: 6px; letter-spacing: -0.005em; }
+  .alt b { color: var(--text); font-weight: 600; }
+  .alt .sep { opacity: .32; }
+  .qrs { display: block; flex: none; }
+  .va-dock, .vb-foot, .vc-foot, .vd-foot, .ve-foot, .vf-foot, .vg-foot { flex: none; padding: 12px 22px 34px; display: flex; flex-direction: column; align-items: center; gap: 13px; position: relative; z-index: 2; }
+  .va-dock .btn.ink.block, .vb-foot .btn.ink.block, .vc-foot .btn.ink.block, .vd-foot .btn.ink.block, .ve-foot .btn.ink.block, .vf-foot .btn.ink.block, .vg-foot .btn.ink.block { height: 52px; border-radius: 26px; font-size: 16px; letter-spacing: -0.01em; box-shadow: 0 8px 22px rgba(0, 0, 0, .14), 0 1px 2px rgba(0, 0, 0, .06); }
+  .phone[data-theme="dark"] .va-dock .btn.ink.block, .phone[data-theme="dark"] .vb-foot .btn.ink.block, .phone[data-theme="dark"] .vc-foot .btn.ink.block, .phone[data-theme="dark"] .vd-foot .btn.ink.block, .phone[data-theme="dark"] .ve-foot .btn.ink.block, .phone[data-theme="dark"] .vf-foot .btn.ink.block, .phone[data-theme="dark"] .vg-foot .btn.ink.block { box-shadow: 0 10px 26px rgba(0, 0, 0, .48), inset 0 1px 0 rgba(255, 255, 255, .24); }
+
+  .va-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 8px 22px 6px; position: relative; }
+  .va-stage::before { content: ""; position: absolute; inset: 4px 12px; background-image: radial-gradient(var(--subtle) 1px, transparent 1px); background-size: 18px 18px; opacity: .24; -webkit-mask-image: radial-gradient(ellipse 78% 72% at 50% 48%, #000 35%, transparent 100%); mask-image: radial-gradient(ellipse 78% 72% at 50% 48%, #000 35%, transparent 100%); pointer-events: none; }
+  .va-screen { width: 326px; border-radius: 24px; background: var(--surface); border: 1px solid var(--border); padding: 6px; position: relative; z-index: 1; box-shadow: 0 2px 4px rgba(0, 0, 0, .04), 0 18px 40px rgba(0, 0, 0, .09); }
+  .phone[data-theme="dark"] .va-screen { background: #1a1a1e; border-color: rgba(255, 255, 255, .1); box-shadow: 0 18px 44px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .07); }
+  .va-wall { border-radius: 18px; background: linear-gradient(165deg, #f2f0ea 0%, #e5e2da 100%); border: 1px solid rgba(24, 24, 30, .06); padding: 0 14px 18px; position: relative; overflow: hidden; }
+  .phone[data-theme="dark"] .va-wall { background: linear-gradient(165deg, #24252b 0%, #16171b 100%); border-color: rgba(255, 255, 255, .06); }
+  .va-menubar { height: 24px; display: flex; align-items: center; justify-content: space-between; padding: 0 2px; margin-bottom: 10px; }
+  .va-dots { display: flex; gap: 5px; }
+  .va-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(20, 20, 24, .18); }
+  .phone[data-theme="dark"] .va-dots i { background: rgba(255, 255, 255, .2); }
+  .va-clock { font-size: 10px; font-weight: 600; color: var(--subtle); letter-spacing: 0.02em; }
+  .va-island { margin: 0 auto; width: 256px; border-radius: 20px; background: #101013; color: #f5f4f0; border: 1px solid rgba(255, 255, 255, .13); box-shadow: 0 14px 32px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .08); padding: 11px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .va-ihead { display: flex; align-items: center; gap: 11px; padding: 2px 2px 0; }
+  .va-ihead .fj { margin-right: 4px; }
+  .va-ihead b { font-size: 12.5px; font-weight: 700; letter-spacing: -0.01em; }
+  .va-timer { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: rgba(245, 244, 240, .62); background: rgba(255, 255, 255, .08); padding: 2px 7px; border-radius: 999px; }
+  .va-timer i { width: 5px; height: 5px; border-radius: 50%; background: #5ed69e; animation: va-pulse 2.2s ease-in-out infinite; }
+  @keyframes va-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  .va-ibody { display: flex; align-items: center; gap: 12px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .07); border-radius: 14px; padding: 9px; }
+  .va-qrbox { position: relative; border-radius: 10px; overflow: hidden; flex: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+  .va-qrbox::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 22px; background: linear-gradient(180deg, transparent, rgba(109, 182, 244, .32), transparent); animation: va-sweep 2.8s ease-in-out infinite; pointer-events: none; }
+  @keyframes va-sweep { 0%, 100% { transform: translateY(-22px); } 50% { transform: translateY(76px); } }
+  .va-imeta { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .va-imeta b { font-size: 13px; font-weight: 700; line-height: 1.25; }
+  .va-imeta small { font-size: 11px; color: rgba(245, 244, 240, .56); line-height: 1.35; }
+  .va-chip { align-self: flex-start; margin-top: 2px; font-size: 10px; font-weight: 600; color: rgba(245, 244, 240, .78); background: rgba(255, 255, 255, .1); padding: 2px 7px; border-radius: 6px; }
+  .va-path { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--muted); box-shadow: 0 2px 8px rgba(0, 0, 0, .04); max-width: 342px; }
+  .va-path span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .va-copy { flex: none; padding: 6px 24px 10px; }
+  .va-copy h2 { font-size: 29px; font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; margin: 0 0 8px; }
+  .va-copy p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+
+  .vb-main { flex: 1; padding: 14px 20px 6px; display: flex; flex-direction: column; justify-content: center; gap: 20px; }
+  .vb-hero { display: flex; align-items: center; gap: 16px; padding: 0 4px; }
+  .vb-mascot { width: 82px; height: 72px; border-radius: 22px; background: var(--surface); border: 1px solid var(--border); display: grid; place-items: center; position: relative; flex: none; box-shadow: 0 4px 14px rgba(0, 0, 0, .05); }
+  .phone[data-theme="dark"] .vb-mascot { box-shadow: 0 6px 18px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .06); }
+  .vb-mascot::after { content: ""; position: absolute; bottom: 8px; width: 42px; height: 6px; border-radius: 50%; background: rgba(20, 20, 20, .08); filter: blur(2px); }
+  .phone[data-theme="dark"] .vb-mascot::after { background: rgba(0, 0, 0, .45); }
+  .vb-htext { min-width: 0; }
+  .vb-eyebrow { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--muted); background: var(--fill); padding: 3px 9px; border-radius: 999px; margin-bottom: 7px; }
+  .vb-htext h2 { font-size: 26px; font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; margin: 0; }
+  .vb-card { background: var(--surface); border: 1px solid var(--border); border-radius: 26px; overflow: hidden; box-shadow: 0 2px 4px rgba(0, 0, 0, .03), 0 12px 30px rgba(0, 0, 0, .05); }
+  .phone[data-theme="dark"] .vb-card { box-shadow: 0 14px 32px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .05); }
+  .vb-list { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 18px; position: relative; }
+  .vb-list::before { content: ""; position: absolute; left: 31px; top: 44px; bottom: 44px; width: 1.5px; background: var(--border); }
+  .vb-step { display: flex; align-items: flex-start; gap: 14px; position: relative; }
+  .vb-n { width: 28px; height: 28px; border-radius: 14px; background: var(--fill); color: var(--text); border: 1px solid var(--border); display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; position: relative; z-index: 1; margin-top: 1px; }
+  .vb-step.on .vb-n { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+  .vb-sbody { flex: 1; min-width: 0; }
+  .vb-srow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .vb-sbody b { font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em; }
+  .vb-sbody small { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+  .vb-dl { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px; border-radius: 999px; background: var(--fill); color: var(--text); font-size: 11.5px; font-weight: 600; white-space: nowrap; flex: none; }
+  .vb-trust { background: var(--group); border-top: 1px solid var(--border); padding: 11px 18px; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; color: var(--muted); }
+
+  .vc-main { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-bottom: 6px; }
+  .vc-stage { flex: none; height: 224px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+  .vc-stage.off { height: 190px; }
+  .vc-stage::before { content: ""; position: absolute; inset: 0 14px; background-image: radial-gradient(var(--subtle) 1px, transparent 1px); background-size: 16px 16px; opacity: .2; -webkit-mask-image: radial-gradient(circle at 50% 46%, #000 18%, transparent 72%); mask-image: radial-gradient(circle at 50% 46%, #000 18%, transparent 72%); pointer-events: none; }
+  .vc-rings { position: relative; width: 196px; height: 156px; display: grid; place-items: center; }
+  .vc-rings span { position: absolute; border-radius: 50%; border: 1px solid var(--border); pointer-events: none; }
+  .vc-rings .r1 { width: 92px; height: 92px; }
+  .vc-rings .r2 { width: 142px; height: 142px; border-style: dashed; }
+  .vc-rings .r3 { width: 192px; height: 192px; opacity: .55; }
+  .vc-rings i { position: absolute; width: 86px; height: 86px; border-radius: 50%; border: 1.5px solid var(--run); opacity: 0; animation: vc-wave 3.2s cubic-bezier(.22, .61, .36, 1) infinite; pointer-events: none; }
+  .vc-rings i:nth-of-type(2) { animation-delay: 1.6s; }
+  .vc-stage.off .vc-rings i { display: none; }
+  @keyframes vc-wave { 0% { transform: scale(.85); opacity: .55; } 100% { transform: scale(2.35); opacity: 0; } }
+  .vc-halo { position: absolute; width: 82px; height: 82px; border-radius: 50%; background: radial-gradient(circle, rgba(47, 134, 214, .14), transparent 70%); pointer-events: none; }
+  .vc-stage.off .vc-halo { background: radial-gradient(circle, rgba(169, 173, 184, .16), transparent 70%); }
+  .vc-pill { position: relative; z-index: 1; margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--muted); box-shadow: 0 2px 8px rgba(0, 0, 0, .04); }
+  .vc-pill .dot { width: 6px; height: 6px; animation: va-pulse 2s ease-in-out infinite; }
+  .vc-stage.off .vc-pill .dot { animation: none; background: var(--subtle); }
+  .vc-head { padding: 2px 26px 14px; text-align: center; }
+  .vc-head h2 { font-size: 25px; font-weight: 800; letter-spacing: -0.025em; margin: 0 0 5px; }
+  .vc-head p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
+  .vc-card { margin: 0 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 24px; overflow: hidden; box-shadow: 0 2px 4px rgba(0, 0, 0, .03), 0 10px 24px rgba(0, 0, 0, .05); }
+  .phone[data-theme="dark"] .vc-card { box-shadow: 0 12px 28px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .05); }
+  .vc-dev { display: flex; align-items: center; gap: 12px; padding: 13px 14px; }
+  .vc-ico { width: 38px; height: 38px; border-radius: 12px; background: var(--fill); display: grid; place-items: center; flex: none; color: var(--text); }
+  .vc-dev .main { flex: 1; min-width: 0; }
+  .vc-dev .main b { display: block; font-size: 15.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vc-dev .main small { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+  .vc-go { display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 12px; border-radius: 17px; background: var(--fill); border: 1px solid var(--border); font-size: 13.5px; font-weight: 700; color: var(--text); white-space: nowrap; flex: none; }
+  .vc-listen { display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--subtle); background: var(--group); }
+  .vc-listen .ico { animation: va-pulse 2.2s ease-in-out infinite; }
+  .vc-chead { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px 10px 16px; border-bottom: 1px solid var(--border); font-size: 12.5px; font-weight: 700; color: var(--muted); }
+  .vc-retry { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--fill); color: var(--text); font-size: 12px; font-weight: 600; }
+  .vc-tip { display: flex; align-items: center; gap: 12px; padding: 10px 16px; font-size: 13.5px; font-weight: 500; position: relative; }
+  .vc-tip + .vc-tip::before { content: ""; position: absolute; top: 0; left: 48px; right: 16px; height: 1px; background: var(--border); }
+  .vc-tip .ticon { width: 26px; height: 26px; border-radius: 8px; background: var(--fill); display: grid; place-items: center; flex: none; color: var(--muted); }
+  .vc-hint { font-size: 12.5px; color: var(--subtle); font-weight: 500; margin-bottom: -3px; }
+  .vc-foot { margin-top: auto; }
+
+  .vd-head { flex: none; padding: 8px 22px 14px; }
+  .vd-head h2 { font-size: 26px; font-weight: 800; letter-spacing: -0.025em; margin: 0 0 8px; line-height: 1.15; }
+  .vd-path { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 999px; background: var(--fill); font-size: 12px; font-weight: 600; color: var(--muted); max-width: 100%; }
+  .vd-path span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vd-frame { flex: 1; margin: 0 20px; min-height: 360px; max-height: 520px; border-radius: 30px; background: radial-gradient(circle at 50% 42%, #282930 0%, #141418 72%, #0e0e11 100%); position: relative; overflow: hidden; display: grid; place-items: center; box-shadow: 0 18px 40px rgba(0, 0, 0, .15), inset 0 0 0 1px rgba(255, 255, 255, .1); }
+  .phone[data-theme="dark"] .vd-frame { box-shadow: 0 18px 44px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .13); }
+  .vd-frame::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(255, 255, 255, .16) 1px, transparent 1px); background-size: 20px 20px; opacity: .3; -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 25%, transparent 80%); mask-image: radial-gradient(circle at 50% 50%, #000 25%, transparent 80%); pointer-events: none; }
+  .vd-c { position: absolute; width: 28px; height: 28px; border: 2.5px solid rgba(255, 255, 255, .86); z-index: 3; }
+  .vd-c.tl { top: 22px; left: 22px; border-right: 0; border-bottom: 0; border-radius: 10px 0 0 0; }
+  .vd-c.tr { top: 22px; right: 22px; border-left: 0; border-bottom: 0; border-radius: 0 10px 0 0; }
+  .vd-c.bl { bottom: 22px; left: 22px; border-right: 0; border-top: 0; border-radius: 0 0 0 10px; }
+  .vd-c.br { bottom: 22px; right: 22px; border-left: 0; border-top: 0; border-radius: 0 0 10px 0; }
+  .vd-idle { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 32px; gap: 14px; color: #f5f4f0; }
+  .vd-orb { width: 108px; height: 108px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .1) 0%, rgba(255, 255, 255, .02) 70%); border: 1px solid rgba(255, 255, 255, .14); display: grid; place-items: center; }
+  .vd-idle b { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+  .vd-idle small { font-size: 12.5px; color: rgba(245, 244, 240, .58); line-height: 1.45; margin-top: -6px; max-width: 240px; }
+  .vd-cam { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 44%, #3c414d 0%, #1c1e24 62%, #111216 100%); display: grid; place-items: center; }
+  .vd-screen { width: 178px; height: 152px; border-radius: 16px; background: #0d0d10; border: 1px solid rgba(255, 255, 255, .14); display: grid; place-items: center; transform: perspective(520px) rotateX(7deg) rotateZ(-2.5deg); box-shadow: 0 16px 42px rgba(0, 0, 0, .55); }
+  .vd-beam { position: absolute; left: 32px; right: 32px; top: 50%; height: 2px; background: linear-gradient(90deg, transparent, #6db6f4 25%, #9bd2ff 50%, #6db6f4 75%, transparent); box-shadow: 0 0 18px 2px rgba(109, 182, 244, .5); z-index: 2; animation: vd-scan 2.4s ease-in-out infinite; }
+  @keyframes vd-scan { 0%, 100% { transform: translateY(-98px); } 50% { transform: translateY(98px); } }
+  .vd-hud { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 4; display: inline-flex; align-items: center; gap: 9px; height: 38px; padding: 0 14px 0 12px; border-radius: 999px; background: rgba(16, 16, 20, .78); border: 1px solid rgba(255, 255, 255, .16); backdrop-filter: blur(12px); color: #f5f4f0; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .vd-hud .fj { margin-right: 4px; }
+  .vd-hud .ok { width: 18px; height: 18px; border-radius: 9px; background: var(--ok); color: #fff; display: grid; place-items: center; }
+  .vd-hud .ok .ico { width: 11px; height: 11px; stroke-width: 2.6; }
+  .vd-fp { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 4; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 999px; background: rgba(16, 16, 20, .72); border: 1px solid rgba(255, 255, 255, .12); backdrop-filter: blur(10px); color: rgba(245, 244, 240, .76); font-size: 11.5px; white-space: nowrap; }
+  .vd-foot { padding-top: 18px; }
+
+  .ve-top { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 10px 22px 12px; }
+  .ve-top b { font-size: 13.5px; font-weight: 700; color: var(--muted); }
+  .ve-cnt { font-size: 11.5px; font-weight: 700; color: var(--subtle); background: var(--fill); padding: 3px 9px; border-radius: 999px; }
+  .ve-track { flex: 1; display: flex; align-items: center; gap: 12px; padding: 2px 0 4px 20px; overflow: hidden; }
+  .ve-card { flex: none; width: 322px; border-radius: 28px; background: var(--surface); border: 1px solid var(--border); padding: 14px 14px 20px; display: flex; flex-direction: column; box-shadow: 0 2px 4px rgba(0, 0, 0, .03), 0 12px 28px rgba(0, 0, 0, .06); }
+  .phone[data-theme="dark"] .ve-card { box-shadow: 0 14px 32px rgba(0, 0, 0, .44), inset 0 1px 0 rgba(255, 255, 255, .05); }
+  .ve-card.peek { width: 220px; align-self: center; opacity: .55; transform: scale(.94); transform-origin: left center; }
+  .ve-stage { border-radius: 20px; background: var(--group); border: 1px solid var(--border); padding: 14px 12px 12px; display: flex; flex-direction: column; gap: 9px; justify-content: center; }
+  .ve-shead { display: flex; align-items: center; gap: 10px; padding: 0 2px 2px; }
+  .ve-shead .fj { margin-right: 4px; }
+  .ve-badge { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--wait-soft); color: var(--wait); }
+  .ve-time { margin-left: auto; font-size: 11.5px; color: var(--subtle); }
+  .ve-mock { border-radius: 15px; background: var(--surface); border: 1px solid var(--border); padding: 11px 12px; display: grid; gap: 8px; box-shadow: 0 2px 6px rgba(0, 0, 0, .03); }
+  .ve-mhead { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+  .ve-mhead small { color: var(--muted); font-size: 12.5px; }
+  .ve-cmd { background: var(--code); border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ve-btns { display: flex; gap: 7px; justify-content: flex-end; }
+  .ve-btns .btn.sm { height: 32px; border-radius: 16px; padding: 0 14px; font-size: 13px; }
+  .ve-ask { font-size: 13px; color: var(--muted); line-height: 1.4; }
+  .ve-copy { padding: 16px 6px 0; }
+  .ve-t { display: block; font-size: 21px; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; }
+  .ve-s { display: block; color: var(--muted); font-size: 13.5px; line-height: 1.48; margin-top: 6px; }
+  .ve-dots { flex: none; display: flex; gap: 6px; justify-content: center; padding: 14px 0 6px; }
+  .ve-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--border); }
+  .ve-dots i.on { width: 22px; background: var(--ink); }
+
+  .vf-wrap { flex: 1; display: flex; flex-direction: column; position: relative; }
+  .vf-meta { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 10px 24px 0; }
+  .vf-status { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 11.5px; font-weight: 700; color: var(--muted); letter-spacing: 0.02em; }
+  .vf-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--subtle); }
+  .vf-status.ok { color: var(--ok); }
+  .vf-status.ok i { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+  .vf-code { font-size: 11px; font-weight: 600; color: var(--subtle); letter-spacing: 0.06em; }
+  .vf-hero { flex: none; padding: 22px 24px 0; }
+  .vf-hero h1 { font-size: 44px; line-height: 1.08; letter-spacing: -0.035em; margin: 0 0 12px; font-weight: 800; }
+  .vf-hero p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--muted); max-width: 310px; }
+  .vf-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; margin: 16px 22px 6px; border-radius: 28px; border: 1px solid var(--border); background: var(--surface); overflow: hidden; }
+  .phone[data-theme="dark"] .vf-stage { background: #141416; }
+  .vf-stage::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(var(--subtle) 1px, transparent 1px); background-size: 18px 18px; opacity: .22; -webkit-mask-image: radial-gradient(circle at 50% 48%, #000 22%, transparent 82%); mask-image: radial-gradient(circle at 50% 48%, #000 22%, transparent 82%); pointer-events: none; }
+  .vf-cross { position: absolute; font-size: 11px; font-weight: 600; color: var(--subtle); opacity: .55; line-height: 1; user-select: none; }
+  .vf-cross.tl { top: 14px; left: 16px; } .vf-cross.tr { top: 14px; right: 16px; }
+  .vf-cross.bl { bottom: 14px; left: 16px; } .vf-cross.br { bottom: 14px; right: 16px; }
+  .vf-bloom { position: absolute; width: 170px; height: 170px; border-radius: 50%; background: radial-gradient(circle, var(--ok-soft) 0%, transparent 72%); pointer-events: none; }
+  .vf-ring { position: absolute; width: 116px; height: 116px; border-radius: 50%; border: 1.5px solid var(--ok); opacity: 0; animation: vf-ring 2.8s ease-out infinite; pointer-events: none; }
+  @keyframes vf-ring { 0% { transform: scale(.85); opacity: .5; } 100% { transform: scale(1.85); opacity: 0; } }
+  .vf-art { position: relative; z-index: 1; display: grid; place-items: center; padding: 12px 0 8px; }
+  .vf-art::after { content: ""; width: 74px; height: 9px; border-radius: 50%; background: rgba(20, 20, 20, .09); filter: blur(3px); margin-top: 8px; }
+  .phone[data-theme="dark"] .vf-art::after { background: rgba(0, 0, 0, .5); }
+  .vf-z { position: absolute; right: -12px; top: -10px; font-weight: 800; color: var(--subtle); pointer-events: none; }
   .vf-z i { position: absolute; font-style: normal; animation: vf-z 3.6s ease-in-out infinite; opacity: 0; }
-  .vf-z i:nth-child(1) { font-size: 26px; } .vf-z i:nth-child(2) { font-size: 20px; animation-delay: 1.2s; } .vf-z i:nth-child(3) { font-size: 15px; animation-delay: 2.4s; }
-  @keyframes vf-z { 0% { transform: translate(0, 10px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(-24px, -40px); opacity: 0; } }
-  .vf-foot .eyebrow { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--muted); }
-  @media (prefers-reduced-motion: reduce) { .fj-body, .va-trail i, .vc-radar i, .vd-line, .vf-z i { animation: none !important; } .vc-radar i { opacity: .25; } .vf-z i { opacity: .8; } }
-  .vg { flex: 1; padding: 40px 24px 0; }
-  .vg h2 { font-size: 34px; margin: 0 0 8px; letter-spacing: -0.01em; }
-  .vg p { margin: 0 0 26px; color: var(--muted); font-size: 15px; }
-  .vg-row { display: flex; justify-content: space-between; margin: 10px 0 34px; }
-  .vg-row span { display: grid; justify-items: center; gap: 6px; }
-  .vg-row small { font-size: 12px; color: var(--muted); font-weight: 600; }
-  .vg-sample { position: relative; border: 1.5px dashed var(--border); border-radius: 22px; padding: 14px 12px 4px; opacity: .7; }
-  .vg-tag { position: absolute; top: -11px; left: 16px; background: var(--bg); padding: 0 8px; font-size: 12px; font-weight: 700; color: var(--subtle); }
-  .vg-sample .sess small { display: flex; align-items: center; gap: 5px; }
+  .vf-z i:nth-child(1) { font-size: 20px; } .vf-z i:nth-child(2) { font-size: 15px; animation-delay: 1.2s; } .vf-z i:nth-child(3) { font-size: 11px; animation-delay: 2.4s; }
+  @keyframes vf-z { 0% { transform: translate(0, 8px); opacity: 0; } 30% { opacity: .9; } 100% { transform: translate(16px, -30px); opacity: 0; } }
+  .vf-cap { position: relative; z-index: 1; margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 999px; background: var(--group); border: 1px solid var(--border); font-size: 11.5px; font-weight: 600; color: var(--muted); }
+
+  .vg-main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 6px 20px 6px; }
+  .vg-head { flex: none; padding: 0 2px; }
+  .vg-head h2 { font-size: 26px; font-weight: 800; letter-spacing: -0.025em; margin: 0 0 5px; line-height: 1.15; }
+  .vg-head p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
+  .vg-grid { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .vg-tile { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 9px 11px; display: flex; align-items: center; gap: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, .03); }
+  .vg-j { width: 48px; height: 32px; display: flex; align-items: center; justify-content: flex-start; padding-left: 2px; flex: none; }
+  .vg-t { min-width: 0; }
+  .vg-t b { display: block; font-size: 13.5px; font-weight: 700; line-height: 1.2; }
+  .vg-t small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vg-preview { background: var(--surface); border: 1px solid var(--border); border-radius: 22px; overflow: hidden; box-shadow: 0 2px 4px rgba(0, 0, 0, .03), 0 10px 24px rgba(0, 0, 0, .05); }
+  .phone[data-theme="dark"] .vg-preview { box-shadow: 0 12px 28px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .05); }
+  .vg-phead { display: flex; align-items: center; justify-content: space-between; padding: 9px 14px; border-bottom: 1px solid var(--border); background: var(--group); }
+  .vg-ptag { font-size: 11px; font-weight: 700; color: var(--text); background: var(--surface); border: 1px solid var(--border); padding: 2px 8px; border-radius: 999px; }
+  .vg-pmeta { font-size: 11.5px; font-weight: 600; color: var(--subtle); display: inline-flex; align-items: center; gap: 5px; }
+  .vg-pmeta i { width: 6px; height: 6px; border-radius: 50%; background: var(--run); }
+  .vg-preview .sess { padding: 10px 14px; }
+  .vg-preview .sess + .sess::before { left: 70px; }
+  .vg-preview .sess small { display: flex; align-items: center; gap: 7px; }
+  .vg-preview .sess small .fj { margin-right: 3px; }
+  .vg-pill { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--wait-soft); color: var(--wait); flex: none; white-space: nowrap; }
+  .vg-foot { flex: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fj-body, .va-timer i, .va-qrbox::after, .vc-rings i, .vc-pill .dot, .vc-listen .ico, .vd-beam, .vf-ring, .vf-z i { animation: none !important; }
+    .vc-rings i { opacity: .22; }
+    .vf-z i { opacity: .65; }
+    .va-qrbox::after { display: none; }
+    .vd-beam { transform: translateY(0); opacity: .75; }
+  }
 </style>
 </head>
 <body>
@@ -478,67 +599,64 @@ function auditPage() {
 function qr(size = 120) {
   const n = 21;
   const cells = [];
-  const finder = (x, y) => (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
-  const ring = (x, y) => {
-    const fx = x < 7 ? x : x - (n - 7);
-    const fy = y < 7 ? y : y - (n - 7);
-    const d = Math.max(Math.abs(fx - 3), Math.abs(fy - 3));
-    return d === 3 || d <= 1;
-  };
+  const inFinder = (x, y) => (x < 8 && y < 8) || (x >= n - 8 && y < 8) || (x < 8 && y >= n - 8);
+  const eye = (ox, oy) => `<rect x="${ox}" y="${oy}" width="6" height="6" rx="1.4" fill="none" stroke="#141414" stroke-width="1"/><rect x="${ox + 1.5}" y="${oy + 1.5}" width="3" height="3" rx="0.7" fill="#141414"/>`;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const on = finder(x, y) ? ring(x, y) : (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 > 0.5 || (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 < -0.5;
-    if (on) cells.push(`<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`);
+    if (inFinder(x, y)) continue;
+    const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+    const f = h - Math.floor(h);
+    if (f > 0.48) cells.push(`<rect x="${x + 0.06}" y="${y + 0.06}" width="0.88" height="0.88" rx="0.22"/>`);
   }
-  return `<svg class="qrs" viewBox="-1 -1 ${n + 2} ${n + 2}" width="${size}" height="${size}"><rect x="-1" y="-1" width="${n + 2}" height="${n + 2}" fill="#fff" rx="1.4"/><g fill="#141414">${cells.join("")}</g></svg>`;
+  return `<svg class="qrs" viewBox="-1.6 -1.6 ${n + 3.2} ${n + 3.2}" width="${size}" height="${size}"><rect x="-1.6" y="-1.6" width="${n + 3.2}" height="${n + 3.2}" fill="#fff" rx="2.2"/>${eye(0.5, 0.5)}${eye(n - 6.5, 0.5)}${eye(0.5, n - 6.5)}<g fill="#141414">${cells.join("")}</g></svg>`;
 }
-const pairActs = (scan = T("扫描配对码", "Scan code")) => `<div class="acts"><span class="btn ink">${I("scan")}${scan}</span><span class="alt">${T("粘贴配对码", "Paste code")}</span></div>`;
+const pairActs = (scan = T("扫描配对码", "Scan pairing code"), alt = `${I("copy", "ico sm")}<b>${T("粘贴配对码", "Paste pairing code")}</b>`, icon = "scan") => `<span class="btn ink block">${I(icon)}${scan}</span><span class="alt">${alt}</span>`;
 const EMPTY_VARIANTS = [
   {
     id: "empty-a",
-    title: () => T("1A · 还没连电脑：画出配对码在哪", "1A · No computer yet: show where the code lives"),
-    desc: () => T("插画就是操作说明：一台电脑，顶上是浮屿的岛，岛展开后露出二维码。用户最常卡在「配对码在电脑哪里」，这一版直接画给他看。参考 WhatsApp「关联设备」、Telegram 扫码登录把电脑端路径写在扫码页上。", "The illustration is the instruction: a computer with the Fuyu island opened to its QR code. People get stuck on where the code is, so we draw it, like WhatsApp linked devices and Telegram QR login spell out the desktop path."),
-    body: () => `${status()}${topbar({ paired: false })}<div class="va-stage"><div class="va-desk"><div class="va-menubar"><i></i><i></i><i></i></div><div class="va-island">${jelly("waiting", 18)}<span>${T("添加手机", "Add phone")}</span></div><div class="va-drop">${qr(96)}<div><b>${T("用手机扫一扫", "Scan with your phone")}</b><small>${T("2 分钟内有效", "Valid for 2 minutes")}</small></div></div></div><div class="va-base"></div><div class="va-trail"><i></i><i></i><i></i><i></i></div></div><div class="copy"><span class="eyebrow">${I("laptop", "ico sm")}${T("电脑上：点岛屿 › 设置 › 手机", "On the computer: island › Settings › Phone")}</span><h2>${T("在电脑上打开配对码", "Open the pairing code on your computer")}</h2><p>${T("扫一下就连上，之后自动重连。", "Scan once; it reconnects by itself after that.")}</p>${pairActs()}</div>`,
+    title: () => T("1A · 还没连电脑：直接画出配对码在哪", "1A · No computer yet: show where the code lives"),
+    desc: () => T("把电脑屏幕顶部的真实浮屿岛屿画成主视觉：点阵画布托起桌面屏幕，深色岛屿展开露出二维码与倒计时，下方路径胶囊与底部大标题形成一眼读懂的操作说明。参考 Sharkode 的留白与层次、WhatsApp 关联设备与 Apple Continuity 的硬件示意。", "The hero illustrates the real Fuyu island expanded at the top of a desktop screen, showing the QR code and timer inside a dot-grid stage. A path pill and bottom editorial block turn the illustration into the instruction, inspired by Sharkode, WhatsApp Linked Devices and Apple Continuity."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="va-stage"><div class="va-screen"><div class="va-wall"><div class="va-menubar"><span class="va-dots"><i></i><i></i><i></i></span><span class="va-clock">9:41</span></div><div class="va-island"><div class="va-ihead">${jelly("waiting", 19)}<b>${T("添加手机", "Add phone")}</b><span class="va-timer mono"><i></i>01:58</span></div><div class="va-ibody"><div class="va-qrbox">${qr(76)}</div><div class="va-imeta"><b>${T("用手机扫一扫", "Scan with phone")}</b><small>${T("2 分钟内有效", "Valid for 2 min")}</small><span class="va-chip">${T("设置 › 手机", "Settings › Phone")}</span></div></div></div></div></div><span class="va-path">${I("laptop", "ico sm")}<span>${T("电脑浮屿 · 设置 › 手机 › 添加手机", "Desktop Fuyu · Settings › Phone › Add phone")}</span></span></div><div class="va-copy"><h2>${T("扫一下，连上你的电脑", "Scan to link your computer")}</h2><p>${T("在电脑上展开浮屿找到配对码，扫过一次，以后自动重连。", "Open the Fuyu island on your computer for the code. After one scan, it reconnects on its own.")}</p></div><div class="va-dock">${pairActs(T("扫描配对码", "Scan pairing code"), `${T("无法扫码？", "Can't scan?")}<b>${T("粘贴配对码", "Paste code")}</b>`)}</div>`,
   },
   {
     id: "empty-b",
-    title: () => T("1B · 还没连电脑：水母带你走三步", "1B · No computer yet: the jellyfish walks you through three steps"),
-    desc: () => T("吉祥物 + 清单。水母在左上打招呼，三步写成分组卡片，第一步带「还没装？把下载链接发到电脑」。按钮通栏放到底部拇指区。参考 Duolingo、Headspace 用角色开场，Tailscale、Raycast 把步骤写成清单。", "Mascot plus checklist. The jellyfish says hi, the three steps are a grouped card, step one offers to send the download link to the computer. The button spans the thumb zone. After Duolingo and Headspace openers and Tailscale or Raycast checklists."),
-    body: () => `${status()}${topbar({ paired: false })}<div class="vb"><div class="vb-hi">${jelly("idle", 64, "vb-jelly")}<span class="vb-bubble">${T("嗨，我在电脑的岛上等你", "Hi, I'm waiting on your computer's island")}</span></div><h2>${T("三步连上电脑", "Three steps to your computer")}</h2><div class="group vb-steps"><div class="cell"><span class="vb-n">1</span><span class="main">${T("电脑上打开浮屿", "Open Fuyu on your computer")}<small class="link">${T("还没装？把下载链接发到电脑", "Not installed? Send the link to your computer")}</small></span></div><div class="cell"><span class="vb-n">2</span><span class="main">${T("岛屿 › 设置 › 手机", "Island › Settings › Phone")}<small>${T("点「添加手机」，弹出二维码", "Tap Add phone to show a QR code")}</small></span></div><div class="cell"><span class="vb-n">3</span><span class="main">${T("用这台手机扫一扫", "Scan it with this phone")}<small>${T("局域网直连，端到端加密", "Direct on your LAN, end-to-end encrypted")}</small></span></div></div></div><div class="vb-foot"><span class="btn ink block">${I("scan")}${T("扫描配对码", "Scan code")}</span><span class="alt">${T("粘贴配对码", "Paste code")}</span></div>`,
+    title: () => T("1B · 还没连电脑：水母带路三步配对", "1B · No computer yet: three-step guided setup"),
+    desc: () => T("吉祥物迎宾 + 连通式步骤卡片。顶部水母坐在留白底座里与标题水平对齐，中部一张高质感卡片用纵轴串联三步，第一步右上附「发链接」胶囊，底部嵌入端到端加密说明条。参考 Happy 的三步配对、Things 与 Craft 的卡片层次。", "Mascot welcome paired with a connected stepper card. The jellyfish sits in a quiet pedestal beside the heading; one elevated card threads three steps along a vertical rail with a Get link chip on step one and an encryption footer strip. Inspired by Happy, Things and Craft."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="vb-main"><div class="vb-hero"><div class="vb-mascot">${jelly("idle", 48)}</div><div class="vb-htext"><span class="vb-eyebrow">${T("初次配对 · 约 15 秒", "Quick setup · ~15 sec")}</span><h2>${T("三步连上电脑", "Connect in three steps")}</h2></div></div><div class="vb-card"><div class="vb-list"><div class="vb-step on"><span class="vb-n">1</span><div class="vb-sbody"><div class="vb-srow"><b>${T("打开电脑上的浮屿", "Open Fuyu on desktop")}</b><span class="vb-dl">${I("share", "ico sm")}${T("发链接", "Get link")}</span></div><small>${T("支持 macOS 与 Windows", "Available for macOS & Windows")}</small></div></div><div class="vb-step"><span class="vb-n">2</span><div class="vb-sbody"><b>${T("点开岛屿 › 设置 › 手机", "Island › Settings › Phone")}</b><small>${T("点「添加手机」，弹出配对二维码", "Tap Add phone to show the QR code")}</small></div></div><div class="vb-step"><span class="vb-n">3</span><div class="vb-sbody"><b>${T("用这台手机扫一下", "Scan with this phone")}</b><small>${T("局域网优先直连，切网也能自动续上", "LAN first, reconnects automatically")}</small></div></div></div><div class="vb-trust">${I("lock", "ico sm")}<span>${T("端到端加密 · 密钥只留在你的设备里", "End-to-end encrypted · keys stay on your devices")}</span></div></div></div><div class="vb-foot">${pairActs()}</div>`,
   },
   {
     id: "empty-c",
-    title: () => T("1C · 还没连电脑：自动找同一 Wi‑Fi 里的电脑", "1C · No computer yet: find computers on the same Wi‑Fi"),
-    desc: () => T("打开就开始找：水母在中间发出一圈圈波纹，找到的电脑像 AirDrop、LocalSend、KDE Connect 那样直接列出来，点「连接」后电脑上弹窗确认（不用扫码）。找不到时退回扫码。需要电脑在局域网广播自己（mDNS），现在的 E113.6 还没有，选这个要加一步。", "It starts looking at once: ripples around the jellyfish, found computers listed like AirDrop, LocalSend or KDE Connect; Connect asks the computer to confirm, no scanning. Falls back to scanning. Needs the computer to announce itself on the LAN (mDNS), which E113.6 does not have yet."),
-    body: () => `${status()}${topbar({ paired: false })}<div class="vc-radar"><i></i><i></i><i></i>${jelly("running", 78)}</div><div class="vc-copy"><h2>${T("正在找你的电脑", "Looking for your computer")}</h2><p>${T("同一个 Wi‑Fi 里开着浮屿的电脑会出现在下面。", "Computers on this Wi‑Fi with Fuyu open show up below.")}</p></div><div class="group vc-found"><div class="cell">${I("laptop")}<span class="main"><span class="t">MacBook Air</span><small>${T("浮屿 0.9 · 刚刚发现", "Fuyu 0.9 · just found")}</small></span><span class="btn sm ink">${T("连接", "Connect")}</span></div><div class="cell vc-ghost">${I("monitor")}<span class="main"><span class="vc-bar"></span><span class="vc-bar s"></span></span></div></div><div class="vc-foot">${T("没找到？", "Not there?")} <b>${T("扫描配对码", "Scan a code")}</b></div>`,
-    second: () => `${status()}${topbar({ paired: false })}<div class="vc-radar off">${jelly("stale", 78)}</div><div class="vc-copy"><h2>${T("没找到电脑", "No computer found")}</h2><p>${T("可能不在同一个 Wi‑Fi，或者电脑上的浮屿没开。", "It may be on another Wi‑Fi, or Fuyu is not open.")}</p></div><div class="group vc-found"><div class="cell">${I("wifi")}<span class="main">${T("手机和电脑连同一个 Wi‑Fi", "Put both on the same Wi‑Fi")}</span></div><div class="cell">${I("jelly")}<span class="main">${T("电脑上的浮屿开着", "Fuyu is open on the computer")}</span></div><div class="cell">${I("globe")}<span class="main">${T("不在一起？扫码后走中继也能连", "Apart? Scan once and use the relay")}</span></div></div><div class="vc-foot2"><span class="btn ink">${I("scan")}${T("扫描配对码", "Scan code")}</span><span class="btn soft">${I("refresh")}${T("再找一次", "Search again")}</span></div>`,
+    title: () => T("1C · 还没连电脑：自动发现同一 Wi‑Fi 电脑", "1C · No computer yet: auto-discover on your Wi‑Fi"),
+    desc: () => T("打开即自动搜寻局域网：精密同心圆雷达配合游动水母，发现的电脑直接卡片呈现、一点即连；底部稳稳保留扫码与粘贴兜底。另一状态是未找到时的安静虚线环与精炼排查清单。参考 AirDrop、LocalSend 与 Nothing OS 精密仪器美学（需电脑端补 mDNS 广播）。", "Automatic LAN discovery on launch: precision concentric rings frame the swimming jellyfish, listing found computers for one-tap pairing while keeping scan and paste anchored below. The other state shows quiet dashed rings and a compact checklist. After AirDrop, LocalSend and Nothing OS (needs desktop mDNS)."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="vc-main"><div class="vc-stage"><div class="vc-rings"><span class="r1"></span><span class="r2"></span><span class="r3"></span><i></i><i></i><div class="vc-halo"></div>${jelly("running", 52)}</div><span class="vc-pill"><span class="dot relay"></span>${T("同一 Wi‑Fi 搜索中", "Searching this Wi‑Fi")}</span></div><div class="vc-head"><h2>${T("发现附近的电脑", "Nearby computers")}</h2><p>${T("点一下即可配对，电脑上确认后立刻接通。", "Tap to pair — confirm once on your computer.")}</p></div><div class="vc-card"><div class="vc-dev"><span class="vc-ico">${I("laptop")}</span><span class="main"><b>MacBook Air</b><small><span class="dot lan"></span>${T("浮屿 0.9 · 局域网", "Fuyu 0.9 · LAN")}</small></span><span class="vc-go">${T("连接", "Connect")}${I("right", "ico sm")}</span></div><div class="vc-listen">${I("wifi", "ico sm")}<span>${T("正在寻找同一 Wi‑Fi 下的其他电脑…", "Listening for more computers on Wi‑Fi…")}</span></div></div></div><div class="vc-foot"><span class="vc-hint">${T("不在列表里？", "Don't see your computer?")}</span>${pairActs()}</div>`,
+    second: () => `${status()}${topbar({ paired: false })}<div class="vc-main"><div class="vc-stage off"><div class="vc-rings"><span class="r1"></span><span class="r2"></span><span class="r3"></span><div class="vc-halo"></div>${jelly("stale", 52)}</div><span class="vc-pill"><span class="dot"></span>${T("未发现附近设备", "No devices nearby")}</span></div><div class="vc-head"><h2>${T("没找到你的电脑", "No computer found")}</h2><p>${T("请确认两台设备在同一 Wi‑Fi，且电脑已打开浮屿。", "Check both share a Wi‑Fi network and Fuyu is open.")}</p></div><div class="vc-card"><div class="vc-chead"><span>${T("排查清单", "Quick check")}</span><span class="vc-retry">${I("refresh", "ico sm")}${T("再搜一次", "Retry")}</span></div><div class="vc-tip"><span class="ticon">${I("wifi", "ico sm")}</span><span>${T("手机和电脑连接同一个 Wi‑Fi", "Join the same Wi‑Fi network")}</span></div><div class="vc-tip"><span class="ticon">${I("jelly", "ico sm")}</span><span>${T("电脑上的浮屿保持打开状态", "Keep Fuyu open on desktop")}</span></div><div class="vc-tip"><span class="ticon">${I("globe", "ico sm")}</span><span>${T("不在同一网络？扫码走中继也能连", "Different network? Scan to use relay")}</span></div></div></div><div class="vc-foot">${pairActs()}</div>`,
   },
   {
     id: "empty-d",
-    title: () => T("1D · 还没连电脑：首页就是取景框", "1D · No computer yet: the home screen is the viewfinder"),
-    desc: () => T("扫码是唯一的事，就把取景框放在首页：水母趴在框上沿。相机权限没给时框里只有一个「允许使用相机」，给了以后直接扫，不用再点进扫码页。参考 Telegram、Discord 的扫码登录和 Phone Link 的配对页。", "Scanning is the only job, so the viewfinder sits on the home screen with the jellyfish perched on top. Before camera access the frame holds one Allow camera button; after it, scanning starts here. After Telegram and Discord QR login and the Phone Link pairing page."),
-    body: () => `${status()}${topbar({ paired: false })}<div class="vd-frame">${jelly("idle", 52, "vd-jelly")}<span class="vd-c tl"></span><span class="vd-c tr"></span><span class="vd-c bl"></span><span class="vd-c br"></span><div class="vd-ask">${I("scan", "ico lg")}<span class="btn sm vd-allow">${T("允许使用相机", "Allow camera")}</span><small>${T("只在这一页用相机，不拍照不存图", "Used only on this page; nothing is saved")}</small></div></div><div class="vd-copy"><h2>${T("对准电脑上的二维码", "Point at the QR code on your computer")}</h2><p>${T("电脑上：岛屿 › 设置 › 手机 › 添加手机", "On the computer: island › Settings › Phone › Add phone")}</p><div class="vd-row"><span class="btn soft">${I("copy")}${T("粘贴配对码", "Paste code")}</span><span class="btn soft">${I("help")}${T("找不到？", "Can't find it?")}</span></div></div>`,
-    second: () => `${status()}${topbar({ paired: false })}<div class="vd-frame live">${jelly("waiting", 52, "vd-jelly")}<div class="vd-cam"><div class="vd-screen">${qr(118)}</div></div><span class="vd-c tl"></span><span class="vd-c tr"></span><span class="vd-c bl"></span><span class="vd-c br"></span><span class="vd-line"></span><span class="vd-found">${I("check", "ico sm")}${T("找到 MacBook Air", "Found MacBook Air")}</span></div><div class="vd-copy"><h2>${T("对准电脑上的二维码", "Point at the QR code on your computer")}</h2><p>${T("电脑上：岛屿 › 设置 › 手机 › 添加手机", "On the computer: island › Settings › Phone › Add phone")}</p><div class="vd-row"><span class="btn soft">${I("copy")}${T("粘贴配对码", "Paste code")}</span><span class="btn soft">${I("help")}${T("找不到？", "Can't find it?")}</span></div></div>`,
+    title: () => T("1D · 还没连电脑：首页即取景框", "1D · No computer yet: instant viewfinder home"),
+    desc: () => T("零跳转扫码体验：标题与电脑端路径在顶部交代清楚，中间一块光学取景框承接视觉焦点，未授权相机时水母在柔光环里待命、并写明隐私承诺；授权后实时对焦二维码，顶部磨砂 HUD 胶囊提示已识别的电脑。参考 Apple Watch 配对与 Discord / Telegram 扫码登录。", "Zero-detour viewfinder home: heading and desktop path sit cleanly above an optical viewfinder card. Before camera access the jellyfish rests inside a soft aperture ring with a privacy note; once live, a frosted glass HUD pill confirms the detected computer. After Apple Watch pairing and Discord / Telegram QR login."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="vd-head"><h2>${T("对准电脑上的二维码", "Point at your computer")}</h2><span class="vd-path">${I("laptop", "ico sm")}<span>${T("电脑浮屿 › 设置 › 手机 › 添加手机", "Fuyu › Settings › Phone › Add phone")}</span></span></div><div class="vd-frame"><span class="vd-c tl"></span><span class="vd-c tr"></span><span class="vd-c bl"></span><span class="vd-c br"></span><div class="vd-idle"><div class="vd-orb">${jelly("idle", 52)}</div><b>${T("准备就绪，随时可扫", "Ready when you are")}</b><small>${T("相机仅用于识别配对码，不拍照、不上传", "Camera is only used to scan — never recorded")}</small></div></div><div class="vd-foot">${pairActs(T("扫描配对码", "Scan pairing code"), `${I("copy", "ico sm")}<b>${T("粘贴配对码", "Paste code")}</b><span class="sep">·</span><span>${T("找不到配对码？", "Can't find it?")}</span>`)}</div>`,
+    second: () => `${status()}${topbar({ paired: false })}<div class="vd-head"><h2>${T("对准电脑上的二维码", "Point at your computer")}</h2><span class="vd-path">${I("laptop", "ico sm")}<span>${T("电脑浮屿 › 设置 › 手机 › 添加手机", "Fuyu › Settings › Phone › Add phone")}</span></span></div><div class="vd-frame"><div class="vd-cam"><div class="vd-screen">${qr(112)}</div></div><span class="vd-c tl"></span><span class="vd-c tr"></span><span class="vd-c bl"></span><span class="vd-c br"></span><span class="vd-beam"></span><span class="vd-hud">${jelly("waiting", 18)}<span>${T("已识别 MacBook Air", "Found MacBook Air")}</span><span class="ok">${I("check", "ico sm")}</span></span><span class="vd-fp mono">${I("lock", "ico sm")}3F2A · 91C0 · 7B44</span></div><div class="vd-foot">${pairActs(T("连接 MacBook Air", "Connect MacBook Air"), `${I("copy", "ico sm")}<b>${T("粘贴配对码", "Paste code")}</b><span class="sep">·</span><span>${T("重新扫描", "Scan again")}</span>`, "laptop")}</div>`,
   },
   {
     id: "empty-e",
-    title: () => T("1E · 还没连电脑：先看连上后能做什么", "1E · No computer yet: see what you get first"),
-    desc: () => T("第一次打开的人还不知道这 App 干嘛用，就先给三张卡：批准 Agent 的命令、看电脑剪贴板、切歌调音量，每张一只不同状态的水母（等你是黄、完成是绿、播放是蓝）。左右滑，底下一直是扫码按钮。参考 Linear、Notion 等的首启价值卡。", "First-timers do not know what the app is for, so three cards come first: approve an agent's command, read the computer's clipboard, control music, each with a jellyfish in a matching state. Swipe sideways; the scan button stays put. After Linear and Notion first-run value cards."),
-    body: () => `${status()}${topbar({ paired: false })}<div class="ve-track"><div class="ve-card">${jelly("waiting", 46, "ve-jelly")}<div class="ve-mock"><div class="ve-head">${app("claude-code.png")}<b>Claude Code</b><small>${T("想运行", "wants to run")}</small></div><div class="mono ve-cmd">pnpm test</div><div class="ve-btns"><span class="btn sm line">${T("拒绝", "Deny")}</span><span class="btn sm ink">${T("批准", "Approve")}</span></div></div><div class="ve-mock"><div class="ve-head">${app("codex.webp")}<b>Codex</b><small>${T("问你", "asks")}</small></div><div class="ve-ask">${T("要不要顺便把旧接口删掉？", "Remove the old API while I\x27m at it?")}</div></div><b class="ve-t">${T("不在电脑前，也能批准 Agent", "Approve agents away from your desk")}</b><small class="ve-s">${T("Claude Code、Codex 等你点头时，手机上直接批。", "When Claude Code or Codex waits on you, answer from the phone.")}</small></div><div class="ve-card peek">${jelly("done", 46, "ve-jelly")}<div class="ve-mock"><div class="clip-text">${T("会议纪要：周五前把 E113 合进去", "Notes: land E113 by Friday")}</div></div></div></div><div class="ve-dots"><i class="on"></i><i></i><i></i></div><div class="copy">${pairActs()}</div>`,
+    title: () => T("1E · 还没连电脑：功能预览卡片", "1E · No computer yet: live capability deck"),
+    desc: () => T("给初次打开的用户直观展示核心价值：横向滑动的实体感卡片，内嵌与真实首页一致的 Claude Code / Codex 审批微界面与状态水母，右侧微微露出的第二张卡预告剪贴板与遥控能力，底部常驻扫码与粘贴入口。参考 Linear、Arc 与 App Store Today 卡片质感。", "Show what pairing unlocks through a tactile horizontal deck. The active card embeds a faithful mini approval UI for Claude Code and Codex alongside the waiting jellyfish, while the peeking next card teases shared clipboard and remote controls. Inspired by Linear, Arc and App Store Today."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="ve-top"><b>${T("连上后可以这样用", "What you can do")}</b><span class="ve-cnt mono">1 / 3</span></div><div class="ve-track"><div class="ve-card"><div class="ve-stage"><div class="ve-shead">${jelly("waiting", 24)}<span class="ve-badge">${T("等你批准", "Needs approval")}</span><span class="ve-time">${T("刚刚", "now")}</span></div><div class="ve-mock"><div class="ve-mhead">${app("claude-code.png")}<b>Claude Code</b><small>${T("请求运行", "wants to run")}</small></div><div class="ve-cmd mono">pnpm heavy -- cargo test</div><div class="ve-btns"><span class="btn sm line">${T("拒绝", "Deny")}</span><span class="btn sm ink">${T("允许", "Allow")}</span></div></div><div class="ve-mock"><div class="ve-mhead">${app("codex.webp")}<b>Codex</b><small>${T("提问", "asks")}</small></div><div class="ve-ask">${T("要不要顺便清理旧接口？", "Clean up the legacy API too?")}</div></div></div><div class="ve-copy"><b class="ve-t">${T("离开工位，照样批 Agent", "Approve agents anywhere")}</b><span class="ve-s">${T("Claude Code、Codex 卡在确认时，掏出手机点一下就能放行。", "When Claude Code or Codex pauses for input, respond in one tap.")}</span></div></div><div class="ve-card peek"><div class="ve-stage"><div class="ve-shead">${I("clip", "ico sm")}<b>${T("剪贴板", "Clipboard")}</b></div><div class="ve-mock"><div class="ve-cmd mono">wss://relay.example.com</div></div></div><div class="ve-copy"><b class="ve-t">${T("剪贴板随手取", "Shared clipboard")}</b><span class="ve-s">${T("电脑复制，手机秒到。", "Copy on desktop, ready here.")}</span></div></div></div><div class="ve-dots"><i class="on"></i><i></i><i></i></div><div class="ve-foot">${pairActs()}</div>`,
   },
   {
     id: "empty-f",
-    title: () => T("1F · 还没连电脑：大字 + 睡着的水母", "1F · No computer yet: big type and a sleeping jellyfish"),
-    desc: () => T("最克制的一版：左上三行大字，右下一只睡着的大水母，冒着 Z。没有插画背景、没有网格。连上的那一刻水母醒来变绿、冒星星（右边「另一状态」），这个瞬间就是品牌记忆点。参考 Things、Arc 的大字排版和 Teenage Engineering 的留白。", "The quietest one: three lines of big type top left, a big sleeping jellyfish bottom right puffing Zs, no background art or grid. When pairing succeeds it wakes up green with sparkles (other state), the brand moment. After Things and Arc typography and Teenage Engineering whitespace."),
-    body: () => `${status()}${topbar({ paired: false })}<div class="vf"><h1>${T("电脑<br>还没<br>连上", "No<br>computer<br>yet")}</h1><div class="vf-art"><span class="vf-z"><i>Z</i><i>z</i><i>z</i></span>${jelly("sleep", 150)}</div></div><div class="vf-foot"><span class="eyebrow">${I("lock", "ico sm")}${T("端到端加密 · 局域网优先", "End-to-end encrypted · LAN first")}</span><span class="btn ink block">${I("scan")}${T("扫描配对码", "Scan code")}</span><span class="alt">${T("粘贴配对码 · 怎么连？", "Paste code · How to connect?")}</span></div>`,
-    second: () => `${status()}${topbar({ paired: false })}<div class="vf"><h1>${T("连上<br>啦", "All<br>set")}</h1><div class="vf-art">${jelly("done", 150)}</div></div><div class="vf-foot"><span class="eyebrow">${I("laptop", "ico sm")}MacBook Air · ${T("局域网直连", "Direct on LAN")}</span><span class="btn ink block">${T("开始使用", "Get started")}</span><span class="alt">${T("给这台手机起个名字", "Name this phone")}</span></div>`,
+    title: () => T("1F · 还没连电脑：极简排版与唤醒仪式", "1F · No computer yet: Swiss type & wake-up ritual"),
+    desc: () => T("最克制的瑞士海报风格：顶部极细状态条与等宽规格标签，大字排版直接定调，中部用带十字准星的点阵画布承托休眠中的水母，全画风都不裁切。连上瞬间水母醒来变绿、泛起柔光（另一状态），把配对做成难忘的品牌仪式。参考 Sharkode、Teenage Engineering 与 Apple Watch。", "Restrained Swiss editorial poster: top status pill and monospace spec tag, sculpted display type, and a centered dot-grid sanctuary with corner crosshairs holding the sleeping jellyfish with generous clearance for every style. On pairing it wakes up green in a soft bloom (other state). After Sharkode, Teenage Engineering and Apple Watch."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="vf-wrap"><div class="vf-meta"><span class="vf-status"><i></i>${T("待配对", "STANDBY")}</span><span class="vf-code mono">E2EE · LAN</span></div><div class="vf-hero"><h1>${T("浮屿正在<br>电脑上等你", "Your desk,<br>within reach")}</h1><p>${T("扫一下电脑上的配对码，把会话、审批和剪贴板带在身边。", "Scan the code on your computer to bring sessions, approvals and clipboard along.")}</p></div><div class="vf-stage"><span class="vf-cross tl">+</span><span class="vf-cross tr">+</span><span class="vf-cross bl">+</span><span class="vf-cross br">+</span><div class="vf-art"><span class="vf-z"><i>z</i><i>z</i><i>z</i></span>${jelly("sleep", 76)}</div><span class="vf-cap">${I("lock", "ico sm")}${T("休眠中 · 扫码唤醒", "Sleeping · scan to wake")}</span></div></div><div class="vf-foot">${pairActs(T("扫描配对码", "Scan pairing code"), `${I("copy", "ico sm")}<b>${T("粘贴配对码", "Paste code")}</b><span class="sep">·</span><span>${T("怎么连？", "How to pair?")}</span>`)}</div>`,
+    second: () => `${status()}${topbar({ paired: false })}<div class="vf-wrap"><div class="vf-meta"><span class="vf-status ok"><i></i>${T("已连接 · 局域网", "LINKED · LAN")}</span><span class="vf-code mono">4 ms</span></div><div class="vf-hero"><h1>${T("连上了，<br>随时叫我", "All set.<br>Ready to go")}</h1><p>${T("MacBook Air 已就绪，现在可以实时跟进会话与远程操控。", "MacBook Air is ready — follow live sessions and control your desk.")}</p></div><div class="vf-stage"><span class="vf-cross tl">+</span><span class="vf-cross tr">+</span><span class="vf-cross bl">+</span><span class="vf-cross br">+</span><div class="vf-bloom"></div><div class="vf-ring"></div><div class="vf-art">${jelly("done", 76)}</div><span class="vf-cap"><span class="dot lan"></span>${T("MacBook Air · 局域网直连", "MacBook Air · Direct on LAN")}</span></div></div><div class="vf-foot"><span class="btn ink block">${T("开始使用", "Get started")}</span><span class="alt"><b>${T("给这台手机起个名字", "Name this phone")}</b></span></div>`,
+  },
+  {
+    id: "empty-g",
+    title: () => T("1G · 还没连电脑：四态图鉴 + 首页预览", "1G · No computer yet: status guide & live preview"),
+    desc: () => T("就地教会用户：用 2×2 Bento 格清晰陈列桌面端同款四色水母（运行蓝、等你黄、完成绿、出错红），每格预留充足动效留白、全像素画风零碰撞；下方给出一张精致的实时会话预览卡，连上前就看懂首页怎么运作。参考 NN/g 空状态教学原则与 Apple Bento 卡片语言。", "Teach-in-place empty home: a crisp 2×2 bento grid lays out the four desktop jellyfish status colours with generous pixel-effect clearance, paired with a polished live session preview card underneath so users immediately understand the connected home. After NN/g empty states and Apple bento layouts."),
+    body: () => `${status()}${topbar({ paired: false })}<div class="vg-main"><div class="vg-head"><h2>${T("连上后，首页长这样", "Here's your live home")}</h2><p>${T("四种水母状态色，一眼看懂 AI 进展。", "Four jellyfish states show where every agent stands.")}</p></div><div class="vg-grid"><div class="vg-tile"><span class="vg-j">${jelly("running", 22)}</span><span class="vg-t"><b>${T("运行中", "Running")}</b><small>${T("正在执行", "Working")}</small></span></div><div class="vg-tile"><span class="vg-j">${jelly("waiting", 22)}</span><span class="vg-t"><b>${T("等你处理", "Waiting")}</b><small>${T("需要批准", "Needs you")}</small></span></div><div class="vg-tile"><span class="vg-j">${jelly("done", 22)}</span><span class="vg-t"><b>${T("已完成", "Done")}</b><small>${T("任务收工", "Finished")}</small></span></div><div class="vg-tile"><span class="vg-j">${jelly("failed", 22)}</span><span class="vg-t"><b>${T("出错了", "Failed")}</b><small>${T("需要查看", "Check error")}</small></span></div></div><div class="vg-preview"><div class="vg-phead"><span class="vg-ptag">${T("首页预览", "Live preview")}</span><span class="vg-pmeta"><i></i>${T("3 个活跃会话", "3 active")}</span></div><div class="sess">${app("claude-code.png", "appicon lg")}<span class="main"><span class="t">${T("修复截图偏移", "Fix screenshot offset")}</span><small class="w">${jelly("waiting", 13)}${T("等你批准 · pnpm test", "Needs approval · pnpm test")}</small></span><span class="vg-pill">${T("批准", "Allow")}</span></div><div class="sess">${app("codex.webp", "appicon lg")}<span class="main"><span class="t">${T("补设置页翻译", "Translate settings")}</span><small>${jelly("running", 13)}${T("运行中 · 6 分钟", "Running · 6 min")}</small></span><span class="time">6m</span></div><div class="sess">${app("cursor.png", "appicon lg")}<span class="main"><span class="t">${T("升级依赖", "Upgrade dependencies")}</span><small>${jelly("done", 13)}${T("已完成 · 刚刚", "Done · just now")}</small></span><span class="time">${T("刚刚", "now")}</span></div></div></div><div class="vg-foot">${pairActs()}</div>`,
   },
 ];
-EMPTY_VARIANTS.push({
-  id: "empty-g",
-  title: () => T("1G · 还没连电脑：四色水母 + 示例会话", "1G · No computer yet: four jellyfish and a sample session"),
-  desc: () => T("把首页连上后的样子先摆出来，标着「示例」：四只水母就是桌面端的四种状态色（运行蓝、等你黄、出错红、完成绿），轮流动起来，底下一张半透明的示例会话卡。用户一眼知道这些颜色以后代表什么。参考 Happy 的价值首屏和 NN/g 的「空状态要教会用户」。", "Show the paired home in advance, marked Sample: four jellyfish in the desktop's status colours (running blue, waiting amber, failed red, done green) take turns moving, above a faded sample session card. People learn what the colours will mean. After Happy's value screen and NN/g's teach-in-place empty states."),
-  body: () => `${status()}${topbar({ paired: false })}<div class="vg"><h2>${T("还没连上电脑", "No computer yet")}</h2><p>${T("连上后，你的 AI 会话会在这里实时亮起。", "Once connected, your AI sessions light up here live.")}</p><div class="vg-row"><span>${jelly("running", 40)}<small>${T("运行中", "Running")}</small></span><span>${jelly("waiting", 40)}<small>${T("等你", "Waiting")}</small></span><span>${jelly("failed", 40)}<small>${T("出错", "Failed")}</small></span><span>${jelly("done", 40)}<small>${T("完成", "Done")}</small></span></div><div class="vg-sample"><span class="vg-tag">${T("示例", "Sample")}</span><div class="sess">${app("claude-code.png", "appicon lg")}<span class="main"><span class="t">${T("修复截图偏移", "Fix screenshot offset")}</span><small class="w">${jelly("waiting", 13)}${T("等你批准 · pnpm test", "Needs approval · pnpm test")}</small></span></div><div class="sess">${app("codex.webp", "appicon lg")}<span class="main"><span class="t">${T("补设置页翻译", "Translate settings")}</span><small>${jelly("running", 13)}${T("运行中 · 6 分钟", "Running · 6 min")}</small></span></div><div class="sess">${app("cursor.png", "appicon lg")}<span class="main"><span class="t">${T("升级依赖", "Upgrade dependencies")}</span><small>${jelly("done", 13)}${T("完成 · 刚刚", "Done · just now")}</small></span></div></div></div><div class="copy">${pairActs()}</div>`,
-});
 const SCREENS = [
   ...EMPTY_VARIANTS,
   {
