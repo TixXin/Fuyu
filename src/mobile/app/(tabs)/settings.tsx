@@ -8,6 +8,7 @@ import { font, radius, space } from "../../src/theme/tokens.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
 import { Screen } from "../../src/ui/Screen.tsx";
 import { Icon } from "../../src/ui/Icon.tsx";
+import { JellyLookCard } from "../../src/ui/settings/JellyLookCard.tsx";
 import { LanguageCard } from "../../src/ui/settings/LanguageCard.tsx";
 import { LinkModeCard } from "../../src/ui/settings/LinkModeCard.tsx";
 
@@ -52,6 +53,8 @@ export default function SettingsScreen() {
       </View>
       <Text style={[styles.section, { color: palette.textMuted }]}>{t("modeTitle")}</Text>
       <LinkModeCard />
+      <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsJelly")}</Text>
+      <JellyLookCard />
       <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsLanguage")}</Text>
       <LanguageCard />
       <Text style={[styles.section, { color: palette.textMuted }]}>{t("settingsAbout")}</Text>

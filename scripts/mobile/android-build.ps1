@@ -13,7 +13,7 @@ if (-not (Test-Path "$sdk\cmake\$Cmake")) {
 }
 if (-not (Test-Path "$Root\.git")) {
   git clone --filter=blob:none --sparse --depth 1 https://github.com/TixXin/fuyu.git $Root; Check 'clone'
-  git -C $Root sparse-checkout set src/mobile packages/mobile-client; Check 'sparse-checkout'
+  git -C $Root sparse-checkout set src/mobile packages/mobile-client packages/jellyfish-pixel; Check 'sparse-checkout'
 } else {
   git -C $Root fetch --depth 1 origin main; Check 'fetch'
   git -C $Root reset --hard FETCH_HEAD; Check 'reset'
