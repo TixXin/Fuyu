@@ -5,9 +5,11 @@ description: ALWAYS invoke BEFORE pushing a batch of local Fuyu main commits to 
 
 # 推 PR（推手）
 
-做完的标准：PR 合入、本地 `main` 跟上 `origin/main`、这一批任务的 issue 都关了、`docs/architecture/workflow/land-log.md` 记了一行。**最容易漏的是记日志**：每推一次都记，挂了、白跑的也记，靠它才看得出推 PR 卡在哪。
+做完的标准：PR 合入、本地 `main` 跟上 `origin/main`、这一批任务的 issue 都关了、提交已全部合入的干活会话都归档了、`docs/architecture/workflow/land-log.md` 记了一行。**最容易漏的是记日志**：每推一次都记，挂了、白跑的也记，靠它才看得出推 PR 卡在哪。
 
 规则本体在 `docs/architecture/workflow/land.md`「谁来推：每台一个推手」和 `docs/architecture/workflow/verify.md`，这里只写顺序和坑。
+
+推手（置顶的 `[推手] 推 PR 与发版`）也负责**发版**：用户或总管说「发版」时加载 `fuyu-release` 照它做（用户定）。
 
 ## 平时是 `pnpm mq:autoland` 在推
 
@@ -27,7 +29,7 @@ Mac 上 launchd 每 30 分钟跑一次 `pnpm mq:autoland`，到了门槛就按�
 4. `mq:verify` 要 15–40 分钟：放后台跑并把输出写进文件，前台用 `until grep -q "EXIT " <日志>; do sleep 20; done` 等，Bash 单次上限是 10 分钟，到点再接着等，不结束回合（每结束一个回合都会叫醒派活的会话）。
 5. 挂了按下一节查；修好后只重跑挂项（`--only <项,项>`，**逗号分隔**，写成空格会被当成第二个提交号而报错）。挂点修不了、PR 卡超过半小时，`--upto` 到挂点之前先合（land.md「先合入前面的提交」）。
 6. `pnpm mq:land --yes [--unverified] --upto <提交> --body <scratchpad 里的正文文件>`，再在前台 `pnpm mq:wait`。正文写法见 land.md「PR 的标题和正文」；推手自己补的提交和跳过的检查写进「注意」。
-7. 合入后：核对每个任务的 issue，作者写过完成回复的直接 `gh issue close`，没写的补一条再关；`mq:wait` 打的 `[labels]` 行就是这一批涉及的 issue。
+7. 合入后：核对每个任务的 issue，作者写过完成回复的直接 `gh issue close`，没写的补一条再关；`mq:wait` 打的 `[labels]` 行就是这一批涉及的 issue。再用 `list_sessions` 找这一批提交的作者会话，它的提交都已在 `origin/main` 上（`git branch -r --contains <提交>`）就 `archive_session` 归档，不用问（用户定）；置顶的和还有没推提交的不归档。
 8. 在 `docs/architecture/workflow/land-log.md` 表头下插一行（格式见那份文件），跟下一批一起提交。
 
 ## 挂了怎么查
