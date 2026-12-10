@@ -1,8 +1,36 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { fontScaleCssPlugin } from "./scripts/vite/font-scale.mjs";
-import { releaseDatesPlugin } from "./scripts/vite/release-dates.mjs";
-import { createWatchIgnored } from "./scripts/vite/watch-ignored.mjs";
+import { fontScaleCssPlugin } from "../../../scripts/vite/font-scale.mjs";
+import { releaseDatesPlugin } from "../../../scripts/vite/release-dates.mjs";
+import { createWatchIgnored } from "../../../scripts/vite/watch-ignored.mjs";
+
+const ENTRY = "src/desktop/ui/index.html";
+
+function desktopEntryPlugin(): Plugin {
+  return {
+    name: "fuyu-desktop-entry",
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        const request = req as { url?: string };
+        const url = request.url ?? "/";
+        const query = url.indexOf("?");
+        const pathname = query === -1 ? url : url.slice(0, query);
+        if (pathname === "/" || pathname === "/index.html") request.url = `/${ENTRY}${query === -1 ? "" : url.slice(query)}`;
+        next();
+      });
+    },
+    generateBundle: {
+      order: "post",
+      handler(_options, bundle) {
+        const page = bundle[ENTRY];
+        if (!page) return;
+        delete bundle[ENTRY];
+        page.fileName = "index.html";
+        bundle["index.html"] = page;
+      },
+    },
+  };
+}
 
 const VIRTUAL_DEV_I18N_ID = "\0fuyu-empty-dev-i18n";
 const VIRTUAL_PROD_TRANSLATIONS_ID = "\0fuyu-empty-translations";
@@ -32,10 +60,11 @@ function stripDevI18nPlugin() {
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig(async () => ({
-  plugins: [stripDevI18nPlugin(), fontScaleCssPlugin(), react(), releaseDatesPlugin()],
+  plugins: [desktopEntryPlugin(), stripDevI18nPlugin(), fontScaleCssPlugin(), react(), releaseDatesPlugin()],
 
   build: {
     rollupOptions: {
+      input: ENTRY,
       output: {
         manualChunks(id) {
           const clean = id.replace(/\\/g, "/");

@@ -17,11 +17,11 @@ src/desktop/tauri/tauri.release.conf.json
 /video/
 /bot/
 
-# Output of `tsc -b` (tsconfig.node.json is composite). A stray vite.config.js would
+# Output of `tsc -b` (src/desktop/ui/tsconfig.node.json is composite). A stray vite.config.js would
 # win over vite.config.ts, so keep these out of the tree.
 *.tsbuildinfo
-/vite.config.js
-/vite.config.d.ts
+/src/desktop/ui/vite.config.js
+/src/desktop/ui/vite.config.d.ts
 /.vite/
 
 *.key

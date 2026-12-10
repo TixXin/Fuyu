@@ -54,7 +54,6 @@ const FRONTEND_CHECKED_DOC_PREFIXES = [
 ];
 
 const REGRESSION_EXACT_FILES = new Set([
-  "index.html",
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",

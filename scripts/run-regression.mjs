@@ -238,6 +238,7 @@ function stopOnSignal(signal) {
 export function regressionViteConfig(root, port, extra = {}) {
   return {
     root,
+    configFile: path.join(root, "src/desktop/ui/vite.config.ts"),
     logLevel: "silent",
     ...extra,
     plugins: [{ name: "fuyu-regression-no-watch", configResolved(config) { config.server.watch = null; } }, ...(extra.plugins ?? [])],

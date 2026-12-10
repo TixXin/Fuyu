@@ -118,7 +118,7 @@ test("frontend UI changes run frontend and regression while skipping rust and ru
     ["packages/plugin-base/src/host/index.ts"],
     ["package.json", "pnpm-lock.yaml"],
     ["scripts/run-regression.mjs"],
-    ["vite.config.ts"],
+    ["src/desktop/ui/vite.config.ts"],
   ];
   for (const files of cases) {
     assert.deepEqual(classifyCiScope(files, { event: "pull_request" }), FRONTEND_REG, JSON.stringify(files));

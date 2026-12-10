@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
-import viteConfig from "../../../vite.config.ts";
+import viteConfig from "../../../src/desktop/ui/vite.config.ts";
 import {
   WATCH_IGNORED_GLOBS,
   createWatchIgnored,
@@ -33,7 +33,7 @@ const WATCHED_PATHS = [
   "tests/regression/agent/agent-sessions.tsx",
   "tests/regression/agent/agent-sessions.html",
   "packages/plugin-base/src/index.ts",
-  "index.html",
+  "src/desktop/ui/index.html",
 ];
 
 test("WATCH_IGNORED_GLOBS covers non-runtime workspace directories", () => {
