@@ -109,6 +109,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   hoverSwitchPage: false,
   hoverSwitchDelayMs: DEFAULT_HOVER_SWITCH_DELAY_MS,
   wheelSwitchPage: false,
+  panelWheelSwitchModifiers: "off",
   rememberLastPage: false,
   fuyuTabIcon: false,
   minimizeAction: "tuck",
@@ -191,3 +192,5 @@ export const LEGACY_FALLBACKS = {
   messageNotice: "line",
   ...LEGACY_AGENT_FALLBACKS,
 } as const satisfies Partial<IslandSettings>;
+
+export const PANEL_WHEEL_SWITCH_MODIFIERS = ["off", "Alt", "Ctrl", "Shift"] as const;

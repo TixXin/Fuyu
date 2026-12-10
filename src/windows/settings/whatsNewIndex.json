@@ -207,6 +207,18 @@
     },
     {
       "page": "behavior",
+      "since": "next",
+      "zh-CN": {
+        "group": "展开",
+        "title": "修饰键 + 滚轮切页"
+      },
+      "en": {
+        "group": "Opening",
+        "title": "Modifier + wheel to switch pages"
+      }
+    },
+    {
+      "page": "behavior",
       "since": "0.3.15-beta.1",
       "zh-CN": {
         "group": "展开",

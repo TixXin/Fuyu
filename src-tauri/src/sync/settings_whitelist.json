@@ -165,6 +165,7 @@
         "hoverSwitchPage": "sync",
         "hoverSwitchDelayMs": "sync",
         "wheelSwitchPage": "sync",
+        "panelWheelSwitchModifiers": "sync",
         "rememberLastPage": "sync",
         "pageArrows": "sync",
         "pageArrowKeys": "sync",

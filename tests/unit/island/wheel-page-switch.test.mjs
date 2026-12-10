@@ -223,3 +223,90 @@ test("handleHeaderWheelSwitch steps along visual header pages, loops at both end
   assert.equal(singlePage.switched, false);
   assert.equal(singlePage.stopped, false);
 });
+
+test("matchesWheelModifier requires the exact configured modifier key and supports Ctrl or Meta for Ctrl", () => {
+  const { matchesWheelModifier } = wheelPageSwitch;
+  const plain = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false };
+  const alt = { ...plain, altKey: true };
+  const ctrl = { ...plain, ctrlKey: true };
+  const meta = { ...plain, metaKey: true };
+  const shift = { ...plain, shiftKey: true };
+  const altShift = { ...plain, altKey: true, shiftKey: true };
+
+  assert.equal(matchesWheelModifier(alt, "off"), false);
+  assert.equal(matchesWheelModifier(plain, "Alt"), false);
+  assert.equal(matchesWheelModifier(alt, "Alt"), true);
+  assert.equal(matchesWheelModifier(altShift, "Alt"), false);
+  assert.equal(matchesWheelModifier(ctrl, "Ctrl"), true);
+  assert.equal(matchesWheelModifier(meta, "Ctrl"), true);
+  assert.equal(matchesWheelModifier(alt, "Ctrl"), false);
+  assert.equal(matchesWheelModifier(shift, "Shift"), true);
+  assert.equal(matchesWheelModifier(altShift, "Shift"), false);
+});
+
+test("handlePanelWheelSwitch ignores plain wheel, prevents default on modifier wheel, and wraps across header pages", () => {
+  const { handlePanelWheelSwitch } = wheelPageSwitch;
+  const pages = ["todo", "agents", "qq"];
+  const tracker = createWheelPageSwitchTracker();
+  let currentPage = "todo";
+
+  const send = (overrides, now = 1000, modifier = "Alt", enabled = true) => {
+    let prevented = false;
+    let stopped = false;
+    const switched = handlePanelWheelSwitch(
+      {
+        deltaX: 0,
+        deltaY: 100,
+        deltaMode: 0,
+        altKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        preventDefault: () => { prevented = true; },
+        stopPropagation: () => { stopped = true; },
+        ...overrides,
+      },
+      {
+        enabled,
+        modifier,
+        pages,
+        currentPage,
+        tracker,
+        now,
+        onPageChange: (next) => { currentPage = next; },
+      },
+    );
+    return { switched, prevented, stopped };
+  };
+
+  const plain = send({ deltaY: 100 }, 1000);
+  assert.equal(plain.switched, false);
+  assert.equal(plain.prevented, false);
+  assert.equal(currentPage, "todo");
+
+  const subThreshold = send({ deltaY: 20, altKey: true }, 1050);
+  assert.equal(subThreshold.switched, false);
+  assert.equal(subThreshold.prevented, true);
+
+  const next = send({ deltaY: 100, altKey: true }, 1100);
+  assert.equal(next.switched, true);
+  assert.equal(next.prevented, true);
+  assert.equal(currentPage, "agents");
+
+  const cooldown = send({ deltaY: 100, altKey: true }, 1150);
+  assert.equal(cooldown.switched, false);
+  assert.equal(cooldown.prevented, true);
+  assert.equal(currentPage, "agents");
+
+  const shifted = send({ deltaX: 100, deltaY: 0, shiftKey: true }, 1600, "Shift");
+  assert.equal(shifted.switched, true);
+  assert.equal(currentPage, "qq");
+
+  const wrapped = send({ deltaY: 100, ctrlKey: true }, 2000, "Ctrl");
+  assert.equal(wrapped.switched, true);
+  assert.equal(currentPage, "todo");
+
+  const off = send({ deltaY: 100, altKey: true }, 2500, "off");
+  assert.equal(off.switched, false);
+  assert.equal(off.prevented, false);
+});

@@ -19,13 +19,14 @@ import {
   MIN_HOVER_EXPAND_DELAY_MS,
   MIN_HOVER_SWITCH_DELAY_MS,
 } from "../../../lib/settings/settings";
+import { PANEL_WHEEL_SWITCH_MODIFIERS } from "../../../lib/settings/settingsDefaults";
 import { IslandGlyph } from "../../../components/settings/IslandGlyph";
 import { HoverPreviewSettings } from "./HoverPreviewSettings";
 import { IslandMotionRow } from "./IslandMotionRow";
 import { IslandHoverRow } from "./IslandHoverRow";
 import { WidgetEntranceRow } from "./WidgetEntranceRow";
 import { PageSwitchGroup } from "./PageSwitchGroup";
-import type { ExpandTrigger, HoverHapticStrength, IslandSettings } from "../../../lib/settings/types";
+import type { ExpandTrigger, HoverHapticStrength, IslandSettings, PanelWheelSwitchModifiers } from "../../../lib/settings/types";
 
 export function ExpandSettingsSection({
   settings,
@@ -121,6 +122,26 @@ export function ExpandSettingsSection({
           hint={expand.wheelSwitchPageHint}
           checked={settings.wheelSwitchPage}
           onChange={(wheelSwitchPage) => update({ wheelSwitchPage })}
+        />
+        <SettingsRow
+          title={expand.panelWheelSwitch}
+          hint={expand.panelWheelSwitchHint}
+          control={
+            <SettingsChoice<PanelWheelSwitchModifiers>
+              value={settings.panelWheelSwitchModifiers}
+              options={PANEL_WHEEL_SWITCH_MODIFIERS.map((value) => ({
+                value,
+                label:
+                  isMacOS && value === "Alt"
+                    ? expand.panelWheelSwitchMacAlt
+                    : isMacOS && value === "Ctrl"
+                      ? expand.panelWheelSwitchMacCtrl
+                      : expand.panelWheelSwitchOptions[value],
+              }))}
+              ariaLabel={expand.panelWheelSwitch}
+              onChange={(panelWheelSwitchModifiers) => update({ panelWheelSwitchModifiers })}
+            />
+          }
         />
         <SettingsToggleRow
           title={expand.rememberLastPage}

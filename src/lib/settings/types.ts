@@ -43,6 +43,7 @@ export type MessageNotice = "line" | "banner" | "panel";
 export type IslandMotion = "unified" | "pop" | "lively" | "spring" | "snappy" | "soft" | "unfold" | "grow" | "smooth" | "fast" | "bouncy" | "none";
 export type IslandHover = "bounce" | "near" | "subtle" | "bold" | "drop" | "touch" | "none";
 export type HoverHapticStrength = "light" | "medium" | "strong";
+export type PanelWheelSwitchModifiers = "off" | "Alt" | "Ctrl" | "Shift";
 export type IslandBounce = "subtle" | "regular" | "bouncy";
 export type PageSwitchEffect = "carousel" | "fade" | "ripple" | "wipe" | "sheen" | "pixel" | "none";
 export type PageSwitchIndicator = "stretch" | "slide" | "jump";
@@ -148,6 +149,7 @@ export type IslandSettings = CalendarSettingValues &
   hoverSwitchPage: boolean;
   hoverSwitchDelayMs: number;
   wheelSwitchPage: boolean;
+  panelWheelSwitchModifiers: PanelWheelSwitchModifiers;
   rememberLastPage: boolean;
   fuyuTabIcon: boolean;
   minimizeAction: MinimizeAction;

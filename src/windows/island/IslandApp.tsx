@@ -285,7 +285,7 @@ export function IslandApp() {
     onOpenPage: openEnabledPage,
     onCollapse: collapseIsland,
   });
-  usePageSwipe({ enabled: settings.pageSwipe && mode === "expanded" && !hasOpenPopup && !panelEditing, features, page, onPageChange: setPage });
+  usePageSwipe({ enabled: settings.pageSwipe && mode === "expanded" && !hasOpenPopup && !panelEditing, panelWheelEnabled: mode === "expanded" && !hasOpenPopup && !panelEditing, panelWheelModifiers: settings.panelWheelSwitchModifiers, headerWheelEnabled: settings.wheelSwitchPage, hasTranslator: features.translation, features, page, onPageChange: setPage });
 
   useSettleIslandContributions();
 

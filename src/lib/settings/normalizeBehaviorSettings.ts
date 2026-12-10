@@ -7,7 +7,7 @@ import { normalizeHoverPreviewSettings } from "./hoverPreviewSettings.ts";
 import { normalizePeripheralBatterySettings } from "./peripheralBatterySettings.ts";
 import { normalizeTodoProjects } from "../todo-projects/prefix.ts";
 import { DEFAULT_PAGE_NEXT_SHORTCUT, DEFAULT_PAGE_PREVIOUS_SHORTCUT, normalizePageCycleShortcut, normalizePageDigitModifiers } from "./pageShortcuts.ts";
-import { DEFAULT_SETTINGS, LEGACY_FALLBACKS } from "./settingsDefaults.ts";
+import { DEFAULT_SETTINGS, LEGACY_FALLBACKS, PANEL_WHEEL_SWITCH_MODIFIERS } from "./settingsDefaults.ts";
 import {
   MAX_AUTO_TUCK_RETRACT_DELAY_MS, MAX_HOVER_COLLAPSE_DELAY_MS, MAX_HOVER_EXPAND_DELAY_MS, MAX_HOVER_SWITCH_DELAY_MS, MAX_IDLE_DIM_OPACITY, MAX_SHELF_ITEMS, MAX_SIDE_HEIGHT,
   MIN_AUTO_TUCK_RETRACT_DELAY_MS, MIN_HOVER_COLLAPSE_DELAY_MS, MIN_HOVER_EXPAND_DELAY_MS, MIN_HOVER_SWITCH_DELAY_MS, MIN_IDLE_DIM_OPACITY, MIN_SHELF_ITEMS, MIN_SIDE_HEIGHT,
@@ -81,6 +81,7 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
       ? clamp(Math.round(settings.hoverSwitchDelayMs), MIN_HOVER_SWITCH_DELAY_MS, MAX_HOVER_SWITCH_DELAY_MS)
       : DEFAULT_SETTINGS.hoverSwitchDelayMs,
     wheelSwitchPage: settings?.wheelSwitchPage === true,
+    panelWheelSwitchModifiers: oneOf(PANEL_WHEEL_SWITCH_MODIFIERS, settings?.panelWheelSwitchModifiers, DEFAULT_SETTINGS.panelWheelSwitchModifiers),
     rememberLastPage: settings?.rememberLastPage === true,
     fuyuTabIcon: settings?.fuyuTabIcon === true,
     minimizeAction: settings?.minimizeAction === "tuck" ? "tuck" : "tray",

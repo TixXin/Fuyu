@@ -10,6 +10,7 @@ import { usePageArrowKeys } from "../../../src/windows/island/usePageArrowKeys";
 import { usePageSwipe } from "../../../src/windows/island/usePageSwipe";
 import { useIslandKeyboard } from "../../../src/windows/island/useIslandKeyboard";
 import { headerPageOrder, type IslandFeatures } from "../../../src/windows/island/features";
+import type { PanelWheelSwitchModifiers } from "../../../src/lib/settings/types";
 import type { IslandMode, IslandPage } from "../../../src/windows/island/types";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -23,7 +24,17 @@ const ONLY_TODO = { todo: true } as unknown as IslandFeatures;
 const counts = { collapse: 0 };
 let jumpTo: ((page: IslandPage) => void) | null = null;
 
-function Fixture({ features, side, wheelSwitchPage = false }: { features: IslandFeatures; side: boolean; wheelSwitchPage?: boolean }) {
+function Fixture({
+  features,
+  side,
+  wheelSwitchPage = false,
+  panelWheelSwitchModifiers = "off",
+}: {
+  features: IslandFeatures;
+  side: boolean;
+  wheelSwitchPage?: boolean;
+  panelWheelSwitchModifiers?: PanelWheelSwitchModifiers;
+}) {
   const [page, setPage] = useState<IslandPage>("todo");
   jumpTo = setPage;
   const [mode, setMode] = useState<IslandMode>("expanded");
@@ -33,7 +44,16 @@ function Fixture({ features, side, wheelSwitchPage = false }: { features: Island
   };
   useIslandKeyboard(collapse, () => {}, mode, features, page, setPage, "Alt", "Ctrl+Tab", "Ctrl+Shift+Tab");
   usePageArrowKeys({ enabled: true, mode, blocked: false, features, page, homePage: "todo", onPageChange: setPage, onOpenPage: (next) => { setPage(next); setMode("expanded"); }, onCollapse: collapse });
-  usePageSwipe({ enabled: mode === "expanded", features, page, onPageChange: setPage });
+  usePageSwipe({
+    enabled: mode === "expanded",
+    panelWheelEnabled: mode === "expanded",
+    panelWheelModifiers: panelWheelSwitchModifiers,
+    headerWheelEnabled: wheelSwitchPage,
+    hasTranslator: features.translation,
+    features,
+    page,
+    onPageChange: setPage,
+  });
   const style = {
     "--collapsed-island-width": "340px", "--island-scale": 1, "--island-collapsed-scale": 1, "--island-expanded-scale": 1,
     "--expanded-island-width": "560px", "--expanded-island-height": "306px", "--island-background-color": "#2f2f37", "--island-fill": "#2f2f37",
@@ -66,8 +86,25 @@ function check(condition: unknown, label: string) {
   messages.push(`PASS ${label}`);
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
-const render = (features: IslandFeatures, side = false, wheelSwitchPage = false) => act(async () => {
-  root.render(<StrictMode><I18nProvider><Fixture key={`${side}-${features === ALL}-${wheelSwitchPage}`} features={features} side={side} wheelSwitchPage={wheelSwitchPage} /></I18nProvider></StrictMode>);
+const render = (
+  features: IslandFeatures,
+  side = false,
+  wheelSwitchPage = false,
+  panelWheelSwitchModifiers: PanelWheelSwitchModifiers = "off",
+) => act(async () => {
+  root.render(
+    <StrictMode>
+      <I18nProvider>
+        <Fixture
+          key={`${side}-${features === ALL}-${wheelSwitchPage}-${panelWheelSwitchModifiers}`}
+          features={features}
+          side={side}
+          wheelSwitchPage={wheelSwitchPage}
+          panelWheelSwitchModifiers={panelWheelSwitchModifiers}
+        />
+      </I18nProvider>
+    </StrictMode>,
+  );
   await settle();
 });
 const press = (key: string, target: EventTarget = document.body) => act(async () => {
@@ -169,6 +206,26 @@ async function runChecks() {
     await new Promise((resolve) => setTimeout(resolve, 200));
     await wheelHeader(100);
     check(shownPage() === secondPage, "离散机械鼠标滚轮 200ms 冷却后可立即连切下一页");
+    await act(async () => { for (const animation of document.getAnimations()) animation.finish(); await settle(); });
+
+    await render(ALL, false, false, "Alt");
+    await act(async () => { jumpTo?.(firstPage); await settle(); });
+    const panelBody = document.getElementById("fixture-page")!;
+    await act(async () => {
+      panelBody.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, deltaMode: 0, bubbles: true, cancelable: true }));
+      await settle();
+    });
+    check(shownPage() === firstPage, "展开页未按修饰键滚动不切页");
+    await act(async () => {
+      panelBody.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, deltaMode: 0, altKey: true, bubbles: true, cancelable: true }));
+      await settle();
+    });
+    check(shownPage() === secondPage, "展开页按住 Alt + 滚轮切到下一页");
+    await act(async () => {
+      panelBody.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, deltaMode: 0, altKey: true, bubbles: true, cancelable: true }));
+      await settle();
+    });
+    check(shownPage() === firstPage, "展开页按住 Alt + 反向滚轮切回上一页");
     await act(async () => { for (const animation of document.getAnimations()) animation.finish(); await settle(); });
 
     await render(ONLY_TODO);

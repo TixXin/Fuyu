@@ -1933,6 +1933,32 @@
       "page": "behavior",
       "zh-CN": {
         "group": "展开",
+        "title": "修饰键 + 滚轮切页",
+        "description": "在展开面板任意位置按住选定修饰键并滚动滚轮切换上一页 / 下一页；不按修饰键时照常滚动内容或调节音乐进度条",
+        "options": [
+          "关闭",
+          "Alt",
+          "Ctrl",
+          "Shift"
+        ]
+      },
+      "en": {
+        "group": "Opening",
+        "title": "Modifier + wheel to switch pages",
+        "description": "Hold the chosen modifier key and scroll anywhere on the open panel to switch pages; scrolling without it keeps normal scrolling and music progress seek",
+        "options": [
+          "Off",
+          "Alt",
+          "Ctrl",
+          "Shift"
+        ]
+      },
+      "since": "next"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "展开",
         "title": "记住上次退出时的面板页面"
       },
       "en": {
