@@ -1,10 +1,21 @@
 # 合入：`pnpm mq:land`
 
-[开发与合入流程](../workflow.md) 的细则：推 PR 和等合入、先合前面的提交、紧急修复、提前看 CI、PR 正文怎么写、改写已推送的提交。推之前的验证见 [verify.md](verify.md)。
+[开发与合入流程](../workflow.md) 的细则：谁来推、推 PR 和等合入、先合前面的提交、紧急修复、提前看 CI、PR 正文怎么写、改写已推送的提交。推之前的验证见 [verify.md](verify.md)。
 
 `main` 只通过在 GitHub 上合入 PR 移动。`.githooks/pre-push` 拒绝直接推送 `main`；GitHub 的规则集也拒绝（管理员只能在 PR 上绕过），紧急时用 `gh pr merge --admin` 合 PR。`CLAUDE_CODE_MERGE_QUEUE_EMERGENCY_PUSH=1` 只放行本机钩子。
 
 land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变量。凡是在临时仓库里跑 git 的测试，开头都要去掉 `GIT_*` 变量，并确认 git 指向临时仓库（2026-11-12 一个测试因此把真实仓库改成了 `core.bare=true`）。
+
+## 谁来推：每台一个推手
+
+用户定：干活的会话只在本地 `main` 上提交（提交前跑 `pnpm test:changed`），报提交号就停下；每台机器只有一个推手整批推。推手由总管指定（写在总管手册 `~/.fuyu-dispatch/coordinator-handbook.md`），没指定时总管自己推。原因：一台机器只有一条 land 分支（F84）和一把验证锁，几个会话各自 land 会互相顶掉 PR、排队等验证，会话都卡在「等合入」上。
+
+推手每攒到几个提交、或者有会话报了提交号就推一次：
+
+1. `pnpm mq:sync`，再 `pnpm mq:pending` 看这一批有哪些提交。
+2. 常规改动直接 `pnpm mq:land --yes --unverified --upto <这一批最后一个提交> --body <文件>`，靠 PR 的 CI 把关。这一批改了 Rust、Tauri 命令、窗口、托盘、注册表或受保护路径（`.github`、`scripts/mq|heavy|release|gate`、capabilities）时，先 `pnpm mq:verify <提交>`，过了再 land（不加 `--unverified`）；受保护路径的 PR 等总管读过 diff 再开自动合并。
+3. `pnpm mq:wait` 在前台等合入（不放后台后结束回合）。CI 挂了：能当场修的修好提交后再推；修不了的按下一节 `--upto` 先把挂点之前的合进去，挂点找提交的作者会话修。
+4. 合入后对每个任务的 issue：作者会话已经写过完成回复的，核对后 `gh issue close`；没写的补一条再关。最后跑 `pnpm progress`，「任务已完成、issue 还开着」里应该没有这一批的编号。
 
 ## `pnpm mq:land` 做了什么
 

@@ -14,7 +14,7 @@ description: >
 
 # 做一个任务：从认领到关 issue
 
-做完的标准，缺一样都不算：提交在本地 `main` 上，任务文件在 `docs/tasks/0-archive/` 并记了提交；本机没测到的进了实测清单；独立会话随后跑完 `pnpm mq:verify`、`pnpm mq:land` 并经 `pnpm mq:wait` 等到 PR 合入（被主 agent 派来的子会话除外，见最后一节）。开发中每次提交前只跑 `pnpm test:changed`，全量验证留到会话完成准备提 PR 时跑（根 `AGENTS.md`「验证」「Git 与协作」，用户定）。PR 合入之后，issue 还要有完成回复并关闭：这一步最常丢。
+做完的标准，缺一样都不算：提交在本地 `main` 上，任务文件在 `docs/tasks/0-archive/` 并记了提交；本机没测到的进了实测清单；提交前跑过 `pnpm test:changed`，向派活的人（或用户）报了提交号就停下：干活的会话不 `mq:verify`、不 `mq:land`、不等合入，由本机推手整批推（根 `AGENTS.md`「Git 与协作」「只有推手推 PR」，用户定）。issue 下的完成回复在提交后就写（写明「待合入」），合入后由推手核实并关闭：漏写回复是最常丢的一步。
 
 规则本体在 `docs/tasks/README.md`（字段、状态、issue 和 PR 的回复格式、实测清单）和 `docs/architecture/workflow.md`（提交、land、排队、排障的主线，细则按它的索引在 `docs/architecture/workflow/` 下）。这里只排顺序和坑，细节去那两处查。
 
@@ -50,9 +50,8 @@ description: >
    - 功能已经分几次提交过的（接线、热点文件都要求改完马上提交）：`tasks done` 跟最后一个提交，`--commit "<标题 1>" --commit "<标题 2>"` 把每个都记上。
    - 功能提交之后才能做的（贴真实输出、补验证）：新开一个小提交，标题写清补的是哪个提交。`HEAD` 不是自己那个提交时不 amend，那会改到别的会话的提交；是自己的也先 `git branch -r --contains <提交>`，有输出（`origin/main` 或 `origin/land/…`）就是推过了，也新开提交：别的会话随时会把本地 `main` 整批 land 走，不会先告诉你。`pnpm mq:pending` 查不出来，land 的 PR 没合入前它照样列着。
    - 多行的记录（真实输出、回放数字）在 `tasks done` 之后直接改归档任务文件的 `## 备注`，再 `pnpm check:tasks`；`tasks note` 只写得了一行交接。
-8. **会话完成，自动验证并提 PR**（被主 agent 派来的不做，见最后一节；用户明确说先不推的除外）：先 `pnpm mq:sync`，照第 6 步跑 `pnpm mq:verify`（仅文档免验）并修好挂项，PR 正文照 `docs/architecture/workflow/land.md`「PR 的标题和正文」写进文件，`pnpm mq:land --yes --upto <验过的提交> --body <文件>`，然后后台 `pnpm mq:wait`。
-   - PR 合入才算数；CI 没过、冲突都要回来处理（`docs/architecture/workflow/troubleshooting.md`）。
-9. **合入后回复并关 issue**：`gh issue comment <N> --repo TixXin/fuyu --body-file <文件>` 写原因、改了什么、怎么拿到、验证结果和实测清单，引用任务文档（这时在 `docs/tasks/0-archive/<分组>/<编号>.md`），列出提交（短提交号加标题）；再 `gh issue close <N> --repo TixXin/fuyu`。
+8. **报提交号，停下**：第一句写提交号，再写跑了 `test:changed`、全量没跑、实测清单、不是自己造成的检查失败和还没提交的文件。不验证、不 land、不等合入：几个会话各自 land 会抢同一条 land 分支、互相顶掉 PR，还要排同一把验证锁。等后台测试结果时在前台等，不结束回合（每结束一次都会叫醒派活的会话）。你被指定为本机推手时，按 `docs/architecture/workflow/land.md`「谁来推：每台一个推手」整批推。
+9. **提交后就写完成回复，关闭留给推手**：`gh issue comment <N> --repo TixXin/fuyu --body-file <文件>` 写原因、改了什么、验证结果和实测清单，引用任务文档（这时在 `docs/tasks/0-archive/<分组>/<编号>.md`），列出提交（短提交号加标题），末尾写「待合入，合入后随下一个测试版发布」。推手合入后核对并 `gh issue close <N> --repo TixXin/fuyu`；你自己就是推手时合入后再关。
    - 不在提交说明里写 `Closes #N`，它会在完成回复之前把 issue 关掉。
    - 关完跑 `pnpm progress`，「任务已完成、issue 还开着」里不该再有你的编号。
 10. **实测清单**：第 6 步记下的那几条照 README「实测清单」发出去：PR 正文的「注意」、issue 的完成回复；要用户或另一台机器来测的另建任务，不然合入后没人记得测。
@@ -67,6 +66,4 @@ description: >
 ## 被主 agent 派来时不一样的地方
 
 - 任务编号、`--scope`、怎样算做完听简报的；简报没写的照上面做。
-- 不自己 `pnpm mq:land`：整批由主 agent 发起，各自 land 会把别人没验完的提交一起推上去。
-- 第 7 步提交后向主 agent 汇报，第一句写提交号，再写「没验证」（简报点名要跑的除外）、实测清单、不是自己造成的检查失败和还没提交的文件，然后停下。这时任务已归档而 issue 还开着，`pnpm progress` 把它列成「还没合入」是对的。
-- 第 9 步等主 agent 通知已合入再做。回复和关闭仍是你的事，主 agent 只在收口时补漏。
+- 第 8 步的汇报发给主 agent。这时任务已归档而 issue 还开着，`pnpm progress` 把它列成「还没合入」是对的。
