@@ -190,6 +190,7 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
    - 每完成一步（下面每行 `✓`）、出错和结束时各推一条 Bark 到手机（D121.5）：地址和设备 Key 放在本机的 `~/.tauri/fuyu/bark.json`（`{ "endpoint": "https://…", "deviceKeys": ["…"] }`，只本机可读，不进仓库），也可以用环境变量 `FUYU_BARK_ENDPOINT`、`FUYU_BARK_KEYS`（逗号分隔）覆盖，`FUYU_BARK=0` 关掉。没配时只打一行提示，照常发布；推送失败不影响发布；
    - 校验四处版本号一致、`docs/releases/vX.Y.Z.md` 存在且不是草稿、版本号和发布说明没有未提交改动、当前提交已在 GitHub 上、`gh` 已登录，并先读一次官网的 `/api/update/stable/latest.json`：读不到时立刻提示并推到手机（官网接口挂了，最后的导入会失败），发布照常继续，可以先修官网，或加 `--no-site` 之后补导入。工作区里别的文件有改动不要紧：安装包不在本机工作区里编（F35）；
    - 触发 `.github/workflows/release-windows.yml` 和 `release-macos.yml`，在 GitHub 的 runner 上按当前提交编 Windows 的 NSIS、MSI 和 Mac 的 dmg（两边同时跑，构建时不碰任何 Secrets 里的 updater 私钥），本机等它们跑完，下载到主工作区的 `src/desktop/tauri/target/publish/release`，再用本机的 updater 私钥签出各自的 `.sig`。设计和密钥的取舍见 [release-ci.md](/docs/architecture/release-ci.md)；
+   - 断点续跑（v0.3.17-beta.4 复盘 #7）：Windows 或 Mac 的构建在 GitHub 上一跑成功，就把运行编号记进 `target/publish/prebuild.json`（`built` 列出成功的平台），下载签好后再把文件和 SHA-256 清单拷进 `target/publish/prebuilt/`。这一版后面哪一步失败，再跑 `pnpm release` 时同一版本、同样文件的平台直接拿这次的结果，日志里每个平台一行 `Reusing the … build that already succeeded`，只重新编没成功的那个；没成功的运行从记录里删掉，下次重新开始编。`--no-prebuild` 不用这些记录，两边都重编；发布成功后记录删掉；
    - 加 `--local` 时照旧在本机编 Windows 版：生成 `src/desktop/tauri/tauri.release.conf.json`（公钥 + `createUpdaterArtifacts`，该文件已被 git 忽略），`tauri build --config` 出带签名的 NSIS、MSI 安装包与各自 `.sig`，这时要求整个工作区没有未提交改动。GitHub Actions 不可用时用它兜底。构建统一落在主工作区的 `src/desktop/tauri/target/publish`（D24，`scripts/build-dirs.mjs`），每次都是增量编译；同一台机器上已有一份 `pnpm release` 在跑（`target/publish/.release.lock`，进程还活着）时，后启动的直接报错退出，不排队，免得同一版本发两次（D121.5）。`pnpm prune:target` 也清理这个目录；
    - 生成 `latest.json`；
    - 生成两种安装包的 `SHA256SUMS.txt`；
@@ -213,7 +214,7 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
    gh release download beta-channel --repo TixXin/fuyu --pattern latest.json --dir $env:TEMP\beta --clobber
    ```
 
-版本号和发布说明在发版目录 `../Fuyu-release`（主仓库的 detached worktree）里改和提交，别的会话没提交的文件不会混进这一版。版本号提交接在要带上的那批提交后面（主工作区 `pnpm mq:verify` 验过的提交；不带就是 `origin/main`），`pnpm release:open --body <文件>` 合上最新的 `origin/main`、推到 `land/TixXin/release-<版本号>`、开 PR、开始预构建（D121.6），再在验证目录用 `pnpm mq:verify --no-ci` 验这个提交，过了才开自动合并（2026-11-23 起：以前先 `mq:verify` 连 try 分支的 CI 一起验完才开 PR，CI 要跑两轮，预构建也要等开 PR 才开始）；在 Mac 上开的 PR 带 `mac-verified` 标签，CI 不跑 `rust-macos`。这批代码和版本号只走一轮 CI，CI 构建和 PR 的检查同时跑（只改了四处版本号和 Markdown 时，CI 只核对版本号一致并跑任务检查，D25）；合入后在发版目录 checkout 合并提交、运行 `pnpm release`，它看到代码树和预构建一样就直接用（F37，见 [release-ci.md](/docs/architecture/release-ci.md)「提速」），装到本机的程序仍放在主工作区。具体步骤见 `.claude/skills/fuyu-release/SKILL.md`。
+版本号和发布说明在发版目录 `../Fuyu-release`（主仓库的 detached worktree）里改和提交，别的会话没提交的文件不会混进这一版。版本号提交接在要带上的那批提交后面（主工作区 `pnpm mq:verify` 验过的提交；不带就是 `origin/main`），`pnpm release:open --body <文件>` 合上最新的 `origin/main`、推到 `land/TixXin/release-<版本号>`、开 PR、开始预构建（D121.6），再在验证目录用 `pnpm mq:verify --no-ci` 验这个提交，过了才开自动合并（2026-11-23 起：以前先 `mq:verify` 连 try 分支的 CI 一起验完才开 PR，CI 要跑两轮，预构建也要等开 PR 才开始）；在 Mac 上开的 PR 带 `mac-verified` 标签，CI 不跑 `rust-macos`。这批代码和版本号只走一轮 CI，CI 构建和 PR 的检查同时跑（只改了四处版本号和 Markdown 时，CI 只核对版本号一致并跑任务检查，D25）；合入后在发版目录 checkout 合并提交、运行 `pnpm release`，它看到代码树和预构建一样就直接用（F37，见 [release-ci.md](/docs/architecture/release-ci.md)「提速」）；代码树不一样、但两个提交之间只差不进安装包的文件时也照用：`docs/`（`docs/releases/` 和 `docs/assets/logo/` 除外，版本历史页和关于页把它们打包进去）、`tests/`、`.claude/`（`prebuild.mjs` 的 `shipsInInstaller`，`git diff --no-renames` 两端都算；有测试扫一遍界面和 Rust 引用的文件，打包进去的路径都得算「进安装包」）。v0.3.17-beta.4 那次只是 `docs/assets/community/` 换了群二维码（运行时从 GitHub raw 读，不打包）就让预构建作废了，装到本机的程序仍放在主工作区。具体步骤见 `.claude/skills/fuyu-release/SKILL.md`。
 
 ### Mac 版（G1.13）
 
@@ -222,10 +223,49 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
 - 检查完版本号后，触发 `.github/workflows/release-macos.yml`，在 GitHub 的 macOS runner 上按当前提交编 Apple 芯片的 `.app` 和 dmg（发布提交必须已经在 GitHub 上）；Windows 构建同时进行。
 - runner 用 Environment `release` 的 Secrets 里的自签名证书签名（`MACOS_CERTIFICATE`、`MACOS_CERTIFICATE_PASSWORD`、`MACOS_SIGNING_IDENTITY`），并确认应用能启动；没有这三项时退回 ad hoc 签名并给出警告（那样用户每次更新后要重新授权）。证书用 `node scripts/macos/self-signed-cert.mjs` 在 `~/.tauri/fuyu/macos/` 生成一次，`--upload` 写进 Environment `release` 的 Secrets（这个 Environment 只允许 `main` 上的 workflow 读，F35）。**不要重新生成**：换证书后所有 Mac 用户要重新授权一次。证书和密码文件要备份。
 - 本机等 runner 跑完，下载 `Fuyu_<版本>_aarch64.app.tar.gz` 和 dmg，用本机的 updater 私钥签出 `.sig`（私钥不上传到 GitHub），`latest.json` 加 `darwin-aarch64` 和 `darwin-aarch64-app` 两个键，和 Windows 的产物一起上传、核对 SHA-256，`SHA256SUMS.txt` 包含 dmg。
-- GitHub 排不到 macOS 机器、把任务取消（注释里是 `not acquired by Runner`）时，`pnpm release` 自动重跑这次运行，直到从开始等构建算起满 90 分钟（`ci-build.mjs` 的 `SHORTAGE_LIMIT_MS`；它和后台下载共用同一个截止时间，经环境变量 `FUYU_RELEASE_GIVE_UP_AT` 传过去）才放弃，不再是重跑 2 次就停（v0.3.17-beta.4 复盘 #1）。Windows 那份一下载签好就记进 `prebuild.json`、拷进 `target/publish/prebuilt/<运行编号>/`，Mac 放弃后再跑 `pnpm release` 直接拿它，不重编 Windows。
+- GitHub 排不到 macOS 机器、把任务取消（注释里是 `not acquired by Runner`）时，`pnpm release` 自动重跑这次运行，直到从开始等构建算起满 90 分钟（`ci-build.mjs` 的 `SHORTAGE_LIMIT_MS`；它和后台下载共用同一个截止时间，经环境变量 `FUYU_RELEASE_GIVE_UP_AT` 传过去）才放弃，不再是重跑 2 次就停（v0.3.17-beta.4 复盘 #1）。Windows 那份按上面的「断点续跑」留着，Mac 放弃后再跑 `pnpm release` 直接拿它，不重编 Windows。
 - Mac 构建失败时什么都不发布；要先只发 Windows 版，加 `--no-mac`（那样 Mac 用户检查更新会看不到 darwin 条目，之后要补发）。`--no-upload` 时不出 Mac 版。
 - 打包时框架靠 `src/desktop/tauri/tauri.bundle-macos.conf.json` 加进去，工作流和 `pnpm build:exe` 都带了这个配置。
 - 没有苹果开发者账号的公证，用户第一次打开要手动放行，步骤见 [macos-install.md](macos-install.md)。有了账号（G1.12）后在工作流里加上 Developer ID 证书和公证即可，其余不变。
+
+### 在本机编 Mac 版
+
+GitHub 的 Apple 芯片 runner 不够时（v0.3.17-beta.4 复盘：7 次 Mac 任务里 6 次排了 15 分钟没排上被取消），在 Apple 芯片的 Mac 发版机上可以直接本机编 Mac 版（`scripts/release/mac-local.mjs`）：
+
+- **自动兜底**：在 Mac 上跑 `pnpm release`，CI 的 Mac 构建第一次因为排不到机器被取消（注释 `not acquired by Runner`），就不再让 GitHub 重排，改在本机编；真正的编译失败不会转到本机。用了预构建时，后台下载在 Mac 上看到同样的取消也会停下，留给 `pnpm release` 本机编。本机没配好证书时打一行 `Not building macOS on this machine: …`，照旧在 GitHub 上重跑到 90 分钟。
+- **`--mac-local`**：一开始就在本机编，不触发 GitHub 的 Mac 构建、不用 Mac 预构建；证书没配好时在开始任何构建之前就停下。想先试一遍不发布：`pnpm release --no-upload --mac-local`（Windows 照常在 GitHub 上编，什么都不上传）。
+- **和 CI 一样的做法**：`node scripts/release/mac-build.mjs config` 写发布配置，`pnpm tauri build --ci --bundles app,dmg` 带 `tauri.bundle-macos.conf.json` 和 `tauri.release.conf.json`，`APPLE_SIGNING_IDENTITY` 设成同一张 `Fuyu Self-Signed Code Signing`，编在主工作区的 `src/desktop/tauri/target/publish`（增量）。编完核对 `codesign --verify --deep --strict`、`codesign -dv` 里有 `Authority=Fuyu Self-Signed Code Signing`（签名不是这张证书就不发：用户会被要求重新授权）、打包进去的插件资源和命令行工具，再打成 `Fuyu_<版本>_aarch64.app.tar.gz` 和 dmg 放进 `target/publish/release/macos`，用 updater 私钥签名，后面和 CI 的产物走同一条路。CI 里「启动 15 秒看会不会退出」这一步本机不做：发版机上正开着浮屿，同一个应用标识的第二个进程会被单实例锁交给它。
+- 本机编的 Mac 版不记进 `prebuild.json`，重跑 `pnpm release` 会再编一次（增量，比第一次快）。
+
+**一次性准备（用户自己做，脚本不碰钥匙串和密码）**：证书就是 CI 用的那张，在 `~/.tauri/fuyu/macos/`（见上面 Mac 版一节，**不要重新生成**，缺了从备份拷回来）。
+
+1. 确认三个文件都在：
+
+   ```bash
+   ls ~/.tauri/fuyu/macos/fuyu-codesign.p12 ~/.tauri/fuyu/macos/fuyu-codesign.pem ~/.tauri/fuyu/macos/fuyu-codesign.password
+   ```
+
+2. 导入登录钥匙串，允许 `codesign` 用它：
+
+   ```bash
+   security import ~/.tauri/fuyu/macos/fuyu-codesign.p12 -k ~/Library/Keychains/login.keychain-db -P "$(cat ~/.tauri/fuyu/macos/fuyu-codesign.password)" -T /usr/bin/codesign
+   ```
+
+3. 信任它用于代码签名（和 CI 的 `add-trusted-cert` 一样，只是放在自己的登录钥匙串；会弹窗要登录密码）：
+
+   ```bash
+   security add-trusted-cert -r trustRoot -p codeSign -k ~/Library/Keychains/login.keychain-db ~/.tauri/fuyu/macos/fuyu-codesign.pem
+   ```
+
+4. 让 `codesign` 用这把私钥时不再弹窗（发版常在没人看着时跑，弹窗会让构建一直卡住；终端里会问登录钥匙串的密码）：
+
+   ```bash
+   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -l "Fuyu Self-Signed Code Signing" ~/Library/Keychains/login.keychain-db
+   ```
+
+   之后第一次本机编时如果还弹「codesign 想要使用钥匙串中的密钥」，点「始终允许」。
+
+5. 检查：`node scripts/release/mac-local.mjs check` 打 `✓` 才算好；打 `✗` 时按它说的补。登录钥匙串要处于解锁状态（登录着就是），开发用的 `Fuyu Development Code Signing`（`scripts/macos/dev-signing.mjs`）是另一张证书，不能代替。
 
 updater 私钥不放进 GitHub Secrets（F35，见 [release-ci.md](/docs/architecture/release-ci.md)）：它泄露就等于能给所有用户推更新。签名始终在持有私钥的人的电脑上做；`tauri signer sign` 在 Mac 上也能跑，把私钥经密码管理器拷过去、用上面三个环境变量提供，Mac 上也能签（配置见上面「Mac 本机自动读取」；DPAPI 密码只在 Windows 上能解开，Mac 用钥匙串）。
 

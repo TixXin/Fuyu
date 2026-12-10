@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useText } from "../i18n/useText.ts";
 import { useTheme } from "../theme/useTheme.ts";
 
@@ -28,7 +28,7 @@ export function InputSheet({ visible, title, hint, initial, placeholder, multili
   const ready = value.trim().length > 0 && !busy;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.backdrop}>
+      <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
         <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>

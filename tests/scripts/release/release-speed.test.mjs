@@ -52,7 +52,8 @@ test("a prebuild is used only for the same version and the same files", () => {
   assert.equal(matchingPrebuild(record, { version: "0.3.9", tree: "t1" }), record);
   assert.equal(matchingPrebuild(record, { version: "0.3.9", tree: "t2" }), null);
   assert.equal(matchingPrebuild(record, { version: "0.3.10", tree: "t1" }), null);
-  assert.equal(matchingPrebuild({ ...record, windows: undefined }, { version: "0.3.9", tree: "t1" }), null);
+  assert.equal(matchingPrebuild({ ...record, windows: undefined }, { version: "0.3.9", tree: "t1" })?.mac, 12);
+  assert.equal(matchingPrebuild({ ...record, windows: undefined, mac: undefined }, { version: "0.3.9", tree: "t1" }), null);
   assert.equal(matchingPrebuild(null, { version: "0.3.9", tree: "t1" }), null);
   const dir = mkdtempSync(join(tmpdir(), "fuyu-prebuild-"));
   writeFileSync(join(dir, "broken.json"), "{");

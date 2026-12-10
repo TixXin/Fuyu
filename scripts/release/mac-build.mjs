@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { prepareReleaseResources, releaseResources, verifyShippedResources } from "../plugins-v3/release-resources.mjs";
 import { buildCli, verifyMacCli, withCli } from "../fuyu-cli/bundle.mjs";
+import { runShortage, runStarved } from "../mq/runnerShortage.mjs";
 import { downloadCiBuild, signUpdate, startCiBuild } from "./ci-build.mjs";
 import { releaseClock } from "./timing.mjs";
 
@@ -34,8 +35,28 @@ export function startMacBuild(run, { repo, revision, version }) {
   return startCiBuild(run, { workflow: MAC_WORKFLOW, repo, revision, version });
 }
 
-export function finishMacBuild(run, { repo, version, since, runId, dir, clock = releaseClock }) {
-  const problem = downloadCiBuild(run, { workflow: MAC_WORKFLOW, label: "macOS", repo, artifact: macArtifact(version), since, runId, dir, clock });
+export function handOver(local, { log = console.log } = {}) {
+  const state = { handed: false, explained: false };
+  state.shortage = (run, repo, runId) => {
+    const why = local?.problem();
+    if (!local || why) {
+      if (why && !state.explained) log(`  Not building macOS on this machine: ${why}.`);
+      state.explained = true;
+      return runShortage(run, repo, runId);
+    }
+    state.handed = runStarved(run, repo, runId);
+    return false;
+  };
+  return state;
+}
+
+export function finishMacBuild(run, { repo, version, since, runId, dir, clock = releaseClock, onBuilt = null, local = null, wait }) {
+  const fallback = handOver(local);
+  const problem = downloadCiBuild(run, { workflow: MAC_WORKFLOW, label: "macOS", repo, artifact: macArtifact(version), since, runId, dir, clock, onBuilt, shortage: fallback.shortage, wait });
+  if (problem && fallback.handed) {
+    console.log(`${clock.stamp()} GitHub had no macOS runner free and cancelled the build; building the Mac version on this machine instead.`);
+    return local.build();
+  }
   if (problem) return problem;
   const files = macFiles(dir, version);
   if (!existsSync(files.archive) || !existsSync(files.dmg)) return `the macOS build has no ${files.archive} or ${files.dmg}`;

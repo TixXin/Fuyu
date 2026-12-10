@@ -1,12 +1,14 @@
-const SWITCHES = ["--no-upload", "--no-issue-comments", "--no-smoke-test", "--no-mac", "--local", "--no-share-image", "--no-prebuild", "--no-site"];
+const SWITCHES = ["--no-upload", "--no-issue-comments", "--no-smoke-test", "--no-mac", "--mac-local", "--local", "--no-share-image", "--no-prebuild", "--no-site"];
 
 export const RELEASE_USAGE = `Usage: pnpm release [--base-url <https url>] [${SWITCHES.join("] [")}]
 
 Builds, signs and publishes the version already set by pnpm release:version.
   --base-url <url>       download base for latest.json (HTTPS)
-  --no-upload            build only, publish nothing (also skips the Mac build)
+  --no-upload            build only, publish nothing (also skips the Mac build, unless --mac-local)
   --local                build Windows on this machine instead of GitHub Actions
   --no-mac               release Windows only
+  --mac-local            build the Mac version on this Mac instead of GitHub Actions
+                         (on a Mac this also happens by itself once GitHub has no runner)
   --no-prebuild          build again instead of reusing the release PR's prebuild
   --no-smoke-test        skip the installer smoke test
   --no-issue-comments    do not comment on or close the shipped issues

@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { connection } from "../src/core/connection.ts";
 import { normalizeRelayUrl, relayRoom } from "../src/core/selfHost.ts";
 import { useConnection } from "../src/core/useConnection.ts";
@@ -34,7 +34,7 @@ export default function SelfHostScreen() {
   const field = [styles.input, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.border }];
   return (
     <Screen title={t("modeSelfHost")} onBack={() => router.back()}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.fill}>
+      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={[styles.help, { color: palette.textMuted }]}>{t("selfHostHelp")}</Text>
           <Text style={[styles.label, { color: palette.textMuted }]}>{t("selfHostUrl")}</Text>

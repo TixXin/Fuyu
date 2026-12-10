@@ -58,4 +58,6 @@ pnpm plugin:dev <名>
    ```bash
    pnpm plugin:publish-official --yes
    ```
-   脚本会对比 `origin/main` 与 `TixXin/fuyu-plugins`，自动在临时目录补齐/追加 `plugins/v3/fuyu/<名>.json`（有 `packages/` 变动时同步更新 `market/v3/tools.json`）、开上架 PR 并尝试开启自动合并；若当前环境限制 `gh pr merge`，把 PR 地址附在汇报里请用户点合并，合入后由 `fuyu-plugins` 的 `Publish v3` 自动打包、签名并更新 `index.v3.json`。
+   脚本会对比 `origin/main` 与 `TixXin/fuyu-plugins`，自动在临时目录补齐/追加 `plugins/v3/fuyu/<名>.json`（有 `packages/` 变动时同步更新 `market/v3/tools.json`）、开上架 PR，然后在前台等必需检查（几分钟）通过后直接合并：GitHub 的自动合并在这个仓库上没触发过，只开着当兜底，所以别把命令放后台就结束回合。合入后由 `fuyu-plugins` 的 `Publish v3` 自动打包、签名并更新 `index.v3.json`。
+   - 检查挂了脚本以退出码 1 打出 PR 地址：修好 PR 分支后重跑同一条命令，它认出已开的上架 PR 会接着等检查再合。PR 在等的时候改了 `fuyu-plugins` 的规则集（如审批数），也重跑一次：改设置不会唤醒 GitHub 的自动合并。
+   - 还是合不了（环境限制 `gh pr merge`）就把 PR 地址附在汇报里请用户点合并。

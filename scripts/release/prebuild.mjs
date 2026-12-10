@@ -12,9 +12,40 @@ import { startWindowsBuild, WINDOWS_WORKFLOW } from "./windows-build.mjs";
 const REPO = "TixXin/fuyu";
 export const PREBUILD_FILE = join(targetDir(mainCheckout(), PUBLISH_DIR), "prebuild.json");
 
-export function matchingPrebuild(record, { version, tree }) {
-  if (!record || record.version !== version || record.tree !== tree) return null;
-  return Number.isInteger(record.windows) ? record : null;
+const LABELS = { windows: "Windows", mac: "macOS" };
+
+const SHIPPED_DOCS = ["docs/releases/", "docs/assets/logo/"];
+export const OUTSIDE_INSTALLER = ["docs/", "tests/", ".claude/"];
+
+export function shipsInInstaller(path) {
+  const clean = path.replaceAll("\\", "/");
+  return SHIPPED_DOCS.some((prefix) => clean.startsWith(prefix)) || !OUTSIDE_INSTALLER.some((prefix) => clean.startsWith(prefix));
+}
+
+export function changedFiles(run, from) {
+  const diff = run("git", ["-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", from, "HEAD"], { capture: true, allowFailure: true });
+  return diff.status === 0 ? diff.stdout.split("\n").map((line) => line.trim()).filter(Boolean) : null;
+}
+
+export function matchingPrebuild(record, { version, tree, changed = null }) {
+  if (!record || record.version !== version) return null;
+  if (record.tree !== tree && !(Array.isArray(changed) && changed.every((path) => !shipsInInstaller(path)))) return null;
+  return Number.isInteger(record.windows) || Number.isInteger(record.mac) ? record : null;
+}
+
+export function reusedRuns(record, wanted, repo) {
+  const reused = { lines: [] };
+  for (const platform of ["windows", "mac"]) {
+    const runId = record?.[platform];
+    if (!wanted[platform] || !Number.isInteger(runId)) continue;
+    reused[platform] = { runId };
+    const url = `https://github.com/${repo}/actions/runs/${runId}`;
+    reused.lines.push(record.built?.includes(platform)
+      ? `Reusing the ${LABELS[platform]} build that already succeeded for v${record.version} with these files, instead of building it again: ${url}`
+      : `Using the ${LABELS[platform]} prebuild started at ${record.revision.slice(0, 8)}: ${url}`);
+  }
+  if (reused.lines.length > 0) reused.lines.push("  (pass --no-prebuild to build again)");
+  return reused;
 }
 
 export function readPrebuild(file = PREBUILD_FILE) {
@@ -25,11 +56,22 @@ export function readPrebuild(file = PREBUILD_FILE) {
   }
 }
 
+function writeRecord(record, file) {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
+}
+
 export function rememberBuild(record, platform, runId, { version, dir = null, file = PREBUILD_FILE, root } = {}) {
   const next = { ...record, [platform]: runId, built: [...new Set([...(record.built ?? []), platform])] };
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
+  writeRecord(next, file);
   if (dir) keepPrefetched(platform, { record: next, version, src: dir, root });
+  return next;
+}
+
+export function dropRun(record, platform, { file = PREBUILD_FILE } = {}) {
+  const next = { ...record, built: (record.built ?? []).filter((kept) => kept !== platform) };
+  delete next[platform];
+  writeRecord(next, file);
   return next;
 }
 

@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { mainCheckout, PUBLISH_DIR, targetDir } from "../build-dirs.mjs";
 import { commandLine } from "./command-line.mjs";
 import { finishMacBuild } from "./mac-build.mjs";
+import { localMacProblem } from "./mac-local.mjs";
 import {
   DEFAULT_PARENT_POLL_MS,
   DEFAULT_PREFETCH_TIMEOUT_MS,
@@ -175,7 +176,8 @@ function fetchOne(platform, runId, version, base, { timeoutMs = DEFAULT_PREFETCH
     Object.assign(process.env, loadSigningEnvironment());
     const finish = platform === "windows" ? finishWindowsBuild : finishMacBuild;
     const onBuilt = platform === "windows" ? () => startSmokeAhead(base, runId, run) : null;
-    problem = finish(run, { repo: REPO, version, runId, releaseDir: dir, dir, onBuilt });
+    const local = platform === "mac" && process.platform === "darwin" ? { problem: () => localMacProblem(run), build: () => "GitHub had no macOS runner free; pnpm release builds the Mac version on this machine instead" } : null;
+    problem = finish(run, { repo: REPO, version, runId, releaseDir: dir, dir, onBuilt, local });
   } catch (error) {
     problem = error.message;
   }

@@ -38,12 +38,14 @@ export function rerunStarved(github, failed, { log = console.log } = {}) {
   return "rerun";
 }
 
-export function runShortage(run, repo, runId) {
+function actions(run, repo) {
   const gh = (args) => run("gh", args, { capture: true, allowFailure: true });
-  const jobs = gh(["api", `repos/${repo}/actions/runs/${runId}/jobs`, "-q", "[.jobs[] | select(.conclusion != \"success\" and .conclusion != \"skipped\") | {id, name}]"]);
-  if (jobs.status !== 0) return false;
-  const failed = JSON.parse(jobs.stdout || "[]").map(({ id, name }) => ({ name, url: `https://github.com/${repo}/actions/runs/${runId}/job/${id}` }));
-  const github = {
+  return {
+    failed: (runId) => {
+      const jobs = gh(["api", `repos/${repo}/actions/runs/${runId}/jobs`, "-q", "[.jobs[] | select(.conclusion != \"success\" and .conclusion != \"skipped\") | {id, name}]"]);
+      if (jobs.status !== 0) return [];
+      return JSON.parse(jobs.stdout || "[]").map(({ id, name }) => ({ name, url: `https://github.com/${repo}/actions/runs/${runId}/job/${id}` }));
+    },
     annotations: (job) => {
       const listed = gh(["api", `repos/${repo}/check-runs/${job}/annotations`, "-q", "[.[].message]"]);
       return listed.status === 0 ? JSON.parse(listed.stdout || "[]") : [];
@@ -53,5 +55,20 @@ export function runShortage(run, repo, runId) {
       if (rerun.status !== 0) throw new Error(rerun.stderr);
     },
   };
+}
+
+export function runStarved(run, repo, runId) {
+  const github = actions(run, repo);
+  const failed = github.failed(runId);
+  try {
+    return failed.length > 0 && starvedRun(github, failed) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function runShortage(run, repo, runId) {
+  const github = actions(run, repo);
+  const failed = github.failed(runId);
   return failed.length > 0 && rerunStarved(github, failed, { log: () => {} }) === "rerun";
 }
