@@ -69,7 +69,7 @@
 
 - 发版从总管移给推手，复盘结论也由推手写进 `land-log` 和发版复盘文档。
 - 问答单开一个便宜的会话，不让零碎问题把总管的上下文撑大。
-- **置顶会话定期换新**：上下文过半（`get_usage` 看 `context.percentUsed`）或者跨天，就新开一个同名会话并置顶，旧的写好交接（`~/.fuyu-dispatch/handoff-<日期>.md`）后归档。交接靠文件，不靠对话。
+- **置顶会话定期换新**：上下文过半（`get_usage` 看 `context.percentUsed`）或者跨天，就新开一个同名会话并置顶，旧的写好交接（`~/.fuyu-dispatch/handoff-<日期>.md`）后归档。交接靠文件，不靠对话。新推手开张先用自己的 `local_` ID 改写 `~/.fuyu-dispatch/pusher.json`，autoland 按它叫醒推手（[land.md](land.md)「脚本自动推」第 7 步）。
 
 ### 2. 干活：两层
 

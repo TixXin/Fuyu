@@ -27,7 +27,14 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 4. 常规改动：`mq:land --yes --unverified --upto <最新提交>`，正文按提交自动生成，再前台 `mq:wait`。改了 `src/desktop/tauri`：先 `mq:verify <提交>`，过了再推。碰了受保护路径（`.github`、`scripts/mq|heavy|release|gate`、capabilities）：先验，验过也不推，写报警等推手审 diff 后手动推。
 5. 合入后：`mq:wait` 列出的还开着的 issue，gh 当前账号写过完成回复的（含「已完成」「修好」或提交号）就 `gh issue close`，没写的只通知；往 [land-log.md](land-log.md) 表头下插一行，不提交，跟下一批一起带。
 6. 挂了或卡住（验证没过、推不上去、CI 挂、冲突、某一步超过时限）：不修、不重试，写 `~/.fuyu-dispatch/land-alert.json`（`at`、`kind`、`summary`、`pr`、`failed`、`batch`、`commits`、`log`、`file`）、`selfcheck.log` 一行和 land-log 一行故障（写明这一批到哪个提交），发系统通知，并叫醒推手会话。CI 挂了先不自动 `--upto` 截一刀，日志攒够了再定。
-7. 叫醒推手：脚本跑 `claude -p --model haiku --allowedTools ListAgents,SendMessage`，让它找名字以 `[推手]` 开头的会话（`FUYU_AUTOLAND_PUSHER` 可改）发报警全文；找不到或失败时只留文件和通知，`selfcheck.log` 里写明没叫醒。`FUYU_AUTOLAND_NO_WAKE=1` 关掉叫醒。推手处理完删掉 `land-alert.json`，下一轮自动恢复。
+7. 叫醒推手（`scripts/mq/autolandWake.mjs`）依次试三步，前一步成了就停，`selfcheck.log` 写明走的哪一步、前面为什么没成：
+   1. **按会话 ID**：读 `~/.fuyu-dispatch/pusher.json` 的推手 `local_` ID。无头 `claude -p` 的 SendMessage 不认 `local_` ID，也找不到已释放进程的桌面会话（12-10 实测），所以先查 `~/.claude/sessions/*.json` 里 `hostSessionId` 等于这个 ID、进程还活着的那一项；没有就 `open claude://claude.ai/epitaxy/<ID>` 让 Claude 桌面 App 打开它（实测 5 秒内拉起进程，**会把 App 窗口切到推手会话**），最多等 45 秒，再让 `claude -p --model haiku --allowedTools SendMessage` 按注册表里的确切名字发报警全文。只在 Mac 上拉起。
+   2. **按名字**：`claude -p --model haiku --allowedTools ListAgents,SendMessage` 找名字以 `[推手]` 开头的会话（`FUYU_AUTOLAND_PUSHER` 可改）发全文，只对有进程的会话有效。
+   3. **Bark**：前两步都没成就一定推 Bark（`scripts/release/notify.mjs`，配置在 `~/.tauri/fuyu/bark.json`，`FUYU_BARK=0` 关掉），标题「浮屿 autoland 叫不醒推手」，正文「打开「<pusher.json 的 title>」处理：<摘要>」。
+
+   `FUYU_AUTOLAND_NO_WAKE=1` 跳过前两步（Bark 照推）。推手处理完删掉 `land-alert.json`，下一轮自动恢复。
+
+**`pusher.json`**（不进仓库）：`{ "sessionId": "local_…", "title": "[推手] 推 PR 与发版", "updatedAt": "<ISO 时间>" }`，`sessionId` 是侧栏会话的 `local_` ID（`get_session self` 的 `sessionId`）。谁换新推手谁更新：新推手开张第一件事用自己的 ID 改写它（旧推手写交接时在交接文件里提醒），总管指定别的会话当推手时也一样。没有这个文件或 ID 不对，第 1 步失败，退到按名字和 Bark。
 
 每一轮各步的输出在 `~/.fuyu-dispatch/autoland-logs/`。`--dry-run` 只打印这一轮会做什么（有锁或报警时照样往下判断）。`--install` 装定时任务：Mac 写 `~/Library/LaunchAgents/com.tixxin.fuyu.autoland.plist`（launchd 用户代理，输出到 `~/.fuyu-dispatch/autoland.out.log`），Windows 建计划任务 `FuyuAutoland`；`--uninstall` 去掉。定时任务里没有交互登录的环境：`gh` 要已登录，转 winrel 的 ssh 密钥不能要口令。
 

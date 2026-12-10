@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { autoland } from "../../../scripts/mq/autoland.mjs";
-import { alertMessage, raiseAlert, readAlert, wakePrompt } from "../../../scripts/mq/autolandAlert.mjs";
+import { alertMessage, raiseAlert, readAlert } from "../../../scripts/mq/autolandAlert.mjs";
 import { autolandRequest, batchDue, batchKind, openReleasePr, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "../../../scripts/mq/autolandPlan.mjs";
 import { launchdPlist, stableNode, windowsTaskArgs } from "../../../scripts/mq/autolandSchedule.mjs";
 
@@ -96,17 +96,17 @@ test("an alert writes the json file and a selfcheck line, wakes the lander and k
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const sent = [];
   const { woke } = raiseAlert(dir, { kind: "failed", summary: "PR 的 CI 没过", pr: 1890, failed: ["rust"], log: "/tmp/x.log", batch: "a".repeat(40), commits: 3 }, {
-    wake: (message) => { sent.push(message); return { ok: false, why: "测试" }; },
+    wake: (message, summary) => { sent.push([message, summary]); return { ok: false, tried: ["测试"], barked: true }; },
     notifyUser: () => true,
     log: () => {},
   });
   assert.equal(woke.ok, false);
   const alert = readAlert(dir);
   assert.deepEqual([alert.pr, alert.failed, alert.log, alert.file], [1890, ["rust"], "/tmp/x.log", path.join(dir, "land-alert.json")]);
-  assert.match(sent[0], /PR：#1890[\s\S]*挂的项：rust[\s\S]*日志：\/tmp\/x\.log[\s\S]*删掉它/);
-  assert.match(readFileSync(path.join(dir, "selfcheck.log"), "utf8"), /autoland: PR 的 CI 没过 PR #1890；没叫醒推手会话（测试）/);
+  assert.equal(sent[0][1], "PR 的 CI 没过");
+  assert.match(sent[0][0], /PR：#1890[\s\S]*挂的项：rust[\s\S]*日志：\/tmp\/x\.log[\s\S]*删掉它/);
+  assert.match(readFileSync(path.join(dir, "selfcheck.log"), "utf8"), /autoland: PR 的 CI 没过 PR #1890；没叫醒推手会话（测试），已推 Bark；日志 \/tmp\/x\.log/);
   assert.equal(alertMessage({ summary: "s", file: "f" }), "[autoland] s\n报警文件：f（处理完删掉它，autoland 下一轮自动恢复）");
-  assert.match(wakePrompt("[推手]", "hello"), /starts with "\[推手\]"[\s\S]*<<<\nhello\n>>>/);
 });
 
 function gitIn(cwd, ...args) {
