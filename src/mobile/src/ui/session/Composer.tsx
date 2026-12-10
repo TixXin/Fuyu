@@ -1,13 +1,13 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { Icon } from "../Icon.tsx";
 
-type Props = { placeholder: string; disabledText: string | null; onSend: (text: string) => Promise<string | null> };
+type Props = { placeholder: string; disabledText: string | null; accessory?: ReactNode; onSend: (text: string) => Promise<string | null> };
 
-export function Composer({ placeholder, disabledText, onSend }: Props) {
+export function Composer({ placeholder, disabledText, accessory, onSend }: Props) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
@@ -27,6 +27,7 @@ export function Composer({ placeholder, disabledText, onSend }: Props) {
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10), backgroundColor: palette.background, borderTopColor: palette.border }]}>
       {problem || disabledText ? <Text style={[styles.note, { color: problem ? palette.danger : palette.textMuted }]}>{problem ?? disabledText}</Text> : null}
+      {disabledText ? null : accessory}
       <View style={styles.row}>
         <TextInput
           value={value}

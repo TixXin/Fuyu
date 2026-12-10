@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { connection, errorCode } from "../src/core/connection.ts";
+import { effortChoices, fitChoice, modelChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
 import { errorKey, useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
@@ -11,10 +12,11 @@ import { Icon } from "../src/ui/Icon.tsx";
 import { Jellyfish } from "../src/ui/jelly/Jellyfish.tsx";
 import { Composer } from "../src/ui/session/Composer.tsx";
 import { MessageView } from "../src/ui/session/MessageView.tsx";
+import { RunOptions } from "../src/ui/session/RunOptions.tsx";
 import { useTranscript } from "../src/ui/session/useTranscript.ts";
 
 type Params = { provider: string; sessionId: string; title?: string; light?: string };
-type Caps = { canSendPrompt: boolean; needsUnlock: boolean };
+type Caps = PromptCaps & { canSendPrompt: boolean; needsUnlock: boolean };
 type Sent = { accepted: boolean; errorCode?: string; message?: string };
 
 export default function SessionScreen() {
@@ -25,6 +27,14 @@ export default function SessionScreen() {
   const online = useConnection().state === "online";
   const { messages, problem, canLoadEarlier, loadingEarlier, loadEarlier } = useTranscript(provider, sessionId, online);
   const [caps, setCaps] = useState<Caps | null>(null);
+  const [choice, setChoice] = useState<PromptChoice>(() => rememberedChoice(provider, sessionId));
+  const efforts = useMemo(() => effortChoices(caps), [caps]);
+  const models = useMemo(() => modelChoices(caps, (messages ?? []).map((item) => item.model)), [caps, messages]);
+  const fitted = fitChoice(choice, efforts, models);
+  const pick = (next: PromptChoice) => {
+    setChoice(next);
+    rememberChoice(provider, sessionId, next);
+  };
 
   useEffect(() => {
     const client = connection.rpc;
@@ -44,7 +54,7 @@ export default function SessionScreen() {
     const client = connection.rpc;
     if (!client) return t("pairedOffline");
     try {
-      const result = await client.request<Sent>("control.sendPrompt", { provider, sessionId, text });
+      const result = await client.request<Sent>("control.sendPrompt", promptParams({ provider, sessionId }, text, fitted));
       return result.accepted ? null : result.message || t("sessionSendFailed");
     } catch (failure) {
       const key = errorKey(errorCode(failure));
@@ -90,7 +100,12 @@ export default function SessionScreen() {
           ListEmptyComponent={<Text style={[styles.empty, { color: palette.textMuted }]}>{problem ? t(errorKey(problem) ?? "errFAILED") : t("sessionEmpty")}</Text>}
         />
       )}
-      <Composer placeholder={t("sessionReplyTo", { agent })} disabledText={disabledText} onSend={send} />
+      <Composer
+        placeholder={t("sessionReplyTo", { agent })}
+        disabledText={disabledText}
+        accessory={<RunOptions efforts={efforts} models={models} choice={fitted} onChange={pick} />}
+        onSend={send}
+      />
     </KeyboardAvoidingView>
   );
 }
