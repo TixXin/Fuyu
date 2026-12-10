@@ -24,6 +24,7 @@ pub enum Agent {
     Droid,
     Pi,
     Cursor,
+    Antigravity,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -55,6 +56,12 @@ pub(super) const AGENTS: [Agent; 16] = [
     Agent::Pi,
     Agent::Cursor,
 ];
+
+pub(super) const SUBMITTABLE: [Agent; 1] = [Agent::Antigravity];
+
+pub(super) fn submittable(id: &str) -> Option<Agent> {
+    SUBMITTABLE.into_iter().find(|agent| agent.id() == id)
+}
 
 pub(crate) fn can_approve_provider(provider: &str) -> bool {
     AGENTS
@@ -94,6 +101,7 @@ impl Agent {
             Self::Copilot => "/copilot/permission-request",
             Self::Droid => "/droid/pre-tool-use",
             Self::Cursor => "/cursor/permission",
+            Self::Antigravity => "/antigravity/submitted",
         }
     }
 
@@ -125,11 +133,12 @@ impl Agent {
             Self::Copilot => "copilot",
             Self::Droid => "droid",
             Self::Cursor => "cursor",
+            Self::Antigravity => "antigravity",
         }
     }
 
     pub(super) fn lacks_waiting_event(self) -> bool {
-        matches!(self, Self::Dsh | Self::Trae | Self::TraeCn | Self::Droid | Self::Cursor)
+        matches!(self, Self::Dsh | Self::Trae | Self::TraeCn | Self::Droid | Self::Cursor | Self::Antigravity)
     }
 
     pub(super) fn lacks_waiting_while(self, kind: Kind) -> bool {
@@ -344,6 +353,7 @@ pub(super) fn permission_response(
         Agent::Copilot => behavior_response(decision, reason()),
         Agent::Cursor => cursor_permission(decision, reason()),
         Agent::Opencode | Agent::Mimo | Agent::Pi => super::opencode::plugin_response(decision, message),
+        Agent::Antigravity => "{}".to_string(),
     }
 }
 

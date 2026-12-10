@@ -19,6 +19,15 @@ pub struct ApprovalRequest {
     pub agent_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remote_host: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub submitted_by: Option<SubmittedBy>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmittedBy {
+    pub plugin_id: String,
+    pub display_name: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -97,6 +106,17 @@ pub(super) struct Queue {
 
 impl Queue {
     pub fn push(&mut self, agent: Agent, kind: Kind, input: HookInput, received_at: i64) -> (ApprovalRequest, bool) {
+        self.push_from(agent, kind, input, received_at, None)
+    }
+
+    pub fn push_from(
+        &mut self,
+        agent: Agent,
+        kind: Kind,
+        input: HookInput,
+        received_at: i64,
+        submitted_by: Option<SubmittedBy>,
+    ) -> (ApprovalRequest, bool) {
         self.last_id += 1;
         let request = ApprovalRequest {
             id: self.last_id,
@@ -110,6 +130,7 @@ impl Queue {
             received_at,
             agent_id: input.agent_id,
             remote_host: input.remote_host,
+            submitted_by,
         };
         let shown = !self.entries.iter().any(|entry| same_session(&entry.request, &request));
         self.entries.push(Entry { request: request.clone(), outcome: None, elsewhere: false });

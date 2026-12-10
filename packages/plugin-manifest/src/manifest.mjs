@@ -12,7 +12,7 @@ export const COMMAND_MENUS = ["island", "tray"];
 export const PLUGIN_KINDS = ["island", "desktop-widget", "hybrid"];
 export const DESKTOP_WIDGET_SIZES = ["s", "m", "l", "w", "xl"];
 export const SYSTEM_WRITE_PERMISSIONS = ["system:audio", "system:display", "system:power", "system:apps"];
-export const PERMISSIONS = ["approvals:read", "approvals:decide", "system:read", ...SYSTEM_WRITE_PERMISSIONS];
+export const PERMISSIONS = ["approvals:read", "approvals:decide", "approvals:submit", "system:read", ...SYSTEM_WRITE_PERMISSIONS];
 export const MAX_SCREENSHOTS = 6;
 export const GENERATED_FIELDS = ["nodeApis", "builtWith"];
 
@@ -207,8 +207,10 @@ function checkApp(app, check, options) {
   for (const key of ["provides", "replaces", "slots", "experimental"]) strings(app[key], `${p}${key}`);
   strings(app.network, `${p}network`, (item) => typeof item === "string" && HOSTNAME.test(item), "a lowercase host name such as api.example.com");
   strings(app.permissions, `${p}permissions`, (item) => PERMISSIONS.includes(item), `one of ${PERMISSIONS.join(", ")}`);
-  if (Array.isArray(app.permissions) && app.permissions.includes("approvals:decide") && !app.permissions.includes("approvals:read")) {
-    error(`${p}permissions`, "permission-requires", `${p}permissions: "approvals:decide" also requires "approvals:read"`);
+  for (const perm of ["approvals:decide", "approvals:submit"]) {
+    if (Array.isArray(app.permissions) && app.permissions.includes(perm) && !app.permissions.includes("approvals:read")) {
+      error(`${p}permissions`, "permission-requires", `${p}permissions: "${perm}" also requires "approvals:read"`);
+    }
   }
   if (Array.isArray(app.permissions) && !app.permissions.includes("system:read")) {
     for (const perm of SYSTEM_WRITE_PERMISSIONS) {

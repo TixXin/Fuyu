@@ -4,6 +4,9 @@ const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
 const PEER_WINDOW = "peer";
 const MAX_MESSAGE_CHARS = 500;
+const SUBMIT_WAIT_MS = 130_000;
+const MAX_EARLY = 32;
+const CLOSE_REASONS = new Set(["decided", "timeout", "disconnected", "handedBack", "shutdown", "answeredElsewhere"]);
 const PASSED = new Set([
   "permission-undeclared",
   "permission-denied",
@@ -14,6 +17,7 @@ const PASSED = new Set([
   "not-found",
   "already-decided",
   "unsupported-kind",
+  "unsupported-agent",
   "not-ready",
   "timeout",
   "peer-gone",
@@ -55,6 +59,30 @@ export function normalizeDecideParams(params) {
   return { id, decision, message: message ?? null };
 }
 
+export function normalizeSubmitParams(params) {
+  if (!isObject(params)) {
+    throw approvalsError("bad-params", "approvals/v1 submit takes { agent, sessionId, cwd?, toolName, toolInput }");
+  }
+  const { agent, sessionId, cwd, toolName, toolInput } = params;
+  for (const [name, value] of [["agent", agent], ["sessionId", sessionId], ["toolName", toolName]]) {
+    if (typeof value !== "string" || !value.trim()) {
+      throw approvalsError("bad-params", `approvals/v1 submit requires a non-empty string ${name}`);
+    }
+  }
+  if (cwd !== undefined && cwd !== null && typeof cwd !== "string") {
+    throw approvalsError("bad-params", "approvals/v1 submit cwd must be a string");
+  }
+  return { agent, sessionId, cwd: cwd || null, toolName, toolInput: toolInput === undefined ? null : toolInput };
+}
+
+export function toSubmitResult(payload) {
+  const decision = payload?.decision === "allow" || payload?.decision === "deny" ? payload.decision : "ask";
+  const reason = CLOSE_REASONS.has(payload?.reason) ? payload.reason : "timeout";
+  const result = { id: payload?.id, decision, reason };
+  if (decision === "deny" && typeof payload?.message === "string" && payload.message) result.message = payload.message;
+  return result;
+}
+
 function pickDisplayName(displayName, locale, fallback) {
   if (typeof displayName === "string" && displayName.trim()) return displayName.trim();
   if (isObject(displayName)) {
@@ -92,6 +120,7 @@ function lookupCaller(ctx, caller) {
     isAppWindow,
     readDeclared: isBuiltin || isAppWindow || declared.includes("approvals:read"),
     decideDeclared: isBuiltin || declared.includes("approvals:decide"),
+    submitDeclared: declared.includes("approvals:submit"),
     displayName: pickDisplayName(meta?.displayName, locale, pluginId ?? ""),
   };
 }
@@ -101,6 +130,45 @@ export function provideApprovalsService(ctx) {
     ctx.rust.call(`approvals.${method}`, params).catch((error) => {
       throw fromApprovalRust(error);
     });
+
+  const waiting = new Map();
+  const early = new Map();
+  ctx.rust.on("approvals.submitted", (payload) => {
+    const id = payload?.id;
+    if (!Number.isInteger(id)) return;
+    const resolve = waiting.get(id);
+    if (resolve) {
+      waiting.delete(id);
+      resolve(payload);
+      return;
+    }
+    early.set(id, payload);
+    if (early.size > MAX_EARLY) early.delete(early.keys().next().value);
+  });
+  ctx.effect(
+    () => () => {
+      for (const [id, resolve] of waiting) resolve({ id, decision: "ask", reason: "shutdown" });
+      waiting.clear();
+      early.clear();
+    },
+    "approvals.submitted",
+  );
+  const settled = (id) => {
+    if (early.has(id)) {
+      const payload = early.get(id);
+      early.delete(id);
+      return Promise.resolve(payload);
+    }
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (waiting.delete(id)) resolve({ id, decision: "ask", reason: "timeout" });
+      }, SUBMIT_WAIT_MS);
+      waiting.set(id, (payload) => {
+        clearTimeout(timer);
+        resolve(payload);
+      });
+    });
+  };
 
   const provider = ctx.services.provide(approvalsV1, {
     list: (_params, caller) => {
@@ -139,6 +207,18 @@ export function provideApprovalsService(ctx) {
         decision: normalized.decision,
         message: normalized.message,
       });
+    },
+    submit: async (params, caller) => {
+      const info = lookupCaller(ctx, caller);
+      if (caller?.window || !info.pluginId) {
+        throw approvalsError("forbidden", "approvals/v1 submit is only available to a plugin's host part; its window asks its own host part instead");
+      }
+      if (!info.submitDeclared) {
+        throw approvalsError("permission-undeclared", 'approvals/v1 submit requires "approvals:submit" in fuyu.permissions');
+      }
+      const normalized = normalizeSubmitParams(params);
+      const { id } = await call("submit", { pluginId: info.pluginId, displayName: info.displayName, ...normalized });
+      return toSubmitResult(await settled(id));
     },
   });
 

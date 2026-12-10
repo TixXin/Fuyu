@@ -47,7 +47,13 @@ export type AgentApprovalRequest = {
   permissionSuggestions: unknown[] | null;
   receivedAt: number;
   remoteHost?: string;
+  submittedBy?: AgentApprovalSubmittedBy;
   ask?: AgentAsk;
+};
+
+export type AgentApprovalSubmittedBy = {
+  pluginId: string;
+  displayName: string;
 };
 
 export type AgentApprovalCloseReason = "decided" | "timeout" | "disconnected" | "handedBack" | "shutdown" | "answeredElsewhere";

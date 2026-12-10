@@ -47,7 +47,8 @@ export function AgentApprovalCard({
   const cwd = session?.cwd ?? request.cwd;
   const project = sessionProject(cwd);
   const title = session?.title ?? project ?? AGENT_PROVIDER_LABELS[request.agent];
-  const prefix = [request.remoteHost, project && project !== title ? project : null].filter(Boolean).join(" · ") || null;
+  const via = request.submittedBy ? labels.submittedBy(request.submittedBy.displayName) : null;
+  const prefix = [via, request.remoteHost, project && project !== title ? project : null].filter(Boolean).join(" · ") || null;
   const preview = approvalPreview(request.toolInput);
   const rule = request.agent === "claudeCode" ? alwaysAllowRule(request.permissionSuggestions) : null;
 

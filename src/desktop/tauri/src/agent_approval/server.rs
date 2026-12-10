@@ -12,7 +12,7 @@ use std::{
 use super::{
     decision::{codex_reviews_its_own_approvals, permission_response, plan_response, question_reply, route, Activity, Agent, Decision, HookInput, Kind, ACTIVITY_PATH, PLAN_TOOL},
     http::{check_access, read_request, write_response, HttpError},
-    queue::{ApprovalRequest, CloseReason, DecidedBy, Outcome, Queue},
+    queue::{ApprovalRequest, CloseReason, DecidedBy, Outcome, Queue, SubmittedBy},
 };
 use crate::agent_status::claimed_elsewhere;
 use crate::system::windows_home_dir;
@@ -83,10 +83,14 @@ impl Shared {
     }
 
     pub fn offer(&self, agent: Agent, input: HookInput) -> Option<ApprovalRequest> {
+        self.offer_from(agent, input, None)
+    }
+
+    pub fn offer_from(&self, agent: Agent, input: HookInput, submitted_by: Option<SubmittedBy>) -> Option<ApprovalRequest> {
         if !self.enabled.load(Ordering::Relaxed) || self.queue().is_shutting_down() {
             return None;
         }
-        let (request, shown) = self.queue().push(agent, Kind::Permission, input, unix_millis());
+        let (request, shown) = self.queue().push_from(agent, Kind::Permission, input, unix_millis(), submitted_by);
         if shown {
             (self.notify)(ApprovalEvent::Requested(request.clone()));
         }

@@ -52,6 +52,7 @@ fn host_approval_item_hides_internal_fields_and_sets_can_decide_rules() {
         received_at: 100,
         agent_id: Some("sub-1".into()),
         remote_host: Some("prod".into()),
+        submitted_by: None,
     };
     let item = HostApprovalItem::from_request(&request);
     assert!(item.can_decide);
@@ -142,6 +143,7 @@ fn host_watching_gates_event_forwarding_respects_seq_and_stops_on_disconnect() {
         received_at: 10,
         agent_id: None,
         remote_host: None,
+        submitted_by: None,
     };
     notify_event(&ApprovalEvent::Requested(req.clone()));
     TEST_EVENTS.with(|events| assert!(events.borrow().is_empty()));

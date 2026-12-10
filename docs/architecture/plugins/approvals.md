@@ -300,3 +300,19 @@ Agent Hook / OpenCode
 4. **`whenInFront === false` 交互**：v1 保持既有行为（终端在前台且未勾选前台弹出时直接交回终端，文档写明）。
 5. **两档授权与默认档**：分「只允许拒绝（`deny-only`）」与「允许和拒绝（`allow-and-deny`）」，弹窗默认选「只允许拒绝」，越档调 `allow` 返回 `not-permitted`。
 6. **限速与审计**：同插件每 10 秒最多 5 次 `decide`，超限返回 `rate-limited` 并记审计。
+
+---
+
+## 八、提交入口 `submit()`（B117 / issue #1880，2026-12-10）
+
+Antigravity 这类代理只有在自己权限判断之前触发的 `PreToolUse`，没有审批钩子，主程序不拦（a556510de）。`submit()` 让插件按需替它们接管，复用原生卡片、快捷键、「等你」状态和手机远控，而不是各自画一套 UI。
+
+| 项目 | 约定 |
+|---|---|
+| 调用 | `submit({ agent, sessionId, cwd?, toolName, toolInput })`，仅宿主代码；方法超时 135 秒 |
+| 权限 | 清单声明 `approvals:submit`（须含 `approvals:read`）；不需要用户授权：提交只是请用户来批，结果只回给提交的插件，浮屿自己不执行任何东西。审核标为敏感 |
+| 能用哪些代理的名义 | 只限没有原生审批钩子的代理（Rust `decision.rs` 的 `SUBMITTABLE`，目前只有 `antigravity`）；`Agent::Antigravity` 不进 HTTP 路由，钩子打不到。其他返回 `unsupported-agent`，防止冒充 Claude Code 等的卡片 |
+| 防刷 | 每插件同时在审 4 条、10 秒内 10 次（`rate-limited`）；`sessionId` / `toolName` / `cwd` 去控制字符、最长 256，`toolInput` 最大 16 KB |
+| 来源可见 | 请求带 `submittedBy: { pluginId, displayName }`，岛上卡片标题前写「经插件『名字』」 |
+| 结果 | Rust 立即返回 `{ id }`，后台线程等用户处理（上限照旧 2 分钟），关闭后经宿主事件 `approvals.submitted` 推回；`agents` 宿主按 `id` 交给等着的 `submit()`，事件先于返回值到达也能对上。允许类（含总是允许、接受编辑）记 `allow`，拒绝记 `deny` 带理由，其余（交回、超时、断开、退出）一律 `ask` |
+| 失败方向 | 约定插件把 `ask` 和任何错误都当成「不表态」，让代理按自己的设置走，不能因为浮屿没开而卡住或拦下代理 |

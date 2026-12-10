@@ -347,7 +347,7 @@ pub(super) fn decide_in(
     }
 }
 
-fn require_ready() -> Result<&'static super::Service, ServeError> {
+pub(super) fn require_ready() -> Result<&'static super::Service, ServeError> {
     if !super::switched_on() {
         return Err(ServeError::new("not-ready", "The agents plugin is switched off."));
     }

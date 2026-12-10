@@ -11,6 +11,7 @@ mod lane_file;
 mod opencode;
 mod queue;
 mod server;
+mod submit;
 #[cfg(test)]
 mod tests;
 mod waiting;
