@@ -3,9 +3,9 @@ status: active
 last_reviewed: 2026-12-08
 ---
 
-# 前端目录地图（src/）
+# 前端目录地图（src/desktop/ui/）
 
-`src/` 下每个窗口、功能和通用目录放什么、入口文件在哪。这份是用来查的：动一个目录前搜它那一行（`grep -n "<目录名>/" docs/architecture/src-map.md`），不用整份读。分层和写法规则在 [src/desktop/ui/AGENTS.md](../../src/desktop/ui/AGENTS.md)，两处说法不一致时以它为准；单个功能目录里该有哪些文件也写在那里。
+`src/desktop/ui/` 下每个窗口、功能和通用目录放什么、入口文件在哪。这份是用来查的：动一个目录前搜它那一行（`grep -n "<目录名>/" docs/architecture/src-map.md`），不用整份读。分层和写法规则在 [src/desktop/ui/AGENTS.md](../../src/desktop/ui/AGENTS.md)，两处说法不一致时以它为准；单个功能目录里该有哪些文件也写在那里。
 
 新增、移动、删除目录，或目录的职责变了，在同一提交里改这里。
 

@@ -1,5 +1,5 @@
 ---
-status: planned
+status: active
 last_reviewed: 2026-12-10
 ---
 
@@ -66,7 +66,7 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 - 颜色、动效、多语言、无障碍四项检查是桌面端界面的规则，第 1 步已通过 `scripts/app-dirs.mjs` 的 `OTHER_APP_DIRS` 跳过 `src/website` 和 `src/mobile`，这一步不用再改。
 - 这一步不碰别人的文件，可以随时做。
 
-### 第 1 步：`website/` → `src/website/`（已完成：8db4b11dd 拆文件，下一个提交搬迁）
+### 第 1 步：`website/` → `src/website/`（已完成：8db4b11dd 拆文件，bc042cbbe 搬迁）
 
 - 只有 3 篇文档、1 个 skill、根 `AGENTS.md` 的目录总览引用它，脚本、测试、CI 都没有。
 - 它仍是独立 Vite 项目，不进 workspace；`node_modules`、`dist` 已被 `.gitignore`，搬之前删掉重装即可（7 MB）。
@@ -88,7 +88,7 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 - 搬完的实际改动：官网 `vite.config.ts`、`tsconfig.json` 里指向 `../src/assets`、`../docs` 的相对路径；根 `tsconfig.json` 排除 `src/website`（官网有自己的 tsconfig）；新增 `scripts/app-dirs.mjs`（`DESKTOP_UI_DIR`、`OTHER_APP_DIRS`），颜色、动效、多语言、无障碍四项检查从它读扫描范围；`src/AGENTS.md` 写明官网和手机端不守前端细则。官网照样过根目录的 eslint、行数和 CSS 语法检查。搬迁前后构建产物逐字节一致。
 - 官网有约 12 处无障碍问题（只有图标的按钮、滑块缺 `aria-label`），补上会改页面 DOM，不放进纯搬迁，作为后续单独修复。
 
-### 第 2 步：`src/*` → `src/desktop/ui/`
+### 第 2 步：`src/*` → `src/desktop/ui/`（已完成：b3c2a9cc9）
 
 - `git mv` 搬全部内容，包括 `src/AGENTS.md`。
 - 改写：测试的相对 import（约 590 个文件）、`index.html` 的两个入口脚本、`vite.config.ts` 里 i18n 的路径匹配、`tsconfig.json` 的 `include`（改成 `src/desktop/ui`，`exclude` 随之去掉）、`scripts/app-dirs.mjs` 的 `DESKTOP_UI_DIR`（改成 `src/desktop/ui`）、`eslint.config.js` 里所有 `src/**` glob、上面列的脚本和白名单、`plugin-cli` 的预览样式路径、文档。
@@ -96,7 +96,7 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 - 回归页快照必须一字不变。
 - 搬完的实际改动：路径按旧位置解析后改写（含正则里转义的 `src\/`、`join(root, "src", …)` 分段拼的路径、不带扩展名的 import）；门禁 `src-rules` 和发布说明的「用户可见」前缀收窄到 `src/desktop/ui/`；`plugin_kernel` 开发态读 `CARGO_MANIFEST_DIR/../src/desktop/ui/features`。`eslint.config.js` 的 `src/**` 通配不收窄，官网照样守这些 lint 规则。
 
-### 第 3 步：`src-tauri/` → `src/desktop/tauri/`
+### 第 3 步：`src-tauri/` → `src/desktop/tauri/`（已完成：fa87d7187）
 
 - 先把共用编译缓存挪过去，免得从头编译：本机 `mv src-tauri/target src/desktop/tauri/target`（同一块盘，瞬间完成，`agents` 子目录 17 GB），winrel 上也执行同样的命令。然后再 `git mv` 源码。
 - 改写：`tauri.conf.json` 的 `frontendDist`（`../dist` → `../../../dist`）和其他相对路径；所有 `--manifest-path src-tauri/Cargo.toml`；CI 的 `rust-cache` `workspaces`；`.gitignore`；`scripts/heavy/queue.mjs` 的默认缓存目录；`scripts/gate/rules.mjs` 的受保护路径；Rust 里 `include_str!` 指向 `packages/…` 的层数；`src-tauri/AGENTS.md` 及根 `AGENTS.md` 里「Rust 构建」那一条。
@@ -111,6 +111,7 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 - 更新目录地图 `src-map.md`、`src-tauri-map.md` 和 `overview.md`「仓库目录」。
 - 仓库外：`~/.fuyu-dispatch/coordinator-handbook.md`、代理记忆里写着 `src-tauri/target/agents` 的条目。
 - 两台恢复自动派活，通知各会话新路径。
+- 已做：三份 `AGENTS.md`、`src-map.md`、`overview.md`「仓库目录」、`workflow/gate.md` 的路径和说法；本机在线的会话已通知。没做：仓库外的手册和代理记忆、Windows 主工作区 `E:\Projects\fuyu` 拉到新提交后挪 `src-tauri\target`、两台恢复自动派活（派活是 12-07 因别的事停的，恢复由用户定）。
 
 ## 验证
 

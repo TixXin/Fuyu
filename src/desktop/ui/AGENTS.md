@@ -1,11 +1,11 @@
-# 前端规则（src/）
+# 前端规则（src/desktop/ui/）
 
-适用于 `src/` 下的桌面端界面代码，在根目录 [AGENTS.md](../../../AGENTS.md) 的基础上补充前端细则。`src/website/`（官网）和 `src/mobile/`（手机 App）是独立应用，不守这份细则，只守根目录的通用约定（不写注释、行数上限）；颜色、动效、多语言、无障碍检查也不扫它们（`scripts/app-dirs.mjs`）。各文件从旧位置迁到新位置的映射见 [docs/architecture/history/migration-map.md](../../../docs/architecture/history/migration-map.md)。
+适用于 `src/desktop/ui/` 下的桌面端界面代码，在根目录 [AGENTS.md](../../../AGENTS.md) 的基础上补充前端细则。各文件从旧位置迁到新位置的映射见 [docs/architecture/history/migration-map.md](../../../docs/architecture/history/migration-map.md)。
 
 ## 目标结构
 
 ```text
-src/
+src/desktop/ui/
 ├── main.tsx        # 唯一入口：按 ?window= 动态加载 windows/ 下对应的根组件，每个窗口只加载自己的代码（不要改回静态导入）；每个窗口的内容都包在同一个错误边界里（components/window-crash/），新窗口不用另加
 ├── windows/        # 每个 Tauri 窗口一个目录，只负责组合与窗口级行为
 ├── features/       # 业务领域，每个领域自包含

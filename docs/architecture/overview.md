@@ -82,6 +82,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 
 根 [AGENTS.md](../../AGENTS.md)「目录总览」每个目录只写一行用途，下面是其中几个目录的细节。
 
+- `src/`：按应用分。`desktop/ui/` 桌面端 React 界面，`desktop/tauri/` 桌面端 Tauri / Rust（Cargo 工作区根，构建缓存在它的 `target/`），`website/` 官网，`mobile/` 手机 App（E113.6 起）。`packages/`、`plugins/`、`tests/` 服务所有端，不放进 `src/`。搬迁经过见 [src-layout-plan.md](src-layout-plan.md)。
 - `vendor/`：拷进仓库的第三方代码。`cordis/` 是插件平台第 3 版的内核（Cordis 的 6 个包，npm 构建产物）。不受行数和「不写注释」的约束；版本、上游提交和本地改动记在 [vendor/README.md](../../vendor/README.md)。
 - `packages/`：不进入岛屿的发布产物。
   - `plugin-base`：插件平台第 3 版的基座（宿主、插件接口、协议）；不能 import `src/`，有测试检查。
@@ -95,7 +96,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 - `scripts/`：
   - `release/` 发布、签名与 `latest.json` 生成；`msix/` 打 Microsoft Store 的 MSIX 包（`pnpm msix`，清单模板和商店身份在 `src/desktop/tauri/msix/`，D116）；`readme/` 生成仓库首页 README 用的 SVG；`plugins/` 冻结的第 2 版市场的重签；`plugins-v3/` 第 3 版的内置插件构建、宿主打包和 npm SDK 打包。
   - `mq/` 攒批开 PR 合入（`pnpm mq:*` 和 pre-push 检查）；`island-lab/` 岛屿实验台（`pnpm lab`）；`progress/` 进度汇总（`pnpm progress`）。
-  - 根目录放开发流程脚本：合并队列的检查（`land-check.mjs`）、门禁钩子（`gate/`，Claude Code 的 PreToolUse 钩子，登记在 `.claude/settings.json`：第一次改 `src/`、`src/desktop/tauri/`、各家 AI 代理的接入点等之前拦一次，要求先读规则文件或加载 skill，见 [workflow/gate.md](workflow/gate.md)）、行数检查、浏览器回归页运行器（`run-regression.mjs`）、dev 前停止运行中的岛屿。
+  - 根目录放开发流程脚本：合并队列的检查（`land-check.mjs`）、门禁钩子（`gate/`，Claude Code 的 PreToolUse 钩子，登记在 `.claude/settings.json`：第一次改 `src/desktop/ui/`、`src/desktop/tauri/`、各家 AI 代理的接入点等之前拦一次，要求先读规则文件或加载 skill，见 [workflow/gate.md](workflow/gate.md)）、行数检查、浏览器回归页运行器（`run-regression.mjs`）、dev 前停止运行中的岛屿。
 - `video/`：宣传视频。真的前端加假后端在浏览器里跑，按时间表逐帧渲染成 MP4；自带 `package.json`，不在 workspace 里（用法见 [video/README.md](../../video/README.md)）；成片不进仓库。
 - `bot/`：本项目的 QQ 机器人插件，不进入发布产物。`astrbot/` 下每个 AstrBot 插件一个目录（目录名就是插件名），跑在用户自己的 AstrBot + NapCat 上；第一个是 `astrbot_plugin_fuyu_release`，`pnpm release` 发布后把分享图推到 QQ。部署和本地测试见 [bot/README.md](../../bot/README.md)。
 - `.githooks/`（`core.hooksPath` 指向这里）：
