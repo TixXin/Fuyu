@@ -73,6 +73,11 @@ const REGRESSION_PREFIXES = [
   "scripts/regression/",
 ];
 
+const MOBILE_PREFIXES = [
+  "src/mobile/",
+  "packages/mobile-client/",
+];
+
 const MAX_PR_FILES = 3000;
 const MAX_COMPARE_FILES = 300;
 
@@ -149,8 +154,13 @@ export function isRegressionInput(file) {
   return REGRESSION_PREFIXES.some((prefix) => file.startsWith(prefix));
 }
 
+export function isMobileInput(file) {
+  if (isFullCiTrigger(file)) return true;
+  return MOBILE_PREFIXES.some((prefix) => file.startsWith(prefix));
+}
+
 export function fullCiScope() {
-  return { docs: false, frontend: true, regression: true, rust: true, rustMacos: true };
+  return { docs: false, frontend: true, regression: true, rust: true, rustMacos: true, mobile: true };
 }
 
 export function classifyCiScope(files, options = {}) {
@@ -162,7 +172,7 @@ export function classifyCiScope(files, options = {}) {
   if ((event === "merge_group" || event === "push") && normalized.length >= MAX_COMPARE_FILES) return fullCiScope();
   if (normalized.some(isFullCiTrigger)) return fullCiScope();
   if (normalized.every(isDocsOnlyFile)) {
-    return { docs: true, frontend: false, regression: false, rust: false, rustMacos: false };
+    return { docs: true, frontend: false, regression: false, rust: false, rustMacos: false, mobile: false };
   }
   const readFile = options.readFile ?? defaultReadFile(options.root ?? process.cwd());
   const rust = normalized.some(isRustInput);
@@ -172,6 +182,7 @@ export function classifyCiScope(files, options = {}) {
     regression: normalized.some(isRegressionInput),
     rust,
     rustMacos: rust && normalized.some((file) => isMacosRustInput(file, readFile)),
+    mobile: normalized.some(isMobileInput),
   };
 }
 
@@ -184,6 +195,7 @@ export function evaluateCheckGate(scope, results, options = {}) {
     ok(scope.frontend, results.frontend) &&
     ok(scope.regression, results.regression) &&
     ok(scope.rust, results.rust) &&
+    ok(scope.mobile, results.mobile) &&
     ok(scope.rustMacos && !macVerified, results.rustMacos)
   );
 }
@@ -195,6 +207,7 @@ export function formatGithubOutputs(scope) {
     `regression=${scope.regression}`,
     `rust=${scope.rust}`,
     `rust_macos=${scope.rustMacos}`,
+    `mobile=${scope.mobile}`,
   ].join("\n");
 }
 
