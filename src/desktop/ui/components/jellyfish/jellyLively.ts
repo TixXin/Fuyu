@@ -1,4 +1,4 @@
-import type { PixelMood } from "./pixel/pixelPoses.ts";
+import type { PixelMood } from "../../../../../packages/jellyfish-pixel/src/pixelPoses.ts";
 
 export type JellyLook = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
 

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JELLY_LOOK_REST, dozeHour, lookToward, nextDozeChange, pokedMood } from "../../../src/desktop/ui/components/jellyfish/jellyLively.ts";
-import { composePixelJellyfish } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelCompose.ts";
-import { PIXEL_GRIDS } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelGrids.ts";
-import { lookingPose, stillPose } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelPoses.ts";
-import { pixelTones } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelTones.ts";
+import { composePixelJellyfish } from "../../../packages/jellyfish-pixel/src/pixelCompose.ts";
+import { PIXEL_GRIDS } from "../../../packages/jellyfish-pixel/src/pixelGrids.ts";
+import { lookingPose, stillPose } from "../../../packages/jellyfish-pixel/src/pixelPoses.ts";
+import { pixelTones } from "../../../packages/jellyfish-pixel/src/pixelTones.ts";
 import { centerMoodChangesAt, centerMoodFor } from "../../../src/desktop/ui/features/center-pattern/centerSettings.ts";
 import { petMoodOf } from "../../../src/desktop/ui/features/center-pattern/patterns.ts";
 import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";

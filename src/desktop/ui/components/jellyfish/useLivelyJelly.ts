@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useReducedMotion } from "../../lib/theme/useReducedMotion";
 import { JELLY_LOOK_REST, JELLY_POKE_MS, lookToward, pokedMood, type JellyLook } from "./jellyLively.ts";
-import type { PixelMood } from "./pixel/pixelPoses.ts";
+import type { PixelMood } from "../../../../../packages/jellyfish-pixel/src/pixelPoses.ts";
 
 export type LivelyJelly = { mood: PixelMood; look: JellyLook; wrap: RefObject<HTMLSpanElement | null>; onPoke: ((event: MouseEvent) => void) | undefined };
 

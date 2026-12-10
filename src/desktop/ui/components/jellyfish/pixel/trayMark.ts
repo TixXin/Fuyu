@@ -1,8 +1,8 @@
-import { composePixelJellyfish } from "./pixelCompose.ts";
-import { PIXEL_GRIDS } from "./pixelGrids.ts";
-import { stillPose } from "./pixelPoses.ts";
-import { PIXEL_STYLES, type PixelJellyfishStyle } from "./pixelStyles.ts";
-import { pixelTones } from "./pixelTones.ts";
+import { composePixelJellyfish } from "../../../../../../packages/jellyfish-pixel/src/pixelCompose.ts";
+import { PIXEL_GRIDS } from "../../../../../../packages/jellyfish-pixel/src/pixelGrids.ts";
+import { stillPose } from "../../../../../../packages/jellyfish-pixel/src/pixelPoses.ts";
+import { PIXEL_STYLES, type PixelJellyfishStyle } from "../../../../../../packages/jellyfish-pixel/src/pixelStyles.ts";
+import { pixelTones } from "../../../../../../packages/jellyfish-pixel/src/pixelTones.ts";
 
 export const TRAY_MARK_WIDTH = 52;
 export const TRAY_MARK_HEIGHT = 36;

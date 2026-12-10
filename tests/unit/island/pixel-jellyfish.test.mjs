@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { composePixelJellyfish } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelCompose.ts";
-import { fitPixelGrid } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelFit.ts";
-import { PIXEL_GRIDS } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelGrids.ts";
-import { poseAt, stillPose, ticksUntilChange } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelPoses.ts";
-import { PIXEL_STYLES } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelStyles.ts";
-import { parseRgb, pixelTones } from "../../../src/desktop/ui/components/jellyfish/pixel/pixelTones.ts";
+import { composePixelJellyfish } from "../../../packages/jellyfish-pixel/src/pixelCompose.ts";
+import { fitPixelGrid } from "../../../packages/jellyfish-pixel/src/pixelFit.ts";
+import { PIXEL_GRIDS } from "../../../packages/jellyfish-pixel/src/pixelGrids.ts";
+import { poseAt, stillPose, ticksUntilChange } from "../../../packages/jellyfish-pixel/src/pixelPoses.ts";
+import { PIXEL_STYLES } from "../../../packages/jellyfish-pixel/src/pixelStyles.ts";
+import { parseRgb, pixelTones } from "../../../packages/jellyfish-pixel/src/pixelTones.ts";
 import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 import { JELLYFISH_STYLES } from "../../../src/desktop/ui/lib/settings/settingsLimits.ts";
 
