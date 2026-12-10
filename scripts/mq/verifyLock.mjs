@@ -6,12 +6,12 @@ import { alive } from "../heavy/queue.mjs";
 const POLL_MS = 5_000;
 const HEARTBEAT_MS = 30_000;
 const ABANDONED_MS = 10_000;
-const YIELD_GRACE_MS = 15_000;
 const CONTENDED = new Set(["EEXIST", "EPERM", "EBUSY"]);
 const SIGNAL_EXITS = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 
 export const verifyLockFile = (common) => path.join(common, "fuyu-verify.lock");
 export const verifyWaitersDir = (file) => `${file}.waiters`;
+export const VERIFY_SUPERSEDED_EXIT = 3;
 
 function readHolder(file) {
   try {
@@ -93,6 +93,14 @@ export function verifyBusyNote(holder, { file, elapsed, at = Date.now(), piggyba
   ].join("\n");
 }
 
+function supersededNote(sha, newer) {
+  const tip = String(newer.sha).slice(0, 9);
+  return [
+    `[verify] ${String(sha).slice(0, 9)} 已被 ${tip} 取代：排队中的 pid ${newer.pid} 要验的提交包含它，也覆盖这次要跑的步骤，这次不验了（退出码 ${VERIFY_SUPERSEDED_EXIT}）。`,
+    `  等那边验完，用 pnpm mq:land --yes --upto ${tip} 一起带走。`,
+  ].join("\n");
+}
+
 function coversSteps(candidateSteps, requiredSteps) {
   if (!Array.isArray(requiredSteps) || requiredSteps.length === 0) return true;
   if (!Array.isArray(candidateSteps) || candidateSteps.length === 0) return false;
@@ -141,13 +149,11 @@ export function findNewerWaiter({ file, pid, sha, steps, isAlive = alive, isDesc
   return best;
 }
 
-export async function waitForVerifyLock({ file, sha, steps = null, elapsed, log = console.log, sleep = delay, now = Date.now, pollMs = POLL_MS, heartbeatMs = HEARTBEAT_MS, yieldGraceMs = YIELD_GRACE_MS, shouldSkip = null, isDescendant = null, ...taker }) {
+export async function waitForVerifyLock({ file, sha, steps = null, elapsed, log = console.log, sleep = delay, now = Date.now, pollMs = POLL_MS, heartbeatMs = HEARTBEAT_MS, shouldSkip = null, isDescendant = null, ...taker }) {
   const start = now();
   const pid = taker.pid ?? process.pid;
   const isAlive = taker.isAlive ?? alive;
   let announced = null;
-  let yieldKey = null;
-  let yieldSince = null;
   let lastBeat = start;
   let unregister = null;
   const ensureWaiter = () => {
@@ -160,22 +166,11 @@ export async function waitForVerifyLock({ file, sha, steps = null, elapsed, log 
         log(skipBefore);
         return null;
       }
-      const newer = announced !== null ? findNewerWaiter({ file, pid, sha, steps, isAlive, isDescendant }) : null;
       const lockFree = !readHolder(file) || stale(file, isAlive);
-      if (newer && lockFree) {
-        if (yieldSince === null) yieldSince = now();
-        if (now() - yieldSince < yieldGraceMs) {
-          const nextYieldKey = `${newer.pid}:${newer.sha}`;
-          if (yieldKey !== nextYieldKey) {
-            log(`[verify] 队列中已有更新的提交 ${String(newer.sha).slice(0, 9)}（pid ${newer.pid}）包含当前提交，优先让它先验以便直接搭车。`);
-            yieldKey = nextYieldKey;
-          }
-          await sleep(pollMs);
-          continue;
-        }
-      } else {
-        yieldSince = null;
-        yieldKey = null;
+      const newer = lockFree ? findNewerWaiter({ file, pid, sha, steps, isAlive, isDescendant }) : null;
+      if (newer) {
+        log(supersededNote(sha, newer));
+        return { supersededBy: newer.sha };
       }
       const taken = takeVerifyLock({ file, sha, pid, isAlive, now, ...taker });
       if (taken.ok) {
