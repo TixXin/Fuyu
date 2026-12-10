@@ -17,12 +17,12 @@ export default function ApprovalsScreen() {
   const [deciding, setDeciding] = useState<Set<number>>(new Set());
   const approvals = list.data?.approvals ?? [];
 
-  const decide = async (item: Approval, decision: "allow" | "deny") => {
+  const decide = async (item: Approval, decision: "allow" | "deny", message?: string) => {
     const client = connection.rpc;
     if (!client) return;
     setDeciding((current) => new Set(current).add(item.id));
     try {
-      await client.request("approvals.decide", { id: item.id, decision });
+      await client.request("approvals.decide", message ? { id: item.id, decision, message } : { id: item.id, decision });
       await list.reload();
     } catch (failure) {
       const key = errorKey(errorCode(failure));
@@ -51,7 +51,7 @@ export default function ApprovalsScreen() {
               <EmptyState message={t("approvalsEmpty")} />
             </View>
           }
-          renderItem={({ item }) => <ApprovalCard item={item} busy={deciding.has(item.id)} disabled={!online} onDecide={(decision) => void decide(item, decision)} />}
+          renderItem={({ item }) => <ApprovalCard item={item} busy={deciding.has(item.id)} disabled={!online} onDecide={(decision, message) => void decide(item, decision, message)} />}
         />
       )}
     </Screen>

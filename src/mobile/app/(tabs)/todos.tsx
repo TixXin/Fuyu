@@ -3,25 +3,37 @@ import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput
 import { connection, errorCode } from "../../src/core/connection.ts";
 import { errorKey, useConnection } from "../../src/core/useConnection.ts";
 import { useRpc } from "../../src/core/useRpc.ts";
+import { dayKind, shiftDate } from "../../src/core/todoDays.ts";
 import { useText } from "../../src/i18n/useText.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
 import { EmptyState } from "../../src/ui/EmptyState.tsx";
 import { Icon } from "../../src/ui/Icon.tsx";
 import { Screen } from "../../src/ui/Screen.tsx";
+import { DayBar, useDayLabel } from "../../src/ui/todos/DayBar.tsx";
 
 type Todo = { id: string; title: string; completed: boolean; createdAt: number; project?: string; deadline?: string };
-type Day = { date: string; todos: Todo[]; activeTodoId: string | null };
+type Day = { date: string; todos: Todo[]; scheduled?: Todo[]; activeTodoId: string | null };
 
 export default function TodosScreen() {
   const t = useText();
   const palette = useTheme();
   const online = useConnection().state === "online";
-  const day = useRpc<Day>("todos.list", undefined, ["todos.changed"]);
+  const dayLabel = useDayLabel();
+  const [today, setToday] = useState<string | null>(null);
+  const [offset, setOffset] = useState(0);
+  const kind = today ? dayKind(offset) : "today";
+  const date = today && offset !== 0 ? shiftDate(today, offset) : null;
+  const day = useRpc<Day>("todos.list", date ? { date } : undefined, ["todos.changed"]);
+  const shown = day.data && (date ? day.data.date === date : !today || day.data.date === today) ? day.data : null;
+  if (!today && !date && day.data) setToday(day.data.date);
   const [draft, setDraft] = useState("");
   const [flipped, setFlipped] = useState<Record<string, boolean>>({});
-  const all = (day.data?.todos ?? []).map((todo) => (todo.id in flipped ? { ...todo, completed: flipped[todo.id] } : todo));
+  const source = kind === "future" ? (shown?.scheduled ?? []).map((todo) => ({ ...todo, completed: false })) : (shown?.todos ?? []);
+  const all = source.map((todo) => (todo.id in flipped ? { ...todo, completed: flipped[todo.id] } : todo));
   const todos = [...all.filter((todo) => !todo.completed), ...all.filter((todo) => todo.completed)];
   const open = todos.filter((todo) => !todo.completed).length;
+  const missing = kind === "past" && !shown && day.error !== null;
+  const count = !shown ? null : kind === "today" ? t("todosLeft", { n: open }) : kind === "past" ? t("todosDoneOf", { done: todos.length - open, n: todos.length }) : null;
 
   const call = async (method: string, params: Record<string, unknown>) => {
     const client = connection.rpc;
@@ -40,7 +52,7 @@ export default function TodosScreen() {
     const title = draft.trim();
     if (!title) return;
     setDraft("");
-    if (!(await call("todos.add", { title }))) setDraft(title);
+    if (!(await call("todos.add", date && kind === "future" ? { title, date } : { title }))) setDraft(title);
   };
   const toggle = async (todo: Todo) => {
     setFlipped((current) => ({ ...current, [todo.id]: !todo.completed }));
@@ -58,13 +70,24 @@ export default function TodosScreen() {
     ]);
 
   return (
-    <Screen title={t("tabTodos")} right={day.data ? <Text style={[styles.count, { color: palette.textMuted }]}>{t("todosLeft", { n: open })}</Text> : null}>
+    <Screen title={t("tabTodos")} right={count ? <Text style={[styles.count, { color: palette.textMuted }]}>{count}</Text> : null}>
+      {today ? (
+        <DayBar
+          today={today}
+          offset={offset}
+          onChange={(next) => {
+            setFlipped({});
+            setOffset(next);
+          }}
+        />
+      ) : null}
+      {kind === "past" ? null : (
       <View style={[styles.add, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         <TextInput
           value={draft}
           onChangeText={setDraft}
           editable={online}
-          placeholder={t("todosPlaceholder")}
+          placeholder={kind === "future" && today ? t("todosPlaceholderFor", { day: dayLabel(today, offset) }) : t("todosPlaceholder")}
           placeholderTextColor={palette.subtle}
           returnKeyType="done"
           onSubmitEditing={add}
@@ -74,6 +97,7 @@ export default function TodosScreen() {
           <Icon name="plus" size={18} color={palette.onInk} />
         </Pressable>
       </View>
+      )}
       {!online && day.data === null ? (
         <EmptyState message={t("pairedOfflineBody")} />
       ) : (
@@ -82,18 +106,24 @@ export default function TodosScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={todos.length ? styles.list : styles.fill}
           refreshControl={<RefreshControl refreshing={day.refreshing} onRefresh={day.reload} tintColor={palette.textMuted} />}
-          ListEmptyComponent={<View style={styles.fill}>{day.data ? <EmptyState message={t("todosNone")} /> : null}</View>}
+          ListEmptyComponent={<View style={styles.fill}>{missing ? <EmptyState message={t("todosNoRecord")} /> : shown ? <EmptyState message={kind === "today" ? t("todosNone") : kind === "past" ? t("todosNoneThatDay") : t("todosNonePlanned")} /> : null}</View>}
           renderItem={({ item }) => (
-            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: item.completed }} disabled={!online} onPress={() => void toggle(item)} onLongPress={() => remove(item)} style={[styles.row, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-              <View style={[styles.box, item.completed ? { backgroundColor: palette.success, borderColor: palette.success } : { borderColor: palette.subtle }]}>{item.completed ? <Icon name="check" size={14} color="#ffffff" /> : null}</View>
+            <Pressable
+              accessibilityRole={kind === "today" ? "checkbox" : "text"}
+              accessibilityState={kind === "today" ? { checked: item.completed } : undefined}
+              disabled={!online || kind === "past"}
+              onPress={kind === "today" ? () => void toggle(item) : undefined}
+              onLongPress={kind === "past" ? undefined : () => remove(item)}
+              style={[styles.row, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <View style={[styles.box, kind === "future" ? [styles.planned, { borderColor: palette.subtle }] : item.completed ? { backgroundColor: palette.success, borderColor: palette.success } : { borderColor: palette.subtle }]}>{item.completed ? <Icon name="check" size={14} color="#ffffff" /> : null}</View>
               <View style={styles.main}>
                 <Text style={[styles.title, { color: item.completed ? palette.subtle : palette.text }, item.completed ? styles.done : null]}>{item.title}</Text>
                 {item.project || item.deadline ? <Text style={[styles.meta, { color: palette.textMuted }]}>{[item.project, item.deadline].filter(Boolean).join(" · ")}</Text> : null}
               </View>
-              {day.data?.activeTodoId === item.id ? <View style={[styles.active, { backgroundColor: palette.run }]} /> : null}
+              {kind === "today" && shown?.activeTodoId === item.id ? <View style={[styles.active, { backgroundColor: palette.run }]} /> : null}
             </Pressable>
           )}
-          ListFooterComponent={todos.length ? <Text style={[styles.hint, { color: palette.subtle }]}>{t("todosHint")}</Text> : undefined}
+          ListFooterComponent={todos.length ? <Text style={[styles.hint, { color: palette.subtle }]}>{kind === "today" ? t("todosHint") : kind === "future" ? t("todosHintPlanned") : t("todosHintPast")}</Text> : undefined}
         />
       )}
     </Screen>
@@ -113,6 +143,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, lineHeight: 21 },
   done: { textDecorationLine: "line-through" },
   meta: { fontSize: 12, marginTop: 2 },
+  planned: { borderStyle: "dashed", borderRadius: 11 },
   active: { width: 8, height: 8, borderRadius: 4 },
   hint: { fontSize: 12, textAlign: "center", marginTop: 10 },
 });

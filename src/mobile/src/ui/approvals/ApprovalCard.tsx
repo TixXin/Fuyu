@@ -1,4 +1,5 @@
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { folderName, providerName } from "../agents.ts";
@@ -34,7 +35,7 @@ export function summarize(input: unknown): string {
   return input == null ? "" : String(input);
 }
 
-type Props = { item: Approval; busy: boolean; disabled: boolean; onDecide: (decision: "allow" | "deny") => void };
+type Props = { item: Approval; busy: boolean; disabled: boolean; onDecide: (decision: "allow" | "deny", message?: string) => void };
 
 export function ApprovalCard({ item, busy, disabled, onDecide }: Props) {
   const palette = useTheme();
@@ -43,6 +44,8 @@ export function ApprovalCard({ item, busy, disabled, onDecide }: Props) {
   const place = [providerName(item.agent), folderName(item.cwd), item.remoteHost].filter(Boolean).join(" · ");
   const question = item.kind === "question";
   const locked = busy || disabled || !item.canDecide;
+  const [reason, setReason] = useState<string | null>(null);
+  const trimmed = reason?.trim() ?? "";
   return (
     <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <View style={styles.top}>
@@ -76,6 +79,37 @@ export function ApprovalCard({ item, busy, disabled, onDecide }: Props) {
           </Pressable>
         </View>
       )}
+      {question || !item.canDecide ? null : reason === null ? (
+        <Pressable accessibilityRole="button" disabled={locked} hitSlop={8} onPress={() => setReason("")} style={styles.reasonLink}>
+          <Text style={[styles.reasonLinkText, { color: palette.textMuted }]}>{t("approvalDenyWithReason")}</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.reasonBox}>
+          <TextInput
+            autoFocus
+            multiline
+            maxLength={2000}
+            value={reason}
+            onChangeText={setReason}
+            placeholder={t("approvalReasonPlaceholder")}
+            placeholderTextColor={palette.subtle}
+            style={[styles.reasonInput, { backgroundColor: palette.group, color: palette.text }]}
+          />
+          <View style={styles.row}>
+            <Pressable accessibilityRole="button" onPress={() => setReason(null)} style={[styles.button, { backgroundColor: palette.fill }]}>
+              <Text style={[styles.buttonText, { color: palette.text }]}>{t("cancel")}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={locked || !trimmed}
+              onPress={() => onDecide("deny", trimmed)}
+              style={[styles.button, { backgroundColor: palette.danger, opacity: locked || !trimmed ? 0.5 : 1 }]}
+            >
+              <Text style={[styles.buttonText, { color: "#ffffff" }]}>{t("approvalDenySend")}</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -94,4 +128,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 10 },
   button: { flex: 1, height: 46, borderRadius: 23, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   buttonText: { fontSize: 15, fontWeight: "700" },
+  reasonLink: { alignSelf: "center", paddingVertical: 2 },
+  reasonLinkText: { fontSize: 13, fontWeight: "600" },
+  reasonBox: { gap: 10 },
+  reasonInput: { minHeight: 64, maxHeight: 140, borderRadius: 14, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 10, fontSize: 15, textAlignVertical: "top" },
 });
