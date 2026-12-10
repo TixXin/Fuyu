@@ -69,7 +69,7 @@ fn toggle_on_main(
         *target = (foreground != 0 && foreground != own).then_some(foreground);
     }
     trace.mark("prepare");
-    place(app, &window, settings, pointer);
+    let placed = place(app, &window, settings, pointer);
     trace.mark("place");
     let _ = window.emit_to(WINDOW_LABEL, OPENED_EVENT, trace.opened_payload());
     let _ = window.emit_to(crate::onboarding_window::WINDOW_LABEL, OPENED_EVENT, trace.opened_payload());
@@ -77,6 +77,7 @@ fn toggle_on_main(
     crate::webview_memory::showing(&window);
     if super::popup_passive::is_shell_flyout(foreground) {
         super::popup_passive::show(app, &window)?;
+        settle(&window, placed);
         if settings.popup_pinned {
             let _ = window.set_skip_taskbar(false);
         }
@@ -85,6 +86,7 @@ fn toggle_on_main(
         return Ok(());
     }
     window.show().map_err(|error| error.to_string())?;
+    settle(&window, placed);
     if settings.popup_pinned {
         let _ = window.set_skip_taskbar(false);
     }
@@ -99,36 +101,51 @@ fn toggle_on_main(
     Ok(())
 }
 
-fn place(app: &AppHandle, window: &WebviewWindow, settings: &ClipboardHistorySettings, pointer: Option<(i32, i32)>) {
+type Placement = ((i32, i32), (i32, i32));
+
+fn place(app: &AppHandle, window: &WebviewWindow, settings: &ClipboardHistorySettings, pointer: Option<(i32, i32)>) -> Option<Placement> {
     let (position, layout) = (settings.popup_position, settings.popup_layout);
     let pinned_at = settings
         .popup_pinned
         .then_some((settings.popup_pin_x, settings.popup_pin_y))
         .and_then(|(x, y)| Some((x?, y?)))
         .filter(|(x, y)| app.monitor_from_point(f64::from(*x) + 24.0, f64::from(*y) + 24.0).ok().flatten().is_some());
-    let monitor = match pointer {
-        Some((x, y)) => app.monitor_from_point(f64::from(x), f64::from(y)).ok().flatten(),
-        None => None,
-    }
-    .or_else(|| window.primary_monitor().ok().flatten());
-    if let Some(monitor) = monitor {
-        let work = monitor.work_area();
-        let area = (
-            work.position.x,
-            work.position.y,
-            work.position.x + work.size.width as i32,
-            work.position.y + work.size.height as i32,
-        );
-        let scale = monitor.scale_factor();
-        let (width, height) = popup_size(layout);
-        let size = ((width * scale).round() as i32, (height * scale).round() as i32);
-        let _ = window.set_size(Size::Physical(PhysicalSize::new(size.0 as u32, size.1 as u32)));
-        let (x, y) = match (position, pointer) {
-            _ if pinned_at.is_some() => pinned_at.unwrap_or_default(),
-            (PopupPosition::Cursor, Some(pointer)) => place_by_pointer(pointer, size, area, (f64::from(POINTER_GAP) * scale) as i32),
-            _ => (area.0 + (area.2 - area.0 - size.0) / 2, area.1 + (area.3 - area.1 - size.1) / 3),
-        };
-        let _ = window.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+    let anchor = pinned_at.map(|(x, y)| (x + 24, y + 24)).or(pointer);
+    let monitor = anchor
+        .and_then(|(x, y)| app.monitor_from_point(f64::from(x), f64::from(y)).ok().flatten())
+        .or_else(|| window.primary_monitor().ok().flatten())?;
+    let work = monitor.work_area();
+    let area = (
+        work.position.x,
+        work.position.y,
+        work.position.x + work.size.width as i32,
+        work.position.y + work.size.height as i32,
+    );
+    let scale = monitor.scale_factor();
+    let (width, height) = popup_size(layout);
+    let size = ((width * scale).round() as i32, (height * scale).round() as i32);
+    let (x, y) = match (position, pointer) {
+        _ if pinned_at.is_some() => pinned_at.unwrap_or_default(),
+        (PopupPosition::Cursor, Some(pointer)) => place_by_pointer(pointer, size, area, (f64::from(POINTER_GAP) * scale) as i32),
+        _ => (area.0 + (area.2 - area.0 - size.0) / 2, area.1 + (area.3 - area.1 - size.1) / 3),
+    };
+    apply(window, (x, y), size);
+    crate::webview_scale::follow(&window.as_ref().window(), scale);
+    Some(((x, y), size))
+}
+
+fn apply(window: &WebviewWindow, (x, y): (i32, i32), (width, height): (i32, i32)) {
+    let _ = window.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+    let _ = window.set_size(Size::Physical(PhysicalSize::new(width.max(1) as u32, height.max(1) as u32)));
+    let _ = window.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+}
+
+fn settle(window: &WebviewWindow, placed: Option<Placement>) {
+    let Some((position, size)) = placed else { return };
+    let actual_size = window.inner_size().ok().map(|size| (size.width as i32, size.height as i32));
+    let actual_position = window.outer_position().ok().map(|position| (position.x, position.y));
+    if actual_size != Some(size) || actual_position != Some(position) {
+        apply(window, position, size);
     }
 }
 
