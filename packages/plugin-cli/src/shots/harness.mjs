@@ -46,6 +46,15 @@ export { sample };
 `;
 }
 
+export function uiKitJs({ css, js }) {
+  return `import ${css};
+import { createPortal } from "react-dom";
+import * as kit from ${js};
+kit.installPortal?.(createPortal);
+export * from ${js};
+`;
+}
+
 export const MAIN_JS = `
 import { sample, shot } from "fuyu-shots:prelude";
 import { createElement as h } from "react";
