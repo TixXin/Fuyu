@@ -1,4 +1,4 @@
-mod accounts;
+pub(crate) mod accounts;
 pub(crate) mod action_link;
 pub(crate) mod activities;
 mod bisect;

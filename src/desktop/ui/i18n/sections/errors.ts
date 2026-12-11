@@ -156,6 +156,14 @@ export type ErrorCode =
   | "calendar.needPassword"
   | "calendar.needAccount"
   | "calendar.sourcesUnreadable"
+  | "calendar.graphAuthCancelled"
+  | "calendar.graphAuthFailed"
+  | "calendar.graphAuthTimeout"
+  | "calendar.graphBusy"
+  | "calendar.graphConsentRequired"
+  | "calendar.graphNotConfigured"
+  | "calendar.graphReauth"
+  | "calendar.graphSignInOnly"
   | "calendar.syncing"
   | "translation.provider"
   | "translation.noAddress"
@@ -288,6 +296,16 @@ export type ErrorCode =
   | "mail.tooManyRecipients"
   | "mail.unavailable"
   | "mail.update"
+  | "mcp.command"
+  | "mcp.field"
+  | "mcp.home"
+  | "mcp.name"
+  | "mcp.notFound"
+  | "mcp.pluginId"
+  | "mcp.secretMissing"
+  | "mcp.tooMany"
+  | "mcp.url"
+  | "mcp.window"
   | "voiceInput.noDataDir"
   | "voiceInput.deleteFailed"
   | "voiceInput.downloadBusy"
@@ -633,6 +651,14 @@ export const zhCN: ErrorsText = {
     "calendar.corrupt": "日历内容损坏。",
     "calendar.secretMissing": "找不到保存的密码或订阅链接，请删掉这个日历再加一次。",
     "calendar.sourcesUnreadable": "读不出已保存的日历设置（数据目录里的 calendar-sources.json），原文件没有改动，请反馈给我们。",
+    "calendar.graphAuthCancelled": "已取消 Microsoft 登录。",
+    "calendar.graphAuthFailed": "Microsoft 登录没有成功，请再试一次。",
+    "calendar.graphAuthTimeout": "等了五分钟还没完成 Microsoft 登录，请再试一次。",
+    "calendar.graphBusy": "另一个 Microsoft 登录还在等浏览器里完成。",
+    "calendar.graphConsentRequired": "这个组织需要管理员批准读取日历，请联系你的 IT 管理员。",
+    "calendar.graphNotConfigured": "这个版本还没有开通 Microsoft 登录。",
+    "calendar.graphReauth": "Microsoft 登录已过期，请重新登录。",
+    "calendar.graphSignInOnly": "Microsoft 账号要通过登录来添加。",
     "calendar.syncing": "还在同步，这个日历响应很慢，读完会自动更新。",
     "calendar.tooMany": ({ max }) => `最多添加 ${max} 个日历。`,
     "calendar.needLink": "请填写订阅链接。",
@@ -769,6 +795,16 @@ export const zhCN: ErrorsText = {
     "mail.tooManyRecipients": ({ max }) => `一封邮件最多 ${max} 个收件人。`,
     "mail.unavailable": "邮件已移除或暂不可用，请刷新收件箱。",
     "mail.update": "无法更新邮箱连接。",
+    "mcp.command": "stdio 服务器要填要运行的命令。",
+    "mcp.field": ({ name }) => `环境变量或请求头 ${name} 的名称或值不合规（值里不能换行）。`,
+    "mcp.home": "找不到用户主目录。",
+    "mcp.name": "服务器名称要 1–64 个字。",
+    "mcp.notFound": "这个 MCP 服务器已经不在了，刷新一下。",
+    "mcp.pluginId": "这不是插件 id。",
+    "mcp.secretMissing": ({ name }) => `${name} 标成了密钥，要填它的值。`,
+    "mcp.tooMany": "MCP 服务器太多了，先删掉几个。",
+    "mcp.url": "地址要以 http:// 或 https:// 开头。",
+    "mcp.window": "只有设置窗口能改 MCP 服务器。",
     "voiceInput.noDataDir": "找不到岛屿的数据文件夹。",
     "voiceInput.deleteFailed": "删不掉语音模型。",
     "voiceInput.downloadBusy": "语音模型正在下载。",
@@ -1111,6 +1147,14 @@ export const en: ErrorsText = {
     "calendar.corrupt": "The calendar is damaged.",
     "calendar.secretMissing": "The saved password or link is missing; remove this calendar and add it again.",
     "calendar.sourcesUnreadable": "Could not read the saved calendar settings (calendar-sources.json in the data folder); the file is left untouched. Please let us know.",
+    "calendar.graphAuthCancelled": "The Microsoft sign-in was cancelled.",
+    "calendar.graphAuthFailed": "The Microsoft sign-in did not work; try again.",
+    "calendar.graphAuthTimeout": "Nobody finished the Microsoft sign-in within five minutes; try again.",
+    "calendar.graphBusy": "Another Microsoft sign-in is still waiting in the browser.",
+    "calendar.graphConsentRequired": "This organization needs an admin to approve calendar access; ask your IT admin.",
+    "calendar.graphNotConfigured": "Signing in with Microsoft is not set up in this build yet.",
+    "calendar.graphReauth": "The Microsoft sign-in has expired; sign in again.",
+    "calendar.graphSignInOnly": "A Microsoft account is added by signing in.",
     "calendar.syncing": "Still syncing; this calendar is slow to answer and will update on its own.",
     "calendar.tooMany": ({ max }) => `At most ${max} calendars.`,
     "calendar.needLink": "Fill in the subscription link.",
@@ -1247,6 +1291,16 @@ export const en: ErrorsText = {
     "mail.tooManyRecipients": ({ max }) => `At most ${max} recipients in one mail.`,
     "mail.unavailable": "The mail was removed or is not available; refresh the inbox.",
     "mail.update": "Could not update the mail connection.",
+    "mcp.command": "A stdio server needs the command to run.",
+    "mcp.field": ({ name }) => `The environment variable or header ${name} has a bad name or value (values cannot contain line breaks).`,
+    "mcp.home": "Could not find the home folder.",
+    "mcp.name": "The server name must be 1-64 characters.",
+    "mcp.notFound": "That MCP server is no longer there; refresh.",
+    "mcp.pluginId": "That is not a plugin id.",
+    "mcp.secretMissing": ({ name }) => `${name} is marked as a secret, so it needs a value.`,
+    "mcp.tooMany": "There are too many MCP servers; remove some first.",
+    "mcp.url": "The address must start with http:// or https://.",
+    "mcp.window": "Only the settings window can change MCP servers.",
     "voiceInput.noDataDir": "Could not find the island's data folder.",
     "voiceInput.deleteFailed": "Could not delete the speech model.",
     "voiceInput.downloadBusy": "The speech model is already downloading.",

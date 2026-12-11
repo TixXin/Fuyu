@@ -1,4 +1,6 @@
 mod caldav;
+mod graph;
+mod graph_auth;
 #[cfg_attr(target_os = "macos", path = "hotkey_macos.rs")]
 mod hotkey;
 mod ics;
@@ -207,6 +209,7 @@ fn events_from_feeds(source: &CalendarSource, feeds: &[caldav::CalendarFeed], fr
             let parsed = match source.kind {
                 SourceKind::Ics => events_between(text, from, to),
                 SourceKind::Caldav => events_between_for(text, from, to, Some(&source.username)),
+                SourceKind::MicrosoftGraph => Vec::new(),
             };
             for mut event in parsed {
                 if let Some(name) = sub_name {
@@ -258,6 +261,11 @@ async fn read_source(
     to: DateTime<Utc>,
 ) -> Result<(Vec<CalendarEvent>, Vec<SubCalendar>), UserError> {
     let feeds = match source.kind {
+        SourceKind::MicrosoftGraph => {
+            return graph::read(source, secret, from, to)
+                .await
+                .map_err(|error| sanitize_user_error(error, &[secret, &source.username]));
+        }
         SourceKind::Ics => vec![caldav::CalendarFeed {
             displayname: None,
             color: None,
@@ -312,6 +320,7 @@ impl From<Vec<CalendarSource>> for CalendarSources {
                 kind: match source.kind {
                     SourceKind::Ics => "ics",
                     SourceKind::Caldav => "caldav",
+                    SourceKind::MicrosoftGraph => "microsoftGraph",
                 },
                 id: source.id,
                 name: source.name,
@@ -341,6 +350,9 @@ pub async fn add_calendar_source(
     if saved.len() >= MAX_SOURCES {
         return Err(UserError::new("calendar.tooMany", format!("At most {MAX_SOURCES} calendars.")).arg("max", MAX_SOURCES));
     }
+    if kind == SourceKind::MicrosoftGraph {
+        return Err(UserError::new("calendar.graphSignInOnly", "A Microsoft account is added by signing in."));
+    }
     let secret = secret.trim().to_string();
     if secret.is_empty() {
         return Err(if kind == SourceKind::Ics {
@@ -350,6 +362,7 @@ pub async fn add_calendar_source(
         });
     }
     let (url, host) = match kind {
+        SourceKind::MicrosoftGraph => (String::new(), String::new()),
         SourceKind::Ics => (String::new(), sources::ics_url(&secret)?.host_str().unwrap_or_default().to_string()),
         SourceKind::Caldav => {
             if username.trim().is_empty() {
@@ -389,10 +402,26 @@ pub async fn remove_calendar_source(app: AppHandle, id: String) -> Result<(), Us
         let mut saved = sources::read(&dir)?;
         saved.retain(|source| source.id != id);
         sources::write(&dir, &saved)?;
+        graph_auth::forget_access(&id);
         sources::delete_secret(&id)
     })
     .await
     .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+}
+
+#[tauri::command]
+pub async fn start_graph_calendar_auth(app: AppHandle, name: Option<String>, source_id: Option<String>) -> Result<CalendarSource, UserError> {
+    graph_auth::sign_in(&app, &app_dir(&app)?, name, source_id).await
+}
+
+#[tauri::command]
+pub fn cancel_graph_calendar_auth() {
+    graph_auth::cancel();
+}
+
+#[tauri::command]
+pub fn graph_calendar_configured() -> bool {
+    graph_auth::client_id().is_some()
 }
 
 macro_rules! tauri_commands {
@@ -402,6 +431,9 @@ macro_rules! tauri_commands {
             crate::calendar::list_calendar_sources,
             crate::calendar::add_calendar_source,
             crate::calendar::remove_calendar_source,
+            crate::calendar::start_graph_calendar_auth,
+            crate::calendar::cancel_graph_calendar_auth,
+            crate::calendar::graph_calendar_configured,
             crate::calendar::get_calendar_shortcut_problem,
         ] $($rest)*)
     };

@@ -1,4 +1,4 @@
-import type { CalendarProblem, CalendarSnapshot } from "./api";
+import type { CalendarProblem, CalendarSnapshot, CalendarSource } from "./api";
 import type { IntegrationHealth, IntegrationHealthStatus } from "../../lib/integration-health/health";
 
 export const SYNCING_CODE = "calendar.syncing";
@@ -32,7 +32,7 @@ export function sourceSync(snapshot: Pick<CalendarSnapshot, "problems" | "synced
 function fallbackCalendarStatus(code: string | null): IntegrationHealthStatus {
   if (!code) return "networkFailed";
   if (code === "calendar.rateLimited") return "rateLimited";
-  if (code === "calendar.login" || code === "calendar.linkExpired" || code === "calendar.secretMissing") return "authFailed";
+  if (code === "calendar.login" || code === "calendar.linkExpired" || code === "calendar.secretMissing" || code === "calendar.graphReauth" || code === "calendar.graphConsentRequired") return "authFailed";
   if (
     code === "calendar.address" ||
     code === "calendar.https" ||
@@ -40,7 +40,8 @@ function fallbackCalendarStatus(code: string | null): IntegrationHealthStatus {
     code === "calendar.linkScheme" ||
     code === "calendar.notCalendar" ||
     code === "calendar.notIcs" ||
-    code === "calendar.noCalendars"
+    code === "calendar.noCalendars" ||
+    code === "calendar.graphNotConfigured"
   ) {
     return "configError";
   }
@@ -68,6 +69,14 @@ export function sourceHealth(
     };
   }
   return null;
+}
+
+export const GRAPH_REAUTH_CODE = "calendar.graphReauth";
+
+export function needsReauth(source: Pick<CalendarSource, "id" | "kind">, snapshot: Pick<CalendarSnapshot, "problems" | "synced"> | null): boolean {
+  if (source.kind !== "microsoftGraph") return false;
+  const sync = sourceSync(snapshot, source.id);
+  return sync.state === "failed" && typeof sync.problem.message === "object" && sync.problem.message.code === GRAPH_REAUTH_CODE;
 }
 
 export function refreshMinutes(snapshot: Pick<CalendarSnapshot, "refreshEveryMs"> | null): number {

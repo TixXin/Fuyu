@@ -7,12 +7,22 @@ import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsSelect } from "../../components/settings/SettingsSelect";
 import { useFlash } from "../../components/settings/useFlash";
-import { addCalendarSource, getCalendarEvents, listCalendarSources, removeCalendarSource, type CalendarSnapshot, type CalendarSource } from "./api";
+import {
+  addCalendarSource,
+  cancelGraphCalendarAuth,
+  getCalendarEvents,
+  graphCalendarConfigured,
+  listCalendarSources,
+  removeCalendarSource,
+  startGraphCalendarAuth,
+  type CalendarSnapshot,
+  type CalendarSource,
+} from "./api";
 import { addChinaHolidays, addHolidayRegion, hasChinaHolidays, hasHolidayRegion, HOLIDAY_REGIONS, type HolidayRegionId } from "./holidays";
 import { CALENDAR_PRESETS, guessKind, needsServer, presetOf, type CalendarService } from "./presets";
 import { notifyCalendarRefresh } from "./storage";
 import { SubCalendarList } from "./SubCalendarList";
-import { refreshMinutes, sourceHealth, sourceSync, syncTime } from "./syncStatus";
+import { needsReauth, refreshMinutes, sourceHealth, sourceSync, syncTime } from "./syncStatus";
 import { useCalendarPrefs } from "./useCalendarPrefs";
 import "./CalendarSourcesSection.css";
 
@@ -35,6 +45,7 @@ export function CalendarSourcesSection() {
   const [state, setState] = useState<{ busy: boolean; error: string }>({ busy: false, error: "" });
   const [sync, setSync] = useState<CalendarSnapshot | null>(null);
   const [listError, setListError] = useState("");
+  const [graphReady, setGraphReady] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -49,6 +60,10 @@ export function CalendarSourcesSection() {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  useEffect(() => {
+    graphCalendarConfigured().then(setGraphReady, () => setGraphReady(false));
+  }, []);
 
   const readSync = useCallback(async (refresh: boolean) => {
     try {
@@ -113,6 +128,16 @@ export function CalendarSourcesSection() {
         setAdding(false);
       },
     );
+  const signIn = (name?: string, sourceId?: string) =>
+    run(
+      () => startGraphCalendarAuth(name, sourceId),
+      () => {
+        setForm(EMPTY_FORM);
+        setAdding(false);
+        notifyCalendarRefresh();
+        void readSync(true);
+      },
+    );
   const toggleSourceHidden = (name: string) => {
     const key = name.trim();
     if (!key) return;
@@ -142,8 +167,11 @@ export function CalendarSourcesSection() {
       />
     </label>
   );
+  const graph = kind === "microsoftGraph";
   const ready =
-    kind === "ics" ? form.address.trim() !== "" : form.username.trim() !== "" && form.password.trim() !== "" && (!askServer || form.address.trim() !== "");
+    graph
+      ? graphReady
+      : kind === "ics" ? form.address.trim() !== "" : form.username.trim() !== "" && form.password.trim() !== "" && (!askServer || form.address.trim() !== "");
   const holidaysAdded = hasChinaHolidays(sources);
   const regionName = text.holidayRegionName(text.holidayRegions[holidayRegion]);
   const regionAdded = hasHolidayRegion(sources, holidayRegion, [regionName]);
@@ -208,6 +236,11 @@ export function CalendarSourcesSection() {
                 control={
                   <span className="calendar-source__row-controls">
                     <IntegrationHealthBadge health={health} showOk />
+                    {needsReauth(source, sync) && (
+                      <SettingsLinkButton disabled={state.busy} onClick={() => void signIn(undefined, source.id)}>
+                        {text.graphReauth}
+                      </SettingsLinkButton>
+                    )}
                     {failed && (
                       <SettingsLinkButton
                         disabled={state.busy || refreshing}
@@ -293,15 +326,22 @@ export function CalendarSourcesSection() {
                 </>
               )}
               {field("name", text.name, text.services[service])}
+              {graph && !graphReady && <p className="calendar-form__note">{text.graphUnavailable}</p>}
               {state.error && (
                 <p className="calendar-form__error" role="alert">
                   {state.error}
                 </p>
               )}
               <div className="calendar-form__actions">
-                <button className="calendar-form__add" type="button" disabled={!ready || state.busy} onClick={() => void add()}>
-                  {state.busy ? text.adding : text.addButton}
+                <button
+                  className="calendar-form__add"
+                  type="button"
+                  disabled={!ready || state.busy}
+                  onClick={() => void (graph ? signIn(form.name.trim() || undefined) : add())}
+                >
+                  {state.busy ? (graph ? text.graphSigningIn : text.adding) : graph ? text.graphSignIn : text.addButton}
                 </button>
+                {graph && state.busy && <SettingsLinkButton onClick={() => void cancelGraphCalendarAuth()}>{text.graphCancel}</SettingsLinkButton>}
                 {sources.length > 0 && (
                   <SettingsLinkButton
                     disabled={state.busy}

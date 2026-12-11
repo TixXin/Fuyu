@@ -97,6 +97,12 @@
   font-size: 12px;
 }
 
+.calendar-form__note {
+  margin: 0;
+  color: var(--warning-text, #f3c777);
+  font-size: 12px;
+}
+
 .calendar-form__add {
   align-self: flex-end;
   padding: 7px 16px;

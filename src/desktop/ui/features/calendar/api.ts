@@ -37,7 +37,7 @@ export type CalendarSnapshot = {
   refreshEveryMs?: number;
 };
 
-export type CalendarSourceKind = "ics" | "caldav";
+export type CalendarSourceKind = "ics" | "caldav" | "microsoftGraph";
 
 export type SubCalendar = {
   name: string;
@@ -64,6 +64,18 @@ export function listCalendarSources() {
 
 export function addCalendarSource(source: { kind: CalendarSourceKind; name: string; url: string; username: string; secret: string }) {
   return invoke<CalendarSource>("add_calendar_source", source);
+}
+
+export function startGraphCalendarAuth(name?: string, sourceId?: string) {
+  return invoke<CalendarSource>("start_graph_calendar_auth", { name: name ?? null, sourceId: sourceId ?? null });
+}
+
+export function cancelGraphCalendarAuth() {
+  return invoke<void>("cancel_graph_calendar_auth");
+}
+
+export function graphCalendarConfigured() {
+  return invoke<boolean>("graph_calendar_configured");
 }
 
 export function removeCalendarSource(id: string) {

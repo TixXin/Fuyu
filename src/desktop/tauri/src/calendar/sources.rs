@@ -18,6 +18,7 @@ pub(super) const MAX_SOURCES: usize = 8;
 pub enum SourceKind {
     Ics,
     Caldav,
+    MicrosoftGraph,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
