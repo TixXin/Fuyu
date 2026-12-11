@@ -1,0 +1,50 @@
+import { StyleSheet, Text, View } from "react-native";
+import { mergeSystem, stepLevel, type SystemState } from "../../core/computerData.ts";
+import { canCall, type SurfaceInfo } from "../../core/surfaces.ts";
+import { useText } from "../../i18n/useText.ts";
+import type { Palette } from "../../theme/tokens.ts";
+import type { IconName } from "../Icon.tsx";
+import { Icon } from "../Icon.tsx";
+import { Chip, RoundButton, Tile } from "./Tile.tsx";
+import { useSurfaceAction } from "./useSurfaceAction.ts";
+import { useSurfaceData } from "./useSurfaceData.ts";
+
+const read = (value: unknown, current: SystemState | null) => mergeSystem(current, value);
+
+function Stepper({ icon, value, label, palette, dim, onStep }: { icon: IconName; value: number | null; label: string; palette: Palette; dim: boolean; onStep: (by: number) => void }) {
+  return (
+    <View style={styles.stepper}>
+      <Icon name={icon} size={16} color={palette.textMuted} />
+      <Text accessibilityLabel={label} style={[styles.value, { color: palette.text }]}>
+        {value === null ? "–" : `${value}%`}
+      </Text>
+      <RoundButton icon="minus" label={`${label} −`} palette={palette} dim={dim} onPress={() => onStep(-10)} />
+      <RoundButton icon="plus" label={`${label} +`} palette={palette} dim={dim} onPress={() => onStep(10)} />
+    </View>
+  );
+}
+
+export function SystemTile({ info, palette }: { info: SurfaceInfo; palette: Palette }) {
+  const t = useText();
+  const title = t("pcSystem");
+  const { data, call } = useSurfaceData<SystemState>(info, "snapshot", read);
+  const act = useSurfaceAction(info, title);
+  const dim = !canCall(info, "setVolume");
+  const run = (method: string, params: Record<string, unknown>) => void act(method, () => call(method, params));
+  return (
+    <Tile icon="volume" title={title} palette={palette} off={!info.allowed.read}>
+      <Stepper icon="volume" value={data?.muted ? 0 : data?.volume ?? null} label={t("pcVolume")} palette={palette} dim={dim} onStep={(by) => run("setVolume", { level: stepLevel(data?.volume ?? null, by) })} />
+      {data?.brightnessSettable ? <Stepper icon="sun" value={data.brightness} label={t("pcBrightness")} palette={palette} dim={dim} onStep={(by) => run("setBrightness", { level: stepLevel(data.brightness, by) })} /> : null}
+      <View style={styles.chips}>
+        <Chip label={t("pcMute")} palette={palette} on={data?.muted === true} dim={dim} onPress={() => run("setMuted", { muted: !data?.muted })} />
+        <Chip label={t("pcKeepAwake")} palette={palette} on={data?.keepAwake === true} dim={dim} onPress={() => run("setKeepAwake", { active: !data?.keepAwake })} />
+      </View>
+    </Tile>
+  );
+}
+
+const styles = StyleSheet.create({
+  stepper: { flexDirection: "row", alignItems: "center", gap: 6 },
+  value: { flex: 1, fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+});

@@ -30,14 +30,15 @@ export function HomeTopbar({ palette, onScan, onSettings }: { palette: Palette; 
   );
 }
 
-export function StatusRow({ palette, label, tone, meta }: { palette: Palette; label: string; tone: "ok" | "muted" | "warn"; meta: string }) {
+export function StatusRow({ palette, label, tone, meta, onPress, hint }: { palette: Palette; label: string; tone: "ok" | "muted" | "warn"; meta: string; onPress?: () => void; hint?: string }) {
   const color = tone === "ok" ? palette.success : tone === "warn" ? palette.wait : palette.textMuted;
   return (
     <View style={styles.meta}>
-      <View style={[styles.status, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+      <Pressable accessibilityRole={onPress ? "button" : undefined} accessibilityHint={hint} disabled={!onPress} onPress={onPress} style={({ pressed }) => [styles.status, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border }]}>
         <View style={[styles.dot, { backgroundColor: tone === "muted" ? palette.subtle : color }]} />
         <Text style={[styles.statusText, { color }]}>{label}</Text>
-      </View>
+        {onPress ? <Icon name="right" size={12} color={palette.subtle} /> : null}
+      </Pressable>
       <Text style={[styles.code, { color: palette.subtle }]}>{meta}</Text>
     </View>
   );

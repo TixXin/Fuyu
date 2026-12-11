@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
-export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search";
+export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box";
 
 function Shape({ name }: { name: IconName }) {
   switch (name) {
@@ -78,6 +78,53 @@ function Shape({ name }: { name: IconName }) {
           <Path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
         </>
       );
+    case "music":
+      return (
+        <>
+          <Path d="M9 18V5l12-2v13" />
+          <Circle cx={6} cy={18} r={3} />
+          <Circle cx={18} cy={16} r={3} />
+        </>
+      );
+    case "volume":
+      return <Path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5zM16 9a5 5 0 0 1 0 6M19.4 18.4a9 9 0 0 0 0-12.8" />;
+    case "sun":
+      return (
+        <>
+          <Circle cx={12} cy={12} r={4} />
+          <Path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </>
+      );
+    case "timer":
+      return (
+        <>
+          <Path d="M10 2h4M12 14l3-3" />
+          <Circle cx={12} cy={14} r={8} />
+        </>
+      );
+    case "folder":
+      return <Path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />;
+    case "zap":
+      return <Path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />;
+    case "play":
+      return <Path d="M6 3l14 9-14 9V3z" />;
+    case "pause":
+      return (
+        <>
+          <Rect x={6} y={4} width={4} height={16} rx={1} />
+          <Rect x={14} y={4} width={4} height={16} rx={1} />
+        </>
+      );
+    case "prev":
+      return <Path d="M19 20 9 12l10-8v16zM5 19V5" />;
+    case "next":
+      return <Path d="m5 4 10 8-10 8V4zM19 5v14" />;
+    case "minus":
+      return <Path d="M5 12h14" />;
+    case "cloud":
+      return <Path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />;
+    case "box":
+      return <Path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16ZM3.3 7l8.7 5 8.7-5M12 22V12" />;
     case "search":
       return (
         <>
