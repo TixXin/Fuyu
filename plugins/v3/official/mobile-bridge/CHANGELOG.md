@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.6.2
+
+- 手机连着时更新插件或改连接设置，旧的直连端口现在一定会放开，新服务能正常启动、继续在局域网广播。以前偶尔卡住，岛上就不广播了，手机也只能连到旧服务上。
+
+- When the plugin updates or a connection setting changes while a phone is connected, the old direct port is now always released, so the new service starts and keeps announcing on the local network. Before, it could get stuck, stop announcing, and leave the phone on the old service.
+
 ## 0.6.1
 
 - 手机请求配对时，岛上向下弹出一张通知卡，写着哪台手机、6 位核对码，点「允许」或「拒绝」就能答复。以前只在收起条上挤一行，看不到核对码，按钮还是英文。

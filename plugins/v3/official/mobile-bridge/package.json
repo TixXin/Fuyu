@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/mobile-bridge",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "type": "module",
   "description": "Pair a phone to answer AI sessions, approvals and todos, end-to-end encrypted.",
   "keywords": [
