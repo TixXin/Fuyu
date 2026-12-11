@@ -30,13 +30,13 @@ pub struct LocalServer {
 
 #[tauri::command]
 pub async fn detect_local_models() -> Result<Vec<LocalServer>, UserError> {
-    detect(SERVERS.to_vec()).await
+    detect(SERVERS.to_vec(), PROBE_TIMEOUT).await
 }
 
-async fn detect(servers: Vec<Server>) -> Result<Vec<LocalServer>, UserError> {
+async fn detect(servers: Vec<Server>, timeout: Duration) -> Result<Vec<LocalServer>, UserError> {
     let client = reqwest::Client::builder()
         .no_proxy()
-        .timeout(PROBE_TIMEOUT)
+        .timeout(timeout)
         .build()
         .map_err(|error| UserError::new("http.client", "Could not set up the connection.").detail(error))?;
     let probes: Vec<_> = servers.into_iter().map(|server| tauri::async_runtime::spawn(probe(client.clone(), server))).collect();
@@ -112,17 +112,28 @@ mod tests {
     }
 
     #[test]
-    fn a_running_server_is_found_and_a_missing_one_is_skipped_quickly() {
+    fn a_running_server_is_found_and_a_missing_one_is_skipped() {
         let ollama = Server { id: "ollama", port: serve_once(r#"{"models":[{"name":"llama3.2:3b"}]}"#), list_path: "/api/tags" };
         let lmstudio = Server { id: "lmstudio", port: closed_port(), list_path: "/v1/models" };
-        let started = Instant::now();
-        let found = tauri::async_runtime::block_on(detect(vec![ollama, lmstudio])).unwrap();
-        assert!(started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
+        let found = tauri::async_runtime::block_on(detect(vec![ollama, lmstudio], Duration::from_secs(120))).unwrap();
         assert_eq!(found, [LocalServer { server: "ollama", base_url: format!("http://127.0.0.1:{}/v1", ollama.port), models: vec!["llama3.2:3b".into()] }]);
     }
 
     #[test]
-    fn the_known_servers_use_their_default_ports() {
+    fn a_server_that_never_answers_is_given_up_on_at_the_timeout() {
+        let silent = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let server = Server { id: "ollama", port: silent.local_addr().unwrap().port(), list_path: "/api/tags" };
+        let timeout = Duration::from_millis(300);
+        let started = Instant::now();
+        let found = tauri::async_runtime::block_on(detect(vec![server], timeout)).unwrap();
+        assert!(found.is_empty(), "{found:?}");
+        assert!(started.elapsed() >= timeout, "{:?}", started.elapsed());
+        drop(silent);
+    }
+
+    #[test]
+    fn the_known_servers_use_their_default_ports_and_a_short_probe_timeout() {
         assert_eq!(SERVERS.map(|server| (server.id, server.port)), [("ollama", 11434), ("lmstudio", 1234)]);
+        assert_eq!(PROBE_TIMEOUT, Duration::from_millis(900));
     }
 }

@@ -96,13 +96,10 @@ impl MockDavServer {
                 match listener.accept() {
                     Ok((stream, _)) => {
                         let _ = stream.set_nonblocking(false);
-                        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                        handle_conn(stream, &state_bg);
+                        let state_conn = state_bg.clone();
+                        thread::spawn(move || handle_conn(stream, &state_conn));
                     }
-                    Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
-                        thread::sleep(Duration::from_millis(5));
-                    }
-                    Err(_) => break,
+                    Err(_) => thread::sleep(Duration::from_millis(5)),
                 }
             }
         });

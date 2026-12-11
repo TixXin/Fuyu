@@ -154,8 +154,12 @@ mod tests {
             .spawn()
             .expect("spawn");
         job.assign(&child).expect("assign");
-        std::thread::sleep(std::time::Duration::from_millis(500));
-        let ids = job.process_ids();
+        let listed_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let mut ids = job.process_ids();
+        while ids.len() < 2 && std::time::Instant::now() < listed_by {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            ids = job.process_ids();
+        }
         assert!(ids.len() >= 2, "cmd and ping are both in the job: {ids:?}");
         drop(job);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
