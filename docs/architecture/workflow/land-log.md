@@ -12,6 +12,9 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-10 | Mac | #1903 | 21 | 约 21 分 | 51 分 | 3 | ① ce7583af5（E116.3）岛侧代码读 `t.settings.pluginHost`，岛窗口只有核心文案，CI 的 `settings/i18n` 页和 island-core-copy 单测挂，#1902 会话补 564aae57a、e31b2c0af（模板补 pointer-monitor/v1、重生成 preview 样式）；② fd21e7e63 归档 E119.1 时父任务 E119 没提交，`tasks check` 挂，7e91a0c8e 补上；③ 本地 `settings/settings-feature-off` 又偶发一次（今天第三次），单页重跑过，CI 同页绿 | 原计划根目录精简两步各推一批，被前面的 E116.3 挡住，合成一批；合入后 winrel 重装钩子到 `scripts/githooks`；`settings-feature-off` 三次偶发，该派人查 |
+| 2026-12-11 | Mac | — | 6 | 约 17 分 | 18 分 | 1 | mq:verify ce7583af5 没过：verify、regression、ci；这一批到 ce7583af5，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-11T03-18-43-210Z-ce7583af5.log | autoland |
+| 2026-12-10 | Mac | #1901 | 2 | 约 1 小时 1 分 | 1 分 | 0 | 无 | autoland |
 | 2026-12-10 | Mac | #1900 | 8 | 约 43 分 | 11 分 | 2 | try CI 的 regression (3/3) 里 `settings/settings-actions-import.html` 超时（0 checks），这批没碰，`gh run rerun --failed` 后过，再 `--only ci` 认绿勾；exe 沿用 | 合入后 `mq:autoland --install` 改成 10 分钟一次；`pusher.json` 已是本推手 ID；`settings-feature-off`、`settings-actions-import` 今天各偶发一次，再出现就派人 |
 | 2026-12-10 | Mac | #1896 | 10 | 约 26 分 | 47 分 | 2 | ① exe 第一次在 winrel 上 600 秒无输出被中止，自动重试后过，白耗约 28 分；② 首轮 verify 里 `remote-job.ps1` 空闲超时测试（winrel 计时）和回归页 `settings/settings-feature-off.html`「关翻译后 AI 服务页」挂了，这批没碰，`--only verify,regression` 重跑过；CI 一次过（ci.yml 改了代码行，照跑全量 rust-macos 12 分） | exe 卡住是这批最大耗时，winrel 的 build:exe 无输出卡住要查；两条偶发再出现就派人 |
 | 2026-12-10 | Mac | #1892 | 12 | 约 23 分 | 7 分 | 1 | 无（碰了 `scripts/gate`、`scripts/mq`、`scripts/release`，推手审 diff 后 `mq:verify` 一轮全过，exe 沿用上一轮） | 无 |
