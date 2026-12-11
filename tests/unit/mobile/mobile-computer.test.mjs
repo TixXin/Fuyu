@@ -155,7 +155,7 @@ test("the computer page reaches music, sound, timers, files and actions by level
     assert.deepEqual(levelsOf("builtin:media"), { nowPlaying: "read", playPause: "write", next: "write", previous: "write", seek: "write" });
     assert.deepEqual(levelsOf("builtin:system"), { snapshot: "read", setVolume: "control", setBrightness: "control", setMuted: "control", setAudioOutput: "control", setKeepAwake: "control" });
     assert.deepEqual(levelsOf("builtin:timers"), { list: "read", start: "write", pause: "write", resume: "write", extend: "write", remove: "write", dismissRinging: "write" });
-    assert.deepEqual(levelsOf("builtin:file-shelf"), { list: "read" });
+    assert.deepEqual(levelsOf("builtin:file-shelf"), { list: "read", put: "write", putChunk: "write", putDone: "write", putCancel: "write", fetch: "read", fetchChunk: "read", fetchDone: "read" });
     assert.deepEqual(levelsOf("builtin:actions"), { list: "read", run: "control" });
     assert.ok(listed.every((item) => !item.allowed.read), "nothing is granted yet");
 
@@ -170,7 +170,7 @@ test("the computer page reaches music, sound, timers, files and actions by level
     assert.ok(!("audible" in playing) && !("sourceFrontmost" in playing));
     assert.deepEqual(await system("snapshot"), { levels: { volume: 50, muted: false, brightness: 80, brightnessSettable: true }, outputs: [{ id: "o1", name: "Speakers", kind: "speaker", isDefault: true }], keepAwake: { active: false, manualActive: false, keepDisplay: false, manualExpiresAt: null }, at: 7 });
     assert.deepEqual((await timers("list")).timers.map((timer) => timer.id), ["t1"], "hidden plugin timers stay off the phone");
-    assert.deepEqual(await files("list"), { items: [{ id: "f1", name: "report.pdf", isDir: false, size: 10, addedAt: 3, pinned: false, missing: false }] });
+    assert.deepEqual(await files("list"), { items: [{ id: "f1", name: "report.pdf", isDir: false, size: 10, addedAt: 3, pinned: false, missing: false }], maxBytes: 100 * 1024 * 1024 });
     assert.deepEqual(await actions("list"), { actions: [{ id: "leave", title: { "zh-CN": "动作 leave", en: "Action leave" }, risk: "low" }] });
 
     await assert.rejects(media("playPause"), (error) => error.code === "NOT_GRANTED", "read does not open write");

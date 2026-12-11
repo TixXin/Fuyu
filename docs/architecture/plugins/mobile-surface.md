@@ -61,7 +61,13 @@
   - `builtin:media` / `media`：`nowPlaying`（只读）；`playPause`、`next`、`previous`、`seek({ positionMs })`（可写）；事件 `changed` 带新的曲目。
   - `builtin:system` / `system`：`snapshot`（只读，回 `{ levels: { volume, muted, brightness, brightnessSettable }, outputs, keepAwake, at }`，音量和亮度是 0–100 的整数）；`setVolume({ level })`、`setBrightness({ level })`、`setMuted({ muted })`、`setAudioOutput({ id })`、`setKeepAwake({ active })`（控制）；事件 `changed` 带新的 `snapshot`。`system-control/v1` 本身的授权没开时回 `SYSTEM_NOT_GRANTED`，手机提示去本插件详情打开「声音」「显示」「电源」。
   - `builtin:timers` / `timers`：`list`（只读，不列插件藏起来的计时器）；`start({ minutes? })`（不带 `minutes` 是秒表）、`pause`、`resume`、`extend`、`remove`（都带 `{ id }`）、`dismissRinging`（可写）；都回新的列表；事件 `changed`。手机网关在 `timers/v1` 里按用户本人算（`timer/host/index.mjs` 的 `actorOf`，只认从市场、开发目录或内置装的 `@fuyu/mobile-bridge` 宿主），所以能停岛上用户自己开的计时器。
-  - `builtin:file-shelf` / `files`：`list`（只读，只给文件名、大小、时间，不给电脑上的路径）。把手机文件放上去、取回手机要手机端加文件选择和保存的原生模块，这版不做。
+  - `builtin:file-shelf` / `files`：`list`（只读，只给文件名、大小、时间，不给电脑上的路径；`E113.16` 起多回 `maxBytes`：这台手机当前链路上单个文件的上限）。手机和文件架互传文件（`E113.16`，`mobile-bridge` 0.7.0 起，实现在 `src/shelfTransfer.ts`）分三步，块大小 64 KB，数据是 base64url：
+    - 放文件（可写档）：`put({ name, bytes })` 回 `{ upload, chunkBytes, chunks, paceMs }`，过授权关口、限速（离散档）并记一条审计；`putChunk({ upload, index, data })` 按顺序发，回 `{ received, paceMs }`；`putDone({ upload })` 把文件改成正式名字放上文件架，回 `{ item }`（和 `list` 的条目同格式）；`putCancel({ upload })` 删掉半截文件。收到的文件放在本插件数据目录的 `received/` 下，名字去掉路径和非法字符，重名加「 (2)」；传的时候岛上有一条带进度的活动（`ctx.activities`），传完变成「放到了文件架」，取消或失败就撤掉。
+    - 取文件（只读档）：`fetch({ id })` 回 `{ transfer, name, bytes, chunkBytes, chunks, paceMs }`；`fetchChunk({ transfer, index })` 回 `{ index, data, paceMs }`，可以按任意顺序重取；`fetchDone({ transfer })` 收尾。
+    - 上限：局域网 / Tailscale 单个 100 MB，中继和链路不明 3 MB；`paceMs` 是两块之间至少隔多久，直连 0，中继 2400 ms（中继默认每台每分钟 4 MB 流量，超了直接断线，一块 64 KB 在线上约 117 KB）。传到一半换到中继、文件又超过中继上限，下一块回 `TOO_LARGE`。
+    - 分块调用（`putChunk`、`putDone`、`putCancel`、`fetchChunk`、`fetchDone`）是 `SurfaceMethod.stream`：只查网关手里的授权表，不再过关口、不限速、不记审计，所以电脑上关掉这一档，下一块就回 `NOT_GRANTED`。每台手机同时最多 3 个传输（`BUSY`），60 秒没动静的传输自动作废，换了手机的 `upload` / `transfer` 回 `NOT_FOUND`。
+    - 错误码：`TOO_LARGE`（超过这条链路的上限）、`NOT_FOUND`（文件不在了，或传输已作废）、`IS_FOLDER`（文件夹不能取回）、`BUSY`、`BAD_PARAMS`（块顺序或大小不对、没传完就 `putDone`）、`FAILED`（读写磁盘出错）。
+    - 手机端（`src/mobile/app/files.tsx`）：文件中转格子点进去，「照片和视频」用 `expo-image-picker`（iOS 转成兼容格式，最多 10 个），「文件」用 `expo-file-system` 的 `File.pickFileAsync`；传输一次一个排队，显示进度、能取消；点文件架上的文件取回到手机缓存目录，取完弹系统分享（`expo-sharing`，iOS 在这里存到「文件」或相册），还能预览，安卓多一个「存到文件夹」。超过 `maxBytes` 的不发，直接提示回到同一网络再传。
   - `builtin:actions` / `actions`：`list`（只读，只列开着、这台电脑能跑、没被撤回、不缺密钥、不要输入文字的动作）、`run({ id })`（控制，按 `island` 入口跑，不替用户确认：要确认的动作回 `state: "needs-confirm"`，先在电脑上跑一次）。
 - 手机上的「插件权限」和「手机做过的事」（`mobile-bridge` 0.6.0 起）：`surfaces.revoke({ plugin, level })` 只能关（关只读连带关另两档），回 `{ allowed }`；`surfaces.audit()` 回 `{ entries: [{ at, device, plugin, level, method, outcome }] }`，和电脑设置页是同一份。没有开某一档的方法。
 - 官方天气插件（1.9.0 起）是第三方面板的示例：清单声明只读面板 `now`（方法 `current`），首选城市天气变了就重新 `register` 一张 `status` 卡片。
@@ -137,7 +143,8 @@
 |---|---|---|
 | 文字、状态、控制指令 | 都可以 | 都可以 |
 | 剪贴板图片缩略图 | 可以 | 可以（压到 20 KB 以内） |
-| 剪贴板图片原图、文件中转 | 可以 | 单个 ≤ 5 MB，超出提示「回到同一网络再取」 |
+| 剪贴板图片原图 | 可以 | 单个 ≤ 5 MB，超出提示「回到同一网络再取」 |
+| 文件中转 | 单个 ≤ 100 MB，分 64 KB 一块 | 单个 ≤ 3 MB，每块隔 2.4 秒，超出提示「回到同一网络再传」 |
 
 ### 7. 这版不做
 

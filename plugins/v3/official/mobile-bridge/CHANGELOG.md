@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.7.0
+
+- 手机和电脑文件架互传文件：手机挑照片、视频或文件放到电脑的文件架上，岛上显示传输进度，传完弹一条「放到了文件架」；手机也能点文件架上的文件取回来，再分享或存到手机。放文件要「可写」档，取文件是只读档。局域网和 Tailscale 单个文件不超过 100 MB，走中继不超过 3 MB（中继每块间隔 2.4 秒，免得超过中继的流量限制），超出直接提示。传到电脑的文件存在本插件数据目录的 received 文件夹里。
+
+- Files now move both ways between the phone and the computer's file shelf: the phone picks photos, videos or files and puts them on the shelf, the island shows the progress and says when they land, and the phone can tap a shelf file to fetch it and share or save it. Putting needs the write level; fetching is read. Each file can be up to 100 MB over the local network or Tailscale and 3 MB over the relay (chunks go 2.4 s apart there to stay under the relay's traffic limit); bigger files get a clear message. Files from the phone are kept in the received folder in this plugin's data folder.
+
 ## 0.6.2
 
 - 手机连着时更新插件或改连接设置，旧的直连端口现在一定会放开，新服务能正常启动、继续在局域网广播。以前偶尔卡住，岛上就不广播了，手机也只能连到旧服务上。

@@ -4,6 +4,13 @@ declare module "node:fs" {
   export function readFileSync(path: string, encoding: "utf8"): string;
   export function writeFileSync(path: string, data: string, encoding?: "utf8"): void;
   export function renameSync(from: string, to: string): void;
+  export function openSync(path: string, flags: "r" | "w"): number;
+  export function closeSync(fd: number): void;
+  export function writeSync(fd: number, data: Uint8Array): number;
+  export function readSync(fd: number, buffer: Uint8Array, offset: number, length: number, position: number): number;
+  export function statSync(path: string): { size: number; isDirectory(): boolean };
+  export function readdirSync(path: string): string[];
+  export function rmSync(path: string, options?: { force?: boolean }): void;
 }
 
 declare module "node:path" {
