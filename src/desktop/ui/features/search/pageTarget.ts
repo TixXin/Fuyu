@@ -8,8 +8,3 @@ export function pageTarget(page: string | null | undefined, plugin: string | nul
   if (!plugin) return null;
   return pluginIslandPage({ pluginId: plugin, page }, pages);
 }
-
-export function sourcePlugin(source: object): string | null {
-  const plugin = (source as { plugin?: unknown }).plugin;
-  return typeof plugin === "string" && plugin ? plugin : null;
-}

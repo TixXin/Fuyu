@@ -10,7 +10,6 @@ import { SearchPinnedShelf } from "./SearchPinnedShelf";
 import { canPinAsFallback } from "./fallbacks.ts";
 import type { MarketFocusTarget } from "./marketTarget.ts";
 import type { RankedEntry } from "./match.ts";
-import { sourcePlugin } from "./pageTarget.ts";
 import { pinShortcutIndex, type PinnedSearchItem } from "./pins.ts";
 import { useSearchFallbacks } from "./useSearchFallbacks.ts";
 import { useSearchPins } from "./useSearchPins.ts";
@@ -55,7 +54,7 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
   const ownerOf = useCallback((source: string) => owners.current.get(source) ?? null, []);
   const { run, remember, usage, message, setMessage } = useSearchRun({ locale, collapse, openPage, reset, ownerOf });
   const { input, sources, catalog, results, pending, unavailable } = useSearchResults({ active: visible, openedAt, text, locale, usage });
-  owners.current = new Map(sources.map((source) => [source.id, sourcePlugin(source)]));
+  owners.current = new Map(sources.map((source) => [source.id, source.plugin ?? null]));
   const { pins, has: isEntryPinned, unpin, toggle: togglePin, move: movePin } = useSearchPins(catalog);
   const focusInput = useCallback(() => window.requestAnimationFrame(() => inputRef.current?.focus()), []);
   const views = useSearchViews({ visible, openedAt, locale, collapse, openPage, setMessage, remember, resetSearch: reset, onExit: focusInput });
