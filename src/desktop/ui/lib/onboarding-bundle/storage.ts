@@ -1,5 +1,5 @@
 import { readString, removeItem, writeJson } from "../storage.ts";
-import { parseRecommendedBundle, type RecommendedBundle } from "./recommend.ts";
+import { parseRecommendedBundles, type RecommendedBundle } from "./recommend.ts";
 
 export const ONBOARDING_BUNDLE_STORAGE_KEY = "fuyu-onboarding-bundle";
 
@@ -7,16 +7,16 @@ export function storedOnboardingBundle(): string | null {
   return readString(ONBOARDING_BUNDLE_STORAGE_KEY);
 }
 
-export function parseOnboardingBundle(stored: string | null): RecommendedBundle | null {
-  if (stored === null) return null;
+export function parseOnboardingBundles(stored: string | null): RecommendedBundle[] {
+  if (stored === null) return [];
   try {
-    return parseRecommendedBundle(JSON.parse(stored));
+    return parseRecommendedBundles(JSON.parse(stored));
   } catch {
-    return null;
+    return [];
   }
 }
 
-export function saveOnboardingBundle(bundle: RecommendedBundle | null) {
-  if (bundle) writeJson(ONBOARDING_BUNDLE_STORAGE_KEY, bundle);
+export function saveOnboardingBundles(bundles: readonly RecommendedBundle[]) {
+  if (bundles.length > 0) writeJson(ONBOARDING_BUNDLE_STORAGE_KEY, bundles);
   else removeItem(ONBOARDING_BUNDLE_STORAGE_KEY);
 }

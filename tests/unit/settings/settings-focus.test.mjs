@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ABOUT_TAB_STORAGE_KEY, FOCUS_REQUEST_MAX_AGE_MS, SETTINGS_FOCUS_STORAGE_KEY, rememberAboutPage, rememberedAboutPage, requestSettingsFocus, takeFocusRequest } from "../../../src/desktop/ui/windows/settings/storage.ts";
 
-const emptyMarket = { marketQuery: null, marketDetail: null, marketCategory: null };
+const emptyMarket = { marketQuery: null, marketDetail: null, marketCategory: null, marketBundles: null };
 
 function withStorage(initial, run) {
   const store = new Map(Object.entries(initial));
@@ -92,4 +92,17 @@ test("a market request can name a bundle, and only the market page keeps it", ()
   });
   withStorage(stored({ section: "pluginsV3", requestedAt: now, bundle: "pomodoro-flow", ...emptyMarket }), () => assert.deepEqual(takeFocusRequest(), { section: "pluginsV3", plugin: null, tab: null, bundle: null, ...emptyMarket }));
   withStorage(stored({ section: "pluginMarket", requestedAt: now, bundle: 7 }), () => assert.deepEqual(takeFocusRequest(), { section: "pluginMarket", plugin: null, tab: null, bundle: null, ...emptyMarket }));
+});
+
+test("the guide can ask the market for several bundles at once, and sync settings by name", () => {
+  const now = Date.now();
+  const stored = (value) => ({ [SETTINGS_FOCUS_STORAGE_KEY]: JSON.stringify(value) });
+  withStorage({}, () => {
+    requestSettingsFocus("pluginMarket", undefined, undefined, undefined, { bundle: "persona-developer", bundles: ["persona-developer", "persona-ai"] });
+    assert.deepEqual(takeFocusRequest(), { section: "pluginMarket", plugin: null, tab: null, bundle: "persona-developer", ...emptyMarket, marketBundles: ["persona-developer", "persona-ai"] });
+  });
+  withStorage(stored({ section: "pluginMarket", requestedAt: now, marketBundles: ["a", 3, "", "a", "b"] }), () => assert.deepEqual(takeFocusRequest(), { section: "pluginMarket", plugin: null, tab: null, bundle: null, ...emptyMarket, marketBundles: ["a", "b"] }));
+  withStorage(stored({ section: "pluginMarket", requestedAt: now, marketBundles: "a" }), () => assert.deepEqual(takeFocusRequest(), { section: "pluginMarket", plugin: null, tab: null, bundle: null, ...emptyMarket }));
+  withStorage(stored({ section: "pluginsV3", requestedAt: now, marketBundles: ["a"] }), () => assert.deepEqual(takeFocusRequest(), { section: "pluginsV3", plugin: null, tab: null, bundle: null, ...emptyMarket }));
+  withStorage(stored({ section: "sync", requestedAt: now }), () => assert.deepEqual(takeFocusRequest(), { section: "sync", plugin: null, tab: null, bundle: null, ...emptyMarket }));
 });

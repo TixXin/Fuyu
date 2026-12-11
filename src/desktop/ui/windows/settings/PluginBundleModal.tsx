@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Info, Layers, LoaderCircle, ShieldCheck, X } from "lucide-react";
+import { Check, Info, Layers, LoaderCircle, Play, ShieldCheck, X } from "lucide-react";
 import type { MarketBundleInstallResult, MarketBundleMember, MarketCatalogBundle, MarketCatalogPlugin } from "@fuyu/plugin-services";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import { OfficialMark } from "./OfficialMark";
@@ -8,6 +8,7 @@ import { iconSources } from "./pluginIconSources";
 import { PluginLogo } from "./PluginLogo";
 import { marketClient } from "./pluginMarketActions";
 import { PluginMarketDialog } from "./PluginMarketDialog";
+import { PluginMarketTry } from "./PluginMarketTry";
 import { localized } from "./pluginMarketModel";
 import { PluginInstallProgress } from "./PluginInstallProgress";
 import { useInstallProgress } from "./useInstallProgress";
@@ -16,8 +17,20 @@ import "./PluginMarketBundles.css";
 
 type Failure = MarketBundleInstallResult["failed"][number];
 
-export function PluginBundleModal({ bundle: listed, plugins, onClose, onInstalled }: {
+async function installEach(ids: readonly string[]): Promise<{ installed: string[]; failed: Failure[] }> {
+  const installed: string[] = [];
+  const failed: Failure[] = [];
+  for (const id of ids) {
+    const result = await marketClient.installBundle({ id });
+    installed.push(...result.installed.map((item) => item.name).filter((name) => !installed.includes(name)));
+    failed.push(...result.failed.filter((item) => !failed.some((other) => other.name === item.name)));
+  }
+  return { installed, failed: failed.filter((item) => !installed.includes(item.name)) };
+}
+
+export function PluginBundleModal({ bundle: listed, ids, plugins, onClose, onInstalled }: {
   bundle: MarketCatalogBundle;
+  ids?: readonly string[];
   plugins: readonly MarketCatalogPlugin[];
   onClose: () => void;
   onInstalled?: () => void;
@@ -30,6 +43,9 @@ export function PluginBundleModal({ bundle: listed, plugins, onClose, onInstalle
   const [done, setDone] = useState<string[]>([]);
   const [failures, setFailures] = useState<Failure[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [trying, setTrying] = useState<string | null>(null);
+  const tryText = page.detail.try;
+  const bundleIds = ids && ids.length > 0 ? ids : [listed.id];
 
   const live = useInstallProgress(null, busy);
   const bundle = withInstalled(listed, done);
@@ -37,7 +53,7 @@ export function PluginBundleModal({ bundle: listed, plugins, onClose, onInstalle
   const byName = new Map(plugins.map((plugin) => [plugin.name, plugin]));
   const name = localized(bundle.displayName, locale, bundle.id);
   const description = localized(bundle.description, locale, "");
-  const title = summary.action === "done" ? name : text.title(name);
+  const title = summary.action === "done" ? name : bundleIds.length > 1 ? text.titleMany(bundleIds.length) : text.title(name);
   const outside = outsidePublishers(bundle, plugins);
   const fresh = bundle.members.some((member) => member.state === "available" && byName.get(member.name)?.install?.fresh);
   const failureOf = (member: MarketBundleMember) => (member.state === "available" ? failures.find((item) => item.name === member.name) : undefined);
@@ -55,10 +71,9 @@ export function PluginBundleModal({ bundle: listed, plugins, onClose, onInstalle
   const install = () => {
     setBusy(true);
     setError(null);
-    void marketClient
-      .installBundle({ id: bundle.id })
+    void installEach(bundleIds)
       .then((result) => {
-        setDone((current) => [...current, ...result.installed.map((item) => item.name)]);
+        setDone((current) => [...current, ...result.installed]);
         setFailures(result.failed);
         if (result.installed.length > 0) onInstalled?.();
       })
@@ -95,7 +110,16 @@ export function PluginBundleModal({ bundle: listed, plugins, onClose, onInstalle
                   <span className="market-bundle__member-name"><span title={memberName}>{memberName}</span>{plugin?.official ? <OfficialMark /> : null}</span>
                   {sub ? <span className="market-bundle__member-sub" title={sub}>{sub}</span> : null}
                 </div>
-                <span className={`market-bundle__state market-bundle__state--${failure ? "failed" : member.state}`}>{failure ? text.failed : stateText(member)}</span>
+                <span className="market-bundle__side">
+                  <span className={`market-bundle__state market-bundle__state--${failure ? "failed" : member.state}`}>{failure ? text.failed : stateText(member)}</span>
+                  {plugin && member.state === "available" ? (
+                    <button className="plugin-btn plugin-btn--ghost plugin-btn--sm" type="button" disabled={busy} aria-pressed={trying === member.name} title={tryText.openTitle} data-bundle-try={member.name} onClick={() => setTrying((current) => (current === member.name ? null : member.name))}>
+                      <Play size={12} strokeWidth={2.2} aria-hidden="true" />
+                      {tryText.open}
+                    </button>
+                  ) : null}
+                </span>
+                {trying === member.name ? <div className="market-bundle__member-progress"><PluginMarketTry name={member.name} title={memberName} onClose={() => setTrying(null)} /></div> : null}
                 {failure ? <p className="market-bundle__member-error" role="alert">{errorText(failure)}</p> : null}
                 {live?.name === member.name ? <div className="market-bundle__member-progress"><PluginInstallProgress progress={live} nameOf={(id) => localized(byName.get(id)?.displayName, locale, id)} /></div> : null}
               </li>

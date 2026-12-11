@@ -191,11 +191,14 @@ export type OnboardingText = {
     marker: string;
   };
   bundle: {
-    title: string;
-    lead: string;
     contains: string;
-    open: string;
-    later: string;
+  };
+  origin: {
+    title: string;
+    hint: string;
+    sync: { label: string; desc: string; action: string };
+    bundles: { label: string; desc: string; pickHint: string; install: (count: number) => string; pickFirst: string; note: string };
+    skip: { label: string; desc: string };
   };
   release: {
     title: string;
@@ -214,8 +217,6 @@ export type OnboardingText = {
     agentSetupDone: string;
     agentSetupAction: string;
     agentSetupActionAgain: string;
-    bundleTitle: string;
-    bundleAction: string;
     mailTitle: string;
     mailDesc: string;
     mailAction: string;
@@ -521,11 +522,21 @@ export const zhCN: OnboardingText = {
     marker: "3. 回复状态标记（推荐打开）",
   },
   bundle: {
-    title: "推荐插件套装",
-    lead: "几个搭配好一起用的插件，在插件市场里确认一次就能装好。",
     contains: "包含插件",
-    open: "看看这个套装",
-    later: "点击后会结束引导并打开插件市场，确认后才安装。",
+  },
+  origin: {
+    title: "你从哪来？",
+    hint: "选一项帮你更快配好，以后也能在设置里弄。",
+    sync: { label: "从旧电脑同步", desc: "用 WebDAV 或局域网，把旧电脑上的设置和数据接过来", action: "打开同步设置" },
+    bundles: {
+      label: "按身份装插件",
+      desc: "选几个合你用法的套装，一次装好",
+      pickHint: "可以多选",
+      install: (count) => `一键装 ${count} 个套装`,
+      pickFirst: "先选一个套装",
+      note: "会结束引导并打开插件市场，确认后才安装；每个插件都能先试用。",
+    },
+    skip: { label: "跳过", desc: "先用默认的，以后再说" },
   },
   release: {
     title: "浮屿已就绪",
@@ -544,8 +555,6 @@ export const zhCN: OnboardingText = {
     agentSetupDone: "已配置",
     agentSetupAction: "去配置",
     agentSetupActionAgain: "再次查看",
-    bundleTitle: "推荐插件套装",
-    bundleAction: "去市场看看",
     mailTitle: "添加邮箱账号",
     mailDesc: "在岛上接收新邮件提醒与快速预览",
     mailAction: "去设置",
@@ -854,11 +863,21 @@ export const en: OnboardingText = {
     marker: "3. Reply status marker (recommended)",
   },
   bundle: {
-    title: "Recommended plugin bundle",
-    lead: "A curated group of plugins that work well together, installed after one confirmation in the market.",
     contains: "Includes",
-    open: "See this bundle",
-    later: "Clicking opens the plugin market and ends the guide; nothing installs until you confirm there.",
+  },
+  origin: {
+    title: "Where are you coming from?",
+    hint: "Pick one to get set up faster. You can also do this later in Settings.",
+    sync: { label: "Sync from my old computer", desc: "Bring over settings and data from your old computer with WebDAV or your local network", action: "Open sync settings" },
+    bundles: {
+      label: "Plugins for how I work",
+      desc: "Pick the bundles that fit you and install them in one go",
+      pickHint: "Pick any",
+      install: (count) => (count === 1 ? "Install 1 bundle" : `Install ${count} bundles`),
+      pickFirst: "Pick a bundle first",
+      note: "Ends the guide and opens the plugin market; nothing installs until you confirm, and you can try each plugin first.",
+    },
+    skip: { label: "Skip", desc: "Keep the defaults for now" },
   },
   release: {
     title: "You're all set",
@@ -877,8 +896,6 @@ export const en: OnboardingText = {
     agentSetupDone: "Configured",
     agentSetupAction: "Set up",
     agentSetupActionAgain: "Review",
-    bundleTitle: "Recommended bundle",
-    bundleAction: "Open in market",
     mailTitle: "Add a mail account",
     mailDesc: "Get incoming mail alerts and previews on the island",
     mailAction: "Open settings",

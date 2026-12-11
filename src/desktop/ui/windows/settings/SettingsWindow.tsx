@@ -100,9 +100,10 @@ export function SettingsWindow() {
     const request = takeFocusRequest();
     const section = request?.section ?? null;
     if (request?.plugin) requestPluginDetail(request.plugin, "settings");
-    if (request?.section === "pluginMarket" && (request.bundle || request.marketQuery || request.marketDetail || request.marketCategory)) {
+    if (request?.section === "pluginMarket" && (request.bundle || request.marketBundles || request.marketQuery || request.marketDetail || request.marketCategory)) {
       requestMarketView({
         ...(request.bundle ? { bundle: request.bundle } : {}),
+        ...(request.marketBundles ? { bundles: request.marketBundles } : {}),
         ...(request.marketQuery ? { query: request.marketQuery } : {}),
         ...(request.marketDetail ? { detail: request.marketDetail } : {}),
         ...(request.marketCategory ? { category: request.marketCategory } : {}),

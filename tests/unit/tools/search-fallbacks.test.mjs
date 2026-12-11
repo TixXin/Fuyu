@@ -189,6 +189,7 @@ test("settings focus handoff preserves plugin market query, detail and category 
       marketQuery: "stock",
       marketDetail: "@fuyu/stock",
       marketCategory: "information",
+      marketBundles: null,
     });
     assert.equal(takeFocusRequest(), null);
 

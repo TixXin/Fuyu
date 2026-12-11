@@ -1,0 +1,54 @@
+{
+  "bundles": [
+    {
+      "id": "persona-developer",
+      "displayName": { "zh-CN": "开发者", "en": "Developer" },
+      "description": {
+        "zh-CN": "关注仓库的 issue、盯着 CPU 和内存、几个字母打开应用和文件，截图直接传到自己的图床",
+        "en": "Repo issues, CPU and memory at a glance, apps and files a few keystrokes away, and screenshots uploaded to your own storage"
+      },
+      "plugins": ["@fuyu/github-issues", "@fuyu/system-monitor", "@fuyu/launcher", "@fuyu/file-search", "@fuyu/image-host"],
+      "onboarding": true
+    },
+    {
+      "id": "persona-designer",
+      "displayName": { "zh-CN": "设计", "en": "Designer" },
+      "description": {
+        "zh-CN": "素材盘插上就能管，按名字秒找文件，截图传图床好分享，边听歌边提醒你起来动动",
+        "en": "Manage asset drives as you plug them in, find files by name, share screenshots from your own storage, and take breaks while the music plays"
+      },
+      "plugins": ["@fuyu/external-storage", "@fuyu/file-search", "@fuyu/image-host", "@fuyu/now-playing", "@fuyu/health-reminders"],
+      "onboarding": true
+    },
+    {
+      "id": "persona-student",
+      "displayName": { "zh-CN": "学生", "en": "Student" },
+      "description": {
+        "zh-CN": "番茄钟专心学，离线查单词，考试倒数日，作业进度环，计算器和闹钟随手用",
+        "en": "Pomodoro study sessions, an offline dictionary, exam countdowns, a to-do ring, plus a calculator and alarms"
+      },
+      "plugins": ["@fuyu/pomodoro", "@fuyu/ecdict", "@fuyu/countdown", "@fuyu/todo-ring", "@fuyu/calculator", "@fuyu/alarm"],
+      "onboarding": true
+    },
+    {
+      "id": "persona-office",
+      "displayName": { "zh-CN": "办公", "en": "Office" },
+      "description": {
+        "zh-CN": "下班倒计时，各地时间一眼看清，算账换汇，待办记进日报，天气和久坐提醒",
+        "en": "Clock-out countdown, cities' times at a glance, sums and exchange rates, to-dos into your daily note, weather and stand-up reminders"
+      },
+      "plugins": ["@fuyu/off-work-countdown", "@fuyu/world-clock", "@fuyu/calculator", "@fuyu/todo-digest", "@fuyu/weather", "@fuyu/health-reminders"],
+      "onboarding": true
+    },
+    {
+      "id": "persona-ai",
+      "displayName": { "zh-CN": "AI 重度用户", "en": "AI power user" },
+      "description": {
+        "zh-CN": "离开电脑也能在手机上回 AI 的会话和审批，看着本机算力，几个字母打开工具，长时间等待时提醒你休息",
+        "en": "Answer AI sessions and approvals from your phone, watch this computer's load, open tools by typing, and take breaks during long waits"
+      },
+      "plugins": ["@fuyu/mobile-bridge", "@fuyu/system-monitor", "@fuyu/launcher", "@fuyu/health-reminders"],
+      "onboarding": true
+    }
+  ]
+}

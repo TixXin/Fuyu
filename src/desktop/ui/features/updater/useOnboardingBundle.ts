@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { marketV1 } from "@fuyu/plugin-services";
-import { recommendedBundle } from "../../lib/onboarding-bundle/recommend";
-import { saveOnboardingBundle } from "../../lib/onboarding-bundle/storage";
+import { recommendedBundles } from "../../lib/onboarding-bundle/recommend";
+import { saveOnboardingBundles } from "../../lib/onboarding-bundle/storage";
 import { windowServices } from "../plugin-kernel/services";
 
 const market = windowServices.get(marketV1);
@@ -13,10 +13,10 @@ export function useOnboardingBundle() {
       const mine = (turn += 1);
       market.catalog().then(
         (snapshot) => {
-          if (mine === turn) saveOnboardingBundle(recommendedBundle(snapshot));
+          if (mine === turn) saveOnboardingBundles(recommendedBundles(snapshot));
         },
         () => {
-          if (mine === turn) saveOnboardingBundle(null);
+          if (mine === turn) saveOnboardingBundles([]);
         },
       );
     };

@@ -22,6 +22,7 @@ interface CatalogLike {
 }
 
 const MAX_MEMBERS = 6;
+const MAX_BUNDLES = 6;
 const MAX_TEXT = 200;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -34,16 +35,21 @@ function textOf(value: unknown): BundleText | null {
   return { "zh-CN": zh.slice(0, MAX_TEXT), en: en.slice(0, MAX_TEXT) };
 }
 
-export function recommendedBundle(snapshot: CatalogLike | null | undefined): RecommendedBundle | null {
+function offered(bundle: NonNullable<CatalogLike["bundles"]>[number], names: Map<string, BundleText>): RecommendedBundle | null {
+  if (!bundle.onboarding || !bundle.members.some((member) => member.state === "available")) return null;
+  const members = bundle.members
+    .filter((member) => member.state !== "unavailable")
+    .map((member) => ({ name: member.name, displayName: names.get(member.name) ?? { "zh-CN": member.name, en: member.name } }));
+  return { id: bundle.id, displayName: bundle.displayName, description: bundle.description, members };
+}
+
+export function recommendedBundles(snapshot: CatalogLike | null | undefined): RecommendedBundle[] {
   const names = new Map((snapshot?.plugins ?? []).map((plugin) => [plugin.name, plugin.displayName]));
-  for (const bundle of snapshot?.bundles ?? []) {
-    if (!bundle.onboarding || !bundle.members.some((member) => member.state === "available")) continue;
-    const members = bundle.members
-      .filter((member) => member.state !== "unavailable")
-      .map((member) => ({ name: member.name, displayName: names.get(member.name) ?? { "zh-CN": member.name, en: member.name } }));
-    return { id: bundle.id, displayName: bundle.displayName, description: bundle.description, members };
-  }
-  return null;
+  return (snapshot?.bundles ?? []).flatMap((bundle) => offered(bundle, names) ?? []).slice(0, MAX_BUNDLES);
+}
+
+export function recommendedBundle(snapshot: CatalogLike | null | undefined): RecommendedBundle | null {
+  return recommendedBundles(snapshot)[0] ?? null;
 }
 
 export function parseRecommendedBundle(stored: unknown): RecommendedBundle | null {
@@ -57,6 +63,20 @@ export function parseRecommendedBundle(stored: unknown): RecommendedBundle | nul
   });
   if (members.length === 0) return null;
   return { id: stored.id, displayName, description, members };
+}
+
+export function parseRecommendedBundles(stored: unknown): RecommendedBundle[] {
+  if (!Array.isArray(stored)) {
+    const single = parseRecommendedBundle(stored);
+    return single ? [single] : [];
+  }
+  const seen = new Set<string>();
+  return stored.slice(0, MAX_BUNDLES).flatMap((item) => {
+    const bundle = parseRecommendedBundle(item);
+    if (!bundle || seen.has(bundle.id)) return [];
+    seen.add(bundle.id);
+    return [bundle];
+  });
 }
 
 export function bundleText(text: BundleText, locale: string): string {

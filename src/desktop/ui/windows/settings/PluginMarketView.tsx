@@ -20,6 +20,7 @@ import { marketClient } from "./pluginMarketActions";
 import { announceMarketPackage } from "./pluginMarketBus";
 import { bundledPluginNames, categoryCounts, filterPluginsByScope, filterPluginsBySurface, formatMarketTime, isCuratedPlugin, isDesktopWidgetPlugin, localized, newListings } from "./pluginMarketModel";
 import { usePluginFilePicker } from "./PluginPageActions";
+import { mergeBundles, requestedBundleIds } from "./pluginBundles";
 import { onMarketViewRequest, requestPluginDetail, takeMarketViewRequest, type OpenedPluginPackage } from "./pluginPageHandoff";
 import { pluginPlaces } from "./pluginReach";
 import { marketActionCandidate } from "./pluginRowStatus";
@@ -44,7 +45,7 @@ export interface PluginMarketViewProps {
   initialSurface?: PluginMarketSurface;
   initialDetail?: string | null;
   initialCategory?: string | null;
-  initialBundle?: string | null;
+  initialBundles?: readonly string[];
   followRequests?: boolean;
   openedPackage?: OpenedPluginPackage | null;
   openedError?: string | null;
@@ -53,7 +54,7 @@ export interface PluginMarketViewProps {
   onConsumeInstall?: (name: string) => void;
 }
 
-export function PluginMarketView({ host, snapshot, failure = null, refreshing = false, onRefresh, onReload, onOpenPage, initialQuery = "", initialScope = "curated", initialSurface, initialDetail = null, initialCategory = null, initialBundle = null, followRequests = true, openedPackage, openedError, onConsumePackage, requestedInstall = null, onConsumeInstall }: PluginMarketViewProps) {
+export function PluginMarketView({ host, snapshot, failure = null, refreshing = false, onRefresh, onReload, onOpenPage, initialQuery = "", initialScope = "curated", initialSurface, initialDetail = null, initialCategory = null, initialBundles = [], followRequests = true, openedPackage, openedError, onConsumePackage, requestedInstall = null, onConsumeInstall }: PluginMarketViewProps) {
   const text = useTranslation().settings.pluginHost.marketPage;
   const { locale } = useLocale();
   const resolvedInitialSurface: PluginMarketSurface = initialSurface ?? (initialCategory === ACTIONS_CATEGORY ? "actions" : "island");
@@ -63,7 +64,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
   const [category, setCategory] = useState<string | null>(initialCategory === ACTIONS_CATEGORY ? null : initialCategory);
   const [sort, setSort] = useState<PluginMarketSort>("recommended");
   const [detailName, setDetailName] = useState<string | null>(initialDetail);
-  const [bundleId, setBundleId] = useState<string | null>(initialBundle);
+  const [bundleIds, setBundleIds] = useState<readonly string[]>(initialBundles);
   const [actionId, setActionId] = useState<string | null>(null);
   const [packageError, setPackageError] = useState<string | null>(null);
   const desktopWidgets = useDesktopWidgetsSettings();
@@ -84,7 +85,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
         setCategory(request.category ?? null);
       }
       setDetailName(request.detail ?? null);
-      setBundleId(request.bundle ?? null);
+      setBundleIds(requestedBundleIds(request));
     });
   }, [followRequests]);
   const plugins = snapshot?.plugins ?? [];
@@ -185,7 +186,8 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
     }
     setCategory((current) => (current === id ? null : id));
   };
-  const openBundle = bundleId ? bundles.find((bundle) => bundle.id === bundleId) ?? null : null;
+  const pickedBundles = bundles.filter((bundle) => bundleIds.includes(bundle.id));
+  const openBundle = mergeBundles(pickedBundles);
   const detailPlugin = detailName ? plugins.find((plugin) => plugin.name === detailName) ?? null : null;
   const marketError = failure ?? snapshot?.error ?? null;
   const shownError = packageError ?? openedError ?? null;
@@ -273,7 +275,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
         ) : surface === "desktop-widget" && surfacePlugins.length === 0 && !query.trim() ? (
           <p className="plugin-foot" data-market-desktop-empty>{text.sections.emptyDesktopWidgets}</p>
         ) : (
-          <PluginMarketBrowse plugins={surfacePlugins} scopedPlugins={scopedPlugins} bundles={surface === "island" ? bundles : []} newNames={newNames} query={query} scope={scope} category={category} sort={sort} categoryName={categoryName} handlers={handlers} onCategory={pickCategory} onShowAll={() => setScope("all")} onInstallFile={file.pick} onOpenBundle={setBundleId} onUpdated={onReload} />
+          <PluginMarketBrowse plugins={surfacePlugins} scopedPlugins={scopedPlugins} bundles={surface === "island" ? bundles : []} newNames={newNames} query={query} scope={scope} category={category} sort={sort} categoryName={categoryName} handlers={handlers} onCategory={pickCategory} onShowAll={() => setScope("all")} onInstallFile={file.pick} onOpenBundle={(id) => setBundleIds([id])} onUpdated={onReload} />
         )}
         <p className="plugin-foot market-trust"><ShieldCheck size={13} strokeWidth={2.2} aria-hidden="true" />{text.trustLine}</p>
       </>
@@ -286,7 +288,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
       {body}
       {file.input}
       {detailPlugin ? <PluginMarketDetailModal plugin={detailPlugin} curated={isCuratedPlugin(detailPlugin, bundledNames)} isNew={newNames.has(detailPlugin.name)} categoryName={categoryName} nameOf={nameOf} onClose={() => setDetailName(null)} onInstall={handlers.onInstall} onManage={handlers.onManage} onGoUpdate={handlers.onGoUpdate} canOpenOnIsland={handlers.canOpenOnIsland} onOpenOnIsland={handlers.onOpenOnIsland} /> : null}
-      {openBundle ? <PluginBundleModal key={openBundle.id} bundle={openBundle} plugins={plugins} onClose={() => setBundleId(null)} onInstalled={onReload} /> : null}
+      {openBundle ? <PluginBundleModal key={openBundle.id} bundle={openBundle} ids={pickedBundles.map((bundle) => bundle.id)} plugins={plugins} onClose={() => setBundleIds([])} onInstalled={onReload} /> : null}
       {actionId ? <ActionMarketDetail key={actionId} id={actionId} available={snapshot?.actionsAvailable !== false} onChanged={onReload} onClose={() => setActionId(null)} /> : null}
       {flow.modal}
     </div>
