@@ -1,6 +1,7 @@
 import { systemContextV1 } from "@fuyu/plugin-services";
 import { provideComputerControlService } from "./computerControlHost.mjs";
 import { provideMobileGrantsService } from "./mobileGrantsHost.mjs";
+import { provideNotificationsService } from "./notificationsHost.mjs";
 import { providePointerMonitorService } from "./pointerMonitorHost.mjs";
 import { provideSelectionService } from "./selectionHost.mjs";
 import { provideSystemControlService } from "./systemControlHost.mjs";
@@ -27,4 +28,5 @@ export function apply(ctx) {
   provideSelectionService(ctx);
   provideComputerControlService(ctx);
   provideMobileGrantsService(ctx);
+  provideNotificationsService(ctx);
 }

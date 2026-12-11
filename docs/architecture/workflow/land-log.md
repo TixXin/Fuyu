@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-11 | Mac | #1947 | 4 | 约 16 分 | 18 分 | 1 | 无 | 2cdb264ac 只改 Rust 测试，先验后推 |
 | 2026-12-11 | Mac | #1943 | 10 | 约 15 分 | 38 分 | 2 | 先 `--unverified` 推 7 个，CI frontend 挂在 `check:i18n`：75d99466b（B119）的 antigravity-approval 中文占位符和英文一样，作者补 64aed6687；中间进了 5919c81a3（Rust 测试）改为先验；本地 `messages/mail-reader` 超时一次（47 秒），单页重跑过 | 合入后官方插件上架 PR TixXin/fuyu-plugins#71（bookmarks、antigravity-approval 0.2.0、mobile-bridge 0.6.0、weather 1.9.0） |
 | 2026-12-11 | Mac | #1942 | 12 | 约 30 分 | 33 分 | 2 | 41fcc7ba8（E113.14）给 mobile-bridge 加了 `system:audio`/`system:display`，宿主测试期望没跟上，CI frontend 挂；推手补 1420ed777 后过；首轮本地还偶发 `remote-job.ps1` 空闲超时测试 | 无 |
 | 2026-12-10 | Mac | #1934 | 40 | 约 2 小时 20 分 | 2 小时 20 分 | 5 | 逐轮挂出 6 处，作者都补了提交：① 04f8c539a（E119.9）plugin-base 引 react-dom，45029104d 修后又挂 plugin-cli 边界，723d2a8fd 修；② 0ec01b686（E119.7）services 闭包期望没更新，e60a9e461；③ 863e75b14（E113.7）RUST_METHODS 生成类型少 5 个方法，de9ab744e；④ c30cd0d1c（E119.10）macOS clippy 死变体，93dc5cd2b；⑤ 41f7178c6/8a2f4fc31（E113.6）配对取消测试在 winrel 忙时 3 秒超时，1d724f039；⑥ 末轮 winrel 本地 cargo test 4 条网络/计时测试挂（webdav ×2、本地模型探测、进程树），CI 同提交全绿，按规矩 `--unverified` 推。中途插了 v0.3.17-beta.5 发版（#1936），`pnpm release` 发布后崩在 `tag is not defined`，手补收尾并修 909b28ccb | 批次越拖越大（提交一边修一边进），挂点逐个暴露；winrel 本地 cargo test 的网络/计时测试在高负载下不可靠，该派人查 |

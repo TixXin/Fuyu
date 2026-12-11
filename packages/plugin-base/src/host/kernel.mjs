@@ -148,7 +148,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   const recorded = recordAccess(ctx, { dir, dataRoot, builtins, appVersion, saveAfterMs: accessSaveMs, fileName: restricted ? null : undefined });
   const unrecord = recorded.access.install();
   await ctx.plugin(Clients, { root: dir, mounts: builtinMounts(catalog) });
-  const services = new Services({ essential: essentialServices(catalog?.plugins), onUse: (plugin, name, member) => recorded.access.service(plugin, name, member), activate: (name) => activation.forService(name), remote });
+  const services = new Services({ essential: essentialServices(catalog?.plugins), onUse: (plugin, name, member) => recorded.access.service(plugin, name, member), activate: (name) => activation.forService(name), onEmit: (name, event, owner, deliver) => activation.forEvent(name, event, owner, deliver), remote });
   services.allowed = (who, name) => {
     const entry = who.ctx ? entryOf(who.ctx) : who.plugin && ctx.loader ? [...ctx.loader.entries()].find((item) => item.options.id === who.plugin) : null;
     const meta = entry?.options?.[SOURCE];
@@ -245,7 +245,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     if (rpc) accounts.attach(rpc);
   }
   const added = (restricted ? [] : extensions).map((extension) => {
-    const instance = extension.create({ dir, dataRoot, services, usage });
+    const instance = extension.create({ dir, dataRoot, services, usage, activation });
     instance.install?.(ctx);
     if (rpc) instance.attach?.(rpc);
     return [extension.name, instance];

@@ -50,10 +50,11 @@ function entryOptionsOf(ctx) {
 const listOf = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
 
 export class Services {
-  constructor({ essential = [], onUse = null, activate = null, remote = null } = {}) {
+  constructor({ essential = [], onUse = null, activate = null, onEmit = null, remote = null } = {}) {
     this.essential = new Set(essential);
     this.onUse = onUse;
     this.activate = activate;
+    this.onEmit = onEmit;
     this.remote = remote;
     this.root = null;
     this.allowed = null;
@@ -295,13 +296,13 @@ export class Services {
     if (!declared(provider.definition.events, event)) throw serviceError("no-event", `${name} declares no event ${String(event)}`);
     const current = this.providers.get(name) ?? this.builtins.get(name);
     if (!provider.active || current !== provider) return false;
-    if (typeof targetPlugin === "string" && targetPlugin) {
-      this.root.emit({ [Context.filter]: (ctx) => pluginId(ctx) === targetPlugin }, eventKey(name, event), data);
-      return true;
-    }
-    if (owned) this.root.emit({ [Context.filter]: owned.filter }, eventKey(name, event), data);
+    const target = typeof targetPlugin === "string" && targetPlugin ? targetPlugin : null;
+    const toPlugin = (plugin) => this.root.emit({ [Context.filter]: (ctx) => pluginId(ctx) === plugin }, eventKey(name, event), data);
+    if (target) toPlugin(target);
+    else if (owned) this.root.emit({ [Context.filter]: owned.filter }, eventKey(name, event), data);
     else provider.ctx.emit(eventKey(name, event), data);
-    this.toWindows(name, event, data, owned?.plugin ?? null);
+    if (!target) this.toWindows(name, event, data, owned?.plugin ?? null);
+    void this.onEmit?.(name, event, target ?? owned?.plugin ?? null, toPlugin)?.catch?.((error) => this.root?.logger("activation").warn(error));
     return true;
   }
 

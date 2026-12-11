@@ -56,9 +56,21 @@ export interface PluginUriTarget {
   url: string;
 }
 
+export type PluginUriOpenStatus = "bad-link" | "not-installed" | "disabled" | "unavailable" | "ok" | "delivered" | "not-listening";
+
+export interface PluginUriOpenResult {
+  status: PluginUriOpenStatus;
+  plugin?: string;
+  displayName?: { "zh-CN"?: string; en?: string } | null;
+  path?: string;
+  delivered?: number;
+}
+
 export interface PluginUriRouterHub {
   listening(plugin: string): boolean;
   open(url: string): Promise<{ plugin?: string; delivered: number }>;
+  target(url: unknown): PluginUriOpenResult;
+  handle(params: { url: unknown; check?: boolean }): Promise<PluginUriOpenResult>;
 }
 
 export interface AppHost {
@@ -77,6 +89,7 @@ export const SETTINGS_OPEN_EVENT: "settings.open";
 export const SETTINGS_OPENER_WINDOW: "island";
 export const SETUP_HINT_MAX: number;
 export const PLUGIN_URI_PREFIX: "fuyu://plugin/";
+export const PLUGIN_URI_OPEN: "uriOpen";
 export function parsePluginUri(url: unknown): PluginUriTarget | null;
 export function setupHint(hint: unknown): PluginSetup["hint"];
 export const ISLAND_REQUEST_EVENT: "island.request";

@@ -17,7 +17,12 @@ pub(crate) mod mobile_surface;
 pub(crate) mod mobile_surface_grants;
 pub(crate) mod node_import;
 mod node_status;
+pub(crate) mod notifications;
+#[cfg(windows)]
+mod notifications_toast;
 pub(crate) mod package_open;
+mod plugin_id_list;
+pub(crate) mod plugin_link;
 pub(crate) mod plugin_windows;
 mod plugin_windows_driver;
 pub(crate) mod pointer_grants;
@@ -573,6 +578,8 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     windows_manage::init(app);
     pointer_monitor::init(app);
     selection::init(app);
+    notifications::init(app);
+    plugin_link::init(app);
     mobile_surface::init(app);
     accounts::init(app);
     if !switched_on() {
@@ -743,6 +750,10 @@ macro_rules! tauri_commands {
             crate::plugin_kernel::mobile_surface::set_mobile_surface_grant,
             crate::plugin_kernel::mobile_surface::revoke_mobile_surface_grants,
             crate::plugin_kernel::mobile_surface::get_mobile_surface_audit,
+            crate::plugin_kernel::notifications::get_plugin_notification_mutes,
+            crate::plugin_kernel::notifications::set_plugin_notifications_enabled,
+            crate::plugin_kernel::plugin_link::get_plugin_link_approvals,
+            crate::plugin_kernel::plugin_link::revoke_plugin_link_approval,
         ] $($rest)*)
     };
 }

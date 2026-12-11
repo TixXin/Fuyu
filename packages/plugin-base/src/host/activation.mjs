@@ -1,3 +1,4 @@
+import { cronMatches } from "@fuyu/plugin-manifest";
 import { SOURCE } from "./sources.mjs";
 import { IMPORT_ERROR } from "./status.mjs";
 
@@ -6,12 +7,20 @@ export const DORMANT_REASON = "not started yet: the plugin asks to start only wh
 const RUNNING = 2;
 const FAILED = 3;
 const POLL_MS = 5;
+const MINUTE_MS = 60_000;
 
 function textOf(condition) {
   if (condition.kind === "service") return `service:${condition.service}`;
   if (condition.kind === "command") return `command:${condition.command}`;
   if (condition.kind === "window") return `window:${condition.window}`;
+  if (condition.kind === "event") return `event:${condition.service}#${condition.event}`;
+  if (condition.kind === "uri") return `uri:${condition.path}`;
+  if (condition.kind === "cron") return `cron:${condition.cron}`;
   return `schedule:${condition.minutes}m`;
+}
+
+export function uriCovers(condition, path) {
+  return condition.path === "*" || path === condition.path || path.startsWith(`${condition.path}/`);
 }
 
 export class Activation {
@@ -22,6 +31,8 @@ export class Activation {
     this.activated = new Map();
     this.timers = new Map();
     this.windows = new Set();
+    this.cronTimer = null;
+    this.cronMinute = null;
   }
 
   install(ctx) {
@@ -31,6 +42,8 @@ export class Activation {
       disposers.forEach((dispose) => dispose());
       for (const timer of this.timers.values()) clearTimeout(timer);
       this.timers.clear();
+      clearTimeout(this.cronTimer);
+      this.cronTimer = null;
     };
   }
 
@@ -62,6 +75,7 @@ export class Activation {
   }
 
   schedule(entry) {
+    if ((this.conditionsOf(entry) ?? []).some((condition) => condition.kind === "cron")) this.armCron();
     const id = entry?.options?.id;
     const minutes = (this.conditionsOf(entry) ?? []).filter((condition) => condition.kind === "schedule").map((condition) => condition.minutes);
     if (!id || this.timers.has(id) || minutes.length === 0) return;
@@ -71,6 +85,50 @@ export class Activation {
     }, Math.min(...minutes) * 60_000);
     timer.unref?.();
     this.timers.set(id, timer);
+  }
+
+  armCron() {
+    if (this.cronTimer || !this.ctx) return;
+    const now = this.now();
+    const timer = setTimeout(() => {
+      this.cronTimer = null;
+      void this.tickCron(new Date(this.now()));
+      if (this.matching((condition) => condition.kind === "cron").length > 0) this.armCron();
+    }, MINUTE_MS - (now % MINUTE_MS) + 50);
+    timer.unref?.();
+    this.cronTimer = timer;
+  }
+
+  tickCron(date) {
+    const minute = Math.floor(date.getTime() / MINUTE_MS);
+    if (minute === this.cronMinute) return Promise.resolve([]);
+    this.cronMinute = minute;
+    const started = [];
+    for (const entry of this.matching((condition) => condition.kind === "cron")) {
+      const condition = this.conditionsOf(entry).find((item) => item.kind === "cron" && cronMatches(item.fields, date));
+      if (condition) started.push(this.activate(entry.options.id, `cron:${condition.cron}`).then((ok) => [entry.options.id, ok]));
+    }
+    return Promise.all(started);
+  }
+
+  forEvent(service, event, owner = null, deliver = null) {
+    const found = this.matching((condition) => condition.kind === "event" && condition.service === service && condition.event === event).filter((entry) => !owner || entry.options.id === owner);
+    if (found.length === 0) return null;
+    return Promise.all(
+      found.map(async (entry) => {
+        const id = entry.options.id;
+        const ok = await this.activate(id, `event:${service}#${event}`);
+        if (ok) deliver?.(id);
+        return [id, ok];
+      }),
+    );
+  }
+
+  forUri(plugin, path) {
+    const entry = this.entryOf(plugin);
+    if (!entry || !this.dormant(entry)) return null;
+    const condition = this.conditionsOf(entry).find((item) => item.kind === "uri" && uriCovers(item, path));
+    return condition ? this.activate(plugin, `uri:${condition.path}`) : null;
   }
 
   matching(test) {

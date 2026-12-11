@@ -2,6 +2,7 @@ import { en as enPage, zhCN as zhPage, type SettingsPluginPageText } from "./plu
 import { en as enMarket, zhCN as zhMarket, type SettingsPluginMarketText } from "./pluginMarket.ts";
 import { enMobileGrant, zhMobileGrant, type PluginMobileGrantText } from "./pluginMobileGrant.ts";
 import { enPointerGrant, zhPointerGrant, type PluginPointerGrantText } from "./pluginPointerGrant.ts";
+import { enPluginNotifications, zhPluginNotifications, type PluginNotificationsText } from "./pluginNotifications.ts";
 import { enSelectionGrant, zhSelectionGrant, type PluginSelectionGrantText } from "./pluginSelectionGrant.ts";
 
 export type PluginHostState = "running" | "waiting" | "failed" | "disabled" | "auto-disabled" | "safe-mode" | "bisect" | "loading" | "stopped" | "unloading" | "dormant";
@@ -152,6 +153,7 @@ export type SettingsPluginHostText = {
   };
   pointerGrant: PluginPointerGrantText;
   selectionGrant: PluginSelectionGrantText;
+  notifications: PluginNotificationsText;
   mobileGrant: PluginMobileGrantText;
 };
 
@@ -368,6 +370,7 @@ export const zhCN: SettingsPluginHostText = {
   },
   pointerGrant: zhPointerGrant,
   selectionGrant: zhSelectionGrant,
+  notifications: zhPluginNotifications,
   mobileGrant: zhMobileGrant,
 };
 
@@ -584,5 +587,6 @@ export const en: SettingsPluginHostText = {
   },
   pointerGrant: enPointerGrant,
   selectionGrant: enSelectionGrant,
+  notifications: enPluginNotifications,
   mobileGrant: enMobileGrant,
 };
