@@ -335,6 +335,9 @@ pub fn set_island_interaction(
                             || previous_state.tuck_lip_height != state.tuck_lip_height))),
         )?;
     }
+    if matches!(previous_state.mode, IslandMode::Expanded) != matches!(state.mode, IslandMode::Expanded) {
+        taskbar::mode_changed(&window, state);
+    }
     if !state.is_dragging {
         focus::island_mode_synced(&window, matches!(state.mode, IslandMode::Expanded));
     }

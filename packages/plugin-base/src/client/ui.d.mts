@@ -150,6 +150,12 @@ export interface FuyuPortalProps {
  * them off. The children keep the slot's theme variables (`--fuyu-plugin-*`), its light or dark scheme and React
  * context. Window code cannot import `react-dom`; this is the way out of the slot. Popover, Menu, Dialog and Toast
  * already use it; position what you draw yourself with `position: fixed`.
+ *
+ * On the desktop widget canvas (`desktop.widget/v1`) the layer is drawn over the whole canvas, outside the card. Only
+ * what the canvas knows about takes the mouse there: while a Popover, Menu or Dialog is open the whole canvas does, so a
+ * click outside closes it; for your own content only its outermost elements do and the rest of the desktop stays
+ * click-through. Mark your own menu's outermost element `data-fuyu-hit-overlay="capture"` to make the whole canvas take
+ * clicks while it is shown.
  * @since 0.3.17-beta.5
  */
 export declare function FuyuPortal(props: FuyuPortalProps): ReactElement;

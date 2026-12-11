@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "../../../i18n";
 import { copyMessageText } from "../../../lib/api";
 import type { MessageNotice } from "../../../lib/settings/types";
@@ -38,7 +38,7 @@ export function useIslandBanner({ messageNotice, notices, mode, isTucked, quiet,
   const incoming = usesBanner && preview && !preview.mediaControls ? bannerMessage(preview, notices, otpEnabled, t.copyCode) : null;
   const [hovered, setHovered] = useState(false);
   const { banner, close } = useMessageBanner(usesBanner && !quiet && mode === "collapsed" && !isTucked, incoming, hovered);
-  const bannerRef = useRef<HTMLDivElement | null>(null);
+  const [bannerElement, bannerRef] = useState<HTMLDivElement | null>(null);
   const showing = banner !== null;
 
   useEffect(() => {
@@ -59,7 +59,7 @@ export function useIslandBanner({ messageNotice, notices, mode, isTucked, quiet,
   }, [showing, host]);
 
   useEffect(() => {
-    const element = bannerRef.current;
+    const element = bannerElement;
     if (!showing || !element) return;
     const send = () => {
       const rect = element.getBoundingClientRect();
@@ -69,12 +69,14 @@ export function useIslandBanner({ messageNotice, notices, mode, isTucked, quiet,
     const observer = new ResizeObserver(send);
     observer.observe(element);
     element.addEventListener("animationend", send);
+    window.addEventListener("resize", send);
     return () => {
       observer.disconnect();
       element.removeEventListener("animationend", send);
+      window.removeEventListener("resize", send);
       void host.setBannerRect(null).catch(() => undefined);
     };
-  }, [showing, host]);
+  }, [showing, bannerElement, host]);
 
   const open = useCallback(() => {
     const message = banner?.message;

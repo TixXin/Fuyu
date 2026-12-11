@@ -199,7 +199,7 @@ pub(crate) fn reported() -> IslandTaskbar {
 
 fn stage_on_bar(state: DockState, island: (i32, i32), stage: (i32, i32)) -> Option<(i32, i32)> {
     let rect = slot_on_bar(state)?;
-    let x = rect.right - (island.0 + stage.0) / 2;
+    let x = rect.right - (rect.right - rect.left + stage.0) / 2;
     let y = (rect.top + rect.bottom + island.1) / 2 - stage.1;
     Some((x, y))
 }
@@ -227,7 +227,7 @@ pub(super) fn stage_position(
     let scale = screen::monitor_scale(monitor);
     let space = dock.filter(|_| held.is_none() && placed.is_some()).and_then(|dock| panel_space(dock, island.1, scale));
     set_panel(space);
-    taskbar_host::set_raised(window, placed.is_some() && matches!(state.mode, IslandMode::Expanded));
+    taskbar_host::set_raised(window, raised(placed.is_some(), state.mode));
     let css = |value: i32| (f64::from(value) / scale.max(0.1)).round().max(0.0) as u32;
     report(window, IslandTaskbar {
         docked: true,
@@ -238,6 +238,14 @@ pub(super) fn stage_position(
         room_right: space.map_or(0, |space| css(space.room_right)),
     });
     placed
+}
+
+pub(super) fn mode_changed(window: &WebviewWindow, state: IslandWindowState) {
+    taskbar_host::set_raised(window, raised(wanted(state) && reported().placed, state.mode));
+}
+
+fn raised(placed: bool, mode: IslandMode) -> bool {
+    placed && matches!(mode, IslandMode::Expanded)
 }
 
 #[tauri::command]
@@ -263,6 +271,21 @@ mod tests {
         let (x, y) = stage_on_bar(shown(2800, 3200), (400, 44), (1200, 900)).unwrap();
         assert_eq!(x + (1200 - 400) / 2 + 400, 3200);
         assert_eq!(y + 900 - 44 / 2, 2130);
+    }
+
+    #[test]
+    fn a_slot_not_yet_resized_keeps_the_island_where_it_is() {
+        let before = stage_on_bar(shown(2800, 3200), (400, 44), (1200, 900)).unwrap();
+        assert_eq!(stage_on_bar(shown(2800, 3200), (520, 44), (1200, 900)).unwrap(), before);
+        let (x, _) = stage_on_bar(shown(2680, 3200), (520, 44), (1200, 900)).unwrap();
+        assert_eq!(x + (1200 - 520) / 2 + 520, 3200);
+    }
+
+    #[test]
+    fn only_an_open_island_on_the_bar_stays_raised() {
+        assert!(raised(true, IslandMode::Expanded));
+        assert!(!raised(true, IslandMode::Collapsed));
+        assert!(!raised(false, IslandMode::Expanded));
     }
 
     #[test]

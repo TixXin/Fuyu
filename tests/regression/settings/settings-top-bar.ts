@@ -2,6 +2,7 @@ import { act } from "react";
 import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
 import { until } from "../shared/pollUntil";
 import { islandTopInset } from "../shared/settingsMocks";
+import { checkPositionRowsFit } from "./settings-position-fit";
 
 function topBarRow() {
   return [...document.querySelectorAll<HTMLElement>(".settings-row")].find(
@@ -45,6 +46,7 @@ export async function checkTopBarPlacement(
       "Choosing Over the top bar saves notch placement and aligns the diagram island flush with the top",
     );
     await act(async () => { optionButton("放在顶部栏下面")?.click(); });
+    await checkPositionRowsFit(check);
   } finally {
     islandTopInset.value = false;
   }

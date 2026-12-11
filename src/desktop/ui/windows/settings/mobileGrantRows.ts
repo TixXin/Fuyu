@@ -1,11 +1,18 @@
 import type { MobileDeclaredPlugin } from "@fuyu/plugin-services";
 import type { MobileSurfaceGrant, MobileSurfaceLevel } from "../../features/plugin-kernel/mobile-surface/api";
-import type { PluginMobileGrantText } from "../../i18n/sections/settings/pluginMobileGrant.ts";
+import type { MobileBuiltinGrantText, PluginMobileGrantText } from "../../i18n/sections/settings/pluginMobileGrant.ts";
 
 export const MOBILE_GATEWAY_ID = "@fuyu/mobile-bridge";
 const CLIPBOARD = "builtin:clipboard";
 const DESKTOP = "builtin:desktop";
 const ORDER: readonly MobileSurfaceLevel[] = ["read", "write", "control"];
+const PANELS = [
+  ["builtin:media", "media", "write"],
+  ["builtin:system", "system", "control"],
+  ["builtin:timers", "timers", "write"],
+  ["builtin:file-shelf", "files", "write"],
+  ["builtin:actions", "actions", "control"],
+] as const;
 
 export type MobileGrantSwitch = {
   key: string;
@@ -61,6 +68,20 @@ function desktopOwner(grants: MobileSurfaceGrant[], text: PluginMobileGrantText)
   };
 }
 
+function panelOwner(grants: MobileSurfaceGrant[], pluginId: string, copy: MobileBuiltinGrantText, act: "write" | "control"): MobileGrantOwner {
+  const grant = grantOf(grants, pluginId);
+  return {
+    pluginId,
+    title: copy.title,
+    builtin: true,
+    anyGranted: grant.read || grant.write || grant.control,
+    switches: [
+      { key: "read", level: "read", revokeLevel: "read", ...copy.read, granted: grant.read, confirm: false },
+      { key: act, level: act, revokeLevel: act, ...copy.act, granted: grant.read && grant[act], confirm: act === "control" },
+    ],
+  };
+}
+
 function pluginOwner(declared: MobileDeclaredPlugin, grants: MobileSurfaceGrant[], text: PluginMobileGrantText, locale: string): MobileGrantOwner {
   const grant = grantOf(grants, declared.plugin);
   const top = Math.max(0, ...declared.surfaces.map((surface) => ORDER.indexOf(surface.level)));
@@ -76,7 +97,10 @@ function pluginOwner(declared: MobileDeclaredPlugin, grants: MobileSurfaceGrant[
 
 export function mobileGrantOwners(viewing: string, declared: MobileDeclaredPlugin[], grants: MobileSurfaceGrant[], text: PluginMobileGrantText, locale: string): MobileGrantOwner[] {
   const plugins = declared.map((plugin) => pluginOwner(plugin, grants, text, locale));
-  if (viewing === MOBILE_GATEWAY_ID) return [clipboardOwner(grants, text), desktopOwner(grants, text), ...plugins];
+  if (viewing === MOBILE_GATEWAY_ID) {
+    const panels = PANELS.map(([pluginId, key, act]) => panelOwner(grants, pluginId, text[key], act));
+    return [clipboardOwner(grants, text), ...panels, desktopOwner(grants, text), ...plugins];
+  }
   return plugins.filter((owner) => owner.pluginId === viewing);
 }
 

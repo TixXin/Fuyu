@@ -8,7 +8,8 @@ import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell"
 import { useLatestMessagePreview } from "../../../src/desktop/ui/features/messages/island/useLatestMessagePreview";
 import { useIslandBanner } from "../../../src/desktop/ui/features/messages/island/useIslandBanner";
 import { islandHost } from "../../../src/desktop/ui/windows/island/islandHost";
-import { MessageBanner } from "../../../src/desktop/ui/features/messages/banner/MessageBanner";
+import { SlotView } from "../../../src/desktop/ui/features/plugin-kernel/SlotView";
+import { overlaySlot } from "../../../src/desktop/ui/windows/island/slots/overlay";
 import { useQQNotifications } from "../../../src/desktop/ui/features/messages/qq-notifications/QQNotifications";
 import { useWeChatReminders } from "../../../src/desktop/ui/features/messages/wechat/WeChatReminders";
 import { useImSources } from "../../../src/desktop/ui/features/messages/im-sources/useImSources";
@@ -86,7 +87,8 @@ function Fixture() {
     onOpenMessages: (source) => { openedSource = source; },
     host: islandHost,
   });
-  useFixtureLines({ messages: { qq: qq, wechat: wechat, mail: qqMail, plugin: plugins, im: imSources, preview: banner.barPreview, open: (source) => { openedSource = source; } }, agents: null, status: { state: "idle", label: "AI Agent 空闲或已完成" }, todoTitle: "剩余3个待办" });
+  const bannerView = banner.banner && { banner: banner.banner, bannerRef: banner.bannerRef, onOpen: banner.open, onClose: banner.close, onAction: banner.runAction };
+  useFixtureLines({ messages: { qq: qq, wechat: wechat, mail: qqMail, plugin: plugins, im: imSources, preview: banner.barPreview, banner: bannerView, open: (source) => { openedSource = source; } }, agents: null, status: { state: "idle", label: "AI Agent 空闲或已完成" }, todoTitle: "剩余3个待办" });
   const grow = useIslandContributed((state) => state.summaryGrow);
   const stage = {
     "--collapsed-island-width": `${Math.min(520, 300 + (grow?.width ?? 0))}px`,
@@ -102,7 +104,7 @@ function Fixture() {
       onResetPosition={() => {}} minimizesToTray onMinimize={() => {}} onOpenSettings={() => {}} onOpenTranslator={() => {}} onTuck={() => {}} onReveal={() => {}} pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}>
       <span>待办清单</span>
     </IslandShell>
-    {banner.banner && <MessageBanner banner={banner.banner} bannerRef={banner.bannerRef} onOpen={banner.open} onClose={banner.close} onAction={banner.runAction} />}
+    <SlotView slot={overlaySlot} select={(items) => items.filter((item) => item.id === "messages.banner")} />
   </div>;
 }
 

@@ -12,6 +12,12 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-11 | Mac | #1960 | 27 | 约 1 小时 10 分 | 2 小时 15 分 | 3 | autoland 在 a0f221802、39bdbf819 上两次挂：430f44e90（E119.21）声明了 plugin-config/v1 setSecret 但提供方没实现，8 个插件回归页超时，ee9dfbe5f 补；6ca723529（E119.16）新文档没进 docs 索引，ade673f00 补；推手的验证排在 autoland 后面等了约 25 分 | 无 |
+| 2026-12-11 | Mac | #1955 | 3 | 约 25 分 | 30 分 | 2 | 首轮插件 CLI 截图测试偶发（浏览器关了 DevTools 管道），只重跑 verify 就过 | 无 |
+| 2026-12-11 | Mac | — | 24 | 约 49 分 | 45 分 | 1 | mq:verify 39bdbf819 没过：verify、regression、ci；这一批到 39bdbf819，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-11T14-11-56-891Z-39bdbf819.log | autoland |
+| 2026-12-11 | Mac | — | 19 | 约 29 分 | 10 分 | 1 | mq:verify a0f221802 没过：verify、regression、ci；这一批到 a0f221802，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-11T13-52-12-077Z-a0f221802.log | autoland |
+| 2026-12-11 | Mac | #1958 | 10 | 约 33 分 | 21 分 | 1 | 无 | autoland |
+| 2026-12-11 | Mac | — | 3 | 约 17 分 | 15 分 | 1 | mq:verify f12c0b7c7 没过：verify；这一批到 f12c0b7c7，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-11T12-46-33-635Z-f12c0b7c7.log | autoland |
 | 2026-12-11 | Mac | #1954 | 5 | 约 20 分 | 22 分 | 1 | 无 | c1a10bb7c、ded270164 改 Rust，先验后推；E119 P0 的提交至此推完 |
 | 2026-12-11 | Mac | #1953 | 4 | 约 13 分 | 14 分 | 1 | 无 | 只改文档（E119.3、E119.4、B121），`--unverified` 推 |
 | 2026-12-11 | Mac | #1952 | 2 | 约 15 分 | 16 分 | 1 | 无 | SDK 2.4.0 版本号（E119.2），`--unverified` 推；合入后由 SDK 会话打 sdk-v2.4.0 标签发 npm |
