@@ -107,6 +107,7 @@ export class MobileClient {
       let state = null;
       let finished = false;
       let inflight = null;
+      let hello = null;
       const timer = this.schedule(() => done(new HandshakeError("TIMEOUT", "desktop did not answer")), this.handshakeTimeoutMs);
       const done = (error, result) => {
         if (finished) return;
@@ -122,6 +123,10 @@ export class MobileClient {
       };
       ws.onmessage = (event) => {
         const message = parse(event.data);
+        if (hello && link.kind === "relay" && message?.type === "peer-joined" && message.deviceId === this.desktop.id) {
+          ws.send(hello);
+          return;
+        }
         if (!state || message?.type !== "cipher" || !["welcome", "denied"].includes(handshakeKind(message))) return;
         inflight = finishHello(state, message).then((result) => done(null, result), (error) => done(error));
       };
@@ -131,9 +136,10 @@ export class MobileClient {
         else closed();
       };
       createHello({ identity: this.identity, desktop: this.desktop, deviceId: this.deviceId, deviceName: this.deviceName, pairingToken })
-        .then((hello) => {
-          state = hello.state;
-          ws.send(JSON.stringify(hello.envelope));
+        .then((made) => {
+          state = made.state;
+          hello = JSON.stringify(made.envelope);
+          ws.send(hello);
         })
         .catch((error) => done(error));
     });

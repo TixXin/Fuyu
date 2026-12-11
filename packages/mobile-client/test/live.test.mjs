@@ -74,3 +74,26 @@ test("when the direct addresses are dead the phone reaches the desktop through t
   await waitFor(() => events.length === 1);
   client.close();
 });
+
+test("a phone that reaches the relay while the desktop is away finishes the handshake as soon as the desktop joins", async (t) => {
+  const relay = createRelayServer({ env: {}, config: { port: 0, host: "127.0.0.1" } });
+  const { port } = await relay.listen();
+  t.after(() => relay.close());
+  const { gateway, desktop } = await memoryDesktop();
+  const relayUrl = `ws://127.0.0.1:${port}/ws`;
+  const { token } = gateway.createPairingToken();
+  const client = await phone(desktop);
+  const connecting = client.connect([{ kind: "relay", url: relayUrl, room: "room-test-0002" }], { pairingToken: token });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+
+  const statuses = [];
+  const joinedAt = Date.now();
+  const desktopRelay = connectDesktopRelay({ gateway, url: relayUrl, room: "room-test-0002", desktopId: desktop.id, onStatus: (status) => statuses.push(status.state) });
+  t.after(() => desktopRelay.close());
+  const result = await connecting;
+  const took = Date.now() - joinedAt;
+  assert.equal(result.kind, "relay");
+  assert.ok(took < 1000, `answered ${took} ms after the desktop joined, the handshake timeout is ${client.handshakeTimeoutMs} ms`);
+  assert.deepEqual(await client.request("echo", { hi: 1 }), { hi: 1 });
+  client.close();
+});
