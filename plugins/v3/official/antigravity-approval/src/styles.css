@@ -37,6 +37,10 @@
   padding-left: 22px;
 }
 
+.fuyu-agy-approval__hint.is-error {
+  color: var(--fuyu-plugin-warning);
+}
+
 .fuyu-agy-approval__status {
   margin: 0;
   font-size: 12px;

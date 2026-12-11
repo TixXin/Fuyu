@@ -2,18 +2,20 @@ export const METHODS = { state: "state", setConfig: "setConfig" } as const;
 export const TOPICS = { state: "state" } as const;
 export const MAX_RECENT = 6;
 
-export type Verdict = "allow" | "deny" | "ask" | "skipped";
+export type Verdict = "allow" | "deny" | "ask" | "skipped" | "low" | "no-ai";
 
-export type ApprovalMode = "turbo" | "strict";
+export type ApprovalMode = "turbo" | "triage" | "strict";
+export const MODES: readonly ApprovalMode[] = ["turbo", "triage", "strict"];
 
 export interface ApprovalConfig {
   mode: ApprovalMode;
   skipReadOnly: boolean;
   followCliRules: boolean;
   allowPrefixes: string[];
+  allowCloudAi: boolean;
 }
 
-export const DEFAULT_CONFIG: ApprovalConfig = { mode: "turbo", skipReadOnly: true, followCliRules: true, allowPrefixes: [] };
+export const DEFAULT_CONFIG: ApprovalConfig = { mode: "turbo", skipReadOnly: true, followCliRules: true, allowPrefixes: [], allowCloudAi: false };
 export const MAX_PREFIXES = 50;
 export const MAX_PREFIX_LENGTH = 200;
 
@@ -25,8 +27,14 @@ export interface RecentCall {
 
 export type ProblemCode = "no-antigravity" | "no-approvals" | "start-failed";
 
+export interface AiState {
+  ready: boolean;
+  local: boolean;
+}
+
 export interface ApprovalState {
   config: ApprovalConfig;
+  ai: AiState | null;
   installed: boolean;
   problem: ProblemCode | null;
   recent: RecentCall[];
@@ -46,19 +54,20 @@ export function normalizePrefixes(raw: unknown): string[] | null {
 }
 
 function modeOf(source: Record<string, unknown>, base: ApprovalMode): ApprovalMode {
-  if (source.mode === "turbo" || source.mode === "strict") return source.mode;
+  if (MODES.includes(source.mode as ApprovalMode)) return source.mode as ApprovalMode;
   if (typeof source.enabled === "boolean") return source.enabled ? "strict" : "turbo";
   return base;
 }
 
 export function normalizeConfig(raw: unknown, base: ApprovalConfig = DEFAULT_CONFIG): ApprovalConfig {
   const source = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
-  const flag = (key: "skipReadOnly" | "followCliRules") => (typeof source[key] === "boolean" ? (source[key] as boolean) : base[key]);
+  const flag = (key: "skipReadOnly" | "followCliRules" | "allowCloudAi") => (typeof source[key] === "boolean" ? (source[key] as boolean) : base[key]);
   return {
     mode: modeOf(source, base.mode),
     skipReadOnly: flag("skipReadOnly"),
     followCliRules: flag("followCliRules"),
     allowPrefixes: normalizePrefixes(source.allowPrefixes) ?? base.allowPrefixes,
+    allowCloudAi: flag("allowCloudAi"),
   };
 }
 

@@ -1,13 +1,11 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
-import { DEFAULT_CONFIG, METHODS, normalizePrefixes, TOPICS, type ApprovalConfig, type ApprovalMode, type ApprovalState } from "./model.ts";
+import { DEFAULT_CONFIG, METHODS, MODES, normalizePrefixes, TOPICS, type ApprovalConfig, type ApprovalState } from "./model.ts";
 import { TEXT } from "./text.ts";
 import "./styles.css";
 
-const MODES: ApprovalMode[] = ["turbo", "strict"];
-
-const INITIAL: ApprovalState = { config: DEFAULT_CONFIG, installed: false, problem: null, recent: [], updatedAt: 0 };
+const INITIAL: ApprovalState = { config: DEFAULT_CONFIG, ai: null, installed: false, problem: null, recent: [], updatedAt: 0 };
 
 function Check({ label, hint, checked, disabled, radio, onChange }: { label: string; hint?: string; checked: boolean; disabled?: boolean; radio?: string; onChange: (on: boolean) => void }) {
   return (
@@ -54,7 +52,8 @@ export default function apply(ctx: Context) {
     };
 
     const { config } = state;
-    const strict = config.mode === "strict";
+    const checking = config.mode !== "turbo";
+    const aiReady = state.ai?.ready === true;
     const [prefixDraft, setPrefixDraft] = useState<string | null>(null);
     const savePrefixes = () => {
       if (prefixDraft === null) return;
@@ -74,20 +73,38 @@ export default function apply(ctx: Context) {
         <div className="fuyu-agy-approval__group" role="radiogroup" aria-label={copy.modeTitle}>
           <h3 className="fuyu-agy-approval__title">{copy.modeTitle}</h3>
           {MODES.map((mode) => (
-            <Check key={mode} radio="fuyu-agy-approval-mode" label={copy.modes[mode].label} hint={copy.modes[mode].hint} checked={config.mode === mode} onChange={(on) => on && patch({ mode })} />
+            <Fragment key={mode}>
+              <Check
+                radio="fuyu-agy-approval-mode"
+                label={copy.modes[mode].label}
+                hint={copy.modes[mode].hint}
+                checked={config.mode === mode}
+                disabled={mode === "triage" && !aiReady && config.mode !== "triage"}
+                onChange={(on) => on && patch({ mode })}
+              />
+              {mode !== "triage" ? null : !aiReady ? (
+                <p className="fuyu-agy-approval__hint fuyu-agy-approval__indent is-error">{copy.aiNotReady}</p>
+              ) : config.mode !== "triage" ? null : state.ai?.local ? (
+                <p className="fuyu-agy-approval__hint fuyu-agy-approval__indent">{copy.aiLocal}</p>
+              ) : (
+                <div className="fuyu-agy-approval__indent">
+                  <Check label={copy.allowCloudAi} hint={copy.allowCloudAiHint} checked={config.allowCloudAi} onChange={(allowCloudAi) => patch({ allowCloudAi })} />
+                </div>
+              )}
+            </Fragment>
           ))}
         </div>
 
         <div className="fuyu-agy-approval__group">
-          <Check label={copy.skipReadOnly} hint={copy.skipReadOnlyHint} checked={config.skipReadOnly} disabled={!strict} onChange={(skipReadOnly) => patch({ skipReadOnly })} />
-          <Check label={copy.followCliRules} hint={copy.followCliRulesHint} checked={config.followCliRules} disabled={!strict} onChange={(followCliRules) => patch({ followCliRules })} />
+          <Check label={copy.skipReadOnly} hint={copy.skipReadOnlyHint} checked={config.skipReadOnly} disabled={!checking} onChange={(skipReadOnly) => patch({ skipReadOnly })} />
+          <Check label={copy.followCliRules} hint={copy.followCliRulesHint} checked={config.followCliRules} disabled={!checking} onChange={(followCliRules) => patch({ followCliRules })} />
           <label className="fuyu-agy-approval__stack">
             <span>{copy.prefixes}</span>
             <textarea
               className="fuyu-agy-approval__prefixes"
               rows={3}
               spellCheck={false}
-              disabled={!strict}
+              disabled={!checking}
               placeholder={copy.prefixesPlaceholder}
               value={prefixDraft ?? config.allowPrefixes.join("\n")}
               onChange={(event) => setPrefixDraft(event.target.value)}

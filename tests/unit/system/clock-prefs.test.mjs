@@ -10,11 +10,11 @@ import {
 test("normalizeClockPrefs falls back on invalid values and keeps valid fields", () => {
   assert.deepEqual(normalizeClockPrefs(null), DEFAULT_CLOCK_PREFS);
   assert.deepEqual(
-    normalizeClockPrefs({ format: "12h", showSeconds: true, dateMode: "dateWeekday", clickAction: "none" }),
-    { format: "12h", showSeconds: true, dateMode: "dateWeekday", clickAction: "none" },
+    normalizeClockPrefs({ format: "12h", showSeconds: true, dateMode: "dateWeekday", clickAction: "none", periodSize: "small" }),
+    { format: "12h", showSeconds: true, dateMode: "dateWeekday", clickAction: "none", periodSize: "small" },
   );
   assert.deepEqual(
-    normalizeClockPrefs({ format: "bogus", showSeconds: "yes", dateMode: "bad", clickAction: "nope" }),
+    normalizeClockPrefs({ format: "bogus", showSeconds: "yes", dateMode: "bad", clickAction: "nope", periodSize: "huge" }),
     DEFAULT_CLOCK_PREFS,
   );
 });
@@ -41,4 +41,21 @@ test("formatClockChip formats 24h time with optional seconds and date modes", ()
   const withWeekday = formatClockChip(sample, { format: "24h", showSeconds: false, dateMode: "dateWeekday", clickAction: "calendar" }, "en-US");
   assert.ok(withWeekday.date.startsWith("12/09 "));
   assert.equal(withWeekday.time, "19:05");
+});
+
+test("12-hour time splits AM/PM from the digits, keeping where the locale puts it", () => {
+  const sample = new Date(2026, 11, 11, 17, 13, 47);
+  const prefs = { ...DEFAULT_CLOCK_PREFS, format: "12h", showSeconds: true };
+  const zh = formatClockChip(sample, prefs, "zh-CN");
+  assert.equal(zh.parts.period, "下午");
+  assert.equal(zh.parts.digits, "05:13:47");
+  assert.equal(zh.parts.periodFirst, true);
+  assert.equal(zh.time, "下午05:13:47");
+  const en = formatClockChip(sample, prefs, "en-US");
+  assert.equal(en.parts.period, "PM");
+  assert.equal(en.parts.digits, "05:13:47");
+  assert.equal(en.parts.periodFirst, false);
+  const day = formatClockChip(sample, { ...DEFAULT_CLOCK_PREFS, format: "24h" }, "zh-CN");
+  assert.deepEqual(day.parts, { period: "", digits: "17:13", periodFirst: false });
+  assert.equal(DEFAULT_CLOCK_PREFS.periodSize, "same");
 });

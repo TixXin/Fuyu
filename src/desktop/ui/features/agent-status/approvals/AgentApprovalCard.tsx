@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, CheckCheck, ShieldOff, SquareTerminal, X } from "lucide-react";
+import { handBackLabel } from "./handBackLabel";
 import { useTranslation } from "../../../i18n";
 import { focusAgentWindow, type AgentSessionSummary } from "../api";
 import { sessionProject } from "../sessionList";
@@ -86,7 +87,7 @@ export function AgentApprovalCard({
     ? [{ id: "terminal", label: labels.toCursor, icon: SquareTerminal, disabled: !armed, primary: true, shortcut: keyOf("terminal"), hint: labels.toCursorHint, onClick: toTerminal }]
     : [
       { id: "deny", label: labels.deny, icon: X, disabled: !armed, shortcut: keyOf("deny"), onClick: () => approvals.decide("deny") },
-      { id: "terminal", label: labels.terminal, icon: SquareTerminal, disabled: !armed, shortcut: keyOf("terminal"), hint: labels.terminalHint, onClick: toTerminal },
+      { id: "terminal", ...handBackLabel(session?.host, labels), disabled: !armed, shortcut: keyOf("terminal"), onClick: toTerminal },
       ...(rule ? [{ id: "always", label: labels.allowAlways, icon: CheckCheck, disabled: !armed, hint: labels.allowAlwaysHint(rule), onClick: () => approvals.decide("allowAlways") }] : []),
       { id: "allow", label: labels.allow, icon: Check, disabled: !armed, primary: true, shortcut: keyOf("allow"), onClick: () => approvals.decide("allow") },
     ];

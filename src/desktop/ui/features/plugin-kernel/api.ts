@@ -269,7 +269,15 @@ export type PluginSystemGrant = {
   updatedAt: number;
 };
 
-export type SystemControlAuditOutcome = "succeeded" | "denied" | "rateLimited" | "failed";
+export type SystemControlAuditOutcome =
+  | "succeeded"
+  | "denied"
+  | "rateLimited"
+  | "failed"
+  | "screenLocked"
+  | "restrictedApp"
+  | "stopped"
+  | "stale";
 
 export type SystemControlAuditEntry = {
   at: number;

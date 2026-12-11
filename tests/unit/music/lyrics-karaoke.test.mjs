@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { karaokeWords } from "../../../src/desktop/ui/features/media/lyrics/lrc.ts";
-import { karaokeLook } from "../../../src/desktop/ui/features/media/lyrics/lyricsSettings.ts";
+import { karaokeWords, lineKaraoke } from "../../../src/desktop/ui/features/media/lyrics/lrc.ts";
+import { karaokeLook, plainLyricLook } from "../../../src/desktop/ui/features/media/lyrics/lyricsSettings.ts";
 import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 
 test("a line's own word times are used as they are", () => {
@@ -65,4 +65,25 @@ test("following the cover colour tints the text and accent highlights, but never
     const settings = { ...base, lyricsKaraokeColor, lyricsCoverColor, lyricsKaraokeCustomColor: "#ff0000" };
     assert.equal(karaokeLook(settings, "#ffffff").lit, lit, `${lyricsKaraokeColor} with cover ${lyricsCoverColor}`);
   }
+});
+
+test("with word highlight off, a long island line still gets word timing so it can scroll, in one plain colour", () => {
+  const settings = normalizeSettings({ lyricsKaraoke: false });
+  const plain = plainLyricLook(settings);
+  const line = lineKaraoke({ timeMs: 0, text: "かまうふり どうでもいいふり" }, 4_000, { even: true, look: null, plain });
+  assert.ok(line);
+  assert.equal(line.look, plain);
+  assert.equal(line.look.lit, line.look.dim);
+  assert.equal(line.look.follow, true);
+  assert.equal(line.words.map((word) => word.text).join(""), "かまうふり どうでもいいふり");
+});
+
+test("with word highlight on but no fake fill, a line without word times scrolls plainly instead of being cut off", () => {
+  const settings = normalizeSettings({ lyricsKaraokeFallback: "none" });
+  const look = karaokeLook(settings);
+  const plain = plainLyricLook(settings);
+  assert.equal(lineKaraoke({ timeMs: 0, text: "没有逐字时间" }, 3_000, { even: false, look, plain }).look, plain);
+  const words = [{ startMs: 0, endMs: 500, text: "有" }];
+  assert.equal(lineKaraoke({ timeMs: 0, text: "有", words }, 3_000, { even: false, look, plain }).look, look);
+  assert.equal(lineKaraoke({ timeMs: 0, text: "没有" }, 3_000, null), undefined);
 });

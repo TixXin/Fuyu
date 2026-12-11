@@ -114,3 +114,7 @@ export function karaokeLook(settings: LyricsSettingValues, ink = "var(--task-tex
     follow: settings.lyricsKaraokeFollow,
   };
 }
+
+export function plainLyricLook(settings: LyricsSettingValues, ink = "var(--task-text-color, #fff)"): KaraokeLook {
+  return { fill: "smooth", lit: ink, dim: ink, glow: false, follow: settings.lyricsKaraoke ? settings.lyricsKaraokeFollow : true };
+}

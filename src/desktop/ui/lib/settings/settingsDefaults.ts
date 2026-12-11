@@ -93,6 +93,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   autoTuckHoldTodo: true,
   autoTuckHoldAgent: true,
   autoTuckHoldMusic: false,
+  musicWheelReverse: false,
   autoTuckHoldMessages: true,
   autoTuckRetract: true,
   autoTuckRetractDelayMs: DEFAULT_AUTO_TUCK_RETRACT_DELAY_MS,

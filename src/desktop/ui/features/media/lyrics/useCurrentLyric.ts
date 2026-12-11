@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { MediaState } from "../api";
-import { karaokeWords, longestLyric, lyricAt, playbackPosition, type LyricLine, type LyricWord } from "./lrc";
+import { lineKaraoke, longestLyric, lyricAt, playbackPosition, type LineKaraokeOptions, type LyricLine, type LyricWord } from "./lrc";
 import type { KaraokeLook } from "./lyricsSettings";
 
 export type CurrentLyric = {
@@ -20,7 +20,7 @@ export type KaraokeLine = {
   look: KaraokeLook;
 };
 
-export type KaraokeOptions = { even: boolean; look: KaraokeLook } | null;
+export type KaraokeOptions = LineKaraokeOptions<KaraokeLook> | null;
 
 const NONE: CurrentLyric = { text: null, index: -1, longest: "" };
 const LAST_LINE_MS = 12_000;
@@ -49,11 +49,11 @@ export function useCurrentLyric(lines: LyricLine[] | null, mediaState: MediaStat
   const longest = useMemo(() => (lines ? longestLyric(lines) : ""), [lines]);
   if (!lines || (!at && !ended)) return NONE;
   if (!at || at.index < 0 || !at.text) return { ...NONE, longest, intro: true };
-  const words = karaoke && at.index >= 0 && at.text ? karaokeWords(lines[at.index], at.nextAt, karaoke.even) : undefined;
+  const line = lineKaraoke(lines[at.index], at.nextAt, karaoke);
   return {
     text: at.text,
     index: at.index,
     longest,
-    ...(words && { karaoke: { words, positionMs: position, sampledAt: now, clock: `${mediaState.updatedAt}:${offsetMs}`, look: karaoke!.look } }),
+    ...(line && { karaoke: { words: line.words, positionMs: position, sampledAt: now, clock: `${mediaState.updatedAt}:${offsetMs}`, look: line.look } }),
   };
 }

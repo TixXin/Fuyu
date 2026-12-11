@@ -62,6 +62,7 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
     autoTuckHoldTodo: settings?.autoTuckHoldTodo !== false,
     autoTuckHoldAgent: settings?.autoTuckHoldAgent !== false,
     autoTuckHoldMusic: settings?.autoTuckHoldMusic === true,
+    musicWheelReverse: settings?.musicWheelReverse === true,
     autoTuckHoldMessages: settings?.autoTuckHoldMessages !== false,
     autoTuckRetract: settings?.autoTuckRetract !== false,
     autoTuckRetractDelayMs: typeof settings?.autoTuckRetractDelayMs === "number" && Number.isFinite(settings.autoTuckRetractDelayMs)

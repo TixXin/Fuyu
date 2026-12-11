@@ -27,11 +27,20 @@ export function ClockChip({ onOpenPage }: { onOpenPage?: (page: "calendar") => v
     };
   }, [hidden, prefs.showSeconds]);
 
-  const { date, time, full } = formatClockChip(new Date(now), prefs, locale);
+  const { date, time, full, parts } = formatClockChip(new Date(now), prefs, locale);
+  const period = parts.period && <span className={`clock-chip__period clock-chip__period--${prefs.periodSize}`}>{parts.period}</span>;
   const content = (
     <>
       {date && <span className="clock-chip__date">{date}</span>}
-      <span className="clock-chip__time">{time}</span>
+      {period ? (
+        <span className="clock-chip__time">
+          {parts.periodFirst && period}
+          {parts.digits}
+          {!parts.periodFirst && period}
+        </span>
+      ) : (
+        <span className="clock-chip__time">{time}</span>
+      )}
     </>
   );
 

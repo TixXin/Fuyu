@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Check, CheckCheck, Send, ShieldOff, SquareTerminal, Undo2, X } from "lucide-react";
+import { Check, CheckCheck, Send, ShieldOff, Undo2, X } from "lucide-react";
+import { handBackLabel } from "./handBackLabel";
 import { useTranslation } from "../../../i18n";
 import { focusAgentWindow, type AgentSessionSummary } from "../api";
 import { sessionProject } from "../sessionList";
@@ -83,7 +84,7 @@ export function AgentPlanCard({
       { id: "send", label: copy.send, icon: Send, disabled: !armed, primary: true, shortcut: keyOf("deny"), onClick: () => reject(feedback) },
     ]
     : [
-      { id: "terminal", label: labels.terminal, icon: SquareTerminal, disabled: !armed, shortcut: keyOf("terminal"), hint: labels.terminalHint, onClick: toTerminal },
+      { id: "terminal", ...handBackLabel(session?.host, labels), disabled: !armed, shortcut: keyOf("terminal"), onClick: toTerminal },
       { id: "reject", label: copy.reject, icon: Undo2, disabled: !armed, shortcut: keyOf("deny"), hint: copy.rejectHint, onClick: () => setFeedback("") },
       { id: "accept-edits", label: copy.acceptEdits, icon: CheckCheck, disabled: !armed, hint: copy.acceptEditsHint, onClick: () => approvals.decide("acceptEdits") },
       { id: "approve", label: copy.approve, icon: Check, disabled: !armed, primary: true, shortcut: keyOf("allow"), onClick: () => approvals.decide("allow") },

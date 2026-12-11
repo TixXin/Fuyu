@@ -1,13 +1,14 @@
 import { hostname } from "node:os";
 import type { Context } from "@fuyu/plugin-base";
-import { clipboardV1, mobileGrantsV1, secretsV1 } from "@fuyu/plugin-services";
+import { clipboardV1, messagesV1, mobileGrantsV1, secretsV1 } from "@fuyu/plugin-services";
 import { fingerprint, PAIRING_TTL_MS, type PairedDevice } from "../../../../../packages/mobile-client/src/index.mjs";
 import { clipboardSurface, forwardClipboard, type ClipboardClient } from "./clipboardSurface.ts";
 import { addBuiltinSurfaces } from "./builtinSurfaces.ts";
 import { bridgeServices } from "./handlers.ts";
 import { METHODS, TOPICS, normalizeConfig, type BridgeConfig, type BridgeState } from "./model.ts";
 import { provideFuyuMobile } from "./mobileService.ts";
-import { createPairPrompt } from "./pairPrompt.ts";
+import { bindLocale } from "./locale.ts";
+import { createPairPrompt, type PairNotices } from "./pairPrompt.ts";
 import { startRuntime, type Runtime } from "./runtime.ts";
 import { SurfaceHub, type GrantsClient } from "./surfaces.ts";
 import { ensureIdentity, readBook, readConfig, SECRET_ACCESS_CODE, writeBook, writeConfig, type SecretStore } from "./store.ts";
@@ -17,6 +18,7 @@ export const inject = {
   clients: null,
   activities: { required: false },
   settings: { required: false },
+  "messages/v1": { required: false },
   "secrets/v1": null,
   "agents/v1": { required: false },
   "agents.transcript/v1": { required: false },
@@ -41,6 +43,7 @@ function errorCode(error: unknown): string {
 }
 
 export function apply(ctx: Context) {
+  bindLocale(ctx);
   const services = bridgeServices(ctx);
   const hub = new SurfaceHub(ctx.services.get(mobileGrantsV1) as unknown as GrantsClient);
   const clipboard = ctx.services.get(clipboardV1) as unknown as ClipboardClient;
@@ -77,7 +80,7 @@ export function apply(ctx: Context) {
   });
 
   const publish = () => ctx.clients.publish(TOPICS.state, snapshot());
-  const prompt = createPairPrompt(ctx, () => publish());
+  const prompt = createPairPrompt(ctx, () => publish(), ctx.services.get(messagesV1) as unknown as PairNotices);
 
   const saveDevices = (devices: PairedDevice[]) => {
     book.devices = devices;

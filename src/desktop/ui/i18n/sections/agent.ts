@@ -231,6 +231,8 @@ export type AgentText = {
     allowAlwaysHint: (rule: string) => string;
     terminal: string;
     terminalHint: string;
+    backTo: (app: string) => string;
+    backToHint: (app: string) => string;
     toCursor: string;
     toCursorHint: string;
     copy: string;
@@ -553,6 +555,8 @@ export const zhCN: AgentText = {
     allowAlwaysHint: (rule) => `本次会话内不再询问：${rule}`,
     terminal: "到终端",
     terminalHint: "交回终端处理，并切换到它的窗口",
+    backTo: (app) => `回到 ${app}`,
+    backToHint: (app) => `交回 ${app} 处理，并切换到它的窗口`,
     toCursor: "去 Cursor",
     toCursorHint: "Cursor 里也会弹出确认，在那里点运行或跳过",
     copy: "复制",
@@ -879,6 +883,8 @@ export const en: AgentText = {
     allowAlwaysHint: (rule) => `Don't ask again this session: ${rule}`,
     terminal: "Terminal",
     terminalHint: "Hand it back to the terminal and switch to its window",
+    backTo: (app) => `Back to ${app}`,
+    backToHint: (app) => `Hand it back to ${app} and switch to its window`,
     toCursor: "Open Cursor",
     toCursorHint: "Cursor also prompts; run or skip it there",
     copy: "Copy",

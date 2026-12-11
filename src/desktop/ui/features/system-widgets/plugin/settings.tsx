@@ -4,7 +4,7 @@ import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRo
 import { useTranslation } from "../../../i18n";
 import { islandItemStyleId, islandItemStyles } from "../../plugin-kernel/settingsSlots";
 import type { BatteryCollapsedMode } from "../batteryPrefs";
-import { CLOCK_CLICK_ACTIONS, CLOCK_DATE_MODES, CLOCK_FORMATS, type ClockClickAction, type ClockDateMode, type ClockFormat } from "../clockPrefs";
+import { CLOCK_CLICK_ACTIONS, CLOCK_DATE_MODES, CLOCK_FORMATS, CLOCK_PERIOD_SIZES, type ClockClickAction, type ClockDateMode, type ClockFormat, type ClockPeriodSize } from "../clockPrefs";
 import { useBatteryPrefs } from "../useBatteryPrefs";
 import { useClockPrefs } from "../useClockPrefs";
 import { BATTERY_ITEM, CLOCK_ITEM } from "./islandState";
@@ -59,6 +59,21 @@ function ClockStyleRows() {
           />
         }
       />
+      {prefs.format !== "24h" && (
+        <SettingsRow
+          title={t.periodSize}
+          hint={t.periodSizeHint}
+          indent
+          control={
+            <SettingsChoice<ClockPeriodSize>
+              value={prefs.periodSize}
+              options={CLOCK_PERIOD_SIZES.map((value) => ({ value, label: t.periodSizes[value] }))}
+              ariaLabel={t.periodSize}
+              onChange={(periodSize) => setPrefs({ ...prefs, periodSize })}
+            />
+          }
+        />
+      )}
       <SettingsToggleRow
         title={t.showSeconds}
         hint={t.showSecondsHint}

@@ -51,6 +51,7 @@ export function MusicPlayerPanel({
     lyricsTaskbar?: boolean;
     lyricsKaraoke?: boolean;
     lyricsCoverColor?: boolean;
+    musicWheelReverse?: boolean;
   };
   lyrics?: PlayingLyrics;
   onAlignLyrics?: (positionMs: number) => void;
@@ -192,7 +193,7 @@ export function MusicPlayerPanel({
       </div>
 
       {mediaState.durationMs > 0 ? (
-        <MusicProgress mediaState={mediaState} onSeek={onSeek} />
+        <MusicProgress mediaState={mediaState} onSeek={onSeek} reverseWheel={lyricsSettings.musicWheelReverse === true} />
       ) : estimate && lyrics ? (
         <p className="music-player__estimate">
           <span>{estimate === "unsure" ? t.music.estimate.unsure : t.music.estimate.timed}</span>

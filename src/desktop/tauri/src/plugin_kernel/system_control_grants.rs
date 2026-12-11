@@ -44,6 +44,10 @@ pub enum SystemControlAuditOutcome {
     Denied,
     RateLimited,
     Failed,
+    ScreenLocked,
+    RestrictedApp,
+    Stopped,
+    Stale,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

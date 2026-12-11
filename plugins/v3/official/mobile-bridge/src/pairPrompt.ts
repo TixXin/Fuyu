@@ -5,6 +5,8 @@ import { TEXT } from "./text.ts";
 
 export const PAIR_REQUEST_WAIT_MS = 60_000;
 export const PAIR_ACTIVITY = "pair-request";
+export const PAIR_NOTICE_SOURCE = "@fuyu/mobile-bridge:pair";
+const PLUGIN_ID = "@fuyu/mobile-bridge";
 const ALLOW = "allow";
 const DENY = "deny";
 
@@ -20,7 +22,15 @@ export interface PairPrompt {
   view(): PairRequestView | null;
 }
 
+export interface PairNotices {
+  notify(params: { source: string; pluginId: string; title: string; body: string; durationMs: number; actions: string[] }): Promise<unknown>;
+  on(event: "action", listener: (event: { pluginId: string; action: string }) => void): unknown;
+}
+
 type Pending = PairRequestView & { settle(allow: boolean): void };
+
+const ALLOW_LABELS = new Set(Object.values(TEXT).map((copy) => copy.requestAllow));
+const DENY_LABELS = new Set(Object.values(TEXT).map((copy) => copy.requestDeny));
 
 function quietly(run: () => unknown) {
   try {
@@ -30,7 +40,7 @@ function quietly(run: () => unknown) {
   }
 }
 
-export function createPairPrompt(ctx: Context, changed: () => void): PairPrompt {
+export function createPairPrompt(ctx: Context, changed: () => void, notices: PairNotices | null = null): PairPrompt {
   let pending: Pending | null = null;
 
   const answer = (allow: boolean) => {
@@ -45,12 +55,33 @@ export function createPairPrompt(ctx: Context, changed: () => void): PairPrompt 
     }),
   );
 
+  quietly(() =>
+    notices?.on("action", ({ pluginId, action }) => {
+      if (pluginId !== PLUGIN_ID) return;
+      if (ALLOW_LABELS.has(action)) answer(true);
+      else if (DENY_LABELS.has(action)) answer(false);
+    }),
+  );
+
+  const noticeShown = async (title: string, body: string, actions: string[]) => {
+    if (!notices) return false;
+    try {
+      const result = (await notices.notify({ source: PAIR_NOTICE_SOURCE, pluginId: PLUGIN_ID, title, body, durationMs: PAIR_REQUEST_WAIT_MS, actions })) as { shown?: unknown } | null;
+      return result?.shown !== false;
+    } catch {
+      return false;
+    }
+  };
+
   const show = async (request: PairRequest) => {
     const copy = TEXT[currentLocale()];
+    const title = copy.requestTitle(request.name).slice(0, 120);
+    const body = copy.requestBody(request.code);
+    if (await noticeShown(title, body, [copy.requestAllow, copy.requestDeny])) return;
     try {
       await ctx.activities.start(PAIR_ACTIVITY, {
-        title: copy.requestTitle(request.name).slice(0, 120),
-        body: copy.requestBody(request.code),
+        title,
+        body,
         state: "waiting",
         icon: "bell",
         buttons: [

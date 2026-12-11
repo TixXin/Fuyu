@@ -58,6 +58,9 @@ mockIPC(
 const sessions: AgentSessionSummary[] = [{
   provider: "claudeCode", sessionId: "s1", cwd: "E:\\Projects\\fuyu", title: "岛上审批", model: null, effort: null,
   phase: "waiting", lastMessage: null, updatedAt: 0, host: null, turnStartedAt: null,
+}, {
+  provider: "claudeCode", sessionId: "s-app", cwd: "E:\\Projects\\fuyu", title: "桌面 App 里的会话", model: null, effort: null,
+  phase: "waiting", lastMessage: null, updatedAt: 0, host: { name: "Claude", exe: null, kind: "app" }, turnStartedAt: null,
 }];
 
 type Island = { mode: "collapsed" | "expanded"; page: string };
@@ -271,7 +274,7 @@ try {
     send(request(name, "s1", { kind: "question", toolName: "AskUserQuestion", toolInput: { questions } }));
   const option = (label: string, nth = 0) => {
     const item = document.querySelectorAll("#fixture .agent-question__item")[nth];
-    return [...(item?.querySelectorAll<HTMLButtonElement>(".agent-question__option") ?? [])].find((entry) => entry.textContent?.endsWith(label));
+    return [...(item?.querySelectorAll<HTMLButtonElement>(".agent-question__option") ?? [])].find((entry) => entry.querySelector(".agent-question__option-label")?.textContent === label);
   };
   const press = (key: string, target: EventTarget = window) =>
     act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
@@ -282,9 +285,11 @@ try {
   check(document.querySelector("#fixture .agent-question__text")?.textContent === `饮品${DRINK}`, "卡片显示问题和标题");
   await until(() => hotkeys.join() === "Ctrl+Alt+E");
   check(hotkeys.join() === "Ctrl+Alt+E", "提问卡片只注册「到终端」的全局快捷键");
-  await press("2");
+  check(option("咖啡")?.querySelector(".agent-question__option-desc")?.textContent === "提神" && document.querySelector("#fixture .agent-question__options--detailed"), "选项有说明时直接写在选项下面，不只放在悬停提示里");
+  check([...document.querySelectorAll("#fixture .agent-question__key")].map((key) => key.textContent).join() === "A,B", "选项用 A、B 编号，和 Agent 自己的问答卡一致");
+  await press("b");
   await until(() => last(decisions) === "a1:answer");
-  check(last(decisions) === "a1:answer" && answered?.[DRINK] === "茶", "只有一个单选问题时，按数字键直接提交那个选项");
+  check(last(decisions) === "a1:answer" && answered?.[DRINK] === "茶", "只有一个单选问题时，按字母键直接提交那个选项");
 
   await ask("a2", [drink, extras]);
   await until(() => !button("到终端")?.disabled);
@@ -314,6 +319,12 @@ try {
   await click(button("到终端"));
   await until(() => last(decisions) === "a4:terminal" && current() === null && island.mode === "collapsed");
   check(last(decisions) === "a4:terminal" && current() === null && island.mode === "collapsed", "提问也能交回终端，处理完岛屿收起");
+
+  await send(request("a5", "s-app", { kind: "question", toolName: "AskUserQuestion", toolInput: { questions: [drink] } }));
+  await until(() => !button("回到 Claude")?.disabled);
+  check(button("回到 Claude") && !button("到终端"), "会话跑在桌面 App 里时，交回按钮写「回到 Claude」，不写「到终端」");
+  await click(button("回到 Claude"));
+  await until(() => last(decisions) === "a5:terminal" && current() === null && island.mode === "collapsed");
 
   await send(request("p-plugin", "s1"));
   await until(() => island.mode === "expanded" && current() === "p-plugin");

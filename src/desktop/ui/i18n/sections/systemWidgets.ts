@@ -30,6 +30,9 @@ export type SystemWidgetsText = {
     format: string;
     formatHint: string;
     formats: { system: string; "24h": string; "12h": string };
+    periodSize: string;
+    periodSizeHint: string;
+    periodSizes: { same: string; medium: string; small: string };
     showSeconds: string;
     showSecondsHint: string;
     dateMode: string;
@@ -97,6 +100,9 @@ export const zhCN: SystemWidgetsText = {
     format: "时间格式",
     formatHint: "控制收起条内置时钟使用 24 小时制、12 小时制或跟随系统。",
     formats: { system: "跟随系统", "24h": "24 小时", "12h": "12 小时" },
+    periodSize: "上午/下午字号",
+    periodSizeHint: "12 小时制时「上午」「下午」（AM/PM）相对时间数字的大小，换了字体后两者不协调时调小一些。",
+    periodSizes: { same: "和数字一样", medium: "小一点", small: "更小" },
     showSeconds: "显示秒",
     showSecondsHint: "关掉时每整分钟刷新一次，更省电。",
     dateMode: "附带日期",
@@ -164,6 +170,9 @@ export const en: SystemWidgetsText = {
     format: "Time format",
     formatHint: "Choose 24-hour, 12-hour or system format for the built-in bar clock.",
     formats: { system: "System", "24h": "24-hour", "12h": "12-hour" },
+    periodSize: "AM/PM size",
+    periodSizeHint: "How large AM/PM looks next to the digits in 12-hour time; make it smaller if it looks off with your font.",
+    periodSizes: { same: "Same as digits", medium: "Smaller", small: "Smallest" },
     showSeconds: "Show seconds",
     showSecondsHint: "When off, updates only on the minute to save power.",
     dateMode: "Show date",

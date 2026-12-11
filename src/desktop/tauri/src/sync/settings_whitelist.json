@@ -146,6 +146,7 @@
         "autoTuckHoldTodo": "sync",
         "autoTuckHoldAgent": "sync",
         "autoTuckHoldMusic": "sync",
+        "musicWheelReverse": "sync",
         "autoTuckHoldMessages": "sync",
         "autoTuckRetract": "sync",
         "autoTuckRetractDelayMs": "sync",

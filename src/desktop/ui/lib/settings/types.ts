@@ -137,6 +137,7 @@ export type IslandSettings = CalendarSettingValues &
   autoTuckHoldTodo: boolean;
   autoTuckHoldAgent: boolean;
   autoTuckHoldMusic: boolean;
+  musicWheelReverse: boolean;
   autoTuckHoldMessages: boolean;
   autoTuckRetract: boolean;
   autoTuckRetractDelayMs: number;

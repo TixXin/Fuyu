@@ -1,6 +1,9 @@
 pub(crate) mod guards;
+pub(crate) mod matching;
 
 use serde::Serialize;
+
+pub(crate) use crate::platform::desktop_ax::ElementId;
 
 pub(crate) const MAX_DEPTH: u32 = 24;
 pub(crate) const DEFAULT_DEPTH: u32 = 12;
@@ -39,6 +42,7 @@ pub(crate) struct NativeNode {
     pub(crate) actions: Vec<String>,
     pub(crate) enabled: bool,
     pub(crate) focused: bool,
+    pub(crate) identity: Option<ElementId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
