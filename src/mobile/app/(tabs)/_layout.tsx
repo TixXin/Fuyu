@@ -1,7 +1,7 @@
 import { Tabs } from "expo-router";
 import { useConnection } from "../../src/core/useConnection.ts";
-import { useRpc } from "../../src/core/useRpc.ts";
 import { useText } from "../../src/i18n/useText.ts";
+import { useApprovals } from "../../src/ui/approvals/useApprovals.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
 import { Icon, type IconName } from "../../src/ui/Icon.tsx";
 
@@ -13,8 +13,8 @@ export default function TabsLayout() {
   const palette = useTheme();
   const t = useText();
   const ready = Boolean(useConnection().paired?.onboarded);
-  const approvals = useRpc<{ approvals?: unknown[] }>("approvals.list", undefined, ["approvals.arrived", "approvals.closed"], ready);
-  const pending = ready ? (approvals.data?.approvals?.length ?? 0) : 0;
+  const { approvals } = useApprovals();
+  const pending = ready ? approvals.length : 0;
   const hidden = ready ? undefined : { display: "none" as const };
   return (
     <Tabs

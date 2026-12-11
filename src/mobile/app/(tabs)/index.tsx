@@ -24,7 +24,7 @@ export default function SessionsScreen() {
   const { demo } = useLocalSearchParams<{ demo?: string }>();
   const [pasteOpen, setPasteOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
-  const busy = snap.state === "connecting" && !snap.paired;
+  const busy = snap.pairing && !snap.paired;
   const problem = errorKey(snap.error);
   const found = useFoundDesktops(snap.loaded && !snap.paired && !demo);
   const target = found[0];

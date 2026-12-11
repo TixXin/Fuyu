@@ -9,24 +9,24 @@ function newId(): string {
 }
 
 const busySessions = new Set<string>();
-const busyKey = (provider: string, sessionId: string) => `${provider}\u0000${sessionId}`;
+const busyKey = (desktopId: string, provider: string, sessionId: string) => `${desktopId}\u0000${provider}\u0000${sessionId}`;
 
 export const sendQueue = new Outbox({
-  sender: () => {
-    const client = connection.rpc;
+  sender: (desktopId) => {
+    const client = connection.rpcFor(desktopId);
     return client ? (params) => client.request<SendAnswer>("control.sendPrompt", params) : null;
   },
-  desktopId: () => connection.snapshot().paired?.desktop.id ?? null,
   save: writeOutbox,
   newId,
-  busy: (provider, sessionId) => busySessions.has(busyKey(provider, sessionId)),
+  busy: (desktopId, provider, sessionId) => busySessions.has(busyKey(desktopId, provider, sessionId)),
 });
 
-export function markSessionsBusy(sessions: readonly { provider: string; sessionId: string; light: string }[]): void {
+export function markSessionsBusy(desktopId: string, sessions: readonly { provider: string; sessionId: string; light: string }[]): void {
   let freed = false;
-  const working = new Set(sessions.filter((item) => item.light === "working").map((item) => busyKey(item.provider, item.sessionId)));
+  const working = new Set(sessions.filter((item) => item.light === "working").map((item) => busyKey(desktopId, item.provider, item.sessionId)));
+  const prefix = `${desktopId}\u0000`;
   for (const key of [...busySessions]) {
-    if (working.has(key)) continue;
+    if (!key.startsWith(prefix) || working.has(key)) continue;
     busySessions.delete(key);
     freed = true;
   }
@@ -41,11 +41,12 @@ export function startSendQueue(): void {
   started = true;
   void readOutbox().then((saved) => sendQueue.restore(saved));
   connection.subscribe(() => {
-    if (connection.rpc) void sendQueue.flush();
+    if (connection.snapshot().computers.some((item) => item.state === "online")) void sendQueue.flush();
   });
+  connection.onForget((id) => sendQueue.dropDesktop(id));
 }
 
-export function useSessionQueue(provider: string, sessionId: string): OutboxEntry[] {
+export function useSessionQueue(desktopId: string, provider: string, sessionId: string): OutboxEntry[] {
   const all = useSyncExternalStore(sendQueue.subscribe, sendQueue.entries);
-  return all.filter((entry) => entry.provider === provider && entry.sessionId === sessionId);
+  return all.filter((entry) => entry.desktopId === desktopId && entry.provider === provider && entry.sessionId === sessionId);
 }

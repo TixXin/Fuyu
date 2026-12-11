@@ -23,9 +23,9 @@ export default function ScanScreen() {
   const [wrong, setWrong] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const handled = useRef(false);
-  const busy = snap.state === "connecting";
+  const busy = snap.pairing;
   useEffect(() => () => connection.clearError(), []);
-  const problem = errorKey(snap.error);
+  const problem = errorKey(snap.pairError);
 
   const onScanned = ({ data }: BarcodeScanningResult) => {
     if (handled.current) return;

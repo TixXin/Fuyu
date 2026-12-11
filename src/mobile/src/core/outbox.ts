@@ -4,12 +4,11 @@ export type SendAnswer = { accepted?: boolean; message?: string; errorCode?: str
 export type OutboxSender = (params: Record<string, string>) => Promise<SendAnswer>;
 
 export type OutboxDeps = {
-  sender: () => OutboxSender | null;
-  desktopId: () => string | null;
+  sender: (desktopId: string) => OutboxSender | null;
   save: (entries: OutboxEntry[]) => unknown;
   newId: () => string;
   now?: () => number;
-  busy?: (provider: string, sessionId: string) => boolean;
+  busy?: (desktopId: string, provider: string, sessionId: string) => boolean;
 };
 
 const TRANSIENT = new Set(["DISCONNECTED", "TIMEOUT"]);
@@ -51,8 +50,15 @@ export class Outbox {
 
   entries = (): readonly OutboxEntry[] => this.list;
 
-  forSession(provider: string, sessionId: string): OutboxEntry[] {
-    return this.list.filter((entry) => entry.provider === provider && entry.sessionId === sessionId);
+  forSession(desktopId: string, provider: string, sessionId: string): OutboxEntry[] {
+    return this.list.filter((entry) => entry.desktopId === desktopId && entry.provider === provider && entry.sessionId === sessionId);
+  }
+
+  dropDesktop(desktopId: string): void {
+    const kept = this.list.filter((entry) => entry.desktopId !== desktopId || entry.state === "sending");
+    if (kept.length === this.list.length) return;
+    this.list = kept;
+    this.changed();
   }
 
   restore(saved: unknown): void {
@@ -64,11 +70,11 @@ export class Outbox {
     this.changed();
   }
 
-  async submit(ref: { provider: string; sessionId: string }, params: Record<string, string>): Promise<OutboxEntry | null> {
-    const desktopId = this.deps.desktopId();
+  async submit(ref: { desktopId: string; provider: string; sessionId: string }, params: Record<string, string>): Promise<OutboxEntry | null> {
+    const { desktopId } = ref;
     if (!desktopId) return null;
     const id = this.deps.newId();
-    const entry: OutboxEntry = { id, desktopId, provider: ref.provider, sessionId: ref.sessionId, params: { ...params, ...ref, clientId: id }, createdAt: (this.deps.now ?? Date.now)(), state: "queued" };
+    const entry: OutboxEntry = { id, desktopId, provider: ref.provider, sessionId: ref.sessionId, params: { ...params, provider: ref.provider, sessionId: ref.sessionId, clientId: id }, createdAt: (this.deps.now ?? Date.now)(), state: "queued" };
     this.list = [...this.list, entry];
     this.changed();
     await this.flush();
@@ -108,8 +114,8 @@ export class Outbox {
     return this.running;
   }
 
-  waitsForTurn(entry: Pick<OutboxEntry, "provider" | "sessionId">): boolean {
-    return this.deps.busy?.(entry.provider, entry.sessionId) === true;
+  waitsForTurn(entry: Pick<OutboxEntry, "desktopId" | "provider" | "sessionId">): boolean {
+    return this.deps.busy?.(entry.desktopId, entry.provider, entry.sessionId) === true;
   }
 
   private requeue(id: string, from: OutboxState): Promise<void> {
@@ -132,10 +138,14 @@ export class Outbox {
   }
 
   private async drain(): Promise<void> {
+    const desktops = [...new Set(this.list.filter((entry) => entry.state === "queued").map((entry) => entry.desktopId))];
+    await Promise.all(desktops.map((desktopId) => this.drainDesktop(desktopId)));
+  }
+
+  private async drainDesktop(desktopId: string): Promise<void> {
     for (;;) {
-      const desktopId = this.deps.desktopId();
-      const send = this.deps.sender();
-      const next = desktopId && send ? this.nextReady(desktopId) : null;
+      const send = this.deps.sender(desktopId);
+      const next = send ? this.nextReady(desktopId) : null;
       if (!next || !send) return;
       this.patch(next.id, { state: "sending" });
       try {

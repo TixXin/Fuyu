@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { connection, errorCode } from "../src/core/connection.ts";
+import { computerOf, connection, errorCode } from "../src/core/connection.ts";
 import { effortChoices, fitChoice, modelChoices, permissionChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
 import { sendQueue, useSessionQueue } from "../src/core/sendQueue.ts";
 import { errorKey, useConnection } from "../src/core/useConnection.ts";
@@ -26,7 +26,7 @@ import { useSessionLive } from "../src/ui/session/useSessionLive.ts";
 import { useTranscript } from "../src/ui/session/useTranscript.ts";
 import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
 
-type Params = { provider: string; sessionId: string; title?: string; light?: string };
+type Params = { desktopId?: string; provider: string; sessionId: string; title?: string; light?: string };
 type Caps = PromptCaps & { canSendPrompt: boolean; needsUnlock: boolean; canInterrupt?: boolean };
 type ControlAnswer = { accepted?: boolean; errorCode?: string; message?: string };
 
@@ -34,10 +34,14 @@ export default function SessionScreen() {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
-  const { provider, sessionId, title, light } = useLocalSearchParams<Params>();
-  const link = useConnection().state;
+  const params = useLocalSearchParams<Params>();
+  const { provider, sessionId, title, light } = params;
+  const snap = useConnection();
+  const computer = computerOf(snap, params.desktopId);
+  const desktopId = computer?.id ?? null;
+  const link = computer?.state ?? "offline";
   const online = link === "online";
-  const { messages, problem, canLoadEarlier, loadingEarlier, loadEarlier } = useTranscript(provider, sessionId, online);
+  const { messages, problem, canLoadEarlier, loadingEarlier, loadEarlier } = useTranscript(desktopId, provider, sessionId, online);
   const [caps, setCaps] = useState<Caps | null>(null);
   const [choice, setChoice] = useState<PromptChoice>(() => rememberedChoice(provider, sessionId));
   const efforts = useMemo(() => effortChoices(caps), [caps]);
@@ -45,9 +49,9 @@ export default function SessionScreen() {
   const permissions = useMemo(() => permissionChoices(caps), [caps]);
   const seenModel = useMemo(() => [...(messages ?? [])].reverse().find((item) => item.model)?.model, [messages]);
   const fitted = fitChoice(choice, efforts, models, permissions);
-  const live = useSessionLive(provider, sessionId, light);
+  const live = useSessionLive(desktopId, provider, sessionId, light);
   const { approvals, deciding, decide } = useApprovals();
-  const pinned = approvals.filter((item) => item.sessionId === sessionId);
+  const pinned = approvals.filter((item) => item.desktopId === desktopId && item.sessionId === sessionId);
   const rows = useMemo(() => (messages ? buildTurns(pairTools(messages), live.working).reverse() : []), [messages, live.working]);
   const firstSeq = useRef<number | null>(null);
   if (firstSeq.current === null && messages !== null) firstSeq.current = messages.reduce((top, item) => Math.max(top, item.seq), 0);
@@ -75,7 +79,7 @@ export default function SessionScreen() {
   };
 
   useEffect(() => {
-    const client = connection.rpc;
+    const client = connection.rpcFor(desktopId);
     if (!online || !client) return undefined;
     let alive = true;
     const ref = { provider, sessionId };
@@ -86,16 +90,17 @@ export default function SessionScreen() {
     return () => {
       alive = false;
     };
-  }, [online, provider, sessionId, live.working]);
+  }, [online, desktopId, provider, sessionId, live.working]);
 
-  const queued = useSessionQueue(provider, sessionId);
+  const queued = useSessionQueue(desktopId ?? "", provider, sessionId);
   const send = async (text: string): Promise<string | null> => {
-    const entry = await sendQueue.submit({ provider, sessionId }, promptParams({ provider, sessionId }, text, fitted));
-    return entry || connection.snapshot().paired ? null : t("pairedOffline");
+    if (!desktopId) return t("pairedOffline");
+    await sendQueue.submit({ desktopId, provider, sessionId }, promptParams({ provider, sessionId }, text, fitted));
+    return null;
   };
 
   const stop = async (): Promise<string | null> => {
-    const client = connection.rpc;
+    const client = connection.rpcFor(desktopId);
     if (!client) return t("pairedOffline");
     try {
       const answer = await client.request<{ stopped?: boolean; message?: string }>("control.interrupt", { provider, sessionId });
@@ -121,7 +126,7 @@ export default function SessionScreen() {
             {title || t("sessionsUntitled")}
           </Text>
           <Text numberOfLines={1} style={[styles.sub, { color: palette.textMuted }]}>
-            {agent}
+            {snap.computers.length > 1 && computer ? `${agent} · ${computer.paired.desktop.name || t("settingsComputer")}` : agent}
           </Text>
         </View>
       </View>
@@ -150,7 +155,7 @@ export default function SessionScreen() {
               pinned.length ? (
                 <View style={styles.pinned}>
                   {pinned.map((item) => (
-                    <ApprovalCard key={item.id} item={item} busy={deciding.has(item.id)} disabled={!online} onDecide={(decision, message) => void decide(item, decision, message)} />
+                    <ApprovalCard key={item.key} item={item} busy={deciding.has(item.key)} disabled={!online} onDecide={(decision, message) => void decide(item, decision, message)} />
                   ))}
                 </View>
               ) : undefined
@@ -166,7 +171,7 @@ export default function SessionScreen() {
           />
         )}
         {away && messages !== null ? <JumpToLatest fresh={fresh} onPress={jump} /> : null}
-        {messages === null ? null : <ConnectionBanner state={link} />}
+        {messages === null ? null : <ConnectionBanner state={link} desktopId={desktopId} />}
       </View>
       <OutboxList entries={queued} online={online} />
       <Composer

@@ -1,6 +1,7 @@
 import { desktopZh } from "./desktopZh.ts";
 import { filesZh } from "./filesZh.ts";
 import { pluginCardZh } from "./pluginCardZh.ts";
+import { computersZh } from "./computersZh.ts";
 import { sessionZh } from "./sessionZh.ts";
 
 export const zh = {
@@ -340,6 +341,7 @@ export const zh = {
   ...filesZh,
   ...pluginCardZh,
   ...sessionZh,
+  ...computersZh,
 };
 
 export type TextKey = keyof typeof zh;

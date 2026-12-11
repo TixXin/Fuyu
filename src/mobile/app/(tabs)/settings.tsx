@@ -17,11 +17,11 @@ export default function SettingsScreen() {
   const t = useText();
   const snap = useConnection();
   const paired = snap.paired;
-  const status = snap.state === "online" ? t("homeLinkedVia", { link: t(linkKey(snap.link)) }) : snap.state === "connecting" ? t("homeConnecting") : t("pairedOffline");
+  const statusOf = (item: { state: string; link: string | null }) => (item.state === "online" ? t("homeLinkedVia", { link: t(linkKey(item.link)) }) : item.state === "connecting" ? t("homeConnecting") : t("pairedOffline"));
   const forget = () =>
     Alert.alert(t("settingsForget"), t("settingsForgetConfirm"), [
       { text: t("cancel"), style: "cancel" },
-      { text: t("settingsForget"), style: "destructive", onPress: () => void connection.forget() },
+      { text: t("settingsForget"), style: "destructive", onPress: () => void connection.forget(paired?.desktop.id) },
     ]);
   const card = [styles.card, { backgroundColor: palette.surface, borderColor: palette.border }];
   return (
@@ -31,21 +31,32 @@ export default function SettingsScreen() {
       <View style={card}>
         {paired ? (
           <>
-            <View style={styles.row}>
-              <Text style={[styles.label, { color: palette.text }]} numberOfLines={1}>
-                {paired.desktop.name || t("settingsComputer")}
-              </Text>
-              <Text style={{ color: palette.textMuted, fontSize: font.caption }}>{status}</Text>
-            </View>
+            {snap.computers.map((computer) => (
+              <View key={computer.id} style={styles.row}>
+                <Text style={[styles.label, { color: palette.text }]} numberOfLines={1}>
+                  {computer.paired.desktop.name || t("settingsComputer")}
+                </Text>
+                <Text style={{ color: palette.textMuted, fontSize: font.caption }}>{statusOf(computer)}</Text>
+              </View>
+            ))}
             <View style={[styles.divider, { backgroundColor: palette.border }]} />
             <View style={styles.row}>
               <Text style={[styles.label, { color: palette.text }]}>{t("settingsPhoneName")}</Text>
               <Text style={{ color: palette.textMuted, fontSize: font.body }}>{snap.deviceName ?? "-"}</Text>
             </View>
             <View style={[styles.divider, { backgroundColor: palette.border }]} />
-            <Pressable accessibilityRole="button" onPress={forget} style={styles.row}>
-              <Text style={[styles.label, { color: palette.danger }]}>{t("settingsForget")}</Text>
+            <Pressable accessibilityRole="button" onPress={() => router.push("/computers")} style={styles.row}>
+              <Text style={[styles.label, { color: palette.text }]}>{t("computersManage")}</Text>
+              <Icon name="right" size={16} color={palette.subtle} />
             </Pressable>
+            {snap.computers.length === 1 ? (
+              <>
+                <View style={[styles.divider, { backgroundColor: palette.border }]} />
+                <Pressable accessibilityRole="button" onPress={forget} style={styles.row}>
+                  <Text style={[styles.label, { color: palette.danger }]}>{t("settingsForget")}</Text>
+                </Pressable>
+              </>
+            ) : null}
           </>
         ) : (
           <Text style={{ color: palette.textMuted, fontSize: font.body }}>{t("settingsNotPaired")}</Text>

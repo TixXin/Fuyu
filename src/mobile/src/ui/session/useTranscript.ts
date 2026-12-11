@@ -13,7 +13,7 @@ export type Transcript = {
   loadEarlier: () => void;
 };
 
-export function useTranscript(provider: string, sessionId: string, online: boolean): Transcript {
+export function useTranscript(desktopId: string | null, provider: string, sessionId: string, online: boolean): Transcript {
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [olderExist, setOlderExist] = useState(false);
@@ -23,7 +23,7 @@ export function useTranscript(provider: string, sessionId: string, online: boole
   seen.current = messages;
 
   useEffect(() => {
-    const client = connection.rpc;
+    const client = connection.rpcFor(desktopId);
     if (!online || !client) return undefined;
     let alive = true;
     const ref = { provider, sessionId };
@@ -57,10 +57,10 @@ export function useTranscript(provider: string, sessionId: string, online: boole
       off();
       void client.request("transcript.unsubscribe", ref).catch(() => undefined);
     };
-  }, [online, provider, sessionId]);
+  }, [online, desktopId, provider, sessionId]);
 
   const loadEarlier = useCallback(() => {
-    const client = connection.rpc;
+    const client = connection.rpcFor(desktopId);
     if (!client || widened || loadingEarlier) return;
     setLoadingEarlier(true);
     client
@@ -71,7 +71,7 @@ export function useTranscript(provider: string, sessionId: string, online: boole
       })
       .catch(() => undefined)
       .finally(() => setLoadingEarlier(false));
-  }, [provider, sessionId, widened, loadingEarlier]);
+  }, [desktopId, provider, sessionId, widened, loadingEarlier]);
 
   return { messages, problem, canLoadEarlier: olderExist && !widened, loadingEarlier, loadEarlier };
 }

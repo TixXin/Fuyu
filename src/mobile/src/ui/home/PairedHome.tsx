@@ -7,6 +7,7 @@ import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { ClipboardTile } from "./ClipboardTile.tsx";
 import { HomeTopbar, StatusRow } from "./HomeTopbar.tsx";
+import { onlineSummary } from "./computerGroups.ts";
 import { SessionList } from "./SessionList.tsx";
 
 type Props = { snap: ConnectionSnapshot; onScan: () => void; onSettings: () => void };
@@ -15,21 +16,25 @@ export function PairedHome({ snap, onScan, onSettings }: Props) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
+  const multi = snap.computers.length > 1;
+  const summary = onlineSummary(snap.computers);
   const online = snap.state === "online";
   const connecting = snap.state === "connecting";
-  const label = online ? t("homeLinkedVia", { link: t(linkKey(snap.link)) }) : connecting ? t("homeConnecting") : t("pairedOffline");
-  const meta = online && snap.latencyMs != null ? `${snap.latencyMs} ms` : "E2EE";
+  const single = online ? t("homeLinkedVia", { link: t(linkKey(snap.link)) }) : connecting ? t("homeConnecting") : t("pairedOffline");
+  const label = multi ? t("computersOnline", summary) : single;
+  const tone = multi ? (summary.online > 0 ? "ok" : snap.computers.some((item) => item.state === "connecting") ? "muted" : "warn") : online ? "ok" : connecting ? "muted" : "warn";
+  const meta = !multi && online && snap.latencyMs != null ? `${snap.latencyMs} ms` : "E2EE";
   const problem = errorKey(snap.error);
   return (
     <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: insets.top }]}>
       <HomeTopbar palette={palette} onScan={onScan} onSettings={onSettings} />
-      <StatusRow palette={palette} label={label} tone={online ? "ok" : connecting ? "muted" : "warn"} meta={meta} hint={t("pcOpenHint")} onPress={() => router.push("/computer")} />
+      <StatusRow palette={palette} label={label} tone={tone} meta={meta} hint={t("pcOpenHint")} onPress={() => router.push(multi ? "/computers" : "/computer")} />
       <View style={styles.hero}>
         <Text numberOfLines={1} accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
-          {snap.paired?.desktop.name || t("settingsComputer")}
+          {multi ? t("tabSessions") : snap.paired?.desktop.name || t("settingsComputer")}
         </Text>
       </View>
-      {online ? null : (
+      {online || multi ? null : (
         <View style={[styles.offline, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           <Text style={[styles.offlineText, { color: palette.textMuted }]}>{problem && snap.error !== "NO_LINK" ? t(problem) : t("pairedOfflineBody")}</Text>
           {connecting ? null : (
@@ -39,8 +44,8 @@ export function PairedHome({ snap, onScan, onSettings }: Props) {
           )}
         </View>
       )}
-      {online ? <ClipboardTile palette={palette} /> : null}
-      <SessionList palette={palette} online={online} />
+      {online && !multi ? <ClipboardTile palette={palette} /> : null}
+      <SessionList palette={palette} />
     </View>
   );
 }
