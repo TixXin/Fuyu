@@ -3370,6 +3370,20 @@
     },
     {
       "page": "music",
+      "since": "next",
+      "zh-CN": {
+        "group": "岛屿",
+        "title": "反转滚轮拉进度的方向",
+        "description": "在音乐页的进度条上滚动滚轮可以前后跳：默认向上滚快进、向下滚后退，打开后反过来。普通鼠标每格跳 5 秒，触控板和高精度滚轮按滑动的距离细调，停下来才真正跳过去。"
+      },
+      "en": {
+        "group": "Island",
+        "title": "Reverse the scroll direction for seeking",
+        "description": "Scrolling over the progress bar on the music page skips through the song: by default up goes forward and down goes back; turn this on to swap them. A mouse wheel moves 5 seconds a notch, a trackpad or smooth wheel moves by how far you scroll, and the jump happens once you stop."
+      }
+    },
+    {
+      "page": "music",
       "zh-CN": {
         "group": "歌词",
         "title": "在收起的岛上显示当前歌词",

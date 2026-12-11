@@ -194,6 +194,18 @@
       }
     },
     {
+      "page": "music",
+      "since": "next",
+      "zh-CN": {
+        "group": "岛屿",
+        "title": "反转滚轮拉进度的方向"
+      },
+      "en": {
+        "group": "Island",
+        "title": "Reverse the scroll direction for seeking"
+      }
+    },
+    {
       "page": "musicLyrics",
       "since": "0.3.16-beta.12",
       "zh-CN": {

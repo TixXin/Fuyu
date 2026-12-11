@@ -3,7 +3,7 @@ import { useTranslation } from "../../i18n";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import type { MediaState } from "./api";
 import { playbackPosition } from "./lyrics/lrc";
-import { seekMsFromKey, seekMsFromRatio, seekMsFromWheel } from "./seek";
+import { seekMsFromKey, seekMsFromRatio, seekMsFromWheel, WHEEL_COMMIT_MS } from "./seek";
 import "./MusicProgress.css";
 
 const TICK_MS = 500;
@@ -16,9 +16,11 @@ const clock = (ms: number) => {
 export function MusicProgress({
   mediaState,
   onSeek,
+  reverseWheel = false,
 }: {
   mediaState: MediaState;
   onSeek?: (positionMs: number) => void;
+  reverseWheel?: boolean;
 }) {
   const t = useTranslation();
   const [now, setNow] = useState(() => Date.now());
@@ -27,7 +29,8 @@ export function MusicProgress({
   const trackRef = useRef<HTMLDivElement>(null);
   const pointerIdRef = useRef<number | null>(null);
   const dragMsRef = useRef<number | null>(null);
-  const wheelSeekRef = useRef({ interactive: false, shown: 0, durationMs: 0, onSeek });
+  const wheelSeekRef = useRef({ interactive: false, shown: 0, durationMs: 0, onSeek, reverseWheel });
+  const wheelPendingRef = useRef<{ targetMs: number; timer: number } | null>(null);
   const playing = mediaState.playbackStatus === "playing";
   const interactive = Boolean(onSeek && mediaState.canSeek && mediaState.durationMs > 0);
 
@@ -41,7 +44,7 @@ export function MusicProgress({
   const shown = dragMs ?? position;
   const share = mediaState.durationMs > 0 ? Math.max(0, Math.min(1, shown / mediaState.durationMs)) : 0;
 
-  wheelSeekRef.current = { interactive, shown, durationMs: mediaState.durationMs, onSeek };
+  wheelSeekRef.current = { interactive, shown, durationMs: mediaState.durationMs, onSeek, reverseWheel };
 
   useEffect(() => {
     if (!interactive) return;
@@ -51,14 +54,29 @@ export function MusicProgress({
       const state = wheelSeekRef.current;
       if (!state.interactive) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const targetMs = seekMsFromWheel(state.shown, state.durationMs, event.deltaY, event.deltaX);
+      const legacy = event as WheelEvent & { wheelDeltaX?: number; wheelDeltaY?: number };
+      const pending = wheelPendingRef.current;
+      const input = { deltaX: event.deltaX, deltaY: event.deltaY, deltaMode: event.deltaMode, wheelDeltaX: legacy.wheelDeltaX, wheelDeltaY: legacy.wheelDeltaY };
+      const targetMs = seekMsFromWheel(pending?.targetMs ?? state.shown, state.durationMs, input, state.reverseWheel);
       if (targetMs === null) return;
       event.preventDefault();
       event.stopPropagation();
-      state.onSeek?.(targetMs);
+      if (pending) window.clearTimeout(pending.timer);
+      const timer = window.setTimeout(() => {
+        wheelPendingRef.current = null;
+        if (pointerIdRef.current === null) setDragMs(null);
+        wheelSeekRef.current.onSeek?.(targetMs);
+      }, WHEEL_COMMIT_MS);
+      wheelPendingRef.current = { targetMs, timer };
+      setDragMs(targetMs);
     };
     element.addEventListener("wheel", onWheel, { passive: false });
-    return () => element.removeEventListener("wheel", onWheel);
+    return () => {
+      element.removeEventListener("wheel", onWheel);
+      const pending = wheelPendingRef.current;
+      if (pending) window.clearTimeout(pending.timer);
+      wheelPendingRef.current = null;
+    };
   }, [interactive]);
 
   const positionFromClientX = (clientX: number) => {
