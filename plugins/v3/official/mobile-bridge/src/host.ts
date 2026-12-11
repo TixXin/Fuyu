@@ -2,7 +2,7 @@ import { hostname } from "node:os";
 import type { Context } from "@fuyu/plugin-base";
 import { clipboardV1, messagesV1, mobileGrantsV1, secretsV1 } from "@fuyu/plugin-services";
 import { fingerprint, PAIRING_TTL_MS, type PairedDevice } from "../../../../../packages/mobile-client/src/index.mjs";
-import { clipboardSurface, forwardClipboard, type ClipboardClient } from "./clipboardSurface.ts";
+import { clipboardOriginals, clipboardSurface, forwardClipboard, type ClipboardClient } from "./clipboardSurface.ts";
 import { addBuiltinSurfaces } from "./builtinSurfaces.ts";
 import { bridgeServices } from "./handlers.ts";
 import { METHODS, TOPICS, normalizeConfig, type BridgeConfig, type BridgeState } from "./model.ts";
@@ -33,6 +33,7 @@ export const inject = {
   "file-shelf/v1": { required: false },
   "actions/v1": { required: false },
   "mobile-grants/v1": { required: false },
+  "computer-control/v1": { required: false },
 };
 
 const RESTART_KEYS: (keyof BridgeConfig)[] = ["enabled", "port", "lan", "discoverable", "relayMode", "relayUrl"];
@@ -47,7 +48,9 @@ export function apply(ctx: Context) {
   const services = bridgeServices(ctx);
   const hub = new SurfaceHub(ctx.services.get(mobileGrantsV1) as unknown as GrantsClient);
   const clipboard = ctx.services.get(clipboardV1) as unknown as ClipboardClient;
-  hub.addBuiltin(clipboardSurface(clipboard));
+  const originals = clipboardOriginals(clipboard);
+  hub.addBuiltin(clipboardSurface(clipboard, originals));
+  const offOriginals = ctx.setInterval(() => originals.sweep(), 15_000);
   const offBuiltins = addBuiltinSurfaces(ctx, hub);
   provideFuyuMobile(ctx, hub);
   const secrets = ctx.services.get(secretsV1) as unknown as SecretStore;
@@ -214,6 +217,8 @@ export function apply(ctx: Context) {
 
   ctx.effect(() => () => {
     void offClipboard();
+    offOriginals();
+    originals.stop();
     void offBuiltins();
     void offGrants?.();
     void stop();

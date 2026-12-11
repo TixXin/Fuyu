@@ -343,7 +343,7 @@ ctx.slots.add("island.overlay/v1", { id: "done-bubble", component: DoneBubble })
 
 ### 插槽主题变量（`SLOT_THEME`）
 
-插件的窗口界面包裹在 `.plugin-slot` 主题容器中，使用下列 14 个设计令牌即可同时适配深色岛与浅色岛（真值表与 CSS 见仓内 `@fuyu/plugin-base/tokens` 和 `@fuyu/plugin-base/client/tokens.css`，令牌名单同时经 `fuyu-plugin/protocol` 的 `SLOT_THEME`、`PLUGIN_THEME_TOKENS`、`pluginTokensCss` 导出）：
+插件的窗口界面包裹在 `.plugin-slot` 主题容器中，使用下列 36 个设计令牌即可同时适配深色岛与浅色岛（真值表与 CSS 见仓内 `@fuyu/plugin-base/tokens` 和 `@fuyu/plugin-base/client/tokens.css`，令牌名单同时经 `fuyu-plugin/protocol` 的 `SLOT_THEME`、`PLUGIN_THEME_TOKENS`、`pluginTokensCss` 导出）：
 
 - **文字**：`--fuyu-plugin-text`、`--fuyu-plugin-text-secondary`、`--fuyu-plugin-text-muted`
 - **表面与边框**：`--fuyu-plugin-surface`、`--fuyu-plugin-surface-hover`、`--fuyu-plugin-border`
@@ -354,6 +354,13 @@ ctx.slots.add("island.overlay/v1", { id: "done-bubble", component: DoneBubble })
   - `--fuyu-plugin-danger`（错误、危险、超限：深色岛为浅红，浅色岛为深红）
   - `--fuyu-plugin-info`（信息、运行中提示：深色岛为亮蓝，浅色岛为深蓝）
 - **字体与圆角**：`--fuyu-plugin-font`、`--fuyu-plugin-radius`
+- 下面 22 个从 0.3.17-beta.6 起有，更老的浮屿上是空值，要兼容就写回退（`var(--fuyu-plugin-space-md, 8px)` 这类尺寸、时长的回退可以写，颜色的不行）：
+  - **浅底色**：`--fuyu-plugin-accent-soft`、`--fuyu-plugin-success-soft`、`--fuyu-plugin-warning-soft`、`--fuyu-plugin-danger-soft`（选中、提示条、徽标的底色，深色岛 16%、浅色岛 12% 的状态色；强调色跟着用户在外观里选的强调色走）
+  - **焦点环**：`--fuyu-plugin-focus-ring`（`:focus-visible` 的描边色）
+  - **玻璃**：`--fuyu-plugin-glass`（半透明底色）、`--fuyu-plugin-glass-blur`（配 `backdrop-filter` 用）、`--fuyu-plugin-shadow`（浮起的卡片、弹层的阴影）
+  - **圆角档**：`--fuyu-plugin-radius-sm`（6px）、`--fuyu-plugin-radius`（8px）、`--fuyu-plugin-radius-lg`（10px）、`--fuyu-plugin-radius-xl`（12px）、`--fuyu-plugin-radius-pill`（胶囊）
+  - **间距档**：`--fuyu-plugin-space-xs`（4px）、`-sm`（6px）、`-md`（8px）、`-lg`（10px）、`-xl`（12px）
+  - **动效**：`--fuyu-plugin-motion-fast`（120ms，悬停、按下）、`--fuyu-plugin-motion-base`（160ms）、`--fuyu-plugin-motion-medium`（240ms，面板出现）、`--fuyu-plugin-ease`（常驻元素的变化）、`--fuyu-plugin-ease-out`（从无到有的进场）。有文字的东西只做淡入淡出，新写的 `animation` 配一段 `@media (prefers-reduced-motion: reduce)` 停掉
 
 主题容器 `.plugin-slot` 同时设置 `color-scheme`：深色岛为 `dark`，浅色岛（`.island-light` 或 `[data-theme="light"]`）为 `light`，插件内的元素会自动继承它（容器为 `display: contents`，不影响布局，继承照常）。因此：
 
@@ -361,6 +368,33 @@ ctx.slots.add("island.overlay/v1", { id: "done-bubble", component: DoneBubble })
 - 不要写 `@media (prefers-color-scheme: ...)` 或 `color-scheme: light dark`——它们会跟着操作系统主题走，而不是浮屿自己的深浅主题。
 - 不要引用浮屿宿主内部未公开的 CSS 变量；样式表里只用 `--fuyu-plugin-*` 和插件自己声明的局部 `--*` 变量。
 - 岛上、设置窗口、插件独立窗口，以及 `fuyu-plugin preview` / `shots` 的容器使用同一套令牌定义；仓内官方插件与脚手架模板由 `pnpm run check:plugins` 门禁强制校验（见[自动检查和代码规则](ci.md#官方插件与模板门禁checkplugins)）。
+
+### 插件 CSS 的作用域
+
+从 0.3.17-beta.6 起，插件 import 的 CSS 只作用于它自己：构建时 `fuyu-plugin build` 给每条选择器加上 `:where(.plugin-slot)[data-plugin="<包名>"]` 前缀，浮屿在这个插件的每个插槽项、`FuyuPortal` 弹层（`Popover`、`Menu`、`Dialog`、`Toast`）和设置布局的外层写上 `data-plugin`。所以插件的 `.title` 不会改到岛或别的插件，别的插件的样式也进不来。前缀只加一个属性选择器的优先级。
+
+- **照常写**：类名选择器、`@media`、`@container`、`@supports`、`@layer` 里的规则都会加前缀；`@keyframes`、`@font-face` 不动，动画名仍是全局的，起名带插件前缀。
+- **主题和岛的祖先**：以 `.island-*`（如 `.island-light`、`.island__notch-wing`）、`[data-theme]`、`.settings-stage*`、`.side-dock*` 开头的选择器，前缀插在这一段后面，`.island-light .my-card` 照样只在浅色岛生效。
+- **`:root`、`html`、`body`** 改指插件自己的插槽，改不了整页的背景、字体；`fuyu-plugin build` 报告警 `css-global-selector`。在自己最外层的元素上起个类名写样式。
+- 自己 `document.body.append` 出去的元素不在插槽里，前缀后的样式管不到它；要浮层用 `FuyuPortal` 或 `fuyu-plugin/ui` 的弹层组件。
+- 老版本浮屿（插槽外层没有 `data-plugin`）照旧全局注入，同一份构建在新老浮屿上都能显示。
+
+### 插槽内快捷键（`ctx.keys`）
+
+窗口代码用 `ctx.keys.bind(combo, handler, options?)` 绑快捷键（0.3.17-beta.6 起，老版本先判断 `typeof ctx.keys?.bind === "function"`）。只有焦点在这个插件自己的插槽、弹层或独立窗口里（或者用户最后一次点在里面、焦点还在页面上）时才触发，焦点离开就不再响应，不会和岛的快捷键、别的插件打架。插件停下时自动解绑，返回的函数也可以提前解绑。
+
+```tsx
+export default function apply(ctx: Context) {
+  ctx.keys.bind("Mod+K", () => openSearch());
+  ctx.keys.bind("Shift+Enter", () => send(), { inInputs: true });
+  ctx.slots.add("island.page/v1", { id: "notes", title: { "zh-CN": "便签", en: "Notes" }, component: Notes });
+}
+```
+
+- `combo` 是用 `+` 连起来的键：修饰键 `Mod`（macOS 上是 ⌘，别处是 Ctrl）、`Ctrl`、`Alt`、`Shift`、`Meta`，再加一个键：字母、数字、标点，或 `Enter`、`Space`、`ArrowUp`、`F2` 这类名字。字母按键位认，和输入法、Alt 组合出的字符无关。
+- 岛自己的键不能绑：`Escape`、`Tab`、`Shift+Tab`、`Mod+,`、`Ctrl+Tab`、`Ctrl+Shift+Tab`、`Alt+0` 到 `Alt+9`（也在 `ctx.keys.reserved` 里）。绑这些会抛出 `KeyBindingError`，`code` 是 `reserved`；写不出是哪个键时是 `bad-combo`。`fuyu-plugin check` 对源码里写死的组合键做同样的检查（`reserved-key`、`bad-key-combo`）。
+- 默认在输入框、文本框、可编辑区域里打字时不触发；要触发（如 `Shift+Enter` 发送）传 `{ inInputs: true }`。输入法正在组词时一律不触发。
+- 命中时浮屿替你 `preventDefault()` 并停止传播；`handler` 返回 `false` 表示这次不处理，按键照常往下走。
 
 ### 存密钥（`secrets/v1`）
 
@@ -420,6 +454,28 @@ export function apply(ctx) {
 - 不带参数，只能打开自己的设置：插件 id 由窗口的加载器（窗口代码）或宿主（宿主代码）按调用方填，传进去的参数一概忽略。
 - 返回 `Promise<void>`。宿主代码里调用时，宿主转给岛窗口去打开；岛窗口没连上宿主时失败，错误码 `not-ready`。
 - 插件没有设置项、或还没在运行时，弹窗照常落到「设置」标签，显示对应的提示（「这个插件没有可以改的设置」或「插件运行时，这里才会显示它自己的设置」）。
+
+### 设置表单（`fuyu.config`）能写什么
+
+`fuyu.config` 指向的 JSON 文件是一份 `{ "type": "object", "properties": { … } }`，设置窗口按 `properties` 一项一行画出表单，`ctx.config` 按它校验。每个字段的 `title`、`description` 写成字符串或 `{ "zh-CN": "…", "en": "…" }`。
+
+| 写法 | 画成 | 值 |
+|---|---|---|
+| `"type": "boolean"` | 开关 | `true` / `false` |
+| `"type": "string"` / `"number"` / `"integer"`，可带 `minimum`、`maximum` | 输入框 | 字符串、数字 |
+| 加 `"enum": [...]`，可带 `"enumTitles": { "<值>": "显示的名字" }` | 下拉框 | 列表里的一项 |
+| `"type": "string", "format": "multiline"` | 多行文本框（`Ctrl/⌘+Enter` 或离开时保存） | 字符串 |
+| `"type": "string", "format": "file"` / `"folder"` | 「选择文件…」「选择文件夹…」按钮，用系统对话框选 | 绝对路径，清除后是 `""` |
+| `"type": "string", "format": "secret"` | 密码框，只显示「已保存 / 未设置」 | 不进 `config.json`，见下 |
+| `"type": "array", "items": { "enum": [...] }` | 一组复选框（多选） | 选中的值，按 `enum` 的顺序 |
+| `"type": "array", "items": { "type": "string" }`（或数字） | 可增删的列表，可带 `minItems`、`maxItems` | 数组 |
+| `"type": "array", "items": { "type": "object", "properties": { … } }` | 可增删的卡片，每张卡片里是这些字段 | 对象数组 |
+| `"type": "object", "properties": { … }` | 一组字段 | 对象 |
+
+- 对象和数组里的字段只能是开关、输入框、下拉框（不能再套数组、对象、文件和密钥）。
+- **条件显示**：顶层字段写 `"when": { "<别的字段>": <值> }`，只在那个字段等于这个值（写成数组就是其中之一）时显示，例如 `"when": { "provider": ["openai", "custom"] }`。隐藏的字段值照留。
+- **密钥字段**：用户填的值存进系统凭据，名字是 `config.<字段名>`，字段名只能用字母、数字、`.`、`_`、`-`。宿主代码用 `secrets/v1` 读：`ctx.services.get(secretsV1).get({ name: "config.apiKey" })`；它不在 `ctx.config.get()` 的值里，存或清除时 `ctx.config.onChange` 照样触发，收到后重新读。「恢复默认设置」不清密钥。
+- 0.3.17-beta.6 起才认识 `array`、`object`、`format`、`enumTitles` 和 `when`；用到时把 `engines.fuyu` 提到 `>=0.3.17-beta.6`，更老的浮屿会把这些字段当成不支持的类型。
 
 ### 还差一步设置（`ctx.settings.setup()`）
 
@@ -788,6 +844,6 @@ export default function apply(ctx) {
 | 0.3.17-beta.3 | `fuyu.countdown/v1`、`fuyu.pomodoro/v1`、`fuyu.stock/v1`、`fuyu.world-clock/v1` | `settings.layout/v1`（实验接口） | |
 | 0.3.17-beta.4 | `pointer-monitor/v1` | | |
 | 0.3.17-beta.5 | `appearance/v1` | | |
-| 0.3.17-beta.6 | `computer-control/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | | `uri`（实验接口） |
+| 0.3.17-beta.6 | `computer-control/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | | `keys`、`process`、`uri`（后两个是实验接口） |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

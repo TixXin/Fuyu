@@ -1276,6 +1276,10 @@ fn a_working_turn_shows_its_prompt_and_latest_tool() {
     assert_eq!(other.current_tool.map(|tool| (tool.name, tool.detail)), Some(("TodoWrite".to_string(), None)));
     let ask = parse_claude_tail(&[line(json!({"type": "user", "message": {"role": "user", "content": "go"}})), tool("AskUserQuestion", json!({"questions": [{"question": "Which one?", "options": []}]}))].concat());
     assert_eq!(ask.current_tool.and_then(|tool| tool.detail).as_deref(), Some("Which one?"));
+    let asks = parse_claude_tail(&[line(json!({"type": "user", "message": {"role": "user", "content": "go"}})), tool("AskUserQuestion", json!({"questions": [{"question": "Which one?"}, {"question": "And?"}, {"question": "Also?"}]}))].concat());
+    assert_eq!(asks.current_tool.and_then(|tool| tool.detail).as_deref(), Some("Which one? (+2)"));
+    let plan = parse_claude_tail(&[line(json!({"type": "user", "message": {"role": "user", "content": "go"}})), tool("ExitPlanMode", json!({"plan": "\n## Move the keychain toggle\n\n1. Read the row"}))].concat());
+    assert_eq!(plan.current_tool.and_then(|tool| tool.detail).as_deref(), Some("Move the keychain toggle"));
 
     let finished = [claude.clone(), line(json!({"type": "assistant", "message": {"role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "all done"}]}}))].concat();
     let parsed = parse_claude_tail(&finished);

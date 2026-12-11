@@ -209,7 +209,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
   const result = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
   assert.deepEqual(result.errors, []);
   const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built"), packDir: join(scratch, "packed") });
-  assert.deepEqual(packed.manifest.fuyu.permissions, ["approvals:read", "approvals:decide", "system:read", "system:power", "system:audio", "system:display"]);
+  assert.deepEqual(packed.manifest.fuyu.permissions, ["approvals:read", "approvals:decide", "system:read", "system:power", "system:audio", "system:display", "computer:read", "computer:control"]);
   const hostDir = join(scratch, "host");
   mkdirSync(hostDir, { recursive: true });
   installPackage(packed.file, { dir: hostDir, source: "market", official: true, expectedSha256: packed.sha256 });

@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Check, FolderSync, Layers, SkipForward, type LucideIcon } from "lucide-react";
-import { useLocale, useTranslation } from "../../i18n";
+import { Check, FileUp, FolderSync, Layers, SkipForward, type LucideIcon } from "lucide-react";
+import { useErrorText, useLocale, useTranslation } from "../../i18n";
+import { openProfileFile, pickProfileFile } from "../../lib/profile/api.ts";
 import { bundleText, type RecommendedBundle } from "../../lib/onboarding-bundle/recommend";
 import type { MarketFocusTarget, SettingsFocusSection } from "../settings/storage";
 import "./OriginPicker.css";
 
-type Origin = "sync" | "bundles" | "skip";
+type Origin = "sync" | "profile" | "bundles" | "skip";
 
 export function OriginPicker({
   bundles,
@@ -19,12 +20,25 @@ export function OriginPicker({
   const { locale } = useLocale();
   const [origin, setOrigin] = useState<Origin | null>(null);
   const [picked, setPicked] = useState<readonly string[]>([]);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const errorText = useErrorText();
   const chosen = picked.filter((id) => bundles.some((bundle) => bundle.id === id));
   const options: { id: Origin; icon: LucideIcon; label: string; desc: string }[] = [
     { id: "sync", icon: FolderSync, ...text.sync },
+    { id: "profile", icon: FileUp, ...text.profile },
     ...(bundles.length > 0 ? [{ id: "bundles" as const, icon: Layers, ...text.bundles }] : []),
     { id: "skip", icon: SkipForward, ...text.skip },
   ];
+  const importProfile = () => {
+    setProfileError(null);
+    void pickProfileFile(text.profile.pickTitle)
+      .then(async (path) => {
+        if (!path) return;
+        await openProfileFile(path);
+        onLeaveForSettings("general");
+      })
+      .catch((error: unknown) => setProfileError(errorText(error)));
+  };
   const toggle = (id: string) => setPicked((current) => (current.includes(id) ? current.filter((other) => other !== id) : [...current, id]));
 
   return (
@@ -51,6 +65,15 @@ export function OriginPicker({
           <button type="button" className="onboarding__button" data-action="onboarding-sync-open" onClick={() => onLeaveForSettings("sync")}>
             {text.sync.action}
           </button>
+        </div>
+      )}
+      {origin === "profile" && (
+        <div className="origin-picker__panel">
+          <span className="release-act__card-desc">{text.profile.note}</span>
+          <button type="button" className="onboarding__button onboarding__button--primary" data-action="onboarding-profile-open" onClick={importProfile}>
+            {text.profile.action}
+          </button>
+          {profileError && <span className="origin-picker__error" role="alert">{profileError}</span>}
         </div>
       )}
       {origin === "bundles" && bundles.length > 0 && (

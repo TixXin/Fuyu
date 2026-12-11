@@ -147,6 +147,34 @@
     },
     {
       "page": "generalData",
+      "since": "next",
+      "zh-CN": {
+        "group": "数据",
+        "title": "导出配置包",
+        "description": "配置包（.fuyu-profile）记下装了哪些插件和它们的设置、内置功能的开关、岛的布局和各项设置，新电脑上一次导入就配齐。本机路径、屏幕、邮箱账号和所有密钥都不带。也可以用命令行 fuyu profile export / apply。"
+      },
+      "en": {
+        "group": "Data",
+        "title": "Export profile",
+        "description": "A profile (.fuyu-profile) records your plugins and their settings, which built-in features are on, the island layout and your settings, so a new computer is set up in one import. Paths, screens, mail accounts and all keys stay behind. The command line works too: fuyu profile export / apply."
+      }
+    },
+    {
+      "page": "generalData",
+      "since": "next",
+      "zh-CN": {
+        "group": "数据",
+        "title": "导入配置包",
+        "description": "先列出要装的插件和要改的设置，确认后才动。包里没有的插件和设置不会删除。"
+      },
+      "en": {
+        "group": "Data",
+        "title": "Import profile",
+        "description": "Lists the plugins to install and the settings to change first, and changes nothing until you confirm. Plugins and settings missing from the profile are not removed."
+      }
+    },
+    {
+      "page": "generalData",
       "zh-CN": {
         "group": "",
         "title": "崩溃诊断日志",
@@ -500,6 +528,20 @@
         "group": "Font",
         "title": "Font size",
         "description": "Scales text across the island and settings."
+      }
+    },
+    {
+      "page": "themeStyle",
+      "since": "next",
+      "zh-CN": {
+        "group": "字体",
+        "title": "电脑上的字体",
+        "description": "直接用这台电脑已经安装的字体显示岛屿和设置页，不用导入文件。换到没装这个字体的电脑上会回退默认字体。"
+      },
+      "en": {
+        "group": "Font",
+        "title": "Installed fonts",
+        "description": "Use a font already installed on this computer for the island and settings, without importing a file. On a computer without it, the island falls back to System."
       }
     },
     {

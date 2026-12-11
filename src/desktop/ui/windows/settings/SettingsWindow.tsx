@@ -35,6 +35,7 @@ import { settingsRunners } from "../../features/plugin-kernel/settingsSlots";
 import { focusSection } from "../../lib/settings/sectionFocus";
 import { PluginMarketHeaderActions } from "./PluginMarketHeaderActions";
 import { PluginPageActions } from "./PluginPageActions";
+import { ProfileApplyHost } from "./profile/ProfileApplyHost";
 import { RecentCrashBanner } from "./RecentCrashBanner";
 import { requestMarketView, requestPluginDetail } from "./pluginPageHandoff";
 import { onOpenIslandLayout } from "./island-layout/islandLayoutFocus";
@@ -303,6 +304,7 @@ export function SettingsWindow() {
             className={`settings-stage stage--font-${settings.fontFamily}${isMacOS ? " settings-stage--mac" : ""}${light ? " island-light settings-stage--light" : ""}`}
           >
             <IconButtonTooltip scope="body" />
+            <ProfileApplyHost onOpenMarket={() => changeCategory("pluginMarket")} />
             <SlotView slot={settingsRunners} props={{ settings }} />
             {!activeLayout.waiting && activeLayout.activeEntry && ActiveLayoutComponent && (
               <SettingsLayoutBoundary
@@ -314,7 +316,7 @@ export function SettingsWindow() {
                 onCrash={activeLayout.onLayoutCrash}
               >
                 {activeLayout.isExternalActive ? (
-                  <div className="plugin-slot settings-layout-host">
+                  <div className="plugin-slot settings-layout-host" data-plugin={activeLayout.activeEntry.owner}>
                     <ActiveLayoutComponent {...layoutProps} />
                   </div>
                 ) : (

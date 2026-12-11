@@ -24,6 +24,7 @@ export const BUILTINS = {
   timers: { plugin: "builtin:timers", surface: "timers" },
   files: { plugin: "builtin:file-shelf", surface: "files" },
   actions: { plugin: "builtin:actions", surface: "actions" },
+  desktop: { plugin: "builtin:desktop", surface: "desktop" },
 } as const;
 
 const LEVELS: Level[] = ["read", "write", "control"];

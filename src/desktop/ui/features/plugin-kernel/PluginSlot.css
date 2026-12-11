@@ -15,6 +15,28 @@
   --fuyu-plugin-danger: var(--usage-danger);
   --fuyu-plugin-font: var(--font-ui);
   --fuyu-plugin-radius: var(--radius-md);
+  --fuyu-plugin-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  --fuyu-plugin-success-soft: color-mix(in srgb, var(--fuyu-plugin-success) 16%, transparent);
+  --fuyu-plugin-warning-soft: color-mix(in srgb, var(--fuyu-plugin-warning) 16%, transparent);
+  --fuyu-plugin-danger-soft: color-mix(in srgb, var(--fuyu-plugin-danger) 16%, transparent);
+  --fuyu-plugin-focus-ring: var(--color-focus-ring);
+  --fuyu-plugin-glass: color-mix(in srgb, var(--color-surface-dark) 62%, transparent);
+  --fuyu-plugin-glass-blur: blur(18px) saturate(1.4);
+  --fuyu-plugin-shadow: 0 8px 24px rgba(var(--overlay-rgb, 0, 0, 0), 0.36);
+  --fuyu-plugin-radius-sm: var(--radius-sm);
+  --fuyu-plugin-radius-lg: var(--radius-lg);
+  --fuyu-plugin-radius-xl: var(--radius-xl);
+  --fuyu-plugin-radius-pill: var(--radius-pill);
+  --fuyu-plugin-space-xs: var(--space-xs);
+  --fuyu-plugin-space-sm: var(--space-sm);
+  --fuyu-plugin-space-md: var(--space-md);
+  --fuyu-plugin-space-lg: var(--space-lg);
+  --fuyu-plugin-space-xl: var(--space-xl);
+  --fuyu-plugin-motion-fast: var(--motion-fast);
+  --fuyu-plugin-motion-base: var(--motion-base);
+  --fuyu-plugin-motion-medium: var(--motion-medium);
+  --fuyu-plugin-ease: var(--motion-ease);
+  --fuyu-plugin-ease-out: var(--motion-ease-out);
 }
 
 .island-light .plugin-slot {
@@ -22,4 +44,10 @@
   --fuyu-plugin-success: var(--mint-text);
   --fuyu-plugin-info: var(--info-text);
   --fuyu-plugin-warning: var(--warning-text);
+  --fuyu-plugin-accent-soft: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  --fuyu-plugin-success-soft: color-mix(in srgb, var(--fuyu-plugin-success) 12%, transparent);
+  --fuyu-plugin-warning-soft: color-mix(in srgb, var(--fuyu-plugin-warning) 12%, transparent);
+  --fuyu-plugin-danger-soft: color-mix(in srgb, var(--fuyu-plugin-danger) 12%, transparent);
+  --fuyu-plugin-glass: color-mix(in srgb, var(--color-white) 72%, transparent);
+  --fuyu-plugin-shadow: 0 8px 24px rgba(var(--overlay-rgb, 0, 0, 0), 0.14);
 }

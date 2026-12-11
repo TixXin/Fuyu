@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   fontFamily: "system",
   fontScale: DEFAULT_FONT_SCALE,
   customFontId: "",
+  installedFontName: "",
   glassIntensity: 25,
   opacity: 100,
   islandOpacity: DEFAULT_ISLAND_OPACITY,

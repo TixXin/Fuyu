@@ -39,6 +39,7 @@ mod pets;
 mod phone_push;
 mod plugin_kernel;
 mod plugin_try_window;
+mod profile;
 mod mail;
 #[cfg_attr(target_os = "macos", path = "qq_notifications/macos.rs")]
 mod qq_notifications;
@@ -138,6 +139,9 @@ pub fn run() {
         rename_migration::before_start();
     }
     home_dir::init(&context.config().identifier);
+    if let Some(code) = profile::cli::run_from_args(home_dir::current()) {
+        std::process::exit(code);
+    }
     let early_home = std::env::var_os("FUYU_HOME")
         .filter(|value| !value.is_empty())
         .map(std::path::PathBuf::from)
@@ -154,7 +158,9 @@ pub fn run() {
     let builder = builder.plugin(tauri_nspanel::init());
     let result = builder
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-            if let Some(package) = plugin_kernel::package_open::find_in_args(args.iter().skip(1), Some(std::path::Path::new(&cwd))) {
+            if let Some(request) = profile::find_in_args(args.iter().skip(1), Some(std::path::Path::new(&cwd))) {
+                profile::open(app, request, false);
+            } else if let Some(package) = plugin_kernel::package_open::find_in_args(args.iter().skip(1), Some(std::path::Path::new(&cwd))) {
                 plugin_kernel::package_open::open(app, package, false);
             } else if let Some(request) = plugin_kernel::action_link::find_in_args(args.iter().skip(1), Some(std::path::Path::new(&cwd))) {
                 plugin_kernel::action_link::open(app, request, false);
@@ -307,6 +313,7 @@ pub fn run() {
                     eprintln!("failed to initialize the file shelf: {error}");
                 }
             });
+            let startup_profile = profile::find_in_args(std::env::args_os().skip(1), std::env::current_dir().ok().as_deref());
             let startup_package = plugin_kernel::package_open::find_in_args(std::env::args_os().skip(1), None);
             let startup_action = if startup_package.is_none() {
                 plugin_kernel::action_link::find_in_args(std::env::args_os().skip(1), None)
@@ -323,7 +330,7 @@ pub fn run() {
             } else {
                 None
             };
-            let has_startup_link = startup_package.is_some() || startup_action.is_some() || startup_market.is_some() || startup_plugin_link.is_some();
+            let has_startup_link = startup_profile.is_some() || startup_package.is_some() || startup_action.is_some() || startup_market.is_some() || startup_plugin_link.is_some();
             let defer = startup_trace::should_defer_startup();
             let immediate_plugin_host = startup_trace::should_start_plugin_host_immediately(has_startup_link, defer);
             if immediate_plugin_host {
@@ -336,7 +343,9 @@ pub fn run() {
             plugin_kernel::package_open::mark_started();
             plugin_kernel::market_link::init();
             plugin_kernel::action_link::init();
-            if let Some(package) = startup_package {
+            if let Some(request) = startup_profile {
+                profile::open(app.handle(), request, true);
+            } else if let Some(package) = startup_package {
                 plugin_kernel::package_open::open(app.handle(), package, true);
             } else if let Some(request) = startup_action {
                 plugin_kernel::action_link::open(app.handle(), request, true);
@@ -406,6 +415,7 @@ pub fn run() {
             settings_window;
             plugin_try_window;
             settings_file;
+            profile;
             side_dock;
             sync;
             shortcut_capture;

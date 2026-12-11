@@ -1,3 +1,7 @@
+import { desktopZh } from "./desktopZh.ts";
+import { filesZh } from "./filesZh.ts";
+import { sessionZh } from "./sessionZh.ts";
+
 export const zh = {
   tabSessions: "会话",
   tabApprovals: "审批",
@@ -112,7 +116,6 @@ export const zh = {
   pairedOffline: "没连上",
   pairedOfflineBody: "电脑可能睡着了，或者不在同一个网络里。浮屿会自己重连。",
   pairedRetry: "现在重连",
-  sessionsTitle: "会话",
   sessionsNone: "电脑上还没有 AI 会话。",
   sessionsUntitled: "未命名会话",
   sessionsMore: "还有 {count} 个",
@@ -139,7 +142,6 @@ export const zh = {
   sessionBack: "返回",
   sessionEmpty: "这个会话还没有消息。",
   sessionLoadEarlier: "加载更早的消息",
-  sessionThinking: "思考：",
   sessionNoOutput: "（没有输出）",
   sessionReplyTo: "回复 {agent}",
   sessionSend: "发送",
@@ -243,6 +245,10 @@ export const zh = {
   clipOffTitle: "剪贴板还没打开",
   clipOffBody: "要在电脑上打开：浮屿的设置 → 插件 → 手机远控 → 哪些插件能上手机 → 剪贴板。手机这里只能关，不能开。",
   clipOld: "电脑上的「手机远控」插件版本太旧，升到 0.5.0 以上才能用剪贴板。",
+  clipImageHint: "点一下复制到手机，长按分享或保存",
+  clipFetching: "正在取原图 {percent}%",
+  clipCancel: "取消",
+  clipBusy: "上一张图还在取，等它好了再试。",
   clipTurnOnAtComputer: "在电脑上打开",
   pcMedia: "正在播放",
   pcSystem: "声音与屏幕",
@@ -330,6 +336,9 @@ export const zh = {
   auditTimerRemove: "删计时器",
   auditRinging: "关掉响铃",
   auditRun: "运行动作",
+  ...desktopZh,
+  ...filesZh,
+  ...sessionZh,
 };
 
 export type TextKey = keyof typeof zh;

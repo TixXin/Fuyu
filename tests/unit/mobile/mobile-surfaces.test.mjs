@@ -9,7 +9,7 @@ import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
 import { installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
 import { clipboardV1, messagesV1 } from "../../../packages/plugin-services/src/index.mjs";
 import { fakeRust, freePort, until, writeGrantsBuiltin } from "./surface-harness.mjs";
-import { DIRECT_ORIGINAL_BYTES, DIRECT_THUMB_BYTES, RELAY_ORIGINAL_BYTES, RELAY_THUMB_BYTES, clipboardSurface, imageLimit } from "../../../plugins/v3/official/mobile-bridge/src/clipboardSurface.ts";
+import { DIRECT_ORIGINAL_BYTES, DIRECT_THUMB_BYTES, ONE_FRAME_BYTES, RELAY_ORIGINAL_BYTES, RELAY_THUMB_BYTES, clipboardSurface, imageLimit } from "../../../plugins/v3/official/mobile-bridge/src/clipboardSurface.ts";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/mobile-bridge", import.meta.url));
 const ID = "@fuyu/mobile-bridge";
@@ -111,7 +111,7 @@ test("a paired phone lists surfaces, reads the clipboard only once granted, and 
     assert.deepEqual(before.surfaces[0].plugin, "builtin:clipboard");
     assert.ok(!before.surfaces.some((item) => item.plugin === QUOTES), "an unregistered plugin is not listed yet");
     assert.deepEqual(before.surfaces[0].allowed, { read: false, write: false, control: false });
-    assert.deepEqual(before.surfaces[0].methods, [{ name: "history", level: "read" }, { name: "image", level: "read" }, { name: "copyText", level: "write" }, { name: "pasteText", level: "control" }]);
+    assert.deepEqual(before.surfaces[0].methods, [{ name: "history", level: "read" }, { name: "image", level: "read" }, { name: "imageOpen", level: "read" }, { name: "imageChunk", level: "read" }, { name: "imageDone", level: "read" }, { name: "copyText", level: "write" }, { name: "pasteText", level: "control" }]);
     await assert.rejects(phone.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "history" }), (error) => error.code === "NOT_GRANTED");
     await assert.rejects(phone.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "clear" }), (error) => error.code === "NOT_DECLARED");
     await assert.rejects(phone.request("surfaces.call", { plugin: "builtin:nope", surface: "nope", method: "list" }), (error) => error.code === "UNKNOWN_SURFACE");
@@ -240,7 +240,8 @@ test("the phone clipboard skips sensitive entries, checks each level and caps im
     assert.ok(!/s1|s2|••/.test(JSON.stringify(read)), "sensitive entries never reach the phone");
     assert.deepEqual(await clip("image", { id: "p2" }), { id: "p2", size: "thumb", mime: "image/png", width: 128, height: 85, bytes: 2048, data: "iVBORw==" });
     assert.deepEqual(asked.at(-1), { id: "p2", size: "thumb", maxBytes: DIRECT_THUMB_BYTES });
-    assert.equal((await clip("image", { id: "p3", size: "original" })).bytes, SIZES.p3, "a 6 MB original comes over the LAN");
+    await assert.rejects(clip("image", { id: "p3", size: "original" }), (error) => error.code === "TOO_LARGE" && /imageOpen/.test(error.message), "a big original no longer comes in one frame");
+    assert.deepEqual(asked.at(-1), { id: "p3", size: "original", maxBytes: ONE_FRAME_BYTES });
     await assert.rejects(clip("image", { id: "p1", size: "original" }), (error) => error.code === "TOO_LARGE", "over 20 MB is refused even on the LAN");
     await assert.rejects(clip("image", { id: "s2", size: "original" }), (error) => error.code === "NOT_FOUND", "a sensitive image is never sent");
     await assert.rejects(clip("image", { id: "p2", size: "poster" }), (error) => error.code === "BAD_PARAMS");
@@ -265,9 +266,10 @@ test("the phone clipboard skips sensitive entries, checks each level and caps im
 
     const surface = clipboardSurface(host.ctx.services.get(clipboardV1));
     const relay = { deviceId: "phone-clip", link: "relay" };
-    assert.equal((await surface.methods.image.run({ id: "p2", size: "original" }, relay)).bytes, SIZES.p2);
+    await assert.rejects(surface.methods.image.run({ id: "p2", size: "original" }, relay), (error) => error.code === "TOO_LARGE");
+    assert.equal(asked.at(-1).maxBytes, ONE_FRAME_BYTES);
+    await assert.rejects(surface.methods.imageOpen.run({ id: "p3" }, relay), (error) => error.code === "TOO_LARGE", "the relay caps originals at 5 MB");
     assert.equal(asked.at(-1).maxBytes, RELAY_ORIGINAL_BYTES);
-    await assert.rejects(surface.methods.image.run({ id: "p3", size: "original" }, relay), (error) => error.code === "TOO_LARGE", "the relay caps originals at 5 MB");
     await surface.methods.image.run({ id: "p3" }, relay);
     assert.equal(asked.at(-1).maxBytes, RELAY_THUMB_BYTES);
     assert.equal(imageLimit(null, "original"), RELAY_ORIGINAL_BYTES, "an unknown link counts as the relay");

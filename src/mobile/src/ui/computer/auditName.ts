@@ -8,6 +8,7 @@ const PLUGINS: Record<string, TextKey> = {
   "builtin:timers": "pcTimers",
   "builtin:file-shelf": "pcShelf",
   "builtin:actions": "pcActions",
+  "builtin:desktop": "dvTitle",
 };
 
 const METHODS: Record<string, TextKey> = {
@@ -27,6 +28,9 @@ const METHODS: Record<string, TextKey> = {
   remove: "auditTimerRemove",
   dismissRinging: "auditRinging",
   run: "auditRun",
+  capture: "auditCapture",
+  act: "auditAct",
+  stop: "auditStop",
 };
 
 export function auditName(entry: AuditEntry, t: (key: TextKey) => string, names: ReadonlyMap<string, string> = new Map()): string {

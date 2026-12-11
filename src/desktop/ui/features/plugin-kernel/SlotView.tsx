@@ -26,7 +26,7 @@ function reportAndLog(failure: SlotFailure) {
 export function SlotView<Props extends object, Meta extends object>({ slot, group, select, onError = reportAndLog, ...rest }: SlotViewProps<Props, Meta>) {
   const wrap = (item: SlotItem, node: ReactNode) =>
     item.external ? (
-      <div className="plugin-slot" data-slot={slot.name}>
+      <div className="plugin-slot" data-slot={slot.name} data-plugin={item.owner}>
         {node}
       </div>
     ) : (

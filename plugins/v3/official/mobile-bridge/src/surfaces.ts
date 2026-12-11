@@ -19,11 +19,14 @@ export interface GrantsClient {
 export interface SurfaceCaller {
   deviceId: string;
   link: string | null;
+  name: string;
 }
 
 export interface SurfaceMethod {
   level: MobileSurfaceLevel;
   bucket?: MobileSurfaceRateBucket;
+  quiet?: boolean;
+  stream?: boolean;
   run(params: Params, caller: SurfaceCaller): unknown;
 }
 
@@ -181,18 +184,24 @@ export class SurfaceHub {
     if (builtin ? !entry : !external?.declared.methods.includes(method)) throw surfaceError("NOT_DECLARED", `${plugin} does not offer ${method} on ${surface}`);
     const level = entry?.level ?? (external as External).declared.level;
     const site: CallSite = { plugin, device: this.deviceName(deviceId), level, method };
-    await this.authorize(site, entry?.bucket ?? (level === "read" ? undefined : "discrete"));
     const inner = params.params ?? {};
+    const own = inner && typeof inner === "object" && !Array.isArray(inner) ? (inner as Params) : {};
+    const caller: SurfaceCaller = { deviceId, link: this.linkOf(deviceId), name: site.device };
+    if (entry?.stream) {
+      if (!this.allowed(plugin)[level]) throw surfaceError("NOT_GRANTED", `${plugin} has no ${level} grant`);
+      return await entry.run(own, caller);
+    }
+    await this.authorize(site, entry?.bucket ?? (level === "read" ? undefined : "discrete"));
     let outcome: MobileSurfaceAuditOutcome = "succeeded";
     try {
-      if (entry) return await entry.run(inner && typeof inner === "object" && !Array.isArray(inner) ? (inner as Params) : {}, { deviceId, link: this.linkOf(deviceId) });
+      if (entry) return await entry.run(own, caller);
       if (!this.dispatch) throw surfaceError("UNAVAILABLE", "plugins cannot answer the phone yet");
       return await this.dispatch(plugin, { surface, method, level, params: inner, device: site.device });
     } catch (error) {
       outcome = "failed";
       throw error;
     } finally {
-      if (level !== "read") void this.grants?.record({ ...site, outcome }).catch(() => undefined);
+      if (level !== "read" && !entry?.quiet) void this.grants?.record({ ...site, outcome }).catch(() => undefined);
     }
   }
 

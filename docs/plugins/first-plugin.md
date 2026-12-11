@@ -190,7 +190,7 @@ export default function apply(ctx: Context) {
 - `ctx.slots.add("island.page/v1", …)` 往岛上加一页。岛和设置窗口上能放插件界面的位置叫插槽，有哪些见[服务、接缝与插槽参考](services-and-slots.md)「三、窗口界面插槽」。
 - 页面先听 `count` 这个主题，再问一次当前的杯数。点按钮只调 `drink`，新的数字由宿主发回来，这样开着两个窗口也对得上。
 - 界面文字中英文都要有，通过 `ctx.locale` 跟随浮屿界面语言，标题写成 `{ "zh-CN": "…", en: "…" }`。
-- `src/styles.css` 里已经有 `.water`、`.water__note`、`.water__button` 这几个样式，颜色用的是 `--fuyu-plugin-text`、`--fuyu-plugin-accent`、`--fuyu-plugin-danger` 等 14 个设计令牌（见[插槽主题变量](services-and-slots.md#插槽主题变量slot_theme)），深色岛和浅色岛都能看。class 名都带插件名做前缀，因为插件的样式和浮屿的在同一个窗口里；用不上的规则可以删。
+- `src/styles.css` 里已经有 `.water`、`.water__note`、`.water__button` 这几个样式，颜色用的是 `--fuyu-plugin-text`、`--fuyu-plugin-accent`、`--fuyu-plugin-danger` 等 36 个设计令牌（见[插槽主题变量](services-and-slots.md#插槽主题变量slot_theme)），深色岛和浅色岛都能看。浮屿会把这些样式限定在你的插件自己的插槽里（见 [插件 CSS 的作用域](services-and-slots.md#插件-css-的作用域)），class 名仍带插件名做前缀，免得和你引的组件库撞名；用不上的规则可以删。
 
 ## 第三步：删掉示例，改清单
 

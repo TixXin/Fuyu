@@ -6,7 +6,7 @@ export const TIERS = ["all", "main", "restricted"];
 export const TIER = Symbol.for("fuyu.plugin-tier");
 export const PEER_TIMEOUT_MS = 30_000;
 export const RESTRICTED_REASON = "installed by hand, so it runs in the restricted plugin host";
-export const UNAVAILABLE = ["secrets", "windows", "island", "settings", "activities", "mcp"];
+export const UNAVAILABLE = ["secrets", "windows", "island", "settings", "activities", "mcp", "process"];
 
 export function restrictedEntry(options) {
   return options !== null && typeof options === "object" && options.source === "manual" && options.trusted !== true;

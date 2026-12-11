@@ -139,3 +139,19 @@ const formView: CommandView = { type: "form", fields: [] };
 const gridView: CommandView = { type: "grid", sections: [{ items: [{ id: "a" }] }] };
 const viewCall = pluginCtx.services.get(commandsV1).view({ plugin: "@ann/bookmarks", command: "bookmarks.search", query: "fu" });
 void [stopView, stopAction, updated, navigation, formView, gridView, viewCall];
+
+import type { KeyBindingEvent, PluginConfigSchema } from "@fuyu/plugin-base";
+type BrowserKeyEvent = KeyBindingEvent & { readonly location: number; getModifierState(key: string): boolean };
+const stopKey: () => Promise<void> = pluginCtx.keys.bind("Mod+K", (event: BrowserKeyEvent) => event.location > 0, { when: "focused", inInputs: true });
+const reservedKeys: readonly string[] = pluginCtx.keys.reserved;
+// @ts-expect-error keys only work while the plugin has focus
+void pluginCtx.keys.bind("F2", () => {}, { when: "always" });
+const formSchema: PluginConfigSchema = {
+  type: "object",
+  properties: {
+    token: { type: "string", format: "secret" },
+    tags: { type: "array", items: { type: "string", enum: ["a", "b"] }, enumTitles: { a: { "zh-CN": "甲", en: "A" } }, maxItems: 2 },
+    proxy: { type: "object", properties: { host: { type: "string" }, port: { type: "integer" } }, when: { useProxy: true } },
+  },
+};
+void [stopKey, reservedKeys, formSchema];

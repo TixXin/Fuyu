@@ -26,6 +26,11 @@ export type SettingsAppearanceText = {
     tooLarge: (name: string) => string;
     unsupportedFormat: (name: string) => string;
     footer: string;
+    installedRow: string;
+    installedHint: string;
+    installedPick: string;
+    installedLoading: string;
+    installedEmpty: string;
   };
   title: string;
   classic: string;
@@ -126,6 +131,11 @@ export const zhCN: SettingsAppearanceText = {
     tooLarge: (name) => `字体文件太大或为空：${name}（最大 32 MB）`,
     unsupportedFormat: (name) => `不支持的字体格式：${name}（支持 TTF、OTF、WOFF、WOFF2）`,
     footer: "支持导入 .ttf、.otf、.woff、.woff2 格式字体文件（单个不超过 32 MB），保存在浮屿数据目录的 fonts 文件夹内。",
+    installedRow: "电脑上的字体",
+    installedHint: "直接用这台电脑已经安装的字体显示岛屿和设置页，不用导入文件。换到没装这个字体的电脑上会回退默认字体。",
+    installedPick: "选择字体…",
+    installedLoading: "正在读取字体…",
+    installedEmpty: "没有读到已安装的字体",
   },
   title: "外观模式",
   classic: "经典",
@@ -226,6 +236,11 @@ export const en: SettingsAppearanceText = {
     tooLarge: (name) => `The font file is empty or too large: ${name} (at most 32 MB).`,
     unsupportedFormat: (name) => `Unsupported font format: ${name} (TTF, OTF, WOFF, WOFF2).`,
     footer: "Supports .ttf, .otf, .woff and .woff2 files (up to 32 MB each), saved in the fonts folder under Fuyu's data directory.",
+    installedRow: "Installed fonts",
+    installedHint: "Use a font already installed on this computer for the island and settings, without importing a file. On a computer without it, the island falls back to System.",
+    installedPick: "Choose a font…",
+    installedLoading: "Reading fonts…",
+    installedEmpty: "No installed fonts found",
   },
   title: "Appearance",
   classic: "Classic",

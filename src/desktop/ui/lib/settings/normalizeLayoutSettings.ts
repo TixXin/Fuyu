@@ -3,7 +3,7 @@ import { getColorSetting } from "../../utils/color.ts";
 import { DEFAULT_SETTINGS, LEGACY_FALLBACKS } from "./settingsDefaults.ts";
 import {
   COLLAPSED_CENTER_CONFLICTS, COLLAPSED_EDGE_RESIZES, COLLAPSED_HEIGHT_PRESETS, COLLAPSED_TEXT_ALIGNS, COLLAPSED_WIDTH_MODES, NOTCH_WING_ALIGNS,
-  CUSTOM_FONT_ID_PATTERN, ISLAND_FONTS, MAX_FONT_SCALE, MIN_FONT_SCALE,
+  CUSTOM_FONT_ID_PATTERN, INSTALLED_FONT_NAME_PATTERN, ISLAND_FONTS, MAX_FONT_SCALE, MIN_FONT_SCALE,
   MAX_ISLAND_CORNER_RADIUS, MAX_ISLAND_MOTION_SPEED, MAX_ISLAND_OPACITY, MAX_MAX_PANEL_HEIGHT, MAX_TOP_FILLET_RADIUS,
   MIN_ISLAND_CORNER_RADIUS, MIN_ISLAND_MOTION_SPEED, MIN_ISLAND_OPACITY, MIN_MAX_PANEL_HEIGHT, MIN_TOP_FILLET_RADIUS,
   MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, MAX_COLLAPSED_WIDTH_EXTRA, MIN_COLLAPSED_WIDTH_EXTRA, MAX_NOTCH_WING_MAX, MIN_NOTCH_WING_MAX,
@@ -59,8 +59,11 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
   const customFontId = typeof settings?.customFontId === "string" && CUSTOM_FONT_ID_PATTERN.test(settings.customFontId)
     ? settings.customFontId
     : "";
+  const installedFontName = typeof settings?.installedFontName === "string" && INSTALLED_FONT_NAME_PATTERN.test(settings.installedFontName.trim())
+    ? settings.installedFontName.trim()
+    : "";
   const requestedFont = oneOf(ISLAND_FONTS, settings?.fontFamily, DEFAULT_SETTINGS.fontFamily);
-  const fontFamily = requestedFont === "custom" && !customFontId ? DEFAULT_SETTINGS.fontFamily : requestedFont;
+  const fontFamily = (requestedFont === "custom" && !customFontId) || (requestedFont === "installed" && !installedFontName) ? DEFAULT_SETTINGS.fontFamily : requestedFont;
   const fontScale = typeof settings?.fontScale === "number" && Number.isFinite(settings.fontScale)
     ? clamp(Math.round(settings.fontScale), MIN_FONT_SCALE, MAX_FONT_SCALE)
     : DEFAULT_SETTINGS.fontScale;
@@ -70,6 +73,7 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
     fontFamily,
     fontScale,
     customFontId,
+    installedFontName,
     appearanceMode:
       settings?.appearanceMode === "classic" ||
       settings?.appearanceMode === "liquidGlass"

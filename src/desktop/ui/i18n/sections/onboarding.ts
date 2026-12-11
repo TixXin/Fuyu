@@ -197,6 +197,7 @@ export type OnboardingText = {
     title: string;
     hint: string;
     sync: { label: string; desc: string; action: string };
+    profile: { label: string; desc: string; action: string; pickTitle: string; note: string };
     bundles: { label: string; desc: string; pickHint: string; install: (count: number) => string; pickFirst: string; note: string };
     skip: { label: string; desc: string };
   };
@@ -528,6 +529,13 @@ export const zhCN: OnboardingText = {
     title: "你从哪来？",
     hint: "选一项帮你更快配好，以后也能在设置里弄。",
     sync: { label: "从旧电脑同步", desc: "用 WebDAV 或局域网，把旧电脑上的设置和数据接过来", action: "打开同步设置" },
+    profile: {
+      label: "导入配置包",
+      desc: "用旧电脑导出的 .fuyu-profile，一次装好插件、配好设置",
+      action: "选择配置包…",
+      pickTitle: "选择浮屿配置包",
+      note: "会结束引导并打开设置，先列出要装和要改的，确认后才动。",
+    },
     bundles: {
       label: "按身份装插件",
       desc: "选几个合你用法的套装，一次装好",
@@ -869,6 +877,13 @@ export const en: OnboardingText = {
     title: "Where are you coming from?",
     hint: "Pick one to get set up faster. You can also do this later in Settings.",
     sync: { label: "Sync from my old computer", desc: "Bring over settings and data from your old computer with WebDAV or your local network", action: "Open sync settings" },
+    profile: {
+      label: "Import a profile",
+      desc: "Use a .fuyu-profile from your old computer to install plugins and set things up in one go",
+      action: "Choose a profile…",
+      pickTitle: "Choose a Fuyu profile",
+      note: "Ends the guide and opens Settings; it lists what will be installed and changed, and nothing changes until you confirm.",
+    },
     bundles: {
       label: "Plugins for how I work",
       desc: "Pick the bundles that fit you and install them in one go",

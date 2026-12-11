@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pluginConfigV1 } from "../services.mjs";
+import { checkPropertyValue, defaultsOf, isPlainObject, isSecretField, propertiesOf, secretKeysOf, secretNameOf } from "./config-schema.mjs";
 import { pluginId } from "./clients.mjs";
 import { dataDirOf } from "./data.mjs";
 import { installInjectableAccessor } from "./owner.mjs";
@@ -9,51 +10,6 @@ import { SOURCE } from "./sources.mjs";
 import { INTERNAL } from "./status.mjs";
 
 export const CONFIG_FILE = "config.json";
-
-function isPlainObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function defaultsOf(schema) {
-  const defaults = {};
-  if (!isPlainObject(schema?.properties)) return defaults;
-  for (const [key, prop] of Object.entries(schema.properties)) {
-    if (isPlainObject(prop) && prop.default !== undefined) {
-      defaults[key] = structuredClone(prop.default);
-    }
-  }
-  return defaults;
-}
-
-function checkPropertyValue(key, value, prop) {
-  if (!isPlainObject(prop)) return `unknown config key "${key}"`;
-  switch (prop.type) {
-    case "boolean":
-      if (typeof value !== "boolean") return `config "${key}" must be a boolean`;
-      break;
-    case "string":
-      if (typeof value !== "string") return `config "${key}" must be a string`;
-      break;
-    case "number":
-      if (typeof value !== "number" || !Number.isFinite(value)) return `config "${key}" must be a finite number`;
-      break;
-    case "integer":
-      if (typeof value !== "number" || !Number.isInteger(value)) return `config "${key}" must be an integer`;
-      break;
-    default:
-      return `config "${key}" has unsupported schema type "${String(prop.type)}"`;
-  }
-  if (Array.isArray(prop.enum) && !prop.enum.includes(value)) {
-    return `config "${key}" must be one of ${prop.enum.map((item) => JSON.stringify(item)).join(", ")}`;
-  }
-  if (typeof prop.minimum === "number" && typeof value === "number" && value < prop.minimum) {
-    return `config "${key}" must be >= ${prop.minimum}`;
-  }
-  if (typeof prop.maximum === "number" && typeof value === "number" && value > prop.maximum) {
-    return `config "${key}" must be <= ${prop.maximum}`;
-  }
-  return null;
-}
 
 const HOST_CALLER = "root";
 
@@ -73,10 +29,11 @@ function ownParams(method, params, plugin) {
 }
 
 export class PluginConfig {
-  constructor({ dataRoot, services, usage = null }) {
+  constructor({ dataRoot, services, usage = null, secrets = null }) {
     this.dataRoot = dataRoot;
     this.services = services;
     this.usage = usage;
+    this.secrets = secrets;
     this.ctx = null;
     this.handle = null;
     this.listeners = new Map();
@@ -101,14 +58,48 @@ export class PluginConfig {
         if (plugin !== null) throw serviceError("forbidden", `plugin-config/v1 list: only the host and Fuyu's own windows list every plugin's config, not plugin ${plugin}`, { plugin });
         return this.list();
       },
-      get: (params, caller) => this.get(ownParams("get", params, this.scopedPlugin(caller))),
-      set: (params, caller) => this.set(ownParams("set", params, this.scopedPlugin(caller))),
-      reset: (params, caller) => this.reset(ownParams("reset", params, this.scopedPlugin(caller))),
+      get: (params, caller) => this.withSecrets(this.get(ownParams("get", params, this.scopedPlugin(caller)))),
+      set: (params, caller) => this.withSecrets(this.set(ownParams("set", params, this.scopedPlugin(caller)))),
+      reset: (params, caller) => this.withSecrets(this.reset(ownParams("reset", params, this.scopedPlugin(caller)))),
+      setSecret: (params, caller) => {
+        const plugin = this.scopedPlugin(caller);
+        if (plugin !== null) throw serviceError("forbidden", `plugin-config/v1 setSecret: only Fuyu's own windows store a secret field, not plugin ${plugin}`, { plugin });
+        return this.setSecret(params);
+      },
     });
     return () => {
       void unaccess();
       void this.handle?.dispose();
     };
+  }
+
+  async withSecrets(entry) {
+    const keys = secretKeysOf(entry.schema);
+    if (keys.length === 0) return entry;
+    let names = [];
+    try {
+      names = (await this.secrets?.ask("list", entry.id, {}))?.names ?? [];
+    } catch {
+      names = [];
+    }
+    return { ...entry, secrets: Object.fromEntries(keys.map((key) => [key, names.includes(secretNameOf(key))])) };
+  }
+
+  async setSecret(params = {}) {
+    const id = params?.id;
+    const key = params?.key;
+    this.configFileOf(id);
+    const prop = propertiesOf(this.schemaOf(id))[key];
+    if (typeof key !== "string" || !isSecretField(prop)) throw serviceError("bad-config", `config "${String(key)}" is not a secret field`, { id, key: key ?? null });
+    if (!/^[\w.-]{1,57}$/.test(key)) throw serviceError("bad-config", `secret field "${key}" needs a name of 1-57 letters, digits, ".", "_" or "-"`, { id, key });
+    const value = params?.value;
+    if (value !== null && typeof value !== "string") throw serviceError("bad-params", "plugin-config.setSecret needs { id, key, value } with a string value or null");
+    if (!this.secrets) throw serviceError("not-ready", "plugin-config/v1 setSecret: the credential store is not available");
+    if (value === null || value === "") await this.secrets.ask("remove", id, { name: secretNameOf(key) });
+    else await this.secrets.ask("set", id, { name: secretNameOf(key), value });
+    const entry = this.get({ id });
+    this.notify(id, entry.values);
+    return this.withSecrets(entry);
   }
 
   scopedPlugin(caller) {

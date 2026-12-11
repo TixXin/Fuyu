@@ -97,3 +97,25 @@ test("a phone that reaches the relay while the desktop is away finishes the hand
   assert.deepEqual(await client.request("echo", { hi: 1 }), { hi: 1 });
   client.close();
 });
+
+test("stopping the direct server lets go of its port even when the desktop throws while a phone link is being dropped", async (t) => {
+  const { gateway, desktop } = await memoryDesktop();
+  const server = startDirectServer({ gateway, desktopId: desktop.id, host: "127.0.0.1" });
+  const port = await server.ready;
+  const { token, expiresAt } = gateway.createPairingToken();
+  const pairing = decodePairing(encodePairing({ desktop: { ...desktop, name: "Mac" }, endpoints: { lan: [`ws://127.0.0.1:${port}/ws`] }, token, expiresAt }));
+  const client = await phone(pairing.desktop);
+  t.after(() => client.close());
+  await client.connect(candidatesFor(pairing.endpoints), { pairingToken: pairing.token });
+  const realDetach = gateway.detach.bind(gateway);
+  gateway.detach = (...args) => {
+    realDetach(...args);
+    throw new Error("cannot get required service in inactive context");
+  };
+
+  const stopped = await Promise.race([server.close().then(() => "closed", () => "closed"), new Promise((resolve) => setTimeout(() => resolve("hung"), 3000))]);
+  assert.equal(stopped, "closed");
+  const next = startDirectServer({ gateway, desktopId: desktop.id, host: "127.0.0.1", port });
+  t.after(() => next.close());
+  assert.equal(await next.ready, port);
+});

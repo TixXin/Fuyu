@@ -42,6 +42,8 @@ function declaredOf(app) {
     network: [...(app.network ?? [])],
     permissions: [...(app.permissions ?? [])],
     experimental: [...(app.experimental ?? [])],
+    binaries: app.binaries && typeof app.binaries === "object" ? { ...app.binaries } : {},
+    runtimes: app.runtimes && typeof app.runtimes === "object" ? { ...app.runtimes } : {},
     mobile: Array.isArray(app.mobile?.surfaces) ? app.mobile.surfaces.map((surface) => ({ ...surface, methods: [...(surface.methods ?? [])], events: [...(surface.events ?? [])] })) : [],
   };
 }

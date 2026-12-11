@@ -91,3 +91,22 @@ test("transformFontScaleCss scales literal px font sizes without breaking calc, 
   assert.match(output, /\.g \{ font: calc\(13px \* var\(--font-scale, 1\)\)\/1\.35 var\(--font-ui\); \}/);
   assert.match(output, /\/\* font-size: 14px; \*\//);
 });
+
+test("an installed system font is used by its family name, and falls back when the name is missing or unsafe", () => {
+  assert.equal(DEFAULT_SETTINGS.installedFontName, "");
+  const chosen = normalizeSettings({ fontFamily: "installed", installedFontName: " Microsoft YaHei " });
+  assert.equal(chosen.fontFamily, "installed");
+  assert.equal(chosen.installedFontName, "Microsoft YaHei");
+  assert.equal(uiFontStackFor("installed", "", undefined, "Microsoft YaHei"), `"Microsoft YaHei", ${SYSTEM_FONT_STACK}`);
+  assert.equal(uiFontStackFor("installed", "", undefined, "霞鹜文楷"), `"霞鹜文楷", ${SYSTEM_FONT_STACK}`);
+  assert.equal(normalizeSettings({ fontFamily: "installed", installedFontName: "" }).fontFamily, "system");
+  for (const unsafe of ['x"; color: red', "a\\b", ".SF NS", "x".repeat(121), "a{b}"]) {
+    const settings = normalizeSettings({ fontFamily: "installed", installedFontName: unsafe });
+    assert.equal(settings.fontFamily, "system", unsafe);
+    assert.equal(settings.installedFontName, "", unsafe);
+    assert.equal(uiFontStackFor("installed", "", undefined, unsafe), null, unsafe);
+  }
+  const themed = withThemeFrom(normalizeSettings({}), chosen);
+  assert.equal(themed.fontFamily, "installed");
+  assert.equal(themed.installedFontName, "Microsoft YaHei");
+});

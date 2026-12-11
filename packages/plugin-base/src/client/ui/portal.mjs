@@ -65,8 +65,9 @@ export function FuyuPortal({ children, layer, className }) {
     const root = anchor.closest("[data-fuyu-overlay-root]") ?? anchor.ownerDocument.body;
     const container = layer === "toast" ? regionIn(root) : root;
     const slot = anchor.closest("[data-slot]")?.getAttribute("data-slot") ?? undefined;
+    const plugin = anchor.closest(".plugin-slot[data-plugin]")?.getAttribute("data-plugin") ?? undefined;
     const style = themeOf(anchor);
-    setTarget((previous) => (previous && previous.container === container && previous.slot === slot && sameTheme(previous.style, style) ? previous : { container, slot, style }));
+    setTarget((previous) => (previous && previous.container === container && previous.slot === slot && previous.plugin === plugin && sameTheme(previous.style, style) ? previous : { container, slot, plugin, style }));
   });
   useEffect(
     () => () => {
@@ -77,7 +78,7 @@ export function FuyuPortal({ children, layer, className }) {
   );
   const anchor = createElement("span", { ref: anchorRef, hidden: true, "data-fuyu-portal": "" });
   if (!target) return anchor;
-  const host = createElement("div", { className: classes("plugin-slot", "fuyu-ui-portal", layer === "toast" ? "fuyu-ui-portal--toast" : "fuyu-ui-portal--float", className), "data-slot": target.slot, style: target.style }, children);
+  const host = createElement("div", { className: classes("plugin-slot", "fuyu-ui-portal", layer === "toast" ? "fuyu-ui-portal--toast" : "fuyu-ui-portal--float", className), "data-slot": target.slot, "data-plugin": target.plugin, style: target.style }, children);
   return createElement(Fragment, null, anchor, renderPortal ? renderPortal(host, target.container) : host);
 }
 

@@ -85,7 +85,9 @@
 | `config` | 否 | 设置项的 schema（`.json`，含默认值），设置窗口据此自动生成表单 |
 | `desktopWidgets` | 否 | 桌面组件摘要元数据（`{ defaultSize?, resizable?, supportsFrameless?, lockChrome? }`），供市场卡片展示默认尺寸、是否支持自由拉伸、透明无框模式与是否锁定空白外壳 |
 | `mobile` | 否 | 放到已配对手机上的面板，写的是上限：`{ surfaces: [{ id, level, methods, events? }] }`。`id` 是 1–32 个小写字母、数字或 `-`，`level` 是 `read`（只读）、`write`（改浮屿自己的数据）或 `control`（影响别的应用或系统），`methods` / `events` 是方法和事件名（字母开头的字母数字，各最多 16 个），最多 8 个面板。宿主代码再用 `fuyu.mobile/v1` 登记，手机只能调这里写过的方法；每一档都要用户在电脑的设置里打开，默认关。手动安装的插件上不了手机。详见 [插件上手机](../architecture/plugins/mobile-surface.md) |
-| `experimental` | 否 | 用到的实验接口，逐个按名字写。写了的只能在开发模式加载，市场不收。现在的实验接口：插槽 `settings.layout/v1`，以及浮屿 0.3.17-beta.6 起的 `selection/v1`、`windows.manage/v1`、`notifications/v1` 和 `ctx` 成员 `uri`。`accounts/v1`、`system-context/v1`、`ui/v1`、独立窗口（`windows/v1`）都已转正，写着的删掉，`fuyu-plugin check` 会提醒 `not-experimental` |
+| `binaries` | 否 | 浮屿 0.3.17-beta.6 起，实验中。插件要用的自己的程序（例如 FFmpeg），`{ <名字>: { source, license, targets } }`：`source` 是插件自己仓库的 GitHub Release 地址，`targets` 按 `win32-x64`、`darwin-arm64` 这样的平台写 `{ file, sha256, path? }`。程序不进包，浮屿按哈希下载、核对后放进共用的目录，宿主代码用 `ctx.process.run(<名字>, args)` 运行。见下面[伴生程序和运行时](#伴生程序和运行时) |
+| `runtimes` | 否 | 浮屿 0.3.17-beta.6 起，实验中。现在只有 `python`：`{ "python": { "version": ">=3.11", "requirements": "python/requirements.txt" } }`，浮屿用自带的 uv 准备解释器和插件自己的虚拟环境，`ctx.process.run("python", args)` 运行。见[伴生程序和运行时](#伴生程序和运行时) |
+| `experimental` | 否 | 用到的实验接口，逐个按名字写。写了的只能在开发模式加载，市场不收。现在的实验接口：插槽 `settings.layout/v1`，以及浮屿 0.3.17-beta.6 起的 `selection/v1`、`windows.manage/v1`、`notifications/v1` 和 `ctx` 成员 `uri`、`process`。`accounts/v1`、`system-context/v1`、`ui/v1`、独立窗口（`windows/v1`）都已转正，写着的删掉，`fuyu-plugin check` 会提醒 `not-experimental` |
 | `nodeApis` | 自动 | 宿主部分用到的 Node 内置模块（`fs`、`child_process`、`net`、`http`……），构建时扫出来写入。市场和插件页的详情据此在「它会做什么」里写「会读写文件」「会运行程序」这类话（只是照清单列出，浮屿不按它限制插件）。作者不能自己填：源码的清单里写了会给告警，构建时被覆盖 |
 | `builtWith` | 自动 | 构建时写入的 SDK 版本 |
 
@@ -122,6 +124,90 @@
 2. 市场审核时（见[审核看什么](review.md)）。
 3. 浮屿加载插件时：内核发现插件实际做了没声明的事（注册了没写的插槽、服务），就在插件页标「和声明不符」。
 
+### 伴生程序和运行时
+
+> 浮屿 0.3.17-beta.6 起，实验接口：要写 `"experimental": ["process"]` 并在 `inject` 里写 `process`，转正前只能在开发模式和内置插件里用，市场不收。完整的设计见[伴生二进制和运行时](../architecture/plugins/companion-binaries.md)。
+
+包里不能带可执行程序（见[包里不能有的](#包里不能有的)）。插件要用自己的程序时，把它声明在清单里，由浮屿下载：
+
+```json
+"fuyu": {
+  "experimental": ["process"],
+  "inject": { "required": ["process"] },
+  "binaries": {
+    "ffmpeg": {
+      "source": "https://github.com/someone/fuyu-ffmpeg/releases/download/bin-7.1.0/",
+      "license": "GPL-3.0-or-later",
+      "targets": {
+        "win32-x64": { "file": "ffmpeg-win32-x64.zip", "sha256": "<64 位小写十六进制>", "path": "ffmpeg.exe" },
+        "darwin-arm64": { "file": "ffmpeg-darwin-arm64.tar.gz", "sha256": "…", "path": "ffmpeg" }
+      }
+    }
+  }
+}
+```
+
+| 字段 | 规则 |
+|---|---|
+| 名字 | 小写字母开头，小写字母、数字和 `-`，最长 32 个字符；不能叫 `python`。最多 8 个 |
+| `source` | `https://github.com/<所有者>/<仓库>/releases/download/<标签>/`，以 `/` 结尾，必须是 `package.json` 的 `repository` 那个仓库。别人的程序也要由你的仓库的工作流按固定哈希下载或从源码构建后重新发布 |
+| `license` | 这个程序本身的 SPDX 许可证 |
+| `targets` | 键是 `win32-x64`、`win32-arm64`、`darwin-arm64`、`darwin-x64`、`linux-x64`、`linux-arm64`。`file` 是 Release 里的文件名，`sha256` 是这个文件的哈希，`file` 是 `.zip`、`.tar.gz`、`.tgz` 时 `path` 写程序在包里的路径。单个文件最大 256 MB |
+
+- 插件载入时浮屿在后台下载本平台那一项，边下边核对 sha256，对不上就丢掉；同样哈希的文件各插件共用一份。`ctx.process.status(<名字>)` 看下好了没有。
+- `ctx.process.run(name, args, { cwd, env, timeoutMs, stdin, signal, encoding })` 只能跑清单里声明过的名字，不经过 shell，参数按数组原样传；默认在插件的数据目录里跑，60 秒超时，最长 30 分钟；环境变量只带 `PATH`、临时目录、主目录和语言几项，再叠上 `env`。每个插件同时最多 4 个进程，插件停用时全部结束。每次运行都记进插件的访问记录（「运行过的程序」）。
+- Python：写 `fuyu.runtimes.python`，`requirements` 里每个依赖都要钉版本并带 `--hash=sha256:…`（`uv pip compile --generate-hashes` 生成），只装现成的 wheel，不在用户电脑上从源码构建。插件自己的 `.py` 文件放在包里。
+- 上架市场时，Release 工作流要用 [`actions/attest-build-provenance`](https://github.com/actions/attest-build-provenance) 给每个文件签出处证明，市场 CI 核对它出自插件仓库、构建它的提交在这次提交的历史里（见[市场规则](market-rules.md#代码)）。
+- 手动安装、没有「信任它」的插件用不了 `ctx.process`，也不下载它的程序。
+- `fuyu-plugin check` 查这些字段，错误码见[检查码](errors.md)里 `binary-` 和 `runtime` 开头的几条，以及 `process-experimental`、`process-inject`、`process-undeclared`、`process-unused`。
+
+#### 示例：转码一个文件
+
+宿主部分：
+
+```js
+export const name = "convert";
+export const inject = ["process"];
+
+export function apply(ctx) {
+  ctx.clients.handle("convert", async ({ input, output }) => {
+    if (ctx.process.status("ffmpeg").state === "unsupported") return { ok: false, reason: "unsupported" };
+    const result = await ctx.process.run("ffmpeg", ["-y", "-i", input, output], { timeoutMs: 10 * 60_000 });
+    return { ok: result.code === 0, log: result.stderr.slice(-2000) };
+  });
+}
+```
+
+插件仓库里发布程序的工作流（`.github/workflows/binaries.yml`），推 `bin-*` 标签时跑。上游文件按固定的 sha256 下载，对不上就失败；`attest-build-provenance` 给上传的每个文件签出处证明：
+
+```yaml
+name: Binaries
+on:
+  push:
+    tags: ["bin-*"]
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch upstream at a pinned hash
+        run: |
+          curl -fsSL -o ffmpeg-win32-x64.zip "https://example.com/ffmpeg-7.1-win64.zip"
+          echo "<上游文件的 sha256>  ffmpeg-win32-x64.zip" | sha256sum -c -
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ffmpeg-win32-x64.zip
+      - run: gh release create "$GITHUB_REF_NAME" ffmpeg-win32-x64.zip --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+```
+
+发布后把 `sha256sum ffmpeg-win32-x64.zip` 的结果写进清单的 `targets.win32-x64.sha256`，`source` 写 `https://github.com/<你>/<仓库>/releases/download/bin-…/`。打这个标签的提交要在之后提交上架的那个提交的历史里。
+
 ### 不在清单里的
 
 | 东西 | 在哪 |
@@ -129,7 +215,7 @@
 | 发布者、作者的签名公钥 | 市场的提交文件：要由市场核实，不能由包自己说了算 |
 | 作者签名、哪个版本被审过、下载地址和哈希 | 市场索引，由市场 CI 生成 |
 | 通用权限表 | 不设通用权限表：插件原则上和浮屿同权，仅极少数高风险动作（如 `approvals/v1` 裁决）通过 `fuyu.permissions` 显式门禁并由用户在插件详情单独授权 |
-| 按系统带的可执行程序 | 暂不支持 |
+| 按系统带的可执行程序 | 不进包：在 `fuyu.binaries` 里声明下载地址和哈希，见[伴生程序和运行时](#伴生程序和运行时) |
 
 ## `.fuyu` 安装包
 

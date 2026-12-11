@@ -28,6 +28,7 @@ pub(crate) mod input;
 pub(crate) mod job;
 pub(crate) mod keep_awake;
 pub(crate) mod known_folder;
+pub(crate) mod parent_console;
 pub(crate) mod managed_windows;
 pub(crate) mod memory_trim;
 pub(crate) mod message_window;

@@ -76,7 +76,7 @@ ESLint 本身仍是你项目的开发依赖，`fuyu-plugin` 不依赖它。老�
 
 | 检查项 | 规则与报错原因 |
 |---|---|
-| **令牌契约同步** | `@fuyu/plugin-base/tokens`（`tokens.mjs`）、`client/tokens.css`、宿主 `PluginSlot.css` 与 `shots/harness.mjs` 声明的 14 个 `--fuyu-plugin-*` 令牌和 `.plugin-slot` `color-scheme` 必须完全一致 |
+| **令牌契约同步** | `@fuyu/plugin-base/tokens`（`tokens.mjs`）、`client/tokens.css`、宿主 `PluginSlot.css` 与 `shots/harness.mjs` 声明的 36 个 `--fuyu-plugin-*` 令牌和 `.plugin-slot` `color-scheme` 必须完全一致 |
 | **样式必须使用设计令牌** | 有窗口界面的插件样式表必须消费至少一个 `--fuyu-plugin-*` 变量（见[插槽主题变量](services-and-slots.md#插槽主题变量slot_theme)） |
 | **禁止裸色值与假双色** | 禁止在 `light-dark()` 或 `.island-light` / `[data-theme="light"]` 覆盖之外写 `#hex`、`rgb()`、`hsl()`、`white`、`black`；禁止两端完全相同的 `light-dark(a, a)`；禁止 `var(--fuyu-plugin-*, <硬编码单色>)` 回退 |
 | **禁止依赖宿主私有变量与系统主题** | 样式表只允许引用 `--fuyu-plugin-*` 和本插件自己定义的 `--*` 局部变量；禁止 `@media (prefers-color-scheme: ...)`、`color-scheme: light dark`，以及只写 `color-scheme: dark` 却不配浅色覆盖 |

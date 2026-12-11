@@ -72,6 +72,7 @@ export const APP_INTERFACES = Object.freeze({
   island: entry("ctx", BASE),
   locale: entry("ctx", "0.3.14-beta.3"),
   mcp: entry("ctx", "0.3.15-beta.3"),
+  process: entry("ctx", NEXT, { experimental: true }),
   settings: entry("ctx", BASE),
   uri: entry("ctx", NEXT, { experimental: true }),
   windows: entry("ctx", "0.3.16-beta.2", { experimentalAs: "windows/v1" }),

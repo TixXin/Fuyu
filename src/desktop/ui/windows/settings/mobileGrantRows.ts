@@ -4,6 +4,7 @@ import type { PluginMobileGrantText } from "../../i18n/sections/settings/pluginM
 
 export const MOBILE_GATEWAY_ID = "@fuyu/mobile-bridge";
 const CLIPBOARD = "builtin:clipboard";
+const DESKTOP = "builtin:desktop";
 const ORDER: readonly MobileSurfaceLevel[] = ["read", "write", "control"];
 
 export type MobileGrantSwitch = {
@@ -49,6 +50,17 @@ function clipboardOwner(grants: MobileSurfaceGrant[], text: PluginMobileGrantTex
   };
 }
 
+function desktopOwner(grants: MobileSurfaceGrant[], text: PluginMobileGrantText): MobileGrantOwner {
+  const grant = grantOf(grants, DESKTOP);
+  return {
+    pluginId: DESKTOP,
+    title: text.desktop.title,
+    builtin: true,
+    anyGranted: grant.read || grant.write || grant.control,
+    switches: [{ key: "control", level: "control", revokeLevel: "read", ...text.desktop.control, granted: grant.control, confirm: true }],
+  };
+}
+
 function pluginOwner(declared: MobileDeclaredPlugin, grants: MobileSurfaceGrant[], text: PluginMobileGrantText, locale: string): MobileGrantOwner {
   const grant = grantOf(grants, declared.plugin);
   const top = Math.max(0, ...declared.surfaces.map((surface) => ORDER.indexOf(surface.level)));
@@ -64,7 +76,7 @@ function pluginOwner(declared: MobileDeclaredPlugin, grants: MobileSurfaceGrant[
 
 export function mobileGrantOwners(viewing: string, declared: MobileDeclaredPlugin[], grants: MobileSurfaceGrant[], text: PluginMobileGrantText, locale: string): MobileGrantOwner[] {
   const plugins = declared.map((plugin) => pluginOwner(plugin, grants, text, locale));
-  if (viewing === MOBILE_GATEWAY_ID) return [clipboardOwner(grants, text), ...plugins];
+  if (viewing === MOBILE_GATEWAY_ID) return [clipboardOwner(grants, text), desktopOwner(grants, text), ...plugins];
   return plugins.filter((owner) => owner.pluginId === viewing);
 }
 

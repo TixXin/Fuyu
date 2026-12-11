@@ -21,6 +21,7 @@ const BUILTIN_TITLES = {
   "builtin:file-shelf": { "zh-CN": "文件中转", en: "File shelf" },
   "builtin:actions": { "zh-CN": "动作", en: "Actions" },
   "builtin:calendar": { "zh-CN": "日程", en: "Calendar" },
+  "builtin:desktop": { "zh-CN": "桌面视图", en: "Desktop view" },
 };
 
 const BUILTIN_ACTIONS = {
@@ -42,6 +43,7 @@ const BUILTIN_ACTIONS = {
     dismissRinging: ["关掉响铃", "stop the alarm"],
   },
   "builtin:actions": { run: ["运行动作", "run an action"] },
+  "builtin:desktop": { capture: ["看窗口截图", "view a window"], act: ["点选窗口里的控件", "use a control in a window"], stop: ["急停", "emergency stop"] },
 };
 
 const NOTICE_TEXT = {

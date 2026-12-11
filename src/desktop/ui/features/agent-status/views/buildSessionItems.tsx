@@ -11,7 +11,7 @@ import { shownEffort } from "../effortLabels";
 import type { NestedSessions } from "../sessionChildren";
 import { SessionElapsed } from "../SessionElapsed";
 import { isActivePhase, modelLabel, sessionAge, sessionProject } from "../sessionList";
-import { isQuestionTool, rememberedPhase, sessionLight } from "../sessionLight";
+import { rememberedPhase, sessionLight, waitingFor } from "../sessionLight";
 import { pillParts } from "../sessionPill";
 import { getAgentPhaseLabel, getAgentProviderLabel } from "../status";
 import { asksUser, sessionKey } from "../unseen";
@@ -54,8 +54,9 @@ export function buildSessionItem(session: AgentSessionSummary, ctx: BuildItemCon
   const light = sessionLight(session);
   const yourTurn = light === "yourTurn";
   const urgent = light === "needs" || light === "failed" || yourTurn;
-  const asking = light === "needs" && isQuestionTool(session.currentTool?.name);
-  const phaseLabel = session.compacting ? t.agent.sessions.compacting : yourTurn ? t.agent.sessions.yourTurn : asking ? t.agent.sessions.asking : getAgentPhaseLabel(session.phase, t);
+  const waiting = light === "needs" ? waitingFor(session) : null;
+  const waitingLabel = waiting === "question" ? t.agent.sessions.asking : waiting === "plan" ? t.agent.approval.plan.headline : null;
+  const phaseLabel = session.compacting ? t.agent.sessions.compacting : yourTurn ? t.agent.sessions.yourTurn : waitingLabel ?? getAgentPhaseLabel(session.phase, t);
   const showPhase = session.compacting || yourTurn || (session.phase !== "running" && session.phase !== "completed");
   const mode = session.permissionMode && session.permissionMode !== "default" ? t.agent.sessions.permissionModes[session.permissionMode] : null;
   const pill = pillParts((active || urgent) && ctx.showModel ? model : null, session.model);
@@ -149,8 +150,8 @@ export function buildSessionItem(session: AgentSessionSummary, ctx: BuildItemCon
     urgent,
     phaseLabel,
     showPhase,
-    asking,
-    lightText: asking ? t.agent.sessions.askingLight : t.agent.sessions.lights[light],
+    waiting,
+    lightText: waiting === "question" ? t.agent.sessions.askingLight : waitingLabel ?? t.agent.sessions.lights[light],
     statusParts,
     age: sessionAge(session.updatedAt, ctx.now),
     showAge: session.phase !== "running" || !(ctx.showElapsed && session.turnStartedAt !== null),

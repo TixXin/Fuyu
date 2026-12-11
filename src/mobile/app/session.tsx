@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { connection, errorCode } from "../src/core/connection.ts";
 import { effortChoices, fitChoice, modelChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
@@ -8,10 +8,15 @@ import { errorKey, useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { lightMood, providerName } from "../src/ui/agents.ts";
+import { ApprovalCard } from "../src/ui/approvals/ApprovalCard.tsx";
+import { useApprovals } from "../src/ui/approvals/useApprovals.ts";
 import { Icon } from "../src/ui/Icon.tsx";
 import { Jellyfish } from "../src/ui/jelly/Jellyfish.tsx";
 import { Composer } from "../src/ui/session/Composer.tsx";
-import { MessageView } from "../src/ui/session/MessageView.tsx";
+import { ConnectionBanner } from "../src/ui/session/ConnectionBanner.tsx";
+import { JumpToLatest } from "../src/ui/session/JumpToLatest.tsx";
+import { MessageView, type Message } from "../src/ui/session/MessageView.tsx";
+import { pairTools } from "../src/ui/session/pairTools.ts";
 import { RunOptions } from "../src/ui/session/RunOptions.tsx";
 import { useTranscript } from "../src/ui/session/useTranscript.ts";
 
@@ -24,13 +29,35 @@ export default function SessionScreen() {
   const t = useText();
   const insets = useSafeAreaInsets();
   const { provider, sessionId, title, light } = useLocalSearchParams<Params>();
-  const online = useConnection().state === "online";
+  const link = useConnection().state;
+  const online = link === "online";
   const { messages, problem, canLoadEarlier, loadingEarlier, loadEarlier } = useTranscript(provider, sessionId, online);
   const [caps, setCaps] = useState<Caps | null>(null);
   const [choice, setChoice] = useState<PromptChoice>(() => rememberedChoice(provider, sessionId));
   const efforts = useMemo(() => effortChoices(caps), [caps]);
   const models = useMemo(() => modelChoices(caps, (messages ?? []).map((item) => item.model)), [caps, messages]);
   const fitted = fitChoice(choice, efforts, models);
+  const { approvals, deciding, decide } = useApprovals();
+  const pinned = approvals.filter((item) => item.sessionId === sessionId);
+  const rows = useMemo(() => (messages ? pairTools(messages).reverse() : []), [messages]);
+  const listRef = useRef<FlatList<Message>>(null);
+  const [away, setAway] = useState(false);
+  const [fresh, setFresh] = useState(false);
+  const count = messages?.length ?? 0;
+  const seenCount = useRef(count);
+  useEffect(() => {
+    if (count > seenCount.current && away) setFresh(true);
+    seenCount.current = count;
+  }, [count, away]);
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const far = event.nativeEvent.contentOffset.y > JUMP_AFTER;
+    if (far !== away) setAway(far);
+    if (!far) setFresh(false);
+  };
+  const jump = () => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    setFresh(false);
+  };
   const pick = (next: PromptChoice) => {
     setChoice(next);
     rememberChoice(provider, sessionId, next);
@@ -81,25 +108,41 @@ export default function SessionScreen() {
           </Text>
         </View>
       </View>
-      {messages === null ? (
-        <View style={styles.center}>{online ? <ActivityIndicator color={palette.textMuted} /> : <Text style={{ color: palette.textMuted }}>{t("pairedOffline")}</Text>}</View>
-      ) : (
-        <FlatList
-          inverted
-          data={[...messages].reverse()}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <MessageView message={item} />}
-          contentContainerStyle={styles.list}
-          ListFooterComponent={
-            canLoadEarlier ? (
-              <Pressable accessibilityRole="button" disabled={loadingEarlier} onPress={loadEarlier} style={styles.earlier}>
-                {loadingEarlier ? <ActivityIndicator color={palette.textMuted} /> : <Text style={[styles.earlierText, { color: palette.accent }]}>{t("sessionLoadEarlier")}</Text>}
-              </Pressable>
-            ) : undefined
-          }
-          ListEmptyComponent={<Text style={[styles.empty, { color: palette.textMuted }]}>{problem ? t(errorKey(problem) ?? "errFAILED") : t("sessionEmpty")}</Text>}
-        />
-      )}
+      <View style={styles.body}>
+        {messages === null ? (
+          <View style={styles.center}>{online ? <ActivityIndicator color={palette.textMuted} /> : <Text style={{ color: palette.textMuted }}>{t("pairedOffline")}</Text>}</View>
+        ) : (
+          <FlatList
+            ref={listRef}
+            inverted
+            data={rows}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => <MessageView message={item} />}
+            contentContainerStyle={styles.list}
+            onScroll={onScroll}
+            scrollEventThrottle={100}
+            ListHeaderComponent={
+              pinned.length ? (
+                <View style={styles.pinned}>
+                  {pinned.map((item) => (
+                    <ApprovalCard key={item.id} item={item} busy={deciding.has(item.id)} disabled={!online} onDecide={(decision, message) => void decide(item, decision, message)} />
+                  ))}
+                </View>
+              ) : undefined
+            }
+            ListFooterComponent={
+              canLoadEarlier ? (
+                <Pressable accessibilityRole="button" disabled={loadingEarlier} onPress={loadEarlier} style={styles.earlier}>
+                  {loadingEarlier ? <ActivityIndicator color={palette.textMuted} /> : <Text style={[styles.earlierText, { color: palette.accent }]}>{t("sessionLoadEarlier")}</Text>}
+                </Pressable>
+              ) : undefined
+            }
+            ListEmptyComponent={<Text style={[styles.empty, { color: palette.textMuted }]}>{problem ? t(errorKey(problem) ?? "errFAILED") : t("sessionEmpty")}</Text>}
+          />
+        )}
+        {away && messages !== null ? <JumpToLatest fresh={fresh} onPress={jump} /> : null}
+        {messages === null ? null : <ConnectionBanner state={link} />}
+      </View>
       <Composer
         placeholder={t("sessionReplyTo", { agent })}
         disabledText={disabledText}
@@ -110,8 +153,12 @@ export default function SessionScreen() {
   );
 }
 
+const JUMP_AFTER = 300;
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  body: { flex: 1 },
+  pinned: { paddingHorizontal: 14, paddingTop: 8, gap: 10 },
   head: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   back: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   headText: { flex: 1, minWidth: 0 },

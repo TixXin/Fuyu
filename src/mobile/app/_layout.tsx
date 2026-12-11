@@ -29,6 +29,8 @@ export default function RootLayout() {
         <Stack.Screen name="session" />
         <Stack.Screen name="clipboard" />
         <Stack.Screen name="computer" />
+        <Stack.Screen name="files" />
+        <Stack.Screen name="desktop" />
         <Stack.Screen name="grants" />
         <Stack.Screen name="audit" />
         <Stack.Screen name="diagnostics" />

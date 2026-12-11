@@ -54,16 +54,31 @@
 - `surfaces.list()` 返回 `{ surfaces: [{ plugin, surface, title, card, methods: [{ name, level }], events, allowed: { read, write, control } }] }`。没授权的也列出，手机据 `allowed` 画灰；第三方插件要在运行中登记过才出现。
 - `surfaces.call({ plugin, surface, method, params? })` 的错误码：`UNKNOWN_SURFACE`（没有这个面板）、`NOT_DECLARED`（方法不在清单或适配器里）、`NOT_GRANTED`（这一档没授权）、`RATE_LIMITED`、`TIMEOUT`（插件 15 秒没回）、`UNAVAILABLE`（授权关口或插件不在），插件自己 `respond` 的错误码原样转发。
 - 订阅也要只读档；`surfaces.changed` 有两种：`{ plugin, surface, event, data }`（只发给订阅了这个面板且插件仍有只读授权的手机）和 `{ list: true }`（面板登记、撤销或授权变了，手机重新 `surfaces.list`）。
-- 剪贴板适配器（`mobile-bridge` 0.5.0 起）：`history`（只读，文字和图片都列，条目 `{ id, text, truncated, copiedAt, favorite, kind: "text" | "image", image?: { width, height, bytes } }`，带 `masked` 的条目整条不传，`hidden` 给出被跳过的条数）、`image({ id, size?: "thumb" | "original" })`（只读，回 `{ id, size, mime, width, height, bytes, data }`，`data` 是 base64；上限按这台手机当前的链路：缩略图局域网 / Tailscale 256 KB、中继 20 KB，原图局域网 / Tailscale 20 MB、中继 5 MB，链路不明按中继算；超出回 `TOO_LARGE`，没有这张图或是敏感条目回 `NOT_FOUND`）、`copyText`（可写）、`pasteText`（控制）；事件 `captured` 带 `{ id, kind, copiedAt, bytes, item? }`，`item` 是和 `history` 同格式的新条目（取不到时省略），敏感条目和文件不发，只在有手机订阅时才去取。
+- 剪贴板适配器（`mobile-bridge` 0.5.0 起）：`history`（只读，文字和图片都列，条目 `{ id, text, truncated, copiedAt, favorite, kind: "text" | "image", image?: { width, height, bytes } }`，带 `masked` 的条目整条不传，`hidden` 给出被跳过的条数）、`image({ id, size?: "thumb" | "original" })`（只读，回 `{ id, size, mime, width, height, bytes, data }`，`data` 是 base64；上限按这台手机当前的链路：缩略图局域网 / Tailscale 256 KB、中继 20 KB（缩略图最长边 128 px，实际只有几 KB），链路不明按中继算；超出回 `TOO_LARGE`，没有这张图或是敏感条目回 `NOT_FOUND`。`mobile-bridge` 0.7.1 起 `image` 取原图只给一帧装得下的（≤ 96 KB），更大的回 `TOO_LARGE`，要走下面的分块取）、原图分块取（`E113.16` 修 `E113.13` 的问题：以前原图整张放进一帧，超过约 140 KB 就超出单帧 256 KB 的上限，哪条链路都传不过去）：`imageOpen({ id })`（只读，照常限流）回 `{ transfer, id, name, mime, width, height, bytes, chunkBytes, chunks, paceMs }`；`imageChunk({ transfer, index })`（只读，`stream`）回 `{ index, data, paceMs }`，`data` 是 base64url；`imageDone({ transfer })`（只读，`stream`）。块大小、中继间隔、闲置丢弃和每台手机最多 3 个都和文件中转一样，原图上限局域网 / Tailscale 20 MB、中继 5 MB，每块都重查当前链路；错误码 `TOO_LARGE`、`NOT_FOUND`、`BUSY`、`BAD_PARAMS`、`FAILED`、`copyText`（可写）、`pasteText`（控制）；事件 `captured` 带 `{ id, kind, copiedAt, bytes, item? }`，`item` 是和 `history` 同格式的新条目（取不到时省略），敏感条目和文件不发，只在有手机订阅时才去取。
 - `clipboard/v1` 为此加了：历史条目的 `masked`、`kind`、`image` 字段；`history({ images: true })` 才列图片（默认照旧只列文字）；`image({ id, size?, maxBytes? })` 取缩略图（128 px，PNG 超过 `maxBytes` 时转 JPEG）或原图 PNG，`maxBytes` 1 KB 到 20 MB、默认 20 MB，错误码 `not-found`、`masked`、`too-large`。
 
 - 电脑页的内置适配器（`mobile-bridge` 0.6.0 起，返回的都是给手机裁剪过的字段）：
   - `builtin:media` / `media`：`nowPlaying`（只读）；`playPause`、`next`、`previous`、`seek({ positionMs })`（可写）；事件 `changed` 带新的曲目。
   - `builtin:system` / `system`：`snapshot`（只读，回 `{ levels: { volume, muted, brightness, brightnessSettable }, outputs, keepAwake, at }`，音量和亮度是 0–100 的整数）；`setVolume({ level })`、`setBrightness({ level })`、`setMuted({ muted })`、`setAudioOutput({ id })`、`setKeepAwake({ active })`（控制）；事件 `changed` 带新的 `snapshot`。`system-control/v1` 本身的授权没开时回 `SYSTEM_NOT_GRANTED`，手机提示去本插件详情打开「声音」「显示」「电源」。
   - `builtin:timers` / `timers`：`list`（只读，不列插件藏起来的计时器）；`start({ minutes? })`（不带 `minutes` 是秒表）、`pause`、`resume`、`extend`、`remove`（都带 `{ id }`）、`dismissRinging`（可写）；都回新的列表；事件 `changed`。手机网关在 `timers/v1` 里按用户本人算（`timer/host/index.mjs` 的 `actorOf`，只认从市场、开发目录或内置装的 `@fuyu/mobile-bridge` 宿主），所以能停岛上用户自己开的计时器。
-  - `builtin:file-shelf` / `files`：`list`（只读，只给文件名、大小、时间，不给电脑上的路径）。把手机文件放上去、取回手机要手机端加文件选择和保存的原生模块，这版不做。
+  - `builtin:file-shelf` / `files`：`list`（只读，只给文件名、大小、时间，不给电脑上的路径；`E113.16` 起多回 `maxBytes`：这台手机当前链路上单个文件的上限）。手机和文件架互传文件（`E113.16`，`mobile-bridge` 0.7.0 起，实现在 `src/shelfTransfer.ts`）分三步，块大小 64 KB，数据是 base64url：
+    - 放文件（可写档）：`put({ name, bytes })` 回 `{ upload, chunkBytes, chunks, paceMs }`，过授权关口、限速（离散档）并记一条审计；`putChunk({ upload, index, data })` 按顺序发，回 `{ received, paceMs }`；`putDone({ upload })` 把文件改成正式名字放上文件架，回 `{ item }`（和 `list` 的条目同格式）；`putCancel({ upload })` 删掉半截文件。收到的文件放在本插件数据目录的 `received/` 下，名字去掉路径和非法字符，重名加「 (2)」；传的时候岛上有一条带进度的活动（`ctx.activities`），传完变成「放到了文件架」，取消或失败就撤掉。
+    - 取文件（只读档）：`fetch({ id })` 回 `{ transfer, name, bytes, chunkBytes, chunks, paceMs }`；`fetchChunk({ transfer, index })` 回 `{ index, data, paceMs }`，可以按任意顺序重取；`fetchDone({ transfer })` 收尾。
+    - 上限：局域网 / Tailscale 单个 100 MB，中继和链路不明 3 MB；`paceMs` 是两块之间至少隔多久，直连 0，中继 2400 ms（中继默认每台每分钟 4 MB 流量，超了直接断线，一块 64 KB 在线上约 117 KB）。传到一半换到中继、文件又超过中继上限，下一块回 `TOO_LARGE`。
+    - 分块调用（`putChunk`、`putDone`、`putCancel`、`fetchChunk`、`fetchDone`）是 `SurfaceMethod.stream`：只查网关手里的授权表，不再过关口、不限速、不记审计，所以电脑上关掉这一档，下一块就回 `NOT_GRANTED`。每台手机同时最多 3 个传输（`BUSY`），60 秒没动静的传输自动作废，换了手机的 `upload` / `transfer` 回 `NOT_FOUND`。
+    - 错误码：`TOO_LARGE`（超过这条链路的上限）、`NOT_FOUND`（文件不在了，或传输已作废）、`IS_FOLDER`（文件夹不能取回）、`BUSY`、`BAD_PARAMS`（块顺序或大小不对、没传完就 `putDone`）、`FAILED`（读写磁盘出错）。
+    - 手机端（`src/mobile/app/files.tsx`）：文件中转格子点进去，「照片和视频」用 `expo-image-picker`（iOS 转成兼容格式，最多 10 个），「文件」用 `expo-file-system` 的 `File.pickFileAsync`；传输一次一个排队，显示进度、能取消；点文件架上的文件取回到手机缓存目录，取完弹系统分享（`expo-sharing`，iOS 在这里存到「文件」或相册），还能预览，安卓多一个「存到文件夹」。超过 `maxBytes` 的不发，直接提示回到同一网络再传。
   - `builtin:actions` / `actions`：`list`（只读，只列开着、这台电脑能跑、没被撤回、不缺密钥、不要输入文字的动作）、`run({ id })`（控制，按 `island` 入口跑，不替用户确认：要确认的动作回 `state: "needs-confirm"`，先在电脑上跑一次）。
 - 手机上的「插件权限」和「手机做过的事」（`mobile-bridge` 0.6.0 起）：`surfaces.revoke({ plugin, level })` 只能关（关只读连带关另两档），回 `{ allowed }`；`surfaces.audit()` 回 `{ entries: [{ at, device, plugin, level, method, outcome }] }`，和电脑设置页是同一份。没有开某一档的方法。
+- 桌面视图（E113.9，`mobile-bridge` 0.8.0 起）：`builtin:desktop` / `desktop`，把 `computer-control/v1` 接到手机，方法全是「能控制电脑」档，默认关，在电脑设置「手机远控」详情里单独打开（打开时连带只读，收回时整组关）：
+  - `status`：回 `{ available, canAct, stoppedMs }`（`stoppedMs` 是急停还剩的毫秒数，手机按自己的时钟换成截止时间，不受两台机器时钟差影响）。`canAct` 是本插件在详情里是否允许了「桌面操控」（`computer-control/v1` 的第二道授权）；没允许时手机降成「仅查看」。
+  - `windows`：回 `{ windows: [{ windowId, app, title, focused, minimized, restricted, width, height }] }`，前台窗口排第一，最多 60 个，太小或没名字的窗口不列；受保护的（密码管理器等）照列但 `restricted: true`，手机上点不开。
+  - `capture({ windowId })`：只在手机调用时截一张，不轮询；回 `{ windowId, mime, width, height, bytes, data, at }`，`data` 是 base64 JPEG。按链路限大小：局域网 / Tailscale 先按 1600 宽、质量 70 截，上限 2 MB；中继或链路不明依次试 960 / 720 / 480 宽，上限 120 KB（中继单帧 256 KB），都超出回 `TOO_LARGE`。
+  - `snapshot({ windowId })`：回 `{ generationId, windowId, takenAt, truncated, nodes }`，只留有 `press` / `focus` / `setValue` 动作的元素，最多 400 个；每个元素带 `box: { x, y, w, h }`（相对窗口的 0–1 比例，手机直接叠在截图上，出了窗口的为 `null`），名字最多 120 字，`secure` / `password` 一类的输入框不给 `value`。
+  - `act({ windowId, generationId, ref, action, value? })`：`action` 只收 `press`、`focus`、`setValue`（`setValue` 要带 `value`，最多 4000 字），回 `{ ok: true, mode }`。失败按原因回错误码：`STALE_REF`（界面变了，手机自动重拍快照和截图后提示再点一次）、`SCREEN_LOCKED`、`RESTRICTED_APP`、`WINDOW_GONE`、`RATE_LIMITED`、`UNSUPPORTED`、`COMPUTER_NOT_GRANTED`（「桌面操控」没允许）、`STOPPED`（急停后 30 秒内）。
+  - `stop()`：调 `computer-control/v1` 的 `stop()`，作废全部 `@ref` 并暂停所有写操作 30 秒，回 `{ stopped, stoppedMs }`；手机常驻急停按钮。
+  - 其他错误码：`OS_NOT_ALLOWED`（电脑上的浮屿没有辅助功能或屏幕录制权限）、`UNAVAILABLE`（这版浮屿没有 `computer-control/v1`）。
+  - 审计和岛上提示：`capture`、`act`、`stop` 照常记审计并在岛上提示；`status`、`windows`、`snapshot` 只读结构、不出画面，授权照查但不记审计（`SurfaceMethod.quiet`），免得一次浏览把最近 100 条挤满。
 - 官方天气插件（1.9.0 起）是第三方面板的示例：清单声明只读面板 `now`（方法 `current`），首选城市天气变了就重新 `register` 一张 `status` 卡片。
 
 内置功能（剪贴板、音乐、系统、计时器、文件中转、动作、日历）由 `mobile-bridge` 自带的适配器直接调用对应服务，不需要那些插件改代码。现在 `handlers.ts` 里待办那一套手写接口，之后也可以搬成一个适配器，但不急，搬迁和改写分开提交。
@@ -137,12 +152,13 @@
 |---|---|---|
 | 文字、状态、控制指令 | 都可以 | 都可以 |
 | 剪贴板图片缩略图 | 可以 | 可以（压到 20 KB 以内） |
-| 剪贴板图片原图、文件中转 | 可以 | 单个 ≤ 5 MB，超出提示「回到同一网络再取」 |
+| 剪贴板图片原图 | 单张 ≤ 20 MB，分 64 KB 一块 | 单张 ≤ 5 MB，每块隔 2.4 秒，超出提示「回到同一网络再取」 |
+| 文件中转 | 单个 ≤ 100 MB，分 64 KB 一块 | 单个 ≤ 3 MB，每块隔 2.4 秒，超出提示「回到同一网络再传」 |
 
 ### 7. 这版不做
 
 - 手机通知同步到岛上（类似 KDE Connect）：只有 Android 能做，iOS 不允许读其他应用的通知，以后单独评估。
-- 远程看屏和点选操控：已在 `E113.9`（「桌面视图」，依赖 `E113.7` 的 `computer-control/v1`）。
+- 远程看屏和点选操控：见上面「桌面视图」（`E113.9`）；连续画面、按坐标点和组合键不做。
 - 翻译、AI 服务、截图触发：手机自己就有，或和 `E113.9` 重叠。
 
 ## 分几步、开哪些任务

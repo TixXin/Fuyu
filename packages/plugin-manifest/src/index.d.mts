@@ -1,4 +1,5 @@
 export * from "./activation.mjs";
+export * from "./binaries.mjs";
 export * from "./manifest.mjs";
 export * from "./names.mjs";
 export * from "./package.mjs";

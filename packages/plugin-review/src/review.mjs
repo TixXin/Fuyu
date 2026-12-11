@@ -1,3 +1,4 @@
+import { companionChecks, companionSummary } from "./companions.mjs";
 import { compareDryRuns } from "./dry-run-diff.mjs";
 import { LOCKFILES, lineDelta } from "./files.mjs";
 import { diffLockfiles } from "./lockfile.mjs";
@@ -6,6 +7,7 @@ import { emptyVersion, scanVersion } from "./version.mjs";
 export const FORMAT = "fuyu-plugin-review/1";
 export const LINE_THRESHOLD = 300;
 const TIER_ORDER = { red: 0, yellow: 1, info: 2 };
+const COMPUTER_CONTROL_ALLOWED = new Set(["@fuyu/mobile-bridge"]);
 
 const SENSITIVE_LABELS = {
   "child-process": "运行程序（child_process）",
@@ -183,7 +185,11 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
     add("yellow", "sensitive", "声明了桌面读取权限（computer:read），可列出窗口、读取其他应用的界面结构并截取窗口画面", { file: "package.json", detail: "computer:read", kind: "computer-read" });
   }
   if (facts.permissions.includes("computer:control")) {
-    add("red", "sensitive", "声明了桌面操控权限（computer:control），用户在设置里打开后可以点击、输入和改写其他应用里的控件", { file: "package.json", detail: "computer:control", kind: "computer-control" });
+    if (COMPUTER_CONTROL_ALLOWED.has(facts.name)) {
+      add("yellow", "sensitive", "声明了桌面操控权限（computer:control）：官方手机远控插件用它在手机上点选操控电脑，用户要在电脑设置「手机远控」里打开「能控制电脑」才生效（用户 12-11 定的放行，别的插件仍标红）", { file: "package.json", detail: "computer:control", kind: "computer-control" });
+    } else {
+      add("red", "sensitive", "声明了桌面操控权限（computer:control），用户在设置里打开后可以点击、输入和改写其他应用里的控件", { file: "package.json", detail: "computer:control", kind: "computer-control" });
+    }
   }
   const systemWriteReviews = [
     ["system:audio", "声明了系统音频控制权限（system:audio），可调节音量、静音或切换默认音频输出设备", "system-audio"],
@@ -200,6 +206,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
   }
   const networkDiff = setDiff(base.facts.network, facts.network);
   for (const host of networkDiff.added) add("yellow", "network", "fuyu.network 新声明的域名", { file: "package.json", detail: host });
+  companionChecks(base, next, add);
 
   const modules = setDiff(base.modules.keys(), next.modules.keys());
   for (const name of modules.added) {
@@ -247,6 +254,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
       files: lines.files,
       lines: { added: lines.added, removed: lines.removed, threshold: LINE_THRESHOLD },
       binaries: [...next.tree.files.values()].filter((f) => f.kind !== "text").map((f) => ({ file: f.path, kind: f.kind, ...(f.label ? { label: f.label } : {}), size: f.size })),
+      companions: companionSummary(facts),
       built: Boolean(next.built),
       dryRun,
     },

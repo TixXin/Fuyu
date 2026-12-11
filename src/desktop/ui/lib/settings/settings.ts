@@ -30,6 +30,7 @@ export const THEME_SETTING_KEYS = [
   "fontFamily",
   "fontScale",
   "customFontId",
+  "installedFontName",
   "glassIntensity",
   ...GLASS_SETTING_KEYS,
   "opacity",

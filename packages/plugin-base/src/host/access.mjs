@@ -24,6 +24,10 @@ export function noteHost(hostname) {
   active?.network(currentPlugin(), hostname);
 }
 
+export function noteProgram(plugin, name, detail = null) {
+  active?.note(plugin, "programs", name, detail);
+}
+
 export const ACCESS_FILE = "access.json";
 export const ACCESS_KINDS = ["services", "network", "files", "programs"];
 export const SAVE_AFTER_MS = 30_000;
@@ -300,6 +304,7 @@ export class AccessRecord {
   summary(plugin, { declaredHost = null } = {}) {
     const [current, previous] = this.plugins.get(plugin) ?? [];
     const recording = { services: true, network: true, files: this.audit, programs: this.audit };
+    if (current?.kinds.programs.size) recording.programs = true;
     if (!current) return { plugin, version: null, since: null, previousVersion: null, recording, kinds: Object.fromEntries(ACCESS_KINDS.map((kind) => [kind, []])), dropped: {} };
     const kinds = {};
     for (const kind of ACCESS_KINDS) {

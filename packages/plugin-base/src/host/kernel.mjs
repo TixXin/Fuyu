@@ -236,6 +236,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     const secrets = new PluginSecrets({ services });
     secrets.install(ctx);
     if (rpc) secrets.attach(rpc);
+    pluginConfig.secrets = secrets;
     const networkOf = (plugin) => {
       const meta = [...(ctx.loader?.entries() ?? [])].find((entry) => entry.options.id === plugin)?.options?.[SOURCE];
       return meta && meta.source !== "builtin" ? (meta.declared?.network ?? []) : null;
@@ -245,7 +246,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     if (rpc) accounts.attach(rpc);
   }
   const added = (restricted ? [] : extensions).map((extension) => {
-    const instance = extension.create({ dir, dataRoot, services, usage, activation });
+    const instance = extension.create({ dir, dataRoot, services, usage, activation, fetchImpl });
     instance.install?.(ctx);
     if (rpc) instance.attach?.(rpc);
     return [extension.name, instance];

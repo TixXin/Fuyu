@@ -49,6 +49,10 @@ export interface Report {
     files: { added: string[]; removed: string[]; changed: string[] };
     lines: { added: number; removed: number; threshold: number };
     binaries: { file: string; kind: string; label?: string; size: number }[];
+    companions: {
+      binaries: { name: string; source: string; license: string; targets: Record<string, { file: string; sha256: string; path?: string }> }[];
+      runtimes: { python?: { version: string; requirements?: string } };
+    };
     built: boolean;
     dryRun: DryRunSummary | null;
   };

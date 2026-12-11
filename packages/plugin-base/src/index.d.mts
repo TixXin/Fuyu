@@ -128,6 +128,41 @@ export interface SearchSourcesApi {
   changed(id: string): boolean;
 }
 
+export interface KeyBindingOptions {
+  /** Only `"focused"` for now: the key works while focus, or the last click, is inside this plugin's own slot, layer (FuyuPortal) or window. */
+  when?: "focused";
+  /** Also fire while a text field, text area or contenteditable inside the slot has focus. Default false. */
+  inInputs?: boolean;
+}
+
+/** The browser's KeyboardEvent, as much of it as the island promises; a handler typed with `KeyboardEvent` fits too. */
+export interface KeyBindingEvent {
+  readonly key: string;
+  readonly code: string;
+  readonly ctrlKey: boolean;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+  readonly metaKey: boolean;
+  readonly repeat: boolean;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
+export type KeyBindingHandler = { bivarianceHack(event: KeyBindingEvent): boolean | void }["bivarianceHack"];
+
+export interface KeysApi {
+  /**
+   * From Fuyu 0.3.17-beta.6, window code only. `combo` is keys joined by `+`, such as `"Mod+K"`, `"Shift+Enter"`,
+   * `"Alt+ArrowUp"` or `"F2"`; `Mod` is ⌘ on macOS and Ctrl elsewhere. Throws a `KeyBindingError` with code
+   * `reserved` for a key the island keeps (see `reserved`) and `bad-combo` for one it cannot read. The handler gets the
+   * KeyboardEvent; the host calls preventDefault and stops it, unless the handler returns `false`. Unbinds when this
+   * plugin stops. Check `typeof ctx.keys?.bind === "function"` to support older Fuyu.
+   */
+  bind(combo: string, handler: KeyBindingHandler, options?: KeyBindingOptions): () => Promise<void>;
+  /** The combos `bind` refuses: Escape, Tab, Shift+Tab, Mod+Comma, Ctrl+Tab, Ctrl+Shift+Tab, Alt+1 … Alt+9. */
+  readonly reserved: readonly string[];
+}
+
 declare module "cordis" {
   interface Context extends AppContext {
     dataDir: string;
@@ -215,6 +250,8 @@ declare module "cordis" {
       call<T = unknown>(method: string, params?: unknown): Promise<T>;
       on(topic: string, listener: (data: any) => void): () => Promise<void>;
     };
+    /** From Fuyu 0.3.17-beta.6, window code only: keys that work while this plugin's own slot, layer or window has focus. */
+    keys: KeysApi;
     slots: {
       /**
        * Puts a component into a slot of the window this code runs in. The slot must be one of that window's

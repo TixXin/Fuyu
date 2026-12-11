@@ -95,6 +95,7 @@ windowServices.provide(pluginConfigV1, {
   get: ({ id }) => ({ id, schema: null, values: {}, defaults: {} }),
   set: ({ id }) => ({ id, schema: null, values: {}, defaults: {} }),
   reset: ({ id }) => ({ id, schema: null, values: {}, defaults: {} }),
+  setSecret: ({ id }) => ({ id, schema: null, values: {}, defaults: {} }),
 });
 
 const command = (pluginId: string, id: string, zh: string, en: string, active = true, keybinding: string | null = null): CommandItem => ({

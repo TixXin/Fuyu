@@ -2,8 +2,9 @@
   <div id="island">
     <div class="builtin">
       built-in row
+      <b class="row-tag"></b>
     </div>
-    <div class="plugin-slot" data-slot="island.dev/v1">
+    <div class="plugin-slot" data-plugin="hello" data-slot="island.dev/v1">
       <div class="demo" style="display: flex; justify-content: space-between; margin: 4px 8px; padding: 4px 8px; border-radius: var(--fuyu-plugin-radius); font: 12px ui-monospace, monospace; color: var(--fuyu-plugin-text-secondary); background: var(--fuyu-plugin-surface); min-width: 0px; white-space: nowrap">
         <span class="greeting" style="min-width: 0px; overflow: hidden; text-overflow: ellipsis">
           hello island, from the plugin host (pid 4242)
@@ -12,6 +13,13 @@
           #12
         </span>
         <i class="scheme-probe" style="color: light-dark(rgb(0, 0, 255), rgb(255, 0, 0))"></i>
+        <b class="row-tag"></b>
+      </div>
+    </div>
+    <div class="plugin-slot" data-plugin="other" data-slot="island.dev/v1">
+      <div class="other">
+        another plugin
+        <b class="row-tag"></b>
       </div>
     </div>
   </div>

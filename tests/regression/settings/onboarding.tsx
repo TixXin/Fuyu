@@ -315,12 +315,12 @@ if (!automated) {
     });
     const loc = (zh: string, en: string) => ({ "zh-CN": zh, en });
     const origins = () => [...document.querySelectorAll<HTMLElement>("[data-origin-option]")].map((item) => item.dataset.originOption).join();
-    check(origins() === "sync,skip", "Without onboarding bundles in the index the guide still asks where you come from, minus the bundle option");
-    await act(async () => { document.querySelector<HTMLButtonElement>('[data-origin-option="sync"]')!.click(); });
-    check(Boolean(document.querySelector('[data-action="onboarding-sync-open"]')), "Picking the old-computer option offers the sync settings");
+    check(origins() === "sync,profile,skip", "Without onboarding bundles in the index the guide still asks where you come from, minus the bundle option");
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-origin-option="profile"]')!.click(); }); check(document.querySelector('[data-action="onboarding-profile-open"]')?.textContent === "选择配置包…", "Picking the profile option offers to choose a .fuyu-profile file");
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-origin-option="sync"]')!.click(); }); check(Boolean(document.querySelector('[data-action="onboarding-sync-open"]')), "Picking the old-computer option offers the sync settings");
     const flow = { id: "pomodoro-flow", displayName: loc("番茄工作法", "Pomodoro flow"), description: loc("番茄钟、待办进度环和每日小结", "A timer, a to-do ring and a daily digest"), members: [{ name: "@fuyu/pomodoro", displayName: loc("番茄钟", "Pomodoro") }, { name: "@fuyu/todo-ring", displayName: loc("待办进度环", "To-do ring") }] };
     await offer(JSON.stringify(flow)); await wait(20);
-    check(origins() === "sync,bundles,skip", "A single bundle stored by an older island still turns on the bundle option");
+    check(origins() === "sync,profile,bundles,skip", "A single bundle stored by an older island still turns on the bundle option");
     const developer = { id: "persona-developer", displayName: loc("开发者", "Developer"), description: loc("看仓库的 issue、盯着 CPU 和内存、几个字母打开应用", "Repo issues, CPU and memory at a glance, open apps by typing"), members: [{ name: "@fuyu/github-issues", displayName: loc("GitHub Issues", "GitHub Issues") }, { name: "@fuyu/system-monitor", displayName: loc("系统监控", "System monitor") }, { name: "@fuyu/launcher", displayName: loc("应用启动台", "App launcher") }] };
     const ai = { id: "persona-ai", displayName: loc("AI 重度用户", "AI power user"), description: loc("在手机上回 AI 的会话和审批", "Answer AI sessions and approvals from your phone"), members: [{ name: "@fuyu/mobile-bridge", displayName: loc("手机远控", "Phone remote") }, { name: "@fuyu/system-monitor", displayName: loc("系统监控", "System monitor") }] };
     await offer(JSON.stringify([developer, flow, ai])); await wait(20);

@@ -11,6 +11,7 @@ import { MediaTile } from "../src/ui/computer/MediaTile.tsx";
 import { PluginCard } from "../src/ui/computer/PluginCard.tsx";
 import { ShelfTile } from "../src/ui/computer/ShelfTile.tsx";
 import { SystemTile } from "../src/ui/computer/SystemTile.tsx";
+import { Tile } from "../src/ui/computer/Tile.tsx";
 import { TimersTile } from "../src/ui/computer/TimersTile.tsx";
 import { useSurfaces } from "../src/ui/computer/useSurfaces.ts";
 import { EmptyState } from "../src/ui/EmptyState.tsx";
@@ -35,7 +36,7 @@ export default function ComputerScreen() {
   const { surfaces, refreshing, reload, online } = useSurfaces();
   const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
   const find = (key: keyof typeof BUILTINS) => findSurface(surfaces, BUILTINS[key]);
-  const [clip, media, system, timers, files, actions] = (["clipboard", "media", "system", "timers", "files", "actions"] as const).map(find);
+  const [clip, media, system, timers, files, actions, desktop] = (["clipboard", "media", "system", "timers", "files", "actions", "desktop"] as const).map(find);
   const plugins = (surfaces ?? []).filter((item) => !isBuiltin(item.plugin));
   const old = surfaces !== null && !media;
   const link = online ? t(linkKey(snap.link)) : t("pairedOffline");
@@ -63,6 +64,11 @@ export default function ComputerScreen() {
             {timers ? <TimersTile info={timers} palette={palette} /> : null}
             {files ? <ShelfTile info={files} palette={palette} /> : null}
             {actions ? <ActionsTile info={actions} palette={palette} /> : null}
+            {desktop ? (
+              <Tile icon="monitor" title={t("dvTitle")} palette={palette} wide off={!desktop.allowed.control} onPress={() => router.push("/desktop")}>
+                <Text style={[styles.tileText, { color: palette.textMuted }]}>{t("dvTileBody")}</Text>
+              </Tile>
+            ) : null}
           </View>
           {plugins.length ? (
             <>
@@ -96,4 +102,5 @@ const styles = StyleSheet.create({
   pill: { flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
   dot: { width: 6, height: 6, borderRadius: 3 },
   pillText: { fontSize: 12, fontWeight: "700" },
+  tileText: { fontSize: 14 },
 });

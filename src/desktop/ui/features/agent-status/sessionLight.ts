@@ -41,3 +41,12 @@ const QUESTION_TOOLS: ReadonlySet<string> = new Set(["AskUserQuestion", "ask_que
 export function isQuestionTool(name: string | undefined): boolean {
   return name !== undefined && QUESTION_TOOLS.has(name);
 }
+
+export type WaitingFor = "question" | "plan";
+
+export function waitingFor(session: Pick<AgentSessionSummary, "phase" | "currentTool">): WaitingFor | null {
+  if (session.phase !== "waiting") return null;
+  const name = session.currentTool?.name;
+  if (isQuestionTool(name)) return "question";
+  return name === "ExitPlanMode" ? "plan" : null;
+}

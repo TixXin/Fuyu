@@ -45,7 +45,10 @@ export function ApprovalCard({ item, busy, disabled, onDecide }: Props) {
   const question = item.kind === "question";
   const locked = busy || disabled || !item.canDecide;
   const [reason, setReason] = useState<string | null>(null);
+  const [whole, setWhole] = useState(false);
   const trimmed = reason?.trim() ?? "";
+  const body = summarize(item.toolInput);
+  const long = body.split("\n").length > 8 || body.length > 320;
   return (
     <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <View style={styles.top}>
@@ -61,9 +64,14 @@ export function ApprovalCard({ item, busy, disabled, onDecide }: Props) {
         <Text style={[styles.time, { color: palette.subtle }]}>{ago(item.receivedAt)}</Text>
       </View>
       <View style={[styles.code, { backgroundColor: palette.group }]}>
-        <Text numberOfLines={8} selectable style={[question ? styles.questionText : styles.codeText, { color: palette.text }]}>
-          {summarize(item.toolInput)}
+        <Text numberOfLines={whole ? undefined : 8} selectable style={[question ? styles.questionText : styles.codeText, { color: palette.text }]}>
+          {body}
         </Text>
+        {long ? (
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setWhole(!whole)} style={styles.more}>
+            <Text style={[styles.moreText, { color: palette.textMuted }]}>{whole ? t("sessionShowLess") : t("approvalShowAll")}</Text>
+          </Pressable>
+        ) : null}
       </View>
       {question || !item.canDecide ? (
         <Text style={[styles.note, { color: palette.textMuted }]}>{question ? t("approvalAnswerOnComputer") : t("approvalReadOnly")}</Text>
@@ -121,7 +129,9 @@ const styles = StyleSheet.create({
   tool: { fontSize: 16, fontWeight: "700" },
   meta: { fontSize: 12.5, marginTop: 2 },
   time: { fontSize: 12 },
-  code: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
+  code: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, gap: 6 },
+  more: { alignSelf: "flex-start" },
+  moreText: { fontSize: 12.5, fontWeight: "700" },
   codeText: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
   questionText: { fontSize: 15, lineHeight: 21 },
   note: { fontSize: 13, lineHeight: 18 },

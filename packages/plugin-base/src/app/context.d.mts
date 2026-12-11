@@ -65,6 +65,46 @@ export interface PluginMcpToolMeta {
   readOnly?: boolean;
 }
 
+export type PluginProcessErrorCode =
+  | "binary-undeclared"
+  | "binary-unsupported"
+  | "binary-unavailable"
+  | "too-many-processes"
+  | "bad-arguments"
+  | "restricted"
+  | "experimental-required";
+
+export interface PluginProcessRunOptions {
+  /** Working directory; the plugin's data directory when left out. */
+  cwd?: string;
+  /** Added to a small base environment (PATH, the temp and home folders, the locale); the host's own variables are not passed on. */
+  env?: Record<string, string>;
+  /** Default 60000, at most 1800000. On timeout the process tree is ended and the result has `timedOut: true`. */
+  timeoutMs?: number;
+  stdin?: string | Uint8Array;
+  /** Ends the process tree when aborted; the result has `aborted: true`. */
+  signal?: { readonly aborted: boolean; addEventListener(type: "abort", listener: () => void): void };
+  /** How `stdout` and `stderr` are returned; default `"utf8"`. */
+  encoding?: "utf8" | "base64";
+}
+
+export interface PluginProcessRunResult {
+  code: number | null;
+  signal: string | null;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  aborted: boolean;
+  /** At most 16 MB of each stream is kept; `true` when some was cut. */
+  truncated: boolean;
+  durationMs: number;
+}
+
+export interface PluginProcessStatus {
+  state: "ready" | "downloading" | "missing" | "failed" | "unsupported";
+  reason?: string;
+}
+
 export interface AppContext {
   /**
    * The plugin's own page in Fuyu's settings. `open()` opens the settings window (or brings it to the front) on
@@ -168,5 +208,19 @@ export interface AppContext {
    */
   uri: {
     onOpen(listener: (event: PluginUriOpenEvent) => void): () => void;
+  };
+  /**
+   * Experimental from Fuyu 0.3.17-beta.6 (list `"process"` in `fuyu.experimental` and in `inject`): runs a program
+   * declared in `fuyu.binaries`, or a runtime declared in `fuyu.runtimes` (`"python"`). Fuyu downloads each binary by
+   * its sha256 for this computer, shares it between plugins, and checks the hash before it runs. Arguments go to the
+   * program as they are, with no shell. Every run is written to the plugin's access record. A plugin installed by
+   * hand cannot run anything until the user trusts it (`restricted`). Errors carry a `code` (`PluginProcessErrorCode`).
+   * See docs/architecture/plugins/companion-binaries.md.
+   *
+   * `status(name)` says whether the program is ready, still downloading, or failed (with the reason).
+   */
+  process: {
+    run(name: string, args?: string[], options?: PluginProcessRunOptions): Promise<PluginProcessRunResult>;
+    status(name: string): PluginProcessStatus;
   };
 }

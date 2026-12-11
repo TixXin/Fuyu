@@ -12,6 +12,7 @@ export type PluginMobileGrantText = {
   revokeAll: string;
   builtinTag: string;
   clipboard: { title: string; write: MobileGrantLevelText; control: MobileGrantLevelText };
+  desktop: { title: string; control: MobileGrantLevelText };
   levels: { read: MobileGrantLevelText; write: MobileGrantLevelText; control: MobileGrantLevelText };
   modalTitle: (name: string, level: string) => string;
   controlWarning: string;
@@ -39,6 +40,10 @@ export const zhMobileGrant: PluginMobileGrantText = {
     title: "剪贴板",
     write: { title: "看复制历史、发文字到电脑", description: "手机能看电脑上复制过的文字（密码、验证码等敏感条目不传），也能把文字放进电脑剪贴板。" },
     control: { title: "粘到电脑光标处", description: "手机发来的文字直接打进电脑当前窗口。每次都会在岛上提示。" },
+  },
+  desktop: {
+    title: "桌面视图",
+    control: { title: "看窗口、点按钮", description: "手机能列出这台电脑的窗口，按需截图，点里面的按钮、往输入框填字。还要在本插件的「桌面操控」里允许；每次截图和点按都会在岛上提示，手机上随时能急停。" },
   },
   levels: {
     read: { title: "只读", description: "看数据、收更新。" },
@@ -71,6 +76,10 @@ export const enMobileGrant: PluginMobileGrantText = {
     title: "Clipboard",
     write: { title: "See copy history, send text here", description: "The phone sees text copied on this computer (passwords, codes and other sensitive items are never sent) and can put text on its clipboard." },
     control: { title: "Paste at the cursor", description: "Text from the phone is typed into the active window. The island shows each time." },
+  },
+  desktop: {
+    title: "Desktop view",
+    control: { title: "See windows, press buttons", description: "The phone lists this computer's windows, captures one when asked, presses its buttons and fills its text fields. Desktop control must also be allowed for this plugin. The island shows each capture and press, and the phone can stop it at any time." },
   },
   levels: {
     read: { title: "Read", description: "See data and get updates." },

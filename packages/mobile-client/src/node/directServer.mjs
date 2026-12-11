@@ -72,7 +72,11 @@ export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port =
     ws.on("close", () => {
       clearTimeout(joinTimer);
       sockets.delete(ws);
-      attached?.detach();
+      try {
+        attached?.detach();
+      } catch {
+        socket.destroy();
+      }
     });
   });
 
@@ -97,8 +101,14 @@ export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port =
     connections: () => sockets.size,
     close: () => new Promise((resolve) => {
       cancel(heartbeat);
-      for (const ws of sockets) ws.close(1001, "bridge stopped");
       server.close(() => resolve());
+      for (const ws of [...sockets]) {
+        try {
+          ws.close(1001, "bridge stopped");
+        } catch {
+          ws.socket.destroy();
+        }
+      }
       server.closeAllConnections?.();
     }),
   };

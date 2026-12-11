@@ -75,6 +75,8 @@ function Frame({ id, width = 380, children }: { id: string; width?: number; chil
 
 const ASKING: AgentSessionSummary = { ...SESSIONS.needs, sessionId: "n-asking", provider: "claudeCode", currentTool: { name: "AskUserQuestion", detail: "「系统权限」里加的钥匙串一项，你想要它做什么？" } };
 
+const PLANNING: AgentSessionSummary = { ...SESSIONS.needs, sessionId: "n-plan", provider: "claudeCode", currentTool: { name: "ExitPlanMode", detail: "把钥匙串开关挪到系统权限页" } };
+
 const withOptions = (change: Partial<AgentNoticeOptions>): AgentNoticeOptions => ({ ...DEFAULT_AGENT_NOTICE_OPTIONS, ...change });
 
 export function NoticeGallery() {
@@ -111,6 +113,9 @@ export function NoticeGallery() {
         </Frame>
         <Frame id="status-asking">
           <AgentSessionsPanel sessions={sessions} hostDisplay="off" reveal={reveal(ASKING)} notice={withOptions({})} />
+        </Frame>
+        <Frame id="status-plan">
+          <AgentSessionsPanel sessions={sessions} hostDisplay="off" reveal={reveal(PLANNING)} notice={withOptions({})} />
         </Frame>
         <Frame id="edit-approval">
           <AgentApprovalCard approvals={approvals(edit)} sessions={sessions} options={withOptions({})} />

@@ -63,6 +63,7 @@ export function createWorld(data, { live = false, onMissing = () => {}, onNote =
   };
   const ctx = {
     slots: { add: adder("island") },
+    keys: { bind: () => async () => {}, reserved: [] },
     host: {
       call(method, params) {
         return answer(data.host?.calls, method, () => {

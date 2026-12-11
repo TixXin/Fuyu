@@ -1,5 +1,29 @@
 # 更新记录 · Changelog
 
+## 0.8.0
+
+- 新增手机「桌面视图」：手机上看电脑窗口的截图，点图上框出来的按钮、输入框，或从元素列表里选，在电脑上执行；界面变了会自动重新识别。只在手机看的时候截图，不轮询；走中继时截图更小。手机上随时可以按「急停」，30 秒内手机和插件都不能操作电脑。要在电脑设置「手机远控」里打开「桌面视图 · 能控制电脑」才生效，默认关；电脑锁屏、受保护的应用、最小化的窗口都会如实提示。
+
+- The phone gets a desktop view: see a screenshot of a computer window, tap a boxed button or field on it (or pick one from the element list) and it runs on the computer; if the window changed, the phone re-reads it. Screenshots are taken only while the phone is looking, never polled, and are smaller over the relay. The emergency stop button on the phone blocks the phone and plugins from controlling the computer for 30 seconds. It only works after turning on Desktop view · control the computer under 手机远控 in the computer's settings, and is off by default; a locked screen, protected apps and minimized windows each get a clear message.
+
+## 0.7.1
+
+- 修好手机取剪贴板图片原图：以前原图整张一次传，稍大一点（约 140 KB 以上）就超出单次消息的上限，局域网和中继都取不到。现在分块传，手机上显示进度、可以取消；局域网和 Tailscale 单张最大 20 MB，走中继最大 5 MB。手机上长按图片还能分享或保存。
+
+- Fetching a clipboard image's original on the phone works again: it used to go in one message, so anything over about 140 KB was over the message limit on every connection. It now comes in chunks with progress and a cancel button, up to 20 MB over the local network or Tailscale and 5 MB over the relay. Long-press an image on the phone to share or save it.
+
+## 0.7.0
+
+- 手机和电脑文件架互传文件：手机挑照片、视频或文件放到电脑的文件架上，岛上显示传输进度，传完弹一条「放到了文件架」；手机也能点文件架上的文件取回来，再分享或存到手机。放文件要「可写」档，取文件是只读档。局域网和 Tailscale 单个文件不超过 100 MB，走中继不超过 3 MB（中继每块间隔 2.4 秒，免得超过中继的流量限制），超出直接提示。传到电脑的文件存在本插件数据目录的 received 文件夹里。
+
+- Files now move both ways between the phone and the computer's file shelf: the phone picks photos, videos or files and puts them on the shelf, the island shows the progress and says when they land, and the phone can tap a shelf file to fetch it and share or save it. Putting needs the write level; fetching is read. Each file can be up to 100 MB over the local network or Tailscale and 3 MB over the relay (chunks go 2.4 s apart there to stay under the relay's traffic limit); bigger files get a clear message. Files from the phone are kept in the received folder in this plugin's data folder.
+
+## 0.6.2
+
+- 手机连着时更新插件或改连接设置，旧的直连端口现在一定会放开，新服务能正常启动、继续在局域网广播。以前偶尔卡住，岛上就不广播了，手机也只能连到旧服务上。
+
+- When the plugin updates or a connection setting changes while a phone is connected, the old direct port is now always released, so the new service starts and keeps announcing on the local network. Before, it could get stuck, stop announcing, and leave the phone on the old service.
+
 ## 0.6.1
 
 - 手机请求配对时，岛上向下弹出一张通知卡，写着哪台手机、6 位核对码，点「允许」或「拒绝」就能答复。以前只在收起条上挤一行，看不到核对码，按钮还是英文。
