@@ -4,6 +4,7 @@ import { connection, type ConnectionSnapshot } from "../../core/connection.ts";
 import { errorKey, linkKey } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { ClipboardTile } from "./ClipboardTile.tsx";
 import { HomeTopbar, StatusRow } from "./HomeTopbar.tsx";
 import { SessionList } from "./SessionList.tsx";
 
@@ -37,6 +38,7 @@ export function PairedHome({ snap, onScan, onSettings }: Props) {
           )}
         </View>
       )}
+      {online ? <ClipboardTile palette={palette} /> : null}
       <SessionList palette={palette} online={online} />
     </View>
   );

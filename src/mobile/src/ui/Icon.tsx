@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
-export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left";
+export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search";
 
 function Shape({ name }: { name: IconName }) {
   switch (name) {
@@ -63,6 +63,28 @@ function Shape({ name }: { name: IconName }) {
       return <Path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />;
     case "left":
       return <Path d="m15 18-6-6 6-6" />;
+    case "clip":
+      return (
+        <>
+          <Rect x={8} y={2} width={8} height={4} rx={1} />
+          <Path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+        </>
+      );
+    case "image":
+      return (
+        <>
+          <Rect x={3} y={3} width={18} height={18} rx={2} />
+          <Circle cx={9} cy={9} r={2} />
+          <Path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
+        </>
+      );
+    case "search":
+      return (
+        <>
+          <Circle cx={11} cy={11} r={8} />
+          <Path d="m21 21-4.3-4.3" />
+        </>
+      );
   }
 }
 

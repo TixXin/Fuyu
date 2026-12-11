@@ -1,0 +1,82 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CLIP_LIMIT, CLIPBOARD, isCaptured, isListChange, pushedEntry, readAllowed, readHistory, withEntry, type ClipAllowed, type ClipEntry } from "../../core/clipboardSurface.ts";
+import { connection, errorCode } from "../../core/connection.ts";
+import { useConnection } from "../../core/useConnection.ts";
+
+export type ClipboardState = {
+  allowed: ClipAllowed | null;
+  checked: boolean;
+  items: ClipEntry[] | null;
+  hidden: number;
+  error: string | null;
+  refreshing: boolean;
+  reload: () => Promise<void>;
+  call: <T>(method: string, params?: Record<string, unknown>) => Promise<T>;
+};
+
+export function clipCall<T>(method: string, params?: Record<string, unknown>): Promise<T> {
+  const client = connection.rpc;
+  if (!client) return Promise.reject(Object.assign(new Error("offline"), { code: "NO_LINK" }));
+  return client.request<T>("surfaces.call", { ...CLIPBOARD, method, ...(params ? { params } : {}) }, { timeoutMs: 30_000 });
+}
+
+export function useClipboard(live: boolean, limit = CLIP_LIMIT): ClipboardState {
+  const online = useConnection().state === "online";
+  const [allowed, setAllowed] = useState<ClipAllowed | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [items, setItems] = useState<ClipEntry[] | null>(null);
+  const [hidden, setHidden] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const ticket = useRef(0);
+
+  const load = useCallback(async () => {
+    const client = connection.rpc;
+    if (!client) return;
+    const mine = ++ticket.current;
+    try {
+      const access = readAllowed(await client.request("surfaces.list"));
+      if (mine !== ticket.current) return;
+      setAllowed(access);
+      setChecked(true);
+      if (!access?.read) {
+        setItems(null);
+        setError(null);
+        return;
+      }
+      const history = readHistory(await clipCall("history", { limit }));
+      if (mine !== ticket.current) return;
+      setItems(history.items);
+      setHidden(history.hidden);
+      setError(null);
+      if (live) await client.request("surfaces.subscribe", CLIPBOARD).catch(() => undefined);
+    } catch (failure) {
+      if (mine === ticket.current) setError(errorCode(failure));
+    }
+  }, [limit, live]);
+
+  useEffect(() => {
+    if (!online) return undefined;
+    void load();
+    const client = connection.rpc;
+    const off = client?.on("surfaces.changed", (event) => {
+      if (isListChange(event)) return void load();
+      if (!isCaptured(event)) return;
+      const entry = pushedEntry(event);
+      if (entry) setItems((current) => withEntry(current ?? [], entry).slice(0, limit));
+      else void load();
+    });
+    return () => {
+      off?.();
+      if (live) void client?.request("surfaces.unsubscribe", CLIPBOARD).catch(() => undefined);
+    };
+  }, [online, load, live, limit]);
+
+  const reload = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }, [load]);
+
+  return { allowed, checked, items, hidden, error, refreshing, reload, call: clipCall };
+}
