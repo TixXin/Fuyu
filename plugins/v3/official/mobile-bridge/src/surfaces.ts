@@ -14,10 +14,15 @@ export interface GrantsClient {
   on(event: "changed", listener: (data: { grants: MobileSurfaceGrant[] }) => void): () => unknown;
 }
 
+export interface SurfaceCaller {
+  deviceId: string;
+  link: string | null;
+}
+
 export interface SurfaceMethod {
   level: MobileSurfaceLevel;
   bucket?: MobileSurfaceRateBucket;
-  run(params: Params): unknown;
+  run(params: Params, caller: SurfaceCaller): unknown;
 }
 
 export interface BuiltinSurface {
@@ -140,6 +145,14 @@ export class SurfaceHub {
     return this.gateway?.listDevices().find((device) => device.id === deviceId)?.name ?? deviceId;
   }
 
+  private linkOf(deviceId: string): string | null {
+    return this.gateway?.listDevices().find((device) => device.id === deviceId)?.link ?? null;
+  }
+
+  watched(plugin: string, surface: string): boolean {
+    return (this.watching.get(keyOf(plugin, surface))?.size ?? 0) > 0;
+  }
+
   private target(params: Params): { plugin: string; surface: string } {
     return { plugin: text(params, "plugin", 214) as string, surface: text(params, "surface", 32) as string };
   }
@@ -168,7 +181,7 @@ export class SurfaceHub {
     const inner = params.params ?? {};
     let outcome: MobileSurfaceAuditOutcome = "succeeded";
     try {
-      if (entry) return await entry.run(inner && typeof inner === "object" && !Array.isArray(inner) ? (inner as Params) : {});
+      if (entry) return await entry.run(inner && typeof inner === "object" && !Array.isArray(inner) ? (inner as Params) : {}, { deviceId, link: this.linkOf(deviceId) });
       if (!this.dispatch) throw surfaceError("UNAVAILABLE", "plugins cannot answer the phone yet");
       return await this.dispatch(plugin, { surface, method, level, params: inner, device: site.device });
     } catch (error) {

@@ -24,7 +24,7 @@
 | 审批 | 看等你审批的请求并允许或拒绝；要先在插件详情里给它「代你审批」的权限 |
 | 待办 | 查看、新增、勾选、删除，和岛上的待办实时同步 |
 | 水母画风 | 手机 App 选「跟随电脑」时，水母和岛上的画风一样，岛上换了手机跟着换（要浮屿 0.3.17-beta.5 起，「主题市场」开着） |
-| 剪贴板 | 看电脑的复制历史（密码、验证码等敏感条目不传）、把文字发到电脑剪贴板、粘到电脑当前光标处；默认关，在本插件详情的「哪些插件能上手机」里打开，粘到光标处要单独打开，每次都会在岛上提示 |
+| 剪贴板 | 看电脑的复制历史，文字和图片缩略图都有，打开着时新复制的实时出现（密码、验证码等敏感条目不传）；点开图片取原图，走中继时单张不超过 5 MB；把文字发到电脑剪贴板、粘到电脑当前光标处；默认关，在本插件详情的「哪些插件能上手机」里打开，粘到光标处要单独打开，每次都会在岛上提示 |
 | 其他插件 | 在清单 `fuyu.mobile` 里声明了面板的插件，也按同一份授权上手机（只读、可写、能控制电脑三档，只能在电脑上打开） |
 
 ## 设置
@@ -87,7 +87,7 @@ The phone tries **LAN → Tailscale → relay** at the same time, waits up to 1.
 | Approvals | See pending requests and allow or deny them; grant the plugin the approval permission in its details first |
 | Todos | List, add, tick and delete, kept in sync with the island |
 | Jellyfish look | With **Match computer** picked in the phone app, its jellyfish uses the island's look and follows when you change it (needs Fuyu 0.3.17-beta.5 or later with the theme market on) |
-| Clipboard | Read the computer's copy history (sensitive entries such as passwords and codes are never sent), send text to its clipboard, or paste at its cursor. Off by default: turn it on under **Plugins on the phone** in this plugin's details; pasting at the cursor is a separate switch and shows a notice on the island each time |
+| Clipboard | Read the computer's copy history with text and image thumbnails, new copies appearing live while it is open (sensitive entries such as passwords and codes are never sent); open an image for the original, up to 5 MB each over the relay; send text to its clipboard, or paste at its cursor. Off by default: turn it on under **Plugins on the phone** in this plugin's details; pasting at the cursor is a separate switch and shows a notice on the island each time |
 | Other plugins | Plugins that declare panels under `fuyu.mobile` reach the phone through the same grants (read, write, control; only the computer can turn them on) |
 
 ## Settings

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.5.0
+
+- 手机剪贴板补齐：复制历史带上图片缩略图，点开取原图（局域网和 Tailscale 单张不超过 20 MB，走中继不超过 5 MB，超出提示回到同一网络再取）；手机打开剪贴板时，电脑新复制的文字和图片直接推到列表顶部。密码、验证码等敏感条目任何时候都不传，敏感图片也取不到。需要浮屿 0.3.17-beta.5 起。
+
+- The phone clipboard is complete: the history carries image thumbnails and an image opens at full size (up to 20 MB each over the LAN and Tailscale, 5 MB over the relay; larger ones ask you to reconnect on the same network). While the clipboard is open on the phone, new text and images copied on the computer arrive at the top of the list. Sensitive entries such as passwords and codes are never sent, images included. Needs Fuyu 0.3.17-beta.5 or later.
+
 ## 0.4.0
 
 - 插件可以上手机：网关新增通用通道 `surfaces.list / call / subscribe / unsubscribe` 和事件 `surfaces.changed`。手机调用前，电脑先按设置里「哪些插件能上手机」的授权查档位（只读、可写、能控制电脑），超出清单声明的方法一律拒绝，可写和能控制电脑的调用会限速并记下来。
