@@ -97,6 +97,8 @@ fn picks_the_branch_remote_then_origin() {
     assert_eq!(pick_remote(None, ""), None);
 }
 
+const PATIENT: Duration = Duration::from_secs(120);
+
 fn sandbox(name: &str) -> PathBuf {
     let dir = env::temp_dir().join(format!("fuyu-git-state-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
@@ -134,7 +136,7 @@ fn reads_branch_facts_from_a_real_repository() {
     let global = root.join("gitconfig");
     fs::write(&global, "").unwrap();
     let path = env::var_os("PATH").unwrap_or_default();
-    assert_eq!(read_git(&git, &root, &path), None);
+    assert_eq!(read_git(&git, &root, &path, PATIENT), None);
 
     git_in(&git, &root, &global, &["init", "--bare", "-b", "main", "remote.git"]);
     git_in(&git, &root, &global, &["clone", "remote.git", "work"]);
@@ -142,10 +144,10 @@ fn reads_branch_facts_from_a_real_repository() {
     git_in(&git, &work, &global, &["commit", "--allow-empty", "-m", "one"]);
     git_in(&git, &work, &global, &["push", "-u", "origin", "main"]);
     git_in(&git, &work, &global, &["commit", "--allow-empty", "-m", "local"]);
-    assert_eq!(read_git(&git, &work, &path), Some(GitFacts { branch: "main".into(), remote: "origin".into(), upstream: true, unpushed: 1, on_default: true, ahead_of_base: 0 }));
+    assert_eq!(read_git(&git, &work, &path, PATIENT), Some(GitFacts { branch: "main".into(), remote: "origin".into(), upstream: true, unpushed: 1, on_default: true, ahead_of_base: 0 }));
 
     git_in(&git, &work, &global, &["checkout", "-b", "feat"]);
     git_in(&git, &work, &global, &["commit", "--allow-empty", "-m", "two"]);
-    assert_eq!(read_git(&git, &work, &path), Some(GitFacts { branch: "feat".into(), remote: "origin".into(), upstream: false, unpushed: 2, on_default: false, ahead_of_base: 2 }));
+    assert_eq!(read_git(&git, &work, &path, PATIENT), Some(GitFacts { branch: "feat".into(), remote: "origin".into(), upstream: false, unpushed: 2, on_default: false, ahead_of_base: 2 }));
     let _ = fs::remove_dir_all(&root);
 }

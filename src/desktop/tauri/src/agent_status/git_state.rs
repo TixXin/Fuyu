@@ -137,7 +137,7 @@ fn read_state(cwd: &Path) -> Option<AgentGitState> {
         return None;
     }
     let tools = tools()?;
-    let facts = read_git(&tools.git, cwd, &tools.path)?;
+    let facts = read_git(&tools.git, cwd, &tools.path, GIT_TIMEOUT)?;
     let lookup = if facts.upstream && !facts.on_default { view_pr(&tools, cwd) } else { PrLookup::Missing };
     assemble(facts, lookup)
 }
@@ -164,8 +164,8 @@ fn assemble(facts: GitFacts, lookup: PrLookup) -> Option<AgentGitState> {
     })
 }
 
-fn read_git(git: &Path, cwd: &Path, path: &OsString) -> Option<GitFacts> {
-    let run = |args: &[&str]| run_git(git, cwd, path, args);
+fn read_git(git: &Path, cwd: &Path, path: &OsString, timeout: Duration) -> Option<GitFacts> {
+    let run = |args: &[&str]| run_git(git, cwd, path, args, timeout);
     let branch = run(&["rev-parse", "--abbrev-ref", "HEAD"])?;
     if branch.is_empty() || branch == "HEAD" {
         return None;
@@ -306,10 +306,10 @@ fn open_pr(cwd: &str) -> Result<(), String> {
     }
 }
 
-fn run_git(git: &Path, cwd: &Path, path: &OsString, args: &[&str]) -> Option<String> {
+fn run_git(git: &Path, cwd: &Path, path: &OsString, args: &[&str], timeout: Duration) -> Option<String> {
     let mut command = base_command(git, cwd, path);
     command.args(args);
-    let output = run(command, GIT_TIMEOUT)?;
+    let output = run(command, timeout)?;
     output.success.then(|| output.stdout.trim().to_string())
 }
 
