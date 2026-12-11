@@ -222,6 +222,114 @@ ctx.slots.add("side-dock.action/v1", {
 - 例外（E84.3，2026-12-01 起，用户定）：内置插件 `actions`（动作）最多 4 个按钮，是用户在岛上「动作」页里挑的动作，存在 `fuyu-actions-island` 的 `dock`；它的按钮 id 是 `action:<动作 id>`，`order` 从 500 起。第三方插件仍是 2 个，快捷条一共仍最多 6 个，所以 `actions` 放满 4 个时只剩 2 个位置给别的插件。
 - 老版本的浮屿没有这个插槽，注册时抛 `no-slot`，想兼容就包一层 `try`。
 
+### 插槽组件拿到的 props（`XxxSlotProps`）
+
+`ctx.slots.add(name, item)` 按插槽名推出 `component` 和元数据的类型：每个插槽有一个 `XxxSlotProps`（组件拿到的 props）和元数据类型，都从 `fuyu-plugin`（仓内 `@fuyu/plugin-base`）导出，按插槽名查用 `SlotPropsMap[name]`、`SlotMetaMap[name]`。
+
+| 插槽 | props 类型 | 组件拿到什么 |
+|---|---|---|
+| `island.page/v1` | `IslandPageSlotProps` | 无 |
+| `island.header/v1` | `IslandHeaderSlotProps` | `page`：岛当前展开的页面 |
+| `island.collapsed/v1` | `IslandCollapsedSlotProps` | 无 |
+| `island.collapsed-center/v1` | `IslandCollapsedCenterSlotProps` | `paused`、`size` |
+| `island.widget/v1` | `IslandWidgetSlotProps` | `size`、`width`、`height`，桌面画布上另有 `surface`、`visible`、`reducedMotion`、`powerMode` |
+| `desktop.widget/v1` | `DesktopWidgetSlotProps` | 见上表 `desktop.widget/v1` 一行 |
+| `island.alert/v1`、`island.notice/v1`、`island.line/v1`、`island.side/v1`、`island.overlay/v1`、`island.runner/v1`、`island.dev/v1` | 同名 `XxxSlotProps` | 无 |
+| `side-dock.action/v1` | `SideDockActionSlotProps` | 图标的 `size`、`strokeWidth`、`absoluteStrokeWidth`、`className` |
+| `settings.category/v1`、`settings.section/v1`、`settings.runner/v1` | 同名 `XxxSlotProps` | 无 |
+| `settings.layout/v1` | `SettingsLayoutSlotProps` | `SettingsLayoutProps`，见上表 |
+| `plugin-window.view/v1` | `PluginWindowViewSlotProps` | `windowId`、`kind`、`title` |
+
+- 「无」表示宿主不保证传任何 props：宿主为内置功能传的内部字段可能出现在组件的 props 里，但随时会改，不要读。状态从 `ctx`、插件自己的宿主方法或服务里拿。
+- 组件写了插槽不给的必填 props，`tsc` 会报错，例如给 `island.page/v1` 的组件要 `width`。
+- 元数据少了必填字段也会报错：`island.widget/v1` 的 `sizes`、`island.alert/v1` 的 `popup`、`island.notice/v1` 的 `actions`、`side-dock.action/v1` 的 `run`、`settings.section/v1` 的 `category`。
+
+### 展开岛页头的按钮（`island.header/v1`）
+
+展开的岛页头右侧、设置按钮左边的一排小按钮。一个插件 1 个。
+
+- **尺寸**：按钮区高 26px，内置按钮宽 28–34px；图标用 16px、`strokeWidth` 1.5。按钮自己写，`aria-label` 和 `title` 都要给（窄窗口下只剩图标）。
+- **props**：`IslandHeaderSlotProps`，只有 `page`（当前展开的页面：内置页的名字，或插件 `island.page/v1` 页面的 id）。可以按它只在自己的页面上显示按钮。
+- **现状**：第三方插件的按钮一直显示；元数据 `enabled` 是内置功能用的，插件要隐藏按钮就让组件返回 `null`。
+
+```tsx
+function RefreshButton({ page }: IslandHeaderSlotProps) {
+  if (page !== "world-clock") return null;
+  return (
+    <button type="button" aria-label="刷新" title="刷新" onClick={(event) => { event.stopPropagation(); void ctx.host.call("refresh"); }}>
+      <RefreshIcon size={16} strokeWidth={1.5} />
+    </button>
+  );
+}
+
+ctx.slots.add("island.header/v1", { id: "world-clock-refresh", component: RefreshButton });
+```
+
+### 刘海提醒（`island.alert/v1`）
+
+收起的岛临时把两翼换成一条提醒（音量、设备接入、额度），点开时在岛下面弹出详情。一个插件 1 个。
+
+- **尺寸**：`component` 画左翼、`trailing` 画右翼，和收起条同高（约 28px），宽度按内容；`popup`（必填）是岛下面的详情框，宽度跟岛走。
+- **props**：三个组件都拿 `IslandAlertSlotProps`，没有字段。
+- **现状**：提醒要宿主「点亮」才出现，目前只有内置功能能点亮。第三方插件登记得上、`fuyu-plugin shots` 也画得出（截图用），但岛上不会显示；要提醒用户先用 `messages/v1.notify` 或 `ctx.activities`。
+
+```tsx
+ctx.slots.add("island.alert/v1", { id: "quota", component: QuotaWing, trailing: QuotaPercent, popup: QuotaDetails });
+```
+
+### 收起条通知横条（`island.notice/v1`）
+
+收起的岛整条换成一行通知（计时到点、截图完成），右端带按钮。一个插件 1 个。
+
+- **尺寸**：和收起条同高（约 28px）。`component` 是左边的文字，建议 14px 图标加一行字，放不下时省略号；`actions`（必填）是右端的按钮，图标 13px。
+- **props**：两个组件都拿 `IslandNoticeSlotProps`，没有字段。
+- **现状**：宿主每次重画岛时依次问各条的 `active()`，第一个答 `true` 的占用横条。插件自己的状态变了不会让岛重画，所以第三方的通知出现得不准时；要准时提醒用 `messages/v1.notify` 或 `ctx.activities`。
+
+```tsx
+ctx.slots.add("island.notice/v1", { id: "sync-done", active: () => store.done, component: SyncDoneText, actions: SyncDoneButtons });
+```
+
+### 收起条上的整行（`island.line/v1`）
+
+收起条中间整行换成一段内容（同步歌词行、选区翻译、会议提醒、消息摘要）。一个插件 2 个。
+
+- **尺寸**：收起条的文字区，高约 28px，宽度跟收起条（最宽 520px 或用户拉宽后的宽度）。内容只占一行，放不下用省略号。
+- **props**：`IslandLineSlotProps`，没有字段。
+- **现状**：哪一行出现由宿主按优先级排，目前只排内置功能的行；第三方插件登记得上，但不会显示。收起条上要显示插件自己的读数用 `island.collapsed/v1`。
+
+```tsx
+ctx.slots.add("island.line/v1", { id: "lyric-line", component: LyricLine });
+```
+
+### 贴边竖条（`island.side/v1`）
+
+岛竖着贴在屏幕左右边时的那一列状态项（未读数、文件中转）。一个插件 2 个。
+
+- **尺寸**：竖条宽 44px，每项默认高 28px，项之间 6px，整列最高 300px；放不下的收成「+N」。
+- **props**：`IslandSideSlotProps`，没有字段。
+- **现状**：哪几项出现、各多高由宿主排，目前只排内置功能的项；第三方插件登记得上，但不会显示。
+
+```tsx
+ctx.slots.add("island.side/v1", { id: "unread", component: UnreadDot });
+```
+
+### 岛上的浮层（`island.overlay/v1`）
+
+画在岛窗口最上层的气泡或横幅（消息横幅就是它）。一个插件 1 个。
+
+- **尺寸**：不占布局，组件自己用 `position: absolute` 定位。岛窗口只有岛那么大，超出窗口的部分看不到；需要大块界面用 `island.page/v1` 或独立窗口。
+- **props**：`IslandOverlaySlotProps`，没有字段。
+- **现状**：第三方插件的浮层一直渲染。没东西显示时组件返回 `null`，不要留下透明的大块挡住岛的点击。
+
+```tsx
+function DoneBubble() {
+  const done = useDone();
+  return done ? <div className="my-bubble" role="status">{done}</div> : null;
+}
+
+ctx.slots.add("island.overlay/v1", { id: "done-bubble", component: DoneBubble });
+```
+
 ### 插槽主题变量（`SLOT_THEME`）
 
 插件的窗口界面包裹在 `.plugin-slot` 主题容器中，使用下列 14 个设计令牌即可同时适配深色岛与浅色岛（真值表与 CSS 见仓内 `@fuyu/plugin-base/tokens` 和 `@fuyu/plugin-base/client/tokens.css`，令牌名单同时经 `fuyu-plugin/protocol` 的 `SLOT_THEME`、`PLUGIN_THEME_TOKENS`、`pluginTokensCss` 导出）：

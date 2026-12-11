@@ -1,0 +1,214 @@
+import type { ComponentType } from "react";
+import type { LocalizedText, SlotName } from "./protocol.mjs";
+import type { SettingsLayoutMeta, SettingsLayoutProps } from "./index.mjs";
+
+type NoSlotProps = Readonly<Record<never, never>>;
+
+export interface SlotIconProps {
+  size?: number;
+  strokeWidth?: number;
+  absoluteStrokeWidth?: boolean;
+  className?: string;
+}
+
+export type SlotIcon = ComponentType<SlotIconProps>;
+
+/** An island page gets no props: read state through `ctx` and the plugin's own host methods. */
+export type IslandPageSlotProps = NoSlotProps;
+
+export interface IslandHeaderSlotProps {
+  /** The page the expanded island shows: a built-in page name, or the id of a plugin's `island.page/v1` page. */
+  readonly page: string;
+}
+
+export type IslandCollapsedSlotProps = NoSlotProps;
+
+export interface IslandCollapsedCenterSlotProps {
+  /** `true` while the island is hidden, tucked or idle long enough that animations should stop. */
+  readonly paused: boolean;
+  /** The height of the center lane in pixels. */
+  readonly size: number;
+}
+
+export type IslandWidgetSize = "bar" | "s" | "m" | "l" | "w";
+export type IslandWidgetPanelSize = Exclude<IslandWidgetSize, "bar">;
+
+export interface IslandWidgetSlotProps {
+  readonly size: IslandWidgetPanelSize;
+  /** Content width in pixels, the cell padding already taken off. */
+  readonly width: number;
+  /** Content height in pixels, the cell padding already taken off. */
+  readonly height: number;
+  readonly surface?: "island" | "desktop";
+  readonly visible?: boolean;
+  readonly reducedMotion?: boolean;
+  readonly powerMode?: "normal" | "saver";
+}
+
+export type DesktopWidgetSize = "s" | "m" | "l" | "w" | "xl";
+export type DesktopWidgetChrome = "card" | "glass" | "frameless";
+
+export interface DesktopWidgetSlotProps {
+  readonly instanceId: string;
+  readonly width: number;
+  readonly height: number;
+  readonly size: DesktopWidgetSize;
+  readonly surface: "desktop";
+  readonly visible: boolean;
+  readonly reducedMotion: boolean;
+  readonly powerMode: "normal" | "saver";
+  readonly chrome: DesktopWidgetChrome;
+  readonly config: Readonly<Record<string, unknown>>;
+  updateConfig(patch: Record<string, unknown>): void;
+}
+
+export type IslandAlertSlotProps = NoSlotProps;
+export type IslandNoticeSlotProps = NoSlotProps;
+export type IslandLineSlotProps = NoSlotProps;
+export type IslandSideSlotProps = NoSlotProps;
+export type IslandOverlaySlotProps = NoSlotProps;
+export type IslandRunnerSlotProps = NoSlotProps;
+export type IslandDevSlotProps = NoSlotProps;
+export type SideDockActionSlotProps = SlotIconProps;
+export type SettingsCategorySlotProps = NoSlotProps;
+export type SettingsSectionSlotProps = NoSlotProps;
+export type SettingsRunnerSlotProps = NoSlotProps;
+export type SettingsLayoutSlotProps = SettingsLayoutProps;
+
+export interface PluginWindowViewSlotProps {
+  /** The id the host code gave `ctx.windows.create`. */
+  readonly windowId: string;
+  readonly kind?: string;
+  readonly title: string;
+}
+
+/** The props each slot passes to an item's `component`. */
+export interface SlotPropsMap {
+  "island.page/v1": IslandPageSlotProps;
+  "island.header/v1": IslandHeaderSlotProps;
+  "island.collapsed/v1": IslandCollapsedSlotProps;
+  "island.collapsed-center/v1": IslandCollapsedCenterSlotProps;
+  "island.widget/v1": IslandWidgetSlotProps;
+  "desktop.widget/v1": DesktopWidgetSlotProps;
+  "island.alert/v1": IslandAlertSlotProps;
+  "island.notice/v1": IslandNoticeSlotProps;
+  "island.line/v1": IslandLineSlotProps;
+  "island.side/v1": IslandSideSlotProps;
+  "island.overlay/v1": IslandOverlaySlotProps;
+  "island.runner/v1": IslandRunnerSlotProps;
+  "island.dev/v1": IslandDevSlotProps;
+  "side-dock.action/v1": SideDockActionSlotProps;
+  "settings.category/v1": SettingsCategorySlotProps;
+  "settings.section/v1": SettingsSectionSlotProps;
+  "settings.runner/v1": SettingsRunnerSlotProps;
+  "settings.layout/v1": SettingsLayoutSlotProps;
+  "plugin-window.view/v1": PluginWindowViewSlotProps;
+}
+
+export interface IslandPageSlotMeta {
+  title?: LocalizedText;
+  icon?: SlotIcon;
+  shortcutOrder?: number;
+  headerDot?: boolean;
+}
+
+export interface IslandCollapsedSlotMeta {
+  group?: "gauges";
+  width?: number | ((context: never) => number);
+  hideable?: boolean;
+  shown?: (context: never) => boolean;
+  opens?: string;
+  label?: LocalizedText;
+}
+
+export interface IslandCollapsedCenterSlotMeta {
+  width?: number | ((context: never) => number);
+  shown?: (context: never) => boolean;
+}
+
+export interface IslandWidgetSlotMeta {
+  sizes: readonly IslandWidgetSize[];
+  label?: LocalizedText;
+  group?: string;
+  icon?: SlotIcon;
+}
+
+export interface DesktopWidgetSlotMeta {
+  label?: LocalizedText;
+  description?: LocalizedText;
+  icon?: SlotIcon;
+  sizes?: readonly DesktopWidgetSize[];
+  defaultSize?: DesktopWidgetSize;
+  resizable?: { minWidth: number; minHeight: number; maxWidth?: number; maxHeight?: number; step?: number };
+  defaultChrome?: DesktopWidgetChrome;
+  lockChrome?: boolean;
+  allowCustomBackdrop?: boolean;
+  multipleInstances?: boolean;
+  configSchema?: Record<string, unknown>;
+}
+
+export interface IslandAlertSlotMeta {
+  /** What the alert shows in the box under the island; `component` is the left wing, `trailing` the right one. */
+  popup: ComponentType<IslandAlertSlotProps>;
+  trailing?: ComponentType<IslandAlertSlotProps>;
+}
+
+export interface IslandNoticeSlotMeta {
+  /** The buttons at the end of the strip; `component` is the text. */
+  actions: ComponentType<IslandNoticeSlotProps>;
+  /** Asked whenever the island renders; the first item that answers `true` takes the strip. */
+  active?: (sources: never) => boolean;
+}
+
+export interface SideDockActionSlotMeta {
+  label?: LocalizedText;
+  run(context: { edge: "left" | "right" }): void | Promise<void>;
+}
+
+export interface SettingsCategorySlotMeta {
+  group?: "basics" | "features" | "agents" | "extensions" | null;
+  icon?: SlotIcon;
+  tabs?: readonly string[];
+  available?: (context: never) => boolean;
+  feature?: string;
+  aliases?: readonly string[];
+}
+
+export interface SettingsSectionSlotMeta {
+  category: string;
+}
+
+export interface PluginWindowViewSlotMeta {
+  windowId?: string;
+  title?: string;
+}
+
+/** The metadata fields each slot reads from an item, besides `id`, `order` and `component`. */
+export interface SlotMetaMap {
+  "island.page/v1": IslandPageSlotMeta;
+  "island.header/v1": NoSlotProps;
+  "island.collapsed/v1": IslandCollapsedSlotMeta;
+  "island.collapsed-center/v1": IslandCollapsedCenterSlotMeta;
+  "island.widget/v1": IslandWidgetSlotMeta;
+  "desktop.widget/v1": DesktopWidgetSlotMeta;
+  "island.alert/v1": IslandAlertSlotMeta;
+  "island.notice/v1": IslandNoticeSlotMeta;
+  "island.line/v1": NoSlotProps;
+  "island.side/v1": NoSlotProps;
+  "island.overlay/v1": NoSlotProps;
+  "island.runner/v1": NoSlotProps;
+  "island.dev/v1": NoSlotProps;
+  "side-dock.action/v1": SideDockActionSlotMeta;
+  "settings.category/v1": SettingsCategorySlotMeta;
+  "settings.section/v1": SettingsSectionSlotMeta;
+  "settings.runner/v1": NoSlotProps;
+  "settings.layout/v1": SettingsLayoutMeta;
+  "plugin-window.view/v1": PluginWindowViewSlotMeta;
+}
+
+export type SlotItemFor<Name extends SlotName> = SlotMetaMap[Name] & {
+  id: string;
+  order?: number;
+  component: ComponentType<SlotPropsMap[Name]>;
+  [meta: string]: unknown;
+};
