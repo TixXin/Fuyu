@@ -168,7 +168,7 @@ export function select({ changed, pages, unitTests, root, read = (file) => readF
     } catch {
       return false;
     }
-    const literals = pathLiterals(text);
+    const literals = new Set([...pathLiterals(text)].map((literal) => (/^\.\.?\//.test(literal) ? rel(root, path.resolve(path.dirname(test), literal)) : literal)));
     return changed.some((file) => text.includes(file) || literals.has(path.posix.dirname(file)));
   });
   return { pages: selectedPages, tests: selectedTests.map((test) => rel(root, test)), rust: rustFilters(changed, readers) };
