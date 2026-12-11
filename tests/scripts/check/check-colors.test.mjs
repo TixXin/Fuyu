@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { colorLiterals, compare } from "../../../scripts/check-colors.mjs";
+import { colorLiterals, compare } from "../../../scripts/check/check-colors.mjs";
 
 const lines = (css) => colorLiterals(css).map(({ line }) => line);
 

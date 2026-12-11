@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { signingDir } from "../signing-dir.mjs";
+import { signingDir } from "../build/signing-dir.mjs";
 import { createCertificate } from "./self-signed-cert.mjs";
 
 export const DEV_IDENTITY = "Fuyu Development Code Signing";

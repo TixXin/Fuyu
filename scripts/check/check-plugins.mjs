@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { pluginTokensCss, SLOT_THEME, SLOT_THEME_SET } from "../packages/plugin-base/src/tokens.mjs";
+import { pluginTokensCss, SLOT_THEME, SLOT_THEME_SET } from "../../packages/plugin-base/src/tokens.mjs";
 
 const COLOR_PROPERTY = /^(color|background(-(color|image))?|border(-(top|right|bottom|left|inline|block))?(-color)?|outline(-color)?|fill|stroke|caret-color|text-decoration-color|column-rule-color|accent-color|box-shadow|text-shadow)$/;
 const COLOR_LITERAL = /#[0-9a-f]{3,8}\b|\brgba?\(\s*[0-9.]+\s*[, ]\s*[0-9.]+|\bhsla?\(\s*[0-9.]+|\b(?:white|black)\b/gi;
@@ -322,7 +322,7 @@ export function checkAllPlugins(root) {
 }
 
 function main() {
-  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const { problems, checkedCount } = checkAllPlugins(root);
   for (const problem of problems) console.error(`[check:plugins] ${problem}`);
   if (problems.length === 0) {

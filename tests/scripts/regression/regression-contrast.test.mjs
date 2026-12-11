@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { LIGHT_AUDIT, pageName, unexpected } from "../../../scripts/regression-contrast.mjs";
+import { LIGHT_AUDIT, pageName, unexpected } from "../../../scripts/regression/regression-contrast.mjs";
 
 test("a page's allowlisted elements are dropped from the light pass", () => {
   const findings = [{ key: "span.a", ratio: 2 }, { key: "kbd", ratio: 2.9 }];

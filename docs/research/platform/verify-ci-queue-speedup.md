@@ -5,7 +5,7 @@ last_reviewed: 2026-12-09
 
 # 多会话验证与 CI 合入队列极速优化方案
 
-> 2026-12-09 已按用户拍板落地 P0-1（`.github/workflows/ci.yml` + `scripts/ci/scope.mjs`）、P0-2（`scripts/mq/github.mjs` + `verifyCi.mjs` + `land.mjs` Draft PR 复用绿勾）、P0-3（`scripts/mq/verifyLock.mjs` + `verifyScope.mjs` + `verify.mjs` 合批优先与失败二分提示）及 P1（`ci.yml` `frontend` 迁 `ubuntu-latest` 实测 6m04s → 3m24s 全绿、`regression` 保留 `windows-latest` 避免缺中文字体并加 `--jobs 2` 并发提速、`rust` / `rust-macos` 接入 `cargo-nextest`、`scripts/run-regression.mjs` 补齐 Linux Chrome 发现）。
+> 2026-12-09 已按用户拍板落地 P0-1（`.github/workflows/ci.yml` + `scripts/ci/scope.mjs`）、P0-2（`scripts/mq/github.mjs` + `verifyCi.mjs` + `land.mjs` Draft PR 复用绿勾）、P0-3（`scripts/mq/verifyLock.mjs` + `verifyScope.mjs` + `verify.mjs` 合批优先与失败二分提示）及 P1（`ci.yml` `frontend` 迁 `ubuntu-latest` 实测 6m04s → 3m24s 全绿、`regression` 保留 `windows-latest` 避免缺中文字体并加 `--jobs 2` 并发提速、`rust` / `rust-macos` 接入 `cargo-nextest`、`scripts/regression/run-regression.mjs` 补齐 Linux Chrome 发现）。
 
 > 日期：2026-12-09。问题：多 AI 会话并行开发时，`pnpm mq:verify` + GitHub Actions CI 串行排队极慢（5 个会话同时收尾可堵 30–60 分钟）；双机智能调度（Mac + `winrel`）已上线，如何彻底打通上层验证锁、云端 CI 冗余与合并队列，把端到端合入速度拉到极限。范围：本仓库 2026-12-09 现场实测（最近 25 次 CI 事件分布与单 job 耗时、`scripts/mq/`、`scripts/ci/scope.mjs`、`.github/workflows/ci.yml`、`main protection` ruleset）、全网调研（GitHub Actions Concurrency & Merge Queue 官方文档、Bors-NG、Mergify Two-Step CI & Batching、Graphite Stack-Aware Queue、Uber SubmitQueue、Trunk Merge Queue、Rust `cargo-nextest` / `lld` / `sccache`）。相关文档：[hybrid-mac-win-task-scheduling.md](hybrid-mac-win-task-scheduling.md)、[verify.md](../../architecture/workflow/verify.md)、[rust-build.md](../../architecture/workflow/rust-build.md)。
 

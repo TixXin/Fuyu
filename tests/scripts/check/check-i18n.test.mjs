@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compare, scanSource } from "../../../scripts/check-i18n.mjs";
+import { compare, scanSource } from "../../../scripts/check/check-i18n.mjs";
 
 test("detects hardcoded Chinese and English UI copy in JSX text, expressions, and attributes", () => {
   const source = `

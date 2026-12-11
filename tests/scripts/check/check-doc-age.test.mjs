@@ -6,7 +6,7 @@ import {
   parseFrontMatter,
   staleDocs,
   staleReviewedDocs,
-} from "../../../scripts/check-doc-age.mjs";
+} from "../../../scripts/check/check-doc-age.mjs";
 
 test("openStatusLine finds an unfinished status in the first lines or front matter", () => {
   assert.equal(openStatusLine("# T\n\n> 日期：2026-12-01。状态：草案，等用户确认。\n"), "状态：草案");

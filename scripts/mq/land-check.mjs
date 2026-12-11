@@ -2,11 +2,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mainCheckout, targetDir } from "./build-dirs.mjs";
-import { backgroundBuildEnv, lowerPriority } from "./build-load.mjs";
-import { pruneMainTarget } from "./prune-build-cache.mjs";
-import { checkLandingReleaseNotes } from "./check-release-notes.mjs";
-import { readVersion, VERSION_FILES, writeVersion } from "./release/versions.mjs";
+import { mainCheckout, targetDir } from "../build/build-dirs.mjs";
+import { backgroundBuildEnv, lowerPriority } from "../build/build-load.mjs";
+import { pruneMainTarget } from "../build/prune-build-cache.mjs";
+import { checkLandingReleaseNotes } from "../check/check-release-notes.mjs";
+import { readVersion, VERSION_FILES, writeVersion } from "../release/versions.mjs";
 
 const RUST_INPUTS = ["src/desktop/tauri/", "plugins/"];
 

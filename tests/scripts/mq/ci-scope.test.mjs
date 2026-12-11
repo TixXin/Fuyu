@@ -117,7 +117,7 @@ test("frontend UI changes run frontend and regression while skipping rust and ru
     ["src/desktop/ui/features/peripheral-battery/api.ts", "tests/regression/settings/settings.tsx"],
     ["packages/plugin-base/src/host/index.ts"],
     ["package.json", "pnpm-lock.yaml"],
-    ["scripts/run-regression.mjs"],
+    ["scripts/regression/run-regression.mjs"],
     ["src/desktop/ui/vite.config.ts"],
   ];
   for (const files of cases) {
@@ -289,7 +289,7 @@ test("ci.yml wires all six scope outputs and check gate bash script matches ever
   assert.match(yml, /schedule:/);
   assert.match(yml, /workflow_dispatch:/);
   assert.match(yml, /node scripts\/ci\/scope\.mjs --event "\$EVENT" --files "\$changed" --ci-patch "\$ci_patch"/);
-  assert.match(yml, /node scripts\/check-doc-links\.mjs/);
+  assert.match(yml, /node scripts\/check\/check-doc-links\.mjs/);
   assert.match(yml, /\n  frontend:\n    needs: scope\n    if: needs\.scope\.outputs\.frontend == 'true'/);
   assert.match(yml, /\n  regression:\n    needs: scope\n    if: needs\.scope\.outputs\.regression == 'true'/);
   assert.match(yml, /\n  rust:\n    needs: scope\n    if: needs\.scope\.outputs\.rust == 'true'/);

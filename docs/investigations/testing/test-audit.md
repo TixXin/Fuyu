@@ -137,7 +137,7 @@
 
 ### M9 运行器的 1 秒重抓是一次重试，只打印不失败
 
-- **文件**：`scripts/regression/snapshots.mjs:171-182`（`RECAPTURE_MS = 1000`），`scripts/run-regression.mjs:229`。
+- **文件**：`scripts/regression/snapshots.mjs:171-182`（`RECAPTURE_MS = 1000`），`scripts/regression/run-regression.mjs:229`。
 - **问题**：快照不一致时等 1 秒重抓，一致就算过，只打印 `snapshot settled late`。这是 D73 有意加的、写进了文档，但它就是重试；提示只打印、不失败，混在几百行输出里没人看。最近 39 次成功 CI 和所有失败日志里一次都没出现过，说明现在没有在悄悄救场。
 - **属于**：「失败了先分诊」第 4 条（不加重试）和「快照」一节（打出 `settled late` 就是这一页有问题）。
 - **建议**：既然一次都没触发，就让 `settled late` 在 CI 上（`CI=true` 时）直接算失败，本地照旧只提示。这样以后哪页开始存会变的状态，第一次就会被发现。工作量 S。

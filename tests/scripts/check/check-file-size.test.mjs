@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkFiles, checkPaths, countLines, inlineTestLines, lineLimitFor, sizeTargets } from "../../../scripts/check-file-size.mjs";
+import { checkFiles, checkPaths, countLines, inlineTestLines, lineLimitFor, sizeTargets } from "../../../scripts/check/check-file-size.mjs";
 
 const lines = (count) => "x\n".repeat(count);
 
@@ -78,8 +78,8 @@ test("allowlist entries must be removed once a file fits or no longer exists", (
 
 test("test:changed checks only the changed files that have a limit, and the allowlist when it changed", () => {
   assert.deepEqual(
-    sizeTargets(["src/a.ts", "docs/x.md", "scripts\\b.mjs", "src/desktop/tauri/target/gen/c.rs", "tests/regression/p.html", "scripts/file-size-allowlist.json"]),
-    ["src/a.ts", "scripts/b.mjs", "scripts/file-size-allowlist.json"],
+    sizeTargets(["src/a.ts", "docs/x.md", "scripts\\b.mjs", "src/desktop/tauri/target/gen/c.rs", "tests/regression/p.html", "scripts/check/file-size-allowlist.json"]),
+    ["src/a.ts", "scripts/b.mjs", "scripts/check/file-size-allowlist.json"],
   );
 });
 

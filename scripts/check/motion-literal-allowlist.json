@@ -1,5 +1,5 @@
 {
-  "description": "存量的写死动效值（每个文件的条数和理由）。只减不增：文件里多了会报错，少了要把记录改小（node scripts/check-motion.mjs --update），--list 列出每一处。档位见 docs/design/motion.md，规则见 scripts/check-motion.mjs。",
+  "description": "存量的写死动效值（每个文件的条数和理由）。只减不增：文件里多了会报错，少了要把记录改小（node scripts/check/check-motion.mjs --update），--list 列出每一处。档位见 docs/design/motion.md，规则见 scripts/check/check-motion.mjs。",
   "files": {
     "src/desktop/ui/components/controls/ShortcutControl.css": {
       "count": 1,

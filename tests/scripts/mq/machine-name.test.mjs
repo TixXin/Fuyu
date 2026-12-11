@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { MACHINE_ALIAS_KEY, MACHINE_KEY, machineName, machineSlug, thisMachine } from "../../../scripts/machine-name.mjs";
+import { MACHINE_ALIAS_KEY, MACHINE_KEY, machineName, machineSlug, thisMachine } from "../../../scripts/mq/machine-name.mjs";
 
 function fakeConfig(initial = {}) {
   const store = new Map(Object.entries(initial).map(([key, values]) => [key, [...values]]));

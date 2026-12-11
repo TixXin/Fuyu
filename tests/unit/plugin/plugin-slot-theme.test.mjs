@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { PLUGIN_THEME_TOKENS, pluginTokensCss, pluginViewPillCss, SLOT_THEME } from "../../../packages/plugin-base/src/protocol.mjs";
-import { checkPluginCss } from "../../../scripts/check-plugins.mjs";
+import { checkPluginCss } from "../../../scripts/check/check-plugins.mjs";
 
 const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
 const declared = (css) => [...new Set([...css.matchAll(/^\s*(--fuyu-plugin-[\w-]+)\s*:/gm)].map((match) => match[1]))];

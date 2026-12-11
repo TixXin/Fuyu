@@ -1,4 +1,4 @@
-import { thisMachine } from "../machine-name.mjs";
+import { thisMachine } from "./machine-name.mjs";
 import { syncTaskIssues } from "../issues/labelSync.mjs";
 import { doneIdsInMerge, mergedReminder } from "../tasks/taskIssues.mjs";
 import { flakyReport } from "./flaky.mjs";

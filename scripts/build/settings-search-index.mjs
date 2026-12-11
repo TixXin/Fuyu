@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { compareVersions } from "./release/channel.mjs";
-import { expiredSinceVersions } from "./release/since.mjs";
-import { isVersion } from "./release/versions.mjs";
-import { runPage, withRegressionBrowser } from "./run-regression.mjs";
+import { compareVersions } from "../release/channel.mjs";
+import { expiredSinceVersions } from "../release/since.mjs";
+import { isVersion } from "../release/versions.mjs";
+import { runPage, withRegressionBrowser } from "../regression/run-regression.mjs";
 
 const LOCALES = ["zh-CN", "en"];
 const STATES = ["on", "default"];
@@ -179,7 +179,7 @@ function loadBaseline(root, indexPath) {
 }
 
 async function main() {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
   const skipAuto = process.argv.includes("--no-auto-since");
   const byLocale = await withRegressionBrowser(root, PAGE, async ({ session, base }) => {
     const collected = {};

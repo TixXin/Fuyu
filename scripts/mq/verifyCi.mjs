@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { thisMachine } from "../machine-name.mjs";
+import { thisMachine } from "./machine-name.mjs";
 import { remoteGit } from "./cleanup.mjs";
 import { github as realGitHub, landBranchName } from "./github.mjs";
 import { INTEGRATION_BRANCH, git } from "./settings.mjs";

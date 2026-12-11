@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { thisMachine } from "../machine-name.mjs";
+import { thisMachine } from "./machine-name.mjs";
 import { closeSuperseded, ownBranch, remoteGit } from "./cleanup.mjs";
 import { closingIssues } from "./closingIssues.mjs";
 import { github as realGitHub, landBranchName, prText } from "./github.mjs";

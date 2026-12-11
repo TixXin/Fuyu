@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { debugBuildPids, devLane } from "../../../scripts/stop-running-island.mjs";
+import { debugBuildPids, devLane } from "../../../scripts/build/stop-running-island.mjs";
 
 test("a development build is lane 1 unless it shares the installed app's identity, like the Rust side reads it", () => {
   assert.equal(devLane({}), 1);

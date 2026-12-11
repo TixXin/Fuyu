@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkCssSyntax, cssSyntaxProblems } from "../../../scripts/check-css-syntax.mjs";
+import { checkCssSyntax, cssSyntaxProblems } from "../../../scripts/check/check-css-syntax.mjs";
 
 const at = (css) => cssSyntaxProblems(css).map(({ line, column }) => `${line}:${column}`);
 

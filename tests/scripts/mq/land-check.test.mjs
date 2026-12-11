@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attributedCommits, checksFor, docsOnly, needsRust, recordPass, releaseBumpOnly, versionMismatch, versionOnlyChange } from "../../../scripts/land-check.mjs";
+import { attributedCommits, checksFor, docsOnly, needsRust, recordPass, releaseBumpOnly, versionMismatch, versionOnlyChange } from "../../../scripts/mq/land-check.mjs";
 
 test("a landing of Markdown docs alone runs the doc checks, except docs a test checks against the code", () => {
   assert.equal(docsOnly(["docs/tasks/F1.md", "AGENTS.md"]), true);

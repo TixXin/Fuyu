@@ -4,14 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
-import { sizeTargets } from "./check-file-size.mjs";
-import { HEAVY_ENV } from "./heavy/queue.mjs";
-import { remoteConfig } from "./heavy/remote.mjs";
-import { builtinsOffReached, featureOfFile, isBuiltinsOffPage } from "./regression/builtins-off-pages.mjs";
+import { sizeTargets } from "../check/check-file-size.mjs";
+import { HEAVY_ENV } from "../heavy/queue.mjs";
+import { remoteConfig } from "../heavy/remote.mjs";
+import { builtinsOffReached, featureOfFile, isBuiltinsOffPage } from "./builtins-off-pages.mjs";
 import { PAGES } from "./run-regression.mjs";
-import { selectByCoverage } from "./regression/coverageSelect.mjs";
+import { selectByCoverage } from "./coverageSelect.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SPECIFIER = /\bfrom\s*["']([^"']+)["']|\bimport\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)|@import\s+["']([^"']+)["']/g;
 const EXTENSIONS = ["", ".ts", ".tsx", ".mjs", ".js", ".json", ".css", "/index.ts", "/index.tsx", "/index.mjs"];
 const SOURCE = /\.(tsx?|mjs|js|css)$/;
@@ -234,7 +234,7 @@ export const CLIPPY_ARGS = ["cargo", "clippy", "--manifest-path", "src/desktop/t
 
 function runPlan({ size = [], lint, tsc = [], tests, pages, rust, clippy = false }) {
   let code = 0;
-  if (size.length) code ||= spawnSync(process.execPath, ["scripts/check-file-size.mjs", ...size], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
+  if (size.length) code ||= spawnSync(process.execPath, ["scripts/check/check-file-size.mjs", ...size], { cwd: ROOT, stdio: "inherit" }).status ?? 1;
   for (const [dir, files] of lint) {
     const status = spawnSync("pnpm", ["exec", "eslint", "--no-warn-ignored", ...files], { cwd: path.join(ROOT, dir), shell: WINDOWS, stdio: "inherit" }).status ?? 1;
     code ||= status;
@@ -254,7 +254,7 @@ function runRemotely(plan, config) {
   console.log(config?.mode === "hybrid"
     ? "[test:changed] 交由 heavy 智能调度（Mac 空闲且为轻量 JS 时走本机能效核，否则转远程池）。"
     : "[test:changed] 本机只挑要跑的，整条转到远程机器跑；远程忙时那边自己排队。");
-  return spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "node", "scripts/test-changed.mjs", "--plan", encodePlan(plan)], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
+  return spawnSync("pnpm", ["heavy", "--label", "test:changed", "--", "node", "scripts/regression/test-changed.mjs", "--plan", encodePlan(plan)], { cwd: ROOT, shell: WINDOWS, stdio: "inherit" }).status ?? 1;
 }
 
 function report(code) {

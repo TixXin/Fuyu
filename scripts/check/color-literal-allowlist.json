@@ -1,5 +1,5 @@
 {
-  "description": "存量的深色专用颜色字面量（每个文件的条数）。只减不增：文件里多了会报错，少了要把记录改小（node scripts/check-colors.mjs --update）。规则见 AGENTS.md 和 scripts/check-colors.mjs。",
+  "description": "存量的深色专用颜色字面量（每个文件的条数）。只减不增：文件里多了会报错，少了要把记录改小（node scripts/check/check-colors.mjs --update）。规则见 AGENTS.md 和 scripts/check/check-colors.mjs。",
   "files": {
     "src/desktop/ui/components/controls/NumberControl.css": 1,
     "src/desktop/ui/components/controls/SelectControl.css": 1,

@@ -8,7 +8,7 @@ import {
   isTaskId, parseTask, scopeOverlap, splitList, unclaimed,
 } from "./taskFile.mjs";
 import { syncTaskIssues } from "../issues/labelSync.mjs";
-import { thisMachine } from "../machine-name.mjs";
+import { thisMachine } from "../mq/machine-name.mjs";
 import { dirtyLines, dirtyReport, readDirty } from "./taskDirty.mjs";
 import { closeReminder } from "./taskIssues.mjs";
 import { createFileExclusive, reserveNextId, usedIds, verifyIssueTitleId } from "./taskIds.mjs";

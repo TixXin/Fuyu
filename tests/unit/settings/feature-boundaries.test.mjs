@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const ALLOWLIST = JSON.parse(readFileSync(join(ROOT, "scripts/feature-boundary-allowlist.json"), "utf8"));
+const ALLOWLIST = JSON.parse(readFileSync(join(ROOT, "scripts/check/feature-boundary-allowlist.json"), "utf8"));
 const IMPORT = /(?:(?:import|export)\s[^'";]*?from\s*|import\s*\(\s*|import\s+)(['"])(\.{1,2}\/[^'"]+)\1/g;
 const EXTENSIONS = ["", ".ts", ".tsx", ".mts", ".mjs", ".js", "/index.ts", "/index.tsx"];
 
@@ -61,7 +61,7 @@ function compare(kind, found, allowed) {
   const extra = found.filter((edge) => !allowed.includes(edge));
   const gone = allowed.filter((edge) => !found.includes(edge));
   assert.deepEqual(extra, [], `${kind}: new imports across the boundary. Go through a service, or lift the shared code into src/desktop/ui/lib, src/desktop/ui/components or src/utils.`);
-  assert.deepEqual(gone, [], `${kind}: these imports are gone, remove them from scripts/feature-boundary-allowlist.json.`);
+  assert.deepEqual(gone, [], `${kind}: these imports are gone, remove them from scripts/check/feature-boundary-allowlist.json.`);
 }
 
 test("a feature does not import another feature, except what the allowlist still holds", () => {

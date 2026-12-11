@@ -121,7 +121,7 @@ async function stopEveryIsland() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
   if (devLane() === null) await stopEveryIsland();
   else await stopSideBuild(root);
   restoreDebugIntegrity(root);

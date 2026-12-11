@@ -4,7 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { devLane } from "../stop-running-island.mjs";
+import { devLane } from "../build/stop-running-island.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.ISLAND_LAB_PORT ?? 5199);

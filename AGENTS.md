@@ -2,7 +2,7 @@
 
 本文件是仓库总规则，面向 AI 编程代理与协作者。规则按目录就近生效（冲突时以子目录为准）：
 
-- 修改 `src/desktop/ui/` 先读 [src/desktop/ui/AGENTS.md](src/desktop/ui/AGENTS.md)；修改 `src/desktop/tauri/` 先读 [src/desktop/tauri/AGENTS.md](src/desktop/tauri/AGENTS.md)。`src/website/`（官网）、`src/mobile/`（手机 App）、`src/video/`（宣传视频）、`src/bot/`（QQ 机器人插件）是独立应用，只守本文件；颜色、动效、多语言、无障碍检查不扫它们（`scripts/app-dirs.mjs`）。
+- 修改 `src/desktop/ui/` 先读 [src/desktop/ui/AGENTS.md](src/desktop/ui/AGENTS.md)；修改 `src/desktop/tauri/` 先读 [src/desktop/tauri/AGENTS.md](src/desktop/tauri/AGENTS.md)。`src/website/`（官网）、`src/mobile/`（手机 App）、`src/video/`（宣传视频）、`src/bot/`（QQ 机器人插件）是独立应用，只守本文件；颜色、动效、多语言、无障碍检查不扫它们（`scripts/check/app-dirs.mjs`）。
 - 目标架构、窗口清单与目录细节见 [docs/architecture/overview.md](docs/architecture/overview.md)。
 - 做 `docs/tasks` 任务或处理 issue：先读 [docs/tasks/README.md](docs/tasks/README.md) 并加载 `fuyu-task` skill。
 - **插件平台第 3 版（万物皆插件）**代码已完成，待真岛验收；开工先读 [docs/architecture/plugins/v3-progress.md](docs/architecture/plugins/v3-progress.md)；流程 [v3-workflow.md](docs/architecture/plugins/v3-workflow.md) 与方案 [v3-everything-plugin.md](docs/architecture/plugins/v3-everything-plugin.md) 不整份读，按它的「方案和流程什么时候查」读对应的节。第 2 版宿主与 SDK 已删，仅剩 `src/desktop/tauri/src/plugin_kernel/v2_migration.rs`、`v2_builtins.rs` 做迁移；`plugins/` 下冻结的第 2 版市场文件只给旧岛屿读，不再改。
@@ -62,7 +62,7 @@
 | `.rs` | 生产代码 800 行；内联测试 150 行（超出移到同目录 `tests.rs`，不设上限） |
 
 - 豁免：`src/desktop/ui/i18n/locales/*.ts`、`src/desktop/ui/i18n/sections/**/*.ts`、`src/desktop/ui/i18n/types.ts`、锁文件、二进制资源、生成产物、`vendor/`。
-- 存量白名单 `scripts/file-size-allowlist.json` **只减不增**：变短同步改小，降到上限以下或移走必须删条目；不往超限文件加新功能。
+- 存量白名单 `scripts/check/file-size-allowlist.json` **只减不增**：变短同步改小，降到上限以下或移走必须删条目；不往超限文件加新功能。
 - 一文件一职责，不新建 `helpers.ts`、`common.rs`、`misc.css` 等杂物文件。
 
 ## 对外契约（不得随意变更）
@@ -112,7 +112,7 @@ tests/          # unit/、scripts/（node:test *.test.mjs）；regression/（*.h
 vendor/         # 第三方代码（cordis/），豁免行数与无注释规则
 packages/       # plugin-base（禁 import src/）与插件开发工具，不进发布产物
 plugins/        # v3/official/ 官方插件 + 冻结的第 2 版市场，不进发布产物
-scripts/        # 发布、合并队列（mq/）、门禁（gate/）、git 钩子（githooks/：pre-push、pre-commit 拒不写文件名的 main 提交、commit-msg 拒 Claude 署名行）、各项检查与开发脚本
+scripts/        # 顶层不放文件：检查（check/）、构建（build/）、回归页与 test:changed（regression/）、发布（release/）、合并队列（mq/）、门禁（gate/）、git 钩子（githooks/：pre-push、pre-commit 拒不写文件名的 main 提交、commit-msg 拒 Claude 署名行）等
 docs/           # 文档与任务（docs/README.md、docs/tasks/）
 ```
 

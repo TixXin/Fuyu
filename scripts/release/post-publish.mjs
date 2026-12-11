@@ -4,8 +4,8 @@ import { finishedIssues, readTasks, shippedIssues, tellIssues, channelProblems }
 import { BETA_CHANNEL_TAG, shouldUpdateBetaManifest } from "./channel.mjs";
 import { baseTag } from "./notes-draft.mjs";
 import { releaseClock } from "./timing.mjs";
-import { EXE_NAME, installExe } from "../build-exe.mjs";
-import { mainCheckout, PUBLISH_DIR, targetDir } from "../build-dirs.mjs";
+import { EXE_NAME, installExe } from "../build/build-exe.mjs";
+import { mainCheckout, PUBLISH_DIR, targetDir } from "../build/build-dirs.mjs";
 
 const RELEASE_DIR = join(targetDir(mainCheckout(), PUBLISH_DIR), "release");
 const BUNDLE_DIR = join(RELEASE_DIR, "bundle", "nsis");

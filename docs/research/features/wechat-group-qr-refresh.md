@@ -69,7 +69,7 @@
 本仓库侧要配合的小改动：
 
 - **main 规则集**：必须走 PR、必须过 `check`，且 strict（要和 main 同步）；仓库已开 `allow_auto_merge` 和合并后删分支，所以浮汐开 PR + auto-merge 就能自己合，不违反「main 不直推」。落后 main 时 `update-behind-prs.yml` 会帮着更新。
-- **CI 会跑全量**：`scripts/land-check.mjs` 的 `docsOnly()` 只认 `.md`，这个 PR 带 png 和 json，会跑 Windows 前端 + Rust 全套，十几二十分钟才合。可以在 `docsOnly` 里把 `docs/assets/community/` 下的 json / 图片也算文档，再保留 `tests/unit/messages/community-groups.test.mjs` 那几条检查（JSON 能读、图片在、日期格式对）放进 docs 分支跑。
+- **CI 会跑全量**：`scripts/mq/land-check.mjs` 的 `docsOnly()` 只认 `.md`，这个 PR 带 png 和 json，会跑 Windows 前端 + Rust 全套，十几二十分钟才合。可以在 `docsOnly` 里把 `docs/assets/community/` 下的 json / 图片也算文档，再保留 `tests/unit/messages/community-groups.test.mjs` 那几条检查（JSON 能读、图片在、日期格式对）放进 docs 分支跑。
 - **token 权限**：浮汐现在的 token 只读 PR；要换成只授权 Fuyu 仓库 `contents: write` + `pull_requests: write` 的 fine-grained token。PR 由浮汐的 GitHub 账号开，提交信息按仓库规则写英文标题、不带 Claude 署名行。
 - 失败通知：任一步失败，浮汐在文件传输助手里给主人发一条，退回人工流程。
 
@@ -97,5 +97,5 @@
 - [搜狐 / 呼活：企业微信群二维码能加多少客户](https://www.sohu.com/a/515225958_121207816)
 - [CSDN：企业微信正式开放 500 人外部客户群](https://blog.csdn.net/lssbk/article/details/111519292)
 - [V2EX：群超过 200 人二维码失效](https://www.v2ex.com/t/821445)、[GitHub issue：群超过 200 人不能扫码](https://www.github.com/JDAI-CV/fast-reid/issues/354)
-- 本仓库：[community.md](../../features/community.md)、`.github/workflows/ci.yml`、`scripts/land-check.mjs`、main 规则集（`gh api repos/TixXin/fuyu/rulesets/26831958`，2026-11-25 查）
+- 本仓库：[community.md](../../features/community.md)、`.github/workflows/ci.yml`、`scripts/mq/land-check.mjs`、main 规则集（`gh api repos/TixXin/fuyu/rulesets/26831958`，2026-11-25 查）
 - 浮汐：`../Fuxi/README.md`、`bridge/fuxi_bridge/community.py`

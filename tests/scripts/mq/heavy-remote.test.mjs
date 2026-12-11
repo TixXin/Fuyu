@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import { targetDir, TARGET_ROOT_ENV } from "../../../scripts/build-dirs.mjs";
+import { targetDir, TARGET_ROOT_ENV } from "../../../scripts/build/build-dirs.mjs";
 import { run } from "../../../scripts/heavy/heavy.mjs";
 import { DEFAULT_IDLE_TIMEOUT_SEC, followJob, forwardedEnv, isTestCommand, jobScript, psLiteral, pushCommit, pushLockPath, remoteConfig, remoteIdleTimeoutSec, snapshotCommit, trackingRefspecs } from "../../../scripts/heavy/remote.mjs";
 
@@ -33,10 +33,10 @@ test("tests stay on the remote when an agent switches it off, until the user let
   assert.equal(remoteConfig({ FUYU_HEAVY_LOCAL_TESTS: "1" }, read, { tests: true }), null);
   assert.equal(remoteConfig({ FUYU_HEAVY_REMOTE: "off" }, saved({ host: "winrel", enabled: false }), { tests: true }), null, "a config the user turned off still means local");
   assert.equal(remoteConfig({ FUYU_HEAVY_LOCAL_TESTS: "1" }, read)?.host, "winrel", "letting tests run here does not bring builds back");
-  for (const command of ["node scripts/run-regression.mjs --jobs 3 settings", "node scripts/test-changed.mjs --plan abc", "node --test tests/unit/a.test.mjs", "pnpm exec tsc -p tests/tsconfig.json", "pnpm check"]) {
+  for (const command of ["node scripts/regression/run-regression.mjs --jobs 3 settings", "node scripts/regression/test-changed.mjs --plan abc", "node --test tests/unit/a.test.mjs", "pnpm exec tsc -p tests/tsconfig.json", "pnpm check"]) {
     assert.equal(isTestCommand(command), true, command);
   }
-  for (const command of ["node scripts/build-exe.mjs", "node scripts/land-check.mjs", "cargo test", "node scripts/test-changed.mjs --dry-run", "pnpm test:changed"]) {
+  for (const command of ["node scripts/build/build-exe.mjs", "node scripts/mq/land-check.mjs", "cargo test", "node scripts/regression/test-changed.mjs --dry-run", "pnpm test:changed"]) {
     assert.equal(isTestCommand(command), false, command);
   }
 });
@@ -50,7 +50,7 @@ test("an unreachable remote stops tests even when off is set, and points at the 
   const spawned = [];
   const logs = [];
   try {
-    const code = run(["--", "node", "scripts/run-regression.mjs", "settings"], env, { spawn: (cmd) => { spawned.push(cmd); return { status: 0 }; }, afterJob: () => {}, log: (line) => logs.push(line), remote: () => null });
+    const code = run(["--", "node", "scripts/regression/run-regression.mjs", "settings"], env, { spawn: (cmd) => { spawned.push(cmd); return { status: 0 }; }, afterJob: () => {}, log: (line) => logs.push(line), remote: () => null });
     assert.equal(code, 75);
     assert.deepEqual(spawned, [], "no browser opens on this machine");
     assert.match(logs.join("\n"), /用户同意了才加 FUYU_HEAVY_LOCAL_TESTS=1/);

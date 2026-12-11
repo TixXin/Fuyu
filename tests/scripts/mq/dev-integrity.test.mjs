@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hasLowLabel, restoreDebugIntegrity } from "../../../scripts/dev-integrity.mjs";
+import { hasLowLabel, restoreDebugIntegrity } from "../../../scripts/build/dev-integrity.mjs";
 
 const ACCESS = [
   "E:\\Projects\\fuyu\\src\\desktop\\tauri\\target\\debug S-1-4-1073080335-476748287:(I)(OI)(CI)(W,D,DC)",

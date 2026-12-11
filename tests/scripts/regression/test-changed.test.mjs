@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { buildPlan, CLIPPY_ARGS, closure, decodePlan, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustReaders, select, specifiers, tscProjects } from "../../../scripts/test-changed.mjs";
+import { buildPlan, CLIPPY_ARGS, closure, decodePlan, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustReaders, select, specifiers, tscProjects } from "../../../scripts/regression/test-changed.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..", "..", "..");
 
@@ -174,7 +174,7 @@ test("the plan adds the line-limit check, tsc and clippy, and none of them alone
   assert.equal(rust.clippy, true);
   assert.deepEqual(rust.size, ["src/desktop/tauri/src/agent_status/mod.rs"]);
   assert.equal(plan(["src/desktop/ui/features/builtins.json"], ["plugin_kernel::"]).clippy, true, "a file include_str! reads into Rust counts as a Rust change");
-  assert.equal(planIsEmpty({ size: ["scripts/file-size-allowlist.json"], lint: [], tsc: [], tests: [], pages: [], rust: null, clippy: false }), false);
+  assert.equal(planIsEmpty({ size: ["scripts/check/file-size-allowlist.json"], lint: [], tsc: [], tests: [], pages: [], rust: null, clippy: false }), false);
   assert.equal(planIsEmpty({ size: [], lint: [], tsc: ["tests/tsconfig.json"], tests: [], pages: [], rust: null, clippy: false }), false);
   assert.equal(planIsEmpty({ size: [], lint: [], tsc: [], tests: [], pages: [], rust: null, clippy: true }), false);
 });

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { pluginTokensCss, SLOT_THEME, SLOT_THEME_SET } from "../../packages/plugin-base/src/tokens.mjs";
-import { checkPluginCss, checkPluginLocaleSources } from "../check-plugins.mjs";
+import { checkPluginCss, checkPluginLocaleSources } from "../check/check-plugins.mjs";
 import { tryGit } from "./settings.mjs";
 
 const CONTRACT_FILES = new Set([

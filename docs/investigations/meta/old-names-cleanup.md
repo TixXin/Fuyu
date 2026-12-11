@@ -39,10 +39,10 @@
 
 | 什么 | 在哪 | 怎么改 |
 |---|---|---|
-| `FOCUSD_DEV_LANE`、`FOCUSD_DEV_LANE_CENTER` | `src/desktop/tauri/src/dev_lane.rs`、`scripts/stop-running-island.mjs`、`scripts/plugins-v3/install-demo.mjs`、`src/desktop/tauri/AGENTS.md` | 改成 `FUYU_DEV_LANE*`，旧名照样读一段时间（用户的终端里可能设着） |
-| `FOCUSD_VERIFY_NOTIFICATIONS` 等三个 | `notification_diagnostics.rs`、`scripts/verify-first-run-notifications.ps1` | 两边一起改成 `FUYU_*`，临时目录 `FocuSD-notification-verification` 一起改 |
+| `FOCUSD_DEV_LANE`、`FOCUSD_DEV_LANE_CENTER` | `src/desktop/tauri/src/dev_lane.rs`、`scripts/build/stop-running-island.mjs`、`scripts/plugins-v3/install-demo.mjs`、`src/desktop/tauri/AGENTS.md` | 改成 `FUYU_DEV_LANE*`，旧名照样读一段时间（用户的终端里可能设着） |
+| `FOCUSD_VERIFY_NOTIFICATIONS` 等三个 | `notification_diagnostics.rs`、`scripts/build/verify-first-run-notifications.ps1` | 两边一起改成 `FUYU_*`，临时目录 `FocuSD-notification-verification` 一起改 |
 | `FOCUSD_SESSION_NAME` | `scripts/tasks/tasks.mjs` | 认 `FUYU_SESSION_NAME`，旧名照样读 |
-| 早就不存在的旧产物名 | `scripts/stop-running-island.mjs` 的 `focusd-island.exe`、`fly-island.exe`；`scripts/prune-build-cache.mjs` 的 `focusd_island*` | 删掉（`target` 里的旧产物 2026-11-10 后早过了 3 天的清理期） |
+| 早就不存在的旧产物名 | `scripts/build/stop-running-island.mjs` 的 `focusd-island.exe`、`fly-island.exe`；`scripts/build/prune-build-cache.mjs` 的 `focusd_island*` | 删掉（`target` 里的旧产物 2026-11-10 后早过了 3 天的清理期） |
 | 任务看板插件的说明文字「fly-island 仓库」 | `scripts/tasks/island-plugin/fuyu-plugin.json`、`main.ps1` | 只改文字，id `dev.focusd.dev-tasks` 不动（改 id 等于换一个插件，见 C 类） |
 | 对应的脚本测试 | `tests/scripts/{stop-running-island,prune-build-cache,task-board-plugin}.test.mjs` | 跟着改 |
 
@@ -78,7 +78,7 @@
 | 待办迁移命令的旧 key 名 | `todos/migration.rs`、`src/desktop/ui/features/todos/{api,normalize,storage}.ts` | `migrate_todos` 的参数就是这几个名字；E36.3.38 正在改待办，等它合入后再看能不能顺手收进新的服务里 |
 | 待办旧默认目录 `Documents\FocuSD` | `home_dir/migration.rs`、`system/todo_export.rs` | 老用户的 Markdown 待办迁不进家目录 |
 | 旧版 QQ 诊断通知的标题 `FocuSD QQ 通知诊断` / `FocuSD QQ notification diagnostic` | `qq_notifications/listener.rs`、`examples/probes/qq_notification.rs` | 这里是认出诊断通知好过滤掉，不是显示；发出的通知（`repair-qq-notification-registration.ps1`）早就叫 Fuyu。删了旧版留下的诊断通知会被当成 QQ 消息（D81.1 原计划放在 A 类，改错后在 a39da7fa 恢复） |
-| 开发版找旧快捷方式 | `scripts/build-exe.mjs` | 只在开发机上用，影响很小，也可以现在删 |
+| 开发版找旧快捷方式 | `scripts/build/build-exe.mjs` | 只在开发机上用，影响很小，也可以现在删 |
 | 插件审核器认旧数据目录 | `packages/plugin-review/src/scan.mjs` | 检查插件有没有偷读本应用数据时漏掉旧目录；建议一直留 |
 
 - **能不能收拢**：代码已经大体收拢了（Rust 的 `rename_migration/`、前端的 `renamedKeys.ts`）；剩下散在 agent_status、设置备份、待办里的，都紧挨着各自的新逻辑，硬搬到一个模块反而让那些模块依赖迁移模块。建议不搬代码，而是 A4 在 `contracts.md` 加「改名兼容（D17）」一节，把上表连同删除时间点写进去，每处常量统一以 `LEGACY_` / `OLD_` 开头，到时间按表一次删干净。
@@ -110,7 +110,7 @@
 | 远程审批令牌的盐 `focusd-remote:` | `agent_approval/config.rs`，远端 hook 装好时存的是加盐后的值 | 改了已装的远端 hook 全部失效、要重装；不值得，等哪天 hook 本来就要升级时一起换 |
 | hook 脚本里的环境变量 `FOCUSD_AGENT_STATUS_DIR/PATH` 和互斥量 `FocuSD.AgentStatus` | 编译进程序的 `agent_status/hooks/*`，新旧 hook 同时在跑时靠互斥量互斥 | 同上：改脚本内容会让已装的 hook 显示要修复，等下次 hook 升级一起改 |
 | 插件签名私钥旧位置 `~/.fly-island-plugin/`、`FLY_ISLAND_PLUGIN_SIGNING_KEY` | `packages/fuyu-plugin`、`packages/plugin-cli`、`scripts/plugins/plugin-signing.mjs` | **已做**（2026-11-25，E57）：两台机器都确认没有旧目录，第 3 版 `plugin-cli` 不再读旧位置、旧变量，DPAPI 子进程变量改名 `FUYU_DPAPI_INPUT`；第 2 版的随 E36.6 已删 |
-| 发版签名配置旧位置 `~/.tauri/fly-island`、`FOCUSD_SIGNING_CONFIG` | `scripts/signing-dir.mjs` | 同上：确认两台机器都已经在新位置，就删旧位置 |
+| 发版签名配置旧位置 `~/.tauri/fly-island`、`FOCUSD_SIGNING_CONFIG` | `scripts/build/signing-dir.mjs` | 同上：确认两台机器都已经在新位置，就删旧位置 |
 | `FOCUSD_PLUGIN_AUTHOR_KEY`、`FOCUSD_DPAPI_INPUT` | `scripts/plugins/` | 第 2 版市场的签名脚本，随 E36.6 |
 | 已发布的 npm 旧包 `fly-island-plugin`、VS Code 旧扩展 | 改名时已标弃用（由用户做） | 不用管 |
 | 本机文件夹 | Mac 上是 `~/Desktop/projects/Fuyu`；lane 文件夹 2026-11-13 已去掉 | Windows 那台的主工作区如果还叫 `fly-island`，要不要改名由用户定（问题 4），改了要同步用户自己的快捷方式和终端 |

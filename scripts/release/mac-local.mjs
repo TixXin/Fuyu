@@ -9,8 +9,8 @@ import { macFiles, verifyMacResources } from "./mac-build.mjs";
 import { releaseClock } from "./timing.mjs";
 import { loadSigningEnvironment } from "./release-signing.mjs";
 import { readVersion, VERSION_FILES } from "./versions.mjs";
-import { lockHeld, takeLock } from "../build-exe.mjs";
-import { mainCheckout, PUBLISH_DIR, targetDir } from "../build-dirs.mjs";
+import { lockHeld, takeLock } from "../build/build-exe.mjs";
+import { mainCheckout, PUBLISH_DIR, targetDir } from "../build/build-dirs.mjs";
 
 export const SETUP_DOC = "docs/features/updater.md「在本机编 Mac 版」";
 const BUNDLE_CONFIGS = ["--config", "src/desktop/tauri/tauri.bundle-macos.conf.json", "--config", "src/desktop/tauri/tauri.release.conf.json"];

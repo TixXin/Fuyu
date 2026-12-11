@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { isSecretName } from "../check-secret-fields.mjs";
+import { isSecretName } from "../check/check-secret-fields.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export const GENERATED = "packages/plugin-services/src/generated";

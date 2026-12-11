@@ -4,7 +4,7 @@
 
 ## 结论
 
-> 2026-11-16 已按下面的建议改了 `scripts/prune-build-cache.mjs` 和 `pnpm heavy`（规则见 `docs/architecture/workflow.md`「Rust 构建」）：上限按磁盘剩余空间算，没有按目录大小算，量目录大小要遍历十几万个文件，每个任务后都量太慢。
+> 2026-11-16 已按下面的建议改了 `scripts/build/prune-build-cache.mjs` 和 `pnpm heavy`（规则见 `docs/architecture/workflow.md`「Rust 构建」）：上限按磁盘剩余空间算，没有按目录大小算，量目录大小要遍历十几万个文件，每个任务后都量太慢。
 
 - **Cargo 自己还不会清 `target/`**。它从 1.88 起会自动清 `~/.cargo` 里的下载缓存，但构建目录的清理还在讨论：issue [#13136](https://github.com/rust-lang/cargo/issues/13136) 开着；PR [#17524](https://github.com/rust-lang/cargo/pull/17524) 要加 `cargo clean gc --max-target-age`，按整个构建目录多久没用来删，2026-11-16 查时还没合入。就算合入也帮不了我们：我们的目录天天在用，涨的是里面的旧版本。
 - **别人的做法分三类**：
@@ -13,7 +13,7 @@
   3. 按「现在的构建还用不用得到」删：cargo-mark-sweep、cargogc。思路最对，但都是个人小项目（1 星、0 星），不敢直接用在共用目录上。
 - **配置上能省的我们已经省了**：dev 已经是 `debug = "line-tables-only"`，依赖 `debug = false`，这是 Cargo 官方指南推荐的。nightly 的 `-Zembed-metadata=no` 只省 5–30%，而且没打算稳定，我们用的是 stable，不考虑。
 - **我们涨得这么快，是因为十几个代理会话共用 `target/agents`**：每个会话的代码状态不同，`fuyu_lib` 一改就多一份编译结果（清理前 `agents/debug/deps` 里有 116 份 `fuyu_lib`），增量缓存也一份份叠上去。现有的 `pnpm prune:target` 管得到这些，但只删「3 天前」的；会话天天在编，几乎没有东西满 3 天，所以它一直报「没有可删的」。第三方依赖的旧版本（如 `window_vibrancy` 有 16 份）它也不管。
-- **建议：改我们自己的 `scripts/prune-build-cache.mjs`，不引入第三方工具**：
+- **建议：改我们自己的 `scripts/build/prune-build-cache.mjs`，不引入第三方工具**：
   1. 加一个**按大小触发**的模式：`target/agents` 超过一个上限（比如 40 GB）或磁盘可用空间低于一个下限时，增量缓存和本项目自己的 crate（`fuyu`、`fuyu_lib`、`plugin_base` 等工作区成员）每个只留最新的几份，不再要求满 3 天。
   2. **最近 1 小时内动过的不删**：清理时可能正有会话在编译。这次手动删 `target/agents` 就撞上了一个刚开跑的 `cargo test`，只能删一部分、它那次编译也可能被打断；按单元删、跳过刚动过的，就不会出这种事。
   3. **在 `pnpm heavy` 每跑完一个任务后顺手清一次**，不用人记着跑；现在只有 `pnpm verify` 结束时才跑。

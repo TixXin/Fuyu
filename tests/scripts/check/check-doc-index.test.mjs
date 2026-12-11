@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findMissingIndexEntries } from "../../../scripts/check-doc-index.mjs";
+import { findMissingIndexEntries } from "../../../scripts/check/check-doc-index.mjs";
 
 test("findMissingIndexEntries returns empty when all top-level dirs, architecture docs, and topic folders are indexed", () => {
   const trackedFiles = [

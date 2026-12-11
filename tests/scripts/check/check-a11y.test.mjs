@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compare, scanSource } from "../../../scripts/check-a11y.mjs";
+import { compare, scanSource } from "../../../scripts/check/check-a11y.mjs";
 
 test("flags icon-only buttons without aria-label while allowing labeled or decorative stepper buttons", () => {
   const source = `

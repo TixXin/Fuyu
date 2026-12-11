@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
-import { signingConfigPath } from "../signing-dir.mjs";
+import { signingConfigPath } from "../build/signing-dir.mjs";
 
 function decryptWindowsPassword(passwordFile) {
   if (process.platform !== "win32") {

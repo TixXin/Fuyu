@@ -101,6 +101,6 @@
 
 ## 自动化守卫
 
-- **官方插件与脚手架门禁**：`pnpm check:plugins`（`scripts/check-plugins.mjs`）会扫描所有官方插件（`plugins/v3/official/*/src/*.css`，排除 `settings*.css`）与模板（`packages/create-plugin/template/src/*.css`），拒绝 `scrollbar-width: thin|auto`、`scrollbar-color` 以及未 `display: none` 的 `::-webkit-scrollbar*` 规则。
+- **官方插件与脚手架门禁**：`pnpm check:plugins`（`scripts/check/check-plugins.mjs`）会扫描所有官方插件（`plugins/v3/official/*/src/*.css`，排除 `settings*.css`）与模板（`packages/create-plugin/template/src/*.css`），拒绝 `scrollbar-width: thin|auto`、`scrollbar-color` 以及未 `display: none` 的 `::-webkit-scrollbar*` 规则。
 - **内置面板单测**：`tests/unit/island/panel-no-scrollbar.test.mjs` 检查岛内面板与浮层样式不再写回可见滚动条声明。
 - **回归验证**：`tests/regression/plugin/plugin-island-page.tsx` 验证插件页容器保持静默滚动兜底且 `scrollbar-width` 计算值为 `none`。

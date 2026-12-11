@@ -59,8 +59,8 @@ const REGRESSION_EXACT_FILES = new Set([
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
-  "scripts/run-regression.mjs",
-  "scripts/settings-search-index.mjs",
+  "scripts/regression/run-regression.mjs",
+  "scripts/build/settings-search-index.mjs",
 ]);
 
 const REGRESSION_PREFIXES = [
@@ -161,7 +161,7 @@ export function isRegressionInput(file) {
   if (isDocsOnlyFile(file) || file.startsWith("packages/vscode-extension/")) return false;
   if (REGRESSION_EXACT_FILES.has(file)) return true;
   if (/^(vite\.config\.|tsconfig[^/]*\.json$)/.test(file)) return true;
-  if (/^scripts\/regression-[^/]+\.mjs$/.test(file)) return true;
+  if (/^scripts\/regression\/regression-[^/]+\.mjs$/.test(file)) return true;
   return REGRESSION_PREFIXES.some((prefix) => file.startsWith(prefix));
 }
 

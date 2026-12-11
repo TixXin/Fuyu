@@ -1,4 +1,4 @@
-import { auditTheme, MIN_CONTRAST, SKIPPED_PAGES, pageName } from "../regression-contrast.mjs";
+import { auditTheme, MIN_CONTRAST, SKIPPED_PAGES, pageName } from "./regression-contrast.mjs";
 
 export const MATRIX_DPRS = [1, 1.25, 1.5, 1.75];
 

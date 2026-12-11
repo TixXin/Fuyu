@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { signingDir } from "../signing-dir.mjs";
+import { signingDir } from "../build/signing-dir.mjs";
 
 const BODY_MAX = 320;
 const GROUP = "Fuyu 发版";

@@ -118,7 +118,7 @@ export function checkCssSyntax(root) {
 }
 
 function main() {
-  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const { checked, problems } = checkCssSyntax(root);
   for (const problem of problems) console.error(`[check:css] ${problem}`);
   if (problems.length > 0) {

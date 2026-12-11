@@ -1,7 +1,7 @@
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { signingDir } from "../signing-dir.mjs";
+import { signingDir } from "../build/signing-dir.mjs";
 import { dpapi, keyIdOf, rawPublicKey } from "./plugin-signing.mjs";
 
 export const SIGNATURE_DOMAIN = "focusd-plugin-package/1";

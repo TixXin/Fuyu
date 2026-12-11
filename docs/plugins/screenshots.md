@@ -165,6 +165,6 @@ export default {
 | `image-host` | 插件详情对话框的「设置」页 | 执行插件的 `apply`，给它内存里的密钥服务、总是回 200 的 `ctx.http.fetch` 和示例的 R2 设置，用它登记的截图动作传一张图后调 `state` | `node docs/investigations/plugin-shots/harness/shoot.mjs image-host` |
 | `now-playing` | 换歌卡片（`IslandShell` 加 `MessageArrivalsPanel`） | 示例曲目，封面和播放器图标是生成的，不用真实专辑封面和平台图标 | 脚本没进仓库，做法见下 |
 
-`shoot.mjs` 把同目录的页面临时放进 `tests/regression/`、起 vite、截图、删干净，约半分钟；每张图的界面、数据来源和它跟真机的差别写在[那个目录的 README](../investigations/plugin-shots/harness/README.md)。换歌卡片是同样的做法：临时回归页里放真的岛外壳和消息面板，给一条带媒体控制的示例消息，页面渲染完在 `body` 上标 `data-shot-ready`，脚本用 `scripts/run-regression.mjs` 导出的 `withRegressionBrowser` 起浏览器，设 2 倍像素和透明底，取 `.island` 的位置四周留 12 像素截下来。
+`shoot.mjs` 把同目录的页面临时放进 `tests/regression/`、起 vite、截图、删干净，约半分钟；每张图的界面、数据来源和它跟真机的差别写在[那个目录的 README](../investigations/plugin-shots/harness/README.md)。换歌卡片是同样的做法：临时回归页里放真的岛外壳和消息面板，给一条带媒体控制的示例消息，页面渲染完在 `body` 上标 `data-shot-ready`，脚本用 `scripts/regression/run-regression.mjs` 导出的 `withRegressionBrowser` 起浏览器，设 2 倍像素和透明底，取 `.island` 的位置四周留 12 像素截下来。
 
 这样截的图和 `shots` 的一样，是照默认外观渲染的组件，不是真机截图：没有桌面背景和系统阴影，快捷键按截图那台机器的写法显示。发版前在真岛上对一眼。

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { APP_NAME, checkBuiltApp, installApp, signingEnv } from "../../../scripts/build-app-macos.mjs";
+import { APP_NAME, checkBuiltApp, installApp, signingEnv } from "../../../scripts/build/build-app-macos.mjs";
 import { SHIPPED_FILES } from "../../../scripts/plugins-v3/release-resources.mjs";
 
 function bundle(dir, text) {

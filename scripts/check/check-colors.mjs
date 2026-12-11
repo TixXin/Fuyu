@@ -92,8 +92,8 @@ export function compare(counts, allowlist) {
 }
 
 function main() {
-  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const allowlistPath = join(root, "scripts", "color-literal-allowlist.json");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const allowlistPath = join(root, "scripts", "check", "color-literal-allowlist.json");
   const allowlistFile = JSON.parse(readFileSync(allowlistPath, "utf8"));
   const counts = {};
   const details = {};

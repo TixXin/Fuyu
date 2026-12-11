@@ -5,7 +5,7 @@ last_reviewed: 2026-12-09
 
 # Mac + Windows 混合资源调度与测试并行化方案
 
-> 2026-12-09 已按用户拍板落地 Phase 1–4（`scripts/heavy/resources.mjs`、`remote.mjs`、`remote-job.ps1`、`remote-lock.ps1`、`queue.mjs`、`browsers.mjs`、`heavy.mjs`、`scripts/mq/verifyScope.mjs`、`verify.mjs`、`verifyLock.mjs`、`scripts/test-changed.mjs` 与本机 `~/.config/fuyu-heavy/remote.json`）。
+> 2026-12-09 已按用户拍板落地 Phase 1–4（`scripts/heavy/resources.mjs`、`remote.mjs`、`remote-job.ps1`、`remote-lock.ps1`、`queue.mjs`、`browsers.mjs`、`heavy.mjs`、`scripts/mq/verifyScope.mjs`、`verify.mjs`、`verifyLock.mjs`、`scripts/regression/test-changed.mjs` 与本机 `~/.config/fuyu-heavy/remote.json`）。
 
 > 日期：2026-12-09。问题：多会话并行开发时，为什么测试与 `mq:verify` 总是串行排队、一直等；怎样结合本机 Mac 与远程 Windows（`winrel`）的真实 CPU / 内存 / 磁盘能力，设计资源感知的智能调度逻辑，既不把 Mac 卡死，又能把双机吞吐拉满。范围：本机与 `winrel` 实测数据、仓库 `scripts/heavy/` 与 `scripts/mq/verify.mjs` 源码审计、全网调研（Bazel Dynamic Execution / ResourceManager、Buildkite Test Engine / Playwright Sharding、Chromium Siso、sccache、Apple Silicon `taskpolicy` 与 `kern.memorystatus_vm_pressure_level`）。相关文档：[mac-zero-local-build.md](../macos/mac-zero-local-build.md)、[rust-build.md](../../architecture/workflow/rust-build.md)、[verify.md](../../architecture/workflow/verify.md)。
 
@@ -127,7 +127,7 @@ flowchart TD
 | **Phase 1：`winrel` 双池扩容 + BOM 修复** | `scripts/heavy/remote.mjs`、`remote-job.ps1`、`remote-lock.ps1`、`remote.json` | 新增 `wt-light/1..4` 轻池与 `wt/1..3` 重池分离，7 路并发、零额外 Rust target 磁盘开销；修 BOM 报错 | 极低（可配回 `lightWorktrees: 0` 退回旧单池） |
 | **Phase 2：加权 CPU + 内存资源调度器** | `scripts/heavy/queue.mjs`、`heavy.mjs`、`browsers.mjs`、`build-load.mjs` | 取代扁平 `slots = 4`，按 `(cpu, ramGB)` + 实时 `os.freemem()` 准入，动态调 `CARGO_BUILD_JOBS` 和回归页 `--jobs`（`winrel` 全量提至 6） | 低（保留 `FUYU_HEAVY_SLOTS` 环境变量覆盖） |
 | **Phase 3：`mq:verify` 增量沿用 + 推一次 + 搭车** | `scripts/mq/verify.mjs`、`verifyLock.mjs`（复用 `scripts/ci/scope.mjs`） | 非 Rust/非 UI 改动自动沿用已验祖先的 `exe`/`regression`，总耗时 10 分钟 → 1~2 分钟；单次 `mq:verify` 只推一次 `sha`；排队旧提交自动搭车 | 低（加 `--full` 可强制全跑） |
-| **Phase 4：Mac 能效核混合快车道（`mode: "hybrid"`）** | `scripts/heavy/mac-health.mjs`（新）、`scripts/heavy/heavy.mjs`、`scripts/heavy/gate.mjs`、`scripts/test-changed.mjs` | Mac 空闲且内存压力为 1 时，轻量 JS/TS 测试 2~8 秒本地出结果；Mac 忙或压力 ≥ 2 时无缝转 `winrel` 轻池 | 低（`remote.json` 可随时切 `"mode": "remote-only"` 退回现行纯远程） |
+| **Phase 4：Mac 能效核混合快车道（`mode: "hybrid"`）** | `scripts/heavy/mac-health.mjs`（新）、`scripts/heavy/heavy.mjs`、`scripts/heavy/gate.mjs`、`scripts/regression/test-changed.mjs` | Mac 空闲且内存压力为 1 时，轻量 JS/TS 测试 2~8 秒本地出结果；Mac 忙或压力 ≥ 2 时无缝转 `winrel` 轻池 | 低（`remote.json` 可随时切 `"mode": "remote-only"` 退回现行纯远程） |
 
 ---
 

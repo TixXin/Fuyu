@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { signingConfigPath, signingDir } from "../../../scripts/signing-dir.mjs";
+import { signingConfigPath, signingDir } from "../../../scripts/build/signing-dir.mjs";
 
 const HOME = join("C:", "Users", "me");
 const current = join(HOME, ".tauri", "fuyu");
