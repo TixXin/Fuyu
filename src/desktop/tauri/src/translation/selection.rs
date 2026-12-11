@@ -63,6 +63,7 @@ pub(crate) enum SelectionRead {
 
 enum AccessibleSelection {
     Text(String),
+    #[cfg_attr(not(windows), allow(dead_code))]
     Protected,
     Missing,
 }
