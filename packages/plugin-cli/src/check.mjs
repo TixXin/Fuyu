@@ -146,7 +146,7 @@ function checkAccounts(pkg, appKey) {
   ];
 }
 
-const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "computer-control/v1", "input/v1", "mobile-grants/v1", "pointer-monitor/v1", "system-control/v1"]);
+const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "computer-control/v1", "input/v1", "mcp.client/v1", "mobile-grants/v1", "pointer-monitor/v1", "system-control/v1"]);
 const SYSTEM_WRITE_RULES = [
   { permission: "system:audio", pattern: /\.\s*(?:setVolume|setMuted|setAudioOutput)\s*\(/, label: "audio control" },
   { permission: "system:display", pattern: /\.\s*setBrightness\s*\(/, label: "display brightness control" },
@@ -259,6 +259,13 @@ function checkPrivilegedServices(dir, pkg, appKey) {
   }
   if ((usesInput || inject.includes("input/v1")) && !permissions.includes("input:simulate")) {
     errors.push({ path: `${appKey}.permissions`, code: "input-permission", message: `using input/v1 requires "input:simulate" in ${appKey}.permissions` });
+  }
+  const usesMcpClient = /\bmcpClientV1\b|["']mcp\.client\/v1["']/.test(sources);
+  if (usesMcpClient && !inject.includes("mcp.client/v1")) {
+    errors.push({ path: `${appKey}.inject`, code: "mcp-client-inject", message: `code uses mcp.client/v1: add "mcp.client/v1" to ${appKey}.inject.required or ${appKey}.inject.optional` });
+  }
+  if ((usesMcpClient || inject.includes("mcp.client/v1")) && !permissions.includes("mcp:client")) {
+    errors.push({ path: `${appKey}.permissions`, code: "mcp-client-permission", message: `using mcp.client/v1 requires "mcp:client" in ${appKey}.permissions` });
   }
   const usesPointerMonitor = /\bpointerMonitorV1\b|["']pointer-monitor\/v1["']/.test(sources);
   const injectsPointerMonitor = inject.includes("pointer-monitor/v1");

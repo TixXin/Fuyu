@@ -26,6 +26,7 @@ export const APP_INTERFACES = Object.freeze({
   "fuyu.world-clock/v1": entry("service", "0.3.17-beta.3"),
   "input/v1": entry("service", NEXT),
   "lyrics/v1": entry("service", BASE),
+  "mcp.client/v1": entry("service", NEXT),
   "market/v1": entry("service", BASE),
   "media/v1": entry("service", BASE),
   "messages/v1": entry("service", BASE),

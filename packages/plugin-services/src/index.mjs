@@ -13,6 +13,7 @@ import { clipboardActionsV1 } from "./services/clipboardActions.mjs";
 import { commandsV1 } from "./services/commands.mjs";
 import { COMPUTER_CONTROL_ACTIONS, COMPUTER_CONTROL_ERROR_CODES, computerControlV1 } from "./services/computerControl.mjs";
 import { INPUT_KEYS, INPUT_MAX_TEXT, INPUT_MODIFIERS, inputV1 } from "./services/input.mjs";
+import { MCP_CLIENT_ERROR_CODES, mcpClientV1 } from "./services/mcpClient.mjs";
 import { fileShelfV1 } from "./services/fileShelf.mjs";
 import { fuyuCountdownV1 } from "./services/fuyuCountdown.mjs";
 import { fuyuMobileV1, MOBILE_CARD_KINDS } from "./services/fuyuMobile.mjs";
@@ -65,6 +66,8 @@ export {
   COMPUTER_CONTROL_ACTIONS,
   COMPUTER_CONTROL_ERROR_CODES,
   inputV1,
+  mcpClientV1,
+  MCP_CLIENT_ERROR_CODES,
   INPUT_KEYS,
   INPUT_MAX_TEXT,
   INPUT_MODIFIERS,
@@ -139,6 +142,7 @@ export const SERVICES = Object.freeze([
   fuyuWorldClockV1.name,
   inputV1.name,
   lyricsV1.name,
+  mcpClientV1.name,
   marketV1.name,
   mediaV1.name,
   messagesV1.name,

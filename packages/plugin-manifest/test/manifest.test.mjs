@@ -125,6 +125,7 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
     "computer:read",
     "computer:control",
     "input:simulate",
+    "mcp:client",
     "selection:read",
     "windows:read",
     "windows:write",

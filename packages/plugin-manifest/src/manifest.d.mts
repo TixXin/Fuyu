@@ -21,6 +21,8 @@ export type ComputerControlPermission = "computer:read" | "computer:control";
 
 export type InputPermission = "input:simulate";
 
+export type McpClientPermission = "mcp:client";
+
 export type SelectionPermission = "selection:read";
 
 export type WindowsManagePermission = "windows:read" | "windows:write";
@@ -29,7 +31,7 @@ export type NotificationsPermission = "notifications:show";
 
 export type DesktopWidgetPermission = "desktop:bounds";
 
-export type PluginPermission = "approvals:read" | "approvals:decide" | "approvals:submit" | "system:read" | SystemControlWritePermission | PointerMonitorPermission | ComputerControlPermission | InputPermission | SelectionPermission | WindowsManagePermission | NotificationsPermission | DesktopWidgetPermission;
+export type PluginPermission = "approvals:read" | "approvals:decide" | "approvals:submit" | "system:read" | SystemControlWritePermission | PointerMonitorPermission | ComputerControlPermission | InputPermission | McpClientPermission | SelectionPermission | WindowsManagePermission | NotificationsPermission | DesktopWidgetPermission;
 
 export type MobileSurfaceLevelName = "read" | "write" | "control";
 
@@ -155,6 +157,7 @@ export declare const DESKTOP_WIDGET_SIZES: readonly DesktopWidgetSizeName[];
 export declare const SYSTEM_WRITE_PERMISSIONS: readonly SystemControlWritePermission[];
 export declare const COMPUTER_PERMISSIONS: readonly ComputerControlPermission[];
 export declare const INPUT_PERMISSIONS: readonly InputPermission[];
+export declare const MCP_PERMISSIONS: readonly McpClientPermission[];
 export declare const SELECTION_PERMISSIONS: readonly SelectionPermission[];
 export declare const WINDOWS_PERMISSIONS: readonly WindowsManagePermission[];
 export declare const NOTIFICATION_PERMISSIONS: readonly NotificationsPermission[];

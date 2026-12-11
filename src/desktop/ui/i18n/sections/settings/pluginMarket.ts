@@ -5,7 +5,7 @@ export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
 export type PluginCapabilityKind = "replaces" | "reads" | "controls" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
 export type PluginAbility =
   | "app" | "clipboard" | "paste" | "todos" | "editTodos" | "calendar" | "media" | "playback" | "agents" | "transcripts" | "promptAgents" | "accounts" | "fileShelf"
-  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing";
+  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing" | "mcpServers";
 
 export type SettingsPluginMarketText = {
   count: (count: number) => string;
@@ -434,6 +434,7 @@ export const zhCN: SettingsPluginMarketText = {
       arrangeWindows: "移动、改大小、最小化和分屏别的应用的窗口",
       radios: "开关蓝牙和 Wi-Fi",
       typing: "往最前面的应用里打字和按键",
+      mcpServers: "调用你授权的 MCP 服务器",
     },
     usesModules: (list) => `通过 Node 模块 ${list}`,
     note: "按插件清单整理。浮屿不会限制插件只做这些。",
@@ -745,6 +746,7 @@ export const en: SettingsPluginMarketText = {
       arrangeWindows: "move, resize, minimize and snap other apps' windows",
       radios: "turn Bluetooth and Wi-Fi on or off",
       typing: "type and press keys in the app in front",
+      mcpServers: "call the MCP servers you allow",
     },
     usesModules: (list) => `Through the Node modules ${list}`,
     note: "Based on the plugin's manifest. Fuyu doesn't limit plugins to just these.",

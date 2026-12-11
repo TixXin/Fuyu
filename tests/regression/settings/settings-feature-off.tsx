@@ -179,7 +179,7 @@ try {
   check(
     !offPage("translation")
       && !document.querySelector(".settings-disabled-area--disabled")
-      && [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent).join("|") === "默认服务|按用途指定|用到 AI 的功能"
+      && [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent).join("|") === "默认服务|按用途指定|用到 AI 的功能|MCP 服务器"
       && !element(".editor-panel").textContent!.includes("快捷翻译关着"),
     "With translation off, the AI services page stays fully usable with default service controls and AI feature switches",
   );

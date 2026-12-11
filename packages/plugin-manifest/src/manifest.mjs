@@ -19,6 +19,7 @@ export const SYSTEM_WRITE_PERMISSIONS = ["system:audio", "system:display", "syst
 export const POINTER_PERMISSIONS = ["pointer:region", "pointer:global"];
 export const COMPUTER_PERMISSIONS = ["computer:read", "computer:control"];
 export const INPUT_PERMISSIONS = ["input:simulate"];
+export const MCP_PERMISSIONS = ["mcp:client"];
 export const SELECTION_PERMISSIONS = ["selection:read"];
 export const WINDOWS_PERMISSIONS = ["windows:read", "windows:write"];
 export const NOTIFICATION_PERMISSIONS = ["notifications:show"];
@@ -32,6 +33,7 @@ export const PERMISSIONS = [
   ...POINTER_PERMISSIONS,
   ...COMPUTER_PERMISSIONS,
   ...INPUT_PERMISSIONS,
+  ...MCP_PERMISSIONS,
   ...SELECTION_PERMISSIONS,
   ...WINDOWS_PERMISSIONS,
   ...NOTIFICATION_PERMISSIONS,

@@ -198,6 +198,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
     ["system:apps", "声明了系统应用控制权限（system:apps），可启动应用或触发内存整理", "system-apps"],
     ["system:radio", "声明了蓝牙和 Wi-Fi 开关权限（system:radio），用户打开后可开关电脑的蓝牙和 Wi-Fi", "system-radio"],
     ["input:simulate", "声明了模拟键盘输入权限（input:simulate），用户打开后可往最前面的应用里打字和按键；插件说明里要写明为什么需要它", "input-simulate"],
+    ["mcp:client", "声明了调用 MCP 服务器权限（mcp:client），用户在插件详情里逐个打开后，可调用户在设置里配好的 MCP 服务器的工具；插件说明里要写明会调哪些工具、做什么", "mcp-client"],
     ["windows:read", "声明了窗口读取权限（windows:read），用户打开后可列出其他应用窗口的标题、位置和所在显示器", "windows-read"],
     ["windows:write", "声明了窗口管理权限（windows:write），用户打开后可移动、缩放、最小化和分屏其他应用的窗口", "windows-write"],
   ];

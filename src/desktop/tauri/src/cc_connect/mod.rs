@@ -7,7 +7,7 @@ mod config_file;
 mod feishu;
 mod install;
 pub(crate) mod local;
-mod locate;
+pub(crate) mod locate;
 pub(crate) mod remote;
 pub(crate) mod remote_feishu;
 mod remote_install;

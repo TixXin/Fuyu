@@ -340,6 +340,14 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 注入或使用了 `input/v1`，但 `fuyu.permissions` 没声明 `"input:simulate"`。模拟打字和按键都要它；装好后默认关，要用户在插件详情里打开「模拟键盘输入」，只有宿主部分能调用，手动安装的插件拿不到。
 
+### `mcp-client-inject`
+
+源码用到了 `mcpClientV1` / `"mcp.client/v1"`，但 `fuyu.inject` 里没声明。把 `"mcp.client/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `mcp-client-permission`
+
+注入或使用了 `mcp.client/v1`，但 `fuyu.permissions` 没声明 `"mcp:client"`。调用用户配好的 MCP 服务器要它；装好后插件看不到任何服务器，要用户在插件详情里按服务器逐个打开，手动安装的插件拿不到。
+
 ### `pointer-monitor-inject`
 
 源码用到了 `pointerMonitorV1` / `"pointer-monitor/v1"`，但 `fuyu.inject` 里没声明。把 `"pointer-monitor/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。

@@ -241,6 +241,23 @@ fn delete_release_credentials(fuyu_home: &Path) {
             }
         }
     }
+    if let Ok(text) = fs::read_to_string(fuyu_home.join("mcp-servers.json")) {
+        let servers = serde_json::from_str::<Value>(&text).ok().and_then(|file| file.get("servers").and_then(Value::as_array).cloned()).unwrap_or_default();
+        for server in &servers {
+            let Some(id) = server.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            for (kind, list) in [("env", "env"), ("header", "headers")] {
+                for field in server.get(list).and_then(Value::as_array).into_iter().flatten() {
+                    if field.get("secret").and_then(Value::as_bool) == Some(true) {
+                        if let Some(name) = field.get("name").and_then(Value::as_str) {
+                            pairs.push(("com.tixxin.fuyu.mcp".to_string(), format!("{id}/{kind}/{name}")));
+                        }
+                    }
+                }
+            }
+        }
+    }
     if let Ok(text) = fs::read_to_string(fuyu_home.join("plugin-secrets.json")) {
         if let Ok(Value::Object(plugins)) = serde_json::from_str::<Value>(&text) {
             for (plugin_id, keys) in plugins {

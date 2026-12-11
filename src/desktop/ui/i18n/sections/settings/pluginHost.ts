@@ -170,6 +170,17 @@ export type SettingsPluginHostText = {
     };
   };
   pointerGrant: PluginPointerGrantText;
+  mcpGrant: {
+    heading: string;
+    hint: string;
+    empty: string;
+    off: string;
+    toggle: (name: string) => string;
+    revokeAll: string;
+    auditHeading: string;
+    auditEmpty: string;
+    outcomes: { succeeded: string; toolError: string; failed: string; denied: string };
+  };
   selectionGrant: PluginSelectionGrantText;
   notifications: PluginNotificationsText;
   mobileGrant: PluginMobileGrantText;
@@ -411,6 +422,17 @@ export const zhCN: SettingsPluginHostText = {
     },
   },
   pointerGrant: zhPointerGrant,
+  mcpGrant: {
+    heading: "可调用的 MCP 服务器",
+    hint: "插件声明了调用 MCP 服务器（mcp:client）。只有在这里打开的服务器，插件才看得到、调得了；每次调用记下服务器、工具和结果，不记参数。",
+    empty: "还没有 MCP 服务器，可以到「AI 服务」里添加或导入。",
+    off: "已在 AI 服务里关闭",
+    toggle: (name) => `允许调用 ${name}`,
+    revokeAll: "全部关闭",
+    auditHeading: "最近调用",
+    auditEmpty: "还没有调用记录。",
+    outcomes: { succeeded: "成功", toolError: "工具报错", failed: "失败", denied: "被拒" },
+  },
   selectionGrant: zhSelectionGrant,
   notifications: zhPluginNotifications,
   mobileGrant: zhMobileGrant,
@@ -652,6 +674,17 @@ export const en: SettingsPluginHostText = {
     },
   },
   pointerGrant: enPointerGrant,
+  mcpGrant: {
+    heading: "MCP servers it may call",
+    hint: "This plugin declares calling MCP servers (mcp:client). It can see and call only the servers switched on here; each call records the server, the tool and the outcome, never the arguments.",
+    empty: "No MCP servers yet; add or import them under AI services.",
+    off: "Turned off under AI services",
+    toggle: (name) => `Allow calling ${name}`,
+    revokeAll: "Turn all off",
+    auditHeading: "Recent calls",
+    auditEmpty: "No calls yet.",
+    outcomes: { succeeded: "Succeeded", toolError: "Tool error", failed: "Failed", denied: "Denied" },
+  },
   selectionGrant: enSelectionGrant,
   notifications: enPluginNotifications,
   mobileGrant: enMobileGrant,

@@ -121,6 +121,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `fuyu.world-clock/v1` | `fuyuWorldClockV1` | read-only world clock cities and focused city from `@fuyu/world-clock` (inject as optional) |
 | `input/v1` | `inputV1` | type text and tap keys into the front app (host code only; declare `input:simulate`, the user grants it in the plugin's details; reviewed as yellow) |
 | `lyrics/v1` | `lyricsV1` | synced lyrics for the current track |
+| `mcp.client/v1` | `mcpClientV1` | the user's MCP servers that the user switched on for this plugin: list their tools, call one with progress (host code only; declare `mcp:client`, the user grants each server in the plugin's details; reviewed as yellow) |
 | `market/v1` | `marketV1` | the plugin market (used by Fuyu's own settings) |
 | `media/v1` | `mediaV1` | what is playing, play / pause / next / previous / seek |
 | `messages/v1` | `messagesV1` | unread counts per source, show a message on the island |

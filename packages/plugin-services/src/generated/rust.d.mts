@@ -122,6 +122,14 @@ export type HostLaunchAppResult = { launched: boolean, };
 
 export type HostLinkApprovalClear = { cleared: boolean, };
 
+export type HostMcpConnection = { id: string, name: string, transport: McpTransport, command: string | null, args: Array<string>, cwd: string | null, env: { [key in string]: string }, url: string | null, headers: { [key in string]: string }, path: string | null, };
+
+export type HostMcpRecorded = { recorded: boolean, };
+
+export type HostMcpServer = { id: string, name: string, transport: McpTransport, };
+
+export type HostMcpServers = { servers: Array<HostMcpServer>, };
+
 export type HostMobileAudit = { entries: Array<MobileSurfaceAuditEntry>, };
 
 export type HostMobileAuthorized = { allowed: boolean, };
@@ -183,6 +191,10 @@ export type ManagedRect = { x: number, y: number, width: number, height: number,
 export type ManagedWindow = { id: string, title: string, app: string, pid: number, rect: ManagedRect, display: string, focused: boolean, minimized: boolean, maximized: boolean, };
 
 export type ManagedWindowList = { windows: Array<ManagedWindow>, displays: Array<ManagedDisplay>, at: number, };
+
+export type McpAuditOutcome = "succeeded" | "toolError" | "failed" | "denied";
+
+export type McpTransport = "stdio" | "http";
 
 export type Memory = { used: number, total: number, };
 
@@ -297,6 +309,9 @@ export type RustMethods = {
   "inputControl.keyTap": { params: { pluginId: string; restricted?: boolean | null; key: string; modifiers?: Array<string> | null }; result: HostInputResult };
   "inputControl.typeText": { params: { pluginId: string; restricted?: boolean | null; text: string }; result: HostInputResult };
   "lyrics.lookup": { params: { query: LyricsLookupQuery }; result: Lyrics | null };
+  "mcpClient.connect": { params: { pluginId: string; restricted?: boolean | null; server: string }; result: HostMcpConnection };
+  "mcpClient.record": { params: { pluginId: string; server: string; tool: string; outcome: McpAuditOutcome }; result: HostMcpRecorded };
+  "mcpClient.servers": { params: { pluginId: string; restricted?: boolean | null }; result: HostMcpServers };
   "media.next": { params: Record<string, never> | null; result: NowPlaying };
   "media.nowPlaying": { params: Record<string, never> | null; result: NowPlaying };
   "media.playPause": { params: Record<string, never> | null; result: NowPlaying };
@@ -383,4 +398,3 @@ export type RustMethods = {
   "windowsManage.snap": { params: { pluginId: string; restricted?: boolean | null; id: string; layout: string; display?: string | null }; result: ManagedWindow };
 };
 
-export declare const RUST_METHODS: readonly ["agents.control.probe", "agents.control.sendL1", "agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.toolOutput", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.submit", "approvals.watch", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.image", "clipboard.pasteText", "computerControl.act", "computerControl.captureWindow", "computerControl.listWindows", "computerControl.snapshot", "computerControl.stop", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "inputControl.keyTap", "inputControl.typeText", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "mobileSurface.audit", "mobileSurface.authorize", "mobileSurface.grants", "mobileSurface.record", "mobileSurface.revoke", "notifications.clearPlugin", "notifications.close", "notifications.permissions", "notifications.show", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "pluginLink.clearApproval", "pointerMonitor.clearGrant", "pointerMonitor.grantStatus", "pointerMonitor.releasePlugin", "pointerMonitor.setRegions", "pointerMonitor.subscribe", "pointerMonitor.unsubscribe", "selection.clearGrant", "selection.get", "selection.grantStatus", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.displays", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.power", "systemControl.radios", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setRadio", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate", "windowsManage.focus", "windowsManage.list", "windowsManage.minimize", "windowsManage.move", "windowsManage.permissions", "windowsManage.resize", "windowsManage.snap"];
