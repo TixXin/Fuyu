@@ -74,6 +74,7 @@ export const PAGES = [
   "island/shortcut-taken.html",
   "settings/sync-settings.html",
   "plugin/plugin-settings-open.html",
+  "plugin/plugin-schema-form.html",
   "agent/agent-remote.html",
   "agent/ssh-tunnel.html",
   "island/tucked-hover.html",

@@ -455,6 +455,28 @@ export function apply(ctx) {
 - 返回 `Promise<void>`。宿主代码里调用时，宿主转给岛窗口去打开；岛窗口没连上宿主时失败，错误码 `not-ready`。
 - 插件没有设置项、或还没在运行时，弹窗照常落到「设置」标签，显示对应的提示（「这个插件没有可以改的设置」或「插件运行时，这里才会显示它自己的设置」）。
 
+### 设置表单（`fuyu.config`）能写什么
+
+`fuyu.config` 指向的 JSON 文件是一份 `{ "type": "object", "properties": { … } }`，设置窗口按 `properties` 一项一行画出表单，`ctx.config` 按它校验。每个字段的 `title`、`description` 写成字符串或 `{ "zh-CN": "…", "en": "…" }`。
+
+| 写法 | 画成 | 值 |
+|---|---|---|
+| `"type": "boolean"` | 开关 | `true` / `false` |
+| `"type": "string"` / `"number"` / `"integer"`，可带 `minimum`、`maximum` | 输入框 | 字符串、数字 |
+| 加 `"enum": [...]`，可带 `"enumTitles": { "<值>": "显示的名字" }` | 下拉框 | 列表里的一项 |
+| `"type": "string", "format": "multiline"` | 多行文本框（`Ctrl/⌘+Enter` 或离开时保存） | 字符串 |
+| `"type": "string", "format": "file"` / `"folder"` | 「选择文件…」「选择文件夹…」按钮，用系统对话框选 | 绝对路径，清除后是 `""` |
+| `"type": "string", "format": "secret"` | 密码框，只显示「已保存 / 未设置」 | 不进 `config.json`，见下 |
+| `"type": "array", "items": { "enum": [...] }` | 一组复选框（多选） | 选中的值，按 `enum` 的顺序 |
+| `"type": "array", "items": { "type": "string" }`（或数字） | 可增删的列表，可带 `minItems`、`maxItems` | 数组 |
+| `"type": "array", "items": { "type": "object", "properties": { … } }` | 可增删的卡片，每张卡片里是这些字段 | 对象数组 |
+| `"type": "object", "properties": { … }` | 一组字段 | 对象 |
+
+- 对象和数组里的字段只能是开关、输入框、下拉框（不能再套数组、对象、文件和密钥）。
+- **条件显示**：顶层字段写 `"when": { "<别的字段>": <值> }`，只在那个字段等于这个值（写成数组就是其中之一）时显示，例如 `"when": { "provider": ["openai", "custom"] }`。隐藏的字段值照留。
+- **密钥字段**：用户填的值存进系统凭据，名字是 `config.<字段名>`，字段名只能用字母、数字、`.`、`_`、`-`。宿主代码用 `secrets/v1` 读：`ctx.services.get(secretsV1).get({ name: "config.apiKey" })`；它不在 `ctx.config.get()` 的值里，存或清除时 `ctx.config.onChange` 照样触发，收到后重新读。「恢复默认设置」不清密钥。
+- 0.3.17-beta.6 起才认识 `array`、`object`、`format`、`enumTitles` 和 `when`；用到时把 `engines.fuyu` 提到 `>=0.3.17-beta.6`，更老的浮屿会把这些字段当成不支持的类型。
+
 ### 还差一步设置（`ctx.settings.setup()`）
 
 有的插件装完不设置就是空的：天气要选城市，GitHub Issue 要填仓库。插件告诉浮屿「我还差一步」，浮屿就在设置窗口的插件页给它那一行挂「待设置」标记和「去设置」按钮，装完的提示里也带「去设置」；设好后再说一声，标记自己消失。

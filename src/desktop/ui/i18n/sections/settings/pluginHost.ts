@@ -91,6 +91,18 @@ export type SettingsPluginHostText = {
     heading: string;
     resetBtn: string;
     resettingBtn: string;
+    addItem: string;
+    removeItem: (index: number) => string;
+    itemLabel: (index: number) => string;
+    emptyList: string;
+    chooseFile: string;
+    chooseFolder: string;
+    noPath: string;
+    secretSaved: string;
+    secretUnset: string;
+    secretPlaceholder: string;
+    secretSave: string;
+    clear: string;
   };
   windowRules: {
     heading: string;
@@ -291,6 +303,18 @@ export const zhCN: SettingsPluginHostText = {
     heading: "插件设置",
     resetBtn: "恢复默认设置",
     resettingBtn: "正在恢复…",
+    addItem: "添加",
+    removeItem: (index) => `删除第 ${index} 项`,
+    itemLabel: (index) => `第 ${index} 项`,
+    emptyList: "还没有条目",
+    chooseFile: "选择文件…",
+    chooseFolder: "选择文件夹…",
+    noPath: "未选择",
+    secretSaved: "已保存",
+    secretUnset: "未设置",
+    secretPlaceholder: "输入新值",
+    secretSave: "保存",
+    clear: "清除",
   },
   windowRules: {
     heading: "独立窗口",
@@ -512,6 +536,18 @@ export const en: SettingsPluginHostText = {
     heading: "Plugin settings",
     resetBtn: "Reset defaults",
     resettingBtn: "Resetting…",
+    addItem: "Add",
+    removeItem: (index) => `Remove item ${index}`,
+    itemLabel: (index) => `Item ${index}`,
+    emptyList: "Nothing here yet",
+    chooseFile: "Choose file…",
+    chooseFolder: "Choose folder…",
+    noPath: "None chosen",
+    secretSaved: "Saved",
+    secretUnset: "Not set",
+    secretPlaceholder: "Enter a new value",
+    secretSave: "Save",
+    clear: "Clear",
   },
   windowRules: {
     heading: "Separate windows",

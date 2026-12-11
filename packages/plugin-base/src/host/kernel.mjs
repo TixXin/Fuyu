@@ -236,6 +236,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     const secrets = new PluginSecrets({ services });
     secrets.install(ctx);
     if (rpc) secrets.attach(rpc);
+    pluginConfig.secrets = secrets;
     const networkOf = (plugin) => {
       const meta = [...(ctx.loader?.entries() ?? [])].find((entry) => entry.options.id === plugin)?.options?.[SOURCE];
       return meta && meta.source !== "builtin" ? (meta.declared?.network ?? []) : null;

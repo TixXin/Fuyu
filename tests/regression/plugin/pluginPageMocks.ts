@@ -243,6 +243,7 @@ windowServices.provide(pluginConfigV1, {
   get: ({ id }) => (id === "@fuyu/weather" ? { id, schema, values: { ...values }, defaults } : { id, schema: null, values: {}, defaults: {} }),
   set: ({ id, values: patch }) => (values = { ...values, ...patch }, configCalls.push(`set:${id}:${JSON.stringify(patch)}`), { id, schema, values: { ...values }, defaults }),
   reset: ({ id }) => (values = { ...defaults }, configCalls.push(`reset:${id}`), { id, schema, values: { ...values }, defaults }),
+  setSecret: ({ id }) => (configCalls.push(`secret:${id}`), { id, schema, values: { ...values }, defaults }),
 });
 let rules: PluginWindowRules = { disallowAlwaysOnTop: false, disallowClickThrough: false, hideAll: false };
 windowServices.provide(pluginWindowsV1, {
