@@ -6,6 +6,7 @@ import { dataDirOf } from "../../host/data.mjs";
 import { entryOf, installInjectableAccessor } from "../../host/owner.mjs";
 import { serviceError } from "../../host/services.mjs";
 import { SOURCE } from "../../host/sources.mjs";
+import { PythonRuntimes } from "./python.mjs";
 import { checkArgs, checkOptions, runProgram } from "./run.mjs";
 import { BIN_DIR, BinaryStore } from "./store.mjs";
 
@@ -25,7 +26,7 @@ export class PluginProcess {
   constructor({ dir, dataRoot, fetchImpl, runtimes = null, platform = process.platform, arch = process.arch, pruneAfterMs = PRUNE_AFTER_MS } = {}) {
     this.dataRoot = dataRoot;
     this.store = new BinaryStore({ root: join(dir, BIN_DIR), fetchImpl, platform, arch });
-    this.runtimes = runtimes;
+    this.runtimes = runtimes ?? new PythonRuntimes({ dir, store: this.store, platform });
     this.platform = platform;
     this.pruneAfterMs = pruneAfterMs;
     this.running = new Map();
@@ -42,7 +43,7 @@ export class PluginProcess {
         status: (name) => owner.status(caller, name),
       });
     });
-    const offInit = ctx.on("loader/entry-init", (entry) => this.prefetch(entry?.options?.[SOURCE]));
+    const offInit = ctx.on("loader/entry-init", (entry) => this.prefetch(entry?.options?.[SOURCE], entry?.options?.id));
     const timer = this.pruneAfterMs > 0 ? setTimeout(() => this.prune(), this.pruneAfterMs) : null;
     timer?.unref?.();
     return () => {
@@ -57,10 +58,10 @@ export class PluginProcess {
     return meta.source === "builtin" || (meta.declared?.experimental ?? []).includes("process");
   }
 
-  prefetch(meta) {
+  prefetch(meta, plugin) {
     if (!this.allowed(meta)) return;
     for (const [name, spec] of Object.entries(declaredOf(meta).binaries ?? {})) this.store.ensure(name, spec).catch(() => {});
-    if (declaredOf(meta).runtimes?.python && this.runtimes) this.runtimes.prepare(meta).catch(() => {});
+    if (declaredOf(meta).runtimes?.python && this.runtimes) this.runtimes.prepare(meta, plugin).catch(() => {});
   }
 
   entries() {
@@ -85,13 +86,11 @@ export class PluginProcess {
   status(caller, name) {
     const { meta, spec } = this.lookup(caller, name);
     if (spec) return this.store.status(name, spec);
-    return this.runtimes ? this.runtimes.status(meta) : { state: "unsupported", reason: "this Fuyu cannot prepare Python yet" };
+    return this.runtimes.status(meta, pluginId(caller));
   }
 
-  async resolve(name, meta, spec) {
-    if (spec) return this.store.ensure(name, spec);
-    if (!this.runtimes) throw serviceError("binary-unsupported", "this Fuyu cannot prepare Python yet", { binary: name });
-    return this.runtimes.prepare(meta);
+  async resolve(name, meta, spec, plugin) {
+    return spec ? this.store.ensure(name, spec) : this.runtimes.prepare(meta, plugin);
   }
 
   async run(caller, name, args, options) {
@@ -108,7 +107,7 @@ export class PluginProcess {
     settings.signal?.addEventListener?.("abort", forward);
     if (settings.signal?.aborted) controller.abort();
     try {
-      const file = await this.resolve(name, meta, spec).catch((error) => {
+      const file = await this.resolve(name, meta, spec, plugin).catch((error) => {
         throw serviceError(error?.code ?? "binary-unavailable", error?.message ?? String(error), { binary: name });
       });
       noteProgram(plugin, `${spec ? "bin" : "runtime"}:${name}`, argsShape(list));

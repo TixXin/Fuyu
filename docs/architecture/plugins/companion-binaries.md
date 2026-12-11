@@ -107,8 +107,8 @@ type ProcessBinaryStatus = { state: "ready" | "downloading" | "missing" | "faile
 ```
 
 - `version`：`>=3.11`、`==3.12`、`~=3.12` 或 `3.12` 这样的写法，只认 3.x。
-- `requirements`：可选，包里的相对路径。每个依赖都要钉版本并带 `--hash=sha256:…`（`pip-compile --generate-hashes` 或 `uv pip compile --generate-hashes` 生成），安装时用 `--require-hashes`，带不了哈希的依赖（git、本地路径）不收。`check` 报 `runtime-requirements`。
-- 浮屿自己钉一个 uv 版本（每个平台的下载地址和 sha256 写在宿主代码里，和 Node 一样），下到 `plugins-v3/bin/<sha256>/uv`；Python 解释器装在 `plugins-v3/runtimes/python/`（`UV_PYTHON_INSTALL_DIR`），各插件共用；每个插件一个虚拟环境 `plugins-v3/runtimes/venvs/<插件目录名>/<requirements 的 sha256 前 16 位>/`，requirements 变了换目录，旧的删掉。
+- `requirements`：可选，包里的相对路径。每个依赖都要钉版本并带 `--hash=sha256:…`（`pip-compile --generate-hashes` 或 `uv pip compile --generate-hashes` 生成），安装时用 `--require-hashes --only-binary :all:`：带不了哈希的依赖（git、本地路径）不收，也不收只有源码包的依赖（装源码包要在用户电脑上跑它的构建脚本）。`check` 报 `runtime-requirements`。
+- 浮屿自己钉一个 uv 版本（现在是 0.13.14，每个平台的下载地址和 sha256 写在 `packages/plugin-base/src/app/process/python.mjs`，升级时一起换），用 `UV_PYTHON_PREFERENCE=only-managed`、`UV_NO_CONFIG=1`，不碰用户自己装的 Python 和 uv 配置；下到 `plugins-v3/bin/<sha256>/uv`；Python 解释器装在 `plugins-v3/runtimes/python/`（`UV_PYTHON_INSTALL_DIR`），各插件共用；每个插件一个虚拟环境 `plugins-v3/runtimes/venvs/<插件目录名>/<requirements 的 sha256 前 16 位>/`，requirements 变了换目录，旧的删掉。
 - `ctx.process.run("python", ["-m", "mytool", …])` 用这个虚拟环境的解释器；插件自己的 `.py` 文件放在包里（它们是源码，不是可执行文件），路径用 `fileURLToPath(new URL("../python/main.py", import.meta.url))` 算。
 - 准备环境（装 uv、装 Python、建虚拟环境、装依赖）在插件载入后后台做，`status("python")` 看进度；第一版不显示下载进度条，插件页状态里写「正在准备 Python 环境」。
 - Node 已经有了（宿主自己就是 Node），不做 Node 运行时；别的语言以后按需要加。
