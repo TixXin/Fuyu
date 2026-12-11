@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
-export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box";
+export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box" | "monitor" | "stop" | "refresh";
 
 function Shape({ name }: { name: IconName }) {
   switch (name) {
@@ -132,6 +132,22 @@ function Shape({ name }: { name: IconName }) {
           <Path d="m21 21-4.3-4.3" />
         </>
       );
+    case "monitor":
+      return (
+        <>
+          <Rect x={2} y={3} width={20} height={14} rx={2} />
+          <Path d="M8 21h8M12 17v4" />
+        </>
+      );
+    case "stop":
+      return (
+        <>
+          <Path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9Z" />
+          <Rect x={9} y={9} width={6} height={6} rx={0.5} />
+        </>
+      );
+    case "refresh":
+      return <Path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5" />;
   }
 }
 

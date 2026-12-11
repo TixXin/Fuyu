@@ -1,3 +1,5 @@
+import { desktopZh } from "./desktopZh.ts";
+
 export const zh = {
   tabSessions: "会话",
   tabApprovals: "审批",
@@ -330,6 +332,7 @@ export const zh = {
   auditTimerRemove: "删计时器",
   auditRinging: "关掉响铃",
   auditRun: "运行动作",
+  ...desktopZh,
 };
 
 export type TextKey = keyof typeof zh;

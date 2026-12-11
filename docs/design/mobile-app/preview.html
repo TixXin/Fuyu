@@ -225,6 +225,18 @@
   .sendbar .row { display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px; align-items: center; }
   .round.sm { width: 38px; height: 38px; border-radius: 19px; }
   .lvs { display: flex; gap: 4px; margin-top: 5px; }
+  .dv-tier { display: flex; align-items: center; gap: 8px; margin: 0 4px 10px; font-size: 13px; color: var(--muted); }
+  .dv-tier .lv { font-size: 12px; }
+  .dv-shot { position: relative; border-radius: 16px; overflow: hidden; background: var(--surface); border: 1px solid var(--border); aspect-ratio: 4 / 5; margin-bottom: 10px; }
+  .dv-win { position: absolute; inset: 0; background: linear-gradient(180deg, var(--fill) 0 9%, var(--code) 9% 100%); }
+  .dv-key { position: absolute; border-radius: 8px; background: var(--fill); border: 1px solid var(--border); }
+  .dv-box { position: absolute; border: 1.5px solid var(--run); border-radius: 7px; background: color-mix(in srgb, var(--run) 10%, transparent); }
+  .dv-box.on { border-width: 2.5px; background: color-mix(in srgb, var(--run) 24%, transparent); }
+  .dv-act { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .dv-pick { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 0 4px 8px; }
+  .dv-pick b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dv-stop { position: absolute; left: 14px; right: 14px; bottom: 26px; height: 50px; border-radius: 25px; background: var(--danger); color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px; font-weight: 700; box-shadow: 0 8px 24px rgba(214, 69, 69, .3); }
+  .dv-toast { margin: 0 4px 10px; border-radius: 14px; padding: 8px 12px; font-size: 13px; background: var(--wait-soft); display: flex; gap: 8px; align-items: center; }
   .lv { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px; background: var(--fill); color: var(--muted); }
   .lv.lv-w { background: var(--wait-soft); color: var(--wait); }
   .lv.lv-c { background: var(--danger-soft); color: var(--danger); }
@@ -565,6 +577,7 @@ const P = {
   share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/>',
   wifi: '<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/>',
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  stop: '<path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z"/><path d="M9 9h6v6H9z"/>',
 };
 const I = (name, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[name]}</svg>`;
 const app = (file, cls = "appicon") => `<img class="${cls}" src="${BRAND}${file}" alt="">`;
@@ -606,7 +619,22 @@ function computerPage(granted) {
   const actions = tile("zap", T("动作", "Actions"), `<div class="ctrls" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><span class="chip">${T("开会模式", "Meeting")}</span><span class="chip">${T("下班", "Leave")}</span></div>`, { off });
   const weather = tile("cloud", T("天气 · 插件", "Weather · plugin"), `<span class="big">${T("上海 12°", "Shanghai 12°")}</span><small>${T("多云，傍晚有雨", "Cloudy, rain by evening")}</small>`, { off });
   const stock = tile("chart", T("股票 · 插件", "Stocks · plugin"), `<span class="big" style="color:var(--ok)">+1.82%</span><small>${T("自选 6 只", "6 watched")}</small>`, { off });
-  return sheetOpen(`<div class="grid2">${clip}${music}${sound}${timer}${shelf}${actions}</div><div class="label">${T("插件", "Plugins")}</div><div class="grid2">${weather}${stock}</div><div class="group"><div class="cell">${I("shieldOk")}<span class="main">${T("管理哪些插件能上手机", "Choose what reaches the phone")}</span>${I("right", "ico sm")}</div></div>`, "", head);
+  const desk = tile("monitor", T("桌面视图", "Desktop view"), `<span class="big">${T("看窗口、点按钮", "See windows, tap buttons")}</span><small>${T("计算器、终端等 6 个窗口", "6 windows, Calculator, Terminal…")}</small>`, { wide: true, off });
+  return sheetOpen(`<div class="grid2">${clip}${music}${sound}${timer}${shelf}${actions}${desk}</div><div class="label">${T("插件", "Plugins")}</div><div class="grid2">${weather}${stock}</div><div class="group"><div class="cell">${I("shieldOk")}<span class="main">${T("管理哪些插件能上手机", "Choose what reaches the phone")}</span>${I("right", "ico sm")}</div></div>`, "", head);
+}
+function desktopList() {
+  const row = (icon, title, app, extra = "") => `<div class="cell">${I(icon)}<span class="main"><span class="t">${title}</span><small>${app}</small></span>${extra || I("right", "ico sm")}</div>`;
+  const tier = `<div class="dv-tier"><span class="lv lv-c">${T("L2 亮屏操控", "L2 screen on")}</span><span>${T("点选要电脑亮屏、没锁屏；只在你看时才截图", "Clicking needs the screen on and unlocked; captured only while you look")}</span></div>`;
+  const list = `<div class="group">${row("monitor", T("计算器", "Calculator"), T("计算器 · 前台", "Calculator · in front"))}${row("term", "fuyu — zsh", T("终端", "Terminal"))}${row("doc", T("周报.md", "Weekly.md"), "VS Code")}${row("globe", T("浮屿官网", "Fuyu website"), T("Safari · 最小化", "Safari · minimised"))}<div class="cell" style="color:var(--subtle)">${I("lock")}<span class="main"><span class="t">1Password</span><small>${T("受保护，手机看不了", "Protected, not shown on the phone")}</small></span></div></div>`;
+  return sheetOpen(`${tier}${list}<div class="foot" style="text-align:left;margin:0 8px">${T("按窗口取截图，不是实时画面；电脑上按急停或点岛上的提示也能停。", "One capture per window, not a live stream. The stop button, or the notice on the island, ends it at once.")}</div><div class="dv-stop">${I("stop")}${T("急停", "Stop")}</div>`, T("桌面视图", "Desktop view"));
+}
+function desktopShot() {
+  const keys = [];
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) keys.push(`<span class="dv-key" style="left:${6 + c * 22.5}%;top:${30 + r * 13.5}%;width:20%;height:12%"></span>`);
+  const shot = `<div class="dv-shot"><div class="dv-win"></div>${keys.join("")}<span class="dv-box" style="left:6%;top:30%;width:20%;height:12%"></span><span class="dv-box" style="left:28.5%;top:30%;width:20%;height:12%"></span><span class="dv-box on" style="left:6%;top:43.5%;width:20%;height:12%"></span><span class="dv-box" style="left:28.5%;top:43.5%;width:20%;height:12%"></span></div>`;
+  const toast = `<div class="dv-toast">${I("refresh", "ico sm")}<span>${T("界面变了，已重新识别，请再点一次", "The window changed and was read again. Tap once more.")}</span></div>`;
+  const pick = `<div class="dv-pick">${I("hand", "ico sm")}<b>${T("按钮「7」", "Button “7”")}</b><span class="chip">${T("元素列表", "Elements")}</span></div><div class="dv-act"><span class="btn sm ink">${T("按一下", "Press")}</span><span class="btn sm line">${T("输入文字", "Type text")}</span></div>`;
+  return sheetOpen(`${toast}${shot}${pick}<div class="dv-stop">${I("stop")}${T("急停", "Stop")}</div>`, T("计算器", "Calculator"), `<span class="done">${I("left", "ico sm")}</span>`);
 }
 function clipboardPage(sent) {
   const item = (text, src, time, { mono = false, img = false } = {}) => `<div class="cell">${img ? `<span class="thumb"></span>` : ""}<span class="main"><span class="clip-text ${mono ? "mono" : ""}">${text}</span><small>${src} · ${time}</small></span><span class="r">${I("copy", "ico sm")}</span></div>`;
@@ -803,6 +831,13 @@ const SCREENS = [
     body: () => grantsPage(),
     second: () => auditPage(),
   },
+  {
+    id: "desktop",
+    title: () => T("15 · 桌面视图", "15 · Desktop view"),
+    desc: () => T("电脑页最下面的「桌面视图」进来（E113.9）。左边是窗口列表：顶上写这一档是「L2 亮屏操控」，密码管理器这类受保护的窗口只列名字、点不开；最下面常驻红色急停。右边点开一个窗口：截一张图（局域网清楚些，走中继更小），图上框出能点的元素，点一个或从元素列表里选，再「按一下」或「输入文字」。界面变了电脑回「快照过期」时自动重新识别，顶上黄条提示再点一次。桌面操控没在电脑上打开时降成「仅查看」：能看截图，按钮变灰；电脑锁屏时只提示解锁。", "From Desktop view at the bottom of the computer page (E113.9). Left: the window list, headed by the tier (L2, screen on); protected windows such as password managers are listed by name only and do not open; a red Stop is always at the bottom. Right: one window, captured once (sharper on the LAN, smaller over the relay), with the tappable elements outlined. Tap one or pick it from the element list, then Press or Type text. When the computer answers that the snapshot is stale, the view reads the window again and a yellow bar asks for another tap. Without desktop control turned on at the computer it drops to view only: screenshots still load, buttons are grey; a locked computer only asks to be unlocked."),
+    body: () => desktopList(),
+    second: () => desktopShot(),
+  },
 ];
 
 const NOTES = () => [
@@ -819,7 +854,7 @@ const NOTES = () => [
     T("<b>会话里钉住的审批</b>要不要留：和审批弹层重复，但不用切出去", "<b>Pinned approval in the session</b>: duplicates the approvals sheet but saves a switch"),
   ]],
   [T("这一版不做", "Not in this version"), [
-    T("看桌面截屏、窗口列表、键鼠操作：在 E113.9，依赖 E113.7 的桌面操控服务", "Desktop screenshots, window list, keyboard and mouse: E113.9, after E113.7's computer-control service"),
+    T("桌面视图只做按窗口截图和点选（第 15 屏）；连续画面、键鼠坐标操作、组合键不做", "Desktop view only captures a window and clicks elements (screen 15); no live stream, raw mouse coordinates or key combos"),
     T("官方托管、会员购买、离线推送：等官方托管立项", "Official hosting, buying membership, offline push: wait for official hosting"),
   ]],
 ];
