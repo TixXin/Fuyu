@@ -1,0 +1,74 @@
+# 手机 App 装到真机
+
+手机远控 App（`src/mobile`）还没上架，测试时用开发者签名装到自己的手机上。电脑端要装「手机远控」插件 0.3.0 以上（局域网发现、点连接后在电脑上确认，都从这一版开始）。
+
+## iPhone
+
+签名要用你自己的 Apple ID，这一步只能本人做。
+
+### 准备（只做一次）
+
+1. **Mac**：装 Xcode 27，打开一次让它装完组件。在 Xcode → Settings → Accounts 里加上你的 Apple ID，会出现一个「Personal Team」。免费的个人 Team 就能装；付费开发者账号签出来的包能用一年，免费的 7 天后要重装。
+2. **iPhone**：用数据线连 Mac，手机上点「信任此电脑」。然后打开 设置 → 隐私与安全性 → 开发者模式，打开后重启手机。重启后再确认一次「打开」。
+3. **仓库**：
+   ```bash
+   cd src/mobile
+   pnpm install
+   ```
+   Xcode 27.0 编不过 `expo-dev-launcher` 的问题已经用仓库里的补丁（`src/mobile/patches/`）修好，不用手改 `node_modules`。
+
+### 设签名
+
+1. 第一次需要生成原生工程：`npx expo prebuild --platform ios`。`src/mobile/ios/` 已经有了就跳过。
+2. 用 Xcode 打开 `src/mobile/ios/Fuyu.xcworkspace`，左边选 Fuyu 工程 → TARGETS 里的 Fuyu → Signing & Capabilities：
+   - 勾上 Automatically manage signing，Team 选你的 Personal Team。
+   - 如果提示 Bundle Identifier 已经被占用，就在本机改成别的，例如 `com.tixxin.fuyu.mobile.<你的名字>`。这个改动不要提交。
+
+### 装到手机
+
+二选一：
+
+- **开发版**：改了代码会实时更新，手机要和 Mac 连同一个 Wi‑Fi。
+  ```bash
+  npx expo run:ios --device
+  ```
+  会列出连着的设备，选你的 iPhone。Mac 上的 Metro 要一直开着，App 从它那里加载代码。
+- **独立版**：代码打进包里，不需要 Metro，可以带出门测中继。
+  ```bash
+  npx expo run:ios --device --configuration Release
+  ```
+
+第一次打开时：
+- 如果提示「不受信任的开发者」，到 设置 → 通用 → VPN与设备管理，点开你的 Apple ID，选「信任」。
+- 打开后会请求两个权限：「本地网络」要允许，不然找不到电脑；「相机」用来扫配对码。
+
+## 安卓
+
+安卓用打好的 APK（release 配置，带 arm64-v8a 和 x86_64 两种架构；签名用的是 Expo 模板自带的调试证书，只能用来测试）。
+
+- **手机连着电脑**：打开开发者选项里的 USB 调试，然后运行 `adb install -r <apk 路径>`。
+- **把 APK 发到手机上**：在手机上点开安装，按提示允许「安装未知应用」。
+
+自己出包的方法：在 `src/mobile` 里先运行 `npx expo prebuild --platform android`，再运行 `cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64`，产物在 `android/app/build/outputs/apk/release/`。Windows 上把 `./gradlew` 换成 `.\gradlew.bat`。如果 CMake 报找不到，就在 `local.properties` 里写上 `cmake.dir=<SDK>/cmake/<版本>`。
+
+## 连上电脑
+
+- **同一个 Wi‑Fi**：首页会自己出现「找到 1 台电脑」。点「连接」后，电脑的岛上会弹出确认，两边显示的 6 位核对码一样就点「允许」。
+- **扫码**：在电脑上打开 设置 → 手机远控 → 生成配对二维码，用手机扫。
+- **出门用中继**：电脑上「手机远控」打开中继，填中继地址和接入码（测试中继的地址和接入码找管理员要）。手机下次连上电脑时，电脑会把中继信息加密发过来，不用重新配对；之后离开家里的网络也能连。
+- **自托管**：手机 设置 → 连接方式 → 自托管服务器，填你自己部署的中继地址和接入码。
+
+## 真机要测的
+
+模拟器测不到下面这几样：
+- 安卓模拟器在 NAT 后面，收不到电脑的局域网广播。
+- iOS 模拟器没有真实的 Wi‑Fi 切换。
+- 两种模拟器都没有真实的相机。
+
+| 看什么 | 怎么算通过 |
+|---|---|
+| 局域网发现 | iPhone 和安卓手机都能在首页看到电脑，名字和地址对得上 |
+| 点连接 | 电脑弹出确认，两边核对码一样；点允许后显示「已连接 · 局域网」，点拒绝后显示「电脑上拒绝了这次连接」 |
+| 扫码配对 | 相机能扫出电脑上的二维码，扫完就连上 |
+| 走中继 | 手机关掉 Wi‑Fi 改用流量，过一会儿显示「已连接 · 中继」，会话列表正常刷新 |
+| 回到 Wi‑Fi | 中继连接不断；把 App 切到后台再打开（或断线重连）后显示「局域网」。现在连着中继时不会自己换回局域网 |
