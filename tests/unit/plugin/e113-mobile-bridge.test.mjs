@@ -237,6 +237,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     const link = await phone.connect([{ kind: "lan", url: `ws://127.0.0.1:${port}/ws` }], { pairingToken: code.token });
     assert.equal(link.kind, "lan");
     assert.equal(link.welcome.desktop.id, code.desktop.id);
+    assert.deepEqual(link.welcome.endpoints.relay, code.endpoints.relay, "a phone paired without the QR code still learns the relay from the encrypted welcome");
 
     const about = await phone.request("desktop.about");
     assert.equal(about.controlAllowed, false);

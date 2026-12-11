@@ -49,6 +49,8 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
   let port: number | null = null;
 
   const endpoints = () => (port === null ? { lan: [], tailscale: [] } : localEndpoints(port));
+  const start = config();
+  const relayEndpoint = () => (relayActive(start) ? { url: start.relayUrl, room: options.room, ...(options.accessCode ? { accessCode: options.accessCode } : {}) } : null);
 
   const syncKeepAwake = () => {
     const want = config().keepAwake && gateway.activeSessions().length > 0;
@@ -64,7 +66,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     desktop: { id: options.desktopId, name: options.desktopName() },
     devices: options.devices,
     handlers: createHandlers(services, fanout, config, options.desktopName),
-    welcome: () => ({ endpoints: endpoints() }),
+    welcome: () => ({ endpoints: { ...endpoints(), relay: relayEndpoint() } }),
     onDevicesChanged: (list) => options.saveDevices(list),
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
     onSessionsChanged: () => {
@@ -96,11 +98,10 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     }
   }
 
-  const current = config();
-  const relay = relayActive(current)
+  const relay = relayActive(start)
     ? connectDesktopRelay({
         gateway,
-        url: current.relayUrl,
+        url: start.relayUrl,
         room: options.room,
         desktopId: options.desktopId,
         accessCode: options.accessCode ?? undefined,
@@ -121,12 +122,12 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     devices: () => gateway.listDevices(),
     pairingCode() {
       const direct = endpoints();
-      const relayEndpoint = relay ? { url: current.relayUrl, room: options.room, ...(options.accessCode ? { accessCode: options.accessCode } : {}) } : null;
-      if (!direct.lan.length && !direct.tailscale.length && !relayEndpoint) throw new BridgeStartError("NO_ADDRESS", "no LAN, Tailscale or relay address to pair over");
+      const relayed = relayEndpoint();
+      if (!direct.lan.length && !direct.tailscale.length && !relayed) throw new BridgeStartError("NO_ADDRESS", "no LAN, Tailscale or relay address to pair over");
       const { token, expiresAt } = gateway.createPairingToken();
       const code = encodePairing({
         desktop: { id: options.desktopId, publicKey: options.identity.publicKey, name: options.desktopName() },
-        endpoints: { ...direct, relay: relayEndpoint },
+        endpoints: { ...direct, relay: relayed },
         token,
         expiresAt,
       });

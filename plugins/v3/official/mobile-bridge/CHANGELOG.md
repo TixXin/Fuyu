@@ -3,8 +3,10 @@
 ## 0.3.0
 
 - 同一 Wi‑Fi 下的手机能自己找到这台电脑：电脑用 mDNS 回答手机的查找，手机点「连接」后岛上弹出确认，两边显示同一个 6 位核对码再点允许，不用扫码。设置里可以关掉「让同一 Wi‑Fi 下的手机找到这台电脑」。
+- 手机连上时，电脑在加密的欢迎消息里一并告诉它中继地址，不扫码配上的手机离开家里 Wi‑Fi 也能走中继；改了中继设置，手机下次连上就跟着更新。
 
 - Phones on the same Wi-Fi can find this computer on their own: the computer answers lookups over mDNS, and tapping Connect on the phone asks you on the island with a 6-digit check code both sides show; no QR code needed. Turn off "Let phones on the same Wi-Fi find this computer" in the settings to stop it.
+- When a phone connects, the computer also sends its relay address in the encrypted welcome, so a phone paired without the QR code can use the relay away from home, and relay changes reach the phone the next time it connects.
 
 ## 0.2.0
 
