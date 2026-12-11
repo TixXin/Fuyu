@@ -27,7 +27,15 @@ const EMPTY = { path: "empty", namespace: "fuyu-shots" };
 function uiModule(dir) {
   const kit = uiKitFiles();
   if (!kit) return { errors: [{ text: "this fuyu-plugin has no fuyu-plugin/ui; update fuyu-plugin" }] };
-  return { contents: `import ${asImport(kit.css)};\nexport * from ${asImport(kit.js)};\n`, loader: "js", resolveDir: dir };
+  const contents = [
+    `import ${asImport(kit.css)};`,
+    'import { createPortal } from "react-dom";',
+    `import { installPortal } from ${asImport(kit.js)};`,
+    "installPortal(createPortal);",
+    `export * from ${asImport(kit.js)};`,
+    "",
+  ].join("\n");
+  return { contents, loader: "js", resolveDir: dir };
 }
 
 export function findSample(dir) {

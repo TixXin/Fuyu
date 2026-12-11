@@ -1,5 +1,4 @@
 import { Fragment, createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { SLOT_THEME } from "../../tokens.mjs";
 import { classes } from "./names.mjs";
 
@@ -7,6 +6,12 @@ const GAP = 6;
 const MARGIN = 8;
 const OPAQUE = 0.85;
 const REGION = "fuyu-ui-toast-region";
+let renderPortal = null;
+
+export function installPortal(createPortal) {
+  renderPortal = typeof createPortal === "function" ? createPortal : null;
+}
+
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function solidFill(start) {
@@ -73,7 +78,7 @@ export function FuyuPortal({ children, layer, className }) {
   const anchor = createElement("span", { ref: anchorRef, hidden: true, "data-fuyu-portal": "" });
   if (!target) return anchor;
   const host = createElement("div", { className: classes("plugin-slot", "fuyu-ui-portal", layer === "toast" ? "fuyu-ui-portal--toast" : "fuyu-ui-portal--float", className), "data-slot": target.slot, style: target.style }, children);
-  return createElement(Fragment, null, anchor, createPortal(host, target.container));
+  return createElement(Fragment, null, anchor, renderPortal ? renderPortal(host, target.container) : host);
 }
 
 export function focusablesIn(element) {

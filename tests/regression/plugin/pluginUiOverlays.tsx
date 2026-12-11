@@ -1,6 +1,7 @@
 import { act, useState } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { Button, Checkbox, Dialog, Menu, Popover, Slider, Tabs, Textarea, useToast } from "../../../packages/plugin-base/src/client/ui.mjs";
+import { Button, Checkbox, Dialog, Menu, Popover, Slider, Tabs, Textarea, installPortal, useToast } from "../../../packages/plugin-base/src/client/ui.mjs";
 import { pressKeys } from "./realKeys";
 import { backdrop, contrast, rgba, textContrast } from "./uiContrast";
 
@@ -91,6 +92,7 @@ function outside(layer: Element, clip: Element) {
 }
 
 export async function runOverlays(host: HTMLElement, check: Check) {
+  installPortal(createPortal);
   await act(async () => createRoot(host).render(<><Overlays tone="dark" /><Overlays tone="light" /></>));
   const inks: Record<string, string> = {};
   for (const name of ["dark", "light"]) {

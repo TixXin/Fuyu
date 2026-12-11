@@ -1,5 +1,6 @@
 import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
+import { createPortal } from "react-dom";
 import type { ClientEntry, ClientLoader, HostConnection as Connection, PluginMessage, ServiceEventMessage } from "@fuyu/plugin-base/client";
 import type { ServiceEntry } from "@fuyu/plugin-base/services";
 import { installShared } from "@fuyu/plugin-base/client/react";
@@ -44,6 +45,7 @@ async function start(window: SlotWindow): Promise<PluginRuntime | null> {
   const first = await getPluginHostConnection();
   if (!first.enabled) return null;
   const { bindDocumentLocale, connectHost, createBridge, createLoader, createLocaleStore, createServiceProxy, DEV_LOG_METHOD, HostCallError } = await import("@fuyu/plugin-base/client");
+  ui.installPortal(createPortal);
   installShared({ react: React, jsxRuntime, ui });
   const registry = windowSlots(window);
   const localeStore = createLocaleStore(loadLocale());

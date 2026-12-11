@@ -5,7 +5,7 @@ export { Dialog } from "./ui/dialog.mjs";
 export { Checkbox, Slider, Textarea } from "./ui/fields.mjs";
 export { Menu } from "./ui/menu.mjs";
 export { Popover } from "./ui/popover.mjs";
-export { FuyuPortal } from "./ui/portal.mjs";
+export { FuyuPortal, installPortal } from "./ui/portal.mjs";
 export { Tabs } from "./ui/tabs.mjs";
 export { Toast, useToast } from "./ui/toast.mjs";
 

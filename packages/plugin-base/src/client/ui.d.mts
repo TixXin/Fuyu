@@ -346,6 +346,12 @@ export interface CheckboxProps {
 /** A native checkbox drawn in the island's style; the whole label is clickable. @since 0.3.17-beta.5 */
 export declare function Checkbox(props: CheckboxProps): ReactElement;
 
+/**
+ * For the app or a preview page that renders the kit, not for plugins: hands the kit React DOM's `createPortal`
+ * so `FuyuPortal` can draw outside the slot. Without it the layers are drawn in place.
+ */
+export declare function installPortal(createPortal: (children: ReactNode, container: Element) => ReactNode): void;
+
 export declare const UI_COMPONENTS: readonly [
   "Button",
   "ListRow",

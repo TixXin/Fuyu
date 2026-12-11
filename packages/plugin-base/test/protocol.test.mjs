@@ -18,7 +18,8 @@ test("the UI kit shim hands a plugin window every component the app shares", asy
   const exported = [...ui.UI_COMPONENTS, ...ui.UI_HOOKS];
   const lists = (name) => name !== "UI_COMPONENTS" && name !== "UI_HOOKS";
   assert.deepEqual(Object.keys(shim).filter(lists).sort(), [...exported].sort());
-  assert.deepEqual(Object.keys(ui).filter(lists).sort(), [...exported].sort());
+  assert.deepEqual(Object.keys(ui).filter((name) => lists(name) && name !== "installPortal").sort(), [...exported].sort());
+  assert.equal(shim.installPortal, undefined);
   for (const name of exported) assert.equal(shim[name], ui[name], name);
 });
 
