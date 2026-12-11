@@ -62,6 +62,7 @@ export class Connection {
   private loading: Promise<void> | null = null;
   private network: NetworkType = "unknown";
   private cancelled = false;
+  private tryingLan = false;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -178,11 +179,35 @@ export class Connection {
     if (!this.active || !this.snap.paired) return;
     const current = this.client;
     if (current?.connected) {
+      if (network === "wifi" && this.snap.link !== "lan") void this.moveToLan(current);
       if (network !== "cellular" || this.snap.link !== "lan") return;
       this.drop(current);
     }
     this.attempt = 0;
     void this.reconnect();
+  }
+
+  private async moveToLan(current: MobileClient) {
+    const paired = this.snap.paired;
+    const lan = paired ? this.candidates(paired.endpoints).filter((candidate) => candidate.kind === "lan") : [];
+    if (!paired || !lan.length || this.tryingLan) return;
+    this.tryingLan = true;
+    const [identity, device] = await Promise.all([ensureIdentity(), ensureDevice()]);
+    const trial = new MobileClient({ identity, deviceId: device.id, deviceName: device.name, desktop: paired.desktop });
+    let reachable = false;
+    try {
+      await trial.connect(lan);
+      reachable = true;
+    } catch {
+      reachable = false;
+    } finally {
+      trial.close();
+      this.tryingLan = false;
+    }
+    if (!reachable || this.client !== current || !current.connected || this.network !== "wifi" || this.snap.link === "lan") return;
+    this.drop(current);
+    this.attempt = 0;
+    await this.reconnect();
   }
 
   setActive(active: boolean) {
