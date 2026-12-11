@@ -123,6 +123,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `messages/v1` | `messagesV1` | unread counts per source, show a message on the island |
 | `plugin-config/v1` | `pluginConfigV1` | settings declared with `fuyu.config` (a JSON Schema form) |
 | `plugin-windows/v1` | `pluginWindowsV1` | rules for plugin windows |
+| `pointer-monitor/v1` | `pointerMonitorV1` | pointer hot regions and throttled global pointer position, never keys (host code only; declare `pointer:region` / `pointer:global`, the user grants each in the plugin's details) |
 | `reminders/v1` | `remindersV1` | push a reminder card to the island |
 | `screenshot.actions/v1` | `screenshotActionsV1` | list and run after-screenshot actions |
 | `search/v1` | `searchV1` | unified search: sources, query, open the search page |
