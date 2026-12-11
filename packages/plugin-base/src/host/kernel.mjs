@@ -221,6 +221,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   const commands = new Commands({ dir, services, usage });
   commands.activate = (plugin, command) => activation.forCommand(plugin, command);
   commands.remote = (plugin, command, args) => peer?.forPlugin("command.run", plugin, { command, args }) ?? null;
+  commands.remoteView = (kind, plugin, params) => peer?.forPlugin(kind, plugin, params) ?? null;
   commands.install(ctx);
   if (rpc && !restricted) commands.attach(rpc);
   const pluginConfig = new PluginConfig({ dataRoot, services, usage });

@@ -22,6 +22,9 @@ const askClient = windowServices.get(askV1);
 
 type FallbackHookOptions = {
   query: string;
+  commandItems: readonly FallbackItem[];
+  showCommands: boolean;
+  runCommand: (item: Extract<FallbackItem, { kind: "command" }>, query: string) => Promise<void>;
   scoped: boolean;
   unavailable: boolean;
   collapse: () => void;
@@ -34,6 +37,9 @@ type FallbackHookOptions = {
 
 export function useSearchFallbacks({
   query,
+  commandItems,
+  showCommands,
+  runCommand,
   scoped,
   unavailable,
   collapse,
@@ -51,7 +57,7 @@ export function useSearchFallbacks({
 
   const rows = useMemo<FallbackRow[]>(() => {
     if (unavailable || scoped || !query.trim()) return [];
-    return buildFallbackRows(query, items, {
+    return buildFallbackRows(query, showCommands ? [...items, ...commandItems] : items, {
       webTitle: t.fallbackWebTitle,
       webSubtitle: t.fallbackWebSubtitle,
       askTitle: t.fallbackAskTitle,
@@ -59,9 +65,10 @@ export function useSearchFallbacks({
       marketTitle: t.fallbackMarketTitle,
       marketSubtitle: t.fallbackMarketSubtitle,
       customSubtitle: t.fallbackCustomSubtitle,
+      commandSubtitle: t.fallbackCommandSubtitle,
       badge: t.fallbackBadge,
     });
-  }, [items, query, scoped, t, unavailable]);
+  }, [commandItems, items, query, scoped, showCommands, t, unavailable]);
 
   const isEntryFallback = useCallback(
     (entry: Pick<SearchEntry, "source" | "id">) => fallbackKeys.has(entryFallbackKey(entry.source, entry.id)),
@@ -80,6 +87,7 @@ export function useSearchFallbacks({
 
   const remove = useCallback(
     (row: FallbackRow) => {
+      if (row.item.kind === "command") return;
       const next = removeFallback(items, row.key);
       setItems(next);
       saveSearchFallbacks(next);
@@ -142,12 +150,16 @@ export function useSearchFallbacks({
           collapse();
           return;
         }
+        if (item.kind === "command") {
+          await runCommand(item, trimmed);
+          return;
+        }
         await runEntry({ source: item.source, id: item.id }, trimmed);
       } catch (error) {
         setMessage(t.failed(errorText(error)));
       }
     },
-    [collapse, errorText, openMarket, openPage, query, reset, runEntry, setMessage, t],
+    [collapse, errorText, openMarket, openPage, query, reset, runCommand, runEntry, setMessage, t],
   );
 
   return {

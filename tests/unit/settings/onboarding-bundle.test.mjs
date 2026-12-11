@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bundleText, parseRecommendedBundle, recommendedBundle } from "../../../src/desktop/ui/lib/onboarding-bundle/recommend.ts";
+import { bundleText, parseRecommendedBundle, parseRecommendedBundles, recommendedBundle, recommendedBundles } from "../../../src/desktop/ui/lib/onboarding-bundle/recommend.ts";
 
 const text = (zh, en) => ({ "zh-CN": zh, en });
 const plugin = (name, zh, en) => ({ name, displayName: text(zh, en) });
@@ -56,4 +56,30 @@ test("text follows the interface language and falls back to the other one", () =
   assert.equal(bundleText(text("番茄工作法", "Pomodoro flow"), "zh-CN"), "番茄工作法");
   assert.equal(bundleText(text("番茄工作法", ""), "en"), "番茄工作法");
   assert.equal(bundleText(text("", "Pomodoro flow"), "zh-CN"), "Pomodoro flow");
+});
+
+test("the guide gets every onboarding bundle that still has something to install, in index order, so several can be picked", () => {
+  const snapshot = {
+    plugins: PLUGINS,
+    bundles: [
+      bundle("persona-developer", true, [{ name: "@fuyu/pomodoro", state: "available" }, { name: "@fuyu/todo-ring", state: "installed" }]),
+      bundle("plain", false, [{ name: "@fuyu/pomodoro", state: "available" }, { name: "@fuyu/todo-ring", state: "available" }]),
+      bundle("owned", true, [{ name: "@fuyu/pomodoro", state: "installed" }, { name: "@fuyu/todo-ring", state: "installed" }]),
+      bundle("persona-student", true, [{ name: "@fuyu/todo-digest", state: "available" }, { name: "@fuyu/todo-ring", state: "unavailable" }]),
+    ],
+  };
+  const offered = recommendedBundles(snapshot);
+  assert.deepEqual(offered.map((item) => item.id), ["persona-developer", "persona-student"]);
+  assert.deepEqual(offered[1].members.map((item) => item.name), ["@fuyu/todo-digest"]);
+  assert.deepEqual(recommendedBundles(null), []);
+  const many = Array.from({ length: 9 }, (_, index) => bundle(`b${index}`, true, [{ name: "@fuyu/pomodoro", state: "available" }, { name: "@fuyu/todo-ring", state: "available" }]));
+  assert.equal(recommendedBundles({ plugins: PLUGINS, bundles: many }).length, 6);
+});
+
+test("the stored list reads back the same; a single bundle stored by an older island still reads as a list of one", () => {
+  const list = recommendedBundles({ plugins: PLUGINS, bundles: [bundle("a", true, [{ name: "@fuyu/pomodoro", state: "available" }, { name: "@fuyu/todo-ring", state: "available" }]), bundle("b", true, [{ name: "@fuyu/todo-digest", state: "available" }, { name: "@fuyu/todo-ring", state: "available" }])] });
+  assert.deepEqual(parseRecommendedBundles(JSON.parse(JSON.stringify(list))), list);
+  assert.deepEqual(parseRecommendedBundles(JSON.parse(JSON.stringify(list[0]))), [list[0]]);
+  assert.deepEqual(parseRecommendedBundles([list[0], list[0], null, { id: "" }, list[1]]), list);
+  for (const broken of [null, 7, "flow", {}, []]) assert.deepEqual(parseRecommendedBundles(broken), []);
 });

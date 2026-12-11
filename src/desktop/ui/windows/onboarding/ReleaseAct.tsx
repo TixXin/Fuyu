@@ -1,23 +1,24 @@
-import { Bot, Check, ChevronRight, Layers, Mail, Settings } from "lucide-react";
+import { Bot, Check, ChevronRight, Mail, Settings } from "lucide-react";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
-import { useLocale, useTranslation } from "../../i18n";
-import { bundleText, type RecommendedBundle } from "../../lib/onboarding-bundle/recommend";
+import { useTranslation } from "../../i18n";
+import type { RecommendedBundle } from "../../lib/onboarding-bundle/recommend";
 import { isMacOS, useDevBuild } from "../../lib/platform";
 import type { IslandSettings } from "../../lib/settings/types";
 import { useIslandDockEdge } from "../settings/sections/useIslandDockEdge";
 import { useIslandTaskbar } from "../settings/sections/useIslandTaskbar";
-import type { SettingsFocusSection } from "../settings/storage";
+import type { MarketFocusTarget, SettingsFocusSection } from "../settings/storage";
 import { ActHeading } from "./ActHeading";
 import type { OnboardingExtensionSpec } from "./flow";
 import { activeOnboardingForm } from "./IslandFormsPicker";
+import { OriginPicker } from "./OriginPicker";
 import "./ReleaseAct.css";
 
 export function ReleaseAct({
   settings,
   moduleCount,
   extensions,
-  bundle,
+  bundles,
   agentSetupDone,
   launchAtStartup,
   onLaunchAtStartupChange,
@@ -27,18 +28,17 @@ export function ReleaseAct({
   settings: IslandSettings;
   moduleCount: number;
   extensions: readonly OnboardingExtensionSpec[];
-  bundle: RecommendedBundle | null;
+  bundles: readonly RecommendedBundle[];
   agentSetupDone: boolean;
   launchAtStartup: boolean;
   onLaunchAtStartupChange: (enabled: boolean) => void;
   onOpenAgentSetup: () => void;
-  onLeaveForSettings: (section?: SettingsFocusSection, bundleId?: string) => void;
+  onLeaveForSettings: (section?: SettingsFocusSection, market?: MarketFocusTarget) => void;
 }) {
   const t = useTranslation();
   const text = t.onboarding.release;
   const shapeText = t.onboarding.shape;
   const devText = t.settings.devBuild;
-  const { locale } = useLocale();
   const devBuild = useDevBuild();
   const edge = useIslandDockEdge();
   const taskbar = useIslandTaskbar();
@@ -47,7 +47,6 @@ export function ReleaseAct({
     settings.islandMotion in shapeText.motions
       ? shapeText.motions[settings.islandMotion as keyof typeof shapeText.motions]
       : settings.islandMotion;
-  const bundleDesc = bundle ? bundleText(bundle.description, locale) : "";
 
   return (
     <>
@@ -72,6 +71,7 @@ export function ReleaseAct({
           onChange={onLaunchAtStartupChange}
         />
       </SettingsGroup>
+      <OriginPicker bundles={bundles} onLeaveForSettings={onLeaveForSettings} />
       {extensions.length > 0 && (
         <section className="release-act__section" aria-label={text.extensionsTitle}>
           <div className="release-act__section-head">
@@ -109,36 +109,6 @@ export function ReleaseAct({
                       <ChevronRight size={14} aria-hidden="true" />
                     </span>
                   </button>
-                );
-              }
-              if (extension.id === "bundle" && bundle) {
-                return (
-                  <div key={extension.id} className="release-act__bundle" data-onboarding-bundle={bundle.id}>
-                    <div className="release-act__bundle-top">
-                      <span className="release-act__card-icon" aria-hidden="true">
-                        <Layers size={16} />
-                      </span>
-                      <div className="release-act__card-body">
-                        <span className="release-act__card-title">{bundleText(bundle.displayName, locale)}</span>
-                        {bundleDesc && <span className="release-act__card-desc">{bundleDesc}</span>}
-                      </div>
-                      <button
-                        type="button"
-                        className="onboarding__button"
-                        data-action="onboarding-bundle-open"
-                        onClick={() => onLeaveForSettings("pluginMarket", bundle.id)}
-                      >
-                        {text.bundleAction}
-                      </button>
-                    </div>
-                    <ul className="release-act__members" aria-label={t.onboarding.bundle.contains}>
-                      {bundle.members.map((member) => (
-                        <li key={member.name} className="release-act__member">
-                          {bundleText(member.displayName, locale)}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
                 );
               }
               if (extension.id === "mail") {

@@ -129,3 +129,21 @@
 .fuyu-agy-approval__badge.is-ask {
   color: var(--fuyu-plugin-warning);
 }
+
+.fuyu-agy-approval__prefixes {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60px;
+  padding: 6px 8px;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--fuyu-plugin-text);
+  border: 1px solid var(--fuyu-plugin-border);
+  border-radius: var(--fuyu-plugin-radius);
+  background: var(--fuyu-plugin-surface);
+}
+
+.fuyu-agy-approval__prefixes:disabled {
+  opacity: 0.5;
+}

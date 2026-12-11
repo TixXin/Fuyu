@@ -18,6 +18,8 @@ export type SearchSourceInfo = {
   /** `timeout`, or the message the source last failed with; `null` when its last call went fine. */
   lastError: string | null;
   lastMs: number | null;
+  /** (from Fuyu 0.3.17-beta.6) The plugin that registered this source, or `null` for a built-in one; older Fuyu leaves it out. A `page` from its `run` opens only that plugin's own `island.page/v1` pages. */
+  plugin?: string | null;
 };
 
 export type SearchCatalogItem = {

@@ -197,7 +197,8 @@ export interface CommandActionEvent {
  * `view` command of this plugin, or a view given inline (8 levels at most); `pop` goes back one level, or `n`.
  */
 export interface CommandActionResult {
-  push?: { command: string; args?: Json } | { view: CommandView };
+  /** With `{ view }`, `viewId` is filled in by Fuyu when it passes the result to the island; plugins leave it out. */
+  push?: { command: string; args?: Json } | { view: CommandView; viewId?: string };
   pop?: true | number;
   replace?: CommandView;
   copy?: string;

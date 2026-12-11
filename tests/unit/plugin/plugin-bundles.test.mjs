@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bundleSummary, outsidePublishers, visibleBundles, withInstalled } from "../../../src/desktop/ui/windows/settings/pluginBundles.ts";
+import { bundleSummary, mergeBundles, outsidePublishers, requestedBundleIds, visibleBundles, withInstalled } from "../../../src/desktop/ui/windows/settings/pluginBundles.ts";
 
 const text = (zh, en) => ({ "zh-CN": zh, en });
 const member = (name, state, reason) => (reason ? { name, state, reason } : { name, state });
@@ -43,4 +43,22 @@ test("only publishers of plugins about to be installed from outside the Fuyu tea
   const plugins = [plugin("@fuyu/rss", true), plugin("@nori/sounds", false), plugin("@nori/more", false), plugin("@ryo/clip", false), plugin("@lin/stats", false)];
   const subject = bundle("b", [member("@fuyu/rss", "available"), member("@nori/sounds", "available"), member("@nori/more", "available"), member("@ryo/clip", "available"), member("@lin/stats", "installed"), member("@gone/missing", "available")]);
   assert.deepEqual(outsidePublishers(subject, plugins), ["nori", "ryo"]);
+});
+
+test("bundles picked together in the guide open as one list, each plugin once, so a shared plugin is not offered twice", () => {
+  const dev = bundle("persona-developer", [member("@fuyu/launcher", "available"), member("@fuyu/system-monitor", "installed")], ["开发者", "Developer"]);
+  const ai = bundle("persona-ai", [member("@fuyu/system-monitor", "installed"), member("@fuyu/mobile-bridge", "available")], ["AI 重度用户", "AI power user"]);
+  const merged = mergeBundles([dev, ai]);
+  assert.deepEqual(merged.members.map((item) => item.name), ["@fuyu/launcher", "@fuyu/system-monitor", "@fuyu/mobile-bridge"]);
+  assert.deepEqual(merged.displayName, text("开发者、AI 重度用户", "Developer, AI power user"));
+  assert.equal(bundleSummary(merged).action, "install-rest");
+  assert.equal(mergeBundles([dev]), dev);
+  assert.equal(mergeBundles([]), null);
+});
+
+test("a market request names its bundles as a list, falling back to the single bundle older requests carry", () => {
+  assert.deepEqual(requestedBundleIds({ bundle: "a", bundles: ["a", "b", "a"] }), ["a", "b"]);
+  assert.deepEqual(requestedBundleIds({ bundle: "pomodoro-flow" }), ["pomodoro-flow"]);
+  assert.deepEqual(requestedBundleIds({ bundles: [] }), []);
+  assert.deepEqual(requestedBundleIds(null), []);
 });

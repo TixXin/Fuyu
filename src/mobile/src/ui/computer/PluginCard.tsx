@@ -58,7 +58,7 @@ export function PluginCard({ info, palette }: { info: SurfaceInfo; palette: Pale
   const lang = useLang();
   const name = titleText(info.title, lang, info.plugin);
   const card = info.card;
-  const title = card?.title ? `${card.title} · ${t("pcPluginTag")}` : `${name} · ${t("pcPluginTag")}`;
+  const title = card?.title ? `${card.title} · ${name}` : name;
   const act = useSurfaceAction(info, name);
   const wide = card?.kind === "list" || card?.kind === "controls";
   return (

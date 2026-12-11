@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/antigravity-approval",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Experimental: approve Antigravity's commands on the island; read-only ones pass, and nothing waits when Fuyu is off.",
   "keywords": [
@@ -43,8 +43,8 @@
       {
         "path": "screenshots/settings.png",
         "caption": {
-          "zh-CN": "设置页：开关、只读放行、跟随 CLI 权限和最近的命令",
-          "en": "Settings: switch, read-only pass, CLI permissions and recent commands"
+          "zh-CN": "设置页：审批方式、只读放行、自己放行的命令开头和最近的命令",
+          "en": "Settings: approval mode, read-only pass, own allowed command starts and recent commands"
         }
       }
     ],

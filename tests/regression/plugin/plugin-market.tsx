@@ -191,6 +191,8 @@ try {
   await click(bundleCard(narrowBundles.stage, "starter"));
   const starter = await modal("[data-stage='bundles-narrow'] [data-bundle-modal='starter']");
   check(starter.querySelectorAll("[data-bundle-member]").length === 3 && !starter.querySelector("[data-callout='outside']") && [...starter.querySelectorAll<HTMLElement>("[data-bundle-member]")].every((row) => row.scrollWidth <= row.clientWidth), "Clicking the card opens the same confirmation; a bundle of Fuyu's own plugins names no outside publisher, and its rows fit a narrow window");
+  const several = await view("bundles-many", zh ? "一次装几个套装" : "Several bundles at once", { ...withBundles, initialBundles: ["starter", "focus", "starter"] }).then(() => modal("[data-stage='bundles-many'] [data-bundle-modal='starter+focus']"));
+  check(several.textContent!.includes(text.bundles.titleMany(2)) && several.querySelectorAll("[data-bundle-member]").length === 7 && [...several.querySelectorAll<HTMLElement>("[data-bundle-try]")].map((item) => item.dataset.bundleTry).join() === "@fuyu/rss,@fuyu/page-summary,@fuyu/devices,@nori/focus-sounds,@ryo/clip-sync", "Bundles picked together in the guide open as one confirmation listing every plugin once, with Try on each one still to install");
 
   const bundleSearch = await view("bundles-search", zh ? "搜索到套装" : "Search finds a bundle", { ...withBundles, initialQuery: zh ? "专注套装" : "deep focus" });
   check(bundleCard(bundleSearch.stage, "focus") && !bundleCard(bundleSearch.stage, "starter") && !bundleSearch.stage.querySelector("[data-market-empty]") && cards(bundleSearch.stage, "results").length === 0, "Searching a bundle's name shows that bundle, even when no single plugin matches");
@@ -198,7 +200,7 @@ try {
   await click(bundleSearch.stage.querySelector(".market-toolbar [data-market-category='productivity']"));
   check(!bundleSearch.stage.querySelector("[data-market-section='bundles']") && cards(bundleSearch.stage, "category:productivity").length === 3, "Picking a category shows only that category's curated plugins, without the bundles");
 
-  const handedBundle = await view("bundles-handed", zh ? "从别处点名一个套装" : "A bundle asked for from elsewhere", { ...withBundles, followRequests: true, initialBundle: "starter" });
+  const handedBundle = await view("bundles-handed", zh ? "从别处点名一个套装" : "A bundle asked for from elsewhere", { ...withBundles, followRequests: true, initialBundles: ["starter"] });
   check(await modal("[data-stage='bundles-handed'] [data-bundle-modal='starter']"), "The market page can open straight on a bundle's confirmation");
   await act(async () => { requestMarketView({ bundle: "focus" }); });
   check(await modal("[data-stage='bundles-handed'] [data-bundle-modal='focus']") && !handedBundle.stage.querySelector("[data-bundle-modal='starter']") && !market.calls.includes("installBundle:starter"), "A later request switches to the bundle it names; nothing is installed until it is confirmed");

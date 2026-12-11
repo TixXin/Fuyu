@@ -1,6 +1,7 @@
 export const OFFICIAL_ICONS = Object.freeze({
   "@fuyu/alarm": { color: "#f08a24", glyph: "alarm-clock" },
   "@fuyu/antigravity-approval": { color: "#a855f7", glyph: "shield-check" },
+  "@fuyu/bookmarks": { color: "#c26a2b", glyph: "bookmark" },
   "@fuyu/calculator": { color: "#d4569b", glyph: "calculator" },
   "@fuyu/countdown": { color: "#6f7dfa", glyph: "calendar-clock" },
   "@fuyu/ecdict": { color: "#3b94f5", glyph: "book-a" },

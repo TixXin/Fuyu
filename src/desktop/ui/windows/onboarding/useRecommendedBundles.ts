@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { RecommendedBundle } from "../../lib/onboarding-bundle/recommend";
-import { ONBOARDING_BUNDLE_STORAGE_KEY, parseOnboardingBundle, storedOnboardingBundle } from "../../lib/onboarding-bundle/storage";
+import { ONBOARDING_BUNDLE_STORAGE_KEY, parseOnboardingBundles, storedOnboardingBundle } from "../../lib/onboarding-bundle/storage";
 
 function subscribe(notify: () => void) {
   const changed = (event: StorageEvent) => {
@@ -10,7 +10,7 @@ function subscribe(notify: () => void) {
   return () => window.removeEventListener("storage", changed);
 }
 
-export function useRecommendedBundle(): RecommendedBundle | null {
+export function useRecommendedBundles(): RecommendedBundle[] {
   const stored = useSyncExternalStore(subscribe, storedOnboardingBundle, storedOnboardingBundle);
-  return useMemo(() => parseOnboardingBundle(stored), [stored]);
+  return useMemo(() => parseOnboardingBundles(stored), [stored]);
 }

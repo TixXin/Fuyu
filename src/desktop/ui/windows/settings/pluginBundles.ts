@@ -38,3 +38,21 @@ export function outsidePublishers(bundle: MarketCatalogBundle, plugins: readonly
   });
   return [...new Set(names)];
 }
+
+export function mergeBundles(list: readonly MarketCatalogBundle[]): MarketCatalogBundle | null {
+  if (list.length <= 1) return list[0] ?? null;
+  const seen = new Set<string>();
+  const members = list.flatMap((bundle) => bundle.members).filter((member) => !seen.has(member.name) && Boolean(seen.add(member.name)));
+  return {
+    id: list.map((bundle) => bundle.id).join("+"),
+    displayName: { "zh-CN": list.map((bundle) => bundle.displayName["zh-CN"]).join("、"), en: list.map((bundle) => bundle.displayName.en).join(", ") },
+    description: { "zh-CN": "", en: "" },
+    onboarding: false,
+    members,
+  };
+}
+
+export function requestedBundleIds(request: { bundle?: string | null; bundles?: readonly string[] | null } | null | undefined): string[] {
+  const ids = request?.bundles?.length ? request.bundles : request?.bundle ? [request.bundle] : [];
+  return [...new Set(ids)];
+}

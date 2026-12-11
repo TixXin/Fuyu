@@ -3,7 +3,7 @@ import { DEFAULT_CONFIG, type ApprovalState } from "../src/model.ts";
 const NOW = Date.parse("2026-12-10T10:24:00");
 
 const state: ApprovalState = {
-  config: DEFAULT_CONFIG,
+  config: { ...DEFAULT_CONFIG, mode: "strict", allowPrefixes: ["pnpm test", "make check"] },
   installed: true,
   problem: null,
   recent: [

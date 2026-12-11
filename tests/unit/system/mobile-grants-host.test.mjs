@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createControlNotices, declaredSurfaces, NOTICE_WINDOW_MS, provideMobileGrantsService } from "../../../src/desktop/ui/features/device-events/host/mobileGrantsHost.mjs";
+import { controlNoticeText, createControlNotices, declaredSurfaces, NOTICE_WINDOW_MS, provideMobileGrantsService } from "../../../src/desktop/ui/features/device-events/host/mobileGrantsHost.mjs";
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
@@ -62,9 +62,9 @@ test("only the gateway's host part may authorize, record or revoke; app windows 
   await assert.rejects(manual.impl.authorize(site, GATEWAY), { code: "forbidden" });
 });
 
-test("authorize checks the call in Rust, passes its refusal on and shows control calls on the island", async () => {
+test("authorize checks the call in Rust and passes its refusal on; only a control call recorded as succeeded shows on the island", async () => {
   let refuse = null;
-  const host = fakeHost([entry("@fuyu/mobile-bridge")], {
+  const host = fakeHost([entry("@fuyu/mobile-bridge"), entry("@ann/home", { displayName: { "zh-CN": "家居", en: "Home" } })], {
     authorize: () => {
       if (refuse) throw Object.assign(new Error("no"), { code: refuse });
       return { allowed: true };
@@ -72,12 +72,22 @@ test("authorize checks the call in Rust, passes its refusal on and shows control
   });
   assert.deepEqual(await host.impl.authorize(site, GATEWAY), { allowed: true });
   assert.deepEqual(host.calls.at(-1), { method: "mobileSurface.authorize", params: { pluginId: "builtin:clipboard", device: "Pixel 9", level: "control", method: "pasteText" } });
+  assert.equal(host.notices.length, 0, "an allowed call has not run yet");
+  const volume = { plugin: "builtin:system", device: "Pixel 9", level: "control", method: "setVolume" };
+  await host.impl.record({ ...volume, outcome: "failed" }, GATEWAY);
+  await host.impl.record({ ...volume, outcome: "denied" }, GATEWAY);
+  assert.equal(host.notices.length, 0, "a refused or failed call is audited but not announced");
+  assert.equal(host.calls.filter((call) => call.method === "mobileSurface.record").length, 2);
+  await host.impl.record({ ...volume, outcome: "succeeded" }, GATEWAY);
   assert.equal(host.notices.length, 1);
   assert.equal(host.notices[0].title, "A phone is controlling this computer");
-  assert.match(host.notices[0].body, /Pixel 9 ran pasteText through Clipboard/);
-
-  await host.impl.authorize({ ...site, level: "write", method: "copyText" }, GATEWAY);
-  assert.equal(host.notices.length, 1);
+  assert.equal(host.notices[0].body, "Pixel 9 used Sound and screen: volume");
+  await host.impl.record({ plugin: "@ann/home", device: "iPhone", level: "control", method: "lightsOff", outcome: "succeeded" }, GATEWAY);
+  assert.equal(host.notices[1].body, "iPhone used Home: lightsOff", "a third-party method shows as the plugin named it, under the plugin's name");
+  await host.impl.record({ ...site, level: "write", method: "copyText", outcome: "succeeded" }, GATEWAY);
+  assert.equal(host.notices.length, 2, "write calls are not announced");
+  assert.deepEqual(controlNoticeText({}, { kind: "once", device: "Pixel 9", owner: "builtin:clipboard", method: "pasteText" }, "zh-CN").body, "Pixel 9 用「剪贴板」粘到光标处");
+  assert.deepEqual(controlNoticeText({}, { kind: "more", device: "Pixel 9", owner: "builtin:system", count: 3 }, "zh-CN").body, "Pixel 9 1 分钟内又用「声音与屏幕」操作了 3 次");
 
   refuse = "rate-limited";
   await assert.rejects(host.impl.authorize(site, GATEWAY), { code: "rate-limited" });
@@ -85,7 +95,7 @@ test("authorize checks the call in Rust, passes its refusal on and shows control
   await assert.rejects(host.impl.authorize(site, GATEWAY), { code: "permission-denied" });
   refuse = "boom";
   await assert.rejects(host.impl.authorize(site, GATEWAY), { code: "failed" });
-  assert.equal(host.notices.length, 1);
+  assert.equal(host.notices.length, 2);
 
   await assert.rejects(host.impl.authorize({ ...site, level: "admin" }, GATEWAY), { code: "bad-params" });
   await assert.rejects(host.impl.authorize({ ...site, bucket: "fast" }, GATEWAY), { code: "bad-params" });

@@ -124,6 +124,7 @@ test("a paired phone lists surfaces, reads the clipboard only once granted, and 
     assert.equal(rust.asked.at(-1).device, "Ann's phone", "the grant table sees the phone's name");
     await assert.rejects(phone.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "pasteText", params: { text: "hi" } }), (error) => error.code === "NOT_GRANTED");
     assert.deepEqual(pasted, []);
+    assert.equal(notices.length, 0, "a refused control call is not announced on the island");
     assert.deepEqual(rust.audit[0], { pluginId: "builtin:clipboard", device: "Ann's phone", level: "control", method: "pasteText", outcome: "denied" });
 
     rust.grant("builtin:clipboard", { read: true, write: true, control: true });
@@ -131,8 +132,8 @@ test("a paired phone lists surfaces, reads the clipboard only once granted, and 
     assert.deepEqual(pasted, [{ text: "hi", enter: true }]);
     assert.ok(await until(() => rust.audit[0]?.outcome === "succeeded"));
     assert.equal(rust.audit[0].method, "pasteText");
-    assert.equal(notices.length, 1);
-    assert.match(notices[0].body, /Ann's phone ran pasteText through Clipboard/);
+    assert.ok(await until(() => notices.length === 1));
+    assert.equal(notices[0].body, "Ann's phone used Clipboard: paste at the cursor");
 
     assert.deepEqual(await phone.request("surfaces.subscribe", { plugin: "builtin:clipboard", surface: "clipboard" }), { watching: true });
     const captured = new Promise((resolve) => phone.on("surfaces.changed", (data) => data.event === "captured" && resolve(data)));

@@ -12,7 +12,7 @@
    - **能力全景（`outfit`）**：4 组身份预设（可多选与无痛撤回）+ 11 项真实内置能力开关（待办、日历、音乐、AI Agent、剪贴板、文件中转、截图、翻译、计时器、语音输入、邮箱），右侧显示聚焦能力介绍并可「在真岛打开这一页」或「自动巡礼已选」；底部内嵌**左右侧翼一键分流卡片**（`SideDockSplitCard`），一键把待办/剪贴板/文件中转/日历分流到左右侧翼并实时展开预览，降低顶岛信息密度。
    - **系统权限（`permissions`，仅 macOS 且需要时，前置在练习之前）**：自动撤掉压暗黑幕，方便切系统设置；可点「跳过此步」。
    - **上手体验（`play`）**：在真岛上完成展开、拖文件、剪贴板快捷键三项任务，每完成一项点亮一颗星；可点「跳过此步」。
-   - **准备就绪（`release`）**：汇总当前形态、动效与已启能力数 + 开机启动 + **按需进阶配置中心（`EXTENSION_REGISTRY`）**（AI Agent 配置、推荐插件套装、邮箱、全部设置）。
+   - **准备就绪（`release`）**：汇总当前形态、动效与已启能力数 + 开机启动 + **「你从哪来？」（`OriginPicker`，见下节）** + **按需进阶配置中心（`EXTENSION_REGISTRY`）**（AI Agent 配置、邮箱、全部设置）。
 2. **版本更新引导（`WHATS_NEW_REGISTRY`）**
    - **版本说明（`whatsNewNotes`）**：顶部为带水母徽标、版本号徽章、升级跨度与主题/条数统计的 Hero 舞台，下方通过 `releaseShowcase.ts` 自动按主题解析打包的本地中英文 Release Notes（`BUNDLED_RELEASES` + `historyNoteLines`），呈现可点击筛选的分类标签栏、双栏 Bento 特性卡片网格（按冒号拆出粗体标题与说明），并为匹配主题提供「真岛试看」一键联动真岛演示；底部可跳转设置查看完整版本历史。
      - **跨版本升级**：`whatsNewSpan.ts` 的 `resolveGuideSpan` 取上次看过的版本（`fuyu-onboarding-guide-version`）之后、到当前版本为止的全部打包说明，从新到旧最多 6 版；跨度里有正式版时不再列它自己的测试版（正式版说明已合并各测试版）。多于一版时标签栏换成按版本筛选，每版带版本号和发布日期分段。没有上次版本时只显示当前这一版。
@@ -40,7 +40,20 @@
 - 去掉独立放大按钮，默认展示 **`128 × 128px`** 清晰竖版二维码卡片（自动避让 macOS Dock），整个卡片任意位置点击即可弹出屏幕正中央的 `320 × 320px` 超大白底二维码灯箱，点击遮罩空白、关闭按钮或按 `Esc` 关闭；右上角提供「收起」折叠为小胶囊。
 - `useCardRect.ts` 通过 `requestAnimationFrame` 合帧并去重，将主卡片、右上角导演 HUD、左下角二维码卡片及打开时的居中灯箱矩形列表上报给 Rust 的 `set_onboarding_card_rects`，保证所有悬浮控件精准接鼠标、其余区域完全穿透到真岛和桌面。
 
+## 「你从哪来？」与按身份装插件（E119.14）
+
+收尾页问一句「你从哪来」，帮新电脑上的用户尽快配齐（调研 [plugin-developer-gap-analysis.md](../research/plugin/plugin-developer-gap-analysis.md) 5.5 节）：
+
+- **从旧电脑同步**：「打开同步设置」结束引导，设置窗口跳到同步页（`fuyu-settings-focus` 的 `section: "sync"`），WebDAV 和局域网都在那页。
+- **按身份装插件**：列出市场索引里所有带 `onboarding: true`、还有插件没装的套装（最多 6 个，按索引顺序），可以多选；「一键装 N 个套装」结束引导，设置窗口打开插件市场，弹出一个合并的确认框：所选套装的插件各列一次，没装的每个旁边有「试用」（用 E77.8.4 的试用窗口当场点开），确认后逐个套装安装。索引里没有带 `onboarding` 的套装时这一项不显示。
+- **跳过**：什么都不做。
+- **导入配置包**：P1 的配置包（`.fuyu-profile`）还没做，这一项先不显示；做配置包时在 `OriginPicker.tsx` 的选项里加一项。
+
+引导窗口没有插件宿主的连接，所以套装列表由主窗口读市场目录后写进 `fuyu-onboarding-bundle`（格式见 [contracts.md](../architecture/contracts.md)），安装和试用都在设置窗口里做。
+
+五个身份套装（开发者、设计、学生、办公、AI 重度用户）的草稿在 [onboarding-bundles.json](onboarding-bundles.json)，格式就是 `index.v3.json` 的 `bundles` 一项（`packages/plugin-market/src/bundles.mjs` 校验，每个 2–6 个插件，只用已上架的官方插件）。上架到 `TixXin/fuyu-plugins` 是对外动作，问过用户再做；上架时可以考虑把 `pomodoro-flow` 的 `onboarding` 改成 `false`，免得和学生套装重复。`@fuyu/selection-ask` 上架后适合加进 AI 重度用户套装。
+
 ## 回归页与单测
 
-- 单元测试：`tests/unit/settings/onboarding-flow.test.mjs`、`tests/unit/settings/onboarding-whats-new-span.test.mjs`、`tests/unit/settings/onboarding-placement.test.mjs`、`tests/unit/settings/onboarding-personas.test.mjs`。
+- 单元测试：`tests/unit/settings/onboarding-flow.test.mjs`、`tests/unit/settings/onboarding-bundle.test.mjs`、`tests/unit/settings/onboarding-whats-new-span.test.mjs`、`tests/unit/settings/onboarding-placement.test.mjs`、`tests/unit/settings/onboarding-personas.test.mjs`。
 - 回归页：`tests/regression/settings/onboarding.html`（`?act=1-5`、`?locale=en`、`?light=1`、`?open=1`、`?test=1`；`?mode=whatsNew&version=<当前>&from=<上次>` 手动看更新引导）与 `tests/regression/settings/onboarding-push.html`。

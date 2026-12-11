@@ -4,6 +4,7 @@ import { onPluginMarketInstall, onPluginPackageOpen, takePendingMarketInstall } 
 import type { SettingsCategory } from "./categories";
 import { onMarketPackage, onMarketRefreshRequest, setMarketRefreshing } from "./pluginMarketBus";
 import { PluginMarketView, type PluginMarketHost } from "./PluginMarketView";
+import { requestedBundleIds } from "./pluginBundles";
 import { consumeBufferedPackage, pullPendingPackage, takeMarketViewRequest, type OpenedPluginPackage } from "./pluginPageHandoff";
 import { usePluginHostEnabled, usePluginHostStatus, type PluginHostConnector } from "./usePluginHostStatus";
 import { usePluginMarketCatalog } from "./usePluginMarketCatalog";
@@ -91,7 +92,7 @@ function ConnectedMarket({ host, onOpenPage }: { host: PluginMarketHost; onOpenP
       initialSurface={request?.surface}
       initialDetail={request?.detail ?? null}
       initialCategory={request?.category ?? null}
-      initialBundle={request?.bundle ?? null}
+      initialBundles={requestedBundleIds(request)}
       openedPackage={opened.openedPackage}
       openedError={opened.openedError}
       onConsumePackage={opened.consume}

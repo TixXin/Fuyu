@@ -75,7 +75,7 @@ export function SearchFallbackRows({
               {row.subtitle && <span className="search-panel__subtitle">{row.subtitle}</span>}
             </span>
             <span className="search-panel__source">{row.badge}</span>
-            <button
+            {row.item.kind !== "command" && <button
               className="search-fallback__action"
               type="button"
               title={t.removeFallback}
@@ -87,7 +87,7 @@ export function SearchFallbackRows({
               }}
             >
               <X size={12} strokeWidth={1.9} absoluteStrokeWidth aria-hidden="true" />
-            </button>
+            </button>}
           </li>
         );
       })}

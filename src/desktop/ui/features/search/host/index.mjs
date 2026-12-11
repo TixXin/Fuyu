@@ -11,6 +11,12 @@ export const OPEN_COMMAND = "open";
 export const openKeybindingFor = (platform) => (platform === "darwin" ? "Ctrl+Alt+Win+Space" : "Ctrl+Alt+Space");
 export const OPEN_KEYBINDING = openKeybindingFor(process.platform);
 const OPEN_TITLE = Object.freeze({ "zh-CN": "统一搜索", en: "Search everything" });
+const ENTRY = Symbol.for("cordis.entry");
+
+const ownerOf = (caller) => {
+  const id = caller?.[ENTRY]?.options?.id;
+  return typeof id === "string" && id ? id : null;
+};
 
 export function apply(ctx) {
   let provider = null;
@@ -25,7 +31,7 @@ export function apply(ctx) {
       const caller = this;
       return Object.freeze({
         register: (spec) => {
-          const off = registry.register(spec);
+          const off = registry.register(spec, ownerOf(caller));
           caller.effect(() => off, `searchSources.register(${spec?.id ?? ""})`);
           return off;
         },

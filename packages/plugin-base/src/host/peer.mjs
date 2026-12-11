@@ -273,6 +273,9 @@ export class PeerLink {
     if (!this.host) throw serviceError("not-ready", "the restricted plugin host is not ready");
     if (request.kind === "plugin.call") return this.host.ctx.clients.call(request.plugin, request.method, request.params, request.window ?? "");
     if (request.kind === "command.run") return this.host.commands.run({ plugin: request.plugin, command: request.command, args: request.args });
+    if (request.kind === "command.view") return this.host.commands.views.view(request);
+    if (request.kind === "command.action") return this.host.commands.views.action(request);
+    if (request.kind === "command.closeView") return this.host.commands.views.closeView(request);
     if (request.kind === "access") return this.host.access(request.plugin);
     throw serviceError("no-method", `the restricted plugin host does not answer ${String(request.kind)}`);
   }

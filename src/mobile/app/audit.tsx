@@ -2,9 +2,9 @@ import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { errorCode } from "../src/core/connection.ts";
-import { readAudit, surfaceErrorKey, type AuditEntry } from "../src/core/surfaces.ts";
+import { readAudit, readSurfaces, surfaceErrorKey, titleText, type AuditEntry } from "../src/core/surfaces.ts";
 import { useConnection } from "../src/core/useConnection.ts";
-import { useText } from "../src/i18n/useText.ts";
+import { useLang, useText } from "../src/i18n/useText.ts";
 import type { TextKey } from "../src/i18n/zh.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { auditName } from "../src/ui/computer/auditName.ts";
@@ -23,19 +23,23 @@ export default function AuditScreen() {
   const t = useText();
   const palette = useTheme();
   const online = useConnection().state === "online";
+  const lang = useLang();
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
   const load = useCallback(async () => {
     try {
-      setEntries(readAudit(await gatewayCall("surfaces.audit")));
+      const [audit, listed] = await Promise.all([gatewayCall("surfaces.audit"), gatewayCall("surfaces.list").catch(() => null)]);
+      setEntries(readAudit(audit));
+      setNames(new Map(readSurfaces(listed).map((item) => [item.plugin, titleText(item.title, lang, item.plugin)])));
       setError(null);
     } catch (failure) {
       setError(errorCode(failure));
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     if (online) void load();
@@ -60,7 +64,7 @@ export default function AuditScreen() {
             <View style={[styles.row, { backgroundColor: palette.surface, borderColor: palette.border }]}>
               <View style={styles.main}>
                 <Text numberOfLines={1} style={[styles.what, { color: bad ? palette.danger : palette.text }]}>
-                  {auditName(item, t)} · {t(OUTCOMES[item.outcome] ?? "auditFailed")}
+                  {auditName(item, t, names)} · {t(OUTCOMES[item.outcome] ?? "auditFailed")}
                 </Text>
                 <Text numberOfLines={1} style={[styles.who, { color: palette.textMuted }]}>
                   {item.device}

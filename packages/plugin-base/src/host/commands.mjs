@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { commandsV1 } from "../services.mjs";
 import { pluginId } from "./clients.mjs";
+import { CommandViews } from "./command-views-host.mjs";
 import { entryOf, installInjectableAccessor } from "./owner.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
@@ -44,6 +45,7 @@ export class Commands {
     this.overrides = readOverrides(this.file);
     this.conflicts = {};
     this.lastBindingsKey = null;
+    this.views = new CommandViews({ commands: this });
   }
 
   install(ctx) {
@@ -53,15 +55,16 @@ export class Commands {
       const caller = this;
       return Object.freeze({
         register: (commandId, handler, meta) => commands.register(caller, commandId, handler, meta),
+        ...commands.views.accessorFor(caller),
       });
     });
     this.handle = this.services.provideBuiltin(ctx, commandsV1, {
       list: () => this.list(),
       run: (params) => this.run(params),
       setKeybinding: (params) => this.setKeybinding(params),
-      view: (params) => this.viewUnavailable(params),
-      action: (params) => this.viewUnavailable(params),
-      closeView: () => ({ closed: false }),
+      view: (params) => this.views.view(params),
+      action: (params) => this.views.action(params),
+      closeView: (params) => this.views.closeView(params),
     });
     const offStatus = ctx.on("internal/status", () => {
       void this.syncIfChanged();
@@ -75,12 +78,6 @@ export class Commands {
       void unaccess();
       void this.handle?.dispose();
     };
-  }
-
-  viewUnavailable(params) {
-    const plugin = params?.plugin ?? null;
-    const command = params?.command ?? null;
-    throw serviceError("not-view", `command ${command} of plugin ${plugin} has no view in this version of Fuyu`, { plugin, command });
   }
 
   attach(rpc) {
@@ -192,7 +189,10 @@ export class Commands {
           defaultKeybinding,
           keybinding: this.effectiveKeybinding(id, cmd.id, defaultKeybinding),
           active,
+          mode: cmd.mode === "view" ? "view" : "run",
           ...(Array.isArray(cmd.menus) && cmd.menus.length ? { menus: [...cmd.menus] } : {}),
+          ...(cmd.fallback === true ? { fallback: true } : {}),
+          ...(Array.isArray(cmd.keywords) && cmd.keywords.length ? { keywords: [...cmd.keywords] } : {}),
         });
       }
       const runtime = this.registered.get(id);

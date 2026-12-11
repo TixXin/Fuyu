@@ -184,6 +184,7 @@ export type SettingsPluginMarketText = {
     done: string;
     doneUsable: string;
     title: (name: string) => string;
+    titleMany: (count: number) => string;
     willInstall: string;
     disabled: string;
     warned: string;
@@ -491,6 +492,7 @@ export const zhCN: SettingsPluginMarketText = {
     done: "已全部安装",
     doneUsable: "能装的都装了",
     title: (name) => `安装套装「${name}」？`,
+    titleMany: (count) => `安装这 ${count} 个套装？`,
     willInstall: "将安装",
     disabled: "已安装，已停用",
     warned: "市场有提示，请单独安装",
@@ -798,6 +800,7 @@ export const en: SettingsPluginMarketText = {
     done: "All installed",
     doneUsable: "Installed what works here",
     title: (name) => `Install the “${name}” bundle?`,
+    titleMany: (count) => `Install these ${count} bundles?`,
     willInstall: "Will install",
     disabled: "Installed, turned off",
     warned: "Flagged by the market; install it on its own",

@@ -13,6 +13,7 @@
 .market-bundle__member-name { min-width: 0; display: flex; align-items: center; gap: 6px; color: var(--text-1); font-size: 13px; font-weight: 600; }
 .market-bundle__member-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .market-bundle__member-sub { overflow: hidden; color: var(--text-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.market-bundle__side { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; }
 .market-bundle__state { color: var(--text-3); font-size: 12px; text-align: right; }
 .market-bundle__state--available { color: var(--info-text, var(--color-accent)); }
 .market-bundle__state--installed { color: var(--mint-text, #7ee2b8); }
@@ -25,5 +26,6 @@
 
 @container (max-width: 420px) {
   .market-bundle__member { grid-template-columns: auto minmax(0, 1fr); }
+  .market-bundle__side { grid-column: 2; justify-content: flex-start; }
   .market-bundle__state { grid-column: 2; text-align: left; }
 }

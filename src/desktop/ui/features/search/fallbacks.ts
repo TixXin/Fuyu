@@ -6,7 +6,8 @@ export type BuiltinFallbackId = "web" | "ask" | "market";
 export type FallbackItem =
   | { kind: "builtin"; id: BuiltinFallbackId }
   | { kind: "entry"; source: string; id: string; title: string; subtitle?: string; icon?: string }
-  | { kind: "url"; id: string; title: string; urlTemplate: string; icon?: string };
+  | { kind: "url"; id: string; title: string; urlTemplate: string; icon?: string }
+  | { kind: "command"; plugin: string; command: string; title: string; pluginName: string; view: boolean };
 
 export type FallbackLabels = {
   webTitle: (query: string) => string;
@@ -16,6 +17,7 @@ export type FallbackLabels = {
   marketTitle: (query: string) => string;
   marketSubtitle: string;
   customSubtitle: (query: string) => string;
+  commandSubtitle: (plugin: string, query: string) => string;
   badge: string;
 };
 
@@ -43,6 +45,7 @@ export const DEFAULT_FALLBACKS: readonly FallbackItem[] = [
 export function fallbackKey(item: FallbackItem): string {
   if (item.kind === "builtin") return `builtin:${item.id}`;
   if (item.kind === "url") return `url:${item.id}`;
+  if (item.kind === "command") return `command:${item.plugin}\u0000${item.command}`;
   return entryFallbackKey(item.source, item.id);
 }
 
@@ -165,6 +168,9 @@ export function buildFallbackRows(query: string, items: readonly FallbackItem[],
     }
     if (item.kind === "url") {
       return { key, item, title: item.title, subtitle: labels.customSubtitle(trimmed), icon: item.icon ?? "globe", badge: labels.badge };
+    }
+    if (item.kind === "command") {
+      return { key, item, title: item.title, subtitle: labels.commandSubtitle(item.pluginName, trimmed), icon: "zap", badge: labels.badge };
     }
     return {
       key,

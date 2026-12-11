@@ -1,4 +1,3 @@
-import type { RecommendedBundle } from "../../lib/onboarding-bundle/recommend.ts";
 import type { SystemPermissionKind } from "../../lib/system-permissions/api.ts";
 import type { OnboardingModule } from "./personas.ts";
 
@@ -8,7 +7,7 @@ export type OnboardingWhatsNewStepId = "whatsNewNotes" | "whatsNewForms";
 
 export type OnboardingSetupStepId = "agentCards" | "agentConnect" | "push";
 
-export type OnboardingExtensionId = "agentSetup" | "bundle" | "mail";
+export type OnboardingExtensionId = "agentSetup" | "mail";
 
 export type OnboardingTrack = "firstRun" | "whatsNew" | "setup";
 
@@ -20,7 +19,6 @@ export type OnboardingFlowContext = {
   isMacOS: boolean;
   modules: ReadonlySet<OnboardingModule>;
   permissionKinds: readonly SystemPermissionKind[];
-  bundle: RecommendedBundle | null;
 };
 
 export type OnboardingStepSpec<Id extends string = OnboardingStepId> = {
@@ -71,7 +69,6 @@ export const AGENT_SETUP_REGISTRY: readonly OnboardingSetupStepSpec[] = [
 
 export const EXTENSION_REGISTRY: readonly OnboardingExtensionSpec[] = [
   { id: "agentSetup", kind: "setup", when: (ctx) => ctx.modules.has("agents") },
-  { id: "bundle", kind: "settings", when: (ctx) => ctx.bundle !== null },
   { id: "mail", kind: "settings", when: (ctx) => ctx.modules.has("mail") },
 ];
 

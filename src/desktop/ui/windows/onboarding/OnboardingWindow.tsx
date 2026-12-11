@@ -16,7 +16,7 @@ import { useTranslation } from "../../i18n";
 import { settingsWindowOpening } from "../settings/api";
 import { useIslandDockEdge } from "../settings/sections/useIslandDockEdge";
 import { useIslandTaskbar } from "../settings/sections/useIslandTaskbar";
-import type { SettingsFocusSection } from "../settings/storage";
+import type { MarketFocusTarget, SettingsFocusSection } from "../settings/storage";
 import { useLaunchAtStartup } from "../settings/useLaunchAtStartup";
 import { AgentCardsAct } from "./AgentCardsAct";
 import { AgentConnectAct } from "./AgentConnectAct";
@@ -48,7 +48,7 @@ import { useDemoHeartbeat } from "./useDemoHeartbeat";
 import { useIslandSpot, useSafeInsets } from "./useIslandSpot";
 import { useOnboardingDirector } from "./useOnboardingDirector";
 import { closeOnboardingGuide, useOnboardingCleanup, useOnboardingKeyboard, useShowWhenPainted, useViewport } from "./useOnboardingShell";
-import { useRecommendedBundle } from "./useRecommendedBundle";
+import { useRecommendedBundles } from "./useRecommendedBundles";
 import { WechatCommunityCorner } from "./WechatCommunityCorner";
 import { WhatsNewFormsAct, WhatsNewNotesAct } from "./WhatsNewAct";
 import "./OnboardingWindow.css";
@@ -77,8 +77,8 @@ export function OnboardingWindow() {
   const light = activeTone(settings.themeMode, useSystemDark()) === "light";
   const modules = useMemo(() => enabledModules(settings, clipboard.enabled, plugins), [settings, clipboard.enabled, plugins]);
   const permissionKinds = useMemo(() => (isMacOS ? neededPermissions(modules) : []), [modules]);
-  const bundle = useRecommendedBundle();
-  const flowCtx: OnboardingFlowContext = useMemo(() => ({ isMacOS, modules, permissionKinds, bundle }), [modules, permissionKinds, bundle]);
+  const bundles = useRecommendedBundles();
+  const flowCtx: OnboardingFlowContext = useMemo(() => ({ isMacOS, modules, permissionKinds }), [modules, permissionKinds]);
   const mainSteps = useMemo(() => resolveMainSteps(flowCtx), [flowCtx]);
   const whatsNewSteps = useMemo(() => resolveWhatsNewSteps(flowCtx), [flowCtx]);
   const setupSteps = useMemo(() => resolveSetupSteps(flowCtx), [flowCtx]);
@@ -244,7 +244,7 @@ export function OnboardingWindow() {
     setTrack("setup");
   };
 
-  const leaveForSettings = (section?: SettingsFocusSection, bundleId?: string) => void settingsWindowOpening(section, bundleId).then(finish);
+  const leaveForSettings = (section?: SettingsFocusSection, market?: MarketFocusTarget) => void settingsWindowOpening(section, market?.bundle, market).then(finish);
   const mainStyle = {
     "--safe-top": `${safeInsets.top}px`,
     "--safe-bottom": `${safeInsets.bottom}px`,
@@ -349,7 +349,7 @@ export function OnboardingWindow() {
                 settings={settings}
                 moduleCount={modules.size}
                 extensions={extensions}
-                bundle={bundle}
+                bundles={bundles}
                 agentSetupDone={agentSetupDone}
                 launchAtStartup={launchAtStartup}
                 onLaunchAtStartupChange={(enabled) => void updateLaunchAtStartup(enabled)}

@@ -20,6 +20,7 @@ export interface MarketViewRequest {
   category?: string;
   surface?: PluginMarketSurface;
   bundle?: string;
+  bundles?: string[];
 }
 
 type PendingResult = { pkg: OpenedPluginPackage | null; error: string | null };
