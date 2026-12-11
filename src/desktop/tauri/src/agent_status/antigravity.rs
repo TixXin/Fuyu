@@ -27,6 +27,7 @@ pub(super) const PROVIDER: &str = "antigravity";
 const SAVED_DIR: &str = "agent-antigravity";
 const DATA_DIRS: [&str; 3] = ["antigravity", "antigravity-ide", "antigravity-cli"];
 const HOOK_NAME: &str = "fuyu";
+pub(super) const QUESTION_TOOL: &str = "ask_question";
 const MAX_AGE_MS: i64 = 24 * 60 * 60 * 1000;
 const MAX_CACHED_FILES: usize = 128;
 const SESSION_CACHE_TTL_MS: i64 = 10 * 60 * 1000;
@@ -56,7 +57,7 @@ pub(super) const HARNESS: Harness = Harness {
 
 struct Saved {
     at: i64,
-    running: bool,
+    state: TurnState,
     input: HookInput,
     path: PathBuf,
 }
@@ -70,6 +71,7 @@ struct HookInput {
     effort: Option<String>,
     brain_dir: Option<PathBuf>,
     transcript_path: Option<PathBuf>,
+    tool: Option<ToolCall>,
 }
 
 struct CachedEntry<T> {
@@ -236,7 +238,8 @@ fn parse_hook_input(input: Value) -> Option<HookInput> {
         .and_then(brain_root)
         .or_else(|| text(&input["transcriptPath"]).as_deref().and_then(brain_root));
     let transcript_path = text(&input["transcriptPath"]).map(PathBuf::from);
-    Some(HookInput { conversation_id, cwd, prompt, model, effort: effort.flatten(), brain_dir, transcript_path })
+    let tool = antigravity_tool_call(&input["toolCall"]);
+    Some(HookInput { conversation_id, cwd, prompt, model, effort: effort.flatten(), brain_dir, transcript_path, tool })
 }
 
 #[cfg(test)]
@@ -276,9 +279,10 @@ fn scan_sessions(
     for entry in fs::read_dir(&saved_dir).into_iter().flatten().flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
-        let running = match name.split_once('-') {
-            Some(("running", rest)) if rest.ends_with(".json") => true,
-            Some(("stop", rest)) if rest.ends_with(".json") => false,
+        let state = match name.split_once('-') {
+            Some(("running", rest)) if rest.ends_with(".json") => TurnState::Working,
+            Some(("ask", rest)) if rest.ends_with(".json") => TurnState::AwaitingUser,
+            Some(("stop", rest)) if rest.ends_with(".json") => TurnState::Done,
             _ => continue,
         };
         let Ok(meta) = entry.metadata() else { continue };
@@ -297,7 +301,7 @@ fn scan_sessions(
         match newest.get(&id) {
             Some(known) if known.at > at => discard(&path, &mut seen_hooks),
             _ => {
-                if let Some(older) = newest.insert(id, Saved { at, running, input, path }) {
+                if let Some(older) = newest.insert(id, Saved { at, state, input, path }) {
                     discard(&older.path, &mut seen_hooks);
                 }
             }
@@ -338,7 +342,6 @@ fn summary(
         }
     };
     let (title, title_source) = pick_title(None, annotation.title, first_prompt, input.cwd.as_deref().and_then(folder_title));
-    let state = if saved.running { TurnState::Working } else { TurnState::Done };
     let tail = transcript
         .as_deref()
         .and_then(|path| cache.transcript_tail(path, now))
@@ -357,7 +360,7 @@ fn summary(
         title_source,
         model: input.model.clone(),
         effort: input.effort.clone(),
-        phase: session_phase(state, now - saved.at, AGENT_RUNNING_STALE_AFTER_MS),
+        phase: session_phase(saved.state, now - saved.at, AGENT_RUNNING_STALE_AFTER_MS),
         last_message: tail.last_message,
         reply_marker: tail.reply_marker,
         reply_asks: tail.reply_asks,
@@ -365,7 +368,11 @@ fn summary(
         host: None,
         turn_started_at: None,
         last_prompt: input.prompt.clone(),
-        current_tool: tail.running_tool.filter(|_| saved.running),
+        current_tool: match saved.state {
+            TurnState::AwaitingUser => input.tool.clone(),
+            TurnState::Working => tail.running_tool,
+            _ => None,
+        },
         permission_mode: None,
         subagents: 0,
         background_tasks: 0,
@@ -699,6 +706,8 @@ fn hook_group(env: &HookEnv) -> Value {
         "enabled": true,
         "SessionStart": [running("start")],
         "PreInvocation": [running("running")],
+        "PreToolUse": [{ "matcher": QUESTION_TOOL, "hooks": [running("ask")] }],
+        "PostToolUse": [{ "matcher": QUESTION_TOOL, "hooks": [running("answered")] }],
         "Stop": [running("stop"), handler(agent_status_command(env.status_script, PROVIDER, "completed"), 10)],
     })
 }

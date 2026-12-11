@@ -34,21 +34,25 @@ pub(super) fn read_sessions(roots: &ScanRoots, now: i64, window_ms: i64) -> Vec<
     }
 }
 
-fn save_command(state: &str) -> String {
+fn save_command(state: &str, reply: &str) -> String {
     format!(
         "umask 077; d=\"$HOME/{SAVED_DIR}\"; t=\"$d/.$$-$(date +%s).tmp\"; mkdir -p \"$d\" && cat > \"$t\" && \
          c=$(sed -n 's/.*\"conversationId\" *: *\"\\([A-Za-z0-9_.-]*\\)\".*/\\1/p' \"$t\" | head -n 1) && [ -n \"$c\" ] && \
-         rm -f \"$d/running-$c.json\" \"$d/stop-$c.json\" && mv -f \"$t\" \"$d/{state}-$c.json\"; rm -f \"$t\"; \
-         find \"$d\" -maxdepth 1 -type f -mmin +1440 -delete 2>/dev/null; exit 0"
+         rm -f \"$d/running-$c.json\" \"$d/ask-$c.json\" \"$d/stop-$c.json\" && mv -f \"$t\" \"$d/{state}-$c.json\"; rm -f \"$t\"; \
+         find \"$d\" -maxdepth 1 -type f -mmin +1440 -delete 2>/dev/null; {reply}exit 0"
     )
 }
 
 fn hook_group() -> Value {
-    let save = |state: &str| json!([{ "type": "command", "command": save_command(state), "timeout": 5 }]);
+    let handler = |state: &str, reply: &str| json!({ "type": "command", "command": save_command(state, reply), "timeout": 5 });
+    let save = |state: &str| json!([handler(state, "")]);
+    let on_question = |state: &str| json!([{ "matcher": antigravity::QUESTION_TOOL, "hooks": [handler(state, "printf '{}\\n'; ")] }]);
     json!({
         "enabled": true,
         "SessionStart": save("running"),
         "PreInvocation": save("running"),
+        "PreToolUse": on_question("ask"),
+        "PostToolUse": on_question("running"),
         "Stop": save("stop"),
     })
 }

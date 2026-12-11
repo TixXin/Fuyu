@@ -35,3 +35,9 @@ export function sessionLight(session: LightFields): SessionLight {
       }
   }
 }
+
+const QUESTION_TOOLS: ReadonlySet<string> = new Set(["AskUserQuestion", "ask_question"]);
+
+export function isQuestionTool(name: string | undefined): boolean {
+  return name !== undefined && QUESTION_TOOLS.has(name);
+}

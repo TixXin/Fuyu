@@ -424,7 +424,7 @@ opencode 现在有两条线同时在发：**2.x**（2.0 在 2026-10 初发布，
 | Codex | ✓ | ✗ | `request_user_input` 不经过 `PreToolUse`：openai/codex 里只有 shell、apply_patch、MCP 等少数 handler 带 `pre_tool_use_payload` [78] |
 | Cursor | ◐ | ✗ | `AskQuestion` 不在钩子的工具名表里（`hooks-exec/dist/tool-names.js`），直接进 App 自己的界面 [66] |
 | Copilot CLI | ✓ | ✗ | `ask_user` 没有答案字段，`modifiedArgs` 只能改问题；答案只能经 SDK 的 `onUserInputRequest` 或 `session.ui.handleHumanUserInput` 进来，要 SDK 或无头服务起的会话，用户终端里的会话用不上 [67] |
-| Antigravity（agy） | ✗ | ✗ | 审批：只有 `PreToolUse`，没有 `PermissionRequest`，挂它会拦住 TURBO 模式和只读命令，2026-11-24 已移除。提问：`ask_question` 的答案走它自己的 `RespondToAskQuestion` 通道，不走工具参数 [75] |
+| Antigravity（agy） | ✗ | ✗ | 审批：只有 `PreToolUse`，没有 `PermissionRequest`，挂它会拦住 TURBO 模式和只读命令，2026-11-24 已移除。提问：`ask_question` 的答案走它自己的 `RespondToAskQuestion` 通道，不走工具参数 [75]；B118 起只用 `PreToolUse` / `PostToolUse(ask_question)` 亮「等你」，参数 `questions[]`（`question`、`options`、`is_multi_select`，取自本机 agy 转录里的工具文档，2026-12-11） |
 | opencode | ◐ | ◐ | 1.x 已接（插件收 `question.asked`，调 `POST /question/{requestID}/reply`）[79]；2.x（`dev` 分支）把提问换成了 `form` 接口，还没发版定型 |
 | TRAE / TRAE CN | ◐ | ✗ 大概率 | 文档写钩子的 allow 盖不过「手动确认」；`AskUserQuestion` 收不收 `answers` 不知道（闭源）[72] |
 | Qoder CLI | ✓ | ◐ 能做没做 | `PermissionRequest` 回 `decision.behavior: allow` 加 `updatedInput.answers` 能答，但钩子和 Qoder 自己的提问框赛跑，框会先闪一下；`thread-session` 路径不跑钩子 [69] |
