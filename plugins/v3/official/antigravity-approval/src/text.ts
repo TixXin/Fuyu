@@ -37,7 +37,7 @@ export const TEXT: Record<"zh-CN" | "en", Copy> = {
     followCliRulesHint: "只对 agy CLI 的会话生效：CLI 设成 always-proceed，或命令命中 permissions 里的 allow / deny 时，不在岛上问。桌面 App 和 IDE 不读这份设置。",
     prefixes: "自己放行的命令开头",
     prefixesHint: "一行一个，例如 pnpm test。命令按 ;、&&、||、| 拆开后，每一段都命中只读命令或这里的开头才放行；带重定向的命令照样弹出。",
-    prefixesPlaceholder: "pnpm test\nmake check",
+    prefixesPlaceholder: "例如：\npnpm test\nmake check",
     statusOn: "已在 Antigravity 里装好钩子，正在等命令。",
     statusOff: "不拦命令：Antigravity 里没有这个钩子。",
     problems: {
