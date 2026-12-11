@@ -1,4 +1,5 @@
 import type { ServiceDefinition } from "../define.mjs";
+import type { ManagedWindow, ManagedWindowList } from "../generated/rust.mjs";
 
 export type WindowsManageScope = "read" | "write";
 export type WindowsManageWriteMethod = "focus" | "move" | "resize" | "minimize" | "snap";
@@ -13,39 +14,6 @@ export type SnapLayout =
   | "bottom-right"
   | "maximize"
   | "center";
-
-export type ManagedRect = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-};
-
-export type ManagedDisplay = {
-  id: string;
-  rect: ManagedRect;
-  workArea: ManagedRect;
-  scale: number;
-  primary: boolean;
-};
-
-export type ManagedWindow = {
-  id: string;
-  title: string;
-  app: string;
-  pid: number;
-  rect: ManagedRect;
-  display: string;
-  focused: boolean;
-  minimized: boolean;
-  maximized: boolean;
-};
-
-export type ManagedWindowList = {
-  windows: ManagedWindow[];
-  displays: ManagedDisplay[];
-  at: number;
-};
 
 export type WindowsManagePermissionStatus = {
   declared: Record<WindowsManageScope, boolean>;

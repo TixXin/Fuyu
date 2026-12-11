@@ -29,10 +29,12 @@ const BY_PERMISSION = new Map<string, readonly PluginAbility[]>([
   ["system:apps", ["apps"]],
   ["pointer:region", ["pointerRegion"]],
   ["pointer:global", ["pointerGlobal"]],
+  ["windows:read", ["windows"]],
+  ["windows:write", ["arrangeWindows"]],
 ]);
 
-const READS: readonly PluginAbility[] = ["app", "pointerGlobal", "pointerRegion", "clipboard", "transcripts", "agents", "approvals", "systemState", "calendar", "todos", "media", "fileShelf"];
-const CONTROLS: readonly PluginAbility[] = ["decideApprovals", "accounts", "promptAgents", "paste", "apps", "keepAwake", "volume", "brightness", "editTodos", "playback", "submitApprovals"];
+const READS: readonly PluginAbility[] = ["app", "windows", "pointerGlobal", "pointerRegion", "clipboard", "transcripts", "agents", "approvals", "systemState", "calendar", "todos", "media", "fileShelf"];
+const CONTROLS: readonly PluginAbility[] = ["decideApprovals", "accounts", "promptAgents", "paste", "apps", "keepAwake", "volume", "brightness", "editTodos", "playback", "submitApprovals", "arrangeWindows"];
 
 export function pluginAbilities(inject: PluginInjectList | null | undefined, permissions: readonly string[] | null | undefined): { reads: PluginAbility[]; controls: PluginAbility[] } {
   const found = new Set<PluginAbility>();

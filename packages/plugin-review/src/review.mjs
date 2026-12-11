@@ -190,6 +190,8 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
     ["system:display", "声明了系统显示控制权限（system:display），可调节屏幕亮度", "system-display"],
     ["system:power", "声明了系统电源控制权限（system:power），可开关防休眠锁", "system-power"],
     ["system:apps", "声明了系统应用控制权限（system:apps），可启动应用或触发内存整理", "system-apps"],
+    ["windows:read", "声明了窗口读取权限（windows:read），用户打开后可列出其他应用窗口的标题、位置和所在显示器", "windows-read"],
+    ["windows:write", "声明了窗口管理权限（windows:write），用户打开后可移动、缩放、最小化和分屏其他应用的窗口", "windows-write"],
   ];
   for (const [scope, message, kind] of systemWriteReviews) {
     if (facts.permissions.includes(scope)) {

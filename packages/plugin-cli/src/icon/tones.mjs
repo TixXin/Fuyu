@@ -22,6 +22,7 @@ export const OFFICIAL_ICONS = Object.freeze({
   "@fuyu/todo-digest": { color: "#1fb5b5", glyph: "list-checks" },
   "@fuyu/todo-ring": { color: "#4fbf4a", glyph: "circle-check-big" },
   "@fuyu/weather": { color: "#22a8ee", glyph: "cloud-sun" },
+  "@fuyu/window-snap": { color: "#4a6cf0", glyph: "layout-panel-left" },
   "@fuyu/world-clock": { color: "#4f8cf7", glyph: null },
 });
 

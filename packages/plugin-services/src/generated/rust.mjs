@@ -100,4 +100,11 @@ export const RUST_METHODS = Object.freeze([
   "translator.engines",
   "translator.rewrite",
   "translator.translate",
+  "windowsManage.focus",
+  "windowsManage.list",
+  "windowsManage.minimize",
+  "windowsManage.move",
+  "windowsManage.permissions",
+  "windowsManage.resize",
+  "windowsManage.snap",
 ]);
