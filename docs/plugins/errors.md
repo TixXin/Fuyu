@@ -105,7 +105,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `activation`
 
-`fuyu.activation` 里有认不出的条件。只能写 `startup`、`service:<名字>/v<n>`、`command:<id>`、`window:<窗口>`、`schedule:<n>m` 或 `schedule:<n>h`（最多 24 小时），选法见[清单和安装包](package.md)。
+`fuyu.activation` 里有认不出的条件。只能写 `startup`、`service:<名字>/v<n>`、`command:<id>`、`window:<窗口>`、`schedule:<n>m` 或 `schedule:<n>h`（最多 24 小时），以及实验中的 `event:<服务>/v<n>#<事件>`、`uri:<路径>`（或 `uri:*`）、`cron:<分> <时> <日> <月> <周>`，选法见[清单和安装包](package.md)。
 
 ### `activation-service`
 
@@ -122,6 +122,14 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `activation-startup`
 
 `startup` 已经让插件随浮屿启动，其余条件不起作用（告警）。留 `startup`，或者留其余条件。
+
+### `activation-event`
+
+`event:<服务>#<事件>` 条件里的服务没写进 `fuyu.inject`（告警）：事件能把插件叫起来，但启动后它订阅不到这个服务。把服务加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `activation-uri`
+
+写了 `uri:` 条件，但 `fuyu.inject` 里没有 `uri`（告警）：深链能把插件叫起来，插件却收不到这条链接。在 `inject` 里要 `uri`，并用 `ctx.uri.onOpen` 接链接。
 
 ### `node-modules`
 
@@ -267,6 +275,34 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `pointer-monitor-permission`
 
 注入或使用了 `pointer-monitor/v1`，但 `fuyu.permissions` 没声明 `"pointer:region"` 或 `"pointer:global"`。按需把对应鼠标监听权限写进 `fuyu.permissions`。
+
+### `selection-inject`
+
+源码用到了 `selectionV1` / `"selection/v1"`，但 `fuyu.inject` 里没声明。把 `"selection/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `selection-permission`
+
+注入或使用了 `selection/v1`，但 `fuyu.permissions` 没声明 `"selection:read"`。写上它；装好后还要用户在插件详情里打开。
+
+### `windows-manage-inject`
+
+源码用到了 `windowsManageV1` / `"windows.manage/v1"`，但 `fuyu.inject` 里没声明。把 `"windows.manage/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `windows-manage-permission`
+
+注入或使用了 `windows.manage/v1`，但 `fuyu.permissions` 没声明 `"windows:read"`。写上它；装好后还要用户在插件详情里打开。
+
+### `windows-manage-write-permission`
+
+源码在使用 `windows.manage/v1` 的同时调用了 `focus`、`move`、`resize`、`minimize` 或 `snap`，但 `fuyu.permissions` 没声明 `"windows:write"`（告警）。和 `"windows:read"` 一起写上。
+
+### `notifications-inject`
+
+源码用到了 `notificationsV1` / `"notifications/v1"`，但 `fuyu.inject` 里没声明。把 `"notifications/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `notifications-permission`
+
+注入或使用了 `notifications/v1`，但 `fuyu.permissions` 没声明 `"notifications:show"`。写上它。
 
 ## 上架信息（`listing:`）
 

@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkSystemServices, SYSTEM_SERVICE_NAMES } from "../src/systemServices.mjs";
+
+const run = (sources, { inject = [], permissions = [], replaces } = {}) => {
+  const result = checkSystemServices({ app: { replaces }, appKey: "fuyu", inject, permissions, sources });
+  return { errors: result.errors.map((issue) => issue.code), warnings: result.warnings.map((issue) => issue.code) };
+};
+
+test("code that uses selection/v1 or notifications/v1 needs it injected and its permission declared", () => {
+  assert.deepEqual(run("ctx.services.get(selectionV1).get()"), { errors: ["selection-inject", "selection-permission"], warnings: [] });
+  assert.deepEqual(run('ctx.services.get("notifications/v1")', { inject: ["notifications/v1"], permissions: ["notifications:show"] }), { errors: [], warnings: [] });
+  assert.deepEqual(run("", { inject: ["selection/v1"] }), { errors: ["selection-permission"], warnings: [] });
+});
+
+test("moving windows through windows.manage/v1 asks for windows:write on top of windows:read", () => {
+  const sources = "const w = ctx.services.get(windowsManageV1); await w.snap({ id, layout: 'left-half' });";
+  assert.deepEqual(run(sources, { inject: ["windows.manage/v1"], permissions: ["windows:read"] }), { errors: [], warnings: ["windows-manage-write-permission"] });
+  assert.deepEqual(run(sources, { inject: ["windows.manage/v1"], permissions: ["windows:read", "windows:write"] }), { errors: [], warnings: [] });
+});
+
+test("no third-party plugin may replace the new system services", () => {
+  assert.deepEqual(SYSTEM_SERVICE_NAMES, ["selection/v1", "windows.manage/v1", "notifications/v1"]);
+  assert.deepEqual(run("", { replaces: ["windows.manage/v1", "weather/v1"] }).errors, ["non-replaceable"]);
+});

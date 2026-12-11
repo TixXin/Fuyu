@@ -121,6 +121,12 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
     "system:apps",
     "pointer:region",
     "pointer:global",
+    "computer:read",
+    "computer:control",
+    "selection:read",
+    "windows:read",
+    "windows:write",
+    "notifications:show",
   ]);
 });
 
@@ -223,4 +229,12 @@ test("fuyu.kind and fuyu.desktopWidgets validate allowed values", () => {
   fails(withApp((app) => {
     app.desktopWidgets = { defaultSize: "xxl", resizable: "yes", lockChrome: "always" };
   }), "fuyu.desktopWidgets.defaultSize:type", "fuyu.desktopWidgets.resizable:type", "fuyu.desktopWidgets.lockChrome:type");
+});
+
+test("selection, window and notification permissions are known, and windows:write needs windows:read", () => {
+  const ok = validateManifest(withApp((app) => (app.permissions = ["selection:read", "windows:read", "windows:write", "notifications:show"])));
+  assert.deepEqual(codes(ok), []);
+  assert.deepEqual(codes(validateManifest(withApp((app) => (app.permissions = ["windows:write"])))), ["fuyu.permissions:permission-requires"]);
+  assert.deepEqual(codes(validateManifest(withApp((app) => (app.permissions = ["windows:all"])))).length, 1);
+  assert.ok(manifestSchema().properties.fuyu.properties.permissions.items.enum.includes("selection:read"));
 });

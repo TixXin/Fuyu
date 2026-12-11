@@ -35,11 +35,22 @@ test("SERVICES names every built-in service the package defines, with its versio
   assert.ok(Object.isFrozen(services.SERVICES));
 });
 
-test("system-context/v1 is a stable service in the official list, and no service is experimental now", () => {
+test("system-context/v1 is a stable service in the official list, and only the E119 system services are experimental", () => {
   assert.equal(services.systemContextV1.name, "system-context/v1");
   assert.deepEqual(Object.keys(services.systemContextV1.events).sort(), [...services.SYSTEM_CONTEXT_EVENTS].sort());
   assert.ok(services.SERVICES.includes("system-context/v1"), "it graduated on 2026-12-04");
-  assert.deepEqual(services.EXPERIMENTAL_SERVICES, []);
+  assert.deepEqual([...services.EXPERIMENTAL_SERVICES].sort(), ["notifications/v1", "selection/v1", "windows.manage/v1"]);
+});
+
+test("selection/v1, windows.manage/v1 and notifications/v1 declare what E119.10-12 implement", () => {
+  assert.deepEqual(Object.keys(services.selectionV1.methods).sort(), ["get", "permissions"]);
+  assert.deepEqual(services.selectionV1.events, {});
+  assert.deepEqual(Object.keys(services.windowsManageV1.methods).sort(), ["focus", "list", "minimize", "move", "permissions", "resize", "snap"]);
+  assert.deepEqual([...services.WINDOWS_MANAGE_WRITE_METHODS].sort(), ["focus", "minimize", "move", "resize", "snap"]);
+  assert.ok(services.SNAP_LAYOUTS.includes("left-half") && services.SNAP_LAYOUTS.includes("maximize"));
+  assert.deepEqual(Object.keys(services.notificationsV1.methods).sort(), ["close", "permissions", "show"]);
+  assert.deepEqual(Object.keys(services.notificationsV1.events), ["action"]);
+  for (const definition of [services.selectionV1, services.windowsManageV1, services.notificationsV1]) assert.ok(!services.SERVICES.includes(definition.name), definition.name);
 });
 
 test("accounts/v1 is a stable service, has no events and gives sign-in the time a person needs", () => {

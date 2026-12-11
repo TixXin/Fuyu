@@ -34,6 +34,9 @@ import { textActionsV1 } from "./services/textActions.mjs";
 import { timersV1 } from "./services/timers.mjs";
 import { todosV1 } from "./services/todos.mjs";
 import { translatorV1 } from "./services/translator.mjs";
+import { NOTIFICATION_MAX_ACTIONS, notificationsV1 } from "./services/notifications.mjs";
+import { SELECTION_MAX_LENGTH, SELECTION_SOURCES, selectionV1 } from "./services/selection.mjs";
+import { SNAP_LAYOUTS, WINDOWS_MANAGE_SCOPES, WINDOWS_MANAGE_WRITE_METHODS, windowsManageV1 } from "./services/windowsManage.mjs";
 
 export { DEFAULT_TIMEOUT_MS, MEMBER_NAME, SERVICE_NAME, defineService, isServiceDefinition } from "./define.mjs";
 export {
@@ -81,6 +84,15 @@ export {
   timersV1,
   todosV1,
   translatorV1,
+  notificationsV1,
+  NOTIFICATION_MAX_ACTIONS,
+  selectionV1,
+  SELECTION_MAX_LENGTH,
+  SELECTION_SOURCES,
+  windowsManageV1,
+  SNAP_LAYOUTS,
+  WINDOWS_MANAGE_SCOPES,
+  WINDOWS_MANAGE_WRITE_METHODS,
 };
 export { RUST_METHODS } from "./generated/rust.mjs";
 export const SERVICES = Object.freeze([

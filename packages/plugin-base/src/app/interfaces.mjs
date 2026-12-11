@@ -1,5 +1,6 @@
 const entry = (kind, since, extra = {}) => Object.freeze({ kind, since, ...extra });
 const BASE = "0.3.11";
+const NEXT = "0.3.17-beta.5";
 
 export const APP_INTERFACES = Object.freeze({
   "accounts/v1": entry("service", "0.3.16-beta.1"),
@@ -38,6 +39,9 @@ export const APP_INTERFACES = Object.freeze({
   "timers/v1": entry("service", BASE),
   "todos/v1": entry("service", BASE),
   "translator/v1": entry("service", BASE),
+  "notifications/v1": entry("service", NEXT, { experimental: true }),
+  "selection/v1": entry("service", NEXT, { experimental: true }),
+  "windows.manage/v1": entry("service", NEXT, { experimental: true }),
   "island.page/v1": entry("slot", BASE),
   "island.header/v1": entry("slot", BASE),
   "island.collapsed/v1": entry("slot", BASE),
@@ -66,6 +70,7 @@ export const APP_INTERFACES = Object.freeze({
   locale: entry("ctx", "0.3.14-beta.3"),
   mcp: entry("ctx", "0.3.15-beta.3"),
   settings: entry("ctx", BASE),
+  uri: entry("ctx", NEXT, { experimental: true }),
   windows: entry("ctx", "0.3.16-beta.2", { experimentalAs: "windows/v1" }),
   "translator.engines": entry("seam", BASE),
   "lyrics.sources": entry("seam", BASE),

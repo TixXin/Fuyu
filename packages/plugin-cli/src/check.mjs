@@ -10,6 +10,7 @@ import { explainIssue } from "./issue-codes.mjs";
 import { lintListing } from "./lint.mjs";
 import { readSources } from "./lint/source.mjs";
 import { createScratch, snapshotDirectory } from "./sources.mjs";
+import { checkSystemServices } from "./systemServices.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
@@ -241,6 +242,9 @@ function checkPrivilegedServices(dir, pkg, appKey) {
       message: `using pointer-monitor/v1 requires "pointer:region" or "pointer:global" in ${appKey}.permissions`,
     });
   }
+  const system = checkSystemServices({ app, appKey, inject, permissions, sources });
+  errors.push(...system.errors);
+  warnings.push(...system.warnings);
   return { errors, warnings };
 }
 

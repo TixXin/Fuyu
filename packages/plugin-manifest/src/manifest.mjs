@@ -13,7 +13,22 @@ export const PLUGIN_KINDS = ["island", "desktop-widget", "hybrid"];
 export const DESKTOP_WIDGET_SIZES = ["s", "m", "l", "w", "xl"];
 export const SYSTEM_WRITE_PERMISSIONS = ["system:audio", "system:display", "system:power", "system:apps"];
 export const POINTER_PERMISSIONS = ["pointer:region", "pointer:global"];
-export const PERMISSIONS = ["approvals:read", "approvals:decide", "approvals:submit", "system:read", ...SYSTEM_WRITE_PERMISSIONS, ...POINTER_PERMISSIONS];
+export const COMPUTER_PERMISSIONS = ["computer:read", "computer:control"];
+export const SELECTION_PERMISSIONS = ["selection:read"];
+export const WINDOWS_PERMISSIONS = ["windows:read", "windows:write"];
+export const NOTIFICATION_PERMISSIONS = ["notifications:show"];
+export const PERMISSIONS = [
+  "approvals:read",
+  "approvals:decide",
+  "approvals:submit",
+  "system:read",
+  ...SYSTEM_WRITE_PERMISSIONS,
+  ...POINTER_PERMISSIONS,
+  ...COMPUTER_PERMISSIONS,
+  ...SELECTION_PERMISSIONS,
+  ...WINDOWS_PERMISSIONS,
+  ...NOTIFICATION_PERMISSIONS,
+];
 export const MAX_SCREENSHOTS = 6;
 export const GENERATED_FIELDS = ["nodeApis", "builtWith"];
 
@@ -222,6 +237,9 @@ function checkApp(app, check, options) {
         error(`${p}permissions`, "permission-requires", `${p}permissions: "${perm}" also requires "system:read"`);
       }
     }
+  }
+  if (Array.isArray(app.permissions) && app.permissions.includes("windows:write") && !app.permissions.includes("windows:read")) {
+    error(`${p}permissions`, "permission-requires", `${p}permissions: "windows:write" also requires "windows:read"`);
   }
   checkCommands(app.commands, `${p}commands`, check);
   checkDesktopWidgets(app.desktopWidgets, `${p}desktopWidgets`, check);

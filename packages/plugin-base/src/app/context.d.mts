@@ -5,6 +5,15 @@ export interface PluginSetupState {
   hint?: PluginSetupHint | null;
 }
 
+export interface PluginUriOpenEvent {
+  /** The part after `fuyu://plugin/<scope>/<name>/`, without the query; `""` for the plugin's own root. */
+  path: string;
+  /** The query parameters; a key given twice keeps the last value. */
+  query: Record<string, string>;
+  /** The whole link as it was opened. */
+  url: string;
+}
+
 export type PluginActivityState = "running" | "waiting" | "success" | "failed";
 
 export type PluginActivityIcon = "download" | "upload" | "build" | "test" | "deploy" | "sync" | "terminal" | "bell";
@@ -147,5 +156,17 @@ export interface AppContext {
    */
   mcp: {
     tool(name: string, meta: PluginMcpToolMeta, handler: (args: Record<string, unknown>) => unknown): () => void;
+  };
+  /**
+   * Experimental (list `"uri"` in `fuyu.experimental`): deep links to this plugin. Fuyu hands
+   * `fuyu://plugin/<scope>/<name>/<path>?<query>` to the plugin it names once the plugin is installed and on; the first
+   * link from outside asks the user before it is passed on. Host code only: list `uri` in `inject`, and add
+   * `"uri:<path>"` (or `"uri:*"`) to `fuyu.activation` to start the plugin when such a link opens.
+   *
+   * `onOpen(listener)` hears every link to this plugin, removed when the plugin stops or the returned function is
+   * called. Treat `path` and `query` as untrusted input: anyone can open a link.
+   */
+  uri: {
+    onOpen(listener: (event: PluginUriOpenEvent) => void): () => void;
   };
 }

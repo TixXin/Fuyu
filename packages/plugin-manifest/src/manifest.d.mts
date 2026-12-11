@@ -15,7 +15,28 @@ export type SystemControlWritePermission = "system:audio" | "system:display" | "
 
 export type PointerMonitorPermission = "pointer:region" | "pointer:global";
 
-export type PluginPermission = "approvals:read" | "approvals:decide" | "approvals:submit" | "system:read" | SystemControlWritePermission | PointerMonitorPermission;
+export type ComputerControlPermission = "computer:read" | "computer:control";
+
+export type SelectionPermission = "selection:read";
+
+export type WindowsManagePermission = "windows:read" | "windows:write";
+
+export type NotificationsPermission = "notifications:show";
+
+export type PluginPermission = "approvals:read" | "approvals:decide" | "approvals:submit" | "system:read" | SystemControlWritePermission | PointerMonitorPermission | ComputerControlPermission | SelectionPermission | WindowsManagePermission | NotificationsPermission;
+
+export type MobileSurfaceLevelName = "read" | "write" | "control";
+
+export interface PluginMobileSurface {
+  id: string;
+  level: MobileSurfaceLevelName;
+  methods: string[];
+  events?: string[];
+}
+
+export interface PluginMobileMeta {
+  surfaces: PluginMobileSurface[];
+}
 
 export interface PluginCommand {
   id: string;
@@ -110,6 +131,10 @@ export declare const COMMAND_MENUS: readonly ["island", "tray"];
 export declare const PLUGIN_KINDS: readonly PluginKind[];
 export declare const DESKTOP_WIDGET_SIZES: readonly DesktopWidgetSizeName[];
 export declare const SYSTEM_WRITE_PERMISSIONS: readonly SystemControlWritePermission[];
+export declare const COMPUTER_PERMISSIONS: readonly ComputerControlPermission[];
+export declare const SELECTION_PERMISSIONS: readonly SelectionPermission[];
+export declare const WINDOWS_PERMISSIONS: readonly WindowsManagePermission[];
+export declare const NOTIFICATION_PERMISSIONS: readonly NotificationsPermission[];
 export declare const PERMISSIONS: readonly PluginPermission[];
 export declare const MAX_SCREENSHOTS: number;
 export declare const GENERATED_FIELDS: readonly ["nodeApis", "builtWith"];
