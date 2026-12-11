@@ -27,7 +27,31 @@ pub(crate) fn store(batch: ShellOpenBatch) {
 }
 
 pub(crate) fn take() -> Vec<ShellOpenBatch> {
-    std::mem::take(&mut *PENDING.lock().unwrap_or_else(PoisonError::into_inner))
+    merge(std::mem::take(&mut *PENDING.lock().unwrap_or_else(PoisonError::into_inner)))
+}
+
+pub(crate) fn merge(batches: Vec<ShellOpenBatch>) -> Vec<ShellOpenBatch> {
+    let mut merged: Vec<ShellOpenBatch> = Vec::new();
+    for batch in batches {
+        match merged.iter_mut().find(|item| item.source == batch.source) {
+            Some(target) => {
+                for file in batch.files {
+                    if !target.files.contains(&file) {
+                        target.files.push(file);
+                    }
+                }
+                target.rejected += batch.rejected;
+            }
+            None => merged.push(batch),
+        }
+    }
+    for item in &mut merged {
+        if item.files.len() > MAX_FILES {
+            item.rejected += item.files.len() - MAX_FILES;
+            item.files.truncate(MAX_FILES);
+        }
+    }
+    merged
 }
 
 fn pieces(raw: &str) -> Vec<&str> {
