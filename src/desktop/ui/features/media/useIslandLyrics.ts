@@ -4,7 +4,7 @@ import type { MediaState } from "./api";
 import { useCurrentLyric, type CurrentLyric } from "./lyrics/useCurrentLyric";
 import { usePlayingLyrics, type PlayingLyrics } from "./lyrics/usePlayingLyrics";
 import { introLine, songLine } from "./lyrics/songLine";
-import { karaokeLook } from "./lyrics/lyricsSettings";
+import { karaokeLook, plainLyricLook } from "./lyrics/lyricsSettings";
 
 type IslandLyricsOptions = {
   page: string;
@@ -19,7 +19,7 @@ export function useIslandLyrics(settings: IslandSettings, mediaState: MediaState
   const onIsland = settings.musicEnabled && settings.lyricsOnIsland;
   const { order } = useTextOrder(settings.lyricsIslandPriority);
   const lyrics = usePlayingLyrics(mediaState, settings, onIsland || page === "music" || widget);
-  const karaoke = settings.lyricsKaraoke ? { even: settings.lyricsKaraokeFallback === "line", look: karaokeLook(settings) } : null;
+  const karaoke = { even: settings.lyricsKaraokeFallback === "line", look: settings.lyricsKaraoke ? karaokeLook(settings) : null, plain: plainLyricLook(settings) };
   const current = useCurrentLyric(lyrics.lines, mediaState, lyrics.offsetMs, onIsland && barShown, karaoke);
   if (current.text) return { lyrics, lyricLine: current };
   if (current.intro) return { lyrics, lyricLine: introLine(mediaState, settings.lyricsIntro, current.longest) ?? { ...current, text: null } };

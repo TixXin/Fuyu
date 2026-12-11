@@ -133,3 +133,13 @@ export function karaokeWords(line: LyricLine, nextAt: number | null, even: boole
     return word;
   });
 }
+
+export type LineKaraokeOptions<Look> = { even: boolean; look: Look | null; plain?: Look };
+
+export function lineKaraoke<Look>(line: LyricLine, nextAt: number | null, options: LineKaraokeOptions<Look> | null): { words: LyricWord[]; look: Look } | undefined {
+  if (!options) return undefined;
+  const timed = options.look ? karaokeWords(line, nextAt, options.even) : undefined;
+  if (timed && options.look) return { words: timed, look: options.look };
+  const even = options.plain ? karaokeWords(line, nextAt, true) : undefined;
+  return even && options.plain ? { words: even, look: options.plain } : undefined;
+}
