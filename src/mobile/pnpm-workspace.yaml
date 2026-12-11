@@ -1,2 +1,4 @@
 packages:
   - .
+patchedDependencies:
+  expo-dev-launcher@58.1.0: patches/expo-dev-launcher@58.1.0.patch
