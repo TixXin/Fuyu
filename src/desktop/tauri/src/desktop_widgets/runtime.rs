@@ -176,6 +176,18 @@ fn set_canvas_click_through(window: &WebviewWindow, through: bool) -> bool {
 }
 
 #[cfg(windows)]
+fn canvas_click_through_is(window: &WebviewWindow, through: bool, _cached: bool) -> bool {
+    window
+        .hwnd()
+        .is_ok_and(|hwnd| crate::win32::desktop_layer::is_click_through(hwnd) == through)
+}
+
+#[cfg(target_os = "macos")]
+fn canvas_click_through_is(_window: &WebviewWindow, through: bool, cached: bool) -> bool {
+    cached == through
+}
+
+#[cfg(windows)]
 fn is_canvas_occluded(window: &WebviewWindow, own_pid: u32, work: (i32, i32, i32, i32)) -> bool {
     window
         .hwnd()
@@ -441,7 +453,7 @@ fn start_worker(app: &AppHandle) {
                     any_active = true;
                 }
                 let should_pass_through = !hit;
-                if should_pass_through != slot.click_through
+                if !canvas_click_through_is(&window, should_pass_through, slot.click_through)
                     && set_canvas_click_through(&window, should_pass_through)
                 {
                     if let Ok(mut guard) = state_lock().lock() {
