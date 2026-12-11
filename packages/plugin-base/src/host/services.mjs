@@ -4,7 +4,7 @@ import { MEMBER_NAME } from "../services.mjs";
 import { runAs } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
 import { kindOf } from "./gate.mjs";
-import { fiberEntry } from "./owner.mjs";
+import { fiberEntry, ownerOrHost } from "./owner.mjs";
 import { clearAllInterest, dropSubscriber, interestIn, notifyInterest, publishToSubscribers, subscriberId, watchProviderInterest } from "./service-interest.mjs";
 
 export function serviceError(code, message, data) {
@@ -93,6 +93,7 @@ export class Services {
     const provider = { definition, impl, methods, plugin: "host", ctx, pending: new Set(), active: true };
     const handle = {
       emit: (event, data, targetPlugin) => this.emit(provider, event, data, targetPlugin),
+      emitOwn: (event, data, plugin) => this.emit(provider, event, data, null, { plugin, filter: ownerOrHost(plugin) }),
       onInterest: (listener) => this.watchInterest(provider, listener),
       dispose: () => Promise.all([unregister(), unprovide()]).then(() => {}),
     };
@@ -289,7 +290,7 @@ export class Services {
     });
   }
 
-  emit(provider, event, data, targetPlugin) {
+  emit(provider, event, data, targetPlugin, owned = null) {
     const name = provider.definition.name;
     if (!declared(provider.definition.events, event)) throw serviceError("no-event", `${name} declares no event ${String(event)}`);
     const current = this.providers.get(name) ?? this.builtins.get(name);
@@ -298,18 +299,19 @@ export class Services {
       this.root.emit({ [Context.filter]: (ctx) => pluginId(ctx) === targetPlugin }, eventKey(name, event), data);
       return true;
     }
-    provider.ctx.emit(eventKey(name, event), data);
-    this.toWindows(name, event, data);
+    if (owned) this.root.emit({ [Context.filter]: owned.filter }, eventKey(name, event), data);
+    else provider.ctx.emit(eventKey(name, event), data);
+    this.toWindows(name, event, data, owned?.plugin ?? null);
     return true;
   }
 
-  toWindows(name, event, data) {
-    publishToSubscribers(this.interest, this.windows, eventKey(name, event), name, event, data, (svc) => this.interestChanged(svc));
+  toWindows(name, event, data, plugin = null) {
+    publishToSubscribers(this.interest, this.windows, eventKey(name, event), name, event, data, (svc) => this.interestChanged(svc), plugin);
   }
 
-  deliver(name, event, data) {
+  deliver(name, event, data, plugin = null) {
     if (typeof name !== "string" || typeof event !== "string" || !this.root) return false;
-    this.root.emit(eventKey(name, event), data ?? null);
+    this.root.emit(...(typeof plugin === "string" && plugin ? [{ [Context.filter]: ownerOrHost(plugin) }] : []), eventKey(name, event), data ?? null);
     return true;
   }
 

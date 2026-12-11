@@ -254,7 +254,7 @@ export class PeerLink {
   }
 
   event(name, data) {
-    if (name === "service") return this.host?.serviceHub?.deliver?.(data?.service, data?.event, data?.data) ?? false;
+    if (name === "service") return this.host?.serviceHub?.deliver?.(data?.service, data?.event, data?.data, data?.plugin) ?? false;
     if (name === "peer.request") void this.answer(data);
   }
 

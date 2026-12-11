@@ -58,7 +58,7 @@ export function clearAllInterest(interest, onChanged) {
   names.forEach((name) => onChanged(name));
 }
 
-export function publishToSubscribers(interest, windows, key, name, event, data, onChanged) {
+export function publishToSubscribers(interest, windows, key, name, event, data, onChanged, plugin = null) {
   const wanted = interest.get(key);
   if (!wanted || !windows) return;
   const connected = new Set(windows.connected());
@@ -68,5 +68,8 @@ export function publishToSubscribers(interest, windows, key, name, event, data, 
     interest.delete(key);
     return void onChanged(name);
   }
-  windows.publish("service", { service: name, event, data: data ?? null });
+  const message = { service: name, event, data: data ?? null };
+  if (plugin === null) return void windows.publish("service", message);
+  windows.publish("service", message, { plugin });
+  if (wanted.has(subscriberId(PEER_WINDOW, plugin))) windows.publish("service", { ...message, plugin }, { peer: true });
 }

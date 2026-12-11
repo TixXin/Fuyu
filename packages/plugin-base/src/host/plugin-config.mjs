@@ -251,6 +251,6 @@ export class PluginConfig {
         }
       }
     }
-    this.handle?.emit("changed", { id, values: structuredClone(values) });
+    this.handle?.emitOwn("changed", { id, values: structuredClone(values) }, id);
   }
 }
