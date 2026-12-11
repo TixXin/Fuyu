@@ -69,7 +69,7 @@
 
 - 发版从总管移给推手，复盘结论也由推手写进 `land-log` 和发版复盘文档。
 - 问答单开一个便宜的会话，不让零碎问题把总管的上下文撑大。
-- **置顶会话定期换新**：上下文过半（`get_usage` 看 `context.percentUsed`）或者跨天，就新开一个同名会话并置顶，旧的写好交接（`~/.fuyu-dispatch/handoff-<日期>.md`）后归档。交接靠文件，不靠对话。新推手开张先用自己的 `local_` ID 改写 `~/.fuyu-dispatch/pusher.json`，autoland 按它叫醒推手（[land.md](land.md)「脚本自动推」第 7 步）。
+- **置顶会话定期换新**：总管上下文到约 35 万 token（`get_usage` 看 `context.tokensUsed`，2026-12-11 用户定），推手、问答上下文过半（`context.percentUsed`），就新开一个同名会话并置顶，旧的写好交接（`~/.fuyu-dispatch/handoff-<日期>.md`）后归档。交接靠文件，不靠对话。新推手开张先用自己的 `local_` ID 改写 `~/.fuyu-dispatch/pusher.json`，autoland 按它叫醒推手（[land.md](land.md)「脚本自动推」第 7 步）。
 
 ### 2. 干活：两层
 
@@ -113,7 +113,7 @@
 
 | 指标 | 现在 | 新方案 |
 |---|---|---|
-| 总管每回合重读的上下文 | 可涨到 30 万 token 以上 | 过半就换新，一般在 20 万以内 |
+| 总管每回合重读的上下文 | 可涨到 30 万 token 以上 | 到约 35 万就换新 |
 | 每件事叫醒总管几次 | 0（不通知）或者每个回合都叫醒（没移到顶层时） | 小事 1 次，大事 2 次 |
 | 大活在侧栏里的样子 | 散在顶层 | 统筹会话下面折叠成一组 |
 | 置顶数（两台合计） | Mac 2 + Windows 10 | Mac 3 + Windows 1 |
