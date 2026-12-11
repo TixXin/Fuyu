@@ -1,4 +1,4 @@
-use std::sync::OnceLock;
+use std::{path::PathBuf, sync::OnceLock, time::Duration};
 
 use windows::{
     core::{Result, PCWSTR, PWSTR},
@@ -15,6 +15,7 @@ use windows::{
 use super::{
     com::ComApartment,
     message_window::{self, WindowMessages},
+    tree_watch::TreeWatch,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,21 +74,43 @@ pub(crate) fn desktop_wallpapers() -> Result<DesktopWallpapers> {
 
 static ON_CHANGE: OnceLock<fn()> = OnceLock::new();
 
+const THEME_FILES_SETTLE: Duration = Duration::from_millis(500);
+
+fn announce() {
+    if let Some(on_change) = ON_CHANGE.get() {
+        on_change();
+    }
+}
+
 struct WallpaperWindow;
 
 impl WindowMessages for WallpaperWindow {
     fn handle(_window: HWND, message: u32, _wparam: WPARAM, _lparam: LPARAM) -> Option<LRESULT> {
         if message == WM_SETTINGCHANGE || message == WM_DISPLAYCHANGE {
-            if let Some(on_change) = ON_CHANGE.get() {
-                on_change();
-            }
+            announce();
         }
         None
     }
 }
 
-pub(crate) fn watch_changes(on_change: fn()) -> std::result::Result<(), String> {
+fn watch_theme_files(folder: PathBuf) {
+    let _ = std::thread::Builder::new().name("wallpaper-files".into()).spawn(move || {
+        let Some(mut watch) = TreeWatch::with_writes(&folder) else {
+            return;
+        };
+        while watch.wait_changed().is_some() {
+            std::thread::sleep(THEME_FILES_SETTLE);
+            while watch.take_changed() == Some(true) {}
+            announce();
+        }
+    });
+}
+
+pub(crate) fn watch_changes(on_change: fn(), theme_files: Option<PathBuf>) -> std::result::Result<(), String> {
     ON_CHANGE.set(on_change).map_err(|_| "Wallpaper changes are already watched.".to_string())?;
+    if let Some(folder) = theme_files {
+        watch_theme_files(folder);
+    }
     std::thread::Builder::new()
         .name("wallpaper-watch".into())
         .spawn(|| {
