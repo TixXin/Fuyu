@@ -11,6 +11,11 @@ export type CustomFont = {
   size: number;
 };
 
+export type SystemFont = {
+  family: string;
+  localName: string | null;
+};
+
 export type CustomFontImport = {
   name?: string;
   fileName: string;
@@ -35,6 +40,10 @@ export function readCustomFontFile(id: string) {
 
 export function openCustomFontsFolder() {
   return invoke<void>("open_custom_fonts_folder");
+}
+
+export function listSystemFonts() {
+  return invoke<SystemFont[]>("list_system_fonts");
 }
 
 export function listenCustomFontsChanged(onChange: () => void) {

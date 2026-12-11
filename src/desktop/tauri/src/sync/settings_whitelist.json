@@ -17,6 +17,7 @@
         "fontFamily": "sync",
         "fontScale": "sync",
         "customFontId": "local",
+        "installedFontName": "local",
         "fuyuTabIcon": "sync",
         "glassIntensity": "sync",
         "opacity": "sync",

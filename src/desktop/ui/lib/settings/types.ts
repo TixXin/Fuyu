@@ -16,7 +16,7 @@ export type AgentLightStyle = "mark" | "dot";
 export type JellyfishStyle = "vector" | "flat" | "sticker" | "mono" | "neon" | "chunky" | "fine";
 
 export type AppearanceMode = "classic" | "liquidGlass";
-export type IslandFont = "system" | "pixel" | "rounded" | "serif" | "mono" | "custom";
+export type IslandFont = "system" | "pixel" | "rounded" | "serif" | "mono" | "custom" | "installed";
 export type IslandCornerShape = "squircle" | "round";
 export type CollapsedEdgeResize = "alt" | "hold" | "hover" | "off";
 export type CollapsedCenterConflict = "hide" | "left" | "right" | "coexist";
@@ -66,6 +66,7 @@ export type IslandSettings = CalendarSettingValues &
   fontFamily: IslandFont;
   fontScale: number;
   customFontId: string;
+  installedFontName: string;
   glassIntensity: number;
   opacity: number;
   islandOpacity: number;

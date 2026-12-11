@@ -1,3 +1,4 @@
+mod system;
 #[cfg(test)]
 mod tests;
 
@@ -11,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{ipc::Response, AppHandle, Emitter, Manager};
 
 use crate::user_error::UserError;
+
+pub use system::SystemFont;
 
 const FONTS_DIR: &str = "fonts";
 const EXTENSIONS: [&str; 4] = ["ttf", "otf", "woff", "woff2"];
@@ -316,6 +319,13 @@ pub async fn open_custom_fonts_folder(app: AppHandle) -> Result<(), UserError> {
     .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
+#[tauri::command]
+pub async fn list_system_fonts() -> Result<Vec<SystemFont>, UserError> {
+    tauri::async_runtime::spawn_blocking(system::installed_font_families)
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))
+}
+
 macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!([$($done)*
@@ -324,6 +334,7 @@ macro_rules! tauri_commands {
             crate::custom_fonts::remove_custom_font,
             crate::custom_fonts::read_custom_font_file,
             crate::custom_fonts::open_custom_fonts_folder,
+            crate::custom_fonts::list_system_fonts,
         ] $($rest)*)
     };
 }

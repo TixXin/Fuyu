@@ -110,3 +110,38 @@ fn tampered_manifest_pointing_outside_folder_is_ignored() {
     assert_eq!(read_font_bytes_in(&dir, "evil-1").unwrap_err().code(), "customFont.notFound");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn system_fonts_list_each_family_once_with_its_chinese_name() {
+    use super::system::system_font_families;
+    use super::SystemFont;
+    use fontdb::Language;
+    let yahei = vec![
+        ("Microsoft YaHei".to_string(), Language::English_UnitedStates),
+        ("微软雅黑".to_string(), Language::Chinese_PeoplesRepublicOfChina),
+    ];
+    let yahei_bold = vec![("Microsoft YaHei".to_string(), Language::English_UnitedStates)];
+    let arial = vec![("Arial".to_string(), Language::English_UnitedStates)];
+    let hidden = vec![(".SF NS".to_string(), Language::English_UnitedStates)];
+    let quoted = vec![("Bad\"Font".to_string(), Language::English_UnitedStates)];
+    let faces = [yahei_bold.as_slice(), yahei.as_slice(), arial.as_slice(), hidden.as_slice(), quoted.as_slice(), &[]];
+    assert_eq!(
+        system_font_families(faces),
+        vec![
+            SystemFont { family: "Arial".to_string(), local_name: None },
+            SystemFont { family: "Microsoft YaHei".to_string(), local_name: Some("微软雅黑".to_string()) },
+        ]
+    );
+}
+
+#[test]
+fn system_font_names_that_could_break_css_are_dropped() {
+    use super::system::usable_family;
+    assert!(usable_family("LXGW WenKai"));
+    assert!(usable_family("霞鹜文楷"));
+    assert!(!usable_family(""));
+    assert!(!usable_family(".AppleSystemUIFont"));
+    assert!(!usable_family("a\\b"));
+    assert!(!usable_family("x; color: red"));
+    assert!(!usable_family(&"x".repeat(121)));
+}

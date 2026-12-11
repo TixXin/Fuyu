@@ -26,6 +26,42 @@
       }
     },
     {
+      "page": "generalData",
+      "since": "next",
+      "zh-CN": {
+        "group": "数据",
+        "title": "导出配置包"
+      },
+      "en": {
+        "group": "Data",
+        "title": "Export profile"
+      }
+    },
+    {
+      "page": "generalData",
+      "since": "next",
+      "zh-CN": {
+        "group": "数据",
+        "title": "导入配置包"
+      },
+      "en": {
+        "group": "Data",
+        "title": "Import profile"
+      }
+    },
+    {
+      "page": "themeStyle",
+      "since": "next",
+      "zh-CN": {
+        "group": "字体",
+        "title": "电脑上的字体"
+      },
+      "en": {
+        "group": "Font",
+        "title": "Installed fonts"
+      }
+    },
+    {
       "page": "appearance",
       "since": "0.3.16-beta.2",
       "zh-CN": {

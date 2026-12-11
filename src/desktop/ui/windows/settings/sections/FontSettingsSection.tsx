@@ -14,6 +14,7 @@ import { importCustomFont, listCustomFonts, listenCustomFontsChanged, openCustom
 import { ACCEPTED_FONT_EXTENSIONS, customFontFaceName, MAX_CUSTOM_FONT_BYTES } from "../../../lib/theme/fonts";
 import { ensureCustomFontLoaded, isCustomFontLoaded, subscribeLoadedCustomFonts, unloadCustomFont } from "../../../lib/theme/windowFont";
 import { formatBytes } from "../../../utils/bytes";
+import { InstalledFontRow } from "./InstalledFontRow";
 import "./FontSettingsSection.css";
 
 type Status = { kind: "idle" } | { kind: "busy" } | { kind: "done"; text: string } | { kind: "error"; text: string };
@@ -161,6 +162,7 @@ export function FontSettingsSection({
         resetLabel={t.settings.layout.resetToDefault}
         onChange={(fontScale) => onSettingsChange({ ...settings, fontScale })}
       />
+      <InstalledFontRow settings={settings} onSettingsChange={onSettingsChange} />
       <SettingsRow
         title={customText.importRow}
         hint={customText.importHint}
