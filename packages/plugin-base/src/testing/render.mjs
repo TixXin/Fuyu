@@ -6,7 +6,7 @@ import { createWindowServices } from "../client/window-services.mjs";
 import { createLocaleStore } from "../locale.mjs";
 import { SLOTS } from "../protocol.mjs";
 import { isServiceDefinition } from "../services.mjs";
-import { installDom } from "./dom.mjs";
+import { installDom, loadReactDomClient } from "./dom.mjs";
 
 const DEFAULT_SLOT = "island.page/v1";
 const DEFAULT_PLUGIN = "test-plugin";
@@ -67,7 +67,7 @@ function targetOf(container, target) {
 export async function renderSlot(plugin, options = {}) {
   const { window: dom, document } = await installDom();
   const React = await import("react");
-  const { createRoot } = await import("react-dom/client");
+  const { createRoot } = await loadReactDomClient();
   const slot = options.slot ?? DEFAULT_SLOT;
   if (!Object.hasOwn(SLOTS, slot)) throw new Error(`there is no slot ${slot}`);
   const window = options.window ?? slotWindow(slot);
