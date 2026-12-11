@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -207,6 +207,62 @@ test("the search plugin lists plugin commands and third-party sources, runs them
   assert.equal(searchHooks(), 2);
   [...host.ctx.loader.entries()].find((entry) => entry.options.id === "search").update({ disabled: true });
   assert.ok(await until(() => searchHooks() === 0), "search left a service listener behind");
+});
+
+test("a source registered by an installed plugin names that plugin, so the island opens only that plugin's pages", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "search-owner-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const pkg = join(dir, "packages", "@ann", "marks");
+  mkdirSync(pkg, { recursive: true });
+  writeFileSync(join(dir, "plugins.yml"), '- id: "@ann/marks"\n  source: market\n');
+  writeFileSync(join(pkg, "icon.svg"), "<svg/>");
+  writeFileSync(
+    join(pkg, "package.json"),
+    JSON.stringify({
+      name: "@ann/marks",
+      version: "1.0.0",
+      type: "module",
+      license: "MIT",
+      repository: "github:ann/marks",
+      engines: { fuyu: ">=0.5.0" },
+      fuyu: {
+        manifest: 1,
+        displayName: { "zh-CN": "标记", en: "Marks" },
+        description: { "zh-CN": "标记", en: "Marks" },
+        icon: "icon.svg",
+        categories: ["utilities"],
+        host: "host.mjs",
+        inject: { required: ["search.sources"] },
+        commands: [{ id: "find", title: { "zh-CN": "找", en: "Find" }, mode: "view", keywords: ["shuqian"] }],
+      },
+    }),
+  );
+  writeFileSync(
+    join(pkg, "host.mjs"),
+    [
+      'export const name = "marks";',
+      'export const inject = ["search.sources"];',
+      "export function apply(ctx) {",
+      '  ctx.searchSources.register({ id: "@ann/marks", label: { "zh-CN": "标记", en: "Marks" }, items: () => [{ id: "m", title: "Mark" }], run: () => ({ page: "marks" }) });',
+      "}",
+    ].join("\n"),
+  );
+  const host = await startHost({ dir, builtins: BUILTINS });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  let service;
+  await host.ctx.plugin({ name: "asker", apply: (ctx) => void (service = ctx.services.get(searchV1)) });
+  let sources = [];
+  for (let tries = 0; tries < 100 && !sources.some((source) => source.id === "@ann/marks"); tries += 1) {
+    sources = (await service.sources({})).sources;
+    if (!sources.some((source) => source.id === "@ann/marks")) await sleep(20);
+  }
+  assert.equal(sources.find((source) => source.id === "@ann/marks").plugin, "@ann/marks");
+  assert.equal(sources.find((source) => source.id === "commands").plugin, null);
+  const catalog = await service.catalog({ locale: "en" });
+  const command = catalog.items.find((item) => item.source === "commands" && item.id === "@ann/marks#find");
+  assert.ok(command?.keywords.includes("shuqian"), "a command's manifest keywords reach search");
+  assert.equal((await service.run({ source: "@ann/marks", id: "m" })).page, "marks");
 });
 
 test("the open key is Ctrl+Alt+Space on Windows and Control+Option+Command+Space on the Mac, clear of the input source switch", () => {

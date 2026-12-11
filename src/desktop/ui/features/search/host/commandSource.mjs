@@ -23,7 +23,7 @@ export function commandItems(list, locale) {
       title,
       subtitle: command.keybinding ? `${plugin} · ${command.keybinding}` : plugin,
       icon: "zap",
-      keywords: [...others(command.title, locale), plugin, ...others(command.pluginName, locale), command.id],
+      keywords: [...others(command.title, locale), ...(Array.isArray(command.keywords) ? command.keywords.slice(0, 10) : []), plugin, ...others(command.pluginName, locale), command.id],
       command: { plugin: command.pluginId, command: command.id },
     });
   }

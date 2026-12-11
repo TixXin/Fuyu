@@ -52,6 +52,7 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
     kind: kindOf(entry.source),
     lastError: entry.lastError,
     lastMs: entry.lastMs,
+    plugin: entry.owner,
   });
 
   const sources = () => [...entries.values()].map(info).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
@@ -68,10 +69,10 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
     entry.lastError = error;
   };
 
-  function register(spec) {
+  function register(spec, owner = null) {
     const source = sourceOf(spec);
     if (entries.has(source.id)) throw searchError("conflict", `the search source ${source.id} is already registered`);
-    const entry = { source, keywordTaken: false, cache: null, loading: null, lastError: null, lastMs: null };
+    const entry = { source, owner: typeof owner === "string" && owner ? owner : null, keywordTaken: false, cache: null, loading: null, lastError: null, lastMs: null };
     entries.set(source.id, entry);
     relabel();
     onChange();

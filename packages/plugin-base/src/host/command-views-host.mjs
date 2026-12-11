@@ -1,0 +1,219 @@
+import { COMMAND_VIEW_LIMITS as LIMITS } from "../command-views.mjs";
+import { checkActionResult, checkPatch, checkView } from "./command-view-check.mjs";
+import { pluginId } from "./clients.mjs";
+import { entryOf } from "./owner.mjs";
+import { serviceError } from "./services.mjs";
+
+const TIMEOUT = Symbol("timeout");
+
+const keyOf = (plugin, command) => `${plugin}\u0000${command}`;
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const textOf = (value) => (typeof value === "string" ? value : "");
+
+function needNames(params, method) {
+  const plugin = params?.plugin;
+  const command = params?.command;
+  if (typeof plugin !== "string" || !plugin || typeof command !== "string" || !command) {
+    throw serviceError("bad-params", `commands.${method} needs { plugin, command }`);
+  }
+  return { plugin, command };
+}
+
+function failed(error) {
+  if (error?.code === "bad-view" || error?.code === "timeout") return error;
+  return serviceError("failed", String(error?.message ?? error));
+}
+
+async function within(promise, ms, onTimeout) {
+  let timer;
+  const result = await Promise.race([promise, new Promise((resolve) => (timer = setTimeout(() => resolve(TIMEOUT), ms)))]).finally(() => clearTimeout(timer));
+  if (result === TIMEOUT) {
+    onTimeout?.();
+    throw serviceError("timeout", `the plugin did not answer within ${ms / 1000} seconds`);
+  }
+  return result;
+}
+
+function itemOf(value) {
+  if (!isObject(value) || typeof value.id !== "string") return null;
+  return { id: value.id, section: typeof value.section === "string" ? value.section : null };
+}
+
+export class CommandViews {
+  constructor({ commands }) {
+    this.commands = commands;
+    this.providers = new Map();
+    this.handlers = new Map();
+    this.open = new Map();
+    this.remoteViews = new Map();
+    this.next = 0;
+  }
+
+  accessorFor(caller) {
+    return {
+      view: (commandId, provider) => this.provide(caller, this.providers, "view", commandId, provider),
+      onAction: (commandId, handler) => this.provide(caller, this.handlers, "onAction", commandId, handler),
+      update: async (viewId, patch) => this.update(pluginId(caller), viewId, patch),
+    };
+  }
+
+  provide(ctx, table, method, commandId, fn) {
+    if (typeof commandId !== "string" || commandId.trim() === "") throw new TypeError(`ctx.commands.${method} needs a non-empty command id`);
+    if (typeof fn !== "function") throw new TypeError(`ctx.commands.${method}(${commandId}) needs a function`);
+    const id = entryOf(ctx)?.options?.id ?? pluginId(ctx);
+    const usage = this.commands.usage;
+    const run = usage ? usage.wrap(id, fn, `command ${commandId} ${method}`) : fn;
+    const key = keyOf(id, commandId);
+    return ctx.effect(() => {
+      if (table.has(key)) throw new Error(`ctx.commands.${method}(${commandId}) is already set by ${id}`);
+      table.set(key, run);
+      return () => {
+        if (table.get(key) === run) table.delete(key);
+        if (table === this.providers) this.closeWhere((view) => view.plugin === id && view.command === commandId);
+      };
+    }, `ctx.commands.${method}(${commandId})`);
+  }
+
+  closeWhere(match) {
+    for (const [viewId, view] of [...this.open.entries()]) {
+      if (!match(view)) continue;
+      view.controller.abort();
+      this.open.delete(viewId);
+    }
+  }
+
+  async providerFor(plugin, command) {
+    let provider = this.providers.get(keyOf(plugin, command));
+    if (provider) return provider;
+    const waking = this.commands.activate?.(plugin, command);
+    if (waking) {
+      await waking;
+      provider = this.providers.get(keyOf(plugin, command));
+    }
+    return provider ?? null;
+  }
+
+  missing(plugin, command) {
+    const declared = this.commands.rawItems().find((item) => item.pluginId === plugin && item.id === command);
+    if (declared && declared.mode !== "view") {
+      return serviceError("not-view", `command ${command} of plugin ${plugin} is not a view command`, { plugin, command });
+    }
+    return serviceError("not-found", `command ${command} of plugin ${plugin} has no view right now`, { plugin, command });
+  }
+
+  async view(params = {}) {
+    const { plugin, command } = needNames(params, "view");
+    const remote = this.remoteViews.get(params.viewId);
+    if (remote) return this.forward("command.view", remote, params);
+    const known = typeof params.viewId === "string" ? this.open.get(params.viewId) : null;
+    if (params.viewId !== undefined && (!known || known.plugin !== plugin)) {
+      throw serviceError("not-found", `view ${String(params.viewId)} is not open`, { viewId: params.viewId ?? null });
+    }
+    const provider = await this.providerFor(plugin, command);
+    if (!provider) {
+      const forwarded = this.commands.remoteView?.("command.view", plugin, params);
+      if (forwarded) {
+        const answer = await forwarded;
+        if (typeof answer?.viewId === "string") this.remoteViews.set(answer.viewId, plugin);
+        return answer;
+      }
+      throw this.missing(plugin, command);
+    }
+    known?.controller.abort();
+    const viewId = known ? params.viewId : this.newId();
+    const controller = new AbortController();
+    const query = textOf(params.query);
+    const slot = { plugin, command, controller, query, view: known?.view ?? null };
+    this.open.set(viewId, slot);
+    const request = { command, viewId, query, ...(params.args === undefined ? {} : { args: params.args }), locale: params.locale === "en" ? "en" : "zh-CN", signal: controller.signal };
+    let raw;
+    try {
+      raw = await within(Promise.resolve().then(() => provider(request)), LIMITS.viewTimeoutMs, () => controller.abort());
+    } catch (error) {
+      if (!known && this.open.get(viewId) === slot) this.open.delete(viewId);
+      throw failed(error);
+    }
+    if (this.open.get(viewId) !== slot || controller.signal.aborted) {
+      throw serviceError("not-found", `view ${viewId} closed or changed while the plugin was answering`, { viewId });
+    }
+    let view;
+    try {
+      view = checkView(raw);
+    } catch (error) {
+      if (!known) this.open.delete(viewId);
+      throw error;
+    }
+    slot.view = view;
+    return { viewId, view };
+  }
+
+  async action(params = {}) {
+    const { plugin, command } = needNames(params, "action");
+    const remote = this.remoteViews.get(params.viewId);
+    if (remote) {
+      const answer = await this.forward("command.action", remote, params);
+      if (typeof answer?.push?.viewId === "string") this.remoteViews.set(answer.push.viewId, remote);
+      return answer;
+    }
+    const slot = this.open.get(params.viewId);
+    if (!slot || slot.plugin !== plugin) throw serviceError("not-found", `view ${String(params.viewId)} is not open`, { viewId: params.viewId ?? null });
+    if (typeof params.action !== "string" || !params.action) throw serviceError("bad-params", "commands.action needs an action id");
+    const handler = this.handlers.get(keyOf(plugin, command));
+    if (!handler) return {};
+    const event = {
+      command,
+      viewId: params.viewId,
+      action: params.action,
+      item: itemOf(params.item),
+      values: isObject(params.values) ? params.values : {},
+      query: textOf(params.query),
+    };
+    let raw;
+    try {
+      raw = await within(Promise.resolve().then(() => handler(event)), LIMITS.actionTimeoutMs);
+    } catch (error) {
+      throw failed(error);
+    }
+    const result = checkActionResult(raw);
+    if (result.replace && this.open.get(params.viewId) === slot) slot.view = result.replace;
+    if (result.push?.view) {
+      const viewId = this.newId();
+      this.open.set(viewId, { plugin, command, controller: new AbortController(), query: "", view: result.push.view });
+      result.push.viewId = viewId;
+    }
+    return result;
+  }
+
+  newId() {
+    return `view-${Date.now().toString(36)}-${++this.next}`;
+  }
+
+  closeView(params = {}) {
+    const viewId = params?.viewId;
+    const remote = this.remoteViews.get(viewId);
+    if (remote) {
+      this.remoteViews.delete(viewId);
+      return this.forward("command.closeView", remote, { viewId });
+    }
+    const slot = this.open.get(viewId);
+    if (!slot) return { closed: false };
+    slot.controller.abort();
+    this.open.delete(viewId);
+    return { closed: true };
+  }
+
+  forward(kind, plugin, params) {
+    const forwarded = this.commands.remoteView?.(kind, plugin, params);
+    if (!forwarded) throw serviceError("not-found", `view ${String(params.viewId)} is not open`, { viewId: params.viewId ?? null });
+    return forwarded;
+  }
+
+  update(plugin, viewId, patch) {
+    const slot = this.open.get(viewId);
+    if (!slot || slot.plugin !== plugin || !slot.view) return false;
+    const next = checkPatch(slot.view, patch);
+    slot.view = next.view;
+    this.commands.handle?.emit("viewUpdated", { viewId, patch: next.patch });
+    return true;
+  }
+}

@@ -38,6 +38,27 @@ export type SearchText = {
   fallbackRemoved: (title: string) => string;
   restoreFallbacks: string;
   fallbackRestored: string;
+  fallbackCommandSubtitle: (plugin: string, query: string) => string;
+  view: SearchViewText;
+};
+
+export type SearchViewText = {
+  back: string;
+  filter: string;
+  loading: string;
+  failed: (message: string) => string;
+  retry: string;
+  empty: string;
+  noMatch: (query: string) => string;
+  tooDeep: string;
+  required: (field: string) => string;
+  actions: string;
+  actionsHint: (key: string) => string;
+  noActions: string;
+  confirm: string;
+  cancel: string;
+  hint: string;
+  submitHint: (key: string) => string;
 };
 
 export const zhCN: SearchText = {
@@ -80,6 +101,25 @@ export const zhCN: SearchText = {
   fallbackRemoved: (title) => `已将「${title}」移出兜底搜索`,
   restoreFallbacks: "恢复默认兜底项",
   fallbackRestored: "已恢复默认兜底搜索项",
+  fallbackCommandSubtitle: (plugin, query) => `${plugin} · 用「${query}」打开`,
+  view: {
+    back: "返回",
+    filter: "筛选…",
+    loading: "正在加载…",
+    failed: (message) => `没打开：${message}`,
+    retry: "重试",
+    empty: "这里还没有内容",
+    noMatch: (query) => `没有匹配「${query}」的条目`,
+    tooDeep: "已经打开 8 层了，先返回再打开",
+    required: (field) => `请先填写「${field}」`,
+    actions: "动作",
+    actionsHint: (key) => `${key} 动作`,
+    noActions: "这里没有可用的动作",
+    confirm: "确定",
+    cancel: "取消",
+    hint: "↑↓ 选择 · Enter 执行 · Esc 返回",
+    submitHint: (key) => `${key} 提交`,
+  },
 };
 
 export const en: SearchText = {
@@ -122,4 +162,23 @@ export const en: SearchText = {
   fallbackRemoved: (title) => `Removed “${title}” from fallbacks`,
   restoreFallbacks: "Restore default fallbacks",
   fallbackRestored: "Restored default fallbacks",
+  fallbackCommandSubtitle: (plugin, query) => `${plugin} · Open with “${query}”`,
+  view: {
+    back: "Back",
+    filter: "Filter…",
+    loading: "Loading…",
+    failed: (message) => `Could not open it: ${message}`,
+    retry: "Retry",
+    empty: "Nothing here yet",
+    noMatch: (query) => `Nothing matches “${query}”`,
+    tooDeep: "8 levels are open already; go back first",
+    required: (field) => `Fill in “${field}” first`,
+    actions: "Actions",
+    actionsHint: (key) => `${key} Actions`,
+    noActions: "No actions here",
+    confirm: "Confirm",
+    cancel: "Cancel",
+    hint: "↑↓ to pick · Enter to run · Esc to go back",
+    submitHint: (key) => `${key} to submit`,
+  },
 };

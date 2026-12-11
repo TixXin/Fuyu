@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Mous
 import { Pin, Search, X } from "lucide-react";
 import { useLocale, useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
+import { CommandViewPanel } from "./command-view/CommandViewPanel";
 import { SearchContextMenu, type SearchMenuAction } from "./SearchContextMenu";
 import { SearchFallbackRows, SearchFallbackToggle } from "./SearchFallbackList";
 import { SearchIcon } from "./SearchIcon";
@@ -9,11 +10,13 @@ import { SearchPinnedShelf } from "./SearchPinnedShelf";
 import { canPinAsFallback } from "./fallbacks.ts";
 import type { MarketFocusTarget } from "./marketTarget.ts";
 import type { RankedEntry } from "./match.ts";
+import { sourcePlugin } from "./pageTarget.ts";
 import { pinShortcutIndex, type PinnedSearchItem } from "./pins.ts";
 import { useSearchFallbacks } from "./useSearchFallbacks.ts";
 import { useSearchPins } from "./useSearchPins.ts";
 import { useSearchResults } from "./useSearchResults.ts";
 import { useSearchRun } from "./useSearchRun.ts";
+import { useSearchViews } from "./useSearchViews.ts";
 import "../../components/list/IslandList.css";
 import "./SearchPanel.css";
 
@@ -48,11 +51,20 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
     setSelected(0);
     setMenu(null);
   }, []);
-  const { run, usage, message, setMessage } = useSearchRun({ locale, collapse, openPage, reset });
+  const owners = useRef<ReadonlyMap<string, string | null>>(new Map());
+  const ownerOf = useCallback((source: string) => owners.current.get(source) ?? null, []);
+  const { run, remember, usage, message, setMessage } = useSearchRun({ locale, collapse, openPage, reset, ownerOf });
   const { input, sources, catalog, results, pending, unavailable } = useSearchResults({ active: visible, openedAt, text, locale, usage });
+  owners.current = new Map(sources.map((source) => [source.id, sourcePlugin(source)]));
   const { pins, has: isEntryPinned, unpin, toggle: togglePin, move: movePin } = useSearchPins(catalog);
+  const focusInput = useCallback(() => window.requestAnimationFrame(() => inputRef.current?.focus()), []);
+  const views = useSearchViews({ visible, openedAt, locale, collapse, openPage, setMessage, remember, resetSearch: reset, onExit: focusInput });
+  const viewOpen = views.stack.top !== null;
   const fallbacks = useSearchFallbacks({
     query: input.text,
+    commandItems: views.fallbackItems,
+    showCommands: results.length === 0 && !pending,
+    runCommand: views.runCommand,
     scoped: input.source !== null || input.itemKeyword !== null,
     unavailable,
     collapse,
@@ -65,10 +77,10 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
 
   const executeEntry = useCallback(
     (entry: Pick<RankedEntry, "source" | "id">, runText: string) => {
-      if (fallbacks.runMarketEntry(entry)) return;
+      if (fallbacks.runMarketEntry(entry) || views.openEntry(entry)) return;
       void run(entry, runText);
     },
-    [fallbacks, run],
+    [fallbacks, run, views],
   );
 
   useEffect(() => {
@@ -86,7 +98,7 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
   }, [visible, openedAt]);
 
   useEffect(() => {
-    if (!visible || pins.length === 0) return;
+    if (!visible || pins.length === 0 || viewOpen) return;
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       const panel = panelRef.current;
       if (event.target instanceof Element) {
@@ -102,7 +114,7 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [visible, pins, executeEntry]);
+  }, [visible, pins, executeEntry, viewOpen]);
 
   const totalRows = results.length + fallbacks.rows.length;
   const current = totalRows > 0 ? Math.min(selected, totalRows - 1) : -1;
@@ -181,6 +193,14 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
   const status = unavailable
     ? t.unavailable
     : message ?? (results.length > 0 ? null : input.text ? (pending ? t.searching : t.noResults(input.text)) : pins.length > 0 ? null : t.idle);
+
+  if (viewOpen) {
+    return (
+      <div ref={panelRef} className="island-list-page search-panel">
+        <CommandViewPanel stack={views.stack} locale={locale} message={message} setMessage={setMessage} />
+      </div>
+    );
+  }
 
   return (
     <div ref={panelRef} className="island-list-page search-panel">

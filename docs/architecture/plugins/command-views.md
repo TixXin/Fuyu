@@ -106,6 +106,8 @@ ctx.commands.update(viewId, { appendMarkdown: "下一段" });
 - `CommandViewPatch`：视图的任意字段（同类型才合并）加 `appendMarkdown`（接在 `detail` 的 `markdown` 后面）和 `replace`（整个换掉）。
 - `list()` 的 `CommandItem` 多 `mode`、`fallback`、`keywords`，统一搜索据此列出视图命令和兜底命令。
 - 错误码：`not-found`（命令或视图没了）、`not-view`（命令不是 `view`）、`bad-view`（插件返回的数据不合格式，附字段路径）、`too-deep`、`timeout`、`failed`。
+- 动作结果的 `push.view`（插件直接给出下一层视图）由宿主登记成新的一层，回给岛的 `push` 里多一个宿主分配的 `viewId`，岛在这一层上继续调 `action` / `closeView`。
+- 手装插件跑在受限宿主里：`view` / `action` / `closeView` 经受限宿主转给它，但它调 `ctx.commands.update` 推的增量暂时到不了岛，要流式更新先用 `replace` 或等 E119.22。
 
 ## 六、`run` 的 `page` 放开到插件自己的岛页面
 

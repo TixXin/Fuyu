@@ -1,0 +1,91 @@
+{
+  "name": "@fuyu/bookmarks",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Search your Chrome, Edge and Brave bookmarks from the quick panel; Enter opens one, Ctrl/⌘+K copies the link or shows details.",
+  "keywords": [
+    "书签",
+    "收藏",
+    "浏览器",
+    "bookmark",
+    "bookmarks",
+    "browser",
+    "chrome",
+    "edge"
+  ],
+  "license": "MIT",
+  "author": "TixXin",
+  "repository": "https://github.com/TixXin/fuyu",
+  "engines": {
+    "fuyu": ">=0.3.17-beta.5"
+  },
+  "scripts": {
+    "dev": "fuyu-plugin dev --official",
+    "build": "fuyu-plugin build --official",
+    "check": "fuyu-plugin check --official",
+    "package": "fuyu-plugin pack --official",
+    "typecheck": "tsc",
+    "lint": "eslint ."
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "书签搜索",
+      "en": "Bookmark search"
+    },
+    "description": {
+      "zh-CN": "在统一搜索里搜 Chrome、Edge 和 Brave 的书签，回车打开，Ctrl/⌘+K 复制链接或看详情。",
+      "en": "Search your Chrome, Edge and Brave bookmarks from the quick panel; Enter opens one, Ctrl/⌘+K copies the link or shows details."
+    },
+    "icon": "assets/icon.svg",
+    "categories": [
+      "productivity",
+      "utilities"
+    ],
+    "platforms": [
+      "windows",
+      "macos"
+    ],
+    "host": "dist/host.js",
+    "inject": {
+      "required": [
+        "commands",
+        "messages/v1"
+      ]
+    },
+    "commands": [
+      {
+        "id": "search",
+        "title": {
+          "zh-CN": "搜索书签",
+          "en": "Search bookmarks"
+        },
+        "mode": "view",
+        "fallback": true,
+        "keywords": [
+          "bookmark",
+          "bookmarks",
+          "书签",
+          "收藏",
+          "shuqian"
+        ]
+      }
+    ],
+    "screenshots": [
+      {
+        "path": "screenshots/search.png",
+        "caption": {
+          "zh-CN": "在统一搜索里打开「搜索书签」，按浏览器分组列出书签",
+          "en": "Open Search bookmarks in unified search: bookmarks grouped by browser"
+        }
+      },
+      {
+        "path": "screenshots/actions.png",
+        "caption": {
+          "zh-CN": "按 ⌘K / Ctrl+K 打开动作面板：打开、看详情、复制链接",
+          "en": "Press ⌘K / Ctrl+K for actions: open, show details, copy the link"
+        }
+      }
+    ]
+  }
+}
