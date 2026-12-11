@@ -63,10 +63,10 @@ test("commands/v1 opens and drives command views, and the view limits are publis
   assert.ok(services.VIEW_RESERVED_SHORTCUTS.includes("mod+k"));
 });
 
-test("accounts/v1 is a stable service, has no events and gives sign-in the time a person needs", () => {
+test("accounts/v1 is a stable service, has only its owner-only changed event and gives sign-in the time a person needs", () => {
   assert.equal(services.accountsV1.name, "accounts/v1");
   assert.deepEqual(Object.keys(services.accountsV1.methods).sort(), ["request", "signIn", "signOut", "status"]);
-  assert.deepEqual(services.accountsV1.events, {}, "no events, so one plugin never hears about another's sign-in");
+  assert.deepEqual(Object.keys(services.accountsV1.events), ["changed"], "changed goes only to the owning plugin (tests/unit/plugin/plugin-accounts.test.mjs)");
   assert.ok(services.accountsV1.methods.signIn.timeoutMs >= services.SIGN_IN_TIMEOUT_SECONDS * 1000);
   assert.ok(!services.EXPERIMENTAL_SERVICES.includes("accounts/v1") && services.SERVICES.includes("accounts/v1"), "it graduated on 2026-12-03");
 });

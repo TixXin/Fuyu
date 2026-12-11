@@ -67,6 +67,7 @@ export const REFRESH_BEFORE_SECONDS = 120;
 
 export const accountsV1 = defineService("accounts/v1", {
   methods: { signIn: { timeoutMs: (SIGN_IN_TIMEOUT_SECONDS + 30) * 1000 }, status: true, request: { timeoutMs: 60_000 }, signOut: true },
+  events: { changed: true },
 });
 
 export const pluginWindowsV1 = defineService("plugin-windows/v1", {

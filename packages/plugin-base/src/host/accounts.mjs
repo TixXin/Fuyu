@@ -8,6 +8,7 @@ const RUST = {
   signOut: "pluginKernel.accountSignOut",
 };
 const SIGN_IN_TIMEOUT_MS = (SIGN_IN_TIMEOUT_SECONDS + 30) * 1000;
+const DEFAULT_ACCOUNT = "default";
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -51,6 +52,18 @@ export class PluginAccounts {
     this.networkOf = networkOf;
     this.rpc = null;
     this.handle = null;
+    this.expired = new Set();
+  }
+
+  changed(plugin, account, reason) {
+    const key = `${plugin}\n${account}`;
+    if (reason === "expired") {
+      if (this.expired.has(key)) return;
+      this.expired.add(key);
+    } else {
+      this.expired.delete(key);
+    }
+    this.handle?.emit("changed", { account, signedIn: reason !== "signed-out", reason }, plugin);
   }
 
   install(ctx) {
@@ -60,7 +73,10 @@ export class PluginAccounts {
         if (!isObject(params) || !isObject(params.provider)) throw serviceError("bad-params", "accounts/v1 signIn needs { provider: { authorizeUrl, exchangeUrl, clientId, scopes? } }");
         const outside = undeclaredHosts(params.provider, this.networkOf(plugin));
         if (outside.length) throw serviceError("forbidden", `accounts/v1 signIn: add ${outside.join(", ")} to fuyu.network before signing in there`, { hosts: outside });
-        return this.ask("signIn", plugin, { provider: params.provider, account: accountOf(params) }, SIGN_IN_TIMEOUT_MS);
+        return this.ask("signIn", plugin, { provider: params.provider, account: accountOf(params) }, SIGN_IN_TIMEOUT_MS).then((status) => {
+          this.changed(plugin, status?.account ?? accountOf(params) ?? DEFAULT_ACCOUNT, "signed-in");
+          return status;
+        });
       },
       status: (params, caller) => this.ask("status", ownerOf("status", caller), { account: accountOf(params) }),
       request: (params, caller) => {
@@ -69,9 +85,19 @@ export class PluginAccounts {
         const hosts = outside([params.url], this.networkOf(plugin));
         if (hosts.length) throw serviceError("forbidden", `accounts/v1 request: add ${hosts.join(", ")} to fuyu.network before sending the account there`, { hosts });
         const headers = isObject(params.headers) ? Object.fromEntries(Object.entries(params.headers).filter(([, value]) => typeof value === "string")) : null;
-        return this.ask("request", plugin, { account: accountOf(params), url: params.url, method: typeof params.method === "string" ? params.method : null, headers, body: typeof params.body === "string" ? params.body : null }, 60_000);
+        const account = accountOf(params);
+        return this.ask("request", plugin, { account, url: params.url, method: typeof params.method === "string" ? params.method : null, headers, body: typeof params.body === "string" ? params.body : null }, 60_000).catch((error) => {
+          if (error?.code === "expired") this.changed(plugin, account ?? DEFAULT_ACCOUNT, "expired");
+          throw error;
+        });
       },
-      signOut: (params, caller) => this.ask("signOut", ownerOf("signOut", caller), { account: accountOf(params) }),
+      signOut: (params, caller) => {
+        const plugin = ownerOf("signOut", caller);
+        return this.ask("signOut", plugin, { account: accountOf(params) }).then((status) => {
+          this.changed(plugin, status?.account ?? accountOf(params) ?? DEFAULT_ACCOUNT, "signed-out");
+          return status;
+        });
+      },
     });
     return () => void this.handle?.dispose();
   }

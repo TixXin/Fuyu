@@ -305,8 +305,7 @@ export type AccountsMethods = {
   /**
    * Sends a request as the signed-in account: the app adds the authorization, renewing the sign-in
    * first when it runs out within two minutes. Fails with the code `expired` when it cannot renew
-   * (ask the user to sign in again) and `signed-out` when there is no sign-in. There are no events:
-   * another plugin must not learn who signed in where.
+   * (ask the user to sign in again) and `signed-out` when there is no sign-in.
    */
   request(params: AccountRequest): AccountResponse;
   /** Forgets the account's sign-in. */
@@ -315,7 +314,16 @@ export type AccountsMethods = {
 
 export declare const SIGN_IN_TIMEOUT_SECONDS: number;
 export declare const REFRESH_BEFORE_SECONDS: number;
-export declare const accountsV1: ServiceDefinition<AccountsMethods, {}, {}>;
+/**
+ * From 0.3.17-beta.6. `changed` reaches only the plugin that owns the account, never its window or another
+ * plugin: `signed-in` after `signIn`, `signed-out` after `signOut`, `expired` once when a request could not renew
+ * the sign-in (it stays signed in until the user signs in again or out).
+ */
+export type AccountsEvents = {
+  changed: { account: string; signedIn: boolean; reason: "signed-in" | "signed-out" | "expired" };
+};
+
+export declare const accountsV1: ServiceDefinition<AccountsMethods, AccountsEvents, {}>;
 
 export type PluginWindowRules = {
   disallowAlwaysOnTop: boolean;
