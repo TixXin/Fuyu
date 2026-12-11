@@ -113,6 +113,7 @@ macro_rules! tauri_commands {
             crate::system::permissions::request_system_permission,
             crate::system::keychain_access::get_keychain_access,
             crate::system::keychain_access::approve_keychain_access,
+            crate::system::keychain_access::label_keychain_items,
             crate::system::power_mode::get_system_low_power_mode,
             crate::system::power_mode::set_power_runtime_state,
             crate::system::keep_awake::get_keep_awake_state,
