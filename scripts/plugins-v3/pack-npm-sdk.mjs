@@ -318,7 +318,19 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
     logLevel: "warning",
   });
 
-  for (const name of ["ui.mjs", "ui.css"]) copyFileSync(join(UI_KIT, name), join(fuyuDir, "dist", name));
+  for (const name of ["ui.mjs", "ui.css"]) {
+    await esbuild.build({
+      entryPoints: [join(UI_KIT, name)],
+      outfile: join(fuyuDir, "dist", name),
+      bundle: true,
+      format: "esm",
+      platform: "neutral",
+      target: "es2022",
+      external: ["react", "react/*", "react-dom", "react-dom/*"],
+      legalComments: "none",
+      logLevel: "warning",
+    });
+  }
   verifyRuntimeUrls(join(fuyuDir, "dist"));
   buildTypes(join(fuyuDir, "types"));
 

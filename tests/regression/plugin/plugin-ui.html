@@ -9,9 +9,15 @@
     .tone { width: 300px; padding: 12px; border-radius: 18px; background: #111318; }
     .tone.island-light { background: #f2f2f5; }
     .tone .plugin-slot { display: flex; flex-direction: column; gap: 10px; }
+    #overlays { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; padding: 24px; }
+    .clip { display: flex; flex-direction: column; justify-content: space-between; height: 72px; padding: 10px; overflow: hidden; border-radius: 18px; background: var(--fuyu-plugin-surface); }
+    .clip__title { color: var(--fuyu-plugin-text); }
+    .clip__bar { display: flex; flex-wrap: wrap; gap: 6px; }
+    .filter-list { display: flex; flex-direction: column; gap: 8px; }
     #results { max-width: 760px; margin: 24px auto; padding: 0 24px; color: #1b302a; font-size: 13px; line-height: 1.8; white-space: pre-wrap; }
   </style>
   <div id="stage"></div>
+  <div id="overlays"></div>
   <pre id="results" role="status">准备检查…</pre>
   <script type="module" src="./plugin-ui.tsx"></script>
 </html>

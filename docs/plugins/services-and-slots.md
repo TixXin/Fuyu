@@ -590,7 +590,7 @@ export function apply(ctx) {
 
 ## 九、界面组件（`fuyu-plugin/ui`）
 
-浮屿把自己的八个控件分给插件的窗口代码用，和 React 一样只有一份，不打进插件包，所以样子和岛上一致，深浅色都对（2026-12-03 起，E88.3.8）。
+浮屿把自己的控件分给插件的窗口代码用，和 React 一样只有一份，不打进插件包，所以样子和岛上一致，深浅色都对（2026-12-03 起，E88.3.8）。最早是下表前八个；弹层、菜单、对话框、提示、标签页、多行输入、滑块、复选框和 `FuyuPortal` 是 0.3.17-beta.5 起加的（E119.9），用到它们要把 `engines.fuyu` 的下限写到 `>=0.3.17-beta.5`：老版本的浮屿没有这些名字，窗口代码会加载失败。
 
 ```tsx
 import { Button, EmptyState, ListRow, SegmentedControl, Select, Spinner, Switch, TextInput } from "fuyu-plugin/ui";
@@ -616,6 +616,61 @@ function Settings({ city, setCity, rain, setRain }) {
 | `SegmentedControl` | `value`、`options`（`{ value, label?, icon?, ariaLabel?, disabled? }`，只有图标的段给 `ariaLabel`）、`onChange(value)`、`ariaLabel`（整组的名字）、`size`、`disabled` | 分段选择，放两到五个短选项：方向键、Home、End 换选中的段，跳过停用的、首尾相接；只有选中的那段在 Tab 顺序里；长文字收成省略号 |
 | `EmptyState` | `icon`、`title`、`description`、`action` | 列表为空时放的占位 |
 | `Spinner` | `label`、`size` | 加载中，`label` 给读屏读；系统开了「减少动态效果」时不转 |
+| `Popover` | `trigger`（打开它的按钮）、`children`、`open` 和 `onOpenChange`（自己管开关时给，不给就自己开关）、`defaultOpen`、`placement`（`bottom-start` 默认，另有 `bottom`、`bottom-end`、`top-start`、`top`、`top-end`，放不下自动翻到另一边）、`ariaLabel` | 贴着按钮弹出的面板，画在插槽外面，不被岛的圆角和滚动区截掉；打开后焦点进到里面，按 Esc、点外面或 Tab 出去就关，Esc 关后焦点回到按钮；按钮自动带上 `aria-haspopup`、`aria-expanded`、`aria-controls` |
+| `Menu` | `trigger`、`items`、`onSelect(id, item)`、`placement`、`ariaLabel` | 菜单，画在插槽外面。`items` 每项 `{ id, label, icon?, hint?, disabled?, danger?, kind?, checked? }`，`kind` 写 `radio` 或 `checkbox` 就是单选或复选项，`checked` 时前面打勾；`{ type: "separator" }` 是分隔线，`{ type: "label", label }` 是小标题。点按钮或在按钮上按上下键打开；上下键、Home、End、首字在项之间走，跳过停用的；回车或空格选中，Esc 或 Tab 关上，焦点回到按钮 |
+| `Dialog` | `open`、`onClose`、`title`、`description`、`children`、`actions`（底部的按钮）、`ariaLabel`（没有 `title` 时给）、`dismissible`（默认 `true`）、`size`（`sm`、`md`） | 盖住整个窗口的对话框。焦点先到带 `autoFocus` 的控件，没有就到第一个控件，开着时 Tab 出不去；Esc 和点遮罩调 `onClose`（`dismissible: false` 时不调）；关上后焦点回到打开前的地方 |
+| `Toast` | `message`、`description`、`tone`（`info`、`success`、`warning`、`danger`）、`duration`（毫秒，默认 4000，`0` 不自动关）、`action`（`{ label, onClick }`）、`onClose`、`open` | 窗口底部的一条提示，几条叠成一列；鼠标停在上面或焦点在里面时不计时；`warning`、`danger` 立刻读出（`role="alert"`），别的读作 `status`；给了 `onClose` 才有关闭按钮。用 `useToast()` 最省事，见下面的例子 |
+| `Tabs` | `value`、`tabs`（`{ value, label?, icon?, ariaLabel?, disabled?, panel? }`）、`onChange(value)`、`ariaLabel`、`size`、`panelClassName` | 标签页：方向键、Home、End 换标签，跳过停用的，只有选中的在 Tab 顺序里；给了 `panel` 就在下面的 `tabpanel` 里显示选中那项的内容，不给就只画标签、内容自己放；标签太多时横向滚动，不折行 |
+| `Textarea` | `value`、`onChange(value, { composing })`、`onSubmit`、`label` 或 `ariaLabel`、`placeholder`、`rows`（默认 3）、`maxLength`、`disabled`、`autoFocus` | 多行输入：回车换行，Ctrl+Enter（Mac 上 Cmd+Enter）交出内容，输入法选字时不算；给了 `maxLength` 下面显示「已输入/上限」 |
+| `Slider` | `value`、`onChange(value)`、`min`（默认 0）、`max`（默认 100）、`step`（默认 1）、`label` 或 `ariaLabel`、`valueText(value)`、`showValue`、`disabled` | 滑块，用的是系统的 range：方向键、Page Up、Page Down、Home、End 都能调；`valueText` 把数字说成话（如 `50%`），读屏和 `showValue` 显示的数都用它 |
+| `Checkbox` | `checked`、`onChange(checked)`、`indeterminate`、`label`、`description`、`ariaLabel`、`disabled` | 复选框：整行都能点，空格勾选；`indeterminate` 显示一道横线，读屏读作部分选中；`description` 是标题下的小字，也做读屏描述 |
+| `FuyuPortal` | `children`、`layer`（写 `toast` 就排进底部提示区） | 把内容画到插槽外面、整个窗口最上层：带着插槽的主题变量、深浅色和 React context，岛缩放时跟着缩放。上面的弹层、菜单、对话框和提示都走它；自己画浮层时用它包一层，再用 `position: fixed` 定位 |
+
+弹层、菜单、对话框和提示的写法：
+
+```tsx
+import { Button, Checkbox, Dialog, Menu, Popover, useToast } from "fuyu-plugin/ui";
+
+function CityBar({ city, onRemove }) {
+  const [asking, setAsking] = useState(false);
+  const toast = useToast();
+  return (
+    <>
+      <Popover trigger={<Button size="sm">筛选</Button>} ariaLabel="筛选天气">
+        <Checkbox label="只看下雨" checked={rainOnly} onChange={setRainOnly} />
+      </Popover>
+      <Menu
+        trigger={<Button size="sm" icon={<MoreIcon />} ariaLabel="更多" />}
+        ariaLabel="更多操作"
+        items={[
+          { id: "rename", label: "重命名" },
+          { type: "separator" },
+          { id: "remove", label: "移除城市", danger: true },
+        ]}
+        onSelect={(id) => (id === "remove" ? setAsking(true) : rename())}
+      />
+      <Dialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        title={`删除${city}？`}
+        description="删掉以后岛上不再显示这座城市的天气。"
+        actions={
+          <>
+            <Button onClick={() => setAsking(false)}>取消</Button>
+            <Button variant="danger" onClick={() => (onRemove(), setAsking(false), toast.show("已删除", { tone: "success" }))}>删除</Button>
+          </>
+        }
+      />
+      {toast.toasts}
+    </>
+  );
+}
+```
+
+- 窗口代码不能 `import "react-dom"`（`build` 会报错），所以插件自己用不了 `createPortal`；要把东西画出插槽就用 `FuyuPortal`，或者直接用上面这几个已经走它的组件。
+- 弹层画在插槽外面，但出不了浮屿的窗口：岛收起时窗口只有岛那么大，弹层要放得下，就在展开页里用。
+- `useToast()` 返回 `{ show(message, options?), dismiss(id), toasts }`，把 `toasts` 放进组件里任何地方都行，提示自己出现在窗口底部。
+- 提示的关闭按钮按页面语言读「关闭」或「Close」；别的文字都是你传进来的，自己做中英文。
 
 - 每个组件都收 `className`，用来补自己的布局。组件的类名以 `fuyu-ui-` 开头，颜色只取[插槽主题变量](#插槽主题变量slot_theme)，自己写的样式也只用 `--fuyu-plugin-*`，别去改 `fuyu-ui-` 的规则。
 - 若插件的展开岛页面需要就地切换布局、排序或展示方式，请遵循[岛内视图与风格切换控件规范](../design/view-controls.md)：顶栏右侧、动作按钮之前放至多 1 个常驻视图胶囊（`24px` 最小热区、`@container (max-width: 440px)` 折叠为 `图标 + ▾`、`role="menu"` + `menuitemradio`/`menuitemcheckbox` + `aria-checked`，禁止用 `disabled` 表示选中）。标准胶囊 CSS 模板可由 `fuyu-plugin/protocol`（仓内 `@fuyu/plugin-base/tokens`）的 `pluginViewPillCss(selector?)` 生成，官方示范见 `plugins/v3/official/stock`。
