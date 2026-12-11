@@ -120,6 +120,13 @@ windowServices.provide(commandsV1, {
     });
   },
   setKeybinding: () => ({ items: commands }),
+  view: () => {
+    throw new Error("no command views here");
+  },
+  action: () => {
+    throw new Error("no command views here");
+  },
+  closeView: () => ({ closed: false }),
 });
 
 function ClockSection() {

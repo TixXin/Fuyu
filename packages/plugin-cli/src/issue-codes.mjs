@@ -30,6 +30,8 @@ export const ISSUE_CODES = Object.freeze({
   "activation-startup": 'Keep either "startup" or the other conditions: "startup" already starts the plugin with Fuyu.',
   "activation-event": "List the service in fuyu.inject so the plugin can subscribe to the event once it starts.",
   "activation-uri": 'List "uri" in fuyu.inject and call ctx.uri.onOpen to hear the link that started the plugin.',
+  "command-view-missing": 'Call ctx.commands.view("<id>", provider) in the host code, or drop mode: "view" from the command.',
+  "command-view-mode": 'Add mode: "view" to that command in fuyu.commands, or remove the ctx.commands.view call.',
   "node-modules": "Leave node_modules out of the package: the build bundles dependencies into dist/.",
   native: "Native Node addons (.node) cannot be packed: use a pure JavaScript package or a Fuyu service.",
   executable: "Remove the program or compiled file (.exe, .dll, .so, .wasm, …) from the package's files: packages hold no executables.",

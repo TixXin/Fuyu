@@ -131,6 +131,14 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 写了 `uri:` 条件，但 `fuyu.inject` 里没有 `uri`（告警）：深链能把插件叫起来，插件却收不到这条链接。在 `inject` 里要 `uri`，并用 `ctx.uri.onOpen` 接链接。
 
+### `command-view-missing`
+
+`fuyu.commands` 里有 `mode: "view"` 的命令，宿主代码却没有 `ctx.commands.view("<命令 id>", …)`（告警）：快速面板里打开它只会显示出错。补上 `ctx.commands.view`，或去掉这条命令的 `mode: "view"`。命令 id 用变量传的时候 `check` 认不出，不报这条。
+
+### `command-view-mode`
+
+宿主代码给某条命令提供了视图（`ctx.commands.view("<命令 id>", …)`），`fuyu.commands` 里却没有这条命令，或者它没写 `mode: "view"`（告警）：快速面板不会打开这个视图。给命令加上 `mode: "view"`，或删掉这次调用。视图协议见 [命令的声明式视图](../architecture/plugins/command-views.md)。
+
 ### `node-modules`
 
 打包时文件里有 `node_modules`。依赖由构建打进 `dist/`，`files` 里别列 `node_modules`。

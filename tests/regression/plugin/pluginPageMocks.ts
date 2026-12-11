@@ -258,6 +258,13 @@ windowServices.provide(commandsV1, {
   list: () => ({ items: commands }),
   run: () => null,
   setKeybinding: () => ({ items: commands }),
+  view: () => {
+    throw new Error("no command views here");
+  },
+  action: () => {
+    throw new Error("no command views here");
+  },
+  closeView: () => ({ closed: false }),
 });
 
 const usage = (more: Partial<NonNullable<PluginStatus["usage"]>> = {}) => ({ cpuMs: 4.2, calls: 12, applyMs: 0.4, timers: 1, listeners: 2, services: 0, clients: 1, errors: 0, ...more });

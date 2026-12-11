@@ -4,6 +4,7 @@ import type { LocaleId, LocalizedText, SlotName } from "./protocol.mjs";
 import type { Json, PluginWindowState, ServicesApi } from "./services.mjs";
 import type { AppContext } from "./app/context.mjs";
 import type { SlotItemFor } from "./slot-props.mjs";
+import type { CommandActionEvent, CommandActionResult, CommandView, CommandViewPatch, CommandViewRequest } from "./command-views.mjs";
 
 export { Context, Service } from "cordis";
 export type * from "./services.mjs";
@@ -103,6 +104,7 @@ export interface SearchSourceItem {
 export interface SearchSourceRunResult {
   message?: string;
   keepOpen?: boolean;
+  /** A built-in island page, or (from Fuyu 0.3.17-beta.5) one this plugin registered in `island.page/v1`. */
   page?: string;
   copy?: string;
 }
@@ -143,6 +145,20 @@ declare module "cordis" {
         handler: (args?: any) => unknown,
         meta?: { title?: Record<string, string>; keybinding?: string },
       ): () => Promise<void>;
+      /**
+       * From Fuyu 0.3.17-beta.5, for a command declared with `mode: "view"`: what the quick panel shows when the user
+       * opens it, and again whenever a `filtering: "plugin"` search bar changes. Return a `list`, `grid`, `detail` or
+       * `form` view within 10 seconds. Check `typeof ctx.commands.view === "function"` to support older Fuyu.
+       * See docs/architecture/plugins/command-views.md.
+       */
+      view?(commandId: string, provider: (request: CommandViewRequest) => CommandView | Promise<CommandView>): () => Promise<void>;
+      /** From Fuyu 0.3.17-beta.5: the user ran an action of this command's view; return where to go next, within 30 seconds. */
+      onAction?(
+        commandId: string,
+        handler: (event: CommandActionEvent) => CommandActionResult | void | Promise<CommandActionResult | void>,
+      ): () => Promise<void>;
+      /** From Fuyu 0.3.17-beta.5: change the view `viewId` while it is on screen; `false` once it has closed. */
+      update?(viewId: string, patch: CommandViewPatch): Promise<boolean>;
     };
     config: {
       get<T extends Record<string, any> = Record<string, Json>>(): T;

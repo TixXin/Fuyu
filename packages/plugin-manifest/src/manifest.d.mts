@@ -43,7 +43,15 @@ export interface PluginCommand {
   title: LocalizedText;
   keybinding?: string;
   menus?: ("island" | "tray")[];
+  /** `"view"` (from Fuyu 0.3.17-beta.5): Enter in the quick panel opens the view the host code gives with `ctx.commands.view`. Older Fuyu runs the command instead. */
+  mode?: PluginCommandMode;
+  /** Listed at the bottom of the quick panel when nothing else matches, with what the user typed; at most 2 per plugin. */
+  fallback?: boolean;
+  /** More words the quick panel matches this command by; at most 16. */
+  keywords?: string[];
 }
+
+export type PluginCommandMode = "run" | "view";
 
 export interface PluginScreenshot {
   path: string;
@@ -129,6 +137,9 @@ export declare const REQUIRED_LOCALES: readonly string[];
 export declare const DEFAULT_CATEGORIES: readonly string[];
 export declare const PLATFORMS: readonly ["windows", "macos", "linux"];
 export declare const COMMAND_MENUS: readonly ["island", "tray"];
+export declare const COMMAND_MODES: readonly ["run", "view"];
+export declare const MAX_FALLBACK_COMMANDS: number;
+export declare const MAX_COMMAND_KEYWORDS: number;
 export declare const PLUGIN_KINDS: readonly PluginKind[];
 export declare const DESKTOP_WIDGET_SIZES: readonly DesktopWidgetSizeName[];
 export declare const SYSTEM_WRITE_PERMISSIONS: readonly SystemControlWritePermission[];

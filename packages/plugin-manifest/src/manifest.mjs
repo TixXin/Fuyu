@@ -9,6 +9,9 @@ export const REQUIRED_LOCALES = ["zh-CN", "en"];
 export const DEFAULT_CATEGORIES = ["productivity", "todos", "developer", "media", "messages", "information", "utilities"];
 export const PLATFORMS = ["windows", "macos", "linux"];
 export const COMMAND_MENUS = ["island", "tray"];
+export const COMMAND_MODES = ["run", "view"];
+export const MAX_FALLBACK_COMMANDS = 2;
+export const MAX_COMMAND_KEYWORDS = 16;
 export const PLUGIN_KINDS = ["island", "desktop-widget", "hybrid"];
 export const DESKTOP_WIDGET_SIZES = ["s", "m", "l", "w", "xl"];
 export const SYSTEM_WRITE_PERMISSIONS = ["system:audio", "system:display", "system:power", "system:apps"];
@@ -155,6 +158,7 @@ function checkCommands(value, path, check) {
   if (value === undefined) return;
   if (!Array.isArray(value)) return check.error(path, "type", `${path} must be a list`);
   const ids = new Set();
+  let fallbacks = 0;
   value.forEach((command, index) => {
     const at = `${path}[${index}]`;
     if (!isObject(command)) return check.error(at, "type", `${at} must be an object`);
@@ -164,8 +168,14 @@ function checkCommands(value, path, check) {
     check.localized(command.title, `${at}.title`, true);
     if (command.keybinding !== undefined && !isText(command.keybinding)) check.error(`${at}.keybinding`, "type", `${at}.keybinding must be text`);
     check.strings(command.menus, `${at}.menus`, (item) => COMMAND_MENUS.includes(item), `one of ${COMMAND_MENUS.join(", ")}`);
-    check.unknown(command, ["id", "title", "keybinding", "menus"], `${at}.`);
+    if (command.mode !== undefined && !COMMAND_MODES.includes(command.mode)) check.error(`${at}.mode`, "type", `${at}.mode must be one of ${COMMAND_MODES.join(", ")}`);
+    if (command.fallback !== undefined && typeof command.fallback !== "boolean") check.error(`${at}.fallback`, "type", `${at}.fallback must be true or false`);
+    if (command.fallback === true) fallbacks += 1;
+    check.strings(command.keywords, `${at}.keywords`, isText, "text");
+    if (Array.isArray(command.keywords) && command.keywords.length > MAX_COMMAND_KEYWORDS) check.error(`${at}.keywords`, "too-many", `${at}.keywords: at most ${MAX_COMMAND_KEYWORDS} keywords`);
+    check.unknown(command, ["id", "title", "keybinding", "menus", "mode", "fallback", "keywords"], `${at}.`);
   });
+  if (fallbacks > MAX_FALLBACK_COMMANDS) check.error(path, "too-many", `${path}: at most ${MAX_FALLBACK_COMMANDS} commands can be fallback commands`);
 }
 
 function checkScreenshots(value, path, check) {

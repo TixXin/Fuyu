@@ -53,6 +53,16 @@ test("selection/v1, windows.manage/v1 and notifications/v1 declare what E119.10-
   for (const definition of [services.selectionV1, services.windowsManageV1, services.notificationsV1]) assert.ok(!services.SERVICES.includes(definition.name), definition.name);
 });
 
+test("commands/v1 opens and drives command views, and the view limits are published", () => {
+  assert.deepEqual(Object.keys(services.commandsV1.methods).sort(), ["action", "closeView", "list", "run", "setKeybinding", "view"]);
+  assert.deepEqual(Object.keys(services.commandsV1.events).sort(), ["changed", "viewUpdated"]);
+  assert.equal(services.commandsV1.methods.view.timeoutMs, services.COMMAND_VIEW_LIMITS.viewTimeoutMs);
+  assert.equal(services.commandsV1.methods.action.timeoutMs, services.COMMAND_VIEW_LIMITS.actionTimeoutMs);
+  assert.deepEqual([...services.COMMAND_VIEW_TYPES], ["list", "grid", "detail", "form"]);
+  assert.equal(services.COMMAND_VIEW_LIMITS.depth, 8);
+  assert.ok(services.VIEW_RESERVED_SHORTCUTS.includes("mod+k"));
+});
+
 test("accounts/v1 is a stable service, has no events and gives sign-in the time a person needs", () => {
   assert.equal(services.accountsV1.name, "accounts/v1");
   assert.deepEqual(Object.keys(services.accountsV1.methods).sort(), ["request", "signIn", "signOut", "status"]);

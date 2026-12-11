@@ -122,3 +122,20 @@ pluginCtx.slots.add("island.notice/v1", { id: "n", component: () => null });
 const stopDock = pluginCtx.slots.add("side-dock.action/v1", { id: "x", component: ({ size }: { size?: number }) => (size ? null : null), run: ({ edge }) => void edge });
 const centerSize: SlotPropsMap["island.collapsed-center/v1"]["size"] = 24;
 void [stopWidget, stopHeader, stopAlert, stopDock, centerSize];
+
+import type { CommandView, CommandActionResult } from "@fuyu/plugin-base";
+const bookmarks: CommandView = {
+  type: "list",
+  searchBar: { placeholder: { "zh-CN": "搜书签", en: "Search" }, filtering: "plugin", throttle: true },
+  sections: [{ title: "最近", items: [{ id: "1", title: "Fuyu", icon: { image: "assets/star.png" }, accessories: [{ text: "3 天前", tone: "info" }], actions: [{ id: "copy", title: "复制", shortcut: "mod+c", copy: "https://example.com" }] }] }],
+};
+const stopView = pluginCtx.commands.view?.("bookmarks.search", async ({ query, signal }) => (signal.aborted || query ? bookmarks : { type: "detail", markdown: "# 空" }));
+const stopAction = pluginCtx.commands.onAction?.("bookmarks.search", ({ item, values }) => (item ? { push: { command: "bookmarks.edit", args: { id: item.id } } } : { message: String(values.name ?? "") }));
+const updated: Promise<boolean> | undefined = pluginCtx.commands.update?.("view-1", { appendMarkdown: "下一段" });
+const navigation: CommandActionResult = { pop: 2, copy: "x", close: true };
+// @ts-expect-error a form needs its submit button
+const formView: CommandView = { type: "form", fields: [] };
+// @ts-expect-error a grid cell needs its content
+const gridView: CommandView = { type: "grid", sections: [{ items: [{ id: "a" }] }] };
+const viewCall = pluginCtx.services.get(commandsV1).view({ plugin: "@ann/bookmarks", command: "bookmarks.search", query: "fu" });
+void [stopView, stopAction, updated, navigation, formView, gridView, viewCall];

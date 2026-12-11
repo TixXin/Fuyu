@@ -11,6 +11,7 @@ import { lintListing } from "./lint.mjs";
 import { readSources } from "./lint/source.mjs";
 import { createScratch, snapshotDirectory } from "./sources.mjs";
 import { checkSystemServices } from "./systemServices.mjs";
+import { checkCommandViews } from "./commandViews.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
@@ -245,6 +246,7 @@ function checkPrivilegedServices(dir, pkg, appKey) {
   const system = checkSystemServices({ app, appKey, inject, permissions, sources });
   errors.push(...system.errors);
   warnings.push(...system.warnings);
+  warnings.push(...checkCommandViews({ app, appKey, sources }).warnings);
   return { errors, warnings };
 }
 

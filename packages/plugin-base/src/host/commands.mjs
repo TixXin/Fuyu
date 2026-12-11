@@ -59,6 +59,9 @@ export class Commands {
       list: () => this.list(),
       run: (params) => this.run(params),
       setKeybinding: (params) => this.setKeybinding(params),
+      view: (params) => this.viewUnavailable(params),
+      action: (params) => this.viewUnavailable(params),
+      closeView: () => ({ closed: false }),
     });
     const offStatus = ctx.on("internal/status", () => {
       void this.syncIfChanged();
@@ -72,6 +75,12 @@ export class Commands {
       void unaccess();
       void this.handle?.dispose();
     };
+  }
+
+  viewUnavailable(params) {
+    const plugin = params?.plugin ?? null;
+    const command = params?.command ?? null;
+    throw serviceError("not-view", `command ${command} of plugin ${plugin} has no view in this version of Fuyu`, { plugin, command });
   }
 
   attach(rpc) {
