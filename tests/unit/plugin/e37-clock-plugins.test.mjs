@@ -20,6 +20,7 @@ import {
   shouldFireAlarm,
 } from "../../../plugins/v3/official/alarm/src/model.ts";
 import {
+  DEFAULT_CITIES,
   DEFAULT_SETTINGS,
   focusCity,
   isValidTimeZone,
@@ -39,6 +40,7 @@ import {
   zoneInfo,
 } from "../../../plugins/v3/official/world-clock/src/clock.ts";
 import { CITIES, searchCities } from "../../../plugins/v3/official/world-clock/src/cities.ts";
+import { WIDGET_MAX_ROWS, widgetRowLimit, widgetRows } from "../../../plugins/v3/official/world-clock/src/widgetRows.ts";
 
 const OFFICIAL_ROOT = fileURLToPath(new URL("../../../plugins/v3/official", import.meta.url));
 const PLUGINS = [
@@ -267,4 +269,18 @@ test("E65 world clock: built-in cities are valid and searchable", () => {
   const extra = searchCities("busingen", 30, ["Europe/Berlin", "Europe/Busingen"]);
   assert.deepEqual(extra.map((z) => [z.kind, z.timeZone]), [["zone", "Europe/Busingen"]]);
   assert.equal(searchCities("").length, 30);
+});
+
+test("world clock desktop widget lists as many cities as fit, local time first", () => {
+  assert.equal(widgetRowLimit(10), 1);
+  assert.equal(widgetRowLimit(120), 3);
+  assert.equal(widgetRowLimit(2000), WIDGET_MAX_ROWS);
+  const cities = DEFAULT_CITIES.slice(0, 3);
+  const local = { show: true, label: "Local", timeZone: "Asia/Shanghai" };
+  const rows = widgetRows(cities, local, false, 120);
+  assert.deepEqual(rows.map((row) => row.key), ["local", cities[0].id, cities[1].id]);
+  assert.equal(rows[0].local, true);
+  assert.equal(rows[1].label, cities[0].labelEn);
+  assert.deepEqual(widgetRows(cities, { ...local, show: false }, true, 80).map((row) => row.label), [cities[0].labelZh, cities[1].labelZh]);
+  assert.deepEqual(widgetRows([], { ...local, show: false }, false, 300), []);
 });

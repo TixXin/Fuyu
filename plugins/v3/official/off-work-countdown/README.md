@@ -40,6 +40,7 @@
 - **在收起条显示**：默认开（仅控制收起条，不影响展开页）。
 - **收起条样式**：仅时间（默认）/ 图标 + 时间 / 状态 + 时间。
 - **显示秒数**：默认关。
+- **到点在岛上冒个下班气泡**：默认关；开启后工作日到下班时间，岛上冒出一个「下班啦」气泡，3 分钟后自己收起，点 × 当天不再出现。
 
 ## 开销和数据来源
 
@@ -66,6 +67,7 @@ Counts down to lunch, clock-out, weekends, public holidays and payday, with 2-da
 - **Weekend pattern & public holidays**: Sat & Sun off (default), Sun off, or alternate Saturdays with a 2-day weekend anchor date; statutory holidays & makeup workdays toggle (on by default) with manual refresh.
 - **Payday & daily earnings**: payday countdown (on by default, day `15`, adjusted to previous workday by default); estimated daily earnings (off by default, local monthly salary and currency symbol).
 - **Collapsed bar & display**: collapsed bar toggle (on by default; only affects the collapsed chip, never hides the expanded page), bar style (`Time only` / `Icon + time` / `Label + time`), and show seconds (off by default).
+- **Clock-out bubble**: off by default; when on, a "Time to clock out" bubble pops up on the island at clock-out on workdays, hides itself after 3 minutes, and × dismisses it for the day.
 
 ## Overhead and data sources
 

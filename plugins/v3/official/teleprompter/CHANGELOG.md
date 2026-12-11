@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.1.0
+
+- 提词器可以在独立窗口里滚动（插槽 `plugin-window.view/v1`）：提词器页右上角点「在独立窗口打开」，或用新命令「提词器：在独立窗口打开」，讲稿移到置顶小窗口，能拖动、缩放；岛上那一页变成遥控器，点「收回到岛上」关掉窗口。需要浮屿 0.3.16-beta.2 或更新。
+
+- The script can scroll in its own window (slot `plugin-window.view/v1`): click "Open in its own window" on the Teleprompter page, or run the new command "Teleprompter: Open in its own window", and the script moves to a small always-on-top window you can drag and resize. The island page becomes a remote; "Bring it back to the island" closes the window. Needs Fuyu 0.3.16-beta.2 or later.
+
 ## 1.0.1
 
 - 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。

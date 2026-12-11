@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.0
+
+- 新增桌面组件「世界时钟」（`desktop.widget/v1`）：在「设置 → 外观 → 桌面组件」里添加，桌面上列出你的城市时间，组件越高列的城市越多，桌面被挡住时停止走秒。
+
+- Added a "World clock" desktop widget (`desktop.widget/v1`): add it in Settings → Appearance → Desktop widgets to list your cities' times on the desktop; a taller widget shows more cities, and it stops ticking while the desktop is covered.
+
 ## 1.2.1
 
 - 开启「显示本机时间」且未添加其他城市时，收起条现在也能直接显示本机时间，不再因为城市列表为空而隐藏。

@@ -221,3 +221,61 @@
 .island__notch-wing .fuyu-offwork-chip__label {
   display: none;
 }
+
+.fuyu-offwork-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  z-index: 30;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 7px 8px 7px 11px;
+  border: 1px solid color-mix(in srgb, var(--fuyu-plugin-accent) 40%, var(--fuyu-plugin-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--fuyu-plugin-accent) 14%, var(--fuyu-plugin-surface));
+  color: var(--fuyu-plugin-text);
+  font-family: var(--fuyu-plugin-font);
+  font-size: 12px;
+  transform: translateX(-50%);
+}
+
+.fuyu-offwork-bubble > svg {
+  flex: none;
+  color: var(--fuyu-plugin-accent);
+}
+
+.fuyu-offwork-bubble__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fuyu-offwork-bubble__text > span {
+  overflow: hidden;
+  color: var(--fuyu-plugin-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fuyu-offwork-bubble__close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fuyu-plugin-text-muted);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fuyu-offwork-bubble__close:hover {
+  background: var(--fuyu-plugin-surface-hover);
+  color: var(--fuyu-plugin-text);
+}

@@ -34,6 +34,7 @@ export interface OffWorkSettings {
   monthlySalary: number;
   currencySymbol: CurrencySymbol;
   showInBar: boolean;
+  offWorkBubble: boolean;
   barStyle: BarStyle;
   showSeconds: boolean;
 }
@@ -80,6 +81,7 @@ export const DEFAULT_SETTINGS: OffWorkSettings = {
   monthlySalary: 10000,
   currencySymbol: "¥",
   showInBar: true,
+  offWorkBubble: false,
   barStyle: "compact",
   showSeconds: false,
 };
@@ -179,6 +181,7 @@ export function normalizeSettings(raw: unknown, base: OffWorkSettings = DEFAULT_
     monthlySalary: cleanSalary(data.monthlySalary, base.monthlySalary),
     currencySymbol: cleanCurrency(data.currencySymbol, base.currencySymbol),
     showInBar: typeof data.showInBar === "boolean" ? data.showInBar : base.showInBar,
+    offWorkBubble: typeof data.offWorkBubble === "boolean" ? data.offWorkBubble : base.offWorkBubble,
     barStyle: cleanBarStyle(data.barStyle, base.barStyle),
     showSeconds: typeof data.showSeconds === "boolean" ? data.showSeconds : base.showSeconds,
   };

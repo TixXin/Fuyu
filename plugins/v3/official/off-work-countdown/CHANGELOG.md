@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.2.0
+
+- 新增「到点在岛上冒个下班气泡」（默认关）：工作日到下班时间，岛上冒出「下班啦」气泡，3 分钟后自己收起，点 × 当天不再出现。
+
+- Added a clock-out bubble (off by default): on workdays at clock-out a "Time to clock out" bubble pops up on the island, hides itself after 3 minutes, and × dismisses it for the day.
+
 ## 0.1.1
 
 - 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。

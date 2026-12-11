@@ -8,6 +8,7 @@
 
 - **岛的展开页**：多出「番茄钟」一页，显示倒计时、进度条、现在是专注还是休息，以及今天完成的轮数。
 - **收起条**：番茄钟运行时显示剩余时间，休息时前面写「休息」，暂停时变灰；点一下打开番茄钟页。
+- **侧边翼快捷条**：多一个番茄钟按钮，没在专注时点一下开始专注，专注中点一下暂停、再点继续，不用打开岛。只有三段式侧边翼有快捷条。
 - **设置 → 插件 → 番茄钟**：时长、自动开始、提示音、每日目标等全部设置。
 - **开放只读数据服务（`fuyu.pomodoro/v1`）**：向其他插件、桌面组件和手机端提供 `status()`、`today()` 与 `changed` 事件，复用当前专注/休息状态、任务标签与今日完成轮数。
 
@@ -67,6 +68,7 @@ Pick a to-do and focus; the island counts down, tells you when to take a break, 
 
 - **Island page**: a new "Pomodoro" page with the countdown, a progress bar, whether you are focusing or on a break, and today's rounds.
 - **Collapsed bar**: the time left while it runs, with "Break" in front during a break and greyed out while paused; click it to open the Pomodoro page.
+- **Side dock**: a Pomodoro button. Click it to start focusing, click again to pause, and once more to go on, without opening the island. Only the three-step side wing has the dock.
 - **Settings → Plugins → Pomodoro**: lengths, auto-start, sound, daily goal and every other setting.
 
 ### How to use it

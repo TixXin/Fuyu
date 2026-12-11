@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.5.0
+
+- 侧边翼快捷条多一个番茄钟按钮（插槽 `side-dock.action/v1`）：没在专注时点一下开始专注，专注中点一下暂停，再点继续。
+
+- Added a Pomodoro button to the side dock (slot `side-dock.action/v1`): click it to start focusing, click again to pause, and once more to go on.
+
 ## 1.4.0
 
 - 对外开放只读番茄钟数据服务 `fuyu.pomodoro/v1`（`status`、`today` 与 `changed` 事件）：其他插件、桌面组件和手机端可通过 `inject.optional: ["fuyu.pomodoro/v1"]` 直接复用当前专注/休息阶段、运行态、剩余时间基准与今日完成轮数，无需重复计时。

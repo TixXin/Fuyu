@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/world-clock",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "type": "module",
   "description": "See the time and offset in several cities at once, so scheduling across time zones takes no maths.",
   "keywords": [
@@ -75,6 +75,7 @@
     "slots": [
       "island.page/v1",
       "island.collapsed/v1",
+      "desktop.widget/v1",
       "settings.section/v1"
     ]
   }

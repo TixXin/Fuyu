@@ -175,3 +175,68 @@
 .island__notch-wing .fuyu-world-clock-chip__lead {
   display: none;
 }
+
+.fuyu-world-clock-widget {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  padding: 6px 4px;
+  overflow: hidden;
+  font-family: var(--fuyu-plugin-font);
+  font-size: 13px;
+  color: var(--fuyu-plugin-text);
+}
+
+.fuyu-world-clock-widget--frameless {
+  padding: 0;
+}
+
+.fuyu-world-clock-widget__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 8px;
+}
+
+.fuyu-world-clock-widget__icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--fuyu-plugin-text-muted);
+}
+
+.fuyu-world-clock-widget__city {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fuyu-world-clock-widget__name,
+.fuyu-world-clock-widget__sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fuyu-world-clock-widget__name {
+  font-weight: 600;
+}
+
+.fuyu-world-clock-widget__sub {
+  font-size: 11px;
+  color: var(--fuyu-plugin-text-muted);
+}
+
+.fuyu-world-clock-widget__time {
+  flex: none;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

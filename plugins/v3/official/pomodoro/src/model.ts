@@ -211,3 +211,9 @@ export function msUntilNextDay(now = new Date()): number {
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
   return Math.max(1000, next.getTime() - now.getTime());
 }
+
+export function dockMethod(state: Pick<PomodoroSnapshot, "phase" | "timer">, at: number): string {
+  if (state.phase && isTicking(state.timer, at)) return METHODS.pause;
+  if (state.phase && isPaused(state.timer, at)) return METHODS.resume;
+  return METHODS.start;
+}

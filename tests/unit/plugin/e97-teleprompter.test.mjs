@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
-import { installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
+import { build, installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
+import { createTestHost } from "../../../packages/plugin-base/src/testing/index.mjs";
 import {
   DEFAULT_SETTINGS,
   FONT_MAX,
@@ -185,4 +186,32 @@ test("@fuyu/teleprompter host manages scripts, settings, playback commands, and 
   } finally {
     if (host) await host.stop();
   }
+});
+
+test("@fuyu/teleprompter pops the script out into its own window and back, and notices when the user closes it", async (t) => {
+  const built = await build(PLUGIN_DIR, { official: true, outDir: join(scratch, "built-window") });
+  const host = await createTestHost({ plugin: built.outDir });
+  t.after(() => host.stop());
+  await host.idle();
+  host.expectStatus("running");
+
+  const before = await host.call(METHODS.snapshot, null, { window: "island" });
+  assert.equal(before.canPopOut, true);
+  assert.equal(before.windowOpen, false);
+
+  const popped = await host.call(METHODS.popOut, null, { window: "island" });
+  assert.equal(popped.windowOpen, true);
+  const [window] = await host.windows();
+  assert.equal(window?.id, "prompter");
+  assert.equal(window?.alwaysOnTop, true);
+  host.expectPublished("teleprompter:changed", { windowOpen: true });
+
+  await host.windowEvent("prompter", "closed");
+  await host.idle();
+  host.expectPublished("teleprompter:changed", { windowOpen: false });
+
+  await host.call(METHODS.popOut, null, { window: "island" });
+  const back = await host.call(METHODS.popIn, null, { window: "island" });
+  assert.equal(back.windowOpen, false);
+  assert.deepEqual(await host.windows(), []);
 });

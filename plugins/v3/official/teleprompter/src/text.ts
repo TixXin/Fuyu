@@ -3,6 +3,9 @@ import { currentLocale } from "./locale.ts";
 const zhCN = {
   title: "提词器",
   settingsTip: "打开提词器设置",
+  popOut: "在独立窗口打开",
+  inWindow: "讲稿在独立窗口里滚动",
+  popIn: "收回到岛上",
   sampleNotice: "当前为示例讲稿",
   customize: "去编辑",
   play: "播放",
@@ -80,6 +83,9 @@ const zhCN = {
 const en: typeof zhCN = {
   title: "Teleprompter",
   settingsTip: "Open Teleprompter settings",
+  popOut: "Open in its own window",
+  inWindow: "The script is scrolling in its own window",
+  popIn: "Bring it back to the island",
   sampleNotice: "Sample script",
   customize: "Edit",
   play: "Play",

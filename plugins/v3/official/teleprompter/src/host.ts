@@ -21,6 +21,7 @@ import {
   type StoredTeleprompter,
   type TeleprompterSnapshot,
 } from "./model.ts";
+import { createPopOut } from "./popOut.ts";
 
 export const name = "@fuyu/teleprompter";
 export const inject = {
@@ -29,12 +30,14 @@ export const inject = {
   island: { required: false },
   settings: { required: false },
   locale: { required: false },
+  windows: { required: false },
 };
 
 const PAGE_ID = "teleprompter";
 const CONFIG_FILE = "config.json";
 const SCRIPTS_FILE = "scripts.json";
 const SETUP_HINT = { "zh-CN": "添加一份讲稿", en: "Add a speaking script" };
+const WINDOW_TITLE = { "zh-CN": "提词器", en: "Teleprompter" };
 
 type IslandHandle = { open?: (page?: string) => Promise<void> | void };
 
@@ -80,6 +83,7 @@ export function apply(ctx: Context) {
     revision: 0,
   };
   let seq = 0;
+  const popOut = createPopOut(ctx, () => emit());
 
   function saveConfig() {
     writeJson(ctx.dataDir, CONFIG_FILE, stored.settings);
@@ -116,6 +120,8 @@ export function apply(ctx: Context) {
       settings: stored.settings,
       playback,
       sample: Boolean(stored.sample),
+      canPopOut: popOut.available,
+      windowOpen: popOut.isOpen(),
       at: seq,
     };
   }
@@ -143,6 +149,14 @@ export function apply(ctx: Context) {
   };
 
   ctx.clients.handle(METHODS.snapshot, () => snapshot());
+  ctx.clients.handle(METHODS.popOut, async () => {
+    await popOut.open(WINDOW_TITLE[currentLocale()]);
+    return snapshot();
+  });
+  ctx.clients.handle(METHODS.popIn, async () => {
+    await popOut.close();
+    return snapshot();
+  });
 
   ctx.clients.handle(METHODS.add, (params?: ScriptDraft) => {
     const title = cleanTitle(params?.title);
@@ -264,6 +278,12 @@ export function apply(ctx: Context) {
     const open = island.open.bind(island);
     ctx.commands.register("open", () => open(PAGE_ID), {
       title: { "zh-CN": "打开提词器", en: "Open Teleprompter" },
+    });
+  }
+
+  if (popOut.available) {
+    ctx.commands.register("pop-out", () => popOut.open(WINDOW_TITLE[currentLocale()]), {
+      title: { "zh-CN": "提词器：在独立窗口打开", en: "Teleprompter: Open in its own window" },
     });
   }
 

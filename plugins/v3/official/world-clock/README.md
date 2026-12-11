@@ -8,6 +8,7 @@
 
 - **岛的展开页**：多出「世界时钟」一页，列出你的城市和当地时间。
 - **收起条**：显示关注城市（★）的时间，点一下打开世界时钟页。
+- **桌面组件**：在「设置 → 外观 → 桌面组件」里加「世界时钟」，桌面上摆着你的城市时间，组件多高就列几个城市；桌面被挡住时停止走秒。
 - **设置 → 插件 → 世界时钟**：管理城市和全部设置。
 - **开放只读数据服务（`fuyu.world-clock/v1`）**：向其他插件、桌面组件和手机端提供 `cities()`、`focused()` 与 `changed` 事件，复用已配置城市列表、关注城市与时间格式。
 
@@ -56,6 +57,7 @@ See the local time in several cities at once, whether it is day or night there, 
 
 - **Island page**: a new "World clock" page listing your cities and their local times.
 - **Collapsed bar**: the time in your starred (★) city; click it to open the World clock page.
+- **Desktop widget**: add "World clock" in Settings → Appearance → Desktop widgets to keep your cities' times on the desktop; a taller widget lists more cities, and it stops ticking while the desktop is covered.
 - **Settings → Plugins → World clock**: manage cities and every setting.
 
 ### How to use it
