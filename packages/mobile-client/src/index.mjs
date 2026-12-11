@@ -4,7 +4,7 @@ export { createIdentity, exportPublicKey, fingerprint, loadIdentity, randomBytes
 export { decodeJson, encodeJson, fromBase64Url, toBase64Url } from "./encoding.mjs";
 export { DesktopGateway } from "./gateway.mjs";
 export { HELLO_ALG, HandshakeError, MAX_CLOCK_SKEW_MS, acceptHello, createHello, finishHello, handshakeKind } from "./handshake.mjs";
-export { LINK_KINDS, PAIRING_PREFIX, PAIRING_TTL_MS, PairingError, candidatesFor, decodePairing, encodePairing } from "./pairing.mjs";
+export { LINK_KINDS, PAIRING_PREFIX, PAIRING_TTL_MS, PairingError, candidatesFor, decodePairing, encodePairing, orderCandidates } from "./pairing.mjs";
 export { DIRECT_TIMEOUT_MS, OVERALL_TIMEOUT_MS, RaceError, raceLinks } from "./race.mjs";
 export { connectDesktopRelay } from "./relayLink.mjs";
 export { RPC_TIMEOUT_MS, RpcClient, RpcError, createRpcError, isRequest } from "./rpc.mjs";

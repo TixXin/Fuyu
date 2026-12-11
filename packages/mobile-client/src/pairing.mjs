@@ -81,3 +81,16 @@ export function candidatesFor(endpoints) {
   if (endpoints.relay) out.push({ kind: "relay", url: endpoints.relay.url, room: endpoints.relay.room, accessCode: endpoints.relay.accessCode });
   return out;
 }
+
+function rank(candidate, last) {
+  if (!last?.kind || candidate.kind !== last.kind) return 2;
+  return last.url && candidate.url === last.url ? 0 : 1;
+}
+
+export function orderCandidates(candidates, { network = "unknown", last = null } = {}) {
+  const offLan = candidates.filter((candidate) => candidate.kind !== "lan");
+  const usable = network === "cellular" && offLan.length ? offLan : [...candidates];
+  const known = (value) => value && value !== "unknown";
+  if (known(last?.network) && known(network) && last.network !== network) return usable;
+  return usable.map((candidate, index) => ({ candidate, index, rank: rank(candidate, last) })).sort((a, b) => a.rank - b.rank || a.index - b.index).map((entry) => entry.candidate);
+}

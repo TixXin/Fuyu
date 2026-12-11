@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:net";
 import { test } from "node:test";
 import { connectDesktopRelay, createIdentity, DesktopGateway, encodePairing } from "../../../packages/mobile-client/src/index.mjs";
 import { startDirectServer } from "../../../packages/mobile-client/src/node/index.mjs";
@@ -20,7 +21,21 @@ async function waitFor(check, timeoutMs = 5000) {
   }
 }
 
-async function desktopRig(t, { direct = true } = {}) {
+async function silentPort(t) {
+  const sockets = new Set();
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    for (const socket of sockets) socket.destroy();
+    server.close();
+  });
+  return server.address().port;
+}
+
+async function desktopRig(t, { direct = true, lanUrl } = {}) {
   const identity = await createIdentity();
   const desktop = { id: "desk-rig-0001", name: "Rig Mac" };
   const gateway = new DesktopGateway({
@@ -58,7 +73,7 @@ async function desktopRig(t, { direct = true } = {}) {
   const { token, expiresAt } = gateway.createPairingToken();
   const code = encodePairing({
     desktop: { id: desktop.id, publicKey: identity.publicKey, name: desktop.name },
-    endpoints: { lan: [`ws://127.0.0.1:${directPort}/ws`], relay: { url: relayUrl, room } },
+    endpoints: { lan: [lanUrl ?? `ws://127.0.0.1:${directPort}/ws`], relay: { url: relayUrl, room } },
     token,
     expiresAt,
   });
@@ -124,6 +139,21 @@ test("with the direct port closed, coming back reaches the desktop through the r
   assert.equal(sample.link, "relay");
   assert.ok(sample.ms !== null && sample.ms < RESUME_BUDGET_MS, `resumed in ${sample.ms} ms`);
   assert.deepEqual(await phone.rpc.request("echo", { via: "relay" }), { via: "relay" });
+});
+
+test("a phone that last came in through the relay tries the relay first, so a LAN address that hangs costs nothing", async (t) => {
+  const rig = await desktopRig(t, { lanUrl: `ws://127.0.0.1:${await silentPort(t)}/ws` });
+  const phone = await pairedPhone(t, rig);
+  assert.equal(phone.snapshot().link, "relay");
+  assert.equal(phone.snapshot().paired.lastLink.kind, "relay");
+
+  phone.setActive(false);
+  killSocket(phone);
+  await waitFor(() => phone.snapshot().state === "offline");
+
+  const sample = await backFromBackground(phone);
+  assert.equal(sample.link, "relay");
+  assert.ok(sample.ms !== null && sample.ms < 1000, `resumed in ${sample.ms} ms, the hanging LAN address alone would hold it 1500 ms`);
 });
 
 test("a short trip to the background keeps the live link instead of dialing again", async (t) => {
