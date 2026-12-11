@@ -161,6 +161,53 @@
 - 手动安装、没有「信任它」的插件用不了 `ctx.process`，也不下载它的程序。
 - `fuyu-plugin check` 查这些字段，错误码见[检查码](errors.md)里 `binary-` 和 `runtime` 开头的几条，以及 `process-experimental`、`process-inject`、`process-undeclared`、`process-unused`。
 
+#### 示例：转码一个文件
+
+宿主部分：
+
+```js
+export const name = "convert";
+export const inject = ["process"];
+
+export function apply(ctx) {
+  ctx.clients.handle("convert", async ({ input, output }) => {
+    if (ctx.process.status("ffmpeg").state === "unsupported") return { ok: false, reason: "unsupported" };
+    const result = await ctx.process.run("ffmpeg", ["-y", "-i", input, output], { timeoutMs: 10 * 60_000 });
+    return { ok: result.code === 0, log: result.stderr.slice(-2000) };
+  });
+}
+```
+
+插件仓库里发布程序的工作流（`.github/workflows/binaries.yml`），推 `bin-*` 标签时跑。上游文件按固定的 sha256 下载，对不上就失败；`attest-build-provenance` 给上传的每个文件签出处证明：
+
+```yaml
+name: Binaries
+on:
+  push:
+    tags: ["bin-*"]
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch upstream at a pinned hash
+        run: |
+          curl -fsSL -o ffmpeg-win32-x64.zip "https://example.com/ffmpeg-7.1-win64.zip"
+          echo "<上游文件的 sha256>  ffmpeg-win32-x64.zip" | sha256sum -c -
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ffmpeg-win32-x64.zip
+      - run: gh release create "$GITHUB_REF_NAME" ffmpeg-win32-x64.zip --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+```
+
+发布后把 `sha256sum ffmpeg-win32-x64.zip` 的结果写进清单的 `targets.win32-x64.sha256`，`source` 写 `https://github.com/<你>/<仓库>/releases/download/bin-…/`。打这个标签的提交要在之后提交上架的那个提交的历史里。
+
 ### 不在清单里的
 
 | 东西 | 在哪 |
