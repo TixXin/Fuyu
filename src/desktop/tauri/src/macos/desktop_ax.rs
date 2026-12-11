@@ -13,7 +13,10 @@ use objc2_core_graphics::{
 };
 
 use crate::computer_control::{
-    is_interactive_role, is_text_role, next_depth, Bounds, MAX_RAW_DEPTH, NativeAction, NativeError, NativeNode, NativeWindow, SnapshotLimits,
+    guards::RefTarget,
+    is_interactive_role, is_text_role,
+    matching::{locate, still_matches},
+    next_depth, Bounds, MAX_RAW_DEPTH, NativeAction, NativeError, NativeNode, NativeWindow, SnapshotLimits,
 };
 
 use super::{accessibility, apps, fullscreen::{bounds, number}, screen_capture};
@@ -107,6 +110,24 @@ pub(crate) fn window(id: u64) -> Option<NativeWindow> {
 }
 
 struct Node(CFRetained<CFType>);
+
+#[derive(Clone)]
+pub(crate) struct ElementId(CFRetained<CFType>);
+
+unsafe impl Send for ElementId {}
+unsafe impl Sync for ElementId {}
+
+impl PartialEq for ElementId {
+    fn eq(&self, other: &Self) -> bool {
+        *self.0 == *other.0
+    }
+}
+
+impl std::fmt::Debug for ElementId {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ElementId")
+    }
+}
 
 impl Node {
     fn application(pid: i32) -> Option<Self> {
@@ -258,6 +279,7 @@ fn read_node(element: &Node, names: &CFArray, path: Vec<u32>) -> Option<(NativeN
         bounds: Bounds { x: origin.x, y: origin.y, width: size.width, height: size.height },
         enabled: as_flag(field(5).as_deref()).unwrap_or(true),
         focused: as_flag(field(6).as_deref()).unwrap_or(false),
+        identity: Some(ElementId(element.0.clone())),
     };
     Some((node, children))
 }
@@ -269,28 +291,52 @@ fn keep(node: &NativeNode, interactive_only: bool) -> bool {
     !interactive_only && matches!(node.role.as_str(), "text" | "heading" | "image") && !node.name.trim().is_empty()
 }
 
-fn walk(element: &Node, names: &CFArray, path: Vec<u32>, depth: u32, limits: &SnapshotLimits, out: &mut Vec<NativeNode>) {
-    if out.len() >= limits.max_nodes {
-        return;
+struct Walk<'a> {
+    names: &'a CFArray,
+    limits: &'a SnapshotLimits,
+    ancestors: Vec<CFRetained<CFType>>,
+    out: Vec<NativeNode>,
+}
+
+impl Walk<'_> {
+    fn loops_back(&self, child: &Node) -> bool {
+        self.ancestors.iter().any(|ancestor| **ancestor == *child.0)
     }
-    let Some((node, children)) = read_node(element, names, path.clone()) else {
-        return;
-    };
-    let depth = next_depth(depth, &node.role, &node.name);
-    if !path.is_empty() && keep(&node, limits.interactive_only) {
-        out.push(node);
-    }
-    if depth >= limits.max_depth || path.len() as u32 >= MAX_RAW_DEPTH {
-        return;
-    }
-    for (index, child) in children.into_iter().enumerate() {
-        if out.len() >= limits.max_nodes {
+
+    fn visit(&mut self, element: &Node, path: Vec<u32>, depth: u32) {
+        if self.out.len() >= self.limits.max_nodes {
             return;
         }
-        let mut next = path.clone();
-        next.push(u32::try_from(index).unwrap_or(u32::MAX));
-        walk(&child, names, next, depth, limits, out);
+        let Some((node, children)) = read_node(element, self.names, path.clone()) else {
+            return;
+        };
+        let depth = next_depth(depth, &node.role, &node.name);
+        if !path.is_empty() && keep(&node, self.limits.interactive_only) {
+            self.out.push(node);
+        }
+        if depth >= self.limits.max_depth || path.len() as u32 >= MAX_RAW_DEPTH {
+            return;
+        }
+        self.ancestors.push(element.0.clone());
+        for (index, child) in children.into_iter().enumerate() {
+            if self.out.len() >= self.limits.max_nodes {
+                break;
+            }
+            if self.loops_back(&child) {
+                continue;
+            }
+            let mut next = path.clone();
+            next.push(u32::try_from(index).unwrap_or(u32::MAX));
+            self.visit(&child, next, depth);
+        }
+        self.ancestors.pop();
     }
+}
+
+fn walk(root: &Node, names: &CFArray, limits: &SnapshotLimits) -> Vec<NativeNode> {
+    let mut walk = Walk { names, limits, ancestors: Vec::new(), out: Vec::new() };
+    walk.visit(root, Vec::new(), 0);
+    walk.out
 }
 
 fn awaken(app: &Node, pid: i32) -> bool {
@@ -341,28 +387,17 @@ fn field_names() -> CFRetained<CFArray<CFString>> {
 pub(crate) fn snapshot(native: &NativeWindow, limits: &SnapshotLimits) -> Result<Vec<NativeNode>, NativeError> {
     let (root, awakened) = window_element(native)?;
     let names = field_names();
-    let mut nodes = Vec::new();
-    walk(&root, names.as_opaque(), Vec::new(), 0, limits, &mut nodes);
+    let mut nodes = walk(&root, names.as_opaque(), limits);
     if awakened && nodes.len() < SPARSE_TREE {
         for _ in 0..ELECTRON_WARMUP_TRIES {
             thread::sleep(ELECTRON_WARMUP);
-            nodes.clear();
-            walk(&root, names.as_opaque(), Vec::new(), 0, limits, &mut nodes);
+            nodes = walk(&root, names.as_opaque(), limits);
             if nodes.len() >= SPARSE_TREE {
                 break;
             }
         }
     }
     Ok(nodes)
-}
-
-fn resolve(root: Node, path: &[u32]) -> Result<Node, NativeError> {
-    let mut current = root;
-    for index in path {
-        let next = current.children().into_iter().nth(*index as usize).ok_or(NativeError::Stale)?;
-        current = next;
-    }
-    Ok(current)
 }
 
 fn act_status(status: i32) -> Result<(), NativeError> {
@@ -374,12 +409,12 @@ fn act_status(status: i32) -> Result<(), NativeError> {
     }
 }
 
-pub(crate) fn act(native: &NativeWindow, path: &[u32], role: &str, action: &NativeAction) -> Result<(), NativeError> {
+pub(crate) fn act(native: &NativeWindow, target: &RefTarget, action: &NativeAction) -> Result<(), NativeError> {
     let (root, _) = window_element(native)?;
-    let element = resolve(root, path)?;
+    let element = locate(root, &target.path, Node::children).ok_or(NativeError::Stale)?;
     let names = field_names();
-    let (current, _) = read_node(&element, names.as_opaque(), path.to_vec()).ok_or(NativeError::Stale)?;
-    if current.role != role {
+    let (current, _) = read_node(&element, names.as_opaque(), target.path.clone()).ok_or(NativeError::Stale)?;
+    if !still_matches(target, native, &current) {
         return Err(NativeError::Stale);
     }
     match action {
@@ -396,6 +431,27 @@ pub(crate) fn act(native: &NativeWindow, path: &[u32], role: &str, action: &Nati
     }
 }
 
+#[cfg(test)]
+pub(crate) fn static_texts(native: &NativeWindow) -> Vec<String> {
+    let Ok((root, _)) = window_element(native) else {
+        return Vec::new();
+    };
+    let mut texts = Vec::new();
+    let mut stack = vec![root];
+    let mut visited = 0;
+    while let Some(node) = stack.pop() {
+        visited += 1;
+        if visited > 2000 {
+            break;
+        }
+        if node.copy("AXRole").ok().and_then(|role| as_text(Some(&role))).as_deref() == Some("AXStaticText") {
+            texts.extend(node.copy("AXValue").ok().and_then(|value| as_text(Some(&value))));
+        }
+        stack.extend(node.children());
+    }
+    texts
+}
+
 pub(crate) fn capture(native: &NativeWindow) -> Result<(u32, u32, Vec<u8>), NativeError> {
     if !screen_capture::has_access() {
         return Err(NativeError::NoAccess);
@@ -407,7 +463,19 @@ pub(crate) fn capture(native: &NativeWindow) -> Result<(u32, u32, Vec<u8>), Nati
 
 #[cfg(test)]
 mod tests {
-    use super::role_name;
+    use super::{role_name, ElementId};
+    use objc2_core_foundation::{CFRetained, CFString, CFType};
+
+    fn id(text: &str) -> ElementId {
+        let value: CFRetained<CFType> = CFString::from_str(text).into();
+        ElementId(value)
+    }
+
+    #[test]
+    fn element_ids_compare_by_cf_equality() {
+        assert_eq!(id("button-7"), id("button-7"));
+        assert_ne!(id("button-7"), id("button-8"));
+    }
 
     #[test]
     fn maps_ax_roles_to_shared_role_names() {

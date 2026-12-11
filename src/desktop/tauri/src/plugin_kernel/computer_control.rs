@@ -138,13 +138,19 @@ pub(crate) struct ActGate<'a> {
     pub(crate) action: &'a str,
 }
 
-fn deny(store: &mut GrantStore, gate: &ActGate, now_ms: i64, code: ComputerErrorCode) -> ComputerErrorCode {
+fn deny(
+    store: &mut GrantStore,
+    gate: &ActGate,
+    now_ms: i64,
+    code: ComputerErrorCode,
+    outcome: SystemControlAuditOutcome,
+) -> ComputerErrorCode {
     store.record_audit(SystemControlAuditEntry {
         at: now_ms,
         plugin_id: gate.plugin_id.to_owned(),
         scope: SystemControlScope::Computer,
         action: gate.action.to_owned(),
-        outcome: SystemControlAuditOutcome::Denied,
+        outcome,
         target: gate.window.map(|window| window.app_name.clone()),
     });
     code
@@ -159,19 +165,19 @@ pub(crate) fn gate_act(
     now_ms: i64,
 ) -> Result<RefTarget, ComputerErrorCode> {
     if gate.restricted_host {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::NoPermission));
+        return Err(deny(store, gate, now_ms, ComputerErrorCode::NoPermission, SystemControlAuditOutcome::Denied));
     }
     let Some(window) = gate.window else {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::WindowGone));
+        return Err(deny(store, gate, now_ms, ComputerErrorCode::WindowGone, SystemControlAuditOutcome::Failed));
     };
     if guards::is_restricted_app(window, gate.own_pid) {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::RestrictedApp));
+        return Err(deny(store, gate, now_ms, ComputerErrorCode::RestrictedApp, SystemControlAuditOutcome::RestrictedApp));
     }
     if gate.locked {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::ScreenLocked));
+        return Err(deny(store, gate, now_ms, ComputerErrorCode::ScreenLocked, SystemControlAuditOutcome::ScreenLocked));
     }
     if gate.stopped {
-        return Err(deny(store, gate, now_ms, ComputerErrorCode::NoPermission));
+        return Err(deny(store, gate, now_ms, ComputerErrorCode::NoPermission, SystemControlAuditOutcome::Stopped));
     }
     store
         .check_write_on(
@@ -267,6 +273,9 @@ fn host_snapshot(
     interactive_only: Option<bool>,
 ) -> Result<HostComputerSnapshot, ServeError> {
     let plugin_id = require_plugin_id(&plugin_id)?;
+    if crate::platform::session::is_locked() {
+        return Err(code_error(ComputerErrorCode::ScreenLocked, "The screen is locked."));
+    }
     let window = readable_window(window_id)?;
     let limits = SnapshotLimits {
         max_depth: max_depth.unwrap_or(DEFAULT_DEPTH).clamp(1, MAX_DEPTH),
@@ -277,7 +286,7 @@ fn host_snapshot(
     let nodes = desktop_ax::snapshot(&window, &limits).map_err(native_error)?;
     let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     let truncated = nodes.len() >= limits.max_nodes;
-    let generation_id = REFS.lock().unwrap_or_else(PoisonError::into_inner).record(plugin_id, window.id, &nodes);
+    let generation_id = REFS.lock().unwrap_or_else(PoisonError::into_inner).record(plugin_id, &window, &nodes);
     let nodes = nodes
         .into_iter()
         .enumerate()
@@ -349,8 +358,12 @@ fn host_act(
     let Some(window) = window else {
         return Ok(failed(ComputerErrorCode::WindowGone));
     };
-    let outcome = desktop_ax::act(&window, &target.path, &target.role, &native_action);
-    let audit = if outcome.is_ok() { SystemControlAuditOutcome::Succeeded } else { SystemControlAuditOutcome::Failed };
+    let outcome = desktop_ax::act(&window, &target, &native_action);
+    let audit = match outcome {
+        Ok(()) => SystemControlAuditOutcome::Succeeded,
+        Err(NativeError::Stale) => SystemControlAuditOutcome::Stale,
+        Err(_) => SystemControlAuditOutcome::Failed,
+    };
     with_grants(|store| {
         store.record_audit(SystemControlAuditEntry {
             at: unix_millis(),

@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use serde::Serialize;
 
-use super::{NativeNode, NativeWindow};
+use super::{Bounds, ElementId, NativeNode, NativeWindow};
 
 const MAX_GENERATIONS: usize = 16;
 
@@ -94,11 +94,27 @@ pub(crate) fn is_restricted_app(window: &NativeWindow, own_pid: u32) -> bool {
     BLOCKED_NAMES.iter().any(|blocked| name.contains(blocked))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct RefTarget {
     pub(crate) path: Vec<u32>,
     pub(crate) role: String,
     pub(crate) name: String,
+    pub(crate) bounds: Bounds,
+    pub(crate) origin: (f64, f64),
+    pub(crate) identity: Option<ElementId>,
+}
+
+impl RefTarget {
+    pub(crate) fn of(window: &NativeWindow, node: &NativeNode) -> Self {
+        Self {
+            path: node.path.clone(),
+            role: node.role.clone(),
+            name: node.name.clone(),
+            bounds: node.bounds,
+            origin: (window.bounds.x, window.bounds.y),
+            identity: node.identity.clone(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -129,7 +145,8 @@ impl RefTable {
         Self { next: 0, generations: VecDeque::new() }
     }
 
-    pub(crate) fn record(&mut self, plugin_id: &str, window_id: u64, nodes: &[NativeNode]) -> String {
+    pub(crate) fn record(&mut self, plugin_id: &str, window: &NativeWindow, nodes: &[NativeNode]) -> String {
+        let window_id = window.id;
         self.next += 1;
         let id = format!("g{}", self.next);
         self.generations
@@ -138,10 +155,7 @@ impl RefTable {
             id: id.clone(),
             plugin_id: plugin_id.to_owned(),
             window_id,
-            refs: nodes
-                .iter()
-                .map(|node| RefTarget { path: node.path.clone(), role: node.role.clone(), name: node.name.clone() })
-                .collect(),
+            refs: nodes.iter().map(|node| RefTarget::of(window, node)).collect(),
         });
         while self.generations.len() > MAX_GENERATIONS {
             self.generations.pop_front();

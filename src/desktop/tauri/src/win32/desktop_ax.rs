@@ -9,14 +9,19 @@ use windows::{
     core::{BOOL, BSTR},
     Win32::{
         Foundation::{HWND, LPARAM},
+        System::{
+            Com::SAFEARRAY,
+            Ole::{SafeArrayGetElement, SafeArrayGetLBound, SafeArrayGetUBound},
+            Variant::{VariantClear, VT_ARRAY, VT_I4},
+        },
         UI::{
             Accessibility::{
                 IUIAutomation, IUIAutomationElement, IUIAutomationExpandCollapsePattern, IUIAutomationInvokePattern,
                 IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, IUIAutomationValuePattern,
                 TreeScope_Subtree, UIA_BoundingRectanglePropertyId, UIA_ControlTypePropertyId,
                 UIA_ExpandCollapsePatternId, UIA_HasKeyboardFocusPropertyId, UIA_InvokePatternId,
-                UIA_IsEnabledPropertyId, UIA_NamePropertyId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
-                UIA_ValuePatternId, UIA_ValueValuePropertyId,
+                UIA_IsEnabledPropertyId, UIA_NamePropertyId, UIA_RuntimeIdPropertyId, UIA_SelectionItemPatternId,
+                UIA_TogglePatternId, UIA_ValuePatternId, UIA_ValueValuePropertyId,
             },
             WindowsAndMessaging::{EnumChildWindows, IsWindow, OBJID_CLIENT, WM_GETOBJECT},
         },
@@ -24,7 +29,10 @@ use windows::{
 };
 
 use crate::computer_control::{
-    is_interactive_role, is_text_role, next_depth, Bounds, MAX_RAW_DEPTH, NativeAction, NativeError, NativeNode, NativeWindow, SnapshotLimits,
+    guards::RefTarget,
+    is_interactive_role, is_text_role,
+    matching::{locate, still_matches},
+    next_depth, Bounds, MAX_RAW_DEPTH, NativeAction, NativeError, NativeNode, NativeWindow, SnapshotLimits,
 };
 
 use super::{com::ComApartment, dwm, graphics_capture, process, uia_list, window};
@@ -36,6 +44,9 @@ const SPARSE_TREE: usize = 4;
 const CAPTURE_WAIT: Duration = Duration::from_millis(1500);
 
 static WARMED: Mutex<Option<HashSet<u32>>> = Mutex::new(None);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ElementId(Vec<i32>);
 
 fn first_look(pid: u32) -> bool {
     let mut warmed = WARMED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -147,6 +158,33 @@ fn cached_value(element: &IUIAutomationElement) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
+fn int_array(array: *const SAFEARRAY) -> Option<Vec<i32>> {
+    if array.is_null() {
+        return None;
+    }
+    unsafe {
+        let lower = SafeArrayGetLBound(array, 1).ok()?;
+        let upper = SafeArrayGetUBound(array, 1).ok()?;
+        let mut ids = Vec::new();
+        for index in lower..=upper {
+            let mut value = 0i32;
+            SafeArrayGetElement(array, &index, (&mut value as *mut i32).cast()).ok()?;
+            ids.push(value);
+        }
+        Some(ids)
+    }
+}
+
+fn cached_identity(element: &IUIAutomationElement) -> Option<ElementId> {
+    unsafe {
+        let mut variant = element.GetCachedPropertyValue(UIA_RuntimeIdPropertyId).ok()?;
+        let inner = &variant.Anonymous.Anonymous;
+        let ids = if inner.vt == (VT_ARRAY | VT_I4) { int_array(inner.Anonymous.parray) } else { None };
+        let _ = VariantClear(&mut variant);
+        ids.filter(|ids| !ids.is_empty()).map(ElementId)
+    }
+}
+
 fn read_node(element: &IUIAutomationElement, path: Vec<u32>) -> NativeNode {
     let control_type = unsafe { element.CachedControlType() }.map(|id| id.0).unwrap_or(0);
     let role = role_name(control_type).to_owned();
@@ -165,6 +203,7 @@ fn read_node(element: &IUIAutomationElement, path: Vec<u32>) -> NativeNode {
         },
         enabled: unsafe { element.CachedIsEnabled() }.map(|flag| flag.as_bool()).unwrap_or(true),
         focused: unsafe { element.CachedHasKeyboardFocus() }.map(|flag| flag.as_bool()).unwrap_or(false),
+        identity: cached_identity(element),
         role,
     }
 }
@@ -216,6 +255,7 @@ fn cached_root(automation: &IUIAutomation, hwnd: HWND) -> Result<IUIAutomationEl
             UIA_IsEnabledPropertyId,
             UIA_HasKeyboardFocusPropertyId,
             UIA_ValueValuePropertyId,
+            UIA_RuntimeIdPropertyId,
         ] {
             let _ = request.AddProperty(property);
         }
@@ -290,15 +330,12 @@ fn press(element: &IUIAutomationElement) -> Result<(), NativeError> {
     Err(NativeError::Unsupported)
 }
 
-pub(crate) fn act(native: &NativeWindow, path: &[u32], role: &str, action: &NativeAction) -> Result<(), NativeError> {
+pub(crate) fn act(native: &NativeWindow, target: &RefTarget, action: &NativeAction) -> Result<(), NativeError> {
     let hwnd = live(native)?;
     let _com = ComApartment::multithreaded().ok();
     let automation = unsafe { uia_list::automation() }.map_err(|error| NativeError::Failed(error.message()))?;
-    let mut element = cached_root(&automation, hwnd)?;
-    for index in path {
-        element = children(&element).into_iter().nth(*index as usize).ok_or(NativeError::Stale)?;
-    }
-    if read_node(&element, path.to_vec()).role != role {
+    let element = locate(cached_root(&automation, hwnd)?, &target.path, children).ok_or(NativeError::Stale)?;
+    if !still_matches(target, native, &read_node(&element, target.path.clone())) {
         return Err(NativeError::Stale);
     }
     match action {

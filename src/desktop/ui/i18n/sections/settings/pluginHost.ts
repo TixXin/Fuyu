@@ -140,6 +140,10 @@ export type SettingsPluginHostText = {
       denied: string;
       rateLimited: string;
       failed: string;
+      screenLocked: string;
+      restrictedApp: string;
+      stopped: string;
+      stale: string;
     };
     scopes: {
       audio: { title: string; description: string };
@@ -336,6 +340,10 @@ export const zhCN: SettingsPluginHostText = {
       denied: "未授权已拦截",
       rateLimited: "触发限速",
       failed: "执行失败",
+      screenLocked: "锁屏中已拦截",
+      restrictedApp: "受保护应用已拦截",
+      stopped: "已急停，已拦截",
+      stale: "界面已变，未执行",
     },
     scopes: {
       audio: {
@@ -553,6 +561,10 @@ export const en: SettingsPluginHostText = {
       denied: "Blocked (not granted)",
       rateLimited: "Rate limited",
       failed: "Failed",
+      screenLocked: "Blocked (screen locked)",
+      restrictedApp: "Blocked (protected app)",
+      stopped: "Blocked (stopped)",
+      stale: "Not run (screen changed)",
     },
     scopes: {
       audio: {
