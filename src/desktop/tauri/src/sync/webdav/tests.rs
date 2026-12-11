@@ -598,6 +598,7 @@ fn legacy_folder_config_loads_compatibly_and_webdav_config_never_writes_password
         }),
         categories: legacy.categories.clone(),
         optional_groups: Vec::new(),
+        plugin_secrets: false,
     }
     .normalized();
     config::save(&dir, &webdav_cfg).unwrap();

@@ -19,12 +19,14 @@ function SyncCategoryTile({
   state,
   message,
   busy,
+  locked,
   onToggle,
 }: {
   category: SyncCategory;
   state: CategoryState;
   message: string | null;
   busy: boolean;
+  locked: boolean;
   onToggle: (category: SyncCategory, checked: boolean) => void;
 }) {
   const id = useId();
@@ -41,7 +43,7 @@ function SyncCategoryTile({
           className="sync-tile__box"
           type="checkbox"
           checked={checked}
-          disabled={busy}
+          disabled={busy || (locked && !checked)}
           onChange={(event) => onToggle(category, event.currentTarget.checked)}
         />
         <span className="settings-row__text sync-tile__text">
@@ -53,6 +55,7 @@ function SyncCategoryTile({
         <span className={`sync-badge sync-badge--${tone}`}>{text.states[state]}</span>
       </label>
       {message ? <p className="sync-tile__error" role="alert">{message}</p> : null}
+      {locked && !message ? <p className="sync-tile__note">{text.needsEncryption}</p> : null}
     </div>
   );
 }
@@ -81,6 +84,7 @@ export function SyncCategoriesSection({
               state={current?.state ?? "waiting"}
               message={current?.message ?? null}
               busy={busy}
+              locked={category === "pluginSecrets" && status.encryption?.state !== "unlocked"}
               onToggle={onToggle}
             />
           );

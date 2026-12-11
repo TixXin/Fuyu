@@ -32,16 +32,18 @@ pub enum SyncCategory {
     Settings,
     Presets,
     ClipFavorites,
+    PluginSecrets,
 }
 
 impl SyncCategory {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Todos,
         Self::Snippets,
         Self::Links,
         Self::Settings,
         Self::Presets,
         Self::ClipFavorites,
+        Self::PluginSecrets,
     ];
 
     pub(crate) const DEFAULT_ON: [Self; 5] = [
@@ -60,7 +62,12 @@ impl SyncCategory {
             Self::Settings => "settings",
             Self::Presets => "presets",
             Self::ClipFavorites => "clip-favorites",
+            Self::PluginSecrets => "plugin-secrets",
         }
+    }
+
+    pub(crate) fn needs_encryption(self) -> bool {
+        self == Self::PluginSecrets
     }
 }
 
@@ -79,6 +86,8 @@ pub struct SyncConfig {
     pub categories: Vec<SyncCategory>,
     #[serde(default)]
     pub optional_groups: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plugin_secrets: bool,
 }
 
 fn default_categories() -> Vec<SyncCategory> {
@@ -94,6 +103,7 @@ impl Default for SyncConfig {
             webdav: None,
             categories: default_categories(),
             optional_groups: Vec::new(),
+            plugin_secrets: false,
         }
     }
 }
@@ -132,6 +142,10 @@ impl SyncConfig {
             }
         };
         self.backend = Some(resolved_backend);
+        if self.categories.contains(&SyncCategory::PluginSecrets) {
+            self.plugin_secrets = true;
+            self.categories.retain(|category| *category != SyncCategory::PluginSecrets);
+        }
         self.categories.sort_unstable();
         self.categories.dedup();
         let known = &super::settings_meta::whitelist().optional_groups;
@@ -172,7 +186,10 @@ impl SyncConfig {
     }
 
     pub(crate) fn enabled(&self, category: SyncCategory) -> bool {
-        self.categories.contains(&category)
+        match category {
+            SyncCategory::PluginSecrets => self.plugin_secrets,
+            _ => self.categories.contains(&category),
+        }
     }
 }
 

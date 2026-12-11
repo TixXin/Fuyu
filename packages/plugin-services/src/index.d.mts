@@ -27,6 +27,7 @@ export * from "./services/media.mjs";
 export * from "./services/messages.mjs";
 export * from "./services/mobileGrants.mjs";
 export * from "./services/pluginConfig.mjs";
+export * from "./services/pluginStorage.mjs";
 export * from "./services/pluginWindows.mjs";
 export * from "./services/pointerMonitor.mjs";
 export * from "./services/reminders.mjs";
@@ -72,6 +73,7 @@ export declare const SERVICES: readonly [
   "messages/v1",
   "mobile-grants/v1",
   "plugin-config/v1",
+  "plugin-storage/v1",
   "plugin-windows/v1",
   "pointer-monitor/v1",
   "reminders/v1",

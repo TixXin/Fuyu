@@ -1,6 +1,8 @@
 pub(crate) mod clip_favorites;
 pub(crate) mod links;
 pub(crate) mod plugin_roster;
+pub(crate) mod plugin_secrets;
+pub(crate) mod plugin_storage;
 pub(crate) mod settings;
 pub(crate) mod snippets;
 pub(crate) mod todos;
@@ -20,6 +22,10 @@ pub(crate) trait Category {
     }
 
     fn tidy(&self, _doc: &mut Doc, _tick: &mut dyn FnMut() -> Hlc) {}
+
+    fn base(&self, merged: &Doc) -> Doc {
+        merged.clone()
+    }
 }
 
 pub(crate) fn zero(device: &str) -> Hlc {

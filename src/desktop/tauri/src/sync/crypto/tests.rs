@@ -222,6 +222,7 @@ fn exercise_full_migration_and_sync(name: &str, backend_a: &dyn Backend, backend
         webdav: None,
         categories: vec![SyncCategory::Todos],
         optional_groups: Vec::new(),
+        plugin_secrets: false,
     };
     let mut status = SyncStatus::new(&cfg, Some(b.id.clone()), false, false);
     status.finish(locked_round, None, &b.id, 1_800_000_011_000);

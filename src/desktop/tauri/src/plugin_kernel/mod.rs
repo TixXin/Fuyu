@@ -31,7 +31,7 @@ pub(crate) mod pointer_monitor;
 pub(crate) mod protocol;
 pub(crate) mod restricted;
 mod safe_mode;
-mod secrets;
+pub(crate) mod secrets;
 pub(crate) mod selection;
 pub(crate) mod selection_grants;
 pub(crate) mod system_control;

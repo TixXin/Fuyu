@@ -150,6 +150,24 @@ export interface KeyBindingEvent {
 
 export type KeyBindingHandler = { bivarianceHack(event: KeyBindingEvent): boolean | void }["bivarianceHack"];
 
+export interface PluginStorageChange {
+  values: Record<string, Json>;
+  /** `"plugin"` when this plugin wrote it, `"sync"` when it came from another device. */
+  origin: "plugin" | "sync";
+}
+
+export interface PluginStorageApi {
+  get<T extends Json = Json>(key: string): T | undefined;
+  keys(): string[];
+  all(): Record<string, Json>;
+  /** Stores `value` under `key`; `undefined` deletes it. */
+  set(key: string, value: Json | undefined): Promise<void>;
+  /** Whether there was a value to delete. */
+  delete(key: string): Promise<boolean>;
+  clear(): Promise<void>;
+  onChange(listener: (change: PluginStorageChange) => void): () => Promise<void>;
+}
+
 export interface KeysApi {
   /**
    * From Fuyu 0.3.17-beta.6, window code only. `combo` is keys joined by `+`, such as `"Mod+K"`, `"Shift+Enter"`,
@@ -201,6 +219,13 @@ declare module "cordis" {
       reset<T extends Record<string, any> = Record<string, Json>>(): Promise<T>;
       onChange<T extends Record<string, any> = Record<string, Json>>(listener: (values: T) => void): () => Promise<void>;
     };
+    /**
+     * From Fuyu 0.3.17-beta.6, host code only: a small key-value store of this plugin's own, which Fuyu syncs to the
+     * user's other devices along with the settings. Keys are 1-128 characters, values are JSON, and one plugin keeps
+     * at most 32 KB (`set` fails with `too-large` past it). Do not put secrets here: use `secrets/v1`. Files under
+     * `ctx.dataDir` do not sync. Check `typeof ctx.storage?.get === "function"` to support older Fuyu.
+     */
+    storage: PluginStorageApi;
     /**
      * The app's current interface language (`"zh-CN"` or `"en"`). Window code can read it directly; host code lists
      * `"locale"` in `inject` (or as an optional injection to stay compatible with older versions of the app).

@@ -140,6 +140,7 @@ fn put_record(doc: &mut Doc, whitelist: &Whitelist, local: &Local, spot: &Record
         let value = match name.as_str() {
             PRESETS_KEY => settings_meta::syncable_preset(whitelist, item),
             super::plugin_roster::KEY => super::plugin_roster::syncable(item),
+            super::plugin_storage::KEY => super::plugin_storage::syncable(item),
             _ => item.clone(),
         };
         let updated_at = stamps.items.get(id).cloned().unwrap_or_else(|| zero(device));
@@ -222,6 +223,7 @@ fn rebuild_record(merged: &Doc, local: &Local, spot: &RecordSpot) -> (Option<Val
             match name.as_str() {
                 PRESETS_KEY => overlay_preset(kept, value),
                 super::plugin_roster::KEY => super::plugin_roster::syncable(value),
+                super::plugin_storage::KEY => super::plugin_storage::syncable(value),
                 _ => (*value).clone(),
             }
         })

@@ -5,6 +5,7 @@ use crate::{
     sync::{
         backend::{is_ignored_name, Backend, BackendError},
         codec::{self, Cipher},
+        config::SyncCategory,
         device,
         layout::{self, Meta, DEVICES_DIR, META_FILE, SCHEMA_VERSION},
     },
@@ -142,7 +143,12 @@ pub(crate) fn migrate_remote_to_plain(backend: &dyn Backend, key: &DataKey) -> R
     let cipher = Cipher::Encrypted(key.clone());
     let files = list_all_device_files(backend).map_err(backend_err)?;
     let mut decrypted_files: Vec<(String, Value)> = Vec::with_capacity(files.len());
+    let encrypted_only = format!("/{}.json", SyncCategory::PluginSecrets.name());
     for path in files {
+        if path.ends_with(&encrypted_only) {
+            backend.delete(&path).map_err(backend_err)?;
+            continue;
+        }
         let Some(bytes) = backend.read(&path).map_err(backend_err)? else {
             continue;
         };

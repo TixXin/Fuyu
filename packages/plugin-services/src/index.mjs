@@ -26,6 +26,7 @@ import { mediaV1 } from "./services/media.mjs";
 import { messagesV1 } from "./services/messages.mjs";
 import { MOBILE_GATEWAY_PLUGIN, MOBILE_SURFACE_LEVELS, mobileGrantsV1 } from "./services/mobileGrants.mjs";
 import { pluginConfigV1 } from "./services/pluginConfig.mjs";
+import { pluginStorageV1 } from "./services/pluginStorage.mjs";
 import { pluginWindowsV1 } from "./services/pluginWindows.mjs";
 import { POINTER_MONITOR_SCOPES, pointerMonitorV1 } from "./services/pointerMonitor.mjs";
 import { remindersV1 } from "./services/reminders.mjs";
@@ -83,6 +84,7 @@ export {
   MOBILE_GATEWAY_PLUGIN,
   MOBILE_SURFACE_LEVELS,
   pluginConfigV1,
+  pluginStorageV1,
   pluginWindowsV1,
   pointerMonitorV1,
   POINTER_MONITOR_SCOPES,
@@ -142,6 +144,7 @@ export const SERVICES = Object.freeze([
   messagesV1.name,
   mobileGrantsV1.name,
   pluginConfigV1.name,
+  pluginStorageV1.name,
   pluginWindowsV1.name,
   pointerMonitorV1.name,
   remindersV1.name,

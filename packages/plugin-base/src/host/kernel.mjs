@@ -26,6 +26,7 @@ import { diagnose } from "./diagnose.mjs";
 import { touchDevPlugin, watchDevBuilds } from "./dev-reload.mjs";
 import { recordLogs } from "./logs.mjs";
 import { PluginConfig } from "./plugin-config.mjs";
+import { PluginStorage } from "./plugin-storage.mjs";
 import { DevPerf } from "./perf.mjs";
 import { DEV_WATCHED, watchBuiltins } from "./reload.mjs";
 import { HostLocale } from "./locale.mjs";
@@ -226,6 +227,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   if (rpc && !restricted) commands.attach(rpc);
   const pluginConfig = new PluginConfig({ dataRoot, services, usage });
   pluginConfig.install(ctx);
+  new PluginStorage({ dataRoot, services, usage }).install(ctx);
   if (restricted) {
     for (const name of UNAVAILABLE) {
       installInjectableAccessor(ctx, name, () => {

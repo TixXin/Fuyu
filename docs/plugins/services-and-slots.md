@@ -39,6 +39,7 @@
 | `messages/v1` | `messagesV1` | `messages` | `sources()`、`notify(notice)`、`clear({ source? })` | `changed`、`arrived`、`action` | 查询各消息来源未读状态、推送结构化新消息通知（进收起条预览、横幅与到达面板）、清理未读。`notify` 返回 `{ shown, receivedAt }`：`shown` 是岛上真的显示了这条通知才为 `true`；岛展开着、用户关了插件通知、岛窗口没开、3 秒内没回话或中途关掉时都是 `false`，不报错。宿主代码和窗口代码调用的结果一样，`shown: false` 时可以换别的方式提醒 |
 | `mobile-grants/v1` | `mobileGrantsV1` | `device-events` | `surfaces()`、`grants()`、`audit()`、`authorize({ plugin, device, level, method, bucket? })`、`record({ plugin, device, level, method, outcome })`、`revoke({ plugin, level })` | `changed` | 手机网关的授权关口，第三方插件用不了：`authorize` / `record` / `revoke` 只给 `@fuyu/mobile-bridge` 的宿主代码，浮屿自己的窗口只能读。授权表存 `<fuyuHome>/mobile-surface-grants.json`，只有设置窗口能打开一档；写和控制操作限速（10 秒连续 40 次、离散 5 次）并记最近 100 条审计，控制档在岛上提示，不可被第三方 `replaces` |
 | `plugin-config/v1` | `pluginConfigV1` | 宿主内核 | `list()`、`get({ id })`、`set({ id, values })`、`reset({ id })` | `changed` | 按插件 `fuyu.config` JSON Schema 读取、校验、持久化与重置插件配置（`<dataDir>/<id>/config.json`）。插件（主宿主、受限宿主和插件窗口里的代码）只能 `get` / `set` / `reset` 自己的 `id`，碰别的插件或调 `list()` 回 `forbidden`；宿主内核和浮屿自己的窗口（设置窗口、岛）不受这条限制。`changed` 事件带新值，只送给被改的那个插件（含它的插件窗口）、宿主内核和浮屿自己的窗口，别的插件订阅了也收不到。插件读写自己的设置用 `ctx.config` 更省事 |
+| `plugin-storage/v1` | `pluginStorageV1` | 宿主内核 | `list()`、`get({ id })`、`replace({ id, values })` | `changed`（`{ id, origin }`） | 插件 `ctx.storage` 背后的存储（`<dataDir>/<id>/storage.json`）。插件只能 `get` 自己的；`list()` 和 `replace()` 只给宿主内核和浮屿自己的窗口（岛用它把各插件的存储镜像进设置同步，再把别的设备同步来的写回）。插件读写自己的存储用 `ctx.storage` |
 | `plugin-windows/v1` | `pluginWindowsV1` | 宿主内核 | `getRules({ id })`、`setRules({ id, disallowAlwaysOnTop?, disallowClickThrough?, hideAll? })`、`list({ id? })` | `changed` | 查询当前独立插件窗口状态，以及读写「禁止置顶 / 禁止点击穿透 / 隐藏全部窗口」护栏规则 |
 | `pointer-monitor/v1` | `pointerMonitorV1` | `device-events` | `permissions()`、`setRegions({ regions })`、`subscribe({ throttleMs? })`、`unsubscribe()` | `regionEnter`、`regionLeave`、`move`、`paused` | L2 级受控鼠标热区与节流全局坐标监听（绝不含键盘输入）；仅主宿主代码可调且受限宿主拒绝，需声明 `pointer:region` / `pointer:global` 并在插件详情逐项手动授权（默认关闭），锁屏与密码管理器/系统授权窗/设置页自动静默暂停，活跃监听时岛上常驻提示并支持一键急停撤销，不可被第三方 `replaces` |
 | `reminders/v1` | `remindersV1` | `timer`（主窗口） | `push({ id, source, icon, title, detail?, snoozable? })` | 无 | 往主窗口提醒队列推送一条提醒卡片 |
@@ -50,6 +51,18 @@
 | `timers/v1` | `timersV1` | `timer` | `list()`、`start({ kind, durationMs?, hidden? })`、`pause({ id })`、`resume({ id })`、`extend({ id, byMs? })`、`remove({ id })`、`dismissRinging()`、`adopt({ timers })` | `changed`、`due` | 倒计时、番茄钟与秒表的增删改查及到点事件。插件建的计时带 `owner`（宿主按调用方填，传了也不认；用户建的没有），不隐藏的在计时器页标出插件名；`hidden: true` 的不进计时器页和收起条，到点不响铃、不弹提醒，只发 `due`。插件只能 `pause`、`resume`、`extend`、`remove` 自己建的计时（`owner` 是它），别人的当作不存在：前三个报 `not-found`，`remove` 返回 `{ removed: false }`；插件调 `dismissRinging()` 只删它自己在响的计时（含隐藏的），用户关提醒时删在响且不隐藏的。`list()` 和事件照旧给全部计时；`adopt` 只加进新 id，已有的计时原样不动 |
 | `todos/v1` | `todosV1` | `todos` | `list({ date? })`、`days({ from, to })`、`add({ title, date?, project?, note? })`、`update({ id, title?, completed?, addFocusMinutes? })`、`remove({ id })`、`note({ date? })`、`setNote({ note } \| { append })` | `changed` | 今日待办、未来排期、历史归档与每日笔记读写 |
 | `translator/v1` | `translatorV1` | `ai-services` | `translate(params)`、`rewrite(params)`（流式 `progress`）、`engines()` | `changed` | 文本翻译、流式 AI 改写、查询已配置引擎列表（不含密钥与自定义地址）；关闭快捷翻译不影响 `translator/v1`；第三方声明 `replaces: ["translator/v1"]` 时 `ai-services` 仅让出此服务，`ai/v1` 照常提供 |
+
+插件自己的少量数据想跟着用户换电脑，用 `ctx.storage`（浮屿 0.3.17-beta.6 起，只在宿主代码里）：一个只属于这个插件的键值表，随「设置」类别跨设备同步，也进设置备份。键是 1–128 个字符，值是 JSON，一个插件最多 32 KB，超了 `set` 报 `too-large`；`get` / `keys` / `all` 同步读，`set` / `delete` / `clear` 返回 Promise；`onChange` 收到 `{ values, origin }`，`origin` 是 `"sync"` 时是别的设备同步来的。两台设备都改了同一个插件的存储时，按插件整份取本机后写的那份，不逐键合并。密钥别放这里，用 `secrets/v1`：插件密钥默认不同步，用户在同步设置里打开「插件密钥」并开了端到端加密后，才用同步加密口令加密后同步。`ctx.dataDir` 下插件自己写的文件不同步。老版本浮屿没有 `ctx.storage`，用前判断 `typeof ctx.storage?.get === "function"`。
+
+```js
+export function apply(ctx) {
+  const pinned = ctx.storage.get("pinned") ?? [];
+  ctx.storage.onChange(({ values, origin }) => {
+    if (origin === "sync") render(values.pinned ?? []);
+  });
+  ctx.commands.register("pin", async ({ city }) => ctx.storage.set("pinned", [...pinned, city]));
+}
+```
 
 数据目录里的 `config.json` 会跟着用户走：从市场装的插件，这个文件的内容进用户的设置备份和跨设备同步，换电脑后在插件页一键装回时带过去。所以设置放 `config.json`（用 `fuyu.config` 表单，或自己读写这个文件都行），别的数据放别的文件。三条要知道的：字段名含 `password`、`passwd`、`token`、`secret`、`authcode`、`apikey`、`credential` 的不带，密钥请起这样的名字；整份超过 16 KB 就不带；用户选了「用那边的设置」时，声明了 `fuyu.config` 的插件按字段收到 `ctx.config.onChange`，没声明的会在文件写好后被重启一次，所以启动时要重新读这个文件。
 
@@ -855,6 +868,6 @@ export default function apply(ctx) {
 | 0.3.17-beta.3 | `fuyu.countdown/v1`、`fuyu.pomodoro/v1`、`fuyu.stock/v1`、`fuyu.world-clock/v1` | `settings.layout/v1`（实验接口） | |
 | 0.3.17-beta.4 | `pointer-monitor/v1` | | |
 | 0.3.17-beta.5 | `appearance/v1` | | |
-| 0.3.17-beta.6 | `computer-control/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | | `keys`、`process`、`uri`（后两个是实验接口） |
+| 0.3.17-beta.6 | `computer-control/v1`、`input/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`plugin-storage/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | | `keys`、`process`、`storage`、`uri`（`process`、`uri` 是实验接口） |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。
