@@ -404,6 +404,66 @@
             }
           }
         },
+        "fileHandlers": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "Files this plugin can handle: dropped on the island, offered in the system Open with list and the Handle with Fuyu context-menu entry once the user turns on system integration",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "extensions",
+              "command"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,31}$"
+              },
+              "title": {
+                "type": "object",
+                "required": [
+                  "zh-CN",
+                  "en"
+                ],
+                "properties": {
+                  "zh-CN": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "en": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "extensions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,15}$"
+                },
+                "uniqueItems": true,
+                "minItems": 1,
+                "maxItems": 32,
+                "description": "Lowercase, without the dot; programs and scripts such as exe or bat are refused"
+              },
+              "command": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A command of this plugin with mode run; it gets args { files, source }"
+              },
+              "multiple": {
+                "type": "boolean",
+                "description": "Accept several files in one call; otherwise the picker offers this handler for one file at a time"
+              }
+            }
+          }
+        },
         "experimental": {
           "type": "array",
           "items": {

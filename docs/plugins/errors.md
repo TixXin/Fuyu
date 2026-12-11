@@ -131,6 +131,18 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 写了 `uri:` 条件，但 `fuyu.inject` 里没有 `uri`（告警）：深链能把插件叫起来，插件却收不到这条链接。在 `inject` 里要 `uri`，并用 `ctx.uri.onOpen` 接链接。
 
+### `file-handler-command`
+
+`fuyu.fileHandlers[].command` 不是本插件 `fuyu.commands` 里的命令，或者那条命令的 `mode` 是 `view`。文件处理器会带着 `args: { files, source }` 调用这条命令，所以它要是一条会运行的命令（`mode` 不写或写 `run`）。
+
+### `file-handler-extension`
+
+`fuyu.fileHandlers[].extensions` 要写 1 到 32 个扩展名，小写、不带点，只含字母、数字、`_`、`-`，例如 `"png"`。写成 `".png"`、`"PNG"`、空列表或超过 32 个都会报这个编号。
+
+### `file-handler-dangerous`
+
+`extensions` 里有程序或脚本类的扩展名（`exe`、`bat`、`cmd`、`ps1`、`lnk`、`msi`、`dll`、`sh` 等）。这类文件一被「处理」就可能执行代码，浮屿不让插件登记它们，从清单里删掉。
+
 ### `command-view-missing`
 
 `fuyu.commands` 里有 `mode: "view"` 的命令，宿主代码却没有 `ctx.commands.view("<命令 id>", …)`（告警）：快速面板里打开它只会显示出错。补上 `ctx.commands.view`，或去掉这条命令的 `mode: "view"`。命令 id 用变量传的时候 `check` 认不出，不报这条。

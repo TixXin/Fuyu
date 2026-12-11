@@ -74,7 +74,7 @@ async function withHost(run) {
 }
 
 test("market/v1 refuses every disk-changing method unless the settings window calls it", async () => {
-  assert.deepEqual([...SETTINGS_ONLY_METHODS].sort(), ["clearErrorReports", "dismissAutoUpdated", "errorReports", "exportErrorReports", "installAction", "installBundle", "installFile", "installMarket", "refresh", "setBeta", "setEnabled", "setErrorReports", "setManualAllowed", "tryPackage", "uninstall", "uninstallAction"]);
+  assert.deepEqual([...SETTINGS_ONLY_METHODS].sort(), ["addSource", "clearErrorReports", "dismissAutoUpdated", "errorReports", "exportErrorReports", "inspectSource", "installAction", "installBundle", "installFile", "installMarket", "refresh", "refreshSource", "removeSource", "setBeta", "setEnabled", "setErrorReports", "setManualAllowed", "tryPackage", "uninstall", "uninstallAction"]);
   await withHost(async ({ root, fromWindow, fromPlugin }) => {
     const base64 = manualZip().toString("base64");
     const params = {

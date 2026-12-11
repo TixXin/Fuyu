@@ -1,19 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { connection, errorCode } from "./connection.ts";
+import { computerOf, connection, errorCode } from "./connection.ts";
 import { useConnection } from "./useConnection.ts";
 
 export type RpcState<T> = { data: T | null; error: string | null; refreshing: boolean; reload: () => Promise<void> };
 
-export function useRpc<T>(method: string, params: Record<string, unknown> | undefined, events: string[], enabled = true): RpcState<T> {
-  const online = useConnection().state === "online";
+export function useRpc<T>(method: string, params: Record<string, unknown> | undefined, events: string[], enabled = true, desktopId?: string | null): RpcState<T> {
+  const computer = computerOf(useConnection(), desktopId);
+  const online = computer?.state === "online";
+  const target = computer?.id ?? null;
+  const epoch = computer?.epoch ?? 0;
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const key = JSON.stringify(params ?? null);
   const latest = useRef(0);
 
+  useEffect(() => {
+    setData(null);
+    setError(null);
+  }, [target]);
+
   const load = useCallback(async () => {
-    const client = connection.rpc;
+    const client = connection.rpcFor(target);
     if (!client) return;
     const ticket = ++latest.current;
     try {
@@ -24,18 +32,18 @@ export function useRpc<T>(method: string, params: Record<string, unknown> | unde
     } catch (failure) {
       if (ticket === latest.current) setError(errorCode(failure));
     }
-  }, [method, key]);
+  }, [method, key, target]);
 
   const eventKey = events.join("|");
   useEffect(() => {
     if (!online || !enabled) return undefined;
     void load();
-    const client = connection.rpc;
+    const client = connection.rpcFor(target);
     const offs = eventKey ? eventKey.split("|").map((event) => client?.on(event, () => void load())) : [];
     return () => {
       for (const off of offs) off?.();
     };
-  }, [online, enabled, load, eventKey]);
+  }, [online, enabled, load, eventKey, target, epoch]);
 
   const reload = useCallback(async () => {
     setRefreshing(true);

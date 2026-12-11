@@ -6,6 +6,13 @@ export type MarketLocalizedText = {
   en: string;
 };
 
+export type MarketSourceRef = {
+  id: string;
+  name: string;
+};
+
+export type MarketSourceState = "ok" | "error" | "removed";
+
 export type MarketTrustChange = "unendorsed-key" | "endorsed-key" | "repo-changed";
 
 export type PluginInstallConfirmation = {
@@ -22,6 +29,8 @@ export type PluginInstallConfirmation = {
   slots: string[];
   trustChange?: MarketTrustChange;
   requiredPlugins?: string[];
+  /** Set when the plugin comes from a team source; `unreviewed` is then always `true`. */
+  origin?: MarketSourceRef;
 };
 
 export type MarketCapabilitySet = {
@@ -85,6 +94,10 @@ export type MarketCatalogPlugin = {
   desktopWidgets?: MarketDesktopWidgetsMeta | null;
   curation?: MarketPluginCuration | null;
   stats?: MarketPluginStats | null;
+  /** Present only for plugins from a team source; official plugins have none. */
+  origin?: MarketSourceRef;
+  /** The installed copy came from another source, so no install or update is offered here until it is uninstalled. */
+  sourceMismatch?: { pinned: MarketSourceRef };
   beta?: { subscribed: boolean; available: string | null };
   publisher: { github: string; official: boolean };
   displayName: MarketLocalizedText;
@@ -141,6 +154,8 @@ export type InstalledMarketPlugin = {
   icon?: string;
   reach?: InstalledPluginReach;
   signature?: InstalledPluginSignature | null;
+  /** The team source it was installed from, when it was not the official market. */
+  origin?: MarketSourceRef & { state: MarketSourceState };
 };
 
 export type MarketRevocationWarning = "network" | "bad-signature" | "bad-trust" | "invalid" | "older-serial" | "expired" | "behind";
@@ -215,8 +230,53 @@ export type MarketActionDetails = MarketCatalogAction & {
   versions: { version: string; publishedAt: string; risk: MarketActionRisk; urgent: boolean }[];
 };
 
+export type MarketSourceIgnored =
+  | { name: string; reason: "official-name" }
+  | { name: string; reason: "conflict"; with: string[] };
+
+export type MarketSourceView = {
+  id: string;
+  name: string;
+  official: boolean;
+  indexUrl?: string;
+  revokedUrl?: string | null;
+  keyId?: string;
+  status: "ok" | "error" | "pending";
+  error: string | null;
+  serial: number | null;
+  updatedAt: number | null;
+  pluginCount: number;
+  ignored: MarketSourceIgnored[];
+  revocationWarning?: string | null;
+};
+
+export type MarketSourceInput = {
+  name: string;
+  indexUrl: string;
+  indexPublicKey: string;
+  revokedUrl?: string;
+  revocationPublicKey?: string;
+};
+
+export type MarketSourceKey = {
+  keyId: string;
+  publicKey: string;
+  fingerprint: string;
+};
+
+export type MarketSourceInspection = {
+  id: string;
+  name: string;
+  indexUrl: string;
+  revokedUrl: string | null;
+  index: MarketSourceKey;
+  revocation: MarketSourceKey | null;
+};
+
 export type MarketCatalogSnapshot = {
   plugins: MarketCatalogPlugin[];
+  /** The official market first, then each team source; missing from older hosts. */
+  sources?: MarketSourceView[];
   bundles?: MarketCatalogBundle[];
   /** Actions listed in the market (E84.6); missing from older hosts. */
   actions?: MarketCatalogAction[];
@@ -245,6 +305,7 @@ export type MarketInstallResult = {
   version: string;
   source: "market" | "manual";
   sha256: string;
+  origin?: MarketSourceRef;
   signature?: MarketPackageSignature;
   confirmation: PluginInstallConfirmation;
 };
@@ -275,6 +336,7 @@ export type MarketPluginDetails = {
   displayName?: Record<string, string>;
   description?: Record<string, string>;
   official: boolean;
+  origin?: MarketSourceRef;
   publisherName?: string;
   author?: string | null;
   license?: string | null;
@@ -328,7 +390,7 @@ export type MarketMethods = {
   details(params: { name: string; locale?: string }): MarketPluginDetails;
   media(params: { url: string }): MarketMedia;
   inspectPackage(params: { base64: string }): MarketInspectedPackage;
-  installMarket(params: { name: string; version?: string }): MarketInstallResult;
+  installMarket(params: { name: string; version?: string; source?: string }): MarketInstallResult;
   installBundle(params: { id: string }): MarketBundleInstallResult;
   installFile(params: { base64: string; expectedSha256?: string }): MarketInstallResult;
   setManualAllowed(params: { allowed: boolean }): { manualAllowed: boolean };
@@ -344,6 +406,10 @@ export type MarketMethods = {
   installAction(params: { id: string; version?: string }): { id: string; version: string; summary: ActionSummaryInfo };
   uninstallAction(params: { id: string }): { id: string; removed: boolean };
   tryPackage(params: { name: string; version?: string }): MarketTryPackage | null;
+  inspectSource(params: MarketSourceInput): MarketSourceInspection;
+  addSource(params: MarketSourceInput & { confirmKeyId: string }): { id: string; loaded: boolean };
+  removeSource(params: { id: string }): { id: string; removed: true; installed: string[] };
+  refreshSource(params: { id: string }): { id: string; ok: boolean; error: string | null };
 };
 
 export type MarketInstallPhase = "download" | "install" | "start";

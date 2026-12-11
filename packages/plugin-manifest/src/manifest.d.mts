@@ -1,4 +1,5 @@
 import type { PluginBinary, PluginRuntimes } from "./binaries.mjs";
+import type { FileHandler } from "./fileHandlers.mjs";
 
 export type LocalizedText = Record<string, string>;
 
@@ -99,6 +100,8 @@ export interface AppManifest {
   binaries?: Record<string, PluginBinary>;
   /** From Fuyu 0.3.17-beta.6: language runtimes Fuyu prepares (Python through uv). */
   runtimes?: PluginRuntimes;
+  /** Files this plugin can handle: dropped on the island, offered in the system "Open with" list and the "Handle with Fuyu…" context-menu entry (both only after the user turns on system integration). Each handler runs one of `commands` with `args: { files: string[]; source: "drop" | "open-with" | "context-menu" }`. See docs/plugins/file-handlers.md. */
+  fileHandlers?: FileHandler[];
   [unknown: string]: unknown;
 }
 

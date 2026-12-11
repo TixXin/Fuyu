@@ -232,6 +232,37 @@
           </button>
         </div>
       </section>
+      <section class="settings-group">
+        <div class="settings-group__header">
+          <h2 class="settings-group__title">
+            系统右键与打开方式
+          </h2>
+        </div>
+        <div class="settings-group__card">
+          <div class="settings-row" data-search-hint="打开后，浮屿会把插件声明能处理的文件类型登记进系统的「打开方式」列表，并在右键菜单里加一项「用浮屿处理…」，点了以后由你选用哪个插件。只写当前用户的注册表，不改任何文件类型的默认程序；关掉、卸载插件或卸载浮屿时全部清掉。">
+            <div class="settings-row__main">
+              <div class="settings-row__text">
+                <span class="settings-row__heading">
+                  <label class="settings-row__title" for="_id4_">
+                    让插件处理系统里的文件
+                  </label>
+                  <span class="settings-info-hint">
+                    <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                  </span>
+                </span>
+              </div>
+              <div class="settings-row__control">
+                <span class="settings-switch">
+                  <input id="_id4_" role="switch" type="checkbox">
+                  <span aria-hidden="true" class="settings-switch__track"></span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
       <p class="plugin-foot" data-footnote="true">
         浮屿自带的功能（待办、音乐、剪贴板……）不算插件，在
         <button class="plugin-link" data-action="open-overview" type="button">
@@ -267,7 +298,7 @@
           <div class="plugin-dialog__head-actions">
             <span class="plugin-row__switch">
               <span class="settings-switch">
-                <input aria-label="启用「天气」" checked="" id="_id4_" role="switch" type="checkbox">
+                <input aria-label="启用「天气」" checked="" id="_id5_" role="switch" type="checkbox">
                 <span aria-hidden="true" class="settings-switch__track"></span>
               </span>
             </span>
@@ -310,25 +341,25 @@
               <div class="plugin-panel__schema-list">
                 <div class="plugin-panel__schema-row" data-schema-field="autoRefresh">
                   <div class="plugin-panel__schema-copy">
-                    <label class="plugin-panel__schema-label" for="_id5_-autoRefresh">
+                    <label class="plugin-panel__schema-label" for="_id6_-autoRefresh">
                       自动刷新
                     </label>
                   </div>
                   <div class="plugin-panel__schema-control">
                     <span class="settings-switch">
-                      <input checked="" id="_id5_-autoRefresh" role="switch" type="checkbox">
+                      <input checked="" id="_id6_-autoRefresh" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
                 </div>
                 <div class="plugin-panel__schema-row" data-schema-field="unit">
                   <div class="plugin-panel__schema-copy">
-                    <label class="plugin-panel__schema-label" for="_id5_-unit">
+                    <label class="plugin-panel__schema-label" for="_id6_-unit">
                       单位
                     </label>
                   </div>
                   <div class="plugin-panel__schema-control">
-                    <select class="plugin-panel__schema-select" id="_id5_-unit">
+                    <select class="plugin-panel__schema-select" id="_id6_-unit">
                       <option value="celsius">
                         celsius
                       </option>

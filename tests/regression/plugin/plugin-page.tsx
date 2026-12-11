@@ -12,6 +12,7 @@ import type { PluginHostView, PluginStatus } from "../../../src/desktop/ui/windo
 import type { BarUsageView } from "../../../src/desktop/ui/windows/settings/usePluginBarUsage";
 import { BAR, BAR_OPEN, ON_BAR, checkBarUsage } from "./pluginPageBar";
 import { checkRoster } from "./pluginPageRoster";
+import { checkSources } from "./pluginPageSources";
 import { checkMigration } from "./pluginPageMigration";
 import { checkAttention } from "./pluginPageAttention";
 import { checkDevTools, devStages } from "./pluginPageDevLog";
@@ -270,7 +271,7 @@ try {
   check(opened.includes("head:pluginMarket"), "The header button opens the plugin market");
   await click(within("normal", ".gallery__head .plugin-menu > button"));
   const headItems = [...stage("normal").querySelectorAll<HTMLElement>(".gallery__head [data-menu-item]")];
-  check(headItems.map((item) => item.dataset.menuItem).join() === "install-file,allow-files,check-updates,open-folder,diagnostics,dev-docs", "The header menu holds install from file, allow files, check updates, open plugins folder, diagnostics and developer docs");
+  check(headItems.map((item) => item.dataset.menuItem).join() === "install-file,allow-files,team-sources,check-updates,open-folder,diagnostics,dev-docs", "The header menu holds install from file, allow files, team sources, check updates, open plugins folder, diagnostics and developer docs");
   await click(headItems.find((item) => item.dataset.menuItem === "diagnostics"));
   check(opened.includes("head:pluginDiagnostics"), "and diagnostics opens the diagnostics sub-page");
 
@@ -384,6 +385,7 @@ try {
 
   await checkDevTools({ check, click, settle, row, showView, open });
   await checkRoster({ check, click, settle, within, text: t.banners.roster });
+  await checkSources({ check, click, settle, within, text: TRANSLATIONS[locale].settings.pluginHost.marketPage.sources });
   await checkBarUsage({ check, click, press, settle, within, all, dialog, opened, text: t.bar, plain: STAGES.filter((item) => !item.bar).map((item) => item.key) });
 
   const spills = [...gallery.querySelectorAll<HTMLElement>(".gallery__stage--narrow :is(.plugin-bar, .plugin-bar__row, .plugin-bar__actions, .plugin-row, .plugin-banner, .plugin-page__toolbar, .plugin-note, .plugin-page__summary, .plugin-row__facts, .plugin-suggest__grid, .plugin-suggest__card)")].filter((element) => element.scrollWidth > element.clientWidth + 1);

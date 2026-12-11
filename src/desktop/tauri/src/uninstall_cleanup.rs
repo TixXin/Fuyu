@@ -55,6 +55,7 @@ const MANAGED_HOME_ITEMS: &[&str] = &[
     "home-migration.json",
     "rename-migration.json",
     "fuyu.lock",
+    "shell-integration.json",
     "uninstalled-hooks.json",
     "sync-config.json",
     "sync-device.json",
@@ -352,6 +353,7 @@ pub(crate) fn maybe_run_from_args() -> bool {
             None => return true,
         },
     };
+    crate::shell_integration::cleanup_for_uninstall(&fuyu_home);
     run_cleanup_in(
         &fuyu_home,
         profile.as_deref(),

@@ -60,7 +60,7 @@ export function makeIndexVersion({ name, version, author, zipInfo, publishedAt, 
   return entry;
 }
 
-function signDoc(doc, privateKey) {
+export function signDoc(doc, privateKey) {
   const text = `${JSON.stringify(doc, null, 2)}\n`;
   return { text, sigText: `${JSON.stringify(signText(text, privateKey), null, 2)}\n` };
 }
@@ -117,7 +117,7 @@ export function createMarketWorld(prefix, { indexUrl = INDEX_URL, revokedUrl = R
     routes.set(revokedUrl, () => textRes("", status));
   };
   return {
-    root, dataDir, market, options, routes, clock, version, putIndex, putRevoked, failRevoked, otherKey: makeKey,
+    root, dataDir, market, options, routes, clock, author, version, putIndex, putRevoked, failRevoked, otherKey: makeKey,
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
 }

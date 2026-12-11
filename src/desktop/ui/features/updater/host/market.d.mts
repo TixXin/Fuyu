@@ -21,6 +21,7 @@ export interface CreateMarketServiceOptions {
   fetchImpl?: typeof fetch;
   indexUrl?: string;
   revokedUrl?: string;
+  sourcesFile?: string;
   now?: number | Date | (() => number | Date);
   onConfigChanged?: () => Promise<void> | void;
   onInstallProgress?: (payload: MarketInstallProgress) => void;

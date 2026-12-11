@@ -206,6 +206,16 @@ test("curated scope keeps runnable official, installed, cooled or bundled plugin
   assert.equal(filterPluginsByScope(list, "all", bundled).length, list.length);
 });
 
+test("a team source's plugins show in the curated scope, since the user chose that source, unless they are warned or blocked", () => {
+  const origin = { id: "team-0123456789abcdef", name: "Acme" };
+  const team = plugin("@acme/tool", { description: { "zh-CN": "内部工具", en: "Internal tool" }, origin, install: candidate("1.0.0", { fresh: true, confirmation: caps({ unreviewed: true, origin }) }) });
+  const warned = plugin("@acme/warned", { description: { "zh-CN": "有警告", en: "Warned" }, origin, install: candidate("1.0.0", { warned: true, confirmation: caps({ unreviewed: true, origin }) }) });
+  const blocked = plugin("@acme/blocked", { description: { "zh-CN": "不可用", en: "Blocked" }, origin, install: null, blocked: { reason: "platform" } });
+  assert.equal(isCuratedPlugin(team, new Set()), true);
+  assert.equal(isCuratedPlugin(warned, new Set()), false);
+  assert.equal(isCuratedPlugin(blocked, new Set()), false);
+});
+
 test("surface classification separates island plugins, pure desktop widgets, and hybrid plugins", () => {
   const pureIsland = plugin("@fuyu/launcher", { slots: ["island.page/v1"] });
   const pureDesktop = plugin("@a/zen-clock", { kind: "desktop-widget", slots: ["desktop.widget/v1"] });

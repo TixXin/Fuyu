@@ -13,7 +13,7 @@ import { latestPluginStatuses, pluginSetupNeed, subscribePluginStatuses } from "
 import type { PluginStatus } from "./usePluginHostStatus";
 
 type PendingAction =
-  | { kind: "market"; name: string; title: string; modal: PendingPluginInstall }
+  | { kind: "market"; name: string; source?: string; title: string; modal: PendingPluginInstall }
   | { kind: "file"; base64: string; title: string; modal: PendingPluginInstall };
 
 export interface PluginInstallFlowOptions {
@@ -45,6 +45,7 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
     setPending({
       kind: "market",
       name: plugin.name,
+      source: plugin.origin?.id,
       title: localized(candidate.confirmation.displayName, locale, "") || localized(plugin.displayName, locale, plugin.name),
       modal: {
         id: plugin.name,
@@ -83,7 +84,7 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
 
   const run = async (action: PendingAction) => {
     if (action.kind === "market") {
-      await marketClient.installMarket({ name: action.name, version: action.modal.version });
+      await marketClient.installMarket({ name: action.name, version: action.modal.version, ...(action.source ? { source: action.source } : {}) });
       return;
     }
     if (!catalog?.manualAllowed) await marketClient.setManualAllowed({ allowed: true });

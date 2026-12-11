@@ -4,7 +4,6 @@ import {
   compareVersions,
   openIndex,
   revocationOf,
-  satisfies,
   selectVersions,
   verifyEndorsement,
   verifyVersionSignature,
@@ -13,6 +12,8 @@ import { PACKAGES_SUBDIR } from "../../../../../../packages/plugin-cli/src/insta
 import { betaOf, betaView } from "./marketBeta.mjs";
 import { bundleViews } from "./marketBundles.mjs";
 import { newCapabilities, capabilitiesOf } from "./marketCapabilities.mjs";
+import { planRequiredDependencies } from "./marketDependencies.mjs";
+import { originOf, pinMismatch, pinnedOrigin, sourceIdOfPlugin } from "./marketSourcePins.mjs";
 import { firstPublishedAt, marketSince, packageIcon, packageReach, pluginCuration, pluginDesktopWidgets, pluginIcon, pluginKeywords, pluginKind, pluginScreenshots, pluginStats } from "./marketListing.mjs";
 import { installedSignatureView } from "./marketPackageSignature.mjs";
 import { readState } from "./marketState.mjs";
@@ -180,49 +181,11 @@ export function detectTrustChange(plugin, entry, pin) {
   return isKeyEndorsedBy(plugin.name, signedKeyId, plugin.authorKeys ?? [], pin.keyId) ? "endorsed-key" : "unendorsed-key";
 }
 
-export function selectCompatibleDependency(plugin, range, { appVersion, platform, now, revocations }) {
-  const matching = (plugin?.versions ?? []).filter((item) => satisfies(item.version, range));
-  if (matching.length === 0) return null;
-  const selected = selectVersions({ ...plugin, versions: matching }, { fuyuVersion: appVersion, platform, now, revocations });
-  return selected.install?.entry ?? selected.manual?.entry ?? null;
-}
-
-export function planRequiredDependencies({ doc, rootName, rootEntry, installedById, appVersion, platform, now, revocations, strict = false }) {
-  const visited = new Set([rootName]);
-  const plan = [];
-  const visit = (parentName, entry) => {
-    const reqs = isObject(entry?.manifest?.requires) ? entry.manifest.requires : null;
-    if (!reqs) return;
-    for (const [depName, range] of Object.entries(reqs)) {
-      if (typeof range !== "string" || !range || visited.has(depName)) continue;
-      const inst = installedById.get(depName);
-      if (inst && satisfies(inst.version, range) && revocationOf(revocations, depName, inst.version)?.level !== "disable") continue;
-      visited.add(depName);
-      const depPlugin = doc?.plugins?.find((item) => item.name === depName) ?? null;
-      const depEntry = depPlugin ? selectCompatibleDependency(depPlugin, range, { appVersion, platform, now, revocations }) : null;
-      if (!depPlugin || !depEntry) {
-        if (strict) {
-          throw marketError("missing-dependency", `Plugin ${parentName} requires ${depName}@${range}, which is unavailable`, {
-            plugin: parentName,
-            dependency: depName,
-            range,
-          });
-        }
-        plan.push({ name: depName, plugin: null, entry: null });
-        continue;
-      }
-      visit(depName, depEntry);
-      plan.push({ name: depName, plugin: depPlugin, entry: depEntry });
-    }
-  };
-  visit(rootName, rootEntry);
-  return plan;
-}
-
-export function confirmationFromManifest(manifest, { unreviewed, official, trustChange = null, requiredPlugins = null }) {
+export function confirmationFromManifest(manifest, { unreviewed, official, trustChange = null, requiredPlugins = null, origin = null }) {
   const m = isObject(manifest) ? manifest : {};
   return {
     unreviewed: Boolean(unreviewed),
+    ...(origin ? { origin } : {}),
     official: Boolean(official),
     displayName: m.displayName,
     description: m.description,
@@ -250,10 +213,11 @@ export function candidateView(item, official, extra = {}, confirmExtra = {}) {
     ...(confirmExtra.trustChange ? { trustChange: confirmExtra.trustChange } : {}),
     ...(confirmExtra.newCapabilities ? { newCapabilities: confirmExtra.newCapabilities } : {}),
     confirmation: confirmationFromManifest(entry.manifest, {
-      unreviewed: false,
+      unreviewed: Boolean(confirmExtra.origin),
       official,
       trustChange: confirmExtra.trustChange ?? null,
       requiredPlugins: confirmExtra.requiredPlugins ?? null,
+      origin: confirmExtra.origin ?? null,
     }),
   };
 }
@@ -299,33 +263,42 @@ export function revocationView(revocations, name, version) {
   return rev ? { level: rev.level, reasons: rev.entries.map((entry) => entry.reason) } : null;
 }
 
-export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform, trust, now, lastSource = null }) {
+function sourceStateOf(catalog, id) {
+  const view = catalog?.views.find((item) => item.id === id);
+  return !view ? "removed" : view.status === "ok" ? "ok" : "error";
+}
+
+export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform, trust, now, lastSource = null, catalog = null }) {
   const state = readState(dataDir);
   const installedRaw = readInstalledPackages(pluginsDir);
   const installedById = new Map(installedRaw.map((item) => [item.id, item]));
-  const { doc, error: indexError } = readVerifiedCachedIndex(dataDir, trust, now);
+  const { doc, error: indexError } = catalog ? { doc: catalog.doc, error: catalog.officialError } : readVerifiedCachedIndex(dataDir, trust, now);
+  const revocations = catalog?.revocations ?? state.revocations;
+  const pins = state.pluginSources;
   const plugins = (doc?.plugins ?? []).map((plugin) => {
     const inst = installedById.get(plugin.name) ?? null;
     const official = plugin.publisher?.official === true;
     const pin = inst ? resolvePinnedAuthor(plugin, inst.version, state.trustedAuthors) : null;
     const betaSubscribed = betaOf(state, plugin.name);
-    const selectOptions = { fuyuVersion: appVersion, platform, now, installed: inst?.version ?? null, revocations: state.revocations };
+    const selectOptions = { fuyuVersion: appVersion, platform, now, installed: inst?.version ?? null, revocations };
     const selected = selectVersions(plugin, { ...selectOptions, prerelease: betaSubscribed });
     const beta = betaView(plugin, selected, selectOptions, betaSubscribed);
+    const origin = originOf(plugin);
+    const mismatch = pinMismatch(inst, plugin, pins) ? { pinned: pinnedOrigin(pins, plugin.name) } : null;
     const metaFor = (item) => {
       if (!item?.entry) return {};
       const isUpgrade = Boolean(inst) && compareVersions(item.entry.version, inst.version) > 0;
       const trustChange = isUpgrade ? detectTrustChange(plugin, item.entry, pin) : null;
       const added = isUpgrade ? newCapabilities(inst.capabilities, item.entry.manifest) : null;
-      const depPlan = planRequiredDependencies({ doc, rootName: plugin.name, rootEntry: item.entry, installedById, appVersion, platform, now, revocations: state.revocations });
-      return { trustChange, newCapabilities: added, requiredPlugins: depPlan.map((dep) => dep.name) };
+      const depPlan = planRequiredDependencies({ doc: catalog?.viewFor(sourceIdOfPlugin(plugin)) ?? doc, rootName: plugin.name, rootEntry: item.entry, installedById, appVersion, platform, now, revocations, pins });
+      return { trustChange, newCapabilities: added, requiredPlugins: depPlan.map((dep) => dep.name), origin };
     };
     const installMeta = metaFor(selected.install);
     const manualMeta = metaFor(selected.manual);
     const autoMeta = metaFor(selected.autoUpdate);
     const primaryEntry = selected.install?.entry ?? selected.manual?.entry ?? plugin.versions?.[0];
     const manifest = isObject(primaryEntry?.manifest) ? primaryEntry.manifest : {};
-    const revocation = inst ? revocationView(state.revocations, plugin.name, inst.version) : null;
+    const revocation = inst ? revocationView(revocations, plugin.name, inst.version) : null;
     const instRevoked = revocation?.level === "disable";
     const allRevoked = !inst && Array.isArray(plugin.versions) && plugin.versions.length > 0 && selected.skipped.length === plugin.versions.length && selected.skipped.some((item) => item.reason === "revoked");
     const kind = pluginKind(manifest);
@@ -342,6 +315,8 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
       ...(curation ? { curation } : {}),
       ...(stats ? { stats } : {}),
       beta,
+      ...(origin ? { origin } : {}),
+      ...(mismatch ? { sourceMismatch: mismatch } : {}),
       publisher: { github: String(plugin.publisher?.github ?? ""), official },
       displayName: isObject(manifest.displayName) ? manifest.displayName : { "zh-CN": plugin.name, en: plugin.name },
       description: isObject(manifest.description) ? manifest.description : { "zh-CN": "", en: "" },
@@ -356,10 +331,10 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
       revoked: Boolean(instRevoked || allRevoked),
       revocation,
       blocked: blockedView(plugin, selected, inst),
-      install: candidateView(selected.install, official, selected.install ? { fresh: selected.install.fresh } : {}, installMeta),
-      manual: candidateView(selected.manual, official, selected.manual ? { cooled: selected.manual.cooled, fresh: !selected.manual.cooled, warned: selected.manual.warned } : {}, manualMeta),
-      autoUpdate: selected.autoUpdate && !autoMeta.trustChange && !autoMeta.newCapabilities ? candidateView(selected.autoUpdate, official, { urgent: selected.autoUpdate.urgent }, autoMeta) : null,
-      autoUpdateHeld: selected.autoUpdate && !autoMeta.trustChange && autoMeta.newCapabilities
+      install: mismatch ? null : candidateView(selected.install, official, selected.install ? { fresh: selected.install.fresh } : {}, installMeta),
+      manual: mismatch ? null : candidateView(selected.manual, official, selected.manual ? { cooled: selected.manual.cooled, fresh: !selected.manual.cooled, warned: selected.manual.warned } : {}, manualMeta),
+      autoUpdate: !mismatch && selected.autoUpdate && !autoMeta.trustChange && !autoMeta.newCapabilities ? candidateView(selected.autoUpdate, official, { urgent: selected.autoUpdate.urgent }, autoMeta) : null,
+      autoUpdateHeld: !mismatch && selected.autoUpdate && !autoMeta.trustChange && autoMeta.newCapabilities
         ? { version: selected.autoUpdate.entry.version, reason: "new-capabilities", newCapabilities: autoMeta.newCapabilities }
         : null,
     };
@@ -371,19 +346,21 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
       version,
       source,
       enabled,
-      revocation: revocationView(state.revocations, id, version),
+      revocation: revocationView(revocations, id, version),
       ...(displayName !== undefined ? { displayName } : {}),
       ...(description !== undefined ? { description } : {}),
       ...(icon !== undefined ? { icon } : {}),
       ...(reach !== undefined ? { reach } : {}),
       ...(signature ? { signature } : {}),
+      ...(source === "market" && state.pluginSources[id] ? { origin: { ...state.pluginSources[id], state: sourceStateOf(catalog, state.pluginSources[id].id) } } : {}),
     };
   });
   return {
     plugins,
+    sources: catalog?.views ?? [],
     bundles: bundleViews(doc, plugins),
     installed,
-    marketSince: marketSince(doc),
+    marketSince: marketSince(catalog ? catalog.officialDoc : doc),
     updatedAt: state.updatedAt,
     manualAllowed: state.manualAllowed === true,
     error: indexError ?? state.lastError ?? null,

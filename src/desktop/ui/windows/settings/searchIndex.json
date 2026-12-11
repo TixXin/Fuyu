@@ -147,7 +147,6 @@
     },
     {
       "page": "generalData",
-      "since": "0.3.17",
       "zh-CN": {
         "group": "数据",
         "title": "导出配置包",
@@ -157,11 +156,11 @@
         "group": "Data",
         "title": "Export profile",
         "description": "A profile (.fuyu-profile) records your plugins and their settings, which built-in features are on, the island layout and your settings, so a new computer is set up in one import. Paths, screens, mail accounts and all keys stay behind. The command line works too: fuyu profile export / apply."
-      }
+      },
+      "since": "0.3.17"
     },
     {
       "page": "generalData",
-      "since": "0.3.17",
       "zh-CN": {
         "group": "数据",
         "title": "导入配置包",
@@ -171,7 +170,8 @@
         "group": "Data",
         "title": "Import profile",
         "description": "Lists the plugins to install and the settings to change first, and changes nothing until you confirm. Plugins and settings missing from the profile are not removed."
-      }
+      },
+      "since": "0.3.17"
     },
     {
       "page": "generalData",
@@ -532,7 +532,6 @@
     },
     {
       "page": "themeStyle",
-      "since": "0.3.17",
       "zh-CN": {
         "group": "字体",
         "title": "电脑上的字体",
@@ -542,7 +541,8 @@
         "group": "Font",
         "title": "Installed fonts",
         "description": "Use a font already installed on this computer for the island and settings, without importing a file. On a computer without it, the island falls back to System."
-      }
+      },
+      "since": "0.3.17"
     },
     {
       "page": "themeStyle",
@@ -3412,7 +3412,6 @@
     },
     {
       "page": "music",
-      "since": "0.3.17",
       "zh-CN": {
         "group": "岛屿",
         "title": "反转滚轮拉进度的方向",
@@ -3422,7 +3421,8 @@
         "group": "Island",
         "title": "Reverse the scroll direction for seeking",
         "description": "Scrolling over the progress bar on the music page skips through the song: by default up goes forward and down goes back; turn this on to swap them. A mouse wheel moves 5 seconds a notch, a trackpad or smooth wheel moves by how far you scroll, and the jump happens once you stop."
-      }
+      },
+      "since": "0.3.17"
     },
     {
       "page": "music",
@@ -6475,6 +6475,20 @@
         "title": "Local proxy",
         "description": "Auto looks in turn at Clash Verge's settings, a running v2rayN's settings and the system proxy (Internet settings on Windows, network proxies on a Mac), then tries both apps' default ports, and takes the first one something listens on; it looks again every 15 seconds and moves the tunnels when the port changes. Clash Verge and v2rayN also read the app's settings first, and use the default port (7897, 10808) only when there are none."
       }
+    },
+    {
+      "page": "pluginsV3",
+      "zh-CN": {
+        "group": "系统右键与打开方式",
+        "title": "让插件处理系统里的文件",
+        "description": "打开后，浮屿会把插件声明能处理的文件类型登记进系统的「打开方式」列表，并在右键菜单里加一项「用浮屿处理…」，点了以后由你选用哪个插件。只写当前用户的注册表，不改任何文件类型的默认程序；关掉、卸载插件或卸载浮屿时全部清掉。"
+      },
+      "en": {
+        "group": "System context menu and Open with",
+        "title": "Let plugins handle files from the system",
+        "description": "When on, Fuyu adds the file types plugins declare to the system Open with list and puts one \"Handle with Fuyu…\" entry in the right-click menu; you then pick the plugin. It only writes the current user's registry and never changes the default program of a file type. Turning it off, removing a plugin or uninstalling Fuyu clears every entry."
+      },
+      "since": "next"
     },
     {
       "page": "generalApi",

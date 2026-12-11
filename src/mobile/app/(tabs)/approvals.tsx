@@ -1,4 +1,5 @@
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
+import { computerOf } from "../../src/core/connection.ts";
 import { useConnection } from "../../src/core/useConnection.ts";
 import { useText } from "../../src/i18n/useText.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
@@ -10,8 +11,10 @@ import { Screen } from "../../src/ui/Screen.tsx";
 export default function ApprovalsScreen() {
   const t = useText();
   const palette = useTheme();
-  const online = useConnection().state === "online";
+  const snap = useConnection();
+  const online = snap.computers.some((item) => item.state === "online");
   const { list, approvals, deciding, decide } = useApprovals();
+  const computerName = (id: string) => (snap.computers.length > 1 ? computerOf(snap, id)?.paired.desktop.name || t("settingsComputer") : undefined);
 
   return (
     <Screen title={t("tabApprovals")}>
@@ -20,7 +23,7 @@ export default function ApprovalsScreen() {
       ) : (
         <FlatList
           data={approvals}
-          keyExtractor={(item) => String(item.id)}
+          keyExtractor={(item) => item.key}
           contentContainerStyle={approvals.length ? styles.list : styles.fill}
           refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={list.reload} tintColor={palette.textMuted} />}
           ListEmptyComponent={
@@ -28,7 +31,9 @@ export default function ApprovalsScreen() {
               <EmptyState message={t("approvalsEmpty")} />
             </View>
           }
-          renderItem={({ item }) => <ApprovalCard item={item} busy={deciding.has(item.id)} disabled={!online} onDecide={(decision, message) => void decide(item, decision, message)} />}
+          renderItem={({ item }) => (
+            <ApprovalCard item={item} computer={computerName(item.desktopId)} busy={deciding.has(item.key)} disabled={computerOf(snap, item.desktopId)?.state !== "online"} onDecide={(decision, message) => void decide(item, decision, message)} />
+          )}
         />
       )}
     </Screen>

@@ -31,6 +31,13 @@ function writeOverrides(file, overrides) {
   writeFileSync(file, `${JSON.stringify(overrides, null, 2)}\n`);
 }
 
+function fileHandlersFor(meta, commandId) {
+  const handlers = (meta?.fileHandlers ?? [])
+    .filter((handler) => handler.command === commandId && handler.extensions.length > 0)
+    .map(({ id, title, extensions, multiple }) => ({ id, title: { ...title }, extensions: [...extensions], multiple }));
+  return handlers.length ? { fileHandlers: handlers } : {};
+}
+
 export class Commands {
   constructor({ dir, services, usage = null }) {
     this.file = join(dir, KEYBINDINGS_FILE);
@@ -193,6 +200,7 @@ export class Commands {
           ...(Array.isArray(cmd.menus) && cmd.menus.length ? { menus: [...cmd.menus] } : {}),
           ...(cmd.fallback === true ? { fallback: true } : {}),
           ...(Array.isArray(cmd.keywords) && cmd.keywords.length ? { keywords: [...cmd.keywords] } : {}),
+          ...fileHandlersFor(meta, cmd.id),
         });
       }
       const runtime = this.registered.get(id);

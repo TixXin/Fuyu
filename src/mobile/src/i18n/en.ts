@@ -1,6 +1,7 @@
 import { desktopEn } from "./desktopEn.ts";
 import { filesEn } from "./filesEn.ts";
 import { pluginCardEn } from "./pluginCardEn.ts";
+import { computersEn } from "./computersEn.ts";
 import { sessionEn } from "./sessionEn.ts";
 import type { TextKey } from "./zh.ts";
 
@@ -341,4 +342,5 @@ export const en: Record<TextKey, string> = {
   ...filesEn,
   ...pluginCardEn,
   ...sessionEn,
+  ...computersEn,
 };

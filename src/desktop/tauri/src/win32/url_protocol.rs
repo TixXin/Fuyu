@@ -28,7 +28,7 @@ pub(crate) fn register_open_with(extension: &str, prog_id: &str, description: &s
     write(&open_with, prog_id, "")
 }
 
-fn write(subkey: &str, name: &str, data: &str) -> Result<(), String> {
+pub(super) fn write(subkey: &str, name: &str, data: &str) -> Result<(), String> {
     let wide: Vec<u16> = data.encode_utf16().chain(Some(0)).collect();
     let (subkey_text, name_text) = (HSTRING::from(subkey), HSTRING::from(name));
     let result = unsafe {

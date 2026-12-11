@@ -115,6 +115,8 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, ...handl
       </div>
       <div className="market-card__foot">
         <span className="market-card__tags" data-market-tags>
+          {plugin.origin ? <span className="market-tag market-tag--warn" data-market-tag="origin">{text.originTag(plugin.origin.name)}</span> : null}
+          {plugin.sourceMismatch ? <span className="market-tag market-tag--warn" data-market-tag="source-mismatch">{text.sourceMismatch(plugin.sourceMismatch.pinned.id === "official" ? text.officialSource : plugin.sourceMismatch.pinned.name)}</span> : null}
           {curationTier === "recommended" ? <span className="market-tag market-tag--accent" data-market-tag="curation">{text.curationTier.recommended}</span> : null}
           {curationTier === "verified" ? <span className="market-tag" data-market-tag="curation">{text.curationTier.verified}</span> : null}
           {surfaceKind === "desktop-widget" ? <span className="market-tag market-tag--accent" data-market-tag="surface">{text.desktopWidgetTag}</span> : null}

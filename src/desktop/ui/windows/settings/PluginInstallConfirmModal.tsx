@@ -1,4 +1,4 @@
-import { Info, KeyRound, LoaderCircle, ShieldAlert, ShieldCheck, TriangleAlert, X } from "lucide-react";
+import { Info, KeyRound, LoaderCircle, ShieldAlert, ShieldCheck, TriangleAlert, Users, X } from "lucide-react";
 import type { MarketPackageSignature, PluginInstallConfirmation } from "@fuyu/plugin-services";
 import { Markdown } from "../../components/markdown/Markdown";
 import { useLocale, useTranslation } from "../../i18n";
@@ -54,12 +54,13 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
   const keyChanged = kind === "update" && Boolean(confirmation.trustChange);
   const firstTime = kind === "install" && Boolean(pending.firstFromPublisher) && !confirmation.official;
   const title = kind === "file" ? copy.file(name) : kind === "update" ? copy.update(name, version) : copy.install(name);
-  const source = confirmation.official ? copy.official : kind === "file" ? copy.localFile : pending.publisher || copy.localFile;
+  const origin = kind === "file" ? undefined : confirmation.origin;
+  const source = confirmation.official ? copy.official : kind === "file" ? copy.localFile : origin ? copy.teamSourceLine(origin.name) : pending.publisher || copy.localFile;
   const confirmLabel = kind === "file" ? (fileVerified ? copy.confirmInstall : copy.confirmFile) : keyChanged ? copy.confirmKey : kind === "update" ? copy.confirmUpdate : firstTime ? copy.confirmTrust : copy.confirmInstall;
   const fromMarket = kind !== "file";
   const progress = useInstallProgress(id, busy && fromMarket);
   const notes = useUpdateNotes(id, kind === "update" ? pending.fromVersion : null, version);
-  const showsPublisher = fromMarket && !confirmation.official && Boolean(pending.publisher);
+  const showsPublisher = fromMarket && !confirmation.official && !origin && Boolean(pending.publisher);
 
   return (
     <PluginMarketDialog label={title} size="small" busy={busy} onClose={onCancel} data={{ "data-install-modal": id, "data-install-kind": kind }}>
@@ -124,6 +125,12 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
               </p>
             )}
           </>
+        ) : null}
+        {origin ? (
+          <div className="plugin-callout plugin-callout--warn" data-callout="team-source" data-source-id={origin.id}>
+            <Users size={15} strokeWidth={2.2} aria-hidden="true" />
+            <div><b>{copy.teamSourceTitle(origin.name)}</b><br />{copy.teamSourceBody}</div>
+          </div>
         ) : null}
         {keyChanged ? (
           <div className="plugin-callout plugin-callout--warn" data-callout="key" data-trust-change={confirmation.trustChange}>

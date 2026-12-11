@@ -3,6 +3,7 @@ import { en as enMarket, zhCN as zhMarket, type SettingsPluginMarketText } from 
 import { enMobileGrant, zhMobileGrant, type PluginMobileGrantText } from "./pluginMobileGrant.ts";
 import { enPointerGrant, zhPointerGrant, type PluginPointerGrantText } from "./pluginPointerGrant.ts";
 import { enPluginNotifications, zhPluginNotifications, type PluginNotificationsText } from "./pluginNotifications.ts";
+import { enShellOpen, zhShellOpen, type PluginShellOpenText } from "./pluginShellOpen.ts";
 import { enSelectionGrant, zhSelectionGrant, type PluginSelectionGrantText } from "./pluginSelectionGrant.ts";
 
 export type PluginHostState = "running" | "waiting" | "failed" | "disabled" | "auto-disabled" | "safe-mode" | "bisect" | "loading" | "stopped" | "unloading" | "dormant";
@@ -182,6 +183,7 @@ export type SettingsPluginHostText = {
     outcomes: { succeeded: string; toolError: string; failed: string; denied: string };
   };
   selectionGrant: PluginSelectionGrantText;
+  shellOpen: PluginShellOpenText;
   notifications: PluginNotificationsText;
   mobileGrant: PluginMobileGrantText;
 };
@@ -434,6 +436,7 @@ export const zhCN: SettingsPluginHostText = {
     outcomes: { succeeded: "成功", toolError: "工具报错", failed: "失败", denied: "被拒" },
   },
   selectionGrant: zhSelectionGrant,
+  shellOpen: zhShellOpen,
   notifications: zhPluginNotifications,
   mobileGrant: zhMobileGrant,
 };
@@ -686,6 +689,7 @@ export const en: SettingsPluginHostText = {
     outcomes: { succeeded: "Succeeded", toolError: "Tool error", failed: "Failed", denied: "Denied" },
   },
   selectionGrant: enSelectionGrant,
+  shellOpen: enShellOpen,
   notifications: enPluginNotifications,
   mobileGrant: enMobileGrant,
 };

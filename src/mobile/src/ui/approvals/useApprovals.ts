@@ -1,41 +1,45 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert } from "react-native";
 import { connection, errorCode } from "../../core/connection.ts";
-import { errorKey } from "../../core/useConnection.ts";
-import { useRpc, type RpcState } from "../../core/useRpc.ts";
+import { useFleetRpc } from "../../core/useFleetRpc.ts";
+import { errorKey, useConnection } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Approval } from "./ApprovalCard.tsx";
+import { tagApprovals, type TaggedApproval } from "./taggedApprovals.ts";
 
 export type Approvals = {
-  list: RpcState<{ approvals?: Approval[] }>;
-  approvals: Approval[];
-  deciding: Set<number>;
-  decide: (item: Approval, decision: "allow" | "deny", message?: string) => Promise<void>;
+  list: { data: Approval[] | null; refreshing: boolean; reload: () => Promise<void> };
+  approvals: TaggedApproval[];
+  deciding: Set<string>;
+  decide: (item: TaggedApproval, decision: "allow" | "deny", message?: string) => Promise<void>;
 };
 
 export function useApprovals(): Approvals {
   const t = useText();
-  const list = useRpc<{ approvals?: Approval[] }>("approvals.list", undefined, ["approvals.arrived", "approvals.closed"]);
-  const [deciding, setDeciding] = useState<Set<number>>(new Set());
+  const fleet = useFleetRpc<{ approvals?: Approval[] }>("approvals.list", ["approvals.arrived", "approvals.closed"]);
+  const [deciding, setDeciding] = useState<Set<string>>(new Set());
+  const { computers } = useConnection();
+  const approvals = useMemo(() => tagApprovals(fleet.byDesktop, new Set(computers.filter((item) => item.state === "online").map((item) => item.id))), [fleet.byDesktop, computers]);
+  const known = Object.keys(fleet.byDesktop).length > 0;
 
-  const decide = async (item: Approval, decision: "allow" | "deny", message?: string) => {
-    const client = connection.rpc;
+  const decide = async (item: TaggedApproval, decision: "allow" | "deny", message?: string) => {
+    const client = connection.rpcFor(item.desktopId);
     if (!client) return;
-    setDeciding((current) => new Set(current).add(item.id));
+    setDeciding((current) => new Set(current).add(item.key));
     try {
       await client.request("approvals.decide", message ? { id: item.id, decision, message } : { id: item.id, decision });
-      await list.reload();
+      await fleet.reload();
     } catch (failure) {
       const key = errorKey(errorCode(failure));
       Alert.alert(t("approvalFailed"), key ? t(key) : undefined);
     } finally {
       setDeciding((current) => {
         const next = new Set(current);
-        next.delete(item.id);
+        next.delete(item.key);
         return next;
       });
     }
   };
 
-  return { list, approvals: list.data?.approvals ?? [], deciding, decide };
+  return { list: { data: known ? approvals : null, refreshing: fleet.refreshing, reload: fleet.reload }, approvals, deciding, decide };
 }

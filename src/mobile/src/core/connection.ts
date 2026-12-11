@@ -1,17 +1,18 @@
-import { candidatesFor, decodePairing, MobileClient, orderCandidates, pairCheckCode, type DesktopInfo, type Endpoints, type LastLink, type LinkKind, type NetworkType, type RelayEndpoint } from "./client.ts";
+import { decodePairing, MobileClient, pairCheckCode, type DesktopInfo, type Endpoints, type LinkKind, type NetworkType } from "./client.ts";
 import { ensureDevice, ensureIdentity, renameDevice } from "./identity.ts";
+import { candidatesOf, DesktopLink, errorCode, mergeEndpoints, type LinkHost, type LinkState } from "./link.ts";
+import { readPairedList, writePairedList, type PairedDesktop } from "./pairStore.ts";
 import { resumeLog } from "./resumeLog.ts";
-import { applyLinkSettings, DEFAULT_LINK, reachableFrom, readLinkSettings, type LinkSettings } from "./selfHost.ts";
-import { readJson, removeKey, writeJson } from "./storage.ts";
+import { DEFAULT_LINK, readLinkSettings, type LinkSettings } from "./selfHost.ts";
+import { readJson, writeJson } from "./storage.ts";
 
-const PAIRED_KEY = "fuyu.paired.v1";
+export { errorCode } from "./link.ts";
+export type { LinkState } from "./link.ts";
+export type { PairedDesktop } from "./pairStore.ts";
+
 const LINK_KEY = "fuyu.link.v1";
-const RETRY_MS = [0, 1000, 3000, 8000, 15000, 30000];
-const REUSE_WITHIN_MS = 20_000;
-const PROBE_MS = 600;
 
-export type PairedDesktop = { desktop: DesktopInfo; endpoints: Endpoints; pairedAt: number; onboarded: boolean; lastLink?: LastLink };
-export type LinkState = "idle" | "connecting" | "online" | "offline";
+export type ComputerSnapshot = { id: string; paired: PairedDesktop; state: LinkState; link: LinkKind | null; latencyMs: number | null; error: string | null; lastSeenAt: number | null; epoch: number };
 export type ConnectionSnapshot = {
   loaded: boolean;
   paired: PairedDesktop | null;
@@ -22,47 +23,55 @@ export type ConnectionSnapshot = {
   deviceName: string | null;
   linkSettings: LinkSettings;
   checkCode: string | null;
+  computers: ComputerSnapshot[];
+  focusId: string | null;
+  pairing: boolean;
+  pairError: string | null;
 };
 
-type Timer = ReturnType<typeof setTimeout>;
-
-export function errorCode(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  if (/not-paired|revoked/.test(message)) return "NOT_PAIRED";
-  if (/pairing-expired/.test(message)) return "EXPIRED";
-  if (/too-many-devices/.test(message)) return "TOO_MANY";
-  if (/^rejected$/.test(message)) return "REJECTED";
-  if (/^busy$/.test(message)) return "BUSY";
-  const code = (error as { code?: unknown })?.code;
-  return typeof code === "string" && code ? code : "FAILED";
+export function computerOf(snap: Pick<ConnectionSnapshot, "computers" | "focusId">, id?: string | null): ComputerSnapshot | null {
+  const wanted = id ?? snap.focusId;
+  return snap.computers.find((item) => item.id === wanted) ?? null;
 }
 
-function mergeEndpoints(stored: Endpoints, welcome: unknown): Endpoints {
-  const fresh = (welcome as { endpoints?: Partial<Endpoints> } | null)?.endpoints;
-  if (!fresh) return stored;
-  const pick = (list: unknown, fallback: string[]) => (Array.isArray(list) && list.every((item) => typeof item === "string") ? (list as string[]) : fallback);
-  return { lan: pick(fresh.lan, stored.lan), tailscale: pick(fresh.tailscale, stored.tailscale), relay: "relay" in fresh ? readRelay(fresh.relay, stored.relay) : stored.relay };
-}
-
-function readRelay(value: unknown, fallback: RelayEndpoint | null): RelayEndpoint | null {
-  if (value === null) return null;
-  const relay = value as Partial<RelayEndpoint> | undefined;
-  if (typeof relay?.url !== "string" || !/^wss?:\/\//.test(relay.url) || typeof relay.room !== "string" || !relay.room) return fallback;
-  return { url: relay.url, room: relay.room, ...(typeof relay.accessCode === "string" && relay.accessCode ? { accessCode: relay.accessCode } : {}) };
+export function onlineCount(snap: Pick<ConnectionSnapshot, "computers">): number {
+  return snap.computers.filter((item) => item.state === "online").length;
 }
 
 export class Connection {
-  private snap: ConnectionSnapshot = { loaded: false, paired: null, state: "idle", link: null, latencyMs: null, error: null, deviceName: null, linkSettings: DEFAULT_LINK, checkCode: null };
-  private listeners = new Set<() => void>();
-  private client: MobileClient | null = null;
-  private retry: Timer | null = null;
-  private attempt = 0;
+  private loaded = false;
+  private deviceName: string | null = null;
+  private linkSettings: LinkSettings = DEFAULT_LINK;
+  private links = new Map<string, DesktopLink>();
+  private focusId: string | null = null;
+  private pairing = false;
+  private pairError: string | null = null;
+  private checkCode: string | null = null;
+  private pairClient: MobileClient | null = null;
+  private cancelled = false;
   private active = true;
   private hiddenAt: number | null = null;
-  private loading: Promise<void> | null = null;
   private network: NetworkType = "unknown";
-  private cancelled = false;
-  private tryingLan = false;
+  private loading: Promise<void> | null = null;
+  private saving: Promise<void> = Promise.resolve();
+  private listeners = new Set<() => void>();
+  private forgotten = new Set<(id: string) => void>();
+  private epochs = 0;
+  private snap: ConnectionSnapshot;
+
+  private readonly host: LinkHost = {
+    settings: () => this.linkSettings,
+    network: () => this.network,
+    active: () => this.active,
+    reportsResume: (id) => id === this.focusId,
+    notify: () => this.publish(),
+    persist: () => this.save(),
+    nextEpoch: () => ++this.epochs,
+  };
+
+  constructor() {
+    this.snap = this.build();
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -72,26 +81,82 @@ export class Connection {
   snapshot = () => this.snap;
 
   get rpc(): MobileClient | null {
-    return this.client?.connected ? this.client : null;
+    return this.focused()?.rpc ?? null;
   }
 
-  private set(patch: Partial<ConnectionSnapshot>) {
-    this.snap = { ...this.snap, ...patch };
+  rpcFor(id: string | null | undefined): MobileClient | null {
+    return (id ? this.links.get(id) : this.focused())?.rpc ?? null;
+  }
+
+  onForget(listener: (id: string) => void): () => void {
+    this.forgotten.add(listener);
+    return () => this.forgotten.delete(listener);
+  }
+
+  private focused(): DesktopLink | null {
+    return (this.focusId ? this.links.get(this.focusId) : null) ?? null;
+  }
+
+  private build(): ConnectionSnapshot {
+    const focus = this.focused();
+    const computers = [...this.links.values()].map((link): ComputerSnapshot => ({
+      id: link.id,
+      paired: link.paired,
+      state: link.state,
+      link: link.kind,
+      latencyMs: link.latencyMs,
+      error: link.error,
+      lastSeenAt: link.paired.lastSeenAt ?? null,
+      epoch: link.epoch,
+    }));
+    return {
+      loaded: this.loaded,
+      paired: focus?.paired ?? null,
+      state: focus ? focus.state : this.pairing ? "connecting" : "idle",
+      link: focus?.kind ?? null,
+      latencyMs: focus?.latencyMs ?? null,
+      error: this.pairError ?? focus?.error ?? null,
+      deviceName: this.deviceName,
+      linkSettings: this.linkSettings,
+      checkCode: this.checkCode,
+      computers,
+      focusId: focus?.id ?? null,
+      pairing: this.pairing,
+      pairError: this.pairError,
+    };
+  }
+
+  private publish() {
+    this.snap = this.build();
     for (const listener of this.listeners) listener();
+  }
+
+  private save() {
+    const list = [...this.links.values()].map((link) => link.paired);
+    this.saving = this.saving.then(() => writePairedList(list)).catch(() => undefined);
   }
 
   load(): Promise<void> {
     this.loading ??= (async () => {
-      const [paired, device, link] = await Promise.all([readJson<PairedDesktop>(PAIRED_KEY), ensureDevice(), readJson<unknown>(LINK_KEY), resumeLog.load()]);
-      this.set({ loaded: true, paired: paired?.desktop?.id ? paired : null, deviceName: device.name, linkSettings: readLinkSettings(link) });
-      if (this.snap.paired) void this.reconnect();
-    })().catch(() => this.set({ loaded: true }));
+      const [list, device, link] = await Promise.all([readPairedList(), ensureDevice(), readJson<unknown>(LINK_KEY), resumeLog.load()]);
+      this.deviceName = device.name;
+      this.linkSettings = readLinkSettings(link);
+      for (const paired of list) this.links.set(paired.desktop.id, new DesktopLink(this.host, paired));
+      this.focusId = list[0]?.desktop.id ?? null;
+      this.loaded = true;
+      this.publish();
+      for (const item of this.links.values()) void item.reconnect();
+    })().catch(() => {
+      this.loaded = true;
+      this.publish();
+    });
     return this.loading;
   }
 
-  private candidates(endpoints: Endpoints, last?: LastLink) {
-    const page = (globalThis as { location?: { protocol?: string } }).location?.protocol;
-    return orderCandidates(candidatesFor(reachableFrom(applyLinkSettings(endpoints, this.snap.linkSettings), page)), { network: this.network, last });
+  focus(id: string) {
+    if (!this.links.has(id) || this.focusId === id) return;
+    this.focusId = id;
+    this.publish();
   }
 
   async pair(code: string): Promise<boolean> {
@@ -99,115 +164,79 @@ export class Connection {
     try {
       parsed = decodePairing(code.trim());
     } catch (error) {
-      this.set({ error: errorCode(error) });
+      this.pairError = errorCode(error);
+      this.publish();
       return false;
     }
     return this.connectNew(parsed.desktop, parsed.endpoints, { pairingToken: parsed.token });
   }
 
   async pairFound(found: { desktop: DesktopInfo; endpoints: Endpoints }): Promise<boolean> {
-    if (this.snap.state === "connecting") return false;
+    if (this.pairing) return false;
     const identity = await ensureIdentity();
     const checkCode = await pairCheckCode(found.desktop.publicKey, identity.publicKey);
     return this.connectNew(found.desktop, found.endpoints, { pairRequest: true }, checkCode);
   }
 
   cancelPairing() {
-    if (this.snap.state !== "connecting" || this.snap.paired) return;
+    if (!this.pairing || this.links.size) return;
     this.cancelled = true;
-    const client = this.client;
-    this.client = null;
+    const client = this.pairClient;
+    this.pairClient = null;
     client?.close();
   }
 
   private async connectNew(target: DesktopInfo, endpoints: Endpoints, options: { pairingToken?: string; pairRequest?: boolean }, checkCode: string | null = null): Promise<boolean> {
-    this.clearRetry();
+    if (this.pairing) return false;
     this.cancelled = false;
-    this.set({ state: "connecting", error: null, checkCode });
+    this.pairing = true;
+    this.pairError = null;
+    this.checkCode = checkCode;
+    this.publish();
+    let client: MobileClient | null = null;
     try {
-      const client = await this.makeClient(target);
-      const result = await client.connect(this.candidates(endpoints), options);
+      const [identity, device] = await Promise.all([ensureIdentity(), ensureDevice()]);
+      client = new MobileClient({ identity, deviceId: device.id, deviceName: device.name, desktop: target });
+      this.pairClient = client;
+      const result = await client.connect(candidatesOf(endpoints, this.linkSettings, this.network), options);
       const desktop = { ...target, name: target.name || String((result.welcome?.desktop as DesktopInfo | undefined)?.name ?? "") };
-      const paired: PairedDesktop = { desktop, endpoints: mergeEndpoints(endpoints, result.welcome), pairedAt: Date.now(), onboarded: false, lastLink: this.lastLink(result) };
-      await writeJson(PAIRED_KEY, paired);
-      this.set({ checkCode: null });
-      this.adopt(client, result.kind, paired);
+      const onboarded = [...this.links.values()].some((link) => link.paired.onboarded);
+      const paired: PairedDesktop = {
+        desktop,
+        endpoints: mergeEndpoints(endpoints, result.welcome),
+        pairedAt: Date.now(),
+        onboarded,
+        lastLink: { kind: result.kind, url: result.url, network: this.network },
+      };
+      this.links.get(desktop.id)?.close();
+      const link = new DesktopLink(this.host, paired);
+      this.links.set(desktop.id, link);
+      this.focusId ??= desktop.id;
+      this.pairClient = null;
+      this.pairing = false;
+      this.checkCode = null;
+      link.adopt(client, result.kind, paired);
       return true;
     } catch (error) {
-      const failed = this.client;
-      this.client = null;
-      failed?.close();
-      this.set({ state: this.snap.paired ? "offline" : "idle", error: this.cancelled ? null : errorCode(error), link: null, checkCode: null });
-      if (this.snap.paired) this.scheduleRetry();
+      client?.close();
+      this.pairClient = null;
+      this.pairing = false;
+      this.checkCode = null;
+      this.pairError = this.cancelled ? null : errorCode(error);
+      this.publish();
       return false;
     }
   }
 
-  async reconnect(): Promise<void> {
-    const paired = this.snap.paired;
-    if (!paired || !this.active || this.snap.state === "connecting" || this.client?.connected) return;
-    this.clearRetry();
-    this.set({ state: "connecting" });
-    let client: MobileClient | null = null;
-    try {
-      client = await this.makeClient(paired.desktop);
-      const result = await client.connect(this.candidates(paired.endpoints, paired.lastLink));
-      if (this.client !== client || this.snap.paired?.desktop.id !== paired.desktop.id) {
-        client.close();
-        return;
-      }
-      const current = this.snap.paired ?? paired;
-      const next = { ...current, endpoints: mergeEndpoints(current.endpoints, result.welcome), lastLink: this.lastLink(result) };
-      if (JSON.stringify(next) !== JSON.stringify(current)) await writeJson(PAIRED_KEY, next);
-      this.adopt(client, result.kind, next);
-    } catch (error) {
-      if (client && this.client !== client) return;
-      this.client = null;
-      const code = errorCode(error);
-      this.set({ state: "offline", link: null, error: code });
-      if (code !== "DENIED" && code !== "NOT_PAIRED") this.scheduleRetry();
-    }
-  }
-
-  private lastLink(result: { kind: LinkKind; url: string }): LastLink {
-    return { kind: result.kind, url: result.url, network: this.network };
+  async reconnect(id?: string): Promise<void> {
+    const targets = id ? [this.links.get(id)] : [...this.links.values()];
+    await Promise.all(targets.map((link) => link?.retryNow()));
   }
 
   setNetwork(network: NetworkType) {
     if (network === this.network) return;
     this.network = network;
-    if (!this.active || !this.snap.paired) return;
-    const current = this.client;
-    if (current?.connected) {
-      if (network === "wifi" && this.snap.link !== "lan") void this.moveToLan(current);
-      if (network !== "cellular" || this.snap.link !== "lan") return;
-      this.drop(current);
-    }
-    this.attempt = 0;
-    void this.reconnect();
-  }
-
-  private async moveToLan(current: MobileClient) {
-    const paired = this.snap.paired;
-    const lan = paired ? this.candidates(paired.endpoints).filter((candidate) => candidate.kind === "lan") : [];
-    if (!paired || !lan.length || this.tryingLan) return;
-    this.tryingLan = true;
-    const [identity, device] = await Promise.all([ensureIdentity(), ensureDevice()]);
-    const trial = new MobileClient({ identity, deviceId: device.id, deviceName: device.name, desktop: paired.desktop });
-    let reachable = false;
-    try {
-      await trial.connect(lan);
-      reachable = true;
-    } catch {
-      reachable = false;
-    } finally {
-      trial.close();
-      this.tryingLan = false;
-    }
-    if (!reachable || this.client !== current || !current.connected || this.network !== "wifi" || this.snap.link === "lan") return;
-    this.drop(current);
-    this.attempt = 0;
-    await this.reconnect();
+    for (const link of this.links.values()) link.setNetwork(network);
   }
 
   setActive(active: boolean) {
@@ -215,131 +244,54 @@ export class Connection {
     this.active = active;
     if (!active) {
       this.hiddenAt = Date.now();
-      this.clearRetry();
       resumeLog.finish(null, false);
+      for (const link of this.links.values()) link.setActive(false, 0);
       return;
     }
     const hiddenMs = this.hiddenAt === null ? 0 : Date.now() - this.hiddenAt;
     this.hiddenAt = null;
-    this.attempt = 0;
-    if (!this.snap.paired) return;
-    const current = this.client;
-    const reuse = Boolean(current?.connected) && hiddenMs < REUSE_WITHIN_MS;
-    resumeLog.start(hiddenMs, reuse);
-    if (current && reuse) {
-      void this.probe(current);
-      return;
-    }
-    if (current) this.drop(current);
-    void this.reconnect();
-  }
-
-  private async probe(client: MobileClient) {
-    try {
-      await client.request("desktop.about", {}, { timeoutMs: PROBE_MS });
-      if (this.client === client) resumeLog.finish(this.snap.link, true);
-    } catch {
-      if (this.client !== client) return;
-      resumeLog.reuseFailed();
-      this.drop(client);
-      void this.reconnect();
-    }
-  }
-
-  private drop(client: MobileClient) {
-    if (this.client === client) this.client = null;
-    client.close();
-    this.set({ state: "offline", link: null });
+    for (const link of this.links.values()) link.setActive(true, hiddenMs);
   }
 
   async finishOnboarding(): Promise<void> {
-    const paired = this.snap.paired;
-    if (!paired || paired.onboarded) return;
-    const next = { ...paired, onboarded: true };
-    await writeJson(PAIRED_KEY, next);
-    this.set({ paired: next });
+    for (const link of this.links.values()) link.markOnboarded();
   }
 
   async rename(name: string): Promise<void> {
     const device = await renameDevice(name);
-    this.set({ deviceName: device.name });
-    const current = this.client;
-    if (!current?.connected) return;
-    this.client = null;
-    current.close();
-    this.set({ state: "offline", link: null });
-    await this.reconnect();
+    this.deviceName = device.name;
+    this.publish();
+    await Promise.all([...this.links.values()].filter((link) => link.client?.connected).map((link) => link.restart()));
   }
 
   async setLinkSettings(next: LinkSettings): Promise<void> {
     const settings = readLinkSettings(next);
     await writeJson(LINK_KEY, settings);
-    this.set({ linkSettings: settings });
-    const current = this.client;
-    if (current) this.drop(current);
-    this.attempt = 0;
-    await this.reconnect();
+    this.linkSettings = settings;
+    this.publish();
+    await Promise.all([...this.links.values()].map((link) => link.restart()));
   }
 
-  async forget(): Promise<void> {
-    this.clearRetry();
-    const current = this.client;
-    this.client = null;
-    current?.close();
-    await removeKey(PAIRED_KEY);
-    this.set({ paired: null, state: "idle", link: null, latencyMs: null, error: null });
+  async forget(id?: string): Promise<void> {
+    const ids = id ? [id] : [...this.links.keys()];
+    for (const gone of ids) {
+      this.links.get(gone)?.close();
+      this.links.delete(gone);
+    }
+    if (this.focusId && !this.links.has(this.focusId)) this.focusId = this.links.keys().next().value ?? null;
+    this.publish();
+    this.save();
+    await this.saving;
+    for (const gone of ids) for (const listener of this.forgotten) listener(gone);
   }
 
   clearError() {
-    if (this.snap.error) this.set({ error: null });
-  }
-
-  private async makeClient(desktop: DesktopInfo): Promise<MobileClient> {
-    const previous = this.client;
-    this.client = null;
-    previous?.close();
-    const [identity, device] = await Promise.all([ensureIdentity(), ensureDevice()]);
-    this.client = new MobileClient({ identity, deviceId: device.id, deviceName: device.name, desktop });
-    return this.client;
-  }
-
-  private adopt(client: MobileClient, kind: LinkKind, paired: PairedDesktop) {
-    this.attempt = 0;
-    this.set({ paired, state: "online", link: kind, error: null });
-    client.onClose(() => {
-      if (this.client !== client) return;
-      this.client = null;
-      this.set({ state: "offline", link: null });
-      this.scheduleRetry();
-    });
-    void this.measure(client);
-  }
-
-  private async measure(client: MobileClient) {
-    const started = Date.now();
-    try {
-      await client.request("desktop.about", {}, { timeoutMs: 5000 });
-      if (this.client !== client) return;
-      this.set({ latencyMs: Date.now() - started });
-      resumeLog.finish(this.snap.link, true);
-    } catch {
-      if (this.client === client) this.set({ latencyMs: null });
+    if (this.pairError) {
+      this.pairError = null;
+      this.publish();
+      return;
     }
-  }
-
-  private scheduleRetry() {
-    if (!this.active || !this.snap.paired || this.retry) return;
-    const delay = RETRY_MS[Math.min(this.attempt, RETRY_MS.length - 1)];
-    this.attempt += 1;
-    this.retry = setTimeout(() => {
-      this.retry = null;
-      void this.reconnect();
-    }, delay);
-  }
-
-  private clearRetry() {
-    if (this.retry) clearTimeout(this.retry);
-    this.retry = null;
+    this.focused()?.clearError();
   }
 }
 

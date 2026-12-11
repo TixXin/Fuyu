@@ -59,6 +59,9 @@ export type SettingsPluginMarketText = {
   emptyIndex: { title: string; body: string };
   noResult: { title: (query: string) => string; body: string; fromFile: string; buildOwn: string };
   card: {
+    originTag: (name: string) => string;
+    sourceMismatch: (name: string) => string;
+    officialSource: string;
     officialTitle: string;
     officialPublisher: string;
     isNew: string;
@@ -93,6 +96,7 @@ export type SettingsPluginMarketText = {
     urgent: string;
   };
   detail: {
+    teamSourceTag: (name: string) => string;
     loading: string;
     tabsLabel: string;
     tabs: Record<PluginMarketDetailTab, string>;
@@ -128,6 +132,10 @@ export type SettingsPluginMarketText = {
     note: string;
   };
   confirm: {
+    teamSourceLine: (name: string) => string;
+    teamSourceTitle: (name: string) => string;
+    teamSourceBody: string;
+    switchedFrom: (name: string) => string;
     install: (name: string) => string;
     update: (name: string, version: string) => string;
     file: (name: string) => string;
@@ -173,6 +181,50 @@ export type SettingsPluginMarketText = {
     confirmKey: string;
     confirmFile: string;
     installing: string;
+  };
+  sources: {
+    title: string;
+    intro: string;
+    official: string;
+    status: { ok: string; error: string; pending: string };
+    count: (count: number) => string;
+    updated: (time: string) => string;
+    refresh: string;
+    refreshing: string;
+    remove: string;
+    removing: string;
+    removeTitle: (name: string) => string;
+    removeBody: string;
+    removeKeep: (count: number) => string;
+    removeConfirm: string;
+    cancel: string;
+    close: string;
+    add: string;
+    ignoredOfficial: (names: string) => string;
+    ignoredConflict: (name: string, others: string) => string;
+    form: {
+      title: string;
+      name: string;
+      namePlaceholder: string;
+      indexUrl: string;
+      indexKey: string;
+      indexKeyHint: string;
+      revokedUrl: string;
+      revocationKey: string;
+      optional: string;
+      next: string;
+      back: string;
+    };
+    confirm: {
+      title: string;
+      fingerprint: string;
+      warning: string;
+      check: string;
+      add: string;
+      adding: string;
+    };
+    errors: Record<"source-insecure" | "source-untrusted" | "source-duplicate" | "source-unconfirmed" | "bad-signature" | "bad-trust" | "invalid" | "network" | "bad-params", string>;
+    reasons: Record<string, string>;
   };
   bundles: {
     heading: string;
@@ -322,6 +374,9 @@ export const zhCN: SettingsPluginMarketText = {
     buildOwn: "自己做一个插件",
   },
   card: {
+    originTag: (name) => `团队源 · ${name}`,
+    sourceMismatch: (name) => `装自「${name}」，不在这里更新`,
+    officialSource: "官方市场",
     officialTitle: "浮屿团队发布",
     officialPublisher: "浮屿团队",
     isNew: "新",
@@ -356,6 +411,7 @@ export const zhCN: SettingsPluginMarketText = {
     urgent: "紧急修复",
   },
   detail: {
+    teamSourceTag: (name) => `团队源 · ${name}`,
     loading: "正在读取插件详情…",
     tabsLabel: "插件详情",
     tabs: { readme: "说明", changelog: "更新日志", versions: "版本" },
@@ -440,6 +496,10 @@ export const zhCN: SettingsPluginMarketText = {
     note: "按插件清单整理。浮屿不会限制插件只做这些。",
   },
   confirm: {
+    teamSourceLine: (name) => `来自「${name}」团队源，非浮屿官方审核`,
+    teamSourceTitle: (name) => `来自「${name}」团队源`,
+    teamSourceBody: "这个插件由团队自己签名发布，没有经过浮屿官方审核。只在你认识并信任这个团队时安装；权限照常列在下面。",
+    switchedFrom: (name) => `现在装着的是「${name}」来源的版本`,
     install: (name) => `安装「${name}」？`,
     update: (name, version) => `更新「${name}」到 v${version}？`,
     file: (name) => `从文件安装「${name}」？`,
@@ -485,6 +545,60 @@ export const zhCN: SettingsPluginMarketText = {
     confirmKey: "确认是作者本人，更新",
     confirmFile: "仍然安装",
     installing: "正在安装…",
+  },
+  sources: {
+    title: "团队源",
+    intro: "团队源让你安装团队自己签名发布的插件。只加你认识并信任的团队：它的插件没有经过浮屿官方审核，装之前仍会逐个确认权限；官方插件的名字不会被团队源占用。",
+    official: "浮屿官方市场",
+    status: { ok: "正常", error: "出错，已暂停", pending: "等待首次刷新" },
+    count: (count) => `${count} 个插件`,
+    updated: (time) => `更新于 ${time}`,
+    refresh: "刷新",
+    refreshing: "正在刷新…",
+    remove: "移除",
+    removing: "正在移除…",
+    removeTitle: (name) => `移除团队源「${name}」？`,
+    removeBody: "它的索引缓存会删掉。已经装好的插件不会被卸载，也不会被别的来源替换。",
+    removeKeep: (count) => `从它装的 ${count} 个插件会保留，但不再更新，要换来源得先卸载。`,
+    removeConfirm: "移除团队源",
+    cancel: "取消",
+    close: "关闭",
+    add: "添加团队源…",
+    ignoredOfficial: (names) => `这些名字属于官方市场，已忽略：${names}`,
+    ignoredConflict: (name, others) => `${name} 也由「${others}」提供，同名插件不会自动选来源，已暂停显示`,
+    form: {
+      title: "添加团队源",
+      name: "名称",
+      namePlaceholder: "比如 公司名或团队名",
+      indexUrl: "索引地址（https）",
+      indexKey: "索引公钥",
+      indexKeyHint: "向团队管理员要，不要从陌生人发来的链接里取。",
+      revokedUrl: "撤销名单地址（https）",
+      revocationKey: "撤销名单公钥",
+      optional: "可选，两项一起填",
+      next: "下一步：核对公钥",
+      back: "返回修改",
+    },
+    confirm: {
+      title: "核对这把公钥",
+      fingerprint: "公钥指纹",
+      warning: "加上之后，拿这把公钥签名的索引就能给你推荐插件。请向团队管理员当面或经另一个渠道核对这个指纹一致，再添加。",
+      check: "我已和团队核对过，指纹一致",
+      add: "添加团队源",
+      adding: "正在添加…",
+    },
+    errors: {
+      "source-insecure": "地址必须以 https:// 开头",
+      "source-untrusted": "这把公钥已经属于官方市场或另一个团队源，不能再用",
+      "source-duplicate": "这个团队源已经添加过了",
+      "source-unconfirmed": "还没确认公钥指纹",
+      "bad-signature": "索引的签名和你填的公钥对不上，没有添加",
+      "bad-trust": "索引公钥和撤销名单公钥不能是同一把",
+      invalid: "索引内容不合格（比如带了官方标记），没有添加",
+      network: "连不上这个地址",
+      "bad-params": "名称、地址或公钥格式不对，或名称冒充官方",
+    },
+    reasons: { "bad-signature": "签名对不上", invalid: "内容不合格", expired: "索引已过期", "bad-trust": "公钥冲突", network: "连不上", "older-serial": "收到了更旧的版本" },
   },
   bundles: {
     heading: "套装",
@@ -634,6 +748,9 @@ export const en: SettingsPluginMarketText = {
     buildOwn: "Build your own plugin",
   },
   card: {
+    originTag: (name) => `Team source · ${name}`,
+    sourceMismatch: (name) => `Installed from "${name}", not updated here`,
+    officialSource: "Official market",
     officialTitle: "Published by the Fuyu team",
     officialPublisher: "Fuyu team",
     isNew: "New",
@@ -668,6 +785,7 @@ export const en: SettingsPluginMarketText = {
     urgent: "Urgent fix",
   },
   detail: {
+    teamSourceTag: (name) => `Team source · ${name}`,
     loading: "Loading plugin details…",
     tabsLabel: "Plugin details",
     tabs: { readme: "Overview", changelog: "Changelog", versions: "Versions" },
@@ -752,6 +870,10 @@ export const en: SettingsPluginMarketText = {
     note: "Based on the plugin's manifest. Fuyu doesn't limit plugins to just these.",
   },
   confirm: {
+    teamSourceLine: (name) => `From the "${name}" team source, not reviewed by Fuyu`,
+    teamSourceTitle: (name) => `From the "${name}" team source`,
+    teamSourceBody: "This plugin is signed and published by the team itself and was not reviewed by Fuyu. Install it only if you know and trust that team; its permissions are listed below as usual.",
+    switchedFrom: (name) => `The installed copy comes from "${name}"`,
     install: (name) => `Install “${name}”?`,
     update: (name, version) => `Update “${name}” to v${version}?`,
     file: (name) => `Install “${name}” from a file?`,
@@ -797,6 +919,60 @@ export const en: SettingsPluginMarketText = {
     confirmKey: "It's the author, update",
     confirmFile: "Install anyway",
     installing: "Installing…",
+  },
+  sources: {
+    title: "Team sources",
+    intro: "A team source lets you install plugins the team signs and publishes itself. Only add a team you know and trust: its plugins are not reviewed by Fuyu, you still confirm each one's permissions before installing, and official plugin names can never be taken over by a team source.",
+    official: "Fuyu official market",
+    status: { ok: "OK", error: "Error, paused", pending: "Waiting for the first refresh" },
+    count: (count) => `${count} ${count === 1 ? "plugin" : "plugins"}`,
+    updated: (time) => `Updated ${time}`,
+    refresh: "Refresh",
+    refreshing: "Refreshing…",
+    remove: "Remove",
+    removing: "Removing…",
+    removeTitle: (name) => `Remove the team source "${name}"?`,
+    removeBody: "Its cached index is deleted. Plugins already installed are not uninstalled and are not replaced by another source.",
+    removeKeep: (count) => `${count} installed ${count === 1 ? "plugin" : "plugins"} from it will stay but get no more updates; uninstall one first to take it from another source.`,
+    removeConfirm: "Remove team source",
+    cancel: "Cancel",
+    close: "Close",
+    add: "Add a team source…",
+    ignoredOfficial: (names) => `These names belong to the official market and were ignored: ${names}`,
+    ignoredConflict: (name, others) => `${name} is also offered by "${others}"; same-name plugins are not auto-picked, so it is hidden for now`,
+    form: {
+      title: "Add a team source",
+      name: "Name",
+      namePlaceholder: "For example the company or team name",
+      indexUrl: "Index address (https)",
+      indexKey: "Index public key",
+      indexKeyHint: "Get it from the team's administrator, not from a link a stranger sent you.",
+      revokedUrl: "Revocation list address (https)",
+      revocationKey: "Revocation list public key",
+      optional: "Optional, fill in both or neither",
+      next: "Next: check the key",
+      back: "Back",
+    },
+    confirm: {
+      title: "Check this public key",
+      fingerprint: "Key fingerprint",
+      warning: "Once added, an index signed with this key can list plugins for you. Confirm with the team's administrator, in person or through another channel, that this fingerprint matches before adding.",
+      check: "I checked with the team and the fingerprint matches",
+      add: "Add team source",
+      adding: "Adding…",
+    },
+    errors: {
+      "source-insecure": "The address must start with https://",
+      "source-untrusted": "This key already belongs to the official market or another team source",
+      "source-duplicate": "This team source is already added",
+      "source-unconfirmed": "The key fingerprint is not confirmed yet",
+      "bad-signature": "The index signature does not match the key you entered; nothing was added",
+      "bad-trust": "The index key and the revocation key cannot be the same key",
+      invalid: "The index is not valid (for example it carries official markers); nothing was added",
+      network: "Could not reach this address",
+      "bad-params": "The name, address or key is malformed, or the name claims to be official",
+    },
+    reasons: { "bad-signature": "Signature mismatch", invalid: "Invalid content", expired: "Index expired", "bad-trust": "Key clash", network: "Unreachable", "older-serial": "Received an older version" },
   },
   bundles: {
     heading: "Bundles",

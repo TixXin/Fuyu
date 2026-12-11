@@ -493,7 +493,9 @@ export type ErrorCode =
   | "shellAttention.createReceiver"
   | "shellAttention.listen"
   | "shellAttention.startThread"
-  | "shellAttention.startTimeout";
+  | "shellAttention.startTimeout"
+  | "shellIntegration.apply"
+  | "shellIntegration.save";
 
 export type ErrorsText = {
   withDetail: (text: string, detail: string) => string;
@@ -993,6 +995,8 @@ export const zhCN: ErrorsText = {
     "shellAttention.listen": "无法监听任务栏提醒。",
     "shellAttention.startThread": "无法启动任务栏提醒监听线程。",
     "shellAttention.startTimeout": "任务栏提醒监听线程启动超时。",
+    "shellIntegration.apply": "无法更新系统右键菜单和「打开方式」列表。",
+    "shellIntegration.save": "无法保存系统右键菜单的登记记录。",
   },
 };
 
@@ -1489,5 +1493,7 @@ export const en: ErrorsText = {
     "shellAttention.listen": "Could not listen for taskbar attention.",
     "shellAttention.startThread": "Could not start the taskbar attention listener thread.",
     "shellAttention.startTimeout": "Starting the taskbar attention listener thread timed out.",
+    "shellIntegration.apply": "Could not update the system context menu and the Open with list.",
+    "shellIntegration.save": "Could not save the record of system menu entries.",
   },
 };

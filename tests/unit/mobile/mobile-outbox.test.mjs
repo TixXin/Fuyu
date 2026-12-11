@@ -59,11 +59,10 @@ async function rig(t) {
 function outboxFor(phone, saved = [], busy) {
   let next = 0;
   const outbox = new Outbox({
-    sender: () => {
-      const client = phone.rpc;
+    sender: (desktopId) => {
+      const client = phone.rpcFor(desktopId);
       return client ? (params) => client.request("control.sendPrompt", params) : null;
     },
-    desktopId: () => phone.snapshot().paired?.desktop.id ?? null,
     save: (entries) => saved.splice(0, saved.length, ...structuredClone(entries)),
     newId: () => `msg-${++next}-${Math.random().toString(16).slice(2, 8)}`,
     busy,
@@ -80,21 +79,23 @@ async function goOffline(phone) {
   await waitFor(() => phone.snapshot().state === "offline");
 }
 
+const DESK = "desk-outbox-001";
 const A = { provider: "claudeCode", sessionId: "s1" };
 const B = { provider: "codex", sessionId: "s2" };
+const refOf = (session) => ({ desktopId: DESK, ...session });
 
 test("messages sent while offline wait in the queue and go out in order once the phone reconnects", async (t) => {
   const { phone, executed } = await rig(t);
   const outbox = outboxFor(phone);
   await goOffline(phone);
 
-  await outbox.submit(A, { ...A, text: "first" });
-  await outbox.submit(A, { ...A, text: "second" });
-  await outbox.submit(B, { ...B, text: "other session" });
+  await outbox.submit(refOf(A), { ...A, text: "first" });
+  await outbox.submit(refOf(A), { ...A, text: "second" });
+  await outbox.submit(refOf(B), { ...B, text: "other session" });
   assert.deepEqual(executed, [], "nothing reaches the desktop while offline");
   assert.deepEqual(outbox.entries().map((entry) => [entry.params.text, entry.state]), [["first", "queued"], ["second", "queued"], ["other session", "queued"]]);
 
-  const dropped = await outbox.submit(A, { ...A, text: "never mind" });
+  const dropped = await outbox.submit(refOf(A), { ...A, text: "never mind" });
   assert.equal(outbox.cancel(dropped.id), true, "a waiting message can be cancelled");
 
   phone.setActive(true);
@@ -106,7 +107,7 @@ test("a message whose reply was lost to a dropped link is resent with the same i
   const { phone, executed } = await rig(t);
   const outbox = outboxFor(phone);
 
-  const pending = outbox.submit(A, { ...A, text: "slow job" });
+  const pending = outbox.submit(refOf(A), { ...A, text: "slow job" });
   await waitFor(() => executed.length === 1);
   phone.rpc.link.ws.close();
   await pending;
@@ -128,8 +129,8 @@ test("after the app restarts, unsent messages wait for a tap instead of going ou
   const saved = [];
   const before = outboxFor(phone, saved);
   await goOffline(phone);
-  await before.submit(A, { ...A, text: "from yesterday" });
-  await before.submit(A, { ...A, text: "also old" });
+  await before.submit(refOf(A), { ...A, text: "from yesterday" });
+  await before.submit(refOf(A), { ...A, text: "also old" });
   assert.equal(saved.length, 2, "queued messages are written down");
   before.stop();
 
@@ -142,7 +143,7 @@ test("after the app restarts, unsent messages wait for a tap instead of going ou
   assert.deepEqual(executed, [], "restored messages are not sent without the user");
   assert.deepEqual(after.entries().map((entry) => entry.state), ["held", "held"]);
 
-  await after.submit(A, { ...A, text: "new" });
+  await after.submit(refOf(A), { ...A, text: "new" });
   assert.deepEqual(executed, [], "a new message in the same session stays behind the held ones");
 
   await after.confirm(after.entries()[0].id);
@@ -155,14 +156,14 @@ test("after the app restarts, unsent messages wait for a tap instead of going ou
 test("a message sent while the agent is still working waits for the turn to end, without holding up other sessions", async (t) => {
   const { phone, executed } = await rig(t);
   const working = new Set(["claudeCode:s1"]);
-  const outbox = outboxFor(phone, [], (provider, sessionId) => working.has(`${provider}:${sessionId}`));
+  const outbox = outboxFor(phone, [], (desktopId, provider, sessionId) => working.has(`${provider}:${sessionId}`));
 
-  await outbox.submit(A, { ...A, text: "after this turn" });
-  await outbox.submit(B, { ...B, text: "other session" });
+  await outbox.submit(refOf(A), { ...A, text: "after this turn" });
+  await outbox.submit(refOf(B), { ...B, text: "other session" });
   await waitFor(() => executed.length === 1);
   await sleep(50);
   assert.deepEqual(executed, ["other session"]);
-  assert.equal(outbox.waitsForTurn(A), true);
+  assert.equal(outbox.waitsForTurn(refOf(A)), true);
   assert.deepEqual(outbox.entries().map((entry) => [entry.params.text, entry.state]), [["after this turn", "queued"]]);
 
   working.clear();

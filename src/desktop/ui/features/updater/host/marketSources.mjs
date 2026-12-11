@@ -118,7 +118,7 @@ function createPolicyReader(mirrorsFile, fixedPolicy) {
   };
 }
 
-export function createMarketDownloader({ fetchImpl, now = () => Date.now(), preferredForMs = PREFERRED_FOR_MS, mirrorsFile = null, policy = null } = {}) {
+export function createMarketDownloader({ fetchImpl, now = () => Date.now(), preferredForMs = PREFERRED_FOR_MS, mirrorsFile = null, policy = null, directOnly = null } = {}) {
   const readPolicy = createPolicyReader(mirrorsFile, policy);
   let preferred = null;
   let last = null;
@@ -186,7 +186,8 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
 
   const run = async (url, attempt, what = "the file", { mirrors = true } = {}) => {
     const failures = [];
-    for (const source of mirrors ? ordered(url) : [{ name: DIRECT, prefix: "" }]) {
+    const viaMirrors = mirrors && !(typeof directOnly === "function" && directOnly(url));
+    for (const source of viaMirrors ? ordered(url) : [{ name: DIRECT, prefix: "" }]) {
       try {
         const value = await attempt({ name: source.name, get: (target, options) => get(source, target, options) });
         const at = now();

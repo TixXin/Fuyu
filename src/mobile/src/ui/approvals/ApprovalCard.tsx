@@ -35,13 +35,13 @@ export function summarize(input: unknown): string {
   return input == null ? "" : String(input);
 }
 
-type Props = { item: Approval; busy: boolean; disabled: boolean; onDecide: (decision: "allow" | "deny", message?: string) => void };
+type Props = { item: Approval; computer?: string; busy: boolean; disabled: boolean; onDecide: (decision: "allow" | "deny", message?: string) => void };
 
-export function ApprovalCard({ item, busy, disabled, onDecide }: Props) {
+export function ApprovalCard({ item, computer, busy, disabled, onDecide }: Props) {
   const palette = useTheme();
   const t = useText();
   const ago = useAgo();
-  const place = [providerName(item.agent), folderName(item.cwd), item.remoteHost].filter(Boolean).join(" · ");
+  const place = [computer, providerName(item.agent), folderName(item.cwd), item.remoteHost].filter(Boolean).join(" · ");
   const question = item.kind === "question";
   const locked = busy || disabled || !item.canDecide;
   const [reason, setReason] = useState<string | null>(null);

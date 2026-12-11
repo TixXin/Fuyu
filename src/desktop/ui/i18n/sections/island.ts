@@ -89,6 +89,17 @@ export type IslandText = {
     badge: string;
     badgeClick: string;
   };
+  shellOpen: {
+    menuLabel: string;
+    pickTitle: (count: number) => string;
+    pickBody: (name: string, count: number) => string;
+    noHandlerTitle: string;
+    noHandlerBody: (count: number) => string;
+    unreadableTitle: string;
+    unreadableBody: string;
+    failedTitle: (handler: string) => string;
+    failedBody: (reason: string) => string;
+  };
   layoutEditor: string;
   firstHint: {
     tips: Record<FirstHintId, string>;
@@ -217,6 +228,17 @@ export const zhCN: IslandText = {
     numShortOff: "数字关",
     badge: "大写锁定开着",
     badgeClick: "大写锁定开着，点一下关掉",
+  },
+  shellOpen: {
+    menuLabel: "用浮屿处理…",
+    pickTitle: (count) => (count === 1 ? "用哪个插件处理这个文件？" : `用哪个插件处理这 ${count} 个文件？`),
+    pickBody: (name, count) => (count === 1 ? name : `${name} 等 ${count} 个文件`),
+    noHandlerTitle: "没有插件能处理这些文件",
+    noHandlerBody: (count) => (count === 1 ? "已启用的插件里没有声明处理这种文件。" : `这 ${count} 个文件的类型，已启用的插件都没有声明处理。`),
+    unreadableTitle: "无法读取选中的文件",
+    unreadableBody: "文件已被移走、是文件夹，或是程序和脚本这类浮屿不会交给插件的类型。",
+    failedTitle: (handler) => `${handler} 没有处理成功`,
+    failedBody: (reason) => reason,
   },
   layoutEditor: "布局编辑",
   firstHint: {
@@ -357,6 +379,17 @@ export const en: IslandText = {
     numShortOff: "num",
     badge: "Caps Lock is on",
     badgeClick: "Caps Lock is on, click to turn it off",
+  },
+  shellOpen: {
+    menuLabel: "Handle with Fuyu…",
+    pickTitle: (count) => (count === 1 ? "Which plugin should handle this file?" : `Which plugin should handle these ${count} files?`),
+    pickBody: (name, count) => (count === 1 ? name : `${name} and ${count - 1} more`),
+    noHandlerTitle: "No plugin can handle these files",
+    noHandlerBody: (count) => (count === 1 ? "None of the enabled plugins handles this kind of file." : `None of the enabled plugins handles these ${count} kinds of file.`),
+    unreadableTitle: "Could not read the selected files",
+    unreadableBody: "The files were moved, are folders, or are programs and scripts, which Fuyu never hands to plugins.",
+    failedTitle: (handler) => `${handler} did not finish`,
+    failedBody: (reason) => reason,
   },
   layoutEditor: "Layout editor",
   firstHint: {

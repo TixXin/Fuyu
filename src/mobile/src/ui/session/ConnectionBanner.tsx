@@ -6,7 +6,7 @@ import { useTheme } from "../../theme/useTheme.ts";
 
 const DELAY_MS = 1200;
 
-export function ConnectionBanner({ state }: { state: string }) {
+export function ConnectionBanner({ state, desktopId }: { state: string; desktopId?: string | null }) {
   const palette = useTheme();
   const t = useText();
   const down = state !== "online";
@@ -28,7 +28,7 @@ export function ConnectionBanner({ state }: { state: string }) {
         {connecting ? t("sessionReconnecting") : t("sessionOffline")}
       </Text>
       {connecting ? null : (
-        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void connection.reconnect()} style={[styles.retry, { backgroundColor: palette.ink }]}>
+        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void connection.reconnect(desktopId ?? undefined)} style={[styles.retry, { backgroundColor: palette.ink }]}>
           <Text style={[styles.retryText, { color: palette.onInk }]}>{t("pairedRetry")}</Text>
         </Pressable>
       )}

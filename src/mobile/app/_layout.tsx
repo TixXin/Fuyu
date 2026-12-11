@@ -31,6 +31,7 @@ export default function RootLayout() {
         <Stack.Screen name="session" />
         <Stack.Screen name="clipboard" />
         <Stack.Screen name="computer" />
+        <Stack.Screen name="computers" />
         <Stack.Screen name="plugin-card" />
         <Stack.Screen name="files" />
         <Stack.Screen name="desktop" />

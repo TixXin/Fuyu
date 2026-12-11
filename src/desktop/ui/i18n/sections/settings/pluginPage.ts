@@ -13,6 +13,7 @@ export type SettingsPluginPageText = {
     installFromFile: string;
     allowFiles: string;
     allowFilesHint: string;
+    teamSources: string;
     checkUpdates: string;
     checkingUpdates: string;
     diagnostics: string;
@@ -368,6 +369,7 @@ export const zhCN: SettingsPluginPageText = {
     installFromFile: "从文件安装…",
     allowFiles: "允许从文件安装插件",
     allowFilesHint: "关掉后，双击 .fuyu 文件也不会弹出安装",
+    teamSources: "团队源…",
     checkUpdates: "检查插件更新",
     checkingUpdates: "正在检查…",
     diagnostics: "插件监控",
@@ -754,6 +756,7 @@ export const en: SettingsPluginPageText = {
     installFromFile: "Install from file…",
     allowFiles: "Allow installing from files",
     allowFilesHint: "When off, double-clicking a .fuyu file won't offer to install it",
+    teamSources: "Team sources…",
     checkUpdates: "Check for plugin updates",
     checkingUpdates: "Checking…",
     diagnostics: "Plugin monitor",

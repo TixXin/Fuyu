@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { submitDroppedFiles } from "../../plugin-kernel/shellFiles.ts";
 import { listenFileDrop, setIslandFileDropAccepted } from "../api";
 import { shouldAcceptFileDrop } from "../fileShelf.ts";
 import type { FileShelfController } from "../useFileShelf";
@@ -69,6 +70,7 @@ export function useFileShelfDrop<Page extends string>(options: FileShelfDropOpti
         setIsDropping(false);
         restoreRef.current = null;
         void current.shelf.addPaths(event.paths);
+        submitDroppedFiles(event.paths);
       } else {
         setIsDropping(false);
         const restore = restoreRef.current;

@@ -3,7 +3,9 @@ import { commitStaged, discardStaged, stagePackage } from "../../../../../../pac
 import { sha256Hex } from "../../../../../../packages/plugin-manifest/src/index.mjs";
 import { betaOf } from "./marketBeta.mjs";
 import { newCapabilities, capabilitiesOf } from "./marketCapabilities.mjs";
-import { detectTrustChange, marketError, planRequiredDependencies, readInstalledPackages, resolvePinnedAuthor } from "./marketStore.mjs";
+import { planRequiredDependencies } from "./marketDependencies.mjs";
+import { OFFICIAL_SOURCE_ID, pinIdOf, pinsAfter, sourceIdOfPlugin } from "./marketSourcePins.mjs";
+import { detectTrustChange, marketError, readInstalledPackages, resolvePinnedAuthor } from "./marketStore.mjs";
 
 export const PACKAGE_TIMEOUT_MS = 120 * 1000;
 export const PROGRESS_EVERY_MS = 100;
@@ -88,21 +90,26 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
     return { lastInstalled: installed[installed.length - 1], trustedAuthors: nextTrusted };
   };
 
-  const runSilentAutoUpdates = async ({ doc, revocations, trustedAuthors, revokedDisabled = {}, beta = {}, now }) => {
+  const runSilentAutoUpdates = async ({ doc, revocations, trustedAuthors, revokedDisabled = {}, beta = {}, now, pins = {}, docFor = null, privateOnly = false }) => {
     const installedList = readInstalledPackages(pluginsDir);
     const installedById = new Map(installedList.map((item) => [item.id, item]));
     let nextTrusted = { ...trustedAuthors };
+    let nextPins = { ...pins };
     const nextRevokedDisabled = { ...revokedDisabled };
     const upgraded = [];
 
     for (const inst of installedList) {
       if (inst.source !== "market") continue;
+      const pinId = pinIdOf(nextPins, inst.id);
+      if (privateOnly === (pinId === OFFICIAL_SOURCE_ID)) continue;
+      const sourceDoc = privateOnly ? docFor?.(pinId) : doc;
+      if (!sourceDoc) continue;
       const revRecord = nextRevokedDisabled[inst.id] ?? null;
       const revokedNow = revocationOf(revocations, inst.id, inst.version)?.level === "disable";
       const recoverFromRevocation = !inst.enabled && revokedNow && revRecord?.wasEnabled === true;
       if (!inst.enabled && !recoverFromRevocation) continue;
-      const pluginEntry = doc.plugins.find((item) => item.name === inst.id);
-      if (!pluginEntry) continue;
+      const pluginEntry = sourceDoc.plugins.find((item) => item.name === inst.id);
+      if (!pluginEntry || sourceIdOfPlugin(pluginEntry) !== pinId) continue;
       const selected = selectVersions(pluginEntry, { fuyuVersion: appVersion, platform, now, installed: inst.version, revocations, prerelease: betaOf({ beta }, inst.id) });
       const candidate = selected.autoUpdate?.entry ?? null;
       if (!candidate || compareVersions(candidate.version, inst.version) <= 0) continue;
@@ -111,7 +118,7 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
       if (newCapabilities(inst.capabilities, candidate.manifest)) continue;
 
       try {
-        const depPlan = planRequiredDependencies({ doc, rootName: pluginEntry.name, rootEntry: candidate, installedById, appVersion, platform, now, revocations, strict: true });
+        const depPlan = planRequiredDependencies({ doc: sourceDoc, rootName: pluginEntry.name, rootEntry: candidate, installedById, appVersion, platform, now, revocations, strict: true, pins: nextPins });
         const unsafeDep = depPlan.some((dep) => {
           const depInst = installedById.get(dep.name);
           if (!depInst || newCapabilities(depInst.capabilities, dep.entry.manifest)) return true;
@@ -125,6 +132,7 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
           }
         });
         nextTrusted = res.trustedAuthors;
+        nextPins = pinsAfter(nextPins, steps);
         for (const step of steps) {
           const from = installedById.get(step.pluginEntry.name)?.version;
           if (from && from !== step.versionEntry.version) {
@@ -144,7 +152,7 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
         continue;
       }
     }
-    return { upgraded, trustedAuthors: nextTrusted, revokedDisabled: nextRevokedDisabled };
+    return { upgraded, trustedAuthors: nextTrusted, revokedDisabled: nextRevokedDisabled, pins: nextPins };
   };
 
   return { verifyMarketStep, downloadAndInstallSteps, runSilentAutoUpdates };

@@ -1,4 +1,5 @@
 import { BINARY_TARGETS, MAX_BINARIES } from "./binaries.mjs";
+import { FILE_HANDLER_EXTENSION, FILE_HANDLER_ID, MAX_FILE_HANDLER_EXTENSIONS, MAX_FILE_HANDLERS } from "./fileHandlers.mjs";
 import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, MANIFEST_VERSION, MAX_MOBILE_MEMBERS, MAX_MOBILE_SURFACES, MAX_SCREENSHOTS, MOBILE_LEVELS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
 
 const text = { type: "string", minLength: 1 };
@@ -85,6 +86,22 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
                 events: { ...list({ type: "string", pattern: "^[A-Za-z][A-Za-z0-9]{0,31}$" }), maxItems: MAX_MOBILE_MEMBERS },
               },
             },
+          },
+        },
+      },
+      fileHandlers: {
+        type: "array",
+        maxItems: MAX_FILE_HANDLERS,
+        description: "Files this plugin can handle: dropped on the island, offered in the system Open with list and the Handle with Fuyu context-menu entry once the user turns on system integration",
+        items: {
+          type: "object",
+          required: ["id", "title", "extensions", "command"],
+          properties: {
+            id: { type: "string", pattern: FILE_HANDLER_ID.source },
+            title: localized,
+            extensions: { ...list({ type: "string", pattern: FILE_HANDLER_EXTENSION.source }), minItems: 1, maxItems: MAX_FILE_HANDLER_EXTENSIONS, description: "Lowercase, without the dot; programs and scripts such as exe or bat are refused" },
+            command: { ...text, description: "A command of this plugin with mode run; it gets args { files, source }" },
+            multiple: { type: "boolean", description: "Accept several files in one call; otherwise the picker offers this handler for one file at a time" },
           },
         },
       },
