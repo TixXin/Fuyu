@@ -4,6 +4,32 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 2026-11 之前的旧版插件用的是这两个包的 0.x，停在 0.7.0，不再更新；它的更新日志随旧版文档删掉了，旧插件改写见 [从旧版插件迁移](migrate-from-v2.md)。
 
+## 2.4.0
+
+- `create-fuyu-plugin` 先问从哪个模板开始（输编号或名字，回车用 `island`），`--template <名字>` 照旧跳过提问。新模板 `command`（统一搜索里的命令视图：列表、详情和表单）、`search-source`（往统一搜索里加一组结果）、`clipboard-action`（剪贴板面板和划词动作条里的动作）、`desktop-widget`（桌面组件，`engines.fuyu` 是 `>=0.3.17-beta.1`）；除 `desktop-widget` 外都带示例测试，生成出来就能过 `npm run check` 和 `npm test`。编程接口 `TEMPLATE_SPECS`。见 [从零做一个插件](first-plugin.md#建项目)。
+- `island` 模板的界面文字改为跟着 `ctx.locale` 切换（用户在浮屿设置里换语言，界面马上跟着变），不再在模块顶层读 `navigator.language`；样式用全套设计令牌。老项目照 [从零做一个插件](first-plugin.md#第二步岛上的页面) 里的 `src/text.ts` 改。
+- 命令能打开视图（要浮屿 0.3.17-beta.6）：`fuyu.commands` 的条目多了 `mode: "view"`、`fallback`、`keywords`；宿主代码用 `ctx.commands.view(命令 id, 提供视图)` 返回 `list`、`grid`、`detail` 或 `form` 视图，由浮屿画在统一搜索里，`ctx.commands.onAction` 接动作，`ctx.commands.update(viewId, 改动)` 改正在显示的视图。老版本浮屿没有这三个方法，用前判断 `typeof ctx.commands.view === "function"`。视图类型（`CommandView` 等）和常量（`COMMAND_VIEW_TYPES`、`COMMAND_VIEW_LIMITS` 等）从 `fuyu-plugin/services` 导入，`commands/v1` 多了 `view()`、`action()`。`fuyu-plugin check` 对不上时告警 `command-view-missing`、`command-view-mode`。协议见 [命令的声明式视图](../architecture/plugins/command-views.md)。
+- `fuyu-plugin/ui` 多了弹层 `Popover`、菜单 `Menu`、对话框 `Dialog`、提示 `Toast`（和 `useToast()`）、标签页 `Tabs`、多行输入 `Textarea`、滑块 `Slider`、复选框 `Checkbox`，以及把内容画到插槽外面、窗口最上层的 `FuyuPortal`。见 [服务、接缝与插槽参考](services-and-slots.md)「九、界面组件」。
+- 每个插槽的组件 props 有了类型：`fuyu-plugin` 导出 `IslandPageSlotProps`、`IslandWidgetSlotProps`、`DesktopWidgetSlotProps` 等 `XxxSlotProps`，`ctx.slots.add("<插槽>", …)` 按插槽名检查组件的 props。页头按钮、刘海提醒、通知横条、收起条整行、贴边竖条、岛上浮层这六个插槽补了说明和示例。见 [服务、接缝与插槽参考](services-and-slots.md)「插槽组件拿到的 props」。
+- 新的高风险能力要在清单里声明权限：新字段 `fuyu.permissions`，写 `approvals:*`、`system:*`、`pointer:*`、`computer:*` 以及下面实验接口的权限；写权限要同时写对应的读权限（`check` 报 `permission-requires`）。大多数权限装好后默认关，要用户在插件详情里打开。浮屿的安装确认和插件详情按 `fuyu.inject` 和 `fuyu.permissions` 列出插件「能看到」「能替你操作」什么。`fuyu-plugin check` 新增 `*-inject`、`*-permission` 一组报错和告警，`fuyu.replaces` 写了安全核心服务时报 `non-replaceable`。见 [package.json 清单](package.md) 和 [报错编号](errors.md)。
+- 新服务（括号里是从哪版浮屿起有，`engines.fuyu` 要跟上，`check` 会核对）：
+  - `approvals/v1`（`approvalsV1`，0.3.17-beta.1）：AI 代理的待审批队列，`decide()` 代为允许或拒绝，`submit()` 替没有审批钩子的代理在岛上弹审批卡片。权限 `approvals:read`、`approvals:decide`、`approvals:submit`。
+  - `system-control/v1`（`systemControlV1`，0.3.17-beta.1）：读写音量、输出设备、亮度、防休眠，启动应用和清理内存占用大的应用，只给宿主代码。权限 `system:read` 加 `system:audio` / `display` / `power` / `apps`。
+  - `agents.control/v1`、`agents.transcript/v1`（`agentsControlV1`、`agentsTranscriptV1`，0.3.17-beta.2）：给 AI 代理会话发消息、增量读会话记录；新接缝 `agents.controls`（`ctx.agentControls.register`）给某家代理加控制适配器。
+  - 读官方插件的数据（只读，建议写进 `fuyu.inject.optional`）：`fuyu.weather/v1`（0.3.17-beta.1），`fuyu.countdown/v1`、`fuyu.pomodoro/v1`、`fuyu.stock/v1`、`fuyu.world-clock/v1`（0.3.17-beta.3）。
+  - `pointer-monitor/v1`（`pointerMonitorV1`，0.3.17-beta.4）：鼠标进出屏幕热区、节流的鼠标坐标（不含键盘），密码框、锁屏时自动暂停。权限 `pointer:region`、`pointer:global`。
+  - `appearance/v1`（`appearanceV1`，0.3.17-beta.5）：岛的水母画风。
+  - `computer-control/v1`（`computerControlV1`，0.3.17-beta.6）：列窗口、读窗口的无障碍树、截窗口图，`act()` 点按和输入。权限 `computer:read`、`computer:control`，手动安装的插件拿不到。
+  - `fuyu.mobile/v1`、`mobile-grants/v1`（0.3.17-beta.6）和清单字段 `fuyu.mobile`：把插件的面板放到已配对的手机上。
+
+  各服务的方法和事件见 [服务、接缝与插槽参考](services-and-slots.md)，版本见 [各接口从哪版浮屿开始有](services-and-slots.md#各接口从哪版浮屿开始有)。
+- 实验接口（要浮屿 0.3.17-beta.6，名字写进 `fuyu.experimental` 才能用，只能在开发模式加载，市场暂不收）：`selection/v1`（`selectionV1`，读前台应用里选中的文字，权限 `selection:read`）、`windows.manage/v1`（`windowsManageV1`，列出、聚焦、移动、缩放、贴靠别的应用的窗口，`SNAP_LAYOUTS`，权限 `windows:read`、`windows:write`）、`notifications/v1`（`notificationsV1`，发带按钮的系统通知，权限 `notifications:show`），以及 `ctx` 成员 `uri`：`fuyu://plugin/<作用域>/<名字>/<路径>` 深链交给插件，`ctx.uri.onOpen` 接收（类型 `PluginUriOpenEvent`）。`fuyu.activation` 也多了三种实验条件：`event:<服务>/v<n>#<事件>`、`uri:<路径>` 或 `uri:*`、`cron:<5 段 cron>`（本地时间）；`check` 的 `activation-event`、`activation-uri` 提醒漏写的 `inject`。插槽 `settings.layout/v1`（换设置窗口的整体布局，0.3.17-beta.3）也是实验接口。见 [服务、接缝与插槽参考](services-and-slots.md) 和 [package.json 清单](package.md#什么时候启动activation)。
+- 桌面组件：新插槽 `desktop.widget/v1`（0.3.17-beta.1），组件放在桌面上，能多开、自由拉伸、选卡片或透明无框外观、带每张卡自己的配置；清单新字段 `fuyu.kind`（`island`、`desktop-widget`、`hybrid`，决定市场里归到哪一栏）和 `fuyu.desktopWidgets`（`defaultSize`、`resizable`、`supportsFrameless`、`lockChrome`）。`ctx.windows` 的 `create`、`update` 多了 `layer: "desktop"`，把独立窗口放在壁纸之上、普通窗口之下。见 [服务、接缝与插槽参考](services-and-slots.md) 和 [package.json 清单](package.md)。
+- 剪贴板：`clipboard/v1` 多了 `captured` 事件（每次新复制时发，只说是什么、多大、从哪个应用来，不带内容），`history({ images: true })` 连图片一起列，新方法 `image()` 取缩略图或原图，每条多了 `kind` 和 `masked`（浮屿认出的密码、验证码）；剪贴板动作的注册项多了 `kinds`，写上 `"image"`、`"file"` 就能处理图片和文件，不写还是只处理文字。`fuyu-plugin trigger clipboard-captured` 能发这个事件。`file-shelf/v1` 多了 `drag()`，从岛上把文件拖出去。
+- 设计令牌：`fuyu-plugin/protocol` 新导出 `PLUGIN_THEME_TOKENS` 和 `pluginTokensCss()`，主题变量共 14 个，新加 `--fuyu-plugin-success`、`--fuyu-plugin-info`。见 [插槽主题变量](services-and-slots.md#插槽主题变量slot_theme)。
+- 改了行为：`plugin-config/v1` 只能读写调用方自己的配置，`changed` 事件只发给配置变了的那个插件（以前能读到别的插件的配置）。
+- 修复：`fuyu-plugin dev` 在 Mac 上不再因为文件时间变了却没改内容而反复重新构建，编辑器原子保存 `package.json` 后也还在监视；`dev` 构建的 source map 指向 `src/`，VS Code 能直接在 `src/host.ts` 上打断点；`dev --inspect` 在 Node 26 下也能打开调试口（要新版浮屿）；打包检查把 `.class` 文件也当成编译过的代码拒收。
+
 ## 2.3.0
 
 - AI 跟得上 SDK 的版本：`create-fuyu-plugin` 新项目的 `AGENTS.md` 顶上有一段受管区块（`<!-- BEGIN:fuyu-plugin-agent-rules -->` 到 `END`），只写要点和指向 `node_modules/fuyu-plugin/docs/` 的路径；`fuyu-plugin dev` 启动时、`check` 跑完后发现区块缺失或和装的 SDK 不一样就写回，区块外不动，老项目的 `AGENTS.md` 在末尾追加一段，没有 `AGENTS.md` 的不新建。`CLAUDE.md` 只剩 `@AGENTS.md`，新加只引用它的 `GEMINI.md`。编程接口 `agentRules`、`syncAgentRules`、`agentDocsPath`。见 [命令行](cli.md#agentsmd-里的受管区块)。
