@@ -1,6 +1,6 @@
 import type { ServiceClient, ServiceDefinitionLike, ServiceEntry } from "../services.mjs";
 
-export type ServiceCall = (method: "service.call" | "service.on" | "service.off", params: unknown, options?: { timeoutMs?: number }) => Promise<any>;
+export type ServiceCall = (method: "service.call" | "service.on" | "service.off", params: unknown, options?: { timeoutMs?: number; onProgress?: (chunk: unknown) => void }) => Promise<any>;
 
 export interface ServiceEventMessage {
   service: string;

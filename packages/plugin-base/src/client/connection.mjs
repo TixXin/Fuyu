@@ -75,6 +75,16 @@ export function connectHost({ resolve, window, onSnapshot, onEvent, onState, ope
       clearTimeout(pending.timer);
       if (message.error) pending.reject(new HostCallError(message.error.code, message.error.message, message.error.data));
       else pending.resolve(message.result);
+    } else if (message.type === "progress") {
+      const pending = waiting.get(message.id);
+      if (!pending?.onProgress) return;
+      try {
+        pending.onProgress(message.data);
+      } catch (error) {
+        queueMicrotask(() => {
+          throw error;
+        });
+      }
     }
   };
 
@@ -128,7 +138,7 @@ export function connectHost({ resolve, window, onSnapshot, onEvent, onState, ope
     get state() {
       return state;
     },
-    call(method, params, { timeoutMs = callTimeoutMs } = {}) {
+    call(method, params, { timeoutMs = callTimeoutMs, onProgress } = {}) {
       if (state !== "open" || !socket) return Promise.reject(new HostCallError("peer-gone", "the plugin host is not connected"));
       const id = ++next;
       return new Promise((resolve, reject) => {
@@ -136,7 +146,7 @@ export function connectHost({ resolve, window, onSnapshot, onEvent, onState, ope
           waiting.delete(id);
           reject(new HostCallError("timeout", `${method} got no answer in ${timeoutMs} ms`));
         }, timeoutMs);
-        waiting.set(id, { resolve, reject, timer });
+        waiting.set(id, { resolve, reject, timer, onProgress: typeof onProgress === "function" ? onProgress : null });
         socket.send(JSON.stringify({ type: "call", id, method, params }));
       });
     },

@@ -138,7 +138,7 @@ export async function apply(ctx) {
 
 - 提供者在实现里调 `caller.progress(片段)`，片段是 JSON；
 - 进程内的调用方用 `options.onProgress` 收；
-- 窗口这条路：宿主给调用它的**那一个连接**发 `{ type: "progress", id, data }`（`id` 是那次调用的 id），窗口的代理转给 `onProgress`。这是窗口协议里新的消息类型（只加，旧窗口不调这类方法就收不到）。它不进 `seq`、只发给一个连接，所以要改 `host/sockets.mjs` 给 `onCall` 多传一个「回给这个连接」的函数。**这一段随第一个用它的子任务（E36.3.8 翻译样板）实现**，这一轮的宿主分发对窗口来的 `progress` 先丢掉（`caller.progress` 照常可调）。
+- 窗口这条路：宿主给调用它的**那一个连接**发 `{ type: "progress", id, data }`（`id` 是那次调用的 id），窗口的代理转给 `onProgress`。这是窗口协议里新的消息类型（只加，旧窗口不调这类方法就收不到）。它不进 `seq`、只发给一个连接：`host/sockets.mjs` 给 `onCall` 多传一个「回给这个连接」的函数，窗口带 `onProgress` 调时 `service.call` 的参数多一个 `progress: true`，宿主只在这时把片段转给那个连接（2026-12-11 起，E119.22）。没声明 `progress` 的方法带 `onProgress` 调，窗口的代理当场回 `unsupported`。受限插件宿主（`peer`）那条路还不转片段，回答照常。
 - 经 Rust 的流式由 E36.3.3 定（计划里写的是「调用 id + 进度通知」），形状和这里一致：一个 id、多条片段、最后一个结果。
 
 ### Rust 那条路
@@ -248,7 +248,7 @@ export async function apply(ctx) {
 | `SERVICE_NAME` | `packages/plugin-manifest/src/names.mjs`（子路径 `@fuyu/plugin-manifest/names`，不碰 Node 模块，窗口也能用），`protocol` 转出 | E36.3.17，已做 |
 | 内置服务的声明 | `packages/plugin-services/src/services/<名字>.mjs` / `.d.mts` | 这一轮：`timers`、`translator`；`reminders`（E36.3.28，窗口服务） |
 | 测试 | `packages/plugin-services/test/define.test.mjs`（经转出测 `defineService`，已在 `pnpm test` 的范围里）、`types.check.mts`（在 `pnpm check:packages-types` 里）；`packages/plugin-base/test/services.test.mjs` 核对转出的是同一个函数、正则只有一个 | 这一轮 |
-| 宿主的服务表和窗口分发 | `packages/plugin-base/src/host/services.mjs`；`kernel.mjs` 装上访问器、`main.mjs` 的 `onCall`、快照和增量接上；测试 `packages/plugin-base/test/services.test.mjs` | 第二步，已做（Rust 来的 `service.call` 留给 E36.3.3，窗口来的 `progress` 留给 E36.3.8） |
+| 宿主的服务表和窗口分发 | `packages/plugin-base/src/host/services.mjs`；`kernel.mjs` 装上访问器、`main.mjs` 的 `onCall`、快照和增量接上；测试 `packages/plugin-base/test/services.test.mjs` | 第二步，已做（Rust 来的 `service.call` 留给 E36.3.3；窗口来的 `progress` 2026-12-11 随 E119.22 做了，测试 `test/sockets-progress.test.mjs`） |
 | 窗口的代理 | `packages/plugin-base/src/client/services.mjs`，测试 `test/service-proxy.test.mjs` 和 `services.test.mjs` 里经真 WebSocket 的那条 | 已做 |
 | 窗口里的服务表 | `packages/plugin-base/src/client/window-services.mjs`（子路径 `@fuyu/plugin-base/client/window-services`），浮屿的接线在 `src/desktop/ui/features/plugin-kernel/services.ts`、`runtime.ts`；测试 `test/window-services.test.mjs` | E36.3.27，已做 |
 | Rust 生成的类型 | `packages/plugin-services/src/generated/`（`rust.d.mts`、`rust.mjs`），生成脚本 `scripts/plugins-v3/gen-rust-types.mjs`，宏在 `src/desktop/tauri/crates/plugin-base-macros` | E36.3.4，已做 |
@@ -257,5 +257,4 @@ export async function apply(ctx) {
 
 ## 还没做的
 
-- 窗口来的流式 `progress`（`{ type: "progress", id, data }`，改 `host/sockets.mjs`）：随 E36.3.8。
 - Rust 调服务（Rust 发 `service.call`）：随 E36.3.3 之后要用它的子任务（托盘菜单）。

@@ -242,7 +242,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 - **事件照旧广播**：所有窗口共用一个 `seq`，按窗口挑着发会让序号出缺口，所以 `service` 事件和别的事件一样发给每个窗口。`service.on` 决定的是「有没有人要」：一个事件没有任何**已连接**的订阅者要，宿主就不往 WebSocket 发。订阅者按连接的身份记：特权窗口按窗口 label，带插件令牌的连接按「label + 插件」，受限宿主按「peer + 插件」；某个身份的最后一条连接断开时宿主撤掉它的订阅，发的时候也顺手去掉已经不在连接里的订阅者。窗口重连后要把它的订阅重新发一遍。
 - **任何窗口都能调任何服务**：同权模型下没有按窗口的权限。
 - **窗口一侧**：`@fuyu/plugin-base/client` 的 `createServiceProxy(call)`。`get(定义)` 返回和宿主里一样形状的客户端（方法都返回 Promise，`on(事件, 监听器)` 返回撤销函数，同一个事件只发一次 `service.on`，最后一个监听器撤掉时发 `service.off`）；窗口把 `service` 事件交给 `deliver`，把快照和增量里的 `services` 交给 `update`，每次拿到新快照后调 `resubscribe`。客户端的超时是方法声明的超时加 1 秒，让宿主的 `timeout` 先到。
-- **流式还没到窗口**：声明了 `progress` 的方法，窗口带 `onProgress` 调会直接以 `unsupported` 失败。只发给调用它的那一个连接的 `{ type: "progress", id, data }` 消息随 E36.3.8 加（v3-services.md「流式」）。
+- **流式到窗口**（2026-12-11 起，E119.22）：声明了 `progress` 的方法，窗口带 `onProgress` 调时，宿主只给调用它的那一个连接发 `{ type: "progress", id, data }`（v3-services.md「流式」）；没声明的方法带 `onProgress` 调以 `unsupported` 失败。
 
 ### 插槽
 

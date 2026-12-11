@@ -180,7 +180,7 @@ try {
       },
       onPeerClose: () => host.peer?.gone(),
       onSubscriberClose: (subscriber) => host.serviceHub.dropSubscriber(subscriber),
-      onCall: (method, params, window, plugin, peer) => {
+      onCall: (method, params, window, plugin, peer, progress) => {
         if (peer) {
           if (!host.peer) throw Object.assign(new Error("this host does not take a restricted plugin host"), { code: "forbidden" });
           return host.peer.call(method, params, host.serviceHub);
@@ -194,7 +194,7 @@ try {
           }
           const handled = extensionCall(method, params, window, plugin);
           if (handled) return handled.value;
-          if (SERVICE_CALLS.includes(method)) return host.serviceHub.windowCall(method, params, window, plugin);
+          if (SERVICE_CALLS.includes(method)) return host.serviceHub.windowCall(method, params, window, plugin, progress);
           throw Object.assign(new Error(`plugin ${plugin} cannot call host method ${method}`), { code: "forbidden" });
         }
         if (method === "status") return host.status();
@@ -212,7 +212,7 @@ try {
         if (method === "plugin.call") return host.ctx.clients.call(params?.plugin, params?.method, params?.params, window);
         const handled = extensionCall(method, params, window, null);
         if (handled) return handled.value;
-        if (SERVICE_CALLS.includes(method)) return host.serviceHub.windowCall(method, params, window);
+        if (SERVICE_CALLS.includes(method)) return host.serviceHub.windowCall(method, params, window, undefined, progress);
         throw Object.assign(new Error(`no method ${method}`), { code: "no-method" });
       },
     });
