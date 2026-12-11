@@ -12,6 +12,7 @@ export * from "./services/calendar.mjs";
 export * from "./services/clipboard.mjs";
 export * from "./services/clipboardActions.mjs";
 export * from "./services/commands.mjs";
+export * from "./services/computerControl.mjs";
 export * from "./services/fileShelf.mjs";
 export * from "./services/fuyuCountdown.mjs";
 export * from "./services/fuyuMobile.mjs";
@@ -55,6 +56,7 @@ export declare const SERVICES: readonly [
   "clipboard/v1",
   "clipboard.actions/v1",
   "commands/v1",
+  "computer-control/v1",
   "file-shelf/v1",
   "fuyu.countdown/v1",
   "fuyu.mobile/v1",

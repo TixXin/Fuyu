@@ -11,6 +11,7 @@ import { calendarV1 } from "./services/calendar.mjs";
 import { clipboardV1 } from "./services/clipboard.mjs";
 import { clipboardActionsV1 } from "./services/clipboardActions.mjs";
 import { commandsV1 } from "./services/commands.mjs";
+import { COMPUTER_CONTROL_ACTIONS, COMPUTER_CONTROL_ERROR_CODES, computerControlV1 } from "./services/computerControl.mjs";
 import { fileShelfV1 } from "./services/fileShelf.mjs";
 import { fuyuCountdownV1 } from "./services/fuyuCountdown.mjs";
 import { fuyuMobileV1, MOBILE_CARD_KINDS } from "./services/fuyuMobile.mjs";
@@ -58,6 +59,9 @@ export {
   clipboardV1,
   clipboardActionsV1,
   commandsV1,
+  computerControlV1,
+  COMPUTER_CONTROL_ACTIONS,
+  COMPUTER_CONTROL_ERROR_CODES,
   fileShelfV1,
   fuyuCountdownV1,
   fuyuMobileV1,
@@ -117,6 +121,7 @@ export const SERVICES = Object.freeze([
   clipboardV1.name,
   clipboardActionsV1.name,
   commandsV1.name,
+  computerControlV1.name,
   fileShelfV1.name,
   fuyuCountdownV1.name,
   fuyuMobileV1.name,

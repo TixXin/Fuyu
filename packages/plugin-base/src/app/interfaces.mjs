@@ -16,6 +16,7 @@ export const APP_INTERFACES = Object.freeze({
   "clipboard/v1": entry("service", BASE),
   "clipboard.actions/v1": entry("service", "0.3.15-beta.3"),
   "commands/v1": entry("service", BASE),
+  "computer-control/v1": entry("service", "0.3.17-beta.5"),
   "file-shelf/v1": entry("service", BASE),
   "fuyu.countdown/v1": entry("service", "0.3.17-beta.3"),
   "fuyu.mobile/v1": entry("service", "0.3.17-beta.5"),

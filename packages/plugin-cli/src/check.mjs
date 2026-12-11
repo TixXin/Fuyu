@@ -227,6 +227,29 @@ function checkPrivilegedServices(dir, pkg, appKey) {
       }
     }
   }
+  const usesComputerControl = /\bcomputerControlV1\b|["']computer-control\/v1["']/.test(sources);
+  const injectsComputerControl = inject.includes("computer-control/v1");
+  if (usesComputerControl && !injectsComputerControl) {
+    errors.push({
+      path: `${appKey}.inject`,
+      code: "computer-control-inject",
+      message: `code uses computer-control/v1: add "computer-control/v1" to ${appKey}.inject.required or ${appKey}.inject.optional`,
+    });
+  }
+  if ((usesComputerControl || injectsComputerControl) && !permissions.includes("computer:read") && !permissions.includes("computer:control")) {
+    errors.push({
+      path: `${appKey}.permissions`,
+      code: "computer-control-permission",
+      message: `using computer-control/v1 requires "computer:read" in ${appKey}.permissions`,
+    });
+  }
+  if (usesComputerControl && /\.\s*act\s*\(/.test(sources) && !permissions.includes("computer:control")) {
+    warnings.push({
+      path: `${appKey}.permissions`,
+      code: "computer-control-act-permission",
+      message: `code calls act() via computer-control/v1: add "computer:control" to ${appKey}.permissions`,
+    });
+  }
   const usesPointerMonitor = /\bpointerMonitorV1\b|["']pointer-monitor\/v1["']/.test(sources);
   const injectsPointerMonitor = inject.includes("pointer-monitor/v1");
   if (usesPointerMonitor && !injectsPointerMonitor) {

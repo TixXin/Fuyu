@@ -30,6 +30,8 @@ export type AudioOutputKind = "bluetooth" | "headphones" | "headset" | "speaker"
 
 export type Battery = { level: number | null, pluggedIn: boolean, charging: boolean, remainingMinutes: number | null, timeToFullMinutes: number | null, currentMwh: number | null, fullChargeMwh: number | null, designMwh: number | null, healthPercent: number | null, rateMw: number | null, };
 
+export type Bounds = { x: number, y: number, width: number, height: number, };
+
 export type CalendarEvent = { uid: string, title: string, startMs: number, endMs: number, allDay: boolean, location: string | null, meetingLink: string | null, calendar: string, declined: boolean, free: boolean, };
 
 export type CalendarEvents = { events: Array<CalendarEvent>, problems: Array<CalendarProblem>, fetchedAt: number, fromMs: number, toMs: number, sourceCount: number, };
@@ -45,6 +47,8 @@ export type ClipboardDone = { ok: boolean, };
 export type ClipboardText = { id: string, text: string, truncated: boolean, copiedAt: number, favorite: boolean, masked: boolean, };
 
 export type ClipboardTexts = { items: Array<ClipboardText>, };
+
+export type ComputerErrorCode = "STALE_REF" | "SCREEN_LOCKED" | "RESTRICTED_APP" | "NO_PERMISSION" | "RATE_LIMITED" | "WINDOW_GONE" | "UNSUPPORTED" | "FAILED";
 
 export type ContextApp = { name: string, id: string | null, };
 
@@ -90,6 +94,20 @@ export type HostApprovalWatch = { watching: boolean, };
 
 export type HostAudioOutputs = { outputs: Array<AudioOutputDevice>, };
 
+export type HostComputerActResult = { ok: boolean, mode?: "background", errorCode?: ComputerErrorCode, };
+
+export type HostComputerCapture = { mime: string, width: number, height: number, base64: string, };
+
+export type HostComputerNode = { ref: string, role: string, name: string, value?: string, bounds: Bounds, actions: Array<string>, enabled: boolean, focused: boolean, };
+
+export type HostComputerSnapshot = { generationId: string, windowId: number, takenAt: number, elapsedMs: number, truncated: boolean, nodes: Array<HostComputerNode>, };
+
+export type HostComputerStop = { stopped: boolean, until: number, };
+
+export type HostComputerWindow = { windowId: number, pid: number, appName: string, bundleOrExe: string, title: string, bounds: Bounds, isFocused: boolean, isMinimized: boolean, restricted: boolean, };
+
+export type HostComputerWindows = { windows: Array<HostComputerWindow>, };
+
 export type HostLaunchAppResult = { launched: boolean, };
 
 export type HostMobileAudit = { entries: Array<MobileSurfaceAuditEntry>, };
@@ -112,7 +130,7 @@ export type HostReadiness = { engine: string, ready: boolean, local: boolean, im
 
 export type HostSystemGrantClear = { cleared: boolean, };
 
-export type HostSystemGrantStatus = { audio: boolean, display: boolean, power: boolean, apps: boolean, };
+export type HostSystemGrantStatus = { audio: boolean, display: boolean, power: boolean, apps: boolean, computer: boolean, };
 
 export type HostSystemSnapshot = { levels: SystemLevels, audioOutputs: Array<AudioOutputDevice>, stats: SystemStats, keepAwake: PluginKeepAwakeSnapshot, at: number, };
 
@@ -218,6 +236,11 @@ export type RustMethods = {
   "clipboard.copyText": { params: { text: string }; result: ClipboardDone };
   "clipboard.history": { params: { limit?: number | null }; result: ClipboardTexts };
   "clipboard.pasteText": { params: { text: string; enter?: boolean | null }; result: ClipboardDone };
+  "computerControl.act": { params: { pluginId: string; restricted?: boolean | null; generationId: string; windowId: number; reference: string; action: string; value?: string | null }; result: HostComputerActResult };
+  "computerControl.captureWindow": { params: { windowId: number; maxWidth?: number | null; quality?: number | null }; result: HostComputerCapture };
+  "computerControl.listWindows": { params: Record<string, never> | null; result: HostComputerWindows };
+  "computerControl.snapshot": { params: { pluginId: string; windowId: number; maxDepth?: number | null; interactiveOnly?: boolean | null }; result: HostComputerSnapshot };
+  "computerControl.stop": { params: { pluginId?: string | null; global: boolean }; result: HostComputerStop };
   "fileShelf.add": { params: { paths: Array<string> }; result: FileShelfSnapshot };
   "fileShelf.drag": { params: { paths: Array<string> }; result: FileShelfDragResult };
   "fileShelf.list": { params: Record<string, never> | null; result: FileShelfSnapshot };

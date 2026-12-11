@@ -2,6 +2,7 @@ mod accounts;
 pub(crate) mod action_link;
 pub(crate) mod activities;
 mod bisect;
+mod computer_control;
 pub(crate) mod builtins;
 mod builtins_file;
 mod containment;

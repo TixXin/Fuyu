@@ -35,6 +35,7 @@ pub(crate) struct HostSystemGrantStatus {
     pub(super) display: bool,
     pub(super) power: bool,
     pub(super) apps: bool,
+    pub(super) computer: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -170,6 +171,11 @@ fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
     }
 }
 
+pub(super) fn with_grants<T>(read: impl FnOnce(&mut GrantStore) -> T) -> T {
+    let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
+    read(&mut store)
+}
+
 fn check_write_permission(
     plugin_id: &str,
     scope: SystemControlScope,
@@ -205,6 +211,7 @@ fn record_outcome(
         scope,
         action: action.to_owned(),
         outcome,
+        target: None,
     });
 }
 
@@ -232,6 +239,9 @@ pub fn set_plugin_system_grant(
     if !granted && scope == SystemControlScope::Power {
         keep_awake::release_plugin_hold(plugin_id.trim());
     }
+    if !granted && scope == SystemControlScope::Computer {
+        super::computer_control::forget_plugin(plugin_id.trim());
+    }
     emit_grants_changed(&app, &all);
     Ok(updated)
 }
@@ -249,6 +259,7 @@ pub fn revoke_plugin_system_grants(
         (cleared, store.list())
     };
     keep_awake::release_plugin_hold(plugin_id.trim());
+    super::computer_control::forget_plugin(plugin_id.trim());
     if cleared {
         emit_grants_changed(&app, &all);
     }
@@ -268,8 +279,8 @@ pub fn get_plugin_system_audit(
 fn host_grant_status(plugin_id: String) -> Result<HostSystemGrantStatus, ServeError> {
     let plugin_id = require_plugin_id(&plugin_id)?;
     let store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-    let [audio, display, power, apps] = store.scopes_of(plugin_id);
-    Ok(HostSystemGrantStatus { audio, display, power, apps })
+    let [audio, display, power, apps, computer] = store.scopes_of(plugin_id);
+    Ok(HostSystemGrantStatus { audio, display, power, apps, computer })
 }
 
 #[host_service("systemControl.clearGrant")]
@@ -286,6 +297,7 @@ fn host_clear_grant(plugin_id: String) -> Result<HostSystemGrantClear, ServeErro
         (cleared, store.list())
     };
     keep_awake::release_plugin_hold(trimmed);
+    super::computer_control::forget_plugin(trimmed);
     if cleared {
         if let Some(app) = APP.get() {
             emit_grants_changed(app, &all);

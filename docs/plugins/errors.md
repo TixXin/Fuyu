@@ -276,6 +276,18 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 源码在使用 `system-control/v1` 的同时调用了音频、亮度、防休眠或应用/内存写方法，但 `fuyu.permissions` 没声明对应的 `"system:audio"` / `"system:display"` / `"system:power"` / `"system:apps"`（告警）。补齐对应写权限（与 `"system:read"` 一起）。
 
+### `computer-control-inject`
+
+源码用到了 `computerControlV1` / `"computer-control/v1"`，但 `fuyu.inject` 里没声明。把 `"computer-control/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `computer-control-permission`
+
+注入或使用了 `computer-control/v1`，但 `fuyu.permissions` 没声明 `"computer:read"`。列窗口、读无障碍树、截窗口图都要它；手动安装的插件即使声明了也拿不到。
+
+### `computer-control-act-permission`
+
+源码在使用 `computer-control/v1` 的同时调用了 `act()`，但 `fuyu.permissions` 没声明 `"computer:control"`（告警）。补上它（与 `"computer:read"` 一起）；装好后还要用户在插件详情里打开「桌面操控」，只有宿主部分能调用。
+
 ### `pointer-monitor-inject`
 
 源码用到了 `pointerMonitorV1` / `"pointer-monitor/v1"`，但 `fuyu.inject` 里没声明。把 `"pointer-monitor/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。

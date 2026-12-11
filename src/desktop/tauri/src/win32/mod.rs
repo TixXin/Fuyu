@@ -12,6 +12,7 @@ pub(crate) mod com;
 pub(crate) mod console_host;
 pub(crate) mod credentials;
 pub(crate) mod desktop;
+pub(crate) mod desktop_ax;
 pub(crate) mod desktop_duplication;
 pub(crate) mod desktop_layer;
 pub(crate) mod display_config;

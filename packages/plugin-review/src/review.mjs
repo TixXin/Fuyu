@@ -179,6 +179,12 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
   if (facts.permissions.includes("system:read")) {
     add("yellow", "manifest", "声明了系统状态读取权限（system:read），可读取音量、亮度、音频设备、硬件与防休眠状态", { file: "package.json", detail: "system:read" });
   }
+  if (facts.permissions.includes("computer:read")) {
+    add("yellow", "sensitive", "声明了桌面读取权限（computer:read），可列出窗口、读取其他应用的界面结构并截取窗口画面", { file: "package.json", detail: "computer:read", kind: "computer-read" });
+  }
+  if (facts.permissions.includes("computer:control")) {
+    add("red", "sensitive", "声明了桌面操控权限（computer:control），用户在设置里打开后可以点击、输入和改写其他应用里的控件", { file: "package.json", detail: "computer:control", kind: "computer-control" });
+  }
   const systemWriteReviews = [
     ["system:audio", "声明了系统音频控制权限（system:audio），可调节音量、静音或切换默认音频输出设备", "system-audio"],
     ["system:display", "声明了系统显示控制权限（system:display），可调节屏幕亮度", "system-display"],

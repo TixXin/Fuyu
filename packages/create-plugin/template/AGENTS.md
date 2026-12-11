@@ -111,6 +111,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `calendar/v1` | `calendarV1` | calendar events from last month to next month |
 | `clipboard/v1` | `clipboardV1` | recent copied text, copy text, paste into the front window |
 | `commands/v1` | `commandsV1` | plugin commands and their global shortcuts |
+| `computer-control/v1` | `computerControlV1` | list desktop windows, read a window's accessibility tree as `@ref` nodes and capture it (`computer:read`); press, focus or set the value of a node in the background (host code only; declare `computer:control`, the user grants it in the plugin's details) |
 | `file-shelf/v1` | `fileShelfV1` | the file shelf: list, add local files |
 | `fuyu.countdown/v1` | `fuyuCountdownV1` | read-only countdowns, anniversaries and day deltas from `@fuyu/countdown` (inject as optional) |
 | `fuyu.mobile/v1` | `fuyuMobileV1` | put a panel on the paired phone: declare it under `fuyu.mobile.surfaces`, `register` it from host code, answer `call` events with `respond` (from `@fuyu/mobile-bridge`; the user allows each level on the computer) |
