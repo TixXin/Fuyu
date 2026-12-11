@@ -3,8 +3,6 @@ import { dirname, join } from "node:path";
 import { compareVersions, selectVersions } from "../../../../../../packages/plugin-market/src/index.mjs";
 import { DATA_DIR, dataDirOf } from "../../../../../../packages/plugin-base/src/host/data.mjs";
 import { applyRevocationsToDir, removeInstalledFromYml, uninstallPackage, writeInstalledToYml } from "../../../../../../packages/plugin-cli/src/installer.mjs";
-import { actionsV1 } from "../../../../../../packages/plugin-services/src/services/actions.mjs";
-import { marketV1 } from "../../../../../../packages/plugin-services/src/services/market.mjs";
 import { createMarketActions } from "./marketActions.mjs";
 import { createBetaMethods } from "./marketBetaMethods.mjs";
 import { createErrorReportMethods } from "./marketErrorReports.mjs";
@@ -12,6 +10,7 @@ import { betaOf } from "./marketBeta.mjs";
 import { dismissAutoUpdated, mergeAutoUpdated } from "./marketAutoUpdated.mjs";
 import { getMarketPluginDetails } from "./marketDetails.mjs";
 import { createBundleInstaller } from "./marketBundles.mjs";
+import { planRequiredDependencies } from "./marketDependencies.mjs";
 import { fetchVerifiedIndex } from "./marketIndex.mjs";
 import { createMarketInstaller } from "./marketInstall.mjs";
 import { createMarketMedia } from "./marketMedia.mjs";
@@ -22,7 +21,7 @@ import { refreshRevocations } from "./marketRevocations.mjs";
 import { createMarketDownloader, MIRRORS_FILE_NAME } from "./marketSources.mjs";
 import {
   INDEX_FILE, INDEX_SIG_FILE, buildMarketSnapshot, confirmationFromManifest, detectTrustChange, isObject,
-  marketError, parseAppVersionFromArgv, planRequiredDependencies, readInstalledPackages, readState, readYmlEntries, readVerifiedCachedIndex,
+  marketError, parseAppVersionFromArgv, readInstalledPackages, readState, readYmlEntries, readVerifiedCachedIndex,
   resolvePinnedAuthor, revocationView, toTimestamp, writeState,
 } from "./marketStore.mjs";
 
@@ -344,51 +343,4 @@ export function createMarketService(options = {}) {
   };
 }
 
-export const SETTINGS_WINDOW = "settings";
-export const SETTINGS_ONLY_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "installFile", "setManualAllowed", "setEnabled", "uninstall", "dismissAutoUpdated", "setBeta", "errorReports", "setErrorReports", "exportErrorReports", "clearErrorReports", "installAction", "uninstallAction", "tryPackage"]);
-
-export function assertSettingsWindow(method, caller) {
-  if (caller?.window === SETTINGS_WINDOW && caller.plugin === undefined) return;
-  const who = typeof caller?.plugin === "string" ? `plugin ${caller.plugin}` : typeof caller?.window === "string" ? `window "${caller.window}"` : "an unknown caller";
-  throw marketError("forbidden", `market/v1 ${method} only answers the settings window, not ${who}`);
-}
-
-export function provideMarketService(ctx, options = {}) {
-  const reloadConfig = async () => {
-    if (!ctx?.loader || typeof ctx.loader.entries !== "function") return;
-    for (const entry of ctx.loader.entries()) {
-      const subtree = entry?.subtree;
-      if (typeof subtree?.reapply === "function") await subtree.reapply();
-      else if (typeof subtree?.refresh === "function") await subtree.refresh();
-    }
-  };
-  const forgetSecrets = typeof ctx?.rust?.call === "function" ? (id) => ctx.rust.call("pluginKernel.secretClear", { plugin: id }) : null;
-  const forgetApprovalGrant = typeof ctx?.rust?.call === "function" ? (id) => ctx.rust.call("approvals.clearGrant", { pluginId: id }) : null;
-  const forgetSystemGrant = typeof ctx?.rust?.call === "function"
-    ? (id) => Promise.allSettled([
-      ctx.rust.call("systemControl.clearGrant", { pluginId: id }),
-      ctx.rust.call("pointerMonitor.clearGrant", { pluginId: id }),
-      ctx.rust.call("selection.clearGrant", { pluginId: id }),
-      ctx.rust.call("notifications.clearPlugin", { pluginId: id }),
-      ctx.rust.call("pluginLink.clearApproval", { pluginId: id }),
-    ])
-    : null;
-  const actions = typeof ctx?.services?.get === "function" ? ctx.services.get(actionsV1) : null;
-  let provider = null;
-  const service = createMarketService({ dataDir: ctx.dataDir, onConfigChanged: reloadConfig, forgetSecrets, forgetApprovalGrant, forgetSystemGrant, actions, onInstallProgress: (payload) => provider?.emit("installProgress", payload), ...options });
-  provider = ctx.services.provide(marketV1, {
-    catalog: () => service.catalog(),
-    details: (params) => service.details(params),
-    media: (params) => service.media(params),
-    inspectPackage: (params) => service.inspectPackage(params),
-    actionDetails: (params) => service.actionDetails(params),
-    ...Object.fromEntries(SETTINGS_ONLY_METHODS.map((method) => [method, (params, caller) => {
-      assertSettingsWindow(method, caller);
-      return service[method](params);
-    }])),
-  });
-  const off = service.subscribe((payload) => provider.emit("changed", payload));
-  if (typeof ctx.on === "function" && typeof ctx.effect === "function") ctx.effect(() => ctx.on("plugin-base/fault", (plugin, error) => service.recordFault(plugin, error)), "market.v1.errorReports");
-  if (typeof ctx.effect === "function") ctx.effect(() => off, "market.v1.changed");
-  return service;
-}
+export { SETTINGS_ONLY_METHODS, SETTINGS_WINDOW, assertSettingsWindow, provideMarketService } from "./marketProvider.mjs";

@@ -3,7 +3,8 @@ import { commitStaged, discardStaged, stagePackage } from "../../../../../../pac
 import { sha256Hex } from "../../../../../../packages/plugin-manifest/src/index.mjs";
 import { betaOf } from "./marketBeta.mjs";
 import { newCapabilities, capabilitiesOf } from "./marketCapabilities.mjs";
-import { detectTrustChange, marketError, planRequiredDependencies, readInstalledPackages, resolvePinnedAuthor } from "./marketStore.mjs";
+import { planRequiredDependencies } from "./marketDependencies.mjs";
+import { detectTrustChange, marketError, readInstalledPackages, resolvePinnedAuthor } from "./marketStore.mjs";
 
 export const PACKAGE_TIMEOUT_MS = 120 * 1000;
 export const PROGRESS_EVERY_MS = 100;
