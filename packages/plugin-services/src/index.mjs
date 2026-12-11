@@ -13,6 +13,7 @@ import { clipboardActionsV1 } from "./services/clipboardActions.mjs";
 import { commandsV1 } from "./services/commands.mjs";
 import { fileShelfV1 } from "./services/fileShelf.mjs";
 import { fuyuCountdownV1 } from "./services/fuyuCountdown.mjs";
+import { fuyuMobileV1, MOBILE_CARD_KINDS } from "./services/fuyuMobile.mjs";
 import { fuyuPomodoroV1 } from "./services/fuyuPomodoro.mjs";
 import { fuyuStockV1 } from "./services/fuyuStock.mjs";
 import { fuyuWeatherV1 } from "./services/fuyuWeather.mjs";
@@ -21,6 +22,7 @@ import { lyricsV1 } from "./services/lyrics.mjs";
 import { marketV1 } from "./services/market.mjs";
 import { mediaV1 } from "./services/media.mjs";
 import { messagesV1 } from "./services/messages.mjs";
+import { MOBILE_GATEWAY_PLUGIN, MOBILE_SURFACE_LEVELS, mobileGrantsV1 } from "./services/mobileGrants.mjs";
 import { pluginConfigV1 } from "./services/pluginConfig.mjs";
 import { pluginWindowsV1 } from "./services/pluginWindows.mjs";
 import { POINTER_MONITOR_SCOPES, pointerMonitorV1 } from "./services/pointerMonitor.mjs";
@@ -58,6 +60,8 @@ export {
   commandsV1,
   fileShelfV1,
   fuyuCountdownV1,
+  fuyuMobileV1,
+  MOBILE_CARD_KINDS,
   fuyuPomodoroV1,
   fuyuStockV1,
   fuyuWeatherV1,
@@ -66,6 +70,9 @@ export {
   marketV1,
   mediaV1,
   messagesV1,
+  mobileGrantsV1,
+  MOBILE_GATEWAY_PLUGIN,
+  MOBILE_SURFACE_LEVELS,
   pluginConfigV1,
   pluginWindowsV1,
   pointerMonitorV1,
@@ -111,6 +118,7 @@ export const SERVICES = Object.freeze([
   commandsV1.name,
   fileShelfV1.name,
   fuyuCountdownV1.name,
+  fuyuMobileV1.name,
   fuyuPomodoroV1.name,
   fuyuStockV1.name,
   fuyuWeatherV1.name,
@@ -119,6 +127,7 @@ export const SERVICES = Object.freeze([
   marketV1.name,
   mediaV1.name,
   messagesV1.name,
+  mobileGrantsV1.name,
   pluginConfigV1.name,
   pluginWindowsV1.name,
   pointerMonitorV1.name,

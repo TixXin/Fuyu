@@ -30,6 +30,11 @@ export const PERMISSIONS = [
   ...NOTIFICATION_PERMISSIONS,
 ];
 export const MAX_SCREENSHOTS = 6;
+export const MOBILE_LEVELS = ["read", "write", "control"];
+export const MAX_MOBILE_SURFACES = 8;
+export const MAX_MOBILE_MEMBERS = 16;
+export const MOBILE_SURFACE_ID = /^[a-z][a-z0-9-]{0,31}$/;
+export const MOBILE_MEMBER = /^[A-Za-z][A-Za-z0-9]{0,31}$/;
 export const GENERATED_FIELDS = ["nodeApis", "builtWith"];
 
 export const NPM_FIELDS = [
@@ -43,6 +48,7 @@ export const NPM_FIELDS = [
 export const APP_FIELDS = [
   "manifest", "kind", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "client", "inject",
   "requires", "provides", "replaces", "slots", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation",
+  "mobile",
 ];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -193,6 +199,39 @@ function checkDesktopWidgets(value, path, check) {
   check.unknown(value, ["defaultSize", "resizable", "supportsFrameless", "lockChrome"], `${path}.`);
 }
 
+function checkMobileMembers(value, path, check, required) {
+  if (value === undefined && !required) return;
+  if (!Array.isArray(value) || (required && value.length === 0) || value.length > MAX_MOBILE_MEMBERS) {
+    return check.error(path, "type", `${path} must list ${required ? "1" : "0"}-${MAX_MOBILE_MEMBERS} names`);
+  }
+  value.forEach((item, index) => {
+    if (typeof item !== "string" || !MOBILE_MEMBER.test(item)) check.error(`${path}[${index}]`, "type", `${path}[${index}] must be a name like getQuotes`);
+  });
+  if (new Set(value).size !== value.length) check.error(path, "duplicate", `${path} lists a name twice`);
+}
+
+function checkMobile(value, path, check) {
+  if (value === undefined) return;
+  if (!isObject(value)) return check.error(path, "type", `${path} must be { surfaces: [...] }`);
+  check.unknown(value, ["surfaces"], `${path}.`);
+  const surfaces = value.surfaces;
+  if (!Array.isArray(surfaces) || surfaces.length === 0 || surfaces.length > MAX_MOBILE_SURFACES) {
+    return check.error(`${path}.surfaces`, "type", `${path}.surfaces must list 1-${MAX_MOBILE_SURFACES} surfaces`);
+  }
+  const ids = new Set();
+  surfaces.forEach((surface, index) => {
+    const at = `${path}.surfaces[${index}]`;
+    if (!isObject(surface)) return check.error(at, "type", `${at} must be { id, level, methods, events? }`);
+    if (typeof surface.id !== "string" || !MOBILE_SURFACE_ID.test(surface.id)) check.error(`${at}.id`, "type", `${at}.id must be 1-32 lowercase letters, digits or -, starting with a letter`);
+    else if (ids.has(surface.id)) check.error(`${at}.id`, "duplicate", `${at}.id ${surface.id} is used twice`);
+    else ids.add(surface.id);
+    if (!MOBILE_LEVELS.includes(surface.level)) check.error(`${at}.level`, "type", `${at}.level must be one of ${MOBILE_LEVELS.join(", ")}`);
+    checkMobileMembers(surface.methods, `${at}.methods`, check, true);
+    checkMobileMembers(surface.events, `${at}.events`, check, false);
+    check.unknown(surface, ["id", "level", "methods", "events"], `${at}.`);
+  });
+}
+
 function checkApp(app, check, options) {
   const { error, warn, strings, file, localized } = check;
   const p = `${options.appKey}.`;
@@ -243,6 +282,7 @@ function checkApp(app, check, options) {
   }
   checkCommands(app.commands, `${p}commands`, check);
   checkDesktopWidgets(app.desktopWidgets, `${p}desktopWidgets`, check);
+  checkMobile(app.mobile, `${p}mobile`, check);
   checkActivation(app, `${p}activation`, check);
   file(app.config, `${p}config`, false, [".json"]);
   if (Array.isArray(app.experimental) && app.experimental.length > 0 && !options.allowExperimental) {

@@ -84,6 +84,7 @@
 | `permissions` | 否 | 极少数需要显式门禁的高风险能力：Agent 审批类 `"approvals:read"`、`"approvals:decide"`、`"approvals:submit"`（后两者须含 `"approvals:read"`）；系统级控制类 `"system:read"`、`"system:audio"`、`"system:display"`、`"system:power"`、`"system:apps"`（写权限须同时含 `"system:read"`，且仅主宿主代码可调）；鼠标监听类 `"pointer:region"`、`"pointer:global"`（仅主宿主代码可调，绝不含键盘事件，活跃监听时岛上常驻提示）。实验中的：读选中文字 `"selection:read"`、管理别的应用的窗口 `"windows:read"`、`"windows:write"`（写须含读）、系统通知 `"notifications:show"`。所有写权限、鼠标监听权限与 `"approvals:decide"` 安装与更新后均默认关闭，需用户在插件详情显式授权并可随时撤销，卸载时自动清除；详见 [服务、接缝与插槽参考](services-and-slots.md) |
 | `config` | 否 | 设置项的 schema（`.json`，含默认值），设置窗口据此自动生成表单 |
 | `desktopWidgets` | 否 | 桌面组件摘要元数据（`{ defaultSize?, resizable?, supportsFrameless?, lockChrome? }`），供市场卡片展示默认尺寸、是否支持自由拉伸、透明无框模式与是否锁定空白外壳 |
+| `mobile` | 否 | 放到已配对手机上的面板，写的是上限：`{ surfaces: [{ id, level, methods, events? }] }`。`id` 是 1–32 个小写字母、数字或 `-`，`level` 是 `read`（只读）、`write`（改浮屿自己的数据）或 `control`（影响别的应用或系统），`methods` / `events` 是方法和事件名（字母开头的字母数字，各最多 16 个），最多 8 个面板。宿主代码再用 `fuyu.mobile/v1` 登记，手机只能调这里写过的方法；每一档都要用户在电脑的设置里打开，默认关。手动安装的插件上不了手机。详见 [插件上手机](../architecture/plugins/mobile-surface.md) |
 | `experimental` | 否 | 用到的实验接口，逐个按名字写。写了的只能在开发模式加载，市场不收。2026-12-04 起没有实验接口了：`accounts/v1`、`system-context/v1`、`ui/v1`、独立窗口（`windows/v1`）都已转正，写着的删掉，`fuyu-plugin check` 会提醒 `not-experimental` |
 | `nodeApis` | 自动 | 宿主部分用到的 Node 内置模块（`fs`、`child_process`、`net`、`http`……），构建时扫出来写入。市场和插件页的详情据此在「它会做什么」里写「会读写文件」「会运行程序」这类话（只是照清单列出，浮屿不按它限制插件）。作者不能自己填：源码的清单里写了会给告警，构建时被覆盖 |
 | `builtWith` | 自动 | 构建时写入的 SDK 版本 |

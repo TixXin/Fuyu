@@ -238,3 +238,22 @@ test("selection, window and notification permissions are known, and windows:writ
   assert.deepEqual(codes(validateManifest(withApp((app) => (app.permissions = ["windows:all"])))).length, 1);
   assert.ok(manifestSchema().properties.fuyu.properties.permissions.items.enum.includes("selection:read"));
 });
+
+test("fuyu.mobile lists at most eight surfaces, each with a level and the methods the phone may call", () => {
+  const ok = validateManifest(withApp((app) => {
+    app.mobile = { surfaces: [{ id: "quotes", level: "read", methods: ["getQuotes"], events: ["quotesChanged"] }, { id: "player", level: "control", methods: ["play", "pause"] }] };
+  }));
+  assert.deepEqual(codes(ok), []);
+  assert.deepEqual(ok.manifest.fuyu.mobile.surfaces[1].level, "control");
+  fails(withApp((app) => (app.mobile = { surfaces: [] })), "fuyu.mobile.surfaces:type");
+  fails(withApp((app) => (app.mobile = { surfaces: Array.from({ length: 9 }, (_, index) => ({ id: `s${index}`, level: "read", methods: ["get"] })) })), "fuyu.mobile.surfaces:type");
+  fails(withApp((app) => (app.mobile = { surfaces: [{ id: "Quotes", level: "read", methods: ["get"] }] })), "fuyu.mobile.surfaces[0].id:type");
+  fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "read", methods: ["get"] }, { id: "a", level: "read", methods: ["get"] }] })), "fuyu.mobile.surfaces[1].id:duplicate");
+  fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "admin", methods: ["get"] }] })), "fuyu.mobile.surfaces[0].level:type");
+  fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "read", methods: [] }] })), "fuyu.mobile.surfaces[0].methods:type");
+  fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "read", methods: ["get", "get"] }] })), "fuyu.mobile.surfaces[0].methods:duplicate");
+  fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "read", methods: ["do-it"] }] })), "fuyu.mobile.surfaces[0].methods[0]:type");
+  const schema = manifestSchema().properties.fuyu.properties.mobile.properties.surfaces;
+  assert.equal(schema.maxItems, 8);
+  assert.deepEqual(schema.items.properties.level.enum, ["read", "write", "control"]);
+});
