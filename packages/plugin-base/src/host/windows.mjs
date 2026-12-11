@@ -1,69 +1,22 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { pluginWindowsV1 } from "../services.mjs";
 import { pluginId } from "./clients.mjs";
 import { installInjectableAccessor } from "./owner.mjs";
 import { serviceError } from "./services.mjs";
+import {
+  DEFAULT_RULES,
+  MAX_WINDOWS_PER_PLUGIN,
+  MAX_WINDOWS_TOTAL,
+  WINDOW_RULES_FILE,
+  applyGuardrails,
+  followUser,
+  normalizeLayer,
+  normalizeOwnerWidgetInstanceId,
+  readRulesFile,
+  writeRulesFile,
+} from "./windowsHelpers.mjs";
 
-export const WINDOW_RULES_FILE = "window-rules.json";
-export const MAX_WINDOWS_PER_PLUGIN = 8;
-export const MAX_WINDOWS_TOTAL = 24;
-
-const DEFAULT_RULES = Object.freeze({
-  disallowAlwaysOnTop: false,
-  disallowClickThrough: false,
-  hideAll: false,
-});
-
-function readRulesFile(file) {
-  try {
-    const parsed = JSON.parse(readFileSync(file, "utf8"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const clean = {};
-    for (const [id, raw] of Object.entries(parsed)) {
-      if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
-      clean[id] = {
-        disallowAlwaysOnTop: raw.disallowAlwaysOnTop === true,
-        disallowClickThrough: raw.disallowClickThrough === true,
-        hideAll: raw.hideAll === true,
-      };
-    }
-    return clean;
-  } catch {
-    return {};
-  }
-}
-
-function writeRulesFile(file, rules) {
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(rules, null, 2)}\n`);
-}
-
-function normalizeLayer(value, fallback = "normal") {
-  if (value === undefined) return fallback;
-  if (value === "normal" || value === "desktop") return value;
-  throw serviceError("bad-params", 'window layer must be "normal" or "desktop"');
-}
-
-function applyGuardrails(desired, rules) {
-  return {
-    ...desired,
-    alwaysOnTop: desired.layer === "desktop" || rules.disallowAlwaysOnTop ? false : Boolean(desired.alwaysOnTop),
-    clickThrough: rules.disallowClickThrough ? false : Boolean(desired.clickThrough),
-    visible: rules.hideAll ? false : Boolean(desired.visible),
-  };
-}
-
-function followUser(record, event) {
-  if (event.type === "moved" && Number.isFinite(event.x) && Number.isFinite(event.y)) {
-    record.desired.x = record.state.x = event.x;
-    record.desired.y = record.state.y = event.y;
-  }
-  if (event.type === "resized" && event.width > 0 && event.height > 0) {
-    record.desired.width = record.state.width = event.width;
-    record.desired.height = record.state.height = event.height;
-  }
-}
+export { MAX_WINDOWS_PER_PLUGIN, MAX_WINDOWS_TOTAL, WINDOW_RULES_FILE };
 
 export class PluginWindows {
   constructor({ dir, services, usage = null }) {
@@ -149,6 +102,7 @@ export class PluginWindows {
     if (layer === "desktop" && Boolean(spec.alwaysOnTop)) {
       throw serviceError("bad-params", 'window layer "desktop" cannot be combined with alwaysOnTop');
     }
+    const ownerWidgetInstanceId = normalizeOwnerWidgetInstanceId(spec.ownerWidgetInstanceId);
     const desired = {
       pluginId: owner,
       id,
@@ -163,6 +117,8 @@ export class PluginWindows {
       clickThrough: Boolean(spec.clickThrough),
       resizable: Boolean(spec.resizable),
       visible: spec.visible === undefined ? true : Boolean(spec.visible),
+      focusable: spec.focusable === undefined ? true : Boolean(spec.focusable),
+      ...(ownerWidgetInstanceId ? { ownerWidgetInstanceId } : {}),
     };
     const state = applyGuardrails(desired, this.rulesFor(owner));
     const record = { id, desired, state };
@@ -192,6 +148,8 @@ export class PluginWindows {
         clickThrough: state.clickThrough,
         resizable: state.resizable,
         visible: state.visible,
+        focusable: state.focusable,
+        ...(state.ownerWidgetInstanceId ? { ownerWidgetInstanceId: state.ownerWidgetInstanceId } : {}),
       },
     });
     this.emitChanged();
@@ -223,6 +181,7 @@ export class PluginWindows {
     if (typeof patch?.clickThrough === "boolean") record.desired.clickThrough = patch.clickThrough;
     if (typeof patch?.resizable === "boolean") record.desired.resizable = patch.resizable;
     if (typeof patch?.visible === "boolean") record.desired.visible = patch.visible;
+    if (typeof patch?.focusable === "boolean") record.desired.focusable = patch.focusable;
     record.state = applyGuardrails(record.desired, this.rulesFor(owner));
     const applied = {
       ...(typeof patch?.title === "string" ? { title: record.state.title } : {}),
@@ -235,6 +194,7 @@ export class PluginWindows {
       ...(typeof patch?.clickThrough === "boolean" ? { clickThrough: record.state.clickThrough } : {}),
       ...(typeof patch?.resizable === "boolean" ? { resizable: record.state.resizable } : {}),
       ...(typeof patch?.visible === "boolean" ? { visible: record.state.visible } : {}),
+      ...(typeof patch?.focusable === "boolean" || patch?.layer !== undefined ? { focusable: record.state.focusable } : {}),
     };
     await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "update", ...applied });
     this.emitChanged();

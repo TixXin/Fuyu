@@ -36,6 +36,7 @@
 | `messages/v1` | `messagesV1` | `messages` | `sources()`、`notify(notice)`、`clear({ source? })` | `changed`、`arrived`、`action` | 查询各消息来源未读状态、推送结构化新消息通知（进收起条预览、横幅与到达面板）、清理未读。`notify` 返回 `{ shown, receivedAt }`：`shown` 是岛上真的显示了这条通知才为 `true`；岛展开着、用户关了插件通知、岛窗口没开、3 秒内没回话或中途关掉时都是 `false`，不报错。宿主代码和窗口代码调用的结果一样，`shown: false` 时可以换别的方式提醒 |
 | `plugin-config/v1` | `pluginConfigV1` | 宿主内核 | `list()`、`get({ id })`、`set({ id, values })`、`reset({ id })` | `changed` | 按插件 `fuyu.config` JSON Schema 读取、校验、持久化与重置插件配置（`<dataDir>/<id>/config.json`） |
 | `plugin-windows/v1` | `pluginWindowsV1` | 宿主内核 | `getRules({ id })`、`setRules({ id, disallowAlwaysOnTop?, disallowClickThrough?, hideAll? })`、`list({ id? })` | `changed` | 查询当前独立插件窗口状态，以及读写「禁止置顶 / 禁止点击穿透 / 隐藏全部窗口」护栏规则 |
+| `pointer-monitor/v1` | `pointerMonitorV1` | `device-events` | `permissions()`、`setRegions({ regions })`、`subscribe({ throttleMs? })`、`unsubscribe()` | `regionEnter`、`regionLeave`、`move`、`paused` | L2 级受控鼠标热区与节流全局坐标监听（绝不含键盘输入）；仅主宿主代码可调且受限宿主拒绝，需声明 `pointer:region` / `pointer:global` 并在插件详情逐项手动授权（默认关闭），锁屏与密码管理器/系统授权窗/设置页自动静默暂停，活跃监听时岛上常驻提示并支持一键急停撤销，不可被第三方 `replaces` |
 | `reminders/v1` | `remindersV1` | `timer`（主窗口） | `push({ id, source, icon, title, detail?, snoozable? })` | 无 | 往主窗口提醒队列推送一条提醒卡片 |
 | `screenshot.actions/v1` | `screenshotActionsV1` | `screenshot` | `list()`、`run({ id, context })` | `changed` | 列出、运行宿主里登记的截图后动作；截图卡片和截图历史面板经它显示宿主插件的动作 |
 | `search/v1` | `searchV1` | `search` | `open({ query? })`、`sources()`、`catalog({ locale? })`、`query({ seq, text, source?, locale? })`、`run({ source, id, text?, locale? })` | `changed`、`results`、`open` | 统一搜索：列出已登记的搜索来源、取目录型来源的全部条目、问查询型来源（250 毫秒内答上的先回，晚到的经 `results` 补）、执行一条结果（返回 `{ keepOpen, message, page, copy }`）；`open` 在快捷键要岛打开搜索页时发（`{ query }`），方法 `open({ query? })` 让岛带着文字打开搜索页（C191.3）。设计见 [search.md](../architecture/plugins/search.md) |
@@ -611,6 +612,7 @@ export default function apply(ctx) {
 | 0.3.17-beta.1 | `approvals/v1`、`fuyu.weather/v1`、`system-control/v1` | `desktop.widget/v1` | |
 | 0.3.17-beta.2 | `agents.control/v1`、`agents.transcript/v1` | | `agents.controls` |
 | 0.3.17-beta.3 | `fuyu.countdown/v1`、`fuyu.pomodoro/v1`、`fuyu.stock/v1`、`fuyu.world-clock/v1` | `settings.layout/v1`（实验接口） | |
+| 0.3.17-beta.4 | `pointer-monitor/v1` | | |
 | 0.3.17-beta.5 | `appearance/v1` | | |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

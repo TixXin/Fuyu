@@ -17,6 +17,8 @@ mod node_status;
 pub(crate) mod package_open;
 pub(crate) mod plugin_windows;
 mod plugin_windows_driver;
+pub(crate) mod pointer_grants;
+pub(crate) mod pointer_monitor;
 pub(crate) mod protocol;
 pub(crate) mod restricted;
 mod safe_mode;
@@ -389,6 +391,7 @@ fn cleanup_host_resources() {
     keybindings::clear();
     crate::local_api::activities::clear_plugin(None);
     system_control::on_host_disconnected();
+    pointer_monitor::on_host_disconnected();
     if let Some(app) = APP.get() {
         plugin_windows::close_all(app);
     } else {
@@ -560,6 +563,7 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     plugin_windows::init(app);
     system_context::init(app);
     system_control::init(app);
+    pointer_monitor::init(app);
     accounts::init(app);
     if !switched_on() {
         return Ok(());
@@ -715,6 +719,12 @@ macro_rules! tauri_commands {
             crate::plugin_kernel::system_control::set_plugin_system_grant,
             crate::plugin_kernel::system_control::revoke_plugin_system_grants,
             crate::plugin_kernel::system_control::get_plugin_system_audit,
+            crate::plugin_kernel::plugin_windows::close_widget_plugin_windows,
+            crate::plugin_kernel::pointer_monitor::get_plugin_pointer_grants,
+            crate::plugin_kernel::pointer_monitor::set_plugin_pointer_grant,
+            crate::plugin_kernel::pointer_monitor::revoke_plugin_pointer_grants,
+            crate::plugin_kernel::pointer_monitor::get_plugin_pointer_audit,
+            crate::plugin_kernel::pointer_monitor::get_active_pointer_watchers,
         ] $($rest)*)
     };
 }

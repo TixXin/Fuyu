@@ -27,6 +27,7 @@ export const APP_INTERFACES = Object.freeze({
   "messages/v1": entry("service", BASE),
   "plugin-config/v1": entry("service", BASE),
   "plugin-windows/v1": entry("service", BASE),
+  "pointer-monitor/v1": entry("service", "0.3.17-beta.4"),
   "reminders/v1": entry("service", BASE),
   "screenshot.actions/v1": entry("service", "0.3.12-beta.2"),
   "search/v1": entry("service", "0.3.15-beta.3"),

@@ -23,6 +23,7 @@ import { mediaV1 } from "./services/media.mjs";
 import { messagesV1 } from "./services/messages.mjs";
 import { pluginConfigV1 } from "./services/pluginConfig.mjs";
 import { pluginWindowsV1 } from "./services/pluginWindows.mjs";
+import { POINTER_MONITOR_SCOPES, pointerMonitorV1 } from "./services/pointerMonitor.mjs";
 import { remindersV1 } from "./services/reminders.mjs";
 import { screenshotActionsV1 } from "./services/screenshotActions.mjs";
 import { searchV1 } from "./services/search.mjs";
@@ -64,6 +65,8 @@ export {
   messagesV1,
   pluginConfigV1,
   pluginWindowsV1,
+  pointerMonitorV1,
+  POINTER_MONITOR_SCOPES,
   remindersV1,
   screenshotActionsV1,
   searchV1,
@@ -106,6 +109,7 @@ export const SERVICES = Object.freeze([
   messagesV1.name,
   pluginConfigV1.name,
   pluginWindowsV1.name,
+  pointerMonitorV1.name,
   remindersV1.name,
   screenshotActionsV1.name,
   searchV1.name,

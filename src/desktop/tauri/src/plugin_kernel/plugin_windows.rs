@@ -54,6 +54,12 @@ pub(crate) struct PluginWindowOpenSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
     pub click_through: Option<bool>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub focusable: Option<bool>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub owner_widget_instance_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -76,6 +82,10 @@ pub(crate) struct PluginWindowInfo {
     pub always_on_top: bool,
     pub resizable: bool,
     pub click_through: bool,
+    pub focusable: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub owner_widget_instance_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -102,6 +112,7 @@ pub(super) struct CreateWindow {
     pub always_on_top: bool,
     pub resizable: bool,
     pub click_through: bool,
+    pub focusable: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -113,6 +124,7 @@ pub(super) struct WindowPatch {
     pub always_on_top: Option<bool>,
     pub resizable: Option<bool>,
     pub click_through: Option<bool>,
+    pub focusable: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -129,13 +141,14 @@ pub(super) struct ControlRequest {
     pub always_on_top: Option<bool>,
     pub resizable: Option<bool>,
     pub click_through: Option<bool>,
+    pub focusable: Option<bool>,
 }
 
 pub(super) trait WindowDriver: Send + Sync {
     fn exists(&self, label: &str) -> bool;
     fn create(&self, spec: &CreateWindow) -> Result<(), String>;
     fn update(&self, label: &str, patch: &WindowPatch) -> Result<(), String>;
-    fn show(&self, label: &str) -> Result<(), String>;
+    fn show(&self, label: &str, focusable: bool) -> Result<(), String>;
     fn hide(&self, label: &str) -> Result<(), String>;
     fn focus(&self, label: &str) -> Result<(), String>;
     fn close(&self, label: &str);
@@ -204,7 +217,14 @@ impl WindowManager {
         let always_on_top = if layer == "desktop" { false } else { spec.always_on_top.unwrap_or(false) };
         let resizable = spec.resizable.unwrap_or(false);
         let click_through = spec.click_through.unwrap_or(false);
-        let focused = layer != "desktop" && kind == "overlay" && visible;
+        let focusable = if layer == "desktop" { false } else { spec.focusable.unwrap_or(true) };
+        let owner_widget_instance_id = spec
+            .owner_widget_instance_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned);
+        let focused = focusable && layer != "desktop" && kind == "overlay" && visible;
         let pair = (plugin_id.clone(), window_id.clone());
 
         let (label, reusing) = {
@@ -242,6 +262,8 @@ impl WindowManager {
                             always_on_top,
                             resizable,
                             click_through,
+                            focusable,
+                            owner_widget_instance_id: owner_widget_instance_id.clone(),
                         },
                         creating: true,
                     },
@@ -265,6 +287,7 @@ impl WindowManager {
             always_on_top,
             resizable,
             click_through,
+            focusable,
         };
 
         let applied = if reusing && driver.exists(&label) {
@@ -276,10 +299,11 @@ impl WindowManager {
                 always_on_top: Some(always_on_top),
                 resizable: Some(resizable),
                 click_through: Some(click_through),
+                focusable: Some(focusable),
             };
             driver.update(&label, &patch).and_then(|()| {
                 if visible {
-                    driver.show(&label)?;
+                    driver.show(&label, focusable)?;
                     if focused {
                         let _ = driver.focus(&label);
                     }
@@ -318,6 +342,8 @@ impl WindowManager {
             always_on_top,
             resizable,
             click_through,
+            focusable,
+            owner_widget_instance_id,
         };
         entries.insert(pair, Entry { info: info.clone(), creating: false });
         Ok(info)
@@ -377,7 +403,7 @@ impl WindowManager {
 
         match action {
             "show" => {
-                driver.show(&current.label).map_err(|error| ServeError::new("failed", error))?;
+                driver.show(&current.label, current.focusable).map_err(|error| ServeError::new("failed", error))?;
                 let info = self.mutate(&pair, |info| info.visible = true)?;
                 Ok((Some(info), Vec::new()))
             }
@@ -390,7 +416,7 @@ impl WindowManager {
                 Ok((Some(info), Vec::new()))
             }
             "focus" => {
-                driver.show(&current.label).map_err(|error| ServeError::new("failed", error))?;
+                driver.show(&current.label, true).map_err(|error| ServeError::new("failed", error))?;
                 driver.focus(&current.label).map_err(|error| ServeError::new("failed", error))?;
                 let info = self.mutate(&pair, |info| {
                     info.visible = true;
@@ -430,6 +456,11 @@ impl WindowManager {
                 if effective_layer == "desktop" && effective_top {
                     return Err(ServeError::bad_params("pluginKernel.windowControl", "desktop layer cannot be combined with alwaysOnTop"));
                 }
+                let next_focusable = if effective_layer == "desktop" {
+                    Some(false)
+                } else {
+                    req.focusable
+                };
                 let patch = WindowPatch {
                     title: req.title.clone(),
                     layer: next_layer.clone(),
@@ -438,6 +469,7 @@ impl WindowManager {
                     always_on_top: if effective_layer == "desktop" { Some(false) } else { req.always_on_top },
                     resizable: req.resizable,
                     click_through: req.click_through,
+                    focusable: next_focusable,
                 };
                 driver.update(&current.label, &patch).map_err(|error| ServeError::new("failed", error))?;
                 let info = self.mutate(&pair, |info| {
@@ -448,6 +480,7 @@ impl WindowManager {
                         info.layer = layer;
                         if info.layer == "desktop" {
                             info.always_on_top = false;
+                            info.focusable = false;
                         }
                     }
                     if let Some((w, h)) = size {
@@ -466,6 +499,9 @@ impl WindowManager {
                     }
                     if let Some(through) = req.click_through {
                         info.click_through = through;
+                    }
+                    if let Some(can_focus) = next_focusable {
+                        info.focusable = can_focus;
                     }
                 })?;
                 Ok((Some(info), Vec::new()))
@@ -495,6 +531,34 @@ impl WindowManager {
     pub(super) fn drain_labels(&self) -> Vec<String> {
         let mut entries = self.lock();
         std::mem::take(&mut *entries).into_values().map(|entry| entry.info.label).collect()
+    }
+
+    pub(super) fn close_for_widget_instance(
+        &self,
+        driver: &dyn WindowDriver,
+        instance_id: Option<&str>,
+    ) -> Vec<Value> {
+        let target = instance_id.map(str::trim).filter(|id| !id.is_empty());
+        let removed: Vec<PluginWindowInfo> = {
+            let mut entries = self.lock();
+            let keys: Vec<(String, String)> = entries
+                .iter()
+                .filter(|(_, entry)| match target {
+                    Some(id) => entry.info.owner_widget_instance_id.as_deref() == Some(id),
+                    None => entry.info.owner_widget_instance_id.is_some(),
+                })
+                .map(|(pair, _)| pair.clone())
+                .collect();
+            keys.into_iter()
+                .filter_map(|pair| entries.remove(&pair).map(|entry| entry.info))
+                .collect()
+        };
+        let mut events = Vec::with_capacity(removed.len());
+        for info in removed {
+            driver.close(&info.label);
+            events.push(closed_payload(&info.plugin_id, &info.window_id, &info.label));
+        }
+        events
     }
 
     pub(super) fn on_focused(&self, plugin_id: &str, window_id: &str, label: &str, focused: bool) {
@@ -637,6 +701,30 @@ pub(crate) fn clear() {
     }
 }
 
+pub(crate) fn close_for_widget_instance(instance_id: Option<&str>) -> usize {
+    let Some(driver) = DRIVER.get() else {
+        return 0;
+    };
+    let events = manager().close_for_widget_instance(driver.as_ref(), instance_id);
+    let count = events.len();
+    for event in events {
+        dispatch_window_event(event);
+    }
+    count
+}
+
+#[tauri::command]
+pub(crate) fn close_widget_plugin_windows(
+    window: tauri::WebviewWindow,
+    instance_id: Option<String>,
+) -> Result<usize, String> {
+    let label = window.label();
+    if label != crate::settings_window::WINDOW_LABEL && !label.starts_with("desktop-widgets") {
+        return Err("This window is not allowed to close widget-owned plugin windows.".to_owned());
+    }
+    Ok(close_for_widget_instance(instance_id.as_deref()))
+}
+
 #[host_service("pluginKernel.windowOpen")]
 pub(crate) fn window_open(spec: PluginWindowOpenSpec) -> Result<PluginWindowInfo, ServeError> {
     manager().open(driver()?, spec)
@@ -657,6 +745,7 @@ pub(crate) fn window_control(
     always_on_top: Option<bool>,
     resizable: Option<bool>,
     click_through: Option<bool>,
+    focusable: Option<bool>,
 ) -> Result<Option<PluginWindowInfo>, ServeError> {
     let (info, events) = manager().control(
         driver()?,
@@ -673,6 +762,7 @@ pub(crate) fn window_control(
             always_on_top,
             resizable,
             click_through,
+            focusable,
         },
     )?;
     for event in events {

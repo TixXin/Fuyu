@@ -142,7 +142,7 @@ function checkAccounts(pkg, appKey) {
   ];
 }
 
-const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "system-control/v1"]);
+const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "pointer-monitor/v1", "system-control/v1"]);
 const SYSTEM_WRITE_RULES = [
   { permission: "system:audio", pattern: /\.\s*(?:setVolume|setMuted|setAudioOutput)\s*\(/, label: "audio control" },
   { permission: "system:display", pattern: /\.\s*setBrightness\s*\(/, label: "display brightness control" },
@@ -224,6 +224,22 @@ function checkPrivilegedServices(dir, pkg, appKey) {
         });
       }
     }
+  }
+  const usesPointerMonitor = /\bpointerMonitorV1\b|["']pointer-monitor\/v1["']/.test(sources);
+  const injectsPointerMonitor = inject.includes("pointer-monitor/v1");
+  if (usesPointerMonitor && !injectsPointerMonitor) {
+    errors.push({
+      path: `${appKey}.inject`,
+      code: "pointer-monitor-inject",
+      message: `code uses pointer-monitor/v1: add "pointer-monitor/v1" to ${appKey}.inject.required or ${appKey}.inject.optional`,
+    });
+  }
+  if ((usesPointerMonitor || injectsPointerMonitor) && !permissions.includes("pointer:region") && !permissions.includes("pointer:global")) {
+    errors.push({
+      path: `${appKey}.permissions`,
+      code: "pointer-monitor-permission",
+      message: `using pointer-monitor/v1 requires "pointer:region" or "pointer:global" in ${appKey}.permissions`,
+    });
   }
   return { errors, warnings };
 }

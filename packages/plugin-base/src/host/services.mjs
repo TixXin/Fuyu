@@ -1,3 +1,4 @@
+import { Context } from "cordis";
 import { SERVICE_NAME, SERVICE_TIMEOUT_MS } from "../protocol.mjs";
 import { MEMBER_NAME } from "../services.mjs";
 import { runAs } from "./access.mjs";
@@ -10,21 +11,12 @@ export function serviceError(code, message, data) {
   return Object.assign(new Error(message), { code, ...(data === undefined ? {} : { data }) });
 }
 
-function jsonOrUndefined(value) {
+const jsonOrUndefined = (value) => {
   if (value === undefined) return undefined;
-  try {
-    return JSON.parse(JSON.stringify(value));
-  } catch {
-    return undefined;
-  }
-}
+  try { return JSON.parse(JSON.stringify(value)); } catch { return undefined; }
+};
 
-function failure(error) {
-  if (typeof error?.code === "string" && error.code) {
-    return serviceError(error.code, String(error.message ?? error), jsonOrUndefined(error.data));
-  }
-  return serviceError("failed", String(error?.message ?? error));
-}
+const failure = (error) => (typeof error?.code === "string" && error.code ? serviceError(error.code, String(error.message ?? error), jsonOrUndefined(error.data)) : serviceError("failed", String(error?.message ?? error)));
 
 function checkName(name) {
   if (typeof name !== "string" || !SERVICE_NAME.test(name)) throw serviceError("bad-params", `${String(name)} is not a service name like "timers/v1"`);
@@ -100,7 +92,7 @@ export class Services {
     }
     const provider = { definition, impl, methods, plugin: "host", ctx, pending: new Set(), active: true };
     const handle = {
-      emit: (event, data) => this.emit(provider, event, data),
+      emit: (event, data, targetPlugin) => this.emit(provider, event, data, targetPlugin),
       onInterest: (listener) => this.watchInterest(provider, listener),
       dispose: () => Promise.all([unregister(), unprovide()]).then(() => {}),
     };
@@ -142,7 +134,7 @@ export class Services {
       return () => this.leave(provider);
     }, `ctx.services.provide(${definition.name})`);
     return Object.freeze({
-      emit: (event, data) => this.emit(provider, event, data),
+      emit: (event, data, targetPlugin) => this.emit(provider, event, data, targetPlugin),
       onInterest: (listener) => ctx.effect(() => this.watchInterest(provider, listener), `onInterest(${definition.name})`),
       dispose: () => Promise.resolve(unregister()).then(() => {}),
     });
@@ -297,11 +289,15 @@ export class Services {
     });
   }
 
-  emit(provider, event, data) {
+  emit(provider, event, data, targetPlugin) {
     const name = provider.definition.name;
     if (!declared(provider.definition.events, event)) throw serviceError("no-event", `${name} declares no event ${String(event)}`);
     const current = this.providers.get(name) ?? this.builtins.get(name);
     if (!provider.active || current !== provider) return false;
+    if (typeof targetPlugin === "string" && targetPlugin) {
+      this.root.emit({ [Context.filter]: (ctx) => pluginId(ctx) === targetPlugin }, eventKey(name, event), data);
+      return true;
+    }
     provider.ctx.emit(eventKey(name, event), data);
     this.toWindows(name, event, data);
     return true;

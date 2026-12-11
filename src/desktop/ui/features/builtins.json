@@ -20,7 +20,7 @@
     { "id": "center-pattern", "kind": "builtin", "defaultOff": true, "root": "center-pattern", "host": "host/index.mjs", "background": [] },
     { "id": "messages", "kind": "builtin", "root": "messages", "host": "host/index.mjs", "background": ["qq", "wechat", "mail", "telegram", "discord", "whatsapp", "tim", "feishu", "dingtalk", "wecom", "line"], "provides": ["messages/v1", "island-notices/v1"] },
     { "id": "app-notices", "kind": "builtin", "defaultOff": true, "root": "app-notices", "host": "host/index.mjs", "background": ["listener"] },
-    { "id": "device-events", "kind": "builtin", "root": "device-events", "host": "host/index.mjs", "background": ["watcher"], "provides": ["system-context/v1", "system-control/v1"] },
+    { "id": "device-events", "kind": "builtin", "root": "device-events", "host": "host/index.mjs", "background": ["watcher"], "provides": ["system-context/v1", "system-control/v1", "pointer-monitor/v1"] },
     { "id": "system-levels", "kind": "builtin", "root": "system-levels", "host": "host/index.mjs", "background": ["watcher"] },
     { "id": "caps-lock", "kind": "builtin", "defaultOff": true, "root": "caps-lock", "host": "host/index.mjs", "background": ["watcher"] },
     { "id": "device-use", "kind": "builtin", "root": "device-use", "host": "host/index.mjs", "background": [] },

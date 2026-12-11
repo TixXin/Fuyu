@@ -271,6 +271,36 @@ test("ctx.windows needs no fuyu.experimental since windows/v1 graduated, enforce
   await globalThis.hudWindows.close("overlay-7");
   assert.equal(globalThis.hudWindows.list().length, 6);
 
+  const attached = await globalThis.hudWindows.create({
+    id: "hover-pop",
+    kind: "overlay",
+    visible: false,
+    focusable: false,
+    ownerWidgetInstanceId: "clock#1",
+  });
+  assert.equal(attached.visible, false);
+  assert.equal(attached.focusable, false);
+  assert.equal(attached.ownerWidgetInstanceId, "clock#1");
+  assert.ok(
+    rpc.calls.some(
+      (c) =>
+        c.method === "pluginKernel.windowOpen" &&
+        c.params.spec.windowId === "hover-pop" &&
+        c.params.spec.focusable === false &&
+        c.params.spec.ownerWidgetInstanceId === "clock#1",
+    ),
+  );
+  await globalThis.hudWindows.update("hover-pop", { focusable: true });
+  assert.ok(
+    rpc.calls.some(
+      (c) =>
+        c.method === "pluginKernel.windowControl" &&
+        c.params.action === "update" &&
+        c.params.windowId === "hover-pop" &&
+        c.params.focusable === true,
+    ),
+  );
+
   made.write({
     "data/plugins.yml": [
       '- id: "@ann/plain"\n  source: market\n',

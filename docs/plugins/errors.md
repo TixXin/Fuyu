@@ -229,7 +229,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `non-replaceable`
 
-`fuyu.replaces` 写了不可被第三方替换的安全核心服务（如 `"agents.control/v1"`、`"agents.transcript/v1"`、`"approvals/v1"`、`"system-control/v1"`）。从 `fuyu.replaces` 中移除它。
+`fuyu.replaces` 写了不可被第三方替换的安全核心服务（如 `"agents.control/v1"`、`"agents.transcript/v1"`、`"approvals/v1"`、`"pointer-monitor/v1"`、`"system-control/v1"`）。从 `fuyu.replaces` 中移除它。
 
 ### `approvals-inject`
 
@@ -259,6 +259,14 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `system-control-write-permission`
 
 源码在使用 `system-control/v1` 的同时调用了音频、亮度、防休眠或应用/内存写方法，但 `fuyu.permissions` 没声明对应的 `"system:audio"` / `"system:display"` / `"system:power"` / `"system:apps"`（告警）。补齐对应写权限（与 `"system:read"` 一起）。
+
+### `pointer-monitor-inject`
+
+源码用到了 `pointerMonitorV1` / `"pointer-monitor/v1"`，但 `fuyu.inject` 里没声明。把 `"pointer-monitor/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `pointer-monitor-permission`
+
+注入或使用了 `pointer-monitor/v1`，但 `fuyu.permissions` 没声明 `"pointer:region"` 或 `"pointer:global"`。按需把对应鼠标监听权限写进 `fuyu.permissions`。
 
 ## 上架信息（`listing:`）
 

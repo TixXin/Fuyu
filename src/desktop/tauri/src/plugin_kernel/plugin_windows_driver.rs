@@ -50,6 +50,44 @@ fn apply_desktop_layer(_window: &WebviewWindow, _desktop: bool, _click_through: 
     Ok(())
 }
 
+#[cfg(windows)]
+fn apply_focusable(window: &WebviewWindow, focusable: bool) {
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        if let Ok(hwnd) = target.hwnd() {
+            crate::win32::window::set_no_activate(windows::Win32::Foundation::HWND(hwnd.0), !focusable);
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn apply_focusable(window: &WebviewWindow, focusable: bool) {
+    let _ = window.set_focusable(focusable);
+}
+
+#[cfg(windows)]
+fn show_window(window: &WebviewWindow, focusable: bool) -> Result<(), String> {
+    if focusable {
+        return window.show().map_err(|error| error.to_string());
+    }
+    let target = window.clone();
+    window
+        .run_on_main_thread(move || {
+            if let Ok(hwnd) = target.hwnd() {
+                let handle = windows::Win32::Foundation::HWND(hwnd.0);
+                crate::win32::window::set_no_activate(handle, true);
+                crate::win32::window::show_without_activating(handle);
+            }
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(windows))]
+fn show_window(window: &WebviewWindow, focusable: bool) -> Result<(), String> {
+    let _ = window.set_focusable(focusable);
+    window.show().map_err(|error| error.to_string())
+}
+
 pub(super) struct TauriWindowDriver {
     pub(super) app: AppHandle,
 }
@@ -79,7 +117,8 @@ impl WindowDriver for TauriWindowDriver {
             .resizable(spec.resizable)
             .visible(spec.visible)
             .skip_taskbar(is_desktop || spec.kind == "widget")
-            .focused(!is_desktop && spec.kind == "overlay" && spec.visible)
+            .focused(!is_desktop && spec.focusable && spec.kind == "overlay" && spec.visible)
+            .focusable(!is_desktop && spec.focusable)
             .accept_first_mouse(true)
             .inner_size(spec.width, spec.height);
         if let (Some(x), Some(y)) = (spec.x, spec.y) {
@@ -89,6 +128,7 @@ impl WindowDriver for TauriWindowDriver {
         if is_desktop {
             apply_desktop_layer(&window, true, spec.click_through)?;
         } else {
+            apply_focusable(&window, spec.focusable);
             let _ = window.set_ignore_cursor_events(spec.click_through);
         }
         attach_events(&window, spec.plugin_id.clone(), spec.window_id.clone(), spec.label.clone());
@@ -133,13 +173,18 @@ impl WindowDriver for TauriWindowDriver {
         if let Some(click_through) = patch.click_through {
             window.set_ignore_cursor_events(click_through).map_err(|error| error.to_string())?;
         }
+        if let Some(focusable) = patch.focusable {
+            if patch.layer.as_deref() != Some("desktop") {
+                apply_focusable(&window, focusable);
+            }
+        }
         Ok(())
     }
 
-    fn show(&self, label: &str) -> Result<(), String> {
+    fn show(&self, label: &str, focusable: bool) -> Result<(), String> {
         let window = self.get(label)?;
         crate::webview_memory::showing(&window);
-        window.show().map_err(|error| error.to_string())
+        show_window(&window, focusable)
     }
 
     fn hide(&self, label: &str) -> Result<(), String> {

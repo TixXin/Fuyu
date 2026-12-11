@@ -10,6 +10,7 @@ import {
 } from "react";
 import { setPanelAwake } from "../../components/island-widget/panelAwake";
 import {
+  closeWidgetPluginWindows,
   listDesktopWidgetMonitors,
   listenDesktopWidgetsMonitors,
   listenDesktopWidgetsVisibility,
@@ -314,7 +315,11 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             onDuplicate={() =>
               save((prev) => addDesktopWidgetInstance(prev, wid, renderSize, viewport.width, viewport.height))
             }
-            onRemove={() => save((prev) => removeDesktopWidgetInstance(prev, item.id))}
+            onRemove={() => {
+              if (popoverId === item.id) setPopoverId(null);
+              void closeWidgetPluginWindows(item.id).catch(() => undefined);
+              save((prev) => removeDesktopWidgetInstance(prev, item.id));
+            }}
             onMoveMonitor={() => {
               const target = nextMonitorKey(effectiveMonitor, monitors);
               if (target) save((prev) => setDesktopWidgetMonitor(prev, item.id, target));
