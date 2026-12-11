@@ -38,6 +38,7 @@ pub(crate) mod system_control;
 pub(crate) mod system_control_grants;
 mod system_control_power;
 mod system_context;
+mod tray_cards;
 mod v2_builtins;
 pub(crate) mod v2_migration;
 mod v2_third_party;
@@ -404,6 +405,7 @@ pub(crate) fn emit_to_host(name: &str, data: serde_json::Value) {
 fn cleanup_host_resources() {
     keybindings::clear();
     crate::local_api::activities::clear_plugin(None);
+    tray_cards::clear_all();
     system_control::on_host_disconnected();
     pointer_monitor::on_host_disconnected();
     if let Some(app) = APP.get() {

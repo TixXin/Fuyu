@@ -5,6 +5,7 @@ import { FeatureButton } from "./FeatureButton";
 import { IslandButton } from "./IslandButton";
 import { TrayCardHeader } from "./TrayCardHeader";
 import { TrayCommandRows } from "./TrayCommands";
+import { TrayPluginCards } from "./TrayPluginCards";
 import { TraySwitch } from "./TraySwitch";
 import type { TrayCardProps } from "./types";
 
@@ -19,6 +20,7 @@ export function CompactLayout(props: TrayCardProps) {
         <IslandButton variant="tile" {...props} />
         {features.map((feature) => <FeatureButton key={feature} feature={feature} variant="tile" showShortcut={false} {...props} />)}
       </div>
+      <TrayPluginCards data={data} handlers={handlers} />
       <div className="tray-card__menu">
         <TrayCommandRows data={data} handlers={handlers} />
         {entryShown(data.off, "clipboard") ? (

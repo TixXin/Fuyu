@@ -7,7 +7,7 @@ import "../../../src/desktop/ui/styles/fonts.css";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { TrayMenuCard } from "../../../src/desktop/ui/windows/tray-menu/TrayMenuCard";
 import { TrayMenuWindow } from "../../../src/desktop/ui/windows/tray-menu/TrayMenuWindow";
-import { TRAY_MENU_LAYOUTS, TRAY_MENU_LAYOUT_KEY } from "../../../src/desktop/ui/windows/tray-menu/storage";
+import { TRAY_MENU_LAYOUTS, TRAY_MENU_LAYOUT_KEY, TRAY_PLUGIN_CARDS_KEY } from "../../../src/desktop/ui/windows/tray-menu/storage";
 import type { TrayMenuState } from "../../../src/desktop/ui/windows/tray-menu/api";
 import type { TrayCardData, TrayCardHandlers } from "../../../src/desktop/ui/windows/tray-menu/types";
 import { STORAGE_KEY, loadSettings, saveSettings } from "../../../src/desktop/ui/lib/settings/storage";
@@ -71,7 +71,7 @@ function builtinList(off: ReadonlySet<string>) {
 }
 
 const noop: TrayCardHandlers = { onAction: () => {}, onDnd: () => {}, onAutostart: () => {}, onPlayPause: () => {}, onNext: () => {}, onJoin: () => {}, onOpenPluginSettings: () => {} };
-const galleryData: TrayCardData = { state: fx.state, shortcuts: fx.shortcuts, off: new Set(), dnd: false, autostart: true, media: fx.media, meeting: fx.meeting, agents: fx.agents, now: fx.now };
+const galleryData: TrayCardData = { state: fx.state, shortcuts: fx.shortcuts, off: new Set(), cards: [], dnd: false, autostart: true, media: fx.media, meeting: fx.meeting, agents: fx.agents, now: fx.now };
 
 function Gallery() {
   return (
@@ -332,6 +332,48 @@ async function runChecks() {
     await openCard();
     await settle();
     check(!$("[data-plugin-command]", card()), "插件命令撤掉后卡片里那一组跟着消失");
+
+    const label = (zh: string, en: string) => (english ? en : zh);
+    const pomodoro = { plugin: "@ann/pomodoro", name: label("番茄钟", "Pomodoro"), card: { kind: "status" as const, title: label("专注", "Focus"), value: "12:30", caption: label("第 2 轮", "round 2"), tone: "accent" as const } };
+    const longName = label("一个很长很长很长很长很长很长很长很长很长的文件名.iso", "A very long file name that keeps going past the edge of the card.iso");
+    const items = [{ id: "a", title: longName, caption: "42%", action: { command: "pause", label: label("暂停", "Pause") } }, { id: "b", title: "notes.pdf", caption: null, action: null }];
+    const downloads = { plugin: "@ann/downloads", name: label("下载", "Downloads"), card: { kind: "list" as const, title: null, items } };
+    const controls = [{ id: "go", label: label("开始", "Start"), command: "start" }, { id: "stop", label: label("停止", "Stop"), command: "stop" }];
+    const remote = { plugin: "@ann/remote", name: label("遥控", "Remote"), card: { kind: "controls" as const, title: null, controls } };
+    windowState = { ...fx.state, cards: [pomodoro, downloads, remote] };
+    const cardsShown = () => $$("[data-plugin-card]", card()).map((section) => section.getAttribute("data-plugin-card")).join();
+    for (const layout of TRAY_MENU_LAYOUTS) {
+      await setLayout(layout);
+      await openCard();
+      await settle();
+      check(cardsShown() === "", `${layout}：新装插件的卡片默认不在托盘里`);
+    }
+    const turnOn = (value: string) => {
+      localStorage.setItem(TRAY_PLUGIN_CARDS_KEY, value);
+      window.dispatchEvent(new StorageEvent("storage", { key: TRAY_PLUGIN_CARDS_KEY }));
+    };
+    turnOn(JSON.stringify(["@ann/downloads", "@ann/pomodoro", "@ann/gone", "@ann/remote"]));
+    for (const layout of TRAY_MENU_LAYOUTS) {
+      await setLayout(layout);
+      await openCard();
+      await settle();
+      check(card().dataset.layout === layout && cardsShown() === "@ann/downloads,@ann/pomodoro,@ann/remote", `${layout}：开了的插件卡片按开启的顺序出现，撤掉的不占位`);
+      check($(".tray-pcard__value", card())?.textContent === "12:30" && $$("[data-plugin-card-command]", card()).length === 3, `${layout}：状态卡片画大数字，列表项和控制卡片的按钮都在`);
+      check(overflowing(card()).length === 0 && $(".tray-pcards", card())!.getBoundingClientRect().height <= 232, `${layout}：长文件名收成省略号，卡片区不超过高度上限也不溢出`);
+    }
+    const sentCard = actions().length;
+    const cardButton = (id: string) => $$<HTMLButtonElement>("[data-plugin-card-command]", card()).find((button) => button.dataset.pluginCardCommand === id)!;
+    await act(async () => cardButton("@ann/downloads\npause").click());
+    await act(async () => cardButton("@ann/remote\nstop").click());
+    check(actions().slice(sentCard).join("|") === 'tray_menu_action:{"action":"command","arg":"@ann/downloads\\npause"}|tray_menu_action:{"action":"command","arg":"@ann/remote\\nstop"}', "点卡片上的按钮发 tray_menu_action command，带插件和它自己的命令");
+    turnOn("not json");
+    await openCard();
+    await settle();
+    check(cardsShown() === "", "开关数据坏了就当都没开");
+    windowState = fx.state;
+    await setLayout("entry");
+    await openCard();
+    await settle();
 
     restoreStorage();
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;

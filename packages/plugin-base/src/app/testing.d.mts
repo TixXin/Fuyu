@@ -1,5 +1,5 @@
 import type { Pattern } from "../testing/index.mjs";
-import type { PluginActivity } from "./context.mjs";
+import type { PluginActivity, TrayCard } from "./context.mjs";
 
 export interface TestNotice {
   source: string;
@@ -17,6 +17,8 @@ export interface AppTestHost {
   expectNotified(pattern?: Pattern): TestNotice;
   /** The plugin's live activities (`ctx.activities`). */
   activities(): PluginActivity[];
+  /** The card the plugin has on the tray card (`ctx.tray.card`), or `null`. A change held by the one-second rule shows up here once it is sent. */
+  trayCard(): TrayCard | null;
   /** Presses a button of one of its activities, as the user would. */
   pressActivity(activity: string, button: string): Promise<void>;
 }

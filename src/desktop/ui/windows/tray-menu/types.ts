@@ -1,4 +1,5 @@
 import type { TrayMenuAction, TrayMenuState } from "./api";
+import type { TrayPluginCard } from "./pluginCards";
 import type { TrayAgents, TrayMedia, TrayMeeting } from "./trayCard";
 
 export type TrayMenuShortcuts = {
@@ -11,6 +12,7 @@ export type TrayCardData = {
   state: TrayMenuState;
   shortcuts: TrayMenuShortcuts;
   off: ReadonlySet<string>;
+  cards: readonly TrayPluginCard[];
   dnd: boolean;
   autostart: boolean;
   media: TrayMedia | null;

@@ -41,6 +41,8 @@ export const EXPERIMENTAL_MODULES = Object.freeze(Object.fromEntries(experimenta
 
 export const HOST_SHARED_MODULES = ["@fuyu/plugin-base", "fuyu-plugin", "@fuyu/plugin-base/services"];
 
+export const HOST_SLOTS = Object.freeze(["tray-menu.card/v1"]);
+
 export const SLOTS = {
   "island.page/v1": { kind: "list", perPlugin: 2, meta: ["title", "icon", "shortcutOrder", "headerDot", "enabled", "fallback", "fold"] },
   "island.header/v1": { kind: "list", perPlugin: 1, meta: ["enabled"] },

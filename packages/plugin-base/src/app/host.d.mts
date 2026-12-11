@@ -33,6 +33,10 @@ export interface PluginActivitiesHub {
   deliver(params: unknown): boolean;
 }
 
+export interface PluginTrayCardsHub {
+  attach(rpc: { call(method: string, params: unknown): Promise<unknown> }): void;
+}
+
 export interface PluginMcpToolInfo {
   plugin: string;
   pluginName: string;
@@ -78,11 +82,14 @@ export interface AppHost {
   islandControl: IslandControlHub;
   pluginActivities: PluginActivitiesHub;
   pluginMcpTools: PluginMcpToolsHub;
+  pluginTrayCards: PluginTrayCardsHub;
   pluginUris: PluginUriRouterHub;
 }
 
 export declare const APP_HOST_EXTENSIONS: readonly HostExtension[];
 export const ACTIVITY_PRESSED: "activityPressed";
+export const TRAY_CARD_SLOT: "tray-menu.card/v1";
+export const TRAY_CARD_DEBOUNCE_MS: number;
 export const MCP_TOOLS_LIST: "mcpToolsList";
 export const MCP_TOOL_CALL: "mcpToolCall";
 export const SETTINGS_OPEN_EVENT: "settings.open";

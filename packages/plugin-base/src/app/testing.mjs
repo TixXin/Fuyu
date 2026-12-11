@@ -50,6 +50,22 @@ class FakeActivities {
   }
 }
 
+class FakeTrayCards {
+  constructor() {
+    this.cards = new Map();
+  }
+
+  answer(method, params) {
+    if (method === "pluginKernel.trayCardSet") {
+      const changed = JSON.stringify(this.cards.get(params.plugin)) !== JSON.stringify(params.card);
+      this.cards.set(params.plugin, params.card);
+      return { value: { changed } };
+    }
+    if (method !== "pluginKernel.trayCardClear") return undefined;
+    return { value: { changed: this.cards.delete(params.plugin) } };
+  }
+}
+
 function defaultMessages(now) {
   return {
     sources: () => ({ sources: [] }),
@@ -61,15 +77,17 @@ function defaultMessages(now) {
 export const APP_TESTING = Object.freeze({
   create({ id, now, calls, deliver, idle }) {
     const activities = new FakeActivities(now);
+    const trayCards = new FakeTrayCards();
     const notifications = () => calls.filter((call) => call.service === MESSAGES.name && call.method === "notify").map((call) => call.params);
     return {
       services: [[MESSAGES, defaultMessages(now)]],
-      answer: (method, params) => activities.answer(method, params),
+      answer: (method, params) => activities.answer(method, params) ?? trayCards.answer(method, params),
       members: {
         get notifications() {
           return notifications();
         },
         expectNotified: (pattern = {}) => expectNotified(notifications(), pattern),
+        trayCard: () => trayCards.cards.get(id) ?? null,
         activities: () => [...activities.of(id).values()].map((item) => ({ ...item })),
         async pressActivity(activity, button) {
           await deliver(ACTIVITY_PRESSED, { plugin: id, id: activity, button });

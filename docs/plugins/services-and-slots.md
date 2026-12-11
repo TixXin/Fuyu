@@ -165,6 +165,7 @@ export function apply(ctx) {
 | `island.runner/v1` | `island` | `list` | 1 | 无 | 主窗口无界面常驻挂钩（事件监听、状态同步） |
 | `island.dev/v1` | `island` | `list` | 1（总上限 3） | 无 | 展开态顶部的演示 / 开发调试条 |
 | `side-dock.action/v1` | `island`（显示在侧边翼） | `list`（总上限 6） | 2（内置插件 `actions` 是用户挑的 4 个） | `label`, `run` | 侧边翼快捷条上的按钮，排在快捷条的页面后面（见下面「侧边翼快捷条的按钮」） |
+| `tray-menu.card/v1` | 无窗口代码：宿主代码用 `ctx.tray.card` 推数据，托盘窗口只画 | 数据 | 1（全部插件合计 4） | 无 | 托盘卡片（Mac 是菜单栏卡片）里的插件状态卡片，用户在设置里逐个打开（见「十二、托盘卡片」）；只在 `fuyu.slots` 里声明，不用 `ctx.slots.add` |
 | `settings.category/v1` | `settings` | `list` | 2 | `group`, `icon`, `tabs`, `available`, `feature`, `aliases` | 设置窗口左侧导航栏的一级分类 |
 | `settings.section/v1` | `settings` | `list` | 4 | `category`（按 `category` 分组） | 设置窗口某个分类页内的配置分组卡片 |
 | `settings.runner/v1` | `settings` | `list` | 1 | 无 | 设置窗口无界面挂钩 |
@@ -856,6 +857,35 @@ export default function apply(ctx) {
 
 - 每个插件最多同时开 8 个，全部插件合计 24 个，超了报 `limit`。插件停用时它开的窗口都会关掉。
 - 用户可以在插件的管理页给每个插件设护栏：禁止置顶、禁止点击穿透、隐藏全部窗口（服务 `plugin-windows/v1`）。护栏开着时对应的请求照收不报错，只是不生效，所以别靠置顶或穿透实现必需的功能。
+
+## 十二、托盘卡片（`ctx.tray`，`tray-menu.card/v1`）
+
+在托盘卡片（Mac 是菜单栏卡片）里放一张状态卡片：番茄钟还剩多久、下一个日程、下载进度。**浮屿把卡片存起来，托盘窗口只画，不执行任何插件代码**，所以用户点开托盘卡片时没有东西要加载。0.3.17-beta.6 起。
+
+1. `package.json` 的 `fuyu.slots` 写 `"tray-menu.card/v1"`，`fuyu.inject` 写 `tray`（只在宿主代码里用）。
+2. 宿主代码里 `ctx.tray.card.set(card)` 放上或换掉卡片，`ctx.tray.card.clear()` 撤下；插件停用时浮屿自己撤。
+
+```js
+export const inject = ["tray"];
+
+export function apply(ctx) {
+  ctx.tray.card.set({ kind: "status", title: "专注", value: "12:30", caption: "第 2 轮", tone: "accent" });
+}
+```
+
+按钮写成 `{ kind: "controls", controls: [{ kind: "button", id: "start", label: "开始", command: "start" }] }`，`command` 是你在 `fuyu.commands` 里声明、用 `ctx.commands.register` 注册的命令。
+
+| `kind` | 字段 | 画成 |
+|---|---|---|
+| `status` | `title?`、`value`（必填，40 字内）、`caption?`、`tone?`（`neutral`、`accent`、`success`、`warning`、`danger`） | 一行大字加一行小字 |
+| `list` | `title?`、`items`（前 5 条）：`{ id, title, caption?, action?: { command, label } }` | 每条一行，带 `action` 的右边有个按钮 |
+| `controls` | `title?`、`controls`（前 4 个）：`{ kind: "button", id, label, command }` | 一排按钮；别的控件种类（开关、滑杆）托盘上不画，直接丢掉 |
+
+- 字段名和手机卡片（`fuyu.mobile/v1` 的 `status` / `list` / `controls`，类型 `SurfaceCard`）一致，只是动作写 `command`（你自己 `fuyu.commands` 里的命令 id）而不是 `method`，所以同一个卡片对象可以带着 `method` 和 `command` 两个字段同时给手机和托盘：托盘不画的字段（`icon`、`staleAfterMs`、开关、滑杆）和只有 `method` 没有 `command` 的动作都直接丢掉；点了按钮就像用户运行这条命令，不带参数。命令不在你的 `fuyu.commands` 里，`set` 报 `bad-params`。
+- 一秒内的连续调用只发最新的一次（`set` 回 `{ sent: false, queued: true }`），和上一次发出的相同就不再发，所以可以在每次变化时都调用。字符串会被截短（标题 60 字、说明 100 字、按钮 24 字）。
+- 全部插件合计最多 4 张卡片，再多一张报 `limit`；`fuyu.slots` 没写插槽报 `no-slot`；格式不对报 `bad-params`，消息里写着哪个字段。
+- **默认不显示**：用户要在「设置 › 通用」里「托盘卡片样式」下面逐个打开你的卡片，所以别指望一定被看到；托盘图标隐藏时卡片也打不开。
+- 卡片区高度有上限，超过时在卡片里滚动。
 
 ---
 

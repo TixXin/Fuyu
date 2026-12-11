@@ -1,4 +1,5 @@
 import { readString, writeString } from "../../lib/storage.ts";
+import { parseTrayPluginCards } from "./pluginCards.ts";
 
 export const TRAY_MENU_LAYOUT_KEY = "fuyu-tray-menu-layout";
 
@@ -16,4 +17,14 @@ export function loadTrayMenuLayout(): TrayMenuLayout {
 
 export function saveTrayMenuLayout(layout: TrayMenuLayout) {
   return writeString(TRAY_MENU_LAYOUT_KEY, layout);
+}
+
+export const TRAY_PLUGIN_CARDS_KEY = "fuyu-tray-plugin-cards";
+
+export function loadTrayPluginCards() {
+  return parseTrayPluginCards(readString(TRAY_PLUGIN_CARDS_KEY));
+}
+
+export function saveTrayPluginCards(ids: readonly string[]) {
+  return writeString(TRAY_PLUGIN_CARDS_KEY, JSON.stringify([...new Set(ids)]));
 }

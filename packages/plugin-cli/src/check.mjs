@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
+import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, HOST_SLOTS, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
 import { isValidRange, satisfies } from "@fuyu/plugin-manifest";
 import { review } from "@fuyu/plugin-review";
 import { APP_ENGINE, APP_LATEST_VERSION } from "./app/engines.mjs";
@@ -15,7 +15,7 @@ import { checkCommandViews } from "./commandViews.mjs";
 import { checkProcess } from "./processCheck.mjs";
 import { checkKeyBindings } from "./lint/keys.mjs";
 
-const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
+const KNOWN_SLOTS = Object.freeze([...Object.keys(SLOTS), ...HOST_SLOTS]);
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
 const STILL_EXPERIMENTAL = new Set([...EXPERIMENTAL_SERVICES, ...Object.values(EXPERIMENTAL_MODULES)]);
 const STABLE_NAMES = new Set([...stableNames(), ...Object.keys(SLOTS).filter((slot) => SLOTS[slot].experimental !== true)].filter((name) => !STILL_EXPERIMENTAL.has(name)));
@@ -50,6 +50,7 @@ function checkInterfaces(pkg, appKey, allowExperimental) {
   if (Array.isArray(app.slots)) {
     app.slots.forEach((slot, index) => {
       if (typeof slot !== "string" || slot.trim() === "") return;
+      if (HOST_SLOTS.includes(slot)) return;
       if (Object.hasOwn(SLOTS, slot)) {
         if (SLOTS[slot].experimental === true) {
           if (allowExperimental && experimental.has(slot)) return;

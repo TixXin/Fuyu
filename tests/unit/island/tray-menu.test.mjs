@@ -3,6 +3,7 @@ import test from "node:test";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults.ts";
 import { islandMenuLight, meetingStartsIn, nextMeeting, trayAgents, trayMedia } from "../../../src/desktop/ui/windows/tray-menu/trayCard.ts";
 import { normalizeTrayMenuLayout } from "../../../src/desktop/ui/windows/tray-menu/storage.ts";
+import { cardCommandId, cardIsEmpty, parseTrayPluginCards, shownTrayCards, toggleTrayPluginCard } from "../../../src/desktop/ui/windows/tray-menu/pluginCards.ts";
 import { entryShown, shownFeatures, shownStatus } from "../../../src/desktop/ui/windows/tray-menu/builtinEntries.ts";
 
 const NOW = Date.UTC(2026, 10, 15, 7, 0);
@@ -83,4 +84,32 @@ test("island menu tone follows the collapsed island rather than the system alone
   assert.equal(islandMenuLight({ ...base, themeMode: "light", islandForm: "notch" }, false), false);
   assert.equal(islandMenuLight({ ...base, themeMode: "light", islandForm: "auto" }, false, true), false);
   assert.equal(islandMenuLight({ ...base, themeMode: "light", lightBackgroundColor: "#141418" }, false), false);
+});
+
+const status = (plugin, value = "1") => ({ plugin, name: plugin, card: { kind: "status", title: null, value, caption: null, tone: null } });
+
+test("plugin cards are off until the user turns them on, and a broken switch list means none", () => {
+  assert.deepEqual(parseTrayPluginCards(null), []);
+  assert.deepEqual(parseTrayPluginCards("not json"), []);
+  assert.deepEqual(parseTrayPluginCards('{"a":1}'), []);
+  assert.deepEqual(parseTrayPluginCards('["@ann/a","",3,"@ann/a","@ann/b"]'), ["@ann/a", "@ann/b"]);
+  assert.deepEqual(shownTrayCards([status("@ann/a")], []), []);
+});
+
+test("shown plugin cards follow the order they were turned on and skip cards that are gone or empty", () => {
+  const cards = [status("@ann/a"), status("@ann/b"), { plugin: "@ann/c", name: "c", card: { kind: "list", title: null, items: [] } }];
+  assert.deepEqual(shownTrayCards(cards, ["@ann/b", "@ann/gone", "@ann/c", "@ann/a"]).map((card) => card.plugin), ["@ann/b", "@ann/a"]);
+  assert.equal(cardIsEmpty(cards[2].card), true);
+  assert.equal(cardIsEmpty({ kind: "controls", title: null, controls: [] }), true);
+  assert.equal(cardIsEmpty(cards[0].card), false);
+});
+
+test("turning a plugin card on puts it last and turning it off takes it out", () => {
+  assert.deepEqual(toggleTrayPluginCard(["@ann/a"], "@ann/b", true), ["@ann/a", "@ann/b"]);
+  assert.deepEqual(toggleTrayPluginCard(["@ann/a", "@ann/b"], "@ann/a", true), ["@ann/b", "@ann/a"]);
+  assert.deepEqual(toggleTrayPluginCard(["@ann/a", "@ann/b"], "@ann/a", false), ["@ann/b"]);
+});
+
+test("a card button runs the command through the same id the tray commands use", () => {
+  assert.equal(cardCommandId("@ann/pomodoro", "start"), "@ann/pomodoro\nstart");
 });

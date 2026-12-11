@@ -52,6 +52,7 @@ export type TrayMenuText = {
   islandMenu: string;
   islandMenuItems: string;
   pluginCommands: string;
+  pluginCards: string;
 };
 
 export const zhCN: TrayMenuText = {
@@ -108,6 +109,7 @@ export const zhCN: TrayMenuText = {
   islandMenu: "岛屿菜单",
   islandMenuItems: "收起时显示",
   pluginCommands: "插件命令",
+  pluginCards: "插件卡片",
 };
 
 export const en: TrayMenuText = {
@@ -164,4 +166,5 @@ export const en: TrayMenuText = {
   islandMenu: "Island menu",
   islandMenuItems: "Show when collapsed",
   pluginCommands: "Plugin commands",
+  pluginCards: "Plugin cards",
 };

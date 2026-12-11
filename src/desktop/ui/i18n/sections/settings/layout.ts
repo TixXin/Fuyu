@@ -82,6 +82,8 @@ export type SettingsLayoutText = {
   trayCardHintMac: string;
   trayCardOffHint: string;
   trayCardOffHintMac: string;
+  trayPluginCard: (name: string) => string;
+  trayPluginCardHint: string;
   trayCardLayouts: Record<"entry" | "status" | "compact", { label: string; hint: string }>;
   showTitle: string;
   displayTitle: string;
@@ -185,6 +187,8 @@ export const zhCN: SettingsLayoutText = {
   trayCardHintMac: "点菜单栏图标（含按住 Control 点按或右键）弹出的卡片。",
   trayCardOffHint: "托盘图标隐藏时用不到卡片。",
   trayCardOffHintMac: "菜单栏图标隐藏时用不到卡片。",
+  trayPluginCard: (name) => `托盘显示「${name}」的卡片`,
+  trayPluginCardHint: "这个插件放在托盘卡片里的状态卡片，默认不显示。",
   trayCardLayouts: {
     entry: { label: "入口型", hint: "常用功能一眼都在" },
     status: { label: "状态型", hint: "看歌、会议和 Agent" },
@@ -292,6 +296,8 @@ export const en: SettingsLayoutText = {
   trayCardHintMac: "The card that opens when you click the menu bar icon, including Control-click and right-click.",
   trayCardOffHint: "The card isn't available while the tray icon is hidden.",
   trayCardOffHintMac: "The card isn't available while the menu bar icon is hidden.",
+  trayPluginCard: (name) => `Show the ${name} card in the tray`,
+  trayPluginCardHint: "A status card this plugin offers for the tray card. Off until you turn it on.",
   trayCardLayouts: {
     entry: { label: "Shortcuts", hint: "Everyday features at a glance" },
     status: { label: "Status", hint: "Music, meetings and agents" },
