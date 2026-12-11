@@ -15,7 +15,7 @@ pub(super) enum Change {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Found {
     Home(String),
-    File { target: String, text: String },
+    File { target: String, text: String, legacy: bool },
     Broken { path: String, link: String },
     OldRules(String),
 }
@@ -30,14 +30,15 @@ struct Plan {
 fn list_script() -> String {
     format!(
         "printf 'H\\t%s\\n' \"$HOME\"\n\
-         p() {{ f=\"$1\"; d=$(dirname \"$f\"); \
+         p() {{ f=\"$1\"; k=\"${{2:-F}}\"; d=$(dirname \"$f\"); \
          if [ -L \"$f\" ] && [ ! -e \"$f\" ]; then printf 'B\\t%s\\t%s\\n' \"$f\" \"$(readlink \"$f\")\"; return; fi; \
          if [ -e \"$f\" ]; then t=$(readlink -f \"$f\"); elif [ -d \"$d\" ]; then t=\"$(readlink -f \"$d\")/$(basename \"$f\")\"; else return; fi; \
          [ -n \"$t\" ] || t=\"$f\"; n=0; [ -f \"$t\" ] && n=$(wc -c < \"$t\" | tr -d ' '); \
-         printf 'F\\t%s\\t%s\\n' \"$t\" \"$n\"; [ \"$n\" = 0 ] || cat \"$t\"; }}\n\
+         printf '%s\\t%s\\t%s\\n' \"$k\" \"$t\" \"$n\"; [ \"$n\" = 0 ] || cat \"$t\"; }}\n\
          case \"$CLAUDE_CONFIG_DIR\" in /*) p \"$CLAUDE_CONFIG_DIR/CLAUDE.md\" ;; *) p \"$HOME/.claude/CLAUDE.md\" ;; esac\n\
          case \"$CODEX_HOME\" in /*) p \"$CODEX_HOME/AGENTS.md\" ;; *) p \"$HOME/.codex/AGENTS.md\" ;; esac\n\
-         [ -d \"$HOME/.gemini/antigravity-cli\" ] && p \"$HOME/.gemini/GEMINI.md\"\n\
+         [ -d \"$HOME/.gemini/antigravity-cli\" ] && p \"$HOME/.gemini/config/plugins/fuyu/rules/AGENTS.md\"\n\
+         p \"$HOME/.gemini/GEMINI.md\" L\n\
          p \"$HOME/.dsh/AGENTS.md\"\n\
          p \"$HOME/.dsh-beta/AGENTS.md\"\n\
          case \"$DSH_HOME\" in /*) p \"$DSH_HOME/AGENTS.md\" ;; esac\n\
@@ -66,12 +67,12 @@ fn parse(bytes: &[u8]) -> Result<Vec<Found>, String> {
             ["B", path, link] => found.push(Found::Broken { path: path.to_string(), link: link.to_string() }),
             ["H", home] => found.push(Found::Home(home.to_string())),
             ["R", path] => found.push(Found::OldRules(path.to_string())),
-            ["F", target, size] => {
+            [kind @ ("F" | "L"), target, size] => {
                 let size: usize = size.parse().map_err(|_| format!("Unexpected line in the listing: {line}"))?;
                 let body = rest.get(..size).ok_or("The listing ended early")?;
                 rest = &rest[size..];
                 let text = String::from_utf8(body.to_vec()).map_err(|_| format!("{target} is not UTF-8"))?;
-                found.push(Found::File { target: target.to_string(), text });
+                found.push(Found::File { target: target.to_string(), text, legacy: *kind == "L" });
             }
             _ => return Err(format!("Unexpected line in the listing: {line}")),
         }
@@ -82,9 +83,11 @@ fn parse(bytes: &[u8]) -> Result<Vec<Found>, String> {
 fn plan(found: &[Found], change: Change) -> Plan {
     let mut plan = Plan::default();
     let mut files: Vec<(&str, &str)> = Vec::new();
+    let mut legacy: Vec<(&str, &str)> = Vec::new();
     for item in found {
         match item {
-            Found::File { target, text } if !files.iter().any(|(seen, _)| seen == target) => files.push((target, text)),
+            Found::File { target, text, legacy: true } => legacy.push((target, text)),
+            Found::File { target, text, .. } if !files.iter().any(|(seen, _)| seen == target) => files.push((target, text)),
             Found::File { .. } => {}
             Found::Broken { path, link } => plan.errors.push(format!("{path} is a link to {link}, which does not exist")),
             Found::OldRules(path) => plan.remove.push(path.clone()),
@@ -94,9 +97,15 @@ fn plan(found: &[Found], change: Change) -> Plan {
     let enable = match change {
         Change::Enable => true,
         Change::Disable => false,
-        Change::Repair if !plan.remove.is_empty() || files.iter().any(|(_, text)| is_rules_file(text)) => true,
+        Change::Repair if !plan.remove.is_empty() || files.iter().chain(&legacy).any(|(_, text)| is_rules_file(text)) => true,
         Change::Repair => return Plan { errors: plan.errors, ..Plan::default() },
     };
+    for (target, text) in legacy {
+        let next = without_block(text);
+        if next != text {
+            plan.writes.push((target.to_string(), next));
+        }
+    }
     for (target, text) in files {
         let next = if enable { with_block(text) } else { without_block(text) };
         if next != text {
@@ -111,6 +120,9 @@ fn quoted(text: &str) -> String {
 }
 
 pub(super) fn sync(target: &SshTarget, change: Change) -> Result<(), String> {
+    if change == Change::Enable {
+        super::super::antigravity_remote::prepare(target)?;
+    }
     let found = parse(&run_ssh(target, &list_script())?)?;
     let home = found.iter().find_map(|item| match item {
         Found::Home(home) if home.starts_with('/') => Some(home.as_str()),
@@ -126,6 +138,11 @@ pub(super) fn sync(target: &SshTarget, change: Change) -> Result<(), String> {
     if !plan.remove.is_empty() {
         let paths: Vec<String> = plan.remove.iter().map(|path| quoted(path)).collect();
         if let Err(error) = run_ssh(target, &format!("rm -f {}\n", paths.join(" "))) {
+            errors.push(error);
+        }
+    }
+    if change == Change::Disable {
+        if let Err(error) = super::super::antigravity_remote::prune(target) {
             errors.push(error);
         }
     }

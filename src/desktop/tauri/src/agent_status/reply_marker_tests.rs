@@ -80,7 +80,7 @@ fn enabling_writes_each_file_once_and_follows_links() {
         ("opencode", home.join(".config").join("opencode").join("AGENTS.md")),
     ];
 
-    let files = sync(&list, Change::Enable);
+    let files = sync(&list, Change::Enable, None);
     assert_eq!(files.len(), 4);
     let text = fs::read_to_string(shared.join("AGENTS.md")).unwrap();
     assert_eq!(blocks(&text), 1);
@@ -93,9 +93,9 @@ fn enabling_writes_each_file_once_and_follows_links() {
     assert!(files[3].installed && files[3].target.is_none() && files[3].error.is_none());
     assert_eq!(fs::read_to_string(own.join("CODEBUDDY.md")).unwrap(), rules_file());
     assert!(!home.join(".config").exists());
-    assert_eq!(sync(&list, Change::Enable), files);
+    assert_eq!(sync(&list, Change::Enable, None), files);
 
-    let off = sync(&list, Change::Disable);
+    let off = sync(&list, Change::Disable, None);
     assert!(off.iter().all(|file| !file.installed));
     assert_eq!(fs::read_to_string(shared.join("AGENTS.md")).unwrap(), "# mine\n");
     assert_eq!(fs::read_to_string(own.join("CODEBUDDY.md")).unwrap(), "");
@@ -110,9 +110,9 @@ fn only_files_that_hold_a_block_are_upgraded() {
     fs::write(&old, format!("x\n\n<!-- fuyu: reply marker v4 -->\nold\n{BLOCK_END}\n")).unwrap();
     fs::write(&plain, "y\n").unwrap();
     let list = vec![("codex", old.clone()), ("claudeCode", plain.clone())];
-    let before = sync(&list, Change::Read);
+    let before = sync(&list, Change::Read, None);
     assert!(before[0].installed && before[0].outdated && !before[1].installed);
-    let after = sync(&list, Change::Upgrade);
+    let after = sync(&list, Change::Upgrade, None);
     assert!(after[0].installed && !after[0].outdated);
     assert!(is_current(&fs::read_to_string(&old).unwrap()));
     assert_eq!(fs::read_to_string(&plain).unwrap(), "y\n");
@@ -133,4 +133,32 @@ fn old_rules_files_go_only_when_they_are_the_islands() {
     remove_old_rules(&dir).unwrap();
     assert!(!dir.join(LEGACY_RULES_FILE).exists());
     fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_old_gemini_block_moves_into_the_antigravity_plugin_and_leaves_with_it() {
+    let home = temp_dir("antigravity");
+    let gemini = home.join(".gemini");
+    fs::create_dir_all(gemini.join("antigravity-cli")).unwrap();
+    fs::write(gemini.join("GEMINI.md"), format!("# mine\n\n{}\n", block())).unwrap();
+    let legacy = legacy_marked(&home);
+    assert_eq!(legacy.len(), 1);
+    antigravity::prepare_prompt_dir(&home).unwrap();
+    let list: Vec<_> = antigravity::prompt_files(&home).into_iter().map(|path| (antigravity::PROVIDER, path)).collect();
+    assert!(list[0].1.ends_with("config/plugins/fuyu/rules/AGENTS.md"));
+    assert!(!sync(&list, Change::Upgrade, None)[0].installed);
+    let moved = sync(&list, Change::Upgrade, Some(antigravity::PROVIDER));
+    assert!(moved[0].installed && !moved[0].outdated);
+    assert!(strip_legacy(&legacy).is_empty());
+    assert_eq!(fs::read_to_string(gemini.join("GEMINI.md")).unwrap(), "# mine\n");
+    assert!(legacy_marked(&home).is_empty());
+    let plugin = gemini.join("config").join("plugins").join("fuyu");
+    assert_eq!(fs::read_to_string(plugin.join("rules").join("AGENTS.md")).unwrap(), rules_file());
+    assert!(plugin.join("plugin.json").is_file());
+
+    assert!(!sync(&list, Change::Disable, None)[0].installed);
+    assert!(!plugin.join("rules").join("AGENTS.md").exists());
+    antigravity::prune_plugin(&home).unwrap();
+    assert!(!plugin.exists());
+    fs::remove_dir_all(&home).unwrap();
 }

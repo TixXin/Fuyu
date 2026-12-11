@@ -2,7 +2,11 @@ use super::*;
 use super::super::super::reply_marker::block;
 
 fn file(target: &str, text: &str) -> Found {
-    Found::File { target: target.into(), text: text.into() }
+    Found::File { target: target.into(), text: text.into(), legacy: false }
+}
+
+fn legacy(target: &str, text: &str) -> Found {
+    Found::File { target: target.into(), text: text.into(), legacy: true }
 }
 
 #[test]
@@ -97,6 +101,51 @@ fn the_listing_script_follows_links_and_skips_what_is_not_there() {
             Found::Broken { path: shown(".dsh/AGENTS.md"), link: shown("store/missing.md") },
             Found::OldRules(shown(".claude/rules/fuyu-reply-marker.md")),
         ]
+    );
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn the_old_gemini_block_moves_into_the_antigravity_plugin() {
+    let gemini = format!("# mine\n\n{}\n", block());
+    let found = vec![file("/h/.gemini/config/plugins/fuyu/rules/AGENTS.md", ""), legacy("/h/.gemini/GEMINI.md", &gemini)];
+    let repaired = plan(&found, Change::Repair);
+    assert_eq!(
+        repaired.writes,
+        vec![
+            ("/h/.gemini/GEMINI.md".to_string(), "# mine\n".to_string()),
+            ("/h/.gemini/config/plugins/fuyu/rules/AGENTS.md".to_string(), format!("{}\n", block())),
+        ]
+    );
+    let enabled = plan(&[legacy("/h/.gemini/GEMINI.md", "# mine\n")], Change::Enable);
+    assert!(enabled.writes.is_empty());
+    let off = plan(&found, Change::Disable);
+    assert_eq!(off.writes, vec![("/h/.gemini/GEMINI.md".to_string(), "# mine\n".to_string())]);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_listing_script_names_the_plugin_rules_and_the_old_gemini_file() {
+    let home = std::env::temp_dir().join(format!("fuyu-remote-marker-agy-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join(".gemini/antigravity-cli")).unwrap();
+    std::fs::create_dir_all(home.join(".gemini/config/plugins/fuyu/rules")).unwrap();
+    std::fs::write(home.join(".gemini/GEMINI.md"), "# mine\n").unwrap();
+    let home = std::fs::canonicalize(&home).unwrap();
+    let output = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(list_script())
+        .env("HOME", &home)
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .env_remove("CODEX_HOME")
+        .env_remove("DSH_HOME")
+        .output()
+        .unwrap();
+    let shown = |path: &str| home.join(path).display().to_string();
+    let found = parse(&output.stdout).unwrap();
+    assert_eq!(
+        found[1..],
+        [file(&shown(".gemini/config/plugins/fuyu/rules/AGENTS.md"), ""), legacy(&shown(".gemini/GEMINI.md"), "# mine\n")]
     );
     let _ = std::fs::remove_dir_all(&home);
 }

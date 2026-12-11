@@ -7,13 +7,12 @@ use std::{
     time::SystemTime,
 };
 
-use serde_json::{json, Value};
+use serde_json::Value;
 
+use super::antigravity_plugin;
 use super::antigravity_statusline::{self, StatuslineContext};
-use super::codex_hooks::{agent_running_command_with, agent_status_command};
 use super::context_window::{antigravity_percent, antigravity_window};
-use super::harness::{Harness, HookEnv, Hooks, StatusLight};
-use super::hooks_state::HookInstallState;
+use super::harness::{Harness, Hooks, StatusLight};
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
 use super::reply_text::reply_ending;
 use super::session_scan::{pick_title, read_tail};
@@ -21,12 +20,10 @@ use super::sessions::{session_phase, AgentSessionSummary, TurnState};
 use super::snapshot::system_time_to_unix_millis;
 use super::title::{display_title, folder_title, prompt_title, tag_content};
 use super::tool_call::{antigravity_tool_call, ToolCall};
-use super::write_text_file;
 
 pub(super) const PROVIDER: &str = "antigravity";
 const SAVED_DIR: &str = "agent-antigravity";
 const DATA_DIRS: [&str; 3] = ["antigravity", "antigravity-ide", "antigravity-cli"];
-const HOOK_NAME: &str = "fuyu";
 pub(super) const QUESTION_TOOL: &str = "ask_question";
 const MAX_AGE_MS: i64 = 24 * 60 * 60 * 1000;
 const MAX_CACHED_FILES: usize = 128;
@@ -42,9 +39,9 @@ static SESSION_CACHE: Mutex<SessionCache> = Mutex::new(SessionCache::new());
 pub(super) const HARNESS: Harness = Harness {
     id: PROVIDER,
     hooks: Some(Hooks {
-        install: install_hooks,
-        check: hooks_state,
-        uninstall: uninstall_hooks,
+        install: antigravity_plugin::install_hooks,
+        check: antigravity_plugin::hooks_state,
+        uninstall: antigravity_plugin::uninstall_hooks,
     }),
     status_light: Some(StatusLight {
         running_marker: "agent-antigravity-running.flag",
@@ -682,110 +679,33 @@ pub(super) fn gemini_dir(home_dir: &Path) -> PathBuf {
     super::config_dirs::override_for(PROVIDER).unwrap_or_else(|| home_dir.join(".gemini"))
 }
 
-fn hooks_path(home_dir: &Path) -> PathBuf {
-    gemini_dir(home_dir).join("config").join("hooks.json")
-}
-
 pub(super) fn prompt_files(home_dir: &Path) -> Vec<PathBuf> {
     if lives_here(home_dir) {
-        vec![gemini_dir(home_dir).join("GEMINI.md")]
+        vec![antigravity_plugin::rules_path(&gemini_dir(home_dir))]
     } else {
         Vec::new()
     }
 }
 
-fn lives_here(home_dir: &Path) -> bool {
+pub(super) fn legacy_prompt_files(home_dir: &Path) -> Vec<PathBuf> {
+    vec![gemini_dir(home_dir).join("GEMINI.md")]
+}
+
+pub(super) fn prepare_prompt_dir(home_dir: &Path) -> Result<(), String> {
+    if lives_here(home_dir) {
+        antigravity_plugin::prepare(&gemini_dir(home_dir))
+    } else {
+        Ok(())
+    }
+}
+
+pub(super) fn prune_plugin(home_dir: &Path) -> Result<(), String> {
+    antigravity_plugin::prune(&gemini_dir(home_dir))
+}
+
+pub(super) fn lives_here(home_dir: &Path) -> bool {
     let gemini = gemini_dir(home_dir);
     DATA_DIRS.iter().any(|dir| gemini.join(dir).is_dir())
-}
-
-fn hook_group(env: &HookEnv) -> Value {
-    let handler = |command: String, timeout: i64| json!({ "type": "command", "command": command, "timeout": timeout });
-    let running = |phase: &str| handler(agent_running_command_with(env.running_script, PROVIDER, phase), 5);
-    json!({
-        "enabled": true,
-        "SessionStart": [running("start")],
-        "PreInvocation": [running("running")],
-        "PreToolUse": [{ "matcher": QUESTION_TOOL, "hooks": [running("ask")] }],
-        "PostToolUse": [{ "matcher": QUESTION_TOOL, "hooks": [running("answered")] }],
-        "Stop": [running("stop"), handler(agent_status_command(env.status_script, PROVIDER, "completed"), 10)],
-    })
-}
-
-fn read_config(path: &Path) -> Option<Value> {
-    fs::read_to_string(path).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok())
-}
-
-fn hooks_state(env: &HookEnv) -> HookInstallState {
-    if !lives_here(env.home_dir) {
-        return HookInstallState::Absent;
-    }
-    let state = match read_config(&hooks_path(env.home_dir)) {
-        Some(config) if config[HOOK_NAME] == hook_group(env) => HookInstallState::Current,
-        Some(config) if super::is_island_hook_text(&config.to_string()) => HookInstallState::Outdated,
-        _ => HookInstallState::NotInstalled,
-    };
-    match (state, env.running_script.parent()) {
-        (HookInstallState::Current, Some(app_dir))
-            if antigravity_statusline::never_installed(&gemini_dir(env.home_dir), app_dir) =>
-        {
-            HookInstallState::Outdated
-        }
-        _ => state,
-    }
-}
-
-pub(super) fn install_hooks(env: &HookEnv) -> Result<(), String> {
-    if !lives_here(env.home_dir) {
-        return Ok(());
-    }
-    let path = hooks_path(env.home_dir);
-    let mut config = match fs::read_to_string(&path) {
-        Ok(content) if !content.trim().is_empty() => serde_json::from_str::<Value>(&content)
-            .map_err(|error| format!("Failed to parse Antigravity hooks.json: {error}"))?,
-        _ => json!({}),
-    };
-    let root = config
-        .as_object_mut()
-        .ok_or_else(|| "Antigravity hooks.json must contain a JSON object.".to_string())?;
-    root.insert(HOOK_NAME.to_string(), hook_group(env));
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(|error| format!("Failed to create {}: {error}", dir.display()))?;
-    }
-    let content = serde_json::to_string_pretty(&config)
-        .map_err(|error| format!("Failed to serialize Antigravity hooks.json: {error}"))?;
-    write_text_file(&path, &content)?;
-    match env.running_script.parent() {
-        Some(app_dir) => antigravity_statusline::install(&gemini_dir(env.home_dir), app_dir),
-        None => Ok(()),
-    }
-}
-
-pub(super) fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
-    if let Some(app_dir) = env.running_script.parent() {
-        antigravity_statusline::uninstall(&gemini_dir(env.home_dir), app_dir)?;
-    }
-    let path = hooks_path(env.home_dir);
-    let content = match fs::read_to_string(&path) {
-        Ok(content) => content,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(format!("Failed to read Antigravity hooks.json: {error}")),
-    };
-    let trimmed = content.trim_start_matches('\u{feff}').trim();
-    if trimmed.is_empty() {
-        return Ok(());
-    }
-    let mut config: Value = serde_json::from_str(trimmed)
-        .map_err(|error| format!("Failed to parse Antigravity hooks.json: {error}"))?;
-    let root = config
-        .as_object_mut()
-        .ok_or_else(|| "Antigravity hooks.json must contain a JSON object.".to_string())?;
-    if root.remove(HOOK_NAME).is_none() {
-        return Ok(());
-    }
-    let serialized = serde_json::to_string_pretty(&config)
-        .map_err(|error| format!("Failed to serialize Antigravity hooks.json: {error}"))?;
-    write_text_file(&path, &serialized)
 }
 
 #[cfg(test)]

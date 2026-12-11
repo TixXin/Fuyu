@@ -1,6 +1,7 @@
 use serde_json::{json, Value};
 
 use super::antigravity;
+use super::antigravity_plugin;
 use super::harness::{RemoteFiles, ScanRoots};
 use super::remote_fetch::run_ssh;
 use super::remote_hosts::SshTarget;
@@ -11,7 +12,8 @@ const HOOKS_PATH: &str = ".gemini/config/hooks.json";
 const CLI_DIR: &str = ".gemini/antigravity-cli";
 const MIRRORED_APP_DIR: &str = ".fuyu";
 const SAVED_DIR: &str = ".fuyu/agent-antigravity";
-const HOOK_NAME: &str = "fuyu";
+const HOOK_NAME: &str = antigravity_plugin::NAME;
+const PLUGIN_DIR: &str = ".gemini/config/plugins/fuyu";
 
 pub(super) const REMOTE_FILES: RemoteFiles = RemoteFiles {
     find: &[
@@ -57,16 +59,8 @@ fn hook_group() -> Value {
     })
 }
 
-pub(super) fn with_remote_hooks(text: &str) -> Result<String, String> {
-    let mut config = match text.trim() {
-        "" => json!({}),
-        text => serde_json::from_str::<Value>(text).map_err(|error| format!("Failed to parse ~/{HOOKS_PATH}: {error}"))?,
-    };
-    config
-        .as_object_mut()
-        .ok_or_else(|| format!("~/{HOOKS_PATH} must contain a JSON object"))?
-        .insert(HOOK_NAME.to_string(), hook_group());
-    serde_json::to_string_pretty(&config).map_err(|error| error.to_string())
+pub(super) fn plugin_hooks() -> Result<String, String> {
+    serde_json::to_string_pretty(&json!({ HOOK_NAME: hook_group() })).map_err(|error| error.to_string())
 }
 
 fn lives_there(target: &SshTarget) -> Result<bool, String> {
@@ -74,11 +68,21 @@ fn lives_there(target: &SshTarget) -> Result<bool, String> {
     Ok(String::from_utf8_lossy(&said).trim() == "yes")
 }
 
+pub(super) fn prepare(target: &SshTarget) -> Result<(), String> {
+    if !lives_there(target)? {
+        return Ok(());
+    }
+    run_ssh(target, &format!("mkdir -p \"$HOME/{PLUGIN_DIR}/rules\"\n"))?;
+    edit(target, &format!("{PLUGIN_DIR}/plugin.json"), &|_| Ok(antigravity_plugin::manifest_text()))
+}
+
 pub(super) fn install(target: &SshTarget) -> Result<(), String> {
     if !lives_there(target)? {
         return Ok(());
     }
-    edit(target, HOOKS_PATH, &with_remote_hooks)
+    prepare(target)?;
+    edit(target, &format!("{PLUGIN_DIR}/hooks.json"), &|_| plugin_hooks())?;
+    edit(target, HOOKS_PATH, &without_remote_hooks)
 }
 
 pub(super) fn without_remote_hooks(text: &str) -> Result<String, String> {
@@ -96,7 +100,21 @@ pub(super) fn without_remote_hooks(text: &str) -> Result<String, String> {
     serde_json::to_string_pretty(&config).map_err(|error| error.to_string())
 }
 
+pub(super) fn prune_script() -> String {
+    format!(
+        "d=\"$HOME/{PLUGIN_DIR}\"; [ -d \"$d\" ] || exit 0; r=\"$d/rules/AGENTS.md\"; \
+         grep -q '[^[:space:]]' \"$r\" 2>/dev/null && exit 0; rm -f \"$r\"; rmdir \"$d/rules\" 2>/dev/null; \
+         [ -e \"$d/hooks.json\" ] && exit 0; rm -f \"$d/plugin.json\"; rmdir \"$d\" 2>/dev/null; exit 0\n"
+    )
+}
+
+pub(super) fn prune(target: &SshTarget) -> Result<(), String> {
+    run_ssh(target, &prune_script()).map(|_| ())
+}
+
 pub(super) fn uninstall(target: &SshTarget) -> Result<(), String> {
+    run_ssh(target, &format!("rm -f \"$HOME/{PLUGIN_DIR}/hooks.json\"\n"))?;
+    prune(target)?;
     edit(target, HOOKS_PATH, &without_remote_hooks)
 }
 

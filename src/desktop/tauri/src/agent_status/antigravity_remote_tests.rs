@@ -1,12 +1,9 @@
 use super::*;
 
 #[test]
-fn the_remote_group_goes_in_once_beside_the_users_own() {
-    let users = r#"{"mine":{"enabled":true,"Stop":[{"type":"command","command":"x"}]}}"#;
-    let once = with_remote_hooks(users).unwrap();
-    assert_eq!(with_remote_hooks(&once).unwrap(), once);
-    let config: Value = serde_json::from_str(&once).unwrap();
-    assert_eq!(config["mine"]["Stop"][0]["command"], "x");
+fn the_remote_group_lives_in_the_plugin_and_the_old_one_comes_out() {
+    let config: Value = serde_json::from_str(&plugin_hooks().unwrap()).unwrap();
+    assert_eq!(config.as_object().unwrap().len(), 1);
     let group = &config[HOOK_NAME];
     assert_eq!(group["enabled"], true);
     assert!(group["SessionStart"][0]["command"].as_str().unwrap().contains("running-$c.json"));
@@ -16,11 +13,36 @@ fn the_remote_group_goes_in_once_beside_the_users_own() {
     assert!(asks.contains("ask-$c.json") && asks.contains("printf '{}"));
     assert!(group["PostToolUse"][0]["hooks"][0]["command"].as_str().unwrap().contains("running-$c.json"));
     assert!(!group["Stop"][0]["command"].as_str().unwrap().contains("printf"));
-    let legacy = r#"{"mine":{"enabled":true},"fuyu":{"enabled":true,"PreToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":"curl"}]}]}}"#;
-    let cleaned: Value = serde_json::from_str(&with_remote_hooks(legacy).unwrap()).unwrap();
-    assert_eq!(cleaned[HOOK_NAME]["PreToolUse"][0]["matcher"], antigravity::QUESTION_TOOL);
-    assert!(with_remote_hooks("").is_ok());
-    assert!(with_remote_hooks("[1]").is_err() && with_remote_hooks("{x").is_err());
+    let old = r#"{"mine":{"enabled":true},"fuyu":{"enabled":true,"Stop":[]}}"#;
+    let cleaned: Value = serde_json::from_str(&without_remote_hooks(old).unwrap()).unwrap();
+    assert_eq!(cleaned, json!({ "mine": { "enabled": true } }));
+    let users = r#"{"mine":{"enabled":true}}"#;
+    assert_eq!(without_remote_hooks(users).unwrap(), users);
+    assert!(without_remote_hooks("").is_ok());
+    assert!(without_remote_hooks("[1]").is_err() && without_remote_hooks("{x").is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn pruning_keeps_the_plugin_while_it_still_holds_hooks_or_the_marker() {
+    use std::{fs, process::Command};
+    let home = std::env::temp_dir().join(format!("fuyu-antigravity-remote-prune-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&home);
+    let dir = home.join(PLUGIN_DIR);
+    fs::create_dir_all(dir.join("rules")).unwrap();
+    fs::write(dir.join("plugin.json"), "{}").unwrap();
+    fs::write(dir.join("hooks.json"), "{}").unwrap();
+    fs::write(dir.join("rules/AGENTS.md"), "marker\n").unwrap();
+    let prune = || assert!(Command::new("sh").arg("-c").arg(prune_script()).env("HOME", &home).status().unwrap().success());
+    prune();
+    assert!(dir.join("rules/AGENTS.md").is_file());
+    fs::write(dir.join("rules/AGENTS.md"), "\n").unwrap();
+    prune();
+    assert!(!dir.join("rules").exists() && dir.join("plugin.json").is_file());
+    fs::remove_file(dir.join("hooks.json")).unwrap();
+    prune();
+    assert!(!dir.exists() && home.join(".gemini/config/plugins").is_dir());
+    fs::remove_dir_all(&home).unwrap();
 }
 
 #[test]

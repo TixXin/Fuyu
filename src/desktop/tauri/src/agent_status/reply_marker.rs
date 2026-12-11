@@ -187,8 +187,9 @@ fn changed(text: &str, change: Change) -> Option<String> {
 }
 
 fn is_exclusive_rules_file(target: &Path) -> bool {
-    target.file_name().is_some_and(|name| name == "fuyu-island.md")
-        && target.parent().and_then(Path::file_name).is_some_and(|dir| dir == "rules")
+    let island_rules = target.file_name().is_some_and(|name| name == "fuyu-island.md")
+        && target.parent().and_then(Path::file_name).is_some_and(|dir| dir == "rules");
+    island_rules || super::antigravity_plugin::is_rules_path(target)
 }
 
 fn sync_file(target: &Path, change: Change) -> (bool, bool, Option<String>) {
@@ -214,7 +215,7 @@ fn sync_file(target: &Path, change: Change) -> (bool, bool, Option<String>) {
     (installed, installed && !is_current(&text), error)
 }
 
-fn sync(entries: &[(&'static str, PathBuf)], change: Change) -> Vec<PromptFile> {
+fn sync(entries: &[(&'static str, PathBuf)], change: Change, promoted: Option<&str>) -> Vec<PromptFile> {
     let mut done: HashMap<PathBuf, (bool, bool, Option<String>)> = HashMap::new();
     entries
         .iter()
@@ -223,6 +224,7 @@ fn sync(entries: &[(&'static str, PathBuf)], change: Change) -> Vec<PromptFile> 
                 Resolved::NotHere => return None,
                 Resolved::Broken(error) => (None, (false, false, Some(error))),
                 Resolved::File(target) => {
+                    let change = if promoted == Some(*agent) && change == Change::Upgrade { Change::Enable } else { change };
                     let result = done.entry(target.clone()).or_insert_with(|| sync_file(&target, change)).clone();
                     (Some(target), result)
                 }
@@ -255,13 +257,51 @@ fn remove_old_rules(claude_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn legacy_marked(home_dir: &Path) -> Vec<PathBuf> {
+    antigravity::legacy_prompt_files(home_dir)
+        .into_iter()
+        .filter_map(|path| match resolve(&path) {
+            Resolved::File(target) if read_text(&target).is_ok_and(|text| find_block(&text).is_some()) => Some(target),
+            _ => None,
+        })
+        .collect()
+}
+
+fn strip_legacy(targets: &[PathBuf]) -> Vec<String> {
+    targets
+        .iter()
+        .filter_map(|target| {
+            let text = read_text(target).ok()?;
+            super::write_text_file(target, &without_block(&text)).err()
+        })
+        .collect()
+}
+
 fn state(home_dir: &Path, change: Change) -> Result<ReplyMarkerState, String> {
     let claude_dir = claude_code::config_dir(home_dir);
-    let files = sync(&entries(home_dir), change);
+    let legacy = legacy_marked(home_dir);
+    let migrating = change == Change::Upgrade && !legacy.is_empty();
+    let prepared = match change == Change::Enable || migrating {
+        true => antigravity::prepare_prompt_dir(home_dir).err(),
+        false => None,
+    };
+    let mut files = sync(&entries(home_dir), change, migrating.then_some(antigravity::PROVIDER));
+    if let Some(error) = prepared {
+        files.push(PromptFile { agent: antigravity::PROVIDER, path: shown(&antigravity::gemini_dir(home_dir)), target: None, installed: false, outdated: false, error: Some(error) });
+    }
+    if change != Change::Read {
+        for error in strip_legacy(&legacy) {
+            files.push(PromptFile { agent: antigravity::PROVIDER, path: shown(&legacy[0]), target: None, installed: false, outdated: false, error: Some(error) });
+        }
+    }
+    if change == Change::Disable {
+        antigravity::prune_plugin(home_dir)?;
+    }
     if matches!(change, Change::Enable | Change::Disable) {
         remove_old_rules(&claude_dir)?;
     }
-    let old_rules: Vec<String> = old_rules(&claude_dir).iter().map(|path| shown(path)).collect();
+    let mut old_rules: Vec<String> = old_rules(&claude_dir).iter().map(|path| shown(path)).collect();
+    old_rules.extend(legacy_marked(home_dir).iter().map(|path| shown(path)));
     let installed = !old_rules.is_empty() || files.iter().any(|file| file.installed);
     let outdated = installed
         && (!old_rules.is_empty() || files.iter().any(|file| file.outdated || (!file.installed && file.error.is_none())));

@@ -110,6 +110,7 @@ export type SettingsAgentText = {
   showAgentsHint: string;
   hookBadgeOutdated: string;
   hookBadgeNotInstalled: string;
+  hookBadgeDisabled: (agent: string) => string;
   notDetectedBadge: string;
   sessionOnlyBadge: string;
   externalBadge: string;
@@ -502,6 +503,7 @@ export const zhCN: SettingsAgentText = {
   showAgentsHint: "关掉的 Agent 不出现在 Agent 页，也不算进岛上的运行数量；关掉时可以顺带移除它的钩子。",
   hookBadgeOutdated: "钩子待更新",
   hookBadgeNotInstalled: "未装钩子",
+  hookBadgeDisabled: (agent) => `已在 ${agent} 里关闭`,
   notDetectedBadge: "未检测到",
   sessionOnlyBadge: "会话记录",
   externalBadge: "外部上报",
@@ -901,6 +903,7 @@ export const en: SettingsAgentText = {
   showAgentsHint: "Agents switched off are left out of the Agent page and the island's running count; turning one off can also remove its hooks.",
   hookBadgeOutdated: "Hooks outdated",
   hookBadgeNotInstalled: "No hooks yet",
+  hookBadgeDisabled: (agent) => `Turned off in ${agent}`,
   notDetectedBadge: "Not detected",
   sessionOnlyBadge: "Session log",
   externalBadge: "External",

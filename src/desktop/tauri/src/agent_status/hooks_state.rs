@@ -14,6 +14,7 @@ pub(super) enum HookInstallState {
     NotInstalled,
     Outdated,
     Current,
+    Disabled,
 }
 
 impl HookInstallState {
