@@ -194,8 +194,10 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
   const systemWriteReviews = [
     ["system:audio", "声明了系统音频控制权限（system:audio），可调节音量、静音或切换默认音频输出设备", "system-audio"],
     ["system:display", "声明了系统显示控制权限（system:display），可调节屏幕亮度", "system-display"],
-    ["system:power", "声明了系统电源控制权限（system:power），可开关防休眠锁", "system-power"],
+    ["system:power", "声明了系统电源控制权限（system:power），可开关防休眠锁，并能锁屏、睡眠或关掉屏幕", "system-power"],
     ["system:apps", "声明了系统应用控制权限（system:apps），可启动应用或触发内存整理", "system-apps"],
+    ["system:radio", "声明了蓝牙和 Wi-Fi 开关权限（system:radio），用户打开后可开关电脑的蓝牙和 Wi-Fi", "system-radio"],
+    ["input:simulate", "声明了模拟键盘输入权限（input:simulate），用户打开后可往最前面的应用里打字和按键；插件说明里要写明为什么需要它", "input-simulate"],
     ["windows:read", "声明了窗口读取权限（windows:read），用户打开后可列出其他应用窗口的标题、位置和所在显示器", "windows-read"],
     ["windows:write", "声明了窗口管理权限（windows:write），用户打开后可移动、缩放、最小化和分屏其他应用的窗口", "windows-write"],
   ];

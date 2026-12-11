@@ -15,9 +15,10 @@ export const MAX_FALLBACK_COMMANDS = 2;
 export const MAX_COMMAND_KEYWORDS = 16;
 export const PLUGIN_KINDS = ["island", "desktop-widget", "hybrid"];
 export const DESKTOP_WIDGET_SIZES = ["s", "m", "l", "w", "xl"];
-export const SYSTEM_WRITE_PERMISSIONS = ["system:audio", "system:display", "system:power", "system:apps"];
+export const SYSTEM_WRITE_PERMISSIONS = ["system:audio", "system:display", "system:power", "system:apps", "system:radio"];
 export const POINTER_PERMISSIONS = ["pointer:region", "pointer:global"];
 export const COMPUTER_PERMISSIONS = ["computer:read", "computer:control"];
+export const INPUT_PERMISSIONS = ["input:simulate"];
 export const SELECTION_PERMISSIONS = ["selection:read"];
 export const WINDOWS_PERMISSIONS = ["windows:read", "windows:write"];
 export const NOTIFICATION_PERMISSIONS = ["notifications:show"];
@@ -29,6 +30,7 @@ export const PERMISSIONS = [
   ...SYSTEM_WRITE_PERMISSIONS,
   ...POINTER_PERMISSIONS,
   ...COMPUTER_PERMISSIONS,
+  ...INPUT_PERMISSIONS,
   ...SELECTION_PERMISSIONS,
   ...WINDOWS_PERMISSIONS,
   ...NOTIFICATION_PERMISSIONS,

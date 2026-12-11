@@ -27,7 +27,7 @@ fn grants_default_denied_persist_and_revoke_cleanly() {
     let path = temp_grants_path();
     let mut store = GrantStore::load(path.clone());
     assert!(!store.has_scope("@alice/panel", SystemControlScope::Audio));
-    assert_eq!(store.scopes_of("@alice/panel"), [false, false, false, false, false]);
+    assert_eq!(store.scopes_of("@alice/panel"), [false, false, false, false, false, false, false]);
 
     let updated = store
         .set_scope("@alice/panel", SystemControlScope::Audio, true, 1000)
@@ -39,14 +39,14 @@ fn grants_default_denied_persist_and_revoke_cleanly() {
         .expect("grant power");
 
     let reloaded = GrantStore::load(path.clone());
-    assert_eq!(reloaded.scopes_of("@alice/panel"), [true, false, true, false, false]);
+    assert_eq!(reloaded.scopes_of("@alice/panel"), [true, false, true, false, false, false, false]);
     assert_eq!(reloaded.list().len(), 1);
 
     let mut reloaded = reloaded;
     reloaded
         .set_scope("@alice/panel", SystemControlScope::Audio, false, 3000)
         .expect("revoke audio");
-    assert_eq!(reloaded.scopes_of("@alice/panel"), [false, false, true, false, false]);
+    assert_eq!(reloaded.scopes_of("@alice/panel"), [false, false, true, false, false, false, false]);
 
     assert!(reloaded.clear("@alice/panel").expect("clear all"));
     assert_eq!(reloaded.list().len(), 0);

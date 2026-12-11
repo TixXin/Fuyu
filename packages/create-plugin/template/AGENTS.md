@@ -119,6 +119,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `fuyu.stock/v1` | `fuyuStockV1` | read-only watchlist and live/cached quotes from `@fuyu/stock` (inject as optional) |
 | `fuyu.weather/v1` | `fuyuWeatherV1` | read-only live weather, forecast and configured city from `@fuyu/weather` (inject as optional) |
 | `fuyu.world-clock/v1` | `fuyuWorldClockV1` | read-only world clock cities and focused city from `@fuyu/world-clock` (inject as optional) |
+| `input/v1` | `inputV1` | type text and tap keys into the front app (host code only; declare `input:simulate`, the user grants it in the plugin's details; reviewed as yellow) |
 | `lyrics/v1` | `lyricsV1` | synced lyrics for the current track |
 | `market/v1` | `marketV1` | the plugin market (used by Fuyu's own settings) |
 | `media/v1` | `mediaV1` | what is playing, play / pause / next / previous / seek |
@@ -132,7 +133,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `search/v1` | `searchV1` | unified search: sources, query, open the search page |
 | `secrets/v1` | `secretsV1` | the plugin's own secrets in the system keychain |
 | `system-context/v1` | `systemContextV1` | the front app (program name only), idle, lock, wake, power, network, displays: a snapshot and change events |
-| `system-control/v1` | `systemControlV1` | read system levels/stats/keep-awake and run scoped host-only system controls (`fuyu.permissions`, writes require explicit user grant) |
+| `system-control/v1` | `systemControlV1` | read system levels/stats/keep-awake, radios and each display's rectangle, and run scoped host-only system controls: volume, brightness, keep-awake, lock / sleep / display off, Bluetooth and Wi-Fi, apps (`fuyu.permissions`, writes require explicit user grant) |
 | `timers/v1` | `timersV1` | countdowns, pomodoros, stopwatches and their "due" event |
 | `todos/v1` | `todosV1` | today's to-dos, scheduled ones, daily notes |
 | `translator/v1` | `translatorV1` | translate and rewrite text with the user's engines |

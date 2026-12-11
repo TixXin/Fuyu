@@ -8,7 +8,7 @@ export const BUILTINS_FORMAT = 1;
 export const BUILTIN_KINDS = ["essential", "builtin"];
 export const BUILTIN_PREFIX = "builtin";
 export const BUILTIN_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
-export const NON_REPLACEABLE_SERVICES = Object.freeze(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "computer-control/v1", "mobile-grants/v1", "notifications/v1", "pointer-monitor/v1", "selection/v1", "system-control/v1", "windows.manage/v1"]);
+export const NON_REPLACEABLE_SERVICES = Object.freeze(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "computer-control/v1", "input/v1", "mobile-grants/v1", "notifications/v1", "pointer-monitor/v1", "selection/v1", "system-control/v1", "windows.manage/v1"]);
 const FILE_KEYS = ["disabled", "config", "disabledServices"];
 
 function safeRelative(path) {

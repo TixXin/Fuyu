@@ -163,6 +163,8 @@ export type SettingsPluginHostText = {
       power: { title: string; description: string };
       apps: { title: string; description: string };
       computer: { title: string; description: string };
+      radio: { title: string; description: string };
+      input: { title: string; description: string };
       "windows-read": { title: string; description: string };
       "windows-write": { title: string; description: string };
     };
@@ -379,12 +381,20 @@ export const zhCN: SettingsPluginHostText = {
         description: "调节屏幕亮度（含支持 DDC 的外接显示器）。",
       },
       power: {
-        title: "防休眠控制（system:power）",
-        description: "开启或取消该插件持有的系统防休眠锁；插件停用或退出时自动释放。",
+        title: "电源控制（system:power）",
+        description: "开启或取消该插件持有的系统防休眠锁（插件停用或退出时自动释放），以及锁屏、睡眠和关掉屏幕。",
       },
       apps: {
         title: "应用与内存（system:apps）",
         description: "启动本机已安装应用或触发后台内存工作集整理（每 30 秒限 1 次）。",
+      },
+      radio: {
+        title: "蓝牙和 Wi-Fi（system:radio）",
+        description: "开关电脑的蓝牙和 Wi-Fi（每 10 秒最多 5 次）。",
+      },
+      input: {
+        title: "模拟键盘输入（input:simulate）",
+        description: "往最前面的应用里打字和按键（每 10 秒最多 20 次，和桌面操控共用）；锁屏时、密码管理器与系统授权窗口一律拒绝，桌面操控的「停止」也会让它暂停。",
       },
       computer: {
         title: "桌面操控（computer:control）",
@@ -612,12 +622,20 @@ export const en: SettingsPluginHostText = {
         description: "Adjust screen brightness (including DDC-capable external monitors).",
       },
       power: {
-        title: "Keep-awake control (system:power)",
-        description: "Acquire or release a plugin keep-awake hold; automatically released if the plugin stops.",
+        title: "Power control (system:power)",
+        description: "Acquire or release a plugin keep-awake hold (released automatically if the plugin stops), and lock the screen, sleep or turn the screens off.",
       },
       apps: {
         title: "Apps & memory (system:apps)",
         description: "Launch installed applications or trim background memory working sets (once per 30s).",
+      },
+      radio: {
+        title: "Bluetooth and Wi-Fi (system:radio)",
+        description: "Turn the computer's Bluetooth and Wi-Fi on or off (at most 5 times per 10 seconds).",
+      },
+      input: {
+        title: "Simulated typing (input:simulate)",
+        description: "Type and press keys in the app in front (at most 20 times per 10 seconds, shared with desktop control). Always refused while the screen is locked and in password managers and system sign-in prompts; desktop control's Stop pauses it too.",
       },
       computer: {
         title: "Desktop control (computer:control)",

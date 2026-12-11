@@ -80,6 +80,19 @@ test("a non-empty experimental list is red", () => {
   assert.ok(has(report, (f) => f.check === "manifest" && f.detail === "island.dock/v0"));
 });
 
+test("keyboard simulation and radio switching are yellow, never green and never red", () => {
+  const dir = variant("input-radio", (root) => {
+    const path = join(root, "package.json");
+    const manifest = JSON.parse(readFileSync(path, "utf8"));
+    manifest.fuyu.permissions = ["system:read", "system:radio", "input:simulate"];
+    writeFileSync(path, JSON.stringify(manifest, null, 2));
+  });
+  const report = compare(dir);
+  assert.equal(report.tier, "yellow");
+  assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "input:simulate" && f.kind === "input-simulate"));
+  assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "system:radio"));
+});
+
 test("obfuscated code is red", () => {
   const names = variant("hexnames", (dir) => writeFileSync(join(dir, "src", "x.mjs"), "var _0x1a2b=1,_0x3c4d=2,_0x5e6f=3;export default _0x1a2b+_0x3c4d+_0x5e6f;\n"));
   assert.equal(compare(names).tier, "red");

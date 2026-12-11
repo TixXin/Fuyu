@@ -12,6 +12,7 @@ import { clipboardV1 } from "./services/clipboard.mjs";
 import { clipboardActionsV1 } from "./services/clipboardActions.mjs";
 import { commandsV1 } from "./services/commands.mjs";
 import { COMPUTER_CONTROL_ACTIONS, COMPUTER_CONTROL_ERROR_CODES, computerControlV1 } from "./services/computerControl.mjs";
+import { INPUT_KEYS, INPUT_MAX_TEXT, INPUT_MODIFIERS, inputV1 } from "./services/input.mjs";
 import { fileShelfV1 } from "./services/fileShelf.mjs";
 import { fuyuCountdownV1 } from "./services/fuyuCountdown.mjs";
 import { fuyuMobileV1, MOBILE_CARD_KINDS } from "./services/fuyuMobile.mjs";
@@ -30,7 +31,7 @@ import { POINTER_MONITOR_SCOPES, pointerMonitorV1 } from "./services/pointerMoni
 import { remindersV1 } from "./services/reminders.mjs";
 import { screenshotActionsV1 } from "./services/screenshotActions.mjs";
 import { searchV1 } from "./services/search.mjs";
-import { SYSTEM_CONTROL_SCOPES, SYSTEM_CONTROL_WRITE_METHODS, systemControlV1 } from "./services/systemControl.mjs";
+import { SYSTEM_CONTROL_SCOPES, SYSTEM_CONTROL_WRITE_METHODS, SYSTEM_POWER_ACTIONS, systemControlV1 } from "./services/systemControl.mjs";
 import { IDLE_AFTER_SECONDS, SYSTEM_CONTEXT_EVENTS, systemContextV1 } from "./services/systemContext.mjs";
 import { secretsV1 } from "./services/secrets.mjs";
 import { textActionsV1 } from "./services/textActions.mjs";
@@ -62,6 +63,10 @@ export {
   computerControlV1,
   COMPUTER_CONTROL_ACTIONS,
   COMPUTER_CONTROL_ERROR_CODES,
+  inputV1,
+  INPUT_KEYS,
+  INPUT_MAX_TEXT,
+  INPUT_MODIFIERS,
   fileShelfV1,
   fuyuCountdownV1,
   fuyuMobileV1,
@@ -88,6 +93,7 @@ export {
   systemControlV1,
   SYSTEM_CONTROL_SCOPES,
   SYSTEM_CONTROL_WRITE_METHODS,
+  SYSTEM_POWER_ACTIONS,
   systemContextV1,
   IDLE_AFTER_SECONDS,
   SYSTEM_CONTEXT_EVENTS,
@@ -129,6 +135,7 @@ export const SERVICES = Object.freeze([
   fuyuStockV1.name,
   fuyuWeatherV1.name,
   fuyuWorldClockV1.name,
+  inputV1.name,
   lyricsV1.name,
   marketV1.name,
   mediaV1.name,

@@ -68,7 +68,7 @@ fn act_needs_the_computer_grant_and_passes_once_granted() {
     store.set_scope(PLUGIN, SystemControlScope::Computer, true, 1_000).expect("grant");
     let target = gate_act(&mut store, &refs, &gate(Some(&window)), &generation, "@e1", 2_000).expect("allowed");
     assert_eq!(target.path, vec![0, 1]);
-    assert_eq!(store.scopes_of(PLUGIN), [false, false, false, false, true]);
+    assert_eq!(store.scopes_of(PLUGIN), [false, false, false, false, true, false, false]);
     let _ = fs::remove_file(path);
 }
 

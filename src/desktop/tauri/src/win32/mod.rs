@@ -41,6 +41,8 @@ pub(crate) mod ocr;
 pub(crate) mod ocr_worker;
 pub(crate) mod ole;
 pub(crate) mod power;
+pub(crate) mod power_actions;
+pub(crate) mod radios;
 pub(crate) mod private_memory;
 pub(crate) mod process;
 pub(crate) mod process_env;

@@ -27,6 +27,8 @@ pub enum SystemControlScope {
     Computer,
     WindowsRead,
     WindowsWrite,
+    Radio,
+    Input,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -127,9 +129,9 @@ impl GrantStore {
             .is_some_and(|entry| entry.scopes.contains_key(&scope))
     }
 
-    pub(crate) fn scopes_of(&self, plugin_id: &str) -> [bool; 5] {
+    pub(crate) fn scopes_of(&self, plugin_id: &str) -> [bool; 7] {
         let Some(entry) = self.grants.get(plugin_id) else {
-            return [false; 5];
+            return [false; 7];
         };
         [
             entry.scopes.contains_key(&SystemControlScope::Audio),
@@ -137,6 +139,8 @@ impl GrantStore {
             entry.scopes.contains_key(&SystemControlScope::Power),
             entry.scopes.contains_key(&SystemControlScope::Apps),
             entry.scopes.contains_key(&SystemControlScope::Computer),
+            entry.scopes.contains_key(&SystemControlScope::Radio),
+            entry.scopes.contains_key(&SystemControlScope::Input),
         ]
     }
 

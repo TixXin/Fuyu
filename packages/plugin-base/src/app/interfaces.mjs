@@ -24,6 +24,7 @@ export const APP_INTERFACES = Object.freeze({
   "fuyu.stock/v1": entry("service", "0.3.17-beta.3"),
   "fuyu.weather/v1": entry("service", "0.3.17-beta.1"),
   "fuyu.world-clock/v1": entry("service", "0.3.17-beta.3"),
+  "input/v1": entry("service", NEXT),
   "lyrics/v1": entry("service", BASE),
   "market/v1": entry("service", BASE),
   "media/v1": entry("service", BASE),

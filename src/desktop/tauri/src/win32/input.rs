@@ -1,10 +1,13 @@
 use std::{mem::size_of, thread, time::Duration};
 
+use crate::computer_control::keys::{Key, Modifiers};
+
 use windows::Win32::UI::{
     Input::KeyboardAndMouse::{
         keybd_event, GetAsyncKeyState, GetKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS,
         KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL, MOUSEINPUT, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_LMENU, VK_LSHIFT,
-        VK_LWIN, VK_NUMLOCK, VK_RBUTTON, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
+        VK_LWIN, VK_NUMLOCK, VK_RBUTTON, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_BACK, VK_DELETE, VK_DOWN, VK_END, VK_F1, VK_HOME, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR,
+        VK_RIGHT, VK_SPACE, VK_TAB, VK_UP,
     },
     WindowsAndMessaging::SetCursorPos,
 };
@@ -85,6 +88,54 @@ fn keyboard_input(key: VIRTUAL_KEY, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPU
 pub(crate) fn send_enter() {
     send_key_down(VK_RETURN);
     send_key_up(VK_RETURN);
+}
+
+fn virtual_key(key: Key) -> (VIRTUAL_KEY, bool) {
+    match key {
+        Key::Letter(byte) => (VIRTUAL_KEY(u16::from(byte.to_ascii_uppercase())), false),
+        Key::Digit(byte) => (VIRTUAL_KEY(u16::from(byte)), false),
+        Key::Enter => (VK_RETURN, false),
+        Key::Tab => (VK_TAB, false),
+        Key::Space => (VK_SPACE, false),
+        Key::Escape => (VK_ESCAPE, false),
+        Key::Backspace => (VK_BACK, false),
+        Key::Delete => (VK_DELETE, true),
+        Key::Up => (VK_UP, true),
+        Key::Down => (VK_DOWN, true),
+        Key::Left => (VK_LEFT, true),
+        Key::Right => (VK_RIGHT, true),
+        Key::Home => (VK_HOME, true),
+        Key::End => (VK_END, true),
+        Key::PageUp => (VK_PRIOR, true),
+        Key::PageDown => (VK_NEXT, true),
+        Key::Function(number) => (VIRTUAL_KEY(VK_F1.0 + u16::from(number.saturating_sub(1)).min(11)), false),
+    }
+}
+
+pub(crate) fn send_key(key: Key, modifiers: Modifiers) -> bool {
+    let held: Vec<(VIRTUAL_KEY, KEYBD_EVENT_FLAGS)> = [
+        (modifiers.ctrl, VK_CONTROL, KEYBD_EVENT_FLAGS(0)),
+        (modifiers.shift, VK_SHIFT, KEYBD_EVENT_FLAGS(0)),
+        (modifiers.alt, VK_MENU, KEYBD_EVENT_FLAGS(0)),
+        (modifiers.meta, VK_LWIN, KEYEVENTF_EXTENDEDKEY),
+    ]
+    .into_iter()
+    .filter(|(on, _, _)| *on)
+    .map(|(_, key, flags)| (key, flags))
+    .collect();
+    let (target, extended) = virtual_key(key);
+    let flags = if extended { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) };
+    let mut inputs: Vec<INPUT> = held.iter().map(|(key, flags)| keyboard_input(*key, 0, *flags)).collect();
+    inputs.push(keyboard_input(target, 0, flags));
+    inputs.push(keyboard_input(target, 0, flags | KEYEVENTF_KEYUP));
+    inputs.extend(held.iter().rev().map(|(key, flags)| keyboard_input(*key, 0, *flags | KEYEVENTF_KEYUP)));
+    let sent = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+    sent as usize == inputs.len()
+}
+
+pub(crate) fn type_text(text: &str) -> bool {
+    send_text(text);
+    true
 }
 
 pub(crate) fn is_caps_lock_on() -> bool {

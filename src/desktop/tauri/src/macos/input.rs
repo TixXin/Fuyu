@@ -1,5 +1,7 @@
 use std::{ffi::c_char, thread, time::Duration};
 
+use crate::computer_control::keys::{Key, Modifiers};
+
 use objc2_core_foundation::{CFDictionary, CGPoint};
 use objc2_core_graphics::{
     CGError, CGEvent, CGEventFilterMask, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventSuppressionState,
@@ -193,6 +195,65 @@ fn post_unicode(source: Option<&CGEventSource>, units: &[u16]) {
 
 pub(crate) fn send_enter() {
     tap_key(KEY_RETURN, CGEventFlags::empty());
+}
+
+const LETTER_CODES: [CGKeyCode; 26] = [0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6];
+const DIGIT_CODES: [CGKeyCode; 10] = [29, 18, 19, 20, 21, 23, 22, 26, 28, 25];
+const FUNCTION_CODES: [CGKeyCode; 12] = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111];
+
+fn key_code(key: Key) -> CGKeyCode {
+    match key {
+        Key::Letter(byte) => LETTER_CODES[usize::from(byte.saturating_sub(b'a')).min(25)],
+        Key::Digit(byte) => DIGIT_CODES[usize::from(byte.saturating_sub(b'0')).min(9)],
+        Key::Enter => KEY_RETURN,
+        Key::Tab => 48,
+        Key::Space => 49,
+        Key::Escape => 53,
+        Key::Backspace => 51,
+        Key::Delete => 117,
+        Key::Up => 126,
+        Key::Down => 125,
+        Key::Left => 123,
+        Key::Right => 124,
+        Key::Home => 115,
+        Key::End => 119,
+        Key::PageUp => 116,
+        Key::PageDown => 121,
+        Key::Function(number) => FUNCTION_CODES[usize::from(number.saturating_sub(1)).min(11)],
+    }
+}
+
+fn modifier_flags(modifiers: Modifiers) -> CGEventFlags {
+    let mut bits = 0;
+    if modifiers.ctrl {
+        bits |= CGEventFlags::MaskControl.0;
+    }
+    if modifiers.shift {
+        bits |= CGEventFlags::MaskShift.0;
+    }
+    if modifiers.alt {
+        bits |= CGEventFlags::MaskAlternate.0;
+    }
+    if modifiers.meta {
+        bits |= CGEventFlags::MaskCommand.0;
+    }
+    CGEventFlags::from_bits_retain(bits)
+}
+
+pub(crate) fn send_key(key: Key, modifiers: Modifiers) -> bool {
+    if !can_post_keys() {
+        return false;
+    }
+    tap_key(key_code(key), modifier_flags(modifiers));
+    true
+}
+
+pub(crate) fn type_text(text: &str) -> bool {
+    if !can_post_keys() {
+        return false;
+    }
+    send_text(text);
+    true
 }
 
 #[cfg(test)]

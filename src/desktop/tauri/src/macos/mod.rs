@@ -44,6 +44,8 @@ pub(crate) mod ocr;
 pub(crate) mod ocr_worker;
 pub(crate) mod pasteboard;
 pub(crate) mod power;
+pub(crate) mod power_actions;
+pub(crate) mod radios;
 pub(crate) mod preview_panel;
 pub(crate) mod private_memory;
 pub(crate) mod proc_info;

@@ -195,6 +195,10 @@ pub(crate) fn gate_act(
     refs.resolve(gate.plugin_id, generation_id, window.id, reference)
 }
 
+pub(crate) fn stopped_at(now_ms: i64) -> bool {
+    STOPPED_UNTIL.load(Ordering::SeqCst) > now_ms
+}
+
 pub(crate) fn forget_plugin(plugin_id: &str) {
     REFS.lock().unwrap_or_else(PoisonError::into_inner).forget_plugin(plugin_id);
 }

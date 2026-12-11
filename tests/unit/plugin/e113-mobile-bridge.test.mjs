@@ -270,7 +270,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     });
     const unused = async () => ({});
     host.ctx.services.provide(systemControlV1, {
-      ...Object.fromEntries(["permissions", "snapshot", "levels", "audioOutputs", "stats", "topMemoryApps", "keepAwakeStatus", "setVolume", "setMuted", "setAudioOutput", "setBrightness", "launchApp", "trimMemoryApps"].map((name) => [name, unused])),
+      ...Object.fromEntries(["permissions", "snapshot", "levels", "audioOutputs", "stats", "topMemoryApps", "keepAwakeStatus", "setVolume", "setMuted", "setAudioOutput", "setBrightness", "launchApp", "trimMemoryApps", "displays", "radios", "power", "setRadio"].map((name) => [name, unused])),
       setKeepAwake: async ({ active }) => {
         awake.push(active);
         return { active, agentActive: false, manualActive: false, keepDisplay: false, manualExpiresAt: null, pluginHolders: [], heldByPlugin: active };
