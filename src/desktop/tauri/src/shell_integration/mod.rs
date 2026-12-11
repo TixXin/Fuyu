@@ -7,7 +7,12 @@ mod shell_open;
 #[cfg(test)]
 mod tests;
 
-use std::{path::PathBuf, thread, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
+    thread,
+    time::Duration,
+};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -18,6 +23,8 @@ use shell_open::ShellOpenBatch;
 
 pub(crate) const SHELL_FILES_EVENT: &str = "shell-files-open";
 const COLD_START_DELAY: Duration = Duration::from_millis(1500);
+const COALESCE_WINDOW: Duration = Duration::from_millis(450);
+static OPEN_GENERATION: AtomicU64 = AtomicU64::new(0);
 #[cfg(target_os = "macos")]
 const COLD_START_WINDOW: Duration = Duration::from_secs(5);
 #[cfg(target_os = "macos")]
@@ -48,10 +55,15 @@ where
 
 pub(crate) fn open(app: &AppHandle, batch: ShellOpenBatch, cold_start: bool) {
     shell_open::store(batch);
+    let generation = OPEN_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
     let spawned = thread::Builder::new().name("shell-files-open".into()).spawn(move || {
         if cold_start {
             thread::sleep(COLD_START_DELAY);
+        }
+        thread::sleep(COALESCE_WINDOW);
+        if OPEN_GENERATION.load(Ordering::SeqCst) != generation {
+            return;
         }
         crate::webview_memory::wake(&app, crate::island::WINDOW_LABEL);
         if let Err(error) = app.emit_to(crate::island::WINDOW_LABEL, SHELL_FILES_EVENT, ()) {

@@ -111,8 +111,10 @@ fn syncing_writes_then_a_shorter_list_removes_what_is_no_longer_wanted() {
     assert_eq!(report.extensions, vec!["jpg", "png"]);
     assert!(fake.values.contains_key(&(r"Software\Classes\.jpg\OpenWithProgids".to_string(), PROG_ID.to_string())));
     assert_eq!(ledger::load(&path).values.len(), 2);
+    assert_eq!(ledger::load(&path).extensions, vec!["jpg", "png"]);
 
     registry::reconcile(&mut fake, &path, EXE, &request(true, &["png"])).unwrap();
+    assert_eq!(ledger::load(&path).extensions, vec!["png"]);
     assert!(!fake.values.contains_key(&(r"Software\Classes\.jpg\OpenWithProgids".to_string(), PROG_ID.to_string())));
     assert!(fake.values.contains_key(&(r"Software\Classes\.png\OpenWithProgids".to_string(), PROG_ID.to_string())));
     assert_eq!(
@@ -244,4 +246,26 @@ fn files_opened_by_the_finder_become_one_batch_and_other_links_pass_through() {
     assert_eq!(rest.len(), 1);
     assert!(shell_open::split_opened_urls(&rest).0.is_none());
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn files_the_system_hands_over_one_process_at_a_time_come_out_as_one_batch_per_source() {
+    let batch = |files: &[&str], source: &'static str, rejected: usize| shell_open::ShellOpenBatch { files: files.iter().map(|name| (*name).to_string()).collect(), source, rejected };
+    let merged = shell_open::merge(vec![
+        batch(&["a.png"], "context-menu", 0),
+        batch(&["b.png"], "context-menu", 0),
+        batch(&["a.png", "c.png"], "context-menu", 1),
+        batch(&["d.png"], "open-with", 0),
+    ]);
+    assert_eq!(merged.len(), 2);
+    assert_eq!(merged[0].source, "context-menu");
+    assert_eq!(merged[0].files, vec!["a.png", "b.png", "c.png"]);
+    assert_eq!(merged[0].rejected, 1);
+    assert_eq!(merged[1].files, vec!["d.png"]);
+
+    let many: Vec<String> = (0..shell_open::MAX_FILES + 3).map(|at| format!("f{at}.png")).collect();
+    let capped = shell_open::merge(many.iter().map(|name| batch(&[name], "context-menu", 0)).collect());
+    assert_eq!(capped.len(), 1);
+    assert_eq!(capped[0].files.len(), shell_open::MAX_FILES);
+    assert_eq!(capped[0].rejected, 3);
 }

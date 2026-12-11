@@ -51,7 +51,9 @@ pub(crate) fn reconcile(registry: &mut dyn Registry, ledger_path: &Path, exe: &s
         registry.set_string(&item.key, &item.name, &item.data)?;
     }
     let leftovers = left.trees.len() + left.values.len();
-    ledger::save(ledger_path, &wanted.union(&left))?;
+    let mut saved = wanted.union(&left);
+    saved.extensions = wanted.extensions.clone();
+    ledger::save(ledger_path, &saved)?;
     Ok(Report { extensions: desired.extensions, leftovers })
 }
 
