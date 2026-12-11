@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { clockText, leadTimer, mergeSystem, readActions, readRun, readShelf, readSystem, readTimers, readTrack, shownMs, stepLevel } from "../../../src/mobile/src/core/computerData.ts";
+import { zh } from "../../../src/mobile/src/i18n/zh.ts";
+import { auditName } from "../../../src/mobile/src/ui/computer/auditName.ts";
 import { BUILTINS, canCall, changedTarget, findSurface, levelsOf, readAudit, readCard, readSurfaces, surfaceErrorKey, titleText } from "../../../src/mobile/src/core/surfaces.ts";
 
 const LISTED = {
@@ -48,6 +50,11 @@ test("audit entries, errors and pushed changes read safely", () => {
   assert.equal(surfaceErrorKey("WHATEVER"), "surfaceFailed");
   assert.deepEqual(changedTarget({ plugin: "builtin:media", surface: "media", event: "changed", data: 1 }), { plugin: "builtin:media", surface: "media", event: "changed", data: 1 });
   assert.equal(changedTarget({ list: true }), null);
+  const t = (key) => zh[key];
+  const entry = (plugin, method) => ({ at: 1, device: "iPhone", plugin, level: "control", method, outcome: "succeeded" });
+  assert.equal(auditName(entry("builtin:system", "setVolume"), t), "声音与屏幕 · 调音量");
+  assert.equal(auditName(entry("@ann/home", "dim"), t, new Map([["@ann/home", "家"]])), "家 · dim", "a third-party entry shows the plugin's name and its own method");
+  assert.equal(auditName(entry("@ann/home", "run"), t), "@ann/home · run", "built-in labels never dress up a third-party method");
 });
 
 test("built-in data turns into what the tiles show", () => {

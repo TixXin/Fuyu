@@ -10,7 +10,27 @@ const PLUGINS: Record<string, TextKey> = {
   "builtin:actions": "pcActions",
 };
 
-export function auditName(entry: AuditEntry, t: (key: TextKey) => string): string {
+const METHODS: Record<string, TextKey> = {
+  playPause: "auditPlayPause",
+  next: "auditNext",
+  previous: "auditPrevious",
+  seek: "auditSeek",
+  setVolume: "auditVolume",
+  setBrightness: "auditBrightness",
+  setMuted: "auditMuted",
+  setAudioOutput: "auditOutput",
+  setKeepAwake: "auditKeepAwake",
+  start: "auditTimerStart",
+  pause: "auditTimerPause",
+  resume: "auditTimerResume",
+  extend: "auditTimerExtend",
+  remove: "auditTimerRemove",
+  dismissRinging: "auditRinging",
+  run: "auditRun",
+};
+
+export function auditName(entry: AuditEntry, t: (key: TextKey) => string, names: ReadonlyMap<string, string> = new Map()): string {
   const owner = PLUGINS[entry.plugin];
-  return `${owner ? t(owner) : entry.plugin} · ${entry.method}`;
+  const method = owner ? METHODS[entry.method] : undefined;
+  return `${owner ? t(owner) : names.get(entry.plugin) ?? entry.plugin} · ${method ? t(method) : entry.method}`;
 }
