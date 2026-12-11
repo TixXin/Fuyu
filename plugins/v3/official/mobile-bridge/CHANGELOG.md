@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.5.1
+
+- 局域网广播开不起来时（例如 5353 端口被占、系统不让加组播），在插件日志里记一条警告。以前悄悄失败，手机找不到电脑也查不出原因。
+
+- When the LAN announcement cannot start (for example port 5353 is taken or the system refuses the multicast group), the plugin log now gets a warning. It used to fail silently, leaving no clue why phones could not find the computer.
+
 ## 0.5.0
 
 - 手机剪贴板补齐：复制历史带上图片缩略图，点开取原图（局域网和 Tailscale 单张不超过 20 MB，走中继不超过 5 MB，超出提示回到同一网络再取）；手机打开剪贴板时，电脑新复制的文字和图片直接推到列表顶部。密码、验证码等敏感条目任何时候都不传，敏感图片也取不到。需要浮屿 0.3.17-beta.5 起。

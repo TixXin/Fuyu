@@ -112,6 +112,7 @@ export function apply(ctx: Context) {
       saveDevices,
       askToPair: (request) => prompt.ask(request),
       changed: publish,
+      warn: (message) => console.warn(`[mobile-bridge] ${message}`),
     });
   }
 

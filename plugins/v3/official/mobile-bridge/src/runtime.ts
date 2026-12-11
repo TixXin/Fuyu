@@ -18,6 +18,7 @@ export interface RuntimeOptions {
   saveDevices(devices: PairedDevice[]): void;
   askToPair(request: PairRequest): Promise<boolean>;
   changed(): void;
+  warn?(message: string): void;
 }
 
 export interface Runtime {
@@ -97,7 +98,8 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     try {
       await candidate.ready;
       announcer = candidate;
-    } catch {
+    } catch (error) {
+      options.warn?.(`LAN discovery is off: could not announce on mDNS (${(error as Error)?.message ?? String(error)})`);
       await candidate.close().catch(() => undefined);
     }
   }
