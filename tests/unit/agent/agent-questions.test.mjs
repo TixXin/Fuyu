@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answerOf, answersFor, answersOnPick, EMPTY_PICK, parseQuestions, togglePick } from "../../../src/desktop/ui/features/agent-status/approvals/questions.ts";
+import { answerOf, answersFor, answersOnPick, EMPTY_PICK, optionIndexOfKey, optionKey, parseQuestions, togglePick } from "../../../src/desktop/ui/features/agent-status/approvals/questions.ts";
 
 const input = {
   questions: [
@@ -48,4 +48,9 @@ test("only a lone single-select question answers on the first pick", () => {
   assert.equal(answersOnPick([single]), true);
   assert.equal(answersOnPick([multi]), false);
   assert.equal(answersOnPick([single, multi]), false);
+});
+
+test("options are lettered like the agent's own card, and both letters and digits pick them", () => {
+  assert.deepEqual([0, 1, 8, 9].map(optionKey), ["A", "B", "I", null]);
+  assert.deepEqual(["a", "B", "2", "9", "j", "0", "Enter"].map(optionIndexOfKey), [0, 1, 1, 8, -1, -1, -1]);
 });

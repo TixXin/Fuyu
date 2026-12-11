@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Send, SquareTerminal } from "lucide-react";
+import { Send } from "lucide-react";
+import { handBackLabel } from "./handBackLabel";
 import { useTranslation } from "../../../i18n";
 import { focusAgentWindow, type AgentSessionSummary } from "../api";
 import { sessionProject } from "../sessionList";
@@ -10,7 +11,7 @@ import { AgentNoticeCard } from "../notice/AgentNoticeCard";
 import { NoticeActions, type NoticeAction } from "../notice/NoticeActions";
 import { DEFAULT_AGENT_NOTICE_OPTIONS, type AgentNoticeOptions } from "../notice/noticeOptions";
 import { useApprovalCard } from "./useApprovalCard";
-import { answerOf, answersFor, answersOnPick, EMPTY_PICK, parseQuestions, togglePick, type QuestionPick } from "./questions";
+import { answerOf, answersFor, answersOnPick, EMPTY_PICK, optionIndexOfKey, optionKey, parseQuestions, togglePick, type QuestionPick } from "./questions";
 import "./AgentQuestionCard.css";
 
 const QUESTION_HOTKEYS = APPROVAL_HOTKEYS.filter((hotkey) => hotkey.action === "terminal");
@@ -76,9 +77,8 @@ export function AgentQuestionCard({
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.altKey || event.metaKey) return;
       if (event.target instanceof HTMLElement && event.target.matches("input, textarea")) return;
-      const digit = Number(event.key);
-      const option = questions[activeIndex]?.options[digit - 1];
-      if (!Number.isInteger(digit) || !option) return;
+      const option = questions[activeIndex]?.options[optionIndexOfKey(event.key)];
+      if (!option) return;
       event.preventDefault();
       pick(activeIndex, option.label);
     };
@@ -93,7 +93,7 @@ export function AgentQuestionCard({
   const prefix = [request.remoteHost, project && project !== title ? project : null].filter(Boolean).join(" · ") || null;
   const terminalKey = options.showKeys ? QUESTION_HOTKEYS[0]?.shortcut : undefined;
   const actions: NoticeAction[] = [
-    { id: "terminal", label: t.agent.approval.terminal, icon: SquareTerminal, disabled: !armed, shortcut: terminalKey, hint: t.agent.approval.terminalHint, onClick: toTerminal },
+    { id: "terminal", ...handBackLabel(session?.host, t.agent.approval), disabled: !armed, shortcut: terminalKey, onClick: toTerminal },
     ...(!instant || picks.some((item) => item?.text.trim())
       ? [{ id: "submit", label: labels.submit, icon: Send, disabled: !armed || !answers, primary: true, onClick: submit }]
       : []),
@@ -123,7 +123,7 @@ export function AgentQuestionCard({
               {question.header && <span className="agent-question__header">{question.header}</span>}
               {question.question}
             </legend>
-            <div className="agent-question__options" role={question.multiSelect ? "group" : "radiogroup"}>
+            <div className={`agent-question__options${question.options.some((option) => option.description) ? " agent-question__options--detailed" : ""}`} role={question.multiSelect ? "group" : "radiogroup"}>
               {question.options.map((option, at) => {
                 const chosen = current.labels.includes(option.label);
                 return (
@@ -134,11 +134,13 @@ export function AgentQuestionCard({
                     role={question.multiSelect ? "checkbox" : "radio"}
                     aria-checked={chosen}
                     disabled={!armed}
-                    title={option.description || undefined}
                     onClick={() => pick(index, option.label)}
                   >
-                    {index === activeIndex && at < 9 && <span className="agent-question__key" aria-hidden="true">{at + 1}</span>}
-                    {option.label}
+                    {index === activeIndex && optionKey(at) && <span className="agent-question__key" aria-hidden="true">{optionKey(at)}</span>}
+                    <span className="agent-question__option-text">
+                      <span className="agent-question__option-label">{option.label}</span>
+                      {option.description && <span className="agent-question__option-desc">{option.description}</span>}
+                    </span>
                   </button>
                 );
               })}

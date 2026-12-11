@@ -78,6 +78,53 @@
   font-size: 10px;
 }
 
+.agent-question__option-text {
+  display: inline-flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.agent-question__option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-question__options--detailed {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.agent-question__options--detailed .agent-question__option {
+  align-items: flex-start;
+  width: 100%;
+  padding: 5px 10px;
+  border-radius: var(--radius-md);
+  text-align: left;
+  white-space: normal;
+}
+
+.agent-question__options--detailed .agent-question__key {
+  line-height: 16px;
+}
+
+.agent-question__options--detailed .agent-question__option-label {
+  line-height: 16px;
+  white-space: normal;
+}
+
+.agent-question__option-desc {
+  color: rgba(var(--agent-ink), 0.58);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 15px;
+}
+
+.agent-question__option--chosen .agent-question__option-desc {
+  color: inherit;
+  opacity: 0.8;
+}
+
 .agent-question__option--chosen .agent-question__key {
   color: inherit;
   opacity: 0.75;

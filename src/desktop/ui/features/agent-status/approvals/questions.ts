@@ -56,3 +56,17 @@ export function answersFor(questions: AgentQuestion[], picks: QuestionPick[]): A
 export function answersOnPick(questions: AgentQuestion[]): boolean {
   return questions.length === 1 && !questions[0].multiSelect;
 }
+
+const OPTION_KEYS = "ABCDEFGHI";
+
+export function optionKey(index: number): string | null {
+  return OPTION_KEYS[index] ?? null;
+}
+
+export function optionIndexOfKey(key: string): number {
+  if (key.length !== 1) return -1;
+  const letter = OPTION_KEYS.indexOf(key.toUpperCase());
+  if (letter >= 0) return letter;
+  const digit = Number(key);
+  return Number.isInteger(digit) && digit >= 1 && digit <= OPTION_KEYS.length ? digit - 1 : -1;
+}
