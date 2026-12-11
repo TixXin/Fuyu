@@ -121,6 +121,7 @@ test("a pair request is answered from the island buttons, and a phone that leave
   const request = (name) => ({ deviceId: `id-${name}`, name, publicKey: "pk", code: "042917", link: "lan", signal: new AbortController().signal });
 
   const allowed = prompt.ask(request("Pixel"));
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(prompt.view().code, "042917");
   assert.deepEqual(shown[0].fields.buttons.map((button) => button.id), ["allow", "deny"]);
   assert.match(shown[0].fields.body, /042917/);
@@ -144,6 +145,50 @@ test("a pair request is answered from the island buttons, and a phone that leave
   assert.equal(timers.at(-1).ms, 60_000);
   timers.at(-1).run();
   assert.equal(await ignored, false);
+});
+
+test("a pair request drops down as an island card with the check code, and its Allow and Deny buttons answer it", async () => {
+  const cards = [];
+  const started = [];
+  let onAction = null;
+  const ctx = {
+    activities: { start: async (id) => started.push(id), remove: async () => undefined, onPress: () => undefined },
+    settings: { open: async () => undefined },
+    setTimeout: () => async () => undefined,
+  };
+  const notices = {
+    notify: async (params) => {
+      cards.push(params);
+      return { shown: true };
+    },
+    on: (event, listener) => (onAction = listener),
+  };
+  const prompt = createPairPrompt(ctx, () => undefined, notices);
+  const request = { deviceId: "id-iPhone", name: "iPhone", publicKey: "pk", code: "055477", link: "lan", signal: new AbortController().signal };
+
+  const allowed = prompt.ask(request);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(cards.length, 1);
+  assert.match(cards[0].body, /055477/);
+  assert.equal(cards[0].durationMs, 60_000);
+  assert.equal(cards[0].actions.length, 2);
+  assert.deepEqual(started, [], "no collapsed-strip activity when the card was shown");
+  onAction({ pluginId: "@other/plugin", action: cards[0].actions[0] });
+  assert.ok(prompt.view(), "another plugin's button does not answer");
+  onAction({ pluginId: "@fuyu/mobile-bridge", action: cards[0].actions[0] });
+  assert.equal(await allowed, true);
+
+  const denied = prompt.ask(request);
+  await new Promise((resolve) => setImmediate(resolve));
+  onAction({ pluginId: "@fuyu/mobile-bridge", action: cards[1].actions[1] });
+  assert.equal(await denied, false);
+
+  notices.notify = async () => ({ shown: false });
+  const muted = prompt.ask(request);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(started, ["pair-request"], "falls back to the island activity when the card is not shown");
+  prompt.answer(false);
+  assert.equal(await muted, false);
 });
 
 test("the pairing QR encoder keeps the matrix that a phone camera decodes", () => {

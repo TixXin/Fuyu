@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.6.1
+
+- 手机请求配对时，岛上向下弹出一张通知卡，写着哪台手机、6 位核对码，点「允许」或「拒绝」就能答复。以前只在收起条上挤一行，看不到核对码，按钮还是英文。
+
+- When a phone asks to pair, the island now drops down a card with the phone's name and the 6-digit check code, with Allow and Deny buttons. Before, it was a single line on the collapsed strip that cut off the code, and its buttons were always in English.
+
 ## 0.6.0
 
 - 手机的「电脑」页接上内置功能：正在播放（看歌、切歌、暂停、拖进度）、声音与屏幕（音量、静音、亮度、切音频输出、防休眠）、计时器（看、新建、暂停、继续、延长、删掉、关响铃）、文件中转（看文件架上有什么）、动作（运行保存好的、不用输入文字的动作）。看是只读档，切歌和计时器是可写档，音量亮度和运行动作是「能控制电脑」档；授权只能在电脑上开，手机上只能关。改音量、亮度、音频输出还要在本插件详情里打开「声音」「显示」「电源」三个系统权限，两道都开才放行。手机还能看「手机做过的事」（最近 100 条写操作和控制操作）。插件新要「声音」「显示」两个系统权限，装好后默认关。
