@@ -6,6 +6,9 @@ const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0
 if (mode === "exit-at-once") process.exit(3);
 
 let hanging = false;
+let dropPings = 0;
+let droppedPings = 0;
+let answeredPings = 0;
 let asked = 0;
 let dying = null;
 const asking = new Map();
@@ -28,8 +31,20 @@ createInterface({ input: process.stdin })
       dying = `h-${++asked}`;
       send({ id: dying, method: message.params.method, params: message.params.params ?? null });
     }
-    if (message.method === "ping") send({ id: message.id, result: { at: Date.now() } });
-    if (message.method === "who") send({ id: message.id, result: { pid: process.pid } });
+    if (message.method === "ping") {
+      if (dropPings > 0) {
+        dropPings -= 1;
+        droppedPings += 1;
+      } else {
+        answeredPings += 1;
+        send({ id: message.id, result: { at: Date.now() } });
+      }
+    }
+    if (message.method === "drop-pings") {
+      dropPings = Number(message.params?.count ?? 1);
+      send({ id: message.id, result: { dropPings } });
+    }
+    if (message.method === "who") send({ id: message.id, result: { pid: process.pid, droppedPings, answeredPings } });
     if (message.method === "stop") {
       send({ id: message.id, result: true });
       setImmediate(() => process.exit(0));

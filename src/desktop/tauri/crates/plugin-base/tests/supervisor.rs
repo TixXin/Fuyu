@@ -28,6 +28,7 @@ fn fast() -> Timing {
         ready_within: Duration::from_secs(20),
         ping_every: Duration::from_millis(100),
         ping_timeout: Duration::from_secs(10),
+        ping_misses: 3,
         first_backoff: Duration::from_millis(100),
         max_backoff: Duration::from_millis(400),
         healthy_after: Duration::from_secs(60),
@@ -117,6 +118,34 @@ fn a_host_that_stops_answering_heartbeats_is_replaced() {
     assert!(matches!(&down, HostState::Down { reason, .. } if reason.contains("heartbeat")), "{down:?}");
     let second = ready_pid(&wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. }), Duration::from_secs(20)));
     assert_ne!(first, second);
+    watched.supervisor.stop();
+}
+
+#[test]
+fn a_host_that_recovers_after_brief_heartbeat_misses_is_not_replaced() {
+    let watched = start("ok", Timing { ping_every: Duration::from_millis(50), ping_timeout: Duration::from_millis(250), ..fast() });
+    let first = ready_pid(&wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. }), Duration::from_secs(20)));
+    for expected in [2u64, 4u64] {
+        watched.supervisor.call("drop-pings", json!({ "count": 2 }), Duration::from_secs(5)).unwrap();
+        let mut answered_at_drop = None;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            while let Ok(state) = watched.states.try_recv() {
+                assert!(!matches!(state, HostState::Down { .. }), "host restarted on transient miss: {state:?}");
+            }
+            let info = watched.supervisor.call("who", Value::Null, Duration::from_secs(5)).unwrap();
+            assert_eq!(info["pid"].as_u64(), Some(u64::from(first)));
+            let answered = info["answeredPings"].as_u64().unwrap_or(0);
+            if info["droppedPings"].as_u64().unwrap_or(0) >= expected && answered > *answered_at_drop.get_or_insert(answered) {
+                break;
+            }
+            assert!(Instant::now() < deadline, "no heartbeat answered after {expected} dropped pings");
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    }
+    while let Ok(state) = watched.states.try_recv() {
+        assert!(!matches!(state, HostState::Down { .. }), "host restarted on transient miss: {state:?}");
+    }
     watched.supervisor.stop();
 }
 

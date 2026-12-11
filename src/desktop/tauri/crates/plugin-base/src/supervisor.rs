@@ -5,7 +5,7 @@ use std::{
     process::{Child, Command, Stdio},
     sync::{mpsc, Arc, Condvar, Mutex, MutexGuard},
     thread::{self, JoinHandle},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use serde_json::{json, Value};
@@ -28,6 +28,7 @@ pub struct Timing {
     pub ready_within: Duration,
     pub ping_every: Duration,
     pub ping_timeout: Duration,
+    pub ping_misses: u32,
     pub first_backoff: Duration,
     pub max_backoff: Duration,
     pub healthy_after: Duration,
@@ -38,8 +39,9 @@ impl Default for Timing {
     fn default() -> Self {
         Self {
             ready_within: Duration::from_secs(60),
-            ping_every: Duration::from_secs(1),
-            ping_timeout: Duration::from_secs(2),
+            ping_every: Duration::from_secs(2),
+            ping_timeout: Duration::from_secs(3),
+            ping_misses: 3,
             first_backoff: Duration::from_millis(250),
             max_backoff: Duration::from_secs(30),
             healthy_after: Duration::from_secs(60),
@@ -341,8 +343,28 @@ fn wait_ready(inner: &Inner, running: &mut Running, timing: &Timing) -> Result<V
     }
 }
 
+const SLEEP_GAP: Duration = Duration::from_secs(5);
+
+fn crossed_sleep(expected: Duration, mono_elapsed: Duration, wall_elapsed: Duration) -> bool {
+    let limit = expected.saturating_add(SLEEP_GAP);
+    mono_elapsed > limit || wall_elapsed > limit
+}
+
+fn heartbeat_timeout_reason(misses: u32, timeout: Duration) -> String {
+    if misses <= 1 {
+        format!("the plugin host did not answer a heartbeat in {} ms", timeout.as_millis())
+    } else {
+        format!("the plugin host did not answer {misses} heartbeats in a row ({} ms each)", timeout.as_millis())
+    }
+}
+
 fn watch(inner: &Inner, running: &mut Running, timing: &Timing) -> Option<String> {
+    let limit = timing.ping_misses.max(1);
+    let mut missed = 0u32;
+    let mut wake_grace = false;
     loop {
+        let pause_mono = Instant::now();
+        let pause_wall = SystemTime::now();
         if inner.pause(timing.ping_every, true) {
             return None;
         }
@@ -352,9 +374,42 @@ fn watch(inner: &Inner, running: &mut Running, timing: &Timing) -> Option<String
         if let Some(reason) = exited(&mut running.child) {
             return Some(reason);
         }
+        let pause_wall_elapsed = pause_wall.elapsed().unwrap_or_default();
+        if crossed_sleep(timing.ping_every, pause_mono.elapsed(), pause_wall_elapsed) {
+            missed = 0;
+            wake_grace = true;
+        }
+        let ping_mono = Instant::now();
+        let ping_wall = SystemTime::now();
         match running.rpc.call("ping", Value::Null, timing.ping_timeout) {
-            Ok(_) => {}
-            Err(RpcError::Timeout { .. }) => return Some(format!("the plugin host did not answer a heartbeat in {} ms", timing.ping_timeout.as_millis())),
+            Ok(_) => {
+                missed = 0;
+                wake_grace = false;
+            }
+            Err(RpcError::Timeout { .. }) => {
+                if inner.stopping() {
+                    return None;
+                }
+                if inner.take_restart() {
+                    return Some("asked to restart".into());
+                }
+                if let Some(reason) = exited(&mut running.child) {
+                    return Some(reason);
+                }
+                let ping_wall_elapsed = ping_wall.elapsed().unwrap_or_default();
+                if crossed_sleep(timing.ping_timeout, ping_mono.elapsed(), ping_wall_elapsed) {
+                    missed = 0;
+                    wake_grace = true;
+                    continue;
+                }
+                if std::mem::take(&mut wake_grace) {
+                    continue;
+                }
+                missed += 1;
+                if missed >= limit {
+                    return Some(heartbeat_timeout_reason(missed, timing.ping_timeout));
+                }
+            }
             Err(error) => return Some(exit_reason(&mut running.child, EXIT_GRACE).unwrap_or_else(|| error.to_string())),
         }
     }
@@ -436,8 +491,33 @@ mod tests {
         time::Duration,
     };
 
-    use super::{host_command, HostSpec, Timing};
+    use super::{crossed_sleep, heartbeat_timeout_reason, host_command, HostSpec, Timing};
     use crate::node::NODE_ENV_NOT_INHERITED;
+
+    #[test]
+    fn default_heartbeat_requires_consecutive_misses_and_allows_brief_stalls() {
+        let timing = Timing::default();
+        assert_eq!(timing.ping_every, Duration::from_secs(2));
+        assert_eq!(timing.ping_timeout, Duration::from_secs(3));
+        assert_eq!(timing.ping_misses, 3);
+    }
+
+    #[test]
+    fn sleep_detection_catches_wall_and_monotonic_jumps_without_flagging_normal_timeouts() {
+        let timeout = Duration::from_secs(3);
+        assert!(!crossed_sleep(timeout, Duration::from_millis(3100), Duration::from_millis(3100)));
+        assert!(!crossed_sleep(timeout, Duration::from_secs(3), Duration::ZERO));
+        assert!(crossed_sleep(timeout, Duration::from_secs(3), Duration::from_secs(20)));
+        assert!(crossed_sleep(timeout, Duration::from_secs(20), Duration::from_secs(20)));
+    }
+
+    #[test]
+    fn heartbeat_timeout_reason_keeps_the_heartbeat_keyword_for_single_and_consecutive_misses() {
+        assert_eq!(heartbeat_timeout_reason(1, Duration::from_secs(2)), "the plugin host did not answer a heartbeat in 2000 ms");
+        let consecutive = heartbeat_timeout_reason(3, Duration::from_secs(3));
+        assert_eq!(consecutive, "the plugin host did not answer 3 heartbeats in a row (3000 ms each)");
+        assert!(consecutive.contains("heartbeat"));
+    }
 
     #[test]
     fn the_first_restart_is_immediate_then_the_wait_doubles_up_to_the_cap() {
