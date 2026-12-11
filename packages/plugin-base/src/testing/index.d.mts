@@ -1,8 +1,10 @@
+/// <reference lib="dom" />
 import type { Context } from "cordis";
 import type { Host, LogEntry, PluginStatus, PluginState, HostClock } from "../host/index.mjs";
 import type { Json, PluginWindowState, ServiceDefinitionLike, ServiceImpl, ServiceProvider } from "../services.mjs";
 import type { LocaleId } from "../protocol.mjs";
 import type { AppTestHost } from "../app/testing.mjs";
+import type { SlotPropsMap } from "../slot-props.mjs";
 
 export type * from "../app/testing.mjs";
 export * from "./runner.mjs";
@@ -215,3 +217,71 @@ export interface TestHost extends AppTestHost {
 export declare function createTestHost(options?: TestHostOptions): Promise<TestHost>;
 
 export declare function matches(value: unknown, pattern: Pattern): boolean;
+
+/** What `renderSlot` takes: the default export of a window entry (`src/island.tsx`, `src/settings.tsx`, …). */
+export type WindowPlugin = ((ctx: any) => unknown) | { apply(ctx: any): unknown };
+
+export interface RenderSlotOptions<K extends keyof SlotPropsMap = "island.page/v1"> {
+  /** The slot to draw (default `island.page/v1`). */
+  slot?: K;
+  /** Which of the plugin's items in that slot; the first one when left out. */
+  id?: string;
+  /** A test host: `ctx.host.call` reaches the plugin's `ctx.clients.handle`, its `ctx.clients.publish` reaches `ctx.host.on`, and services nobody fakes here come from the host. */
+  host?: TestHost;
+  /** Without a host: answers for `ctx.host.call`, a value or a function of the params. A method left out fails with `no-method`. */
+  calls?: Record<string, unknown>;
+  /** Fakes for `ctx.services.get(…)` in the window, as `[definition, fake]`. A method left out fails with `not-faked`. */
+  services?: ReadonlyArray<readonly [ServiceDefinitionLike, Record<string, (params: any) => unknown>]>;
+  /** The interface language (default `zh-CN`). */
+  locale?: LocaleId;
+  /** Props for the component, over the ones the slot passes. */
+  props?: Partial<SlotPropsMap[K]> & Record<string, unknown>;
+  /** The window name `ctx.host.call` reports (default: from the slot, e.g. `island`). */
+  window?: string;
+  /** The plugin id without a host (default `test-plugin`). */
+  plugin?: string;
+}
+
+export type RenderTarget = string | Element;
+
+/** A slot component drawn into a jsdom document by `renderSlot`. Each action waits until the DOM stops changing. */
+export interface RenderedSlot {
+  /** The `.plugin-slot` element the component is drawn in. */
+  readonly container: HTMLElement;
+  readonly document: Document;
+  readonly window: Window & typeof globalThis;
+  /** The item the plugin registered, with its meta. */
+  readonly item: { id: string; component: unknown; [meta: string]: unknown };
+  /** Every `ctx.host.call` the window made, oldest first. */
+  readonly calls: Array<{ method: string; params: any }>;
+  /** What the window asked of Fuyu: `settings.open`, `island.open`, `island.openBuiltin`, `island.collapse`. */
+  readonly notes: Array<{ kind: string; page?: string | null }>;
+  html(): string;
+  text(): string;
+  find<E extends Element = HTMLElement>(selector: string): E | null;
+  findAll<E extends Element = HTMLElement>(selector: string): E[];
+  /** The innermost element whose text is this (trimmed) or matches the RegExp; fails listing the text shown. */
+  getByText<E extends Element = HTMLElement>(text: string | RegExp): E;
+  /** Waits for the host (when there is one) and for React, until the DOM stops changing. */
+  idle(): Promise<void>;
+  click(target: RenderTarget): Promise<void>;
+  /** Sets the value of an input, textarea or select and fires `input` and `change`. */
+  input(target: RenderTarget, value: string): Promise<void>;
+  /** Fires `keydown` with this `key`. */
+  press(target: RenderTarget, key: string, init?: KeyboardEventInit): Promise<void>;
+  /** Delivers a message to `ctx.host.on(topic)`, as if the host code published it. */
+  emit(topic: string, data?: unknown): Promise<void>;
+  /** Sends an event from one of the fakes in `services`. */
+  serviceEvent(service: ServiceDefinitionLike | string, event: string, data?: unknown): Promise<void>;
+  setLocale(locale: LocaleId): Promise<void>;
+  rerender(props?: Record<string, unknown>): Promise<void>;
+  /** Unmounts the component and undoes everything the window code set up. */
+  unmount(): Promise<void>;
+}
+
+/**
+ * Runs a window entry the way Fuyu's windows load it and draws one of its slot items into a jsdom document, so a test
+ * can look at the DOM and click through it. Needs `jsdom` installed in the plugin project. Pass a test host to run the
+ * host code too.
+ */
+export declare function renderSlot<K extends keyof SlotPropsMap = "island.page/v1">(plugin: WindowPlugin, options?: RenderSlotOptions<K>): Promise<RenderedSlot>;

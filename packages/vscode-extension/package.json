@@ -1,8 +1,8 @@
 {
   "name": "fuyu",
   "displayName": "Fuyu",
-  "description": "Lets Fuyu focus or silently send prompts to the terminal running an AI agent session.",
-  "version": "0.3.0",
+  "description": "Lets Fuyu focus or silently send prompts to the terminal running an AI agent session, and helps you write Fuyu plugins: package.json completion, snippets, debugging and fuyu-plugin check in the Problems panel.",
+  "version": "0.4.0",
   "publisher": "TixXin",
   "license": "MIT",
   "icon": "icon.png",
@@ -15,11 +15,58 @@
   "engines": {
     "vscode": "^1.75.0"
   },
-  "categories": ["Other"],
-  "keywords": ["claude code", "codex", "terminal", "fuyu"],
+  "categories": ["Other", "Snippets", "Debuggers", "Linters"],
+  "keywords": ["claude code", "codex", "terminal", "fuyu", "fuyu plugin"],
   "extensionKind": ["ui", "workspace"],
   "activationEvents": ["onUri", "onStartupFinished"],
   "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "fuyu.checkPlugin",
+        "title": "Check plugin",
+        "category": "Fuyu"
+      }
+    ],
+    "configuration": {
+      "title": "Fuyu",
+      "properties": {
+        "fuyu.checkOnSave": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run fuyu-plugin check when a file of a Fuyu plugin is saved and show the result in the Problems panel."
+        }
+      }
+    },
+    "jsonValidation": [
+      {
+        "fileMatch": "package.json",
+        "url": "./schemas/package.schema.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "typescript",
+        "path": "./snippets/host.json"
+      },
+      {
+        "language": "typescriptreact",
+        "path": "./snippets/host.json"
+      },
+      {
+        "language": "javascript",
+        "path": "./snippets/host.json"
+      },
+      {
+        "language": "typescriptreact",
+        "path": "./snippets/window.json"
+      },
+      {
+        "language": "javascriptreact",
+        "path": "./snippets/window.json"
+      }
+    ]
+  },
   "scripts": {
     "package": "pnpm dlx @vscode/vsce package --no-dependencies"
   }

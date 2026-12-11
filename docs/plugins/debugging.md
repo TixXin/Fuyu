@@ -156,7 +156,7 @@ npx fuyu-plugin dev --inspect
 它让正在运行的插件进程打开 Node 的调试口 `127.0.0.1:9229`，然后照常盯着源码。接着用下面任一种连上去：
 
 - **Chrome 或 Edge**：地址栏打开 `chrome://inspect`（Edge 是 `edge://inspect`），「Remote Target」下面出现浮屿的插件进程，点 `inspect`。在 Sources 里按 Ctrl+P（Mac 上 ⌘P）搜 `host.ts` 打开源码，点行号打断点。
-- **VS Code**：命令面板里运行「Debug: Attach to Node Process」，或者在 `.vscode/launch.json` 里加：
+- **VS Code**：装了浮屿的 VS Code 扩展（0.4.0 起，见下面「VS Code 扩展」），「运行和调试」的下拉里直接有「Fuyu: attach to the plugin host」，新建 `launch.json` 时也会自动填上。没装时在命令面板里运行「Debug: Attach to Node Process」，或者在 `.vscode/launch.json` 里加：
 
   ```json
   {
@@ -175,6 +175,15 @@ npx fuyu-plugin dev --inspect
 - 调试口一直开到浮屿退出，而且整个插件进程（包括别的插件）都能被连上的调试器读写。调完退出浮屿再打开，调试口就关了。
 - 9229 被别的程序占了时打不开，浮屿的日志里会写原因；先关掉占着它的程序。
 - 每次重新加载，插件的代码换成新地址（`?fuyu-v=…`），之前打在旧文件里的断点要在新文件里再打一次。
+
+### VS Code 扩展
+
+浮屿在设置的「AI 代理」→「编辑器扩展」里给 VS Code（以及 Cursor、Windsurf、VSCodium 等）装的扩展 `tixxin.fuyu`，0.4.0 起也帮插件作者：
+
+- `package.json` 的 `fuyu` 段有补全、悬停说明和校验，规则和 `fuyu-plugin check` 用的清单 Schema 是同一份；别的 `package.json` 不受影响。
+- 片段：宿主代码里打 `fuyu-host`、`fuyu-handle`、`fuyu-publish`、`fuyu-command`、`fuyu-service`、`fuyu-test`，窗口代码（`.tsx`）里打 `fuyu-page`、`fuyu-collapsed`、`fuyu-settings`、`fuyu-window`、`fuyu-render`。
+- 调试：上面那个「Fuyu: attach to the plugin host」配置，先在终端跑 `npx fuyu-plugin dev --inspect`。
+- 问题面板：命令面板里运行「Fuyu: Check plugin」，在插件项目里跑 `npx fuyu-plugin check --json`，清单的问题标在 `package.json` 对应的键上，源码的问题标在文件和行上。设置 `fuyu.checkOnSave` 打开后，保存插件里的文件就自动查一次（默认关，查一次要构建一遍）。插件项目里要先 `npm install` 装好 `fuyu-plugin`。
 
 ## 找出慢在哪
 

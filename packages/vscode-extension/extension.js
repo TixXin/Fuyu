@@ -1,6 +1,7 @@
 const vscode = require("vscode");
 const { parseQuery, pickTerminal } = require("./match.js");
 const { startBridge } = require("./bridge.js");
+const { registerAuthorTools } = require("./author.js");
 
 let activeBridge = null;
 
@@ -24,6 +25,11 @@ async function showSessionTerminal(uri) {
 
 function activate(context) {
   context.subscriptions.push(vscode.window.registerUriHandler({ handleUri: showSessionTerminal }));
+  try {
+    registerAuthorTools(context);
+  } catch (error) {
+    console.error("Fuyu: the plugin author tools did not start", error);
+  }
   const bridge = startBridge({
     listTerminals: () => vscode.window.terminals,
     appName: vscode.env?.appName || "VS Code",

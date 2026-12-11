@@ -8,16 +8,16 @@ import { escapeHtml } from "./markdown.mjs";
 
 export function boardEntries(root, app, appKey = "fuyu") {
   const source = (window) => (typeof app?.client?.[window] === "string" ? join(root, sourceFor(root, app.client[window], `${appKey}.client.${window}`)) : null);
-  return { client: source("island"), settings: source("settings") };
+  return { client: source("island"), settings: source("settings"), pluginWindow: source("plugin-window") };
 }
 
 export async function islandPage(root, pkg, app, appKey = "fuyu", appCss = "") {
-  if (typeof app?.client?.island !== "string" && typeof app?.client?.settings !== "string") return { html: null, sample: null, warnings: [] };
+  if (!["island", "settings", "plugin-window"].some((window) => typeof app?.client?.[window] === "string")) return { html: null, sample: null, warnings: [] };
   const warnings = [];
   let sample = null;
   try {
     sample = findSample(root);
-    const bundled = await bundleShots({ dir: root, ...boardEntries(root, app, appKey), sample, mode: "preview" });
+    const bundled = await bundleShots({ dir: root, ...boardEntries(root, app, appKey), sample, plugin: String(pkg.name ?? ""), mode: "preview" });
     warnings.push(...bundled.warnings);
     if (!sample) warnings.push({ code: "preview:sample", message: "no shots/sample.ts: the plugin's interface runs without data, so every host call fails; see screenshots.md" });
     const title = typeof pkg.name === "string" ? pkg.name : "";
@@ -47,6 +47,7 @@ const SCRIPT = `(() => {
   const html = JSON.parse(document.getElementById("fp-try").textContent);
   const frame = document.querySelector(".fp-island__frame");
   const state = JSON.parse(frame.dataset.start);
+  if (frame.dataset.hosted === "true") state.host = location.origin;
   const buttons = [...document.querySelectorAll("[data-try]")];
   const load = () => {
     for (const button of buttons) {
@@ -70,7 +71,7 @@ const SCRIPT = `(() => {
 })();
 `;
 
-export function islandSection({ html, theme = "dark", locale = "zh-CN", size = "wide" }) {
+export function islandSection({ html, theme = "dark", locale = "zh-CN", size = "wide", hosted = false }) {
   if (!html) return "";
   const data = JSON.stringify(html).replace(/</g, "\\u003c");
   const button = (key, value, label) => `<button type="button" data-try="${key}=${value}">${escapeHtml(label)}</button>`;
@@ -84,11 +85,11 @@ export function islandSection({ html, theme = "dark", locale = "zh-CN", size = "
   return `<style>${CSS}</style>
 <section class="fp-island" data-preview="island">
 <div class="fp-island__head">
-<h2 class="fp-island__title">In Fuyu, with sample data</h2>
+<h2 class="fp-island__title">${hosted ? "In Fuyu, with the host code running" : "In Fuyu, with sample data"}</h2>
 <div class="fp-island__controls">${controls.join("")}</div>
 </div>
-<iframe class="fp-island__frame" title="Plugin preview" sandbox="allow-scripts" data-start="${escapeHtml(JSON.stringify({ theme, locale, size }))}"></iframe>
-<p class="fp-island__hint">The plugin's own collapsed-bar items, alerts, notices and island pages, and its settings sections as the Settings tab of its details shows them, running in a sandboxed frame. Both parts share one <code>shots/sample.ts</code>: every <code>ctx.host.call</code> and service call is answered by it, its functions can answer clicks and send events, and time starts at its <code>now</code> and runs on. The host part does not run, so a click the sample does not answer shows a note instead. Wide is the default panel (${BOARD_SIZES.wide.page}px) and the details dialog (${BOARD_SIZES.wide.settings}px); narrow is the narrowest panel (${BOARD_SIZES.narrow.page}px) and the dialog in the narrowest settings window (${BOARD_SIZES.narrow.settings}px). Alerts and notices are shown as if active. The shells around the plugin are redrawn, not Fuyu's own; the settings dialog uses Fuyu's styles. <code>fuyu-plugin shots --matrix</code> saves every combination as a PNG.</p>
+<iframe class="fp-island__frame" title="Plugin preview" sandbox="allow-scripts"${hosted ? ' data-hosted="true"' : ""} data-start="${escapeHtml(JSON.stringify({ theme, locale, size }))}"></iframe>
+<p class="fp-island__hint">The plugin's own collapsed-bar items, alerts, notices and island pages, its plugin windows, and its settings sections as the Settings tab of its details shows them, running in a sandboxed frame. Both parts share one <code>shots/sample.ts</code>: every <code>ctx.host.call</code> and service call is answered by it, its functions can answer clicks and send events, and time starts at its <code>now</code> and runs on. ${hosted ? "The host part runs in a plugin host on this computer with fake services: <code>ctx.host.call</code> reaches its <code>ctx.clients.handle</code> and what it publishes reaches <code>ctx.host.on</code>; the sample answers the services Fuyu would provide." : "The host part does not run, so a click the sample does not answer shows a note instead."} Wide is the default panel (${BOARD_SIZES.wide.page}px) and the details dialog (${BOARD_SIZES.wide.settings}px); narrow is the narrowest panel (${BOARD_SIZES.narrow.page}px) and the dialog in the narrowest settings window (${BOARD_SIZES.narrow.settings}px). Alerts and notices are shown as if active. The shells around the plugin are redrawn, not Fuyu's own; the settings dialog uses Fuyu's styles. <code>fuyu-plugin shots --matrix</code> saves every combination as a PNG.</p>
 </section>
 <script type="application/json" id="fp-try">${data}</script>
 <script>${SCRIPT}</script>`;

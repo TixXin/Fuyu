@@ -211,23 +211,23 @@ fuyu-plugin shots [文件夹] --matrix [--out <文件夹>] [--sample <文件>] [
 | `--color <#rrggbb>` | 封面的主色，默认取图标里圆角方块的颜色 |
 | `--no-cover` | 不合成封面 |
 | `--scale <1\|2\|3>` | 每个点几个像素，默认 2（展开页是 1584 × 720） |
-| `--matrix` | 不截上架用的图，改截 [`preview`](#preview) 里那整块（收起条、提醒、通知横条、岛上页面、设置分节）：深色 / 浅色 × 中文 / 英文 × 宽 / 窄，8 张，文件名是 `<主题>-<语言>-<宽窄>.png`（如 `dark-zh-CN-wide.png`），默认写进 `build/shots-matrix/`。用来查窄窗口、英文、浅色下有没有溢出和看不清的字；不写 `screenshots/`、不合成封面，`--color`、`--no-cover` 不能和它一起用；`--theme`、`--locale` 只截这一种。插件有岛上部分或设置部分都能截 |
+| `--matrix` | 不截上架用的图，改截 [`preview`](#preview) 里那整块（收起条、提醒、通知横条、岛上页面、设置分节）：深色 / 浅色 × 中文 / 英文 × 宽 / 窄，8 张，文件名是 `<主题>-<语言>-<宽窄>.png`（如 `dark-zh-CN-wide.png`），默认写进 `build/shots-matrix/`。用来查窄窗口、英文、浅色下有没有溢出和看不清的字；不写 `screenshots/`、不合成封面，`--color`、`--no-cover` 不能和它一起用；`--theme`、`--locale` 只截这一种。插件有岛上部分、设置部分或独立窗口部分都能截 |
 
 - 找浏览器：环境变量 `CHROME_PATH`，否则常见的安装位置。找不到就报错。
 - 渲染组件要 `react` 和 `react-dom`：先在插件项目里找，没有就用命令行自己带的；两处都没有时报错，提示在项目里装。
 - 告警：示例数据没应答的宿主调用（`shots:unanswered`，逐个列出方法名）；8 秒后界面还在变（`shots:unsettled`）；图标里取不到主色（`shots:cover-colour`）。
-- 报错并退出 1：组件渲染失败；收起条在这份示例数据下什么也没显示；插件没有岛上部分（`--matrix` 是岛上部分和设置部分都没有）。
+- 报错并退出 1：组件渲染失败；收起条在这份示例数据下什么也没显示；插件没有岛上部分（`--matrix` 是岛上部分、设置部分和独立窗口部分都没有）。
 - 截好的图要自己写进清单的 `fuyu.screenshots`。`--matrix` 的图只给自己看，`build/` 在脚手架的 `.gitignore` 里，打包也不收（包里只有 `files` 和清单引用的图）。
 
 ## preview
 
 ```bash
-fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale zh-CN|en] [--png] [--open] [--watch] [--port <端口>]
+fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale zh-CN|en] [--png] [--open] [--watch] [--host] [--port <端口>]
 ```
 
 不装浮屿，在浏览器里看这个插件：上面是插件自己的岛上界面和设置分节，能点；下面是市场卡片和详情页，深色、浅色、中文、英文各一份。都画在一个网页里（默认 `build/preview.html`，图标、截图和插件界面都嵌在文件里，可以直接发给别人）。
 
-**插件界面**（2.2.0 起，设置分节、提醒和宽窄开关是 2.3.0 起）：把插件的岛上入口、设置入口（`fuyu.client.settings`）和示例数据 `shots/sample.ts` 打成一个自带一切的小网页，放进 `sandbox="allow-scripts"` 的框里运行。框里从上到下是收起条（`island.collapsed/v1`）、提醒（`island.alert/v1`，收起条上的那种和刘海两翼的那种各画一条）、通知横条（`island.notice/v1`，内容加按钮）、岛上页面（`island.page/v1`），最后是设置窗口里插件详情「设置」标签里的设置分节（`settings.section/v1`）；插件没注册的就不画。页面上方三组开关同时作用于整块：深色 / 浅色、中文 / English、宽 / 窄，另有「重新开始」。
+**插件界面**（2.2.0 起，设置分节、提醒和宽窄开关是 2.3.0 起）：把插件的岛上入口、设置入口（`fuyu.client.settings`）和示例数据 `shots/sample.ts` 打成一个自带一切的小网页，放进 `sandbox="allow-scripts"` 的框里运行。框里从上到下是收起条（`island.collapsed/v1`）、提醒（`island.alert/v1`，收起条上的那种和刘海两翼的那种各画一条）、通知横条（`island.notice/v1`，内容加按钮）、岛上页面（`island.page/v1`）、设置窗口里插件详情「设置」标签里的设置分节（`settings.section/v1`），最后是独立窗口（`plugin-window.view/v1`，SDK 下一版起，入口是 `fuyu.client["plugin-window"]`，每个注册的视图画一个带标题条的小窗口：宽 480 × 320，窄 320 × 240）；插件没注册的就不画。页面上方三组开关同时作用于整块：深色 / 浅色、中文 / English、宽 / 窄，另有「重新开始」。
 
 - 宽是默认的展开页（792px）和插件详情弹窗（720px）；窄是最窄的展开页（480px，外观里能调到的下限）和设置窗口拉到最窄（580px）时的弹窗（532px）。
 - 组件、样式、文字是插件真的。外面那层岛是照默认外观重画的，和 [`shots`](#shots) 截图用的是同一套外壳和装载代码；设置分节外面那层用的是浮屿自己的样式（设置窗口的底、插件详情弹窗、`.plugin-slot` 和主题变量，见下面「和真的市场差在哪」），和真的设置窗口一样。
@@ -235,7 +235,7 @@ fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale 
 - 提醒和通知横条按「正在显示」画：浮屿里只有轮到它时才出现，这里不看 `active`。
 - 不运行宿主部分。`ctx.host.call` 和窗口里 `ctx.services.get(…)` 的调用都由示例数据应答；示例数据里的函数能在应答之后推事件（点了「开始」，倒计时才会走），写法见[截图和封面](screenshots.md#示例数据)。示例数据没接住的调用，页面底下提示一句「示例数据里没有接这个操作」。
 - 时间从示例数据的 `now` 开始往前走（`shots` 是冻住的），动画照常播放。`ctx.settings.open()`、`ctx.island.open()` 这类只提示一句在浮屿里会怎样。
-- 插件独立窗口（`plugin-window.view/v1`）和别的插槽还不画。插件既没有岛上部分也没有设置部分时这一块不出现；构建失败时给告警 `preview:island`，市场部分照画。没有示例数据时给告警 `preview:sample`。
+- 别的插槽（`desktop.widget/v1`、`island.widget/v1` 等）还不画。插件岛上部分、设置部分、独立窗口部分都没有时这一块不出现；构建失败时给告警 `preview:island`，市场部分照画。没有示例数据时给告警 `preview:sample`。
 - 要把 8 种组合一次存成图，用 `fuyu-plugin shots --matrix`。
 - 市场详情页里「先试再装」用的是同一份装载代码，但只有岛上页面和收起条：`tryPackage(文件夹)` 把它拆成 `index.html`、`try.js`、`try.css` 三个文件，网页里不内联任何脚本和样式，按 `TRY_PACKAGE_CSP`（不联网，只认自己的文件和 `data:` 资源）跑在沙箱框架里；主题、语言写在地址的 `#theme=light&locale=en` 里。它拿不到浮屿的任何数据和接口，只有示例数据。浮屿里怎么打开它见 E77.8.3 的真机结论（[调研](../research/plugin/plugin-bundles-and-try-before-install.md)）。
 
@@ -248,7 +248,16 @@ fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale 
 | `--png` | 再把市场部分的每一份存成 `preview-<主题>-<语言>.png`（和网页放一起），要本机有 Chrome、Edge 或 Chromium |
 | `--open` | 写完用默认浏览器打开 |
 | `--watch` | 不写文件，在 `127.0.0.1` 上开一个只给本机看的网址；`src/`、`shots/`、`assets/`、`screenshots/`、清单或 README 改了就重新打包，浏览器里的页面自己刷新。按 Ctrl+C 停 |
-| `--port <端口>` | `--watch` 用的端口，默认随便挑一个空的 |
+| `--host` | 在 `--watch` 之上再跑宿主部分（SDK 下一版起），见下面「跑宿主部分」 |
+| `--port <端口>` | `--watch`、`--host` 用的端口，默认随便挑一个空的 |
+
+**跑宿主部分**（`--host`，SDK 下一版起）：像 `--watch` 一样开本机网址，另外把插件构建到 `build/preview-host/`，在本机起一个和 [`createTestHost()`](testing.md) 同一份代码的插件宿主跑宿主部分。
+
+- 插件界面里的 `ctx.host.call` 由宿主代码的 `ctx.clients.handle` 回答，宿主 `ctx.clients.publish` 的消息推到界面的 `ctx.host.on`；示例数据里的 `host.calls`、`host.events` 这时不用。
+- 宿主要的服务（`inject` 里的 `timers/v1`、别的插件的服务）都是假的，由示例数据的 `services` 回答：`calls` 里的值或函数照答，`events` 在宿主起来后发一次。示例数据里没有的服务，插件会一直等，终端里的宿主状态会写它在等什么。界面里 `ctx.services.get(…)` 的调用照旧由示例数据回答。
+- `ctx.http.fetch` 连真网络（照样只放行 `fuyu.network` 里写的主机）；`ctx` 的计时器按真实时间走，从示例数据的 `now` 开始。密钥、独立窗口、快捷键、活动存在内存里，和测试宿主一样。
+- 宿主的日志（`console.*`、状态变化、报错）打在终端里，每行以 `host` 开头。改了代码，宿主和页面一起重启。
+- 页面上方那一块的标题变成「In Fuyu, with the host code running」。这个网址只在 `127.0.0.1` 上听；框里的页面经它的 `/host/call`、`/host/events` 和宿主说话。
 
 命令顺带跑一遍 `check` 的上架信息检查（`listing:`），告警打在终端里，也列在网页顶上。清单里写了但找不到的图标、截图给告警 `preview:icon`、`preview:screenshot`。
 

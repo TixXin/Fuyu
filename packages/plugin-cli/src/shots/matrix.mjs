@@ -39,11 +39,11 @@ export async function shotsMatrix(dir, options = {}) {
   const scale = options.scale ?? 2;
   if (![1, 2, 3].includes(scale)) throw new BuildError("--scale is 1, 2 or 3");
   const entries = boardEntries(root, app, appKey);
-  if (!entries.client && !entries.settings) throw new BuildError(`the matrix captures the island part and the settings sections, and this plugin has neither (${appKey}.client.island, ${appKey}.client.settings)`);
+  if (!entries.client && !entries.settings && !entries.pluginWindow) throw new BuildError(`the matrix captures the island part, the settings sections and the plugin windows, and this plugin has none of them (${appKey}.client.island, ${appKey}.client.settings, ${appKey}.client["plugin-window"])`);
   const sample = options.sample ? resolve(root, options.sample) : findSample(root);
   if (options.sample && !existsSync(sample)) throw new BuildError(`no sample file at ${sample}`);
   const outDir = resolve(root, options.outDir ?? DEFAULT_MATRIX_DIR);
-  const bundled = await bundleShots({ dir: root, ...entries, sample, mode: "matrix" });
+  const bundled = await bundleShots({ dir: root, ...entries, sample, plugin: String(pkg.name ?? ""), mode: "matrix" });
   const warnings = [...bundled.warnings];
   const scratch = createScratch("fuyu-plugin-matrix-");
   try {

@@ -1,0 +1,65 @@
+{
+  "Fuyu island page": {
+    "prefix": "fuyu-page",
+    "description": "A page on the expanded island (island.page/v1)",
+    "body": [
+      "import { useEffect, useState } from \"react\";",
+      "import type { Context } from \"@fuyu/plugin-base\";",
+      "",
+      "export default function apply(ctx: Context) {",
+      "\tfunction Page() {",
+      "\t\tconst [state, setState] = useState<${1:unknown}>(null);",
+      "\t\tuseEffect(() => {",
+      "\t\t\tvoid ctx.host.call(\"${2:getState}\").then(setState);",
+      "\t\t\treturn ctx.host.on(\"${3:state}\", setState);",
+      "\t\t}, []);",
+      "\t\treturn <div>$0</div>;",
+      "\t}",
+      "",
+      "\tctx.slots.add(\"island.page/v1\", { id: \"${4:main}\", title: { \"zh-CN\": \"${5:标题}\", en: \"${6:Title}\" }, component: Page });",
+      "}"
+    ]
+  },
+  "Fuyu collapsed item": {
+    "prefix": "fuyu-collapsed",
+    "description": "An item on the collapsed island (island.collapsed/v1)",
+    "body": [
+      "ctx.slots.add(\"island.collapsed/v1\", { id: \"${1:status}\", component: () => <span>$0</span> });"
+    ]
+  },
+  "Fuyu settings section": {
+    "prefix": "fuyu-settings",
+    "description": "A section in the plugin's details in Settings (settings.section/v1)",
+    "body": [
+      "ctx.slots.add(\"settings.section/v1\", { id: \"${1:main}\", category: \"pluginsV3\", component: () => <section>$0</section> });"
+    ]
+  },
+  "Fuyu plugin window view": {
+    "prefix": "fuyu-window",
+    "description": "What a plugin window shows (plugin-window.view/v1); the host code opens it with ctx.windows.create",
+    "body": [
+      "ctx.slots.add(\"plugin-window.view/v1\", {",
+      "\tid: \"${1:panel}\",",
+      "\twindowId: \"${1:panel}\",",
+      "\ttitle: \"${2:Panel}\",",
+      "\tcomponent: ({ windowId }: { windowId: string }) => <div>$0</div>,",
+      "});"
+    ]
+  },
+  "Fuyu component test": {
+    "prefix": "fuyu-render",
+    "description": "Draw a window component in jsdom and click through it (needs jsdom)",
+    "body": [
+      "import { assert, createTestHost, renderSlot, test } from \"fuyu-plugin/testing\";",
+      "import island from \"../src/island.tsx\";",
+      "",
+      "test(\"${1:the page shows the state}\", async (t) => {",
+      "\tconst host = await createTestHost();",
+      "\tt.after(() => host.stop());",
+      "\tconst view = await renderSlot(island, { slot: \"${2:island.page/v1}\", host });",
+      "\tt.after(() => view.unmount());",
+      "\t$0",
+      "});"
+    ]
+  }
+}

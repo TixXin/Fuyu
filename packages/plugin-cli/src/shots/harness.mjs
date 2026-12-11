@@ -2,11 +2,11 @@ import { BAR_SLOT, PAGE_SIZE, PAGE_SLOT } from "./core.mjs";
 
 export { BAR_SLOT, PAGE_SIZE, PAGE_SLOT };
 
-export function preludeJs({ live = false, board = false, island = true, settings = false } = {}) {
+export function preludeJs({ live = false, board = false, island = true, settings = false, pluginWindow = false, plugin = "" } = {}) {
   return `
 import sample from "fuyu-shots:sample";
 
-export const mode = ${JSON.stringify({ live, board, island, settings })};
+export const mode = ${JSON.stringify({ live, board, island, settings, pluginWindow })};
 
 const given = globalThis.__fuyuTry && typeof globalThis.__fuyuTry === "object" ? globalThis.__fuyuTry : {};
 const params = new URLSearchParams(location.hash.slice(1));
@@ -21,6 +21,8 @@ export const shot = {
   size: read("size") === "narrow" ? "narrow" : "wide",
   width: number("width"),
   height: number("height"),
+  host: /^https?:\\/\\/(?:127\\.0\\.0\\.1|localhost)(?::\\d+)?$/.test(read("host") ?? "") ? read("host") : null,
+  plugin: ${JSON.stringify(plugin)},
 };
 Object.defineProperty(navigator, "language", { configurable: true, get: () => shot.locale });
 Object.defineProperty(navigator, "languages", { configurable: true, get: () => [shot.locale] });
@@ -180,6 +182,10 @@ button, input, textarea, select { font: inherit; }
 .fuyu-shot-pair { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
 .fuyu-shot-settings.settings-stage { height: auto; padding: 24px; border-radius: 14px; }
 .fuyu-shot-settings .plugin-dialog { max-width: 100%; max-height: none; animation: none; }
+.fuyu-shot--window { display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--color-white-a12), 0 8px 24px rgba(0, 0, 0, 0.28); }
+.fuyu-shot__titlebar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 30px; padding: 0 12px; color: var(--text-2); background: var(--color-white-a06); font-size: 12px; }
+.fuyu-shot__window { position: relative; min-height: 0; overflow: auto; }
+.fuyu-shot__window > .plugin-slot[data-slot="plugin-window.view/v1"] { display: block; height: 100%; }
 .plugin-slot {
   display: contents;
   color-scheme: dark;

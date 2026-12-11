@@ -1,0 +1,66 @@
+{
+  "Fuyu host entry": {
+    "prefix": "fuyu-host",
+    "description": "The host part of a Fuyu plugin (src/host.ts): what it injects and its apply",
+    "body": [
+      "import type { Context } from \"@fuyu/plugin-base\";",
+      "",
+      "export const name = \"${1:@you/plugin}\";",
+      "export const inject = [\"clients\"${2}];",
+      "",
+      "export function apply(ctx: Context) {",
+      "\tctx.clients.handle(\"${3:getState}\", () => ({ ${4:ok: true} }));",
+      "\t$0",
+      "}"
+    ]
+  },
+  "Fuyu window method": {
+    "prefix": "fuyu-handle",
+    "description": "A method the plugin's windows call with ctx.host.call",
+    "body": [
+      "ctx.clients.handle(\"${1:method}\", async (${2:params}: ${3:unknown}, caller) => {",
+      "\t$0",
+      "});"
+    ]
+  },
+  "Fuyu publish": {
+    "prefix": "fuyu-publish",
+    "description": "Send a message to the plugin's windows (ctx.host.on on the other side)",
+    "body": [
+      "ctx.clients.publish(\"${1:topic}\", ${2:data});"
+    ]
+  },
+  "Fuyu command": {
+    "prefix": "fuyu-command",
+    "description": "A command in Fuyu's search; also list it in fuyu.commands in package.json",
+    "body": [
+      "ctx.commands.register(\"${1:id}\", async (${2:args}) => {",
+      "\t$0",
+      "}, { title: { \"zh-CN\": \"${3:标题}\", en: \"${4:Title}\" } });"
+    ]
+  },
+  "Fuyu service": {
+    "prefix": "fuyu-service",
+    "description": "Use one of Fuyu's services; add it to inject",
+    "body": [
+      "const ${1:timers} = ctx.services.get(${2:timersV1});",
+      "${1:timers}.on(\"${3:changed}\", (${4:data}) => {",
+      "\t$0",
+      "});"
+    ]
+  },
+  "Fuyu host test": {
+    "prefix": "fuyu-test",
+    "description": "A test with a real plugin host (fuyu-plugin test)",
+    "body": [
+      "import { assert, createTestHost, test } from \"fuyu-plugin/testing\";",
+      "",
+      "test(\"${1:what it does}\", async (t) => {",
+      "\tconst host = await createTestHost();",
+      "\tt.after(() => host.stop());",
+      "\thost.expectStatus(\"running\");",
+      "\t$0",
+      "});"
+    ]
+  }
+}

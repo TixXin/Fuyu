@@ -8,7 +8,8 @@ import { createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import plugin from "fuyu-shots:client";
 import settingsPlugin from "fuyu-shots:settings";
-import { ALERT_SLOT, Alert, BAR_SLOT, Bar, Boundary, NOTICE_SLOT, Notice, PAGE_SLOT, Page, SETTINGS_SLOT, Settings, applyOf, createWorld, settle } from "fuyu-shots:core";
+import windowPlugin from "fuyu-shots:window";
+import { ALERT_SLOT, Alert, BAR_SLOT, Bar, Boundary, NOTICE_SLOT, Notice, PAGE_SLOT, Page, PluginWindow, SETTINGS_SLOT, Settings, WINDOW_SLOT, applyOf, createWorld, settle } from "fuyu-shots:core";
 
 const TEXT = {
   "zh-CN": {
@@ -18,9 +19,10 @@ const TEXT = {
     collapse: "在浮屿里，这里会收起岛",
     failed: "插件的岛上部分出错了：",
     settingsFailed: "插件的设置部分出错了：",
+    windowFailed: "插件的独立窗口部分出错了：",
     nothing: "这个插件没有岛上页面，也没有收起条上的项。",
-    empty: "这个插件没有能预览的界面：岛上页面、收起条、提醒、通知横条和设置分节都没有。",
-    labels: { [BAR_SLOT]: "收起条", [ALERT_SLOT]: "提醒：收起条上，刘海两翼", [NOTICE_SLOT]: "通知横条", [PAGE_SLOT]: "岛上页面", [SETTINGS_SLOT]: "设置窗口：插件详情的「设置」标签" },
+    empty: "这个插件没有能预览的界面：岛上页面、收起条、提醒、通知横条、设置分节和独立窗口都没有。",
+    labels: { [BAR_SLOT]: "收起条", [ALERT_SLOT]: "提醒：收起条上，刘海两翼", [NOTICE_SLOT]: "通知横条", [PAGE_SLOT]: "岛上页面", [SETTINGS_SLOT]: "设置窗口：插件详情的「设置」标签", [WINDOW_SLOT]: "独立窗口（ctx.windows 打开的）" },
   },
   en: {
     missing: (name) => "The sample data does not answer " + name,
@@ -29,13 +31,14 @@ const TEXT = {
     collapse: "In Fuyu, this collapses the island",
     failed: "The plugin's island part failed: ",
     settingsFailed: "The plugin's settings part failed: ",
+    windowFailed: "The plugin's window part failed: ",
     nothing: "This plugin has no island page and no item on the collapsed bar.",
-    empty: "This plugin has nothing to preview: no island page, collapsed item, alert, notice or settings section.",
-    labels: { [BAR_SLOT]: "Collapsed bar", [ALERT_SLOT]: "Alert: on the collapsed bar, on the notch wings", [NOTICE_SLOT]: "Notice strip", [PAGE_SLOT]: "Island page", [SETTINGS_SLOT]: "Settings window: the Settings tab of the plugin's details" },
+    empty: "This plugin has nothing to preview: no island page, collapsed item, alert, notice, settings section or plugin window.",
+    labels: { [BAR_SLOT]: "Collapsed bar", [ALERT_SLOT]: "Alert: on the collapsed bar, on the notch wings", [NOTICE_SLOT]: "Notice strip", [PAGE_SLOT]: "Island page", [SETTINGS_SLOT]: "Settings window: the Settings tab of the plugin's details", [WINDOW_SLOT]: "Plugin windows (opened with ctx.windows)" },
   },
 };
 const ISLAND_SLOTS = [BAR_SLOT, ALERT_SLOT, NOTICE_SLOT, PAGE_SLOT];
-const VIEWS = { [BAR_SLOT]: Bar, [ALERT_SLOT]: Alert, [NOTICE_SLOT]: Notice, [PAGE_SLOT]: Page };
+const VIEWS = { [BAR_SLOT]: Bar, [ALERT_SLOT]: Alert, [NOTICE_SLOT]: Notice, [PAGE_SLOT]: Page, [WINDOW_SLOT]: PluginWindow };
 const text = TEXT[shot.locale] ?? TEXT.en;
 const data = sample && typeof sample === "object" ? sample : {};
 let hide = null;
@@ -57,7 +60,7 @@ function fit() {
   window.parent.postMessage({ fuyuTry: { width: Math.ceil(box.right + 16), height: Math.ceil(box.bottom + 16) } }, "*");
 }
 
-const world = createWorld(data, { live: mode.live, onMissing: (name) => toast(text.missing(name)), onNote: (key) => toast(text[key]) });
+const world = createWorld(data, { live: mode.live, host: mode.live ? shot.host : null, onMissing: (name) => toast(text.missing(name)), onNote: (key) => toast(text[key]) });
 const report = (value) => {
   window.__fuyuShots = {
     ...value,
@@ -87,16 +90,17 @@ function boardGroups() {
   const of = (window, slot) => world.registered.filter((entry) => entry.window === window && entry.name === slot);
   const groups = ISLAND_SLOTS.map((slot) => ({ slot, entries: of("island", slot) }));
   groups.push({ slot: SETTINGS_SLOT, entries: of("settings", SETTINGS_SLOT) });
+  groups.push({ slot: WINDOW_SLOT, entries: of("plugin-window", WINDOW_SLOT) });
   return groups.filter((group) => group.entries.length > 0);
 }
 
-function boardView(groups, onError, onSettingsError) {
+function boardView(groups, onError, onSettingsError, onWindowError) {
   return groups.map(({ slot, entries }) =>
     h(
       "div",
       { key: slot, className: "fuyu-try__group", "data-board": slot },
       h("p", { className: "fuyu-try__label" }, text.labels[slot]),
-      slot === SETTINGS_SLOT ? h(Settings, { items: entries, onError: onSettingsError }) : entries.map((entry, index) => h(Boundary, { key: index, onError }, h(VIEWS[slot], { item: entry.item }))),
+      slot === SETTINGS_SLOT ? h(Settings, { items: entries, onError: onSettingsError }) : entries.map((entry, index) => h(Boundary, { key: index, onError: slot === WINDOW_SLOT ? onWindowError : onError }, h(VIEWS[slot], { item: entry.item }))),
     ),
   );
 }
@@ -115,6 +119,7 @@ async function start(present, exported, window, failed) {
 async function main() {
   if (!(await start(mode.island, plugin, "island", text.failed))) return;
   if (mode.board && !(await start(mode.settings, settingsPlugin, "settings", text.settingsFailed))) return;
+  if (mode.board && !(await start(mode.pluginWindow, windowPlugin, "plugin-window", text.windowFailed))) return;
   const groups = mode.board ? boardGroups() : null;
   const entries = mode.board ? null : tryEntries();
   if (mode.board ? groups.length === 0 : entries.length === 0) return fail(mode.board ? text.empty : text.nothing);
@@ -126,7 +131,7 @@ async function main() {
     fail(prefix + failure);
   };
   const onError = failWith(text.failed);
-  const children = mode.board ? boardView(groups, onError, failWith(text.settingsFailed)) : entries.map((entry) => h(Boundary, { key: entry.name, onError }, entry.name === PAGE_SLOT ? h(Page, { item: entry.item }) : h(Bar, { item: entry.item })));
+  const children = mode.board ? boardView(groups, onError, failWith(text.settingsFailed), failWith(text.windowFailed)) : entries.map((entry) => h(Boundary, { key: entry.name, onError }, entry.name === PAGE_SLOT ? h(Page, { item: entry.item }) : h(Bar, { item: entry.item })));
   createRoot(stage).render(h("div", { className: "fuyu-try" + (mode.board ? " fuyu-try--board" : "") }, children));
   const slots = mode.board ? groups.map((group) => group.slot) : entries.map((entry) => entry.name);
   if (!mode.live) {
