@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-11 | Mac | #1967 | 10 | 约 1 小时 40 分 | 1 小时 50 分 | 4 | 8a709a6fb（E119.20）让 plugin-base 引了 react-dom，边界测试挂，作者补 c7651ef4f；d848a5be8（D202）任务文件用了不允许的标题，推手补 ddacf93b3；之后 rust-macos 两次排不到 GitHub Mac 机器被取消，改 `--unverified` 推，PR 的 CI 上 rust-macos 过了才合入 | 无 |
+| 2026-12-11 | Mac | — | 2 | 约 10 分 | 9 分 | 1 | mq:verify d848a5be8 没过：verify、ci；这一批到 d848a5be8，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-11T15-57-41-407Z-d848a5be8.log | autoland |
 | 2026-12-11 | Mac | #1964 | 3 | 约 10 分 | 20 分 | 1 | 无 | 0aad9ca2f 改 Rust，先验后推；合入后 mobile-bridge 0.10.0 上架 TixXin/fuyu-plugins#78 已合入 |
 | 2026-12-11 | Mac | #1962 | 8 | 约 28 分 | 30 分 | 2 | autoland 首轮回归页挂一次，推手重跑过；22c21f7ee 改 Rust 窗口逻辑，先验后推 | 合入前官方插件上架 PR TixXin/fuyu-plugins#77（mobile-bridge 0.8.0、antigravity-approval 0.3.0）已合入 |
 | 2026-12-11 | Mac | — | 8 | 约 44 分 | 20 分 | 1 | mq:verify 602e02be0 没过：regression；这一批到 602e02be0，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-11T15-06-56-672Z-602e02be0.log | autoland |
