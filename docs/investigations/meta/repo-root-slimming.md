@@ -17,7 +17,7 @@
 ## 现状盘点
 
 - `scripts/` 顶层受版本管理的文件 39 个（另有一个未跟踪的 `.DS_Store`，删掉即可）：12 个 `check-*.mjs`、7 个 `*-allowlist.json`、`app-dirs.mjs`、4 个 `build-*.mjs`，以及 `agent-harness-gate.mjs`、`agent-prices.mjs`、`dev-integrity.mjs`、`downloads.mjs`、`install-git-hooks.mjs`、`land-check.mjs`、`machine-name.mjs`、`prune-build-cache.mjs`、`regression-contrast.mjs`、`run-regression.mjs`、`settings-search-index.mjs`、`signing-dir.mjs`、`stop-running-island.mjs`、`test-changed.mjs`、`verify-first-run-notifications.ps1`。
-- 按文件名在全仓库搜到的引用：约 400 行、185 个文件。其中文档 88 个（44 个在 `docs/tasks/0-archive/`、`docs/architecture/history/`、`docs/releases/`，建议不改，理由见「需要拍板」第 8 条），代码、测试、配置和脚本自身 97 个。
+- 按文件名在全仓库搜到的引用：约 400 行、185 个文件。其中文档 88 个（44 个在 `docs/tasks/0-archive/`、`docs/architecture/history/`、`docs/releases/`，建议不改，理由见「已定的决定」第 8 条），代码、测试、配置和脚本自身 97 个。
 - `.githooks/` 三个钩子（`commit-msg`、`pre-commit`、`pre-push`），模式都是 `100755`，内容只调 `node scripts/mq/mq.mjs check-*`，不引用自身位置。
 - 根 `dist/` 是 `pnpm build`（`vite build --config src/desktop/ui/vite.config.ts`，Vite 根目录是仓库根，`outDir` 用默认值 `dist`）的产物。
 
@@ -120,7 +120,7 @@
 | 去向 | 文件 | 说明 |
 |---|---|---|
 | `scripts/check/`（新建，20 个） | 12 个 `check-*.mjs`、7 个 `*-allowlist.json`、`app-dirs.mjs` | 对上 `tests/scripts/check/` |
-| `scripts/build/`（新建，11 个） | `build-app-macos`、`build-dirs`、`build-exe`、`build-load`、`prune-build-cache`、`signing-dir`、`stop-running-island`、`dev-integrity`、`settings-search-index`、`agent-prices`、`verify-first-run-notifications.ps1` | 对上 `tests/scripts/build/`；`dev-integrity` 的测试现在在 `tests/scripts/mq/`，见「需要拍板」第 1 条 |
+| `scripts/build/`（新建，11 个） | `build-app-macos`、`build-dirs`、`build-exe`、`build-load`、`prune-build-cache`、`signing-dir`、`stop-running-island`、`dev-integrity`、`settings-search-index`、`agent-prices`、`verify-first-run-notifications.ps1` | 对上 `tests/scripts/build/`；`dev-integrity` 的测试现在在 `tests/scripts/mq/`，见「已定的决定」第 1 条 |
 | `scripts/regression/`（已有） | `run-regression`、`regression-contrast`、`test-changed` | 对上 `tests/scripts/regression/` |
 | `scripts/mq/`（已有） | `land-check`、`machine-name` | 对上 `tests/scripts/mq/`；进了受保护路径，见第 4 条 |
 | `scripts/release/`（已有） | `downloads` | 见第 2 条 |
@@ -261,14 +261,18 @@ git grep -nE "scripts/(a11y-allowlist|agent-harness-gate|agent-prices|app-dirs|b
 3. **第 3 步**（`scripts/` 归零）：最后做，挑安静时段，先通知其他会话。建议仍是一个提交（`package.json`、`overview.md`、`ci.yml` 每个子目录都要碰，拆开反而三次冲突），用上面的自检命令确认无遗漏。如果想好审，可以拆成「`check/`」「`build/`」「其余并入已有目录」三个纯搬迁提交，但要在同一批里推。
 4. 改行为的事（受保护路径要不要加 `scripts/githooks/`、删不删 `agent-harness-gate.mjs`）放在第 3 步之后单独提交。
 
-## 需要用户拍板的点
+## 已定的决定
 
-1. **`dev-integrity.mjs` 放哪**：方案说进 `build/`（开发进程保护），但它的测试在 `tests/scripts/mq/dev-integrity.test.mjs`，`tests/scripts/README.md` 也把它列在 `mq/`。建议进 `build/`，测试原地不动（`README.md` 的约定是「名字对得上」，不强求同名目录），或者把测试一起挪到 `tests/scripts/build/`。
-2. **`downloads.mjs` 进 `release/`**：会落进 `gate/rules.mjs:49` 的 `scripts/release/` 规则，以后直接 `node` 跑它会被要求先加载 `fuyu-release` skill（`pnpm dls` 不受影响），也会变成受保护路径。可接受就进 `release/`，不想要这个摩擦就进 `build/`。
-3. **`agent-harness-gate.mjs`**：只剩一行转调 `gate/gate.mjs`，`.claude/settings.json` 早已直接登记 `gate/gate.mjs`，全仓库只有文档提到它。建议搬迁时先挪进 `gate/`，再单独一个提交删掉；或者直接删（不算纯搬迁）。
-4. **`land-check.mjs`、`machine-name.mjs` 进 `mq/` 后变成受保护路径**：以后改它们，autoland 都要等审 diff、先验证。`land-check` 本来就是合入门禁，进受保护路径合理；`machine-name` 被 `tasks.mjs` 也在用，要不要换个地方（比如留在 `mq/` 但接受受保护）请定。
-5. **`scripts/githooks/` 要不要加进受保护路径**：现在 `.githooks/` 不受保护，挪进 `scripts/githooks/` 后也不在正则里。建议加（钩子是本地护栏），但这是改行为，单独提交改 `autolandPlan.mjs:2` 和 AGENTS.md 的受保护路径说明。
-6. **安装脚本放哪**：建议 `scripts/githooks/install-git-hooks.mjs`（和钩子一起）；也可以放 `scripts/mq/`（测试已在 `tests/scripts/mq/`），但那样又是受保护路径。
-7. **`.gitignore` 不改**：方案里列了它，但现有的 `dist` 已覆盖新位置，建议不动。
-8. **归档文档不改**：`docs/tasks/0-archive/`、`docs/architecture/history/`、`docs/releases/` 里 44 个文件提到旧路径，是历史记录（`check:doc-links` 本来就跳过 `0-archive/` 和 `releases/`，`history/` 里也没有指向这些文件的 Markdown 链接），建议保持原样；只改正在用的文档。
-9. **第 3 步一个提交还是三个**（见「建议的执行顺序」第 3 条）。
+2026-12-10 用户定：九个点都按推荐来。
+
+1. **`dev-integrity.mjs` 进 `scripts/build/`**，测试 `tests/scripts/mq/dev-integrity.test.mjs` 原地不动。
+2. **`downloads.mjs` 进 `scripts/release/`**：接受直接 `node` 跑它要先加载 `fuyu-release` skill（`pnpm dls` 不受影响），也接受它变成受保护路径。
+3. **`agent-harness-gate.mjs`** 第 3 步先挪进 `scripts/gate/`，第 3 步之后另开一个提交删掉（顺手改 `docs/research/agent/project-skills.md` 的两个链接）。
+4. **`land-check.mjs`、`machine-name.mjs` 进 `scripts/mq/`**，接受以后改它们按受保护路径走（autoland 等审 diff、先验证）。
+5. **`scripts/githooks/` 加进受保护路径**：第 3 步之后单独一个提交，改 `scripts/mq/autolandPlan.mjs:2` 的 `PROTECTED`、对应测试和 AGENTS.md 里受保护路径的说明。
+6. **安装脚本放 `scripts/githooks/install-git-hooks.mjs`**，测试留在 `tests/scripts/mq/install-git-hooks.test.mjs`。
+7. **`.gitignore` 不改**。
+8. **归档文档不改**：`docs/tasks/0-archive/`、`docs/architecture/history/`、`docs/releases/` 保持原样，只改正在用的文档。
+9. **第 3 步做成一个提交**，用「完整性自检」里的两条命令确认没有遗漏。
+
+执行顺序仍是：第 1 步 → 第 2 步 → 第 3 步 → 删 `agent-harness-gate.mjs` → `scripts/githooks/` 进受保护路径。每一步都单独推一批。
