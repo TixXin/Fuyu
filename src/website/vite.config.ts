@@ -11,8 +11,8 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": resolve(__dirname, "src"),
-      "@brands": resolve(__dirname, "../assets/brands"),
-      "@sounds": resolve(__dirname, "../assets/sounds/thumb-piano"),
+      "@brands": resolve(__dirname, "../desktop/ui/assets/brands"),
+      "@sounds": resolve(__dirname, "../desktop/ui/assets/sounds/thumb-piano"),
       "@docs-assets": docsAssetsDir,
     },
   },

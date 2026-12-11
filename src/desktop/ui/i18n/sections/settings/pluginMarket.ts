@@ -5,7 +5,7 @@ export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
 export type PluginCapabilityKind = "replaces" | "reads" | "controls" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
 export type PluginAbility =
   | "app" | "clipboard" | "paste" | "todos" | "editTodos" | "calendar" | "media" | "playback" | "agents" | "transcripts" | "promptAgents" | "accounts" | "fileShelf"
-  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing";
+  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing" | "mcpServers";
 
 export type SettingsPluginMarketText = {
   count: (count: number) => string;
@@ -117,6 +117,7 @@ export type SettingsPluginMarketText = {
     viewer: { label: string; prev: string; next: string; close: string; position: (index: number, total: number) => string };
     platforms: Record<string, string>;
     close: string;
+    beta: { label: string; hint: string; available: (version: string) => string; subscribedNone: string; failed: string; tag: string };
     try: { open: string; openTitle: string; title: string; loading: string; opened: string; none: string; close: string; note: string; theme: { dark: string; light: string }; frameTitle: (name: string) => string };
   };
   capabilities: {
@@ -358,6 +359,7 @@ export const zhCN: SettingsPluginMarketText = {
     loading: "正在读取插件详情…",
     tabsLabel: "插件详情",
     tabs: { readme: "说明", changelog: "更新日志", versions: "版本" },
+    beta: { label: "订阅测试版", hint: "订阅后，这个插件会装和更新到作者发的测试版（版本号带 -beta 这类后缀）。测试版可能不稳定，随时关掉就回到正式版；其他插件不受影响。", available: (version) => `有测试版 v${version}`, subscribedNone: "已订阅，目前没有比正式版更新的测试版", failed: "没能切换，稍后再试", tag: "测试版" },
     noReadme: "作者没有写说明。",
     noChangelog: "作者没有写更新日志。",
     noVersions: "没有版本记录。",
@@ -432,6 +434,7 @@ export const zhCN: SettingsPluginMarketText = {
       arrangeWindows: "移动、改大小、最小化和分屏别的应用的窗口",
       radios: "开关蓝牙和 Wi-Fi",
       typing: "往最前面的应用里打字和按键",
+      mcpServers: "调用你授权的 MCP 服务器",
     },
     usesModules: (list) => `通过 Node 模块 ${list}`,
     note: "按插件清单整理。浮屿不会限制插件只做这些。",
@@ -668,6 +671,7 @@ export const en: SettingsPluginMarketText = {
     loading: "Loading plugin details…",
     tabsLabel: "Plugin details",
     tabs: { readme: "Overview", changelog: "Changelog", versions: "Versions" },
+    beta: { label: "Get beta versions", hint: "While on, this plugin installs and updates to the author's beta builds (versions with a suffix like -beta). Betas can be unstable; turn it off to go back to stable releases. Other plugins are not affected.", available: (version) => `Beta v${version} available`, subscribedNone: "Subscribed; no beta is newer than the stable release yet", failed: "Could not switch, try again later", tag: "Beta" },
     noReadme: "The author didn't write a description.",
     noChangelog: "The author didn't write a changelog.",
     noVersions: "No version history.",
@@ -742,6 +746,7 @@ export const en: SettingsPluginMarketText = {
       arrangeWindows: "move, resize, minimize and snap other apps' windows",
       radios: "turn Bluetooth and Wi-Fi on or off",
       typing: "type and press keys in the app in front",
+      mcpServers: "call the MCP servers you allow",
     },
     usesModules: (list) => `Through the Node modules ${list}`,
     note: "Based on the plugin's manifest. Fuyu doesn't limit plugins to just these.",

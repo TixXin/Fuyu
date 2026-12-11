@@ -4,17 +4,18 @@ export type Title = { "zh-CN"?: string; en?: string } | null;
 export type Target = { plugin: string; surface: string };
 export type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
 
-export type StatusCard = { kind: "status"; title?: string; value: string; caption?: string; icon?: string; tone: Tone };
-export type ListItem = { id: string; title: string; caption?: string; action?: { method: string; label: string } };
-export type ListCard = { kind: "list"; title?: string; items: ListItem[] };
+export type StatusCard = { kind: "status"; title?: string; value: string; caption?: string; icon?: string; tone: Tone; staleAfterMs?: number };
+export type ListItem = { id: string; title: string; caption?: string; icon?: string; action?: { method: string; label: string } };
+export type ListCard = { kind: "list"; title?: string; items: ListItem[]; staleAfterMs?: number };
 export type Control =
   | { kind: "button"; id: string; label: string; method: string }
   | { kind: "toggle"; id: string; label: string; method: string; value: boolean }
   | { kind: "slider"; id: string; label: string; method: string; value: number; min: number; max: number; step: number };
-export type ControlsCard = { kind: "controls"; title?: string; controls: Control[] };
+export type ControlsCard = { kind: "controls"; title?: string; controls: Control[]; staleAfterMs?: number };
 export type Card = StatusCard | ListCard | ControlsCard;
 
-export type SurfaceInfo = Target & { title: Title; card: Card | null; methods: { name: string; level: Level }[]; events: string[]; allowed: Allowed };
+export type SurfaceError = { code: string; message: string };
+export type SurfaceInfo = Target & { title: Title; card: Card | null; methods: { name: string; level: Level }[]; events: string[]; allowed: Allowed; updatedAt: number | null; error: SurfaceError | null };
 export type AuditEntry = { at: number; device: string; plugin: string; level: Level; method: string; outcome: string };
 
 export const BUILTINS = {
@@ -60,10 +61,17 @@ function readItem(value: unknown): ListItem | null {
   if (!id || !title) return null;
   const action = isObject(value.action) && words(value.action.method, 32) && words(value.action.label, 24) ? { method: value.action.method as string, label: (value.action.label as string).slice(0, 24) } : undefined;
   const caption = words(value.caption, 160);
-  return { id, title, ...(caption ? { caption } : {}), ...(action ? { action } : {}) };
+  const icon = words(value.icon, 32);
+  return { id, title, ...(caption ? { caption } : {}), ...(icon ? { icon } : {}), ...(action ? { action } : {}) };
 }
 
 export function readCard(value: unknown): Card | null {
+  const card = readCardBody(value);
+  const stale = isObject(value) ? finite(value.staleAfterMs) : null;
+  return card && stale !== null && stale > 0 ? { ...card, staleAfterMs: stale } : card;
+}
+
+function readCardBody(value: unknown): Card | null {
   if (!isObject(value)) return null;
   const title = words(value.title, 80);
   const head = title ? { title } : {};
@@ -92,6 +100,11 @@ function readTitle(value: unknown): Title {
   return zh || en ? { ...(zh ? { "zh-CN": zh } : {}), ...(en ? { en } : {}) } : null;
 }
 
+function readError(value: unknown): SurfaceError | null {
+  if (!isObject(value) || typeof value.code !== "string") return null;
+  return { code: value.code.slice(0, 32), message: typeof value.message === "string" ? value.message.slice(0, 200) : "" };
+}
+
 export function readSurfaces(listed: unknown): SurfaceInfo[] {
   const surfaces = isObject(listed) && Array.isArray(listed.surfaces) ? listed.surfaces : [];
   return surfaces.flatMap((item): SurfaceInfo[] => {
@@ -106,6 +119,8 @@ export function readSurfaces(listed: unknown): SurfaceInfo[] {
       methods,
       events: Array.isArray(item.events) ? item.events.filter((event): event is string => typeof event === "string") : [],
       allowed: { read: allowed.read === true, write: allowed.write === true, control: allowed.control === true },
+      updatedAt: finite(item.updatedAt),
+      error: readError(item.error),
     }];
   });
 }

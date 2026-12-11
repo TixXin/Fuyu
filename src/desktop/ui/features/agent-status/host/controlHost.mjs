@@ -7,7 +7,8 @@ const MAX_PROMPT_BYTES = 32 * 1024;
 const EFFORT_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/;
 const MODEL_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$/;
 const CAPABILITIES_FIELDS = new Set(["provider", "sessionId"]);
-const SEND_FIELDS = new Set(["provider", "sessionId", "text", "effort", "model", "allowForegroundFallback"]);
+const SEND_FIELDS = new Set(["provider", "sessionId", "text", "effort", "model", "permissionMode", "allowForegroundFallback"]);
+const PERMISSION_MODES = new Set(["default", "acceptEdits", "plan"]);
 const PASSED = new Set(["bad-params", "timeout", "peer-gone", "not-ready"]);
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -48,7 +49,7 @@ export function normalizeCapabilitiesParams(params) {
 
 export function normalizeSendPromptParams(params) {
   if (!isObject(params) || !Object.keys(params).every((key) => SEND_FIELDS.has(key))) {
-    throw controlError("bad-params", "agents.control/v1 sendPrompt takes { provider, sessionId, text, effort?, model?, allowForegroundFallback? }");
+    throw controlError("bad-params", "agents.control/v1 sendPrompt takes { provider, sessionId, text, effort?, model?, permissionMode?, allowForegroundFallback? }");
   }
   const provider = typeof params.provider === "string" ? params.provider.trim() : "";
   const sessionId = typeof params.sessionId === "string" ? params.sessionId.trim() : "";
@@ -73,6 +74,13 @@ export function normalizeSendPromptParams(params) {
     }
     model = params.model.trim();
   }
+  let permissionMode = null;
+  if (params.permissionMode !== undefined && params.permissionMode !== null) {
+    if (!PERMISSION_MODES.has(params.permissionMode)) {
+      throw controlError("bad-params", "agents.control/v1 sendPrompt permissionMode must be default, acceptEdits or plan");
+    }
+    permissionMode = params.permissionMode;
+  }
   if (params.allowForegroundFallback !== undefined && typeof params.allowForegroundFallback !== "boolean") {
     throw controlError("bad-params", "agents.control/v1 sendPrompt allowForegroundFallback must be a boolean");
   }
@@ -82,11 +90,13 @@ export function normalizeSendPromptParams(params) {
     text,
     effort,
     model,
+    permissionMode,
     allowForegroundFallback: params.allowForegroundFallback === true,
   };
 }
 
 function publicCapabilities(probe, matched) {
+  const interrupt = probe.canInterrupt === true ? { canInterrupt: true } : {};
   if (probe.controlTier === "L1" && probe.canSendPrompt) {
     return {
       provider: probe.provider,
@@ -97,6 +107,8 @@ function publicCapabilities(probe, matched) {
       canSendPrompt: true,
       canSwitchEffort: probe.canSwitchEffort === true,
       ...(Array.isArray(probe.effortOptions) && probe.effortOptions.length > 0 ? { effortOptions: [...probe.effortOptions] } : {}),
+      ...(Array.isArray(probe.permissionModes) && probe.permissionModes.length > 0 ? { permissionModes: [...probe.permissionModes] } : {}),
+      ...interrupt,
       needsUnlock: false,
       ...(probe.channel ? { channel: probe.channel } : {}),
     };
@@ -111,6 +123,7 @@ function publicCapabilities(probe, matched) {
       canSendPrompt: true,
       canSwitchEffort: matched.canSwitchEffort === true,
       ...(matched.effortOptions ? { effortOptions: matched.effortOptions } : {}),
+      ...interrupt,
       needsUnlock: matched.needsUnlock === true,
       adapterId: matched.adapter.id,
     };
@@ -123,6 +136,7 @@ function publicCapabilities(probe, matched) {
     canApprove: probe.canApprove === true,
     canSendPrompt: false,
     canSwitchEffort: false,
+    ...interrupt,
     needsUnlock: probe.needsUnlock === true,
   };
 }
@@ -169,6 +183,7 @@ export function provideControlService(ctx, registry = createControlAdapterRegist
           text: normalized.text,
           effort: normalized.effort,
           model: normalized.model,
+          permissionMode: normalized.permissionMode,
         });
         if (l1Result?.accepted === true) {
           return {
@@ -250,6 +265,17 @@ export function provideControlService(ctx, registry = createControlAdapterRegist
           message: String(error?.message ?? error),
         };
       }
+    },
+
+    interrupt: async (params) => {
+      const normalized = normalizeCapabilitiesParams(params);
+      const result = await callRust("agents.control.interrupt", normalized);
+      return {
+        stopped: result?.stopped === true,
+        ...(typeof result?.mode === "string" ? { mode: result.mode } : {}),
+        ...(typeof result?.errorCode === "string" ? { errorCode: result.errorCode } : {}),
+        ...(typeof result?.message === "string" ? { message: result.message } : {}),
+      };
     },
 
     listAdapters: () => ({ adapters: registry.list() }),

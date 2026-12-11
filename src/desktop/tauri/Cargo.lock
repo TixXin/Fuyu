@@ -1945,6 +1945,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tiny_http",
+ "toml 0.8.2",
  "ts-rs",
  "webview2-com",
  "window-vibrancy 0.6.0",

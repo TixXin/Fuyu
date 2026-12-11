@@ -56,7 +56,7 @@ async function rig(t) {
   return { phone, executed, desktopId: desktop.id };
 }
 
-function outboxFor(phone, saved = []) {
+function outboxFor(phone, saved = [], busy) {
   let next = 0;
   const outbox = new Outbox({
     sender: () => {
@@ -66,6 +66,7 @@ function outboxFor(phone, saved = []) {
     desktopId: () => phone.snapshot().paired?.desktop.id ?? null,
     save: (entries) => saved.splice(0, saved.length, ...structuredClone(entries)),
     newId: () => `msg-${++next}-${Math.random().toString(16).slice(2, 8)}`,
+    busy,
   });
   const stop = phone.subscribe(() => {
     if (phone.rpc) void outbox.flush();
@@ -149,4 +150,23 @@ test("after the app restarts, unsent messages wait for a tap instead of going ou
   assert.equal(after.cancel(after.entries()[0].id), true);
   await waitFor(() => after.entries().length === 0);
   assert.deepEqual(executed, ["from yesterday", "new"]);
+});
+
+test("a message sent while the agent is still working waits for the turn to end, without holding up other sessions", async (t) => {
+  const { phone, executed } = await rig(t);
+  const working = new Set(["claudeCode:s1"]);
+  const outbox = outboxFor(phone, [], (provider, sessionId) => working.has(`${provider}:${sessionId}`));
+
+  await outbox.submit(A, { ...A, text: "after this turn" });
+  await outbox.submit(B, { ...B, text: "other session" });
+  await waitFor(() => executed.length === 1);
+  await sleep(50);
+  assert.deepEqual(executed, ["other session"]);
+  assert.equal(outbox.waitsForTurn(A), true);
+  assert.deepEqual(outbox.entries().map((entry) => [entry.params.text, entry.state]), [["after this turn", "queued"]]);
+
+  working.clear();
+  await outbox.flush();
+  await waitFor(() => outbox.entries().length === 0);
+  assert.deepEqual(executed, ["other session", "after this turn"]);
 });

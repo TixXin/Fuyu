@@ -16,6 +16,7 @@ import { stateOf } from "./pluginServiceStatus";
 import { PluginApprovalGrantGroup } from "./PluginApprovalGrantGroup";
 import { PluginPointerGrantGroup } from "./PluginPointerGrantGroup";
 import { PluginNotificationsGroup } from "./PluginNotificationsGroup";
+import { PluginMcpGrantGroup } from "./PluginMcpGrantGroup";
 import { PluginSelectionGrantGroup } from "./PluginSelectionGrantGroup";
 import { PluginSystemGrantGroup } from "./PluginSystemGrantGroup";
 import { PluginWindowRulesGroup } from "./PluginWindowRulesGroup";
@@ -96,6 +97,7 @@ export function PluginOverviewExtras({ entry }: { entry: InstalledEntry }) {
       <PluginSystemGrantGroup plugin={entry.plugin} title={entry.title} />
       <PluginPointerGrantGroup plugin={entry.plugin} title={entry.title} />
       <PluginSelectionGrantGroup plugin={entry.plugin} title={entry.title} />
+      <PluginMcpGrantGroup plugin={entry.plugin} />
       <PluginNotificationsGroup plugin={entry.plugin} />
       <MobileSurfaceGrantGroup plugin={entry.plugin} />
       <PluginWindowRulesGroup plugin={entry.plugin} />

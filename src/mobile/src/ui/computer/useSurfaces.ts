@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { connection, errorCode } from "../../core/connection.ts";
-import { readSurfaces, type SurfaceInfo, type Target } from "../../core/surfaces.ts";
+import { canRefresh } from "../../core/surfaceFreshness.ts";
+import { isBuiltin, readSurfaces, type SurfaceInfo, type Target } from "../../core/surfaces.ts";
 import { useConnection } from "../../core/useConnection.ts";
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -23,6 +24,8 @@ export function useSurfaces() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const ticket = useRef(0);
+  const surfacesRef = useRef<SurfaceInfo[] | null>(null);
+  surfacesRef.current = surfaces;
 
   const load = useCallback(async () => {
     const mine = ++ticket.current;
@@ -46,6 +49,12 @@ export function useSurfaces() {
 
   const reload = useCallback(async () => {
     setRefreshing(true);
+    const current = surfacesRef.current ?? [];
+    await Promise.all(
+      current
+        .filter((item) => !isBuiltin(item.plugin) && item.allowed.read && canRefresh(item.methods))
+        .map((item) => surfaceCall({ plugin: item.plugin, surface: item.surface }, "refresh").catch(() => undefined)),
+    );
     await load();
     setRefreshing(false);
   }, [load]);

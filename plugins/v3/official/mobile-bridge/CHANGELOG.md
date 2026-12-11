@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.11.0
+
+- 插件卡片和声明式视图对齐：第三方插件在清单面板里写 `view: "<命令 id>"`，就能把自己一条「视图命令」的列表直接显示成手机上的列表卡片，条目的主动作（可写档，标了「危险」的算控制档）在手机上点一下就执行，不用再写一份手机卡片。卡片多了「更新于 x 分钟前」，超过 `staleAfterMs`（默认 10 分钟）变灰；手机下拉刷新会调插件声明的 `refresh`；列表卡片条目可带固定图标名；超过 5 条时手机能整页「查看全部」。需要新版手机 App 才显示这些，老手机忽略新字段；需要新版浮屿的 `commands/v1` 视图（没有时视图面板显示更新失败）。
+
+- Plugin cards line up with declarative views: a third-party plugin can write `view: "<command id>"` on a manifest surface and its view command's list is shown on the phone as a list card; each item's main action runs from the phone (write level, or control level when marked destructive), so authors no longer write a second phone card. Cards also show "updated x min ago" and grey out after `staleAfterMs` (10 minutes by default), pull-to-refresh calls the plugin's declared `refresh`, list items can carry a fixed icon name, and lists over five items open a full page. Needs the new phone app to show these (older phones ignore the new fields) and a Fuyu with `commands/v1` views (without it, view surfaces report an error).
+
 ## 0.10.0
 
 - 手机发消息可以带一个编号：同一条消息因为断线重发，电脑上只执行一次（记最近 500 条、24 小时）。配合新版手机 App 的离线排队：没连上时消息先排队，连上后按顺序发出；App 被杀掉重启后，没发出去的消息要点一下才发。不带编号的老手机照旧能用。

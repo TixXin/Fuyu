@@ -5,8 +5,11 @@ use super::host::{dirs, switched_on};
 use super::transcript;
 use crate::system::windows_home_dir;
 
+mod interrupt;
 mod l1;
 mod vscode_bridge;
+
+pub(crate) use interrupt::ControlInterruptResult;
 
 #[cfg(test)]
 mod tests;
@@ -27,6 +30,10 @@ pub(crate) struct ControlProbe {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub(crate) effort_options: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) permission_modes: Option<Vec<String>>,
+    pub(crate) can_interrupt: bool,
     pub(crate) needs_unlock: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -99,6 +106,7 @@ pub(super) fn validate_send_inputs(
     text: &str,
     effort: Option<&str>,
     model: Option<&str>,
+    permission_mode: Option<&str>,
 ) -> Result<(), ServeError> {
     validate_identity(method, provider, session_id)?;
     if text.trim().is_empty() {
@@ -115,6 +123,11 @@ pub(super) fn validate_send_inputs(
     if let Some(model) = model.filter(|value| !value.is_empty()) {
         if !l1::is_safe_model_arg(model) {
             return Err(ServeError::bad_params(method, "model contains invalid characters"));
+        }
+    }
+    if let Some(mode) = permission_mode.filter(|value| !value.is_empty()) {
+        if !l1::is_permission_mode(mode) {
+            return Err(ServeError::bad_params(method, "permissionMode must be default, acceptEdits or plan"));
         }
     }
     Ok(())
@@ -136,6 +149,7 @@ pub(crate) fn send_l1(
     text: String,
     effort: Option<String>,
     model: Option<String>,
+    permission_mode: Option<String>,
 ) -> Result<ControlSendResult, ServeError> {
     switched_on()?;
     validate_send_inputs(
@@ -145,6 +159,7 @@ pub(crate) fn send_l1(
         &text,
         effort.as_deref(),
         model.as_deref(),
+        permission_mode.as_deref(),
     )?;
     let (app_dir, agent_dir) = dirs()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
@@ -159,5 +174,23 @@ pub(crate) fn send_l1(
         &text,
         effort.as_deref(),
         model.as_deref(),
+        permission_mode.as_deref(),
+    ))
+}
+
+#[host_service("agents.control.interrupt")]
+pub(crate) fn interrupt(provider: String, session_id: String) -> Result<ControlInterruptResult, ServeError> {
+    switched_on()?;
+    validate_identity("agents.control.interrupt", &provider, &session_id)?;
+    let (app_dir, agent_dir) = dirs()?;
+    let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
+    Ok(interrupt::interrupt_in(
+        l1::ControlDirs {
+            home: &home_dir,
+            app: &app_dir,
+            agent: &agent_dir,
+        },
+        &provider,
+        &session_id,
     ))
 }

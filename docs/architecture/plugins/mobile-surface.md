@@ -81,6 +81,14 @@
   - 审计和岛上提示：`capture`、`act`、`stop` 照常记审计并在岛上提示；`status`、`windows`、`snapshot` 只读结构、不出画面，授权照查但不记审计（`SurfaceMethod.quiet`），免得一次浏览把最近 100 条挤满。
 - 官方天气插件（1.9.0 起）是第三方面板的示例：清单声明只读面板 `now`（方法 `current`），首选城市天气变了就重新 `register` 一张 `status` 卡片。
 
+- 刷新节奏与状态（`mobile-bridge` 0.11.0 起，E119.24.3）：`surfaces.list()` 的每一项多 `updatedAt`（毫秒时间戳，卡片最近一次更新的时刻；内置面板为 `null`）和可选的 `error`（`{ code, message }`，最近一次更新失败）。卡片可以带 `staleAfterMs`（10 秒到 24 小时，默认 10 分钟，`register` 时随卡片给）；手机显示「更新于 x 分钟前」，超过就变灰、写「已过期」。清单里声明了 `refresh` 方法的面板，手机下拉刷新时会调它（插件做完自己再 `register` 一次）；没声明的不调。`list` 卡片的条目多可选的 `icon`（固定图标名，手机对照表在 `core/surfaceIcons.ts`，认不得的用盒子图标，不接受图片），超过 5 条时手机在卡片底部给「查看全部 n 条」，点开整页显示全部（最多 50 条）。
+- 命令视图上手机（`mobile-bridge` 0.11.0 起，E119.24.3）：清单面板写 `view: "<命令 id>"`（该命令必须在同一插件的 `fuyu.commands` 里且 `mode: "view"`），不写 `methods` / `events`，可选 `staleAfterMs`。网关用 `commands/v1` 的 `view` 取数据（`mobile-bridge` 的可选注入 `commands/v1`；旧版浮屿没有视图时面板的 `error.code` 是 `UNAVAILABLE`），只认 `list` 视图（别的类型回 `error.code: "UNSUPPORTED_VIEW"`，手机提示画不了），裁剪成 `list` 卡片：条目标题、副标题加最多 3 个附件文字拼成一行说明（最多 160 字）、图标名、最多 50 条（按节顺序，条目 id 超过 64 字或重复的跳过）、卡片标题取视图的 `navigationTitle`。每条只收一个主动作：`primary` 的，没有就第一个，跳过宿主自己做的 `copy` / `openUrl`。
+  - 网关替这个面板提供三个方法：`refresh`（只读，重取视图，回 `{ updatedAt, card, error? }`）、`run`（可写，参数 `{ id }`，对这条的主动作发 `commands/v1.action`，回 `{ ok: true, message? }`）、`runDanger`（控制，同 `run` 但只对 `style: "destructive"` 的主动作；用错的方法回 `BAD_PARAMS`）。面板声明的 `level` 是上限：`read` 只有 `refresh`，`write` 加 `run`，`control` 再加 `runDanger`。三档授权沿用现有的授权表、限速、审计和岛上提示，`view` 面板不用额外授权。错误码：`NOT_FOUND`（条目已不在视图里、或没有动作）、`TIMEOUT`、`FAILED`，`UNSUPPORTED_VIEW`。
+  - `surfaces.list()` 先给缓存的卡片（第一次是 `null`），距上次更新超过 15 秒就在后台重取，卡片或错误变了发 `{ list: true }` 让手机重新列；手机下拉刷新走 `refresh`。视图用同一个 `viewId` 一直开着，面板消失或插件停用时 `closeView`。网关不为视图面板开订阅事件。`register` 一个带 `view` 的面板会被拒绝（`bad-params`）。
+  - 清单校验（`@fuyu/plugin-manifest`）：`view` 指向的命令不存在回 `unknown-command`，不是 `view` 模式回 `not-view`；同时写 `methods` 或 `events` 回 `view-methods` / `view-events`；`staleAfterMs` 只给带 `view` 的面板用，范围 10000–86400000。
+  - 向后兼容：旧岛屿不认 `view`（`methods` 为空的面板列不出来），旧手机 App 不认新字段（`updatedAt`、`error`、`staleAfterMs`、条目 `icon`）就当没有。
+- 卡片词汇的共用类型（`SurfaceCard`、`SurfaceStatusCard`、`SurfaceListCard`、`SurfaceControlsCard`，在 `@fuyu/plugin-services` 的 `fuyuMobile.d.mts`，别名到 `MobileCard*`）：手机和以后的托盘卡片共用，字段原样保留，只加不改。
+
 内置功能（剪贴板、音乐、系统、计时器、文件中转、动作、日历）由 `mobile-bridge` 自带的适配器直接调用对应服务，不需要那些插件改代码。现在 `handlers.ts` 里待办那一套手写接口，之后也可以搬成一个适配器，但不急，搬迁和改写分开提交。
 
 ### 2. 第三方插件怎么上手机

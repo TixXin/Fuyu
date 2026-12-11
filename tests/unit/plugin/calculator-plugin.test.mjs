@@ -18,7 +18,7 @@ import { describeChain, lookupTitle } from "../../../plugins/v3/official/calcula
 import { annuity, combinedLoan, equalPrincipal } from "../../../plugins/v3/official/calculator/src/loan.ts";
 import { DEFAULT_SETTINGS, TABS, mergePrefs, normalizeSettings, normalizePrefs, pushHistory } from "../../../plugins/v3/official/calculator/src/model.ts";
 import { formatInBase, parseInBase } from "../../../plugins/v3/official/calculator/src/radix.ts";
-import { calculate } from "../../../plugins/v3/official/calculator/src/searchSource.ts";
+import { calculate, calculatorSearchSource, searchCalculator } from "../../../plugins/v3/official/calculator/src/searchSource.ts";
 import { parseQuery, resolveUnit } from "../../../plugins/v3/official/calculator/src/query.ts";
 import { bonusTax, salaryTax } from "../../../plugins/v3/official/calculator/src/tax.ts";
 import { UNITS, convertUnit } from "../../../plugins/v3/official/calculator/src/units.ts";
@@ -327,4 +327,35 @@ test("C191.5 the unified search answers sums and conversions, copies the plain n
   assert.equal(wanted, 1);
   for (const text of ["2024", "vsc", "微信", "1/0", ""]) assert.deepEqual(answer(text), [], text);
   assert.equal(calculate("1+1", "en", env)[0].subtitle, "Result · Enter to copy");
+});
+
+test("C191.7 a currency search with no saved rates waits for the rates download, and a failed download gives nothing without asking a third time", async () => {
+  let rates = {};
+  let asked = 0;
+  const env = {
+    digits: () => 10,
+    rates: () => rates,
+    wantRates: () => {
+      asked += 1;
+      return Promise.resolve().then(() => void (rates = { USD: 1, CNY: 7 }));
+    },
+  };
+  const source = calculatorSearchSource(env);
+  assert.ok(Array.isArray(source.search({ text: "1+2", locale: "zh-CN" })), "sums still answer at once");
+  const found = await source.search({ text: "100 usd to cny", locale: "en" });
+  assert.deepEqual(found.map((item) => [item.title, item.copy]), [["100 usd to cny = 700.00 CNY", "700.00"]]);
+  assert.equal(asked, 2);
+  assert.ok(Array.isArray(source.search({ text: "100 usd to cny", locale: "en" })), "with rates saved the answer comes at once");
+
+  let failed = 0;
+  const offline = { digits: () => 10, rates: () => ({}), wantRates: () => Promise.resolve(void (failed += 1)) };
+  assert.deepEqual(await searchCalculator("100 usd to cny", "zh-CN", offline), []);
+  assert.equal(failed, 2);
+  const rejected = () => {
+    const promise = Promise.reject(new Error("offline"));
+    promise.catch(() => undefined);
+    return promise;
+  };
+  const broken = { digits: () => 10, rates: () => ({}), wantRates: rejected };
+  assert.deepEqual(await searchCalculator("100 usd to cny", "zh-CN", broken), []);
 });

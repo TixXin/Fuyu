@@ -1,0 +1,129 @@
+.tray-pcards {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 232px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-top: 1px solid var(--tray-line);
+  padding-top: 8px;
+}
+
+.tray-pcards::-webkit-scrollbar {
+  display: none;
+}
+
+.tray-pcard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--tray-tile);
+  min-width: 0;
+}
+
+.tray-pcard__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tray-pcard__name,
+.tray-pcard__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.tray-pcard__from,
+.tray-pcard__caption {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--tray-fg3);
+}
+
+.tray-pcard__status {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.tray-pcard__value {
+  font-size: 22px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tray-pcard__value--accent {
+  color: var(--tray-accent);
+}
+
+.tray-pcard__value--success {
+  color: var(--tray-running);
+}
+
+.tray-pcard__value--warning {
+  color: var(--tray-waiting);
+}
+
+.tray-pcard__value--danger {
+  color: var(--tray-danger);
+}
+
+.tray-pcard__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tray-pcard__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tray-pcard__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.tray-pcard__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tray-card .tray-pcard__button {
+  flex: none;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--tray-tile-hover);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tray-card .tray-pcard__button:hover {
+  background: var(--tray-accent);
+  color: var(--tray-on-accent);
+}

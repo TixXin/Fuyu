@@ -123,7 +123,7 @@ fn unix_install_dirs(home: Option<&Path>, shell_dirs: &[PathBuf]) -> Vec<PathBuf
 }
 
 #[cfg(unix)]
-pub(super) fn child_path() -> OsString {
+pub(crate) fn child_path() -> OsString {
     let own = env::var_os("PATH");
     let home = crate::system::windows_home_dir().ok();
     compose_child_path(own.as_deref(), home.as_deref(), login_shell_path())

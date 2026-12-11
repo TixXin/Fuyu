@@ -2,16 +2,18 @@ import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useTheme } from "../../theme/useTheme.ts";
 import { FoldText } from "./FoldText.tsx";
+import { Markdown } from "./markdown/Markdown.tsx";
 import { ThinkingRow } from "./ThinkingRow.tsx";
 import { ToolCard } from "./ToolCard.tsx";
 
 export type ToolResultBlock = { kind: "toolResult"; callId?: string; name?: string; output: string; isError: boolean; truncated: boolean; exitCode?: number; durationMs?: number; added?: number; removed?: number };
-export type ToolBlock = { kind: "tool"; name: string; input?: string; result?: ToolResultBlock };
+export type ToolEdit = { path: string; oldText?: string; newText?: string; patch?: string };
+export type ToolBlock = { kind: "tool"; name: string; input?: string; edit?: ToolEdit; result?: ToolResultBlock };
 
 export type Block =
   | { kind: "text"; text: string }
   | { kind: "thinking"; summary: string }
-  | { kind: "toolUse"; callId?: string; name: string; input?: string }
+  | { kind: "toolUse"; callId?: string; name: string; input?: string; edit?: ToolEdit }
   | ToolResultBlock
   | ToolBlock
   | { kind: "approval"; text: string }
@@ -19,7 +21,7 @@ export type Block =
 
 export type Message = { id: string; seq: number; role: string; blocks: Block[]; model?: string; timestamp?: number };
 
-function BlockView({ block, mine }: { block: Block; mine: boolean }) {
+function BlockView({ block, mine, fresh }: { block: Block; mine: boolean; fresh: boolean }) {
   const palette = useTheme();
   const ink = mine ? palette.onInk : palette.text;
   switch (block.kind) {
@@ -27,9 +29,7 @@ function BlockView({ block, mine }: { block: Block; mine: boolean }) {
       return mine ? (
         <FoldText text={block.text.trim()} lines={10} style={[styles.text, { color: ink }]} linkColor={palette.onInk} />
       ) : (
-        <Text selectable style={[styles.text, { color: ink }]}>
-          {block.text.trim()}
-        </Text>
+        <Markdown text={block.text.trim()} paced={fresh} />
       );
     case "thinking":
       return block.summary.trim() ? <ThinkingRow summary={block.summary.trim()} /> : null;
@@ -50,7 +50,7 @@ function isTool(block: Block): boolean {
   return block.kind === "tool" || block.kind === "toolUse" || block.kind === "toolResult" || block.kind === "thinking";
 }
 
-export const MessageView = memo(function MessageView({ message }: { message: Message }) {
+export const MessageView = memo(function MessageView({ message, fresh = false }: { message: Message; fresh?: boolean }) {
   const palette = useTheme();
   const mine = message.role === "user";
   const blocks = message.blocks;
@@ -66,7 +66,7 @@ export const MessageView = memo(function MessageView({ message }: { message: Mes
         ]}
       >
         {blocks.map((block, index) => (
-          <BlockView key={index} block={block} mine={mine && !bare} />
+          <BlockView key={index} block={block} mine={mine && !bare} fresh={fresh} />
         ))}
       </View>
     </View>

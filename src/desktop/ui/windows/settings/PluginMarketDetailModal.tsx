@@ -8,6 +8,7 @@ import { PluginMarketDetailTabBody } from "./PluginMarketDetailTabs";
 import { OfficialMark } from "./OfficialMark";
 import { iconSources } from "./pluginIconSources";
 import { PluginLogo } from "./PluginLogo";
+import { PluginMarketBeta } from "./PluginMarketBeta";
 import { PluginMarketDialog } from "./PluginMarketDialog";
 import { PluginMarketShots } from "./PluginMarketShots";
 import { PluginMarketTry } from "./PluginMarketTry";
@@ -167,6 +168,7 @@ export function PluginMarketDetailModal({ plugin, curated = false, isNew = false
                   <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
                 ))}
               </dl>
+              <PluginMarketBeta plugin={plugin} />
               {links.length > 0 ? (
                 <div className="market-detail__links">
                   {links.map(({ key, url }) => (

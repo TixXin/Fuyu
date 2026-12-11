@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
+import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, HOST_SLOTS, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
 import { isValidRange, satisfies } from "@fuyu/plugin-manifest";
 import { review } from "@fuyu/plugin-review";
 import { APP_ENGINE, APP_LATEST_VERSION } from "./app/engines.mjs";
@@ -15,7 +15,7 @@ import { checkCommandViews } from "./commandViews.mjs";
 import { checkProcess } from "./processCheck.mjs";
 import { checkKeyBindings } from "./lint/keys.mjs";
 
-const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
+const KNOWN_SLOTS = Object.freeze([...Object.keys(SLOTS), ...HOST_SLOTS]);
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
 const STILL_EXPERIMENTAL = new Set([...EXPERIMENTAL_SERVICES, ...Object.values(EXPERIMENTAL_MODULES)]);
 const STABLE_NAMES = new Set([...stableNames(), ...Object.keys(SLOTS).filter((slot) => SLOTS[slot].experimental !== true)].filter((name) => !STILL_EXPERIMENTAL.has(name)));
@@ -50,6 +50,7 @@ function checkInterfaces(pkg, appKey, allowExperimental) {
   if (Array.isArray(app.slots)) {
     app.slots.forEach((slot, index) => {
       if (typeof slot !== "string" || slot.trim() === "") return;
+      if (HOST_SLOTS.includes(slot)) return;
       if (Object.hasOwn(SLOTS, slot)) {
         if (SLOTS[slot].experimental === true) {
           if (allowExperimental && experimental.has(slot)) return;
@@ -146,7 +147,7 @@ function checkAccounts(pkg, appKey) {
   ];
 }
 
-const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "computer-control/v1", "input/v1", "mobile-grants/v1", "pointer-monitor/v1", "system-control/v1"]);
+const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "computer-control/v1", "input/v1", "mcp.client/v1", "mobile-grants/v1", "pointer-monitor/v1", "system-control/v1"]);
 const SYSTEM_WRITE_RULES = [
   { permission: "system:audio", pattern: /\.\s*(?:setVolume|setMuted|setAudioOutput)\s*\(/, label: "audio control" },
   { permission: "system:display", pattern: /\.\s*setBrightness\s*\(/, label: "display brightness control" },
@@ -259,6 +260,13 @@ function checkPrivilegedServices(dir, pkg, appKey) {
   }
   if ((usesInput || inject.includes("input/v1")) && !permissions.includes("input:simulate")) {
     errors.push({ path: `${appKey}.permissions`, code: "input-permission", message: `using input/v1 requires "input:simulate" in ${appKey}.permissions` });
+  }
+  const usesMcpClient = /\bmcpClientV1\b|["']mcp\.client\/v1["']/.test(sources);
+  if (usesMcpClient && !inject.includes("mcp.client/v1")) {
+    errors.push({ path: `${appKey}.inject`, code: "mcp-client-inject", message: `code uses mcp.client/v1: add "mcp.client/v1" to ${appKey}.inject.required or ${appKey}.inject.optional` });
+  }
+  if ((usesMcpClient || inject.includes("mcp.client/v1")) && !permissions.includes("mcp:client")) {
+    errors.push({ path: `${appKey}.permissions`, code: "mcp-client-permission", message: `using mcp.client/v1 requires "mcp:client" in ${appKey}.permissions` });
   }
   const usesPointerMonitor = /\bpointerMonitorV1\b|["']pointer-monitor\/v1["']/.test(sources);
   const injectsPointerMonitor = inject.includes("pointer-monitor/v1");

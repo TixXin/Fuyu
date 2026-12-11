@@ -77,6 +77,7 @@
 | `get_plugin_host_connection` / `HostConnection` | `token` | 每次启动随机、不落盘，窗口连宿主用 |
 | `get_cc_connect_feishu_setup` / `FeishuProgress` | `qr`、`url` | 给用户扫的一次性登录码 |
 | Rust 宿主方法 `pluginKernel.secretGet` / `PluginSecretValue` | `value` | E81（2026-11-20）：插件经 `secrets/v1` 取自己存的密钥，只回给宿主内核、再交给这个插件的宿主部分（Node），要它自己拼请求；不经 Tauri 命令、不到任何窗口，窗口调 `secrets/v1` 回 `forbidden` |
+| Rust 宿主方法 `mcpClient.connect` / `HostMcpConnection` | `env`、`headers` | E119.26（2026-12-11）：用户在设置里给 MCP 服务器配的环境变量和请求头（标成密钥的存在凭据服务 `com.tixxin.fuyu.mcp`），连接时解开交给内置插件 `ai-services` 的宿主部分（只有内置插件能 `ctx.rust.call`），它拿去拉起 stdio 进程或给自己存下的地址发请求（不跟重定向）；不回给调用 `mcp.client/v1` 的插件，不经 Tauri 命令、不到任何窗口；设置窗口的 `get_mcp_servers` 只回 `secret: true`、不回值 |
 
 ## 怎么守住
 

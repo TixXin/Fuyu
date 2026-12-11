@@ -47,7 +47,7 @@ export function serviceSources(list) {
       .filter((source) => isObject(source) && typeof source.id === "string")
       .map((source) => ({
         id: source.id,
-        kind: source.kind === "caldav" ? "caldav" : "ics",
+        kind: source.kind === "caldav" || source.kind === "microsoftGraph" ? source.kind : "ics",
         name: String(source.name ?? ""),
         host: String(source.host ?? ""),
       })),

@@ -302,6 +302,7 @@
               "computer:read",
               "computer:control",
               "input:simulate",
+              "mcp:client",
               "selection:read",
               "windows:read",
               "windows:write",
@@ -354,8 +355,7 @@
                 "type": "object",
                 "required": [
                   "id",
-                  "level",
-                  "methods"
+                  "level"
                 ],
                 "properties": {
                   "id": {
@@ -368,6 +368,17 @@
                       "write",
                       "control"
                     ]
+                  },
+                  "view": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A command of this plugin with mode view; its list view is shown on the phone as a list card"
+                  },
+                  "staleAfterMs": {
+                    "type": "integer",
+                    "minimum": 10000,
+                    "maximum": 86400000,
+                    "description": "For view surfaces: when the phone greys the card out"
                   },
                   "methods": {
                     "type": "array",

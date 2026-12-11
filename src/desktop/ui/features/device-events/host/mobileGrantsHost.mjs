@@ -111,7 +111,14 @@ export function declaredSurfaces(ctx) {
     plugins.push({
       plugin: id,
       displayName: isObject(meta.displayName) ? meta.displayName : null,
-      surfaces: surfaces.map((surface) => ({ id: surface.id, level: surface.level, methods: [...surface.methods], events: [...(surface.events ?? [])] })),
+      surfaces: surfaces.map((surface) => ({
+        id: surface.id,
+        level: surface.level,
+        methods: [...surface.methods],
+        events: [...(surface.events ?? [])],
+        ...(typeof surface.view === "string" && surface.view ? { view: surface.view } : {}),
+        ...(typeof surface.staleAfterMs === "number" ? { staleAfterMs: surface.staleAfterMs } : {}),
+      })),
     });
   }
   return plugins.sort((a, b) => a.plugin.localeCompare(b.plugin));

@@ -1,0 +1,58 @@
+import type { IconName } from "../ui/Icon.tsx";
+
+const PREFIXES: [string, IconName][] = [
+  ["sun", "sun"],
+  ["moon", "sun"],
+  ["cloud", "cloud"],
+  ["rain", "cloud"],
+  ["snow", "cloud"],
+  ["wind", "cloud"],
+  ["clock", "timer"],
+  ["timer", "timer"],
+  ["alarm", "timer"],
+  ["hourglass", "timer"],
+  ["music", "music"],
+  ["headphones", "music"],
+  ["disc", "music"],
+  ["volume", "volume"],
+  ["speaker", "volume"],
+  ["folder", "folder"],
+  ["image", "image"],
+  ["photo", "image"],
+  ["camera", "image"],
+  ["search", "search"],
+  ["list", "list"],
+  ["todo", "list"],
+  ["check", "check"],
+  ["trash", "trash"],
+  ["delete", "trash"],
+  ["copy", "copy"],
+  ["clip", "clip"],
+  ["zap", "zap"],
+  ["bolt", "zap"],
+  ["power", "zap"],
+  ["play", "play"],
+  ["pause", "pause"],
+  ["monitor", "monitor"],
+  ["laptop", "laptop"],
+  ["screen", "monitor"],
+  ["lock", "lock"],
+  ["key", "lock"],
+  ["shield", "shield"],
+  ["chat", "chat"],
+  ["message", "chat"],
+  ["mail", "chat"],
+  ["refresh", "refresh"],
+  ["sync", "refresh"],
+  ["download", "down"],
+  ["share", "share"],
+  ["send", "send"],
+  ["gear", "gear"],
+  ["settings", "gear"],
+];
+
+export function iconFor(name: string | undefined, fallback: IconName = "box"): IconName {
+  if (!name) return fallback;
+  const lower = name.toLowerCase();
+  return PREFIXES.find(([prefix]) => lower === prefix || lower.startsWith(`${prefix}-`) || (prefix.length > 3 && lower.startsWith(prefix)))?.[1] ?? fallback;
+}

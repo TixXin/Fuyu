@@ -105,6 +105,45 @@ export interface PluginProcessStatus {
   reason?: string;
 }
 
+export type TrayCardTone = "neutral" | "accent" | "success" | "warning" | "danger";
+
+/** A button or list action on a tray card. `command` is the id of one of this plugin's own commands (`fuyu.commands`). */
+export interface TrayCardAction {
+  command: string;
+  label: string;
+}
+
+export type TrayStatusCard = {
+  kind: "status";
+  title?: string;
+  /** The big line, up to 40 characters. */
+  value: string;
+  caption?: string;
+  tone?: TrayCardTone;
+};
+
+export type TrayListCard = {
+  kind: "list";
+  title?: string;
+  /** The first 5 items are shown. */
+  items: { id: string; title: string; caption?: string; action?: TrayCardAction }[];
+};
+
+export type TrayControlsCard = {
+  kind: "controls";
+  title?: string;
+  /** Only `button` is shown on the tray; other kinds (a phone card may carry `toggle` and `slider`) are skipped. The first 4 buttons are shown. */
+  controls: { kind: "button"; id: string; label: string; command: string }[];
+};
+
+/**
+ * What the tray card draws for a plugin: plain data, same kinds and field names as the phone's cards (`fuyu.mobile/v1`,
+ * `SurfaceCard` in `fuyu-plugin/services`), so one card object can go to both: fields the tray does not draw
+ * (`icon`, `staleAfterMs`, toggles, sliders) are dropped, and an action that names a `method` but no `command` is
+ * dropped too. The tray never runs plugin code.
+ */
+export type TrayCard = TrayStatusCard | TrayListCard | TrayControlsCard;
+
 export interface AppContext {
   /**
    * The plugin's own page in Fuyu's settings. `open()` opens the settings window (or brings it to the front) on
@@ -177,6 +216,30 @@ export interface AppContext {
     remove(id: string): Promise<{ removed: boolean; state?: PluginActivityState }>;
     list(): Promise<{ activities: PluginActivity[] }>;
     onPress(listener: (event: { id: string; button: string }) => void): () => void;
+  };
+  /**
+   * A status card in Fuyu's tray card (the menu bar card on a Mac). Host code only: list `tray` in `inject` and
+   * `"tray-menu.card/v1"` in `fuyu.slots`. Fuyu keeps the card; the tray window only draws it, so nothing of this
+   * plugin runs when the user opens the tray card.
+   *
+   * `card.set(card)` replaces this plugin's card (`status`: a big value and a caption; `list`: up to 5 rows that
+   * can each carry one button; `controls`: up to 4 buttons). A button names one of this plugin's own commands
+   * (`fuyu.commands`) and runs it like any command; it carries no arguments. `card.clear()` takes the card off.
+   * Calls within a second of the last one are held and only the newest goes out, and a card equal to the last one
+   * sent is not sent again, so call it on every change without worrying about the rate. It resolves
+   * `{ sent: boolean }` (`queued: true` when held).
+   *
+   * The card is off for the user until they turn it on under Settings > General > the tray card style, one switch
+   * per plugin, so do not rely on it being seen. At most 4 plugins have a card at a time (a fifth `set` fails with
+   * `limit`); a plugin without the slot in `fuyu.slots` fails with `no-slot`, a malformed card with `bad-params`
+   * naming the field. The card is taken off when the plugin stops. While the tray icon is hidden the card cannot
+   * be opened.
+   */
+  tray: {
+    card: {
+      set(card: TrayCard): Promise<{ sent: boolean; queued?: true }>;
+      clear(): Promise<unknown>;
+    };
   };
   /**
    * Tools this plugin offers to AI agents through Fuyu's MCP server (`fuyu mcp`), next to Fuyu's own tools. An agent

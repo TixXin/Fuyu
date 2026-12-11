@@ -1,0 +1,42 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { findSurface, titleText } from "../src/core/surfaces.ts";
+import { useLang, useText } from "../src/i18n/useText.ts";
+import { useTheme } from "../src/theme/useTheme.ts";
+import { PluginCardList } from "../src/ui/computer/PluginCardList.tsx";
+import { useSurfaceAction } from "../src/ui/computer/useSurfaceAction.ts";
+import { useSurfaces } from "../src/ui/computer/useSurfaces.ts";
+import { EmptyState } from "../src/ui/EmptyState.tsx";
+import { Screen } from "../src/ui/Screen.tsx";
+
+type Params = { plugin?: string; surface?: string };
+
+export default function PluginCardScreen() {
+  const t = useText();
+  const lang = useLang();
+  const palette = useTheme();
+  const { plugin, surface } = useLocalSearchParams<Params>();
+  const { surfaces, refreshing, reload } = useSurfaces();
+  const info = plugin && surface ? findSurface(surfaces, { plugin, surface }) : undefined;
+  const name = info ? titleText(info.title, lang, info.plugin) : "";
+  const act = useSurfaceAction(info, name);
+  const back = () => (router.canGoBack() ? router.back() : router.replace("/computer"));
+  const card = info?.card;
+  return (
+    <Screen title={card?.title ?? name} onBack={back}>
+      {!info || card?.kind !== "list" ? (
+        <EmptyState message={surfaces === null ? t("pcLoading") : t("pcPluginNoCard")} />
+      ) : (
+        <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} tintColor={palette.textMuted} />}>
+          {card.items.length === 0 ? <Text style={[styles.empty, { color: palette.subtle }]}>{t("pcCardAllEmpty")}</Text> : <View style={[styles.list, { backgroundColor: palette.surface, borderColor: palette.border }]}><PluginCardList items={card.items} info={info} palette={palette} act={act} /></View>}
+        </ScrollView>
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { paddingHorizontal: 16, paddingBottom: 32 },
+  list: { gap: 12, padding: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth },
+  empty: { fontSize: 14, padding: 16 },
+});

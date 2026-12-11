@@ -85,6 +85,7 @@ export type MarketCatalogPlugin = {
   desktopWidgets?: MarketDesktopWidgetsMeta | null;
   curation?: MarketPluginCuration | null;
   stats?: MarketPluginStats | null;
+  beta?: { subscribed: boolean; available: string | null };
   publisher: { github: string; official: boolean };
   displayName: MarketLocalizedText;
   description: MarketLocalizedText;
@@ -265,6 +266,7 @@ export type MarketPluginVersionSummary = {
   size?: number | null;
   reviewed?: boolean;
   urgent?: boolean;
+  prerelease?: boolean;
   enginesFuyu?: string | null;
 };
 
@@ -313,6 +315,13 @@ export type MarketMedia = {
   data: string | null;
 };
 
+export type MarketErrorReports = {
+  enabled: boolean;
+  endpoint: string;
+  count: number;
+  lastAt: string | null;
+};
+
 export type MarketMethods = {
   catalog(): MarketCatalogSnapshot;
   refresh(): MarketCatalogSnapshot;
@@ -326,6 +335,11 @@ export type MarketMethods = {
   setEnabled(params: { id: string; enabled: boolean }): { id: string; enabled: boolean };
   uninstall(params: { id: string; removeData?: boolean }): { id: string; removed: true };
   dismissAutoUpdated(params: { at: number }): { dismissed: true };
+  setBeta(params: { name: string; enabled: boolean }): { name: string; enabled: boolean };
+  errorReports(): MarketErrorReports;
+  setErrorReports(params: { enabled?: boolean; endpoint?: string }): MarketErrorReports;
+  exportErrorReports(): { text: string; count: number };
+  clearErrorReports(): MarketErrorReports;
   actionDetails(params: { id: string; version?: string }): MarketActionDetails;
   installAction(params: { id: string; version?: string }): { id: string; version: string; summary: ActionSummaryInfo };
   uninstallAction(params: { id: string }): { id: string; removed: boolean };

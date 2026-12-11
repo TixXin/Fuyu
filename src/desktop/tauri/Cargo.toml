@@ -69,6 +69,7 @@ tauri-plugin-single-instance = "2"
 # installer (createUpdaterArtifacts: true). Leaves out its old zip 4.x crate.
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tiny_http = "0.12"
+toml = "0.8"
 window-vibrancy = "0.6"
 zip = { version = "9.3.0", default-features = false, features = ["deflate"] }
 rqrr = { version = "0.11", default-features = false }

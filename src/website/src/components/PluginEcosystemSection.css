@@ -362,3 +362,48 @@
     flex-wrap: wrap;
   }
 }
+
+.plugin-author-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.plugin-author-filter select {
+  height: 30px;
+  max-width: 190px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-hair);
+  background: var(--bg-panel);
+  color: var(--ink-primary);
+  font-size: 12px;
+}
+
+.plugin-author-filter select:hover {
+  border-color: var(--line-mid);
+}
+
+.pir-name-col .pdc-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.pir-installs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+.plugin-index-empty {
+  margin: 8px 0 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink-muted);
+}

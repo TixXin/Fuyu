@@ -16,10 +16,14 @@ export interface AgentControlCapabilities {
   canSendPrompt: boolean;
   canSwitchEffort: boolean;
   effortOptions?: string[];
+  permissionModes?: AgentPermissionMode[];
+  canInterrupt?: boolean;
   needsUnlock: boolean;
   channel?: string;
   adapterId?: string;
 }
+
+export type AgentPermissionMode = "default" | "acceptEdits" | "plan";
 
 export interface AgentSendPromptParams {
   provider: string;
@@ -27,12 +31,20 @@ export interface AgentSendPromptParams {
   text: string;
   effort?: string;
   model?: string;
+  permissionMode?: AgentPermissionMode;
   allowForegroundFallback?: boolean;
 }
 
 export interface AgentSendPromptResult {
   accepted: boolean;
   tierUsed: "L1" | "L2" | null;
+  mode?: string;
+  errorCode?: string;
+  message?: string;
+}
+
+export interface AgentInterruptResult {
+  stopped: boolean;
   mode?: string;
   errorCode?: string;
   message?: string;
@@ -57,6 +69,7 @@ export interface AgentControlChangedEvent {
 export interface AgentsControlV1Methods {
   capabilities(params: AgentControlCapabilitiesParams): AgentControlCapabilities;
   sendPrompt(params: AgentSendPromptParams): AgentSendPromptResult;
+  interrupt(params: AgentControlCapabilitiesParams): AgentInterruptResult;
   listAdapters(): AgentControlAdaptersList;
 }
 

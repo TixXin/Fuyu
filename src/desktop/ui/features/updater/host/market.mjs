@@ -6,6 +6,9 @@ import { applyRevocationsToDir, removeInstalledFromYml, uninstallPackage, writeI
 import { actionsV1 } from "../../../../../../packages/plugin-services/src/services/actions.mjs";
 import { marketV1 } from "../../../../../../packages/plugin-services/src/services/market.mjs";
 import { createMarketActions } from "./marketActions.mjs";
+import { createBetaMethods } from "./marketBetaMethods.mjs";
+import { createErrorReportMethods } from "./marketErrorReports.mjs";
+import { betaOf } from "./marketBeta.mjs";
 import { dismissAutoUpdated, mergeAutoUpdated } from "./marketAutoUpdated.mjs";
 import { getMarketPluginDetails } from "./marketDetails.mjs";
 import { createBundleInstaller } from "./marketBundles.mjs";
@@ -65,6 +68,7 @@ export function createMarketService(options = {}) {
   });
   const withActions = marketActions.withCatalog;
 
+  const errorReports = createErrorReportMethods({ dataDir, pluginsDir, appVersion, platform, fetchImpl, now: () => toTimestamp(nowFn()) });
   const { verifyMarketStep, downloadAndInstallSteps, runSilentAutoUpdates } = createMarketInstaller({ pluginsDir, appVersion, platform, downloader });
 
   const announceInstalled = async () => {
@@ -87,7 +91,7 @@ export function createMarketService(options = {}) {
     if (typeof params.version === "string" && params.version) {
       versionEntry = pluginEntry.versions.find((item) => item.version === params.version) ?? null;
     } else {
-      const selected = selectVersions(pluginEntry, { fuyuVersion: appVersion, platform, now, revocations: state.revocations });
+      const selected = selectVersions(pluginEntry, { fuyuVersion: appVersion, platform, now, revocations: state.revocations, prerelease: betaOf(state, pluginEntry.name) });
       versionEntry = selected.install?.entry ?? selected.manual?.entry ?? null;
     }
     if (!versionEntry) throw marketError("not-found", `No matching version found for ${params.name}`);
@@ -137,6 +141,12 @@ export function createMarketService(options = {}) {
 
     ...marketActions.methods,
 
+    ...createBetaMethods({ dataDir, notify: notifyChanged }),
+
+    ...errorReports.methods,
+
+    recordFault: errorReports.recordFault,
+
     details: (params) => getMarketPluginDetails(params, { dataDir, pluginsDir, appVersion, platform, trust, downloader, now: nowFn() }),
 
     media: (params) => media.get(params),
@@ -153,6 +163,7 @@ export function createMarketService(options = {}) {
         revocations: state.revocations,
         trustedAuthors: state.trustedAuthors,
         revokedDisabled: state.revokedDisabled,
+        beta: state.beta,
         now,
       });
       const upgraded = [...pluginUpgrades, ...actionUpgrades];
@@ -219,6 +230,7 @@ export function createMarketService(options = {}) {
           revocations: nextRevocations,
           trustedAuthors: nextTrustedAuthors,
           revokedDisabled: nextRevokedDisabled,
+          beta: state.beta,
           now,
         });
         upgraded = autoRes.upgraded;
@@ -333,7 +345,7 @@ export function createMarketService(options = {}) {
 }
 
 export const SETTINGS_WINDOW = "settings";
-export const SETTINGS_ONLY_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "installFile", "setManualAllowed", "setEnabled", "uninstall", "dismissAutoUpdated", "installAction", "uninstallAction", "tryPackage"]);
+export const SETTINGS_ONLY_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "installFile", "setManualAllowed", "setEnabled", "uninstall", "dismissAutoUpdated", "setBeta", "errorReports", "setErrorReports", "exportErrorReports", "clearErrorReports", "installAction", "uninstallAction", "tryPackage"]);
 
 export function assertSettingsWindow(method, caller) {
   if (caller?.window === SETTINGS_WINDOW && caller.plugin === undefined) return;
@@ -376,6 +388,7 @@ export function provideMarketService(ctx, options = {}) {
     }])),
   });
   const off = service.subscribe((payload) => provider.emit("changed", payload));
+  if (typeof ctx.on === "function" && typeof ctx.effect === "function") ctx.effect(() => ctx.on("plugin-base/fault", (plugin, error) => service.recordFault(plugin, error)), "market.v1.errorReports");
   if (typeof ctx.effect === "function") ctx.effect(() => off, "market.v1.changed");
   return service;
 }

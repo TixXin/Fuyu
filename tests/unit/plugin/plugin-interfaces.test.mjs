@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, EXTENSION_POINTS, CTX_MEMBERS, INTERFACES, SHARED_MODULES, SLOTS } from "@fuyu/plugin-base/protocol";
+import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, EXTENSION_POINTS, CTX_MEMBERS, HOST_SLOTS, INTERFACES, SHARED_MODULES, SLOTS } from "@fuyu/plugin-base/protocol";
 import { APP_ENGINE } from "../../../packages/plugin-manifest/src/app/engines.mjs";
 import { compareVersions, isValidVersion, minVersion } from "../../../packages/plugin-manifest/src/index.mjs";
 import * as services from "@fuyu/plugin-services";
@@ -15,7 +15,7 @@ const ofKind = (kind) => Object.keys(INTERFACES).filter((name) => INTERFACES[nam
 
 test("the interface table names every service, slot, ctx member and extension point, under its own kind", () => {
   assert.deepEqual(ofKind("service"), [...services.SERVICES, ...services.EXPERIMENTAL_SERVICES].sort());
-  assert.deepEqual(ofKind("slot"), Object.keys(SLOTS).sort());
+  assert.deepEqual(ofKind("slot"), [...Object.keys(SLOTS), ...HOST_SLOTS].sort());
   assert.deepEqual(ofKind("ctx"), [...CTX_MEMBERS].sort());
   assert.deepEqual(ofKind("seam"), [...EXTENSION_POINTS].sort());
   for (const name of ofKind("module")) assert.ok(Object.hasOwn(SHARED_MODULES, INTERFACES[name].module), name);

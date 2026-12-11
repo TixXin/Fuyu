@@ -265,6 +265,11 @@ pub(super) fn send_text(target: &TmuxTarget, text: &str) -> bool {
     delivered && run(&target.cli, target.socket.as_deref(), &["send-keys", "-t", &target.pane_id, "Enter"]).is_some()
 }
 
+#[cfg(target_os = "macos")]
+pub(super) fn send_escape(target: &TmuxTarget) -> bool {
+    run(&target.cli, target.socket.as_deref(), &["send-keys", "-t", &target.pane_id, "Escape"]).is_some()
+}
+
 #[cfg(not(target_os = "macos"))]
 pub(super) struct TmuxTarget {
     pub(super) client_chain: Vec<u32>,
@@ -282,6 +287,11 @@ pub(super) fn select(_target: &TmuxTarget) -> bool {
 
 #[cfg(not(target_os = "macos"))]
 pub(super) fn send_text(_target: &TmuxTarget, _text: &str) -> bool {
+    false
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn send_escape(_target: &TmuxTarget) -> bool {
     false
 }
 

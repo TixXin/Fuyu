@@ -6,6 +6,9 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 ## 下一版
 
+- 托盘卡片（要浮屿 0.3.17-beta.6）：新插槽 `tray-menu.card/v1`（只在 `fuyu.slots` 声明）和宿主代码的 `ctx.tray.card.set(卡片)` / `.clear()`（`fuyu.inject` 写 `tray`），在托盘卡片里放一张 `status`、`list` 或 `controls` 状态卡片，字段名和手机卡片一致，按钮运行自己的命令；用户在设置里逐个打开，默认不显示。类型 `TrayCard` 等从 `fuyu-plugin` 导入；测试宿主多了 `trayCard()`。见 [服务、接缝与插槽参考](services-and-slots.md#十二托盘卡片ctxtraytray-menucardv1)。
+- `fuyu-plugin stats [文件夹或插件]`：看已上架插件的安装量、每个版本的下载量和占比；给了用户发来的错误记录（`--reports`）时再数错误。见 [命令行](cli.md#stats)。
+- 测试版渠道：版本号带预发布标记（`1.3.0-beta.1`）的版本，用户可以在插件详情里按插件订阅；不订阅的用户不受影响。见 [发布插件](publish.md#预发布版和旧版浮屿)。
 - `fuyu-plugin/testing` 新增 `renderSlot(窗口入口, 选项)`：按浮屿窗口的装法跑窗口代码，把它注册的插槽组件画进 jsdom，测试里能查 DOM、点按钮、填输入框；给了 `createTestHost()` 的宿主时，`ctx.host.call` 和 `ctx.host.on` 连着真的宿主代码，不给时用 `calls` 回答。要在插件项目里装 `jsdom`。见 [测试插件](testing.md#测窗口组件)。
 - `fuyu-plugin preview --host`：在 `--watch` 之上，本机起一个只有假服务的插件宿主跑宿主部分，插件界面的 `ctx.host.call`、`ctx.host.on` 连着它；宿主要的服务由示例数据的 `services` 回答。见 [命令行](cli.md#preview)。
 - `preview` 和 `shots --matrix` 也画插件的独立窗口（`plugin-window.view/v1`，入口 `fuyu.client["plugin-window"]`），每个视图一个带标题条的小窗口。

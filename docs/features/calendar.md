@@ -22,11 +22,13 @@
 |---|---|---|
 | 账号密码（CalDAV） | 飞书、钉钉、企业微信、iCloud | 服务器地址、账号、密码 |
 | 订阅链接（ICS） | Google 日历的私密地址、Outlook 发布的日历、其他公开的 .ics 链接 | 链接 |
+| Microsoft 账号登录（Graph） | 个人 Outlook.com / Hotmail、工作或学校的 Microsoft 365 | 在浏览器里登录并同意只读日历 |
 
 各家在哪里生成账号和链接，设置页里有说明。几点：
 
 - **Windows 自带的日历读不到。** 读取系统日历（`AppointmentStore`）要求应用有包标识；原来的「邮件和日历」应用已被新版 Outlook 取代，新版 Outlook 不往系统日历里写数据。
 - **CalDAV 地址**可以是服务器（例如 `https://caldav.feishu.cn`），岛屿会自己找到账号下的所有日历（`current-user-principal` → `calendar-home-set` → 其中的日历，最多 20 个）；也可以直接填某个日历的地址。填的地址回了错误（账号密码错的 401、403 除外，例如钉钉的 405）或问不出日历时，再按 RFC 6764 试同一主机的 `/.well-known/caldav`：钉钉的 `calendar.dingtalk.com` 根路径只允许 GET，CalDAV 在 `/dav/` 下，就靠这一步找到（[调研](../research/features/dingtalk-caldav.md)）。重定向由岛屿自己跟，保留原来的请求方法，只跟同一主机的 https，最多 5 次。飞书的自动发现不完整，找不到时填日历本身的地址。
+- **Microsoft 登录（C5b）**：服务里选「Outlook / Microsoft 365（登录）」，点登录会在系统浏览器打开微软的登录页（授权码 + PKCE，回调只监听本机 `127.0.0.1` 的随机端口，最多等 5 分钟，可取消）。只申请 `offline_access`、`User.Read`、`Calendars.Read`；登录后自动发现账号下的全部日历（最多 20 个）并同步，子日历可像 CalDAV 那样逐个隐藏、改色。刷新令牌存在系统凭据库（条目名是来源 id），访问令牌只留在内存、剩不到 5 分钟时自动续；令牌失效（改密码、管理员收回授权）时来源行出现「重新登录」，保留来源和隐藏设置。会议链接优先取 Teams 的 `onlineMeeting.joinUrl`，没有再从地点和正文里认。这个入口要构建时带上公共 Client ID（环境变量 `FUYU_MS_GRAPH_CLIENT_ID`，运行时同名环境变量优先）；没带时登录按钮是灰的，提示改用「Outlook（订阅链接）」。方案和决定见 [calendar-graph-plan.md](../architecture/calendar-graph-plan.md)。
 - **只认 https。** `webcal://` 会当作 `https://`；`http://` 的链接不接受，因为订阅链接本身就是读权限。
 - 添加时会先读一次，读不到就不保存，并说明原因（地址不对、账号或密码不对、链接失效）。
 - 苹果的服务器即使没被要求也会返回 gzip 压缩的内容，岛屿会先解压。

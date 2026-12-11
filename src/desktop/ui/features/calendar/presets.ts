@@ -1,6 +1,6 @@
 import type { CalendarSourceKind } from "./api";
 
-export type CalendarService = "feishu" | "dingtalk" | "wecom" | "icloud" | "google" | "outlook" | "other";
+export type CalendarService = "feishu" | "dingtalk" | "wecom" | "icloud" | "google" | "outlook" | "microsoft" | "other";
 
 export type CalendarPreset = {
   service: CalendarService;
@@ -15,6 +15,7 @@ export const CALENDAR_PRESETS: readonly CalendarPreset[] = [
   { service: "icloud", kind: "caldav", server: "https://caldav.icloud.com" },
   { service: "google", kind: "ics", server: "" },
   { service: "outlook", kind: "ics", server: "" },
+  { service: "microsoft", kind: "microsoftGraph", server: "" },
   { service: "other", kind: "caldav", server: "" },
 ];
 

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.2
+
+- 刚装好、还没存下汇率时，在统一搜索里输入 `100 usd to cny` 这类汇率换算会先等这次汇率取回来再给结果，不再第一次只显示兜底项；取不到时照旧不出结果。
+
+- Currency conversions in unified search, such as `100 usd to cny`, now wait for the first exchange-rate download when none are saved yet, instead of showing only the fallback rows the first time; if the rates cannot be fetched there is still no answer.
+
 ## 1.3.1
 
 - 适配展开面板统一布局与无滚动条规范：页面撑满面板高度、固定顶栏并由主内容区自适应剩余空间，不再写死列表高度、不再出现双重滚动或原生滚动条。

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { TrayPluginCard } from "./pluginCards";
 
 export const TRAY_MENU_OPEN_EVENT = "tray-menu-open";
 export const TRAY_MENU_STATE_EVENT = "tray-menu-state";
@@ -14,6 +15,7 @@ export type TrayMenuState = {
   updateAvailable: string | null;
   platform: "windows" | "macos";
   commands: TrayCommand[];
+  cards: TrayPluginCard[];
 };
 
 export type TrayCommand = { id: string; name: string };

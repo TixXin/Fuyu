@@ -9,6 +9,7 @@ import { useBuiltinPlugins } from "../plugin-kernel/useBuiltinPlugins";
 import { AiPluginRow } from "./AiPluginRow";
 import { AiPurposeOverridesGroup } from "./AiPurposeOverridesGroup";
 import { AiServiceGroup } from "./AiServiceGroup";
+import { McpServersGroup } from "./mcp/McpServersGroup";
 import { OWNER } from "./plugin/owner.ts";
 import { useTranslationSettings } from "../../lib/ai-services/useTranslationSettings";
 import { useAiServiceSync } from "./useAiServiceSync";
@@ -52,6 +53,7 @@ export function AiServicesSettingsPage() {
           <AiPluginRow plugin="ask" title={t.translator.quickAsk} hint={t.translator.quickAskHint(isMacOS ? "Option+Shift+A" : "Alt+Shift+A")} />
           <AiPluginRow plugin="text-actions" title={t.translator.textActions} hint={t.translator.textActionsHint(isMacOS ? "Option+Shift+S" : "Alt+Shift+S")} />
         </SettingsGroup>
+        {on && <McpServersGroup />}
       </SettingsDisabledArea>
     </>
   );

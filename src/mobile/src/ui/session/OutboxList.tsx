@@ -10,7 +10,8 @@ function statusKey(entry: OutboxEntry, online: boolean): TextKey {
   if (entry.state === "sending") return "outboxSending";
   if (entry.state === "held") return "outboxHeld";
   if (entry.state === "failed") return "outboxFailed";
-  return online ? "outboxQueued" : "outboxWaiting";
+  if (!online) return "outboxWaiting";
+  return sendQueue.waitsForTurn(entry) ? "outboxAfterTurn" : "outboxQueued";
 }
 
 export function OutboxList({ entries, online }: { entries: OutboxEntry[]; online: boolean }) {

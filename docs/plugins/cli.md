@@ -31,6 +31,7 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 | [`dev [文件夹]`](#dev) | 构建并登记进浮屿的开发模式，改了自动重新构建、浮屿自动重新加载，终端里实时出插件的日志和状态 |
 | [`logs [文件夹]`](#logs) | 看浮屿给开发中的插件写的日志 |
 | [`diag [文件夹或插件]`](#diag) | 插件为什么没启动：状态、每条原因和修法、它依赖谁、谁依赖它 |
+| [`stats [文件夹或插件]`](#stats) | 上架后的反馈：市场里的安装量、每个版本的下载量和占比；拿到用户发来的错误记录时再统计错误数 |
 | [`data [文件夹]`](#data) | 看浮屿给这个插件存的数据、设置和密钥名字；`--reset` 清成刚装好的样子 |
 | [`call <服务.方法>`](#call) | 以开发中的插件的身份调服务，打出返回值或错误 |
 | [`emit <服务.事件>`](#emit) | 把服务事件只发给开发中的插件 |
@@ -351,6 +352,27 @@ fuyu-plugin logs [文件夹] [--follow] [--lines <n>] [--json] [--calls] [--data
 | `--data-dir <文件夹>` | 和 `dev` 一样 |
 
 一行 JSON 的字段：`at`（毫秒时间戳）、`kind`（`log`、`error`、`status`、`reload`、`diagnosis`、`perf`）、`level`（`error`、`warn`、`info`、`debug`）；`log` 有 `source`（`console` 或 `logger`）和 `text`，`error` 有 `text`（带堆栈）；窗口部分打的和抛的多一个 `window`（`island`、`settings` 这类窗口名），`error` 的 `source` 是 `error`（没接住的错误）、`rejection`（没接住的 Promise 拒绝）或 `load`（窗口代码没加载起来）；`status` 有 `state`，失败时有 `error`，在等服务时有 `waitingFor`；`diagnosis` 有 `problems`（和 `diag` 一样的原因，见[diag](#diag)），终端里显示成 `diag` 一行加修法；`perf` 有 `type`、`ms`（毫秒）和 `text`（一句英文说明）：`startup` 另有 `importMs`、`waitMs`、`applyMs`，`slow` 另有 `label`（哪个回调，如 `ctx.on("clipboard/changed")`、`apply`）、`thresholdMs` 和 `where`（注册它的那一行），`lag` 另有 `suspects`（同一时刻慢了的别的回调：`plugin`、`label`、`ms`）。`logs` 不合并 `perf`，每条都打。类型是 `DevLogRecord`。
+
+## stats
+
+```bash
+fuyu-plugin stats [文件夹或插件名] [--reports <文件或地址>] [--index <文件或地址>] [--no-releases] [--json]
+```
+
+看一个已上架插件过得怎么样。不给参数时看当前文件夹的插件，也可以给插件名（如 `@someone/clock`）。
+
+- **安装量**：市场索引里的 `stats.installs`，口径是各版本发布附件的下载次数之和（每个版本扣掉发布时的 3 次自动下载），更新一次算一次、同一人重装也算，不是人数。
+- **版本分布**：每个版本的下载次数和占比，按版本号从新到旧排。数字来自 `TixXin/fuyu-plugins` 的 GitHub 发布附件，不用登录；GitHub 限流或连不上时只打印一行原因，其余照常显示。`--no-releases` 不去取。
+- **错误数**：只有给了错误记录才显示（`--reports` 或环境变量 `FUYU_PLUGIN_REPORTS_URL`）：按错误类型、插件版本、系统各数一遍，只数这个插件的。记录来源是用户在浮屿设置 → 关于插件系统 → 错误反馈里开启后攒下的：用户复制记录发给你，存成文件传给 `--reports`；或者你自己有收集服务，把它的地址配进插件说明里让用户填，再把服务里的记录以 JSON 行或 JSON 数组的形式取出来。没给记录时不显示错误数，只提示怎么拿。
+
+| 选项 | 作用 |
+|---|---|
+| `--reports <文件或地址>` | 错误记录：一行一个 JSON（`{ at, plugin, version, host, os, code }`），或一个 JSON 数组；地址要是 http(s)；默认读 `FUYU_PLUGIN_REPORTS_URL` |
+| `--index <文件或地址>` | 读这份市场索引，默认是公开的 `index.v3.json`（只读展示，不验签） |
+| `--no-releases` | 不取每个版本的下载次数 |
+| `--json` | 输出 JSON：`name`、`tier`、`installs`、`versions`（`version`、`publishedAt`、`engines`、`downloads`、`share`）、`downloadsError`、`errors`（没给记录时是 `null`） |
+
+退出码：插件不在市场索引里或读不到索引、记录读不到是 1，没给插件名是 2，否则 0。
 
 ## diag
 

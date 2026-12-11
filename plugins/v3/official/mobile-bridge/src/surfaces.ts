@@ -1,6 +1,9 @@
 import type { MobileCard, MobileDeclaredPlugin, MobileSurfaceAuditEntry, MobileSurfaceAuditOutcome, MobileSurfaceDeclaration, MobileSurfaceGrant, MobileSurfaceLevel, MobileSurfaceRateBucket } from "@fuyu/plugin-services";
 import type { DesktopGateway, Handler } from "../../../../../packages/mobile-client/src/index.mjs";
+import { currentLocale } from "./locale.ts";
 import { text } from "./model.ts";
+import { VIEW_REFRESH } from "./viewCard.ts";
+import { ViewSurfaces, type CommandsClient, type ViewSlot } from "./viewSurface.ts";
 
 type Params = Record<string, unknown>;
 type Title = { "zh-CN"?: string; en?: string } | null;
@@ -52,6 +55,7 @@ interface External {
   plugin: string;
   declared: MobileSurfaceDeclaration;
   card: MobileCard | null;
+  updatedAt: number;
 }
 
 export const SURFACES_EVENT = "surfaces.changed";
@@ -80,9 +84,12 @@ export class SurfaceHub {
   gateway: DesktopGateway | null = null;
   dispatch: ((plugin: string, call: Omit<ExternalCall, "id">) => Promise<unknown>) | null = null;
   readonly grants: GrantsClient | null;
+  readonly views: ViewSurfaces;
+  commands: CommandsClient | null = null;
 
   constructor(grants: GrantsClient | null) {
     this.grants = grants;
+    this.views = new ViewSurfaces({ commands: () => this.commands, locale: currentLocale, changed: () => void this.listChanged() });
   }
 
   addBuiltin(surface: BuiltinSurface): void {
@@ -107,7 +114,7 @@ export class SurfaceHub {
   }
 
   register(plugin: string, declared: MobileSurfaceDeclaration, card: MobileCard | null): void {
-    this.externals.set(keyOf(plugin, declared.id), { plugin, declared, card });
+    this.externals.set(keyOf(plugin, declared.id), { plugin, declared, card, updatedAt: Date.now() });
     void this.listChanged();
   }
 
@@ -124,6 +131,7 @@ export class SurfaceHub {
 
   async list(): Promise<{ surfaces: unknown[] }> {
     const declared = this.grants ? (await this.grants.surfaces()).plugins : [];
+    const viewSlots = this.views.sync(declared);
     const titles = new Map<string, Title>(declared.map((item) => [item.plugin, item.displayName]));
     const builtins = [...this.builtins.values()].map((item) => ({
       plugin: item.plugin,
@@ -133,6 +141,7 @@ export class SurfaceHub {
       methods: Object.entries(item.methods).map(([name, method]) => ({ name, level: method.level })),
       events: item.events,
       allowed: this.allowed(item.plugin),
+      updatedAt: null,
     }));
     const externals = [...this.externals.values()]
       .filter((item) => titles.has(item.plugin))
@@ -144,8 +153,22 @@ export class SurfaceHub {
         methods: item.declared.methods.map((name) => ({ name, level: item.declared.level })),
         events: item.declared.events ?? [],
         allowed: this.allowed(item.plugin),
+        updatedAt: item.updatedAt,
       }));
-    return { surfaces: [...builtins, ...externals] };
+    const views = viewSlots
+      .filter((slot) => titles.has(slot.plugin))
+      .map((slot) => ({
+        plugin: slot.plugin,
+        surface: slot.surface,
+        title: titles.get(slot.plugin) ?? null,
+        card: slot.card,
+        methods: this.views.methods(slot),
+        events: [],
+        allowed: this.allowed(slot.plugin),
+        updatedAt: slot.updatedAt,
+        ...(slot.error ? { error: slot.error } : {}),
+      }));
+    return { surfaces: [...builtins, ...externals, ...views] };
   }
 
   private deviceName(deviceId: string): string {
@@ -173,15 +196,32 @@ export class SurfaceHub {
     }
   }
 
+  private viewEntry(slot: ViewSlot, method: string): SurfaceMethod | null {
+    const offered = this.views.methods(slot).find((item) => item.name === method);
+    if (!offered) return null;
+    if (method === VIEW_REFRESH) {
+      return {
+        level: "read",
+        run: async () => {
+          await this.views.refresh(slot);
+          if (slot.error && !slot.card) throw surfaceError(slot.error.code === "UNSUPPORTED_VIEW" ? "UNSUPPORTED_VIEW" : "FAILED", slot.error.message);
+          return { updatedAt: slot.updatedAt, card: slot.card, ...(slot.error ? { error: slot.error } : {}) };
+        },
+      };
+    }
+    return { level: offered.level, bucket: "discrete", run: (params) => this.views.run(slot, method, params) };
+  }
+
   async call(params: Params, deviceId: string): Promise<unknown> {
     const { plugin, surface } = this.target(params);
     const method = text(params, "method", 32) as string;
     if (!NAME.test(method)) throw surfaceError("BAD_PARAMS", "method must be a name like getQuotes");
     const builtin = this.builtins.get(keyOf(plugin, surface));
     const external = builtin ? null : this.externals.get(keyOf(plugin, surface));
-    if (!builtin && !external) throw surfaceError("UNKNOWN_SURFACE", `no surface ${surface} from ${plugin}`);
-    const entry = builtin && Object.hasOwn(builtin.methods, method) ? builtin.methods[method] : null;
-    if (builtin ? !entry : !external?.declared.methods.includes(method)) throw surfaceError("NOT_DECLARED", `${plugin} does not offer ${method} on ${surface}`);
+    const view = builtin || external ? undefined : this.views.get(plugin, surface);
+    if (!builtin && !external && !view) throw surfaceError("UNKNOWN_SURFACE", `no surface ${surface} from ${plugin}`);
+    const entry = view ? this.viewEntry(view, method) : builtin && Object.hasOwn(builtin.methods, method) ? builtin.methods[method] : null;
+    if (builtin || view ? !entry : !external?.declared.methods.includes(method)) throw surfaceError("NOT_DECLARED", `${plugin} does not offer ${method} on ${surface}`);
     const level = entry?.level ?? (external as External).declared.level;
     const site: CallSite = { plugin, device: this.deviceName(deviceId), level, method };
     const inner = params.params ?? {};

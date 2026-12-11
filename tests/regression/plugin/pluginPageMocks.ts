@@ -218,6 +218,11 @@ const marketProvider = windowServices.provide(marketV1, {
     emitMarket();
     return { dismissed: true as const };
   },
+  setBeta: ({ name, enabled }) => (market.calls.push(`beta:${name}=${enabled}`), { name, enabled }),
+  errorReports: () => ({ enabled: false, endpoint: "", count: 0, lastAt: null }),
+  setErrorReports: ({ enabled, endpoint }) => ({ enabled: enabled ?? false, endpoint: endpoint ?? "", count: 0, lastAt: null }),
+  exportErrorReports: () => ({ text: "", count: 0 }),
+  clearErrorReports: () => ({ enabled: false, endpoint: "", count: 0, lastAt: null }),
   setManualAllowed: ({ allowed }) => (market.manualAllowed = allowed, market.calls.push(`manual:${allowed}`), emitMarket(), { manualAllowed: allowed }),
   setEnabled: ({ id, enabled }) => {
     market.calls.push(`enabled:${id}=${enabled}`);

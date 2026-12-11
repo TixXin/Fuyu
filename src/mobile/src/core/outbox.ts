@@ -9,6 +9,7 @@ export type OutboxDeps = {
   save: (entries: OutboxEntry[]) => unknown;
   newId: () => string;
   now?: () => number;
+  busy?: (provider: string, sessionId: string) => boolean;
 };
 
 const TRANSIENT = new Set(["DISCONNECTED", "TIMEOUT"]);
@@ -107,6 +108,10 @@ export class Outbox {
     return this.running;
   }
 
+  waitsForTurn(entry: Pick<OutboxEntry, "provider" | "sessionId">): boolean {
+    return this.deps.busy?.(entry.provider, entry.sessionId) === true;
+  }
+
   private requeue(id: string, from: OutboxState): Promise<void> {
     const entry = this.list.find((item) => item.id === id);
     if (!entry || entry.state !== from) return Promise.resolve();
@@ -120,7 +125,7 @@ export class Outbox {
       if (entry.desktopId !== desktopId) continue;
       const key = `${entry.provider}\u0000${entry.sessionId}`;
       if (blocked.has(key)) continue;
-      if (entry.state === "queued") return entry;
+      if (entry.state === "queued" && !this.waitsForTurn(entry)) return entry;
       blocked.add(key);
     }
     return null;

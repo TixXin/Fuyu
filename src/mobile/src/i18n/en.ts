@@ -1,5 +1,6 @@
 import { desktopEn } from "./desktopEn.ts";
 import { filesEn } from "./filesEn.ts";
+import { pluginCardEn } from "./pluginCardEn.ts";
 import { sessionEn } from "./sessionEn.ts";
 import type { TextKey } from "./zh.ts";
 
@@ -149,14 +150,13 @@ export const en: Record<TextKey, string> = {
   sessionSendFailed: "Couldn't send. Try again in a moment.",
   sessionCannotReply: "This session can't take replies from the phone.",
   sessionNeedsUnlock: "Your computer is locked. Unlock it to reply.",
-  sessionRunDefault: "Default",
   sessionRunTitle: "How messages from your phone run",
   sessionRunHint: "Only affects messages you send from the phone. Your computer's defaults stay the same.",
   sessionRunEffort: "Reasoning effort",
   sessionRunModel: "Model",
   sessionRunFollow: "Same as session",
   sessionRunDone: "Done",
-  sessionRunChange: "Change model and effort, now: {value}",
+  sessionRunChange: "Change how messages run, now: {value}",
   effortLow: "Low",
   effortMedium: "Medium",
   effortHigh: "High",
@@ -339,5 +339,6 @@ export const en: Record<TextKey, string> = {
   auditRun: "run an action",
   ...desktopEn,
   ...filesEn,
+  ...pluginCardEn,
   ...sessionEn,
 };

@@ -1,3 +1,4 @@
+pub(crate) mod cards;
 pub(crate) mod commands;
 pub(crate) mod island_menu;
 mod place;
@@ -29,6 +30,7 @@ pub struct TrayMenuState {
     update_available: Option<String>,
     platform: &'static str,
     commands: Vec<commands::TrayCommand>,
+    cards: Vec<cards::TrayPluginCard>,
 }
 
 static LAST_PUSHED: Mutex<Option<TrayMenuState>> = Mutex::new(None);
@@ -51,6 +53,7 @@ fn current(app: &AppHandle) -> TrayMenuState {
         update_available: update_available(),
         platform: if cfg!(target_os = "macos") { "macos" } else { "windows" },
         commands: commands::listed(),
+        cards: cards::listed(),
     }
 }
 
@@ -185,7 +188,7 @@ pub async fn tray_menu_state(app: AppHandle) -> TrayMenuState {
 pub async fn tray_menu_action(app: AppHandle, action: String, arg: Option<String>) -> Result<(), String> {
     let action = parse_action(&action, arg.as_deref())?;
     if let Action::Command(id) = &action {
-        if !commands::knows(id) {
+        if !commands::knows(id) && !cards::knows(id) {
             return Err(format!("The tray card has no command {}.", id.replace('\n', " ")));
         }
     }

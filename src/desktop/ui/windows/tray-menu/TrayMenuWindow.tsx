@@ -10,6 +10,7 @@ import { IslandMenuCard } from "./IslandMenuCard";
 import { useIslandMenuHandlers } from "./useIslandMenuHandlers";
 import { islandMenuLight } from "./trayCard";
 import { TrayMenuCard } from "./TrayMenuCard";
+import { shownTrayCards } from "./pluginCards";
 import { loadTrayMenuLayout } from "./storage";
 import type { TrayCardHandlers } from "./types";
 import { useTrayMenuPrefs } from "./useTrayMenuPrefs";
@@ -31,7 +32,7 @@ export function TrayMenuWindow() {
   const [opened, setOpened] = useState(0);
   const [settled, setSettled] = useState(0);
   const ready = useRef(false);
-  const { layout, settings, dnd, autostart, reload, toggleDnd, toggleAutostart } = useTrayMenuPrefs();
+  const { layout, settings, cardIds, dnd, autostart, reload, toggleDnd, toggleAutostart } = useTrayMenuPrefs();
   useWindowAccent(settings);
   const { shortcuts, refresh: refreshShortcuts } = useTrayShortcuts();
   const { status, refresh, media, join } = useTrayMenuStatus();
@@ -127,7 +128,7 @@ export function TrayMenuWindow() {
   const live = statusLayout ? shownStatus(status, off) : { media: null, meeting: null, agents: null, now: status.now };
   return (
     <div className="tray-menu-window">
-      <TrayMenuCard ref={cardRef} layout={layout} light={systemLight} data={{ state, shortcuts, off, dnd, autostart, ...live }} handlers={handlers} />
+      <TrayMenuCard ref={cardRef} layout={layout} light={systemLight} data={{ state, shortcuts, off, cards: shownTrayCards(state.cards, cardIds), dnd, autostart, ...live }} handlers={handlers} />
     </div>
   );
 }

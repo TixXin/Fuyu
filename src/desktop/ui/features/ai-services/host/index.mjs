@@ -1,6 +1,7 @@
 import { aiV1, translatorV1 } from "@fuyu/plugin-services";
 import { createEngineRegistry } from "../../../utils/aiEngines.mjs";
 import { fromRust, serviceCode } from "../../../utils/aiErrors.mjs";
+import { provideMcpClientService } from "./mcp/service.mjs";
 
 export const name = "ai-services";
 export { fromRust, serviceCode };
@@ -110,4 +111,5 @@ export function apply(ctx) {
   });
   ctx.effect(() => stopAccessor, "translatorEngines.accessor");
   ctx.provide("translator.engines", Object.freeze({ register: (spec) => registry.register(spec) }));
+  provideMcpClientService(ctx);
 }

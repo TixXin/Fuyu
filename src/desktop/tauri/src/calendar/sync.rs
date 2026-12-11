@@ -185,7 +185,7 @@ async fn read_all(sources: &mut [CalendarSource], retry: bool) -> (CalendarSnaps
         let result = task.await.unwrap_or_else(|error| Err(UserError::new("internal", "Something went wrong inside the island.").detail(error)));
         match result {
             Ok((events, calendars)) => {
-                if source.kind == SourceKind::Caldav && !calendars.is_empty() && source.calendars != calendars {
+                if matches!(source.kind, SourceKind::Caldav | SourceKind::MicrosoftGraph) && !calendars.is_empty() && source.calendars != calendars {
                     source.calendars = calendars;
                     changed = true;
                 }

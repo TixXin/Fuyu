@@ -3,7 +3,7 @@ import type { CalendarEvents } from "../generated/rust.mjs";
 
 export type { CalendarEvent, CalendarEvents, CalendarProblem } from "../generated/rust.mjs";
 
-export type CalendarSourceKind = "ics" | "caldav" | "plugin" | (string & {});
+export type CalendarSourceKind = "ics" | "caldav" | "microsoftGraph" | "plugin" | (string & {});
 
 export type CalendarSource = {
   id: string;

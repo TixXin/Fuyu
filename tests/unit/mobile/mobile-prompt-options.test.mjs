@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { effortChoices, fitChoice, isSafeModel, modelChoices, promptParams, rememberChoice, rememberedChoice } from "../../../src/mobile/src/core/promptOptions.ts";
+import { effortChoices, fitChoice, isSafeModel, modelChoices, permissionChoices, promptParams, rememberChoice, rememberedChoice } from "../../../src/mobile/src/core/promptOptions.ts";
 
 test("effort choices come only from a session that can switch effort", () => {
   assert.deepEqual(effortChoices(null), []);
@@ -39,4 +39,12 @@ test("the choice is remembered per session", () => {
   rememberChoice("claude", "a1", { effort: "high" });
   assert.deepEqual(rememberedChoice("claude", "a1"), { effort: "high" });
   assert.deepEqual(rememberedChoice("claude", "a2"), {});
+});
+
+test("permission modes come from the session, in a fixed order, and never include skipping every check", () => {
+  assert.deepEqual(permissionChoices(null), []);
+  assert.deepEqual(permissionChoices({ permissionModes: ["plan", "bypassPermissions", "default", "acceptEdits"] }), ["default", "acceptEdits", "plan"]);
+  const choice = fitChoice({ permission: "bypassPermissions" }, [], [], ["default", "plan"]);
+  assert.deepEqual(choice, {});
+  assert.deepEqual(promptParams({ provider: "claude", sessionId: "a1" }, "hi", fitChoice({ permission: "plan" }, [], [], ["default", "plan"])), { provider: "claude", sessionId: "a1", text: "hi", permissionMode: "plan" });
 });

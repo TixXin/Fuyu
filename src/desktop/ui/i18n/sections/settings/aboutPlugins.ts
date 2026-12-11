@@ -42,6 +42,23 @@ export type SettingsAboutPluginsText = {
     linksLabel: string;
   };
   learnMore: string;
+  errorReports: {
+    title: string;
+    toggle: string;
+    toggleHint: string;
+    endpoint: string;
+    endpointHint: string;
+    endpointPlaceholder: string;
+    save: string;
+    invalid: string;
+    saved: string;
+    stored: (count: number) => string;
+    storedNone: string;
+    copy: string;
+    copied: string;
+    copyFailed: string;
+    clear: string;
+  };
 };
 
 export const zhCN: SettingsAboutPluginsText = {
@@ -123,6 +140,23 @@ ${idea}
     linksLabel: "给插件作者的链接",
   },
   learnMore: "了解插件系统",
+  errorReports: {
+    title: "错误反馈",
+    toggle: "帮插件作者改进：反馈插件出错",
+    toggleHint: "默认关闭。开启后，第三方插件出错时记一条：错误类型、插件版本、浮屿版本、系统（Windows 或 macOS），不含错误内容、文件路径和个人信息。没有填反馈地址时只记在这台电脑上，可以复制给作者。",
+    endpoint: "反馈地址",
+    endpointHint: "作者或团队提供的 https 地址，出错时把同样的一条记录发过去。留空就不发送。",
+    endpointPlaceholder: "https://…（可留空）",
+    save: "保存",
+    invalid: "要填 https 地址，且不能带用户名密码",
+    saved: "已保存",
+    stored: (count) => `本机已记 ${count} 条`,
+    storedNone: "本机还没有记录",
+    copy: "复制记录",
+    copied: "已复制",
+    copyFailed: "复制失败",
+    clear: "清除记录",
+  },
 };
 
 export const en: SettingsAboutPluginsText = {
@@ -204,4 +238,21 @@ Rules:
     linksLabel: "Links for plugin authors",
   },
   learnMore: "About the plugin system",
+  errorReports: {
+    title: "Error reports",
+    toggle: "Help plugin authors: report plugin errors",
+    toggleHint: "Off by default. When on, an error in a third-party plugin leaves one record: the error type, plugin version, Fuyu version and system (Windows or macOS), with no error text, file paths or personal data. Without a report address the records stay on this computer and you can copy them to the author.",
+    endpoint: "Report address",
+    endpointHint: "An https address from the author or team; the same record is sent there when a plugin errors. Leave it empty to send nothing.",
+    endpointPlaceholder: "https://… (optional)",
+    save: "Save",
+    invalid: "Use an https address without a user name or password",
+    saved: "Saved",
+    stored: (count) => `${count} records on this computer`,
+    storedNone: "No records on this computer yet",
+    copy: "Copy records",
+    copied: "Copied",
+    copyFailed: "Copy failed",
+    clear: "Clear records",
+  },
 };

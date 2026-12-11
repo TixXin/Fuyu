@@ -5,7 +5,12 @@ export type MobileCardKind = "status" | "list" | "controls";
 
 export type MobileCardTone = "neutral" | "accent" | "success" | "warning" | "danger";
 
-export type MobileStatusCard = {
+export type SurfaceCardBase = {
+  /** Phones grey the card out when it is older than this (10 seconds to 24 hours, default 10 minutes). */
+  staleAfterMs?: number;
+};
+
+export type MobileStatusCard = SurfaceCardBase & {
   kind: "status";
   title?: string;
   value: string;
@@ -14,10 +19,10 @@ export type MobileStatusCard = {
   tone?: MobileCardTone;
 };
 
-export type MobileListCard = {
+export type MobileListCard = SurfaceCardBase & {
   kind: "list";
   title?: string;
-  items: { id: string; title: string; caption?: string; action?: { method: string; label: string } }[];
+  items: { id: string; title: string; caption?: string; icon?: string; action?: { method: string; label: string } }[];
 };
 
 export type MobileControl =
@@ -25,7 +30,7 @@ export type MobileControl =
   | { kind: "toggle"; id: string; label: string; method: string; value: boolean }
   | { kind: "slider"; id: string; label: string; method: string; value: number; min: number; max: number; step?: number };
 
-export type MobileControlsCard = {
+export type MobileControlsCard = SurfaceCardBase & {
   kind: "controls";
   title?: string;
   controls: MobileControl[];
@@ -33,6 +38,15 @@ export type MobileControlsCard = {
 
 /** What the phone draws for a surface. Plain data only: the phone never runs plugin code or loads plugin pages. */
 export type MobileCard = MobileStatusCard | MobileListCard | MobileControlsCard;
+
+export type SurfaceCardKind = MobileCardKind;
+export type SurfaceCardTone = MobileCardTone;
+export type SurfaceStatusCard = MobileStatusCard;
+export type SurfaceListCard = MobileListCard;
+export type SurfaceControl = MobileControl;
+export type SurfaceControlsCard = MobileControlsCard;
+/** The card vocabulary shared by every surface that draws plugin cards (phone, tray). Fields are only ever added, never changed. */
+export type SurfaceCard = MobileCard;
 
 export type MobileSurfaceCall = {
   /** Answer with `respond({ id, ... })` within 15 seconds. */

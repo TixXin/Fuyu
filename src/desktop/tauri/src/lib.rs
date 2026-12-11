@@ -41,6 +41,7 @@ mod plugin_kernel;
 mod plugin_try_window;
 mod profile;
 mod mail;
+mod mcp_client;
 #[cfg_attr(target_os = "macos", path = "qq_notifications/macos.rs")]
 mod qq_notifications;
 mod recording;
@@ -387,6 +388,7 @@ pub fn run() {
             plugin_kernel;
             theme_market;
             mail;
+            mcp_client;
             wechat_reminders;
             qq_notifications;
             im_sources;

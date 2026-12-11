@@ -1,20 +1,16 @@
+import { router } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { freshness, overflow, SHOWN_ITEMS } from "../../core/surfaceFreshness.ts";
+import { iconFor } from "../../core/surfaceIcons.ts";
 import { canCall, titleText, type Control, type SurfaceInfo, type Tone } from "../../core/surfaces.ts";
 import { useLang, useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
-import type { IconName } from "../Icon.tsx";
-import { Icon } from "../Icon.tsx";
+import { useAgo } from "../useAgo.ts";
 import { Chip, RoundButton, Tile } from "./Tile.tsx";
+import { PluginCardList } from "./PluginCardList.tsx";
 import { useSurfaceAction } from "./useSurfaceAction.ts";
 import { surfaceCall } from "./useSurfaces.ts";
-
-function iconFor(name: string | undefined): IconName {
-  if (!name) return "box";
-  if (name.startsWith("sun")) return "sun";
-  if (name.startsWith("cloud") || name === "snowflake") return "cloud";
-  return "box";
-}
 
 function toneColor(tone: Tone, palette: Palette): string {
   if (tone === "success") return palette.success;
@@ -61,10 +57,15 @@ export function PluginCard({ info, palette }: { info: SurfaceInfo; palette: Pale
   const title = card?.title ? `${card.title} · ${name}` : name;
   const act = useSurfaceAction(info, name);
   const wide = card?.kind === "list" || card?.kind === "controls";
+  const ago = useAgo();
+  const fresh = card ? freshness(info.updatedAt, card.staleAfterMs, Date.now()) : null;
+  const stale = fresh?.stale === true;
+  const hidden = card?.kind === "list" ? overflow(card.items.length) : 0;
   return (
     <Tile icon={iconFor(card?.kind === "status" ? card.icon : undefined)} title={title} palette={palette} wide={wide} off={!info.allowed.read}>
+      <View style={[styles.body, stale && styles.stale]}>
       {!card ? (
-        <Text style={[styles.small, { color: palette.subtle }]}>{t("pcPluginNoCard")}</Text>
+        <Text style={[styles.small, { color: palette.subtle }]}>{info.error?.code === "UNSUPPORTED_VIEW" ? t("pcCardUnsupportedView") : info.error ? t("pcCardError") : t("pcPluginNoCard")}</Text>
       ) : card.kind === "status" ? (
         <>
           <Text numberOfLines={1} style={[styles.big, { color: toneColor(card.tone, palette) }]}>{card.value}</Text>
@@ -74,18 +75,14 @@ export function PluginCard({ info, palette }: { info: SurfaceInfo; palette: Pale
         card.items.length === 0 ? (
           <Text style={[styles.small, { color: palette.subtle }]}>{t("pcPluginEmpty")}</Text>
         ) : (
-          card.items.slice(0, 5).map((item) => (
-            <View key={item.id} style={styles.item}>
-              <Icon name="right" size={12} color={palette.subtle} />
-              <View style={styles.itemText}>
-                <Text numberOfLines={1} style={[styles.label, { color: palette.text }]}>{item.title}</Text>
-                {item.caption ? <Text numberOfLines={1} style={[styles.small, { color: palette.textMuted }]}>{item.caption}</Text> : null}
-              </View>
-              {item.action ? (
-                <Chip label={item.action.label} palette={palette} dim={!canCall(info, item.action.method)} onPress={() => void act(item.action?.method ?? "", () => surfaceCall({ plugin: info.plugin, surface: info.surface }, item.action?.method ?? "", { id: item.id }))} />
-              ) : null}
-            </View>
-          ))
+          <>
+            <PluginCardList items={card.items.slice(0, SHOWN_ITEMS)} info={info} palette={palette} act={act} />
+            {hidden > 0 ? (
+              <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/plugin-card", params: { plugin: info.plugin, surface: info.surface } })} style={styles.all}>
+                <Text style={[styles.label, { color: palette.text }]}>{t("pcCardViewAll", { n: card.items.length })}</Text>
+              </Pressable>
+            ) : null}
+          </>
         )
       ) : (
         <View style={styles.controls}>
@@ -94,6 +91,8 @@ export function PluginCard({ info, palette }: { info: SurfaceInfo; palette: Pale
           ))}
         </View>
       )}
+      </View>
+      {card && fresh ? <Text numberOfLines={1} style={[styles.when, { color: stale ? palette.wait : palette.subtle }]}>{info.error ? t("pcCardError") : t(stale ? "pcCardStale" : "pcCardUpdated", { when: ago(fresh.at) })}</Text> : null}
     </Tile>
   );
 }
@@ -103,8 +102,10 @@ const styles = StyleSheet.create({
   small: { fontSize: 13 },
   label: { flex: 1, fontSize: 14, fontWeight: "600" },
   value: { fontSize: 14, fontVariant: ["tabular-nums"] },
-  item: { flexDirection: "row", alignItems: "center", gap: 8 },
-  itemText: { flex: 1, minWidth: 0 },
+  body: { gap: 8 },
+  stale: { opacity: 0.55 },
+  all: { paddingVertical: 4 },
+  when: { fontSize: 12 },
   controls: { gap: 8 },
   control: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

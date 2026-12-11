@@ -34,6 +34,42 @@ export type SettingsTranslationText = {
   overrideVisionEmpty: string;
   overrideModel: string;
   overrideModelPlaceholder: (model: string | null) => string;
+  mcp: {
+    title: string;
+    hint: string;
+    add: string;
+    import: string;
+    empty: string;
+    imported: (added: number, skipped: number) => string;
+    importedNone: string;
+    enabledLabel: (name: string) => string;
+    edit: string;
+    remove: string;
+    confirmRemove: string;
+    usedBy: (count: number) => string;
+    sources: { "claude-code": string; codex: string; cursor: string };
+    editorTitle: string;
+    name: string;
+    transport: string;
+    stdio: string;
+    http: string;
+    command: string;
+    args: string;
+    argsPlaceholder: string;
+    cwd: string;
+    url: string;
+    env: string;
+    headers: string;
+    addField: string;
+    fieldName: string;
+    fieldValue: string;
+    secret: string;
+    secretStored: string;
+    removeField: string;
+    save: string;
+    cancel: string;
+    saved: string;
+  };
 };
 
 export const zhCN: SettingsTranslationText = {
@@ -72,6 +108,42 @@ export const zhCN: SettingsTranslationText = {
   overrideVisionEmpty: "暂无可用看图模型：先在上方为已配置服务商勾上「这个模型能看图」",
   overrideModel: "指定模型",
   overrideModelPlaceholder: (model) => (model ? `留空使用 ${model}` : "留空使用该服务商已存或默认模型"),
+  mcp: {
+    title: "MCP 服务器",
+    hint: "插件可以调用这里配好的 MCP 服务器的工具。新加和导入的服务器默认没有插件能用，要在每个插件的详情里逐个打开；标成密钥的环境变量和请求头只存进系统凭据管理器。",
+    add: "添加",
+    import: "从 Claude Code / Codex / Cursor 导入",
+    empty: "还没有 MCP 服务器。",
+    imported: (added, skipped) => `导入了 ${added} 个（先关着，用前打开并在插件详情里授权）${skipped ? `，跳过 ${skipped} 个（重复或不支持）` : ""}。`,
+    importedNone: "没在 Claude Code、Codex、Cursor 的配置里找到可导入的 MCP 服务器。",
+    enabledLabel: (name) => `启用 ${name}`,
+    edit: "编辑",
+    remove: "删除",
+    confirmRemove: "确认删除",
+    usedBy: (count) => `${count} 个插件可用`,
+    sources: { "claude-code": "来自 Claude Code", codex: "来自 Codex", cursor: "来自 Cursor" },
+    editorTitle: "MCP 服务器",
+    name: "名称",
+    transport: "连接方式",
+    stdio: "本机命令（stdio）",
+    http: "网址（Streamable HTTP）",
+    command: "命令",
+    args: "参数",
+    argsPlaceholder: "每行一个",
+    cwd: "工作目录（可不填）",
+    url: "地址",
+    env: "环境变量",
+    headers: "请求头",
+    addField: "加一项",
+    fieldName: "名称",
+    fieldValue: "值",
+    secret: "密钥",
+    secretStored: "已保存，留空不改",
+    removeField: "删掉这一项",
+    save: "保存",
+    cancel: "取消",
+    saved: "已保存",
+  },
 };
 
 export const en: SettingsTranslationText = {
@@ -110,4 +182,40 @@ export const en: SettingsTranslationText = {
   overrideVisionEmpty: "No vision models available yet: turn on 'This model can see pictures' above for a configured provider",
   overrideModel: "Model override",
   overrideModelPlaceholder: (model) => (model ? `Leave empty for ${model}` : "Leave empty for this provider's saved or default model"),
+  mcp: {
+    title: "MCP servers",
+    hint: "Plugins can call the tools of the MCP servers set up here. A new or imported server is usable by no plugin until you switch it on in each plugin's details; environment variables and headers marked secret are kept only in the system credential store.",
+    add: "Add",
+    import: "Import from Claude Code / Codex / Cursor",
+    empty: "No MCP servers yet.",
+    imported: (added, skipped) => `Imported ${added} (off for now: turn them on and allow them in each plugin's details)${skipped ? `; skipped ${skipped} (duplicates or not supported)` : ""}.`,
+    importedNone: "Found no MCP servers to import in the Claude Code, Codex or Cursor settings.",
+    enabledLabel: (name) => `Turn on ${name}`,
+    edit: "Edit",
+    remove: "Remove",
+    confirmRemove: "Confirm remove",
+    usedBy: (count) => (count === 1 ? "Used by 1 plugin" : `Used by ${count} plugins`),
+    sources: { "claude-code": "From Claude Code", codex: "From Codex", cursor: "From Cursor" },
+    editorTitle: "MCP server",
+    name: "Name",
+    transport: "Connection",
+    stdio: "Local command (stdio)",
+    http: "Address (Streamable HTTP)",
+    command: "Command",
+    args: "Arguments",
+    argsPlaceholder: "One per line",
+    cwd: "Working folder (optional)",
+    url: "Address",
+    env: "Environment variables",
+    headers: "Headers",
+    addField: "Add",
+    fieldName: "Name",
+    fieldValue: "Value",
+    secret: "Secret",
+    secretStored: "Saved; leave empty to keep",
+    removeField: "Remove this entry",
+    save: "Save",
+    cancel: "Cancel",
+    saved: "Saved",
+  },
 };

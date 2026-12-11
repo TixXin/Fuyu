@@ -10,6 +10,8 @@ type Emit = (event: "call", data: ExternalCall, plugin: string) => boolean;
 
 const SURFACE_ID = /^[a-z][a-z0-9-]{0,31}$/;
 const ICON = /^[a-z][a-z0-9-]{0,31}$/;
+const STALE_MIN_MS = 10_000;
+const STALE_MAX_MS = 86_400_000;
 const TONES = ["neutral", "accent", "success", "warning", "danger"];
 
 function serviceError(code: string, message: string): Error {
@@ -42,9 +44,21 @@ function optional<T extends Params>(entries: [string, unknown][]): T {
   return Object.fromEntries(entries.filter(([, value]) => value !== undefined)) as T;
 }
 
+function staleAfter(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value)) throw serviceError("bad-params", "card.staleAfterMs must be a number of milliseconds");
+  return Math.min(STALE_MAX_MS, Math.max(STALE_MIN_MS, Math.round(value)));
+}
+
 export function normalizeCard(value: unknown, declared: MobileSurfaceDeclaration): MobileCard | null {
   if (value === undefined || value === null) return null;
   const card = record(value, "card");
+  const staleAfterMs = staleAfter(card.staleAfterMs);
+  const built = buildCard(card, declared);
+  return staleAfterMs === undefined ? built : { ...built, staleAfterMs };
+}
+
+function buildCard(card: Params, declared: MobileSurfaceDeclaration): MobileCard {
   const title = words(card.title, 80, "card.title", true);
   if (card.kind === "status") {
     const tone = card.tone === undefined ? undefined : TONES.includes(card.tone as string) ? (card.tone as string) : null;
@@ -58,10 +72,13 @@ export function normalizeCard(value: unknown, declared: MobileSurfaceDeclaration
     const items = card.items.map((raw, index) => {
       const item = record(raw, `card.items[${index}]`);
       const action = item.action === undefined ? undefined : record(item.action, `card.items[${index}].action`);
+      const icon = item.icon === undefined ? undefined : typeof item.icon === "string" && ICON.test(item.icon) ? item.icon : null;
+      if (icon === null) throw serviceError("bad-params", `card.items[${index}].icon must be an icon name like cloud-sun`);
       return optional([
         ["id", words(item.id, 64, `card.items[${index}].id`)],
         ["title", words(item.title, 120, `card.items[${index}].title`)],
         ["caption", words(item.caption, 160, `card.items[${index}].caption`, true)],
+        ["icon", icon],
         ["action", action && { method: methodOf(action.method, declared, `card.items[${index}].action.method`), label: words(action.label, 24, `card.items[${index}].action.label`) }],
       ]);
     });
@@ -106,6 +123,7 @@ export function provideFuyuMobile(ctx: Context, hub: SurfaceHub): void {
       const plugin = pluginOf(caller);
       const input = record(params, "register params");
       const declared = await declaredSurface(plugin, input.surface);
+      if (declared.view) throw serviceError("bad-params", `surface ${declared.id} is drawn from its view command ${declared.view}; it takes no card`);
       hub.register(plugin, declared, normalizeCard(input.card, declared));
       return { registered: true as const };
     },
