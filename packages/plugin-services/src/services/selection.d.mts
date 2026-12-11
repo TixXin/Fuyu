@@ -30,5 +30,5 @@ export type SelectionEvents = {};
 export declare const SELECTION_SOURCES: readonly SelectionSource[];
 export declare const SELECTION_MAX_LENGTH: number;
 
-/** @since 0.3.17-beta.5 */
+/** @since 0.3.17-beta.6 */
 export const selectionV1: ServiceDefinition<SelectionMethods, SelectionEvents, {}>;

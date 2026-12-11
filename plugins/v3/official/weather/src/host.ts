@@ -6,6 +6,7 @@ import { MAX_CITIES, initialConfig, normalizeConfig, sampleCityFor, type SavedCi
 import { clockOfIso, convertForecastUnits, formatClock, formatWind, systemUses12Hour, uses12Hour } from "./format.ts";
 import { searchPlacesMulti } from "./geocoding.ts";
 import { locateCurrentCity } from "./ipLocation.ts";
+import { shareOnPhone } from "./mobileCard.ts";
 import { bindLocale, currentLocale } from "./locale.ts";
 import { fetchAirQuality } from "./openMeteo.ts";
 import { RAIN_QUIET_MS, RAINING_QUIET_MS, rainDecision } from "./rain.ts";
@@ -84,11 +85,13 @@ export function apply(ctx: Context) {
     try {
       ctx.clients.publish(TOPICS.state, state);
       weatherService.notifyChanged(state);
+      toPhone(state);
     } catch {
       return;
     }
   };
   const weatherService = registerWeatherService(ctx, snapshot);
+  const toPhone = shareOnPhone(ctx, snapshot);
   const saveConfigFile = () => {
     if (!disposed) writeJson(dataDir, CONFIG_FILE, config);
   };

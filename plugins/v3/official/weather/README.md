@@ -21,6 +21,8 @@
 
 插件带一个命令「立即刷新天气」，可以在「设置 → 插件」的插件详情里给它设快捷键。
 
+装了「手机远控」并配对手机后，在它的插件详情「哪些插件能上手机」里打开天气，手机的「电脑」页就有一张主城市的天气卡片。
+
 ## 设置
 
 改了马上生效，不用保存。
@@ -88,6 +90,8 @@ Current weather and the next few days' forecast on the island, with a heads-up b
 
 The plugin has a "Refresh weather now" command; give it a shortcut in the plugin's details under Settings → Plugins.
 
+With Phone remote installed and a phone paired, turn Weather on under **Plugins on the phone** in Phone remote's details, and the phone's Computer page shows a card with the main city's weather.
+
 ### Settings
 
 Changes apply right away; there is no Save button.
@@ -135,7 +139,8 @@ Weather and geocoding data by [NMC China](https://www.nmc.cn/), [Open-Meteo](htt
 
 ## 给开发者 · For developers
 
-- 服务：`commands`、`messages/v1`（必需），`http`、`settings`（可选）
+- 服务：`commands`、`messages/v1`（必需），`http`、`settings`、`fuyu.mobile/v1`（可选）
+- 上手机：清单 `fuyu.mobile` 声明只读面板 `now`（方法 `current`），用 `status` 卡片显示首选城市的天气 · Phone: a read surface `now` (method `current`) shown as a `status` card
 - 插槽：`island.page/v1`、`island.collapsed/v1`、`island.widget/v1`、`settings.section/v1`
 - 命令：`refresh`
 - 界面组件：设置和空状态用 `fuyu-plugin/ui`（`ui/v1`），需要浮屿 0.3.16-beta.2 或更新

@@ -48,6 +48,30 @@ fn the_newest_hook_input_of_each_conversation_decides() {
 }
 
 #[test]
+fn an_open_question_waits_for_the_user_until_it_is_answered() {
+    let app_dir = temp_dir("question");
+    let now = system_time_to_unix_millis(SystemTime::now()).unwrap();
+    let asked = INPUT.replace(
+        r#""lastUserInput""#,
+        r#""hookEventName":"PreToolUse","toolCall":{"id":"t1","name":"ask_question","args":{"questions":[{"question":"Which port?","options":["3000","8080"],"is_multi_select":false}]}},"lastUserInput""#,
+    );
+    save(&app_dir, "running-1.json", INPUT, 3_000);
+    save(&app_dir, "ask-2.json", &asked, 2 * 60 * 60 * 1000 - 1);
+    let listed = sessions(&app_dir, now, 3 * 60 * 60 * 1000);
+    assert_eq!((listed[0].phase, listed[0].current_tool.as_ref()), ("running", None));
+    save(&app_dir, "ask-3.json", &asked, 1_000);
+    let waiting = sessions(&app_dir, now, 60 * 60 * 1000).remove(0);
+    assert_eq!(waiting.phase, "waiting");
+    let tool = waiting.current_tool.unwrap();
+    assert_eq!((tool.name.as_str(), tool.detail.as_deref()), (QUESTION_TOOL, Some("Which port?")));
+    assert_eq!(waiting.title.as_deref(), Some("fix the login page"));
+    save(&app_dir, "running-4.json", &asked.replace("PreToolUse", "PostToolUse"), 500);
+    let answered = sessions(&app_dir, now, 60 * 60 * 1000).remove(0);
+    assert_eq!(answered.phase, "running");
+    fs::remove_dir_all(&app_dir).unwrap();
+}
+
+#[test]
 fn the_last_reply_comes_from_the_transcript() {
     let app_dir = temp_dir("transcript");
     let now = system_time_to_unix_millis(SystemTime::now()).unwrap();
@@ -205,7 +229,10 @@ fn installs_its_own_hook_group_only_where_antigravity_lives() {
     assert!(command(&group["PreInvocation"][0]).contains("antigravity running"));
     assert!(command(&group["Stop"][0]).contains("antigravity stop"));
     assert!(command(&group["Stop"][1]).contains("fuyu-agent-status"));
-    assert!(group.get("PreToolUse").is_none());
+    assert_eq!(group["PreToolUse"][0]["matcher"], QUESTION_TOOL);
+    assert!(command(&group["PreToolUse"][0]["hooks"][0]).contains("antigravity ask"));
+    assert_eq!(group["PostToolUse"][0]["matcher"], QUESTION_TOOL);
+    assert!(command(&group["PostToolUse"][0]["hooks"][0]).contains("antigravity answered"));
 
     let mut legacy = config.clone();
     legacy[HOOK_NAME]["PreToolUse"] = json!([{
@@ -216,7 +243,8 @@ fn installs_its_own_hook_group_only_where_antigravity_lives() {
     assert_eq!(hooks_state(&env), HookInstallState::Outdated);
     install_hooks(&env).unwrap();
     let repaired: Value = serde_json::from_str(&fs::read_to_string(hooks_path(&home)).unwrap()).unwrap();
-    assert!(repaired[HOOK_NAME].get("PreToolUse").is_none());
+    assert_eq!(repaired[HOOK_NAME]["PreToolUse"].as_array().map(Vec::len), Some(1));
+    assert_eq!(repaired[HOOK_NAME]["PreToolUse"][0]["matcher"], QUESTION_TOOL);
     assert_eq!(hooks_state(&env), HookInstallState::Current);
     fs::remove_dir_all(&home).unwrap();
 }

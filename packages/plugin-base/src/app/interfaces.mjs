@@ -1,6 +1,6 @@
 const entry = (kind, since, extra = {}) => Object.freeze({ kind, since, ...extra });
 const BASE = "0.3.11";
-const NEXT = "0.3.17-beta.5";
+const NEXT = "0.3.17-beta.6";
 
 export const APP_INTERFACES = Object.freeze({
   "accounts/v1": entry("service", "0.3.16-beta.1"),
@@ -16,10 +16,10 @@ export const APP_INTERFACES = Object.freeze({
   "clipboard/v1": entry("service", BASE),
   "clipboard.actions/v1": entry("service", "0.3.15-beta.3"),
   "commands/v1": entry("service", BASE),
-  "computer-control/v1": entry("service", "0.3.17-beta.5"),
+  "computer-control/v1": entry("service", "0.3.17-beta.6"),
   "file-shelf/v1": entry("service", BASE),
   "fuyu.countdown/v1": entry("service", "0.3.17-beta.3"),
-  "fuyu.mobile/v1": entry("service", "0.3.17-beta.5"),
+  "fuyu.mobile/v1": entry("service", "0.3.17-beta.6"),
   "fuyu.pomodoro/v1": entry("service", "0.3.17-beta.3"),
   "fuyu.stock/v1": entry("service", "0.3.17-beta.3"),
   "fuyu.weather/v1": entry("service", "0.3.17-beta.1"),
@@ -28,7 +28,7 @@ export const APP_INTERFACES = Object.freeze({
   "market/v1": entry("service", BASE),
   "media/v1": entry("service", BASE),
   "messages/v1": entry("service", BASE),
-  "mobile-grants/v1": entry("service", "0.3.17-beta.5"),
+  "mobile-grants/v1": entry("service", "0.3.17-beta.6"),
   "plugin-config/v1": entry("service", BASE),
   "plugin-windows/v1": entry("service", BASE),
   "pointer-monitor/v1": entry("service", "0.3.17-beta.4"),

@@ -86,7 +86,7 @@
 - **限速、托管回收与审计**：`setVolume` / `setBrightness` 10 秒最多 40 次；离散控制 10 秒最多 5 次；`trimMemoryApps` 额外 30 秒冷却；`setKeepAwake` 按 `pluginId` 独立托管防休眠持有者，插件停用、权限撤销、卸载或宿主断开时自动释放；所有写操作尝试写入 Rust 审计记录（最近 50 条，插件详情可见），卸载自动清权。类型见 `packages/plugin-services/src/services/systemControl.d.mts`。
 - **桌面层独立窗口**：`ctx.windows.create` / `update` 支持可选 `layer?: "normal" | "desktop"`（默认 `"normal"`，与 `alwaysOnTop: true` 互斥），将插件独立窗口置于壁纸之上、普通窗口之下，受 `plugin-windows/v1` 的 `hideAll` 护栏统一管控。
 
-**实验接口：`selection/v1`、`windows.manage/v1`、`notifications/v1`、`ctx.uri`**（E119，`0.3.17-beta.5` 起定义，宿主实现分别在 E119.10、E119.11、E119.12 做；要在 `fuyu.experimental` 里写上名字才能用，市场不收，官方插件用上、两台机器验过后转正）：
+**实验接口：`selection/v1`、`windows.manage/v1`、`notifications/v1`、`ctx.uri`**（E119，`0.3.17-beta.6` 起定义，宿主实现分别在 E119.10、E119.11、E119.12 做；要在 `fuyu.experimental` 里写上名字才能用，市场不收，官方插件用上、两台机器验过后转正）：
 - **共同规则**：照 `system-control/v1` 的做法，在 `fuyu.inject` 里要服务、在 `fuyu.permissions` 声明权限，只限主宿主里的宿主代码调用（窗口代码经 `ctx.clients.handle` 委托自己的宿主），第三方不能 `replaces`。每个服务都有 `permissions()` 返回 `{ declared, granted, osReady }`，`osReady` 是系统那边的授权（Mac 的辅助功能、通知）是否到位。没授权回 `permission-denied`，没声明回 `permission-undeclared`，系统不支持回 `unsupported`。调用记进插件详情的访问记录。
 - **`selection/v1`**（权限 `"selection:read"`，默认关，用户在插件详情打开）：`get({ fallback? })` 读前台应用里选中的文字，返回 `{ text, truncated, source, app, at }`。先用系统的无障碍接口（Windows 的 UI Automation、Mac 的 AX，`source: "accessibility"`）；取不到且 `fallback` 不是 `false` 时模拟一次复制再读剪贴板（`source: "clipboard"`），读完把剪贴板还原。没选中东西时 `text` 是 `null`。超过 100000 个字符的截断并标 `truncated`。5 秒超时。宿主实现在 E119.10：每插件 10 秒最多 10 次（超出回 `rate-limited`），前台是密码管理器、系统授权窗或焦点在密码框时不读，返回 `text: null`；Mac 没开辅助功能时 `get` 回 `not-ready`。官方插件「选中文字问 AI」（`plugins/v3/official/selection-ask/`）是它的示例。
 - **`windows.manage/v1`**（读 `"windows:read"`、写 `"windows:write"`，写要同时声明读；两档都默认关，分开授权）：`list({ includeMinimized? })` 返回别的应用的顶层窗口 `{ id, title, app, pid, rect, display, focused, minimized, maximized }` 和显示器 `{ id, rect, workArea, scale, primary }`；坐标是逻辑像素、以主显示器左上角为原点，`id` 在窗口关掉之前不变。写方法 `focus({ id })`、`move({ id, x, y })`、`resize({ id, width, height })`、`minimize({ id })`、`snap({ id, layout, display? })` 都返回改完的窗口；`layout` 是 `SNAP_LAYOUTS` 之一（左右上下半屏、四角、`maximize`、`center`），`display` 写 `"current"`（默认）、`"next"`、`"previous"` 或显示器 `id`，按目标显示器的工作区摆。浮屿自己的窗口和系统窗口不在列表里，也不能被移动。
@@ -786,9 +786,8 @@ export default function apply(ctx) {
 | 0.3.17-beta.1 | `approvals/v1`、`fuyu.weather/v1`、`system-control/v1` | `desktop.widget/v1` | |
 | 0.3.17-beta.2 | `agents.control/v1`、`agents.transcript/v1` | | `agents.controls` |
 | 0.3.17-beta.3 | `fuyu.countdown/v1`、`fuyu.pomodoro/v1`、`fuyu.stock/v1`、`fuyu.world-clock/v1` | `settings.layout/v1`（实验接口） | |
-| 0.3.17-beta.5 | `notifications/v1`、`selection/v1`、`windows.manage/v1`（实验接口） | | `uri`（实验接口） |
 | 0.3.17-beta.4 | `pointer-monitor/v1` | | |
-| 0.3.17-beta.5 | `appearance/v1`、`fuyu.mobile/v1`、`mobile-grants/v1` | | |
-| 0.3.17-beta.5 | `computer-control/v1` | | |
+| 0.3.17-beta.5 | `appearance/v1` | | |
+| 0.3.17-beta.6 | `computer-control/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | | `uri`（实验接口） |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

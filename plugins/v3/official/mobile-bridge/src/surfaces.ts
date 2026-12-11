@@ -1,4 +1,4 @@
-import type { MobileCard, MobileDeclaredPlugin, MobileSurfaceAuditOutcome, MobileSurfaceDeclaration, MobileSurfaceGrant, MobileSurfaceLevel, MobileSurfaceRateBucket } from "@fuyu/plugin-services";
+import type { MobileCard, MobileDeclaredPlugin, MobileSurfaceAuditEntry, MobileSurfaceAuditOutcome, MobileSurfaceDeclaration, MobileSurfaceGrant, MobileSurfaceLevel, MobileSurfaceRateBucket } from "@fuyu/plugin-services";
 import type { DesktopGateway, Handler } from "../../../../../packages/mobile-client/src/index.mjs";
 import { text } from "./model.ts";
 
@@ -11,6 +11,8 @@ export interface GrantsClient {
   grants(): Promise<{ grants: MobileSurfaceGrant[] }>;
   authorize(params: CallSite & { bucket?: MobileSurfaceRateBucket }): Promise<unknown>;
   record(params: CallSite & { outcome: MobileSurfaceAuditOutcome }): Promise<unknown>;
+  audit(): Promise<{ entries: MobileSurfaceAuditEntry[] }>;
+  revoke(params: { plugin: string; level: MobileSurfaceLevel }): Promise<{ grants: MobileSurfaceGrant[] }>;
   on(event: "changed", listener: (data: { grants: MobileSurfaceGrant[] }) => void): () => unknown;
 }
 
@@ -62,6 +64,8 @@ function gateCode(error: unknown): string {
   if (code === "rate-limited") return "RATE_LIMITED";
   return "UNAVAILABLE";
 }
+
+const LEVELS: MobileSurfaceLevel[] = ["read", "write", "control"];
 
 const keyOf = (plugin: string, surface: string) => `${plugin}\u0000${surface}`;
 
@@ -229,12 +233,30 @@ export class SurfaceHub {
     return this.gateway.emit(SURFACES_EVENT, { list: true }).catch(() => 0);
   }
 
+  async audit(): Promise<{ entries: unknown[] }> {
+    if (!this.grants) throw surfaceError("UNAVAILABLE", "the grant table is not available");
+    const { entries } = await this.grants.audit();
+    return { entries: entries.map(({ at, device, pluginId, level, method, outcome }) => ({ at, device, plugin: pluginId, level, method, outcome })) };
+  }
+
+  async revoke(params: Params): Promise<{ allowed: Record<MobileSurfaceLevel, boolean> }> {
+    if (!this.grants) throw surfaceError("UNAVAILABLE", "the grant table is not available");
+    const plugin = text(params, "plugin", 214) as string;
+    const level = params.level as MobileSurfaceLevel;
+    if (!LEVELS.includes(level)) throw surfaceError("BAD_PARAMS", "level must be read, write or control");
+    const { grants } = await this.grants.revoke({ plugin, level });
+    this.setGrants(grants);
+    return { allowed: this.allowed(plugin) };
+  }
+
   handlers(): Record<string, Handler> {
     return {
       "surfaces.list": () => this.list(),
       "surfaces.call": (params, { deviceId }) => this.call(params, deviceId),
       "surfaces.subscribe": (params, { deviceId }) => this.subscribe(params, deviceId),
       "surfaces.unsubscribe": (params, { deviceId }) => this.unsubscribe(params, deviceId),
+      "surfaces.audit": () => this.audit(),
+      "surfaces.revoke": (params) => this.revoke(params),
     };
   }
 }

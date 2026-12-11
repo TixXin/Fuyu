@@ -27,6 +27,10 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.background } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="session" />
+        <Stack.Screen name="clipboard" />
+        <Stack.Screen name="computer" />
+        <Stack.Screen name="grants" />
+        <Stack.Screen name="audit" />
         <Stack.Screen name="diagnostics" />
         <Stack.Screen name="self-host" />
         <Stack.Screen name="scan" options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: "#000000" } }} />

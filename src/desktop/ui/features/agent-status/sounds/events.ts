@@ -1,5 +1,5 @@
 import type { AgentSessionSummary } from "../api";
-import { replyEnding } from "../sessionLight.ts";
+import { isQuestionTool, replyEnding } from "../sessionLight.ts";
 
 export const AGENT_SOUND_EVENTS = ["start", "complete", "error", "approval", "question", "ack", "compact", "idle", "quotaLow", "quotaReset"] as const;
 
@@ -11,15 +11,13 @@ export function isAgentSoundEvent(value: unknown): value is AgentSoundEvent {
 
 type Phase = AgentSessionSummary["phase"];
 
-const QUESTION_TOOL = "AskUserQuestion";
-
 export function soundFor(
   before: Phase | undefined,
   after: Phase,
   session: Pick<AgentSessionSummary, "currentTool" | "replyMarker" | "replyAsks" | "backgroundTasks">,
 ): AgentSoundEvent | null {
   if (after === "waiting" && before !== "waiting") {
-    return session.currentTool?.name === QUESTION_TOOL ? "question" : "approval";
+    return isQuestionTool(session.currentTool?.name) ? "question" : "approval";
   }
   if (before === undefined) return after === "running" ? "start" : null;
   if (after === "failed" && before !== "failed") return "error";
@@ -32,5 +30,5 @@ export function soundFor(
 }
 
 export function reminderSound(session: Pick<AgentSessionSummary, "currentTool" | "replyMarker" | "phase">): AgentSoundEvent {
-  return session.currentTool?.name === QUESTION_TOOL || (session.phase === "completed" && session.replyMarker === "yourTurn") ? "question" : "approval";
+  return isQuestionTool(session.currentTool?.name) || (session.phase === "completed" && session.replyMarker === "yourTurn") ? "question" : "approval";
 }

@@ -18,7 +18,7 @@ if /I "%PROVIDER%"=="cursor" goto known
 if /I "%PROVIDER%"=="codebuddy" goto known
 if /I "%PROVIDER%"=="qwen" goto known
 if /I "%PROVIDER%"=="antigravity" (
-  if /I not "%~2"=="start" if /I not "%~2"=="running" if /I not "%~2"=="stop" exit /b 1
+  if /I not "%~2"=="start" if /I not "%~2"=="running" if /I not "%~2"=="stop" if /I not "%~2"=="ask" if /I not "%~2"=="answered" exit /b 1
   goto known
 )
 if /I "%PROVIDER%"=="trae" goto trae
@@ -53,6 +53,9 @@ if /I "%PROVIDER%"=="antigravity" (
   set "SAVED_DIR=%STATUS_DIR%\agent-antigravity"
   set "SAVED_NAME=%~2"
   if /I "%~2"=="start" set "SAVED_NAME=running"
+  if /I "%~2"=="answered" set "SAVED_NAME=running"
+  if /I "%~2"=="ask" echo {}
+  if /I "%~2"=="answered" echo {}
   if /I "%~2"=="running" (
     break > "%STATUS_DIR%\%MARKER%"
     del "%STATUS_DIR%\%HOLD%" >nul 2>nul

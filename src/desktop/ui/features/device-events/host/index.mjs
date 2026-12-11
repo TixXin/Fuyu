@@ -4,6 +4,7 @@ import { provideMobileGrantsService } from "./mobileGrantsHost.mjs";
 import { providePointerMonitorService } from "./pointerMonitorHost.mjs";
 import { provideSelectionService } from "./selectionHost.mjs";
 import { provideSystemControlService } from "./systemControlHost.mjs";
+import { provideWindowsManageService } from "./windowsManageHost.mjs";
 
 export const name = "device-events";
 
@@ -21,6 +22,7 @@ export function apply(ctx) {
     if (message && typeof message.kind === "string" && Object.hasOwn(systemContextV1.events, message.kind)) provider.emit(message.kind, message.data ?? null);
   });
   provideSystemControlService(ctx);
+  provideWindowsManageService(ctx);
   providePointerMonitorService(ctx);
   provideSelectionService(ctx);
   provideComputerControlService(ctx);

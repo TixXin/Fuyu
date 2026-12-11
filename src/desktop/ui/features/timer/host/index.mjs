@@ -1,12 +1,24 @@
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { timersV1 } from "@fuyu/plugin-services";
+import { MOBILE_GATEWAY_PLUGIN, timersV1 } from "@fuyu/plugin-services";
 import { nextDueIn } from "../timers.ts";
 import { DATA_FILE, readTimers, writeTimers } from "./dataFile.mjs";
 import { adoptTimers, changeTimer, dismissRung, removeTimer, ringDue, startTimer } from "./rules.mjs";
 
 export const name = "timer";
 export const RECHECK_MS = 60_000;
+
+const SOURCE = Symbol.for("fuyu.plugin-source");
+const TIER = Symbol.for("fuyu.plugin-tier");
+const GATEWAY_SOURCES = new Set(["market", "dev", "builtin"]);
+
+export function actorOf(ctx, caller) {
+  const plugin = caller?.plugin;
+  if (plugin !== MOBILE_GATEWAY_PLUGIN || caller?.window) return plugin;
+  const entry = ctx.loader ? [...ctx.loader.entries()].find((item) => item.options?.id === plugin) : null;
+  const trusted = entry && entry.options?.[TIER] !== "restricted" && GATEWAY_SOURCES.has(entry.options?.[SOURCE]?.source);
+  return trusted ? undefined : plugin;
+}
 
 export function apply(ctx) {
   const file = pathToFileURL(join(ctx.dataDir, DATA_FILE));
@@ -59,7 +71,7 @@ export function apply(ctx) {
 
   function change(method, params, caller) {
     const now = Date.now();
-    const next = changeTimer(timers, method, params, now, caller?.plugin);
+    const next = changeTimer(timers, method, params, now, actorOf(ctx, caller));
     if (next.timers !== timers) commit(next.timers, now);
     return { timer: next.timer };
   }
@@ -68,7 +80,7 @@ export function apply(ctx) {
     list: () => ({ timers, at: Date.now() }),
     start: (params, caller) => {
       const now = Date.now();
-      const next = startTimer(timers, params, now, nextId(now), caller?.plugin);
+      const next = startTimer(timers, params, now, nextId(now), actorOf(ctx, caller));
       commit(next.timers, now);
       return { timer: next.timer };
     },
@@ -76,13 +88,13 @@ export function apply(ctx) {
     resume: (params, caller) => change("resume", params, caller),
     extend: (params, caller) => change("extend", params, caller),
     remove: (params, caller) => {
-      const next = removeTimer(timers, params, caller?.plugin);
+      const next = removeTimer(timers, params, actorOf(ctx, caller));
       if (next.length === timers.length) return { removed: false };
       commit(next, Date.now());
       return { removed: true };
     },
     dismissRinging: (params, caller) => {
-      const next = dismissRung(timers, caller?.plugin);
+      const next = dismissRung(timers, actorOf(ctx, caller));
       const removed = timers.length - next.length;
       if (removed > 0) commit(next, Date.now());
       return { removed };

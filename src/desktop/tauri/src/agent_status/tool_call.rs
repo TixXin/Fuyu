@@ -61,7 +61,12 @@ pub(super) fn antigravity_tool_call(call: &Value) -> Option<ToolCall> {
     let name = tool_name(call["name"].as_str()?)?;
     let args = &call["args"];
     let path = ["AbsolutePath", "Path", "TargetFile"].iter().find_map(|key| args[*key].as_str()).map(file_name);
-    let detail = args["CommandLine"].as_str().map(str::to_string).or(path).or_else(|| args["query"].as_str().map(str::to_string));
+    let detail = args["CommandLine"]
+        .as_str()
+        .map(str::to_string)
+        .or(path)
+        .or_else(|| args["query"].as_str().map(str::to_string))
+        .or_else(|| args["questions"][0]["question"].as_str().map(str::to_string));
     Some(ToolCall { name, detail: detail.and_then(|text| shorten(&text, DETAIL_MAX_CHARS)) })
 }
 

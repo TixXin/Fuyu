@@ -34,6 +34,8 @@ mod system_context;
 mod v2_builtins;
 pub(crate) mod v2_migration;
 mod v2_third_party;
+mod windows_manage;
+pub(crate) mod windows_manage_layout;
 pub(crate) mod worker;
 
 use std::{
@@ -568,6 +570,7 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     plugin_windows::init(app);
     system_context::init(app);
     system_control::init(app);
+    windows_manage::init(app);
     pointer_monitor::init(app);
     selection::init(app);
     mobile_surface::init(app);

@@ -51,6 +51,6 @@ export declare const MOBILE_GATEWAY_PLUGIN: "@fuyu/mobile-bridge";
 /**
  * The phone gateway's gate: only `@fuyu/mobile-bridge` may call `authorize`, `record` and `revoke`; Fuyu's own windows
  * may also read. Grants live in `<fuyuHome>/mobile-surface-grants.json`; see docs/architecture/plugins/mobile-surface.md.
- * @since 0.3.17-beta.5
+ * @since 0.3.17-beta.6
  */
 export const mobileGrantsV1: ServiceDefinition<MobileGrantsMethods, MobileGrantsEvents, {}>;

@@ -32,6 +32,7 @@ pub(crate) mod job;
 pub(crate) mod keep_awake;
 pub(crate) mod keychain;
 pub(crate) mod login_item;
+pub(crate) mod managed_windows;
 pub(crate) mod memory_processes;
 pub(crate) mod microphone;
 pub(crate) mod network;

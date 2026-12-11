@@ -1,7 +1,7 @@
 import type { AgentSessionSummary, ReplyMarker } from "./api";
 import type { IslandSettings } from "../../lib/settings/types";
 import { sessionKey } from "./unseen.ts";
-import { rememberedPhase, replyEnding } from "./sessionLight.ts";
+import { isQuestionTool, rememberedPhase, replyEnding } from "./sessionLight.ts";
 import type { AgentAlertStarted } from "./agentSettings";
 
 export type AgentAlertKind = "started" | "completed" | "failed" | "waiting";
@@ -15,8 +15,6 @@ export type AgentAlertKinds = Record<Exclude<AgentAlertKind, "started">, boolean
 };
 
 export type WaitingCategory = "approval" | "question";
-
-const QUESTION_TOOL = "AskUserQuestion";
 
 type Phase = AgentSessionSummary["phase"];
 
@@ -54,7 +52,7 @@ export function phasesOf(sessions: AgentSessionSummary[], previous: SessionPhase
 export function waitingCategory(
   session: Pick<AgentSessionSummary, "phase" | "currentTool" | "replyMarker" | "replyAsks" | "backgroundTasks">,
 ): WaitingCategory {
-  if (session.currentTool?.name === QUESTION_TOOL) return "question";
+  if (isQuestionTool(session.currentTool?.name)) return "question";
   if (session.phase === "completed" && replyEnding(session) === "yourTurn") return "question";
   return "approval";
 }

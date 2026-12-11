@@ -15,6 +15,7 @@ test("session changes map to the sound for them", () => {
   assert.equal(soundFor("running", "failed", tool()), "error");
   assert.equal(soundFor("running", "waiting", tool("Bash")), "approval");
   assert.equal(soundFor("running", "waiting", tool("AskUserQuestion")), "question");
+  assert.equal(soundFor("running", "waiting", tool("ask_question")), "question");
   assert.equal(soundFor("completed", "running", tool()), "ack");
   assert.equal(soundFor("running", "running", tool()), null);
   assert.equal(soundFor("waiting", "waiting", tool()), null);

@@ -42,5 +42,5 @@ export type NotificationsEvents = {
 
 export declare const NOTIFICATION_MAX_ACTIONS: number;
 
-/** @since 0.3.17-beta.5 */
+/** @since 0.3.17-beta.6 */
 export const notificationsV1: ServiceDefinition<NotificationsMethods, NotificationsEvents, {}>;

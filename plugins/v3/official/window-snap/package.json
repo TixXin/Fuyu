@@ -1,0 +1,177 @@
+{
+  "name": "@fuyu/window-snap",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Snap the front window to halves, quarters or the next display with a shortcut.",
+  "keywords": [
+    "分屏",
+    "窗口",
+    "半屏",
+    "四角",
+    "多屏",
+    "显示器",
+    "window",
+    "snap",
+    "tile",
+    "split",
+    "display"
+  ],
+  "license": "MIT",
+  "author": "TixXin",
+  "repository": "https://github.com/TixXin/fuyu",
+  "engines": {
+    "fuyu": ">=0.3.17-beta.4"
+  },
+  "scripts": {
+    "dev": "fuyu-plugin dev --official",
+    "build": "fuyu-plugin build --official",
+    "check": "fuyu-plugin check --official",
+    "package": "fuyu-plugin pack --official",
+    "typecheck": "tsc",
+    "lint": "eslint ."
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "窗口分屏",
+      "en": "Window snap"
+    },
+    "description": {
+      "zh-CN": "按快捷键把最前面的窗口摆到左右半屏、四个角，或搬到另一块屏幕。",
+      "en": "Snap the front window to halves, quarters or the next display with a shortcut."
+    },
+    "icon": "assets/icon.svg",
+    "categories": [
+      "productivity",
+      "utilities"
+    ],
+    "screenshots": [
+      {
+        "path": "screenshots/layout.png",
+        "caption": {
+          "zh-CN": "按快捷键把最前面的窗口摆到半屏、四角，或搬到另一块屏",
+          "en": "Shortcuts snap the front window to halves or quarters, or move it to another display"
+        }
+      }
+    ],
+    "platforms": [
+      "windows",
+      "macos"
+    ],
+    "host": "dist/host.js",
+    "inject": {
+      "required": [
+        "commands",
+        "messages/v1"
+      ],
+      "optional": [
+        "windows.manage/v1"
+      ]
+    },
+    "permissions": [
+      "windows:read",
+      "windows:write"
+    ],
+    "experimental": [
+      "windows.manage/v1"
+    ],
+    "commands": [
+      {
+        "id": "left-half",
+        "title": {
+          "zh-CN": "移到左半屏",
+          "en": "Snap to the left half"
+        },
+        "keybinding": "Ctrl+Alt+Left"
+      },
+      {
+        "id": "right-half",
+        "title": {
+          "zh-CN": "移到右半屏",
+          "en": "Snap to the right half"
+        },
+        "keybinding": "Ctrl+Alt+Right"
+      },
+      {
+        "id": "top-half",
+        "title": {
+          "zh-CN": "移到上半屏",
+          "en": "Snap to the top half"
+        },
+        "keybinding": "Ctrl+Alt+Up"
+      },
+      {
+        "id": "bottom-half",
+        "title": {
+          "zh-CN": "移到下半屏",
+          "en": "Snap to the bottom half"
+        },
+        "keybinding": "Ctrl+Alt+Down"
+      },
+      {
+        "id": "top-left",
+        "title": {
+          "zh-CN": "移到左上角",
+          "en": "Snap to the top-left quarter"
+        },
+        "keybinding": "Ctrl+Alt+U"
+      },
+      {
+        "id": "top-right",
+        "title": {
+          "zh-CN": "移到右上角",
+          "en": "Snap to the top-right quarter"
+        },
+        "keybinding": "Ctrl+Alt+I"
+      },
+      {
+        "id": "bottom-left",
+        "title": {
+          "zh-CN": "移到左下角",
+          "en": "Snap to the bottom-left quarter"
+        },
+        "keybinding": "Ctrl+Alt+J"
+      },
+      {
+        "id": "bottom-right",
+        "title": {
+          "zh-CN": "移到右下角",
+          "en": "Snap to the bottom-right quarter"
+        },
+        "keybinding": "Ctrl+Alt+M"
+      },
+      {
+        "id": "maximize",
+        "title": {
+          "zh-CN": "铺满屏幕",
+          "en": "Fill the screen"
+        },
+        "keybinding": "Ctrl+Alt+Enter"
+      },
+      {
+        "id": "center",
+        "title": {
+          "zh-CN": "移到屏幕中间",
+          "en": "Center on the screen"
+        },
+        "keybinding": "Ctrl+Alt+C"
+      },
+      {
+        "id": "next-display",
+        "title": {
+          "zh-CN": "搬到下一块屏",
+          "en": "Move to the next display"
+        },
+        "keybinding": "Ctrl+Alt+Shift+Right"
+      },
+      {
+        "id": "previous-display",
+        "title": {
+          "zh-CN": "搬到上一块屏",
+          "en": "Move to the previous display"
+        },
+        "keybinding": "Ctrl+Alt+Shift+Left"
+      }
+    ]
+  }
+}

@@ -9,7 +9,7 @@ export type ClipboardMethods = {
   /**
    * One image from the history as base64 in `data`. `size` is `"thumb"` (at most 128 px a side; sent as JPEG when the PNG is over `maxBytes`) or `"original"` (the PNG as copied).
    * `maxBytes` is 1024 to 20 MB, default 20 MB. Fails with `not-found`, `masked` (marked sensitive) or `too-large` (over `maxBytes`).
-   * @since 0.5.0
+   * @since 0.3.17-beta.6
    */
   image(params: { id: string; size?: "thumb" | "original"; maxBytes?: number }): ClipboardImage;
   copyText(params: { text: string }): { ok: true };

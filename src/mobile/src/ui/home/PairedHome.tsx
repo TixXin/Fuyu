@@ -1,9 +1,11 @@
+import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { connection, type ConnectionSnapshot } from "../../core/connection.ts";
 import { errorKey, linkKey } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { ClipboardTile } from "./ClipboardTile.tsx";
 import { HomeTopbar, StatusRow } from "./HomeTopbar.tsx";
 import { SessionList } from "./SessionList.tsx";
 
@@ -21,7 +23,7 @@ export function PairedHome({ snap, onScan, onSettings }: Props) {
   return (
     <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: insets.top }]}>
       <HomeTopbar palette={palette} onScan={onScan} onSettings={onSettings} />
-      <StatusRow palette={palette} label={label} tone={online ? "ok" : connecting ? "muted" : "warn"} meta={meta} />
+      <StatusRow palette={palette} label={label} tone={online ? "ok" : connecting ? "muted" : "warn"} meta={meta} hint={t("pcOpenHint")} onPress={() => router.push("/computer")} />
       <View style={styles.hero}>
         <Text numberOfLines={1} accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
           {snap.paired?.desktop.name || t("settingsComputer")}
@@ -37,6 +39,7 @@ export function PairedHome({ snap, onScan, onSettings }: Props) {
           )}
         </View>
       )}
+      {online ? <ClipboardTile palette={palette} /> : null}
       <SessionList palette={palette} online={online} />
     </View>
   );

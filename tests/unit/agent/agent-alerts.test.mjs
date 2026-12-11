@@ -190,6 +190,7 @@ test("reminders: once per wait, after the delay, for sessions still waiting on t
   assert.deepEqual(ids(takeDueReminders(fresh, [session("w", "waiting"), session("v", "waiting")], 61_000, 60_000, looked)), ["v"]);
 
   assert.equal(reminderSound({ ...session("a", "waiting"), currentTool: { name: "AskUserQuestion", detail: null } }), "question");
+  assert.equal(reminderSound({ ...session("a", "waiting"), currentTool: { name: "ask_question", detail: "Which port?" } }), "question");
   assert.equal(reminderSound({ ...session("a", "completed"), replyMarker: "yourTurn" }), "question");
   assert.equal(reminderSound({ ...session("a", "waiting"), currentTool: { name: "Bash", detail: "ls" } }), "approval");
 });

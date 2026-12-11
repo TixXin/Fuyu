@@ -5,7 +5,7 @@ export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
 export type PluginCapabilityKind = "replaces" | "reads" | "controls" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
 export type PluginAbility =
   | "app" | "clipboard" | "paste" | "todos" | "editTodos" | "calendar" | "media" | "playback" | "agents" | "transcripts" | "promptAgents" | "accounts" | "fileShelf"
-  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal";
+  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows";
 
 export type SettingsPluginMarketText = {
   count: (count: number) => string;
@@ -407,6 +407,7 @@ export const zhCN: SettingsPluginMarketText = {
       app: "你在用哪个应用（只有程序名）、是否空闲和锁屏",
       pointerGlobal: "鼠标在屏幕上的位置",
       pointerRegion: "鼠标进出它设的区域",
+      windows: "别的应用打开的窗口：标题、位置和所在显示器",
       clipboard: "剪贴板记录",
       transcripts: "AI 代理的对话记录",
       agents: "AI 代理的会话和用量",
@@ -427,6 +428,7 @@ export const zhCN: SettingsPluginMarketText = {
       editTodos: "增改你的待办和笔记",
       playback: "播放、暂停和切歌",
       submitApprovals: "发来要你批准的请求",
+      arrangeWindows: "移动、改大小、最小化和分屏别的应用的窗口",
     },
     usesModules: (list) => `通过 Node 模块 ${list}`,
     note: "按插件清单整理。浮屿不会限制插件只做这些。",
@@ -712,6 +714,7 @@ export const en: SettingsPluginMarketText = {
       app: "which app you're using (program name only), and whether you're idle or locked",
       pointerGlobal: "where the pointer is on screen",
       pointerRegion: "when the pointer enters or leaves its areas",
+      windows: "other apps' open windows: titles, positions and displays",
       clipboard: "your clipboard history",
       transcripts: "AI agent conversations",
       agents: "AI agent sessions and usage",
@@ -732,6 +735,7 @@ export const en: SettingsPluginMarketText = {
       editTodos: "add and change your to-dos and notes",
       playback: "play, pause and skip tracks",
       submitApprovals: "send you requests to approve",
+      arrangeWindows: "move, resize, minimize and snap other apps' windows",
     },
     usesModules: (list) => `Through the Node modules ${list}`,
     note: "Based on the plugin's manifest. Fuyu doesn't limit plugins to just these.",

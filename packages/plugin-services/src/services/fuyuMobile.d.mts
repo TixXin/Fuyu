@@ -64,6 +64,6 @@ export declare const MOBILE_CARD_KINDS: readonly MobileCardKind[];
  * Put a plugin on the phone. Declare the surfaces in `fuyu.mobile.surfaces`, `register` each one from the host part,
  * and answer `call` events with `respond`. The user decides on the computer what each level may do.
  * Provided by `@fuyu/mobile-bridge`.
- * @since 0.3.17-beta.5
+ * @since 0.3.17-beta.6
  */
 export const fuyuMobileV1: ServiceDefinition<FuyuMobileMethods, FuyuMobileEvents, {}>;

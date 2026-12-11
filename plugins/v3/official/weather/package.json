@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/weather",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "type": "module",
   "description": "Current weather and the next few days' forecast on the island, with a heads-up before it rains.",
   "keywords": [
@@ -82,12 +82,24 @@
       ],
       "optional": [
         "http",
-        "settings"
+        "settings",
+        "fuyu.mobile/v1"
       ]
     },
     "provides": [
       "fuyu.weather/v1"
     ],
+    "mobile": {
+      "surfaces": [
+        {
+          "id": "now",
+          "level": "read",
+          "methods": [
+            "current"
+          ]
+        }
+      ]
+    },
     "desktopWidgets": {
       "defaultSize": "m",
       "resizable": true
