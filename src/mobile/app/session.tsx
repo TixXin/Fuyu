@@ -98,8 +98,8 @@ export default function SessionScreen() {
     const client = connection.rpc;
     if (!client) return t("pairedOffline");
     try {
-      const answer = await client.request<ControlAnswer>("control.interrupt", { provider, sessionId });
-      return answer?.accepted ? null : answer?.message || t("composerStopFailed");
+      const answer = await client.request<{ stopped?: boolean; message?: string }>("control.interrupt", { provider, sessionId });
+      return answer?.stopped ? null : answer?.message || t("composerStopFailed");
     } catch (failure) {
       const key = errorKey(errorCode(failure));
       return key ? t(key) : t("composerStopFailed");

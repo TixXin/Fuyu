@@ -68,7 +68,9 @@ export type ContextPrimary = { width: number, height: number, scale: number, };
 
 export type ContextSnapshot = { app: ContextApp | null, idle: ContextIdle, locked: boolean | null, power: ContextPower, network: ContextNetwork, displays: ContextDisplays, };
 
-export type ControlProbe = { provider: string, sessionId: string, controlTier: string, canReadHistory: boolean, canApprove: boolean, canSendPrompt: boolean, canSwitchEffort: boolean, effortOptions?: Array<string>, needsUnlock: boolean, channel?: string, cwd?: string, title?: string, hostApp?: string, running: boolean, };
+export type ControlInterruptResult = { stopped: boolean, mode?: string, errorCode?: string, message?: string, };
+
+export type ControlProbe = { provider: string, sessionId: string, controlTier: string, canReadHistory: boolean, canApprove: boolean, canSendPrompt: boolean, canSwitchEffort: boolean, effortOptions?: Array<string>, permissionModes?: Array<string>, canInterrupt: boolean, needsUnlock: boolean, channel?: string, cwd?: string, title?: string, hostApp?: string, running: boolean, };
 
 export type ControlSendResult = { accepted: boolean, tierUsed: string | null, mode?: string, errorCode?: string, message?: string, };
 
@@ -273,8 +275,9 @@ export type Translated = { text: string, engine: string, };
 export type TranslatorEngines = { engines: Array<EngineSecret>, };
 
 export type RustMethods = {
+  "agents.control.interrupt": { params: { provider: string; sessionId: string }; result: ControlInterruptResult };
   "agents.control.probe": { params: { provider: string; sessionId: string }; result: ControlProbe };
-  "agents.control.sendL1": { params: { provider: string; sessionId: string; text: string; effort?: string | null; model?: string | null }; result: ControlSendResult };
+  "agents.control.sendL1": { params: { provider: string; sessionId: string; text: string; effort?: string | null; model?: string | null; permissionMode?: string | null }; result: ControlSendResult };
   "agents.focus": { params: { provider: string; sessionId?: string | null; cwd?: string | null; title?: string | null }; result: AgentFocus };
   "agents.remoteHosts": { params: Record<string, never> | null; result: AgentRemoteHosts };
   "agents.sessions": { params: Record<string, never> | null; result: AgentSessions };

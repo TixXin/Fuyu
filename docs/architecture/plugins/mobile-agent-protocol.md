@@ -37,11 +37,15 @@ Codex 的命令、改文件事件和调用之间没有共用的编号，只在�
 
 参数 `{ provider, sessionId, callId, maxBytes? }`，只读。返回 `{ provider, sessionId, callId, found, output, totalBytes, truncated }`。`toolResult.truncated` 为真时手机可以调它把整段取回来。手机桥按链路封顶：局域网 / Tailscale 最多 256 KB，中继最多 32 KB，手机要得再多也按这个给。电脑端从会话文件里按 `callId` 找最后一条结果，目前支持 Claude 和 Codex，找不到时 `found: false`。老版浮屿没有这个方法，调了会报错。
 
-手机界面这一版只用到列表行（摘要、运行 N 分钟、待批数）和工具卡的 +N −M；「取完整输出」按钮、改动汇总卡和完整 diff 页要等设计稿。
+手机会话页第二档（E113.6.1）用这些字段把每轮的工具调用收成一组，并按 `edit` 和 `added` / `removed` 汇总成改动卡（逐文件 +N −M，点开看每个文件的改动）；失败的改动不算。「取完整输出」按钮还没做。
 
 ## 发消息：`control.sendPrompt` 和离线排队
 
-参数 `{ provider, sessionId, text, effort?, model?, allowForegroundFallback?, clientId? }`，返回 `{ accepted, errorCode?, message? }`。
+参数 `{ provider, sessionId, text, effort?, model?, permissionMode?, allowForegroundFallback?, clientId? }`，返回 `{ accepted, errorCode?, message? }`。
+
+**权限模式**：`permissionMode` 只能是 `default`、`acceptEdits`、`plan`，没有「跳过权限」（`bypassPermissions`），手机桥和电脑都会拒绝别的值。目前只有 `claude-cli` 通道用它（作为 `claude --resume … --permission-mode <模式>`），所以 `control.capabilities` 只在这个通道返回 `permissionModes`；别的通道收到了也不用。手机只在拿到 `permissionModes` 时显示权限模式，换模式要再确认一次，从下一条消息起生效。
+
+**Agent 在跑时发的消息**：手机把 `agents.sessions` 里 `light` 是 `working` 的会话记下来，这时发的消息留在队列里（界面写「等这一轮结束再发」），等这个会话不再是 `working` 再发；别的会话不受影响。
 
 **幂等 id**：`clientId` 可选，最长 64 个字符，由手机给每条消息生成一次，重发时不变。手机桥按「哪台手机 + `clientId`」记住最近处理过的消息（最多 500 条、24 小时）：同一个 id 再来，不再执行，直接回上次的结果；还在执行时再来，等同一个结果。只有 `accepted: true` 的才记住，没被接受或出错的允许原 id 重试（那次并没有执行）。不带 `clientId` 的老手机照旧每次都执行。手机桥重启后记录清空。
 
@@ -52,6 +56,16 @@ Codex 的命令、改文件事件和调用之间没有共用的编号，只在�
 - 发出去后链路断了、没收到回复（`DISCONNECTED`、`TIMEOUT`）的，退回队列，重连后用同一个 `clientId` 重发，电脑上只执行一次。电脑回「没接受」或别的错，标成「没发出去」，用户点重试或取消。
 - 队列写在 App 的文档目录里（`fuyu-outbox.json`）。App 被杀掉重启后，没发出去的消息一律变成「上次没发出去」，要用户点「发送」才发，免得隔了很久突然发出一条过期的指令。
 - 每条消息记着当时配对的电脑，换了电脑不会发到另一台上。
+
+## 停下这一轮：`control.interrupt`
+
+参数 `{ provider, sessionId }`，返回 `{ stopped, mode?, errorCode?, message? }`。只停当前这一轮，不关会话：
+
+- 手机经 `claude-cli` / `codex-cli` 通道起的那次运行（电脑记着它起的子进程）：结束这个进程（Windows 上连子进程一起），`mode` 是 `cli`。
+- 在 tmux / WezTerm 里正在跑的会话：往那个窗格发一个 Esc，`mode` 是 `tmux` / `wezterm`。
+- 会话没在跑回 `NOT_RUNNING`，没有能停的通道回 `NO_INTERRUPT_CHANNEL`，发不出去回 `DELIVERY_FAILED`。
+
+`control.capabilities` 在能停时多给 `canInterrupt: true`；手机只在这时把发送键换成停止键。老版浮屿没有这个方法，也不给 `canInterrupt`，手机就不显示停止键。
 
 ## 类型
 

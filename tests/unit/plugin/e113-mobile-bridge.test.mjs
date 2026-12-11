@@ -254,9 +254,10 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
       capabilities: async () => ({ canSendPrompt: true }),
       listAdapters: async () => ({ adapters: [] }),
       sendPrompt: async (params) => {
-        prompts.push(params.text);
+        prompts.push(params.permissionMode ? `${params.text} [${params.permissionMode}]` : params.text);
         return { accepted: true };
       },
+      interrupt: async (params) => ({ stopped: params.sessionId === "s1", mode: "tmux" }),
     });
     const waitingApprovals = [{ id: 7, agent: "claude", sessionId: "s1" }, { id: 8, agent: "claude", sessionId: "s1" }, { id: 9, agent: "codex", sessionId: "s1" }];
     const approvals = host.ctx.services.provide(approvalsV1, {
@@ -324,6 +325,10 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     for (let i = 0; i < 2; i += 1) assert.equal((await phone.request("control.sendPrompt", { provider: "claude", sessionId: "s1", text: "ship it", clientId: "phone-msg-1" })).accepted, true);
     await phone.request("control.sendPrompt", { provider: "claude", sessionId: "s1", text: "no id" });
     assert.deepEqual(prompts, ["ship it", "no id"], "a resend with the same id runs once; a request without an id runs as before");
+    await phone.request("control.sendPrompt", { provider: "claude", sessionId: "s1", text: "plan it", permissionMode: "plan" });
+    assert.equal(prompts.at(-1), "plan it [plan]");
+    await assert.rejects(phone.request("control.sendPrompt", { provider: "claude", sessionId: "s1", text: "go", permissionMode: "bypassPermissions" }), (error) => error.code === "BAD_PARAMS");
+    assert.deepEqual(await phone.request("control.interrupt", { provider: "claude", sessionId: "s1" }), { stopped: true, mode: "tmux" });
     const whole = await phone.request("transcript.toolOutput", { provider: "claude", sessionId: "s1", callId: "toolu_1", maxBytes: 1024 * 1024 });
     assert.deepEqual([whole.output, whole.maxBytes], ["all of it", 256 * 1024], "a LAN phone gets at most 256 KiB however much it asks for");
     await assert.rejects(phone.request("transcript.toolOutput", { provider: "claude", sessionId: "s1" }), (error) => error.code === "BAD_PARAMS");

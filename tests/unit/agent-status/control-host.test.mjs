@@ -36,6 +36,9 @@ function fakeCtx(probes = new Map(), sendHandler = null) {
             hostApp: "Claude",
           };
         }
+        if (method === "agents.control.interrupt") {
+          return params.sessionId === "tmux-busy" ? { stopped: true, mode: "tmux" } : { stopped: false, errorCode: "NOT_RUNNING", message: "idle" };
+        }
         if (method === "agents.control.sendL1") {
           if (sendHandler) return sendHandler(params);
           return { accepted: true, tierUsed: "L1", mode: "tmux" };
@@ -93,6 +96,7 @@ test("normalizeCapabilitiesParams and normalizeSendPromptParams validate inputs 
       text: "run tests",
       effort: "high",
       model: "claude-sonnet-4-6",
+      permissionMode: null,
       allowForegroundFallback: true,
     },
   );
@@ -278,4 +282,31 @@ test("L1 delivery failure falls back to L2 only when allowForegroundFallback is 
     allowForegroundFallback: true,
   });
   assert.deepEqual(withFallback, { accepted: true, tierUsed: "L2", mode: "l2-fallback" });
+});
+
+test("permission modes and stopping a turn reach Rust only in the safe forms", async () => {
+  assert.equal(normalizeSendPromptParams({ provider: "claudeCode", sessionId: "s-1", text: "hi", permissionMode: "plan" }).permissionMode, "plan");
+  assert.throws(() => normalizeSendPromptParams({ provider: "claudeCode", sessionId: "s-1", text: "hi", permissionMode: "bypassPermissions" }), { code: "bad-params" });
+
+  const probes = new Map([
+    ["claudeCode:cli-1", { provider: "claudeCode", sessionId: "cli-1", controlTier: "L1", canReadHistory: true, canApprove: true, canSendPrompt: true, canSwitchEffort: true, effortOptions: ["low"], permissionModes: ["default", "acceptEdits", "plan"], canInterrupt: false, needsUnlock: false, channel: "claude-cli", running: false }],
+    ["claudeCode:tmux-busy", { provider: "claudeCode", sessionId: "tmux-busy", controlTier: "L1", canReadHistory: true, canApprove: true, canSendPrompt: true, canSwitchEffort: false, canInterrupt: true, needsUnlock: false, channel: "tmux", running: true }],
+  ]);
+  const harness = fakeCtx(probes);
+  provideControlService(harness.ctx, createControlAdapterRegistry());
+  const impl = harness.getImpl();
+
+  const cli = await impl.capabilities({ provider: "claudeCode", sessionId: "cli-1" });
+  assert.deepEqual(cli.permissionModes, ["default", "acceptEdits", "plan"]);
+  assert.equal(cli.canInterrupt, undefined);
+  const busy = await impl.capabilities({ provider: "claudeCode", sessionId: "tmux-busy" });
+  assert.equal(busy.canInterrupt, true);
+  assert.equal(busy.permissionModes, undefined);
+
+  await impl.sendPrompt({ provider: "claudeCode", sessionId: "cli-1", text: "look", permissionMode: "plan" });
+  assert.equal(harness.rustCalls.find((call) => call.method === "agents.control.sendL1").params.permissionMode, "plan");
+
+  assert.deepEqual(await impl.interrupt({ provider: "claudeCode", sessionId: "tmux-busy" }), { stopped: true, mode: "tmux" });
+  assert.deepEqual(await impl.interrupt({ provider: "claudeCode", sessionId: "cli-1" }), { stopped: false, errorCode: "NOT_RUNNING", message: "idle" });
+  await assert.rejects(() => impl.interrupt({ provider: "claudeCode", sessionId: "../x" }), { code: "bad-params" });
 });

@@ -154,6 +154,11 @@ pub(super) fn send_text(target: &WeztermTarget, text: &str) -> bool {
         && run_with_stdin(&target.cli, &["cli", "send-text", "--pane-id", &id, "--no-paste"], b"\r")
 }
 
+pub(super) fn send_escape(target: &WeztermTarget) -> bool {
+    let id = target.pane_id.to_string();
+    run_with_stdin(&target.cli, &["cli", "send-text", "--pane-id", &id, "--no-paste"], b"\x1b")
+}
+
 pub(super) fn activate_pane(gui_exe: Option<&Path>, tty: Option<&str>, title: Option<&str>) -> bool {
     if tty.is_none_or(str::is_empty) && title.is_none_or(str::is_empty) {
         return false;

@@ -29,23 +29,23 @@ fn validates_identities_and_send_inputs_strictly() {
     assert!(validate_identity("agents.control.probe", "claudeCode", "../escape").is_err());
     assert!(validate_identity("agents.control.probe", "claudeCode", "a/b").is_err());
 
-    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "hello", Some("high"), Some("claude-sonnet-4-6")).is_ok());
-    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "   ", None, None).is_err());
-    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", &"x".repeat(MAX_PROMPT_BYTES + 1), None, None).is_err());
-    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "hi", Some("--evil"), None).is_err());
-    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "hi", None, Some("bad model")).is_err());
+    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "hello", Some("high"), Some("claude-sonnet-4-6"), None).is_ok());
+    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "   ", None, None, None).is_err());
+    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", &"x".repeat(MAX_PROMPT_BYTES + 1), None, None, None).is_err());
+    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "hi", Some("--evil"), None, None).is_err());
+    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "hi", None, Some("bad model"), None).is_err());
 }
 
 #[test]
 fn builds_safe_claude_and_codex_resume_args_and_rejects_bad_flags() {
-    let claude = l1::build_claude_resume_args("sess-42", "fix tests\r\n", Some("HIGH"), Some("claude-opus-4-6")).unwrap();
+    let claude = l1::build_claude_resume_args("sess-42", "fix tests\r\n", Some("HIGH"), Some("claude-opus-4-6"), None).unwrap();
     assert_eq!(
         claude,
         vec!["--resume", "sess-42", "-p", "--model", "claude-opus-4-6", "--effort", "high", "--", "fix tests"]
     );
-    assert_eq!(l1::build_claude_resume_args("local_abc", "hi", None, None), Err("INVALID_SESSION"));
-    assert_eq!(l1::build_claude_resume_args("sess-42", "hi", Some("ultra"), None), Err("INVALID_EFFORT"));
-    assert_eq!(l1::build_claude_resume_args("sess-42", "hi", None, Some("--inject")), Err("INVALID_MODEL"));
+    assert_eq!(l1::build_claude_resume_args("local_abc", "hi", None, None, None), Err("INVALID_SESSION"));
+    assert_eq!(l1::build_claude_resume_args("sess-42", "hi", Some("ultra"), None, None), Err("INVALID_EFFORT"));
+    assert_eq!(l1::build_claude_resume_args("sess-42", "hi", None, Some("--inject"), None), Err("INVALID_MODEL"));
 
     let codex = l1::build_codex_resume_args("thread-9", "run cargo test", Some("xhigh"), Some("gpt-5.4")).unwrap();
     assert_eq!(
@@ -213,10 +213,63 @@ fn probe_reports_honest_l3_capabilities_for_gui_and_transcript_sessions() {
         "hi",
         None,
         None,
+        None,
     );
     assert!(!rejected.accepted);
     assert_eq!(rejected.tier_used, None);
     assert_eq!(rejected.error_code.as_deref(), Some("NO_L1_CHANNEL"));
+    assert!(!desktop_probe.can_interrupt);
+    assert_eq!(desktop_probe.permission_modes, None);
 
+    let idle = interrupt::interrupt_in(
+        l1::ControlDirs {
+            home: &home,
+            app: &app_dir,
+            agent: &agent_dir,
+        },
+        "claudeCode",
+        "sess-idle",
+    );
+    assert!(!idle.stopped);
+    assert_eq!(idle.error_code.as_deref(), Some("NOT_RUNNING"));
+
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn passes_only_the_three_phone_permission_modes_to_claude() {
+    let plan = l1::build_claude_resume_args("sess-42", "look first", None, None, Some("plan")).unwrap();
+    assert_eq!(plan, vec!["--resume", "sess-42", "-p", "--permission-mode", "plan", "--", "look first"]);
+    assert_eq!(l1::build_claude_resume_args("sess-42", "hi", None, None, Some("bypassPermissions")), Err("INVALID_PERMISSION_MODE"));
+    assert_eq!(l1::build_claude_resume_args("sess-42", "hi", None, None, Some("--dangerously-skip-permissions")), Err("INVALID_PERMISSION_MODE"));
+    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "hi", None, None, Some("acceptEdits")).is_ok());
+    assert!(validate_send_inputs("agents.control.sendL1", "claudeCode", "s1", "hi", None, None, Some("bypassPermissions")).is_err());
+}
+
+#[test]
+fn stops_a_run_the_phone_started_and_forgets_it_afterwards() {
+    let home = unique_temp_dir("interrupt");
+    let child = if cfg!(windows) {
+        std::process::Command::new("cmd").args(["/C", "ping -n 30 127.0.0.1 >NUL"]).spawn().unwrap()
+    } else {
+        std::process::Command::new("sleep").arg("30").spawn().unwrap()
+    };
+    interrupt::track("codex", "thread-stop", child);
+    assert!(interrupt::tracked("codex", "thread-stop"));
+    assert!(interrupt::can_interrupt("codex", "thread-stop", None, false));
+    assert!(!interrupt::can_interrupt("codex", "thread-other", None, true));
+
+    let result = interrupt::interrupt_in(
+        l1::ControlDirs {
+            home: &home,
+            app: &home,
+            agent: &home,
+        },
+        "codex",
+        "thread-stop",
+    );
+    assert!(result.stopped);
+    assert_eq!(result.mode.as_deref(), Some("cli"));
+    assert!(!interrupt::tracked("codex", "thread-stop"));
     let _ = fs::remove_dir_all(&home);
 }

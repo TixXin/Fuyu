@@ -2,12 +2,13 @@ use crate::system::CommandExt;
 use std::{
     env,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     thread,
     time::Duration,
 };
 
 use super::{
+    interrupt,
     vscode_bridge::{self, VscodeBridgeTarget},
     ControlProbe, ControlSendResult,
 };
@@ -24,6 +25,7 @@ const SPAWN_VERIFY_WAIT: Duration = Duration::from_millis(120);
 
 const CLAUDE_EFFORTS: &[&str] = &["low", "medium", "high", "max"];
 const CODEX_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh"];
+const CLAUDE_PERMISSION_MODES: &[&str] = &["default", "acceptEdits", "plan"];
 
 pub(super) enum L1Channel {
     Tmux(tmux::TmuxTarget),
@@ -59,6 +61,13 @@ impl L1Channel {
             Self::Tmux(_) | Self::Wezterm(_) | Self::Vscode(_) => None,
         }
     }
+
+    pub(super) fn permission_modes(&self) -> Option<Vec<String>> {
+        match self {
+            Self::ClaudeCli { .. } => Some(CLAUDE_PERMISSION_MODES.iter().map(|s| (*s).to_string()).collect()),
+            _ => None,
+        }
+    }
 }
 
 pub(super) struct SessionContext {
@@ -91,6 +100,10 @@ pub(super) fn is_safe_effort_arg(effort: &str) -> bool {
         && trimmed.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
 }
 
+pub(super) fn is_permission_mode(mode: &str) -> bool {
+    CLAUDE_PERMISSION_MODES.contains(&mode)
+}
+
 #[cfg(test)]
 pub(super) fn allowed_efforts_for_channel(channel: &str) -> &'static [&'static str] {
     match channel {
@@ -109,6 +122,7 @@ pub(super) fn build_claude_resume_args(
     text: &str,
     effort: Option<&str>,
     model: Option<&str>,
+    permission_mode: Option<&str>,
 ) -> Result<Vec<String>, &'static str> {
     if !transcript::valid_session_id(session_id) || session_id.starts_with("local_") {
         return Err("INVALID_SESSION");
@@ -118,6 +132,13 @@ pub(super) fn build_claude_resume_args(
         return Err("EMPTY_PROMPT");
     }
     let mut args = vec!["--resume".to_string(), session_id.to_string(), "-p".to_string()];
+    if let Some(mode) = permission_mode.map(str::trim).filter(|m| !m.is_empty()) {
+        if !CLAUDE_PERMISSION_MODES.contains(&mode) {
+            return Err("INVALID_PERMISSION_MODE");
+        }
+        args.push("--permission-mode".to_string());
+        args.push(mode.to_string());
+    }
     if let Some(model) = model.map(str::trim).filter(|m| !m.is_empty()) {
         if !is_safe_model_arg(model) {
             return Err("INVALID_MODEL");
@@ -275,7 +296,7 @@ fn chain_tty(_chain: &[u32]) -> Option<String> {
     None
 }
 
-fn resolve_context(
+pub(super) fn resolve_context(
     home_dir: &Path,
     app_dir: &Path,
     agent_dir: &Path,
@@ -318,7 +339,7 @@ fn resolve_context(
     }
 }
 
-fn resolve_l1_channel(
+pub(super) fn resolve_l1_channel(
     home_dir: &Path,
     provider: &str,
     session_id: &str,
@@ -402,6 +423,8 @@ pub(super) fn probe_in(
     match l1 {
         Some(channel) => {
             let effort_options = channel.effort_options();
+            let permission_modes = channel.permission_modes();
+            let can_interrupt = interrupt::can_interrupt(provider, session_id, Some(&channel), ctx.running);
             ControlProbe {
                 provider: provider.to_string(),
                 session_id: session_id.to_string(),
@@ -411,6 +434,8 @@ pub(super) fn probe_in(
                 can_send_prompt: true,
                 can_switch_effort: effort_options.is_some(),
                 effort_options,
+                permission_modes,
+                can_interrupt,
                 needs_unlock: false,
                 channel: Some(channel.name().to_string()),
                 cwd: ctx.cwd,
@@ -428,6 +453,8 @@ pub(super) fn probe_in(
             can_send_prompt: false,
             can_switch_effort: false,
             effort_options: None,
+            permission_modes: None,
+            can_interrupt: interrupt::can_interrupt(provider, session_id, None, ctx.running),
             needs_unlock: gui,
             channel: None,
             cwd: ctx.cwd,
@@ -438,7 +465,7 @@ pub(super) fn probe_in(
     }
 }
 
-fn spawn_cli_command(cli: &Path, cwd: &Path, args: &[String]) -> Result<(), String> {
+fn spawn_cli_command(cli: &Path, cwd: &Path, args: &[String]) -> Result<Child, String> {
     let mut child = Command::new(cli)
         .args(args)
         .current_dir(cwd)
@@ -454,7 +481,7 @@ fn spawn_cli_command(cli: &Path, cwd: &Path, args: &[String]) -> Result<(), Stri
             return Err(format!("cli exited immediately with status {status}"));
         }
     }
-    Ok(())
+    Ok(child)
 }
 
 pub(super) struct ControlDirs<'a> {
@@ -470,6 +497,7 @@ pub(super) fn send_l1_in(
     text: &str,
     effort: Option<&str>,
     model: Option<&str>,
+    permission_mode: Option<&str>,
 ) -> ControlSendResult {
     let ctx = resolve_context(dirs.home, dirs.app, dirs.agent, provider, session_id);
     let Some(channel) = resolve_l1_channel(dirs.home, provider, session_id, &ctx) else {
@@ -501,9 +529,12 @@ pub(super) fn send_l1_in(
             }
         }
         L1Channel::ClaudeCli { cli, cwd, session_id } => {
-            match build_claude_resume_args(&session_id, text, effort, model) {
+            match build_claude_resume_args(&session_id, text, effort, model, permission_mode) {
                 Ok(args) => match spawn_cli_command(&cli, &cwd, &args) {
-                    Ok(()) => ControlSendResult::accepted_l1(mode),
+                    Ok(child) => {
+                        interrupt::track(provider, &session_id, child);
+                        ControlSendResult::accepted_l1(mode)
+                    }
                     Err(reason) => ControlSendResult::rejected("DELIVERY_FAILED", &reason),
                 },
                 Err(code) => ControlSendResult::rejected(code, "invalid claude CLI resume parameters"),
@@ -512,7 +543,10 @@ pub(super) fn send_l1_in(
         L1Channel::CodexCli { cli, cwd, session_id } => {
             match build_codex_resume_args(&session_id, text, effort, model) {
                 Ok(args) => match spawn_cli_command(&cli, &cwd, &args) {
-                    Ok(()) => ControlSendResult::accepted_l1(mode),
+                    Ok(child) => {
+                        interrupt::track(provider, &session_id, child);
+                        ControlSendResult::accepted_l1(mode)
+                    }
                     Err(reason) => ControlSendResult::rejected("DELIVERY_FAILED", &reason),
                 },
                 Err(code) => ControlSendResult::rejected(code, "invalid codex CLI resume parameters"),

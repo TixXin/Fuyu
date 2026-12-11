@@ -33,6 +33,16 @@ function date(params: Params, key: string): string | undefined {
   return value;
 }
 
+const PERMISSION_MODES = ["default", "acceptEdits", "plan"] as const;
+
+function permissionModeOf(params: Params): (typeof PERMISSION_MODES)[number] | undefined {
+  const value = text(params, "permissionMode", 32, true);
+  if (value === undefined) return undefined;
+  const mode = PERMISSION_MODES.find((item) => item === value);
+  if (!mode) throw Object.assign(new Error("permissionMode must be default, acceptEdits or plan"), { code: "BAD_PARAMS" });
+  return mode;
+}
+
 function keyOf(ref: Ref): string {
   return `${ref.provider}\u0000${ref.sessionId}`;
 }
@@ -119,10 +129,12 @@ export function createHandlers(services: BridgeServices, fanout: TranscriptFanou
       const prompt = text(params, "text", 32_768) as string;
       const effort = text(params, "effort", 32, true);
       const model = text(params, "model", 128, true);
+      const permissionMode = permissionModeOf(params);
       const clientId = text(params, "clientId", 64, true);
       const foreground = bool(params, "allowForegroundFallback") === true && config().allowDesktopControl;
-      return sendOnce(deviceId, clientId, () => services.control.sendPrompt({ ...ref, text: prompt, allowForegroundFallback: foreground, ...(effort ? { effort } : {}), ...(model ? { model } : {}) }));
+      return sendOnce(deviceId, clientId, () => services.control.sendPrompt({ ...ref, text: prompt, allowForegroundFallback: foreground, ...(effort ? { effort } : {}), ...(model ? { model } : {}), ...(permissionMode ? { permissionMode } : {}) }));
     },
+    "control.interrupt": (params: Params) => services.control.interrupt(sessionRef(params)),
     "approvals.list": () => services.approvals.list(),
     "approvals.decide": (params: Params) => {
       const id = integer(params, "id", 0, Number.MAX_SAFE_INTEGER) as number;
