@@ -1,3 +1,4 @@
+import { companionChecks, companionSummary } from "./companions.mjs";
 import { compareDryRuns } from "./dry-run-diff.mjs";
 import { LOCKFILES, lineDelta } from "./files.mjs";
 import { diffLockfiles } from "./lockfile.mjs";
@@ -200,6 +201,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
   }
   const networkDiff = setDiff(base.facts.network, facts.network);
   for (const host of networkDiff.added) add("yellow", "network", "fuyu.network 新声明的域名", { file: "package.json", detail: host });
+  companionChecks(base, next, add);
 
   const modules = setDiff(base.modules.keys(), next.modules.keys());
   for (const name of modules.added) {
@@ -247,6 +249,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
       files: lines.files,
       lines: { added: lines.added, removed: lines.removed, threshold: LINE_THRESHOLD },
       binaries: [...next.tree.files.values()].filter((f) => f.kind !== "text").map((f) => ({ file: f.path, kind: f.kind, ...(f.label ? { label: f.label } : {}), size: f.size })),
+      companions: companionSummary(facts),
       built: Boolean(next.built),
       dryRun,
     },

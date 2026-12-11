@@ -1,3 +1,4 @@
+import { companionFacts } from "./companions.mjs";
 import { CODE_EXTENSIONS, readTree } from "./files.mjs";
 import { readLockfile } from "./lockfile.mjs";
 import { scanCode, scanSettingsLayoutCode, scanSettingsLayoutCss } from "./scan.mjs";
@@ -42,6 +43,7 @@ function manifestFacts(manifest) {
     nodeApis: Array.isArray(fuyu.nodeApis) ? list(fuyu.nodeApis) : null,
     dependencies,
     installHooks: scripts,
+    companions: companionFacts(fuyu),
   };
 }
 

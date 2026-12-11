@@ -64,6 +64,12 @@ export function renderMarkdown(report) {
   out.push(`| 依赖 | ${depCount ? `新增 ${deps.added.length}、换版本 ${deps.changed.length}、删除 ${deps.removed.length}、同版本内容变了 ${deps.tampered.length}、package.json 改动 ${deps.declared.length}` : "没有变化"}（${deps.lockfile ? code(deps.lockfile) : "没有锁文件"}） |`);
   out.push(`| 提供 / 替换的服务 | ${list(summary.manifest.provides)} / ${list(summary.manifest.replaces)} |`);
   out.push(`| 实验接口 | ${list(summary.manifest.experimental)} |`);
+  const companions = summary.companions ?? { binaries: [], runtimes: {} };
+  if (companions.binaries.length || companions.runtimes.python) {
+    const programs = companions.binaries.map((item) => `${code(item.name)}（${item.license}，${Object.keys(item.targets).join("、")}）`);
+    if (companions.runtimes.python) programs.push(`${code("python")} ${companions.runtimes.python.version}`);
+    out.push(`| 伴生程序 | ${programs.join("；")} |`);
+  }
   out.push(`| 改动 | 新增 ${summary.files.added.length}、修改 ${summary.files.changed.length}、删除 ${summary.files.removed.length} 个文件，+${summary.lines.added} / -${summary.lines.removed} 行（超过 ${summary.lines.threshold} 行算黄档） |`);
   out.push(`| 构建产物 | ${summary.built ? "已一起检查" : "没有提供"} |`);
   const run = summary.dryRun;

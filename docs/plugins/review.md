@@ -35,6 +35,7 @@
 | 敏感调用（同一个文件里比旧版多了） | `child_process`、`vm`、`eval` / `new Function` / 字符串形式的 `setTimeout`、`process.binding` / `dlopen`、模块名不是写死的 `import()` / `require()`、用户主目录 / 临时目录 / 系统环境变量（`HOME`、`USERPROFILE`、`APPDATA` 等）里的路径、绝对路径、带 `..` 的路径、浮屿或别的插件的数据目录、运行时拼出来的网址 |
 | 像混淆的（比旧版多了） | 超过 1000 个字符的行、大块 base64 或十六进制、高熵的长字符串 |
 | 清单 | `fuyu.provides`、`fuyu.replaces` 有增删 |
+| 伴生程序 | `fuyu.binaries` 新增的程序，或者换了来源、许可证、某个平台的文件和哈希；新声明的 `fuyu.runtimes`，或者 Python 依赖（`requirements` 文件）变了。报告里列出每个程序的许可证、平台、文件和哈希。维护者读构建它的那个工作流，确认它下载的上游有固定哈希或者从源码构建 |
 | 文件 | 新的或改过的脚本文件（`.sh`、`.ps1`、`.bat`、`.cmd`、`.vbs`、`.applescript` 等）、认不出的二进制文件、符号链接 |
 | 改动量 | 文本文件逐行比较（不算锁文件），增删合计超过 300 行 |
 
@@ -67,6 +68,7 @@
 
 - 作者签名验不过，或者签名的密钥不在提交文件的 `authorKeys` 里；提交文件里改了已经上架的那一行，或者没有权限的改动（见[发布](publish.md#提交文件)）。
 - `package.json` 的 `name`、`version`、`repository` 和提交文件里那一行对不上。
+- `fuyu.binaries` 里的文件下载不到、sha256 对不上，或者没有出自插件仓库的 artifact attestation、构建它的提交不在这次提交的历史里（见[市场规则](market-rules.md#代码)）。
 - 依赖不符合市场构建的要求：只收 `package-lock.json`，依赖都来自 npm 官方源并带 `sha512` 校验（见[发布](publish.md#上架之前)）。审核分析器也读得懂 `pnpm-lock.yaml`，但市场构建不收它。
 - 构建失败：清单校验不过（名字的作用域和仓库所有者对不上、用了 `@fuyu/*`、缺 `engines.fuyu`、`license` 是 `UNLICENSED`、用了实验接口等，规则见[清单和安装包](package.md)），或者打出的包不符合[包的限制](package.md#包里不能有的)。
 - 源码里扫出遗留的密钥（令牌、API 密钥、私钥）。
