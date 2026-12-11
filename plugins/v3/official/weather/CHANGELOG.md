@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.9.0
+
+- 上手机：装了「手机远控」并配对手机后，手机的「电脑」页多一张天气卡片，显示首选城市的温度、天气和体感温度。默认关，要在电脑上「手机远控」插件详情的「哪些插件能上手机」里打开天气的只读档。
+
+- On the phone: with Phone remote installed and a phone paired, the phone's Computer page shows a weather card with the main city's temperature, conditions and feels-like temperature. Off until you turn on the read level for Weather under **Plugins on the phone** in Phone remote's details on the computer.
+
 ## 1.8.1
 
 - 适配展开面板统一布局与无滚动条规范：宽面板改用左右两栏一屏呈现当前天气、逐小时与未来预报，窄面板自动切单栏静默滚动，不再显示原生滚动条。

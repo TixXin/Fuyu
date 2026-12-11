@@ -1,98 +1,21 @@
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
-import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { createIdentity, decodePairing, MobileClient } from "../../../packages/mobile-client/src/index.mjs";
 import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
-import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
 import { installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
 import { clipboardV1, messagesV1 } from "../../../packages/plugin-services/src/index.mjs";
+import { fakeRust, freePort, until, writeGrantsBuiltin } from "./surface-harness.mjs";
 import { DIRECT_ORIGINAL_BYTES, DIRECT_THUMB_BYTES, RELAY_ORIGINAL_BYTES, RELAY_THUMB_BYTES, clipboardSurface, imageLimit } from "../../../plugins/v3/official/mobile-bridge/src/clipboardSurface.ts";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/mobile-bridge", import.meta.url));
-const GRANTS_HOST = new URL("../../../src/desktop/ui/features/device-events/host/mobileGrantsHost.mjs", import.meta.url).href;
 const ID = "@fuyu/mobile-bridge";
 const QUOTES = "@ann/quotes";
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-mobile-surfaces-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-
-function fakeRust() {
-  const toHost = new PassThrough();
-  const fromHost = new PassThrough();
-  const vault = new Map();
-  const grants = new Map();
-  const audit = [];
-  const asked = [];
-  const write = (message) => toHost.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
-  const list = () => [...grants.values()];
-  const denied = (message) => Object.assign(new Error(message), { code: "permission-denied" });
-  const methods = {
-    "pluginKernel.secretList": ({ plugin }) => ({ names: [...vault.keys()].filter((key) => key.startsWith(`${plugin}\n`)) }),
-    "pluginKernel.secretGet": ({ plugin, name }) => ({ value: vault.get(`${plugin}\n${name}`) ?? null }),
-    "pluginKernel.secretSet": ({ plugin, name, value }) => {
-      vault.set(`${plugin}\n${name}`, value);
-      return { names: [] };
-    },
-    "pluginKernel.secretRemove": ({ plugin, name }) => {
-      vault.delete(`${plugin}\n${name}`);
-      return { names: [] };
-    },
-    "mobileSurface.grants": () => ({ grants: list() }),
-    "mobileSurface.audit": () => ({ entries: audit }),
-    "mobileSurface.authorize": (site) => {
-      asked.push(site);
-      if (grants.get(site.pluginId)?.[site.level] !== true) {
-        const { bucket: _bucket, ...entry } = site;
-        if (site.level !== "read") audit.unshift({ ...entry, outcome: "denied" });
-        throw denied(`${site.pluginId} has no ${site.level} grant`);
-      }
-      return { allowed: true };
-    },
-    "mobileSurface.record": (site) => {
-      audit.unshift(site);
-      return { allowed: true };
-    },
-  };
-  createInterface({ input: fromHost }).on("line", async (line) => {
-    const message = JSON.parse(line);
-    if (message.id === undefined) return;
-    try {
-      write({ id: message.id, result: await methods[message.method](message.params) });
-    } catch (error) {
-      write({ id: message.id, error: { code: error.code ?? "failed", message: error.message } });
-    }
-  });
-  const grant = (pluginId, levels) => {
-    grants.set(pluginId, { pluginId, read: false, write: false, control: false, builtin: pluginId.startsWith("builtin:"), updatedAt: 1, ...levels });
-    write({ method: "event", params: { name: "mobileSurface.changed", data: { grants: list() } } });
-  };
-  return { rpc: connect({ input: toHost, write: (text) => fromHost.write(text) }), grant, audit, asked };
-}
-
-function freePort() {
-  return new Promise((resolve) => {
-    const server = createServer();
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
-}
-
-async function until(check, timeoutMs = 5000) {
-  const started = Date.now();
-  while (Date.now() - started < timeoutMs) {
-    const value = await check();
-    if (value) return value;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  return null;
-}
 
 const QUOTES_HOST = `import { defineService } from "@fuyu/plugin-base/services";
 const fuyuMobileV1 = defineService("fuyu.mobile/v1", { methods: { register: true, unregister: true, respond: true, publish: true }, events: { call: true } });
@@ -128,12 +51,6 @@ function writeQuotes(dir) {
       mobile: { surfaces: [{ id: "quotes", level: "read", methods: ["list"], events: ["changed"] }, { id: "alerts", level: "write", methods: ["setAlert"] }] },
     },
   }));
-}
-
-function writeGrantsBuiltin(dir) {
-  mkdirSync(join(dir, "mobile-grants"), { recursive: true });
-  writeFileSync(join(dir, "mobile-grants", "host.mjs"), `import { provideMobileGrantsService } from ${JSON.stringify(GRANTS_HOST)};\nexport const name = "mobile-grants";\nexport function apply(ctx) {\n  provideMobileGrantsService(ctx);\n}\n`);
-  writeFileSync(join(dir, "builtins.json"), JSON.stringify({ format: 1, plugins: [{ id: "mobile-grants", kind: "builtin", root: "mobile-grants", host: "host.mjs", provides: ["mobile-grants/v1"] }] }));
 }
 
 test("a paired phone lists surfaces, reads the clipboard only once granted, and reaches a third-party plugin through its manifest", async () => {
@@ -191,7 +108,8 @@ test("a paired phone lists surfaces, reads the clipboard only once granted, and 
     for (const method of ["surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe"]) assert.ok(about.methods.includes(method), method);
 
     const before = await phone.request("surfaces.list");
-    assert.deepEqual(before.surfaces.map((item) => [item.plugin, item.surface]), [["builtin:clipboard", "clipboard"]], "an unregistered plugin is not listed yet");
+    assert.deepEqual(before.surfaces[0].plugin, "builtin:clipboard");
+    assert.ok(!before.surfaces.some((item) => item.plugin === QUOTES), "an unregistered plugin is not listed yet");
     assert.deepEqual(before.surfaces[0].allowed, { read: false, write: false, control: false });
     assert.deepEqual(before.surfaces[0].methods, [{ name: "history", level: "read" }, { name: "image", level: "read" }, { name: "copyText", level: "write" }, { name: "pasteText", level: "control" }]);
     await assert.rejects(phone.request("surfaces.call", { plugin: "builtin:clipboard", surface: "clipboard", method: "history" }), (error) => error.code === "NOT_GRANTED");

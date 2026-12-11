@@ -57,6 +57,15 @@
 - 剪贴板适配器（`mobile-bridge` 0.5.0 起）：`history`（只读，文字和图片都列，条目 `{ id, text, truncated, copiedAt, favorite, kind: "text" | "image", image?: { width, height, bytes } }`，带 `masked` 的条目整条不传，`hidden` 给出被跳过的条数）、`image({ id, size?: "thumb" | "original" })`（只读，回 `{ id, size, mime, width, height, bytes, data }`，`data` 是 base64；上限按这台手机当前的链路：缩略图局域网 / Tailscale 256 KB、中继 20 KB，原图局域网 / Tailscale 20 MB、中继 5 MB，链路不明按中继算；超出回 `TOO_LARGE`，没有这张图或是敏感条目回 `NOT_FOUND`）、`copyText`（可写）、`pasteText`（控制）；事件 `captured` 带 `{ id, kind, copiedAt, bytes, item? }`，`item` 是和 `history` 同格式的新条目（取不到时省略），敏感条目和文件不发，只在有手机订阅时才去取。
 - `clipboard/v1` 为此加了：历史条目的 `masked`、`kind`、`image` 字段；`history({ images: true })` 才列图片（默认照旧只列文字）；`image({ id, size?, maxBytes? })` 取缩略图（128 px，PNG 超过 `maxBytes` 时转 JPEG）或原图 PNG，`maxBytes` 1 KB 到 20 MB、默认 20 MB，错误码 `not-found`、`masked`、`too-large`。
 
+- 电脑页的内置适配器（`mobile-bridge` 0.6.0 起，返回的都是给手机裁剪过的字段）：
+  - `builtin:media` / `media`：`nowPlaying`（只读）；`playPause`、`next`、`previous`、`seek({ positionMs })`（可写）；事件 `changed` 带新的曲目。
+  - `builtin:system` / `system`：`snapshot`（只读，回 `{ levels: { volume, muted, brightness, brightnessSettable }, outputs, keepAwake, at }`，音量和亮度是 0–100 的整数）；`setVolume({ level })`、`setBrightness({ level })`、`setMuted({ muted })`、`setAudioOutput({ id })`、`setKeepAwake({ active })`（控制）；事件 `changed` 带新的 `snapshot`。`system-control/v1` 本身的授权没开时回 `SYSTEM_NOT_GRANTED`，手机提示去本插件详情打开「声音」「显示」「电源」。
+  - `builtin:timers` / `timers`：`list`（只读，不列插件藏起来的计时器）；`start({ minutes? })`（不带 `minutes` 是秒表）、`pause`、`resume`、`extend`、`remove`（都带 `{ id }`）、`dismissRinging`（可写）；都回新的列表；事件 `changed`。手机网关在 `timers/v1` 里按用户本人算（`timer/host/index.mjs` 的 `actorOf`，只认从市场、开发目录或内置装的 `@fuyu/mobile-bridge` 宿主），所以能停岛上用户自己开的计时器。
+  - `builtin:file-shelf` / `files`：`list`（只读，只给文件名、大小、时间，不给电脑上的路径）。把手机文件放上去、取回手机要手机端加文件选择和保存的原生模块，这版不做。
+  - `builtin:actions` / `actions`：`list`（只读，只列开着、这台电脑能跑、没被撤回、不缺密钥、不要输入文字的动作）、`run({ id })`（控制，按 `island` 入口跑，不替用户确认：要确认的动作回 `state: "needs-confirm"`，先在电脑上跑一次）。
+- 手机上的「插件权限」和「手机做过的事」（`mobile-bridge` 0.6.0 起）：`surfaces.revoke({ plugin, level })` 只能关（关只读连带关另两档），回 `{ allowed }`；`surfaces.audit()` 回 `{ entries: [{ at, device, plugin, level, method, outcome }] }`，和电脑设置页是同一份。没有开某一档的方法。
+- 官方天气插件（1.9.0 起）是第三方面板的示例：清单声明只读面板 `now`（方法 `current`），首选城市天气变了就重新 `register` 一张 `status` 卡片。
+
 内置功能（剪贴板、音乐、系统、计时器、文件中转、动作、日历）由 `mobile-bridge` 自带的适配器直接调用对应服务，不需要那些插件改代码。现在 `handlers.ts` 里待办那一套手写接口，之后也可以搬成一个适配器，但不急，搬迁和改写分开提交。
 
 ### 2. 第三方插件怎么上手机
