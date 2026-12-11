@@ -54,7 +54,7 @@ export const commandsV1 = defineService("commands/v1", {
 });
 
 export const pluginConfigV1 = defineService("plugin-config/v1", {
-  methods: { list: true, get: true, set: true, reset: true },
+  methods: { list: true, get: true, set: true, reset: true, setSecret: true },
   events: { changed: true },
 });
 
