@@ -147,7 +147,7 @@
     },
     {
       "page": "generalData",
-      "since": "next",
+      "since": "0.3.17",
       "zh-CN": {
         "group": "数据",
         "title": "导出配置包",
@@ -161,7 +161,7 @@
     },
     {
       "page": "generalData",
-      "since": "next",
+      "since": "0.3.17",
       "zh-CN": {
         "group": "数据",
         "title": "导入配置包",
@@ -532,7 +532,7 @@
     },
     {
       "page": "themeStyle",
-      "since": "next",
+      "since": "0.3.17",
       "zh-CN": {
         "group": "字体",
         "title": "电脑上的字体",
@@ -3412,7 +3412,7 @@
     },
     {
       "page": "music",
-      "since": "next",
+      "since": "0.3.17",
       "zh-CN": {
         "group": "岛屿",
         "title": "反转滚轮拉进度的方向",
