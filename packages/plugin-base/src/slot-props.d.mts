@@ -60,7 +60,41 @@ export interface DesktopWidgetSlotProps {
   readonly chrome: DesktopWidgetChrome;
   readonly config: Readonly<Record<string, unknown>>;
   updateConfig(patch: Record<string, unknown>): void;
+  /** Card position on its screen's canvas, in CSS pixels from the top-left corner. */
+  readonly x: number;
+  readonly y: number;
+  /** True while the user has locked desktop widget positions; requestBounds is refused then. */
+  readonly locked: boolean;
+  /**
+   * Ask to move or resize this card. Needs "desktop:bounds" in fuyu.permissions.
+   * At most 10 calls per card every 10 seconds. The host snaps to the 16px grid,
+   * keeps the card inside the screen and its resizable bounds, and never lets it
+   * overlap another card: a spot that would overlap moves to the nearest free one,
+   * and with no free spot nothing changes.
+   */
+  requestBounds(patch: DesktopWidgetBoundsPatch): DesktopWidgetBoundsResult;
 }
+
+export interface DesktopWidgetBoundsPatch {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+}
+
+/**
+ * `clamped`: applied, but the rect differs from what was asked (grid, screen edge,
+ * size bounds, or moved off another card). The others mean nothing changed.
+ */
+export type DesktopWidgetBoundsReason = "locked" | "rate-limited" | "overlap-rejected" | "clamped" | "permission-undeclared";
+
+export interface DesktopWidgetBoundsResult {
+  readonly applied: boolean;
+  readonly reason?: DesktopWidgetBoundsReason;
+  readonly rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+}
+
+export type DesktopWidgetAnchor = "top-right" | "top-left" | "bottom-right" | "bottom-left" | "center";
 
 export type IslandAlertSlotProps = NoSlotProps;
 export type IslandNoticeSlotProps = NoSlotProps;
@@ -139,6 +173,10 @@ export interface DesktopWidgetSlotMeta {
   icon?: SlotIcon;
   sizes?: readonly DesktopWidgetSize[];
   defaultSize?: DesktopWidgetSize;
+  /** Size of a newly added card, used instead of the defaultSize box; kept within resizable and the host limits. */
+  defaultDimensions?: { width: number; height: number };
+  /** Where a newly added card goes first; it still moves off other cards. */
+  defaultAnchor?: DesktopWidgetAnchor;
   resizable?: { minWidth: number; minHeight: number; maxWidth?: number; maxHeight?: number; step?: number };
   defaultChrome?: DesktopWidgetChrome;
   lockChrome?: boolean;

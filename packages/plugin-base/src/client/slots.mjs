@@ -81,7 +81,7 @@ export function createSlots(definitions = {}) {
       rules.set(name, checkRule(name, rule));
       changed(name, null);
     },
-    add(name, item, owner = BUILTIN, { external = owner !== BUILTIN, experimental = [] } = {}) {
+    add(name, item, owner = BUILTIN, { external = owner !== BUILTIN, experimental = [], permissions = [] } = {}) {
       const rule = rules.get(name);
       if (!rule) throw new SlotError("no-slot", `there is no slot ${name}`);
       if (typeof owner !== "string" || !owner) throw new SlotError("bad-item", `an item in ${name} needs an owner`);
@@ -107,7 +107,8 @@ export function createSlots(definitions = {}) {
       stacks.set(name, bucket);
       const stack = bucket.get(item.id) ?? [];
       const before = groupsOf(rule, stack);
-      const entry = { ...item, order: explicitOrder(item), owner, seq: ++seq, external: Boolean(external) };
+      const granted = Object.freeze(Array.isArray(permissions) ? permissions.filter((value) => typeof value === "string") : []);
+      const entry = { ...item, order: explicitOrder(item), owner, seq: ++seq, external: Boolean(external), permissions: granted };
       const own = stack.findIndex((other) => other.owner === owner);
       if (own >= 0) stack[own] = entry;
       else stack.push(entry);

@@ -38,6 +38,7 @@ import type {
   DesktopWidgetSize,
 } from "../../features/desktop-widgets/types";
 import { pluginRuntime } from "../../features/plugin-kernel/runtime";
+import type { DesktopWidgetSlotProps } from "../../features/plugin-kernel/slots";
 import { localizedTitle } from "../../features/plugin-kernel/slotTitle";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import { useLocale } from "../../i18n";
@@ -57,10 +58,17 @@ import { DesktopWidgetsRunners } from "./DesktopWidgetsRunners";
 import { combineHitRects, measureOverlayHits, sameHitRects } from "./overlayHitRects";
 import { useArrangePreview, useDesktopArrangement } from "./useDesktopArrangement";
 import { useDesktopCardTransform } from "./useDesktopCardTransform";
+import { useDesktopWidgetBounds } from "./useDesktopWidgetBounds";
 import { useOverlayHitRects } from "./useOverlayHitRects";
 import { useDesktopWallpapers } from "./useDesktopWallpapers";
 import "../../features/plugin-kernel/PluginSlot.css";
 import "./DesktopWidgetsApp.css";
+
+const rejectBounds: DesktopWidgetSlotProps["requestBounds"] = () => ({
+  applied: false,
+  reason: "overlap-rejected",
+  rect: { x: 0, y: 0, width: 0, height: 0 },
+});
 
 function supportedDesktopSizes(sizes: readonly string[] | undefined): DesktopWidgetSize[] {
   if (!sizes) return [];
@@ -193,6 +201,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const { drag, resize, beginDrag, moveDrag, finishDrag, beginResize, moveResize, finishResize } =
     useDesktopCardTransform({ locked: settings.locked, viewport, save, onStart: closePopover, arrange });
   const arrangePreview = useArrangePreview(drag, resize, arrange, viewport);
+  const boundsFns = useDesktopWidgetBounds({ cards, layout, locked: settings.locked, viewport, save });
 
   const needsWallpaper = useMemo(
     () => visibleWidgets.some((item) => item.appearance?.material === "liquid-glass"),
@@ -348,6 +357,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             onTogglePopover={() => setPopoverId((current) => (current === item.id ? null : item.id))}
             onPatchAppearance={(patch) => save((prev) => updateDesktopWidgetAppearance(prev, item.id, patch))}
             onPatchConfig={(patch) => save((prev) => updateDesktopWidgetConfig(prev, item.id, patch))}
+            requestBounds={boundsFns.get(item.id) ?? rejectBounds}
           />
         );
       })}

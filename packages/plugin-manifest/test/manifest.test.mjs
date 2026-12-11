@@ -129,6 +129,7 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
     "windows:read",
     "windows:write",
     "notifications:show",
+    "desktop:bounds",
   ]);
 });
 

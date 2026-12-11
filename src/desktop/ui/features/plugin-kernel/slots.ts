@@ -21,6 +21,7 @@ export type SlotEntry<Props extends object, Meta extends object> = SlotInput<Pro
   seq: number;
   external: boolean;
   replaces: readonly string[];
+  permissions?: readonly string[];
 };
 
 export interface SlotHandle<Props extends object, Meta extends object> {
@@ -95,12 +96,31 @@ export interface DesktopWidgetResizable {
   step?: number;
 }
 
+export type DesktopWidgetAnchor = "top-right" | "top-left" | "bottom-right" | "bottom-left" | "center";
+
+export interface DesktopWidgetBoundsPatch {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+}
+
+export type DesktopWidgetBoundsReason = "locked" | "rate-limited" | "overlap-rejected" | "clamped" | "permission-undeclared";
+
+export interface DesktopWidgetBoundsResult {
+  applied: boolean;
+  reason?: DesktopWidgetBoundsReason;
+  rect: { x: number; y: number; width: number; height: number };
+}
+
 export interface DesktopWidgetSlotMeta {
   label?: SlotTitle | ((t: Translations) => string);
   description?: SlotTitle | ((t: Translations) => string);
   icon?: SlotIcon;
   sizes?: readonly DesktopWidgetSlotSize[];
   defaultSize?: DesktopWidgetSlotSize;
+  defaultDimensions?: { width: number; height: number };
+  defaultAnchor?: DesktopWidgetAnchor;
   resizable?: DesktopWidgetResizable;
   defaultChrome?: DesktopWidgetChrome;
   lockChrome?: boolean;
@@ -121,6 +141,10 @@ export interface DesktopWidgetSlotProps {
   chrome: DesktopWidgetChrome;
   config: Record<string, unknown>;
   updateConfig: (patch: Record<string, unknown>) => void;
+  x: number;
+  y: number;
+  locked: boolean;
+  requestBounds: (patch: DesktopWidgetBoundsPatch) => DesktopWidgetBoundsResult;
 }
 
 export interface IslandCollapsedCenterMeta<Context = unknown> {

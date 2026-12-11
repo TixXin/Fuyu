@@ -9,6 +9,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 - `fuyu-plugin/testing` 新增 `renderSlot(窗口入口, 选项)`：按浮屿窗口的装法跑窗口代码，把它注册的插槽组件画进 jsdom，测试里能查 DOM、点按钮、填输入框；给了 `createTestHost()` 的宿主时，`ctx.host.call` 和 `ctx.host.on` 连着真的宿主代码，不给时用 `calls` 回答。要在插件项目里装 `jsdom`。见 [测试插件](testing.md#测窗口组件)。
 - `fuyu-plugin preview --host`：在 `--watch` 之上，本机起一个只有假服务的插件宿主跑宿主部分，插件界面的 `ctx.host.call`、`ctx.host.on` 连着它；宿主要的服务由示例数据的 `services` 回答。见 [命令行](cli.md#preview)。
 - `preview` 和 `shots --matrix` 也画插件的独立窗口（`plugin-window.view/v1`，入口 `fuyu.client["plugin-window"]`），每个视图一个带标题条的小窗口。
+- 桌面组件（要浮屿 0.3.17-beta.6）：`desktop.widget/v1` 多了 `defaultDimensions`（新加卡片的初始尺寸）和 `defaultAnchor`（第一次停靠的位置）；组件 props 多了 `x`、`y`、`locked` 和 `requestBounds({ x?, y?, width?, height? })`，插件可以改自己的位置和尺寸，要在 `fuyu.permissions` 写新权限 `"desktop:bounds"`。卡片之间不会重叠，落点压到别的卡片时浮屿挪到最近的空位。见 [服务、接缝与插槽参考](services-and-slots.md)。
 
 ## 2.4.0
 

@@ -6,6 +6,11 @@ import { runAs } from "./access.mjs";
 import { fiberEntry } from "./owner.mjs";
 
 const WINDOW = /^[a-z][a-z0-9-]{0,63}$/;
+const CLIENT_PERMISSIONS = new Set(["desktop:bounds"]);
+
+function clientPermissions(permissions) {
+  return Array.isArray(permissions) ? permissions.filter((value) => CLIENT_PERMISSIONS.has(value)) : [];
+}
 
 function real(file) {
   try {
@@ -56,7 +61,7 @@ export class Clients extends Service {
   }
 
   recheck() {
-    const key = JSON.stringify([this.declared().map(({ id, path, version, experimental }) => [id, path, version, experimental ?? []]), this.unreachable()]);
+    const key = JSON.stringify([this.declared().map(({ id, path, version, experimental, permissions }) => [id, path, version, experimental ?? [], permissions ?? []]), this.unreachable()]);
     if (key === this.declaredKey) return;
     this.declaredKey = key;
     this.changed();
@@ -65,11 +70,12 @@ export class Clients extends Service {
   declaredFiles() {
     return this.sources()
       .filter((source) => source.active)
-      .flatMap(({ id, clients, experimental = [] }) => clients.map(({ window, file }) => ({ plugin: id, window, file, path: this.locate(file), experimental: [...experimental] })));
+      .flatMap(({ id, clients, experimental = [], permissions = [] }) =>
+        clients.map(({ window, file }) => ({ plugin: id, window, file, path: this.locate(file), experimental: [...experimental], permissions: clientPermissions(permissions) })));
   }
 
   declared() {
-    return this.declaredFiles().flatMap(({ plugin, window, file, path, experimental }) => {
+    return this.declaredFiles().flatMap(({ plugin, window, file, path, experimental, permissions }) => {
       if (!path) return [];
       let stat;
       try {
@@ -77,7 +83,7 @@ export class Clients extends Service {
       } catch {
         return [];
       }
-      return [{ id: `${plugin}#${window}`, plugin, window, path, version: `${stat.size}-${Math.round(stat.mtimeMs)}`, ...(experimental.length ? { experimental } : {}) }];
+      return [{ id: `${plugin}#${window}`, plugin, window, path, version: `${stat.size}-${Math.round(stat.mtimeMs)}`, ...(experimental.length ? { experimental } : {}), ...(permissions.length ? { permissions } : {}) }];
     });
   }
 
@@ -138,10 +144,12 @@ export class Clients extends Service {
     if (!path) throw new Error(`the window code at ${file} must be inside the plugin folder ${this.root}`);
     const stat = statSync(file);
     const plugin = pluginId(this.ctx);
-    const experimental = [...(this.sources().find((source) => source.id === plugin)?.experimental ?? [])];
+    const source = this.sources().find((item) => item.id === plugin);
+    const experimental = [...(source?.experimental ?? [])];
+    const permissions = clientPermissions(source?.permissions ?? []);
     const id = `${plugin}#${++this.next}`;
     return this.ctx.effect(() => {
-      this.entries.set(id, { id, plugin, window, path, version: `${stat.size}-${Math.round(stat.mtimeMs)}`, ...(experimental.length ? { experimental } : {}) });
+      this.entries.set(id, { id, plugin, window, path, version: `${stat.size}-${Math.round(stat.mtimeMs)}`, ...(experimental.length ? { experimental } : {}), ...(permissions.length ? { permissions } : {}) });
       this.changed();
       return () => {
         this.entries.delete(id);

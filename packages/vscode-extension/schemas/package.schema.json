@@ -305,7 +305,8 @@
               "selection:read",
               "windows:read",
               "windows:write",
-              "notifications:show"
+              "notifications:show",
+              "desktop:bounds"
             ]
           },
           "uniqueItems": true

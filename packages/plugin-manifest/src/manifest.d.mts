@@ -27,7 +27,9 @@ export type WindowsManagePermission = "windows:read" | "windows:write";
 
 export type NotificationsPermission = "notifications:show";
 
-export type PluginPermission = "approvals:read" | "approvals:decide" | "approvals:submit" | "system:read" | SystemControlWritePermission | PointerMonitorPermission | ComputerControlPermission | SelectionPermission | WindowsManagePermission | NotificationsPermission;
+export type DesktopWidgetPermission = "desktop:bounds";
+
+export type PluginPermission = "approvals:read" | "approvals:decide" | "approvals:submit" | "system:read" | SystemControlWritePermission | PointerMonitorPermission | ComputerControlPermission | InputPermission | SelectionPermission | WindowsManagePermission | NotificationsPermission | DesktopWidgetPermission;
 
 export type MobileSurfaceLevelName = "read" | "write" | "control";
 
@@ -156,6 +158,7 @@ export declare const INPUT_PERMISSIONS: readonly InputPermission[];
 export declare const SELECTION_PERMISSIONS: readonly SelectionPermission[];
 export declare const WINDOWS_PERMISSIONS: readonly WindowsManagePermission[];
 export declare const NOTIFICATION_PERMISSIONS: readonly NotificationsPermission[];
+export declare const DESKTOP_PERMISSIONS: readonly DesktopWidgetPermission[];
 export declare const PERMISSIONS: readonly PluginPermission[];
 export declare const MAX_SCREENSHOTS: number;
 export declare const MOBILE_LEVELS: readonly MobileSurfaceLevelName[];

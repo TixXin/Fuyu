@@ -22,6 +22,7 @@ export const INPUT_PERMISSIONS = ["input:simulate"];
 export const SELECTION_PERMISSIONS = ["selection:read"];
 export const WINDOWS_PERMISSIONS = ["windows:read", "windows:write"];
 export const NOTIFICATION_PERMISSIONS = ["notifications:show"];
+export const DESKTOP_PERMISSIONS = ["desktop:bounds"];
 export const PERMISSIONS = [
   "approvals:read",
   "approvals:decide",
@@ -34,6 +35,7 @@ export const PERMISSIONS = [
   ...SELECTION_PERMISSIONS,
   ...WINDOWS_PERMISSIONS,
   ...NOTIFICATION_PERMISSIONS,
+  ...DESKTOP_PERMISSIONS,
 ];
 export const MAX_SCREENSHOTS = 6;
 export const MOBILE_LEVELS = ["read", "write", "control"];

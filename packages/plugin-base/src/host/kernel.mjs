@@ -91,7 +91,7 @@ function sourcesOf(ctx, peer) {
       const { id } = entry.options;
       const prefix = meta.source === "dev" ? `${DEV_PREFIX}/${id}` : null;
       const active = entry.options[TIER] === "restricted" ? Boolean(peer?.running(id)) : entry.innerFiber?.state === ACTIVE;
-      return [{ id, dir: meta.root, prefix, clients: meta.clients ?? [], experimental: meta.declared?.experimental ?? [], active }];
+      return [{ id, dir: meta.root, prefix, clients: meta.clients ?? [], experimental: meta.declared?.experimental ?? [], permissions: meta.declared?.permissions ?? [], active }];
     });
 }
 
