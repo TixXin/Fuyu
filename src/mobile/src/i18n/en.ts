@@ -1,4 +1,5 @@
 import { desktopEn } from "./desktopEn.ts";
+import { filesEn } from "./filesEn.ts";
 import type { TextKey } from "./zh.ts";
 
 export const en: Record<TextKey, string> = {
@@ -334,4 +335,5 @@ export const en: Record<TextKey, string> = {
   auditRinging: "stop the alarm",
   auditRun: "run an action",
   ...desktopEn,
+  ...filesEn,
 };

@@ -1,4 +1,5 @@
 import { desktopZh } from "./desktopZh.ts";
+import { filesZh } from "./filesZh.ts";
 
 export const zh = {
   tabSessions: "会话",
@@ -333,6 +334,7 @@ export const zh = {
   auditRinging: "关掉响铃",
   auditRun: "运行动作",
   ...desktopZh,
+  ...filesZh,
 };
 
 export type TextKey = keyof typeof zh;
