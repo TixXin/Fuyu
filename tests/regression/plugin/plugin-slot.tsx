@@ -4,6 +4,7 @@ import "../../../src/desktop/ui/styles/tokens.css";
 import { createSlots } from "@fuyu/plugin-base/client";
 import { SLOT_THEME } from "@fuyu/plugin-base/protocol";
 import { PluginSlotItems } from "../../../src/desktop/ui/features/plugin-kernel/PluginSlot";
+import { scopeCss } from "../../../packages/plugin-cli/src/scopeCss.mjs";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -25,9 +26,11 @@ const Hello = () => (
     <span className="greeting" style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>hello island, from the plugin host (pid 4242)</span>
     <span className="count" style={{ flexShrink: 0, color: "var(--fuyu-plugin-text-muted)" }}>#12</span>
     <i className="scheme-probe" style={{ color: "light-dark(rgb(0, 0, 255), rgb(255, 0, 0))" }} />
+    <b className="row-tag" />
   </div>
 );
-const Builtin = () => <div className="builtin">built-in row</div>;
+const Builtin = () => <div className="builtin">built-in row<b className="row-tag" /></div>;
+const Other = () => <div className="other">another plugin<b className="row-tag" /></div>;
 
 const messages: string[] = [];
 const check = (condition: unknown, message: string) => {
@@ -60,6 +63,7 @@ try {
   const registry = createSlots({ [NAME]: { kind: "list", max: 3, perPlugin: 1 } });
   registry.add(NAME, { id: "core", component: Builtin });
   registry.add(NAME, { id: "hello", component: Hello }, "hello");
+  registry.add(NAME, { id: "other", component: Other }, "other");
   await act(async () => {
     createRoot(island).render(<StrictMode><PluginSlotItems registry={registry} name={NAME} /></StrictMode>);
   });
@@ -68,7 +72,8 @@ try {
   const slot = demo.closest<HTMLElement>(".plugin-slot")!;
   check(slot && slot.dataset.slot === NAME, "The slot wraps a plugin's item in .plugin-slot with the slot name");
   const builtin = island.querySelector<HTMLElement>(".builtin");
-  check(builtin && !builtin.closest(".plugin-slot") && island.querySelectorAll(".plugin-slot").length === 1, "and leaves a built-in item unwrapped, so built-in rows keep the island's own colours");
+  check(builtin && !builtin.closest(".plugin-slot") && island.querySelectorAll(".plugin-slot").length === 2, "and leaves a built-in item unwrapped, so built-in rows keep the island's own colours");
+  check(slot.dataset.plugin === "hello", "and names the owning plugin in data-plugin, the root its scoped CSS hangs from");
   check(getComputedStyle(slot).display === "contents", "and the wrapper adds no box, so the island layout stays the same");
   const missing = SLOT_THEME.filter((name) => getComputedStyle(slot).getPropertyValue(name).trim() === "");
   check(missing.length === 0, `Every public theme variable is defined on the slot (${SLOT_THEME.length}); missing: ${missing.join(", ") || "none"}`);
@@ -87,7 +92,15 @@ try {
   check(count.right <= demo.getBoundingClientRect().right + 0.5 && count.width > 0, "and the counter stays whole inside the row");
   island.style.width = "";
 
+  const sheet = document.createElement("style");
+  sheet.textContent = scopeCss(".row-tag { outline-color: rgb(1, 2, 3); } .island-light .row-tag { outline-color: rgb(4, 5, 6); }", "hello").css;
+  document.head.append(sheet);
+  const tagOf = (selector: string) => getComputedStyle(island.querySelector<HTMLElement>(`${selector} .row-tag`)!).outlineColor;
+  check(tagOf(".demo") === "rgb(1, 2, 3)", "A plugin's scoped CSS reaches its own row");
+  check(tagOf(".builtin") !== "rgb(1, 2, 3)" && tagOf(".other") !== "rgb(1, 2, 3)", "but not a built-in row or another plugin's row with the same class name");
+
   document.documentElement.classList.add("island-light");
+  check(tagOf(".demo") === "rgb(4, 5, 6)", "and a rule under .island-light still follows the island's light theme");
   island.style.background = "#f2f2f5";
   const light = contrast(demo, { r: 242, g: 242, b: 245 });
   check(light >= 4.5, `On the light island the same row reads at ${light.toFixed(1)}:1 (it was white on light grey before the theme variables)`);

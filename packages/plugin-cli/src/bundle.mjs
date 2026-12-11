@@ -4,6 +4,7 @@ import { isBuiltin } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BuildError } from "./errors.mjs";
+import { scopeCss } from "./scopeCss.mjs";
 import { isPackageOrSubpath, sharedPath } from "./shared.mjs";
 
 const CLI_SRC_DIR = dirname(fileURLToPath(import.meta.url));
@@ -145,13 +146,13 @@ function sharedPlugin({ dir, output, shared, packageDepth, appModules, used }) {
 function stylesWrapper(entry, plugin) {
   return [
     `import plugin from ${JSON.stringify(`./${entry}`)};`,
-    `import css from ${JSON.stringify(STYLES_MODULE)};`,
+    `import { raw, scoped } from ${JSON.stringify(STYLES_MODULE)};`,
     'const apply = typeof plugin === "function" ? plugin : plugin.apply;',
     "export default function applyWithStyles(ctx) {",
     "  ctx.effect(() => {",
     '    const style = document.createElement("style");',
     `    style.dataset.fuyuPlugin = ${JSON.stringify(plugin)};`,
-    "    style.textContent = css;",
+    "    style.textContent = globalThis.__FUYU_CSS_SCOPE__ === 1 ? scoped : raw;",
     "    document.head.append(style);",
     "    return () => style.remove();",
     '  }, "styles");',
@@ -159,6 +160,18 @@ function stylesWrapper(entry, plugin) {
     "}",
     "",
   ].join("\n");
+}
+
+function cssScopeWarnings(found, output) {
+  const selectors = [...new Set(found.filter((item) => item.kind === "document").map((item) => item.selector))];
+  if (selectors.length === 0) return [];
+  return [
+    {
+      file: output,
+      code: "css-global-selector",
+      message: `${selectors.join(", ")} only reach this plugin's own slot, not the page: Fuyu scopes plugin CSS to [data-plugin] (use a class on your own root element instead)`,
+    },
+  ];
 }
 
 export async function bundleClient({ dir, entry, output, plugin, shared, packageDepth, appModules, target = "es2022" }) {
@@ -171,12 +184,14 @@ export async function bundleClient({ dir, entry, output, plugin, shared, package
     plugins: [sharedPlugin({ dir, output, shared, packageDepth, appModules, used })],
   };
   const first = await run({ ...base, entryPoints: [entry] }, output);
-  const css = first.result.outputFiles.find((file) => file.path.endsWith(".css"))?.text ?? "";
+  const rawCss = first.result.outputFiles.find((file) => file.path.endsWith(".css"))?.text ?? "";
+  const { css, found } = rawCss ? scopeCss(rawCss, plugin) : { css: "", found: [] };
+  const cssWarnings = cssScopeWarnings(found, output);
   if (!css) return { code: outputOf(first.result).text, css: "", inputs: Object.keys(first.result.metafile.inputs).sort(), shared: [...used].sort(), warnings: first.warnings };
   const styles = {
     name: "fuyu-styles",
     setup(build) {
-      build.onLoad({ filter: /.*/, namespace: "fuyu-plugin" }, () => ({ contents: `export default ${JSON.stringify(css)};\n`, loader: "js" }));
+      build.onLoad({ filter: /.*/, namespace: "fuyu-plugin" }, () => ({ contents: `export const raw = ${JSON.stringify(rawCss)};\nexport const scoped = ${JSON.stringify(css)};\n`, loader: "js" }));
     },
   };
   const second = await run(
@@ -187,5 +202,5 @@ export async function bundleClient({ dir, entry, output, plugin, shared, package
     },
     output,
   );
-  return { code: outputOf(second.result).text, css, inputs: Object.keys(first.result.metafile.inputs).sort(), shared: [...used].sort(), warnings: first.warnings };
+  return { code: outputOf(second.result).text, css, inputs: Object.keys(first.result.metafile.inputs).sort(), shared: [...used].sort(), warnings: [...first.warnings, ...cssWarnings] };
 }

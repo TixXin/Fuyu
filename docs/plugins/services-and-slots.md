@@ -369,6 +369,16 @@ ctx.slots.add("island.overlay/v1", { id: "done-bubble", component: DoneBubble })
 - 不要引用浮屿宿主内部未公开的 CSS 变量；样式表里只用 `--fuyu-plugin-*` 和插件自己声明的局部 `--*` 变量。
 - 岛上、设置窗口、插件独立窗口，以及 `fuyu-plugin preview` / `shots` 的容器使用同一套令牌定义；仓内官方插件与脚手架模板由 `pnpm run check:plugins` 门禁强制校验（见[自动检查和代码规则](ci.md#官方插件与模板门禁checkplugins)）。
 
+### 插件 CSS 的作用域
+
+从 0.3.17-beta.6 起，插件 import 的 CSS 只作用于它自己：构建时 `fuyu-plugin build` 给每条选择器加上 `:where(.plugin-slot)[data-plugin="<包名>"]` 前缀，浮屿在这个插件的每个插槽项、`FuyuPortal` 弹层（`Popover`、`Menu`、`Dialog`、`Toast`）和设置布局的外层写上 `data-plugin`。所以插件的 `.title` 不会改到岛或别的插件，别的插件的样式也进不来。前缀只加一个属性选择器的优先级。
+
+- **照常写**：类名选择器、`@media`、`@container`、`@supports`、`@layer` 里的规则都会加前缀；`@keyframes`、`@font-face` 不动，动画名仍是全局的，起名带插件前缀。
+- **主题和岛的祖先**：以 `.island-*`（如 `.island-light`、`.island__notch-wing`）、`[data-theme]`、`.settings-stage*`、`.side-dock*` 开头的选择器，前缀插在这一段后面，`.island-light .my-card` 照样只在浅色岛生效。
+- **`:root`、`html`、`body`** 改指插件自己的插槽，改不了整页的背景、字体；`fuyu-plugin build` 报告警 `css-global-selector`。在自己最外层的元素上起个类名写样式。
+- 自己 `document.body.append` 出去的元素不在插槽里，前缀后的样式管不到它；要浮层用 `FuyuPortal` 或 `fuyu-plugin/ui` 的弹层组件。
+- 老版本浮屿（插槽外层没有 `data-plugin`）照旧全局注入，同一份构建在新老浮屿上都能显示。
+
 ### 存密钥（`secrets/v1`）
 
 访问令牌、API Key、对象存储的 Secret 这类东西不要写进 `config.json`（它是明文文件）：用 `secrets/v1` 存进系统凭据（Windows 凭据管理器、macOS 钥匙串），2026-11-20 起（E81）。

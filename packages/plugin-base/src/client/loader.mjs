@@ -31,6 +31,7 @@ class PluginServices extends Service {
 export function createLoader(options) {
   const { registry, base, bridge, connectPlugin = null, locale = null, appServices = APP_CLIENT_SERVICES, importModule = (url) => import(/* @vite-ignore */ url), checkFile = defaultCheck, onStatus, sendDevLog = null } = options;
   const devLog = sendDevLog ? createDevLog({ base, send: sendDevLog }) : null;
+  globalThis.__FUYU_CSS_SCOPE__ = 1;
   const appNames = appServices.map((entry) => entry.name);
   const installApp = (ctx) => appServices.map((entry) => ctx.plugin(entry.service, entry.options(options)));
   const root = new Context();

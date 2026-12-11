@@ -316,7 +316,7 @@ export function SettingsWindow() {
                 onCrash={activeLayout.onLayoutCrash}
               >
                 {activeLayout.isExternalActive ? (
-                  <div className="plugin-slot settings-layout-host">
+                  <div className="plugin-slot settings-layout-host" data-plugin={activeLayout.activeEntry.owner}>
                     <ActiveLayoutComponent {...layoutProps} />
                   </div>
                 ) : (
