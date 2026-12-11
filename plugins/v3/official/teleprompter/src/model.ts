@@ -46,6 +46,8 @@ export interface TeleprompterSnapshot {
   settings: PrompterSettings;
   playback: PlaybackState;
   sample?: boolean;
+  canPopOut?: boolean;
+  windowOpen?: boolean;
   at: number;
 }
 
@@ -95,6 +97,8 @@ export const METHODS = {
   setProgress: "teleprompter:progress",
   reset: "teleprompter:reset",
   restoreSample: "teleprompter:restore-sample",
+  popOut: "teleprompter:pop-out",
+  popIn: "teleprompter:pop-in",
 } as const;
 
 export const TOPICS = {

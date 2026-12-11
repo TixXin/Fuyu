@@ -3,8 +3,8 @@ import { useState, useSyncExternalStore } from "react";
 import { playChime } from "./chime.ts";
 import { CheckIcon, ChevronIcon, PomodoroIcon } from "./icons.tsx";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
-import { METHODS, TOPICS, formatMs, isPaused, isTicking, phaseMinutes, remainingMs, type OpenTodoItem, type PomodoroSnapshot } from "./model.ts";
-import { PAGE_TITLE, text } from "./text.ts";
+import { METHODS, TOPICS, dockMethod, formatMs, isPaused, isTicking, phaseMinutes, remainingMs, type OpenTodoItem, type PomodoroSnapshot } from "./model.ts";
+import { DOCK_LABEL, PAGE_TITLE, text } from "./text.ts";
 import { useNow, usePomodoro } from "./usePomodoro.ts";
 import "./styles.css";
 
@@ -136,4 +136,14 @@ export default function apply(ctx: Context) {
   ctx.host.on(TOPICS.chime, () => playChime());
   ctx.slots.add("island.page/v1", { id: PAGE_ID, title: PAGE_TITLE, component: PomodoroPage, icon: PomodoroIcon });
   ctx.slots.add("island.collapsed/v1", { id: "pomodoro-bar", hideable: true, opens: PAGE_ID, component: PomodoroCollapsed });
+  ctx.slots.add("side-dock.action/v1", {
+    id: "pomodoro-toggle",
+    label: DOCK_LABEL,
+    component: PomodoroIcon,
+    run: async () => {
+      const state = await ctx.host.call<PomodoroSnapshot>(METHODS.snapshot);
+      const method = dockMethod(state, Date.now());
+      await ctx.host.call(method, method === METHODS.start ? { todoId: null } : undefined);
+    },
+  });
 }

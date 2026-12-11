@@ -1,13 +1,13 @@
-import { DESKTOP_WIDGET_OPTIONAL_SERVICES, DESKTOP_WIDGET_SLOTS } from "./desktopWidgetTemplate.mjs";
+import { templateSpec } from "./templates.mjs";
 import { ENGINE, devDependencies } from "./versions.mjs";
 
-export const SLOTS_USED = Object.freeze(["island.page/v1", "settings.section/v1"]);
-export const SERVICES_USED = Object.freeze(["clients", "timers/v1"]);
+export { SERVICES_USED, SLOTS_USED } from "./templates.mjs";
 export const EXPERIMENTAL = Object.freeze([]);
 
 export function packageJson(options) {
   const experimental = Array.isArray(options.experimental) ? options.experimental : EXPERIMENTAL;
-  const isDesktopWidget = options.template === "desktop-widget";
+  const spec = templateSpec(options.template);
+  const { kind, ...parts } = spec.fuyu(options);
   const manifest = {
     name: options.packageName,
     version: "0.1.0",
@@ -16,43 +16,26 @@ export function packageJson(options) {
     license: "MIT",
     author: options.owner,
     repository: options.repository,
-    engines: { fuyu: ENGINE },
+    engines: { fuyu: spec.engines ?? ENGINE },
     scripts: {
       dev: "fuyu-plugin dev",
       build: "fuyu-plugin build",
       check: "fuyu-plugin check",
-      test: isDesktopWidget ? "tsc --noEmit" : "fuyu-plugin test",
+      test: spec.testScript,
       package: "fuyu-plugin pack",
       typecheck: "tsc",
       lint: "eslint .",
     },
     devDependencies: devDependencies(options.checkout, options.sdkVersion),
-    fuyu: isDesktopWidget
-      ? {
-          manifest: 1,
-          kind: "desktop-widget",
-          displayName: options.displayName,
-          description: options.description,
-          icon: "assets/icon.svg",
-          categories: ["information"],
-          client: { island: "dist/island.js" },
-          inject: { optional: [...DESKTOP_WIDGET_OPTIONAL_SERVICES] },
-          slots: [...DESKTOP_WIDGET_SLOTS],
-          desktopWidgets: { defaultSize: "m", resizable: true, supportsFrameless: true },
-          ...(experimental.length > 0 ? { experimental: [...experimental] } : {}),
-        }
-      : {
-          manifest: 1,
-          displayName: options.displayName,
-          description: options.description,
-          icon: "assets/icon.svg",
-          categories: ["productivity"],
-          host: "dist/host.js",
-          client: { island: "dist/island.js", settings: "dist/settings.js" },
-          inject: { required: [...SERVICES_USED] },
-          slots: [...SLOTS_USED],
-          ...(experimental.length > 0 ? { experimental: [...experimental] } : {}),
-        },
+    fuyu: {
+      manifest: 1,
+      ...(kind ? { kind } : {}),
+      displayName: options.displayName,
+      description: options.description,
+      icon: "assets/icon.svg",
+      ...parts,
+      ...(experimental.length > 0 ? { experimental: [...experimental] } : {}),
+    },
   };
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
@@ -66,6 +49,7 @@ artifact and dry-runs \`fuyu-plugin publish\`. Commit \`package-lock.json\`: \`n
 `;
 
 export function readme(options) {
+  const spec = templateSpec(options.template);
   const checkoutNote = options.checkout
     ? `\n\`devDependencies\` link Fuyu's packages from a checkout of [TixXin/fuyu](https://github.com/TixXin/fuyu) (\`file:\` paths).\n`
     : "";
@@ -73,13 +57,11 @@ export function readme(options) {
 
 ${options.displayName["zh-CN"]}: a [Fuyu](https://github.com/TixXin/fuyu) plugin for plugin platform v3.
 
-It has the three parts a plugin usually has:
+${spec.readme.intro}
 
 | File | Runs in | What it does |
 |---|---|---|
-| \`src/host.ts\` | the plugin host (Node) | Uses the timer service \`timers/v1\` and sends the timers to the windows every second while one is running (\`ctx.setInterval\`) |
-| \`src/island.tsx\` | the island | A page in the slot \`island.page/v1\`: start a countdown, see the timers |
-| \`src/settings.tsx\` | the settings window | A section in the slot \`settings.section/v1\`: how many timers, dismiss the finished ones |
+${spec.readme.rows.join("\n")}
 
 \`AGENTS.md\` tells AI coding agents how to work on this plugin: what must be declared, every service and slot,
 where the reference is, and what to check before calling it done. Its first block, between the
@@ -88,14 +70,7 @@ rewrite it when the SDK changes, and leave the rest of the file to you. \`CLAUDE
 Code and Gemini CLI at \`AGENTS.md\`, and the skill in \`.claude/skills/fuyu-plugin/\` walks an agent from a one-line
 request to a finished plugin.
 
-\`tests/host.test.ts\` runs the host part in a plugin host in memory (\`createTestHost\` from
-\`fuyu-plugin/testing\`), with a fake timer service and a clock the test moves.
-
-\`shots/sample.ts\` is sample data for the island page: \`fuyu-plugin preview\` and \`fuyu-plugin shots\` render
-the page with it, without Fuyu.
-
-\`fuyu.client\` in \`package.json\` tells Fuyu which window loads which built file. \`src/timers.ts\` is shared
-by both sides; \`src/styles.css\` is added to the windows by the build.
+${spec.readme.notes.join("\n\n")}
 
 The first entry of \`fuyu.categories\` is the plugin's main category: the market counts and filters by it,
 while search looks at all of them.
@@ -109,7 +84,7 @@ npm run lint        # eslint, with the rules below
 npm run dev         # build, register in plugins.yml and rebuild on changes
 npm run check       # what the market would stop, without running the plugin
 npm test            # the tests in tests/, against a host in memory with fake services and network
-npx fuyu-plugin preview --open   # the market card and the island page with shots/sample.ts
+npx fuyu-plugin preview --open   # the market card, and the island page with shots/sample.ts when there is one
 npm run package     # build a signed or unsigned .fuyu archive
 \`\`\`
 

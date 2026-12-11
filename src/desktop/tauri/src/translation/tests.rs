@@ -3,7 +3,7 @@ use super::provider::{completions_url, find_provider};
 use super::request::{instruction_and_text, normalize_reasoning_effort, request, resolve_secret, Target, Translated, Wait};
 use super::saved_settings::{self, DefaultEngine, SavedSettings};
 use super::{
-    address::{self, save_translation_custom_address}, delete_translation_secret, engines_with,
+    address::{self, save_translation_custom_address}, delete_translation_secret, engines, engines_with,
     has_translation_secret, parse_optional_shortcut, save_translation_secret, secret_store,
     EngineSecret, TranslatorEngines, WantedBinding, DEFAULT_SELECTION_SHORTCUT, DEFAULT_SHORTCUT,
 };
@@ -440,6 +440,17 @@ fn reasoning_effort_is_omitted_by_default_and_sent_only_for_valid_levels() {
     let wire = seen.recv().unwrap();
     let sent: Value = serde_json::from_str(&wire[wire.find("\r\n\r\n").unwrap() + 4..]).unwrap();
     assert_eq!(sent["reasoning_effort"], "none");
+}
+
+#[test]
+fn engines_judge_a_local_custom_address_from_saved_settings_without_reading_the_keychain() {
+    {
+        let _scope = HostTestScope::new(Some(json!({ "customBaseUrl": " http://127.0.0.1:11434/v1 " })));
+        assert!(engines().unwrap().engines.contains(&EngineSecret { engine: "custom", has_secret: true }));
+    }
+    let _scope = HostTestScope::new(Some(json!({ "customBaseUrl": "https://api.example.com/v1" })));
+    address::save("http://localhost:11434/v1").unwrap();
+    assert!(!engines().unwrap().engines.contains(&EngineSecret { engine: "custom", has_secret: true }));
 }
 
 #[test]

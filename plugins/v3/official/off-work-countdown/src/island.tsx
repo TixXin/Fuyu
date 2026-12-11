@@ -1,5 +1,6 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { bubbleDue } from "./bubble.ts";
 import { SettingsIcon, SunsetIcon } from "./icons.tsx";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import {
@@ -154,6 +155,33 @@ export default function apply(ctx: Context) {
     );
   }
 
+  function OffWorkBubble() {
+    useSyncExternalStore(onLocaleChange, currentLocale);
+    const { state } = useOffWork(ctx);
+    const at = useNow(false);
+    const [dismissed, setDismissed] = useState<string | null>(null);
+    const view = evaluateOffWork(at, state.settings, state.holidays);
+    if (dismissed === view.todayKey || !bubbleDue(view, state.settings, at)) return null;
+    return (
+      <div className="fuyu-offwork-bubble" role="status">
+        <SunsetIcon size={14} />
+        <span className="fuyu-offwork-bubble__text">
+          <strong>{text.bubbleTitle}</strong>
+          <span>{text.bubbleBody}</span>
+        </span>
+        <button
+          type="button"
+          className="fuyu-offwork-bubble__close"
+          aria-label={text.bubbleClose}
+          title={text.bubbleClose}
+          onClick={() => setDismissed(view.todayKey)}
+        >
+          ×
+        </button>
+      </div>
+    );
+  }
+
   ctx.slots.add("island.page/v1", { id: PAGE_ID, title: PAGE_TITLE, component: OffWorkPage, icon: SunsetIcon });
   ctx.slots.add("island.collapsed/v1", {
     id: "off-work-bar",
@@ -161,4 +189,5 @@ export default function apply(ctx: Context) {
     opens: PAGE_ID,
     component: OffWorkCollapsed,
   });
+  ctx.slots.add("island.overlay/v1", { id: "off-work-bubble", component: OffWorkBubble });
 }

@@ -66,6 +66,10 @@ const zh = {
   styleIcon: "图标 + 时间",
   styleLabel: "状态 + 时间",
   showSeconds: "显示秒数",
+  offWorkBubble: "到点在岛上冒个下班气泡",
+  bubbleTitle: "下班啦",
+  bubbleBody: "今天辛苦了，记得按时走。",
+  bubbleClose: "关闭",
 };
 
 const en: typeof zh = {
@@ -131,6 +135,10 @@ const en: typeof zh = {
   styleIcon: "Icon + time",
   styleLabel: "Label + time",
   showSeconds: "Show seconds",
+  offWorkBubble: "Pop a bubble on the island at clock-out",
+  bubbleTitle: "Time to clock out",
+  bubbleBody: "Good work today. Head home on time.",
+  bubbleClose: "Close",
 };
 
 export const text = new Proxy(en, {

@@ -1,6 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
 import { useState, useSyncExternalStore } from "react";
 import { CitySearch } from "./citySearch.tsx";
+import { addDesktopWidget } from "./desktopWidget.tsx";
 import {
   dateText,
   diffText,
@@ -151,4 +152,5 @@ export default function apply(ctx: Context) {
     opens: PAGE_ID,
     component: WorldClockCollapsed,
   });
+  addDesktopWidget(ctx);
 }

@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/teleprompter",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "type": "module",
   "description": "Scrolls your speaking script smoothly right below the notch so you can keep eye contact while presenting or recording.",
   "keywords": [
@@ -25,7 +25,7 @@
   "license": "MIT",
   "repository": "https://github.com/TixXin/fuyu",
   "engines": {
-    "fuyu": ">=0.3.10"
+    "fuyu": ">=0.3.16-beta.2"
   },
   "scripts": {
     "dev": "fuyu-plugin dev --official",
@@ -73,18 +73,21 @@
     "host": "dist/host.js",
     "client": {
       "island": "dist/island.js",
+      "plugin-window": "dist/window.js",
       "settings": "dist/settings.js"
     },
     "inject": {
       "optional": [
         "island",
         "settings",
-        "locale"
+        "locale",
+        "windows"
       ]
     },
     "slots": [
       "island.page/v1",
       "island.collapsed/v1",
+      "plugin-window.view/v1",
       "settings.section/v1"
     ],
     "commands": [
@@ -93,6 +96,13 @@
         "title": {
           "zh-CN": "打开提词器",
           "en": "Open Teleprompter"
+        }
+      },
+      {
+        "id": "pop-out",
+        "title": {
+          "zh-CN": "提词器：在独立窗口打开",
+          "en": "Teleprompter: Open in its own window"
         }
       },
       {

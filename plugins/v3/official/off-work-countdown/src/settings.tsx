@@ -272,6 +272,7 @@ export default function apply(ctx: Context) {
             />
           </div>
           <Flag checked={settings.showSeconds} label={text.showSeconds} onChange={(showSeconds) => patch({ showSeconds })} />
+          <Flag checked={settings.offWorkBubble} label={text.offWorkBubble} onChange={(offWorkBubble) => patch({ offWorkBubble })} />
         </Group>
 
         {error && <p className="fuyu-offwork-set__hint is-warn">{error}</p>}

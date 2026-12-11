@@ -44,6 +44,7 @@ pub(super) struct SavedSettings {
     pub(super) reasoning_efforts: HashMap<String, String>,
     pub(super) legacy_reasoning_effort: Option<String>,
     pub(super) overrides: HashMap<String, PurposeOverride>,
+    pub(super) custom_base_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -171,6 +172,12 @@ impl SavedSettings {
                 parsed
             })
             .unwrap_or_default();
+        let custom_base_url = map
+            .get("customBaseUrl")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned);
         Self {
             provider,
             models,
@@ -178,6 +185,7 @@ impl SavedSettings {
             reasoning_efforts,
             legacy_reasoning_effort,
             overrides,
+            custom_base_url,
         }
     }
 

@@ -8,6 +8,7 @@
 
 - **岛的展开页**：多出「提词器」一页，在顶部刘海下方显示当前讲稿，附带播放/暂停、回到开头、调速和调字号快捷控制。
 - **收起条**（默认关闭）：在设置里开启后显示当前讲稿进度，点一下直接打开提词器页。
+- **独立窗口**：提词器页右上角点「在独立窗口打开」，讲稿移到一个置顶的小窗口里滚动，可以拖到摄像头旁边、拉大拉小；岛上那一页变成遥控器，播放、调速照常用，点「收回到岛上」关掉窗口。
 - **设置 → 插件 → 提词器**：管理多份讲稿和全部滚动、显示与收起条设置。
 
 ## 怎么用
@@ -16,7 +17,7 @@
 2. 点「播放」开始自动滚动，点「暂停」随时停下；点回到开头图标回到第一行。
 3. 滚动中或暂停时都可直接用滚轮手动微调位置，点击底部细进度条可跳到讲稿任意位置。
 4. 鼠标移入提词区会自动暂缓滚动，方便即兴补充，移开后继续；焦点在提词区时支持空格播放/暂停、`↑` `↓` 逐行微调、`[` `]` 调速、`-` `+` 调字号、`R` 回到开头。
-5. 可在 设置 → 快捷键 为「打开提词器」「开始或暂停滚动」「回到讲稿开头」绑定快捷键。
+5. 可在 设置 → 快捷键 为「打开提词器」「在独立窗口打开」「开始或暂停滚动」「回到讲稿开头」绑定快捷键。
 
 ## 设置
 
@@ -68,6 +69,7 @@ Scrolls your speaking script smoothly right below the notch so you can keep eye 
 
 - **Island page**: adds a "Teleprompter" page below the notch with quick play/pause, restart, speed, and font size controls.
 - **Collapsed bar** (off by default): when enabled in settings, shows current script progress and opens the Teleprompter page on click.
+- **Its own window**: click "Open in its own window" at the top right of the Teleprompter page and the script scrolls in a small always-on-top window you can drag next to your camera and resize. The island page becomes a remote for play and speed; "Bring it back to the island" closes the window.
 - **Settings → Plugins → Teleprompter**: manage multiple scripts and every scrolling, display, and collapsed bar option.
 
 ### How to use it
@@ -76,7 +78,7 @@ Scrolls your speaking script smoothly right below the notch so you can keep eye 
 2. Click Play to start smooth auto-scrolling, Pause to stop at any time, and Restart to jump back to the top.
 3. Scroll manually with your mouse wheel or trackpad at any time, or click the thin bottom progress bar to jump to any point in the script.
 4. Hovering the script area pauses scrolling automatically while you improvise, then resumes when you move away. When focused, press Space to play/pause, ↑ / ↓ to nudge, [ / ] to adjust speed, - / + to resize text, and R to restart.
-5. Optionally bind shortcuts in Settings → Shortcuts for opening Teleprompter, toggling play/pause, and restarting.
+5. Optionally bind shortcuts in Settings → Shortcuts for opening Teleprompter, opening it in its own window, toggling play/pause, and restarting.
 
 ### Settings
 

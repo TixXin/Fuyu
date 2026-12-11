@@ -18,11 +18,23 @@
 npm create fuyu-plugin@latest water
 ```
 
-它会问你的 GitHub 用户名（包名是 `@<用户名>/<插件名>`，只在本机用时随便填一个英文名）和插件的中英文名字。不想被问就把答案写在命令里：
+它会问你的 GitHub 用户名（包名是 `@<用户名>/<插件名>`，只在本机用时随便填一个英文名）、从哪个模板开始和插件的中英文名字。这一篇用默认的 `island` 模板，直接回车。不想被问就把答案写在命令里：
 
 ```bash
-npm create fuyu-plugin@latest water -- --owner <你的 GitHub 用户名> --name water --display-name Water --display-name-zh 喝水 --yes
+npm create fuyu-plugin@latest water -- --owner <你的 GitHub 用户名> --name water --template island --display-name Water --display-name-zh 喝水 --yes
 ```
+
+五个模板（`--template <名字>`，也可以在问的时候输编号）：
+
+| 模板 | 生成什么 | 适合 |
+|---|---|---|
+| `island`（默认） | 用计时服务的宿主部分、岛上一页（`island.page/v1`）、设置分节（`settings.section/v1`），这一篇用的就是它 | 要在岛上常驻一页的插件 |
+| `command` | 统一搜索里的命令（`mode: "view"`）：带动作面板的列表视图、详情视图和表单，宿主代码用 `ctx.commands.view`、`onAction`、`update` 给数据，浮屿来画 | 书签、短语、项目列表这类「搜一下、选一条、做个动作」的插件；视图格式见[命令的声明式视图](../architecture/plugins/command-views.md) |
+| `search-source` | 往统一搜索里加一组结果（接缝 `search.sources`），回车复制 | 符号、链接、术语表这类只要搜得到的内容 |
+| `clipboard-action` | 剪贴板面板（`Ctrl/⌘+K`）和划词动作条里的一个动作（接缝 `clipboard.actions`），示例是把多行合成一行 | 处理复制或选中的文字 |
+| `desktop-widget` | 桌面上的一个组件（`desktop.widget/v1`），有天气插件时显示天气 | 桌面时钟、看板 |
+
+除 `desktop-widget` 外每个模板都带 `tests/host.test.ts`，生成出来就能过 `npm run check` 和 `npm test`。后面「项目里有什么」按 `island` 模板讲；别的模板 `README.md` 里有自己的文件表。
 
 然后装依赖，跑起来：
 

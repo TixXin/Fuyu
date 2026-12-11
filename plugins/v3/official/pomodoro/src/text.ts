@@ -126,6 +126,8 @@ onLocaleChange(() => {
 
 export const PAGE_TITLE = { "zh-CN": zhCN.title, en: en.title };
 
+export const DOCK_LABEL = { "zh-CN": "开始或暂停专注", en: "Start or pause focus" };
+
 export const COMMAND_TITLES = {
   start: { "zh-CN": zhCN.command.start, en: en.command.start },
   stop: { "zh-CN": zhCN.command.stop, en: en.command.stop },

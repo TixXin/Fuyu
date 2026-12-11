@@ -1,4 +1,10 @@
-export type ScaffoldTemplate = "island" | "desktop-widget";
+export type ScaffoldTemplate = "island" | "command" | "search-source" | "clipboard-action" | "desktop-widget";
+
+export interface TemplateSpec {
+  summary: { en: string; "zh-CN": string };
+  example: string;
+  testScript: string;
+}
 
 export interface ScaffoldInput {
   owner?: string;
@@ -31,6 +37,7 @@ export interface MainIo {
   cwd: string;
   interactive: boolean;
   log: (text: string) => void;
+  ask?: (question: string) => Promise<string>;
 }
 
 export declare const ENGINE: string;
@@ -40,6 +47,7 @@ export declare const FUYU_PACKAGES: Readonly<Record<string, string>>;
 export declare const OWN_CHECKOUT: string;
 export declare const TEMPLATE_DIR: string;
 export declare const TEMPLATES: readonly ScaffoldTemplate[];
+export declare const TEMPLATE_SPECS: Readonly<Record<ScaffoldTemplate, TemplateSpec>>;
 export declare const SLOTS_USED: readonly string[];
 export declare const SERVICES_USED: readonly string[];
 export declare const EXPERIMENTAL: readonly string[];

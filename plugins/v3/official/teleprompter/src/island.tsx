@@ -1,9 +1,10 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useCallback, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import {
   ChevronIcon,
   PauseIcon,
   PlayIcon,
+  PopOutIcon,
   ResetIcon,
   ScrollTextIcon,
   SettingsIcon,
@@ -19,11 +20,10 @@ import {
   estimateDurationSec,
   formatDuration,
   formatPercent,
-  stepFontSize,
-  stepSpeed,
 } from "./model.ts";
 import { PrompterView } from "./prompterView.tsx";
 import { PAGE_TITLE, text } from "./text.ts";
+import { usePrompterControls } from "./usePrompterControls.ts";
 import { useTeleprompter } from "./useTeleprompter.ts";
 import "./styles.css";
 
@@ -42,47 +42,9 @@ export default function apply(ctx: Context) {
 
   function TeleprompterPage() {
     useSyncExternalStore(onLocaleChange, currentLocale);
-    const { state, error, invoke, invokeQuiet } = useTeleprompter(ctx);
+    const { state, error, invoke, active, togglePlay: handleTogglePlay, syncProgress: handleSyncProgress, reset: handleReset, stepSpeedBy: handleStepSpeed, stepFontBy: handleStepFont } =
+      usePrompterControls(ctx);
     const { settings, playback, scripts } = state;
-    const active = activeScriptOf(scripts, playback.activeId);
-
-    const handleTogglePlay = useCallback(
-      (progress?: number) => {
-        invoke(METHODS.setPlaying, {
-          playing: !playback.playing,
-          ...(progress !== undefined ? { progress } : {}),
-        });
-      },
-      [invoke, playback.playing],
-    );
-
-    const handleSyncProgress = useCallback(
-      (progress: number, playing?: boolean) => {
-        invokeQuiet(METHODS.setProgress, {
-          progress,
-          ...(playing !== undefined ? { playing } : {}),
-        });
-      },
-      [invokeQuiet],
-    );
-
-    const handleReset = useCallback(() => {
-      invoke(METHODS.reset);
-    }, [invoke]);
-
-    const handleStepSpeed = useCallback(
-      (direction: -1 | 1) => {
-        invoke(METHODS.setSettings, { speed: stepSpeed(settings.speed, direction) });
-      },
-      [invoke, settings.speed],
-    );
-
-    const handleStepFont = useCallback(
-      (direction: -1 | 1) => {
-        invoke(METHODS.setSettings, { fontSize: stepFontSize(settings.fontSize, direction) });
-      },
-      [invoke, settings.fontSize],
-    );
 
     const estSec = active ? estimateDurationSec(active.body, settings.speed) : 0;
 
@@ -120,6 +82,17 @@ export default function apply(ctx: Context) {
                 <span className="fuyu-prompter__meta">
                   {formatPercent(playback.progress)} · {formatDuration(estSec)}
                 </span>
+                {state.canPopOut && !state.windowOpen && (
+                  <button
+                    type="button"
+                    className="fuyu-prompter__icon-btn"
+                    title={text.popOut}
+                    aria-label={text.popOut}
+                    onClick={() => invoke(METHODS.popOut)}
+                  >
+                    <PopOutIcon size={13} />
+                  </button>
+                )}
                 {openSettings && (
                   <button
                     type="button"
@@ -133,6 +106,14 @@ export default function apply(ctx: Context) {
                 )}
               </div>
             </div>
+            {state.windowOpen ? (
+              <div className="fuyu-prompter__away">
+                <p className="fuyu-prompter__note">{text.inWindow}</p>
+                <button type="button" className="fuyu-prompter__secondary" onClick={() => invoke(METHODS.popIn)}>
+                  {text.popIn}
+                </button>
+              </div>
+            ) : (
             <PrompterView
               script={active}
               settings={settings}
@@ -143,6 +124,7 @@ export default function apply(ctx: Context) {
               onStepSpeed={handleStepSpeed}
               onStepFont={handleStepFont}
             />
+            )}
             <div className="fuyu-prompter__controls">
               <div className="fuyu-prompter__primary-group">
                 <button

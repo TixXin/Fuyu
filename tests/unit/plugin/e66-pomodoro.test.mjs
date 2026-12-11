@@ -11,6 +11,7 @@ import { messagesV1, timersV1, todosV1 } from "../../../packages/plugin-services
 import {
   DEFAULT_SETTINGS,
   applySettings,
+  dockMethod,
   isPaused,
   isTicking,
   msUntilNextDay,
@@ -167,7 +168,7 @@ test("E66.1 pomodoro commands, breaks, pause, and notification buttons in startH
   const market = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
   assert.deepEqual(market.errors.filter((item) => item.code === "experimental" || item.path === "fuyu.experimental"), [], "system-context/v1 graduated, so the market takes it");
   const built = await build(PLUGIN_DIR, { official: true, allowExperimental: true, outDir: join(scratch, "built") });
-  assert.equal(built.manifest.version, "1.4.0");
+  assert.equal(built.manifest.version, "1.5.0");
   assert.ok(built.manifest.fuyu.provides.includes("fuyu.pomodoro/v1"));
   assert.deepEqual(built.manifest.fuyu.commands.map((item) => item.id), ["start", "stop", "pause"]);
   const hostDir = join(scratch, "host");
@@ -275,4 +276,15 @@ test("E66.1 pomodoro commands, breaks, pause, and notification buttons in startH
   } finally {
     await host.stop();
   }
+});
+
+test("the side dock button starts focus when idle, pauses a running round and resumes a paused one", () => {
+  const at = 61_000;
+  const running = { id: "a", kind: "countdown", durationMs: 25 * 60_000, elapsedMs: 0, runningSince: 1_000, alerted: false };
+  const paused = { ...running, elapsedMs: 60_000, runningSince: null };
+  assert.equal(dockMethod({ phase: null, timer: null }, at), "start");
+  assert.equal(dockMethod({ phase: "focus", timer: running }, at), "pause");
+  assert.equal(dockMethod({ phase: "short", timer: running }, at), "pause");
+  assert.equal(dockMethod({ phase: "focus", timer: paused }, at), "resume");
+  assert.equal(dockMethod({ phase: null, timer: running }, at), "start", "a timer that is not the pomodoro's does not count");
 });

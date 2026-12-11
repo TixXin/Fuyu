@@ -465,3 +465,18 @@
   color: var(--fuyu-plugin-accent);
   font-weight: 600;
 }
+
+.fuyu-prompter__away {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
+  text-align: center;
+}
+
+.fuyu-prompter-window {
+  padding: 12px 14px;
+}

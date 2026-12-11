@@ -27,6 +27,7 @@ import {
   parseHolidayCnPayload,
   targetHolidayYears,
 } from "../../../plugins/v3/official/off-work-countdown/src/holidays.ts";
+import { BUBBLE_MS, bubbleDue } from "../../../plugins/v3/official/off-work-countdown/src/bubble.ts";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/off-work-countdown", import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-offwork-test-"));
@@ -130,6 +131,21 @@ test("four-state evaluation covers lunch countdown, off-work, after-work, rest-d
   assert.equal(holiday.holidayName, "国庆节");
   assert.equal(holiday.restDaysRemaining, 4);
   assert.equal(holiday.targetAt, localAt(2026, 10, 5, 9, 0, 0));
+});
+
+test("clock-out bubble is off by default and shows only for a few minutes after clock-out on a workday", () => {
+  assert.equal(DEFAULT_SETTINGS.offWorkBubble, false);
+  assert.equal(normalizeSettings({}).offWorkBubble, false);
+  assert.equal(normalizeSettings({ offWorkBubble: "yes" }, { ...DEFAULT_SETTINGS, offWorkBubble: true }).offWorkBubble, true);
+  const settings = normalizeSettings({ workEnd: "18:00", restMode: "double", useHolidays: false, offWorkBubble: true });
+  const due = (at, options = settings) => bubbleDue(evaluateOffWork(at, options), options, at);
+  const clockOut = localAt(2026, 11, 19, 18, 0, 0);
+  assert.equal(due(clockOut - 1_000), false);
+  assert.equal(due(clockOut), true);
+  assert.equal(due(clockOut + BUBBLE_MS - 1_000), true);
+  assert.equal(due(clockOut + BUBBLE_MS), false);
+  assert.equal(due(clockOut, { ...settings, offWorkBubble: false }), false);
+  assert.equal(due(localAt(2026, 11, 21, 18, 0, 30)), false);
 });
 
 test("payday adjustment handles rest days, month-end clamping and year rollover", () => {
@@ -244,6 +260,7 @@ test("@fuyu/off-work-countdown passes strict official checks, packs cleanly, and
     const initial = await host.ctx.clients.call("@fuyu/off-work-countdown", METHODS.snapshot);
     assert.equal(initial.settings.workStart, "09:00");
     assert.equal(initial.settings.showInBar, true);
+    assert.equal(initial.settings.offWorkBubble, false);
 
     const updated = await host.ctx.clients.call("@fuyu/off-work-countdown", METHODS.setSettings, {
       workEnd: "19:00",

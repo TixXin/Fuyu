@@ -19,7 +19,7 @@
 npm create fuyu-plugin@latest
 ```
 
-脚手架（npm 上的 `create-fuyu-plugin`）生成一个 TypeScript 项目，命令行 `fuyu-plugin`（npm 上的 `fuyu-plugin`）负责开发联调、构建、打包、检查和签名。开发时在插件文件夹里跑 `fuyu-plugin dev`，它把插件登记进正在运行的浮屿，改了自动重新构建，见[命令行](cli.md)。第一次写，跟着[从零做一个插件](first-plugin.md)做一遍；想让 AI 代写，浮屿 设置 → 关于 → 插件系统 里能复制一段提示词。
+脚手架（npm 上的 `create-fuyu-plugin`）从五个模板里选一个（岛上页面、统一搜索里的命令视图、搜索来源、剪贴板动作、桌面组件）生成 TypeScript 项目，命令行 `fuyu-plugin`（npm 上的 `fuyu-plugin`）负责开发联调、构建、打包、检查和签名。开发时在插件文件夹里跑 `fuyu-plugin dev`，它把插件登记进正在运行的浮屿，改了自动重新构建，见[命令行](cli.md)。第一次写，跟着[从零做一个插件](first-plugin.md)做一遍；想让 AI 代写，浮屿 设置 → 关于 → 插件系统 里能复制一段提示词。
 
 ## 读哪一篇
 
