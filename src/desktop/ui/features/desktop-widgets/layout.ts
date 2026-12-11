@@ -8,6 +8,7 @@ import {
   updateDesktopWidgetAppearance,
   updateDesktopWidgetConfig,
 } from "./appearance.ts";
+import { arrangeDesktopRect } from "./arrange.ts";
 import {
   DESKTOP_CANVAS_MARGIN,
   DESKTOP_CARD_GAP,
@@ -234,6 +235,12 @@ function nextFreePlacement(
   return clampDesktopWidgetPosition(secondColX, 32, size, canvasWidth, canvasHeight);
 }
 
+function siblingRects(settings: DesktopWidgetsSettings, exceptId: string | null, monitorKey: string | null) {
+  return settings.widgets
+    .filter((item) => item.id !== exceptId && (item.monitorKey ?? settings.monitorKey) === monitorKey)
+    .map((item) => ({ x: item.x, y: item.y, ...desktopWidgetDimensions(item.size, item) }));
+}
+
 export function nextInstanceId(existing: readonly DesktopWidgetItem[], widgetId: string): string {
   const taken = new Set(existing.map((item) => item.id));
   if (!taken.has(widgetId)) return widgetId;
@@ -251,7 +258,9 @@ export function addDesktopWidgetInstance(
 ): DesktopWidgetsSettings {
   const size = preferredSize && VALID_SIZES.has(preferredSize) ? preferredSize : starterSizeFor(widgetId);
   const id = nextInstanceId(settings.widgets, widgetId);
-  const pos = nextFreePlacement(settings.widgets, size, canvasWidth, canvasHeight);
+  const desired = { ...nextFreePlacement(settings.widgets, size, canvasWidth, canvasHeight), ...desktopWidgetDimensions(size) };
+  const arranged = arrangeDesktopRect(desired, siblingRects(settings, null, settings.monitorKey), { width: canvasWidth, height: canvasHeight });
+  const pos = arranged.rejected ? desired : arranged.rect;
   const item: DesktopWidgetItem = {
     id,
     ...(id !== widgetId ? { widgetId } : {}),
@@ -350,7 +359,11 @@ export function cycleDesktopWidgetSize(
       const nextSize = usable[(index + 1) % usable.length] ?? item.size;
       const { width: _w, height: _h, ...rest } = item;
       const clamped = clampDesktopWidgetPosition(item.x, item.y, nextSize, canvasWidth, canvasHeight);
-      return { ...rest, size: nextSize, x: clamped.x, y: clamped.y };
+      const others = siblingRects(settings, item.id, item.monitorKey ?? settings.monitorKey);
+      const desired = { ...clamped, ...desktopWidgetDimensions(nextSize) };
+      const arranged = arrangeDesktopRect(desired, others, { width: canvasWidth, height: canvasHeight }, { snap: false });
+      if (arranged.rejected) return item;
+      return { ...rest, size: nextSize, x: arranged.rect.x, y: arranged.rect.y };
     }),
   };
 }

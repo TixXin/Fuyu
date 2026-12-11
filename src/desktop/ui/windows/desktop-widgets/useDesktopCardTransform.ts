@@ -1,14 +1,20 @@
 import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { setDesktopWidgetsInteractive } from "../../features/desktop-widgets/api";
 import {
-  clampDesktopWidgetPosition,
   computeResizedRect,
   updateDesktopWidgetPosition,
   updateDesktopWidgetRect,
   type DesktopResizeBounds,
   type DesktopResizeDirection,
 } from "../../features/desktop-widgets/layout";
-import type { DesktopWidgetItem, DesktopWidgetsSettings } from "../../features/desktop-widgets/types";
+import type { DesktopWidgetItem, DesktopWidgetRect, DesktopWidgetsSettings } from "../../features/desktop-widgets/types";
+import {
+  dragOriginRect,
+  dragTargetRect,
+  resizeOriginRect,
+  resizeTargetRect,
+  type DesktopArrangeFn,
+} from "./useDesktopArrangement";
 
 export type DragState = {
   id: string;
@@ -16,6 +22,8 @@ export type DragState = {
   startClientY: number;
   originX: number;
   originY: number;
+  width: number;
+  height: number;
   dx: number;
   dy: number;
 };
@@ -45,18 +53,20 @@ export function useDesktopCardTransform({
   viewport,
   save,
   onStart,
+  arrange,
 }: {
   locked: boolean;
   viewport: { width: number; height: number };
   save: (updater: (prev: DesktopWidgetsSettings) => DesktopWidgetsSettings) => DesktopWidgetsSettings;
   onStart: () => void;
+  arrange: DesktopArrangeFn;
 }) {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [resize, setResize] = useState<ResizeState | null>(null);
   const dragActiveRef = useRef(false);
 
   const beginDrag = useCallback(
-    (item: DesktopWidgetItem) => (event: ReactPointerEvent<HTMLElement>) => {
+    (item: DesktopWidgetItem, rect: DesktopWidgetRect) => (event: ReactPointerEvent<HTMLElement>) => {
       if (locked || event.button !== 0) return;
       event.preventDefault();
       event.stopPropagation();
@@ -65,21 +75,22 @@ export function useDesktopCardTransform({
       } catch {
         undefined;
       }
-      const clamped = clampDesktopWidgetPosition(item.x, item.y, item.size, viewport.width, viewport.height, item);
       onStart();
       dragActiveRef.current = true;
       setDrag({
         id: item.id,
         startClientX: event.clientX,
         startClientY: event.clientY,
-        originX: clamped.x,
-        originY: clamped.y,
+        originX: rect.x,
+        originY: rect.y,
+        width: rect.width,
+        height: rect.height,
         dx: 0,
         dy: 0,
       });
       void setDesktopWidgetsInteractive(true).catch(() => undefined);
     },
-    [locked, onStart, viewport.height, viewport.width],
+    [locked, onStart],
   );
 
   const moveDrag = useCallback((event: ReactPointerEvent<HTMLElement>) => {
@@ -95,23 +106,17 @@ export function useDesktopCardTransform({
       dragActiveRef.current = false;
       setDrag((current) => {
         if (!current) return null;
-        if (commit) {
+        const result = commit ? arrange(current.id, dragTargetRect(current), dragOriginRect(current), true) : null;
+        if (result && !result.rejected) {
           save((prev) =>
-            updateDesktopWidgetPosition(
-              prev,
-              current.id,
-              current.originX + current.dx,
-              current.originY + current.dy,
-              viewport.width,
-              viewport.height,
-            ),
+            updateDesktopWidgetPosition(prev, current.id, result.rect.x, result.rect.y, viewport.width, viewport.height),
           );
         }
         return null;
       });
       void setDesktopWidgetsInteractive(false).catch(() => undefined);
     },
-    [save, viewport.height, viewport.width],
+    [arrange, save, viewport.height, viewport.width],
   );
 
   const beginResize = useCallback(
@@ -179,37 +184,19 @@ export function useDesktopCardTransform({
     (commit: boolean) => {
       setResize((current) => {
         if (!current) return null;
-        if (commit) {
-          const snapped = computeResizedRect(
-            {
-              x: current.originX,
-              y: current.originY,
-              width: current.originWidth,
-              height: current.originHeight,
-            },
-            current.dir,
-            current.lastDx,
-            current.lastDy,
-            viewport,
-            current.bounds,
-            { snap: true },
-          );
+        const result = commit
+          ? arrange(current.id, resizeTargetRect(current, viewport), resizeOriginRect(current), false)
+          : null;
+        if (result && !result.rejected) {
           save((prev) =>
-            updateDesktopWidgetRect(
-              prev,
-              current.id,
-              snapped,
-              viewport.width,
-              viewport.height,
-              current.bounds,
-            ),
+            updateDesktopWidgetRect(prev, current.id, result.rect, viewport.width, viewport.height, current.bounds),
           );
         }
         return null;
       });
       void setDesktopWidgetsInteractive(false).catch(() => undefined);
     },
-    [save, viewport],
+    [arrange, save, viewport],
   );
 
   return { drag, resize, beginDrag, moveDrag, finishDrag, beginResize, moveResize, finishResize };

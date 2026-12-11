@@ -51,9 +51,11 @@ import { isLightIsland } from "../../utils/color";
 import { useIslandWidgets } from "../island/custom-panels/useIslandWidgets";
 import "../island/slots/builtins";
 import { desktopWidgetSlot } from "./desktopWidgetSlot";
+import { DesktopArrangeOverlay } from "./DesktopArrangeOverlay";
 import { DesktopWidgetCard } from "./DesktopWidgetCard";
 import { DesktopWidgetsRunners } from "./DesktopWidgetsRunners";
 import { combineHitRects, measureOverlayHits, sameHitRects } from "./overlayHitRects";
+import { useArrangePreview, useDesktopArrangement } from "./useDesktopArrangement";
 import { useDesktopCardTransform } from "./useDesktopCardTransform";
 import { useOverlayHitRects } from "./useOverlayHitRects";
 import { useDesktopWallpapers } from "./useDesktopWallpapers";
@@ -108,8 +110,6 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const rootRef = useRef<HTMLDivElement>(null);
   const sentRects = useRef<DesktopWidgetRect[]>([]);
   const closePopover = useCallback(() => setPopoverId(null), []);
-  const { drag, resize, beginDrag, moveDrag, finishDrag, beginResize, moveResize, finishResize } =
-    useDesktopCardTransform({ locked: settings.locked, viewport, save, onStart: closePopover });
 
   useEffect(() => {
     void pluginRuntime("island");
@@ -163,6 +163,37 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     [canvasMonitorKey, monitors, settings],
   );
 
+  const cards = useMemo(
+    () =>
+      visibleWidgets.map((item) => {
+        const wid = widgetIdOf(item);
+        const desktopItem = desktopSlotItems.find((candidate) => candidate.id === wid);
+        const islandEntry = desktopItem ? null : islandLibrary.find(wid);
+        const entry = desktopItem
+          ? {
+              slot: "desktop" as const,
+              id: desktopItem.id,
+              name: localizedTitle(desktopItem.label, locale) ?? desktopItem.id,
+              sizes: supportedDesktopSizes(desktopItem.sizes ?? (desktopItem.defaultSize ? [desktopItem.defaultSize] : ["m"])),
+              desktopMeta: desktopItem,
+            }
+          : islandEntry
+            ? { slot: "island" as const, id: islandEntry.id, name: islandEntry.name, sizes: supportedDesktopSizes(islandEntry.sizes) }
+            : null;
+        const availableSizes = entry?.sizes ?? [];
+        const renderSize = effectiveWidgetSize(item.size, availableSizes);
+        const dims = desktopWidgetDimensions(renderSize, item);
+        const pos = clampDesktopWidgetPosition(item.x, item.y, renderSize, viewport.width, viewport.height, dims);
+        const anchored = !canvasMonitorKey || (item.monitorKey ?? settings.monitorKey) === canvasMonitorKey;
+        return { id: item.id, item, wid, entry, availableSizes, renderSize, rect: { ...pos, ...dims }, anchored };
+      }),
+    [canvasMonitorKey, desktopSlotItems, islandLibrary, locale, settings.monitorKey, viewport.height, viewport.width, visibleWidgets],
+  );
+  const { layout, arrange } = useDesktopArrangement(cards, viewport);
+  const { drag, resize, beginDrag, moveDrag, finishDrag, beginResize, moveResize, finishResize } =
+    useDesktopCardTransform({ locked: settings.locked, viewport, save, onStart: closePopover, arrange });
+  const arrangePreview = useArrangePreview(drag, resize, arrange, viewport);
+
   const needsWallpaper = useMemo(
     () => visibleWidgets.some((item) => item.appearance?.material === "liquid-glass"),
     [visibleWidgets],
@@ -200,7 +231,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     reportRects();
     const frame = window.requestAnimationFrame(() => reportRects());
     return () => window.cancelAnimationFrame(frame);
-  }, [drag, hoveredId, popoverId, reportRects, resize, visibleWidgets, viewport]);
+  }, [drag, hoveredId, layout, popoverId, reportRects, resize, visibleWidgets, viewport]);
 
   useOverlayHitRects(rootRef, useCallback(() => reportRects(true), [reportRects]));
 
@@ -251,36 +282,13 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
         settings={islandSettings}
         setSettings={setStoredSettings}
       />
-      {visibleWidgets.map((item) => {
-        const wid = widgetIdOf(item);
-        const desktopItem = desktopSlotItems.find((candidate) => candidate.id === wid);
-        const islandEntry = desktopItem ? null : islandLibrary.find(wid);
-        const entry = desktopItem
-          ? {
-              slot: "desktop" as const,
-              id: desktopItem.id,
-              name: localizedTitle(desktopItem.label, locale) ?? desktopItem.id,
-              sizes: supportedDesktopSizes(desktopItem.sizes ?? (desktopItem.defaultSize ? [desktopItem.defaultSize] : ["m"])),
-              desktopMeta: desktopItem,
-            }
-          : islandEntry
-            ? {
-                slot: "island" as const,
-                id: islandEntry.id,
-                name: islandEntry.name,
-                sizes: supportedDesktopSizes(islandEntry.sizes),
-              }
-            : null;
-
-        const availableSizes = entry?.sizes ?? [];
-        const renderSize = effectiveWidgetSize(item.size, availableSizes);
+      <DesktopArrangeOverlay preview={arrangePreview} />
+      {cards.map(({ item, wid, entry, availableSizes, renderSize, rect: baseRect }) => {
         const resizing = resize?.id === item.id ? resize : null;
-        const dims = resizing
-          ? { width: resizing.width, height: resizing.height }
-          : desktopWidgetDimensions(renderSize, item);
-        const clamped = clampDesktopWidgetPosition(item.x, item.y, renderSize, viewport.width, viewport.height, dims);
-        const cardX = resizing ? resizing.x : clamped.x;
-        const cardY = resizing ? resizing.y : clamped.y;
+        const rect = layout.get(item.id) ?? baseRect;
+        const dims = resizing ? { width: resizing.width, height: resizing.height } : { width: rect.width, height: rect.height };
+        const cardX = resizing ? resizing.x : rect.x;
+        const cardY = resizing ? resizing.y : rect.y;
         const moving = drag?.id === item.id ? drag : null;
         const effectiveMonitor = resolveWidgetMonitorKey(item, settings.monitorKey, monitors);
         const canMoveMonitor = !settings.locked && monitors.length > 1;
@@ -312,7 +320,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             monitorOrigin={monitorOrigin}
             setCardNode={setCardNode(item.id)}
             onCardClickCapture={handleCardClickCapture}
-            onBeginDrag={beginDrag(item)}
+            onBeginDrag={beginDrag(item, rect)}
             onMoveDrag={moveDrag}
             onEndDrag={finishDrag}
             onBeginResize={beginResize(item, cardX, cardY, dims.width, dims.height, entry?.desktopMeta?.resizable)}
