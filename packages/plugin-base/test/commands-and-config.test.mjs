@@ -280,3 +280,27 @@ test("plugin-config/v1 lets a plugin reach only its own config, while the host a
   assert.equal((await call("reset", { id: "@ann/victim" }, settings)).values.mode, "fast");
   assert.equal(existsSync(victimFile), false);
 });
+
+test("a built-in plugin whose id is root is still held to its own config, not taken for the host", async () => {
+  const schema = { type: "object", properties: { mode: { type: "string", default: "fast" } } };
+  const made = workspace({
+    "app/builtins.json": JSON.stringify({ format: 1, plugins: [{ id: "root", kind: "builtin", root: "root", host: "index.mjs" }] }),
+    "app/root/index.mjs": 'export const name = "root";\nexport function apply(ctx) {\n  globalThis.rootNamedPlugin = ctx;\n}\n',
+    "data/plugins.yml": '- id: "@ann/victim"\n  source: market\n',
+    "data/packages/@ann/victim/package.json": manifest("@ann/victim", { host: "host.mjs", config: "config.schema.json" }),
+    "data/packages/@ann/victim/icon.svg": "<svg/>",
+    "data/packages/@ann/victim/config.schema.json": JSON.stringify(schema),
+    "data/packages/@ann/victim/host.mjs": "export function apply() {}\n",
+  });
+  cleanup.push(made.remove);
+  const host = await startHost({ dir: join(made.dir, "data"), builtins: join(made.dir, "app") });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  assert.equal(host.status().find((entry) => entry.id === "root")?.state, "running");
+  const config = globalThis.rootNamedPlugin.services.get(pluginConfigV1);
+  await assert.rejects(config.get({ id: "@ann/victim" }), { code: "forbidden" });
+  await assert.rejects(config.set({ id: "@ann/victim", values: { mode: "deep" } }), { code: "forbidden" });
+  await assert.rejects(config.reset({ id: "@ann/victim" }), { code: "forbidden" });
+  await assert.rejects(config.list(), { code: "forbidden" });
+  assert.equal((await config.get({ id: "root" })).id, "root");
+});
