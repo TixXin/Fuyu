@@ -39,6 +39,20 @@ Codex 的命令、改文件事件和调用之间没有共用的编号，只在�
 
 手机界面这一版只用到列表行（摘要、运行 N 分钟、待批数）和工具卡的 +N −M；「取完整输出」按钮、改动汇总卡和完整 diff 页要等设计稿。
 
+## 发消息：`control.sendPrompt` 和离线排队
+
+参数 `{ provider, sessionId, text, effort?, model?, allowForegroundFallback?, clientId? }`，返回 `{ accepted, errorCode?, message? }`。
+
+**幂等 id**：`clientId` 可选，最长 64 个字符，由手机给每条消息生成一次，重发时不变。手机桥按「哪台手机 + `clientId`」记住最近处理过的消息（最多 500 条、24 小时）：同一个 id 再来，不再执行，直接回上次的结果；还在执行时再来，等同一个结果。只有 `accepted: true` 的才记住，没被接受或出错的允许原 id 重试（那次并没有执行）。不带 `clientId` 的老手机照旧每次都执行。手机桥重启后记录清空。
+
+**手机端排队**（`src/mobile/src/core/outbox.ts`）：
+
+- 每条消息先进队列，再按顺序发出；断线时停在队列里，界面上写「等连上再发」，可以取消。
+- 重连后自动按进队顺序一条一条发。同一个会话里，前面一条卡住（没发出去、等确认）时，后面的跟着等，不插队；别的会话不受影响。
+- 发出去后链路断了、没收到回复（`DISCONNECTED`、`TIMEOUT`）的，退回队列，重连后用同一个 `clientId` 重发，电脑上只执行一次。电脑回「没接受」或别的错，标成「没发出去」，用户点重试或取消。
+- 队列写在 App 的文档目录里（`fuyu-outbox.json`）。App 被杀掉重启后，没发出去的消息一律变成「上次没发出去」，要用户点「发送」才发，免得隔了很久突然发出一条过期的指令。
+- 每条消息记着当时配对的电脑，换了电脑不会发到另一台上。
+
 ## 类型
 
 手机和手机桥共用的类型在 `packages/mobile-client/src/protocol.d.mts`（从 `mobile-client` 的入口导出），桌面那份由 Rust 生成（`packages/plugin-services/src/generated/rust.d.mts`）。

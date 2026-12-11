@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.10.0
+
+- 手机发消息可以带一个编号：同一条消息因为断线重发，电脑上只执行一次（记最近 500 条、24 小时）。配合新版手机 App 的离线排队：没连上时消息先排队，连上后按顺序发出；App 被杀掉重启后，没发出去的消息要点一下才发。不带编号的老手机照旧能用。
+
+- A phone can now tag each message with an id, so a message resent after a dropped connection runs only once on the computer (the last 500 ids are remembered for 24 hours). This backs the new phone app's offline queue: messages wait while disconnected and go out in order once connected, and after the app is killed and reopened, unsent messages need a tap before they go. Older phones that send no id keep working.
+
 ## 0.9.0
 
 - 手机会话列表多了几样：最后一条回复的一行摘要、运行中的会话「运行 N 分钟」、每个会话等你批准的条数（审批来了或处理完，列表马上刷新）。工具调用带上电脑会话记录里有的结构化信息：改文件的路径和改前改后（或补丁）、加减行数、命令的退出码和耗时；记录里没有的不给。新增只读的「取完整输出」：工具输出被截断时，手机可以把整段取回来，局域网和 Tailscale 最多 256 KB，走中继最多 32 KB。都是可选字段，老手机照常能用。需要新版浮屿（老版本没有这些字段，取完整输出会报错）。

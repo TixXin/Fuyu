@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createIdentity, DesktopGateway, encodePairing } from "../../../packages/mobile-client/src/index.mjs";
+import { startDirectServer } from "../../../packages/mobile-client/src/node/index.mjs";
+import { createSendOnce } from "../../../plugins/v3/official/mobile-bridge/src/sendOnce.ts";
+import { Outbox } from "../../../src/mobile/src/core/outbox.ts";
+import { loadPhone, phoneNetwork, secureStore } from "./phoneRuntime.mjs";
+
+const { Connection, resumeLog } = await loadPhone();
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitFor(check, timeoutMs = 5000) {
+  const started = Date.now();
+  while (!check()) {
+    if (Date.now() - started > timeoutMs) throw new Error(`timed out after ${timeoutMs} ms`);
+    await sleep(10);
+  }
+}
+
+async function rig(t) {
+  const identity = await createIdentity();
+  const desktop = { id: "desk-outbox-001", name: "Outbox Mac" };
+  const executed = [];
+  const sendOnce = createSendOnce();
+  const gateway = new DesktopGateway({
+    identity,
+    desktop,
+    handlers: {
+      "desktop.about": () => ({ name: desktop.name, protocol: 1, methods: [] }),
+      "control.sendPrompt": (params, { deviceId }) =>
+        sendOnce(deviceId, params.clientId, async () => {
+          executed.push(params.text);
+          if (params.text.startsWith("slow")) await sleep(400);
+          return { accepted: true };
+        }),
+    },
+  });
+  const server = startDirectServer({ gateway, desktopId: desktop.id, host: "127.0.0.1" });
+  const port = await server.ready;
+  const { token, expiresAt } = gateway.createPairingToken();
+  const code = encodePairing({ desktop: { id: desktop.id, publicKey: identity.publicKey, name: desktop.name }, endpoints: { lan: [`ws://127.0.0.1:${port}/ws`] }, token, expiresAt });
+
+  secureStore.clear();
+  resumeLog.clear();
+  phoneNetwork.set("WIFI");
+  const phone = new Connection();
+  await phone.load();
+  t.after(async () => {
+    await phone.forget();
+    await server.close();
+  });
+  assert.equal(await phone.pair(code), true, `pairing failed: ${phone.snapshot().error}`);
+  return { phone, executed, desktopId: desktop.id };
+}
+
+function outboxFor(phone, saved = []) {
+  let next = 0;
+  const outbox = new Outbox({
+    sender: () => {
+      const client = phone.rpc;
+      return client ? (params) => client.request("control.sendPrompt", params) : null;
+    },
+    desktopId: () => phone.snapshot().paired?.desktop.id ?? null,
+    save: (entries) => saved.splice(0, saved.length, ...structuredClone(entries)),
+    newId: () => `msg-${++next}-${Math.random().toString(16).slice(2, 8)}`,
+  });
+  const stop = phone.subscribe(() => {
+    if (phone.rpc) void outbox.flush();
+  });
+  return Object.assign(outbox, { stop });
+}
+
+async function goOffline(phone) {
+  phone.setActive(false);
+  phone.rpc.link.ws.close();
+  await waitFor(() => phone.snapshot().state === "offline");
+}
+
+const A = { provider: "claudeCode", sessionId: "s1" };
+const B = { provider: "codex", sessionId: "s2" };
+
+test("messages sent while offline wait in the queue and go out in order once the phone reconnects", async (t) => {
+  const { phone, executed } = await rig(t);
+  const outbox = outboxFor(phone);
+  await goOffline(phone);
+
+  await outbox.submit(A, { ...A, text: "first" });
+  await outbox.submit(A, { ...A, text: "second" });
+  await outbox.submit(B, { ...B, text: "other session" });
+  assert.deepEqual(executed, [], "nothing reaches the desktop while offline");
+  assert.deepEqual(outbox.entries().map((entry) => [entry.params.text, entry.state]), [["first", "queued"], ["second", "queued"], ["other session", "queued"]]);
+
+  const dropped = await outbox.submit(A, { ...A, text: "never mind" });
+  assert.equal(outbox.cancel(dropped.id), true, "a waiting message can be cancelled");
+
+  phone.setActive(true);
+  await waitFor(() => outbox.entries().length === 0);
+  assert.deepEqual(executed, ["first", "second", "other session"]);
+});
+
+test("a message whose reply was lost to a dropped link is resent with the same id and runs only once", async (t) => {
+  const { phone, executed } = await rig(t);
+  const outbox = outboxFor(phone);
+
+  const pending = outbox.submit(A, { ...A, text: "slow job" });
+  await waitFor(() => executed.length === 1);
+  phone.rpc.link.ws.close();
+  await pending;
+  await waitFor(() => outbox.entries().length === 0, 8000);
+  assert.deepEqual(executed, ["slow job"], "the resend after reconnecting did not run the prompt again");
+
+  const clientId = "same-id-0001";
+  const first = await phone.rpc.request("control.sendPrompt", { ...A, text: "twice", clientId });
+  const second = await phone.rpc.request("control.sendPrompt", { ...A, text: "twice", clientId });
+  assert.deepEqual([first.accepted, second.accepted], [true, true]);
+  assert.deepEqual(executed, ["slow job", "twice"]);
+  await phone.rpc.request("control.sendPrompt", { ...A, text: "old phone" });
+  await phone.rpc.request("control.sendPrompt", { ...A, text: "old phone" });
+  assert.deepEqual(executed.slice(2), ["old phone", "old phone"], "without an id every request runs, as before");
+});
+
+test("after the app restarts, unsent messages wait for a tap instead of going out on their own", async (t) => {
+  const { phone, executed } = await rig(t);
+  const saved = [];
+  const before = outboxFor(phone, saved);
+  await goOffline(phone);
+  await before.submit(A, { ...A, text: "from yesterday" });
+  await before.submit(A, { ...A, text: "also old" });
+  assert.equal(saved.length, 2, "queued messages are written down");
+  before.stop();
+
+  const after = outboxFor(phone);
+  after.restore(structuredClone(saved));
+  phone.setActive(true);
+  await waitFor(() => phone.snapshot().state === "online");
+  await after.flush();
+  await sleep(100);
+  assert.deepEqual(executed, [], "restored messages are not sent without the user");
+  assert.deepEqual(after.entries().map((entry) => entry.state), ["held", "held"]);
+
+  await after.submit(A, { ...A, text: "new" });
+  assert.deepEqual(executed, [], "a new message in the same session stays behind the held ones");
+
+  await after.confirm(after.entries()[0].id);
+  assert.deepEqual(executed, ["from yesterday"]);
+  assert.equal(after.cancel(after.entries()[0].id), true);
+  await waitFor(() => after.entries().length === 0);
+  assert.deepEqual(executed, ["from yesterday", "new"]);
+});

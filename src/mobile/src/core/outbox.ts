@@ -1,0 +1,170 @@
+export type OutboxState = "queued" | "sending" | "held" | "failed";
+export type OutboxEntry = { id: string; desktopId: string; provider: string; sessionId: string; params: Record<string, string>; createdAt: number; state: OutboxState; problem?: string };
+export type SendAnswer = { accepted?: boolean; message?: string; errorCode?: string };
+export type OutboxSender = (params: Record<string, string>) => Promise<SendAnswer>;
+
+export type OutboxDeps = {
+  sender: () => OutboxSender | null;
+  desktopId: () => string | null;
+  save: (entries: OutboxEntry[]) => unknown;
+  newId: () => string;
+  now?: () => number;
+};
+
+const TRANSIENT = new Set(["DISCONNECTED", "TIMEOUT"]);
+const STATES = new Set<OutboxState>(["queued", "sending", "held", "failed"]);
+
+function codeOf(error: unknown): string {
+  const code = (error as { code?: unknown })?.code;
+  return typeof code === "string" && code ? code : "FAILED";
+}
+
+function validEntry(value: unknown): value is OutboxEntry {
+  const entry = value as OutboxEntry;
+  return (
+    typeof entry?.id === "string" &&
+    typeof entry.desktopId === "string" &&
+    typeof entry.provider === "string" &&
+    typeof entry.sessionId === "string" &&
+    typeof entry.params?.text === "string" &&
+    typeof entry.createdAt === "number" &&
+    STATES.has(entry.state)
+  );
+}
+
+export class Outbox {
+  private list: OutboxEntry[] = [];
+  private listeners = new Set<() => void>();
+  private running: Promise<void> | null = null;
+  private again = false;
+  private readonly deps: OutboxDeps;
+
+  constructor(deps: OutboxDeps) {
+    this.deps = deps;
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  entries = (): readonly OutboxEntry[] => this.list;
+
+  forSession(provider: string, sessionId: string): OutboxEntry[] {
+    return this.list.filter((entry) => entry.provider === provider && entry.sessionId === sessionId);
+  }
+
+  restore(saved: unknown): void {
+    if (!Array.isArray(saved)) return;
+    const known = new Set(this.list.map((entry) => entry.id));
+    const restored = saved.filter(validEntry).filter((entry) => !known.has(entry.id)).map((entry): OutboxEntry => ({ ...entry, state: entry.state === "failed" ? "failed" : "held" }));
+    if (!restored.length) return;
+    this.list = [...restored, ...this.list];
+    this.changed();
+  }
+
+  async submit(ref: { provider: string; sessionId: string }, params: Record<string, string>): Promise<OutboxEntry | null> {
+    const desktopId = this.deps.desktopId();
+    if (!desktopId) return null;
+    const id = this.deps.newId();
+    const entry: OutboxEntry = { id, desktopId, provider: ref.provider, sessionId: ref.sessionId, params: { ...params, ...ref, clientId: id }, createdAt: (this.deps.now ?? Date.now)(), state: "queued" };
+    this.list = [...this.list, entry];
+    this.changed();
+    await this.flush();
+    return this.list.find((item) => item.id === id) ?? null;
+  }
+
+  confirm(id: string): Promise<void> {
+    return this.requeue(id, "held");
+  }
+
+  retry(id: string): Promise<void> {
+    return this.requeue(id, "failed");
+  }
+
+  cancel(id: string): boolean {
+    const entry = this.list.find((item) => item.id === id);
+    if (!entry || entry.state === "sending") return false;
+    this.list = this.list.filter((item) => item.id !== id);
+    this.changed();
+    void this.flush();
+    return true;
+  }
+
+  flush(): Promise<void> {
+    if (this.running) {
+      this.again = true;
+      return this.running;
+    }
+    this.running = (async () => {
+      do {
+        this.again = false;
+        await this.drain();
+      } while (this.again);
+    })().finally(() => {
+      this.running = null;
+    });
+    return this.running;
+  }
+
+  private requeue(id: string, from: OutboxState): Promise<void> {
+    const entry = this.list.find((item) => item.id === id);
+    if (!entry || entry.state !== from) return Promise.resolve();
+    this.patch(id, { state: "queued", problem: undefined });
+    return this.flush();
+  }
+
+  private nextReady(desktopId: string): OutboxEntry | null {
+    const blocked = new Set<string>();
+    for (const entry of this.list) {
+      if (entry.desktopId !== desktopId) continue;
+      const key = `${entry.provider}\u0000${entry.sessionId}`;
+      if (blocked.has(key)) continue;
+      if (entry.state === "queued") return entry;
+      blocked.add(key);
+    }
+    return null;
+  }
+
+  private async drain(): Promise<void> {
+    for (;;) {
+      const desktopId = this.deps.desktopId();
+      const send = this.deps.sender();
+      const next = desktopId && send ? this.nextReady(desktopId) : null;
+      if (!next || !send) return;
+      this.patch(next.id, { state: "sending" });
+      try {
+        const answer = await send(next.params);
+        if (answer?.accepted === true) this.remove(next.id);
+        else this.patch(next.id, { state: "failed", problem: answer?.message || answer?.errorCode || "FAILED" });
+      } catch (error) {
+        const code = codeOf(error);
+        if (TRANSIENT.has(code)) {
+          this.patch(next.id, { state: "queued" });
+          return;
+        }
+        this.patch(next.id, { state: "failed", problem: code });
+      }
+    }
+  }
+
+  private patch(id: string, change: Partial<OutboxEntry>) {
+    this.list = this.list.map((entry) => {
+      if (entry.id !== id) return entry;
+      const next = { ...entry, ...change };
+      if (next.problem === undefined) delete next.problem;
+      return next;
+    });
+    this.changed();
+  }
+
+  private remove(id: string) {
+    this.list = this.list.filter((entry) => entry.id !== id);
+    this.changed();
+  }
+
+  private changed() {
+    this.deps.save(this.list.map((entry) => (entry.state === "sending" ? { ...entry, state: "queued" } : entry)));
+    for (const listener of this.listeners) listener();
+  }
+}

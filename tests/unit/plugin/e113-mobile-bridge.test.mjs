@@ -13,7 +13,7 @@ import { createRelayServer } from "../../../packages/mobile-relay/src/relay.mjs"
 import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
 import { check, installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
-import { agentsTranscriptV1, agentsV1, appearanceV1, approvalsV1, systemControlV1, todosV1 } from "../../../packages/plugin-services/src/index.mjs";
+import { agentsControlV1, agentsTranscriptV1, agentsV1, appearanceV1, approvalsV1, systemControlV1, todosV1 } from "../../../packages/plugin-services/src/index.mjs";
 import { DEFAULT_CONFIG, normalizeConfig } from "../../../plugins/v3/official/mobile-bridge/src/model.ts";
 import { createPairPrompt } from "../../../plugins/v3/official/mobile-bridge/src/pairPrompt.ts";
 import { encodeQr } from "../../../plugins/v3/official/mobile-bridge/src/qr.ts";
@@ -249,6 +249,15 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
       unsubscribe: async () => ({ watching: false, subscriptions: 0 }),
       toolOutput: async (params) => ({ ...params, found: true, output: "all of it", totalBytes: 9, truncated: false }),
     });
+    const prompts = [];
+    host.ctx.services.provide(agentsControlV1, {
+      capabilities: async () => ({ canSendPrompt: true }),
+      listAdapters: async () => ({ adapters: [] }),
+      sendPrompt: async (params) => {
+        prompts.push(params.text);
+        return { accepted: true };
+      },
+    });
     const waitingApprovals = [{ id: 7, agent: "claude", sessionId: "s1" }, { id: 8, agent: "claude", sessionId: "s1" }, { id: 9, agent: "codex", sessionId: "s1" }];
     const approvals = host.ctx.services.provide(approvalsV1, {
       list: async () => ({ approvals: waitingApprovals, at: 0 }),
@@ -312,6 +321,9 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     assert.deepEqual(decided, [{ id: 7, decision: "deny", message: "not now" }]);
     await assert.rejects(phone.request("approvals.decide", { id: 7, decision: "maybe" }), (error) => error.code === "BAD_PARAMS");
     await assert.rejects(phone.request("transcript.tail", { provider: "claude" }), (error) => error.code === "BAD_PARAMS");
+    for (let i = 0; i < 2; i += 1) assert.equal((await phone.request("control.sendPrompt", { provider: "claude", sessionId: "s1", text: "ship it", clientId: "phone-msg-1" })).accepted, true);
+    await phone.request("control.sendPrompt", { provider: "claude", sessionId: "s1", text: "no id" });
+    assert.deepEqual(prompts, ["ship it", "no id"], "a resend with the same id runs once; a request without an id runs as before");
     const whole = await phone.request("transcript.toolOutput", { provider: "claude", sessionId: "s1", callId: "toolu_1", maxBytes: 1024 * 1024 });
     assert.deepEqual([whole.output, whole.maxBytes], ["all of it", 256 * 1024], "a LAN phone gets at most 256 KiB however much it asks for");
     await assert.rejects(phone.request("transcript.toolOutput", { provider: "claude", sessionId: "s1" }), (error) => error.code === "BAD_PARAMS");
