@@ -32,8 +32,8 @@ function lines(report) {
 
 export const STATS_COMMAND = Object.freeze({
   help: [
-    "  stats [folder|plugin] How a published plugin is doing: installs and downloads per version from",
-    "                       the market, and error counts when you have the reports users sent",
+    "  stats [folder|plugin] How a published plugin is doing: installs and downloads per version from the market,",
+    "                       and error counts when you have the reports users sent",
     "    --reports <file|url> error reports (the JSON lines from Settings → Plugins → Error reports,",
     `                         or an address that returns them; default ${REPORTS_ENV})`,
     "    --index <file|url>   read this market index instead of the public one",
