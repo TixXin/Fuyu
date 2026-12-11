@@ -112,8 +112,7 @@ tests/          # unit/、scripts/（node:test *.test.mjs）；regression/（*.h
 vendor/         # 第三方代码（cordis/），豁免行数与无注释规则
 packages/       # plugin-base（禁 import src/）与插件开发工具，不进发布产物
 plugins/        # v3/official/ 官方插件 + 冻结的第 2 版市场，不进发布产物
-scripts/        # 发布、合并队列（mq/）、门禁（gate/）、各项检查与开发脚本
-.githooks/      # pre-push、pre-commit（main 提交必写文件名）、commit-msg（拒 Claude 署名行）
+scripts/        # 发布、合并队列（mq/）、门禁（gate/）、git 钩子（githooks/：pre-push、pre-commit 拒不写文件名的 main 提交、commit-msg 拒 Claude 署名行）、各项检查与开发脚本
 docs/           # 文档与任务（docs/README.md、docs/tasks/）
 ```
 

@@ -97,13 +97,13 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 - `scripts/`：
   - `release/` 发布、签名与 `latest.json` 生成；`msix/` 打 Microsoft Store 的 MSIX 包（`pnpm msix`，清单模板和商店身份在 `src/desktop/tauri/msix/`，D116）；`readme/` 生成仓库首页 README 用的 SVG；`plugins/` 冻结的第 2 版市场的重签；`plugins-v3/` 第 3 版的内置插件构建、宿主打包和 npm SDK 打包。
   - `mq/` 攒批开 PR 合入（`pnpm mq:*` 和 pre-push 检查）；`island-lab/` 岛屿实验台（`pnpm lab`）；`progress/` 进度汇总（`pnpm progress`）。
+  - `githooks/` git 钩子（`core.hooksPath` 指向这里，`pnpm install` 时由同目录的 `install-git-hooks.mjs` 设置，之前设成 `.githooks` 的会自动改过来）：
+    - `pre-push`：合并队列的推送保护与检查。
+    - `pre-commit`：在 `main` 上提交必须写文件名（`git commit -- <文件>`），免得带走别的会话暂存的改动。
+    - `commit-msg`：拒绝 Claude 署名行（只管本仓库自己的提交，合入的外部 PR 可以带）。
   - 根目录放开发流程脚本：合并队列的检查（`land-check.mjs`）、门禁钩子（`gate/`，Claude Code 的 PreToolUse 钩子，登记在 `.claude/settings.json`：第一次改 `src/desktop/ui/`、`src/desktop/tauri/`、各家 AI 代理的接入点等之前拦一次，要求先读规则文件或加载 skill，见 [workflow/gate.md](workflow/gate.md)）、行数检查、浏览器回归页运行器（`run-regression.mjs`）、dev 前停止运行中的岛屿。
 - `src/video/`：宣传视频。真的前端加假后端在浏览器里跑，按时间表逐帧渲染成 MP4；自带 `package.json`，不在 workspace 里（用法见 [src/video/README.md](../../src/video/README.md)）；成片不进仓库。
 - `src/bot/`：本项目的 QQ 机器人插件，不进入发布产物。`astrbot/` 下每个 AstrBot 插件一个目录（目录名就是插件名），跑在用户自己的 AstrBot + NapCat 上；第一个是 `astrbot_plugin_fuyu_release`，`pnpm release` 发布后把分享图推到 QQ。部署和本地测试见 [src/bot/README.md](../../src/bot/README.md)。
-- `.githooks/`（`core.hooksPath` 指向这里）：
-  - `pre-push`：合并队列的推送保护与检查。
-  - `pre-commit`：在 `main` 上提交必须写文件名（`git commit -- <文件>`），免得带走别的会话暂存的改动。
-  - `commit-msg`：拒绝 Claude 署名行（只管本仓库自己的提交，合入的外部 PR 可以带）。
 - `docs/`：按文档性质分目录，索引和各目录放什么见 [docs/README.md](../README.md)。`features/` 功能说明，`architecture/` 架构与契约（`agent/`、`plugins/` 内部设计，`history/` 做完的计划），`design/` 界面约定，`plugins/` 插件开发，`investigations/` 自己应用的排查与验收，`research/` 外部调研，`reviews/` PR 评审，`releases/` 发布说明，`assets/` 演示视频与图片，`tasks/` 任务（`README.md` 是规则，按编号首字母分文件夹，`0-archive/` 放已结束的）。
 
 ## 其他文档

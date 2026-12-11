@@ -5,7 +5,7 @@
   "version": "0.3.17-beta.4",
   "type": "module",
   "scripts": {
-    "prepare": "node scripts/install-git-hooks.mjs",
+    "prepare": "node scripts/githooks/install-git-hooks.mjs",
     "dev": "vite --config src/desktop/ui/vite.config.ts",
     "build:exe": "node scripts/heavy/heavy.mjs --label build:exe --lane target:release -- node scripts/build-exe.mjs",
     "msix": "node scripts/msix/package.mjs",
