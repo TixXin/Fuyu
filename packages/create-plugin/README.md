@@ -6,11 +6,20 @@ Creates a TypeScript plugin for [Fuyu](https://github.com/TixXin/fuyu):
 npm create fuyu-plugin@latest [folder] -- --owner <github-user> --name <name>
 ```
 
-The project has a host part that uses the timer service `timers/v1`, an island page (`island.page/v1`)
-and a settings section (`settings.section/v1`), with `tsconfig.json` and the ESLint rules from
-`fuyu-plugin/eslint` that stop raw `setTimeout` / `setInterval`, `addEventListener` and injected styles.
-Created from npm, it also gets `.github/workflows/ci.yml`: type check, lint, test and check on every push,
-and a packed `.fuyu` plus a `publish --dry-run` on `v*` tags. All interfaces it uses are stable and ready
+It asks which template to start from; `--template <name>` picks one without asking:
+
+| Template | What you get |
+|---|---|
+| `island` (default) | A host part that uses the timer service `timers/v1`, an island page (`island.page/v1`) and a settings section (`settings.section/v1`) |
+| `command` | A unified search command with `mode: "view"`: a list view with an action panel, a detail view and a form (`ctx.commands.view`, `onAction`, `update`) |
+| `search-source` | Rows of your own in unified search (`search.sources`); Enter copies one |
+| `clipboard-action` | An action in the clipboard panel and the selection bar (`clipboard.actions`) |
+| `desktop-widget` | A widget on the desktop (`desktop.widget/v1`) that shows the weather when a weather plugin is there |
+
+Every project has `tsconfig.json` and the ESLint rules from `fuyu-plugin/eslint` that stop raw `setTimeout` /
+`setInterval`, `addEventListener` and injected styles, and the templates with a host part come with a test that
+`npm test` runs. Created from npm, it also gets `.github/workflows/ci.yml`: type check, lint, test and check on every
+push, and a packed `.fuyu` plus a `publish --dry-run` on `v*` tags. All interfaces it uses are stable and ready
 for market submission.
 
 ## Names

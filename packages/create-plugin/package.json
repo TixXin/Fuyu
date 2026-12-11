@@ -15,7 +15,7 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["bin", "src", "template", "template-desktop-widget", "README.md"],
+  "files": ["bin", "src", "template", "template-clipboard-action", "template-command", "template-desktop-widget", "template-search-source", "README.md"],
   "engines": {
     "node": ">=22.15"
   },

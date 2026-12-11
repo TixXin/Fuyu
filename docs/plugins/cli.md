@@ -13,6 +13,8 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 
 插件文件夹不写就是当前文件夹。
 
+新项目用脚手架建：`npm create fuyu-plugin@latest <文件夹>`，交互里选模板（`island`、`command`、`search-source`、`clipboard-action`、`desktop-widget`），或者用 `-- --template <名字>` 直接指定；各模板生成什么见[从零做一个插件](first-plugin.md#建项目)，全部选项看 `npm create fuyu-plugin@latest -- --help`。
+
 | 命令 | 作用 |
 |---|---|
 | [`build [文件夹]`](#build) | 构建到 `build/package/`：带 `nodeApis`、`builtWith` 的 `package.json`，`dist/`，图标、README 等 |

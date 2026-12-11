@@ -57,7 +57,7 @@ The manifest names built files; the build finds the source by path (`dist/x.js` 
 Windows cannot use Node. A window asks the host with `ctx.host.call(method, params)` and listens with
 `ctx.host.on(topic)`; the host answers with `ctx.clients.handle(method, handler)` and sends with
 `ctx.clients.publish(topic, data)`. Keep the method and topic names and the data types in one shared file
-(`src/timers.ts` does it) so both sides and the sample agree. A handler gets the window's `params` as plain JSON
+(the island template's `src/timers.ts` does it) so both sides and the sample agree. A handler gets the window's `params` as plain JSON
 with no type guarantee: check them before use.
 
 Every plugin has `ctx.dataDir`, `ctx.setTimeout`, `ctx.setInterval`, `ctx.sleep`, `ctx.effect`, `ctx.services` and
