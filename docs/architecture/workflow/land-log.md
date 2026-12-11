@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-11 | Mac | #1974 | 9 | 约 40 分 | 1 小时 50 分 | 3 | 7270eef47（E116.2）归档的任务文件小节标题和顺序不合 tasks check，推手补 045329932（改了两次）；rust-macos 在验证里和 PR 上各被取消一次，PR 上自动重跑后过（含 7ed62e125 的 Mac 专属代码） | 无 |
 | 2026-12-11 | Mac | #1967 | 10 | 约 1 小时 40 分 | 1 小时 50 分 | 4 | 8a709a6fb（E119.20）让 plugin-base 引了 react-dom，边界测试挂，作者补 c7651ef4f；d848a5be8（D202）任务文件用了不允许的标题，推手补 ddacf93b3；之后 rust-macos 两次排不到 GitHub Mac 机器被取消，改 `--unverified` 推，PR 的 CI 上 rust-macos 过了才合入 | 无 |
 | 2026-12-11 | Mac | — | 2 | 约 10 分 | 9 分 | 1 | mq:verify d848a5be8 没过：verify、ci；这一批到 d848a5be8，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-11T15-57-41-407Z-d848a5be8.log | autoland |
 | 2026-12-11 | Mac | #1964 | 3 | 约 10 分 | 20 分 | 1 | 无 | 0aad9ca2f 改 Rust，先验后推；合入后 mobile-bridge 0.10.0 上架 TixXin/fuyu-plugins#78 已合入 |
