@@ -31,7 +31,7 @@ localStorage.setItem("fuyu-qq-notification-access-requested", "true");
 localStorage.setItem("fuyu-timers", JSON.stringify([{ id: "lab-countdown", kind: "countdown", durationMs: 3_600_000, elapsedMs: 0, runningSince: Date.now(), alerted: false }]));
 
 const apiSources = import.meta.glob<string>("/src/**/api.ts", { query: "?raw", import: "default", eager: true });
-const cssSources = import.meta.glob<string>("/src/**/*.css", { query: "?raw", import: "default", eager: true });
+const cssSources = import.meta.glob<string>(["/src/**/*.css", "!/src/desktop/ui/dist/**"], { query: "?raw", import: "default", eager: true });
 const roots = BUILTINS.map(({ id, root }) => ({ id, root }));
 const ipc = ipcDomains(apiSources, roots);
 const domains: Domains = { classes: classDomains(cssSources, roots), commands: ipc.commands, events: ipc.events };

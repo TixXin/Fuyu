@@ -251,7 +251,7 @@ jobs:
 
       - name: Placeholder frontend
         shell: bash
-        run: mkdir -p dist
+        run: mkdir -p src/desktop/ui/dist
 
       - name: The official site and both mirrors serve the pinned Node, and a bad or broken download is refused
         run: cargo test --manifest-path src/desktop/tauri/Cargo.toml -p plugin-base --test download -- --include-ignored

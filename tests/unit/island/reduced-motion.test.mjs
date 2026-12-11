@@ -11,7 +11,7 @@ const COLOUR_ONLY = new Set([".shelf-item--recent"]);
 function cssFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return cssFiles(full);
+    if (entry.isDirectory()) return entry.name === "dist" ? [] : cssFiles(full);
     return entry.name.endsWith(".css") ? [full] : [];
   });
 }
