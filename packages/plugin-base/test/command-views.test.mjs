@@ -72,6 +72,7 @@ async function openHost() {
         { id: "find", title: { "zh-CN": "查找", en: "Find" }, mode: "view", fallback: true, keywords: ["bookmark", "书签"] },
         { id: "marks", title: { "zh-CN": "记录", en: "Marks" } },
       ],
+      fileHandlers: [{ id: "mark-images", title: { "zh-CN": "记录图片", en: "Mark images" }, extensions: ["png", "jpg"], command: "marks", multiple: true }],
     }),
     "data/packages/@ann/views/icon.svg": "<svg/>",
     "data/packages/@ann/views/host.mjs": HOST,
@@ -100,6 +101,13 @@ test("commands/v1 lists view commands with mode, fallback and keywords", async (
   assert.deepEqual(find.keywords, ["bookmark", "书签"]);
   assert.equal(marks.mode, "run");
   assert.equal(marks.fallback, undefined);
+});
+
+test("commands/v1 lists the file handlers of the command they run", async () => {
+  const { client } = await openHost();
+  const items = (await client.list()).items;
+  assert.deepEqual(items.find((item) => item.id === "marks").fileHandlers, [{ id: "mark-images", title: { "zh-CN": "记录图片", en: "Mark images" }, extensions: ["png", "jpg"], multiple: true }]);
+  assert.equal(items.find((item) => item.id === "find").fileHandlers, undefined);
 });
 
 test("a view opens, refreshes in place, runs actions, streams patches and closes", async () => {

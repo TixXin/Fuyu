@@ -6764,6 +6764,18 @@
         "title": "Strip height",
         "description": "How tall the visible strip is. Picking a style above resets it to that style's height."
       }
+    },
+    {
+      "page": "pluginsV3",
+      "since": "next",
+      "zh-CN": {
+        "group": "系统右键与打开方式",
+        "title": "让插件处理系统里的文件"
+      },
+      "en": {
+        "group": "System context menu and Open with",
+        "title": "Let plugins handle files from the system"
+      }
     }
   ]
 }

@@ -3,6 +3,7 @@ import { defineSlot } from "../../plugin-kernel/slots";
 import { islandContributions } from "../../plugin-kernel/useIslandContributions";
 import { useBackgroundUpdateCheck } from "../useBackgroundUpdateCheck";
 import { useIslandAutoUpdate } from "../useIslandAutoUpdate";
+import { useShellOpen } from "../shell-open/useShellOpen";
 import { useOnboardingBundle } from "../useOnboardingBundle";
 import { usePluginRosterSync } from "../usePluginRosterSync";
 import { usePluginStorageSync } from "../usePluginStorageSync";
@@ -26,6 +27,7 @@ function UpdaterRunner({ mode, openSettings }: RunnerProps) {
   usePluginRosterSync();
   usePluginStorageSync();
   useOnboardingBundle();
+  useShellOpen();
   return null;
 }
 

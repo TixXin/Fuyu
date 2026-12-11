@@ -1,0 +1,247 @@
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
+
+use super::{
+    ledger,
+    plan::{self, SyncRequest, MENU_KEY, PROG_ID, PROG_ID_KEY},
+    registry::{self, Registry},
+    shell_open,
+};
+
+#[derive(Default)]
+struct Fake {
+    values: BTreeMap<(String, String), String>,
+    extension_classes: Vec<String>,
+    refuse_deletes: bool,
+    deleted_trees: Vec<String>,
+}
+
+impl Registry for Fake {
+    fn set_string(&mut self, key: &str, name: &str, data: &str) -> Result<(), String> {
+        self.values.insert((key.to_string(), name.to_string()), data.to_string());
+        Ok(())
+    }
+
+    fn delete_value(&mut self, key: &str, name: &str) -> Result<(), String> {
+        if self.refuse_deletes {
+            return Err("busy".to_string());
+        }
+        self.values.remove(&(key.to_string(), name.to_string()));
+        Ok(())
+    }
+
+    fn delete_tree(&mut self, key: &str) -> Result<(), String> {
+        if self.refuse_deletes {
+            return Err("busy".to_string());
+        }
+        self.deleted_trees.push(key.to_string());
+        let prefix = format!(r"{key}\");
+        self.values.retain(|(path, _), _| path != key && !path.starts_with(&prefix));
+        Ok(())
+    }
+
+    fn extension_keys(&mut self) -> Vec<String> {
+        self.extension_classes.clone()
+    }
+}
+
+fn temp_dir(label: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("fuyu-shell-integration-{label}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn request(enabled: bool, extensions: &[&str]) -> SyncRequest {
+    SyncRequest { enabled, extensions: extensions.iter().map(ToString::to_string).collect(), menu_label: "用浮屿处理…".to_string() }
+}
+
+const EXE: &str = r"C:\Program Files\Fuyu\fuyu.exe";
+
+#[test]
+fn extensions_are_lowercased_deduplicated_and_never_programs() {
+    let raw: Vec<String> = ["PNG", ".jpg", "png", "exe", ".BAT", "ps1", "", "a b", "tar.gz", "x".repeat(17).as_str(), "7z"].iter().map(ToString::to_string).collect();
+    assert_eq!(plan::normalize_extensions(&raw), vec!["7z", "jpg", "png"]);
+    let many: Vec<String> = (0..300).map(|at| format!("e{at}")).collect();
+    assert_eq!(plan::normalize_extensions(&many).len(), plan::MAX_EXTENSIONS);
+}
+
+#[test]
+fn turned_off_or_without_extensions_wants_nothing() {
+    assert_eq!(plan::desired(EXE, &request(false, &["png"])).unwrap(), plan::Desired::default());
+    assert_eq!(plan::desired(EXE, &request(true, &["exe"])).unwrap(), plan::Desired::default());
+    assert!(plan::desired("", &request(true, &["png"])).is_err());
+    assert!(plan::desired(r#"C:\a"b\fuyu.exe"#, &request(true, &["png"])).is_err());
+}
+
+#[test]
+fn turned_on_registers_one_open_with_entry_and_one_fixed_menu_entry_under_hkcu() {
+    let wanted = plan::desired(EXE, &request(true, &["png", "jpg"])).unwrap();
+    assert_eq!(wanted.trees, vec![PROG_ID_KEY.to_string(), MENU_KEY.to_string()]);
+    assert_eq!(wanted.extensions, vec!["jpg", "png"]);
+    assert!(wanted.writes.iter().all(|item| item.key.starts_with(r"Software\Classes\")));
+    let value = |key: &str, name: &str| wanted.writes.iter().find(|item| item.key == key && item.name == name).map(|item| item.data.clone());
+    assert_eq!(value(&format!(r"{PROG_ID_KEY}\shell\open\command"), "").unwrap(), format!(r#""{EXE}" --shell-open "%1""#));
+    assert_eq!(value(&format!(r"{MENU_KEY}\command"), "").unwrap(), format!(r#""{EXE}" --shell-open --context-menu "%1""#));
+    assert_eq!(value(MENU_KEY, "").unwrap(), "用浮屿处理…");
+    assert_eq!(value(MENU_KEY, "MultiSelectModel").unwrap(), "Player");
+    assert_eq!(value(MENU_KEY, "AppliesTo").unwrap(), r#"System.FileExtension:=".jpg" OR System.FileExtension:=".png""#);
+    assert_eq!(value(r"Software\Classes\.png\OpenWithProgids", PROG_ID).unwrap(), "");
+    assert_eq!(wanted.values.len(), 2);
+}
+
+#[test]
+fn menu_labels_are_cleaned_and_fall_back_to_english() {
+    assert_eq!(plan::menu_label("  Use &Fuyu\u{0}  "), "Use Fuyu");
+    assert_eq!(plan::menu_label("   "), "Handle with Fuyu…");
+    assert_eq!(plan::menu_label(&"长".repeat(200)).chars().count(), 64);
+}
+
+#[test]
+fn syncing_writes_then_a_shorter_list_removes_what_is_no_longer_wanted() {
+    let dir = temp_dir("sync");
+    let path = dir.join(ledger::FILE_NAME);
+    let mut fake = Fake::default();
+    fake.values.insert((r"Software\Classes\.png\OpenWithProgids".to_string(), "Other.Program".to_string()), String::new());
+
+    let report = registry::reconcile(&mut fake, &path, EXE, &request(true, &["png", "jpg"])).unwrap();
+    assert_eq!(report.extensions, vec!["jpg", "png"]);
+    assert!(fake.values.contains_key(&(r"Software\Classes\.jpg\OpenWithProgids".to_string(), PROG_ID.to_string())));
+    assert_eq!(ledger::load(&path).values.len(), 2);
+
+    registry::reconcile(&mut fake, &path, EXE, &request(true, &["png"])).unwrap();
+    assert!(!fake.values.contains_key(&(r"Software\Classes\.jpg\OpenWithProgids".to_string(), PROG_ID.to_string())));
+    assert!(fake.values.contains_key(&(r"Software\Classes\.png\OpenWithProgids".to_string(), PROG_ID.to_string())));
+    assert_eq!(
+        fake.values[&(MENU_KEY.to_string(), "AppliesTo".to_string())],
+        r#"System.FileExtension:=".png""#
+    );
+
+    registry::reconcile(&mut fake, &path, EXE, &request(false, &["png"])).unwrap();
+    assert!(!fake.values.keys().any(|(key, _)| key.contains("Fuyu") || key.starts_with(PROG_ID_KEY)));
+    assert!(fake.values.contains_key(&(r"Software\Classes\.png\OpenWithProgids".to_string(), "Other.Program".to_string())));
+    assert!(!path.exists());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn what_cannot_be_deleted_stays_in_the_ledger_for_the_next_try() {
+    let dir = temp_dir("retry");
+    let path = dir.join(ledger::FILE_NAME);
+    let mut fake = Fake::default();
+    registry::reconcile(&mut fake, &path, EXE, &request(true, &["png", "jpg"])).unwrap();
+    fake.refuse_deletes = true;
+    let report = registry::reconcile(&mut fake, &path, EXE, &request(true, &["png"])).unwrap();
+    assert_eq!(report.leftovers, 1);
+    assert_eq!(ledger::load(&path).values.len(), 2);
+    fake.refuse_deletes = false;
+    let report = registry::reconcile(&mut fake, &path, EXE, &request(true, &["png"])).unwrap();
+    assert_eq!(report.leftovers, 0);
+    assert_eq!(ledger::load(&path).values.len(), 1);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn uninstalling_removes_the_fixed_keys_and_sweeps_every_extension_even_without_a_ledger() {
+    let dir = temp_dir("uninstall");
+    let path = dir.join(ledger::FILE_NAME);
+    let mut fake = Fake::default();
+    registry::reconcile(&mut fake, &path, EXE, &request(true, &["png"])).unwrap();
+    fs::remove_file(&path).unwrap();
+    fake.extension_classes = vec![r"Software\Classes\.png".to_string(), r"Software\Classes\.txt".to_string()];
+    fake.values.insert((r"Software\Classes\.txt\OpenWithProgids".to_string(), PROG_ID.to_string()), String::new());
+    fake.values.insert((r"Software\Classes\.txt\OpenWithProgids".to_string(), "Keep.Me".to_string()), String::new());
+
+    assert_eq!(registry::remove_all(&mut fake, &path), 0);
+    assert!(fake.deleted_trees.contains(&PROG_ID_KEY.to_string()) && fake.deleted_trees.contains(&MENU_KEY.to_string()));
+    assert_eq!(fake.values.keys().cloned().collect::<Vec<_>>(), vec![(r"Software\Classes\.txt\OpenWithProgids".to_string(), "Keep.Me".to_string())]);
+    assert!(!path.exists());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_damaged_ledger_reads_as_empty() {
+    let dir = temp_dir("damaged");
+    let path = dir.join(ledger::FILE_NAME);
+    fs::write(&path, "{ not json").unwrap();
+    assert!(ledger::load(&path).is_empty());
+    assert!(ledger::load(&dir.join("missing.json")).is_empty());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn files(dir: &Path, names: &[&str]) -> Vec<String> {
+    names
+        .iter()
+        .map(|name| {
+            let path = dir.join(name);
+            fs::write(&path, "x").unwrap();
+            path.to_string_lossy().into_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn the_shell_open_flag_collects_real_files_and_marks_the_context_menu() {
+    let dir = temp_dir("args");
+    let made = files(&dir, &["a.png", "b.jpg", "c.exe"]);
+    fs::create_dir_all(dir.join("folder")).unwrap();
+    let args = ["fuyu.exe".to_string(), "--shell-open".to_string(), "--context-menu".to_string(), made[0].clone(), made[1].clone(), made[2].clone(), dir.join("folder").to_string_lossy().into_owned(), made[0].clone()];
+    let batch = shell_open::parse(args.iter(), None).unwrap();
+    assert_eq!(batch.source, "context-menu");
+    assert_eq!(batch.files, vec![made[0].clone(), made[1].clone()]);
+    assert_eq!(batch.rejected, 2);
+
+    let plain = shell_open::parse(["--shell-open".to_string(), made[0].clone()].iter(), None).unwrap();
+    assert_eq!(plain.source, "open-with");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn without_the_flag_nothing_is_taken_and_a_bad_argument_still_reports() {
+    let dir = temp_dir("noflag");
+    let made = files(&dir, &["a.png"]);
+    assert!(shell_open::parse([made[0].clone()].iter(), None).is_none());
+    let batch = shell_open::parse(["--shell-open".to_string(), "nope.png".to_string(), r"..\x.png".to_string()].iter(), Some(&dir)).unwrap();
+    assert!(batch.files.is_empty());
+    assert_eq!(batch.rejected, 2);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn quoted_names_glued_into_one_argument_are_split_and_the_list_is_capped() {
+    let dir = temp_dir("glued");
+    let made = files(&dir, &["a b.png", "c.png"]);
+    let glued = format!("\"{}\" \"{}\"", made[0], made[1]);
+    let batch = shell_open::parse(["--shell-open".to_string(), glued].iter(), None).unwrap();
+    assert_eq!(batch.files, made);
+
+    let many: Vec<String> = (0..shell_open::MAX_FILES + 5).map(|at| format!("f{at}.txt")).collect();
+    let paths = files(&dir, &many.iter().map(String::as_str).collect::<Vec<_>>());
+    let mut args = vec!["--shell-open".to_string()];
+    args.extend(paths);
+    let batch = shell_open::parse(args.iter(), None).unwrap();
+    assert_eq!(batch.files.len(), shell_open::MAX_FILES);
+    assert_eq!(batch.rejected, 5);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn files_opened_by_the_finder_become_one_batch_and_other_links_pass_through() {
+    let dir = temp_dir("opened");
+    let made = files(&dir, &["a.png", "run.exe"]);
+    let urls = vec![
+        tauri::Url::from_file_path(&made[0]).unwrap(),
+        tauri::Url::from_file_path(&made[1]).unwrap(),
+        tauri::Url::parse("fuyu://market/install/a/b").unwrap(),
+    ];
+    let (batch, rest) = shell_open::split_opened_urls(&urls);
+    let batch = batch.unwrap();
+    assert_eq!(batch.files, vec![made[0].clone()]);
+    assert_eq!(batch.rejected, 1);
+    assert_eq!(rest.len(), 1);
+    assert!(shell_open::split_opened_urls(&rest).0.is_none());
+    let _ = fs::remove_dir_all(&dir);
+}

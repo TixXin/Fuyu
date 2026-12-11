@@ -3,6 +3,7 @@ import { LoaderCircle } from "lucide-react";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import { onPluginPackageOpen, setBuiltinPluginEnabled, type BuiltinPlugin, type HostNodeStatus } from "../../features/plugin-kernel/api";
 import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugins";
+import { ShellIntegrationSettings } from "../../features/updater/shell-open/ShellIntegrationSettings";
 import type { SettingsCategory } from "./categories";
 import type { RowAction } from "./InstalledPluginRow";
 import { InstalledPluginList } from "./InstalledPluginList";
@@ -184,6 +185,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
           <InstalledPluginSuggestions snapshot={catalog.snapshot} onBrowse={() => openMarket()} onInstall={install.offer} />
         </>
       ) : null}
+      <ShellIntegrationSettings />
       <p className="plugin-foot" data-footnote>
         {text.footnote.before}
         <button className="plugin-link" type="button" data-action="open-overview" onClick={() => onOpenPage?.("overview")}>{text.footnote.link}</button>

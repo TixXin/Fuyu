@@ -60,6 +60,7 @@ const { ok, errors, warnings, manifest, app } = validateManifest(pkg, options);
 | `commands` | 可选，`{ id, title, keybinding? }`，`id` 不能重复，`title` 按语言写 | `required`、`duplicate` |
 | `network` | 可选，小写域名，允许 `*.` 前缀和 `localhost`；不写协议和端口 | `type` |
 | `activation`（2026-12-03 起，E88.3.2） | 可选，宿主部分什么时候启动：`startup`、`service:<服务名>`（必须在 `provides` / `replaces` 里）、`command:<命令 id>`（必须在 `commands` 里）、`window:<窗口>`（没有这个窗口的客户端部分时告警）、`schedule:<n>m` 或 `<n>h`（启动后过这么久，最多 24 小时）；空列表、写错、重复报错，和别的条件一起写 `startup` 时告警。不写或含 `startup` 就是和浮屿一起启动（老插件不变）。宿主怎么按它延后加载见 [kernel-plan.md](kernel-plan.md)「E88.3.2 按需加载」 | `type`、`empty`、`activation`、`duplicate`、`activation-service`、`activation-command`；告警 `activation-window`、`activation-startup` |
+| `fileHandlers`（2026-12-11 起，E119.24.1） | 可选，插件能处理的文件：`[{ id, title, extensions, command, multiple? }]`，最多 8 个；`extensions` 1–32 个小写不带点、拒绝可执行类扩展名，`command` 必须是本插件一条 `mode` 不是 `view` 的命令。拖进岛和系统「打开方式」/ 右键送来的文件按它分发，命令收 `args: { files, source }`，见 [file-handlers.md](../../plugins/file-handlers.md) | `type`、`too-many`、`duplicate`、`localized`、`file-handler-command`、`file-handler-extension`、`file-handler-dangerous` |
 | `config` | 可选，`.json` 文件 | `path` |
 | `experimental` | 有内容且 `allowExperimental: false` 时报错：实验接口只在开发模式和内置插件里用 | `experimental` |
 | `nodeApis`、`builtWith` | 打包时写入。`stage: "source"` 时出现就给告警 `generated`（会被构建覆盖）；`builtWith` 必须是版本号 | `semver` |

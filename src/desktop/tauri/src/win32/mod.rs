@@ -50,6 +50,7 @@ pub(crate) mod process_memory;
 pub(crate) mod process_times;
 pub(crate) mod process_tree;
 pub(crate) mod registry;
+pub(crate) mod shell_registry;
 pub(crate) mod screen_capture;
 pub(crate) mod session;
 pub(crate) mod session_end;

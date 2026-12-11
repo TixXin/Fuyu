@@ -27,6 +27,7 @@ npm create fuyu-plugin@latest
 |---|---|
 | [从零做一个插件](first-plugin.md) | 教程：建项目，写宿主部分和岛上的一页，改清单，自查；也讲怎么让 AI 代写 |
 | [清单和安装包](package.md) | `package.json` 的字段、`.fuyu` 包里有什么、有哪些限制、三种装法 |
+| [文件处理器](file-handlers.md) | `fuyu.fileHandlers`：让插件处理拖进岛的文件和系统「打开方式」、右键菜单送来的文件；命令怎么收参数、浮屿写了哪些注册项、怎么清掉 |
 | [命令行](cli.md) | `fuyu-plugin`：源码怎么放、开发联调（`dev`）、构建、打包、检查、图标、截图、市场预览、比较版本、签名 |
 | [报错编号](errors.md) | `check` 等命令报的每个编号（`[engines]`、`listing:readme` 等）是什么意思、怎么改，编号的规则 |
 | [调试插件](debugging.md) | 改了自动重新加载、终端里看日志和状态、`logs`、用 Chrome 或 VS Code 打断点、界面在浏览器里调、常见问题 |
@@ -34,6 +35,7 @@ npm create fuyu-plugin@latest
 | [截图和封面](screenshots.md) | `fuyu-plugin shots`：示例数据怎么写，岛上页面和收起条怎么截，封面怎么合成 |
 | [服务、接缝与插槽参考](services-and-slots.md) | 公开服务、扩展接缝与界面插槽的完整参考 |
 | [发布](publish.md) | 签名、提交文件、市场怎么构建和上架、手动分发 |
+| [团队源](team-source.md) | 团队自己签名发布插件、不经过官方市场：用户怎么加、索引怎么做和签名、同名、钉住、撤销和移除的规则 |
 | [自动检查和代码规则](ci.md) | 模板自带的 GitHub Actions 工作流（检查、打包、试跑上架），`fuyu-plugin/eslint` 的规则和审核共用一份名单 |
 | [市场规则](market-rules.md) | 上架即同意：代码、名字、开源、作者签名、换人换密钥、所有权转移、下架和撤销、报告安全问题 |
 | [审核看什么](review.md) | 绿、黄、红三档各自的条件，维护者批准，冷静期，提交前自查 |

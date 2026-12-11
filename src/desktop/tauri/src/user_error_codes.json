@@ -349,6 +349,8 @@
   "shellAttention.registerEvent",
   "shellAttention.startThread",
   "shellAttention.startTimeout",
+  "shellIntegration.apply",
+  "shellIntegration.save",
   "shortcut.busy",
   "shortcut.invalid",
   "shortcut.notReady",

@@ -146,6 +146,8 @@ export type CommandItem = {
   /** Listed when nothing else matches, with what the user typed. */
   fallback?: boolean;
   keywords?: string[];
+  /** From Fuyu 0.3.18: the file handlers of this command (`fuyu.fileHandlers[]` in the manifest). The island offers them for files that are dropped on it or opened from the system. */
+  fileHandlers?: { id: string; title: Record<string, string>; extensions: string[]; multiple: boolean }[];
 };
 
 export type CommandsMethods = {

@@ -1,5 +1,6 @@
 import { checkActivation } from "./activation.mjs";
 import { checkBinaries, checkRuntimes } from "./binaries.mjs";
+import { checkFileHandlers } from "./fileHandlers.mjs";
 import { checkPluginName, ownsService, parseRepository, SERVICE_NAME, serviceScope } from "./names.mjs";
 import { isValidRange, isValidVersion, satisfies } from "./semver.mjs";
 
@@ -58,7 +59,7 @@ export const NPM_FIELDS = [
 export const APP_FIELDS = [
   "manifest", "kind", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "client", "inject",
   "requires", "provides", "replaces", "slots", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation",
-  "mobile", "binaries", "runtimes",
+  "mobile", "binaries", "runtimes", "fileHandlers",
 ];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -316,6 +317,7 @@ function checkApp(app, check, options) {
   checkCommands(app.commands, `${p}commands`, check);
   checkDesktopWidgets(app.desktopWidgets, `${p}desktopWidgets`, check);
   checkMobile(app.mobile, `${p}mobile`, check, app.commands);
+  checkFileHandlers(app.fileHandlers, `${p}fileHandlers`, check, app.commands);
   checkActivation(app, `${p}activation`, check);
   checkBinaries(app, options.pkg, p, check);
   checkRuntimes(app, p, check, isSafeRelativePath);

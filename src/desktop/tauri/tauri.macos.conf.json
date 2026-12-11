@@ -32,6 +32,14 @@
         "description": "Fuyu Action (JSON)",
         "role": "Viewer",
         "rank": "Alternate"
+      },
+      {
+        "ext": [],
+        "contentTypes": ["public.data"],
+        "name": "Files for Fuyu plugins",
+        "description": "Files for Fuyu plugins",
+        "role": "Viewer",
+        "rank": "Alternate"
       }
     ],
     "macOS": {
