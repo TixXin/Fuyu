@@ -367,9 +367,9 @@ fn remote_uninstall_strips_claude_and_antigravity_hooks_without_touching_user_en
         json!({"model": "opus", "hooks": {"Notification": [{"hooks": [{"type": "command", "command": "notify-send hi"}]}]}})
     );
 
-    let ag_installed = antigravity_remote::with_remote_hooks(r#"{"mine":{"enabled":true}}"#).unwrap();
+    let ag_installed = r#"{"mine":{"enabled":true},"fuyu":{"enabled":true,"Stop":[]}}"#;
     let ag_cleaned: Value =
-        serde_json::from_str(&antigravity_remote::without_remote_hooks(&ag_installed).unwrap()).unwrap();
+        serde_json::from_str(&antigravity_remote::without_remote_hooks(ag_installed).unwrap()).unwrap();
     assert_eq!(ag_cleaned, json!({"mine": {"enabled": true}}));
 }
 

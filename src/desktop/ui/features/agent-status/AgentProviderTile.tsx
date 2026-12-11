@@ -65,9 +65,11 @@ export function AgentProviderTile({
           ? text.hookBadgeOutdated
           : hookState === "notInstalled"
             ? text.hookBadgeNotInstalled
-            : hookState === "absent"
-              ? text.notDetectedBadge
-              : getAgentPhaseLabel("idle", t);
+            : hookState === "disabled"
+              ? text.hookBadgeDisabled(name)
+              : hookState === "absent"
+                ? text.notDetectedBadge
+                : getAgentPhaseLabel("idle", t);
 
   const toggle = (next: boolean) => {
     if (!next && canRemoveHooks && isHookInstalled(hookState)) {
@@ -88,7 +90,7 @@ export function AgentProviderTile({
       <LoaderCircle className="agent-hooks-card__spinner" size={12} strokeWidth={2.4} aria-hidden="true" />
       {text.hooks.working}
     </span>
-  ) : !shown || !hasHooks ? null : hookState === "current" ? (
+  ) : !shown || !hasHooks || hookState === "disabled" ? null : hookState === "current" ? (
     <span className="agent-hook-action agent-hook-action--ok" title={text.hooks.connectedTitle} aria-label={text.hooks.connected}>
       <CircleCheck size={15} strokeWidth={2.2} aria-hidden="true" />
     </span>

@@ -3,6 +3,7 @@ import { useTranslation } from "../../../i18n";
 import type { AgentSessionSummary } from "../api";
 import { sessionHoverLines } from "../focusHint";
 import { SessionElapsed } from "../SessionElapsed";
+import { isQuestionTool } from "../sessionLight";
 import { durationParts, isActivePhase, sessionProject, turnElapsedMs } from "../sessionList";
 import { getAgentProviderLabel } from "../status";
 import { AgentNoticeCard, type AgentNoticeCorner, type AgentNoticeExpand } from "./AgentNoticeCard";
@@ -58,8 +59,11 @@ export function AgentSessionNotice({
   const provider = getAgentProviderLabel(session.provider);
   const title = session.title ?? project ?? provider;
   const tool = session.currentTool ?? null;
+  const asking = tone === "needs" && isQuestionTool(tool?.name);
+  const state = asking ? copy.state.question : copy.state[tone];
   const headline = statusInBand
-    ? (tone === "working" || tone === "needs" ? tool?.name ?? "" : "")
+    ? (asking ? "" : tone === "working" || tone === "needs" ? tool?.name ?? "" : "")
+    : asking ? copy.headline.question
     : tone === "working" ? copy.headline.working(tool?.name ?? null)
       : tone === "needs" ? (tool ? copy.headline.needs(tool.name) : copy.state.needs)
       : copy.headline[tone];
@@ -67,6 +71,17 @@ export function AgentSessionNotice({
   let body = null;
   if (tone === "working" && tool) {
     body = <NoticeCommand tool={tool.name} detail={tool.detail} lines={options.commandLines} />;
+  } else if (asking) {
+    body = tool?.detail ? (
+      <NoticeMessage
+        text={tool.detail}
+        lines={messageLineCap(options.messageLines)}
+        hoverLines={hoverLineCap(options.hoverLines)}
+        maxHeight={options.maxHeight}
+        expanded={expanded}
+        markdown={false}
+      />
+    ) : null;
   } else if (tone === "needs" && tool) {
     body = <NoticeCommand tool={tool.name} detail={tool.detail ?? tool.name} lines={approvalCommandLines(options.commandLines)} label={copy.wants(tool.name)} />;
   } else if (session.lastMessage && tone !== "working" && tone !== "needs") {
@@ -110,7 +125,7 @@ export function AgentSessionNotice({
       tone={tone}
       provider={session.provider}
       headline={headline}
-      state={copy.state[tone]}
+      state={state}
       title={title}
       titlePrefix={session.remoteHost ?? null}
       scrollbar={options.scrollbar}
@@ -123,7 +138,7 @@ export function AgentSessionNotice({
       onOpen={opensPage ? toPage : onOpen}
       corner={corner}
       expand={expand}
-      ariaLabel={`${fullTitle} · ${isActivePhase(session.phase) ? copy.state[tone] : headline}`}
+      ariaLabel={`${fullTitle} · ${isActivePhase(session.phase) ? state : headline}`}
       cardRef={cardRef}
     />
   );

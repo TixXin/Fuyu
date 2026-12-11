@@ -47,3 +47,9 @@ test("automatic hook setup is skipped for dev builds, FUYU_HOME overrides, and u
   assert.equal(allowsAutoHooks({ devBuild: false, homeSource: null }), false);
   assert.equal(allowsAutoHooks({ devBuild: false, homeSource: undefined }), false);
 });
+
+test("an agent whose Fuyu plugin the user turned off in the agent itself is never set up again", () => {
+  const state = { codex: "current", claudeCode: "disabled", qoder: "notInstalled", scriptsOutdated: true };
+  assert.deepEqual(hookWork(state, PROVIDERS, []), { fix: [], install: ["qoder"], scriptsOutdated: true });
+  assert.deepEqual(autoHookTargets(state, PROVIDERS, [], AUTO, new Set()), ["codex", "qoder"]);
+});

@@ -121,6 +121,7 @@ try {
   }
   check($("status-done", ".agent-notice__headline")?.textContent === "这一轮完成了" && $("status-needs", ".agent-notice__headline")?.textContent === "等你确认 · Bash", "状态优先样式大字写状态句，带工具名");
   check($("compact-yourTurn", ".agent-notice__state")?.textContent === "等你回复", "精简两行样式右上角写状态字");
+  check($("status-asking", ".agent-notice__headline")?.textContent === "等你回答" && $("status-asking", ".agent-notice-message")?.textContent?.includes("你想要它做什么") && !$("status-asking", ".agent-notice")?.textContent?.includes("AskUserQuestion"), "Agent 在提问时提醒卡写「等你回答」和问题原文，不写工具名");
   check(!shown($("wings-working", ".agent-notice__drop")) && shown($("wings-done", ".agent-notice__drop")), "两翼样式运行中只有两翼，其余状态往下长出正文");
 
   const text = $("status-done", ".agent-notice-message__text")!;

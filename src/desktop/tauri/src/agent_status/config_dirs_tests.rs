@@ -180,7 +180,7 @@ fn overrides_route_hooks_prompt_files_mcp_and_session_readers() {
             assert_eq!(claude_code::prompt_files(&home), vec![claude_custom.join("CLAUDE.md")]);
             assert_eq!(codex_usage::codex_home(&home), codex_custom);
             assert_eq!(codex::prompt_files(&home), vec![codex_custom.join("AGENTS.md")]);
-            assert_eq!(antigravity::prompt_files(&home), vec![antigravity_custom.join("GEMINI.md")]);
+            assert_eq!(antigravity::prompt_files(&home), vec![antigravity_custom.join("config").join("plugins").join("fuyu").join("rules").join("AGENTS.md")]);
             assert_eq!(workbuddy::data_dirs(&home), vec![workbuddy_custom.clone()]);
             assert_eq!(workbuddy::prompt_files(&home), vec![workbuddy_custom.join("CODEBUDDY.md")]);
             assert_eq!(dsh::homes(&home), vec![dsh_custom.clone()]);

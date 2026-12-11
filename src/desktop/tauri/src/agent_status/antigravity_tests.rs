@@ -1,4 +1,5 @@
 use super::*;
+use serde_json::json;
 use std::time::{Duration, SystemTime};
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -201,52 +202,6 @@ fn splits_the_thinking_level_off_the_model_and_reads_the_running_tool() {
     assert_eq!(running_tool(&[call("read_file", json!({ "Path": "a.rs" })), user].join("\n")), None);
     let read = running_tool(&call("read_file", json!({ "Path": "C:\\w\\a.rs" }))).unwrap();
     assert_eq!(read.detail.as_deref(), Some("a.rs"));
-}
-
-#[test]
-fn installs_its_own_hook_group_only_where_antigravity_lives() {
-    let home = temp_dir("hooks");
-    let running = home.join(".fuyu").join(crate::agent_status::AGENT_RUNNING_SCRIPT_FILE_NAME);
-    let status = home.join(".fuyu").join(crate::agent_status::AGENT_STATUS_SCRIPT_FILE_NAME);
-    let env = HookEnv { home_dir: &home, running_script: &running, status_script: &status };
-    install_hooks(&env).unwrap();
-    assert!(!hooks_path(&home).exists());
-    assert_eq!(hooks_state(&env), HookInstallState::Absent);
-
-    fs::create_dir_all(home.join(".gemini").join("antigravity-cli")).unwrap();
-    assert_eq!(hooks_state(&env), HookInstallState::NotInstalled);
-    fs::create_dir_all(hooks_path(&home).parent().unwrap()).unwrap();
-    fs::write(hooks_path(&home), r#"{"mine":{"enabled":true,"Stop":[{"type":"command","command":"x"}]}}"#).unwrap();
-    install_hooks(&env).unwrap();
-    install_hooks(&env).unwrap();
-    assert_eq!(hooks_state(&env), HookInstallState::Current);
-    let config: Value = serde_json::from_str(&fs::read_to_string(hooks_path(&home)).unwrap()).unwrap();
-    assert_eq!(config["mine"]["Stop"][0]["command"], "x");
-    let group = &config[HOOK_NAME];
-    assert_eq!(group["enabled"], true);
-    let command = |value: &Value| value["command"].as_str().unwrap().to_string();
-    assert!(command(&group["SessionStart"][0]).contains("antigravity start"));
-    assert!(command(&group["PreInvocation"][0]).contains("antigravity running"));
-    assert!(command(&group["Stop"][0]).contains("antigravity stop"));
-    assert!(command(&group["Stop"][1]).contains("fuyu-agent-status"));
-    assert_eq!(group["PreToolUse"][0]["matcher"], QUESTION_TOOL);
-    assert!(command(&group["PreToolUse"][0]["hooks"][0]).contains("antigravity ask"));
-    assert_eq!(group["PostToolUse"][0]["matcher"], QUESTION_TOOL);
-    assert!(command(&group["PostToolUse"][0]["hooks"][0]).contains("antigravity answered"));
-
-    let mut legacy = config.clone();
-    legacy[HOOK_NAME]["PreToolUse"] = json!([{
-        "matcher": "run_command",
-        "hooks": [{ "type": "command", "command": "fuyu-agent-approval antigravity permission", "timeout": 150 }],
-    }]);
-    fs::write(hooks_path(&home), legacy.to_string()).unwrap();
-    assert_eq!(hooks_state(&env), HookInstallState::Outdated);
-    install_hooks(&env).unwrap();
-    let repaired: Value = serde_json::from_str(&fs::read_to_string(hooks_path(&home)).unwrap()).unwrap();
-    assert_eq!(repaired[HOOK_NAME]["PreToolUse"].as_array().map(Vec::len), Some(1));
-    assert_eq!(repaired[HOOK_NAME]["PreToolUse"][0]["matcher"], QUESTION_TOOL);
-    assert_eq!(hooks_state(&env), HookInstallState::Current);
-    fs::remove_dir_all(&home).unwrap();
 }
 
 fn head_reads_for(target: &Path) -> usize {

@@ -48,7 +48,7 @@ export interface AgentHooksUninstallResult {
   remotes: RemoteSetupResult[];
 }
 
-export type HookInstallState = "absent" | "notInstalled" | "outdated" | "current";
+export type HookInstallState = "absent" | "notInstalled" | "outdated" | "current" | "disabled";
 
 export type AgentHookResult = { provider: string; error: string | null };
 
