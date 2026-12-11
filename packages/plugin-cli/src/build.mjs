@@ -95,7 +95,7 @@ export async function build(dir, options = {}) {
   let host = null;
   let nodeApis = [];
   if (plan.host) {
-    const result = await bundleHost({ dir: root, entry: plan.host.source, output: plan.host.output, external: opts.hostExternal, target: opts.nodeTarget, sourceMap: opts.sourceMap });
+    const result = await bundleHost({ dir: root, outDir, entry: plan.host.source, output: plan.host.output, external: opts.hostExternal, target: opts.nodeTarget, sourceMap: opts.sourceMap });
     outputs.set(plan.host.output, result.code);
     warnings.push(...result.warnings);
     host = { file: plan.host.output, text: result.code };

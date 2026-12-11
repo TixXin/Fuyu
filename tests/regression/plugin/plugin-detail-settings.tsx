@@ -310,9 +310,15 @@ try {
   check(uses?.querySelector("[data-use='bob.calendar/v1']")?.textContent?.includes(td.nobody) && uses.querySelector("[data-use='clients']")?.textContent?.includes(td.fromApp), "It depends on: each service with who provides it");
   check(dialog.querySelector("[data-diagnosis-used-by]")?.textContent?.includes(td.through(SYNC_SERVICE)), "Depends on it: the plugins that use it and through which service");
   stage.style.width = "340px";
+  dialog.style.width = "316px";
   await settle();
   const panel = dialog.querySelector<HTMLElement>(".plugin-dialog__body")!;
+  const tabList = dialog.querySelector<HTMLElement>(".plugin-tabs")!;
+  const dialogRect = dialog.getBoundingClientRect();
+  const tabsFit = [...tabList.querySelectorAll<HTMLElement>("[role='tab']")].every((item) => item.getBoundingClientRect().right <= dialogRect.right + 1);
   check(panel.scrollWidth <= panel.clientWidth + 1, "At a narrow width the diagnosis wraps instead of scrolling sideways");
+  check(tabList.scrollWidth <= tabList.clientWidth + 1 && tabsFit, "At a narrow width the detail tabs wrap instead of clipping the Diagnosis tab");
+  dialog.style.width = "";
   stage.style.width = "";
   dialog = await show(clock, "diagnosis", false, undefined, links);
   await until(() => Boolean(dialog.querySelector("[data-diagnosis-ok]")), "the all-clear");
