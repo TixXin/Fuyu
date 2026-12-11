@@ -20,6 +20,7 @@ import { OWNER } from "./owner.ts";
 
 type RunnerProps = {
   mode: string;
+  barMode?: string;
   isTucked: boolean;
   page: string;
   barText: boolean;
@@ -35,15 +36,15 @@ type RunnerProps = {
 
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
 
-function MediaRunner({ mode, isTucked, page, barText, settings, setSettings, features, demo, background, accent, openIslandPage, openExternalPage }: RunnerProps) {
+function MediaRunner({ mode, barMode = mode, isTucked, page, barText, settings, setSettings, features, demo, background, accent, openIslandPage, openExternalPage }: RunnerProps) {
   const t = useTranslation();
   const live = useMediaState(settings.musicEnabled);
   const demoState = useMemo(() => (demo.active ? demoMediaState(t.onboarding.demo, demo.startedAt) : null), [demo.active, demo.startedAt, t]);
   const media = useMemo(() => (demoState && live.mediaState.playbackStatus !== "playing" ? { ...live, mediaState: demoState } : live), [demoState, live]);
   const { mediaState, runMediaCommand } = media;
   const lyricWidgets = useLyricWidgetsShown();
-  const { lyrics, lyricLine } = useIslandLyrics(settings, mediaState, { page, barShown: mode === "collapsed" && !isTucked && barText, widget: lyricWidgets || taskbarLyricsWanted(settings) });
-  const waveformVisible = !isTucked && (mode === "collapsed" || (page === "music" && !lyrics.lines));
+  const { lyrics, lyricLine } = useIslandLyrics(settings, mediaState, { page, barShown: barMode === "collapsed" && !isTucked && barText, widget: lyricWidgets || taskbarLyricsWanted(settings) });
+  const waveformVisible = !isTucked && (barMode === "collapsed" || (page === "music" && !lyrics.lines));
   useAudioLevel(
     live.applyAudioLevel,
     settings.musicEnabled && waveformVisible && (live.mediaState.playbackStatus === "playing" || live.mediaState.audioActive),

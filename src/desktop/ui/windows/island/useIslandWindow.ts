@@ -326,7 +326,7 @@ export function useIslandWindow({
   ]);
 
   useClickFocus(mode === "expanded");
-  useCollapseOnBlur(mode === "expanded", onCollapse);
+  useCollapseOnBlur(mode === "expanded", onCollapse, onTaskbar.placed);
 
   return { isPositionDetached, nativeGlassState, minimizeIsland, startIslandDrag, resetIslandPosition };
 }

@@ -40,6 +40,8 @@ pub(super) fn keep_flag(_previous: Option<IslandPosition>, next: IslandPosition)
 
 pub(super) fn lift(_window: &WebviewWindow) {}
 
+pub(super) fn mode_changed(_window: &WebviewWindow, _state: IslandWindowState) {}
+
 pub(super) struct TaskbarDrop;
 
 impl TaskbarDrop {

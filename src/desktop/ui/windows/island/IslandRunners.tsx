@@ -21,6 +21,7 @@ import "./slots/builtins";
 
 export type IslandRunnerProps = {
   mode: IslandMode;
+  barMode?: IslandMode;
   isTucked: boolean;
   quiet: boolean;
   barText: boolean;

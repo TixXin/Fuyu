@@ -1,8 +1,9 @@
-import { useMemo, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import type { IslandSettings } from "../../lib/settings/types";
 import { surfaceThemeColors } from "../../lib/theme/themeMode";
 import { isLightIsland } from "../../utils/color";
 import { getIslandStageStyle } from "./stageStyle";
+import { taskbarBarStays } from "./taskbarBar";
 import type { IslandMode } from "./types";
 import type { IslandOnTaskbar } from "./useIslandOnTaskbar";
 
@@ -37,6 +38,12 @@ export function panelShift(width: number, roomLeft: number, roomRight: number): 
   return 0;
 }
 
+export function useTaskbarBarWidth(width: number, hold: boolean): number {
+  const [held, setHeld] = useState(width);
+  if (!hold && held !== width) setHeld(width);
+  return hold ? held : width;
+}
+
 export function useTaskbarParts({
   onTaskbar,
   settings,
@@ -49,7 +56,7 @@ export function useTaskbarParts({
   expandedIslandHeight,
   expandedIslandWidth,
 }: TaskbarPartsInput): TaskbarParts {
-  const panelled = onTaskbar.placed && onTaskbar.lift > 0 && docked;
+  const panelled = taskbarBarStays(onTaskbar, docked);
   const clear = onTaskbar.placed && settings.taskbarLook === "transparent";
   const taskbarClear = clear && (panelled || mode === "collapsed");
   const barLook = useMemo(() => (panelled ? surfaceThemeColors(settings, "collapsed") : null), [panelled, settings]);
