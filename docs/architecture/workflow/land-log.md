@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-10 | Mac | #1934 | 40 | 约 2 小时 20 分 | 2 小时 20 分 | 5 | 逐轮挂出 6 处，作者都补了提交：① 04f8c539a（E119.9）plugin-base 引 react-dom，45029104d 修后又挂 plugin-cli 边界，723d2a8fd 修；② 0ec01b686（E119.7）services 闭包期望没更新，e60a9e461；③ 863e75b14（E113.7）RUST_METHODS 生成类型少 5 个方法，de9ab744e；④ c30cd0d1c（E119.10）macOS clippy 死变体，93dc5cd2b；⑤ 41f7178c6/8a2f4fc31（E113.6）配对取消测试在 winrel 忙时 3 秒超时，1d724f039；⑥ 末轮 winrel 本地 cargo test 4 条网络/计时测试挂（webdav ×2、本地模型探测、进程树），CI 同提交全绿，按规矩 `--unverified` 推。中途插了 v0.3.17-beta.5 发版（#1936），`pnpm release` 发布后崩在 `tag is not defined`，手补收尾并修 909b28ccb | 批次越拖越大（提交一边修一边进），挂点逐个暴露；winrel 本地 cargo test 的网络/计时测试在高负载下不可靠，该派人查 |
+| 2026-12-11 | Mac | — | 15 | 约 30 分 | 15 分 | 1 | mq:verify 50eb6075b 没过：verify、ci；这一批到 50eb6075b，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-11T05-27-06-182Z-50eb6075b.log | autoland |
 | 2026-12-10 | Mac | #1933 | 6 | 约 14 分 | 20 分 | 2 | 本地回归页 4 页（settings、i18n、agent-sessions、settings-search）超时 40–74 秒，winrel 负载高，同提交单页重跑过；CI 一次过（含 C263 Rust，exe 重编 16 分） | 无 |
 | 2026-12-10 | Mac | #1932 | 5 | 约 8 分 | 18 分 | 1 | 无（根目录精简第 3 步 849c43bf1 搬 scripts 顶层 38 个文件，碰了 `.github`、`scripts/mq|heavy|gate|release`，推手审 diff 后 `mq:verify` 一轮全过，exe 重编 15 分） | 无 |
 | 2026-12-10 | Mac | #1903 | 21 | 约 21 分 | 51 分 | 3 | ① ce7583af5（E116.3）岛侧代码读 `t.settings.pluginHost`，岛窗口只有核心文案，CI 的 `settings/i18n` 页和 island-core-copy 单测挂，#1902 会话补 564aae57a、e31b2c0af（模板补 pointer-monitor/v1、重生成 preview 样式）；② fd21e7e63 归档 E119.1 时父任务 E119 没提交，`tasks check` 挂，7e91a0c8e 补上；③ 本地 `settings/settings-feature-off` 又偶发一次（今天第三次），单页重跑过，CI 同页绿 | 原计划根目录精简两步各推一批，被前面的 E116.3 挡住，合成一批；合入后 winrel 重装钩子到 `scripts/githooks`；`settings-feature-off` 三次偶发，该派人查 |
