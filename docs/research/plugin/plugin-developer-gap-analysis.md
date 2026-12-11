@@ -1,6 +1,6 @@
 # 插件开发者视角的差距分析与演进方案：让浮屿成为新电脑第一个装的软件
 
-> 日期：2026-12-10。问题：站在第三方插件作者的位置，对照 Raycast、uTools、PowerToys Command Palette、Alfred、VS Code、Obsidian 这些成熟生态，第 3 版插件平台离「万物皆插件、新电脑第一个装浮屿、靠插件配齐整机工作流」还差什么，按什么顺序补。范围：仓库 `packages/plugin-*`、`packages/create-plugin`、`plugins/v3/official/`、`src/desktop/`（插件内核、插槽、搜索、同步、设置窗口）、`docs/architecture/plugins/`、`docs/plugins/`；`gh api` 读 `TixXin/fuyu-plugins` 的 `index.v3.json`（2026-12-10T18:12Z 生成）；联网读了 Raycast、Alfred、PowerToys、Flow Launcher、uTools、ZTools、Quicker、VS Code、Obsidian、Homebrew Bundle、winget configure 的官方文档（见文末来源）。相关任务：无（等用户定，见末尾「建议的任务」）。
+> 日期：2026-12-10。问题：站在第三方插件作者的位置，对照 Raycast、uTools、PowerToys Command Palette、Alfred、VS Code、Obsidian 这些成熟生态，第 3 版插件平台离「万物皆插件、新电脑第一个装浮屿、靠插件配齐整机工作流」还差什么，按什么顺序补。范围：仓库 `packages/plugin-*`、`packages/create-plugin`、`plugins/v3/official/`、`src/desktop/`（插件内核、插槽、搜索、同步、设置窗口）、`docs/architecture/plugins/`、`docs/plugins/`；`gh api` 读 `TixXin/fuyu-plugins` 的 `index.v3.json`（2026-12-10T18:12Z 生成）；联网读了 Raycast、Alfred、PowerToys、Flow Launcher、uTools、ZTools、Quicker、VS Code、Obsidian、Homebrew Bundle、winget configure 的官方文档（见文末来源）。相关任务：E119（#1904）。
 >
 > 已有的调研只引用不重复：[同类插件架构](plugin-architectures.md)（清单字段）、[同权插件的安全](plugin-security.md)、[插件开发调试](plugin-dev-debugging.md)、[插件窗口](plugin-windows.md)、[市场精选](plugin-market-curation.md)、[单插件内存](per-plugin-memory-monitoring.md)、[桌面组件 SDK](desktop-widget-sdk-and-market.md)。
 
@@ -277,7 +277,9 @@ ctx.commands.onAction("bookmarks.search", async ({ item, action }) => ({ push: {
 7. **付费和分成。** 推荐近期只做赞助按钮，分成放长期，先不碰支付。
 8. **新服务的名字和版本。** `selection/v1`、`windows.manage/v1`、`notifications/v1`、`input/v1`、`mcp.client/v1`、`commands/v1` 加 `view` / `action`。改服务定义是公共定义，要指定一个会话负责。
 
-## 八、建议的任务（等用户定，没有 `pnpm tasks add`）
+## 八、建议的任务
+
+> 2026-12-10 用户定：第七节 8 个取舍点都按推荐来，已建父任务 E119（#1904），下表第 N 行就是子任务 E119.N（#1905–#1928）；另加 E119.25（#1929）：E119.1 修复时发现 `plugin-config/v1` 的 `changed` 事件会广播给所有连接。第 22 行在建任务时并进了 S8、S9。
 
 建议开一个父任务「插件平台：新电脑必装路线」，下面挂这些子任务。顺序就是建议的先后，同一档里没有依赖的可以并行。
 
