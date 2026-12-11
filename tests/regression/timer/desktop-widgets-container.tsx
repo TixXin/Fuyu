@@ -8,6 +8,7 @@ import { DESKTOP_RESIZE_DIRECTIONS } from "../../../src/desktop/ui/features/desk
 import { desktopWidgetSlot } from "../../../src/desktop/ui/windows/desktop-widgets/desktopWidgetSlot";
 import { until } from "../shared/pollUntil";
 import { runDesktopWidgetArrangeChecks } from "./desktop-widgets-arrange";
+import { runDesktopWidgetBoundsChecks } from "./desktop-widgets-bounds";
 import { runDesktopWidgetOverlayChecks } from "./desktop-widgets-overlay";
 
 type CheckFn = (condition: unknown, label: string) => void;
@@ -183,4 +184,5 @@ export async function runDesktopWidgetContainerChecks({
   }
   await runDesktopWidgetOverlayChecks({ stage, stored, rectHistory, check });
   await runDesktopWidgetArrangeChecks({ stage, stored, check });
+  await runDesktopWidgetBoundsChecks({ stage, stored, check });
 }

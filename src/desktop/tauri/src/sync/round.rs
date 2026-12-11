@@ -265,7 +265,7 @@ impl Round<'_> {
             }
         }
         let pushed = self.push(kind, &merged, cipher)?;
-        if let Err(error) = base::save(self.state_dir, kind.name(), &merged) {
+        if let Err(error) = base::save(self.state_dir, kind.name(), &category.base(&merged)) {
             return Ok(Outcome::Failed(error));
         }
         Ok(Outcome::Synced { changed_local, pushed })
@@ -314,6 +314,11 @@ impl Round<'_> {
         let mut outcomes = Vec::new();
         for category in categories.iter_mut() {
             let kind = category.kind();
+            if kind.needs_encryption() && matches!(cipher, Cipher::Plain) {
+                let _ = self.backend.delete(&layout::category_path(&self.me.device_id, kind.name()));
+                outcomes.push((kind, Outcome::NotReady));
+                continue;
+            }
             let outcome = match self.sync_one(&mut **category, &others, &cipher, &mut state, &mut skipped) {
                 Ok(outcome) => outcome,
                 Err(BackendError::Unavailable(message)) => return RoundResult::FolderMissing(message),

@@ -5,6 +5,7 @@ import { useBackgroundUpdateCheck } from "../useBackgroundUpdateCheck";
 import { useIslandAutoUpdate } from "../useIslandAutoUpdate";
 import { useOnboardingBundle } from "../useOnboardingBundle";
 import { usePluginRosterSync } from "../usePluginRosterSync";
+import { usePluginStorageSync } from "../usePluginStorageSync";
 import { OWNER } from "./owner";
 import { useUpdateContributions } from "./updateIsland";
 
@@ -23,6 +24,7 @@ function UpdaterRunner({ mode, openSettings }: RunnerProps) {
   useIslandAutoUpdate({ mode, agentsBusy: useSyncExternalStore(islandContributions.subscribe, agentsBusy, agentsBusy) });
   useUpdateContributions(openUpdates);
   usePluginRosterSync();
+  usePluginStorageSync();
   useOnboardingBundle();
   return null;
 }

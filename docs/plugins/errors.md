@@ -318,7 +318,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `system-control-write-permission`
 
-源码在使用 `system-control/v1` 的同时调用了音频、亮度、防休眠或应用/内存写方法，但 `fuyu.permissions` 没声明对应的 `"system:audio"` / `"system:display"` / `"system:power"` / `"system:apps"`（告警）。补齐对应写权限（与 `"system:read"` 一起）。
+源码在使用 `system-control/v1` 的同时调用了音频、亮度、防休眠和电源、应用/内存或蓝牙 Wi-Fi 的写方法，但 `fuyu.permissions` 没声明对应的 `"system:audio"` / `"system:display"` / `"system:power"` / `"system:apps"` / `"system:radio"`（告警）。补齐对应写权限（与 `"system:read"` 一起）。
 
 ### `computer-control-inject`
 
@@ -331,6 +331,14 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `computer-control-act-permission`
 
 源码在使用 `computer-control/v1` 的同时调用了 `act()`，但 `fuyu.permissions` 没声明 `"computer:control"`（告警）。补上它（与 `"computer:read"` 一起）；装好后还要用户在插件详情里打开「桌面操控」，只有宿主部分能调用。
+
+### `input-inject`
+
+源码用到了 `inputV1` / `"input/v1"`，但 `fuyu.inject` 里没声明。把 `"input/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `input-permission`
+
+注入或使用了 `input/v1`，但 `fuyu.permissions` 没声明 `"input:simulate"`。模拟打字和按键都要它；装好后默认关，要用户在插件详情里打开「模拟键盘输入」，只有宿主部分能调用，手动安装的插件拿不到。
 
 ### `pointer-monitor-inject`
 

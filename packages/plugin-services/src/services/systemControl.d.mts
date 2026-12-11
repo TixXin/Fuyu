@@ -1,6 +1,7 @@
 import type { ServiceDefinition } from "../define.mjs";
 
-export type SystemControlScope = "audio" | "display" | "power" | "apps";
+export type SystemControlScope = "audio" | "display" | "power" | "apps" | "radio";
+export type SystemPowerAction = "lock" | "sleep" | "displayOff";
 export type SystemControlWriteMethod =
   | "setVolume"
   | "setMuted"
@@ -8,7 +9,9 @@ export type SystemControlWriteMethod =
   | "setBrightness"
   | "setKeepAwake"
   | "launchApp"
-  | "trimMemoryApps";
+  | "trimMemoryApps"
+  | "power"
+  | "setRadio";
 
 export type SystemControlLevels = {
   volume: number | null;
@@ -115,6 +118,29 @@ export type SystemTrimMemoryResult = {
   afterBytes: number;
 };
 
+export type SystemRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+/** One screen; rectangles are in physical pixels on the desktop, `scaleFactor` turns them into logical ones. */
+export type SystemDisplay = {
+  id: string;
+  name: string | null;
+  primary: boolean;
+  bounds: SystemRect;
+  workArea: SystemRect;
+  scaleFactor: number;
+};
+
+/** `null` when the computer has no such radio or Fuyu may not read it (macOS Bluetooth needs Fuyu's Bluetooth permission). */
+export type SystemRadios = {
+  bluetooth: boolean | null;
+  wifi: boolean | null;
+};
+
 export type SystemControlChangeKind = "levels" | "audioOutputs" | "keepAwake";
 
 export type SystemControlMethods = {
@@ -132,6 +158,14 @@ export type SystemControlMethods = {
   setKeepAwake(params: { active: boolean; keepDisplay?: boolean }): SystemKeepAwakeStatus;
   launchApp(params: SystemLaunchAppParams): SystemLaunchAppResult;
   trimMemoryApps(): SystemTrimMemoryResult;
+  /** @since 0.3.17-beta.6 Every screen's rectangle, work area and scale. Needs `system:read`. */
+  displays(): { displays: SystemDisplay[] };
+  /** @since 0.3.17-beta.6 Bluetooth and Wi-Fi on or off. Needs `system:read`. */
+  radios(): SystemRadios;
+  /** @since 0.3.17-beta.6 Locks the screen, sleeps the computer or turns the screens off. Needs `system:power` and the user's switch. */
+  power(params: { action: SystemPowerAction }): { done: true };
+  /** @since 0.3.17-beta.6 Switches Bluetooth and/or Wi-Fi. Needs `system:radio` and the user's switch. */
+  setRadio(params: { bluetooth?: boolean; wifi?: boolean }): SystemRadios;
 };
 
 export type SystemControlEvents = {
@@ -140,6 +174,7 @@ export type SystemControlEvents = {
 
 export declare const SYSTEM_CONTROL_SCOPES: readonly SystemControlScope[];
 export declare const SYSTEM_CONTROL_WRITE_METHODS: readonly SystemControlWriteMethod[];
+export declare const SYSTEM_POWER_ACTIONS: readonly SystemPowerAction[];
 
 /** @since 0.3.17-beta.1 */
 export const systemControlV1: ServiceDefinition<SystemControlMethods, SystemControlEvents, {}>;

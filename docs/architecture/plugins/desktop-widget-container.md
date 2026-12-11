@@ -95,6 +95,8 @@
     - 插件 `requestBounds` 限频（每实例 10 秒最多 10 次），防止高频抖动刷写 `localStorage` 与 Rust 穿透矩形；
     - 任何与现有卡片相交的落点都会被推到最近合法空位，找不到空位则退回原位并返回 `reason: "overlap-rejected"`，保证「所有组件绝不重叠」。
 
+实现记录（2026-12-11，C233 阶段 3 + E116.2）：仲裁器在 `src/desktop/ui/features/desktop-widgets/arrange.ts`，插件请求在 `bounds.ts` 与 `windows/desktop-widgets/useDesktopWidgetBounds.ts`。和上面的差别：被推到空位仍算应用成功，返回 `applied: true, reason: "clamped"`；没声明权限返回 `reason: "permission-undeclared"`；`defaultDimensions` / `defaultAnchor` 只对带 `fresh` 标记的新卡片生效一次。
+
 ---
 
 ### 2.4 需求 4：组件附带悬浮窗（默认隐藏、悬停显示、完整鼠标事件）

@@ -5,7 +5,7 @@ export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
 export type PluginCapabilityKind = "replaces" | "reads" | "controls" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
 export type PluginAbility =
   | "app" | "clipboard" | "paste" | "todos" | "editTodos" | "calendar" | "media" | "playback" | "agents" | "transcripts" | "promptAgents" | "accounts" | "fileShelf"
-  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows";
+  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing";
 
 export type SettingsPluginMarketText = {
   count: (count: number) => string;
@@ -423,13 +423,15 @@ export const zhCN: SettingsPluginMarketText = {
       promptAgents: "给 AI 代理发消息",
       paste: "往当前窗口粘贴文字",
       apps: "打开应用、清理占内存的应用",
-      keepAwake: "让电脑保持唤醒",
+      keepAwake: "让电脑保持唤醒，锁屏、睡眠或关掉屏幕",
       volume: "调音量、换声音输出设备",
       brightness: "调屏幕亮度",
       editTodos: "增改你的待办和笔记",
       playback: "播放、暂停和切歌",
       submitApprovals: "发来要你批准的请求",
       arrangeWindows: "移动、改大小、最小化和分屏别的应用的窗口",
+      radios: "开关蓝牙和 Wi-Fi",
+      typing: "往最前面的应用里打字和按键",
     },
     usesModules: (list) => `通过 Node 模块 ${list}`,
     note: "按插件清单整理。浮屿不会限制插件只做这些。",
@@ -731,13 +733,15 @@ export const en: SettingsPluginMarketText = {
       promptAgents: "send messages to AI agents",
       paste: "paste text into the current window",
       apps: "open apps and free up memory from apps",
-      keepAwake: "keep the computer awake",
+      keepAwake: "keep the computer awake, lock the screen, sleep or turn the screens off",
       volume: "change the volume and sound output",
       brightness: "change screen brightness",
       editTodos: "add and change your to-dos and notes",
       playback: "play, pause and skip tracks",
       submitApprovals: "send you requests to approve",
       arrangeWindows: "move, resize, minimize and snap other apps' windows",
+      radios: "turn Bluetooth and Wi-Fi on or off",
+      typing: "type and press keys in the app in front",
     },
     usesModules: (list) => `Through the Node modules ${list}`,
     note: "Based on the plugin's manifest. Fuyu doesn't limit plugins to just these.",

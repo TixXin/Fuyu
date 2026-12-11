@@ -13,6 +13,7 @@ export * from "./services/clipboard.mjs";
 export * from "./services/clipboardActions.mjs";
 export * from "./services/commands.mjs";
 export * from "./services/computerControl.mjs";
+export * from "./services/input.mjs";
 export * from "./services/fileShelf.mjs";
 export * from "./services/fuyuCountdown.mjs";
 export * from "./services/fuyuMobile.mjs";
@@ -26,6 +27,7 @@ export * from "./services/media.mjs";
 export * from "./services/messages.mjs";
 export * from "./services/mobileGrants.mjs";
 export * from "./services/pluginConfig.mjs";
+export * from "./services/pluginStorage.mjs";
 export * from "./services/pluginWindows.mjs";
 export * from "./services/pointerMonitor.mjs";
 export * from "./services/reminders.mjs";
@@ -64,12 +66,14 @@ export declare const SERVICES: readonly [
   "fuyu.stock/v1",
   "fuyu.weather/v1",
   "fuyu.world-clock/v1",
+  "input/v1",
   "lyrics/v1",
   "market/v1",
   "media/v1",
   "messages/v1",
   "mobile-grants/v1",
   "plugin-config/v1",
+  "plugin-storage/v1",
   "plugin-windows/v1",
   "pointer-monitor/v1",
   "reminders/v1",

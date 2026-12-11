@@ -13,11 +13,13 @@ export interface PluginDesktopWidgetsMeta {
   lockChrome?: boolean;
 }
 
-export type SystemControlWritePermission = "system:audio" | "system:display" | "system:power" | "system:apps";
+export type SystemControlWritePermission = "system:audio" | "system:display" | "system:power" | "system:apps" | "system:radio";
 
 export type PointerMonitorPermission = "pointer:region" | "pointer:global";
 
 export type ComputerControlPermission = "computer:read" | "computer:control";
+
+export type InputPermission = "input:simulate";
 
 export type SelectionPermission = "selection:read";
 
@@ -25,7 +27,9 @@ export type WindowsManagePermission = "windows:read" | "windows:write";
 
 export type NotificationsPermission = "notifications:show";
 
-export type PluginPermission = "approvals:read" | "approvals:decide" | "approvals:submit" | "system:read" | SystemControlWritePermission | PointerMonitorPermission | ComputerControlPermission | SelectionPermission | WindowsManagePermission | NotificationsPermission;
+export type DesktopWidgetPermission = "desktop:bounds";
+
+export type PluginPermission = "approvals:read" | "approvals:decide" | "approvals:submit" | "system:read" | SystemControlWritePermission | PointerMonitorPermission | ComputerControlPermission | InputPermission | SelectionPermission | WindowsManagePermission | NotificationsPermission | DesktopWidgetPermission;
 
 export type MobileSurfaceLevelName = "read" | "write" | "control";
 
@@ -150,9 +154,11 @@ export declare const PLUGIN_KINDS: readonly PluginKind[];
 export declare const DESKTOP_WIDGET_SIZES: readonly DesktopWidgetSizeName[];
 export declare const SYSTEM_WRITE_PERMISSIONS: readonly SystemControlWritePermission[];
 export declare const COMPUTER_PERMISSIONS: readonly ComputerControlPermission[];
+export declare const INPUT_PERMISSIONS: readonly InputPermission[];
 export declare const SELECTION_PERMISSIONS: readonly SelectionPermission[];
 export declare const WINDOWS_PERMISSIONS: readonly WindowsManagePermission[];
 export declare const NOTIFICATION_PERMISSIONS: readonly NotificationsPermission[];
+export declare const DESKTOP_PERMISSIONS: readonly DesktopWidgetPermission[];
 export declare const PERMISSIONS: readonly PluginPermission[];
 export declare const MAX_SCREENSHOTS: number;
 export declare const MOBILE_LEVELS: readonly MobileSurfaceLevelName[];

@@ -12,7 +12,7 @@
 |---|---|---|---|
 | **L0 常规应用** | 现有业务服务（`timers/v1`、`todos/v1` 等）与 UI 插槽 | `fuyu.inject`，随安装生效 | 允许 |
 | **L1 系统只读** | `system-context/v1` 及 `system-control/v1` 只读接口（音量/静音、亮度、音频输出设备、CPU/内存/网速/电池、高内存进程排行、防休眠状态） | `fuyu.permissions: ["system:read"]`，随安装生效，审核标黄 | 允许 |
-| **L2 受控系统写操作** | `system-control/v1` 写接口，按域细分：`system:audio`、`system:display`、`system:power`、`system:apps` | `fuyu.permissions` 声明（须同时含 `system:read`），**安装/更新默认关闭，须在插件详情显式授权**，支持按域撤销、限速与审计 | 拒绝（`forbidden`） |
+| **L2 受控系统写操作** | `system-control/v1` 写接口，按域细分：`system:audio`、`system:display`、`system:power`（含锁屏、睡眠、关屏）、`system:apps`、`system:radio`（蓝牙、Wi-Fi，E119.22）；模拟键盘的 `input/v1` 用 `input:simulate`，同一张授权表的 `input` 作用域 | `fuyu.permissions` 声明（须同时含 `system:read`），**安装/更新默认关闭，须在插件详情显式授权**，支持按域撤销、限速与审计 | 拒绝（`forbidden`） |
 | **L3 自定义 / 硬核系统对接** | 浮屿未内置的小众系统 API、硬件驱动、注册表/提权控制 | 两条合规路径：<br>1. 主宿主 `child_process`（开源审核 + 运行时访问记录）；<br>2. **本地伴生服务（Local Companion）**：独立运行本机服务，小组件仅作轻量 UI 通过 `127.0.0.1` 通信 | 伴生服务无需放开受限宿主 |
 
 ## 二、服务契约与安全护栏

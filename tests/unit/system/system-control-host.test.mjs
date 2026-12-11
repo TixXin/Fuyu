@@ -154,3 +154,37 @@ test("system-control/v1 merges permissions, watches on demand and releases keep-
   host.dispose();
   assert.ok(host.calls.some((call) => call.method === "systemControl.watch" && call.params.watching === false));
 });
+
+test("system-control/v1 power and setRadio need their own write scopes, check params and reach Rust with the caller", async () => {
+  const host = createFakeHost(
+    [
+      makeEntry("@a/power", { permissions: ["system:read", "system:power"] }),
+      makeEntry("@a/radio", { permissions: ["system:read", "system:radio"] }),
+      makeEntry("@a/hand", { permissions: ["system:read", "system:radio"], tier: "restricted" }),
+    ],
+    {
+      "systemControl.grantStatus": () => ({ audio: false, display: false, power: false, apps: false, computer: false, radio: true, input: false }),
+      "systemControl.setRadio": () => ({ bluetooth: false, wifi: true }),
+    },
+  );
+  await assert.rejects(Promise.resolve().then(() => host.impl.power({ action: "lock" }, { plugin: "@a/radio" })), { code: "permission-undeclared" });
+  await assert.rejects(Promise.resolve().then(() => host.impl.power({ action: "shutdown" }, { plugin: "@a/power" })), { code: "bad-params" });
+  await host.impl.power({ action: "displayOff" }, { plugin: "@a/power" });
+  await assert.rejects(Promise.resolve().then(() => host.impl.setRadio({ wifi: true }, { plugin: "@a/power" })), { code: "permission-undeclared" });
+  await assert.rejects(Promise.resolve().then(() => host.impl.setRadio({}, { plugin: "@a/radio" })), { code: "bad-params" });
+  await assert.rejects(Promise.resolve().then(() => host.impl.setRadio({ wifi: "on" }, { plugin: "@a/radio" })), { code: "bad-params" });
+  await assert.rejects(Promise.resolve().then(() => host.impl.setRadio({ wifi: true }, { plugin: "@a/hand" })), { code: "forbidden" });
+  await assert.rejects(Promise.resolve().then(() => host.impl.setRadio({ wifi: true }, { plugin: "@a/radio", window: "island" })), { code: "forbidden" });
+  assert.deepEqual(await host.impl.setRadio({ bluetooth: false }, { plugin: "@a/radio" }), { bluetooth: false, wifi: true });
+  assert.deepEqual(
+    host.calls.filter((call) => call.method === "systemControl.power" || call.method === "systemControl.setRadio"),
+    [
+      { method: "systemControl.power", params: { pluginId: "@a/power", action: "displayOff" } },
+      { method: "systemControl.setRadio", params: { pluginId: "@a/radio", bluetooth: false, wifi: null } },
+    ],
+  );
+  const perm = await host.impl.permissions(null, { plugin: "@a/radio" });
+  assert.equal(perm.declared.radio, true);
+  assert.equal(perm.granted.radio, true);
+  await assert.rejects(Promise.resolve().then(() => host.impl.displays(null, { plugin: "@a/none" })), { code: "permission-undeclared" });
+});

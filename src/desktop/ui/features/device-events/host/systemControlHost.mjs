@@ -1,4 +1,4 @@
-import { systemControlV1 } from "@fuyu/plugin-services";
+import { SYSTEM_POWER_ACTIONS, systemControlV1 } from "@fuyu/plugin-services";
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
@@ -55,6 +55,7 @@ function lookupCaller(ctx, caller) {
       display: isBuiltin || declared.includes("system:display"),
       power: isBuiltin || declared.includes("system:power"),
       apps: isBuiltin || declared.includes("system:apps"),
+      radio: isBuiltin || declared.includes("system:radio"),
     },
   };
 }
@@ -110,7 +111,7 @@ export function provideSystemControlService(ctx) {
         return {
           readDeclared: info.readDeclared,
           declared: { ...info.declared },
-          granted: { audio: false, display: false, power: false, apps: false },
+          granted: { audio: false, display: false, power: false, apps: false, radio: false },
         };
       }
       const status = await call("grantStatus", { pluginId: info.pluginId });
@@ -122,6 +123,7 @@ export function provideSystemControlService(ctx) {
           display: Boolean(info.declared.display && status?.display),
           power: Boolean(info.declared.power && status?.power),
           apps: Boolean(info.declared.apps && status?.apps),
+          radio: Boolean(info.declared.radio && status?.radio),
         },
       };
     },
@@ -211,6 +213,29 @@ export function provideSystemControlService(ctx) {
         throw systemControlError("bad-params", "system-control/v1 launchApp requires exactly one of target or path");
       }
       return call("launchApp", { pluginId: info.pluginId, target, path });
+    },
+    displays: (_params, caller) => {
+      requireRead(ctx, caller, "displays");
+      return call("displays", null);
+    },
+    radios: (_params, caller) => {
+      requireRead(ctx, caller, "radios");
+      return call("radios", null);
+    },
+    power: (params, caller) => {
+      const info = requireWrite(ctx, caller, "power", "power");
+      if (!isObject(params) || !SYSTEM_POWER_ACTIONS.includes(params.action)) {
+        throw systemControlError("bad-params", `system-control/v1 power requires { action: ${SYSTEM_POWER_ACTIONS.join(" | ")} }`);
+      }
+      return call("power", { pluginId: info.pluginId, action: params.action });
+    },
+    setRadio: (params, caller) => {
+      const info = requireWrite(ctx, caller, "radio", "setRadio");
+      const valid = isObject(params) && ["bluetooth", "wifi"].every((field) => params[field] === undefined || typeof params[field] === "boolean");
+      if (!valid || (params.bluetooth === undefined && params.wifi === undefined)) {
+        throw systemControlError("bad-params", "system-control/v1 setRadio requires { bluetooth?: boolean, wifi?: boolean } with at least one");
+      }
+      return call("setRadio", { pluginId: info.pluginId, bluetooth: params.bluetooth ?? null, wifi: params.wifi ?? null });
     },
     trimMemoryApps: (_params, caller) => {
       const info = requireWrite(ctx, caller, "apps", "trimMemoryApps");

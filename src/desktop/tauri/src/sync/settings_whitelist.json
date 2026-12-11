@@ -423,6 +423,7 @@
     "fuyu-battery-prefs": "sync",
     "fuyu-clock-prefs": "sync",
     "fuyu-market-plugins": "byId",
-    "fuyu-actions": "byId"
+    "fuyu-actions": "byId",
+    "fuyu-plugin-storage": "byId"
   }
 }

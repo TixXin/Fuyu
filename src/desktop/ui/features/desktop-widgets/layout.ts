@@ -204,6 +204,7 @@ export function normalizeDesktopWidgetsSettings(raw: unknown): DesktopWidgetsSet
         ...(itemMonitorKey ? { monitorKey: itemMonitorKey } : {}),
         ...(appearance ? { appearance } : {}),
         ...(config ? { config } : {}),
+        ...(item.fresh === true ? { fresh: true as const } : {}),
       });
     }
   } else {
@@ -268,6 +269,7 @@ export function addDesktopWidgetInstance(
     x: pos.x,
     y: pos.y,
     ...(settings.monitorKey ? { monitorKey: settings.monitorKey } : {}),
+    fresh: true,
   };
   return { ...settings, widgets: [...settings.widgets, item] };
 }
@@ -312,7 +314,8 @@ export function updateDesktopWidgetPosition(
     widgets: settings.widgets.map((item) => {
       if (item.id !== instanceId) return item;
       const clamped = clampDesktopWidgetPosition(x, y, item.size, canvasWidth, canvasHeight, item);
-      return { ...item, x: clamped.x, y: clamped.y };
+      const { fresh: _fresh, ...rest } = item;
+      return { ...rest, x: clamped.x, y: clamped.y };
     }),
   };
 }

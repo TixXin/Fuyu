@@ -26,6 +26,9 @@ test("sync starts with no pre-filled folder, primary categories on, clipFavorite
   assert.equal(DEFAULT_ENABLED_CATEGORIES.includes("clipFavorites"), false);
   assert.ok(zhCN.categories.items.clipFavorites.description.startsWith("默认关闭："));
   assert.ok(en.categories.items.clipFavorites.description.startsWith("Off by default:"));
+  assert.equal(DEFAULT_ENABLED_CATEGORIES.includes("pluginSecrets"), false);
+  assert.ok(zhCN.categories.items.pluginSecrets.description.startsWith("默认关闭："));
+  assert.ok(en.categories.items.pluginSecrets.description.startsWith("Off by default:"));
   assert.deepEqual(DEFAULT_SYNC_STATUS.optionalGroups, []);
 });
 
@@ -46,7 +49,8 @@ test("toggling categories and optional groups keeps canonical order without dupl
   const backOn = toggleCategoryList(withoutLinks, "links", true);
   assert.deepEqual(backOn, [...DEFAULT_ENABLED_CATEGORIES]);
   const withClipFav = toggleCategoryList(DEFAULT_ENABLED_CATEGORIES, "clipFavorites", true);
-  assert.deepEqual(withClipFav, [...SYNC_CATEGORY_ITEMS]);
+  assert.deepEqual(withClipFav, ["todos", "snippets", "links", "settings", "presets", "clipFavorites"]);
+  assert.deepEqual(toggleCategoryList(withClipFav, "pluginSecrets", true), [...SYNC_CATEGORY_ITEMS]);
 
   const opt1 = toggleOptionalGroupList([], "updateChannel", true);
   const opt2 = toggleOptionalGroupList(opt1, "translationProvider", true);

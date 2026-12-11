@@ -7,6 +7,7 @@ export const SYNC_CATEGORY_ITEMS: readonly SyncCategory[] = [
   "settings",
   "presets",
   "clipFavorites",
+  "pluginSecrets",
 ];
 
 export const DEFAULT_ENABLED_CATEGORIES: readonly SyncCategory[] = [

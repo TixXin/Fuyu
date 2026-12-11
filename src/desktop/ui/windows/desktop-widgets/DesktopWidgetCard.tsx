@@ -16,7 +16,7 @@ import type {
   DesktopWidgetMaterial,
   DesktopWidgetSize,
 } from "../../features/desktop-widgets/types";
-import type { DesktopWidgetChrome, DesktopWidgetSlotMeta } from "../../features/plugin-kernel/slots";
+import type { DesktopWidgetChrome, DesktopWidgetSlotMeta, DesktopWidgetSlotProps } from "../../features/plugin-kernel/slots";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { useLocale, useTranslation } from "../../i18n";
 import { localizedTitle } from "../../features/plugin-kernel/slotTitle";
@@ -81,6 +81,7 @@ type DesktopWidgetCardProps = {
   onTogglePopover: () => void;
   onPatchAppearance: (patch: Partial<DesktopWidgetAppearance>) => void;
   onPatchConfig: (patch: Record<string, unknown>) => void;
+  requestBounds: DesktopWidgetSlotProps["requestBounds"];
 };
 
 function defaultMaterialFor(meta?: DesktopWidgetSlotMeta): DesktopWidgetMaterial {
@@ -135,6 +136,7 @@ export function DesktopWidgetCard({
   onTogglePopover,
   onPatchAppearance,
   onPatchConfig,
+  requestBounds,
 }: DesktopWidgetCardProps) {
   const { locale } = useLocale();
   const copy = useTranslation().desktopWidgets.canvas;
@@ -331,6 +333,10 @@ export function DesktopWidgetCard({
                 chrome: materialToChrome(material),
                 config: item.config ?? {},
                 updateConfig: onPatchConfig,
+                x,
+                y,
+                locked,
+                requestBounds,
               }}
               select={(items) => items.filter((candidate) => candidate.id === widgetId).slice(0, 1)}
             />

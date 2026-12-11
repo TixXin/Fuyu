@@ -48,13 +48,15 @@ export function createLoader(options) {
 
   async function mountContext(entry) {
     const experimental = Array.isArray(entry.experimental) ? entry.experimental : [];
+    const permissions = Array.isArray(entry.permissions) ? entry.permissions : [];
+    const shared = experimental.length === 0 && permissions.length === 0;
     if (!connectPlugin) {
-      if (experimental.length === 0) {
+      if (shared) {
         await ready;
         return { host: root, inject: baseInject, close: null };
       }
       const isolated = new Context();
-      const tasks = [isolated.plugin(Slots, { registry, experimental }), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
+      const tasks = [isolated.plugin(Slots, { registry, experimental, permissions }), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
       await Promise.all(tasks);
       return {
         host: isolated,
@@ -66,12 +68,12 @@ export function createLoader(options) {
     }
     const scoped = connectPlugin(entry);
     if (!scoped) {
-      if (experimental.length === 0) {
+      if (shared) {
         await ready;
         return { host: root, inject: baseInject, close: null };
       }
       const isolated = new Context();
-      const tasks = [isolated.plugin(Slots, { registry, experimental }), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
+      const tasks = [isolated.plugin(Slots, { registry, experimental, permissions }), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
       await Promise.all(tasks);
       return {
         host: isolated,
@@ -82,7 +84,7 @@ export function createLoader(options) {
       };
     }
     const isolated = new Context();
-    const tasks = [isolated.plugin(Slots, { registry, experimental }), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale)];
+    const tasks = [isolated.plugin(Slots, { registry, experimental, permissions }), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale)];
     const inject = ["slots", "keys", ...appNames, "locale"];
     const pluginBridge = scoped.bridge ?? bridge;
     if (pluginBridge) {

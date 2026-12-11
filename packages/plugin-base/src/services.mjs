@@ -58,6 +58,11 @@ export const pluginConfigV1 = defineService("plugin-config/v1", {
   events: { changed: true },
 });
 
+export const pluginStorageV1 = defineService("plugin-storage/v1", {
+  methods: { list: true, get: true, replace: true },
+  events: { changed: true },
+});
+
 export const secretsV1 = defineService("secrets/v1", {
   methods: { list: true, get: true, set: true, remove: true },
 });

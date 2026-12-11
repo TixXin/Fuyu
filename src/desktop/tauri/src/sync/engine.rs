@@ -16,7 +16,7 @@ use super::{
     backend_folder::FolderBackend,
     base,
     categories::{
-        clip_favorites::ClipFavorites, links::Links, settings, snippets::Snippets, todos::Todos,
+        clip_favorites::ClipFavorites, links::Links, plugin_secrets::PluginSecrets, settings, snippets::Snippets, todos::Todos,
         Category,
     },
     clock,
@@ -319,13 +319,15 @@ impl Engine {
         let mut presets =
             settings::Settings::new(self.app.clone(), settings::Part::Presets, device, groups);
         let mut clip_favorites = ClipFavorites::new(device);
-        let all: [&mut dyn Category; 6] = [
+        let mut plugin_secrets = PluginSecrets::new(&self.data_home, &state_dir);
+        let all: [&mut dyn Category; 7] = [
             &mut todos,
             &mut snippets,
             &mut links,
             &mut settings_part,
             &mut presets,
             &mut clip_favorites,
+            &mut plugin_secrets,
         ];
         let (mut enabled, disabled): (Vec<&mut dyn Category>, Vec<&mut dyn Category>) =
             all.into_iter().partition(|category| config.enabled(category.kind()));
@@ -463,6 +465,7 @@ pub(crate) fn configure(
         webdav: previous.webdav.clone(),
         categories,
         optional_groups,
+        plugin_secrets: false,
     }
     .normalized();
     apply_saved_config(engine, &previous, next)
@@ -478,6 +481,7 @@ pub(crate) fn configure_lan(categories: Vec<SyncCategory>, optional_groups: Vec<
         webdav: previous.webdav.clone(),
         categories,
         optional_groups,
+        plugin_secrets: false,
     }
     .normalized();
     let device_id = device::id().map_err(UserError::from)?;
@@ -544,6 +548,7 @@ pub(crate) fn configure_webdav(
         }),
         categories,
         optional_groups,
+        plugin_secrets: false,
     }
     .normalized();
     apply_saved_config(engine, &previous, next)
@@ -600,6 +605,7 @@ pub(crate) fn stop(forget_webdav: bool) -> Result<SyncStatus, UserError> {
         },
         categories: previous.categories.clone(),
         optional_groups: previous.optional_groups.clone(),
+        plugin_secrets: previous.plugin_secrets,
     }
     .normalized();
     apply_saved_config(engine, &previous, next)

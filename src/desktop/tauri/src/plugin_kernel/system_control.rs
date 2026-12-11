@@ -36,6 +36,8 @@ pub(crate) struct HostSystemGrantStatus {
     pub(super) power: bool,
     pub(super) apps: bool,
     pub(super) computer: bool,
+    pub(super) radio: bool,
+    pub(super) input: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -162,7 +164,7 @@ fn is_stale(slot: &mut WatchSlot, connection_id: Option<u64>, seq: Option<u64>) 
     false
 }
 
-fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
+pub(super) fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
     let trimmed = plugin_id.trim();
     if grants::valid_plugin_id(trimmed) {
         Ok(trimmed)
@@ -171,12 +173,16 @@ fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
     }
 }
 
+pub(super) fn app() -> Option<&'static AppHandle> {
+    APP.get()
+}
+
 pub(super) fn with_grants<T>(read: impl FnOnce(&mut GrantStore) -> T) -> T {
     let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
     read(&mut store)
 }
 
-fn check_write_permission(
+pub(super) fn check_write_permission(
     plugin_id: &str,
     scope: SystemControlScope,
     action: &str,
@@ -198,7 +204,7 @@ fn check_write_permission(
         })
 }
 
-fn record_outcome(
+pub(super) fn record_outcome(
     plugin_id: &str,
     scope: SystemControlScope,
     action: &str,
@@ -279,8 +285,8 @@ pub fn get_plugin_system_audit(
 fn host_grant_status(plugin_id: String) -> Result<HostSystemGrantStatus, ServeError> {
     let plugin_id = require_plugin_id(&plugin_id)?;
     let store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-    let [audio, display, power, apps, computer] = store.scopes_of(plugin_id);
-    Ok(HostSystemGrantStatus { audio, display, power, apps, computer })
+    let [audio, display, power, apps, computer, radio, input] = store.scopes_of(plugin_id);
+    Ok(HostSystemGrantStatus { audio, display, power, apps, computer, radio, input })
 }
 
 #[host_service("systemControl.clearGrant")]

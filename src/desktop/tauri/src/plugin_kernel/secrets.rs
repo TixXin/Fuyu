@@ -29,13 +29,13 @@ pub(crate) struct PluginSecretValue {
     value: Option<String>,
 }
 
-pub(super) trait Vault {
+pub(crate) trait Vault {
     fn get(&self, service: &str, name: &str) -> Result<Option<String>, String>;
     fn set(&self, service: &str, name: &str, value: &str) -> Result<(), String>;
     fn delete(&self, service: &str, name: &str) -> Result<(), String>;
 }
 
-pub(super) struct SystemVault;
+pub(crate) struct SystemVault;
 
 impl Vault for SystemVault {
     fn get(&self, service: &str, name: &str) -> Result<Option<String>, String> {
@@ -86,7 +86,7 @@ fn check_name(method: &str, name: &str) -> Result<(), ServeError> {
     }
 }
 
-pub(super) fn service_of(plugin: &str) -> String {
+pub(crate) fn service_of(plugin: &str) -> String {
     crate::dev_lane::service(&format!("{SERVICE_PREFIX}{plugin}"))
 }
 
@@ -123,6 +123,12 @@ fn write_index(method: &str, home: &Path, mut index: Map<String, Value>, plugin:
     crate::fs_write::replace_file(&home.join(INDEX_FILE), format!("{text}\n").as_bytes()).map_err(|error| ServeError::new("failed", format!("{method}: could not write {INDEX_FILE}: {error}")))
 }
 
+pub(crate) fn names_by_plugin(home: &Path) -> Vec<(String, Vec<String>)> {
+    let _guard = lock();
+    let index = read_index(home);
+    index.keys().filter(|plugin| check_plugin("pluginKernel.secretList", plugin).is_ok()).map(|plugin| (plugin.clone(), names_in(&index, plugin))).collect()
+}
+
 pub(super) fn list_in(home: &Path, plugin: &str) -> Result<PluginSecretNames, ServeError> {
     check_plugin("pluginKernel.secretList", plugin)?;
     let _guard = lock();
@@ -137,7 +143,7 @@ pub(super) fn get_in(vault: &dyn Vault, plugin: &str, name: &str) -> Result<Plug
     Ok(PluginSecretValue { value })
 }
 
-pub(super) fn set_in(home: &Path, vault: &dyn Vault, plugin: &str, name: &str, value: &str) -> Result<PluginSecretNames, ServeError> {
+pub(crate) fn set_in(home: &Path, vault: &dyn Vault, plugin: &str, name: &str, value: &str) -> Result<PluginSecretNames, ServeError> {
     const METHOD: &str = "pluginKernel.secretSet";
     check_plugin(METHOD, plugin)?;
     check_name(METHOD, name)?;
@@ -159,7 +165,7 @@ pub(super) fn set_in(home: &Path, vault: &dyn Vault, plugin: &str, name: &str, v
     Ok(PluginSecretNames { names })
 }
 
-pub(super) fn remove_in(home: &Path, vault: &dyn Vault, plugin: &str, name: &str) -> Result<PluginSecretNames, ServeError> {
+pub(crate) fn remove_in(home: &Path, vault: &dyn Vault, plugin: &str, name: &str) -> Result<PluginSecretNames, ServeError> {
     const METHOD: &str = "pluginKernel.secretRemove";
     check_plugin(METHOD, plugin)?;
     check_name(METHOD, name)?;

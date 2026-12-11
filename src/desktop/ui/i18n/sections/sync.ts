@@ -89,6 +89,7 @@ export type SyncText = {
     footnote: string;
     states: Record<CategoryState, string>;
     items: Record<SyncCategory, { title: string; description: string; hint: string }>;
+    needsEncryption: string;
   };
   optional: {
     groupTitle: string;
@@ -288,7 +289,13 @@ export const zhCN: SyncText = {
         description: "默认关闭：仅按正文哈希去重合并已收藏的纯文本与备注；打码、密钥特征、隐私排除格式及图片均留在本机。",
         hint: "只同步收藏的纯文本，图片和打码的留在本机",
       },
+      pluginSecrets: {
+        title: "插件密钥",
+        description: "默认关闭：插件存在系统凭据里的 API Key、令牌，开了端到端加密才同步，用同步加密口令加密后上传。",
+        hint: "只在开了端到端加密时同步，经同步加密口令加密",
+      },
     },
+    needsEncryption: "先在下面打开端到端加密才能同步插件密钥",
   },
   optional: {
     groupTitle: "可选同步",
@@ -538,7 +545,13 @@ export const en: SyncText = {
         description: "Off by default: deduplicates favorited text entries by content hash; masked, secret, private-format and image entries stay local.",
         hint: "Favorited text only; images and masked items stay local",
       },
+      pluginSecrets: {
+        title: "Plugin secrets",
+        description: "Off by default: the API keys and tokens plugins keep in the system credential store sync only with end-to-end encryption on, sealed with your sync passphrase.",
+        hint: "Only with end-to-end encryption, sealed with your sync passphrase",
+      },
     },
+    needsEncryption: "Turn on end-to-end encryption below to sync plugin secrets",
   },
   optional: {
     groupTitle: "Optional sync",

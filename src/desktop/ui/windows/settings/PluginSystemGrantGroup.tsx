@@ -16,8 +16,8 @@ import type { PluginStatus } from "./usePluginHostStatus";
 import "./PluginsSettingsPage.css";
 import "./PluginDetailModal.css";
 
-const ALL_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps", "computer", "windows-read", "windows-write"];
-const SCOPE_PERMISSIONS: Partial<Record<SystemControlScope, string>> = { computer: "computer:control", "windows-read": "windows:read", "windows-write": "windows:write" };
+const ALL_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps", "radio", "computer", "input", "windows-read", "windows-write"];
+const SCOPE_PERMISSIONS: Partial<Record<SystemControlScope, string>> = { computer: "computer:control", input: "input:simulate", "windows-read": "windows:read", "windows-write": "windows:write" };
 const scopePermission = (scope: SystemControlScope) => SCOPE_PERMISSIONS[scope] ?? `system:${scope}`;
 
 export function PluginSystemGrantGroup({ plugin, title }: { plugin: PluginStatus; title: string }) {

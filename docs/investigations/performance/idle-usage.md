@@ -183,3 +183,13 @@ Cursor 读取器原来每秒把三个 SQLite 库整表读一遍（`state.vscdb` 
 | `side-dock-hover` / `foreground-fullscreen`（代码审查同胞项） | — | 侧边翼每 36 ms 调 4–5 次主线程窗口查询；全屏检测线程未命名且每 800 ms 重复取 `hwnd` / 窗口几何 | 侧边翼在 `EdgeRuntime` 缓存窗口矩形与可见性；全屏检测命名 `foreground-fullscreen` 并复用缓存的 `hwnd` / 主窗口帧 |
 
 采样中另外的 `tokio-rt-worker` 活跃样本来自设置页开启时的 `get_app_usage`（`proc_pidinfo` + `responsibility_get_pid_responsible_for_pid`）及本机活跃代理会话的 `list_agent_sessions`（D153 已在全闲置时放慢到 3 s）。Windows 侧装入含本次提交的新版后收起闲置 CPU 前后对比留作实测清单在 winrel 补测。
+
+## Windows 0.3.17 低刷新环境复测（C191.6，2026-12-11）
+
+同一台 `winrel`，装 `0.3.17-beta.5`，这次没有接实体屏，只有 AskLink 虚拟屏（1920×1080）。岛收起、设置关闭、没配 AI 模型、快问和截图问 AI 都没用；装着 6 个官方插件（天气、世界时钟、正在播放、待办摘要、待办进度环、系统监控），QQ 和微信消息来源开着；同机还跑着安卓模拟器。按 `IdleMem` 口径（`PrivateMemorySize64`、工作集、整棵进程树累计 CPU）采样 60 秒：
+
+| 进程数 | CPU（单核） | 私有内存 | 工作集 |
+|---|---|---|---|
+| 13（主进程 1、WebView2 8、node 1、辅助 powershell 1、conhost 2） | **7.5%** | 573 MB（WebView2 394.9、node 74.7、辅助 powershell 69.4、主进程 35.3、conhost 2.3） | 938 MB |
+
+和 12-07 高刷主力机（3840×2160 @ 120 Hz、5 个运行中 Agent 会话）比：私有内存差不多（578.5 → 573 MB），CPU 从 39.2% 降到 7.5%，说明那边的 CPU 主要花在高刷新率下的动画和运行中会话上，收起闲置本身不重。辅助 powershell（69 MB）是「系统监控」插件经插件宿主拉起的常驻读数进程（读 GPU、网络、电池等），停用这个插件就没有。

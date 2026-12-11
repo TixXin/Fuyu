@@ -272,3 +272,14 @@ test("a plugin whose required plugins are missing, off or too old waits, and sta
   assert.ok(await until(() => byId(host, "@ann/use")?.state === "waiting"), "removing the required plugin holds the one that needs it");
   assert.deepEqual(byId(host, "@ann/use").blocked.missing, [{ id: "@ann/give", range: "^1.2.0", found: null, off: false }]);
 });
+
+test("window code carries the window-side permissions its manifest declares, and only those", async () => {
+  const made = space({
+    "data/plugins.yml": '- id: "@ann/pin"\n  source: manual\n',
+    "data/packages/@ann/pin/package.json": manifest("@ann/pin", { client: { island: "island.js" }, permissions: ["desktop:bounds", "system:read"] }),
+    "data/packages/@ann/pin/island.js": "export default () => {};\n",
+  });
+  const host = await open(made);
+  const [client] = host.clients("island");
+  assert.deepEqual(client.permissions, ["desktop:bounds"]);
+});

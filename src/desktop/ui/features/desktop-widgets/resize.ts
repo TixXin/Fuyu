@@ -129,8 +129,10 @@ export function updateDesktopWidgetRect(
 
   return {
     ...settings,
-    widgets: settings.widgets.map((item) =>
-      item.id === instanceId ? { ...item, x: nextX, y: nextY, width: nextW, height: nextH } : item,
-    ),
+    widgets: settings.widgets.map((item) => {
+      if (item.id !== instanceId) return item;
+      const { fresh: _fresh, ...rest } = item;
+      return { ...rest, x: nextX, y: nextY, width: nextW, height: nextH };
+    }),
   };
 }

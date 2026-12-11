@@ -252,6 +252,26 @@
                   </span>
                 </label>
               </div>
+              <div class="settings-row sync-tile" data-search-hint="只在开了端到端加密时同步，经同步加密口令加密">
+                <label class="sync-tile__main" for="_id7_" title="默认关闭：插件存在系统凭据里的 API Key、令牌，开了端到端加密才同步，用同步加密口令加密后上传。">
+                  <input class="sync-tile__box" id="_id7_" type="checkbox">
+                  <span class="settings-row__text sync-tile__text">
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        插件密钥
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
+                    </span>
+                  </span>
+                  <span class="sync-badge sync-badge--muted">
+                    已关闭
+                  </span>
+                </label>
+              </div>
             </div>
           </div>
           <div class="settings-group__footer">
@@ -384,30 +404,8 @@
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
-                        <label class="settings-row__title" for="_id7_">
-                          AI 服务与模型选择
-                        </label>
-                        <span class="settings-info-hint">
-                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
-                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                          </button>
-                        </span>
-                      </span>
-                    </div>
-                    <div class="settings-row__control">
-                      <span class="settings-switch">
-                        <input id="_id7_" role="switch" type="checkbox">
-                        <span aria-hidden="true" class="settings-switch__track"></span>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <div class="settings-row" data-search-hint="默认关闭：键盘布局、麦克风与系统声音捕获能力因电脑和系统而异。">
-                  <div class="settings-row__main">
-                    <div class="settings-row__text">
-                      <span class="settings-row__heading">
                         <label class="settings-row__title" for="_id8_">
-                          PrtSc 接管与录屏参数
+                          AI 服务与模型选择
                         </label>
                         <span class="settings-info-hint">
                           <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
@@ -424,12 +422,12 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row" data-search-hint="默认关闭：外放/耳机音量习惯不同，且自定义音效包可能未在另一台电脑安装。">
+                <div class="settings-row" data-search-hint="默认关闭：键盘布局、麦克风与系统声音捕获能力因电脑和系统而异。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
                         <label class="settings-row__title" for="_id9_">
-                          Agent 提示音量与音效包
+                          PrtSc 接管与录屏参数
                         </label>
                         <span class="settings-info-hint">
                           <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
@@ -446,12 +444,12 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row" data-search-hint="默认关闭：多台电脑同时开启推送会导致同一条提醒重复发到手机。">
+                <div class="settings-row" data-search-hint="默认关闭：外放/耳机音量习惯不同，且自定义音效包可能未在另一台电脑安装。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
                         <label class="settings-row__title" for="_id10_">
-                          手机推送开关与通道
+                          Agent 提示音量与音效包
                         </label>
                         <span class="settings-info-hint">
                           <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
@@ -468,12 +466,12 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row" data-search-hint="默认关闭：授权码保存在本机钥匙串中，同步过去后仍需在当地重新授权登录。">
+                <div class="settings-row" data-search-hint="默认关闭：多台电脑同时开启推送会导致同一条提醒重复发到手机。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
                         <label class="settings-row__title" for="_id11_">
-                          邮箱账号列表（不含密码）
+                          手机推送开关与通道
                         </label>
                         <span class="settings-info-hint">
                           <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
@@ -490,12 +488,12 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row" data-search-hint="默认关闭：收起条和展开页面可能包含仅在某一台电脑安装的第三方插件或平台专属项。">
+                <div class="settings-row" data-search-hint="默认关闭：授权码保存在本机钥匙串中，同步过去后仍需在当地重新授权登录。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
                         <label class="settings-row__title" for="_id12_">
-                          收起条项目、展开页面的顺序和自定义面板
+                          邮箱账号列表（不含密码）
                         </label>
                         <span class="settings-info-hint">
                           <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
@@ -512,12 +510,12 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row" data-search-hint="默认关闭：便于在一台电脑尝鲜测试版，另一台主力机保持稳定版。">
+                <div class="settings-row" data-search-hint="默认关闭：收起条和展开页面可能包含仅在某一台电脑安装的第三方插件或平台专属项。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
                         <label class="settings-row__title" for="_id13_">
-                          更新通道（稳定版 / 测试版）
+                          收起条项目、展开页面的顺序和自定义面板
                         </label>
                         <span class="settings-info-hint">
                           <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
@@ -529,6 +527,28 @@
                     <div class="settings-row__control">
                       <span class="settings-switch">
                         <input id="_id13_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search-hint="默认关闭：便于在一台电脑尝鲜测试版，另一台主力机保持稳定版。">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id14_">
+                          更新通道（稳定版 / 测试版）
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input id="_id14_" role="switch" type="checkbox">
                         <span aria-hidden="true" class="settings-switch__track"></span>
                       </span>
                     </div>
@@ -855,8 +875,8 @@
           <div class="settings-group__card">
             <div class="sync-tiles">
               <div class="settings-row sync-tile sync-tile--on" data-search-hint="按条合并，同一天两边都改留冲突副本">
-                <label class="sync-tile__main" for="_id14_" title="按条合并待办与项目标签；同一天的每日笔记若两端同时改动会保留冲突副本。">
-                  <input checked="" class="sync-tile__box" id="_id14_" type="checkbox">
+                <label class="sync-tile__main" for="_id15_" title="按条合并待办与项目标签；同一天的每日笔记若两端同时改动会保留冲突副本。">
+                  <input checked="" class="sync-tile__box" id="_id15_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
                     <span class="settings-row__heading sync-tile__heading">
                       <span class="settings-row__title sync-tile__name">
@@ -875,8 +895,8 @@
                 </label>
               </div>
               <div class="settings-row sync-tile sync-tile--on" data-search-hint="常用语和 AI 提示词模板">
-                <label class="sync-tile__main" for="_id15_" title="剪贴板里的常用语与 AI 提示词模板。">
-                  <input checked="" class="sync-tile__box" id="_id15_" type="checkbox">
+                <label class="sync-tile__main" for="_id16_" title="剪贴板里的常用语与 AI 提示词模板。">
+                  <input checked="" class="sync-tile__box" id="_id16_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
                     <span class="settings-row__heading sync-tile__heading">
                       <span class="settings-row__title sync-tile__name">
@@ -895,8 +915,8 @@
                 </label>
               </div>
               <div class="settings-row sync-tile sync-tile--on sync-tile--error" data-search-hint="收藏的网址和顺序">
-                <label class="sync-tile__main" for="_id16_" title="剪贴板收藏的常用网址与排列顺序。">
-                  <input checked="" class="sync-tile__box" id="_id16_" type="checkbox">
+                <label class="sync-tile__main" for="_id17_" title="剪贴板收藏的常用网址与排列顺序。">
+                  <input checked="" class="sync-tile__box" id="_id17_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
                     <span class="settings-row__heading sync-tile__heading">
                       <span class="settings-row__title sync-tile__name">
@@ -918,8 +938,8 @@
                 </p>
               </div>
               <div class="settings-row sync-tile sync-tile--on" data-search-hint="按白名单同步配色、行为和偏好">
-                <label class="sync-tile__main" for="_id17_" title="按白名单同步配色、行为与功能偏好；各功能总开关仅在首次并入时带入。">
-                  <input checked="" class="sync-tile__box" id="_id17_" type="checkbox">
+                <label class="sync-tile__main" for="_id18_" title="按白名单同步配色、行为与功能偏好；各功能总开关仅在首次并入时带入。">
+                  <input checked="" class="sync-tile__box" id="_id18_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
                     <span class="settings-row__heading sync-tile__heading">
                       <span class="settings-row__title sync-tile__name">
@@ -938,8 +958,8 @@
                 </label>
               </div>
               <div class="settings-row sync-tile sync-tile--on" data-search-hint="去掉显示器、尺寸这些本机的字段">
-                <label class="sync-tile__main" for="_id18_" title="已保存的外观样式预设（自动剔除显示器与尺寸等设备字段）。">
-                  <input checked="" class="sync-tile__box" id="_id18_" type="checkbox">
+                <label class="sync-tile__main" for="_id19_" title="已保存的外观样式预设（自动剔除显示器与尺寸等设备字段）。">
+                  <input checked="" class="sync-tile__box" id="_id19_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
                     <span class="settings-row__heading sync-tile__heading">
                       <span class="settings-row__title sync-tile__name">
@@ -958,8 +978,8 @@
                 </label>
               </div>
               <div class="settings-row sync-tile sync-tile--on" data-search-hint="只同步收藏的纯文本，图片和打码的留在本机">
-                <label class="sync-tile__main" for="_id19_" title="默认关闭：仅按正文哈希去重合并已收藏的纯文本与备注；打码、密钥特征、隐私排除格式及图片均留在本机。">
-                  <input class="sync-tile__box" id="_id19_" type="checkbox">
+                <label class="sync-tile__main" for="_id20_" title="默认关闭：仅按正文哈希去重合并已收藏的纯文本与备注；打码、密钥特征、隐私排除格式及图片均留在本机。">
+                  <input class="sync-tile__box" id="_id20_" type="checkbox">
                   <span class="settings-row__text sync-tile__text">
                     <span class="settings-row__heading sync-tile__heading">
                       <span class="settings-row__title sync-tile__name">
@@ -974,6 +994,26 @@
                   </span>
                   <span class="sync-badge sync-badge--ok">
                     已同步
+                  </span>
+                </label>
+              </div>
+              <div class="settings-row sync-tile" data-search-hint="只在开了端到端加密时同步，经同步加密口令加密">
+                <label class="sync-tile__main" for="_id21_" title="默认关闭：插件存在系统凭据里的 API Key、令牌，开了端到端加密才同步，用同步加密口令加密后上传。">
+                  <input class="sync-tile__box" id="_id21_" type="checkbox">
+                  <span class="settings-row__text sync-tile__text">
+                    <span class="settings-row__heading sync-tile__heading">
+                      <span class="settings-row__title sync-tile__name">
+                        插件密钥
+                      </span>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
+                    </span>
+                  </span>
+                  <span class="sync-badge sync-badge--muted">
+                    已关闭
                   </span>
                 </label>
               </div>
@@ -1101,52 +1141,8 @@
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
-                        <label class="settings-row__title" for="_id20_">
-                          AI 服务与模型选择
-                        </label>
-                        <span class="settings-info-hint">
-                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
-                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                          </button>
-                        </span>
-                      </span>
-                    </div>
-                    <div class="settings-row__control">
-                      <span class="settings-switch">
-                        <input id="_id20_" role="switch" type="checkbox">
-                        <span aria-hidden="true" class="settings-switch__track"></span>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <div class="settings-row" data-search-hint="默认关闭：键盘布局、麦克风与系统声音捕获能力因电脑和系统而异。">
-                  <div class="settings-row__main">
-                    <div class="settings-row__text">
-                      <span class="settings-row__heading">
-                        <label class="settings-row__title" for="_id21_">
-                          PrtSc 接管与录屏参数
-                        </label>
-                        <span class="settings-info-hint">
-                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
-                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                          </button>
-                        </span>
-                      </span>
-                    </div>
-                    <div class="settings-row__control">
-                      <span class="settings-switch">
-                        <input id="_id21_" role="switch" type="checkbox">
-                        <span aria-hidden="true" class="settings-switch__track"></span>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <div class="settings-row" data-search-hint="默认关闭：外放/耳机音量习惯不同，且自定义音效包可能未在另一台电脑安装。">
-                  <div class="settings-row__main">
-                    <div class="settings-row__text">
-                      <span class="settings-row__heading">
                         <label class="settings-row__title" for="_id22_">
-                          Agent 提示音量与音效包
+                          AI 服务与模型选择
                         </label>
                         <span class="settings-info-hint">
                           <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
@@ -1163,12 +1159,12 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row" data-search-hint="默认关闭：多台电脑同时开启推送会导致同一条提醒重复发到手机。">
+                <div class="settings-row" data-search-hint="默认关闭：键盘布局、麦克风与系统声音捕获能力因电脑和系统而异。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
                         <label class="settings-row__title" for="_id23_">
-                          手机推送开关与通道
+                          PrtSc 接管与录屏参数
                         </label>
                         <span class="settings-info-hint">
                           <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
@@ -1185,12 +1181,12 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row" data-search-hint="默认关闭：授权码保存在本机钥匙串中，同步过去后仍需在当地重新授权登录。">
+                <div class="settings-row" data-search-hint="默认关闭：外放/耳机音量习惯不同，且自定义音效包可能未在另一台电脑安装。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
                         <label class="settings-row__title" for="_id24_">
-                          邮箱账号列表（不含密码）
+                          Agent 提示音量与音效包
                         </label>
                         <span class="settings-info-hint">
                           <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
@@ -1207,12 +1203,12 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row" data-search-hint="默认关闭：收起条和展开页面可能包含仅在某一台电脑安装的第三方插件或平台专属项。">
+                <div class="settings-row" data-search-hint="默认关闭：多台电脑同时开启推送会导致同一条提醒重复发到手机。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
                         <label class="settings-row__title" for="_id25_">
-                          收起条项目、展开页面的顺序和自定义面板
+                          手机推送开关与通道
                         </label>
                         <span class="settings-info-hint">
                           <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
@@ -1229,12 +1225,12 @@
                     </div>
                   </div>
                 </div>
-                <div class="settings-row" data-search-hint="默认关闭：便于在一台电脑尝鲜测试版，另一台主力机保持稳定版。">
+                <div class="settings-row" data-search-hint="默认关闭：授权码保存在本机钥匙串中，同步过去后仍需在当地重新授权登录。">
                   <div class="settings-row__main">
                     <div class="settings-row__text">
                       <span class="settings-row__heading">
                         <label class="settings-row__title" for="_id26_">
-                          更新通道（稳定版 / 测试版）
+                          邮箱账号列表（不含密码）
                         </label>
                         <span class="settings-info-hint">
                           <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
@@ -1246,6 +1242,50 @@
                     <div class="settings-row__control">
                       <span class="settings-switch">
                         <input id="_id26_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search-hint="默认关闭：收起条和展开页面可能包含仅在某一台电脑安装的第三方插件或平台专属项。">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id27_">
+                          收起条项目、展开页面的顺序和自定义面板
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input id="_id27_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search-hint="默认关闭：便于在一台电脑尝鲜测试版，另一台主力机保持稳定版。">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id28_">
+                          更新通道（稳定版 / 测试版）
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input id="_id28_" role="switch" type="checkbox">
                         <span aria-hidden="true" class="settings-switch__track"></span>
                       </span>
                     </div>
@@ -1526,7 +1566,7 @@
                       </div>
                       <div class="settings-row__control">
                         <span class="settings-switch">
-                          <input aria-label="要不要端到端加密" id="_id27_" role="switch" type="checkbox">
+                          <input aria-label="要不要端到端加密" id="_id29_" role="switch" type="checkbox">
                           <span aria-hidden="true" class="settings-switch__track"></span>
                         </span>
                       </div>
@@ -1650,7 +1690,7 @@
           <div class="settings-row__main">
             <div class="settings-row__text">
               <span class="settings-row__heading">
-                <label class="settings-row__title" for="_id28_">
+                <label class="settings-row__title" for="_id30_">
                   剪贴板互传
                 </label>
                 <span class="settings-info-hint">
@@ -1662,7 +1702,7 @@
             </div>
             <div class="settings-row__control">
               <span class="settings-switch">
-                <input id="_id28_" role="switch" type="checkbox">
+                <input id="_id30_" role="switch" type="checkbox">
                 <span aria-hidden="true" class="settings-switch__track"></span>
               </span>
             </div>

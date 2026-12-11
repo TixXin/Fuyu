@@ -183,7 +183,7 @@ test("check validates service names in provides, replaces and inject while allow
       pkg.fuyu.provides = ["someone.weather/v1", "someone.weather.forecast/v2"];
       pkg.fuyu.replaces = ["lyrics/v1"];
       pkg.fuyu.inject = {
-        required: [...CTX_MEMBERS.filter((name) => !["windows", "uri", "process"].includes(name)), "translator.engines", "someone.weather/v1"],
+        required: [...CTX_MEMBERS.filter((name) => !["windows", "uri", "process", "storage"].includes(name)), "translator.engines", "someone.weather/v1"],
         optional: ["reminders/v1", "clipboard.actions"],
       };
     });

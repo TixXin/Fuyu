@@ -236,6 +236,26 @@ export type PluginConfigEvents = {
 
 export declare const pluginConfigV1: ServiceDefinition<PluginConfigMethods, PluginConfigEvents, {}>;
 
+/** From 0.3.17-beta.6: what a plugin keeps in `ctx.storage`, at most 32 KB of JSON per plugin. */
+export type PluginStorageValues = Record<string, Json>;
+
+/**
+ * From 0.3.17-beta.6: the plugins' `ctx.storage`, which Fuyu syncs across devices with the settings. A plugin reaches
+ * only its own (`get`); `list` and `replace` are for the host and Fuyu's own windows.
+ */
+export type PluginStorageMethods = {
+  list(): { items: { id: string; values: PluginStorageValues }[] };
+  get(params: { id: string }): { id: string; values: PluginStorageValues };
+  /** Fuyu's own windows only: puts in what sync brought; fails with `too-large` past 32 KB. */
+  replace(params: { id: string; values: PluginStorageValues }): { id: string; values: PluginStorageValues };
+};
+
+export type PluginStorageEvents = {
+  changed: { id: string; origin: "plugin" | "sync" };
+};
+
+export declare const pluginStorageV1: ServiceDefinition<PluginStorageMethods, PluginStorageEvents, {}>;
+
 /**
  * The calling plugin's own secrets, kept in the system credential store (Windows Credential Manager, macOS Keychain).
  * Only a plugin's host part may call it; a call from a window is refused with `forbidden`.

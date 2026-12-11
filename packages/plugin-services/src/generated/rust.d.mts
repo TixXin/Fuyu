@@ -112,6 +112,12 @@ export type HostComputerWindow = { windowId: number, pid: number, appName: strin
 
 export type HostComputerWindows = { windows: Array<HostComputerWindow>, };
 
+export type HostDisplay = { id: string, name: string | null, primary: boolean, bounds: HostRect, workArea: HostRect, scaleFactor: number, };
+
+export type HostDisplays = { displays: Array<HostDisplay>, };
+
+export type HostInputResult = { ok: boolean, errorCode?: ComputerErrorCode, };
+
 export type HostLaunchAppResult = { launched: boolean, };
 
 export type HostLinkApprovalClear = { cleared: boolean, };
@@ -138,7 +144,13 @@ export type HostPointerSetRegionsResult = { count: number, };
 
 export type HostPointerSubscribeResult = { active: boolean, throttleMs: number, };
 
+export type HostPowerResult = { done: boolean, };
+
+export type HostRadios = { bluetooth: boolean | null, wifi: boolean | null, };
+
 export type HostReadiness = { engine: string, ready: boolean, local: boolean, images: boolean, };
+
+export type HostRect = { x: number, y: number, width: number, height: number, };
 
 export type HostSelectionGrantClear = { cleared: boolean, };
 
@@ -148,7 +160,7 @@ export type HostSelectionResult = { text: string | null, truncated: boolean, sou
 
 export type HostSystemGrantClear = { cleared: boolean, };
 
-export type HostSystemGrantStatus = { audio: boolean, display: boolean, power: boolean, apps: boolean, computer: boolean, };
+export type HostSystemGrantStatus = { audio: boolean, display: boolean, power: boolean, apps: boolean, computer: boolean, radio: boolean, input: boolean, };
 
 export type HostSystemSnapshot = { levels: SystemLevels, audioOutputs: Array<AudioOutputDevice>, stats: SystemStats, keepAwake: PluginKeepAwakeSnapshot, at: number, };
 
@@ -282,6 +294,8 @@ export type RustMethods = {
   "fileShelf.add": { params: { paths: Array<string> }; result: FileShelfSnapshot };
   "fileShelf.drag": { params: { paths: Array<string> }; result: FileShelfDragResult };
   "fileShelf.list": { params: Record<string, never> | null; result: FileShelfSnapshot };
+  "inputControl.keyTap": { params: { pluginId: string; restricted?: boolean | null; key: string; modifiers?: Array<string> | null }; result: HostInputResult };
+  "inputControl.typeText": { params: { pluginId: string; restricted?: boolean | null; text: string }; result: HostInputResult };
   "lyrics.lookup": { params: { query: LyricsLookupQuery }; result: Lyrics | null };
   "media.next": { params: Record<string, never> | null; result: NowPlaying };
   "media.nowPlaying": { params: Record<string, never> | null; result: NowPlaying };
@@ -328,15 +342,19 @@ export type RustMethods = {
   "systemContext.watch": { params: { events: Array<string> }; result: Array<string> };
   "systemControl.audioOutputs": { params: Record<string, never> | null; result: HostAudioOutputs };
   "systemControl.clearGrant": { params: { pluginId: string }; result: HostSystemGrantClear };
+  "systemControl.displays": { params: Record<string, never> | null; result: HostDisplays };
   "systemControl.grantStatus": { params: { pluginId: string }; result: HostSystemGrantStatus };
   "systemControl.keepAwakeStatus": { params: { pluginId?: string | null }; result: PluginKeepAwakeSnapshot };
   "systemControl.launchApp": { params: { pluginId: string; target?: string | null; path?: string | null }; result: HostLaunchAppResult };
   "systemControl.levels": { params: Record<string, never> | null; result: SystemLevels };
+  "systemControl.power": { params: { pluginId: string; action: string }; result: HostPowerResult };
+  "systemControl.radios": { params: Record<string, never> | null; result: HostRadios };
   "systemControl.releasePlugin": { params: { pluginId: string }; result: HostSystemGrantClear };
   "systemControl.setAudioOutput": { params: { pluginId: string; id: string }; result: HostAudioOutputs };
   "systemControl.setBrightness": { params: { pluginId: string; level: number }; result: SystemLevels };
   "systemControl.setKeepAwake": { params: { pluginId: string; active: boolean; keepDisplay?: boolean | null }; result: PluginKeepAwakeSnapshot };
   "systemControl.setMuted": { params: { pluginId: string; muted: boolean }; result: SystemLevels };
+  "systemControl.setRadio": { params: { pluginId: string; bluetooth?: boolean | null; wifi?: boolean | null }; result: HostRadios };
   "systemControl.setVolume": { params: { pluginId: string; level: number }; result: SystemLevels };
   "systemControl.snapshot": { params: { pluginId?: string | null }; result: HostSystemSnapshot };
   "systemControl.stats": { params: Record<string, never> | null; result: SystemStats };
@@ -365,4 +383,4 @@ export type RustMethods = {
   "windowsManage.snap": { params: { pluginId: string; restricted?: boolean | null; id: string; layout: string; display?: string | null }; result: ManagedWindow };
 };
 
-export declare const RUST_METHODS: readonly ["agents.control.probe", "agents.control.sendL1", "agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.toolOutput", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.submit", "approvals.watch", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.image", "clipboard.pasteText", "computerControl.act", "computerControl.captureWindow", "computerControl.listWindows", "computerControl.snapshot", "computerControl.stop", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "mobileSurface.audit", "mobileSurface.authorize", "mobileSurface.grants", "mobileSurface.record", "mobileSurface.revoke", "notifications.clearPlugin", "notifications.close", "notifications.permissions", "notifications.show", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "pluginLink.clearApproval", "pointerMonitor.clearGrant", "pointerMonitor.grantStatus", "pointerMonitor.releasePlugin", "pointerMonitor.setRegions", "pointerMonitor.subscribe", "pointerMonitor.unsubscribe", "selection.clearGrant", "selection.get", "selection.grantStatus", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate", "windowsManage.focus", "windowsManage.list", "windowsManage.minimize", "windowsManage.move", "windowsManage.permissions", "windowsManage.resize", "windowsManage.snap"];
+export declare const RUST_METHODS: readonly ["agents.control.probe", "agents.control.sendL1", "agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.toolOutput", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.submit", "approvals.watch", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.image", "clipboard.pasteText", "computerControl.act", "computerControl.captureWindow", "computerControl.listWindows", "computerControl.snapshot", "computerControl.stop", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "inputControl.keyTap", "inputControl.typeText", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "mobileSurface.audit", "mobileSurface.authorize", "mobileSurface.grants", "mobileSurface.record", "mobileSurface.revoke", "notifications.clearPlugin", "notifications.close", "notifications.permissions", "notifications.show", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "pluginLink.clearApproval", "pointerMonitor.clearGrant", "pointerMonitor.grantStatus", "pointerMonitor.releasePlugin", "pointerMonitor.setRegions", "pointerMonitor.subscribe", "pointerMonitor.unsubscribe", "selection.clearGrant", "selection.get", "selection.grantStatus", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.displays", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.power", "systemControl.radios", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setRadio", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate", "windowsManage.focus", "windowsManage.list", "windowsManage.minimize", "windowsManage.move", "windowsManage.permissions", "windowsManage.resize", "windowsManage.snap"];

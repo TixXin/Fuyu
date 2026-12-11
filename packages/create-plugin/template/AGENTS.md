@@ -61,7 +61,7 @@ Windows cannot use Node. A window asks the host with `ctx.host.call(method, para
 with no type guarantee: check them before use.
 
 Every plugin has `ctx.dataDir`, `ctx.setTimeout`, `ctx.setInterval`, `ctx.sleep`, `ctx.effect`, `ctx.services` and
-`ctx.inject` without declaring anything. Every other `ctx` member (`clients`, `locale`, `config`, `http`, `island`,
+`ctx.inject` without declaring anything. Every other `ctx` member (`clients`, `locale`, `config`, `storage`, `http`, `island`,
 `settings`, `commands`, `activities`, `mcp`, the seams below) is named in `inject` and `fuyu.inject`.
 
 Node's built-in modules (`node:fs`, `node:path`, …) have no types until you add them: run
@@ -119,12 +119,14 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `fuyu.stock/v1` | `fuyuStockV1` | read-only watchlist and live/cached quotes from `@fuyu/stock` (inject as optional) |
 | `fuyu.weather/v1` | `fuyuWeatherV1` | read-only live weather, forecast and configured city from `@fuyu/weather` (inject as optional) |
 | `fuyu.world-clock/v1` | `fuyuWorldClockV1` | read-only world clock cities and focused city from `@fuyu/world-clock` (inject as optional) |
+| `input/v1` | `inputV1` | type text and tap keys into the front app (host code only; declare `input:simulate`, the user grants it in the plugin's details; reviewed as yellow) |
 | `lyrics/v1` | `lyricsV1` | synced lyrics for the current track |
 | `market/v1` | `marketV1` | the plugin market (used by Fuyu's own settings) |
 | `media/v1` | `mediaV1` | what is playing, play / pause / next / previous / seek |
 | `messages/v1` | `messagesV1` | unread counts per source, show a message on the island |
 | `mobile-grants/v1` | `mobileGrantsV1` | the phone gateway's own gate; plugins cannot call it |
 | `plugin-config/v1` | `pluginConfigV1` | settings declared with `fuyu.config` (a JSON Schema form) |
+| `plugin-storage/v1` | `pluginStorageV1` | Fuyu's side of `ctx.storage`: listing and syncing each plugin's small key-value store; a plugin reads only its own |
 | `plugin-windows/v1` | `pluginWindowsV1` | rules for plugin windows |
 | `pointer-monitor/v1` | `pointerMonitorV1` | pointer hot regions and throttled global pointer position, never keys (host code only; declare `pointer:region` / `pointer:global`, the user grants each in the plugin's details) |
 | `reminders/v1` | `remindersV1` | push a reminder card to the island |
@@ -132,7 +134,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `search/v1` | `searchV1` | unified search: sources, query, open the search page |
 | `secrets/v1` | `secretsV1` | the plugin's own secrets in the system keychain |
 | `system-context/v1` | `systemContextV1` | the front app (program name only), idle, lock, wake, power, network, displays: a snapshot and change events |
-| `system-control/v1` | `systemControlV1` | read system levels/stats/keep-awake and run scoped host-only system controls (`fuyu.permissions`, writes require explicit user grant) |
+| `system-control/v1` | `systemControlV1` | read system levels/stats/keep-awake, radios and each display's rectangle, and run scoped host-only system controls: volume, brightness, keep-awake, lock / sleep / display off, Bluetooth and Wi-Fi, apps (`fuyu.permissions`, writes require explicit user grant) |
 | `timers/v1` | `timersV1` | countdowns, pomodoros, stopwatches and their "due" event |
 | `todos/v1` | `todosV1` | today's to-dos, scheduled ones, daily notes |
 | `translator/v1` | `translatorV1` | translate and rewrite text with the user's engines |
@@ -255,7 +257,9 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
   way the official weather plugin does. Only that file follows the user to their other devices and into backups.
   If the plugin is empty until something is set (a city, a repository), report it with
   `ctx.settings.setup?.({ needed, hint })`.
-- API keys and tokens: `secrets/v1`, never `config.json`.
+- Small state that should follow the user (a last-used choice, a cursor): `ctx.storage`, a JSON key-value store of
+  at most 32 KB that syncs with the settings. Never secrets.
+- API keys and tokens: `secrets/v1`, never `config.json` or `ctx.storage`.
 - The user's account at a web service (a calendar, GitHub, ...): `accounts/v1` signs in through the system browser
   and sends requests with the account's authorization; the plugin never sees the token. Every host it uses goes in
   `fuyu.network`. It has not been tried against a real service yet. Details: the "登录账号" part of

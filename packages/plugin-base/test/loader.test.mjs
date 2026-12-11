@@ -124,3 +124,16 @@ test("a plugin whose own connection never becomes ready still starts when the wa
   assert.equal(loader.status().get("offline#1").state, "running");
   assert.deepEqual(registry.items("island.page/v1").map((item) => item.id), ["offline"]);
 });
+
+test("slot items carry the permissions the host gave the window code, and a plugin cannot claim more", async () => {
+  const registry = createSlots({ "island.page/v1": {} });
+  const modules = fakeModules({
+    "pin/island.js": { default: (ctx) => ctx.slots.add("island.page/v1", { id: "pin", component: View, permissions: ["system:read"] }) },
+    "plain/island.js": { default: (ctx) => ctx.slots.add("island.page/v1", { id: "plain", component: View, permissions: ["desktop:bounds"] }) },
+  });
+  const loader = createLoader({ registry, base: "fuyu-plugin://localhost", ...modules });
+  await loader.sync([{ ...entry("pin#1", "pin/island.js"), permissions: ["desktop:bounds"] }, entry("plain#1", "plain/island.js")]);
+  const items = Object.fromEntries(registry.items("island.page/v1").map((item) => [item.id, item.permissions]));
+  assert.deepEqual(items, { pin: ["desktop:bounds"], plain: [] });
+  await loader.stop();
+});

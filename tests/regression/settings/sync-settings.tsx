@@ -20,7 +20,7 @@ const { calls } = harness;
 
 const { SyncSettingsPage } = await import("../../../src/desktop/ui/windows/settings/SyncSettingsPage");
 const { renderGuideFixture } = await import("./syncGuideFixture");
-const { checkLanSection } = await import("./syncLanChecks");
+const [{ checkLanSection }, { checkPluginSecretsTile }] = await Promise.all([import("./syncLanChecks"), import("./syncSecretsChecks")]);
 
 const messages: string[] = [];
 const check = (condition: unknown, message: string) => {
@@ -154,13 +154,13 @@ try {
   const tiles = [...catGroup.querySelectorAll<HTMLElement>(".sync-tile")];
   const tileBoxes = tiles.map((tile) => tile.querySelector<HTMLInputElement>("input[type='checkbox']")!);
   check(
-    tiles.length === 6
+    tiles.length === 7
       && tileBoxes.slice(0, 5).every((input) => input.checked)
-      && !tileBoxes[5].checked
+      && !tileBoxes[5].checked && !tileBoxes[6].checked
       && tiles[0].querySelector(".sync-badge")?.textContent === zh.categories.states.ok
       && tiles[0].querySelector("label")?.title === zh.categories.items.todos.description
       && tiles[0].querySelector(".sync-tile__heading .settings-info-hint__trigger") && tiles[0].dataset.searchHint === zh.categories.items.todos.hint,
-    "What to sync is six checkbox tiles: five on, clipboard favorites off, with a badge, the hint behind an info icon and the full description on hover",
+    "What to sync is seven checkbox tiles: five on, clipboard favorites and plugin secrets off, with a badge, the hint behind an info icon and the full description on hover",
   );
   check(getComputedStyle(catGroup.querySelector(".sync-tiles")!).gridTemplateColumns.split(" ").length === 2, "Tiles sit in two columns in a wide window");
   const narrowTiles = narrow.querySelector<HTMLElement>(".sync-tiles");
@@ -255,6 +255,7 @@ try {
     JSON.stringify(lastCategories) === JSON.stringify(["todos", "snippets", "links", "settings", "presets", "clipFavorites"]),
     "Ticking a tile turns that category on through set_sync_config",
   );
+  await checkPluginSecretsTile(wide, { check, settle, harness });
 
   await act(async () => {
     const cur = harness.getStatus();
@@ -389,7 +390,6 @@ try {
   await settle();
   check(guideFixture.querySelectorAll(".sync-guide__step").length === 3 && overflowing(guideFixture).length === 0 && guideFixture.scrollWidth <= 340,
     "The setup guide fits a 340px narrow container");
-
   await checkLanSection(wide.parentElement!, harness.getStatus(), { check, settle, setInputValue, overflowing, calls });
   results.textContent = messages.join("\n");
   document.documentElement.dataset.testResult = "passed";

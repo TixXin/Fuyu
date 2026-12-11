@@ -22,11 +22,13 @@ export interface SlotItem extends SlotItemInput {
   seq: number;
   external: boolean;
   replaces: string[];
+  permissions: readonly string[];
 }
 
 export interface SlotAddOptions {
   external?: boolean;
   experimental?: readonly string[];
+  permissions?: readonly string[];
 }
 
 export interface SlotRegistry {

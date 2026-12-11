@@ -12,6 +12,7 @@ import { clipboardV1 } from "./services/clipboard.mjs";
 import { clipboardActionsV1 } from "./services/clipboardActions.mjs";
 import { commandsV1 } from "./services/commands.mjs";
 import { COMPUTER_CONTROL_ACTIONS, COMPUTER_CONTROL_ERROR_CODES, computerControlV1 } from "./services/computerControl.mjs";
+import { INPUT_KEYS, INPUT_MAX_TEXT, INPUT_MODIFIERS, inputV1 } from "./services/input.mjs";
 import { fileShelfV1 } from "./services/fileShelf.mjs";
 import { fuyuCountdownV1 } from "./services/fuyuCountdown.mjs";
 import { fuyuMobileV1, MOBILE_CARD_KINDS } from "./services/fuyuMobile.mjs";
@@ -25,12 +26,13 @@ import { mediaV1 } from "./services/media.mjs";
 import { messagesV1 } from "./services/messages.mjs";
 import { MOBILE_GATEWAY_PLUGIN, MOBILE_SURFACE_LEVELS, mobileGrantsV1 } from "./services/mobileGrants.mjs";
 import { pluginConfigV1 } from "./services/pluginConfig.mjs";
+import { pluginStorageV1 } from "./services/pluginStorage.mjs";
 import { pluginWindowsV1 } from "./services/pluginWindows.mjs";
 import { POINTER_MONITOR_SCOPES, pointerMonitorV1 } from "./services/pointerMonitor.mjs";
 import { remindersV1 } from "./services/reminders.mjs";
 import { screenshotActionsV1 } from "./services/screenshotActions.mjs";
 import { searchV1 } from "./services/search.mjs";
-import { SYSTEM_CONTROL_SCOPES, SYSTEM_CONTROL_WRITE_METHODS, systemControlV1 } from "./services/systemControl.mjs";
+import { SYSTEM_CONTROL_SCOPES, SYSTEM_CONTROL_WRITE_METHODS, SYSTEM_POWER_ACTIONS, systemControlV1 } from "./services/systemControl.mjs";
 import { IDLE_AFTER_SECONDS, SYSTEM_CONTEXT_EVENTS, systemContextV1 } from "./services/systemContext.mjs";
 import { secretsV1 } from "./services/secrets.mjs";
 import { textActionsV1 } from "./services/textActions.mjs";
@@ -62,6 +64,10 @@ export {
   computerControlV1,
   COMPUTER_CONTROL_ACTIONS,
   COMPUTER_CONTROL_ERROR_CODES,
+  inputV1,
+  INPUT_KEYS,
+  INPUT_MAX_TEXT,
+  INPUT_MODIFIERS,
   fileShelfV1,
   fuyuCountdownV1,
   fuyuMobileV1,
@@ -78,6 +84,7 @@ export {
   MOBILE_GATEWAY_PLUGIN,
   MOBILE_SURFACE_LEVELS,
   pluginConfigV1,
+  pluginStorageV1,
   pluginWindowsV1,
   pointerMonitorV1,
   POINTER_MONITOR_SCOPES,
@@ -88,6 +95,7 @@ export {
   systemControlV1,
   SYSTEM_CONTROL_SCOPES,
   SYSTEM_CONTROL_WRITE_METHODS,
+  SYSTEM_POWER_ACTIONS,
   systemContextV1,
   IDLE_AFTER_SECONDS,
   SYSTEM_CONTEXT_EVENTS,
@@ -129,12 +137,14 @@ export const SERVICES = Object.freeze([
   fuyuStockV1.name,
   fuyuWeatherV1.name,
   fuyuWorldClockV1.name,
+  inputV1.name,
   lyricsV1.name,
   marketV1.name,
   mediaV1.name,
   messagesV1.name,
   mobileGrantsV1.name,
   pluginConfigV1.name,
+  pluginStorageV1.name,
   pluginWindowsV1.name,
   pointerMonitorV1.name,
   remindersV1.name,
