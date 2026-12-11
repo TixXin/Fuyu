@@ -23,7 +23,7 @@ export interface CalculatorSearchSource {
   icon: "calculator";
   order: number;
   timeoutMs: number;
-  search(query: { text: string; locale?: Locale }): CalculatorSearchItem[];
+  search(query: { text: string; locale?: Locale }): CalculatorSearchItem[] | Promise<CalculatorSearchItem[]>;
 }
 
 export interface SearchSourcesApi {
@@ -33,7 +33,7 @@ export interface SearchSourcesApi {
 export interface CalculatorEnv {
   digits: () => number;
   rates: () => Record<string, number>;
-  wantRates: () => void;
+  wantRates: () => unknown;
 }
 
 const SUBTITLE = {
@@ -98,13 +98,35 @@ export function calculate(raw: string, locale: Locale, env: CalculatorEnv): Calc
   return plain === text ? [] : [item(text, plain, plain, "calc", locale)];
 }
 
+function lacksRates(raw: string, env: CalculatorEnv): boolean {
+  const text = raw.trim();
+  if (!/\d/.test(text)) return false;
+  const query = parseQuery(text);
+  if (!query || query.from.kind !== "currency" || query.to.kind !== "currency") return false;
+  return convertCurrency(env.rates(), 1, query.from.code, query.to.code) === null;
+}
+
+export async function searchCalculator(raw: string, locale: Locale, env: CalculatorEnv): Promise<CalculatorSearchItem[]> {
+  const found = calculate(raw, locale, env);
+  if (found.length > 0 || !lacksRates(raw, env)) return found;
+  try {
+    await env.wantRates();
+  } catch {
+    return [];
+  }
+  return calculate(raw, locale, { ...env, wantRates: () => undefined });
+}
+
 export function calculatorSearchSource(env: CalculatorEnv): CalculatorSearchSource {
   return {
     id: SEARCH_SOURCE_ID,
     label: { "zh-CN": "计算", en: "Calculator" },
     icon: "calculator",
     order: 20,
-    timeoutMs: 200,
-    search: ({ text, locale }) => calculate(text, locale === "en" ? "en" : "zh-CN", env),
+    timeoutMs: 2500,
+    search: ({ text, locale }) => {
+      const lang: Locale = locale === "en" ? "en" : "zh-CN";
+      return lacksRates(text, env) ? searchCalculator(text, lang, env) : calculate(text, lang, env);
+    },
   };
 }

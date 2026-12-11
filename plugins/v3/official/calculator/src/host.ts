@@ -97,7 +97,7 @@ export function apply(ctx: Context) {
       calculatorSearchSource({
         digits: () => prefs.settings.digits,
         rates: () => rates.rates,
-        wantRates: () => void refresh(false),
+        wantRates: () => refresh(false),
       }),
     ),
   );
