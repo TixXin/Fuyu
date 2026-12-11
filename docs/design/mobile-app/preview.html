@@ -492,6 +492,108 @@
   .vh-sheet { display: flex; flex-direction: column; gap: 14px; }
   .vh-wall { padding: 16px 14px; }
   @media (prefers-reduced-motion: reduce) { .vh-blink { animation: none; } }
+
+  .need { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 14px; }
+  .need span { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--page-border); background: var(--page-card); }
+  .need span.yes { color: #9a6b00; background: rgba(255, 205, 60, 0.16); border-color: rgba(255, 205, 60, 0.4); }
+  .need span.no { color: #1f8a5e; background: rgba(94, 214, 158, 0.12); border-color: rgba(94, 214, 158, 0.35); }
+  @media (prefers-color-scheme: dark) { .need span.yes { color: #ffcd3c; } .need span.no { color: #5ed69e; } }
+  .ch-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 16px 10px; border-bottom: 1px solid var(--border); }
+  .ch-head .main { flex: 1; min-width: 0; display: grid; }
+  .ch-head .main b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ch-head .main small { font-size: 12.5px; color: var(--subtle); }
+  .ch-body { flex: 1; min-height: 0; overflow: hidden; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .bub { background: var(--surface); border: 1px solid var(--border); border-radius: 18px 18px 18px 6px; padding: 10px 12px; font-size: 14px; line-height: 1.55; display: grid; gap: 8px; min-width: 0; }
+  .bub p { margin: 0; }
+  .bub h4 { margin: 2px 0 0; font-size: 15px; }
+  .bub ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+  .ic { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; background: var(--fill); border-radius: 5px; padding: 1px 5px; }
+  .cbk { background: var(--code); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; min-width: 0; }
+  .cb-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; font-size: 11.5px; color: var(--subtle); border-bottom: 1px solid var(--border); }
+  .cb-bar .lang { font-weight: 700; color: var(--muted); }
+  .cb-bar .sp { flex: 1; }
+  .cb-bar .cpy { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--muted); }
+  .cbk pre { margin: 0; padding: 9px 12px; font: 12px/1.6 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); mask-image: linear-gradient(90deg, #000 82%, transparent); }
+  .cbk pre.wrap { white-space: pre-wrap; word-break: break-all; -webkit-mask-image: none; mask-image: none; }
+  .cbk .hbar { height: 3px; margin: 0 12px 7px; border-radius: 2px; background: var(--fill); position: relative; }
+  .cbk .hbar i { position: absolute; left: 0; top: 0; bottom: 0; width: 58%; border-radius: 2px; background: var(--subtle); }
+  .cb-more { display: flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 12.5px; font-weight: 600; color: var(--muted); border-top: 1px solid var(--border); }
+  .s { color: var(--ok); } .c { color: var(--subtle); font-style: italic; }
+  .tbw { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; position: relative; }
+  .tbw.scroll { -webkit-mask-image: linear-gradient(90deg, #000 80%, transparent); mask-image: linear-gradient(90deg, #000 80%, transparent); }
+  .tbw table { border-collapse: collapse; font-size: 12.5px; min-width: 100%; }
+  .tbw.scroll table { width: 380px; }
+  .tbw th { background: var(--fill); text-align: left; font-weight: 600; padding: 6px 9px; white-space: nowrap; }
+  .tbw td { padding: 6px 9px; border-top: 1px solid var(--border); white-space: nowrap; }
+  .tcards { display: grid; gap: 6px; }
+  .tcards div { border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; font-size: 12.5px; display: grid; gap: 1px; }
+  .tcards small { color: var(--subtle); }
+  .tl { display: flex; align-items: center; gap: 8px; background: var(--group); border: 1px solid var(--border); border-radius: 12px; padding: 8px 11px; font-size: 13px; min-width: 0; }
+  .tl b { white-space: nowrap; }
+  .tl .mono { flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+  .tl .okm { color: var(--subtle); display: grid; }
+  .tl.bad { border-color: var(--danger); }
+  .tl.bad .okm { color: var(--danger); }
+  .na { color: var(--ok); font-weight: 700; font-style: normal; } .nd { color: var(--danger); font-weight: 700; font-style: normal; }
+  .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--run); border-right-color: transparent; flex: none; }
+  .wg { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+  .wg-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: 13.5px; }
+  .wg-h .grow { flex: 1; min-width: 0; }
+  .wg-h small { color: var(--subtle); font-size: 12px; }
+  .wg-icons { display: flex; }
+  .wg-icons span { width: 22px; height: 22px; border-radius: 11px; background: var(--fill); border: 2px solid var(--surface); display: grid; place-items: center; margin-left: -6px; color: var(--muted); }
+  .wg-icons span:first-child { margin-left: 0; }
+  .wg-icons .ico { width: 12px; height: 12px; }
+  .wg-b { padding: 0 12px 12px 22px; display: grid; gap: 6px; position: relative; }
+  .wg-b::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 14px; width: 2px; border-radius: 1px; background: var(--border); }
+  .think { font-size: 12.5px; color: var(--subtle); display: flex; gap: 6px; align-items: center; }
+  .think i { font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chg { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 12px; display: grid; gap: 8px; }
+  .chg-h { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .chg-h b { flex: 1; }
+  .chg-r { display: flex; align-items: center; gap: 8px; font-size: 12px; min-width: 0; }
+  .chg-r .mono { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; direction: rtl; text-align: left; }
+  .blocks { display: flex; gap: 2px; }
+  .blocks i { width: 7px; height: 7px; border-radius: 2px; background: var(--fill); }
+  .blocks i.a { background: var(--ok); } .blocks i.d { background: var(--danger); }
+  .lp-title { font-size: 30px; font-weight: 800; margin: 4px 20px 10px; letter-spacing: -0.01em; }
+  .lp-body { flex: 1; overflow: hidden; padding: 0 14px; }
+  .lp-body .group { margin-bottom: 14px; }
+  .st { font-weight: 700; }
+  .st.wait { color: var(--wait); } .st.run { color: var(--run); } .st.fail { color: var(--danger); } .st.done { color: var(--subtle); }
+  .badge { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 11px; background: var(--wait); color: var(--on-ink); white-space: nowrap; }
+  .inl { margin: 0 14px 12px 74px; display: grid; gap: 8px; }
+  .inl .cmd { font-size: 11.5px; line-height: 17px; padding: 8px 10px 0; border-bottom: 8px solid var(--code); max-height: 50px; overflow: hidden; }
+  .inl-acts { display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px; }
+  .inl small { font-size: 12px; color: var(--subtle); }
+  .swipe { position: relative; overflow: hidden; }
+  .sw-acts { position: absolute; top: 0; right: 0; bottom: 0; display: flex; }
+  .sw-acts span { width: 78px; display: grid; place-items: center; align-content: center; gap: 3px; font-size: 12.5px; font-weight: 700; color: #fff; }
+  .sw-acts .deny { background: var(--danger); }
+  .sw-acts .ok { background: var(--ink); color: var(--on-ink); }
+  .swipe .sess { background: var(--surface); transform: translateX(-156px); }
+  .hintbar { margin: 0 14px 10px; font-size: 12px; color: var(--subtle); display: flex; gap: 6px; align-items: center; }
+  .c2 { padding-bottom: 34px; }
+  .c2 .box { align-items: center; }
+  .c2 .txt { flex: 1; font-size: 15px; padding: 6px 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c2 .txt.ph { color: var(--subtle); }
+  .send.soft { background: var(--fill); color: var(--text); }
+  .send.off { background: var(--fill); color: var(--subtle); }
+  .micin { color: var(--muted); display: grid; margin-left: -4px; }
+  .appicon.xs { width: 18px; height: 18px; border-radius: 5px; }
+  .mbar { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; margin: 0 2px 8px; border-radius: 18px; background: var(--fill); font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .mbar b { color: var(--text); }
+  .mbar i { font-style: normal; color: var(--subtle); }
+  .mbar .perm { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; height: 24px; border-radius: 12px; background: var(--surface); color: var(--text); }
+  .states { flex: 1; display: grid; align-content: start; gap: 4px; padding: 12px 0 0; }
+  .states .cap { font-size: 12px; font-weight: 600; color: var(--subtle); margin: 6px 18px 4px; display: flex; gap: 6px; align-items: center; }
+  .states .c2 { padding-bottom: 6px; }
+  .dh { display: flex; align-items: center; gap: 8px; margin: 2px 6px 8px; font-size: 13.5px; font-weight: 700; }
+  .dh .r { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--subtle); display: inline-flex; gap: 6px; align-items: center; }
+  .group.dim { opacity: .5; }
+  .segp { display: flex; gap: 6px; margin: 0 14px 12px; overflow: hidden; }
+  .segp > span { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; background: var(--fill); font-size: 13px; font-weight: 600; color: var(--muted); }
+  .segp > span.on { background: var(--ink); color: var(--on-ink); }
 </style>
 </head>
 <body>
@@ -735,6 +837,93 @@ const COMBINED = [
     second: () => sheetOpen(`<div class="vh-sheet"><div class="va-wall vh-wall"><div class="va-island"><div class="va-ihead">${jelly("waiting", 19)}<b>${T("添加手机", "Add phone")}</b><span class="va-timer mono"><i></i>01:58</span></div><div class="va-ibody"><div class="va-qrbox">${qr(64)}</div><div class="va-imeta"><b>${T("用手机扫一扫", "Scan with phone")}</b><small>${T("2 分钟内有效", "Valid for 2 min")}</small></div></div></div></div><div class="vb-card"><div class="vb-list"><div class="vb-step on"><span class="vb-n">1</span><div class="vb-sbody"><div class="vb-srow"><b>${T("打开电脑上的浮屿", "Open Fuyu on the computer")}</b><span class="vb-dl">${I("share", "ico sm")}${T("发链接", "Get link")}</span></div><small>${T("还没装？把下载链接发到电脑", "Not installed? Send the link over")}</small></div></div><div class="vb-step"><span class="vb-n">2</span><div class="vb-sbody"><b>${T("岛屿 › 设置 › 手机", "Island › Settings › Phone")}</b><small>${T("点「添加手机」，出现上面这个二维码", "Tap Add phone to show the code above")}</small></div></div><div class="vb-step"><span class="vb-n">3</span><div class="vb-sbody"><b>${T("回到这里扫一下", "Come back and scan")}</b><small>${T("扫过一次，以后自动重连", "Scan once; it reconnects by itself")}</small></div></div></div><div class="vb-trust">${I("lock", "ico sm")}<span>${T("端到端加密 · 密钥只留在你的设备里", "End-to-end encrypted · keys stay on your devices")}</span></div></div></div>`, T("配对码在哪", "Where's the code")),
   },
 ];
+P.x = '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>';
+P.square = '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>';
+const NEED = (proto, build) => [proto, build];
+const chatHead = (title = () => T("修复副屏缩放跳动", "Fix the second-monitor resize jump"), mood = "running") => `<div class="ch-head">${I("left")}${app("claude-code.png")}<span class="main"><b>${title()}</b><small>Claude Code · fuyu</small></span>${jelly(mood, 22)}</div>`;
+const pbtn = (k) => ({ send: `<span class="send">${I("up", "ico sm")}</span>`, stop: `<span class="send">${I("square", "ico sm")}</span>`, mic: `<span class="send soft">${I("mic", "ico sm")}</span>`, off: `<span class="send off">${I("up", "ico sm")}</span>` })[k];
+const composer2 = ({ text = "", btn = "send", bar = "", mic = false } = {}) => `<div class="composer c2">${bar}<div class="box">${mic ? `<span class="micin">${I("mic")}</span>` : ""}<span class="txt ${text ? "" : "ph"}">${text || T("回复 Claude Code", "Reply to Claude Code")}</span>${pbtn(btn)}</div></div>`;
+const meBub = (zh, en) => `<div class="me">${T(zh, en)}</div>`;
+const toolLine = (verb, target, { mark = "ok", diff = "" } = {}) => `<div class="tl ${mark === "bad" ? "bad" : ""}"><span class="okm">${mark === "run" ? '<span class="spin"></span>' : I(mark === "bad" ? "x" : "check", "ico sm")}</span><b>${verb}</b><span class="mono">${target}</span>${diff}${I("right", "ico sm")}</div>`;
+const nums = (a, d) => `<span><i class="na">+${a}</i> <i class="nd">−${d}</i></span>`;
+const blocks = (a, d) => `<span class="blocks">${Array.from({ length: 5 }, (_, i) => `<i class="${i < a ? "a" : i < a + d ? "d" : ""}"></i>`).join("")}</span>`;
+
+function mdScreen(wrap) {
+  const code = [
+    `<span class="c">// ${T("按岛所在的那块屏取缩放", "Use the scale of the monitor the island is on")}</span>`,
+    `<span class="k">let</span> monitor = window.<span class="f">current_monitor</span>()?.<span class="f">unwrap_or</span>(primary.<span class="f">clone</span>());`,
+    `<span class="k">let</span> scale = monitor.<span class="f">scale_factor</span>();`,
+    `<span class="k">let</span> origin = monitor.<span class="f">position</span>().<span class="f">to_logical</span>::&lt;f64&gt;(scale);`,
+    `<span class="k">let</span> size = bounds.<span class="f">size</span>.<span class="f">to_physical</span>::&lt;u32&gt;(scale);`,
+  ].join("\n");
+  const rows = [[T("主屏", "Main"), "150%", T("正常", "OK"), T("正常", "OK")], [T("副屏", "Second"), "100%", T("跳回主屏", "Jumps back"), T("正常", "OK")], [T("竖屏", "Portrait"), "125%", T("偏 40px", "40px off"), T("正常", "OK")]];
+  const head = [T("屏幕", "Monitor"), T("缩放", "Scale"), T("修前", "Before"), T("修后", "After")];
+  const table = wrap
+    ? `<div class="tcards">${rows.map((r) => `<div><b>${r[0]} · ${r[1]}</b><small>${head[2]}：${r[2]} · ${head[3]}：${r[3]}</small></div>`).join("")}</div>`
+    : `<div class="tbw scroll"><table><tr>${head.map((h) => `<th>${h}</th>`).join("")}<th>${T("备注", "Note")}</th></tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}<td>${T("拖右边缘", "Drag the edge")}</td></tr>`).join("")}</table></div>`;
+  const bub = `<div class="bub"><h4>${T("原因", "Why")}</h4><p>${T(`<span class="ic">scale_factor</span> 取的是主屏的，不是岛所在那块屏。`, `<span class="ic">scale_factor</span> came from the main monitor, not the one the island is on.`)}</p><ul><li>${T(`改 <span class="ic">resize.rs</span> 的取值`, `Fix the lookup in <span class="ic">resize.rs</span>`)}</li><li>${T("加一个三块屏的测试", "Add a three-monitor test")}</li></ul><div class="cbk"><div class="cb-bar"><span class="lang">rust</span><span>resize.rs</span><span class="sp"></span><span class="cpy">${I("copy", "ico sm")}${T("复制", "Copy")}</span></div><pre class="${wrap ? "wrap" : ""}">${code}</pre>${wrap ? "" : '<div class="hbar"><i></i></div>'}<div class="cb-more">${I("down", "ico sm")}${T("展开其余 18 行", "Show 18 more lines")}</div></div><h4>${T("三块屏实测", "Tested on three monitors")}</h4>${table}</div>`;
+  return `${status()}${chatHead()}<div class="ch-body">${meBub("副屏上拖边缘，岛会跳回主屏", "Dragging the edge on the second monitor makes the island jump back")}${bub}</div>${composer2({ btn: "mic" })}`;
+}
+
+function workScreen(running) {
+  const icons = `<span class="wg-icons"><span>${I("file")}</span><span>${I("search")}</span><span>${I("edit")}</span><span>${I("term")}</span></span>`;
+  if (running) {
+    const body = [
+      `<div class="think">${I("brain", "ico sm")}<i>${T("先看窗口边界怎么算的…", "Look at how the window bounds are computed…")}</i></div>`,
+      toolLine(T("读取了", "Read"), "resize.rs"),
+      toolLine(T("搜索了", "Searched"), "scale_factor"),
+      toolLine(T("编辑了", "Edited"), "resize.rs", { diff: nums(2, 1) }),
+      toolLine(T("运行了", "Ran"), "cargo test window::resize", { mark: "run" }),
+    ].join("");
+    return `${status()}${chatHead()}<div class="ch-body">${meBub("副屏缩放跳动修一下", "Fix the second-monitor resize jump")}<div class="wg"><div class="wg-h"><span class="spin"></span><span class="grow"><b>${T("正在干活", "Working")}</b> <small>${T("已用 4 个工具 · 1 分 05 秒", "4 tools · 1 min 05 s")}</small></span>${I("down", "ico sm")}</div><div class="wg-b">${body}</div></div></div>${composer2({ btn: "stop" })}`;
+  }
+  const files = [["src/desktop/tauri/src/window/resize.rs", 31, 12, 3, 2], ["src/desktop/tauri/src/window/monitor.rs", 9, 6, 1, 1], ["src/desktop/tauri/tests/window_resize.rs", 2, 0, 1, 0]];
+  const card = `<div class="chg"><div class="chg-h">${I("doc", "ico sm")}<b>${T("改了 3 个文件", "3 files changed")}</b>${nums(42, 18)}</div>${files.map(([f, a, d, ba, bd]) => `<div class="chg-r"><span class="mono">${f}</span>${nums(a, d)}${blocks(ba, bd)}</div>`).join("")}<span class="btn sm soft block">${T("看全部改动", "See all changes")}</span></div>`;
+  return `${status()}${chatHead(undefined, "done")}<div class="ch-body">${meBub("副屏缩放跳动修一下", "Fix the second-monitor resize jump")}<div class="wg"><div class="wg-h">${icons}<span class="grow"><b>${T("用了 7 个工具 · 改了 3 个文件", "7 tools · 3 files changed")}</b><br><small>${T("2 分 14 秒 · 1 次失败后重试", "2 min 14 s · 1 retry after a failure")}</small></span>${I("right", "ico sm")}</div></div><div class="bub"><p>${T("修好了：缩放按岛所在的那块屏取，三块屏都测过。", "Fixed: the scale now comes from the island's own monitor, tested on all three.")}</p></div>${card}</div>${composer2({ btn: "mic" })}`;
+}
+
+const listRow = (brand, title, state, tone, meta, right) => `<div class="sess">${app(brand, "appicon lg")}<span class="main"><span class="t">${title}</span><small><b class="st ${tone}">${state}</b>· ${meta}</small></span>${right}</div>`;
+function listApproveScreen(swipe) {
+  const pending = listRow("claude-code.png", T("修复副屏缩放跳动", "Fix the second-monitor resize jump"), T("等你批准", "Needs approval"), "wait", "fuyu", `<span class="badge">${T("2 个待批", "2 pending")}</span>`);
+  const inline = `<div class="inl"><div class="cmd mono">pnpm heavy -- cargo test --manifest-path src/desktop/tauri/Cargo.toml window::resize</div><div class="inl-acts"><span class="btn sm line">${T("拒绝", "Deny")}</span><span class="btn sm ink">${I("check", "ico sm")}${T("批准", "Approve")}</span></div><small>${T("还有 1 个 · 点行进会话看", "1 more · tap the row to open")}</small></div>`;
+  const first = swipe ? `<div class="swipe"><div class="sw-acts"><span class="deny">${I("x")}${T("拒绝", "Deny")}</span><span class="ok">${I("check")}${T("批准", "Approve")}</span></div>${pending}</div>` : `${pending}${inline}`;
+  const ask = listRow("codex.webp", T("写 0.9 发版说明", "Write 0.9 release notes"), T("有问题要你回答", "Has a question"), "wait", "fuyu", `<span class="badge">1</span>`);
+  const run = listRow("cursor.png", T("重构设置页", "Refactor the settings page"), T("运行中", "Running"), "run", "site", `<span class="time">${T("刚刚", "now")}</span>`);
+  const done = listRow("opencode.png", "api", T("已完成", "Done"), "done", "devbox", `<span class="time">${T("2 小时前", "2 h ago")}</span>`);
+  const hint = swipe ? `<div class="hintbar">${I("left", "ico sm")}${T("左滑出批准 / 拒绝；有好几个待批时先弹出要批的是哪一个", "Swipe left to approve or deny; with several pending, a sheet asks which one")}</div>` : "";
+  return `${status()}${topbar()}<div class="lp-title">MacBook Air</div>${hint}<div class="lp-body"><div class="label">${T("等你处理", "Needs you")}</div><div class="group">${first}${ask}</div><div class="label">${T("运行中", "Running")}</div><div class="group">${run}</div><div class="label">${T("其他", "Other")}</div><div class="group">${done}</div></div>`;
+}
+
+function modeScreen(chips) {
+  const bar = chips
+    ? `<div class="chips"><span class="chip">${I("brain", "ico sm")}Sonnet 5.5${I("down", "ico sm")}</span><span class="chip">${T("强度 高", "Effort high")}${I("down", "ico sm")}</span><span class="chip">${I("shield", "ico sm")}${T("问我", "Ask me")}${I("down", "ico sm")}</span></div>`
+    : `<div class="mbar">${app("claude-code.png", "appicon xs")}<b>Claude Code</b><i>·</i><span>Sonnet 5.5</span><i>·</i><span>${T("高", "High")}</span><span class="perm">${I("shield", "ico sm")}${T("问我", "Ask me")}${I("down", "ico sm")}</span></div>`;
+  return `${status()}${chatHead()}<div class="ch-body">${meBub("先只读，别改文件", "Read only for now, don't edit files")}<div class="bub"><p>${T("好，我先看代码，改之前会问你。", "Sure, I'll read first and ask before editing.")}</p></div>${toolLine(T("读取了", "Read"), "resize.rs")}</div>${composer2({ bar, btn: "mic" })}`;
+}
+
+function primaryScreen(micInside) {
+  const st = (cap, opts) => `<div class="cap">${cap}</div>${composer2(opts)}`;
+  const body = micInside
+    ? [st(T("空着、Agent 停着：话筒在框里，右边发送是灰的", "Empty and idle: mic in the box, send greyed out"), { btn: "off", mic: true }),
+      st(T("打了字：发送", "Typed something: send"), { text: T("顺便把竖屏也测一下", "Test portrait too"), btn: "send", mic: true }),
+      st(T("Agent 在跑、框里空着：停止", "Agent running, box empty: stop"), { btn: "stop", mic: true }),
+      st(T("Agent 在跑、打了字：发送（排到这轮之后）", "Agent running, typed: send (queued after this turn)"), { text: T("顺便把竖屏也测一下", "Test portrait too"), btn: "send", mic: true })]
+    : [st(T("空着、Agent 停着：语音", "Empty and idle: voice"), { btn: "mic" }),
+      st(T("打了字：发送", "Typed something: send"), { text: T("顺便把竖屏也测一下", "Test portrait too"), btn: "send" }),
+      st(T("Agent 在跑、框里空着：停止", "Agent running, box empty: stop"), { btn: "stop" }),
+      st(T("Agent 在跑、打了字：发送（排到这轮之后）", "Agent running, typed: send (queued after this turn)"), { text: T("顺便把竖屏也测一下", "Test portrait too"), btn: "send" })];
+  return `${status()}${chatHead()}<div class="states">${body.join("")}</div>`;
+}
+
+function multiScreen(switcher) {
+  const r = (brand, title, state, tone, meta, right) => listRow(brand, title, state, tone, meta, right);
+  if (switcher) {
+    return `${status()}${topbar()}<div class="lp-title">${T("会话", "Sessions")}</div><div class="segp"><span class="on">${T("全部", "All")}</span><span>${linkDot("lan")}MacBook Air</span><span>${linkDot("relay")}${T("台式机", "Desktop PC")}</span><span>${linkDot("off")}${T("公司 Mac", "Work Mac")}</span></div><div class="lp-body"><div class="label">${T("等你处理", "Needs you")}</div><div class="group">${r("claude-code.png", T("修复副屏缩放跳动", "Fix the second-monitor resize jump"), T("等你批准", "Needs approval"), "wait", "fuyu · MacBook Air", `<span class="badge">2</span>`)}</div><div class="label">${T("运行中", "Running")}</div><div class="group">${r("codex.webp", T("写 0.9 发版说明", "Write 0.9 release notes"), T("运行中", "Running"), "run", T("fuyu · 台式机", "fuyu · Desktop PC"), `<span class="time">${T("刚刚", "now")}</span>`)}</div><div class="label">${T("其他", "Other")}</div><div class="group">${r("cursor.png", T("重构设置页", "Refactor the settings page"), T("已完成", "Done"), "done", T("site · 台式机", "site · Desktop PC"), `<span class="time">${T("2 小时前", "2 h ago")}</span>`)}<div style="opacity:.5">${r("opencode.png", T("api 迁移", "API migration"), T("断开前：运行中", "Before offline: running"), "done", T("api · 公司 Mac", "api · Work Mac"), `<span class="time">${T("3 小时前", "3 h ago")}</span>`)}</div></div></div>`;
+  }
+  const dh = (icon, name, k, right) => `<div class="dh">${I(icon, "ico sm")}${name}<span class="r">${linkDot(k)}${right}</span></div>`;
+  return `${status()}${topbar()}<div class="lp-title">${T("会话", "Sessions")}</div><div class="lp-body">${dh("laptop", "MacBook Air", "lan", linkName("lan"))}<div class="group">${r("claude-code.png", T("修复副屏缩放跳动", "Fix the second-monitor resize jump"), T("等你批准", "Needs approval"), "wait", "fuyu", `<span class="badge">2</span>`)}${r("codex.webp", T("写 0.9 发版说明", "Write 0.9 release notes"), T("运行中", "Running"), "run", "fuyu", `<span class="time">${T("刚刚", "now")}</span>`)}</div>${dh("monitor", T("台式机", "Desktop PC"), "relay", linkName("relay"))}<div class="group">${r("cursor.png", T("重构设置页", "Refactor the settings page"), T("已完成", "Done"), "done", "site", `<span class="time">${T("2 小时前", "2 h ago")}</span>`)}</div>${dh("laptop", T("公司 Mac", "Work Mac"), "off", T("上次在线 3 小时前", "Last seen 3 h ago"))}<div class="group dim">${r("opencode.png", T("api 迁移", "API migration"), T("断开前：运行中", "Before offline: running"), "done", "api", `<span class="time">${T("3 小时前", "3 h ago")}</span>`)}</div></div>`;
+}
+
 const SCREENS = [
   ...COMBINED,
   ...EMPTY_VARIANTS,
@@ -838,6 +1027,60 @@ const SCREENS = [
     body: () => desktopList(),
     second: () => desktopShot(),
   },
+  {
+    id: "md",
+    title: () => T("16 · 回复里的 Markdown 和代码块（第二档）", "16 · Markdown and code blocks in replies (tier 2)"),
+    desc: () => T("助手的回复按 Markdown 渲染：标题、列表、行内代码、表格。代码块顶上一条写语言和文件名，右边「复制」；超过 12 行先折起，「展开其余 N 行」。要你挑的是长行和宽表格怎么放：A 横向滚动（保留缩进，右边渐隐、底下一条滚动条），B 自动换行、表格拆成一张张小卡片。", "Replies render as Markdown: headings, lists, inline code, tables. A code block shows its language and file with Copy on the right; past 12 lines it folds behind “Show N more lines”. Pick how long lines and wide tables fit: A scrolls sideways (keeps indentation, fades right, a scrollbar below); B wraps and turns tables into small cards."),
+    need: () => [[false, T("不改协议", "No protocol change")], [true, T("要重编开发包：react-native-enriched-markdown 是原生模块（纯 JS 渲染可以不重编，但长回复会卡、不能原生选中）", "Rebuild the dev client: react-native-enriched-markdown is native (a pure-JS renderer avoids that but stutters on long replies and can't select natively)")]],
+    labels: () => [T("A · 横向滚动", "A · scroll sideways"), T("B · 自动换行", "B · wrap")],
+    body: () => mdScreen(false),
+    second: () => mdScreen(true),
+  },
+  {
+    id: "workgroup",
+    title: () => T("17 · 每轮工作组和改动摘要（第二档）", "17 · Work group per turn and change summary (tier 2)"),
+    desc: () => T("从你发的一句到 Agent 的最后回答，中间的思考和工具调用合成一组。运行中展开，最后一步转圈、输入框的按钮变「停止」；做完自动收成一行「用了 7 个工具 · 改了 3 个文件」，点开再看每一步。回答后面跟一张改动卡：总的 +42 −18、每个文件的增删和五格小条，「看全部改动」打开逐文件 diff。", "Everything between your message and the agent's last answer — thinking and tool calls — becomes one group. It stays open while running (the last step spins, the composer button turns into Stop) and folds into “7 tools · 3 files changed” when done; tap to see each step. A change card follows the answer: +42 −18 in total, per-file counts with a five-block bar, and “See all changes” opens per-file diffs."),
+    need: () => [[false, T("不改协议也能做：按现有工具输入估算；输入被截断时数字不准，准确的 +/− 要第三档「结构化工具调用」", "Works without a protocol change by estimating from tool input; truncated input skews the counts, exact +/− needs tier 3 structured tool calls")], [false, T("不用重编开发包", "No dev-client rebuild")]],
+    labels: () => [T("做完：收成一行 + 改动卡", "Done: one line + change card"), T("运行中：展开", "Running: open")],
+    body: () => workScreen(false),
+    second: () => workScreen(true),
+  },
+  {
+    id: "list-approve",
+    title: () => T("18 · 列表上直接批准（第二档）", "18 · Approve from the list (tier 2)"),
+    desc: () => T("不进会话也能批。A：等批准的那一行下面直接展开命令前两行和「拒绝 / 批准」，有好几个待批时只展开最早的一个，其余写「还有 N 个」。B：行保持一行高，左滑出「拒绝 / 批准」，好几个待批时先弹出让你选是哪个。提问类（有问题要你回答）两种方案都要进会话答。", "Approve without opening the session. A: the waiting row expands to show the first two lines of the command with Deny and Approve; with several pending only the oldest shows, the rest read “N more”. B: rows stay one line high and a left swipe reveals Deny and Approve; with several pending a sheet asks which one. Questions still need the session in both."),
+    need: () => [[false, T("不改协议：approvals.list / decide 现成", "No protocol change: approvals.list and decide already exist")], [true, T("A 不用重编；B 要重编开发包（左滑要 react-native-gesture-handler）", "A needs no rebuild; B rebuilds the dev client (swiping needs react-native-gesture-handler)")]],
+    labels: () => [T("A · 行下展开按钮", "A · buttons under the row"), T("B · 左滑", "B · swipe left")],
+    body: () => listApproveScreen(false),
+    second: () => listApproveScreen(true),
+  },
+  {
+    id: "modebar",
+    title: () => T("19 · 模式栏：代理 · 模型 · 强度 · 权限（第二档）", "19 · Mode bar: agent · model · effort · permission (tier 2)"),
+    desc: () => T("输入框上面一条说清楚这条会话用的是什么，取代现在的齿轮「默认设置」。点开是同一个设置弹层：模型、强度、权限模式（问我 / 自动接受编辑 / 只计划），不给「跳过权限」。A 一整条，代理图标打头，权限单独一个小胶囊；B 拆成三个胶囊，各点各的。", "A strip above the composer says what this session runs with, replacing today's gear “Defaults” chip. Tapping opens the same settings sheet: model, effort, permission mode (ask me / auto-accept edits / plan only), no “skip permissions”. A: one strip led by the agent icon, permission as its own small pill. B: three separate chips."),
+    need: () => [[true, T("模型、强度不改协议；权限模式要改协议（第三档：读写权限模式）", "Model and effort need no protocol change; permission mode does (tier 3: read and set permission mode)")], [false, T("不用重编开发包", "No dev-client rebuild")]],
+    labels: () => [T("A · 一整条", "A · one strip"), T("B · 三个胶囊", "B · three chips")],
+    body: () => modeScreen(false),
+    second: () => modeScreen(true),
+  },
+  {
+    id: "primary",
+    title: () => T("20 · 输入框主按钮：发送 / 停止 / 语音（第二档）", "20 · Composer button: send / stop / voice (tier 2)"),
+    desc: () => T("一屏里摆了四种情况。A：一个按钮换三种样子，空着是话筒、打了字是发送、Agent 在跑且框里空着是停止（Happy 的做法）。B：话筒常驻在输入框里，右边按钮只在发送和停止之间换，空着时发送是灰的。Agent 在跑时打了字，两种都是发送，排到这一轮结束后。", "Four cases on one screen. A: one button with three looks — mic when empty, send once you type, stop while the agent runs and the box is empty (as Happy does). B: the mic stays inside the box and the right button only switches between send and stop, greyed when empty. Typing while the agent runs sends in both, queued after the current turn."),
+    need: () => [[true, T("发送现成；停止要改协议（第三档 control.interrupt），排队要 sendPrompt 带 queue", "Send exists; stop needs a protocol change (tier 3 control.interrupt), queueing needs sendPrompt with queue")], [true, T("语音要重编开发包（原生语音识别）", "Voice rebuilds the dev client (native speech recognition)")]],
+    labels: () => [T("A · 一个按钮三态", "A · one button, three looks"), T("B · 话筒常驻", "B · mic always there")],
+    body: () => primaryScreen(false),
+    second: () => primaryScreen(true),
+  },
+  {
+    id: "multi",
+    title: () => T("21 · 多台电脑的会话列表（第二档）", "21 · Session list across computers (tier 2)"),
+    desc: () => T("配了不止一台电脑时才出现，一台时和现在一样。A：按电脑分段，段头是电脑名和链路点，离线的电脑写「上次在线 3 小时前」，整段变淡，状态写「断开前：运行中」。B：顶上一排胶囊切电脑，默认「全部」，下面照旧按「等你处理 / 运行中 / 其他」分组，每行多写一个电脑名。", "Only shows with more than one computer; with one it looks as today. A: sections per computer, headed by name and link dot; an offline computer reads “Last seen 3 h ago”, its section dims and rows say “Before offline: running”. B: a row of pills switches computer (default All), the list keeps the Needs you / Running / Other groups and each row adds the computer name."),
+    need: () => [[false, T("不改协议：每台电脑各连一条", "No protocol change: one connection per computer")], [false, T("不用重编开发包；App 要能同时存多台配对、同时连（现在只存一台）", "No dev-client rebuild; the app must keep several pairings and connect to all at once (today it keeps one)")]],
+    labels: () => [T("A · 按电脑分段", "A · sections per computer"), T("B · 顶上切换", "B · switch on top")],
+    body: () => multiScreen(false),
+    second: () => multiScreen(true),
+  },
 ];
 
 const NOTES = () => [
@@ -852,6 +1095,13 @@ const NOTES = () => [
     T("<b>按住说话</b>：用系统的语音识别（iOS / Android 自带，免费、可离线）还是接云端模型", "<b>Hold to talk</b>: the system's speech recognition (built in, free, works offline) or a cloud model"),
     T("<b>灵动岛回执</b>（iOS 实时活动）这次做不做：要额外的原生扩展", "<b>Island receipts</b> (iOS Live Activity) now or later: it needs an extra native extension"),
     T("<b>会话里钉住的审批</b>要不要留：和审批弹层重复，但不用切出去", "<b>Pinned approval in the session</b>: duplicates the approvals sheet but saves a switch"),
+  ]],
+  [T("第二档设计稿要你挑的（第 16–21 屏）", "Tier 2 drafts: please pick (screens 16–21)"), [
+    T("<b>代码块长行</b>：A 横向滚动，还是 B 自动换行（第 16 屏）", "<b>Long code lines</b>: A scroll sideways or B wrap (screen 16)"),
+    T("<b>列表上批准</b>：A 行下展开按钮，还是 B 左滑（B 要重编开发包）（第 18 屏）", "<b>Approve from the list</b>: A buttons under the row or B swipe (B needs a rebuild) (screen 18)"),
+    T("<b>模式栏</b>：A 一整条，还是 B 三个胶囊（第 19 屏）", "<b>Mode bar</b>: A one strip or B three chips (screen 19)"),
+    T("<b>主按钮</b>：A 一个按钮三态，还是 B 话筒常驻（第 20 屏）", "<b>Composer button</b>: A one button, three looks or B mic always there (screen 20)"),
+    T("<b>多台电脑</b>：A 按电脑分段，还是 B 顶上切换（第 21 屏）", "<b>Several computers</b>: A sections per computer or B switch on top (screen 21)"),
   ]],
   [T("这一版不做", "Not in this version"), [
     T("桌面视图只做按窗口截图和点选（第 15 屏）；连续画面、键鼠坐标操作、组合键不做", "Desktop view only captures a window and clicks elements (screen 15); no live stream, raw mouse coordinates or key combos"),
@@ -868,10 +1118,12 @@ function render() {
     const frames = [];
     for (const th of themes) {
       const name = th === "light" ? T("浅色", "Light") : T("深色", "Dark");
-      frames.push(`<div><div class="frame-label">${name}</div><div class="phone" data-theme="${th}">${s.body()}</div></div>`);
-      if (s.second) frames.push(`<div><div class="frame-label">${name} · ${T("另一状态", "other state")}</div><div class="phone" data-theme="${th}">${s.second()}</div></div>`);
+      const lb = s.labels ? s.labels() : null;
+      frames.push(`<div><div class="frame-label">${name}${lb ? ` · ${lb[0]}` : ""}</div><div class="phone" data-theme="${th}">${s.body()}</div></div>`);
+      if (s.second) frames.push(`<div><div class="frame-label">${name} · ${lb ? lb[1] : T("另一状态", "other state")}</div><div class="phone" data-theme="${th}">${s.second()}</div></div>`);
     }
-    return `<section class="screen" id="${s.id}"><h2>${s.title()}</h2><p>${s.desc()}</p><div class="frames">${frames.join("")}</div></section>`;
+    const need = s.need ? `<div class="need">${s.need().map(([yes, text]) => `<span class="${yes ? "yes" : "no"}">${text}</span>`).join("")}</div>` : "";
+    return `<section class="screen" id="${s.id}"><h2>${s.title()}</h2><p>${s.desc()}</p>${need}<div class="frames">${frames.join("")}</div></section>`;
   }).join("");
   paintJellies(jstyle);
 }
