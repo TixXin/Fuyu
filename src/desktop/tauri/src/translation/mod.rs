@@ -302,7 +302,7 @@ pub(crate) struct TranslatorEngines {
 
 #[host_service("translator.engines")]
 fn engines() -> Result<TranslatorEngines, UserError> {
-    engines_with(has_secret, address::read)
+    engines_with(has_secret, || Ok(saved_settings::read().custom_base_url))
 }
 
 fn engines_with(

@@ -9,6 +9,13 @@ export type SettingsPermissionsText = {
   openAgain: string;
   restartNeeded: string;
   restart: string;
+  keychain: {
+    title: string;
+    hint: string;
+    waiting: (count: number) => string;
+    approve: string;
+    approving: string;
+  };
 };
 
 export const zhCN: SettingsPermissionsText = {
@@ -25,6 +32,13 @@ export const zhCN: SettingsPermissionsText = {
   openAgain: "再打开设置",
   restartNeeded: "打开开关后，重开浮屿才生效",
   restart: "重开浮屿",
+  keychain: {
+    title: "钥匙串",
+    hint: "API Key、邮箱授权码、同步密码等存在钥匙串里。浮屿换了签名（例如更新后）会逐条重新询问。点「一键授权」后每条弹一次系统对话框，输入登录密码再点「始终允许」，以后就不再弹。",
+    waiting: (count) => `${count} 条需要授权`,
+    approve: "一键授权",
+    approving: "授权中…",
+  },
 };
 
 export const en: SettingsPermissionsText = {
@@ -41,4 +55,11 @@ export const en: SettingsPermissionsText = {
   openAgain: "Open Settings again",
   restartNeeded: "After you turn it on, restart Fuyu for it to work",
   restart: "Restart Fuyu",
+  keychain: {
+    title: "Keychain",
+    hint: "API keys, mail app passwords and sync passwords are kept in the keychain. After Fuyu's signature changes (for example after an update), macOS asks again for each one. Approve all shows one system dialog per item: enter your login password and choose Always Allow so it stops asking.",
+    waiting: (count) => (count === 1 ? "1 item needs approval" : `${count} items need approval`),
+    approve: "Approve all",
+    approving: "Approving…",
+  },
 };
