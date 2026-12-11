@@ -7,6 +7,7 @@ import { jellyLook, useJellyLook } from "../jelly/useJellyLook.ts";
 import { ChoiceCard } from "./ChoiceCard.tsx";
 
 const NAMES: Record<JellyLook, [TextKey, TextKey]> = {
+  desktop: ["jellyDesktop", "jellyDesktopHint"],
   vector: ["jellyVector", "jellyVectorHint"],
   flat: ["jellyFlat", "jellyFlatHint"],
   sticker: ["jellySticker", "jellyStickerHint"],

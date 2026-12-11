@@ -6,9 +6,11 @@ import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { connection } from "../src/core/connection.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
+import { useDesktopJellySync } from "../src/ui/jelly/useDesktopJellySync.ts";
 
 export default function RootLayout() {
   const palette = useTheme();
+  useDesktopJellySync();
   useEffect(() => {
     void connection.load();
     const subscription = AppState.addEventListener("change", (state) => connection.setActive(state === "active"));

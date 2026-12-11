@@ -8,6 +8,7 @@ export const APP_INTERFACES = Object.freeze({
   "agents.control/v1": entry("service", "0.3.17-beta.2"),
   "agents.transcript/v1": entry("service", "0.3.17-beta.2"),
   "ai/v1": entry("service", "0.3.15-beta.3"),
+  "appearance/v1": entry("service", "0.3.17-beta.5"),
   "approvals/v1": entry("service", "0.3.17-beta.1"),
   "ask/v1": entry("service", "0.3.15-beta.3"),
   "calendar/v1": entry("service", BASE),

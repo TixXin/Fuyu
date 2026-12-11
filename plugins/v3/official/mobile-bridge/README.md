@@ -22,6 +22,7 @@
 | 发消息 | 通过终端静默发送到会话（tmux、WezTerm、VS Code 终端、空闲的 CLI）；打开「允许远程控制桌面」后，没有静默通道时才允许切到前台代为输入 |
 | 审批 | 看等你审批的请求并允许或拒绝；要先在插件详情里给它「代你审批」的权限 |
 | 待办 | 查看、新增、勾选、删除，和岛上的待办实时同步 |
+| 水母画风 | 手机 App 选「跟随电脑」时，水母和岛上的画风一样，岛上换了手机跟着换（要浮屿 0.3.17-beta.5 起，「主题市场」开着） |
 
 ## 设置
 
@@ -51,7 +52,7 @@
 
 - 关着时什么都不跑：不开端口、不联网、没有后台计时。
 - 开着时开一个直连端口（只在开启直连时），配了中继就和中继保持一条 WebSocket 连接，每 25 秒发一次心跳。
-- 读取的是浮屿自带的 Agent 会话、会话历史、审批和待办服务，不另外读文件。
+- 读取的是浮屿自带的 Agent 会话、会话历史、审批、待办和岛外观服务，不另外读文件。
 - 配对过的设备名和公钥存在本机的插件数据目录（`devices.json`）里。
 
 ---
@@ -78,6 +79,7 @@ The phone tries **LAN → Tailscale → relay** at the same time, waits up to 1.
 | Send | Silently to terminals (tmux, WezTerm, the VS Code terminal, an idle CLI); with **Allow remote control of the desktop** on, it may bring a window to the front when there is no silent channel |
 | Approvals | See pending requests and allow or deny them; grant the plugin the approval permission in its details first |
 | Todos | List, add, tick and delete, kept in sync with the island |
+| Jellyfish look | With **Match computer** picked in the phone app, its jellyfish uses the island's look and follows when you change it (needs Fuyu 0.3.17-beta.5 or later with the theme market on) |
 
 ## Settings
 
@@ -107,5 +109,5 @@ The relay is open source and stateless: it forwards ciphertext only and writes n
 
 - While off nothing runs: no port, no network, no background timers.
 - While on it opens one direct port (when direct links are on) and, with a relay set, keeps one WebSocket to it with a heartbeat every 25 s.
-- It reads Fuyu's own agent session, history, approval and todo services, no other files.
+- It reads Fuyu's own agent session, history, approval, todo and island look services, no other files.
 - Paired device names and public keys are kept in the plugin's data folder on this computer (`devices.json`).

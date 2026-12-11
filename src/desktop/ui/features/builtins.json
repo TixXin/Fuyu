@@ -28,7 +28,7 @@
     { "id": "ask", "kind": "builtin", "defaultOff": true, "root": "ask", "host": "host/index.mjs", "background": [], "provides": ["ask/v1"] },
     { "id": "text-actions", "kind": "builtin", "defaultOff": true, "root": "text-actions", "host": "host/index.mjs", "background": [], "provides": ["text-actions/v1"] },
     { "id": "actions", "kind": "builtin", "root": "actions", "host": "host/index.mjs", "background": [], "provides": ["actions/v1"] },
-    { "id": "theme-market", "kind": "builtin", "root": "theme-market", "host": "host/index.mjs", "background": [] },
+    { "id": "theme-market", "kind": "builtin", "root": "theme-market", "host": "host/index.mjs", "background": [], "provides": ["appearance/v1"] },
     { "id": "updater", "kind": "essential", "root": "updater", "host": "host/index.mjs", "background": [], "provides": ["market/v1"] }
   ]
 }

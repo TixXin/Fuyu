@@ -15,6 +15,7 @@
 | `agents.control/v1` | `agentsControlV1` | `agents` | `capabilities({ provider, sessionId })`、`sendPrompt({ provider, sessionId, text, effort?, model?, allowForegroundFallback? })`、`listAdapters()` | `changed` | 三层 AI 代理会话控制路由（L1 静默终端/CLI 注入、L2 经 `agents.controls` 扩展接缝注册的原生桌面适配器、L3 仅查看降级），审批复用 `approvals/v1`；不可被第三方 `replaces`，详见下表补充 |
 | `agents.transcript/v1` | `agentsTranscriptV1` | `agents` | `tail({ provider, sessionId, limit?, cursor? })`、`subscribe({ provider, sessionId, cursor? })`、`unsubscribe({ provider, sessionId })` | `appended` | 统一增量读取本地 AI 代理会话历史（规范化 Session IR：`text` / `thinking` / `toolUse` / `toolResult` / `approval` / `error`），自动脱敏敏感凭据并将单条工具输出截断在 8 KB 内；不可被第三方 `replaces`，详见下表补充 |
 | `ai/v1` | `aiV1` | `ai-services` | `ask({ messages, system?, engine? })`（流式 `progress`）、`status({ engine? })` | 无 | 多轮 AI 问答，用「设置 › AI 服务」里的服务和模型；关闭快捷翻译不影响 `ai/v1`；`messages` 里 `user` 可带 PNG / JPEG / WebP 的 data URL 图片（要模型支持看图），回答带 `local` 表示是不是本机模型；`status` 说模型配没配好（`ready`）、是不是本机（`local`）、用户有没有把它标成能看图（`images`），不发请求 |
+| `appearance/v1` | `appearanceV1` | `theme-market` | `get()` | `changed` | 岛的外观，现在只有水母画风：`{ jellyfishStyle, at }`，`jellyfishStyle` 是 `vector`、`flat`、`sticker`、`mono`、`neon`、`chunky`、`fine` 之一，`at` 是岛上次报来的时刻（毫秒，岛还没报过时是 `0`，画风按 `vector`）；用户换画风时发 `changed`。只读：`report` 只有浮屿自己的岛窗口能调，插件调回 `forbidden`。「主题市场」关着时调用回 `not-ready`，建议在 `fuyu.inject.optional` 中声明 |
 | `approvals/v1` | `approvalsV1` | `agents` | `list()`、`decide({ id, decision, message? })`、`permission()` | `arrived`、`closed` | AI 代理待审批队列、到达/结束实时事件与代为裁决（仅 `"allow"` / `"deny"`）；需在 `fuyu.permissions` 声明 `approvals:read` / `approvals:decide`，`decide` 仅宿主可调且默认拒绝、需用户在插件详情显式授权，不可被第三方 `replaces`，受限宿主禁用，详见下表补充 |
 | `ask/v1` | `askV1` | `ask` | `open({ text? })` | `open` | 打开岛上的快问页，`text` 填进输入条（最多 4000 字）；快问默认关，关着时调用回 `not-ready` |
 | `text-actions/v1` | `textActionsV1` | `text-actions` | `open({ text? })`、`actions({ text, locale? })`、`run({ id, text, locale? })` | `open` | 划词动作条：打开岛上的「划词」页，列出、执行插件加的文本动作（见上面第 5 个接缝的 `surfaces`）；默认关，关着时调用回 `not-ready` |
@@ -610,5 +611,6 @@ export default function apply(ctx) {
 | 0.3.17-beta.1 | `approvals/v1`、`fuyu.weather/v1`、`system-control/v1` | `desktop.widget/v1` | |
 | 0.3.17-beta.2 | `agents.control/v1`、`agents.transcript/v1` | | `agents.controls` |
 | 0.3.17-beta.3 | `fuyu.countdown/v1`、`fuyu.pomodoro/v1`、`fuyu.stock/v1`、`fuyu.world-clock/v1` | `settings.layout/v1`（实验接口） | |
+| 0.3.17-beta.5 | `appearance/v1` | | |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

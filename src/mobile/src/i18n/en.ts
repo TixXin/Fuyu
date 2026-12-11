@@ -12,6 +12,8 @@ export const en: Record<TextKey, string> = {
   langSystem: "System",
   langSystemHint: "Match your phone's language",
   settingsJelly: "Jellyfish look",
+  jellyDesktop: "Match computer",
+  jellyDesktopHint: "Same look as the island on your computer",
   jellyVector: "Smooth",
   jellyVectorHint: "The original rounded jellyfish",
   jellyFlat: "Flat",

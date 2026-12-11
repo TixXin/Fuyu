@@ -1,5 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
-import { agentsControlV1, agentsTranscriptV1, agentsV1, approvalsV1, systemControlV1, todosV1 } from "@fuyu/plugin-services";
+import { agentsControlV1, agentsTranscriptV1, agentsV1, appearanceV1, approvalsV1, systemControlV1, todosV1 } from "@fuyu/plugin-services";
 import type { DesktopGateway, Handler } from "../../../../../packages/mobile-client/src/index.mjs";
 import { bool, integer, sessionRef, text, type BridgeConfig } from "./model.ts";
 
@@ -13,6 +13,7 @@ export function bridgeServices(ctx: Context) {
     approvals: ctx.services.get(approvalsV1),
     todos: ctx.services.get(todosV1),
     system: ctx.services.get(systemControlV1),
+    appearance: ctx.services.get(appearanceV1),
   };
 }
 
@@ -90,6 +91,7 @@ export function createHandlers(services: BridgeServices, fanout: TranscriptFanou
       methods: Object.keys(handlers).sort(),
     }),
     "agents.sessions": () => services.agents.sessions(),
+    "appearance.get": () => services.appearance.get(),
     "transcript.tail": (params: Params) => {
       const ref = sessionRef(params);
       const limit = integer(params, "limit", 1, 200, true);
@@ -140,6 +142,7 @@ export function forwardEvents(services: BridgeServices, gateway: DesktopGateway,
     services.approvals.on("arrived", send("approvals.arrived")),
     services.approvals.on("closed", send("approvals.closed")),
     services.todos.on("changed", send("todos.changed")),
+    services.appearance.on("changed", send("appearance.changed")),
     services.transcript.on("appended", (data) => {
       const watchers = fanout.devicesFor({ provider: data.provider, sessionId: data.sessionId });
       if (watchers.size) void gateway.emit("transcript.appended", data, (session) => watchers.has(session.deviceId));
