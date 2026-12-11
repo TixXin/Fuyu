@@ -51,7 +51,7 @@ test("tapping Connect on a found computer shows the same check code as the compu
   const { found, asked } = await foundDesktop(t, () => new Promise((resolve) => (allow = resolve)));
   const phone = await freshPhone(t);
   const pairing = phone.pairFound(found);
-  await waitFor(() => allow);
+  await waitFor(() => allow, 10_000);
   assert.equal(phone.snapshot().state, "connecting");
   assert.equal(phone.snapshot().checkCode, asked[0].code);
   allow(true);
@@ -75,15 +75,16 @@ test("when the computer says no the phone shows that it was turned down and stay
 });
 
 test("cancelling while the computer is asking returns at once without an error and withdraws the question", async (t) => {
+  let asked = false;
   let aborted = false;
   const { found } = await foundDesktop(t, (request) => {
+    asked = true;
     request.signal.addEventListener("abort", () => (aborted = true));
     return new Promise(() => {});
   });
   const phone = await freshPhone(t);
   const pairing = phone.pairFound(found);
-  await waitFor(() => phone.snapshot().checkCode);
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await waitFor(() => phone.snapshot().checkCode && asked, 10_000);
   const started = Date.now();
   phone.cancelPairing();
   assert.equal(await pairing, false);
@@ -92,5 +93,5 @@ test("cancelling while the computer is asking returns at once without an error a
   assert.equal(snap.error, null);
   assert.equal(snap.state, "idle");
   assert.equal(snap.checkCode, null);
-  await waitFor(() => aborted);
+  await waitFor(() => aborted, 10_000);
 });

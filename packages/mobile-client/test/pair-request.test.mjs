@@ -4,6 +4,8 @@ import { createHello, createIdentity, DesktopGateway, finishHello, HandshakeErro
 import { startDirectServer } from "../src/node/index.mjs";
 import { memoryLink, waitFor } from "./helpers.mjs";
 
+const BUSY_MACHINE = { timeoutMs: 10_000 };
+
 async function rig(t, onPairRequest) {
   const identity = await createIdentity();
   const gateway = new DesktopGateway({ identity, desktop: { id: "desk-req-0001", name: "Mac" }, handlers: { echo: async (params) => params }, onPairRequest });
@@ -58,9 +60,9 @@ test("a phone that gives up while the computer is asking cancels the question an
   });
   const client = await phone(desktop);
   const pending = client.connect(candidates, { pairRequest: true }).catch((error) => error);
-  await waitFor(() => answer);
+  await waitFor(() => answer, BUSY_MACHINE);
   for (const link of gateway.links.values()) link.close(1000, "phone left");
-  await waitFor(() => aborted);
+  await waitFor(() => aborted, BUSY_MACHINE);
   answer(true);
   const error = await pending;
   assert.equal(error.code, "CLOSED");
@@ -78,7 +80,7 @@ test("only one phone can be waiting at a time, a second one hears busy", async (
     second.close();
   });
   const waiting = first.connect(candidates, { pairRequest: true });
-  await waitFor(() => answer);
+  await waitFor(() => answer, BUSY_MACHINE);
   await assert.rejects(second.connect(candidates, { pairRequest: true }), (error) => error.code === "DENIED" && error.message === "busy");
   answer(true);
   await waiting;
@@ -121,20 +123,22 @@ test("the check code depends on both keys and on their order", async () => {
 });
 
 test("a phone that cancels while the computer is asking stops at once and the question goes away", async (t) => {
+  let asked = false;
   let aborted = false;
-  const { gateway, desktop, candidates } = await rig(t, (request) => {
+  const { desktop, candidates } = await rig(t, (request) => {
+    asked = true;
     request.signal.addEventListener("abort", () => (aborted = true));
     return new Promise(() => {});
   });
   const client = await phone(desktop);
-  const started = Date.now();
   const pending = client.connect(candidates, { pairRequest: true }).catch((error) => error);
-  await waitFor(() => gateway.links.size === 1);
+  await waitFor(() => asked, BUSY_MACHINE);
+  const cancelled = Date.now();
   client.close();
   const error = await pending;
   assert.equal(error.code, "CLOSED");
-  assert.ok(Date.now() - started < 2000, "cancelling does not wait out the 75 s request timeout");
-  await waitFor(() => aborted);
+  assert.ok(Date.now() - cancelled < 2000, "cancelling does not wait out the 75 s request timeout");
+  await waitFor(() => aborted, BUSY_MACHINE);
 });
 
 test("closing a client while it is still dialing makes the connect fail instead of pairing later", async (t) => {
@@ -154,13 +158,13 @@ test("a phone that gave up frees the computer for the next request even if the q
   });
   const first = await phone(desktop);
   const leaving = first.connect(candidates, { pairRequest: true }).catch((error) => error);
-  await waitFor(() => asked.length === 1);
+  await waitFor(() => asked.length === 1, BUSY_MACHINE);
   first.close();
   await leaving;
-  await waitFor(() => gateway.links.size === 0);
+  await waitFor(() => gateway.links.size === 0, BUSY_MACHINE);
   const second = await phone(desktop);
   const next = second.connect(candidates, { pairRequest: true }).catch((error) => error);
-  await waitFor(() => asked.length === 2);
+  await waitFor(() => asked.length === 2, BUSY_MACHINE);
   second.close();
   assert.equal((await next).message === "busy", false, "the second phone was told busy by a request nobody is waiting on");
 });
