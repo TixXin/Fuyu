@@ -1,19 +1,14 @@
 import { createSocket } from "node:dgram";
+import { discoveryTxt } from "../discovery.mjs";
 import { lanAddresses } from "./endpoints.mjs";
 import { answersFor, encodeResponse, MDNS_GROUP, MDNS_PORT, parseMessage, serviceRecords, withTtl } from "./mdns.mjs";
 
-export const DISCOVERY_PROTOCOL = "1";
 const LEGACY_TTL = 10;
 const REJOIN_MS = 30_000;
 const ANNOUNCE_DELAYS_MS = [0, 1000, 3000];
 
 function label(text, max) {
   return String(text).replace(/[^A-Za-z0-9_-]/g, "").slice(0, max) || "fuyu";
-}
-
-export function discoveryTxt({ desktopId, name, publicKey }) {
-  const clean = String(name ?? "").replace(/[\u0000-\u001f]/g, "").slice(0, 64);
-  return [`v=${DISCOVERY_PROTOCOL}`, `id=${desktopId}`, `n=${clean}`, `pk=${publicKey}`];
 }
 
 export function startAnnouncer({ desktopId, name, publicKey, port, addresses = () => lanAddresses(), mdnsPort = MDNS_PORT, multicast = true, onError = () => {} }) {

@@ -1,12 +1,8 @@
 import { networkInterfaces } from "node:os";
+import { isPrivateIpv4 } from "../discovery.mjs";
 import { isTailscaleAddress } from "./directServer.mjs";
 
 const SKIP_NAME = /^(?:lo|docker|br-|veth|vmnet|vboxnet|utun|awdl|llw|bridge|virbr)/i;
-
-function isPrivateV4(address) {
-  const [a, b] = address.split(".").map(Number);
-  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-}
 
 function ipv4Entries(interfaces) {
   const out = [];
@@ -20,7 +16,7 @@ function ipv4Entries(interfaces) {
 }
 
 export function lanAddresses(interfaces = networkInterfaces()) {
-  const lan = ipv4Entries(interfaces).filter(({ name, address }) => !isTailscaleAddress(address) && !SKIP_NAME.test(name) && isPrivateV4(address));
+  const lan = ipv4Entries(interfaces).filter(({ name, address }) => !isTailscaleAddress(address) && !SKIP_NAME.test(name) && isPrivateIpv4(address));
   return [...new Set(lan.map((entry) => entry.address))].slice(0, 4);
 }
 

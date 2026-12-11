@@ -100,6 +100,17 @@ export declare function loadIdentity(stored: StoredIdentity): Promise<Identity>;
 export declare function exportPublicKey(key: CryptoKey): Promise<string>;
 export declare function fingerprint(publicKey: string): Promise<string>;
 export declare function pairCheckCode(desktopPublicKey: string, phonePublicKey: string): Promise<string>;
+
+export declare const DISCOVERY_PROTOCOL: string;
+export declare const DISCOVERY_SERVICE: string;
+export declare function discoveryTxt(options: { desktopId: string; name?: string; publicKey: string }): string[];
+export declare function isPrivateIpv4(address: string): boolean;
+export interface DiscoveredService {
+  txt: string[] | Record<string, string>;
+  addresses: string[];
+  port: number;
+}
+export declare function readDiscovered(service: DiscoveredService): { desktop: DesktopInfo; endpoints: Endpoints } | null;
 export declare function randomBytes(length: number): Uint8Array;
 export declare function toBase64Url(bytes: Uint8Array | ArrayBuffer): string;
 export declare function fromBase64Url(text: string): Uint8Array;

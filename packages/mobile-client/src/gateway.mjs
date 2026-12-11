@@ -107,13 +107,15 @@ export class DesktopGateway {
     const controller = new AbortController();
     this.pairRequest = { linkId: link.id, controller };
     let approved = false;
+    const withdrawn = new Promise((resolve) => controller.signal.addEventListener("abort", () => resolve(false), { once: true }));
     try {
       const code = await pairCheckCode(this.identity.publicKey, hello.publicKey);
-      approved = (await this.onPairRequest({ deviceId: hello.deviceId, name: hello.name || hello.deviceId.slice(0, 8), publicKey: hello.publicKey, code, link: link.kind, signal: controller.signal })) === true;
+      const asked = Promise.resolve(this.onPairRequest({ deviceId: hello.deviceId, name: hello.name || hello.deviceId.slice(0, 8), publicKey: hello.publicKey, code, link: link.kind, signal: controller.signal }));
+      approved = (await Promise.race([asked, withdrawn])) === true;
     } catch {
       approved = false;
     } finally {
-      this.pairRequest = null;
+      if (this.pairRequest?.controller === controller) this.pairRequest = null;
     }
     if (!approved || controller.signal.aborted) return { ok: false, reason: "rejected" };
     if (this.devices.has(hello.deviceId) || this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };

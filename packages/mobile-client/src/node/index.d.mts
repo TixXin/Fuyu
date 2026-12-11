@@ -19,8 +19,7 @@ export declare function upgrade(req: unknown, socket: unknown, options?: { maxFr
 type Interfaces = Record<string, { address: string; family: string | number; internal: boolean }[] | undefined>;
 export declare function lanAddresses(interfaces?: Interfaces): string[];
 
-export declare const DISCOVERY_PROTOCOL: string;
-export declare function discoveryTxt(options: { desktopId: string; name?: string; publicKey: string }): string[];
+export { DISCOVERY_PROTOCOL, discoveryTxt } from "../index.mjs";
 export interface Announcer {
   ready: Promise<number>;
   rename(name: string): void;

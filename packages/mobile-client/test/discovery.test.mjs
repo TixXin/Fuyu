@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createSocket } from "node:dgram";
 import { test } from "node:test";
 import { answersFor, encodeQuery, encodeResponse, lanAddresses, parseMessage, serviceRecords, SERVICE_TYPE, startAnnouncer, TYPE } from "../src/node/index.mjs";
+import { discoveryTxt, readDiscovered } from "../src/index.mjs";
 
 const records = serviceRecords({ instance: "desk-0001", host: "fuyu-desk-0001.local", port: 47821, txt: ["v=1", "id=desk-0001", "n=Mac", "pk=BPkey"], addresses: ["192.168.3.37"] });
 
@@ -66,4 +67,25 @@ test("a query sent straight to the responder gets a unicast reply with its id an
   assert.deepEqual(txt.data, ["v=1", "id=desk-loop-0001", "n=Loop Mac", "pk=BPloop"]);
   assert.ok(message.records.every((record) => record.ttl <= 10), "legacy unicast replies carry short TTLs");
   assert.equal(message.records.find((record) => record.type === TYPE.A).data, "192.168.50.2");
+});
+
+const KEY = `B${"k".repeat(86)}`;
+
+test("what the desktop announces is what the phone reads back, from a TXT list or a key-value map", () => {
+  const txt = discoveryTxt({ desktopId: "desk-found-01", name: "Tix 的 Mac\n", publicKey: KEY });
+  const expected = { desktop: { id: "desk-found-01", publicKey: KEY, name: "Tix 的 Mac" }, endpoints: { lan: ["ws://192.168.3.37:47821/ws"], tailscale: [], relay: null } };
+  assert.deepEqual(readDiscovered({ txt, addresses: ["192.168.3.37"], port: 47821 }), expected);
+  const map = Object.fromEntries(txt.map((entry) => [entry.slice(0, entry.indexOf("=")), entry.slice(entry.indexOf("=") + 1)]));
+  assert.deepEqual(readDiscovered({ txt: map, addresses: ["192.168.3.37"], port: 47821 }), expected);
+});
+
+test("a found service is ignored unless it speaks protocol 1 with a desktop id, a key and a private address", () => {
+  const good = { txt: discoveryTxt({ desktopId: "desk-found-01", name: "Mac", publicKey: KEY }), addresses: ["10.0.0.8"], port: 47821 };
+  assert.ok(readDiscovered(good));
+  assert.equal(readDiscovered({ ...good, txt: good.txt.map((entry) => entry.replace("v=1", "v=2")) }), null);
+  assert.equal(readDiscovered({ ...good, txt: good.txt.filter((entry) => !entry.startsWith("pk=")) }), null);
+  assert.equal(readDiscovered({ ...good, txt: good.txt.map((entry) => entry.replace("id=desk-found-01", "id=a b")) }), null);
+  assert.equal(readDiscovered({ ...good, port: 0 }), null);
+  assert.equal(readDiscovered({ ...good, addresses: ["8.8.8.8", "127.0.0.1", "192.168.300.1", "fe80::1"] }), null);
+  assert.deepEqual(readDiscovered({ ...good, addresses: ["8.8.8.8", "172.20.1.2", "172.20.1.2"] }).endpoints.lan, ["ws://172.20.1.2:47821/ws"]);
 });

@@ -1,4 +1,4 @@
-import { candidatesFor, decodePairing, MobileClient, orderCandidates, type DesktopInfo, type Endpoints, type LastLink, type LinkKind, type NetworkType } from "./client.ts";
+import { candidatesFor, decodePairing, MobileClient, orderCandidates, pairCheckCode, type DesktopInfo, type Endpoints, type LastLink, type LinkKind, type NetworkType, type RelayEndpoint } from "./client.ts";
 import { ensureDevice, ensureIdentity, renameDevice } from "./identity.ts";
 import { resumeLog } from "./resumeLog.ts";
 import { applyLinkSettings, DEFAULT_LINK, reachableFrom, readLinkSettings, type LinkSettings } from "./selfHost.ts";
@@ -21,6 +21,7 @@ export type ConnectionSnapshot = {
   error: string | null;
   deviceName: string | null;
   linkSettings: LinkSettings;
+  checkCode: string | null;
 };
 
 type Timer = ReturnType<typeof setTimeout>;
@@ -30,6 +31,8 @@ export function errorCode(error: unknown): string {
   if (/not-paired|revoked/.test(message)) return "NOT_PAIRED";
   if (/pairing-expired/.test(message)) return "EXPIRED";
   if (/too-many-devices/.test(message)) return "TOO_MANY";
+  if (/^rejected$/.test(message)) return "REJECTED";
+  if (/^busy$/.test(message)) return "BUSY";
   const code = (error as { code?: unknown })?.code;
   return typeof code === "string" && code ? code : "FAILED";
 }
@@ -38,11 +41,18 @@ function mergeEndpoints(stored: Endpoints, welcome: unknown): Endpoints {
   const fresh = (welcome as { endpoints?: Partial<Endpoints> } | null)?.endpoints;
   if (!fresh) return stored;
   const pick = (list: unknown, fallback: string[]) => (Array.isArray(list) && list.every((item) => typeof item === "string") ? (list as string[]) : fallback);
-  return { lan: pick(fresh.lan, stored.lan), tailscale: pick(fresh.tailscale, stored.tailscale), relay: stored.relay };
+  return { lan: pick(fresh.lan, stored.lan), tailscale: pick(fresh.tailscale, stored.tailscale), relay: "relay" in fresh ? readRelay(fresh.relay, stored.relay) : stored.relay };
+}
+
+function readRelay(value: unknown, fallback: RelayEndpoint | null): RelayEndpoint | null {
+  if (value === null) return null;
+  const relay = value as Partial<RelayEndpoint> | undefined;
+  if (typeof relay?.url !== "string" || !/^wss?:\/\//.test(relay.url) || typeof relay.room !== "string" || !relay.room) return fallback;
+  return { url: relay.url, room: relay.room, ...(typeof relay.accessCode === "string" && relay.accessCode ? { accessCode: relay.accessCode } : {}) };
 }
 
 export class Connection {
-  private snap: ConnectionSnapshot = { loaded: false, paired: null, state: "idle", link: null, latencyMs: null, error: null, deviceName: null, linkSettings: DEFAULT_LINK };
+  private snap: ConnectionSnapshot = { loaded: false, paired: null, state: "idle", link: null, latencyMs: null, error: null, deviceName: null, linkSettings: DEFAULT_LINK, checkCode: null };
   private listeners = new Set<() => void>();
   private client: MobileClient | null = null;
   private retry: Timer | null = null;
@@ -51,6 +61,7 @@ export class Connection {
   private hiddenAt: number | null = null;
   private loading: Promise<void> | null = null;
   private network: NetworkType = "unknown";
+  private cancelled = false;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -90,21 +101,42 @@ export class Connection {
       this.set({ error: errorCode(error) });
       return false;
     }
+    return this.connectNew(parsed.desktop, parsed.endpoints, { pairingToken: parsed.token });
+  }
+
+  async pairFound(found: { desktop: DesktopInfo; endpoints: Endpoints }): Promise<boolean> {
+    if (this.snap.state === "connecting") return false;
+    const identity = await ensureIdentity();
+    const checkCode = await pairCheckCode(found.desktop.publicKey, identity.publicKey);
+    return this.connectNew(found.desktop, found.endpoints, { pairRequest: true }, checkCode);
+  }
+
+  cancelPairing() {
+    if (this.snap.state !== "connecting" || this.snap.paired) return;
+    this.cancelled = true;
+    const client = this.client;
+    this.client = null;
+    client?.close();
+  }
+
+  private async connectNew(target: DesktopInfo, endpoints: Endpoints, options: { pairingToken?: string; pairRequest?: boolean }, checkCode: string | null = null): Promise<boolean> {
     this.clearRetry();
-    this.set({ state: "connecting", error: null });
+    this.cancelled = false;
+    this.set({ state: "connecting", error: null, checkCode });
     try {
-      const client = await this.makeClient(parsed.desktop);
-      const result = await client.connect(this.candidates(parsed.endpoints), { pairingToken: parsed.token });
-      const desktop = { ...parsed.desktop, name: parsed.desktop.name || String((result.welcome?.desktop as DesktopInfo | undefined)?.name ?? "") };
-      const paired: PairedDesktop = { desktop, endpoints: mergeEndpoints(parsed.endpoints, result.welcome), pairedAt: Date.now(), onboarded: false, lastLink: this.lastLink(result) };
+      const client = await this.makeClient(target);
+      const result = await client.connect(this.candidates(endpoints), options);
+      const desktop = { ...target, name: target.name || String((result.welcome?.desktop as DesktopInfo | undefined)?.name ?? "") };
+      const paired: PairedDesktop = { desktop, endpoints: mergeEndpoints(endpoints, result.welcome), pairedAt: Date.now(), onboarded: false, lastLink: this.lastLink(result) };
       await writeJson(PAIRED_KEY, paired);
+      this.set({ checkCode: null });
       this.adopt(client, result.kind, paired);
       return true;
     } catch (error) {
       const failed = this.client;
       this.client = null;
       failed?.close();
-      this.set({ state: this.snap.paired ? "offline" : "idle", error: errorCode(error), link: null });
+      this.set({ state: this.snap.paired ? "offline" : "idle", error: this.cancelled ? null : errorCode(error), link: null, checkCode: null });
       if (this.snap.paired) this.scheduleRetry();
       return false;
     }

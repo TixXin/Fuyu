@@ -76,6 +76,8 @@ export class MobileClient {
     this.cancel = (timer) => cancel(timer);
     this.handshakeTimeoutMs = handshakeTimeoutMs;
     this.link = null;
+    this.pending = null;
+    this.generation = 0;
     this.channel = null;
     this.welcome = null;
     this.closeListeners = new Set();
@@ -84,6 +86,7 @@ export class MobileClient {
 
   async connect(candidates, { pairingToken, pairRequest = false, dial, directTimeoutMs, overallTimeoutMs } = {}) {
     this.close();
+    const generation = this.generation;
     const opener = dial ?? ((candidate, signal) => dialWebSocket(candidate, signal, { WebSocketImpl: this.WebSocketImpl, deviceId: this.deviceId, desktopId: this.desktop.id }));
     const won = await raceLinks(candidates, {
       dial: opener,
@@ -93,11 +96,18 @@ export class MobileClient {
       schedule: this.schedule,
       cancel: this.cancel,
     });
+    if (generation !== this.generation) {
+      won.link.ws.close();
+      throw new HandshakeError("CLOSED", "client closed");
+    }
+    this.pending = won.link;
     try {
       await this.handshake(won.link, pairingToken, pairRequest);
     } catch (error) {
       won.link.ws.close();
       throw error;
+    } finally {
+      if (this.pending === won.link) this.pending = null;
     }
     return { kind: won.kind, url: won.url, welcome: this.welcome };
   }
@@ -199,6 +209,10 @@ export class MobileClient {
   }
 
   close() {
+    this.generation++;
+    const pending = this.pending;
+    this.pending = null;
+    pending?.ws.close();
     const link = this.link;
     if (!link) return;
     link.ws.onclose = null;

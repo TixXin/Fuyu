@@ -119,3 +119,48 @@ test("the check code depends on both keys and on their order", async () => {
   assert.notEqual(await pairCheckCode(a, b), await pairCheckCode(a, c));
   assert.notEqual(await pairCheckCode(a, b), await pairCheckCode(b, a));
 });
+
+test("a phone that cancels while the computer is asking stops at once and the question goes away", async (t) => {
+  let aborted = false;
+  const { gateway, desktop, candidates } = await rig(t, (request) => {
+    request.signal.addEventListener("abort", () => (aborted = true));
+    return new Promise(() => {});
+  });
+  const client = await phone(desktop);
+  const started = Date.now();
+  const pending = client.connect(candidates, { pairRequest: true }).catch((error) => error);
+  await waitFor(() => gateway.links.size === 1);
+  client.close();
+  const error = await pending;
+  assert.equal(error.code, "CLOSED");
+  assert.ok(Date.now() - started < 2000, "cancelling does not wait out the 75 s request timeout");
+  await waitFor(() => aborted);
+});
+
+test("closing a client while it is still dialing makes the connect fail instead of pairing later", async (t) => {
+  const { desktop, candidates } = await rig(t, () => true);
+  const client = await phone(desktop);
+  const pending = client.connect(candidates, { pairRequest: true }).catch((error) => error);
+  client.close();
+  assert.equal((await pending).code, "CLOSED");
+  assert.equal(client.connected, false);
+});
+
+test("a phone that gave up frees the computer for the next request even if the question is never answered", async (t) => {
+  const asked = [];
+  const { gateway, desktop, candidates } = await rig(t, (request) => {
+    asked.push(request.name);
+    return new Promise(() => {});
+  });
+  const first = await phone(desktop);
+  const leaving = first.connect(candidates, { pairRequest: true }).catch((error) => error);
+  await waitFor(() => asked.length === 1);
+  first.close();
+  await leaving;
+  await waitFor(() => gateway.links.size === 0);
+  const second = await phone(desktop);
+  const next = second.connect(candidates, { pairRequest: true }).catch((error) => error);
+  await waitFor(() => asked.length === 2);
+  second.close();
+  assert.equal((await next).message === "busy", false, "the second phone was told busy by a request nobody is waiting on");
+});
