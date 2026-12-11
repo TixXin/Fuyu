@@ -13,7 +13,7 @@ export function groupOf(light: string, pending: number): GroupId {
   return "other";
 }
 
-export function pendingBySession(approvals: { sessionId: string }[]): Map<string, number> {
+export function pendingBySession(approvals: readonly { sessionId: string }[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const item of approvals) counts.set(item.sessionId, (counts.get(item.sessionId) ?? 0) + 1);
   return counts;
@@ -23,4 +23,17 @@ export function groupSessions<T extends Groupable>(sessions: T[], pending: Map<s
   const buckets = new Map<GroupId, T[]>(ORDER.map((id) => [id, []]));
   for (const session of sessions) buckets.get(groupOf(session.light, pending.get(session.sessionId) ?? 0))?.push(session);
   return ORDER.map((id) => ({ id, title: TITLES[id], data: [...(buckets.get(id) ?? [])].sort((a, b) => b.updatedAt - a.updatedAt) })).filter((section) => section.data.length > 0);
+}
+
+type Decidable = { sessionId: string; kind: string; canDecide: boolean; receivedAt: number };
+
+export function inlineApprovals<T extends Decidable>(approvals: readonly T[]): Map<string, { item: T; more: number }> {
+  const out = new Map<string, { item: T; more: number }>();
+  const totals = pendingBySession(approvals);
+  for (const item of approvals) {
+    if (item.kind !== "permission" || !item.canDecide) continue;
+    const current = out.get(item.sessionId);
+    if (!current || item.receivedAt < current.item.receivedAt) out.set(item.sessionId, { item, more: (totals.get(item.sessionId) ?? 1) - 1 });
+  }
+  return out;
 }

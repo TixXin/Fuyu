@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupSessions, pendingBySession } from "../../../src/mobile/src/ui/home/sessionGroups.ts";
+import { groupSessions, inlineApprovals, pendingBySession } from "../../../src/mobile/src/ui/home/sessionGroups.ts";
 
 const session = (sessionId, light, updatedAt) => ({ sessionId, light, updatedAt });
 const shape = (sections) => sections.map((section) => [section.id, section.data.map((item) => item.sessionId)]);
@@ -47,4 +47,12 @@ test("empty groups are left out and the input list is not reordered", () => {
   assert.deepEqual(groupSessions([], new Map()), []);
   assert.deepEqual(shape(groupSessions(sessions, new Map())), [["other", ["a", "b"]]]);
   assert.deepEqual(sessions.map((item) => item.sessionId), ["b", "a"]);
+});
+
+test("the list shows the oldest approval it can decide for each session and counts the rest", () => {
+  const ask = (id, sessionId, receivedAt, kind = "permission", canDecide = true) => ({ id, sessionId, receivedAt, kind, canDecide });
+  const inline = inlineApprovals([ask("late", "a", 30), ask("first", "a", 10), ask("question", "a", 5, "question"), ask("readOnly", "b", 1, "permission", false)]);
+  assert.equal(inline.get("a").item.id, "first");
+  assert.equal(inline.get("a").more, 2);
+  assert.equal(inline.has("b"), false, "a request the phone cannot answer is not offered on the list");
 });

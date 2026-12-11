@@ -10,7 +10,7 @@ export function pairTools(messages: Message[]): Message[] {
       if (block.kind !== "toolUse") return block;
       const result = block.callId ? results.get(block.callId) : undefined;
       if (result && block.callId) used.add(block.callId);
-      return { kind: "tool", name: block.name, input: block.input, result };
+      return { kind: "tool", name: block.name, input: block.input, ...(block.edit ? { edit: block.edit } : {}), result };
     }),
   }));
   return paired.map((message) => ({

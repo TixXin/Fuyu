@@ -1,12 +1,9 @@
-import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { PromptChoice } from "../../core/promptOptions.ts";
 import type { TextKey } from "../../i18n/zh.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
-import { Icon } from "../Icon.tsx";
-
-type Props = { efforts: string[]; models: string[]; choice: PromptChoice; onChange: (choice: PromptChoice) => void };
+import { confirmAction } from "../confirm.ts";
 
 const EFFORT_KEYS: Record<string, TextKey> = { low: "effortLow", medium: "effortMedium", high: "effortHigh", xhigh: "effortXhigh", max: "effortMax" };
 
@@ -33,62 +30,62 @@ function Chips({ items, value, label, follow, onPick }: { items: string[]; value
   );
 }
 
-export function RunOptions({ efforts, models, choice, onChange }: Props) {
+export const PERMISSION_KEYS: Record<string, TextKey> = { default: "permDefault", acceptEdits: "permAcceptEdits", plan: "permPlan" };
+
+export function effortLabel(t: (key: TextKey) => string, item: string): string {
+  return EFFORT_KEYS[item] ? t(EFFORT_KEYS[item]) : item;
+}
+
+type SheetProps = { open: boolean; onClose: () => void; efforts: string[]; models: string[]; permissions: string[]; choice: PromptChoice; onChange: (choice: PromptChoice) => void };
+
+export function RunSheet({ open, onClose, efforts, models, permissions, choice, onChange }: SheetProps) {
   const palette = useTheme();
   const t = useText();
-  const [open, setOpen] = useState(false);
-  if (efforts.length === 0 && models.length === 0) return null;
-  const effortLabel = (item: string) => (EFFORT_KEYS[item] ? t(EFFORT_KEYS[item]) : item);
-  const parts = [choice.effort ? effortLabel(choice.effort) : null, choice.model ?? null].filter(Boolean);
-  const summary = parts.length > 0 ? parts.join(" · ") : t("sessionRunDefault");
+  const pickPermission = (permission?: string) => {
+    if (permission === choice.permission) return;
+    const name = permission ? t(PERMISSION_KEYS[permission] ?? "permDefault") : t("sessionRunFollow");
+    confirmAction(t("permConfirmTitle", { mode: name }), t("permConfirmBody"), { ok: t("permConfirmOk"), cancel: t("cancel") }, () => onChange({ ...choice, permission }));
+  };
   return (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("sessionRunChange", { value: summary })}
-        onPress={() => setOpen(true)}
-        style={[styles.pill, { backgroundColor: parts.length > 0 ? palette.fill : "transparent", borderColor: palette.border }]}
-      >
-        <Icon name="gear" size={14} color={palette.textMuted} />
-        <Text numberOfLines={1} style={[styles.pillText, { color: parts.length > 0 ? palette.text : palette.textMuted }]}>
-          {summary}
-        </Text>
-      </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View style={styles.backdrop}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
-          <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
-              {t("sessionRunTitle")}
-            </Text>
-            <Text style={[styles.hint, { color: palette.textMuted }]}>{t("sessionRunHint")}</Text>
-            <ScrollView style={styles.body} contentContainerStyle={styles.bodyInner}>
-              {efforts.length > 0 ? (
-                <View style={styles.section}>
-                  <Text style={[styles.label, { color: palette.textMuted }]}>{t("sessionRunEffort")}</Text>
-                  <Chips items={efforts} value={choice.effort} label={effortLabel} follow={t("sessionRunFollow")} onPick={(effort) => onChange({ ...choice, effort })} />
-                </View>
-              ) : null}
-              {models.length > 0 ? (
-                <View style={styles.section}>
-                  <Text style={[styles.label, { color: palette.textMuted }]}>{t("sessionRunModel")}</Text>
-                  <Chips items={models} value={choice.model} label={(item) => item} follow={t("sessionRunFollow")} onPick={(model) => onChange({ ...choice, model })} />
-                </View>
-              ) : null}
-            </ScrollView>
-            <Pressable accessibilityRole="button" onPress={() => setOpen(false)} style={[styles.done, { backgroundColor: palette.ink }]}>
-              <Text style={[styles.doneText, { color: palette.onInk }]}>{t("sessionRunDone")}</Text>
-            </Pressable>
-          </View>
+    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
+            {t("sessionRunTitle")}
+          </Text>
+          <Text style={[styles.hint, { color: palette.textMuted }]}>{t("sessionRunHint")}</Text>
+          <ScrollView style={styles.body} contentContainerStyle={styles.bodyInner}>
+            {models.length > 0 ? (
+              <View style={styles.section}>
+                <Text style={[styles.label, { color: palette.textMuted }]}>{t("sessionRunModel")}</Text>
+                <Chips items={models} value={choice.model} label={(item) => item} follow={t("sessionRunFollow")} onPick={(model) => onChange({ ...choice, model })} />
+              </View>
+            ) : null}
+            {efforts.length > 0 ? (
+              <View style={styles.section}>
+                <Text style={[styles.label, { color: palette.textMuted }]}>{t("sessionRunEffort")}</Text>
+                <Chips items={efforts} value={choice.effort} label={(item) => effortLabel(t, item)} follow={t("sessionRunFollow")} onPick={(effort) => onChange({ ...choice, effort })} />
+              </View>
+            ) : null}
+            {permissions.length > 0 ? (
+              <View style={styles.section}>
+                <Text style={[styles.label, { color: palette.textMuted }]}>{t("permTitle")}</Text>
+                <Chips items={permissions} value={choice.permission} label={(item) => t(PERMISSION_KEYS[item] ?? "permDefault")} follow={t("sessionRunFollow")} onPick={pickPermission} />
+                <Text style={[styles.foot, { color: palette.subtle }]}>{t("permNoBypass")}</Text>
+              </View>
+            ) : null}
+          </ScrollView>
+          <Pressable accessibilityRole="button" onPress={onClose} style={[styles.done, { backgroundColor: palette.ink }]}>
+            <Text style={[styles.doneText, { color: palette.onInk }]}>{t("sessionRunDone")}</Text>
+          </Pressable>
         </View>
-      </Modal>
-    </>
+      </View>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  pill: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, maxWidth: "100%", height: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
-  pillText: { fontSize: 12.5, fontWeight: "600", flexShrink: 1 },
   backdrop: { flex: 1, justifyContent: "flex-end", padding: 12, backgroundColor: "rgba(0,0,0,0.35)" },
   card: { borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, padding: 20, gap: 8, maxHeight: "80%" },
   title: { fontSize: 19, fontWeight: "800" },
@@ -97,6 +94,7 @@ const styles = StyleSheet.create({
   bodyInner: { gap: 16, paddingVertical: 8 },
   section: { gap: 8 },
   label: { fontSize: 12.5, fontWeight: "700" },
+  foot: { fontSize: 12, lineHeight: 17 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   chipText: { fontSize: 14, fontWeight: "600" },

@@ -2,8 +2,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { connection } from "../src/core/connection.ts";
-import { effortChoices, fitChoice, modelChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
+import { connection, errorCode } from "../src/core/connection.ts";
+import { effortChoices, fitChoice, modelChoices, permissionChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
 import { sendQueue, useSessionQueue } from "../src/core/sendQueue.ts";
 import { errorKey, useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
@@ -16,14 +16,19 @@ import { Jellyfish } from "../src/ui/jelly/Jellyfish.tsx";
 import { Composer } from "../src/ui/session/Composer.tsx";
 import { ConnectionBanner } from "../src/ui/session/ConnectionBanner.tsx";
 import { JumpToLatest } from "../src/ui/session/JumpToLatest.tsx";
-import { MessageView, type Message } from "../src/ui/session/MessageView.tsx";
+import { ChangesCard } from "../src/ui/session/ChangesCard.tsx";
+import { MessageView } from "../src/ui/session/MessageView.tsx";
+import { ModeBar } from "../src/ui/session/ModeBar.tsx";
 import { OutboxList } from "../src/ui/session/OutboxList.tsx";
 import { pairTools } from "../src/ui/session/pairTools.ts";
-import { RunOptions } from "../src/ui/session/RunOptions.tsx";
+import { buildTurns, type TurnRow } from "../src/ui/session/turns.ts";
+import { useSessionLive } from "../src/ui/session/useSessionLive.ts";
 import { useTranscript } from "../src/ui/session/useTranscript.ts";
+import { WorkGroupCard } from "../src/ui/session/WorkGroupCard.tsx";
 
 type Params = { provider: string; sessionId: string; title?: string; light?: string };
-type Caps = PromptCaps & { canSendPrompt: boolean; needsUnlock: boolean };
+type Caps = PromptCaps & { canSendPrompt: boolean; needsUnlock: boolean; canInterrupt?: boolean };
+type ControlAnswer = { accepted?: boolean; errorCode?: string; message?: string };
 
 export default function SessionScreen() {
   const palette = useTheme();
@@ -37,11 +42,16 @@ export default function SessionScreen() {
   const [choice, setChoice] = useState<PromptChoice>(() => rememberedChoice(provider, sessionId));
   const efforts = useMemo(() => effortChoices(caps), [caps]);
   const models = useMemo(() => modelChoices(caps, (messages ?? []).map((item) => item.model)), [caps, messages]);
-  const fitted = fitChoice(choice, efforts, models);
+  const permissions = useMemo(() => permissionChoices(caps), [caps]);
+  const seenModel = useMemo(() => [...(messages ?? [])].reverse().find((item) => item.model)?.model, [messages]);
+  const fitted = fitChoice(choice, efforts, models, permissions);
+  const live = useSessionLive(provider, sessionId, light);
   const { approvals, deciding, decide } = useApprovals();
   const pinned = approvals.filter((item) => item.sessionId === sessionId);
-  const rows = useMemo(() => (messages ? pairTools(messages).reverse() : []), [messages]);
-  const listRef = useRef<FlatList<Message>>(null);
+  const rows = useMemo(() => (messages ? buildTurns(pairTools(messages), live.working).reverse() : []), [messages, live.working]);
+  const firstSeq = useRef<number | null>(null);
+  if (firstSeq.current === null && messages !== null) firstSeq.current = messages.reduce((top, item) => Math.max(top, item.seq), 0);
+  const listRef = useRef<FlatList<TurnRow>>(null);
   const [away, setAway] = useState(false);
   const [fresh, setFresh] = useState(false);
   const count = messages?.length ?? 0;
@@ -76,7 +86,7 @@ export default function SessionScreen() {
     return () => {
       alive = false;
     };
-  }, [online, provider, sessionId]);
+  }, [online, provider, sessionId, live.working]);
 
   const queued = useSessionQueue(provider, sessionId);
   const send = async (text: string): Promise<string | null> => {
@@ -84,7 +94,19 @@ export default function SessionScreen() {
     return entry || connection.snapshot().paired ? null : t("pairedOffline");
   };
 
-  const disabledText = caps && !caps.canSendPrompt ? t("sessionCannotReply") : online && caps?.needsUnlock ? t("sessionNeedsUnlock") : null;
+  const stop = async (): Promise<string | null> => {
+    const client = connection.rpc;
+    if (!client) return t("pairedOffline");
+    try {
+      const answer = await client.request<ControlAnswer>("control.interrupt", { provider, sessionId });
+      return answer?.accepted ? null : answer?.message || t("composerStopFailed");
+    } catch (failure) {
+      const key = errorKey(errorCode(failure));
+      return key ? t(key) : t("composerStopFailed");
+    }
+  };
+
+  const disabledText = caps && !caps.canSendPrompt && !live.working ? t("sessionCannotReply") : online && caps?.needsUnlock ? t("sessionNeedsUnlock") : null;
   const agent = providerName(provider);
 
   return (
@@ -93,7 +115,7 @@ export default function SessionScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel={t("sessionBack")} hitSlop={10} onPress={() => router.back()} style={styles.back}>
           <Icon name="left" size={24} color={palette.text} />
         </Pressable>
-        <Jellyfish mood={lightMood(light ?? "")} height={24} light={palette.scheme === "light"} still />
+        <Jellyfish mood={lightMood(live.light ?? "")} height={24} light={palette.scheme === "light"} still />
         <View style={styles.headText}>
           <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>
             {title || t("sessionsUntitled")}
@@ -112,7 +134,15 @@ export default function SessionScreen() {
             inverted
             data={rows}
             keyExtractor={(item) => item.id}
-            renderItem={({ item }) => <MessageView message={item} />}
+            renderItem={({ item }) =>
+              item.kind === "work" ? (
+                <WorkGroupCard group={item} />
+              ) : item.kind === "changes" ? (
+                <ChangesCard files={item.files} />
+              ) : (
+                <MessageView message={item.message} fresh={item.message.role !== "user" && item.message.seq > (firstSeq.current ?? Infinity)} />
+              )
+            }
             contentContainerStyle={styles.list}
             onScroll={onScroll}
             scrollEventThrottle={100}
@@ -143,7 +173,9 @@ export default function SessionScreen() {
         placeholder={t("sessionReplyTo", { agent })}
         disabledText={disabledText}
         hint={online ? null : t("outboxOfflineHint")}
-        accessory={<RunOptions efforts={efforts} models={models} choice={fitted} onChange={pick} />}
+        accessory={<ModeBar agent={agent} seenModel={seenModel} efforts={efforts} models={models} permissions={permissions} choice={fitted} onChange={pick} />}
+        working={live.working}
+        onStop={caps?.canInterrupt ? stop : undefined}
         onSend={send}
       />
     </KeyboardAvoidingView>

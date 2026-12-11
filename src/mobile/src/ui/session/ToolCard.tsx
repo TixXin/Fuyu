@@ -5,8 +5,9 @@ import type { Palette } from "../../theme/tokens.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { Icon } from "../Icon.tsx";
 import type { ToolBlock } from "./MessageView.tsx";
-import { editDiff, prettyInput, toolLabel, type EditDiff } from "./toolLabel.ts";
-import { diffCounts } from "./toolStats.ts";
+import { DiffLines } from "./DiffLines.tsx";
+import { blockDiff, toolCounts } from "./diffView.ts";
+import { prettyInput, toolLabel } from "./toolLabel.ts";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 const OUTPUT_LIMIT = 3000;
@@ -15,21 +16,6 @@ const DIFF_LIMIT = 80;
 function StatusMark({ block, palette }: { block: ToolBlock; palette: Palette }) {
   if (!block.result) return <View style={[styles.dot, { backgroundColor: palette.run }]} />;
   return block.result.isError ? <Icon name="close" size={14} color={palette.danger} /> : <Icon name="check" size={14} color={palette.subtle} />;
-}
-
-function DiffLines({ diff, palette }: { diff: EditDiff; palette: Palette }) {
-  const lines = [...diff.removed.map((line) => ({ sign: "-", line })), ...diff.added.map((line) => ({ sign: "+", line }))];
-  const shown = lines.slice(0, DIFF_LIMIT);
-  return (
-    <Text selectable style={[styles.mono, { color: palette.text }]}>
-      {shown.map((item, index) => (
-        <Text key={index} style={{ color: item.sign === "-" ? palette.danger : palette.success }}>
-          {`${index ? "\n" : ""}${item.sign} ${item.line}`}
-        </Text>
-      ))}
-      {lines.length > DIFF_LIMIT ? `\n… +${lines.length - DIFF_LIMIT}` : ""}
-    </Text>
-  );
 }
 
 function Section({ title, children, palette }: { title: string; children: ReactNode; palette: Palette }) {
@@ -48,9 +34,14 @@ export function ToolCard({ block }: { block: ToolBlock }) {
   const t = useText();
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
-  const label = useMemo(() => toolLabel(block.name, block.input), [block.name, block.input]);
-  const diff = useMemo(() => (label.verb === "toolEdited" || label.verb === "toolWrote" ? editDiff(block.input) : null), [label.verb, block.input]);
-  const counts = diffCounts(block.result, diff);
+  const label = useMemo(() => {
+    const found = toolLabel(block.name, block.input);
+    const path = block.edit?.path.split(/[\\/]/).filter(Boolean).at(-1);
+    return found.target || !path ? found : { ...found, verb: found.verb ?? "toolEdited", target: path };
+  }, [block.name, block.input, block.edit]);
+  const editing = label.verb === "toolEdited" || label.verb === "toolWrote" || Boolean(block.edit);
+  const diff = useMemo(() => (editing ? blockDiff(block) : null), [editing, block]);
+  const counts = useMemo(() => (editing ? toolCounts(block) : null), [editing, block]);
   const output = block.result?.output ?? "";
   const shown = all ? output : output.slice(0, OUTPUT_LIMIT);
   const title = label.verb ? t(label.verb) : label.name || t("sessionOutput");
@@ -75,7 +66,7 @@ export function ToolCard({ block }: { block: ToolBlock }) {
         <View style={styles.body}>
           {diff ? (
             <Section title={t("sessionInput")} palette={palette}>
-              <DiffLines diff={diff} palette={palette} />
+              <DiffLines lines={diff} limit={DIFF_LIMIT} />
             </Section>
           ) : block.input ? (
             <Section title={t("sessionInput")} palette={palette}>

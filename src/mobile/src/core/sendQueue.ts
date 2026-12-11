@@ -8,6 +8,9 @@ function newId(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+const busySessions = new Set<string>();
+const busyKey = (provider: string, sessionId: string) => `${provider}\u0000${sessionId}`;
+
 export const sendQueue = new Outbox({
   sender: () => {
     const client = connection.rpc;
@@ -16,7 +19,20 @@ export const sendQueue = new Outbox({
   desktopId: () => connection.snapshot().paired?.desktop.id ?? null,
   save: writeOutbox,
   newId,
+  busy: (provider, sessionId) => busySessions.has(busyKey(provider, sessionId)),
 });
+
+export function markSessionsBusy(sessions: readonly { provider: string; sessionId: string; light: string }[]): void {
+  let freed = false;
+  const working = new Set(sessions.filter((item) => item.light === "working").map((item) => busyKey(item.provider, item.sessionId)));
+  for (const key of [...busySessions]) {
+    if (working.has(key)) continue;
+    busySessions.delete(key);
+    freed = true;
+  }
+  for (const key of working) busySessions.add(key);
+  if (freed) void sendQueue.flush();
+}
 
 let started = false;
 

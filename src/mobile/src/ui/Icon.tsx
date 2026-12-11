@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
-export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box" | "monitor" | "stop" | "refresh" | "down";
+export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box" | "monitor" | "stop" | "refresh" | "down" | "file" | "edit" | "term" | "mic";
 
 function Shape({ name }: { name: IconName }) {
   switch (name) {
@@ -150,6 +150,24 @@ function Shape({ name }: { name: IconName }) {
       );
     case "refresh":
       return <Path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5" />;
+    case "file":
+      return <Path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4" />;
+    case "edit":
+      return <Path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />;
+    case "term":
+      return (
+        <>
+          <Rect x={3} y={4} width={18} height={16} rx={2} />
+          <Path d="m7 9 3 3-3 3M13 15h4" />
+        </>
+      );
+    case "mic":
+      return (
+        <>
+          <Rect x={9} y={3} width={6} height={11} rx={3} />
+          <Path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+        </>
+      );
   }
 }
 

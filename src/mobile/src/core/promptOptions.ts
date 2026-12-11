@@ -1,5 +1,7 @@
-export type PromptCaps = { channel?: string; canSwitchEffort?: boolean; effortOptions?: string[] };
-export type PromptChoice = { effort?: string; model?: string };
+export type PromptCaps = { channel?: string; canSwitchEffort?: boolean; effortOptions?: string[]; permissionModes?: string[] };
+export type PromptChoice = { effort?: string; model?: string; permission?: string };
+
+const PERMISSION_MODES = ["default", "acceptEdits", "plan"];
 
 const CLAUDE_ALIASES = ["opus", "sonnet", "haiku"];
 const MODEL_CHANNELS = new Set(["claude-cli", "codex-cli"]);
@@ -28,15 +30,21 @@ export function modelChoices(caps: PromptCaps | null, seen: (string | undefined)
   return out;
 }
 
-export function fitChoice(choice: PromptChoice, efforts: string[], models: string[]): PromptChoice {
+export function permissionChoices(caps: PromptCaps | null): string[] {
+  if (!Array.isArray(caps?.permissionModes)) return [];
+  return PERMISSION_MODES.filter((mode) => caps.permissionModes?.includes(mode));
+}
+
+export function fitChoice(choice: PromptChoice, efforts: string[], models: string[], permissions: string[] = []): PromptChoice {
   return {
     ...(choice.effort && efforts.includes(choice.effort) ? { effort: choice.effort } : {}),
     ...(choice.model && models.includes(choice.model) ? { model: choice.model } : {}),
+    ...(choice.permission && permissions.includes(choice.permission) ? { permission: choice.permission } : {}),
   };
 }
 
 export function promptParams(ref: { provider: string; sessionId: string }, text: string, choice: PromptChoice): Record<string, string> {
-  return { ...ref, text, ...(choice.effort ? { effort: choice.effort } : {}), ...(choice.model ? { model: choice.model } : {}) };
+  return { ...ref, text, ...(choice.effort ? { effort: choice.effort } : {}), ...(choice.model ? { model: choice.model } : {}), ...(choice.permission ? { permissionMode: choice.permission } : {}) };
 }
 
 export function rememberedChoice(provider: string, sessionId: string): PromptChoice {

@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
+import { markSessionsBusy } from "../../core/sendQueue.ts";
 import { useRpc } from "../../core/useRpc.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
@@ -9,7 +10,8 @@ import { useApprovals } from "../approvals/useApprovals.ts";
 import { Icon } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import { useAgo } from "../useAgo.ts";
-import { groupSessions, pendingBySession } from "./sessionGroups.ts";
+import { RowApproval } from "./RowApproval.tsx";
+import { groupSessions, inlineApprovals, pendingBySession } from "./sessionGroups.ts";
 import { pendingFromSessions, replyLine, runningMinutes } from "./sessionMeta.ts";
 
 export type SessionEntry = { key: string; provider: string; sessionId: string; title: string | null; cwd: string | null; light: string; updatedAt: number; remoteHost: string | null; lastReply?: string; turnStartedAt?: number; pendingApprovals?: number };
@@ -36,8 +38,12 @@ export function SessionList({ palette, online }: { palette: Palette; online: boo
   const t = useText();
   const ago = useAgo();
   const list = useRpc<{ sessions?: SessionEntry[] }>("agents.sessions", undefined, ["agents.changed"]);
-  const { list: approvalList, approvals } = useApprovals();
+  const { list: approvalList, approvals, deciding, decide } = useApprovals();
+  const inline = useMemo(() => inlineApprovals(approvals), [approvals]);
   const now = useClock();
+  useEffect(() => {
+    if (list.data?.sessions) markSessionsBusy(list.data.sessions);
+  }, [list.data]);
   const approvalsKnown = approvalList.data !== null;
   const pending = useMemo(() => (approvalsKnown ? pendingBySession(approvals) : pendingFromSessions(list.data?.sessions ?? [])), [approvalsKnown, approvals, list.data]);
   const sections = useMemo(() => (list.data ? groupSessions(list.data.sessions ?? [], pending) : null), [list.data, pending]);
@@ -65,36 +71,36 @@ export function SessionList({ palette, online }: { palette: Palette; online: boo
         const stateText = minutes === null ? (state ? t(state) : null) : t("sessionsRunningFor", { n: minutes });
         const reply = replyLine(item);
         const open = () => router.push({ pathname: "/session", params: { provider: item.provider, sessionId: item.sessionId, title, light } });
+        const ask = inline.get(item.sessionId);
         return (
-          <Pressable
-            accessibilityRole="button"
-            onPress={open}
-            style={({ pressed }) => [styles.row, { backgroundColor: palette.surface, borderColor: palette.border, opacity: pressed ? 0.7 : online ? 1 : 0.55 }]}
-          >
-            <Jellyfish mood={lightMood(light)} height={26} light={palette.scheme === "light"} still />
-            <View style={styles.main}>
-              <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>
-                {title}
-              </Text>
-              <Text numberOfLines={1} style={[styles.meta, { color: palette.textMuted }]}>
-                {stateText ? <Text style={[styles.state, { color: stateColor(light, palette) }]}>{stateText} · </Text> : null}
-                {place}
-              </Text>
-              {reply ? (
-                <Text numberOfLines={1} style={[styles.reply, { color: palette.textMuted }]}>
-                  {reply}
+          <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, opacity: online ? 1 : 0.55 }]}>
+            <Pressable accessibilityRole="button" onPress={open} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}>
+              <Jellyfish mood={lightMood(light)} height={26} light={palette.scheme === "light"} still />
+              <View style={styles.main}>
+                <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>
+                  {title}
                 </Text>
-              ) : null}
-            </View>
-            {waiting > 0 ? (
-              <View style={[styles.badge, { backgroundColor: palette.wait }]}>
-                <Text style={styles.badgeText}>{t("sessionsPending", { count: waiting })}</Text>
+                <Text numberOfLines={1} style={[styles.meta, { color: palette.textMuted }]}>
+                  {stateText ? <Text style={[styles.state, { color: stateColor(light, palette) }]}>{stateText} · </Text> : null}
+                  {place}
+                </Text>
+                {reply ? (
+                  <Text numberOfLines={1} style={[styles.reply, { color: palette.textMuted }]}>
+                    {reply}
+                  </Text>
+                ) : null}
               </View>
-            ) : (
-              <Text style={[styles.time, { color: palette.subtle }]}>{ago(item.updatedAt)}</Text>
-            )}
-            <Icon name="right" size={16} color={palette.subtle} />
-          </Pressable>
+              {waiting > 0 ? (
+                <View style={[styles.badge, { backgroundColor: palette.wait }]}>
+                  <Text style={styles.badgeText}>{t("sessionsPending", { count: waiting })}</Text>
+                </View>
+              ) : (
+                <Text style={[styles.time, { color: palette.subtle }]}>{ago(item.updatedAt)}</Text>
+              )}
+              <Icon name="right" size={16} color={palette.subtle} />
+            </Pressable>
+            {ask ? <RowApproval item={ask.item} more={ask.more} busy={deciding.has(ask.item.id)} disabled={!online} onDecide={(decision) => void decide(ask.item, decision)} /> : null}
+          </View>
         );
       }}
     />
@@ -107,7 +113,8 @@ const styles = StyleSheet.create({
   section: { fontSize: 12, fontWeight: "700", letterSpacing: 0.4, marginTop: 14, marginBottom: 8, marginHorizontal: 6 },
   gap: { height: 8 },
   empty: { fontSize: 14, textAlign: "center", marginTop: 40 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 14, paddingRight: 10, paddingVertical: 12, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth },
+  card: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 14, paddingRight: 10, paddingVertical: 12 },
   main: { flex: 1, minWidth: 0 },
   title: { fontSize: 15, fontWeight: "600" },
   meta: { fontSize: 12.5, marginTop: 2 },

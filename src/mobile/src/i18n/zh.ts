@@ -1,5 +1,6 @@
 import { desktopZh } from "./desktopZh.ts";
 import { filesZh } from "./filesZh.ts";
+import { pluginCardZh } from "./pluginCardZh.ts";
 import { sessionZh } from "./sessionZh.ts";
 
 export const zh = {
@@ -148,14 +149,13 @@ export const zh = {
   sessionSendFailed: "没发出去，稍后再试。",
   sessionCannotReply: "这个会话不支持从手机回复。",
   sessionNeedsUnlock: "电脑锁屏了，解锁后才能回复。",
-  sessionRunDefault: "默认设置",
   sessionRunTitle: "从手机发的消息怎么跑",
   sessionRunHint: "只影响从手机发出去的消息，电脑上的默认设置不变。",
   sessionRunEffort: "推理强度",
   sessionRunModel: "模型",
   sessionRunFollow: "跟随会话",
   sessionRunDone: "完成",
-  sessionRunChange: "调整模型和强度，现在是：{value}",
+  sessionRunChange: "调整从手机发的消息怎么跑，现在是：{value}",
   effortLow: "低",
   effortMedium: "中",
   effortHigh: "高",
@@ -338,6 +338,7 @@ export const zh = {
   auditRun: "运行动作",
   ...desktopZh,
   ...filesZh,
+  ...pluginCardZh,
   ...sessionZh,
 };
 

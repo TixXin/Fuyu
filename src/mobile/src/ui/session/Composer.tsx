@@ -1,32 +1,43 @@
 import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
-import { Icon } from "../Icon.tsx";
+import { PrimaryButton } from "./PrimaryButton.tsx";
+import { primaryAction, type PrimaryAction } from "./primaryAction.ts";
 
-type Props = { placeholder: string; disabledText: string | null; hint?: string | null; accessory?: ReactNode; onSend: (text: string) => Promise<string | null> };
+type Props = {
+  placeholder: string;
+  disabledText: string | null;
+  hint?: string | null;
+  accessory?: ReactNode;
+  working?: boolean;
+  onStop?: () => Promise<string | null>;
+  onSend: (text: string) => Promise<string | null>;
+};
 
-export function Composer({ placeholder, disabledText, hint = null, accessory, onSend }: Props) {
+export function Composer({ placeholder, disabledText, hint = null, accessory, working = false, onStop, onSend }: Props) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
   const [value, setValue] = useState("");
-  const [sending, setSending] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const ready = value.trim().length > 0 && !sending && !disabledText;
-  const send = async () => {
-    if (!ready) return;
-    setSending(true);
+  const hasText = value.trim().length > 0;
+  const action = primaryAction({ hasText, working, canStop: Boolean(onStop), canVoice: false, locked: Boolean(disabledText) });
+  const press = async (next: PrimaryAction) => {
+    if (busy) return;
+    setBusy(true);
     setProblem(null);
-    const failure = await onSend(value.trim());
-    setSending(false);
+    const failure = next === "stop" ? await onStop?.() : next === "send" || next === "queue" ? await onSend(value.trim()) : null;
+    setBusy(false);
     if (failure) setProblem(failure);
-    else setValue("");
+    else if (next !== "stop") setValue("");
   };
+  const note = problem ?? disabledText ?? (action === "queue" ? t("composerQueueHint") : hint);
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10), backgroundColor: palette.background, borderTopColor: palette.border }]}>
-      {problem || disabledText || hint ? <Text style={[styles.note, { color: problem ? palette.danger : palette.textMuted }]}>{problem ?? disabledText ?? hint}</Text> : null}
+      {note ? <Text style={[styles.note, { color: problem ? palette.danger : palette.textMuted }]}>{note}</Text> : null}
       {disabledText ? null : accessory}
       <View style={styles.row}>
         <TextInput
@@ -38,9 +49,7 @@ export function Composer({ placeholder, disabledText, hint = null, accessory, on
           placeholderTextColor={palette.subtle}
           style={[styles.input, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.border }]}
         />
-        <Pressable accessibilityRole="button" accessibilityLabel={t("sessionSend")} disabled={!ready} onPress={send} style={[styles.send, { backgroundColor: palette.ink, opacity: ready || sending ? 1 : 0.35 }]}>
-          {sending ? <ActivityIndicator color={palette.onInk} /> : <Icon name="send" size={18} color={palette.onInk} />}
-        </Pressable>
+        <PrimaryButton action={action} busy={busy} onPress={(next) => void press(next)} />
       </View>
     </View>
   );
@@ -51,5 +60,4 @@ const styles = StyleSheet.create({
   note: { fontSize: 12.5, lineHeight: 17, paddingHorizontal: 4 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   input: { flex: 1, minHeight: 44, maxHeight: 140, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 15 },
-  send: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
 });
