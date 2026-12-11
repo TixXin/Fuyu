@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildContrastAudit, DARK_AUDIT } from "../../../scripts/regression-contrast.mjs";
+import { buildContrastAudit, DARK_AUDIT } from "../../../scripts/regression/regression-contrast.mjs";
 import {
   buildNarrowClampScript,
   checkPageMatrix,
@@ -15,7 +15,7 @@ import {
   OVERFLOW_AUDIT,
   selectMatrixPages,
 } from "../../../scripts/regression/matrix.mjs";
-import { PAGES, passedChecks, runnerOptions } from "../../../scripts/run-regression.mjs";
+import { PAGES, passedChecks, runnerOptions } from "../../../scripts/regression/run-regression.mjs";
 
 test("every listed matrix regression page exists on disk", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");

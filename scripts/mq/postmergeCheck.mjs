@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
-import { countLines, INLINE_TEST_LIMIT, inlineTestLines, lineLimitFor, SCAN_ROOTS } from "../check-file-size.mjs";
+import { countLines, INLINE_TEST_LIMIT, inlineTestLines, lineLimitFor, SCAN_ROOTS } from "../check/check-file-size.mjs";
 import { COMCTL32_V6_ONLY } from "../release/comctl32-check.mjs";
 import { checkI18n, checkPlugins, checkSettingsWhitelist } from "./postmergeRuntimeChecks.mjs";
 import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
@@ -82,15 +82,15 @@ function createCommitResolver(cwd, base, head) {
 
 function checkSize(ctx) {
   const candidates = ctx.changed.filter((file) => SCAN_ROOTS.some((root) => file.startsWith(`${root}/`)) && lineLimitFor(file) !== null);
-  const allowlistTouched = ctx.changed.includes("scripts/file-size-allowlist.json");
+  const allowlistTouched = ctx.changed.includes("scripts/check/file-size-allowlist.json");
   if (!candidates.length && !allowlistTouched) return false;
   let allowlist = { lines: {}, inlineTests: {} };
-  const raw = readBlob(ctx.cwd, ctx.head, "scripts/file-size-allowlist.json");
+  const raw = readBlob(ctx.cwd, ctx.head, "scripts/check/file-size-allowlist.json");
   if (raw) {
     try {
       allowlist = JSON.parse(raw);
     } catch (error) {
-      ctx.fail("size", "scripts/file-size-allowlist.json", `白名单 JSON 解析失败：${error.message}`);
+      ctx.fail("size", "scripts/check/file-size-allowlist.json", `白名单 JSON 解析失败：${error.message}`);
       return true;
     }
   }
@@ -102,7 +102,7 @@ function checkSize(ctx) {
     } else if (value > allowed) {
       ctx.fail("size", file, `${label} ${value} 超过白名单记录 ${allowed}，存量超限文件不得变长`);
     } else if (value <= limit) {
-      ctx.fail("size", file, `${label} ${value} 已不超过上限 ${limit}，请从 scripts/file-size-allowlist.json 删除该条目`);
+      ctx.fail("size", file, `${label} ${value} 已不超过上限 ${limit}，请从 scripts/check/file-size-allowlist.json 删除该条目`);
     }
   };
   const sources = readBlobs(ctx.cwd, ctx.head, candidates);
@@ -119,7 +119,7 @@ function checkSize(ctx) {
     for (const [section, entries] of [["lines", lineAllow], ["inlineTests", testAllow]]) {
       for (const file of Object.keys(entries)) {
         if (!ctx.tree.files.has(file)) {
-          ctx.fail("size", "scripts/file-size-allowlist.json", `白名单 ${section} 中的 ${file} 不存在，请删除该条目`);
+          ctx.fail("size", "scripts/check/file-size-allowlist.json", `白名单 ${section} 中的 ${file} 不存在，请删除该条目`);
         }
       }
     }

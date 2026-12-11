@@ -60,10 +60,10 @@
    - **根因**：`click` 封装成 `await act(async () => { button.click(); })`。React 19 的异步 `act()` 在 `useLayoutEffect` 同步启动 `playPageSwitch`（`WIPE_MS = 340ms`，`fill: "backwards"`）之后会跨宏任务让出主线程；CI 负载高时新设置页挂载 + 宏任务耗时超过 340ms，Web Animations 立即把已结束的 `fill: "backwards"` 动画移出 `panel.getAnimations()`，而 `glideIndicator` 的 `fill: "both"` ghost 依赖微任务 `.finished.then(settle)` 尚未移除，因此出现 ghost 仍在但 `reveal()` 为空。此外 `finishAll` 与初始化使用固定 `setTimeout(30)` / `setTimeout(80)`。
    - **修复**：改为同步 `act(() => { button.click(); })` 使 `reveal()` 与 `playPageSwitch` 处于同一同步回合内断言；初始化、搜索命中与 `finishAll()` 改为轮询真实 DOM 状态（`.settings-sidebar__item`、`.settings-sidebar__hit`、ghost 与 `[data-page-switch-overlay]` 移除）。
 
-2. **`scripts/run-regression.mjs` — `@vitejs/plugin-react can't detect preamble`（2 次：`47839162928` `screenshot-measure.html`、`47627298899` `agent-notice-stack.html?test=1`）**
+2. **`scripts/regression/run-regression.mjs` — `@vitejs/plugin-react can't detect preamble`（2 次：`47839162928` `screenshot-measure.html`、`47627298899` `agent-notice-stack.html?test=1`）**
    - **现象**：页面报错 `Error: @vitejs/plugin-react can't detect preamble. Something is wrong.` 并卡死至 120s 超时。
    - **根因**：`withRegressionVite` 启动 Vite 时未关闭 HMR，导致 `@vitejs/plugin-react` 仍为所有 `.tsx` 注入 Fast Refresh 包装与 preamble 运行时校验；在无头回归高并发冷启动或依赖预构建重载期间易与 HTML preamble 注入竞态。
-   - **修复**：在 `scripts/run-regression.mjs` 中抽出 `regressionViteConfig(root, port)` 并显式设置 `server.hmr = false`。`@vitejs/plugin-react` 在 `config.server.hmr === false` 时会设 `skipFastRefresh = true`，彻底去除 Fast Refresh 变换与 preamble 依赖；并在 `tests/scripts/regression/run-regression.test.mjs` 实测拉取 `page-switch.tsx` 断言不含 preamble 校验代码。
+   - **修复**：在 `scripts/regression/run-regression.mjs` 中抽出 `regressionViteConfig(root, port)` 并显式设置 `server.hmr = false`。`@vitejs/plugin-react` 在 `config.server.hmr === false` 时会设 `skipFastRefresh = true`，彻底去除 Fast Refresh 变换与 preamble 依赖；并在 `tests/scripts/regression/run-regression.test.mjs` 实测拉取 `page-switch.tsx` 断言不含 preamble 校验代码。
 
 3. **`tests/regression/settings/i18n.tsx`（2 次：`47840205259` `Language changes immediately and persists`、`47824156077` `User task content stays as written`）**
    - **现象**：切语言后立即断言 `document.documentElement.lang === "en"` 失败，或切到待办页后断言任务文本失败。
@@ -104,7 +104,7 @@
 
 ## 五、Windows（`winrel`）连续 30 次压测验证
 
-在本机 Windows（`Tixxin-Computer` / `winrel`）使用 `scripts/run-regression.mjs` 真实无头浏览器连续运行 30 轮（合计 120 次完整页面执行；`i18n`、`plugin-diagnostics`、`collapsed-message-animation` 均按 CI 严格模式 `ci: true` 校验 `settledSnapshot` 含 `snapshot settled late` 拦截；`page-switch` 全量校验全部 18 项断言与 0 控制台/异常错误，其快照差异源于工作区未同步的 D162 增量设置区块，未修改快照）：
+在本机 Windows（`Tixxin-Computer` / `winrel`）使用 `scripts/regression/run-regression.mjs` 真实无头浏览器连续运行 30 轮（合计 120 次完整页面执行；`i18n`、`plugin-diagnostics`、`collapsed-message-animation` 均按 CI 严格模式 `ci: true` 校验 `settledSnapshot` 含 `snapshot settled late` 拦截；`page-switch` 全量校验全部 18 项断言与 0 控制台/异常错误，其快照差异源于工作区未同步的 D162 增量设置区块，未修改快照）：
 
 | 验证项 | 连续运行次数 | 结果 | 说明 |
 |---|---:|---|---|

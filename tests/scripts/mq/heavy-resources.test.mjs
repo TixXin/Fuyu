@@ -9,13 +9,13 @@ import { run } from "../../../scripts/heavy/heavy.mjs";
 import { acquire, canRunWeighted } from "../../../scripts/heavy/queue.mjs";
 import { jobScript, remoteConfig } from "../../../scripts/heavy/remote.mjs";
 import { classifyJob, evaluateHybridRoute, hostBudget, tryClaimMacLightSlot } from "../../../scripts/heavy/resources.mjs";
-import { encodePlan } from "../../../scripts/test-changed.mjs";
+import { encodePlan } from "../../../scripts/regression/test-changed.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "../../..");
 
 test("classifyJob separates rust heavy, regression, js-light, and js-medium workloads", () => {
-  assert.deepEqual(classifyJob(["node", "scripts/build-exe.mjs"]), {
+  assert.deepEqual(classifyJob(["node", "scripts/build/build-exe.mjs"]), {
     tier: "rust-release",
     pool: "rust",
     cpu: 8,
@@ -24,24 +24,24 @@ test("classifyJob separates rust heavy, regression, js-light, and js-medium work
   });
   assert.equal(classifyJob(["cargo", "test", "--lib"]).pool, "rust");
   assert.equal(classifyJob(["cargo", "test", "--lib"]).localEligible, false);
-  assert.equal(classifyJob(["node", "scripts/land-check.mjs"]).pool, "rust");
-  assert.equal(classifyJob(["node", "scripts/run-regression.mjs", "--jobs", "6"]).pool, "light");
-  assert.equal(classifyJob(["node", "scripts/run-regression.mjs", "--jobs", "6"]).localEligible, false);
+  assert.equal(classifyJob(["node", "scripts/mq/land-check.mjs"]).pool, "rust");
+  assert.equal(classifyJob(["node", "scripts/regression/run-regression.mjs", "--jobs", "6"]).pool, "light");
+  assert.equal(classifyJob(["node", "scripts/regression/run-regression.mjs", "--jobs", "6"]).localEligible, false);
 
   const smallPlan = encodePlan({ lint: [["", ["a.ts"]]], tests: ["tests/unit/a.test.mjs"], pages: [], rust: null });
-  assert.equal(classifyJob(["node", "scripts/test-changed.mjs", "--plan", smallPlan]).localEligible, true);
-  assert.equal(classifyJob(["node", "scripts/test-changed.mjs", "--plan", smallPlan]).pool, "light");
+  assert.equal(classifyJob(["node", "scripts/regression/test-changed.mjs", "--plan", smallPlan]).localEligible, true);
+  assert.equal(classifyJob(["node", "scripts/regression/test-changed.mjs", "--plan", smallPlan]).pool, "light");
 
   const rustPlan = encodePlan({ lint: [], tests: [], pages: [], rust: ["island::"] });
-  assert.equal(classifyJob(["node", "scripts/test-changed.mjs", "--plan", rustPlan]).pool, "rust");
-  assert.equal(classifyJob(["node", "scripts/test-changed.mjs", "--plan", rustPlan]).localEligible, false);
+  assert.equal(classifyJob(["node", "scripts/regression/test-changed.mjs", "--plan", rustPlan]).pool, "rust");
+  assert.equal(classifyJob(["node", "scripts/regression/test-changed.mjs", "--plan", rustPlan]).localEligible, false);
 
   const pagePlan = encodePlan({ lint: [], tests: [], pages: ["island/island.html"], rust: null });
-  assert.equal(classifyJob(["node", "scripts/test-changed.mjs", "--plan", pagePlan]).pool, "light");
-  assert.equal(classifyJob(["node", "scripts/test-changed.mjs", "--plan", pagePlan]).localEligible, false);
+  assert.equal(classifyJob(["node", "scripts/regression/test-changed.mjs", "--plan", pagePlan]).pool, "light");
+  assert.equal(classifyJob(["node", "scripts/regression/test-changed.mjs", "--plan", pagePlan]).localEligible, false);
 
   const bigTestsPlan = encodePlan({ lint: [], tests: Array.from({ length: 25 }, (_, i) => `t${i}.test.mjs`), pages: [], rust: null });
-  assert.equal(classifyJob(["node", "scripts/test-changed.mjs", "--plan", bigTestsPlan]).localEligible, false);
+  assert.equal(classifyJob(["node", "scripts/regression/test-changed.mjs", "--plan", bigTestsPlan]).localEligible, false);
   assert.equal(classifyJob(["pnpm", "exec", "eslint", "scripts/a.mjs"]).localEligible, true);
   assert.equal(classifyJob(["node", "--test", "tests/scripts/check/check-doc-index.test.mjs"]).localEligible, true);
   assert.equal(classifyJob(["node", "--test", "tests/scripts/**/*.test.mjs"]).localEligible, false);

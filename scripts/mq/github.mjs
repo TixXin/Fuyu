@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { machineSlug } from "../machine-name.mjs";
+import { machineSlug } from "./machine-name.mjs";
 import { skeletonBody, writtenBody } from "./prBody.mjs";
 
 function gh(args, input = null) {

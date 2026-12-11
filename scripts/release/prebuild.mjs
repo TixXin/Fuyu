@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { mainCheckout, PUBLISH_DIR, targetDir } from "../build-dirs.mjs";
+import { mainCheckout, PUBLISH_DIR, targetDir } from "../build/build-dirs.mjs";
 import { findCiRun } from "./ci-build.mjs";
 import { MAC_WORKFLOW, startMacBuild } from "./mac-build.mjs";
 import { keepPrefetched, startPrefetch } from "./prefetch.mjs";

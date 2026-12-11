@@ -105,3 +105,20 @@ const cmdItems = pluginCtx.services.get(commandsV1).list();
 const cfgEntry = pluginCtx.services.get(pluginConfigV1).get({ id: "@ann/weather" });
 const winRules = pluginCtx.services.get(pluginWindowsV1).getRules({ id: "@ann/weather" });
 void [pinged, dirPath, stopCommand, cfgNow, cfgNext, stopCfg, httpRes, winCreated, stopSlot, cmdItems, cfgEntry, winRules];
+
+import type { IslandWidgetSlotProps, SlotPropsMap } from "@fuyu/plugin-base";
+const widgetView = (props: IslandWidgetSlotProps) => (props.width > props.height ? null : null);
+const stopWidget = pluginCtx.slots.add("island.widget/v1", { id: "w", sizes: ["s", "m"], label: { "zh-CN": "组件", en: "Widget" }, component: widgetView });
+// @ts-expect-error a widget lists its sizes
+pluginCtx.slots.add("island.widget/v1", { id: "w", component: widgetView });
+// @ts-expect-error an island page gets no width
+pluginCtx.slots.add("island.page/v1", { id: "p", component: (props: { width: number }) => props.width });
+const stopHeader = pluginCtx.slots.add("island.header/v1", { id: "h", component: ({ page }: { page: string }) => (page ? null : null) });
+// @ts-expect-error an alert needs its popup
+pluginCtx.slots.add("island.alert/v1", { id: "a", component: () => null });
+const stopAlert = pluginCtx.slots.add("island.alert/v1", { id: "a", component: () => null, popup: () => null });
+// @ts-expect-error a notice needs its buttons
+pluginCtx.slots.add("island.notice/v1", { id: "n", component: () => null });
+const stopDock = pluginCtx.slots.add("side-dock.action/v1", { id: "x", component: ({ size }: { size?: number }) => (size ? null : null), run: ({ edge }) => void edge });
+const centerSize: SlotPropsMap["island.collapsed-center/v1"]["size"] = 24;
+void [stopWidget, stopHeader, stopAlert, stopDock, centerSize];

@@ -44,10 +44,10 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 
 - 门禁与合入：`scripts/gate/rules.mjs`（受保护路径清单）、`scripts/ci/scope.mjs`、`scripts/mq/*`、`scripts/mq/postmergeRuntimeChecks.mjs`。
 - 重任务：`scripts/heavy/queue.mjs` 的 `DEFAULT_CARGO_TARGET_DIR = "src-tauri/target/agents"`、`scripts/heavy/gate.mjs` 的提示文案；winrel 远程那边按同一相对路径找缓存。
-- 检查：`scripts/check-file-size.mjs` 的 `SCAN_ROOTS`、`check-i18n.mjs`、`check-plugins.mjs`，以及 `color-literal-allowlist.json`、`motion-literal-allowlist.json`、`i18n-allowlist.json`、`file-size-allowlist.json` 里的路径。
+- 检查：`scripts/check/check-file-size.mjs` 的 `SCAN_ROOTS`、`check-i18n.mjs`、`check-plugins.mjs`，以及 `color-literal-allowlist.json`、`motion-literal-allowlist.json`、`i18n-allowlist.json`、`file-size-allowlist.json` 里的路径。
 - 测试选择：`scripts/regression/coverageSelect.mjs`、`builtins-off-pages.mjs`（`test:changed` 靠它们按路径挑测试）。
 - 发版与打包：`scripts/release/*`（`since.mjs`、`open-pr.mjs` 等 8 个）、`scripts/msix/*`、`scripts/macos/*`、`scripts/vite/*`、`scripts/perf/*`、`scripts/plugins-v3/*`（含 `sign-revoked.mjs`）。
-- 调度与任务：`scripts/orchestrator/lease.mjs`、`scripts/tasks/taskDirty.mjs`、`scripts/settings-search-index.mjs`。
+- 调度与任务：`scripts/orchestrator/lease.mjs`、`scripts/tasks/taskDirty.mjs`、`scripts/build/settings-search-index.mjs`。
 
 ## 前提
 
@@ -65,7 +65,7 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 
 - `pnpm-workspace.yaml` 加 `src/mobile`；根 `tsconfig.json` 的 `exclude` 加 `src/mobile`（`src/website` 第 1 步已排除）。根 `eslint.config.js` 的规则能直接用于官网，手机端（React Native）不一定，不合适时再在 `ignores` 里排除 `src/mobile`。
 - `check-file-size.mjs` 的扫描范围已经包含 `src`，手机端照样受 400 行上限约束；不写注释的规则同样适用。
-- 颜色、动效、多语言、无障碍四项检查是桌面端界面的规则，第 1 步已通过 `scripts/app-dirs.mjs` 的 `OTHER_APP_DIRS` 跳过 `src/website` 和 `src/mobile`，这一步不用再改。
+- 颜色、动效、多语言、无障碍四项检查是桌面端界面的规则，第 1 步已通过 `scripts/check/app-dirs.mjs` 的 `OTHER_APP_DIRS` 跳过 `src/website` 和 `src/mobile`，这一步不用再改。
 - 这一步不碰别人的文件，可以随时做。
 
 ### 第 1 步：`website/` → `src/website/`（已完成：8db4b11dd 拆文件，bc042cbbe 搬迁）
@@ -87,13 +87,13 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
   1. **先拆文件**（`refactor(website): split oversized files`）：还在 `website/` 里时按职责拆开，页面渲染一字不变（拆前拆后各截一次首页和沙盒，逐像素比对）。
   2. **再搬**（`refactor(layout): move website into src/website`）：纯搬迁，搬完 `check:size` 直接是 0。
 - 根 `AGENTS.md`「不写注释」本来就覆盖整个 `src/`，搬进来自动适用，不用加条目；只把目录总览里的 `website/` 改成新位置。
-- 搬完的实际改动：官网 `vite.config.ts`、`tsconfig.json` 里指向 `../src/assets`、`../docs` 的相对路径；根 `tsconfig.json` 排除 `src/website`（官网有自己的 tsconfig）；新增 `scripts/app-dirs.mjs`（`DESKTOP_UI_DIR`、`OTHER_APP_DIRS`），颜色、动效、多语言、无障碍四项检查从它读扫描范围；`src/AGENTS.md` 写明官网和手机端不守前端细则。官网照样过根目录的 eslint、行数和 CSS 语法检查。搬迁前后构建产物逐字节一致。
+- 搬完的实际改动：官网 `vite.config.ts`、`tsconfig.json` 里指向 `../src/assets`、`../docs` 的相对路径；根 `tsconfig.json` 排除 `src/website`（官网有自己的 tsconfig）；新增 `scripts/check/app-dirs.mjs`（`DESKTOP_UI_DIR`、`OTHER_APP_DIRS`），颜色、动效、多语言、无障碍四项检查从它读扫描范围；`src/AGENTS.md` 写明官网和手机端不守前端细则。官网照样过根目录的 eslint、行数和 CSS 语法检查。搬迁前后构建产物逐字节一致。
 - 官网有约 12 处无障碍问题（只有图标的按钮、滑块缺 `aria-label`），补上会改页面 DOM，不放进纯搬迁，作为后续单独修复。
 
 ### 第 2 步：`src/*` → `src/desktop/ui/`（已完成：b3c2a9cc9）
 
 - `git mv` 搬全部内容，包括 `src/AGENTS.md`。
-- 改写：测试的相对 import（约 590 个文件）、`index.html` 的两个入口脚本、`vite.config.ts` 里 i18n 的路径匹配、`tsconfig.json` 的 `include`（改成 `src/desktop/ui`，`exclude` 随之去掉）、`scripts/app-dirs.mjs` 的 `DESKTOP_UI_DIR`（改成 `src/desktop/ui`）、`eslint.config.js` 里所有 `src/**` glob、上面列的脚本和白名单、`plugin-cli` 的预览样式路径、文档。
+- 改写：测试的相对 import（约 590 个文件）、`index.html` 的两个入口脚本、`vite.config.ts` 里 i18n 的路径匹配、`tsconfig.json` 的 `include`（改成 `src/desktop/ui`，`exclude` 随之去掉）、`scripts/check/app-dirs.mjs` 的 `DESKTOP_UI_DIR`（改成 `src/desktop/ui`）、`eslint.config.js` 里所有 `src/**` glob、上面列的脚本和白名单、`plugin-cli` 的预览样式路径、文档。
 - Rust 的 `include_str!("../../../src/features/builtins.json")` 要改成 `.../src/desktop/ui/features/builtins.json`，所以这一步也要按 Rust 验证。
 - 回归页快照必须一字不变。
 - 搬完的实际改动：路径按旧位置解析后改写（含正则里转义的 `src\/`、`join(root, "src", …)` 分段拼的路径、不带扩展名的 import）；门禁 `src-rules` 和发布说明的「用户可见」前缀收窄到 `src/desktop/ui/`；`plugin_kernel` 开发态读 `CARGO_MANIFEST_DIR/../src/desktop/ui/features`。`eslint.config.js` 的 `src/**` 通配不收窄，官网照样守这些 lint 规则。
@@ -119,7 +119,7 @@ index.html  vite.config.ts  tsconfig.json  package.json   留在根目录，只�
 
 - 用户 2026-12-10 加的一步：这两个也是能单独跑的应用。`plugins/`（旧版岛按 `main/plugins/…` 的地址读冻结的第 2 版市场，挪了旧用户的插件市场就坏）、`packages/`、`scripts/`、`tests/`、`vendor/` 仍不挪。
 - 先修两处第 2 步漏改的路径（视频渲染器关帧探针的判断、读岛屿音效的目录），再把超过 500 行的两份视频 CSS 在规则边界切开（进了 `src/` 就受行数检查），最后整个目录 `mv`，连没进仓库的 `node_modules`、`out`、`.browser` 一起走。
-- 改写：两个目录里指向外面的相对路径多退一层（视频的 `package.json` 脚本、`tsconfig.json`、`vite.config.ts` 的 `fs.allow`、渲染器按 `..` 拼的路径）；目录外的 `video/…`、`bot/…` 加上 `src/`；Vite 监听忽略、门禁 `fuyu-video` 那一行、`scripts/app-dirs.mjs` 的独立应用清单一起改。CI 分流不受影响：这两处改动和搬迁前一样只跑前端检查。
+- 改写：两个目录里指向外面的相对路径多退一层（视频的 `package.json` 脚本、`tsconfig.json`、`vite.config.ts` 的 `fs.allow`、渲染器按 `..` 拼的路径）；目录外的 `video/…`、`bot/…` 加上 `src/`；Vite 监听忽略、门禁 `fuyu-video` 那一行、`scripts/check/app-dirs.mjs` 的独立应用清单一起改。CI 分流不受影响：这两处改动和搬迁前一样只跑前端检查。
 - 过渡期：根 `.gitignore` 加 `/video/`、`/bot/`，别的工作区拉到新提交后留在旧位置的渲染产物和依赖不会变成未跟踪文件；Windows 主工作区拉到新提交后把 `video\out`、`video\node_modules`、`video\.browser` 挪进 `src\video\`。
 
 ### 第 6 步：桌面端的前端配置 → `src/desktop/ui/`

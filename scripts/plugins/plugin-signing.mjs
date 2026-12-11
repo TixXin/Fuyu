@@ -3,7 +3,7 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sig
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { signingDir } from "../signing-dir.mjs";
+import { signingDir } from "../build/signing-dir.mjs";
 
 export const KEY_FILE = path.join(signingDir(), "plugin-index-signing.key");
 export const KEY_ENV = "FUYU_PLUGIN_SIGNING_KEY";

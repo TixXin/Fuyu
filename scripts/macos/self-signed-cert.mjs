@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { signingDir } from "../signing-dir.mjs";
+import { signingDir } from "../build/signing-dir.mjs";
 
 export const IDENTITY = "Fuyu Self-Signed Code Signing";
 export const SECRETS = ["MACOS_CERTIFICATE", "MACOS_CERTIFICATE_PASSWORD", "MACOS_SIGNING_IDENTITY"];

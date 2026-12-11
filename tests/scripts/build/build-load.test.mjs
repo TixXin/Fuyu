@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backgroundBuildEnv, backgroundJobs, efficiencyCores } from "../../../scripts/build-load.mjs";
+import { backgroundBuildEnv, backgroundJobs, efficiencyCores } from "../../../scripts/build/build-load.mjs";
 
 test("a background build gets half the logical CPUs, at least two", () => {
   assert.equal(backgroundJobs(20, 0), 10);

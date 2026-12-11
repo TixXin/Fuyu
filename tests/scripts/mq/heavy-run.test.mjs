@@ -39,7 +39,7 @@ test("a re-runnable remote job aborted for silence is retried once, other jobs a
   const attempt = (label, codes) => {
     const calls = [];
     const logs = [];
-    const code = run(["--label", label, "--", "node", "scripts/land-check.mjs"], env, {
+    const code = run(["--label", label, "--", "node", "scripts/mq/land-check.mjs"], env, {
       afterJob: () => {},
       log: (line) => logs.push(line),
       remote: () => { calls.push(label); return codes[calls.length - 1]; },

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkAllPlugins, checkPluginCss, checkPluginLocaleSources } from "../../../scripts/check-plugins.mjs";
+import { checkAllPlugins, checkPluginCss, checkPluginLocaleSources } from "../../../scripts/check/check-plugins.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 

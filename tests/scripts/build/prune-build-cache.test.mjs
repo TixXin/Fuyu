@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync }
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { groupUnits, plan, prune, staleUnits, summary } from "../../../scripts/prune-build-cache.mjs";
+import { groupUnits, plan, prune, staleUnits, summary } from "../../../scripts/build/prune-build-cache.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 12);

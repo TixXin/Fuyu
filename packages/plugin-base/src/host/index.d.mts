@@ -97,7 +97,7 @@ export interface ServiceError extends Error {
 
 export interface ServiceWindows {
   connected(): string[];
-  publish(name: string, data: unknown): void;
+  publish(name: string, data: unknown, options?: { plugin?: string; peer?: boolean }): void;
 }
 
 export interface ServiceHub {

@@ -22,7 +22,7 @@ test("planIncrementalSteps carries exe and regression when delta touches only do
     sha: B,
     requestedSteps: ["verify", "regression", "exe", "ci"],
     isAncestor: (a, b) => a === A && b === B,
-    diffFiles: () => ["docs/README.md", "scripts/check-doc-index.mjs"],
+    diffFiles: () => ["docs/README.md", "scripts/check/check-doc-index.mjs"],
   });
   assert.deepEqual(plan.carried, { exe: A, regression: A });
   assert.deepEqual(plan.runSteps, ["verify", "ci"]);
@@ -72,7 +72,7 @@ test("planIncrementalSteps respects --full and falls back to verifiedHistory aft
     sha: C,
     requestedSteps: ["verify", "regression", "exe", "ci"],
     isAncestor: (anc, desc) => desc === C && (anc === A || anc === B),
-    diffFiles: () => ["scripts/check-doc-age.mjs"],
+    diffFiles: () => ["scripts/check/check-doc-age.mjs"],
   });
   assert.deepEqual(incPlan.carried, { exe: B, regression: A });
   assert.deepEqual(incPlan.runSteps, ["verify", "ci"]);

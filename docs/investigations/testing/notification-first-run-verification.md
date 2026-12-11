@@ -58,7 +58,7 @@
 
 ```powershell
 pnpm tauri build
-powershell -NoProfile -File scripts/verify-first-run-notifications.ps1 -ObservationSeconds 180
+powershell -NoProfile -File scripts/build/verify-first-run-notifications.ps1 -ObservationSeconds 180
 ```
 
 启动后保持 QQ、微信后台登录，不操作岛屿设置，从另一设备分别发送一条新消息，并人工确认岛上显示。脚本同时要求默认开启、连接成功、两类真实事件和数据隔离都通过，否则保存报告并返回失败。仅有监听状态正常不能判定接收验收通过。
@@ -66,7 +66,7 @@ powershell -NoProfile -File scripts/verify-first-run-notifications.ps1 -Observat
 验收安装包中的程序时，可先提取 `focusd-island.exe`，再传入该文件路径：
 
 ```powershell
-powershell -NoProfile -File scripts/verify-first-run-notifications.ps1 -ObservationSeconds 180 -ExecutablePath 'D:\path\to\extracted\focusd-island.exe'
+powershell -NoProfile -File scripts/build/verify-first-run-notifications.ps1 -ObservationSeconds 180 -ExecutablePath 'D:\path\to\extracted\focusd-island.exe'
 ```
 
 脚本开启的诊断模式仅用于验收，不增加正式功能的授权。临时应用标识必须带有效的独立运行标识，诊断才会记录；单轮最长五分钟。

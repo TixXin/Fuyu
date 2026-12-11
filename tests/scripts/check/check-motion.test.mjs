@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compare, motionLiterals } from "../../../scripts/check-motion.mjs";
+import { compare, motionLiterals } from "../../../scripts/check/check-motion.mjs";
 
 const lines = (css) => motionLiterals(css).map(({ line }) => line);
 

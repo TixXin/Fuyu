@@ -4,7 +4,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync,
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { mainCheckout, targetDir } from "../build-dirs.mjs";
+import { mainCheckout, targetDir } from "../build/build-dirs.mjs";
 import { buildCli, WINDOWS_SHIPPED, WINDOWS_STAGED, withCli } from "../fuyu-cli/bundle.mjs";
 import { prepareReleaseResources, releaseResources, verifyShippedResources } from "../plugins-v3/release-resources.mjs";
 import { fillManifest, packageFileName, resolveIdentity, sdkVersionsNewestFirst, storeVersion } from "./manifest.mjs";

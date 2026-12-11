@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { mainCheckout, PUBLISH_DIR, targetDir } from "../build-dirs.mjs";
+import { mainCheckout, PUBLISH_DIR, targetDir } from "../build/build-dirs.mjs";
 import { commandLine } from "./command-line.mjs";
 import { finishMacBuild } from "./mac-build.mjs";
 import { localMacProblem } from "./mac-local.mjs";

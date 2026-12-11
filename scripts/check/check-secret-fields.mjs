@@ -263,8 +263,8 @@ function rustFiles(directory, root) {
 }
 
 function main() {
-  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const allowlist = JSON.parse(readFileSync(join(root, "scripts", "secret-fields-allowlist.json"), "utf8")).entries;
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const allowlist = JSON.parse(readFileSync(join(root, "scripts", "check", "secret-fields-allowlist.json"), "utf8")).entries;
   const found = [];
   for (const file of rustFiles(join(root, SCAN_ROOT), root)) {
     for (const finding of findSecretFields(readFileSync(join(root, file), "utf8"))) found.push({ file, ...finding });
@@ -276,7 +276,7 @@ function main() {
   for (const error of errors) console.error(`[check:secrets] ${error}`);
   if (errors.length > 0) {
     console.error("[check:secrets] 命令和事件不返回密钥明文，见 docs/architecture/plugins/v3-secrets.md「怎么守住」。");
-    console.error("[check:secrets] 确实不交给窗口（只写文件）或属于例外名单时，登记进 scripts/secret-fields-allowlist.json 并写 reason，PR 正文说明理由。");
+    console.error("[check:secrets] 确实不交给窗口（只写文件）或属于例外名单时，登记进 scripts/check/secret-fields-allowlist.json 并写 reason，PR 正文说明理由。");
     return 1;
   }
   console.log(`[check:secrets] ${found.length} 个像密钥的序列化字段，都在白名单里。`);

@@ -88,7 +88,7 @@
 7. **不做**：`pnpm tasks drop <编号> --reason ".."`。
 8. **失效的认领**：`pnpm tasks` / `pnpm tasks stale` 标出认领后 24 小时任务文件没有新的交接或提交的认领（做得久的任务停下时 `tasks note` 留交接，也就续上了）。接手前给原会话发一条消息说明，不必等回复，`pnpm task:claim <编号> --takeover`。
 
-land 时会自动检查（`scripts/land-check.mjs` 调 `pnpm tasks landing`）：这次标成已完成的任务，`## 提交` 里的标题要在这次 land 或 main 上一字不差，提交号要存在，否则 land 失败；本机认领、还是「进行中」的任务会提醒先 `done` 或留交接。
+land 时会自动检查（`scripts/mq/land-check.mjs` 调 `pnpm tasks landing`）：这次标成已完成的任务，`## 提交` 里的标题要在这次 land 或 main 上一字不差，提交号要存在，否则 land 失败；本机认领、还是「进行中」的任务会提醒先 `done` 或留交接。
 
 ## 实测清单
 

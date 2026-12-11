@@ -140,8 +140,8 @@ function isLocalTest(words) {
     }
     if (i < words.length) {
       const script = words[i].replaceAll("\\", "/");
-      if (script.endsWith("scripts/run-regression.mjs")) return true;
-      if (script.endsWith("scripts/test-changed.mjs") && words.slice(i + 1).includes("--plan")) return true;
+      if (script.endsWith("scripts/regression/run-regression.mjs")) return true;
+      if (script.endsWith("scripts/regression/test-changed.mjs") && words.slice(i + 1).includes("--plan")) return true;
     }
     return false;
   }

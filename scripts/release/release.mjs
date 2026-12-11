@@ -22,8 +22,8 @@ import { releaseClock } from "./timing.mjs";
 import { publishToSite, siteDown } from "./site-import.mjs";
 import { createNotifier } from "./notify.mjs";
 import { installLocally, renderShareImage, tellShippedIssues, updateBetaChannel, verifyChannels } from "./post-publish.mjs";
-import { lockHeld, takeLock } from "../build-exe.mjs";
-import { mainCheckout, PUBLISH_DIR, targetDir } from "../build-dirs.mjs";
+import { lockHeld, takeLock } from "../build/build-exe.mjs";
+import { mainCheckout, PUBLISH_DIR, targetDir } from "../build/build-dirs.mjs";
 
 const CONFIG = "src/desktop/tauri/tauri.conf.json";
 const OVERLAY = "src/desktop/tauri/tauri.release.conf.json";

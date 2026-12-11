@@ -38,8 +38,7 @@ src/desktop/tauri/tauri.release.conf.json
 !.claude/skills/
 
 # Editor directories and files
-.vscode/*
-!.vscode/extensions.json
+.vscode/
 .idea
 .DS_Store
 *.suo

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { thisMachine } from "../machine-name.mjs";
+import { thisMachine } from "./machine-name.mjs";
 import { cleanTry, remoteGit } from "./cleanup.mjs";
 import { github as realGitHub, landBranchName } from "./github.mjs";
 import { INTEGRATION_BRANCH, git, tryGit } from "./settings.mjs";

@@ -5,7 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$taskRepository = Split-Path -Parent $PSScriptRoot
+$taskRepository = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $taskProductionExecutable = (Resolve-Path -LiteralPath (Join-Path $taskRepository 'src\desktop\tauri\target\release\fuyu.exe')).Path
 $taskExecutable = if ($ExecutablePath) { (Resolve-Path -LiteralPath $ExecutablePath).Path } else { $taskProductionExecutable }
 $taskRunId = [Guid]::NewGuid().ToString('N')

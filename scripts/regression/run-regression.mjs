@@ -5,13 +5,13 @@ import { constants, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditLight, MIN_CONTRAST, SKIPPED_PAGES, pageName } from "./regression-contrast.mjs";
-import { BUILTINS_OFF_PAGES } from "./regression/builtins-off-pages.mjs";
-import { connect, PIPE_STDIO } from "./regression/cdp.mjs";
-import { coverageRecorder, wantsCoverage } from "./regression/coverage.mjs";
-import { checkPageMatrix, parseMatrixFlag, selectMatrixPages } from "./regression/matrix.mjs";
-import { readPageTotalTimeoutMs, runPagesWithTimeout } from "./regression/page-timeout.mjs";
-import { parseJobs, parseShard, readTimings, shardOf, slowestFirst } from "./regression/shards.mjs";
-import { captureSnapshot, prepareSnapshotBrowser, settledSnapshot } from "./regression/snapshots.mjs";
+import { BUILTINS_OFF_PAGES } from "./builtins-off-pages.mjs";
+import { connect, PIPE_STDIO } from "./cdp.mjs";
+import { coverageRecorder, wantsCoverage } from "./coverage.mjs";
+import { checkPageMatrix, parseMatrixFlag, selectMatrixPages } from "./matrix.mjs";
+import { readPageTotalTimeoutMs, runPagesWithTimeout } from "./page-timeout.mjs";
+import { parseJobs, parseShard, readTimings, shardOf, slowestFirst } from "./shards.mjs";
+import { captureSnapshot, prepareSnapshotBrowser, settledSnapshot } from "./snapshots.mjs";
 
 export const PAGES = [
   "agent/agent-alert-card.html",
@@ -362,7 +362,7 @@ export function runnerOptions(args) {
 }
 
 async function main() {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
   const options = runnerOptions(process.argv.slice(2));
   if (options.error) throw new Error(options.error);
   const { words, shard, update, matrix } = options;

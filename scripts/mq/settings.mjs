@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 export const INTEGRATION_BRANCH = "main";
-export const CHECK_COMMAND = "node scripts/land-check.mjs --light";
+export const CHECK_COMMAND = "node scripts/mq/land-check.mjs --light";
 export const LOCKFILES = ["pnpm-lock.yaml"];
 export const EMERGENCY_ENV = "CLAUDE_CODE_MERGE_QUEUE_EMERGENCY_PUSH";
 

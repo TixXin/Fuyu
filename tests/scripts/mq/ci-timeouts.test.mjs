@@ -69,7 +69,7 @@ test("every GitHub Actions workflow job sets a positive timeout-minutes within 6
 test("node:test scripts configure a default --test-timeout", () => {
   const pkg = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
   assert.match(pkg.scripts.test, /--test-timeout=\d+/);
-  const testChanged = readFileSync(path.join(ROOT, "scripts/test-changed.mjs"), "utf8");
+  const testChanged = readFileSync(path.join(ROOT, "scripts/regression/test-changed.mjs"), "utf8");
   assert.match(testChanged, /--test-timeout=\d+/);
 });
 

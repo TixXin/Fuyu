@@ -3,7 +3,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const SCAN_ROOTS = ["src", "scripts", "tests", "packages"];
-export const ALLOWLIST_PATH = "scripts/file-size-allowlist.json";
+export const ALLOWLIST_PATH = "scripts/check/file-size-allowlist.json";
 export const INLINE_TEST_LIMIT = 150;
 
 const LINE_LIMITS = {
@@ -144,7 +144,7 @@ export function checkPaths(root, paths, allowlist, exists = (file) => existsSync
 }
 
 function main(paths) {
-  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const allowlist = JSON.parse(readFileSync(join(root, ALLOWLIST_PATH), "utf8"));
   const { checked, errors, warnings } = paths.length ? checkPaths(root, paths, allowlist) : checkFiles(collectFiles(root), allowlist);
   for (const warning of warnings) console.warn(`提示 ${warning}`);

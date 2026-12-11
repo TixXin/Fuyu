@@ -7,7 +7,7 @@ import { categorySlot } from "../../../src/desktop/ui/windows/settings/slots/cat
 import { shortcutLabel } from "../../../src/desktop/ui/lib/shortcut/shortcut.ts";
 import { isTitleHit, isWhatsNewQuery, normalizeSearchText, searchSettingsRows, searchWords, visibleSearchEntries } from "../../../src/desktop/ui/windows/settings/settingsSearch.ts";
 import { zhCN as CATEGORY_TEXT } from "../../../src/desktop/ui/i18n/sections/settings/categories.ts";
-import { applyAutoSince, buildWhatsNewIndex, latestReleaseTag, mergeStates, pairLocales } from "../../../scripts/settings-search-index.mjs";
+import { applyAutoSince, buildWhatsNewIndex, latestReleaseTag, mergeStates, pairLocales } from "../../../scripts/build/settings-search-index.mjs";
 
 const SETTINGS_CATEGORIES = settingsCategories();
 const SETTINGS_GROUPS = settingsGroups();

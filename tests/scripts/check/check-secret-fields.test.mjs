@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compare, findSecretFields, isSecretName, isStringType } from "../../../scripts/check-secret-fields.mjs";
+import { compare, findSecretFields, isSecretName, isStringType } from "../../../scripts/check/check-secret-fields.mjs";
 
 const names = (source) => findSecretFields(source).map(({ type, field }) => `${type}.${field}`);
 

@@ -247,7 +247,7 @@ try {
     });
     host.watchServices((services) => windows.publish("services", services));
     host.locale.watch((locale) => windows.publish("locale", { locale }));
-    host.serviceHub.attachWindows({ connected: () => windows.subscribers(), publish: (name, data) => windows.publish(name, data) });
+    host.serviceHub.attachWindows({ connected: () => windows.subscribers(), publish: (name, data, options) => windows.publish(name, data, options) });
     for (const extension of host.extensions) extension.attachWindows?.({ connected: () => windows.windows(), publish: (name, data) => windows.publish(name, data, { privilegedOnly: true }) });
     host.ctx.clients.onMessage((message) => windows.publish("plugin", message, { plugin: message.plugin }));
     tellRust(host.clients());

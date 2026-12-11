@@ -8,7 +8,7 @@ import {
   isUserFacingFile,
   needsReleaseNote,
   parseGitLog,
-} from "../../../scripts/check-release-notes.mjs";
+} from "../../../scripts/check/check-release-notes.mjs";
 
 test("isUserFacingFile includes app/plugin production code and excludes tests, docs, tasks, and CI", () => {
   assert.equal(isUserFacingFile("src/desktop/ui/windows/settings/SettingsWindow.tsx"), true);
@@ -21,7 +21,7 @@ test("isUserFacingFile includes app/plugin production code and excludes tests, d
   assert.equal(isUserFacingFile("src/desktop/tauri/src/home_dir/tests.rs"), false);
   assert.equal(isUserFacingFile("tests/unit/system/diagnostic-summary.test.mjs"), false);
   assert.equal(isUserFacingFile("docs/tasks/F/F86.md"), false);
-  assert.equal(isUserFacingFile("scripts/land-check.mjs"), false);
+  assert.equal(isUserFacingFile("scripts/mq/land-check.mjs"), false);
   assert.equal(isUserFacingFile(".github/workflows/ci.yml"), false);
 });
 

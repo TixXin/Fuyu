@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { PAGES, pageOutcome, passedChecks } from "../../../scripts/run-regression.mjs";
+import { PAGES, pageOutcome, passedChecks } from "../../../scripts/regression/run-regression.mjs";
 
 test("each way a regression page reports its result is understood", () => {
   assert.equal(pageOutcome({ testResult: "passed" }), "passed");
@@ -32,7 +32,7 @@ test("every listed regression page exists", () => {
 });
 
 test("each run gets free ports of its own", async () => {
-  const { freePort } = await import("../../../scripts/run-regression.mjs");
+  const { freePort } = await import("../../../scripts/regression/run-regression.mjs");
   const [a, b] = await Promise.all([freePort(), freePort()]);
   assert.ok(Number.isInteger(a) && a > 0 && Number.isInteger(b) && b > 0);
 });
@@ -40,7 +40,7 @@ test("each run gets free ports of its own", async () => {
 test("profiles left by a killed run are removed after a day, fresh ones and other folders stay", async () => {
   const { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
-  const { removeStaleProfiles } = await import("../../../scripts/run-regression.mjs");
+  const { removeStaleProfiles } = await import("../../../scripts/regression/run-regression.mjs");
   const dir = mkdtempSync(path.join(tmpdir(), "fuyu-profiles-"));
   try {
     const now = Date.now();
@@ -68,7 +68,7 @@ test("DevTools pipe messages are split at NUL and a partial one waits for the re
 });
 
 test("each page opens a fresh browser context before coverage hooks and navigation", async () => {
-  const { runPage } = await import("../../../scripts/run-regression.mjs");
+  const { runPage } = await import("../../../scripts/regression/run-regression.mjs");
   const calls = [];
   const session = {
     errors: ["left over from the last page"],
@@ -146,7 +146,7 @@ test("connect isolates each freshPage in its own browser context and drops previ
 });
 
 test("regression Vite server disables HMR so TSX modules never require a Fast Refresh preamble", async () => {
-  const { regressionViteConfig, withRegressionVite } = await import("../../../scripts/run-regression.mjs");
+  const { regressionViteConfig, withRegressionVite } = await import("../../../scripts/regression/run-regression.mjs");
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
   assert.equal(regressionViteConfig(root, 4173).server.hmr, false);
   await withRegressionVite(root, "island/page-switch.html", async (base) => {

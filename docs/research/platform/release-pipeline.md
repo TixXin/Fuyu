@@ -75,8 +75,8 @@
 
 按收益排序，都还没建任务：
 
-1. 发布构建改用主工作区的共享目录 `target/publish`（`scripts/release/release.mjs`、`scripts/build-dirs.mjs`）。
-2. 只改版本号和 `docs/releases/` 的 land 走轻量检查（`scripts/land-check.mjs`）。
+1. 发布构建改用主工作区的共享目录 `target/publish`（`scripts/release/release.mjs`、`scripts/build/build-dirs.mjs`）。
+2. 只改版本号和 `docs/releases/` 的 land 走轻量检查（`scripts/mq/land-check.mjs`）。
 3. 草稿阶段的安装冒烟测试（`scripts/release/`）。
 4. 发布说明草稿带上提交正文、任务和 issue（`scripts/release/notes-draft.mjs`）。
 5. 量一次 `--timings` 和 Tauri 推荐的体积配置，写进 `docs/investigations/`。

@@ -76,7 +76,7 @@ last_reviewed: 2026-12-08
 main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、styles/
 ```
 
-功能之间不直接 import（插件平台第 3 版的要求，见 [v3-phase3-plan.md](history/v3-phase3-plan.md)「关键设计」第 4 条）。不属于任何一个功能的共享代码在 E36.3.24 与 E36.3.50 上提了：岛屿设置的模型（含日历 `calendarSettings.ts`、歌词 `lyricsSettings.ts`、Agent `agentSettings.ts` 的设置字段与默认值）在 `lib/settings/`，待办项目的类型与规整在 `lib/todo-projects/`，主题、强调色和动效在 `lib/theme/`，快捷键工具在 `lib/shortcut/`，设置文件和备份在 `lib/settings-backup/`，系统权限在 `lib/system-permissions/`，设置页共用的分节在 `windows/settings/sections/`，岛的「第一次」提示在 `windows/island/first-hints/`；原来的 `features/appearance`、`settings-backup`、`system-permissions`、`first-hints` 不再存在。`scripts/feature-boundary-allowlist.json` 已在 E36.3.50 清零，由 `tests/unit/settings/feature-boundaries.test.mjs` 守住零跨功能 import 和零下层反向 import。
+功能之间不直接 import（插件平台第 3 版的要求，见 [v3-phase3-plan.md](history/v3-phase3-plan.md)「关键设计」第 4 条）。不属于任何一个功能的共享代码在 E36.3.24 与 E36.3.50 上提了：岛屿设置的模型（含日历 `calendarSettings.ts`、歌词 `lyricsSettings.ts`、Agent `agentSettings.ts` 的设置字段与默认值）在 `lib/settings/`，待办项目的类型与规整在 `lib/todo-projects/`，主题、强调色和动效在 `lib/theme/`，快捷键工具在 `lib/shortcut/`，设置文件和备份在 `lib/settings-backup/`，系统权限在 `lib/system-permissions/`，设置页共用的分节在 `windows/settings/sections/`，岛的「第一次」提示在 `windows/island/first-hints/`；原来的 `features/appearance`、`settings-backup`、`system-permissions`、`first-hints` 不再存在。`scripts/check/feature-boundary-allowlist.json` 已在 E36.3.50 清零，由 `tests/unit/settings/feature-boundaries.test.mjs` 守住零跨功能 import 和零下层反向 import。
 
 ## 仓库目录
 
@@ -101,7 +101,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
     - `pre-push`：合并队列的推送保护与检查。
     - `pre-commit`：在 `main` 上提交必须写文件名（`git commit -- <文件>`），免得带走别的会话暂存的改动。
     - `commit-msg`：拒绝 Claude 署名行（只管本仓库自己的提交，合入的外部 PR 可以带）。
-  - 根目录放开发流程脚本：合并队列的检查（`land-check.mjs`）、门禁钩子（`gate/`，Claude Code 的 PreToolUse 钩子，登记在 `.claude/settings.json`：第一次改 `src/desktop/ui/`、`src/desktop/tauri/`、各家 AI 代理的接入点等之前拦一次，要求先读规则文件或加载 skill，见 [workflow/gate.md](workflow/gate.md)）、行数检查、浏览器回归页运行器（`run-regression.mjs`）、dev 前停止运行中的岛屿。
+  - 顶层不放文件，脚本按用途进子目录：`check/` 各项 `check:*` 检查和它们的放行名单；`build/` 构建与开发流程（`build:exe`、dev 前停止运行中的岛屿、设置搜索索引）；`regression/` 浏览器回归页运行器（`run-regression.mjs`）和 `test:changed`；`mq/` 里还有合并队列的检查（`land-check.mjs`）；门禁钩子（`gate/`，Claude Code 的 PreToolUse 钩子，登记在 `.claude/settings.json`：第一次改 `src/desktop/ui/`、`src/desktop/tauri/`、各家 AI 代理的接入点等之前拦一次，要求先读规则文件或加载 skill，见 [workflow/gate.md](workflow/gate.md)）。
 - `src/video/`：宣传视频。真的前端加假后端在浏览器里跑，按时间表逐帧渲染成 MP4；自带 `package.json`，不在 workspace 里（用法见 [src/video/README.md](../../src/video/README.md)）；成片不进仓库。
 - `src/bot/`：本项目的 QQ 机器人插件，不进入发布产物。`astrbot/` 下每个 AstrBot 插件一个目录（目录名就是插件名），跑在用户自己的 AstrBot + NapCat 上；第一个是 `astrbot_plugin_fuyu_release`，`pnpm release` 发布后把分享图推到 QQ。部署和本地测试见 [src/bot/README.md](../../src/bot/README.md)。
 - `docs/`：按文档性质分目录，索引和各目录放什么见 [docs/README.md](../README.md)。`features/` 功能说明，`architecture/` 架构与契约（`agent/`、`plugins/` 内部设计，`history/` 做完的计划），`design/` 界面约定，`plugins/` 插件开发，`investigations/` 自己应用的排查与验收，`research/` 外部调研，`reviews/` PR 评审，`releases/` 发布说明，`assets/` 演示视频与图片，`tasks/` 任务（`README.md` 是规则，按编号首字母分文件夹，`0-archive/` 放已结束的）。

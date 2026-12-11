@@ -34,7 +34,7 @@
 | `market/v1` | `marketV1` | `updater` | `catalog()`、`refresh()`、`details({ name, locale? })`、`media({ url })`、`inspectPackage({ base64 })`、`installMarket({ name, version? })`、`installBundle({ id })`、`installFile({ base64, expectedSha256? })`、`setManualAllowed({ allowed })`、`setEnabled({ id, enabled })`、`uninstall({ id, removeData? })`、`dismissAutoUpdated({ at })`、`actionDetails({ id, version? })`、`installAction({ id, version? })`、`uninstallAction({ id })`、`tryPackage({ name, version? })` | `changed`、`installProgress` | 插件市场索引拉取与验签、3 天冷静期筛选、详情页的资料、`.fuyu` 包预检与安装、撤销停用、第三方插件启停与卸载、自动更新的记录；市场上的动作也从这里列出、装、更新和卸载 |
 | `media/v1` | `mediaV1` | `music` | `nowPlaying()`、`playPause()`、`next()`、`previous()`、`seek({ positionMs })` | `changed` | 读取当前系统媒体播放状态与控制播放/上曲/下曲/跳转进度；换歌或播放状态变化时发 `changed` |
 | `messages/v1` | `messagesV1` | `messages` | `sources()`、`notify(notice)`、`clear({ source? })` | `changed`、`arrived`、`action` | 查询各消息来源未读状态、推送结构化新消息通知（进收起条预览、横幅与到达面板）、清理未读。`notify` 返回 `{ shown, receivedAt }`：`shown` 是岛上真的显示了这条通知才为 `true`；岛展开着、用户关了插件通知、岛窗口没开、3 秒内没回话或中途关掉时都是 `false`，不报错。宿主代码和窗口代码调用的结果一样，`shown: false` 时可以换别的方式提醒 |
-| `plugin-config/v1` | `pluginConfigV1` | 宿主内核 | `list()`、`get({ id })`、`set({ id, values })`、`reset({ id })` | `changed` | 按插件 `fuyu.config` JSON Schema 读取、校验、持久化与重置插件配置（`<dataDir>/<id>/config.json`）。插件（主宿主、受限宿主和插件窗口里的代码）只能 `get` / `set` / `reset` 自己的 `id`，碰别的插件或调 `list()` 回 `forbidden`；宿主内核和浮屿自己的窗口（设置窗口、岛）不受这条限制。插件读写自己的设置用 `ctx.config` 更省事 |
+| `plugin-config/v1` | `pluginConfigV1` | 宿主内核 | `list()`、`get({ id })`、`set({ id, values })`、`reset({ id })` | `changed` | 按插件 `fuyu.config` JSON Schema 读取、校验、持久化与重置插件配置（`<dataDir>/<id>/config.json`）。插件（主宿主、受限宿主和插件窗口里的代码）只能 `get` / `set` / `reset` 自己的 `id`，碰别的插件或调 `list()` 回 `forbidden`；宿主内核和浮屿自己的窗口（设置窗口、岛）不受这条限制。`changed` 事件带新值，只送给被改的那个插件（含它的插件窗口）、宿主内核和浮屿自己的窗口，别的插件订阅了也收不到。插件读写自己的设置用 `ctx.config` 更省事 |
 | `plugin-windows/v1` | `pluginWindowsV1` | 宿主内核 | `getRules({ id })`、`setRules({ id, disallowAlwaysOnTop?, disallowClickThrough?, hideAll? })`、`list({ id? })` | `changed` | 查询当前独立插件窗口状态，以及读写「禁止置顶 / 禁止点击穿透 / 隐藏全部窗口」护栏规则 |
 | `pointer-monitor/v1` | `pointerMonitorV1` | `device-events` | `permissions()`、`setRegions({ regions })`、`subscribe({ throttleMs? })`、`unsubscribe()` | `regionEnter`、`regionLeave`、`move`、`paused` | L2 级受控鼠标热区与节流全局坐标监听（绝不含键盘输入）；仅主宿主代码可调且受限宿主拒绝，需声明 `pointer:region` / `pointer:global` 并在插件详情逐项手动授权（默认关闭），锁屏与密码管理器/系统授权窗/设置页自动静默暂停，活跃监听时岛上常驻提示并支持一键急停撤销，不可被第三方 `replaces` |
 | `reminders/v1` | `remindersV1` | `timer`（主窗口） | `push({ id, source, icon, title, detail?, snoozable? })` | 无 | 往主窗口提醒队列推送一条提醒卡片 |
@@ -221,6 +221,114 @@ ctx.slots.add("side-dock.action/v1", {
 - 一个插件最多 2 个按钮，快捷条上一共最多 6 个，按 `order`、再按注册先后排。插件停用、卸载或出错停下时按钮随之撤掉。
 - 例外（E84.3，2026-12-01 起，用户定）：内置插件 `actions`（动作）最多 4 个按钮，是用户在岛上「动作」页里挑的动作，存在 `fuyu-actions-island` 的 `dock`；它的按钮 id 是 `action:<动作 id>`，`order` 从 500 起。第三方插件仍是 2 个，快捷条一共仍最多 6 个，所以 `actions` 放满 4 个时只剩 2 个位置给别的插件。
 - 老版本的浮屿没有这个插槽，注册时抛 `no-slot`，想兼容就包一层 `try`。
+
+### 插槽组件拿到的 props（`XxxSlotProps`）
+
+`ctx.slots.add(name, item)` 按插槽名推出 `component` 和元数据的类型：每个插槽有一个 `XxxSlotProps`（组件拿到的 props）和元数据类型，都从 `fuyu-plugin`（仓内 `@fuyu/plugin-base`）导出，按插槽名查用 `SlotPropsMap[name]`、`SlotMetaMap[name]`。
+
+| 插槽 | props 类型 | 组件拿到什么 |
+|---|---|---|
+| `island.page/v1` | `IslandPageSlotProps` | 无 |
+| `island.header/v1` | `IslandHeaderSlotProps` | `page`：岛当前展开的页面 |
+| `island.collapsed/v1` | `IslandCollapsedSlotProps` | 无 |
+| `island.collapsed-center/v1` | `IslandCollapsedCenterSlotProps` | `paused`、`size` |
+| `island.widget/v1` | `IslandWidgetSlotProps` | `size`、`width`、`height`，桌面画布上另有 `surface`、`visible`、`reducedMotion`、`powerMode` |
+| `desktop.widget/v1` | `DesktopWidgetSlotProps` | 见上表 `desktop.widget/v1` 一行 |
+| `island.alert/v1`、`island.notice/v1`、`island.line/v1`、`island.side/v1`、`island.overlay/v1`、`island.runner/v1`、`island.dev/v1` | 同名 `XxxSlotProps` | 无 |
+| `side-dock.action/v1` | `SideDockActionSlotProps` | 图标的 `size`、`strokeWidth`、`absoluteStrokeWidth`、`className` |
+| `settings.category/v1`、`settings.section/v1`、`settings.runner/v1` | 同名 `XxxSlotProps` | 无 |
+| `settings.layout/v1` | `SettingsLayoutSlotProps` | `SettingsLayoutProps`，见上表 |
+| `plugin-window.view/v1` | `PluginWindowViewSlotProps` | `windowId`、`kind`、`title` |
+
+- 「无」表示宿主不保证传任何 props：宿主为内置功能传的内部字段可能出现在组件的 props 里，但随时会改，不要读。状态从 `ctx`、插件自己的宿主方法或服务里拿。
+- 组件写了插槽不给的必填 props，`tsc` 会报错，例如给 `island.page/v1` 的组件要 `width`。
+- 元数据少了必填字段也会报错：`island.widget/v1` 的 `sizes`、`island.alert/v1` 的 `popup`、`island.notice/v1` 的 `actions`、`side-dock.action/v1` 的 `run`、`settings.section/v1` 的 `category`。
+
+### 展开岛页头的按钮（`island.header/v1`）
+
+展开的岛页头右侧、设置按钮左边的一排小按钮。一个插件 1 个。
+
+- **尺寸**：按钮区高 26px，内置按钮宽 28–34px；图标用 16px、`strokeWidth` 1.5。按钮自己写，`aria-label` 和 `title` 都要给（窄窗口下只剩图标）。
+- **props**：`IslandHeaderSlotProps`，只有 `page`（当前展开的页面：内置页的名字，或插件 `island.page/v1` 页面的 id）。可以按它只在自己的页面上显示按钮。
+- **现状**：第三方插件的按钮一直显示；元数据 `enabled` 是内置功能用的，插件要隐藏按钮就让组件返回 `null`。
+
+```tsx
+function RefreshButton({ page }: IslandHeaderSlotProps) {
+  if (page !== "world-clock") return null;
+  return (
+    <button type="button" aria-label="刷新" title="刷新" onClick={(event) => { event.stopPropagation(); void ctx.host.call("refresh"); }}>
+      <RefreshIcon size={16} strokeWidth={1.5} />
+    </button>
+  );
+}
+
+ctx.slots.add("island.header/v1", { id: "world-clock-refresh", component: RefreshButton });
+```
+
+### 刘海提醒（`island.alert/v1`）
+
+收起的岛临时把两翼换成一条提醒（音量、设备接入、额度），点开时在岛下面弹出详情。一个插件 1 个。
+
+- **尺寸**：`component` 画左翼、`trailing` 画右翼，和收起条同高（约 28px），宽度按内容；`popup`（必填）是岛下面的详情框，宽度跟岛走。
+- **props**：三个组件都拿 `IslandAlertSlotProps`，没有字段。
+- **现状**：提醒要宿主「点亮」才出现，目前只有内置功能能点亮。第三方插件登记得上、`fuyu-plugin shots` 也画得出（截图用），但岛上不会显示；要提醒用户先用 `messages/v1.notify` 或 `ctx.activities`。
+
+```tsx
+ctx.slots.add("island.alert/v1", { id: "quota", component: QuotaWing, trailing: QuotaPercent, popup: QuotaDetails });
+```
+
+### 收起条通知横条（`island.notice/v1`）
+
+收起的岛整条换成一行通知（计时到点、截图完成），右端带按钮。一个插件 1 个。
+
+- **尺寸**：和收起条同高（约 28px）。`component` 是左边的文字，建议 14px 图标加一行字，放不下时省略号；`actions`（必填）是右端的按钮，图标 13px。
+- **props**：两个组件都拿 `IslandNoticeSlotProps`，没有字段。
+- **现状**：宿主每次重画岛时依次问各条的 `active()`，第一个答 `true` 的占用横条。插件自己的状态变了不会让岛重画，所以第三方的通知出现得不准时；要准时提醒用 `messages/v1.notify` 或 `ctx.activities`。
+
+```tsx
+ctx.slots.add("island.notice/v1", { id: "sync-done", active: () => store.done, component: SyncDoneText, actions: SyncDoneButtons });
+```
+
+### 收起条上的整行（`island.line/v1`）
+
+收起条中间整行换成一段内容（同步歌词行、选区翻译、会议提醒、消息摘要）。一个插件 2 个。
+
+- **尺寸**：收起条的文字区，高约 28px，宽度跟收起条（最宽 520px 或用户拉宽后的宽度）。内容只占一行，放不下用省略号。
+- **props**：`IslandLineSlotProps`，没有字段。
+- **现状**：哪一行出现由宿主按优先级排，目前只排内置功能的行；第三方插件登记得上，但不会显示。收起条上要显示插件自己的读数用 `island.collapsed/v1`。
+
+```tsx
+ctx.slots.add("island.line/v1", { id: "lyric-line", component: LyricLine });
+```
+
+### 贴边竖条（`island.side/v1`）
+
+岛竖着贴在屏幕左右边时的那一列状态项（未读数、文件中转）。一个插件 2 个。
+
+- **尺寸**：竖条宽 44px，每项默认高 28px，项之间 6px，整列最高 300px；放不下的收成「+N」。
+- **props**：`IslandSideSlotProps`，没有字段。
+- **现状**：哪几项出现、各多高由宿主排，目前只排内置功能的项；第三方插件登记得上，但不会显示。
+
+```tsx
+ctx.slots.add("island.side/v1", { id: "unread", component: UnreadDot });
+```
+
+### 岛上的浮层（`island.overlay/v1`）
+
+画在岛窗口最上层的气泡或横幅（消息横幅就是它）。一个插件 1 个。
+
+- **尺寸**：不占布局，组件自己用 `position: absolute` 定位。岛窗口只有岛那么大，超出窗口的部分看不到；需要大块界面用 `island.page/v1` 或独立窗口。
+- **props**：`IslandOverlaySlotProps`，没有字段。
+- **现状**：第三方插件的浮层一直渲染。没东西显示时组件返回 `null`，不要留下透明的大块挡住岛的点击。
+
+```tsx
+function DoneBubble() {
+  const done = useDone();
+  return done ? <div className="my-bubble" role="status">{done}</div> : null;
+}
+
+ctx.slots.add("island.overlay/v1", { id: "done-bubble", component: DoneBubble });
+```
 
 ### 插槽主题变量（`SLOT_THEME`）
 

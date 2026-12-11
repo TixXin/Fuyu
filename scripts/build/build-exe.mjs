@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { buildApp } from "./build-app-macos.mjs";
 import { mainCheckout, targetDir } from "./build-dirs.mjs";
 import { backgroundBuildEnv, lowerPriority } from "./build-load.mjs";
-import { LOCAL_OVERLAY, prepareLocalResources, verifyShippedResources } from "./plugins-v3/release-resources.mjs";
+import { LOCAL_OVERLAY, prepareLocalResources, verifyShippedResources } from "../plugins-v3/release-resources.mjs";
 
 export const EXE_NAME = "fuyu.exe";
 export const BUILD_EXE_ARGS = Object.freeze(["tauri", "build", "--no-bundle", "--config", LOCAL_OVERLAY]);

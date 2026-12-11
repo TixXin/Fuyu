@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 import { ciVerdict, onlyCancelled, pushDraftPr, runCi } from "../../../scripts/mq/verifyCi.mjs";
-import { runnerOptions } from "../../../scripts/run-regression.mjs";
+import { runnerOptions } from "../../../scripts/regression/run-regression.mjs";
 import { commandsFor, failedPages, formatElapsed, heartbeatLines, lastLineOf, nextRecord, verificationRefusal, verifiedAt, verifiedCover, verifyDirOf, verifyRequest } from "../../../scripts/mq/verify.mjs";
 
 const SHA = "a".repeat(40);

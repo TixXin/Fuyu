@@ -23,6 +23,14 @@ export function ownerOf(fiber) {
   return entryOf({ fiber })?.options.id ?? null;
 }
 
+export function ownerOrHost(plugin) {
+  if (typeof plugin !== "string" || !plugin) throw new TypeError("an event aimed at one plugin needs that plugin's id");
+  return (ctx) => {
+    const entry = entryOf(ctx);
+    return !entry || entry.options.id === plugin;
+  };
+}
+
 export function installInjectableAccessor(ctx, name, get) {
   const unprovide = ctx.provide(name, true);
   ctx.reflect.props[name] = { type: "accessor", get };

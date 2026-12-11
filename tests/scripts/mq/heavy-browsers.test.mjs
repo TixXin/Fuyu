@@ -23,11 +23,11 @@ test("the machine-wide browser cap follows the env and otherwise half the cores,
 });
 
 test("only the regression runner goes to the browser pool", () => {
-  assert.equal(isRegression(["node", "scripts/run-regression.mjs", "settings"]), true);
+  assert.equal(isRegression(["node", "scripts/regression/run-regression.mjs", "settings"]), true);
   assert.equal(isRegression(["node", "C:\\r\\scripts\\run-regression.mjs"]), true);
   assert.equal(isRegression(["cargo", "test"]), false);
-  assert.equal(isRegression(["pnpm", "exec", "eslint", "scripts/run-regression.mjs", "scripts/regression"]), false);
-  assert.equal(isRegression(["node", "scripts/build-exe.mjs"]), false);
+  assert.equal(isRegression(["pnpm", "exec", "eslint", "scripts/regression/run-regression.mjs", "scripts/regression"]), false);
+  assert.equal(isRegression(["node", "scripts/build/build-exe.mjs"]), false);
 });
 
 test("the browsers asked for come from --jobs, then REGRESSION_JOBS, then one", () => {
@@ -82,7 +82,7 @@ test("regression pages do not wait for a Rust build holding every heavy slot", (
     hold(path.join(dir, "slots"), "slot-0", { pid: process.pid, label: "cargo test", lane: "target:agents", since: Date.now() });
     const printArgs = path.join(dir, "print-args.mjs");
     writeFileSync(printArgs, "console.log('ARGS ' + process.argv.slice(2).join(' '));\n");
-    const result = spawnSync(process.execPath, ["scripts/heavy/heavy.mjs", "--label", "test:regression", "--", "node", printArgs, "scripts/run-regression.mjs", "--jobs", "3", "settings"], {
+    const result = spawnSync(process.execPath, ["scripts/heavy/heavy.mjs", "--label", "test:regression", "--", "node", printArgs, "scripts/regression/run-regression.mjs", "--jobs", "3", "settings"], {
       cwd: ROOT,
       encoding: "utf8",
       timeout: 20_000,
@@ -90,7 +90,7 @@ test("regression pages do not wait for a Rust build holding every heavy slot", (
     });
     assert.equal(result.signal, null, "heavy kept waiting for the Rust slot");
     assert.equal(result.status, 0);
-    assert.match(result.stdout, /ARGS scripts\/run-regression\.mjs --jobs 2 settings/);
+    assert.match(result.stdout, /ARGS scripts\/regression\/run-regression\.mjs --jobs 2 settings/);
     assert.match(result.stdout, /回归页开 2 个浏览器（要 3 个，全机器最多 2 个/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

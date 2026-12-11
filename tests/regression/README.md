@@ -17,7 +17,7 @@
 ## 加一个页面
 
 1. 在对应领域下加 `名字.html` 和 `名字.tsx`；`.html` 里的脚本写 `/tests/regression/<领域>/名字.tsx`，`.tsx` 引仓库源码用 `../../../src/...`。
-2. 把 `<领域>/名字.html` 加进 `scripts/run-regression.mjs` 的 `PAGES`（要进深浅色矩阵再加 `scripts/regression/matrix.mjs`）。
+2. 把 `<领域>/名字.html` 加进 `scripts/regression/run-regression.mjs` 的 `PAGES`（要进深浅色矩阵再加 `scripts/regression/matrix.mjs`）。
 3. 第一次跑用 `pnpm test:regression 名字 --update-snapshots` 生成快照，看过 diff 再提交。快照里不要带核数、平台这类本机值，渲染前固定它们。
 4. 提交前 `pnpm test:changed`；用到的新辅助放进同领域或 `shared/`。
 

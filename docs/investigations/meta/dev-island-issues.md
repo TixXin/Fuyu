@@ -158,7 +158,7 @@ icacls src\desktop\tauri\target\debug /setintegritylevel "(OI)(CI)M"
 
 只改 `target\debug` 这一个目录：里面已有的文件跟着继承成 Medium，以后编译出的文件也是 Medium。不动文件内容、所有者和其他权限项。
 
-**已自动处理**：`pnpm tauri dev` 的 `beforeDevCommand` 里，`scripts/stop-running-island.mjs` 会调用 `scripts/dev-integrity.mjs`（只在 Windows 上）。发现 `target\debug` 是 Low 就改成 Medium，并打印一行说明；改不动时只打印警告和上面的命令，不挡住启动。所以平时不用手动修，看到终端里有 `Raised … from Low to Medium integrity` 就是它刚修过一次。
+**已自动处理**：`pnpm tauri dev` 的 `beforeDevCommand` 里，`scripts/build/stop-running-island.mjs` 会调用 `scripts/build/dev-integrity.mjs`（只在 Windows 上）。发现 `target\debug` 是 Low 就改成 Medium，并打印一行说明；改不动时只打印警告和上面的命令，不挡住启动。所以平时不用手动修，看到终端里有 `Raised … from Low to Medium integrity` 就是它刚修过一次。
 
 **注意**：
 

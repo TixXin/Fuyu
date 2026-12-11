@@ -61,7 +61,7 @@
 - 负载：采样时 1 分钟负载 27、5 分钟 101、15 分钟 109，10 核机器。
 - rust-analyzer（PID 由 VS Code 拉起）先跑了一次 `cargo check --quiet --workspace … --keep-going`（构建脚本和过程宏），紧接着又跑 `cargo check --workspace`，两个 `fuyu_lib` 的 `rustc` 并行。它的产物写在 `src/desktop/tauri/target/debug` 和 `target/flycheck0`，`debug` 正是用户 `tauri dev` 用的目录，两边会互相等锁、互相触发重编。
 - heavy 的远程转发在这些情况下会改回本机跑并只打一行日志：ssh 连不上、打包改动失败、推不上去、远程启动不了（`scripts/heavy/remote.mjs`）。多个会话同时退回本机时，就是十几个编译一起在 Mac 上跑。
-- `scripts/test-changed.mjs` 里 ESLint（第 202 行）和 `node --test`（第 205 行）直接 `spawnSync`，回归页和 `cargo test` 才经过 heavy。
+- `scripts/regression/test-changed.mjs` 里 ESLint（第 202 行）和 `node --test`（第 205 行）直接 `spawnSync`，回归页和 `cargo test` 才经过 heavy。
 
 ### rust-analyzer 的几个开关
 

@@ -1,7 +1,7 @@
 {
   "build": {
     "runner": "../../../scripts/macos/dev-cargo.sh",
-    "beforeDevCommand": "node scripts/stop-running-island.mjs && node scripts/macos/mediaremote-adapter.mjs && pnpm dev",
+    "beforeDevCommand": "node scripts/build/stop-running-island.mjs && node scripts/macos/mediaremote-adapter.mjs && pnpm dev",
     "beforeBuildCommand": "node scripts/macos/mediaremote-adapter.mjs && pnpm build"
   },
   "bundle": {

@@ -18,8 +18,8 @@ export const HOT_FILES = [
   "src/desktop/tauri/capabilities/",
   "src/desktop/ui/windows/settings/searchIndex.json",
   "src/desktop/ui/i18n/types.ts",
-  "scripts/file-size-allowlist.json",
-  "scripts/color-literal-allowlist.json",
+  "scripts/check/file-size-allowlist.json",
+  "scripts/check/color-literal-allowlist.json",
 ];
 
 export const QUIET_HOURS = 3;

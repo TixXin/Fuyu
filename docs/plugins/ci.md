@@ -72,7 +72,7 @@ ESLint 本身仍是你项目的开发依赖，`fuyu-plugin` 不依赖它。老�
 
 ## 官方插件与模板门禁（`check:plugins`）
 
-在浮屿仓库内开发官方插件（`plugins/v3/official/*`）或改动脚手架模板（`packages/create-plugin/template`）时，`pnpm check` 会自动运行 `pnpm run check:plugins`（`scripts/check-plugins.mjs`），在静态阶段拦住深浅色主题和多语言退化；第三方插件同样建议照这份清单自查：
+在浮屿仓库内开发官方插件（`plugins/v3/official/*`）或改动脚手架模板（`packages/create-plugin/template`）时，`pnpm check` 会自动运行 `pnpm run check:plugins`（`scripts/check/check-plugins.mjs`），在静态阶段拦住深浅色主题和多语言退化；第三方插件同样建议照这份清单自查：
 
 | 检查项 | 规则与报错原因 |
 |---|---|

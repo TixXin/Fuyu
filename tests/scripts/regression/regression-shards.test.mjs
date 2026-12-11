@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { PAGES, runnerOptions } from "../../../scripts/run-regression.mjs";
+import { PAGES, runnerOptions } from "../../../scripts/regression/run-regression.mjs";
 import { pageKey, parseShard, readTimings, slowestFirst, splitPages } from "../../../scripts/regression/shards.mjs";
 import { pageSeconds } from "../../../scripts/regression/timings.mjs";
 

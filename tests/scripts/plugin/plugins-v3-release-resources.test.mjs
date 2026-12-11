@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { BUILD_APP_ARGS, BUNDLE_CONFIG } from "../../../scripts/build-app-macos.mjs";
-import { BUILD_EXE_ARGS } from "../../../scripts/build-exe.mjs";
+import { BUILD_APP_ARGS, BUNDLE_CONFIG } from "../../../scripts/build/build-app-macos.mjs";
+import { BUILD_EXE_ARGS } from "../../../scripts/build/build-exe.mjs";
 import { LOCAL_OVERLAY, RELEASE_RESOURCES, resourcesOverlay, SHIPPED_FILES, verifyShippedResources, writeLocalOverlay } from "../../../scripts/plugins-v3/release-resources.mjs";
 import { MAC_SHIPPED, MAC_SIDECAR, WINDOWS_SHIPPED, WINDOWS_STAGED } from "../../../scripts/fuyu-cli/bundle.mjs";
 import { macOverlay, verifyMacResources } from "../../../scripts/release/mac-build.mjs";

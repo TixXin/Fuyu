@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { mainCheckout, targetDir } from "./build-dirs.mjs";
 import { backgroundBuildEnv } from "./build-load.mjs";
-import { LOCAL_OVERLAY, verifyShippedResources } from "./plugins-v3/release-resources.mjs";
+import { LOCAL_OVERLAY, verifyShippedResources } from "../plugins-v3/release-resources.mjs";
 
 export const APP_NAME = "Fuyu.app";
 

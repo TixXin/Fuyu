@@ -3,12 +3,14 @@ import type { RustApi } from "./host/index.mjs";
 import type { LocaleId, LocalizedText, SlotName } from "./protocol.mjs";
 import type { Json, PluginWindowState, ServicesApi } from "./services.mjs";
 import type { AppContext } from "./app/context.mjs";
+import type { SlotItemFor } from "./slot-props.mjs";
 
 export { Context, Service } from "cordis";
 export type * from "./services.mjs";
 export type { RustApi, RustCallOptions } from "./host/index.mjs";
 export type { LocaleId, LocalizedText } from "./protocol.mjs";
 export type * from "./app/context.mjs";
+export type * from "./slot-props.mjs";
 
 export interface PluginLocaleApi {
   /**
@@ -248,8 +250,11 @@ declare module "cordis" {
        * `onFocusRow`, `search`, `layoutSwitch`, `titleAction`, `windowControls`, `devBar`, `featureSwitches`,
        * `whatsNew`, `env`). Mark your search `<input>` with `data-settings-search` so Cmd/Ctrl+F and Cmd/Ctrl+K
        * focus it automatically. Built-in `"classic"` is protected and cannot be replaced.
+       *
+       * `component` gets the slot's props (`SlotPropsMap[name]`, e.g. `IslandWidgetSlotProps`); most slots pass
+       * none, so read state through `ctx`. See docs/plugins/services-and-slots.md for each slot.
        */
-      add(name: SlotName, item: { id: string; order?: number; component: unknown; [meta: string]: unknown }): () => Promise<void>;
+      add<Name extends SlotName>(name: Name, item: SlotItemFor<Name>): () => Promise<void>;
     };
   }
 }

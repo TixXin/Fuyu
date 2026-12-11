@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { compareSnapshot, lineDiff, settledSnapshot, snapshotFile } from "../../../scripts/regression/snapshots.mjs";
-import { recordSnapshotOutcome } from "../../../scripts/run-regression.mjs";
+import { recordSnapshotOutcome } from "../../../scripts/regression/run-regression.mjs";
 
 test("snapshot files are named after the page, light ones get a suffix", () => {
   assert.equal(snapshotFile("/r", "collapsed-slots.html?test=1", "dark"), path.join("/r", "tests/regression/snapshots/collapsed-slots.html"));
