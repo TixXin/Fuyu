@@ -85,10 +85,6 @@
 
 .collapsed-lanes__lane[data-lane="shelf"] {
   flex: 1 1 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 14px;
 }
 
 .collapsed-lanes__lane[data-over="yes"] {
@@ -124,10 +120,6 @@
   color: var(--color-text-muted);
   font-size: 12px;
   white-space: nowrap;
-}
-
-.collapsed-lanes__lane[data-lane="shelf"] .collapsed-lanes__lane-head {
-  margin: 0 2px;
 }
 
 .collapsed-lanes__lane-head b {
@@ -178,10 +170,6 @@
   align-items: center;
   align-content: flex-start;
   gap: 8px;
-}
-
-.collapsed-lanes__lane[data-lane="shelf"] .collapsed-lanes__list {
-  flex: 1 1 220px;
 }
 
 .collapsed-lanes__none {

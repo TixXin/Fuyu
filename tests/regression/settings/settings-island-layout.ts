@@ -10,13 +10,37 @@ export async function checkIslandLayout(check: (condition: unknown, message: str
   const preview = document.querySelector(".island-bar-preview__bar");
   const chips = [...(preview?.querySelectorAll<HTMLElement>(".island-bar-preview__item") ?? [])].map((chip) => chip.dataset.item);
   check(chips[0] === "status-light" && chips.includes("session-count") && chips.includes("center"), "The island layout page draws the collapsed bar with its items in order");
+  const laneChip = document.querySelector<HTMLElement>(".lane-chip[data-item='session-count']");
+  const laneIcon = laneChip?.querySelector<HTMLElement>(".layout-chip__icon");
+  const laneAction = laneChip?.querySelector<HTMLElement>(".layout-chip__action");
+  check(laneChip && laneIcon && laneAction && getComputedStyle(laneChip).borderTopLeftRadius === "999px"
+    && getComputedStyle(laneIcon).display === "grid" && getComputedStyle(laneAction).borderTopWidth === "0px",
+    "Collapsed lane chips load their pill layout styles before opening the expanded panel tab");
+  const shelfHead = document.querySelector<HTMLElement>(".collapsed-lanes__lane[data-lane='shelf'] .collapsed-lanes__lane-head");
+  const shelfList = document.querySelector<HTMLElement>(".collapsed-lanes__lane[data-lane='shelf'] .collapsed-lanes__list");
+  check(shelfHead && shelfList && shelfList.getBoundingClientRect().top >= shelfHead.getBoundingClientRect().bottom - 1,
+    "The +N shelf lane stacks its drop list below its header like the other lanes");
   check(styleTab() === "center" && styleTitles().includes("图案") && document.querySelector(".lane-styles__tabs [data-item='todos-count']") && document.querySelector(".lane-styles__tabs [data-item='status-light']"),
     "The style card has a tab per styled item, the center pattern first");
-  await act(async () => { preview!.querySelector<HTMLButtonElement>("[data-item='session-count']")!.click(); });
-  check(styleTab() === "session-count" && document.querySelector(".lane-chip[data-item='session-count']")?.classList.contains("lane-chip--found") && styleTitles().includes("样式"),
-    "Clicking an item on the preview points at its chip and shows the session ring style");
-  await act(async () => { document.querySelector<HTMLButtonElement>(".lane-chip[data-item='status-light'] .lane-chip__style")!.click(); });
-  check(styleTab() === "status-light" && styleTitles().includes("样式"), "A chip's style button switches the style card to it");
+  const stage = document.querySelector<HTMLElement>(".settings-stage");
+  const hadMac = stage?.classList.contains("settings-stage--mac") ?? false;
+  stage?.classList.add("settings-stage--mac");
+  try {
+    await act(async () => { preview!.querySelector<HTMLButtonElement>("[data-item='session-count']")!.click(); });
+    const rootEl = document.getElementById("root");
+    const headerTop = document.querySelector<HTMLElement>(".settings-page__header")?.getBoundingClientRect().top ?? -1;
+    check((rootEl?.scrollTop ?? 0) === 0 && (document.scrollingElement?.scrollTop ?? 0) === 0 && (stage?.scrollTop ?? 0) === 0 && headerTop >= 0,
+      "Clicking a preview item scrolls only the settings panel without shifting the window shell or header");
+    check(styleTab() === "session-count" && document.querySelector(".lane-chip[data-item='session-count']")?.classList.contains("lane-chip--found") && styleTitles().includes("样式"),
+      "Clicking an item on the preview points at its chip and shows the session ring style");
+    await act(async () => { document.querySelector<HTMLButtonElement>(".lane-chip[data-item='status-light'] .lane-chip__style")!.click(); });
+    const headerTopAfterStyle = document.querySelector<HTMLElement>(".settings-page__header")?.getBoundingClientRect().top ?? -1;
+    check((rootEl?.scrollTop ?? 0) === 0 && (document.scrollingElement?.scrollTop ?? 0) === 0 && (stage?.scrollTop ?? 0) === 0 && headerTopAfterStyle >= 0,
+      "Jumping to the style card scrolls only the settings panel without shifting the window shell");
+    check(styleTab() === "status-light" && styleTitles().includes("样式"), "A chip's style button switches the style card to it");
+  } finally {
+    if (!hadMac) stage?.classList.remove("settings-stage--mac");
+  }
   check(tabs().join() === "islandLayout,islandPanel,islandDisplay" && activeTab() === "islandLayout" && !document.querySelector(".layout-stage__switch"),
     "Island layout has the same tabs as the other pages, opening on the collapsed island, with no switch of its own on the stage");
   await openTab("islandDisplay");

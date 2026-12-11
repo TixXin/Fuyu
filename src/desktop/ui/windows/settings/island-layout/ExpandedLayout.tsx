@@ -14,6 +14,7 @@ import { PanelEditor } from "./PanelEditor";
 import { SizePicker } from "./SizePicker";
 import { useIslandPageRows } from "./useIslandPageRows";
 import { useWidgetLibrary } from "./useWidgetLibrary";
+import "./LayoutChips.css";
 import "./ExpandedLayout.css";
 
 type ExpandedLayoutProps = {

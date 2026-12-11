@@ -11,6 +11,7 @@
 
 .settings-stage.settings-stage--mac .settings-layout {
   grid-template-columns: 220px minmax(0, 1fr);
+  overflow: clip;
   padding: 0;
 }
 

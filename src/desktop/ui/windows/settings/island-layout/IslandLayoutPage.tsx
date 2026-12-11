@@ -20,6 +20,38 @@ import { useCollapsedLayout } from "./useCollapsedLayout";
 
 const FOUND_MS = 1_600;
 
+function findScrollContainer(target: HTMLElement): HTMLElement | null {
+  let node = target.parentElement;
+  while (node && node !== document.documentElement && node !== document.body) {
+    const overflowY = getComputedStyle(node).overflowY;
+    if ((overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") && node.scrollHeight > node.clientHeight + 1) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
+
+function scrollIntoPanel(target: HTMLElement, block: "center" | "nearest") {
+  const box = findScrollContainer(target);
+  if (!box) return;
+  const boxRect = box.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const topInBox = targetRect.top - boxRect.top;
+  if (block === "center") {
+    box.scrollTo({ top: Math.max(0, box.scrollTop + topInBox - (box.clientHeight - targetRect.height) / 2) });
+    return;
+  }
+  if (topInBox < 0) {
+    box.scrollTo({ top: Math.max(0, box.scrollTop + topInBox) });
+    return;
+  }
+  const bottomInBox = targetRect.bottom - boxRect.top;
+  if (bottomInBox > box.clientHeight) {
+    box.scrollTo({ top: Math.max(0, box.scrollTop + Math.min(topInBox, bottomInBox - box.clientHeight)) });
+  }
+}
+
 export function IslandLayoutPage({ settings, onSettingsChange }: {
   settings: IslandSettings;
   onSettingsChange: (settings: IslandSettings) => void;
@@ -60,7 +92,7 @@ export function IslandLayoutPage({ settings, onSettingsChange }: {
     if (!wanted) return;
     const chip = [...(root.current?.querySelectorAll<HTMLElement>(".lane-chip") ?? [])].find((element) => element.dataset.item === wanted.item);
     if (!chip) return;
-    chip.scrollIntoView({ block: "center" });
+    scrollIntoPanel(chip, "center");
     chip.classList.add("lane-chip--found");
     const timer = window.setTimeout(() => chip.classList.remove("lane-chip--found"), FOUND_MS);
     return () => {
@@ -73,7 +105,7 @@ export function IslandLayoutPage({ settings, onSettingsChange }: {
     if (!flash) return;
     const panel = root.current?.querySelector<HTMLElement>(".lane-styles");
     if (!panel) return;
-    panel.scrollIntoView({ block: "nearest" });
+    scrollIntoPanel(panel, "nearest");
     panel.classList.add("lane-styles--flash");
     const timer = window.setTimeout(() => panel.classList.remove("lane-styles--flash"), FOUND_MS);
     return () => {
