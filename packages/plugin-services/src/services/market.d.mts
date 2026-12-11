@@ -297,6 +297,8 @@ export type MarketPluginDetails = {
   replaces: string[];
   network: string[];
   nodeApis: string[];
+  inject?: { required: string[]; optional: string[] };
+  permissions?: string[];
   requires: Record<string, string>;
   versions: MarketPluginVersionSummary[];
 };

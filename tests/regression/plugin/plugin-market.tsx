@@ -212,6 +212,7 @@ try {
   check(rss.textContent!.includes(text.detail.likes(212)) && rss.textContent!.includes("MIT") && rss.querySelectorAll(".market-shot").length === 3, "The detail shows likes, license and screenshots");
   check(rss.querySelector("[data-market-link='repository']") && rss.querySelector("[data-action='market-install']"), "and links and an install button");
   check(rss.querySelector("[data-plugin-capabilities] [data-capability='network']") && rss.querySelector("[data-market-commands]") && !rss.querySelector("[data-detail-tab='permissions']"), "The overview lists what the plugin does and its commands, with no permissions tab");
+  check(rss.querySelector("[data-capability='reads']")?.textContent!.includes(text.capabilities.abilities.clipboard) && rss.querySelector("[data-capability='controls']")?.textContent!.includes(text.capabilities.abilities.paste), "It says in plain words what the plugin can see and what it can do for you");
   check(!/权限|permission/i.test(rss.textContent ?? ""), "and never talks about permissions");
   await click(rss.querySelector("[data-detail-tab='versions']"));
   check(rss.querySelectorAll("[data-market-version]").length === 3, "The versions tab lists every published version");

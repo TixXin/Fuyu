@@ -96,6 +96,7 @@ export const RSS_DETAILS: MarketPluginDetails = {
   try: true,
   commands: [{ id: "refresh", title: loc("刷新订阅", "Refresh feeds"), keybinding: "Ctrl+Alt+R" }],
   slots: ["collapsed.center/v1", "island.page/v1"], provides: [], replaces: [], network: ["*"], nodeApis: [], requires: {},
+  inject: { required: ["commands", "messages/v1"], optional: ["clipboard/v1"] }, permissions: [],
   versions: [
     { version: "1.5.0", publishedAt: "2026-11-12T08:00:00Z", size: 86_016, reviewed: true, urgent: false, enginesFuyu: ">=0.38.0" },
     { version: "1.4.2", publishedAt: "2026-10-30T08:00:00Z", size: 82_944, reviewed: true, urgent: true, enginesFuyu: ">=0.38.0" },
