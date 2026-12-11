@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-11 | Mac | #1951 | 3 | 约 14 分 | 29 分 | 1 | 无 | 8bea1de57 改 Rust，先验后推；合入后官方插件上架 PR TixXin/fuyu-plugins#72（番茄钟、提词器、世界时钟、下班倒计时） |
+| 2026-12-11 | Mac | #1949 | 2 | 约 1 小时 15 分 | 20 分 | 1 | 无 | autoland |
 | 2026-12-11 | Mac | #1947 | 4 | 约 16 分 | 18 分 | 1 | 无 | 2cdb264ac 只改 Rust 测试，先验后推 |
 | 2026-12-11 | Mac | #1943 | 10 | 约 15 分 | 38 分 | 2 | 先 `--unverified` 推 7 个，CI frontend 挂在 `check:i18n`：75d99466b（B119）的 antigravity-approval 中文占位符和英文一样，作者补 64aed6687；中间进了 5919c81a3（Rust 测试）改为先验；本地 `messages/mail-reader` 超时一次（47 秒），单页重跑过 | 合入后官方插件上架 PR TixXin/fuyu-plugins#71（bookmarks、antigravity-approval 0.2.0、mobile-bridge 0.6.0、weather 1.9.0） |
 | 2026-12-11 | Mac | #1942 | 12 | 约 30 分 | 33 分 | 2 | 41fcc7ba8（E113.14）给 mobile-bridge 加了 `system:audio`/`system:display`，宿主测试期望没跟上，CI frontend 挂；推手补 1420ed777 后过；首轮本地还偶发 `remote-job.ps1` 空闲超时测试 | 无 |
