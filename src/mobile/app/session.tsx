@@ -2,8 +2,9 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { connection, errorCode } from "../src/core/connection.ts";
+import { connection } from "../src/core/connection.ts";
 import { effortChoices, fitChoice, modelChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
+import { sendQueue, useSessionQueue } from "../src/core/sendQueue.ts";
 import { errorKey, useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
@@ -16,13 +17,13 @@ import { Composer } from "../src/ui/session/Composer.tsx";
 import { ConnectionBanner } from "../src/ui/session/ConnectionBanner.tsx";
 import { JumpToLatest } from "../src/ui/session/JumpToLatest.tsx";
 import { MessageView, type Message } from "../src/ui/session/MessageView.tsx";
+import { OutboxList } from "../src/ui/session/OutboxList.tsx";
 import { pairTools } from "../src/ui/session/pairTools.ts";
 import { RunOptions } from "../src/ui/session/RunOptions.tsx";
 import { useTranscript } from "../src/ui/session/useTranscript.ts";
 
 type Params = { provider: string; sessionId: string; title?: string; light?: string };
 type Caps = PromptCaps & { canSendPrompt: boolean; needsUnlock: boolean };
-type Sent = { accepted: boolean; errorCode?: string; message?: string };
 
 export default function SessionScreen() {
   const palette = useTheme();
@@ -77,19 +78,13 @@ export default function SessionScreen() {
     };
   }, [online, provider, sessionId]);
 
+  const queued = useSessionQueue(provider, sessionId);
   const send = async (text: string): Promise<string | null> => {
-    const client = connection.rpc;
-    if (!client) return t("pairedOffline");
-    try {
-      const result = await client.request<Sent>("control.sendPrompt", promptParams({ provider, sessionId }, text, fitted));
-      return result.accepted ? null : result.message || t("sessionSendFailed");
-    } catch (failure) {
-      const key = errorKey(errorCode(failure));
-      return key && key !== "errFAILED" ? t(key) : t("sessionSendFailed");
-    }
+    const entry = await sendQueue.submit({ provider, sessionId }, promptParams({ provider, sessionId }, text, fitted));
+    return entry || connection.snapshot().paired ? null : t("pairedOffline");
   };
 
-  const disabledText = !online ? t("pairedOffline") : caps && !caps.canSendPrompt ? t("sessionCannotReply") : caps?.needsUnlock ? t("sessionNeedsUnlock") : null;
+  const disabledText = caps && !caps.canSendPrompt ? t("sessionCannotReply") : online && caps?.needsUnlock ? t("sessionNeedsUnlock") : null;
   const agent = providerName(provider);
 
   return (
@@ -143,9 +138,11 @@ export default function SessionScreen() {
         {away && messages !== null ? <JumpToLatest fresh={fresh} onPress={jump} /> : null}
         {messages === null ? null : <ConnectionBanner state={link} />}
       </View>
+      <OutboxList entries={queued} online={online} />
       <Composer
         placeholder={t("sessionReplyTo", { agent })}
         disabledText={disabledText}
+        hint={online ? null : t("outboxOfflineHint")}
         accessory={<RunOptions efforts={efforts} models={models} choice={fitted} onChange={pick} />}
         onSend={send}
       />

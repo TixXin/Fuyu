@@ -4,6 +4,7 @@ import { agentsTranscriptV1 } from "@fuyu/plugin-services";
 import {
   normalizeSubscribeParams,
   normalizeTailParams,
+  normalizeToolOutputParams,
   normalizeUnsubscribeParams,
   provideTranscriptService,
 } from "../../../src/desktop/ui/features/agent-status/host/transcriptHost.mjs";
@@ -115,4 +116,16 @@ test("provideTranscriptService deduplicates multi-caller subscriptions, pauses w
   const cleanup = harness.effects[0]();
   await cleanup();
   assert.deepEqual(harness.rustCalls.at(-1).params.subscriptions, []);
+});
+
+test("toolOutput passes a checked call reference and size to Rust", async () => {
+  assert.deepEqual(normalizeToolOutputParams({ provider: "codex", sessionId: "s1", callId: " call_1 " }), { provider: "codex", sessionId: "s1", callId: "call_1" });
+  assert.deepEqual(normalizeToolOutputParams({ provider: "codex", sessionId: "s1", callId: "c", maxBytes: 4096 }).maxBytes, 4096);
+  for (const bad of [{ provider: "codex", sessionId: "s1" }, { provider: "codex", sessionId: "s1", callId: "c", maxBytes: 0 }, { provider: "codex", sessionId: "s1", callId: "c", maxBytes: 2 * 1024 * 1024 }, { provider: "codex", sessionId: "../x", callId: "c" }, { provider: "codex", sessionId: "s1", callId: "c", extra: 1 }]) {
+    assert.throws(() => normalizeToolOutputParams(bad), { code: "bad-params" });
+  }
+  const harness = fakeCtx();
+  provideTranscriptService(harness.ctx);
+  await harness.getImpl().toolOutput({ provider: "claudeCode", sessionId: "s1", callId: "toolu_1", maxBytes: 1000 });
+  assert.deepEqual(harness.rustCalls.at(-1), { method: "agents.transcript.toolOutput", params: { provider: "claudeCode", sessionId: "s1", callId: "toolu_1", maxBytes: 1000 } });
 });

@@ -30,6 +30,8 @@ export function changeKey(answer) {
       item?.listed !== false,
       item?.unseen === true,
       item?.compacting === true,
+      item?.lastReply ?? null,
+      item?.turnStartedAt ?? null,
     ]),
     others.map((item) => [item?.id ?? "", item?.name ?? "", item?.phase ?? ""]),
   ]);

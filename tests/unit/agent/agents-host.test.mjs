@@ -70,7 +70,7 @@ async function until(check, ms = 5000) {
   return check();
 }
 
-const ENTRY = { key: "claudeCode:a1", provider: "claudeCode", sessionId: "a1", title: "Fix the build", cwd: "/work", phase: "running", light: "working", updatedAt: 5, remoteHost: null, listed: true, unseen: false };
+const ENTRY = { key: "claudeCode:a1", provider: "claudeCode", sessionId: "a1", title: "Fix the build", cwd: "/work", phase: "running", light: "working", updatedAt: 5, remoteHost: null, listed: true, unseen: false, turnStartedAt: 1 };
 
 test("the agents plugin provides agents/v1 through Rust", async () => {
   const { host, rust, agents } = await open({
@@ -116,6 +116,9 @@ test("the island's sessions and usage turn into the shape Rust answers with", ()
   assert.deepEqual(reportEntry(null), { id: "", name: "", phase: "idle", updatedAt: 0 });
   assert.deepEqual(activityOf(feed), [{ phase: "running", updatedAt: 5 }, { phase: "completed", updatedAt: 5 }, { phase: "running", updatedAt: 9 }]);
   assert.equal("compacting" in sessionEntry(session, { listed: true, unseen: false }), false);
+  assert.equal("lastReply" in sessionEntry(session, { listed: true, unseen: false }), false);
+  assert.equal(sessionEntry({ ...session, lastMessage: "Done.\n\n  All   green" }, { listed: true, unseen: false }).lastReply, "Done. All green");
+  assert.equal(Array.from(sessionEntry({ ...session, lastMessage: "y".repeat(300) }, { listed: true, unseen: false }).lastReply).length, 120);
   const squeezing = agentFeedOf([{ ...session, compacting: true }], [], new Set(), []);
   assert.equal(squeezing.sessions[0].compacting, true);
   assert.deepEqual(activityOf(squeezing), [{ phase: "running", updatedAt: 5, compacting: true }]);

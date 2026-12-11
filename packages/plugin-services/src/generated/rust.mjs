@@ -5,6 +5,7 @@ export const RUST_METHODS = Object.freeze([
   "agents.remoteHosts",
   "agents.sessions",
   "agents.transcript.tail",
+  "agents.transcript.toolOutput",
   "agents.transcript.watch",
   "agents.usage",
   "agents.watch",

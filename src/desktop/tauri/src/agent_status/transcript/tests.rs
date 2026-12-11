@@ -279,3 +279,126 @@ fn watcher_runs_only_with_active_subscriptions_and_emits_appended_delta() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+fn tool_results(messages: &[super::TranscriptMessage]) -> Vec<(Option<String>, super::ResultDetail)> {
+    messages
+        .iter()
+        .flat_map(|message| message.blocks.iter())
+        .filter_map(|block| match block {
+            TranscriptBlock::ToolResult { call_id, detail, .. } => Some((call_id.clone(), *detail)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn claude_tool_calls_carry_the_edit_line_counts_exit_code_and_duration_they_recorded() {
+    let lines = [
+        r#"{"type":"assistant","timestamp":"2026-12-11T01:00:00.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"e1","name":"Edit","input":{"file_path":"/w/a.rs","old_string":"let a = 1;","new_string":"let a = 2;\nlet b = 3;"}}]}}"#,
+        r#"{"type":"user","timestamp":"2026-12-11T01:00:01.500Z","toolUseResult":{"filePath":"/w/a.rs","oldString":"let a = 1;","newString":"let a = 2;\nlet b = 3;","structuredPatch":[{"oldStart":1,"oldLines":1,"newStart":1,"newLines":2,"lines":["-let a = 1;","+let a = 2;","+let b = 3;"," fn main() {}"]}]},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"e1","content":"ok"}]}}"#,
+        r#"{"type":"assistant","timestamp":"2026-12-11T01:00:02.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"ls"}}]}}"#,
+        r#"{"type":"user","timestamp":"2026-12-11T01:00:02.250Z","toolUseResult":{"stdout":"a.rs","stderr":"","interrupted":false},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"b1","content":"a.rs"}]}}"#,
+        r#"{"type":"assistant","timestamp":"2026-12-11T01:00:03.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"b2","name":"Bash","input":{"command":"false"}}]}}"#,
+        r#"{"type":"user","timestamp":"2026-12-11T01:00:04.000Z","toolUseResult":"Error: Exit code 2\nboom","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"b2","is_error":true,"content":"Exit code 2\nboom"}]}}"#,
+        r#"{"type":"assistant","timestamp":"2026-12-11T01:00:05.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"w1","name":"Write","input":{"file_path":"/w/new.md","content":"one\ntwo\n"}}]}}"#,
+        r#"{"type":"user","timestamp":"2026-12-11T01:00:05.100Z","toolUseResult":{"type":"create","filePath":"/w/new.md","content":"one\ntwo\n","structuredPatch":[]},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"w1","content":"created"}]}}"#,
+    ];
+    let messages = parsers::parse_claude_jsonl(&lines.join("\n"));
+    let edit = messages.iter().flat_map(|message| message.blocks.iter()).find_map(|block| match block {
+        TranscriptBlock::ToolUse { edit: Some(edit), name, .. } if name == "Edit" => Some(edit.clone()),
+        _ => None,
+    });
+    let edit = edit.expect("the Edit call carries its edit");
+    assert_eq!(edit.path, "/w/a.rs");
+    assert_eq!(edit.old_text.as_deref(), Some("let a = 1;"));
+    assert_eq!(edit.new_text.as_deref(), Some("let a = 2;\nlet b = 3;"));
+    let results = tool_results(&messages);
+    let detail = |id: &str| results.iter().find(|(call, _)| call.as_deref() == Some(id)).map(|(_, detail)| *detail).unwrap();
+    assert_eq!((detail("e1").added, detail("e1").removed, detail("e1").duration_ms), (Some(2), Some(1), Some(1500)));
+    assert_eq!((detail("b1").exit_code, detail("b1").duration_ms, detail("b1").added), (Some(0), Some(250), None));
+    assert_eq!(detail("b2").exit_code, Some(2));
+    assert_eq!((detail("w1").added, detail("w1").removed), (Some(2), Some(0)));
+    let json = serde_json::to_value(&messages[1].blocks[0]).unwrap();
+    assert_eq!(json["added"], 2);
+    assert_eq!(json["durationMs"], 1500);
+    assert!(json.get("exitCode").is_none(), "fields the record lacks stay out of the JSON");
+}
+
+#[test]
+fn codex_results_take_command_and_file_change_details_only_when_the_pairing_is_certain() {
+    let lines = [
+        r#"{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"c1","input":"run()"}}"#,
+        r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-1","exit_code":1,"duration":{"secs":2,"nanos":500000000}}}}"#,
+        r#"{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c1","output":"failed"}}"#,
+        r#"{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"c2","input":"patch()"}}"#,
+        r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","id":"exec-2","changes":{"/w/a.rs":{"unified_diff":"--- a\n+++ b\n@@ -1 +1,2 @@\n-x\n+y\n+z"}}}}}"#,
+        r#"{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c2","output":"done"}}"#,
+        r#"{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"c3","input":"a()"}}"#,
+        r#"{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"c4","input":"b()"}}"#,
+        r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-3","exit_code":0,"duration":{"secs":1,"nanos":0}}}}"#,
+        r#"{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c3","output":"?"}}"#,
+        r#"{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c4","output":"?"}}"#,
+        r#"{"type":"response_item","payload":{"type":"function_call","name":"shell","call_id":"f1","arguments":"{}"}}"#,
+        r#"{"type":"event_msg","payload":{"type":"exec_command_end","call_id":"f1","exit_code":0,"duration":{"secs":0,"nanos":40000000}}}"#,
+        r#"{"type":"response_item","payload":{"type":"function_call_output","call_id":"f1","output":"ok"}}"#,
+    ];
+    let results = tool_results(&parsers::parse_codex_jsonl(&lines.join("\n")));
+    let detail = |id: &str| results.iter().find(|(call, _)| call.as_deref() == Some(id)).map(|(_, detail)| *detail).unwrap();
+    assert_eq!((detail("c1").exit_code, detail("c1").duration_ms), (Some(1), Some(2500)));
+    assert_eq!((detail("c2").added, detail("c2").removed, detail("c2").exit_code), (Some(2), Some(1), None));
+    assert_eq!(detail("c3"), super::ResultDetail::default(), "two calls in flight: no guessing");
+    assert_eq!(detail("c4"), super::ResultDetail::default());
+    assert_eq!((detail("f1").exit_code, detail("f1").duration_ms), (Some(0), Some(40)));
+}
+
+#[test]
+fn apply_patch_calls_carry_the_patch_and_its_file() {
+    let patch = "*** Begin Patch\n*** Update File: src/a.rs\n@@\n-old\n+new\n*** End Patch";
+    let line = serde_json::json!({"type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","call_id":"p1","input":patch}}).to_string();
+    let messages = parsers::parse_codex_jsonl(&line);
+    match &messages[0].blocks[0] {
+        TranscriptBlock::ToolUse { edit: Some(edit), .. } => {
+            assert_eq!(edit.path, "src/a.rs");
+            assert_eq!(edit.patch.as_deref(), Some(patch));
+            assert!(edit.old_text.is_none());
+        }
+        other => panic!("expected an apply_patch edit, got {other:?}"),
+    }
+}
+
+#[test]
+fn tool_output_returns_the_whole_result_up_to_the_asked_size_and_reports_missing_calls() {
+    let root = temp_dir("tool-output");
+    let home = root.join("home");
+    let agent_dir = root.join("app");
+    let project = home.join(".claude").join("projects").join("proj-b");
+    fs::create_dir_all(&project).unwrap();
+    let long = "line\n".repeat(4000);
+    let result = serde_json::json!({"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"call-9","content":long}]}});
+    fs::write(
+        project.join("sess-9.jsonl"),
+        [
+            r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"call-9","name":"Bash","input":{"command":"seq"}}]}}"#.to_string(),
+            result.to_string(),
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+
+    let whole = super::tool_output_in(&home, &agent_dir, "claudeCode", "sess-9", "call-9", Some(64 * 1024)).unwrap();
+    assert!(whole.found);
+    assert!(!whole.truncated);
+    assert_eq!(whole.total_bytes, long.trim().len() as u64);
+    assert!(whole.output.len() > MAX_TOOL_RESULT_BYTES, "more than the transcript tail carries");
+
+    let cut = super::tool_output_in(&home, &agent_dir, "claudeCode", "sess-9", "call-9", Some(1000)).unwrap();
+    assert!(cut.truncated);
+    assert!(cut.output.len() <= 1000 + 32);
+
+    let missing = super::tool_output_in(&home, &agent_dir, "claudeCode", "sess-9", "call-0", None).unwrap();
+    assert!(!missing.found);
+    assert!(missing.output.is_empty());
+    assert!(super::tool_output_in(&home, &agent_dir, "claudeCode", "../escape", "call-9", None).is_err());
+    assert!(super::tool_output_in(&home, &agent_dir, "claudeCode", "sess-9", "", None).is_err());
+    let _ = fs::remove_dir_all(root);
+}

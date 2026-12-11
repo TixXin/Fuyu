@@ -3,6 +3,8 @@ import { agentsTranscriptV1 } from "@fuyu/plugin-services";
 const TAIL_FIELDS = new Set(["provider", "sessionId", "limit", "cursor"]);
 const SUB_FIELDS = new Set(["provider", "sessionId", "cursor"]);
 const UNSUB_FIELDS = new Set(["provider", "sessionId"]);
+const OUTPUT_FIELDS = new Set(["provider", "sessionId", "callId", "maxBytes"]);
+const MAX_OUTPUT_BYTES = 1024 * 1024;
 const PASSED = new Set(["bad-params", "timeout", "peer-gone"]);
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -82,6 +84,22 @@ export function normalizeUnsubscribeParams(params) {
   return { provider, sessionId };
 }
 
+export function normalizeToolOutputParams(params) {
+  if (!isObject(params) || !Object.keys(params).every((key) => OUTPUT_FIELDS.has(key))) {
+    throw transcriptError("bad-params", "agents.transcript/v1 toolOutput takes { provider, sessionId, callId, maxBytes? }");
+  }
+  const provider = nonEmpty(params.provider);
+  const sessionId = nonEmpty(params.sessionId);
+  const callId = nonEmpty(params.callId);
+  if (!provider || !validSessionId(sessionId) || !callId || callId.length > 200) {
+    throw transcriptError("bad-params", "agents.transcript/v1 toolOutput requires valid provider, sessionId and callId strings");
+  }
+  if (params.maxBytes !== undefined && (!Number.isInteger(params.maxBytes) || params.maxBytes < 1 || params.maxBytes > MAX_OUTPUT_BYTES)) {
+    throw transcriptError("bad-params", "agents.transcript/v1 toolOutput maxBytes must be an integer between 1 and 1048576");
+  }
+  return { provider, sessionId, callId, ...(params.maxBytes === undefined ? {} : { maxBytes: params.maxBytes }) };
+}
+
 function callerKey(caller) {
   const plugin = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : "";
   const win = typeof caller?.window === "string" && caller.window ? caller.window : "";
@@ -119,6 +137,7 @@ export function provideTranscriptService(ctx) {
 
   const provider = ctx.services.provide(agentsTranscriptV1, {
     tail: (params) => call("tail", normalizeTailParams(params)),
+    toolOutput: (params) => call("toolOutput", normalizeToolOutputParams(params)),
     subscribe: (params, caller) => {
       const normalized = normalizeSubscribeParams(params);
       const cKey = callerKey(caller);

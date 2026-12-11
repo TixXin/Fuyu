@@ -5,7 +5,7 @@ import { FoldText } from "./FoldText.tsx";
 import { ThinkingRow } from "./ThinkingRow.tsx";
 import { ToolCard } from "./ToolCard.tsx";
 
-export type ToolResultBlock = { kind: "toolResult"; callId?: string; name?: string; output: string; isError: boolean; truncated: boolean };
+export type ToolResultBlock = { kind: "toolResult"; callId?: string; name?: string; output: string; isError: boolean; truncated: boolean; exitCode?: number; durationMs?: number; added?: number; removed?: number };
 export type ToolBlock = { kind: "tool"; name: string; input?: string; result?: ToolResultBlock };
 
 export type Block =

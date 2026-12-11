@@ -4,8 +4,10 @@ use super::super::{
     sessions::{claude_model_label, parse_timestamp_ms},
     title::tag_content,
 };
+use std::collections::{HashMap, HashSet};
+
 use super::{
-    redact_secrets, truncate_utf8, TranscriptBlock, TranscriptMessage, MAX_THINKING_BYTES,
+    redact_secrets, tool_detail, truncate_utf8, ResultDetail, TranscriptBlock, TranscriptMessage, MAX_THINKING_BYTES,
     MAX_TOOL_INPUT_BYTES, MAX_TOOL_RESULT_BYTES,
 };
 
@@ -52,8 +54,8 @@ fn format_tool_input(value: &Value) -> Option<String> {
     Some(truncated)
 }
 
-fn format_tool_result(value: &Value) -> (String, bool) {
-    let raw = match value {
+pub(super) fn tool_result_text(value: &Value) -> String {
+    match value {
         Value::String(text) => text.clone(),
         Value::Array(items) => items
             .iter()
@@ -62,8 +64,11 @@ fn format_tool_result(value: &Value) -> (String, bool) {
             .join("\n"),
         Value::Null => String::new(),
         other => serde_json::to_string(other).unwrap_or_default(),
-    };
-    let redacted = redact_secrets(raw.trim());
+    }
+}
+
+fn format_tool_result(value: &Value) -> (String, bool) {
+    let redacted = redact_secrets(tool_result_text(value).trim());
     truncate_utf8(&redacted, MAX_TOOL_RESULT_BYTES)
 }
 
@@ -86,6 +91,7 @@ fn non_empty_str(value: &Value) -> Option<String> {
 pub(super) fn parse_claude_jsonl(text: &str) -> Vec<TranscriptMessage> {
     let mut out = Vec::new();
     let mut seq = 0u64;
+    let mut started: HashMap<String, i64> = HashMap::new();
     for record in text.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
         let kind = record["type"].as_str().unwrap_or_default();
         if !matches!(kind, "user" | "assistant") || record["isMeta"] == Value::Bool(true) {
@@ -103,6 +109,7 @@ pub(super) fn parse_claude_jsonl(text: &str) -> Vec<TranscriptMessage> {
             }
         } else if let Some(items) = message["content"].as_array() {
             let mut only_tool_results = true;
+            let results = items.iter().filter(|item| item["type"].as_str() == Some("tool_result")).count();
             for item in items {
                 match item["type"].as_str().unwrap_or_default() {
                     "text" => {
@@ -122,10 +129,15 @@ pub(super) fn parse_claude_jsonl(text: &str) -> Vec<TranscriptMessage> {
                         let name = item["name"].as_str().unwrap_or("tool").to_string();
                         let input = format_tool_input(&item["input"]);
                         let is_approval = APPROVAL_TOOLS.contains(&name.as_str());
+                        let call_id = non_empty_str(&item["id"]);
+                        if let (Some(id), Some(at)) = (&call_id, timestamp_of(&record["timestamp"])) {
+                            started.insert(id.clone(), at);
+                        }
                         blocks.push(TranscriptBlock::ToolUse {
-                            call_id: non_empty_str(&item["id"]),
+                            call_id,
                             name: name.clone(),
                             input: input.clone(),
+                            edit: tool_detail::claude_edit(&name, &item["input"]),
                         });
                         if is_approval {
                             blocks.push(TranscriptBlock::Approval {
@@ -135,12 +147,21 @@ pub(super) fn parse_claude_jsonl(text: &str) -> Vec<TranscriptMessage> {
                     }
                     "tool_result" => {
                         let (output, truncated) = format_tool_result(&item["content"]);
+                        let call_id = non_empty_str(&item["tool_use_id"]);
+                        let is_error = item["is_error"].as_bool().unwrap_or(false);
+                        let detail = if results == 1 {
+                            let begun = call_id.as_ref().and_then(|id| started.remove(id));
+                            tool_detail::claude_result(&record["toolUseResult"], is_error, &output, begun, timestamp_of(&record["timestamp"]))
+                        } else {
+                            ResultDetail::default()
+                        };
                         blocks.push(TranscriptBlock::ToolResult {
-                            call_id: non_empty_str(&item["tool_use_id"]),
+                            call_id,
                             name: non_empty_str(&item["name"]),
                             output,
-                            is_error: item["is_error"].as_bool().unwrap_or(false),
+                            is_error,
                             truncated,
+                            detail,
                         });
                     }
                     _ => {}
@@ -216,6 +237,7 @@ pub(super) fn parse_antigravity_jsonl(text: &str) -> Vec<TranscriptMessage> {
                             call_id: non_empty_str(&call["id"]),
                             name,
                             input: format_tool_input(&call["args"]),
+                            edit: None,
                         });
                     }
                 }
@@ -227,6 +249,7 @@ pub(super) fn parse_antigravity_jsonl(text: &str) -> Vec<TranscriptMessage> {
                     call_id: non_empty_str(&record["id"]).or_else(|| non_empty_str(&record["call_id"])),
                     name,
                     input: format_tool_input(&record["args"]).or_else(|| format_tool_input(&record["input"])),
+                    edit: None,
                 });
                 "assistant"
             }
@@ -239,6 +262,7 @@ pub(super) fn parse_antigravity_jsonl(text: &str) -> Vec<TranscriptMessage> {
                     output,
                     is_error: record["is_error"].as_bool().unwrap_or(false) || !record["error"].is_null(),
                     truncated,
+                    detail: ResultDetail::default(),
                 });
                 "tool"
             }
@@ -270,16 +294,68 @@ pub(super) fn parse_antigravity_jsonl(text: &str) -> Vec<TranscriptMessage> {
     out
 }
 
+#[derive(Default)]
+struct CodexCalls {
+    open: HashSet<String>,
+    by_id: HashMap<String, ResultDetail>,
+    unmatched: Vec<ResultDetail>,
+    crowded: bool,
+}
+
+impl CodexCalls {
+    fn opened(&mut self, call_id: Option<String>) {
+        let Some(id) = call_id else {
+            self.crowded = true;
+            return;
+        };
+        if !self.open.is_empty() {
+            self.crowded = true;
+        }
+        self.open.insert(id);
+    }
+
+    fn finished(&mut self, call_id: Option<String>, detail: ResultDetail) {
+        match call_id {
+            Some(id) if self.open.contains(&id) => {
+                self.by_id.insert(id, detail);
+            }
+            _ => self.unmatched.push(detail),
+        }
+    }
+
+    fn closed(&mut self, call_id: Option<&str>) -> ResultDetail {
+        let Some(id) = call_id else {
+            return ResultDetail::default();
+        };
+        let lone = !self.crowded && self.open.len() == 1 && self.open.contains(id) && self.unmatched.len() == 1;
+        let detail = self.by_id.remove(id).or_else(|| lone.then(|| self.unmatched[0])).unwrap_or_default();
+        self.open.remove(id);
+        if self.open.is_empty() {
+            self.unmatched.clear();
+            self.by_id.clear();
+            self.crowded = false;
+        }
+        detail
+    }
+}
+
 pub(super) fn parse_codex_jsonl(text: &str) -> Vec<TranscriptMessage> {
     let mut out = Vec::new();
     let mut seq = 0u64;
     let mut current_model: Option<String> = None;
     let mut current_effort: Option<String> = None;
+    let mut calls = CodexCalls::default();
     for record in text.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
         let kind = record["type"].as_str().unwrap_or_default();
         let payload = &record["payload"];
         let payload_kind = payload["type"].as_str().unwrap_or_default();
         let ts = timestamp_of(&record["timestamp"]);
+        if kind == "event_msg" {
+            if let Some(detail) = tool_detail::codex_event(payload) {
+                calls.finished(non_empty_str(&payload["call_id"]), detail);
+                continue;
+            }
+        }
         if kind == "turn_context" {
             if let Some(model) = non_empty_str(&payload["model"]) {
                 current_model = Some(model);
@@ -319,21 +395,23 @@ pub(super) fn parse_codex_jsonl(text: &str) -> Vec<TranscriptMessage> {
             ("response_item", "function_call" | "custom_tool_call") => {
                 let name = payload["name"].as_str().unwrap_or("tool").to_string();
                 let args = if !payload["arguments"].is_null() { &payload["arguments"] } else { &payload["input"] };
-                blocks.push(TranscriptBlock::ToolUse {
-                    call_id: non_empty_str(&payload["call_id"]).or_else(|| non_empty_str(&payload["id"])),
-                    name,
-                    input: format_tool_input(args),
-                });
+                let call_id = non_empty_str(&payload["call_id"]).or_else(|| non_empty_str(&payload["id"]));
+                calls.opened(call_id.clone());
+                let edit = tool_detail::patch_edit(&name, args);
+                blocks.push(TranscriptBlock::ToolUse { call_id, name, input: format_tool_input(args), edit });
             }
             ("response_item", "function_call_output" | "custom_tool_call_output") => {
                 role = "tool";
                 let (output, truncated) = format_tool_result(&payload["output"]);
+                let call_id = non_empty_str(&payload["call_id"]);
+                let detail = calls.closed(call_id.as_deref());
                 blocks.push(TranscriptBlock::ToolResult {
-                    call_id: non_empty_str(&payload["call_id"]),
+                    call_id,
                     name: non_empty_str(&payload["name"]),
                     output,
                     is_error: payload["is_error"].as_bool().unwrap_or(false),
                     truncated,
+                    detail,
                 });
             }
             ("response_item", "reasoning") => {
@@ -469,6 +547,7 @@ pub(super) fn parse_workbuddy_jsonl(text: &str) -> Vec<TranscriptMessage> {
                     call_id: non_empty_str(&record["callId"]).or_else(|| non_empty_str(&record["call_id"])),
                     name,
                     input: format_tool_input(&record["arguments"]),
+                    edit: None,
                 });
                 "assistant"
             }
@@ -481,6 +560,7 @@ pub(super) fn parse_workbuddy_jsonl(text: &str) -> Vec<TranscriptMessage> {
                     output,
                     is_error: record["isError"].as_bool().unwrap_or(false) || record["is_error"].as_bool().unwrap_or(false),
                     truncated,
+                    detail: ResultDetail::default(),
                 });
                 "tool"
             }
@@ -542,6 +622,7 @@ pub(super) fn parse_cursor_jsonl(text: &str) -> Vec<TranscriptMessage> {
                             call_id: non_empty_str(&item["id"]),
                             name,
                             input: format_tool_input(&item["input"]),
+                            edit: None,
                         });
                     }
                     "tool_result" => {
@@ -552,6 +633,7 @@ pub(super) fn parse_cursor_jsonl(text: &str) -> Vec<TranscriptMessage> {
                             output,
                             is_error: item["is_error"].as_bool().unwrap_or(false),
                             truncated,
+                            detail: ResultDetail::default(),
                         });
                     }
                     "thinking" => {

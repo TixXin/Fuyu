@@ -1,5 +1,17 @@
 # 更新记录 · Changelog
 
+## 0.10.0
+
+- 手机发消息可以带一个编号：同一条消息因为断线重发，电脑上只执行一次（记最近 500 条、24 小时）。配合新版手机 App 的离线排队：没连上时消息先排队，连上后按顺序发出；App 被杀掉重启后，没发出去的消息要点一下才发。不带编号的老手机照旧能用。
+
+- A phone can now tag each message with an id, so a message resent after a dropped connection runs only once on the computer (the last 500 ids are remembered for 24 hours). This backs the new phone app's offline queue: messages wait while disconnected and go out in order once connected, and after the app is killed and reopened, unsent messages need a tap before they go. Older phones that send no id keep working.
+
+## 0.9.0
+
+- 手机会话列表多了几样：最后一条回复的一行摘要、运行中的会话「运行 N 分钟」、每个会话等你批准的条数（审批来了或处理完，列表马上刷新）。工具调用带上电脑会话记录里有的结构化信息：改文件的路径和改前改后（或补丁）、加减行数、命令的退出码和耗时；记录里没有的不给。新增只读的「取完整输出」：工具输出被截断时，手机可以把整段取回来，局域网和 Tailscale 最多 256 KB，走中继最多 32 KB。都是可选字段，老手机照常能用。需要新版浮屿（老版本没有这些字段，取完整输出会报错）。
+
+- The phone's session list shows more: a one-line summary of the last reply, "Running N min" for running sessions, and how many approvals each session is waiting on (the list refreshes as approvals arrive or close). Tool calls carry whatever structured data the computer's session record has: the edited file with its before and after (or patch), lines added and removed, and a command's exit code and duration; nothing is guessed. A new read-only "fetch full output" lets the phone get a truncated tool output in full, up to 256 KB over the local network or Tailscale and 32 KB over the relay. All new fields are optional, so older phones keep working. Needs a newer Fuyu (older versions lack these fields and fetching full output fails).
+
 ## 0.8.0
 
 - 新增手机「桌面视图」：手机上看电脑窗口的截图，点图上框出来的按钮、输入框，或从元素列表里选，在电脑上执行；界面变了会自动重新识别。只在手机看的时候截图，不轮询；走中继时截图更小。手机上随时可以按「急停」，30 秒内手机和插件都不能操作电脑。要在电脑设置「手机远控」里打开「桌面视图 · 能控制电脑」才生效，默认关；电脑锁屏、受保护的应用、最小化的窗口都会如实提示。

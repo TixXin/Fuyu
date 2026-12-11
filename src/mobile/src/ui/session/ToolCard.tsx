@@ -6,6 +6,7 @@ import { useTheme } from "../../theme/useTheme.ts";
 import { Icon } from "../Icon.tsx";
 import type { ToolBlock } from "./MessageView.tsx";
 import { editDiff, prettyInput, toolLabel, type EditDiff } from "./toolLabel.ts";
+import { diffCounts } from "./toolStats.ts";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 const OUTPUT_LIMIT = 3000;
@@ -49,6 +50,7 @@ export function ToolCard({ block }: { block: ToolBlock }) {
   const [all, setAll] = useState(false);
   const label = useMemo(() => toolLabel(block.name, block.input), [block.name, block.input]);
   const diff = useMemo(() => (label.verb === "toolEdited" || label.verb === "toolWrote" ? editDiff(block.input) : null), [label.verb, block.input]);
+  const counts = diffCounts(block.result, diff);
   const output = block.result?.output ?? "";
   const shown = all ? output : output.slice(0, OUTPUT_LIMIT);
   const title = label.verb ? t(label.verb) : label.name || t("sessionOutput");
@@ -61,10 +63,10 @@ export function ToolCard({ block }: { block: ToolBlock }) {
           <Text style={styles.verb}>{title}</Text>
           {label.target ? <Text style={[styles.target, { color: palette.textMuted }]}>{`  ${label.target}`}</Text> : null}
         </Text>
-        {diff ? (
+        {counts ? (
           <Text style={styles.counts}>
-            <Text style={{ color: palette.success }}>{`+${diff.added.length}`}</Text>
-            <Text style={{ color: palette.danger }}>{` −${diff.removed.length}`}</Text>
+            <Text style={{ color: palette.success }}>{`+${counts.added}`}</Text>
+            <Text style={{ color: palette.danger }}>{` −${counts.removed}`}</Text>
           </Text>
         ) : null}
         <Icon name={open ? "down" : "right"} size={14} color={palette.subtle} />
