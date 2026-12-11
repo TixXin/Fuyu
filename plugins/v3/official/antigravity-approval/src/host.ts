@@ -7,7 +7,7 @@ import type { Context } from "@fuyu/plugin-base";
 import { approvalsV1 } from "@fuyu/plugin-services";
 import { antigravityPresent, install, installed, layoutOf, uninstall, type Layout } from "./install.ts";
 import { DEFAULT_CONFIG, METHODS, normalizeConfig, remember, TOPICS, type ApprovalConfig, type ApprovalState, type ProblemCode, type RecentCall, type Verdict } from "./model.ts";
-import { cliDecidesAlone, isCliSession, isReadOnly, parseCliRules, parseToolCall, replyFor, toolInputFor, WATCHED_TOOL, type HookReply, type ToolCall } from "./policy.ts";
+import { cliDecidesAlone, isCliSession, parseCliRules, passesQuietly, parseToolCall, replyFor, toolInputFor, WATCHED_TOOL, type HookReply, type ToolCall } from "./policy.ts";
 
 export const name = "@fuyu/antigravity-approval";
 export const inject = {
@@ -15,7 +15,7 @@ export const inject = {
   "approvals/v1": { required: false },
 };
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const MAX_BODY_BYTES = 64 * 1024;
 
 function readConfig(dir: string): ApprovalConfig {
@@ -82,8 +82,8 @@ export function apply(ctx: Context) {
     } catch {
       return {};
     }
-    if (!call || call.toolName !== WATCHED_TOOL || !config.enabled) return {};
-    const quiet = (config.skipReadOnly && isReadOnly(call.command)) || (config.followCliRules && isCliSession(call.transcriptPath) && cliDecidesAlone(call.command, readCliRules(home)));
+    if (!call || call.toolName !== WATCHED_TOOL || config.mode !== "strict") return {};
+    const quiet = passesQuietly(call.command, config) || (config.followCliRules && isCliSession(call.transcriptPath) && cliDecidesAlone(call.command, readCliRules(home)));
     if (quiet) {
       note(call, "skipped");
       return {};
@@ -131,7 +131,7 @@ export function apply(ctx: Context) {
 
   async function start() {
     problem = null;
-    if (!config.enabled) return;
+    if (config.mode !== "strict") return;
     if (!antigravityPresent(layout)) {
       problem = "no-antigravity";
       return;
@@ -166,7 +166,7 @@ export function apply(ctx: Context) {
     const before = config;
     config = normalizeConfig(patch, config);
     writeFileSync(join(ctx.dataDir, "config.json"), JSON.stringify(config), "utf8");
-    if (before.enabled !== config.enabled) await restart();
+    if (before.mode !== config.mode) await restart();
     else publish();
     return snapshot();
   });

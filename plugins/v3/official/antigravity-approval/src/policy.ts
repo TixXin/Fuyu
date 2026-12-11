@@ -28,7 +28,17 @@ const READ_ONLY_COMMANDS = new Set([
   "rg", "grep", "findstr", "tree", "stat", "file", "du", "df", "date", "env", "printenv", "uname", "hostname",
   "get-childitem", "get-content", "get-location", "get-item", "select-string", "test-path", "resolve-path", "get-command",
 ]);
-const READ_ONLY_GIT = new Set(["status", "diff", "log", "show", "blame", "rev-parse", "ls-files", "remote", "describe", "shortlog"]);
+const READ_ONLY_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
+  git: new Set(["status", "diff", "log", "show", "blame", "rev-parse", "ls-files", "remote", "describe", "shortlog"]),
+  npm: new Set(["ls", "list", "view", "info", "outdated", "why", "explain"]),
+  pnpm: new Set(["ls", "list", "why", "outdated"]),
+  yarn: new Set(["list", "info", "why", "outdated"]),
+  docker: new Set(["ps", "images", "version", "info", "inspect", "logs"]),
+  cargo: new Set(["tree", "metadata", "search"]),
+  kubectl: new Set(["get", "describe", "logs", "version"]),
+};
+const READ_ONLY_GH_ACTIONS = new Set(["list", "view", "status", "diff", "checks"]);
+const VERSION_FLAGS = new Set(["--version", "-v", "-V", "version"]);
 const WRITE_FLAGS = /(^|\s)(-delete|-exec|-execdir|-ok|--output|-o)(\s|=|$)/;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -59,17 +69,31 @@ function words(segment: string): string[] {
   return segment.split(/\s+/).filter(Boolean).map((word) => word.replace(/^["']|["']$/g, ""));
 }
 
+function isReadOnlySegment(part: string): boolean {
+  const [head = "", sub = "", action = ""] = words(part);
+  const name = head.toLowerCase().replace(/\.(exe|cmd)$/, "");
+  const verb = sub.toLowerCase();
+  if (name === "gh") return verb === "status" || (!verb.startsWith("-") && READ_ONLY_GH_ACTIONS.has(action.toLowerCase()));
+  if (name === "find") return !WRITE_FLAGS.test(part);
+  if (name === "sed") return !/(^|\s)-i/.test(part);
+  if (READ_ONLY_COMMANDS.has(name)) return true;
+  const subcommands = READ_ONLY_SUBCOMMANDS[name];
+  if (subcommands?.has(verb)) return true;
+  return words(part).length === 2 && VERSION_FLAGS.has(sub) && /^[a-z][\w.-]*$/.test(name);
+}
+
+const hasRedirect = (command: string) => /[<>`]|\$\(/.test(command);
+
 export function isReadOnly(command: string): boolean {
-  if (!command.trim() || /[<>`]|\$\(/.test(command)) return false;
+  if (!command.trim() || hasRedirect(command)) return false;
   const parts = segments(command);
-  return parts.length > 0 && parts.every((part) => {
-    const [head = "", sub = ""] = words(part);
-    const name = head.toLowerCase().replace(/\.exe$/, "");
-    if (name === "git") return READ_ONLY_GIT.has(sub.toLowerCase());
-    if (name === "find") return !WRITE_FLAGS.test(part);
-    if (name === "sed") return !/(^|\s)-i/.test(part);
-    return READ_ONLY_COMMANDS.has(name);
-  });
+  return parts.length > 0 && parts.every(isReadOnlySegment);
+}
+
+export function passesQuietly(command: string, options: { skipReadOnly: boolean; allowPrefixes: readonly string[] }): boolean {
+  if (!command.trim() || hasRedirect(command)) return false;
+  const parts = segments(command);
+  return parts.length > 0 && parts.every((part) => (options.skipReadOnly && isReadOnlySegment(part)) || options.allowPrefixes.some((prefix) => startsWithRule(part, prefix)));
 }
 
 export function parseCliRules(raw: unknown): CliRules {

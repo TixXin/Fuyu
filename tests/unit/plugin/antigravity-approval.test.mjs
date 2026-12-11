@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { hookCommand, hooksFile, install, installed, layoutOf, uninstall, PLUGIN_DIR_NAME } from "../../../plugins/v3/official/antigravity-approval/src/install.ts";
 import { normalizeConfig, remember, DEFAULT_CONFIG } from "../../../plugins/v3/official/antigravity-approval/src/model.ts";
-import { cliDecidesAlone, isCliSession, isReadOnly, parseCliRules, parseToolCall, replyFor, toolInputFor } from "../../../plugins/v3/official/antigravity-approval/src/policy.ts";
+import { cliDecidesAlone, isCliSession, isReadOnly, parseCliRules, passesQuietly, parseToolCall, replyFor, toolInputFor } from "../../../plugins/v3/official/antigravity-approval/src/policy.ts";
 
 const cleanup = [];
 after(() => {
@@ -21,6 +21,27 @@ test("read-only commands pass quietly and anything that writes or chains a write
   for (const command of ["", "rm -rf build", "git push", "git status && npm install", "echo hi > out.txt", "cat $(which node)", "find . -delete", "sed -i s/a/b/ f", "pnpm test"]) {
     assert.equal(isReadOnly(command), false, command);
   }
+});
+
+test("common CLI queries such as the one from issue 1880 pass, their writing siblings do not", () => {
+  const reported = "gh release list -R TixXin/fuyu --limit 10; gh repo list TixXin --limit 20 --json name,description,url";
+  for (const command of [reported, "gh pr view 12 --comments", "gh status", "npm ls react", "pnpm why vite", "docker ps -a", "cargo tree -d", "kubectl get pods", "node --version", "gh.exe run list"]) {
+    assert.equal(isReadOnly(command), true, command);
+  }
+  for (const command of ["gh pr merge 12", "gh release create v1", "gh api repos/x -X DELETE", "gh -R x pr list", "npm install", "docker rm x", "cargo build", "kubectl delete pod x", "node script.js"]) {
+    assert.equal(isReadOnly(command), false, command);
+  }
+});
+
+test("own allowed prefixes let a command through only when every part is covered", () => {
+  const options = { skipReadOnly: true, allowPrefixes: ["pnpm test", "make check"] };
+  assert.equal(passesQuietly("pnpm test --filter x && git status", options), true);
+  assert.equal(passesQuietly("make check", options), true);
+  assert.equal(passesQuietly("pnpm test && rm -rf dist", options), false);
+  assert.equal(passesQuietly("pnpm testing", options), false);
+  assert.equal(passesQuietly("pnpm test > out.txt", options), false);
+  assert.equal(passesQuietly("git status", { skipReadOnly: false, allowPrefixes: [] }), false);
+  assert.equal(passesQuietly("git status", { skipReadOnly: false, allowPrefixes: ["git"] }), true);
 });
 
 test("the agy CLI decides alone on always-proceed and on its own allow or deny rules", () => {
@@ -50,7 +71,14 @@ test("hook input becomes a tool call and island answers become Antigravity repli
 
 test("config and the recent list stay small and keep old values", () => {
   assert.deepEqual(normalizeConfig(null), DEFAULT_CONFIG);
+  assert.equal(DEFAULT_CONFIG.mode, "turbo");
   assert.deepEqual(normalizeConfig({ skipReadOnly: false, enabled: "yes" }), { ...DEFAULT_CONFIG, skipReadOnly: false });
+  assert.equal(normalizeConfig({ enabled: true, skipReadOnly: true, followCliRules: false }).mode, "strict");
+  assert.equal(normalizeConfig({ enabled: false }).mode, "turbo");
+  assert.equal(normalizeConfig({ mode: "turbo", enabled: true }).mode, "turbo");
+  assert.equal(normalizeConfig({ mode: "loud" }, { ...DEFAULT_CONFIG, mode: "strict" }).mode, "strict");
+  assert.deepEqual(normalizeConfig({ allowPrefixes: [" pnpm   test ", "pnpm test", "", 3, "x".repeat(201)] }).allowPrefixes, ["pnpm test"]);
+  assert.deepEqual(normalizeConfig({ allowPrefixes: "pnpm" }, { ...DEFAULT_CONFIG, allowPrefixes: ["make"] }).allowPrefixes, ["make"]);
   let recent = [];
   for (let index = 0; index < 9; index += 1) recent = remember(recent, { at: index, command: "x".repeat(300), verdict: "allow" });
   assert.equal(recent.length, 6);
