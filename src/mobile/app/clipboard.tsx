@@ -3,14 +3,17 @@ import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { clipErrorKey, readPicture, shownEntries, type ClipEntry, type ClipFilter } from "../src/core/clipboardSurface.ts";
+import { clipErrorKey, shownEntries, type ClipEntry, type ClipFilter } from "../src/core/clipboardSurface.ts";
 import { errorCode } from "../src/core/connection.ts";
+import { shareFile } from "../src/core/phoneFiles.ts";
 import { useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { ClipRow, HiddenRow } from "../src/ui/clipboard/ClipRow.tsx";
+import { OriginalBar } from "../src/ui/clipboard/OriginalBar.tsx";
 import { SendBar } from "../src/ui/clipboard/SendBar.tsx";
 import { useClipboard } from "../src/ui/clipboard/useClipboard.ts";
+import { originalBase64, useOriginal } from "../src/ui/clipboard/useOriginal.ts";
 import { EmptyState } from "../src/ui/EmptyState.tsx";
 import { Icon } from "../src/ui/Icon.tsx";
 import { Screen } from "../src/ui/Screen.tsx";
@@ -28,6 +31,7 @@ export default function ClipboardScreen() {
   const insets = useSafeAreaInsets();
   const online = useConnection().state === "online";
   const clip = useClipboard(true);
+  const original = useOriginal();
   const [filter, setFilter] = useState<ClipFilter>("all");
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -39,18 +43,28 @@ export default function ClipboardScreen() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const failed = (failure: unknown) => Alert.alert(t("clipFailedTitle"), t(clipErrorKey(errorCode(failure))));
+  const failed = (failure: unknown) => {
+    const code = errorCode(failure);
+    if (code !== "CANCELLED") Alert.alert(t("clipFailedTitle"), t(clipErrorKey(code)));
+  };
 
   const copyHere = async (entry: ClipEntry) => {
     try {
       if (entry.kind === "image") {
-        const picture = readPicture(await clip.call("image", { id: entry.id, size: "original" }));
-        if (!picture) throw Object.assign(new Error("no image"), { code: "NOT_FOUND" });
-        await Clipboard.setImageAsync(picture.data);
+        await Clipboard.setImageAsync(await originalBase64(await original.fetchOriginal(entry.id)));
       } else {
         await Clipboard.setStringAsync(entry.text);
       }
       setNotice(entry.truncated ? t("clipCopiedPart") : t("clipCopiedHere"));
+    } catch (failure) {
+      failed(failure);
+    }
+  };
+
+  const shareImage = async (entry: ClipEntry) => {
+    try {
+      const fetched = await original.fetchOriginal(entry.id);
+      await shareFile(fetched.uri, fetched.name);
     } catch (failure) {
       failed(failure);
     }
@@ -103,7 +117,7 @@ export default function ClipboardScreen() {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={shown.length || clip.hidden ? styles.list : styles.grow}
               refreshControl={<RefreshControl refreshing={clip.refreshing} onRefresh={clip.reload} tintColor={palette.textMuted} />}
-              renderItem={({ item }) => <ClipRow entry={item} palette={palette} onPress={() => void copyHere(item)} />}
+              renderItem={({ item }) => <ClipRow entry={item} palette={palette} onPress={() => void copyHere(item)} onLongPress={() => void shareImage(item)} />}
               ListEmptyComponent={clip.items ? <EmptyState message={query || filter !== "all" ? t("clipNoMatch") : t("clipEmpty")} /> : clip.error ? <EmptyState message={t(clipErrorKey(clip.error))} /> : undefined}
               ListFooterComponent={clip.hidden && filter === "all" && !query ? <HiddenRow count={clip.hidden} palette={palette} /> : undefined}
             />
@@ -115,6 +129,7 @@ export default function ClipboardScreen() {
             <Text style={[styles.noticeText, { color: palette.onInk }]}>{notice}</Text>
           </View>
         ) : null}
+        {original.job ? <OriginalBar job={original.job} palette={palette} bottom={insets.bottom} onCancel={original.cancel} /> : null}
         {clip.allowed?.read ? <SendBar allowed={clip.allowed} online={online} palette={palette} bottom={insets.bottom} onSend={send} /> : null}
       </Screen>
     </KeyboardAvoidingView>

@@ -8,6 +8,9 @@ export type Abort = { aborted: boolean };
 export type Wait = (ms: number) => Promise<void>;
 export type Sent = { id: string; name: string; size: number } | null;
 export type Fetched = { name: string; bytes: number; uri: string };
+export type FetchMethods = { open: string; chunk: string; done: string };
+
+const SHELF_FETCH: FetchMethods = { open: "fetch", chunk: "fetchChunk", done: "fetchDone" };
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const whole = (value: unknown) => (typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null);
@@ -80,10 +83,10 @@ export async function sendFile(call: ShelfCall, source: Source, options: { onPro
   }
 }
 
-export async function fetchFile(call: ShelfCall, id: string, open: (name: string, bytes: number) => Promise<Sink>, options: { onProgress?: Progress; abort?: Abort; wait?: Wait; now?: () => number } = {}): Promise<Fetched> {
-  const { onProgress, abort, wait = sleep, now = Date.now } = options;
+export async function fetchFile(call: ShelfCall, id: string, open: (name: string, bytes: number) => Promise<Sink>, options: { onProgress?: Progress; abort?: Abort; wait?: Wait; now?: () => number; methods?: FetchMethods } = {}): Promise<Fetched> {
+  const { onProgress, abort, wait = sleep, now = Date.now, methods = SHELF_FETCH } = options;
   stopIfAborted(abort);
-  const start = readStart(await call("fetch", { id }), "transfer");
+  const start = readStart(await call(methods.open, { id }), "transfer");
   let sink: Sink | null = null;
   try {
     sink = await open(start.name, start.bytes);
@@ -92,7 +95,7 @@ export async function fetchFile(call: ShelfCall, id: string, open: (name: string
     for (let index = 0; index < start.chunks; index += 1) {
       stopIfAborted(abort);
       const began = now();
-      const reply = await call("fetchChunk", { transfer: start.id, index });
+      const reply = await call(methods.chunk, { transfer: start.id, index });
       if (!isObject(reply) || typeof reply.data !== "string") throw transferError("FAILED", "bad chunk");
       const data = fromBase64Url(reply.data);
       await sink.write(data);
@@ -108,7 +111,7 @@ export async function fetchFile(call: ShelfCall, id: string, open: (name: string
     sink?.abort();
     throw error;
   } finally {
-    void call("fetchDone", { transfer: start.id }).catch(() => undefined);
+    void call(methods.done, { transfer: start.id }).catch(() => undefined);
   }
 }
 

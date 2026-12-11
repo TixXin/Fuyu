@@ -54,7 +54,7 @@
 - `surfaces.list()` 返回 `{ surfaces: [{ plugin, surface, title, card, methods: [{ name, level }], events, allowed: { read, write, control } }] }`。没授权的也列出，手机据 `allowed` 画灰；第三方插件要在运行中登记过才出现。
 - `surfaces.call({ plugin, surface, method, params? })` 的错误码：`UNKNOWN_SURFACE`（没有这个面板）、`NOT_DECLARED`（方法不在清单或适配器里）、`NOT_GRANTED`（这一档没授权）、`RATE_LIMITED`、`TIMEOUT`（插件 15 秒没回）、`UNAVAILABLE`（授权关口或插件不在），插件自己 `respond` 的错误码原样转发。
 - 订阅也要只读档；`surfaces.changed` 有两种：`{ plugin, surface, event, data }`（只发给订阅了这个面板且插件仍有只读授权的手机）和 `{ list: true }`（面板登记、撤销或授权变了，手机重新 `surfaces.list`）。
-- 剪贴板适配器（`mobile-bridge` 0.5.0 起）：`history`（只读，文字和图片都列，条目 `{ id, text, truncated, copiedAt, favorite, kind: "text" | "image", image?: { width, height, bytes } }`，带 `masked` 的条目整条不传，`hidden` 给出被跳过的条数）、`image({ id, size?: "thumb" | "original" })`（只读，回 `{ id, size, mime, width, height, bytes, data }`，`data` 是 base64；上限按这台手机当前的链路：缩略图局域网 / Tailscale 256 KB、中继 20 KB，原图局域网 / Tailscale 20 MB、中继 5 MB，链路不明按中继算；超出回 `TOO_LARGE`，没有这张图或是敏感条目回 `NOT_FOUND`）、`copyText`（可写）、`pasteText`（控制）；事件 `captured` 带 `{ id, kind, copiedAt, bytes, item? }`，`item` 是和 `history` 同格式的新条目（取不到时省略），敏感条目和文件不发，只在有手机订阅时才去取。
+- 剪贴板适配器（`mobile-bridge` 0.5.0 起）：`history`（只读，文字和图片都列，条目 `{ id, text, truncated, copiedAt, favorite, kind: "text" | "image", image?: { width, height, bytes } }`，带 `masked` 的条目整条不传，`hidden` 给出被跳过的条数）、`image({ id, size?: "thumb" | "original" })`（只读，回 `{ id, size, mime, width, height, bytes, data }`，`data` 是 base64；上限按这台手机当前的链路：缩略图局域网 / Tailscale 256 KB、中继 20 KB（缩略图最长边 128 px，实际只有几 KB），链路不明按中继算；超出回 `TOO_LARGE`，没有这张图或是敏感条目回 `NOT_FOUND`。`mobile-bridge` 0.7.1 起 `image` 取原图只给一帧装得下的（≤ 96 KB），更大的回 `TOO_LARGE`，要走下面的分块取）、原图分块取（`E113.16` 修 `E113.13` 的问题：以前原图整张放进一帧，超过约 140 KB 就超出单帧 256 KB 的上限，哪条链路都传不过去）：`imageOpen({ id })`（只读，照常限流）回 `{ transfer, id, name, mime, width, height, bytes, chunkBytes, chunks, paceMs }`；`imageChunk({ transfer, index })`（只读，`stream`）回 `{ index, data, paceMs }`，`data` 是 base64url；`imageDone({ transfer })`（只读，`stream`）。块大小、中继间隔、闲置丢弃和每台手机最多 3 个都和文件中转一样，原图上限局域网 / Tailscale 20 MB、中继 5 MB，每块都重查当前链路；错误码 `TOO_LARGE`、`NOT_FOUND`、`BUSY`、`BAD_PARAMS`、`FAILED`、`copyText`（可写）、`pasteText`（控制）；事件 `captured` 带 `{ id, kind, copiedAt, bytes, item? }`，`item` 是和 `history` 同格式的新条目（取不到时省略），敏感条目和文件不发，只在有手机订阅时才去取。
 - `clipboard/v1` 为此加了：历史条目的 `masked`、`kind`、`image` 字段；`history({ images: true })` 才列图片（默认照旧只列文字）；`image({ id, size?, maxBytes? })` 取缩略图（128 px，PNG 超过 `maxBytes` 时转 JPEG）或原图 PNG，`maxBytes` 1 KB 到 20 MB、默认 20 MB，错误码 `not-found`、`masked`、`too-large`。
 
 - 电脑页的内置适配器（`mobile-bridge` 0.6.0 起，返回的都是给手机裁剪过的字段）：
@@ -143,7 +143,7 @@
 |---|---|---|
 | 文字、状态、控制指令 | 都可以 | 都可以 |
 | 剪贴板图片缩略图 | 可以 | 可以（压到 20 KB 以内） |
-| 剪贴板图片原图 | 可以 | 单个 ≤ 5 MB，超出提示「回到同一网络再取」 |
+| 剪贴板图片原图 | 单张 ≤ 20 MB，分 64 KB 一块 | 单张 ≤ 5 MB，每块隔 2.4 秒，超出提示「回到同一网络再取」 |
 | 文件中转 | 单个 ≤ 100 MB，分 64 KB 一块 | 单个 ≤ 3 MB，每块隔 2.4 秒，超出提示「回到同一网络再传」 |
 
 ### 7. 这版不做

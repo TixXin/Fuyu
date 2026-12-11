@@ -1,4 +1,5 @@
 import type { ClipboardCaptured, ClipboardImage, ClipboardText } from "@fuyu/plugin-services";
+import { ClipboardOriginals } from "./clipboardTransfer.ts";
 import { bool, integer, text } from "./model.ts";
 import { surfaceError, type BuiltinSurface, type SurfaceCaller, type SurfaceHub } from "./surfaces.ts";
 
@@ -9,6 +10,7 @@ export const RELAY_ORIGINAL_BYTES = 5 * 1024 * 1024;
 export const DIRECT_ORIGINAL_BYTES = 20 * 1024 * 1024;
 export const RELAY_THUMB_BYTES = 20 * 1024;
 export const DIRECT_THUMB_BYTES = 256 * 1024;
+export const ONE_FRAME_BYTES = 96 * 1024;
 const PUSH_LOOKUP = 5;
 
 export interface ClipboardClient {
@@ -39,22 +41,35 @@ function sizeOf(params: Record<string, unknown>): "thumb" | "original" {
 
 const IMAGE_ERRORS: Record<string, string> = { "too-large": "TOO_LARGE", "not-found": "NOT_FOUND", masked: "NOT_FOUND" };
 
-async function fetchImage(clipboard: ClipboardClient, params: Record<string, unknown>, caller: SurfaceCaller) {
-  const id = text(params, "id", 128) as string;
-  const size = sizeOf(params);
-  const maxBytes = imageLimit(caller.link, size);
+async function loadImage(clipboard: ClipboardClient, id: string, size: "thumb" | "original", maxBytes: number, chunked: boolean) {
   try {
-    const { id: found, mime, width, height, bytes, data } = await clipboard.image({ id, size, maxBytes });
-    return { id: found, size, mime, width, height, bytes, data };
+    return await clipboard.image({ id, size, maxBytes });
   } catch (error) {
     const code = IMAGE_ERRORS[String((error as { code?: unknown })?.code)];
     if (!code) throw error;
-    const reason = code === "TOO_LARGE" ? `the image is over ${maxBytes} bytes for this connection; connect on the same network to fetch it` : "that image is gone or not shared";
-    throw surfaceError(code, reason);
+    if (code !== "TOO_LARGE") throw surfaceError(code, "that image is gone or not shared");
+    throw surfaceError(code, chunked ? `the image is over ${maxBytes} bytes for this connection; connect on the same network to fetch it` : `the image is over ${maxBytes} bytes; fetch the original with imageOpen`);
   }
 }
 
-export function clipboardSurface(clipboard: ClipboardClient): BuiltinSurface {
+async function fetchImage(clipboard: ClipboardClient, params: Record<string, unknown>, caller: SurfaceCaller) {
+  const id = text(params, "id", 128) as string;
+  const size = sizeOf(params);
+  const limit = imageLimit(caller.link, size);
+  const maxBytes = size === "original" ? Math.min(limit, ONE_FRAME_BYTES) : limit;
+  const { id: found, mime, width, height, bytes, data } = await loadImage(clipboard, id, size, maxBytes, maxBytes === limit);
+  return { id: found, size, mime, width, height, bytes, data };
+}
+
+export function clipboardOriginals(clipboard: ClipboardClient, now: () => number = Date.now): ClipboardOriginals {
+  return new ClipboardOriginals(
+    (id, maxBytes) => loadImage(clipboard, id, "original", maxBytes, true),
+    (link) => imageLimit(link, "original"),
+    now,
+  );
+}
+
+export function clipboardSurface(clipboard: ClipboardClient, originals: ClipboardOriginals = clipboardOriginals(clipboard)): BuiltinSurface {
   return {
     plugin: CLIPBOARD_OWNER,
     surface: CLIPBOARD_SURFACE,
@@ -74,6 +89,20 @@ export function clipboardSurface(clipboard: ClipboardClient): BuiltinSurface {
       image: {
         level: "read",
         run: (params, caller) => fetchImage(clipboard, params, caller),
+      },
+      imageOpen: {
+        level: "read",
+        run: (params, caller) => originals.start(params, caller),
+      },
+      imageChunk: {
+        level: "read",
+        stream: true,
+        run: (params, caller) => originals.chunk(params, caller),
+      },
+      imageDone: {
+        level: "read",
+        stream: true,
+        run: (params, caller) => originals.done(params, caller),
       },
       copyText: {
         level: "write",

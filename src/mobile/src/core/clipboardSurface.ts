@@ -86,8 +86,9 @@ export function readPicture(value: unknown): ClipPicture | null {
   };
 }
 
-export function clipErrorKey(code: string): "clipNotGranted" | "clipTooLarge" | "clipGone" | "clipFailed" {
+export function clipErrorKey(code: string): "clipNotGranted" | "clipTooLarge" | "clipGone" | "clipBusy" | "clipFailed" {
   if (code === "NOT_GRANTED") return "clipNotGranted";
+  if (code === "BUSY") return "clipBusy";
   if (code === "TOO_LARGE") return "clipTooLarge";
   if (code === "NOT_FOUND" || code === "UNKNOWN_SURFACE") return "clipGone";
   return "clipFailed";

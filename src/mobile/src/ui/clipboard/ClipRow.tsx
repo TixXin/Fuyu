@@ -31,14 +31,14 @@ function Thumb({ id, palette }: { id: string; palette: Palette }) {
   return <View style={[styles.thumb, { backgroundColor: palette.fill }]}>{uri ? <Image source={{ uri }} style={styles.thumbImage} resizeMode="cover" /> : <Icon name="image" size={18} color={palette.subtle} />}</View>;
 }
 
-export function ClipRow({ entry, palette, onPress }: { entry: ClipEntry; palette: Palette; onPress: () => void }) {
+export function ClipRow({ entry, palette, onPress, onLongPress }: { entry: ClipEntry; palette: Palette; onPress: () => void; onLongPress?: () => void }) {
   const t = useText();
   const ago = useAgo()(entry.copiedAt);
   const image = entry.kind === "image";
   const mono = !image && (isLink(entry.text) || /[{};=]|=>/.test(entry.text));
   const title = image ? t("clipImage", { size: imageLabel(entry.image) }).trim() : entry.text.replace(/\s+/g, " ").trim();
   return (
-    <Pressable accessibilityRole="button" accessibilityHint={t("clipTapToCopy")} onPress={onPress} style={({ pressed }) => [styles.row, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border }]}>
+    <Pressable accessibilityRole="button" accessibilityHint={image ? t("clipImageHint") : t("clipTapToCopy")} onPress={onPress} onLongPress={image ? onLongPress : undefined} style={({ pressed }) => [styles.row, { backgroundColor: pressed ? palette.fill : palette.surface, borderColor: palette.border }]}>
       {image ? <Thumb id={entry.id} palette={palette} /> : null}
       <View style={styles.main}>
         <Text numberOfLines={2} style={[styles.text, { color: palette.text }, mono ? styles.mono : null]}>

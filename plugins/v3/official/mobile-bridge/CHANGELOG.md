@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.7.1
+
+- 修好手机取剪贴板图片原图：以前原图整张一次传，稍大一点（约 140 KB 以上）就超出单次消息的上限，局域网和中继都取不到。现在分块传，手机上显示进度、可以取消；局域网和 Tailscale 单张最大 20 MB，走中继最大 5 MB。手机上长按图片还能分享或保存。
+
+- Fetching a clipboard image's original on the phone works again: it used to go in one message, so anything over about 140 KB was over the message limit on every connection. It now comes in chunks with progress and a cancel button, up to 20 MB over the local network or Tailscale and 5 MB over the relay. Long-press an image on the phone to share or save it.
+
 ## 0.7.0
 
 - 手机和电脑文件架互传文件：手机挑照片、视频或文件放到电脑的文件架上，岛上显示传输进度，传完弹一条「放到了文件架」；手机也能点文件架上的文件取回来，再分享或存到手机。放文件要「可写」档，取文件是只读档。局域网和 Tailscale 单个文件不超过 100 MB，走中继不超过 3 MB（中继每块间隔 2.4 秒，免得超过中继的流量限制），超出直接提示。传到电脑的文件存在本插件数据目录的 received 文件夹里。

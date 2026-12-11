@@ -52,6 +52,7 @@ test("text to send is non-empty and within the gateway's limit, and errors map t
   assert.equal(clipErrorKey("NOT_GRANTED"), "clipNotGranted");
   assert.equal(clipErrorKey("TOO_LARGE"), "clipTooLarge");
   assert.equal(clipErrorKey("NOT_FOUND"), "clipGone");
+  assert.equal(clipErrorKey("BUSY"), "clipBusy");
   assert.equal(clipErrorKey("TIMEOUT"), "clipFailed");
   assert.equal(imageLabel(PICTURE.image), "1280×720");
   assert.equal(imageLabel(undefined), "");
