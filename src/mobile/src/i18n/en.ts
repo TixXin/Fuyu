@@ -1,5 +1,6 @@
 import { desktopEn } from "./desktopEn.ts";
 import { filesEn } from "./filesEn.ts";
+import { sessionEn } from "./sessionEn.ts";
 import type { TextKey } from "./zh.ts";
 
 export const en: Record<TextKey, string> = {
@@ -116,7 +117,6 @@ export const en: Record<TextKey, string> = {
   pairedOffline: "OFFLINE",
   pairedOfflineBody: "The computer may be asleep or on another network. Fuyu keeps trying.",
   pairedRetry: "Reconnect now",
-  sessionsTitle: "Sessions",
   sessionsNone: "No AI sessions on the computer yet.",
   sessionsUntitled: "Untitled session",
   sessionsMore: "{count} more",
@@ -143,7 +143,6 @@ export const en: Record<TextKey, string> = {
   sessionBack: "Back",
   sessionEmpty: "No messages in this session yet.",
   sessionLoadEarlier: "Load earlier messages",
-  sessionThinking: "Thinking:",
   sessionNoOutput: "(no output)",
   sessionReplyTo: "Reply to {agent}",
   sessionSend: "Send",
@@ -340,4 +339,5 @@ export const en: Record<TextKey, string> = {
   auditRun: "run an action",
   ...desktopEn,
   ...filesEn,
+  ...sessionEn,
 };

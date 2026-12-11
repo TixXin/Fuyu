@@ -1,5 +1,6 @@
 import { desktopZh } from "./desktopZh.ts";
 import { filesZh } from "./filesZh.ts";
+import { sessionZh } from "./sessionZh.ts";
 
 export const zh = {
   tabSessions: "会话",
@@ -115,7 +116,6 @@ export const zh = {
   pairedOffline: "没连上",
   pairedOfflineBody: "电脑可能睡着了，或者不在同一个网络里。浮屿会自己重连。",
   pairedRetry: "现在重连",
-  sessionsTitle: "会话",
   sessionsNone: "电脑上还没有 AI 会话。",
   sessionsUntitled: "未命名会话",
   sessionsMore: "还有 {count} 个",
@@ -142,7 +142,6 @@ export const zh = {
   sessionBack: "返回",
   sessionEmpty: "这个会话还没有消息。",
   sessionLoadEarlier: "加载更早的消息",
-  sessionThinking: "思考：",
   sessionNoOutput: "（没有输出）",
   sessionReplyTo: "回复 {agent}",
   sessionSend: "发送",
@@ -339,6 +338,7 @@ export const zh = {
   auditRun: "运行动作",
   ...desktopZh,
   ...filesZh,
+  ...sessionZh,
 };
 
 export type TextKey = keyof typeof zh;
