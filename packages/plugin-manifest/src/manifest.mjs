@@ -12,7 +12,8 @@ export const COMMAND_MENUS = ["island", "tray"];
 export const PLUGIN_KINDS = ["island", "desktop-widget", "hybrid"];
 export const DESKTOP_WIDGET_SIZES = ["s", "m", "l", "w", "xl"];
 export const SYSTEM_WRITE_PERMISSIONS = ["system:audio", "system:display", "system:power", "system:apps"];
-export const PERMISSIONS = ["approvals:read", "approvals:decide", "approvals:submit", "system:read", ...SYSTEM_WRITE_PERMISSIONS];
+export const POINTER_PERMISSIONS = ["pointer:region", "pointer:global"];
+export const PERMISSIONS = ["approvals:read", "approvals:decide", "approvals:submit", "system:read", ...SYSTEM_WRITE_PERMISSIONS, ...POINTER_PERMISSIONS];
 export const MAX_SCREENSHOTS = 6;
 export const GENERATED_FIELDS = ["nodeApis", "builtWith"];
 

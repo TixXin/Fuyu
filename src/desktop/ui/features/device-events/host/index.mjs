@@ -1,4 +1,5 @@
 import { systemContextV1 } from "@fuyu/plugin-services";
+import { providePointerMonitorService } from "./pointerMonitorHost.mjs";
 import { provideSystemControlService } from "./systemControlHost.mjs";
 
 export const name = "device-events";
@@ -17,4 +18,5 @@ export function apply(ctx) {
     if (message && typeof message.kind === "string" && Object.hasOwn(systemContextV1.events, message.kind)) provider.emit(message.kind, message.data ?? null);
   });
   provideSystemControlService(ctx);
+  providePointerMonitorService(ctx);
 }

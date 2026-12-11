@@ -102,6 +102,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `agents.control/v1` | `agentsControlV1` | three-tier AI agent session control router (capabilities, L1 silent terminal/CLI prompt send, L2 adapters) |
 | `agents.transcript/v1` | `agentsTranscriptV1` | incremental normalized AI agent session transcript tail & live append events |
 | `ai/v1` | `aiV1` | ask the AI model the user set up for translation, with streaming |
+| `appearance/v1` | `appearanceV1` | read-only island look (the jellyfish style) and a `changed` event (inject as optional) |
 | `approvals/v1` | `approvalsV1` | AI agent approval queue & events (requires `fuyu.permissions`, `decide` needs explicit user grant) |
 | `ask/v1` | `askV1` | open the island's quick-ask page with text |
 | `text-actions/v1` | `textActionsV1` | the selected-text action bar: list and run text actions |
@@ -122,6 +123,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `messages/v1` | `messagesV1` | unread counts per source, show a message on the island |
 | `plugin-config/v1` | `pluginConfigV1` | settings declared with `fuyu.config` (a JSON Schema form) |
 | `plugin-windows/v1` | `pluginWindowsV1` | rules for plugin windows |
+| `pointer-monitor/v1` | `pointerMonitorV1` | pointer hot regions and throttled global pointer position, never keys (host code only; declare `pointer:region` / `pointer:global`, the user grants each in the plugin's details) |
 | `reminders/v1` | `remindersV1` | push a reminder card to the island |
 | `screenshot.actions/v1` | `screenshotActionsV1` | list and run after-screenshot actions |
 | `search/v1` | `searchV1` | unified search: sources, query, open the search page |

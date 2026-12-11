@@ -2,13 +2,23 @@ import type { PixelBuffer } from "../../../../../packages/jellyfish-pixel/src/pi
 import type { PixelJellyfishStyle } from "../../../../../packages/jellyfish-pixel/src/pixelStyles.ts";
 import type { Rgb } from "../../../../../packages/jellyfish-pixel/src/pixelTones.ts";
 
-export type JellyLook = "vector" | PixelJellyfishStyle;
+export type JellyStyle = "vector" | PixelJellyfishStyle;
+export type JellyLook = "desktop" | JellyStyle;
 export type PixelPath = { d: string; fill: string; opacity: number };
 
-export const JELLY_LOOKS: readonly JellyLook[] = ["vector", "flat", "sticker", "mono", "neon", "chunky", "fine"];
+export const JELLY_STYLES: readonly JellyStyle[] = ["vector", "flat", "sticker", "mono", "neon", "chunky", "fine"];
+export const JELLY_LOOKS: readonly JellyLook[] = ["desktop", ...JELLY_STYLES];
+
+export function readJellyStyle(value: unknown): JellyStyle {
+  return JELLY_STYLES.find((style) => style === value) ?? "vector";
+}
 
 export function readJellyLook(value: unknown): JellyLook {
-  return JELLY_LOOKS.find((look) => look === value) ?? "vector";
+  return JELLY_LOOKS.find((look) => look === value) ?? "desktop";
+}
+
+export function shownStyle(look: JellyLook, desktop: JellyStyle): JellyStyle {
+  return look === "desktop" ? desktop : look;
 }
 
 export function hexRgb(hex: string): Rgb {

@@ -5,6 +5,7 @@ import { releaseDatesPlugin } from "../../../scripts/vite/release-dates.mjs";
 import { createWatchIgnored } from "../../../scripts/vite/watch-ignored.mjs";
 
 const ENTRY = "src/desktop/ui/index.html";
+const OUT_DIR = "src/desktop/ui/dist";
 
 function desktopEntryPlugin(): Plugin {
   return {
@@ -67,6 +68,7 @@ export default defineConfig(async () => ({
   },
 
   build: {
+    outDir: OUT_DIR,
     rollupOptions: {
       input: ENTRY,
       output: {

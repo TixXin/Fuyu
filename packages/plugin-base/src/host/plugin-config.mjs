@@ -55,6 +55,23 @@ function checkPropertyValue(key, value, prop) {
   return null;
 }
 
+const HOST_CALLER = "root";
+
+function scopedPlugin(caller, isPlugin) {
+  const plugin = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
+  if (plugin === null) return null;
+  const fromWindow = typeof caller?.window === "string" && caller.window !== "";
+  if (!fromWindow && plugin === HOST_CALLER && !isPlugin(plugin)) return null;
+  return plugin;
+}
+
+function ownParams(method, params, plugin) {
+  if (plugin !== null && params?.id !== plugin) {
+    throw serviceError("forbidden", `plugin-config/v1 ${method}: plugin ${plugin} can only reach its own config, not ${String(params?.id)}`, { plugin, id: params?.id ?? null });
+  }
+  return params;
+}
+
 export class PluginConfig {
   constructor({ dataRoot, services, usage = null }) {
     this.dataRoot = dataRoot;
@@ -79,15 +96,23 @@ export class PluginConfig {
       });
     });
     this.handle = this.services.provideBuiltin(ctx, pluginConfigV1, {
-      list: () => this.list(),
-      get: (params) => this.get(params),
-      set: (params) => this.set(params),
-      reset: (params) => this.reset(params),
+      list: (_params, caller) => {
+        const plugin = this.scopedPlugin(caller);
+        if (plugin !== null) throw serviceError("forbidden", `plugin-config/v1 list: only the host and Fuyu's own windows list every plugin's config, not plugin ${plugin}`, { plugin });
+        return this.list();
+      },
+      get: (params, caller) => this.get(ownParams("get", params, this.scopedPlugin(caller))),
+      set: (params, caller) => this.set(ownParams("set", params, this.scopedPlugin(caller))),
+      reset: (params, caller) => this.reset(ownParams("reset", params, this.scopedPlugin(caller))),
     });
     return () => {
       void unaccess();
       void this.handle?.dispose();
     };
+  }
+
+  scopedPlugin(caller) {
+    return scopedPlugin(caller, (id) => [...(this.ctx?.loader?.entries() ?? [])].some((entry) => entry.options.id === id));
   }
 
   configFileOf(id) {

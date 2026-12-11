@@ -1,4 +1,4 @@
-import { candidatesFor, decodePairing, MobileClient, type DesktopInfo, type Endpoints, type LinkKind } from "./client.ts";
+import { candidatesFor, decodePairing, MobileClient, orderCandidates, type DesktopInfo, type Endpoints, type LastLink, type LinkKind } from "./client.ts";
 import { ensureDevice, ensureIdentity, renameDevice } from "./identity.ts";
 import { resumeLog } from "./resumeLog.ts";
 import { applyLinkSettings, DEFAULT_LINK, reachableFrom, readLinkSettings, type LinkSettings } from "./selfHost.ts";
@@ -10,7 +10,7 @@ const RETRY_MS = [0, 1000, 3000, 8000, 15000, 30000];
 const REUSE_WITHIN_MS = 20_000;
 const PROBE_MS = 600;
 
-export type PairedDesktop = { desktop: DesktopInfo; endpoints: Endpoints; pairedAt: number; onboarded: boolean };
+export type PairedDesktop = { desktop: DesktopInfo; endpoints: Endpoints; pairedAt: number; onboarded: boolean; lastLink?: LastLink };
 export type LinkState = "idle" | "connecting" | "online" | "offline";
 export type ConnectionSnapshot = {
   loaded: boolean;
@@ -76,9 +76,9 @@ export class Connection {
     return this.loading;
   }
 
-  private candidates(endpoints: Endpoints) {
+  private candidates(endpoints: Endpoints, last?: LastLink) {
     const page = (globalThis as { location?: { protocol?: string } }).location?.protocol;
-    return candidatesFor(reachableFrom(applyLinkSettings(endpoints, this.snap.linkSettings), page));
+    return orderCandidates(candidatesFor(reachableFrom(applyLinkSettings(endpoints, this.snap.linkSettings), page)), { last });
   }
 
   async pair(code: string): Promise<boolean> {
@@ -95,7 +95,7 @@ export class Connection {
       const client = await this.makeClient(parsed.desktop);
       const result = await client.connect(this.candidates(parsed.endpoints), { pairingToken: parsed.token });
       const desktop = { ...parsed.desktop, name: parsed.desktop.name || String((result.welcome?.desktop as DesktopInfo | undefined)?.name ?? "") };
-      const paired: PairedDesktop = { desktop, endpoints: mergeEndpoints(parsed.endpoints, result.welcome), pairedAt: Date.now(), onboarded: false };
+      const paired: PairedDesktop = { desktop, endpoints: mergeEndpoints(parsed.endpoints, result.welcome), pairedAt: Date.now(), onboarded: false, lastLink: { kind: result.kind, url: result.url } };
       await writeJson(PAIRED_KEY, paired);
       this.adopt(client, result.kind, paired);
       return true;
@@ -117,13 +117,14 @@ export class Connection {
     let client: MobileClient | null = null;
     try {
       client = await this.makeClient(paired.desktop);
-      const result = await client.connect(this.candidates(paired.endpoints));
+      const result = await client.connect(this.candidates(paired.endpoints, paired.lastLink));
       if (this.client !== client || this.snap.paired?.desktop.id !== paired.desktop.id) {
         client.close();
         return;
       }
-      const next = { ...paired, endpoints: mergeEndpoints(paired.endpoints, result.welcome) };
-      if (JSON.stringify(next.endpoints) !== JSON.stringify(paired.endpoints)) await writeJson(PAIRED_KEY, next);
+      const current = this.snap.paired ?? paired;
+      const next = { ...current, endpoints: mergeEndpoints(current.endpoints, result.welcome), lastLink: { kind: result.kind, url: result.url } };
+      if (JSON.stringify(next) !== JSON.stringify(current)) await writeJson(PAIRED_KEY, next);
       this.adopt(client, result.kind, next);
     } catch (error) {
       if (client && this.client !== client) return;

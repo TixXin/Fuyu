@@ -100,6 +100,7 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
   assert.equal(validateManifest(withApp((app) => (app.permissions = ["approvals:read"]))).ok, true);
   assert.equal(validateManifest(withApp((app) => (app.permissions = ["approvals:read", "approvals:decide"]))).ok, true);
   assert.equal(validateManifest(withApp((app) => (app.permissions = ["system:read", "system:audio", "system:display", "system:power", "system:apps"]))).ok, true);
+  assert.equal(validateManifest(withApp((app) => (app.permissions = ["pointer:region", "pointer:global"]))).ok, true);
   fails(withApp((app) => (app.permissions = "approvals:read")), "fuyu.permissions:type");
   fails(withApp((app) => (app.permissions = ["approvals:admin"])), "fuyu.permissions[0]:type");
   fails(withApp((app) => (app.permissions = ["approvals:decide"])), "fuyu.permissions:permission-requires");
@@ -118,6 +119,8 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
     "system:display",
     "system:power",
     "system:apps",
+    "pointer:region",
+    "pointer:global",
   ]);
 });
 

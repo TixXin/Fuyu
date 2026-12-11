@@ -13,7 +13,9 @@ export interface PluginDesktopWidgetsMeta {
 
 export type SystemControlWritePermission = "system:audio" | "system:display" | "system:power" | "system:apps";
 
-export type PluginPermission = "approvals:read" | "approvals:decide" | "approvals:submit" | "system:read" | SystemControlWritePermission;
+export type PointerMonitorPermission = "pointer:region" | "pointer:global";
+
+export type PluginPermission = "approvals:read" | "approvals:decide" | "approvals:submit" | "system:read" | SystemControlWritePermission | PointerMonitorPermission;
 
 export interface PluginCommand {
   id: string;

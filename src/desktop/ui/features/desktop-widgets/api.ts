@@ -54,6 +54,10 @@ export function openDesktopWidgetIslandPage(page: string): Promise<void> {
   return invoke("open_desktop_widget_island_page", { page });
 }
 
+export function closeWidgetPluginWindows(instanceId: string | null): Promise<number> {
+  return invoke<number>("close_widget_plugin_windows", { instanceId });
+}
+
 export function pickDesktopWidgetMedia(mode: "file" | "folder"): Promise<DesktopMediaGrantInfo | null> {
   return invoke<DesktopMediaGrantInfo | null>("pick_desktop_widget_media", { mode });
 }

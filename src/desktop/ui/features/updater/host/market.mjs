@@ -352,7 +352,12 @@ export function provideMarketService(ctx, options = {}) {
   };
   const forgetSecrets = typeof ctx?.rust?.call === "function" ? (id) => ctx.rust.call("pluginKernel.secretClear", { plugin: id }) : null;
   const forgetApprovalGrant = typeof ctx?.rust?.call === "function" ? (id) => ctx.rust.call("approvals.clearGrant", { pluginId: id }) : null;
-  const forgetSystemGrant = typeof ctx?.rust?.call === "function" ? (id) => ctx.rust.call("systemControl.clearGrant", { pluginId: id }) : null;
+  const forgetSystemGrant = typeof ctx?.rust?.call === "function"
+    ? (id) => Promise.allSettled([
+      ctx.rust.call("systemControl.clearGrant", { pluginId: id }),
+      ctx.rust.call("pointerMonitor.clearGrant", { pluginId: id }),
+    ])
+    : null;
   const actions = typeof ctx?.services?.get === "function" ? ctx.services.get(actionsV1) : null;
   let provider = null;
   const service = createMarketService({ dataDir: ctx.dataDir, onConfigChanged: reloadConfig, forgetSecrets, forgetApprovalGrant, forgetSystemGrant, actions, onInstallProgress: (payload) => provider?.emit("installProgress", payload), ...options });

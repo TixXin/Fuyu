@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { readPackage } from "@fuyu/plugin-manifest";
 import { startHost } from "@fuyu/plugin-base/host";
@@ -62,6 +62,23 @@ test("a slow service listener in a plugin under fuyu-plugin dev is named by serv
   const line = HOST.split("\n").findIndex((text) => text.includes('forecast.on("changed"')) + 1;
   assert.match(slow.where, new RegExp(`^src/host\\.ts:${line}:\\d+$`));
   assert.ok(slow.text.endsWith(`(${slow.where})`), slow.text);
+});
+
+test("the dev inline source map resolves back to the real src/host.ts file on disk", async () => {
+  const data = join(tempDir("source-map-paths"), "data");
+  writeFiles(data, { "plugins.yml": "[]\n" });
+  const dir = copyFixture("hello", (plugin) => writeFileSync(join(plugin, "src", "host.ts"), HOST));
+  const session = await dev(dir, { dataDir: data, once: true });
+  const builtFile = join(session.result.outDir, "dist", "host.js");
+  const text = readFileSync(builtFile, "utf8");
+  const at = text.lastIndexOf(MAP_COMMENT);
+  assert.ok(at >= 0, "expected inline source map comment");
+  const map = JSON.parse(Buffer.from(text.slice(at + MAP_COMMENT.length).trim(), "base64").toString("utf8"));
+  const hostEntry = map.sources.find((source) => source.endsWith("src/host.ts"));
+  assert.ok(hostEntry, `expected a src/host.ts entry in ${JSON.stringify(map.sources)}`);
+  const resolved = resolve(dirname(builtFile), hostEntry);
+  assert.equal(existsSync(resolved), true, `source map entry ${hostEntry} resolved to missing ${resolved}`);
+  assert.equal(realpathSync(resolved), realpathSync(join(dir, "src", "host.ts")));
 });
 
 test("build and pack leave the source map out, even when asked for one", async () => {

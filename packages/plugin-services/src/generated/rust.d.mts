@@ -92,6 +92,16 @@ export type HostAudioOutputs = { outputs: Array<AudioOutputDevice>, };
 
 export type HostLaunchAppResult = { launched: boolean, };
 
+export type HostPointerClearResult = { cleared: boolean, };
+
+export type HostPointerGrantStatus = { region: boolean, global: boolean, osReady: boolean, };
+
+export type HostPointerRegionSpec = { id: string, x: number, y: number, width: number, height: number, enterDelayMs?: number | null, leaveDelayMs?: number | null, };
+
+export type HostPointerSetRegionsResult = { count: number, };
+
+export type HostPointerSubscribeResult = { active: boolean, throttleMs: number, };
+
 export type HostReadiness = { engine: string, ready: boolean, local: boolean, images: boolean, };
 
 export type HostSystemGrantClear = { cleared: boolean, };
@@ -132,11 +142,11 @@ export type PluginSecretNames = { names: Array<string>, };
 
 export type PluginSecretValue = { value: string | null, };
 
-export type PluginWindowInfo = { pluginId: string, windowId: string, label: string, kind: string, layer: string, title: string, width: number, height: number, x: number | null, y: number | null, visible: boolean, focused: boolean, alwaysOnTop: boolean, resizable: boolean, clickThrough: boolean, };
+export type PluginWindowInfo = { pluginId: string, windowId: string, label: string, kind: string, layer: string, title: string, width: number, height: number, x: number | null, y: number | null, visible: boolean, focused: boolean, alwaysOnTop: boolean, resizable: boolean, clickThrough: boolean, focusable: boolean, ownerWidgetInstanceId?: string | null, };
 
 export type PluginWindowList = { windows: Array<PluginWindowInfo>, };
 
-export type PluginWindowOpenSpec = { pluginId: string, windowId: string, kind: string, layer?: string | null, title?: string | null, width: number, height: number, x?: number | null, y?: number | null, alwaysOnTop?: boolean | null, resizable?: boolean | null, visible?: boolean | null, clickThrough?: boolean | null, };
+export type PluginWindowOpenSpec = { pluginId: string, windowId: string, kind: string, layer?: string | null, title?: string | null, width: number, height: number, x?: number | null, y?: number | null, alwaysOnTop?: boolean | null, resizable?: boolean | null, visible?: boolean | null, clickThrough?: boolean | null, focusable?: boolean | null, ownerWidgetInstanceId?: string | null, };
 
 export type ProtectionReason = "selfApp" | "system" | "fullscreen" | "foreground";
 
@@ -215,9 +225,15 @@ export type RustMethods = {
   "pluginKernel.secretRemove": { params: { plugin: string; name: string }; result: PluginSecretNames };
   "pluginKernel.secretSet": { params: { plugin: string; name: string; value: string }; result: PluginSecretNames };
   "pluginKernel.syncHotkeys": { params: { bindings: PluginHotkeyBindings }; result: PluginHotkeySyncResult };
-  "pluginKernel.windowControl": { params: { pluginId: string; windowId?: string | null; action: string; title?: string | null; layer?: string | null; width?: number | null; height?: number | null; x?: number | null; y?: number | null; alwaysOnTop?: boolean | null; resizable?: boolean | null; clickThrough?: boolean | null }; result: PluginWindowInfo | null };
+  "pluginKernel.windowControl": { params: { pluginId: string; windowId?: string | null; action: string; title?: string | null; layer?: string | null; width?: number | null; height?: number | null; x?: number | null; y?: number | null; alwaysOnTop?: boolean | null; resizable?: boolean | null; clickThrough?: boolean | null; focusable?: boolean | null }; result: PluginWindowInfo | null };
   "pluginKernel.windowList": { params: { pluginId?: string | null }; result: PluginWindowList };
   "pluginKernel.windowOpen": { params: { spec: PluginWindowOpenSpec }; result: PluginWindowInfo };
+  "pointerMonitor.clearGrant": { params: { pluginId: string }; result: HostPointerClearResult };
+  "pointerMonitor.grantStatus": { params: { pluginId: string }; result: HostPointerGrantStatus };
+  "pointerMonitor.releasePlugin": { params: { pluginId: string }; result: HostPointerClearResult };
+  "pointerMonitor.setRegions": { params: { pluginId: string; regions: Array<HostPointerRegionSpec> }; result: HostPointerSetRegionsResult };
+  "pointerMonitor.subscribe": { params: { pluginId: string; throttleMs?: number | null }; result: HostPointerSubscribeResult };
+  "pointerMonitor.unsubscribe": { params: { pluginId: string }; result: HostPointerClearResult };
   "systemContext.snapshot": { params: Record<string, never> | null; result: ContextSnapshot };
   "systemContext.watch": { params: { events: Array<string> }; result: Array<string> };
   "systemControl.audioOutputs": { params: Record<string, never> | null; result: HostAudioOutputs };
@@ -252,4 +268,4 @@ export type RustMethods = {
   "translator.translate": { params: { text: string; direction: string; provider?: string | null; model?: string | null }; result: Translated };
 };
 
-export declare const RUST_METHODS: readonly ["agents.control.probe", "agents.control.sendL1", "agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.submit", "approvals.watch", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate"];
+export declare const RUST_METHODS: readonly ["agents.control.probe", "agents.control.sendL1", "agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.submit", "approvals.watch", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "pointerMonitor.clearGrant", "pointerMonitor.grantStatus", "pointerMonitor.releasePlugin", "pointerMonitor.setRegions", "pointerMonitor.subscribe", "pointerMonitor.unsubscribe", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate"];

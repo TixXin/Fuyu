@@ -55,7 +55,7 @@ impl WindowDriver for FakeDriver {
         Ok(())
     }
 
-    fn show(&self, label: &str) -> Result<(), String> {
+    fn show(&self, label: &str, _focusable: bool) -> Result<(), String> {
         self.is_open(label).then_some(()).ok_or_else(|| "missing".into())
     }
 
@@ -87,6 +87,8 @@ fn spec(plugin_id: &str, window_id: &str, kind: &str) -> PluginWindowOpenSpec {
         resizable: None,
         visible: None,
         click_through: None,
+        focusable: None,
+        owner_widget_instance_id: None,
     }
 }
 
@@ -284,4 +286,32 @@ fn desktop_layer_disables_always_on_top_and_rejects_conflicts() {
         )
         .unwrap_err();
     assert_eq!(err.code, "bad-params");
+}
+
+#[test]
+fn non_focusable_overlay_and_owner_widget_instance_cleanup() {
+    let manager = WindowManager::new();
+    let driver = FakeDriver::default();
+
+    let mut attached = spec("@alice/hover", "pop-1", "overlay");
+    attached.visible = Some(false);
+    attached.focusable = Some(false);
+    attached.owner_widget_instance_id = Some("clock#1".to_owned());
+    let opened = manager.open(&driver, attached).expect("attached overlay opens");
+    assert!(!opened.visible);
+    assert!(!opened.focusable);
+    assert!(!opened.focused);
+    assert_eq!(opened.owner_widget_instance_id.as_deref(), Some("clock#1"));
+
+    let mut standalone = spec("@alice/hover", "free-1", "overlay");
+    standalone.focusable = Some(true);
+    let free = manager.open(&driver, standalone).expect("standalone opens");
+    assert!(free.focusable);
+    assert!(free.focused);
+
+    let closed = manager.close_for_widget_instance(&driver, Some("clock#1"));
+    assert_eq!(closed.len(), 1);
+    assert_eq!(closed[0]["windowId"], "pop-1");
+    assert_eq!(manager.list(Some("@alice/hover")).len(), 1);
+    assert_eq!(manager.list(Some("@alice/hover"))[0].window_id, "free-1");
 }

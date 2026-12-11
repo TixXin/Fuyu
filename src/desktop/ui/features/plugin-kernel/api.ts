@@ -308,3 +308,70 @@ export function listenPluginSystemGrantsChanged(
     handler(Array.isArray(payload) ? payload : []);
   });
 }
+
+export type PointerScope = "region" | "global";
+
+export type PluginPointerGrant = {
+  pluginId: string;
+  scopes: PointerScope[];
+  updatedAt: number;
+};
+
+export type PointerAuditOutcome = "succeeded" | "denied" | "revoked";
+
+export type PointerAuditEntry = {
+  at: number;
+  pluginId: string;
+  scope: PointerScope;
+  action: string;
+  outcome: PointerAuditOutcome;
+};
+
+export type ActivePointerWatcher = {
+  pluginId: string;
+  regionCount: number;
+  global: boolean;
+};
+
+export const PLUGIN_POINTER_GRANTS_CHANGED_EVENT = "pointer-plugin-grants-changed";
+export const ACTIVE_POINTER_WATCHERS_CHANGED_EVENT = "pointer-monitor-active-changed";
+
+export function getPluginPointerGrants(): Promise<PluginPointerGrant[]> {
+  return invoke<PluginPointerGrant[]>("get_plugin_pointer_grants");
+}
+
+export function setPluginPointerGrant(
+  pluginId: string,
+  scope: PointerScope,
+  granted: boolean,
+): Promise<PluginPointerGrant | null> {
+  return invoke<PluginPointerGrant | null>("set_plugin_pointer_grant", { pluginId, scope, granted });
+}
+
+export function revokePluginPointerGrants(pluginId: string): Promise<boolean> {
+  return invoke<boolean>("revoke_plugin_pointer_grants", { pluginId });
+}
+
+export function getPluginPointerAudit(): Promise<PointerAuditEntry[]> {
+  return invoke<PointerAuditEntry[]>("get_plugin_pointer_audit");
+}
+
+export function getActivePointerWatchers(): Promise<ActivePointerWatcher[]> {
+  return invoke<ActivePointerWatcher[]>("get_active_pointer_watchers");
+}
+
+export function listenPluginPointerGrantsChanged(
+  handler: (grants: PluginPointerGrant[]) => void,
+): Promise<UnlistenFn> {
+  return listen<PluginPointerGrant[]>(PLUGIN_POINTER_GRANTS_CHANGED_EVENT, ({ payload }) => {
+    handler(Array.isArray(payload) ? payload : []);
+  });
+}
+
+export function listenActivePointerWatchersChanged(
+  handler: (watchers: ActivePointerWatcher[]) => void,
+): Promise<UnlistenFn> {
+  return listen<ActivePointerWatcher[]>(ACTIVE_POINTER_WATCHERS_CHANGED_EVENT, ({ payload }) => {
+    handler(Array.isArray(payload) ? payload : []);
+  });
+}

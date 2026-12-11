@@ -71,7 +71,7 @@ function cssFiles(dir, root) {
   const files = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
-    if (entry.isDirectory() && (entry.name === "node_modules" || isOtherAppDir(relative(root, full)))) continue;
+    if (entry.isDirectory() && (entry.name === "node_modules" || entry.name === "dist" || isOtherAppDir(relative(root, full)))) continue;
     if (entry.isDirectory()) files.push(...cssFiles(full, root));
     else if (entry.name.endsWith(".css")) files.push(relative(root, full).split(sep).join("/"));
   }

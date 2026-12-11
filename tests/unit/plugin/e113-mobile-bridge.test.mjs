@@ -13,7 +13,7 @@ import { createRelayServer } from "../../../packages/mobile-relay/src/relay.mjs"
 import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
 import { check, installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
-import { agentsTranscriptV1, agentsV1, approvalsV1, systemControlV1, todosV1 } from "../../../packages/plugin-services/src/index.mjs";
+import { agentsTranscriptV1, agentsV1, appearanceV1, approvalsV1, systemControlV1, todosV1 } from "../../../packages/plugin-services/src/index.mjs";
 import { DEFAULT_CONFIG, normalizeConfig } from "../../../plugins/v3/official/mobile-bridge/src/model.ts";
 import { encodeQr } from "../../../plugins/v3/official/mobile-bridge/src/qr.ts";
 
@@ -165,6 +165,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
         return { active, agentActive: false, manualActive: false, keepDisplay: false, manualExpiresAt: null, pluginHolders: [], heldByPlugin: active };
       },
     });
+    const appearance = host.ctx.services.provide(appearanceV1, { get: async () => ({ jellyfishStyle: "neon", at: 1 }), report: unused });
     await host.settle();
     assert.ok(await until(() => host.status().find((entry) => entry.id === ID)?.state === "running"));
     const call = (method, params) => host.ctx.clients.call(ID, method, params);
@@ -191,6 +192,11 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     const about = await phone.request("desktop.about");
     assert.equal(about.controlAllowed, false);
     assert.ok(about.methods.includes("approvals.decide"));
+    assert.ok(about.methods.includes("appearance.get"));
+    assert.deepEqual(await phone.request("appearance.get"), { jellyfishStyle: "neon", at: 1 });
+    const looked = new Promise((resolve) => phone.on("appearance.changed", resolve));
+    appearance.emit("changed", { jellyfishStyle: "chunky", at: 2 });
+    assert.deepEqual(await looked, { jellyfishStyle: "chunky", at: 2 });
     assert.equal((await phone.request("todos.list")).todos[0].title, "Ship E113.5");
     assert.equal((await phone.request("agents.sessions")).sessions[0].sessionId, "s1");
     assert.deepEqual(await phone.request("approvals.decide", { id: 7, decision: "deny", message: "not now" }), { accepted: true, id: 7, decision: "deny" });

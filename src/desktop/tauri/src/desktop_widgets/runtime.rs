@@ -561,6 +561,7 @@ pub(crate) fn set_enabled(
     app.run_on_main_thread(move || {
         let result = if !enabled {
             destroy_all_windows(&handle);
+            crate::plugin_kernel::plugin_windows::close_for_widget_instance(None);
             Ok(())
         } else {
             if let Ok(mut guard) = state_lock().lock() {

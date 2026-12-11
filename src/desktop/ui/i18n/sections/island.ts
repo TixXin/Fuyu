@@ -103,6 +103,11 @@ export type IslandText = {
     viewGuide: string;
     gotIt: string;
   };
+  pointerMonitor: {
+    active: (names: string) => string;
+    stopAria: string;
+    openSettingsAria: string;
+  };
   layerNotice: (shortcut: string | null) => string;
   spaceNotice: (desktop: number) => string;
   pageArrow: { previous: (page: string) => string; next: (page: string) => string };
@@ -238,6 +243,11 @@ export const zhCN: IslandText = {
     viewGuide: "查看迁移说明",
     gotIt: "知道了",
   },
+  pointerMonitor: {
+    active: (names) => `插件正在监听鼠标：${names}`,
+    stopAria: "停止并撤销该插件鼠标监听权限",
+    openSettingsAria: "打开插件权限设置",
+  },
   layerNotice: (shortcut) => (shortcut ? `岛退到窗口下面，再按 ${shortcut} 回来` : "岛退到窗口下面，点托盘图标可以叫回来"),
   spaceNotice: (desktop) => `桌面 ${desktop}`,
   pageArrow: { previous: (page) => `上一页：${page}`, next: (page) => `下一页：${page}` },
@@ -372,6 +382,11 @@ export const en: IslandText = {
     notice: (count) => `${count} old ${count === 1 ? "plugin" : "plugins"} found; official plugins moved to @fuyu/*`,
     viewGuide: "View upgrade guide",
     gotIt: "Got it",
+  },
+  pointerMonitor: {
+    active: (names) => `Pointer monitored by: ${names}`,
+    stopAria: "Stop and revoke pointer monitor access",
+    openSettingsAria: "Open plugin permission settings",
   },
   layerNotice: (shortcut) => (shortcut ? `Going behind windows; press ${shortcut} to bring it back` : "Going behind windows; the tray icon brings it back"),
   spaceNotice: (desktop) => `Desktop ${desktop}`,

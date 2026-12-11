@@ -10,6 +10,8 @@ export const zh = {
   langSystem: "跟随系统",
   langSystemHint: "和手机的系统语言一致",
   settingsJelly: "水母画风",
+  jellyDesktop: "跟随电脑",
+  jellyDesktopHint: "和电脑上的岛一样，那边换了这里也换",
   jellyVector: "矢量",
   jellyVectorHint: "原来的圆润水母",
   jellyFlat: "扁平",

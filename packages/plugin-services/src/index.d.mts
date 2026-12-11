@@ -5,6 +5,7 @@ export * from "./services/agents.mjs";
 export * from "./services/agentsControl.mjs";
 export * from "./services/agentsTranscript.mjs";
 export * from "./services/ai.mjs";
+export * from "./services/appearance.mjs";
 export * from "./services/approvals.mjs";
 export * from "./services/ask.mjs";
 export * from "./services/calendar.mjs";
@@ -23,6 +24,7 @@ export * from "./services/media.mjs";
 export * from "./services/messages.mjs";
 export * from "./services/pluginConfig.mjs";
 export * from "./services/pluginWindows.mjs";
+export * from "./services/pointerMonitor.mjs";
 export * from "./services/reminders.mjs";
 export * from "./services/screenshotActions.mjs";
 export * from "./services/search.mjs";
@@ -41,6 +43,7 @@ export declare const SERVICES: readonly [
   "agents.control/v1",
   "agents.transcript/v1",
   "ai/v1",
+  "appearance/v1",
   "approvals/v1",
   "ask/v1",
   "calendar/v1",
@@ -59,6 +62,7 @@ export declare const SERVICES: readonly [
   "messages/v1",
   "plugin-config/v1",
   "plugin-windows/v1",
+  "pointer-monitor/v1",
   "reminders/v1",
   "screenshot.actions/v1",
   "search/v1",

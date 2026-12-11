@@ -10,6 +10,7 @@ import type { CollapsedEditor } from "./useCollapsedEditor";
 import type { CollapsedLayout } from "./useCollapsedLayout";
 import { seenOnBar } from "./mirrorItemState";
 import type { MirrorFrame } from "../../../features/plugin-kernel/barMirror";
+import "./LayoutChips.css";
 import "./CollapsedLanes.css";
 
 type BarLane = "left" | "center" | "right" | "shelf";

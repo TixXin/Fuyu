@@ -3,6 +3,7 @@
   --settings-card: #1b1d22;
   --settings-card-line: rgba(var(--overlay-rgb, 255, 255, 255), 0.07);
   height: 100%;
+  overflow: clip;
   color: var(--color-page-text);
   background: var(--settings-bg);
   color-scheme: dark;

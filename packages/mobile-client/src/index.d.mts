@@ -131,6 +131,13 @@ export declare const PAIRING_TTL_MS: number;
 export declare function encodePairing(options: { desktop: DesktopInfo; endpoints: Partial<Endpoints>; token: string; expiresAt: number }): string;
 export declare function decodePairing(text: string, now?: number): { desktop: Required<DesktopInfo>; endpoints: Endpoints; token: string; expiresAt: number };
 export declare function candidatesFor(endpoints: Partial<Endpoints>): Candidate[];
+export type NetworkType = "wifi" | "cellular" | "unknown";
+export interface LastLink {
+  kind: LinkKind;
+  url?: string;
+  network?: NetworkType;
+}
+export declare function orderCandidates(candidates: Candidate[], options?: { network?: NetworkType; last?: LastLink | null }): Candidate[];
 
 export declare const DIRECT_TIMEOUT_MS: number;
 export declare const OVERALL_TIMEOUT_MS: number;

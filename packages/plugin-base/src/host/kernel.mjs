@@ -177,6 +177,31 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
         }
       }
     }
+    if (name === "pointer-monitor/v1") {
+      if (restricted || who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted") {
+        throw serviceError("forbidden", "a plugin installed by hand cannot access pointer-monitor/v1; install it from the market or trust it on the plugins page", { service: name });
+      }
+      if (who.event) {
+        if (who.window) {
+          throw serviceError("forbidden", "pointer-monitor/v1 events are only available to a plugin's host part", { service: name });
+        }
+        const isBuiltin = meta?.source === "builtin";
+        if (!isBuiltin) {
+          const declared = meta?.declared?.permissions ?? entry?.options?.permissions ?? [];
+          const needsRegion = who.event === "regionEnter" || who.event === "regionLeave";
+          const needsGlobal = who.event === "move";
+          const ok = needsRegion
+            ? declared.includes("pointer:region")
+            : needsGlobal
+              ? declared.includes("pointer:global")
+              : declared.includes("pointer:region") || declared.includes("pointer:global");
+          if (!ok) {
+            const needed = needsRegion ? "pointer:region" : needsGlobal ? "pointer:global" : "pointer:region";
+            throw serviceError("permission-undeclared", `pointer-monitor/v1 requires "${needed}" in fuyu.permissions`, { service: name, permission: needed });
+          }
+        }
+      }
+    }
     if (!EXPERIMENTAL_SERVICES.includes(name)) return;
     if (!meta || meta.source === "builtin" || (meta.declared?.experimental ?? []).includes(name)) return;
     throw serviceError("experimental-required", `${name} is experimental; add "${name}" to fuyu.experimental in package.json to use it`, { service: name });

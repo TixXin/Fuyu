@@ -17,6 +17,7 @@ export const inject = {
   "approvals/v1": { required: false },
   "todos/v1": { required: false },
   "system-control/v1": { required: false },
+  "appearance/v1": { required: false },
 };
 
 const RESTART_KEYS: (keyof BridgeConfig)[] = ["enabled", "port", "lan", "relayMode", "relayUrl"];

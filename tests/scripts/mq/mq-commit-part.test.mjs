@@ -9,7 +9,7 @@ import { commitBlock, customIndexNote } from "../../../scripts/mq/checkCommit.mj
 import { commitPart, parseArgs, repoPath } from "../../../scripts/mq/commitPart.mjs";
 import { applyHunks, buildHunks, parseRanges, splitLines, strayLines } from "../../../scripts/mq/hunks.mjs";
 
-const COMMIT_MSG_HOOK = fileURLToPath(new URL("../../../.githooks/commit-msg", import.meta.url));
+const COMMIT_MSG_HOOK = fileURLToPath(new URL("../../../scripts/githooks/commit-msg", import.meta.url));
 const MQ = fileURLToPath(new URL("../../../scripts/mq/mq.mjs", import.meta.url));
 const TEN = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n";
 

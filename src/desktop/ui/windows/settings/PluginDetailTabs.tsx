@@ -13,6 +13,7 @@ import { PluginSchemaForm } from "./PluginSchemaForm";
 import { PluginSettingsSections } from "./PluginSettingsSections";
 import { stateOf } from "./pluginServiceStatus";
 import { PluginApprovalGrantGroup } from "./PluginApprovalGrantGroup";
+import { PluginPointerGrantGroup } from "./PluginPointerGrantGroup";
 import { PluginSystemGrantGroup } from "./PluginSystemGrantGroup";
 import { PluginWindowRulesGroup } from "./PluginWindowRulesGroup";
 
@@ -90,6 +91,7 @@ export function PluginOverviewExtras({ entry }: { entry: InstalledEntry }) {
       {details ? <PluginCapabilities caps={details} /> : null}
       <PluginApprovalGrantGroup plugin={entry.plugin} title={entry.title} />
       <PluginSystemGrantGroup plugin={entry.plugin} title={entry.title} />
+      <PluginPointerGrantGroup plugin={entry.plugin} title={entry.title} />
       <PluginWindowRulesGroup plugin={entry.plugin} />
     </>
   );
