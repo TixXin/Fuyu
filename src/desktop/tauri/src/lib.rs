@@ -160,6 +160,8 @@ pub fn run() {
                 plugin_kernel::action_link::open(app, request, false);
             } else if let Some(plugin) = plugin_kernel::market_link::find_in_args(args.iter().skip(1)) {
                 plugin_kernel::market_link::open(app, plugin, false);
+            } else if let Some(link) = plugin_kernel::plugin_link::find_in_args(args.iter().skip(1)) {
+                plugin_kernel::plugin_link::open(app, link);
             } else {
                 tray_visibility::reopen(app);
             }
@@ -316,7 +318,12 @@ pub fn run() {
             } else {
                 None
             };
-            let has_startup_link = startup_package.is_some() || startup_action.is_some() || startup_market.is_some();
+            let startup_plugin_link = if startup_package.is_none() && startup_action.is_none() && startup_market.is_none() {
+                plugin_kernel::plugin_link::find_in_args(std::env::args().skip(1))
+            } else {
+                None
+            };
+            let has_startup_link = startup_package.is_some() || startup_action.is_some() || startup_market.is_some() || startup_plugin_link.is_some();
             let defer = startup_trace::should_defer_startup();
             let immediate_plugin_host = startup_trace::should_start_plugin_host_immediately(has_startup_link, defer);
             if immediate_plugin_host {
@@ -335,6 +342,8 @@ pub fn run() {
                 plugin_kernel::action_link::open(app.handle(), request, true);
             } else if let Some(plugin) = startup_market {
                 plugin_kernel::market_link::open(app.handle(), plugin, true);
+            } else if let Some(link) = startup_plugin_link {
+                plugin_kernel::plugin_link::open(app.handle(), link);
             }
             if defer {
                 let deferred_app = app.handle().clone();
@@ -440,6 +449,7 @@ pub fn run() {
                 tauri::RunEvent::Opened { urls } => {
                     let rest = plugin_kernel::package_open::open_opened_urls(_app, &urls);
                     let rest = plugin_kernel::action_link::open_opened_urls(_app, &rest);
+                    let rest = plugin_kernel::plugin_link::open_opened_urls(_app, &rest);
                     if !rest.is_empty() {
                         plugin_kernel::market_link::open_opened_urls(_app, &rest);
                     }

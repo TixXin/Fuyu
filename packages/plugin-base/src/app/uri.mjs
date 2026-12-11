@@ -1,13 +1,16 @@
 import { pluginId } from "../host/clients.mjs";
 import { installInjectableAccessor } from "../host/owner.mjs";
+import { SOURCE } from "../host/sources.mjs";
 
 export const PLUGIN_URI_PREFIX = "fuyu://plugin/";
+export const PLUGIN_URI_OPEN = "uriOpen";
+const MAX_URL_LENGTH = 2048;
 
 const SEGMENT = /^[a-z0-9][a-z0-9._-]*$/;
 const PATH = /^[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)*$/;
 
 export function parsePluginUri(url) {
-  if (typeof url !== "string" || !url.startsWith(PLUGIN_URI_PREFIX)) return null;
+  if (typeof url !== "string" || url.length > MAX_URL_LENGTH || !url.startsWith(PLUGIN_URI_PREFIX)) return null;
   let parsed;
   try {
     parsed = new URL(url);
@@ -22,11 +25,14 @@ export function parsePluginUri(url) {
 }
 
 export class PluginUriRouter {
-  constructor() {
+  constructor({ activation = null } = {}) {
+    this.activation = activation;
+    this.ctx = null;
     this.listeners = new Map();
   }
 
   install(ctx) {
+    this.ctx = ctx;
     const router = this;
     const unaccess = installInjectableAccessor(ctx, "uri", function () {
       const caller = this;
@@ -39,6 +45,31 @@ export class PluginUriRouter {
       });
     });
     return () => void unaccess();
+  }
+
+  attach(rpc) {
+    rpc.handle(PLUGIN_URI_OPEN, (params) => this.handle(params));
+  }
+
+  target(url) {
+    const parsed = parsePluginUri(url);
+    if (!parsed) return { status: "bad-link" };
+    const entry = this.ctx?.loader ? [...this.ctx.loader.entries()].find((item) => item.options?.id === parsed.plugin) : null;
+    const meta = entry?.options?.[SOURCE] ?? null;
+    if (!entry || meta?.rejected?.missing) return { status: "not-installed", plugin: parsed.plugin };
+    const displayName = meta?.displayName ?? null;
+    if (entry.options.disabled === true) return { status: "disabled", plugin: parsed.plugin, displayName };
+    if (meta?.rejected) return { status: "unavailable", plugin: parsed.plugin, displayName };
+    return { status: "ok", plugin: parsed.plugin, displayName, path: parsed.path };
+  }
+
+  async handle(params) {
+    const url = params?.url;
+    const target = this.target(url);
+    if (target.status !== "ok" || params?.check === true) return target;
+    await this.activation?.forUri(target.plugin, target.path);
+    const { delivered } = await this.open(url);
+    return { ...target, status: delivered > 0 ? "delivered" : "not-listening", delivered };
   }
 
   listen(plugin, listener) {

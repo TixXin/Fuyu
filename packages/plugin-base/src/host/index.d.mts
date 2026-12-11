@@ -144,7 +144,7 @@ export interface HostExtensionInstance {
 
 export interface HostExtension {
   name: string;
-  create(context: { dir: string; dataRoot: string; services: ServiceHub; usage: unknown }): HostExtensionInstance;
+  create(context: { dir: string; dataRoot: string; services: ServiceHub; usage: unknown; activation: unknown }): HostExtensionInstance;
 }
 
 export interface HostClock {
