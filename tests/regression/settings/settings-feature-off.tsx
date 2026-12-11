@@ -11,6 +11,7 @@ import { FEATURE_PAGES, entryOf, sidebarItemOf, type SettingsCategory } from "..
 import { SETTINGS_FOCUS_STORAGE_KEY, requestSettingsFocus } from "../../../src/desktop/ui/windows/settings/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { mockBuiltinPlugins } from "../shared/settingsMocks";
+import { until } from "../shared/pollUntil";
 import { checkReadLanguages } from "./settings-read-languages";
 import { checkReasoningEffort } from "./settings-reasoning-effort";
 
@@ -47,10 +48,11 @@ const click = (selector: string) => act(async () => { element<HTMLElement>(selec
 const listed = () => [...document.querySelectorAll<HTMLElement>(".settings-sidebar__item[data-category]")].map((item) => item.dataset.category!);
 const active = () => document.querySelector<HTMLElement>(".settings-sidebar__item--active")?.dataset.category;
 const tabs = () => [...document.querySelectorAll<HTMLElement>(".settings-tabs__tab")].map((tab) => tab.dataset.tab!);
+const pageShown = () => until(() => document.querySelector(".editor-panel")?.firstElementChild);
 const openPage = async (page: SettingsCategory) => {
   await click(`.settings-sidebar__item[data-category='${sidebarItemOf(page)}']`);
   if (entryOf(page)) await click(`.settings-tabs__tab[data-tab='${page}']`);
-  await wait(40);
+  await pageShown();
 };
 const overviewSwitch = (feature: string) => `.settings-overview__feature[data-feature='${feature}'] input[role='switch']`;
 const stored = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as Record<string, unknown>;
@@ -72,7 +74,7 @@ try {
     await click(`.settings-sidebar__item[data-category='${item}']`);
     for (const tab of tabs().length ? tabs() : [item]) {
       if (tab !== item) await click(`.settings-tabs__tab[data-tab='${tab}']`);
-      await wait(40);
+      check(await pageShown(), `The ${tab} page renders before its header is checked`);
       if (document.querySelector(".feature-header input, .feature-off")) withSwitch.push(tab);
     }
   }

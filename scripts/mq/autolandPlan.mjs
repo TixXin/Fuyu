@@ -1,5 +1,5 @@
 export const DEFAULTS = { maxAgeMinutes: 60, maxCommits: 10 };
-export const PROTECTED = /^(\.github\/|scripts\/(mq|heavy|release|gate)\/)|(^|\/)capabilities\//;
+export const PROTECTED = /^(\.github\/|scripts\/(mq|heavy|release|gate|githooks)\/)|(^|\/)capabilities\//;
 export const RUST = /^src\/desktop\/tauri\//;
 const HOLD = /等[^。；，,]*修完/;
 

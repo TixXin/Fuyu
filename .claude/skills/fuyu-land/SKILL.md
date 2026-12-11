@@ -24,7 +24,7 @@ Mac 上 launchd 每 30 分钟跑一次 `pnpm mq:autoland`，到了门槛就按�
 ## 顺序
 
 1. **开工就记时间**（`date`），日志要算从开始验证到合入的用时。
-2. `pnpm mq:pending` 看这一批。`git diff --stat origin/main..<提交> -- .github scripts/mq scripts/heavy scripts/release scripts/gate src/desktop/tauri '**/capabilities/**'` 判断要不要先验：这些路径有改动，或者要发版，就先 `pnpm mq:verify <提交>`，否则直接 `--unverified`。受保护路径先读 diff 再推（用户定）。
+2. `pnpm mq:pending` 看这一批。`git diff --stat origin/main..<提交> -- .github scripts/mq scripts/heavy scripts/release scripts/gate scripts/githooks src/desktop/tauri '**/capabilities/**'` 判断要不要先验：这些路径有改动，或者要发版，就先 `pnpm mq:verify <提交>`，否则直接 `--unverified`。受保护路径先读 diff 再推（用户定）。
 3. land 前看 `docs/architecture/plugins/v3-progress.md`「当前状态」那行加粗字，有「等某某修完」先问总管。
 4. `mq:verify` 要 15–40 分钟：放后台跑并把输出写进文件，前台用 `until grep -q "EXIT " <日志>; do sleep 20; done` 等，Bash 单次上限是 10 分钟，到点再接着等，不结束回合（每结束一个回合都会叫醒派活的会话）。
 5. 挂了按下一节查；修好后只重跑挂项（`--only <项,项>`，**逗号分隔**，写成空格会被当成第二个提交号而报错）。挂点修不了、PR 卡超过半小时，`--upto` 到挂点之前先合（land.md「先合入前面的提交」）。

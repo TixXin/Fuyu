@@ -48,7 +48,7 @@ test("a bold 等…修完 line under 当前状态 holds the batch; other section
 test("Rust batches are verified first, protected paths are verified and left for review", () => {
   assert.deepEqual(batchKind(["src/desktop/ui/App.tsx", "docs/a.md"]), { verify: false, review: false, protectedFiles: [] });
   assert.deepEqual(batchKind(["src/desktop/tauri/src/lib.rs"]), { verify: true, review: false, protectedFiles: [] });
-  for (const file of [".github/workflows/ci.yml", "scripts/mq/land.mjs", "scripts/heavy/heavy.mjs", "scripts/release/x.mjs", "scripts/gate/gate.mjs", "src/desktop/tauri/capabilities/default.json"]) {
+  for (const file of [".github/workflows/ci.yml", "scripts/mq/land.mjs", "scripts/heavy/heavy.mjs", "scripts/release/x.mjs", "scripts/gate/gate.mjs", "scripts/githooks/pre-push", "src/desktop/tauri/capabilities/default.json"]) {
     assert.deepEqual(batchKind([file]), { verify: true, review: true, protectedFiles: [file] }, file);
   }
   assert.equal(batchKind(["scripts/mqx/a.mjs"]).review, false);

@@ -43,9 +43,13 @@ fn color_hex(colorref: u32) -> String {
     format!("#{red:02x}{green:02x}{blue:02x}")
 }
 
-fn transcoded_wallpaper() -> Option<PathBuf> {
+fn themes_folder() -> Option<PathBuf> {
     let app_data = std::env::var_os("APPDATA")?;
-    Some(PathBuf::from(app_data).join(r"Microsoft\Windows\Themes\TranscodedWallpaper"))
+    Some(PathBuf::from(app_data).join(r"Microsoft\Windows\Themes"))
+}
+
+fn transcoded_wallpaper() -> Option<PathBuf> {
+    themes_folder().map(|folder| folder.join("TranscodedWallpaper"))
 }
 
 fn assemble(desktop: DesktopWallpapers, fallback: Option<PathBuf>) -> Wallpapers {
@@ -90,7 +94,7 @@ fn announce_change() {
 #[tauri::command]
 pub async fn get_wallpapers(app: AppHandle) -> Option<Wallpapers> {
     if APP.set(app).is_ok() {
-        let _ = watch_changes(announce_change);
+        let _ = watch_changes(announce_change, themes_folder());
     }
     tauri::async_runtime::spawn_blocking(|| desktop_wallpapers().ok().map(|desktop| assemble(desktop, transcoded_wallpaper())))
         .await

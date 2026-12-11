@@ -13,7 +13,7 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 推手每攒到几个提交、或者有会话报了提交号就推一次：
 
 1. `pnpm mq:sync`，再 `pnpm mq:pending` 看这一批有哪些提交。
-2. 常规改动直接 `pnpm mq:land --yes --unverified --upto <这一批最后一个提交> --body <文件>`，靠 PR 的 CI 把关。这一批改了 Rust、Tauri 命令、窗口、托盘、注册表或受保护路径（`.github`、`scripts/mq|heavy|release|gate`、capabilities）时，先 `pnpm mq:verify <提交>`，过了再 land（不加 `--unverified`）；受保护路径的 PR 等总管读过 diff 再开自动合并。
+2. 常规改动直接 `pnpm mq:land --yes --unverified --upto <这一批最后一个提交> --body <文件>`，靠 PR 的 CI 把关。这一批改了 Rust、Tauri 命令、窗口、托盘、注册表或受保护路径（`.github`、`scripts/mq|heavy|release|gate|githooks`、capabilities）时，先 `pnpm mq:verify <提交>`，过了再 land（不加 `--unverified`）；受保护路径的 PR 等总管读过 diff 再开自动合并。
 3. `pnpm mq:wait` 在前台等合入（不放后台后结束回合）。CI 挂了：能当场修的修好提交后再推；修不了的按下一节 `--upto` 先把挂点之前的合进去，挂点找提交的作者会话修。
 4. 合入后对每个任务的 issue：作者会话已经写过完成回复的，核对后 `gh issue close`；没写的补一条再关。最后跑 `pnpm progress`，「任务已完成、issue 还开着」里应该没有这一批的编号。
 
@@ -24,7 +24,7 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 1. `~/.fuyu-dispatch/land-alert.json` 还在就什么都不做（报警没处理完不重复验证、不重复推）；本机已有 `mq:verify`、`mq:land` 或另一个 autoland 在跑（看 `.git` 里的锁文件）也退出。
 2. 本地 `main` 领先 `origin/main` 的非合并提交里，最早的等了 60 分钟以上、或者攒到 10 个以上才动（`--max-age <分钟>`、`--max-commits <个数>` 可改），不到就安静退出。这一批碰了受保护路径或改了 `src/desktop/tauri`（要先验的批次）不等这两个门槛，下一轮就开始验：验证本身要 20–40 分钟，再攒只会更慢。
 3. `v3-progress.md`「当前状态」的加粗行里有「等…修完」：不推，写一行 `selfcheck.log` 并发一个系统通知（同一批只通知一次）。
-4. 常规改动：`mq:land --yes --unverified --upto <最新提交>`，正文按提交自动生成，再前台 `mq:wait`。改了 `src/desktop/tauri`：先 `mq:verify <提交>`，过了再推。碰了受保护路径（`.github`、`scripts/mq|heavy|release|gate`、capabilities）：开始验证时就走第 7 步的叫醒链路给推手发「请审 diff」（受保护文件清单、`git diff` 命令、开始时间、日志路径；不写报警文件），让人审和验证并行；验过也不推，再写 `kind: "review"` 报警，带 `startedAt`、`waitMinutes`、`verifyMinutes`，推手推完照抄进 land-log（「等待」写 `waitMinutes`，「用时」从 `startedAt` 算到合入）。
+4. 常规改动：`mq:land --yes --unverified --upto <最新提交>`，正文按提交自动生成，再前台 `mq:wait`。改了 `src/desktop/tauri`：先 `mq:verify <提交>`，过了再推。碰了受保护路径（`.github`、`scripts/mq|heavy|release|gate|githooks`、capabilities）：开始验证时就走第 7 步的叫醒链路给推手发「请审 diff」（受保护文件清单、`git diff` 命令、开始时间、日志路径；不写报警文件），让人审和验证并行；验过也不推，再写 `kind: "review"` 报警，带 `startedAt`、`waitMinutes`、`verifyMinutes`，推手推完照抄进 land-log（「等待」写 `waitMinutes`，「用时」从 `startedAt` 算到合入）。
 5. 合入后：`mq:wait` 列出的还开着的 issue，gh 当前账号写过完成回复的（含「已完成」「修好」或提交号）就 `gh issue close`，没写的只通知；往 [land-log.md](land-log.md) 表头下插一行，不提交，跟下一批一起带。
 6. 挂了或卡住（验证没过、推不上去、CI 挂、冲突、某一步超过时限）：不修、不重试，写 `~/.fuyu-dispatch/land-alert.json`（`at`、`kind`、`summary`、`pr`、`failed`、`batch`、`commits`、`log`、`file`）、`selfcheck.log` 一行和 land-log 一行故障（写明这一批到哪个提交），发系统通知，并叫醒推手会话。CI 挂了先不自动 `--upto` 截一刀，日志攒够了再定。
 7. 叫醒推手（`scripts/mq/autolandWake.mjs`）依次试三步，前一步成了就停，`selfcheck.log` 写明走的哪一步、前面为什么没成：

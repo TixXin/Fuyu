@@ -1,11 +1,14 @@
 import type { MarketCatalogBundle, MarketCatalogPlugin, MarketCurationTier, MarketInstallProgress, MarketLocalizedText, MarketPluginKind, MarketVersionCandidate } from "@fuyu/plugin-services";
 import type { PluginCapabilityKind, PluginMarketScope, PluginMarketSort, PluginMarketSurface, SettingsPluginMarketText } from "../../i18n/sections/settings/pluginMarket";
+import { pluginAbilities, type PluginInjectList } from "./pluginAbilities.ts";
 import { marketActionCandidate } from "./pluginRowStatus.ts";
 
 export interface PluginCapabilities {
   network: readonly string[];
   nodeApis: readonly string[];
   replaces: readonly string[];
+  inject?: PluginInjectList | null;
+  permissions?: readonly string[] | null;
 }
 
 export interface CapabilityItem {
@@ -147,7 +150,10 @@ export function capabilityItems(caps: PluginCapabilities): CapabilityItem[] {
   const add = (kind: PluginCapabilityKind, detail: string[], sensitive: boolean) => {
     if (detail.length > 0) items.push({ kind, detail, sensitive });
   };
+  const abilities = pluginAbilities(caps.inject, caps.permissions);
   add("replaces", [...caps.replaces], true);
+  add("reads", abilities.reads, true);
+  add("controls", abilities.controls, true);
   add("network", [...caps.network], false);
   add("runPrograms", pick(RUN_PROGRAMS), true);
   add("files", pick(FILES), true);

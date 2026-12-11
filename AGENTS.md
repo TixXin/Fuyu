@@ -33,7 +33,7 @@
 
 - **开发中不跑全量**（用户定）：`pnpm test`、`pnpm check`、`pnpm verify`、全量 `pnpm test:regression`、`pnpm build`、`pnpm build:exe`、`cargo test`、`pnpm mq:try` 交给 PR 的 CI 或推手的 `mq:verify` 跑，除非用户点名。
 - **例外：提交前跑 `pnpm test:changed`**（用户定）：按覆盖率表 / import 关系只跑碰到的回归页、单元测试与 Rust 模块；挂了当场修，断言随新行为改的写进提交说明。
-- **常规改动靠 PR 的 CI 把关**（用户定）：推手用 `pnpm mq:land --yes --unverified --upto <提交>` 推，不先跑本地全量验证。这一批改了 Rust、Tauri 命令、窗口、托盘、注册表或受保护路径（`.github`、`scripts/mq|heavy|release|gate`、capabilities），或者是发版时，才先跑 `pnpm mq:verify`（在 `../Fuyu-verify` 跑 `pnpm verify`、回归页、`build:exe` 与 try CI；挂了修好再验，可 `--only <项>`、`--pages <词…>` 重跑挂项）。本地验证一台只能排一个、一次 20–40 分钟，是合入卡住的主因。
+- **常规改动靠 PR 的 CI 把关**（用户定）：推手用 `pnpm mq:land --yes --unverified --upto <提交>` 推，不先跑本地全量验证。这一批改了 Rust、Tauri 命令、窗口、托盘、注册表或受保护路径（`.github`、`scripts/mq|heavy|release|gate|githooks`、capabilities），或者是发版时，才先跑 `pnpm mq:verify`（在 `../Fuyu-verify` 跑 `pnpm verify`、回归页、`build:exe` 与 try CI；挂了修好再验，可 `--only <项>`、`--pages <词…>` 重跑挂项）。本地验证一台只能排一个、一次 20–40 分钟，是合入卡住的主因。
 - **等结果在前台等**：等 `pnpm heavy`、CI、`mq:wait` 时用前台命令或 Monitor 等到出结果，不放后台后结束回合；每结束一个回合都会叫醒派活的会话，白耗额度。
 - **推时修了别的会话的提交**，用 SendMessage 告知对方改了什么、为什么（找不到就 `pnpm tasks note <任务> "<内容>"`）。
 - 写/改测试、用 `--update-snapshots` 或测试失败/抖动时，先加载 `fuyu-testing` skill。不得因构建耗时跳过必要验证，受阻须如实报告。

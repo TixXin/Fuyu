@@ -23,7 +23,7 @@ function tempDir() {
   return dir;
 }
 
-function makeBuiltPackage({ name = "@ann/hello", version = "1.0.0", replaces = [], engines = ">=0.4.0 <1.0.0" } = {}) {
+function makeBuiltPackage({ name = "@ann/hello", version = "1.0.0", replaces = [], engines = ">=0.4.0 <1.0.0", fuyu = {} } = {}) {
   const manifest = {
     name,
     version,
@@ -43,6 +43,7 @@ function makeBuiltPackage({ name = "@ann/hello", version = "1.0.0", replaces = [
       nodeApis: ["os"],
       ...(replaces.length ? { provides: replaces, replaces } : {}),
       builtWith: "2.0.0",
+      ...fuyu,
     },
   };
   return packFiles([
@@ -59,6 +60,16 @@ test("manual installation is refused by default and allowed when allowManual is 
   assert.equal(inspected.id, "@ann/hello");
   assert.equal(inspected.confirmation.unreviewed, true);
   assert.deepEqual(inspected.confirmation.nodeApis, ["os"]);
+});
+
+test("the install confirmation carries the services a package injects and the abilities it declares", () => {
+  const { zip } = makeBuiltPackage({ fuyu: { inject: { required: ["clipboard/v1"], optional: ["system-context/v1"] }, permissions: ["system:read", "system:audio"] } });
+  const { confirmation } = inspectPackage(zip, { source: "manual", allowManual: true });
+  assert.deepEqual(confirmation.inject, { required: ["clipboard/v1"], optional: ["system-context/v1"] });
+  assert.deepEqual(confirmation.permissions, ["system:read", "system:audio"]);
+  const bare = inspectPackage(makeBuiltPackage().zip, { source: "manual", allowManual: true }).confirmation;
+  assert.deepEqual(bare.inject, { required: [], optional: [] });
+  assert.deepEqual(bare.permissions, []);
 });
 
 test("a beta app build installs a package whose engine range is older", () => {

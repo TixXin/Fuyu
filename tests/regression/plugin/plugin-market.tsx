@@ -238,13 +238,17 @@ try {
   const confirm = await view("confirm", zh ? "安装确认（第一次信任发布者）" : "Install (first plugin from a publisher)", { initialScope: "all" });
   await click(card(confirm.stage, "@ryo/clip-sync")?.querySelector("[data-action='market-install']"));
   const first = await modal("[data-install-modal='@ryo/clip-sync']");
-  check(first.querySelector("[data-callout='first']") && first.querySelector("[data-callout='fresh']") && first.querySelector("[data-install-note]") && !first.querySelector("[data-capability]"), "Installing a first plugin from a publisher explains the trust and the waiting period, with one honest line instead of a list of abilities");
+  check(first.querySelector("[data-callout='first']") && first.querySelector("[data-callout='fresh']") && first.querySelector("[data-install-note]"), "Installing a first plugin from a publisher explains the trust and the waiting period");
+  const sees = first.querySelector("[data-capability='reads']")?.textContent ?? "";
+  const acts = first.querySelector("[data-capability='controls']")?.textContent ?? "";
+  check(sees.includes(text.capabilities.abilities.app) && sees.includes(text.capabilities.abilities.clipboard) && acts.includes(text.capabilities.abilities.paste) && first.querySelector("[data-capability='network']")?.textContent!.includes("relay.clipsync.dev") && first.querySelector("[data-capability='files']"), "and lists in plain words what the plugin can see, what it can do for you, where it connects and that it reads and writes files");
   check(!/权限|permission/i.test(first.textContent ?? ""), "and never talks about permissions");
   check(first.querySelector("[data-action='confirm-install']")?.textContent === text.confirm.confirmTrust, "and the button says you trust the publisher");
 
   const narrowConfirm = await view("confirm-narrow", zh ? "安装确认（窄窗口）" : "Install (narrow window)", { initialScope: "all" }, true);
   await click(card(narrowConfirm.stage, "@ryo/clip-sync")?.querySelector("[data-action='market-install']"));
-  await modal("[data-stage='confirm-narrow'] [data-install-modal='@ryo/clip-sync']");
+  const narrowFirst = await modal("[data-stage='confirm-narrow'] [data-install-modal='@ryo/clip-sync']");
+  check([...narrowFirst.querySelectorAll<HTMLElement>("[data-capability]")].every((row) => row.scrollWidth <= row.clientWidth), "In a narrow window the list of abilities wraps instead of running off the side");
 
   market.details["@fuyu/github-notify"] = { ...RSS_DETAILS, name: "@fuyu/github-notify", installedVersion: "2.0.1", latestVersion: "2.1.0", changelog: "# Changelog\n\n## 2.1.0\n\n- CI 失败的提醒不再重复弹出。\n\n## 2.0.1\n\n- 已经装过的旧说明。\n" };
   const update = await view("update", zh ? "更新确认" : "Update");

@@ -44,7 +44,7 @@ export const MARKET_PLUGINS: MarketCatalogPlugin[] = [
   plugin("@lin-dev/pomo-stats", ["专注统计", "Focus stats"], ["统计每天的番茄钟和专注时长，周日给你一份小结", "Tracks daily pomodoros and focus time, with a recap every Sunday"], ["productivity", "todos"],
     { ...installed("0.4.2"), manual: candidate("0.5.0", "2026-11-15", { trustChange: "unendorsed-key" }, { trustChange: "unendorsed-key", provides: ["focus-stats/v1"] }) }),
   plugin("@ryo/clip-sync", ["剪贴板跨设备", "Clipboard sync"], ["在两台电脑之间同步剪贴板，端到端加密", "Syncs the clipboard between two computers, end-to-end encrypted"], ["productivity"],
-    { install: candidate("1.1.0", "2026-11-18", { fresh: true }, { network: ["relay.clipsync.dev"], nodeApis: ["node:fs", "node:crypto"], slots: ["collapsed.right/v1"], requiredPlugins: ["@fuyu/devices"] }) }),
+    { install: candidate("1.1.0", "2026-11-18", { fresh: true }, { network: ["relay.clipsync.dev"], nodeApis: ["node:fs", "node:crypto"], inject: { required: ["clipboard/v1", "messages/v1"], optional: ["system-context/v1"] }, permissions: [], slots: ["collapsed.right/v1"], requiredPlugins: ["@fuyu/devices"] }) }),
   plugin("@tara/linear", ["Linear 任务", "Linear issues"], ["把分给你的 Linear 任务同步进待办，状态变了在岛上提醒", "Syncs Linear issues assigned to you into to-dos and alerts you on status changes"], ["developer", "todos"],
     { install: candidate("0.6.0", "2026-11-05", {}, { network: ["api.linear.app"], provides: ["linear/v1"] }) }),
   plugin("@nori/focus-sounds", ["白噪音", "Focus sounds"], ["雨声、咖啡馆、篝火，专注时在岛上点一下就放", "Rain, café and campfire sounds, one click on the island while you focus"], ["productivity", "media"],
