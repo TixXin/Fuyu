@@ -52,6 +52,7 @@ export function PluginMarketDetailTabBody({ tab, details, fallback }: {
           <li key={version.version} className="market-list__row" data-market-version={version.version}>
             <span className="market-list__main">
               <b>{`v${version.version}`}</b>
+              {version.prerelease ? <span className="plugin-badge">{copy.beta.tag}</span> : null}
               {version.reviewed ? <span className="plugin-badge market-badge--ok">{copy.reviewed}</span> : null}
               {version.urgent ? <span className="plugin-badge plugin-badge--warn">{copy.urgent}</span> : null}
               {details.installedVersion === version.version ? <span className="plugin-badge">{copy.current}</span> : null}

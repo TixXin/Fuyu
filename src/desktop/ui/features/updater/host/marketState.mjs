@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { emptyRevocations } from "../../../../../../packages/plugin-market/src/index.mjs";
 import { normalizeAutoUpdated } from "./marketAutoUpdated.mjs";
+import { normalizeBeta } from "./marketBeta.mjs";
 
 export const STATE_FILE = "market-state.json";
 
@@ -52,7 +53,7 @@ export function normalizeRevokedDisabled(raw) {
 
 export function readState(dataDir) {
   const statePath = join(dataDir, STATE_FILE);
-  const empty = () => ({ manualAllowed: false, lastIndexSerial: null, revocations: emptyRevocations(), trustedAuthors: {}, manualSignatures: {}, revokedDisabled: {}, updatedAt: null, lastError: null, revocationWarning: null, lastSource: null, autoUpdated: null });
+  const empty = () => ({ manualAllowed: false, lastIndexSerial: null, revocations: emptyRevocations(), trustedAuthors: {}, manualSignatures: {}, revokedDisabled: {}, updatedAt: null, lastError: null, revocationWarning: null, lastSource: null, autoUpdated: null, beta: {} });
   if (!existsSync(statePath)) return empty();
   try {
     const raw = JSON.parse(readFileSync(statePath, "utf8"));
@@ -68,6 +69,7 @@ export function readState(dataDir) {
       revocationWarning: typeof raw?.revocationWarning === "string" ? raw.revocationWarning : null,
       lastSource: normalizeLastSource(raw?.lastSource),
       autoUpdated: normalizeAutoUpdated(raw?.autoUpdated),
+      beta: normalizeBeta(raw?.beta),
     };
   } catch {
     return empty();

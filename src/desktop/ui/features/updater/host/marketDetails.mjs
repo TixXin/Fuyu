@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PACKAGES_SUBDIR } from "../../../../../../packages/plugin-cli/src/installer.mjs";
-import { compareVersions, selectVersions } from "../../../../../../packages/plugin-market/src/index.mjs";
+import { compareVersions, isPrerelease, selectVersions } from "../../../../../../packages/plugin-market/src/index.mjs";
+import { betaOf } from "./marketBeta.mjs";
 import { docHashes, fetchFirstRemoteDoc } from "./marketDocs.mjs";
 import { tryEntryOf } from "./marketTry.mjs";
 import { createMarketDownloader } from "./marketSources.mjs";
@@ -255,7 +256,7 @@ export async function getMarketPluginDetails(params, context) {
     ? [...pluginEntry.versions].sort((a, b) => compareVersions(b.version, a.version))
     : [];
   const selected = pluginEntry
-    ? selectVersions(pluginEntry, { fuyuVersion: appVersion, platform, now, installed: null, revocations: state.revocations })
+    ? selectVersions(pluginEntry, { fuyuVersion: appVersion, platform, now, installed: null, revocations: state.revocations, prerelease: betaOf(state, name) })
     : null;
   const latestEntry = selected?.manual?.entry ?? selected?.install?.entry ?? sortedVersions[0] ?? null;
   const entryManifest = isObject(latestEntry?.manifest) ? latestEntry.manifest : null;
@@ -297,6 +298,7 @@ export async function getMarketPluginDetails(params, context) {
       size: typeof entry.size === "number" ? entry.size : null,
       reviewed: Boolean(entry.reviewedAt || entry.reviewed === true),
       urgent: Boolean(entry.urgent),
+      prerelease: isPrerelease(entry.version),
       enginesFuyu: typeof entry.engines?.fuyu === "string" ? entry.engines.fuyu : null,
     }))
     : localPkg

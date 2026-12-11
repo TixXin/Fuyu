@@ -10,6 +10,7 @@ import {
   verifyVersionSignature,
 } from "../../../../../../packages/plugin-market/src/index.mjs";
 import { PACKAGES_SUBDIR } from "../../../../../../packages/plugin-cli/src/installer.mjs";
+import { betaOf, betaView } from "./marketBeta.mjs";
 import { bundleViews } from "./marketBundles.mjs";
 import { newCapabilities, capabilitiesOf } from "./marketCapabilities.mjs";
 import { firstPublishedAt, marketSince, packageIcon, packageReach, pluginCuration, pluginDesktopWidgets, pluginIcon, pluginKeywords, pluginKind, pluginScreenshots, pluginStats } from "./marketListing.mjs";
@@ -307,7 +308,10 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
     const inst = installedById.get(plugin.name) ?? null;
     const official = plugin.publisher?.official === true;
     const pin = inst ? resolvePinnedAuthor(plugin, inst.version, state.trustedAuthors) : null;
-    const selected = selectVersions(plugin, { fuyuVersion: appVersion, platform, now, installed: inst?.version ?? null, revocations: state.revocations });
+    const betaSubscribed = betaOf(state, plugin.name);
+    const selectOptions = { fuyuVersion: appVersion, platform, now, installed: inst?.version ?? null, revocations: state.revocations };
+    const selected = selectVersions(plugin, { ...selectOptions, prerelease: betaSubscribed });
+    const beta = betaView(plugin, selected, selectOptions, betaSubscribed);
     const metaFor = (item) => {
       if (!item?.entry) return {};
       const isUpgrade = Boolean(inst) && compareVersions(item.entry.version, inst.version) > 0;
@@ -337,6 +341,7 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
       ...(desktopWidgets ? { desktopWidgets } : {}),
       ...(curation ? { curation } : {}),
       ...(stats ? { stats } : {}),
+      beta,
       publisher: { github: String(plugin.publisher?.github ?? ""), official },
       displayName: isObject(manifest.displayName) ? manifest.displayName : { "zh-CN": plugin.name, en: plugin.name },
       description: isObject(manifest.description) ? manifest.description : { "zh-CN": "", en: "" },

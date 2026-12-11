@@ -22,12 +22,13 @@ import { reviewSources } from "./review.mjs";
 import { openInBrowser, preview } from "./preview.mjs";
 import { servePreview } from "./preview/serve.mjs";
 import { shots } from "./shots.mjs";
+import { STATS_COMMAND } from "./stats/command.mjs";
 import { matrixCommand } from "./shots/matrix.mjs";
 import { signCommitAt, signPackageFile } from "./sign.mjs";
 import { TEST_COMMAND } from "./testing/command.mjs";
 import { UPGRADE_COMMAND } from "./upgrade/command.mjs";
 
-const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, diag: DIAG_COMMAND, test: TEST_COMMAND, upgrade: UPGRADE_COMMAND, ...APP_ONLY };
+const APP_COMMANDS = { publish: PUBLISH_COMMAND, logs: LOGS_COMMAND, data: DATA_COMMAND, diag: DIAG_COMMAND, test: TEST_COMMAND, upgrade: UPGRADE_COMMAND, stats: STATS_COMMAND, ...APP_ONLY };
 
 Object.assign(APP_COMMANDS, { call: CALL_COMMAND, emit: EMIT_COMMAND, trigger: TRIGGER_COMMAND });
 Object.assign(APP_COMMANDS, { reload: RELOAD_COMMAND, "dev-mcp": DEV_MCP_COMMAND });
@@ -346,7 +347,7 @@ const commands = {
 
 export async function run(argv, io = {}) {
   const env = io.env ?? process.env;
-  const context = { stdin: io.stdin ?? process.stdin, stdout: io.stdout ?? process.stdout, stderr: io.stderr ?? process.stderr, cwd: io.cwd ?? process.cwd(), env, github: io.github };
+  const context = { stdin: io.stdin ?? process.stdin, stdout: io.stdout ?? process.stdout, stderr: io.stderr ?? process.stderr, cwd: io.cwd ?? process.cwd(), env, github: io.github, fetch: io.fetch };
   const out = createOutput(context, context.cwd);
   const [command = "help", ...rest] = argv;
   if (command === "help" || command === "--help" || command === "-h") {

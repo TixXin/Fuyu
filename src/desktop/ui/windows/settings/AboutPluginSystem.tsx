@@ -6,6 +6,7 @@ import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugin
 import { useTranslation } from "../../i18n";
 import { AboutPluginBuild } from "./AboutPluginBuild";
 import type { SettingsCategory } from "./categories";
+import { PluginErrorReports } from "./PluginErrorReports";
 import { isExternalPlugin } from "./pluginDisplay";
 import { usePluginHostEnabled, usePluginHostStatus, type PluginHostConnector, type PluginHostView } from "./usePluginHostStatus";
 import "./AboutPluginSystem.css";
@@ -116,6 +117,7 @@ export function AboutPluginSystemView({ view, hostOff = false, builtins, onOpenP
         <Point Icon={ShieldAlert} tone="warn" title={text.trust.same.title}>{text.trust.same.body}</Point>
         <Point Icon={ShieldCheck} tone="mint" title={text.trust.guard.title}>{text.trust.guard.body}</Point>
       </SettingsGroup>
+      {hostOff ? null : <PluginErrorReports />}
     </>
   );
 }

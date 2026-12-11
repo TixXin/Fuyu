@@ -1,6 +1,7 @@
 import { compareVersions, revocationOf, selectVersions, verifyVersionSignature } from "../../../../../../packages/plugin-market/src/index.mjs";
 import { commitStaged, discardStaged, stagePackage } from "../../../../../../packages/plugin-cli/src/installer.mjs";
 import { sha256Hex } from "../../../../../../packages/plugin-manifest/src/index.mjs";
+import { betaOf } from "./marketBeta.mjs";
 import { newCapabilities, capabilitiesOf } from "./marketCapabilities.mjs";
 import { detectTrustChange, marketError, planRequiredDependencies, readInstalledPackages, resolvePinnedAuthor } from "./marketStore.mjs";
 
@@ -87,7 +88,7 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
     return { lastInstalled: installed[installed.length - 1], trustedAuthors: nextTrusted };
   };
 
-  const runSilentAutoUpdates = async ({ doc, revocations, trustedAuthors, revokedDisabled = {}, now }) => {
+  const runSilentAutoUpdates = async ({ doc, revocations, trustedAuthors, revokedDisabled = {}, beta = {}, now }) => {
     const installedList = readInstalledPackages(pluginsDir);
     const installedById = new Map(installedList.map((item) => [item.id, item]));
     let nextTrusted = { ...trustedAuthors };
@@ -102,7 +103,7 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
       if (!inst.enabled && !recoverFromRevocation) continue;
       const pluginEntry = doc.plugins.find((item) => item.name === inst.id);
       if (!pluginEntry) continue;
-      const selected = selectVersions(pluginEntry, { fuyuVersion: appVersion, platform, now, installed: inst.version, revocations });
+      const selected = selectVersions(pluginEntry, { fuyuVersion: appVersion, platform, now, installed: inst.version, revocations, prerelease: betaOf({ beta }, inst.id) });
       const candidate = selected.autoUpdate?.entry ?? null;
       if (!candidate || compareVersions(candidate.version, inst.version) <= 0) continue;
       const pin = resolvePinnedAuthor(pluginEntry, inst.version, nextTrusted);

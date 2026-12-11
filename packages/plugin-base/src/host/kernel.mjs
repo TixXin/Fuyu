@@ -138,6 +138,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   await ctx.use(NodeFs);
   const fault = (plugin, error) => {
     devLog?.fault(plugin, error);
+    ctx.emit("plugin-base/fault", plugin, error);
     return gate.fault(plugin, error);
   };
   const usage = new Usage(fault);
