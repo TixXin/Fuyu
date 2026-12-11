@@ -10,6 +10,8 @@ import { installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs
 import { actionsV1, fileShelfV1, mediaV1, messagesV1, systemControlV1, timersV1 } from "../../../packages/plugin-services/src/index.mjs";
 import { actorOf } from "../../../src/desktop/ui/features/timer/host/index.mjs";
 import { weatherCard } from "../../../plugins/v3/official/weather/src/mobileCard.ts";
+import { enMobileGrant, zhMobileGrant } from "../../../src/desktop/ui/i18n/sections/settings/pluginMobileGrant.ts";
+import { mobileGrantOwners } from "../../../src/desktop/ui/windows/settings/mobileGrantRows.ts";
 import { fakeRust, freePort, until, writeGrantsBuiltin } from "./surface-harness.mjs";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/mobile-bridge", import.meta.url));
@@ -158,6 +160,19 @@ test("the computer page reaches music, sound, timers, files and actions by level
     assert.deepEqual(levelsOf("builtin:file-shelf"), { list: "read", put: "write", putChunk: "write", putDone: "write", putCancel: "write", fetch: "read", fetchChunk: "read", fetchDone: "read" });
     assert.deepEqual(levelsOf("builtin:actions"), { list: "read", run: "control" });
     assert.ok(listed.every((item) => !item.allowed.read), "nothing is granted yet");
+
+    for (const [text, locale] of [[zhMobileGrant, "zh-CN"], [enMobileGrant, "en"]]) {
+      const owners = mobileGrantOwners(ID, [], [], text, locale);
+      for (const item of listed.filter((entry) => entry.plugin.startsWith("builtin:"))) {
+        const owner = owners.find((entry) => entry.pluginId === item.plugin);
+        assert.ok(owner, `${item.plugin} has a grant switch in the computer's settings`);
+        assert.ok(owner.title.trim() && owner.switches.every((entry) => entry.title.trim() && entry.description.trim()), `${item.plugin} switches are described in ${locale}`);
+        for (const level of new Set(item.methods.map((method) => method.level))) {
+          assert.ok(level === "read" ? owner.switches.length > 0 : owner.switches.some((entry) => entry.level === level), `${item.plugin} can be granted ${level} in settings`);
+        }
+        assert.ok(owner.switches.every((entry) => entry.confirm === (entry.level === "control")), `${item.plugin} asks before control`);
+      }
+    }
 
     for (const [run, method] of [[media, "nowPlaying"], [system, "snapshot"], [timers, "list"], [files, "list"], [actions, "list"]]) {
       await assert.rejects(run(method), (error) => error.code === "NOT_GRANTED", `${method} needs read`);
