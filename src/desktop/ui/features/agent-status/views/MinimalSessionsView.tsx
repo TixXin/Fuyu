@@ -85,7 +85,7 @@ export function MinimalSessionsView({
       || item.session.lastMessage
       || item.showPhase,
     );
-    const showLine2 = Boolean(item.notFound || (item.active && (hasActivity || item.statusParts.length > 0)));
+    const showLine2 = Boolean(item.notFound || ((item.active || item.urgent) && (hasActivity || item.statusParts.length > 0)));
     const button = (
       <button
         type="button"
@@ -104,7 +104,7 @@ export function MinimalSessionsView({
             )}
             {item.session.remoteHost && <span className="agent-v__remote">{item.session.remoteHost}</span>}
             <span className="agent-v__title">{item.title}</span>
-            {showModel && item.active && <SessionModelInline item={item} />}
+            {showModel && (item.active || item.urgent) && <SessionModelInline item={item} />}
             <span className="agent-v__trailing">
               <SessionProviderMark item={item} hostDisplay={hostDisplay} size={13} />
               <span className="agent-session__time">

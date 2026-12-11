@@ -23,11 +23,11 @@ export function EmptyRecent({ sessions, hours, onSettingsChange }: {
       <strong>{text.recentTitle(hours)}</strong>
       <span>{last ? text.recentHidden(sessions.length) : text.sleepHint}</span>
       {last && (
-        <div className="agent-recent">
+        <div className="agent-empty-recent">
           <AgentProviderIcon provider={last.provider} size={16} />
-          <span className="agent-recent__text">
-            <span className="agent-recent__title">{title}</span>
-            <span className="agent-recent__meta">{text.recentEnded(text.ago(Math.floor((now - last.updatedAt) / 60_000)))}</span>
+          <span className="agent-empty-recent__text">
+            <span className="agent-empty-recent__title">{title}</span>
+            <span className="agent-empty-recent__meta">{text.recentEnded(text.ago(Math.floor((now - last.updatedAt) / 60_000)))}</span>
           </span>
         </div>
       )}

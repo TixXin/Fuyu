@@ -62,6 +62,15 @@ export function SessionActivityStrip({
   const prompt = showActivity ? session.lastPrompt : null;
   const detail = tool?.detail ? splitToolDetail(tool.detail) : null;
 
+  if (tool && item.asking) {
+    return (
+      <span className={`agent-v__activity${minimal ? " agent-v__activity--minimal" : ""} agent-v__activity--needs`} title={tool.detail ?? phaseLabel}>
+        <span className="agent-v__verb">{phaseLabel}</span>
+        {tool.detail && <span className="agent-v__reply">{tool.detail}</span>}
+      </span>
+    );
+  }
+
   if (tool) {
     const label = tool.detail ? `${t.agent.sessions.toolCall(tool.name)}: ${tool.detail}` : t.agent.sessions.toolCall(tool.name);
     return (

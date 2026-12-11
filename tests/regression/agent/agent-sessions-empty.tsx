@@ -97,7 +97,7 @@ async function checkEmptyStates({ usages, sessions, check }: { usages: AgentUsag
   const settingsPatches: Partial<AgentSettingValues>[] = [];
   await show(empty("recent", { sessions: ended, sessionHours: 6, onSettingsChange: (patch) => settingsPatches.push(patch) }));
   const buttons = [...host.querySelectorAll<HTMLButtonElement>(".agent-empty__button")];
-  check(host.querySelector(".agent-recent") && buttons.map((button) => button.textContent).join() === `显示已结束的 ${ended.length} 个,看 24 小时内`, `上一段：灰着显示最后一个会话和两个按钮：${buttons.map((button) => button.textContent)}`);
+  check(host.querySelector(".agent-empty-recent") && buttons.map((button) => button.textContent).join() === `显示已结束的 ${ended.length} 个,看 24 小时内`, `上一段：灰着显示最后一个会话和两个按钮：${buttons.map((button) => button.textContent)}`);
   await act(async () => { buttons[0].click(); buttons[1].click(); });
   check(JSON.stringify(settingsPatches) === JSON.stringify([{ agentHideFinished: false, agentHideClosed: false }, { agentSessionHours: 24 }]), "两个按钮分别打开已结束的会话和放宽到 24 小时");
   await show(empty("tide"));
