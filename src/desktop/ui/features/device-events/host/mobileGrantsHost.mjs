@@ -23,16 +23,37 @@ const BUILTIN_TITLES = {
   "builtin:calendar": { "zh-CN": "日程", en: "Calendar" },
 };
 
+const BUILTIN_ACTIONS = {
+  "builtin:clipboard": { copyText: ["发到电脑剪贴板", "send to the clipboard"], pasteText: ["粘到光标处", "paste at the cursor"] },
+  "builtin:media": { playPause: ["播放/暂停", "play/pause"], next: ["下一首", "next track"], previous: ["上一首", "previous track"], seek: ["拖进度", "seek"] },
+  "builtin:system": {
+    setVolume: ["调音量", "volume"],
+    setBrightness: ["调亮度", "brightness"],
+    setMuted: ["静音", "mute"],
+    setAudioOutput: ["换输出设备", "audio output"],
+    setKeepAwake: ["防休眠", "keep awake"],
+  },
+  "builtin:timers": {
+    start: ["开计时器", "start a timer"],
+    pause: ["暂停计时器", "pause a timer"],
+    resume: ["继续计时器", "resume a timer"],
+    extend: ["加时", "add time"],
+    remove: ["删计时器", "remove a timer"],
+    dismissRinging: ["关掉响铃", "stop the alarm"],
+  },
+  "builtin:actions": { run: ["运行动作", "run an action"] },
+};
+
 const NOTICE_TEXT = {
   "zh-CN": {
     title: "手机正在控制电脑",
-    once: (device, owner, method) => `${device} 通过「${owner}」执行了 ${method}`,
-    more: (device, owner, count) => `${device} 通过「${owner}」1 分钟内又执行了 ${count} 次`,
+    once: (device, owner, action) => `${device} 用「${owner}」${action}`,
+    more: (device, owner, count) => `${device} 1 分钟内又用「${owner}」操作了 ${count} 次`,
   },
   en: {
     title: "A phone is controlling this computer",
-    once: (device, owner, method) => `${device} ran ${method} through ${owner}`,
-    more: (device, owner, count) => `${device} ran ${count} more through ${owner} in the last minute`,
+    once: (device, owner, action) => `${device} used ${owner}: ${action}`,
+    more: (device, owner, count) => `${device} used ${owner} ${count} more times in the last minute`,
   },
 };
 
@@ -151,11 +172,16 @@ function ownerTitle(ctx, pluginId, lang) {
   return typeof name === "string" && name ? name : pluginId;
 }
 
+export function actionTitle(pluginId, method, lang) {
+  const labels = BUILTIN_ACTIONS[pluginId]?.[method];
+  return labels ? labels[lang === "en" ? 1 : 0] : method;
+}
+
 export function controlNoticeText(ctx, notice, locale) {
   const lang = langOf(locale);
   const text = NOTICE_TEXT[lang];
   const owner = ownerTitle(ctx, notice.owner, lang);
-  const body = notice.kind === "once" ? text.once(notice.device, owner, notice.method) : text.more(notice.device, owner, notice.count);
+  const body = notice.kind === "once" ? text.once(notice.device, owner, actionTitle(notice.owner, notice.method, lang)) : text.more(notice.device, owner, notice.count);
   return { source: NOTICE_SOURCE, pluginId: MOBILE_GATEWAY_PLUGIN, title: text.title, body };
 }
 
@@ -198,12 +224,13 @@ export function provideMobileGrantsService(ctx) {
       requireGateway(ctx, caller, "authorize");
       const site = normalizeCallSite(params, "authorize");
       await call("authorize", site);
-      if (site.level === "control") notices.note(site.device, site.pluginId, site.method);
       return { allowed: true };
     },
     record: async (params, caller) => {
       requireGateway(ctx, caller, "record");
-      await call("record", normalizeCallSite(params, "record", { outcome: true }));
+      const site = normalizeCallSite(params, "record", { outcome: true });
+      await call("record", site);
+      if (site.level === "control" && site.outcome === "succeeded") notices.note(site.device, site.pluginId, site.method);
       return { allowed: true };
     },
     revoke: async (params, caller) => {
