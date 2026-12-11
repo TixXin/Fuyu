@@ -1,6 +1,6 @@
 export { ChannelError, CHANNEL_ALG, DIRECTION, SecureChannel, frameIv, openFrame, sealFrame } from "./channel.mjs";
-export { HANDSHAKE_TIMEOUT_MS, MobileClient, dialWebSocket } from "./client.mjs";
-export { createIdentity, exportPublicKey, fingerprint, loadIdentity, randomBytes } from "./crypto.mjs";
+export { HANDSHAKE_TIMEOUT_MS, MobileClient, PAIR_REQUEST_TIMEOUT_MS, dialWebSocket } from "./client.mjs";
+export { createIdentity, exportPublicKey, fingerprint, loadIdentity, pairCheckCode, randomBytes } from "./crypto.mjs";
 export { decodeJson, encodeJson, fromBase64Url, toBase64Url } from "./encoding.mjs";
 export { DesktopGateway } from "./gateway.mjs";
 export { HELLO_ALG, HandshakeError, MAX_CLOCK_SKEW_MS, acceptHello, createHello, finishHello, handshakeKind } from "./handshake.mjs";

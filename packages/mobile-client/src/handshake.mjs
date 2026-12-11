@@ -38,7 +38,7 @@ export function handshakeKind(envelope) {
   }
 }
 
-export async function createHello({ identity, desktop, deviceId, deviceName, pairingToken, now = Date.now() }) {
+export async function createHello({ identity, desktop, deviceId, deviceName, pairingToken, request = false, now = Date.now() }) {
   if (!ID_PATTERN.test(deviceId ?? "")) throw new HandshakeError("BAD_DEVICE", "deviceId must be 8-128 url-safe characters");
   const eph = await generateKeyPair();
   const ephPublic = await exportPublicKey(eph.publicKey);
@@ -47,6 +47,7 @@ export async function createHello({ identity, desktop, deviceId, deviceName, pai
   const aad = encodeJson({ v: 1, k: "hello", e: ephPublic, d: deviceId });
   const payload = { name: String(deviceName ?? "").slice(0, 64), pub: identity.publicKey, n: toBase64Url(nonce), ts: now };
   if (pairingToken) payload.token = pairingToken;
+  else if (request) payload.req = 1;
   const iv = randomBytes(12);
   const data = await aesSeal(helloKey, iv, utf8(JSON.stringify(payload)), helloData("hello", aad));
   const envelope = { type: "cipher", alg: HELLO_ALG, iv: toBase64Url(iv), data: toBase64Url(data), aad };
@@ -105,7 +106,7 @@ function readHelloPayload(payload, now, maxSkewMs) {
   if (fromBase64Url(payload.n).length !== 16) throw new HandshakeError("BAD_HELLO", "hello nonce must be 16 bytes");
   if (Math.abs(now - payload.ts) > maxSkewMs) throw new HandshakeError("STALE", "hello timestamp is outside the allowed window");
   if (payload.token !== undefined && typeof payload.token !== "string") throw new HandshakeError("BAD_HELLO", "pairing token must be text");
-  return { publicKey: payload.pub, nonce: payload.n, name: typeof payload.name === "string" ? payload.name.slice(0, 64) : "", token: payload.token };
+  return { publicKey: payload.pub, nonce: payload.n, name: typeof payload.name === "string" ? payload.name.slice(0, 64) : "", token: payload.token, request: payload.req === 1 };
 }
 
 export async function acceptHello({ identity, envelope, authorize, welcome = {}, now = Date.now(), maxSkewMs = MAX_CLOCK_SKEW_MS }) {

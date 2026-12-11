@@ -1,5 +1,5 @@
-import { connectDesktopRelay, DesktopGateway, encodePairing, type DeviceStatus, type Identity, type PairedDevice, type RelayStatus } from "../../../../../packages/mobile-client/src/index.mjs";
-import { localEndpoints, startDirectServer } from "../../../../../packages/mobile-client/src/node/index.mjs";
+import { connectDesktopRelay, DesktopGateway, encodePairing, type DeviceStatus, type Identity, type PairedDevice, type PairRequest, type RelayStatus } from "../../../../../packages/mobile-client/src/index.mjs";
+import { localEndpoints, startAnnouncer, startDirectServer, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
 import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
 import { relayActive, type BridgeConfig } from "./model.ts";
 
@@ -14,6 +14,7 @@ export interface RuntimeOptions {
   services: BridgeServices;
   host?: string;
   saveDevices(devices: PairedDevice[]): void;
+  askToPair(request: PairRequest): Promise<boolean>;
   changed(): void;
 }
 
@@ -25,6 +26,8 @@ export interface Runtime {
   devices(): DeviceStatus[];
   pairingCode(): { code: string; expiresAt: number };
   revoke(deviceId: string): boolean;
+  discovering(): boolean;
+  rename(): void;
   syncKeepAwake(): void;
   stop(): Promise<void>;
 }
@@ -63,6 +66,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     handlers: createHandlers(services, fanout, config, options.desktopName),
     welcome: () => ({ endpoints: endpoints() }),
     onDevicesChanged: (list) => options.saveDevices(list),
+    onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
     onSessionsChanged: () => {
       syncKeepAwake();
       void fanout.keepOnly(new Set(gateway.activeSessions().map((session) => session.deviceId)));
@@ -78,6 +82,17 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     } catch (error) {
       const code = (error as { code?: string })?.code === "EADDRINUSE" ? "PORT_IN_USE" : "LISTEN_FAILED";
       throw new BridgeStartError(code, (error as Error)?.message ?? String(error));
+    }
+  }
+
+  let announcer: Announcer | null = null;
+  if (port !== null && config().discoverable) {
+    const candidate = startAnnouncer({ desktopId: options.desktopId, name: options.desktopName(), publicKey: options.identity.publicKey, port });
+    try {
+      await candidate.ready;
+      announcer = candidate;
+    } catch {
+      await candidate.close().catch(() => undefined);
     }
   }
 
@@ -118,11 +133,14 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       return { code, expiresAt };
     },
     revoke: (deviceId) => gateway.revoke(deviceId),
+    discovering: () => announcer !== null,
+    rename: () => announcer?.rename(options.desktopName()),
     syncKeepAwake,
     async stop() {
       gateway.cancelPairing();
       await Promise.all(offs.map((off) => Promise.resolve(off()).catch(() => undefined)));
       relay?.close();
+      await announcer?.close().catch(() => undefined);
       await server?.close();
       await fanout.clear();
       if (awake) {

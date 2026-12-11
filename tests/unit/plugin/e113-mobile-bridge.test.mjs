@@ -8,13 +8,14 @@ import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createIdentity, decodePairing, HandshakeError, MobileClient } from "../../../packages/mobile-client/src/index.mjs";
+import { createIdentity, decodePairing, HandshakeError, MobileClient, pairCheckCode } from "../../../packages/mobile-client/src/index.mjs";
 import { createRelayServer } from "../../../packages/mobile-relay/src/relay.mjs";
 import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
 import { check, installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
 import { agentsTranscriptV1, agentsV1, appearanceV1, approvalsV1, systemControlV1, todosV1 } from "../../../packages/plugin-services/src/index.mjs";
 import { DEFAULT_CONFIG, normalizeConfig } from "../../../plugins/v3/official/mobile-bridge/src/model.ts";
+import { createPairPrompt } from "../../../plugins/v3/official/mobile-bridge/src/pairPrompt.ts";
 import { encodeQr } from "../../../plugins/v3/official/mobile-bridge/src/qr.ts";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/mobile-bridge", import.meta.url));
@@ -95,6 +96,54 @@ test("mobile-bridge config: off by default, junk ignored, relay needs a ws addre
   assert.equal(config.desktopName.length, 64);
   assert.equal(normalizeConfig({ relayUrl: "wss://relay.example.com/ws?room=1" }).relayUrl, "");
   assert.equal(normalizeConfig({ relayUrl: "wss://relay.example.com/ws" }).relayUrl, "wss://relay.example.com/ws");
+  assert.equal(DEFAULT_CONFIG.discoverable, true);
+  assert.equal(normalizeConfig({ discoverable: false }).discoverable, false);
+});
+
+test("a pair request is answered from the island buttons, and a phone that leaves or a second phone never gets a yes", async () => {
+  const shown = [];
+  const removed = [];
+  const timers = [];
+  let press = null;
+  const ctx = {
+    activities: {
+      start: async (id, fields) => shown.push({ id, fields }),
+      remove: async (id) => removed.push(id),
+      onPress: (listener) => (press = listener),
+    },
+    settings: { open: async () => undefined },
+    setTimeout: (run, ms) => {
+      timers.push({ run, ms });
+      return async () => undefined;
+    },
+  };
+  const prompt = createPairPrompt(ctx, () => undefined);
+  const request = (name) => ({ deviceId: `id-${name}`, name, publicKey: "pk", code: "042917", link: "lan", signal: new AbortController().signal });
+
+  const allowed = prompt.ask(request("Pixel"));
+  assert.equal(prompt.view().code, "042917");
+  assert.deepEqual(shown[0].fields.buttons.map((button) => button.id), ["allow", "deny"]);
+  assert.match(shown[0].fields.body, /042917/);
+  assert.equal(await prompt.ask(request("Other")), false);
+  press({ id: "pair-request", button: "allow" });
+  assert.equal(await allowed, true);
+  assert.equal(prompt.view(), null);
+  assert.deepEqual(removed, ["pair-request"]);
+
+  const denied = prompt.ask(request("Pixel"));
+  press({ id: "pair-request", button: "deny" });
+  assert.equal(await denied, false);
+
+  const leaving = new AbortController();
+  const gone = prompt.ask({ ...request("Pixel"), signal: leaving.signal });
+  leaving.abort();
+  assert.equal(await gone, false);
+  assert.equal(prompt.answer(true), false);
+
+  const ignored = prompt.ask(request("Pixel"));
+  assert.equal(timers.at(-1).ms, 60_000);
+  timers.at(-1).run();
+  assert.equal(await ignored, false);
 });
 
 test("the pairing QR encoder keeps the matrix that a phone camera decodes", () => {
@@ -216,6 +265,17 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     await closed;
     assert.ok(await until(() => awake.at(-1) === false));
     await assert.rejects(phone.connect([{ kind: "lan", url: `ws://127.0.0.1:${port}/ws` }]), (error) => error instanceof HandshakeError && error.code === "DENIED");
+
+    const found = new MobileClient({ identity: await createIdentity(), deviceId: "phone-e113-found", deviceName: "Found phone", desktop: code.desktop });
+    const asking = found.connect([{ kind: "lan", url: `ws://127.0.0.1:${port}/ws` }], { pairRequest: true });
+    const waiting = await until(async () => (await call("state")).pairRequest);
+    assert.equal(waiting.name, "Found phone");
+    assert.equal(waiting.code, await pairCheckCode(code.desktop.publicKey, found.identity.publicKey));
+    await call("answerPairRequest", { allow: true });
+    assert.equal((await asking).kind, "lan");
+    assert.equal((await call("state")).pairRequest, null);
+    assert.ok(await until(async () => (await call("state")).devices.some((device) => device.id === "phone-e113-found")));
+    found.close();
 
     const off = await call("setConfig", { enabled: false });
     assert.equal(off.running, false);

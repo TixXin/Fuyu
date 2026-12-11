@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.3.0
+
+- 同一 Wi‑Fi 下的手机能自己找到这台电脑：电脑用 mDNS 回答手机的查找，手机点「连接」后岛上弹出确认，两边显示同一个 6 位核对码再点允许，不用扫码。设置里可以关掉「让同一 Wi‑Fi 下的手机找到这台电脑」。
+
+- Phones on the same Wi-Fi can find this computer on their own: the computer answers lookups over mDNS, and tapping Connect on the phone asks you on the island with a 6-digit check code both sides show; no QR code needed. Turn off "Let phones on the same Wi-Fi find this computer" in the settings to stop it.
+
 ## 0.2.0
 
 - 手机 App 的水母能「跟随电脑」：把岛上选的水母画风发给手机，换了画风手机跟着换（要浮屿 0.3.17-beta.5 起，且「主题市场」开着）。

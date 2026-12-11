@@ -3,6 +3,7 @@ import { raceLinks } from "./race.mjs";
 import { RpcClient, RpcError } from "./rpc.mjs";
 
 export const HANDSHAKE_TIMEOUT_MS = 8000;
+export const PAIR_REQUEST_TIMEOUT_MS = 75_000;
 
 function parse(data) {
   if (typeof data !== "string") return null;
@@ -81,7 +82,7 @@ export class MobileClient {
     this.rpc = new RpcClient({ send: (message) => this.sendSecure(message), schedule, cancel });
   }
 
-  async connect(candidates, { pairingToken, dial, directTimeoutMs, overallTimeoutMs } = {}) {
+  async connect(candidates, { pairingToken, pairRequest = false, dial, directTimeoutMs, overallTimeoutMs } = {}) {
     this.close();
     const opener = dial ?? ((candidate, signal) => dialWebSocket(candidate, signal, { WebSocketImpl: this.WebSocketImpl, deviceId: this.deviceId, desktopId: this.desktop.id }));
     const won = await raceLinks(candidates, {
@@ -93,7 +94,7 @@ export class MobileClient {
       cancel: this.cancel,
     });
     try {
-      await this.handshake(won.link, pairingToken);
+      await this.handshake(won.link, pairingToken, pairRequest);
     } catch (error) {
       won.link.ws.close();
       throw error;
@@ -101,14 +102,14 @@ export class MobileClient {
     return { kind: won.kind, url: won.url, welcome: this.welcome };
   }
 
-  handshake(link, pairingToken) {
+  handshake(link, pairingToken, request = false) {
     return new Promise((resolve, reject) => {
       const ws = link.ws;
       let state = null;
       let finished = false;
       let inflight = null;
       let hello = null;
-      const timer = this.schedule(() => done(new HandshakeError("TIMEOUT", "desktop did not answer")), this.handshakeTimeoutMs);
+      const timer = this.schedule(() => done(new HandshakeError("TIMEOUT", "desktop did not answer")), request ? PAIR_REQUEST_TIMEOUT_MS : this.handshakeTimeoutMs);
       const done = (error, result) => {
         if (finished) return;
         finished = true;
@@ -135,7 +136,7 @@ export class MobileClient {
         if (inflight) inflight.then(closed);
         else closed();
       };
-      createHello({ identity: this.identity, desktop: this.desktop, deviceId: this.deviceId, deviceName: this.deviceName, pairingToken })
+      createHello({ identity: this.identity, desktop: this.desktop, deviceId: this.deviceId, deviceName: this.deviceName, pairingToken, request })
         .then((made) => {
           state = made.state;
           hello = JSON.stringify(made.envelope);

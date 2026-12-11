@@ -4,12 +4,15 @@ import { secretsV1 } from "@fuyu/plugin-services";
 import { fingerprint, PAIRING_TTL_MS, type PairedDevice } from "../../../../../packages/mobile-client/src/index.mjs";
 import { bridgeServices } from "./handlers.ts";
 import { METHODS, TOPICS, normalizeConfig, type BridgeConfig, type BridgeState } from "./model.ts";
+import { createPairPrompt } from "./pairPrompt.ts";
 import { startRuntime, type Runtime } from "./runtime.ts";
 import { ensureIdentity, readBook, readConfig, SECRET_ACCESS_CODE, writeBook, writeConfig, type SecretStore } from "./store.ts";
 
 export const name = "@fuyu/mobile-bridge";
 export const inject = {
   clients: null,
+  activities: { required: false },
+  settings: { required: false },
   "secrets/v1": null,
   "agents/v1": { required: false },
   "agents.transcript/v1": { required: false },
@@ -20,7 +23,7 @@ export const inject = {
   "appearance/v1": { required: false },
 };
 
-const RESTART_KEYS: (keyof BridgeConfig)[] = ["enabled", "port", "lan", "relayMode", "relayUrl"];
+const RESTART_KEYS: (keyof BridgeConfig)[] = ["enabled", "port", "lan", "discoverable", "relayMode", "relayUrl"];
 
 function errorCode(error: unknown): string {
   const code = (error as { code?: unknown })?.code;
@@ -51,12 +54,15 @@ export function apply(ctx: Context) {
     relay: runtime?.relay() ?? null,
     devices: (runtime?.devices() ?? book.devices.map((device) => ({ ...device, link: null }))).map(({ id, name: label, pairedAt, lastSeenAt, link }) => ({ id, name: label, pairedAt, lastSeenAt, link })),
     pairing: pairing && pairing.expiresAt > Date.now() ? pairing : null,
+    pairRequest: prompt.view(),
+    discovering: runtime?.discovering() ?? false,
     fingerprint: print,
     hasAccessCode,
     updatedAt: Date.now(),
   });
 
   const publish = () => ctx.clients.publish(TOPICS.state, snapshot());
+  const prompt = createPairPrompt(ctx, () => publish());
 
   const saveDevices = (devices: PairedDevice[]) => {
     book.devices = devices;
@@ -94,6 +100,7 @@ export function apply(ctx: Context) {
       accessCode,
       services,
       saveDevices,
+      askToPair: (request) => prompt.ask(request),
       changed: publish,
     });
   }
@@ -131,6 +138,7 @@ export function apply(ctx: Context) {
     if (RESTART_KEYS.some((key) => before[key] !== config[key])) await restart();
     else {
       runtime?.syncKeepAwake();
+      if (before.desktopName !== config.desktopName) runtime?.rename();
       publish();
     }
     return snapshot();
@@ -164,6 +172,11 @@ export function apply(ctx: Context) {
     clearPairing();
     runtime?.gateway.cancelPairing();
     publish();
+    return snapshot();
+  });
+
+  ctx.clients.handle(METHODS.answerPairRequest, (params: { allow?: unknown }) => {
+    prompt.answer(params?.allow === true);
     return snapshot();
   });
 

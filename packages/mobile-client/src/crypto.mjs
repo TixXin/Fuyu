@@ -87,6 +87,12 @@ export async function deriveHelloKey(shared) {
   return importAesKey(await hkdf(shared, new Uint8Array(0), "fuyu-mobile/v1 hello", 32));
 }
 
+export async function pairCheckCode(desktopPublicKey, phonePublicKey) {
+  const digest = await sha256(utf8(`fuyu-pair-check/1|${desktopPublicKey}|${phonePublicKey}`));
+  const value = ((digest[0] << 24) | (digest[1] << 16) | (digest[2] << 8) | digest[3]) >>> 0;
+  return String(value % 1_000_000).padStart(6, "0");
+}
+
 export function timingSafeEqualText(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;
   const left = utf8(a);
