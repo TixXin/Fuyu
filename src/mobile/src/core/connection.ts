@@ -1,4 +1,4 @@
-import { candidatesFor, decodePairing, MobileClient, orderCandidates, type DesktopInfo, type Endpoints, type LastLink, type LinkKind } from "./client.ts";
+import { candidatesFor, decodePairing, MobileClient, orderCandidates, type DesktopInfo, type Endpoints, type LastLink, type LinkKind, type NetworkType } from "./client.ts";
 import { ensureDevice, ensureIdentity, renameDevice } from "./identity.ts";
 import { resumeLog } from "./resumeLog.ts";
 import { applyLinkSettings, DEFAULT_LINK, reachableFrom, readLinkSettings, type LinkSettings } from "./selfHost.ts";
@@ -50,6 +50,7 @@ export class Connection {
   private active = true;
   private hiddenAt: number | null = null;
   private loading: Promise<void> | null = null;
+  private network: NetworkType = "unknown";
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -78,7 +79,7 @@ export class Connection {
 
   private candidates(endpoints: Endpoints, last?: LastLink) {
     const page = (globalThis as { location?: { protocol?: string } }).location?.protocol;
-    return orderCandidates(candidatesFor(reachableFrom(applyLinkSettings(endpoints, this.snap.linkSettings), page)), { last });
+    return orderCandidates(candidatesFor(reachableFrom(applyLinkSettings(endpoints, this.snap.linkSettings), page)), { network: this.network, last });
   }
 
   async pair(code: string): Promise<boolean> {
@@ -95,7 +96,7 @@ export class Connection {
       const client = await this.makeClient(parsed.desktop);
       const result = await client.connect(this.candidates(parsed.endpoints), { pairingToken: parsed.token });
       const desktop = { ...parsed.desktop, name: parsed.desktop.name || String((result.welcome?.desktop as DesktopInfo | undefined)?.name ?? "") };
-      const paired: PairedDesktop = { desktop, endpoints: mergeEndpoints(parsed.endpoints, result.welcome), pairedAt: Date.now(), onboarded: false, lastLink: { kind: result.kind, url: result.url } };
+      const paired: PairedDesktop = { desktop, endpoints: mergeEndpoints(parsed.endpoints, result.welcome), pairedAt: Date.now(), onboarded: false, lastLink: this.lastLink(result) };
       await writeJson(PAIRED_KEY, paired);
       this.adopt(client, result.kind, paired);
       return true;
@@ -123,7 +124,7 @@ export class Connection {
         return;
       }
       const current = this.snap.paired ?? paired;
-      const next = { ...current, endpoints: mergeEndpoints(current.endpoints, result.welcome), lastLink: { kind: result.kind, url: result.url } };
+      const next = { ...current, endpoints: mergeEndpoints(current.endpoints, result.welcome), lastLink: this.lastLink(result) };
       if (JSON.stringify(next) !== JSON.stringify(current)) await writeJson(PAIRED_KEY, next);
       this.adopt(client, result.kind, next);
     } catch (error) {
@@ -133,6 +134,23 @@ export class Connection {
       this.set({ state: "offline", link: null, error: code });
       if (code !== "DENIED" && code !== "NOT_PAIRED") this.scheduleRetry();
     }
+  }
+
+  private lastLink(result: { kind: LinkKind; url: string }): LastLink {
+    return { kind: result.kind, url: result.url, network: this.network };
+  }
+
+  setNetwork(network: NetworkType) {
+    if (network === this.network) return;
+    this.network = network;
+    if (!this.active || !this.snap.paired) return;
+    const current = this.client;
+    if (current?.connected) {
+      if (network !== "cellular" || this.snap.link !== "lan") return;
+      this.drop(current);
+    }
+    this.attempt = 0;
+    void this.reconnect();
   }
 
   setActive(active: boolean) {
