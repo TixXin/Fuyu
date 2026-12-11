@@ -39,5 +39,5 @@ export declare const WINDOWS_MANAGE_SCOPES: readonly WindowsManageScope[];
 export declare const WINDOWS_MANAGE_WRITE_METHODS: readonly WindowsManageWriteMethod[];
 export declare const SNAP_LAYOUTS: readonly SnapLayout[];
 
-/** @since 0.3.17-beta.5 */
+/** @since 0.3.17-beta.6 */
 export const windowsManageV1: ServiceDefinition<WindowsManageMethods, WindowsManageEvents, {}>;

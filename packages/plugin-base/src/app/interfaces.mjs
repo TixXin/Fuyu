@@ -1,6 +1,6 @@
 const entry = (kind, since, extra = {}) => Object.freeze({ kind, since, ...extra });
 const BASE = "0.3.11";
-const NEXT = "0.3.17-beta.5";
+const NEXT = "0.3.17-beta.6";
 
 export const APP_INTERFACES = Object.freeze({
   "accounts/v1": entry("service", "0.3.16-beta.1"),

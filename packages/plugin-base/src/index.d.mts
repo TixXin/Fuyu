@@ -104,7 +104,7 @@ export interface SearchSourceItem {
 export interface SearchSourceRunResult {
   message?: string;
   keepOpen?: boolean;
-  /** A built-in island page, or (from Fuyu 0.3.17-beta.5) one this plugin registered in `island.page/v1`. */
+  /** A built-in island page, or (from Fuyu 0.3.17-beta.6) one this plugin registered in `island.page/v1`. */
   page?: string;
   copy?: string;
 }
@@ -146,18 +146,18 @@ declare module "cordis" {
         meta?: { title?: Record<string, string>; keybinding?: string },
       ): () => Promise<void>;
       /**
-       * From Fuyu 0.3.17-beta.5, for a command declared with `mode: "view"`: what the quick panel shows when the user
+       * From Fuyu 0.3.17-beta.6, for a command declared with `mode: "view"`: what the quick panel shows when the user
        * opens it, and again whenever a `filtering: "plugin"` search bar changes. Return a `list`, `grid`, `detail` or
        * `form` view within 10 seconds. Check `typeof ctx.commands.view === "function"` to support older Fuyu.
        * See docs/architecture/plugins/command-views.md.
        */
       view?(commandId: string, provider: (request: CommandViewRequest) => CommandView | Promise<CommandView>): () => Promise<void>;
-      /** From Fuyu 0.3.17-beta.5: the user ran an action of this command's view; return where to go next, within 30 seconds. */
+      /** From Fuyu 0.3.17-beta.6: the user ran an action of this command's view; return where to go next, within 30 seconds. */
       onAction?(
         commandId: string,
         handler: (event: CommandActionEvent) => CommandActionResult | void | Promise<CommandActionResult | void>,
       ): () => Promise<void>;
-      /** From Fuyu 0.3.17-beta.5: change the view `viewId` while it is on screen; `false` once it has closed. */
+      /** From Fuyu 0.3.17-beta.6: change the view `viewId` while it is on screen; `false` once it has closed. */
       update?(viewId: string, patch: CommandViewPatch): Promise<boolean>;
     };
     config: {
