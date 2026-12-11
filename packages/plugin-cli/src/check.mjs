@@ -12,6 +12,7 @@ import { readSources } from "./lint/source.mjs";
 import { createScratch, snapshotDirectory } from "./sources.mjs";
 import { checkSystemServices } from "./systemServices.mjs";
 import { checkCommandViews } from "./commandViews.mjs";
+import { checkProcess } from "./processCheck.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
@@ -310,8 +311,9 @@ export async function check(dir, options = {}) {
     const source = manifest ?? safeReadManifest(root);
     const compat = checkCompat(source, { appKey, modules: sharedModules });
     const privileged = checkPrivilegedServices(root, source, appKey);
-    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors, ...privileged.errors);
-    warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey), ...compat.warnings, ...privileged.warnings);
+    const processes = checkProcess(root, source, appKey);
+    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors, ...privileged.errors, ...processes.errors);
+    warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey), ...compat.warnings, ...privileged.warnings, ...processes.warnings);
     const listing = options.listing ?? "off";
     if (listing !== "off") (listing === "error" ? errors : warnings).push(...lintListing(root, source, { appKey }));
     const report = review({ newDir: snapshotDirectory(root, scratch.dir("source")), newBuilt: built });

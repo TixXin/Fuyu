@@ -1,4 +1,5 @@
 import { checkActivation } from "./activation.mjs";
+import { checkBinaries, checkRuntimes } from "./binaries.mjs";
 import { checkPluginName, ownsService, parseRepository, SERVICE_NAME, serviceScope } from "./names.mjs";
 import { isValidRange, isValidVersion, satisfies } from "./semver.mjs";
 
@@ -51,7 +52,7 @@ export const NPM_FIELDS = [
 export const APP_FIELDS = [
   "manifest", "kind", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "client", "inject",
   "requires", "provides", "replaces", "slots", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation",
-  "mobile",
+  "mobile", "binaries", "runtimes",
 ];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -294,6 +295,8 @@ function checkApp(app, check, options) {
   checkDesktopWidgets(app.desktopWidgets, `${p}desktopWidgets`, check);
   checkMobile(app.mobile, `${p}mobile`, check);
   checkActivation(app, `${p}activation`, check);
+  checkBinaries(app, options.pkg, p, check);
+  checkRuntimes(app, p, check, isSafeRelativePath);
   file(app.config, `${p}config`, false, [".json"]);
   if (Array.isArray(app.experimental) && app.experimental.length > 0 && !options.allowExperimental) {
     error(`${p}experimental`, "experimental", "plugins that use experimental interfaces only load in development mode or as built-in plugins");
@@ -317,6 +320,7 @@ export function validateManifest(pkg, options = {}) {
     categories: options.categories ?? DEFAULT_CATEGORIES,
     name: isObject(pkg) ? pkg.name : undefined,
     builtin: options.builtin === true,
+    pkg,
   };
   const check = createChecker();
   if (!isObject(pkg)) {

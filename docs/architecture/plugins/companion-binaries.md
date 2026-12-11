@@ -13,6 +13,7 @@
 ```json
 "fuyu": {
   "experimental": ["process"],
+  "inject": { "required": ["process"] },
   "binaries": {
     "ffmpeg": {
       "source": "https://github.com/someone/fuyu-ffmpeg/releases/download/bin-7.1.0/",
@@ -39,11 +40,11 @@
 
 - 一个插件最多 8 个二进制；单个下载文件最大 256 MB。
 - `fuyu.platforms` 写了的系统，`targets` 里没有那个系统的任何一项时，`check` 给警告：插件在那个系统上装得上，但 `run` 会失败。
-- 第一版 `ctx.process` 是**实验接口**（`fuyu.experimental: ["process"]`），市场暂不收；市场规则修订（见下文）由用户确认合入后再转正。内置插件和开发模式照常能用。
+- 第一版 `ctx.process` 是**实验接口**（`fuyu.experimental: ["process"]`）：市场不收，装好的插件（市场和手动安装）按 `allowExperimental: false` 读清单，写了它就载入不了，所以转正前只有开发模式（`fuyu-plugin dev`）和内置插件能用。市场规则修订（见下文）由用户确认合入后再转正，转正时删掉这一条和 `process-experimental`。
 
 ## 下载和存放
 
-- 位置：`<浮屿数据目录>/plugins-v3/bin/<sha256>/<名字>`（Windows 上 `<名字>.exe`）。目录名是**下载文件**的 sha256，所以两个插件声明同一个文件就共用同一份。旁边写一个 `fuyu-binary.json`（下载地址、哪个文件、解压出的路径、解压后文件的 sha256），供诊断和清理用。
+- 位置：`<浮屿数据目录>/plugins-v3/bin/<sha256>/<名字>`（Windows 上 `<名字>.exe`）。目录名是**下载文件**的 sha256，所以两个插件声明同一个文件就共用同一份。程序的文件名取 `path`（压缩包）或 `file` 的最后一段，Windows 上补 `.exe`；同一个压缩包里的两个程序（比如 `ffmpeg` 和 `ffprobe`）在同一个目录里。每个程序旁边写一个 `<文件名>.fuyu.json`（下载地址、哪个文件、解压出的路径、程序本身的 sha256），供诊断用。
 - 谁下：插件宿主（Node）在插件条目载入时后台检查，本平台的那一项缺了就下载；`ctx.process.run` 碰到还没下好的会等这次下载（下载时间不算进 `timeoutMs`）。市场安装后插件马上载入，所以等同于「安装时下载」。几个插件同时要同一个哈希，只下一次。
 - 怎么下：用宿主的 `fetch`（走浮屿的代理设置），不算进插件自己的联网记录；先写临时目录，边下边算 sha256，对不上就删掉报错，对上了再解压、改名到正式目录（原子替换）。macOS、Linux 上 `chmod 0755`。
 - 压缩包只取 `path` 那一个文件，不解压别的；`path` 不能带 `..`、绝对路径、符号链接。
@@ -131,7 +132,9 @@ type ProcessBinaryStatus = { state: "ready" | "downloading" | "missing" | "faile
 
 | 码 | 级别 | 什么时候 |
 |---|---|---|
-| `process-experimental` | 错误 | 写了 `fuyu.binaries` 或 `fuyu.runtimes`，`fuyu.experimental` 里没有 `process` |
+| `process-experimental` | 错误 | 写了 `fuyu.binaries` 或 `fuyu.runtimes`（或源码用了 `ctx.process`），`fuyu.experimental` 里没有 `process` |
+| `process-inject` | 错误 | 源码用了 `ctx.process`，`fuyu.inject` 里没有 `process` |
+| `process-undeclared` | 错误 | 源码用了 `ctx.process`，清单里一个二进制、运行时都没声明 |
 | `process-unused` | 警告 | 声明了二进制或运行时，源码里没有 `process.run` |
 
 包内容的检查（`executable`、`native`）不变：二进制依旧不能进包。

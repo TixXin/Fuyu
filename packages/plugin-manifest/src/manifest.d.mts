@@ -1,3 +1,5 @@
+import type { PluginBinary, PluginRuntimes } from "./binaries.mjs";
+
 export type LocalizedText = Record<string, string>;
 
 export type PluginKind = "island" | "desktop-widget" | "hybrid";
@@ -85,6 +87,10 @@ export interface AppManifest {
   nodeApis?: string[];
   builtWith?: string;
   activation?: string[];
+  /** From Fuyu 0.3.17-beta.6: programs Fuyu downloads by sha256 for `ctx.process.run`. See docs/architecture/plugins/companion-binaries.md. */
+  binaries?: Record<string, PluginBinary>;
+  /** From Fuyu 0.3.17-beta.6: language runtimes Fuyu prepares (Python through uv). */
+  runtimes?: PluginRuntimes;
   [unknown: string]: unknown;
 }
 

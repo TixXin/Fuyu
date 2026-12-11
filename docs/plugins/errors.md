@@ -139,6 +139,38 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 宿主代码给某条命令提供了视图（`ctx.commands.view("<命令 id>", …)`），`fuyu.commands` 里却没有这条命令，或者它没写 `mode: "view"`（告警）：快速面板不会打开这个视图。给命令加上 `mode: "view"`，或删掉这次调用。视图协议见 [命令的声明式视图](../architecture/plugins/command-views.md)。
 
+### `binary-name`
+
+`fuyu.binaries` 里的名字不合规：要 1–32 个小写字母、数字或 `-`，字母开头，也不能和运行时同名（`python`）。`ctx.process.run` 就用这个名字。
+
+### `binary-source`
+
+`fuyu.binaries.<名字>.source` 不是 `https://github.com/<所有者>/<仓库>/releases/download/<标签>/`（以 `/` 结尾），或者仓库不是 `package.json` 的 `repository` 那一个。二进制只能来自插件自己仓库的 Release，别人发布的程序（比如 FFmpeg）由插件仓库的工作流按固定哈希取来、带上来源证明再发一份。见 [伴生二进制](../architecture/plugins/companion-binaries.md)。
+
+### `binary-target`
+
+`targets` 是空的，或者键不是 `win32-x64`、`win32-arm64`、`darwin-arm64`、`darwin-x64`、`linux-x64`、`linux-arm64` 之一。
+
+### `binary-sha256`
+
+`sha256` 不是 64 位小写十六进制。写下载下来的那个文件（压缩包就是压缩包）的哈希：`shasum -a 256 <文件>`。
+
+### `binary-path`
+
+`file` 要是 Release 里的一个文件名，不能带 `/`；它是 `.zip`、`.tar.gz`、`.tgz` 时必须写 `path`（程序在包里的相对路径），不是压缩包时不能写 `path`；`path` 不能是绝对路径、带 `..` 或 `\`。
+
+### `binary-platform`
+
+`fuyu.platforms` 列了某个系统，某个二进制却没有这个系统的任何一项（告警）：插件在那里装得上，`ctx.process.run` 会报 `binary-unsupported`。补上那个系统的文件，或从 `platforms` 里去掉。
+
+### `runtime`
+
+`fuyu.runtimes` 里有不认识的运行时（现在只有 `python`），或 `version` 写法不对：写 `">=3.11"`、`"==3.12"`、`"~=3.12"` 或 `"3.12"`。
+
+### `runtime-requirements`
+
+`fuyu.runtimes.python.requirements` 的路径不规矩、文件不在插件文件夹里，或者里面有依赖没用 `==` 钉版本、没带 `--hash=sha256:…`、不是来自包索引（git、网址、本地路径都不收）。用 `uv pip compile --generate-hashes requirements.in -o requirements.txt` 生成。
+
 ### `node-modules`
 
 打包时文件里有 `node_modules`。依赖由构建打进 `dist/`，`files` 里别列 `node_modules`。
@@ -323,6 +355,22 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `notifications-permission`
 
 注入或使用了 `notifications/v1`，但 `fuyu.permissions` 没声明 `"notifications:show"`。写上它。
+
+### `process-experimental`
+
+写了 `fuyu.binaries` 或 `fuyu.runtimes`，或者源码调用了 `ctx.process`，但 `fuyu.experimental` 里没有 `"process"`。`ctx.process` 现在是实验接口，市场暂不收，转正后去掉这一条。
+
+### `process-inject`
+
+源码调用了 `ctx.process.run` 或 `ctx.process.status`，`fuyu.inject` 里却没有 `"process"`。加进 `inject.required` 或 `inject.optional`。
+
+### `process-undeclared`
+
+源码调用了 `ctx.process`，清单里却没声明任何二进制或运行时：`run` 只跑 `fuyu.binaries` 和 `fuyu.runtimes` 里声明过的名字。
+
+### `process-unused`
+
+声明了二进制或运行时，源码里却没有调用 `ctx.process.run`（告警）。删掉用不到的声明，免得用户白下载。
 
 ## 上架信息（`listing:`）
 

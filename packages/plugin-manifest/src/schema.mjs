@@ -1,3 +1,4 @@
+import { BINARY_TARGETS, MAX_BINARIES } from "./binaries.mjs";
 import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, MANIFEST_VERSION, MAX_MOBILE_MEMBERS, MAX_MOBILE_SURFACES, MAX_SCREENSHOTS, MOBILE_LEVELS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
 
 const text = { type: "string", minLength: 1 };
@@ -86,6 +87,36 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
         },
       },
       experimental: list(),
+      binaries: {
+        type: "object",
+        maxProperties: MAX_BINARIES,
+        propertyNames: { pattern: "^[a-z][a-z0-9-]{0,31}$", not: { const: "python" } },
+        description: "Programs Fuyu downloads by sha256 from this plugin's own GitHub releases, for ctx.process.run",
+        additionalProperties: {
+          type: "object",
+          required: ["source", "license", "targets"],
+          properties: {
+            source: { type: "string", pattern: "^https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/releases/download/[^/?#\\s]+/$" },
+            license: text,
+            targets: {
+              type: "object",
+              minProperties: 1,
+              propertyNames: { enum: BINARY_TARGETS },
+              additionalProperties: {
+                type: "object",
+                required: ["file", "sha256"],
+                properties: { file: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9._+-]{0,199}$" }, sha256: { type: "string", pattern: "^[0-9a-f]{64}$" }, path },
+              },
+            },
+          },
+        },
+      },
+      runtimes: {
+        type: "object",
+        description: "Language runtimes Fuyu prepares for ctx.process.run; Python through uv",
+        properties: { python: { type: "object", required: ["version"], properties: { version: { type: "string", pattern: "^(?:>=|==|~=)?3\\.\\d{1,2}(?:\\.\\d{1,3})?$" }, requirements: path } } },
+        additionalProperties: false,
+      },
       activation: { ...list({ type: "string", pattern: "^(?:startup|service:[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*/v[1-9][0-9]{0,3}|command:[A-Za-z0-9][A-Za-z0-9._-]{0,127}|window:[a-z][a-z0-9-]{0,63}|schedule:[1-9][0-9]{0,3}[mh]|event:[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*/v[1-9][0-9]{0,3}#[A-Za-z][A-Za-z0-9]{0,63}|uri:(?:\\*|[A-Za-z0-9][A-Za-z0-9._~/-]{0,575})|cron:[0-9*,/-]+(?: [0-9*,/-]+){4})$" }), minItems: 1, description: "When the host part starts; leave it out to start with the app" },
       nodeApis: { ...list(), description: "Written by the build: the Node modules the host part imports" },
       builtWith: { type: "string", description: "Written by the build: the SDK version" },
