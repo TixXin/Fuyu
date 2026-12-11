@@ -155,3 +155,13 @@ const formSchema: PluginConfigSchema = {
   },
 };
 void [stopKey, reservedKeys, formSchema];
+
+const { renderSlot } = await import("@fuyu/plugin-base/testing");
+const rendered = await renderSlot((ctx: Context) => void ctx, { slot: "plugin-window.view/v1", props: { windowId: "hud" }, calls: { count: 1 } });
+const button: HTMLButtonElement = rendered.getByText<HTMLButtonElement>("+1");
+await rendered.click(button);
+await rendered.input("input", "text");
+const shown: string = rendered.text();
+// @ts-expect-error
+await renderSlot(() => {}, { slot: "island.nothing/v1" });
+void [shown, rendered.calls[0]?.method];

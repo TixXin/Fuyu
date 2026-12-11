@@ -204,14 +204,14 @@ async function run() {
     const dragBtn = todosCard.querySelector<HTMLButtonElement>(".desktop-widget-card__drag")!;
     await act(async () => {
       dragBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: 60, clientY: 60 }));
-      dragBtn.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, button: 0, pointerId: 1, clientX: 117, clientY: 103 }));
-      dragBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerId: 1, clientX: 117, clientY: 103 }));
+      dragBtn.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, button: 0, pointerId: 1, clientX: 117, clientY: 460 }));
+      dragBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerId: 1, clientX: 117, clientY: 460 }));
     });
     const movedTodos = stored().widgets.find((item) => item.id === "todos");
     check(
       movedTodos !== undefined
         && movedTodos.x === 96
-        && movedTodos.y === 80
+        && movedTodos.y === 432
         && movedTodos.x % DESKTOP_GRID_STEP === 0
         && movedTodos.y % DESKTOP_GRID_STEP === 0
         && interactiveHistory.includes(true)

@@ -3,6 +3,8 @@ export const BAR_SLOT = "island.collapsed/v1";
 export const ALERT_SLOT = "island.alert/v1";
 export const NOTICE_SLOT = "island.notice/v1";
 export const SETTINGS_SLOT = "settings.section/v1";
+export const WINDOW_SLOT = "plugin-window.view/v1";
+export const WINDOW_SIZE = Object.freeze({ wide: Object.freeze({ width: 480, height: 320 }), narrow: Object.freeze({ width: 320, height: 240 }) });
 export const PAGE_SIZE = Object.freeze({ width: 792, height: 360 });
 export const BOARD_SIZES = Object.freeze({ wide: Object.freeze({ page: PAGE_SIZE.width, settings: 720 }), narrow: Object.freeze({ page: 480, settings: 532 }) });
 
@@ -15,7 +17,9 @@ export const BAR_SLOT = ${JSON.stringify(BAR_SLOT)};
 export const ALERT_SLOT = ${JSON.stringify(ALERT_SLOT)};
 export const NOTICE_SLOT = ${JSON.stringify(NOTICE_SLOT)};
 export const SETTINGS_SLOT = ${JSON.stringify(SETTINGS_SLOT)};
+export const WINDOW_SLOT = ${JSON.stringify(WINDOW_SLOT)};
 const SIZES = ${JSON.stringify(BOARD_SIZES)};
+const WINDOW_SIZES = ${JSON.stringify(WINDOW_SIZE)};
 const sizes = SIZES[shot.size] ?? SIZES.wide;
 const isFunction = (value) => typeof value === "function";
 const list = (value) => (Array.isArray(value) ? value : []);
@@ -26,7 +30,21 @@ export function localized(value) {
   return "";
 }
 
-export function createWorld(data, { live = false, onMissing = () => {}, onNote = () => {} } = {}) {
+function remoteHost(base, onMessage) {
+  const source = new EventSource(base + "/host/events");
+  source.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    onMessage(message.topic, message.data);
+  };
+  return async (window, method, params) => {
+    const response = await fetch(base + "/host/call", { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ window, method, params: params ?? null }) });
+    const answer = await response.json();
+    if (answer.error) throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
+    return answer.result;
+  };
+}
+
+export function createWorld(data, { live = false, onMissing = () => {}, onNote = () => {}, host = null } = {}) {
   const registered = [];
   const hostListeners = new Set();
   const serviceListeners = new Set();
@@ -46,6 +64,7 @@ export function createWorld(data, { live = false, onMissing = () => {}, onNote =
       return () => clearInterval(id);
     },
   };
+  const remote = host ? remoteHost(host, (topic, payload) => demo.publish(topic, payload)) : null;
   const answer = (table, key, missing, params) => {
     if (!table || typeof table !== "object" || !Object.hasOwn(table, key)) {
       missing();
@@ -61,22 +80,24 @@ export function createWorld(data, { live = false, onMissing = () => {}, onNote =
     registered.push({ name, item, window });
     return async () => {};
   };
+  const hostFor = (window) => ({
+    call(method, params) {
+      if (remote) return remote(window, method, params);
+      return answer(data.host?.calls, method, () => {
+        unanswered.add(method);
+        onMissing(method);
+      }, params);
+    },
+    on(topic, listener) {
+      const entry = { topic, listener };
+      hostListeners.add(entry);
+      return remover(hostListeners, entry);
+    },
+  });
   const ctx = {
     slots: { add: adder("island") },
     keys: { bind: () => async () => {}, reserved: [] },
-    host: {
-      call(method, params) {
-        return answer(data.host?.calls, method, () => {
-          unanswered.add(method);
-          onMissing(method);
-        }, params);
-      },
-      on(topic, listener) {
-        const entry = { topic, listener };
-        hostListeners.add(entry);
-        return remover(hostListeners, entry);
-      },
-    },
+    host: hostFor("island"),
     services: {
       get(definition) {
         const name = String(definition?.name ?? "");
@@ -114,10 +135,10 @@ export function createWorld(data, { live = false, onMissing = () => {}, onNote =
     },
   };
   const deliver = () => {
-    for (const event of list(data.host?.events)) demo.publish(event.topic, event.data);
+    if (!remote) for (const event of list(data.host?.events)) demo.publish(event.topic, event.data);
     for (const [service, entry] of Object.entries(services)) for (const event of list(entry?.events)) demo.serviceEvent(service, event.event, event.data);
   };
-  const windowCtx = (window) => (window === "island" ? ctx : { ...ctx, slots: { add: adder(window) } });
+  const windowCtx = (window) => (window === "island" ? ctx : { ...ctx, slots: { add: adder(window) }, host: hostFor(window) });
   return { ctx, windowCtx, registered, demo, deliver, unanswered, unansweredServices };
 }
 
@@ -197,6 +218,17 @@ export function Alert({ item }) {
 
 export function Notice({ item }) {
   return h(Strip, null, h("span", { className: "fuyu-shot__fit" }, slotOf(NOTICE_SLOT, item.component)), slotOf(NOTICE_SLOT, item.actions));
+}
+
+export function PluginWindow({ item }) {
+  const title = localized(item.title) || item.windowId || item.id;
+  const size = WINDOW_SIZES[shot.size] ?? WINDOW_SIZES.wide;
+  return h(
+    "section",
+    { className: "fuyu-shot fuyu-shot--window", style: { width: size.width } },
+    h("header", { className: "fuyu-shot__titlebar" }, h("span", null, title + " · " + (shot.plugin || "plugin")), h("span", { "aria-hidden": "true" }, "×")),
+    h("div", { className: "fuyu-shot__window", style: { height: size.height } }, h("div", { className: "plugin-slot", "data-slot": WINDOW_SLOT }, h(item.component, { windowId: item.windowId ?? item.id, title, kind: item.kind }))),
+  );
 }
 
 export function Settings({ items, onError }) {

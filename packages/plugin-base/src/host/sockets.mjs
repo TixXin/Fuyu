@@ -93,7 +93,12 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
         send(socket, { type: "snapshot", seq: client.seq, snapshot: snapshotFor(client) });
       } else if (message?.type === "call") {
         try {
-          const result = await onCall(message.method, message.params, client.window, client.plugin, client.peer);
+          const progress = (data) => {
+            try {
+              send(socket, { type: "progress", id: message.id, data: data ?? null });
+            } catch {}
+          };
+          const result = await onCall(message.method, message.params, client.window, client.plugin, client.peer, progress);
           send(socket, { type: "result", id: message.id, result: result ?? null });
         } catch (error) {
           send(socket, { type: "result", id: message.id, error: failure(error) });

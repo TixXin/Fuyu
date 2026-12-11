@@ -125,7 +125,7 @@ export async function previewHtml(dir, options = {}) {
   const island = options.island === false ? { html: null, warnings: [] } : await islandPage(root, pkg, pkg[options.appKey ?? "fuyu"], options.appKey, css);
   warnings.push(...island.warnings);
   const notes = [...warnings, ...listing].map((issue) => `${issue.path ?? issue.file ?? "plugin"}: ${issue.message}`);
-  const section = islandSection({ html: island.html, theme: themes[0], locale: locales[0] });
+  const section = islandSection({ html: island.html, theme: themes[0], locale: locales[0], hosted: Boolean(options.host) });
   const stages = locales.flatMap((locale) => themes.map((theme) => ({ theme, locale })));
   return { root, html: previewPage({ model, css, themes, locales, notes, island: section }), stages, warnings, listing, island: Boolean(island.html) };
 }

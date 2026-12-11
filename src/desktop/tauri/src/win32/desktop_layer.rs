@@ -14,7 +14,7 @@ use windows::{
             GWLP_HWNDPARENT, GWLP_WNDPROC, GWL_EXSTYLE, HWND_BOTTOM, MA_NOACTIVATE,
             SET_WINDOW_POS_FLAGS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
             SWP_NOZORDER, WINDOWPOS, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_MOUSEACTIVATE,
-            WM_NCDESTROY, WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+            WM_NCDESTROY, WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
             WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
         },
     },
@@ -129,13 +129,23 @@ pub(crate) fn set_click_through(hwnd: HWND, through: bool) -> bool {
     }
     unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let flag = WS_EX_TRANSPARENT.0 as isize;
+        let flag = CLICK_THROUGH_FLAGS as isize;
         let next = if through { style | flag } else { style & !flag };
         if next != style {
             let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
         }
     }
     true
+}
+
+const CLICK_THROUGH_FLAGS: u32 = WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0;
+
+pub(crate) fn is_click_through(hwnd: HWND) -> bool {
+    if hwnd.is_invalid() {
+        return false;
+    }
+    let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+    style & CLICK_THROUGH_FLAGS == CLICK_THROUGH_FLAGS
 }
 
 fn is_shell_or_overlay(hwnd: HWND) -> bool {
@@ -295,6 +305,17 @@ mod tests {
         assert_eq!(pos.hwndInsertAfter, HWND_BOTTOM);
         assert_ne!(pos.flags.0 & SWP_NOACTIVATE.0, 0);
         assert_eq!(pos.flags.0 & SWP_NOZORDER.0, 0);
+
+        assert!(!is_click_through(hwnd));
+        assert!(set_click_through(hwnd, true));
+        assert!(is_click_through(hwnd));
+        let _ = unsafe { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, 0) };
+        assert!(!is_click_through(hwnd));
+        assert!(set_click_through(hwnd, true));
+        assert!(set_click_through(hwnd, false));
+        assert!(!is_click_through(hwnd));
+        let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+        assert_eq!(style & (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0), 0);
 
         detach_from_desktop(hwnd);
         assert!(!desktop_layer_entries().lock().unwrap().contains_key(&key));

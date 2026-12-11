@@ -35,7 +35,7 @@ test("a window calls a declared method by service name, within the declared time
     ],
   );
   assert.equal(echo.secret, undefined);
-  await assert.rejects(echo.stream({}, { onProgress: () => {} }), { code: "unsupported" });
+  await assert.rejects(echo.echo({}, { onProgress: () => {} }), { code: "unsupported" });
   assert.throws(() => echo.on("shouted", () => {}), { code: "no-event" });
 });
 

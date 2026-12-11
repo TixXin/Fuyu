@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-11 | Mac | #1964 | 3 | 约 10 分 | 20 分 | 1 | 无 | 0aad9ca2f 改 Rust，先验后推；合入后 mobile-bridge 0.10.0 上架 TixXin/fuyu-plugins#78 已合入 |
 | 2026-12-11 | Mac | #1962 | 8 | 约 28 分 | 30 分 | 2 | autoland 首轮回归页挂一次，推手重跑过；22c21f7ee 改 Rust 窗口逻辑，先验后推 | 合入前官方插件上架 PR TixXin/fuyu-plugins#77（mobile-bridge 0.8.0、antigravity-approval 0.3.0）已合入 |
 | 2026-12-11 | Mac | — | 8 | 约 44 分 | 20 分 | 1 | mq:verify 602e02be0 没过：regression；这一批到 602e02be0，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-11T15-06-56-672Z-602e02be0.log | autoland |
 | 2026-12-11 | Mac | #1960 | 27 | 约 1 小时 10 分 | 2 小时 15 分 | 3 | autoland 在 a0f221802、39bdbf819 上两次挂：430f44e90（E119.21）声明了 plugin-config/v1 setSecret 但提供方没实现，8 个插件回归页超时，ee9dfbe5f 补；6ca723529（E119.16）新文档没进 docs 索引，ade673f00 补；推手的验证排在 autoland 后面等了约 25 分 | 无 |

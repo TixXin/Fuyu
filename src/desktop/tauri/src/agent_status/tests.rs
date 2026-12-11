@@ -1450,6 +1450,18 @@ fn the_extension_is_packaged_as_a_vsix_with_its_manifest() {
     for name in ["[Content_Types].xml", "extension.vsixmanifest", "extension/package.json", "extension/extension.js", "extension/match.js"] {
         assert!(names.iter().any(|entry| entry == name), "{name} missing from {names:?}");
     }
+    let mut package = String::new();
+    std::io::Read::read_to_string(&mut archive.by_name("extension/package.json").unwrap(), &mut package).unwrap();
+    let package: serde_json::Value = serde_json::from_str(&package).unwrap();
+    let contributes = &package["contributes"];
+    let referenced = std::iter::once(&package["main"])
+        .chain(contributes["jsonValidation"].as_array().unwrap().iter().map(|entry| &entry["url"]))
+        .chain(contributes["snippets"].as_array().unwrap().iter().map(|entry| &entry["path"]))
+        .map(|path| format!("extension/{}", path.as_str().unwrap().trim_start_matches("./")))
+        .collect::<Vec<_>>();
+    for name in &referenced {
+        assert!(names.iter().any(|entry| entry == name), "{name} is referenced by package.json but missing from {names:?}");
+    }
     let mut manifest = String::new();
     std::io::Read::read_to_string(&mut archive.by_name("extension.vsixmanifest").unwrap(), &mut manifest).unwrap();
     assert!(manifest.contains(r#"Id="fuyu""#) && manifest.contains(r#"Publisher="TixXin""#));

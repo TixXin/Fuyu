@@ -66,6 +66,8 @@ Commands:
     --open               open the page in the browser
     --watch              serve the page on 127.0.0.1 and reload it when the plugin changes
     --port <number>      the port for --watch (default: any free one)
+    --host               like --watch, and also run the host code in a plugin host with fake
+                         services; plugin windows (plugin-window.view/v1) are drawn too
   shots [folder]       Screenshot the island page and the collapsed item with the sample in
                        shots/sample.ts, in a headless Chrome or Edge, and compose a cover
     --out <folder>       where the images go (default: screenshots/)
@@ -113,7 +115,7 @@ const OPTIONS = {
   pack: { ...BUILD, out: { type: "string" }, sign: { type: "boolean" }, key: { type: "string" } },
   check: { ...BUILD, market: { type: "boolean" }, strict: { type: "boolean" }, json: { type: "boolean" } },
   icon: { glyph: { type: "string" }, color: { type: "string" }, out: { type: "string" }, search: { type: "string" } },
-  preview: { out: { type: "string" }, theme: { type: "string" }, locale: { type: "string" }, png: { type: "boolean" }, open: { type: "boolean" }, watch: { type: "boolean" }, port: { type: "string" } },
+  preview: { out: { type: "string" }, theme: { type: "string" }, locale: { type: "string" }, png: { type: "boolean" }, open: { type: "boolean" }, watch: { type: "boolean" }, host: { type: "boolean" }, port: { type: "string" } },
   shots: { out: { type: "string" }, sample: { type: "string" }, theme: { type: "string" }, locale: { type: "string" }, color: { type: "string" }, "no-cover": { type: "boolean" }, scale: { type: "string" }, matrix: { type: "boolean" } },
   review: {
     repo: { type: "string" },
@@ -216,13 +218,15 @@ const commands = {
   },
 
   async preview({ values, positionals }, io, out) {
-    if (values.watch) {
+    if (values.watch || values.host) {
       const port = values.port === undefined ? 0 : Number(values.port);
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError("--port is a number from 0 to 65535");
       const session = await servePreview(resolve(io.cwd, positionals[0] ?? "."), {
         theme: values.theme,
         locale: values.locale,
         port,
+        host: values.host,
+        onHostLog: (entry) => out.out(`host ${entry.type}${entry.name ? ` ${entry.name}` : ""}: ${entry.text}`),
         onRebuild: (current) => out.out(`reloaded${current.warnings.length + current.listing.length ? ` with ${current.warnings.length + current.listing.length} warning(s)` : ""}`),
         onError: (error) => out.error(error instanceof Error ? error.message : String(error)),
       });

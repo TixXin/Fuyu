@@ -65,7 +65,7 @@ test("while a timer runs the windows get it every second", async (t) => {
 
 测试宿主里没有的：
 
-- 窗口。没有岛和设置窗口连着，所以 `ctx.settings.open()`、`ctx.island.open()` 报 `not-ready`，和浮屿刚启动、岛还没连上时一样。窗口代码（`src/island.tsx`）用 `fuyu-plugin preview` 看，见[命令行](cli.md#preview)。
+- 窗口。没有岛和设置窗口连着，所以宿主代码里的 `ctx.settings.open()`、`ctx.island.open()` 报 `not-ready`，和浮屿刚启动、岛还没连上时一样。窗口代码（`src/island.tsx`）用下面的 [`renderSlot()`](#测窗口组件) 测，或用 `fuyu-plugin preview` 看，见[命令行](cli.md#preview)。
 - 浮屿的内置服务（`timers/v1`、`todos/v1`、`media/v1`……）：插件用到的自己用 `host.provide()` 给一个假的。`accounts/v1` 要真的浏览器登录，测试里调用报 `no-method`。
 - 假时钟只管插件的 `ctx` 计时器。`Date.now()`、全局的 `setTimeout` 都是真的；要测和钟点有关的逻辑，把时间当参数传进纯函数去测。
 
@@ -159,6 +159,49 @@ host.activities();                                               // 插件放在
 await host.pressActivity("sync", "stop");                        // 像用户那样按活动上的按钮
 ```
 
+## 测窗口组件
+
+SDK 下一版起，`renderSlot()` 把窗口代码（`src/island.tsx`、`src/settings.tsx`、`src/window.tsx` 这类入口的默认导出）按浮屿窗口的装法跑一遍，把它在某个插槽里注册的组件画进 [jsdom](https://github.com/jsdom/jsdom) 的文档里，测试里能查 DOM、点按钮、填输入框。要先在插件项目里装 jsdom：
+
+```bash
+npm install --save-dev jsdom
+```
+
+```ts
+import { assert, createTestHost, renderSlot, test } from "fuyu-plugin/testing";
+import { timersV1 } from "fuyu-plugin/services";
+import island from "../src/island.tsx";
+
+test("the start button starts a countdown on the host", async (t) => {
+  const host = await createTestHost({ services: [[timersV1, { list: () => ({ timers: [], at: 0 }), start: () => ({}) }]] });
+  t.after(() => host.stop());
+  const view = await renderSlot(island, { host });
+  t.after(() => view.unmount());
+
+  assert.ok(view.find("button"));
+  await view.click("button");
+  host.expectCalled(timersV1, "start");
+});
+```
+
+- 给了 `host`（`createTestHost()` 的结果）时，窗口里的 `ctx.host.call` 到宿主代码的 `ctx.clients.handle`，宿主 `ctx.clients.publish` 的消息到窗口的 `ctx.host.on`，顺序和浮屿里一样（处理函数里发的消息先到，返回值后到）；窗口里 `ctx.services.get(…)` 的服务没在下面 `services` 里给假的，就找宿主要（宿主那边用 `host.provide()` 给假的）。
+- 不给 `host` 时只测界面：`calls` 给 `ctx.host.call` 的回答，值或者参数的函数，`renderSlot(island, { calls: { getState: { timers: [] } } })`；没给的方法报 `no-method`。`view.emit(topic, data)` 像宿主那样推一条消息。
+- `services` 给窗口里的服务假实现：`[[timersV1, { list: () => ({ timers: [] }) }]]`，没写的方法报 `not-faked`；`view.serviceEvent(timersV1, "changed", data)` 发事件。
+- 不写 `slot` 是 `island.page/v1`；插件在这个插槽里注册了几个时用 `id` 挑，默认第一个。插槽要给组件的 props（`plugin-window.view/v1` 的 `windowId`、`title`）按注册时的元数据填，`props` 可以再改。
+- 每个动作（`click`、`input`、`press`、`emit`、`setLocale`、`rerender`）都等到宿主空闲、DOM 不再变化才返回；自己改了别的东西要等时调 `view.idle()`。
+- `view.notes` 记下窗口里叫浮屿做的事：`ctx.island.open()`、`ctx.island.collapse()`、`ctx.settings.open()`。
+- 画在 jsdom 里，没有布局：量尺寸、看颜色和溢出用 `fuyu-plugin preview` 和 `shots --matrix`。插件的样式（`import "./styles.css"`）不生效，类名按源码里写的出现（不加作用域前缀）。
+
+| `view` 的成员 | 是什么 |
+|---|---|
+| `container`、`document`、`window` | 画组件的 `.plugin-slot` 元素和 jsdom 的文档、窗口 |
+| `item` | 插件注册的那一项（`id` 和元数据） |
+| `html()`、`text()`、`find()`、`findAll()`、`getByText()` | 读 DOM；`getByText` 找不到时列出显示的文字 |
+| `click()`、`input()`、`press()` | 点、填值（发 `input` 和 `change`）、按键；参数是选择器或元素 |
+| `emit()`、`serviceEvent()`、`setLocale()`、`rerender()` | 推宿主消息、发服务事件、换语言、换 props |
+| `calls`、`notes` | 窗口调过的 `ctx.host.call`，叫浮屿做的事 |
+| `idle()`、`unmount()` | 等稳定、卸载（窗口代码加的一切都撤掉） |
+
 ## 不用 `fuyu-plugin test` 时
 
 `createTestHost({ plugin: "build/package" })` 装 `fuyu-plugin build` 构建好的那份，测试可以用任何运行器跑。注意先重新构建，不然测的是旧代码；`fuyu-plugin test` 每次都重新构建，就是为了这个。
@@ -168,6 +211,7 @@ await host.pressActivity("sync", "stop");                        // 像用户那
 | `fuyu-plugin/testing` 导出 | 是什么 |
 |---|---|
 | `createTestHost(options?)` | 起宿主、装插件、等它加载完。选项：`plugin`、`data`、`config`、`secrets`、`services`、`fetch`、`now`、`locale`、`appVersion` |
+| `renderSlot(plugin, options?)` | 把窗口代码注册的插槽组件画进 jsdom（要装 `jsdom`）。选项：`slot`、`id`、`host`、`calls`、`services`、`locale`、`props`，见[测窗口组件](#测窗口组件) |
 | `json(data, init?)` | JSON 的 `Response` |
 | `test`、`describe`、`it`、`before`、`after`、`beforeEach`、`afterEach`、`assert` | `node:test` 和 `node:assert/strict` |
 | `FakeClock`、`FakeFetch`、`matches` | 单独用的假时钟、假网络、匹配函数 |

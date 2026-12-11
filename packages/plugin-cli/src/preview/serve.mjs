@@ -16,11 +16,63 @@ function listen(server, port) {
   });
 }
 
+const CORS = { "access-control-allow-origin": "*", "cache-control": "no-store" };
+
+function readBody(request) {
+  return new Promise((resolve, reject) => {
+    let text = "";
+    request.setEncoding("utf8");
+    request.on("data", (chunk) => {
+      text += chunk;
+    });
+    request.on("end", () => resolve(text));
+    request.on("error", reject);
+  });
+}
+
+async function answerCall(session, request, response) {
+  const send = (status, value) => response.writeHead(status, { ...CORS, "content-type": "application/json" }).end(JSON.stringify(value));
+  if (!session) return send(503, { error: { code: "not-ready", message: "the plugin host is not running; see the terminal" } });
+  try {
+    const { window, method, params } = JSON.parse(await readBody(request));
+    send(200, { result: (await session.call(window, method, params)) ?? null });
+  } catch (error) {
+    send(200, { error: { code: typeof error?.code === "string" ? error.code : "failed", message: String(error?.message ?? error) } });
+  }
+}
+
 export async function servePreview(dir, options = {}) {
   let current = await previewHtml(dir, options);
   const clients = new Set();
+  const hostClients = new Set();
+  let session = null;
+  let closed = false;
+  const startHost = async () => {
+    if (!options.host || closed) return;
+    const previous = session;
+    session = null;
+    await previous?.stop();
+    try {
+      const { startPreviewHost } = await import("./host.mjs");
+      session = await startPreviewHost(current.root, { onLog: options.onHostLog, onStatus: options.onHostStatus });
+      session.subscribe((message) => {
+        for (const client of hostClients) client.write(`data: ${JSON.stringify(message)}\n\n`);
+      });
+    } catch (error) {
+      options.onError?.(error);
+    }
+  };
+  await startHost();
   const server = createServer((request, response) => {
     const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+    if (options.host && path === "/host/call" && request.method === "POST") return void answerCall(session, request, response);
+    if (options.host && path === "/host/events") {
+      response.writeHead(200, { ...CORS, "content-type": "text/event-stream", connection: "keep-alive" });
+      response.write(": ready\n\n");
+      hostClients.add(response);
+      request.on("close", () => hostClients.delete(response));
+      return;
+    }
     if (path === "/events") {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
       response.write(": ready\n\n");
@@ -48,6 +100,7 @@ export async function servePreview(dir, options = {}) {
           options.onError?.(error);
           return;
         }
+        await startHost();
         options.onRebuild?.(current);
         for (const client of clients) client.write("data: reload\n\n");
       });
@@ -68,12 +121,19 @@ export async function servePreview(dir, options = {}) {
     get current() {
       return current;
     },
+    get host() {
+      return session;
+    },
     async close() {
+      closed = true;
       clearTimeout(timer);
       for (const watcher of watchers) watcher.close();
       for (const client of clients) client.end();
+      for (const client of hostClients) client.end();
       await new Promise((done) => server.close(done));
       await queue;
+      await session?.stop();
+      session = null;
     },
   };
 }

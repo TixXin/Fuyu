@@ -4,6 +4,12 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 2026-11 之前的旧版插件用的是这两个包的 0.x，停在 0.7.0，不再更新；它的更新日志随旧版文档删掉了，旧插件改写见 [从旧版插件迁移](migrate-from-v2.md)。
 
+## 下一版
+
+- `fuyu-plugin/testing` 新增 `renderSlot(窗口入口, 选项)`：按浮屿窗口的装法跑窗口代码，把它注册的插槽组件画进 jsdom，测试里能查 DOM、点按钮、填输入框；给了 `createTestHost()` 的宿主时，`ctx.host.call` 和 `ctx.host.on` 连着真的宿主代码，不给时用 `calls` 回答。要在插件项目里装 `jsdom`。见 [测试插件](testing.md#测窗口组件)。
+- `fuyu-plugin preview --host`：在 `--watch` 之上，本机起一个只有假服务的插件宿主跑宿主部分，插件界面的 `ctx.host.call`、`ctx.host.on` 连着它；宿主要的服务由示例数据的 `services` 回答。见 [命令行](cli.md#preview)。
+- `preview` 和 `shots --matrix` 也画插件的独立窗口（`plugin-window.view/v1`，入口 `fuyu.client["plugin-window"]`），每个视图一个带标题条的小窗口。
+
 ## 2.4.0
 
 - `create-fuyu-plugin` 先问从哪个模板开始（输编号或名字，回车用 `island`），`--template <名字>` 照旧跳过提问。新模板 `command`（统一搜索里的命令视图：列表、详情和表单）、`search-source`（往统一搜索里加一组结果）、`clipboard-action`（剪贴板面板和划词动作条里的动作）、`desktop-widget`（桌面组件，`engines.fuyu` 是 `>=0.3.17-beta.1`）；除 `desktop-widget` 外都带示例测试，生成出来就能过 `npm run check` 和 `npm test`。编程接口 `TEMPLATE_SPECS`。见 [从零做一个插件](first-plugin.md#建项目)。

@@ -54,7 +54,7 @@ function reactRoot(dir) {
   throw new BuildError("shots needs react and react-dom to render the plugin's components; install them in the plugin project: npm install --save-dev react react-dom");
 }
 
-function shotsPlugin({ dir, client, settings, sample, live, board }) {
+function shotsPlugin({ dir, client, settings, pluginWindow, sample, live, board, plugin }) {
   const base = reactRoot(dir);
   return {
     name: "fuyu-shots",
@@ -62,11 +62,12 @@ function shotsPlugin({ dir, client, settings, sample, live, board }) {
       build.onResolve({ filter: /^fuyu-shots:/ }, (args) => {
         if (args.path === "fuyu-shots:client") return client ? { path: client } : EMPTY;
         if (args.path === "fuyu-shots:settings") return settings ? { path: settings } : EMPTY;
+        if (args.path === "fuyu-shots:window") return pluginWindow ? { path: pluginWindow } : EMPTY;
         if (args.path === "fuyu-shots:sample" && sample) return { path: sample };
         return { path: args.path.slice("fuyu-shots:".length), namespace: "fuyu-shots" };
       });
       build.onLoad({ filter: /.*/, namespace: "fuyu-shots" }, (args) => {
-        if (args.path === "prelude") return { contents: preludeJs({ live, board, island: Boolean(client), settings: Boolean(settings) }), loader: "js", resolveDir: dir };
+        if (args.path === "prelude") return { contents: preludeJs({ live, board, island: Boolean(client), settings: Boolean(settings), pluginWindow: Boolean(pluginWindow), plugin }), loader: "js", resolveDir: dir };
         if (args.path === "empty") return { contents: "export default null;\n", loader: "js" };
         if (args.path === "core") return { contents: CORE_JS, loader: "js", resolveDir: dir };
         if (args.path === "sample") return { contents: "export default {};\n", loader: "js" };
@@ -87,7 +88,7 @@ function issuesOf(messages) {
   return messages.map((message) => ({ file: message.location?.file, line: message.location?.line, column: message.location ? message.location.column + 1 : undefined, message: message.text, code: "esbuild" }));
 }
 
-export async function bundleShots({ dir, client, settings = null, sample, target = "es2022", mode = "shots" }) {
+export async function bundleShots({ dir, client, settings = null, pluginWindow = null, sample, plugin = "", target = "es2022", mode = "shots" }) {
   if (!Object.hasOwn(MODES, mode)) throw new BuildError(`unknown page mode ${mode}`);
   const { main, live, board, failed } = MODES[mode];
   let result;
@@ -109,7 +110,7 @@ export async function bundleShots({ dir, client, settings = null, sample, target
       loader: ASSET_LOADERS,
       define: { "process.env.NODE_ENV": '"production"' },
       stdin: { contents: main, resolveDir: dir, sourcefile: `fuyu-${mode}-main.js`, loader: "js" },
-      plugins: [shotsPlugin({ dir, client, settings: board ? settings : null, sample, live, board })],
+      plugins: [shotsPlugin({ dir, client, settings: board ? settings : null, pluginWindow: board ? pluginWindow : null, sample, live, board, plugin })],
     });
   } catch (error) {
     if (Array.isArray(error?.errors)) throw new BuildError(failed, issuesOf(error.errors));

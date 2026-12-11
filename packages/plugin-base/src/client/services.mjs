@@ -25,11 +25,13 @@ export function createServiceProxy(call) {
       const client = {};
       for (const [method, options] of Object.entries(definition.methods)) {
         client[method] = (params, { timeoutMs, onProgress } = {}) => {
-          if (typeof onProgress === "function") {
-            return Promise.reject(new HostCallError("unsupported", `${definition.name} ${method}: progress does not reach windows yet`));
-          }
           const limit = Math.min(options?.timeoutMs ?? SERVICE_TIMEOUT_MS, Number.isInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : Infinity);
-          return call("service.call", { service: definition.name, method, params: params ?? null }, { timeoutMs: limit + ANSWER_SLACK_MS });
+          const request = { service: definition.name, method, params: params ?? null };
+          if (typeof onProgress !== "function") return call("service.call", request, { timeoutMs: limit + ANSWER_SLACK_MS });
+          if (options?.progress !== true) {
+            return Promise.reject(new HostCallError("unsupported", `${definition.name} ${method} does not stream progress`));
+          }
+          return call("service.call", { ...request, progress: true }, { timeoutMs: limit + ANSWER_SLACK_MS, onProgress });
         };
       }
       client.on = (event, listener) => {

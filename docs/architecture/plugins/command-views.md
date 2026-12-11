@@ -34,7 +34,7 @@ ctx.commands.update(viewId, { appendMarkdown: "下一段" });
 
 - `view(commandId, provider)`：打开视图、搜索框文字变了（`searchBar.filtering: "plugin"` 时）、`replace` 刷新时调用。`provider` 收到 `CommandViewRequest`：`{ command, viewId, query, args, locale, signal }`，返回一个视图。10 秒没返回算失败，面板显示错误和「重试」。
 - `onAction(commandId, handler)`：用户在这条命令的视图里按了某个动作。收到 `CommandActionEvent`：`{ command, viewId, action, item, values, query }`（`item` 是 `{ id, section }` 或 `null`，`values` 只有表单有），返回 `CommandActionResult` 或不返回。30 秒超时。
-- `update(viewId, patch)`：流式改正在显示的视图，返回 `false` 表示视图已经关了。要先做调研 S12 的窗口侧 progress 帧（E119.22）才能跨进程逐字推送；在那之前宿主按事件 `viewUpdated` 推（见第五节）。
+- `update(viewId, patch)`：流式改正在显示的视图，返回 `false` 表示视图已经关了。调研 S12 的窗口侧 progress 帧 2026-12-11 已随 E119.22 做好，`update` 改走它逐字推送前，宿主仍按事件 `viewUpdated` 推（见第五节）。
 - 三个方法都只在宿主代码里有，插件停用时全部撤掉、正在显示的视图关掉。
 
 ## 三、四种视图

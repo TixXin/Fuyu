@@ -10,7 +10,7 @@
 
 | 服务名 | 导出常量 | 默认提供者 | 方法 | 事件 | 说明 |
 |---|---|---|---|---|---|
-| `accounts/v1` | `accountsV1` | 宿主内核 | `signIn({ provider, account? })`、`status({ account? })`、`request({ account?, url, method?, headers?, body? })`、`signOut({ account? })` | 无 | 用系统浏览器登录用户在某个网站的账号，凭据留在系统凭据里，以这个账号的身份发请求；只给宿主代码，见下面「十、登录账号」 |
+| `accounts/v1` | `accountsV1` | 宿主内核 | `signIn({ provider, account? })`、`status({ account? })`、`request({ account?, url, method?, headers?, body? })`、`signOut({ account? })` | `changed`（只发给登录的那个插件） | 用系统浏览器登录用户在某个网站的账号，凭据留在系统凭据里，以这个账号的身份发请求；只给宿主代码，见下面「十、登录账号」 |
 | `agents/v1` | `agentsV1` | `agents` | `sessions()`、`usage()`、`focus({ provider, sessionId?, cwd?, title? })`、`remoteHosts()` | `changed`、`nextWaiting` | AI 代理会话列表、额度用量、跳到对应终端或编辑器窗口、SSH 远程电脑列表；会话或状态变化时实时发 `changed`（`{ count, running?, waiting?, failed? }`），用户按「跳到下一个等回复的会话」快捷键时发 `nextWaiting` |
 | `agents.control/v1` | `agentsControlV1` | `agents` | `capabilities({ provider, sessionId })`、`sendPrompt({ provider, sessionId, text, effort?, model?, allowForegroundFallback? })`、`listAdapters()` | `changed` | 三层 AI 代理会话控制路由（L1 静默终端/CLI 注入、L2 经 `agents.controls` 扩展接缝注册的原生桌面适配器、L3 仅查看降级），审批复用 `approvals/v1`；不可被第三方 `replaces`，详见下表补充 |
 | `agents.transcript/v1` | `agentsTranscriptV1` | `agents` | `tail({ provider, sessionId, limit?, cursor? })`、`subscribe({ provider, sessionId, cursor? })`、`unsubscribe({ provider, sessionId })`、`toolOutput({ provider, sessionId, callId, maxBytes? })` | `appended` | 统一增量读取本地 AI 代理会话历史（规范化 Session IR：`text` / `thinking` / `toolUse` / `toolResult` / `approval` / `error`），自动脱敏敏感凭据并将单条工具输出截断在 8 KB 内；不可被第三方 `replaces`，详见下表补充 |
@@ -750,7 +750,7 @@ function CityBar({ city, onRemove }) {
 
 ## 十、登录账号（`accounts/v1`）
 
-插件要用到用户在某个网站上的账号（日历、GitHub、Notion……）时，用 `accounts/v1` 在系统浏览器里登录，不用自己做登录流程（2026-12-03 起，E88.3.7）。它还没在真实服务上验证过，欢迎反馈。登录得到的凭据存在系统凭据里，插件拿不到；要调那个网站的接口就用 `request()`，浮屿带上授权替插件发出去，只把回应交回来。
+插件要用到用户在某个网站上的账号（日历、GitHub、Notion……）时，用 `accounts/v1` 在系统浏览器里登录，不用自己做登录流程（2026-12-03 起，E88.3.7）。Google 日历、GitHub 两家的真实账号验证还在排期，碰到问题欢迎反馈。登录得到的凭据存在系统凭据里，插件拿不到；要调那个网站的接口就用 `request()`，浮屿带上授权替插件发出去，只把回应交回来。
 
 ```json
 "fuyu": {
@@ -788,10 +788,12 @@ export default function apply(ctx) {
 | `signOut({ account? })` | `AccountStatus` | 删掉这个账号的凭据 |
 
 - `provider`：`authorizeUrl`（登录页）、`exchangeUrl`（换凭据和续期的地址）、`clientId`，可选 `scopes`、`extraParams`（登录页额外的参数，如 `{ prompt: "consent" }`），两个地址都要 `https`。浮屿什么供应商都不内置。
-- 在供应商那边注册应用时，回调地址是 `http://127.0.0.1:<随机端口>/callback`，要选允许本机回调的应用类型（桌面、原生应用一类）。浮屿不发 client secret，只支持用 PKCE 的公开客户端；必须给 client secret 的供应商现在用不了。
+- 在供应商那边注册应用时，回调地址是 `http://127.0.0.1:<随机端口>/callback`，要选允许本机回调的应用类型（桌面、原生应用一类）。浮屿不发 client secret，只支持用 PKCE 的公开客户端。
+- **必须给 client secret 的供应商**（如 GitHub 的 OAuth App）：secret 不能写进插件，装到用户电脑上就等于公开了。作者自己架一个很小的中转，只做换凭据这一步：`exchangeUrl` 填中转的地址，中转收到浮屿发来的表单（`grant_type`、`code` 或 `refresh_token`、`code_verifier`、`redirect_uri`、`client_id`）后补上自己保管的 `client_secret`，原样转给供应商的换凭据地址，把供应商的 JSON 回应原样回给浮屿；`authorizeUrl` 照旧是供应商的登录页。中转只转发不存凭据，用 HTTPS，主机写进 `fuyu.network`。Google 的「桌面应用」类型带 PKCE 时不用中转。
 - `AccountStatus` 是 `{ account, signedIn, expiresAt, scopes }`：`expiresAt` 是要续期的时刻（毫秒），不知道时是 `null`。一个插件可以登几个账号，用 `account` 区分，不写就是 `"default"`。
 - 登录页、换凭据的地址和 `request` 的地址，它们的主机都要写进 `fuyu.network`（`*.example.com` 包括子域名），否则回 `forbidden`。`fuyu-plugin check` 在用了 `accounts/v1` 而 `fuyu.network` 是空的时候提醒 `accounts-network`；代码里写死的网址主机没列上的，照常提醒 `undeclared-domain`。
-- 只有宿主代码能用，窗口代码调用回 `forbidden`，要登录就让窗口去问自己的宿主部分。没有事件：别的插件不能知道谁登录了哪里。
+- 只有宿主代码能用，窗口代码调用回 `forbidden`，要登录就让窗口去问自己的宿主部分。
+- 事件 `changed`（浮屿 0.3.17-beta.6 起）：`{ account, signedIn, reason }`，`reason` 是 `signed-in`（`signIn` 成功后）、`signed-out`（`signOut` 后）或 `expired`（`request` 续期失败，同一个账号只发一次，到再次登录或退出为止）。它只发给登录的那个插件的宿主代码，窗口和别的插件都收不到：别的插件不能知道谁登录了哪里。
 - 不用写进 `fuyu.experimental`：2026-12-03 起它不再是实验接口，市场照常收用它的插件。之前写了的要删掉，市场不收 `fuyu.experimental` 不为空的版本；`fuyu-plugin check` 遇到这种已经不是实验接口的名字会提醒 `not-experimental`。
 
 出错时的 `code`：
