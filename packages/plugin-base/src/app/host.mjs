@@ -1,6 +1,7 @@
 import { PluginActivities } from "./activities.mjs";
 import { IslandControl } from "./island.mjs";
 import { PluginMcpTools } from "./mcp-tools.mjs";
+import { PluginProcess } from "./process/process.mjs";
 import { SettingsOpener } from "./settings.mjs";
 import { PluginUriRouter } from "./uri.mjs";
 
@@ -16,4 +17,5 @@ export const APP_HOST_EXTENSIONS = Object.freeze([
   Object.freeze({ name: "pluginActivities", create: ({ usage }) => new PluginActivities({ usage }) }),
   Object.freeze({ name: "pluginMcpTools", create: ({ usage }) => new PluginMcpTools({ usage }) }),
   Object.freeze({ name: "pluginUris", create: ({ activation }) => new PluginUriRouter({ activation }) }),
+  Object.freeze({ name: "pluginProcess", create: ({ dir, dataRoot, fetchImpl }) => new PluginProcess({ dir, dataRoot, fetchImpl }) }),
 ]);
