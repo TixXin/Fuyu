@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-10 | Mac | #1933 | 6 | 约 14 分 | 20 分 | 2 | 本地回归页 4 页（settings、i18n、agent-sessions、settings-search）超时 40–74 秒，winrel 负载高，同提交单页重跑过；CI 一次过（含 C263 Rust，exe 重编 16 分） | 无 |
 | 2026-12-10 | Mac | #1932 | 5 | 约 8 分 | 18 分 | 1 | 无（根目录精简第 3 步 849c43bf1 搬 scripts 顶层 38 个文件，碰了 `.github`、`scripts/mq|heavy|gate|release`，推手审 diff 后 `mq:verify` 一轮全过，exe 重编 15 分） | 无 |
 | 2026-12-10 | Mac | #1903 | 21 | 约 21 分 | 51 分 | 3 | ① ce7583af5（E116.3）岛侧代码读 `t.settings.pluginHost`，岛窗口只有核心文案，CI 的 `settings/i18n` 页和 island-core-copy 单测挂，#1902 会话补 564aae57a、e31b2c0af（模板补 pointer-monitor/v1、重生成 preview 样式）；② fd21e7e63 归档 E119.1 时父任务 E119 没提交，`tasks check` 挂，7e91a0c8e 补上；③ 本地 `settings/settings-feature-off` 又偶发一次（今天第三次），单页重跑过，CI 同页绿 | 原计划根目录精简两步各推一批，被前面的 E116.3 挡住，合成一批；合入后 winrel 重装钩子到 `scripts/githooks`；`settings-feature-off` 三次偶发，该派人查 |
 | 2026-12-11 | Mac | — | 6 | 约 17 分 | 18 分 | 1 | mq:verify ce7583af5 没过：verify、regression、ci；这一批到 ce7583af5，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-11T03-18-43-210Z-ce7583af5.log | autoland |
