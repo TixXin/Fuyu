@@ -12,6 +12,8 @@ pub(crate) mod keybindings;
 pub(crate) mod market_link;
 pub(crate) mod mcp_tools;
 mod methods;
+pub(crate) mod mobile_surface;
+pub(crate) mod mobile_surface_grants;
 pub(crate) mod node_import;
 mod node_status;
 pub(crate) mod package_open;
@@ -564,6 +566,7 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     system_context::init(app);
     system_control::init(app);
     pointer_monitor::init(app);
+    mobile_surface::init(app);
     accounts::init(app);
     if !switched_on() {
         return Ok(());
@@ -725,6 +728,10 @@ macro_rules! tauri_commands {
             crate::plugin_kernel::pointer_monitor::revoke_plugin_pointer_grants,
             crate::plugin_kernel::pointer_monitor::get_plugin_pointer_audit,
             crate::plugin_kernel::pointer_monitor::get_active_pointer_watchers,
+            crate::plugin_kernel::mobile_surface::get_mobile_surface_grants,
+            crate::plugin_kernel::mobile_surface::set_mobile_surface_grant,
+            crate::plugin_kernel::mobile_surface::revoke_mobile_surface_grants,
+            crate::plugin_kernel::mobile_surface::get_mobile_surface_audit,
         ] $($rest)*)
     };
 }
