@@ -1,12 +1,15 @@
 import type { CSSProperties, ReactNode, Ref } from "react";
+import { ToggleRight } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import type { AgentSessionSummary } from "../api";
 import { sessionHoverLines } from "../focusHint";
 import { SessionElapsed } from "../SessionElapsed";
-import { isQuestionTool } from "../sessionLight";
+import { useAgentApprovalSettings } from "../approvals/useAgentApprovalSettings";
+import { waitingFor } from "../sessionLight";
 import { durationParts, isActivePhase, sessionProject, turnElapsedMs } from "../sessionList";
 import { getAgentProviderLabel } from "../status";
 import { AgentNoticeCard, type AgentNoticeCorner, type AgentNoticeExpand } from "./AgentNoticeCard";
+import { NoticeActions } from "./NoticeActions";
 import { NoticeMessage } from "./NoticeMessage";
 import { approvalCommandLines, HOVER_COMMAND_LINES, hoverLineCap, messageLineCap, noticeTone, type AgentNoticeOptions } from "./noticeOptions";
 import "./AgentSessionNotice.css";
@@ -59,11 +62,13 @@ export function AgentSessionNotice({
   const provider = getAgentProviderLabel(session.provider);
   const title = session.title ?? project ?? provider;
   const tool = session.currentTool ?? null;
-  const asking = tone === "needs" && isQuestionTool(tool?.name);
-  const state = asking ? copy.state.question : copy.state[tone];
+  const [approvalSettings, setApprovalSettings] = useAgentApprovalSettings();
+  const waiting = tone === "needs" ? waitingFor(session) : null;
+  const state = waiting ? copy.state[waiting] : copy.state[tone];
   const headline = statusInBand
-    ? (asking ? "" : tone === "working" || tone === "needs" ? tool?.name ?? "" : "")
-    : asking ? copy.headline.question
+    ? (waiting ? "" : tone === "working" || tone === "needs" ? tool?.name ?? "" : "")
+    : waiting === "question" ? copy.headline.question
+    : waiting === "plan" ? t.agent.approval.plan.headline
     : tone === "working" ? copy.headline.working(tool?.name ?? null)
       : tone === "needs" ? (tool ? copy.headline.needs(tool.name) : copy.state.needs)
       : copy.headline[tone];
@@ -71,7 +76,7 @@ export function AgentSessionNotice({
   let body = null;
   if (tone === "working" && tool) {
     body = <NoticeCommand tool={tool.name} detail={tool.detail} lines={options.commandLines} />;
-  } else if (asking) {
+  } else if (waiting) {
     body = tool?.detail ? (
       <NoticeMessage
         text={tool.detail}
@@ -119,6 +124,14 @@ export function AgentSessionNotice({
     ? { expanded, label: expanded ? copy.restoreReading : copy.expandReading, onClick: onToggleExpand }
     : null;
 
+  const enableIsland = tone === "needs" && !approvalSettings.onIsland ? (
+    <NoticeActions
+      actions={[{ id: "island", label: copy.islandOff.enable, icon: ToggleRight, hint: copy.islandOff.hint, onClick: () => setApprovalSettings((current) => ({ ...current, onIsland: true })) }]}
+      order={options.buttonOrder}
+      showKeys={false}
+    />
+  ) : undefined;
+
   return (
     <AgentNoticeCard
       noticeStyle={options.style}
@@ -134,6 +147,7 @@ export function AgentSessionNotice({
       compacting={session.compacting === true}
       meta={meta}
       body={body}
+      actions={enableIsland}
       hoverLines={hoverLines}
       onOpen={opensPage ? toPage : onOpen}
       corner={corner}

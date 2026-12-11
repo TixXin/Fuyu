@@ -7,7 +7,8 @@ export type AgentNoticeText = {
     done: string;
     failed: string;
   };
-  state: Record<"working" | "needs" | "yourTurn" | "done" | "failed" | "question", string>;
+  state: Record<"working" | "needs" | "yourTurn" | "done" | "failed" | "question" | "plan", string>;
+  islandOff: { hint: string; enable: string };
   agent: string;
   wants: (tool: string) => string;
   openPage: string;
@@ -34,7 +35,8 @@ export const zhCN: AgentNoticeText = {
     done: "这一轮完成了",
     failed: "出错了",
   },
-  state: { working: "运行中", needs: "等你确认", yourTurn: "等你回复", done: "完成", failed: "出错", question: "等你回答" },
+  state: { working: "运行中", needs: "等你确认", yourTurn: "等你回复", done: "完成", failed: "出错", question: "等你回答", plan: "审阅计划" },
+  islandOff: { hint: "岛上审批没打开，这次要回原窗口处理", enable: "以后在岛上处理" },
   agent: "AI Agent",
   wants: (tool) => `想运行 ${tool}：`,
   openPage: "打开 Agent 页",
@@ -61,7 +63,8 @@ export const en: AgentNoticeText = {
     done: "Turn finished",
     failed: "Failed",
   },
-  state: { working: "Running", needs: "Approve?", yourTurn: "Your turn", done: "Done", failed: "Failed", question: "Question" },
+  state: { working: "Running", needs: "Approve?", yourTurn: "Your turn", done: "Done", failed: "Failed", question: "Question", plan: "Review plan" },
+  islandOff: { hint: "Island approvals are off, so answer this one in its own window", enable: "Handle these on the island" },
   agent: "AI Agent",
   wants: (tool) => `Wants to run ${tool}:`,
   openPage: "Open the Agent page",

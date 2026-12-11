@@ -98,7 +98,7 @@ export function AgentPlanCard({
       tone={receipt ? (receipt.decision === "allow" ? "done" : "failed") : "needs"}
       provider={request.agent}
       headline={statusInBand ? "" : copy.headline}
-      state={receiptLabel ?? t.agentNotice.state.needs}
+      state={receiptLabel ?? t.agentNotice.state.plan}
       title={title}
       titlePrefix={prefix}
       scrollbar={options.scrollbar}

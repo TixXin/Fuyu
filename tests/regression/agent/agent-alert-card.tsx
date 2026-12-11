@@ -170,6 +170,18 @@ try {
   check(thumbTop > 0, "滚下去以后滚动条跟着往下移");
   for (const thumb of thumbs) thumb.removeAttribute("style");
 
+  check($("status-plan", ".agent-notice__headline")?.textContent === "计划等你审阅" && $("status-plan", ".agent-notice-message")?.textContent?.includes("把钥匙串开关挪到系统权限页") && !$("status-plan", ".agent-notice")?.textContent?.includes("ExitPlanMode"), "等你审阅计划时提醒卡写「计划等你审阅」和计划标题，不写工具名");
+  check($("status-plan", ".agent-notice-stack__state")?.textContent === "审阅计划", "刘海条上写「审阅计划」");
+  check(!$("status-needs", ".agent-notice__button--island"), "岛上审批开着时，提醒卡不出「以后在岛上处理」");
+  await act(async () => {
+    localStorage.setItem(AGENT_APPROVAL_STORAGE_KEY, JSON.stringify({ onIsland: false, whenInFront: false }));
+    window.dispatchEvent(new CustomEvent("fuyu-agent-approval-changed", { detail: {} }));
+  });
+  const enable = $("status-asking", ".agent-notice__button--island") as HTMLButtonElement | null;
+  check(enable && !$("status-done", ".agent-notice__button--island"), "岛上审批关着时，等你处理的提醒卡出「以后在岛上处理」，完成的卡不出");
+  await act(async () => { enable?.click(); });
+  check(JSON.parse(localStorage.getItem(AGENT_APPROVAL_STORAGE_KEY) ?? "{}").onIsland === true && !$("status-asking", ".agent-notice__button--island"), "点了以后打开岛上审批，按钮消失");
+
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";
 } catch (error) {

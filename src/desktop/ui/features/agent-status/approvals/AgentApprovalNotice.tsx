@@ -31,7 +31,7 @@ export function AgentApprovalNotice({
   const request = receipt?.request ?? approvals.current;
   const t = useTranslation();
   if (!request) return null;
-  const items = [{ key: "approval", provider: request.ask ? askProvider(request.ask.source) ?? request.ask.source : request.agent, tone: "needs" as const, title: "", state: t.agentNotice.state[request.kind === "question" ? "question" : "needs"] }];
+  const items = [{ key: "approval", provider: request.ask ? askProvider(request.ask.source) ?? request.ask.source : request.agent, tone: "needs" as const, title: "", state: t.agentNotice.state[request.kind === "question" ? "question" : isPlanRequest(request) ? "plan" : "needs"] }];
   return (
     <section className="agent-sessions" aria-label={t.agent.sessions.title}>
       <AgentNoticeWings mode={stackMode} notch={notch} items={items} activeKey="approval" />

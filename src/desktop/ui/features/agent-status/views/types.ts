@@ -1,7 +1,7 @@
 import type { KeyboardEvent, MouseEvent, ReactNode, RefCallback, UIEvent } from "react";
 import type { AgentCardEffects, AgentHostDisplay } from "../agentSettings";
 import type { AgentSessionSummary } from "../api";
-import type { SessionLight } from "../sessionLight";
+import type { SessionLight, WaitingFor } from "../sessionLight";
 import type { pillParts } from "../sessionPill";
 
 export type PillParts = ReturnType<typeof pillParts>;
@@ -20,7 +20,7 @@ export type SessionViewItem = {
   urgent: boolean;
   phaseLabel: string;
   showPhase: boolean;
-  asking: boolean;
+  waiting: WaitingFor | null;
   lightText: string;
   statusParts: ReactNode[];
   age: string;

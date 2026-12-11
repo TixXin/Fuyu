@@ -62,7 +62,7 @@ export function SessionActivityStrip({
   const prompt = showActivity ? session.lastPrompt : null;
   const detail = tool?.detail ? splitToolDetail(tool.detail) : null;
 
-  if (tool && item.asking) {
+  if (tool && item.waiting) {
     return (
       <span className={`agent-v__activity${minimal ? " agent-v__activity--minimal" : ""} agent-v__activity--needs`} title={tool.detail ?? phaseLabel}>
         <span className="agent-v__verb">{phaseLabel}</span>

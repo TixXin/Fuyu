@@ -1,7 +1,7 @@
 import type { AgentSessionSummary } from "../api";
 import type { AgentNoticeStack } from "../agentSettings.ts";
 import { sessionProject } from "../../../lib/agent-sessions/project.ts";
-import { isQuestionTool } from "../sessionLight.ts";
+import { waitingFor } from "../sessionLight.ts";
 import { getAgentProviderLabel } from "../status.ts";
 import { noticeTone, type AgentNoticeTone } from "./noticeOptions.ts";
 
@@ -40,9 +40,10 @@ export function pileOf(items: readonly AgentNoticeStackItem[], index: number, li
   return { shown: ordered.slice(0, limit), extra: Math.max(0, ordered.length - limit) };
 }
 
-export function stackItemOf(key: string, session: AgentSessionSummary, states: Readonly<Record<AgentNoticeTone | "question", string>>): AgentNoticeStackItem {
+export function stackItemOf(key: string, session: AgentSessionSummary, states: Readonly<Record<AgentNoticeTone | "question" | "plan", string>>): AgentNoticeStackItem {
   const tone = noticeTone(session);
   const title = session.title ?? sessionProject(session.cwd) ?? getAgentProviderLabel(session.provider);
-  const state = tone === "needs" && isQuestionTool(session.currentTool?.name) ? states.question : states[tone];
+  const waiting = tone === "needs" ? waitingFor(session) : null;
+  const state = waiting ? states[waiting] : states[tone];
   return { key, provider: session.provider, tone, title, state, compacting: session.compacting === true };
 }
