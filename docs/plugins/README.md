@@ -1,6 +1,6 @@
 # 浮屿插件
 
-> 插件从 2026-11-18（E54）起默认开启，设环境变量 `FUYU_PLUGINS_V3=0` 可以关掉。[服务、接缝与插槽](services-and-slots.md)、清单和包的格式已经转正，之后只增不改。浮屿能从市场或 `.fuyu` 文件装第三方插件，官方市场 [`TixXin/fuyu-plugins`](https://github.com/TixXin/fuyu-plugins) 已经上架了 16 个官方插件。2026-11 之前的旧版插件（清单是 `fuyu-plugin.json` 的那一套）已经下线，旧插件要重写，见[从旧版插件迁移](migrate-from-v2.md)。
+> 插件从 2026-11-18（E54）起默认开启，设环境变量 `FUYU_PLUGINS_V3=0` 可以关掉。[服务、接缝与插槽](services-and-slots.md)、清单和包的格式已经转正，之后只增不改。浮屿能从市场或 `.fuyu` 文件装第三方插件，官方市场 [`TixXin/fuyu-plugins`](https://github.com/TixXin/fuyu-plugins) 上已经有官方插件和第三方插件，全部列在官网的[插件页](https://fuyu.tix.xin/plugins/)。2026-11 之前的旧版插件（清单是 `fuyu-plugin.json` 的那一套）已经下线，旧插件要重写，见[从旧版插件迁移](migrate-from-v2.md)。
 
 ## 插件是什么样的
 
