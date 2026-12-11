@@ -121,6 +121,12 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
     "system:apps",
     "pointer:region",
     "pointer:global",
+    "computer:read",
+    "computer:control",
+    "selection:read",
+    "windows:read",
+    "windows:write",
+    "notifications:show",
   ]);
 });
 
@@ -210,6 +216,36 @@ test("a command may ask to be listed in the island's right-click menu and the tr
   }), "fuyu.commands[0].menus:type");
 });
 
+test("a command can open a view, be a fallback and carry keywords; at most two fallback commands", () => {
+  const title = { "zh-CN": "搜书签", en: "Search bookmarks" };
+  const ok = validateManifest(withApp((app) => {
+    app.commands = [
+      { id: "bookmarks.search", title, mode: "view", fallback: true, keywords: ["bookmark", "书签"] },
+      { id: "bookmarks.add", title, mode: "run" },
+    ];
+  }));
+  assert.deepEqual(codes(ok), []);
+  assert.deepEqual(warningCodes(ok), []);
+  fails(withApp((app) => {
+    app.commands = [{ id: "bookmarks.search", title, mode: "page" }];
+  }), "fuyu.commands[0].mode:type");
+  fails(withApp((app) => {
+    app.commands = [{ id: "bookmarks.search", title, fallback: "yes" }];
+  }), "fuyu.commands[0].fallback:type");
+  fails(withApp((app) => {
+    app.commands = [{ id: "bookmarks.search", title, keywords: [""] }];
+  }), "fuyu.commands[0].keywords[0]:type");
+  fails(withApp((app) => {
+    app.commands = [{ id: "bookmarks.search", title, keywords: Array.from({ length: 17 }, (_, index) => `k${index}`) }];
+  }), "fuyu.commands[0].keywords:too-many");
+  fails(withApp((app) => {
+    app.commands = ["a", "b", "c"].map((id) => ({ id, title, mode: "view", fallback: true }));
+  }), "fuyu.commands:too-many");
+  const schema = manifestSchema().properties.fuyu.properties.commands.items.properties;
+  assert.deepEqual(schema.mode.enum, ["run", "view"]);
+  assert.equal(schema.fallback.type, "boolean");
+});
+
 test("fuyu.kind and fuyu.desktopWidgets validate allowed values", () => {
   const ok = validateManifest(withApp((app) => {
     app.kind = "desktop-widget";
@@ -223,4 +259,31 @@ test("fuyu.kind and fuyu.desktopWidgets validate allowed values", () => {
   fails(withApp((app) => {
     app.desktopWidgets = { defaultSize: "xxl", resizable: "yes", lockChrome: "always" };
   }), "fuyu.desktopWidgets.defaultSize:type", "fuyu.desktopWidgets.resizable:type", "fuyu.desktopWidgets.lockChrome:type");
+});
+
+test("selection, window and notification permissions are known, and windows:write needs windows:read", () => {
+  const ok = validateManifest(withApp((app) => (app.permissions = ["selection:read", "windows:read", "windows:write", "notifications:show"])));
+  assert.deepEqual(codes(ok), []);
+  assert.deepEqual(codes(validateManifest(withApp((app) => (app.permissions = ["windows:write"])))), ["fuyu.permissions:permission-requires"]);
+  assert.deepEqual(codes(validateManifest(withApp((app) => (app.permissions = ["windows:all"])))).length, 1);
+  assert.ok(manifestSchema().properties.fuyu.properties.permissions.items.enum.includes("selection:read"));
+});
+
+test("fuyu.mobile lists at most eight surfaces, each with a level and the methods the phone may call", () => {
+  const ok = validateManifest(withApp((app) => {
+    app.mobile = { surfaces: [{ id: "quotes", level: "read", methods: ["getQuotes"], events: ["quotesChanged"] }, { id: "player", level: "control", methods: ["play", "pause"] }] };
+  }));
+  assert.deepEqual(codes(ok), []);
+  assert.deepEqual(ok.manifest.fuyu.mobile.surfaces[1].level, "control");
+  fails(withApp((app) => (app.mobile = { surfaces: [] })), "fuyu.mobile.surfaces:type");
+  fails(withApp((app) => (app.mobile = { surfaces: Array.from({ length: 9 }, (_, index) => ({ id: `s${index}`, level: "read", methods: ["get"] })) })), "fuyu.mobile.surfaces:type");
+  fails(withApp((app) => (app.mobile = { surfaces: [{ id: "Quotes", level: "read", methods: ["get"] }] })), "fuyu.mobile.surfaces[0].id:type");
+  fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "read", methods: ["get"] }, { id: "a", level: "read", methods: ["get"] }] })), "fuyu.mobile.surfaces[1].id:duplicate");
+  fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "admin", methods: ["get"] }] })), "fuyu.mobile.surfaces[0].level:type");
+  fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "read", methods: [] }] })), "fuyu.mobile.surfaces[0].methods:type");
+  fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "read", methods: ["get", "get"] }] })), "fuyu.mobile.surfaces[0].methods:duplicate");
+  fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "read", methods: ["do-it"] }] })), "fuyu.mobile.surfaces[0].methods[0]:type");
+  const schema = manifestSchema().properties.fuyu.properties.mobile.properties.surfaces;
+  assert.equal(schema.maxItems, 8);
+  assert.deepEqual(schema.items.properties.level.enum, ["read", "write", "control"]);
 });

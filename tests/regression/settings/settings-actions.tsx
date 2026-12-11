@@ -52,7 +52,7 @@ addDoc({ format: 1, id: "@someone/shout", version: "1.0.0", engines: { fuyu: ">=
 enabled.set("local/aisumm01", false);
 
 const commands: CommandItem[] = [{ pluginId: "actions", pluginName: null, id: "text:local/ghsearch", title: { "zh-CN": "动作：用 GitHub 搜", en: "Action: Search GitHub" }, defaultKeybinding: "Ctrl+Alt+G", keybinding: "Ctrl+Alt+G", active: true, conflicts: [] }];
-windowServices.provide(commandsV1, { list: () => ({ items: commands }), run: () => null, setKeybinding: () => ({ items: commands }) });
+windowServices.provide(commandsV1, { list: () => ({ items: commands }), run: () => null, setKeybinding: () => ({ items: commands }), view: () => { throw new Error("no command views here"); }, action: () => { throw new Error("no command views here"); }, closeView: () => ({ closed: false }) });
 
 let confirmed = false;
 const provider = windowServices.provide(actionsV1, {

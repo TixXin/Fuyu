@@ -16,6 +16,7 @@ const config: ExpoConfig = {
     supportsTablet: true,
     infoPlist: {
       NSLocalNetworkUsageDescription: localNetwork,
+      NSBonjourServices: ["_fuyu-remote._tcp"],
       NSCameraUsageDescription: camera,
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
     },

@@ -49,11 +49,24 @@ export interface PluginMcpToolsHub {
   call(params: unknown): Promise<{ text: string }>;
 }
 
+export interface PluginUriTarget {
+  plugin: string;
+  path: string;
+  query: Record<string, string>;
+  url: string;
+}
+
+export interface PluginUriRouterHub {
+  listening(plugin: string): boolean;
+  open(url: string): Promise<{ plugin?: string; delivered: number }>;
+}
+
 export interface AppHost {
   settingsOpener: SettingsOpener;
   islandControl: IslandControlHub;
   pluginActivities: PluginActivitiesHub;
   pluginMcpTools: PluginMcpToolsHub;
+  pluginUris: PluginUriRouterHub;
 }
 
 export declare const APP_HOST_EXTENSIONS: readonly HostExtension[];
@@ -63,6 +76,8 @@ export const MCP_TOOL_CALL: "mcpToolCall";
 export const SETTINGS_OPEN_EVENT: "settings.open";
 export const SETTINGS_OPENER_WINDOW: "island";
 export const SETUP_HINT_MAX: number;
+export const PLUGIN_URI_PREFIX: "fuyu://plugin/";
+export function parsePluginUri(url: unknown): PluginUriTarget | null;
 export function setupHint(hint: unknown): PluginSetup["hint"];
 export const ISLAND_REQUEST_EVENT: "island.request";
 export const ISLAND_WINDOW: "island";

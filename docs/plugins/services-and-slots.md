@@ -22,10 +22,12 @@
 | `actions/v1` | `actionsV1` | `actions` | `list()`、`get({ id })`、`save({ doc, from? })`、`remove({ id })`、`setEnabled({ id, enabled })`、`setRevoked({ id, revoked })`、`run({ id, input?, params?, surface?, runId?, confirmed? })`、`cancel({ runId })`、`secrets({ id })`、`setSecret({ id, name, value })`、`removeSecret({ id, name })` | `changed`、`run` | 动作：读写、执行用户建的步骤文件（格式见 [actions.md](../architecture/plugins/actions.md)）；要确认、填参数或密钥时 `run` 先回 `needs-*`，问完再调。`from: "market"` 和 `setRevoked` 给市场（`updater`）用，被撤销的动作 `run`、`setEnabled(true)` 回 `revoked` |
 | `clipboard.actions/v1` | `clipboardActionsV1` | `clipboard` | `actions({ item, surface?, locale? })`、`run({ id, item, surface?, locale? })` | `changed` | 列出、执行在宿主里注册的剪贴板动作（下面第 5 个接缝），剪贴板窗口用它 |
 | `calendar/v1` | `calendarV1` | `calendar` | `events({ refresh? })`、`sources()` | `changed` | 读取上月初至下月底的日程列表与失败源诊断（`problems`），不含订阅链接与密码 |
-| `clipboard/v1` | `clipboardV1` | `clipboard` | `history({ limit? })`、`copyText({ text })`、`pasteText({ text, enter? })` | `captured` | 读取最近复制的文本记录（1–50 条）、写入剪贴板历史、向当前前台窗口粘贴文本；历史记下新的一条时发 `captured`：`{ id, kind, copiedAt, bytes, files, masked, source? }`，只说复制了什么类型、多大、从哪个程序，不带内容，要文字再调 `history`；无痕模式下的和同步过来的不发 |
+| `clipboard/v1` | `clipboardV1` | `clipboard` | `history({ limit?, images? })`、`image({ id, size?, maxBytes? })`、`copyText({ text })`、`pasteText({ text, enter? })` | `captured` | 读取最近复制的文本记录（1–50 条，`images: true` 时连图片条目一起，图片条目 `kind: "image"` 带 `image: { width, height, bytes }`）、按 id 取图片的缩略图或原图（base64，超过 `maxBytes` 报 `too-large`，敏感条目报 `masked`）、写入剪贴板历史、向当前前台窗口粘贴文本；历史记下新的一条时发 `captured`：`{ id, kind, copiedAt, bytes, files, masked, source? }`，只说复制了什么类型、多大、从哪个程序，不带内容，要文字再调 `history`；无痕模式下的和同步过来的不发 |
 | `commands/v1` | `commandsV1` | 宿主内核 | `list()`、`run({ plugin, command, args? })`、`setKeybinding({ plugin, command, keybinding })` | `changed` | 列出已声明与运行中注册的插件命令、执行命令、修改或恢复全局快捷键及查询冲突状态；清单里写了 `menus` 的命令，`list()` 的条目带 `menus` |
+| `computer-control/v1` | `computerControlV1` | `device-events` | `permissions()`、`listWindows()`、`snapshot({ windowId, maxDepth?, interactiveOnly? })`、`act({ generationId, windowId, ref, action, value? })`、`captureWindow({ windowId, maxWidth?, quality? })`、`stop()` | | 原生桌面无障碍与窗口截屏（Mac 走 AXUIElement，Electron 窗口自动开 `AXManualAccessibility`；Windows 走 UI Automation）：快照给出带 `@ref` 的骨架节点和 `generationId`，界面变了或代数过期时 `act` 回 `STALE_REF`；读需 `computer:read`，`act` 需 `computer:control` 且用户在插件详情打开「桌面操控」（与 `system-control/v1` 共用授权表、审计和 10 秒 20 次限速），只限主宿主调用、受限宿主一律拒绝；密码管理器、钥匙串、系统设置、UAC / 凭据框和浮屿自己的窗口在 Rust 里写死拒绝（`RESTRICTED_APP`），锁屏时 `act` 回 `SCREEN_LOCKED`，`stop()` 由浮屿窗口或声明了 `computer:control` 的插件调用时作废全部 `@ref` 并暂停写操作 30 秒，只有读权限的插件只作废自己的；`pasteText` / `keyCombo` 暂回 `UNSUPPORTED`；不可被第三方 `replaces` |
 | `file-shelf/v1` | `fileShelfV1` | `file-shelf` | `list()`、`add({ paths })`、`drag({ paths })` | 无 | 读取文件中转列表、将 1–20 个本地绝对路径加入文件中转，或从岛窗口直接发起原生系统文件拖出（返回 `{ dropped }`） |
 | `fuyu.countdown/v1` | `fuyuCountdownV1` | `@fuyu/countdown`（官方插件） | `list()`、`primary()` | `changed` | 只读复用用户在官方倒数日插件中配置好的纪念日/倒数日及预计算的公历/农历剩余天数；建议在 `fuyu.inject.optional` 中声明并做未装降级 |
+| `fuyu.mobile/v1` | `fuyuMobileV1` | `@fuyu/mobile-bridge`（官方插件） | `register({ surface, card? })`、`unregister({ surface })`、`respond({ id, result?, error? })`、`publish({ surface, event, data? })` | `call`（只发给登记了该面板的插件） | 把插件放到已配对的手机上（插件上手机，E113.12）：先在清单 `fuyu.mobile.surfaces` 声明面板的 `id`、档位（`read` / `write` / `control`）、方法和事件，宿主代码 `register` 后收 `call` 事件、用 `respond` 回结果；超出清单的方法和事件一律被拒，每一档要用户在电脑的设置里打开，见 [插件上手机](../architecture/plugins/mobile-surface.md) |
 | `fuyu.pomodoro/v1` | `fuyuPomodoroV1` | `@fuyu/pomodoro`（官方插件） | `status()`、`today()` | `changed` | 只读复用用户在官方番茄钟插件中的专注/休息阶段、运行态、剩余时间基准与今日完成轮数；建议在 `fuyu.inject.optional` 中声明并做未装降级 |
 | `fuyu.stock/v1` | `fuyuStockV1` | `@fuyu/stock`（官方插件） | `watchlist()`、`quotes()` | `changed` | 只读复用用户在官方自选股插件中配置好的自选列表、涨跌配色与最新缓存/实时行情；建议在 `fuyu.inject.optional` 中声明并做未装降级 |
 | `fuyu.weather/v1` | `fuyuWeatherV1` | `@fuyu/weather`（官方插件） | `current()`、`forecast()`、`location()` | `changed` | 只读复用用户在官方天气插件中配置好的城市、实时温度、空气质量与逐小时/每日预报；建议在 `fuyu.inject.optional` 中声明并做未装降级 |
@@ -34,6 +36,7 @@
 | `market/v1` | `marketV1` | `updater` | `catalog()`、`refresh()`、`details({ name, locale? })`、`media({ url })`、`inspectPackage({ base64 })`、`installMarket({ name, version? })`、`installBundle({ id })`、`installFile({ base64, expectedSha256? })`、`setManualAllowed({ allowed })`、`setEnabled({ id, enabled })`、`uninstall({ id, removeData? })`、`dismissAutoUpdated({ at })`、`actionDetails({ id, version? })`、`installAction({ id, version? })`、`uninstallAction({ id })`、`tryPackage({ name, version? })` | `changed`、`installProgress` | 插件市场索引拉取与验签、3 天冷静期筛选、详情页的资料、`.fuyu` 包预检与安装、撤销停用、第三方插件启停与卸载、自动更新的记录；市场上的动作也从这里列出、装、更新和卸载 |
 | `media/v1` | `mediaV1` | `music` | `nowPlaying()`、`playPause()`、`next()`、`previous()`、`seek({ positionMs })` | `changed` | 读取当前系统媒体播放状态与控制播放/上曲/下曲/跳转进度；换歌或播放状态变化时发 `changed` |
 | `messages/v1` | `messagesV1` | `messages` | `sources()`、`notify(notice)`、`clear({ source? })` | `changed`、`arrived`、`action` | 查询各消息来源未读状态、推送结构化新消息通知（进收起条预览、横幅与到达面板）、清理未读。`notify` 返回 `{ shown, receivedAt }`：`shown` 是岛上真的显示了这条通知才为 `true`；岛展开着、用户关了插件通知、岛窗口没开、3 秒内没回话或中途关掉时都是 `false`，不报错。宿主代码和窗口代码调用的结果一样，`shown: false` 时可以换别的方式提醒 |
+| `mobile-grants/v1` | `mobileGrantsV1` | `device-events` | `surfaces()`、`grants()`、`audit()`、`authorize({ plugin, device, level, method, bucket? })`、`record({ plugin, device, level, method, outcome })`、`revoke({ plugin, level })` | `changed` | 手机网关的授权关口，第三方插件用不了：`authorize` / `record` / `revoke` 只给 `@fuyu/mobile-bridge` 的宿主代码，浮屿自己的窗口只能读。授权表存 `<fuyuHome>/mobile-surface-grants.json`，只有设置窗口能打开一档；写和控制操作限速（10 秒连续 40 次、离散 5 次）并记最近 100 条审计，控制档在岛上提示，不可被第三方 `replaces` |
 | `plugin-config/v1` | `pluginConfigV1` | 宿主内核 | `list()`、`get({ id })`、`set({ id, values })`、`reset({ id })` | `changed` | 按插件 `fuyu.config` JSON Schema 读取、校验、持久化与重置插件配置（`<dataDir>/<id>/config.json`）。插件（主宿主、受限宿主和插件窗口里的代码）只能 `get` / `set` / `reset` 自己的 `id`，碰别的插件或调 `list()` 回 `forbidden`；宿主内核和浮屿自己的窗口（设置窗口、岛）不受这条限制。`changed` 事件带新值，只送给被改的那个插件（含它的插件窗口）、宿主内核和浮屿自己的窗口，别的插件订阅了也收不到。插件读写自己的设置用 `ctx.config` 更省事 |
 | `plugin-windows/v1` | `pluginWindowsV1` | 宿主内核 | `getRules({ id })`、`setRules({ id, disallowAlwaysOnTop?, disallowClickThrough?, hideAll? })`、`list({ id? })` | `changed` | 查询当前独立插件窗口状态，以及读写「禁止置顶 / 禁止点击穿透 / 隐藏全部窗口」护栏规则 |
 | `pointer-monitor/v1` | `pointerMonitorV1` | `device-events` | `permissions()`、`setRegions({ regions })`、`subscribe({ throttleMs? })`、`unsubscribe()` | `regionEnter`、`regionLeave`、`move`、`paused` | L2 级受控鼠标热区与节流全局坐标监听（绝不含键盘输入）；仅主宿主代码可调且受限宿主拒绝，需声明 `pointer:region` / `pointer:global` 并在插件详情逐项手动授权（默认关闭），锁屏与密码管理器/系统授权窗/设置页自动静默暂停，活跃监听时岛上常驻提示并支持一键急停撤销，不可被第三方 `replaces` |
@@ -82,6 +85,14 @@
 - **分级权限声明与默认拒绝**：只读方法与 `changed` 事件必须在 `fuyu.permissions` 声明 `"system:read"`（受限宿主声明后也可只读）；写操作按域细分为 `"system:audio"`（`setVolume`、`setMuted`、`setAudioOutput`）、`"system:display"`（`setBrightness`）、`"system:power"`（`setKeepAwake`）和 `"system:apps"`（`launchApp`、`trimMemoryApps`），清单声明任何写权限时须同时声明 `"system:read"`。写操作仅限主宿主中的插件宿主代码调用（窗口与桌面小组件代码直接调回 `forbidden`，须经 `ctx.host.call` 委托自己的宿主；受限宿主一律回 `forbidden`），且安装与更新后默认关闭，需用户在「插件详情 › 概览」显式授权并可按域随时撤销。
 - **限速、托管回收与审计**：`setVolume` / `setBrightness` 10 秒最多 40 次；离散控制 10 秒最多 5 次；`trimMemoryApps` 额外 30 秒冷却；`setKeepAwake` 按 `pluginId` 独立托管防休眠持有者，插件停用、权限撤销、卸载或宿主断开时自动释放；所有写操作尝试写入 Rust 审计记录（最近 50 条，插件详情可见），卸载自动清权。类型见 `packages/plugin-services/src/services/systemControl.d.mts`。
 - **桌面层独立窗口**：`ctx.windows.create` / `update` 支持可选 `layer?: "normal" | "desktop"`（默认 `"normal"`，与 `alwaysOnTop: true` 互斥），将插件独立窗口置于壁纸之上、普通窗口之下，受 `plugin-windows/v1` 的 `hideAll` 护栏统一管控。
+
+**实验接口：`selection/v1`、`windows.manage/v1`、`notifications/v1`、`ctx.uri`**（E119，`0.3.17-beta.5` 起定义，宿主实现分别在 E119.10、E119.11、E119.12 做；要在 `fuyu.experimental` 里写上名字才能用，市场不收，官方插件用上、两台机器验过后转正）：
+- **共同规则**：照 `system-control/v1` 的做法，在 `fuyu.inject` 里要服务、在 `fuyu.permissions` 声明权限，只限主宿主里的宿主代码调用（窗口代码经 `ctx.clients.handle` 委托自己的宿主），第三方不能 `replaces`。每个服务都有 `permissions()` 返回 `{ declared, granted, osReady }`，`osReady` 是系统那边的授权（Mac 的辅助功能、通知）是否到位。没授权回 `permission-denied`，没声明回 `permission-undeclared`，系统不支持回 `unsupported`。调用记进插件详情的访问记录。
+- **`selection/v1`**（权限 `"selection:read"`，默认关，用户在插件详情打开）：`get({ fallback? })` 读前台应用里选中的文字，返回 `{ text, truncated, source, app, at }`。先用系统的无障碍接口（Windows 的 UI Automation、Mac 的 AX，`source: "accessibility"`）；取不到且 `fallback` 不是 `false` 时模拟一次复制再读剪贴板（`source: "clipboard"`），读完把剪贴板还原。没选中东西时 `text` 是 `null`。超过 100000 个字符的截断并标 `truncated`。5 秒超时。宿主实现在 E119.10：每插件 10 秒最多 10 次（超出回 `rate-limited`），前台是密码管理器、系统授权窗或焦点在密码框时不读，返回 `text: null`；Mac 没开辅助功能时 `get` 回 `not-ready`。官方插件「选中文字问 AI」（`plugins/v3/official/selection-ask/`）是它的示例。
+- **`windows.manage/v1`**（读 `"windows:read"`、写 `"windows:write"`，写要同时声明读；两档都默认关，分开授权）：`list({ includeMinimized? })` 返回别的应用的顶层窗口 `{ id, title, app, pid, rect, display, focused, minimized, maximized }` 和显示器 `{ id, rect, workArea, scale, primary }`；坐标是逻辑像素、以主显示器左上角为原点，`id` 在窗口关掉之前不变。写方法 `focus({ id })`、`move({ id, x, y })`、`resize({ id, width, height })`、`minimize({ id })`、`snap({ id, layout, display? })` 都返回改完的窗口；`layout` 是 `SNAP_LAYOUTS` 之一（左右上下半屏、四角、`maximize`、`center`），`display` 写 `"current"`（默认）、`"next"`、`"previous"` 或显示器 `id`，按目标显示器的工作区摆。浮屿自己的窗口和系统窗口不在列表里，也不能被移动。
+- **`notifications/v1`**（权限 `"notifications:show"`，声明后默认开，用户能在插件详情关掉）：`show({ id?, title, body?, actions?, silent? })` 发一条系统通知，最多 3 个按钮（`{ id, title }`），返回 `{ id, shown }`；同一 `id` 再发就替换上一条。用户点通知或按钮时发 `action` 事件 `{ id, action, at }`，点通知本身时 `action` 是 `null`。`close({ id })` 收回。勿扰模式下系统不显示也算 `shown: true`；用户关了这个插件的通知时 `shown: false`，不报错。
+- **`ctx.uri`**（`ctx` 成员 `uri`，在 `inject` 里要它）：`fuyu://plugin/<作用域>/<名字>/<路径>?<参数>` 交给这个插件，`ctx.uri.onOpen((event) => ...)` 收到 `{ path, query, url }`。插件没装或停用时浮屿拒绝；外面第一次打开某个插件的链接要用户确认。`path`、`query` 是谁都能构造的输入，按不可信数据处理。
+- **激活条件**：`fuyu.activation` 加三种（见[清单和安装包](package.md#什么时候启动activation)）：`event:<服务>/v<n>#<事件>`（如 `event:system-context/v1#app`，服务发这个事件时启动，服务要写进 `inject`）、`uri:<路径>` 或 `uri:*`（打开指向这个插件、路径以它开头的深链时启动）、`cron:<分> <时> <日> <月> <周>`（本地时间，标准 5 段 cron，周日写 0 或 7）。类型见 `packages/plugin-services/src/services/selection.d.mts`、`windowsManage.d.mts`、`notifications.d.mts` 和 `@fuyu/plugin-base` 的 `PluginUriOpenEvent`。
 
 ---
 
@@ -590,7 +601,7 @@ export function apply(ctx) {
 
 ## 九、界面组件（`fuyu-plugin/ui`）
 
-浮屿把自己的八个控件分给插件的窗口代码用，和 React 一样只有一份，不打进插件包，所以样子和岛上一致，深浅色都对（2026-12-03 起，E88.3.8）。
+浮屿把自己的控件分给插件的窗口代码用，和 React 一样只有一份，不打进插件包，所以样子和岛上一致，深浅色都对（2026-12-03 起，E88.3.8）。最早是下表前八个；弹层、菜单、对话框、提示、标签页、多行输入、滑块、复选框和 `FuyuPortal` 是 0.3.17-beta.5 起加的（E119.9），用到它们要把 `engines.fuyu` 的下限写到 `>=0.3.17-beta.5`：老版本的浮屿没有这些名字，窗口代码会加载失败。
 
 ```tsx
 import { Button, EmptyState, ListRow, SegmentedControl, Select, Spinner, Switch, TextInput } from "fuyu-plugin/ui";
@@ -616,6 +627,61 @@ function Settings({ city, setCity, rain, setRain }) {
 | `SegmentedControl` | `value`、`options`（`{ value, label?, icon?, ariaLabel?, disabled? }`，只有图标的段给 `ariaLabel`）、`onChange(value)`、`ariaLabel`（整组的名字）、`size`、`disabled` | 分段选择，放两到五个短选项：方向键、Home、End 换选中的段，跳过停用的、首尾相接；只有选中的那段在 Tab 顺序里；长文字收成省略号 |
 | `EmptyState` | `icon`、`title`、`description`、`action` | 列表为空时放的占位 |
 | `Spinner` | `label`、`size` | 加载中，`label` 给读屏读；系统开了「减少动态效果」时不转 |
+| `Popover` | `trigger`（打开它的按钮）、`children`、`open` 和 `onOpenChange`（自己管开关时给，不给就自己开关）、`defaultOpen`、`placement`（`bottom-start` 默认，另有 `bottom`、`bottom-end`、`top-start`、`top`、`top-end`，放不下自动翻到另一边）、`ariaLabel` | 贴着按钮弹出的面板，画在插槽外面，不被岛的圆角和滚动区截掉；打开后焦点进到里面，按 Esc、点外面或 Tab 出去就关，Esc 关后焦点回到按钮；按钮自动带上 `aria-haspopup`、`aria-expanded`、`aria-controls` |
+| `Menu` | `trigger`、`items`、`onSelect(id, item)`、`placement`、`ariaLabel` | 菜单，画在插槽外面。`items` 每项 `{ id, label, icon?, hint?, disabled?, danger?, kind?, checked? }`，`kind` 写 `radio` 或 `checkbox` 就是单选或复选项，`checked` 时前面打勾；`{ type: "separator" }` 是分隔线，`{ type: "label", label }` 是小标题。点按钮或在按钮上按上下键打开；上下键、Home、End、首字在项之间走，跳过停用的；回车或空格选中，Esc 或 Tab 关上，焦点回到按钮 |
+| `Dialog` | `open`、`onClose`、`title`、`description`、`children`、`actions`（底部的按钮）、`ariaLabel`（没有 `title` 时给）、`dismissible`（默认 `true`）、`size`（`sm`、`md`） | 盖住整个窗口的对话框。焦点先到带 `autoFocus` 的控件，没有就到第一个控件，开着时 Tab 出不去；Esc 和点遮罩调 `onClose`（`dismissible: false` 时不调）；关上后焦点回到打开前的地方 |
+| `Toast` | `message`、`description`、`tone`（`info`、`success`、`warning`、`danger`）、`duration`（毫秒，默认 4000，`0` 不自动关）、`action`（`{ label, onClick }`）、`onClose`、`open` | 窗口底部的一条提示，几条叠成一列；鼠标停在上面或焦点在里面时不计时；`warning`、`danger` 立刻读出（`role="alert"`），别的读作 `status`；给了 `onClose` 才有关闭按钮。用 `useToast()` 最省事，见下面的例子 |
+| `Tabs` | `value`、`tabs`（`{ value, label?, icon?, ariaLabel?, disabled?, panel? }`）、`onChange(value)`、`ariaLabel`、`size`、`panelClassName` | 标签页：方向键、Home、End 换标签，跳过停用的，只有选中的在 Tab 顺序里；给了 `panel` 就在下面的 `tabpanel` 里显示选中那项的内容，不给就只画标签、内容自己放；标签太多时横向滚动，不折行 |
+| `Textarea` | `value`、`onChange(value, { composing })`、`onSubmit`、`label` 或 `ariaLabel`、`placeholder`、`rows`（默认 3）、`maxLength`、`disabled`、`autoFocus` | 多行输入：回车换行，Ctrl+Enter（Mac 上 Cmd+Enter）交出内容，输入法选字时不算；给了 `maxLength` 下面显示「已输入/上限」 |
+| `Slider` | `value`、`onChange(value)`、`min`（默认 0）、`max`（默认 100）、`step`（默认 1）、`label` 或 `ariaLabel`、`valueText(value)`、`showValue`、`disabled` | 滑块，用的是系统的 range：方向键、Page Up、Page Down、Home、End 都能调；`valueText` 把数字说成话（如 `50%`），读屏和 `showValue` 显示的数都用它 |
+| `Checkbox` | `checked`、`onChange(checked)`、`indeterminate`、`label`、`description`、`ariaLabel`、`disabled` | 复选框：整行都能点，空格勾选；`indeterminate` 显示一道横线，读屏读作部分选中；`description` 是标题下的小字，也做读屏描述 |
+| `FuyuPortal` | `children`、`layer`（写 `toast` 就排进底部提示区） | 把内容画到插槽外面、整个窗口最上层：带着插槽的主题变量、深浅色和 React context，岛缩放时跟着缩放。上面的弹层、菜单、对话框和提示都走它；自己画浮层时用它包一层，再用 `position: fixed` 定位 |
+
+弹层、菜单、对话框和提示的写法：
+
+```tsx
+import { Button, Checkbox, Dialog, Menu, Popover, useToast } from "fuyu-plugin/ui";
+
+function CityBar({ city, onRemove }) {
+  const [asking, setAsking] = useState(false);
+  const toast = useToast();
+  return (
+    <>
+      <Popover trigger={<Button size="sm">筛选</Button>} ariaLabel="筛选天气">
+        <Checkbox label="只看下雨" checked={rainOnly} onChange={setRainOnly} />
+      </Popover>
+      <Menu
+        trigger={<Button size="sm" icon={<MoreIcon />} ariaLabel="更多" />}
+        ariaLabel="更多操作"
+        items={[
+          { id: "rename", label: "重命名" },
+          { type: "separator" },
+          { id: "remove", label: "移除城市", danger: true },
+        ]}
+        onSelect={(id) => (id === "remove" ? setAsking(true) : rename())}
+      />
+      <Dialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        title={`删除${city}？`}
+        description="删掉以后岛上不再显示这座城市的天气。"
+        actions={
+          <>
+            <Button onClick={() => setAsking(false)}>取消</Button>
+            <Button variant="danger" onClick={() => (onRemove(), setAsking(false), toast.show("已删除", { tone: "success" }))}>删除</Button>
+          </>
+        }
+      />
+      {toast.toasts}
+    </>
+  );
+}
+```
+
+- 窗口代码不能 `import "react-dom"`（`build` 会报错），所以插件自己用不了 `createPortal`；要把东西画出插槽就用 `FuyuPortal`，或者直接用上面这几个已经走它的组件。
+- 弹层画在插槽外面，但出不了浮屿的窗口：岛收起时窗口只有岛那么大，弹层要放得下，就在展开页里用。
+- `useToast()` 返回 `{ show(message, options?), dismiss(id), toasts }`，把 `toasts` 放进组件里任何地方都行，提示自己出现在窗口底部。
+- 提示的关闭按钮按页面语言读「关闭」或「Close」；别的文字都是你传进来的，自己做中英文。
 
 - 每个组件都收 `className`，用来补自己的布局。组件的类名以 `fuyu-ui-` 开头，颜色只取[插槽主题变量](#插槽主题变量slot_theme)，自己写的样式也只用 `--fuyu-plugin-*`，别去改 `fuyu-ui-` 的规则。
 - 若插件的展开岛页面需要就地切换布局、排序或展示方式，请遵循[岛内视图与风格切换控件规范](../design/view-controls.md)：顶栏右侧、动作按钮之前放至多 1 个常驻视图胶囊（`24px` 最小热区、`@container (max-width: 440px)` 折叠为 `图标 + ▾`、`role="menu"` + `menuitemradio`/`menuitemcheckbox` + `aria-checked`，禁止用 `disabled` 表示选中）。标准胶囊 CSS 模板可由 `fuyu-plugin/protocol`（仓内 `@fuyu/plugin-base/tokens`）的 `pluginViewPillCss(selector?)` 生成，官方示范见 `plugins/v3/official/stock`。
@@ -720,7 +786,9 @@ export default function apply(ctx) {
 | 0.3.17-beta.1 | `approvals/v1`、`fuyu.weather/v1`、`system-control/v1` | `desktop.widget/v1` | |
 | 0.3.17-beta.2 | `agents.control/v1`、`agents.transcript/v1` | | `agents.controls` |
 | 0.3.17-beta.3 | `fuyu.countdown/v1`、`fuyu.pomodoro/v1`、`fuyu.stock/v1`、`fuyu.world-clock/v1` | `settings.layout/v1`（实验接口） | |
+| 0.3.17-beta.5 | `notifications/v1`、`selection/v1`、`windows.manage/v1`（实验接口） | | `uri`（实验接口） |
 | 0.3.17-beta.4 | `pointer-monitor/v1` | | |
-| 0.3.17-beta.5 | `appearance/v1` | | |
+| 0.3.17-beta.5 | `appearance/v1`、`fuyu.mobile/v1`、`mobile-grants/v1` | | |
+| 0.3.17-beta.5 | `computer-control/v1` | | |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

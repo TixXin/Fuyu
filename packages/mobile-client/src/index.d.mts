@@ -99,6 +99,18 @@ export declare function createIdentity(): Promise<Identity>;
 export declare function loadIdentity(stored: StoredIdentity): Promise<Identity>;
 export declare function exportPublicKey(key: CryptoKey): Promise<string>;
 export declare function fingerprint(publicKey: string): Promise<string>;
+export declare function pairCheckCode(desktopPublicKey: string, phonePublicKey: string): Promise<string>;
+
+export declare const DISCOVERY_PROTOCOL: string;
+export declare const DISCOVERY_SERVICE: string;
+export declare function discoveryTxt(options: { desktopId: string; name?: string; publicKey: string }): string[];
+export declare function isPrivateIpv4(address: string): boolean;
+export interface DiscoveredService {
+  txt: string[] | Record<string, string>;
+  addresses: string[];
+  port: number;
+}
+export declare function readDiscovered(service: DiscoveredService): { desktop: DesktopInfo; endpoints: Endpoints } | null;
 export declare function randomBytes(length: number): Uint8Array;
 export declare function toBase64Url(bytes: Uint8Array | ArrayBuffer): string;
 export declare function fromBase64Url(text: string): Uint8Array;
@@ -111,7 +123,7 @@ export declare class HandshakeError extends Error {
 export declare const HELLO_ALG: string;
 export declare const MAX_CLOCK_SKEW_MS: number;
 export declare function handshakeKind(envelope: unknown): string | null;
-export declare function createHello(options: { identity: Identity; desktop: DesktopInfo; deviceId: string; deviceName?: string; pairingToken?: string; now?: number }): Promise<{ envelope: CipherEnvelope; state: unknown }>;
+export declare function createHello(options: { identity: Identity; desktop: DesktopInfo; deviceId: string; deviceName?: string; pairingToken?: string; request?: boolean; now?: number }): Promise<{ envelope: CipherEnvelope; state: unknown }>;
 export declare function finishHello(state: unknown, envelope: CipherEnvelope): Promise<{ channel: SecureChannel; welcome: Record<string, unknown> }>;
 export declare function acceptHello(options: {
   identity: Identity;
@@ -166,6 +178,15 @@ export declare class RpcClient {
   failAll(error: Error): void;
 }
 
+export interface PairRequest {
+  deviceId: string;
+  name: string;
+  publicKey: string;
+  code: string;
+  link: LinkKind;
+  signal: AbortSignal;
+}
+
 export declare class DesktopGateway {
   constructor(options: {
     identity: Identity;
@@ -176,6 +197,7 @@ export declare class DesktopGateway {
     now?: () => number;
     onDevicesChanged?: (devices: DeviceStatus[]) => void;
     onSessionsChanged?: (devices: DeviceStatus[]) => void;
+    onPairRequest?: ((request: PairRequest) => boolean | Promise<boolean>) | null;
   });
   stats: { replayed: number; rejected: number };
   handlers: Record<string, Handler>;
@@ -197,12 +219,13 @@ export interface MobileSocket {
 }
 
 export declare const HANDSHAKE_TIMEOUT_MS: number;
+export declare const PAIR_REQUEST_TIMEOUT_MS: number;
 export declare function dialWebSocket(candidate: Candidate, signal: AbortSignal | undefined, options: { WebSocketImpl?: unknown; deviceId: string; desktopId: string }): Promise<{ kind: LinkKind; url: string; ws: WebSocket; peers: unknown[] }>;
 export declare class MobileClient {
   constructor(options: { identity: Identity; deviceId: string; deviceName?: string; desktop: DesktopInfo; WebSocketImpl?: unknown; handshakeTimeoutMs?: number });
   readonly deviceId: string;
   readonly connected: boolean;
-  connect(candidates: Candidate[], options?: { pairingToken?: string; directTimeoutMs?: number; overallTimeoutMs?: number; dial?(candidate: Candidate, signal: AbortSignal): Promise<{ kind: LinkKind; url: string; ws: MobileSocket }> }): Promise<{ kind: LinkKind; url: string; welcome: Record<string, unknown> }>;
+  connect(candidates: Candidate[], options?: { pairingToken?: string; pairRequest?: boolean; directTimeoutMs?: number; overallTimeoutMs?: number; dial?(candidate: Candidate, signal: AbortSignal): Promise<{ kind: LinkKind; url: string; ws: MobileSocket }> }): Promise<{ kind: LinkKind; url: string; welcome: Record<string, unknown> }>;
   request<T = unknown>(method: string, params?: Record<string, unknown>, options?: { timeoutMs?: number }): Promise<T>;
   on(event: string, listener: (data: unknown) => void): () => void;
   onClose(listener: (error: Error) => void): () => void;

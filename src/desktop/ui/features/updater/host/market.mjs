@@ -356,6 +356,7 @@ export function provideMarketService(ctx, options = {}) {
     ? (id) => Promise.allSettled([
       ctx.rust.call("systemControl.clearGrant", { pluginId: id }),
       ctx.rust.call("pointerMonitor.clearGrant", { pluginId: id }),
+      ctx.rust.call("selection.clearGrant", { pluginId: id }),
     ])
     : null;
   const actions = typeof ctx?.services?.get === "function" ? ctx.services.get(actionsV1) : null;

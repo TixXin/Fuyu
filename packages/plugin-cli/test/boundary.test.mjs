@@ -9,7 +9,7 @@ const PACKAGES = ["@fuyu/plugin-manifest", "@fuyu/plugin-market", "@fuyu/plugin-
 const allowedPackage = (specifier) => PACKAGES.some((name) => specifier === name || specifier.startsWith(`${name}/`)) || specifier === "@fuyu/plugin-base/protocol" || specifier === "@fuyu/plugin-base/diagnosis";
 const ALLOWED = [/^node:/, /^\.\.?\//, { test: allowedPackage }, /^esbuild$/];
 const HARNESS = new Set(["src/shots/harness.mjs", "src/shots/core.mjs", "src/shots/try.mjs"]);
-const HARNESS_ALLOWED = [/^react$/, /^react-dom\/client$/, /^fuyu-shots:/];
+const HARNESS_ALLOWED = [/^react$/, /^react-dom(?:\/client)?$/, /^fuyu-shots:/];
 
 function files(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

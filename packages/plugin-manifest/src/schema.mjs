@@ -1,4 +1,4 @@
-import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, MANIFEST_VERSION, MAX_SCREENSHOTS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
+import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, MANIFEST_VERSION, MAX_MOBILE_MEMBERS, MAX_MOBILE_SURFACES, MAX_SCREENSHOTS, MOBILE_LEVELS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
 
 const text = { type: "string", minLength: 1 };
 const list = (items = text) => ({ type: "array", items, uniqueItems: true });
@@ -40,7 +40,15 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
         items: {
           type: "object",
           required: ["id", "title"],
-          properties: { id: text, title: localized, keybinding: text, menus: { ...list({ enum: COMMAND_MENUS }), description: "Menus that list this command: island is the island's right-click menu, tray is the tray card" } },
+          properties: {
+            id: text,
+            title: localized,
+            keybinding: text,
+            menus: { ...list({ enum: COMMAND_MENUS }), description: "Menus that list this command: island is the island's right-click menu, tray is the tray card" },
+            mode: { enum: ["run", "view"], description: "view: Enter in the quick panel opens the view the host code gives with ctx.commands.view instead of running the command" },
+            fallback: { type: "boolean", description: "List this command at the bottom of the quick panel when nothing else matches, with what the user typed (at most 2 per plugin)" },
+            keywords: { ...list({ type: "string", minLength: 1 }), maxItems: 16, description: "More words the quick panel matches this command by" },
+          },
         },
       },
       network: list({ type: "string", pattern: "^(?:\\*\\.)?[a-z0-9.-]+$" }),
@@ -55,8 +63,30 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
           lockChrome: { type: "boolean" },
         },
       },
+      mobile: {
+        type: "object",
+        required: ["surfaces"],
+        description: "Panels this plugin may offer the paired phone, at most; the user still allows each level on the computer",
+        properties: {
+          surfaces: {
+            type: "array",
+            minItems: 1,
+            maxItems: MAX_MOBILE_SURFACES,
+            items: {
+              type: "object",
+              required: ["id", "level", "methods"],
+              properties: {
+                id: { type: "string", pattern: "^[a-z][a-z0-9-]{0,31}$" },
+                level: { enum: MOBILE_LEVELS },
+                methods: { ...list({ type: "string", pattern: "^[A-Za-z][A-Za-z0-9]{0,31}$" }), minItems: 1, maxItems: MAX_MOBILE_MEMBERS },
+                events: { ...list({ type: "string", pattern: "^[A-Za-z][A-Za-z0-9]{0,31}$" }), maxItems: MAX_MOBILE_MEMBERS },
+              },
+            },
+          },
+        },
+      },
       experimental: list(),
-      activation: { ...list({ type: "string", pattern: "^(?:startup|service:[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*/v[1-9][0-9]{0,3}|command:[A-Za-z0-9][A-Za-z0-9._-]{0,127}|window:[a-z][a-z0-9-]{0,63}|schedule:[1-9][0-9]{0,3}[mh])$" }), minItems: 1, description: "When the host part starts; leave it out to start with the app" },
+      activation: { ...list({ type: "string", pattern: "^(?:startup|service:[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*/v[1-9][0-9]{0,3}|command:[A-Za-z0-9][A-Za-z0-9._-]{0,127}|window:[a-z][a-z0-9-]{0,63}|schedule:[1-9][0-9]{0,3}[mh]|event:[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*/v[1-9][0-9]{0,3}#[A-Za-z][A-Za-z0-9]{0,63}|uri:(?:\\*|[A-Za-z0-9][A-Za-z0-9._~/-]{0,575})|cron:[0-9*,/-]+(?: [0-9*,/-]+){4})$" }), minItems: 1, description: "When the host part starts; leave it out to start with the app" },
       nodeApis: { ...list(), description: "Written by the build: the Node modules the host part imports" },
       builtWith: { type: "string", description: "Written by the build: the SDK version" },
     },

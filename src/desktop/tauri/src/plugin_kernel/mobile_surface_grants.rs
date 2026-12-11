@@ -1,0 +1,336 @@
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    fs,
+    path::PathBuf,
+};
+
+use serde::{Deserialize, Serialize};
+
+pub(crate) const GRANTS_FILE_NAME: &str = "mobile-surface-grants.json";
+pub(crate) const GRANTS_CHANGED_EVENT: &str = "mobile-surface-grants-changed";
+pub(crate) const CONTINUOUS_RATE_LIMIT_MAX: usize = 40;
+pub(crate) const DISCRETE_RATE_LIMIT_MAX: usize = 5;
+pub(crate) const RATE_LIMIT_WINDOW_MS: i64 = 10_000;
+pub(crate) const AUDIT_LIMIT: usize = 100;
+pub(crate) const BUILTIN_PREFIX: &str = "builtin:";
+pub(crate) const DEFAULT_READ_SURFACES: [&str; 6] = [
+    "builtin:media",
+    "builtin:system",
+    "builtin:timers",
+    "builtin:file-shelf",
+    "builtin:actions",
+    "builtin:calendar",
+];
+const MAX_DEVICE_CHARS: usize = 64;
+const MAX_METHOD_CHARS: usize = 64;
+const GRANTS_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "kebab-case")]
+pub enum MobileSurfaceLevel {
+    Read,
+    Write,
+    Control,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "kebab-case")]
+pub enum MobileSurfaceRateBucket {
+    Continuous,
+    Discrete,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct MobileSurfaceGrant {
+    pub plugin_id: String,
+    pub read: bool,
+    pub write: bool,
+    pub control: bool,
+    pub builtin: bool,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum MobileSurfaceAuditOutcome {
+    Succeeded,
+    Denied,
+    RateLimited,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct MobileSurfaceAuditEntry {
+    #[cfg_attr(test, ts(type = "number"))]
+    pub at: i64,
+    pub device: String,
+    pub plugin_id: String,
+    pub level: MobileSurfaceLevel,
+    pub method: String,
+    pub outcome: MobileSurfaceAuditOutcome,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CheckError {
+    PermissionDenied,
+    RateLimited,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredLevel {
+    granted: bool,
+    at: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredPlugin {
+    levels: BTreeMap<MobileSurfaceLevel, StoredLevel>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredFile {
+    version: u32,
+    grants: BTreeMap<String, StoredPlugin>,
+}
+
+pub(crate) struct CallSite<'a> {
+    pub plugin_id: &'a str,
+    pub device: &'a str,
+    pub level: MobileSurfaceLevel,
+    pub method: &'a str,
+}
+
+pub(crate) struct MobileGrantStore {
+    path: PathBuf,
+    grants: BTreeMap<String, StoredPlugin>,
+    continuous_calls: BTreeMap<String, VecDeque<i64>>,
+    discrete_calls: BTreeMap<String, VecDeque<i64>>,
+    audit: VecDeque<MobileSurfaceAuditEntry>,
+}
+
+impl MobileGrantStore {
+    pub(crate) fn load(path: PathBuf) -> Self {
+        let grants = read_file(&path);
+        Self {
+            path,
+            grants,
+            continuous_calls: BTreeMap::new(),
+            discrete_calls: BTreeMap::new(),
+            audit: VecDeque::new(),
+        }
+    }
+
+    pub(crate) fn list(&self) -> Vec<MobileSurfaceGrant> {
+        let ids: BTreeSet<&str> = DEFAULT_READ_SURFACES
+            .iter()
+            .copied()
+            .chain(self.grants.keys().map(String::as_str))
+            .collect();
+        ids.into_iter().map(|id| self.status(id)).collect()
+    }
+
+    pub(crate) fn status(&self, plugin_id: &str) -> MobileSurfaceGrant {
+        let entry = self.grants.get(plugin_id);
+        MobileSurfaceGrant {
+            plugin_id: plugin_id.to_owned(),
+            read: self.allows(plugin_id, MobileSurfaceLevel::Read),
+            write: self.allows(plugin_id, MobileSurfaceLevel::Write),
+            control: self.allows(plugin_id, MobileSurfaceLevel::Control),
+            builtin: plugin_id.starts_with(BUILTIN_PREFIX),
+            updated_at: entry
+                .and_then(|entry| entry.levels.values().map(|level| level.at).max())
+                .unwrap_or(0),
+        }
+    }
+
+    pub(crate) fn allows(&self, plugin_id: &str, level: MobileSurfaceLevel) -> bool {
+        match self.grants.get(plugin_id).and_then(|entry| entry.levels.get(&level)) {
+            Some(stored) => stored.granted,
+            None => level == MobileSurfaceLevel::Read && DEFAULT_READ_SURFACES.contains(&plugin_id),
+        }
+    }
+
+    pub(crate) fn set_level(
+        &mut self,
+        plugin_id: &str,
+        level: MobileSurfaceLevel,
+        granted: bool,
+        now_ms: i64,
+    ) -> Result<MobileSurfaceGrant, String> {
+        let trimmed = plugin_id.trim();
+        if !valid_surface_owner(trimmed) {
+            return Err("Invalid plugin id.".to_owned());
+        }
+        let entry = self.grants.entry(trimmed.to_owned()).or_default();
+        let stamp = StoredLevel { granted, at: now_ms };
+        entry.levels.insert(level, stamp);
+        match (level, granted) {
+            (MobileSurfaceLevel::Read, false) => {
+                entry.levels.insert(MobileSurfaceLevel::Write, stamp);
+                entry.levels.insert(MobileSurfaceLevel::Control, stamp);
+            }
+            (MobileSurfaceLevel::Write | MobileSurfaceLevel::Control, true) => {
+                entry.levels.insert(MobileSurfaceLevel::Read, stamp);
+            }
+            _ => {}
+        }
+        self.prune(trimmed);
+        self.save()?;
+        Ok(self.status(trimmed))
+    }
+
+    pub(crate) fn revoke_all(&mut self, plugin_id: &str, now_ms: i64) -> Result<bool, String> {
+        let trimmed = plugin_id.trim();
+        let before = self.status(trimmed);
+        if !before.read && !before.write && !before.control {
+            return Ok(false);
+        }
+        self.set_level(trimmed, MobileSurfaceLevel::Read, false, now_ms)?;
+        Ok(true)
+    }
+
+    pub(crate) fn check(&mut self, call: &CallSite<'_>, bucket: Option<MobileSurfaceRateBucket>, now_ms: i64) -> Result<(), CheckError> {
+        let audited = call.level != MobileSurfaceLevel::Read;
+        if !self.allows(call.plugin_id, call.level) {
+            if audited {
+                self.record(call, MobileSurfaceAuditOutcome::Denied, now_ms);
+            }
+            return Err(CheckError::PermissionDenied);
+        }
+        if !audited {
+            return Ok(());
+        }
+        let key = format!("{}\u{0}{}", clip(call.device, MAX_DEVICE_CHARS), call.plugin_id);
+        let allowed = match bucket.unwrap_or(MobileSurfaceRateBucket::Discrete) {
+            MobileSurfaceRateBucket::Continuous => check_window(&mut self.continuous_calls, &key, now_ms, CONTINUOUS_RATE_LIMIT_MAX),
+            MobileSurfaceRateBucket::Discrete => check_window(&mut self.discrete_calls, &key, now_ms, DISCRETE_RATE_LIMIT_MAX),
+        };
+        if !allowed {
+            self.record(call, MobileSurfaceAuditOutcome::RateLimited, now_ms);
+            return Err(CheckError::RateLimited);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn record(&mut self, call: &CallSite<'_>, outcome: MobileSurfaceAuditOutcome, now_ms: i64) {
+        self.audit.push_front(MobileSurfaceAuditEntry {
+            at: now_ms,
+            device: clip(call.device, MAX_DEVICE_CHARS),
+            plugin_id: call.plugin_id.to_owned(),
+            level: call.level,
+            method: clip(call.method, MAX_METHOD_CHARS),
+            outcome,
+        });
+        while self.audit.len() > AUDIT_LIMIT {
+            self.audit.pop_back();
+        }
+    }
+
+    pub(crate) fn audit(&self) -> Vec<MobileSurfaceAuditEntry> {
+        self.audit.iter().cloned().collect()
+    }
+
+    fn prune(&mut self, plugin_id: &str) {
+        let is_default = DEFAULT_READ_SURFACES.contains(&plugin_id);
+        let redundant = self.grants.get(plugin_id).is_some_and(|entry| {
+            entry.levels.iter().all(|(level, stored)| {
+                let default = *level == MobileSurfaceLevel::Read && is_default;
+                stored.granted == default
+            })
+        });
+        if redundant {
+            self.grants.remove(plugin_id);
+        }
+    }
+
+    fn save(&self) -> Result<(), String> {
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent).map_err(|error| format!("Could not create grants directory: {error}"))?;
+        }
+        let file = StoredFile {
+            version: GRANTS_VERSION,
+            grants: self.grants.clone(),
+        };
+        let body = serde_json::to_vec_pretty(&file)
+            .map_err(|error| format!("Could not encode phone plugin grants: {error}"))?;
+        crate::fs_write::replace_file(&self.path, &body)
+            .map_err(|error| format!("Could not write phone plugin grants: {error}"))
+    }
+}
+
+fn check_window(table: &mut BTreeMap<String, VecDeque<i64>>, key: &str, now_ms: i64, limit: usize) -> bool {
+    let cutoff = now_ms.saturating_sub(RATE_LIMIT_WINDOW_MS);
+    let window = table.entry(key.to_owned()).or_default();
+    while window.front().is_some_and(|at| *at < cutoff) {
+        window.pop_front();
+    }
+    if window.len() >= limit {
+        return false;
+    }
+    window.push_back(now_ms);
+    true
+}
+
+fn clip(value: &str, max: usize) -> String {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return "unknown".to_owned();
+    }
+    trimmed.chars().filter(|ch| !ch.is_control()).take(max).collect()
+}
+
+pub(crate) fn valid_surface_owner(id: &str) -> bool {
+    match id.strip_prefix(BUILTIN_PREFIX) {
+        Some(name) => {
+            !name.is_empty()
+                && name.len() <= 32
+                && name.chars().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
+        }
+        None => super::system_control_grants::valid_plugin_id(id),
+    }
+}
+
+pub(crate) fn authorize_grant_window(label: &str, granting: bool) -> Result<(), String> {
+    if label == crate::settings_window::WINDOW_LABEL {
+        return Ok(());
+    }
+    if !granting && label == crate::island::WINDOW_LABEL {
+        return Ok(());
+    }
+    Err("This window is not allowed to change phone plugin grants.".to_owned())
+}
+
+pub(crate) fn authorize_read_window(label: &str) -> Result<(), String> {
+    if label == crate::settings_window::WINDOW_LABEL || label == crate::island::WINDOW_LABEL {
+        return Ok(());
+    }
+    Err("This window is not allowed to read phone plugin grants.".to_owned())
+}
+
+fn read_file(path: &PathBuf) -> BTreeMap<String, StoredPlugin> {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return BTreeMap::new();
+    };
+    let Ok(parsed) = serde_json::from_str::<StoredFile>(&raw) else {
+        return BTreeMap::new();
+    };
+    if parsed.version != GRANTS_VERSION {
+        return BTreeMap::new();
+    }
+    parsed
+        .grants
+        .into_iter()
+        .filter(|(id, entry)| valid_surface_owner(id) && !entry.levels.is_empty())
+        .collect()
+}

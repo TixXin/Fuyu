@@ -71,6 +71,7 @@
 | `now-playing` | `#f0559a` | `music-2` |
 | `off-work-countdown` | `#e07040` | `sunset` |
 | `pomodoro` | `#f25a4c` | 自己画的番茄钟（lucide 没有） |
+| `selection-ask` | `#e46ac8` | `square-dashed-text` |
 | `stock` | `#e04f5f` | `chart-candlestick` |
 | `system-monitor` | `#1fb877` | `activity` |
 | `teleprompter` | `#7862e8` | `scroll-text` |

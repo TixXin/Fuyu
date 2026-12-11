@@ -45,6 +45,12 @@ export interface Copy {
   keepAwakeHint: string;
   desktopName: string;
   desktopNamePlaceholder: string;
+  discoverable: string;
+  discoverableHint: string;
+  requestTitle: (name: string) => string;
+  requestBody: (code: string) => string;
+  requestAllow: string;
+  requestDeny: string;
 }
 
 const ZH: Copy = {
@@ -97,6 +103,12 @@ const ZH: Copy = {
   keepAwakeHint: "手机断开或空闲后自动放开。",
   desktopName: "在手机上显示的名字",
   desktopNamePlaceholder: "默认用电脑名",
+  discoverable: "让同一 Wi‑Fi 下的手机找到这台电脑",
+  discoverableHint: "手机打开浮屿就能看到这台电脑，点连接后这里会弹出确认，核对码一致再允许。",
+  requestTitle: (name) => `「${name}」想连接这台电脑`,
+  requestBody: (code) => `核对码 ${code}，和手机上显示的一样再点允许。`,
+  requestAllow: "允许",
+  requestDeny: "拒绝",
 };
 
 const EN: Copy = {
@@ -149,6 +161,12 @@ const EN: Copy = {
   keepAwakeHint: "Released when the phone disconnects or goes idle.",
   desktopName: "Name shown on the phone",
   desktopNamePlaceholder: "The computer's name",
+  discoverable: "Let phones on the same Wi-Fi find this computer",
+  discoverableHint: "Phones running Fuyu see this computer; tapping Connect asks you here first. Allow only when the check code matches.",
+  requestTitle: (name) => `"${name}" wants to connect to this computer`,
+  requestBody: (code) => `Check code ${code}. Allow only if the phone shows the same code.`,
+  requestAllow: "Allow",
+  requestDeny: "Deny",
 };
 
 export const TEXT: Record<Locale, Copy> = { "zh-CN": ZH, en: EN };

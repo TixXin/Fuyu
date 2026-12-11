@@ -328,7 +328,7 @@ fn current_pause_reason() -> Option<&'static str> {
     None
 }
 
-fn foreground_app_identity() -> Option<(String, Option<String>)> {
+pub(super) fn foreground_app_identity() -> Option<(String, Option<String>)> {
     #[cfg(windows)]
     {
         let window = crate::win32::window::foreground_window();

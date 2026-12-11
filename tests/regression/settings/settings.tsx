@@ -67,6 +67,9 @@ windowServices.provide(commandsV1, {
     commandKeybindingCalls.push(params);
     return { items: commandItems.map((item) => ({ ...item, keybinding: params.keybinding === "" ? null : params.keybinding })) };
   },
+  view: () => Promise.reject(new Error("no command views here")),
+  action: () => Promise.reject(new Error("no command views here")),
+  closeView: () => ({ closed: false }),
 }, { owner: "settings-regression" });
 
 saveSettingsLayout("classic");

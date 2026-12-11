@@ -192,6 +192,7 @@ const marketProvider = windowServices.provide(marketV1, {
     readme: "### Hourly forecast\nLive temperature on the island.", changelog: "### 1.2.0\nFaster refresh.",
     screenshots: [], try: false, commands: [{ id: "refresh", title: loc("刷新天气", "Refresh weather"), keybinding: "Alt+W" }],
     slots: ["island.page/v1"], provides: [], replaces: [], network: ["api.open-meteo.com"], nodeApis: ["node:fs"], requires: {},
+    inject: { required: ["commands", "messages/v1"], optional: ["system-context/v1"] }, permissions: ["system:read", "system:power"],
     versions: [{ version: "1.2.0", publishedAt: "2026-11-18T00:00:00Z", size: 2048, reviewed: true, urgent: false, enginesFuyu: ">=0.9.0" }],
   }),
   media: ({ url }) => ({ url, data: market.media[url] ?? null }),
@@ -257,6 +258,13 @@ windowServices.provide(commandsV1, {
   list: () => ({ items: commands }),
   run: () => null,
   setKeybinding: () => ({ items: commands }),
+  view: () => {
+    throw new Error("no command views here");
+  },
+  action: () => {
+    throw new Error("no command views here");
+  },
+  closeView: () => ({ closed: false }),
 });
 
 const usage = (more: Partial<NonNullable<PluginStatus["usage"]>> = {}) => ({ cpuMs: 4.2, calls: 12, applyMs: 0.4, timers: 1, listeners: 2, services: 0, clients: 1, errors: 0, ...more });

@@ -48,6 +48,15 @@
 - `surfaces.subscribe({ surface })` / `unsubscribe`：手机打开某个面板时才订阅它的事件，没人看时不推。
 - 事件 `surfaces.changed`：面板的数据变了（例如剪贴板新复制了一条）。
 
+落地后的格式（`mobile-bridge` 0.4.0，`src/surfaces.ts`）：
+
+- 面板用 `{ plugin, surface }` 两个字段定位：内置的 `plugin` 是 `builtin:<名字>`（如 `builtin:clipboard`、`surface` 为 `clipboard`），第三方是插件包名加清单里的面板 `id`。
+- `surfaces.list()` 返回 `{ surfaces: [{ plugin, surface, title, card, methods: [{ name, level }], events, allowed: { read, write, control } }] }`。没授权的也列出，手机据 `allowed` 画灰；第三方插件要在运行中登记过才出现。
+- `surfaces.call({ plugin, surface, method, params? })` 的错误码：`UNKNOWN_SURFACE`（没有这个面板）、`NOT_DECLARED`（方法不在清单或适配器里）、`NOT_GRANTED`（这一档没授权）、`RATE_LIMITED`、`TIMEOUT`（插件 15 秒没回）、`UNAVAILABLE`（授权关口或插件不在），插件自己 `respond` 的错误码原样转发。
+- 订阅也要只读档；`surfaces.changed` 有两种：`{ plugin, surface, event, data }`（只发给订阅了这个面板且插件仍有只读授权的手机）和 `{ list: true }`（面板登记、撤销或授权变了，手机重新 `surfaces.list`）。
+- 剪贴板适配器（`mobile-bridge` 0.5.0 起）：`history`（只读，文字和图片都列，条目 `{ id, text, truncated, copiedAt, favorite, kind: "text" | "image", image?: { width, height, bytes } }`，带 `masked` 的条目整条不传，`hidden` 给出被跳过的条数）、`image({ id, size?: "thumb" | "original" })`（只读，回 `{ id, size, mime, width, height, bytes, data }`，`data` 是 base64；上限按这台手机当前的链路：缩略图局域网 / Tailscale 256 KB、中继 20 KB，原图局域网 / Tailscale 20 MB、中继 5 MB，链路不明按中继算；超出回 `TOO_LARGE`，没有这张图或是敏感条目回 `NOT_FOUND`）、`copyText`（可写）、`pasteText`（控制）；事件 `captured` 带 `{ id, kind, copiedAt, bytes, item? }`，`item` 是和 `history` 同格式的新条目（取不到时省略），敏感条目和文件不发，只在有手机订阅时才去取。
+- `clipboard/v1` 为此加了：历史条目的 `masked`、`kind`、`image` 字段；`history({ images: true })` 才列图片（默认照旧只列文字）；`image({ id, size?, maxBytes? })` 取缩略图（128 px，PNG 超过 `maxBytes` 时转 JPEG）或原图 PNG，`maxBytes` 1 KB 到 20 MB、默认 20 MB，错误码 `not-found`、`masked`、`too-large`。
+
 内置功能（剪贴板、音乐、系统、计时器、文件中转、动作、日历）由 `mobile-bridge` 自带的适配器直接调用对应服务，不需要那些插件改代码。现在 `handlers.ts` 里待办那一套手写接口，之后也可以搬成一个适配器，但不急，搬迁和改写分开提交。
 
 ### 2. 第三方插件怎么上手机
@@ -69,7 +78,7 @@
    }
    ```
 
-2. **宿主代码运行时登记处理函数**：`mobile-bridge` 提供一个服务 `mobile/v1`，插件调 `register({ surface, card, handlers })`。网关只转发清单里声明过的方法，超出清单的一律拒绝。
+2. **宿主代码运行时登记**：`mobile-bridge` 提供服务 `fuyu.mobile/v1`（官方插件只能提供 `fuyu.*` 的服务，所以不叫 `mobile/v1`）。插件调 `register({ surface, card? })` 登记面板；手机调用时网关查过清单和授权，给这个插件单独发一个 `call` 事件（`{ id, surface, method, level, params, device }`），插件做完用 `respond({ id, result | error })` 回结果，15 秒不回按超时；数据变了用 `publish({ surface, event, data })` 推给打开着这个面板的手机。网关只转发清单里声明过的方法和事件，超出清单的一律拒绝。
 
 `card` 是通用卡片描述，手机照着画，只有这几种：
 
@@ -89,7 +98,8 @@
 | **可写** | 改浮屿自己的数据，不碰别的应用 | 发文字到电脑剪贴板、新建计时器、文件放上文件架、暂停音乐 | 关 |
 | **能控制电脑** | 影响别的应用或系统 | 粘到当前光标处、调音量亮度、启动应用、运行动作 | 关，打开时二次确认 |
 
-- 授权按「插件 × 档位」记，所有已配对手机共用。授权表放 `<fuyuHome>/mobile-surface-grants.json`，写法照 `system_control_grants.rs`：只有设置窗口能授予，岛和插件窗口只能撤销。
+- 授权按「插件 × 档位」记，所有已配对手机共用。授权表放 `<fuyuHome>/mobile-surface-grants.json`，写法照 `system_control_grants.rs`：只有设置窗口能授予，岛只能撤销，插件窗口都不行。内置面板记成 `builtin:<名字>`（如 `builtin:clipboard`）。打开可写或控制时连带打开只读，关只读时一并关掉另两档。
+- 网关不直接碰授权表：内置插件 `device-events` 提供授权关口 `mobile-grants/v1`（不可被第三方 `replaces`），`authorize` / `record` / `revoke` 只认 `@fuyu/mobile-bridge` 的宿主代码，限速、审计和岛上提示都在这一侧做。电脑上的授权页在设置窗口「手机远控」插件的详情里（`windows/settings/MobileSurfaceGrantGroup.tsx`）。
 - 手机上只能看和关，不能开。手机的「插件权限」页写明「在电脑上授权」。
 - 剪贴板默认关；在电脑上打开时一次给到只读和可写（看历史、发到电脑），「粘到光标处」属于控制档，单独打开并二次确认。
 - 「能控制电脑」档的调用在岛上提示：第一次立即弹，之后同一台手机、同一插件 1 分钟内的合并成一条（例如「手机 1 分钟内粘了 3 次文字」）。审计照旧逐条记。
@@ -130,7 +140,7 @@
 
 | 任务 | 内容 | 前置 | 验收要点 |
 |---|---|---|---|
-| `E113.12` | 网关通用通道（`surfaces.*`）、`mobile/v1` 登记服务、清单 `fuyu.mobile` 校验、三档授权表、审计和岛上提示；内置适配器先接剪贴板 | `E113.5` | 授权表只有设置窗口能写；超出清单的方法被拒；限速和审计有单测 |
+| `E113.12` | 网关通用通道（`surfaces.*`）、`fuyu.mobile/v1` 登记服务、`mobile-grants/v1` 授权关口、清单 `fuyu.mobile` 校验、三档授权表、审计和岛上提示；内置适配器先接剪贴板 | `E113.5` | 授权表只有设置窗口能写；超出清单的方法被拒；限速和审计有单测 |
 | `E113.13` | 手机剪贴板页：历史、搜索、筛选、发到电脑、粘到光标处、敏感条目不传、图片按链路取 | `E113.6`、`E113.12` | 局域网和中继各测一遍；敏感条目在手机上不出现；粘贴到 VS Code 成功并在岛上提示 |
 | `E113.14` | 手机「电脑」页：音乐、声音与屏幕、计时器、文件中转、动作的适配器和格子，加通用卡片渲染和「插件权限」页 | `E113.12` | 三档授权在手机上表现正确；第三方示例插件（天气）能以 `status` 卡片出现 |
 

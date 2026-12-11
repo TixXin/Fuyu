@@ -16,7 +16,9 @@ import type { PluginStatus } from "./usePluginHostStatus";
 import "./PluginsSettingsPage.css";
 import "./PluginDetailModal.css";
 
-const ALL_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps"];
+const ALL_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps", "computer", "windows-read", "windows-write"];
+const SCOPE_PERMISSIONS: Partial<Record<SystemControlScope, string>> = { computer: "computer:control", "windows-read": "windows:read", "windows-write": "windows:write" };
+const scopePermission = (scope: SystemControlScope) => SCOPE_PERMISSIONS[scope] ?? `system:${scope}`;
 
 export function PluginSystemGrantGroup({ plugin, title }: { plugin: PluginStatus; title: string }) {
   const copy = useTranslation().settings.pluginHost.systemGrant;
@@ -29,8 +31,8 @@ export function PluginSystemGrantGroup({ plugin, title }: { plugin: PluginStatus
   const [error, setError] = useState<string | null>(null);
 
   const permissions = plugin.permissions ?? [];
-  const declaresRead = permissions.includes("system:read");
-  const declaredScopes = ALL_SCOPES.filter((scope) => permissions.includes(`system:${scope}`));
+  const declaresRead = permissions.includes("system:read") || permissions.includes("computer:read");
+  const declaredScopes = ALL_SCOPES.filter((scope) => permissions.includes(scopePermission(scope)));
   const grantedSet = new Set<SystemControlScope>(grant?.scopes ?? []);
   const visibleScopes = ALL_SCOPES.filter((scope) => declaredScopes.includes(scope) || grantedSet.has(scope));
 
@@ -163,7 +165,7 @@ export function PluginSystemGrantGroup({ plugin, title }: { plugin: PluginStatus
           {audit.map((entry, idx) => (
             <div className="plugin-panel__schema-row" key={`${entry.at}-${entry.action}-${idx}`}>
               <div className="plugin-panel__schema-copy">
-                <span className="plugin-panel__schema-label">{`${entry.action} (system:${entry.scope})`}</span>
+                <span className="plugin-panel__schema-label">{`${entry.action}${entry.target ? ` · ${entry.target}` : ""} (${scopePermission(entry.scope)})`}</span>
                 <span className="plugin-panel__schema-desc">
                   {`${copy.outcomes[entry.outcome]} · ${new Date(entry.at).toLocaleTimeString(locale === "en" ? "en" : "zh-CN")}`}
                 </span>

@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createControlNotices, declaredSurfaces, NOTICE_WINDOW_MS, provideMobileGrantsService } from "../../../src/desktop/ui/features/device-events/host/mobileGrantsHost.mjs";
+
+const SOURCE = Symbol.for("fuyu.plugin-source");
+const TIER = Symbol.for("fuyu.plugin-tier");
+const GATEWAY = { plugin: "@fuyu/mobile-bridge" };
+
+function entry(id, { source = "market", tier = "main", mobile = [], displayName = null } = {}) {
+  return { options: { id, [TIER]: tier, [SOURCE]: { source, displayName, declared: { permissions: [], mobile } } } };
+}
+
+function fakeHost(entries, rust = {}) {
+  const calls = [];
+  const notices = [];
+  const emitted = [];
+  const listeners = new Map();
+  let impl = null;
+  const ctx = {
+    loader: { entries: () => entries },
+    locale: { current: "en" },
+    logger: () => ({ warn: () => undefined }),
+    effect: (fn) => fn(),
+    rust: {
+      call: async (method, params) => {
+        calls.push({ method, params });
+        const name = method.replace("mobileSurface.", "");
+        if (rust[name]) return rust[name](params);
+        return {};
+      },
+      on: (event, fn) => listeners.set(event, fn),
+    },
+    services: {
+      provide: (_definition, provided) => {
+        impl = provided;
+        return { emit: (event, data) => emitted.push({ event, data }) };
+      },
+      get: () => ({ notify: async (notice) => notices.push(notice) }),
+    },
+  };
+  provideMobileGrantsService(ctx);
+  return { impl, calls, notices, emitted, rustEvent: (name, payload) => listeners.get(name)?.(payload) };
+}
+
+const site = { plugin: "builtin:clipboard", device: "Pixel 9", level: "control", method: "pasteText" };
+
+test("only the gateway's host part may authorize, record or revoke; app windows may only read", async () => {
+  const host = fakeHost([entry("@fuyu/mobile-bridge"), entry("@evil/clone"), entry("@fuyu/mobile-bridge-dev", { source: "manual" })], {
+    grants: () => ({ grants: [] }),
+  });
+  for (const caller of [{ plugin: "@evil/clone" }, { plugin: "@fuyu/mobile-bridge", window: "settings" }, { window: "settings" }]) {
+    await assert.rejects(host.impl.authorize(site, caller), { code: "forbidden" });
+    await assert.rejects(host.impl.revoke({ plugin: "builtin:clipboard", level: "read" }, caller), { code: "forbidden" });
+  }
+  assert.deepEqual(await host.impl.grants(undefined, { window: "settings" }), { grants: [] });
+  await assert.rejects(host.impl.grants(undefined, { plugin: "@evil/clone" }), { code: "forbidden" });
+  assert.equal(host.calls.filter((call) => call.method === "authorize").length, 0);
+
+  const restricted = fakeHost([entry("@fuyu/mobile-bridge", { tier: "restricted" })]);
+  await assert.rejects(restricted.impl.authorize(site, GATEWAY), { code: "forbidden" });
+  const manual = fakeHost([entry("@fuyu/mobile-bridge", { source: "manual" })]);
+  await assert.rejects(manual.impl.authorize(site, GATEWAY), { code: "forbidden" });
+});
+
+test("authorize checks the call in Rust, passes its refusal on and shows control calls on the island", async () => {
+  let refuse = null;
+  const host = fakeHost([entry("@fuyu/mobile-bridge")], {
+    authorize: () => {
+      if (refuse) throw Object.assign(new Error("no"), { code: refuse });
+      return { allowed: true };
+    },
+  });
+  assert.deepEqual(await host.impl.authorize(site, GATEWAY), { allowed: true });
+  assert.deepEqual(host.calls.at(-1), { method: "mobileSurface.authorize", params: { pluginId: "builtin:clipboard", device: "Pixel 9", level: "control", method: "pasteText" } });
+  assert.equal(host.notices.length, 1);
+  assert.equal(host.notices[0].title, "A phone is controlling this computer");
+  assert.match(host.notices[0].body, /Pixel 9 ran pasteText through Clipboard/);
+
+  await host.impl.authorize({ ...site, level: "write", method: "copyText" }, GATEWAY);
+  assert.equal(host.notices.length, 1);
+
+  refuse = "rate-limited";
+  await assert.rejects(host.impl.authorize(site, GATEWAY), { code: "rate-limited" });
+  refuse = "permission-denied";
+  await assert.rejects(host.impl.authorize(site, GATEWAY), { code: "permission-denied" });
+  refuse = "boom";
+  await assert.rejects(host.impl.authorize(site, GATEWAY), { code: "failed" });
+  assert.equal(host.notices.length, 1);
+
+  await assert.rejects(host.impl.authorize({ ...site, level: "admin" }, GATEWAY), { code: "bad-params" });
+  await assert.rejects(host.impl.authorize({ ...site, bucket: "fast" }, GATEWAY), { code: "bad-params" });
+  await assert.rejects(host.impl.record({ ...site, outcome: "maybe" }, GATEWAY), { code: "bad-params" });
+  await host.impl.record({ ...site, outcome: "rateLimited" }, GATEWAY);
+  assert.deepEqual(host.calls.at(-1).params.outcome, "rateLimited");
+
+  host.rustEvent("mobileSurface.changed", { grants: [{ pluginId: "builtin:clipboard", read: false }] });
+  assert.deepEqual(host.emitted, [{ event: "changed", data: { grants: [{ pluginId: "builtin:clipboard", read: false }] } }]);
+});
+
+test("control notices: the first shows at once, the rest of the minute merge into one per phone and plugin", () => {
+  let clock = 0;
+  const timers = [];
+  const shown = [];
+  const notices = createControlNotices({
+    notify: (notice) => shown.push(notice),
+    now: () => clock,
+    schedule: (fn) => timers.push(fn) - 1,
+    cancel: () => undefined,
+  });
+  assert.equal(notices.note("Pixel", "builtin:clipboard", "pasteText"), "shown");
+  clock = 10_000;
+  assert.equal(notices.note("Pixel", "builtin:clipboard", "pasteText"), "merged");
+  assert.equal(notices.note("Pixel", "builtin:clipboard", "pasteText"), "merged");
+  assert.equal(notices.note("iPhone", "builtin:clipboard", "pasteText"), "shown");
+  assert.equal(shown.length, 2);
+  timers[0]();
+  assert.deepEqual(shown.at(-1), { kind: "more", device: "Pixel", owner: "builtin:clipboard", count: 2 });
+  timers[1]();
+  assert.equal(shown.length, 3);
+  clock = 10_000 + NOTICE_WINDOW_MS;
+  assert.equal(notices.note("Pixel", "builtin:clipboard", "pasteText"), "shown");
+});
+
+test("declared surfaces come from the manifests of installed plugins, never ones installed by hand", () => {
+  const quotes = [{ id: "quotes", level: "read", methods: ["list"], events: ["changed"] }];
+  const plugins = declaredSurfaces({
+    loader: {
+      entries: () => [
+        entry("@alice/stocks", { mobile: quotes, displayName: { "zh-CN": "股票", en: "Stocks" } }),
+        entry("@bob/hand", { source: "manual", mobile: quotes }),
+        entry("@carol/plain"),
+      ],
+    },
+  });
+  assert.deepEqual(plugins, [{ plugin: "@alice/stocks", displayName: { "zh-CN": "股票", en: "Stocks" }, surfaces: quotes }]);
+});

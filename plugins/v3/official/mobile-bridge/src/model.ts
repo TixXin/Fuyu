@@ -5,6 +5,7 @@ export const METHODS = {
   startPairing: "startPairing",
   cancelPairing: "cancelPairing",
   revoke: "revoke",
+  answerPairRequest: "answerPairRequest",
 } as const;
 
 export const TOPICS = { state: "state" } as const;
@@ -18,6 +19,7 @@ export interface BridgeConfig {
   enabled: boolean;
   port: number;
   lan: boolean;
+  discoverable: boolean;
   relayMode: RelayMode;
   relayUrl: string;
   allowDesktopControl: boolean;
@@ -29,6 +31,7 @@ export const DEFAULT_CONFIG: BridgeConfig = {
   enabled: false,
   port: DEFAULT_PORT,
   lan: true,
+  discoverable: true,
   relayMode: "off",
   relayUrl: "",
   allowDesktopControl: false,
@@ -58,6 +61,8 @@ export interface BridgeState {
   relay: RelayView | null;
   devices: DeviceView[];
   pairing: { code: string; expiresAt: number } | null;
+  pairRequest: { name: string; code: string; expiresAt: number } | null;
+  discovering: boolean;
   fingerprint: string | null;
   hasAccessCode: boolean;
   updatedAt: number;
@@ -85,6 +90,7 @@ export function normalizeConfig(patch: unknown, base: BridgeConfig = DEFAULT_CON
     enabled: flag(input.enabled, base.enabled),
     port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : base.port,
     lan: flag(input.lan, base.lan),
+    discoverable: flag(input.discoverable, base.discoverable),
     relayMode: input.relayMode === "off" || input.relayMode === "custom" ? input.relayMode : base.relayMode,
     relayUrl: relayUrl === "" || isRelayUrl(relayUrl) ? relayUrl : base.relayUrl,
     allowDesktopControl: flag(input.allowDesktopControl, base.allowDesktopControl),

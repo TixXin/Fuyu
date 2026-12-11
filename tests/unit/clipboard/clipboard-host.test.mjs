@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { RUST_METHODS, clipboardV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
-import { MAX_LIMIT, capturedOf, copyParamsOf, fromRust, limitOf, pasteParamsOf, serviceTexts } from "../../../src/desktop/ui/features/clipboard/host/index.mjs";
+import { MAX_IMAGE_BYTES, MAX_LIMIT, capturedOf, copyParamsOf, fromRust, imageParamsOf, limitOf, pasteParamsOf, serviceTexts } from "../../../src/desktop/ui/features/clipboard/host/index.mjs";
 import { clearClipboardActionsForTest, createClipboardActionRegistry, getClipboardActionsForItem, registerClipboardAction, resolveClipboardActionLabel } from "../../../src/desktop/ui/features/clipboard/host/actions.mjs";
 import { MAX_WIRE_FILES, wireItemOf } from "../../../src/desktop/ui/features/clipboard/host/actionService.mjs";
 import { filterActions, withPluginClipboardActions } from "../../../src/desktop/ui/features/clipboard/popupActions.ts";
@@ -71,7 +71,8 @@ async function until(check, ms = 5000) {
   return check();
 }
 
-const NOTE = { id: "c-1", text: "meeting at 3", truncated: false, copiedAt: 10, favorite: true };
+const NOTE = { id: "c-1", text: "meeting at 3", truncated: false, copiedAt: 10, favorite: true, masked: false, kind: "text" };
+const PICTURE = { id: "p-1", text: "", truncated: false, copiedAt: 11, favorite: false, masked: false, kind: "image", image: { width: 800, height: 600, bytes: 90_000 } };
 
 test("the clipboard plugin provides clipboard/v1 and reads the history through Rust", async () => {
   const { host, rust, clipboard } = await open({
@@ -83,8 +84,31 @@ test("the clipboard plugin provides clipboard/v1 and reads the history through R
   assert.deepEqual(rust.asked("clipboard.history"), [{ limit: 1 }, { limit: null }]);
   await assert.rejects(clipboard.history({ limit: 0 }), { code: "bad-params" });
   await assert.rejects(clipboard.history({ limit: MAX_LIMIT + 1 }), { code: "bad-params" });
-  await assert.rejects(clipboard.history({ limit: 2, images: true }), { code: "bad-params" });
+  await assert.rejects(clipboard.history({ limit: 2, images: "yes" }), { code: "bad-params" });
+  await assert.rejects(clipboard.history({ limit: 2, kinds: ["image"] }), { code: "bad-params" });
   assert.equal(rust.asked("clipboard.history").length, 2);
+});
+
+test("clipboard/v1 lists images only when asked and hands out a thumbnail or the original within maxBytes", async () => {
+  const { rust, clipboard } = await open({
+    "clipboard.history": ({ images }) => ({ items: images ? [PICTURE, NOTE] : [NOTE] }),
+    "clipboard.image": ({ id, size, maxBytes }) => {
+      if (id !== "p-1") throw Object.assign(new Error("That clipboard image is gone."), { code: "not-found" });
+      if (size === "original" && maxBytes < 90_000) throw Object.assign(new Error("over the limit"), { code: "too-large" });
+      return { id, size, mime: "image/png", width: size === "thumb" ? 128 : 800, height: size === "thumb" ? 96 : 600, bytes: 4, data: "iVBORw==", extra: 1 };
+    },
+  });
+  assert.deepEqual(await clipboard.history({}), { items: [NOTE] });
+  assert.deepEqual(await clipboard.history({ images: true }), { items: [PICTURE, NOTE] });
+  assert.deepEqual(rust.asked("clipboard.history"), [{ limit: null }, { limit: null, images: true }]);
+  assert.deepEqual(await clipboard.image({ id: "p-1" }), { id: "p-1", size: "thumb", mime: "image/png", width: 128, height: 96, bytes: 4, data: "iVBORw==" });
+  await assert.rejects(clipboard.image({ id: "p-1", size: "original", maxBytes: 5000 }), { code: "too-large" });
+  await assert.rejects(clipboard.image({ id: "gone" }), { code: "not-found" });
+  await assert.rejects(clipboard.image({ id: "p-1", size: "huge" }), { code: "bad-params" });
+  assert.deepEqual(rust.asked("clipboard.image")[0], { id: "p-1", size: "thumb", maxBytes: MAX_IMAGE_BYTES });
+  assert.deepEqual(imageParamsOf({ id: "p-1", size: "original", maxBytes: 1024 }), { id: "p-1", size: "original", maxBytes: 1024 });
+  assert.throws(() => imageParamsOf({ id: "p-1", maxBytes: MAX_IMAGE_BYTES + 1 }), { code: "bad-params" });
+  assert.throws(() => imageParamsOf({ id: "" }), { code: "bad-params" });
 });
 
 test("a switched-off clipboard in Rust is peer-gone, and a stopped clipboard plugin is not-ready", async () => {

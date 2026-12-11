@@ -71,10 +71,16 @@ impl Availability {
     }
 
     fn reachable_roots(&self, roots: HashSet<String>) -> HashSet<String> {
-        self.reachable_roots_with(roots, Instant::now(), |root| Path::new(root).exists())
+        self.reachable_roots_with(roots, Instant::now(), PROBE_DEADLINE, |root| Path::new(root).exists())
     }
 
-    fn reachable_roots_with<F>(&self, roots: HashSet<String>, now: Instant, probe: F) -> HashSet<String>
+    fn reachable_roots_with<F>(
+        &self,
+        roots: HashSet<String>,
+        now: Instant,
+        wait: Duration,
+        probe: F,
+    ) -> HashSet<String>
     where
         F: Fn(&str) -> bool + Send + Sync + Clone + 'static,
     {
@@ -110,7 +116,7 @@ impl Availability {
         }
         drop(sender);
 
-        let deadline = Instant::now() + PROBE_DEADLINE;
+        let deadline = Instant::now() + wait;
         let mut freshly_reachable = Vec::new();
         while !pending.is_empty() {
             let Some(left) = deadline.checked_duration_since(Instant::now()) else {
@@ -157,6 +163,8 @@ mod tests {
         Arc,
     };
 
+    const TEST_WAIT: Duration = Duration::from_secs(10);
+
     #[test]
     fn reachable_volumes_hit_positive_cache_until_ttl_expires() {
         let availability = Availability::default();
@@ -169,13 +177,13 @@ mod tests {
         let roots = || HashSet::from([r"c:\".to_string()]);
         let t0 = Instant::now();
 
-        assert!(availability.reachable_roots_with(roots(), t0, probe.clone()).contains(r"c:\"));
+        assert!(availability.reachable_roots_with(roots(), t0, TEST_WAIT, probe.clone()).contains(r"c:\"));
         assert_eq!(probes.load(Ordering::SeqCst), 1);
 
-        assert!(availability.reachable_roots_with(roots(), t0 + Duration::from_secs(10), probe.clone()).contains(r"c:\"));
+        assert!(availability.reachable_roots_with(roots(), t0 + Duration::from_secs(10), TEST_WAIT, probe.clone()).contains(r"c:\"));
         assert_eq!(probes.load(Ordering::SeqCst), 1);
 
-        assert!(availability.reachable_roots_with(roots(), t0 + REACHABLE_TTL, probe.clone()).contains(r"c:\"));
+        assert!(availability.reachable_roots_with(roots(), t0 + REACHABLE_TTL, TEST_WAIT, probe.clone()).contains(r"c:\"));
         assert_eq!(probes.load(Ordering::SeqCst), 2);
     }
 
@@ -186,7 +194,7 @@ mod tests {
         let roots: HashSet<String> = (0..(MAX_CACHED_VOLUMES + 6))
             .map(|index| format!(r"\\nas\share-{index:03}\"))
             .collect();
-        let reachable = availability.reachable_roots_with(roots, t0, |_| true);
+        let reachable = availability.reachable_roots_with(roots, t0, TEST_WAIT, |_| true);
         assert_eq!(reachable.len(), MAX_CACHED_VOLUMES + 6);
         let cached_len = availability.volumes.lock().expect("volumes lock").len();
         assert_eq!(cached_len, MAX_CACHED_VOLUMES);

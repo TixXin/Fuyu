@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { connection } from "../src/core/connection.ts";
+import { watchNetwork } from "../src/core/network.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { useDesktopJellySync } from "../src/ui/jelly/useDesktopJellySync.ts";
 
@@ -14,7 +15,11 @@ export default function RootLayout() {
   useEffect(() => {
     void connection.load();
     const subscription = AppState.addEventListener("change", (state) => connection.setActive(state === "active"));
-    return () => subscription.remove();
+    const stopNetwork = watchNetwork((network) => connection.setNetwork(network));
+    return () => {
+      subscription.remove();
+      stopNetwork();
+    };
   }, []);
   return (
     <SafeAreaProvider>

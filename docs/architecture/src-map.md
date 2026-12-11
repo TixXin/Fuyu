@@ -38,7 +38,7 @@ src/
 │   ├── daily-widgets/       # Fuyu 面板的「日常」组件：今日、番茄钟、打卡、专注统计、习惯、喝水、便签、倒数日、世界时钟、日出日落、年进度，数据在 fuyu-daily-widgets
 │   ├── desktop-widgets/     # 桌面组件配置、多实例布局（layout.ts）、单卡外观/配置归一化（appearance.ts）、多屏回落/恢复（monitors.ts）、IPC 与受控背景媒体封装（api.ts）、主岛启动同步 runner（plugin/runners.tsx）与外观设置分节（plugin/settings.tsx），数据在 fuyu-desktop-widgets
 │   ├── caps-lock/           # 大写锁定提示（内置插件 caps-lock，默认关）：按 Caps Lock 时收起的小岛上的提示、开着时收起条上的角标（点它关大写）、设置项；图标是自己画的「箭头加锁」
-│   ├── device-events/       # 耳机与蓝牙音频连接断开、蓝牙电量低、插拔电源时收起的小岛上显示的提示、设置项
+│   ├── device-events/       # 耳机与蓝牙音频连接断开、蓝牙电量低、插拔电源时收起的小岛上显示的提示、设置项；host/ 提供 system-context/v1、system-control/v1、pointer-monitor/v1、实验接口 selection/v1（selectionHost.mjs）和手机网关的授权关口 mobile-grants/v1（mobileGrantsHost.mjs）
 │   ├── peripheral-battery/  # Fuyu 面板的外设电量组件和收起条上的外设电量小块（默认不放上去）：读 get_peripheral_batteries、听 peripheral-batteries，两处共用一份（batteryStore.ts）
 │   ├── device-use/          # 摄像头、麦克风使用提示：折叠岛上的图标、设置项
 │   ├── clipboard/           # 剪贴板历史、快捷键；links/api.ts 是链接收藏的 IPC
@@ -51,7 +51,7 @@ src/
 │   ├── center-pattern/      # 第 3 版内置插件 center-pattern（中心图案）：SVG 动画（眼睛跟随光标）、Codex Pets 宠物 sprite、宠物随 Agent 状态的 mood（经 agents/v1 读），配置在 plugins.yml，设置在 外观 的「中心图案」分组
 │   ├── island-bridge/       # 不是插件：Rust 转给岛的请求（local-api-request）的桥，方法分发、待办经 todos/v1，本机接口弹的消息经 island-notices/v1（notice.ts，先查来源有没有被静音），开发版另有岛屿实验台的动作；runner 拥有者 builtin，本机接口和岛屿实验台共用，关掉本机接口不撤它
 │   ├── local-api/           # 第 3 版内置插件 local-api（本机接口）：设置是侧栏「扩展」组里单独的一页（页名 generalApi；LocalApiPageView.tsx 组装顶部状态卡与禁用区，LocalApiSettings.tsx 接实况与 Rust 令牌复制；LocalApiAccess.tsx 是权限开关与开放能力卡片网格；LocalApiSenders.tsx 和 senders.ts 是弹过消息的来源和各自的静音开关；LocalApiExample.tsx 和 example.ts 是可复制的示例；关闭时由 windows/settings/slots/builtinModuleSwitches.tsx 渲染灰显禁用态且不调接口命令）。岛上接 Rust 转来的请求（local-api-request）的桥不在这里，在 island-bridge/
-│   ├── plugin-kernel/       # 插件平台第 3 版的窗口一侧：向 Rust 要宿主的地址（api.ts）、连宿主并按宿主登记的界面文件加载插件（runtime.ts，宿主默认启动，设 FUYU_PLUGINS_V3=0 关掉）；插槽：每个窗口一份注册表和各插槽的类型化句柄（slots.ts，名单和规则在 @fuyu/plugin-base/protocol 的 SLOTS）、渲染（SlotView.tsx）、订阅（useSlotEntries.ts），宿主关着时内置功能也经它们注册和渲染
+│   ├── plugin-kernel/       # 插件平台第 3 版的窗口一侧：向 Rust 要宿主的地址（api.ts）、手机「插件上手机」授权表的命令封装（mobile-surface/api.ts）、selection/v1 授权表的命令封装（selection/api.ts）、连宿主并按宿主登记的界面文件加载插件（runtime.ts，宿主默认启动，设 FUYU_PLUGINS_V3=0 关掉）；插槽：每个窗口一份注册表和各插槽的类型化句柄（slots.ts，名单和规则在 @fuyu/plugin-base/protocol 的 SLOTS）、渲染（SlotView.tsx）、订阅（useSlotEntries.ts），宿主关着时内置功能也经它们注册和渲染
 │   ├── messages/            # 消息导航与预览；mail/、qq-notifications/、wechat/ 子目录；banner/ 为岛下方的新消息横幅（分组与计时）；arrivals/ 为新消息自动展开的面板（只列这次到达的消息）；settings/ 是设置页的两个标签（来源列表、提醒方式和它的演示）；island/ 是它们在岛上的接线：读 QQ、微信、邮箱和插件通知（useIslandNotices）、收起条预览、横幅（useIslandBanner）、到达面板（useIslandMessagePanel）、未读时的贴边保持
 │   ├── app-notices/         # 其他应用的通知（内置插件 app-notices，默认关，仅 Windows）：设置是 消息 → 即时通讯 的「其他应用的通知」（AppNoticesSettings.tsx，勾选的应用存插件配置 apps，纯逻辑在 appNotices.ts），岛上经 island-notices/v1 弹横幅、点「打开」调 open_notice_app（plugin/runners.tsx）；不进消息页、不落盘
 │   ├── agent-status/        # AI 代理状态；sounds/ 为 Agent 音效：内置音效播放、设置 → 声音页、导入音效包；push/ 为手机推送（Bark 或 cc-connect，排队到离开电脑再发，支持额度低/刷新与官网重置公告）；reset-feed/ 为 Codex / Antigravity / Claude 官网重置额度订阅设置、后台轮询、Agent 页动态条、个人窗口铃铛订阅与提前重置二次复核（windowSubs.ts、useWindowResetSubs.ts、WindowResetBellButton.tsx）以及个人重置卡临期与「暂缓烧卡」建议（creditAdvisor.ts）

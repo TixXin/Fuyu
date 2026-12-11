@@ -1,3 +1,7 @@
+import type { CommandActionResult, CommandView, CommandViewPatch } from "./command-views.mjs";
+
+export * from "./command-views.mjs";
+
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 
 export interface MethodOptions {
@@ -137,16 +141,37 @@ export type CommandItem = {
   conflicts: string[];
   /** Menus that list this command, as its manifest declares (`fuyu.commands[].menus`): `island` is the island's right-click menu, `tray` the tray card. */
   menus?: ("island" | "tray")[];
+  /** `"view"` (from Fuyu 0.3.17-beta.5): the quick panel opens the command's view with `view` instead of calling `run`. */
+  mode?: "run" | "view";
+  /** Listed when nothing else matches, with what the user typed. */
+  fallback?: boolean;
+  keywords?: string[];
 };
 
 export type CommandsMethods = {
   list(): { items: CommandItem[] };
   run(params: { plugin: string; command: string; args?: Json }): Json;
   setKeybinding(params: { plugin: string; command: string; keybinding: string | null }): { items: CommandItem[] };
+  /** From Fuyu 0.3.17-beta.5. Opens a `view` command's view, or refreshes the level `viewId` names. */
+  view(params: { plugin: string; command: string; args?: Json; query?: string; viewId?: string; locale?: "zh-CN" | "en" }): { viewId: string; view: CommandView };
+  /** From Fuyu 0.3.17-beta.5. Runs an action of a view that is on screen. */
+  action(params: {
+    plugin: string;
+    command: string;
+    viewId: string;
+    action: string;
+    item?: { id: string; section: string | null } | null;
+    values?: Record<string, Json>;
+    query?: string;
+  }): CommandActionResult;
+  /** From Fuyu 0.3.17-beta.5. The level is gone (popped or the panel closed); the plugin's provider is aborted. */
+  closeView(params: { viewId: string }): { closed: boolean };
 };
 
 export type CommandsEvents = {
   changed: { items: CommandItem[] };
+  /** From Fuyu 0.3.17-beta.5: `ctx.commands.update` changed a view on screen. */
+  viewUpdated: { viewId: string; patch: CommandViewPatch };
 };
 
 export declare const commandsV1: ServiceDefinition<CommandsMethods, CommandsEvents, {}>;

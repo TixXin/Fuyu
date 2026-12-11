@@ -9,12 +9,35 @@ export const REQUIRED_LOCALES = ["zh-CN", "en"];
 export const DEFAULT_CATEGORIES = ["productivity", "todos", "developer", "media", "messages", "information", "utilities"];
 export const PLATFORMS = ["windows", "macos", "linux"];
 export const COMMAND_MENUS = ["island", "tray"];
+export const COMMAND_MODES = ["run", "view"];
+export const MAX_FALLBACK_COMMANDS = 2;
+export const MAX_COMMAND_KEYWORDS = 16;
 export const PLUGIN_KINDS = ["island", "desktop-widget", "hybrid"];
 export const DESKTOP_WIDGET_SIZES = ["s", "m", "l", "w", "xl"];
 export const SYSTEM_WRITE_PERMISSIONS = ["system:audio", "system:display", "system:power", "system:apps"];
 export const POINTER_PERMISSIONS = ["pointer:region", "pointer:global"];
-export const PERMISSIONS = ["approvals:read", "approvals:decide", "approvals:submit", "system:read", ...SYSTEM_WRITE_PERMISSIONS, ...POINTER_PERMISSIONS];
+export const COMPUTER_PERMISSIONS = ["computer:read", "computer:control"];
+export const SELECTION_PERMISSIONS = ["selection:read"];
+export const WINDOWS_PERMISSIONS = ["windows:read", "windows:write"];
+export const NOTIFICATION_PERMISSIONS = ["notifications:show"];
+export const PERMISSIONS = [
+  "approvals:read",
+  "approvals:decide",
+  "approvals:submit",
+  "system:read",
+  ...SYSTEM_WRITE_PERMISSIONS,
+  ...POINTER_PERMISSIONS,
+  ...COMPUTER_PERMISSIONS,
+  ...SELECTION_PERMISSIONS,
+  ...WINDOWS_PERMISSIONS,
+  ...NOTIFICATION_PERMISSIONS,
+];
 export const MAX_SCREENSHOTS = 6;
+export const MOBILE_LEVELS = ["read", "write", "control"];
+export const MAX_MOBILE_SURFACES = 8;
+export const MAX_MOBILE_MEMBERS = 16;
+export const MOBILE_SURFACE_ID = /^[a-z][a-z0-9-]{0,31}$/;
+export const MOBILE_MEMBER = /^[A-Za-z][A-Za-z0-9]{0,31}$/;
 export const GENERATED_FIELDS = ["nodeApis", "builtWith"];
 
 export const NPM_FIELDS = [
@@ -28,6 +51,7 @@ export const NPM_FIELDS = [
 export const APP_FIELDS = [
   "manifest", "kind", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "client", "inject",
   "requires", "provides", "replaces", "slots", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation",
+  "mobile",
 ];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -134,6 +158,7 @@ function checkCommands(value, path, check) {
   if (value === undefined) return;
   if (!Array.isArray(value)) return check.error(path, "type", `${path} must be a list`);
   const ids = new Set();
+  let fallbacks = 0;
   value.forEach((command, index) => {
     const at = `${path}[${index}]`;
     if (!isObject(command)) return check.error(at, "type", `${at} must be an object`);
@@ -143,8 +168,14 @@ function checkCommands(value, path, check) {
     check.localized(command.title, `${at}.title`, true);
     if (command.keybinding !== undefined && !isText(command.keybinding)) check.error(`${at}.keybinding`, "type", `${at}.keybinding must be text`);
     check.strings(command.menus, `${at}.menus`, (item) => COMMAND_MENUS.includes(item), `one of ${COMMAND_MENUS.join(", ")}`);
-    check.unknown(command, ["id", "title", "keybinding", "menus"], `${at}.`);
+    if (command.mode !== undefined && !COMMAND_MODES.includes(command.mode)) check.error(`${at}.mode`, "type", `${at}.mode must be one of ${COMMAND_MODES.join(", ")}`);
+    if (command.fallback !== undefined && typeof command.fallback !== "boolean") check.error(`${at}.fallback`, "type", `${at}.fallback must be true or false`);
+    if (command.fallback === true) fallbacks += 1;
+    check.strings(command.keywords, `${at}.keywords`, isText, "text");
+    if (Array.isArray(command.keywords) && command.keywords.length > MAX_COMMAND_KEYWORDS) check.error(`${at}.keywords`, "too-many", `${at}.keywords: at most ${MAX_COMMAND_KEYWORDS} keywords`);
+    check.unknown(command, ["id", "title", "keybinding", "menus", "mode", "fallback", "keywords"], `${at}.`);
   });
+  if (fallbacks > MAX_FALLBACK_COMMANDS) check.error(path, "too-many", `${path}: at most ${MAX_FALLBACK_COMMANDS} commands can be fallback commands`);
 }
 
 function checkScreenshots(value, path, check) {
@@ -176,6 +207,39 @@ function checkDesktopWidgets(value, path, check) {
     check.error(`${path}.lockChrome`, "type", `${path}.lockChrome must be true or false`);
   }
   check.unknown(value, ["defaultSize", "resizable", "supportsFrameless", "lockChrome"], `${path}.`);
+}
+
+function checkMobileMembers(value, path, check, required) {
+  if (value === undefined && !required) return;
+  if (!Array.isArray(value) || (required && value.length === 0) || value.length > MAX_MOBILE_MEMBERS) {
+    return check.error(path, "type", `${path} must list ${required ? "1" : "0"}-${MAX_MOBILE_MEMBERS} names`);
+  }
+  value.forEach((item, index) => {
+    if (typeof item !== "string" || !MOBILE_MEMBER.test(item)) check.error(`${path}[${index}]`, "type", `${path}[${index}] must be a name like getQuotes`);
+  });
+  if (new Set(value).size !== value.length) check.error(path, "duplicate", `${path} lists a name twice`);
+}
+
+function checkMobile(value, path, check) {
+  if (value === undefined) return;
+  if (!isObject(value)) return check.error(path, "type", `${path} must be { surfaces: [...] }`);
+  check.unknown(value, ["surfaces"], `${path}.`);
+  const surfaces = value.surfaces;
+  if (!Array.isArray(surfaces) || surfaces.length === 0 || surfaces.length > MAX_MOBILE_SURFACES) {
+    return check.error(`${path}.surfaces`, "type", `${path}.surfaces must list 1-${MAX_MOBILE_SURFACES} surfaces`);
+  }
+  const ids = new Set();
+  surfaces.forEach((surface, index) => {
+    const at = `${path}.surfaces[${index}]`;
+    if (!isObject(surface)) return check.error(at, "type", `${at} must be { id, level, methods, events? }`);
+    if (typeof surface.id !== "string" || !MOBILE_SURFACE_ID.test(surface.id)) check.error(`${at}.id`, "type", `${at}.id must be 1-32 lowercase letters, digits or -, starting with a letter`);
+    else if (ids.has(surface.id)) check.error(`${at}.id`, "duplicate", `${at}.id ${surface.id} is used twice`);
+    else ids.add(surface.id);
+    if (!MOBILE_LEVELS.includes(surface.level)) check.error(`${at}.level`, "type", `${at}.level must be one of ${MOBILE_LEVELS.join(", ")}`);
+    checkMobileMembers(surface.methods, `${at}.methods`, check, true);
+    checkMobileMembers(surface.events, `${at}.events`, check, false);
+    check.unknown(surface, ["id", "level", "methods", "events"], `${at}.`);
+  });
 }
 
 function checkApp(app, check, options) {
@@ -223,8 +287,12 @@ function checkApp(app, check, options) {
       }
     }
   }
+  if (Array.isArray(app.permissions) && app.permissions.includes("windows:write") && !app.permissions.includes("windows:read")) {
+    error(`${p}permissions`, "permission-requires", `${p}permissions: "windows:write" also requires "windows:read"`);
+  }
   checkCommands(app.commands, `${p}commands`, check);
   checkDesktopWidgets(app.desktopWidgets, `${p}desktopWidgets`, check);
+  checkMobile(app.mobile, `${p}mobile`, check);
   checkActivation(app, `${p}activation`, check);
   file(app.config, `${p}config`, false, [".json"]);
   if (Array.isArray(app.experimental) && app.experimental.length > 0 && !options.allowExperimental) {

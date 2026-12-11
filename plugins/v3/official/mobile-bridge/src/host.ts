@@ -1,15 +1,21 @@
 import { hostname } from "node:os";
 import type { Context } from "@fuyu/plugin-base";
-import { secretsV1 } from "@fuyu/plugin-services";
+import { clipboardV1, mobileGrantsV1, secretsV1 } from "@fuyu/plugin-services";
 import { fingerprint, PAIRING_TTL_MS, type PairedDevice } from "../../../../../packages/mobile-client/src/index.mjs";
+import { clipboardSurface, forwardClipboard, type ClipboardClient } from "./clipboardSurface.ts";
 import { bridgeServices } from "./handlers.ts";
 import { METHODS, TOPICS, normalizeConfig, type BridgeConfig, type BridgeState } from "./model.ts";
+import { provideFuyuMobile } from "./mobileService.ts";
+import { createPairPrompt } from "./pairPrompt.ts";
 import { startRuntime, type Runtime } from "./runtime.ts";
+import { SurfaceHub, type GrantsClient } from "./surfaces.ts";
 import { ensureIdentity, readBook, readConfig, SECRET_ACCESS_CODE, writeBook, writeConfig, type SecretStore } from "./store.ts";
 
 export const name = "@fuyu/mobile-bridge";
 export const inject = {
   clients: null,
+  activities: { required: false },
+  settings: { required: false },
   "secrets/v1": null,
   "agents/v1": { required: false },
   "agents.transcript/v1": { required: false },
@@ -18,9 +24,11 @@ export const inject = {
   "todos/v1": { required: false },
   "system-control/v1": { required: false },
   "appearance/v1": { required: false },
+  "clipboard/v1": { required: false },
+  "mobile-grants/v1": { required: false },
 };
 
-const RESTART_KEYS: (keyof BridgeConfig)[] = ["enabled", "port", "lan", "relayMode", "relayUrl"];
+const RESTART_KEYS: (keyof BridgeConfig)[] = ["enabled", "port", "lan", "discoverable", "relayMode", "relayUrl"];
 
 function errorCode(error: unknown): string {
   const code = (error as { code?: unknown })?.code;
@@ -29,6 +37,10 @@ function errorCode(error: unknown): string {
 
 export function apply(ctx: Context) {
   const services = bridgeServices(ctx);
+  const hub = new SurfaceHub(ctx.services.get(mobileGrantsV1) as unknown as GrantsClient);
+  const clipboard = ctx.services.get(clipboardV1) as unknown as ClipboardClient;
+  hub.addBuiltin(clipboardSurface(clipboard));
+  provideFuyuMobile(ctx, hub);
   const secrets = ctx.services.get(secretsV1) as unknown as SecretStore;
   let config = readConfig(ctx.dataDir);
   const book = readBook(ctx.dataDir);
@@ -51,12 +63,15 @@ export function apply(ctx: Context) {
     relay: runtime?.relay() ?? null,
     devices: (runtime?.devices() ?? book.devices.map((device) => ({ ...device, link: null }))).map(({ id, name: label, pairedAt, lastSeenAt, link }) => ({ id, name: label, pairedAt, lastSeenAt, link })),
     pairing: pairing && pairing.expiresAt > Date.now() ? pairing : null,
+    pairRequest: prompt.view(),
+    discovering: runtime?.discovering() ?? false,
     fingerprint: print,
     hasAccessCode,
     updatedAt: Date.now(),
   });
 
   const publish = () => ctx.clients.publish(TOPICS.state, snapshot());
+  const prompt = createPairPrompt(ctx, () => publish());
 
   const saveDevices = (devices: PairedDevice[]) => {
     book.devices = devices;
@@ -93,8 +108,11 @@ export function apply(ctx: Context) {
       desktopName,
       accessCode,
       services,
+      hub,
       saveDevices,
+      askToPair: (request) => prompt.ask(request),
       changed: publish,
+      warn: (message) => console.warn(`[mobile-bridge] ${message}`),
     });
   }
 
@@ -131,6 +149,7 @@ export function apply(ctx: Context) {
     if (RESTART_KEYS.some((key) => before[key] !== config[key])) await restart();
     else {
       runtime?.syncKeepAwake();
+      if (before.desktopName !== config.desktopName) runtime?.rename();
       publish();
     }
     return snapshot();
@@ -167,6 +186,11 @@ export function apply(ctx: Context) {
     return snapshot();
   });
 
+  ctx.clients.handle(METHODS.answerPairRequest, (params: { allow?: unknown }) => {
+    prompt.answer(params?.allow === true);
+    return snapshot();
+  });
+
   ctx.clients.handle(METHODS.revoke, (params: { id?: unknown }) => {
     const id = typeof params?.id === "string" ? params.id : "";
     if (runtime) runtime.revoke(id);
@@ -175,7 +199,13 @@ export function apply(ctx: Context) {
     return snapshot();
   });
 
+  const offClipboard = forwardClipboard(clipboard, hub);
+  const offGrants = hub.grants?.on("changed", ({ grants }) => hub.setGrants(grants));
+  void hub.refreshGrants().catch(() => undefined);
+
   ctx.effect(() => () => {
+    void offClipboard();
+    void offGrants?.();
     void stop();
   });
 

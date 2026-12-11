@@ -1,7 +1,8 @@
-import { connectDesktopRelay, DesktopGateway, encodePairing, type DeviceStatus, type Identity, type PairedDevice, type RelayStatus } from "../../../../../packages/mobile-client/src/index.mjs";
-import { localEndpoints, startDirectServer } from "../../../../../packages/mobile-client/src/node/index.mjs";
+import { connectDesktopRelay, DesktopGateway, encodePairing, type DeviceStatus, type Identity, type PairedDevice, type PairRequest, type RelayStatus } from "../../../../../packages/mobile-client/src/index.mjs";
+import { localEndpoints, startAnnouncer, startDirectServer, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
 import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
 import { relayActive, type BridgeConfig } from "./model.ts";
+import type { SurfaceHub } from "./surfaces.ts";
 
 export interface RuntimeOptions {
   identity: Identity;
@@ -12,9 +13,12 @@ export interface RuntimeOptions {
   desktopName: () => string;
   accessCode: string | null;
   services: BridgeServices;
+  hub: SurfaceHub;
   host?: string;
   saveDevices(devices: PairedDevice[]): void;
+  askToPair(request: PairRequest): Promise<boolean>;
   changed(): void;
+  warn?(message: string): void;
 }
 
 export interface Runtime {
@@ -25,6 +29,8 @@ export interface Runtime {
   devices(): DeviceStatus[];
   pairingCode(): { code: string; expiresAt: number };
   revoke(deviceId: string): boolean;
+  discovering(): boolean;
+  rename(): void;
   syncKeepAwake(): void;
   stop(): Promise<void>;
 }
@@ -39,13 +45,15 @@ export class BridgeStartError extends Error {
 }
 
 export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
-  const { services, config } = options;
+  const { services, config, hub } = options;
   const fanout = new TranscriptFanout(services);
   let relayStatus: RelayStatus | null = null;
   let awake = false;
   let port: number | null = null;
 
   const endpoints = () => (port === null ? { lan: [], tailscale: [] } : localEndpoints(port));
+  const start = config();
+  const relayEndpoint = () => (relayActive(start) ? { url: start.relayUrl, room: options.room, ...(options.accessCode ? { accessCode: options.accessCode } : {}) } : null);
 
   const syncKeepAwake = () => {
     const want = config().keepAwake && gateway.activeSessions().length > 0;
@@ -60,12 +68,15 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     identity: options.identity,
     desktop: { id: options.desktopId, name: options.desktopName() },
     devices: options.devices,
-    handlers: createHandlers(services, fanout, config, options.desktopName),
-    welcome: () => ({ endpoints: endpoints() }),
+    handlers: createHandlers(services, fanout, config, options.desktopName, hub.handlers()),
+    welcome: () => ({ endpoints: { ...endpoints(), relay: relayEndpoint() } }),
     onDevicesChanged: (list) => options.saveDevices(list),
+    onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
     onSessionsChanged: () => {
       syncKeepAwake();
-      void fanout.keepOnly(new Set(gateway.activeSessions().map((session) => session.deviceId)));
+      const active = new Set(gateway.activeSessions().map((session) => session.deviceId));
+      void fanout.keepOnly(active);
+      hub.keepOnly(active);
       options.changed();
     },
   });
@@ -81,11 +92,22 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     }
   }
 
-  const current = config();
-  const relay = relayActive(current)
+  let announcer: Announcer | null = null;
+  if (port !== null && config().discoverable) {
+    const candidate = startAnnouncer({ desktopId: options.desktopId, name: options.desktopName(), publicKey: options.identity.publicKey, port });
+    try {
+      await candidate.ready;
+      announcer = candidate;
+    } catch (error) {
+      options.warn?.(`LAN discovery is off: could not announce on mDNS (${(error as Error)?.message ?? String(error)})`);
+      await candidate.close().catch(() => undefined);
+    }
+  }
+
+  const relay = relayActive(start)
     ? connectDesktopRelay({
         gateway,
-        url: current.relayUrl,
+        url: start.relayUrl,
         room: options.room,
         desktopId: options.desktopId,
         accessCode: options.accessCode ?? undefined,
@@ -97,6 +119,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     : null;
 
   const offs = forwardEvents(services, gateway, fanout);
+  hub.gateway = gateway;
 
   return {
     gateway,
@@ -106,23 +129,28 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     devices: () => gateway.listDevices(),
     pairingCode() {
       const direct = endpoints();
-      const relayEndpoint = relay ? { url: current.relayUrl, room: options.room, ...(options.accessCode ? { accessCode: options.accessCode } : {}) } : null;
-      if (!direct.lan.length && !direct.tailscale.length && !relayEndpoint) throw new BridgeStartError("NO_ADDRESS", "no LAN, Tailscale or relay address to pair over");
+      const relayed = relayEndpoint();
+      if (!direct.lan.length && !direct.tailscale.length && !relayed) throw new BridgeStartError("NO_ADDRESS", "no LAN, Tailscale or relay address to pair over");
       const { token, expiresAt } = gateway.createPairingToken();
       const code = encodePairing({
         desktop: { id: options.desktopId, publicKey: options.identity.publicKey, name: options.desktopName() },
-        endpoints: { ...direct, relay: relayEndpoint },
+        endpoints: { ...direct, relay: relayed },
         token,
         expiresAt,
       });
       return { code, expiresAt };
     },
     revoke: (deviceId) => gateway.revoke(deviceId),
+    discovering: () => announcer !== null,
+    rename: () => announcer?.rename(options.desktopName()),
     syncKeepAwake,
     async stop() {
       gateway.cancelPairing();
+      if (hub.gateway === gateway) hub.gateway = null;
+      hub.keepOnly(new Set());
       await Promise.all(offs.map((off) => Promise.resolve(off()).catch(() => undefined)));
       relay?.close();
+      await announcer?.close().catch(() => undefined);
       await server?.close();
       await fanout.clear();
       if (awake) {

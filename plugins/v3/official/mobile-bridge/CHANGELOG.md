@@ -1,5 +1,35 @@
 # 更新记录 · Changelog
 
+## 0.5.1
+
+- 局域网广播开不起来时（例如 5353 端口被占、系统不让加组播），在插件日志里记一条警告。以前悄悄失败，手机找不到电脑也查不出原因。
+
+- When the LAN announcement cannot start (for example port 5353 is taken or the system refuses the multicast group), the plugin log now gets a warning. It used to fail silently, leaving no clue why phones could not find the computer.
+
+## 0.5.0
+
+- 手机剪贴板补齐：复制历史带上图片缩略图，点开取原图（局域网和 Tailscale 单张不超过 20 MB，走中继不超过 5 MB，超出提示回到同一网络再取）；手机打开剪贴板时，电脑新复制的文字和图片直接推到列表顶部。密码、验证码等敏感条目任何时候都不传，敏感图片也取不到。需要浮屿 0.3.17-beta.5 起。
+
+- The phone clipboard is complete: the history carries image thumbnails and an image opens at full size (up to 20 MB each over the LAN and Tailscale, 5 MB over the relay; larger ones ask you to reconnect on the same network). While the clipboard is open on the phone, new text and images copied on the computer arrive at the top of the list. Sensitive entries such as passwords and codes are never sent, images included. Needs Fuyu 0.3.17-beta.5 or later.
+
+## 0.4.0
+
+- 插件可以上手机：网关新增通用通道 `surfaces.list / call / subscribe / unsubscribe` 和事件 `surfaces.changed`。手机调用前，电脑先按设置里「哪些插件能上手机」的授权查档位（只读、可写、能控制电脑），超出清单声明的方法一律拒绝，可写和能控制电脑的调用会限速并记下来。
+- 剪贴板第一个上手机：看复制历史（密码、验证码等敏感条目整条不传）、把文字发到电脑剪贴板、直接粘到电脑当前光标处；默认关，要在电脑设置里打开。
+- 新服务 `fuyu.mobile/v1`：第三方插件在清单 `fuyu.mobile` 里声明面板后，用 `register` 登记卡片、`call` 事件接手机的调用、`respond` 回结果（15 秒内）、`publish` 推更新。需要浮屿 0.3.17-beta.5 起。
+
+- Plugins can reach the phone: the gateway gains the general `surfaces.list / call / subscribe / unsubscribe` methods and the `surfaces.changed` event. Before each phone call the computer checks the level the user allowed in Settings (read, write, control); methods the manifest does not declare are refused, and write and control calls are rate limited and logged.
+- The clipboard comes first: read the copy history (sensitive entries such as passwords and codes are never sent), send text to the computer's clipboard, or paste it at the computer's cursor. Off by default; turn it on in the computer's settings.
+- New service `fuyu.mobile/v1`: a plugin that declares panels under `fuyu.mobile` registers a card with `register`, takes phone calls from the `call` event, answers with `respond` within 15 seconds and pushes updates with `publish`. Needs Fuyu 0.3.17-beta.5 or later.
+
+## 0.3.0
+
+- 同一 Wi‑Fi 下的手机能自己找到这台电脑：电脑用 mDNS 回答手机的查找，手机点「连接」后岛上弹出确认，两边显示同一个 6 位核对码再点允许，不用扫码。设置里可以关掉「让同一 Wi‑Fi 下的手机找到这台电脑」。
+- 手机连上时，电脑在加密的欢迎消息里一并告诉它中继地址，不扫码配上的手机离开家里 Wi‑Fi 也能走中继；改了中继设置，手机下次连上就跟着更新。
+
+- Phones on the same Wi-Fi can find this computer on their own: the computer answers lookups over mDNS, and tapping Connect on the phone asks you on the island with a 6-digit check code both sides show; no QR code needed. Turn off "Let phones on the same Wi-Fi find this computer" in the settings to stop it.
+- When a phone connects, the computer also sends its relay address in the encrypted welcome, so a phone paired without the QR code can use the relay away from home, and relay changes reach the phone the next time it connects.
+
 ## 0.2.0
 
 - 手机 App 的水母能「跟随电脑」：把岛上选的水母画风发给手机，换了画风手机跟着换（要浮屿 0.3.17-beta.5 起，且「主题市场」开着）。

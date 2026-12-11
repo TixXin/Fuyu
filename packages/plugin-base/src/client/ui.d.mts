@@ -137,4 +137,239 @@ export interface SpinnerProps {
 /** Turns while something loads; with reduced motion it stands still. */
 export declare function Spinner(props: SpinnerProps): ReactElement;
 
-export declare const UI_COMPONENTS: readonly ["Button", "ListRow", "Switch", "TextInput", "Select", "SegmentedControl", "EmptyState", "Spinner"];
+export type LayerPlacement = "bottom-start" | "bottom" | "bottom-end" | "top-start" | "top" | "top-end";
+
+export interface FuyuPortalProps {
+  children?: ReactNode;
+  /** `toast` stacks the content with the other toasts at the bottom of the window. */
+  layer?: "toast";
+  className?: string;
+}
+/**
+ * Draws its children outside the slot, on top of the window, so a slot's rounded corners and scroll area do not cut
+ * them off. The children keep the slot's theme variables (`--fuyu-plugin-*`), its light or dark scheme and React
+ * context. Window code cannot import `react-dom`; this is the way out of the slot. Popover, Menu, Dialog and Toast
+ * already use it; position what you draw yourself with `position: fixed`.
+ * @since 0.3.17-beta.5
+ */
+export declare function FuyuPortal(props: FuyuPortalProps): ReactElement;
+
+export interface PopoverProps {
+  /** What opens it, usually a `Button`; a click toggles the popover and the trigger gets `aria-expanded`. */
+  trigger: ReactNode;
+  children?: ReactNode;
+  /** Pass `open` and `onOpenChange` to control it yourself; leave both out and it opens and closes on its own. */
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Where it opens next to the trigger, `bottom-start` by default; it flips up or down when there is no room. */
+  placement?: LayerPlacement;
+  /** What a screen reader says for the popover. */
+  ariaLabel?: string;
+  className?: string;
+}
+/**
+ * A floating panel next to its trigger, drawn outside the slot. Focus moves into it when it opens; Escape, a click
+ * outside or tabbing out of it closes it, and Escape puts focus back on the trigger.
+ * @since 0.3.17-beta.5
+ */
+export declare function Popover(props: PopoverProps): ReactElement;
+
+export interface MenuEntry {
+  /** Passed to `onSelect`. */
+  id: string;
+  label: ReactNode;
+  icon?: ReactNode;
+  /** Shown at the end of the row, such as a shortcut. */
+  hint?: ReactNode;
+  /** What a screen reader says when `label` is not plain text; also used for type-to-find. */
+  ariaLabel?: string;
+  disabled?: boolean;
+  danger?: boolean;
+  /** `checkbox` or `radio` turns the row into `menuitemcheckbox` or `menuitemradio`, with a tick when `checked`. */
+  kind?: "checkbox" | "radio";
+  checked?: boolean;
+  type?: "item";
+}
+
+export type MenuItem = MenuEntry | { type: "separator" } | { type: "label"; label: ReactNode };
+
+export interface MenuProps {
+  trigger: ReactNode;
+  items: MenuItem[];
+  onSelect?: (id: string, item: MenuEntry) => void;
+  placement?: LayerPlacement;
+  /** What a screen reader says for the menu. */
+  ariaLabel?: string;
+  className?: string;
+}
+/**
+ * A `role="menu"` list drawn outside the slot. Click, ArrowDown or ArrowUp on the trigger opens it; the arrow keys,
+ * Home, End and the first letter move between rows (skipping disabled ones), Enter or Space picks, Escape or Tab
+ * closes it and focus goes back to the trigger.
+ * @since 0.3.17-beta.5
+ */
+export declare function Menu(props: MenuProps): ReactElement;
+
+export interface DialogProps {
+  open: boolean;
+  /** Called on Escape and on a click on the backdrop when `dismissible`; set `open` to false in it. */
+  onClose?: () => void;
+  title?: ReactNode;
+  description?: ReactNode;
+  children?: ReactNode;
+  /** Buttons at the bottom, such as `Cancel` and a `primary` confirm. */
+  actions?: ReactNode;
+  /** What a screen reader says for a dialog without a `title`. */
+  ariaLabel?: string;
+  /** `true` by default; `false` keeps it open until one of your buttons closes it. */
+  dismissible?: boolean;
+  size?: "sm" | "md";
+  className?: string;
+}
+/**
+ * A modal dialog over the whole window. Focus moves to the element with `autoFocus` (or the first control) and stays
+ * inside while it is open; when it closes focus goes back to where it was.
+ * @since 0.3.17-beta.5
+ */
+export declare function Dialog(props: DialogProps): ReactElement | null;
+
+export interface ToastProps {
+  /** `true` by default. */
+  open?: boolean;
+  message: ReactNode;
+  description?: ReactNode;
+  /** `info` by default; `warning` and `danger` are announced at once (`role="alert"`). */
+  tone?: "info" | "success" | "warning" | "danger";
+  /** Milliseconds before `onClose` is called, 4000 by default; `0` keeps it until closed. It waits while hovered or focused. */
+  duration?: number;
+  /** One button in the toast; pressing it also closes the toast. */
+  action?: { label: ReactNode; onClick?: () => void };
+  /** With `onClose` the toast has a close button. */
+  onClose?: () => void;
+  className?: string;
+}
+/**
+ * A short message stacked at the bottom of the window, outside the slot. `useToast()` is the easy way to show one.
+ * @since 0.3.17-beta.5
+ */
+export declare function Toast(props: ToastProps): ReactElement | null;
+
+export interface ToastOptions extends Omit<ToastProps, "open" | "message"> {}
+export interface ToastApi {
+  /** Shows a toast and returns its id. */
+  show: (message: ReactNode, options?: ToastOptions) => number;
+  dismiss: (id: number) => void;
+  /** Render this anywhere in your component; the toasts themselves appear at the bottom of the window. */
+  toasts: ReactNode;
+}
+/** @since 0.3.17-beta.5 */
+export declare function useToast(): ToastApi;
+
+export interface TabItem {
+  value: string;
+  label?: ReactNode;
+  icon?: ReactNode;
+  /** What a screen reader says for a tab that only shows an icon. */
+  ariaLabel?: string;
+  disabled?: boolean;
+  /** Shown in a `role="tabpanel"` under the tabs while this tab is chosen. Leave it out to draw the content yourself. */
+  panel?: ReactNode;
+}
+
+export interface TabsProps {
+  value: string;
+  tabs: TabItem[];
+  onChange?: (value: string) => void;
+  /** What a screen reader says for the tab list. */
+  ariaLabel?: string;
+  size?: "sm" | "md";
+  className?: string;
+  panelClassName?: string;
+}
+/**
+ * A `role="tablist"`: the arrow keys, Home and End choose another tab, and only the chosen tab is in the Tab order.
+ * Too many tabs scroll sideways instead of wrapping.
+ * @since 0.3.17-beta.5
+ */
+export declare function Tabs(props: TabsProps): ReactElement;
+
+export interface TextareaProps {
+  value: string;
+  /** `composing` is true while an IME is still composing. */
+  onChange?: (value: string, state: { composing: boolean }) => void;
+  /** Called with the current value on Ctrl+Enter or Cmd+Enter outside an IME composition. */
+  onSubmit?: (value: string) => void;
+  label?: ReactNode;
+  ariaLabel?: string;
+  placeholder?: string;
+  rows?: number;
+  /** Also shows a `12/200` count under the box. */
+  maxLength?: number;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  className?: string;
+}
+/** @since 0.3.17-beta.5 */
+export declare function Textarea(props: TextareaProps): ReactElement;
+
+export interface SliderProps {
+  value: number;
+  onChange?: (value: number) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+  label?: ReactNode;
+  ariaLabel?: string;
+  /** Turns the number into words for screen readers and for `showValue`, such as `(v) => v + "%"`. */
+  valueText?: (value: number) => string;
+  /** Shows the value at the end of the bar. */
+  showValue?: boolean;
+  disabled?: boolean;
+  className?: string;
+}
+/** A native range input: the arrow keys, Page Up, Page Down, Home and End work and screen readers read the value. @since 0.3.17-beta.5 */
+export declare function Slider(props: SliderProps): ReactElement;
+
+export interface CheckboxProps {
+  checked: boolean;
+  /** Shows a dash for "some of them"; screen readers say "mixed". */
+  indeterminate?: boolean;
+  onChange?: (checked: boolean) => void;
+  label?: ReactNode;
+  description?: ReactNode;
+  /** What a screen reader says when there is no `label`. */
+  ariaLabel?: string;
+  disabled?: boolean;
+  className?: string;
+}
+/** A native checkbox drawn in the island's style; the whole label is clickable. @since 0.3.17-beta.5 */
+export declare function Checkbox(props: CheckboxProps): ReactElement;
+
+/**
+ * For the app or a preview page that renders the kit, not for plugins: hands the kit React DOM's `createPortal`
+ * so `FuyuPortal` can draw outside the slot. Without it the layers are drawn in place.
+ */
+export declare function installPortal(createPortal: (children: ReactNode, container: Element) => ReactNode): void;
+
+export declare const UI_COMPONENTS: readonly [
+  "Button",
+  "ListRow",
+  "Switch",
+  "TextInput",
+  "Select",
+  "SegmentedControl",
+  "EmptyState",
+  "Spinner",
+  "Popover",
+  "Menu",
+  "Dialog",
+  "Toast",
+  "Tabs",
+  "Textarea",
+  "Slider",
+  "Checkbox",
+  "FuyuPortal",
+];
+
+export declare const UI_HOOKS: readonly ["useToast"];

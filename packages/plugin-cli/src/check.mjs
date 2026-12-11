@@ -10,6 +10,8 @@ import { explainIssue } from "./issue-codes.mjs";
 import { lintListing } from "./lint.mjs";
 import { readSources } from "./lint/source.mjs";
 import { createScratch, snapshotDirectory } from "./sources.mjs";
+import { checkSystemServices } from "./systemServices.mjs";
+import { checkCommandViews } from "./commandViews.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
@@ -142,7 +144,7 @@ function checkAccounts(pkg, appKey) {
   ];
 }
 
-const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "pointer-monitor/v1", "system-control/v1"]);
+const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "computer-control/v1", "mobile-grants/v1", "pointer-monitor/v1", "system-control/v1"]);
 const SYSTEM_WRITE_RULES = [
   { permission: "system:audio", pattern: /\.\s*(?:setVolume|setMuted|setAudioOutput)\s*\(/, label: "audio control" },
   { permission: "system:display", pattern: /\.\s*setBrightness\s*\(/, label: "display brightness control" },
@@ -225,6 +227,29 @@ function checkPrivilegedServices(dir, pkg, appKey) {
       }
     }
   }
+  const usesComputerControl = /\bcomputerControlV1\b|["']computer-control\/v1["']/.test(sources);
+  const injectsComputerControl = inject.includes("computer-control/v1");
+  if (usesComputerControl && !injectsComputerControl) {
+    errors.push({
+      path: `${appKey}.inject`,
+      code: "computer-control-inject",
+      message: `code uses computer-control/v1: add "computer-control/v1" to ${appKey}.inject.required or ${appKey}.inject.optional`,
+    });
+  }
+  if ((usesComputerControl || injectsComputerControl) && !permissions.includes("computer:read") && !permissions.includes("computer:control")) {
+    errors.push({
+      path: `${appKey}.permissions`,
+      code: "computer-control-permission",
+      message: `using computer-control/v1 requires "computer:read" in ${appKey}.permissions`,
+    });
+  }
+  if (usesComputerControl && /\.\s*act\s*\(/.test(sources) && !permissions.includes("computer:control")) {
+    warnings.push({
+      path: `${appKey}.permissions`,
+      code: "computer-control-act-permission",
+      message: `code calls act() via computer-control/v1: add "computer:control" to ${appKey}.permissions`,
+    });
+  }
   const usesPointerMonitor = /\bpointerMonitorV1\b|["']pointer-monitor\/v1["']/.test(sources);
   const injectsPointerMonitor = inject.includes("pointer-monitor/v1");
   if (usesPointerMonitor && !injectsPointerMonitor) {
@@ -241,6 +266,10 @@ function checkPrivilegedServices(dir, pkg, appKey) {
       message: `using pointer-monitor/v1 requires "pointer:region" or "pointer:global" in ${appKey}.permissions`,
     });
   }
+  const system = checkSystemServices({ app, appKey, inject, permissions, sources });
+  errors.push(...system.errors);
+  warnings.push(...system.warnings);
+  warnings.push(...checkCommandViews({ app, appKey, sources }).warnings);
   return { errors, warnings };
 }
 

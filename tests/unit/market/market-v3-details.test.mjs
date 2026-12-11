@@ -54,7 +54,8 @@ function makeManualFuyuZip() {
       replaces: [],
       slots: ["settings.section/v1"],
       requires: { "@fuyu/base": "^1.0.0" },
-      inject: { required: [], optional: [] },
+      inject: { required: ["todos/v1"], optional: ["clipboard/v1"] },
+      permissions: ["system:read"],
       commands: [{ id: "quick-note", title: { "zh-CN": "快速笔记", en: "Quick note" }, keybinding: "Ctrl+Shift+N" }],
       builtWith: "2.0.0",
     },
@@ -96,7 +97,7 @@ test("details resolves localized README with fallback, CHANGELOG, pinned commit 
         keywords: ["clock", "time"], categories: ["utilities"], preview: false,
         requires: { "@fuyu/pomodoro": "^1.0.0" }, nodeApis: ["node:crypto"], network: ["api.clock.example"],
         provides: ["clock/v1"], replaces: ["legacy-clock/v1"], slots: ["island.page/v1", "island.collapsed/v1"],
-        inject: { required: [], optional: [] },
+        inject: { required: ["system-context/v1"], optional: [] }, permissions: ["pointer:global"],
         commands: [{ id: "toggle", title: { "zh-CN": "切换时钟", en: "Toggle clock" }, keybinding: "Alt+C" }],
         screenshots: [
           { path: "assets/shot-1.png", caption: { "zh-CN": "主视图", en: "Main view" } },
@@ -179,6 +180,8 @@ test("details resolves localized README with fallback, CHANGELOG, pinned commit 
     assert.deepEqual(zhDetails.replaces, ["legacy-clock/v1"]);
     assert.deepEqual(zhDetails.network, ["api.clock.example"]);
     assert.deepEqual(zhDetails.nodeApis, ["node:crypto"]);
+    assert.deepEqual(zhDetails.inject, { required: ["system-context/v1"], optional: [] });
+    assert.deepEqual(zhDetails.permissions, ["pointer:global"]);
     assert.deepEqual(zhDetails.requires, { "@fuyu/pomodoro": "^1.0.0" });
     assert.deepEqual(zhDetails.versions.map((v) => v.version), ["1.2.0", "1.0.0"]);
     assert.equal(zhDetails.versions[0].urgent, true);
@@ -275,6 +278,8 @@ test("details reads local manual .fuyu docs and metadata offline without network
     assert.equal(localZh.readme, "# 笔记助手\n\n离线中文说明。\n");
     assert.equal(localZh.changelog, "## 0.2.0\n\n- Offline support\n");
     assert.deepEqual(localZh.requires, { "@fuyu/base": "^1.0.0" });
+    assert.deepEqual(localZh.inject, { required: ["todos/v1"], optional: ["clipboard/v1"] });
+    assert.deepEqual(localZh.permissions, ["system:read"]);
     assert.equal(localZh.versions.length, 1);
     assert.equal(localZh.versions[0].version, "0.2.0");
 

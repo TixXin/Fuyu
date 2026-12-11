@@ -7,7 +7,7 @@ export const name = "clipboard";
 
 export const MAX_LIMIT = 50;
 
-const PASSED = new Set(["bad-params", "timeout", "peer-gone"]);
+const PASSED = new Set(["bad-params", "timeout", "peer-gone", "not-found", "masked", "too-large"]);
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -24,14 +24,35 @@ export function fromRust(error) {
   return clipboardError(code, String(error?.message ?? error), data);
 }
 
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+
 export function limitOf(params) {
   if (params === undefined || params === null) return undefined;
-  const limit = isObject(params) && Object.keys(params).every((key) => key === "limit") ? params.limit : null;
+  const limit = isObject(params) && Object.keys(params).every((key) => key === "limit" || key === "images") ? params.limit : null;
   if (limit === undefined) return undefined;
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
-    throw clipboardError("bad-params", `clipboard/v1 history takes { limit?: number } with a whole number from 1 to ${MAX_LIMIT}`);
+    throw clipboardError("bad-params", `clipboard/v1 history takes { limit?: number, images?: boolean } with a whole number from 1 to ${MAX_LIMIT}`);
   }
   return limit;
+}
+
+export function imagesOf(params) {
+  const images = isObject(params) ? params.images : undefined;
+  if (images !== undefined && typeof images !== "boolean") throw clipboardError("bad-params", "clipboard/v1 history takes images as a boolean");
+  return images === true;
+}
+
+export function imageParamsOf(params) {
+  const keys = ["id", "size", "maxBytes"];
+  const ok =
+    isObject(params) &&
+    Object.keys(params).every((key) => keys.includes(key)) &&
+    typeof params.id === "string" &&
+    params.id !== "" &&
+    (params.size === undefined || params.size === "thumb" || params.size === "original") &&
+    (params.maxBytes === undefined || (Number.isInteger(params.maxBytes) && params.maxBytes >= 1024 && params.maxBytes <= MAX_IMAGE_BYTES));
+  if (!ok) throw clipboardError("bad-params", `clipboard/v1 image takes { id: string, size?: "thumb" | "original", maxBytes?: number } with maxBytes from 1024 to ${MAX_IMAGE_BYTES}`);
+  return { id: params.id, size: params.size ?? "thumb", maxBytes: params.maxBytes ?? MAX_IMAGE_BYTES };
 }
 
 export function copyParamsOf(params) {
@@ -68,13 +89,32 @@ export function capturedOf(message) {
   };
 }
 
+const whole = (value) => (Number.isFinite(value) && value >= 0 ? value : 0);
+
 function serviceText(item) {
+  const image = item.kind === "image" && isObject(item.image) ? { width: whole(item.image.width), height: whole(item.image.height), bytes: whole(item.image.bytes) } : null;
   return {
     id: String(item.id),
     text: typeof item.text === "string" ? item.text : "",
     truncated: item.truncated === true,
     copiedAt: typeof item.copiedAt === "number" && Number.isFinite(item.copiedAt) ? item.copiedAt : 0,
     favorite: item.favorite === true,
+    masked: item.masked === true,
+    kind: image ? "image" : "text",
+    ...(image ? { image } : {}),
+  };
+}
+
+export function serviceImage(answer) {
+  if (!isObject(answer) || typeof answer.id !== "string" || typeof answer.data !== "string") throw clipboardError("failed", "clipboard/v1 image got no image back");
+  return {
+    id: answer.id,
+    size: answer.size === "original" ? "original" : "thumb",
+    mime: answer.mime === "image/jpeg" ? "image/jpeg" : "image/png",
+    width: whole(answer.width),
+    height: whole(answer.height),
+    bytes: whole(answer.bytes),
+    data: answer.data,
   };
 }
 
@@ -115,9 +155,9 @@ export function apply(ctx) {
   const stopWatching = actions.subscribe(() => actionsProvider.emit("changed", {}));
   ctx.effect(() => stopWatching, "clipboardActions.changed");
 
-  const history = async (limit) =>
+  const history = async (limit, images = false) =>
     serviceTexts(
-      await ctx.rust.call("clipboard.history", { limit: limit ?? null }).catch((error) => {
+      await ctx.rust.call("clipboard.history", { limit: limit ?? null, ...(images ? { images: true } : {}) }).catch((error) => {
         throw fromRust(error);
       }),
     );
@@ -126,7 +166,13 @@ export function apply(ctx) {
   });
 
   const clipboardProvider = ctx.services.provide(clipboardV1, {
-    history: async (params) => history(limitOf(params)),
+    history: async (params) => history(limitOf(params), imagesOf(params)),
+    image: async (params) =>
+      serviceImage(
+        await ctx.rust.call("clipboard.image", imageParamsOf(params)).catch((error) => {
+          throw fromRust(error);
+        }),
+      ),
     copyText: async (params) => {
       const { text } = copyParamsOf(params);
       await ctx.rust.call("clipboard.copyText", { text }).catch((error) => {

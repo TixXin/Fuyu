@@ -111,8 +111,10 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `calendar/v1` | `calendarV1` | calendar events from last month to next month |
 | `clipboard/v1` | `clipboardV1` | recent copied text, copy text, paste into the front window |
 | `commands/v1` | `commandsV1` | plugin commands and their global shortcuts |
+| `computer-control/v1` | `computerControlV1` | list desktop windows, read a window's accessibility tree as `@ref` nodes and capture it (`computer:read`); press, focus or set the value of a node in the background (host code only; declare `computer:control`, the user grants it in the plugin's details) |
 | `file-shelf/v1` | `fileShelfV1` | the file shelf: list, add local files |
 | `fuyu.countdown/v1` | `fuyuCountdownV1` | read-only countdowns, anniversaries and day deltas from `@fuyu/countdown` (inject as optional) |
+| `fuyu.mobile/v1` | `fuyuMobileV1` | put a panel on the paired phone: declare it under `fuyu.mobile.surfaces`, `register` it from host code, answer `call` events with `respond` (from `@fuyu/mobile-bridge`; the user allows each level on the computer) |
 | `fuyu.pomodoro/v1` | `fuyuPomodoroV1` | read-only focus phase, timer status and today's rounds from `@fuyu/pomodoro` (inject as optional) |
 | `fuyu.stock/v1` | `fuyuStockV1` | read-only watchlist and live/cached quotes from `@fuyu/stock` (inject as optional) |
 | `fuyu.weather/v1` | `fuyuWeatherV1` | read-only live weather, forecast and configured city from `@fuyu/weather` (inject as optional) |
@@ -121,6 +123,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `market/v1` | `marketV1` | the plugin market (used by Fuyu's own settings) |
 | `media/v1` | `mediaV1` | what is playing, play / pause / next / previous / seek |
 | `messages/v1` | `messagesV1` | unread counts per source, show a message on the island |
+| `mobile-grants/v1` | `mobileGrantsV1` | the phone gateway's own gate; plugins cannot call it |
 | `plugin-config/v1` | `pluginConfigV1` | settings declared with `fuyu.config` (a JSON Schema form) |
 | `plugin-windows/v1` | `pluginWindowsV1` | rules for plugin windows |
 | `pointer-monitor/v1` | `pointerMonitorV1` | pointer hot regions and throttled global pointer position, never keys (host code only; declare `pointer:region` / `pointer:global`, the user grants each in the plugin's details) |

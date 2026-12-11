@@ -1,10 +1,17 @@
 import type { ServiceDefinition } from "../define.mjs";
-import type { ClipboardTexts } from "../generated/rust.mjs";
+import type { ClipboardImage, ClipboardTexts } from "../generated/rust.mjs";
 
-export type { ClipboardText, ClipboardTexts } from "../generated/rust.mjs";
+export type { ClipboardImage, ClipboardImageInfo, ClipboardText, ClipboardTexts } from "../generated/rust.mjs";
 
 export type ClipboardMethods = {
-  history(params: { limit?: number }): ClipboardTexts;
+  /** Newest entries first: text only, or text and images with `images: true` (`kind: "image"`, empty `text`, size in `image`). Entries Fuyu marked sensitive come with `masked: true` and only their masked preview as `text`. */
+  history(params: { limit?: number; images?: boolean }): ClipboardTexts;
+  /**
+   * One image from the history as base64 in `data`. `size` is `"thumb"` (at most 128 px a side; sent as JPEG when the PNG is over `maxBytes`) or `"original"` (the PNG as copied).
+   * `maxBytes` is 1024 to 20 MB, default 20 MB. Fails with `not-found`, `masked` (marked sensitive) or `too-large` (over `maxBytes`).
+   * @since 0.5.0
+   */
+  image(params: { id: string; size?: "thumb" | "original"; maxBytes?: number }): ClipboardImage;
   copyText(params: { text: string }): { ok: true };
   pasteText(params: { text: string; enter?: boolean }): { ok: true };
 };

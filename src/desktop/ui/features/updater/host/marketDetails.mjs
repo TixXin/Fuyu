@@ -37,6 +37,10 @@ function normalizeText(raw) {
   return typeof raw === "string" && raw.trim() ? raw.trim() : null;
 }
 
+function normalizeInject(raw) {
+  return { required: normalizeStringArray(raw?.required), optional: normalizeStringArray(raw?.optional) };
+}
+
 function normalizeStringArray(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
@@ -335,6 +339,8 @@ export async function getMarketPluginDetails(params, context) {
     replaces: normalizeStringArray(entryManifest?.replaces ?? localFuyu?.replaces),
     network: normalizeStringArray(entryManifest?.network ?? localFuyu?.network),
     nodeApis: normalizeStringArray(entryManifest?.nodeApis ?? localFuyu?.nodeApis),
+    inject: normalizeInject(entryManifest?.inject ?? localFuyu?.inject),
+    permissions: normalizeStringArray(entryManifest?.permissions ?? localFuyu?.permissions),
     requires: normalizeRequires(entryManifest?.requires ?? localFuyu?.requires),
     versions,
   };

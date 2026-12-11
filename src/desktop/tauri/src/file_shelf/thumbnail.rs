@@ -9,7 +9,7 @@ use std::{
     time::SystemTime,
 };
 
-const THUMBNAIL_SIDE: u32 = 96;
+const THUMBNAIL_SIDE: u32 = 192;
 const MAX_SOURCE_BYTES: u64 = 40 * 1024 * 1024;
 const MAX_CACHED: usize = 256;
 

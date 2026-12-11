@@ -42,6 +42,7 @@ function declaredOf(app) {
     network: [...(app.network ?? [])],
     permissions: [...(app.permissions ?? [])],
     experimental: [...(app.experimental ?? [])],
+    mobile: Array.isArray(app.mobile?.surfaces) ? app.mobile.surfaces.map((surface) => ({ ...surface, methods: [...(surface.methods ?? [])], events: [...(surface.events ?? [])] })) : [],
   };
 }
 

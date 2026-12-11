@@ -15,6 +15,8 @@ const INITIAL: BridgeState = {
   relay: null,
   devices: [],
   pairing: null,
+  pairRequest: null,
+  discovering: false,
   fingerprint: null,
   hasAccessCode: false,
   updatedAt: 0,
@@ -176,6 +178,20 @@ export default function apply(ctx: Context) {
 
         <Group title={copy.pairTitle} hint={copy.pairHint}>
           {!state.running && <p className="fuyu-mobile-bridge__hint">{copy.pairNeedsOn}</p>}
+          {state.pairRequest && (
+            <div className="fuyu-mobile-bridge__stack" role="alert">
+              <span className="fuyu-mobile-bridge__label">{copy.requestTitle(state.pairRequest.name)}</span>
+              <span className="fuyu-mobile-bridge__hint">{copy.requestBody(state.pairRequest.code)}</span>
+              <div className="fuyu-mobile-bridge__actions">
+                <button type="button" className="fuyu-mobile-bridge__button" onClick={() => void call(METHODS.answerPairRequest, { allow: true })}>
+                  {copy.requestAllow}
+                </button>
+                <button type="button" className="fuyu-mobile-bridge__button" onClick={() => void call(METHODS.answerPairRequest, { allow: false })}>
+                  {copy.requestDeny}
+                </button>
+              </div>
+            </div>
+          )}
           {pairing && remaining > 0 ? (
             <div className="fuyu-mobile-bridge__pair">
               <QrCode code={pairing.code} />
@@ -222,6 +238,7 @@ export default function apply(ctx: Context) {
 
         <Group title={copy.linkTitle}>
           <Check label={copy.direct} hint={copy.directHint} checked={config.lan} onChange={(lan) => patch({ lan })} />
+          {config.lan && <Check label={copy.discoverable} hint={copy.discoverableHint} checked={config.discoverable} onChange={(discoverable) => patch({ discoverable })} />}
           {config.lan && <Field label={copy.port} type="number" value={String(config.port)} onCommit={(port) => patch({ port: Number(port) })} />}
           {config.lan && state.running && (
             <p className="fuyu-mobile-bridge__hint fuyu-mobile-bridge__wrap">{addresses.length ? `${copy.addresses}: ${addresses.join(" · ")}` : copy.noAddresses}</p>

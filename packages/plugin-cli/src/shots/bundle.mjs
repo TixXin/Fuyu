@@ -6,7 +6,7 @@ import { ASSET_LOADERS, resolveServicesFallback, uiKitFiles } from "../bundle.mj
 import { SOURCE_EXTENSIONS } from "../entries.mjs";
 import { BuildError } from "../errors.mjs";
 import { CORE_JS } from "./core.mjs";
-import { MAIN_JS, preludeJs } from "./harness.mjs";
+import { MAIN_JS, preludeJs, uiKitJs } from "./harness.mjs";
 import { TRY_JS } from "./try.mjs";
 
 export const SAMPLE_DIR = "shots";
@@ -27,7 +27,8 @@ const EMPTY = { path: "empty", namespace: "fuyu-shots" };
 function uiModule(dir) {
   const kit = uiKitFiles();
   if (!kit) return { errors: [{ text: "this fuyu-plugin has no fuyu-plugin/ui; update fuyu-plugin" }] };
-  return { contents: `import ${asImport(kit.css)};\nexport * from ${asImport(kit.js)};\n`, loader: "js", resolveDir: dir };
+  const contents = uiKitJs({ css: asImport(kit.css), js: asImport(kit.js) });
+  return { contents, loader: "js", resolveDir: dir };
 }
 
 export function findSample(dir) {

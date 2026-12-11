@@ -1,6 +1,7 @@
 import { EXPERIMENTAL_SERVICES, SERVICE_NAME, SERVICE_TIMEOUT_MS } from "./protocol.mjs";
 
 export { EXPERIMENTAL_SERVICES, SERVICE_NAME };
+export * from "./command-views.mjs";
 export const MEMBER_NAME = /^[a-z][A-Za-z0-9]{0,63}$/;
 export const RESERVED_MEMBERS = Object.freeze(["on", "then", "catch", "finally", "constructor", "toJSON", "toString", "valueOf"]);
 export const DEFAULT_TIMEOUT_MS = SERVICE_TIMEOUT_MS;
@@ -48,8 +49,8 @@ export function isServiceDefinition(value) {
 }
 
 export const commandsV1 = defineService("commands/v1", {
-  methods: { list: true, run: true, setKeybinding: true },
-  events: { changed: true },
+  methods: { list: true, run: true, setKeybinding: true, view: { timeoutMs: 10_000 }, action: { timeoutMs: 30_000 }, closeView: true },
+  events: { changed: true, viewUpdated: true },
 });
 
 export const pluginConfigV1 = defineService("plugin-config/v1", {

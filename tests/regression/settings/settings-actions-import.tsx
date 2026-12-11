@@ -64,7 +64,7 @@ const lookup = (id: string, title: string): Doc => ({
 docs.set(SEARCH.id, SEARCH);
 docs.set("local/friend01", lookup("local/friend01", "Old lookup"));
 
-windowServices.provide(commandsV1, { list: () => ({ items: [] }), run: () => null, setKeybinding: () => ({ items: [] }) });
+windowServices.provide(commandsV1, { list: () => ({ items: [] }), run: () => null, setKeybinding: () => ({ items: [] }), view: () => { throw new Error("no command views here"); }, action: () => { throw new Error("no command views here"); }, closeView: () => ({ closed: false }) });
 const provider = windowServices.provide(actionsV1, {
   list: () => ({ actions: [...docs.values()].map(entryOf), broken: [] }),
   get: ({ id }) => entryOf(docs.get(id)!),

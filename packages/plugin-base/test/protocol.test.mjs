@@ -15,8 +15,12 @@ test("the UI kit shim hands a plugin window every component the app shares", asy
   const ui = await import("../src/client/ui.mjs");
   globalThis.__FUYU_SHARED__ = { ...globalThis.__FUYU_SHARED__, ui };
   const shim = await import("../src/client/shims/ui.js");
-  assert.deepEqual(Object.keys(shim).filter((name) => name !== "UI_COMPONENTS").sort(), [...ui.UI_COMPONENTS].sort());
-  for (const name of ui.UI_COMPONENTS) assert.equal(shim[name], ui[name], name);
+  const exported = [...ui.UI_COMPONENTS, ...ui.UI_HOOKS];
+  const lists = (name) => name !== "UI_COMPONENTS" && name !== "UI_HOOKS";
+  assert.deepEqual(Object.keys(shim).filter(lists).sort(), [...exported].sort());
+  assert.deepEqual(Object.keys(ui).filter((name) => lists(name) && name !== "installPortal").sort(), [...exported].sort());
+  assert.equal(shim.installPortal, undefined);
+  for (const name of exported) assert.equal(shim[name], ui[name], name);
 });
 
 test("every shared module path is a shim file under __shared/", () => {

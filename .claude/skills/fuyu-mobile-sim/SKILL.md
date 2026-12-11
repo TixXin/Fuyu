@@ -5,7 +5,14 @@ description: ALWAYS invoke BEFORE running, installing, screenshotting or clickin
 
 # 手机 App 在模拟器里跑
 
-做完的标准：App 装进模拟器，截图或读界面确认过要看的地方。安卓模拟器开起来就一直开着，用完不关（用户定）；winrel 上只有一台虚拟手机，别的会话直接接着用。
+做完的标准：App 装进模拟器，截图或读界面确认过要看的地方。
+
+**每种模拟器只开一台，会话轮流用（用户定）**：几个会话各开一台、各编一遍，Mac CPU 会跑满。
+- iOS 固定用 `iPhone 17`：`attach` / `launch` 都传 `device: "iPhone 17"`。不传的话工具会给每个会话另分一台没人用的，一下开出好几台。安卓只有 winrel 上那台 `medium_phone`。
+- 同一时间只一个会话在上面点和截图，别的会话先做别的或只读界面。用完不关，下一个会话直接接着用。
+- iOS 开发包只编一次：大家在同一工作区、连同一个 Metro，改 JS 靠 Metro 刷新就能看到。只有改了原生依赖（`package.json` 里的原生模块、`app.json` 插件、`ios/` 下的东西）才重跑 `expo run:ios`，Xcode 编译最吃 Mac CPU。
+- 安卓上能验的优先在安卓上验，省 Mac CPU。
+- 实时画面面板只在用户要看时 `attach`，看完 `detach`；自己验证用 `screenshot` / `inspect`，不用面板。
 
 | | iOS | 安卓 |
 |---|---|---|
@@ -15,7 +22,7 @@ description: ALWAYS invoke BEFORE running, installing, screenshotting or clickin
 
 ## iOS
 
-1. 用户要看，就先 `attach`，再编。在 `src/mobile` 里跑 `pnpm ios`（`expo run:ios`）编原生工程，产物是 `src/mobile/ios/build/Build/Products/Debug-iphonesimulator/Fuyu.app`。只改了 JS 不用重编，Metro 会热更新；新加原生模块（`react-native-svg` 这类）才要重编。
+1. 用户要看，就先 `attach`，再编。在 `src/mobile` 里跑 `pnpm ios`（`expo run:ios`）编原生工程，产物是 `src/mobile/ios/build/Build/Products/Debug-iphonesimulator/Fuyu.app`，已有就直接装，什么时候重编见上面。
 2. 面板用 `launch` 装这个 `.app`，再 `screenshot` / `inspect` / `tap`。深链用 `open_url`，App 的 scheme 是 `fuyu`（例：`fuyu:///?demo=found`）。
 3. 坑：
    - 编译报没有 iOS 运行时：跑 `xcodebuild -downloadPlatform iOS`。

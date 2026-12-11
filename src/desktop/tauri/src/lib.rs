@@ -12,6 +12,7 @@ mod clipboard_history;
 mod custom_fonts;
 #[cfg_attr(not(windows), path = "coexist/unsupported.rs")]
 mod coexist;
+mod computer_control;
 mod dev_lane;
 mod desktop_widgets;
 mod device_events;

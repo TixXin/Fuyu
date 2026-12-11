@@ -15,14 +15,43 @@ export type SystemControlWritePermission = "system:audio" | "system:display" | "
 
 export type PointerMonitorPermission = "pointer:region" | "pointer:global";
 
-export type PluginPermission = "approvals:read" | "approvals:decide" | "approvals:submit" | "system:read" | SystemControlWritePermission | PointerMonitorPermission;
+export type ComputerControlPermission = "computer:read" | "computer:control";
+
+export type SelectionPermission = "selection:read";
+
+export type WindowsManagePermission = "windows:read" | "windows:write";
+
+export type NotificationsPermission = "notifications:show";
+
+export type PluginPermission = "approvals:read" | "approvals:decide" | "approvals:submit" | "system:read" | SystemControlWritePermission | PointerMonitorPermission | ComputerControlPermission | SelectionPermission | WindowsManagePermission | NotificationsPermission;
+
+export type MobileSurfaceLevelName = "read" | "write" | "control";
+
+export interface PluginMobileSurface {
+  id: string;
+  level: MobileSurfaceLevelName;
+  methods: string[];
+  events?: string[];
+}
+
+export interface PluginMobileMeta {
+  surfaces: PluginMobileSurface[];
+}
 
 export interface PluginCommand {
   id: string;
   title: LocalizedText;
   keybinding?: string;
   menus?: ("island" | "tray")[];
+  /** `"view"` (from Fuyu 0.3.17-beta.5): Enter in the quick panel opens the view the host code gives with `ctx.commands.view`. Older Fuyu runs the command instead. */
+  mode?: PluginCommandMode;
+  /** Listed at the bottom of the quick panel when nothing else matches, with what the user typed; at most 2 per plugin. */
+  fallback?: boolean;
+  /** More words the quick panel matches this command by; at most 16. */
+  keywords?: string[];
 }
+
+export type PluginCommandMode = "run" | "view";
 
 export interface PluginScreenshot {
   path: string;
@@ -51,6 +80,7 @@ export interface AppManifest {
   permissions?: PluginPermission[];
   config?: string;
   desktopWidgets?: PluginDesktopWidgetsMeta;
+  mobile?: PluginMobileMeta;
   experimental?: string[];
   nodeApis?: string[];
   builtWith?: string;
@@ -107,11 +137,23 @@ export declare const REQUIRED_LOCALES: readonly string[];
 export declare const DEFAULT_CATEGORIES: readonly string[];
 export declare const PLATFORMS: readonly ["windows", "macos", "linux"];
 export declare const COMMAND_MENUS: readonly ["island", "tray"];
+export declare const COMMAND_MODES: readonly ["run", "view"];
+export declare const MAX_FALLBACK_COMMANDS: number;
+export declare const MAX_COMMAND_KEYWORDS: number;
 export declare const PLUGIN_KINDS: readonly PluginKind[];
 export declare const DESKTOP_WIDGET_SIZES: readonly DesktopWidgetSizeName[];
 export declare const SYSTEM_WRITE_PERMISSIONS: readonly SystemControlWritePermission[];
+export declare const COMPUTER_PERMISSIONS: readonly ComputerControlPermission[];
+export declare const SELECTION_PERMISSIONS: readonly SelectionPermission[];
+export declare const WINDOWS_PERMISSIONS: readonly WindowsManagePermission[];
+export declare const NOTIFICATION_PERMISSIONS: readonly NotificationsPermission[];
 export declare const PERMISSIONS: readonly PluginPermission[];
 export declare const MAX_SCREENSHOTS: number;
+export declare const MOBILE_LEVELS: readonly MobileSurfaceLevelName[];
+export declare const MAX_MOBILE_SURFACES: number;
+export declare const MAX_MOBILE_MEMBERS: number;
+export declare const MOBILE_SURFACE_ID: RegExp;
+export declare const MOBILE_MEMBER: RegExp;
 export declare const GENERATED_FIELDS: readonly ["nodeApis", "builtWith"];
 export declare const NPM_FIELDS: readonly string[];
 export declare const APP_FIELDS: readonly string[];

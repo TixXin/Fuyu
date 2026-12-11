@@ -151,6 +151,8 @@ try {
   await click(weather.querySelector("[data-tab='overview']"));
   await settle();
   check(weather.querySelector("[data-plugin-capabilities] [data-capability='network']") && weather.textContent!.includes("api.open-meteo.com") && weather.querySelector(".plugin-cap--sensitive"), "The overview says what the plugin does: the addresses it connects to and the system abilities it uses, marked");
+  const abilities = TRANSLATIONS[locale].settings.pluginHost.marketPage.capabilities.abilities;
+  check(weather.querySelector("[data-capability='reads']")?.textContent!.includes(abilities.app) && weather.querySelector("[data-capability='reads']")?.textContent!.includes(abilities.systemState) && weather.querySelector("[data-capability='controls']")?.textContent!.includes(abilities.keepAwake), "It also says in plain words what the plugin can see and what it can do for you");
   check(weather.querySelector("[data-plugin-window-rules='@fuyu/weather']"), "and holds the separate-window rules");
   check(!/权限|permission/i.test(weather.textContent ?? ""), "and never talks about permissions");
   await click(weather.querySelector("[data-tab='settings']"));

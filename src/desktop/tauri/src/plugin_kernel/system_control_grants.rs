@@ -12,8 +12,9 @@ pub(crate) const GRANTS_CHANGED_EVENT: &str = "system-control-plugin-grants-chan
 pub(crate) const CONTINUOUS_RATE_LIMIT_MAX: usize = 40;
 pub(crate) const DISCRETE_RATE_LIMIT_MAX: usize = 5;
 pub(crate) const RATE_LIMIT_WINDOW_MS: i64 = 10_000;
+pub(crate) const COMPUTER_RATE_LIMIT_MAX: usize = 20;
 pub(crate) const TRIM_COOLDOWN_MS: i64 = 30_000;
-pub(crate) const AUDIT_LIMIT: usize = 50;
+pub(crate) const AUDIT_LIMIT: usize = 100;
 const GRANTS_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
@@ -23,6 +24,9 @@ pub enum SystemControlScope {
     Display,
     Power,
     Apps,
+    Computer,
+    WindowsRead,
+    WindowsWrite,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -50,6 +54,8 @@ pub struct SystemControlAuditEntry {
     pub scope: SystemControlScope,
     pub action: String,
     pub outcome: SystemControlAuditOutcome,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +69,7 @@ pub(crate) enum RateBucket {
     Continuous,
     Discrete,
     TrimMemory,
+    Computer,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -83,6 +90,7 @@ pub(crate) struct GrantStore {
     grants: BTreeMap<String, StoredPluginGrants>,
     continuous_calls: BTreeMap<String, VecDeque<i64>>,
     discrete_calls: BTreeMap<String, VecDeque<i64>>,
+    computer_calls: BTreeMap<String, VecDeque<i64>>,
     last_trim: BTreeMap<String, i64>,
     audit: VecDeque<SystemControlAuditEntry>,
 }
@@ -95,6 +103,7 @@ impl GrantStore {
             grants,
             continuous_calls: BTreeMap::new(),
             discrete_calls: BTreeMap::new(),
+            computer_calls: BTreeMap::new(),
             last_trim: BTreeMap::new(),
             audit: VecDeque::new(),
         }
@@ -114,15 +123,16 @@ impl GrantStore {
             .is_some_and(|entry| entry.scopes.contains_key(&scope))
     }
 
-    pub(crate) fn scopes_of(&self, plugin_id: &str) -> [bool; 4] {
+    pub(crate) fn scopes_of(&self, plugin_id: &str) -> [bool; 5] {
         let Some(entry) = self.grants.get(plugin_id) else {
-            return [false; 4];
+            return [false; 5];
         };
         [
             entry.scopes.contains_key(&SystemControlScope::Audio),
             entry.scopes.contains_key(&SystemControlScope::Display),
             entry.scopes.contains_key(&SystemControlScope::Power),
             entry.scopes.contains_key(&SystemControlScope::Apps),
+            entry.scopes.contains_key(&SystemControlScope::Computer),
         ]
     }
 
@@ -167,6 +177,18 @@ impl GrantStore {
         bucket: RateBucket,
         now_ms: i64,
     ) -> Result<(), WriteCheckError> {
+        self.check_write_on(plugin_id, scope, action, None, bucket, now_ms)
+    }
+
+    pub(crate) fn check_write_on(
+        &mut self,
+        plugin_id: &str,
+        scope: SystemControlScope,
+        action: &str,
+        target: Option<&str>,
+        bucket: RateBucket,
+        now_ms: i64,
+    ) -> Result<(), WriteCheckError> {
         if !self.has_scope(plugin_id, scope) {
             self.record_audit(SystemControlAuditEntry {
                 at: now_ms,
@@ -174,12 +196,14 @@ impl GrantStore {
                 scope,
                 action: action.to_owned(),
                 outcome: SystemControlAuditOutcome::Denied,
+                target: target.map(str::to_owned),
             });
             return Err(WriteCheckError::PermissionDenied);
         }
         let allowed = match bucket {
             RateBucket::Continuous => check_window(&mut self.continuous_calls, plugin_id, now_ms, CONTINUOUS_RATE_LIMIT_MAX),
             RateBucket::Discrete => check_window(&mut self.discrete_calls, plugin_id, now_ms, DISCRETE_RATE_LIMIT_MAX),
+            RateBucket::Computer => check_window(&mut self.computer_calls, plugin_id, now_ms, COMPUTER_RATE_LIMIT_MAX),
             RateBucket::TrimMemory => {
                 let discrete_ok = check_window(&mut self.discrete_calls, plugin_id, now_ms, DISCRETE_RATE_LIMIT_MAX);
                 let cooldown_ok = self
@@ -201,6 +225,7 @@ impl GrantStore {
                 scope,
                 action: action.to_owned(),
                 outcome: SystemControlAuditOutcome::RateLimited,
+                target: target.map(str::to_owned),
             });
             return Err(WriteCheckError::RateLimited);
         }

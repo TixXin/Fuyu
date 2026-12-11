@@ -9,11 +9,13 @@ import { marketClient } from "./pluginMarketActions";
 import { PluginAccessRecord, type AccessReader } from "./PluginAccessRecord";
 import { PluginCapabilities } from "./PluginCapabilities";
 import { PluginCommandRow, type RunBlock } from "./PluginCommandRow";
+import { MobileSurfaceGrantGroup } from "./MobileSurfaceGrantGroup";
 import { PluginSchemaForm } from "./PluginSchemaForm";
 import { PluginSettingsSections } from "./PluginSettingsSections";
 import { stateOf } from "./pluginServiceStatus";
 import { PluginApprovalGrantGroup } from "./PluginApprovalGrantGroup";
 import { PluginPointerGrantGroup } from "./PluginPointerGrantGroup";
+import { PluginSelectionGrantGroup } from "./PluginSelectionGrantGroup";
 import { PluginSystemGrantGroup } from "./PluginSystemGrantGroup";
 import { PluginWindowRulesGroup } from "./PluginWindowRulesGroup";
 
@@ -92,6 +94,8 @@ export function PluginOverviewExtras({ entry }: { entry: InstalledEntry }) {
       <PluginApprovalGrantGroup plugin={entry.plugin} title={entry.title} />
       <PluginSystemGrantGroup plugin={entry.plugin} title={entry.title} />
       <PluginPointerGrantGroup plugin={entry.plugin} title={entry.title} />
+      <PluginSelectionGrantGroup plugin={entry.plugin} title={entry.title} />
+      <MobileSurfaceGrantGroup plugin={entry.plugin} />
       <PluginWindowRulesGroup plugin={entry.plugin} />
     </>
   );

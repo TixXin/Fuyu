@@ -4,6 +4,7 @@ import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/features/plugin-kernel/PluginSlot.css";
 import "../../../packages/plugin-base/src/client/ui.css";
 import { Button, EmptyState, ListRow, SegmentedControl, Select, Spinner, Switch, TextInput } from "../../../packages/plugin-base/src/client/ui.mjs";
+import { runOverlays } from "./pluginUiOverlays";
 import { pressKeys } from "./realKeys";
 import { backdrop, contrast, rgba, textContrast } from "./uiContrast";
 
@@ -242,6 +243,8 @@ async function run() {
   check(radios.map((radio) => radio.tabIndex).join() === "-1,-1,-1,0", "换了以后 Tab 顺序里的是新选中的那段");
   await act(async () => radios[1].click());
   check(radios[1].getAttribute("aria-checked") === "true" && picked[picked.length - 1] === "dark:unit:f", "点一段就选中它");
+
+  await runOverlays(document.getElementById("overlays")!, check);
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

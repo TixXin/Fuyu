@@ -1,5 +1,5 @@
 import { acceptHello, handshakeKind, HandshakeError, MAX_CLOCK_SKEW_MS } from "./handshake.mjs";
-import { randomBytes, timingSafeEqualText } from "./crypto.mjs";
+import { pairCheckCode, randomBytes, timingSafeEqualText } from "./crypto.mjs";
 import { toBase64Url } from "./encoding.mjs";
 import { PAIRING_TTL_MS } from "./pairing.mjs";
 import { createRpcError, isRequest } from "./rpc.mjs";
@@ -8,7 +8,7 @@ const MAX_DEVICES = 16;
 const MAX_PENDING_TOKENS = 4;
 
 export class DesktopGateway {
-  constructor({ identity, desktop, devices = [], handlers = {}, welcome = () => ({}), now = () => Date.now(), onDevicesChanged = () => {}, onSessionsChanged = () => {} }) {
+  constructor({ identity, desktop, devices = [], handlers = {}, welcome = () => ({}), now = () => Date.now(), onDevicesChanged = () => {}, onSessionsChanged = () => {}, onPairRequest = null }) {
     this.identity = identity;
     this.desktop = desktop;
     this.devices = new Map(devices.map((device) => [device.id, { ...device }]));
@@ -17,6 +17,8 @@ export class DesktopGateway {
     this.now = now;
     this.onDevicesChanged = onDevicesChanged;
     this.onSessionsChanged = onSessionsChanged;
+    this.onPairRequest = onPairRequest;
+    this.pairRequest = null;
     this.tokens = new Map();
     this.seenNonces = new Map();
     this.sessions = new Map();
@@ -83,6 +85,7 @@ export class DesktopGateway {
 
   detach(link) {
     this.links.delete(link.id);
+    if (this.pairRequest?.linkId === link.id) this.pairRequest.controller.abort();
     let changed = false;
     for (const [key, session] of this.sessions) {
       if (session.link.id === link.id) {
@@ -97,7 +100,36 @@ export class DesktopGateway {
     if (this.sessions.delete(`${link.id}:${deviceId}`)) this.onSessionsChanged(this.listDevices());
   }
 
-  authorize(hello) {
+  async askToPair(hello, link) {
+    if (!this.onPairRequest || !link || link.shared) return { ok: false, reason: "not-paired" };
+    if (this.pairRequest) return { ok: false, reason: "busy" };
+    if (this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
+    const controller = new AbortController();
+    this.pairRequest = { linkId: link.id, controller };
+    let approved = false;
+    const withdrawn = new Promise((resolve) => controller.signal.addEventListener("abort", () => resolve(false), { once: true }));
+    try {
+      const code = await pairCheckCode(this.identity.publicKey, hello.publicKey);
+      const asked = Promise.resolve(this.onPairRequest({ deviceId: hello.deviceId, name: hello.name || hello.deviceId.slice(0, 8), publicKey: hello.publicKey, code, link: link.kind, signal: controller.signal }));
+      approved = (await Promise.race([asked, withdrawn])) === true;
+    } catch {
+      approved = false;
+    } finally {
+      if (this.pairRequest?.controller === controller) this.pairRequest = null;
+    }
+    if (!approved || controller.signal.aborted) return { ok: false, reason: "rejected" };
+    if (this.devices.has(hello.deviceId) || this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
+    return { ok: true, device: this.addDevice(hello) };
+  }
+
+  addDevice(hello) {
+    const device = { id: hello.deviceId, name: hello.name || hello.deviceId.slice(0, 8), publicKey: hello.publicKey, pairedAt: this.now(), lastSeenAt: this.now() };
+    this.devices.set(device.id, device);
+    this.onDevicesChanged(this.listDevices());
+    return device;
+  }
+
+  authorize(hello, link = null) {
     this.pruneTokens();
     if (this.seenNonces.has(hello.nonce)) {
       this.stats.replayed++;
@@ -108,11 +140,9 @@ export class DesktopGateway {
     if (hello.token !== undefined) {
       if (!this.consumeToken(hello.token)) return { ok: false, reason: "pairing-expired" };
       if (!known && this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
-      const device = { id: hello.deviceId, name: hello.name || hello.deviceId.slice(0, 8), publicKey: hello.publicKey, pairedAt: this.now(), lastSeenAt: this.now() };
-      this.devices.set(device.id, device);
-      this.onDevicesChanged(this.listDevices());
-      return { ok: true, device };
+      return { ok: true, device: this.addDevice(hello) };
     }
+    if (!known && hello.request) return this.askToPair(hello, link);
     if (!known || !timingSafeEqualText(known.publicKey, hello.publicKey)) return { ok: false, reason: "not-paired" };
     if (hello.name && hello.name !== known.name) {
       known.name = hello.name;
@@ -162,7 +192,7 @@ export class DesktopGateway {
         identity: this.identity,
         envelope,
         now: this.now(),
-        authorize: (hello) => this.authorize(hello),
+        authorize: (hello) => this.authorize(hello, link),
         welcome: { desktop: this.desktop, ...this.welcome() },
       });
     } catch (error) {

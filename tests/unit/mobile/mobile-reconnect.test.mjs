@@ -4,9 +4,9 @@ import { test } from "node:test";
 import { connectDesktopRelay, createIdentity, DesktopGateway, encodePairing } from "../../../packages/mobile-client/src/index.mjs";
 import { startDirectServer } from "../../../packages/mobile-client/src/node/index.mjs";
 import { createRelayServer } from "../../../packages/mobile-relay/src/relay.mjs";
-import { loadPhone, secureStore } from "./phoneRuntime.mjs";
+import { loadPhone, phoneNetwork, secureStore } from "./phoneRuntime.mjs";
 
-const { Connection, resumeLog } = await loadPhone();
+const { Connection, resumeLog, watchNetwork, networkTypeOf } = await loadPhone();
 const RESUME_BUDGET_MS = 1500;
 
 function sleep(ms) {
@@ -86,12 +86,18 @@ async function desktopRig(t, { direct = true, lanUrl } = {}) {
   return { gateway, code, stopDirect, joinRelay, leaveRelay };
 }
 
-async function pairedPhone(t, rig) {
+async function pairedPhone(t, rig, { network = "WIFI" } = {}) {
   secureStore.clear();
   resumeLog.clear();
+  phoneNetwork.set(network);
   const phone = new Connection();
   await phone.load();
-  t.after(() => phone.forget());
+  const stopWatching = watchNetwork((type) => phone.setNetwork(type));
+  await sleep(0);
+  t.after(() => {
+    stopWatching();
+    return phone.forget();
+  });
   assert.equal(await phone.pair(rig.code), true, `pairing failed: ${phone.snapshot().error}`);
   return phone;
 }
@@ -222,4 +228,73 @@ test("a revoked phone stops dialing instead of retrying forever", async (t) => {
   await sleep(1500);
   assert.equal(dials.length, settled, "no more dials after the desktop said no");
   assert.equal(phone.snapshot().state, "offline");
+});
+
+test("the system network types map to the three the ordering knows", () => {
+  assert.equal(networkTypeOf({ type: "CELLULAR" }), "cellular");
+  assert.equal(networkTypeOf({ type: "WIFI" }), "wifi");
+  assert.equal(networkTypeOf({ type: "ETHERNET" }), "wifi");
+  for (const type of ["VPN", "NONE", "UNKNOWN", "BLUETOOTH", undefined]) assert.equal(networkTypeOf({ type }), "unknown", String(type));
+  assert.equal(networkTypeOf(null), "unknown");
+});
+
+test("leaving Wi-Fi for cellular moves a phone off its LAN link to the relay at once", async (t) => {
+  const rig = await desktopRig(t);
+  const phone = await pairedPhone(t, rig);
+  assert.equal(phone.snapshot().link, "lan");
+  assert.equal(phone.snapshot().paired.lastLink.network, "wifi");
+
+  const started = Date.now();
+  phoneNetwork.set("CELLULAR");
+  await waitFor(() => phone.snapshot().state === "online" && phone.snapshot().link === "relay");
+  const took = Date.now() - started;
+  assert.ok(took < RESUME_BUDGET_MS, `on the relay ${took} ms after the switch`);
+  assert.deepEqual(phone.snapshot().paired.lastLink, { kind: "relay", url: phone.snapshot().paired.endpoints.relay.url, network: "cellular" });
+  assert.deepEqual(await phone.rpc.request("echo", { on: "cellular" }), { on: "cellular" });
+});
+
+test("a phone that used the relay on cellular goes back to LAN once it is home on Wi-Fi", async (t) => {
+  const rig = await desktopRig(t);
+  const phone = await pairedPhone(t, rig, { network: "CELLULAR" });
+  assert.equal(phone.snapshot().link, "relay");
+
+  phone.setActive(false);
+  killSocket(phone);
+  await waitFor(() => phone.snapshot().state === "offline");
+  phoneNetwork.set("WIFI");
+  const sample = await backFromBackground(phone);
+  assert.equal(sample.link, "lan");
+  assert.equal(phone.snapshot().paired.lastLink.network, "wifi");
+});
+
+test("a phone online over the relay moves to the LAN by itself when it joins the desktop's Wi-Fi", async (t) => {
+  const rig = await desktopRig(t);
+  const phone = await pairedPhone(t, rig, { network: "CELLULAR" });
+  assert.equal(phone.snapshot().link, "relay");
+
+  const started = Date.now();
+  phoneNetwork.set("WIFI");
+  await waitFor(() => phone.snapshot().state === "online" && phone.snapshot().link === "lan");
+  const took = Date.now() - started;
+  assert.ok(took < RESUME_BUDGET_MS, `on the LAN ${took} ms after joining Wi-Fi`);
+  assert.equal(phone.snapshot().paired.lastLink.kind, "lan");
+  assert.equal(phone.snapshot().paired.lastLink.network, "wifi");
+  assert.deepEqual(await phone.rpc.request("echo", { home: true }), { home: true });
+});
+
+test("joining a Wi-Fi where the desktop's LAN address does not answer keeps the relay link up", async (t) => {
+  const rig = await desktopRig(t, { lanUrl: `ws://127.0.0.1:${await silentPort(t)}/ws` });
+  const phone = await pairedPhone(t, rig, { network: "CELLULAR" });
+  assert.equal(phone.snapshot().link, "relay");
+  const client = phone.rpc;
+  const states = [];
+  const stop = phone.subscribe(() => states.push(phone.snapshot().state));
+  t.after(stop);
+
+  phoneNetwork.set("WIFI");
+  await sleep(2500);
+  assert.equal(phone.rpc, client, "still the same relay connection");
+  assert.equal(phone.snapshot().link, "relay");
+  assert.deepEqual(states.filter((state) => state !== "online"), [], "it never dropped to offline while trying the LAN");
+  assert.deepEqual(await phone.rpc.request("echo", { still: "relay" }), { still: "relay" });
 });

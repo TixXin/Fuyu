@@ -261,7 +261,7 @@ export function listenIslandPluginSpotlight(handler: (request: IslandSpotlightRe
   });
 }
 
-export type SystemControlScope = "audio" | "display" | "power" | "apps";
+export type SystemControlScope = "audio" | "display" | "power" | "apps" | "computer" | "windows-read" | "windows-write";
 
 export type PluginSystemGrant = {
   pluginId: string;
@@ -277,6 +277,7 @@ export type SystemControlAuditEntry = {
   scope: SystemControlScope;
   action: string;
   outcome: SystemControlAuditOutcome;
+  target?: string;
 };
 
 export const PLUGIN_SYSTEM_GRANTS_CHANGED_EVENT = "system-control-plugin-grants-changed";

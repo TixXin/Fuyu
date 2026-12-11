@@ -35,7 +35,7 @@ export function installLocally({ tag }) {
   }
 }
 
-export function updateBetaChannel(target, { run, version }) {
+export function updateBetaChannel(target, { run, version, tag }) {
   const dir = BETA_CHANNEL_DIR;
   mkdirSync(dir, { recursive: true });
   const exists = run("gh", ["release", "view", BETA_CHANNEL_TAG, "--repo", REPO], { capture: true, allowFailure: true });

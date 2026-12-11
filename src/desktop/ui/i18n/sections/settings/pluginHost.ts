@@ -1,6 +1,8 @@
 import { en as enPage, zhCN as zhPage, type SettingsPluginPageText } from "./pluginPage.ts";
 import { en as enMarket, zhCN as zhMarket, type SettingsPluginMarketText } from "./pluginMarket.ts";
+import { enMobileGrant, zhMobileGrant, type PluginMobileGrantText } from "./pluginMobileGrant.ts";
 import { enPointerGrant, zhPointerGrant, type PluginPointerGrantText } from "./pluginPointerGrant.ts";
+import { enSelectionGrant, zhSelectionGrant, type PluginSelectionGrantText } from "./pluginSelectionGrant.ts";
 
 export type PluginHostState = "running" | "waiting" | "failed" | "disabled" | "auto-disabled" | "safe-mode" | "bisect" | "loading" | "stopped" | "unloading" | "dormant";
 
@@ -143,9 +145,14 @@ export type SettingsPluginHostText = {
       display: { title: string; description: string };
       power: { title: string; description: string };
       apps: { title: string; description: string };
+      computer: { title: string; description: string };
+      "windows-read": { title: string; description: string };
+      "windows-write": { title: string; description: string };
     };
   };
   pointerGrant: PluginPointerGrantText;
+  selectionGrant: PluginSelectionGrantText;
+  mobileGrant: PluginMobileGrantText;
 };
 
 export const zhCN: SettingsPluginHostText = {
@@ -345,9 +352,23 @@ export const zhCN: SettingsPluginHostText = {
         title: "应用与内存（system:apps）",
         description: "启动本机已安装应用或触发后台内存工作集整理（每 30 秒限 1 次）。",
       },
+      computer: {
+        title: "桌面操控（computer:control）",
+        description: "点击、聚焦和填写其他应用窗口里的控件（每 10 秒最多 20 次）；锁屏时、密码管理器与系统授权窗口一律拒绝。",
+      },
+      "windows-read": {
+        title: "读取窗口列表（windows:read，实验）",
+        description: "列出其他应用打开的窗口：标题、所属应用、位置和所在显示器（每 10 秒最多 30 次）。浮屿自己和系统的窗口不在列表里。",
+      },
+      "windows-write": {
+        title: "移动和分屏窗口（windows:write，实验）",
+        description: "把其他应用的窗口切到前台、移动、改大小、最小化或摆成半屏和四角（每 10 秒最多 20 次）；要同时打开「读取窗口列表」，浮屿自己和系统的窗口一律拒绝。",
+      },
     },
   },
   pointerGrant: zhPointerGrant,
+  selectionGrant: zhSelectionGrant,
+  mobileGrant: zhMobileGrant,
 };
 
 export const en: SettingsPluginHostText = {
@@ -547,7 +568,21 @@ export const en: SettingsPluginHostText = {
         title: "Apps & memory (system:apps)",
         description: "Launch installed applications or trim background memory working sets (once per 30s).",
       },
+      computer: {
+        title: "Desktop control (computer:control)",
+        description: "Press, focus and fill in controls in other apps' windows (at most 20 times per 10s); always refused while the screen is locked and for password managers and system prompts.",
+      },
+      "windows-read": {
+        title: "Read the window list (windows:read, experimental)",
+        description: "List other apps' open windows: title, app, position and display (at most 30 times per 10s). Fuyu's own and system windows are left out.",
+      },
+      "windows-write": {
+        title: "Move and snap windows (windows:write, experimental)",
+        description: "Bring other apps' windows to the front, move, resize, minimize or snap them to halves and corners (at most 20 times per 10s); needs \"Read the window list\" too, and Fuyu's own and system windows are always refused.",
+      },
     },
   },
   pointerGrant: enPointerGrant,
+  selectionGrant: enSelectionGrant,
+  mobileGrant: enMobileGrant,
 };

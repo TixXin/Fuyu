@@ -6,7 +6,9 @@ import { canPackZip } from "./convert";
 import { quickLookTargetOnSpace } from "./fileShelf";
 import { FileShelfHeader, type ShelfView } from "./FileShelfHeader";
 import { FileShelfItemRow } from "./FileShelfItemRow";
+import { FileShelfItemTile } from "./FileShelfItemTile";
 import { EMPTY_SELECTION, filterShelfItems, keepVisible, selectEntry, targetIds } from "./selection";
+import { loadShelfLayout, saveShelfLayout, type ShelfLayout } from "./storage";
 import type { FileShelfController } from "./useFileShelf";
 import "../../components/list/IslandList.css";
 import "./FileShelfPanel.css";
@@ -31,6 +33,7 @@ export function FileShelfPanel({
   const t = useTranslation();
   const [query, setQuery] = useState("");
   const [view, setView] = useState<ShelfView>("all");
+  const [layout, setLayout] = useState<ShelfLayout>(loadShelfLayout);
   const [menuItemId, setMenuItemId] = useState<string | null>(null);
   const [rawSelection, setSelection] = useState(EMPTY_SELECTION);
   const panelRef = useRef<HTMLElement>(null);
@@ -44,6 +47,7 @@ export function FileShelfPanel({
   const visibleIds = useMemo(() => visible.map((item) => item.id), [visible]);
   const selection = keepVisible(rawSelection, visibleIds);
   const selected = new Set(selection.ids);
+  const Item = layout === "grid" ? FileShelfItemTile : FileShelfItemRow;
   const canZipSelected = canPackZip(visible.filter((item) => selected.has(item.id)));
 
   useEffect(() => {
@@ -90,6 +94,7 @@ export function FileShelfPanel({
     <section ref={panelRef} className={`island-list-page shelf-page${isDropTarget ? " shelf-page--dropping" : ""}`} aria-label={t.fileShelf.title}>
       <FileShelfHeader
         view={view}
+        layout={layout}
         count={items.length}
         noticeKey={recentDrop?.allExisting ? recentDrop.key : null}
         query={query}
@@ -97,6 +102,10 @@ export function FileShelfPanel({
         busy={shelf.busy}
         canZipSelected={canZipSelected}
         onViewChange={setView}
+        onLayoutChange={(next) => {
+          setLayout(next);
+          saveShelfLayout(next);
+        }}
         onQueryChange={setQuery}
         onClear={() => void shelf.clear()}
         onCopySelected={() => void shelf.copy(selection.ids)}
@@ -124,7 +133,7 @@ export function FileShelfPanel({
       ) : (
         <div
           ref={listRef}
-          className="island-list shelf-list"
+          className={`island-list shelf-list${layout === "grid" ? " shelf-grid" : ""}`}
           role="list"
           aria-multiselectable="true"
           onClick={(event) => {
@@ -135,7 +144,7 @@ export function FileShelfPanel({
           }}
         >
           {visible.map((item) => (
-            <FileShelfItemRow
+            <Item
               key={item.id}
               item={item}
               isRecent={recentIds.has(item.id)}

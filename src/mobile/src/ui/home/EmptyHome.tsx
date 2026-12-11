@@ -12,7 +12,7 @@ import { DoneArt, PairStage, SearchArt, StageCaption } from "./PairStage.tsx";
 import { PairStepsSheet } from "./PairStepsSheet.tsx";
 
 export type PairPhase = "waiting" | "found" | "connected";
-export type FoundComputer = { name: string; version: string; latencyMs?: number };
+export type FoundComputer = { name: string; detail?: string; latencyMs?: number };
 
 type Props = {
   phase: PairPhase;
@@ -20,10 +20,12 @@ type Props = {
   linkLabel?: string;
   discovering?: boolean;
   busy?: boolean;
+  checkCode?: string | null;
   notice?: string | null;
   onScan: () => void;
   onPaste: () => void;
   onConnect: () => void;
+  onCancel?: () => void;
   onStart: () => void;
   onNamePhone: () => void;
   onSettings: () => void;
@@ -36,7 +38,8 @@ const LEGEND: [JellyMood, "moodRunning" | "moodWaiting" | "moodDone" | "moodFail
   ["failed", "moodFailed"],
 ];
 
-function FootButtons({ palette, main, mainIcon, alt, altIcon, busy = false, onMain, onAlt }: { palette: Palette; main: string; mainIcon?: IconName; alt: string; altIcon?: IconName; busy?: boolean; onMain: () => void; onAlt: () => void }) {
+function FootButtons({ palette, main, mainIcon, alt, altIcon, busy = false, altLive = false, onMain, onAlt }: { palette: Palette; main: string; mainIcon?: IconName; alt: string; altIcon?: IconName; busy?: boolean; altLive?: boolean; onMain: () => void; onAlt: () => void }) {
+  const altOff = busy && !altLive;
   return (
     <View style={styles.foot}>
       <Pressable accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} disabled={busy} onPress={onMain} style={({ pressed }) => [styles.mainBtn, { backgroundColor: palette.ink, opacity: pressed ? 0.85 : 1 }]}>
@@ -45,7 +48,7 @@ function FootButtons({ palette, main, mainIcon, alt, altIcon, busy = false, onMa
           {main}
         </Text>
       </Pressable>
-      <Pressable accessibilityRole="button" disabled={busy} hitSlop={10} onPress={onAlt} style={[styles.alt, busy ? styles.dim : null]}>
+      <Pressable accessibilityRole="button" disabled={altOff} hitSlop={10} onPress={onAlt} style={[styles.alt, altOff ? styles.dim : null]}>
         {altIcon ? <Icon name={altIcon} size={15} color={palette.textMuted} /> : null}
         <Text style={[styles.altText, { color: palette.text }]}>{alt}</Text>
       </Pressable>
@@ -53,7 +56,7 @@ function FootButtons({ palette, main, mainIcon, alt, altIcon, busy = false, onMa
   );
 }
 
-export function EmptyHome({ phase, computer, linkLabel, discovering = false, busy = false, notice, onScan, onPaste, onConnect, onStart, onNamePhone, onSettings }: Props) {
+export function EmptyHome({ phase, computer, linkLabel, discovering = false, busy = false, checkCode, notice, onScan, onPaste, onConnect, onCancel, onStart, onNamePhone, onSettings }: Props) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
@@ -76,7 +79,7 @@ export function EmptyHome({ phase, computer, linkLabel, discovering = false, bus
         <View style={styles.deviceMeta}>
           <View style={[styles.dot, { backgroundColor: palette.success }]} />
           <Text numberOfLines={1} style={[styles.deviceMetaText, { color: palette.textMuted }]}>
-            {t("homeFoundMeta", { version: computer.version })}
+            {computer.detail ?? t("homeFoundNearby")}
           </Text>
         </View>
       </View>
@@ -97,6 +100,10 @@ export function EmptyHome({ phase, computer, linkLabel, discovering = false, bus
         {linked ? <DoneArt palette={palette} /> : <SearchArt mood={phase === "found" ? "waiting" : "sleep"} palette={palette} waves={phase === "waiting" && (discovering || busy)} />}
         {phase === "waiting" ? (
           notice ? <StageCaption palette={palette} text={notice} dot={palette.danger} /> : <StageCaption palette={palette} text={busy ? t("homeConnecting") : discovering ? t("homeSearching") : t("homeWaitingScan")} dot={palette.run} />
+        ) : phase === "found" && checkCode ? (
+          <StageCaption palette={palette} text={t("homeCheckCode", { code: `${checkCode.slice(0, 3)} ${checkCode.slice(3)}` })} dot={palette.run} />
+        ) : phase === "found" && notice ? (
+          <StageCaption palette={palette} text={notice} dot={palette.danger} />
         ) : null}
       </PairStage>
       {linked ? (
@@ -127,7 +134,11 @@ export function EmptyHome({ phase, computer, linkLabel, discovering = false, bus
         {linked ? (
           <FootButtons palette={palette} main={t("homeStart")} alt={t("homeNamePhone")} onMain={onStart} onAlt={onNamePhone} />
         ) : phase === "found" ? (
-          <FootButtons palette={palette} main={t("homeConnect", { name })} mainIcon="laptop" alt={t("homeScanOther")} altIcon="scan" onMain={onConnect} onAlt={onScan} />
+          busy ? (
+            <FootButtons palette={palette} main={t("homeAsking")} alt={t("cancel")} busy altLive onMain={onConnect} onAlt={onCancel ?? onScan} />
+          ) : (
+            <FootButtons palette={palette} main={t("homeConnect", { name })} mainIcon="laptop" alt={t("homeScanOther")} altIcon="scan" onMain={onConnect} onAlt={onScan} />
+          )
         ) : (
           <FootButtons palette={palette} main={busy ? t("homeConnecting") : t("homeScan")} mainIcon="scan" alt={t("homePaste")} altIcon="copy" busy={busy} onMain={onScan} onAlt={onPaste} />
         )}

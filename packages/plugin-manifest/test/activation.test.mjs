@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activationOf, manifestSchema, parseActivation, validateManifest } from "@fuyu/plugin-manifest";
+import { activationOf, cronMatches, manifestSchema, parseActivation, parseCron, validateManifest } from "@fuyu/plugin-manifest";
 import { withApp } from "./fixtures.mjs";
 
 const issues = (result, key) => result[key].map((issue) => `${issue.path}:${issue.code}`);
@@ -52,4 +52,44 @@ test("the JSON schema knows the field and the same condition shapes", () => {
   for (const good of ["startup", "service:weather/v1", "command:weather.refresh", "window:island", "schedule:2h"]) assert.ok(pattern.test(good), good);
   for (const bad of ["later", "service:weather", "schedule:30s"]) assert.ok(!pattern.test(bad), bad);
   assert.equal(field.minItems, 1);
+});
+
+test("event, uri and cron conditions parse, and malformed ones do not", () => {
+  assert.deepEqual(parseActivation("event:system-context/v1#app"), { kind: "event", service: "system-context/v1", event: "app" });
+  assert.deepEqual(parseActivation("uri:*"), { kind: "uri", path: "*" });
+  assert.deepEqual(parseActivation("uri:ctx/switch"), { kind: "uri", path: "ctx/switch" });
+  const cron = parseActivation("cron:*/15 9-18 * * 1-5");
+  assert.equal(cron.kind, "cron");
+  assert.equal(cron.cron, "*/15 9-18 * * 1-5");
+  assert.deepEqual(cron.fields.minute, [0, 15, 30, 45]);
+  assert.deepEqual(cron.fields.hour, [9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+  assert.deepEqual(cron.fields.weekday, [1, 2, 3, 4, 5]);
+  for (const bad of ["event:system-context/v1", "event:system-context#app", "event:system-context/v1#", "uri:", "uri:/x", "uri:a//b", "cron:* * * *", "cron:60 * * * *", "cron:* * 0 * *", "cron:5-1 * * * *", "cron:*/0 * * * *"]) {
+    assert.equal(parseActivation(bad), null, bad);
+  }
+});
+
+test("cron fields read Sunday as 0 or 7 and match local times", () => {
+  assert.deepEqual(parseCron("0 8 * * 7").weekday, [0]);
+  assert.deepEqual(parseCron("0 8 * * 0,7").weekday, [0]);
+  const fields = parseCron("30 8 1 * *");
+  assert.ok(cronMatches(fields, new Date(2026, 11, 1, 8, 30)));
+  assert.ok(!cronMatches(fields, new Date(2026, 11, 2, 8, 30)));
+  assert.equal(parseCron(42), null);
+});
+
+test("event and uri conditions want their service or ctx.uri injected", () => {
+  const missing = validateManifest(withApp((app) => {
+    app.activation = ["event:system-context/v1#app", "uri:*", "cron:0 9 * * *"];
+  }));
+  assert.deepEqual(issues(missing, "errors"), []);
+  assert.deepEqual(issues(missing, "warnings"), ["fuyu.activation[0]:activation-event", "fuyu.activation[1]:activation-uri"]);
+  const wired = validateManifest(withApp((app) => {
+    app.inject = { required: ["system-context/v1", "uri"] };
+    app.activation = ["event:system-context/v1#app", "uri:*"];
+  }));
+  assert.deepEqual(issues(wired, "warnings"), []);
+  const pattern = new RegExp(manifestSchema().properties.fuyu.properties.activation.items.pattern);
+  for (const good of ["event:system-context/v1#app", "uri:*", "uri:ctx/switch", "cron:*/15 9-18 * * 1-5"]) assert.ok(pattern.test(good), good);
+  for (const bad of ["event:system-context/v1", "uri:", "cron:* * *"]) assert.ok(!pattern.test(bad), bad);
 });

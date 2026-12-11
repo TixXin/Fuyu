@@ -10,6 +10,7 @@
 
 1. 在「设置 → 插件 → 手机远控」打开「开启手机远控」。
 2. 点「生成配对二维码」，用浮屿手机 App 扫。二维码 5 分钟内有效，只能用一次，用过或过期就作废。
+   同一 Wi‑Fi 下也可以不扫码：手机打开浮屿会自己找到这台电脑，点「连接」后岛上弹出确认，两边的 6 位核对码一样就点「允许」。
 3. 配好的手机列在「已配对的设备」里，能看到它现在走的是局域网、Tailscale 还是中继；不想让它再连就点「吊销」，正连着的会马上断开。
 
 手机会按 **局域网 → Tailscale → 中继** 的顺序同时去连：局域网和 Tailscale 各等 1.5 秒，连不上就用中继，谁先通用谁。
@@ -23,6 +24,8 @@
 | 审批 | 看等你审批的请求并允许或拒绝；要先在插件详情里给它「代你审批」的权限 |
 | 待办 | 查看、新增、勾选、删除，和岛上的待办实时同步 |
 | 水母画风 | 手机 App 选「跟随电脑」时，水母和岛上的画风一样，岛上换了手机跟着换（要浮屿 0.3.17-beta.5 起，「主题市场」开着） |
+| 剪贴板 | 看电脑的复制历史，文字和图片缩略图都有，打开着时新复制的实时出现（密码、验证码等敏感条目不传）；点开图片取原图，走中继时单张不超过 5 MB；把文字发到电脑剪贴板、粘到电脑当前光标处；默认关，在本插件详情的「哪些插件能上手机」里打开，粘到光标处要单独打开，每次都会在岛上提示 |
+| 其他插件 | 在清单 `fuyu.mobile` 里声明了面板的插件，也按同一份授权上手机（只读、可写、能控制电脑三档，只能在电脑上打开） |
 
 ## 设置
 
@@ -33,6 +36,7 @@
 | 开启手机远控 | 关（关着时不开端口、不联网） |
 | 在手机上显示的名字 | 电脑名 |
 | 局域网和 Tailscale 直连 | 开，端口 47821 |
+| 让同一 Wi‑Fi 下的手机找到这台电脑 | 开（只在直连开着时生效） |
 | 中继：不用 / 自建中继 | 不用 |
 | 中继地址、接入码 | 空；接入码存在系统凭据里，不写进配置文件 |
 | 允许远程控制桌面 | 关 |
@@ -47,11 +51,13 @@
 - 电脑第一次开启时生成自己的身份密钥（P-256），私钥存在系统凭据管理器里；设置页显示的「本机指纹」就是它的公钥指纹。
 - 每次连接都用双方的长期密钥加一次性临时密钥协商出新的会话密钥（ECDH + HKDF），每条消息用 AES-256-GCM 加密，带递增序号，重放和乱序的旧消息直接丢弃。
 - 没配对过的手机、已吊销的手机、只拿到公开信息冒充的手机都连不上。
+- 同一 Wi‑Fi 下的手机点「连接」时，岛上会弹出确认，带一个 6 位核对码；手机上显示同一个码再点允许。核对码由双方的公钥算出，有人在中间冒充任一方，两边的码就对不上。一次只处理一台手机的请求，60 秒没回应算拒绝。
 
 ## 开销和数据来源
 
 - 关着时什么都不跑：不开端口、不联网、没有后台计时。
 - 开着时开一个直连端口（只在开启直连时），配了中继就和中继保持一条 WebSocket 连接，每 25 秒发一次心跳。
+- 打开「让同一 Wi‑Fi 下的手机找到这台电脑」时，用 mDNS（UDP 5353 组播，只在本地网络）回答手机的查找，广播里有电脑名、设备编号和公钥，不含会话内容；关掉就不再广播。
 - 读取的是浮屿自带的 Agent 会话、会话历史、审批、待办和岛外观服务，不另外读文件。
 - 配对过的设备名和公钥存在本机的插件数据目录（`devices.json`）里。
 
@@ -67,6 +73,7 @@ Pair a phone with a QR code to read and answer the AI sessions on this computer,
 
 1. Turn on **Turn on phone remote** in Settings → Plugins → Phone remote.
 2. Click **Show pairing code** and scan it with the Fuyu phone app. The code works once, for 5 minutes.
+   On the same Wi-Fi you can skip the code: the phone app finds this computer by itself; tap **Connect**, then on the island click **Allow** if both sides show the same 6-digit check code.
 3. Paired phones are listed under **Paired devices** with the link they use now (LAN, Tailscale or relay). **Revoke** cuts a phone off at once.
 
 The phone tries **LAN → Tailscale → relay** at the same time, waits up to 1.5 s for each direct link, and falls back to the relay.
@@ -80,6 +87,8 @@ The phone tries **LAN → Tailscale → relay** at the same time, waits up to 1.
 | Approvals | See pending requests and allow or deny them; grant the plugin the approval permission in its details first |
 | Todos | List, add, tick and delete, kept in sync with the island |
 | Jellyfish look | With **Match computer** picked in the phone app, its jellyfish uses the island's look and follows when you change it (needs Fuyu 0.3.17-beta.5 or later with the theme market on) |
+| Clipboard | Read the computer's copy history with text and image thumbnails, new copies appearing live while it is open (sensitive entries such as passwords and codes are never sent); open an image for the original, up to 5 MB each over the relay; send text to its clipboard, or paste at its cursor. Off by default: turn it on under **Plugins on the phone** in this plugin's details; pasting at the cursor is a separate switch and shows a notice on the island each time |
+| Other plugins | Plugins that declare panels under `fuyu.mobile` reach the phone through the same grants (read, write, control; only the computer can turn them on) |
 
 ## Settings
 
@@ -90,6 +99,7 @@ Changes apply at once.
 | Turn on phone remote | Off (no port, no network while off) |
 | Name shown on the phone | The computer's name |
 | Direct over LAN and Tailscale | On, port 47821 |
+| Let phones on the same Wi-Fi find this computer | On (only while direct links are on) |
 | Relay: none / my own relay | None |
 | Relay address, access code | Empty; the access code is kept in the system credential store, not the config file |
 | Allow remote control of the desktop | Off |
@@ -104,10 +114,12 @@ The relay is open source and stateless: it forwards ciphertext only and writes n
 - The computer makes its own identity key (P-256) the first time it is turned on and keeps the private key in the system credential store; the fingerprint in the settings is its public key's.
 - Each connection agrees on fresh session keys from both sides' long-term keys plus one-time keys (ECDH + HKDF). Every message is sealed with AES-256-GCM and a rising sequence number; replayed or older messages are dropped.
 - Unpaired phones, revoked phones and phones that only copied public details cannot connect.
+- When a phone on the same Wi-Fi taps **Connect**, the island asks you first and shows a 6-digit check code; allow only if the phone shows the same code. The code comes from both sides' public keys, so anyone posing as either side in between makes the codes differ. One request at a time; no answer within 60 s counts as no.
 
 ## Cost and data
 
 - While off nothing runs: no port, no network, no background timers.
 - While on it opens one direct port (when direct links are on) and, with a relay set, keeps one WebSocket to it with a heartbeat every 25 s.
+- With **Let phones on the same Wi-Fi find this computer** on, it answers phones' lookups over mDNS (UDP 5353 multicast, local network only). The announcement carries the computer's name, device id and public key, never session content; turn it off to stop announcing.
 - It reads Fuyu's own agent session, history, approval, todo and island look services, no other files.
 - Paired device names and public keys are kept in the plugin's data folder on this computer (`devices.json`).

@@ -30,6 +30,8 @@ export type AudioOutputKind = "bluetooth" | "headphones" | "headset" | "speaker"
 
 export type Battery = { level: number | null, pluggedIn: boolean, charging: boolean, remainingMinutes: number | null, timeToFullMinutes: number | null, currentMwh: number | null, fullChargeMwh: number | null, designMwh: number | null, healthPercent: number | null, rateMw: number | null, };
 
+export type Bounds = { x: number, y: number, width: number, height: number, };
+
 export type CalendarEvent = { uid: string, title: string, startMs: number, endMs: number, allDay: boolean, location: string | null, meetingLink: string | null, calendar: string, declined: boolean, free: boolean, };
 
 export type CalendarEvents = { events: Array<CalendarEvent>, problems: Array<CalendarProblem>, fetchedAt: number, fromMs: number, toMs: number, sourceCount: number, };
@@ -42,9 +44,15 @@ export type CalendarSources = { sources: Array<CalendarSourceInfo>, };
 
 export type ClipboardDone = { ok: boolean, };
 
-export type ClipboardText = { id: string, text: string, truncated: boolean, copiedAt: number, favorite: boolean, };
+export type ClipboardImage = { id: string, size: "thumb" | "original", mime: "image/png" | "image/jpeg", width: number, height: number, bytes: number, data: string, };
+
+export type ClipboardImageInfo = { width: number, height: number, bytes: number, };
+
+export type ClipboardText = { id: string, text: string, truncated: boolean, copiedAt: number, favorite: boolean, masked: boolean, kind: "text" | "image", image?: ClipboardImageInfo, };
 
 export type ClipboardTexts = { items: Array<ClipboardText>, };
+
+export type ComputerErrorCode = "STALE_REF" | "SCREEN_LOCKED" | "RESTRICTED_APP" | "NO_PERMISSION" | "RATE_LIMITED" | "WINDOW_GONE" | "UNSUPPORTED" | "FAILED";
 
 export type ContextApp = { name: string, id: string | null, };
 
@@ -90,7 +98,27 @@ export type HostApprovalWatch = { watching: boolean, };
 
 export type HostAudioOutputs = { outputs: Array<AudioOutputDevice>, };
 
+export type HostComputerActResult = { ok: boolean, mode?: "background", errorCode?: ComputerErrorCode, };
+
+export type HostComputerCapture = { mime: string, width: number, height: number, base64: string, };
+
+export type HostComputerNode = { ref: string, role: string, name: string, value?: string, bounds: Bounds, actions: Array<string>, enabled: boolean, focused: boolean, };
+
+export type HostComputerSnapshot = { generationId: string, windowId: number, takenAt: number, elapsedMs: number, truncated: boolean, nodes: Array<HostComputerNode>, };
+
+export type HostComputerStop = { stopped: boolean, until: number, };
+
+export type HostComputerWindow = { windowId: number, pid: number, appName: string, bundleOrExe: string, title: string, bounds: Bounds, isFocused: boolean, isMinimized: boolean, restricted: boolean, };
+
+export type HostComputerWindows = { windows: Array<HostComputerWindow>, };
+
 export type HostLaunchAppResult = { launched: boolean, };
+
+export type HostMobileAudit = { entries: Array<MobileSurfaceAuditEntry>, };
+
+export type HostMobileAuthorized = { allowed: boolean, };
+
+export type HostMobileGrants = { grants: Array<MobileSurfaceGrant>, };
 
 export type HostPointerClearResult = { cleared: boolean, };
 
@@ -104,9 +132,15 @@ export type HostPointerSubscribeResult = { active: boolean, throttleMs: number, 
 
 export type HostReadiness = { engine: string, ready: boolean, local: boolean, images: boolean, };
 
+export type HostSelectionGrantClear = { cleared: boolean, };
+
+export type HostSelectionGrantStatus = { granted: boolean, osReady: boolean, };
+
+export type HostSelectionResult = { text: string | null, truncated: boolean, source: SelectionSource | null, app: string | null, at: number, };
+
 export type HostSystemGrantClear = { cleared: boolean, };
 
-export type HostSystemGrantStatus = { audio: boolean, display: boolean, power: boolean, apps: boolean, };
+export type HostSystemGrantStatus = { audio: boolean, display: boolean, power: boolean, apps: boolean, computer: boolean, };
 
 export type HostSystemSnapshot = { levels: SystemLevels, audioOutputs: Array<AudioOutputDevice>, stats: SystemStats, keepAwake: PluginKeepAwakeSnapshot, at: number, };
 
@@ -123,6 +157,16 @@ export type LyricsLookupQuery = { title: string, artist: string, album: string, 
 export type Memory = { used: number, total: number, };
 
 export type MemoryTrimResult = { trimmedApps: number, trimmedProcesses: number, skippedProtected: number, freedBytes: number, beforeBytes: number, afterBytes: number, };
+
+export type MobileSurfaceAuditEntry = { at: number, device: string, pluginId: string, level: MobileSurfaceLevel, method: string, outcome: MobileSurfaceAuditOutcome, };
+
+export type MobileSurfaceAuditOutcome = "succeeded" | "denied" | "rateLimited" | "failed";
+
+export type MobileSurfaceGrant = { pluginId: string, read: boolean, write: boolean, control: boolean, builtin: boolean, updatedAt: number, };
+
+export type MobileSurfaceLevel = "read" | "write" | "control";
+
+export type MobileSurfaceRateBucket = "continuous" | "discrete";
 
 export type Network = { down: number, up: number, };
 
@@ -151,6 +195,8 @@ export type PluginWindowOpenSpec = { pluginId: string, windowId: string, kind: s
 export type ProtectionReason = "selfApp" | "system" | "fullscreen" | "foreground";
 
 export type RemoteHostStatus = { host: string, fetchedAt: number | null, error: string | null, fetching: boolean, sessions: number, approvalError: string | null, };
+
+export type SelectionSource = "accessibility" | "clipboard";
 
 export type SignInProvider = { authorizeUrl: string, exchangeUrl: string, clientId: string, scopes: Array<string>, extraParams: { [key in string]: string }, };
 
@@ -200,8 +246,14 @@ export type RustMethods = {
   "calendar.events": { params: { refresh?: boolean | null }; result: CalendarEvents };
   "calendar.sources": { params: Record<string, never> | null; result: CalendarSources };
   "clipboard.copyText": { params: { text: string }; result: ClipboardDone };
-  "clipboard.history": { params: { limit?: number | null }; result: ClipboardTexts };
+  "clipboard.history": { params: { limit?: number | null; images?: boolean | null }; result: ClipboardTexts };
+  "clipboard.image": { params: { id: string; size?: string | null; maxBytes?: number | null }; result: ClipboardImage };
   "clipboard.pasteText": { params: { text: string; enter?: boolean | null }; result: ClipboardDone };
+  "computerControl.act": { params: { pluginId: string; restricted?: boolean | null; generationId: string; windowId: number; reference: string; action: string; value?: string | null }; result: HostComputerActResult };
+  "computerControl.captureWindow": { params: { windowId: number; maxWidth?: number | null; quality?: number | null }; result: HostComputerCapture };
+  "computerControl.listWindows": { params: Record<string, never> | null; result: HostComputerWindows };
+  "computerControl.snapshot": { params: { pluginId: string; windowId: number; maxDepth?: number | null; interactiveOnly?: boolean | null }; result: HostComputerSnapshot };
+  "computerControl.stop": { params: { pluginId?: string | null; global: boolean }; result: HostComputerStop };
   "fileShelf.add": { params: { paths: Array<string> }; result: FileShelfSnapshot };
   "fileShelf.drag": { params: { paths: Array<string> }; result: FileShelfDragResult };
   "fileShelf.list": { params: Record<string, never> | null; result: FileShelfSnapshot };
@@ -211,6 +263,11 @@ export type RustMethods = {
   "media.playPause": { params: Record<string, never> | null; result: NowPlaying };
   "media.previous": { params: Record<string, never> | null; result: NowPlaying };
   "media.seek": { params: { positionMs: number }; result: NowPlaying };
+  "mobileSurface.audit": { params: Record<string, never> | null; result: HostMobileAudit };
+  "mobileSurface.authorize": { params: { pluginId: string; device: string; level: MobileSurfaceLevel; method: string; bucket?: MobileSurfaceRateBucket | null }; result: HostMobileAuthorized };
+  "mobileSurface.grants": { params: Record<string, never> | null; result: HostMobileGrants };
+  "mobileSurface.record": { params: { pluginId: string; device: string; level: MobileSurfaceLevel; method: string; outcome: MobileSurfaceAuditOutcome }; result: HostMobileAuthorized };
+  "mobileSurface.revoke": { params: { pluginId: string; level: MobileSurfaceLevel }; result: HostMobileGrants };
   "pluginKernel.accountRequest": { params: { plugin: string; account?: string | null; url: string; method?: string | null; headers?: { [key in string]: string } | null; body?: string | null }; result: SignedResponse };
   "pluginKernel.accountSignIn": { params: { plugin: string; provider: SignInProvider; account?: string | null }; result: SignInStatus };
   "pluginKernel.accountSignOut": { params: { plugin: string; account?: string | null }; result: SignInStatus };
@@ -234,6 +291,9 @@ export type RustMethods = {
   "pointerMonitor.setRegions": { params: { pluginId: string; regions: Array<HostPointerRegionSpec> }; result: HostPointerSetRegionsResult };
   "pointerMonitor.subscribe": { params: { pluginId: string; throttleMs?: number | null }; result: HostPointerSubscribeResult };
   "pointerMonitor.unsubscribe": { params: { pluginId: string }; result: HostPointerClearResult };
+  "selection.clearGrant": { params: { pluginId: string }; result: HostSelectionGrantClear };
+  "selection.get": { params: { pluginId: string; fallback?: boolean | null }; result: HostSelectionResult };
+  "selection.grantStatus": { params: { pluginId: string }; result: HostSelectionGrantStatus };
   "systemContext.snapshot": { params: Record<string, never> | null; result: ContextSnapshot };
   "systemContext.watch": { params: { events: Array<string> }; result: Array<string> };
   "systemControl.audioOutputs": { params: Record<string, never> | null; result: HostAudioOutputs };
@@ -268,4 +328,4 @@ export type RustMethods = {
   "translator.translate": { params: { text: string; direction: string; provider?: string | null; model?: string | null }; result: Translated };
 };
 
-export declare const RUST_METHODS: readonly ["agents.control.probe", "agents.control.sendL1", "agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.submit", "approvals.watch", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.pasteText", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "pointerMonitor.clearGrant", "pointerMonitor.grantStatus", "pointerMonitor.releasePlugin", "pointerMonitor.setRegions", "pointerMonitor.subscribe", "pointerMonitor.unsubscribe", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate"];
+export declare const RUST_METHODS: readonly ["agents.control.probe", "agents.control.sendL1", "agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.submit", "approvals.watch", "calendar.events", "calendar.sources", "clipboard.copyText", "clipboard.history", "clipboard.image", "clipboard.pasteText", "computerControl.act", "computerControl.captureWindow", "computerControl.listWindows", "computerControl.snapshot", "computerControl.stop", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "lyrics.lookup", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "mobileSurface.audit", "mobileSurface.authorize", "mobileSurface.grants", "mobileSurface.record", "mobileSurface.revoke", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "pointerMonitor.clearGrant", "pointerMonitor.grantStatus", "pointerMonitor.releasePlugin", "pointerMonitor.setRegions", "pointerMonitor.subscribe", "pointerMonitor.unsubscribe", "selection.clearGrant", "selection.get", "selection.grantStatus", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "todos.add", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate"];
