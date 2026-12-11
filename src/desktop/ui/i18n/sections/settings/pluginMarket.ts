@@ -2,7 +2,10 @@ export type PluginMarketSort = "recommended" | "newest" | "recent";
 export type PluginMarketScope = "curated" | "all";
 export type PluginMarketSurface = "island" | "desktop-widget" | "actions";
 export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
-export type PluginCapabilityKind = "replaces" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
+export type PluginCapabilityKind = "replaces" | "reads" | "controls" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
+export type PluginAbility =
+  | "app" | "clipboard" | "paste" | "todos" | "editTodos" | "calendar" | "media" | "playback" | "agents" | "transcripts" | "promptAgents" | "accounts" | "fileShelf"
+  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal";
 
 export type SettingsPluginMarketText = {
   count: (count: number) => string;
@@ -119,6 +122,7 @@ export type SettingsPluginMarketText = {
   capabilities: {
     heading: string;
     titles: Record<PluginCapabilityKind, string>;
+    abilities: Record<PluginAbility, string>;
     usesModules: (list: string) => string;
     note: string;
   };
@@ -391,11 +395,38 @@ export const zhCN: SettingsPluginMarketText = {
     heading: "它会做什么",
     titles: {
       replaces: "替换浮屿内置的服务",
+      reads: "能看到",
+      controls: "能替你操作",
       network: "连接这些地址",
       runPrograms: "运行电脑上的程序",
       files: "读写电脑上的文件",
       nodeSensitive: "用到系统底层能力",
       nodeApis: "用到 Node 模块",
+    },
+    abilities: {
+      app: "你在用哪个应用（只有程序名）、是否空闲和锁屏",
+      pointerGlobal: "鼠标在屏幕上的位置",
+      pointerRegion: "鼠标进出它设的区域",
+      clipboard: "剪贴板记录",
+      transcripts: "AI 代理的对话记录",
+      agents: "AI 代理的会话和用量",
+      approvals: "等你批准的 AI 代理操作",
+      systemState: "音量、亮度、电量和占内存多的应用",
+      calendar: "你的日程",
+      todos: "你的待办和每日笔记",
+      media: "正在播放的音乐和视频",
+      fileShelf: "文件中转里的文件",
+      decideApprovals: "替你批准或拒绝 AI 代理的操作",
+      accounts: "用你登录过的网站账号发请求",
+      promptAgents: "给 AI 代理发消息",
+      paste: "往当前窗口粘贴文字",
+      apps: "打开应用、清理占内存的应用",
+      keepAwake: "让电脑保持唤醒",
+      volume: "调音量、换声音输出设备",
+      brightness: "调屏幕亮度",
+      editTodos: "增改你的待办和笔记",
+      playback: "播放、暂停和切歌",
+      submitApprovals: "发来要你批准的请求",
     },
     usesModules: (list) => `通过 Node 模块 ${list}`,
     note: "按插件清单整理。浮屿不会限制插件只做这些。",
@@ -669,11 +700,38 @@ export const en: SettingsPluginMarketText = {
     heading: "What it does",
     titles: {
       replaces: "Replaces built-in Fuyu services",
+      reads: "Can see",
+      controls: "Can act for you",
       network: "Connects to these addresses",
       runPrograms: "Runs programs on this computer",
       files: "Reads and writes files on this computer",
       nodeSensitive: "Uses low-level system features",
       nodeApis: "Uses Node modules",
+    },
+    abilities: {
+      app: "which app you're using (program name only), and whether you're idle or locked",
+      pointerGlobal: "where the pointer is on screen",
+      pointerRegion: "when the pointer enters or leaves its areas",
+      clipboard: "your clipboard history",
+      transcripts: "AI agent conversations",
+      agents: "AI agent sessions and usage",
+      approvals: "AI agent actions waiting for your approval",
+      systemState: "volume, brightness, battery and the apps using the most memory",
+      calendar: "your calendar events",
+      todos: "your to-dos and daily notes",
+      media: "the music or video that's playing",
+      fileShelf: "files on the file shelf",
+      decideApprovals: "approve or deny AI agent actions for you",
+      accounts: "make requests as you on sites you've signed in to",
+      promptAgents: "send messages to AI agents",
+      paste: "paste text into the current window",
+      apps: "open apps and free up memory from apps",
+      keepAwake: "keep the computer awake",
+      volume: "change the volume and sound output",
+      brightness: "change screen brightness",
+      editTodos: "add and change your to-dos and notes",
+      playback: "play, pause and skip tracks",
+      submitApprovals: "send you requests to approve",
     },
     usesModules: (list) => `Through the Node modules ${list}`,
     note: "Based on the plugin's manifest. Fuyu doesn't limit plugins to just these.",

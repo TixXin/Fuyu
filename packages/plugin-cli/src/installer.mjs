@@ -6,6 +6,8 @@ import { discardStaged, recoverStaging, swapStaged, writeStaged } from "./stagin
 
 export const PACKAGES_SUBDIR = "packages";
 
+const textList = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
+
 function installerError(code, message, extra = {}) {
   return Object.assign(new Error(message), { code, ...extra });
 }
@@ -133,6 +135,8 @@ export function inspectPackage(zipBuffer, options = {}) {
       description: fuyu.description,
       nodeApis: Array.isArray(fuyu.nodeApis) ? fuyu.nodeApis : [],
       network: Array.isArray(fuyu.network) ? fuyu.network : [],
+      inject: { required: textList(fuyu.inject?.required), optional: textList(fuyu.inject?.optional) },
+      permissions: textList(fuyu.permissions),
       provides: Array.isArray(fuyu.provides) ? fuyu.provides : [],
       replaces: Array.isArray(fuyu.replaces) ? fuyu.replaces : [],
       slots: Array.isArray(fuyu.slots) ? fuyu.slots : [],

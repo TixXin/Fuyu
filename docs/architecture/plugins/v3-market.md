@@ -77,6 +77,7 @@
             "nodeApis": ["https"],
             "network": ["api.open-meteo.com"],
             "inject": { "required": ["notify"], "optional": ["calendar"] },
+            "permissions": [],
             "provides": ["weather"],
             "replaces": [],
             "slots": ["island.page/v1"],
@@ -113,7 +114,7 @@
 | `reviewedAt` | 是 | 维护者批准的时间 |
 | `urgent` | 否 | 只有维护者能标，必须带中英文原因；岛上的更新说明里显示这个原因 |
 | `authorSignature` | 第三方必填 | 作者对提交号的签名（见下文），`keyId` 必须是 `authorKeys` 里的。官方插件不能有：它的作者证明是「提交在 `TixXin/fuyu` 受保护的 `main` 上」，由 CI 核对 |
-| `manifest` | 是 | 清单摘要，市场页和安装确认用。`displayName`、`description`、`license`、`nodeApis`、`network`、`inject`、`provides`、`replaces`、`slots`、`commands` 必填（列表可以为空），`categories`、`keywords`、`preview`、`requires` 可选。`keywords` 取清单顶层的 `keywords`，最多 32 个，市场搜索用（E77.6） |
+| `manifest` | 是 | 清单摘要，市场页和安装确认用。`displayName`、`description`、`license`、`nodeApis`、`network`、`inject`（`{ required, optional }`，两个列表都要有）、`provides`、`replaces`、`slots`、`commands` 必填（列表可以为空），`categories`、`keywords`、`preview`、`requires`、`permissions` 可选。`keywords` 取清单顶层的 `keywords`，最多 32 个，市场搜索用（E77.6）。`permissions` 照抄清单的 `fuyu.permissions`（`approvals:*`、`system:*`、`pointer:*`），没有时省略；它可选是为了 E119.5 之前生成的索引照样有效。安装确认按 `inject` 和 `permissions` 写「能看到」「能替你操作」（E119.5） |
 | `icon` | 是 | 图标的地址和 SHA-256。图标和截图不进索引，由 CI 从包里取出放到固定地址 |
 | `screenshots` | 否 | 最多 6 张，地址、SHA-256、可选的说明 |
 | `try` | 否 | 先试再装的试用包（E77.8.4）：`{ "page": …, "script": …, "style": … }`，每项是 `{ url, sha256, size }`，单个文件不超过 4 MiB。CI 用 `fuyu-plugin` 的 `tryPackage()` 从同一个提交打出 `index.html`、`try.js`、`try.css`（岛上部分加 `shots/sample.ts`，不内联代码），作为 Release 附件。用户点「试用」才下载，见下文「先试再装」 |
@@ -353,5 +354,5 @@ fuyu-plugin-commit/1
 | 撤销的签名 | 和索引同一把 CI 密钥 | 单独的撤销密钥，索引密钥签的撤销名单被拒 |
 | 撤销级别 | `disable`、`uninstall` | `warn`、`disable`，不删插件目录 |
 | 撤销的写法 | 一条带 `versions` 列表 | 每条一个编号和一个版本（或 `*`）；可以按编号收回 |
-| 清单摘要 | 权限列表 | `nodeApis`、`network`、`inject`、`provides`、`replaces`、`slots`、`commands` 等 |
+| 清单摘要 | 权限列表 | `nodeApis`、`network`、`inject`、`permissions`、`provides`、`replaces`、`slots`、`commands` 等 |
 | 图标、截图 | 包里 | 索引记地址和 SHA-256 |

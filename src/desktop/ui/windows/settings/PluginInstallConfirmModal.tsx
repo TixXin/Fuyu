@@ -2,6 +2,7 @@ import { Info, KeyRound, LoaderCircle, ShieldAlert, ShieldCheck, TriangleAlert, 
 import type { MarketPackageSignature, PluginInstallConfirmation } from "@fuyu/plugin-services";
 import { Markdown } from "../../components/markdown/Markdown";
 import { useLocale, useTranslation } from "../../i18n";
+import { PluginCapabilities } from "./PluginCapabilities";
 import { iconSources } from "./pluginIconSources";
 import { PluginInstallProgress } from "./PluginInstallProgress";
 import { PluginLogo } from "./PluginLogo";
@@ -143,6 +144,7 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
             {pending.publishedAt ? <div><span>{copy.facts.published}</span><b>{pending.publishedAt.slice(0, 10)}</b></div> : null}
           </div>
         ) : null}
+        {fileBlocked ? null : <PluginCapabilities caps={confirmation} note={false} />}
         {notes ? (
           <section className="market-notes" data-update-notes={notes.loading ? "loading" : notes.body ? "ready" : "none"}>
             <h4 className="market-notes__title">{copy.notes.title}</h4>

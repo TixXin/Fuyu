@@ -30,6 +30,23 @@ test("a plugin that declares nothing lists nothing", () => {
   assert.deepEqual(capabilityItems(caps({ slots: ["island.page/v1"], provides: ["x/v1"], requiredPlugins: ["@fuyu/devices"] })), []);
 });
 
+test("services the plugin injects and the abilities it declares become what it can see and what it can do for you", () => {
+  const items = capabilityItems(caps({
+    network: ["api.example.com"],
+    inject: { required: ["commands", "messages/v1", "clipboard/v1"], optional: ["system-context/v1", "island", "constructor", "approvals/v1"] },
+    permissions: ["approvals:read", "approvals:decide", "system:read", "system:audio", "pointer:global", "toString"],
+  }));
+  assert.deepEqual(items.map((item) => item.kind), ["reads", "controls", "network"]);
+  const byKind = Object.fromEntries(items.map((item) => [item.kind, item]));
+  assert.deepEqual(byKind.reads, { kind: "reads", detail: ["app", "pointerGlobal", "clipboard", "approvals", "systemState"], sensitive: true });
+  assert.deepEqual(byKind.controls, { kind: "controls", detail: ["decideApprovals", "paste", "volume"], sensitive: true });
+});
+
+test("only harmless services and no declared abilities add nothing to see or do", () => {
+  assert.deepEqual(capabilityItems(caps({ inject: { required: ["commands", "messages/v1", "timers/v1"], optional: ["island", "settings", "locale"] }, permissions: [] })), []);
+  assert.deepEqual(capabilityItems(caps({ inject: null, permissions: null })), []);
+});
+
 test("the first-publisher notice only shows for a third-party publisher the user has nothing installed from", () => {
   const fresh = plugin("@ryo/clip-sync");
   assert.equal(isFirstFromPublisher(fresh, [fresh, plugin("@ryo/other")]), true);

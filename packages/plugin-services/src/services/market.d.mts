@@ -15,6 +15,8 @@ export type PluginInstallConfirmation = {
   description?: MarketLocalizedText | string;
   network: string[];
   nodeApis: string[];
+  inject?: { required: string[]; optional: string[] };
+  permissions?: string[];
   provides: string[];
   replaces: string[];
   slots: string[];

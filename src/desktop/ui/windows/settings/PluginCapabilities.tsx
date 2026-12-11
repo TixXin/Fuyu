@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
-import { Boxes, Cpu, FileText, Globe, Repeat, TerminalSquare } from "lucide-react";
-import type { PluginCapabilityKind } from "../../i18n/sections/settings/pluginMarket";
+import { Boxes, Cpu, Eye, FileText, Globe, Hand, Repeat, TerminalSquare } from "lucide-react";
+import type { PluginAbility, PluginCapabilityKind } from "../../i18n/sections/settings/pluginMarket";
 import { useLocale, useTranslation } from "../../i18n";
 import { capabilityItems, type CapabilityItem, type PluginCapabilities as Capabilities } from "./pluginMarketModel";
 import "./PluginDetailModal.css";
 
 const ICONS: Record<PluginCapabilityKind, ReactNode> = {
   replaces: <Repeat size={14} strokeWidth={2} />,
+  reads: <Eye size={14} strokeWidth={2} />,
+  controls: <Hand size={14} strokeWidth={2} />,
   network: <Globe size={14} strokeWidth={2} />,
   runPrograms: <TerminalSquare size={14} strokeWidth={2} />,
   files: <FileText size={14} strokeWidth={2} />,
@@ -15,14 +17,18 @@ const ICONS: Record<PluginCapabilityKind, ReactNode> = {
 };
 
 const MODULE_KINDS = new Set<PluginCapabilityKind>(["runPrograms", "files", "nodeSensitive"]);
+const ABILITY_KINDS = new Set<PluginCapabilityKind>(["reads", "controls"]);
 
-export function PluginCapabilities({ caps }: { caps: Capabilities }) {
+export function PluginCapabilities({ caps, note = true }: { caps: Capabilities; note?: boolean }) {
   const text = useTranslation().settings.pluginHost.marketPage.capabilities;
   const { locale } = useLocale();
   const items = capabilityItems(caps);
   if (items.length === 0) return null;
   const join = (list: readonly string[]) => list.join(locale === "en" ? ", " : "、");
-  const detailOf = (item: CapabilityItem) => (MODULE_KINDS.has(item.kind) ? text.usesModules(join(item.detail)) : join(item.detail));
+  const detailOf = (item: CapabilityItem) => {
+    if (ABILITY_KINDS.has(item.kind)) return item.detail.map((ability) => text.abilities[ability as PluginAbility]).join(locale === "en" ? "; " : "；");
+    return MODULE_KINDS.has(item.kind) ? text.usesModules(join(item.detail)) : join(item.detail);
+  };
   return (
     <section className="plugin-caps" data-plugin-capabilities>
       <h3 className="plugin-page__heading">{text.heading}</h3>
@@ -35,7 +41,7 @@ export function PluginCapabilities({ caps }: { caps: Capabilities }) {
           </div>
         ))}
       </div>
-      <p className="plugin-foot">{text.note}</p>
+      {note ? <p className="plugin-foot">{text.note}</p> : null}
     </section>
   );
 }

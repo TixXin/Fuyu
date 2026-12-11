@@ -84,6 +84,7 @@ function checkManifest(report, manifest, path) {
       report.check(isObject(command) && isText(command.id), `${path}.commands[${i}]`, "needs an id");
     });
   }
+  if (manifest.permissions !== undefined) report.check(isTextArray(manifest.permissions), `${path}.permissions`, "must be a list of strings");
   if (manifest.categories !== undefined) report.check(isTextArray(manifest.categories), `${path}.categories`, "must be a list of strings");
   if (manifest.kind !== undefined) report.check(PLUGIN_KINDS.includes(manifest.kind), `${path}.kind`, `must be one of ${PLUGIN_KINDS.join(", ")}`);
   if (manifest.desktopWidgets !== undefined) {

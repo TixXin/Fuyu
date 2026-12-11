@@ -21,6 +21,7 @@ export { STATE_FILE, normalizeTrustedAuthors, readState, writeState } from "./ma
 export const INDEX_FILE = "index.v3.json";
 export const INDEX_SIG_FILE = "index.v3.json.sig";
 
+const textList = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
 export const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 export const toTimestamp = (now) => (now instanceof Date ? now.getTime() : typeof now === "number" ? now : Date.now());
 
@@ -226,6 +227,8 @@ export function confirmationFromManifest(manifest, { unreviewed, official, trust
     description: m.description,
     network: Array.isArray(m.network) ? [...m.network] : [],
     nodeApis: Array.isArray(m.nodeApis) ? [...m.nodeApis] : [],
+    inject: { required: textList(m.inject?.required), optional: textList(m.inject?.optional) },
+    permissions: textList(m.permissions),
     provides: Array.isArray(m.provides) ? [...m.provides] : [],
     replaces: Array.isArray(m.replaces) ? [...m.replaces] : [],
     slots: Array.isArray(m.slots) ? [...m.slots] : [],

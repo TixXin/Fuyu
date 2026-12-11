@@ -68,6 +68,17 @@ test("the manifest summary is checked", () => {
   ]);
 });
 
+test("the declared abilities in the manifest summary are optional, and must be a list of strings when present", () => {
+  const listed = version("@someone/weather", author);
+  listed.manifest = { ...listed.manifest, permissions: ["system:read", "system:audio"] };
+  const bare = version("@someone/clock", author);
+  delete bare.manifest.permissions;
+  assert.deepEqual(paths(index([plugin({ author, versions: [listed] }), plugin({ author, name: "@someone/clock", versions: [bare] })])), []);
+  const broken = version("@someone/weather", author);
+  broken.manifest = { ...broken.manifest, permissions: "system:read" };
+  assert.deepEqual(paths(index([plugin({ author, versions: [broken] })])), ["plugins[0].versions[0].manifest.permissions"]);
+});
+
 test("search keywords and document hashes are optional, and checked when present", () => {
   const listed = version("@someone/weather", author);
   listed.manifest = { ...listed.manifest, keywords: ["天气预报", "forecast"] };

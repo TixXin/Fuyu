@@ -29,6 +29,8 @@ function makeFuyuZip({
   nodeApis = ["node:crypto"],
   provides = [`${name.slice(1).split("/")[0]}.clock/v1`],
   slots = ["island.page/v1"],
+  inject = { required: [], optional: [] },
+  permissions,
 } = {}) {
   const pkg = {
     name,
@@ -50,7 +52,8 @@ function makeFuyuZip({
       provides,
       replaces: [],
       slots,
-      inject: { required: [], optional: [] },
+      inject,
+      ...(permissions ? { permissions } : {}),
       commands: [],
       builtWith: "2.0.0",
     },
@@ -87,6 +90,7 @@ function makeIndexVersion({ name, version, repository, author, zipInfo, publishe
       replaces: fuyu.replaces,
       slots: fuyu.slots,
       inject: fuyu.inject,
+      ...(fuyu.permissions ? { permissions: fuyu.permissions } : {}),
       commands: [],
     },
     icon: { url: "https://market.example/icon.png", sha256: "b".repeat(64) },
@@ -132,7 +136,7 @@ test("market/v1 verifies signed index, enforces cooldown, installs, toggles, gat
     const authorKey = makeKey();
     const trust = { index: [indexKey.entry], revocation: [revokeKey.entry] };
 
-    const v100Zip = makeFuyuZip({ name: "@someone/clock", version: "1.0.0" });
+    const v100Zip = makeFuyuZip({ name: "@someone/clock", version: "1.0.0", inject: { required: ["clipboard/v1"], optional: ["system-context/v1"] }, permissions: ["system:read"] });
     const v110Zip = makeFuyuZip({ name: "@someone/clock", version: "1.1.0" });
     const freshOnlyZip = makeFuyuZip({
       name: "@fuyu/pomodoro",
@@ -246,6 +250,9 @@ test("market/v1 verifies signed index, enforces cooldown, installs, toggles, gat
     assert.equal(clockCatalog.manual.fresh, true);
     assert.deepEqual(clockCatalog.install.confirmation.network, ["api.clock.example"]);
     assert.deepEqual(clockCatalog.install.confirmation.nodeApis, ["node:crypto"]);
+    assert.deepEqual(clockCatalog.install.confirmation.inject, { required: ["clipboard/v1"], optional: ["system-context/v1"] });
+    assert.deepEqual(clockCatalog.install.confirmation.permissions, ["system:read"]);
+    assert.deepEqual(clockCatalog.manual.confirmation.permissions, []);
 
     const pomoCatalog = refreshed.plugins.find((p) => p.name === "@fuyu/pomodoro");
     assert.equal(pomoCatalog.official, true);

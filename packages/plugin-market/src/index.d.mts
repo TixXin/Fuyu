@@ -37,6 +37,7 @@ export type ManifestSummary = {
   readonly nodeApis: readonly string[];
   readonly network: readonly string[];
   readonly inject: { readonly required: readonly string[]; readonly optional: readonly string[] };
+  readonly permissions?: readonly string[];
   readonly provides: readonly string[];
   readonly replaces: readonly string[];
   readonly slots: readonly string[];
