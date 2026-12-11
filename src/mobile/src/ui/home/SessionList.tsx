@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { useRpc } from "../../core/useRpc.ts";
 import { useText } from "../../i18n/useText.ts";
@@ -10,8 +10,20 @@ import { Icon } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import { useAgo } from "../useAgo.ts";
 import { groupSessions, pendingBySession } from "./sessionGroups.ts";
+import { pendingFromSessions, replyLine, runningMinutes } from "./sessionMeta.ts";
 
-export type SessionEntry = { key: string; provider: string; sessionId: string; title: string | null; cwd: string | null; light: string; updatedAt: number; remoteHost: string | null };
+export type SessionEntry = { key: string; provider: string; sessionId: string; title: string | null; cwd: string | null; light: string; updatedAt: number; remoteHost: string | null; lastReply?: string; turnStartedAt?: number; pendingApprovals?: number };
+
+const CLOCK_MS = 30_000;
+
+function useClock(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), CLOCK_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
 
 function stateColor(light: string, palette: Palette): string {
   if (light === "needs" || light === "yourTurn") return palette.wait;
@@ -24,8 +36,10 @@ export function SessionList({ palette, online }: { palette: Palette; online: boo
   const t = useText();
   const ago = useAgo();
   const list = useRpc<{ sessions?: SessionEntry[] }>("agents.sessions", undefined, ["agents.changed"]);
-  const { approvals } = useApprovals();
-  const pending = useMemo(() => pendingBySession(approvals), [approvals]);
+  const { list: approvalList, approvals } = useApprovals();
+  const now = useClock();
+  const approvalsKnown = approvalList.data !== null;
+  const pending = useMemo(() => (approvalsKnown ? pendingBySession(approvals) : pendingFromSessions(list.data?.sessions ?? [])), [approvalsKnown, approvals, list.data]);
   const sections = useMemo(() => (list.data ? groupSessions(list.data.sessions ?? [], pending) : null), [list.data, pending]);
 
   if (sections === null) {
@@ -47,6 +61,9 @@ export function SessionList({ palette, online }: { palette: Palette; online: boo
         const waiting = pending.get(item.sessionId) ?? 0;
         const light = waiting > 0 ? "needs" : item.light;
         const state = lightKey(light);
+        const minutes = waiting > 0 ? null : runningMinutes({ light, turnStartedAt: item.turnStartedAt }, now);
+        const stateText = minutes === null ? (state ? t(state) : null) : t("sessionsRunningFor", { n: minutes });
+        const reply = replyLine(item);
         const open = () => router.push({ pathname: "/session", params: { provider: item.provider, sessionId: item.sessionId, title, light } });
         return (
           <Pressable
@@ -60,9 +77,14 @@ export function SessionList({ palette, online }: { palette: Palette; online: boo
                 {title}
               </Text>
               <Text numberOfLines={1} style={[styles.meta, { color: palette.textMuted }]}>
-                {state ? <Text style={[styles.state, { color: stateColor(light, palette) }]}>{t(state)} · </Text> : null}
+                {stateText ? <Text style={[styles.state, { color: stateColor(light, palette) }]}>{stateText} · </Text> : null}
                 {place}
               </Text>
+              {reply ? (
+                <Text numberOfLines={1} style={[styles.reply, { color: palette.textMuted }]}>
+                  {reply}
+                </Text>
+              ) : null}
             </View>
             {waiting > 0 ? (
               <View style={[styles.badge, { backgroundColor: palette.wait }]}>
@@ -90,6 +112,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: "600" },
   meta: { fontSize: 12.5, marginTop: 2 },
   state: { fontWeight: "700" },
+  reply: { fontSize: 13, marginTop: 3 },
   time: { fontSize: 12 },
   badge: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, maxWidth: 110 },
   badgeText: { fontSize: 11.5, fontWeight: "700", color: "#ffffff" },

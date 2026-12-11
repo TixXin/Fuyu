@@ -2,6 +2,8 @@ import type { Context } from "@fuyu/plugin-base";
 import { agentsControlV1, agentsTranscriptV1, agentsV1, appearanceV1, approvalsV1, systemControlV1, todosV1 } from "@fuyu/plugin-services";
 import type { DesktopGateway, Handler } from "../../../../../packages/mobile-client/src/index.mjs";
 import { bool, integer, sessionRef, text, type BridgeConfig } from "./model.ts";
+import { withPendingApprovals } from "./sessionCounts.ts";
+import { toolOutputLimit } from "./toolOutput.ts";
 
 export const BRIDGE_VERSION = 1;
 
@@ -91,13 +93,21 @@ export function createHandlers(services: BridgeServices, fanout: TranscriptFanou
       keepAwake: config().keepAwake,
       methods: Object.keys(handlers).sort(),
     }),
-    "agents.sessions": () => services.agents.sessions(),
+    "agents.sessions": async () => {
+      const [answer, pending] = await Promise.all([services.agents.sessions(), services.approvals.list().catch(() => null)]);
+      return withPendingApprovals(answer, pending?.approvals ?? []);
+    },
     "appearance.get": () => services.appearance.get(),
     "transcript.tail": (params: Params) => {
       const ref = sessionRef(params);
       const limit = integer(params, "limit", 1, 200, true);
       const cursor = text(params, "cursor", 512, true);
       return services.transcript.tail({ ...ref, ...(limit === undefined ? {} : { limit }), ...(cursor === undefined ? {} : { cursor }) });
+    },
+    "transcript.toolOutput": (params: Params, { session }) => {
+      const callId = text(params, "callId", 200) as string;
+      const maxBytes = toolOutputLimit(session.link.kind, integer(params, "maxBytes", 1, 1024 * 1024, true));
+      return services.transcript.toolOutput({ ...sessionRef(params), callId, maxBytes });
     },
     "transcript.subscribe": (params: Params, { deviceId }) => fanout.subscribe(deviceId, sessionRef(params), text(params, "cursor", 512, true)),
     "transcript.unsubscribe": (params: Params, { deviceId }) => fanout.unsubscribe(deviceId, sessionRef(params)),
@@ -140,8 +150,14 @@ export function forwardEvents(services: BridgeServices, gateway: DesktopGateway,
   const send = (event: string) => (data: unknown) => void gateway.emit(event, data);
   return [
     services.agents.on("changed", send("agents.changed")),
-    services.approvals.on("arrived", send("approvals.arrived")),
-    services.approvals.on("closed", send("approvals.closed")),
+    services.approvals.on("arrived", (data) => {
+      void gateway.emit("approvals.arrived", data);
+      void gateway.emit("agents.changed", { approvals: true });
+    }),
+    services.approvals.on("closed", (data) => {
+      void gateway.emit("approvals.closed", data);
+      void gateway.emit("agents.changed", { approvals: true });
+    }),
     services.todos.on("changed", send("todos.changed")),
     services.appearance.on("changed", send("appearance.changed")),
     services.transcript.on("appended", (data) => {

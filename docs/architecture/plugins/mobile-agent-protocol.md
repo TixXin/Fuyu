@@ -1,0 +1,44 @@
+# 手机远控：AI 代理会话的协议（E113.17）
+
+手机经手机桥（`@fuyu/mobile-bridge`）看电脑上的 AI 代理会话。这里记手机能调的方法和每个字段的意思；网关、配对、加密见 [mobile-surface.md](mobile-surface.md) 和 [E113 方案](../../research/agent/orca-mobile-connection.md)，界面调研见 [mobile-agent-session-ui.md](../../research/product/mobile-agent-session-ui.md)。
+
+**兼容规则**：新字段一律可选，拿不到就不出现（不写 `null`）。老手机不认识的字段直接忽略；新手机遇到老电脑时，字段都不在，界面照旧显示。
+
+## 会话列表：`agents.sessions`
+
+返回 `{ sessions, others }`，和桌面的 `agents/v1` `sessions()` 一样（见 [v3-services.md](v3-services.md)「agents/v1」），手机桥另外按会话数了待审批。每项：
+
+| 字段 | 类型 | 说明 | 从哪来 |
+|---|---|---|---|
+| `key`、`provider`、`sessionId`、`title`、`cwd`、`phase`、`light`、`updatedAt`、`remoteHost`、`listed`、`unseen`、`compacting?` | | 原有字段，含义不变 | 桌面 `agents/v1` |
+| `lastReply?` | string | 最后一条助手回复，压成一行，最多 120 个字符（超出时第 120 个字是 `…`） | 桌面扫描会话时算的最后一条回复（Rust `last_message`，原本截到 200 字） |
+| `turnStartedAt?` | number（毫秒） | 当前这一轮（没在跑时是上一轮）开始的时间，即最后一条用户消息的时间 | Rust `turn_started_at`；大多数代理都有，第三方来源可以自己给 |
+| `pendingApprovals?` | number | 这个会话等你处理的审批数，没有时不出现 | 手机桥把 `approvals/v1` 的 `list()` 按 `(agent, sessionId)` 分组数出来；读不到审批时不给 |
+
+手机上「运行 N 分钟」只在 `light` 是 `working` 且有 `turnStartedAt` 时显示，不足一分钟算 1 分钟。
+
+**变化通知**：`lastReply`、`turnStartedAt` 变了算会话变化，照常推 `agents.changed`（Rust 的 `SessionDigest` 和宿主 `changeKey` 都带上了这两个字段）。审批到达或结束时，手机桥除了 `approvals.arrived` / `approvals.closed`，再推一条 `agents.changed`（`{ approvals: true }`），手机据此重读列表、刷新待审批数。
+
+**没给的：改动行数。** 桌面端只读分支和未推送数（`git_state.rs`），没有 diff 统计；按会话目录跑 `git diff` 会把同一仓库里别的会话、手工改动都算进来，数字不对应这个会话，所以不给。以后能从会话记录按轮累计（例如 Claude Code 每次改文件的行级补丁）时再加 `changedLines?`。
+
+## 会话记录里的工具调用：`transcript.tail` / `transcript.appended`
+
+消息格式和桌面 `agents.transcript/v1` 一样，块的新字段都是可选的（字段来源见 [services-and-slots.md](../../plugins/services-and-slots.md)「agents.transcript/v1」）：
+
+| 块 | 字段 | 说明 |
+|---|---|---|
+| `toolUse` | `edit?: { path, oldText?, newText?, patch? }` | 改文件的调用：Claude 的 Edit / MultiEdit（多处改动用 `\n…\n` 连起来）/ Write（只有 `newText`），Codex 的 apply_patch（只有 `patch`）。每段最多 2 KB |
+| `toolResult` | `exitCode?`、`durationMs?` | 命令的退出码和耗时 |
+| `toolResult` | `added?`、`removed?` | 这次改动加减的行数；手机工具卡上的 +N −M 优先用它，没有时才从输入里猜 |
+
+Codex 的命令、改文件事件和调用之间没有共用的编号，只在同一时间只有一个调用在跑时才配上；几个调用并行时宁可不给。其他代理（Antigravity、DeepSeek、WorkBuddy、Cursor）的记录里没有这些信息，不给。
+
+## 取完整输出：`transcript.toolOutput`
+
+参数 `{ provider, sessionId, callId, maxBytes? }`，只读。返回 `{ provider, sessionId, callId, found, output, totalBytes, truncated }`。`toolResult.truncated` 为真时手机可以调它把整段取回来。手机桥按链路封顶：局域网 / Tailscale 最多 256 KB，中继最多 32 KB，手机要得再多也按这个给。电脑端从会话文件里按 `callId` 找最后一条结果，目前支持 Claude 和 Codex，找不到时 `found: false`。老版浮屿没有这个方法，调了会报错。
+
+手机界面这一版只用到列表行（摘要、运行 N 分钟、待批数）和工具卡的 +N −M；「取完整输出」按钮、改动汇总卡和完整 diff 页要等设计稿。
+
+## 类型
+
+手机和手机桥共用的类型在 `packages/mobile-client/src/protocol.d.mts`（从 `mobile-client` 的入口导出），桌面那份由 Rust 生成（`packages/plugin-services/src/generated/rust.d.mts`）。

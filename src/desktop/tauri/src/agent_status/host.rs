@@ -45,6 +45,12 @@ pub(crate) struct AgentSessionEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     compacting: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    last_reply: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "number"))]
+    turn_started_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -129,6 +135,8 @@ struct SessionDigest {
     remote_host: Option<String>,
     listed: bool,
     compacting: Option<bool>,
+    last_reply: Option<String>,
+    turn_started_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -225,22 +233,22 @@ fn light(session: &AgentSessionSummary) -> &'static str {
     }
 }
 
-fn entry(session: AgentSessionSummary) -> AgentSessionEntry {
-    let light = light(&session).to_owned();
-    AgentSessionEntry {
-        key: format!("{}:{}", session.provider, session.session_id),
-        provider: session.provider.to_owned(),
-        session_id: session.session_id,
-        title: session.title,
-        cwd: session.cwd,
-        phase: session.phase.to_owned(),
-        light,
-        updated_at: session.updated_at,
-        remote_host: session.remote_host,
-        listed: !session.closed,
-        unseen: false,
-        compacting: session.compacting.then_some(true),
+const LAST_REPLY_CHARS: usize = 120;
+
+fn one_line(text: &str) -> Option<String> {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.is_empty() {
+        return None;
     }
+    if line.chars().count() <= LAST_REPLY_CHARS {
+        return Some(line);
+    }
+    let cut: String = line.chars().take(LAST_REPLY_CHARS - 1).collect();
+    Some(format!("{}…", cut.trim_end()))
+}
+
+fn entry(session: AgentSessionSummary) -> AgentSessionEntry {
+    entry_ref(&session)
 }
 
 fn entry_ref(session: &AgentSessionSummary) -> AgentSessionEntry {
@@ -258,6 +266,8 @@ fn entry_ref(session: &AgentSessionSummary) -> AgentSessionEntry {
         listed: !session.closed,
         unseen: false,
         compacting: session.compacting.then_some(true),
+        last_reply: session.last_message.as_deref().and_then(one_line),
+        turn_started_at: session.turn_started_at,
     }
 }
 
@@ -298,6 +308,8 @@ fn digest_of(answer: &AgentSessions) -> HostDigest {
                 remote_host: session.remote_host.clone(),
                 listed: session.listed,
                 compacting: session.compacting,
+                last_reply: session.last_reply.clone(),
+                turn_started_at: session.turn_started_at,
             })
             .collect(),
         others: answer

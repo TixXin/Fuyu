@@ -12,7 +12,14 @@ use crate::system::windows_home_dir;
 
 mod locate;
 mod parsers;
+mod tool_detail;
+mod tool_output;
 mod watch;
+
+pub(crate) use tool_detail::{ResultDetail, ToolEdit};
+pub(crate) use tool_output::ToolOutput;
+#[cfg(test)]
+use tool_output::tool_output_in;
 
 #[cfg(test)]
 mod tests;
@@ -44,6 +51,9 @@ pub(crate) enum TranscriptBlock {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(test, ts(optional))]
         input: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        edit: Option<ToolEdit>,
     },
     #[serde(rename_all = "camelCase")]
     ToolResult {
@@ -56,6 +66,8 @@ pub(crate) enum TranscriptBlock {
         output: String,
         is_error: bool,
         truncated: bool,
+        #[serde(flatten)]
+        detail: ResultDetail,
     },
     Approval {
         text: String,
@@ -471,6 +483,19 @@ fn tail_for_host(
         limit.map(|value| value as usize),
         cursor.as_deref(),
     )
+}
+
+#[host_service("agents.transcript.toolOutput")]
+fn tool_output_for_host(
+    provider: String,
+    session_id: String,
+    call_id: String,
+    max_bytes: Option<u32>,
+) -> Result<ToolOutput, ServeError> {
+    switched_on()?;
+    let (_, agent_dir) = dirs()?;
+    let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
+    tool_output::tool_output_in(&home_dir, &agent_dir, &provider, &session_id, &call_id, max_bytes.map(|value| value as usize))
 }
 
 #[host_service("agents.transcript.watch")]

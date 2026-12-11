@@ -3,6 +3,7 @@ export const sessionEn = {
   sessionsGroupRunning: "Running",
   sessionsGroupOther: "Others",
   sessionsPending: "{count} to approve",
+  sessionsRunningFor: "Running {n} min",
   stateNeeds: "Needs approval",
   stateYourTurn: "Your turn",
   stateWorking: "Running",

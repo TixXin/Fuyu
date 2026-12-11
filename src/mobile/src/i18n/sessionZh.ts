@@ -3,6 +3,7 @@ export const sessionZh = {
   sessionsGroupRunning: "运行中",
   sessionsGroupOther: "其他",
   sessionsPending: "{count} 个待批",
+  sessionsRunningFor: "运行 {n} 分钟",
   stateNeeds: "等你批准",
   stateYourTurn: "等你回复",
   stateWorking: "运行中",

@@ -232,7 +232,13 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
       setNote: async () => ({ date: "2026-12-10", note: "" }),
     });
     host.ctx.services.provide(agentsV1, {
-      sessions: async () => ({ sessions: [{ key: "claude:1", provider: "claude", sessionId: "s1", title: "E113", phase: "running" }], others: [] }),
+      sessions: async () => ({
+        sessions: [
+          { key: "claude:1", provider: "claude", sessionId: "s1", title: "E113", phase: "running", light: "working", lastReply: "Fixed the port release.", turnStartedAt: 1_000 },
+          { key: "codex:2", provider: "codex", sessionId: "s2", title: "Old", phase: "completed", light: "done" },
+        ],
+        others: [],
+      }),
       usage: async () => ({}),
       focus: async () => ({ ok: true }),
       remoteHosts: async () => ({ hosts: [] }),
@@ -241,9 +247,11 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
       tail: async (params) => ({ ...params, mode: "full", messages: [], nextCursor: null, hasMore: false }),
       subscribe: async () => ({ watching: true, subscriptions: 1 }),
       unsubscribe: async () => ({ watching: false, subscriptions: 0 }),
+      toolOutput: async (params) => ({ ...params, found: true, output: "all of it", totalBytes: 9, truncated: false }),
     });
-    host.ctx.services.provide(approvalsV1, {
-      list: async () => ({ approvals: [], at: 0 }),
+    const waitingApprovals = [{ id: 7, agent: "claude", sessionId: "s1" }, { id: 8, agent: "claude", sessionId: "s1" }, { id: 9, agent: "codex", sessionId: "s1" }];
+    const approvals = host.ctx.services.provide(approvalsV1, {
+      list: async () => ({ approvals: waitingApprovals, at: 0 }),
       decide: async (params) => {
         decided.push(params);
         return { accepted: true, id: params.id, decision: params.decision };
@@ -293,11 +301,20 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     appearance.emit("changed", { jellyfishStyle: "chunky", at: 2 });
     assert.deepEqual(await looked, { jellyfishStyle: "chunky", at: 2 });
     assert.equal((await phone.request("todos.list")).todos[0].title, "Ship E113.5");
-    assert.equal((await phone.request("agents.sessions")).sessions[0].sessionId, "s1");
+    const [busy, quiet] = (await phone.request("agents.sessions")).sessions;
+    assert.equal(busy.sessionId, "s1");
+    assert.deepEqual([busy.lastReply, busy.turnStartedAt, busy.pendingApprovals], ["Fixed the port release.", 1_000, 2], "approvals count by provider and session");
+    assert.deepEqual(Object.keys(quiet).sort(), ["key", "light", "phase", "provider", "sessionId", "title"], "a session with nothing new keeps the old shape");
+    const recount = new Promise((resolve) => phone.on("agents.changed", resolve));
+    approvals.emit("arrived", { id: 10, agent: "claude", sessionId: "s1" });
+    assert.deepEqual(await recount, { approvals: true });
     assert.deepEqual(await phone.request("approvals.decide", { id: 7, decision: "deny", message: "not now" }), { accepted: true, id: 7, decision: "deny" });
     assert.deepEqual(decided, [{ id: 7, decision: "deny", message: "not now" }]);
     await assert.rejects(phone.request("approvals.decide", { id: 7, decision: "maybe" }), (error) => error.code === "BAD_PARAMS");
     await assert.rejects(phone.request("transcript.tail", { provider: "claude" }), (error) => error.code === "BAD_PARAMS");
+    const whole = await phone.request("transcript.toolOutput", { provider: "claude", sessionId: "s1", callId: "toolu_1", maxBytes: 1024 * 1024 });
+    assert.deepEqual([whole.output, whole.maxBytes], ["all of it", 256 * 1024], "a LAN phone gets at most 256 KiB however much it asks for");
+    await assert.rejects(phone.request("transcript.toolOutput", { provider: "claude", sessionId: "s1" }), (error) => error.code === "BAD_PARAMS");
 
     assert.ok(await until(async () => (await call("state")).devices[0]?.link === "lan"));
     assert.ok(await until(() => awake.at(-1) === true));

@@ -113,6 +113,32 @@ fn only_a_compacting_session_carries_the_flag() {
 }
 
 #[test]
+fn a_session_entry_carries_a_one_line_reply_and_the_turn_start_only_when_known() {
+    let bare = serde_json::to_value(entry(summary("running"))).unwrap_or_default();
+    assert!(bare.get("lastReply").is_none());
+    assert!(bare.get("turnStartedAt").is_none());
+    let long = format!("Done.\n\n  Fixed   the {}", "x".repeat(300));
+    let told = entry(AgentSessionSummary { last_message: Some(long), turn_started_at: Some(1_700_000_000_000), ..summary("running") });
+    let reply = told.last_reply.clone().unwrap_or_default();
+    assert!(reply.starts_with("Done. Fixed the x"));
+    assert_eq!(reply.chars().count(), LAST_REPLY_CHARS);
+    assert!(reply.ends_with('…'));
+    assert_eq!(told.turn_started_at, Some(1_700_000_000_000));
+    assert_eq!(entry(AgentSessionSummary { last_message: Some("  \n ".into()), ..summary("completed") }).last_reply, None);
+    assert_eq!(one_line("短回复"), Some("短回复".into()));
+}
+
+#[test]
+fn a_new_reply_or_turn_counts_as_a_change_for_the_phone() {
+    let mut seen = None;
+    let at = |reply: &str, started: i64| AgentSessions { sessions: vec![entry(AgentSessionSummary { last_message: Some(reply.into()), turn_started_at: Some(started), ..summary("completed") })], others: vec![] };
+    assert!(!record_change(&mut seen, digest_of(&at("one", 1))));
+    assert!(record_change(&mut seen, digest_of(&at("two", 1))));
+    assert!(record_change(&mut seen, digest_of(&at("two", 2))));
+    assert!(!record_change(&mut seen, digest_of(&at("two", 2))));
+}
+
+#[test]
 fn the_light_matches_the_agent_page() {
     let lit = |phase, marker, asks, background| light(&AgentSessionSummary { reply_marker: marker, reply_asks: asks, background_tasks: background, ..summary(phase) });
     assert_eq!(lit("waiting", None, false, 0), "needs");

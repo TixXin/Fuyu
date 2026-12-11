@@ -1,7 +1,7 @@
 import type { ServiceDefinition } from "../define.mjs";
-import type { TranscriptBlock, TranscriptMessage, TranscriptTail, TranscriptWatch } from "../generated/rust.mjs";
+import type { ToolOutput, TranscriptBlock, TranscriptMessage, TranscriptTail, TranscriptWatch } from "../generated/rust.mjs";
 
-export type { TranscriptBlock, TranscriptMessage, TranscriptTail, TranscriptWatch } from "../generated/rust.mjs";
+export type { ToolEdit, ToolOutput, TranscriptBlock, TranscriptMessage, TranscriptTail, TranscriptWatch } from "../generated/rust.mjs";
 
 export type TranscriptTailParams = {
   provider: string;
@@ -21,6 +21,13 @@ export type TranscriptUnsubscribeParams = {
   sessionId: string;
 };
 
+export type TranscriptToolOutputParams = {
+  provider: string;
+  sessionId: string;
+  callId: string;
+  maxBytes?: number;
+};
+
 export type TranscriptAppendedEvent = {
   provider: string;
   sessionId: string;
@@ -32,6 +39,7 @@ export type AgentsTranscriptMethods = {
   tail(params: TranscriptTailParams): TranscriptTail;
   subscribe(params: TranscriptSubscribeParams): TranscriptWatch;
   unsubscribe(params: TranscriptUnsubscribeParams): TranscriptWatch;
+  toolOutput(params: TranscriptToolOutputParams): ToolOutput;
 };
 
 export type AgentsTranscriptEvents = {

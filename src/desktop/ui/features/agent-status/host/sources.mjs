@@ -4,6 +4,16 @@ const isObject = (value) => typeof value === "object" && value !== null && !Arra
 const text = (value) => (typeof value === "string" && value.length > 0 ? value : null);
 const number = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
 
+const REPLY_CHARS = 120;
+
+function oneLine(value) {
+  if (typeof value !== "string") return null;
+  const line = value.split(/\s+/).filter(Boolean).join(" ");
+  if (!line) return null;
+  const chars = Array.from(line);
+  return chars.length <= REPLY_CHARS ? line : `${chars.slice(0, REPLY_CHARS - 1).join("").trimEnd()}…`;
+}
+
 function sourceError(code, message, data) {
   return Object.assign(new Error(message), { code, ...(data ? { data } : {}) });
 }
@@ -24,6 +34,8 @@ export function normalizeSessionEntry(session, fallbackProvider = "") {
     listed: session?.listed !== false,
     unseen: session?.unseen === true,
     ...(session?.compacting === true ? { compacting: true } : {}),
+    ...(oneLine(session?.lastReply ?? session?.lastMessage) ? { lastReply: oneLine(session?.lastReply ?? session?.lastMessage) } : {}),
+    ...(number(session?.turnStartedAt) !== null ? { turnStartedAt: session.turnStartedAt } : {}),
   };
 }
 
