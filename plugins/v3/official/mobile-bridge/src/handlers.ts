@@ -81,8 +81,9 @@ export class TranscriptFanout {
   }
 }
 
-export function createHandlers(services: BridgeServices, fanout: TranscriptFanout, config: () => BridgeConfig, desktopName: () => string): Record<string, Handler> {
+export function createHandlers(services: BridgeServices, fanout: TranscriptFanout, config: () => BridgeConfig, desktopName: () => string, extra: Record<string, Handler> = {}): Record<string, Handler> {
   const handlers: Record<string, Handler> = {
+    ...extra,
     "desktop.about": () => ({
       name: desktopName(),
       protocol: BRIDGE_VERSION,

@@ -1,11 +1,14 @@
 import { hostname } from "node:os";
 import type { Context } from "@fuyu/plugin-base";
-import { secretsV1 } from "@fuyu/plugin-services";
+import { clipboardV1, mobileGrantsV1, secretsV1 } from "@fuyu/plugin-services";
 import { fingerprint, PAIRING_TTL_MS, type PairedDevice } from "../../../../../packages/mobile-client/src/index.mjs";
+import { clipboardSurface, forwardClipboard, type ClipboardClient } from "./clipboardSurface.ts";
 import { bridgeServices } from "./handlers.ts";
 import { METHODS, TOPICS, normalizeConfig, type BridgeConfig, type BridgeState } from "./model.ts";
+import { provideFuyuMobile } from "./mobileService.ts";
 import { createPairPrompt } from "./pairPrompt.ts";
 import { startRuntime, type Runtime } from "./runtime.ts";
+import { SurfaceHub, type GrantsClient } from "./surfaces.ts";
 import { ensureIdentity, readBook, readConfig, SECRET_ACCESS_CODE, writeBook, writeConfig, type SecretStore } from "./store.ts";
 
 export const name = "@fuyu/mobile-bridge";
@@ -21,6 +24,8 @@ export const inject = {
   "todos/v1": { required: false },
   "system-control/v1": { required: false },
   "appearance/v1": { required: false },
+  "clipboard/v1": { required: false },
+  "mobile-grants/v1": { required: false },
 };
 
 const RESTART_KEYS: (keyof BridgeConfig)[] = ["enabled", "port", "lan", "discoverable", "relayMode", "relayUrl"];
@@ -32,6 +37,10 @@ function errorCode(error: unknown): string {
 
 export function apply(ctx: Context) {
   const services = bridgeServices(ctx);
+  const hub = new SurfaceHub(ctx.services.get(mobileGrantsV1) as unknown as GrantsClient);
+  const clipboard = ctx.services.get(clipboardV1) as unknown as ClipboardClient;
+  hub.addBuiltin(clipboardSurface(clipboard));
+  provideFuyuMobile(ctx, hub);
   const secrets = ctx.services.get(secretsV1) as unknown as SecretStore;
   let config = readConfig(ctx.dataDir);
   const book = readBook(ctx.dataDir);
@@ -99,6 +108,7 @@ export function apply(ctx: Context) {
       desktopName,
       accessCode,
       services,
+      hub,
       saveDevices,
       askToPair: (request) => prompt.ask(request),
       changed: publish,
@@ -188,7 +198,13 @@ export function apply(ctx: Context) {
     return snapshot();
   });
 
+  const offClipboard = forwardClipboard(clipboard, hub);
+  const offGrants = hub.grants?.on("changed", ({ grants }) => hub.setGrants(grants));
+  void hub.refreshGrants().catch(() => undefined);
+
   ctx.effect(() => () => {
+    void offClipboard();
+    void offGrants?.();
     void stop();
   });
 

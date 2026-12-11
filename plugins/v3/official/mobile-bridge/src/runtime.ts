@@ -2,6 +2,7 @@ import { connectDesktopRelay, DesktopGateway, encodePairing, type DeviceStatus, 
 import { localEndpoints, startAnnouncer, startDirectServer, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
 import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
 import { relayActive, type BridgeConfig } from "./model.ts";
+import type { SurfaceHub } from "./surfaces.ts";
 
 export interface RuntimeOptions {
   identity: Identity;
@@ -12,6 +13,7 @@ export interface RuntimeOptions {
   desktopName: () => string;
   accessCode: string | null;
   services: BridgeServices;
+  hub: SurfaceHub;
   host?: string;
   saveDevices(devices: PairedDevice[]): void;
   askToPair(request: PairRequest): Promise<boolean>;
@@ -42,7 +44,7 @@ export class BridgeStartError extends Error {
 }
 
 export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
-  const { services, config } = options;
+  const { services, config, hub } = options;
   const fanout = new TranscriptFanout(services);
   let relayStatus: RelayStatus | null = null;
   let awake = false;
@@ -65,13 +67,15 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     identity: options.identity,
     desktop: { id: options.desktopId, name: options.desktopName() },
     devices: options.devices,
-    handlers: createHandlers(services, fanout, config, options.desktopName),
+    handlers: createHandlers(services, fanout, config, options.desktopName, hub.handlers()),
     welcome: () => ({ endpoints: { ...endpoints(), relay: relayEndpoint() } }),
     onDevicesChanged: (list) => options.saveDevices(list),
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
     onSessionsChanged: () => {
       syncKeepAwake();
-      void fanout.keepOnly(new Set(gateway.activeSessions().map((session) => session.deviceId)));
+      const active = new Set(gateway.activeSessions().map((session) => session.deviceId));
+      void fanout.keepOnly(active);
+      hub.keepOnly(active);
       options.changed();
     },
   });
@@ -113,6 +117,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     : null;
 
   const offs = forwardEvents(services, gateway, fanout);
+  hub.gateway = gateway;
 
   return {
     gateway,
@@ -139,6 +144,8 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     syncKeepAwake,
     async stop() {
       gateway.cancelPairing();
+      if (hub.gateway === gateway) hub.gateway = null;
+      hub.keepOnly(new Set());
       await Promise.all(offs.map((off) => Promise.resolve(off()).catch(() => undefined)));
       relay?.close();
       await announcer?.close().catch(() => undefined);

@@ -1,5 +1,15 @@
 # 更新记录 · Changelog
 
+## 0.4.0
+
+- 插件可以上手机：网关新增通用通道 `surfaces.list / call / subscribe / unsubscribe` 和事件 `surfaces.changed`。手机调用前，电脑先按设置里「哪些插件能上手机」的授权查档位（只读、可写、能控制电脑），超出清单声明的方法一律拒绝，可写和能控制电脑的调用会限速并记下来。
+- 剪贴板第一个上手机：看复制历史（密码、验证码等敏感条目整条不传）、把文字发到电脑剪贴板、直接粘到电脑当前光标处；默认关，要在电脑设置里打开。
+- 新服务 `fuyu.mobile/v1`：第三方插件在清单 `fuyu.mobile` 里声明面板后，用 `register` 登记卡片、`call` 事件接手机的调用、`respond` 回结果（15 秒内）、`publish` 推更新。需要浮屿 0.3.17-beta.5 起。
+
+- Plugins can reach the phone: the gateway gains the general `surfaces.list / call / subscribe / unsubscribe` methods and the `surfaces.changed` event. Before each phone call the computer checks the level the user allowed in Settings (read, write, control); methods the manifest does not declare are refused, and write and control calls are rate limited and logged.
+- The clipboard comes first: read the copy history (sensitive entries such as passwords and codes are never sent), send text to the computer's clipboard, or paste it at the computer's cursor. Off by default; turn it on in the computer's settings.
+- New service `fuyu.mobile/v1`: a plugin that declares panels under `fuyu.mobile` registers a card with `register`, takes phone calls from the `call` event, answers with `respond` within 15 seconds and pushes updates with `publish`. Needs Fuyu 0.3.17-beta.5 or later.
+
 ## 0.3.0
 
 - 同一 Wi‑Fi 下的手机能自己找到这台电脑：电脑用 mDNS 回答手机的查找，手机点「连接」后岛上弹出确认，两边显示同一个 6 位核对码再点允许，不用扫码。设置里可以关掉「让同一 Wi‑Fi 下的手机找到这台电脑」。

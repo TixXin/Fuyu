@@ -48,6 +48,14 @@
 - `surfaces.subscribe({ surface })` / `unsubscribe`：手机打开某个面板时才订阅它的事件，没人看时不推。
 - 事件 `surfaces.changed`：面板的数据变了（例如剪贴板新复制了一条）。
 
+落地后的格式（`mobile-bridge` 0.4.0，`src/surfaces.ts`）：
+
+- 面板用 `{ plugin, surface }` 两个字段定位：内置的 `plugin` 是 `builtin:<名字>`（如 `builtin:clipboard`、`surface` 为 `clipboard`），第三方是插件包名加清单里的面板 `id`。
+- `surfaces.list()` 返回 `{ surfaces: [{ plugin, surface, title, card, methods: [{ name, level }], events, allowed: { read, write, control } }] }`。没授权的也列出，手机据 `allowed` 画灰；第三方插件要在运行中登记过才出现。
+- `surfaces.call({ plugin, surface, method, params? })` 的错误码：`UNKNOWN_SURFACE`（没有这个面板）、`NOT_DECLARED`（方法不在清单或适配器里）、`NOT_GRANTED`（这一档没授权）、`RATE_LIMITED`、`TIMEOUT`（插件 15 秒没回）、`UNAVAILABLE`（授权关口或插件不在），插件自己 `respond` 的错误码原样转发。
+- 订阅也要只读档；`surfaces.changed` 有两种：`{ plugin, surface, event, data }`（只发给订阅了这个面板且插件仍有只读授权的手机）和 `{ list: true }`（面板登记、撤销或授权变了，手机重新 `surfaces.list`）。
+- 剪贴板适配器：`history`（只读，带 `masked` 的条目整条不传，`hidden` 给出被跳过的条数）、`copyText`（可写）、`pasteText`（控制）；事件 `captured` 只带 `{ id, copiedAt, bytes }`，敏感条目不发。`clipboard/v1` 的历史条目为此加了 `masked` 字段。
+
 内置功能（剪贴板、音乐、系统、计时器、文件中转、动作、日历）由 `mobile-bridge` 自带的适配器直接调用对应服务，不需要那些插件改代码。现在 `handlers.ts` 里待办那一套手写接口，之后也可以搬成一个适配器，但不急，搬迁和改写分开提交。
 
 ### 2. 第三方插件怎么上手机
