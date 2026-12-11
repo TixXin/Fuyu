@@ -15,7 +15,7 @@ export type PointerMonitorNoticeController = {
 };
 
 export function usePointerMonitorNotice(): PointerMonitorNoticeController {
-  const copy = useTranslation().settings.pluginHost.pointerGrant;
+  const copy = useTranslation().island.pointerMonitor;
   const [watchers, setWatchers] = useState<ActivePointerWatcher[]>([]);
 
   useEffect(() => {
@@ -53,7 +53,7 @@ export function usePointerMonitorNotice(): PointerMonitorNoticeController {
   const names = watchers.map((item) => item.pluginId).join(", ");
   return {
     active,
-    text: active ? copy.islandActive(names) : null,
+    text: active ? copy.active(names) : null,
     stopAll,
   };
 }

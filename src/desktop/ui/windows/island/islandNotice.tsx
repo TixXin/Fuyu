@@ -116,7 +116,7 @@ function PointerMonitorContent({ pointerMonitor }: NoticeSources) {
 }
 
 function PointerMonitorButtons({ pointerMonitor }: NoticeSources) {
-  const copy = useTranslation().settings.pluginHost.pointerGrant;
+  const copy = useTranslation().island.pointerMonitor;
   if (!pointerMonitor?.active) return null;
   const stop = (run: () => void) => (event: { stopPropagation: () => void }) => {
     event.stopPropagation();
@@ -128,8 +128,8 @@ function PointerMonitorButtons({ pointerMonitor }: NoticeSources) {
         className="first-hint__action"
         type="button"
         data-action="open-pointer-settings"
-        aria-label={copy.islandOpenSettingsAria}
-        title={copy.islandOpenSettingsAria}
+        aria-label={copy.openSettingsAria}
+        title={copy.openSettingsAria}
         onClick={stop(() => openSettingsWindow("pluginsV3"))}
       >
         <ArrowUpRight size={13} strokeWidth={2} aria-hidden="true" />
@@ -138,8 +138,8 @@ function PointerMonitorButtons({ pointerMonitor }: NoticeSources) {
         className="first-hint__action"
         type="button"
         data-action="stop-pointer-monitor"
-        aria-label={copy.islandStopAria}
-        title={copy.islandStopAria}
+        aria-label={copy.stopAria}
+        title={copy.stopAria}
         onClick={stop(pointerMonitor.stopAll)}
       >
         <ShieldOff size={13} strokeWidth={2} aria-hidden="true" />

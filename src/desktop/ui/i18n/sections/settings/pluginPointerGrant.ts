@@ -12,9 +12,6 @@ export type PluginPointerGrantText = {
   cancel: string;
   auditHeading: string;
   auditEmpty: string;
-  islandActive: (names: string) => string;
-  islandStopAria: string;
-  islandOpenSettingsAria: string;
   outcomes: {
     succeeded: string;
     denied: string;
@@ -40,9 +37,6 @@ export const zhPointerGrant: PluginPointerGrantText = {
   cancel: "取消",
   auditHeading: "最近鼠标监听记录",
   auditEmpty: "本次运行暂无鼠标监听授权或拦截记录。",
-  islandActive: (names) => `插件正在监听鼠标：${names}`,
-  islandStopAria: "停止并撤销该插件鼠标监听权限",
-  islandOpenSettingsAria: "打开插件权限设置",
   outcomes: {
     succeeded: "已生效",
     denied: "未授权已拦截",
@@ -74,9 +68,6 @@ export const enPointerGrant: PluginPointerGrantText = {
   cancel: "Cancel",
   auditHeading: "Recent pointer monitor activity",
   auditEmpty: "No pointer monitor grant or block events recorded in this session.",
-  islandActive: (names) => `Pointer monitored by: ${names}`,
-  islandStopAria: "Stop and revoke pointer monitor access",
-  islandOpenSettingsAria: "Open plugin permission settings",
   outcomes: {
     succeeded: "Active",
     denied: "Blocked (not granted)",
