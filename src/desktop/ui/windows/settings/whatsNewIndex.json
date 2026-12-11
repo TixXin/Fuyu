@@ -590,6 +590,18 @@
       }
     },
     {
+      "page": "pluginsV3",
+      "since": "next",
+      "zh-CN": {
+        "group": "系统右键与打开方式",
+        "title": "让插件处理系统里的文件"
+      },
+      "en": {
+        "group": "System context menu and Open with",
+        "title": "Let plugins handle files from the system"
+      }
+    },
+    {
       "page": "generalApi",
       "since": "0.3.15-beta.3",
       "zh-CN": {
@@ -635,18 +647,6 @@
       "en": {
         "group": "Help",
         "title": "Fuyu's usage"
-      }
-    },
-    {
-      "page": "pluginsV3",
-      "since": "next",
-      "zh-CN": {
-        "group": "系统右键与打开方式",
-        "title": "让插件处理系统里的文件"
-      },
-      "en": {
-        "group": "System context menu and Open with",
-        "title": "Let plugins handle files from the system"
       }
     }
   ]

@@ -49,12 +49,14 @@ const check = (condition: unknown, message: string) => {
 const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 const text = (element: Element | null | undefined) => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
 const LONG_FOOTNOTE = 100;
+const PAGE_LOAD_MS = 1500;
 const categories = () => [...document.querySelectorAll<HTMLElement>(".settings-sidebar__item[data-category]")].map((item) => item.dataset.category!);
 const openPage = async (category: string) => {
   const page = category as SettingsCategory;
   await act(async () => { document.querySelector<HTMLButtonElement>(`.settings-sidebar__item[data-category='${sidebarItemOf(page)}']`)!.click(); });
   if (entryOf(page)) await act(async () => { document.querySelector<HTMLButtonElement>(`.settings-tabs__tab[data-tab='${page}']`)!.click(); });
   await wait(60);
+  for (let spent = 0; spent < PAGE_LOAD_MS && !document.querySelector(".editor-panel .settings-row"); spent += 60) await wait(60);
 };
 const allPages = async () => {
   const pages: string[] = [];
