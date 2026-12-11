@@ -343,7 +343,7 @@ ctx.slots.add("island.overlay/v1", { id: "done-bubble", component: DoneBubble })
 
 ### 插槽主题变量（`SLOT_THEME`）
 
-插件的窗口界面包裹在 `.plugin-slot` 主题容器中，使用下列 14 个设计令牌即可同时适配深色岛与浅色岛（真值表与 CSS 见仓内 `@fuyu/plugin-base/tokens` 和 `@fuyu/plugin-base/client/tokens.css`，令牌名单同时经 `fuyu-plugin/protocol` 的 `SLOT_THEME`、`PLUGIN_THEME_TOKENS`、`pluginTokensCss` 导出）：
+插件的窗口界面包裹在 `.plugin-slot` 主题容器中，使用下列 36 个设计令牌即可同时适配深色岛与浅色岛（真值表与 CSS 见仓内 `@fuyu/plugin-base/tokens` 和 `@fuyu/plugin-base/client/tokens.css`，令牌名单同时经 `fuyu-plugin/protocol` 的 `SLOT_THEME`、`PLUGIN_THEME_TOKENS`、`pluginTokensCss` 导出）：
 
 - **文字**：`--fuyu-plugin-text`、`--fuyu-plugin-text-secondary`、`--fuyu-plugin-text-muted`
 - **表面与边框**：`--fuyu-plugin-surface`、`--fuyu-plugin-surface-hover`、`--fuyu-plugin-border`
@@ -354,6 +354,13 @@ ctx.slots.add("island.overlay/v1", { id: "done-bubble", component: DoneBubble })
   - `--fuyu-plugin-danger`（错误、危险、超限：深色岛为浅红，浅色岛为深红）
   - `--fuyu-plugin-info`（信息、运行中提示：深色岛为亮蓝，浅色岛为深蓝）
 - **字体与圆角**：`--fuyu-plugin-font`、`--fuyu-plugin-radius`
+- 下面 22 个从 0.3.17-beta.6 起有，更老的浮屿上是空值，要兼容就写回退（`var(--fuyu-plugin-space-md, 8px)` 这类尺寸、时长的回退可以写，颜色的不行）：
+  - **浅底色**：`--fuyu-plugin-accent-soft`、`--fuyu-plugin-success-soft`、`--fuyu-plugin-warning-soft`、`--fuyu-plugin-danger-soft`（选中、提示条、徽标的底色，深色岛 16%、浅色岛 12% 的状态色；强调色跟着用户在外观里选的强调色走）
+  - **焦点环**：`--fuyu-plugin-focus-ring`（`:focus-visible` 的描边色）
+  - **玻璃**：`--fuyu-plugin-glass`（半透明底色）、`--fuyu-plugin-glass-blur`（配 `backdrop-filter` 用）、`--fuyu-plugin-shadow`（浮起的卡片、弹层的阴影）
+  - **圆角档**：`--fuyu-plugin-radius-sm`（6px）、`--fuyu-plugin-radius`（8px）、`--fuyu-plugin-radius-lg`（10px）、`--fuyu-plugin-radius-xl`（12px）、`--fuyu-plugin-radius-pill`（胶囊）
+  - **间距档**：`--fuyu-plugin-space-xs`（4px）、`-sm`（6px）、`-md`（8px）、`-lg`（10px）、`-xl`（12px）
+  - **动效**：`--fuyu-plugin-motion-fast`（120ms，悬停、按下）、`--fuyu-plugin-motion-base`（160ms）、`--fuyu-plugin-motion-medium`（240ms，面板出现）、`--fuyu-plugin-ease`（常驻元素的变化）、`--fuyu-plugin-ease-out`（从无到有的进场）。有文字的东西只做淡入淡出，新写的 `animation` 配一段 `@media (prefers-reduced-motion: reduce)` 停掉
 
 主题容器 `.plugin-slot` 同时设置 `color-scheme`：深色岛为 `dark`，浅色岛（`.island-light` 或 `[data-theme="light"]`）为 `light`，插件内的元素会自动继承它（容器为 `display: contents`，不影响布局，继承照常）。因此：
 

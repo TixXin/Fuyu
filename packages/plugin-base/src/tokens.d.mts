@@ -17,7 +17,29 @@ export type PluginThemeTokenName =
   | "--fuyu-plugin-warning"
   | "--fuyu-plugin-danger"
   | "--fuyu-plugin-font"
-  | "--fuyu-plugin-radius";
+  | "--fuyu-plugin-radius"
+  | "--fuyu-plugin-accent-soft"
+  | "--fuyu-plugin-success-soft"
+  | "--fuyu-plugin-warning-soft"
+  | "--fuyu-plugin-danger-soft"
+  | "--fuyu-plugin-focus-ring"
+  | "--fuyu-plugin-glass"
+  | "--fuyu-plugin-glass-blur"
+  | "--fuyu-plugin-shadow"
+  | "--fuyu-plugin-radius-sm"
+  | "--fuyu-plugin-radius-lg"
+  | "--fuyu-plugin-radius-xl"
+  | "--fuyu-plugin-radius-pill"
+  | "--fuyu-plugin-space-xs"
+  | "--fuyu-plugin-space-sm"
+  | "--fuyu-plugin-space-md"
+  | "--fuyu-plugin-space-lg"
+  | "--fuyu-plugin-space-xl"
+  | "--fuyu-plugin-motion-fast"
+  | "--fuyu-plugin-motion-base"
+  | "--fuyu-plugin-motion-medium"
+  | "--fuyu-plugin-ease"
+  | "--fuyu-plugin-ease-out";
 
 /** Default dark and light values for every public `--fuyu-plugin-*` design token. */
 export declare const PLUGIN_THEME_TOKENS: Readonly<Record<PluginThemeTokenName, PluginThemeTokenSpec>>;

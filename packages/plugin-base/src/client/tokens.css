@@ -14,6 +14,28 @@
   --fuyu-plugin-danger: #ff7a7a;
   --fuyu-plugin-font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   --fuyu-plugin-radius: 8px;
+  --fuyu-plugin-accent-soft: rgba(116, 214, 255, 0.16);
+  --fuyu-plugin-success-soft: rgba(52, 199, 89, 0.16);
+  --fuyu-plugin-warning-soft: rgba(255, 209, 102, 0.16);
+  --fuyu-plugin-danger-soft: rgba(255, 122, 122, 0.16);
+  --fuyu-plugin-focus-ring: rgba(143, 216, 255, 0.88);
+  --fuyu-plugin-glass: rgba(17, 17, 18, 0.62);
+  --fuyu-plugin-glass-blur: blur(18px) saturate(1.4);
+  --fuyu-plugin-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+  --fuyu-plugin-radius-sm: 6px;
+  --fuyu-plugin-radius-lg: 10px;
+  --fuyu-plugin-radius-xl: 12px;
+  --fuyu-plugin-radius-pill: 999px;
+  --fuyu-plugin-space-xs: 4px;
+  --fuyu-plugin-space-sm: 6px;
+  --fuyu-plugin-space-md: 8px;
+  --fuyu-plugin-space-lg: 10px;
+  --fuyu-plugin-space-xl: 12px;
+  --fuyu-plugin-motion-fast: 120ms;
+  --fuyu-plugin-motion-base: 160ms;
+  --fuyu-plugin-motion-medium: 240ms;
+  --fuyu-plugin-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fuyu-plugin-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :is(.island-light, [data-theme="light"]) .plugin-slot {
@@ -30,4 +52,11 @@
   --fuyu-plugin-info: #0a6db3;
   --fuyu-plugin-warning: #9a6700;
   --fuyu-plugin-danger: #c42b2b;
+  --fuyu-plugin-accent-soft: rgba(10, 127, 209, 0.12);
+  --fuyu-plugin-success-soft: rgba(31, 138, 91, 0.12);
+  --fuyu-plugin-warning-soft: rgba(154, 103, 0, 0.12);
+  --fuyu-plugin-danger-soft: rgba(196, 43, 43, 0.12);
+  --fuyu-plugin-focus-ring: rgba(10, 127, 209, 0.8);
+  --fuyu-plugin-glass: rgba(252, 252, 254, 0.72);
+  --fuyu-plugin-shadow: 0 8px 24px rgba(24, 24, 30, 0.14);
 }

@@ -101,7 +101,24 @@ export const SHELL_CSS = `
 :root {
   color-scheme: dark;
   --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --radius-sm: 6px;
   --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-pill: 999px;
+  --space-xs: 4px;
+  --space-sm: 6px;
+  --space-md: 8px;
+  --space-lg: 10px;
+  --space-xl: 12px;
+  --motion-fast: 120ms;
+  --motion-base: 160ms;
+  --motion-medium: 240ms;
+  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --color-white: #ffffff;
+  --color-surface-dark: #111112;
+  --color-focus-ring: rgba(143, 216, 255, 0.88);
   --text-1: rgba(248, 246, 240, 0.96);
   --text-2: rgba(248, 246, 240, 0.68);
   --text-3: rgba(248, 246, 240, 0.54);
@@ -138,6 +155,8 @@ export const SHELL_CSS = `
   --color-warning: #b7791f;
   --warning-text: #9a6700;
   --usage-danger: #c42b2b;
+  --color-focus-ring: rgba(10, 127, 209, 0.8);
+  --overlay-rgb: 24, 24, 30;
   --island-fill: #f2f2f5;
 }
 * { box-sizing: border-box; }
@@ -178,8 +197,30 @@ button, input, textarea, select { font: inherit; }
   --fuyu-plugin-danger: var(--usage-danger);
   --fuyu-plugin-font: var(--font-ui);
   --fuyu-plugin-radius: var(--radius-md);
+  --fuyu-plugin-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  --fuyu-plugin-success-soft: color-mix(in srgb, var(--fuyu-plugin-success) 16%, transparent);
+  --fuyu-plugin-warning-soft: color-mix(in srgb, var(--fuyu-plugin-warning) 16%, transparent);
+  --fuyu-plugin-danger-soft: color-mix(in srgb, var(--fuyu-plugin-danger) 16%, transparent);
+  --fuyu-plugin-focus-ring: var(--color-focus-ring);
+  --fuyu-plugin-glass: color-mix(in srgb, var(--color-surface-dark) 62%, transparent);
+  --fuyu-plugin-glass-blur: blur(18px) saturate(1.4);
+  --fuyu-plugin-shadow: 0 8px 24px rgba(var(--overlay-rgb, 0, 0, 0), 0.36);
+  --fuyu-plugin-radius-sm: var(--radius-sm);
+  --fuyu-plugin-radius-lg: var(--radius-lg);
+  --fuyu-plugin-radius-xl: var(--radius-xl);
+  --fuyu-plugin-radius-pill: var(--radius-pill);
+  --fuyu-plugin-space-xs: var(--space-xs);
+  --fuyu-plugin-space-sm: var(--space-sm);
+  --fuyu-plugin-space-md: var(--space-md);
+  --fuyu-plugin-space-lg: var(--space-lg);
+  --fuyu-plugin-space-xl: var(--space-xl);
+  --fuyu-plugin-motion-fast: var(--motion-fast);
+  --fuyu-plugin-motion-base: var(--motion-base);
+  --fuyu-plugin-motion-medium: var(--motion-medium);
+  --fuyu-plugin-ease: var(--motion-ease);
+  --fuyu-plugin-ease-out: var(--motion-ease-out);
 }
-.island-light .plugin-slot { color-scheme: light; --fuyu-plugin-success: var(--mint-text); --fuyu-plugin-info: var(--info-text); --fuyu-plugin-warning: var(--warning-text); }
+.island-light .plugin-slot { color-scheme: light; --fuyu-plugin-success: var(--mint-text); --fuyu-plugin-info: var(--info-text); --fuyu-plugin-warning: var(--warning-text); --fuyu-plugin-accent-soft: color-mix(in srgb, var(--color-accent) 12%, transparent); --fuyu-plugin-success-soft: color-mix(in srgb, var(--fuyu-plugin-success) 12%, transparent); --fuyu-plugin-warning-soft: color-mix(in srgb, var(--fuyu-plugin-warning) 12%, transparent); --fuyu-plugin-danger-soft: color-mix(in srgb, var(--fuyu-plugin-danger) 12%, transparent); --fuyu-plugin-glass: color-mix(in srgb, var(--color-white) 72%, transparent); --fuyu-plugin-shadow: 0 8px 24px rgba(var(--overlay-rgb, 0, 0, 0), 0.14); }
 `;
 
 export const escapeScript = (text) => text.replace(/<\/(script)/gi, "<\\/$1");
