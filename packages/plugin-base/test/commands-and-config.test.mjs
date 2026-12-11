@@ -205,15 +205,9 @@ test("readManifest validates fuyu.config JSON schema, and ctx.config + plugin-co
     temperature: 0.7,
   });
 
-  let cfgService;
   const serviceEvents = [];
-  await host.ctx.plugin({
-    name: "settings-ui",
-    apply(ctx) {
-      cfgService = ctx.services.get(pluginConfigV1);
-      cfgService.on("changed", (event) => serviceEvents.push(event));
-    },
-  });
+  const cfgService = host.ctx.services.get(pluginConfigV1);
+  cfgService.on("changed", (event) => serviceEvents.push(event));
 
   const listed = await cfgService.list();
   assert.equal(listed.items.length, 1);
@@ -240,4 +234,49 @@ test("readManifest validates fuyu.config JSON schema, and ctx.config + plugin-co
   const afterReset = await cfgService.reset({ id: "@ann/writer" });
   assert.deepEqual(afterReset.values, afterReset.defaults);
   assert.equal(existsSync(configFile), false);
+});
+
+test("plugin-config/v1 lets a plugin reach only its own config, while the host and Fuyu's own windows reach any", async () => {
+  const schema = { type: "object", properties: { mode: { type: "string", default: "fast" } } };
+  const plugin = (name) => ({
+    [`data/packages/${name}/package.json`]: manifest(name, { host: "host.mjs", config: "config.schema.json" }),
+    [`data/packages/${name}/icon.svg`]: "<svg/>",
+    [`data/packages/${name}/config.schema.json`]: JSON.stringify(schema),
+    [`data/packages/${name}/host.mjs`]: "export function apply() {}\n",
+  });
+  const { host, dataDir } = await openHost({
+    "data/plugins.yml": '- id: "@ann/victim"\n  source: market\n- id: "@ann/intruder"\n  source: market\n',
+    ...plugin("@ann/victim"),
+    ...plugin("@ann/intruder"),
+  });
+  const victimFile = join(dataDir, "data", "@ann", "victim", CONFIG_FILE);
+  const call = (method, params, caller) => host.serviceHub.invoke(pluginConfigV1.name, method, params, caller);
+  const settings = { window: "settings" };
+  await call("set", { id: "@ann/victim", values: { mode: "secret" } }, settings);
+
+  const intruders = [
+    { window: "peer", plugin: "@ann/intruder" },
+    { window: "plugin-window-1", plugin: "@ann/intruder" },
+    { plugin: "@ann/intruder" },
+    { window: "peer", plugin: "root" },
+  ];
+  for (const caller of intruders) {
+    await assert.rejects(call("get", { id: "@ann/victim" }, caller), { code: "forbidden" });
+    await assert.rejects(call("set", { id: "@ann/victim", values: { mode: "deep" } }, caller), { code: "forbidden" });
+    await assert.rejects(call("reset", { id: "@ann/victim" }, caller), { code: "forbidden" });
+    await assert.rejects(call("list", null, caller), { code: "forbidden" });
+  }
+  assert.deepEqual(JSON.parse(readFileSync(victimFile, "utf8")), { mode: "secret" });
+
+  const own = { window: "peer", plugin: "@ann/intruder" };
+  assert.equal((await call("set", { id: "@ann/intruder", values: { mode: "deep" } }, own)).values.mode, "deep");
+  assert.equal((await call("get", { id: "@ann/intruder" }, own)).values.mode, "deep");
+  assert.equal((await call("reset", { id: "@ann/intruder" }, own)).values.mode, "fast");
+
+  for (const caller of [settings, { window: "main" }, { plugin: "root" }]) {
+    assert.equal((await call("get", { id: "@ann/victim" }, caller)).values.mode, "secret");
+    assert.deepEqual((await call("list", null, caller)).items.map((item) => item.id).sort(), ["@ann/intruder", "@ann/victim"]);
+  }
+  assert.equal((await call("reset", { id: "@ann/victim" }, settings)).values.mode, "fast");
+  assert.equal(existsSync(victimFile), false);
 });
