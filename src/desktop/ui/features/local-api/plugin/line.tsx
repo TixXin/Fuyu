@@ -3,7 +3,7 @@ import { ActivityLine } from "../activities/ActivityLine";
 import { lineActivity } from "../activities/activityModel.ts";
 import { ACTIVITY_LINE } from "./activityContributions.ts";
 import { activitiesIsland } from "./islandState";
-import { OWNER } from "./owner.ts";
+import { ACTIVITIES_OWNER } from "./owner.ts";
 
 const lineSlot = defineSlot<object>("island.line/v1");
 
@@ -13,4 +13,4 @@ function ActivityLineItem() {
   return activity ? <ActivityLine activity={activity} others={state.activities.length - 1} /> : null;
 }
 
-lineSlot.add({ id: ACTIVITY_LINE, component: ActivityLineItem }, OWNER);
+lineSlot.add({ id: ACTIVITY_LINE, component: ActivityLineItem }, ACTIVITIES_OWNER);

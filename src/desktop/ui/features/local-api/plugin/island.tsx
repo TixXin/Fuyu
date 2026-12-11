@@ -3,7 +3,7 @@ import { ActivityNotice, ActivityNoticeActions } from "../activities/ActivityNot
 import { noticeActivity } from "../activities/activityModel.ts";
 import { ACTIVITY_NOTICE } from "./activityContributions.ts";
 import { activitiesIsland } from "./islandState";
-import { OWNER } from "./owner.ts";
+import { ACTIVITIES_OWNER } from "./owner.ts";
 
 const noticeSlot = defineSlot<object, IslandNoticeMeta<object>>("island.notice/v1");
 
@@ -19,4 +19,4 @@ function NoticeActions() {
   return activity && state ? <ActivityNoticeActions activity={activity} state={state} /> : null;
 }
 
-noticeSlot.add({ id: ACTIVITY_NOTICE, order: 40, component: NoticeContent, actions: NoticeActions }, OWNER);
+noticeSlot.add({ id: ACTIVITY_NOTICE, order: 40, component: NoticeContent, actions: NoticeActions }, ACTIVITIES_OWNER);

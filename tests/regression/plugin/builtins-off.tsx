@@ -34,7 +34,8 @@ const apiSources = import.meta.glob<string>("/src/**/api.ts", { query: "?raw", i
 const cssSources = import.meta.glob<string>(["/src/**/*.css", "!/src/desktop/ui/dist/**"], { query: "?raw", import: "default", eager: true });
 const roots = BUILTINS.map(({ id, root }) => ({ id, root }));
 const ipc = ipcDomains(apiSources, roots);
-const domains: Domains = { classes: classDomains(cssSources, roots), commands: ipc.commands, events: ipc.events };
+const ACTIVITY_EVENTS = new Map([["local-api-activities", "messages"]]);
+const domains: Domains = { classes: classDomains(cssSources, roots), commands: ipc.commands, events: new Map([...ipc.events, ...ACTIVITY_EVENTS]) };
 const LEAKY: Domains = {
   classes: new Map([["lab-leaky-badge", FAKE], ["lab-leaky-owned", FAKE]]),
   commands: new Map([["lab_leaky_poll", FAKE]]),
