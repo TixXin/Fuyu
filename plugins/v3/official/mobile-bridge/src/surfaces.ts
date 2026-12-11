@@ -25,6 +25,7 @@ export interface SurfaceCaller {
 export interface SurfaceMethod {
   level: MobileSurfaceLevel;
   bucket?: MobileSurfaceRateBucket;
+  quiet?: boolean;
   stream?: boolean;
   run(params: Params, caller: SurfaceCaller): unknown;
 }
@@ -200,7 +201,7 @@ export class SurfaceHub {
       outcome = "failed";
       throw error;
     } finally {
-      if (level !== "read") void this.grants?.record({ ...site, outcome }).catch(() => undefined);
+      if (level !== "read" && !entry?.quiet) void this.grants?.record({ ...site, outcome }).catch(() => undefined);
     }
   }
 

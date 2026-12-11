@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
-import { actionsV1, fileShelfV1, mediaV1, systemControlV1, timersV1 } from "@fuyu/plugin-services";
+import { actionsV1, computerControlV1, fileShelfV1, mediaV1, systemControlV1, timersV1 } from "@fuyu/plugin-services";
+import { desktopSurface, type DesktopClient } from "./desktopSurface.ts";
 import { actionsSurface, type ActionsClient } from "./actionsSurface.ts";
 import { MEDIA_OWNER, MEDIA_SURFACE, mediaSurface, phoneTrack, type MediaClient } from "./mediaSurface.ts";
 import { islandNotices } from "./shelfNotices.ts";
@@ -23,6 +24,7 @@ export function addBuiltinSurfaces(ctx: Context, hub: SurfaceHub): Off {
   const transfers = new ShelfTransfers(join(ctx.dataDir, "received"), shelf, islandNotices(ctx));
   hub.addBuiltin(shelfSurface(shelf, transfers));
   hub.addBuiltin(actionsSurface(ctx.services.get(actionsV1) as unknown as ActionsClient));
+  hub.addBuiltin(desktopSurface((ctx.services.get(computerControlV1) ?? null) as unknown as DesktopClient | null));
   const offs: Off[] = [
     ctx.setInterval(() => transfers.sweep(), 15_000),
     () => transfers.stop(),

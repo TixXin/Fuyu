@@ -70,6 +70,15 @@
     - 手机端（`src/mobile/app/files.tsx`）：文件中转格子点进去，「照片和视频」用 `expo-image-picker`（iOS 转成兼容格式，最多 10 个），「文件」用 `expo-file-system` 的 `File.pickFileAsync`；传输一次一个排队，显示进度、能取消；点文件架上的文件取回到手机缓存目录，取完弹系统分享（`expo-sharing`，iOS 在这里存到「文件」或相册），还能预览，安卓多一个「存到文件夹」。超过 `maxBytes` 的不发，直接提示回到同一网络再传。
   - `builtin:actions` / `actions`：`list`（只读，只列开着、这台电脑能跑、没被撤回、不缺密钥、不要输入文字的动作）、`run({ id })`（控制，按 `island` 入口跑，不替用户确认：要确认的动作回 `state: "needs-confirm"`，先在电脑上跑一次）。
 - 手机上的「插件权限」和「手机做过的事」（`mobile-bridge` 0.6.0 起）：`surfaces.revoke({ plugin, level })` 只能关（关只读连带关另两档），回 `{ allowed }`；`surfaces.audit()` 回 `{ entries: [{ at, device, plugin, level, method, outcome }] }`，和电脑设置页是同一份。没有开某一档的方法。
+- 桌面视图（E113.9，`mobile-bridge` 0.8.0 起）：`builtin:desktop` / `desktop`，把 `computer-control/v1` 接到手机，方法全是「能控制电脑」档，默认关，在电脑设置「手机远控」详情里单独打开（打开时连带只读，收回时整组关）：
+  - `status`：回 `{ available, canAct, stoppedMs }`（`stoppedMs` 是急停还剩的毫秒数，手机按自己的时钟换成截止时间，不受两台机器时钟差影响）。`canAct` 是本插件在详情里是否允许了「桌面操控」（`computer-control/v1` 的第二道授权）；没允许时手机降成「仅查看」。
+  - `windows`：回 `{ windows: [{ windowId, app, title, focused, minimized, restricted, width, height }] }`，前台窗口排第一，最多 60 个，太小或没名字的窗口不列；受保护的（密码管理器等）照列但 `restricted: true`，手机上点不开。
+  - `capture({ windowId })`：只在手机调用时截一张，不轮询；回 `{ windowId, mime, width, height, bytes, data, at }`，`data` 是 base64 JPEG。按链路限大小：局域网 / Tailscale 先按 1600 宽、质量 70 截，上限 2 MB；中继或链路不明依次试 960 / 720 / 480 宽，上限 120 KB（中继单帧 256 KB），都超出回 `TOO_LARGE`。
+  - `snapshot({ windowId })`：回 `{ generationId, windowId, takenAt, truncated, nodes }`，只留有 `press` / `focus` / `setValue` 动作的元素，最多 400 个；每个元素带 `box: { x, y, w, h }`（相对窗口的 0–1 比例，手机直接叠在截图上，出了窗口的为 `null`），名字最多 120 字，`secure` / `password` 一类的输入框不给 `value`。
+  - `act({ windowId, generationId, ref, action, value? })`：`action` 只收 `press`、`focus`、`setValue`（`setValue` 要带 `value`，最多 4000 字），回 `{ ok: true, mode }`。失败按原因回错误码：`STALE_REF`（界面变了，手机自动重拍快照和截图后提示再点一次）、`SCREEN_LOCKED`、`RESTRICTED_APP`、`WINDOW_GONE`、`RATE_LIMITED`、`UNSUPPORTED`、`COMPUTER_NOT_GRANTED`（「桌面操控」没允许）、`STOPPED`（急停后 30 秒内）。
+  - `stop()`：调 `computer-control/v1` 的 `stop()`，作废全部 `@ref` 并暂停所有写操作 30 秒，回 `{ stopped, stoppedMs }`；手机常驻急停按钮。
+  - 其他错误码：`OS_NOT_ALLOWED`（电脑上的浮屿没有辅助功能或屏幕录制权限）、`UNAVAILABLE`（这版浮屿没有 `computer-control/v1`）。
+  - 审计和岛上提示：`capture`、`act`、`stop` 照常记审计并在岛上提示；`status`、`windows`、`snapshot` 只读结构、不出画面，授权照查但不记审计（`SurfaceMethod.quiet`），免得一次浏览把最近 100 条挤满。
 - 官方天气插件（1.9.0 起）是第三方面板的示例：清单声明只读面板 `now`（方法 `current`），首选城市天气变了就重新 `register` 一张 `status` 卡片。
 
 内置功能（剪贴板、音乐、系统、计时器、文件中转、动作、日历）由 `mobile-bridge` 自带的适配器直接调用对应服务，不需要那些插件改代码。现在 `handlers.ts` 里待办那一套手写接口，之后也可以搬成一个适配器，但不急，搬迁和改写分开提交。
@@ -149,7 +158,7 @@
 ### 7. 这版不做
 
 - 手机通知同步到岛上（类似 KDE Connect）：只有 Android 能做，iOS 不允许读其他应用的通知，以后单独评估。
-- 远程看屏和点选操控：已在 `E113.9`（「桌面视图」，依赖 `E113.7` 的 `computer-control/v1`）。
+- 远程看屏和点选操控：见上面「桌面视图」（`E113.9`）；连续画面、按坐标点和组合键不做。
 - 翻译、AI 服务、截图触发：手机自己就有，或和 `E113.9` 重叠。
 
 ## 分几步、开哪些任务

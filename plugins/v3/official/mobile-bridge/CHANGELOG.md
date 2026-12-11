@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.8.0
+
+- 新增手机「桌面视图」：手机上看电脑窗口的截图，点图上框出来的按钮、输入框，或从元素列表里选，在电脑上执行；界面变了会自动重新识别。只在手机看的时候截图，不轮询；走中继时截图更小。手机上随时可以按「急停」，30 秒内手机和插件都不能操作电脑。要在电脑设置「手机远控」里打开「桌面视图 · 能控制电脑」才生效，默认关；电脑锁屏、受保护的应用、最小化的窗口都会如实提示。
+
+- The phone gets a desktop view: see a screenshot of a computer window, tap a boxed button or field on it (or pick one from the element list) and it runs on the computer; if the window changed, the phone re-reads it. Screenshots are taken only while the phone is looking, never polled, and are smaller over the relay. The emergency stop button on the phone blocks the phone and plugins from controlling the computer for 30 seconds. It only works after turning on Desktop view · control the computer under 手机远控 in the computer's settings, and is off by default; a locked screen, protected apps and minimized windows each get a clear message.
+
 ## 0.7.1
 
 - 修好手机取剪贴板图片原图：以前原图整张一次传，稍大一点（约 140 KB 以上）就超出单次消息的上限，局域网和中继都取不到。现在分块传，手机上显示进度、可以取消；局域网和 Tailscale 单张最大 20 MB，走中继最大 5 MB。手机上长按图片还能分享或保存。

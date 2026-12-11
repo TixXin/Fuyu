@@ -33,6 +33,7 @@ export const inject = {
   "file-shelf/v1": { required: false },
   "actions/v1": { required: false },
   "mobile-grants/v1": { required: false },
+  "computer-control/v1": { required: false },
 };
 
 const RESTART_KEYS: (keyof BridgeConfig)[] = ["enabled", "port", "lan", "discoverable", "relayMode", "relayUrl"];
