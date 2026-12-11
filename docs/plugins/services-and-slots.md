@@ -736,6 +736,7 @@ function CityBar({ city, onRemove }) {
 
 - 窗口代码不能 `import "react-dom"`（`build` 会报错），所以插件自己用不了 `createPortal`；要把东西画出插槽就用 `FuyuPortal`，或者直接用上面这几个已经走它的组件。
 - 弹层画在插槽外面，但出不了浮屿的窗口：岛收起时窗口只有岛那么大，弹层要放得下，就在展开页里用。
+- 桌面组件（`desktop.widget/v1`）里的弹层画在整块桌面画布上，不受卡片大小和圆角裁剪（0.3.17-beta.6 起，#1950）。桌面画布平时只有卡片接鼠标、别处穿透到桌面，浮屿把弹层也算进能点的区域：`Popover`、`Menu`、`Dialog` 开着时整块画布先接住点击，点外面先关掉弹层；用 `FuyuPortal` 自己画的浮层只算它最外层的元素，桌面其余地方照常穿透。右键菜单这样做：卡片内容上接 `onContextMenu`，`event.preventDefault()` 后记下 `clientX` / `clientY`，用 `FuyuPortal` 包一个 `position: fixed` 的菜单画在那里，最外层元素写 `data-fuyu-hit-overlay="capture"`，开着时点画布任何地方都先到你这里（自己在 `document` 上听 `pointerdown` 关掉它）；只写 `data-fuyu-hit-overlay` 就只有它自己那块能点。卡片自己的裁剪不变：直接画在卡片里、不走 `FuyuPortal` 的东西超出卡片照样被裁。
 - `useToast()` 返回 `{ show(message, options?), dismiss(id), toasts }`，把 `toasts` 放进组件里任何地方都行，提示自己出现在窗口底部。
 - 提示的关闭按钮按页面语言读「关闭」或「Close」；别的文字都是你传进来的，自己做中英文。
 

@@ -53,7 +53,9 @@ import "../island/slots/builtins";
 import { desktopWidgetSlot } from "./desktopWidgetSlot";
 import { DesktopWidgetCard } from "./DesktopWidgetCard";
 import { DesktopWidgetsRunners } from "./DesktopWidgetsRunners";
+import { combineHitRects, measureOverlayHits, sameHitRects } from "./overlayHitRects";
 import { useDesktopCardTransform } from "./useDesktopCardTransform";
+import { useOverlayHitRects } from "./useOverlayHitRects";
 import { useDesktopWallpapers } from "./useDesktopWallpapers";
 import "../../features/plugin-kernel/PluginSlot.css";
 import "./DesktopWidgetsApp.css";
@@ -103,6 +105,8 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const [popoverId, setPopoverId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const cardRefs = useRef(new Map<string, HTMLDivElement>());
+  const rootRef = useRef<HTMLDivElement>(null);
+  const sentRects = useRef<DesktopWidgetRect[]>([]);
   const closePopover = useCallback(() => setPopoverId(null), []);
   const { drag, resize, beginDrag, moveDrag, finishDrag, beginResize, moveResize, finishResize } =
     useDesktopCardTransform({ locked: settings.locked, viewport, save, onStart: closePopover });
@@ -167,7 +171,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const monitorOrigin = useMemo(() => parseMonitorOrigin(canvasMonitorKey), [canvasMonitorKey]);
   const powerMode = islandSettings.powerMode === "saver" ? "saver" : "normal";
 
-  const reportRects = useCallback(() => {
+  const reportRects = useCallback((onlyIfChanged = false) => {
     const rects: DesktopWidgetRect[] = [];
     for (const [id, node] of cardRefs.current.entries()) {
       const box = node.getBoundingClientRect();
@@ -184,14 +188,21 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
         }
       }
     }
-    void setDesktopWidgetRects(rects).catch(() => undefined);
+    const view = { width: window.innerWidth, height: window.innerHeight };
+    const hits = rootRef.current ? measureOverlayHits(rootRef.current, view) : { rects: [], capture: false };
+    const next = combineHitRects(rects, hits, view);
+    if (onlyIfChanged && sameHitRects(next, sentRects.current)) return;
+    sentRects.current = next;
+    void setDesktopWidgetRects(next).catch(() => undefined);
   }, [drag?.id, hoveredId, popoverId]);
 
   useLayoutEffect(() => {
     reportRects();
-    const frame = window.requestAnimationFrame(reportRects);
+    const frame = window.requestAnimationFrame(() => reportRects());
     return () => window.cancelAnimationFrame(frame);
   }, [drag, hoveredId, popoverId, reportRects, resize, visibleWidgets, viewport]);
+
+  useOverlayHitRects(rootRef, useCallback(() => reportRects(true), [reportRects]));
 
   const handleCardClickCapture = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
@@ -224,6 +235,8 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
 
   return (
     <div
+      ref={rootRef}
+      data-fuyu-overlay-root=""
       className={`desktop-widgets-root stage--font-${islandSettings.fontFamily}${isLight ? " island-light" : ""}`}
       data-locked={settings.locked || undefined}
       data-motion={instantMotion ? "none" : "on"}

@@ -7,6 +7,7 @@ import {
 import { DESKTOP_RESIZE_DIRECTIONS } from "../../../src/desktop/ui/features/desktop-widgets/layout";
 import { desktopWidgetSlot } from "../../../src/desktop/ui/windows/desktop-widgets/desktopWidgetSlot";
 import { until } from "../shared/pollUntil";
+import { runDesktopWidgetOverlayChecks } from "./desktop-widgets-overlay";
 
 type CheckFn = (condition: unknown, label: string) => void;
 
@@ -179,4 +180,5 @@ export async function runDesktopWidgetContainerChecks({
   } finally {
     removeSlot();
   }
+  await runDesktopWidgetOverlayChecks({ stage, stored, rectHistory, check });
 }
