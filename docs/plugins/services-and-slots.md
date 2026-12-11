@@ -379,6 +379,23 @@ ctx.slots.add("island.overlay/v1", { id: "done-bubble", component: DoneBubble })
 - 自己 `document.body.append` 出去的元素不在插槽里，前缀后的样式管不到它；要浮层用 `FuyuPortal` 或 `fuyu-plugin/ui` 的弹层组件。
 - 老版本浮屿（插槽外层没有 `data-plugin`）照旧全局注入，同一份构建在新老浮屿上都能显示。
 
+### 插槽内快捷键（`ctx.keys`）
+
+窗口代码用 `ctx.keys.bind(combo, handler, options?)` 绑快捷键（0.3.17-beta.6 起，老版本先判断 `typeof ctx.keys?.bind === "function"`）。只有焦点在这个插件自己的插槽、弹层或独立窗口里（或者用户最后一次点在里面、焦点还在页面上）时才触发，焦点离开就不再响应，不会和岛的快捷键、别的插件打架。插件停下时自动解绑，返回的函数也可以提前解绑。
+
+```tsx
+export default function apply(ctx: Context) {
+  ctx.keys.bind("Mod+K", () => openSearch());
+  ctx.keys.bind("Shift+Enter", () => send(), { inInputs: true });
+  ctx.slots.add("island.page/v1", { id: "notes", title: { "zh-CN": "便签", en: "Notes" }, component: Notes });
+}
+```
+
+- `combo` 是用 `+` 连起来的键：修饰键 `Mod`（macOS 上是 ⌘，别处是 Ctrl）、`Ctrl`、`Alt`、`Shift`、`Meta`，再加一个键：字母、数字、标点，或 `Enter`、`Space`、`ArrowUp`、`F2` 这类名字。字母按键位认，和输入法、Alt 组合出的字符无关。
+- 岛自己的键不能绑：`Escape`、`Tab`、`Shift+Tab`、`Mod+,`、`Ctrl+Tab`、`Ctrl+Shift+Tab`、`Alt+0` 到 `Alt+9`（也在 `ctx.keys.reserved` 里）。绑这些会抛出 `KeyBindingError`，`code` 是 `reserved`；写不出是哪个键时是 `bad-combo`。`fuyu-plugin check` 对源码里写死的组合键做同样的检查（`reserved-key`、`bad-key-combo`）。
+- 默认在输入框、文本框、可编辑区域里打字时不触发；要触发（如 `Shift+Enter` 发送）传 `{ inInputs: true }`。输入法正在组词时一律不触发。
+- 命中时浮屿替你 `preventDefault()` 并停止传播；`handler` 返回 `false` 表示这次不处理，按键照常往下走。
+
 ### 存密钥（`secrets/v1`）
 
 访问令牌、API Key、对象存储的 Secret 这类东西不要写进 `config.json`（它是明文文件）：用 `secrets/v1` 存进系统凭据（Windows 凭据管理器、macOS 钥匙串），2026-11-20 起（E81）。

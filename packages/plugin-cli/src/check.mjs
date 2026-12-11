@@ -13,6 +13,7 @@ import { createScratch, snapshotDirectory } from "./sources.mjs";
 import { checkSystemServices } from "./systemServices.mjs";
 import { checkCommandViews } from "./commandViews.mjs";
 import { checkProcess } from "./processCheck.mjs";
+import { checkKeyBindings } from "./lint/keys.mjs";
 
 const KNOWN_SLOTS = Object.freeze(Object.keys(SLOTS));
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
@@ -312,7 +313,7 @@ export async function check(dir, options = {}) {
     const compat = checkCompat(source, { appKey, modules: sharedModules });
     const privileged = checkPrivilegedServices(root, source, appKey);
     const processes = checkProcess(root, source, appKey);
-    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors, ...privileged.errors, ...processes.errors);
+    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors, ...privileged.errors, ...processes.errors, ...checkKeyBindings(root));
     warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey), ...compat.warnings, ...privileged.warnings, ...processes.warnings);
     const listing = options.listing ?? "off";
     if (listing !== "off") (listing === "error" ? errors : warnings).push(...lintListing(root, source, { appKey }));

@@ -3,6 +3,7 @@ import { HostBridge } from "./bridge.mjs";
 import { createDevLog } from "./dev-log.mjs";
 import { APP_CLIENT_SERVICES } from "../app/client.mjs";
 import { PluginLocale } from "./locale-service.mjs";
+import { Keys } from "./keys-service.mjs";
 import { Slots } from "./slot-service.mjs";
 
 class PluginServices extends Service {
@@ -35,8 +36,8 @@ export function createLoader(options) {
   const appNames = appServices.map((entry) => entry.name);
   const installApp = (ctx) => appServices.map((entry) => ctx.plugin(entry.service, entry.options(options)));
   const root = new Context();
-  const ready = Promise.all([root.plugin(Slots, registry), ...installApp(root), root.plugin(PluginLocale, locale), bridge ? root.plugin(HostBridge, bridge) : null]);
-  const baseInject = bridge ? ["slots", ...appNames, "locale", "host"] : ["slots", ...appNames, "locale"];
+  const ready = Promise.all([root.plugin(Slots, registry), root.plugin(Keys), ...installApp(root), root.plugin(PluginLocale, locale), bridge ? root.plugin(HostBridge, bridge) : null]);
+  const baseInject = bridge ? ["slots", "keys", ...appNames, "locale", "host"] : ["slots", "keys", ...appNames, "locale"];
   const loaded = new Map();
   const status = new Map();
 
@@ -53,7 +54,7 @@ export function createLoader(options) {
         return { host: root, inject: baseInject, close: null };
       }
       const isolated = new Context();
-      const tasks = [isolated.plugin(Slots, { registry, experimental }), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
+      const tasks = [isolated.plugin(Slots, { registry, experimental }), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
       await Promise.all(tasks);
       return {
         host: isolated,
@@ -70,7 +71,7 @@ export function createLoader(options) {
         return { host: root, inject: baseInject, close: null };
       }
       const isolated = new Context();
-      const tasks = [isolated.plugin(Slots, { registry, experimental }), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
+      const tasks = [isolated.plugin(Slots, { registry, experimental }), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
       await Promise.all(tasks);
       return {
         host: isolated,
@@ -81,8 +82,8 @@ export function createLoader(options) {
       };
     }
     const isolated = new Context();
-    const tasks = [isolated.plugin(Slots, { registry, experimental }), ...installApp(isolated), isolated.plugin(PluginLocale, locale)];
-    const inject = ["slots", ...appNames, "locale"];
+    const tasks = [isolated.plugin(Slots, { registry, experimental }), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale)];
+    const inject = ["slots", "keys", ...appNames, "locale"];
     const pluginBridge = scoped.bridge ?? bridge;
     if (pluginBridge) {
       tasks.push(isolated.plugin(HostBridge, pluginBridge));

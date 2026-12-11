@@ -111,6 +111,8 @@ export const ISSUE_CODES = Object.freeze({
   "shots:unsettled": "Stop the page from changing on its own in the sample (animations, clocks), or accept the shot.",
   "shots:cover-colour": 'Pass --color "#rrggbb", or draw the icon with fuyu-plugin icon so the cover can take its colour.',
   "css-global-selector": "Style a class on your plugin's own root element: :root, html and body now mean the plugin's own slot, so page-wide styles have no effect.",
+  "bad-key-combo": 'Write the shortcut as keys joined by +, such as "Mod+K", "Shift+Enter" or "Alt+ArrowUp".',
+  "reserved-key": "Pick another key: Escape, Tab, Shift+Tab, Mod+Comma, Ctrl+Tab and Alt+digit belong to the island.",
   "preview:icon": "Create the icon file named in fuyu.icon (fuyu-plugin icon draws one).",
   "preview:screenshot": "Create the screenshot named in fuyu.screenshots (fuyu-plugin shots takes them).",
   "preview:sample": "Write shots/sample.ts so the preview has data; screenshots.md shows how.",

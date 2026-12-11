@@ -259,6 +259,14 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 插件用到的接口已经弃用（告警）。报错里写了从哪版起弃用、换成什么；趁它还在，照着换掉。
 
+### `bad-key-combo`
+
+`ctx.keys.bind` 的第一个参数读不出是哪个键。写成用 `+` 连起来的键，例如 `"Mod+K"`、`"Shift+Enter"`、`"Alt+ArrowUp"`、`"F2"`；`Mod` 在 macOS 上是 ⌘，别处是 Ctrl。
+
+### `reserved-key`
+
+`ctx.keys.bind` 用了岛自己的键：`Escape`、`Tab`、`Shift+Tab`、`Mod+,`、`Ctrl+Tab`、`Ctrl+Shift+Tab` 和 `Alt+数字`。换一个键；运行时绑这些键会抛出 `reserved`。
+
 ### `unknown-slot`
 
 `fuyu.slots` 里的插槽不存在。从[服务、接缝与插槽](services-and-slots.md)的插槽表里挑，注意拼写和末尾的 `/v1`。编出来的插槽名会让插件加载失败。
