@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "plugins:data": "node scripts/generate-plugins.mjs",
     "dev": "vite --config vite.config.ts --port 4173",
+    "prebuild": "node scripts/generate-plugins.mjs",
     "build": "tsc -p tsconfig.json && vite build --config vite.config.ts",
     "preview": "vite preview --config vite.config.ts --port 4174"
   }

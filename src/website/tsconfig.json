@@ -17,8 +17,8 @@
     "noFallthroughCasesInSwitch": true,
     "paths": {
       "@/*": ["./src/*"],
-      "@brands/*": ["../assets/brands/*"],
-      "@sounds/*": ["../assets/sounds/thumb-piano/*"],
+      "@brands/*": ["../desktop/ui/assets/brands/*"],
+      "@sounds/*": ["../desktop/ui/assets/sounds/thumb-piano/*"],
       "@docs-assets/*": ["../../docs/assets/*"]
     }
   },

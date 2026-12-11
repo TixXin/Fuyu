@@ -1,8 +1,10 @@
-import { useState } from "react";
-import { ArrowUpRight, Check, Copy, Wifi, WifiOff } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowUpRight, Check, Copy, Download, Wifi, WifiOff } from "lucide-react";
 import { JellyfishAvatar } from "./JellyfishAvatar";
 import { RELEASE_URLS, type JellyMood, type JellyStyle, type Lang } from "../data/siteData";
-import { MARKET_PLUGINS, type MarketPlugin } from "../data/pluginsData";
+import { formatCount, listAuthors, MARKET_PLUGINS, totalInstalls, type MarketPlugin } from "../data/pluginsData";
+import { usePluginLikes } from "../utils/pluginLikes";
+import { PluginDetailCard, PluginIcon } from "./PluginDetailCard";
 import { getSiteUrl } from "../utils/sitePrefs";
 import { sfx } from "../utils/sfx";
 import "./PluginEcosystemSection.css";
@@ -15,17 +17,49 @@ interface PluginEcosystemSectionProps {
 
 type FilterTab = "all" | "official" | "community" | "efficiency" | "tools" | "dev" | "other";
 
-const FEATURED_IDS = ["weather", "system-monitor", "pomodoro", "world-clock", "external-storage", "mcp-keeper"];
+const FEATURED_IDS = ["fuyu/weather", "fuyu/system-monitor", "fuyu/pomodoro", "fuyu/world-clock", "fuyu/external-storage", "shenglin1001/mcp-keeper"];
+const AUTHORS = listAuthors(MARKET_PLUGINS);
+const HASH_PREFIX = "plugins/";
+
+function idFromHash(): string | null {
+  const hash = decodeURIComponent(window.location.hash.replace(/^#/, ""));
+  if (!hash.startsWith(HASH_PREFIX)) return null;
+  const id = hash.slice(HASH_PREFIX.length).replace(/^@/, "").toLowerCase();
+  return MARKET_PLUGINS.some((p) => p.id === id) ? id : null;
+}
 
 export function PluginEcosystemSection({ lang, liveMood, jellyStyle }: PluginEcosystemSectionProps) {
   const zh = lang === "zh";
   const [filter, setFilter] = useState<FilterTab>("all");
   const [offlineOnly, setOfflineOnly] = useState(false);
-  const [selectedId, setSelectedId] = useState(MARKET_PLUGINS[0].id);
+  const [authorFilter, setAuthorFilter] = useState("");
+  const [selectedId, setSelectedId] = useState(() => idFromHash() ?? MARKET_PLUGINS[0].id);
+  const likes = usePluginLikes();
   const [copiedCmd, setCopiedCmd] = useState(false);
+
+  const choose = (id: string) => {
+    setSelectedId(id);
+    window.history.replaceState(null, "", `#${HASH_PREFIX}${id}`);
+  };
+
+  useEffect(() => {
+    const syncSelection = () => {
+      const id = idFromHash();
+      if (!id) return;
+      setSelectedId(id);
+      setAuthorFilter("");
+      setFilter("all");
+      setOfflineOnly(false);
+      document.getElementById("plugins")?.scrollIntoView({ behavior: "auto", block: "start" });
+    };
+    if (idFromHash()) syncSelection();
+    window.addEventListener("hashchange", syncSelection);
+    return () => window.removeEventListener("hashchange", syncSelection);
+  }, []);
 
   const visible = MARKET_PLUGINS.filter((p) => {
     if (offlineOnly && p.network) return false;
+    if (authorFilter && p.author !== authorFilter) return false;
     if (filter === "all") return true;
     if (filter === "official") return p.official;
     if (filter === "community") return !p.official;
@@ -70,8 +104,8 @@ export function PluginEcosystemSection({ lang, liveMood, jellyStyle }: PluginEco
             <span className="pw-eyebrow-tag">{zh ? "插件平台 v3" : "Plugin Platform v3"}</span>
             <span>
               {zh
-                ? `现成的 ${MARKET_PLUGINS.length} 款已在岛上，剩下的等你来写`
-                : `${MARKET_PLUGINS.length} plugins ready on-island, build the rest`}
+                ? `现成的 ${MARKET_PLUGINS.length} 款已在岛上，累计下载 ${formatCount(totalInstalls(MARKET_PLUGINS), lang)} 次，剩下的等你来写`
+                : `${MARKET_PLUGINS.length} plugins ready, ${formatCount(totalInstalls(MARKET_PLUGINS), lang)} downloads so far, build the rest`}
             </span>
           </div>
 
@@ -118,7 +152,7 @@ export function PluginEcosystemSection({ lang, liveMood, jellyStyle }: PluginEco
                 className={selected.id === p.id ? "active" : ""}
                 onClick={() => {
                   sfx.click();
-                  setSelectedId(p.id);
+                  choose(p.id);
                 }}
               >
                 {zh ? p.nameZh : p.nameEn}
@@ -176,27 +210,16 @@ export function PluginEcosystemSection({ lang, liveMood, jellyStyle }: PluginEco
               <JellyfishAvatar mood={liveMood} styleMode={jellyStyle} size={24} trackCursor={false} />
               <span className="psi-live-name">{zh ? selected.nameZh : selected.nameEn}</span>
               <span className="psi-live-sep">·</span>
-              <span className="psi-live-val mono">{zh ? selected.previewZh : selected.previewEn}</span>
+              <span className="psi-live-val mono">
+                <Download size={11} /> {formatCount(selected.installs, lang)} · v{selected.version}
+              </span>
               <span className={`psi-net-pill ${selected.network ? "is-net" : "is-offline"}`}>
                 {selected.network ? <Wifi size={11} /> : <WifiOff size={11} />}
                 {selected.network ? (zh ? "联网" : "Network") : (zh ? "不联网" : "Offline")}
               </span>
             </div>
 
-            <div className="psi-selected-meta">
-              <span>{zh ? selected.descZh : selected.descEn}</span>
-              <a
-                href={getSiteUrl(lang, `/plugins/${selected.slug}`)}
-                target="_blank"
-                rel="noreferrer"
-                className="psi-detail-link mono"
-              >
-                <span>
-                  {selected.author} · v{selected.version}
-                </span>
-                <ArrowUpRight size={12} />
-              </a>
-            </div>
+            <PluginDetailCard plugin={selected} lang={lang} likes={likes} onPickAuthor={setAuthorFilter} />
           </div>
 
           <div className="plugin-index-toolbar">
@@ -216,6 +239,24 @@ export function PluginEcosystemSection({ lang, liveMood, jellyStyle }: PluginEco
               ))}
             </div>
 
+            <label className="plugin-author-filter">
+              <span>{zh ? "作者" : "Author"}</span>
+              <select
+                value={authorFilter}
+                onChange={(e) => {
+                  sfx.click();
+                  setAuthorFilter(e.target.value);
+                }}
+              >
+                <option value="">{zh ? `全部作者 (${AUTHORS.length})` : `All authors (${AUTHORS.length})`}</option>
+                {AUTHORS.map((a) => (
+                  <option key={a.author} value={a.author}>
+                    {a.author} · {a.count}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             <button
               type="button"
               className={`plugin-offline-toggle ${offlineOnly ? "active" : ""}`}
@@ -229,6 +270,10 @@ export function PluginEcosystemSection({ lang, liveMood, jellyStyle }: PluginEco
             </button>
           </div>
 
+          {visible.length === 0 ? (
+            <p className="plugin-index-empty">{zh ? "没有符合条件的插件" : "No plugins match the filters"}</p>
+          ) : null}
+
           <div className="plugin-index-list">
             {visible.map((p) => (
               <button
@@ -238,11 +283,12 @@ export function PluginEcosystemSection({ lang, liveMood, jellyStyle }: PluginEco
                 onMouseEnter={() => setSelectedId(p.id)}
                 onClick={() => {
                   sfx.click();
-                  setSelectedId(p.id);
+                  choose(p.id);
                 }}
               >
                 <div className="pir-top-line">
                   <div className="pir-name-col">
+                    <PluginIcon plugin={p} size={22} />
                     <strong>{zh ? p.nameZh : p.nameEn}</strong>
                     <span className={`pir-origin ${p.official ? "is-official" : "is-community"}`}>
                       {p.official ? (zh ? "官方" : "Official") : p.author}
@@ -251,6 +297,9 @@ export function PluginEcosystemSection({ lang, liveMood, jellyStyle }: PluginEco
                   <div className="pir-meta-col">
                     <span className={`pir-net ${p.network ? "is-net" : "is-offline"}`}>
                       {p.network ? (zh ? "联网" : "Net") : (zh ? "不联网" : "Offline")}
+                    </span>
+                    <span className="pir-installs mono">
+                      <Download size={11} /> {formatCount(p.installs, lang)}
                     </span>
                     <span className="pir-slot mono">v{p.version}</span>
                   </div>
