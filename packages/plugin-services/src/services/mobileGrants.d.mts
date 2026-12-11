@@ -9,8 +9,13 @@ export type MobileSurfaceDeclaration = {
   id: string;
   /** The highest level any of its methods needs. Each method's own level is the surface level. */
   level: MobileSurfaceLevel;
+  /** Empty for a surface drawn from a view command (`view`); the gateway offers `refresh`, `run` and `runDanger` itself. */
   methods: string[];
   events?: string[];
+  /** A `mode: "view"` command of the same plugin whose `list` view is shown on the phone as a list card. */
+  view?: string;
+  /** For `view` surfaces: when the phone greys the card out (10 seconds to 24 hours, default 10 minutes). */
+  staleAfterMs?: number;
 };
 
 export type MobileDeclaredPlugin = {

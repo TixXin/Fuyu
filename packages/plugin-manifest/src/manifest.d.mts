@@ -38,8 +38,10 @@ export type MobileSurfaceLevelName = "read" | "write" | "control";
 export interface PluginMobileSurface {
   id: string;
   level: MobileSurfaceLevelName;
-  methods: string[];
+  methods?: string[];
   events?: string[];
+  view?: string;
+  staleAfterMs?: number;
 }
 
 export interface PluginMobileMeta {

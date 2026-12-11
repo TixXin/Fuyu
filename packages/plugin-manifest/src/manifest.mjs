@@ -227,7 +227,18 @@ function checkMobileMembers(value, path, check, required) {
   if (new Set(value).size !== value.length) check.error(path, "duplicate", `${path} lists a name twice`);
 }
 
-function checkMobile(value, path, check) {
+function checkMobileView(surface, at, check, commands) {
+  const command = Array.isArray(commands) ? commands.find((item) => isObject(item) && item.id === surface.view) : undefined;
+  if (typeof surface.view !== "string") check.error(`${at}.view`, "type", `${at}.view must be the id of a view command`);
+  else if (!command) check.error(`${at}.view`, "unknown-command", `${at}.view ${surface.view} is not a command of this plugin`);
+  else if (command.mode !== "view") check.error(`${at}.view`, "not-view", `${at}.view ${surface.view} must be a command with mode "view"`);
+  if (surface.methods !== undefined) check.error(`${at}.methods`, "view-methods", `${at}.methods must be left out when the surface has a view: the phone gets refresh and the view's actions`);
+  if (surface.events !== undefined) check.error(`${at}.events`, "view-events", `${at}.events must be left out when the surface has a view`);
+  const stale = surface.staleAfterMs;
+  if (stale !== undefined && (!Number.isInteger(stale) || stale < 10000 || stale > 86400000)) check.error(`${at}.staleAfterMs`, "type", `${at}.staleAfterMs must be a whole number of milliseconds from 10000 to 86400000`);
+}
+
+function checkMobile(value, path, check, commands) {
   if (value === undefined) return;
   if (!isObject(value)) return check.error(path, "type", `${path} must be { surfaces: [...] }`);
   check.unknown(value, ["surfaces"], `${path}.`);
@@ -243,9 +254,14 @@ function checkMobile(value, path, check) {
     else if (ids.has(surface.id)) check.error(`${at}.id`, "duplicate", `${at}.id ${surface.id} is used twice`);
     else ids.add(surface.id);
     if (!MOBILE_LEVELS.includes(surface.level)) check.error(`${at}.level`, "type", `${at}.level must be one of ${MOBILE_LEVELS.join(", ")}`);
-    checkMobileMembers(surface.methods, `${at}.methods`, check, true);
+    if (surface.view === undefined) {
+      checkMobileMembers(surface.methods, `${at}.methods`, check, true);
+      if (surface.staleAfterMs !== undefined) check.error(`${at}.staleAfterMs`, "type", `${at}.staleAfterMs only applies to surfaces with a view`);
+    } else {
+      checkMobileView(surface, at, check, commands);
+    }
     checkMobileMembers(surface.events, `${at}.events`, check, false);
-    check.unknown(surface, ["id", "level", "methods", "events"], `${at}.`);
+    check.unknown(surface, ["id", "level", "methods", "events", "view", "staleAfterMs"], `${at}.`);
   });
 }
 
@@ -299,7 +315,7 @@ function checkApp(app, check, options) {
   }
   checkCommands(app.commands, `${p}commands`, check);
   checkDesktopWidgets(app.desktopWidgets, `${p}desktopWidgets`, check);
-  checkMobile(app.mobile, `${p}mobile`, check);
+  checkMobile(app.mobile, `${p}mobile`, check, app.commands);
   checkActivation(app, `${p}activation`, check);
   checkBinaries(app, options.pkg, p, check);
   checkRuntimes(app, p, check, isSafeRelativePath);

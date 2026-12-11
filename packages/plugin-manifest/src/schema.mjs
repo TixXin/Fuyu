@@ -75,10 +75,12 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
             maxItems: MAX_MOBILE_SURFACES,
             items: {
               type: "object",
-              required: ["id", "level", "methods"],
+              required: ["id", "level"],
               properties: {
                 id: { type: "string", pattern: "^[a-z][a-z0-9-]{0,31}$" },
                 level: { enum: MOBILE_LEVELS },
+                view: { type: "string", minLength: 1, description: "A command of this plugin with mode view; its list view is shown on the phone as a list card" },
+                staleAfterMs: { type: "integer", minimum: 10000, maximum: 86400000, description: "For view surfaces: when the phone greys the card out" },
                 methods: { ...list({ type: "string", pattern: "^[A-Za-z][A-Za-z0-9]{0,31}$" }), minItems: 1, maxItems: MAX_MOBILE_MEMBERS },
                 events: { ...list({ type: "string", pattern: "^[A-Za-z][A-Za-z0-9]{0,31}$" }), maxItems: MAX_MOBILE_MEMBERS },
               },

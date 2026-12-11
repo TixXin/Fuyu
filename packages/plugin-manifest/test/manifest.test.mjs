@@ -286,6 +286,29 @@ test("fuyu.mobile lists at most eight surfaces, each with a level and the method
   fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "admin", methods: ["get"] }] })), "fuyu.mobile.surfaces[0].level:type");
   fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "read", methods: [] }] })), "fuyu.mobile.surfaces[0].methods:type");
   fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "read", methods: ["get", "get"] }] })), "fuyu.mobile.surfaces[0].methods:duplicate");
+  const viewCommands = (app) => (app.commands = [{ id: "quotes.list", title: { "zh-CN": "行情", en: "Quotes" }, mode: "view" }, { id: "quotes.run", title: { "zh-CN": "跑", en: "Run" } }]);
+  const viewOk = validateManifest(withApp((app) => {
+    viewCommands(app);
+    app.mobile = { surfaces: [{ id: "quotes", level: "write", view: "quotes.list", staleAfterMs: 60000 }] };
+  }));
+  assert.deepEqual(codes(viewOk), []);
+  fails(withApp((app) => {
+    viewCommands(app);
+    app.mobile = { surfaces: [{ id: "quotes", level: "read", view: "quotes.missing" }] };
+  }), "fuyu.mobile.surfaces[0].view:unknown-command");
+  fails(withApp((app) => {
+    viewCommands(app);
+    app.mobile = { surfaces: [{ id: "quotes", level: "read", view: "quotes.run" }] };
+  }), "fuyu.mobile.surfaces[0].view:not-view");
+  fails(withApp((app) => {
+    viewCommands(app);
+    app.mobile = { surfaces: [{ id: "quotes", level: "read", view: "quotes.list", methods: ["get"] }] };
+  }), "fuyu.mobile.surfaces[0].methods:view-methods");
+  fails(withApp((app) => {
+    viewCommands(app);
+    app.mobile = { surfaces: [{ id: "quotes", level: "read", view: "quotes.list", staleAfterMs: 5 }] };
+  }), "fuyu.mobile.surfaces[0].staleAfterMs:type");
+  fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "read", methods: ["get"], staleAfterMs: 60000 }] })), "fuyu.mobile.surfaces[0].staleAfterMs:type");
   fails(withApp((app) => (app.mobile = { surfaces: [{ id: "a", level: "read", methods: ["do-it"] }] })), "fuyu.mobile.surfaces[0].methods[0]:type");
   const schema = manifestSchema().properties.fuyu.properties.mobile.properties.surfaces;
   assert.equal(schema.maxItems, 8);
