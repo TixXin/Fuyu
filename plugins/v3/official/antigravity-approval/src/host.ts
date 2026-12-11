@@ -4,18 +4,20 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
-import { approvalsV1 } from "@fuyu/plugin-services";
+import { aiV1, approvalsV1 } from "@fuyu/plugin-services";
 import { antigravityPresent, install, installed, layoutOf, uninstall, type Layout } from "./install.ts";
-import { DEFAULT_CONFIG, METHODS, normalizeConfig, remember, TOPICS, type ApprovalConfig, type ApprovalState, type ProblemCode, type RecentCall, type Verdict } from "./model.ts";
+import { DEFAULT_CONFIG, METHODS, normalizeConfig, remember, TOPICS, type AiState, type ApprovalConfig, type ApprovalState, type ProblemCode, type RecentCall, type Verdict } from "./model.ts";
 import { cliDecidesAlone, isCliSession, parseCliRules, passesQuietly, parseToolCall, replyFor, toolInputFor, WATCHED_TOOL, type HookReply, type ToolCall } from "./policy.ts";
+import { screen, TRIAGE_SYSTEM, TRIAGE_TIMEOUT_MS, type Screen } from "./triage.ts";
 
 export const name = "@fuyu/antigravity-approval";
 export const inject = {
   clients: null,
   "approvals/v1": { required: false },
+  "ai/v1": { required: false },
 };
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const MAX_BODY_BYTES = 64 * 1024;
 
 function readConfig(dir: string): ApprovalConfig {
@@ -59,6 +61,7 @@ function readBody(req: IncomingMessage): Promise<string | null> {
 
 export function apply(ctx: Context) {
   const approvals = ctx.services.get(approvalsV1);
+  const ai = ctx.services.get(aiV1);
   // eslint-disable-next-line fuyu/review-sensitive -- the plugin installs its Antigravity hook under ~/.gemini and reads the agy CLI permission rules there
   const home = homedir();
   const layout: Layout = layoutOf(home);
@@ -66,13 +69,46 @@ export function apply(ctx: Context) {
   let server: Server | null = null;
   let problem: ProblemCode | null = null;
   let recent: RecentCall[] = [];
+  let aiState: AiState | null = null;
   let chain: Promise<unknown> = Promise.resolve();
 
-  const snapshot = (): ApprovalState => ({ config, installed: server !== null && installed(layout), problem, recent, updatedAt: Date.now() });
+  const snapshot = (): ApprovalState => ({ config, ai: aiState, installed: server !== null && installed(layout), problem, recent, updatedAt: Date.now() });
   const publish = () => ctx.clients.publish(TOPICS.state, snapshot());
   const note = (call: ToolCall, verdict: Verdict) => {
     recent = remember(recent, { at: Date.now(), command: call.command || call.toolName, verdict });
     publish();
+  };
+
+  const readAi = async (): Promise<AiState | null> => {
+    try {
+      const status = await ai.status({});
+      aiState = { ready: status.ready, local: status.local };
+    } catch {
+      aiState = null;
+    }
+    return aiState;
+  };
+
+  const withinTime = <T>(work: Promise<T>): Promise<T | null> =>
+    new Promise((resolve) => {
+      const cancel = ctx.setTimeout(() => resolve(null), TRIAGE_TIMEOUT_MS);
+      work.then(
+        (value) => {
+          void cancel();
+          resolve(value);
+        },
+        () => {
+          void cancel();
+          resolve(null);
+        },
+      );
+    });
+
+  const askModel = async (prompt: string): Promise<string | null> => {
+    const status = await readAi();
+    if (!status?.ready || (!status.local && !config.allowCloudAi)) return null;
+    const answer = await withinTime(ai.ask({ system: TRIAGE_SYSTEM, messages: [{ role: "user", text: prompt }] }));
+    return answer?.text ?? null;
   };
 
   const judge = async (raw: string): Promise<HookReply> => {
@@ -82,11 +118,18 @@ export function apply(ctx: Context) {
     } catch {
       return {};
     }
-    if (!call || call.toolName !== WATCHED_TOOL || config.mode !== "strict") return {};
+    if (!call || call.toolName !== WATCHED_TOOL || config.mode === "turbo") return {};
     const quiet = passesQuietly(call.command, config) || (config.followCliRules && isCliSession(call.transcriptPath) && cliDecidesAlone(call.command, readCliRules(home)));
     if (quiet) {
       note(call, "skipped");
       return {};
+    }
+    if (config.mode === "triage") {
+      const verdict: Screen = await screen(call.command, call.cwd, askModel);
+      if (verdict !== "review") {
+        note(call, verdict);
+        return {};
+      }
     }
     try {
       const outcome = await approvals.submit({ agent: "antigravity", sessionId: call.sessionId, toolName: call.toolName, toolInput: toolInputFor(call), ...(call.cwd ? { cwd: call.cwd } : {}) });
@@ -131,7 +174,7 @@ export function apply(ctx: Context) {
 
   async function start() {
     problem = null;
-    if (config.mode !== "strict") return;
+    if (config.mode === "turbo") return;
     if (!antigravityPresent(layout)) {
       problem = "no-antigravity";
       return;
@@ -159,6 +202,7 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.state, async () => {
     await chain;
+    await readAi();
     return snapshot();
   });
 
@@ -166,7 +210,7 @@ export function apply(ctx: Context) {
     const before = config;
     config = normalizeConfig(patch, config);
     writeFileSync(join(ctx.dataDir, "config.json"), JSON.stringify(config), "utf8");
-    if (before.mode !== config.mode) await restart();
+    if ((before.mode === "turbo") !== (config.mode === "turbo")) await restart();
     else publish();
     return snapshot();
   });

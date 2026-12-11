@@ -11,6 +11,7 @@ Antigravity 只有 `PreToolUse` 钩子、没有审批钩子，所以浮屿主程
 | 审批方式 | 适合 | 做什么 |
 |---|---|---|
 | 不拦命令（新装默认） | 开了 TURBO | 不装钩子，命令照 Antigravity 自己的设置跑；Antigravity 提问时由浮屿主程序在岛上显示「等你」 |
+| AI 分诊 | 开了 TURBO，又想留一道轻量把关 | 放行规则之外：高危命令（`rm -rf`、`git push --force`、`sudo`、改 `~/.ssh`、`curl … \| sh` 等）直接弹岛；其余的问「设置 › AI 服务」里的模型，判为低风险就交给 Antigravity，要看或拿不准才弹岛 |
 | 严格 | 没开 TURBO、想在岛上把关 | 放行的命令之外，每条命令先在岛上弹审批卡片 |
 
 0.1.0 里开着审批的，升级后是「严格」。
@@ -32,6 +33,8 @@ Antigravity 只有 `PreToolUse` 钩子、没有审批钩子，所以浮屿主程
 | `agy` CLI 设成 `always-proceed`，或命令命中它 `permissions` 的 allow / deny（可关；只对 agy CLI 的会话生效，桌面 App 和 IDE 不读） | 直接交给 Antigravity |
 | 浮屿没开、审批关着、2 分钟没处理、出错 | 返回空结果，Antigravity 照它自己的设置走，会话不会卡住 |
 | 岛上点「交回」 | 返回空结果，由 Antigravity 自己确认 |
+| AI 分诊：模型判为低风险 | 返回空结果，由 Antigravity 自己决定；模型只能让命令「不打扰」，**从不替你允许** |
+| AI 分诊：模型没配、是云端模型而你没允许、15 秒内没答或出错 | 返回空结果，交给 Antigravity，不卡会话 |
 
 ## 设置
 
@@ -39,21 +42,24 @@ Antigravity 只有 `PreToolUse` 钩子、没有审批钩子，所以浮屿主程
 
 | 设置 | 默认 |
 |---|---|
-| 审批方式：不拦命令 / 严格 | 不拦命令 |
-| 只读命令不打扰（严格时） | 开 |
-| 照 agy CLI 的权限设置（严格时） | 开 |
-| 自己放行的命令开头（严格时，一行一个） | 空 |
+| 审批方式：不拦命令 / AI 分诊 / 严格（「设置 › AI 服务」没配模型时 AI 分诊不能选） | 不拦命令 |
+| 允许把命令发给云端模型（AI 分诊、选的是云端模型时） | 关 |
+| 只读命令不打扰（AI 分诊或严格时） | 开 |
+| 照 agy CLI 的权限设置（AI 分诊或严格时） | 开 |
+| 自己放行的命令开头（AI 分诊或严格时，一行一个） | 空 |
 
 ## 已知限制
 
 - Antigravity 不告诉钩子当前是不是 TURBO 模式，IDE 和 App 的自动执行设置也读不到，只能靠只读判断压低误弹。
 - 岛上允许后，Antigravity 自己的策略仍可能再问一次。
 - 只拦 `run_command`，改文件等其他工具照旧由 Antigravity 处理。
+- AI 分诊会误判：用 Gemma 4（26B）按插件的提示词测了 37 条真实命令，没有把会改东西的命令判成低风险，有 2 条普通命令（`npx prettier --write`、跑生成脚本）被多问了一次；经云端接口中位数约 6 秒，本机模型通常更快。高危规则不经过模型。
 
 ## 权限与数据
 
 - `approvals:read`、`approvals:submit`：以 Antigravity 的名义把命令放进岛上的审批队列，并拿到你的选择。只能提交没有原生审批钩子的代理，卡片上会写「经插件『Antigravity 岛上审批』」。
-- 本机只监听 `127.0.0.1` 的随机端口，转发脚本带一次性密钥；不联网。
+- 本机只监听 `127.0.0.1` 的随机端口，转发脚本带一次性密钥；插件自己不联网。
+- `ai/v1`（AI 分诊时）：把规则判断不了的命令（含路径和参数）发给「设置 › AI 服务」里的模型。本机模型直接用；云端模型要你打开「允许把命令发给云端模型」才会发。
 
 ---
 
@@ -66,6 +72,7 @@ Antigravity has a `PreToolUse` hook but no approval hook, so Fuyu itself doesn't
 Hooks can't see whether TURBO mode is on, so pick a mode:
 
 - **Don't stop commands** (default for new installs; pick it with TURBO): no hook is installed and commands run under Antigravity's own settings. When Antigravity asks you a question, Fuyu itself shows it as waiting on the island.
+- **AI triage** (for TURBO users who still want a light check): apart from the commands let through, high-risk ones (`rm -rf`, `git push --force`, `sudo`, changes to `~/.ssh`, `curl … | sh` and so on) always show a card; the rest go to the model in Settings › AI services, and a card shows only for those it wants a look at or isn't sure about. It can't be picked until a model is set up.
 - **Strict**: apart from the commands let through, every command shows an approval card on the island first.
 
 A 0.1.0 setup with approvals on becomes Strict after the upgrade.
@@ -85,14 +92,17 @@ Disabling or uninstalling the plugin, or quitting Fuyu, removes the hook folder.
 - (agy CLI sessions only; the desktop App and the IDE don't read these) When the `agy` CLI is set to `always-proceed`, or a command matches its `permissions` allow or deny rules (can be turned off), Antigravity decides.
 - If Fuyu is off, approvals are off, nobody answers within 2 minutes or anything fails, the hook returns an empty result and Antigravity follows its own settings, so sessions never get stuck.
 - Hand back on the island returns an empty result too.
+- In AI triage, a command the model calls low risk returns an empty result and Antigravity decides. The model can only let a command pass quietly, **never allow it for you**. With no model, a cloud model you haven't allowed, no answer within 15 seconds or an error, Antigravity decides too.
 
 ### Known limits
 
 - Hooks aren't told whether TURBO mode is on, and the IDE and App auto-run settings can't be read.
 - After you allow on the island, Antigravity's own policy may still ask again.
 - Only `run_command` is checked.
+- AI triage makes mistakes. With Gemma 4 (26B) and the plugin's prompt, none of 37 real commands that change things was marked low risk, and 2 ordinary ones (`npx prettier --write`, running a generator script) asked once too often. Through the cloud API the median answer took about 6 seconds; local models are usually faster. High-risk rules never go to the model.
 
 ### Permissions and data
 
 - `approvals:read` and `approvals:submit` put the command in the island's approval queue in Antigravity's name and get your answer back. Plugins can only submit for agents that have no approval hook of their own, and the card says it came through this plugin.
-- It listens on a random port on `127.0.0.1` only, and the relay script carries a one-time key. No network access.
+- It listens on a random port on `127.0.0.1` only, and the relay script carries a one-time key. The plugin itself makes no network requests.
+- `ai/v1` (AI triage only): commands the rules can't settle, paths and arguments included, go to the model in Settings › AI services. A local model is used as is; a cloud model gets them only after you turn on "Allow sending commands to a cloud model".

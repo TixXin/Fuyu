@@ -1,8 +1,8 @@
 {
   "name": "@fuyu/antigravity-approval",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
-  "description": "Experimental: approve Antigravity's commands on the island; read-only ones pass, and nothing waits when Fuyu is off.",
+  "description": "Experimental: approve Antigravity's commands on the island, with optional AI triage.",
   "keywords": [
     "Antigravity",
     "agy",
@@ -12,6 +12,8 @@
     "Gemini",
     "approvals",
     "command approval",
+    "AI 分诊",
+    "AI triage",
     "experimental"
   ],
   "license": "MIT",
@@ -35,16 +37,16 @@
       "en": "Antigravity island approval"
     },
     "description": {
-      "zh-CN": "实验：Antigravity 跑命令前先在岛上弹审批，只读命令不打扰，浮屿没开时照常放行。",
-      "en": "Experimental: approve Antigravity's commands on the island; read-only ones pass, and nothing waits when Fuyu is off."
+      "zh-CN": "实验：Antigravity 跑命令前在岛上审批，可让 AI 先分诊；只读命令不打扰，浮屿没开时照常放行。",
+      "en": "Experimental: approve Antigravity's commands on the island, with optional AI triage."
     },
     "icon": "assets/icon.svg",
     "screenshots": [
       {
         "path": "screenshots/settings.png",
         "caption": {
-          "zh-CN": "设置页：审批方式、只读放行、自己放行的命令开头和最近的命令",
-          "en": "Settings: approval mode, read-only pass, own allowed command starts and recent commands"
+          "zh-CN": "设置页：不拦、AI 分诊、严格三档审批方式，放行规则和最近的命令",
+          "en": "Settings: don't stop, AI triage or strict mode, pass rules and recent commands"
         }
       }
     ],
@@ -62,7 +64,8 @@
     },
     "inject": {
       "optional": [
-        "approvals/v1"
+        "approvals/v1",
+        "ai/v1"
       ]
     },
     "permissions": [

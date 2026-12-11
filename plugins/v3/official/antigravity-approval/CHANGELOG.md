@@ -1,5 +1,15 @@
 # 更新记录 · Changelog
 
+## 0.3.0
+
+- 新增第三档「AI 分诊」（issue #1941）：放行规则之外，高危命令（`rm -rf`、`git push --force`、`sudo`、改 `~/.ssh`、`curl … | sh` 等）直接弹到岛上，其余的先问「设置 › AI 服务」里的模型，判为低风险就交给 Antigravity，要看或拿不准才弹岛。模型只能让命令「不打扰」，从不替你允许；没配、15 秒内没答或出错一律交给 Antigravity。
+- 默认只用本机模型；选的是云端模型时，要打开「允许把命令发给云端模型」才会把命令发出去。
+- 最近的命令里多两种结果：「AI：低风险」「AI 没答，未拦」。
+
+- New third mode, AI triage (issue #1941): apart from the commands let through, high-risk ones (`rm -rf`, `git push --force`, `sudo`, changes to `~/.ssh`, `curl … | sh` and so on) always show a card, and the rest first go to the model in Settings › AI services; Antigravity decides on those it calls low risk, and a card shows for the rest. The model can only let a command pass quietly, never allow it; with no model, no answer within 15 seconds or an error, Antigravity decides.
+- Only local models are used by default; with a cloud model, commands are sent only after you turn on "Allow sending commands to a cloud model".
+- Recent commands show two new results: "AI: low risk" and "No AI answer".
+
 ## 0.2.0
 
 - 分两档：「不拦命令」（开了 TURBO 选这个，新装默认）和「严格」（在岛上审批会改东西的命令）。0.1.0 里开着审批的配置升级后是「严格」，行为不变。Antigravity 提问时的「等你」提醒由浮屿主程序负责（issue #1880、#1939）。
