@@ -176,15 +176,33 @@ export type CommandsEvents = {
 
 export declare const commandsV1: ServiceDefinition<CommandsMethods, CommandsEvents, {}>;
 
-export type PluginConfigPropertySchema = {
-  type: "boolean" | "string" | "number" | "integer";
+export type PluginConfigFieldSchema = {
+  type: "boolean" | "string" | "number" | "integer" | "array" | "object";
   title?: string | Record<string, string>;
   description?: string | Record<string, string>;
-  default?: boolean | string | number;
+  default?: Json;
   enum?: Array<string | number>;
+  /** From 0.3.17-beta.6: what each enum value shows, keyed by the value: a string or `{ "zh-CN": "…", en: "…" }`. */
+  enumTitles?: Record<string, string | Record<string, string>>;
   minimum?: number;
   maximum?: number;
+  /**
+   * From 0.3.17-beta.6, `type: "string"` only. `"secret"` keeps the value in the system credential store under
+   * secrets/v1 name `config.<key>`: it never comes back in `values`, the host part reads it with secrets/v1.
+   * `"file"` / `"folder"` let the user pick a path with the system dialog. `"multiline"` shows a text area.
+   */
+  format?: "secret" | "file" | "folder" | "multiline";
+  /** From 0.3.17-beta.6, `type: "array"`: each item; an item with `enum` shows as a set of check boxes. Items are strings, numbers or one-level objects. */
+  items?: PluginConfigFieldSchema;
+  minItems?: number;
+  maxItems?: number;
+  /** From 0.3.17-beta.6, `type: "object"` (and object items): its fields, one level of boolean, string, number or integer. */
+  properties?: Record<string, PluginConfigFieldSchema>;
+  /** From 0.3.17-beta.6, top-level fields only: show this field only while each named field has that value (or one of the listed values). */
+  when?: Record<string, Json>;
 };
+
+export type PluginConfigPropertySchema = PluginConfigFieldSchema;
 
 export type PluginConfigSchema = {
   type?: "object";
@@ -199,6 +217,8 @@ export type PluginConfigEntry = {
   schema: PluginConfigSchema | null;
   values: PluginConfigValues;
   defaults: PluginConfigValues;
+  /** From 0.3.17-beta.6: which `format: "secret"` fields have a stored value; the values never come back. */
+  secrets?: Record<string, boolean>;
 };
 
 export type PluginConfigMethods = {
@@ -206,6 +226,8 @@ export type PluginConfigMethods = {
   get(params: { id: string }): PluginConfigEntry;
   set(params: { id: string; values: PluginConfigValues }): PluginConfigEntry;
   reset(params: { id: string }): PluginConfigEntry;
+  /** From 0.3.17-beta.6, Fuyu's own windows only: stores (or with `value: null` removes) the secret field `key`. */
+  setSecret?(params: { id: string; key: string; value: string | null }): PluginConfigEntry;
 };
 
 export type PluginConfigEvents = {
