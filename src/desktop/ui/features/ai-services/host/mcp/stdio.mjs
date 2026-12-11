@@ -1,7 +1,7 @@
 import { spawn as nodeSpawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, extname, isAbsolute, join } from "node:path";
+import { join, win32 } from "node:path";
 import { mcpError } from "./session.mjs";
 
 const STDERR_KEEP = 2000;
@@ -21,12 +21,13 @@ function quoteForCmd(arg) {
 export function resolveCommand(command, args, { platform = process.platform, env = process.env, exists = existsSync } = {}) {
   const program = expandHome(command);
   if (platform !== "win32") return { file: program, args, verbatim: false };
+  const { delimiter, extname, isAbsolute, join: joinWin } = win32;
   const exts = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean).map((ext) => ext.toLowerCase());
   const candidates = (base) => (extname(base) ? [base] : exts.map((ext) => `${base}${ext}`));
   const dirs = isAbsolute(program) || /[\\/]/.test(program) ? [""] : (env.PATH ?? env.Path ?? "").split(delimiter).filter(Boolean);
   let found = null;
   for (const dir of dirs) {
-    found = candidates(dir ? join(dir, program) : program).find((path) => exists(path)) ?? null;
+    found = candidates(dir ? joinWin(dir, program) : program).find((path) => exists(path)) ?? null;
     if (found) break;
   }
   const file = found ?? program;

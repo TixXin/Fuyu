@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { after, test } from "node:test";
 import { mcpClientV1 } from "@fuyu/plugin-services";
 import { parseSse } from "../../../src/desktop/ui/features/ai-services/host/mcp/http.mjs";
@@ -202,13 +202,13 @@ test("SSE parsing joins multi-line data, skips comments and handles CRLF split a
 
 test("on Windows a bare npx resolves to npx.cmd and runs through cmd.exe with quoted arguments", () => {
   const env = { PATH: "C:\\node;C:\\other", PATHEXT: ".EXE;.CMD", ComSpec: "C:\\Windows\\system32\\cmd.exe" };
-  const exists = (path) => path === join("C:\\node", "npx.cmd");
+  const exists = (path) => path === win32.join("C:\\node", "npx.cmd");
   const resolved = resolveCommand("npx", ["-y", "@scope/server", "a b"], { platform: "win32", env, exists });
   assert.equal(resolved.file, "C:\\Windows\\system32\\cmd.exe");
   assert.equal(resolved.verbatim, true);
   assert.deepEqual(resolved.args.slice(0, 3), ["/d", "/s", "/c"]);
   assert.ok(resolved.args[3].includes('-y @scope/server "a b"'), resolved.args[3]);
-  const exe = resolveCommand("uvx", ["tool"], { platform: "win32", env, exists: (path) => path === join("C:\\other", "uvx.EXE") || path === join("C:\\other", "uvx.exe") });
+  const exe = resolveCommand("uvx", ["tool"], { platform: "win32", env, exists: (path) => path === win32.join("C:\\other", "uvx.EXE") || path === win32.join("C:\\other", "uvx.exe") });
   assert.equal(exe.verbatim, false);
   assert.deepEqual(resolveCommand("npx", ["x"], { platform: "darwin", env: {} }), { file: "npx", args: ["x"], verbatim: false });
 });
