@@ -173,10 +173,6 @@ pub(crate) struct Store {
     audit: VecDeque<McpAuditEntry>,
 }
 
-fn invalid(code: &'static str, message: &str) -> UserError {
-    UserError::new(code, message.to_owned())
-}
-
 fn has_control(text: &str) -> bool {
     text.chars().any(char::is_control)
 }
@@ -224,7 +220,7 @@ fn vault_name(id: &str, kind: FieldKind, field: &str) -> String {
 
 fn check_fields(kind: FieldKind, fields: &[McpFieldInput]) -> Result<(), UserError> {
     if fields.len() > MAX_FIELDS {
-        return Err(invalid("mcp.field", "Too many entries.").arg("name", format!("{}", fields.len())));
+        return Err(UserError::new("mcp.field", "Too many entries.").arg("name", format!("{}", fields.len())));
     }
     let mut seen = BTreeSet::new();
     for field in fields {
@@ -236,7 +232,7 @@ fn check_fields(kind: FieldKind, fields: &[McpFieldInput]) -> Result<(), UserErr
         let value_ok = field.value.as_deref().is_none_or(|value| value.len() <= MAX_VALUE && !value.contains(['\r', '\n', '\0']));
         let key = if kind == FieldKind::Header { name.to_ascii_lowercase() } else { name.to_owned() };
         if !named || name.len() > 128 || !value_ok || !seen.insert(key) {
-            return Err(invalid("mcp.field", "An environment variable or header is not valid.").arg("name", name.to_owned()));
+            return Err(UserError::new("mcp.field", "An environment variable or header is not valid.").arg("name", name.to_owned()));
         }
     }
     Ok(())
@@ -313,31 +309,31 @@ impl Store {
     pub(crate) fn save_server(&mut self, vault: &dyn Vault, input: McpServerInput, source: Option<String>) -> Result<String, UserError> {
         let name = input.name.trim().to_owned();
         if name.is_empty() || name.chars().count() > MAX_NAME || has_control(&name) {
-            return Err(invalid("mcp.name", "The server name must be 1-64 characters."));
+            return Err(UserError::new("mcp.name", "The server name must be 1-64 characters."));
         }
         let command = clean_text(input.command);
         let url = clean_text(input.url);
         let cwd = clean_text(input.cwd);
         match input.transport {
             McpTransport::Stdio if command.as_deref().is_none_or(|text| text.len() > MAX_TEXT || has_control(text)) => {
-                return Err(invalid("mcp.command", "A stdio server needs the command to run."));
+                return Err(UserError::new("mcp.command", "A stdio server needs the command to run."));
             }
             McpTransport::Http if url.as_deref().is_none_or(|text| !valid_http_url(text)) => {
-                return Err(invalid("mcp.url", "The address must start with http:// or https://."));
+                return Err(UserError::new("mcp.url", "The address must start with http:// or https://."));
             }
             _ => {}
         }
         if input.args.len() > MAX_ARGS || input.args.iter().any(|arg| arg.len() > MAX_TEXT || arg.contains('\0')) {
-            return Err(invalid("mcp.command", "A stdio server needs the command to run."));
+            return Err(UserError::new("mcp.command", "A stdio server needs the command to run."));
         }
         check_fields(FieldKind::Env, &input.env)?;
         check_fields(FieldKind::Header, &input.headers)?;
         let existing = input.id.as_deref().and_then(|id| self.server(id)).cloned();
         if input.id.is_some() && existing.is_none() {
-            return Err(invalid("mcp.notFound", "That MCP server is no longer there."));
+            return Err(UserError::new("mcp.notFound", "That MCP server is no longer there."));
         }
         if existing.is_none() && self.file.servers.len() >= MAX_SERVERS {
-            return Err(invalid("mcp.tooMany", "There are too many MCP servers."));
+            return Err(UserError::new("mcp.tooMany", "There are too many MCP servers."));
         }
         let id = existing.as_ref().map_or_else(|| self.fresh_id(&name), |server| server.id.clone());
         let stdio = input.transport == McpTransport::Stdio;
@@ -376,7 +372,7 @@ impl Store {
                 match given {
                     Some(value) => vault.set(&service, &vault_name(id, kind, &name), &value).map_err(credential::save)?,
                     None if was_secret => {}
-                    None => return Err(invalid("mcp.secretMissing", "A secret needs a value.").arg("name", name)),
+                    None => return Err(UserError::new("mcp.secretMissing", "A secret needs a value.").arg("name", name)),
                 }
                 fields.push(StoredField { name, value: None, secret: true });
             } else {
@@ -393,7 +389,7 @@ impl Store {
 
     pub(crate) fn delete_server(&mut self, vault: &dyn Vault, id: &str) -> Result<(), UserError> {
         let Some(server) = self.server(id).cloned() else {
-            return Err(invalid("mcp.notFound", "That MCP server is no longer there."));
+            return Err(UserError::new("mcp.notFound", "That MCP server is no longer there."));
         };
         let service = crate::dev_lane::service(VAULT_SERVICE);
         for (kind, fields) in [(FieldKind::Env, &server.env), (FieldKind::Header, &server.headers)] {
@@ -411,10 +407,10 @@ impl Store {
 
     pub(crate) fn set_grant(&mut self, plugin_id: &str, server_id: &str, granted: bool) -> Result<(), UserError> {
         if !crate::plugin_kernel::system_control_grants::valid_plugin_id(plugin_id) {
-            return Err(invalid("mcp.pluginId", "That is not a plugin id."));
+            return Err(UserError::new("mcp.pluginId", "That is not a plugin id."));
         }
         if self.server(server_id).is_none() {
-            return Err(invalid("mcp.notFound", "That MCP server is no longer there."));
+            return Err(UserError::new("mcp.notFound", "That MCP server is no longer there."));
         }
         if granted {
             self.file.grants.entry(plugin_id.to_owned()).or_default().insert(server_id.to_owned());
