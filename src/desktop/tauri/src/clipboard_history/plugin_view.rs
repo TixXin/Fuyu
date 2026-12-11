@@ -17,6 +17,7 @@ pub(crate) struct ClipboardText {
     #[cfg_attr(test, ts(type = "number"))]
     copied_at: i64,
     favorite: bool,
+    masked: bool,
 }
 
 fn readable_snapshot() -> Result<super::ClipboardHistorySnapshot, (u16, String)> {
@@ -71,6 +72,7 @@ fn format_text_item(item: &ClipboardHistoryItem, hide_masked: bool) -> Clipboard
         truncated,
         copied_at: item.copied_at,
         favorite: item.favorite,
+        masked: item.masked,
     }
 }
 
@@ -114,5 +116,15 @@ mod tests {
         assert_eq!(seen[0].text.chars().count(), MAX_TEXT_CHARS);
         assert!(!seen[1].truncated);
         assert_eq!(text_items(&items, 1, false).len(), 1);
+    }
+
+    #[test]
+    fn masked_items_keep_their_flag_and_hide_the_text() {
+        let mut secret = item("pw", "text", 3, Some("hunter2".into()));
+        secret.masked = true;
+        let seen = text_items(&[secret, item("plain", "text", 2, Some("hi".into()))], 10, true);
+        assert!(seen[0].masked);
+        assert_eq!(seen[0].text, "p");
+        assert!(!seen[1].masked);
     }
 }

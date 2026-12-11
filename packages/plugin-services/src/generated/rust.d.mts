@@ -42,7 +42,7 @@ export type CalendarSources = { sources: Array<CalendarSourceInfo>, };
 
 export type ClipboardDone = { ok: boolean, };
 
-export type ClipboardText = { id: string, text: string, truncated: boolean, copiedAt: number, favorite: boolean, };
+export type ClipboardText = { id: string, text: string, truncated: boolean, copiedAt: number, favorite: boolean, masked: boolean, };
 
 export type ClipboardTexts = { items: Array<ClipboardText>, };
 

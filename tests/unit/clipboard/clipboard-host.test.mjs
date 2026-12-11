@@ -71,7 +71,7 @@ async function until(check, ms = 5000) {
   return check();
 }
 
-const NOTE = { id: "c-1", text: "meeting at 3", truncated: false, copiedAt: 10, favorite: true };
+const NOTE = { id: "c-1", text: "meeting at 3", truncated: false, copiedAt: 10, favorite: true, masked: false };
 
 test("the clipboard plugin provides clipboard/v1 and reads the history through Rust", async () => {
   const { host, rust, clipboard } = await open({

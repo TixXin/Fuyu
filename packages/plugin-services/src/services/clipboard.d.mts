@@ -4,6 +4,7 @@ import type { ClipboardTexts } from "../generated/rust.mjs";
 export type { ClipboardText, ClipboardTexts } from "../generated/rust.mjs";
 
 export type ClipboardMethods = {
+  /** Newest text entries first. Entries Fuyu marked sensitive come with `masked: true` and only their masked preview as `text`. */
   history(params: { limit?: number }): ClipboardTexts;
   copyText(params: { text: string }): { ok: true };
   pasteText(params: { text: string; enter?: boolean }): { ok: true };

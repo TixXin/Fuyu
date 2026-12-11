@@ -75,6 +75,7 @@ function serviceText(item) {
     truncated: item.truncated === true,
     copiedAt: typeof item.copiedAt === "number" && Number.isFinite(item.copiedAt) ? item.copiedAt : 0,
     favorite: item.favorite === true,
+    masked: item.masked === true,
   };
 }
 
