@@ -91,5 +91,5 @@ export type ComputerControlMethods = {
 export declare const COMPUTER_CONTROL_ACTIONS: readonly ComputerControlAction[];
 export declare const COMPUTER_CONTROL_ERROR_CODES: readonly ComputerControlErrorCode[];
 
-/** @since 0.3.17-beta.5 */
+/** @since 0.3.17-beta.6 */
 export const computerControlV1: ServiceDefinition<ComputerControlMethods, {}, {}>;
