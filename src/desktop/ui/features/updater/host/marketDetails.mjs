@@ -4,6 +4,7 @@ import { PACKAGES_SUBDIR } from "../../../../../../packages/plugin-cli/src/insta
 import { compareVersions, isPrerelease, selectVersions } from "../../../../../../packages/plugin-market/src/index.mjs";
 import { betaOf } from "./marketBeta.mjs";
 import { docHashes, fetchFirstRemoteDoc } from "./marketDocs.mjs";
+import { originOf } from "./marketSourcePins.mjs";
 import { tryEntryOf } from "./marketTry.mjs";
 import { createMarketDownloader } from "./marketSources.mjs";
 import { isObject, marketError, readState, readVerifiedCachedIndex } from "./marketStore.mjs";
@@ -242,7 +243,7 @@ export async function getMarketPluginDetails(params, context) {
   const downloader = context.downloader ?? createMarketDownloader({ fetchImpl: context.fetchImpl });
 
   const state = readState(dataDir);
-  const { doc } = readVerifiedCachedIndex(dataDir, trust, now);
+  const doc = context.doc !== undefined ? context.doc : readVerifiedCachedIndex(dataDir, trust, now).doc;
   const pluginEntry = doc?.plugins?.find((item) => item.name === name) ?? null;
   const localInstalled = readLocalInstalledPlugin(pluginsDir, name);
 
@@ -256,7 +257,7 @@ export async function getMarketPluginDetails(params, context) {
     ? [...pluginEntry.versions].sort((a, b) => compareVersions(b.version, a.version))
     : [];
   const selected = pluginEntry
-    ? selectVersions(pluginEntry, { fuyuVersion: appVersion, platform, now, installed: null, revocations: state.revocations, prerelease: betaOf(state, name) })
+    ? selectVersions(pluginEntry, { fuyuVersion: appVersion, platform, now, installed: null, revocations: context.revocations ?? state.revocations, prerelease: betaOf(state, name) })
     : null;
   const latestEntry = selected?.manual?.entry ?? selected?.install?.entry ?? sortedVersions[0] ?? null;
   const entryManifest = isObject(latestEntry?.manifest) ? latestEntry.manifest : null;
@@ -317,6 +318,7 @@ export async function getMarketPluginDetails(params, context) {
     ...(displayName ? { displayName } : {}),
     ...(description ? { description } : {}),
     official,
+    ...(originOf(pluginEntry) ? { origin: originOf(pluginEntry) } : {}),
     ...(publisherName ? { publisherName } : {}),
     author: normalizeAuthor(entryManifest?.author ?? latestEntry?.author ?? localPkg?.author),
     license: normalizeText(entryManifest?.license ?? latestEntry?.license ?? localPkg?.license),

@@ -1,8 +1,9 @@
 import { useRef, useState, type ChangeEvent } from "react";
-import { Activity, ExternalLink, FileUp, FolderOpen, RefreshCw, Store, Upload } from "lucide-react";
+import { Activity, ExternalLink, FileUp, FolderOpen, RefreshCw, Store, Upload, Users } from "lucide-react";
 import { openPluginsFolder } from "../../features/plugin-kernel/api";
 import { useTranslation } from "../../i18n";
 import type { SettingsCategory } from "./categories";
+import { PluginMarketSources } from "./PluginMarketSources";
 import { PluginMenu } from "./PluginMenu";
 import { marketClient, openPluginDocs, readPackageFile } from "./pluginMarketActions";
 import { offerPluginPackage } from "./pluginPageHandoff";
@@ -27,6 +28,7 @@ export function PluginPageActions({ onOpenPage }: { onOpenPage: (page: SettingsC
   const text = useTranslation().settings.pluginHost.page;
   const [manualAllowed, setManualAllowed] = useState<boolean | null>(null);
   const [checking, setChecking] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const file = usePluginFilePicker(() => onOpenPage("pluginMarket"));
 
   const loadManual = () => void marketClient.catalog().then((snapshot) => setManualAllowed(snapshot.manualAllowed)).catch(() => undefined);
@@ -52,6 +54,7 @@ export function PluginPageActions({ onOpenPage }: { onOpenPage: (page: SettingsC
         items={[
           { key: "install-file", label: text.menu.installFromFile, icon: <Upload size={14} strokeWidth={2} />, onSelect: file.pick },
           { key: "allow-files", label: text.menu.allowFiles, icon: <FileUp size={14} strokeWidth={2} />, checked: manualAllowed ?? false, disabled: manualAllowed === null, hint: text.menu.allowFilesHint, onSelect: toggleManual },
+          { key: "team-sources", label: text.menu.teamSources, icon: <Users size={14} strokeWidth={2} />, onSelect: () => setSourcesOpen(true) },
           { key: "check-updates", label: checking ? text.menu.checkingUpdates : text.menu.checkUpdates, icon: <RefreshCw size={14} strokeWidth={2} />, disabled: checking, separatorBefore: true, onSelect: checkUpdates },
           { key: "open-folder", label: text.menu.openFolder, icon: <FolderOpen size={14} strokeWidth={2} />, onSelect: () => void openPluginsFolder().catch(() => undefined) },
           { key: "diagnostics", label: text.menu.diagnostics, icon: <Activity size={14} strokeWidth={2} />, onSelect: () => onOpenPage("pluginDiagnostics") },
@@ -59,6 +62,7 @@ export function PluginPageActions({ onOpenPage }: { onOpenPage: (page: SettingsC
         ]}
       />
       {file.input}
+      {sourcesOpen ? <PluginMarketSources onClose={() => setSourcesOpen(false)} /> : null}
     </div>
   );
 }

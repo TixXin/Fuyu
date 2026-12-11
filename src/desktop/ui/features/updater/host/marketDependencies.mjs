@@ -1,4 +1,5 @@
 import { revocationOf, satisfies, selectVersions } from "../../../../../../packages/plugin-market/src/index.mjs";
+import { pinMismatch } from "./marketSourcePins.mjs";
 import { isObject, marketError } from "./marketStore.mjs";
 
 export function selectCompatibleDependency(plugin, range, { appVersion, platform, now, revocations }) {
@@ -8,7 +9,7 @@ export function selectCompatibleDependency(plugin, range, { appVersion, platform
   return selected.install?.entry ?? selected.manual?.entry ?? null;
 }
 
-export function planRequiredDependencies({ doc, rootName, rootEntry, installedById, appVersion, platform, now, revocations, strict = false }) {
+export function planRequiredDependencies({ doc, rootName, rootEntry, installedById, appVersion, platform, now, revocations, strict = false, pins = {} }) {
   const visited = new Set([rootName]);
   const plan = [];
   const visit = (parentName, entry) => {
@@ -21,6 +22,11 @@ export function planRequiredDependencies({ doc, rootName, rootEntry, installedBy
       visited.add(depName);
       const depPlugin = doc?.plugins?.find((item) => item.name === depName) ?? null;
       const depEntry = depPlugin ? selectCompatibleDependency(depPlugin, range, { appVersion, platform, now, revocations }) : null;
+      if (depPlugin && inst && pinMismatch(inst, depPlugin, pins)) {
+        if (strict) throw marketError("source-conflict", `Plugin ${parentName} requires ${depName}, which is installed from another source`, { plugin: parentName, dependency: depName });
+        plan.push({ name: depName, plugin: null, entry: null });
+        continue;
+      }
       if (!depPlugin || !depEntry) {
         if (strict) {
           throw marketError("missing-dependency", `Plugin ${parentName} requires ${depName}@${range}, which is unavailable`, {

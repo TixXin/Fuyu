@@ -13,6 +13,11 @@ import { createBundleInstaller } from "./marketBundles.mjs";
 import { planRequiredDependencies } from "./marketDependencies.mjs";
 import { fetchVerifiedIndex } from "./marketIndex.mjs";
 import { createMarketInstaller } from "./marketInstall.mjs";
+import { createPrivateMethods } from "./marketPrivateMethods.mjs";
+import { createPrivateStage } from "./marketPrivateStage.mjs";
+import { pickPlugin } from "./marketSourceCatalog.mjs";
+import { createPrivateSources } from "./marketSourceMethods.mjs";
+import { originOf, pinMismatch, pinnedOrigin, pinsAfter, sourceIdOfPlugin } from "./marketSourcePins.mjs";
 import { createMarketMedia } from "./marketMedia.mjs";
 import { createManualPackageHandler } from "./marketPackageSignature.mjs";
 import { createMarketTry } from "./marketTry.mjs";
@@ -57,10 +62,12 @@ export function createMarketService(options = {}) {
     for (const fn of [...listeners]) fn({});
   };
   const mirrorsFile = options.mirrorsFile ?? join(dirname(pluginsDir), MIRRORS_FILE_NAME);
-  const downloader = createMarketDownloader({ fetchImpl, now: () => toTimestamp(nowFn()), mirrorsFile, policy: options.mirrorPolicy ?? null });
-  const snapshot = () => buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform, trust, now: nowFn(), lastSource: downloader.last() });
-  const media = createMarketMedia({ dataDir, downloader, readDoc: () => readVerifiedCachedIndex(dataDir, trust, nowFn()).doc });
-  const tryPackages = createMarketTry({ dataDir, downloader, context: () => ({ doc: readVerifiedCachedIndex(dataDir, trust, nowFn()).doc, appVersion, platform, now: nowFn(), revocations: readState(dataDir).revocations }) });
+  const direct = new Set();
+  const downloader = createMarketDownloader({ fetchImpl, now: () => toTimestamp(nowFn()), mirrorsFile, policy: options.mirrorPolicy ?? null, directOnly: (url) => direct.has(url) });
+  const privates = createPrivateSources({ dataDir, pluginsDir, sourcesFile: options.sourcesFile, trust, downloader, direct, nowFn });
+  const snapshot = () => buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform, trust, now: nowFn(), lastSource: downloader.last(), catalog: privates.compose() });
+  const media = createMarketMedia({ dataDir, downloader, readDoc: () => privates.compose().doc });
+  const tryPackages = createMarketTry({ dataDir, downloader, context: () => { const catalog = privates.compose(); return { doc: catalog.doc, appVersion, platform, now: nowFn(), revocations: catalog.revocations }; } });
   const marketActions = createMarketActions({
     dataDir, downloader, appVersion, platform, actions: options.actions ?? null, notify: () => notifyChanged(),
     context: () => ({ doc: readVerifiedCachedIndex(dataDir, trust, nowFn()).doc, now: nowFn(), revocations: readState(dataDir).revocations }),
@@ -69,6 +76,7 @@ export function createMarketService(options = {}) {
 
   const errorReports = createErrorReportMethods({ dataDir, pluginsDir, appVersion, platform, fetchImpl, now: () => toTimestamp(nowFn()) });
   const { verifyMarketStep, downloadAndInstallSteps, runSilentAutoUpdates } = createMarketInstaller({ pluginsDir, appVersion, platform, downloader });
+  const stage = createPrivateStage({ dataDir, pluginsDir, privates, runSilentAutoUpdates, nowFn, onConfigChanged });
 
   const announceInstalled = async () => {
     if (onConfigChanged) await onConfigChanged();
@@ -77,48 +85,57 @@ export function createMarketService(options = {}) {
   const manualHandler = createManualPackageHandler({ dataDir, pluginsDir, appVersion, trust, nowFn, announceInstalled });
 
   const installOne = async (params, { announce = true } = {}) => {
-    if (!isObject(params) || typeof params.name !== "string" || !params.name) {
-      throw marketError("bad-params", "installMarket expects { name, version? }");
+    if (!isObject(params) || typeof params.name !== "string" || !params.name || (params.source !== undefined && typeof params.source !== "string")) {
+      throw marketError("bad-params", "installMarket expects { name, version?, source? }");
     }
     const state = readState(dataDir);
     const now = nowFn();
-    const { doc, error } = readVerifiedCachedIndex(dataDir, trust, now);
-    if (!doc) throw marketError(error ?? "no-index", "Market index is not available; refresh first");
-    const pluginEntry = doc.plugins.find((item) => item.name === params.name);
-    if (!pluginEntry) throw marketError("not-found", `Plugin ${params.name} is not in the market index`);
+    const catalog = privates.compose();
+    const pluginEntry = pickPlugin(catalog, params.name, params.source ?? null);
+    if (!pluginEntry) {
+      if (!catalog.doc) throw marketError(catalog.officialError ?? "no-index", "Market index is not available; refresh first");
+      throw marketError("not-found", `Plugin ${params.name} is not in the market index`);
+    }
+    const revocations = catalog.revocations;
     let versionEntry = null;
     if (typeof params.version === "string" && params.version) {
       versionEntry = pluginEntry.versions.find((item) => item.version === params.version) ?? null;
     } else {
-      const selected = selectVersions(pluginEntry, { fuyuVersion: appVersion, platform, now, revocations: state.revocations, prerelease: betaOf(state, pluginEntry.name) });
+      const selected = selectVersions(pluginEntry, { fuyuVersion: appVersion, platform, now, revocations, prerelease: betaOf(state, pluginEntry.name) });
       versionEntry = selected.install?.entry ?? selected.manual?.entry ?? null;
     }
     if (!versionEntry) throw marketError("not-found", `No matching version found for ${params.name}`);
 
     const installedById = new Map(readInstalledPackages(pluginsDir).map((item) => [item.id, item]));
     const currentInst = installedById.get(pluginEntry.name) ?? null;
+    if (pinMismatch(currentInst, pluginEntry, state.pluginSources)) {
+      const pinned = pinnedOrigin(state.pluginSources, pluginEntry.name);
+      throw marketError("source-conflict", `${pluginEntry.name} is installed from ${pinned.name}; uninstall it before taking it from another source`, { pinned, requested: originOf(pluginEntry) ?? { id: "official", name: "official" } });
+    }
     const currentPin = currentInst ? resolvePinnedAuthor(pluginEntry, currentInst.version, state.trustedAuthors) : null;
     const isUpgrade = Boolean(currentInst) && compareVersions(versionEntry.version, currentInst.version) > 0;
     const trustChange = isUpgrade ? detectTrustChange(pluginEntry, versionEntry, currentPin) : null;
 
-    const depPlan = planRequiredDependencies({ doc, rootName: pluginEntry.name, rootEntry: versionEntry, installedById, appVersion, platform, now, revocations: state.revocations, strict: true });
+    const origin = originOf(pluginEntry);
+    const depPlan = planRequiredDependencies({ doc: catalog.viewFor(sourceIdOfPlugin(pluginEntry)), rootName: pluginEntry.name, rootEntry: versionEntry, installedById, appVersion, platform, now, revocations, strict: true, pins: state.pluginSources });
     const steps = [...depPlan.map((dep) => verifyMarketStep(dep.plugin, dep.entry)), verifyMarketStep(pluginEntry, versionEntry)];
     const onProgress = (progress) => notifyProgress({ name: pluginEntry.name, ...progress });
-    const { lastInstalled, trustedAuthors } = await downloadAndInstallSteps(steps, state.revocations, state.trustedAuthors, null, { onProgress, starting: announce });
+    const { lastInstalled, trustedAuthors } = await downloadAndInstallSteps(steps, revocations, state.trustedAuthors, null, { onProgress, starting: announce });
     const nextRevokedDisabled = { ...state.revokedDisabled };
     const nextManualSignatures = { ...state.manualSignatures };
     for (const step of steps) {
       delete nextRevokedDisabled[step.pluginEntry.name];
       delete nextManualSignatures[step.pluginEntry.name];
     }
-    writeState(dataDir, { ...state, trustedAuthors, manualSignatures: nextManualSignatures, revokedDisabled: nextRevokedDisabled });
+    writeState(dataDir, { ...state, trustedAuthors, manualSignatures: nextManualSignatures, revokedDisabled: nextRevokedDisabled, pluginSources: pinsAfter(state.pluginSources, steps) });
     if (announce) await announceInstalled();
     return {
       id: lastInstalled.id,
       version: lastInstalled.version,
       source: "market",
       sha256: lastInstalled.sha256,
-      confirmation: confirmationFromManifest(versionEntry.manifest, { unreviewed: false, official: pluginEntry.publisher?.official === true, trustChange, requiredPlugins: depPlan.map((dep) => dep.name) }),
+      ...(origin ? { origin } : {}),
+      confirmation: confirmationFromManifest(versionEntry.manifest, { unreviewed: Boolean(origin), official: pluginEntry.publisher?.official === true, trustChange, requiredPlugins: depPlan.map((dep) => dep.name), origin }),
     };
   };
 
@@ -130,7 +147,7 @@ export function createMarketService(options = {}) {
     fail: marketError,
   });
 
-  return {
+  const methods = {
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -146,7 +163,7 @@ export function createMarketService(options = {}) {
 
     recordFault: errorReports.recordFault,
 
-    details: (params) => getMarketPluginDetails(params, { dataDir, pluginsDir, appVersion, platform, trust, downloader, now: nowFn() }),
+    details: (params) => { const catalog = privates.compose(); return getMarketPluginDetails(params, { dataDir, pluginsDir, appVersion, platform, trust, downloader, now: nowFn(), doc: catalog.doc, revocations: catalog.revocations }); },
 
     media: (params) => media.get(params),
     tryPackage: (params) => tryPackages.get(params),
@@ -155,7 +172,10 @@ export function createMarketService(options = {}) {
       const state = readState(dataDir);
       const now = nowFn();
       const { doc } = readVerifiedCachedIndex(dataDir, trust, now);
-      if (!doc) return withActions(snapshot());
+      if (!doc) {
+        await stage.run({ fetch: false });
+        return withActions(snapshot());
+      }
       const actionUpgrades = await marketActions.sync(doc, { now, revocations: state.revocations, update: true });
       const { upgraded: pluginUpgrades, trustedAuthors, revokedDisabled } = await runSilentAutoUpdates({
         doc,
@@ -164,6 +184,7 @@ export function createMarketService(options = {}) {
         revokedDisabled: state.revokedDisabled,
         beta: state.beta,
         now,
+        pins: state.pluginSources,
       });
       const upgraded = [...pluginUpgrades, ...actionUpgrades];
       if (upgraded.length > 0) {
@@ -171,6 +192,8 @@ export function createMarketService(options = {}) {
         if (onConfigChanged && pluginUpgrades.length > 0) await onConfigChanged();
         notifyChanged();
       }
+      const privateRes = await stage.run({ fetch: false });
+      if (privateRes.upgraded.length > 0 || privateRes.disabled > 0) notifyChanged();
       return withActions(snapshot());
     },
 
@@ -186,7 +209,7 @@ export function createMarketService(options = {}) {
       return migrated;
     },
 
-    refresh: async (params = {}) => {
+    refreshOfficial: async (params = {}) => {
       const shouldAutoUpdate = !isObject(params) || params.autoUpdate !== false;
       const state = readState(dataDir);
       const now = nowFn();
@@ -231,6 +254,7 @@ export function createMarketService(options = {}) {
           revokedDisabled: nextRevokedDisabled,
           beta: state.beta,
           now,
+          pins: state.pluginSources,
         });
         upgraded = autoRes.upgraded;
         nextTrustedAuthors = autoRes.trustedAuthors;
@@ -253,7 +277,7 @@ export function createMarketService(options = {}) {
       if ((disabledCount > 0 || upgraded.length > 0 || migratedOfficial.length > 0) && onConfigChanged) await onConfigChanged();
       notifyChanged();
       const next = snapshot();
-      void media.refreshed(opened.doc, next.plugins);
+      void media.refreshed(privates.compose().doc ?? opened.doc, next.plugins);
       return withActions(next);
     },
 
@@ -290,7 +314,7 @@ export function createMarketService(options = {}) {
       const found = readInstalledPackages(pluginsDir).find((item) => item.id === params.id);
       if (!found) throw marketError("not-found", `Installed plugin ${params.id} was not found`);
       const state = readState(dataDir);
-      const revocation = params.enabled ? revocationView(state.revocations, found.id, found.version) : null;
+      const revocation = params.enabled ? revocationView(privates.compose().revocations, found.id, found.version) : null;
       if (revocation?.level === "disable") {
         throw marketError("revoked", `${found.id}@${found.version} has been revoked and cannot be turned on`, { reasons: revocation.reasons });
       }
@@ -326,12 +350,14 @@ export function createMarketService(options = {}) {
         uninstallPackage(pluginsDir, found.id, { removeData: params.removeData === true });
       }
       const state = readState(dataDir);
-      if (Object.hasOwn(state.revokedDisabled, params.id) || Object.hasOwn(state.manualSignatures, params.id)) {
+      if (Object.hasOwn(state.revokedDisabled, params.id) || Object.hasOwn(state.manualSignatures, params.id) || Object.hasOwn(state.pluginSources, params.id)) {
         const nextRevokedDisabled = { ...state.revokedDisabled };
         const nextManualSignatures = { ...state.manualSignatures };
+        const nextPluginSources = { ...state.pluginSources };
         delete nextRevokedDisabled[params.id];
         delete nextManualSignatures[params.id];
-        writeState(dataDir, { ...state, revokedDisabled: nextRevokedDisabled, manualSignatures: nextManualSignatures });
+        delete nextPluginSources[params.id];
+        writeState(dataDir, { ...state, revokedDisabled: nextRevokedDisabled, manualSignatures: nextManualSignatures, pluginSources: nextPluginSources });
       }
       if (params.removeData === true && forgetSecrets) await Promise.resolve(forgetSecrets(params.id)).catch(() => undefined);
       if (forgetApprovalGrant) await Promise.resolve(forgetApprovalGrant(params.id)).catch(() => undefined);
@@ -340,6 +366,13 @@ export function createMarketService(options = {}) {
       notifyChanged();
       return { id: params.id, removed: true };
     },
+  };
+
+  const { refreshOfficial, ...service } = methods;
+
+  return {
+    ...service,
+    ...createPrivateMethods({ privates, stage, notifyChanged, media, snapshot, withActions, refreshOfficial }),
   };
 }
 

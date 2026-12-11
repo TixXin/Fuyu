@@ -37,6 +37,15 @@ export function normalizeManualSignatures(raw) {
   return out;
 }
 
+export function normalizePins(raw) {
+  if (!isObject(raw)) return {};
+  const out = {};
+  for (const [name, pin] of Object.entries(raw)) {
+    if (isObject(pin) && typeof pin.id === "string" && pin.id && typeof pin.name === "string") out[name] = { id: pin.id, name: pin.name };
+  }
+  return out;
+}
+
 export function normalizeLastSource(raw) {
   return isObject(raw) && typeof raw.name === "string" && raw.name && typeof raw.at === "number" ? { name: raw.name, at: raw.at } : null;
 }
@@ -53,7 +62,7 @@ export function normalizeRevokedDisabled(raw) {
 
 export function readState(dataDir) {
   const statePath = join(dataDir, STATE_FILE);
-  const empty = () => ({ manualAllowed: false, lastIndexSerial: null, revocations: emptyRevocations(), trustedAuthors: {}, manualSignatures: {}, revokedDisabled: {}, updatedAt: null, lastError: null, revocationWarning: null, lastSource: null, autoUpdated: null, beta: {} });
+  const empty = () => ({ manualAllowed: false, lastIndexSerial: null, revocations: emptyRevocations(), trustedAuthors: {}, manualSignatures: {}, revokedDisabled: {}, updatedAt: null, lastError: null, revocationWarning: null, lastSource: null, autoUpdated: null, beta: {}, pluginSources: {} });
   if (!existsSync(statePath)) return empty();
   try {
     const raw = JSON.parse(readFileSync(statePath, "utf8"));
@@ -70,6 +79,7 @@ export function readState(dataDir) {
       lastSource: normalizeLastSource(raw?.lastSource),
       autoUpdated: normalizeAutoUpdated(raw?.autoUpdated),
       beta: normalizeBeta(raw?.beta),
+      pluginSources: normalizePins(raw?.pluginSources),
     };
   } catch {
     return empty();

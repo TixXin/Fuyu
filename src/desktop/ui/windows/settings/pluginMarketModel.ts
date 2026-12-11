@@ -67,6 +67,7 @@ export function isCuratedPlugin(plugin: MarketCatalogPlugin, bundledNames: Reado
   const action = marketActionCandidate(plugin);
   if (!plugin.installedVersion && !action) return false;
   const candidate = action?.candidate ?? offeredCandidate(plugin);
+  if (plugin.origin) return !candidate?.warned;
   if (candidate && (candidate.warned || candidate.confirmation.unreviewed)) return false;
   if (plugin.official || plugin.installedVersion) return true;
   if (!hasPluginDescription(plugin)) return false;

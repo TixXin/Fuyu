@@ -23,6 +23,10 @@ export const marketV1 = defineService("market/v1", {
     installAction: { timeoutMs: 60_000 },
     uninstallAction: true,
     tryPackage: { timeoutMs: 120_000 },
+    inspectSource: true,
+    addSource: { timeoutMs: 60_000 },
+    removeSource: true,
+    refreshSource: { timeoutMs: 60_000 },
   },
   events: { changed: true, installProgress: true },
 });

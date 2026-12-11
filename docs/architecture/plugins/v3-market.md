@@ -338,6 +338,18 @@ fuyu-plugin-commit/1
 
 换密钥证明：旧密钥对 `fuyu-plugin-key/1\n<插件名>\n<新 keyId>\n<新公钥>` 的签名，放在新密钥条目的 `endorsedBy` 里（`endorseKey` 生成）。证明可以成链（A 证明 B、B 证明 C），只对写在里面的插件名有效。按方案「作者换密钥、换人、换仓库，一律当作重新上架」，有证明的换密钥也不自动更新，只是少一次确认。
 
+## 团队源
+
+状态：已实现（E119.24.4，2026-12-11；方案和用户待定的选项见 [long-term-capabilities.md](long-term-capabilities.md) 第四节，选项由总管按推荐项代定，用户可改）。用户和团队怎么用见 [docs/plugins/team-source.md](../../plugins/team-source.md)，这里写客户端的实现。
+
+- **源列表**：`market-sources.json`（`marketSourceConfig.mjs`）。每个源有自己的信任根（索引公钥、可选的撤销名单公钥）、缓存目录 `sources/<id>/`（`marketSourceStore.mjs`）和序号。官方源不在这个文件里，信任根仍是编进去的 `DEFAULT_TRUST`，路径和状态（`market-state.json` 的 `lastIndexSerial`、`revocations`）不动。
+- **校验**：团队源的索引走同一个 `openIndex`，只是 `market` 参数传 `officialScope: ""`，所以任何官方标记都让整份索引不合格；验签、格式、过期、序号回退的规则和官方一样。`bad-signature`、`bad-trust`、`invalid` 会删掉这个源的缓存（整个源不加载）；`older-serial` 留着原来验过的缓存；`expired` 不加载但留着缓存。读缓存时每次重新验签，缓存被改过同样不加载。
+- **合并**：`composeCatalog`（`marketSourceCatalog.mjs`）把官方索引和各团队源合成一份 `doc`，团队源的插件带内部字段 `privateSource: { id, name }`，去掉 `curation`、`stats`。名字被官方占了（`@fuyu/*`、官方索引里有的、本机装着的官方插件）的条目整条忽略，写进源的 `ignored`；几个团队源提供同名插件时，已经装过的那个源赢，没装过的都不上列表。依赖只在「官方加这个插件自己的源」里找，不会跨源解析。
+- **钉住**：安装时把来源写进 `market-state.json` 的 `pluginSources`（官方来源不记，缺省就是官方），之后 `installMarket`、静默更新、依赖安装都按它走；对不上回 `source-conflict`，快照里 `install`、`manual`、`autoUpdate` 为 `null` 并带 `sourceMismatch`。卸载时清掉钉住。移除源不动钉住，所以已装插件不会被别的来源悄悄换掉。
+- **撤销**：每个源自己的撤销名单存在 `sources/<id>/state.json`，合并进「有效撤销名单」时丢掉点名官方插件的条目；停用已装插件时只认钉在这个源上的名字（`revocationsPinned`），列表里挑版本时也认这个源自己提供的名字。
+- **更新**：官方那一轮 `runSilentAutoUpdates` 跳过钉在团队源的插件；`marketPrivateStage.mjs` 再按钉住的源单独跑一轮（`privateOnly`），源失败只影响它自己的插件。`refresh` 先跑官方那一轮（失败不挡团队源），再跑团队源的，官方失败的错误最后才抛。
+- **下载**：团队源的索引、撤销名单和索引里出现的所有地址都在 `direct` 集合里，下载器不给它们套镜像。
+
 ## 和第 2 版的差别
 
 | | 第 2 版 | 第 3 版 |

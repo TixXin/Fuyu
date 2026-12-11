@@ -124,7 +124,7 @@ export function PluginMarketDetailModal({ plugin, curated = false, isNew = false
           </p>
           <div className="market-detail__tags" data-market-detail-tags>
             <span className={plugin.official ? "market-tag market-tag--accent" : "market-tag"} data-detail-tag="source">
-              {plugin.official ? copy.official : copy.community}
+              {plugin.origin ? copy.teamSourceTag(plugin.origin.name) : plugin.official ? copy.official : copy.community}
             </span>
             {curationTier === "recommended" ? <span className="market-tag market-tag--accent" data-detail-tag="curation">{text.card.curationTier.recommended}</span> : null}
             {curationTier === "verified" ? <span className="market-tag" data-detail-tag="curation">{text.card.curationTier.verified}</span> : null}

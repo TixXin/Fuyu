@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { commandsV1, marketV1, pluginConfigV1, pluginWindowsV1, type CommandItem, type InstalledPluginReach, type MarketAutoUpdated, type MarketBundleInstallResult, type MarketCatalogPlugin, type MarketInspectedPackage, type MarketInstallProgress, type MarketPluginDetails, type MarketVersionCandidate, type PluginConfigValues, type PluginWindowRules } from "@fuyu/plugin-services";
+import { commandsV1, marketV1, pluginConfigV1, pluginWindowsV1, type CommandItem, type InstalledPluginReach, type MarketAutoUpdated, type MarketBundleInstallResult, type MarketCatalogPlugin, type MarketInspectedPackage, type MarketInstallProgress, type MarketPluginDetails, type MarketSourceView, type MarketVersionCandidate, type PluginConfigValues, type PluginWindowRules } from "@fuyu/plugin-services";
 import { LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import type { HostNodeStatus } from "../../../src/desktop/ui/features/plugin-kernel/api";
 import type { HostInfo, PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
@@ -138,7 +138,10 @@ export const market = {
   bundleResults: [] as MarketBundleInstallResult[],
   installProgress: [] as Omit<MarketInstallProgress, "name">[],
   installHold: null as Promise<void> | null,
+  sources: [] as MarketSourceView[],
 };
+export const TEAM = { id: "team-0123456789abcdef", keyId: "0123456789abcdef", fingerprint: "0123 4567 89ab cdef" };
+const OFFICIAL_SOURCE: MarketSourceView = { id: "official", name: "official", official: true, status: "ok", error: null, serial: 1, updatedAt: null, pluginCount: 8, ignored: [] };
 export const REACH: Record<string, InstalledPluginReach> = {
   "@fuyu/weather": { slots: ["island.page/v1", "island.collapsed/v1", "settings.section/v1"], services: ["messages/v1"], config: true },
   "@fuyu/pomodoro": { slots: ["island.page/v1", "island.collapsed/v1"], services: ["timers/v1"], config: false },
@@ -177,7 +180,7 @@ const marketPlugins = (): MarketCatalogPlugin[] => {
     ...(market.manualInstalled["@me/gadget"] ? [entry("@me/gadget", "小工具", "Gadget", "试验用的小工具", "A gadget for trying things", { install: candidate("0.1.0", false) })] : []),
   ].map(with_);
 };
-export const marketSnapshot = () => ({ plugins: marketPlugins(), installed: installedList(), updatedAt: null, manualAllowed: market.manualAllowed, error: null, autoUpdated: market.autoUpdated, ...(marketActions.list.length > 0 ? { actions: marketActions.list, actionsAvailable: marketActions.available } : {}) });
+export const marketSnapshot = () => ({ plugins: marketPlugins(), sources: [OFFICIAL_SOURCE, ...market.sources], installed: installedList(), updatedAt: null, manualAllowed: market.manualAllowed, error: null, autoUpdated: market.autoUpdated, ...(marketActions.list.length > 0 ? { actions: marketActions.list, actionsAvailable: marketActions.available } : {}) });
 let emitMarket: () => void = () => {};
 const marketProvider = windowServices.provide(marketV1, {
   catalog: () => marketSnapshot(),
@@ -218,6 +221,24 @@ const marketProvider = windowServices.provide(marketV1, {
     emitMarket();
     return { dismissed: true as const };
   },
+  inspectSource: (params) => {
+    market.calls.push(`inspectSource:${params.indexUrl}`);
+    if (!params.indexUrl.startsWith("https://")) throw Object.assign(new Error("indexUrl must use https"), { code: "source-insecure" });
+    return { id: TEAM.id, name: params.name, indexUrl: params.indexUrl, revokedUrl: params.revokedUrl ?? null, index: { keyId: TEAM.keyId, publicKey: params.indexPublicKey, fingerprint: TEAM.fingerprint }, revocation: null };
+  },
+  addSource: ({ name, indexUrl, confirmKeyId }) => {
+    market.calls.push(`addSource:${name}:${confirmKeyId}`);
+    market.sources.push({ id: TEAM.id, name, official: false, indexUrl, revokedUrl: null, keyId: confirmKeyId, status: "ok", error: null, serial: 1, updatedAt: Date.UTC(2026, 11, 11), pluginCount: 2, ignored: [{ name: "@fuyu/weather", reason: "official-name" }] });
+    emitMarket();
+    return { id: TEAM.id, loaded: true };
+  },
+  removeSource: ({ id }) => {
+    market.calls.push(`removeSource:${id}`);
+    market.sources = market.sources.filter((source) => source.id !== id);
+    emitMarket();
+    return { id, removed: true as const, installed: [] };
+  },
+  refreshSource: ({ id }) => (market.calls.push(`refreshSource:${id}`), { id, ok: true, error: null }),
   setBeta: ({ name, enabled }) => (market.calls.push(`beta:${name}=${enabled}`), { name, enabled }),
   errorReports: () => ({ enabled: false, endpoint: "", count: 0, lastAt: null }),
   setErrorReports: ({ enabled, endpoint }) => ({ enabled: enabled ?? false, endpoint: endpoint ?? "", count: 0, lastAt: null }),

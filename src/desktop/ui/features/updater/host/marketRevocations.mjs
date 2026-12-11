@@ -13,7 +13,7 @@ function parseJson(text) {
   }
 }
 
-async function loadRevocations({ downloader, revokedUrl, trust, saved, now }) {
+async function loadRevocations({ downloader, revokedUrl, trust, saved, now, mirrors }) {
   try {
     return await downloader.run(revokedUrl, async (source) => {
       const list = await source.get(revokedUrl, { timeoutMs: REVOKED_TIMEOUT_MS });
@@ -32,14 +32,14 @@ async function loadRevocations({ downloader, revokedUrl, trust, saved, now }) {
       const merged = mergeRevoked(saved, opened.doc);
       if (!merged.ok) throw rejected(merged.reason ?? "older-serial");
       return { revocations: merged.state, updated: true, warning: opened.status === "expired" ? "expired" : null };
-    }, "the revocation list");
+    }, "the revocation list", { mirrors });
   } catch (error) {
     return { revocations: saved, updated: false, warning: REVOCATION_WARNINGS.includes(error?.code) ? error.code : "invalid" };
   }
 }
 
-export async function refreshRevocations({ downloader, revokedUrl, trust, saved, now, index }) {
-  const result = await loadRevocations({ downloader, revokedUrl, trust, saved, now });
+export async function refreshRevocations({ downloader, revokedUrl, trust, saved, now, index, mirrors = true }) {
+  const result = await loadRevocations({ downloader, revokedUrl, trust, saved, now, mirrors });
   if (!result.warning && revocationsBehind(index, result.revocations)) return { ...result, warning: "behind" };
   return result;
 }
