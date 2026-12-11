@@ -308,6 +308,12 @@ export type ErrorCode =
   | "actionFile.badName"
   | "actionFile.badContent"
   | "actionFile.tooLarge"
+  | "profile.tooLarge"
+  | "profile.notJson"
+  | "profile.notProfile"
+  | "profile.newerVersion"
+  | "profile.noSettings"
+  | "profile.download"
   | "agentConfigDirs.notAbsolute"
   | "agentConfigDirs.notDirectory"
   | "agentConfigDirs.save"
@@ -783,6 +789,12 @@ export const zhCN: ErrorsText = {
     "actionFile.badName": "动作文件名无效，要以 .fuyuaction 结尾。",
     "actionFile.badContent": "这不是有效的动作文件。",
     "actionFile.tooLarge": ({ path }) => `${path} 超过 64 KB，不像是动作文件。`,
+    "profile.tooLarge": "配置包超过 1 MB，不像是浮屿的配置包。",
+    "profile.notJson": "配置包不是有效的 JSON。",
+    "profile.notProfile": "这不是浮屿的配置包。",
+    "profile.newerVersion": "这个配置包来自更新版本的浮屿，请先更新浮屿。",
+    "profile.noSettings": "还没有可导出的设置。打开一次浮屿后再导出。",
+    "profile.download": ({ url }) => `没能下载配置包 ${url}。`,
     "agentConfigDirs.unknownProvider": ({ provider }) => `不认识这个 AI Agent：${provider}。`,
     "agentConfigDirs.notAbsolute": "请填写完整的文件夹路径（例如 D:\\Accounts\\.claude 或 ~/claude-work）。",
     "agentConfigDirs.notDirectory": ({ path }) => `${path} 是一个文件，不是文件夹，请选择配置目录。`,
@@ -1255,6 +1267,12 @@ export const en: ErrorsText = {
     "actionFile.badName": "Not a valid action file name; it has to end in .fuyuaction.",
     "actionFile.badContent": "This is not a valid action file.",
     "actionFile.tooLarge": ({ path }) => `${path} is larger than 64 KB, so it is not an action file.`,
+    "profile.tooLarge": "The profile is larger than 1 MB, so it is not a Fuyu profile.",
+    "profile.notJson": "The profile is not valid JSON.",
+    "profile.notProfile": "This file is not a Fuyu profile.",
+    "profile.newerVersion": "This profile was made by a newer Fuyu. Update Fuyu first.",
+    "profile.noSettings": "There are no settings to export yet. Open Fuyu once, then export again.",
+    "profile.download": ({ url }) => `Could not download the profile from ${url}.`,
     "agentConfigDirs.unknownProvider": ({ provider }) => `Unknown AI Agent: ${provider}.`,
     "agentConfigDirs.notAbsolute": "Enter a full folder path (for example D:\\Accounts\\.claude or ~/claude-work).",
     "agentConfigDirs.notDirectory": ({ path }) => `${path} is a file, not a folder. Pick a config folder instead.`,

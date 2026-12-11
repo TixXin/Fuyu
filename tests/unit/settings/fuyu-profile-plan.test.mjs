@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { planIsEmpty, planProfile, settingChangeCount } from "../../../src/desktop/ui/lib/profile/plan.ts";
+
+const profile = (overrides = {}) => ({
+  format: "fuyu-profile",
+  version: 1,
+  exportedAt: "2026-12-11T08:00:00Z",
+  from: { app: "0.3.20", platform: "windows" },
+  plugins: [],
+  builtins: {},
+  settings: {},
+  machineSpecific: [],
+  ...overrides,
+});
+
+const local = (overrides = {}) => {
+  const stored = { ...(overrides.stored ?? {}) };
+  return {
+    platform: "windows",
+    readSetting: (key) => stored[key] ?? null,
+    isSettingKey: (key) => key.startsWith("fuyu-") && key !== "fuyu-not-backed-up",
+    installed: [],
+    builtins: [],
+    ...overrides,
+  };
+};
+
+test("plugins split into install, install-yourself, switches and settings by what this computer has", () => {
+  const plan = planProfile(
+    profile({
+      plugins: [
+        { id: "@fuyu/weather", source: "market", enabled: true, version: "^1.4.0", config: { city: "上海" } },
+        { id: "@fuyu/pomodoro", source: "market", enabled: false, version: "^1.0.0" },
+        { id: "@ann/hand", source: "manual", enabled: true },
+        { id: "@fuyu/world-clock", source: "market", enabled: true },
+      ],
+    }),
+    local({
+      installed: [{ id: "@fuyu/weather", enabled: false }, { id: "@fuyu/world-clock", enabled: true }],
+      latestVersion: (id) => (id === "@fuyu/pomodoro" ? "2.1.0" : null),
+    }),
+  );
+  assert.deepEqual(plan.install.map((plugin) => plugin.id), ["@fuyu/pomodoro"]);
+  assert.deepEqual(plan.manual.map((plugin) => plugin.id), ["@ann/hand"]);
+  assert.deepEqual(plan.newerMajor, ["@fuyu/pomodoro"]);
+  assert.deepEqual(plan.switches, [{ id: "@fuyu/weather", enabled: true }]);
+  assert.deepEqual(plan.configs.map((plugin) => plugin.id), ["@fuyu/weather"]);
+});
+
+test("object settings merge field by field and keep what only this computer has", () => {
+  const plan = planProfile(
+    profile({ settings: { "fuyu-settings": { appearanceMode: "dark", fontScale: 1.1 }, "fuyu-locale": "en", "fuyu-island-pages": { version: 1, order: ["todo"] } } }),
+    local({
+      stored: {
+        "fuyu-settings": JSON.stringify({ appearanceMode: "light", fontScale: 1.1, islandMonitor: "DISPLAY2" }),
+        "fuyu-locale": "zh-CN",
+        "fuyu-island-pages": JSON.stringify({ version: 1, order: ["todo"] }),
+      },
+    }),
+  );
+  assert.deepEqual(JSON.parse(plan.writes["fuyu-settings"]), { appearanceMode: "dark", fontScale: 1.1, islandMonitor: "DISPLAY2" });
+  assert.equal(plan.writes["fuyu-locale"], "en");
+  assert.equal("fuyu-island-pages" in plan.writes, false, "an identical value is not listed as a change");
+  assert.deepEqual(plan.settings, [{ key: "fuyu-settings", fields: ["appearanceMode"] }, { key: "fuyu-locale", fields: [] }]);
+  assert.equal(settingChangeCount(plan), 2);
+});
+
+test("keys this version does not back up are never written", () => {
+  const plan = planProfile(profile({ settings: { "fuyu-not-backed-up": "x", other: "y" } }), local());
+  assert.deepEqual(plan.writes, {});
+  assert.ok(planIsEmpty(plan));
+});
+
+test("a profile from another system leaves shortcuts alone and says how many", () => {
+  const plan = planProfile(
+    profile({
+      from: { app: "0.3.20", platform: "macos" },
+      settings: { "fuyu-settings": { islandExpandShortcut: "Cmd+Shift+F", pageDigitModifiers: "Cmd", fontScale: 1.2 } },
+      builtins: { timer: { enabled: true, config: { shortcut: "Cmd+T", sound: "bell" } } },
+      shortcuts: { plugins: { "@fuyu/weather": { refresh: "Cmd+R" } } },
+    }),
+    local({ stored: { "fuyu-settings": JSON.stringify({ islandExpandShortcut: "Ctrl+Shift+F", fontScale: 1 }) }, builtins: [{ id: "timer", enabled: true, config: { shortcut: "Ctrl+T" } }] }),
+  );
+  assert.deepEqual(JSON.parse(plan.writes["fuyu-settings"]), { islandExpandShortcut: "Ctrl+Shift+F", fontScale: 1.2 });
+  assert.deepEqual(plan.builtins, [{ id: "timer", enabled: null, config: [["sound", "bell"]] }]);
+  assert.deepEqual(plan.shortcuts, []);
+  assert.equal(plan.skipped.shortcuts, 4);
+});
+
+test("on the same system plugin shortcuts and built-in switches are applied", () => {
+  const plan = planProfile(
+    profile({
+      builtins: { calendar: { enabled: false }, todos: { enabled: true }, gone: { enabled: false } },
+      shortcuts: { plugins: { "@fuyu/weather": { refresh: "Ctrl+Alt+W", off: null } } },
+    }),
+    local({ builtins: [{ id: "calendar", enabled: true, config: {} }, { id: "todos", enabled: true, config: {} }] }),
+  );
+  assert.deepEqual(plan.builtins, [{ id: "calendar", enabled: false, config: [] }]);
+  assert.deepEqual(plan.shortcuts, [
+    { plugin: "@fuyu/weather", command: "refresh", keybinding: "Ctrl+Alt+W" },
+    { plugin: "@fuyu/weather", command: "off", keybinding: null },
+  ]);
+});
+
+test("storage snapshots and signatures are reported, not silently used", () => {
+  const plan = planProfile(profile({ plugins: [{ id: "@fuyu/notes", source: "market", enabled: true, storage: { a: 1 } }], signature: { alg: "ed25519" } }), local());
+  assert.deepEqual(plan.skipped.storage, ["@fuyu/notes"]);
+  assert.equal(plan.skipped.signature, true);
+});

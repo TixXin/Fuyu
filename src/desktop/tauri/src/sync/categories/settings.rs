@@ -24,7 +24,7 @@ pub(crate) struct Local {
 const SCRUBBED_KEYS: [&str; 1] = ["fuyu-qq-mail-settings"];
 const SECRET_WORDS: [&str; 7] = ["password", "passwd", "token", "secret", "authcode", "apikey", "credential"];
 
-pub(super) fn scrub(value: &mut Value) {
+pub(crate) fn scrub(value: &mut Value) {
     match value {
         Value::Object(object) => {
             object.retain(|field, _| {

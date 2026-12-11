@@ -1,10 +1,11 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import { Download, FolderOpen, RotateCw, Upload } from "lucide-react";
+import { Download, FileDown, FileUp, FolderOpen, RotateCw, Upload } from "lucide-react";
 import { SettingsConfirmBar } from "../../../components/settings/SettingsInlineConfirm";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { useErrorText, useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
+import { exportProfile, openProfileFile, pickProfileFile } from "../../../lib/profile/api.ts";
 import { restartIsland, revealBackup, saveSettingsBackup } from "../../../lib/settings-backup/api";
 import { backupFileName, parseBackup } from "../../../lib/settings-backup/backup.ts";
 import { collectBackup, restoreBackup } from "../../../lib/settings-backup/storage.ts";
@@ -61,6 +62,18 @@ export function SettingsBackupSection({ onNote }: { onNote: (note: ReactNode) =>
     const now = new Date();
     void saveSettingsBackup(backupFileName(now), JSON.stringify(collectBackup(now), null, 2))
       .then((path) => setStatus({ kind: "saved", path }))
+      .catch((error: unknown) => setStatus({ kind: "error", message: errorText(error) }));
+  };
+
+  const saveProfile = () => {
+    void exportProfile()
+      .then((path) => setStatus({ kind: "saved", path }))
+      .catch((error: unknown) => setStatus({ kind: "error", message: errorText(error) }));
+  };
+
+  const importProfile = () => {
+    void pickProfileFile(text.profile.pickTitle)
+      .then((path) => (path ? openProfileFile(path) : undefined))
       .catch((error: unknown) => setStatus({ kind: "error", message: errorText(error) }));
   };
 
@@ -129,6 +142,26 @@ export function SettingsBackupSection({ onNote }: { onNote: (note: ReactNode) =>
           />
         ) : null}
       </SettingsRow>
+      <SettingsRow
+        title={text.profile.export}
+        hint={text.profile.exportHint}
+        control={
+          <SettingsLinkButton onClick={saveProfile}>
+            <FileDown size={13} strokeWidth={2.2} aria-hidden="true" />
+            {text.profile.exportAction}
+          </SettingsLinkButton>
+        }
+      />
+      <SettingsRow
+        title={text.profile.import}
+        hint={text.profile.importHint}
+        control={
+          <SettingsLinkButton onClick={importProfile}>
+            <FileUp size={13} strokeWidth={2.2} aria-hidden="true" />
+            {text.profile.importAction}
+          </SettingsLinkButton>
+        }
+      />
     </>
   );
 }

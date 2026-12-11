@@ -30,6 +30,45 @@ export type SettingsBackupText = {
     installAnywayHint: string;
     installAnywayAction: string;
   };
+  profile: {
+    export: string;
+    exportAction: string;
+    exportHint: string;
+    import: string;
+    importAction: string;
+    importHint: string;
+    pickTitle: string;
+    title: string;
+    from: (source: string) => string;
+    madeOn: (app: string, platform: string) => string;
+    platforms: Record<string, string>;
+    nothing: string;
+    install: (count: number) => string;
+    manual: (count: number) => string;
+    manualHint: string;
+    newerMajor: string;
+    switches: (count: number) => string;
+    on: string;
+    off: string;
+    pluginConfigs: (count: number) => string;
+    builtins: (count: number) => string;
+    settings: (keys: number, fields: number) => string;
+    shortcuts: (count: number) => string;
+    skippedShortcuts: (count: number) => string;
+    skippedStorage: (count: number) => string;
+    unsigned: string;
+    signatureUnchecked: string;
+    keeps: string;
+    apply: string;
+    applying: (done: number, total: number) => string;
+    cancel: string;
+    close: string;
+    done: string;
+    review: (names: string) => string;
+    openMarket: string;
+    unavailable: (names: string) => string;
+    failed: (detail: string) => string;
+  };
 };
 
 export const zhCN: SettingsBackupText = {
@@ -69,6 +108,45 @@ export const zhCN: SettingsBackupText = {
     installAnywayHint: "备份失败时才显示。出问题就没法从备份恢复。",
     installAnywayAction: "仍然安装",
   },
+  profile: {
+    export: "导出配置包",
+    exportAction: "导出…",
+    exportHint: "配置包（.fuyu-profile）记下装了哪些插件和它们的设置、内置功能的开关、岛的布局和各项设置，新电脑上一次导入就配齐。本机路径、屏幕、邮箱账号和所有密钥都不带。也可以用命令行 fuyu profile export / apply。",
+    import: "导入配置包",
+    importAction: "选择文件…",
+    importHint: "先列出要装的插件和要改的设置，确认后才动。包里没有的插件和设置不会删除。",
+    pickTitle: "选择浮屿配置包",
+    title: "导入配置包",
+    from: (source) => `来自 ${source}`,
+    madeOn: (app, platform) => `由 ${platform} 上的浮屿 ${app} 导出`,
+    platforms: { windows: "Windows", macos: "Mac", linux: "Linux" },
+    nothing: "和本机一样，没有要装或要改的。",
+    install: (count) => `安装 ${count} 个插件`,
+    manual: (count) => `${count} 个插件要自己装`,
+    manualHint: "这些是从文件装的插件，市场里没有，要找原来的安装包。",
+    newerMajor: "市场里是更新的大版本",
+    switches: (count) => `${count} 个插件改开关`,
+    on: "打开",
+    off: "关闭",
+    pluginConfigs: (count) => `${count} 个插件按包里的设置改`,
+    builtins: (count) => `${count} 个内置功能改开关或设置`,
+    settings: (keys, fields) => `改 ${fields} 项设置（${keys} 组）`,
+    shortcuts: (count) => `改 ${count} 个插件快捷键`,
+    skippedShortcuts: (count) => `跳过 ${count} 个快捷键：配置包来自另一个系统，按键对不上。`,
+    skippedStorage: (count) => `跳过 ${count} 个插件的数据快照，这个版本还不能导入。`,
+    unsigned: "这个配置包没有签名，请确认来源可信。",
+    signatureUnchecked: "这个配置包带了签名，但这个版本还不能核对，按未签名处理。",
+    keeps: "这台电脑的屏幕、路径、账号相关的设置保持不变。",
+    apply: "应用",
+    applying: (done, total) => `正在应用（${done}/${total}）…`,
+    cancel: "取消",
+    close: "关闭",
+    done: "已应用。大部分立即生效，个别设置重启岛屿后生效。",
+    review: (names) => `这些插件要在市场页逐个确认后再装：${names}`,
+    openMarket: "打开插件市场",
+    unavailable: (names) => `市场里没有，没装上：${names}`,
+    failed: (detail) => `有些没应用成功：${detail}`,
+  },
 };
 
 export const en: SettingsBackupText = {
@@ -107,5 +185,44 @@ export const en: SettingsBackupText = {
     installAnyway: "Install without a backup",
     installAnywayHint: "Shown only when the backup failed. If something goes wrong, there is no backup to restore.",
     installAnywayAction: "Install anyway",
+  },
+  profile: {
+    export: "Export profile",
+    exportAction: "Export…",
+    exportHint: "A profile (.fuyu-profile) records your plugins and their settings, which built-in features are on, the island layout and your settings, so a new computer is set up in one import. Paths, screens, mail accounts and all keys stay behind. The command line works too: fuyu profile export / apply.",
+    import: "Import profile",
+    importAction: "Choose file…",
+    importHint: "Lists the plugins to install and the settings to change first, and changes nothing until you confirm. Plugins and settings missing from the profile are not removed.",
+    pickTitle: "Choose a Fuyu profile",
+    title: "Import profile",
+    from: (source) => `From ${source}`,
+    madeOn: (app, platform) => `Exported by Fuyu ${app} on ${platform}`,
+    platforms: { windows: "Windows", macos: "Mac", linux: "Linux" },
+    nothing: "Same as this computer: nothing to install or change.",
+    install: (count) => `Install ${count} plugin${count === 1 ? "" : "s"}`,
+    manual: (count) => `${count} plugin${count === 1 ? "" : "s"} to install yourself`,
+    manualHint: "These were installed from files and are not in the market; find the original packages.",
+    newerMajor: "newer major version in the market",
+    switches: (count) => `Turn ${count} plugin${count === 1 ? "" : "s"} on or off`,
+    on: "on",
+    off: "off",
+    pluginConfigs: (count) => `Set ${count} plugin${count === 1 ? "" : "s"} up as in the profile`,
+    builtins: (count) => `Change ${count} built-in feature${count === 1 ? "" : "s"}`,
+    settings: (keys, fields) => `Change ${fields} setting${fields === 1 ? "" : "s"} (${keys} group${keys === 1 ? "" : "s"})`,
+    shortcuts: (count) => `Change ${count} plugin shortcut${count === 1 ? "" : "s"}`,
+    skippedShortcuts: (count) => `Skipping ${count} shortcut${count === 1 ? "" : "s"}: the profile comes from another system, so the keys don't match.`,
+    skippedStorage: (count) => `Skipping the data snapshot of ${count} plugin${count === 1 ? "" : "s"}; this version can't import it yet.`,
+    unsigned: "This profile is not signed. Make sure you trust where it came from.",
+    signatureUnchecked: "This profile carries a signature, but this version can't check it yet, so it is treated as unsigned.",
+    keeps: "Settings tied to this computer's screens, paths and accounts stay as they are.",
+    apply: "Apply",
+    applying: (done, total) => `Applying (${done}/${total})…`,
+    cancel: "Cancel",
+    close: "Close",
+    done: "Applied. Most changes take effect now; a few after the island restarts.",
+    review: (names) => `Confirm these in the plugin market one by one before installing: ${names}`,
+    openMarket: "Open plugin market",
+    unavailable: (names) => `Not in the market, not installed: ${names}`,
+    failed: (detail) => `Some changes did not apply: ${detail}`,
   },
 };

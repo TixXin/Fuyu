@@ -1,0 +1,19 @@
+.profile-apply { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.profile-apply__source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.profile-apply__group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.profile-apply__heading { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-1); }
+.profile-apply__list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; scrollbar-width: none; }
+.profile-apply__list::-webkit-scrollbar { display: none; }
+.profile-apply__item { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; padding: 6px 10px; border-radius: var(--radius-sm, 8px); background: var(--color-white-a04); }
+.profile-apply__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text-1); }
+.profile-apply__meta { flex: none; font-size: 12px; color: var(--text-3); }
+.profile-apply__summary { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
+.profile-apply__detail { display: block; overflow-wrap: anywhere; font-size: 12px; color: var(--text-3); }
+.profile-apply__notes { display: flex; flex-direction: column; gap: 4px; }
+.profile-apply__hint, .profile-apply__empty, .profile-apply__result p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-3); overflow-wrap: anywhere; }
+.profile-apply__empty, .profile-apply__result p { font-size: 13px; color: var(--text-2); }
+.profile-apply__result { display: flex; flex-direction: column; gap: 8px; }
+.profile-apply__warn { margin: 0; display: flex; align-items: flex-start; gap: 6px; font-size: 12px; line-height: 1.5; color: var(--warning-text, #f5c26b); }
+.profile-apply__warn svg { flex: none; margin-top: 2px; }
+.profile-apply__error { color: var(--error-text, #ff8a80) !important; }
+.profile-apply__foot { justify-content: flex-end; }
