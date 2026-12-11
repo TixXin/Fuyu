@@ -128,6 +128,12 @@ export type HostPointerSubscribeResult = { active: boolean, throttleMs: number, 
 
 export type HostReadiness = { engine: string, ready: boolean, local: boolean, images: boolean, };
 
+export type HostSelectionGrantClear = { cleared: boolean, };
+
+export type HostSelectionGrantStatus = { granted: boolean, osReady: boolean, };
+
+export type HostSelectionResult = { text: string | null, truncated: boolean, source: SelectionSource | null, app: string | null, at: number, };
+
 export type HostSystemGrantClear = { cleared: boolean, };
 
 export type HostSystemGrantStatus = { audio: boolean, display: boolean, power: boolean, apps: boolean, computer: boolean, };
@@ -185,6 +191,8 @@ export type PluginWindowOpenSpec = { pluginId: string, windowId: string, kind: s
 export type ProtectionReason = "selfApp" | "system" | "fullscreen" | "foreground";
 
 export type RemoteHostStatus = { host: string, fetchedAt: number | null, error: string | null, fetching: boolean, sessions: number, approvalError: string | null, };
+
+export type SelectionSource = "accessibility" | "clipboard";
 
 export type SignInProvider = { authorizeUrl: string, exchangeUrl: string, clientId: string, scopes: Array<string>, extraParams: { [key in string]: string }, };
 
@@ -278,6 +286,9 @@ export type RustMethods = {
   "pointerMonitor.setRegions": { params: { pluginId: string; regions: Array<HostPointerRegionSpec> }; result: HostPointerSetRegionsResult };
   "pointerMonitor.subscribe": { params: { pluginId: string; throttleMs?: number | null }; result: HostPointerSubscribeResult };
   "pointerMonitor.unsubscribe": { params: { pluginId: string }; result: HostPointerClearResult };
+  "selection.clearGrant": { params: { pluginId: string }; result: HostSelectionGrantClear };
+  "selection.get": { params: { pluginId: string; fallback?: boolean | null }; result: HostSelectionResult };
+  "selection.grantStatus": { params: { pluginId: string }; result: HostSelectionGrantStatus };
   "systemContext.snapshot": { params: Record<string, never> | null; result: ContextSnapshot };
   "systemContext.watch": { params: { events: Array<string> }; result: Array<string> };
   "systemControl.audioOutputs": { params: Record<string, never> | null; result: HostAudioOutputs };

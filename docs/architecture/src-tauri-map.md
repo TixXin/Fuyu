@@ -65,7 +65,7 @@ src/desktop/tauri/src/
 ├── im_sources/              # 7 款聊天软件（Telegram、Discord、WhatsApp、TIM、飞书、钉钉、企业微信）的消息提醒：来源表（specs.rs）、快照（state.rs），Windows 读系统通知和任务栏闪烁（windows.rs），Mac 读程序坞角标（macos.rs），变化发 im-sources-changed
 ├── toast_notifications/     # Windows 系统通知的共用读取：单线程轮询 UserNotificationListener（poller.rs）、按通知缓存来源应用（cache.rs）、分给订阅的来源（router.rs）
 ├── app_notices/             # 其他应用的通知（内置插件 app-notices）：Windows 订阅 toast_notifications 里勾选的应用（windows.rs），专门来源已接管的应用让出（toast_notifications/router.rs 的 claimed_by），新通知发 app-notices-arrived 给岛；纯逻辑在 state.rs
-├── translation/             # 快捷翻译：窗口、全局快捷键、凭据与翻译请求（mod.rs）
+├── translation/             # 快捷翻译：窗口、全局快捷键、凭据与翻译请求（mod.rs）；selection.rs 取选中文字（无障碍接口优先，退回模拟复制并还原剪贴板），划词翻译、插件快捷键和 selection/v1 共用
 ├── voice_input/             # 语音输入：快捷键、录音（capture.rs）、下载识别组件和模型并核对 SHA-256（download.rs、packs.rs）、经 crates/sherpa-runtime 离线识别（engine.rs）；Mac 上换成 `*_macos.rs`
 ├── timer/                   # 内置插件 timer 的全局快捷键（默认 Ctrl+Alt+K，配置在 plugins.yml），按下时打开岛的计时器页；Mac 上是 hotkey_macos.rs
 ├── plugin_try_window/       # 插件市场的试用窗口 plugin-try-<n>（E77.8.5）：命令 open_plugin_try_window（id、theme、title，返回窗口 label）/ close_plugin_try_window，同一时间只留一个，摆在设置窗口上方居中（placement.rs），设置窗口销毁时一起关，关掉时给设置窗口发 plugin-try-window-closed
@@ -107,6 +107,6 @@ src/desktop/tauri/src/
                              # video_writer（Media Foundation Sink Writer：硬件 H.264 写 MP4，失败换软件；可带 AAC 声音）、
                              # audio_capture（WASAPI 录系统声音和麦克风，系统声音同时开一路静音播放流，防止没声音时断包）、
                              # input（键鼠状态、Caps Lock、发按键）、z_order（窗口上下层与置顶）、desktop（最小化全部窗口与撤销）、desktop_layer（桌面组件顶层窗口 Progman Owner + 锁 HWND_BOTTOM + MA_NOACTIVATE + TaskbarCreated 自愈 + 点击穿透与遮挡检测，C233）、desktop_duplication（DXGI 桌面复制，透出窗口的玻璃）、wallpaper（桌面壁纸与变化）、
-                             # app_activation（激活应用、查链接协议）、url_protocol（注册 fuyu:// 链接）、browser_url（读浏览器地址栏）、uia_links / uia_orca（UIA 点链接、操作 Orca）、ble_battery（BLE 设备电量）、
+                             # app_activation（激活应用、查链接协议）、url_protocol（注册 fuyu:// 链接）、browser_url（读浏览器地址栏）、uia_links / uia_orca（UIA 点链接、操作 Orca）、uia_selection（UIA 读焦点控件里选中的文字，密码框不读，给 selection/v1）、ble_battery（BLE 设备电量）、
                              # network_status、winhttp_proxy（PAC / WPAD 求值）、dpapi、message_box、ocr_worker（识字子进程）、private_memory、sibling_island（找另一个岛的实例）、system_stats、tree_watch、webview_drop（外部拖入）
 ```

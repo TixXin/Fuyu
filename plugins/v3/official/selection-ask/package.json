@@ -1,0 +1,99 @@
+{
+  "name": "@fuyu/selection-ask",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Select text anywhere and press a shortcut: AI explains, translates or summarizes it on the island.",
+  "keywords": [
+    "选中文字",
+    "划词",
+    "问 AI",
+    "解释",
+    "翻译",
+    "总结",
+    "selection",
+    "selected text",
+    "ask ai",
+    "explain",
+    "translate",
+    "summarize"
+  ],
+  "license": "MIT",
+  "author": "TixXin",
+  "repository": "https://github.com/TixXin/fuyu",
+  "engines": {
+    "fuyu": ">=0.3.15"
+  },
+  "scripts": {
+    "dev": "fuyu-plugin dev --official",
+    "build": "fuyu-plugin build --official",
+    "check": "fuyu-plugin check --official",
+    "package": "fuyu-plugin pack --official",
+    "typecheck": "tsc",
+    "lint": "eslint ."
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "选中文字问 AI",
+      "en": "Ask AI about selection"
+    },
+    "description": {
+      "zh-CN": "在任意应用里选中文字，按一下快捷键，AI 就在岛上解释、翻译或总结它，也能就这段文字追问。",
+      "en": "Select text anywhere and press a shortcut: AI explains, translates or summarizes it on the island."
+    },
+    "icon": "assets/icon.svg",
+    "screenshots": [
+      {
+        "path": "screenshots/answer.png",
+        "caption": {
+          "zh-CN": "选中文字后按快捷键，AI 在岛上解释、翻译或总结",
+          "en": "Press the shortcut after selecting text: AI explains, translates or summarizes it on the island"
+        }
+      }
+    ],
+    "categories": [
+      "productivity",
+      "utilities"
+    ],
+    "platforms": [
+      "windows",
+      "macos"
+    ],
+    "host": "dist/host.js",
+    "client": {
+      "island": "dist/island.js"
+    },
+    "inject": {
+      "optional": [
+        "island",
+        "locale",
+        "selection/v1",
+        "ai/v1"
+      ]
+    },
+    "permissions": [
+      "selection:read"
+    ],
+    "experimental": [
+      "selection/v1"
+    ],
+    "slots": [
+      "island.page/v1"
+    ],
+    "commands": [
+      {
+        "id": "ask",
+        "title": {
+          "zh-CN": "选中文字问 AI",
+          "en": "Ask AI about selection"
+        },
+        "keybinding": "Ctrl+Alt+D",
+        "keywords": [
+          "划词",
+          "selection",
+          "explain"
+        ]
+      }
+    ]
+  }
+}

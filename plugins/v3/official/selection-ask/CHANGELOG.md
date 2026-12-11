@@ -1,0 +1,13 @@
+# 更新记录 · Changelog
+
+## 0.1.0
+
+第一个版本，实验插件（用到实验接口 `selection/v1`，暂不上架市场）。
+
+- 在任意应用里选中文字，按 Ctrl+Alt+D（或在快速面板运行「选中文字问 AI」），岛上打开页面，AI 用「设置 → AI 服务」里选的模型解释这段文字；还能一键翻译、总结，或就这段文字自己提问。
+- 读取选中文字要先在 设置 → 插件 → 选中文字问 AI 里授权「选中文字」，每次读取都记在那里。
+
+First release, experimental (it uses the experimental `selection/v1` service and is not in the market yet).
+
+- Select text in any app and press Ctrl+Alt+D (or run "Ask AI about selection" from the quick panel): a page opens on the island and AI explains the text with the model chosen in Settings → AI services. One click translates or summarizes it, or ask your own question about it.
+- Reading the selection needs the "Selected text" grant in Settings → Plugins → Ask AI about selection, where every read is listed.

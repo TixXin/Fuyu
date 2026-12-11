@@ -2,6 +2,7 @@ import { systemContextV1 } from "@fuyu/plugin-services";
 import { provideComputerControlService } from "./computerControlHost.mjs";
 import { provideMobileGrantsService } from "./mobileGrantsHost.mjs";
 import { providePointerMonitorService } from "./pointerMonitorHost.mjs";
+import { provideSelectionService } from "./selectionHost.mjs";
 import { provideSystemControlService } from "./systemControlHost.mjs";
 
 export const name = "device-events";
@@ -21,6 +22,7 @@ export function apply(ctx) {
   });
   provideSystemControlService(ctx);
   providePointerMonitorService(ctx);
+  provideSelectionService(ctx);
   provideComputerControlService(ctx);
   provideMobileGrantsService(ctx);
 }

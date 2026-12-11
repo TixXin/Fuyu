@@ -38,7 +38,7 @@ src/
 │   ├── daily-widgets/       # Fuyu 面板的「日常」组件：今日、番茄钟、打卡、专注统计、习惯、喝水、便签、倒数日、世界时钟、日出日落、年进度，数据在 fuyu-daily-widgets
 │   ├── desktop-widgets/     # 桌面组件配置、多实例布局（layout.ts）、单卡外观/配置归一化（appearance.ts）、多屏回落/恢复（monitors.ts）、IPC 与受控背景媒体封装（api.ts）、主岛启动同步 runner（plugin/runners.tsx）与外观设置分节（plugin/settings.tsx），数据在 fuyu-desktop-widgets
 │   ├── caps-lock/           # 大写锁定提示（内置插件 caps-lock，默认关）：按 Caps Lock 时收起的小岛上的提示、开着时收起条上的角标（点它关大写）、设置项；图标是自己画的「箭头加锁」
-│   ├── device-events/       # 耳机与蓝牙音频连接断开、蓝牙电量低、插拔电源时收起的小岛上显示的提示、设置项；host/ 提供 system-context/v1、system-control/v1、pointer-monitor/v1 和手机网关的授权关口 mobile-grants/v1（mobileGrantsHost.mjs）
+│   ├── device-events/       # 耳机与蓝牙音频连接断开、蓝牙电量低、插拔电源时收起的小岛上显示的提示、设置项；host/ 提供 system-context/v1、system-control/v1、pointer-monitor/v1、实验接口 selection/v1（selectionHost.mjs）和手机网关的授权关口 mobile-grants/v1（mobileGrantsHost.mjs）
 │   ├── peripheral-battery/  # Fuyu 面板的外设电量组件和收起条上的外设电量小块（默认不放上去）：读 get_peripheral_batteries、听 peripheral-batteries，两处共用一份（batteryStore.ts）
 │   ├── device-use/          # 摄像头、麦克风使用提示：折叠岛上的图标、设置项
 │   ├── clipboard/           # 剪贴板历史、快捷键；links/api.ts 是链接收藏的 IPC

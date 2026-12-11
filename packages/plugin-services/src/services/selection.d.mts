@@ -1,6 +1,6 @@
 import type { ServiceDefinition } from "../define.mjs";
 
-export type SelectionSource = "accessibility" | "clipboard";
+import type { SelectionSource } from "../generated/rust.mjs";
 
 export type SelectionPermissionStatus = {
   declared: boolean;
