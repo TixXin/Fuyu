@@ -126,12 +126,12 @@
 
 第 3 版插件市场坚持「纯静态签名索引」优先：
 
-- **审批与推荐入驻**：维护者在 `TixXin/fuyu-plugins` 中通过受保护 `main` + PR 审批（`CODEOWNERS`）为优质第三方插件（无论 `kind` 是岛插件、桌面组件还是混合型）签发 `curation` 字段，CI 重新签名 `index.v3.json` 后生效：
+- **审批与推荐入驻**：维护者在 `TixXin/fuyu-plugins` 的 `market/v3/curation.json` 里为优质第三方插件（无论 `kind` 是岛插件、桌面组件还是混合型）写 `curation`，经受保护 `main` 的 PR 合入（改这个文件的 PR 只认维护者）；`Publish v3` 组装索引时并入并重新签名后生效（E119.4，见 [v3-install-stats.md](v3-install-stats.md)）：
   - `official`：仅限 `@fuyu/*` 官方插件；
   - `recommended`：维护者重点推荐，直接进入「精选」范围并在「推荐」排序中排在官方插件之后、普通社区插件之前，卡片与详情页显示「维护者推荐」标识及可选中英文推荐说明；
   - `verified`：已通过维护者人工代码核查并入驻「精选」，排序高于未标注的 `community` 插件；
   - `community`：默认社区插件。
-- **安装统计边界**：客户端只读展示 `plugins[].stats.installs`（为 0 或缺省时不展示），不做无授权客户端打点。真实匿名安装计数由独立后端（Cloudflare Worker 下载跳转计数 + 定时汇总回写 `index.v3.json`）在后续单据中接入。
+- **安装统计边界**：客户端只读展示 `plugins[].stats.installs`（为 0 或缺省时不展示），不做无授权客户端打点。数字由 `Publish v3` 每天组装索引时按本仓库发布附件的下载次数算（已上架各版本 `.fuyu` 相加，每版扣掉 3 次自动下载，只增不减），下载地址仍是 GitHub，镜像兜底不受影响；口径和备选的 Worker 见 [v3-install-stats.md](v3-install-stats.md)（E119.4）。
 
 ### 详情页的文档
 
