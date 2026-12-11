@@ -3,6 +3,8 @@ import { Copy, FileArchive, Search, Share2, Trash2, X } from "lucide-react";
 import { RowMenu } from "../../components/list/RowMenu";
 import { useTranslation } from "../../i18n";
 import type { ShareAnchor } from "./api";
+import { FileShelfLayoutMenu } from "./FileShelfLayoutMenu";
+import type { ShelfLayout } from "./storage";
 
 const CLEAR_CONFIRM_MS = 3_000;
 
@@ -10,6 +12,7 @@ export type ShelfView = "all" | "pinned";
 
 export function FileShelfHeader({
   view,
+  layout,
   count,
   noticeKey,
   query,
@@ -17,6 +20,7 @@ export function FileShelfHeader({
   busy,
   canZipSelected,
   onViewChange,
+  onLayoutChange,
   onQueryChange,
   onClear,
   onCopySelected,
@@ -26,6 +30,7 @@ export function FileShelfHeader({
   onClearSelection,
 }: {
   view: ShelfView;
+  layout: ShelfLayout;
   count: number;
   noticeKey: number | null;
   query: string;
@@ -33,6 +38,7 @@ export function FileShelfHeader({
   busy: boolean;
   canZipSelected: boolean;
   onViewChange: (view: ShelfView) => void;
+  onLayoutChange: (layout: ShelfLayout) => void;
   onQueryChange: (query: string) => void;
   onClear: () => void;
   onCopySelected: () => void;
@@ -66,6 +72,7 @@ export function FileShelfHeader({
           <em key={noticeKey} className="island-list-notice" role="status">{text.alreadyOnShelf}</em>
         )}
         <span className="island-list-count">{count}</span>
+        <FileShelfLayoutMenu layout={layout} onLayout={onLayoutChange} />
         <RowMenu
           label={t.common.more}
           items={[

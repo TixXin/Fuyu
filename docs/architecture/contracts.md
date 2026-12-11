@@ -127,6 +127,7 @@ key 的前缀是 `fuyu-`。2026-11-10（D17 第 3 步）之前用旧前缀，前
 | `fuyu-search-usage`（统一搜索用过的结果，C191.5，2026-11-30 起：`{ version: 1, items: { "<来源 id>\u0000<结果 id>": { count, at } } }`，`count` 是用过几次（正整数），`at` 是最后一次的毫秒时间戳；最多 300 项，超了留最近用过的；空框时按 `at` 列「最近用过」，有字时用得多、一天内用过的排得靠前；读到 `version` 不是 1 或项格式不对就丢掉那部分；只有岛写，不备份、不同步） | `features/search/storage.ts` |
 | `fuyu-search-pins`（统一搜索「快捷固定栏」，C236，2026-12-07 起：`{ version: 1, items: [{ source, id, title, subtitle?, icon?, pinnedAt }] }`，最多 9 项，按展示顺序排列，对应 `Alt+1~9` / `⌘1~9` 直达；支持拖拽重排与右键菜单管理；同 `(source, id)` 去重，读到 `version` 不是 1 或损坏项时丢弃那部分，展示时优先用目录里的最新标题/副标题/图标回填；只有岛写，不备份、不同步） | `features/search/storage.ts`、`pins.ts` |
 | `fuyu-search-fallbacks`（统一搜索自定义兜底搜索项，C237，2026-12-07 起：`{ version: 1, items: [{ kind: "builtin", id: "web" \| "ask" \| "market" } \| { kind: "entry", source, id, title, subtitle?, icon? } \| { kind: "url", id, title, urlTemplate, icon? }] }`，最多 20 项，无数据或 `version` 不是 1 时回退默认 3 项（网页搜索 / 岛上快问 / 插件市场搜索），显式保存空数组时尊重为空；URL 模板仅允许 `http://` 与 `https://`；只有岛写，不备份、不同步） | `features/search/fallbackStorage.ts`、`fallbacks.ts` |
+| `fuyu-file-shelf-layout`（文件中转页的显示方式，C265，2026-12-10 起：字符串 `"list"` 或 `"grid"`，读不到或认不出时按 `"list"`；只有岛写，不备份、不同步） | `features/file-shelf/storage.ts` |
 
 ## 事件
 

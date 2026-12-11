@@ -18,11 +18,13 @@ export function FileShelfItemIcon({
   name,
   isDir,
   available,
+  variant = "row",
 }: {
   id: string;
   name: string;
   isDir: boolean;
   available: boolean;
+  variant?: "row" | "tile";
 }) {
   const kind = getFileKind(name, isDir);
   const [thumbnail, setThumbnail] = useState<string | null>(null);
@@ -46,8 +48,8 @@ export function FileShelfItemIcon({
   }, [available, id, kind]);
 
   return (
-    <span className={`island-list-row__lead shelf-item__icon shelf-item__icon--${kind}`} aria-hidden="true">
-      {thumbnail ? <img src={thumbnail} alt="" draggable={false} /> : <Icon size={16} strokeWidth={1.9} />}
+    <span className={`${variant === "tile" ? "shelf-tile__preview" : "island-list-row__lead"} shelf-item__icon shelf-item__icon--${kind}`} aria-hidden="true">
+      {thumbnail ? <img src={thumbnail} alt="" draggable={false} /> : <Icon size={variant === "tile" ? 30 : 16} strokeWidth={variant === "tile" ? 1.6 : 1.9} />}
     </span>
   );
 }
