@@ -390,4 +390,5 @@ export function readClipboardImageWords(id: string) {
   return invoke<ClipboardOcrWord[][]>("read_clipboard_image_words", { id });
 }
 
-export const getClipboardTexts = (limit: number | undefined) => invoke<unknown>("get_clipboard_texts", { limit: limit ?? null });
+export const getClipboardTexts = (limit: number | undefined, images = false) => invoke<unknown>("get_clipboard_texts", { limit: limit ?? null, images });
+export const getClipboardImage = (params: { id: string; size: "thumb" | "original"; maxBytes: number }) => invoke<unknown>("get_clipboard_image", params);

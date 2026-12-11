@@ -3,7 +3,7 @@ use serde::Serialize;
 use std::sync::OnceLock;
 use tauri::AppHandle;
 
-use super::plugin_view::{text_items, ClipboardText, DEFAULT_LIMIT, MAX_LIMIT};
+use super::plugin_view::{image_of, max_bytes_of, size_of, text_items, ClipboardImage, ClipboardText, DEFAULT_LIMIT, MAX_LIMIT};
 use super::{actions, popup, service, switched_on, ClipboardHistoryItem, ClipboardHistoryItemKind};
 
 type Paste = Box<dyn Fn(&str, bool) -> Result<(), String> + Send + Sync>;
@@ -104,16 +104,31 @@ pub(super) fn limit_of(limit: Option<u32>) -> Result<usize, ServeError> {
     }
 }
 
-fn texts(limit: Option<u32>) -> Result<ClipboardTexts, ServeError> {
+fn snapshot_items() -> Result<Vec<ClipboardHistoryItem>, ServeError> {
+    service().and_then(|service| service.snapshot()).map(|snapshot| snapshot.items).map_err(|error| ServeError::new("failed", error))
+}
+
+fn texts(limit: Option<u32>, images: bool) -> Result<ClipboardTexts, ServeError> {
     active(switched_on())?;
     let limit = limit_of(limit)?;
-    let snapshot = service().and_then(|service| service.snapshot()).map_err(|error| ServeError::new("failed", error))?;
-    Ok(ClipboardTexts { items: text_items(&snapshot.items, limit, true) })
+    Ok(ClipboardTexts { items: text_items(&snapshot_items()?, limit, true, images) })
 }
 
 #[host_service("clipboard.history")]
-fn history_for_host(limit: Option<u32>) -> Result<ClipboardTexts, ServeError> {
-    texts(limit)
+fn history_for_host(limit: Option<u32>, images: Option<bool>) -> Result<ClipboardTexts, ServeError> {
+    texts(limit, images.unwrap_or(false))
+}
+
+fn image(id: String, size: Option<String>, max_bytes: Option<u64>) -> Result<ClipboardImage, ServeError> {
+    active(switched_on())?;
+    let size = size_of(size.as_deref())?;
+    let max_bytes = max_bytes_of(max_bytes)?;
+    image_of(&snapshot_items()?, &id, size, max_bytes)
+}
+
+#[host_service("clipboard.image")]
+fn image_for_host(id: String, size: Option<String>, max_bytes: Option<u64>) -> Result<ClipboardImage, ServeError> {
+    image(id, size, max_bytes)
 }
 
 #[host_service("clipboard.copyText")]
@@ -133,8 +148,13 @@ fn paste_text_for_host(text: String, enter: Option<bool>) -> Result<ClipboardDon
 }
 
 #[tauri::command]
-pub fn get_clipboard_texts(limit: Option<u32>) -> Result<ClipboardTexts, String> {
-    texts(limit).map_err(|error| error.to_string())
+pub fn get_clipboard_texts(limit: Option<u32>, images: Option<bool>) -> Result<ClipboardTexts, String> {
+    texts(limit, images.unwrap_or(false)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn get_clipboard_image(id: String, size: Option<String>, max_bytes: Option<u64>) -> Result<ClipboardImage, String> {
+    image(id, size, max_bytes).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -183,7 +203,7 @@ mod tests {
     fn the_host_methods_are_registered_with_the_plugin_host() {
         let serve = plugin_base::Serve::registered().unwrap_or_default();
         let names = serve.names();
-        for method in ["clipboard.history", "clipboard.copyText", "clipboard.pasteText"] {
+        for method in ["clipboard.history", "clipboard.image", "clipboard.copyText", "clipboard.pasteText"] {
             assert!(names.contains(&method), "{method} is not registered");
         }
     }

@@ -719,6 +719,7 @@ macro_rules! tauri_commands {
         $next!([$($done)*
             crate::clipboard_history::get_clipboard_history,
             crate::clipboard_history::host::get_clipboard_texts,
+            crate::clipboard_history::host::get_clipboard_image,
             crate::clipboard_history::set_clipboard_history_settings,
             crate::clipboard_history::get_clipboard_shortcut_error,
             crate::clipboard_history::copy_clipboard_history_item,

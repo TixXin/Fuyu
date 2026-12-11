@@ -21,6 +21,7 @@ export const RUST_METHODS = Object.freeze([
   "calendar.sources",
   "clipboard.copyText",
   "clipboard.history",
+  "clipboard.image",
   "clipboard.pasteText",
   "computerControl.act",
   "computerControl.captureWindow",

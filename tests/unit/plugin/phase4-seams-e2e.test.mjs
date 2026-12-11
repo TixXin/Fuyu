@@ -286,6 +286,7 @@ test("any of the 6 service-backed seams can be replaced as a whole service and r
       });
       ctx.services.provide(clipboardV1, {
         history: () => ({ items: [{ id: "r", text: "rep", truncated: false, copiedAt: 1, favorite: false }] }),
+        image: () => ({ id: "r", size: "thumb", mime: "image/png", width: 1, height: 1, bytes: 0, data: "" }),
         copyText: () => ({ ok: true }),
         pasteText: () => ({ ok: true }),
       });

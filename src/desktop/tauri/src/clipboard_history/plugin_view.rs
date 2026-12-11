@@ -1,11 +1,48 @@
+use base64::{engine::general_purpose, Engine as _};
+use image::codecs::jpeg::JpegEncoder;
+use plugin_base::ServeError;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use super::{service, ClipboardHistoryItem, ClipboardHistoryItemKind};
+use super::{service, ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHistoryItemKind};
 
 pub(super) const DEFAULT_LIMIT: usize = 20;
 pub(super) const MAX_LIMIT: usize = 50;
 const MAX_TEXT_CHARS: usize = 4000;
+pub(super) const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
+const THUMB_JPEG_QUALITY: u8 = 60;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ClipboardImageInfo {
+    width: u32,
+    height: u32,
+    #[cfg_attr(test, ts(type = "number"))]
+    bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ClipboardImage {
+    id: String,
+    #[cfg_attr(test, ts(type = "\"thumb\" | \"original\""))]
+    size: &'static str,
+    #[cfg_attr(test, ts(type = "\"image/png\" | \"image/jpeg\""))]
+    mime: &'static str,
+    width: u32,
+    height: u32,
+    #[cfg_attr(test, ts(type = "number"))]
+    bytes: u64,
+    data: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ImageSize {
+    Thumb,
+    Original,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -18,6 +55,11 @@ pub(crate) struct ClipboardText {
     copied_at: i64,
     favorite: bool,
     masked: bool,
+    #[cfg_attr(test, ts(type = "\"text\" | \"image\""))]
+    kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    image: Option<ClipboardImageInfo>,
 }
 
 fn readable_snapshot() -> Result<super::ClipboardHistorySnapshot, (u16, String)> {
@@ -56,7 +98,7 @@ pub(crate) fn local_api_change(id: &str, action: &str) -> Result<(), (u16, Strin
 pub(crate) fn local_api_history(params: &Value) -> Result<Value, (u16, String)> {
     let snapshot = readable_snapshot()?;
     let limit = params.get("limit").and_then(Value::as_u64).and_then(|limit| usize::try_from(limit).ok()).filter(|&limit| limit > 0).unwrap_or(DEFAULT_LIMIT).min(MAX_LIMIT);
-    Ok(json!({ "items": text_items(&snapshot.items, limit, true) }))
+    Ok(json!({ "items": text_items(&snapshot.items, limit, true, false) }))
 }
 
 fn format_text_item(item: &ClipboardHistoryItem, hide_masked: bool) -> ClipboardText {
@@ -73,27 +115,132 @@ fn format_text_item(item: &ClipboardHistoryItem, hide_masked: bool) -> Clipboard
         copied_at: item.copied_at,
         favorite: item.favorite,
         masked: item.masked,
+        kind: "text",
+        image: None,
     }
 }
 
-pub(super) fn text_items(items: &[ClipboardHistoryItem], limit: usize, hide_masked: bool) -> Vec<ClipboardText> {
-    let mut texts: Vec<&ClipboardHistoryItem> = items
-        .iter()
-        .filter(|item| item.kind == ClipboardHistoryItemKind::Text && item.text.is_some())
-        .collect();
+fn format_image_item(item: &ClipboardHistoryItem, image: &ClipboardHistoryImage) -> ClipboardText {
+    ClipboardText {
+        id: item.id.clone(),
+        text: String::new(),
+        truncated: false,
+        copied_at: item.copied_at,
+        favorite: item.favorite,
+        masked: item.masked,
+        kind: "image",
+        image: Some(ClipboardImageInfo { width: u32::try_from(image.width).unwrap_or(u32::MAX), height: u32::try_from(image.height).unwrap_or(u32::MAX), bytes: image.byte_size }),
+    }
+}
+
+fn listed(item: &ClipboardHistoryItem, images: bool) -> bool {
+    match item.kind {
+        ClipboardHistoryItemKind::Text => item.text.is_some(),
+        ClipboardHistoryItemKind::Image => images && item.image.is_some(),
+        ClipboardHistoryItemKind::Files => false,
+    }
+}
+
+pub(super) fn text_items(items: &[ClipboardHistoryItem], limit: usize, hide_masked: bool, images: bool) -> Vec<ClipboardText> {
+    let mut texts: Vec<&ClipboardHistoryItem> = items.iter().filter(|item| listed(item, images)).collect();
     texts.sort_by_key(|item| std::cmp::Reverse(item.copied_at));
     texts
         .into_iter()
         .take(limit)
-        .map(|item| format_text_item(item, hide_masked))
+        .map(|item| match (&item.kind, &item.image) {
+            (ClipboardHistoryItemKind::Image, Some(image)) => format_image_item(item, image),
+            _ => format_text_item(item, hide_masked),
+        })
         .collect()
+}
+
+pub(super) fn size_of(size: Option<&str>) -> Result<ImageSize, ServeError> {
+    match size {
+        None | Some("thumb") => Ok(ImageSize::Thumb),
+        Some("original") => Ok(ImageSize::Original),
+        Some(_) => Err(ServeError::bad_params("clipboard.image", "size must be \"thumb\" or \"original\"")),
+    }
+}
+
+pub(super) fn max_bytes_of(max_bytes: Option<u64>) -> Result<u64, ServeError> {
+    match max_bytes {
+        None => Ok(MAX_IMAGE_BYTES),
+        Some(value) if (1024..=MAX_IMAGE_BYTES).contains(&value) => Ok(value),
+        Some(_) => Err(ServeError::bad_params("clipboard.image", format!("maxBytes must be a whole number from 1024 to {MAX_IMAGE_BYTES}"))),
+    }
+}
+
+fn too_large(bytes: u64, max_bytes: u64) -> ServeError {
+    ServeError::new("too-large", format!("The image is {bytes} bytes, over the {max_bytes} byte limit."))
+}
+
+fn thumb_bytes(image: &ClipboardHistoryImage) -> Option<Vec<u8>> {
+    if !image.thumbnail_path.is_empty() {
+        if let Ok(bytes) = std::fs::read(&image.thumbnail_path) {
+            return Some(bytes);
+        }
+    }
+    let inline = image.thumbnail_data_url.as_deref()?.strip_prefix("data:image/png;base64,")?;
+    general_purpose::STANDARD.decode(inline).ok()
+}
+
+fn as_jpeg(png: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
+    let rgb = image::load_from_memory(png).ok()?.to_rgb8();
+    let mut out = Vec::new();
+    JpegEncoder::new_with_quality(&mut out, THUMB_JPEG_QUALITY).encode_image(&rgb).ok()?;
+    Some((out, rgb.width(), rgb.height()))
+}
+
+fn png_size(png: &[u8]) -> (u32, u32) {
+    image::load_from_memory(png).map(|decoded| (decoded.width(), decoded.height())).unwrap_or((0, 0))
+}
+
+pub(super) fn image_of(items: &[ClipboardHistoryItem], id: &str, size: ImageSize, max_bytes: u64) -> Result<ClipboardImage, ServeError> {
+    let gone = || ServeError::new("not-found", "That clipboard image is gone.");
+    let item = items.iter().find(|item| item.id == id && item.kind == ClipboardHistoryItemKind::Image).ok_or_else(gone)?;
+    if item.masked {
+        return Err(ServeError::new("masked", "That clipboard entry is marked sensitive."));
+    }
+    let image = item.image.as_ref().ok_or_else(gone)?;
+    let (mime, width, height, bytes) = match size {
+        ImageSize::Original => {
+            let on_disk = std::fs::metadata(&image.original_path).map(|meta| meta.len()).map_err(|_| gone())?;
+            if on_disk > max_bytes {
+                return Err(too_large(on_disk, max_bytes));
+            }
+            let bytes = std::fs::read(&image.original_path).map_err(|_| gone())?;
+            ("image/png", u32::try_from(image.width).unwrap_or(u32::MAX), u32::try_from(image.height).unwrap_or(u32::MAX), bytes)
+        }
+        ImageSize::Thumb => {
+            let png = thumb_bytes(image).ok_or_else(gone)?;
+            if png.len() as u64 <= max_bytes {
+                let (width, height) = png_size(&png);
+                ("image/png", width, height, png)
+            } else {
+                let (jpeg, width, height) = as_jpeg(&png).ok_or_else(gone)?;
+                if jpeg.len() as u64 > max_bytes {
+                    return Err(too_large(jpeg.len() as u64, max_bytes));
+                }
+                ("image/jpeg", width, height, jpeg)
+            }
+        }
+    };
+    Ok(ClipboardImage {
+        id: item.id.clone(),
+        size: if size == ImageSize::Thumb { "thumb" } else { "original" },
+        mime,
+        width,
+        height,
+        bytes: bytes.len() as u64,
+        data: general_purpose::STANDARD.encode(&bytes),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
-    use super::{text_items, ClipboardHistoryItem, MAX_TEXT_CHARS};
+    use super::{image_of, max_bytes_of, size_of, text_items, ClipboardHistoryItem, ImageSize, MAX_TEXT_CHARS};
 
     fn item(id: &str, kind: &str, copied_at: i64, text: Option<String>) -> ClipboardHistoryItem {
         serde_json::from_value(json!({
@@ -110,21 +257,63 @@ mod tests {
             item("img", "image", 9, None),
             item("new", "text", 5, Some("x".repeat(MAX_TEXT_CHARS + 10))),
         ];
-        let seen = text_items(&items, 10, false);
+        let seen = text_items(&items, 10, false, false);
         assert_eq!(seen.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), vec!["new", "old"]);
         assert!(seen[0].truncated);
         assert_eq!(seen[0].text.chars().count(), MAX_TEXT_CHARS);
         assert!(!seen[1].truncated);
-        assert_eq!(text_items(&items, 1, false).len(), 1);
+        assert_eq!(text_items(&items, 1, false, false).len(), 1);
     }
 
     #[test]
     fn masked_items_keep_their_flag_and_hide_the_text() {
         let mut secret = item("pw", "text", 3, Some("hunter2".into()));
         secret.masked = true;
-        let seen = text_items(&[secret, item("plain", "text", 2, Some("hi".into()))], 10, true);
+        let seen = text_items(&[secret, item("plain", "text", 2, Some("hi".into()))], 10, true, false);
         assert!(seen[0].masked);
         assert_eq!(seen[0].text, "p");
         assert!(!seen[1].masked);
+    }
+
+    fn picture(dir: &std::path::Path, side: u32) -> ClipboardHistoryItem {
+        let pixels = image::RgbaImage::from_fn(side, side, |x, y| image::Rgba([(x * 7 % 256) as u8, (y * 13 % 256) as u8, ((x ^ y) % 256) as u8, 255]));
+        let original = dir.join("original.png");
+        let thumb = dir.join("thumb.png");
+        pixels.save(&original).expect("original");
+        super::super::store::make_thumbnail(&pixels).save(&thumb).expect("thumb");
+        let size = std::fs::metadata(&original).expect("meta").len();
+        serde_json::from_value(json!({
+            "id": "img", "kind": "image", "hash": "h", "createdAt": 0, "copiedAt": 4, "preview": "Image", "text": null,
+            "image": { "width": side, "height": side, "byteSize": size, "originalPath": original.to_string_lossy(), "thumbnailPath": thumb.to_string_lossy() }
+        }))
+        .expect("image item")
+    }
+
+    #[test]
+    fn images_are_listed_only_when_asked_and_fetched_within_the_byte_limit() {
+        let dir = std::env::temp_dir().join(format!("fuyu-clip-image-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let items = vec![picture(&dir, 400), item("t", "text", 2, Some("hi".into()))];
+        assert_eq!(text_items(&items, 10, true, false).len(), 1);
+        let listed = serde_json::to_value(text_items(&items, 10, true, true)).expect("json");
+        assert_eq!(listed[0]["kind"], "image");
+        assert_eq!(listed[0]["image"]["width"], 400);
+        assert_eq!(listed[1]["kind"], "text");
+        assert!(listed[1].get("image").is_none());
+
+        let thumb = image_of(&items, "img", ImageSize::Thumb, 1 << 20).expect("thumb");
+        assert_eq!((thumb.mime, thumb.width), ("image/png", 128));
+        let small = image_of(&items, "img", ImageSize::Thumb, 1024).map(|image| image.mime).map_err(|error| error.code);
+        assert!(matches!(small.as_ref().map(|mime| *mime).map_err(String::as_str), Ok("image/jpeg") | Err("too-large")));
+        let original = image_of(&items, "img", ImageSize::Original, 1 << 24).expect("original");
+        assert_eq!(original.bytes, items[0].image.as_ref().expect("image").byte_size);
+        assert_eq!(image_of(&items, "img", ImageSize::Original, 1024).err().map(|error| error.code).as_deref(), Some("too-large"));
+        assert_eq!(image_of(&items, "t", ImageSize::Thumb, 1 << 20).err().map(|error| error.code).as_deref(), Some("not-found"));
+        let mut hidden = items.clone();
+        hidden[0].masked = true;
+        assert_eq!(image_of(&hidden, "img", ImageSize::Thumb, 1 << 20).err().map(|error| error.code).as_deref(), Some("masked"));
+        assert_eq!(size_of(Some("huge")).err().map(|error| error.code).as_deref(), Some("bad-params"));
+        assert!(max_bytes_of(Some(10)).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
