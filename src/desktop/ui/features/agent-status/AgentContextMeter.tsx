@@ -12,6 +12,7 @@ export function AgentContextMeter({ tokens, percent, className }: { tokens?: num
   const label = text.contextUsed(used, size);
   return (
     <span className={`${className} agent-context agent-context--${level}`} title={label} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={used}>
+      <span className="agent-context__label" aria-hidden="true">{text.contextShort}</span>
       <span className="agent-context__track" aria-hidden="true">
         <i className="agent-context__fill" style={{ width: `${used}%` }} />
       </span>

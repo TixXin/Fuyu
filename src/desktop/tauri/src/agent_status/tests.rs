@@ -1274,6 +1274,8 @@ fn a_working_turn_shows_its_prompt_and_latest_tool() {
     assert_eq!(bash.current_tool.and_then(|tool| tool.detail).as_deref(), Some("git status && git log -1"));
     let other = parse_claude_tail(&[line(json!({"type": "user", "message": {"role": "user", "content": "go"}})), tool("TodoWrite", json!({"todos": []}))].concat());
     assert_eq!(other.current_tool.map(|tool| (tool.name, tool.detail)), Some(("TodoWrite".to_string(), None)));
+    let ask = parse_claude_tail(&[line(json!({"type": "user", "message": {"role": "user", "content": "go"}})), tool("AskUserQuestion", json!({"questions": [{"question": "Which one?", "options": []}]}))].concat());
+    assert_eq!(ask.current_tool.and_then(|tool| tool.detail).as_deref(), Some("Which one?"));
 
     let finished = [claude.clone(), line(json!({"type": "assistant", "message": {"role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "all done"}]}}))].concat();
     let parsed = parse_claude_tail(&finished);

@@ -122,6 +122,9 @@ export type AgentText = {
     extensionDone: string;
     extensionDismiss: string;
     yourTurn: string;
+    asking: string;
+    askingLight: string;
+    contextShort: string;
     compacting: string;
     lights: Record<"needs" | "yourTurn" | "working" | "stale" | "done" | "failed", string>;
     runsIn: (host: string) => string;
@@ -440,6 +443,9 @@ export const zhCN: AgentText = {
     extensionDone: "已安装，重新加载编辑器窗口后生效",
     extensionDismiss: "不再提示",
     yourTurn: "等你回复",
+    asking: "在问你",
+    askingLight: "等你回答问题",
+    contextShort: "上下文",
     compacting: "正在压缩上下文",
     lights: { needs: "等你确认", yourTurn: "等你回复", working: "运行中", stale: "10 分钟没有动静", done: "已完成", failed: "出错了" },
     runsIn: (host) => `在 ${host} 里运行`,
@@ -764,6 +770,9 @@ export const en: AgentText = {
     extensionDone: "Installed; reload the editor window to use it",
     extensionDismiss: "Don't ask again",
     yourTurn: "Your turn",
+    asking: "Asking you",
+    askingLight: "Waiting for your answer",
+    contextShort: "Context",
     compacting: "Compacting context",
     lights: { needs: "Waiting for your approval", yourTurn: "Waiting for your reply", working: "Running", stale: "No activity for 10 minutes", done: "Done", failed: "Failed" },
     runsIn: (host) => `Running in ${host}`,

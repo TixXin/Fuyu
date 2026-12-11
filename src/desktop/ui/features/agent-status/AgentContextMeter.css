@@ -5,6 +5,12 @@
   vertical-align: middle;
 }
 
+.agent-context__label {
+  flex: none;
+  color: rgba(var(--overlay-rgb, 255, 255, 255), 0.45);
+  white-space: nowrap;
+}
+
 .agent-context__track {
   position: relative;
   width: 32px;

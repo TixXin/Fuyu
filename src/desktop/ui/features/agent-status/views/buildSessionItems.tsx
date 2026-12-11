@@ -11,7 +11,7 @@ import { shownEffort } from "../effortLabels";
 import type { NestedSessions } from "../sessionChildren";
 import { SessionElapsed } from "../SessionElapsed";
 import { isActivePhase, modelLabel, sessionAge, sessionProject } from "../sessionList";
-import { rememberedPhase, sessionLight } from "../sessionLight";
+import { isQuestionTool, rememberedPhase, sessionLight } from "../sessionLight";
 import { pillParts } from "../sessionPill";
 import { getAgentPhaseLabel, getAgentProviderLabel } from "../status";
 import { asksUser, sessionKey } from "../unseen";
@@ -54,12 +54,13 @@ export function buildSessionItem(session: AgentSessionSummary, ctx: BuildItemCon
   const light = sessionLight(session);
   const yourTurn = light === "yourTurn";
   const urgent = light === "needs" || light === "failed" || yourTurn;
-  const phaseLabel = session.compacting ? t.agent.sessions.compacting : yourTurn ? t.agent.sessions.yourTurn : getAgentPhaseLabel(session.phase, t);
+  const asking = light === "needs" && isQuestionTool(session.currentTool?.name);
+  const phaseLabel = session.compacting ? t.agent.sessions.compacting : yourTurn ? t.agent.sessions.yourTurn : asking ? t.agent.sessions.asking : getAgentPhaseLabel(session.phase, t);
   const showPhase = session.compacting || yourTurn || (session.phase !== "running" && session.phase !== "completed");
   const mode = session.permissionMode && session.permissionMode !== "default" ? t.agent.sessions.permissionModes[session.permissionMode] : null;
-  const pill = pillParts(active && ctx.showModel ? model : null, session.model);
+  const pill = pillParts((active || urgent) && ctx.showModel ? model : null, session.model);
   const pillMode = active ? mode : null;
-  const pillTitle = [model && active && ctx.showModel ? model : null, pillMode].filter(Boolean).join(" · ");
+  const pillTitle = [model && (active || urgent) && ctx.showModel ? model : null, pillMode].filter(Boolean).join(" · ");
   const hasSubagents = listedSubagents(session).length > 0;
   const hasChildren = ctx.nested.children.has(key);
   const subagents = !hasSubagents && !hasChildren ? undefined : (
@@ -148,7 +149,8 @@ export function buildSessionItem(session: AgentSessionSummary, ctx: BuildItemCon
     urgent,
     phaseLabel,
     showPhase,
-    lightText: t.agent.sessions.lights[light],
+    asking,
+    lightText: asking ? t.agent.sessions.askingLight : t.agent.sessions.lights[light],
     statusParts,
     age: sessionAge(session.updatedAt, ctx.now),
     showAge: session.phase !== "running" || !(ctx.showElapsed && session.turnStartedAt !== null),

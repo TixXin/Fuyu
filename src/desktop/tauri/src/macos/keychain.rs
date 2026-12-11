@@ -43,12 +43,14 @@ extern "C" {
     static kSecClassGenericPassword: CFTypeRef;
     static kSecAttrService: CFTypeRef;
     static kSecAttrAccount: CFTypeRef;
+    static kSecAttrLabel: CFTypeRef;
     static kSecReturnAttributes: CFTypeRef;
     static kSecReturnData: CFTypeRef;
     static kSecMatchLimit: CFTypeRef;
     static kSecMatchLimitOne: CFTypeRef;
     static kSecMatchLimitAll: CFTypeRef;
     fn SecItemCopyMatching(query: CFTypeRef, result: *mut CFTypeRef) -> i32;
+    fn SecItemUpdate(query: CFTypeRef, attributes: CFTypeRef) -> i32;
     fn SecKeychainGetUserInteractionAllowed(state: *mut u8) -> i32;
     fn SecKeychainSetUserInteractionAllowed(state: u8) -> i32;
 }
@@ -69,10 +71,10 @@ fn cf_string(text: &str) -> Option<Owned> {
     (!value.is_null()).then_some(Owned(value))
 }
 
-fn copy_matching(pairs: &[(CFTypeRef, CFTypeRef)]) -> (i32, Option<CFRetained<CFType>>) {
+fn dictionary(pairs: &[(CFTypeRef, CFTypeRef)]) -> Option<Owned> {
     let keys: Vec<CFTypeRef> = pairs.iter().map(|(key, _)| *key).collect();
     let values: Vec<CFTypeRef> = pairs.iter().map(|(_, value)| *value).collect();
-    let query = unsafe {
+    let created = unsafe {
         CFDictionaryCreate(
             std::ptr::null(),
             keys.as_ptr(),
@@ -82,10 +84,13 @@ fn copy_matching(pairs: &[(CFTypeRef, CFTypeRef)]) -> (i32, Option<CFRetained<CF
             &raw const kCFTypeDictionaryValueCallBacks,
         )
     };
-    if query.is_null() {
+    (!created.is_null()).then_some(Owned(created))
+}
+
+fn copy_matching(pairs: &[(CFTypeRef, CFTypeRef)]) -> (i32, Option<CFRetained<CFType>>) {
+    let Some(query) = dictionary(pairs) else {
         return (ERR_SEC_ALLOCATE, None);
-    }
-    let query = Owned(query);
+    };
     let mut found: CFTypeRef = std::ptr::null();
     let status = unsafe { SecItemCopyMatching(query.0, &mut found) };
     let found = NonNull::new(found.cast_mut()).map(|raw| unsafe { CFRetained::from_raw(raw.cast::<CFType>()) });
@@ -111,6 +116,7 @@ impl fmt::Display for KeychainStatus {
 pub(crate) struct GenericPassword {
     pub(crate) service: String,
     pub(crate) account: String,
+    pub(crate) label: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,7 +184,8 @@ pub(crate) fn generic_passwords(wanted: impl Fn(&str) -> bool) -> Result<Vec<Gen
             continue;
         };
         if wanted(&service) {
-            items.insert(GenericPassword { service, account });
+            let label = attribute(item, unsafe { kSecAttrLabel }).unwrap_or_default();
+            items.insert(GenericPassword { service, account, label });
         }
     }
     Ok(items.into_iter().collect())
@@ -242,6 +249,35 @@ pub(crate) fn ask_for_access(item: &GenericPassword) -> Result<Access, KeychainS
     }
 }
 
+fn update_label(item: &GenericPassword, label: &str) -> Result<(), KeychainStatus> {
+    let (Some(service_cf), Some(account_cf), Some(label_cf)) = (cf_string(&item.service), cf_string(&item.account), cf_string(label)) else {
+        return Err(KeychainStatus(ERR_SEC_ALLOCATE));
+    };
+    let query = unsafe { dictionary(&[(kSecClass, kSecClassGenericPassword), (kSecAttrService, service_cf.0), (kSecAttrAccount, account_cf.0)]) };
+    let attributes = unsafe { dictionary(&[(kSecAttrLabel, label_cf.0)]) };
+    let (Some(query), Some(attributes)) = (query, attributes) else {
+        return Err(KeychainStatus(ERR_SEC_ALLOCATE));
+    };
+    match unsafe { SecItemUpdate(query.0, attributes.0) } {
+        ERR_SEC_SUCCESS => Ok(()),
+        other => Err(KeychainStatus(other)),
+    }
+}
+
+pub(crate) fn relabel_without_prompts(changes: &[(GenericPassword, String)]) -> Vec<Result<bool, KeychainStatus>> {
+    let _guard = INTERACTION.lock().unwrap_or_else(PoisonError::into_inner);
+    let _quiet = WithoutPrompts::start();
+    changes
+        .iter()
+        .map(|(item, label)| {
+            if access_from_status(read_status(item))? != Access::Allowed {
+                return Ok(false);
+            }
+            update_label(item, label).map(|()| true)
+        })
+        .collect()
+}
+
 pub(crate) fn is_user_cancel(status: KeychainStatus) -> bool {
     status.0 == ERR_SEC_USER_CANCELED
 }
@@ -275,8 +311,9 @@ mod tests {
     fn missing_items_are_listed_and_probed_without_prompts() {
         let wanted = "com.tixxin.fuyu.nonexistent.test.service";
         assert_eq!(generic_passwords(|service| service == wanted), Ok(Vec::new()));
-        let missing = GenericPassword { service: wanted.into(), account: "missing-account".into() };
-        assert_eq!(access_without_prompts(&[missing]), vec![Ok(Access::Missing)]);
+        let missing = GenericPassword { service: wanted.into(), account: "missing-account".into(), label: String::new() };
+        assert_eq!(access_without_prompts(std::slice::from_ref(&missing)), vec![Ok(Access::Missing)]);
+        assert_eq!(relabel_without_prompts(&[(missing, "Fuyu".into())]), vec![Ok(false)]);
     }
 
     #[test]

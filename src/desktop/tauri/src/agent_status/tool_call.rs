@@ -33,6 +33,7 @@ pub(super) fn claude_tool_call(content: &Value) -> Option<ToolCall> {
         "Agent" | "Task" => text("description"),
         "Skill" => text("skill"),
         "SendMessage" => text("to"),
+        "AskUserQuestion" => input["questions"][0]["question"].as_str().map(str::to_string),
         _ => None,
     };
     Some(ToolCall { name, detail: detail.and_then(|text| shorten(&text, DETAIL_MAX_CHARS)) })

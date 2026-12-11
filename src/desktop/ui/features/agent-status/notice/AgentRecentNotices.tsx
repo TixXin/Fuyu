@@ -50,6 +50,7 @@ export function AgentRecentNotices({
           <span className="agent-recent__badge" aria-hidden="true">
             <Bell size={11} strokeWidth={2.2} />
           </span>
+          <span className="agent-recent__kind">{copy.recentTitle}</span>
           <AgentProviderIcon provider={top.session.provider} size={13} />
           <span className="agent-recent__title">{topTitle}</span>
           {topSnippet && <span className="agent-recent__snippet">{topSnippet}</span>}

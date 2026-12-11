@@ -148,7 +148,7 @@ export function ProjectsSessionsView({
                       )}
                     </span>
                     <span className="agent-projects__col3">
-                      {showModel && item.active && <SessionModelInline item={item} />}
+                      {showModel && (item.active || item.urgent) && <SessionModelInline item={item} />}
                       <SessionProviderMark item={item} hostDisplay={hostDisplay} size={14} />
                     </span>
                     <span className="agent-session__time">{item.showAge && <span className="agent-session__age">{item.age}</span>}</span>

@@ -20,6 +20,7 @@ export type SessionViewItem = {
   urgent: boolean;
   phaseLabel: string;
   showPhase: boolean;
+  asking: boolean;
   lightText: string;
   statusParts: ReactNode[];
   age: string;

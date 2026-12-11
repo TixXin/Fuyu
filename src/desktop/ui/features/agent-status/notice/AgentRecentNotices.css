@@ -87,6 +87,13 @@
   text-overflow: ellipsis;
 }
 
+.agent-recent__kind {
+  flex: none;
+  color: rgba(var(--agent-ink), 0.5);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .agent-recent__age {
   flex: none;
   color: rgba(var(--agent-ink), 0.45);
