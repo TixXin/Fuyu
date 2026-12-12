@@ -98,6 +98,12 @@ export function parseThermal(data: unknown): number | null {
   return Math.round((Math.max(...values) / 10 - 273.15) * 10) / 10;
 }
 
+export function parseCpuSensor(data: unknown): number | null {
+  const value = num(record(data)?.sensor);
+  if (value === null || value <= 0 || value >= 150) return null;
+  return Math.round(value * 10) / 10;
+}
+
 export function parseProcesses(
   data: unknown,
   prev: ProcessTimes | null,

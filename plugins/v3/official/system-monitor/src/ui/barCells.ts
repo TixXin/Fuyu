@@ -1,5 +1,5 @@
 import { readingValue, type Locale, type MonitorState } from "../protocol.ts";
-import { TEXT, formatBarRate, formatBytes, formatRate } from "../text.ts";
+import { TEXT, formatBarRate, formatBytes, formatRate, formatShortBytes } from "../text.ts";
 import { THRESHOLDS, levelOf, type Level } from "./thresholds.ts";
 
 export interface BarCell {
@@ -52,6 +52,18 @@ export function barCells(state: MonitorState, locale: Locale): BarCell[] {
       label: copy.barGpuShort,
       title: `${copy.barGpuTempTitle} ${Math.round(gpuTemperature)}°C`,
       level: levelOf(gpuTemperature, THRESHOLDS.gpuTemperature),
+    });
+  }
+  const gpu = readingValue(sample.gpu);
+  const vramUsed = gpu?.memoryUsedBytes ?? null;
+  if (config.barVram && features.gpu && gpu && vramUsed !== null) {
+    const total = gpu.memoryTotalBytes;
+    cells.push({
+      key: "vram",
+      value: formatShortBytes(vramUsed),
+      label: gpu.memoryShared ? copy.barGpuShort : copy.barVramShort,
+      title: `${gpu.memoryShared ? copy.sharedMemory : copy.vram} ${formatBytes(vramUsed)}${total ? ` / ${formatBytes(total)}` : ""}`,
+      level: total ? levelOf((vramUsed / total) * 100, THRESHOLDS.memory) : "normal",
     });
   }
   const network = readingValue(sample.network);

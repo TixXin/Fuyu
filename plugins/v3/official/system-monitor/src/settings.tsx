@@ -9,7 +9,7 @@ import "./ui/settings.css";
 type Draft = Omit<MonitorConfig, "locale">;
 
 type Toggle =
-  "showOnBar" | "barCpu" | "barMemory" | "barCpuTemperature" | "barGpuTemperature" | "barNetwork" | "backgroundHistory";
+  "showOnBar" | "barCpu" | "barMemory" | "barCpuTemperature" | "barGpuTemperature" | "barVram" | "barNetwork" | "backgroundHistory";
 
 function draftOf(config: MonitorConfig): Draft {
   return {
@@ -19,6 +19,7 @@ function draftOf(config: MonitorConfig): Draft {
     barMemory: config.barMemory,
     barCpuTemperature: config.barCpuTemperature,
     barGpuTemperature: config.barGpuTemperature,
+    barVram: config.barVram,
     barNetwork: config.barNetwork,
     backgroundHistory: config.backgroundHistory,
     layout: config.layout,
@@ -88,8 +89,16 @@ export default function apply(ctx: Context) {
         {check("showOnBar", copy.showOnBar)}
         {check("barCpu", copy.barCpu, !draft.showOnBar)}
         {check("barMemory", copy.barMemory, !draft.showOnBar)}
-        {features.cpuTemperature && check("barCpuTemperature", copy.barCpuTemperature, !draft.showOnBar)}
+        {features.cpuTemperature &&
+          check("barCpuTemperature", copy.barCpuTemperature, !draft.showOnBar, copy.cpuTemperatureHint)}
         {features.gpuTemperature && check("barGpuTemperature", copy.barGpuTemperature, !draft.showOnBar)}
+        {features.gpu &&
+          check(
+            "barVram",
+            copy.barVram,
+            !draft.showOnBar,
+            state.platform === "windows" ? copy.barVramHint : copy.barVramSharedHint,
+          )}
         {features.network &&
           check(
             "barNetwork",

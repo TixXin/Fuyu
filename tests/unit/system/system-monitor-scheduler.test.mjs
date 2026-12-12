@@ -211,6 +211,19 @@ test("Windows: the bar's CPU temperature starts the helper, the GPU temperature 
   assert.equal(gpu.scheduler.sample.gpu.value.temperatureC, 54);
 });
 
+test("Windows: the bar's VRAM reads nvidia-smi alone, and only falls back to the helper without it", async () => {
+  const nvidia = setup("windows", { barVram: true }, { "nvidia-smi": fixture("windows/nvidia-smi.txt") });
+  await nvidia.step(2000);
+  assert.equal(nvidia.exec.children.length, 0);
+  assert.equal(nvidia.scheduler.sample.gpu.value.memoryUsedBytes, 2148 * 1024 ** 2);
+  assert.equal(nvidia.scheduler.barActive({ ...DEFAULT_CONFIG, barCpu: false, barMemory: false, barVram: true }), true);
+
+  const other = setup("windows", { barVram: true });
+  await other.step(2000);
+  assert.equal(other.exec.children.length, 1);
+  assert.deepEqual(other.exec.children[0].lines.map((line) => line.split(" ")[1]), ["gpu"]);
+});
+
 test("Windows: the page starts one helper, which quits 60 s after the page closes", async () => {
   const { exec, scheduler, helper, live, clock } = setup("windows", { showOnBar: false });
   scheduler.watch("page", true);

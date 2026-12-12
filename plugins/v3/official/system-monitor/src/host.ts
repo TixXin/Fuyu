@@ -20,11 +20,13 @@ import { Scheduler } from "./host/scheduler.ts";
 import { unsupportedSource, type Source } from "./host/source.ts";
 import { PowerShellHelper } from "./host/win/helper.ts";
 import { createWindowsSource } from "./host/win/source.ts";
+import type { FixedZoneStore } from "./host/win/thermalZone.ts";
 
 export const name = "@fuyu/system-monitor";
 export const inject = ["clients"];
 
 const CONFIG_FILE = "config.json";
+const ZONE_FILE = "thermal-zone.json";
 
 function loadConfig(dir: string): MonitorConfig {
   const file = join(dir, CONFIG_FILE);
@@ -39,6 +41,28 @@ function loadConfig(dir: string): MonitorConfig {
 function saveConfig(dir: string, config: MonitorConfig): void {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, CONFIG_FILE), `${JSON.stringify(config, null, 2)}\n`, "utf8");
+}
+
+function zoneStore(dir: string): FixedZoneStore {
+  const file = join(dir, ZONE_FILE);
+  return {
+    load() {
+      try {
+        const value: unknown = (JSON.parse(readFileSync(file, "utf8")) as { fixedC?: unknown }).fixedC;
+        return typeof value === "number" && Number.isFinite(value) ? value : null;
+      } catch {
+        return null;
+      }
+    },
+    save(value) {
+      try {
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(file, `${JSON.stringify({ fixedC: value })}\n`, "utf8");
+      } catch {
+        return;
+      }
+    },
+  };
 }
 
 function currentPlatform(): Platform {
@@ -57,7 +81,7 @@ export function createSource(ctx: Context, exec: Exec, kind: Platform): Source {
       now: Date.now,
       after: (callback, ms) => ctx.setTimeout(callback, ms),
     });
-    return createWindowsSource({ exec, helper, now: Date.now, cores });
+    return createWindowsSource({ exec, helper, now: Date.now, cores, zoneStore: zoneStore(ctx.dataDir) });
   }
   return unsupportedSource(kind);
 }

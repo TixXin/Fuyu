@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/system-monitor",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "type": "module",
   "description": "CPU, GPU, memory, network, battery and the busiest programs on the island; the bar changes color when readings run high.",
   "keywords": [

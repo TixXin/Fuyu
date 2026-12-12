@@ -90,6 +90,7 @@ export class Scheduler {
       config.barMemory ||
       (config.barCpuTemperature && this.features.cpuTemperature) ||
       (config.barGpuTemperature && this.features.gpuTemperature) ||
+      (config.barVram && this.features.gpu) ||
       this.barNetwork(config)
     );
   }
@@ -195,10 +196,10 @@ export class Scheduler {
     const config = this.config;
     if (plan.page) {
       if (features.network) read("network", () => source.network(now));
-      if (features.cpuTemperature) read("cpuTemperatureC", () => source.cpuTemperature());
+      if (features.cpuTemperature) read("cpuTemperatureC", () => source.cpuTemperature(cpu.percent));
       if (features.gpu && this.due("gpu", now, GPU_INTERVAL_MS)) {
         this.last.gpu = now;
-        read("gpu", () => source.gpu({ detail: true }));
+        read("gpu", () => source.gpu({ detail: true, memory: true }));
       }
       if (features.programs && this.due("programs", now, PROGRAMS_INTERVAL_MS)) {
         this.last.programs = now;
@@ -211,13 +212,14 @@ export class Scheduler {
     } else {
       const barCpuTemperature = plan.bar && config.barCpuTemperature && features.cpuTemperature;
       const barGpuTemperature = plan.bar && config.barGpuTemperature && features.gpuTemperature;
+      const barVram = plan.bar && config.barVram && features.gpu;
       const barNetwork = plan.bar && this.barNetwork();
       const extras = plan.background && this.backgroundExtras();
       if (features.network && (extras || barNetwork)) read("network", () => source.network(now));
-      if (barCpuTemperature) read("cpuTemperatureC", () => source.cpuTemperature());
-      if (features.gpu && (extras || barGpuTemperature) && this.due("gpu", now, GPU_INTERVAL_MS)) {
+      if (barCpuTemperature) read("cpuTemperatureC", () => source.cpuTemperature(cpu.percent));
+      if (features.gpu && (extras || barGpuTemperature || barVram) && this.due("gpu", now, GPU_INTERVAL_MS)) {
         this.last.gpu = now;
-        read("gpu", () => source.gpu({ detail: false }));
+        read("gpu", () => source.gpu({ detail: false, memory: barVram }));
       }
     }
     const usedFromSource = await memory;
