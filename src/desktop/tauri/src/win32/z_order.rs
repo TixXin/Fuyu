@@ -14,7 +14,7 @@ pub(crate) fn show_below(window: HWND, above: HWND) -> bool {
 pub(crate) fn set_topmost(window: HWND, topmost: bool) -> bool {
     let place = |after: HWND| unsafe { SetWindowPos(window, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) }.is_ok();
     if topmost {
-        place(HWND_TOPMOST)
+        place(HWND_TOPMOST) && (is_topmost(window) || (place(HWND_NOTOPMOST) && place(HWND_TOPMOST) && is_topmost(window)))
     } else {
         place(HWND_NOTOPMOST) && place(HWND_BOTTOM)
     }
