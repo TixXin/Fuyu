@@ -5,7 +5,7 @@ export const CANVAS_FRAME_MIN = 64;
 export const CANVAS_SHRINK_DELAY_MS = 800;
 
 export type CanvasFrame = { x: number; y: number; width: number; height: number };
-export type CanvasFrameState = CanvasFrame & { workWidth: number; workHeight: number };
+export type CanvasFrameState = CanvasFrame & { workWidth: number; workHeight: number; workX?: number; workY?: number };
 export type CanvasFramePlan = { now: CanvasFrame | null; later: CanvasFrame | null };
 
 function finite(value: unknown): value is number {
@@ -21,7 +21,8 @@ export function parseCanvasFrameState(value: unknown): CanvasFrameState | null {
   const { x, y, width, height, workWidth, workHeight } = value as Record<string, unknown>;
   if (!finite(x) || !finite(y) || !finite(width) || !finite(height) || !finite(workWidth) || !finite(workHeight)) return null;
   if (width <= 0 || height <= 0 || workWidth <= 0 || workHeight <= 0) return null;
-  return { x, y, width, height, workWidth, workHeight };
+  const { workX, workY } = value as Record<string, unknown>;
+  return { x, y, width, height, workWidth, workHeight, ...(finite(workX) && finite(workY) ? { workX, workY } : {}) };
 }
 
 function clampAxis(start: number, end: number, limit: number): [number, number] {

@@ -28,8 +28,14 @@ export function pendingBatch(root) {
   const out = tryGit(["log", "--reverse", "--no-merges", "--format=%H%x1f%ct%x1f%s", `origin/${INTEGRATION_BRANCH}..HEAD`], root).out;
   return out.split("\n").filter(Boolean).map((line) => {
     const [sha, time, subject] = line.split("\x1f");
-    return { sha, at: Number(time) * 1000, subject };
+    const files = tryGit(["show", "--name-only", "--format=", sha], root).out.split("\n").filter(Boolean);
+    return { sha, at: Number(time) * 1000, subject, logOnly: files.length === 1 && files[0] === LAND_LOG };
   });
+}
+
+function commitLandLog(root) {
+  const result = tryGit(["commit", "--quiet", "-m", "docs(workflow): log the autoland land", "--", LAND_LOG], root);
+  return result.ok;
 }
 
 function changedFiles(root, sha) {
@@ -127,7 +133,7 @@ export async function autoland(options, deps = {}) {
   if (!options.dryRun) tryGit(["fetch", "origin", INTEGRATION_BRANCH, "--quiet"], root);
   const commits = pendingBatch(root);
   const kind = commits.length ? batchKind(changedFiles(root, commits.at(-1).sha)) : null;
-  const due = batchDue(commits, options, now(), kind);
+  const due = batchDue(commits.filter((commit) => !commit.logOnly), options, now(), kind);
   log(`[autoland] ${due.reason}`);
   if (!due.due) return 0;
   const target = commits.at(-1).sha;
@@ -213,8 +219,8 @@ export async function autoland(options, deps = {}) {
       selfcheck(dir, `PR #${pr ?? "?"} 合入；issue ${kept.map((n) => `#${n}`).join("、")} 作者还没写完成回复，没关`);
       notifyUser("浮屿 autoland", `PR #${pr ?? "?"} 合入，${kept.length} 个 issue 待回复后关闭`, { platform });
     }
-    appendLandLog(root, row({ pr, tookMinutes: minutes(now() - started), fault: kept.length ? `无（issue ${kept.map((n) => `#${n}`).join("、")} 没写完成回复，没关）` : "无" }));
-    log(`[autoland] PR #${pr ?? "?"} 已合入，land-log 记了一行（先不提交，跟下一批一起带）。`);
+    const wrote = appendLandLog(root, row({ pr, tookMinutes: minutes(now() - started), fault: kept.length ? `无（issue ${kept.map((n) => `#${n}`).join("、")} 没写完成回复，没关）` : "无" }));
+    log(`[autoland] PR #${pr ?? "?"} 已合入，land-log 记了一行${wrote && commitLandLog(root) ? "并单独提交（只带这个文件，跟下一批一起推）" : "（没提交，跟下一批一起带）"}。`);
     return 0;
   } finally {
     lock.release();

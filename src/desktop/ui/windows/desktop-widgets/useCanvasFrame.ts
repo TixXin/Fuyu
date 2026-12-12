@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { isMacOS } from "../../lib/platform";
 import {
   getDesktopWidgetFrame,
   listenDesktopWidgetsFrame,
@@ -21,7 +22,32 @@ function initialState(): CanvasFrameState {
 }
 
 function sameState(a: CanvasFrameState, b: CanvasFrameState): boolean {
-  return sameCanvasFrame(a, b) && a.workWidth === b.workWidth && a.workHeight === b.workHeight;
+  return (
+    sameCanvasFrame(a, b)
+    && a.workWidth === b.workWidth
+    && a.workHeight === b.workHeight
+    && a.workX === b.workX
+    && a.workY === b.workY
+  );
+}
+
+export function useStageOriginSync(stageRef: RefObject<HTMLElement | null>, state: CanvasFrameState) {
+  const latest = useRef(state);
+  useEffect(() => {
+    latest.current = state;
+  }, [state]);
+  useEffect(() => {
+    if (isMacOS) return undefined;
+    const onResize = () => {
+      const stage = stageRef.current;
+      const { workX, workY } = latest.current;
+      if (!stage || workX === undefined || workY === undefined) return;
+      stage.style.left = `${workX - window.screenX}px`;
+      stage.style.top = `${workY - window.screenY}px`;
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [stageRef]);
 }
 
 export function useCanvasFrameState() {

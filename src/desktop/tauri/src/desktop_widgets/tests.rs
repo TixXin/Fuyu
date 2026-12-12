@@ -129,4 +129,5 @@ fn frame_round_trips_through_physical_pixels_on_a_scaled_negative_origin_monitor
     let payload = frame_payload(work, 1.5, physical);
     assert_eq!((payload.x, payload.y, payload.width, payload.height), (100.0, 40.0, 400.0, 300.0));
     assert_eq!((payload.work_width, payload.work_height), (2048.0, 1120.0));
+    assert_eq!((payload.work_x, payload.work_y), (-2048.0, 0.0));
 }

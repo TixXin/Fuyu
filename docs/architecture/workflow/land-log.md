@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-12 | Mac | #2007 | 1 | 约 8 分 | 10 分 | 1 | mq:land 没推上去（冲突或推前检查没过）：land；这一批到 7ed7451a1，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-12T11-23-24-117Z-7ed7451a1.log | autoland |
+| 2026-12-12 | Mac | — | 3 | 约 9 分 | 15 分 | 1 | mq:verify 6ca500cab 没过：verify、ci；这一批到 6ca500cab，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-12T10-37-59-876Z-6ca500cab.log | autoland |
 | 2026-12-11 | Mac | #1997 | 1 | 约 20 分 | 约 20 分 | 1 | 无；G1.13 的 Mac 签名与公证工作流（改了 .github、scripts/release，先验后推，用户让 g1-13-sign 会话自己推）；合入后手动 dispatch release-macos.yml 重编 v0.3.17，公证前的 Issuer ID 格式检查拦住了：仓库 Secret APPLE_API_ISSUER 不是 36 位 UUID，等用户改 | 无 |
 | 2026-12-11 | Mac | #1988 | 2 | 约 1 小时 | 1 小时 | 1 | C145 岛回到最前（Rust）、winrel 实测记录；全过一次推完 | 无官方插件待上架 |
 | 2026-12-11 | Mac | #1987 | 1 | 约 1 小时 | 1 小时 | 1 | 修 #1985 待办多窗口同步（Rust、命令参数）；全过一次推完 | 无官方插件待上架 |
