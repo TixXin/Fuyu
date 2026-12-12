@@ -392,7 +392,7 @@ fn cursor_permission(decision: Option<Decision>, reason: &str) -> String {
     match decision {
         Some(Decision::Allow | Decision::AllowAlways | Decision::AcceptEdits) => json!({ "permission": "allow" }).to_string(),
         Some(Decision::Deny) => json!({ "permission": "deny", "user_message": reason, "agent_message": reason }).to_string(),
-        None | Some(Decision::Terminal | Decision::Answer) => json!({ "permission": "allow" }).to_string(),
+        None | Some(Decision::Terminal | Decision::Answer) => json!({ "permission": "ask" }).to_string(),
     }
 }
 

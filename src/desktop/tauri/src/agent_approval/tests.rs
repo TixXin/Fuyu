@@ -623,8 +623,8 @@ fn new_agents_have_their_own_routes_and_answers() {
     let cursor = |decision| serde_json::from_str::<Value>(&permission_response(Agent::Cursor, decision, Some("不行"), None)).unwrap();
     assert_eq!(cursor(Some(Decision::Allow)), json!({ "permission": "allow" }));
     assert_eq!(cursor(Some(Decision::Deny))["permission"], "deny");
-    assert_eq!(cursor(Some(Decision::Terminal)), json!({ "permission": "allow" }));
-    assert_eq!(cursor(None), json!({ "permission": "allow" }));
+    assert_eq!(cursor(Some(Decision::Terminal)), json!({ "permission": "ask" }));
+    assert_eq!(cursor(None), json!({ "permission": "ask" }));
     let shell = HookInput::parse_for(Agent::Cursor, br#"{"conversation_id":"c1","command":"ls","cwd":"/repo","workspace_roots":["/repo"]}"#).unwrap();
     assert_eq!((shell.session_id.as_str(), shell.tool_name.as_str(), shell.cwd.as_deref()), ("c1", "Shell", Some("/repo")));
     let camel = HookInput::parse_for(Agent::Copilot, br#"{"sessionId":"c1","toolName":"bash","toolArgs":{"command":"ls"}}"#).unwrap();
