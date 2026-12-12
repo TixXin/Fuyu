@@ -123,7 +123,7 @@ land 时会自动检查（`scripts/mq/land-check.mjs` 调 `pnpm tasks landing`�
 会话自己发现、自己要记的任务也要有 issue（用户 2026-11-13 定），这样每项工作在 GitHub 上都看得到、能讨论。
 
 1. **先建 issue 且标题写 `[编号]`**：编号用 `pnpm tasks id <分组字母>`（子任务用 `pnpm tasks id <父编号>`）挑，不按本地看板自己数：它显式拉取 `origin/main`、所有 `origin/land/*`（含各机器 `land/TixXin/*-main`）和 `origin/try/*` 分支（并结合开着的 `land/*` PR 分支列表兜底），把本地、`origin/main`、所有 `origin/land/*` 与 `origin/try/*` 上的任务文件（含 `0-archive/`），以及 GitHub 开着和最近 30 天内关闭的 issue 标题里的 `[X数字]` 都算作已用，取最大的加一，并用 `O_EXCL` 在本地原子创建占位任务文件防同工作区并发撞号；`gh` 或联网不可用时只打警告，按本地能看到的挑。两台机器只通过这些地方看到对方，所以挑好马上 `gh issue create --repo TixXin/fuyu`，标题必须写 `[<编号>] <任务标题>`，正文写清要做什么、为什么、怎样算做完，和任务文件的「说明」「验收」一致，并给出任务文档的链接。语言、署名和最后一行同上。
-2. **再建任务**：`pnpm tasks add <编号> --title .. --issue <N>`。它会先校验 issue `#N` 标题里的 `[编号]` 与要建的编号一致（不一致报错；不含 `[编号]` 的外部反馈或群反馈 issue 放行并警告提示），再按同一份清单复查编号是否被别处用掉，可以把刚才 `tasks id` 留下的本地占位文件直接覆写转正，若编号已被别处用掉就拒绝（`--issue` 那个 issue 自己的标题不算）；不提 issue 的任务可以写分组字母（`pnpm tasks add D --title ..`），让它原子挑号并建文件。未补全的占位文件会被 `pnpm tasks landing` 拦截。
+2. **再建任务**：`pnpm tasks add <编号> --title .. --issue <N>`。它会先校验 issue `#N` 标题里的 `[编号]` 与要建的编号一致（不一致报错；不含 `[编号]` 的外部反馈或群反馈 issue 放行并警告提示），再按同一份清单复查编号是否被别处用掉，可以把刚才 `tasks id` 留下的本地占位文件直接覆写转正，若编号已被别处用掉就拒绝（`--issue` 那个 issue 自己的标题不算）；不提 issue 的任务可以写分组字母（`pnpm tasks add D --title ..`），让它原子挑号并建文件。未补全的占位文件会被 `pnpm tasks landing` 拦截。拿了号又不用，当场删掉占位文件：没提交的占位超过 2 小时，`pnpm tasks`、`pnpm tasks next` 和推手推前的 `pnpm tasks landing` 都会列出来并给出删除路径。
 3. **认领时先在 issue 下回复**（用户 2026-11-14 定）：认领任务的会话动手前回复一条，说明谁接手、核实的结果和打算怎么改，链接任务文档；提 issue 时已经写了判断的，这条回复写核实结果和具体改法。有人在 issue 里评论时照常回复。
 4. **做完回复、关闭**：和上面的第 4、5 步一样。决定不做时回复原因，`gh issue close <N> --reason "not planned"`，任务 `drop`。
 

@@ -12,7 +12,7 @@ import { thisMachine } from "../mq/machine-name.mjs";
 import { dirtyLines, dirtyReport, readDirty } from "./taskDirty.mjs";
 import { closeReminder } from "./taskIssues.mjs";
 import { createFileExclusive, reserveNextId, usedIds, verifyIssueTitleId } from "./taskIds.mjs";
-import { hostReminders, landingProblems } from "./taskLanding.mjs";
+import { hostReminders, landingProblems, orphanLines, orphanPlaceholders } from "./taskLanding.mjs";
 import {
   checkTasks, findTask, git, load, nowText, readAll, readGroups, save, staleOf, taskOnMain, taskPath, todayText, tryGit,
 } from "./taskRepo.mjs";
@@ -128,8 +128,9 @@ async function pickId(root, options) {
   checkPrefix(root, prefix);
   const used = await usedIds(root);
   if (prefix.length > 1 && !used.has(prefix)) throw new Error(`没有任务 ${prefix}，不能给它挑子任务编号`);
-  const { id } = reserveNextId(root, prefix, used);
+  const { id, file } = reserveNextId(root, prefix, used);
   console.log(id);
+  console.warn(`已建占位 ${file}：接着用 pnpm tasks add ${id} --title ... 补全；不用这个号就删掉它，不然会一直挂在没提交的文件里`);
   return 0;
 }
 
@@ -282,6 +283,7 @@ function show(root, id) {
 
 function landing(root) {
   for (const line of hostReminders(root, thisMachine())) console.warn(`[tasks] ${line}`);
+  for (const line of orphanLines(orphanPlaceholders(root))) console.warn(`[tasks] ${line}`);
   const problems = landingProblems(root);
   for (const problem of problems) console.error(`[tasks] ${problem}`);
   return problems.length ? 1 : 0;
@@ -302,10 +304,14 @@ async function main(argv) {
   switch (action) {
     case "list":
       if (options.json) console.log(JSON.stringify(jsonRows(readAll(root), { stale, all: options.all }), null, 2));
-      else console.log(boardLines(readAll(root), { groups: groups(), stale, all: options.all }).join("\n"));
+      else {
+        console.log(boardLines(readAll(root), { groups: groups(), stale, all: options.all }).join("\n"));
+        for (const line of orphanLines(orphanPlaceholders(root))) console.warn(`\n[tasks] ${line}`);
+      }
       return 0;
     case "next":
       console.log(nextLines(readAll(root), { groups: groups(), stale }).join("\n"));
+      for (const line of orphanLines(orphanPlaceholders(root))) console.warn(`\n[tasks] ${line}`);
       return 0;
     case "show":
       return show(root, options._[0]);

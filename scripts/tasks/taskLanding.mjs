@@ -1,3 +1,4 @@
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { claimState, groupOf, isPlaceholderTask, parseTask, sectionItems } from "./taskFile.mjs";
 import { commitRef } from "./taskRules.mjs";
@@ -85,4 +86,25 @@ export function hostReminders(root, { host, aliases = [] }) {
   return readAll(root)
     .filter((task) => claimState(task, { host, aliases }) === "mine")
     .map((task) => `本机（${host}）${task.fields.owner} 认领的 ${task.fields.id} 还是进行中：做完了用 pnpm tasks done ${task.fields.id} --commit <提交标题>，没做完用 pnpm tasks note ${task.fields.id} 留交接`);
+}
+
+export const ORPHAN_PLACEHOLDER_MS = 2 * 60 * 60 * 1000;
+
+export function orphanPlaceholders(root, { now = Date.now(), maxAgeMs = ORPHAN_PLACEHOLDER_MS } = {}) {
+  return lines(tryGit(["ls-files", "--others", "--exclude-standard", "--", TASKS_DIR], root))
+    .filter((file) => file.endsWith(".md"))
+    .flatMap((file) => {
+      const full = path.join(root, file);
+      try {
+        const ageMs = now - statSync(full).mtimeMs;
+        if (ageMs < maxAgeMs || !isPlaceholderTask(parseTask(readFileSync(full, "utf8")))) return [];
+        return [{ id: path.basename(file, ".md"), file, hours: Math.floor(ageMs / 3600000) }];
+      } catch {
+        return [];
+      }
+    });
+}
+
+export function orphanLines(orphans) {
+  return orphans.map(({ id, file, hours }) => `${id} 是 ${hours} 小时前 pnpm tasks id 留下的占位，没补全也没提交：要用就 pnpm tasks add ${id} --title ...，不用就删掉 ${file}`);
 }
