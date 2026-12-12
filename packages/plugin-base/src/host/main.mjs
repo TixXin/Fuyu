@@ -5,6 +5,7 @@ import { blame } from "./blame.mjs";
 import { SAFE_MODES } from "./gate.mjs";
 import { startHost } from "./kernel.mjs";
 import { PeerLink } from "./peer.mjs";
+import { createDirectFetch } from "./direct-fetch.mjs";
 import { createProxyFetch } from "./proxy.mjs";
 import { connect, RpcError } from "./rpc.mjs";
 import { openWindowSocket } from "./sockets.mjs";
@@ -18,7 +19,7 @@ const PARENT_CHECK_MS = 2000;
 const write = process.stdout.write.bind(process.stdout);
 process.stdout.write = process.stderr.write.bind(process.stderr);
 
-const proxyFetch = createProxyFetch(globalThis.fetch);
+const proxyFetch = createProxyFetch(process.env.FUYU_HOST_UNDICI === "1" ? globalThis.fetch : createDirectFetch(globalThis.fetch));
 globalThis.fetch = proxyFetch.fetch;
 
 const { values } = parseArgs({
