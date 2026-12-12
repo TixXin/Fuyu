@@ -21,6 +21,11 @@ use tauri::{
 use crate::island::screen;
 use geometry::{cursor_hits_dock, dock_window_rect, pick_outer_monitor, DockHitShape, ScreenRect, SideDockEdge};
 
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn is_window_label(label: &str) -> bool {
+    label == geometry::LEFT_LABEL || label == geometry::RIGHT_LABEL
+}
+
 pub(crate) const OPEN_PAGE_EVENT: &str = "side-dock-open-page";
 pub(crate) const HOVER_EVENT: &str = "side-dock-hover";
 pub(crate) const PREVIEW_EVENT: &str = "side-dock-preview";
@@ -338,6 +343,7 @@ fn create_window(app: &AppHandle, edge: SideDockEdge, width: f64, height: f64) -
             if let Some(win) = handle.get_webview_window(label) {
                 let _ = win.hide();
                 set_edge_visible(edge, false);
+                crate::webview_memory::hidden_auxiliary(&win);
             }
         }
         WindowEvent::ScaleFactorChanged { .. } => {
@@ -357,6 +363,7 @@ fn create_window(app: &AppHandle, edge: SideDockEdge, width: f64, height: f64) -
 }
 
 fn show_window(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
+    crate::webview_memory::showing(window);
     #[cfg(target_os = "macos")]
     {
         if crate::macos::island_panel::show_panel_without_key(app, window.label()) {
@@ -381,6 +388,7 @@ fn focus_window(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
 fn destroy_window(app: &AppHandle, edge: SideDockEdge) {
     remove_edge_state(edge);
     let label = edge.label();
+    crate::webview_memory::forget(label);
     #[cfg(target_os = "macos")]
     crate::macos::island_panel::forget_panel(app, label);
     if let Some(window) = app.get_webview_window(label) {
@@ -469,7 +477,9 @@ fn hide_window(window: &WebviewWindow) -> Result<(), String> {
             return Ok(());
         }
     }
-    window.hide().map_err(|error| error.to_string())
+    window.hide().map_err(|error| error.to_string())?;
+    crate::webview_memory::hidden_auxiliary(window);
+    Ok(())
 }
 
 #[tauri::command]
