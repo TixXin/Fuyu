@@ -57,6 +57,7 @@ import { DesktopWidgetCard } from "./DesktopWidgetCard";
 import { DesktopWidgetsRunners } from "./DesktopWidgetsRunners";
 import { combineHitRects, measureOverlayHits, sameHitRects } from "./overlayHitRects";
 import { useArrangePreview, useDesktopArrangement } from "./useDesktopArrangement";
+import { useCanvasFramePlanner, useCanvasFrameState } from "./useCanvasFrame";
 import { useDesktopCardTransform } from "./useDesktopCardTransform";
 import { useDesktopWidgetBounds } from "./useDesktopWidgetBounds";
 import { useOverlayHitRects } from "./useOverlayHitRects";
@@ -108,10 +109,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     : new URLSearchParams(window.location.search).get("monitor");
   const [monitors, setMonitors] = useState<DesktopMonitorInfo[]>([]);
   const [desktopVisible, setDesktopVisible] = useState(true);
-  const [viewport, setViewport] = useState(() => ({
-    width: window.innerWidth || 1280,
-    height: window.innerHeight || 800,
-  }));
+  const { state: frameState, setState: setFrameState, viewport } = useCanvasFrameState();
   const [popoverId, setPopoverId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const cardRefs = useRef(new Map<string, HTMLDivElement>());
@@ -121,12 +119,6 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
 
   useEffect(() => {
     void pluginRuntime("island");
-  }, []);
-
-  useEffect(() => {
-    const onResize = () => setViewport({ width: window.innerWidth || 1280, height: window.innerHeight || 800 });
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
   }, []);
 
   useEffect(() => {
@@ -202,6 +194,13 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     useDesktopCardTransform({ locked: settings.locked, viewport, save, onStart: closePopover, arrange });
   const arrangePreview = useArrangePreview(drag, resize, arrange, viewport);
   const boundsFns = useDesktopWidgetBounds({ cards, layout, locked: settings.locked, viewport, save });
+  const layoutRects = useMemo(() => [...layout.values()], [layout]);
+  useCanvasFramePlanner({
+    state: frameState,
+    setState: setFrameState,
+    rects: layoutRects,
+    expanded: Boolean(drag || resize || popoverId),
+  });
 
   const needsWallpaper = useMemo(
     () => visibleWidgets.some((item) => item.appearance?.material === "liquid-glass"),
@@ -240,7 +239,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     reportRects();
     const frame = window.requestAnimationFrame(() => reportRects());
     return () => window.cancelAnimationFrame(frame);
-  }, [drag, hoveredId, layout, popoverId, reportRects, resize, visibleWidgets, viewport]);
+  }, [drag, frameState, hoveredId, layout, popoverId, reportRects, resize, visibleWidgets, viewport]);
 
   useOverlayHitRects(rootRef, useCallback(() => reportRects(true), [reportRects]));
 
@@ -291,6 +290,10 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
         settings={islandSettings}
         setSettings={setStoredSettings}
       />
+      <div
+        className="desktop-widgets-stage"
+        style={{ left: -frameState.x, top: -frameState.y, width: viewport.width, height: viewport.height }}
+      >
       <DesktopArrangeOverlay preview={arrangePreview} />
       {cards.map(({ item, wid, entry, availableSizes, renderSize, rect: baseRect }) => {
         const resizing = resize?.id === item.id ? resize : null;
@@ -361,6 +364,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
           />
         );
       })}
+      </div>
     </div>
   );
 }

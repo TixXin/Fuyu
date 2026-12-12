@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/window-snap",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Snap the front window to halves, quarters or the next display with a shortcut.",
   "keywords": [
@@ -172,6 +172,20 @@
         },
         "keybinding": "Ctrl+Alt+Shift+Left"
       }
+    ],
+    "activation": [
+      "command:left-half",
+      "command:right-half",
+      "command:top-half",
+      "command:bottom-half",
+      "command:top-left",
+      "command:top-right",
+      "command:bottom-left",
+      "command:bottom-right",
+      "command:maximize",
+      "command:center",
+      "command:next-display",
+      "command:previous-display"
     ]
   }
 }

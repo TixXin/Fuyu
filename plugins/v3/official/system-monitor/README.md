@@ -7,14 +7,14 @@
 ## 装好后在哪里
 
 - **岛的展开页**：页头多出「系统监控」。
-- **收起条**：CPU 和内存的占用率，可以再加 CPU 温度、GPU 温度和上下行网速；偏高变黄、过高变红。
+- **收起条**：CPU 和内存的占用率，可以再加 CPU 温度、GPU 温度、显存占用和上下行网速；偏高变黄、过高变红。
 - **设置 → 插件 → 系统监控**：插件的设置。
 
 ## 页面上有什么
 
 | 一块 | 内容 | Windows | Mac |
 |---|---|---|---|
-| CPU | 总占用的环、最近 5 分钟的曲线、每个核心一根柱，型号和核数 | 有，另有 CPU 温度（主板提供时） | 有，没有温度 |
+| CPU | 总占用的环、最近 5 分钟的曲线、每个核心一根柱，型号和核数 | 有，另有 CPU 温度（开着 LibreHardwareMonitor / OpenHardwareMonitor 时读真实传感器，否则读主板温区） | 有，没有温度 |
 | GPU | 占用的环和曲线 | 各引擎（3D、复制、解码、编码）；NVIDIA 显卡另有温度、显存、功耗 | 只有占用和共享内存（Apple 芯片的显卡和系统共用内存，显示「共享 已用 / 系统内存总量」） |
 | 内存 | 已用 / 总量、环和进度条 | 有 | 有，和活动监视器的算法一致 |
 | 网速 | 下载、上传和各自的曲线 | 有 | 有 |
@@ -29,7 +29,7 @@ Mac 的程序 CPU 占用来自系统的 `ps`，是一段时间的平均，比 Wi
 
 - **排版**：自动（默认，窄时一栏）、一栏、两栏。
 - **后台记录网速和 GPU 曲线**（只在 Windows 上出现）：默认关。插件一直每 5 秒记一次 CPU（Mac 上还有网速和 GPU），打开监控页就有最近 5 分钟的曲线，关页也不清空。Windows 上网速和 GPU 要靠 PowerShell 读，勾上这项后页关着时也记录；不勾时这两条曲线从打开页面开始画。
-- **在收起条显示实时指标**：默认开。下面可以分别勾选 CPU（默认开）、内存（默认开）、CPU 温度、GPU 温度（这两项只在 Windows 上出现，GPU 温度要 NVIDIA 显卡）、网速（默认关，显示成 `↓1.2M ↑35K`，悬停看完整速率）。
+- **在收起条显示实时指标**：默认开。下面可以分别勾选 CPU（默认开）、内存（默认开）、CPU 温度、GPU 温度（这两项只在 Windows 上出现，GPU 温度要 NVIDIA 显卡）、显存占用（默认关，显示成 `4.8G`，悬停看「已用 / 总量」；Mac 上是 GPU 占用的共享内存）、网速（默认关，显示成 `↓1.2M ↑35K`，悬停看完整速率）。
 - **收起条刷新间隔**：1、2（默认）、5 或 10 秒。监控页开着时固定每秒刷新。
 
 改完点「保存设置」。
@@ -42,13 +42,16 @@ Mac 的程序 CPU 占用来自系统的 `ps`，是一段时间的平均，比 Wi
 | 内存占用 | 80% | 92% |
 | CPU 温度 | 75°C | 90°C |
 | GPU 温度 | 75°C | 87°C |
+| 显存占用（有总量时） | 80% | 92% |
+
+CPU 温度：很多台式机主板的温区是写死的固定值（常见约 28°C），不跟负载变。插件发现温区读数 5 分钟一动不动、而这期间 CPU 占用变化超过 25 个百分点时，就认定它是假值、不再显示，并记住这个值，下次启动直接不显示；温区读数一变就恢复。想看真实 CPU 温度，开着 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) 或 OpenHardwareMonitor 即可，插件会优先读它们的 CPU Package / Tctl 温度。
 
 ## 开销
 
 - 监控页关着、收起条也没开时，插件每 5 秒记一次 CPU 给曲线用：Windows 上不运行任何程序（勾了后台记录网速和 GPU 时除外），Mac 上运行 `vm_stat`、`netstat`、`ioreg` 各一次。
 - 只在收起条看 CPU 和内存：Windows 上不运行任何程序，Mac 上每次只运行一次 `vm_stat`。
 - 监控页开着时每秒读一次；程序列表 3 秒、GPU 2 秒、电池 10 秒。
-- Windows 上监控页开着、收起条勾了 CPU 温度或网速、或开了后台记录曲线时，会常驻一个 PowerShell 进程（约 60–120 MB 内存）；都不需要时 60 秒后自己退出，停用插件时立刻结束。
+- Windows 上监控页开着、收起条勾了 CPU 温度或网速、勾了显存但不是 NVIDIA 显卡、或开了后台记录曲线时，会常驻一个 PowerShell 进程（约 60–120 MB 内存）；都不需要时 60 秒后自己退出，停用插件时立刻结束。
 
 ## 用到的系统程序
 
@@ -56,8 +59,8 @@ Mac 的程序 CPU 占用来自系统的 `ps`，是一段时间的平均，比 Wi
 
 | 平台 | 程序 | 用来做什么 | 什么时候运行 |
 |---|---|---|---|
-| Windows | `powershell.exe`（系统自带） | 网速、电池、程序列表和图标、CPU 温度、GPU 各引擎，以及打开任务管理器 | 需要时常驻，空闲 60 秒退出 |
-| Windows | `nvidia-smi`（NVIDIA 驱动自带，找不到就不用） | GPU 名称、占用、温度、显存、功耗 | 监控页开着或收起条勾了 GPU 温度时 2 秒一次；勾了后台记录时页关着 5 秒一次 |
+| Windows | `powershell.exe`（系统自带） | 网速、电池、程序列表和图标、CPU 温度（含读 LibreHardwareMonitor / OpenHardwareMonitor 的传感器，没开时 5 分钟才再找一次）、GPU 各引擎和显存，以及打开任务管理器 | 需要时常驻，空闲 60 秒退出 |
+| Windows | `nvidia-smi`（NVIDIA 驱动自带，找不到就不用） | GPU 名称、占用、温度、显存、功耗 | 监控页开着或收起条勾了 GPU 温度、显存时 2 秒一次；勾了后台记录时页关着 5 秒一次 |
 | Mac | `vm_stat` | 内存已用 | 每次采样（页关着时 5 秒一次） |
 | Mac | `netstat -ibn` | 网速 | 监控页开着每秒，关着 5 秒一次；收起条勾了网速时按收起条刷新间隔 |
 | Mac | `ps` | 程序列表 | 监控页开着 3 秒一次 |
@@ -78,14 +81,14 @@ See how busy your computer is, on the island: CPU, GPU, memory, network, battery
 ### Where it shows up
 
 - **Island page**: a "System monitor" button in the island header.
-- **Collapsed bar**: CPU and memory usage, optionally CPU and GPU temperature and download / upload speed; yellow when high, red when very high.
+- **Collapsed bar**: CPU and memory usage, optionally CPU and GPU temperature, VRAM usage and download / upload speed; yellow when high, red when very high.
 - **Settings → Plugins → System monitor**: the plugin's settings.
 
 ### What the page shows
 
 | Part | What | Windows | Mac |
 |---|---|---|---|
-| CPU | Usage ring, 5-minute chart, one bar per core, model and core count | Yes, plus CPU temperature (when the board reports it) | Yes, no temperature |
+| CPU | Usage ring, 5-minute chart, one bar per core, model and core count | Yes, plus CPU temperature (from LibreHardwareMonitor / OpenHardwareMonitor's real sensor while one is running, otherwise the motherboard thermal zone) | Yes, no temperature |
 | GPU | Usage ring and chart | Engines (3D, copy, decode, encode); NVIDIA cards also show temperature, VRAM and power | Usage and used graphics memory only (Apple silicon) |
 | Memory | Used / total, ring and bar | Yes | Yes, counted the same way as Activity Monitor |
 | Network | Download and upload with charts | Yes | Yes |
@@ -100,7 +103,7 @@ On Mac, a program's CPU comes from the system's `ps` and is averaged over a shor
 
 - **Layout**: auto (default, one column when narrow), one column, two columns.
 - **Record network and GPU charts in the background** (Windows only): off by default. The plugin always records CPU every 5 seconds (and network and GPU on Mac), so the page opens with the last 5 minutes and closing it keeps them. On Windows network and GPU are read through PowerShell; tick this to record them while the page is closed too. Unticked, those two charts start when the page opens.
-- **Show live metrics on collapsed bar**: on by default, with CPU (on), memory (on), CPU temperature and GPU temperature (Windows only; GPU temperature needs an NVIDIA card), and network speed (off by default, shown as `↓1.2M ↑35K`; hover for the full rates).
+- **Show live metrics on collapsed bar**: on by default, with CPU (on), memory (on), CPU temperature and GPU temperature (Windows only; GPU temperature needs an NVIDIA card), VRAM usage (off by default, shown as `4.8G`; hover for used / total; on a Mac it is the shared memory the GPU uses), and network speed (off by default, shown as `↓1.2M ↑35K`; hover for the full rates).
 - **Collapsed bar refresh interval**: 1, 2 (default), 5 or 10 seconds. The page always refreshes every second.
 
 Click "Save settings" when you're done.
@@ -113,13 +116,16 @@ When the collapsed bar changes color:
 | Memory usage | 80% | 92% |
 | CPU temperature | 75°C | 90°C |
 | GPU temperature | 75°C | 87°C |
+| VRAM usage (when the total is known) | 80% | 92% |
+
+CPU temperature: on many desktops the motherboard thermal zone is a fixed placeholder (often about 28°C) that never follows the load. When the zone reading stays exactly the same for 5 minutes while CPU usage moves by more than 25 points, the plugin treats it as fake, stops showing it and remembers the value so it stays hidden after a restart; it comes back as soon as the zone reading changes. For the real CPU temperature, keep [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) or OpenHardwareMonitor running: the plugin reads its CPU Package / Tctl sensor first.
 
 ### Cost
 
 - With the page closed and nothing on the collapsed bar, the plugin records CPU every 5 seconds for the charts: no programs run on Windows (unless network and GPU background recording is on); on Mac, one `vm_stat`, `netstat` and `ioreg` each time.
 - CPU and memory on the collapsed bar only: no programs run on Windows; on Mac, one `vm_stat` per refresh.
 - With the page open: every second; programs every 3 seconds, GPU every 2, battery every 10.
-- On Windows, one PowerShell process (about 60–120 MB of memory) stays running while the page is open, CPU temperature or network speed is on the collapsed bar, or background charts are on; it exits 60 seconds after none of them needs it, and right away when the plugin is turned off.
+- On Windows, one PowerShell process (about 60–120 MB of memory) stays running while the page is open, CPU temperature or network speed is on the collapsed bar, VRAM is on the bar without an NVIDIA card, or background charts are on; it exits 60 seconds after none of them needs it, and right away when the plugin is turned off.
 
 ### System programs it runs
 
@@ -127,8 +133,8 @@ To read these figures the plugin runs programs that come with the system, so ins
 
 | Platform | Program | What for | When |
 |---|---|---|---|
-| Windows | `powershell.exe` (built in) | Network, battery, programs and their icons, CPU temperature, GPU engines, and opening Task Manager | Kept running while needed, exits after 60 idle seconds |
-| Windows | `nvidia-smi` (comes with the NVIDIA driver; skipped if missing) | GPU name, usage, temperature, VRAM and power | Every 2 seconds while the page is open or GPU temperature is on the collapsed bar; every 5 seconds with the page closed when background recording is on |
+| Windows | `powershell.exe` (built in) | Network, battery, programs and their icons, CPU temperature (including LibreHardwareMonitor / OpenHardwareMonitor sensors, looked for again every 5 minutes when neither is running), GPU engines and VRAM, and opening Task Manager | Kept running while needed, exits after 60 idle seconds |
+| Windows | `nvidia-smi` (comes with the NVIDIA driver; skipped if missing) | GPU name, usage, temperature, VRAM and power | Every 2 seconds while the page is open or GPU temperature or VRAM is on the collapsed bar; every 5 seconds with the page closed when background recording is on |
 | Mac | `vm_stat` | Memory used | Every refresh (every 5 seconds with the page closed) |
 | Mac | `netstat -ibn` | Network speed | Every second with the page open, every 5 seconds when closed; at the collapsed bar's refresh interval when network speed is on the bar |
 | Mac | `ps` | Programs | Every 3 seconds with the page open |

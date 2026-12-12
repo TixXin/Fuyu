@@ -50,12 +50,9 @@ function entryOptionsOf(ctx) {
 const listOf = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
 
 export class Services {
-  constructor({ essential = [], onUse = null, activate = null, onEmit = null, remote = null } = {}) {
+  constructor({ essential = [], onUse = null, activate = null, extend = null, onEmit = null, remote = null } = {}) {
     this.essential = new Set(essential);
-    this.onUse = onUse;
-    this.activate = activate;
-    this.onEmit = onEmit;
-    this.remote = remote;
+    Object.assign(this, { onUse, activate, extend, onEmit, remote });
     this.root = null;
     this.allowed = null;
     this.mayProvide = null;
@@ -258,6 +255,8 @@ export class Services {
       return Promise.reject(serviceError("not-ready", `the service ${name} has no provider right now`, { service: name }));
     }
     if (!declared(provider.definition.methods, method)) return Promise.reject(serviceError("no-method", `${name} declares no method ${String(method)}`, { service: name }));
+    const extending = options?.extended ? null : this.extend?.(name);
+    if (extending) return extending.then(() => this.invoke(name, method, params, caller, { ...options, extended: true }));
     this.onUse?.(caller.plugin, name, method);
     const declaredMs = provider.definition.methods[method].timeoutMs ?? SERVICE_TIMEOUT_MS;
     const askedMs = Number.isInteger(options?.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : Infinity;

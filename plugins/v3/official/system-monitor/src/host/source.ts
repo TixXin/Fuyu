@@ -9,13 +9,14 @@ import type {
 
 export interface GpuRequest {
   detail: boolean;
+  memory: boolean;
 }
 
 export interface Source {
   readonly platform: Platform;
   readonly cheapBackground: boolean;
   memoryUsedBytes(): Promise<number | null>;
-  cpuTemperature(): Promise<Reading<number>>;
+  cpuTemperature(load: number): Promise<Reading<number>>;
   gpu(request: GpuRequest): Promise<Reading<GpuReading>>;
   network(at: number): Promise<Reading<NetworkReading>>;
   battery(): Promise<Reading<BatteryReading>>;

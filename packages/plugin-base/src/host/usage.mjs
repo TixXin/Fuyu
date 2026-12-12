@@ -32,6 +32,7 @@ export class Usage {
 
   time(id, fn, thisArg, args, site = null) {
     if (!id) return Reflect.apply(fn, thisArg, args);
+    this.touched?.(id);
     const frame = { child: 0 };
     this.frames.push(frame);
     const start = performance.now();

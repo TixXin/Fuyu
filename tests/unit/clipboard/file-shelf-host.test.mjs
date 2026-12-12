@@ -71,8 +71,9 @@ test("the file-shelf plugin provides file-shelf/v1 and adds paths through Rust",
     "fileShelf.drag": ({ paths }) => ({ dropped: paths.length > 0 }),
     "fileShelf.list": () => ({ items: [SHOT] }),
   });
-  assert.equal(host.status().find((plugin) => plugin.id === "file-shelf").state, "running");
+  assert.equal(host.status().find((plugin) => plugin.id === "file-shelf").state, "dormant");
   assert.deepEqual(await shelf.add({ paths: [SHOT.path] }), { items: [{ ...SHOT, id: "n-0" }] });
+  assert.equal(host.status().find((plugin) => plugin.id === "file-shelf").state, "running");
   assert.deepEqual(rust.asked("fileShelf.add"), [{ paths: [SHOT.path] }]);
   assert.deepEqual(await shelf.drag({ paths: [SHOT.path] }), { dropped: true });
   assert.deepEqual(rust.asked("fileShelf.drag"), [{ paths: [SHOT.path] }]);

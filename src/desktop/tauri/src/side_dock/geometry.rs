@@ -7,11 +7,14 @@ pub enum SideDockEdge {
     Right,
 }
 
+pub(crate) const LEFT_LABEL: &str = "side-left";
+pub(crate) const RIGHT_LABEL: &str = "side-right";
+
 impl SideDockEdge {
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Left => "side-left",
-            Self::Right => "side-right",
+            Self::Left => LEFT_LABEL,
+            Self::Right => RIGHT_LABEL,
         }
     }
 

@@ -1,5 +1,5 @@
 use super::geometry::{
-    canvas_url_for_monitor, desktop_window_level, encode_query_component, is_desktop_widgets_label,
+    canvas_url_for_monitor, clamp_frame, frame_payload, frame_to_physical, CanvasFrame, desktop_window_level, encode_query_component, is_desktop_widgets_label,
     normalize_requested_keys, pick_monitor_index, point_in_widget_rects, rect_occludes_work_area,
     resolve_active_monitor_keys, suspend_due, window_label_for_slot, WidgetRect,
 };
@@ -108,4 +108,25 @@ fn canvas_labels_urls_and_macos_desktop_level_are_well_formed() {
         "index.html?window=desktop-widgets&monitor=-1920%2C0%3A1920x1080"
     );
     assert_eq!(desktop_window_level(-2_147_483_623), -2_147_483_622);
+}
+
+#[test]
+fn frame_is_clamped_into_the_work_area_with_a_minimum_size() {
+    let full = clamp_frame(CanvasFrame { x: -40.0, y: 10.4, width: 5000.0, height: 20.0 }, 1920.0, 1040.0);
+    assert_eq!(full, CanvasFrame { x: 0.0, y: 10.0, width: 1920.0, height: 64.0 });
+    let edge = clamp_frame(CanvasFrame { x: 1900.0, y: 1030.0, width: 300.0, height: 300.0 }, 1920.0, 1040.0);
+    assert_eq!(edge, CanvasFrame { x: 1856.0, y: 976.0, width: 64.0, height: 64.0 });
+    let bad = clamp_frame(CanvasFrame { x: f64::NAN, y: 0.0, width: f64::NAN, height: 100.0 }, 800.0, 600.0);
+    assert_eq!(bad, CanvasFrame { x: 0.0, y: 0.0, width: 800.0, height: 100.0 });
+}
+
+#[test]
+fn frame_round_trips_through_physical_pixels_on_a_scaled_negative_origin_monitor() {
+    let work = (-3072, 0, 3072, 1680);
+    let frame = CanvasFrame { x: 100.0, y: 40.0, width: 400.0, height: 300.0 };
+    let physical = frame_to_physical(work, 1.5, frame);
+    assert_eq!(physical, (-3072 + 150, 60, 600, 450));
+    let payload = frame_payload(work, 1.5, physical);
+    assert_eq!((payload.x, payload.y, payload.width, payload.height), (100.0, 40.0, 400.0, 300.0));
+    assert_eq!((payload.work_width, payload.work_height), (2048.0, 1120.0));
 }

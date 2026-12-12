@@ -1,5 +1,5 @@
 import { spawn as spawnAsync, spawnSync } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { alive } from "../heavy/queue.mjs";
@@ -92,11 +92,21 @@ function appendLandLog(root, row) {
   return true;
 }
 
+function alertBatchLanded(batch, root) {
+  tryGit(["fetch", "--quiet", "origin", "main"], root);
+  return tryGit(["merge-base", "--is-ancestor", batch, "origin/main"], root).ok;
+}
+
 export async function autoland(options, deps = {}) {
   const { root = ROOT, env = process.env, now = Date.now, log = console.log, run = runMq, alert = raiseAlert, review = requestReview, platform = process.platform, isAlive = alive, closeIssues = closeDoneIssues, notifyUser = notify, openPrHeads = () => realGitHub.openPrHeads() } = deps;
   const dir = dispatchDir(env);
   const common = path.resolve(root, tryGit(["rev-parse", "--git-common-dir"], root).out.trim() || ".git");
-  const existing = readAlert(dir);
+  let existing = readAlert(dir);
+  if (existing?.batch && alertBatchLanded(existing.batch, root)) {
+    log(`[autoland] 报警里那批（${existing.batch.slice(0, 9)}）已经在 origin/main，报警过期，${options.dryRun ? "真跑时会自动清掉" : "自动清掉"}（${existing.summary ?? existing.kind}）。`);
+    if (!options.dryRun) rmSync(path.join(dir, "land-alert.json"), { force: true });
+    existing = null;
+  }
   if (existing) {
     log(`[autoland] 还有没处理的报警（${path.join(dir, "land-alert.json")}：${existing.summary ?? existing.kind}），这一轮不推。推手处理完删掉它就恢复。`);
     if (!options.dryRun) return 0;

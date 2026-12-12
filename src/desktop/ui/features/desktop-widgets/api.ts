@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { CanvasFrame } from "./frame";
 import { isMacOS } from "../../lib/platform";
 import type {
   DesktopMediaGrantInfo,
@@ -11,6 +12,7 @@ import type {
 } from "./types";
 
 export const DESKTOP_WIDGETS_VISIBILITY_EVENT = "desktop-widgets-visibility";
+export const DESKTOP_WIDGETS_FRAME_EVENT = "desktop-widgets-frame";
 export const DESKTOP_WIDGETS_MONITORS_EVENT = "desktop-widgets-monitors-changed";
 const BAR_USAGE_REQUEST_EVENT = "plugin-bar-usage-request";
 const BAR_USAGE_REPORT_EVENT = "plugin-bar-usage-report";
@@ -44,6 +46,18 @@ export function listDesktopWidgetMonitors(): Promise<DesktopMonitorInfo[]> {
 
 export function setDesktopWidgetRects(rects: readonly DesktopWidgetRect[]): Promise<void> {
   return invoke("set_desktop_widget_rects", { rects });
+}
+
+export function getDesktopWidgetFrame(): Promise<unknown> {
+  return invoke("get_desktop_widget_frame");
+}
+
+export function setDesktopWidgetFrame(frame: CanvasFrame): Promise<unknown> {
+  return invoke("set_desktop_widget_frame", { frame });
+}
+
+export function listenDesktopWidgetsFrame(handler: (payload: unknown) => void): Promise<UnlistenFn> {
+  return listen<unknown>(DESKTOP_WIDGETS_FRAME_EVENT, ({ payload }) => handler(payload));
 }
 
 export function setDesktopWidgetsInteractive(interactive: boolean): Promise<void> {

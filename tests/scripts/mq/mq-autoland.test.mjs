@@ -197,6 +197,11 @@ test("nothing runs before the threshold, while an alert is open, or while v3-pro
   mkdirSync(alerted.dispatch, { recursive: true });
   writeFileSync(path.join(alerted.dispatch, "land-alert.json"), JSON.stringify({ summary: "上一批挂了" }));
   assert.deepEqual((await runAutoland(alerted)).calls, []);
+  const stale = repoWith(t, { files: { "a.ts": "1\n" } });
+  mkdirSync(stale.dispatch, { recursive: true });
+  writeFileSync(path.join(stale.dispatch, "land-alert.json"), JSON.stringify({ summary: "上一批挂了", batch: execFileSync("git", ["rev-parse", "origin/main"], { cwd: stale.root, encoding: "utf8" }).trim() }));
+  assert.notDeepEqual((await runAutoland(stale)).calls, []);
+  assert.equal(readAlert(stale.dispatch), null);
   const held = repoWith(t, { files: { "a.ts": "1\n" }, hold: true });
   assert.deepEqual((await runAutoland(held)).calls, []);
   assert.match(readFileSync(path.join(held.dispatch, "selfcheck.log"), "utf8"), /等 E9 修完/);

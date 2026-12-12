@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 1.3.0
+
+- 修好 Windows 上 CPU 温度一直显示 28°C：插件读的是主板温区，很多台式机上它是写死的固定值。现在开着 LibreHardwareMonitor 或 OpenHardwareMonitor 时优先读它们的 CPU 真实温度；只有主板温区时，读数 5 分钟一动不动、CPU 占用却明显在变，就认定是假值不再显示（记住它，重启后也不显示），温区读数一变就恢复。
+- 收起条可以显示显存占用：在设置里勾「收起条显示显存占用」（默认关），收起条多一格 `显存 4.8G`，悬停看「已用 / 总量」，快满时变黄变红。NVIDIA 显卡读 nvidia-smi；其他显卡要常驻一个 PowerShell 进程；Mac 上显示 GPU 占用的共享内存。
+
+- Fixed CPU temperature stuck at 28°C on Windows: the plugin read the motherboard thermal zone, which many desktops report as a fixed placeholder. It now reads the real CPU sensor from LibreHardwareMonitor or OpenHardwareMonitor while one is running; with only the thermal zone, a reading that stays exactly the same for 5 minutes while CPU usage clearly changes is treated as fake and hidden (remembered across restarts), and comes back as soon as the zone reading changes.
+- The collapsed bar can show VRAM usage: tick "Show VRAM usage on collapsed bar" (off by default) to add a `VRAM 4.8G` cell; hover for used / total, and it turns yellow and red when nearly full. NVIDIA cards are read through nvidia-smi; other cards keep a PowerShell process running; on a Mac it shows the shared memory the GPU uses.
+
 ## 1.2.0
 
 - 收起条可以显示上下行网速：在设置里勾「收起条显示网速」（默认关），收起条多一格 `↓1.2M ↑35K`，单位随速率在 B、K、M、G 之间自动换，悬停看完整速率。按「收起条刷新间隔」更新；第一次读数出来之前不显示这一格。Windows 上读网速要常驻一个 PowerShell 进程（约 60–120 MB 内存），关掉这一项且没有别的需要时 60 秒后退出。

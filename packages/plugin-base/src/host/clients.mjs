@@ -124,7 +124,12 @@ export class Clients extends Service {
       if (remote) return remote;
       throw Object.assign(new Error(`the plugin ${plugin} has no window method ${method}`), { code: "no-method" });
     }
-    return runAs(plugin, () => handler(params, { window }));
+    const release = this.using?.(plugin);
+    try {
+      return await runAs(plugin, () => handler(params, { window }));
+    } finally {
+      release?.();
+    }
   }
 
   publish(topic, data) {

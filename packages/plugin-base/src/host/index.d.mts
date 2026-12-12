@@ -175,6 +175,7 @@ export interface HostOptions {
   accessSaveMs?: number;
   tier?: "all" | "main" | "restricted";
   memorySampling?: boolean;
+  idleCheckMs?: number;
   remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string, plugin?: string | null): (() => void) | void } | null;
 }
 

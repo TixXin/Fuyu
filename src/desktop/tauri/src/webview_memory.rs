@@ -262,6 +262,7 @@ fn is_target(label: &str) -> bool {
     label == crate::translation::WINDOW_LABEL
         || label == crate::clipboard_history::POPUP_WINDOW_LABEL
         || label.starts_with(crate::plugin_kernel::plugin_windows::WINDOW_PREFIX)
+        || crate::side_dock::is_window_label(label)
 }
 
 fn has_other_visible_window(app: &AppHandle, label: &str) -> bool {
@@ -538,6 +539,8 @@ mod tests {
         assert!(is_target("translation"));
         assert!(is_target("clipboard"));
         assert!(is_target("plugin-window-1"));
+        assert!(is_target("side-left"));
+        assert!(is_target("side-right"));
         assert!(!is_target("main"));
         assert!(!is_target("settings"));
         assert_eq!(suspend_delay_for("main"), SUSPEND_AFTER_HIDDEN);

@@ -90,6 +90,7 @@ export interface MonitorConfig {
   barMemory: boolean;
   barCpuTemperature: boolean;
   barGpuTemperature: boolean;
+  barVram: boolean;
   barNetwork: boolean;
   backgroundHistory: boolean;
   layout: Layout;
@@ -142,6 +143,7 @@ export const DEFAULT_CONFIG: MonitorConfig = {
   barMemory: true,
   barCpuTemperature: false,
   barGpuTemperature: false,
+  barVram: false,
   barNetwork: false,
   backgroundHistory: false,
   layout: "auto",

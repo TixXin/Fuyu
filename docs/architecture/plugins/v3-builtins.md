@@ -6,6 +6,8 @@
 
 应用自带一份**内置插件清单** `builtins.json`。宿主启动时带 `--builtins <清单所在目录>`，把清单里的插件和 `plugins.yml` 合起来交给加载器：内置的默认开，代码和 `kind` 由清单定，`plugins.yml` 只能给它们记开关（`disabled`）和配置（`config`）。`kind` 只有清单能给，`plugins.yml` 里写的一律不算。
 
+清单里的一项可以写 `activation`（2026-12-11 起，[lazy-activation.md](lazy-activation.md) 第 3 项），写法和第三方清单的 `fuyu.activation` 一样，`service:` 只能写它 `provides` 里的服务，`essential` 不能写。写了的内置插件启动时休眠，条件满足才加载宿主部分。只给 `apply` 里不注册快捷键、命令、定时任务、扩展点的插件写：休眠时这些都不在，快捷键会失灵。现在只有 `file-shelf` 写了。
+
 ## 清单
 
 ```json

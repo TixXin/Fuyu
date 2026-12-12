@@ -16,6 +16,7 @@ function textOf(condition) {
   if (condition.kind === "event") return `event:${condition.service}#${condition.event}`;
   if (condition.kind === "uri") return `uri:${condition.path}`;
   if (condition.kind === "cron") return `cron:${condition.cron}`;
+  if (condition.kind === "extends") return `extends:${condition.service}`;
   return `schedule:${condition.minutes}m`;
 }
 
@@ -60,7 +61,7 @@ export class Activation {
   }
 
   dormant(entry) {
-    return Boolean(this.conditionsOf(entry)) && !this.activated.has(entry.options.id);
+    return Boolean(this.conditionsOf(entry)) && entry.options.disabled !== true && !this.activated.has(entry.options.id);
   }
 
   verdict(entry) {
@@ -138,6 +139,11 @@ export class Activation {
   forService(name) {
     const found = this.matching((condition) => condition.kind === "service" && condition.service === name);
     return found.length ? Promise.all(found.map((entry) => this.activate(entry.options.id, `service:${name}`))) : null;
+  }
+
+  forExtends(name) {
+    const found = this.matching((condition) => condition.kind === "extends" && condition.service === name);
+    return found.length ? Promise.all(found.map((entry) => this.activate(entry.options.id, `extends:${name}`))) : null;
   }
 
   forCommand(plugin, command) {

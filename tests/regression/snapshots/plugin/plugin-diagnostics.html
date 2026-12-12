@@ -42,7 +42,7 @@
                       </span>
                     </h3>
                     <span class="monitor-card__sub">
-                      主进程、网页渲染和插件进程汇总 · 每 2 秒刷新
+                      主进程、UI 渲染和插件进程汇总 · 每 2 秒刷新
                     </span>
                   </div>
                 </div>
@@ -99,7 +99,7 @@
                   <span class="app-usage__name">
                     <i aria-hidden="true" class="app-usage__swatch app-usage__seg--webview"></i>
                     <span class="app-usage__name-text">
-                      网页渲染（WebView2）
+                      UI 渲染（WebView2）
                     </span>
                   </span>
                   <span class="app-usage__count">
@@ -319,10 +319,10 @@
                         </span>
                       </button>
                     </th>
-                    <th aria-sort="none" class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <th aria-sort="none" class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <button class="monitor-sort monitor-sort--right" data-monitor-sort="memory" type="button">
                         <span>
-                          JS 堆
+                          JS 堆（近似）
                         </span>
                       </button>
                     </th>
@@ -382,7 +382,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="1258291.2" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="1258291.2" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           1.2 MB
@@ -437,7 +437,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="2202009.6" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="2202009.6" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           2.1 MB
@@ -492,7 +492,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="8808038.4" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="8808038.4" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           8.4 MB
@@ -606,7 +606,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           &lt; 0.1 MB
@@ -658,7 +658,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           &lt; 0.1 MB
@@ -713,7 +713,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -763,7 +763,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -834,7 +834,7 @@
                       </span>
                     </h3>
                     <span class="monitor-card__sub">
-                      主进程、网页渲染和插件进程汇总 · 每 2 秒刷新
+                      主进程、UI 渲染和插件进程汇总 · 每 2 秒刷新
                     </span>
                   </div>
                 </div>
@@ -891,7 +891,7 @@
                   <span class="app-usage__name">
                     <i aria-hidden="true" class="app-usage__swatch app-usage__seg--webview"></i>
                     <span class="app-usage__name-text">
-                      网页渲染（WebView2）
+                      UI 渲染（WebView2）
                     </span>
                   </span>
                   <span class="app-usage__count">
@@ -1111,10 +1111,10 @@
                         </span>
                       </button>
                     </th>
-                    <th aria-sort="none" class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <th aria-sort="none" class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <button class="monitor-sort monitor-sort--right" data-monitor-sort="memory" type="button">
                         <span>
-                          JS 堆
+                          JS 堆（近似）
                         </span>
                       </button>
                     </th>
@@ -1173,7 +1173,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="1258291.2" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="1258291.2" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           1.2 MB
@@ -1228,7 +1228,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="2202009.6" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="2202009.6" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           2.1 MB
@@ -1283,7 +1283,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="8808038.4" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="8808038.4" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           8.4 MB
@@ -1397,7 +1397,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           &lt; 0.1 MB
@@ -1449,7 +1449,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           &lt; 0.1 MB
@@ -1504,7 +1504,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -1554,7 +1554,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -1625,7 +1625,7 @@
                       </span>
                     </h3>
                     <span class="monitor-card__sub">
-                      主进程、网页渲染和插件进程汇总 · 每 2 秒刷新
+                      主进程、UI 渲染和插件进程汇总 · 每 2 秒刷新
                     </span>
                   </div>
                 </div>
@@ -1682,7 +1682,7 @@
                   <span class="app-usage__name">
                     <i aria-hidden="true" class="app-usage__swatch app-usage__seg--webview"></i>
                     <span class="app-usage__name-text">
-                      网页渲染（WebView2）
+                      UI 渲染（WebView2）
                     </span>
                   </span>
                   <span class="app-usage__count">
@@ -1861,10 +1861,10 @@
                         </span>
                       </button>
                     </th>
-                    <th aria-sort="none" class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <th aria-sort="none" class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <button class="monitor-sort monitor-sort--right" data-monitor-sort="memory" type="button">
                         <span>
-                          JS 堆
+                          JS 堆（近似）
                         </span>
                       </button>
                     </th>
@@ -1923,7 +1923,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="1258291.2" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="1258291.2" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           1.2 MB
@@ -1978,7 +1978,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="2202009.6" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="2202009.6" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           2.1 MB
@@ -2033,7 +2033,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="8808038.4" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="8808038.4" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           8.4 MB
@@ -2147,7 +2147,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           &lt; 0.1 MB
@@ -2199,7 +2199,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           &lt; 0.1 MB
@@ -2254,7 +2254,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2304,7 +2304,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2375,7 +2375,7 @@
                       </span>
                     </h3>
                     <span class="monitor-card__sub">
-                      主进程、网页渲染和插件进程汇总 · 每 2 秒刷新
+                      主进程、UI 渲染和插件进程汇总 · 每 2 秒刷新
                     </span>
                   </div>
                 </div>
@@ -2432,7 +2432,7 @@
                   <span class="app-usage__name">
                     <i aria-hidden="true" class="app-usage__swatch app-usage__seg--webview"></i>
                     <span class="app-usage__name-text">
-                      网页渲染（WebView2）
+                      UI 渲染（WebView2）
                     </span>
                   </span>
                   <span class="app-usage__count">
@@ -2614,10 +2614,10 @@
                         </span>
                       </button>
                     </th>
-                    <th aria-sort="none" class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <th aria-sort="none" class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <button class="monitor-sort monitor-sort--right" data-monitor-sort="memory" type="button">
                         <span>
-                          JS 堆
+                          JS 堆（近似）
                         </span>
                       </button>
                     </th>
@@ -2676,7 +2676,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2726,7 +2726,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2776,7 +2776,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2826,7 +2826,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2876,7 +2876,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2926,7 +2926,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2976,7 +2976,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -3026,7 +3026,7 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num" title="V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用">
+                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –

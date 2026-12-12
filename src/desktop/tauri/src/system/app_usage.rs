@@ -1,5 +1,6 @@
 use serde::Serialize;
 use std::collections::{HashMap, HashSet, VecDeque};
+use tauri::AppHandle;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,9 +59,18 @@ pub(crate) fn kind_of(pid: u32, root: u32, image: Option<&str>) -> ProcessKind {
     }
 }
 
-fn read() -> Vec<ProcessUsage> {
+fn adopt(parents: &mut HashMap<u32, u32>, root: u32, webviews: &[u32]) {
+    for &pid in webviews {
+        if pid != root {
+            parents.insert(pid, root);
+        }
+    }
+}
+
+fn read(webviews: &[u32]) -> Vec<ProcessUsage> {
     let root = std::process::id();
-    let parents = crate::platform::process_tree::parent_process_ids();
+    let mut parents = crate::platform::process_tree::parent_process_ids();
+    adopt(&mut parents, root, webviews);
     descendants(root, &parents)
         .into_iter()
         .map(|pid| ProcessUsage {
@@ -73,8 +83,18 @@ fn read() -> Vec<ProcessUsage> {
 }
 
 #[tauri::command]
-pub async fn get_app_usage() -> Vec<ProcessUsage> {
-    tauri::async_runtime::spawn_blocking(read).await.unwrap_or_default()
+pub async fn get_app_usage(app: AppHandle) -> Vec<ProcessUsage> {
+    tauri::async_runtime::spawn_blocking(move || read(&webview_processes(&app))).await.unwrap_or_default()
+}
+
+#[cfg(target_os = "macos")]
+fn webview_processes(app: &AppHandle) -> Vec<u32> {
+    crate::macos::webview_processes::process_ids(app)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn webview_processes(_app: &AppHandle) -> Vec<u32> {
+    Vec::new()
 }
 
 #[cfg(test)]
@@ -91,6 +111,16 @@ mod tests {
     }
 
     #[test]
+    fn webview_processes_outside_the_tree_are_adopted_by_the_main_process() {
+        let mut parents = HashMap::from([(10, 1), (20, 10), (70, 1), (71, 1), (72, 1)]);
+        adopt(&mut parents, 10, &[10, 70, 71]);
+        let mut found = descendants(10, &parents);
+        found.sort_unstable();
+        assert_eq!(found, [10, 20, 70, 71]);
+        assert_eq!(parents[&10], 1);
+    }
+
+    #[test]
     fn webviews_are_told_apart_by_their_program() {
         assert_eq!(kind_of(7, 7, Some("C:\\Program Files\\Fuyu\\fuyu.exe")), ProcessKind::Main);
         assert_eq!(kind_of(8, 7, Some("C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\131.0\\msedgewebview2.exe")), ProcessKind::Webview);
@@ -101,7 +131,7 @@ mod tests {
 
     #[test]
     fn the_running_test_reads_its_own_usage() {
-        let usage = read();
+        let usage = read(&[]);
         let own = usage.iter().find(|process| process.kind == ProcessKind::Main);
         assert!(own.is_some_and(|process| process.pid == std::process::id() && process.memory_bytes.is_some_and(|bytes| bytes > 0)));
     }

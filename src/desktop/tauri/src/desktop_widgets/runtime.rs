@@ -14,8 +14,9 @@ use tauri::{
 
 use super::{
     geometry::{
-        canvas_url_for_monitor, normalize_requested_keys, point_in_widget_rects,
-        resolve_active_monitor_keys, window_label_for_slot, WidgetRect,
+        canvas_url_for_monitor, clamp_frame, frame_payload, frame_to_physical, normalize_requested_keys,
+        point_in_widget_rects, resolve_active_monitor_keys, window_label_for_slot, CanvasFrame,
+        CanvasFramePayload, WidgetRect,
     },
     DesktopMonitorInfo, DesktopWidgetsStatus,
 };
@@ -25,6 +26,7 @@ use crate::{island, island::screen, user_error::UserError};
 use super::geometry::suspend_due;
 
 const VISIBILITY_EVENT: &str = "desktop-widgets-visibility";
+const FRAME_EVENT: &str = "desktop-widgets-frame";
 const MONITORS_CHANGED_EVENT: &str = "desktop-widgets-monitors-changed";
 const OPEN_PAGE_EVENT: &str = "tray-menu-open-page";
 const SETTINGS_WINDOW_LABEL: &str = "settings";
@@ -366,6 +368,7 @@ fn reconcile_windows(app: &AppHandle, notify_if_changed: bool) -> Result<(), Str
                 let next_work = screen::monitor_work_rect(monitor);
                 if slot.work_rect != next_work {
                     slot.work_rect = position_window_to_monitor(&window, monitor)?;
+                    emit_frame(app, &window, slot.work_rect);
                 } else {
                     keep_canvas_bottom(&window);
                 }
@@ -400,6 +403,54 @@ fn reconcile_windows(app: &AppHandle, notify_if_changed: bool) -> Result<(), Str
         broadcast_monitors(app, &labels, &monitor_infos);
     }
     Ok(())
+}
+
+fn current_frame(window: &WebviewWindow, work: (i32, i32, i32, i32)) -> Option<CanvasFramePayload> {
+    let position = screen::window_position(window).ok()?;
+    let size = screen::window_size(window).ok()?;
+    let scale = screen::window_scale(window).ok()?;
+    Some(frame_payload(work, scale, (position.x, position.y, size.width, size.height)))
+}
+
+fn emit_frame(app: &AppHandle, window: &WebviewWindow, work: (i32, i32, i32, i32)) {
+    if let Some(payload) = current_frame(window, work) {
+        let _ = app.emit_to(window.label(), FRAME_EVENT, payload);
+    }
+}
+
+fn slot_work(label: &str) -> Option<(i32, i32, i32, i32)> {
+    state_lock()
+        .lock()
+        .ok()
+        .and_then(|guard| guard.slots.iter().find(|slot| slot.label == label).map(|slot| slot.work_rect))
+}
+
+pub(crate) fn get_frame(window: &WebviewWindow) -> Option<CanvasFramePayload> {
+    current_frame(window, slot_work(window.label())?)
+}
+
+pub(crate) fn set_frame(window: &WebviewWindow, frame: CanvasFrame) -> Result<Option<CanvasFramePayload>, String> {
+    let Some(work) = slot_work(window.label()) else {
+        return Ok(None);
+    };
+    let scale = screen::window_scale(window)?;
+    let factor = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    let clamped = clamp_frame(frame, f64::from(work.2) / factor, f64::from(work.3) / factor);
+    let (x, y, width, height) = frame_to_physical(work, scale, clamped);
+    let position = screen::window_position(window)?;
+    let size = screen::window_size(window)?;
+    if (position.x, position.y, size.width, size.height) == (x, y, width, height) {
+        return Ok(current_frame(window, work));
+    }
+    let growing = width > size.width || height > size.height;
+    if growing {
+        screen::set_window_position(window, PhysicalPosition::new(x, y))?;
+        screen::set_window_size(window, PhysicalSize::new(width, height))?;
+    } else {
+        screen::set_window_size(window, PhysicalSize::new(width, height))?;
+        screen::set_window_position(window, PhysicalPosition::new(x, y))?;
+    }
+    Ok(current_frame(window, work))
 }
 
 fn slot_hit(window: &WebviewWindow, rects: &[WidgetRect], cursor: Option<(f64, f64)>) -> bool {

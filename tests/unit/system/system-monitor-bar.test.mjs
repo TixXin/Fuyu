@@ -7,7 +7,14 @@ import { barCells } from "../../../plugins/v3/official/system-monitor/src/ui/bar
 const KB = 1024;
 const MB = 1024 * 1024;
 
-function state(config = {}, network = { status: "ok", value: { downBytesPerSec: 1.2 * MB, upBytesPerSec: 35 * KB } }) {
+const GB = 1024 * MB;
+
+function gpuReading(used, total, shared = false) {
+  const value = { name: "RTX", percent: 2, temperatureC: 35, memoryUsedBytes: used, memoryTotalBytes: total, memoryShared: shared, powerW: 85, engines: [] };
+  return { status: "ok", value };
+}
+
+function state(config = {}, network = { status: "ok", value: { downBytesPerSec: 1.2 * MB, upBytesPerSec: 35 * KB } }, gpu = { status: "pending" }) {
   return {
     config: { ...DEFAULT_CONFIG, ...config },
     platform: "windows",
@@ -25,7 +32,7 @@ function state(config = {}, network = { status: "ok", value: { downBytesPerSec: 
       hostname: "",
       arch: "x64",
       cpuTemperatureC: { status: "pending" },
-      gpu: { status: "pending" },
+      gpu,
       network,
       battery: { status: "pending" },
       programs: { status: "pending" },
@@ -92,5 +99,26 @@ test("bar rates never grow past four characters, so the narrow bar does not over
   for (let bytes = 1; bytes < 999 * 1024 ** 4; bytes = Math.ceil(bytes * 1.013)) {
     const text = formatBarRate(bytes);
     assert.ok(text.length <= 4, `${bytes} B/s -> ${text}`);
+  }
+});
+
+const vramCell = (cells) => cells.find((cell) => cell.key === "vram");
+
+test("the VRAM cell is off by default and shows the used amount with the total on hover", () => {
+  assert.equal(DEFAULT_CONFIG.barVram, false);
+  assert.equal(vramCell(barCells(state({}, undefined, gpuReading(4.8 * GB, 32 * GB)), "zh-CN")), undefined);
+  const zh = vramCell(barCells(state({ barVram: true }, undefined, gpuReading(4.8 * GB, 32 * GB)), "zh-CN"));
+  assert.deepEqual([zh.value, zh.label, zh.title, zh.level], ["4.8G", "显存", "显存 4.8 GB / 32.0 GB", "normal"]);
+  const full = vramCell(barCells(state({ barVram: true }, undefined, gpuReading(30 * GB, 32 * GB)), "en"));
+  assert.deepEqual([full.label, full.level], ["VRAM", "hot"]);
+  const noTotal = vramCell(barCells(state({ barVram: true }, undefined, gpuReading(2 * GB, null)), "en"));
+  assert.deepEqual([noTotal.title, noTotal.level], ["VRAM 2.0 GB", "normal"]);
+  const shared = vramCell(barCells(state({ barVram: true }, undefined, gpuReading(3 * GB, 16 * GB, true)), "zh-CN"));
+  assert.deepEqual([shared.label, shared.title], ["GPU", "共享 3.0 GB / 16.0 GB"]);
+});
+
+test("the VRAM cell stays hidden until the GPU has been read", () => {
+  for (const gpu of [{ status: "pending" }, { status: "absent" }, gpuReading(null, null)]) {
+    assert.equal(vramCell(barCells(state({ barVram: true }, undefined, gpu), "en")), undefined);
   }
 });

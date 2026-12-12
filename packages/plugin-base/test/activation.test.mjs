@@ -97,6 +97,49 @@ export function apply(ctx) {
   assert.equal(stateOf(started, "@ann/rpc").activatedBy, "client");
 });
 
+test("a dormant plugin's client part reaches the windows before its host part runs, and a disabled one does not", async () => {
+  const ui = lazyPlugin("ui", { client: { island: "host.mjs" }, commands: [{ id: "go", title: { "zh-CN": "走", en: "Go" } }], activation: ["command:go"] }, `export const inject = ["clients"];
+export function apply(ctx) {
+  ctx.clients.handle("hello", () => "hi");
+}
+`);
+  const off = lazyPlugin("off", { client: { island: "host.mjs" }, activation: ["command:go"], commands: [{ id: "go", title: { "zh-CN": "走", en: "Go" } }] }, "export function apply() {}\n");
+  const space = workspace({ ...ui, ...off, "plugins.yml": config([dev("ui"), { ...dev("off"), disabled: true }]) });
+  const started = await startHost({ dir: space.dir });
+  cleanup.push(space.remove, () => started.stop());
+  await started.settle();
+  await started.activation.forWindow("island");
+  const plugins = () => started.clients().map((client) => client.plugin);
+  assert.equal(stateOf(started, "@ann/ui").state, "dormant", "a window connecting does not wake a plugin that did not ask for it");
+  assert.deepEqual(plugins(), ["@ann/ui"]);
+  assert.equal(await started.ctx.clients.call("@ann/ui", "hello", null, "island"), "hi");
+  assert.equal(stateOf(started, "@ann/ui").activatedBy, "client");
+  assert.deepEqual(plugins(), ["@ann/ui"]);
+});
+
+test("extends: starts a plugin before the first call to another plugin's service, so that call already sees what it added", async () => {
+  const owner = lazyPlugin("owner", { provides: ["ann.owner/v1"] }, `import { defineService } from "@fuyu/plugin-base/services";
+const ownerV1 = defineService("ann.owner/v1", { methods: { sources: true }, events: {} });
+export function apply(ctx) {
+  const sources = [];
+  ctx.provide("annSources", { add: (name) => sources.push(name) });
+  ctx.services.provide(ownerV1, { sources: () => [...sources] });
+}
+`);
+  const adder = lazyPlugin("adder", { activation: ["extends:ann.owner/v1"] }, `export const inject = ["annSources"];
+export function apply(ctx) {
+  ctx.annSources.add("adder");
+}
+`);
+  const other = lazyPlugin("other", { activation: ["extends:ann.elsewhere/v1"] }, "export function apply() {}\n");
+  const started = await host({ ...owner, ...adder, ...other }, ["owner", "adder", "other"]);
+  assert.equal(stateOf(started, "@ann/adder").state, "dormant");
+  assert.deepEqual(await started.serviceHub.invoke("ann.owner/v1", "sources", {}, {}), ["adder"], JSON.stringify(stateOf(started, "@ann/adder")));
+  assert.equal(stateOf(started, "@ann/adder").activatedBy, "extends:ann.owner/v1");
+  assert.equal(stateOf(started, "@ann/other").state, "dormant");
+  assert.deepEqual(await started.serviceHub.invoke("ann.owner/v1", "sources", {}, {}), ["adder"], "a later call does not start it twice");
+});
+
 test("a scheduled plugin starts once its time comes", async () => {
   const scheduled = lazyPlugin("later", { activation: ["schedule:30m"] }, "export function apply() {}\n");
   mock.timers.enable({ apis: ["setTimeout"] });

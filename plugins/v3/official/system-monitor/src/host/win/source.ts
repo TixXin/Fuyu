@@ -4,9 +4,11 @@ import { rankPrograms } from "../programs.ts";
 import { NetworkMeter } from "../rates.ts";
 import { ABSENT, PENDING, failed, ok, type Source } from "../source.ts";
 import type { PowerShellHelper } from "./helper.ts";
+import { ThermalZoneGuard, type FixedZoneStore } from "./thermalZone.ts";
 import { encodeUtf8Base64 } from "./helperScript.ts";
 import {
   parseBattery,
+  parseCpuSensor,
   parseGpuEngines,
   parseNetCounters,
   parseNvidiaSmi,
@@ -31,12 +33,14 @@ export interface WindowsSourceDeps {
   helper: PowerShellHelper;
   now(): number;
   cores(): number;
+  zoneStore?: FixedZoneStore;
 }
 
-export function createWindowsSource({ exec, helper, now, cores }: WindowsSourceDeps): Source {
+export function createWindowsSource({ exec, helper, now, cores, zoneStore }: WindowsSourceDeps): Source {
   const network = new NetworkMeter();
   let processes: ProcessTimes | null = null;
   let smiMissingUntil = 0;
+  const zone = new ThermalZoneGuard(zoneStore);
 
   async function readSmi(): Promise<SmiGpu | null> {
     if (now() < smiMissingUntil) return null;
@@ -48,18 +52,19 @@ export function createWindowsSource({ exec, helper, now, cores }: WindowsSourceD
     }
   }
 
-  async function gpu(detail: boolean): Promise<Reading<GpuReading>> {
-    const smiTask = readSmi();
-    let engines: ReturnType<typeof parseGpuEngines> = null;
-    let engineError: unknown = null;
-    if (detail) {
-      try {
-        engines = parseGpuEngines(await helper.request("gpu"));
-      } catch (error) {
-        engineError = error;
-      }
+  async function engineCounters(): Promise<{ engines: ReturnType<typeof parseGpuEngines>; error: unknown }> {
+    try {
+      return { engines: parseGpuEngines(await helper.request("gpu")), error: null };
+    } catch (error) {
+      return { engines: null, error };
     }
+  }
+
+  async function gpu(detail: boolean, memory: boolean): Promise<Reading<GpuReading>> {
+    const smiTask = readSmi();
+    let { engines, error: engineError } = detail ? await engineCounters() : { engines: null, error: null };
     const smi = await smiTask;
+    if (!detail && memory && smi?.memoryUsedBytes == null) ({ engines, error: engineError } = await engineCounters());
     const counters = engines && engines !== "pending" ? engines : null;
     if (!smi && !counters) {
       if (engines === "pending") return PENDING;
@@ -84,15 +89,19 @@ export function createWindowsSource({ exec, helper, now, cores }: WindowsSourceD
     async memoryUsedBytes() {
       return null;
     },
-    async cpuTemperature() {
+    async cpuTemperature(load) {
       try {
-        const value = parseThermal(await helper.request("thermal"));
-        return value === null ? ABSENT : ok(value);
+        const data = await helper.request("thermal");
+        const sensor = parseCpuSensor(data);
+        if (sensor !== null) return ok(sensor);
+        const value = parseThermal(data);
+        if (value === null || !zone.live(value, load, now())) return ABSENT;
+        return ok(value);
       } catch (error) {
         return failed(error);
       }
     },
-    gpu: ({ detail }) => gpu(detail),
+    gpu: ({ detail, memory }) => gpu(detail, memory),
     async network(at) {
       try {
         const counters = parseNetCounters(await helper.request("net"));

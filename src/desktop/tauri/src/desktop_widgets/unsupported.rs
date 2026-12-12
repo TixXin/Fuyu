@@ -33,6 +33,17 @@ pub(crate) fn list_monitors(_app: &AppHandle) -> Vec<DesktopMonitorInfo> {
 
 pub(crate) fn set_rects(_label: &str, _rects: Vec<WidgetRect>) {}
 
+pub(crate) fn get_frame(_window: &tauri::WebviewWindow) -> Option<super::geometry::CanvasFramePayload> {
+    None
+}
+
+pub(crate) fn set_frame(
+    _window: &tauri::WebviewWindow,
+    _frame: super::geometry::CanvasFrame,
+) -> Result<Option<super::geometry::CanvasFramePayload>, String> {
+    Ok(None)
+}
+
 pub(crate) fn set_interactive(_label: &str, _interactive: bool) {}
 
 pub(crate) fn open_island_page(_app: &AppHandle, _page: String) {}

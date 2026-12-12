@@ -14,6 +14,74 @@ pub struct WidgetRect {
     pub height: f64,
 }
 
+pub(crate) const MIN_FRAME_LOGICAL: f64 = 64.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasFrame {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasFramePayload {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub work_width: f64,
+    pub work_height: f64,
+}
+
+fn clamp_axis(start: f64, size: f64, limit: f64) -> (f64, f64) {
+    let limit = limit.max(1.0);
+    let min = MIN_FRAME_LOGICAL.min(limit);
+    let from = if start.is_finite() { start.floor().max(0.0) } else { 0.0 };
+    let to = if size.is_finite() { (from + size.max(0.0)).ceil() } else { limit };
+    let to = to.max(from + min).min(limit);
+    let from = from.min((to - min).max(0.0));
+    (from, (to - from).max(min))
+}
+
+pub(crate) fn clamp_frame(frame: CanvasFrame, work_width: f64, work_height: f64) -> CanvasFrame {
+    let (x, width) = clamp_axis(frame.x, frame.width, work_width);
+    let (y, height) = clamp_axis(frame.y, frame.height, work_height);
+    CanvasFrame { x, y, width, height }
+}
+
+pub(crate) fn frame_to_physical(
+    work: (i32, i32, i32, i32),
+    scale: f64,
+    frame: CanvasFrame,
+) -> (i32, i32, u32, u32) {
+    let factor = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    let (work_x, work_y, work_w, work_h) = work;
+    let left = (frame.x * factor).round() as i32;
+    let top = (frame.y * factor).round() as i32;
+    let width = ((frame.width * factor).round() as i32).clamp(1, (work_w - left).max(1));
+    let height = ((frame.height * factor).round() as i32).clamp(1, (work_h - top).max(1));
+    (work_x + left, work_y + top, width as u32, height as u32)
+}
+
+pub(crate) fn frame_payload(
+    work: (i32, i32, i32, i32),
+    scale: f64,
+    window: (i32, i32, u32, u32),
+) -> CanvasFramePayload {
+    let factor = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    CanvasFramePayload {
+        x: f64::from(window.0 - work.0) / factor,
+        y: f64::from(window.1 - work.1) / factor,
+        width: f64::from(window.2) / factor,
+        height: f64::from(window.3) / factor,
+        work_width: f64::from(work.2) / factor,
+        work_height: f64::from(work.3) / factor,
+    }
+}
+
 pub(crate) fn window_label_for_slot(slot: usize) -> String {
     format!("{WINDOW_LABEL_PREFIX}{slot}")
 }

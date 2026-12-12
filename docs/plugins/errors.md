@@ -105,7 +105,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `activation`
 
-`fuyu.activation` 里有认不出的条件。只能写 `startup`、`service:<名字>/v<n>`、`command:<id>`、`window:<窗口>`、`schedule:<n>m` 或 `schedule:<n>h`（最多 24 小时），以及实验中的 `event:<服务>/v<n>#<事件>`、`uri:<路径>`（或 `uri:*`）、`cron:<分> <时> <日> <月> <周>`，选法见[清单和安装包](package.md)。
+`fuyu.activation` 里有认不出的条件。只能写 `startup`、`service:<名字>/v<n>`、`command:<id>`、`window:<窗口>`、`schedule:<n>m` 或 `schedule:<n>h`（最多 24 小时），以及实验中的 `event:<服务>/v<n>#<事件>`、`uri:<路径>`（或 `uri:*`）、`cron:<分> <时> <日> <月> <周>`、`extends:<名字>/v<n>`，选法见[清单和安装包](package.md)。
 
 ### `activation-service`
 
@@ -130,6 +130,18 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `activation-uri`
 
 写了 `uri:` 条件，但 `fuyu.inject` 里没有 `uri`（告警）：深链能把插件叫起来，插件却收不到这条链接。在 `inject` 里要 `uri`，并用 `ctx.uri.onOpen` 接链接。
+
+### `activation-extends`
+
+`extends:` 写的是插件自己提供的服务。自己提供的服务被调用时启动，写 `service:<名字>`；`extends:` 是给往别人的服务里添东西的插件用的。
+
+### `idle-unload`
+
+`fuyu.idleUnload` 写得不对：要写 `"<n>m"` 或 `"<n>h"`，5 分钟到 24 小时，比如 `"15m"`。
+
+### `idle-unload-startup`
+
+插件随浮屿启动（没写 `activation`，或写了 `startup`），这样的插件永远不卸载，`idleUnload` 不起作用（告警）。给它写不含 `startup` 的启动条件，或者删掉 `idleUnload`。
 
 ### `file-handler-command`
 

@@ -11,6 +11,7 @@ import { EXPERIMENTAL_SERVICES, HOST_SHARED_MODULES, PEER_WINDOW } from "../prot
 import { SAVE_AFTER_MS } from "./access.mjs";
 import { recordAccess } from "./access-kernel.mjs";
 import { Activation } from "./activation.mjs";
+import { IdleUnload } from "./idle-unload.mjs";
 import { entryOf, installInjectableAccessor } from "./owner.mjs";
 import { PeerHub, TIER, TIERS, UNAVAILABLE, unavailableError } from "./peer.mjs";
 import { builtinMounts, essentialServices, readBuiltins } from "./builtins.mjs";
@@ -83,14 +84,14 @@ async function watchConfig(ctx, id) {
   return () => idle;
 }
 
-function sourcesOf(ctx, peer) {
+function sourcesOf(ctx, peer, gate) {
   return () =>
     [...ctx.loader.entries()].flatMap((entry) => {
       const meta = entry.options[SOURCE];
       if (!meta?.root || meta.rejected) return [];
       const { id } = entry.options;
       const prefix = meta.source === "dev" ? `${DEV_PREFIX}/${id}` : null;
-      const active = entry.options[TIER] === "restricted" ? Boolean(peer?.running(id)) : entry.innerFiber?.state === ACTIVE;
+      const active = entry.options[TIER] === "restricted" ? Boolean(peer?.running(id)) : entry.innerFiber?.state === ACTIVE || (entry.options.disabled !== true && gate.verdict(entry)?.state === "dormant");
       return [{ id, dir: meta.root, prefix, clients: meta.clients ?? [], experimental: meta.declared?.experimental ?? [], permissions: meta.declared?.permissions ?? [], active }];
     });
 }
@@ -112,7 +113,7 @@ function hostInfo(startedAt, safe, dev) {
   };
 }
 
-export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, accessSaveMs = SAVE_AFTER_MS, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch, clock = globalThis, tier = "all", remote = null, memorySampling = true } = {}) {
+export async function startHost({ dir, config = "plugins.yml", builtins = null, dataDir = null, appVersion = null, accessSaveMs = SAVE_AFTER_MS, locale = "zh-CN", apiNames = [], extensions = APP_HOST_EXTENSIONS, watch = false, dev = false, safe = null, bisect = [], faultLimit, onLog, rpc = null, fetchImpl = globalThis.fetch, clock = globalThis, tier = "all", remote = null, memorySampling = true, idleCheckMs = undefined } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   if (!TIERS.includes(tier)) throw new Error(`unknown tier ${tier}; use ${TIERS.join(", ")}`);
   const memory = new MemorySampler({ enabled: memorySampling });
@@ -150,7 +151,10 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   const recorded = recordAccess(ctx, { dir, dataRoot, builtins, appVersion, saveAfterMs: accessSaveMs, fileName: restricted ? null : undefined });
   const unrecord = recorded.access.install();
   await ctx.plugin(Clients, { root: dir, mounts: builtinMounts(catalog) });
-  const services = new Services({ essential: essentialServices(catalog?.plugins), onUse: (plugin, name, member) => recorded.access.service(plugin, name, member), activate: (name) => activation.forService(name), onEmit: (name, event, owner, deliver) => activation.forEvent(name, event, owner, deliver), remote });
+  const services = new Services({ essential: essentialServices(catalog?.plugins), onUse: (plugin, name, member) => {
+    recorded.access.service(plugin, name, member);
+    unloading.serviceUsed(name);
+  }, activate: (name) => activation.forService(name), extend: (name) => activation.forExtends(name), onEmit: (name, event, owner, deliver) => activation.forEvent(name, event, owner, deliver), remote });
   services.allowed = (who, name) => {
     const entry = who.ctx ? entryOf(who.ctx) : who.plugin && ctx.loader ? [...ctx.loader.entries()].find((item) => item.options.id === who.plugin) : null;
     const meta = entry?.options?.[SOURCE];
@@ -216,12 +220,15 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     throw serviceError("service-scope", `${meta.package} cannot provide ${name}: ${rule}; to replace a built-in service, list it in fuyu.replaces`, { service: name });
   };
   services.install(ctx);
+  const unloading = new IdleUnload({ activation, services, timers, checkMs: idleCheckMs });
+  usage.touched = (plugin) => unloading.touch(plugin);
   if (devLog) ctx.effect(() => recordCalls(services, devLog), "development call records");
   const rust = new RustBridge(usage);
   rust.install(ctx);
   if (rpc) rust.attach(rpc);
   const commands = new Commands({ dir, services, usage });
   commands.activate = (plugin, command) => activation.forCommand(plugin, command);
+  commands.using = (plugin) => unloading.using(plugin);
   commands.remote = (plugin, command, args) => peer?.forPlugin("command.run", plugin, { command, args }) ?? null;
   commands.remoteView = (kind, plugin, params) => peer?.forPlugin(kind, plugin, params) ?? null;
   commands.install(ctx);
@@ -269,8 +276,10 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   if (devLog) ctx.effect(() => new DevPerf({ devLog, usage }).install(ctx), "development performance");
   gate.install(ctx);
   activation.install(ctx);
+  ctx.effect(() => unloading.install(ctx), "idle unload");
   ctx.clients.activate = (plugin) => activation.forPlugin(plugin);
-  ctx.clients.useSources(sourcesOf(ctx, peer));
+  ctx.clients.using = (plugin) => unloading.using(plugin);
+  ctx.clients.useSources(sourcesOf(ctx, peer, gate));
   ctx.clients.remote = (plugin, method, params, window) => peer?.forPlugin("plugin.call", plugin, { method, params, window }) ?? null;
   if (dev) {
     await ctx.loader.create({ name: HMR, config: { base: realpathSync(dir), watch: { enabled: true, debounce: 30, files: DEV_WATCHED } } });
@@ -295,7 +304,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     undeclaredCommands: (plugin) => commands.undeclaredOf(plugin),
     undeclaredNetwork: (plugin) => http.undeclaredOf(plugin),
     statusExtra: (plugin, state) => {
-      const parts = [activation.status(plugin), devLog?.statusOf(plugin), ...instances.map((instance) => instance.statusOf?.(plugin, state))].filter(Boolean);
+      const parts = [activation.status(plugin), unloading.status(plugin), devLog?.statusOf(plugin), ...instances.map((instance) => instance.statusOf?.(plugin, state))].filter(Boolean);
       return parts.length > 0 ? Object.assign({}, ...parts) : null;
     },
     subscribe: (listener) => [
@@ -355,6 +364,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
     commands,
     restrictedIds: () => [...ctx.loader.entries()].filter((entry) => entry.options[TIER] === "restricted").map((entry) => entry.options.id),
     activation,
+    unloading,
     saveAccess: () => recorded.access.save(),
     stop: async () => {
       try {
