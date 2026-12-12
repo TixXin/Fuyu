@@ -57,7 +57,7 @@ import { DesktopWidgetCard } from "./DesktopWidgetCard";
 import { DesktopWidgetsRunners } from "./DesktopWidgetsRunners";
 import { combineHitRects, measureOverlayHits, sameHitRects } from "./overlayHitRects";
 import { useArrangePreview, useDesktopArrangement } from "./useDesktopArrangement";
-import { useCanvasFramePlanner, useCanvasFrameState } from "./useCanvasFrame";
+import { useCanvasFramePlanner, useCanvasFrameState, useStageOriginSync } from "./useCanvasFrame";
 import { useDesktopCardTransform } from "./useDesktopCardTransform";
 import { useDesktopWidgetBounds } from "./useDesktopWidgetBounds";
 import { useOverlayHitRects } from "./useOverlayHitRects";
@@ -114,6 +114,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const cardRefs = useRef(new Map<string, HTMLDivElement>());
   const rootRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const sentRects = useRef<DesktopWidgetRect[]>([]);
   const closePopover = useCallback(() => setPopoverId(null), []);
 
@@ -194,6 +195,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     useDesktopCardTransform({ locked: settings.locked, viewport, save, onStart: closePopover, arrange });
   const arrangePreview = useArrangePreview(drag, resize, arrange, viewport);
   const boundsFns = useDesktopWidgetBounds({ cards, layout, locked: settings.locked, viewport, save });
+  useStageOriginSync(stageRef, frameState);
   const layoutRects = useMemo(() => [...layout.values()], [layout]);
   useCanvasFramePlanner({
     state: frameState,
@@ -291,6 +293,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
         setSettings={setStoredSettings}
       />
       <div
+        ref={stageRef}
         className="desktop-widgets-stage"
         style={{ left: -frameState.x, top: -frameState.y, width: viewport.width, height: viewport.height }}
       >

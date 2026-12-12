@@ -34,6 +34,8 @@ pub struct CanvasFramePayload {
     pub height: f64,
     pub work_width: f64,
     pub work_height: f64,
+    pub work_x: f64,
+    pub work_y: f64,
 }
 
 fn clamp_axis(start: f64, size: f64, limit: f64) -> (f64, f64) {
@@ -79,6 +81,8 @@ pub(crate) fn frame_payload(
         height: f64::from(window.3) / factor,
         work_width: f64::from(work.2) / factor,
         work_height: f64::from(work.3) / factor,
+        work_x: f64::from(work.0) / factor,
+        work_y: f64::from(work.1) / factor,
     }
 }
 
