@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { clamp } from "../../utils/number";
 
+function setPointer(island: HTMLElement, x: string, y: string) {
+  const layer = island.querySelector<HTMLElement>(".island__glass");
+  layer?.style.setProperty("--glass-pointer-x", x);
+  layer?.style.setProperty("--glass-pointer-y", y);
+}
+
 export function useGlassPointer(isLiquidGlass: boolean) {
   const glassFrameRef = useRef<number | null>(null);
 
@@ -24,14 +30,16 @@ export function useGlassPointer(isLiquidGlass: boolean) {
       }
 
       const island = event.currentTarget;
-      const rect = island.getBoundingClientRect();
-      const pointerX = clamp((event.clientX - rect.left) / rect.width, 0, 1);
-      const pointerY = clamp((event.clientY - rect.top) / rect.height, 0, 1);
+      const { clientX, clientY } = event;
 
       glassFrameRef.current = window.requestAnimationFrame(() => {
         glassFrameRef.current = null;
-        island.style.setProperty("--glass-pointer-x", String(pointerX));
-        island.style.setProperty("--glass-pointer-y", String(pointerY));
+        const rect = island.getBoundingClientRect();
+        setPointer(
+          island,
+          String(clamp((clientX - rect.left) / rect.width, 0, 1)),
+          String(clamp((clientY - rect.top) / rect.height, 0, 1)),
+        );
       });
     },
     [isLiquidGlass],
@@ -48,8 +56,7 @@ export function useGlassPointer(isLiquidGlass: boolean) {
         glassFrameRef.current = null;
       }
 
-      event.currentTarget.style.setProperty("--glass-pointer-x", "0.5");
-      event.currentTarget.style.setProperty("--glass-pointer-y", "0.18");
+      setPointer(event.currentTarget, "0.5", "0.18");
     },
     [isLiquidGlass],
   );

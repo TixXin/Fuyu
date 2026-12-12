@@ -40,7 +40,9 @@ flowchart TD
 
 ### 1. 一条轮廓九宫格遮罩（`capInsets`）
 
-贴边岛的外接盒比岛宽（顶/底贴边）或岛高（左/右贴边）多出 `2 * filletRadius`。`macos/island_glass.rs` 只对四个角区加中间 `6pt` 可拉伸带做 4x 超采样栅格化（例如 `2x` Retina 下顶边贴合仅生成一张 `136 × 76 px`、约 `965 B` 的 Alpha 模板图），设 `NSImageResizingMode::Stretch` 与 `capInsets` 后缓存复用。展开、收起过程中只要圆角半径与缩放未变，**全程零次重绘遮罩位图**，仅更新视图 `frame`。
+贴边岛的外接盒比岛宽（顶/底贴边）或岛高（左/右贴边）多出 `2 * filletRadius`。`macos/island_glass.rs` 只对四个角区加中间 `6pt` 可拉伸带做 4x 超采样栅格化（例如 `2x` Retina 下顶边贴合仅生成一张 `136 × 76 px` 的 Alpha 模板图），设 `NSImageResizingMode::Stretch` 与 `capInsets` 后缓存复用，宽、高各自判断能不能拉伸。
+
+展开、收起时下圆角每帧都在变，不是只有一张遮罩（2026-12-12 查到，之前这里写的「全程零次重绘」不成立）：每个新半径都要一张新遮罩，原来在主线程上逐点采样、编码成 PNG 再解码。现在半径取整到 `0.5pt`，最近用过的 32 张留着（关掉玻璃时清空）；栅格化改成按行求区间，直接交给 `CGImage`，不经过 PNG。量到的数见 [expansion-performance.md](../performance/expansion-performance.md)「透明和磨砂主题」。
 
 ### 2. 展开收起逐帧同步且闲置零开销
 
@@ -69,7 +71,7 @@ flowchart TD
 | 4. `NSGlassEffectView` 60fps 连续展开/收起 | `16.39 MB` | `+6.76 MB` | `0.20%` |
 
 补充指标：
-- 九宫格遮罩冷生成耗时（Release）：`136 × 76 px`（`965 B` PNG）耗时 **`626 µs`（`0.63 ms`）**，命中缓存后为 `0 µs`。
+- 九宫格遮罩冷生成耗时（Release，改成按行求区间之前）：`136 × 76 px`（`965 B` PNG）耗时 **`626 µs`（`0.63 ms`）**，命中缓存后为 `0 µs`。
 
 ## 结论与落地方式
 

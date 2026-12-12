@@ -1,3 +1,21 @@
+@property --glass-shadow-room-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --glass-shadow-spread {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --glass-frost-alpha {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0.25;
+}
+
 .island__glass {
   display: none;
 }

@@ -14,7 +14,7 @@ fn main() {
     use std::time::{Duration, Instant};
 
     use island_glass::{
-        build_mask_plan, has_glass_effect_view, rasterize_mask_png, should_reduce_transparency,
+        build_mask_plan, has_glass_effect_view, rasterize_mask_alpha, should_reduce_transparency,
         sync_window_glass, GlassCornerShape, GlassEdge, NativeGlassSpec,
     };
     use libc::{rusage_info_t, rusage_info_v2, RUSAGE_INFO_V2};
@@ -124,13 +124,13 @@ fn main() {
 
     let mask_plan = build_mask_plan(&docked_base, 356.0, 38.0, 2.0);
     let cold_start = Instant::now();
-    let png_bytes = rasterize_mask_png(&mask_plan).map(|v| v.len()).unwrap_or(0);
+    let mask_bytes = rasterize_mask_alpha(&mask_plan).len();
     let cold_us = cold_start.elapsed().as_micros();
     println!(
-        "9-slice mask cold build: {}x{} px ({} B PNG) in {} us (stretchable={})",
+        "9-slice mask cold build: {}x{} px ({} B) in {} us (stretchable={})",
         mask_plan.pixel_width,
         mask_plan.pixel_height,
-        png_bytes,
+        mask_bytes,
         cold_us,
         mask_plan.key.stretchable
     );

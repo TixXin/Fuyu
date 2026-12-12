@@ -144,7 +144,7 @@
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  animation: glassRimSpin calc(var(--glass-flow-duration, 23s) * 0.4) linear infinite;
+  animation: glassRimSpin calc(var(--glass-flow-duration, 23s) * 0.4) steps(180, end) infinite;
 }
 
 @keyframes glassRimSpin {
