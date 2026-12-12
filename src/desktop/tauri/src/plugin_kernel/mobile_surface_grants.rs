@@ -21,6 +21,7 @@ pub(crate) const DEFAULT_READ_SURFACES: [&str; 6] = [
     "builtin:actions",
     "builtin:calendar",
 ];
+pub(crate) const DEFAULT_WRITE_SURFACES: [&str; 1] = ["builtin:clipboard"];
 const MAX_DEVICE_CHARS: usize = 64;
 const MAX_METHOD_CHARS: usize = 64;
 const GRANTS_VERSION: u32 = 1;
@@ -104,6 +105,14 @@ struct StoredFile {
     grants: BTreeMap<String, StoredPlugin>,
 }
 
+fn default_allows(plugin_id: &str, level: MobileSurfaceLevel) -> bool {
+    match level {
+        MobileSurfaceLevel::Read => DEFAULT_READ_SURFACES.contains(&plugin_id) || DEFAULT_WRITE_SURFACES.contains(&plugin_id),
+        MobileSurfaceLevel::Write => DEFAULT_WRITE_SURFACES.contains(&plugin_id),
+        MobileSurfaceLevel::Control => false,
+    }
+}
+
 pub(crate) struct CallSite<'a> {
     pub plugin_id: &'a str,
     pub device: &'a str,
@@ -134,6 +143,7 @@ impl MobileGrantStore {
     pub(crate) fn list(&self) -> Vec<MobileSurfaceGrant> {
         let ids: BTreeSet<&str> = DEFAULT_READ_SURFACES
             .iter()
+            .chain(DEFAULT_WRITE_SURFACES.iter())
             .copied()
             .chain(self.grants.keys().map(String::as_str))
             .collect();
@@ -157,7 +167,7 @@ impl MobileGrantStore {
     pub(crate) fn allows(&self, plugin_id: &str, level: MobileSurfaceLevel) -> bool {
         match self.grants.get(plugin_id).and_then(|entry| entry.levels.get(&level)) {
             Some(stored) => stored.granted,
-            None => level == MobileSurfaceLevel::Read && DEFAULT_READ_SURFACES.contains(&plugin_id),
+            None => default_allows(plugin_id, level),
         }
     }
 
@@ -242,12 +252,11 @@ impl MobileGrantStore {
     }
 
     fn prune(&mut self, plugin_id: &str) {
-        let is_default = DEFAULT_READ_SURFACES.contains(&plugin_id);
         let redundant = self.grants.get(plugin_id).is_some_and(|entry| {
-            entry.levels.iter().all(|(level, stored)| {
-                let default = *level == MobileSurfaceLevel::Read && is_default;
-                stored.granted == default
-            })
+            entry
+                .levels
+                .iter()
+                .all(|(level, stored)| stored.granted == default_allows(plugin_id, *level))
         });
         if redundant {
             self.grants.remove(plugin_id);

@@ -24,13 +24,38 @@ fn call<'a>(plugin_id: &'a str, device: &'a str, level: MobileSurfaceLevel, meth
 }
 
 #[test]
-fn builtin_read_defaults_on_except_clipboard_and_third_party_starts_off() {
+fn builtin_read_defaults_on_clipboard_also_writes_and_third_party_starts_off() {
     let store = MobileGrantStore::load(temp_grants_path());
     assert!(store.allows("builtin:media", MobileSurfaceLevel::Read));
     assert!(!store.allows("builtin:media", MobileSurfaceLevel::Write));
-    assert!(!store.allows("builtin:clipboard", MobileSurfaceLevel::Read));
+    assert!(store.allows("builtin:clipboard", MobileSurfaceLevel::Read));
+    assert!(store.allows("builtin:clipboard", MobileSurfaceLevel::Write));
+    assert!(!store.allows("builtin:clipboard", MobileSurfaceLevel::Control), "paste at the cursor stays off until turned on");
     assert!(!store.allows("@alice/quotes", MobileSurfaceLevel::Read));
-    assert!(store.list().iter().all(|grant| grant.builtin && grant.read && !grant.write && !grant.control));
+    let listed = store.list();
+    assert!(listed.iter().all(|grant| grant.builtin && grant.read && !grant.control));
+    assert_eq!(listed.iter().filter(|grant| grant.write).map(|grant| grant.plugin_id.as_str()).collect::<Vec<_>>(), ["builtin:clipboard"]);
+}
+
+#[test]
+fn a_clipboard_turned_off_stays_off_and_turning_it_back_on_returns_to_the_default() {
+    let path = temp_grants_path();
+    let mut store = MobileGrantStore::load(path.clone());
+    let off = store.set_level("builtin:clipboard", MobileSurfaceLevel::Read, false, 1000).expect("turn off");
+    assert!(!off.read && !off.write && !off.control);
+    let reloaded = MobileGrantStore::load(path.clone());
+    assert!(!reloaded.allows("builtin:clipboard", MobileSurfaceLevel::Read), "an explicit off survives a restart");
+
+    let mut store = MobileGrantStore::load(path.clone());
+    store.set_level("builtin:clipboard", MobileSurfaceLevel::Write, false, 2000).expect("write off");
+    store.set_level("builtin:clipboard", MobileSurfaceLevel::Read, true, 3000).expect("read on");
+    let status = MobileGrantStore::load(path.clone()).status("builtin:clipboard");
+    assert!(status.read && !status.write, "sending to the computer can be turned off on its own");
+
+    store.set_level("builtin:clipboard", MobileSurfaceLevel::Write, true, 4000).expect("write on");
+    let text = fs::read_to_string(&path).expect("grants file");
+    assert!(!text.contains("builtin:clipboard"), "a grant back at the defaults is not stored");
+    let _ = fs::remove_file(path);
 }
 
 #[test]
@@ -81,25 +106,25 @@ fn surface_owners_are_plugin_ids_or_builtin_names() {
 #[test]
 fn reads_pass_without_audit_while_writes_are_checked_rate_limited_and_audited() {
     let mut store = MobileGrantStore::load(temp_grants_path());
-    let read = call("builtin:clipboard", "Pixel", MobileSurfaceLevel::Read, "history");
+    let read = call("@alice/quotes", "Pixel", MobileSurfaceLevel::Read, "history");
     assert_eq!(store.check(&read, None, 0), Err(CheckError::PermissionDenied));
     assert!(store.audit().is_empty());
 
-    let write = call("builtin:clipboard", "Pixel", MobileSurfaceLevel::Write, "copyText");
+    let write = call("@alice/quotes", "Pixel", MobileSurfaceLevel::Write, "copyText");
     assert_eq!(store.check(&write, None, 0), Err(CheckError::PermissionDenied));
     assert_eq!(store.audit()[0].outcome, MobileSurfaceAuditOutcome::Denied);
 
-    store.set_level("builtin:clipboard", MobileSurfaceLevel::Write, true, 0).expect("grant");
+    store.set_level("@alice/quotes", MobileSurfaceLevel::Write, true, 0).expect("grant");
     assert_eq!(store.check(&read, None, 1), Ok(()));
     for at in 0..DISCRETE_RATE_LIMIT_MAX {
         assert_eq!(store.check(&write, None, 10 + at as i64), Ok(()));
     }
     assert_eq!(store.check(&write, None, 100), Err(CheckError::RateLimited));
-    let other_phone = call("builtin:clipboard", "iPhone", MobileSurfaceLevel::Write, "copyText");
+    let other_phone = call("@alice/quotes", "iPhone", MobileSurfaceLevel::Write, "copyText");
     assert_eq!(store.check(&other_phone, None, 100), Ok(()));
     assert_eq!(store.check(&write, None, 20 + RATE_LIMIT_WINDOW_MS), Ok(()));
 
-    let slider = call("builtin:clipboard", "Pixel", MobileSurfaceLevel::Write, "setVolume");
+    let slider = call("@alice/quotes", "Pixel", MobileSurfaceLevel::Write, "setVolume");
     for at in 0..CONTINUOUS_RATE_LIMIT_MAX {
         assert_eq!(store.check(&slider, Some(MobileSurfaceRateBucket::Continuous), 20_000 + at as i64), Ok(()));
     }
