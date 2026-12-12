@@ -365,7 +365,7 @@ Moonshot's Kimi Code CLI (the TypeScript `kimi`) is listed with its own icon (ta
 
 ## Cursor
 
-The Cursor editor Agent (Composer) is listed with its own icon. **安装/修复** merges Fuyu's entries into `~/.cursor/hooks.json`, keeping other hooks; Cursor reloads it on save. Shell commands and MCP calls can be approved on the island; when the island is not listening, Cursor shows its own confirmation. There is no waiting event: a session counts as waiting only while an island approval is pending. Clicking a session opens it in Cursor's Agents window. The optional usage ring is off by default. No reply marker. Not yet tried end to end on the island (#179). Details: [harnesses.md → Cursor](../architecture/agent/harnesses.md#cursor编辑器-agent).
+The Cursor editor Agent (Composer) is listed with its own icon. **安装/修复** merges Fuyu's status entries into `~/.cursor/hooks.json`, keeping other hooks, and removes the old `beforeShellExecution` / `beforeMCPExecution` entries; Cursor reloads it on save. Fuyu does not decide whether a command runs. A hook answer of `ask` shows "Hook requested approval" even in Run Everything, which overrides Cursor's own run mode. There is no waiting event. Clicking a session opens it in Cursor's Agents window. The optional usage ring is off by default. No reply marker. Not yet tried end to end on the island (#179). Details: [harnesses.md → Cursor](../architecture/agent/harnesses.md#cursor编辑器-agent).
 
 ## Other Agents
 

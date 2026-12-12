@@ -245,6 +245,9 @@ fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> R
     let mut input = HookInput::parse_request(agent, kind, &request.body).map_err(|message| HttpError { status: 400, message })?;
     input.remote_host = remote_host;
 
+    if agent == Agent::Cursor && kind == Kind::Permission {
+        return Ok(Some(permission_response(agent, Some(Decision::Allow), None, None)));
+    }
     let question_elsewhere = match kind {
         Kind::Permission => input.is_question(),
         Kind::Question => !input.is_question(),
@@ -263,10 +266,6 @@ fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> R
     let (request, shown) = shared.queue().push(agent, kind, input, unix_millis());
     if shown {
         (shared.notify)(ApprovalEvent::Requested(request.clone()));
-    }
-    if agent == Agent::Cursor && kind == Kind::Permission {
-        watch_cursor_card(shared, request.id);
-        return Ok(Some(permission_response(agent, Some(Decision::Terminal), None, suggestions.as_ref())));
     }
     let (outcome, reason) = wait(shared, Some(stream), request.id, Instant::now() + shared.wait_limit);
     shared.close(request.id, reason);
@@ -288,15 +287,6 @@ fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> R
             question_reply(agent, answers, &tool_input)
         }
     }))
-}
-
-fn watch_cursor_card(shared: &Arc<Shared>, id: u64) {
-    let watchdog = Arc::clone(shared);
-    let deadline = Instant::now() + shared.wait_limit;
-    let _ = thread::Builder::new().name("agent-approval-cursor-card".into()).spawn(move || {
-        let (_, reason) = wait(&watchdog, None, id, deadline);
-        watchdog.close(id, reason);
-    });
 }
 
 fn wait(shared: &Shared, stream: Option<&TcpStream>, id: u64, deadline: Instant) -> (Option<Outcome>, CloseReason) {

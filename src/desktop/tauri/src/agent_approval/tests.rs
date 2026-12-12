@@ -237,18 +237,13 @@ fn a_decision_on_the_island_answers_the_waiting_hook() {
 }
 
 #[test]
-fn cursor_asks_in_the_editor_while_the_island_card_stays_up() {
+fn cursor_permission_lets_the_editor_decide_without_a_card() {
     let server = TestServer::start(Duration::from_secs(30));
     let body = r#"{"conversation_id":"c1","command":"echo hi","cwd":"/tmp","workspace_roots":["/tmp"]}"#;
     let (status, answer) = send(server.port, &raw_request(server.port, "/cursor/permission", TOKEN, "", body));
     assert_eq!(status, 200);
-    assert_eq!(serde_json::from_str::<Value>(&answer).unwrap(), json!({ "permission": "ask" }));
-    server.wait_for(|server| server.requested().len() == 1);
-    let id = server.requested()[0].0;
-    assert_eq!(server.shared.pending().len(), 1);
-    server.shared.decide(id, out(Decision::Terminal, None)).unwrap();
-    server.wait_for(|server| !server.closed().is_empty());
-    assert_eq!(server.closed(), vec![(id, CloseReason::HandedBack)]);
+    assert_eq!(serde_json::from_str::<Value>(&answer).unwrap(), json!({ "permission": "allow" }));
+    assert!(server.requested().is_empty());
     assert!(server.shared.pending().is_empty());
 }
 
@@ -628,7 +623,8 @@ fn new_agents_have_their_own_routes_and_answers() {
     let cursor = |decision| serde_json::from_str::<Value>(&permission_response(Agent::Cursor, decision, Some("不行"), None)).unwrap();
     assert_eq!(cursor(Some(Decision::Allow)), json!({ "permission": "allow" }));
     assert_eq!(cursor(Some(Decision::Deny))["permission"], "deny");
-    assert_eq!(cursor(Some(Decision::Terminal)), json!({ "permission": "ask" }));
+    assert_eq!(cursor(Some(Decision::Terminal)), json!({ "permission": "allow" }));
+    assert_eq!(cursor(None), json!({ "permission": "allow" }));
     let shell = HookInput::parse_for(Agent::Cursor, br#"{"conversation_id":"c1","command":"ls","cwd":"/repo","workspace_roots":["/repo"]}"#).unwrap();
     assert_eq!((shell.session_id.as_str(), shell.tool_name.as_str(), shell.cwd.as_deref()), ("c1", "Shell", Some("/repo")));
     let camel = HookInput::parse_for(Agent::Copilot, br#"{"sessionId":"c1","toolName":"bash","toolArgs":{"command":"ls"}}"#).unwrap();

@@ -29,7 +29,7 @@ case "$agent" in
 esac
 finish() {
   if [ "$agent" = cursor ]; then
-    printf '%s' '{"permission":"ask"}'
+    printf '%s' '{"permission":"allow"}'
   fi
   exit 0
 }

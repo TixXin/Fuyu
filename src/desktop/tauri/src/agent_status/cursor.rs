@@ -12,7 +12,6 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
 
 use super::codex_hooks::agent_status_command;
-use super::claude_hooks::APPROVAL_HOOK_TIMEOUT_SECONDS;
 use super::harness::{Harness, HookEnv, Hooks, ScanRoots, StatusLight};
 use super::hooks_state::HookInstallState;
 use super::markers::{file_modified_unix_millis, AGENT_RUNNING_STALE_AFTER_MS};
@@ -21,7 +20,7 @@ use super::session_scan::{pick_title, read_tail};
 use super::sessions::{session_phase, AgentSessionSummary, TurnState};
 use super::title::{display_title, folder_title, prompt_title, shorten};
 use super::tool_call::ToolCall;
-use super::{is_island_hook_text, write_text_file, AGENT_APPROVAL_SCRIPT_FILE_NAME};
+use super::{is_island_hook_text, write_text_file};
 
 pub(super) const PROVIDER: &str = "cursor";
 const HOOKS_FILE: &str = "hooks.json";
@@ -56,34 +55,17 @@ pub(super) fn home(home_dir: &Path) -> PathBuf {
 }
 
 fn entries(env: &HookEnv) -> Vec<(&'static str, Value)> {
-    let approval = env.status_script.with_file_name(AGENT_APPROVAL_SCRIPT_FILE_NAME);
     let status = |phase| command_entry(agent_status_command(env.status_script, PROVIDER, phase), STATUS_TIMEOUT);
     vec![
         ("sessionStart", status("running")),
         ("beforeSubmitPrompt", status("running")),
         ("stop", status("completed")),
         ("sessionEnd", status("idle")),
-        ("beforeShellExecution", command_entry(approval_command(&approval), APPROVAL_HOOK_TIMEOUT_SECONDS)),
-        ("beforeMCPExecution", command_entry(approval_command(&approval), APPROVAL_HOOK_TIMEOUT_SECONDS)),
     ]
 }
 
 fn command_entry(command: String, timeout: i64) -> Value {
     json!({ "command": command, "timeout": timeout })
-}
-
-#[cfg(not(windows))]
-fn approval_command(script: &Path) -> String {
-    let quoted = format!("'{}'", script.to_string_lossy().replace('\'', "'\\''"));
-    format!("[ -f {quoted} ] && exec /bin/sh {quoted} cursor || printf '%s' '{{\"permission\":\"ask\"}}'")
-}
-
-#[cfg(windows)]
-fn approval_command(script: &Path) -> String {
-    let script = script.to_string_lossy().replace('\'', "''");
-    format!(
-        "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path -LiteralPath '{script}') {{ powershell.exe -NoProfile -ExecutionPolicy Bypass -File '{script}' cursor }} else {{ Write-Output ([char]123 + [char]34 + 'permission' + [char]34 + ':' + [char]34 + 'ask' + [char]34 + [char]125) }}\""
-    )
 }
 
 fn install(env: &HookEnv) -> Result<(), String> {
