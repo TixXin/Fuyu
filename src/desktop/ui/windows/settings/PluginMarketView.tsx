@@ -278,6 +278,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
           <PluginMarketBrowse plugins={surfacePlugins} scopedPlugins={scopedPlugins} bundles={surface === "island" ? bundles : []} newNames={newNames} query={query} scope={scope} category={category} sort={sort} categoryName={categoryName} handlers={handlers} onCategory={pickCategory} onShowAll={() => setScope("all")} onInstallFile={file.pick} onOpenBundle={(id) => setBundleIds([id])} onUpdated={onReload} />
         )}
         <p className="plugin-foot market-trust"><ShieldCheck size={13} strokeWidth={2.2} aria-hidden="true" />{text.trustLine}</p>
+        {snapshot?.lastSource ? <p className="plugin-foot" data-market-source={snapshot.lastSource.name}>{text.downloadSource(snapshot.lastSource.name, formatMarketTime(snapshot.lastSource.at, locale))}</p> : null}
       </>
     );
   }

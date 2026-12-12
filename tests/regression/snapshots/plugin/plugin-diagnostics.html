@@ -25,218 +25,214 @@
               </button>
             </div>
           </section>
-          <div class="monitor-hero">
-            <section class="plugin-card monitor-card app-usage" data-app-usage="ready">
-              <header class="monitor-card__head">
-                <div class="monitor-card__title-wrap">
-                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--accent">
-                    <svg aria-hidden="true" class="lucide lucide-cpu" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </span>
-                  <div class="monitor-card__titles">
-                    <h3 class="monitor-card__title">
-                      浮屿自身
-                      <span class="settings-info-hint">
-                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
-                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                        </button>
-                      </span>
-                    </h3>
-                    <span class="monitor-card__sub">
-                      主进程、UI 渲染和插件进程汇总 · 每 2 秒刷新
-                    </span>
-                  </div>
-                </div>
-                <span class="monitor-chip">
-                  4 个进程
+          <section class="plugin-card mem-core mem-core--live" data-app-usage="ready">
+            <span aria-hidden="true" class="mem-core__hud"></span>
+            <header class="mem-core__head">
+              <div class="mem-core__title-wrap">
+                <span aria-hidden="true" class="mem-core__icon">
+                  <svg aria-hidden="true" class="lucide lucide-radar" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
                 </span>
-              </header>
-              <div class="plugin-metrics monitor-kpis">
-                <div class="plugin-metric monitor-kpi" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
-                  <span>
-                    CPU（单核）
-                  </span>
-                  <b data-usage="cpu">
-                    0.0%
-                  </b>
-                </div>
-                <div class="plugin-metric monitor-kpi" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
-                  <span>
-                    内存
-                  </span>
-                  <b data-usage="memory">
-                    340.0 MB
-                  </b>
-                </div>
-              </div>
-              <div aria-hidden="true" class="app-usage__bar">
-                <i class="app-usage__seg app-usage__seg--main" style="width: 11.7647%"></i>
-                <i class="app-usage__seg app-usage__seg--webview" style="width: 70.5882%"></i>
-                <i class="app-usage__seg app-usage__seg--other" style="width: 17.6471%"></i>
-              </div>
-              <div class="app-usage__groups">
-                <div class="app-usage__row" data-usage-group="main">
-                  <span class="app-usage__name">
-                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--main"></i>
-                    <span class="app-usage__name-text">
-                      主进程
+                <div class="mem-core__titles">
+                  <h3 class="mem-core__title">
+                    浮屿占用
+                    <span class="settings-info-hint">
+                      <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
                     </span>
-                  </span>
-                  <span class="app-usage__count">
-                    1 个进程
-                  </span>
-                  <span class="app-usage__num">
-                    0.0%
-                  </span>
-                  <span class="app-usage__num app-usage__mem">
-                    40.0 MB
-                    <em class="app-usage__pct">
-                      12
-                      %
-                    </em>
-                  </span>
-                </div>
-                <div class="app-usage__row" data-usage-group="webview">
-                  <span class="app-usage__name">
-                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--webview"></i>
-                    <span class="app-usage__name-text">
-                      UI 渲染（WebView2）
-                    </span>
-                  </span>
-                  <span class="app-usage__count">
-                    2 个进程
-                  </span>
-                  <span class="app-usage__num">
-                    0.0%
-                  </span>
-                  <span class="app-usage__num app-usage__mem">
-                    240.0 MB
-                    <em class="app-usage__pct">
-                      71
-                      %
-                    </em>
-                  </span>
-                </div>
-                <div class="app-usage__row" data-usage-group="other">
-                  <span class="app-usage__name">
-                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--other"></i>
-                    <span class="app-usage__name-text">
-                      插件和其他
-                    </span>
-                  </span>
-                  <span class="app-usage__count">
-                    1 个进程
-                  </span>
-                  <span class="app-usage__num">
-                    0.0%
-                  </span>
-                  <span class="app-usage__num app-usage__mem">
-                    60.0 MB
-                    <em class="app-usage__pct">
-                      18
-                      %
-                    </em>
+                  </h3>
+                  <span class="mem-core__sub">
+                    主程序 + 插件引擎 · 每 2 秒刷新
                   </span>
                 </div>
               </div>
-            </section>
-            <section class="plugin-card monitor-card monitor-process" data-process="open">
-              <header class="monitor-card__head">
-                <div class="monitor-card__title-wrap">
-                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--ok">
-                    <svg aria-hidden="true" class="lucide lucide-server" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </span>
-                  <div class="monitor-card__titles">
-                    <h3 class="monitor-card__title">
-                      插件进程
-                    </h3>
-                    <span class="monitor-card__sub">
-                      进程 4242 · Node 22.15.0
+              <span class="mem-core__live mem-core__live--on" data-live="on">
+                <i aria-hidden="true"></i>
+                实时
+              </span>
+            </header>
+            <div class="mem-verdict mem-verdict--normal" data-memory-level="normal" role="status">
+              <span aria-hidden="true" class="mem-verdict__icon">
+                <svg aria-hidden="true" class="lucide lucide-circle-check" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+              </span>
+              <div class="mem-verdict__text">
+                <b class="mem-verdict__title">
+                  占用正常
+                </b>
+                <span class="mem-verdict__note">
+                  和正式版平时差不多，不用管它。
+                </span>
+                <span class="mem-verdict__dev" data-dev-note="">
+                  这是开发版，占用比正式版大得多，这个判断仅供参考。
+                </span>
+              </div>
+            </div>
+            <div class="mem-core__body">
+              <div class="mem-core__gauge">
+                <div class="mem-reactor mem-reactor--live mem-reactor--normal" data-gauge="16.7">
+                  <span aria-hidden="true" class="mem-reactor__glow"></span>
+                  <svg aria-hidden="true" class="mem-reactor__svg" viewBox="0 0 196 196">
+                    <g class="mem-reactor__spin">
+                      <circle class="mem-reactor__ticks" cx="98" cy="98" r="93" style="stroke-dasharray: 1.2, 6.9"></circle>
+                      <circle class="mem-reactor__comet" cx="98" cy="98" r="93" style="stroke-dasharray: 93.5, 584.3"></circle>
+                    </g>
+                    <g transform="rotate(135 98 98)">
+                      <circle class="mem-reactor__zone mem-reactor__zone--normal" cx="98" cy="98" r="80" style="stroke-dasharray: 121.7, 502.7; stroke-dashoffset: -2"></circle>
+                      <circle class="mem-reactor__zone mem-reactor__zone--high" cx="98" cy="98" r="80" style="stroke-dasharray: 121.7, 502.7; stroke-dashoffset: -127.7"></circle>
+                      <circle class="mem-reactor__zone mem-reactor__zone--veryHigh" cx="98" cy="98" r="80" style="stroke-dasharray: 121.7, 502.7; stroke-dashoffset: -253.3"></circle>
+                      <circle class="mem-reactor__arc" cx="98" cy="98" data-arc="gauge" r="80" style="stroke-dasharray: 62.8, 502.7"></circle>
+                    </g>
+                  </svg>
+                  <div class="mem-reactor__core">
+                    <span class="mem-reactor__label">
+                      内存
+                    </span>
+                    <b class="mem-reactor__value" data-usage="memory" title="主程序和插件引擎的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
+                      100.0
+                      <small>
+                        MB
+                      </small>
+                    </b>
+                    <span class="mem-reactor__load" title="按一个核算，100% 是占满一个核。任务管理器按全部 10 个核算，相当于 0.0%。">
+                      CPU
+                      <b data-usage="cpu">
+                        0.0%
+                      </b>
                     </span>
                   </div>
                 </div>
-                <div class="monitor-process__badges">
-                  <span class="plugin-diag__state plugin-diag__state--ok">
-                    正常运行
+                <div class="mem-split" data-memory-split="">
+                  <span aria-hidden="true" class="mem-split__bar">
+                    <i class="mem-split__part--main" style="width: 40%"></i>
+                    <i class="mem-split__part--engine" style="width: 60%"></i>
                   </span>
-                </div>
-              </header>
-              <div class="plugin-metrics monitor-kpis monitor-kpis--3">
-                <div class="plugin-metric monitor-kpi" title="内存（私有工作集）
-和任务管理器「内存」一栏同一个口径，不含和别的进程共享的页。">
-                  <span>
-                    内存
+                  <span class="mem-split__legend">
+                    <span>
+                      <i aria-hidden="true" class="mem-split__dot mem-split__part--main"></i>
+                      主程序
+                      40%
+                    </span>
+                    <span>
+                      <i aria-hidden="true" class="mem-split__dot mem-split__part--engine"></i>
+                      插件引擎
+                      60%
+                    </span>
                   </span>
-                  <b data-measure="private-working-set">
-                    25.2 MB
-                  </b>
-                </div>
-                <div class="plugin-metric monitor-kpi">
-                  <span>
-                    累计 CPU
-                  </span>
-                  <b>
-                    830 ms
-                  </b>
-                </div>
-                <div class="plugin-metric monitor-kpi">
-                  <span>
-                    已运行
-                  </span>
-                  <b>
-                    1m 5s
-                  </b>
                 </div>
               </div>
-              <div class="monitor-heap">
-                <div class="monitor-heap__head">
-                  <span>
-                    JS 堆与堆外内存
-                  </span>
-                  <span>
-                    JS 堆 9.0 MB · 堆外 6.0 MB / 常驻 42.0 MB
-                  </span>
-                </div>
-                <div aria-hidden="true" class="monitor-heap__track">
-                  <i class="monitor-heap__seg--js" style="width: 21%"></i>
-                  <i class="monitor-heap__seg--ext" style="width: 14%"></i>
+              <div class="mem-core__telemetry">
+                <figure class="mem-spark" data-history="3" data-memory-trend="steady">
+                  <figcaption class="mem-spark__head">
+                    <span class="mem-spark__title">
+                      最近 2 分钟
+                    </span>
+                    <span class="mem-spark__trend mem-spark__trend--steady">
+                      平稳
+                    </span>
+                    <span class="mem-spark__range">
+                      最低 100.0 MB · 最高 100.0 MB
+                    </span>
+                  </figcaption>
+                  <div aria-label="最近 2 分钟的内存走势，现在 100.0 MB，平稳" class="mem-spark__plot" role="img">
+                    <span aria-hidden="true" class="mem-spark__grid"></span>
+                    <span aria-hidden="true" class="mem-spark__normal" style="top: 13.0435%">
+                      <em>
+                        正常上限
+                      </em>
+                    </span>
+                    <span aria-hidden="true" class="mem-spark__sweep"></span>
+                    <svg aria-hidden="true" class="mem-spark__svg" preserveAspectRatio="none" viewBox="0 0 320 92">
+                      <defs>
+                        <linearGradient id="mem-spark-fill" x1="0" x2="0" y1="0" y2="1">
+                          <stop class="mem-spark__stop-top" offset="0"></stop>
+                          <stop class="mem-spark__stop-bottom" offset="1"></stop>
+                        </linearGradient>
+                      </defs>
+                      <path class="mem-spark__area" d="M309.2 52 L314.6 52 L320 52 L320 92 L309.2 92 Z" fill="url(#mem-spark-fill)"></path>
+                      <path class="mem-spark__line" d="M309.2 52 L314.6 52 L320 52" vector-effect="non-scaling-stroke"></path>
+                    </svg>
+                    <span aria-hidden="true" class="mem-spark__head-dot" style="left: 100%; top: 56.5217%">
+                      <i class="mem-spark__ping"></i>
+                    </span>
+                  </div>
+                </figure>
+                <div class="mem-core__tiles">
+                  <div class="mem-tile mem-tile--main" data-usage-group="main">
+                    <div class="mem-tile__head">
+                      <span aria-hidden="true" class="mem-tile__icon">
+                        <svg aria-hidden="true" class="lucide lucide-app-window" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </span>
+                      <span class="mem-tile__name">
+                        主程序
+                      </span>
+                    </div>
+                    <div class="mem-tile__figures">
+                      <b class="mem-tile__value" data-usage="main">
+                        40.0 MB
+                      </b>
+                      <span class="mem-tile__cpu">
+                        CPU
+                        0.0%
+                      </span>
+                    </div>
+                    <span aria-hidden="true" class="mem-tile__share">
+                      <i style="width: 40%"></i>
+                    </span>
+                    <p class="mem-tile__note">
+                      窗口、快捷键、剪贴板这些功能
+                    </p>
+                  </div>
+                  <div class="mem-tile mem-tile--engine mem-tile--ok" data-process="open" data-usage-group="engine">
+                    <div class="mem-tile__head">
+                      <span aria-hidden="true" class="mem-tile__icon">
+                        <svg aria-hidden="true" class="lucide lucide-puzzle" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </span>
+                      <span class="mem-tile__name">
+                        插件引擎
+                      </span>
+                      <span class="mem-tile__state mem-tile__state--ok">
+                        正常运行
+                      </span>
+                    </div>
+                    <div class="mem-tile__figures">
+                      <b class="mem-tile__value" data-usage="engine">
+                        60.0 MB
+                      </b>
+                      <span class="mem-tile__cpu">
+                        CPU
+                        0.0%
+                      </span>
+                    </div>
+                    <span aria-hidden="true" class="mem-tile__share">
+                      <i style="width: 60%"></i>
+                    </span>
+                    <p class="mem-tile__note">
+                      插件和内置模块的后台都跑在这里
+                      ·
+                      已运行
+                      1m 5s
+                    </p>
+                    <button aria-expanded="true" class="mem-tile__more" data-action="engine-details" type="button">
+                      收起详细信息
+                      <svg aria-hidden="true" class="lucide lucide-chevron-down mem-tile__chevron mem-tile__chevron--open" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                    <div class="mem-tile__details" data-engine-details="">
+                      <span>
+                        进程 4242 · Node 22.15.0
+                      </span>
+                      <span aria-hidden="true" class="mem-tile__heap-track">
+                        <i class="mem-tile__heap-js" style="width: 15%"></i>
+                        <i class="mem-tile__heap-ext" style="width: 10%"></i>
+                      </span>
+                      <span>
+                        其中 JS 数据 9.0 MB，堆外数据 6.0 MB
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div aria-label="模块状态概览" class="monitor-health" role="group">
-                <button class="monitor-health__stat monitor-health__stat--active" type="button">
-                  <span>
-                    运行中
-                  </span>
-                  <b class="monitor-health__val--ok">
-                    31
-                  </b>
-                </button>
-                <button class="monitor-health__stat" type="button">
-                  <span>
-                    已装插件
-                  </span>
-                  <b>
-                    6
-                  </b>
-                </button>
-                <button class="monitor-health__stat" type="button">
-                  <span>
-                    内置模块
-                  </span>
-                  <b>
-                    29
-                  </b>
-                </button>
-                <button class="monitor-health__stat" type="button">
-                  <span>
-                    异常
-                  </span>
-                  <b class="monitor-health__val--bad">
-                    2
-                  </b>
-                </button>
-              </div>
-            </section>
-          </div>
+            </div>
+          </section>
           <section class="plugin-card monitor-modules">
             <header class="monitor-modules__head">
               <div class="monitor-card__title-wrap">
@@ -245,7 +241,7 @@
                 </span>
                 <div class="monitor-card__titles">
                   <h3 class="monitor-card__title">
-                    模块监控
+                    各模块占用
                     <span class="settings-info-hint">
                       <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
                         <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -253,20 +249,12 @@
                     </span>
                   </h3>
                   <span class="monitor-card__sub">
-                    已装 6 个插件 · 29 个内置模块
+                    已装 6 个插件 · 29 个内置模块 · 点一行看详情
                   </span>
                 </div>
               </div>
               <div class="monitor-toolbar">
                 <div aria-label="筛选" class="monitor-filters" role="tablist">
-                  <button aria-selected="true" class="monitor-filter monitor-filter--active" data-monitor-filter="all" role="tab" type="button">
-                    <span>
-                      全部
-                    </span>
-                    <span class="monitor-filter__count">
-                      35
-                    </span>
-                  </button>
                   <button aria-selected="false" class="monitor-filter" data-monitor-filter="plugins" role="tab" type="button">
                     <span>
                       已装插件
@@ -291,6 +279,14 @@
                       2
                     </span>
                   </button>
+                  <button aria-selected="true" class="monitor-filter monitor-filter--active" data-monitor-filter="all" role="tab" type="button">
+                    <span>
+                      全部
+                    </span>
+                    <span class="monitor-filter__count">
+                      35
+                    </span>
+                  </button>
                 </div>
                 <label class="plugin-search monitor-search">
                   <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -312,31 +308,17 @@
                     <th>
                       状态
                     </th>
-                    <th aria-sort="none" class="plugin-diag__num">
-                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="cpu" type="button">
-                        <span>
-                          CPU
-                        </span>
-                      </button>
-                    </th>
-                    <th aria-sort="none" class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <th aria-sort="none" class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <button class="monitor-sort monitor-sort--right" data-monitor-sort="memory" type="button">
                         <span>
-                          JS 堆（近似）
+                          内存（估算）
                         </span>
                       </button>
                     </th>
-                    <th aria-sort="none" class="plugin-diag__num">
-                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="apply" type="button">
+                    <th aria-sort="none" class="plugin-diag__num" title="这个模块用的 CPU 时间占全部模块的多少">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="cpu" type="button">
                         <span>
-                          启动耗时
-                        </span>
-                      </button>
-                    </th>
-                    <th aria-sort="none" class="plugin-diag__num">
-                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="resources" type="button">
-                        <span>
-                          活跃资源
+                          CPU 占比
                         </span>
                       </button>
                     </th>
@@ -352,7 +334,9 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr data-diag-row="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--bad"></span>
@@ -372,17 +356,7 @@
                         已暂停
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="12 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          4.20 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="1258291.2" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" data-diag-heap="1258291.2" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           1.2 MB
@@ -392,11 +366,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="0" title="4.20 ms · 12 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          &lt; 1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-err-pill">
@@ -407,7 +385,9 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@someone/feeds" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="@someone/feeds" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--bad"></span>
@@ -427,17 +407,7 @@
                         启动失败
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="12 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          4.20 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="2202009.6" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" data-diag-heap="2202009.6" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           2.1 MB
@@ -447,11 +417,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="0" title="4.20 ms · 12 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          &lt; 1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-err-pill">
@@ -462,7 +436,9 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="agents" tabindex="0" title="打开该内置模块的设置页">
+                  <tr data-diag-row="agents" tabindex="0" title="打开该内置模块的设置页
+启动耗时 1.20 ms
+活跃资源: 定时器 2 · 监听器 4 · 服务 1 · 界面文件 0">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
@@ -482,17 +458,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="300 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          900 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 100%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="8808038.4" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" data-diag-heap="8808038.4" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           8.4 MB
@@ -502,11 +468,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      1.20 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 2 · 监听器 4 · 服务 1 · 界面文件 0">
-                      7
+                    <td class="plugin-diag__num" data-diag-cpu="97" title="900 ms · 300 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          97%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 100%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-zero">
@@ -517,7 +487,9 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@fuyu/weather" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="@fuyu/weather" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
@@ -537,16 +509,6 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="40 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          12.5 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 1%"></i>
-                        </span>
-                      </div>
-                    </td>
                     <td class="plugin-diag__num" data-diag-heap="5767168" title="近 1 分钟持续增长 1.8 MB">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-growth-pill" data-heap-growth="">
@@ -561,11 +523,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="1" title="12.5 ms · 40 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 1%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-zero">
@@ -576,7 +542,9 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@someone/clock" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="@someone/clock" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
@@ -596,17 +564,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="12 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          4.20 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" data-diag-heap="32768" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           &lt; 0.1 MB
@@ -616,11 +574,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="0" title="4.20 ms · 12 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          &lt; 1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-zero">
@@ -631,7 +593,9 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="my-local-tool" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="my-local-tool" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
@@ -648,17 +612,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="12 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          4.20 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" data-diag-heap="32768" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           &lt; 0.1 MB
@@ -668,11 +622,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="0" title="4.20 ms · 12 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          &lt; 1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-zero">
@@ -703,17 +661,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          –
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -721,10 +669,14 @@
                       </div>
                     </td>
                     <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -753,17 +705,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          –
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -771,10 +713,14 @@
                       </div>
                     </td>
                     <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -817,218 +763,213 @@
       </h2>
       <div>
         <div class="plugin-page plugin-diag">
-          <div class="monitor-hero">
-            <section class="plugin-card monitor-card app-usage" data-app-usage="ready">
-              <header class="monitor-card__head">
-                <div class="monitor-card__title-wrap">
-                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--accent">
-                    <svg aria-hidden="true" class="lucide lucide-cpu" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </span>
-                  <div class="monitor-card__titles">
-                    <h3 class="monitor-card__title">
-                      浮屿自身
-                      <span class="settings-info-hint">
-                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
-                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                        </button>
-                      </span>
-                    </h3>
-                    <span class="monitor-card__sub">
-                      主进程、UI 渲染和插件进程汇总 · 每 2 秒刷新
-                    </span>
-                  </div>
-                </div>
-                <span class="monitor-chip">
-                  4 个进程
+          <section class="plugin-card mem-core mem-core--live" data-app-usage="ready">
+            <span aria-hidden="true" class="mem-core__hud"></span>
+            <header class="mem-core__head">
+              <div class="mem-core__title-wrap">
+                <span aria-hidden="true" class="mem-core__icon">
+                  <svg aria-hidden="true" class="lucide lucide-radar" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
                 </span>
-              </header>
-              <div class="plugin-metrics monitor-kpis">
-                <div class="plugin-metric monitor-kpi" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
-                  <span>
-                    CPU（单核）
-                  </span>
-                  <b data-usage="cpu">
-                    0.0%
-                  </b>
-                </div>
-                <div class="plugin-metric monitor-kpi" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
-                  <span>
-                    内存
-                  </span>
-                  <b data-usage="memory">
-                    340.0 MB
-                  </b>
-                </div>
-              </div>
-              <div aria-hidden="true" class="app-usage__bar">
-                <i class="app-usage__seg app-usage__seg--main" style="width: 11.7647%"></i>
-                <i class="app-usage__seg app-usage__seg--webview" style="width: 70.5882%"></i>
-                <i class="app-usage__seg app-usage__seg--other" style="width: 17.6471%"></i>
-              </div>
-              <div class="app-usage__groups">
-                <div class="app-usage__row" data-usage-group="main">
-                  <span class="app-usage__name">
-                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--main"></i>
-                    <span class="app-usage__name-text">
-                      主进程
+                <div class="mem-core__titles">
+                  <h3 class="mem-core__title">
+                    浮屿占用
+                    <span class="settings-info-hint">
+                      <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
                     </span>
-                  </span>
-                  <span class="app-usage__count">
-                    1 个进程
-                  </span>
-                  <span class="app-usage__num">
-                    0.0%
-                  </span>
-                  <span class="app-usage__num app-usage__mem">
-                    40.0 MB
-                    <em class="app-usage__pct">
-                      12
-                      %
-                    </em>
-                  </span>
-                </div>
-                <div class="app-usage__row" data-usage-group="webview">
-                  <span class="app-usage__name">
-                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--webview"></i>
-                    <span class="app-usage__name-text">
-                      UI 渲染（WebView2）
-                    </span>
-                  </span>
-                  <span class="app-usage__count">
-                    2 个进程
-                  </span>
-                  <span class="app-usage__num">
-                    0.0%
-                  </span>
-                  <span class="app-usage__num app-usage__mem">
-                    240.0 MB
-                    <em class="app-usage__pct">
-                      71
-                      %
-                    </em>
-                  </span>
-                </div>
-                <div class="app-usage__row" data-usage-group="other">
-                  <span class="app-usage__name">
-                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--other"></i>
-                    <span class="app-usage__name-text">
-                      插件和其他
-                    </span>
-                  </span>
-                  <span class="app-usage__count">
-                    1 个进程
-                  </span>
-                  <span class="app-usage__num">
-                    0.0%
-                  </span>
-                  <span class="app-usage__num app-usage__mem">
-                    60.0 MB
-                    <em class="app-usage__pct">
-                      18
-                      %
-                    </em>
+                  </h3>
+                  <span class="mem-core__sub">
+                    主程序 + 插件引擎 · 每 2 秒刷新
                   </span>
                 </div>
               </div>
-            </section>
-            <section class="plugin-card monitor-card monitor-process" data-process="open">
-              <header class="monitor-card__head">
-                <div class="monitor-card__title-wrap">
-                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--ok">
-                    <svg aria-hidden="true" class="lucide lucide-server" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </span>
-                  <div class="monitor-card__titles">
-                    <h3 class="monitor-card__title">
-                      插件进程
-                    </h3>
-                    <span class="monitor-card__sub">
-                      进程 4242 · Node 22.15.0
+              <span class="mem-core__live mem-core__live--on" data-live="on">
+                <i aria-hidden="true"></i>
+                实时
+              </span>
+            </header>
+            <div class="mem-verdict mem-verdict--veryHigh" data-memory-level="veryHigh" role="status">
+              <span aria-hidden="true" class="mem-verdict__icon">
+                <svg aria-hidden="true" class="lucide lucide-octagon-alert" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+              </span>
+              <div class="mem-verdict__text">
+                <b class="mem-verdict__title">
+                  占用明显偏高
+                </b>
+                <span class="mem-verdict__note">
+                  比平时高很多。可以停用最占内存的插件，或者重启浮屿。
+                </span>
+              </div>
+              <div class="mem-verdict__actions">
+                <button class="plugin-btn plugin-btn--sm" data-action="memory-open-heaviest" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  查看「AI 代理」
+                </button>
+                <button class="plugin-btn plugin-btn--sm" data-action="memory-find-culprit" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-stethoscope" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  找出问题插件
+                </button>
+                <button class="plugin-btn plugin-btn--sm" data-action="memory-restart" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-rotate-ccw" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  重启浮屿
+                </button>
+              </div>
+            </div>
+            <div class="mem-core__body">
+              <div class="mem-core__gauge">
+                <div class="mem-reactor mem-reactor--live mem-reactor--veryHigh" data-gauge="83.3">
+                  <span aria-hidden="true" class="mem-reactor__glow"></span>
+                  <svg aria-hidden="true" class="mem-reactor__svg" viewBox="0 0 196 196">
+                    <g class="mem-reactor__spin">
+                      <circle class="mem-reactor__ticks" cx="98" cy="98" r="93" style="stroke-dasharray: 1.2, 6.9"></circle>
+                      <circle class="mem-reactor__comet" cx="98" cy="98" r="93" style="stroke-dasharray: 93.5, 584.3"></circle>
+                    </g>
+                    <g transform="rotate(135 98 98)">
+                      <circle class="mem-reactor__zone mem-reactor__zone--normal" cx="98" cy="98" r="80" style="stroke-dasharray: 121.7, 502.7; stroke-dashoffset: -2"></circle>
+                      <circle class="mem-reactor__zone mem-reactor__zone--high" cx="98" cy="98" r="80" style="stroke-dasharray: 121.7, 502.7; stroke-dashoffset: -127.7"></circle>
+                      <circle class="mem-reactor__zone mem-reactor__zone--veryHigh" cx="98" cy="98" r="80" style="stroke-dasharray: 121.7, 502.7; stroke-dashoffset: -253.3"></circle>
+                      <circle class="mem-reactor__arc" cx="98" cy="98" data-arc="gauge" r="80" style="stroke-dasharray: 314.2, 502.7"></circle>
+                    </g>
+                  </svg>
+                  <div class="mem-reactor__core">
+                    <span class="mem-reactor__label">
+                      内存
+                    </span>
+                    <b class="mem-reactor__value" data-usage="memory" title="主程序和插件引擎的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
+                      100.0
+                      <small>
+                        MB
+                      </small>
+                    </b>
+                    <span class="mem-reactor__load" title="按一个核算，100% 是占满一个核。任务管理器按全部 10 个核算，相当于 0.0%。">
+                      CPU
+                      <b data-usage="cpu">
+                        0.0%
+                      </b>
                     </span>
                   </div>
                 </div>
-                <div class="monitor-process__badges">
-                  <span class="plugin-diag__state plugin-diag__state--ok">
-                    正常运行
+                <div class="mem-split" data-memory-split="">
+                  <span aria-hidden="true" class="mem-split__bar">
+                    <i class="mem-split__part--main" style="width: 40%"></i>
+                    <i class="mem-split__part--engine" style="width: 60%"></i>
                   </span>
-                </div>
-              </header>
-              <div class="plugin-metrics monitor-kpis monitor-kpis--3">
-                <div class="plugin-metric monitor-kpi" title="内存（工作集）
-插件进程自己报的常驻内存，含共享页，比实际占用大。">
-                  <span>
-                    内存
+                  <span class="mem-split__legend">
+                    <span>
+                      <i aria-hidden="true" class="mem-split__dot mem-split__part--main"></i>
+                      主程序
+                      40%
+                    </span>
+                    <span>
+                      <i aria-hidden="true" class="mem-split__dot mem-split__part--engine"></i>
+                      插件引擎
+                      60%
+                    </span>
                   </span>
-                  <b data-measure="rss">
-                    42.0 MB
-                  </b>
-                </div>
-                <div class="plugin-metric monitor-kpi">
-                  <span>
-                    累计 CPU
-                  </span>
-                  <b>
-                    830 ms
-                  </b>
-                </div>
-                <div class="plugin-metric monitor-kpi">
-                  <span>
-                    已运行
-                  </span>
-                  <b>
-                    1m 5s
-                  </b>
                 </div>
               </div>
-              <div class="monitor-heap">
-                <div class="monitor-heap__head">
-                  <span>
-                    JS 堆与堆外内存
-                  </span>
-                  <span>
-                    JS 堆 9.0 MB · 堆外 6.0 MB / 常驻 42.0 MB
-                  </span>
-                </div>
-                <div aria-hidden="true" class="monitor-heap__track">
-                  <i class="monitor-heap__seg--js" style="width: 21%"></i>
-                  <i class="monitor-heap__seg--ext" style="width: 14%"></i>
+              <div class="mem-core__telemetry">
+                <figure class="mem-spark" data-history="3" data-memory-trend="steady">
+                  <figcaption class="mem-spark__head">
+                    <span class="mem-spark__title">
+                      最近 2 分钟
+                    </span>
+                    <span class="mem-spark__trend mem-spark__trend--steady">
+                      平稳
+                    </span>
+                    <span class="mem-spark__range">
+                      最低 100.0 MB · 最高 100.0 MB
+                    </span>
+                  </figcaption>
+                  <div aria-label="最近 2 分钟的内存走势，现在 100.0 MB，平稳" class="mem-spark__plot" role="img">
+                    <span aria-hidden="true" class="mem-spark__grid"></span>
+                    <span aria-hidden="true" class="mem-spark__normal" style="top: 65.2174%">
+                      <em>
+                        正常上限
+                      </em>
+                    </span>
+                    <span aria-hidden="true" class="mem-spark__sweep"></span>
+                    <svg aria-hidden="true" class="mem-spark__svg" preserveAspectRatio="none" viewBox="0 0 320 92">
+                      <defs>
+                        <linearGradient id="mem-spark-fill" x1="0" x2="0" y1="0" y2="1">
+                          <stop class="mem-spark__stop-top" offset="0"></stop>
+                          <stop class="mem-spark__stop-bottom" offset="1"></stop>
+                        </linearGradient>
+                      </defs>
+                      <path class="mem-spark__area" d="M309.2 12 L314.6 12 L320 12 L320 92 L309.2 92 Z" fill="url(#mem-spark-fill)"></path>
+                      <path class="mem-spark__line" d="M309.2 12 L314.6 12 L320 12" vector-effect="non-scaling-stroke"></path>
+                    </svg>
+                    <span aria-hidden="true" class="mem-spark__head-dot" style="left: 100%; top: 13.0435%">
+                      <i class="mem-spark__ping"></i>
+                    </span>
+                  </div>
+                </figure>
+                <div class="mem-core__tiles">
+                  <div class="mem-tile mem-tile--main" data-usage-group="main">
+                    <div class="mem-tile__head">
+                      <span aria-hidden="true" class="mem-tile__icon">
+                        <svg aria-hidden="true" class="lucide lucide-app-window" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </span>
+                      <span class="mem-tile__name">
+                        主程序
+                      </span>
+                    </div>
+                    <div class="mem-tile__figures">
+                      <b class="mem-tile__value" data-usage="main">
+                        40.0 MB
+                      </b>
+                      <span class="mem-tile__cpu">
+                        CPU
+                        0.0%
+                      </span>
+                    </div>
+                    <span aria-hidden="true" class="mem-tile__share">
+                      <i style="width: 40%"></i>
+                    </span>
+                    <p class="mem-tile__note">
+                      窗口、快捷键、剪贴板这些功能
+                    </p>
+                  </div>
+                  <div class="mem-tile mem-tile--engine mem-tile--ok" data-process="open" data-usage-group="engine">
+                    <div class="mem-tile__head">
+                      <span aria-hidden="true" class="mem-tile__icon">
+                        <svg aria-hidden="true" class="lucide lucide-puzzle" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </span>
+                      <span class="mem-tile__name">
+                        插件引擎
+                      </span>
+                      <span class="mem-tile__state mem-tile__state--ok">
+                        正常运行
+                      </span>
+                    </div>
+                    <div class="mem-tile__figures">
+                      <b class="mem-tile__value" data-usage="engine">
+                        60.0 MB
+                      </b>
+                      <span class="mem-tile__cpu">
+                        CPU
+                        0.0%
+                      </span>
+                    </div>
+                    <span aria-hidden="true" class="mem-tile__share">
+                      <i style="width: 60%"></i>
+                    </span>
+                    <p class="mem-tile__note">
+                      插件和内置模块的后台都跑在这里
+                      ·
+                      已运行
+                      1m 5s
+                    </p>
+                    <button aria-expanded="false" class="mem-tile__more" data-action="engine-details" type="button">
+                      详细信息
+                      <svg aria-hidden="true" class="lucide lucide-chevron-down mem-tile__chevron" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                  </div>
                 </div>
               </div>
-              <div aria-label="模块状态概览" class="monitor-health" role="group">
-                <button class="monitor-health__stat monitor-health__stat--active" type="button">
-                  <span>
-                    运行中
-                  </span>
-                  <b class="monitor-health__val--ok">
-                    31
-                  </b>
-                </button>
-                <button class="monitor-health__stat" type="button">
-                  <span>
-                    已装插件
-                  </span>
-                  <b>
-                    6
-                  </b>
-                </button>
-                <button class="monitor-health__stat" type="button">
-                  <span>
-                    内置模块
-                  </span>
-                  <b>
-                    29
-                  </b>
-                </button>
-                <button class="monitor-health__stat" type="button">
-                  <span>
-                    异常
-                  </span>
-                  <b class="monitor-health__val--bad">
-                    2
-                  </b>
-                </button>
-              </div>
-            </section>
-          </div>
+            </div>
+          </section>
           <section class="plugin-card monitor-modules">
             <header class="monitor-modules__head">
               <div class="monitor-card__title-wrap">
@@ -1037,7 +978,7 @@
                 </span>
                 <div class="monitor-card__titles">
                   <h3 class="monitor-card__title">
-                    模块监控
+                    各模块占用
                     <span class="settings-info-hint">
                       <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
                         <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -1045,21 +986,13 @@
                     </span>
                   </h3>
                   <span class="monitor-card__sub">
-                    已装 6 个插件 · 29 个内置模块
+                    已装 6 个插件 · 29 个内置模块 · 点一行看详情
                   </span>
                 </div>
               </div>
               <div class="monitor-toolbar">
                 <div aria-label="筛选" class="monitor-filters" role="tablist">
-                  <button aria-selected="true" class="monitor-filter monitor-filter--active" data-monitor-filter="all" role="tab" type="button">
-                    <span>
-                      全部
-                    </span>
-                    <span class="monitor-filter__count">
-                      35
-                    </span>
-                  </button>
-                  <button aria-selected="false" class="monitor-filter" data-monitor-filter="plugins" role="tab" type="button">
+                  <button aria-selected="true" class="monitor-filter monitor-filter--active" data-monitor-filter="plugins" role="tab" type="button">
                     <span>
                       已装插件
                     </span>
@@ -1083,6 +1016,14 @@
                       2
                     </span>
                   </button>
+                  <button aria-selected="false" class="monitor-filter" data-monitor-filter="all" role="tab" type="button">
+                    <span>
+                      全部
+                    </span>
+                    <span class="monitor-filter__count">
+                      35
+                    </span>
+                  </button>
                 </div>
                 <label class="plugin-search monitor-search">
                   <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -1104,31 +1045,17 @@
                     <th>
                       状态
                     </th>
-                    <th aria-sort="none" class="plugin-diag__num">
-                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="cpu" type="button">
-                        <span>
-                          CPU
-                        </span>
-                      </button>
-                    </th>
-                    <th aria-sort="none" class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <th aria-sort="none" class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <button class="monitor-sort monitor-sort--right" data-monitor-sort="memory" type="button">
                         <span>
-                          JS 堆（近似）
+                          内存（估算）
                         </span>
                       </button>
                     </th>
-                    <th aria-sort="none" class="plugin-diag__num">
-                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="apply" type="button">
+                    <th aria-sort="none" class="plugin-diag__num" title="这个模块用的 CPU 时间占全部模块的多少">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="cpu" type="button">
                         <span>
-                          启动耗时
-                        </span>
-                      </button>
-                    </th>
-                    <th aria-sort="none" class="plugin-diag__num">
-                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="resources" type="button">
-                        <span>
-                          活跃资源
+                          CPU 占比
                         </span>
                       </button>
                     </th>
@@ -1143,7 +1070,9 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr data-diag-row="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--bad"></span>
@@ -1163,17 +1092,7 @@
                         已暂停
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="12 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          4.20 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="1258291.2" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" data-diag-heap="1258291.2" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           1.2 MB
@@ -1183,11 +1102,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="0" title="4.20 ms · 12 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          &lt; 1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-err-pill">
@@ -1198,7 +1121,9 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@someone/feeds" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="@someone/feeds" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--bad"></span>
@@ -1218,17 +1143,7 @@
                         启动失败
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="12 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          4.20 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="2202009.6" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" data-diag-heap="2202009.6" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           2.1 MB
@@ -1238,11 +1153,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="0" title="4.20 ms · 12 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          &lt; 1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-err-pill">
@@ -1253,62 +1172,9 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="agents" tabindex="0" title="打开该内置模块的设置页">
-                    <td>
-                      <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        <span class="plugin-diag__name-text">
-                          AI 代理
-                        </span>
-                        <span class="plugin-diag__id">
-                          @fuyu/agents
-                        </span>
-                        <span class="plugin-diag__kind">
-                          内置
-                        </span>
-                      </span>
-                    </td>
-                    <td>
-                      <span class="monitor-status monitor-status--ok">
-                        运行中
-                      </span>
-                    </td>
-                    <td class="plugin-diag__num" title="300 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          900 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 100%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="8808038.4" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          8.4 MB
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar monitor-bar--mem">
-                          <i style="width: 100%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num">
-                      1.20 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 2 · 监听器 4 · 服务 1 · 界面文件 0">
-                      7
-                    </td>
-                    <td class="plugin-diag__num">
-                      <span class="monitor-zero">
-                        0
-                      </span>
-                    </td>
-                    <td class="monitor-col-go">
-                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </td>
-                  </tr>
-                  <tr data-diag-row="@fuyu/weather" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="@fuyu/weather" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
@@ -1328,16 +1194,6 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="40 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          12.5 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 1%"></i>
-                        </span>
-                      </div>
-                    </td>
                     <td class="plugin-diag__num" data-diag-heap="5767168" title="近 1 分钟持续增长 1.8 MB">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-growth-pill" data-heap-growth="">
@@ -1352,11 +1208,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="1" title="12.5 ms · 40 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 1%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-zero">
@@ -1367,7 +1227,9 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@someone/clock" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="@someone/clock" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
@@ -1387,17 +1249,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="12 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          4.20 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" data-diag-heap="32768" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           &lt; 0.1 MB
@@ -1407,11 +1259,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="0" title="4.20 ms · 12 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          &lt; 1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-zero">
@@ -1422,7 +1278,9 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="my-local-tool" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="my-local-tool" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
@@ -1439,17 +1297,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="12 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          4.20 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" data-diag-heap="32768" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           &lt; 0.1 MB
@@ -1459,11 +1307,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="0" title="4.20 ms · 12 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          &lt; 1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-zero">
@@ -1474,37 +1326,27 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="local-api" tabindex="0" title="打开该内置模块的设置页">
+                  <tr data-diag-row="@me/gadget" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
+                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
                         <span class="plugin-diag__name-text">
-                          本机接口
+                          Gadget
                         </span>
                         <span class="plugin-diag__id">
-                          @fuyu/local-api
+                          @me/gadget
                         </span>
-                        <span class="plugin-diag__kind">
-                          内置
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
+                          插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      <span class="monitor-status monitor-status--ok">
-                        运行中
+                      <span class="monitor-status monitor-status--off">
+                        已停用
                       </span>
                     </td>
-                    <td class="plugin-diag__num">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          –
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -1512,60 +1354,14 @@
                       </div>
                     </td>
                     <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="monitor-col-go">
-                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </td>
-                  </tr>
-                  <tr data-diag-row="caps-lock" tabindex="0" title="打开该内置模块的设置页">
-                    <td>
-                      <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        <span class="plugin-diag__name-text">
-                          大写锁定提示
-                        </span>
-                        <span class="plugin-diag__id">
-                          @fuyu/caps-lock
-                        </span>
-                        <span class="plugin-diag__kind">
-                          内置
-                        </span>
-                      </span>
-                    </td>
-                    <td>
-                      <span class="monitor-status monitor-status--ok">
-                        运行中
-                      </span>
-                    </td>
-                    <td class="plugin-diag__num">
                       <div class="monitor-cpu-cell">
-                        <span>
+                        <span class="monitor-zero">
                           –
                         </span>
                         <span aria-hidden="true" class="monitor-bar">
                           <i style="width: 0%"></i>
                         </span>
                       </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
-                      <div class="monitor-cpu-cell">
-                        <span class="monitor-zero">
-                          –
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -1576,11 +1372,6 @@
                   </tr>
                 </tbody>
               </table>
-            </div>
-            <div class="plugin-diag__more">
-              <button class="plugin-link" data-action="diag-show-all" type="button">
-                显示全部 35 个
-              </button>
             </div>
           </section>
           <section class="plugin-card monitor-bisect" data-bisect-phase="idle">
@@ -1608,177 +1399,192 @@
       </h2>
       <div>
         <div class="plugin-page plugin-diag">
-          <div class="monitor-hero">
-            <section class="plugin-card monitor-card app-usage" data-app-usage="ready">
-              <header class="monitor-card__head">
-                <div class="monitor-card__title-wrap">
-                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--accent">
-                    <svg aria-hidden="true" class="lucide lucide-cpu" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </span>
-                  <div class="monitor-card__titles">
-                    <h3 class="monitor-card__title">
-                      浮屿自身
-                      <span class="settings-info-hint">
-                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
-                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                        </button>
-                      </span>
-                    </h3>
-                    <span class="monitor-card__sub">
-                      主进程、UI 渲染和插件进程汇总 · 每 2 秒刷新
-                    </span>
-                  </div>
-                </div>
-                <span class="monitor-chip">
-                  4 个进程
+          <section class="plugin-card mem-core mem-core--live" data-app-usage="ready">
+            <span aria-hidden="true" class="mem-core__hud"></span>
+            <header class="mem-core__head">
+              <div class="mem-core__title-wrap">
+                <span aria-hidden="true" class="mem-core__icon">
+                  <svg aria-hidden="true" class="lucide lucide-radar" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
                 </span>
-              </header>
-              <div class="plugin-metrics monitor-kpis">
-                <div class="plugin-metric monitor-kpi" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
-                  <span>
-                    CPU（单核）
-                  </span>
-                  <b data-usage="cpu">
-                    0.0%
-                  </b>
-                </div>
-                <div class="plugin-metric monitor-kpi" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
-                  <span>
-                    内存
-                  </span>
-                  <b data-usage="memory">
-                    340.0 MB
-                  </b>
-                </div>
-              </div>
-              <div aria-hidden="true" class="app-usage__bar">
-                <i class="app-usage__seg app-usage__seg--main" style="width: 11.7647%"></i>
-                <i class="app-usage__seg app-usage__seg--webview" style="width: 70.5882%"></i>
-                <i class="app-usage__seg app-usage__seg--other" style="width: 17.6471%"></i>
-              </div>
-              <div class="app-usage__groups">
-                <div class="app-usage__row" data-usage-group="main">
-                  <span class="app-usage__name">
-                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--main"></i>
-                    <span class="app-usage__name-text">
-                      主进程
+                <div class="mem-core__titles">
+                  <h3 class="mem-core__title">
+                    浮屿占用
+                    <span class="settings-info-hint">
+                      <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
                     </span>
-                  </span>
-                  <span class="app-usage__count">
-                    1 个进程
-                  </span>
-                  <span class="app-usage__num">
-                    0.0%
-                  </span>
-                  <span class="app-usage__num app-usage__mem">
-                    40.0 MB
-                    <em class="app-usage__pct">
-                      12
-                      %
-                    </em>
-                  </span>
-                </div>
-                <div class="app-usage__row" data-usage-group="webview">
-                  <span class="app-usage__name">
-                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--webview"></i>
-                    <span class="app-usage__name-text">
-                      UI 渲染（WebView2）
-                    </span>
-                  </span>
-                  <span class="app-usage__count">
-                    2 个进程
-                  </span>
-                  <span class="app-usage__num">
-                    0.0%
-                  </span>
-                  <span class="app-usage__num app-usage__mem">
-                    240.0 MB
-                    <em class="app-usage__pct">
-                      71
-                      %
-                    </em>
-                  </span>
-                </div>
-                <div class="app-usage__row" data-usage-group="other">
-                  <span class="app-usage__name">
-                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--other"></i>
-                    <span class="app-usage__name-text">
-                      插件和其他
-                    </span>
-                  </span>
-                  <span class="app-usage__count">
-                    1 个进程
-                  </span>
-                  <span class="app-usage__num">
-                    0.0%
-                  </span>
-                  <span class="app-usage__num app-usage__mem">
-                    60.0 MB
-                    <em class="app-usage__pct">
-                      18
-                      %
-                    </em>
+                  </h3>
+                  <span class="mem-core__sub">
+                    主程序 + 插件引擎 · 每 2 秒刷新
                   </span>
                 </div>
               </div>
-            </section>
-            <section class="plugin-card monitor-card monitor-process" data-process="reconnecting">
-              <header class="monitor-card__head">
-                <div class="monitor-card__title-wrap">
-                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--wait">
-                    <svg aria-hidden="true" class="lucide lucide-server" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </span>
-                  <div class="monitor-card__titles">
-                    <h3 class="monitor-card__title">
-                      插件进程
-                    </h3>
-                    <span class="monitor-card__sub">
-                      你装的插件都跑在这个进程里
+              <span class="mem-core__live mem-core__live--on" data-live="on">
+                <i aria-hidden="true"></i>
+                实时
+              </span>
+            </header>
+            <div class="mem-verdict mem-verdict--normal" data-memory-level="normal" role="status">
+              <span aria-hidden="true" class="mem-verdict__icon">
+                <svg aria-hidden="true" class="lucide lucide-circle-check" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+              </span>
+              <div class="mem-verdict__text">
+                <b class="mem-verdict__title">
+                  占用正常
+                </b>
+                <span class="mem-verdict__note">
+                  和正式版平时差不多，不用管它。
+                </span>
+              </div>
+            </div>
+            <div class="mem-core__body">
+              <div class="mem-core__gauge">
+                <div class="mem-reactor mem-reactor--live mem-reactor--normal" data-gauge="16.7">
+                  <span aria-hidden="true" class="mem-reactor__glow"></span>
+                  <svg aria-hidden="true" class="mem-reactor__svg" viewBox="0 0 196 196">
+                    <g class="mem-reactor__spin">
+                      <circle class="mem-reactor__ticks" cx="98" cy="98" r="93" style="stroke-dasharray: 1.2, 6.9"></circle>
+                      <circle class="mem-reactor__comet" cx="98" cy="98" r="93" style="stroke-dasharray: 93.5, 584.3"></circle>
+                    </g>
+                    <g transform="rotate(135 98 98)">
+                      <circle class="mem-reactor__zone mem-reactor__zone--normal" cx="98" cy="98" r="80" style="stroke-dasharray: 121.7, 502.7; stroke-dashoffset: -2"></circle>
+                      <circle class="mem-reactor__zone mem-reactor__zone--high" cx="98" cy="98" r="80" style="stroke-dasharray: 121.7, 502.7; stroke-dashoffset: -127.7"></circle>
+                      <circle class="mem-reactor__zone mem-reactor__zone--veryHigh" cx="98" cy="98" r="80" style="stroke-dasharray: 121.7, 502.7; stroke-dashoffset: -253.3"></circle>
+                      <circle class="mem-reactor__arc" cx="98" cy="98" data-arc="gauge" r="80" style="stroke-dasharray: 62.8, 502.7"></circle>
+                    </g>
+                  </svg>
+                  <div class="mem-reactor__core">
+                    <span class="mem-reactor__label">
+                      内存
+                    </span>
+                    <b class="mem-reactor__value" data-usage="memory" title="主程序和插件引擎的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
+                      100.0
+                      <small>
+                        MB
+                      </small>
+                    </b>
+                    <span class="mem-reactor__load" title="按一个核算，100% 是占满一个核。任务管理器按全部 10 个核算，相当于 0.0%。">
+                      CPU
+                      <b data-usage="cpu">
+                        0.0%
+                      </b>
                     </span>
                   </div>
                 </div>
-                <div class="monitor-process__badges">
-                  <span class="plugin-diag__state plugin-diag__state--wait">
-                    重连中
+                <div class="mem-split" data-memory-split="">
+                  <span aria-hidden="true" class="mem-split__bar">
+                    <i class="mem-split__part--main" style="width: 40%"></i>
+                    <i class="mem-split__part--engine" style="width: 60%"></i>
+                  </span>
+                  <span class="mem-split__legend">
+                    <span>
+                      <i aria-hidden="true" class="mem-split__dot mem-split__part--main"></i>
+                      主程序
+                      40%
+                    </span>
+                    <span>
+                      <i aria-hidden="true" class="mem-split__dot mem-split__part--engine"></i>
+                      插件引擎
+                      60%
+                    </span>
                   </span>
                 </div>
-              </header>
-              <div aria-label="模块状态概览" class="monitor-health" role="group">
-                <button class="monitor-health__stat monitor-health__stat--active" type="button">
-                  <span>
-                    运行中
-                  </span>
-                  <b class="monitor-health__val--ok">
-                    28
-                  </b>
-                </button>
-                <button class="monitor-health__stat" type="button">
-                  <span>
-                    已装插件
-                  </span>
-                  <b>
-                    6
-                  </b>
-                </button>
-                <button class="monitor-health__stat" type="button">
-                  <span>
-                    内置模块
-                  </span>
-                  <b>
-                    29
-                  </b>
-                </button>
-                <button class="monitor-health__stat" type="button">
-                  <span>
-                    异常
-                  </span>
-                  <b class="monitor-health__val--bad">
-                    2
-                  </b>
-                </button>
               </div>
-            </section>
-          </div>
+              <div class="mem-core__telemetry">
+                <figure class="mem-spark" data-history="3" data-memory-trend="steady">
+                  <figcaption class="mem-spark__head">
+                    <span class="mem-spark__title">
+                      最近 2 分钟
+                    </span>
+                    <span class="mem-spark__trend mem-spark__trend--steady">
+                      平稳
+                    </span>
+                    <span class="mem-spark__range">
+                      最低 100.0 MB · 最高 100.0 MB
+                    </span>
+                  </figcaption>
+                  <div aria-label="最近 2 分钟的内存走势，现在 100.0 MB，平稳" class="mem-spark__plot" role="img">
+                    <span aria-hidden="true" class="mem-spark__grid"></span>
+                    <span aria-hidden="true" class="mem-spark__normal" style="top: 13.0435%">
+                      <em>
+                        正常上限
+                      </em>
+                    </span>
+                    <span aria-hidden="true" class="mem-spark__sweep"></span>
+                    <svg aria-hidden="true" class="mem-spark__svg" preserveAspectRatio="none" viewBox="0 0 320 92">
+                      <defs>
+                        <linearGradient id="mem-spark-fill" x1="0" x2="0" y1="0" y2="1">
+                          <stop class="mem-spark__stop-top" offset="0"></stop>
+                          <stop class="mem-spark__stop-bottom" offset="1"></stop>
+                        </linearGradient>
+                      </defs>
+                      <path class="mem-spark__area" d="M309.2 52 L314.6 52 L320 52 L320 92 L309.2 92 Z" fill="url(#mem-spark-fill)"></path>
+                      <path class="mem-spark__line" d="M309.2 52 L314.6 52 L320 52" vector-effect="non-scaling-stroke"></path>
+                    </svg>
+                    <span aria-hidden="true" class="mem-spark__head-dot" style="left: 100%; top: 56.5217%">
+                      <i class="mem-spark__ping"></i>
+                    </span>
+                  </div>
+                </figure>
+                <div class="mem-core__tiles">
+                  <div class="mem-tile mem-tile--main" data-usage-group="main">
+                    <div class="mem-tile__head">
+                      <span aria-hidden="true" class="mem-tile__icon">
+                        <svg aria-hidden="true" class="lucide lucide-app-window" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </span>
+                      <span class="mem-tile__name">
+                        主程序
+                      </span>
+                    </div>
+                    <div class="mem-tile__figures">
+                      <b class="mem-tile__value" data-usage="main">
+                        40.0 MB
+                      </b>
+                      <span class="mem-tile__cpu">
+                        CPU
+                        0.0%
+                      </span>
+                    </div>
+                    <span aria-hidden="true" class="mem-tile__share">
+                      <i style="width: 40%"></i>
+                    </span>
+                    <p class="mem-tile__note">
+                      窗口、快捷键、剪贴板这些功能
+                    </p>
+                  </div>
+                  <div class="mem-tile mem-tile--engine mem-tile--wait" data-process="reconnecting" data-usage-group="engine">
+                    <div class="mem-tile__head">
+                      <span aria-hidden="true" class="mem-tile__icon">
+                        <svg aria-hidden="true" class="lucide lucide-puzzle" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </span>
+                      <span class="mem-tile__name">
+                        插件引擎
+                      </span>
+                      <span class="mem-tile__state mem-tile__state--wait">
+                        重连中
+                      </span>
+                    </div>
+                    <div class="mem-tile__figures">
+                      <b class="mem-tile__value" data-usage="engine">
+                        60.0 MB
+                      </b>
+                      <span class="mem-tile__cpu">
+                        CPU
+                        0.0%
+                      </span>
+                    </div>
+                    <span aria-hidden="true" class="mem-tile__share">
+                      <i style="width: 60%"></i>
+                    </span>
+                    <p class="mem-tile__note">
+                      插件和内置模块的后台都跑在这里
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
           <section class="plugin-card monitor-modules">
             <header class="monitor-modules__head">
               <div class="monitor-card__title-wrap">
@@ -1787,7 +1593,7 @@
                 </span>
                 <div class="monitor-card__titles">
                   <h3 class="monitor-card__title">
-                    模块监控
+                    各模块占用
                     <span class="settings-info-hint">
                       <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
                         <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -1795,21 +1601,13 @@
                     </span>
                   </h3>
                   <span class="monitor-card__sub">
-                    已装 6 个插件 · 29 个内置模块
+                    已装 6 个插件 · 29 个内置模块 · 点一行看详情
                   </span>
                 </div>
               </div>
               <div class="monitor-toolbar">
                 <div aria-label="筛选" class="monitor-filters" role="tablist">
-                  <button aria-selected="true" class="monitor-filter monitor-filter--active" data-monitor-filter="all" role="tab" type="button">
-                    <span>
-                      全部
-                    </span>
-                    <span class="monitor-filter__count">
-                      35
-                    </span>
-                  </button>
-                  <button aria-selected="false" class="monitor-filter" data-monitor-filter="plugins" role="tab" type="button">
+                  <button aria-selected="true" class="monitor-filter monitor-filter--active" data-monitor-filter="plugins" role="tab" type="button">
                     <span>
                       已装插件
                     </span>
@@ -1833,6 +1631,14 @@
                       2
                     </span>
                   </button>
+                  <button aria-selected="false" class="monitor-filter" data-monitor-filter="all" role="tab" type="button">
+                    <span>
+                      全部
+                    </span>
+                    <span class="monitor-filter__count">
+                      35
+                    </span>
+                  </button>
                 </div>
                 <label class="plugin-search monitor-search">
                   <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -1854,31 +1660,17 @@
                     <th>
                       状态
                     </th>
-                    <th aria-sort="none" class="plugin-diag__num">
-                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="cpu" type="button">
-                        <span>
-                          CPU
-                        </span>
-                      </button>
-                    </th>
-                    <th aria-sort="none" class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <th aria-sort="none" class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <button class="monitor-sort monitor-sort--right" data-monitor-sort="memory" type="button">
                         <span>
-                          JS 堆（近似）
+                          内存（估算）
                         </span>
                       </button>
                     </th>
-                    <th aria-sort="none" class="plugin-diag__num">
-                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="apply" type="button">
+                    <th aria-sort="none" class="plugin-diag__num" title="这个模块用的 CPU 时间占全部模块的多少">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="cpu" type="button">
                         <span>
-                          启动耗时
-                        </span>
-                      </button>
-                    </th>
-                    <th aria-sort="none" class="plugin-diag__num">
-                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="resources" type="button">
-                        <span>
-                          活跃资源
+                          CPU 占比
                         </span>
                       </button>
                     </th>
@@ -1893,7 +1685,9 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr data-diag-row="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
@@ -1913,17 +1707,7 @@
                         状态未知
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="12 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          4.20 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="1258291.2" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" data-diag-heap="1258291.2" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           1.2 MB
@@ -1933,11 +1717,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="0" title="4.20 ms · 12 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          &lt; 1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-err-pill">
@@ -1948,7 +1736,9 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@someone/feeds" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="@someone/feeds" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
@@ -1968,17 +1758,7 @@
                         状态未知
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="12 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          4.20 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="2202009.6" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" data-diag-heap="2202009.6" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span>
                           2.1 MB
@@ -1988,11 +1768,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="0" title="4.20 ms · 12 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          &lt; 1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-err-pill">
@@ -2003,62 +1787,9 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="agents" tabindex="0" title="打开该内置模块的设置页">
-                    <td>
-                      <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        <span class="plugin-diag__name-text">
-                          AI 代理
-                        </span>
-                        <span class="plugin-diag__id">
-                          @fuyu/agents
-                        </span>
-                        <span class="plugin-diag__kind">
-                          内置
-                        </span>
-                      </span>
-                    </td>
-                    <td>
-                      <span class="monitor-status monitor-status--ok">
-                        运行中
-                      </span>
-                    </td>
-                    <td class="plugin-diag__num" title="300 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          900 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 100%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="8808038.4" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          8.4 MB
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar monitor-bar--mem">
-                          <i style="width: 100%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num">
-                      1.20 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 2 · 监听器 4 · 服务 1 · 界面文件 0">
-                      7
-                    </td>
-                    <td class="plugin-diag__num">
-                      <span class="monitor-zero">
-                        0
-                      </span>
-                    </td>
-                    <td class="monitor-col-go">
-                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </td>
-                  </tr>
-                  <tr data-diag-row="@fuyu/weather" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="@fuyu/weather" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
@@ -2078,16 +1809,6 @@
                         状态未知
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="40 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          12.5 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 1%"></i>
-                        </span>
-                      </div>
-                    </td>
                     <td class="plugin-diag__num" data-diag-heap="5767168" title="近 1 分钟持续增长 1.8 MB">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-growth-pill" data-heap-growth="">
@@ -2102,11 +1823,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="1" title="12.5 ms · 40 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span>
+                          1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 1%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-zero">
@@ -2117,7 +1842,9 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="@someone/clock" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="@someone/clock" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
@@ -2137,17 +1864,7 @@
                         状态未知
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="12 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          4.20 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" data-diag-heap="32768" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           &lt; 0.1 MB
@@ -2157,11 +1874,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="0" title="4.20 ms · 12 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          &lt; 1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-zero">
@@ -2172,7 +1893,9 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="my-local-tool" tabindex="0" title="打开该插件的活动详情">
+                  <tr data-diag-row="my-local-tool" tabindex="0" title="打开该插件的活动详情
+启动耗时 0.40 ms
+活跃资源: 定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
                     <td>
                       <span class="plugin-diag__name">
                         <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
@@ -2189,17 +1912,7 @@
                         状态未知
                       </span>
                     </td>
-                    <td class="plugin-diag__num" title="12 次回调">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          4.20 ms
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" data-diag-heap="32768" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" data-diag-heap="32768" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           &lt; 0.1 MB
@@ -2209,11 +1922,15 @@
                         </span>
                       </div>
                     </td>
-                    <td class="plugin-diag__num">
-                      0.40 ms
-                    </td>
-                    <td class="plugin-diag__num" title="定时器 1 · 监听器 2 · 服务 0 · 界面文件 1">
-                      4
+                    <td class="plugin-diag__num" data-diag-cpu="0" title="4.20 ms · 12 次回调">
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          &lt; 1%
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       <span class="monitor-zero">
@@ -2224,37 +1941,27 @@
                       <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                     </td>
                   </tr>
-                  <tr data-diag-row="local-api" tabindex="0" title="打开该内置模块的设置页">
+                  <tr data-diag-row="@me/gadget" tabindex="0" title="打开该插件的活动详情">
                     <td>
                       <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
+                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--off"></span>
                         <span class="plugin-diag__name-text">
-                          本机接口
+                          Gadget
                         </span>
                         <span class="plugin-diag__id">
-                          @fuyu/local-api
+                          @me/gadget
                         </span>
-                        <span class="plugin-diag__kind">
-                          内置
+                        <span class="plugin-diag__kind plugin-diag__kind--plugin">
+                          插件
                         </span>
                       </span>
                     </td>
                     <td>
-                      <span class="monitor-status monitor-status--ok">
-                        运行中
+                      <span class="monitor-status monitor-status--off">
+                        已停用
                       </span>
                     </td>
-                    <td class="plugin-diag__num">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          –
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2262,60 +1969,14 @@
                       </div>
                     </td>
                     <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="monitor-col-go">
-                      <svg aria-hidden="true" class="lucide lucide-chevron-right monitor-go" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </td>
-                  </tr>
-                  <tr data-diag-row="caps-lock" tabindex="0" title="打开该内置模块的设置页">
-                    <td>
-                      <span class="plugin-diag__name">
-                        <span aria-hidden="true" class="plugin-diag__dot plugin-icon__dot--ok"></span>
-                        <span class="plugin-diag__name-text">
-                          大写锁定提示
-                        </span>
-                        <span class="plugin-diag__id">
-                          @fuyu/caps-lock
-                        </span>
-                        <span class="plugin-diag__kind">
-                          内置
-                        </span>
-                      </span>
-                    </td>
-                    <td>
-                      <span class="monitor-status monitor-status--ok">
-                        运行中
-                      </span>
-                    </td>
-                    <td class="plugin-diag__num">
                       <div class="monitor-cpu-cell">
-                        <span>
+                        <span class="monitor-zero">
                           –
                         </span>
                         <span aria-hidden="true" class="monitor-bar">
                           <i style="width: 0%"></i>
                         </span>
                       </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
-                      <div class="monitor-cpu-cell">
-                        <span class="monitor-zero">
-                          –
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -2326,11 +1987,6 @@
                   </tr>
                 </tbody>
               </table>
-            </div>
-            <div class="plugin-diag__more">
-              <button class="plugin-link" data-action="diag-show-all" type="button">
-                显示全部 35 个
-              </button>
             </div>
           </section>
           <section class="plugin-card monitor-bisect" data-bisect-phase="idle">
@@ -2358,180 +2014,192 @@
       </h2>
       <div>
         <div class="plugin-page plugin-diag">
-          <div class="monitor-hero">
-            <section class="plugin-card monitor-card app-usage" data-app-usage="ready">
-              <header class="monitor-card__head">
-                <div class="monitor-card__title-wrap">
-                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--accent">
-                    <svg aria-hidden="true" class="lucide lucide-cpu" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </span>
-                  <div class="monitor-card__titles">
-                    <h3 class="monitor-card__title">
-                      浮屿自身
-                      <span class="settings-info-hint">
-                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
-                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                        </button>
-                      </span>
-                    </h3>
-                    <span class="monitor-card__sub">
-                      主进程、UI 渲染和插件进程汇总 · 每 2 秒刷新
-                    </span>
-                  </div>
-                </div>
-                <span class="monitor-chip">
-                  4 个进程
+          <section class="plugin-card mem-core mem-core--live" data-app-usage="ready">
+            <span aria-hidden="true" class="mem-core__hud"></span>
+            <header class="mem-core__head">
+              <div class="mem-core__title-wrap">
+                <span aria-hidden="true" class="mem-core__icon">
+                  <svg aria-hidden="true" class="lucide lucide-radar" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
                 </span>
-              </header>
-              <div class="plugin-metrics monitor-kpis">
-                <div class="plugin-metric monitor-kpi" title="按一个核算。任务管理器按全部 10 个核算，相当于 0.0%。">
-                  <span>
-                    CPU（单核）
-                  </span>
-                  <b data-usage="cpu">
-                    0.0%
-                  </b>
-                </div>
-                <div class="plugin-metric monitor-kpi" title="每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
-                  <span>
-                    内存
-                  </span>
-                  <b data-usage="memory">
-                    340.0 MB
-                  </b>
-                </div>
-              </div>
-              <div aria-hidden="true" class="app-usage__bar">
-                <i class="app-usage__seg app-usage__seg--main" style="width: 11.7647%"></i>
-                <i class="app-usage__seg app-usage__seg--webview" style="width: 70.5882%"></i>
-                <i class="app-usage__seg app-usage__seg--other" style="width: 17.6471%"></i>
-              </div>
-              <div class="app-usage__groups">
-                <div class="app-usage__row" data-usage-group="main">
-                  <span class="app-usage__name">
-                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--main"></i>
-                    <span class="app-usage__name-text">
-                      主进程
+                <div class="mem-core__titles">
+                  <h3 class="mem-core__title">
+                    浮屿占用
+                    <span class="settings-info-hint">
+                      <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
                     </span>
-                  </span>
-                  <span class="app-usage__count">
-                    1 个进程
-                  </span>
-                  <span class="app-usage__num">
-                    0.0%
-                  </span>
-                  <span class="app-usage__num app-usage__mem">
-                    40.0 MB
-                    <em class="app-usage__pct">
-                      12
-                      %
-                    </em>
-                  </span>
-                </div>
-                <div class="app-usage__row" data-usage-group="webview">
-                  <span class="app-usage__name">
-                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--webview"></i>
-                    <span class="app-usage__name-text">
-                      UI 渲染（WebView2）
-                    </span>
-                  </span>
-                  <span class="app-usage__count">
-                    2 个进程
-                  </span>
-                  <span class="app-usage__num">
-                    0.0%
-                  </span>
-                  <span class="app-usage__num app-usage__mem">
-                    240.0 MB
-                    <em class="app-usage__pct">
-                      71
-                      %
-                    </em>
-                  </span>
-                </div>
-                <div class="app-usage__row" data-usage-group="other">
-                  <span class="app-usage__name">
-                    <i aria-hidden="true" class="app-usage__swatch app-usage__seg--other"></i>
-                    <span class="app-usage__name-text">
-                      插件和其他
-                    </span>
-                  </span>
-                  <span class="app-usage__count">
-                    1 个进程
-                  </span>
-                  <span class="app-usage__num">
-                    0.0%
-                  </span>
-                  <span class="app-usage__num app-usage__mem">
-                    60.0 MB
-                    <em class="app-usage__pct">
-                      18
-                      %
-                    </em>
+                  </h3>
+                  <span class="mem-core__sub">
+                    主程序 + 插件引擎 · 每 2 秒刷新
                   </span>
                 </div>
               </div>
-            </section>
-            <section class="plugin-card monitor-card monitor-process" data-process="off">
-              <header class="monitor-card__head">
-                <div class="monitor-card__title-wrap">
-                  <span aria-hidden="true" class="monitor-card__icon monitor-card__icon--off">
-                    <svg aria-hidden="true" class="lucide lucide-server" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </span>
-                  <div class="monitor-card__titles">
-                    <h3 class="monitor-card__title">
-                      插件进程
-                    </h3>
-                    <span class="monitor-card__sub">
-                      你装的插件都跑在这个进程里
+              <span class="mem-core__live mem-core__live--on" data-live="on">
+                <i aria-hidden="true"></i>
+                实时
+              </span>
+            </header>
+            <div class="mem-verdict mem-verdict--normal" data-memory-level="normal" role="status">
+              <span aria-hidden="true" class="mem-verdict__icon">
+                <svg aria-hidden="true" class="lucide lucide-circle-check" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+              </span>
+              <div class="mem-verdict__text">
+                <b class="mem-verdict__title">
+                  占用正常
+                </b>
+                <span class="mem-verdict__note">
+                  和正式版平时差不多，不用管它。
+                </span>
+              </div>
+            </div>
+            <div class="mem-core__body">
+              <div class="mem-core__gauge">
+                <div class="mem-reactor mem-reactor--live mem-reactor--normal" data-gauge="16.7">
+                  <span aria-hidden="true" class="mem-reactor__glow"></span>
+                  <svg aria-hidden="true" class="mem-reactor__svg" viewBox="0 0 196 196">
+                    <g class="mem-reactor__spin">
+                      <circle class="mem-reactor__ticks" cx="98" cy="98" r="93" style="stroke-dasharray: 1.2, 6.9"></circle>
+                      <circle class="mem-reactor__comet" cx="98" cy="98" r="93" style="stroke-dasharray: 93.5, 584.3"></circle>
+                    </g>
+                    <g transform="rotate(135 98 98)">
+                      <circle class="mem-reactor__zone mem-reactor__zone--normal" cx="98" cy="98" r="80" style="stroke-dasharray: 121.7, 502.7; stroke-dashoffset: -2"></circle>
+                      <circle class="mem-reactor__zone mem-reactor__zone--high" cx="98" cy="98" r="80" style="stroke-dasharray: 121.7, 502.7; stroke-dashoffset: -127.7"></circle>
+                      <circle class="mem-reactor__zone mem-reactor__zone--veryHigh" cx="98" cy="98" r="80" style="stroke-dasharray: 121.7, 502.7; stroke-dashoffset: -253.3"></circle>
+                      <circle class="mem-reactor__arc" cx="98" cy="98" data-arc="gauge" r="80" style="stroke-dasharray: 62.8, 502.7"></circle>
+                    </g>
+                  </svg>
+                  <div class="mem-reactor__core">
+                    <span class="mem-reactor__label">
+                      内存
+                    </span>
+                    <b class="mem-reactor__value" data-usage="memory" title="主程序和插件引擎的私有工作集加起来，和任务管理器「内存」一栏同一个口径。">
+                      100.0
+                      <small>
+                        MB
+                      </small>
+                    </b>
+                    <span class="mem-reactor__load" title="按一个核算，100% 是占满一个核。任务管理器按全部 10 个核算，相当于 0.0%。">
+                      CPU
+                      <b data-usage="cpu">
+                        0.0%
+                      </b>
                     </span>
                   </div>
                 </div>
-                <div class="monitor-process__badges">
-                  <span class="plugin-diag__state plugin-diag__state--off">
-                    已停用
+                <div class="mem-split" data-memory-split="">
+                  <span aria-hidden="true" class="mem-split__bar">
+                    <i class="mem-split__part--main" style="width: 40%"></i>
+                    <i class="mem-split__part--engine" style="width: 60%"></i>
+                  </span>
+                  <span class="mem-split__legend">
+                    <span>
+                      <i aria-hidden="true" class="mem-split__dot mem-split__part--main"></i>
+                      主程序
+                      40%
+                    </span>
+                    <span>
+                      <i aria-hidden="true" class="mem-split__dot mem-split__part--engine"></i>
+                      插件引擎
+                      60%
+                    </span>
                   </span>
                 </div>
-              </header>
-              <p class="plugin-diag__status">
-                插件功能被启动参数关掉了，这次没有插件进程。
-              </p>
-              <div aria-label="模块状态概览" class="monitor-health" role="group">
-                <button class="monitor-health__stat monitor-health__stat--active" type="button">
-                  <span>
-                    运行中
-                  </span>
-                  <b class="monitor-health__val--ok">
-                    28
-                  </b>
-                </button>
-                <button class="monitor-health__stat" type="button">
-                  <span>
-                    已装插件
-                  </span>
-                  <b>
-                    0
-                  </b>
-                </button>
-                <button class="monitor-health__stat" type="button">
-                  <span>
-                    内置模块
-                  </span>
-                  <b>
-                    29
-                  </b>
-                </button>
-                <button class="monitor-health__stat" type="button">
-                  <span>
-                    异常
-                  </span>
-                  <b>
-                    0
-                  </b>
-                </button>
               </div>
-            </section>
-          </div>
+              <div class="mem-core__telemetry">
+                <figure class="mem-spark" data-history="3" data-memory-trend="steady">
+                  <figcaption class="mem-spark__head">
+                    <span class="mem-spark__title">
+                      最近 2 分钟
+                    </span>
+                    <span class="mem-spark__trend mem-spark__trend--steady">
+                      平稳
+                    </span>
+                    <span class="mem-spark__range">
+                      最低 100.0 MB · 最高 100.0 MB
+                    </span>
+                  </figcaption>
+                  <div aria-label="最近 2 分钟的内存走势，现在 100.0 MB，平稳" class="mem-spark__plot" role="img">
+                    <span aria-hidden="true" class="mem-spark__grid"></span>
+                    <span aria-hidden="true" class="mem-spark__normal" style="top: 13.0435%">
+                      <em>
+                        正常上限
+                      </em>
+                    </span>
+                    <span aria-hidden="true" class="mem-spark__sweep"></span>
+                    <svg aria-hidden="true" class="mem-spark__svg" preserveAspectRatio="none" viewBox="0 0 320 92">
+                      <defs>
+                        <linearGradient id="mem-spark-fill" x1="0" x2="0" y1="0" y2="1">
+                          <stop class="mem-spark__stop-top" offset="0"></stop>
+                          <stop class="mem-spark__stop-bottom" offset="1"></stop>
+                        </linearGradient>
+                      </defs>
+                      <path class="mem-spark__area" d="M309.2 52 L314.6 52 L320 52 L320 92 L309.2 92 Z" fill="url(#mem-spark-fill)"></path>
+                      <path class="mem-spark__line" d="M309.2 52 L314.6 52 L320 52" vector-effect="non-scaling-stroke"></path>
+                    </svg>
+                    <span aria-hidden="true" class="mem-spark__head-dot" style="left: 100%; top: 56.5217%">
+                      <i class="mem-spark__ping"></i>
+                    </span>
+                  </div>
+                </figure>
+                <div class="mem-core__tiles">
+                  <div class="mem-tile mem-tile--main" data-usage-group="main">
+                    <div class="mem-tile__head">
+                      <span aria-hidden="true" class="mem-tile__icon">
+                        <svg aria-hidden="true" class="lucide lucide-app-window" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </span>
+                      <span class="mem-tile__name">
+                        主程序
+                      </span>
+                    </div>
+                    <div class="mem-tile__figures">
+                      <b class="mem-tile__value" data-usage="main">
+                        40.0 MB
+                      </b>
+                      <span class="mem-tile__cpu">
+                        CPU
+                        0.0%
+                      </span>
+                    </div>
+                    <span aria-hidden="true" class="mem-tile__share">
+                      <i style="width: 40%"></i>
+                    </span>
+                    <p class="mem-tile__note">
+                      窗口、快捷键、剪贴板这些功能
+                    </p>
+                  </div>
+                  <div class="mem-tile mem-tile--engine mem-tile--off" data-process="off" data-usage-group="engine">
+                    <div class="mem-tile__head">
+                      <span aria-hidden="true" class="mem-tile__icon">
+                        <svg aria-hidden="true" class="lucide lucide-puzzle" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </span>
+                      <span class="mem-tile__name">
+                        插件引擎
+                      </span>
+                      <span class="mem-tile__state mem-tile__state--off">
+                        已停用
+                      </span>
+                    </div>
+                    <div class="mem-tile__figures">
+                      <b class="mem-tile__value" data-usage="engine">
+                        60.0 MB
+                      </b>
+                      <span class="mem-tile__cpu">
+                        CPU
+                        0.0%
+                      </span>
+                    </div>
+                    <span aria-hidden="true" class="mem-tile__share">
+                      <i style="width: 60%"></i>
+                    </span>
+                    <p class="mem-tile__note">
+                      插件功能被启动参数关掉了，这次没有插件进程。
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
           <section class="plugin-card monitor-modules">
             <header class="monitor-modules__head">
               <div class="monitor-card__title-wrap">
@@ -2540,7 +2208,7 @@
                 </span>
                 <div class="monitor-card__titles">
                   <h3 class="monitor-card__title">
-                    模块监控
+                    各模块占用
                     <span class="settings-info-hint">
                       <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
                         <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -2548,20 +2216,12 @@
                     </span>
                   </h3>
                   <span class="monitor-card__sub">
-                    已装 0 个插件 · 29 个内置模块
+                    已装 0 个插件 · 29 个内置模块 · 点一行看详情
                   </span>
                 </div>
               </div>
               <div class="monitor-toolbar">
                 <div aria-label="筛选" class="monitor-filters" role="tablist">
-                  <button aria-selected="true" class="monitor-filter monitor-filter--active" data-monitor-filter="all" role="tab" type="button">
-                    <span>
-                      全部
-                    </span>
-                    <span class="monitor-filter__count">
-                      29
-                    </span>
-                  </button>
                   <button aria-selected="false" class="monitor-filter" data-monitor-filter="plugins" role="tab" type="button">
                     <span>
                       已装插件
@@ -2586,6 +2246,14 @@
                       0
                     </span>
                   </button>
+                  <button aria-selected="true" class="monitor-filter monitor-filter--active" data-monitor-filter="all" role="tab" type="button">
+                    <span>
+                      全部
+                    </span>
+                    <span class="monitor-filter__count">
+                      29
+                    </span>
+                  </button>
                 </div>
                 <label class="plugin-search monitor-search">
                   <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -2607,31 +2275,17 @@
                     <th>
                       状态
                     </th>
-                    <th aria-sort="none" class="plugin-diag__num">
-                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="cpu" type="button">
-                        <span>
-                          CPU
-                        </span>
-                      </button>
-                    </th>
-                    <th aria-sort="none" class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <th aria-sort="none" class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <button class="monitor-sort monitor-sort--right" data-monitor-sort="memory" type="button">
                         <span>
-                          JS 堆（近似）
+                          内存（估算）
                         </span>
                       </button>
                     </th>
-                    <th aria-sort="none" class="plugin-diag__num">
-                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="apply" type="button">
+                    <th aria-sort="none" class="plugin-diag__num" title="这个模块用的 CPU 时间占全部模块的多少">
+                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="cpu" type="button">
                         <span>
-                          启动耗时
-                        </span>
-                      </button>
-                    </th>
-                    <th aria-sort="none" class="plugin-diag__num">
-                      <button class="monitor-sort monitor-sort--right" data-monitor-sort="resources" type="button">
-                        <span>
-                          活跃资源
+                          CPU 占比
                         </span>
                       </button>
                     </th>
@@ -2666,17 +2320,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          –
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2684,10 +2328,14 @@
                       </div>
                     </td>
                     <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -2716,17 +2364,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          –
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2734,10 +2372,14 @@
                       </div>
                     </td>
                     <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -2766,17 +2408,7 @@
                         已停用
                       </span>
                     </td>
-                    <td class="plugin-diag__num">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          –
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2784,10 +2416,14 @@
                       </div>
                     </td>
                     <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -2816,17 +2452,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          –
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2834,10 +2460,14 @@
                       </div>
                     </td>
                     <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -2866,17 +2496,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          –
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2884,10 +2504,14 @@
                       </div>
                     </td>
                     <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -2916,17 +2540,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          –
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2934,10 +2548,14 @@
                       </div>
                     </td>
                     <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -2966,17 +2584,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          –
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -2984,10 +2592,14 @@
                       </div>
                     </td>
                     <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –
@@ -3016,17 +2628,7 @@
                         运行中
                       </span>
                     </td>
-                    <td class="plugin-diag__num">
-                      <div class="monitor-cpu-cell">
-                        <span>
-                          –
-                        </span>
-                        <span aria-hidden="true" class="monitor-bar">
-                          <i style="width: 0%"></i>
-                        </span>
-                      </div>
-                    </td>
-                    <td class="plugin-diag__num" title="V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大">
+                    <td class="plugin-diag__num" title="插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大">
                       <div class="monitor-cpu-cell">
                         <span class="monitor-zero">
                           –
@@ -3034,10 +2636,14 @@
                       </div>
                     </td>
                     <td class="plugin-diag__num">
-                      –
-                    </td>
-                    <td class="plugin-diag__num">
-                      –
+                      <div class="monitor-cpu-cell">
+                        <span class="monitor-zero">
+                          –
+                        </span>
+                        <span aria-hidden="true" class="monitor-bar">
+                          <i style="width: 0%"></i>
+                        </span>
+                      </div>
                     </td>
                     <td class="plugin-diag__num">
                       –

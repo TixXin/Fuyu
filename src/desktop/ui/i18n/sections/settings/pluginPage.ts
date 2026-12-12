@@ -294,25 +294,21 @@ export type SettingsPluginPageText = {
     removing: string;
   };
   diagnostics: {
-    process: string;
-    processNote: string;
+    engine: string;
+    engineNote: string;
     states: { connecting: string; open: string; reconnecting: string; failed: string; closed: string };
     processDetail: (pid: number, node: string) => string;
     hostOff: string;
-    heapLabel: string;
-    heapShare: (used: string, total: string) => string;
-    heapBreakdown: (used: string, external: string, total: string) => string;
+    heapInside: (js: string, external: string | null) => string;
+    details: string;
+    hideDetails: string;
+    cpuCol: string;
+    cpuColTitle: string;
+    cpuTiny: string;
     heapCol: string;
     heapColTitle: string;
     heapTiny: string;
     heapDeltaTitle: (delta: string) => string;
-    health: {
-      label: string;
-      running: string;
-      plugins: string;
-      builtins: string;
-      issues: string;
-    };
     bisectTitle: string;
     bisectIntro: string;
     bisectStart: string;
@@ -332,20 +328,31 @@ export type SettingsPluginPageText = {
     openBuiltinTitle: string;
     resourceBreakdown: (timers: number, listeners: number, services: number, clients: number) => string;
     footnote: string;
-    marketSource: (name: string, time: string) => string;
     self: {
       title: string;
       note: string;
+      live: string;
+      paused: string;
       cpu: string;
       cpuTitle: (cores: number, wholeMachine: string) => string;
+      verdict: Record<"normal" | "high" | "veryHigh", string>;
+      verdictNote: Record<"normal" | "high" | "veryHigh", string>;
+      devNote: string;
+      openHeaviest: (name: string) => string;
+      restart: string;
+      findCulprit: string;
+      normalLine: string;
       memory: string;
       memoryTitle: string;
       memoryTitleMac: string;
       measuring: string;
       unavailable: string;
-      groups: Record<"main" | "webview" | "other", string>;
-      webviewMac: string;
-      processes: (count: number) => string;
+      main: string;
+      mainNote: string;
+      history: string;
+      range: (low: string, high: string) => string;
+      trend: Record<"steady" | "rising" | "falling" | "wavy", string>;
+      chartLabel: (now: string, trend: string) => string;
       reference: string;
       referenceMac: string;
     };
@@ -374,7 +381,7 @@ export const zhCN: SettingsPluginPageText = {
     teamSources: "团队源…",
     checkUpdates: "检查插件更新",
     checkingUpdates: "正在检查…",
-    diagnostics: "插件监控",
+    diagnostics: "内存监控",
     openFolder: "打开插件文件夹",
     devDocs: "插件开发文档",
   },
@@ -466,8 +473,8 @@ export const zhCN: SettingsPluginPageText = {
   notes: {
     paused: (errors, seconds) => `${seconds} 秒内出错 ${errors} 次，先停到下次启动浮屿`,
     waitingOff: (name) => `要用「${name}」，但它现在关着`,
-    waitingStarting: (name) => `在等「${name}」准备好，一般几秒就好。一直这样的话，重启浮屿试试，或到插件监控里看看「${name}」怎么了`,
-    waitingDown: (name) => `「${name}」出错停下了，这个插件只能等着。重启浮屿会重新启动它，原因在插件监控里`,
+    waitingStarting: (name) => `在等「${name}」准备好，一般几秒就好。一直这样的话，重启浮屿试试，或到内存监控里看看「${name}」怎么了`,
+    waitingDown: (name) => `「${name}」出错停下了，这个插件只能等着。重启浮屿会重新启动它，原因在内存监控里`,
     waitingNobody: "要用另一个插件提供的功能，现在还没有插件提供它",
     requires: (plugins) => `缺 ${plugins}`,
     requiresItem: (id, range, found, off) => (off ? `${id}（关着）` : found ? `${id} ${range}（装的是 ${found}）` : `${id} ${range}`),
@@ -495,7 +502,7 @@ export const zhCN: SettingsPluginPageText = {
     review: "查看",
     reviewUpdate: "看看再更新",
     turnOn: (name) => `打开「${name}」`,
-    diagnostics: "查看插件监控",
+    diagnostics: "查看内存监控",
     uninstall: "卸载…",
     remove: "从浮屿移除…",
     settings: "设置",
@@ -515,7 +522,7 @@ export const zhCN: SettingsPluginPageText = {
     failed: "读不到开发日志",
   },
   banners: {
-    viewDiagnostics: "查看插件监控",
+    viewDiagnostics: "查看内存监控",
     runtimeDownloading: "正在准备插件运行环境",
     runtimeDownloadingBody: "这台电脑上没有合适的 Node.js，浮屿把它下载到自己的数据目录，只下一次。下完插件会自动启动。",
     runtimeSize: (downloaded, total) => `${downloaded} / ${total} MB`,
@@ -683,31 +690,27 @@ export const zhCN: SettingsPluginPageText = {
     removing: "正在移除…",
   },
   diagnostics: {
-    process: "插件进程",
-    processNote: "你装的插件都跑在这个进程里",
+    engine: "插件引擎",
+    engineNote: "插件和内置模块的后台都跑在这里",
     states: { connecting: "正在连接", open: "正常运行", reconnecting: "重连中", failed: "连不上", closed: "已断开" },
     processDetail: (pid, node) => `进程 ${pid} · Node ${node}`,
     hostOff: "插件功能被启动参数关掉了，这次没有插件进程。",
-    heapLabel: "JS 堆与堆外内存",
-    heapShare: (used, total) => `JS 堆 ${used} / 常驻 ${total}`,
-    heapBreakdown: (used, external, total) => `JS 堆 ${used} · 堆外 ${external} / 常驻 ${total}`,
-    heapCol: "JS 堆（近似）",
-    heapColTitle: "V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大",
+    heapInside: (js, external) => (external ? `其中 JS 数据 ${js}，堆外数据 ${external}` : `其中 JS 数据 ${js}`),
+    details: "详细信息",
+    hideDetails: "收起详细信息",
+    cpuCol: "CPU 占比",
+    cpuColTitle: "这个模块用的 CPU 时间占全部模块的多少",
+    cpuTiny: "< 1%",
+    heapCol: "内存（估算）",
+    heapColTitle: "插件自己的数据占的内存，抽样估算。不含插件引擎本身和界面显示，所以加起来比插件引擎那块小；很小的插件误差大",
     heapTiny: "< 0.1 MB",
     heapDeltaTitle: (delta) => `近 1 分钟持续增长 ${delta}`,
-    health: {
-      label: "模块状态概览",
-      running: "运行中",
-      plugins: "已装插件",
-      builtins: "内置模块",
-      issues: "异常",
-    },
     bisectTitle: "找出出问题的插件",
     bisectIntro: "不知道是哪个插件让浮屿变卡或出错？每步临时停用一半，几步就能找到，不改你的设置。",
     bisectStart: "开始排查",
     bisectNone: "装了插件才能排查。",
-    allModules: "模块监控",
-    allModulesMeta: (plugins, builtins) => `已装 ${plugins} 个插件 · ${builtins} 个内置模块`,
+    allModules: "各模块占用",
+    allModulesMeta: (plugins, builtins) => `已装 ${plugins} 个插件 · ${builtins} 个内置模块 · 点一行看详情`,
     filters: { all: "全部", plugins: "已装插件", builtins: "内置模块", issues: "异常" },
     searchPlaceholder: "搜索模块名称或 ID…",
     noMatches: "没有匹配的模块。",
@@ -720,23 +723,38 @@ export const zhCN: SettingsPluginPageText = {
     openPluginTitle: "打开该插件的活动详情",
     openBuiltinTitle: "打开该内置模块的设置页",
     resourceBreakdown: (timers, listeners, services, clients) => `定时器 ${timers} · 监听器 ${listeners} · 服务 ${services} · 界面文件 ${clients}`,
-    footnote: "CPU 为登记回调的同步近似值；JS 堆为 V8 采样到的存活堆近似值（不含 Buffer 堆外内存与界面渲染占用）。点一行打开那个插件；内置模块的开关在各自的设置页。",
-    marketSource: (name, time) => `插件市场最近一次下载走的是 ${name}（${time}）。连不上 GitHub 时会自动换镜像，校验照旧。`,
+    footnote: "CPU 占比按各模块登记的回调用时算；内存是 V8 抽样估算的插件自身数据，不含插件引擎本身和界面显示。点插件行打开它的运行情况；内置模块的开关在各自的设置页。",
     self: {
-      title: "浮屿自身",
-      note: "主进程、UI 渲染和插件进程汇总 · 每 2 秒刷新",
-      cpu: "CPU（单核）",
-      cpuTitle: (cores, wholeMachine) => `按一个核算。任务管理器按全部 ${cores} 个核算，相当于 ${wholeMachine}。`,
+      title: "浮屿占用",
+      note: "主程序 + 插件引擎 · 每 2 秒刷新",
+      live: "实时",
+      paused: "暂停",
+      cpu: "CPU",
+      cpuTitle: (cores, wholeMachine) => `按一个核算，100% 是占满一个核。任务管理器按全部 ${cores} 个核算，相当于 ${wholeMachine}。`,
+      verdict: { normal: "占用正常", high: "占用偏高", veryHigh: "占用明显偏高" },
+      verdictNote: {
+        normal: "和正式版平时差不多，不用管它。",
+        high: "比平时高一些，可以看看下面哪个插件占得多。",
+        veryHigh: "比平时高很多。可以停用最占内存的插件，或者重启浮屿。",
+      },
+      devNote: "这是开发版，占用比正式版大得多，这个判断仅供参考。",
+      openHeaviest: (name) => `查看「${name}」`,
+      restart: "重启浮屿",
+      findCulprit: "找出问题插件",
+      normalLine: "正常上限",
       memory: "内存",
-      memoryTitle: "每个进程的私有工作集加起来，和任务管理器「内存」一栏同一个口径。",
-      memoryTitleMac: "每个进程的 phys_footprint 加起来，和活动监视器「内存」一栏同一个口径。",
+      memoryTitle: "主程序和插件引擎的私有工作集加起来，和任务管理器「内存」一栏同一个口径。",
+      memoryTitleMac: "主程序和插件引擎的 phys_footprint 加起来，和活动监视器「内存」一栏同一个口径。",
       measuring: "正在测",
       unavailable: "读不到浮屿的进程信息。",
-      groups: { main: "主进程", webview: "UI 渲染（WebView2）", other: "插件和其他" },
-      webviewMac: "UI 渲染（WebKit）",
-      processes: (count) => `${count} 个进程`,
-      reference: "参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个 UI 渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。",
-      referenceMac: "参考：Mac 正式包收起闲置、设置窗口关着时，整棵进程树内存约 360 MB（2026-11 实测，含插件宿主和 WebKit 的页面、GPU 进程）。现在设置窗口开着，多一个 UI 渲染进程。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。",
+      main: "主程序",
+      mainNote: "窗口、快捷键、剪贴板这些功能",
+      history: "最近 2 分钟",
+      range: (low, high) => `最低 ${low} · 最高 ${high}`,
+      trend: { steady: "平稳", rising: "持续上涨", falling: "回落", wavy: "有波动" },
+      chartLabel: (now, trend) => `最近 2 分钟的内存走势，现在 ${now}，${trend}`,
+      reference: "这里算的是浮屿主程序和插件引擎。界面显示交给系统的网页组件，不算在内，所以会比任务管理器里浮屿那一组小。参考：Windows 正式包主程序一般 35–65 MB，插件引擎几十 MB，装的插件越多越大；开发版会大得多。明显更高或者一直在涨，看下面哪个模块占得多，或者重启浮屿。",
+      referenceMac: "这里算的是浮屿主程序和插件引擎。界面显示交给系统的 WebKit 组件，不算在内，所以会比活动监视器里浮屿那几项加起来小。参考：Mac 正式包主程序约 90 MB，插件引擎几十 MB，装的插件越多越大；开发版会大得多。明显更高或者一直在涨，看下面哪个模块占得多，或者重启浮屿。",
     },
   },
   hub: {
@@ -763,7 +781,7 @@ export const en: SettingsPluginPageText = {
     teamSources: "Team sources…",
     checkUpdates: "Check for plugin updates",
     checkingUpdates: "Checking…",
-    diagnostics: "Plugin monitor",
+    diagnostics: "Memory monitor",
     openFolder: "Open plugins folder",
     devDocs: "Plugin developer docs",
   },
@@ -855,8 +873,8 @@ export const en: SettingsPluginPageText = {
   notes: {
     paused: (errors, seconds) => `${errors} errors within ${seconds} s; paused until Fuyu restarts`,
     waitingOff: (name) => `Needs ${name}, which is turned off`,
-    waitingStarting: (name) => `Waiting for ${name} to be ready, usually a few seconds. If it stays like this, restart Fuyu or check ${name} in Plugin monitor`,
-    waitingDown: (name) => `${name} stopped after an error, so this plugin is waiting. Restarting Fuyu starts it again; Plugin monitor shows why`,
+    waitingStarting: (name) => `Waiting for ${name} to be ready, usually a few seconds. If it stays like this, restart Fuyu or check ${name} in Memory monitor`,
+    waitingDown: (name) => `${name} stopped after an error, so this plugin is waiting. Restarting Fuyu starts it again; Memory monitor shows why`,
     waitingNobody: "Needs a feature from another plugin, and no plugin offers it yet",
     requires: (plugins) => `Needs ${plugins}`,
     requiresItem: (id, range, found, off) => (off ? `${id} (turned off)` : found ? `${id} ${range} (${found} is installed)` : `${id} ${range}`),
@@ -884,7 +902,7 @@ export const en: SettingsPluginPageText = {
     review: "Review",
     reviewUpdate: "Review update",
     turnOn: (name) => `Turn on ${name}`,
-    diagnostics: "Plugin monitor",
+    diagnostics: "Memory monitor",
     uninstall: "Uninstall…",
     remove: "Remove from Fuyu…",
     settings: "Settings",
@@ -904,7 +922,7 @@ export const en: SettingsPluginPageText = {
     failed: "Couldn't read the development log",
   },
   banners: {
-    viewDiagnostics: "View plugin monitor",
+    viewDiagnostics: "View memory monitor",
     runtimeDownloading: "Setting up the plugin runtime",
     runtimeDownloadingBody: "No suitable Node.js on this computer. Fuyu downloads one into its own data folder, just once. Plugins start automatically when it's done.",
     runtimeSize: (downloaded, total) => `${downloaded} / ${total} MB`,
@@ -1072,31 +1090,27 @@ export const en: SettingsPluginPageText = {
     removing: "Removing…",
   },
   diagnostics: {
-    process: "Plugin process",
-    processNote: "All your plugins run in this process",
+    engine: "Plugin engine",
+    engineNote: "Plugins and built-in modules run their background work here",
     states: { connecting: "Connecting", open: "Running", reconnecting: "Reconnecting", failed: "Can't connect", closed: "Disconnected" },
     processDetail: (pid, node) => `Process ${pid} · Node ${node}`,
     hostOff: "Plugins are turned off by a launch option, so there's no plugin process this time.",
-    heapLabel: "JS heap & off-heap",
-    heapShare: (used, total) => `JS heap ${used} / RSS ${total}`,
-    heapBreakdown: (used, external, total) => `JS heap ${used} · Off-heap ${external} / RSS ${total}`,
-    heapCol: "JS heap (approx.)",
-    heapColTitle: "Approximate live V8 JS heap from allocation sampling (every 64 KB), attributed to where objects were allocated; excludes off-heap Buffers and UI rendering, and small plugins have large sampling error",
+    heapInside: (js, external) => (external ? `JS data ${js}, off-heap data ${external}` : `JS data ${js}`),
+    details: "Details",
+    hideDetails: "Hide details",
+    cpuCol: "CPU share",
+    cpuColTitle: "How much of all modules' CPU time this module used",
+    cpuTiny: "< 1%",
+    heapCol: "Memory (est.)",
+    heapColTitle: "Memory held by the plugin's own data, estimated by sampling. It leaves out the plugin engine itself and the interface, so these add up to less than the plugin engine; small plugins have large error",
     heapTiny: "< 0.1 MB",
     heapDeltaTitle: (delta) => `Grew by ${delta} over the last minute`,
-    health: {
-      label: "Module overview",
-      running: "Running",
-      plugins: "Plugins",
-      builtins: "Built-ins",
-      issues: "Issues",
-    },
     bisectTitle: "Find a misbehaving plugin",
     bisectIntro: "Not sure which plugin slows Fuyu down? Turn off half at a time to find it in a few steps. Your settings stay as they are.",
     bisectStart: "Start",
     bisectNone: "Install a plugin first to troubleshoot.",
-    allModules: "Module monitor",
-    allModulesMeta: (plugins, builtins) => `${plugins} plugins · ${builtins} built-in modules`,
+    allModules: "Usage by module",
+    allModulesMeta: (plugins, builtins) => `${plugins} plugins · ${builtins} built-in modules · click a row for details`,
     filters: { all: "All", plugins: "Plugins", builtins: "Built-ins", issues: "Issues" },
     searchPlaceholder: "Search module name or ID…",
     noMatches: "No matching modules.",
@@ -1109,23 +1123,38 @@ export const en: SettingsPluginPageText = {
     openPluginTitle: "Open this plugin's activity details",
     openBuiltinTitle: "Open this built-in module's settings",
     resourceBreakdown: (timers, listeners, services, clients) => `Timers ${timers} · Listeners ${listeners} · Services ${services} · UI files ${clients}`,
-    footnote: "CPU is approximate (synchronous registered callbacks only); JS heap is an approximate V8 live allocation sample (excludes off-heap Buffers and UI rendering). Click a row to open that plugin; built-in modules are switched on their own settings pages.",
-    marketSource: (name, time) => `The plugin market last downloaded through ${name} (${time}). When GitHub can't be reached it switches to a mirror; everything is still verified.`,
+    footnote: "CPU share is based on the time each module's registered callbacks take; memory is a V8 sampling estimate of the plugin's own data and leaves out the plugin engine itself and the interface. Click a plugin row to open its activity; built-in modules are switched on their own settings pages.",
     self: {
-      title: "Fuyu itself",
-      note: "Main process, UI rendering and plugins together · refreshed every 2s",
-      cpu: "CPU (one core)",
-      cpuTitle: (cores, wholeMachine) => `Counted against one core. Task Manager counts all ${cores} cores, which makes this ${wholeMachine}.`,
+      title: "Fuyu's footprint",
+      note: "Main program + plugin engine · every 2s",
+      live: "Live",
+      paused: "Paused",
+      cpu: "CPU",
+      cpuTitle: (cores, wholeMachine) => `Counted against one core: 100% means one core fully busy. Task Manager counts all ${cores} cores, which makes this ${wholeMachine}.`,
+      verdict: { normal: "Normal", high: "A bit high", veryHigh: "Much higher than usual" },
+      verdictNote: {
+        normal: "About what the release build usually uses. Nothing to do.",
+        high: "Higher than usual. See which plugin below uses the most.",
+        veryHigh: "Much higher than usual. Turn off the plugin that uses the most, or restart Fuyu.",
+      },
+      devNote: "This is a dev build, which uses far more than the release, so take this as a rough guide.",
+      openHeaviest: (name) => `View ${name}`,
+      restart: "Restart Fuyu",
+      findCulprit: "Find the culprit",
+      normalLine: "Normal limit",
       memory: "Memory",
-      memoryTitle: "Each process's private working set added up; the same measure as Task Manager's Memory column.",
-      memoryTitleMac: "Each process's phys_footprint added up; the same measure as Activity Monitor's Memory column.",
+      memoryTitle: "The main program's and plugin engine's private working sets added up; the same measure as Task Manager's Memory column.",
+      memoryTitleMac: "The main program's and plugin engine's phys_footprint added up; the same measure as Activity Monitor's Memory column.",
       measuring: "Measuring",
       unavailable: "Couldn't read Fuyu's processes.",
-      groups: { main: "Main process", webview: "UI rendering (WebView2)", other: "Plugins and others" },
-      webviewMac: "UI rendering (WebKit)",
-      processes: (count) => (count === 1 ? "1 process" : `${count} processes`),
-      reference: "For comparison: the Windows release, collapsed and idle with Settings closed, uses about 6% CPU (one core) and around 430 MB for the whole process tree (measured December 2026, plugin host included). Settings being open adds a UI rendering process, usually 5% CPU and 100-odd MB more. If it is much higher or keeps growing, look for the plugin that uses the most below, or restart Fuyu.",
-      referenceMac: "For comparison: the Mac release, collapsed and idle with Settings closed, uses around 360 MB for the whole process tree (measured November 2026, plugin host and the WebKit page and GPU processes included). Settings being open adds a UI rendering process. If it is much higher or keeps growing, look for the plugin that uses the most below, or restart Fuyu.",
+      main: "Main program",
+      mainNote: "Windows, shortcuts, clipboard and the like",
+      history: "Last 2 minutes",
+      range: (low, high) => `Low ${low} · High ${high}`,
+      trend: { steady: "Steady", rising: "Climbing", falling: "Coming down", wavy: "Up and down" },
+      chartLabel: (now, trend) => `Memory over the last 2 minutes, now ${now}, ${trend.toLowerCase()}`,
+      reference: "This counts Fuyu's main program and plugin engine. Drawing the interface is left to the system's web component and isn't counted, so it reads lower than Fuyu's group in Task Manager. For comparison: in the Windows release the main program usually takes 35–65 MB and the plugin engine a few dozen MB, more with more plugins; dev builds take much more. If it is much higher or keeps growing, look for the module that uses the most below, or restart Fuyu.",
+      referenceMac: "This counts Fuyu's main program and plugin engine. Drawing the interface is left to the system's WebKit component and isn't counted, so it reads lower than Fuyu's entries in Activity Monitor added up. For comparison: in the Mac release the main program takes about 90 MB and the plugin engine a few dozen MB, more with more plugins; dev builds take much more. If it is much higher or keeps growing, look for the module that uses the most below, or restart Fuyu.",
     },
   },
   hub: {

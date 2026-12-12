@@ -1,6 +1,6 @@
 ---
 name: fuyu-memory
-description: ALWAYS invoke BEFORE adding something to Fuyu that stays resident - a new WebView window or one that is kept hidden instead of destroyed, a background thread or poll loop, a setInterval that keeps running while its window is hidden, a high-frequency emit, a long-lived child process, or a cache with no cap - including a small change to how an existing window is hidden or destroyed. Also ALWAYS invoke BEFORE measuring or explaining Fuyu's memory use or judging whether a number is normal. Do NOT invoke for CPU-only tuning of a one-off action, promo videos, or the website. 触发：内存占用高、内存涨、吃内存、占用多少正常、量一下内存、插件监控里的数、WebView2 进程太多、新加个窗口、窗口隐藏还是销毁、空闲销毁、预热窗口、常驻、加个轮询、加个定时器、后台线程、起个子进程、插件宿主内存、泄漏。
+description: ALWAYS invoke BEFORE adding something to Fuyu that stays resident - a new WebView window or one that is kept hidden instead of destroyed, a background thread or poll loop, a setInterval that keeps running while its window is hidden, a high-frequency emit, a long-lived child process, or a cache with no cap - including a small change to how an existing window is hidden or destroyed. Also ALWAYS invoke BEFORE measuring or explaining Fuyu's memory use or judging whether a number is normal. Do NOT invoke for CPU-only tuning of a one-off action, promo videos, or the website. 触发：内存占用高、内存涨、吃内存、占用多少正常、量一下内存、内存监控里的数、WebView2 进程太多、新加个窗口、窗口隐藏还是销毁、空闲销毁、预热窗口、常驻、加个轮询、加个定时器、后台线程、起个子进程、插件宿主内存、泄漏。
 ---
 
 # 让浮屿少占内存
@@ -41,6 +41,7 @@ Rust 主进程只占一小部分（Windows 约 35–65 MB，Mac 约 90 MB）。�
 ## Mac 专属
 
 - 后台线程里调 AppKit / Foundation，每一轮外面包 `objc2::rc::autoreleasepool`：长期运行的线程不排空系统给的兜底 pool，对象会一直留着，曾积到几千个、主进程几百 MB。
+- 几十 MB 的临时缓冲（整屏画面这类）用 `src/desktop/tauri/src/macos/page_buffer.rs` 的 `PageBuffer`，不用 `Vec`：malloc 释放大块后会留在缓存里，占用数字要过几十秒才退，`malloc_zone_pressure_relief` 也催不动。
 - 取应用图标用 `src/desktop/tauri/src/macos/icon.rs` 现有的函数，不要 `TIFFRepresentation`：它会把 16 到 1024@2x 全部尺寸画出来，一个图标约 70 MB。
 
 ## 量内存
@@ -49,7 +50,7 @@ Rust 主进程只占一小部分（Windows 约 35–65 MB，Mac 约 90 MB）。�
 - **看私有内存（Windows）或 `phys_footprint`（Mac），不看工作集**：工作集含共享页、会被系统随时修剪。
 - **Windows**：`scripts/perf/sample-memory.ps1` 按进程类型（renderer、gpu-process、browser、node…）每分钟采样，`node scripts/perf/summarize-memory.mjs <csv>` 出起止值和每小时斜率。判断泄漏看稳态平台期的斜率，开关窗口、下载更新会造成台阶，不算泄漏。
 - **Mac**：`footprint <pid…>` 把主进程 `fuyu`、WebKit 的 WebContent / GPU / Networking（父进程是 launchd）、`node` 加起来。
-- **读「插件监控」页的数字要打折**：看这页就要开设置窗口，它自己多占一个页面进程、GPU 也会涨，比平时多约 100 MB；「网页渲染」一行含 GPU 和工具进程，不全是页面；Mac 上浮屿由终端或 agent 拉起时 WebKit 进程可能没算进去。
+- **「内存监控」页的总数不是整棵进程树**：按用户定，它只加主程序和插件引擎（`src/desktop/ui/windows/settings/appUsage.ts` 的 `coreUsage`；插件引擎一项是 node 和其他非 WebView 子进程），不含 WebView 的页面、GPU 和工具进程，所以比任务管理器、活动监视器里浮屿那一组小得多；判断整机占用或泄漏按上面两条量全。Mac 上浮屿由终端或 agent 拉起时，子进程可能没归到浮屿名下。
 - 优化要拿同一台机器、同一种状态（收起闲置、设置关着）的前后数字说话，写进 `docs/investigations/performance/` 对应的文件。
 
 ## 不做的事

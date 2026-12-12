@@ -52,6 +52,7 @@ export type SettingsPluginMarketText = {
     failed: (count: number) => string;
   };
   trustLine: string;
+  downloadSource: (name: string, time: string) => string;
   settingsSearch: { heading: string; installed: string; open: (name: string) => string };
   loading: string;
   offline: { title: string; body: string; openPlugins: string };
@@ -349,6 +350,7 @@ export const zhCN: SettingsPluginMarketText = {
     failed: (count) => `${count} 个没更新成功：`,
   },
   trustLine: "市场里的插件都经过签名校验；名字旁带对勾的是浮屿团队发布的官方插件。",
+  downloadSource: (name, time) => `最近一次下载走的是 ${name}（${time}）。连不上 GitHub 时会自动换镜像，签名照样校验。`,
   settingsSearch: { heading: "插件市场里有", installed: "已安装", open: (name) => `在插件市场查看「${name}」` },
   loading: "正在读取市场目录…",
   offline: {
@@ -723,6 +725,7 @@ export const en: SettingsPluginMarketText = {
     failed: (count) => `${count} didn't update:`,
   },
   trustLine: "Every plugin in the market is signature-checked; a check mark next to the name means it's an official plugin from the Fuyu team.",
+  downloadSource: (name, time) => `Last downloaded through ${name} (${time}). When GitHub can't be reached it switches to a mirror; signatures are still checked.`,
   settingsSearch: { heading: "In the plugin market", installed: "Installed", open: (name) => `See ${name} in the plugin market` },
   loading: "Loading the market…",
   offline: {

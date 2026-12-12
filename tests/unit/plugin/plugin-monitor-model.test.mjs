@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cpuShare, filterMonitorRows, formatHeapLabel, monitorRowId, heapRatio, heapShare, hostMemorySegments, isIssueRow, memoryShares, resourceCount, significantHeapGrowth, sortMonitorRows, summarizeMonitorRows } from "../../../src/desktop/ui/windows/settings/pluginMonitorModel.ts";
+import { cpuShare, filterMonitorRows, formatHeapLabel, monitorRowId, heapRatio, heapShare, hostMemorySegments, cpuPercentOf, heaviestRow, isIssueRow, resourceCount, significantHeapGrowth, sortMonitorRows, summarizeMonitorRows } from "../../../src/desktop/ui/windows/settings/pluginMonitorModel.ts";
 
 const usage = (overrides = {}) => ({ cpuMs: 0, calls: 0, applyMs: null, timers: 0, listeners: 0, services: 0, clients: 0, errors: 0, ...overrides });
 
@@ -21,6 +21,7 @@ test("summarizeMonitorRows counts plugins, built-ins, running items, issues and 
     maxCpuMs: 900,
     maxHeapBytes: 8 * 1024 * 1024,
     totalErrors: 3,
+    totalCpuMs: 1332,
   });
   assert.equal(isIssueRow({ id: "x", name: "X", builtin: false, dot: "ok", label: "Running", usage: usage({ errors: 1 }) }), true);
   assert.equal(isIssueRow({ id: "x", name: "X", builtin: false, dot: "bad", label: "Failed" }), true);
@@ -41,7 +42,7 @@ test("monitorRowId shows built-in modules under the @fuyu/ scope and leaves plug
   assert.deepEqual(ROWS.map(monitorRowId), ["@fuyu/weather", "@fuyu/flaky", "@fuyu/agents", "@fuyu/todos"]);
 });
 
-test("sortMonitorRows ranks errors first by default and keeps unmeasured rows last on metric sorts", () => {
+test("sortMonitorRows ranks problems first, then the biggest memory, and keeps unmeasured rows last on metric sorts", () => {
   assert.deepEqual(sortMonitorRows(ROWS, "default", "desc").map((r) => r.id), ["@fuyu/flaky", "agents", "@fuyu/weather", "todos"]);
   assert.deepEqual(sortMonitorRows(ROWS, "cpu", "desc").map((r) => r.id), ["agents", "@fuyu/weather", "@fuyu/flaky", "todos"]);
   assert.deepEqual(sortMonitorRows(ROWS, "cpu", "asc").map((r) => r.id), ["@fuyu/flaky", "@fuyu/weather", "agents", "todos"]);
@@ -68,12 +69,13 @@ test("ratio and share helpers clamp safely to valid bounds", () => {
   assert.equal(heapRatio(10, 0), 0);
   assert.deepEqual(hostMemorySegments(30, 20, 100), { heapPct: 30, externalPct: 20 });
   assert.deepEqual(hostMemorySegments(80, 50, 100), { heapPct: 80, externalPct: 20 });
-  assert.deepEqual(memoryShares([
-    { kind: "main", memoryBytes: 60 },
-    { kind: "webview", memoryBytes: 0 },
-    { kind: "other", memoryBytes: 140 },
-  ], 200), [
-    { kind: "main", percent: 30 },
-    { kind: "other", percent: 70 },
-  ]);
+});
+
+test("the module table shows CPU as a share of all modules and finds the module holding the most memory", () => {
+  assert.equal(cpuPercentOf(420, 1332).toFixed(1), "31.5");
+  assert.equal(cpuPercentOf(0, 1332), 0);
+  assert.equal(cpuPercentOf(undefined, 1332), null);
+  assert.equal(cpuPercentOf(5, 0), 0);
+  assert.equal(heaviestRow(ROWS).id, "agents");
+  assert.equal(heaviestRow([ROWS[3]]), null);
 });

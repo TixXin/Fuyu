@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { getAppUsage } from "./api";
-import { summarizeUsage, type UsageSample, type UsageSummary } from "./appUsage";
+import { coreUsage, pushHistory, summarizeUsage, type UsageSample, type UsageSummary } from "./appUsage";
 
 const INTERVAL_MS = 2_000;
+export const HISTORY_POINTS = 60;
 
 export function useAppUsage(intervalMs = INTERVAL_MS) {
   const [summary, setSummary] = useState<UsageSummary | null>(null);
+  const [trace, setTrace] = useState<{ values: number[]; count: number }>({ values: [], count: 0 });
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -18,7 +20,10 @@ export function useAppUsage(intervalMs = INTERVAL_MS) {
           const processes = (await getAppUsage()) ?? [];
           if (cancelled) return;
           const sample: UsageSample = { at: performance.now(), processes };
-          setSummary(summarizeUsage(previous, sample));
+          const next = summarizeUsage(previous, sample);
+          const core = coreUsage(next);
+          setSummary(next);
+          if (core) setTrace((current) => ({ values: pushHistory(current.values, core.memoryBytes, HISTORY_POINTS), count: current.count + 1 }));
           setFailed(processes.length === 0);
           previous = sample;
         } catch (error) {
@@ -38,5 +43,5 @@ export function useAppUsage(intervalMs = INTERVAL_MS) {
     };
   }, [intervalMs]);
 
-  return { summary, failed };
+  return { summary, history: trace.values, samples: trace.count, failed };
 }

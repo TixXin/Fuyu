@@ -18,6 +18,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, isTauri: true });
 export const MB = 1024 * 1024;
 const catalog = (await import("../../../src/desktop/ui/features/builtins.json")).default as { plugins: { id: string; kind: "builtin" | "essential" }[] };
 export const ipc = {
+  usageFrozen: false,
   builtins: catalog.plugins.map(({ id, kind }) => ({ id, kind, enabled: id !== "todos", background: [] as { name: string; registered: boolean; running: boolean }[], config: {} })),
   calls: [] as string[],
   migrationPending: false,
@@ -63,6 +64,7 @@ mockIPC((command, payload) => {
   }
   if (command === "get_plugin_host_memory") return { pid: 4242, bytes: 25.2 * MB, measure: "private-working-set" };
   if (command === "get_app_usage") {
+    if (ipc.usageFrozen) return new Promise(() => {});
     return [
       { pid: 100, kind: "main", cpuMs: 1000, memoryBytes: 40 * MB },
       { pid: 101, kind: "webview", cpuMs: 5000, memoryBytes: 150 * MB },

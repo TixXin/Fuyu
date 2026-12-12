@@ -1,4 +1,3 @@
-import type { ProcessKind } from "./appUsage.ts";
 import type { RowDot } from "./pluginRowStatus.ts";
 import type { PluginUsage } from "./usePluginHostStatus.ts";
 
@@ -28,6 +27,7 @@ export interface MonitorSummary {
   maxCpuMs: number;
   maxHeapBytes: number;
   totalErrors: number;
+  totalCpuMs: number;
 }
 
 export function resourceCount(usage?: PluginUsage): number | null {
@@ -47,6 +47,7 @@ export function summarizeMonitorRows(rows: readonly MonitorRow[]): MonitorSummar
   let maxCpuMs = 0;
   let maxHeapBytes = 0;
   let totalErrors = 0;
+  let totalCpuMs = 0;
   for (const row of rows) {
     if (row.dot === "ok") running += 1;
     if (row.builtin) builtins += 1;
@@ -56,9 +57,10 @@ export function summarizeMonitorRows(rows: readonly MonitorRow[]): MonitorSummar
       if (row.usage.cpuMs > maxCpuMs) maxCpuMs = row.usage.cpuMs;
       if (typeof row.usage.heapBytes === "number" && row.usage.heapBytes > maxHeapBytes) maxHeapBytes = row.usage.heapBytes;
       totalErrors += row.usage.errors;
+      totalCpuMs += Math.max(row.usage.cpuMs, 0);
     }
   }
-  return { total: rows.length, running, plugins, builtins, issues, maxCpuMs, maxHeapBytes, totalErrors };
+  return { total: rows.length, running, plugins, builtins, issues, maxCpuMs, maxHeapBytes, totalErrors, totalCpuMs };
 }
 
 export function monitorRowId(row: Pick<MonitorRow, "id" | "builtin">): string {
@@ -86,9 +88,10 @@ function compareNullable(a: number | null, b: number | null, direction: SortDire
 export function sortMonitorRows(rows: readonly MonitorRow[], sortKey: MonitorSortKey, direction: SortDirection): MonitorRow[] {
   return [...rows].sort((a, b) => {
     if (sortKey === "default") {
-      return (b.usage?.errors ?? 0) - (a.usage?.errors ?? 0)
+      return Number(isIssueRow(b)) - Number(isIssueRow(a))
+        || (b.usage?.errors ?? 0) - (a.usage?.errors ?? 0)
+        || compareNullable(a.usage?.heapBytes ?? null, b.usage?.heapBytes ?? null, "desc")
         || (b.usage?.cpuMs ?? 0) - (a.usage?.cpuMs ?? 0)
-        || compareNullable(a.usage?.applyMs ?? null, b.usage?.applyMs ?? null, "desc")
         || a.name.localeCompare(b.name);
     }
     if (sortKey === "name") {
@@ -111,6 +114,22 @@ export function sortMonitorRows(rows: readonly MonitorRow[], sortKey: MonitorSor
 export function cpuShare(cpuMs: number | undefined, maxCpuMs: number): number {
   if (!cpuMs || cpuMs <= 0 || maxCpuMs <= 0) return 0;
   return Math.min(1, cpuMs / maxCpuMs);
+}
+
+export function cpuPercentOf(cpuMs: number | undefined, totalCpuMs: number): number | null {
+  if (cpuMs === undefined) return null;
+  if (cpuMs <= 0 || totalCpuMs <= 0) return 0;
+  return Math.min(100, (cpuMs / totalCpuMs) * 100);
+}
+
+export function heaviestRow(rows: readonly MonitorRow[]): MonitorRow | null {
+  let best: MonitorRow | null = null;
+  for (const row of rows) {
+    const heap = row.usage?.heapBytes;
+    if (typeof heap !== "number" || heap <= 0) continue;
+    if (!best || heap > (best.usage?.heapBytes ?? 0)) best = row;
+  }
+  return best;
 }
 
 export function heapShare(heapBytes: number | null | undefined, maxHeapBytes: number): number {
@@ -140,11 +159,4 @@ export function hostMemorySegments(heapUsedBytes: number, externalBytes: number 
   const extRaw = typeof externalBytes === "number" && externalBytes > 0 ? (externalBytes / rssBytes) * 100 : 0;
   const externalPct = Math.min(Math.max(0, 100 - heapPct), extRaw);
   return { heapPct, externalPct };
-}
-
-export function memoryShares(groups: readonly { kind: ProcessKind; memoryBytes: number }[], totalBytes: number): { kind: ProcessKind; percent: number }[] {
-  if (totalBytes <= 0) return [];
-  return groups
-    .filter((group) => group.memoryBytes > 0)
-    .map((group) => ({ kind: group.kind, percent: Math.min(100, (group.memoryBytes / totalBytes) * 100) }));
 }
