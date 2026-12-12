@@ -34,7 +34,7 @@
 
 ## 做完后复测（2026-12-12）
 
-**结论先说：按需加载有效，`fetch` 换实现（第 1 步）复测量不出收益。**
+**结论先说：按需加载有效，`fetch` 换实现（第 1 步）复测量不出收益，已撤回（12-12 用户定）：宿主照旧用 Node 自带的 `fetch`。**
 
 量法同上，但空闲改成 30–60 秒、每种跑三轮，宿主是本仓库 `packages/plugin-base/src/host/main.mjs`，内置插件是本次重新打包的（file-shelf 已按需）。
 
@@ -63,7 +63,9 @@
 
 ## 要改的四件事（按收益排）
 
-### 1. 宿主的 `fetch` 不再用 undici（不改契约，收益最大）
+### 1. 宿主的 `fetch` 不再用 undici（已撤回）
+
+> 12-11 做了（865159bdc），12-12 复测只省 0–3 MB、在波动内，自写的请求实现要长期跟 fetch 规范和 Node 升级，不划算，撤回。以后重新量到 undici 确实占得多再从 865159bdc 找回。
 
 - 全局 `fetch` 和 `ctx.http.fetch` 没设代理时也走 `node:http(s)`：把 `proxy.mjs` 里的 `sendOnce` 拆出不带隧道的直连分支，响应体改成流（`Readable.toWeb(res)` 包进 `Response`），不再整段缓冲；`redirect`、`signal`、`Headers`、`Request` 入参照现有代理分支的处理。
 - `Response`、`Headers`、`Request` 这些类照用（它们不触发 WebAssembly 编译，实测只多几 MB）。
@@ -140,7 +142,7 @@
 
 ## 分步
 
-1. `fetch` 换实现 + 测试 + 量。
+1. `fetch` 换实现 + 测试 + 量（做了又撤回，见上）。
 2. 休眠插件的界面也交给窗口 + 文档 + 告诉 `plugin-authors`。
 3. 内置插件的 `activation` + 量。
 4. 官方插件写 `activation`（按 `fuyu-official-plugin` 流程，版本号加一）。
