@@ -38,10 +38,18 @@
 | 3 | **主岛页面瘦身**：主岛一直显示，挂起管不到它。审计 v2 里 A3（双语字典 535 KB 全量打包，10 个 `plugin/services.ts` 每个窗口都跑）和 B1（收起时展开面板还挂着，歌词、计时器在后台跑）要先核对做了没有；主岛上 21 处 `setInterval` 大多没有按可见性停（`useAgentAlerts` 200 ms、`IconButtonTooltip` 200 ms、`useHoverChipContext` 500 ms） | 渲染进程十几到几十 MB，顺带降 CPU | 只改前端，风险小 | [fuyu-performance-audit-v2.md](../../investigations/performance/fuyu-performance-audit-v2.md) |
 | 4 | **Windows 剪贴板预热**：默认开，常驻一个渲染进程（40–60 MB）。可以改成「启动后先不建，第一次 Win+V 后常驻」，或者保留预热但空闲时 `TrySuspend`（恢复只要几毫秒，比冷启动快得多） | 40–60 MB | Win+V 第一次弹出的速度要实测，用户看重这个 | macos-memory.md 第 4 条 |
 | 5 | **插件按需激活**：现在已装插件全部启动就加载。学 VS Code 的 `activationEvents`：清单里声明什么时候才需要（打开某页、某个命令、某个定时），没用到就不 `import`；长时间没被调用的插件卸载上下文 | node 里每个插件约 3–4 MB，装得多的人能省几十 MB；启动也更快 | 要改清单格式和宿主，属于插件平台的契约，工作量最大 | VS Code Activation Events |
-| 6 | **找出那个 PowerShell**：D47 的 0.3.16 数据里，`fuyu.exe` 名下一直挂着一个 powershell，占 67–69 MB，和 node 差不多大。代码里没找到常驻的 PowerShell（Agent 钩子是 agent 自己起的，QQ 通知修复只跑一次）。先在 winrel 上看它的命令行；是谁的就改成用 Rust 调或者用完就退 | 约 67 MB | 先查清是谁 | memory-long-run.md |
+| 6 | ~~找出那个 PowerShell~~：查清了，是官方「系统监控」插件的采样进程（`plugins/v3/official/system-monitor/src/host/win/helper.ts`），只在监控页开着、岛上显示网速或温度、开了后台记录时常驻，空闲 60 秒自己退出，不用改 | — | — | winrel 进程树 |
 | 7 | **单个插件的内存**：在监控表里加「JS 堆（近似）」列（V8 采样堆分析器），让用户自己找出占内存多的插件 | 不直接省，帮着找问题插件 | 宿主里加约 100 行，开销 1–3% | [per-plugin-memory-monitoring.md](../plugin/per-plugin-memory-monitoring.md) |
 | 8 | **Segment Heap**：清单里加一行 `heapType`，只影响主进程里 COM / WinRT / WebView2Loader 的分配。去掉 mimalloc 以后 Rust 的分配也走系统堆，现在比 11-20 那时更值得一试 | 主进程（Windows 63 MB）里能少一点，没有可靠数字 | 改一行，要用正式构建前后各跑几小时对比 | 本文「分配器和堆」 |
 | 9 | **监控页的口径**：「网页渲染」拆成「页面 / GPU / 其他」；开着设置窗口时注明「含设置窗口本身」；Mac 合入上面那份没提交的改动 | 不省内存，但避免用户把 GPU 和设置窗口算成浮屿常驻 | 小改 | — |
+
+### 2026-12-11 当天的处理
+
+- 侧边翼已接上（`7eb551490`）：隐藏时降内存档位并排队挂起，显示前恢复。Windows 主进程同一提交加了 Segment Heap，没量前后数字。
+- 「插件监控」的 Mac 参考数改成实测的约 360 MB（`60e88c8d2`）。
+- 核对后不用改的：主岛高频定时器都只在提示、悬停预览显示时才跑；入口瘦身（D97.3）、收起时面板解耦（D97.4）早就做了；`will-change` 只在 22 px 的小图标上，省不了多少。
+- **挂起在日常使用中基本不会发生**：`webview_memory.rs` 的 `attempt_suspend` 只要还有别的窗口显示着就推迟（怕同一个渲染进程里的可见页面被一起冻住），而主岛一直显示着，所以辅助窗口实际只降到 Low 档，不会真的挂起。11-20 的探测程序里挂起比 Low 只多省约 1 MB，所以对内存影响不大，主要差在 CPU。要改得先按渲染进程判断（WebView2 的 `GetProcessExtendedInfos` 能列出每个渲染进程里有哪些页面），收益小，先不做。
+- 拆成单独任务的：GPU 进程拆解（winrel 当天 340 MB）、插件按需激活、插件监控加每个插件的 JS 堆列。
 
 ### 不建议做的（补充）
 
