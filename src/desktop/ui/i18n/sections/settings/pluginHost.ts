@@ -2,6 +2,7 @@ import { en as enPage, zhCN as zhPage, type SettingsPluginPageText } from "./plu
 import { en as enMarket, zhCN as zhMarket, type SettingsPluginMarketText } from "./pluginMarket.ts";
 import { enMobileGrant, zhMobileGrant, type PluginMobileGrantText } from "./pluginMobileGrant.ts";
 import { enPointerGrant, zhPointerGrant, type PluginPointerGrantText } from "./pluginPointerGrant.ts";
+import { enGrantPrompt, zhGrantPrompt, type PluginGrantPromptText } from "./pluginGrantPrompt.ts";
 import { enPluginNotifications, zhPluginNotifications, type PluginNotificationsText } from "./pluginNotifications.ts";
 import { enShellOpen, zhShellOpen, type PluginShellOpenText } from "./pluginShellOpen.ts";
 import { enSelectionGrant, zhSelectionGrant, type PluginSelectionGrantText } from "./pluginSelectionGrant.ts";
@@ -171,6 +172,7 @@ export type SettingsPluginHostText = {
     };
   };
   pointerGrant: PluginPointerGrantText;
+  grantPrompt: PluginGrantPromptText;
   mcpGrant: {
     heading: string;
     hint: string;
@@ -424,6 +426,7 @@ export const zhCN: SettingsPluginHostText = {
     },
   },
   pointerGrant: zhPointerGrant,
+  grantPrompt: zhGrantPrompt,
   mcpGrant: {
     heading: "可调用的 MCP 服务器",
     hint: "插件声明了调用 MCP 服务器（mcp:client）。只有在这里打开的服务器，插件才看得到、调得了；每次调用记下服务器、工具和结果，不记参数。",
@@ -677,6 +680,7 @@ export const en: SettingsPluginHostText = {
     },
   },
   pointerGrant: enPointerGrant,
+  grantPrompt: enGrantPrompt,
   mcpGrant: {
     heading: "MCP servers it may call",
     hint: "This plugin declares calling MCP servers (mcp:client). It can see and call only the servers switched on here; each call records the server, the tool and the outcome, never the arguments.",

@@ -91,11 +91,13 @@ export type SettingsPluginPageText = {
     revokedSwitch: string;
     revokedError: (reasons: string) => string;
     trust: (version: string) => string;
+    grant: (count: number) => string;
     update: (version: string) => string;
     updateFresh: (version: string) => string;
   };
   actions: {
     restart: string;
+    grant: string;
     turnBackOn: string;
     viewLog: string;
     update: string;
@@ -478,11 +480,13 @@ export const zhCN: SettingsPluginPageText = {
     revokedSwitch: "市场撤销了这个版本，不能打开",
     revokedError: (reasons) => `市场撤销了这个版本，不能打开：${reasons}`,
     trust: (version) => `作者换了签名密钥，新版本 v${version} 要你确认是本人后才更新`,
+    grant: (count) => `还有 ${count} 项能力等你授权，没授权前这部分功能用不了`,
     update: (version) => `有新版本 v${version}`,
     updateFresh: (version) => `v${version} 刚上架，3 天后自动更新`,
   },
   actions: {
     restart: "重启",
+    grant: "授权…",
     turnBackOn: "重新启用",
     viewLog: "查看日志",
     update: "更新",
@@ -865,11 +869,13 @@ export const en: SettingsPluginPageText = {
     revokedSwitch: "The market revoked this version, so it can't be turned on",
     revokedError: (reasons) => `The market revoked this version, so it can't be turned on: ${reasons}`,
     trust: (version) => `The author changed their signing key; confirm it's really them before v${version} installs`,
+    grant: (count) => (count === 1 ? "1 ability is waiting for your permission; that part won't work until you allow it" : `${count} abilities are waiting for your permission; those parts won't work until you allow them`),
     update: (version) => `v${version} is available`,
     updateFresh: (version) => `v${version} just landed; it auto-updates in 3 days`,
   },
   actions: {
     restart: "Restart",
+    grant: "Allow…",
     turnBackOn: "Turn back on",
     viewLog: "View log",
     update: "Update",

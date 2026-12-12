@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { grantNeeds, grantableHere, missingGrantCounts, NO_GRANTS } from "../../../src/desktop/ui/windows/settings/pluginGrantNeeds.ts";
+import { pluginRowStatus } from "../../../src/desktop/ui/windows/settings/pluginRowStatus.ts";
+
+const DECLARED = ["system:audio", "computer:control", "windows:read", "pointer:global", "selection:read", "approvals:decide", "network:fetch"];
+
+test("every declared permission that still needs the user is listed, and nothing the plugin did not declare", () => {
+  assert.deepEqual(grantNeeds(DECLARED), [
+    { kind: "system", scope: "audio" },
+    { kind: "system", scope: "computer" },
+    { kind: "system", scope: "windows-read" },
+    { kind: "pointer", scope: "global" },
+    { kind: "selection" },
+    { kind: "approvals" },
+  ]);
+  assert.deepEqual(grantNeeds(["network:fetch", "system:read"]), []);
+  assert.deepEqual(grantNeeds(undefined), []);
+});
+
+test("permissions already granted drop out, so allowing everything leaves nothing to ask", () => {
+  const grants = { system: ["audio", "computer", "windows-read"], pointer: ["global"], selection: true, approvals: true };
+  assert.deepEqual(grantNeeds(DECLARED, grants), []);
+  assert.deepEqual(grantNeeds(DECLARED, { ...grants, pointer: ["region"] }), [{ kind: "pointer", scope: "global" }]);
+});
+
+test("agent approvals need a level picked in the plugin's details, so the prompt does not grant them itself", () => {
+  assert.equal(grantableHere({ kind: "approvals" }), false);
+  assert.ok(grantNeeds(DECLARED).filter((need) => need.kind !== "approvals").every(grantableHere));
+});
+
+test("missing grants are counted per plugin once the grants are known", () => {
+  const plugins = [{ id: "a", permissions: DECLARED }, { id: "b", permissions: ["network:fetch"] }];
+  assert.equal(missingGrantCounts(plugins, null), null);
+  assert.deepEqual([...missingGrantCounts(plugins, () => NO_GRANTS)], [["a", 6], ["b", 0]]);
+});
+
+const live = { live: true, runtime: "ready", builtins: [] };
+const plugin = (more = {}) => ({ id: "lin-dev/volume", name: "Volume", state: "running", kind: "third-party", source: "market", ...more });
+
+test("a plugin that failed because a permission was never granted asks for the grant instead of showing the raw error", () => {
+  const failed = plugin({ state: "failed", lastError: { at: 1, text: "User has not granted this system control permission in plugin details." } });
+  const status = pluginRowStatus(failed, undefined, { ...live, missingGrants: new Map([["lin-dev/volume", 2]]) });
+  assert.deepEqual([status.dot, status.label, status.note, status.attention], ["bad", "failed", { kind: "grant", count: 2 }, true]);
+});
+
+test("a running plugin with ungranted permissions still points at them, a turned-off one does not", () => {
+  const context = { ...live, missingGrants: new Map([["lin-dev/volume", 1]]) };
+  assert.deepEqual(pluginRowStatus(plugin(), undefined, context).note, { kind: "grant", count: 1 });
+  assert.equal(pluginRowStatus(plugin({ state: "disabled" }), undefined, context).note, null);
+  assert.equal(pluginRowStatus(plugin(), undefined, { ...live, missingGrants: new Map([["lin-dev/volume", 0]]) }).note, null);
+});

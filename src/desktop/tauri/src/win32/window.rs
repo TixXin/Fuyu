@@ -22,7 +22,7 @@ use windows::{
                 FLASHWINFO, FLASHW_ALL, FLASHW_STOP, FLASHW_TIMERNOFG, GA_ROOT, GetClassNameW, GetCursorPos,
                 GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
                 GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWLP_WNDPROC, IsIconic, IsWindowVisible, IsZoomed, MA_NOACTIVATE, SendMessageTimeoutW,
-                SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, GW_OWNER, SMTO_ABORTIFHUNG,
+                SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, GW_OWNER, SMTO_ABORTIFHUNG,
                 SMTO_BLOCK, SMTO_ERRORONEXIT, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WINDOWPLACEMENT, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NULL,
                 WNDPROC, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
             },
@@ -272,6 +272,12 @@ pub(crate) fn show_without_activating(window: HWND) {
 
 pub(crate) fn place_below(window: HWND, above: HWND) {
     let _ = unsafe { SetWindowPos(window, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+}
+
+pub(crate) fn set_bounds(window: HWND, x: i32, y: i32, width: u32, height: u32) -> bool {
+    let width = i32::try_from(width).unwrap_or(i32::MAX).max(1);
+    let height = i32::try_from(height).unwrap_or(i32::MAX).max(1);
+    unsafe { SetWindowPos(window, None, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE) }.is_ok()
 }
 
 pub(crate) fn hide_window(window: HWND) {

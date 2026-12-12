@@ -5,6 +5,7 @@ import { showsOnIsland } from "../../features/plugin-kernel/islandSpotlight";
 import { useErrorText, useLocale } from "../../i18n";
 import { openPluginSettingsWindow } from "./api";
 import { PluginInstallConfirmModal, type PendingPluginInstall } from "./PluginInstallConfirmModal";
+import { PluginInstallGrantPrompt } from "./PluginInstallGrantPrompt";
 import { PluginInstalledToast, type InstalledNotice } from "./PluginInstalledToast";
 import { marketClient } from "./pluginMarketActions";
 import { isFirstFromPublisher, localized } from "./pluginMarketModel";
@@ -19,6 +20,7 @@ type PendingAction =
 export interface PluginInstallFlowOptions {
   plugins?: readonly PluginStatus[] | null;
   onOpenSettings?: (id: string) => void;
+  onOpenDetails?: (id: string) => void;
 }
 
 function openSettingsOf(id: string) {
@@ -135,7 +137,19 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
     />
   ) : null;
 
-  const modal = confirmModal || toast ? <>{confirmModal}{toast}</> : null;
+  const grantPrompt = notice ? (
+    <PluginInstallGrantPrompt
+      key={`${notice.id}@${notice.version}`}
+      plugin={statuses?.find((plugin) => plugin.id === notice.id)}
+      title={notice.name}
+      onOpenDetails={() => {
+        setNotice(null);
+        (options.onOpenDetails ?? openSettingsOf)(notice.id);
+      }}
+    />
+  ) : null;
+
+  const modal = confirmModal || toast ? <>{confirmModal}{toast}{grantPrompt}</> : null;
 
   return { offer, offerFile, modal };
 }

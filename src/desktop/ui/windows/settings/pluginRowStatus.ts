@@ -17,6 +17,7 @@ export type RowNote =
   | { kind: "warned"; reasons: MarketLocalizedText[]; update: string | null }
   | { kind: "held"; version: string; added: MarketCapabilitySet }
   | { kind: "trust"; version: string }
+  | { kind: "grant"; count: number }
   | { kind: "update"; version: string; fresh: boolean };
 
 export type ProviderState = "off" | "down" | "starting";
@@ -33,11 +34,12 @@ export interface RowContext {
   runtime: "ready" | "downloading" | "failed";
   builtins?: readonly { id: string; enabled: boolean }[] | null;
   hosted?: readonly PluginStatus[] | null;
+  missingGrants?: ReadonlyMap<string, number> | null;
 }
 
 const DOWN_STATES = new Set(["failed", "auto-disabled", "safe-mode", "bisect", "stopped", "unloading"]);
 
-const ATTENTION_NOTES = new Set<RowNote["kind"]>(["failed", "paused", "waiting", "requires", "unreachable", "revoked", "warned", "trust", "held"]);
+const ATTENTION_NOTES = new Set<RowNote["kind"]>(["failed", "paused", "waiting", "requires", "unreachable", "revoked", "warned", "trust", "held", "grant"]);
 
 export function marketActionCandidate(plugin: MarketCatalogPlugin): { candidate: MarketVersionCandidate; isUpdate: boolean } | null {
   if (!plugin.installedVersion) {
@@ -113,7 +115,9 @@ function hostPart(plugin: PluginStatus, context: RowContext): Pick<RowStatus, "d
 
 export function pluginRowStatus(plugin: PluginStatus, market: MarketCatalogPlugin | undefined, context: RowContext, revocation: MarketRevocation | null = market?.revocation ?? null): RowStatus {
   const host = hostPart(plugin, context);
-  const note = host.note ?? marketNote(market, revocation);
+  const missing = context.missingGrants?.get(plugin.id) ?? 0;
+  const grantNote: RowNote | null = missing > 0 && host.label !== "off" && (host.note === null || host.note.kind === "failed") ? { kind: "grant", count: missing } : null;
+  const note = grantNote ?? host.note ?? marketNote(market, revocation);
   const attention = host.dot === "bad" || host.label === "waiting" || (note !== null && ATTENTION_NOTES.has(note.kind));
   return { ...host, note, attention };
 }

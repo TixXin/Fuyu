@@ -333,11 +333,11 @@ Cursor 的 Agent（Composer），id `cursor`。代码在 `cursor.rs`。本机编
 | 层 | Cursor |
 |---|---|
 | 配置 | `~/.cursor` 在才装；「安装/修复」合并进 `~/.cursor/hooks.json`（补 `version: 1`，只增删 `command` 里含 `fuyu-agent-` 的条目，别人的钩子保留）；Cursor 保存后会自己重载 |
-| 钩子 | `sessionStart`、`beforeSubmitPrompt` 记运行中，`stop` 记完成，`sessionEnd` 记空闲；`beforeShellExecution`、`beforeMCPExecution` 走岛上审批，超时 150 秒。脚本缺失或岛没在听时回 `{"permission":"ask"}`，交给 Cursor 自己的确认框，避免空输出被当成拒绝 |
+| 钩子 | `sessionStart`、`beforeSubmitPrompt` 记运行中，`stop` 记完成，`sessionEnd` 记空闲。不再装 `beforeShellExecution`、`beforeMCPExecution`：「安装/修复」会删掉以前写上的这两条（别人的钩子保留）。`ask` 在「全部运行」里会变成「钩子请求了批准」，盖掉 Cursor 自己的运行模式 |
 | 会话 | `~/.cursor/projects/<工作区>/agent-transcripts/<id>/<id>.jsonl`（只认主转录，跳过子目录里的子代理和压缩记录）。标题先读 `conversation-search.db` 的 `conversations`，再被 `~/.cursor/ai-tracking/ai-code-tracking.db` 的 `conversation_summaries` 盖过；都没有时用第一句提问。模型和推理档读 `state.vscdb` 的 `cursorDiskKV` 里 `composerData:<id>` 的 `modelConfig`（`modelName` 为 `default` 的不算），上下文 token 读 `contextTokensUsed`。工作区目录名按真实路径逐段对上。阶段看转录末尾：`turn_ended` 的 `error` 算失败，其余 `turn_ended` 算完成，最后一条是用户或工具调用算运行中；`composerHeaders` 或 `composerData` 里有 `unfinishedRunAt` 时仍算运行中 |
 | 状态灯 | ✓ `agent-cursor-running.flag` |
 | 等你 | ✗ 没有等你事件。岛上审批挂起时算等你 |
-| 岛上审批 | ✓ `/cursor/permission`。允许回 `{"permission":"allow"}`，拒绝带回 `user_message` / `agent_message`，交回终端回 `ask`。`preToolUse` 的 `ask` 官方不强制，所以不拦读文件和普通工具；写文件没有可挂起的 before 钩子 |
+| 岛上审批 | 不拦命令。`/cursor/permission` 还在，给没删掉的旧钩子用：允许、拒绝、交回都回 `{"permission":"allow"}`（拒绝仍带回 `user_message` / `agent_message`），不再回 `ask`，也不再在岛上挂卡片。写文件没有可挂起的 before 钩子 |
 | 回复标记 | ✗ 没有确认过可以独占、又不会盖住用户规则的用户级规则文件 |
 | 点会话跳过去 | ✓ 编辑器和 Agents 窗口里的会话（找不到终端进程）发 `cursor://anysphere.cursor-deeplink/agent?id=<会话 id>`，Cursor 打开 Agents 窗口并选中那一条（A18，#967；Mac 上用 `open` 发链接实测过，岛上点和 Windows 未实测，A19）；在终端里跑的照旧找终端；会话 id 不合格时退回激活 Cursor 窗口、按项目文件夹名挑 |
 | 用量环 | ◐ 默认关（B78）：只读 `state.vscdb` 的 `ItemTable` 里 `cursorAuth/accessToken` 和 `cursorAuth/stripeMembershipType`，新版 Cursor 在 macOS 上把 Token 存成 `cursor-safe-storage:v1:` 加 Chromium Safe Storage 密文，用钥匙串里 `Cursor Safe Storage`（账户 `Cursor Key` 或 `Cursor`）的密码解密（PBKDF2-SHA1 + AES-128-CBC，第一次系统会问是否允许）；用 Bearer 向 `api2.cursor.sh` 的 `DashboardService/GetCurrentPeriodUsage` 查本计费周期已用比例（不用 checksum），内环是本月，悬停附带 Auto 和指定模型的比例；这是未公开接口，最多 5 分钟一次。没装、没登录或解不开时环不出现。macOS 2026-11-19 用真账号实测通过；Windows 上同样加密，用 `%APPDATA%\Cursor\Local State` 的 `os_crypt.encrypted_key`（`DPAPI` 前缀，`CryptUnprotectData` 解封）做 AES-256-GCM 解密（`v10` + 12 字节 nonce + 密文 + 16 字节标签，B86），存法已在 Windows 真机核对，岛上显示待实测（#896、#1013）。做法的出处见 [cursor-usage-api.md](../../research/agent/cursor-usage-api.md) |

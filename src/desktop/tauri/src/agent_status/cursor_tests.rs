@@ -20,7 +20,11 @@ fn install_keeps_other_hooks_and_uninstall_removes_only_ours() {
     let foreign = json!({
         "version": 1,
         "hooks": {
-            "beforeShellExecution": [{ "command": "./mine.sh", "timeout": 5 }]
+            "beforeShellExecution": [
+                { "command": "./mine.sh", "timeout": 5 },
+                { "command": "/bin/sh /tmp/fuyu-agent-approval.sh cursor", "timeout": 150 }
+            ],
+            "beforeMCPExecution": [{ "command": "/bin/sh /tmp/fuyu-agent-approval.sh cursor", "timeout": 150 }]
         }
     });
     fs::write(cursor.join("hooks.json"), serde_json::to_string_pretty(&foreign).unwrap()).unwrap();
@@ -29,8 +33,10 @@ fn install_keeps_other_hooks_and_uninstall_removes_only_ours() {
     install(&env).unwrap();
     let installed: Value = serde_json::from_str(&fs::read_to_string(cursor.join("hooks.json")).unwrap()).unwrap();
     let shell = installed["hooks"]["beforeShellExecution"].as_array().unwrap();
+    assert_eq!(shell.len(), 1);
     assert_eq!(shell[0]["command"], "./mine.sh");
-    assert!(shell.iter().any(|entry| entry["command"].as_str().unwrap_or("").contains("fuyu-agent-approval")));
+    assert_eq!(shell[0]["timeout"], 5);
+    assert!(installed["hooks"].get("beforeMCPExecution").is_none());
     assert!(installed["hooks"]["stop"].as_array().unwrap()[0]["command"].as_str().unwrap().contains("cursor completed"));
     assert_eq!(check(&env), HookInstallState::Current);
     uninstall(&env).unwrap();
