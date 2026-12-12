@@ -2,7 +2,7 @@
 
 > 附录：本文为 [desktop-frameworks.md](desktop-frameworks.md) 的原生框架细项附录。
 
-> 日期：2026-11-14。问题：不用 WebView 的桌面框架（Windows、macOS）里，哪些能做浮屿的「万物皆插件」架构；「插件描述界面、宿主原生渲染」这条中间路线行不行。范围：Flutter、Qt 6 / QML、Avalonia 等 .NET 方案、Compose Multiplatform、JavaFX、两套原生壳加共享 JS 引擎、React Native Windows / macOS、Slint、Dioxus、egui、Iced、Lynx 的官方文档和仓库；Raycast、Zed、JetBrains、Figma 等的插件界面做法。**没有实测**，内存数字多数陈旧。这是 [desktop-frameworks.md](desktop-frameworks.md) 的详细材料之一。
+> 日期：2026-11-14，2026-12-11 补了 6.6 节的名录。问题：不用 WebView 的桌面框架（Windows、macOS）里，哪些能做浮屿的「万物皆插件」架构；「插件描述界面、宿主原生渲染」这条中间路线行不行。范围：Flutter、Qt 6 / QML、Avalonia 等 .NET 方案、Compose Multiplatform、JavaFX、两套原生壳加共享 JS 引擎、React Native Windows / macOS、Slint、Dioxus、egui、Iced、Lynx 的官方文档和仓库；Raycast、Zed、JetBrains、Figma 等的插件界面做法。**没有实测**，内存数字多数陈旧。这是 [desktop-frameworks.md](desktop-frameworks.md) 的详细材料之一。
 
 调研日期：2026-11-14。范围：只看 Windows + macOS，只看不靠 WebView / Chromium 的原生 UI 方案。Tauri 2、MyGo、GPUI、Electron 等已在别处调研，这里不重复。
 
@@ -329,6 +329,31 @@ VS Code 的做法是把两者并排：贡献点（描述式）+ WebView（任意
 - 这次调研里找到的内存数字普遍陈旧、零散、口径不一。**任何「换框架能省多少」的结论都应该先用两三天做原型实测**：同样的悬浮岛 + 一个隐藏窗口 + 一个插件，在候选方案上量空闲内存。优先量 Qt/QML 和 RN。
 - 「非 WebView」换来的不只是内存，还有每个窗口不再有独立的渲染进程；但失去的是 CSS 的表现力、现成的 React 组件、以及 Web 生态。Raycast 这种把「原生」当卖点的产品都在 2026 年做了相反的选择 [68]，这一点在做决定时分量很重。
 - 如果「插件用 JS/TS + React、能改任意 UI」是不能让的两条，本次范围内只有 React Native 满足；如果「能改任意 UI」不能让但语言可以换，Qt/QML 最稳；如果两条都能松一点，描述式中间路线才真正划算。
+
+### 6.6 补充名录（2026-12-11）
+
+正文没覆盖到的原生框架，这里只记名录和一句判断，**没有查版本和内存数字**。依据是框架的公开定位，不是这次调研的一手资料。
+
+| 类别 | 语言 | 框架 | 一句话 |
+|---|---|---|---|
+| 单平台 | Swift / Objective-C | AppKit、SwiftUI | macOS 壳的首选；悬浮窗、置顶、穿透要用 AppKit，SwiftUI 只适合画里面的界面 |
+| 单平台 | C# | WinForms | 老但稳定，透明和动画弱，不如 WPF |
+| 单平台 | C++ | Win32、WinUI 3（C++/WinRT） | 最轻也最费工，适合当 6.2 第 4 项里 Windows 那一半 |
+| 跨平台 | C++ | wxWidgets | 调用各平台的系统控件，没有声明式 UI，也没有运行时加载界面 |
+| 跨平台 | C++ | Dear ImGui | 即时模式，适合调试工具，做不出浮屿的视觉 |
+| Rust | Rust | GPUI | Zed 编辑器的框架，GPU 渲染；在 [mygo-vs-tauri.md](mygo-vs-tauri.md) 等处另有讨论 |
+| Rust | Rust | Makepad、Floem、Xilem | 分别来自 Makepad、Lapce、Linebender，都还在早期，没有运行时加载界面 |
+| Go | Go | Fyne、Gio | 都能跨 Windows / macOS，界面风格自成一套，窗口层细节（穿透、置顶动画）要自己补 |
+| 其他 | Zig | — | 没有成熟的桌面 UI 框架 |
+
+**要在 `src/desktop-<框架>` 下做原型时**，按悬浮岛的硬条件（透明、置顶、穿透、多窗口、插件能改界面）筛，值得各做一个的是：
+
+1. **GPUI**：同样是 Rust，现有原生层（`src/desktop/tauri/src` 里的 win32、macos 模块）能直接搬。
+2. **Slint**：同样是 Rust，插件可以用 `.slint` 描述界面，运行时解释。
+3. **Qt 6 + QML**：最成熟，但要用 C++ 重写原生层。
+4. **Swift + C# 两套壳**：手感和内存最好，界面写两遍。
+
+每个原型都按 6.5 的口径量：同样的悬浮岛、一个隐藏窗口、一个插件，比空闲内存。对照组是现在的 Tauri 版，收着不动约 540 MB（Windows，含插件宿主和 GPU 进程），见 [memory-long-run.md](../../investigations/performance/memory-long-run.md)。如果目标只是把常驻内存再降一两百 MB，先做 [memory-and-performance.md](memory-and-performance.md)「2026-12-11 追加」里那几项，代价比换框架小得多。
 
 ---
 
