@@ -2,3 +2,6 @@ packages:
   - .
 patchedDependencies:
   expo-dev-launcher@58.1.0: patches/expo-dev-launcher@58.1.0.patch
+overrides:
+  css-what: ^8.1.0
+  minimatch@>=7 <11.0.8: ^11.0.12
