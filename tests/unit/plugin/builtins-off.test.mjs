@@ -65,6 +65,7 @@ async function residueAfterOff(host, dir, id) {
   await switchTo(host, dir, [id]);
   const before = await quietHandles();
   await switchTo(host, dir, []);
+  if (host.status().find((plugin) => plugin.id === id)?.state === "dormant") await host.activation.activate(id, "check");
   const back = host.status().find((plugin) => plugin.id === id);
   if (back?.state !== "running") found.push(`${id} is ${back?.state ?? "missing"} after it is switched back on`);
   await switchTo(host, dir, [id]);

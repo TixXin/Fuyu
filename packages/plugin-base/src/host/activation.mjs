@@ -60,7 +60,7 @@ export class Activation {
   }
 
   dormant(entry) {
-    return Boolean(this.conditionsOf(entry)) && !this.activated.has(entry.options.id);
+    return Boolean(this.conditionsOf(entry)) && entry.options.disabled !== true && !this.activated.has(entry.options.id);
   }
 
   verdict(entry) {

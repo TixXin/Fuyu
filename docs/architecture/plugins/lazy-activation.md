@@ -83,11 +83,9 @@
 
 | 内置插件 | 条件 |
 |---|---|
-| `actions`（宿主 140 KB，内置里第二大） | `service:actions/v1` |
-| `search` | `service:search/v1` |
-| `file-shelf` | `service:file-shelf/v1` |
-| `ask`、`text-actions`（默认关） | `service:ask/v1`、`service:text-actions/v1` |
-| `device-use` | 不用改：宿主的 `apply` 是空的，加载它几乎不占什么 |
+| `file-shelf` | `service:file-shelf/v1`：宿主只转发 Rust 调用 |
+
+落地时逐个看过：`actions`（定时动作、用户配的快捷键）、`search`、`ask`、`text-actions`（`apply` 里注册带快捷键的打开命令；`search` 还提供 `search.sources` 扩展点）休眠时快捷键会失灵，留在启动时。`device-use` 的 `apply` 是空的，不用改。
 
 `updater`（必需）、`device-events`、`agents`、`messages`、`clipboard`、`media` 这些有监听、轮询或不可替换服务的，一律留在启动时。`theme-market` 启动时要把主题推给窗口，也留着。
 

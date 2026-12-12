@@ -1,6 +1,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { activationOf, parseActivation } from "@fuyu/plugin-manifest";
 import { CLIENT_ONLY, SOURCE, readManifest } from "./sources.mjs";
 
 export const BUILTINS_FILE = "builtins.json";
@@ -56,9 +57,22 @@ export function readBuiltins(dir) {
     const host = real(join(root, ...plugin.host.split("/")), "the host file");
     if (!inside(root, host)) throw new Error(`${at}: the host file ${host} is outside ${root}`);
     const provides = Array.isArray(plugin.provides) ? plugin.provides.filter((item) => typeof item === "string" && item.trim() !== "") : [];
-    return { id: plugin.id, kind, root, host: pathToFileURL(host).href, clients: [], declared: null, ...(provides.length ? { provides } : {}) };
+    const activation = builtinActivation(plugin, kind, provides, at);
+    return { id: plugin.id, kind, root, host: pathToFileURL(host).href, clients: [], declared: null, ...(provides.length ? { provides } : {}), ...(activation ? { activation } : {}) };
   });
   return { dir: base, plugins };
+}
+
+function builtinActivation(plugin, kind, provides, at) {
+  if (plugin.activation === undefined) return null;
+  if (!Array.isArray(plugin.activation) || plugin.activation.length === 0) throw new Error(`${at}: activation must be a non-empty list`);
+  if (kind === "essential") throw new Error(`${at}: an essential plugin starts with the app and cannot have activation`);
+  for (const text of plugin.activation) {
+    const condition = parseActivation(text);
+    if (!condition) throw new Error(`${at}: ${JSON.stringify(text)} is not an activation condition`);
+    if (condition.kind === "service" && !provides.includes(condition.service)) throw new Error(`${at}: activation names ${condition.service}, which the plugin does not provide`);
+  }
+  return activationOf({ activation: plugin.activation });
 }
 
 function fromPackage(root, at) {
@@ -78,11 +92,11 @@ function fromPackage(root, at) {
 }
 
 export function builtinEntries(plugins = []) {
-  return plugins.map(({ id, host, kind, root, clients = [], declared = null, provides, displayName = null, commands = [], configSchema = null }) => ({
+  return plugins.map(({ id, host, kind, root, clients = [], declared = null, provides, activation = null, displayName = null, commands = [], configSchema = null }) => ({
     id,
     name: host ?? CLIENT_ONLY,
     kind,
-    [SOURCE]: { source: "builtin", root, clients, declared, displayName, commands, configSchema, ...(provides?.length ? { provides } : {}) },
+    [SOURCE]: { source: "builtin", root, clients, declared, displayName, commands, configSchema, ...(provides?.length ? { provides } : {}), ...(activation ? { activation } : {}) },
   }));
 }
 

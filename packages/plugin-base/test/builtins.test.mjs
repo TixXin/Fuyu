@@ -132,6 +132,20 @@ test("each plugin's data folder is data/<id> next to plugins.yml, and ids that c
   }
 });
 
+test("a built-in plugin with activation sleeps until its service is called, and a switched-off one stays off", async () => {
+  const lazy = { format: 1, plugins: [{ ...CATALOG.plugins[0], provides: ["keeper/v1"], activation: ["service:keeper/v1"] }, CATALOG.plugins[1]] };
+  const host = await open(space("[]\n", lazy));
+  assert.equal(byId(host, "keeper").state, "dormant");
+  assert.deepEqual(host.services().map((service) => service.name), []);
+  assert.equal(await host.serviceHub.invoke("keeper/v1", "ping", {}, {}), "pong");
+  assert.equal(byId(host, "keeper").state, "running");
+  assert.equal(byId(host, "keeper").activatedBy, "service:keeper/v1");
+  const off = await open(space("- id: keeper\n  disabled: true\n", lazy));
+  assert.equal(byId(off, "keeper").state, "disabled");
+  await assert.rejects(off.serviceHub.invoke("keeper/v1", "ping", {}, {}));
+  assert.equal(byId(off, "keeper").state, "disabled");
+});
+
 test("the built-in list is checked: format, duplicate ids, paths that leave the folder, missing files", () => {
   const cases = [
     [{ plugins: [] }, /must be \{ "format": 1/],
@@ -140,6 +154,10 @@ test("the built-in list is checked: format, duplicate ids, paths that leave the 
     [{ format: 1, plugins: [{ id: "x", kind: "third-party", root: "keeper", host: "host/index.mjs" }] }, /kind must be/],
     [{ format: 1, plugins: [{ id: "x", root: "keeper", host: "../core/index.mjs" }] }, /relative paths/],
     [{ format: 1, plugins: [{ id: "x", root: "keeper", host: "host/missing.mjs" }] }, /is missing/],
+    [{ format: 1, plugins: [{ id: "x", root: "keeper", host: "host/index.mjs", activation: [] }] }, /non-empty list/],
+    [{ format: 1, plugins: [{ id: "x", root: "keeper", host: "host/index.mjs", activation: ["soon"] }] }, /not an activation condition/],
+    [{ format: 1, plugins: [{ id: "x", root: "keeper", host: "host/index.mjs", activation: ["service:keeper/v1"] }] }, /does not provide/],
+    [{ format: 1, plugins: [{ id: "x", kind: "essential", root: "keeper", host: "host/index.mjs", provides: ["keeper/v1"], activation: ["service:keeper/v1"] }] }, /essential/],
   ];
   for (const [catalog, error] of cases) {
     const made = space("[]\n", catalog);
