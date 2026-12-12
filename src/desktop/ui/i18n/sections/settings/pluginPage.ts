@@ -732,7 +732,7 @@ export const zhCN: SettingsPluginPageText = {
       webviewMac: "网页渲染（WebKit）",
       processes: (count) => `${count} 个进程`,
       reference: "参考：Windows 正式包收起闲置、设置窗口关着时，整棵进程树约 CPU 6%（单核）、内存 430 MB 上下（2026-12 实测，含插件宿主）。现在设置窗口开着，多一个网页渲染进程，一般多 5% CPU、100 多 MB。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。",
-      referenceMac: "参考：Mac 上还没有实测的闲置数；Windows 正式包收起闲置时约 CPU 6%（单核）、内存 430 MB 上下。现在设置窗口开着，多一个网页渲染进程。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。",
+      referenceMac: "参考：Mac 正式包收起闲置、设置窗口关着时，整棵进程树内存约 360 MB（2026-11 实测，含插件宿主和 WebKit 的页面、GPU 进程）。现在设置窗口开着，多一个网页渲染进程。浮屿由终端或其他程序启动时，网页渲染那一行可能没算进来。明显更高或者一直在涨，看下面哪个插件占得多，或者重启浮屿。",
     },
   },
   hub: {
@@ -1119,7 +1119,7 @@ export const en: SettingsPluginPageText = {
       webviewMac: "Web rendering (WebKit)",
       processes: (count) => (count === 1 ? "1 process" : `${count} processes`),
       reference: "For comparison: the Windows release, collapsed and idle with Settings closed, uses about 6% CPU (one core) and around 430 MB for the whole process tree (measured December 2026, plugin host included). Settings being open adds a web rendering process, usually 5% CPU and 100-odd MB more. If it is much higher or keeps growing, look for the plugin that uses the most below, or restart Fuyu.",
-      referenceMac: "For comparison: there are no idle numbers for the Mac yet; the Windows release, collapsed and idle, uses about 6% CPU (one core) and around 430 MB. Settings being open adds a web rendering process. If it is much higher or keeps growing, look for the plugin that uses the most below, or restart Fuyu.",
+      referenceMac: "For comparison: the Mac release, collapsed and idle with Settings closed, uses around 360 MB for the whole process tree (measured November 2026, plugin host and the WebKit page and GPU processes included). Settings being open adds a web rendering process. When Fuyu was started from a terminal or another app, the web rendering row may be missing. If it is much higher or keeps growing, look for the plugin that uses the most below, or restart Fuyu.",
     },
   },
   hub: {
