@@ -265,8 +265,13 @@ export class Commands {
       if (remote) return remote;
       throw serviceError("not-running", `command ${command} of plugin ${plugin} is not running`, { plugin, command });
     }
-    const result = await entry.handler(params?.args);
-    return result === undefined ? null : result;
+    const release = this.using?.(plugin);
+    try {
+      const result = await entry.handler(params?.args);
+      return result === undefined ? null : result;
+    } finally {
+      release?.();
+    }
   }
 
   async setKeybinding(params = {}) {

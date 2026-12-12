@@ -1,6 +1,6 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { activationOf, fileHandlersOf, validateManifest } from "@fuyu/plugin-manifest";
+import { activationOf, fileHandlersOf, idleUnloadOf, validateManifest } from "@fuyu/plugin-manifest";
 import { dataDirOf } from "./data.mjs";
 import { versionedUrl } from "./versioned.mjs";
 
@@ -100,6 +100,7 @@ export function readManifest(root, options) {
     experimental: app.experimental ?? [],
     configSchema,
     activation: activationOf(app),
+    idleUnload: idleUnloadOf(app),
     requires: app.requires && typeof app.requires === "object" ? { ...app.requires } : {},
     inject: app.inject && typeof app.inject === "object" ? { required: [...(app.inject.required ?? [])], optional: [...(app.inject.optional ?? [])] } : null,
     declared: declaredOf(app),
