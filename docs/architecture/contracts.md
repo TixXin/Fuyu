@@ -180,7 +180,7 @@ key 的前缀是 `fuyu-`。2026-11-10（D17 第 3 步）之前用旧前缀，前
 | `local-api-request`（载荷 `{ id, method, params }`，前端用 `answer_local_api_request` 回复） | `local_api/bridge.rs` | `main` |
 | `local-api-activities`（载荷 `{ activities: [{ id, source, sender, name, title, body, progress, state, icon, buttons, updatedAt }] }`，`sender` 是 `local-api/<source>`，插件的活动是插件 id：实时活动变了就发整份，C190.1 / C190.2） | `local_api/activities.rs` | `main` |
 | `local-api-asks`（载荷 `{ asks: [{ id, source, name, cwd, title, body, options: [{ id, label }], allowText, askedAt, expiresAt }] }`，按提问先后排：本机接口排着的提问变了就发整份，C190.4） | `local_api/ask.rs` | `main` |
-| `todos-changed`（载荷 `{ revision, data, fields, reason, completed }`：插件或本地接口改了 `todos.json`，主窗口只采纳 `fields` 列出的字段；`completed` 是这次调用勾掉的待办 id，主窗口给其中的重复待办排下一次，云同步发的为空，2026-12-03 起，C195.1） | `todos/service.rs` | `main` |
+| `todos-changed`（载荷 `{ revision, data, fields, reason, completed }`：插件、本地接口、云同步或另一个窗口（`apply_todos_change`、`rollover_todos_day`，2026-12-11 起，#1985）改了 `todos.json`，收到的窗口只采纳 `fields` 列出的字段，自己正在保存或还没保存的字段先不采纳、等写入回来再按 `revision` 比较；`completed` 是这次调用勾掉的待办 id，主窗口给其中的重复待办排下一次，云同步发的为空，2026-12-03 起，C195.1） | `todos/service.rs` | `main`、`desktop-widgets-<n>`、`side-left`、`side-right`（窗口自己保存的那次不发给它自己；前端按本窗口 label 监听） |
 | `file-shelf-changed`（无载荷：插件改了文件中转列表，主窗口重新读取；2026-11-15 起宿主的 `fileShelf.add` 也发，E36.3.32） | `file_shelf/host.rs`（第 2 版插件那一处 `file_shelf/plugin_view.rs` 已随 E36.6.5 删除） | `main` |
 | `settings-window-reopened`（无载荷：设置窗口关掉后是隐藏的，再打开时 Rust 先发这个再显示，前端重新读设置、按 `fuyu-settings-focus` 跳页；D82） | `settings_window/mod.rs` | `settings` |
 | `message-sample-requested`（无载荷：设置 → 消息 → 提醒方式的「在真岛上试一下」，主窗口弹一条示例通知；D111，2026-11-19） | 设置窗口（`features/messages/api.ts`） | 广播，主窗口的消息插件监听 |

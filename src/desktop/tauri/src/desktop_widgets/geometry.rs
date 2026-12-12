@@ -18,7 +18,6 @@ pub(crate) fn window_label_for_slot(slot: usize) -> String {
     format!("{WINDOW_LABEL_PREFIX}{slot}")
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn is_desktop_widgets_label(label: &str) -> bool {
     label == "desktop-widgets" || label.starts_with(WINDOW_LABEL_PREFIX)
 }

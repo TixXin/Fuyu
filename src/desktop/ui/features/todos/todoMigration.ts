@@ -2,7 +2,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { applyTodosChange, listenTodosChanged, migrateTodos, rolloverTodosDay } from "./api";
 import { normalizeLocalTodoKeys } from "./normalize";
 import { markTodosMigrated, readLocalTodoKeys } from "./storage";
-import { adoptTodoFileData, setTodoStoreNotice, switchToTodoFile } from "./todoStore";
+import { receiveTodoFileChange, setTodoStoreNotice, switchToTodoFile } from "./todoStore";
 
 let prepared: Promise<void> | null = null;
 
@@ -24,7 +24,7 @@ async function run() {
     setTodoStoreNotice("migrationFailed");
     return;
   }
-  await listenTodosChanged(({ data, revision, fields, completed }) => adoptTodoFileData(data, revision, fields, completed)).catch((error: unknown) =>
+  await listenTodosChanged(({ data, revision, fields, completed }) => receiveTodoFileChange(data, revision, fields, completed)).catch((error: unknown) =>
     console.error("Failed to listen for todo changes", error),
   );
 }

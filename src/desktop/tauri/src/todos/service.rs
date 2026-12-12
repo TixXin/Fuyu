@@ -7,7 +7,7 @@ use std::{
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, EventTarget, Manager};
 
 use super::{
     calls::{self, todos_reason, CallError},
@@ -18,11 +18,11 @@ use super::{
     stamps,
     store::{self, LoadError},
 };
-use crate::{island, sync::clock};
+use crate::{desktop_widgets::geometry::is_desktop_widgets_label, island, side_dock::geometry::SideDockEdge, sync::clock};
 
 const CHANGED_EVENT: &str = "todos-changed";
 
-type Announce = Box<dyn Fn(Value) + Send + Sync>;
+type Announce = Box<dyn Fn(Value, Option<&str>) + Send + Sync>;
 
 static ANNOUNCE: OnceLock<Announce> = OnceLock::new();
 
@@ -94,8 +94,14 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     let dir = crate::home_dir::fuyu_home(app.path())
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
     let handle = app.clone();
-    let _ = ANNOUNCE.set(Box::new(move |payload| {
-        let _ = handle.emit_to(island::WINDOW_LABEL, CHANGED_EVENT, payload);
+    let _ = ANNOUNCE.set(Box::new(move |payload, caller| {
+        let _ = handle.emit_filter(CHANGED_EVENT, payload, |target| match target {
+            EventTarget::Window { label }
+            | EventTarget::Webview { label }
+            | EventTarget::WebviewWindow { label }
+            | EventTarget::AnyLabel { label } => hears_todo_changes(label, caller),
+            _ => false,
+        });
     }));
     HOST.get_or_init(|| TodosHost {
         dir,
@@ -105,6 +111,14 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
         decided: Condvar::new(),
     });
     Ok(())
+}
+
+pub(crate) fn hears_todo_changes(label: &str, caller: Option<&str>) -> bool {
+    let todo_window = label == island::WINDOW_LABEL
+        || label == SideDockEdge::Left.label()
+        || label == SideDockEdge::Right.label()
+        || is_desktop_widgets_label(label);
+    todo_window && caller != Some(label)
 }
 
 pub(crate) fn set_holiday_marks(marks: HashMap<String, HolidayMark>, holiday_aware: bool) -> Result<(), String> {
@@ -356,7 +370,7 @@ pub(crate) fn apply_loaded(
     change: &TodosChange,
     recurrence_cfg: &RecurrenceConfig,
     now_ms: u64,
-) -> Result<(AppliedTodosChange, bool), String> {
+) -> Result<(AppliedTodosChange, Option<Value>), String> {
     let (change, conflicts) = without_conflicts(change, &loaded.outside, &loaded.file.data.archives);
     let mut next_data = patched(&loaded.file.data, &change);
     let mut updated_fields = Vec::new();
@@ -393,18 +407,18 @@ pub(crate) fn apply_loaded(
         updated_fields.push("notes");
     }
     let data = stamped(&loaded.file.data, next_data);
-    let mut saved = false;
+    let mut saved = None;
     if data != loaded.file.data {
         let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
         store::save(&dir.join(FILE_NAME), &next)?;
-        loaded.file = next;
-        saved = true;
+        let old = std::mem::replace(&mut loaded.file, next);
+        saved = Some(change_payload(&old.data, &loaded.file, Vec::new()).1);
     }
     let data = (!conflicts.is_empty() || !updated_fields.is_empty()).then(|| loaded.file.data.clone());
     Ok((AppliedTodosChange { revision: loaded.file.revision, conflicts, updated_fields, data }, saved))
 }
 
-pub(crate) fn apply(change: &TodosChange) -> Result<AppliedTodosChange, String> {
+pub(crate) fn apply(change: &TodosChange, caller: &str) -> Result<AppliedTodosChange, String> {
     let host = host()?;
     let recurrence_cfg = recurrence_config(host);
     let mut source = lock(&host.source);
@@ -412,7 +426,8 @@ pub(crate) fn apply(change: &TodosChange) -> Result<AppliedTodosChange, String> 
         return Err("The todos are not kept in todos.json right now.".into());
     };
     let (result, saved) = apply_loaded(loaded, &host.dir, change, &recurrence_cfg, now_ms())?;
-    if saved {
+    if let Some(payload) = saved {
+        announce(payload, Some(caller));
         crate::sync::notify_local_change();
     }
     Ok(result)
@@ -425,6 +440,7 @@ pub(crate) fn rollover_loaded(
     recurrence_cfg: &RecurrenceConfig,
     now_ms: u64,
     announce: bool,
+    caller: Option<&str>,
 ) -> Result<RolloverTodosResult, String> {
     let Some(plan) = rollover::plan_rollover(&loaded.file.data, req, recurrence_cfg, now_ms)? else {
         return Ok(RolloverTodosResult {
@@ -441,7 +457,7 @@ pub(crate) fn rollover_loaded(
     let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
     store::save(&dir.join(FILE_NAME), &next)?;
     if announce {
-        announce_outside_change(loaded, next, Vec::new());
+        announce_outside_change(loaded, next, Vec::new(), caller);
     } else {
         let old = std::mem::replace(&mut loaded.file, next);
         let fields = changed_fields(&old.data, &loaded.file.data);
@@ -458,14 +474,14 @@ pub(crate) fn rollover_loaded(
     })
 }
 
-pub(crate) fn rollover(req: &RolloverTodosRequest) -> Result<RolloverTodosResult, String> {
+pub(crate) fn rollover(req: &RolloverTodosRequest, caller: &str) -> Result<RolloverTodosResult, String> {
     let host = host()?;
     let recurrence_cfg = recurrence_config(host);
     let mut source = lock(&host.source);
     let Source::File(loaded) = &mut *source else {
         return Err("The todos are not kept in todos.json right now.".into());
     };
-    let result = rollover_loaded(loaded, &host.dir, req, &recurrence_cfg, now_ms(), true)?;
+    let result = rollover_loaded(loaded, &host.dir, req, &recurrence_cfg, now_ms(), true, Some(caller))?;
     if result.rolled_over {
         crate::sync::notify_local_change();
     }
@@ -512,7 +528,7 @@ pub(crate) fn call_on_loaded(
     let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
     store::save(&dir.join(FILE_NAME), &next).map_err(|error| (500, error))?;
     if announce {
-        announce_outside_change(loaded, next, Vec::new());
+        announce_outside_change(loaded, next, Vec::new(), None);
     } else {
         let old = std::mem::replace(&mut loaded.file, next);
         let fields = changed_fields(&old.data, &loaded.file.data);
@@ -521,14 +537,24 @@ pub(crate) fn call_on_loaded(
     Ok((outcome.result, true))
 }
 
-fn announce_outside_change(loaded: &mut Loaded, next: TodosFile, completed: Vec<String>) {
-    let old = std::mem::replace(&mut loaded.file, next);
-    let fields = changed_fields(&old.data, &loaded.file.data);
-    loaded.outside.record(&fields, loaded.file.revision);
-    let reason = todos_reason(&old.data, &loaded.file.data);
+pub(crate) fn change_payload(old: &TodosData, file: &TodosFile, completed: Vec<String>) -> (Vec<&'static str>, Value) {
+    let fields = changed_fields(old, &file.data);
+    let reason = todos_reason(old, &file.data);
+    let payload = json!({ "revision": file.revision, "data": file.data, "fields": fields, "reason": reason, "completed": completed });
+    (fields, payload)
+}
+
+fn announce(payload: Value, caller: Option<&str>) {
     if let Some(announce) = ANNOUNCE.get() {
-        announce(json!({ "revision": loaded.file.revision, "data": loaded.file.data, "fields": fields, "reason": reason, "completed": completed }));
+        announce(payload, caller);
     }
+}
+
+fn announce_outside_change(loaded: &mut Loaded, next: TodosFile, completed: Vec<String>, caller: Option<&str>) {
+    let old = std::mem::replace(&mut loaded.file, next);
+    let (fields, payload) = change_payload(&old.data, &loaded.file, completed);
+    loaded.outside.record(&fields, loaded.file.revision);
+    announce(payload, caller);
 }
 
 pub(crate) fn for_sync() -> Option<(u64, TodosData)> {
@@ -553,7 +579,7 @@ pub(crate) fn replace_from_sync(revision: u64, data: TodosData) -> Result<(), St
     clock::observe(stamps::all(&data));
     let next = TodosFile { revision: loaded.file.revision + 1, data, ..loaded.file.clone() };
     store::save(&host.dir.join(FILE_NAME), &next)?;
-    announce_outside_change(loaded, next, Vec::new());
+    announce_outside_change(loaded, next, Vec::new(), None);
     Ok(())
 }
 

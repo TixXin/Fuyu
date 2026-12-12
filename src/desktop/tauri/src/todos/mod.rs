@@ -50,17 +50,19 @@ pub fn get_todos_state(app: tauri::AppHandle) -> Result<TodosSnapshot, String> {
 }
 
 #[tauri::command]
-pub async fn apply_todos_change(app: tauri::AppHandle, change: TodosChange) -> Result<AppliedTodosChange, String> {
+pub async fn apply_todos_change(app: tauri::AppHandle, webview: tauri::Webview, change: TodosChange) -> Result<AppliedTodosChange, String> {
     service::init(&app)?;
-    tauri::async_runtime::spawn_blocking(move || service::apply(&change))
+    let caller = webview.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || service::apply(&change, &caller))
         .await
         .map_err(|error| format!("The save task failed: {error}"))?
 }
 
 #[tauri::command]
-pub async fn rollover_todos_day(app: tauri::AppHandle, request: RolloverTodosRequest) -> Result<RolloverTodosResult, String> {
+pub async fn rollover_todos_day(app: tauri::AppHandle, webview: tauri::Webview, request: RolloverTodosRequest) -> Result<RolloverTodosResult, String> {
     service::init(&app)?;
-    tauri::async_runtime::spawn_blocking(move || service::rollover(&request))
+    let caller = webview.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || service::rollover(&request, &caller))
         .await
         .map_err(|error| format!("The rollover task failed: {error}"))?
 }

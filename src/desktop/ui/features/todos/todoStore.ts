@@ -5,6 +5,8 @@ type Writer = (change: TodosChange) => Promise<AppliedTodosChange>;
 type RolloverWriter = (request: RolloverTodosRequest) => Promise<RolloverTodosResult>;
 type Listener = (data: Readonly<TodosData>, changed: ReadonlySet<keyof TodosData>) => void;
 type CompletionListener = (todo: TodoItem) => void;
+type Field = keyof TodosData;
+type Held = { revision: number; value: TodosData[Field] };
 export type TodoStoreNotice = "migrationFailed" | "reimported";
 
 const RETRY_MS = 2000;
@@ -15,6 +17,10 @@ let writer: Writer | null = null;
 let rolloverWriter: RolloverWriter | null = null;
 let pending: TodosChange = {};
 let hasPending = false;
+let inflight: TodosChange = {};
+let loadedRevision = 0;
+let fieldRevisions: Partial<Record<Field, number>> = {};
+let held: Partial<Record<Field, Held>> = {};
 let writing = false;
 let flushPromise: Promise<void> | null = null;
 let notice: TodoStoreNotice | null = null;
@@ -29,6 +35,10 @@ export function switchToTodoFile(
 ) {
   data = { ...initial };
   revision = initialRevision;
+  loadedRevision = initialRevision;
+  fieldRevisions = {};
+  held = {};
+  inflight = {};
   writer = write;
   rolloverWriter = rollover ?? null;
 }
@@ -70,18 +80,72 @@ export function subscribeTodoCompletions(listener: CompletionListener) {
   };
 }
 
+function knownRevision(key: Field) {
+  return fieldRevisions[key] ?? loadedRevision;
+}
+
+function noteRevision(key: Field, at: number) {
+  fieldRevisions[key] = Math.max(knownRevision(key), at);
+}
+
+function isLocal(key: Field) {
+  return key in pending || key in inflight;
+}
+
 export function adoptTodoFileData(
   next: TodosData,
   nextRevision: number,
   fields: readonly (keyof TodosData)[],
   completedIds: readonly string[] = [],
 ) {
+  adopt(next, nextRevision, fields, completedIds);
+}
+
+export function receiveTodoFileChange(
+  next: TodosData,
+  nextRevision: number,
+  fields: readonly (keyof TodosData)[],
+  completedIds: readonly string[] = [],
+) {
+  if (!data) return;
+  const fresh = fields.filter((key) => key in next && nextRevision > knownRevision(key));
+  const free = fresh.filter((key) => !isLocal(key));
+  for (const key of fresh) {
+    if (isLocal(key) && nextRevision > (held[key]?.revision ?? 0)) held[key] = { revision: nextRevision, value: next[key] };
+  }
+  adopt(next, nextRevision, free, completedIds);
+}
+
+function adoptHeld() {
+  if (!data) return;
+  for (const key of Object.keys(held) as Field[]) {
+    const entry = held[key];
+    if (!entry || isLocal(key)) continue;
+    delete held[key];
+    if (entry.revision > knownRevision(key)) adopt({ ...data, [key]: entry.value }, entry.revision, [key], []);
+  }
+}
+
+function writeBase() {
+  let base = revision;
+  for (const entry of Object.values(held)) if (entry) base = Math.min(base, entry.revision - 1);
+  return base;
+}
+
+function adopt(
+  next: TodosData,
+  nextRevision: number,
+  fields: readonly Field[],
+  completedIds: readonly string[],
+) {
   if (!data) return;
   revision = Math.max(revision, nextRevision);
   const changed = new Set<keyof TodosData>();
   let adopted: TodosData = data;
   for (const key of fields) {
-    if (!(key in next) || JSON.stringify(next[key]) === JSON.stringify(adopted[key])) continue;
+    if (!(key in next)) continue;
+    noteRevision(key, nextRevision);
+    if (JSON.stringify(next[key]) === JSON.stringify(adopted[key])) continue;
     changed.add(key);
     adopted = { ...adopted, [key]: next[key] };
     delete pending[key];
@@ -129,13 +193,15 @@ function flush(): Promise<void> {
     const change = pending;
     pending = {};
     hasPending = false;
+    inflight = change;
     let applied: AppliedTodosChange;
     try {
-      applied = await writer!({ ...change, baseRevision: revision });
+      applied = await writer!({ ...change, baseRevision: writeBase() });
     } catch (error) {
       console.error("Failed to save the todos; trying again", error);
       pending = { ...change, ...pending };
       hasPending = true;
+      inflight = {};
       writing = false;
       flushPromise = null;
       window.setTimeout(() => void flush(), RETRY_MS);
@@ -143,10 +209,13 @@ function flush(): Promise<void> {
     }
     writing = false;
     flushPromise = null;
+    inflight = {};
+    for (const key of Object.keys(change) as Field[]) noteRevision(key, applied.revision);
     const derivedFields = (applied.updatedFields ?? []).filter((field) => !(field in pending));
     const fieldsToAdopt = [...applied.conflicts, ...derivedFields.filter((field) => !applied.conflicts.includes(field))];
     if (applied.data && fieldsToAdopt.length > 0) adoptTodoFileData(applied.data, applied.revision, fieldsToAdopt);
     else revision = Math.max(revision, applied.revision);
+    adoptHeld();
     if (hasPending) void flush();
   })();
   flushPromise = run;
