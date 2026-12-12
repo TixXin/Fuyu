@@ -6654,12 +6654,12 @@
       "zh-CN": {
         "group": "帮助",
         "title": "浮屿占用",
-        "description": "现在：CPU 正在测（单核）· 内存 190.0 MB 浮屿连同网页渲染和插件进程一共占的 CPU 和内存。"
+        "description": "现在：CPU 正在测（单核）· 内存 190.0 MB 浮屿连同 UI 渲染和插件进程一共占的 CPU 和内存。"
       },
       "en": {
         "group": "Help",
         "title": "Fuyu's usage",
-        "description": "Now: CPU Measuring (one core) · memory 190.0 MB CPU and memory Fuyu uses, with its web rendering and plugin processes."
+        "description": "Now: CPU Measuring (one core) · memory 190.0 MB CPU and memory Fuyu uses, with its UI rendering and plugin processes."
       },
       "since": "0.3.16-beta.8"
     },
