@@ -1,0 +1,138 @@
+# 插件宿主按需加载与空闲卸载（方案）
+
+> 2026-12-11 起草，同日用户定：六步一次做完。来源：[内存审查](../../research/platform/memory-and-performance.md)「2026-12-11 追加」第 5 项。前身是 [kernel-plan.md](kernel-plan.md)「E88.3.2 按需加载」，那一步已经把清单字段和宿主的休眠机制做完了，这份讲为什么还没省下内存、接下来改什么。
+
+## 一句话
+
+清单里的 `fuyu.activation` 和宿主的「休眠」2026-12-03 就做好了，但 **26 个官方插件一个都没写，内置插件的格式也不支持**，有界面的插件还因为「界面要等宿主激活才交给窗口」没法写。插件宿主随插件数涨的内存里，**最大的一块其实不是插件本身，而是第一次联网时 Node 自带的 `fetch`（undici）一次性多出的约 20 MB**。所以顺序是：先换掉宿主的 `fetch`，再让界面不等宿主，再给官方和内置插件写上激活条件；空闲卸载收益小、风险大，只做成插件自愿开启的选项，放最后。
+
+## 实测（Mac，2026-12-11，Node 26.12.0）
+
+量法：按 Rust 的启动参数（`--max-semi-space-size=2 --max-old-space-size=192 --permission-audit`）单独拉起 `target/release/plugins-v3/host/main.mjs`（12-10 的正式版构建产物），不连 Rust（Rust 调用一律回错误，所以内置插件不会真去读系统状态），空闲 15 秒后读 3 次 `phys_footprint` 取中位数。脚本在会话草稿目录，落地时并进 `packages/plugin-base/bench/scale.mjs`。
+
+| 情况 | 宿主内存 |
+|---|---|
+| 只有内核，没有任何插件 | 30 MB |
+| 加 29 个内置插件（正式版打包后，宿主代码合计约 0.6 MB） | 34–37 MB |
+| 再加已装的 4 个官方插件（天气、世界时钟、正在播放、系统监控） | 60–62 MB（三轮） |
+| 同样 4 个，但都写成按需启动、保持休眠 | 38 MB（三轮） |
+| 内置 + 只装天气 | 58 MB |
+| 内置 + 只装世界时钟 / 正在播放 / 系统监控 | 39 / 39 / 40 MB |
+
+天气一个就占了 21 MB，另外三个各 2–3 MB。拆开看（空的 Node 进程里只做一件事，前后对比）：
+
+| 只做这一件事 | 前 → 后 |
+|---|---|
+| 全局 `fetch` 请求一次 `https://` | 16 → 40 MB |
+| 全局 `fetch` 请求一次 `http://`（没有 TLS） | 16 → 37 MB |
+| `node:https` 请求一次，结果包成 `Response` 再读 JSON | 15 → 23 MB |
+| `node:https` 请求一次 | 16 → 19 MB |
+
+多出来的是 undici（Node 内置 `fetch` 的实现）第一次连接时编译的 WebAssembly HTTP 解析器，记在 `Malloc Small` 里，**和 TLS、证书库无关，也不随插件数涨，一次性付、之后不还**。浮屿的宿主把全局 `fetch` 换成了代理版（`host/proxy.mjs`），没设代理时直接调原来的 undici；设了代理时走的是 `node:http(s)` 自己发请求的那条路，没有这笔开销。
+
+所以「每个插件 3–4 MB」的粗算要改成：**每个常驻插件 2–3 MB，加上只要有一个插件联网（天气、股票、GitHub、汇率……）就一次性多出约 17–20 MB**。Windows 上 6 个插件 48 MB、Mac 16 个 96 MB 两个数字都和这个对得上，落地时在 Windows 上复测。
+
+## 现状
+
+| 事 | 现在 | 在哪 |
+|---|---|---|
+| 清单 `fuyu.activation` | 有，八种条件：`startup`、`service:`、`command:`、`window:`、`schedule:`、`event:`、`uri:`、`cron:`；不写就是启动时加载 | `@fuyu/plugin-manifest`、[v3-package.md](v3-package.md) |
+| 宿主的休眠 | 有：条目留在 Cordis 树里但不 `import`，状态 `dormant`；服务调用、命令、窗口调插件方法时唤醒并等它跑起来（最多 30 秒）；激活后这次宿主运行期间不再休眠 | `packages/plugin-base/src/host/activation.mjs` |
+| 谁在用 | **没有**：26 个官方插件都没写；内置插件的 `builtins.json` 没有这个字段，`builtinEntries` 也不传 | `plugins/v3/official/*/package.json`、`src/desktop/ui/features/builtins.json`、`host/builtins.mjs` |
+| 有界面的插件 | 界面部分只在宿主部分跑起来后才交给窗口（`Clients.declaredFiles` 只列 `active` 的），所以写了按需启动就得再写 `window:island`，而岛屿启动就连上，等于没省 | `host/clients.mjs` |
+| 空闲卸载 | 没有 | |
+
+## 要改的四件事（按收益排）
+
+### 1. 宿主的 `fetch` 不再用 undici（不改契约，收益最大）
+
+- 全局 `fetch` 和 `ctx.http.fetch` 没设代理时也走 `node:http(s)`：把 `proxy.mjs` 里的 `sendOnce` 拆出不带隧道的直连分支，响应体改成流（`Readable.toWeb(res)` 包进 `Response`），不再整段缓冲；`redirect`、`signal`、`Headers`、`Request` 入参照现有代理分支的处理。
+- `Response`、`Headers`、`Request` 这些类照用（它们不触发 WebAssembly 编译，实测只多几 MB）。
+- 留一个逃生口：环境变量 `FUYU_HOST_UNDICI=1` 退回原来的 `fetch`，出兼容问题时用户能自救，下个版本没人报问题再删。
+- 风险：插件依赖 undici 才有的行为（`duplex: "half"` 的流式上传、`dispatcher` 选项、HTTP/1.1 连接复用）。上传体照现在代理分支先读完再发；`dispatcher` 忽略；连接复用用 `http.Agent({ keepAlive: true })`。官方插件里没有用到前两样的（落地时 `rg` 一遍确认）。
+- 预期：装了任何联网插件的用户，宿主少 17–20 MB，两个系统都有。
+
+### 2. 休眠插件的界面照样交给窗口（改宿主到窗口的行为，清单不变）
+
+- `Clients.declaredFiles` 改成列「启用了的」而不是「已运行的」：休眠插件的界面部分照常交给窗口、往插槽里注册，界面第一次调它自己的宿主部分（`ctx.host.call`）时经已有的 `client` 条件唤醒，调用等到宿主跑起来再返回。
+- 界面订阅宿主的话题（`ctx.host.on`）**不唤醒**：订阅只是「有就收」，不然界面一挂载就会把宿主叫醒，等于没省。插件要「一显示就有数据」，就在挂载时调一次方法拿当前值，这会唤醒，是诚实的。
+- 对已经写了按需启动的第三方插件是放宽：它们的界面会比以前早出现，不会消失。`window:<窗口>` 条件保留，意思变成「这个窗口连上时就启动宿主部分」，作者文档里改一句。
+- 岛插槽、设置分节、命令视图都是界面部分在窗口里注册的，和宿主是否休眠无关；插件页的状态行继续显示「还没用到，没有加载」。
+
+### 3. 给官方插件和内置插件写上激活条件
+
+**官方插件**（各自的 `package.json`，按 `fuyu-official-plugin` 流程改，版本号加一，自动上架）。看宿主部分在 `apply` 里有没有定时器、事件监听或联网：
+
+| 可以按需 | 条件 | 理由 |
+|---|---|---|
+| window-snap、bookmarks、selection-ask | `command:<它的各个命令>` | 宿主只在快捷键、命令面板触发时干活 |
+| teleprompter | 各命令 + 界面调用（第 2 项） | 岛上页面打开或命令触发才用到 |
+| settings-spotlight | 不用改 | 没有宿主部分 |
+
+| 暂时不能按需 | 缺什么 |
+|---|---|
+| launcher、file-search、calculator（往 `search.sources` 注册）、ecdict（`translator.engines`）、image-host（`screenshot.actions`） | 它们往别的插件提供的扩展点里注册，得先跑起来才会被搜索、翻译、截图用到；现有条件里 `service:` 只认自己提供的服务，叫不醒它们。要一个「扩展点第一次被用时唤醒往里注册的插件」的条件（例如 `extends:search.sources`，扩展点所有者在第一次查询前等它们跑起来），这是新的公共定义，放到第 5 步之后单独提。launcher、file-search 的索引是最占内存的那类，这条值得做 |
+
+| 留在启动时 | 理由 |
+|---|---|
+| weather、world-clock、stock、system-monitor、now-playing、countdown、off-work-countdown、todo-ring | 岛上卡片一显示就要数据；天气还有到点的雨、预警提醒 |
+| alarm、pomodoro、health-reminders、todo-digest、github-issues | 到点提醒、定时拉取，不能等人去点 |
+| antigravity-approval、mobile-bridge、external-storage | 监听外部事件或常驻连接 |
+
+**内置插件**（`builtins.json` 每项加可选的 `activation`，格式号不变，`readBuiltins` 照第三方清单的规则校验，`builtinEntries` 传进 `SOURCE`）。29 个打包后合计只占约 4–7 MB，这一步省得不多，主要省启动时的 CPU。先只动宿主部分没有后台活、只提供服务的：
+
+| 内置插件 | 条件 |
+|---|---|
+| `actions`（宿主 140 KB，内置里第二大） | `service:actions/v1` |
+| `search` | `service:search/v1` |
+| `file-shelf` | `service:file-shelf/v1` |
+| `ask`、`text-actions`（默认关） | `service:ask/v1`、`service:text-actions/v1` |
+| `device-use` | 不用改：宿主的 `apply` 是空的，加载它几乎不占什么 |
+
+`updater`（必需）、`device-events`、`agents`、`messages`、`clipboard`、`media` 这些有监听、轮询或不可替换服务的，一律留在启动时。`theme-market` 启动时要把主题推给窗口，也留着。
+
+### 4. 空闲卸载（新的清单字段，插件自愿开）
+
+先说清楚能省什么：**Node 卸不掉已经 `import` 的模块**，代码记录永远留在模块缓存里；V8 本来就会把很久没跑的函数的字节码回收掉（bytecode flushing，默认开）。所以卸载一个插件，省下的只是它自己在堆上的状态（缓存、索引、连接），一般插件不到 1 MB，launcher、file-search 这类建索引的可能多些。代价是状态要重建、下次调用要等重新 `apply`。VS Code 也只做按需激活，不卸载扩展。
+
+所以只做成**插件自愿开启**的选项，默认谁都不卸：
+
+- 清单加 `fuyu.idleUnload`：`"<n>m"`，5–1440 分钟。只对写了按需启动（`activation` 里没有 `startup`）的插件生效，没写或含 `startup` 时 `plugin-cli check` 告警、宿主忽略。
+- **什么算「被调用」**：它提供的服务被调用、它的命令被执行、窗口调它的方法、它订阅的事件被派发进来。宿主在这几处已有的入口记最后一次时间（`Services.invoke`、`Commands.run`、`Clients.call`、`Activation.forEvent`）。
+- **什么时候不卸**：有正在运行的插件 `inject` 它提供的服务；有窗口订阅着它的话题；它有还没结束的服务调用或命令；它自己的受管定时器还在跑（有定时器说明它在干活，不该写 `idleUnload`，插件页标出来）。
+- **卸载做什么**：停用 Cordis 条目（`entry.update` 关掉），内核登记过的副作用（服务、监听、定时器、客户端方法、插槽项）全部按现有的停用路径撤掉，状态回到 `dormant`，加 `unloadedAt`；`activatedBy` 清掉。之后的唤醒和第一次一样。重新加载用同一个地址，不会在模块缓存里多一份代码（只有更新插件才换地址）。
+- **状态**：插件的数据本来就要求不能只放内存（方案「宿主进程」一节：宿主随时可能重启），`ctx.data` / `ctx.storage` 里的东西不受影响；只放在模块级变量里的会丢，作者文档写明「开了 `idleUnload` 的插件，模块顶层不要放状态」。
+- 界面部分不卸：窗口里的插槽项照常显示，下次调用时宿主再唤醒。
+- 第一批没有现成能开的官方插件：最该开的 launcher、file-search 要等上面的扩展点唤醒条件。这一步先做机制和测试，等有插件用上再量；量出来单个省不到 1 MB 就不推荐作者开。
+
+## 契约变化
+
+| 变化 | 性质 | 怎么提交 |
+|---|---|---|
+| 宿主 `fetch` 换实现 | 内部，插件看到的 `fetch` 接口不变 | 单独一个提交 |
+| 休眠插件的界面也交给窗口 | 宿主到窗口的行为；对写了 `activation` 的插件是放宽 | 单独一个提交，同时改 [v3-package.md](v3-package.md) 和 `docs/plugins/` 里 `activation` 的说明，告诉会话 `plugin-authors` |
+| `builtins.json` 的 `activation` | 内部格式，可选字段，格式号不变 | 和内置插件的改动一起 |
+| 清单 `fuyu.idleUnload` | 公共定义 | 照 [kernel-plan.md](kernel-plan.md)「和别的线的接口」：定义（`plugin-manifest` 校验、`v3-package.md` 表）单独先提交，提交号发给 `plugin-authors`，再做宿主 |
+
+旧插件一律不变：没写 `activation` 的照旧启动时加载，没写 `idleUnload` 的永不卸载。Rust 一侧（`src/desktop/tauri/src/plugin_kernel`）不用改：激活和卸载都在宿主里，Rust 只看宿主进程整体。
+
+## 怎么验
+
+- 测试：`fetch` 直连分支的重定向、中止、流式响应体、`HEAD` / 204 无体、和代理分支同一组用例；休眠插件的界面在 `declared` 里、界面调用唤醒、订阅不唤醒；`builtins.json` 的 `activation` 校验和休眠；`idleUnload` 到时卸载、有人 `inject` / 有订阅 / 有定时器时不卸、卸载后再调用能唤醒、保证清单（`guarantees*.test.mjs`）不变。
+- 量：同上面的脚本，每一项做完量一次「内置 + 4 个官方插件」和「内置 + 13 个官方插件」，再用正式构建在两台真机上各量一次收起闲置时的宿主内存，数字写进 [measurements.md](v3-progress/measurements.md)。目标：Mac 4 个官方插件从 60 MB 降到 40 MB 左右。
+
+## 分步
+
+1. `fetch` 换实现 + 测试 + 量。
+2. 休眠插件的界面也交给窗口 + 文档 + 告诉 `plugin-authors`。
+3. 内置插件的 `activation` + 量。
+4. 官方插件写 `activation`（按 `fuyu-official-plugin` 流程，版本号加一）。
+5. `idleUnload`：定义先提交，再做宿主。
+6. （另提）扩展点唤醒条件，让 launcher、file-search、calculator、ecdict、image-host 也能按需，再给 launcher、file-search 开 `idleUnload` 并量。
+
+六步都在这个会话里做，各自一个提交；5、6 是公共定义，定义先单独提交。
+
+## 要你定的
+
+- 先做 1–3 看数字再说 4–6，还是一次排满？（我建议先 1–3：1 一项就占了大头）
+- 空闲卸载做成插件自愿开（本方案）还是你想要宿主对所有按需插件默认卸？后者省得多一点，但第三方插件把状态放模块顶层的会出 bug。
