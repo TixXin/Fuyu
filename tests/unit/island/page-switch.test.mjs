@@ -13,15 +13,15 @@ test("page switch settings default to fade and a stretching highlight, and fall 
   const fresh = normalizeSettings({});
   assert.equal(fresh.pageSwitchPanel, "fade");
   assert.equal(fresh.pageSwitchSettings, "fade");
-  assert.equal(fresh.pageSwitchIndicator, "stretch");
-  assert.equal(fresh.pageSwitchSpeed, "normal");
-  assert.equal(fresh.pageSwitchDirectional, true);
-  const odd = normalizeSettings({ pageSwitchPanel: "flip", pageSwitchSettings: "slide", pageSwitchIndicator: "pill", pageSwitchSpeed: 3, pageSwitchDirectional: false });
+  assert.equal(fresh.pageSwitchIndicator, "slide");
+  assert.equal(fresh.pageSwitchSpeed, "fast");
+  assert.equal(fresh.pageSwitchDirectional, false);
+  const odd = normalizeSettings({ pageSwitchPanel: "flip", pageSwitchSettings: "slide", pageSwitchIndicator: "pill", pageSwitchSpeed: 3, pageSwitchDirectional: true });
   assert.equal(odd.pageSwitchPanel, "fade");
   assert.equal(odd.pageSwitchSettings, "fade");
-  assert.equal(odd.pageSwitchIndicator, "stretch");
-  assert.equal(odd.pageSwitchSpeed, "normal");
-  assert.equal(odd.pageSwitchDirectional, false);
+  assert.equal(odd.pageSwitchIndicator, "slide");
+  assert.equal(odd.pageSwitchSpeed, "fast");
+  assert.equal(odd.pageSwitchDirectional, true);
 });
 
 test("text on the incoming page only fades or is revealed by a mask that leaves clicks alone, never moves, scales or blurs", () => {

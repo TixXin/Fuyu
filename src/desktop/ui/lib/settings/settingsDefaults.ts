@@ -179,9 +179,9 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   pageSwipe: true,
   pageSwitchPanel: "fade",
   pageSwitchSettings: "fade",
-  pageSwitchIndicator: "stretch",
-  pageSwitchSpeed: "normal",
-  pageSwitchDirectional: true,
+  pageSwitchIndicator: "slide",
+  pageSwitchSpeed: "fast",
+  pageSwitchDirectional: false,
 };
 export const LEGACY_FALLBACKS = {
   collapsedDark: false,

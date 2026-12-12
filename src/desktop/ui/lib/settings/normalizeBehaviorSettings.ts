@@ -156,6 +156,6 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
     pageSwitchSettings: oneOf(PAGE_SWITCH_EFFECTS, settings?.pageSwitchSettings, DEFAULT_SETTINGS.pageSwitchSettings),
     pageSwitchIndicator: oneOf(PAGE_SWITCH_INDICATORS, settings?.pageSwitchIndicator, DEFAULT_SETTINGS.pageSwitchIndicator),
     pageSwitchSpeed: oneOf(PAGE_SWITCH_SPEEDS, settings?.pageSwitchSpeed, DEFAULT_SETTINGS.pageSwitchSpeed),
-    pageSwitchDirectional: settings?.pageSwitchDirectional !== false,
+    pageSwitchDirectional: typeof settings?.pageSwitchDirectional === "boolean" ? settings.pageSwitchDirectional : DEFAULT_SETTINGS.pageSwitchDirectional,
   } satisfies Partial<IslandSettings>;
 }

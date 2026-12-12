@@ -178,7 +178,7 @@ export function indicatorDuration(mode: PageSwitchIndicator, speed: number): num
 }
 
 export type PageSwitchMotion = { effect: PageSwitchEffect; speed: PageSwitchSpeed; directional: boolean };
-export const FADE_PAGE_SWITCH: PageSwitchMotion = { effect: "fade", speed: "normal", directional: true };
+export const FADE_PAGE_SWITCH: PageSwitchMotion = { effect: "fade", speed: "fast", directional: false };
 
 let turns = 0;
 export function nextCarouselTurn(): number {
