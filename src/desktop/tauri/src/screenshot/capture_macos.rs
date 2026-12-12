@@ -12,6 +12,7 @@ use tauri::{AppHandle, Monitor, WebviewWindow};
 use crate::island::screen;
 use crate::macos::{
     island_panel,
+    page_buffer::PageBuffer,
     screen_capture::{self, Leave},
 };
 
@@ -22,12 +23,14 @@ pub(super) const PARKS_OVERLAYS: bool = false;
 static ASKED: AtomicBool = AtomicBool::new(false);
 static OVERLAYS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
+pub(super) type FrameBytes = PageBuffer;
+
 pub(super) struct Grab {
     pub(super) origin: (i32, i32),
     pub(super) width: u32,
     pub(super) height: u32,
     pub(super) scale: f64,
-    pub(super) rgba: Vec<u8>,
+    pub(super) rgba: FrameBytes,
 }
 
 pub(super) fn prewarm() {
@@ -52,10 +55,10 @@ pub(super) fn planned(monitor: &Monitor) -> Grab {
     let pixels = |points: u32| (f64::from(points) * monitor.scale_factor()).round().max(1.0) as u32;
     let width = pixels(size.width);
     let scale = f64::from(width) / f64::from(size.width.max(1));
-    Grab { origin: (origin.x, origin.y), width, height: pixels(size.height), scale, rgba: Vec::new() }
+    Grab { origin: (origin.x, origin.y), width, height: pixels(size.height), scale, rgba: FrameBytes::default() }
 }
 
-pub(super) struct Batch(Vec<Mutex<Option<screen_capture::Pending>>>);
+pub(super) struct Batch(Vec<Mutex<Option<screen_capture::Pending<FrameBytes>>>>);
 
 pub(super) fn start(monitors: &[Monitor]) -> Batch {
     let overlays = OVERLAYS.lock().unwrap_or_else(PoisonError::into_inner).clone();

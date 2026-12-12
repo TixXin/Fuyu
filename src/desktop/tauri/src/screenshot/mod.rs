@@ -182,17 +182,23 @@ pub fn screenshot_session(window: WebviewWindow) -> Option<OverlaySession> {
 }
 
 #[tauri::command]
-pub async fn screenshot_frame(window: WebviewWindow) -> Result<tauri::ipc::Response, UserError> {
+pub async fn screenshot_frame(window: WebviewWindow, part: Option<usize>) -> Result<tauri::ipc::Response, UserError> {
     wait_for_capture().await;
     let Some((id, width, height, rgba)) = session::frame_with_meta(window.label()) else {
         timing::opened(&format!("frame {} missing", window.label()));
         return Err(errors::closed());
     };
+    if let Some(part) = part {
+        if part == 0 {
+            timing::opened(&format!("frame {} {width}x{height}", window.label()));
+        }
+        return Ok(tauri::ipc::Response::new(session::frame_part(&rgba, part)));
+    }
     timing::opened(&format!("frame {} {width}x{height}", window.label()));
     if deliver_shared_frame(&window, id, width, height, &rgba).await {
         return Ok(tauri::ipc::Response::new(Vec::new()));
     }
-    Ok(tauri::ipc::Response::new(Arc::unwrap_or_clone(rgba)))
+    Ok(tauri::ipc::Response::new(rgba.to_vec()))
 }
 
 #[cfg(windows)]
@@ -201,7 +207,7 @@ async fn deliver_shared_frame(
     id: u64,
     width: u32,
     height: u32,
-    rgba: &Arc<Vec<u8>>,
+    rgba: &Arc<capture::FrameBytes>,
 ) -> bool {
     let window = window.clone();
     let rgba = Arc::clone(rgba);
@@ -218,7 +224,7 @@ async fn deliver_shared_frame(
     _id: u64,
     _width: u32,
     _height: u32,
-    _rgba: &Arc<Vec<u8>>,
+    _rgba: &Arc<capture::FrameBytes>,
 ) -> bool {
     false
 }

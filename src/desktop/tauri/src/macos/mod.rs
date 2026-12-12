@@ -42,6 +42,7 @@ pub(crate) mod notifications;
 pub(crate) mod pac;
 pub(crate) mod ocr;
 pub(crate) mod ocr_worker;
+pub(crate) mod page_buffer;
 pub(crate) mod pasteboard;
 pub(crate) mod power;
 pub(crate) mod power_actions;

@@ -1,13 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ScreenshotSession } from "../api";
+import { isMacOS } from "../../../lib/platform";
 import { createFramePrefetcher } from "../framePrefetch";
+import { assembleFrame } from "./assembleFrame";
 
 export function getScreenshotSession() {
   return invoke<ScreenshotSession | null>("screenshot_session");
 }
 
 export function getScreenshotFrame() {
-  return invoke<ArrayBuffer>("screenshot_frame");
+  if (!isMacOS) return invoke<ArrayBuffer>("screenshot_frame");
+  return assembleFrame((part) => invoke<ArrayBuffer>("screenshot_frame", { part }), getScreenshotSession);
 }
 
 const framePrefetcher = createFramePrefetcher<ScreenshotSession>({

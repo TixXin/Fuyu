@@ -15,12 +15,14 @@ pub(super) const PARKS_OVERLAYS: bool = true;
 
 static PARKED: AtomicU64 = AtomicU64::new(0);
 
+pub(super) type FrameBytes = Vec<u8>;
+
 pub(super) struct Grab {
     pub(super) origin: (i32, i32),
     pub(super) width: u32,
     pub(super) height: u32,
     pub(super) scale: f64,
-    pub(super) rgba: Vec<u8>,
+    pub(super) rgba: FrameBytes,
 }
 
 struct HdrStreamSlot {

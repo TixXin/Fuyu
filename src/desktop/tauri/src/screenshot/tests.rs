@@ -453,10 +453,21 @@ fn imported_todo_images_convert_formats_into_kept_pngs_and_reject_bad_inputs() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn a_frame_handed_out_in_parts_is_the_whole_frame_in_order() {
+    use super::session::{frame_part, FRAME_PART_BYTES};
+
+    let frame: Vec<u8> = (0..FRAME_PART_BYTES * 2 + 12).map(|at| (at / 4096 + at) as u8).collect();
+    let parts: Vec<Vec<u8>> = (0..).map(|part| frame_part(&frame, part)).take_while(|part| !part.is_empty()).collect();
+    assert_eq!(parts.iter().map(Vec::len).collect::<Vec<_>>(), [FRAME_PART_BYTES, FRAME_PART_BYTES, 12]);
+    assert!(parts.concat() == frame);
+    assert!(frame_part(&[], 0).is_empty());
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn macos_bgra_to_rgba_swaps_channels_across_padded_rows_and_unaligned_slices() {
-    use crate::macos::screen_capture::bgra_to_rgba;
+    use crate::macos::{page_buffer::PageBuffer, screen_capture::bgra_to_rgba};
 
     let width = 5;
     let height = 3;
@@ -475,9 +486,11 @@ fn macos_bgra_to_rgba_swaps_channels_across_padded_rows_and_unaligned_slices() {
     let mut aligned = vec![0_u8; row * height];
     aligned.copy_from_slice(unaligned);
 
-    let out_aligned = bgra_to_rgba(&aligned, width, height, row).expect("aligned convert");
-    let out_unaligned = bgra_to_rgba(unaligned, width, height, row).expect("unaligned convert");
+    let out_aligned: Vec<u8> = bgra_to_rgba(&aligned, width, height, row).expect("aligned convert");
+    let out_unaligned: Vec<u8> = bgra_to_rgba(unaligned, width, height, row).expect("unaligned convert");
     assert_eq!(out_aligned, out_unaligned);
+    let in_pages: PageBuffer = bgra_to_rgba(&aligned, width, height, row).expect("page convert");
+    assert_eq!(&in_pages[..], &out_aligned[..]);
     for y in 0..height {
         for x in 0..width {
             let at = (y * width + x) * 4;
@@ -487,9 +500,9 @@ fn macos_bgra_to_rgba_swaps_channels_across_padded_rows_and_unaligned_slices() {
             assert_eq!(&out_aligned[at..at + 4], &[r, g, b, 255]);
         }
     }
-    assert_eq!(bgra_to_rgba(&aligned[..row * height - 1], width, height, row), None);
-    assert_eq!(bgra_to_rgba(&aligned, 0, height, row), None);
-    assert_eq!(bgra_to_rgba(&aligned, width, height, width * 4 - 4), None);
+    assert_eq!(bgra_to_rgba::<Vec<u8>>(&aligned[..row * height - 1], width, height, row), None);
+    assert_eq!(bgra_to_rgba::<Vec<u8>>(&aligned, 0, height, row), None);
+    assert_eq!(bgra_to_rgba::<Vec<u8>>(&aligned, width, height, width * 4 - 4), None);
 }
 
 #[test]
