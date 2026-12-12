@@ -687,8 +687,8 @@ export const zhCN: SettingsPluginPageText = {
     heapLabel: "JS 堆与堆外内存",
     heapShare: (used, total) => `JS 堆 ${used} / 常驻 ${total}`,
     heapBreakdown: (used, external, total) => `JS 堆 ${used} · 堆外 ${external} / 常驻 ${total}`,
-    heapCol: "JS 堆",
-    heapColTitle: "V8 采样到的当前存活 JS 堆近似值，不含 Buffer 堆外内存与界面渲染占用",
+    heapCol: "JS 堆（近似）",
+    heapColTitle: "V8 采样（每 64 KB 一次）到的当前存活 JS 堆近似值，按分配处归到各插件；不含 Buffer 等堆外内存与界面渲染占用，占用很小的插件采样误差大",
     heapTiny: "< 0.1 MB",
     heapDeltaTitle: (delta) => `近 1 分钟持续增长 ${delta}`,
     health: {
@@ -1074,8 +1074,8 @@ export const en: SettingsPluginPageText = {
     heapLabel: "JS heap & off-heap",
     heapShare: (used, total) => `JS heap ${used} / RSS ${total}`,
     heapBreakdown: (used, external, total) => `JS heap ${used} · Off-heap ${external} / RSS ${total}`,
-    heapCol: "JS heap",
-    heapColTitle: "Approximate live V8 JS heap via allocation sampling; excludes off-heap Buffers and UI rendering",
+    heapCol: "JS heap (approx.)",
+    heapColTitle: "Approximate live V8 JS heap from allocation sampling (every 64 KB), attributed to where objects were allocated; excludes off-heap Buffers and UI rendering, and small plugins have large sampling error",
     heapTiny: "< 0.1 MB",
     heapDeltaTitle: (delta) => `Grew by ${delta} over the last minute`,
     health: {
