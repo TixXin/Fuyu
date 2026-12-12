@@ -117,6 +117,29 @@ export function apply(ctx) {
   assert.deepEqual(plugins(), ["@ann/ui"]);
 });
 
+test("extends: starts a plugin before the first call to another plugin's service, so that call already sees what it added", async () => {
+  const owner = lazyPlugin("owner", { provides: ["ann.owner/v1"] }, `import { defineService } from "@fuyu/plugin-base/services";
+const ownerV1 = defineService("ann.owner/v1", { methods: { sources: true }, events: {} });
+export function apply(ctx) {
+  const sources = [];
+  ctx.provide("annSources", { add: (name) => sources.push(name) });
+  ctx.services.provide(ownerV1, { sources: () => [...sources] });
+}
+`);
+  const adder = lazyPlugin("adder", { activation: ["extends:ann.owner/v1"] }, `export const inject = ["annSources"];
+export function apply(ctx) {
+  ctx.annSources.add("adder");
+}
+`);
+  const other = lazyPlugin("other", { activation: ["extends:ann.elsewhere/v1"] }, "export function apply() {}\n");
+  const started = await host({ ...owner, ...adder, ...other }, ["owner", "adder", "other"]);
+  assert.equal(stateOf(started, "@ann/adder").state, "dormant");
+  assert.deepEqual(await started.serviceHub.invoke("ann.owner/v1", "sources", {}, {}), ["adder"], JSON.stringify(stateOf(started, "@ann/adder")));
+  assert.equal(stateOf(started, "@ann/adder").activatedBy, "extends:ann.owner/v1");
+  assert.equal(stateOf(started, "@ann/other").state, "dormant");
+  assert.deepEqual(await started.serviceHub.invoke("ann.owner/v1", "sources", {}, {}), ["adder"], "a later call does not start it twice");
+});
+
 test("a scheduled plugin starts once its time comes", async () => {
   const scheduled = lazyPlugin("later", { activation: ["schedule:30m"] }, "export function apply() {}\n");
   mock.timers.enable({ apis: ["setTimeout"] });

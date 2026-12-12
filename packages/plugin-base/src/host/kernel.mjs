@@ -154,7 +154,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   const services = new Services({ essential: essentialServices(catalog?.plugins), onUse: (plugin, name, member) => {
     recorded.access.service(plugin, name, member);
     unloading.serviceUsed(name);
-  }, activate: (name) => activation.forService(name), onEmit: (name, event, owner, deliver) => activation.forEvent(name, event, owner, deliver), remote });
+  }, activate: (name) => activation.forService(name), extend: (name) => activation.forExtends(name), onEmit: (name, event, owner, deliver) => activation.forEvent(name, event, owner, deliver), remote });
   services.allowed = (who, name) => {
     const entry = who.ctx ? entryOf(who.ctx) : who.plugin && ctx.loader ? [...ctx.loader.entries()].find((item) => item.options.id === who.plugin) : null;
     const meta = entry?.options?.[SOURCE];

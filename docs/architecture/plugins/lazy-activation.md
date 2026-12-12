@@ -71,7 +71,7 @@
 
 | 暂时不能按需 | 缺什么 |
 |---|---|
-| launcher、file-search、calculator（往 `search.sources` 注册）、ecdict（`translator.engines`）、image-host（`screenshot.actions`） | 它们往别的插件提供的扩展点里注册，得先跑起来才会被搜索、翻译、截图用到；现有条件里 `service:` 只认自己提供的服务，叫不醒它们。要一个「扩展点第一次被用时唤醒往里注册的插件」的条件（例如 `extends:search.sources`，扩展点所有者在第一次查询前等它们跑起来），这是新的公共定义，放到第 5 步之后单独提。launcher、file-search 的索引是最占内存的那类，这条值得做 |
+| launcher、file-search、calculator（往 `search.sources` 注册）、ecdict（`translator.engines`）、image-host（`screenshot.actions`） | 它们往别的插件提供的扩展点里注册，得先跑起来才会被搜索、翻译、截图用到，`service:` 只认自己提供的服务，叫不醒它们。第 6 项加了 `extends:<服务>`（`extends:search/v1`、`extends:translator/v1`、`extends:screenshot.actions/v1`），机制已在宿主里；但 0.3.17 认不出这个条件、会拒收清单，`engines.fuyu` 又不能先提到没发的版本，所以和 selection-ask、teleprompter 一起等下个版本发出后再改 |
 
 | 留在启动时 | 理由 |
 |---|---|
@@ -126,7 +126,8 @@
 3. 内置插件的 `activation` + 量。
 4. 官方插件写 `activation`（按 `fuyu-official-plugin` 流程，版本号加一）。
 5. `idleUnload`：定义先提交，再做宿主。
-6. （另提）扩展点唤醒条件，让 launcher、file-search、calculator、ecdict、image-host 也能按需，再给 launcher、file-search 开 `idleUnload` 并量。
+6. 扩展点唤醒条件 `extends:<服务>`：定义先提交，再做宿主。
+7. 下个浮屿版本发出后（另起任务）：selection-ask、teleprompter 写 `command:`，launcher、file-search、calculator、ecdict、image-host 写 `extends:`，`engines.fuyu` 提到那个版本；launcher、file-search 再试开 `idleUnload` 并量。
 
 六步都在这个会话里做，各自一个提交；5、6 是公共定义，定义先单独提交。
 
