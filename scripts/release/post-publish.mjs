@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { finishedIssues, readTasks, shippedIssues, tellIssues, channelProblems } from "./after-release.mjs";
+import { finishedIssues, readTasks, shippedIssues, tellIssues, channelProblems, darwinProblems } from "./after-release.mjs";
 import { BETA_CHANNEL_TAG, shouldUpdateBetaManifest } from "./channel.mjs";
 import { baseTag } from "./notes-draft.mjs";
 import { releaseClock } from "./timing.mjs";
@@ -62,17 +62,19 @@ export function updateBetaChannel(target, { run, version, tag }) {
   releaseClock.done("beta channel", `Beta channel now offers ${tag}.`);
 }
 
-export function verifyChannels({ run, fail, version, tag, prerelease }) {
+export function verifyChannels({ run, fail, version, tag, prerelease, withMac = false }) {
   const read = (name, tagArgs) => {
     const dir = join(CHECK_DIR, name);
     mkdirSync(dir, { recursive: true });
     const result = run("gh", ["release", "download", ...tagArgs, "--repo", REPO, "--pattern", "latest.json", "--dir", dir, "--clobber"], { capture: true, allowFailure: true });
-    return result.status === 0 ? JSON.parse(readFileSync(join(dir, "latest.json"), "utf8")).version : null;
+    return result.status === 0 ? JSON.parse(readFileSync(join(dir, "latest.json"), "utf8")) : null;
   };
   let problems = [];
   for (let attempt = 0; attempt < 4; attempt += 1) {
     if (attempt > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
-    problems = channelProblems(version, { stable: read("stable", []), beta: read("beta", [BETA_CHANNEL_TAG]) });
+    const manifests = { stable: read("stable", []), beta: read("beta", [BETA_CHANNEL_TAG]) };
+    problems = channelProblems(version, { stable: manifests.stable?.version ?? null, beta: manifests.beta?.version ?? null });
+    if (withMac) problems.push(...darwinProblems(version, manifests));
     if (problems.length === 0) break;
   }
   if (problems.length > 0) {

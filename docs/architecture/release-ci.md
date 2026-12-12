@@ -12,7 +12,7 @@ last_reviewed: 2026-12-10
 | 步骤 | 在哪 | 用到的密钥 |
 |---|---|---|
 | Windows 构建（EXE、MSI、`fuyu.exe`） | `release-windows.yml`，windows runner | 无。公钥本来就写在 `tauri.conf.json` 里 |
-| Mac 构建（`.app`、dmg） | `release-macos.yml`，macOS runner | Mac 自签名证书（Environment `release`） |
+| Mac 构建（`.app`、dmg） | `release-macos.yml`，macOS runner | Developer ID Application 证书和 App Store Connect API key（公证用）（Environment `release`） |
 | updater 签名（`.sig`） | 跑 `pnpm release` 的、持有私钥的电脑 | updater 私钥，**不上 GitHub** |
 | 上传草稿、冒烟测试、公开、刷新通道 | 本机脚本 + `release-smoke.yml` | `gh` 的登录 |
 
@@ -24,7 +24,7 @@ last_reviewed: 2026-12-10
 
 - **updater 私钥**：拿到它就能给所有已装用户推一个"更新"，用户不用点任何东西。GitHub Secrets 对有 Write 权限的人、对 workflow 里用到的第三方 action 都不是绝对隔离的，所以它只留在持有它的人的电脑上（仓库管理员和协作者 ShengLin1001，见 updater.md「签名密钥」）。签名只是对几个文件跑 `tauri signer sign`，不需要构建环境。
 - **构建**：不需要任何秘密，放 CI 后发版不再依赖某一台电脑的工作区，别的会话没提交的文件也不再挡住发版（以前要开临时 worktree）。
-- **Mac 证书**：浮屿在 Mac 上按这张证书认应用，用它签的程序会继承用户给浮屿的辅助功能和屏幕录制授权，所以从仓库级 Secrets 挪进 Environment `release`，只允许 `main` 上的 workflow 读。`main` 只能经 PR 改（规则集），所以在别的分支改 workflow 读不到它。
+- **Mac 证书**（2026-12-11 起是 Developer ID Application，之前是自签名；Environment 里的同名 Secret 盖住仓库级的，换证书要把 Environment 里的旧值一起换）：浮屿在 Mac 上按这张证书认应用，用它签的程序会继承用户给浮屿的辅助功能和屏幕录制授权，所以从仓库级 Secrets 挪进 Environment `release`，只允许 `main` 上的 workflow 读。`main` 只能经 PR 改（规则集），所以在别的分支改 workflow 读不到它。
 
 Environment `release` 只允许 `main`（2026-11-14 建）。证书文件在 Mac 那台电脑的 `~/.tauri/fuyu/macos/`，在那里 `node scripts/macos/self-signed-cert.mjs --upload` 写进 Environment；仓库级的三个 `MACOS_*` 已删。删掉之后在 `main` 上手动跑了一次 `release-macos.yml`（run 43556838319）：证书导入成功，`.app` 满足 Designated Requirement，没有退回 ad hoc。
 

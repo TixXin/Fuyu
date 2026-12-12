@@ -63,6 +63,18 @@ export function channelProblems(version, { stable, beta }) {
   return problems;
 }
 
+export function darwinProblems(version, { stable, beta }) {
+  const problems = [];
+  for (const [name, manifest] of [["stable", stable], ["beta", beta]]) {
+    if (manifest?.version !== version) continue;
+    for (const key of ["darwin-aarch64", "darwin-aarch64-app"]) {
+      const entry = manifest.platforms?.[key];
+      if (!entry?.signature || !entry.url?.includes(`/Fuyu_${version}_aarch64.app.tar.gz`)) problems.push(`The ${name} channel's ${version} manifest has no usable ${key} entry, so Mac users would not be offered the update.`);
+    }
+  }
+  return problems;
+}
+
 export function parseTask(text) {
   const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? "";
   const field = (name) => new RegExp(`^${name}:\\s*(.+)$`, "m").exec(front)?.[1].trim() ?? null;

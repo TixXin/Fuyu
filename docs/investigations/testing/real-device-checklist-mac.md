@@ -133,7 +133,7 @@
 - [x] [G1.4](/docs/tasks/0-archive/G/G1.4.md) 复查 `fuyu://` 链接：不再适用，随第 2 版宿主删除（2026-11-18，E36.6.5，第 3 版由 E56 接手）
 - [ ] [G1.4](/docs/tasks/0-archive/G/G1.4.md) 复查开机自启：打包后 `.app` 在设置里打开自启，「系统设置 → 通用 → 登录项」出现浮屿，重新登录后岛自动启动；关掉后登录项消失
 - [ ] [G1.34](/docs/tasks/0-archive/G/G1.34.md) (#891) 复查开发版签名：`pnpm tauri dev` 输出 `[dev-signing] signed … with Apple Development: …`，钥匙串首次点「始终允许」后改一行 Rust 重编两次不再弹，`codesign -dv src/desktop/tauri/target/debug/fuyu` 含 `TeamIdentifier`
-- [ ] [G1.12](/docs/tasks/G/G1.12.md) 准备 Apple 个人开发者账号（99 美元/年）、导出 Developer ID Application `.p12` 证书与 App Store Connect `.p8` API key 并填入仓库 Secrets
+- [ ] [G1.12](/docs/tasks/0-archive/G/G1.12.md) 准备 Apple 个人开发者账号（99 美元/年）、导出 Developer ID Application `.p12` 证书与 App Store Connect `.p8` API key 并填入仓库 Secrets
 - [ ] [G1.13](/docs/tasks/G/G1.13.md) 签名、公证后的 dmg 在一台没装过浮屿的 Mac 上首次打开（等 G1.12 证书）
 
 ## 怎么用

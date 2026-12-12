@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { channelProblems, finishedIssues, parseTask, RELEASED_MARKER, releasedComment, shippedIssues } from "../../../scripts/release/after-release.mjs";
+import { channelProblems, darwinProblems, finishedIssues, parseTask, RELEASED_MARKER, releasedComment, shippedIssues } from "../../../scripts/release/after-release.mjs";
 import { commandLine, quoteArg } from "../../../scripts/release/command-line.mjs";
 import { baseTag, commitNotes, commitPlatform, downloadLinks, DRAFT_MARKER, draftNotes, userFacingCommits } from "../../../scripts/release/notes-draft.mjs";
 import { expiredSinceVersions, pruneSinceText, stampNextSince, stampSinceJson, stampSinceText } from "../../../scripts/release/since.mjs";
@@ -78,6 +78,15 @@ test("after a release both channels must offer what they should", () => {
   assert.deepEqual(channelProblems("0.3.4-beta.1", { stable: "0.3.3", beta: "0.3.4-beta.1" }), []);
   assert.equal(channelProblems("0.3.4", { stable: "0.3.3", beta: "0.3.4" }).length, 1);
   assert.equal(channelProblems("0.3.4-beta.1", { stable: "0.3.4-beta.1", beta: null }).length, 2);
+});
+
+test("a channel that offers this version must carry a Mac entry with a real signature", () => {
+  const entry = { signature: "sig", url: "https://github.com/o/r/releases/download/v0.3.4/Fuyu_0.3.4_aarch64.app.tar.gz" };
+  const good = { version: "0.3.4", platforms: { "darwin-aarch64": entry, "darwin-aarch64-app": entry } };
+  assert.deepEqual(darwinProblems("0.3.4", { stable: good, beta: good }), []);
+  assert.deepEqual(darwinProblems("0.3.4-beta.1", { stable: { version: "0.3.3", platforms: {} }, beta: { ...good, version: "0.3.4-beta.1", platforms: { "darwin-aarch64": { ...entry, url: entry.url.replaceAll("0.3.4", "0.3.4-beta.1") }, "darwin-aarch64-app": { ...entry, url: entry.url.replaceAll("0.3.4", "0.3.4-beta.1") } } } }), []);
+  assert.equal(darwinProblems("0.3.4", { stable: { version: "0.3.4", platforms: {} }, beta: good }).length, 2);
+  assert.equal(darwinProblems("0.3.4", { stable: good, beta: { ...good, platforms: { ...good.platforms, "darwin-aarch64": { ...entry, signature: "" } } } }).length, 1);
 });
 
 test("issues whose task has a commit in the release are told, once per release", () => {
