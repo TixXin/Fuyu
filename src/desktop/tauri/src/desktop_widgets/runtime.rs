@@ -442,6 +442,12 @@ pub(crate) fn set_frame(window: &WebviewWindow, frame: CanvasFrame) -> Result<Op
     if (position.x, position.y, size.width, size.height) == (x, y, width, height) {
         return Ok(current_frame(window, work));
     }
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        if crate::win32::window::set_bounds(hwnd, x, y, width, height) {
+            return Ok(current_frame(window, work));
+        }
+    }
     let growing = width > size.width || height > size.height;
     if growing {
         screen::set_window_position(window, PhysicalPosition::new(x, y))?;
