@@ -2,6 +2,7 @@ import { SERVICE_NAME } from "./names.mjs";
 
 export const ACTIVATION_KINDS = ["startup", "service", "command", "window", "schedule", "event", "uri", "cron"];
 export const SCHEDULE_LIMIT_MINUTES = 24 * 60;
+export const IDLE_UNLOAD_MINUTES = Object.freeze({ min: 5, max: 24 * 60 });
 const WINDOW = /^[a-z][a-z0-9-]{0,63}$/;
 const COMMAND = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const SCHEDULE = /^([1-9][0-9]{0,3})(m|h)$/;
@@ -128,4 +129,22 @@ export function checkActivation(app, path, check) {
     if (condition.kind === "uri" && !inject.has("uri")) check.warn(at, "activation-uri", `${at}: list "uri" in inject and call ctx.uri.onOpen, or the link that starts the plugin goes unheard`);
   });
   if (seen.has("startup") && seen.size > 1) check.warn(path, "activation-startup", `${path}: "startup" already starts the plugin with the app, so the other conditions do nothing`);
+}
+
+export function parseIdleUnload(text) {
+  if (typeof text !== "string") return null;
+  const match = SCHEDULE.exec(text);
+  if (!match) return null;
+  const minutes = Number(match[1]) * (match[2] === "h" ? 60 : 1);
+  return minutes >= IDLE_UNLOAD_MINUTES.min && minutes <= IDLE_UNLOAD_MINUTES.max ? minutes : null;
+}
+
+export function idleUnloadOf(app) {
+  return activationOf(app) ? parseIdleUnload(app?.idleUnload) : null;
+}
+
+export function checkIdleUnload(app, path, check) {
+  if (app.idleUnload === undefined) return;
+  if (parseIdleUnload(app.idleUnload) === null) return check.error(path, "idle-unload", `${path} must be "<n>m" or "<n>h" between 5 minutes and 24 hours, such as "15m"`);
+  if (!activationOf(app)) check.warn(path, "idle-unload-startup", `${path}: a plugin that starts with the app is never unloaded; give it activation conditions without "startup", or remove idleUnload`);
 }

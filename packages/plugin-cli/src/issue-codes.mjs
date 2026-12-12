@@ -30,6 +30,8 @@ export const ISSUE_CODES = Object.freeze({
   "activation-startup": 'Keep either "startup" or the other conditions: "startup" already starts the plugin with Fuyu.',
   "activation-event": "List the service in fuyu.inject so the plugin can subscribe to the event once it starts.",
   "activation-uri": 'List "uri" in fuyu.inject and call ctx.uri.onOpen to hear the link that started the plugin.',
+  "idle-unload": 'Write idleUnload as "<n>m" or "<n>h" between 5 minutes and 24 hours, such as "15m".',
+  "idle-unload-startup": 'Give the plugin activation conditions without "startup", or remove idleUnload: a plugin that starts with Fuyu is never unloaded.',
   "file-handler-command": "Point fuyu.fileHandlers[].command at a command of this plugin in fuyu.commands that runs (mode \"run\", the default).",
   "file-handler-extension": 'List 1-32 extensions per handler, lowercase and without the dot, such as "png".',
   "file-handler-dangerous": "Programs and scripts (exe, bat, lnk, sh, …) cannot be handled by a plugin: remove them from extensions.",

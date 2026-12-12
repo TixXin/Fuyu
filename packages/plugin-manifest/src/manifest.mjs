@@ -1,4 +1,4 @@
-import { checkActivation } from "./activation.mjs";
+import { checkActivation, checkIdleUnload } from "./activation.mjs";
 import { checkBinaries, checkRuntimes } from "./binaries.mjs";
 import { checkFileHandlers } from "./fileHandlers.mjs";
 import { checkPluginName, ownsService, parseRepository, SERVICE_NAME, serviceScope } from "./names.mjs";
@@ -58,7 +58,7 @@ export const NPM_FIELDS = [
 
 export const APP_FIELDS = [
   "manifest", "kind", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "client", "inject",
-  "requires", "provides", "replaces", "slots", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation",
+  "requires", "provides", "replaces", "slots", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation", "idleUnload",
   "mobile", "binaries", "runtimes", "fileHandlers",
 ];
 
@@ -319,6 +319,7 @@ function checkApp(app, check, options) {
   checkMobile(app.mobile, `${p}mobile`, check, app.commands);
   checkFileHandlers(app.fileHandlers, `${p}fileHandlers`, check, app.commands);
   checkActivation(app, `${p}activation`, check);
+  checkIdleUnload(app, `${p}idleUnload`, check);
   checkBinaries(app, options.pkg, p, check);
   checkRuntimes(app, p, check, isSafeRelativePath);
   file(app.config, `${p}config`, false, [".json"]);

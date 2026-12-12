@@ -137,6 +137,7 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
         additionalProperties: false,
       },
       activation: { ...list({ type: "string", pattern: "^(?:startup|service:[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*/v[1-9][0-9]{0,3}|command:[A-Za-z0-9][A-Za-z0-9._-]{0,127}|window:[a-z][a-z0-9-]{0,63}|schedule:[1-9][0-9]{0,3}[mh]|event:[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*/v[1-9][0-9]{0,3}#[A-Za-z][A-Za-z0-9]{0,63}|uri:(?:\\*|[A-Za-z0-9][A-Za-z0-9._~/-]{0,575})|cron:[0-9*,/-]+(?: [0-9*,/-]+){4})$" }), minItems: 1, description: "When the host part starts; leave it out to start with the app" },
+      idleUnload: { type: "string", pattern: "^[1-9][0-9]{0,3}[mh]$", description: "Unload the host part after this long without being used (5m to 24h); only for plugins with activation conditions" },
       nodeApis: { ...list(), description: "Written by the build: the Node modules the host part imports" },
       builtWith: { type: "string", description: "Written by the build: the SDK version" },
     },

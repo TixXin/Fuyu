@@ -79,6 +79,7 @@
 | `provides`、`replaces` | 否 | 提供哪些服务、替换哪些内置服务。自己提供的服务名要以包名的作用域开头：`@someone/fuyu-weather` 只能提供 `someone.<名字>/v<N>`（如 `someone.weather/v1`），不带作用域的包不能提供服务，写错 `check` 报 `service-scope`；替换内置服务写进 `replaces`，那里的名字不查作用域（安全核心服务如 `approvals/v1` 不可替换）。启用时用来检查冲突；市场和插件页的详情在「它会做什么」里列出它替换的内置服务 |
 | `slots` | 否 | 往哪些插槽放界面 |
 | `activation` | 否 | 宿主部分什么时候启动，一个列表：`startup`（和浮屿一起，不写就是它）、`service:<服务名>`（这个服务被调用时，要在 `provides` 或 `replaces` 里）、`command:<命令 id>`（要在 `commands` 里）、`window:<窗口>`（那个窗口打开时）、`schedule:<n>m` 或 `<n>h`（定时，最长 24 小时）；实验中的三种：`event:<服务>/v<n>#<事件>`（服务发这个事件时）、`uri:<路径>` 或 `uri:*`（打开指向这个插件的深链时）、`cron:<分> <时> <日> <月> <周>`（按 cron 周期）。空列表、写错、重复都报错，和别的条件一起写 `startup` 告警。怎么选见下面[什么时候启动](#什么时候启动activation) |
+| `idleUnload` | 否 | 多久没用到就卸掉宿主部分，`"<n>m"` 或 `"<n>h"`，5 分钟到 24 小时，如 `"15m"`。只对写了 `activation` 且不含 `startup` 的插件生效，写了但随浮屿启动的给告警。见下面[空闲卸载](#空闲卸载idleunload) |
 | `commands` | 否 | 命令和默认快捷键，`{ id, title, keybinding?, menus? }`，`id` 不能重复，`title` 按语言写。不运行插件也能列出来、检查快捷键冲突。`menus` 是这条命令出现在哪些菜单里，可以写 `"island"`、`"tray"` 或两个都写：`island` 列在岛折叠条的右键菜单里，排在「整理」上面；`tray` 列在托盘卡片里（入口型、状态型在开关下面单独一组「插件命令」，精简型排在最上面，卡片打不开时弹的系统菜单也列在最上面），最多 8 条，长名字收成省略号。点了就执行。设置里隐藏了托盘图标时卡片打不开，命令只剩岛的右键菜单和快捷键。写别的报错，旧版浮屿忽略这个字段。另有三个可选字段（浮屿 0.3.17-beta.6 起）：`mode` 写 `"view"` 时快速面板回车打开宿主代码用 `ctx.commands.view` 给的视图（列表、网格、详情、表单，见[命令的声明式视图](../architecture/plugins/command-views.md)），默认 `"run"`；`fallback: true` 时快速面板没有别的结果，就把这条命令列在底部并把输入交给它，每个插件最多 2 条；`keywords` 是快速面板额外匹配的词，最多 16 个。旧版浮屿忽略这三个字段，`view` 命令照常调 `ctx.commands.register` 注册的处理函数 |
 | `network` | 否 | 要连的域名：小写，可以用 `*.` 开头和 `localhost`，不写协议和端口。审核时看，详情的「它会做什么」里列出；界面的 CSP 和内核提供的 `ctx.http` 只放行这些域名 |
 | `permissions` | 否 | 极少数需要显式门禁的高风险能力：Agent 审批类 `"approvals:read"`、`"approvals:decide"`、`"approvals:submit"`（后两者须含 `"approvals:read"`）；系统级控制类 `"system:read"`、`"system:audio"`、`"system:display"`、`"system:power"`、`"system:apps"`、`"system:radio"`（写权限须同时含 `"system:read"`，且仅主宿主代码可调）；模拟键盘输入 `"input:simulate"`（`input/v1`，仅主宿主代码可调，审核判黄）；调用户配好的 MCP 服务器 `"mcp:client"`（`mcp.client/v1`，按服务器逐个授权，受限宿主拿不到，审核判黄）；鼠标监听类 `"pointer:region"`、`"pointer:global"`（仅主宿主代码可调，绝不含键盘事件，活跃监听时岛上常驻提示）。实验中的：读选中文字 `"selection:read"`、管理别的应用的窗口 `"windows:read"`、`"windows:write"`（写须含读）、系统通知 `"notifications:show"`。桌面组件改自己的位置和尺寸 `"desktop:bounds"`（`desktop.widget/v1` 的 `requestBounds`，只需声明、不用用户授权）。所有写权限、鼠标监听权限、`"input:simulate"`、`"mcp:client"` 与 `"approvals:decide"` 安装与更新后均默认关闭，需用户在插件详情显式授权并可随时撤销，卸载时自动清除；详见 [服务、接缝与插槽参考](services-and-slots.md) |
@@ -116,6 +117,15 @@
 - 还没启动的插件，别的插件只订阅它服务的事件不会把它叫醒；插件自己的界面调宿主部分会。浮屿重启后又回到没启动。插件页上显示「还没用到，没有加载」。
 - `apply` 只做登记（`provide`、`on`、`commands.register`、`clients.handle`），重活放到第一次用到的时候或定时器里。市场的试运行会给 `apply` 计时：和浮屿一起启动的超过 30 ms 黄档、超过 100 ms 不收；按需启动的超过 500 ms 黄档，不判红（见[审核看什么](review.md#试运行)）。
 - 老版本的浮屿不认这个字段，只给告警，插件照样和浮屿一起启动。
+
+### 空闲卸载（`idleUnload`）
+
+按需启动的插件默认启动后一直留着。写了 `idleUnload` 的，这么久没人用就被卸掉宿主部分，回到「还没用到」，下次用到再启动，和第一次一样。
+
+- **算「用到」的**：它提供的服务被调用、它的命令被执行、它的界面调宿主部分、它订阅的事件派发进来。
+- **有这些情况不卸**：正在运行的插件在 `inject` 里要了它提供的服务；有窗口订阅着它的话题；它还有没结束的调用；它自己开着受管定时器（`ctx.setInterval` / `ctx.setTimeout`）。开着定时器说明它在干活，这种插件别写 `idleUnload`。
+- **卸载时**：经 `ctx` 登记的东西（服务、命令、监听、定时器、界面方法）全部撤掉，界面部分留在窗口里照常显示。`ctx.data`、存储里的东西不受影响；**模块顶层变量里的状态会丢**，开了 `idleUnload` 就别往那儿放状态，下次 `apply` 从存储里读回来。
+- 卸载只省下插件自己在内存里攒的东西（缓存、索引、连接），代码本身留在 Node 的模块缓存里。一般的插件省不到 1 MB，攒大索引的才值得开。
 
 ### 声明要和代码对得上
 

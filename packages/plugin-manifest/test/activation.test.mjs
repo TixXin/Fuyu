@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activationOf, cronMatches, manifestSchema, parseActivation, parseCron, validateManifest } from "@fuyu/plugin-manifest";
+import { activationOf, cronMatches, idleUnloadOf, manifestSchema, parseActivation, parseCron, parseIdleUnload, validateManifest } from "@fuyu/plugin-manifest";
 import { withApp } from "./fixtures.mjs";
 
 const issues = (result, key) => result[key].map((issue) => `${issue.path}:${issue.code}`);
@@ -92,4 +92,29 @@ test("event and uri conditions want their service or ctx.uri injected", () => {
   const pattern = new RegExp(manifestSchema().properties.fuyu.properties.activation.items.pattern);
   for (const good of ["event:system-context/v1#app", "uri:*", "uri:ctx/switch", "cron:*/15 9-18 * * 1-5"]) assert.ok(pattern.test(good), good);
   for (const bad of ["event:system-context/v1", "uri:", "cron:* * *"]) assert.ok(!pattern.test(bad), bad);
+});
+
+test("idleUnload takes 5 minutes to 24 hours and only counts for a plugin that waits to start", () => {
+  assert.equal(parseIdleUnload("15m"), 15);
+  assert.equal(parseIdleUnload("2h"), 120);
+  for (const bad of ["4m", "25h", "0m", "15", "15s", 15, null]) assert.equal(parseIdleUnload(bad), null, String(bad));
+  assert.equal(idleUnloadOf({ activation: ["command:go"], idleUnload: "10m" }), 10);
+  assert.equal(idleUnloadOf({ activation: ["startup"], idleUnload: "10m" }), null);
+  assert.equal(idleUnloadOf({ idleUnload: "10m" }), null);
+  const lazy = validateManifest(withApp((app) => {
+    app.provides = ["someone.weather/v1"];
+    app.activation = ["service:someone.weather/v1"];
+    app.idleUnload = "30m";
+  }));
+  assert.deepEqual([...issues(lazy, "errors"), ...issues(lazy, "warnings")], []);
+  const eager = validateManifest(withApp((app) => {
+    app.idleUnload = "30m";
+  }));
+  assert.deepEqual(issues(eager, "warnings"), ["fuyu.idleUnload:idle-unload-startup"]);
+  const wrong = validateManifest(withApp((app) => {
+    app.idleUnload = "1m";
+  }));
+  assert.deepEqual(issues(wrong, "errors"), ["fuyu.idleUnload:idle-unload"]);
+  const pattern = new RegExp(manifestSchema().properties.fuyu.properties.idleUnload.pattern);
+  assert.ok(pattern.test("15m") && !pattern.test("15 m"));
 });

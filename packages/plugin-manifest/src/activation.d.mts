@@ -22,3 +22,6 @@ export declare function parseActivation(text: unknown): ActivationCondition | nu
 export declare function parseCron(text: unknown): CronFields | null;
 export declare function cronMatches(fields: CronFields, date: Date): boolean;
 export declare function activationOf(app: { activation?: unknown } | null | undefined): Exclude<ActivationCondition, { kind: "startup" }>[] | null;
+export declare const IDLE_UNLOAD_MINUTES: Readonly<{ min: number; max: number }>;
+export declare function parseIdleUnload(text: unknown): number | null;
+export declare function idleUnloadOf(app: { activation?: unknown; idleUnload?: unknown } | null | undefined): number | null;

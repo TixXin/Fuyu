@@ -1,4 +1,4 @@
-export { ACTIVATION_KINDS, SCHEDULE_LIMIT_MINUTES, activationOf, cronMatches, parseActivation, parseCron } from "./activation.mjs";
+export { ACTIVATION_KINDS, IDLE_UNLOAD_MINUTES, SCHEDULE_LIMIT_MINUTES, activationOf, cronMatches, idleUnloadOf, parseActivation, parseCron, parseIdleUnload } from "./activation.mjs";
 export { BINARY_ARCHIVES, BINARY_MAX_BYTES, BINARY_NAME, BINARY_TARGETS, MAX_BINARIES, PYTHON_VERSION, RUNTIMES, archiveKind, binaryTarget, binaryUrl, parseBinarySource, requirementsProblems } from "./binaries.mjs";
 export * from "./fileHandlers.mjs";
 export * from "./manifest.mjs";
