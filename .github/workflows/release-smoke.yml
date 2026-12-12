@@ -4,6 +4,8 @@ name: Release smoke test
 # installs its NSIS installer on a clean Windows runner and starts it as a first-time user, then
 # starts it again with Node hidden so it has to download one before its plugin host is ready (task E63.5).
 # The release is published only when this passes (task D26).
+# With platform=macos it runs the Mac job instead: the draft's dmg must be signed with a Developer ID
+# certificate, notarized and stapled (spctl, stapler validate), and its app must start (task G1.13).
 on:
   workflow_dispatch:
     inputs:
@@ -13,9 +15,14 @@ on:
       build_run:
         description: Or the id of a "Release Windows build" run, to test its installer before there is a release
         required: false
+      platform:
+        description: windows (default) or macos; macos needs a tag
+        required: false
+        default: windows
 
 jobs:
   smoke:
+    if: inputs.platform != 'macos'
     runs-on: windows-latest
     timeout-minutes: 25
     permissions:
@@ -66,3 +73,53 @@ jobs:
           name: fuyu-smoke-logs
           path: ${{ runner.temp }}/fuyu-smoke
           if-no-files-found: ignore
+
+  smoke-mac:
+    if: inputs.platform == 'macos'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Download the dmg
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [ -n "$TAG" ] || { echo "::error::The macOS smoke test needs a tag"; exit 1; }
+          mkdir -p smoke
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "*_aarch64.dmg" --dir smoke
+          ls -l smoke
+
+      - name: Check the notarization and start it
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          dmg=$(ls smoke/*_aarch64.dmg | head -n 1)
+          xcrun stapler validate "$dmg"
+          spctl -a -t open --context context:primary-signature -vv "$dmg"
+          mount="$RUNNER_TEMP/fuyu-dmg"
+          mkdir -p "$mount"
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount"
+          mkdir -p "$RUNNER_TEMP/fuyu-app"
+          ditto "$mount/Fuyu.app" "$RUNNER_TEMP/fuyu-app/Fuyu.app"
+          hdiutil detach "$mount"
+          app="$RUNNER_TEMP/fuyu-app/Fuyu.app"
+          xcrun stapler validate "$app"
+          spctl -a -vv -t exec "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          details=$(codesign -dv --verbose=4 "$app" 2>&1)
+          echo "$details" | grep -E "Authority|TeamIdentifier|flags|Identifier"
+          echo "$details" | grep -q "Authority=Developer ID Application" || { echo "::error::The app is not signed with a Developer ID Application certificate"; exit 1; }
+          echo "$details" | grep -q "flags=.*runtime" || { echo "::error::The app has no hardened runtime"; exit 1; }
+          found=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")
+          [ "$found" = "${TAG#v}" ] || echo "::warning::The app says $found, the release is $TAG"
+          "$app/Contents/MacOS/fuyu" > "$RUNNER_TEMP/fuyu.log" 2>&1 &
+          pid=$!
+          sleep 15
+          if ! kill -0 "$pid" 2>/dev/null; then
+            cat "$RUNNER_TEMP/fuyu.log"
+            echo "::error::Fuyu quit within 15 seconds of starting"
+            exit 1
+          fi
+          kill "$pid"

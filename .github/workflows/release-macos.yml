@@ -1,8 +1,9 @@
 name: Release macOS build
 
 # Started by `pnpm release` (scripts/release/mac-build.mjs) before the draft is created: builds the
-# Apple Silicon app and dmg at the release commit, signs them with the self-signed Fuyu certificate
-# (or ad hoc when the secrets are missing), checks the app starts, and uploads them as an artifact.
+# Apple Silicon app and dmg at the release commit, signs them with the Developer ID Application
+# certificate, has Apple notarize and staple the app and the dmg, checks the app starts, and uploads
+# them as an artifact. With a self-signed certificate (the old setup) or none, notarization is skipped.
 # The updater signature is added later on the release machine, so the updater key never leaves it.
 on:
   workflow_dispatch:
@@ -69,24 +70,78 @@ jobs:
           keychain="$RUNNER_TEMP/fuyu.keychain-db"
           password=$(openssl rand -hex 16)
           echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/fuyu.p12"
-          openssl pkcs12 -in "$RUNNER_TEMP/fuyu.p12" -passin env:CERTIFICATE_PASSWORD -nokeys -out "$RUNNER_TEMP/fuyu.pem" -legacy 2>/dev/null \
-            || openssl pkcs12 -in "$RUNNER_TEMP/fuyu.p12" -passin env:CERTIFICATE_PASSWORD -nokeys -out "$RUNNER_TEMP/fuyu.pem"
           security create-keychain -p "$password" "$keychain"
           security set-keychain-settings -lut 3600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
           security import "$RUNNER_TEMP/fuyu.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/fuyu.pem"
           rm -f "$RUNNER_TEMP/fuyu.p12"
+          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" \
+            && security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain" \
+            || echo "::warning::Could not add Apple's Developer ID intermediate certificate; relying on the chain inside the .p12"
           security find-identity -v -p codesigning "$keychain"
           echo "APPLE_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          case "$IDENTITY" in
+            "Developer ID Application:"*)
+              echo "FUYU_DEVELOPER_ID=1" >> "$GITHUB_ENV"
+              ;;
+            *)
+              echo "::warning::$IDENTITY is not a Developer ID Application certificate: signing without notarization, so Gatekeeper makes users allow the app by hand"
+              echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/fuyu.p12"
+              openssl pkcs12 -in "$RUNNER_TEMP/fuyu.p12" -passin env:CERTIFICATE_PASSWORD -nokeys -out "$RUNNER_TEMP/fuyu.pem" -legacy 2>/dev/null \
+                || openssl pkcs12 -in "$RUNNER_TEMP/fuyu.p12" -passin env:CERTIFICATE_PASSWORD -nokeys -out "$RUNNER_TEMP/fuyu.pem"
+              sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/fuyu.pem"
+              rm -f "$RUNNER_TEMP/fuyu.p12"
+              ;;
+          esac
+
+      - name: Prepare the notarization key
+        if: env.FUYU_DEVELOPER_ID == '1'
+        env:
+          API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          if [ -z "$API_KEY_P8" ] || [ -z "$API_KEY" ] || [ -z "$API_ISSUER" ]; then
+            echo "::error::The certificate is a Developer ID one, so the build must be notarized, but APPLE_API_KEY_P8, APPLE_API_KEY or APPLE_API_ISSUER is empty"
+            exit 1
+          fi
+          case "$API_ISSUER" in
+            ????????-????-????-????-????????????) ;;
+            *) echo "::error::APPLE_API_ISSUER is not an Issuer ID (36 characters with dashes, like 69a6de70-03db-47e3-e053-5b8c7c11a4d1); it is the Issuer ID at the top of App Store Connect, Users and Access, Integrations, Keys, not the Key ID"; exit 1 ;;
+          esac
+          key="$RUNNER_TEMP/AuthKey_$API_KEY.p8"
+          (umask 077; echo "$API_KEY_P8" | base64 --decode > "$key")
+          grep -q "BEGIN PRIVATE KEY" "$key" || { echo "::error::APPLE_API_KEY_P8 is not the base64 of an AuthKey .p8 file"; exit 1; }
+          echo "APPLE_API_KEY_PATH=$key" >> "$GITHUB_ENV"
+          echo "APPLE_API_KEY=$API_KEY" >> "$GITHUB_ENV"
+          echo "APPLE_API_ISSUER=$API_ISSUER" >> "$GITHUB_ENV"
 
       - name: Release config
         run: node scripts/release/mac-build.mjs config
 
       - name: Build
         run: pnpm tauri build --ci --bundles app,dmg --config src/desktop/tauri/tauri.bundle-macos.conf.json --config src/desktop/tauri/tauri.release.conf.json
+
+      - name: Sign, notarize and staple the dmg
+        if: env.FUYU_DEVELOPER_ID == '1'
+        run: |
+          bundle=src/desktop/tauri/target/release/bundle
+          app="$bundle/macos/Fuyu.app"
+          xcrun stapler validate "$app" || xcrun stapler staple "$app"
+          dmg=$(ls "$bundle"/dmg/*.dmg | head -n 1)
+          codesign --force --sign "$APPLE_SIGNING_IDENTITY" --timestamp "$dmg"
+          xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait --timeout 45m --output-format json > "$RUNNER_TEMP/notary.json" || true
+          cat "$RUNNER_TEMP/notary.json"
+          status=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).status' "$RUNNER_TEMP/notary.json" 2>/dev/null || echo unknown)
+          if [ "$status" != "Accepted" ]; then
+            id=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).id' "$RUNNER_TEMP/notary.json" 2>/dev/null || true)
+            [ -n "$id" ] && xcrun notarytool log "$id" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" || true
+            echo "::error::Apple did not accept the dmg (status: $status)"
+            exit 1
+          fi
+          xcrun stapler staple "$dmg"
 
       - name: Package
         run: |
@@ -97,12 +152,23 @@ jobs:
           cp "$dmg" "out/Fuyu_${VERSION}_aarch64.dmg"
           ls -l out
 
-      - name: Check the signature and that it starts
+      - name: Check the signature, the notarization and that it starts
         run: |
-          app=src/desktop/tauri/target/release/bundle/macos/Fuyu.app
+          bundle=src/desktop/tauri/target/release/bundle
+          app="$bundle/macos/Fuyu.app"
           node scripts/release/mac-build.mjs verify "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
-          codesign -dv "$app" 2>&1 | grep -E "Authority|Signature|Identifier"
+          codesign -dv "$app" 2>&1 | grep -E "Authority|Signature|Identifier|TeamIdentifier|flags"
+          if [ "${FUYU_DEVELOPER_ID:-}" = 1 ]; then
+            xcrun stapler validate "$app"
+            spctl -a -vv -t exec "$app"
+            codesign -dv "$app" 2>&1 | grep -q "flags=.*runtime" || { echo "::error::Fuyu.app has no hardened runtime, Apple would not notarize it"; exit 1; }
+            dmg=$(ls "$bundle"/dmg/*.dmg | head -n 1)
+            xcrun stapler validate "$dmg"
+            spctl -a -t open --context context:primary-signature -vv "$dmg"
+            tar -xzf "out/Fuyu_${VERSION}_aarch64.app.tar.gz" -C "$RUNNER_TEMP"
+            xcrun stapler validate "$RUNNER_TEMP/Fuyu.app"
+          fi
           "$app/Contents/MacOS/fuyu" > "$RUNNER_TEMP/fuyu.log" 2>&1 &
           pid=$!
           sleep 15
@@ -112,6 +178,12 @@ jobs:
             exit 1
           fi
           kill "$pid"
+
+      - name: Remove the keys
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/fuyu.p12" "$RUNNER_TEMP/fuyu.pem"
+          security delete-keychain "$RUNNER_TEMP/fuyu.keychain-db" 2>/dev/null || true
 
       - uses: actions/upload-artifact@v4
         with:

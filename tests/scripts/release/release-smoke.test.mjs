@@ -52,12 +52,15 @@ test("the smoke test's run is the newest dispatch made after starting it", () =>
   assert.equal(dispatchedRun(runs.slice(0, 1), since), null);
 });
 
+const dispatched = [];
+
 function fakeRepo(jobCounts) {
   const calls = [];
   const runs = [];
   let nextId = 100;
   const run = (_command, args) => {
     const [group, verb] = args;
+    if (group === "workflow") dispatched.push(args.slice(2).join(" "));
     calls.push(group === "api" ? `jobs ${args[1].split("/")[4]}` : `${group} ${verb}${verb === "cancel" ? ` ${args[2]}` : ""}`);
     if (group === "workflow") {
       runs.unshift({ databaseId: nextId, event: "workflow_dispatch", createdAt: new Date().toISOString(), url: `u/${nextId}` });
@@ -84,6 +87,14 @@ test("a run that gets its job after a while is watched, never cancelled", () => 
   const { run, calls } = fakeRepo([[0, 0, 1]]);
   assert.equal(smokeTest(run, "v1", "r", quick), null);
   assert.deepEqual(calls, ["workflow run", "run list", "jobs 100", "jobs 100", "jobs 100", "run watch"]);
+});
+
+test("the macOS smoke test is the same workflow started with platform=macos and ignores a Windows build run", () => {
+  dispatched.length = 0;
+  const { run } = fakeRepo([[1]]);
+  assert.equal(smokeTest(run, "v1", "r", { ...quick, platform: "macos", ahead: { databaseId: 999, url: "u/999" } }), null);
+  assert.equal(dispatched.length, 1);
+  assert.match(dispatched[0], /-f tag=v1 -f platform=macos$/);
 });
 
 test("a run GitHub never gives a job is cancelled and the smoke test started again", () => {

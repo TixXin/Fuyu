@@ -87,7 +87,7 @@ last_reviewed: 2026-12-08
 
 ## 第 3 步：签名与发布
 
-- [ ] **G1.12 用户准备账号和证书（只有用户本人能做，M1）。** 个人开发者账号、Developer ID Application 证书（导出 `.p12`）、App Store Connect API key（`.p8`）；放进仓库 Secrets。步骤见 [macos-distribution.md](../research/macos/macos-distribution.md)「用户本人必须做的事」。
+- [x] **G1.12 用户准备账号和证书（只有用户本人能做，M1）。** 个人开发者账号、Developer ID Application 证书（导出 `.p12`）、App Store Connect API key（`.p8`）；放进仓库 Secrets。步骤见 [macos-distribution.md](../research/macos/macos-distribution.md)「用户本人必须做的事」。
 - [ ] **G1.13 Mac 版发布流程。** `tauri.conf.json` 加 `bundle.macOS`（最低版本 15.0（M2）、entitlements、Info.plist 用途说明的中英文）；新增 macOS 发布工作流（M11），出 dmg 和 `.app.tar.gz` + `.sig`，签名、公证、staple；`make-latest-json.mjs` 写 `darwin-aarch64`（只发 Apple Silicon，M3；和 Windows 同时发版，M12）；冒烟测试加 macOS（`spctl`、`stapler validate`、能启动）；发布后核对两个通道都有 darwin 条目；自建 Homebrew tap。改动清单见 [macos-distribution.md](../research/macos/macos-distribution.md)「对现有发布流程的改动清单」。
 - [ ] **G1.14 对外文档。** README 中英文的系统要求和 Mac 安装方法、`docs/features/updater.md` 的 macOS 部分、插件文档里的平台说明、官网下载页。
 
@@ -135,6 +135,7 @@ Mac 上跳过的测试（依赖 Windows 路径、程序或 API，标了 `#[cfg(w
 | 2026-11-15 | C80 语音输入的识别组件 | （C80 的功能提交） | `Entitlements.plist` 加 `com.apple.security.cs.disable-library-validation`（用户 2026-11-15 定）。原因：识别组件 sherpa-onnx 的动态库不进安装包，用户在设置里点「下载」才下到家目录，签名和本应用不同；发布版开了 hardened runtime，库校验会拒绝加载它（"mapping process and mapped file (non-platform) have different Team IDs"），用户机器上又没有我们的证书，没法给下载的库重签。风险：关掉库校验后进程能加载任何签名或未签名的动态库，注入面变大。约束：只从写死的路径（`models/voice-input/sherpa-onnx-2.0.1/`）加载，每次加载前核对每个库文件写死的 SHA-256（`voice_input/packs.rs`、`model::verify`），不加载别的动态库 | 用 ad-hoc 签名加 `-o runtime` 的小程序实测：不带这个授权时 dlopen 被拒，带上后能加载并返回版本 2.0.1 |
 | 2026-11-13 | G1.13 Mac 构建工作流试跑 | 6d45f639 上的 [run 43496744561](https://github.com/TixXin/Fuyu/actions/runs/43496744561) | 自签名证书写进仓库 Secrets 后，第一次在 GitHub 的 macOS runner 上跑 `release-macos.yml`（只出 artifact，没发布） | 全部步骤通过；下载产物核对：`codesign --verify --deep --strict` 通过，应用和内置适配器的指定要求都是证书叶哈希 `0ed462a5…`（与本机证书指纹一致），开了 hardened runtime，带 Apple Events 权限声明，最低系统 15.0；dmg 13 MB；产物里的适配器能读到正在播放 |
 | 2026-11-13 | G1.13 无账号发布、引导的权限一步 | （本次提交） | `release-macos.yml`（macOS runner 编 app 和 dmg、自签名、启动检查）；`scripts/macos/self-signed-cert.mjs`；`pnpm release` 触发并下载 Mac 构建、本机签 updater 签名、`latest.json` 加 `darwin-aarch64`、上传 dmg；新手引导加 Mac 的权限一步，设置与引导共用权限列表，新命令 `request_system_permission`；[macos-install.md](../features/macos-install.md) 与 README | 脚本测试（清单、Mac 构建、证书）、`pnpm test`、类型检查、全部回归页；本机用自签名证书在临时钥匙串里签 `Fuyu.app` 成功，指定要求是 `identifier "com.tixxin.fuyu" and certificate leaf = H"…"`；工作流要合入后实际跑一次 |
+| 2026-12-11 | G1.12 完成、G1.13 签名与公证接线 | （本次提交） | 用户装好 Developer ID Application 证书（Team ID AL6Y4UQ6ZX），六项 Secrets：`MACOS_CERTIFICATE`、`MACOS_CERTIFICATE_PASSWORD`、`MACOS_SIGNING_IDENTITY`、`APPLE_API_KEY_P8`、`APPLE_API_KEY`、`APPLE_API_ISSUER`。`release-macos.yml`：Developer ID 时把 `.p8` 写成临时文件、设 `APPLE_API_*`，Tauri 公证 `.app`，工作流再给 dmg 签名、`notarytool --wait`、staple，核对 `stapler validate`、`spctl`、hardened runtime、启动；`release-smoke.yml` 加 macOS job；`pnpm release` 在 Windows 冒烟后触发它，公开后核对两个通道的 `darwin-aarch64`；`mac-local.mjs` 改用 Developer ID 并公证（`mac-notarize.mjs`） | 脚本测试（mac-local、mac-notarize、smoke、channel）；工作流只做了 YAML 解析，没跑过：要推上去后手动 dispatch 一次，看公证三项和 dmg 公证能不能过 |
 | 2026-11-13 | G1.13（不需要证书的部分） | （本次提交） | `tauri.macos.conf.json` 加最低系统版本 15.0、`Entitlements.plist`（Apple Events，签名后才生效）、中英文 `InfoPlist.strings`；`Info.plist` 加 `NSAppleEventsUsageDescription`、本地化列表。签名、公证、发布工作流和 `latest.json` 的 darwin 条目等 G1.12 的证书 | `pnpm build:exe` 后检查 `Info.plist`（`LSMinimumSystemVersion` 15.0、用途说明、链接协议）、`Resources` 里的两种语言、可执行文件 `minos 15.0`；`cargo check` 通过 |
 | 2026-11-13 | G1.10 QQ / 微信未读数 | （本次提交） | 程序坞角标读取；QQ、微信的 Mac 模块；未读数在消息页、横幅、收起预览里显示；Mac 专用的设置说明和授权提示 | Mac：clippy、`cargo test`（548）、`pnpm test`（674）、类型检查、设置与消息回归页；本机实测读到「系统设置」角标 1，微信、QQ 在程序坞里且无角标；Windows：交叉 clippy 通过 |
 | 2026-11-13 | G1.9 媒体控制与亮度 | f97cfffc（搬迁），（本次提交） | mediaremote-adapter 的构建脚本与打包；正在播放、播放控制、进度、封面；AppleScript 兜底；内建屏亮度提示 | Mac：clippy、`cargo test`、`pnpm test`、音乐回归页、`pnpm build:exe`；打包后的 `.app` 里适配器读到正在播放（汽水音乐，含封面）；本机读到亮度 25%；Windows：交叉 clippy 通过 |
@@ -257,7 +258,7 @@ Mac 上跳过的测试（依赖 Windows 路径、程序或 API，标了 `#[cfg(w
 
 ### G1.13 发布（等 G1.12 的证书）
 
-- [ ] 签名、公证后的 dmg 在一台没装过浮屿的 Mac 上首次打开
+- [ ] 签名、公证后的 dmg 在一台没装过浮屿的 Mac 上首次打开：不再出现「无法验证」，只问一次「确定要打开吗」；之后辅助功能、屏幕录制、自动化授权要重新勾一次（证书从自签名换成 Developer ID），自动更新到下一版后授权仍在
 
 ## 备注
 

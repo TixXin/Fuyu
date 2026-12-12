@@ -221,20 +221,24 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
 `pnpm release` 默认同时出 Mac 版（决定 M11、M12）：
 
 - 检查完版本号后，触发 `.github/workflows/release-macos.yml`，在 GitHub 的 macOS runner 上按当前提交编 Apple 芯片的 `.app` 和 dmg（发布提交必须已经在 GitHub 上）；Windows 构建同时进行。
-- runner 用 Environment `release` 的 Secrets 里的自签名证书签名（`MACOS_CERTIFICATE`、`MACOS_CERTIFICATE_PASSWORD`、`MACOS_SIGNING_IDENTITY`），并确认应用能启动；没有这三项时退回 ad hoc 签名并给出警告（那样用户每次更新后要重新授权）。证书用 `node scripts/macos/self-signed-cert.mjs` 在 `~/.tauri/fuyu/macos/` 生成一次，`--upload` 写进 Environment `release` 的 Secrets（这个 Environment 只允许 `main` 上的 workflow 读，F35）。**不要重新生成**：换证书后所有 Mac 用户要重新授权一次。证书和密码文件要备份。
+- **签名与公证（G1.12 账号就绪后，2026-12-11）**：runner 用 Developer ID Application 证书签名（`MACOS_CERTIFICATE`、`MACOS_CERTIFICATE_PASSWORD`、`MACOS_SIGNING_IDENTITY`，身份名以 `Developer ID Application:` 开头），Tauri 在 `tauri build` 里公证并 staple `.app`（要 `APPLE_API_KEY_P8`（`.p8` 的 base64）、`APPLE_API_KEY`（Key ID）、`APPLE_API_ISSUER`（Issuer ID，36 位带横线的 UUID）；工作流把 `.p8` 写成 `$RUNNER_TEMP` 下的临时文件、设 `APPLE_API_KEY_PATH`，最后一步删掉）；dmg 由工作流单独 `codesign`、`xcrun notarytool submit --wait`、`stapler staple`。随后核对 `stapler validate`（app、dmg、`.app.tar.gz` 解开的 app）、`spctl -a -vv -t exec`、hardened runtime，并启动 15 秒看会不会退出。身份名不是 Developer ID 时跳过公证并警告；是 Developer ID 而缺公证三项或 Issuer ID 格式不对时直接失败，不会悄悄发出没公证的包。
+- **Secrets 放哪里**：六项现在建议都放 Environment `release`（只允许 `main` 上的 workflow 读，F35）。Environment 里的同名 Secret 优先于仓库级的：旧的自签名 `MACOS_*` 三项如果还留在 Environment `release` 里，会盖住仓库级新证书，工作流仍会用自签名证书签名；换成 Developer ID 后要把 Environment 里这三项删掉或改成新值。旧的自签名证书文件（`~/.tauri/fuyu/macos/`）保留，不再用于发布，`scripts/macos/self-signed-cert.mjs` 只剩开发用。
+- **用户侧的一次性影响**：Developer ID 的指定要求和自签名证书不同，从自签名版本更新到第一个正式签名版本后，辅助功能、屏幕录制、自动化授权要重新勾一次，之后跨版本保留（只要继续用这张证书）。换成 Developer ID 后不要吊销证书；到期前申请新证书即可。
 - 本机等 runner 跑完，下载 `Fuyu_<版本>_aarch64.app.tar.gz` 和 dmg，用本机的 updater 私钥签出 `.sig`（私钥不上传到 GitHub），`latest.json` 加 `darwin-aarch64` 和 `darwin-aarch64-app` 两个键，和 Windows 的产物一起上传、核对 SHA-256，`SHA256SUMS.txt` 包含 dmg。
 - GitHub 排不到 macOS 机器、把任务取消（注释里是 `not acquired by Runner`）时，`pnpm release` 自动重跑这次运行，直到从开始等构建算起满 90 分钟（`ci-build.mjs` 的 `SHORTAGE_LIMIT_MS`；它和后台下载共用同一个截止时间，经环境变量 `FUYU_RELEASE_GIVE_UP_AT` 传过去）才放弃，不再是重跑 2 次就停（v0.3.17-beta.4 复盘 #1）。Windows 那份按上面的「断点续跑」留着，Mac 放弃后再跑 `pnpm release` 直接拿它，不重编 Windows。
 - Mac 构建失败时什么都不发布；要先只发 Windows 版，加 `--no-mac`（那样 Mac 用户检查更新会看不到 darwin 条目，之后要补发）。`--no-upload` 时不出 Mac 版。
 - 打包时框架靠 `src/desktop/tauri/tauri.bundle-macos.conf.json` 加进去，工作流和 `pnpm build:exe` 都带了这个配置。
-- 没有苹果开发者账号的公证，用户第一次打开要手动放行，步骤见 [macos-install.md](macos-install.md)。有了账号（G1.12）后在工作流里加上 Developer ID 证书和公证即可，其余不变。
+- 冒烟测试：`release-smoke.yml` 加了 macOS 的 job（`platform=macos`，要 `tag`），`pnpm release` 在 Windows 冒烟通过后再触发它：下载草稿里的 dmg，`stapler validate`、`spctl -a -t open`，挂载后拷出 `Fuyu.app`，再验 `stapler validate`、`spctl -a -vv -t exec`、`codesign` 的 Authority 是 Developer ID、hardened runtime，版本号和标签一致（不一致只警告），最后启动 15 秒确认没退出。两个平台都过了才公开。
+- 公开后 `verifyChannels` 读回两个通道的 `latest.json`，只要该通道提供的就是这一版，就核对 `darwin-aarch64` 和 `darwin-aarch64-app` 两个键有签名、链接指向这一版的 `.app.tar.gz`；不对就报错（`--no-mac` 发的版本没有 darwin 条目，不做这项检查）。
+- Homebrew tap（仓库外，自建，`brew install --cask`）还没建，等第一个正式签名的版本发出后再做（G1.13 剩余项）。
 
 ### 在本机编 Mac 版
 
 GitHub 的 Apple 芯片 runner 不够时（v0.3.17-beta.4 复盘：7 次 Mac 任务里 6 次排了 15 分钟没排上被取消），在 Apple 芯片的 Mac 发版机上可以直接本机编 Mac 版（`scripts/release/mac-local.mjs`）：
 
-- **自动兜底**：在 Mac 上跑 `pnpm release`，CI 的 Mac 构建第一次因为排不到机器被取消（注释 `not acquired by Runner`），就不再让 GitHub 重排，改在本机编；真正的编译失败不会转到本机。用了预构建时，后台下载在 Mac 上看到同样的取消也会停下，留给 `pnpm release` 本机编。本机没配好证书时打一行 `Not building macOS on this machine: …`，照旧在 GitHub 上重跑到 90 分钟。
+- **自动兜底**：在 Mac 上跑 `pnpm release`，CI 的 Mac 构建第一次因为排不到机器被取消（注释 `not acquired by Runner`），就不再让 GitHub 重排，改在本机编；真正的编译失败不会转到本机。用了预构建时，后台下载在 Mac 上看到同样的取消也会停下，留给 `pnpm release` 本机编。本机没有 Developer ID 证书或公证三项环境变量（`APPLE_API_*`）时打一行 `Not building macOS on this machine: …`，照旧在 GitHub 上重跑到 90 分钟。
 - **`--mac-local`**：一开始就在本机编，不触发 GitHub 的 Mac 构建、不用 Mac 预构建；证书没配好时在开始任何构建之前就停下。想先试一遍不发布：`pnpm release --no-upload --mac-local`（Windows 照常在 GitHub 上编，什么都不上传）。
-- **和 CI 一样的做法**：`node scripts/release/mac-build.mjs config` 写发布配置，`pnpm tauri build --ci --bundles app,dmg` 带 `tauri.bundle-macos.conf.json` 和 `tauri.release.conf.json`，`APPLE_SIGNING_IDENTITY` 设成同一张 `Fuyu Self-Signed Code Signing`，编在主工作区的 `src/desktop/tauri/target/publish`（增量）。编完核对 `codesign --verify --deep --strict`、`codesign -dv` 里有 `Authority=Fuyu Self-Signed Code Signing`（签名不是这张证书就不发：用户会被要求重新授权）、打包进去的插件资源和命令行工具，再打成 `Fuyu_<版本>_aarch64.app.tar.gz` 和 dmg 放进 `target/publish/release/macos`，用 updater 私钥签名，后面和 CI 的产物走同一条路。CI 里「启动 15 秒看会不会退出」这一步本机不做：发版机上正开着浮屿，同一个应用标识的第二个进程会被单实例锁交给它。
+- **和 CI 一样的做法**：`node scripts/release/mac-build.mjs config` 写发布配置，`pnpm tauri build --ci --bundles app,dmg` 带 `tauri.bundle-macos.conf.json` 和 `tauri.release.conf.json`，`APPLE_SIGNING_IDENTITY` 设成钥匙串里找到的 `Developer ID Application: …` 身份，公证用环境变量 `APPLE_API_ISSUER`、`APPLE_API_KEY`、`APPLE_API_KEY_PATH`（Tauri 公证 `.app`），编在主工作区的 `src/desktop/tauri/target/publish`（增量）。编完核对 `codesign --verify --deep --strict`、`codesign -dv` 里有这张证书的 `Authority=`（签名不是它就不发：用户会被要求重新授权）、`stapler validate`（没 staple 就补）、对 dmg 做 `codesign`、`notarytool submit --wait`、`stapler staple`（`scripts/release/mac-notarize.mjs`；Apple 不接受就不发）、打包进去的插件资源和命令行工具，再打成 `Fuyu_<版本>_aarch64.app.tar.gz` 和 dmg 放进 `target/publish/release/macos`，用 updater 私钥签名，后面和 CI 的产物走同一条路。CI 里「启动 15 秒看会不会退出」这一步本机不做：发版机上正开着浮屿，同一个应用标识的第二个进程会被单实例锁交给它。
 - 本机编的 Mac 版不记进 `prebuild.json`，重跑 `pnpm release` 会再编一次（增量，比第一次快）。
 
 #### Mac 上的 `--local`
@@ -247,35 +251,19 @@ GitHub 的 Apple 芯片 runner 不够时（v0.3.17-beta.4 复盘：7 次 Mac 任
 - winrel 连不上或编译失败时什么都不发布，去掉 `--local` 改回 GitHub 编。Mac 上没有远程配置时在开始任何构建之前就停下。
 - 不触发 GitHub 构建、不用预构建、不记进 `prebuild.json`；要求整个工作区干净（远程拿的是提交）。先编 Windows 再编 Mac，两边不并行。
 
-**一次性准备（用户自己做，脚本不碰钥匙串和密码）**：证书就是 CI 用的那张，在 `~/.tauri/fuyu/macos/`（见上面 Mac 版一节，**不要重新生成**，缺了从备份拷回来）。
+**一次性准备（用户自己做，脚本不碰钥匙串和密码）**：
 
-1. 确认三个文件都在：
-
-   ```bash
-   ls ~/.tauri/fuyu/macos/fuyu-codesign.p12 ~/.tauri/fuyu/macos/fuyu-codesign.pem ~/.tauri/fuyu/macos/fuyu-codesign.password
-   ```
-
-2. 导入登录钥匙串，允许 `codesign` 用它：
+1. 钥匙串里要有「Developer ID Application: 名字 (TEAMID)」和它的私钥（G1.12 装好的那张）。发版常在没人看着时跑，让 `codesign` 用这把私钥时不再弹窗：
 
    ```bash
-   security import ~/.tauri/fuyu/macos/fuyu-codesign.p12 -k ~/Library/Keychains/login.keychain-db -P "$(cat ~/.tauri/fuyu/macos/fuyu-codesign.password)" -T /usr/bin/codesign
+   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -l "Developer ID Application: 名字 (TEAMID)" ~/Library/Keychains/login.keychain-db
    ```
 
-3. 信任它用于代码签名（和 CI 的 `add-trusted-cert` 一样，只是放在自己的登录钥匙串；会弹窗要登录密码）：
+   终端里会问登录钥匙串的密码；之后第一次本机编时如果还弹「codesign 想要使用钥匙串中的密钥」，点「始终允许」。
 
-   ```bash
-   security add-trusted-cert -r trustRoot -p codeSign -k ~/Library/Keychains/login.keychain-db ~/.tauri/fuyu/macos/fuyu-codesign.pem
-   ```
+2. 在 shell 配置里设公证用的三个环境变量（`.p8` 文件放 `~/.tauri/fuyu/` 下，`chmod 600`，不进仓库）：`APPLE_API_ISSUER`（Issuer ID）、`APPLE_API_KEY`（Key ID）、`APPLE_API_KEY_PATH`（`.p8` 的路径）。
 
-4. 让 `codesign` 用这把私钥时不再弹窗（发版常在没人看着时跑，弹窗会让构建一直卡住；终端里会问登录钥匙串的密码）：
-
-   ```bash
-   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -l "Fuyu Self-Signed Code Signing" ~/Library/Keychains/login.keychain-db
-   ```
-
-   之后第一次本机编时如果还弹「codesign 想要使用钥匙串中的密钥」，点「始终允许」。
-
-5. 检查：`node scripts/release/mac-local.mjs check` 打 `✓` 才算好；打 `✗` 时按它说的补。登录钥匙串要处于解锁状态（登录着就是），开发用的 `Fuyu Development Code Signing`（`scripts/macos/dev-signing.mjs`）是另一张证书，不能代替。
+3. 检查：`node scripts/release/mac-local.mjs check` 打 `✓` 才算好；打 `✗` 时按它说的补。登录钥匙串要处于解锁状态（登录着就是），开发用的 `Fuyu Development Code Signing`（`scripts/macos/dev-signing.mjs`）是另一张证书，不能代替。
 
 updater 私钥不放进 GitHub Secrets（F35，见 [release-ci.md](/docs/architecture/release-ci.md)）：它泄露就等于能给所有用户推更新。签名始终在持有私钥的人的电脑上做；`tauri signer sign` 在 Mac 上也能跑，把私钥经密码管理器拷过去、用上面三个环境变量提供，Mac 上也能签（配置见上面「Mac 本机自动读取」；DPAPI 密码只在 Windows 上能解开，Mac 用钥匙串）。
 

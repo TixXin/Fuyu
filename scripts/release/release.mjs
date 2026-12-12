@@ -243,6 +243,11 @@ if (smoke) {
   const problem = smokeTest(run, tag, REPO, { ahead: prebuilt ? smokeAhead(prebuilt) : null });
   if (problem) fail(`${problem}\nThe release remains a draft; fix it and release a new version, or delete the draft.`);
   releaseClock.done("smoke test", "The installer installs and starts on a clean Windows runner.");
+  if (mac) {
+    const macProblem = smokeTest(run, tag, REPO, { platform: "macos" });
+    if (macProblem) fail(`${macProblem}\nThe release remains a draft; fix it and release a new version, or delete the draft.`);
+    releaseClock.done("macOS smoke test", "The dmg is signed, notarized and stapled, and its app starts on a macOS runner.");
+  }
 }
 run("gh", [
   "release", "edit", tag, "--repo", REPO, "--draft=false",
@@ -253,7 +258,7 @@ releaseClock.done("publish", `Published ${tag}${prerelease ? " as a pre-release 
 
 forgetPrebuild();
 forgetPrefetch();
-const steps = { run, fail, notify, version, tag, prerelease };
+const steps = { run, fail, notify, version, tag, prerelease, withMac: Boolean(mac) };
 const siteImport = toSite ? publishToSite({ main: mainCheckout(), tag, version }) : Promise.resolve([]);
 installLocally(steps);
 const stagedMsix = stageWindowsMsix(RELEASE_DIR, version, targetDir(mainCheckout(), "msix"));

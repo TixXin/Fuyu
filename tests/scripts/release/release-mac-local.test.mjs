@@ -3,14 +3,16 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { IDENTITY } from "../../../scripts/macos/self-signed-cert.mjs";
 import { finishMacBuild } from "../../../scripts/release/mac-build.mjs";
 import { buildMacHere, localMacProblem, signatureProblem } from "../../../scripts/release/mac-local.mjs";
 import { releaseArgsProblem, RELEASE_USAGE } from "../../../scripts/release/release-args.mjs";
 import { createClock } from "../../../scripts/release/timing.mjs";
 
 const NO_RUNNER = "The job was not acquired by Runner of type hosted even after multiple attempts";
+const IDENTITY = "Developer ID Application: Someone (ABCDE12345)";
 const FIND_IDENTITY = `  1) 0123456789ABCDEF0123456789ABCDEF01234567 "${IDENTITY}"\n     1 valid identities found\n`;
+const ISSUER = "69a6de70-03db-47e3-e053-5b8c7c11a4d1";
+const NOTARY = { APPLE_API_ISSUER: ISSUER, APPLE_API_KEY: "ABCDE12345", APPLE_API_KEY_PATH: "/k/AuthKey_ABCDE12345.p8" };
 const SIGNED = `Executable=/x/Fuyu.app/Contents/MacOS/fuyu\nIdentifier=com.tixxin.fuyu\nAuthority=${IDENTITY}\nSignature size=1234\n`;
 const ok = (stdout = "", stderr = "") => ({ status: 0, stdout, stderr });
 
@@ -29,27 +31,32 @@ test("pnpm release takes --mac-local and says what it does", () => {
   assert.match(RELEASE_USAGE, /--mac-local {12}build the Mac version on this Mac/);
 });
 
-test("only an Apple Silicon Mac whose keychain trusts the Fuyu certificate builds the Mac version itself", () => {
+test("only an Apple Silicon Mac with a Developer ID certificate and the notarization key builds the Mac version itself", () => {
   const found = (stdout, status = 0) => () => ({ status, stdout, stderr: "" });
-  assert.equal(localMacProblem(found(FIND_IDENTITY), { platform: "darwin", arch: "arm64" }), null);
-  assert.match(localMacProblem(found(FIND_IDENTITY), { platform: "win32", arch: "x64" }), /not an Apple Silicon Mac/);
-  assert.match(localMacProblem(found(FIND_IDENTITY), { platform: "darwin", arch: "x64" }), /not an Apple Silicon Mac/);
-  const missing = localMacProblem(found("     0 valid identities found\n"), { platform: "darwin", arch: "arm64" });
-  assert.match(missing, /no trusted "Fuyu Self-Signed Code Signing" certificate/);
+  const arm = { platform: "darwin", arch: "arm64", env: NOTARY };
+  assert.equal(localMacProblem(found(FIND_IDENTITY), arm), null);
+  assert.match(localMacProblem(found(FIND_IDENTITY), { ...arm, platform: "win32", arch: "x64" }), /not an Apple Silicon Mac/);
+  assert.match(localMacProblem(found(FIND_IDENTITY), { ...arm, arch: "x64" }), /not an Apple Silicon Mac/);
+  const missing = localMacProblem(found("     0 valid identities found\n"), arm);
+  assert.match(missing, /no "Developer ID Application" certificate/);
   assert.match(missing, /docs\/features\/updater\.md「在本机编 Mac 版」/);
-  assert.match(localMacProblem(found("", 1), { platform: "darwin", arch: "arm64" }), /no trusted/);
+  assert.match(localMacProblem(found("", 1), arm), /no "Developer ID Application"/);
+  assert.match(localMacProblem(found(FIND_IDENTITY), { ...arm, env: {} }), /APPLE_API_ISSUER, APPLE_API_KEY, APPLE_API_KEY_PATH not set/);
+  assert.match(localMacProblem(found(FIND_IDENTITY), { ...arm, env: { ...NOTARY, APPLE_API_ISSUER: "M6G54448K7" } }), /not an Issuer ID/);
 });
 
 test("an app signed ad hoc or by another certificate is refused, since users would grant permissions again", () => {
-  assert.equal(signatureProblem((_command, args) => ok("", args[0] === "-dv" ? SIGNED : ""), "/x/Fuyu.app"), null);
-  assert.match(signatureProblem((_command, args) => ok("", args[0] === "-dv" ? SIGNED.replace(`Authority=${IDENTITY}\n`, "Signature=adhoc\n") : ""), "/x/Fuyu.app"), /is not signed with "Fuyu Self-Signed Code Signing"/);
-  assert.match(signatureProblem(() => ({ status: 1, stdout: "", stderr: "a sealed resource is missing or invalid" }), "/x/Fuyu.app"), /codesign does not accept \/x\/Fuyu\.app: a sealed resource/);
+  assert.equal(signatureProblem((_command, args) => ok("", args[0] === "-dv" ? SIGNED : ""), "/x/Fuyu.app", IDENTITY), null);
+  assert.match(signatureProblem((_command, args) => ok("", args[0] === "-dv" ? SIGNED.replace(`Authority=${IDENTITY}\n`, "Signature=adhoc\n") : ""), "/x/Fuyu.app", IDENTITY), /is not signed with "Developer ID Application: Someone/);
+  assert.match(signatureProblem(() => ({ status: 1, stdout: "", stderr: "a sealed resource is missing or invalid" }), "/x/Fuyu.app", IDENTITY), /codesign does not accept \/x\/Fuyu\.app: a sealed resource/);
 });
 
-function fakeMac(root, version, { signedBy = IDENTITY } = {}) {
+function fakeMac(root, version, { signedBy = IDENTITY, notary = "Accepted" } = {}) {
   const calls = [];
   const run = (command, args, options = {}) => {
     calls.push({ command, args, env: options.env });
+    if (command === "security") return ok(FIND_IDENTITY);
+    if (command === "xcrun" && args[0] === "notarytool") return ok(JSON.stringify({ id: "sub-1", status: notary }));
     if (command === "pnpm") {
       const bundle = join(options.env.CARGO_TARGET_DIR, "release", "bundle");
       mkdirSync(join(bundle, "macos", "Fuyu.app", "Contents"), { recursive: true });
@@ -78,12 +85,18 @@ test("the local Mac build is configured and signed like the GitHub one and hands
       version: "0.3.17-beta.5", dir, target, clock: createClock({ log: () => {} }),
       verify: (app) => verified.push(app),
       sign: (file) => signed.push(file) && (writeFileSync(`${file}.sig`, "sig"), true),
+      env: NOTARY,
     });
     assert.equal(problem, null);
     const build = calls.find((call) => call.command === "pnpm");
     assert.deepEqual(build.args, ["tauri", "build", "--ci", "--bundles", "app,dmg", "--config", "src/desktop/tauri/tauri.bundle-macos.conf.json", "--config", "src/desktop/tauri/tauri.release.conf.json"]);
     assert.deepEqual(build.env, { CARGO_TARGET_DIR: target, APPLE_SIGNING_IDENTITY: IDENTITY });
-    assert.deepEqual(calls[0].args, ["scripts/release/mac-build.mjs", "config"]);
+    assert.deepEqual(calls.find((call) => call.command === "node").args, ["scripts/release/mac-build.mjs", "config"]);
+    const dmg = join(target, "release", "bundle", "dmg", "Fuyu_0.3.17-beta.5_aarch64.dmg");
+    const steps = calls.filter((call) => call.command === "xcrun" || (call.command === "codesign" && call.args[0] === "--force")).map((call) => [call.command, ...call.args.slice(0, 2)].join(" "));
+    assert.deepEqual(steps, ["xcrun stapler validate", "codesign --force --sign", "xcrun notarytool submit", "xcrun stapler staple"]);
+    assert.equal(calls.find((call) => call.command === "codesign" && call.args[0] === "--force").args.at(-1), dmg);
+    assert.deepEqual(calls.find((call) => call.args[0] === "notarytool").args.slice(3), ["--key", NOTARY.APPLE_API_KEY_PATH, "--key-id", NOTARY.APPLE_API_KEY, "--issuer", ISSUER, "--wait", "--timeout", "45m", "--output-format", "json"]);
     assert.equal(verified[0], join(target, "release", "bundle", "macos", "Fuyu.app"));
     assert.equal(readFileSync(join(dir, "Fuyu_0.3.17-beta.5_aarch64.dmg"), "utf8"), "dmg");
     assert.deepEqual(signed, [join(dir, "Fuyu_0.3.17-beta.5_aarch64.app.tar.gz")]);
@@ -93,14 +106,28 @@ test("the local Mac build is configured and signed like the GitHub one and hands
   }
 });
 
-test("a local build that codesign does not tie to the Fuyu certificate is not shipped", () => {
+test("a dmg Apple rejects is not shipped", () => {
+  const root = mkdtempSync(join(tmpdir(), "fuyu-mac-local-"));
+  try {
+    const target = join(root, "publish");
+    const { run } = fakeMac(root, "0.3.17-beta.5", { notary: "Invalid" });
+    const signed = [];
+    const problem = buildMacHere(run, { version: "0.3.17-beta.5", dir: join(root, "macos"), target, clock: createClock({ log: () => {} }), verify: () => {}, sign: (file) => signed.push(file), env: NOTARY });
+    assert.match(problem, /Apple did not accept .*Fuyu_0\.3\.17-beta\.5_aarch64\.dmg \(status: Invalid, submission sub-1/);
+    assert.deepEqual(signed, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a local build that codesign does not tie to the Developer ID certificate is not shipped", () => {
   const root = mkdtempSync(join(tmpdir(), "fuyu-mac-local-"));
   try {
     const target = join(root, "publish");
     const { run } = fakeMac(root, "0.3.17-beta.5", { signedBy: "Apple Development: someone" });
     const signed = [];
-    const problem = buildMacHere(run, { version: "0.3.17-beta.5", dir: join(root, "macos"), target, clock: createClock({ log: () => {} }), verify: () => {}, sign: (file) => signed.push(file) });
-    assert.match(problem, /is not signed with "Fuyu Self-Signed Code Signing"/);
+    const problem = buildMacHere(run, { version: "0.3.17-beta.5", dir: join(root, "macos"), target, clock: createClock({ log: () => {} }), verify: () => {}, sign: (file) => signed.push(file), env: NOTARY });
+    assert.match(problem, /is not signed with "Developer ID Application: Someone/);
     assert.deepEqual(signed, []);
   } finally {
     rmSync(root, { recursive: true, force: true });
