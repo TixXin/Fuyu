@@ -188,6 +188,13 @@ test("a regular batch past the age threshold lands unverified, waits, closes iss
   assert.deepEqual(result.closed, [812]);
   assert.deepEqual(result.alerts, []);
   assert.match(result.landLog.split("\n")[4], /^\| \d{4}-\d{2}-\d{2} \| Mac \| #1890 \| 2 \| 约 1 小时 30 分 \| \d+ 分 \| 0 \| 无 \| autoland \|$/);
+  assert.equal(execFileSync("git", ["status", "--porcelain", "--", "docs/architecture/workflow/land-log.md"], { cwd: repo.root, encoding: "utf8" }), "");
+  assert.match(execFileSync("git", ["log", "-1", "--format=%s", "--name-only"], { cwd: repo.root, encoding: "utf8" }), /log the autoland land\n\ndocs\/architecture\/workflow\/land-log\.md/);
+});
+
+test("a commit that only touches land-log.md does not start a batch by itself", async (t) => {
+  const repo = repoWith(t, { files: { "docs/architecture/workflow/land-log.md": `${LOG_HEAD}| 2026-12-12 | Mac | #1 | 1 | x | x | 0 | 无 | x |\n` }, ageMinutes: 600 });
+  assert.deepEqual((await runAutoland(repo)).calls, []);
 });
 
 test("nothing runs before the threshold, while an alert is open, or while v3-progress says to wait", async (t) => {
