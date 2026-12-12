@@ -16,12 +16,12 @@ import type { RowNote } from "./pluginRowStatus";
 import type { PluginSetupNeed } from "./pluginSetupStore";
 import "./PluginDevLog.css";
 
-export type RowAction = "restart" | "log" | "turnOnProvider" | "diagnostics" | "uninstall" | "review" | "update" | "whatsNew" | "devLog" | "devReload";
+export type RowAction = "grant" | "restart" | "log" | "turnOnProvider" | "diagnostics" | "uninstall" | "review" | "update" | "whatsNew" | "devLog" | "devReload";
 
 const INTERACTIVE = "button, input, label, a, .settings-switch";
 
 const NOTE_TONES: Record<RowNote["kind"], "bad" | "warn" | "info"> = {
-  failed: "bad", paused: "bad", waiting: "info", requires: "warn", unreachable: "bad", revoked: "bad", warned: "warn", trust: "warn", held: "info", update: "info",
+  failed: "bad", grant: "warn", paused: "bad", waiting: "info", requires: "warn", unreachable: "bad", revoked: "bad", warned: "warn", trust: "warn", held: "info", update: "info",
 };
 
 function reasonTexts(reasons: readonly (MarketLocalizedText | string)[], locale: string): string[] {
@@ -42,6 +42,8 @@ export function useNoteParts(note: RowNote): { text: string; icon: ReactNode; de
   switch (note.kind) {
     case "failed":
       return { text: note.text, icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [["restart", page.actions.restart, false], ["log", page.actions.viewLog, false]] };
+    case "grant":
+      return { text: page.notes.grant(note.count), icon: <ShieldAlert size={13} strokeWidth={2.2} />, actions: [["grant", page.actions.grant, true]] };
     case "paused":
       return { text: page.notes.paused(note.errors, note.seconds), icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [["restart", page.actions.turnBackOn, false], ["log", page.actions.viewLog, false]] };
     case "waiting":

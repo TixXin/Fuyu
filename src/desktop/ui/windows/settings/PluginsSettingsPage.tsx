@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import { onPluginPackageOpen, setBuiltinPluginEnabled, type BuiltinPlugin, type HostNodeStatus } from "../../features/plugin-kernel/api";
@@ -12,6 +12,8 @@ import { InstalledPluginsEmpty } from "./InstalledPluginsEmpty";
 import { PluginBarUsage } from "./PluginBarUsage";
 import { PluginDetailModal } from "./PluginDetailModal";
 import { PluginDevLogModal } from "./PluginDevLogModal";
+import { PluginGrantPrompt } from "./PluginGrantPrompt";
+import { grantNeeds, missingGrantCounts } from "./pluginGrantNeeds";
 import { installedEntries, type InstalledEntry, type InstalledFilter } from "./pluginEntries";
 import { restartPlugin } from "./pluginMarketActions";
 import { PluginPageBanners } from "./PluginPageBanners";
@@ -19,6 +21,7 @@ import { usePluginSectionOwners } from "./PluginSettingsSections";
 import { usePluginFilePicker } from "./PluginPageActions";
 import { onPluginDetailRequest, pullPendingPackage, requestMarketView, takePluginDetailRequest, type PluginDetailRequest, type PluginDetailTab } from "./pluginPageHandoff";
 import { usePluginBarUsage, type BarUsageView } from "./usePluginBarUsage";
+import { usePluginGrants } from "./usePluginGrants";
 import { usePluginHostNode } from "./usePluginHostNode";
 import { usePluginHostEnabled, usePluginHostStatus, type PluginHostConnector, type PluginHostView } from "./usePluginHostStatus";
 import { usePluginInstallFlow } from "./usePluginInstallFlow";
@@ -83,6 +86,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
   const install = usePluginInstallFlow(catalog.reload, undefined, {
     plugins: hostOff ? null : view.plugins,
     onOpenSettings: (id) => setDetail({ id, tab: "settings", uninstall: false }),
+    onOpenDetails: (id) => setDetail({ id, tab: "overview", uninstall: false }),
   });
   useEffect(() => {
     if (initialDetail) setDetail((current) => (current?.request === initialDetail ? current : { ...initialDetail, uninstall: false, request: initialDetail, nonce: (current?.nonce ?? 0) + 1 }));
@@ -95,7 +99,19 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
   const runtime = node?.state === "downloading" || node?.state === "checking" ? "downloading" : node?.state === "failed" ? "failed" : "ready";
   const builtinIds = new Set(builtins?.map((item) => item.id) ?? []);
   const sectionOwners = usePluginSectionOwners();
-  const entries = installedEntries(hostOff ? [] : view.plugins, builtinIds, catalog.snapshot, { live, runtime, builtins, hosted: hostOff ? null : view.plugins }, locale, sectionOwners);
+  const grantsOf = usePluginGrants(live);
+  const missingGrants = missingGrantCounts(hostOff ? null : view.plugins, grantsOf);
+  const entries = installedEntries(hostOff ? [] : view.plugins, builtinIds, catalog.snapshot, { live, runtime, builtins, hosted: hostOff ? null : view.plugins, missingGrants }, locale, sectionOwners);
+  const [grantFor, setGrantFor] = useState<string | null>(null);
+  const prompted = useRef(new Set<string>());
+  const blockedByGrant = entries.find((entry) => entry.status.label === "failed" && entry.status.note?.kind === "grant" && !prompted.current.has(entry.id))?.id ?? null;
+  useEffect(() => {
+    if (!blockedByGrant || grantFor || detail) return;
+    prompted.current.add(blockedByGrant);
+    setGrantFor(blockedByGrant);
+  }, [blockedByGrant, grantFor, detail]);
+  const grantEntry = grantFor && grantsOf ? entries.find((entry) => entry.id === grantFor) ?? null : null;
+  const grantList = grantEntry && grantsOf ? grantNeeds(grantEntry.plugin.permissions, grantsOf(grantEntry.id)) : [];
   const stale = !live;
   const selected = detail ? entries.find((entry) => entry.id === detail.id) ?? null : null;
   const devLogEntry = devLogFor && view.devTools ? entries.find((entry) => entry.id === devLogFor) ?? null : null;
@@ -109,6 +125,8 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
   const act = (entry: InstalledEntry, action: RowAction) => {
     setActionError(null);
     switch (action) {
+      case "grant":
+        return setGrantFor(entry.id);
       case "restart":
         return void restartPlugin(entry.id).catch(fail);
       case "log":
@@ -219,6 +237,19 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
       ) : null}
       {devLogEntry && view.devTools ? <PluginDevLogModal entry={devLogEntry} tools={view.devTools} onReload={() => act(devLogEntry, "devReload")} onClose={() => setDevLogFor(null)} /> : null}
       {install.modal}
+      {grantEntry && grantList.length > 0 ? (
+        <PluginGrantPrompt
+          pluginId={grantEntry.id}
+          title={grantEntry.title}
+          needs={grantList}
+          restart={grantEntry.status.label === "failed"}
+          onClose={() => setGrantFor(null)}
+          onOpenDetails={() => {
+            setGrantFor(null);
+            setDetail({ id: grantEntry.id, tab: "overview", uninstall: false });
+          }}
+        />
+      ) : null}
     </div>
   );
 }

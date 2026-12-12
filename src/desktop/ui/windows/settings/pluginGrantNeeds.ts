@@ -1,0 +1,56 @@
+import type { PointerScope, SystemControlScope } from "../../features/plugin-kernel/api";
+
+export const SYSTEM_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps", "radio", "computer", "input", "windows-read", "windows-write"];
+export const POINTER_SCOPES: readonly PointerScope[] = ["region", "global"];
+
+const SYSTEM_PERMISSIONS: Partial<Record<SystemControlScope, string>> = {
+  computer: "computer:control",
+  input: "input:simulate",
+  "windows-read": "windows:read",
+  "windows-write": "windows:write",
+};
+
+export const systemScopePermission = (scope: SystemControlScope): string => SYSTEM_PERMISSIONS[scope] ?? `system:${scope}`;
+
+export type GrantNeed =
+  | { kind: "system"; scope: SystemControlScope }
+  | { kind: "pointer"; scope: PointerScope }
+  | { kind: "selection" }
+  | { kind: "approvals" };
+
+export interface PluginGrants {
+  system: readonly SystemControlScope[];
+  pointer: readonly PointerScope[];
+  selection: boolean;
+  approvals: boolean;
+}
+
+export const NO_GRANTS: PluginGrants = { system: [], pointer: [], selection: false, approvals: false };
+
+export function grantNeeds(permissions: readonly string[] | null | undefined, grants: PluginGrants = NO_GRANTS): GrantNeed[] {
+  const declared = new Set(permissions ?? []);
+  const needs: GrantNeed[] = [];
+  for (const scope of SYSTEM_SCOPES) {
+    if (declared.has(systemScopePermission(scope)) && !grants.system.includes(scope)) needs.push({ kind: "system", scope });
+  }
+  for (const scope of POINTER_SCOPES) {
+    if (declared.has(`pointer:${scope}`) && !grants.pointer.includes(scope)) needs.push({ kind: "pointer", scope });
+  }
+  if (declared.has("selection:read") && !grants.selection) needs.push({ kind: "selection" });
+  if (declared.has("approvals:decide") && !grants.approvals) needs.push({ kind: "approvals" });
+  return needs;
+}
+
+export const grantableHere = (need: GrantNeed): boolean => need.kind !== "approvals";
+
+export function needKey(need: GrantNeed): string {
+  return "scope" in need ? `${need.kind}:${need.scope}` : need.kind;
+}
+
+export function missingGrantCounts(
+  plugins: readonly { id: string; permissions?: readonly string[] }[] | null | undefined,
+  grantsOf: ((pluginId: string) => PluginGrants) | null,
+): ReadonlyMap<string, number> | null {
+  if (!plugins || !grantsOf) return null;
+  return new Map(plugins.map((plugin) => [plugin.id, grantNeeds(plugin.permissions, grantsOf(plugin.id)).length]));
+}
