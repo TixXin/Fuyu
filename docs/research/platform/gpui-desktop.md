@@ -2,6 +2,8 @@
 
 > 日期：2026-12-12。问题：用 GPUI 给浮屿做一个实验外壳，能不能降低常驻内存、让岛的动画和窗口行为更接近原生；值得做的话做到哪一档，Rust 内核怎么共享，插件怎么办。范围：本仓库已有的调研和实测（直接引用，不重做）；对 `src/desktop/tauri` 的只读统计；GPUI、gpui-kit、GPUIX、OpenTaskbar 的源码、issue 和发布记录（2026-12-12 克隆）；Discord 的报道。**没有运行任何 GPUI 程序，GPUI 的内存数字都来自别人的测量或推算。** 相关任务：`E113.11`（还没立项，见 [PRD](../../architecture/native-bridge-and-multishell-prd.md)）。
 
+> 2026-12-12 更新：**用户已定用 GPUI**，实施方案见 [gpui-shell-plan.md](../../architecture/gpui-shell-plan.md)。读了两个 GPUI 岛的源码后，这里有四处以那份为准：GPUI 和网页窗口可以同进程（不经过 Tauri，直接用 wry）；Windows 上按形状穿透有现成做法；GPUI 自带弹簧动画；能在后台截图做回归测试。
+
 > 读法：每条结论后面标「已核实」（读到源码、原页或本仓库实测）、「推断」（由已核实的事实推出来）、「未核实」（没有可靠来源，要靠原型回答）。
 
 几个词先说明：
