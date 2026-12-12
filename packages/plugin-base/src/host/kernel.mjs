@@ -83,14 +83,14 @@ async function watchConfig(ctx, id) {
   return () => idle;
 }
 
-function sourcesOf(ctx, peer) {
+function sourcesOf(ctx, peer, gate) {
   return () =>
     [...ctx.loader.entries()].flatMap((entry) => {
       const meta = entry.options[SOURCE];
       if (!meta?.root || meta.rejected) return [];
       const { id } = entry.options;
       const prefix = meta.source === "dev" ? `${DEV_PREFIX}/${id}` : null;
-      const active = entry.options[TIER] === "restricted" ? Boolean(peer?.running(id)) : entry.innerFiber?.state === ACTIVE;
+      const active = entry.options[TIER] === "restricted" ? Boolean(peer?.running(id)) : entry.innerFiber?.state === ACTIVE || (entry.options.disabled !== true && gate.verdict(entry)?.state === "dormant");
       return [{ id, dir: meta.root, prefix, clients: meta.clients ?? [], experimental: meta.declared?.experimental ?? [], permissions: meta.declared?.permissions ?? [], active }];
     });
 }
@@ -270,7 +270,7 @@ export async function startHost({ dir, config = "plugins.yml", builtins = null, 
   gate.install(ctx);
   activation.install(ctx);
   ctx.clients.activate = (plugin) => activation.forPlugin(plugin);
-  ctx.clients.useSources(sourcesOf(ctx, peer));
+  ctx.clients.useSources(sourcesOf(ctx, peer, gate));
   ctx.clients.remote = (plugin, method, params, window) => peer?.forPlugin("plugin.call", plugin, { method, params, window }) ?? null;
   if (dev) {
     await ctx.loader.create({ name: HMR, config: { base: realpathSync(dir), watch: { enabled: true, debounce: 30, files: DEV_WATCHED } } });
