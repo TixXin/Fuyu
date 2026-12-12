@@ -16,6 +16,10 @@ body,
   --desktop-card-shadow: 0 10px 28px var(--island-shadow);
 }
 
+.desktop-widgets-stage {
+  position: absolute;
+}
+
 .desktop-widgets-root.island-light {
   --desktop-card-border: rgba(var(--overlay-rgb), 0.12);
 }
