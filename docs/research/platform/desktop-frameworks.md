@@ -6,6 +6,8 @@
 
 > 2026-12-06 补充：.NET 重写、Linux 与 C# + Swift 两套代码的调研见 [dotnet-rewrite-cross-platform.md](dotnet-rewrite-cross-platform.md)。
 
+> 2026-12-12 补充：GPUI 独立发布后重新评估要不要加一个 GPUI 外壳，见 [gpui-desktop.md](gpui-desktop.md)。
+
 ## 结论
 
 - **没有哪个框架能同时做到全部要求**：运行时加载 JS 插件、插件能改任何界面、常驻后台的插件宿主、悬浮岛窗口、顺手的系统接口、低内存、两个系统都成熟。每条路都要放弃至少一样。
