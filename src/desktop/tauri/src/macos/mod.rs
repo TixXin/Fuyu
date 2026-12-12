@@ -69,4 +69,5 @@ pub(crate) mod tray_panel;
 pub(crate) mod tree_watch;
 pub(crate) mod webview_crash;
 pub(crate) mod webview_frame_rate;
+pub(crate) mod webview_processes;
 pub(crate) mod window_frame;
