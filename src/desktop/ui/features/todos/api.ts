@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { ScheduledTodo, TodoArchive, TodoItem, TodoNote } from "./types";
 
 export type SaveTodoResult = {
@@ -93,7 +94,7 @@ export type TodosChangedPayload = {
 };
 
 export function listenTodosChanged(onChange: (payload: TodosChangedPayload) => void) {
-  return listen<TodosChangedPayload>(TODOS_CHANGED_EVENT, (event) => onChange(event.payload));
+  return getCurrentWebviewWindow().listen<TodosChangedPayload>(TODOS_CHANGED_EVENT, (event) => onChange(event.payload));
 }
 
 export function migrateTodos(keys: LocalTodoKeys, normalized: TodosData) {

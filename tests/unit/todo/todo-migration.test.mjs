@@ -4,6 +4,7 @@ import { normalizeLocalTodoKeys } from "../../../src/desktop/ui/features/todos/n
 import {
   adoptTodoFileData,
   queueTodoChange,
+  receiveTodoFileChange,
   setTodoStoreNotice,
   subscribeTodoCompletions,
   subscribeTodoFile,
@@ -232,5 +233,52 @@ test("a todo checked off through the local API is handed to the island, one brou
 
   adoptTodoFileData(checked, 3, ["todos"], ["r", "gone"]);
   assert.deepEqual(handed, [["r", true, "daily"], ["r", true, "daily"]], "handed on even when the island already had the change");
+  unsubscribe();
+});
+
+test("another window's saved change never replaces this window's unsaved or newer edit of the same field", async () => {
+  const writes = [];
+  const releases = [];
+  const writer = (change) => {
+    writes.push(change);
+    return new Promise((resolve) => releases.push(resolve));
+  };
+  const base = { date: "2026-12-11", todos: [], scheduled: [], archives: [], dailyNote: "", activeTodoId: null };
+  const todo = (id) => ({ id, title: id, completed: false, createdAt: 1 });
+  const ids = () => todoFileData().todos.map((item) => item.id);
+  switchToTodoFile(base, 10, writer);
+  const seen = [];
+  const unsubscribe = subscribeTodoFile((data, changed) => seen.push([...changed]));
+
+  queueTodoChange({ todos: [todo("island")] });
+  receiveTodoFileChange({ ...base, todos: [todo("widget")], dailyNote: "from widget" }, 11, ["todos", "dailyNote"]);
+  assert.deepEqual(ids(), ["island"], "the todo being saved here is kept");
+  assert.equal(todoFileData().dailyNote, "from widget", "fields this window is not saving are taken");
+  releases.shift()({ revision: 12, conflicts: [], data: null });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(ids(), ["island"], "this window's save landed after the widget's");
+
+  receiveTodoFileChange({ ...base, todos: [todo("late echo")] }, 11, ["todos"]);
+  assert.deepEqual(ids(), ["island"], "an event older than what this window saved is ignored");
+
+  queueTodoChange({ todos: [todo("island"), todo("second")] });
+  receiveTodoFileChange({ ...base, todos: [todo("widget again")] }, 14, ["todos"]);
+  assert.deepEqual(ids(), ["island", "second"]);
+  releases.shift()({ revision: 13, conflicts: [], data: null });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(ids(), ["widget again"], "a change saved after this window's write is taken once the write is back");
+
+  queueTodoChange({ dailyNote: "typing" });
+  queueTodoChange({ todos: [todo("mine")] });
+  receiveTodoFileChange({ ...base, todos: [todo("plugin")], activeTodoId: "plugin" }, 15, ["todos", "activeTodoId"]);
+  assert.deepEqual(ids(), ["mine"], "an unsaved todo is not replaced");
+  assert.equal(todoFileData().activeTodoId, "plugin");
+  releases.shift()({ revision: 16, conflicts: [], data: null });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(writes.at(-1), { todos: [todo("mine")], baseRevision: 14 }, "the unsaved todo goes out against the revision it was made on, so Rust can still refuse it");
+
+  receiveTodoFileChange({ ...base, scheduled: [{ ...todo("later"), date: "2026-12-12" }] }, 20, ["scheduled"]);
+  assert.equal(todoFileData().scheduled[0].id, "later");
+  assert.deepEqual(seen, [["dailyNote"], ["todos"], ["activeTodoId"], ["scheduled"]]);
   unsubscribe();
 });

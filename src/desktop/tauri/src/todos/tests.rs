@@ -1617,7 +1617,7 @@ mod phase1_rollover_tests {
             holiday_aware: None,
             left_behind_scheduled: Vec::new(),
         };
-        let res = rollover_loaded(&mut loaded, &dir, &req, &RecurrenceConfig::default(), 1_765_065_600_000, false).expect("rollover");
+        let res = rollover_loaded(&mut loaded, &dir, &req, &RecurrenceConfig::default(), 1_765_065_600_000, false, None).expect("rollover");
         assert!(res.rolled_over);
         assert_eq!(res.revision, 5);
         assert_eq!(res.data.date, "2026-12-07");
@@ -1698,7 +1698,7 @@ mod phase1_rollover_tests {
             holiday_aware: None,
             left_behind_scheduled: vec![next_repeat],
         };
-        let res = rollover_loaded(&mut loaded, &dir, &req, &RecurrenceConfig::default(), 1_765_065_600_000, false).expect("rollover");
+        let res = rollover_loaded(&mut loaded, &dir, &req, &RecurrenceConfig::default(), 1_765_065_600_000, false, None).expect("rollover");
         assert!(res.rolled_over);
         assert_eq!(res.data.todos.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["s-due"]);
         assert_eq!(
@@ -1725,8 +1725,8 @@ mod phase1_rollover_tests {
             left_behind_scheduled: Vec::new(),
         };
         let cfg = RecurrenceConfig::default();
-        let first = rollover_loaded(&mut loaded, &dir, &req, &cfg, 1_765_065_600_000, false).expect("first");
-        let second = rollover_loaded(&mut loaded, &dir, &req, &cfg, 1_765_065_605_000, false).expect("second");
+        let first = rollover_loaded(&mut loaded, &dir, &req, &cfg, 1_765_065_600_000, false, None).expect("first");
+        let second = rollover_loaded(&mut loaded, &dir, &req, &cfg, 1_765_065_605_000, false, None).expect("second");
         assert!(first.rolled_over);
         assert!(!second.rolled_over);
         assert_eq!(second.revision, first.revision);
@@ -1748,7 +1748,7 @@ mod phase1_rollover_tests {
             handles.push(thread::spawn(move || {
                 barrier.wait();
                 let mut guard = shared.lock().expect("lock");
-                rollover_loaded(&mut guard, &dir_copy, &req_copy, &RecurrenceConfig::default(), 1_765_065_600_000, false).expect("rollover")
+                rollover_loaded(&mut guard, &dir_copy, &req_copy, &RecurrenceConfig::default(), 1_765_065_600_000, false, None).expect("rollover")
             }));
         }
         let results: Vec<_> = handles.into_iter().map(|handle| handle.join().expect("join")).collect();
@@ -1940,7 +1940,7 @@ mod phase2_recurrence_tests {
         }))
         .expect("change");
         let (applied, saved) = apply_loaded(&mut loaded, &dir, &change, &cfg, 1_765_065_600_000).expect("apply");
-        assert!(saved);
+        assert!(saved.is_some());
         assert_eq!(applied.revision, 3);
         assert!(applied.conflicts.is_empty());
         assert!(applied.updated_fields.contains(&"todos"));
@@ -2007,7 +2007,7 @@ mod phase2_recurrence_tests {
             holiday_aware: Some(true),
             left_behind_scheduled: Vec::new(),
         };
-        let res = rollover_loaded(&mut loaded, &dir, &req, &cfg, 1_765_065_600_000, false).expect("rollover");
+        let res = rollover_loaded(&mut loaded, &dir, &req, &cfg, 1_765_065_600_000, false, None).expect("rollover");
         assert!(res.rolled_over);
         assert_eq!(res.promoted_due.len(), 1);
         assert_eq!(res.promoted_due[0].title, "值班巡检");
@@ -2166,7 +2166,7 @@ mod phase4_notes_tests {
             holiday_aware: None,
             left_behind_scheduled: Vec::new(),
         };
-        let res = rollover_loaded(&mut loaded, &dir, &req, &RecurrenceConfig::default(), 1_765_152_000_000, false).expect("rollover");
+        let res = rollover_loaded(&mut loaded, &dir, &req, &RecurrenceConfig::default(), 1_765_152_000_000, false, None).expect("rollover");
         assert!(res.rolled_over);
         assert_eq!(res.archived_date.as_deref(), Some("2026-12-07"));
         assert_eq!(res.data.archives.len(), 1);
@@ -2178,6 +2178,61 @@ mod phase4_notes_tests {
         let mut invalid = load(&dir.join(FILE_NAME)).expect("load").expect("present").data;
         invalid.notes[0].daily_date = Some("2026-02-30".into());
         assert!(validate(&invalid).is_err());
+
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+mod broadcast {
+    use serde_json::json;
+    use std::fs;
+
+    use super::super::{
+        migration::FILE_NAME,
+        recurrence::RecurrenceConfig,
+        service::{apply_loaded, hears_todo_changes, Loaded, OutsideChanges, TodosChange},
+        store::save,
+    };
+    use super::{sample, temp_dir};
+
+    #[test]
+    fn every_todo_window_but_the_one_that_saved_hears_the_change() {
+        let labels = ["main", "desktop-widgets-0", "desktop-widgets-1", "side-left", "side-right", "settings", "translation", "pin-1"];
+        let hearing = |caller: Option<&str>| labels.into_iter().filter(|label| hears_todo_changes(label, caller)).collect::<Vec<_>>();
+        assert_eq!(hearing(None), ["main", "desktop-widgets-0", "desktop-widgets-1", "side-left", "side-right"]);
+        assert_eq!(hearing(Some("main")), ["desktop-widgets-0", "desktop-widgets-1", "side-left", "side-right"]);
+        assert_eq!(hearing(Some("desktop-widgets-1")), ["main", "desktop-widgets-0", "side-left", "side-right"]);
+        assert_eq!(hearing(Some("settings")), hearing(None));
+    }
+
+    #[test]
+    fn a_saved_window_change_carries_the_new_revision_data_and_fields_and_an_unchanged_one_nothing() {
+        let dir = temp_dir("broadcast-apply");
+        let file = sample();
+        save(&dir.join(FILE_NAME), &file).expect("save");
+        let mut loaded = Loaded { file, outside: OutsideChanges::default() };
+        let cfg = RecurrenceConfig::default();
+        let check: TodosChange = serde_json::from_value(json!({
+            "baseRevision": 3,
+            "todos": [{ "id": "a", "title": "写报告", "completed": true, "createdAt": 1762300000000u64 }]
+        }))
+        .expect("change");
+
+        let (applied, payload) = apply_loaded(&mut loaded, &dir, &check, &cfg, 1_762_300_000_000).expect("apply");
+        let payload = payload.expect("a saved change is announced");
+        assert_eq!(applied.revision, 4);
+        assert_eq!(payload["revision"], json!(4));
+        assert_eq!(payload["fields"], json!(["todos"]));
+        assert_eq!(payload["reason"], json!("update"));
+        assert_eq!(payload["completed"], json!([]));
+        assert_eq!(payload["data"]["todos"][0]["completed"], json!(true));
+        assert_eq!(payload["data"]["dailyNote"], json!("今天"));
+        assert_eq!(loaded.outside, OutsideChanges::default(), "a window's own save is not an outside change");
+
+        let again: TodosChange = serde_json::from_value(json!({ "baseRevision": 4, "todos": loaded.file.data.todos.clone() })).expect("same");
+        let (unchanged, nothing) = apply_loaded(&mut loaded, &dir, &again, &cfg, 1_762_300_001_000).expect("apply again");
+        assert_eq!(unchanged.revision, 4);
+        assert!(nothing.is_none());
 
         let _ = fs::remove_dir_all(dir);
     }
