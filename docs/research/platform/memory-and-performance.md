@@ -1,8 +1,63 @@
 # 内存占用与性能优化
 
-> 日期：2026-11-14，2026-11-20 追加了一节（在「结论」前面）。问题：浮屿这类常驻的 Tauri / WebView2 应用，内存占用和性能还能怎么降，别人是怎么做的。范围：Microsoft Learn（WebView2 性能、进程模型、内存 API、EcoQoS、工作集）、Tauri 官方文档与 docs.rs、GitHub issue（tauri-apps/tauri、tauri-apps/wry、MicrosoftEdge/WebView2Feedback、glzr-io/zebar）、同类 Tauri 应用的发布说明、Chromium 文档和几篇博客；关键词 WebView2 memory、MemoryUsageTargetLevel、TrySuspend、Tauri memory multiple windows、lightweight mode、EcoQoS、EmptyWorkingSet、backdrop-filter performance 等。相关任务：D47–D52，见「任务」。
+> 日期：2026-11-14，2026-11-20、2026-12-11 各追加了一节（在「结论」前面，新的在前）。问题：浮屿这类常驻的 Tauri / WebView2 应用，内存占用和性能还能怎么降，别人是怎么做的。范围：Microsoft Learn（WebView2 性能、进程模型、内存 API、EcoQoS、工作集）、Tauri 官方文档与 docs.rs、GitHub issue（tauri-apps/tauri、tauri-apps/wry、MicrosoftEdge/WebView2Feedback、glzr-io/zebar）、同类 Tauri 应用的发布说明、Chromium 文档和几篇博客；关键词 WebView2 memory、MemoryUsageTargetLevel、TrySuspend、Tauri memory multiple windows、lightweight mode、EcoQoS、EmptyWorkingSet、backdrop-filter performance 等。相关任务：D47–D52，见「任务」。
 
 本机的实测基线在 [investigations/idle-usage.md](../../investigations/performance/idle-usage.md)（2026-11-06：收起闲置时 CPU 约 10% 单核，私有内存约 330 MB，其中 Rust 主进程 16 MB，其余都在 WebView2）和 [investigations/expansion-performance.md](../../investigations/performance/expansion-performance.md)（展开掉帧在 GPU 栅格化）。本文只写外部资料和由此得出的建议，没有重新测量。
+
+## 2026-12-11 追加：现在还能从哪里降
+
+起因是两台机器「插件监控」页的截图：Windows 合计 557 MB（14 个进程，WebView2 9 个进程 409 MB，占 73%）；Mac 合计 195 MB（只算到 4 个进程）。这一节先把这两个数字读对，再对照代码现状列还没做的方向。没有重新测量，数字来自截图和 [memory-long-run.md](../../investigations/performance/memory-long-run.md)、[macos-memory.md](../../investigations/macos/macos-memory.md)。
+
+### 先把截图读对
+
+- **Windows 的 557 MB 包含了设置窗口本身。** 看这一页就要开着设置窗口，它要占一个渲染进程，还会让 GPU 进程变大。D47 测过，0.3.16 正式版收着不动时合计约 540 MB，设置窗口一开就多一个渲染进程（idle-usage 里 C191.6 测到开设置后从 428 MB 涨到 553 MB）。所以这张截图比平时多大约 100 MB。
+- **「网页渲染（WebView2）」不只是页面。** 它把浏览器进程、GPU 进程（D47 稳态 145–158 MB，最高跳到 840 MB）、网络 / 存储 / 音频 3 个工具进程和渲染进程都算在一起。9 个进程里真正跑页面的只有 3 个左右：主岛、剪贴板预热窗口、设置窗口。
+- **Mac 的 195 MB 少算了 WebKit。** Mac 上 WebContent、GPU、Networking 进程的父进程是 launchd，要按 responsible pid 认回来（`macos/process_tree.rs`）。浮屿如果是由终端或 agent 拉起的，这一步就认不到，截图里没有「网页渲染」这一行就是这个原因。工作区里有一份还没提交的改动（`macos/webview_processes.rs` 和 `system/app_usage.rs`），用 WKWebView 的私有接口直接取进程号，修的就是这个问题。照 11-20 的正式版实测，Mac 的真实合计约 355–360 MB，其中 WebKit 约 200 MB。
+- **插件宿主 node 的内存随插件数量涨。** Mac 装了 16 个插件，node 占 96 MB（JS 堆 40 MB）；Windows 装了 6 个，占 48 MB（JS 堆 22 MB）。粗算每个已装插件常驻约 3–4 MB，但两台的内置模块都是 29 个，这个比例只能当估计。
+
+### 已经做过的（不用再提）
+
+| 项 | 状态 |
+|---|---|
+| 隐藏窗口同步 `IsVisible`（D117） | 全部窗口都接上了，主岛只是推迟第一次同步 |
+| 隐藏时 `MemoryUsageTargetLevel = Low`（D48） | 默认开（`FUYU_WEBVIEW_LOW_MEMORY`），管翻译、剪贴板和插件窗口 |
+| 隐藏久了 `TrySuspend`（D48） | 默认开（`FUYU_WEBVIEW_SUSPEND`），主岛藏到托盘 180 秒后、辅助窗口 30 秒后，有别的窗口显示着就不挂起 |
+| 按需创建、空闲销毁 | 翻译 3 分钟，剪贴板弹窗 3 分钟（Windows 默认预热，所以不销毁），剪贴板预览 2 分钟，托盘卡片 2 分钟，截图选区 3 分钟；设置、贴图、试用窗口、拖放网格一关就销毁 |
+| `emit` 泄漏（D49） | 主进程每小时 +26 MB 已降到稳态 +0.5–0.8 MB |
+| WebView2 精简参数 | `--disable-background-networking`、`--disable-component-update` 等，全应用一个数据目录、一个浏览器进程 |
+| 插件宿主限堆 | `--max-semi-space-size=2`、`--max-old-space-size=192`；受限插件的子进程 96 MB，只在有受限插件时才启动 |
+| Mac 主进程 | 图标 TIFF、autorelease pool、perl 孤儿进程都修了，主进程从 458 MB 降到 91 MB |
+| mimalloc | 加过（D93），后来去掉了（`cf41fe41a`）：在 Windows 上多提交了约 130 MB |
+
+### 还能做的（按预计收益排）
+
+| # | 方向 | 预计收益 | 代价 / 风险 | 依据 |
+|---|---|---|---|---|
+| 1 | **GPU 进程**：现在 WebView2 里单个最大的进程（稳态 150 MB，会跳到几百 MB）。数一下常驻的合成层：`backdrop-filter` 在 21 个 CSS 文件里出现 37 次，`will-change` 出现 7 次；收起的岛和隐藏面板上的模糊、常驻 `will-change` 都要改成只在需要时开。用 DevTools 的 Layers 面板量每层大小 | 几十 MB，峰值能少很多 | 视觉上要对照 `design/island.md`；Mac 上原生玻璃另算（IOAccelerator 59 MB） | 本文「渲染」；WebKit bug 271340 / 240865 |
+| 2 | **没有空闲回收的窗口**：侧边翼、插件独立窗口（`hide()` 只隐藏）、桌面小组件都没有空闲销毁，也没有 `TrySuspend`（插件窗口有）。照翻译窗口的做法加「隐藏 N 分钟后销毁」，侧边翼至少要接上挂起 | 每少一个渲染进程省 40–100 MB | 重开要冷启动约 1 秒；插件窗口销毁后状态要靠插件自己恢复 | D50 的做法 |
+| 3 | **主岛页面瘦身**：主岛一直显示，挂起管不到它。审计 v2 里 A3（双语字典 535 KB 全量打包，10 个 `plugin/services.ts` 每个窗口都跑）和 B1（收起时展开面板还挂着，歌词、计时器在后台跑）要先核对做了没有；主岛上 21 处 `setInterval` 大多没有按可见性停（`useAgentAlerts` 200 ms、`IconButtonTooltip` 200 ms、`useHoverChipContext` 500 ms） | 渲染进程十几到几十 MB，顺带降 CPU | 只改前端，风险小 | [fuyu-performance-audit-v2.md](../../investigations/performance/fuyu-performance-audit-v2.md) |
+| 4 | **Windows 剪贴板预热**：默认开，常驻一个渲染进程（40–60 MB）。可以改成「启动后先不建，第一次 Win+V 后常驻」，或者保留预热但空闲时 `TrySuspend`（恢复只要几毫秒，比冷启动快得多） | 40–60 MB | Win+V 第一次弹出的速度要实测，用户看重这个 | macos-memory.md 第 4 条 |
+| 5 | **插件按需激活**：现在已装插件全部启动就加载。学 VS Code 的 `activationEvents`：清单里声明什么时候才需要（打开某页、某个命令、某个定时），没用到就不 `import`；长时间没被调用的插件卸载上下文 | node 里每个插件约 3–4 MB，装得多的人能省几十 MB；启动也更快 | 要改清单格式和宿主，属于插件平台的契约，工作量最大 | VS Code Activation Events |
+| 6 | **找出那个 PowerShell**：D47 的 0.3.16 数据里，`fuyu.exe` 名下一直挂着一个 powershell，占 67–69 MB，和 node 差不多大。代码里没找到常驻的 PowerShell（Agent 钩子是 agent 自己起的，QQ 通知修复只跑一次）。先在 winrel 上看它的命令行；是谁的就改成用 Rust 调或者用完就退 | 约 67 MB | 先查清是谁 | memory-long-run.md |
+| 7 | **单个插件的内存**：在监控表里加「JS 堆（近似）」列（V8 采样堆分析器），让用户自己找出占内存多的插件 | 不直接省，帮着找问题插件 | 宿主里加约 100 行，开销 1–3% | [per-plugin-memory-monitoring.md](../plugin/per-plugin-memory-monitoring.md) |
+| 8 | **Segment Heap**：清单里加一行 `heapType`，只影响主进程里 COM / WinRT / WebView2Loader 的分配。去掉 mimalloc 以后 Rust 的分配也走系统堆，现在比 11-20 那时更值得一试 | 主进程（Windows 63 MB）里能少一点，没有可靠数字 | 改一行，要用正式构建前后各跑几小时对比 | 本文「分配器和堆」 |
+| 9 | **监控页的口径**：「网页渲染」拆成「页面 / GPU / 其他」；开着设置窗口时注明「含设置窗口本身」；Mac 合入上面那份没提交的改动 | 不省内存，但避免用户把 GPU 和设置窗口算成浮屿常驻 | 小改 | — |
+
+### 不建议做的（补充）
+
+- **把几个窗口合进一个窗口、做成多个子 webview**：Tauri 的多 webview 还是 unstable 特性，同源页面能不能共用渲染进程由 Chromium 站点隔离决定，搜不到实测数字，收益没把握，代价是窗口逻辑大改。
+- **每个插件单独一个进程**：每个 Node 进程空载就要 10–30 MB，比现在多得多（见 per-plugin-memory-monitoring.md）。
+- 11-14 那一节「不建议做的」照旧：不关 GPU、不定时 `EmptyWorkingSet`、不用固定版本的 WebView2 Runtime。
+
+### 来源（2026-12-11 查）
+
+- Microsoft Learn，Performance best practices for WebView2 apps：https://learn.microsoft.com/microsoft-edge/webview2/concepts/performance
+- Microsoft Learn，Process model for WebView2 apps：https://learn.microsoft.com/microsoft-edge/webview2/concepts/process-model
+- Microsoft Q&A，多个 WebView2 实例能否共用一个渲染进程（没有答复）：https://learn.microsoft.com/en-us/answers/questions/1187995/share-one-renderer-process-for-multiple-webview2-i
+- Node.js，Understanding and tuning memory：https://nodejs.org/en/learn/diagnostics/memory/understanding-and-tuning-memory
+- NearForm，`--max-semi-space-size` 对 GC 的影响：https://nearform.com/digital-community/optimising-node-js-applications-the-impact-of-max-semi-space-size-on-garbage-collection-efficiency
+- Tauri JS API，webview 命名空间（多 webview 是 unstable 特性）：https://v2.tauri.app/reference/javascript/api/namespacewebview
+- VS Code，Activation Events：https://code.visualstudio.com/api/references/activation-events
 
 ## 2026-11-20 追加
 
