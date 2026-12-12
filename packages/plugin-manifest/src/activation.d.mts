@@ -14,9 +14,10 @@ export type ActivationCondition =
   | { kind: "schedule"; minutes: number }
   | { kind: "event"; service: string; event: string }
   | { kind: "uri"; path: string }
-  | { kind: "cron"; cron: string; fields: CronFields };
+  | { kind: "cron"; cron: string; fields: CronFields }
+  | { kind: "extends"; service: string };
 
-export declare const ACTIVATION_KINDS: readonly ["startup", "service", "command", "window", "schedule", "event", "uri", "cron"];
+export declare const ACTIVATION_KINDS: readonly ["startup", "service", "command", "window", "schedule", "event", "uri", "cron", "extends"];
 export declare const SCHEDULE_LIMIT_MINUTES: number;
 export declare function parseActivation(text: unknown): ActivationCondition | null;
 export declare function parseCron(text: unknown): CronFields | null;

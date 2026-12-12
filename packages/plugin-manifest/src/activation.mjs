@@ -1,6 +1,6 @@
 import { SERVICE_NAME } from "./names.mjs";
 
-export const ACTIVATION_KINDS = ["startup", "service", "command", "window", "schedule", "event", "uri", "cron"];
+export const ACTIVATION_KINDS = ["startup", "service", "command", "window", "schedule", "event", "uri", "cron", "extends"];
 export const SCHEDULE_LIMIT_MINUTES = 24 * 60;
 export const IDLE_UNLOAD_MINUTES = Object.freeze({ min: 5, max: 24 * 60 });
 const WINDOW = /^[a-z][a-z0-9-]{0,63}$/;
@@ -69,7 +69,7 @@ export function parseActivation(text) {
   if (at < 0) return null;
   const kind = text.slice(0, at);
   const value = text.slice(at + 1);
-  if (kind === "service") return SERVICE_NAME.test(value) ? { kind, service: value } : null;
+  if (kind === "service" || kind === "extends") return SERVICE_NAME.test(value) ? { kind, service: value } : null;
   if (kind === "command") return COMMAND.test(value) ? { kind, command: value } : null;
   if (kind === "window") return WINDOW.test(value) ? { kind, window: value } : null;
   if (kind === "schedule") {
@@ -117,12 +117,13 @@ export function checkActivation(app, path, check) {
       return check.error(
         at,
         "activation",
-        `${at} must be "startup", "service:<name>/v<n>", "command:<id>", "window:<window>", "schedule:<n>m|h" (at most 24 h), "event:<service>/v<n>#<event>", "uri:<path>" or "uri:*", or "cron:<minute> <hour> <day> <month> <weekday>"`,
+        `${at} must be "startup", "service:<name>/v<n>", "command:<id>", "window:<window>", "schedule:<n>m|h" (at most 24 h), "event:<service>/v<n>#<event>", "uri:<path>" or "uri:*", "cron:<minute> <hour> <day> <month> <weekday>", or "extends:<name>/v<n>"`,
       );
     }
     if (seen.has(text)) return check.error(at, "duplicate", `${at} repeats ${text}`);
     seen.add(text);
     if (condition.kind === "service" && !provides.has(condition.service)) check.error(at, "activation-service", `${at}: the plugin does not provide ${condition.service}, so nobody can ask for it`);
+    if (condition.kind === "extends" && provides.has(condition.service)) check.error(at, "activation-extends", `${at}: the plugin provides ${condition.service} itself; write "service:${condition.service}" instead`);
     if (condition.kind === "command" && !commands.has(condition.command)) check.error(at, "activation-command", `${at}: ${condition.command} is not one of the plugin's commands`);
     if (condition.kind === "window" && !windows.has(condition.window)) check.warn(at, "activation-window", `${at}: the plugin has no client part for ${condition.window}; it starts when that window connects`);
     if (condition.kind === "event" && !inject.has(condition.service)) check.warn(at, "activation-event", `${at}: list ${condition.service} in inject, or the plugin cannot hear ${condition.event} once it starts`);

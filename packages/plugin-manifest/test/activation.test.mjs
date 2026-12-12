@@ -118,3 +118,20 @@ test("idleUnload takes 5 minutes to 24 hours and only counts for a plugin that w
   const pattern = new RegExp(manifestSchema().properties.fuyu.properties.idleUnload.pattern);
   assert.ok(pattern.test("15m") && !pattern.test("15 m"));
 });
+
+test("extends: names a service someone else provides, and wakes the plugin when it is called", () => {
+  assert.deepEqual(parseActivation("extends:search/v1"), { kind: "extends", service: "search/v1" });
+  for (const bad of ["extends:search", "extends:", "extends:Search/v1"]) assert.equal(parseActivation(bad), null, bad);
+  const other = validateManifest(withApp((app) => {
+    app.activation = ["extends:search/v1", "extends:translator/v1"];
+  }));
+  assert.deepEqual([...issues(other, "errors"), ...issues(other, "warnings")], []);
+  const own = validateManifest(withApp((app) => {
+    app.provides = ["someone.weather/v1"];
+    app.activation = ["extends:someone.weather/v1"];
+  }));
+  assert.deepEqual(issues(own, "errors"), ["fuyu.activation[0]:activation-extends"]);
+  const pattern = new RegExp(manifestSchema().properties.fuyu.properties.activation.items.pattern);
+  assert.ok(pattern.test("extends:screenshot.actions/v1"));
+  assert.ok(!pattern.test("extends:search"));
+});
