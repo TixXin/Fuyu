@@ -26,27 +26,27 @@
       }
     },
     {
-      "page": "generalData",
-      "since": "0.3.17",
+      "page": "generalApi",
+      "since": "0.3.15-beta.3",
       "zh-CN": {
-        "group": "数据",
-        "title": "导出配置包"
+        "group": "权限",
+        "title": "允许实时活动"
       },
       "en": {
-        "group": "Data",
-        "title": "Export profile"
+        "group": "Access",
+        "title": "Allow live activities"
       }
     },
     {
-      "page": "generalData",
-      "since": "0.3.17",
+      "page": "generalApi",
+      "since": "0.3.15-beta.3",
       "zh-CN": {
-        "group": "数据",
-        "title": "导入配置包"
+        "group": "给 AI 工具用（MCP）",
+        "title": "fuyu 命令"
       },
       "en": {
-        "group": "Data",
-        "title": "Import profile"
+        "group": "For AI tools (MCP)",
+        "title": "fuyu command"
       }
     },
     {
@@ -62,10 +62,22 @@
       }
     },
     {
+      "page": "islandPanel",
+      "since": "0.3.15-beta.1",
+      "zh-CN": {
+        "group": "页签名称与图标 · 首页",
+        "title": "名称"
+      },
+      "en": {
+        "group": "Tab name and icon · Home",
+        "title": "Name"
+      }
+    },
+    {
       "page": "appearance",
       "since": "0.3.16-beta.2",
       "zh-CN": {
-        "group": "折叠岛屿",
+        "group": "收起的岛",
         "title": "边缘拖动调宽"
       },
       "en": {
@@ -77,7 +89,7 @@
       "page": "appearance",
       "since": "0.3.16-beta.2",
       "zh-CN": {
-        "group": "折叠岛屿",
+        "group": "收起的岛",
         "title": "拖动时显示宽度"
       },
       "en": {
@@ -98,18 +110,6 @@
       }
     },
     {
-      "page": "islandPanel",
-      "since": "0.3.15-beta.1",
-      "zh-CN": {
-        "group": "页签名称与图标 · 首页",
-        "title": "名称"
-      },
-      "en": {
-        "group": "Tab name and icon · Home",
-        "title": "Name"
-      }
-    },
-    {
       "page": "behavior",
       "since": "0.3.16-beta.9",
       "zh-CN": {
@@ -122,7 +122,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorPower",
       "since": "0.3.16-beta.12",
       "zh-CN": {
         "group": "窗口自动贴边",
@@ -134,7 +134,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorPower",
       "since": "0.3.16-beta.12",
       "zh-CN": {
         "group": "窗口自动贴边",
@@ -146,7 +146,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorPower",
       "since": "0.3.16-beta.8",
       "zh-CN": {
         "group": "按应用",
@@ -158,7 +158,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorPower",
       "since": "0.3.16-beta.8",
       "zh-CN": {
         "group": "按应用",
@@ -170,7 +170,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorPower",
       "since": "0.3.16-beta.9",
       "zh-CN": {
         "group": "省电",
@@ -179,6 +179,102 @@
       "en": {
         "group": "Power",
         "title": "Power mode"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "0.3.17-beta.1",
+      "zh-CN": {
+        "group": "停留多久",
+        "title": "鼠标移开后再停留"
+      },
+      "en": {
+        "group": "How long notices stay",
+        "title": "Stay after pointer leaves"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "0.3.17-beta.1",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "通知弹窗宽度"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Notice width"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "0.3.17-beta.1",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "通知最大高度"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Maximum notice height"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "0.3.17-beta.1",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "悬停时展开至"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Expand on hover to"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "0.3.17-beta.1",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "允许拖拽通知边缘调整大小"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Allow dragging notice edges to resize"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "since": "0.3.17-beta.1",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "在 Agent 页顶部保留最近通知"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Keep recent notices at the top of the Agent page"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "LINE"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "LINE"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "since": "0.3.15-beta.3",
+      "zh-CN": {
+        "group": "其他应用的通知",
+        "title": "在岛上显示"
+      },
+      "en": {
+        "group": "Other apps' notifications",
+        "title": "Show on the island"
       }
     },
     {
@@ -218,6 +314,30 @@
       }
     },
     {
+      "page": "behaviorAlerts",
+      "since": "0.3.15-beta.2",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "外设电量放到 Fuyu 面板"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Device batteries on the Fuyu panel"
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "低电量提醒"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Low battery alert"
+      }
+    },
+    {
       "page": "calendar",
       "since": "0.3.16-beta.9",
       "zh-CN": {
@@ -233,7 +353,7 @@
       "page": "music",
       "since": "0.3.17",
       "zh-CN": {
-        "group": "岛屿",
+        "group": "在岛上",
         "title": "反转滚轮拉进度的方向"
       },
       "en": {
@@ -246,23 +366,11 @@
       "since": "0.3.16-beta.12",
       "zh-CN": {
         "group": "歌词",
-        "title": "按播放源补偿人声提前量"
+        "title": "自动对齐歌词和人声"
       },
       "en": {
         "group": "Lyrics",
         "title": "Adaptive vocal lead by player"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.16-beta.9",
-      "zh-CN": {
-        "group": "使用",
-        "title": "翻译用的 AI 服务"
-      },
-      "en": {
-        "group": "Using it",
-        "title": "AI service for translation"
       }
     },
     {
@@ -338,51 +446,15 @@
       }
     },
     {
-      "page": "behaviorAlerts",
-      "since": "0.3.15-beta.2",
+      "page": "translation",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "外设电量放到 Fuyu 面板"
+        "group": "使用",
+        "title": "翻译用的 AI 服务"
       },
       "en": {
-        "group": "Shown on the island",
-        "title": "Device batteries on the Fuyu panel"
-      }
-    },
-    {
-      "page": "behaviorAlerts",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "低电量提醒"
-      },
-      "en": {
-        "group": "Shown on the island",
-        "title": "Low battery alert"
-      }
-    },
-    {
-      "page": "messagesIm",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "LINE"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "LINE"
-      }
-    },
-    {
-      "page": "messagesIm",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "其他应用的通知",
-        "title": "在岛上显示"
-      },
-      "en": {
-        "group": "Other apps' notifications",
-        "title": "Show on the island"
+        "group": "Using it",
+        "title": "AI service for translation"
       }
     },
     {
@@ -506,90 +578,6 @@
       }
     },
     {
-      "page": "agentRings",
-      "since": "0.3.16-beta.12",
-      "zh-CN": {
-        "group": "显示口径与直连查询",
-        "title": "收起条紧凑额度微条"
-      },
-      "en": {
-        "group": "Display and direct query",
-        "title": "Collapsed compact usage bar"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "since": "0.3.17-beta.1",
-      "zh-CN": {
-        "group": "停留多久",
-        "title": "鼠标移开后再停留"
-      },
-      "en": {
-        "group": "How long notices stay",
-        "title": "Stay after pointer leaves"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "since": "0.3.17-beta.1",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "通知弹窗宽度"
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Notice width"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "since": "0.3.17-beta.1",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "通知最大高度"
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Maximum notice height"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "since": "0.3.17-beta.1",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "悬停时展开至"
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Expand on hover to"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "since": "0.3.17-beta.1",
-      "zh-CN": {
-        "group": "通知的行为",
-        "title": "允许拖拽通知边缘调整大小"
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Allow dragging notice edges to resize"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "since": "0.3.17-beta.1",
-      "zh-CN": {
-        "group": "通知的行为",
-        "title": "在 Agent 页顶部保留最近通知"
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Keep recent notices at the top of the Agent page"
-      }
-    },
-    {
       "page": "pluginsV3",
       "since": "next",
       "zh-CN": {
@@ -599,30 +587,6 @@
       "en": {
         "group": "System context menu and Open with",
         "title": "Let plugins handle files from the system"
-      }
-    },
-    {
-      "page": "generalApi",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "权限",
-        "title": "允许实时活动"
-      },
-      "en": {
-        "group": "Access",
-        "title": "Allow live activities"
-      }
-    },
-    {
-      "page": "generalApi",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "给 AI 工具用（MCP）",
-        "title": "fuyu 命令"
-      },
-      "en": {
-        "group": "For AI tools (MCP)",
-        "title": "fuyu command"
       }
     },
     {

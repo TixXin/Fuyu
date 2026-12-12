@@ -51,11 +51,12 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, ent
   const [overviewAt, setOverviewAt] = useState<SettingsCategory | null>(null);
   const featuresOverview = overviewAt === category;
   const last = useRef<Partial<Record<TopTab, SettingsCategory>>>({});
-  const page = parentOf(category) ?? category;
+  const parent = pagesOf(tabOf(category)).includes(category) ? null : parentOf(category);
+  const page = parent ?? category;
   const tab: TopTab = featuresOverview ? "features" : tabOf(page);
   useEffect(() => {
-    last.current[tabOf(parentOf(category) ?? category)] = category;
-  }, [category]);
+    last.current[tabOf(page)] = category;
+  }, [category, page]);
 
   const unread = whatsNew?.unreadPages ?? NOTHING;
   const fresh = (pages: readonly SettingsCategory[]) => pages.some((item) => unread.has(item));
@@ -76,8 +77,7 @@ export function IslandFirstLayout({ category, hidden, whatsNew, titleAction, ent
     if (target) go(target);
   };
   const firstUnread = TOP_TABS.flatMap((item) => pagesOf(item)).find((item) => unread.has(item) && available(item));
-  const child = parentOf(category);
-  const back = child ? { label: pageTitle(s.categories, child), title: s.categories.backTo(pageTitle(s.categories, child)), onBack: () => go(child) } : undefined;
+  const back = parent ? { label: pageTitle(s.categories, parent), title: s.categories.backTo(pageTitle(s.categories, parent)), onBack: () => go(parent) } : undefined;
   const tabsFor = (pages: readonly SettingsCategory[], label: string) => (
     <PageTabs tabs={pages.filter(available).map((item) => ({ id: item, label: pageTitle(s.categories, item) }))} active={page} label={label} unread={unread} onChange={go} />
   );

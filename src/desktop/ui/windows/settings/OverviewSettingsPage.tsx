@@ -60,7 +60,7 @@ export function OverviewSettingsPage({
     onBlur: () => setSpot(null),
   });
   const next: [LucideIcon, string, string, () => void][] = [
-    [SlidersHorizontal, text.look, text.lookHint, () => onOpenPage("appearance")],
+    [SlidersHorizontal, text.look, text.lookHint, () => onOpenPage("islandLayout")],
     ...(marketOn
       ? [[Palette, text.themes, text.themesHint, () => onOpenPage("themeMarket")] as [LucideIcon, string, string, () => void]]
       : []),
@@ -149,7 +149,7 @@ function FeatureCard({ feature, state, watch, onOpen }: { feature: SettingsFeatu
   const t = useTranslation();
   const id = useId();
   const page = FEATURE_PAGES[feature][0];
-  const name = feature === "agents" ? t.settings.categories.groups.agents : t.settings.categories[page];
+  const name = feature === "agents" ? t.settings.categories.entries.agents : t.settings.categories[page];
   const Icon = CATEGORY_ICONS[page];
   return (
     <li className={`settings-overview__feature${state.on ? " settings-overview__feature--on" : ""}`} data-feature={feature} {...watch}>
@@ -178,7 +178,7 @@ function TimerCard({ on, watch, onOpen }: { on: boolean; watch: Watch; onOpen: (
         <Icon size={18} strokeWidth={2} />
       </span>
       <span className="settings-overview__feature-text">
-        <label className="settings-overview__feature-name" htmlFor={id}>{t.settings.categories.entries.behaviorAlerts}</label>
+        <label className="settings-overview__feature-name" htmlFor={id}>{t.settings.categories.timerFeature}</label>
         <span className="settings-overview__feature-hint">{t.settings.overview.features.behaviorAlerts}</span>
       </span>
       <span className="settings-overview__feature-side">

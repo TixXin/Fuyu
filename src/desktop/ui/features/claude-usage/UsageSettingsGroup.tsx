@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { SettingsAdvanced } from "../../components/settings/SettingsAdvanced";
 import { SettingsChoice } from "../../components/settings/SettingsChoice";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
@@ -53,6 +54,7 @@ export function UsageSettingsGroup() {
   const text = t.claudeUsage.settings;
   const [config, update] = useUsageConfig();
   const allOff = [...USAGE_PROVIDERS, ...HOVER_USAGE_PROVIDERS].every((provider) => !config.providers[provider.id]);
+  const plans = USAGE_PROVIDERS.filter(isPlan).filter((provider) => config.providers[provider.id]);
   return (
     <>
       <SettingsGroup
@@ -69,12 +71,17 @@ export function UsageSettingsGroup() {
         ) : (
           <IslandPlacementRow item="usage:" />
         )}
-        {USAGE_PROVIDERS.filter(isPlan).filter((provider) => config.providers[provider.id]).map((provider) => <PlanKeyField key={provider.id} provider={provider} />)}
+        {plans.length > 0 && (
+          <SettingsAdvanced label={text.planKeys}>
+            {plans.map((provider) => <PlanKeyField key={provider.id} provider={provider} />)}
+          </SettingsAdvanced>
+        )}
       </SettingsGroup>
 
       <SettingsGroup title={text.optionsTitle}>
         <SettingsRow
           title={text.compactBar}
+          since="off"
           hint={text.compactBarHint}
           control={
             <SettingsChoice<CollapsedUsageBarMode>
@@ -103,10 +110,12 @@ export function UsageSettingsGroup() {
             }
           />
         ) : null}
-        <SettingsToggleRow title={text.askAnthropic} hint={text.askAnthropicHint} checked={config.askAnthropic} onChange={(on) => update("askAnthropic", on)} />
-        {config.askAnthropic ? null : <SettingsToggleRow title={text.askWhenStale} hint={text.askWhenStaleHint} checked={config.askWhenStale} onChange={(on) => update("askWhenStale", on)} />}
-        {config.askAnthropic || config.askWhenStale ? <ProxyRow proxy={config.proxy} onChange={(proxy) => update("proxy", proxy)} /> : null}
-        {config.askAnthropic ? <SettingsNumberRow indent title={text.interval} value={config.intervalMinutes} min={USAGE_INTERVAL.min} max={USAGE_INTERVAL.max} unit={text.minutes} onChange={(minutes) => update("intervalMinutes", minutes)} /> : null}
+        <SettingsAdvanced label={text.askTitle}>
+          <SettingsToggleRow title={text.askAnthropic} hint={text.askAnthropicHint} checked={config.askAnthropic} onChange={(on) => update("askAnthropic", on)} />
+          {config.askAnthropic ? null : <SettingsToggleRow title={text.askWhenStale} hint={text.askWhenStaleHint} checked={config.askWhenStale} onChange={(on) => update("askWhenStale", on)} />}
+          {config.askAnthropic || config.askWhenStale ? <ProxyRow proxy={config.proxy} onChange={(proxy) => update("proxy", proxy)} /> : null}
+          {config.askAnthropic ? <SettingsNumberRow indent title={text.interval} value={config.intervalMinutes} min={USAGE_INTERVAL.min} max={USAGE_INTERVAL.max} unit={text.minutes} onChange={(minutes) => update("intervalMinutes", minutes)} /> : null}
+        </SettingsAdvanced>
       </SettingsGroup>
     </>
   );

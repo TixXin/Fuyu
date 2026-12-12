@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { LOCALE_CODES, LOCALE_LABELS, isLocaleCode, useErrorText, useTranslation, type LocaleCode } from "../../../i18n";
 import { isMacOS, useDevBuild } from "../../../lib/platform";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
@@ -14,6 +15,7 @@ export function BehaviorSettingsSection({
   launchAtStartupError = null,
   trayIconVisible,
   locale,
+  layoutSwitch,
   onLaunchAtStartupChange,
   onTrayIconVisibleChange,
   onLocaleChange,
@@ -22,6 +24,7 @@ export function BehaviorSettingsSection({
   launchAtStartupError?: unknown;
   trayIconVisible: boolean;
   locale: LocaleCode;
+  layoutSwitch?: ReactNode;
   onLaunchAtStartupChange: (enabled: boolean) => void;
   onTrayIconVisibleChange: (visible: boolean) => void;
   onLocaleChange: (locale: LocaleCode) => void;
@@ -59,6 +62,7 @@ export function BehaviorSettingsSection({
           />
         }
       />
+      {layoutSwitch ? <SettingsRow title={t.settings.islandFirst.layout.row} since="off" hint={t.settings.islandFirst.layout.menuHint} control={layoutSwitch} /> : null}
     </SettingsGroup>
   );
 }

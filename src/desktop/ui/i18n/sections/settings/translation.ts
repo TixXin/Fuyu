@@ -78,7 +78,7 @@ export const zhCN: SettingsTranslationText = {
   target: "翻译打开在",
   targetWindow: "独立窗口",
   targetIsland: "岛内页面",
-  targetHint: "选岛内页面时，顶栏翻译按钮、快捷键和点击岛上的译文都会打开岛屿里的翻译页；独立窗口不再弹出。",
+  targetHint: "选岛内页面时，顶栏翻译按钮、快捷键和点击岛上的译文都会打开岛上的翻译页，独立窗口不再弹出。",
   behaviorTitle: "使用",
   pasteOnOpen: "打开时填入剪贴板",
   pasteOnOpenHint: "原文为空时，用最新一条文字剪贴板填上。已有内容不会被覆盖。",

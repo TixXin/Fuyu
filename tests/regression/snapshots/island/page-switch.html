@@ -61,22 +61,11 @@
             </div>
           </nav>
         </div>
-        <div class="settings-content" data-page-width="standard">
+        <div class="settings-content" data-page="general" data-page-width="standard">
           <div class="settings-page__header" data-tauri-drag-region="true">
             <h1 class="settings-page__title" data-tauri-drag-region="true">
               通用
             </h1>
-            <div class="settings-page__actions">
-              <div class="layout-switch">
-                <button aria-expanded="false" aria-haspopup="menu" aria-label="布局" class="layout-switch__button" type="button">
-                  <svg aria-hidden="true" class="lucide lucide-panels-top-left" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                  <span>
-                    布局
-                  </span>
-                  <svg aria-hidden="true" class="lucide lucide-chevron-down" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
-                </button>
-              </div>
-            </div>
           </div>
           <div aria-label="通用" class="settings-tabs" data-tauri-drag-region="true" role="tablist">
             <button aria-selected="true" class="settings-tabs__tab settings-tabs__tab--active" data-tab="general" role="tab" tabindex="0" type="button">
@@ -87,6 +76,9 @@
             </button>
             <button aria-selected="false" class="settings-tabs__tab" data-tab="generalSync" role="tab" tabindex="-1" type="button">
               跨设备同步
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="generalApi" role="tab" tabindex="-1" type="button">
+              本机接口
             </button>
           </div>
           <div class="editor-panel">
@@ -228,6 +220,33 @@
                             <svg aria-hidden="true" class="lucide lucide-chevron-down select-control__chevron" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
                           </button>
                         </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search-hint="换一种设置窗口的排法，里面的设置不变">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <span class="settings-row__title">
+                          设置窗口的排法
+                        </span>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div class="layout-switch">
+                        <button aria-expanded="false" aria-haspopup="menu" aria-label="窗口排法 · 经典侧栏" class="layout-switch__button" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-panels-top-left" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            经典侧栏
+                          </span>
+                          <svg aria-hidden="true" class="lucide lucide-chevron-down" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
                       </div>
                     </div>
                   </div>

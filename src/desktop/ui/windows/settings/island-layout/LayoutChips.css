@@ -70,6 +70,11 @@
   border-radius: 999px;
 }
 
+.layout-chip__icon:has(.panel-text-icon) {
+  width: auto;
+  padding: 0 7px;
+}
+
 .layout-chip__name {
   max-width: 160px;
   overflow: hidden;
@@ -118,8 +123,19 @@
   border-radius: 999px;
 }
 
+.settings-group__card > .layout-chips {
+  padding: 14px 16px 12px;
+}
+
+.layout-chips__status {
+  margin: 0;
+  padding: 10px 16px;
+  color: var(--color-text-subtle);
+  font-size: 12px;
+}
+
 .layout-chips__actions {
-  margin-top: var(--space-sm, 8px);
+  padding: 8px 16px;
 }
 
 .layout-chips__reset {

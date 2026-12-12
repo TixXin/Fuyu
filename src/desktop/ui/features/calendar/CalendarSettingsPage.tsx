@@ -1,7 +1,5 @@
 import type { IslandSettings } from "../../lib/settings/types";
-import { FeatureHeader } from "../../components/settings/FeatureHeader";
 import { SlotView } from "../plugin-kernel/SlotView";
-import { settingsCategoryIcon } from "../plugin-kernel/settingsCategories";
 import { settingsSections } from "../plugin-kernel/settingsSlots";
 import { CalendarAlertsSection } from "./CalendarAlertsSection";
 import { CalendarCountdownSection } from "./CalendarCountdownSection";
@@ -27,10 +25,5 @@ sections.add({ id: "calendarAlerts.countdown", category: "calendarAlerts", order
 sections.add({ id: "calendarAlerts.banner", category: "calendarAlerts", order: 30, component: CalendarAlertsSection });
 
 export function CalendarSettingsPage({ tab, ...props }: CalendarSectionProps & { tab: CalendarSettingsTab }) {
-  return (
-    <>
-      <FeatureHeader feature="calendar" icon={settingsCategoryIcon("calendar")} />
-      <SlotView slot={sections} group={tab} props={props} />
-    </>
-  );
+  return <SlotView slot={sections} group={tab} props={props} />;
 }

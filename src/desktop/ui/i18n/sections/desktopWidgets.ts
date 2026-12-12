@@ -84,7 +84,7 @@ export const zhCN: DesktopWidgetsText = {
   lockTitle: "锁定桌面位置",
   lockDescription: "锁定后隐藏拖动与移除手柄，防止误触挪动卡片。",
   widgetsTitle: "桌面展示的组件",
-  widgetsDescription: "复用浮屿小组件，状态与悬浮岛实时双向同步。",
+  widgetsDescription: "复用浮屿小组件，状态与岛实时双向同步。",
   resetLayout: "恢复默认排布",
   resetDone: "已恢复默认位置",
   openMarketTitle: "桌面组件市场",
@@ -96,7 +96,7 @@ export const zhCN: DesktopWidgetsText = {
   weatherPluginNote: "天气组件来自官方天气插件（@fuyu/weather）；其他已安装且提供桌面尺寸的插件小组件也会自动出现在列表中。",
   pluginWidgetDescription: (pluginName) => `来自插件「${pluginName}」的小组件，可在插件详情中管理其系统权限`,
   starters: {
-    todos: { label: "今天的待办", description: "查看待办并单击勾选，点添加会唤起悬浮岛" },
+    todos: { label: "今天的待办", description: "查看待办并单击勾选，点添加会展开岛" },
     nextMeeting: { label: "下一个会议", description: "倒计时与下一场日程，一键跳转或入会" },
     monthCalendar: { label: "月历", description: "桌面常驻整月日历与今日日程标记" },
     weather: { label: "天气", description: "实时温度、天气状况与未来预报（需官方天气插件）" },

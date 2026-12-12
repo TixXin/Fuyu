@@ -1,7 +1,8 @@
 import type { LocaleCode } from "../../../i18n/index.ts";
 import type { PinyinOf } from "../../../lib/pinyin/pinyin.ts";
 import type { SettingsCategory } from "../../../features/plugin-kernel/settingsCategories.ts";
-import { normalizeSearchText, searchWords, type SettingsSearchEntry } from "../settingsSearch.ts";
+import { aliasesOf, normalizeSearchText, textHasWord } from "../searchMatch.ts";
+import { searchWords, type SettingsSearchEntry } from "../settingsSearch.ts";
 
 export type SearchHit = { page: SettingsCategory; title: string; group: string; description?: string; score: number };
 
@@ -32,6 +33,7 @@ const LATIN = /^[a-z]+$/;
 export function wordVariants(word: string): string[] {
   const variants = new Set([word]);
   for (const group of SYNONYMS) if (group.includes(word)) group.forEach((other) => variants.add(other));
+  aliasesOf(word).forEach((other) => variants.add(other));
   return [...variants];
 }
 
@@ -47,9 +49,9 @@ function variantScore(variant: string, entry: SettingsSearchEntry, locales: read
   let best = 0;
   for (const locale of locales) {
     const text = entry[locale];
-    if (normalizeSearchText(text.title).includes(variant)) return TITLE;
-    if (text.options?.some((option) => normalizeSearchText(option).includes(variant))) best = Math.max(best, OPTION);
-    if (text.description && normalizeSearchText(text.description).includes(variant)) best = Math.max(best, DESCRIPTION);
+    if (textHasWord(text.title, variant)) return TITLE;
+    if (text.options?.some((option) => textHasWord(option, variant))) best = Math.max(best, OPTION);
+    if (text.description && textHasWord(text.description, variant)) best = Math.max(best, DESCRIPTION);
   }
   if (pinyin && LATIN.test(variant) && variant.length >= 2) {
     const { full, initials } = pinyinFor(entry["zh-CN"].title, pinyin);

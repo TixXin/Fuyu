@@ -20,7 +20,7 @@ window.addEventListener("beforeunload", () => {
 });
 for (const key of Object.keys(localStorage).filter((key) => key.startsWith("fuyu-"))) localStorage.removeItem(key);
 localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
-localStorage.setItem("fuyu-settings", JSON.stringify({ ...DEFAULT_SETTINGS, pageSwitchSettings: "wipe" }));
+localStorage.setItem("fuyu-settings", JSON.stringify({ ...DEFAULT_SETTINGS, pageSwitchSettings: "wipe", pageSwitchDirectional: true }));
 
 saveSettingsLayout("classic");
 const root = createRoot(document.getElementById("root")!);
@@ -54,7 +54,7 @@ const hitsPanel = () => {
 };
 const finishAll = async () => {
   await act(async () => {
-    for (const animation of document.getAnimations()) animation.finish();
+    for (const animation of document.getAnimations()) if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
   });
   await waitFor(
     () => !document.querySelector(".settings-sidebar__ghost, .settings-tabs__ghost, [data-page-switch-overlay]"),
@@ -83,11 +83,11 @@ try {
   check(!document.querySelector(".settings-sidebar__ghost") && !document.querySelector(".settings-switch-arriving"), "播完高亮块删掉，新那一项画回自己的高亮");
   check(!document.querySelector("[data-page-switch-overlay]"), "播完幕布边上的亮线也删掉");
 
-  const behavior = items().find((item) => item.dataset.category === "behavior");
-  check(behavior, "侧栏里有行为");
+  const behavior = items().find((item) => item.dataset.category === "islandLayout");
+  check(behavior, "侧栏里有岛");
   click(behavior!);
   await finishAll();
-  check(tabs().length >= 2, "行为页有几个标签");
+  check(tabs().length >= 2, "岛这一项有几个标签");
   click(tabs()[1]);
   check(document.querySelector(".settings-tabs__ghost"), "点标签后下划线挪过去");
   check(reveal()[0] === "200% 100% @ 0% 0%" && reveal()[1] === "200% 100% @ 100% 0%", `往右的标签从右边拉开（${reveal().join(" → ")}）`);
@@ -95,7 +95,9 @@ try {
   click(tabs()[0]);
   await finishAll();
 
-  await waitFor(() => document.querySelector(".editor-panel .settings-choice__option"), "行为页内容加载完", 8000);
+  click(tabs().find((tab) => tab.dataset.tab === "behavior")!);
+  await finishAll();
+  await waitFor(() => [...document.querySelectorAll(".editor-panel .settings-choice__option")].some((option) => option.textContent === "直接跳"), "展开页内容加载完", 8000);
   const jump = [...document.querySelectorAll<HTMLButtonElement>(".editor-panel .settings-choice__option")].find((button) => button.textContent === "直接跳");
   check(jump, "展开页里有「标签和侧栏的高亮」");
   click(jump!);

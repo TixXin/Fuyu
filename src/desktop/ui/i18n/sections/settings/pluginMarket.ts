@@ -303,7 +303,7 @@ export const zhCN: SettingsPluginMarketText = {
   surfacesLabel: "市场类型",
   surfaces: { island: "岛插件", "desktop-widget": "桌面组件", actions: "动作" },
   surfaceHint: {
-    island: "扩展悬浮岛页面、收起条、侧边翼、搜索与服务生态。",
+    island: "扩展岛页面、收起的岛、侧边翼、搜索与服务生态。",
     "desktop-widget": "常驻在桌面壁纸上方的小组件，复用岛内数据并支持自定义样式与背景。",
     actions: "审核上架的轻量步骤动作，支持剪贴板、划词与快捷键触发。",
   },

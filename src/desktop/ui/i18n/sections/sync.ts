@@ -323,8 +323,8 @@ export const zhCN: SyncText = {
         description: "默认关闭：授权码保存在本机钥匙串中，同步过去后仍需在当地重新授权登录。",
       },
       collapsedItems: {
-        title: "收起条项目、展开页面的顺序和自定义面板",
-        description: "默认关闭：收起条和展开页面可能包含仅在某一台电脑安装的第三方插件或平台专属项。",
+        title: "收起的岛项目、展开页面的顺序和自定义面板",
+        description: "默认关闭：收起的岛和展开页面可能包含仅在某一台电脑安装的第三方插件或平台专属项。",
       },
       updateChannel: {
         title: "更新通道（稳定版 / 测试版）",

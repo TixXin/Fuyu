@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./settingsCategorySlot.mjs";
-import { DEFAULT_SETTINGS_CATEGORY, FEATURE_PAGES, entryOf, entryPages, isCategoryAvailable, pagesOfFeaturesOff, searchCategories, settingsCategories, settingsCategoryFor, settingsGroups, sidebarItemOf, parentOf, subPagesOf } from "../../../src/desktop/ui/windows/settings/categories.ts";
+import { DEFAULT_SETTINGS_CATEGORY, FEATURE_PAGES, entryOf, entryPages, isCategoryAvailable, pagesOfFeaturesOff, searchCategories, settingsCategories, settingsCategoryFor, settingsGroups, sidebarItemOf, pagesUnderTab, parentOf, subPagesOf, tabLeadOf } from "../../../src/desktop/ui/windows/settings/categories.ts";
 import { categorySlot } from "../../../src/desktop/ui/windows/settings/slots/categorySlot.ts";
-import { shortcutLabel } from "../../../src/desktop/ui/lib/shortcut/shortcut.ts";
+import { keyText, shortcutLabel } from "../../../src/desktop/ui/lib/shortcut/shortcut.ts";
 import { isTitleHit, isWhatsNewQuery, normalizeSearchText, searchSettingsRows, searchWords, visibleSearchEntries } from "../../../src/desktop/ui/windows/settings/settingsSearch.ts";
 import { zhCN as CATEGORY_TEXT } from "../../../src/desktop/ui/i18n/sections/settings/categories.ts";
 import { applyAutoSince, buildWhatsNewIndex, latestReleaseTag, mergeStates, pairLocales } from "../../../scripts/build/settings-search-index.mjs";
@@ -105,6 +105,8 @@ test("on a Mac a shortcut reads with the modifier symbols in Apple's order", () 
   assert.equal(shortcutLabel("Shift+Win+V", true), "⇧⌘V");
   assert.equal(shortcutLabel("Ctrl+Alt+Shift+Win+F5", true), "⌃⌥⇧⌘F5");
   assert.equal(shortcutLabel("Ctrl+Shift+W", false), "Ctrl+Shift+W");
+  assert.equal(keyText("Alt+数字，Ctrl+K", true), "⌥数字，⌘K");
+  assert.equal(keyText("Alt+数字", false), "Alt+数字");
 });
 
 test("the settings window opens on the overview, and a feature that is off takes its pages out of the menu", () => {
@@ -113,27 +115,61 @@ test("the settings window opens on the overview, and a feature that is off takes
   assert.equal(pagesOfFeaturesOff(allOn).size, 0);
   const off = pagesOfFeaturesOff({ ...allOn, agents: false, music: false });
   assert.deepEqual([...off].sort(), [...FEATURE_PAGES.agents, ...FEATURE_PAGES.music].sort());
-  assert.ok(!off.has("overview") && !off.has("messages") && !off.has("general"));
+  assert.ok(!off.has("overview") && !off.has("messages") && !off.has("noticeCenter") && !off.has("general"));
   for (const pages of Object.values(FEATURE_PAGES)) for (const page of pages) assert.ok(SETTINGS_CATEGORIES.includes(page), page);
 });
 
-test("Appearance has 3 tabs, island layout has its own page, AI Agent is a group of 4 items, and every page is reachable", () => {
-  assert.deepEqual(entryPages("appearance"), ["theme", "themeStyle", "appearance"]);
-  assert.equal(settingsCategoryFor("appearanceCollapsed"), "islandLayout");
-  assert.equal(sidebarItemOf("islandLayout"), "islandLayout");
-  assert.deepEqual(SETTINGS_GROUPS.find((group) => group.label === "agents")?.categories, ["aiServices", "agents", "agentAppearance", "agentAlerts", "agentRemote"]);
-  assert.equal(sidebarItemOf("sounds"), "agentAlerts");
-  assert.equal(sidebarItemOf("agentRings"), "agentAppearance");
-  assert.equal(settingsCategoryFor("themeMarket"), "theme");
-  assert.equal(sidebarItemOf("music"), "music");
-  assert.deepEqual(entryPages("general"), ["general", "generalData", "generalSync"]);
-  assert.deepEqual(SETTINGS_GROUPS.find((group) => group.label === "extensions")?.categories, ["pluginsV3", "pluginSettings", "pluginMarket", "pluginDiagnostics", "actions", "generalApi"]);
-  assert.equal(sidebarItemOf("generalApi"), "generalApi");
-  assert.equal(settingsCategoryFor("sync"), "generalSync");
+test("the sidebar lists 16 entries in at most 3 groups, and every page is reachable from one of them", () => {
+  assert.deepEqual(SETTINGS_GROUPS.map((group) => [group.label, group.categories]), [
+    [null, ["overview"]],
+    ["basics", ["general", "islandLayout", "noticeCenter", "shortcuts"]],
+    ["features", ["todos", "calendar", "music", "clipboard", "screenshot", "translation", "shelf"]],
+    ["extensions", ["aiServices", "agents", "pluginsV3"]],
+    [null, ["about"]],
+  ]);
   const listed = SETTINGS_GROUPS.flatMap((group) => group.categories);
-  assert.equal(new Set(listed).size, listed.length);
-  const reachable = new Set(listed.flatMap((item) => [...entryPages(item), ...subPagesOf(item)]));
+  const reachable = new Set(listed.flatMap((item) => [item, ...entryPages(item)].flatMap((page) => [page, ...subPagesOf(page)])));
   assert.deepEqual([...reachable].sort(), [...SETTINGS_CATEGORIES].sort());
+});
+
+test("an entry shows at most 5 tabs; pages that belong together share one", () => {
+  for (const item of SETTINGS_GROUPS.flatMap((group) => group.categories)) {
+    const tabs = new Set(entryPages(item).map(tabLeadOf));
+    assert.ok(tabs.size <= 5, `${item}: ${[...tabs].join(", ")}`);
+  }
+  assert.deepEqual(pagesUnderTab("theme"), ["theme", "themeStyle"]);
+  assert.deepEqual(pagesUnderTab("behavior"), ["behavior", "behaviorTuck", "behaviorPower"]);
+  assert.equal(tabLeadOf("islandPanel"), "islandLayout");
+});
+
+test("reminders from every feature open under the notification center, and old page names still work", () => {
+  for (const page of ["agentAlerts", "messages", "messagesIm", "todosReminders", "calendarAlerts", "timerAlerts", "behaviorAlerts", "sounds", "agentPush"]) assert.equal(sidebarItemOf(page), "noticeCenter", page);
+  assert.equal(sidebarItemOf("agentRings"), "agents");
+  assert.equal(sidebarItemOf("generalApi"), "general");
+  assert.equal(sidebarItemOf("actions"), "pluginsV3");
+  assert.equal(sidebarItemOf("islandLayout"), sidebarItemOf("theme"));
+  assert.equal(settingsCategoryFor("appearanceCollapsed"), "islandLayout");
+  assert.equal(settingsCategoryFor("themeMarket"), "theme");
+  assert.equal(settingsCategoryFor("sync"), "generalSync");
+  assert.equal(settingsCategoryFor("behaviorQuiet"), "behaviorPower");
+});
+
+test("everyday words find a setting, and a short English word matches whole words only", () => {
+  const rows = [
+    row("theme", { group: "浅色和深色", title: "深浅色", options: ["浅色", "深色"] }, { group: "Light and dark", title: "Appearance", options: ["Light", "Dark"] }),
+    row("general", { group: "网络", title: "GitHub 加速" }, { group: "Network", title: "GitHub mirrors", description: "Uses the first available mirror, checked daily" }),
+    row("aiServices", { group: "AI 服务", title: "模型" }, { group: "AI services", title: "AI model" }),
+  ];
+  const pages = (query) => searchSettingsRows(query, rows, "zh-CN", LOCALES, () => "").map((hit) => hit.page);
+  assert.deepEqual(pages("夜间模式"), ["theme"]);
+  assert.deepEqual(pages("night mode"), ["theme"]);
+  assert.deepEqual(pages("怎么换深色"), []);
+  assert.deepEqual(pages("深色在哪里"), ["theme"]);
+  assert.deepEqual(pages("AI"), ["aiServices"], "not a(vai)lable or d(ai)ly");
+  const describe = (page) => `${CATEGORY_TEXT[page] ?? ""} ${CATEGORY_TEXT.keywords[page] ?? ""}`;
+  assert.ok(searchCategories("关闭通知", describe).includes("noticeCenter"));
+  assert.ok(searchCategories("客服", describe).includes("aboutHelp"));
+  assert.ok(searchCategories("换肤", describe).includes("theme"));
 });
 
 test("a sub-page stays out of the sidebar, lights up its parent and is listed under it for search", () => {
@@ -216,6 +252,16 @@ test("applyAutoSince tags new top-level settings as next, skips indented and opt
   assert.equal(latestReleaseTag(["v0.3.13", "v0.3.14-beta.1", "sdk-v0.5.0", "v0.3.14-beta.2"]), "v0.3.14-beta.2");
 });
 
+test("a setting that moved to another page keeps its age instead of showing as new", () => {
+  const old = (page, title, en, since) => ({ page, ...(since ? { since } : {}), "zh-CN": { group: "", title }, en: { group: "", title: en } });
+  const { entries, autoTagged } = applyAutoSince(
+    [old("behaviorPower", "省电模式", "Power saver"), old("behaviorPower", "游戏勿扰", "Do not disturb"), old("general", "音量", "Volume"), old("sounds", "音量", "Volume")],
+    { baseEntries: [old("behavior", "省电模式", "Power saver", "0.3.16"), old("behavior", "游戏勿扰", "Do not disturb"), old("sounds", "音量", "Volume")], currentVersion: "0.3.17" },
+  );
+  assert.deepEqual(entries.map((entry) => entry.since), ["0.3.16", undefined, "next", undefined], "a row still on its old page did not move, so the other one is new");
+  assert.deepEqual(autoTagged.map((entry) => entry.page), ["general"]);
+});
+
 test("committed searchIndex.json and whatsNewIndex.json stay in sync with valid since values", () => {
   const search = JSON.parse(readFileSync("src/desktop/ui/windows/settings/searchIndex.json", "utf8"));
   const whatsNew = JSON.parse(readFileSync("src/desktop/ui/windows/settings/whatsNewIndex.json", "utf8"));
@@ -227,8 +273,8 @@ test("committed searchIndex.json and whatsNewIndex.json stay in sync with valid 
   }
 });
 
-test("AI services leads the AI Agent group, stays when translation or AI Agent is off, and search finds its moved rows", () => {
-  assert.equal(SETTINGS_GROUPS.find((group) => group.label === "agents")?.categories[0], "aiServices");
+test("AI services leads the last group, stays when translation or AI Agent is off, and search finds its moved rows", () => {
+  assert.equal(SETTINGS_GROUPS.find((group) => group.label === "extensions")?.categories[0], "aiServices");
   const allOn = Object.fromEntries(Object.keys(FEATURE_PAGES).map((feature) => [feature, true]));
   assert.ok(!pagesOfFeaturesOff({ ...allOn, translation: false, agents: false }).has("aiServices"));
   assert.equal(settingsCategoryFor("aiServices"), "aiServices");

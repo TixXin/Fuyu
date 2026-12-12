@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
 import { Image as ImageIcon, Shapes, Smile, Type, X, type LucideIcon } from "lucide-react";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
+import { SettingsRow } from "../../../components/settings/SettingsRow";
 import type { PanelIconComponent } from "../../../components/island-widget/panelIcons";
 import { FUYU_HOME_ICON, FUYU_TEXT_ICON, JELLYFISH_ICON, PAGE_ICON_CHOICES, pageIconComponent } from "../../../components/island-widget/pageIcons";
 import { useTranslation } from "../../../i18n";
@@ -28,11 +29,13 @@ type PageIconPickerProps = {
   save: (layout: IslandPagesLayout) => void;
   legacyJellyfish: boolean;
   nameOf: (id: string) => string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 };
 
 const isTyping = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
-export function PageIconPicker({ row, layout, save, legacyJellyfish, nameOf }: PageIconPickerProps) {
+export function PageIconPicker({ row, layout, save, legacyJellyfish, nameOf, open, onOpenChange }: PageIconPickerProps) {
   const text = useTranslation().settings.islandPages.icons;
   const picker = text.picker;
   const fuyu = row.id === FUYU_PAGE_ID;
@@ -61,12 +64,13 @@ export function PageIconPicker({ row, layout, save, legacyJellyfish, nameOf }: P
       const found = clipboardImage(event.clipboardData);
       if (!found) return;
       event.preventDefault();
+      onOpenChange(true);
       setSource("image");
       setIncoming({ source: found, nonce: Date.now() });
     };
     document.addEventListener("paste", paste);
     return () => document.removeEventListener("paste", paste);
-  }, []);
+  }, [onOpenChange]);
 
   const takeIncoming = useCallback(() => setIncoming(null), []);
   const pick = (value: string) => {
@@ -79,6 +83,7 @@ export function PageIconPicker({ row, layout, save, legacyJellyfish, nameOf }: P
     : [{ value: DEFAULT_ICON, label: text.useDefault, caption: text.useDefault }];
   const shown = draft ? current : peek ?? current;
   const using = sourceOf(current);
+  const CurrentIcon = glyph(current);
   const switchKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
@@ -89,9 +94,22 @@ export function PageIconPicker({ row, layout, save, legacyJellyfish, nameOf }: P
   };
 
   return (
-    <SettingsGroup title={text.title(row.name)} footer={fuyu ? text.fuyuHint : text.hint}>
+    <SettingsGroup title={text.title(row.name)} >
       <PageNameRow row={row} layout={layout} save={save} />
-      <div className="page-icon-picker" data-page={row.id}>
+      <SettingsRow
+        title={text.iconTitle}
+        since="off"
+        hint={fuyu ? text.fuyuHint : text.hint}
+        control={(
+          <>
+            <span className="page-icon-current" role="img" aria-label={label(current)}><CurrentIcon size={16} strokeWidth={1.8} absoluteStrokeWidth /></span>
+            <button type="button" className="settings-button page-icon-toggle" aria-expanded={open} aria-controls="page-icon-picker" onClick={() => onOpenChange(!open)}>
+              {open ? text.closePicker : text.openPicker}
+            </button>
+          </>
+        )}
+      />
+      {open ? <div id="page-icon-picker" className="page-icon-picker" data-page={row.id}>
         <PageIconStage
           value={shown}
           icon={glyph(shown)}
@@ -138,7 +156,7 @@ export function PageIconPicker({ row, layout, save, legacyJellyfish, nameOf }: P
             <button type="button" className="page-icon-undo__close" aria-label={picker.image.cancel} title={picker.image.cancel} onClick={dismissUndo}><X size={13} strokeWidth={2} aria-hidden="true" /></button>
           </div>
         ) : null}
-      </div>
+      </div> : null}
     </SettingsGroup>
   );
 }

@@ -162,7 +162,7 @@ export const zhCN: IslandText = {
     reset: "恢复默认尺寸",
     done: "完成",
     keys: "方向键微调",
-    collapsedWidth: (extra) => `折叠宽度 ${extra}`,
+    collapsedWidth: (extra) => `收起时宽度 ${extra}`,
     notchWing: (wing) => `两侧最宽 ${wing}`,
     detent: { min: "最小", compact: "适中", default: "默认", wide: "宽", tall: "高", max: "最大", plus60: "+60", plus120: "+120" },
     preset: { compact: "紧凑", default: "默认", large: "宽大" },
@@ -279,7 +279,7 @@ export const zhCN: IslandText = {
     pinAria: "钉住常驻",
     closeAria: "收起侧边翼",
     openSettingsAria: "配置侧边翼布局",
-    emptyHint: "这一侧还没有分配页面，可在设置 → 侧边翼里拖入任意页面。",
+    emptyHint: "这一侧还没有分配页面，可在设置 → 岛 → 侧边翼里拖入任意页面。",
     pageNames: {
       agents: "AI Agent",
       qq: "消息",
@@ -430,7 +430,7 @@ export const en: IslandText = {
     pinAria: "Pin open",
     closeAria: "Collapse side dock",
     openSettingsAria: "Configure side docks",
-    emptyHint: "No pages assigned to this side yet. Drag any page here in Settings → Side docks.",
+    emptyHint: "No pages assigned to this side yet. Drag any page here in Settings → Island → Side docks.",
     pageNames: {
       agents: "AI Agent",
       qq: "Messages",

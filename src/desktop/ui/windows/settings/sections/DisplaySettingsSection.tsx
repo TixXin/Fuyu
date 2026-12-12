@@ -1,3 +1,4 @@
+import { SettingsAdvanced } from "../../../components/settings/SettingsAdvanced";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsSliderRow } from "../../../components/settings/SettingsSliderRow";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
@@ -20,8 +21,14 @@ export function DisplaySettingsSection({
 }) {
   const t = useTranslation();
   const notchShown = useIslandNotchShown();
-  const notchGroups = isMacOS || notchShown;
   const lyricsOff = !settings.musicEnabled || !settings.lyricsOnIsland;
+
+  const notchGroups = (
+    <>
+      <NotchSettings settings={settings} onSettingsChange={onSettingsChange} />
+      <NotchTextRows lyricsOff={lyricsOff} disabled={!settings.showCollapsedText} />
+    </>
+  );
 
   return (
     <>
@@ -58,8 +65,7 @@ export function DisplaySettingsSection({
         )}
       </SettingsGroup>
       <TextOrderRows lyricsPriority={settings.lyricsIslandPriority} lyricsOff={lyricsOff} disabled={!settings.showCollapsedText} />
-      {notchGroups && <NotchSettings settings={settings} onSettingsChange={onSettingsChange} />}
-      {notchGroups && <NotchTextRows lyricsOff={lyricsOff} disabled={!settings.showCollapsedText} />}
+      {notchShown ? notchGroups : isMacOS && <SettingsAdvanced label={t.settings.layout.notchOther}>{notchGroups}</SettingsAdvanced>}
     </>
   );
 }

@@ -11,6 +11,8 @@ export function renderGuideFixture(host: HTMLElement, status: SyncStatus) {
         <SyncSetupGuide
           status={{ ...status, phase: "off", backend: "off", folder: null, webdav: null, devices: [], lastSyncAt: null, error: null }}
           busy={false}
+          method="folder"
+          onMethod={() => {}}
           actionError={null}
           wantEncryption={false}
           onWantEncryption={() => {}}

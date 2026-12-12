@@ -217,6 +217,10 @@ export function SettingsWindow() {
       ? <PluginMarketHeaderActions />
       : null;
 
+  const layoutSwitch = (
+    <LayoutSwitch layout={activeLayout.activeId} safeMode={activeLayout.safeMode} onChange={activeLayout.switchLayout} />
+  );
+
   const content = (
     <>
       <SettingsLayoutGuardBanner
@@ -243,6 +247,7 @@ export function SettingsWindow() {
             unsupported,
             features: features.switches,
             presets,
+            layoutSwitch: activeLayout.activeId === "classic" ? layoutSwitch : null,
             onLocaleChange: setLocale,
             onSettingsChange: setSettings,
             onOpenPage: changeCategory,
@@ -255,9 +260,6 @@ export function SettingsWindow() {
     </>
   );
 
-  const layoutSwitch = (
-    <LayoutSwitch layout={activeLayout.activeId} safeMode={activeLayout.safeMode} onChange={activeLayout.switchLayout} />
-  );
   const windowControls = isMacOS ? null : <WindowControls style="windows" />;
   const devBar = <DevBar onReplayWhatsNew={whatsNew.view.onReplay} />;
   const changeSettings = useCallback((patch: Partial<IslandSettings>) => setSettings((current) => ({ ...current, ...patch })), [setSettings]);

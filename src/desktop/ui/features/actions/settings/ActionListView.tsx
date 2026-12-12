@@ -21,6 +21,7 @@ import type { ActionEntry } from "@fuyu/plugin-services";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsInfoHint } from "../../../components/settings/SettingsInfoHint";
 import { useErrorText, useLocale, useTranslation } from "../../../i18n";
+import { keyText } from "../../../lib/shortcut/shortcut";
 import { ActionRow } from "./ActionRow";
 import { ActionSchedulesSection } from "./ActionSchedulesSection";
 import { isLocalId, textOf } from "./draft.ts";
@@ -99,7 +100,7 @@ export function ActionListView({
           {errorText(importFailure)}
         </p>
       ) : null}
-      <SettingsGroup title={t.newTitle} hint={t.hint} plain>
+      <SettingsGroup title={t.newTitle} hint={keyText(t.hint)} plain>
         <div className="actions-templates" role="list">
           {TEMPLATE_KEYS.map((key) => {
             const Icon = TEMPLATE_ICONS[key];

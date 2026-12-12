@@ -16,6 +16,7 @@ const ThemeSettingsPage = lazy(() => import("../ThemeSettingsPage").then((m) => 
 const GeneralSettingsPage = lazy(() => import("../GeneralSettingsPage").then((m) => ({ default: m.GeneralSettingsPage })));
 const SyncSettingsPage = lazy(() => import("../SyncSettingsPage").then((m) => ({ default: m.SyncSettingsPage })));
 const OverviewSettingsPage = lazy(() => import("../OverviewSettingsPage").then((m) => ({ default: m.OverviewSettingsPage })));
+const NoticeCenterPage = lazy(() => import("../notice-center/NoticeCenterPage").then((m) => ({ default: m.NoticeCenterPage })));
 const ShortcutsSettingsPage = lazy(() => import("../ShortcutsSettingsPage").then((m) => ({ default: m.ShortcutsSettingsPage })));
 const AboutSettingsPage = lazy(() => import("../AboutSettingsPage").then((m) => ({ default: m.AboutSettingsPage })));
 const PluginsSettingsPage = lazy(() => import("../PluginsSettingsPage").then((m) => ({ default: m.PluginsSettingsPage })));
@@ -30,12 +31,13 @@ const DisplaySettingsSection = lazy(() => import("../sections/DisplaySettingsSec
 type Page = ComponentType<SettingsPageProps>;
 
 const general = (tab: ComponentProps<typeof GeneralSettingsPage>["tab"]): Page =>
-  function GeneralPage({ locale, settings, onLocaleChange, onSettingsChange }) {
+  function GeneralPage({ locale, settings, layoutSwitch, onLocaleChange, onSettingsChange }) {
     return (
       <GeneralSettingsPage
         tab={tab}
         locale={locale}
         settings={settings}
+        layoutSwitch={layoutSwitch}
         onLocaleChange={onLocaleChange}
         onSettingsChange={onSettingsChange}
       />
@@ -91,15 +93,17 @@ const PAGES: Partial<Record<SettingsCategory, Page>> = {
       onOpenPage={onOpenPage}
     />
   ),
+  noticeCenter: ({ settings, onSettingsChange, onShowPage }) => <NoticeCenterPage settings={settings} onSettingsChange={onSettingsChange} onShowPage={onShowPage} />,
   general: general("general"),
   generalData: general("generalData"),
   generalSync: () => <SyncSettingsPage />,
   generalApi: ({ onOpenPage }) => <SlotView slot={localApiSections} group="generalApi" props={{ onOpenPage }} />,
   behavior: behavior("behavior"),
   behaviorTuck: behavior("behaviorTuck"),
+  behaviorPower: behavior("behaviorPower"),
   behaviorAlerts: behavior("behaviorAlerts"),
   appearance: appearance("appearance"),
-  islandLayout: ({ settings, onSettingsChange }) => <IslandLayoutPage settings={settings} onSettingsChange={onSettingsChange} />,
+  islandLayout: ({ settings, onSettingsChange, onShowPage }) => <IslandLayoutPage settings={settings} onSettingsChange={onSettingsChange} onOpenSizes={() => onShowPage("appearance")} />,
   islandPanel: ({ settings }) => <IslandPanelPage settings={settings} />,
   islandDisplay: ({ settings, onSettingsChange }) => <DisplaySettingsSection settings={settings} onSettingsChange={onSettingsChange} />,
   sideDocks: ({ settings }) => <SideDocksSettingsPage settings={settings} />,

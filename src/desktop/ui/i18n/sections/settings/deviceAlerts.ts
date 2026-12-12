@@ -16,18 +16,18 @@ export type SettingsDeviceAlertsText = {
 
 export const zhCN: SettingsDeviceAlertsText = {
   title: "耳机与充电",
-  alerts: "在小岛上提示",
-  alertsHint: "耳机或蓝牙音频设备连接、断开时，收起的小岛显示 3 秒，蓝牙设备带电量；蓝牙鼠标、键盘连上时也显示电量；笔记本插上或拔掉电源时也会提示。蓝牙电量要设备自己报告给 Windows 才有。",
-  alertsHintMac: "耳机或蓝牙音频设备连接、断开时，收起的小岛显示 3 秒，蓝牙设备带电量；蓝牙鼠标、键盘、触控板连上时也显示电量；笔记本插上或拔掉电源时也会提示。蓝牙电量要设备自己报告给 macOS 才有。",
+  alerts: "在岛上提示",
+  alertsHint: "耳机或蓝牙音频设备连接、断开时，收起的岛显示 3 秒，蓝牙设备带电量；蓝牙鼠标、键盘连上时也显示电量；笔记本插上或拔掉电源时也会提示。蓝牙电量要设备自己报告给 Windows 才有。",
+  alertsHintMac: "耳机或蓝牙音频设备连接、断开时，收起的岛显示 3 秒，蓝牙设备带电量；蓝牙鼠标、键盘、触控板连上时也显示电量；笔记本插上或拔掉电源时也会提示。蓝牙电量要设备自己报告给 macOS 才有。",
   peripherals: "外设电量放到 Fuyu 面板",
   peripheralsHint: "在 Fuyu 面板上常驻列出已连接外设的电量。能读到：蓝牙耳机，蓝牙鼠标、键盘，罗技 Unifying、Bolt、Lightspeed 接收器后面的鼠标键盘。读不到：其他品牌的 2.4G 接收器、有线设备，以及在 Windows「蓝牙和其他设备」里看不到电量的设备。",
   peripheralsHintMac: "在 Fuyu 面板上常驻列出已连接外设的电量。能读到：AirPods 等蓝牙耳机，蓝牙鼠标、键盘、触控板，罗技 Unifying、Bolt、Lightspeed 接收器后面的鼠标键盘；第三方蓝牙设备要在组件里点「读取第三方蓝牙设备」授权蓝牙。读不到：其他品牌的 2.4G 接收器和有线设备。",
-  peripheralsBar: "外设电量显示在收起条上",
-  peripheralsBarHint: "收起条上显示电量最低的那个外设",
+  peripheralsBar: "外设电量显示在收起的岛上",
+  peripheralsBarHint: "收起的岛上显示电量最低的那个外设",
   lowBatteryAlert: "低电量提醒",
-  lowBatteryAlertHint: "外设电量降到提醒阈值及以下且未充电时，在收起的小岛上提醒一次；充电或电量回升 10% 以上后重新武装",
-  lowBatteryThreshold: "提醒阈值",
-  lowBatteryThresholdHint: "外设电量降到此值及以下时提醒（回升到阈值 + 10% 以上后重新武装），修改后立即生效",
+  lowBatteryAlertHint: "外设电量降到下面设的值、又没在充电时，在收起的岛上提醒一次；充过电或回升 10% 以上后，下次再低会再提醒",
+  lowBatteryThreshold: "低于多少时提醒",
+  lowBatteryThresholdHint: "降到这个值就提醒；回升 10% 以上后，下次再低会再提醒",
 };
 
 export const en: SettingsDeviceAlertsText = {

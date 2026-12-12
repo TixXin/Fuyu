@@ -167,6 +167,7 @@ export interface SettingsCategoryMeta<Context = unknown, Group extends string = 
   icon?: SlotIcon;
   tabs?: readonly Category[];
   parent?: Category;
+  tabOf?: Category;
   available?: (context: Context) => boolean;
   feature?: string;
   aliases?: readonly string[];

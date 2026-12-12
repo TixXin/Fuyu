@@ -12,7 +12,7 @@ import { isEscapeLayoutShortcut, layoutDefaultSize, layoutIdOf, resolveActiveLay
 import { WIDE_SETTINGS_PAGES, pageWidthOf } from "../../../src/desktop/ui/windows/settings/pageWidth.ts";
 
 const searchIndex = JSON.parse(readFileSync(new URL("../../../src/desktop/ui/windows/settings/searchIndex.json", import.meta.url), "utf8"));
-const pages = BUILTIN_CATEGORIES.filter((item) => !("parent" in item)).map((item) => item.id);
+const pages = BUILTIN_CATEGORIES.map((item) => item.id);
 const norm = (text) => text.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
 
 test("every settings page sits under exactly one top tab, and that tab lists it", () => {

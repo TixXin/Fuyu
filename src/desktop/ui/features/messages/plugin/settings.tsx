@@ -1,5 +1,5 @@
 import { lazy, useLayoutEffect, useMemo } from "react";
-import { settingsRunners } from "../../plugin-kernel/settingsSlots";
+import { noticeSources, settingsRunners } from "../../plugin-kernel/settingsSlots";
 import { useImSources } from "../im-sources/useImSources";
 import { useQQNotifications } from "../qq-notifications/QQNotifications";
 import { useWeChatReminders } from "../wechat/WeChatReminders";
@@ -7,6 +7,7 @@ import { announceMessageControllers, holdMessageControllers } from "../settingsC
 import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
 import type { IslandSettings } from "../../../lib/settings/types";
 import type { PlatformFeature } from "../../../lib/platform";
+import { MessagesNoticeSource } from "../MessagesNoticeSource";
 import { OWNER } from "./owner.ts";
 
 const MessagesSettingsPage = lazy(() => import("../MessagesSettingsPage").then((m) => ({ default: m.MessagesSettingsPage })));
@@ -43,3 +44,4 @@ const messagesPage = (tab: "messages" | "messagesIm") =>
 
 addSettingsCategory("messages", messagesPage("messages"), OWNER);
 addSettingsCategory("messagesIm", messagesPage("messagesIm"), OWNER);
+noticeSources.add({ id: "noticeCenter.messages", category: "noticeCenter", order: 20, component: MessagesNoticeSource }, OWNER);

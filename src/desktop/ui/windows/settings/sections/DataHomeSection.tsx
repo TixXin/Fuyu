@@ -94,7 +94,7 @@ export function DataHomeSection({ onMoved, onNote }: { onMoved: (from: string, t
         requestMove(shortened);
       }}
       onReset={canReset ? () => requestMove(null) : undefined}
-      extraControl={!locked ? <SettingsLinkButton onClick={() => requestMove(draft)}>{text.change}</SettingsLinkButton> : null}
+      extraControl={!locked && draft.trim() !== "" && draft !== shortenHome(home.home, userHome) ? <SettingsLinkButton onClick={() => requestMove(draft)}>{text.change}</SettingsLinkButton> : null}
     >
       {pending ? (
         <SettingsConfirmBar

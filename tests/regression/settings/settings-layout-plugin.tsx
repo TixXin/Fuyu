@@ -147,6 +147,8 @@ const registerCommandLayout = () =>
     { external: true, experimental: ["settings.layout/v1"] },
   );
 
+const openGeneral = () => click(".settings-sidebar__item[data-category='general']");
+
 try {
   let rejectedExperimental = false;
   try {
@@ -186,6 +188,7 @@ try {
   await mount();
   check(document.querySelector(".settings-sidebar"), "Fresh settings window still opens in Classic sidebar by default");
 
+  await openGeneral();
   await click(".layout-switch__button");
   const items = [...document.querySelectorAll<HTMLElement>(".layout-switch__item[role='menuitemradio']")];
   check(items.some((item) => item.dataset.layout === "@example/command-layout:command"), "External layout appears in the LayoutSwitch menu");
@@ -230,6 +233,7 @@ try {
   const originalError = console.error;
   console.error = () => undefined;
   try {
+    await openGeneral();
     await click(".layout-switch__button");
     await click(".layout-switch__item[data-layout='@example/broken:crash']");
     await wait(80);
@@ -265,6 +269,7 @@ try {
   await remount();
   await wait(60);
   check(Boolean(document.querySelector(".settings-sidebar")) && !document.querySelector(".cmd-layout"), "Safe mode forces built-in Classic layout even when an external layout is registered and remembered");
+  await openGeneral();
   await click(".layout-switch__button");
   check(!document.querySelector(".layout-switch__item[data-layout='@example/command-layout:command']"), "Safe mode hides external layouts from the LayoutSwitch menu");
 

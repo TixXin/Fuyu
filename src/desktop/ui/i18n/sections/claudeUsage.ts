@@ -53,6 +53,8 @@ export type ClaudeUsageText = {
   settings: {
     title: string;
     optionsTitle: string;
+    planKeys: string;
+    askTitle: string;
     allOff: string;
     allOffHint: string;
     hint: string;
@@ -282,11 +284,13 @@ export const zhCN: ClaudeUsageText = {
   },
   settings: {
     title: "用量环",
-    optionsTitle: "显示口径与直连查询",
+    optionsTitle: "额度细条和查询",
+    planKeys: "填套餐的 Key",
+    askTitle: "用量怎么算",
     allOff: "每一家都关掉了",
-    allOffHint: "收起条上不再显示用量环，在下面打开任意一家就会回来",
-    hint: "在收起条上给有额度窗口的 Agent 显示同心双环（外环 5 小时，内环 7 天或本月），悬停显示详情，点击刷新；用到 70% 和 90% 时统一变黄、变红。WorkBuddy 和 DeepSeek Harness 没有百分比窗口，不画圆环，只在悬停卡片中显示已用积分或账户余额。",
-    footer: "联网查询默认都关着，凭据只在 Rust 进程内存里用。",
+    allOffHint: "收起的岛上不再显示用量环，在下面打开任意一家就会回来",
+    hint: "在收起的岛上给有额度窗口的 Agent 显示同心双环（外环 5 小时，内环 7 天或本月），悬停显示详情，点击刷新；用到 70% 和 90% 时统一变黄、变红。WorkBuddy 和 DeepSeek Harness 没有百分比窗口，不画圆环，只在悬停卡片中显示已用积分或账户余额。",
+    footer: "联网查询默认都关着，登录信息不保存、不上传。",
     codexHint: "读本机 Codex 会话记录里的额度（CODEX_HOME 或 ~/.codex 下的 sessions），不联网。Codex 跑过一轮后才有数据。",
     antigravityHint: "优先查询本机运行中的 Antigravity 本地服务，未运行时只读 ~/.gemini 下的登录令牌向 Cloud Code 查询 Gemini 与 Claude / GPT 的 5 小时和每周额度。这是未公开的内部接口，随版本可能失效（失效时提示「接口失效」）。",
     glmHint: "每分钟最多一次直连 GLM Coding Plan 的用量接口，查询 5 小时、每周和 MCP 月度额度。手填的 Key 按下面选的平台查：智谱查 open.bigmodel.cn，Z.ai 查 api.z.ai。Claude Code 已配好 GLM（settings.json 里的 ANTHROPIC_BASE_URL 指向 bigmodel 或 z.ai）就直接用它的 Key、按那个地址选平台，不用手填；手动保存的 Key 优先，存在Windows 凭据管理器里。Key 只发给所选平台，不回到界面。",
@@ -299,11 +303,11 @@ export const zhCN: ClaudeUsageText = {
     show: "环和悬停卡片显示",
     used: "已用",
     remaining: "剩余",
-    compactBar: "收起条紧凑额度微条",
-    compactBarHint: "在收起条显示一条极简额度进度微条，接近 70% / 90% 限额时自动变黄、变红预警；默认关闭",
-    compactBarModes: { off: "关闭", high: "仅高水位", always: "常显" },
-    compactBarThreshold: "高水位显示阈值",
-    compactBarThresholdHint: "任一已启用 Agent 的紧迫额度窗口达到此比例时自动显示微条",
+    compactBar: "在收起的岛上显示额度细条",
+    compactBarHint: "一条很细的进度条，用到 70% 变黄、90% 变红；默认关闭",
+    compactBarModes: { off: "关闭", high: "快用完时才显示", always: "一直显示" },
+    compactBarThreshold: "用到多少才显示",
+    compactBarThresholdHint: "任意一家用到这个比例，细条就出现",
     compactBarThresholdValue: (percent) => `达到 ${percent}%`,
     askAnthropic: "Claude Code：直接向 Anthropic 查询",
     askAnthropicHint: "打开后读取本机 Claude Code 保存的登录令牌（~/.claude/.credentials.json，只读，不刷新、不改写，也不会发给 Anthropic 以外的地方），按下面的间隔经代理请求 api.anthropic.com 的用量接口。这个接口没有公开文档，可能随时失效，失效时退回 claude-hud 的快照。Agent 页顶部的用量也会用这份数据。Mac 上 Claude Code 把令牌存在钥匙串里，打开后系统会弹一次授权，选「始终允许」；拒绝后这次运行不再问，关掉再打开这个开关可以重试。",
@@ -505,11 +509,13 @@ export const en: ClaudeUsageText = {
   },
   settings: {
     title: "Usage rings",
-    optionsTitle: "Display and direct query",
+    optionsTitle: "Usage bar and lookups",
+    planKeys: "Enter plan keys",
+    askTitle: "How usage is worked out",
     allOff: "Every agent is off",
     allOffHint: "The collapsed bar shows no usage rings. Turn any agent back on below to bring them back",
     hint: "Gives each agent with quota windows two rings on the collapsed bar (5 hours outside, 7 days or the month inside), with details on hover and a refresh on click; 70% and 90% turn yellow and red. WorkBuddy and DeepSeek Harness have no percentage windows, so they stay out of the rings and show credits or wallet balance on hover.",
-    footer: "Network lookups default to off, and credentials stay in Rust process memory.",
+    footer: "Network lookups default to off, and your sign-in details are never saved or uploaded.",
     codexHint: "Reads the limits in Codex's session logs on this computer (sessions under CODEX_HOME or ~/.codex), with no network access. Numbers appear after Codex has run a turn.",
     antigravityHint: "Queries the running local Antigravity server first, or falls back to ~/.gemini login tokens (read-only) to ask Cloud Code for Gemini and Claude / GPT 5-hour and weekly limits. Uses undocumented internal endpoints that may break across updates (reported as \"Endpoint changed\").",
     glmHint: "Asks the GLM Coding Plan usage endpoint directly, at most once a minute, for the 5-hour, weekly and monthly MCP limits. A key saved below is checked on the platform you pick: open.bigmodel.cn for Zhipu, api.z.ai for Z.ai. If Claude Code already runs on GLM (ANTHROPIC_BASE_URL in its settings.json points to bigmodel or z.ai), its key is used on that host and you don't need to paste one; a key saved below wins and lives in the Windows Credential Manager. The key goes to the chosen platform only and never back to the window.",
@@ -522,10 +528,10 @@ export const en: ClaudeUsageText = {
     show: "Rings and card show",
     used: "Used",
     remaining: "Left",
-    compactBar: "Collapsed compact usage bar",
+    compactBar: "Thin usage bar on the collapsed island",
     compactBarHint: "Show a minimal usage micro-bar on the collapsed island that turns yellow at 70% and red at 90%; off by default",
-    compactBarModes: { off: "Off", high: "High only", always: "Always" },
-    compactBarThreshold: "High-water threshold",
+    compactBarModes: { off: "Off", high: "When nearly used up", always: "Always" },
+    compactBarThreshold: "Show from",
     compactBarThresholdHint: "Show the micro-bar once any active agent's tightest quota window reaches this percentage",
     compactBarThresholdValue: (percent) => `At ${percent}%`,
     askAnthropic: "Claude Code: ask Anthropic directly",

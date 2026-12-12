@@ -3,7 +3,7 @@ import type { SettingsCategory } from "../../../features/plugin-kernel/settingsC
 import { entryOf } from "../categories";
 
 export function pageTitle(text: SettingsCategoriesText, page: SettingsCategory): string {
-  return page in text.tabs ? text.tabs[page as keyof SettingsCategoriesText["tabs"]] : text[page];
+  return entryOf(page) && page in text.tabs ? text.tabs[page as keyof SettingsCategoriesText["tabs"]] : text[page];
 }
 
 export function pageLabel(text: SettingsCategoriesText, page: SettingsCategory): string {

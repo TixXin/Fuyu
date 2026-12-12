@@ -1,4 +1,5 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
+import { SettingsAdvanced } from "../../components/settings/SettingsAdvanced";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsInput } from "../../components/settings/SettingsInput";
@@ -115,43 +116,11 @@ export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
           />
         }
       />
-      <LocalModelDetect
-        onPick={(customBaseUrl, model) => {
-          clearDraft();
-          setSettings((current) => ({
-            ...current,
-            provider: "custom",
-            customBaseUrl,
-            models: { ...current.models, custom: model },
-            activeCustomProfileId: null,
-            disabledProviders: current.disabledProviders.filter((item) => item !== "custom"),
-          }));
-        }}
-      />
       {provider === "custom" && (
         <SettingsRow since="off" title={t.translator.baseUrl} hint={t.translator.baseUrlHint}>
           <SettingsInput type="url" monospace autoComplete="off" aria-label={t.translator.baseUrl} value={settings.customBaseUrl} placeholder="https://example.com/v1" onChange={(event) => { const customBaseUrl = event.currentTarget.value; setSettings((current) => syncActiveCustomProfile({ ...current, customBaseUrl })); }} />
         </SettingsRow>
       )}
-      <SettingsRow since="off" title={t.translator.model}>
-        <SettingsInput monospace autoComplete="off" aria-label={t.translator.model} value={settings.models[provider] ?? ""} placeholder={defaultModel ? t.translator.modelDefault(defaultModel) : t.translator.modelRequired} onChange={(event) => { const model = event.currentTarget.value; setSettings((current) => syncActiveCustomProfile({ ...current, models: { ...current.models, [provider]: model } })); }} />
-      </SettingsRow>
-      <SettingsRow
-        title={t.translator.reasoningEffort}
-        hint={t.translator.reasoningEffortHint}
-        control={
-          <SettingsSelect
-            value={reasoningEffortOf(settings, provider, settings.models[provider])}
-            options={REASONING_EFFORTS.map((effort) => ({
-              value: effort,
-              label: t.translator.reasoningEfforts[effort],
-            }))}
-            ariaLabel={t.translator.reasoningEffort}
-            onChange={(effort) => setSettings((current) => syncActiveCustomProfile(withReasoningEffort(current, provider, current.models[provider], effort)))}
-          />
-        }
-      />
-      <SettingsToggleRow since="off" title={t.translator.modelImages} hint={t.translator.modelImagesHint} checked={canSeeImages(settings, provider, settings.models[provider])} onChange={(images) => setSettings((current) => syncActiveCustomProfile(withImageModel(current, provider, current.models[provider], images)))} />
       {isBuiltin && (
         <SettingsSecretRow
           since="off"
@@ -172,8 +141,42 @@ export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
           onTest={hasStoredSecret || optionalLocalSecret || Boolean(secretDraft.trim()) ? () => void testSecret() : undefined}
         />
       )}
-      <AiCustomProfilesRow settings={settings} setSettings={setSettings} onApplied={clearDraft} />
-      <AiProviderTogglesRow options={options} settings={settings} setSettings={setSettings} onChanged={clearDraft} />
+      <SettingsRow since="off" title={t.translator.model}>
+        <SettingsInput monospace autoComplete="off" aria-label={t.translator.model} value={settings.models[provider] ?? ""} placeholder={defaultModel ? t.translator.modelDefault(defaultModel) : t.translator.modelRequired} onChange={(event) => { const model = event.currentTarget.value; setSettings((current) => syncActiveCustomProfile({ ...current, models: { ...current.models, [provider]: model } })); }} />
+      </SettingsRow>
+      <SettingsAdvanced>
+        <LocalModelDetect
+          onPick={(customBaseUrl, model) => {
+            clearDraft();
+            setSettings((current) => ({
+              ...current,
+              provider: "custom",
+              customBaseUrl,
+              models: { ...current.models, custom: model },
+              activeCustomProfileId: null,
+              disabledProviders: current.disabledProviders.filter((item) => item !== "custom"),
+            }));
+          }}
+        />
+        <SettingsRow
+          title={t.translator.reasoningEffort}
+          hint={t.translator.reasoningEffortHint}
+          control={
+            <SettingsSelect
+              value={reasoningEffortOf(settings, provider, settings.models[provider])}
+              options={REASONING_EFFORTS.map((effort) => ({
+                value: effort,
+                label: t.translator.reasoningEfforts[effort],
+              }))}
+              ariaLabel={t.translator.reasoningEffort}
+              onChange={(effort) => setSettings((current) => syncActiveCustomProfile(withReasoningEffort(current, provider, current.models[provider], effort)))}
+            />
+          }
+        />
+        <SettingsToggleRow since="off" title={t.translator.modelImages} hint={t.translator.modelImagesHint} checked={canSeeImages(settings, provider, settings.models[provider])} onChange={(images) => setSettings((current) => syncActiveCustomProfile(withImageModel(current, provider, current.models[provider], images)))} />
+        <AiCustomProfilesRow settings={settings} setSettings={setSettings} onApplied={clearDraft} />
+        <AiProviderTogglesRow options={options} settings={settings} setSettings={setSettings} onChanged={clearDraft} />
+      </SettingsAdvanced>
     </SettingsGroup>
   );
 }

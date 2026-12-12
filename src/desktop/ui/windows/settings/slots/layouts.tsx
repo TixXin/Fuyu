@@ -15,7 +15,6 @@ function ClassicBuiltinLayout(props: SettingsLayoutProps) {
       entering={props.env.entering}
       motion={builtin.motion}
       titleAction={props.titleAction}
-      layoutSwitch={props.layoutSwitch}
       onCategoryChange={props.onSelectCategory}
     >
       {props.children}

@@ -71,7 +71,7 @@ flowchart LR
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `id` | `string` | 是 | 布局标识（外部插件自动带插件命名空间前缀） |
-| `title` | `LocalizedText` | 是 | 显示在右上角「布局」菜单中的名称 |
+| `title` | `LocalizedText` | 是 | 显示在「布局」菜单中的名称（2026-12-12 起菜单在「通用 › 设置窗口的排法」那一行） |
 | `description` | `LocalizedText` | 是 | 菜单中的一句简介 |
 | `defaultSize` | `{ width: number; height: number }` | 否 | 未记住用户窗口尺寸时的默认尺寸（Rust 侧钳制在 `[680×420, 屏幕工作区 - 边距]` 内；缺省 `980×720`） |
 | `initialCategory` | `string` | 否 | 新开设置窗口时默认落点的分类 ID（须存在于可用分类中，否则回退 `"overview"`） |

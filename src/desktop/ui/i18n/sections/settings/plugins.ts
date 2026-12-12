@@ -411,7 +411,7 @@ export const zhCN: SettingsPluginsText = {
   getPowershell: "安装 PowerShell",
   notForMac: "这个插件只支持 Windows，在 Mac 上不能运行。",
   notForWindows: "这个插件只支持 macOS，在 Windows 上不能运行。",
-  webviewNotOnMac: "这个插件的页面用它自己的网页画，Mac 上暂不支持，打开是一行说明；收起条上的内容照常显示。",
+  webviewNotOnMac: "这个插件的页面用它自己的网页画，Mac 上暂不支持，打开是一行说明；收起的岛上的内容照常显示。",
   needsNode: "需要 Node.js",
   needsPowershell: "需要 PowerShell 7",
   nodeMissingCount: (count: number) => `这台电脑上没有找到 Node.js，${count} 个插件装好它之后才能运行。`,
@@ -695,7 +695,7 @@ export const zhCN: SettingsPluginsText = {
     pet: "宠物",
     petHint: "图案选「宠物」时显示哪一只，默认小八（xiaoba）。宠物包（pet.json + spritesheet）放在 ~/.codex/pets 或应用数据目录的 pets 文件夹里；找不到时显示眼睛。",
     size: "大小（像素）",
-    sizeHint: "图案的高度，默认 24，和收起条上的环一样高；水母量的是整只的高度，宠物比它高 4。",
+    sizeHint: "图案的高度，默认 24，和收起的岛上的环一样高；水母量的是整只的高度，宠物比它高 4。",
     pets: {
       unset: "未选择（显示眼睛）",
       none: "没有找到宠物（显示眼睛）",

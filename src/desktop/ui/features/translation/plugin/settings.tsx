@@ -54,7 +54,7 @@ function TranslationShortcutsSection({ settings, onOpenPage, takenBy }: Shortcut
 function TranslationInputReference({ settings }: ShortcutsSectionProps) {
   const text = useTranslation().settings.shortcuts;
   if (!settings.translationEnabled) return null;
-  return <ShortcutReferenceGroup title={text.inputTitle} rows={[[text.translate, "Enter"], [text.newLine, "Shift + Enter"], [text.pasteClipboard, "Tab"]]} />;
+  return <ShortcutReferenceGroup title={text.inputTitle} rows={[[text.translate, "Enter"], [text.newLine, "Shift+Enter"], [text.pasteClipboard, "Tab"]]} />;
 }
 
 shortcutSections.add({ id: "shortcuts.translation", category: "shortcuts", order: 10, component: TranslationShortcutsSection }, OWNER);

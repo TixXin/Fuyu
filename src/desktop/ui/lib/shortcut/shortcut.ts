@@ -17,6 +17,15 @@ export function shortcutLabel(shortcut: string, mac = isMacOS) {
   return modifiers.join("") + key;
 }
 
+export function keyText(text: string, mac = isMacOS) {
+  if (!mac) return text;
+  return text.replace(/(?:(?:Ctrl|Alt|Shift|Win)\+)+/g, (combo) => {
+    const names = combo.split("+").filter(Boolean);
+    if (names.length === 1 && names[0] === "Ctrl") return "⌘";
+    return MAC_ORDER.filter((name) => names.includes(name)).map((name) => MAC_SYMBOLS[name]).join("");
+  });
+}
+
 export type ShortcutKeyboardEvent = Pick<
   KeyboardEvent,
   "altKey" | "ctrlKey" | "key" | "metaKey" | "shiftKey"

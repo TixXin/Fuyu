@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LocaleCode } from "../../i18n";
 import { BehaviorSettingsSection } from "./sections/BehaviorSettingsSection";
 import { CrashLogsSection } from "./sections/CrashLogsSection";
@@ -28,11 +29,12 @@ export type GeneralTab = "general" | "generalData";
 type GeneralSectionProps = {
   locale: LocaleCode;
   settings: IslandSettings;
+  layoutSwitch?: ReactNode;
   onLocaleChange: (locale: LocaleCode) => void;
   onSettingsChange: (settings: IslandSettings) => void;
 };
 
-function StartupSection({ locale, onLocaleChange }: GeneralSectionProps) {
+function StartupSection({ locale, layoutSwitch, onLocaleChange }: GeneralSectionProps) {
   const [launchAtStartup, updateLaunchAtStartup, launchAtStartupError] = useLaunchAtStartup();
   const [trayIconVisible, updateTrayIconVisible] = useTrayIconVisible();
 
@@ -42,6 +44,7 @@ function StartupSection({ locale, onLocaleChange }: GeneralSectionProps) {
       launchAtStartupError={launchAtStartupError}
       trayIconVisible={trayIconVisible}
       locale={locale}
+      layoutSwitch={layoutSwitch}
       onLaunchAtStartupChange={updateLaunchAtStartup}
       onTrayIconVisibleChange={updateTrayIconVisible}
       onLocaleChange={onLocaleChange}

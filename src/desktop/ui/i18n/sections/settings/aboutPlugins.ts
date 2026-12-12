@@ -107,7 +107,7 @@ export const zhCN: SettingsAboutPluginsText = {
     aiTitle: "让 AI 帮你写",
     aiBody: "写下你想要的功能，复制提示词，发给能运行命令的 AI 代理（Claude Code、Codex、Cursor 这类）。它会建项目、照文档写，并让插件出现在岛上。",
     ideaLabel: "你想要什么插件",
-    ideaPlaceholder: "例如：在收起条上显示今天喝了几杯水，点开后能加一杯",
+    ideaPlaceholder: "例如：在收起的岛上显示今天喝了几杯水，点开后能加一杯",
     ideaFallback: "（在这里写你想要的功能）",
     copy: "复制提示词",
     copied: "已复制",
@@ -131,7 +131,7 @@ ${idea}
 - 需求里有不清楚的地方：会改变做法的先问我，最多 3 个；其余你自己定，做完列出来。
 - 如果你不能运行命令，就给我每个文件的完整内容，并告诉我每一步要运行什么。`,
     manualTitle: "自己写",
-    body: "插件用 TypeScript 写，能加岛上的页面、收起条上的小块、设置项和后台服务。一条命令建好项目：",
+    body: "插件用 TypeScript 写，能加岛上的页面、收起的岛上的小块、设置项和后台服务。一条命令建好项目：",
     commandLabel: "新建插件项目的命令",
     docs: "开发文档",
     tutorial: "从零做一个插件",

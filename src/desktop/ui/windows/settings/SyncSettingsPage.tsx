@@ -7,7 +7,7 @@ import { SyncHelpSection } from "../../features/sync/SyncHelpSection";
 import { SyncOptionalSection } from "../../features/sync/SyncOptionalSection";
 import { SyncSetupGuide } from "../../features/sync/SyncSetupGuide";
 import { SyncStatusSection } from "../../features/sync/SyncStatusSection";
-import { SYNC_SECURITY_SECTIONS } from "../../features/sync/syncBackends";
+import { SYNC_SECURITY_SECTIONS, type SyncBackendId } from "../../features/sync/syncBackends";
 import { activeSyncBackend, isSyncActive } from "../../features/sync/syncState";
 import { useSyncSettings } from "../../features/sync/useSyncSettings";
 import "../../features/sync/SyncSettings.css";
@@ -15,9 +15,12 @@ import "../../features/sync/SyncSettings.css";
 export function SyncSettingsPage() {
   const sync = useSyncSettings();
   const [wantEncryption, setWantEncryption] = useState(false);
+  const [picked, setPicked] = useState<SyncBackendId | null>(null);
   const [managing, setManaging] = useState(false);
   const active = isSyncActive(sync.status);
-  const lan = activeSyncBackend(sync.status) === "lan";
+  const backend = activeSyncBackend(sync.status);
+  const lan = backend === "lan";
+  const method = picked ?? (sync.status.webdav ? "webdav" : "folder");
 
   if (!active && managing) setManaging(false);
   if (!sync.loaded) return null;
@@ -28,6 +31,8 @@ export function SyncSettingsPage() {
         <SyncSetupGuide
           status={sync.status}
           busy={sync.busy}
+          method={method}
+          onMethod={setPicked}
           actionError={sync.actionError}
           wantEncryption={wantEncryption}
           onWantEncryption={setWantEncryption}
@@ -35,7 +40,7 @@ export function SyncSettingsPage() {
           onSaveWebdav={(url, username, password) => sync.saveWebdav(url, username, password)}
           onStopSync={(forgetWebdav) => void sync.stopCurrentSync(forgetWebdav)}
         />
-        <SyncHelpSection />
+        <SyncHelpSection method={method} />
       </>
     );
   }
@@ -80,7 +85,7 @@ export function SyncSettingsPage() {
         onToggle={(group, checked) => void sync.toggleOptionalGroup(group, checked)}
       />
       <SyncDevicesSection devices={sync.status.devices} />
-      <SyncHelpSection />
+      {managing ? <SyncHelpSection method={backend} /> : null}
     </>
   );
 }

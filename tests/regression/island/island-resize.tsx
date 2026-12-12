@@ -268,7 +268,7 @@ async function runChecks() {
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     check(!getResizeState().editing && latest.notchWingMax === 170, "Esc 撤销这次对两侧宽度的改动");
     await act(async () => setNotch(false));
-    check(badge().textContent?.includes("折叠宽度 0"), "离开刘海形态后拉环改回折叠岛宽度");
+    check(badge().textContent?.includes("收起时宽度 0"), "离开刘海形态后拉环改回折叠岛宽度");
     await until(() => !badge().classList.contains("is-shown") && !root().className.includes("is-near"), 2000);
 
     const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));

@@ -14,12 +14,10 @@ import { ReadTextSettingsGroup } from "./ReadTextSettingsGroup";
 import { useScreenshotSettings } from "./useScreenshotSettings";
 import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
-import { FeatureHeader } from "../../components/settings/FeatureHeader";
 import { AllShortcutsLink } from "../../components/settings/AllShortcutsLink";
 import { useShortcutOwners } from "../../lib/shortcut/useShortcutOwners";
 import { SlotView } from "../plugin-kernel/SlotView";
 import { settingsSections } from "../plugin-kernel/settingsSlots";
-import { settingsCategoryIcon } from "../plugin-kernel/settingsCategories";
 
 type ScreenshotSectionProps = {
   settings: IslandSettings;
@@ -282,10 +280,5 @@ export function ScreenshotSettingsPage({
   const props = { settings, onSettingsChange, onOpenShortcuts, screenshot, onScreenshotChange: setScreenshot, takenBy, folderDraft, onFolderDraftChange: setFolderDraft, onSaveFolder: saveFolder };
   const shown: ScreenshotTab = tab === "screenshotRecord" ? "screenshotRecord" : "screenshot";
 
-  return (
-    <>
-      <FeatureHeader feature="screenshot" icon={settingsCategoryIcon("screenshot")} />
-      <SlotView slot={sections} group={shown} props={props} />
-    </>
-  );
+  return <SlotView slot={sections} group={shown} props={props} />;
 }

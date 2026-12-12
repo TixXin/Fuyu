@@ -172,7 +172,7 @@ export const zhCN: SettingsAppearanceText = {
     flowSpeed: "流动速度",
     still: "静止",
     blobScale: "色块大小",
-    flowWhen: "折叠时流动",
+    flowWhen: "收起时流动",
     flowWhens: { always: "一直", expanded: "只在展开时" },
     pauseHint: "收到边缘、游戏免打扰、隐藏和系统减少动态效果时一律停下。",
     rim: "油膜边",
@@ -189,7 +189,7 @@ export const zhCN: SettingsAppearanceText = {
     backdrops: { none: "无", wallpaper: "只透壁纸", native: "透出窗口" },
     backdropHint: "只透出岛正后方的壁纸并磨砂，背后的窗口不显示，比透出窗口省电；「玻璃强度」决定盖在上面的底色有多浓。系统关掉「透明效果」或读不到壁纸时用纯色玻璃。",
     nativeHintWindows: "实时磨砂岛正后方的窗口与桌面，只在岛露出来时采集，全屏游戏和贴边隐藏时停下；采不到时退回只透壁纸，再不行用纯色玻璃。为了不采到自己，岛不进桌面复制：OBS「显示器采集」的 DXGI 方式等录屏、直播、远程软件看不到岛，需要时切到「只透壁纸」。",
-    nativeHintMac: "由 macOS 原生玻璃实时磨砂岛正后方的窗口与桌面（macOS 26 用系统液态玻璃，旧版用毛玻璃）；刘海形态折叠时保持纯黑，开启系统「降低透明度」时自动退回纯色玻璃。",
+    nativeHintMac: "由 macOS 原生玻璃实时磨砂岛正后方的窗口与桌面（macOS 26 用系统液态玻璃，旧版用毛玻璃）；刘海形态收起时保持纯黑，开启系统「降低透明度」时自动退回纯色玻璃。",
     fallbackShown: { wallpaper: "现在只透出壁纸：", css: "现在用纯色玻璃：" },
     fallbackReasons: { unsupported: "这个系统透不出窗口。", "no-d3d": "显卡不支持 Direct3D 11。", remote: "远程桌面里采不到画面。", failed: "连续几次采集失败。", "transparency-off": "系统关掉了透明效果。", "no-wallpaper": "读不到桌面壁纸。" },
     blur: "模糊",
@@ -198,7 +198,7 @@ export const zhCN: SettingsAppearanceText = {
   },
   preview: {
     label: "按当前设置画出的岛屿",
-    collapsed: "折叠",
+    collapsed: "收起",
     expanded: "展开",
     sessions: {
       needs: { project: "Fuyu", title: "设置页切换动画" },

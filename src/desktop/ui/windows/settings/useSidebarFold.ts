@@ -2,6 +2,8 @@ import { useLayoutEffect, type RefObject } from "react";
 import type { SettingsGroup } from "./categories";
 import { foldToFit } from "./sidebarFold.ts";
 
+const FOLD_ORDER: readonly SettingsGroup[] = ["extensions", "agents", "features"];
+
 export function useSidebarFold(list: RefObject<HTMLDivElement | null>, layout: string, active: boolean, fold: (groups: SettingsGroup[]) => void) {
   useLayoutEffect(() => {
     const element = list.current;
@@ -15,7 +17,7 @@ export function useSidebarFold(list: RefObject<HTMLDivElement | null>, layout: s
         holdsActive: folder?.classList.contains("settings-sidebar__folder--holds-active") ?? true,
       };
     });
-    const picked = foldToFit(groups, element.scrollHeight - element.clientHeight);
+    const picked = foldToFit(groups, element.scrollHeight - element.clientHeight, FOLD_ORDER);
     if (picked.length > 0) fold(picked);
   }, [list, layout, active, fold]);
 }

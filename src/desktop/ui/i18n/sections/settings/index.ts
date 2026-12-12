@@ -52,6 +52,7 @@ import type { SettingsPluginsText } from "./plugins";
 import type { SettingsSoundsText } from "./sounds";
 import type { SettingsVersionHistoryText } from "./versionHistory";
 import type { SettingsIslandFirstText } from "./islandFirst";
+import type { SettingsNoticeCenterText } from "./noticeCenter";
 import * as fileShelf from "./fileShelf.ts";
 import * as screenshot from "./screenshot.ts";
 import * as plugins from "./plugins.ts";
@@ -106,6 +107,7 @@ import * as save from "./save.ts";
 import * as sounds from "./sounds.ts";
 import * as versionHistory from "./versionHistory.ts";
 import * as islandFirst from "./islandFirst.ts";
+import * as noticeCenter from "./noticeCenter.ts";
 
 export type SettingsText = {
   fileShelf: SettingsFileShelfText;
@@ -183,6 +185,7 @@ export type SettingsText = {
   sounds: SettingsSoundsText;
   versionHistory: SettingsVersionHistoryText;
   islandFirst: SettingsIslandFirstText;
+  noticeCenter: SettingsNoticeCenterText;
 };
 
 export const zhCN: SettingsText = {
@@ -261,6 +264,7 @@ export const zhCN: SettingsText = {
   sounds: sounds.zhCN,
   versionHistory: versionHistory.zhCN,
   islandFirst: islandFirst.zhCN,
+  noticeCenter: noticeCenter.zhCN,
 };
 
 export const en: SettingsText = {
@@ -339,4 +343,5 @@ export const en: SettingsText = {
   sounds: sounds.en,
   versionHistory: versionHistory.en,
   islandFirst: islandFirst.en,
+  noticeCenter: noticeCenter.en,
 };

@@ -8,7 +8,7 @@ export const ISLAND_REGIONS = [
   { id: "display", pages: ["islandDisplay"] },
   { id: "look", pages: ["theme", "themeStyle"] },
   { id: "place", pages: ["appearance"] },
-  { id: "motion", pages: ["behavior", "behaviorTuck"] },
+  { id: "motion", pages: ["behavior", "behaviorTuck", "behaviorPower"] },
   { id: "wings", pages: ["sideDocks"] },
 ] as const satisfies readonly { id: string; pages: readonly SettingsCategory[] }[];
 
@@ -34,7 +34,7 @@ export type ListTab = Exclude<TopTab, "island" | "features">;
 
 export const TAB_PAGES: Record<ListTab, readonly SettingsCategory[]> = {
   agents: ["aiServices", "agents", "agentConnect", "agentApprovals", "agentAppearance", "agentSessions", "agentRings", "agentRemote"],
-  notify: ["messagesIm", "messages", "agentAlerts", "agentNoticeLook", "sounds", "agentPush", "todosReminders", "calendarAlerts", "timerAlerts", "behaviorAlerts"],
+  notify: ["noticeCenter", "messagesIm", "messages", "agentAlerts", "agentNoticeLook", "sounds", "agentPush", "todosReminders", "calendarAlerts", "timerAlerts", "behaviorAlerts"],
   general: ["overview", "general", "generalData", "generalSync", "shortcuts", "shortcutsIsland", "shortcutsReference"],
   plugins: ["pluginsV3", "pluginSettings", "pluginMarket", "pluginDiagnostics", "actions", "generalApi"],
   about: ["about", "aboutChangelog", "aboutPlugins", "aboutHelp"],

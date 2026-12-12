@@ -91,6 +91,10 @@
   transition: color var(--motion-medium) var(--motion-ease);
 }
 
+.settings-page__header:not(:has(+ .settings-tabs)) {
+  margin-bottom: 8px;
+}
+
 .settings-page__crumb {
   min-width: 0;
   display: flex;

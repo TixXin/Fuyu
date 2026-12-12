@@ -12,7 +12,8 @@ import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import searchIndex from "../../../src/desktop/ui/windows/settings/searchIndex.json";
 import whatsNewIndex from "../../../src/desktop/ui/windows/settings/whatsNewIndex.json";
 import type { SettingsRowText, SettingsSearchEntry } from "../../../src/desktop/ui/windows/settings/settingsSearch";
-import { entryOf, sidebarItemOf, type SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
+import { settingsCategories, type SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
+import { openSettingsPageId, settingsPageSteps } from "./settingsPageSteps";
 import { islandTopInset } from "../shared/settingsMocks";
 
 const query = new URLSearchParams(location.search);
@@ -52,19 +53,21 @@ const LONG_FOOTNOTE = 100;
 const PAGE_LOAD_MS = 1500;
 const categories = () => [...document.querySelectorAll<HTMLElement>(".settings-sidebar__item[data-category]")].map((item) => item.dataset.category!);
 const openPage = async (category: string) => {
-  const page = category as SettingsCategory;
-  await act(async () => { document.querySelector<HTMLButtonElement>(`.settings-sidebar__item[data-category='${sidebarItemOf(page)}']`)!.click(); });
-  if (entryOf(page)) await act(async () => { document.querySelector<HTMLButtonElement>(`.settings-tabs__tab[data-tab='${page}']`)!.click(); });
+  await unfoldSettingsSidebar();
+  for (const step of settingsPageSteps(category as SettingsCategory)) {
+    const find = () => document.querySelector<HTMLButtonElement>(step);
+    for (let spent = 0; !find() && step.includes("notice-source") && spent < PAGE_LOAD_MS; spent += 50) await wait(50);
+    const target = find();
+    if (!target) return false;
+    await act(async () => { target.click(); });
+  }
   await wait(60);
   for (let spent = 0; spent < PAGE_LOAD_MS && !document.querySelector(".editor-panel .settings-row"); spent += 60) await wait(60);
+  return openSettingsPageId() === category;
 };
 const allPages = async () => {
   const pages: string[] = [];
-  for (const item of categories()) {
-    await openPage(item);
-    const tabs = [...document.querySelectorAll<HTMLElement>(".settings-tabs__tab")].map((tab) => tab.dataset.tab!);
-    pages.push(...(tabs.length > 0 ? tabs : [item]));
-  }
+  for (const page of settingsCategories()) if (await openPage(page)) pages.push(page);
   return pages;
 };
 
@@ -102,8 +105,7 @@ const pressEnter = () => act(async () => {
 });
 const hits = (page?: string) =>
   [...document.querySelectorAll<HTMLElement>(`.settings-sidebar__hit${page ? `[data-page='${page}']` : ""}`)].map((hit) => text(hit));
-const current = () =>
-  document.querySelector<HTMLElement>(".settings-tabs__tab--active")?.dataset.tab ?? document.querySelector<HTMLElement>(".settings-sidebar__item--active")?.dataset.category;
+const current = () => openSettingsPageId();
 
 try {
   await act(async () => { root.render(<StrictMode><I18nProvider><SettingsWindow /></I18nProvider></StrictMode>); });
@@ -129,7 +131,7 @@ try {
     const rowsByPage = new Map<string, ReturnType<typeof rowsOnPage>>();
     const flatHints: string[] = [];
     for (const category of await allPages()) {
-      await openPage(category);
+      check(await openPage(category), `${category} opens again`);
       const rows = rowsOnPage();
       rowsByPage.set(category, rows);
       const known = new Set(entries.filter((entry) => entry.page === category).map((entry) => entry["zh-CN"].title));
@@ -160,7 +162,7 @@ try {
     check(text(found?.querySelector(".settings-row__title")) === "会话来源", "…and marks the row it found");
 
     await type("弹出提醒");
-    check(document.querySelector(".settings-sidebar__hit--tab[data-tab='agentAlerts']") && categories().includes("agentAlerts"),
+    check(document.querySelector(".settings-sidebar__hit--tab[data-tab='agentAlerts']") && categories().includes("noticeCenter"),
       "Words written together find a page whose keywords have them apart, shown as a tab under its sidebar item");
     await type("隐藏已退出的会话");
     check(hits("agentSessions").includes("隐藏已退出的会话"), "A switch's title finds it");
@@ -248,7 +250,7 @@ try {
     check(!document.querySelector(".settings-info-hint__popover"), "Pressing Escape closes the hint popover");
     await openPage("agentSessions");
     await type("外观");
-    check(categories().includes("appearance"), "A page's name still finds the page");
+    check(categories().includes("islandLayout"), "A page's name still finds the page");
     for (let spent = 0; document.querySelector(".settings-row--found") && spent < 4000; spent += 50) await wait(50);
     check(!document.querySelector(".settings-row--found"), "The found row's mark fades after a moment");
 

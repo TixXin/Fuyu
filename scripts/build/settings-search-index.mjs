@@ -81,6 +81,13 @@ export function applyAutoSince(
     if (entry.en?.title) baseEn.add(rowTitleKey(entry.page, entry.en.title));
   }
 
+  const present = new Set(entries.map((entry) => rowTitleKey(entry.page, entry["zh-CN"]?.title)));
+  const moved = new Map();
+  for (const entry of baseEntries) {
+    if (present.has(rowTitleKey(entry.page, entry["zh-CN"]?.title))) continue;
+    moved.set(rowTitleKey(entry["zh-CN"]?.title, entry.en?.title), entry.since);
+  }
+
   const carriedVersions = [];
   const carriedZh = new Map();
   const carriedEn = new Map();
@@ -113,6 +120,11 @@ export function applyAutoSince(
       const carried = carriedZh.get(zhKey) ?? carriedEn.get(enKey);
       if (carried && !expired.has(carried)) return { ...rest, since: carried };
       return rest;
+    }
+    const movedKey = rowTitleKey(rest["zh-CN"]?.title, rest.en?.title);
+    if (moved.has(movedKey)) {
+      const since = moved.get(movedKey);
+      return since && since !== NEXT_SINCE && !expired.has(since) ? { ...rest, since } : rest;
     }
     if (indent) return rest;
     autoTagged.push(rest);

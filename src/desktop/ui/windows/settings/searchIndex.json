@@ -52,6 +52,19 @@
     {
       "page": "general",
       "zh-CN": {
+        "group": "启动与语言",
+        "title": "设置窗口的排法",
+        "description": "换一种设置窗口的排法，里面的设置不变"
+      },
+      "en": {
+        "group": "Startup and language",
+        "title": "Settings window layout",
+        "description": "Arrange the Settings window differently; the settings stay the same"
+      }
+    },
+    {
+      "page": "general",
+      "zh-CN": {
         "group": "网络代理",
         "title": "代理模式",
         "description": "已检测到系统代理http://127.0.0.1:7890",
@@ -125,53 +138,27 @@
       "page": "generalData",
       "zh-CN": {
         "group": "数据",
-        "title": "导出设置",
-        "description": "把外观、展开收起、快捷键、翻译、消息、AI Agent（提醒、审批、手机推送、声音）、歌词偏移、插件页面、更新等设置导出成一个文件，重装系统或换电脑后再导入。不包含待办、窗口位置和保存在 Windows 凭据管理器里的密钥与授权码。"
+        "title": "备份",
+        "description": "只备份设置：把外观、展开收起、快捷键、翻译、消息、AI Agent（提醒、审批、手机推送、声音）、歌词偏移、插件页面、更新等设置导出成一个文件，重装系统或换电脑后再导入。不包含待办、窗口位置和保存在 Windows 凭据管理器里的密钥与授权码。设置和插件一起备份：存成配置包（.fuyu-profile），记下装了哪些插件和它们的设置、内置功能的开关、岛的布局和各项设置，新电脑上一次导入就配齐。本机路径、屏幕、邮箱账号和所有密钥都不带。也可以用命令行 fuyu profile export / apply。"
       },
       "en": {
         "group": "Data",
-        "title": "Export settings",
-        "description": "Export appearance, expand and tuck, shortcuts, translation, messages, AI Agent (alerts, approvals, phone push, sounds), lyrics offsets, plugin pages, updates and other settings to a file, and import it after reinstalling or on another computer. Todos, window positions, and keys and codes kept in Windows Credential Manager are not included."
+        "title": "Back up",
+        "description": "Settings only: export appearance, expand and tuck, shortcuts, translation, messages, AI Agent (alerts, approvals, phone push, sounds), lyrics offsets, plugin pages, updates and other settings to a file, and import it after reinstalling or on another computer. Todos, window positions, and keys and codes kept in Windows Credential Manager are not included.Settings and plugins: a profile (.fuyu-profile) records your plugins and their settings, which built-in features are on, the island layout and your settings, so a new computer is set up in one import. Paths, screens, mail accounts and all keys stay behind. The command line works too: fuyu profile export / apply."
       }
     },
     {
       "page": "generalData",
       "zh-CN": {
         "group": "数据",
-        "title": "从文件恢复"
+        "title": "恢复",
+        "description": "设置文件会直接替换现在的设置。配置包先列出要装的插件和要改的设置，确认后才动。包里没有的插件和设置不会删除。"
       },
       "en": {
         "group": "Data",
-        "title": "Restore from file"
+        "title": "Restore",
+        "description": "A settings file replaces your current settings right away. A profile lists the plugins to install and the settings to change first, and changes nothing until you confirm. Plugins and settings missing from the profile are not removed."
       }
-    },
-    {
-      "page": "generalData",
-      "zh-CN": {
-        "group": "数据",
-        "title": "导出配置包",
-        "description": "配置包（.fuyu-profile）记下装了哪些插件和它们的设置、内置功能的开关、岛的布局和各项设置，新电脑上一次导入就配齐。本机路径、屏幕、邮箱账号和所有密钥都不带。也可以用命令行 fuyu profile export / apply。"
-      },
-      "en": {
-        "group": "Data",
-        "title": "Export profile",
-        "description": "A profile (.fuyu-profile) records your plugins and their settings, which built-in features are on, the island layout and your settings, so a new computer is set up in one import. Paths, screens, mail accounts and all keys stay behind. The command line works too: fuyu profile export / apply."
-      },
-      "since": "0.3.17"
-    },
-    {
-      "page": "generalData",
-      "zh-CN": {
-        "group": "数据",
-        "title": "导入配置包",
-        "description": "先列出要装的插件和要改的设置，确认后才动。包里没有的插件和设置不会删除。"
-      },
-      "en": {
-        "group": "Data",
-        "title": "Import profile",
-        "description": "Lists the plugins to install and the settings to change first, and changes nothing until you confirm. Plugins and settings missing from the profile are not removed."
-      },
-      "since": "0.3.17"
     },
     {
       "page": "generalData",
@@ -190,25 +177,25 @@
       "page": "generalData",
       "zh-CN": {
         "group": "",
-        "title": "兼容软渲染模式（WARP）",
-        "description": "绕过显卡硬件加速改用系统 WARP 软渲染（保持透明窗口），可缓解显卡驱动或虚拟显示软件导致的岛屿不显示、设置黑屏。也可以用 --software-rendering 启动参数临时启用。"
+        "title": "画面花屏或黑屏时试试",
+        "description": "不用显卡画界面，改由处理器来画（WARP 软渲染）。显卡驱动或虚拟显示软件让岛不显示、设置窗口黑屏时打开，平时不用开。也可以用 --software-rendering 启动参数临时启用。"
       },
       "en": {
         "group": "",
-        "title": "Compatibility software rendering (WARP)",
-        "description": "Uses Windows WARP software rendering instead of hardware GPU acceleration while keeping window transparency. Helps recover from blank islands or black screens caused by GPU drivers or virtual display software. You can also launch with --software-rendering to turn it on once."
+        "title": "Try this if the screen is garbled or black",
+        "description": "Draws the interface with the processor (WARP software rendering) instead of the graphics card. Helps recover from blank islands or black screens caused by GPU drivers or virtual display software. You can also launch with --software-rendering to turn it on once."
       }
     },
     {
       "page": "generalData",
       "zh-CN": {
         "group": "",
-        "title": "清理 WebView 图形缓存",
+        "title": "清理画面缓存",
         "description": "仅删除着色器与 GPU 缓存并重启，不清除本地设置和待办数据。"
       },
       "en": {
         "group": "",
-        "title": "Clear WebView graphics cache",
+        "title": "Clear the graphics cache",
         "description": "Removes only GPU shader caches and restarts; keeps settings, todos, and local data intact."
       }
     },
@@ -262,29 +249,518 @@
       }
     },
     {
-      "page": "theme",
+      "page": "generalApi",
       "zh-CN": {
-        "group": "主题",
-        "title": "内置主题",
-        "description": "前十二套是风格各异的完整主题，同时调好材质、深浅配色、字体、圆角与透明度（跟随系统时保持自动切换）。后面五套液态玻璃只换材质，颜色与圆角不变。之后还可以在下面继续微调。"
+        "group": "连接与凭据",
+        "title": "地址",
+        "description": "http://127.0.0.1:39271/v1"
       },
       "en": {
-        "group": "Themes",
-        "title": "Built-in themes",
-        "description": "The first twelve are complete themes with tuned material, dark & light colors, font, corners and opacity (Follow system stays on). The five liquid glass cards change only the material. You can keep adjusting below."
+        "group": "Connection & credentials",
+        "title": "Address",
+        "description": "http://127.0.0.1:39271/v1"
       }
     },
     {
-      "page": "theme",
+      "page": "generalApi",
       "zh-CN": {
-        "group": "主题市场",
-        "title": "更多主题",
-        "description": "看看别人分享的主题，先预览深浅两色再应用，也能存进「样式预设」。"
+        "group": "连接与凭据",
+        "title": "访问令牌",
+        "description": "令牌不在这里显示，复制后粘贴到脚本里。"
       },
       "en": {
-        "group": "Theme market",
-        "title": "More themes",
-        "description": "See themes others have shared, preview the dark and light versions, then apply one or keep it in Style presets."
+        "group": "Connection & credentials",
+        "title": "Access token",
+        "description": "The token is not shown here; copy it and paste it into your script."
+      }
+    },
+    {
+      "page": "generalApi",
+      "zh-CN": {
+        "group": "连接与凭据",
+        "title": "重新生成令牌",
+        "description": "换一个新令牌，用旧令牌的脚本立即失效。"
+      },
+      "en": {
+        "group": "Connection & credentials",
+        "title": "Regenerate token",
+        "description": "Switches to a new token; scripts using the old one stop working at once."
+      }
+    },
+    {
+      "page": "generalApi",
+      "zh-CN": {
+        "group": "权限",
+        "title": "允许修改待办、笔记和 Agent 状态",
+        "description": "关闭时只能读取，写请求回 403。"
+      },
+      "en": {
+        "group": "Access",
+        "title": "Allow changes to todos, notes and agent status",
+        "description": "When off, it can only read; writes answer 403."
+      }
+    },
+    {
+      "page": "generalApi",
+      "zh-CN": {
+        "group": "权限",
+        "title": "允许弹消息",
+        "description": "打开后脚本和其他程序能在岛上弹一条消息。和「允许修改」分开，关闭时回 403。"
+      },
+      "en": {
+        "group": "Access",
+        "title": "Allow messages",
+        "description": "Lets scripts and other programs pop a message on the island. Separate from “Allow changes”; when off, it answers 403."
+      }
+    },
+    {
+      "page": "generalApi",
+      "zh-CN": {
+        "group": "权限",
+        "title": "允许实时活动",
+        "description": "打开后脚本和其他程序能把正在进行的事（下载、编译、CI）放到岛上，带进度和按钮，你点的按钮会传回给它。关闭时回 403，岛上已有的活动一并清掉。"
+      },
+      "en": {
+        "group": "Access",
+        "title": "Allow live activities",
+        "description": "Lets scripts and other programs put ongoing work (downloads, builds, CI) on the island with progress and buttons; the button you press is sent back. When off, it answers 403 and clears the activities on the island."
+      },
+      "since": "0.3.15-beta.3"
+    },
+    {
+      "page": "generalApi",
+      "zh-CN": {
+        "group": "给 AI 工具用（MCP）",
+        "title": "fuyu 命令",
+        "description": "其他支持 MCP 的工具，命令填这个路径，参数填 mcp。"
+      },
+      "en": {
+        "group": "For AI tools (MCP)",
+        "title": "fuyu command",
+        "description": "For other tools that support MCP, use this path as the command and mcp as the argument."
+      },
+      "since": "0.3.15-beta.3"
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "岛的形态与排布",
+        "title": "岛的形态",
+        "description": "药丸离顶 10px，带投影；刘海是顶部正中 240×32 的黑色刘海，收起时两边放图标。",
+        "options": [
+          "贴顶",
+          "悬空药丸",
+          "刘海"
+        ]
+      },
+      "en": {
+        "group": "Island shape & arrangement",
+        "title": "Island form",
+        "description": "The pill floats 10px below the top with a shadow; the notch is a 240×32 black notch at the top centre with icons on both sides when collapsed.",
+        "options": [
+          "Top",
+          "Floating pill",
+          "Notch"
+        ]
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "岛的形态与排布",
+        "title": "两侧内容对齐",
+        "description": "刘海挡住了正中间，项目分在刘海两侧。贴紧刘海：两侧都挨着刘海，左右对称；靠外：两侧各自贴着岛的外边；各自居中：在每一侧的空位里居中。",
+        "options": [
+          "贴紧刘海",
+          "靠外",
+          "各自居中"
+        ]
+      },
+      "en": {
+        "group": "Island shape & arrangement",
+        "title": "Align items beside the notch",
+        "description": "The notch covers the middle, so items sit on its two sides. Hug the notch: both sides sit against it, mirrored. Outer edges: each side sits against the island's edge. Centered: each side is centered in its own space.",
+        "options": [
+          "Hug the notch",
+          "Outer edges",
+          "Centered"
+        ]
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "岛的形态与排布",
+        "title": "想让项目在正中间",
+        "description": "刘海挡住了正中间，「中间」的项目会排在刘海右边最前。把岛放到菜单栏下方，时钟这类项目就能在屏幕正中。"
+      },
+      "en": {
+        "group": "Island shape & arrangement",
+        "title": "Put items in the middle",
+        "description": "The notch covers the middle, so Middle items go first on its right. Move the island below the menu bar and items such as the clock sit in the centre of the screen."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "尺寸与细节",
+        "title": "显示右侧快速收起圆点",
+        "description": "没有会话数时在收起的岛上最右侧显示贴边收起小圆点。关掉后，仅保留中间项目时左右完全对称。"
+      },
+      "en": {
+        "group": "Size & details",
+        "title": "Show right-side quick tuck dot",
+        "description": "Shows the small edge-tuck dot on the far right when no session count is shown. Turning it off keeps pure centered layouts visually symmetrical."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "中心图案",
+        "description": "收起的岛上没有文字时，在中间显示一个小动画（只有剩余待办数时排在待办数前面）；显示 Agent 标题时，宠物或水母站在标题前代替 Agent 图标。关掉这一节的开关可停用。"
+      },
+      "en": {
+        "group": "",
+        "title": "Center pattern",
+        "description": "When the collapsed island shows no text, a small animation sits in its middle (ahead of an idle to-do count when that is all there is); while an agent title shows, the pet or the jellyfish stands before it in place of the agent icon. Switch this group off to turn it off."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "图案"
+      },
+      "en": {
+        "group": "",
+        "title": "Pattern"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "宠物",
+        "description": "图案选「宠物」时显示哪一只，默认小八（xiaoba）。宠物包（pet.json + spritesheet）放在 ~/.codex/pets 或应用数据目录的 pets 文件夹里；找不到时显示眼睛。"
+      },
+      "en": {
+        "group": "",
+        "title": "Pet",
+        "description": "Which pet the Pet pattern shows; xiaoba by default. Pet packs (pet.json + spritesheet) go in ~/.codex/pets or the pets folder of the app data directory; without one the eyes show."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "大小（像素）",
+        "description": "图案的高度，默认 24，和收起的岛上的环一样高；水母量的是整只的高度，宠物比它高 4。"
+      },
+      "en": {
+        "group": "",
+        "title": "Size (px)",
+        "description": "How tall the pattern is; 24 by default, as tall as the rings on the collapsed bar. For the jellyfish it is the whole body; a pet is 4 taller."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "空闲时显示剩余待办数"
+      },
+      "en": {
+        "group": "",
+        "title": "Show todo count when idle"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "样式",
+        "description": "收起的岛上浮屿标志的样子。水母：和条上的环一样高，平时米白、偶尔游一下眨眨眼；开着 Agent 时，运行变蓝划水，等你确认变黄跳动，失败或可能中断变红皱眉，跑完变绿笑一下。圆点：极简的小圆点，开着 Agent 时按状态变色。Agent 页会话列表每行的状态灯也用这个样子。"
+      },
+      "en": {
+        "group": "",
+        "title": "Style",
+        "description": "How the Fuyu mark looks on the collapsed bar. Jellyfish: as tall as the rings on the bar, cream with a swim and a blink now and then; with Agent on it turns blue and paddles while running, yellow and hops while waiting for you, red and frowns when failed or possibly stopped, and green with a smile when done. Dot: a minimal dot that takes the state colour with Agent on. The status light on each row of the Agent session list follows this too."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "水母画风",
+        "description": "水母出现的地方一起换：收起的岛、中心图案、首页页签、Agent 空页面和今日小组件。像素画风一格一格地动，并按屏幕像素对齐，系统缩放是 125%、175% 时会比矢量的小一圈。鼠标停在卡片上可以看各个状态的样子。Mac 菜单栏上的图标也跟着换成像素的；应用图标和 Windows 托盘图标不变。"
+      },
+      "en": {
+        "group": "",
+        "title": "Jellyfish look",
+        "description": "Changes the jellyfish everywhere it appears: the collapsed bar, the centre pattern, the Home tab, the empty Agent page and the Today widget. The pixel looks move one square at a time and line up with screen pixels, so at 125% or 175% display scaling they come out a little smaller than the smooth one. Rest the pointer on a card to see each state. On a Mac the menu bar icon turns into pixels too; the app icon and the Windows tray icon stay the same."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "深夜打瞌睡",
+        "description": "晚上 11 点到早上 6 点，没有 Agent 在运行、也没有刚结束的会话时，收起的岛上的水母闭眼睡觉；有会话开始运行或等你处理时马上醒。"
+      },
+      "en": {
+        "group": "",
+        "title": "Doze at night",
+        "description": "Between 11 pm and 6 am, while no agent is running and none has just finished, the jellyfish on the collapsed bar closes its eyes and sleeps. It wakes as soon as a session starts running or needs you."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "时间格式",
+        "description": "控制收起的岛内置时钟使用 24 小时制、12 小时制或跟随系统。",
+        "options": [
+          "跟随系统",
+          "24 小时",
+          "12 小时"
+        ]
+      },
+      "en": {
+        "group": "",
+        "title": "Time format",
+        "description": "Choose 24-hour, 12-hour or system format for the built-in bar clock.",
+        "options": [
+          "System",
+          "24-hour",
+          "12-hour"
+        ]
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "显示秒",
+        "description": "关掉时每整分钟刷新一次，更省电。"
+      },
+      "en": {
+        "group": "",
+        "title": "Show seconds",
+        "description": "When off, updates only on the minute to save power."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "附带日期",
+        "description": "在时间左侧附带显示月日或星期。",
+        "options": [
+          "不显示",
+          "月/日",
+          "星期",
+          "月/日 星期"
+        ]
+      },
+      "en": {
+        "group": "",
+        "title": "Show date",
+        "description": "Optionally show the date or weekday before the time.",
+        "options": [
+          "Off",
+          "MM/DD",
+          "Weekday",
+          "Date & weekday"
+        ]
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "点击时钟",
+        "description": "点收起的岛上的时钟时打开日历页，或与点岛空白处一致。",
+        "options": [
+          "打开日历",
+          "展开岛屿"
+        ]
+      },
+      "en": {
+        "group": "",
+        "title": "On click",
+        "description": "Open Calendar when clicking the clock, or expand the island as usual.",
+        "options": [
+          "Open calendar",
+          "Expand island"
+        ]
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "Claude Code"
+      },
+      "en": {
+        "group": "",
+        "title": "Claude Code"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "Codex",
+        "description": "读本机 Codex 会话记录里的额度（CODEX_HOME 或 ~/.codex 下的 sessions），不联网。Codex 跑过一轮后才有数据。"
+      },
+      "en": {
+        "group": "",
+        "title": "Codex",
+        "description": "Reads the limits in Codex's session logs on this computer (sessions under CODEX_HOME or ~/.codex), with no network access. Numbers appear after Codex has run a turn."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "Antigravity",
+        "description": "优先查询本机运行中的 Antigravity 本地服务，未运行时只读 ~/.gemini 下的登录令牌向 Cloud Code 查询 Gemini 与 Claude / GPT 的 5 小时和每周额度。这是未公开的内部接口，随版本可能失效（失效时提示「接口失效」）。"
+      },
+      "en": {
+        "group": "",
+        "title": "Antigravity",
+        "description": "Queries the running local Antigravity server first, or falls back to ~/.gemini login tokens (read-only) to ask Cloud Code for Gemini and Claude / GPT 5-hour and weekly limits. Uses undocumented internal endpoints that may break across updates (reported as \"Endpoint changed\")."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "GLM",
+        "description": "每分钟最多一次直连 GLM Coding Plan 的用量接口，查询 5 小时、每周和 MCP 月度额度。手填的 Key 按下面选的平台查：智谱查 open.bigmodel.cn，Z.ai 查 api.z.ai。Claude Code 已配好 GLM（settings.json 里的 ANTHROPIC_BASE_URL 指向 bigmodel 或 z.ai）就直接用它的 Key、按那个地址选平台，不用手填；手动保存的 Key 优先，存在Windows 凭据管理器里。Key 只发给所选平台，不回到界面。"
+      },
+      "en": {
+        "group": "",
+        "title": "GLM",
+        "description": "Asks the GLM Coding Plan usage endpoint directly, at most once a minute, for the 5-hour, weekly and monthly MCP limits. A key saved below is checked on the platform you pick: open.bigmodel.cn for Zhipu, api.z.ai for Z.ai. If Claude Code already runs on GLM (ANTHROPIC_BASE_URL in its settings.json points to bigmodel or z.ai), its key is used on that host and you don't need to paste one; a key saved below wins and lives in the Windows Credential Manager. The key goes to the chosen platform only and never back to the window."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "Kimi",
+        "description": "每分钟最多一次直连 api.kimi.com 查询 5 小时、每周或本月额度。Claude Code 已配好 Kimi（settings.json 里的 ANTHROPIC_BASE_URL 指向 kimi.com 或 moonshot.cn）就直接用它的 Key，不用手填；手动保存的 Key 优先，存在Windows 凭据管理器里。Key 只发给 Kimi，不回到界面。"
+      },
+      "en": {
+        "group": "",
+        "title": "Kimi",
+        "description": "Asks api.kimi.com directly, at most once a minute, for the 5-hour, weekly or monthly limits. If Claude Code already runs on Kimi (ANTHROPIC_BASE_URL in its settings.json points to kimi.com or moonshot.cn), its key is used and you don't need to paste one; a key saved below wins and lives in the Windows Credential Manager. The key goes to Kimi only and never back to the window."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "Cursor",
+        "description": "只读本机 Cursor 保存的登录（state.vscdb，不刷新、不改写；macOS 上登录是加密的，第一次会弹窗请你允许读取钥匙串里的「Cursor Safe Storage」），最多每 5 分钟一次直连 api2.cursor.sh 查询本计费周期已用的比例（内环本月）。这是未公开的内部接口，随版本可能失效。没装 Cursor、没登录或查不到时不显示这个环。"
+      },
+      "en": {
+        "group": "",
+        "title": "Cursor",
+        "description": "Reads the login Cursor saved on this computer (state.vscdb, read-only, never refreshed or rewritten; on macOS the login is encrypted, so the first time macOS asks you to allow reading “Cursor Safe Storage” from the Keychain) and asks api2.cursor.sh directly, at most every 5 minutes, how much of this billing cycle is used (inner ring: this month). Uses an undocumented internal endpoint that may break across updates. The ring stays hidden when Cursor isn't installed, isn't signed in or has no usage."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "WorkBuddy",
+        "description": "只读本机 ~/.workbuddy 与 ~/.workbuddy-ai 会话记录中的积分消耗（不联网、不进圆环），在用量环悬停卡片中显示今日、近 7 天与累计已用积分，以及 WorkBuddy 本地记下的套餐（如体验版）。剩余额度要登录态联网才查得到，浮屿不读，请在 WorkBuddy 里看。"
+      },
+      "en": {
+        "group": "",
+        "title": "WorkBuddy",
+        "description": "Reads credit consumption from local ~/.workbuddy and ~/.workbuddy-ai session logs (offline, not shown as a ring) and lists today's, 7-day and total credits in the hover card, plus the plan WorkBuddy saved locally (such as Free trial). Remaining credits need WorkBuddy's signed-in session, so Fuyu does not read them; check them in WorkBuddy."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "DeepSeek Harness",
+        "description": "只读本机 DeepSeek Harness 的 .credentials.yaml（仅在官方默认路由下生效，凭据只在内存中使用，不进圆环），每分钟最多一次查询官方账户或 API 余额并在悬停卡片中显示。"
+      },
+      "en": {
+        "group": "",
+        "title": "DeepSeek Harness",
+        "description": "Reads DeepSeek Harness's local .credentials.yaml (official default routes only; credentials stay in Rust memory, not shown as a ring) to query the official wallet balance at most once a minute for the hover card."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "环和悬停卡片显示",
+        "options": [
+          "已用",
+          "剩余"
+        ]
+      },
+      "en": {
+        "group": "",
+        "title": "Rings and card show",
+        "options": [
+          "Used",
+          "Left"
+        ]
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "收起的岛电池显示",
+        "description": "选择在收起的岛电池芯片上显示电量百分比还是剩余/充满时间（读不到估时时自动退回百分比）。",
+        "options": [
+          "电量百分比",
+          "剩余 / 充满时间"
+        ]
+      },
+      "en": {
+        "group": "",
+        "title": "Collapsed battery display",
+        "description": "Show either battery percentage or remaining / charge time in the collapsed chip (falls back to percentage when unavailable).",
+        "options": [
+          "Percentage",
+          "Time left"
+        ]
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "显示电量曲线",
+        "description": "在中等尺寸电池组件底部显示最近一段时间的电量变化曲线，可悬停或用方向键查看采样点。"
+      },
+      "en": {
+        "group": "",
+        "title": "Show battery curve",
+        "description": "Display recent battery history at the bottom of the medium battery widget; hover or use arrow keys to inspect samples."
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "",
+        "title": "显示会话数",
+        "description": "分段环中间和状态条前面的数字。关掉后只看颜色比例；像素格和信号格本来就不写数字。"
+      },
+      "en": {
+        "group": "",
+        "title": "Show the count",
+        "description": "The number in the segmented ring and before the state bar. Off, only the colours' shares show; the pixel grid and signal bars have no number anyway."
       }
     },
     {
@@ -344,6 +820,32 @@
           "Windows",
           "Pick"
         ]
+      }
+    },
+    {
+      "page": "theme",
+      "zh-CN": {
+        "group": "主题",
+        "title": "内置主题",
+        "description": "前十二套是风格各异的完整主题，同时调好材质、深浅配色、字体、圆角与透明度（跟随系统时保持自动切换）。后面五套液态玻璃只换材质，颜色与圆角不变。之后还可以在下面继续微调。"
+      },
+      "en": {
+        "group": "Themes",
+        "title": "Built-in themes",
+        "description": "The first twelve are complete themes with tuned material, dark & light colors, font, corners and opacity (Follow system stays on). The five liquid glass cards change only the material. You can keep adjusting below."
+      }
+    },
+    {
+      "page": "theme",
+      "zh-CN": {
+        "group": "主题市场",
+        "title": "更多主题",
+        "description": "看看别人分享的主题，先预览深浅两色再应用，也能存进「样式预设」。"
+      },
+      "en": {
+        "group": "Theme market",
+        "title": "More themes",
+        "description": "See themes others have shared, preview the dark and light versions, then apply one or keep it in Style presets."
       }
     },
     {
@@ -786,7 +1288,7 @@
       "page": "themeStyle",
       "zh-CN": {
         "group": "流光与高光细节",
-        "title": "折叠时流动",
+        "title": "收起时流动",
         "options": [
           "一直",
           "只在展开时"
@@ -858,6 +1360,33 @@
         "group": "Flow and highlights",
         "title": "Keep text readable",
         "description": "Darkens or lightens the colours so text always stays readable."
+      }
+    },
+    {
+      "page": "islandPanel",
+      "zh-CN": {
+        "group": "页签名称与图标 · 首页",
+        "title": "名称",
+        "description": "这一页在页签、侧边翼和「更多」菜单里叫什么，最多 16 个字；留空用默认的「首页」"
+      },
+      "en": {
+        "group": "Tab name and icon · Home",
+        "title": "Name",
+        "description": "What this page is called on its tab, in the side docks and in the More menu. Up to 16 characters; leave it empty for the default \"Home\""
+      },
+      "since": "0.3.15-beta.1"
+    },
+    {
+      "page": "islandPanel",
+      "zh-CN": {
+        "group": "页签名称与图标 · 首页",
+        "title": "图标",
+        "description": "首页默认把页面名当文字显示，也可以换成水母或其他图标。"
+      },
+      "en": {
+        "group": "Tab name and icon · Home",
+        "title": "Icon",
+        "description": "The Home page shows its name as text by default; it can use the jellyfish or another icon instead."
       }
     },
     {
@@ -936,31 +1465,8 @@
     {
       "page": "appearance",
       "zh-CN": {
-        "group": "形态",
-        "title": "岛的形态",
-        "description": "药丸离顶 10px，带投影；刘海是顶部正中 240×32 的黑色刘海，折叠时两边放图标。",
-        "options": [
-          "贴顶",
-          "悬空药丸",
-          "刘海"
-        ]
-      },
-      "en": {
-        "group": "Form",
-        "title": "Island form",
-        "description": "The pill floats 10px below the top with a shadow; the notch is a 240×32 black notch at the top centre with icons on both sides when collapsed.",
-        "options": [
-          "Top",
-          "Floating pill",
-          "Notch"
-        ]
-      }
-    },
-    {
-      "page": "appearance",
-      "zh-CN": {
-        "group": "折叠岛屿",
-        "title": "折叠岛屿大小"
+        "group": "收起的岛",
+        "title": "收起的岛大小"
       },
       "en": {
         "group": "Collapsed island",
@@ -970,8 +1476,8 @@
     {
       "page": "appearance",
       "zh-CN": {
-        "group": "折叠岛屿",
-        "title": "收起条宽度模式",
+        "group": "收起的岛",
+        "title": "收起的岛宽度",
         "description": "刘海或任务栏模式下宽度受硬件/任务栏约束，此项暂不生效。",
         "options": [
           "自适应",
@@ -981,7 +1487,7 @@
       },
       "en": {
         "group": "Collapsed island",
-        "title": "Collapsed bar width mode",
+        "title": "Collapsed island width",
         "description": "Disabled in Notch or Taskbar mode where width is constrained.",
         "options": [
           "Auto",
@@ -993,22 +1499,22 @@
     {
       "page": "appearance",
       "zh-CN": {
-        "group": "折叠岛屿",
-        "title": "折叠岛屿宽度",
-        "description": "在随内容变化的宽度上加宽或收窄，最宽到显示器放得下为止。也可以把鼠标移到折叠岛屿的左右边缘，出现提示线后拖动来调。"
+        "group": "收起的岛",
+        "title": "宽度微调",
+        "description": "在随内容变化的宽度上加宽或收窄，最宽到显示器放得下为止。也可以把鼠标移到收起的岛的左右边缘，出现提示线后拖动来调。"
       },
       "en": {
         "group": "Collapsed island",
-        "title": "Collapsed island width",
+        "title": "Width adjustment",
         "description": "Widens or narrows the width that follows the content, up to what your display fits. Or point at the collapsed island's side until a line shows, then drag it."
       }
     },
     {
       "page": "appearance",
       "zh-CN": {
-        "group": "折叠岛屿",
-        "title": "收起条厚度",
-        "description": "调整收起条的基准高度；顶部长条形态下用「紧凑」更不易遮挡应用标题栏。",
+        "group": "收起的岛",
+        "title": "收起的岛厚度",
+        "description": "调整收起的岛的基准高度；顶部长条形态下用「紧凑」更不易遮挡应用标题栏。",
         "options": [
           "紧凑 30px",
           "标准 38px",
@@ -1017,7 +1523,7 @@
       },
       "en": {
         "group": "Collapsed island",
-        "title": "Collapsed bar height",
+        "title": "Collapsed island height",
         "description": "Adjusts the collapsed bar thickness; Compact works well with Top strip to stay clear of title bars.",
         "options": [
           "Compact 30px",
@@ -1029,9 +1535,9 @@
     {
       "page": "appearance",
       "zh-CN": {
-        "group": "折叠岛屿",
+        "group": "收起的岛",
         "title": "边缘拖动调宽",
-        "description": "折叠岛屿左右边缘的提示线什么时候出现。按住 Alt：按住 Alt 再把鼠标移到边缘才出现；长按：在边缘按住不动一会儿就开始调宽；悬停：鼠标移到边缘就出现；关闭：不出现，也不能拖。宽度也能用上面的滑块，或右键折叠岛屿选「调整大小」来调。",
+        "description": "收起的岛左右边缘的提示线什么时候出现。按住 Alt：按住 Alt 再把鼠标移到边缘才出现；长按：在边缘按住不动一会儿就开始调宽；悬停：鼠标移到边缘就出现；关闭：不出现，也不能拖。宽度也能用上面的滑块，或右键收起的岛选「调整大小」来调。",
         "options": [
           "按住 Alt",
           "长按",
@@ -1055,9 +1561,9 @@
     {
       "page": "appearance",
       "zh-CN": {
-        "group": "折叠岛屿",
+        "group": "收起的岛",
         "title": "拖动时显示宽度",
-        "description": "拖折叠岛屿的边缘时，在下方显示「折叠宽度 +N」和档位名。"
+        "description": "拖收起的岛的边缘时，在下方显示「宽度 +N」和档位名。"
       },
       "en": {
         "group": "Collapsed island",
@@ -1069,23 +1575,23 @@
     {
       "page": "appearance",
       "zh-CN": {
-        "group": "展开面板",
+        "group": "展开的面板",
         "title": "展开面板大小"
       },
       "en": {
-        "group": "Open panel",
+        "group": "Expanded panel",
         "title": "Expanded panel scale"
       }
     },
     {
       "page": "appearance",
       "zh-CN": {
-        "group": "展开面板",
+        "group": "展开的面板",
         "title": "面板宽度",
         "description": "所有页面默认都用这个宽度和基础高度（AI Agent、剪贴板、待办、日历及部分官方插件页会在此高度上按内容默认更高）。首页也跟着变：组件固定两行，面板更宽时多显示几列，窄到放不下 6 列时组件整体缩小。在岛上改过尺寸的页面记着自己的尺寸，不跟这两项，见下面。"
       },
       "en": {
-        "group": "Open panel",
+        "group": "Expanded panel",
         "title": "Panel width",
         "description": "Pages use this width and base height by default (AI Agent, Clipboard, To-do, Calendar and some official plugin pages open taller by default relative to this height). The Home page follows too: two rows of widgets, more columns when the panel is wider, and smaller widgets when it is too narrow for 6 columns. Pages resized on the island keep their own size instead, listed below."
       }
@@ -1093,23 +1599,23 @@
     {
       "page": "appearance",
       "zh-CN": {
-        "group": "展开面板",
+        "group": "展开的面板",
         "title": "面板高度"
       },
       "en": {
-        "group": "Open panel",
+        "group": "Expanded panel",
         "title": "Panel height"
       }
     },
     {
       "page": "appearance",
       "zh-CN": {
-        "group": "展开面板",
+        "group": "展开的面板",
         "title": "各页面的尺寸",
         "description": "在岛上改过尺寸的页面记着自己的尺寸，不跟上面的面板宽度和高度，都列在下面；恢复后回到默认。没有列出页面时，所有页面都用默认尺寸。"
       },
       "en": {
-        "group": "Open panel",
+        "group": "Expanded panel",
         "title": "Page sizes",
         "description": "Pages resized on the island keep their own size, ignoring the panel width and height above, and are listed below; reset them to go back to the defaults. With none listed, every page uses the defaults."
       }
@@ -1142,446 +1648,10 @@
       "since": "0.3.16-beta.12"
     },
     {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "岛的形态与排布",
-        "title": "岛的形态",
-        "description": "药丸离顶 10px，带投影；刘海是顶部正中 240×32 的黑色刘海，折叠时两边放图标。",
-        "options": [
-          "贴顶",
-          "悬空药丸",
-          "刘海"
-        ]
-      },
-      "en": {
-        "group": "Island shape & arrangement",
-        "title": "Island form",
-        "description": "The pill floats 10px below the top with a shadow; the notch is a 240×32 black notch at the top centre with icons on both sides when collapsed.",
-        "options": [
-          "Top",
-          "Floating pill",
-          "Notch"
-        ]
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "岛的形态与排布",
-        "title": "两侧内容对齐",
-        "description": "刘海挡住了正中间，项目分在刘海两侧。贴紧刘海：两侧都挨着刘海，左右对称；靠外：两侧各自贴着岛的外边；各自居中：在每一侧的空位里居中。",
-        "options": [
-          "贴紧刘海",
-          "靠外",
-          "各自居中"
-        ]
-      },
-      "en": {
-        "group": "Island shape & arrangement",
-        "title": "Align items beside the notch",
-        "description": "The notch covers the middle, so items sit on its two sides. Hug the notch: both sides sit against it, mirrored. Outer edges: each side sits against the island's edge. Centered: each side is centered in its own space.",
-        "options": [
-          "Hug the notch",
-          "Outer edges",
-          "Centered"
-        ]
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "岛的形态与排布",
-        "title": "想让项目在正中间",
-        "description": "刘海挡住了正中间，「中间」的项目会排在刘海右边最前。把岛放到菜单栏下方，时钟这类项目就能在屏幕正中。"
-      },
-      "en": {
-        "group": "Island shape & arrangement",
-        "title": "Put items in the middle",
-        "description": "The notch covers the middle, so Middle items go first on its right. Move the island below the menu bar and items such as the clock sit in the centre of the screen."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "尺寸与细节",
-        "title": "显示右侧快速收起圆点",
-        "description": "没有会话数时在收起条最右侧显示贴边收起小圆点。关掉后，仅保留中间项目时左右完全对称。"
-      },
-      "en": {
-        "group": "Size & details",
-        "title": "Show right-side quick tuck dot",
-        "description": "Shows the small edge-tuck dot on the far right when no session count is shown. Turning it off keeps pure centered layouts visually symmetrical."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "中心图案",
-        "description": "收起的岛上没有文字时，在中间显示一个小动画（只有剩余待办数时排在待办数前面）；显示 Agent 标题时，宠物或水母站在标题前代替 Agent 图标。关掉这一节的开关可停用。"
-      },
-      "en": {
-        "group": "",
-        "title": "Center pattern",
-        "description": "When the collapsed island shows no text, a small animation sits in its middle (ahead of an idle to-do count when that is all there is); while an agent title shows, the pet or the jellyfish stands before it in place of the agent icon. Switch this group off to turn it off."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "图案"
-      },
-      "en": {
-        "group": "",
-        "title": "Pattern"
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "宠物",
-        "description": "图案选「宠物」时显示哪一只，默认小八（xiaoba）。宠物包（pet.json + spritesheet）放在 ~/.codex/pets 或应用数据目录的 pets 文件夹里；找不到时显示眼睛。"
-      },
-      "en": {
-        "group": "",
-        "title": "Pet",
-        "description": "Which pet the Pet pattern shows; xiaoba by default. Pet packs (pet.json + spritesheet) go in ~/.codex/pets or the pets folder of the app data directory; without one the eyes show."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "大小（像素）",
-        "description": "图案的高度，默认 24，和收起条上的环一样高；水母量的是整只的高度，宠物比它高 4。"
-      },
-      "en": {
-        "group": "",
-        "title": "Size (px)",
-        "description": "How tall the pattern is; 24 by default, as tall as the rings on the collapsed bar. For the jellyfish it is the whole body; a pet is 4 taller."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "空闲时显示剩余待办数"
-      },
-      "en": {
-        "group": "",
-        "title": "Show todo count when idle"
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "样式",
-        "description": "收起条上浮屿标志的样子。水母：和条上的环一样高，平时米白、偶尔游一下眨眨眼；开着 Agent 时，运行变蓝划水，等你确认变黄跳动，失败或可能中断变红皱眉，跑完变绿笑一下。圆点：极简的小圆点，开着 Agent 时按状态变色。Agent 页会话列表每行的状态灯也用这个样子。"
-      },
-      "en": {
-        "group": "",
-        "title": "Style",
-        "description": "How the Fuyu mark looks on the collapsed bar. Jellyfish: as tall as the rings on the bar, cream with a swim and a blink now and then; with Agent on it turns blue and paddles while running, yellow and hops while waiting for you, red and frowns when failed or possibly stopped, and green with a smile when done. Dot: a minimal dot that takes the state colour with Agent on. The status light on each row of the Agent session list follows this too."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "水母画风",
-        "description": "水母出现的地方一起换：收起条、中心图案、首页页签、Agent 空页面和今日小组件。像素画风一格一格地动，并按屏幕像素对齐，系统缩放是 125%、175% 时会比矢量的小一圈。鼠标停在卡片上可以看各个状态的样子。Mac 菜单栏上的图标也跟着换成像素的；应用图标和 Windows 托盘图标不变。"
-      },
-      "en": {
-        "group": "",
-        "title": "Jellyfish look",
-        "description": "Changes the jellyfish everywhere it appears: the collapsed bar, the centre pattern, the Home tab, the empty Agent page and the Today widget. The pixel looks move one square at a time and line up with screen pixels, so at 125% or 175% display scaling they come out a little smaller than the smooth one. Rest the pointer on a card to see each state. On a Mac the menu bar icon turns into pixels too; the app icon and the Windows tray icon stay the same."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "深夜打瞌睡",
-        "description": "晚上 11 点到早上 6 点，没有 Agent 在运行、也没有刚结束的会话时，收起条上的水母闭眼睡觉；有会话开始运行或等你处理时马上醒。"
-      },
-      "en": {
-        "group": "",
-        "title": "Doze at night",
-        "description": "Between 11 pm and 6 am, while no agent is running and none has just finished, the jellyfish on the collapsed bar closes its eyes and sleeps. It wakes as soon as a session starts running or needs you."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "时间格式",
-        "description": "控制收起条内置时钟使用 24 小时制、12 小时制或跟随系统。",
-        "options": [
-          "跟随系统",
-          "24 小时",
-          "12 小时"
-        ]
-      },
-      "en": {
-        "group": "",
-        "title": "Time format",
-        "description": "Choose 24-hour, 12-hour or system format for the built-in bar clock.",
-        "options": [
-          "System",
-          "24-hour",
-          "12-hour"
-        ]
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "显示秒",
-        "description": "关掉时每整分钟刷新一次，更省电。"
-      },
-      "en": {
-        "group": "",
-        "title": "Show seconds",
-        "description": "When off, updates only on the minute to save power."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "附带日期",
-        "description": "在时间左侧附带显示月日或星期。",
-        "options": [
-          "不显示",
-          "月/日",
-          "星期",
-          "月/日 星期"
-        ]
-      },
-      "en": {
-        "group": "",
-        "title": "Show date",
-        "description": "Optionally show the date or weekday before the time.",
-        "options": [
-          "Off",
-          "MM/DD",
-          "Weekday",
-          "Date & weekday"
-        ]
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "点击时钟",
-        "description": "点收起条上的时钟时打开日历页，或与点小岛空白处一致。",
-        "options": [
-          "打开日历",
-          "展开岛屿"
-        ]
-      },
-      "en": {
-        "group": "",
-        "title": "On click",
-        "description": "Open Calendar when clicking the clock, or expand the island as usual.",
-        "options": [
-          "Open calendar",
-          "Expand island"
-        ]
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "Claude Code"
-      },
-      "en": {
-        "group": "",
-        "title": "Claude Code"
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "Codex",
-        "description": "读本机 Codex 会话记录里的额度（CODEX_HOME 或 ~/.codex 下的 sessions），不联网。Codex 跑过一轮后才有数据。"
-      },
-      "en": {
-        "group": "",
-        "title": "Codex",
-        "description": "Reads the limits in Codex's session logs on this computer (sessions under CODEX_HOME or ~/.codex), with no network access. Numbers appear after Codex has run a turn."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "Antigravity",
-        "description": "优先查询本机运行中的 Antigravity 本地服务，未运行时只读 ~/.gemini 下的登录令牌向 Cloud Code 查询 Gemini 与 Claude / GPT 的 5 小时和每周额度。这是未公开的内部接口，随版本可能失效（失效时提示「接口失效」）。"
-      },
-      "en": {
-        "group": "",
-        "title": "Antigravity",
-        "description": "Queries the running local Antigravity server first, or falls back to ~/.gemini login tokens (read-only) to ask Cloud Code for Gemini and Claude / GPT 5-hour and weekly limits. Uses undocumented internal endpoints that may break across updates (reported as \"Endpoint changed\")."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "GLM",
-        "description": "每分钟最多一次直连 GLM Coding Plan 的用量接口，查询 5 小时、每周和 MCP 月度额度。手填的 Key 按下面选的平台查：智谱查 open.bigmodel.cn，Z.ai 查 api.z.ai。Claude Code 已配好 GLM（settings.json 里的 ANTHROPIC_BASE_URL 指向 bigmodel 或 z.ai）就直接用它的 Key、按那个地址选平台，不用手填；手动保存的 Key 优先，存在Windows 凭据管理器里。Key 只发给所选平台，不回到界面。"
-      },
-      "en": {
-        "group": "",
-        "title": "GLM",
-        "description": "Asks the GLM Coding Plan usage endpoint directly, at most once a minute, for the 5-hour, weekly and monthly MCP limits. A key saved below is checked on the platform you pick: open.bigmodel.cn for Zhipu, api.z.ai for Z.ai. If Claude Code already runs on GLM (ANTHROPIC_BASE_URL in its settings.json points to bigmodel or z.ai), its key is used on that host and you don't need to paste one; a key saved below wins and lives in the Windows Credential Manager. The key goes to the chosen platform only and never back to the window."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "Kimi",
-        "description": "每分钟最多一次直连 api.kimi.com 查询 5 小时、每周或本月额度。Claude Code 已配好 Kimi（settings.json 里的 ANTHROPIC_BASE_URL 指向 kimi.com 或 moonshot.cn）就直接用它的 Key，不用手填；手动保存的 Key 优先，存在Windows 凭据管理器里。Key 只发给 Kimi，不回到界面。"
-      },
-      "en": {
-        "group": "",
-        "title": "Kimi",
-        "description": "Asks api.kimi.com directly, at most once a minute, for the 5-hour, weekly or monthly limits. If Claude Code already runs on Kimi (ANTHROPIC_BASE_URL in its settings.json points to kimi.com or moonshot.cn), its key is used and you don't need to paste one; a key saved below wins and lives in the Windows Credential Manager. The key goes to Kimi only and never back to the window."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "Cursor",
-        "description": "只读本机 Cursor 保存的登录（state.vscdb，不刷新、不改写；macOS 上登录是加密的，第一次会弹窗请你允许读取钥匙串里的「Cursor Safe Storage」），最多每 5 分钟一次直连 api2.cursor.sh 查询本计费周期已用的比例（内环本月）。这是未公开的内部接口，随版本可能失效。没装 Cursor、没登录或查不到时不显示这个环。"
-      },
-      "en": {
-        "group": "",
-        "title": "Cursor",
-        "description": "Reads the login Cursor saved on this computer (state.vscdb, read-only, never refreshed or rewritten; on macOS the login is encrypted, so the first time macOS asks you to allow reading “Cursor Safe Storage” from the Keychain) and asks api2.cursor.sh directly, at most every 5 minutes, how much of this billing cycle is used (inner ring: this month). Uses an undocumented internal endpoint that may break across updates. The ring stays hidden when Cursor isn't installed, isn't signed in or has no usage."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "WorkBuddy",
-        "description": "只读本机 ~/.workbuddy 与 ~/.workbuddy-ai 会话记录中的积分消耗（不联网、不进圆环），在用量环悬停卡片中显示今日、近 7 天与累计已用积分，以及 WorkBuddy 本地记下的套餐（如体验版）。剩余额度要登录态联网才查得到，浮屿不读，请在 WorkBuddy 里看。"
-      },
-      "en": {
-        "group": "",
-        "title": "WorkBuddy",
-        "description": "Reads credit consumption from local ~/.workbuddy and ~/.workbuddy-ai session logs (offline, not shown as a ring) and lists today's, 7-day and total credits in the hover card, plus the plan WorkBuddy saved locally (such as Free trial). Remaining credits need WorkBuddy's signed-in session, so Fuyu does not read them; check them in WorkBuddy."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "DeepSeek Harness",
-        "description": "只读本机 DeepSeek Harness 的 .credentials.yaml（仅在官方默认路由下生效，凭据只在内存中使用，不进圆环），每分钟最多一次查询官方账户或 API 余额并在悬停卡片中显示。"
-      },
-      "en": {
-        "group": "",
-        "title": "DeepSeek Harness",
-        "description": "Reads DeepSeek Harness's local .credentials.yaml (official default routes only; credentials stay in Rust memory, not shown as a ring) to query the official wallet balance at most once a minute for the hover card."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "环和悬停卡片显示",
-        "options": [
-          "已用",
-          "剩余"
-        ]
-      },
-      "en": {
-        "group": "",
-        "title": "Rings and card show",
-        "options": [
-          "Used",
-          "Left"
-        ]
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "收起条电池显示",
-        "description": "选择在收起条电池芯片上显示电量百分比还是剩余/充满时间（读不到估时时自动退回百分比）。",
-        "options": [
-          "电量百分比",
-          "剩余 / 充满时间"
-        ]
-      },
-      "en": {
-        "group": "",
-        "title": "Collapsed battery display",
-        "description": "Show either battery percentage or remaining / charge time in the collapsed chip (falls back to percentage when unavailable).",
-        "options": [
-          "Percentage",
-          "Time left"
-        ]
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "显示电量曲线",
-        "description": "在中等尺寸电池组件底部显示最近一段时间的电量变化曲线，可悬停或用方向键查看采样点。"
-      },
-      "en": {
-        "group": "",
-        "title": "Show battery curve",
-        "description": "Display recent battery history at the bottom of the medium battery widget; hover or use arrow keys to inspect samples."
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "",
-        "title": "显示会话数",
-        "description": "分段环中间和状态条前面的数字。关掉后只看颜色比例；像素格和信号格本来就不写数字。"
-      },
-      "en": {
-        "group": "",
-        "title": "Show the count",
-        "description": "The number in the segmented ring and before the state bar. Off, only the colours' shares show; the pixel grid and signal bars have no number anyway."
-      }
-    },
-    {
-      "page": "islandPanel",
-      "zh-CN": {
-        "group": "页签名称与图标 · 首页",
-        "title": "名称",
-        "description": "这一页在页签、侧边翼和「更多」菜单里叫什么，最多 16 个字；留空用默认的「首页」"
-      },
-      "en": {
-        "group": "Tab name and icon · Home",
-        "title": "Name",
-        "description": "What this page is called on its tab, in the side docks and in the More menu. Up to 16 characters; leave it empty for the default \"Home\""
-      },
-      "since": "0.3.15-beta.1"
-    },
-    {
       "page": "islandDisplay",
       "zh-CN": {
         "group": "显示内容",
-        "title": "显示折叠岛屿文字"
+        "title": "在收起的岛上显示文字"
       },
       "en": {
         "group": "Display",
@@ -1840,30 +1910,6 @@
       }
     },
     {
-      "page": "sideDocks",
-      "zh-CN": {
-        "group": "屏幕左右侧边翼",
-        "title": "右侧翼",
-        "description": "把待办、剪贴板、文件中转等纵长列表拖到屏幕左侧或右侧独立展开，顶部主岛只留轻感知项。拖进未开启的一侧会自动启用它。"
-      },
-      "en": {
-        "group": "Screen side docks",
-        "title": "Right dock",
-        "description": "Drag tall list pages such as Todos, Clipboard, and File shelf to the left or right screen edge so the top island stays clean. Dropping onto a disabled side enables it automatically."
-      }
-    },
-    {
-      "page": "sideDocks",
-      "zh-CN": {
-        "group": "屏幕左右侧边翼",
-        "title": "左侧翼"
-      },
-      "en": {
-        "group": "Screen side docks",
-        "title": "Left dock"
-      }
-    },
-    {
       "page": "behavior",
       "zh-CN": {
         "group": "展开",
@@ -2065,7 +2111,7 @@
       "zh-CN": {
         "group": "开合动画",
         "title": "新通知光效",
-        "description": "新通知到达时，折叠的岛边缘按来源颜色描边闪两下，上下边扫过一道光波纹。通知上的按钮优先响应点击、不会误展开岛（操作防误触），这一项一直开着，不受这个开关影响"
+        "description": "新通知到达时，收起的岛边缘按来源颜色描边闪两下，上下边扫过一道光波纹。通知上的按钮优先响应点击、不会误展开岛（操作防误触），这一项一直开着，不受这个开关影响"
       },
       "en": {
         "group": "Open and close",
@@ -2155,112 +2201,6 @@
         "title": "Follow direction",
         "description": "Later pages come in from the far side, earlier ones from the near side, and ripples start where you clicked; off, everything starts from the middle"
       }
-    },
-    {
-      "page": "behavior",
-      "zh-CN": {
-        "group": "全屏和游戏",
-        "title": "游戏勿扰",
-        "description": "不悬停展开，不抢键盘焦点，不弹消息预览，已展开的面板会收起。消息照常接收。"
-      },
-      "en": {
-        "group": "Full screen and games",
-        "title": "Do not disturb in games",
-        "description": "No opening on hover, no taking the keyboard focus, no message pop-ups, and an open panel closes. Messages still arrive."
-      }
-    },
-    {
-      "page": "behavior",
-      "zh-CN": {
-        "group": "全屏和游戏",
-        "title": "游戏时贴边隐藏",
-        "description": "全屏程序占住岛所在的屏幕时贴到顶部，退出后自动露出。"
-      },
-      "en": {
-        "group": "Full screen and games",
-        "title": "Tuck away during games",
-        "description": "Tucks to the top edge while a full-screen app fills the island's screen, and slides back out afterwards."
-      }
-    },
-    {
-      "page": "behavior",
-      "zh-CN": {
-        "group": "窗口自动贴边",
-        "title": "前台窗口最大化时自动贴边",
-        "description": "岛所在屏幕的前台窗口最大化时贴到顶部，取消最大化或切离后恢复。"
-      },
-      "en": {
-        "group": "Window auto-tuck",
-        "title": "Tuck when the front window is maximized",
-        "description": "Tucks to the top edge while the foreground window on the island's screen is maximized, and restores afterwards."
-      },
-      "since": "0.3.16-beta.12"
-    },
-    {
-      "page": "behavior",
-      "zh-CN": {
-        "group": "窗口自动贴边",
-        "title": "浏览器在前台时自动贴边",
-        "description": "浏览器窗口位于岛所在屏幕前台时贴到顶部，切离后恢复。"
-      },
-      "en": {
-        "group": "Window auto-tuck",
-        "title": "Tuck while a browser is in front",
-        "description": "Tucks to the top edge while a browser is active on the island's screen, and restores when you switch away."
-      },
-      "since": "0.3.16-beta.12"
-    },
-    {
-      "page": "behavior",
-      "zh-CN": {
-        "group": "按应用",
-        "title": "最近用过的应用",
-        "description": "点一下加进名单。只列浮屿开着时切到过前台的应用。"
-      },
-      "en": {
-        "group": "By app",
-        "title": "Recently used apps",
-        "description": "Click one to add it. Only apps you switched to while Fuyu was running show up."
-      },
-      "since": "0.3.16-beta.8"
-    },
-    {
-      "page": "behavior",
-      "zh-CN": {
-        "group": "按应用",
-        "title": "手动添加",
-        "description": "输入任务管理器「详细信息」里的进程名，比如 cs2.exe，回车加入。"
-      },
-      "en": {
-        "group": "By app",
-        "title": "Add by name",
-        "description": "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter."
-      },
-      "since": "0.3.16-beta.8"
-    },
-    {
-      "page": "behavior",
-      "zh-CN": {
-        "group": "省电",
-        "title": "省电模式",
-        "description": "收起时放慢天气、电池与插件后台刷新，悬停或展开立刻恢复。",
-        "options": [
-          "正常",
-          "智能",
-          "省电"
-        ]
-      },
-      "en": {
-        "group": "Power",
-        "title": "Power mode",
-        "description": "Slow down weather, battery, and plugin refreshes while collapsed; resume on hover or expand.",
-        "options": [
-          "Normal",
-          "Smart",
-          "Power saver"
-        ]
-      },
-      "since": "0.3.16-beta.9"
     },
     {
       "page": "behaviorTuck",
@@ -2448,6 +2388,1487 @@
           "Tray",
           "Tuck to edge"
         ]
+      }
+    },
+    {
+      "page": "behaviorPower",
+      "zh-CN": {
+        "group": "全屏和游戏",
+        "title": "游戏勿扰",
+        "description": "不悬停展开，不抢键盘焦点，不弹消息预览，已展开的面板会收起。消息照常接收。"
+      },
+      "en": {
+        "group": "Full screen and games",
+        "title": "Do not disturb in games",
+        "description": "No opening on hover, no taking the keyboard focus, no message pop-ups, and an open panel closes. Messages still arrive."
+      }
+    },
+    {
+      "page": "behaviorPower",
+      "zh-CN": {
+        "group": "全屏和游戏",
+        "title": "游戏时贴边隐藏",
+        "description": "全屏程序占住岛所在的屏幕时贴到顶部，退出后自动露出。"
+      },
+      "en": {
+        "group": "Full screen and games",
+        "title": "Tuck away during games",
+        "description": "Tucks to the top edge while a full-screen app fills the island's screen, and slides back out afterwards."
+      }
+    },
+    {
+      "page": "behaviorPower",
+      "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "前台窗口最大化时自动贴边",
+        "description": "岛所在屏幕的前台窗口最大化时贴到顶部，取消最大化或切离后恢复。"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck when the front window is maximized",
+        "description": "Tucks to the top edge while the foreground window on the island's screen is maximized, and restores afterwards."
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "behaviorPower",
+      "zh-CN": {
+        "group": "窗口自动贴边",
+        "title": "浏览器在前台时自动贴边",
+        "description": "浏览器窗口位于岛所在屏幕前台时贴到顶部，切离后恢复。"
+      },
+      "en": {
+        "group": "Window auto-tuck",
+        "title": "Tuck while a browser is in front",
+        "description": "Tucks to the top edge while a browser is active on the island's screen, and restores when you switch away."
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "behaviorPower",
+      "zh-CN": {
+        "group": "按应用",
+        "title": "最近用过的应用",
+        "description": "点一下加进名单。只列浮屿开着时切到过前台的应用。"
+      },
+      "en": {
+        "group": "By app",
+        "title": "Recently used apps",
+        "description": "Click one to add it. Only apps you switched to while Fuyu was running show up."
+      },
+      "since": "0.3.16-beta.8"
+    },
+    {
+      "page": "behaviorPower",
+      "zh-CN": {
+        "group": "按应用",
+        "title": "手动添加",
+        "description": "输入任务管理器「详细信息」里的进程名，比如 cs2.exe，回车加入。"
+      },
+      "en": {
+        "group": "By app",
+        "title": "Add by name",
+        "description": "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter."
+      },
+      "since": "0.3.16-beta.8"
+    },
+    {
+      "page": "behaviorPower",
+      "zh-CN": {
+        "group": "省电",
+        "title": "省电模式",
+        "description": "收起时放慢天气、电池与插件后台刷新，悬停或展开立刻恢复。",
+        "options": [
+          "正常",
+          "智能",
+          "省电"
+        ]
+      },
+      "en": {
+        "group": "Power",
+        "title": "Power mode",
+        "description": "Slow down weather, battery, and plugin refreshes while collapsed; resume on hover or expand.",
+        "options": [
+          "Normal",
+          "Smart",
+          "Power saver"
+        ]
+      },
+      "since": "0.3.16-beta.9"
+    },
+    {
+      "page": "sideDocks",
+      "zh-CN": {
+        "group": "在屏幕两侧放一块面板",
+        "title": "左侧"
+      },
+      "en": {
+        "group": "A panel at each side of the screen",
+        "title": "Left side"
+      }
+    },
+    {
+      "page": "sideDocks",
+      "zh-CN": {
+        "group": "在屏幕两侧放一块面板",
+        "title": "右侧"
+      },
+      "en": {
+        "group": "A panel at each side of the screen",
+        "title": "Right side"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "停留多久",
+        "title": "等你确认的通知"
+      },
+      "en": {
+        "group": "How long notices stay",
+        "title": "Approval requests"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "停留多久",
+        "title": "没处理时再提醒",
+        "description": "等你确认或回答的会话过了这么久还在等，再弹一次并再响一次；每次等待只补一次"
+      },
+      "en": {
+        "group": "How long notices stay",
+        "title": "Remind again",
+        "description": "If a session is still waiting for your approval or answer this long, pop up and sound once more; once per wait"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "停留多久",
+        "title": "等你回复的通知",
+        "description": "看过 = 悬停过它，或切到了那个窗口"
+      },
+      "en": {
+        "group": "How long notices stay",
+        "title": "Your-turn notices",
+        "description": "Seen means you hovered it or switched to that window"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "停留多久",
+        "title": "完成的通知停留"
+      },
+      "en": {
+        "group": "How long notices stay",
+        "title": "Finished notices stay"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "停留多久",
+        "title": "出错的通知"
+      },
+      "en": {
+        "group": "How long notices stay",
+        "title": "Failure notices"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "停留多久",
+        "title": "鼠标移开后再停留",
+        "description": "指针滑出通知边缘后的缓冲时长，移回即可继续阅读"
+      },
+      "en": {
+        "group": "How long notices stay",
+        "title": "Stay after pointer leaves",
+        "description": "Grace window after the pointer leaves the notice; move back in to keep reading"
+      },
+      "since": "0.3.17-beta.1"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "通知样式"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Notice style"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "Mac 刘海时"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "With a Mac notch"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "通知弹窗宽度",
+        "description": "决定普通通知的默认宽度；也可直接拖拽通知边缘调整"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Notice width",
+        "description": "Default width for agent notices; you can also drag the edges directly"
+      },
+      "since": "0.3.17-beta.1"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "通知最大高度",
+        "description": "「自动」按行数和悬停状态自适应；设为具体像素后长回复可展开至该高度"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Maximum notice height",
+        "description": "\"Auto\" follows line limits and hover state; a custom height lets long replies fill up to it"
+      },
+      "since": "0.3.17-beta.1"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "消息正文最多显示",
+        "description": "超出在卡片里滚动；「随内容长高」到岛的最大高度为止",
+        "options": [
+          "4 行",
+          "6 行",
+          "8 行",
+          "12 行",
+          "随内容长高"
+        ]
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Message shows up to",
+        "description": "Longer messages scroll inside the card; \"Fit content\" grows up to the island's maximum height",
+        "options": [
+          "4 lines",
+          "6 lines",
+          "8 lines",
+          "12 lines",
+          "Fit content"
+        ]
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "悬停时展开至",
+        "description": "鼠标放上通知后自动拉高消息区域，方便直接通读长回复",
+        "options": [
+          "12 行",
+          "16 行",
+          "24 行",
+          "36 行",
+          "随高度展开"
+        ]
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Expand on hover to",
+        "description": "Automatically expands the message area while the pointer rests on the notice",
+        "options": [
+          "12 lines",
+          "16 lines",
+          "24 lines",
+          "36 lines",
+          "Fill height"
+        ]
+      },
+      "since": "0.3.17-beta.1"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "运行中的命令最多显示",
+        "options": [
+          "1 行",
+          "2 行",
+          "3 行",
+          "5 行"
+        ]
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Running command shows up to",
+        "options": [
+          "1 line",
+          "2 lines",
+          "3 lines",
+          "5 lines"
+        ]
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "消息按 Markdown 显示",
+        "description": "列表、代码块和行内代码；关掉显示纯文字"
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Show messages as Markdown",
+        "description": "Lists, code blocks and inline code; off shows plain text"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "模型、用时、「你：」",
+        "options": [
+          "只在悬停卡片里",
+          "通知里也显示"
+        ]
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Model, time and \"You:\"",
+        "options": [
+          "Hover card only",
+          "In the notice too"
+        ]
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的样子",
+        "title": "滚动条",
+        "options": [
+          "滚动时出现",
+          "一直显示"
+        ]
+      },
+      "en": {
+        "group": "Notice look",
+        "title": "Scroll bar",
+        "options": [
+          "While scrolling",
+          "Always"
+        ]
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "鼠标停在岛上时暂停倒计时",
+        "description": "阅读或滚动长回复时自动保活，避免看到一半收起"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Pause the countdown while the pointer is on the island",
+        "description": "Keeps the notice open while you read or scroll a long reply"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "悬停保活最长时长",
+        "description": "无滚动或操作时的兜底上限；滚动或选字会自动续期"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Max idle hover hold",
+        "description": "Safety cap when idle; scrolling or selecting text refreshes the hold automatically"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "点通知",
+        "description": "另一个去处放在右上角的小按钮",
+        "options": [
+          "切到会话所在的窗口",
+          "打开 Agent 页"
+        ]
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Clicking a notice",
+        "description": "Switch to the session's window or open the Agent page; the other one is the small button at the top right",
+        "options": [
+          "Session window",
+          "Agent page"
+        ]
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "多个会话同时来",
+        "description": "悬停都能展开成列表"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Several sessions at once",
+        "description": "Stacked shows the edges of the ones behind; hovering always expands them into a list"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "允许拖拽通知边缘调整大小",
+        "description": "通知弹出时可拖左右边拉宽、拖底边拉高，双击边缘复位"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Allow dragging notice edges to resize",
+        "description": "Drag left, right or bottom edges to resize an open notice; double-click an edge to reset"
+      },
+      "since": "0.3.17-beta.1"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "记住调整后的通知尺寸",
+        "description": "关闭后仅本次通知生效，下次通知恢复默认尺寸"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Remember resized notice size",
+        "description": "When off, resizing only applies to the current notice"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "在 Agent 页顶部保留最近通知",
+        "description": "通知自动收起后可一键回看刚才的回复，不必再去列表里翻找"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Keep recent notices at the top of the Agent page",
+        "description": "Reopen a recently dismissed notice with one click instead of hunting through the list"
+      },
+      "since": "0.3.17-beta.1"
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "最多保留最近通知",
+        "options": [
+          "3 条",
+          "5 条",
+          "10 条"
+        ]
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Recent notices to keep",
+        "options": [
+          "3",
+          "5",
+          "10"
+        ]
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "审批按钮",
+        "title": "按钮顺序",
+        "options": [
+          "拒绝 · 到终端 · 允许",
+          "允许 · 到终端 · 拒绝"
+        ]
+      },
+      "en": {
+        "group": "Approval buttons",
+        "title": "Button order",
+        "options": [
+          "Deny · Terminal · Allow",
+          "Allow · Terminal · Deny"
+        ]
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "审批按钮",
+        "title": "按钮上显示快捷键",
+        "description": "窄岛上会自动隐藏"
+      },
+      "en": {
+        "group": "Approval buttons",
+        "title": "Show shortcuts on buttons",
+        "description": "Hidden automatically on a narrow island"
+      }
+    },
+    {
+      "page": "sounds",
+      "zh-CN": {
+        "group": "音效",
+        "title": "AI Agent 音效",
+        "description": "Agent 开始、完成、出错或等你处理时播放提示音。"
+      },
+      "en": {
+        "group": "Sounds",
+        "title": "AI agent sounds",
+        "description": "Plays a sound when an agent starts, finishes, fails or needs you."
+      }
+    },
+    {
+      "page": "sounds",
+      "zh-CN": {
+        "group": "音效",
+        "title": "音量"
+      },
+      "en": {
+        "group": "Sounds",
+        "title": "Volume"
+      }
+    },
+    {
+      "page": "sounds",
+      "zh-CN": {
+        "group": "音效",
+        "title": "使用的音效"
+      },
+      "en": {
+        "group": "Sounds",
+        "title": "Sounds to use"
+      }
+    },
+    {
+      "page": "sounds",
+      "zh-CN": {
+        "group": "音效",
+        "title": "每件事响不响"
+      },
+      "en": {
+        "group": "Sounds",
+        "title": "Which events play a sound"
+      }
+    },
+    {
+      "page": "sounds",
+      "zh-CN": {
+        "group": "什么时候不响",
+        "title": "会话的窗口在前台时不响",
+        "description": "你已经在看这个终端或编辑器时不再提醒。会话开始和发出消息不受影响。"
+      },
+      "en": {
+        "group": "When to stay quiet",
+        "title": "Quiet while the session's window is in front",
+        "description": "No sound when you are already looking at that terminal or editor. Session starts and sent prompts still play."
+      }
+    },
+    {
+      "page": "sounds",
+      "zh-CN": {
+        "group": "什么时候不响",
+        "title": "静音时段",
+        "description": "这段时间里不播放任何音效；结束时间早于开始时间就跨过午夜。"
+      },
+      "en": {
+        "group": "When to stay quiet",
+        "title": "Quiet hours",
+        "description": "No sounds at all in this time; an end before the start runs past midnight."
+      }
+    },
+    {
+      "page": "sounds",
+      "zh-CN": {
+        "group": "什么时候不响",
+        "title": "时段"
+      },
+      "en": {
+        "group": "When to stay quiet",
+        "title": "Hours"
+      }
+    },
+    {
+      "page": "sounds",
+      "zh-CN": {
+        "group": "音效包",
+        "title": "导入音效包"
+      },
+      "en": {
+        "group": "Sound packs",
+        "title": "Import a sound pack"
+      }
+    },
+    {
+      "page": "agentPush",
+      "zh-CN": {
+        "group": "手机推送",
+        "title": "推送到手机",
+        "description": "Agent 等你、完成或出错时推到手机：iPhone 上的 Bark，或 cc-connect 在 Telegram、Discord、飞书上的机器人"
+      },
+      "en": {
+        "group": "Phone push",
+        "title": "Push to your phone",
+        "description": "When an agent needs you, finishes or fails, push it to your phone: Bark on an iPhone, or cc-connect's bot on Telegram, Discord or Feishu"
+      }
+    },
+    {
+      "page": "agentPush",
+      "zh-CN": {
+        "group": "手机推送",
+        "title": "推送通道",
+        "options": [
+          "Bark",
+          "cc-connect 机器人"
+        ]
+      },
+      "en": {
+        "group": "Phone push",
+        "title": "Channel",
+        "options": [
+          "Bark",
+          "cc-connect bot"
+        ]
+      }
+    },
+    {
+      "page": "agentPush",
+      "zh-CN": {
+        "group": "手机推送",
+        "title": "服务器地址",
+        "description": "留空用 Bark 官方服务器；自建 bark-server 时填它的地址"
+      },
+      "en": {
+        "group": "Phone push",
+        "title": "Server",
+        "description": "Leave empty for Bark's own server; for a self-hosted bark-server, enter its address"
+      }
+    },
+    {
+      "page": "agentPush",
+      "zh-CN": {
+        "group": "手机推送",
+        "title": "设备 Key",
+        "description": "在 Bark 里复制推送地址粘贴进来，或只粘贴其中那串字母数字"
+      },
+      "en": {
+        "group": "Phone push",
+        "title": "Device key",
+        "description": "Copy the push URL in Bark and paste it here, or just the letters and digits in it"
+      }
+    },
+    {
+      "page": "agentPush",
+      "zh-CN": {
+        "group": "手机推送",
+        "title": "推哪些事"
+      },
+      "en": {
+        "group": "Phone push",
+        "title": "Which events are pushed"
+      }
+    },
+    {
+      "page": "agentPush",
+      "zh-CN": {
+        "group": "手机推送",
+        "title": "什么时候推",
+        "description": "锁屏立即推；没锁屏时没有键盘鼠标操作满这么久才推。离开前在电脑上看过的不再推，坐在电脑前时不打扰手机"
+      },
+      "en": {
+        "group": "Phone push",
+        "title": "When to push",
+        "description": "At once when the screen is locked; otherwise after this long without keyboard or mouse. What you looked at on the computer before leaving is not pushed, so the phone stays quiet while you sit there"
+      }
+    },
+    {
+      "page": "agentPush",
+      "zh-CN": {
+        "group": "手机推送",
+        "title": "发送测试"
+      },
+      "en": {
+        "group": "Phone push",
+        "title": "Send a test"
+      }
+    },
+    {
+      "page": "agentPush",
+      "zh-CN": {
+        "group": "cc-connect 手机连接",
+        "title": "cc-connect 程序路径",
+        "description": "留空自动找：正在运行的 cc-connect、PATH（npm i -g cc-connect 装在这里）、这里下载的那份，再看 C、D 盘 Program Files 和 Program Files (x86) 下的 cc-connect 文件夹。不搜全盘。"
+      },
+      "en": {
+        "group": "cc-connect phone link",
+        "title": "cc-connect program",
+        "description": "Leave empty to find it: the running cc-connect, PATH (where npm i -g cc-connect puts it), the one downloaded here, then a cc-connect folder in Program Files or Program Files (x86) on C: and D:. The disks are not searched."
+      }
+    },
+    {
+      "page": "agentPush",
+      "zh-CN": {
+        "group": "cc-connect 手机连接",
+        "title": "由岛启动 cc-connect",
+        "description": "岛开着时让 cc-connect 在后台一直运行（不弹窗口，退出岛时一起退出）。已经在别处运行的 cc-connect 不接管。"
+      },
+      "en": {
+        "group": "cc-connect phone link",
+        "title": "Keep cc-connect running",
+        "description": "While the island runs, cc-connect runs in the background too (no window, it ends with the island). A cc-connect started elsewhere is left alone."
+      }
+    },
+    {
+      "page": "agentAlerts",
+      "zh-CN": {
+        "group": "官网重置额度订阅",
+        "title": "订阅官网重置公告",
+        "description": "定时检查 Codex、Antigravity 与 Claude 的官方全员重置、预告与免费重置卡动态"
+      },
+      "en": {
+        "group": "Official quota reset subscriptions",
+        "title": "Subscribe to official reset feeds",
+        "description": "Poll official global resets, scheduled resets, and free reset cards for Codex, Antigravity, and Claude"
+      }
+    },
+    {
+      "page": "agentAlerts",
+      "zh-CN": {
+        "group": "官网重置额度订阅",
+        "title": "读取 Codex 官方只读额度与重置卡",
+        "description": "只读复用 ~/.codex/auth.json 查询当前 5h/7d 额度与可用重置卡（不写回、不刷新 token，默认关闭）"
+      },
+      "en": {
+        "group": "Official quota reset subscriptions",
+        "title": "Read Codex official usage & reset credits",
+        "description": "Read-only lookup via ~/.codex/auth.json for fresher 5h/7d windows and banked reset credits (never writes or refreshes tokens; off by default)"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "常用",
+        "title": "QQ"
+      },
+      "en": {
+        "group": "Everyday",
+        "title": "QQ"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "常用",
+        "title": "微信"
+      },
+      "en": {
+        "group": "Everyday",
+        "title": "WeChat"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "常用",
+        "title": "显示联系人和消息摘要",
+        "description": "把正在运行的微信里控制辅助功能的一个字节从 0 改成 1，微信就像开着读屏软件一样公开界面，提醒卡片能显示联系人和摘要，点卡片进入那个聊天。只改内存，微信重启后自动再改，关掉时改回。这是微信没有公开支持的做法，会多占一些 CPU 和内存，腾讯可能视为异常行为。微信关在托盘里时读不到，最小化可以。"
+      },
+      "en": {
+        "group": "Everyday",
+        "title": "Show the contact and message",
+        "description": "Sets one accessibility byte inside the running WeChat from 0 to 1, so WeChat exposes its interface as it would to a screen reader: reminder cards then show the contact and message and open that chat. Memory only; done again after WeChat restarts and undone when turned off. WeChat does not support this, it costs WeChat some CPU and memory, and Tencent may treat it as unusual behaviour. Nothing can be read while WeChat is closed to the tray; minimized works."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "常用",
+        "title": "邮箱"
+      },
+      "en": {
+        "group": "Everyday",
+        "title": "Mail"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "Telegram",
+        "description": "Telegram 默认用自己的弹窗，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。在 Telegram「Settings → Notifications and Sounds」里打开「Use Windows notifications」，就能显示发送人和内容。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "Telegram",
+        "description": "Telegram uses its own popups by default, so Fuyu only sees the taskbar flash and shows 'New reminder'. Turn on Settings > Notifications and Sounds > Use Windows notifications in Telegram to show the sender and message."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "飞书",
+        "description": "飞书发 Windows 系统通知，浮屿从通知里读发送人和内容。只提示「有新提醒」时，在 Windows「设置 → 系统 → 通知」里允许飞书，并在飞书「设置 → 通知」里打开横幅通知和消息内容。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "Feishu",
+        "description": "Feishu sends Windows notifications, and Fuyu reads the sender and message from them. If you only see 'New reminder', allow Feishu under Windows Settings > System > Notifications and turn on banners with message content under Settings > Notifications in Feishu."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "Discord",
+        "description": "Discord 发 Windows 系统通知，浮屿从通知里读发送人和内容。看不到时，在 Windows「设置 → 系统 → 通知」里允许 Discord，并在 Discord「用户设置 → 通知」里打开桌面通知。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "Discord",
+        "description": "Discord sends Windows notifications, and Fuyu reads the sender and message from them. If nothing shows, allow Discord under Windows Settings > System > Notifications and turn on desktop notifications in Discord's User Settings > Notifications."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "WhatsApp",
+        "description": "WhatsApp 发 Windows 系统通知，浮屿从通知里读发送人和内容。看不到内容时，在 WhatsApp「设置 → 通知」里打开「显示预览」，并在 Windows「设置 → 系统 → 通知」里允许 WhatsApp。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "WhatsApp",
+        "description": "WhatsApp sends Windows notifications, and Fuyu reads the sender and message from them. If the message is missing, turn on Show previews under Settings > Notifications in WhatsApp and allow WhatsApp under Windows Settings > System > Notifications."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "TIM",
+        "description": "TIM 只用自己的弹窗，不发 Windows 系统通知，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」，TIM 里也没有能改的设置。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "TIM",
+        "description": "TIM only uses its own popups and sends no Windows notifications, so Fuyu only sees the taskbar flash and shows 'New reminder'; TIM has no setting that changes this."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "钉钉",
+        "description": "钉钉只给群里 @ 你的消息发 Windows 系统通知，这类消息能看到发送人和内容；其他消息钉钉用自己的弹窗，浮屿只看得到任务栏闪烁，只提示「有新提醒」。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "DingTalk",
+        "description": "DingTalk sends Windows notifications only for group messages that @-mention you, which show the sender and message; for everything else it uses its own popups, so Fuyu only sees the taskbar flash and shows 'New reminder'."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "企业微信",
+        "description": "企业微信只用自己的弹窗，不发 Windows 系统通知，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。企业微信里的「通知显示消息详情」只管它自己的弹窗，浮屿读不到；微信那种读界面的办法对企业微信用不上。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "WeCom",
+        "description": "WeCom only uses its own popups and sends no Windows notifications, so Fuyu only sees the taskbar flash and shows 'New reminder'. WeCom's 'Show message details in notifications' only affects its own popups, which Fuyu cannot read; the way Fuyu reads WeChat does not work for WeCom."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "LINE",
+        "description": "LINE 默认用自己的弹窗，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。在 LINE「设置 → 提醒」里把提醒方式切到 Windows 通知并打开显示消息内容，同时在 Windows「设置 → 系统 → 通知」里允许 LINE，就能显示发送人和内容。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "LINE",
+        "description": "LINE uses its own popups by default, so Fuyu only sees the taskbar flash and shows 'New reminder'. Switch the notification style to Windows notifications and turn on showing message content under LINE Settings > Notifications, and allow LINE under Windows Settings > System > Notifications, to show the sender and message."
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "其他应用的通知",
+        "title": "在岛上显示",
+        "description": "勾选的应用发 Windows 通知时，在岛上弹出横幅；通知只在岛上显示，不保存"
+      },
+      "en": {
+        "group": "Other apps' notifications",
+        "title": "Show on the island",
+        "description": "When a ticked app sends a Windows notification, it pops up on the island; notifications are only shown, never saved"
+      },
+      "since": "0.3.15-beta.3"
+    },
+    {
+      "page": "messages",
+      "zh-CN": {
+        "group": "新消息提示",
+        "title": "提示方式"
+      },
+      "en": {
+        "group": "New messages",
+        "title": "Show as"
+      }
+    },
+    {
+      "page": "messages",
+      "zh-CN": {
+        "group": "消息到了之后",
+        "title": "识别通知中的验证码",
+        "description": "新邮件或通知含有验证码时，在横幅、弹出面板和阅读页显示一键复制按钮"
+      },
+      "en": {
+        "group": "After a message arrives",
+        "title": "Detect verification codes",
+        "description": "Show a one-click copy button on banners, arrival cards and the mail reader when a verification code is found"
+      }
+    },
+    {
+      "page": "messages",
+      "zh-CN": {
+        "group": "消息到了之后",
+        "title": "看过后从岛上去掉",
+        "description": "切到那个软件、或在岛上点开它之后，去掉在那之前到的消息；之后到的留着"
+      },
+      "en": {
+        "group": "After a message arrives",
+        "title": "Remove from the island once seen",
+        "description": "When that app comes to the front or you open it from the island, messages that arrived before then are removed; later ones stay"
+      }
+    },
+    {
+      "page": "messages",
+      "zh-CN": {
+        "group": "消息页布局",
+        "title": "消息页布局"
+      },
+      "en": {
+        "group": "Messages page layout",
+        "title": "Messages page layout"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "到点和到期",
+        "title": "带时刻（HH:mm）的待办到点提醒",
+        "description": "今日标题以时刻开头（如 15:00 回电话）且未完成的待办，按临期、到达与逾期三个阶段提醒。"
+      },
+      "en": {
+        "group": "Timed and due",
+        "title": "Remind at scheduled time (HH:mm)",
+        "description": "Alerts across approaching, due, and overdue stages for unfinished tasks starting with HH:mm."
+      }
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "到点和到期",
+        "title": "临期时间"
+      },
+      "en": {
+        "group": "Timed and due",
+        "title": "Approaching window"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "到点和到期",
+        "title": "逾期时间"
+      },
+      "en": {
+        "group": "Timed and due",
+        "title": "Overdue window"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "到点和到期",
+        "title": "截止日提醒",
+        "description": "为设了截止日的未完成待办启用临期、当天与逾期提醒。"
+      },
+      "en": {
+        "group": "Timed and due",
+        "title": "Deadline reminder",
+        "description": "Enables approaching, due-day, and overdue reminders for unfinished tasks with a deadline."
+      }
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "到点和到期",
+        "title": "截止日临期时间"
+      },
+      "en": {
+        "group": "Timed and due",
+        "title": "Deadline approaching window"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "到点和到期",
+        "title": "截止日逾期时间"
+      },
+      "en": {
+        "group": "Timed and due",
+        "title": "Deadline overdue window"
+      }
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "到点和到期",
+        "title": "到期提醒哪些待办",
+        "description": "已安排的待办到了那天、并进今天的列表时，在岛上提醒一次。"
+      },
+      "en": {
+        "group": "Timed and due",
+        "title": "Remind when scheduled tasks are due",
+        "description": "Shows one island reminder when a scheduled task reaches its day and joins today's list."
+      }
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "临期提醒",
+        "description": "待办进入临期窗口时的提醒方式。"
+      },
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Approaching alert",
+        "description": "How to alert when a task enters its approaching window."
+      },
+      "since": "0.3.16-beta.9"
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "到达提醒",
+        "description": "待办到达预定时刻或截止日当天的提醒方式。"
+      },
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Due alert",
+        "description": "How to alert when a task reaches its scheduled time or due date."
+      },
+      "since": "0.3.16-beta.9"
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "阶段提醒方式",
+        "title": "逾期提醒",
+        "description": "待办超过预定时刻或截止日达到逾期时间后的提醒方式。"
+      },
+      "en": {
+        "group": "Stage alert levels",
+        "title": "Overdue alert",
+        "description": "How to alert once a task passes its overdue threshold."
+      },
+      "since": "0.3.16-beta.9"
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "每天收尾",
+        "title": "每天收尾提醒",
+        "description": "到点还有没做完的待办时，在岛上提醒一次。都做完了不提醒。"
+      },
+      "en": {
+        "group": "End of day",
+        "title": "End-of-day reminder",
+        "description": "Shows one island reminder at the set time if tasks are still open. Stays quiet when everything is done."
+      }
+    },
+    {
+      "page": "todosReminders",
+      "zh-CN": {
+        "group": "声音",
+        "title": "勾选完成时播放轻音效"
+      },
+      "en": {
+        "group": "Sound",
+        "title": "Play subtle sound on completion"
+      }
+    },
+    {
+      "page": "calendarAlerts",
+      "zh-CN": {
+        "group": "",
+        "title": "倒计时写法",
+        "description": "选择收起的岛上怎么写会议的开始时间、标题和剩余分钟数。"
+      },
+      "en": {
+        "group": "",
+        "title": "Collapsed bar format",
+        "description": "Choose how the start time, title and remaining minutes appear on the bar."
+      }
+    },
+    {
+      "page": "calendarAlerts",
+      "zh-CN": {
+        "group": "",
+        "title": "显示会议标题",
+        "description": "关掉后收起的岛与横幅提醒只写「会议」，共享屏幕时不会露出会议内容。"
+      },
+      "en": {
+        "group": "",
+        "title": "Show the meeting's title",
+        "description": "Off shows only \"Meeting\" on the bar and banner, so a shared screen does not reveal what the meeting is about."
+      }
+    },
+    {
+      "page": "calendarAlerts",
+      "zh-CN": {
+        "group": "岛上倒计时",
+        "title": "会前倒计时",
+        "description": "会议开始前这么久，收起的岛显示会前倒计时，有会议链接时旁边带「加入」按钮。"
+      },
+      "en": {
+        "group": "Collapsed countdown",
+        "title": "Countdown before a meeting",
+        "description": "This long before a meeting starts, the collapsed island counts down, with a Join button when it has a meeting link."
+      }
+    },
+    {
+      "page": "calendarAlerts",
+      "zh-CN": {
+        "group": "岛上倒计时",
+        "title": "倒计时范围",
+        "description": "只在关注视频会议时，可以把没有会议链接的普通日程排除在收起的岛倒计时外。"
+      },
+      "en": {
+        "group": "Collapsed countdown",
+        "title": "Countdown scope",
+        "description": "Count down every timed event, or only events that include a video meeting link."
+      }
+    },
+    {
+      "page": "calendarAlerts",
+      "zh-CN": {
+        "group": "岛上倒计时",
+        "title": "开始后保留时长",
+        "description": "会议开始后收起的岛继续保留的时长；选直至会议结束时会动态显示剩余分钟数。"
+      },
+      "en": {
+        "group": "Collapsed countdown",
+        "title": "Keep after start",
+        "description": "How long the countdown stays once the meeting starts, or keep until the meeting ends."
+      }
+    },
+    {
+      "page": "calendarAlerts",
+      "zh-CN": {
+        "group": "会前强提醒",
+        "title": "会前弹出岛屿强提醒横幅",
+        "description": "按右边的提前量，临近开会时在岛屿弹出一次提醒横幅，有会议链接时附带「立即加入」按钮。"
+      },
+      "en": {
+        "group": "Strong reminder",
+        "title": "Pop up an island reminder banner",
+        "description": "Show a one-time banner on the island at the lead time on the right, with a Join now button when a link is available."
+      }
+    },
+    {
+      "page": "calendarAlerts",
+      "zh-CN": {
+        "group": "会前强提醒",
+        "title": "调休和放假前一晚提醒",
+        "description": "订阅了中国节假日时，前一天 20:00 后在岛上提醒一次：明天调休要上班，或者明天起放假。"
+      },
+      "en": {
+        "group": "Strong reminder",
+        "title": "Remind the evening before make-up workdays and days off",
+        "description": "With China's holidays subscribed, the island reminds you once after 20:00 the day before a make-up workday or the first day off."
+      }
+    },
+    {
+      "page": "calendarAlerts",
+      "zh-CN": {
+        "group": "会前强提醒",
+        "title": "点击加入会议时自动暂停媒体",
+        "description": "点「加入」打开会议链接前，若当前正在播放音乐或视频则自动暂停。"
+      },
+      "en": {
+        "group": "Strong reminder",
+        "title": "Pause media when joining",
+        "description": "Pause active music or video playback automatically right before opening a meeting link."
+      }
+    },
+    {
+      "page": "calendarAlerts",
+      "zh-CN": {
+        "group": "会前强提醒",
+        "title": "自定义视频会议域名",
+        "description": "填写企业私有视频会议域名后，日程地点里的 https://<域名>/… 链接也会识别为会议链接。"
+      },
+      "en": {
+        "group": "Strong reminder",
+        "title": "Custom meeting domain",
+        "description": "Recognize https://<domain>/… links in event locations for self-hosted video conferencing."
+      }
+    },
+    {
+      "page": "timerAlerts",
+      "zh-CN": {
+        "group": "计时器",
+        "title": "到点响一声",
+        "description": "倒计时到点时，除了岛上的提醒再响一声"
+      },
+      "en": {
+        "group": "Timer",
+        "title": "Play a sound when time is up",
+        "description": "When a countdown ends, a sound plays as well as the reminder on the island"
+      }
+    },
+    {
+      "page": "timerAlerts",
+      "zh-CN": {
+        "group": "计时器",
+        "title": "计时器页布局"
+      },
+      "en": {
+        "group": "Timer",
+        "title": "Timer layout"
+      }
+    },
+    {
+      "page": "timerAlerts",
+      "zh-CN": {
+        "group": "休息提醒",
+        "title": "休息提醒",
+        "description": "按间隔在岛上提醒起身、远眺。锁屏或离开 5 分钟以上时不计时，全屏时等退出再提醒"
+      },
+      "en": {
+        "group": "Break reminders",
+        "title": "Break reminders",
+        "description": "Reminds you on the island to get up or look away. Doesn't count while the screen is locked or you've been away 5+ minutes, and waits until you leave full screen"
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "音量与亮度",
+        "description": "用键盘、任务栏或其他程序调音量或屏幕亮度时，收起的岛显示当前大小，1.5 秒后恢复。亮度只支持笔记本自带的屏幕。"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Volume and brightness",
+        "description": "When the volume or screen brightness changes, from the keyboard, the taskbar or another app, the collapsed island shows the new level for 1.5 seconds. Brightness works for a laptop's built-in screen only."
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "隐藏 Windows 原生音量与亮度弹窗",
+        "description": "按键盘音量或亮度键时隐藏系统自带弹层，避免与岛同时出现双弹窗；关闭开关、退出浮屿或异常重启后自动恢复系统原生弹层。"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Hide Windows native volume and brightness OSD",
+        "description": "Hides the built-in Windows volume and brightness overlay so only the island appears when pressing hardware keys. Automatically restores the native overlay when turned off, on exit, or on next launch after a crash."
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "耳机与充电",
+        "description": "耳机或蓝牙音频设备连接、断开时，收起的岛显示 3 秒，蓝牙设备带电量；蓝牙鼠标、键盘连上时也显示电量；笔记本插上或拔掉电源时也会提示。蓝牙电量要设备自己报告给 Windows 才有。"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Headphones and charging",
+        "description": "When headphones or Bluetooth audio connect or disconnect, the collapsed island says so for 3 seconds, with the battery level of Bluetooth devices; Bluetooth mice and keyboards show their battery level when they connect too, and a laptop says when its charger is plugged in or pulled out. Bluetooth battery levels show only for devices that report them to Windows."
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "外设电量放到 Fuyu 面板",
+        "description": "在 Fuyu 面板上常驻列出已连接外设的电量。能读到：蓝牙耳机，蓝牙鼠标、键盘，罗技 Unifying、Bolt、Lightspeed 接收器后面的鼠标键盘。读不到：其他品牌的 2.4G 接收器、有线设备，以及在 Windows「蓝牙和其他设备」里看不到电量的设备。"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Device batteries on the Fuyu panel",
+        "description": "Keeps the battery of connected devices on the Fuyu panel. Works with Bluetooth headphones, Bluetooth mice and keyboards, and mice and keyboards on a Logitech Unifying, Bolt or Lightspeed receiver. Not other brands' 2.4 GHz receivers, wired devices, or devices whose battery Windows doesn't show under Bluetooth & devices."
+      },
+      "since": "0.3.15-beta.2"
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "外设电量显示在收起的岛上",
+        "description": "收起的岛上显示电量最低的那个外设"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Device batteries on the collapsed bar",
+        "description": "Shows the device with the lowest battery on the collapsed bar"
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "低电量提醒",
+        "description": "外设电量降到下面设的值、又没在充电时，在收起的岛上提醒一次；充过电或回升 10% 以上后，下次再低会再提醒"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Low battery alert",
+        "description": "Shows a one-time alert on the collapsed island when a peripheral drops to or below the threshold while not charging; rearms after charging or rising 10% above the threshold"
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "低于多少时提醒",
+        "description": "降到这个值就提醒；回升 10% 以上后，下次再低会再提醒"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Alert threshold",
+        "description": "Alerts when a peripheral reaches or drops below this level (rearms after rising 10% above it); takes effect immediately"
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "大写锁定",
+        "description": "按 Caps Lock 时，收起的岛显示现在是大写还是小写；可以在大写开着时留一个小角标。笔记本自带大写提示的可以不开。"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Caps Lock",
+        "description": "When you press Caps Lock, the collapsed island shows whether it is on or off, and can keep a small badge while it is on. Skip this if your laptop already shows Caps Lock."
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "提示方式",
+        "options": [
+          "只一闪",
+          "只角标",
+          "一闪 + 角标"
+        ]
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Show",
+        "options": [
+          "Flash only",
+          "Badge only",
+          "Flash + badge"
+        ]
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "关掉大写时也提示",
+        "description": "灰色的「大写锁定已关闭」"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Also show when turned off",
+        "description": "A grey “Caps Lock Off”"
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "点角标关掉大写",
+        "description": "角标的位置在「岛 → 收起的岛」里摆"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Click the badge to turn it off",
+        "description": "Place the badge in Island layout"
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "输密码时一直提醒",
+        "description": "别的程序的密码框有焦点、大写又开着时，提示不自动消失"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Keep alerting in password fields",
+        "description": "Stay visible while another app's password box is focused and Caps Lock is on"
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "数字锁定也提示",
+        "description": "Num Lock 开关时同样提示"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Also alert for Num Lock",
+        "description": "Show the same brief flash when Num Lock is toggled"
+      }
+    },
+    {
+      "page": "behaviorAlerts",
+      "zh-CN": {
+        "group": "在岛上提示",
+        "title": "摄像头和麦克风使用提示",
+        "description": "有程序在用摄像头或麦克风时，在岛上显示绿色摄像头或橙色麦克风图标，点击打开系统的隐私设置。"
+      },
+      "en": {
+        "group": "Shown on the island",
+        "title": "Camera and microphone in use",
+        "description": "While an app uses the camera or the microphone, the island shows a green camera or an orange microphone; click it to open Windows' privacy settings."
       }
     },
     {
@@ -2698,9 +4119,9 @@
     {
       "page": "todos",
       "zh-CN": {
-        "group": "小岛显示与排序",
+        "group": "岛上显示与排序",
         "title": "显示进行中已用时长",
-        "description": "在待办列表和收起的小岛上显示已开始时长，例如 18m。"
+        "description": "在待办列表和收起的岛上显示已开始时长，例如 18m。"
       },
       "en": {
         "group": "Island display & sorting",
@@ -2711,7 +4132,7 @@
     {
       "page": "todos",
       "zh-CN": {
-        "group": "小岛显示与排序",
+        "group": "岛上显示与排序",
         "title": "显示已顺延天数",
         "description": "顺延超过 1 天的待办在行尾标出来，例如「已顺延 3 天」。"
       },
@@ -2724,7 +4145,7 @@
     {
       "page": "todos",
       "zh-CN": {
-        "group": "小岛显示与排序",
+        "group": "岛上显示与排序",
         "title": "多任务流动"
       },
       "en": {
@@ -2735,7 +4156,7 @@
     {
       "page": "todos",
       "zh-CN": {
-        "group": "小岛显示与排序",
+        "group": "岛上显示与排序",
         "title": "每个任务停留时间（秒）"
       },
       "en": {
@@ -2746,7 +4167,7 @@
     {
       "page": "todos",
       "zh-CN": {
-        "group": "小岛显示与排序",
+        "group": "岛上显示与排序",
         "title": "列表排序方式"
       },
       "en": {
@@ -2757,7 +4178,7 @@
     {
       "page": "todos",
       "zh-CN": {
-        "group": "小岛显示与排序",
+        "group": "岛上显示与排序",
         "title": "允许拖动调整任务顺序"
       },
       "en": {
@@ -2768,7 +4189,7 @@
     {
       "page": "todos",
       "zh-CN": {
-        "group": "小岛显示与排序",
+        "group": "岛上显示与排序",
         "title": "已完成任务显示方式"
       },
       "en": {
@@ -2870,155 +4291,6 @@
         "group": "Focus & subtasks",
         "title": "Complete main task when all subtasks are checked",
         "description": "Automatically marks the parent task done once its last remaining subtask is checked off."
-      }
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "到点和到期",
-        "title": "带时刻（HH:mm）的待办到点提醒",
-        "description": "今日标题以时刻开头（如 15:00 回电话）且未完成的待办，按临期、到达与逾期三个阶段提醒。"
-      },
-      "en": {
-        "group": "Timed and due",
-        "title": "Remind at scheduled time (HH:mm)",
-        "description": "Alerts across approaching, due, and overdue stages for unfinished tasks starting with HH:mm."
-      }
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "到点和到期",
-        "title": "临期时间"
-      },
-      "en": {
-        "group": "Timed and due",
-        "title": "Approaching window"
-      }
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "到点和到期",
-        "title": "逾期时间"
-      },
-      "en": {
-        "group": "Timed and due",
-        "title": "Overdue window"
-      }
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "到点和到期",
-        "title": "截止日提醒",
-        "description": "为设了截止日的未完成待办启用临期、当天与逾期提醒。"
-      },
-      "en": {
-        "group": "Timed and due",
-        "title": "Deadline reminder",
-        "description": "Enables approaching, due-day, and overdue reminders for unfinished tasks with a deadline."
-      }
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "到点和到期",
-        "title": "截止日临期时间"
-      },
-      "en": {
-        "group": "Timed and due",
-        "title": "Deadline approaching window"
-      }
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "到点和到期",
-        "title": "截止日逾期时间"
-      },
-      "en": {
-        "group": "Timed and due",
-        "title": "Deadline overdue window"
-      }
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "到点和到期",
-        "title": "到期提醒哪些待办",
-        "description": "已安排的待办到了那天、并进今天的列表时，在岛上提醒一次。"
-      },
-      "en": {
-        "group": "Timed and due",
-        "title": "Remind when scheduled tasks are due",
-        "description": "Shows one island reminder when a scheduled task reaches its day and joins today's list."
-      }
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "阶段提醒方式",
-        "title": "临期提醒",
-        "description": "待办进入临期窗口时的提醒方式。"
-      },
-      "en": {
-        "group": "Stage alert levels",
-        "title": "Approaching alert",
-        "description": "How to alert when a task enters its approaching window."
-      },
-      "since": "0.3.16-beta.9"
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "阶段提醒方式",
-        "title": "到达提醒",
-        "description": "待办到达预定时刻或截止日当天的提醒方式。"
-      },
-      "en": {
-        "group": "Stage alert levels",
-        "title": "Due alert",
-        "description": "How to alert when a task reaches its scheduled time or due date."
-      },
-      "since": "0.3.16-beta.9"
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "阶段提醒方式",
-        "title": "逾期提醒",
-        "description": "待办超过预定时刻或截止日达到逾期时间后的提醒方式。"
-      },
-      "en": {
-        "group": "Stage alert levels",
-        "title": "Overdue alert",
-        "description": "How to alert once a task passes its overdue threshold."
-      },
-      "since": "0.3.16-beta.9"
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "每天收尾",
-        "title": "每天收尾提醒",
-        "description": "到点还有没做完的待办时，在岛上提醒一次。都做完了不提醒。"
-      },
-      "en": {
-        "group": "End of day",
-        "title": "End-of-day reminder",
-        "description": "Shows one island reminder at the set time if tasks are still open. Stays quiet when everything is done."
-      }
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "声音",
-        "title": "勾选完成时播放轻音效"
-      },
-      "en": {
-        "group": "Sound",
-        "title": "Play subtle sound on completion"
       }
     },
     {
@@ -3258,7 +4530,7 @@
       "zh-CN": {
         "group": "哪些日程不算",
         "title": "空闲日程不参与倒计时",
-        "description": "标为「空闲 / 透明」的提醒日程仍显示在面板里，但不触发收起条倒计时和强提醒。"
+        "description": "标为「空闲 / 透明」的提醒日程仍显示在面板里，但不触发收起的岛倒计时和强提醒。"
       },
       "en": {
         "group": "Events to leave out",
@@ -3294,126 +4566,9 @@
       }
     },
     {
-      "page": "calendarAlerts",
-      "zh-CN": {
-        "group": "",
-        "title": "收起条显示格式",
-        "description": "选择收起条上怎么写会议的开始时间、标题和剩余分钟数。"
-      },
-      "en": {
-        "group": "",
-        "title": "Collapsed bar format",
-        "description": "Choose how the start time, title and remaining minutes appear on the bar."
-      }
-    },
-    {
-      "page": "calendarAlerts",
-      "zh-CN": {
-        "group": "",
-        "title": "显示会议标题",
-        "description": "关掉后收起条与横幅提醒只写「会议」，共享屏幕时不会露出会议内容。"
-      },
-      "en": {
-        "group": "",
-        "title": "Show the meeting's title",
-        "description": "Off shows only \"Meeting\" on the bar and banner, so a shared screen does not reveal what the meeting is about."
-      }
-    },
-    {
-      "page": "calendarAlerts",
-      "zh-CN": {
-        "group": "小岛倒计时",
-        "title": "会前倒计时",
-        "description": "会议开始前这么久，收起的小岛显示会前倒计时，有会议链接时旁边带「加入」按钮。"
-      },
-      "en": {
-        "group": "Collapsed countdown",
-        "title": "Countdown before a meeting",
-        "description": "This long before a meeting starts, the collapsed island counts down, with a Join button when it has a meeting link."
-      }
-    },
-    {
-      "page": "calendarAlerts",
-      "zh-CN": {
-        "group": "小岛倒计时",
-        "title": "倒计时范围",
-        "description": "只在关注视频会议时，可以把没有会议链接的普通日程排除在收起条倒计时外。"
-      },
-      "en": {
-        "group": "Collapsed countdown",
-        "title": "Countdown scope",
-        "description": "Count down every timed event, or only events that include a video meeting link."
-      }
-    },
-    {
-      "page": "calendarAlerts",
-      "zh-CN": {
-        "group": "小岛倒计时",
-        "title": "开始后保留时长",
-        "description": "会议开始后收起条继续保留的时长；选直至会议结束时会动态显示剩余分钟数。"
-      },
-      "en": {
-        "group": "Collapsed countdown",
-        "title": "Keep after start",
-        "description": "How long the countdown stays once the meeting starts, or keep until the meeting ends."
-      }
-    },
-    {
-      "page": "calendarAlerts",
-      "zh-CN": {
-        "group": "会前强提醒",
-        "title": "会前弹出岛屿强提醒横幅",
-        "description": "按右边的提前量，临近开会时在岛屿弹出一次提醒横幅，有会议链接时附带「立即加入」按钮。"
-      },
-      "en": {
-        "group": "Strong reminder",
-        "title": "Pop up an island reminder banner",
-        "description": "Show a one-time banner on the island at the lead time on the right, with a Join now button when a link is available."
-      }
-    },
-    {
-      "page": "calendarAlerts",
-      "zh-CN": {
-        "group": "会前强提醒",
-        "title": "调休和放假前一晚提醒",
-        "description": "订阅了中国节假日时，前一天 20:00 后在岛上提醒一次：明天调休要上班，或者明天起放假。"
-      },
-      "en": {
-        "group": "Strong reminder",
-        "title": "Remind the evening before make-up workdays and days off",
-        "description": "With China's holidays subscribed, the island reminds you once after 20:00 the day before a make-up workday or the first day off."
-      }
-    },
-    {
-      "page": "calendarAlerts",
-      "zh-CN": {
-        "group": "会前强提醒",
-        "title": "点击加入会议时自动暂停媒体",
-        "description": "点「加入」打开会议链接前，若当前正在播放音乐或视频则自动暂停。"
-      },
-      "en": {
-        "group": "Strong reminder",
-        "title": "Pause media when joining",
-        "description": "Pause active music or video playback automatically right before opening a meeting link."
-      }
-    },
-    {
-      "page": "calendarAlerts",
-      "zh-CN": {
-        "group": "会前强提醒",
-        "title": "自定义视频会议域名",
-        "description": "填写企业私有视频会议域名后，日程地点里的 https://<域名>/… 链接也会识别为会议链接。"
-      },
-      "en": {
-        "group": "Strong reminder",
-        "title": "Custom meeting domain",
-        "description": "Recognize https://<domain>/… links in event locations for self-hosted video conferencing."
-      }
-    },
-    {
       "page": "music",
       "zh-CN": {
-        "group": "岛屿",
+        "group": "在岛上",
         "title": "反转滚轮拉进度的方向",
         "description": "在音乐页的进度条上滚动滚轮可以前后跳：默认向上滚快进、向下滚后退，打开后反过来。普通鼠标每格跳 5 秒，触控板和高精度滚轮按滑动的距离细调，停下来才真正跳过去。"
       },
@@ -3531,12 +4686,12 @@
       "zh-CN": {
         "group": "贴边隐藏",
         "title": "音乐播放中不收起",
-        "description": "播放音乐时岛一直留在屏幕上。和「行为 → 贴边隐藏」里的是同一个开关，打开了自动收起才起作用。"
+        "description": "播放音乐时岛一直留在屏幕上。和「岛 → 展开与贴边 → 贴边隐藏」里的是同一个开关，打开了自动收起才起作用。"
       },
       "en": {
         "group": "Tuck to edge",
         "title": "Stay out while music plays",
-        "description": "While music plays, the island stays on screen. It is the same switch as in Behavior → Tuck to edge, and works only when auto tuck is on."
+        "description": "While music plays, the island stays on screen. It is the same switch as in Island → Opening and tucking → Tucking, and works only when auto tuck is on."
       }
     },
     {
@@ -3621,7 +4776,7 @@
       "page": "musicLyrics",
       "zh-CN": {
         "group": "歌词",
-        "title": "按播放源补偿人声提前量",
+        "title": "自动对齐歌词和人声",
         "description": "浏览器播放源默认提前 0.38 秒、原生播放器默认提前 0.28 秒，抵消系统上报播放进度的滞后。也可以在音乐页右上角切到「此源」按播放器记住自己的微调。"
       },
       "en": {
@@ -3769,57 +4924,6 @@
         "title": "Scroll long lines",
         "description": "A line wider than the island slides left as the singing nears the edge, so the word being sung stays in view. Off, it ends in an ellipsis."
       }
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "使用",
-        "title": "翻译打开在"
-      },
-      "en": {
-        "group": "Using it",
-        "title": "Open translation in"
-      }
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "使用",
-        "title": "打开时填入剪贴板",
-        "description": "原文为空时，用最新一条文字剪贴板填上。已有内容不会被覆盖。"
-      },
-      "en": {
-        "group": "Using it",
-        "title": "Fill from the clipboard on open",
-        "description": "When the source is empty, fill it from the latest clipboard text. Existing text is left as it is."
-      }
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "使用",
-        "title": "停稳后自动翻译",
-        "description": "原文停止输入约半秒后自动翻译。未配置密钥时不发送。"
-      },
-      "en": {
-        "group": "Using it",
-        "title": "Translate after you pause",
-        "description": "Translate about half a second after the source stops changing. Nothing is sent without an API key."
-      }
-    },
-    {
-      "page": "translation",
-      "zh-CN": {
-        "group": "使用",
-        "title": "翻译用的 AI 服务",
-        "description": "还没配置"
-      },
-      "en": {
-        "group": "Using it",
-        "title": "AI service for translation",
-        "description": "Not set up yet"
-      },
-      "since": "0.3.16-beta.9"
     },
     {
       "page": "clipboard",
@@ -4067,7 +5171,7 @@
       "page": "clipboardHistory",
       "zh-CN": {
         "group": "隐私与过滤",
-        "title": "密钥和令牌",
+        "title": "像密码的内容",
         "description": "看起来像 API Key、GitHub 令牌、私钥的内容：打码显示（粘贴时仍是原文）、不记录，或照常记录。",
         "options": [
           "打码",
@@ -4077,7 +5181,7 @@
       },
       "en": {
         "group": "Privacy and filtering",
-        "title": "Keys and tokens",
+        "title": "Password-like content",
         "description": "What looks like an API key, GitHub token or private key: shown masked (pasted as it is), not recorded, or recorded as usual.",
         "options": [
           "Mask",
@@ -4306,91 +5410,6 @@
         ]
       },
       "since": "0.3.16-beta.6"
-    },
-    {
-      "page": "shelf",
-      "zh-CN": {
-        "group": "文件中转",
-        "title": "拖入文件时自动展开"
-      },
-      "en": {
-        "group": "File shelf",
-        "title": "Open when files are dragged in"
-      }
-    },
-    {
-      "page": "shelf",
-      "zh-CN": {
-        "group": "文件中转",
-        "title": "双击文件",
-        "options": [
-          "打开文件",
-          "在文件夹中显示"
-        ]
-      },
-      "en": {
-        "group": "File shelf",
-        "title": "Double-click a file",
-        "options": [
-          "Open it",
-          "Show in folder"
-        ]
-      }
-    },
-    {
-      "page": "shelf",
-      "zh-CN": {
-        "group": "文件中转",
-        "title": "折叠时显示文件数量"
-      },
-      "en": {
-        "group": "File shelf",
-        "title": "Show the file count when collapsed"
-      }
-    },
-    {
-      "page": "shelf",
-      "zh-CN": {
-        "group": "清理",
-        "title": "自动清理"
-      },
-      "en": {
-        "group": "Cleanup",
-        "title": "Auto clean up"
-      }
-    },
-    {
-      "page": "shelf",
-      "zh-CN": {
-        "group": "清理",
-        "title": "自动移除已失效的文件"
-      },
-      "en": {
-        "group": "Cleanup",
-        "title": "Remove files that were moved or deleted"
-      }
-    },
-    {
-      "page": "shelf",
-      "zh-CN": {
-        "group": "清理",
-        "title": "拖出后从列表移除"
-      },
-      "en": {
-        "group": "Cleanup",
-        "title": "Remove after dragging out"
-      }
-    },
-    {
-      "page": "shelf",
-      "zh-CN": {
-        "group": "清理",
-        "title": "最多保留条数"
-      },
-      "en": {
-        "group": "Cleanup",
-        "title": "Maximum entries"
-      }
     },
     {
       "page": "screenshot",
@@ -4699,13 +5718,64 @@
       "zh-CN": {
         "group": "录屏",
         "title": "录制浮屿自己的窗口",
-        "description": "把剪贴板、快捷翻译、设置和悬浮岛也录进视频里。默认关，只录贴图。"
+        "description": "把剪贴板、快捷翻译、设置和岛也录进视频里。默认关，只录贴图。"
       },
       "en": {
         "group": "Screen recording",
         "title": "Record Fuyu's own windows",
         "description": "Include the clipboard, translator, Settings and the island in recordings. Off by default, when only pins appear."
       }
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "使用",
+        "title": "翻译打开在"
+      },
+      "en": {
+        "group": "Using it",
+        "title": "Open translation in"
+      }
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "使用",
+        "title": "打开时填入剪贴板",
+        "description": "原文为空时，用最新一条文字剪贴板填上。已有内容不会被覆盖。"
+      },
+      "en": {
+        "group": "Using it",
+        "title": "Fill from the clipboard on open",
+        "description": "When the source is empty, fill it from the latest clipboard text. Existing text is left as it is."
+      }
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "使用",
+        "title": "停稳后自动翻译",
+        "description": "原文停止输入约半秒后自动翻译。未配置密钥时不发送。"
+      },
+      "en": {
+        "group": "Using it",
+        "title": "Translate after you pause",
+        "description": "Translate about half a second after the source stops changing. Nothing is sent without an API key."
+      }
+    },
+    {
+      "page": "translation",
+      "zh-CN": {
+        "group": "使用",
+        "title": "翻译用的 AI 服务",
+        "description": "还没配置"
+      },
+      "en": {
+        "group": "Using it",
+        "title": "AI service for translation",
+        "description": "Not set up yet"
+      },
+      "since": "0.3.16-beta.9"
     },
     {
       "page": "voiceInput",
@@ -4721,445 +5791,88 @@
       }
     },
     {
-      "page": "timerAlerts",
+      "page": "shelf",
       "zh-CN": {
-        "group": "计时器",
-        "title": "到点响一声",
-        "description": "倒计时到点时，除了岛上的提醒再响一声"
+        "group": "拖放与打开",
+        "title": "拖入文件时自动展开"
       },
       "en": {
-        "group": "Timer",
-        "title": "Play a sound when time is up",
-        "description": "When a countdown ends, a sound plays as well as the reminder on the island"
+        "group": "Dropping and opening",
+        "title": "Open when files are dragged in"
       }
     },
     {
-      "page": "timerAlerts",
+      "page": "shelf",
       "zh-CN": {
-        "group": "计时器",
-        "title": "计时器页布局"
-      },
-      "en": {
-        "group": "Timer",
-        "title": "Timer layout"
-      }
-    },
-    {
-      "page": "timerAlerts",
-      "zh-CN": {
-        "group": "休息提醒",
-        "title": "休息提醒",
-        "description": "按间隔在岛上提醒起身、远眺。锁屏或离开 5 分钟以上时不计时，全屏时等退出再提醒"
-      },
-      "en": {
-        "group": "Break reminders",
-        "title": "Break reminders",
-        "description": "Reminds you on the island to get up or look away. Doesn't count while the screen is locked or you've been away 5+ minutes, and waits until you leave full screen"
-      }
-    },
-    {
-      "page": "behaviorAlerts",
-      "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "音量与亮度",
-        "description": "用键盘、任务栏或其他程序调音量或屏幕亮度时，收起的小岛显示当前大小，1.5 秒后恢复。亮度只支持笔记本自带的屏幕。"
-      },
-      "en": {
-        "group": "Shown on the island",
-        "title": "Volume and brightness",
-        "description": "When the volume or screen brightness changes, from the keyboard, the taskbar or another app, the collapsed island shows the new level for 1.5 seconds. Brightness works for a laptop's built-in screen only."
-      }
-    },
-    {
-      "page": "behaviorAlerts",
-      "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "隐藏 Windows 原生音量与亮度弹窗",
-        "description": "按键盘音量或亮度键时隐藏系统自带弹层，避免与小岛同时出现双弹窗；关闭开关、退出浮屿或异常重启后自动恢复系统原生弹层。"
-      },
-      "en": {
-        "group": "Shown on the island",
-        "title": "Hide Windows native volume and brightness OSD",
-        "description": "Hides the built-in Windows volume and brightness overlay so only the island appears when pressing hardware keys. Automatically restores the native overlay when turned off, on exit, or on next launch after a crash."
-      }
-    },
-    {
-      "page": "behaviorAlerts",
-      "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "耳机与充电",
-        "description": "耳机或蓝牙音频设备连接、断开时，收起的小岛显示 3 秒，蓝牙设备带电量；蓝牙鼠标、键盘连上时也显示电量；笔记本插上或拔掉电源时也会提示。蓝牙电量要设备自己报告给 Windows 才有。"
-      },
-      "en": {
-        "group": "Shown on the island",
-        "title": "Headphones and charging",
-        "description": "When headphones or Bluetooth audio connect or disconnect, the collapsed island says so for 3 seconds, with the battery level of Bluetooth devices; Bluetooth mice and keyboards show their battery level when they connect too, and a laptop says when its charger is plugged in or pulled out. Bluetooth battery levels show only for devices that report them to Windows."
-      }
-    },
-    {
-      "page": "behaviorAlerts",
-      "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "外设电量放到 Fuyu 面板",
-        "description": "在 Fuyu 面板上常驻列出已连接外设的电量。能读到：蓝牙耳机，蓝牙鼠标、键盘，罗技 Unifying、Bolt、Lightspeed 接收器后面的鼠标键盘。读不到：其他品牌的 2.4G 接收器、有线设备，以及在 Windows「蓝牙和其他设备」里看不到电量的设备。"
-      },
-      "en": {
-        "group": "Shown on the island",
-        "title": "Device batteries on the Fuyu panel",
-        "description": "Keeps the battery of connected devices on the Fuyu panel. Works with Bluetooth headphones, Bluetooth mice and keyboards, and mice and keyboards on a Logitech Unifying, Bolt or Lightspeed receiver. Not other brands' 2.4 GHz receivers, wired devices, or devices whose battery Windows doesn't show under Bluetooth & devices."
-      },
-      "since": "0.3.15-beta.2"
-    },
-    {
-      "page": "behaviorAlerts",
-      "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "外设电量显示在收起条上",
-        "description": "收起条上显示电量最低的那个外设"
-      },
-      "en": {
-        "group": "Shown on the island",
-        "title": "Device batteries on the collapsed bar",
-        "description": "Shows the device with the lowest battery on the collapsed bar"
-      }
-    },
-    {
-      "page": "behaviorAlerts",
-      "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "低电量提醒",
-        "description": "外设电量降到提醒阈值及以下且未充电时，在收起的小岛上提醒一次；充电或电量回升 10% 以上后重新武装"
-      },
-      "en": {
-        "group": "Shown on the island",
-        "title": "Low battery alert",
-        "description": "Shows a one-time alert on the collapsed island when a peripheral drops to or below the threshold while not charging; rearms after charging or rising 10% above the threshold"
-      },
-      "since": "0.3.16-beta.12"
-    },
-    {
-      "page": "behaviorAlerts",
-      "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "提醒阈值",
-        "description": "外设电量降到此值及以下时提醒（回升到阈值 + 10% 以上后重新武装），修改后立即生效"
-      },
-      "en": {
-        "group": "Shown on the island",
-        "title": "Alert threshold",
-        "description": "Alerts when a peripheral reaches or drops below this level (rearms after rising 10% above it); takes effect immediately"
-      }
-    },
-    {
-      "page": "behaviorAlerts",
-      "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "大写锁定",
-        "description": "按 Caps Lock 时，收起的小岛显示现在是大写还是小写；可以在大写开着时留一个小角标。笔记本自带大写提示的可以不开。"
-      },
-      "en": {
-        "group": "Shown on the island",
-        "title": "Caps Lock",
-        "description": "When you press Caps Lock, the collapsed island shows whether it is on or off, and can keep a small badge while it is on. Skip this if your laptop already shows Caps Lock."
-      }
-    },
-    {
-      "page": "behaviorAlerts",
-      "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "提示方式",
+        "group": "拖放与打开",
+        "title": "双击文件",
         "options": [
-          "只一闪",
-          "只角标",
-          "一闪 + 角标"
+          "打开文件",
+          "在文件夹中显示"
         ]
       },
       "en": {
-        "group": "Shown on the island",
-        "title": "Show",
+        "group": "Dropping and opening",
+        "title": "Double-click a file",
         "options": [
-          "Flash only",
-          "Badge only",
-          "Flash + badge"
+          "Open it",
+          "Show in folder"
         ]
       }
     },
     {
-      "page": "behaviorAlerts",
+      "page": "shelf",
       "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "关掉大写时也提示",
-        "description": "灰色的「大写锁定已关闭」"
+        "group": "拖放与打开",
+        "title": "收起时显示文件数量"
       },
       "en": {
-        "group": "Shown on the island",
-        "title": "Also show when turned off",
-        "description": "A grey “Caps Lock Off”"
+        "group": "Dropping and opening",
+        "title": "Show the file count when collapsed"
       }
     },
     {
-      "page": "behaviorAlerts",
+      "page": "shelf",
       "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "点角标关掉大写",
-        "description": "角标的位置在「岛屿布局」里摆"
+        "group": "清理",
+        "title": "自动清理"
       },
       "en": {
-        "group": "Shown on the island",
-        "title": "Click the badge to turn it off",
-        "description": "Place the badge in Island layout"
+        "group": "Cleanup",
+        "title": "Auto clean up"
       }
     },
     {
-      "page": "behaviorAlerts",
+      "page": "shelf",
       "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "输密码时一直提醒",
-        "description": "别的程序的密码框有焦点、大写又开着时，提示不自动消失"
+        "group": "清理",
+        "title": "自动移除已失效的文件"
       },
       "en": {
-        "group": "Shown on the island",
-        "title": "Keep alerting in password fields",
-        "description": "Stay visible while another app's password box is focused and Caps Lock is on"
+        "group": "Cleanup",
+        "title": "Remove files that were moved or deleted"
       }
     },
     {
-      "page": "behaviorAlerts",
+      "page": "shelf",
       "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "数字锁定也提示",
-        "description": "Num Lock 开关时同样提示"
+        "group": "清理",
+        "title": "拖出后从列表移除"
       },
       "en": {
-        "group": "Shown on the island",
-        "title": "Also alert for Num Lock",
-        "description": "Show the same brief flash when Num Lock is toggled"
+        "group": "Cleanup",
+        "title": "Remove after dragging out"
       }
     },
     {
-      "page": "behaviorAlerts",
+      "page": "shelf",
       "zh-CN": {
-        "group": "在小岛上提示",
-        "title": "摄像头和麦克风使用提示",
-        "description": "有程序在用摄像头或麦克风时，在小岛上显示绿色摄像头或橙色麦克风图标，点击打开系统的隐私设置。"
+        "group": "清理",
+        "title": "最多保留条数"
       },
       "en": {
-        "group": "Shown on the island",
-        "title": "Camera and microphone in use",
-        "description": "While an app uses the camera or the microphone, the island shows a green camera or an orange microphone; click it to open Windows' privacy settings."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "常用",
-        "title": "QQ"
-      },
-      "en": {
-        "group": "Everyday",
-        "title": "QQ"
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "常用",
-        "title": "微信"
-      },
-      "en": {
-        "group": "Everyday",
-        "title": "WeChat"
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "常用",
-        "title": "显示联系人和消息摘要",
-        "description": "把正在运行的微信里控制辅助功能的一个字节从 0 改成 1，微信就像开着读屏软件一样公开界面，提醒卡片能显示联系人和摘要，点卡片进入那个聊天。只改内存，微信重启后自动再改，关掉时改回。这是微信没有公开支持的做法，会多占一些 CPU 和内存，腾讯可能视为异常行为。微信关在托盘里时读不到，最小化可以。"
-      },
-      "en": {
-        "group": "Everyday",
-        "title": "Show the contact and message",
-        "description": "Sets one accessibility byte inside the running WeChat from 0 to 1, so WeChat exposes its interface as it would to a screen reader: reminder cards then show the contact and message and open that chat. Memory only; done again after WeChat restarts and undone when turned off. WeChat does not support this, it costs WeChat some CPU and memory, and Tencent may treat it as unusual behaviour. Nothing can be read while WeChat is closed to the tray; minimized works."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "常用",
-        "title": "邮箱"
-      },
-      "en": {
-        "group": "Everyday",
-        "title": "Mail"
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "Telegram",
-        "description": "Telegram 默认用自己的弹窗，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。在 Telegram「Settings → Notifications and Sounds」里打开「Use Windows notifications」，就能显示发送人和内容。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "Telegram",
-        "description": "Telegram uses its own popups by default, so Fuyu only sees the taskbar flash and shows 'New reminder'. Turn on Settings > Notifications and Sounds > Use Windows notifications in Telegram to show the sender and message."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "飞书",
-        "description": "飞书发 Windows 系统通知，浮屿从通知里读发送人和内容。只提示「有新提醒」时，在 Windows「设置 → 系统 → 通知」里允许飞书，并在飞书「设置 → 通知」里打开横幅通知和消息内容。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "Feishu",
-        "description": "Feishu sends Windows notifications, and Fuyu reads the sender and message from them. If you only see 'New reminder', allow Feishu under Windows Settings > System > Notifications and turn on banners with message content under Settings > Notifications in Feishu."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "Discord",
-        "description": "Discord 发 Windows 系统通知，浮屿从通知里读发送人和内容。看不到时，在 Windows「设置 → 系统 → 通知」里允许 Discord，并在 Discord「用户设置 → 通知」里打开桌面通知。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "Discord",
-        "description": "Discord sends Windows notifications, and Fuyu reads the sender and message from them. If nothing shows, allow Discord under Windows Settings > System > Notifications and turn on desktop notifications in Discord's User Settings > Notifications."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "WhatsApp",
-        "description": "WhatsApp 发 Windows 系统通知，浮屿从通知里读发送人和内容。看不到内容时，在 WhatsApp「设置 → 通知」里打开「显示预览」，并在 Windows「设置 → 系统 → 通知」里允许 WhatsApp。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "WhatsApp",
-        "description": "WhatsApp sends Windows notifications, and Fuyu reads the sender and message from them. If the message is missing, turn on Show previews under Settings > Notifications in WhatsApp and allow WhatsApp under Windows Settings > System > Notifications."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "TIM",
-        "description": "TIM 只用自己的弹窗，不发 Windows 系统通知，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」，TIM 里也没有能改的设置。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "TIM",
-        "description": "TIM only uses its own popups and sends no Windows notifications, so Fuyu only sees the taskbar flash and shows 'New reminder'; TIM has no setting that changes this."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "钉钉",
-        "description": "钉钉只给群里 @ 你的消息发 Windows 系统通知，这类消息能看到发送人和内容；其他消息钉钉用自己的弹窗，浮屿只看得到任务栏闪烁，只提示「有新提醒」。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "DingTalk",
-        "description": "DingTalk sends Windows notifications only for group messages that @-mention you, which show the sender and message; for everything else it uses its own popups, so Fuyu only sees the taskbar flash and shows 'New reminder'."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "企业微信",
-        "description": "企业微信只用自己的弹窗，不发 Windows 系统通知，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。企业微信里的「通知显示消息详情」只管它自己的弹窗，浮屿读不到；微信那种读界面的办法对企业微信用不上。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "WeCom",
-        "description": "WeCom only uses its own popups and sends no Windows notifications, so Fuyu only sees the taskbar flash and shows 'New reminder'. WeCom's 'Show message details in notifications' only affects its own popups, which Fuyu cannot read; the way Fuyu reads WeChat does not work for WeCom."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "LINE",
-        "description": "LINE 默认用自己的弹窗，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。在 LINE「设置 → 提醒」里把提醒方式切到 Windows 通知并打开显示消息内容，同时在 Windows「设置 → 系统 → 通知」里允许 LINE，就能显示发送人和内容。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "LINE",
-        "description": "LINE uses its own popups by default, so Fuyu only sees the taskbar flash and shows 'New reminder'. Switch the notification style to Windows notifications and turn on showing message content under LINE Settings > Notifications, and allow LINE under Windows Settings > System > Notifications, to show the sender and message."
-      },
-      "since": "0.3.16-beta.12"
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "其他应用的通知",
-        "title": "在岛上显示",
-        "description": "勾选的应用发 Windows 通知时，在岛上弹出横幅；通知只在岛上显示，不保存"
-      },
-      "en": {
-        "group": "Other apps' notifications",
-        "title": "Show on the island",
-        "description": "When a ticked app sends a Windows notification, it pops up on the island; notifications are only shown, never saved"
-      },
-      "since": "0.3.15-beta.3"
-    },
-    {
-      "page": "messages",
-      "zh-CN": {
-        "group": "新消息提示",
-        "title": "提示方式"
-      },
-      "en": {
-        "group": "New messages",
-        "title": "Show as"
-      }
-    },
-    {
-      "page": "messages",
-      "zh-CN": {
-        "group": "消息到了之后",
-        "title": "识别通知中的验证码",
-        "description": "新邮件或通知含有验证码时，在横幅、弹出面板和阅读页显示一键复制按钮"
-      },
-      "en": {
-        "group": "After a message arrives",
-        "title": "Detect verification codes",
-        "description": "Show a one-click copy button on banners, arrival cards and the mail reader when a verification code is found"
-      }
-    },
-    {
-      "page": "messages",
-      "zh-CN": {
-        "group": "消息到了之后",
-        "title": "看过后从岛上去掉",
-        "description": "切到那个软件、或在岛上点开它之后，去掉在那之前到的消息；之后到的留着"
-      },
-      "en": {
-        "group": "After a message arrives",
-        "title": "Remove from the island once seen",
-        "description": "When that app comes to the front or you open it from the island, messages that arrived before then are removed; later ones stay"
-      }
-    },
-    {
-      "page": "messages",
-      "zh-CN": {
-        "group": "消息页布局",
-        "title": "消息页布局"
-      },
-      "en": {
-        "group": "Messages page layout",
-        "title": "Messages page layout"
+        "group": "Cleanup",
+        "title": "Maximum entries"
       }
     },
     {
@@ -5177,13 +5890,11 @@
       "page": "aiServices",
       "zh-CN": {
         "group": "默认服务",
-        "title": "本机模型",
-        "description": "检测这台电脑上运行的 Ollama 或 LM Studio，选一个模型后自动改用自定义接口并填好地址和模型"
+        "title": "API 密钥"
       },
       "en": {
         "group": "Default service",
-        "title": "Local models",
-        "description": "Look for Ollama or LM Studio running on this computer; pick a model to switch to the custom API with its address and model filled in"
+        "title": "API key"
       }
     },
     {
@@ -5195,6 +5906,19 @@
       "en": {
         "group": "Default service",
         "title": "Model"
+      }
+    },
+    {
+      "page": "aiServices",
+      "zh-CN": {
+        "group": "默认服务",
+        "title": "本机模型",
+        "description": "检测这台电脑上运行的 Ollama 或 LM Studio，选一个模型后自动改用自定义接口并填好地址和模型"
+      },
+      "en": {
+        "group": "Default service",
+        "title": "Local models",
+        "description": "Look for Ollama or LM Studio running on this computer; pick a model to switch to the custom API with its address and model filled in"
       }
     },
     {
@@ -5222,17 +5946,6 @@
         "group": "Default service",
         "title": "This model can see pictures",
         "description": "When on, screenshot ask AI sends the screenshot itself to this model; when off, only the text read on this computer is sent. Applies to this service and model only; turn it on again after changing the model"
-      }
-    },
-    {
-      "page": "aiServices",
-      "zh-CN": {
-        "group": "默认服务",
-        "title": "API 密钥"
-      },
-      "en": {
-        "group": "Default service",
-        "title": "API key"
       }
     },
     {
@@ -5319,53 +6032,53 @@
     {
       "page": "agents",
       "zh-CN": {
-        "group": "钩子设置",
-        "title": "自动配置新 Agent",
-        "description": "装了一家支持的 Agent 后，自动给它装钩子，并在岛上提示。只在已经装过钩子的电脑上生效，开关关掉的 Agent 不动。"
+        "group": "连接设置",
+        "title": "自动连接新 Agent",
+        "description": "装了一家支持的 Agent 后，自动连接它，并在岛上提示。只在已经连接过 Agent 的电脑上生效，开关关掉的 Agent 不动。"
       },
       "en": {
-        "group": "Hook settings",
-        "title": "Set up new agents",
-        "description": "When a supported agent is installed, give it hooks and say so on the island. Only on a computer that already has hooks, and never for agents switched off."
+        "group": "Connection settings",
+        "title": "Connect new agents automatically",
+        "description": "When a supported agent is installed, connect it and say so on the island. Only on a computer that already has connected agents, and never for agents switched off."
       }
     },
     {
       "page": "agents",
       "zh-CN": {
-        "group": "钩子设置",
-        "title": "自动更新旧版钩子",
-        "description": "浮屿升级后，已接入的 Agent 的钩子自动换成新版。"
+        "group": "连接设置",
+        "title": "自动更新旧版连接",
+        "description": "浮屿升级后，已连接的 Agent 自动换成新版。"
       },
       "en": {
-        "group": "Hook settings",
-        "title": "Update outdated hooks",
-        "description": "After Fuyu updates, connected agents get the new hooks."
+        "group": "Connection settings",
+        "title": "Update outdated connections",
+        "description": "After Fuyu updates, connected agents move to the new version."
       }
     },
     {
       "page": "agents",
       "zh-CN": {
-        "group": "钩子设置",
-        "title": "重新安装全部钩子",
-        "description": "一家一家重装，也会装上 SSH 远程主机里的钩子；某一家失败不影响其他家。"
+        "group": "连接设置",
+        "title": "全部重新连接",
+        "description": "一家一家重新连接，也包括 SSH 远程主机里的；某一家失败不影响其他家。"
       },
       "en": {
-        "group": "Hook settings",
-        "title": "Reinstall all hooks",
+        "group": "Connection settings",
+        "title": "Reconnect all",
         "description": "Agent by agent, including the SSH remote hosts; one failing does not stop the rest."
       }
     },
     {
       "page": "agents",
       "zh-CN": {
-        "group": "钩子设置",
-        "title": "移除全部钩子",
-        "description": "从各家 Agent 的配置里删掉浮屿加的钩子和脚本，正在运行的 Agent 重启后生效。"
+        "group": "连接设置",
+        "title": "断开全部连接",
+        "description": "从各家 Agent 的配置里删掉浮屿加的条目和脚本，正在运行的 Agent 重启后生效。"
       },
       "en": {
-        "group": "Hook settings",
-        "title": "Remove all hooks",
-        "description": "Takes Fuyu's hooks and scripts out of every agent's config; running agents pick it up after a restart."
+        "group": "Connection settings",
+        "title": "Disconnect all",
+        "description": "Takes Fuyu's entries and scripts out of every agent's config; running agents pick it up after a restart."
       }
     },
     {
@@ -5464,7 +6177,7 @@
       "zh-CN": {
         "group": "在岛上审批",
         "title": "权限审批时自动展开岛",
-        "description": "需要你允许或拒绝命令、改文件时自动展开卡片；关闭后只在收起条亮灯提示"
+        "description": "需要你允许或拒绝命令、改文件时自动展开卡片；关闭后只在收起的岛上亮灯提示"
       },
       "en": {
         "group": "Approve on the island",
@@ -5477,7 +6190,7 @@
       "zh-CN": {
         "group": "在岛上审批",
         "title": "Agent 提问时自动展开岛",
-        "description": "Agent 问你问题或轮到你回复时自动展开；关闭后只在收起条亮灯与徽标提示，不打断当前输入"
+        "description": "Agent 问你问题或轮到你回复时自动展开；关闭后只在收起的岛上亮灯与徽标提示，不打断当前输入"
       },
       "en": {
         "group": "Approve on the island",
@@ -5488,20 +6201,20 @@
     {
       "page": "agentAppearance",
       "zh-CN": {
-        "group": "小岛显示",
-        "title": "在小岛显示会话标题",
-        "description": "在待办的位置显示 Agent 图标和会话标题。标题直接读取 Claude Code 和 Codex 的会话记录，不需要安装钩子。"
+        "group": "会话标题",
+        "title": "在收起的岛上显示会话标题",
+        "description": "在待办的位置显示 Agent 图标和会话标题。标题直接读取 Claude Code 和 Codex 的会话记录，不连接也能用。"
       },
       "en": {
-        "group": "On the island",
+        "group": "Session title",
         "title": "Show the session title on the island",
-        "description": "Shows the agent icon and session title where the todo goes. Titles are read from the Claude Code and Codex session files, so no hooks are needed."
+        "description": "Shows the agent icon and session title where the todo goes. Titles are read from the Claude Code and Codex session files, so this works without connecting."
       }
     },
     {
       "page": "agentAppearance",
       "zh-CN": {
-        "group": "小岛显示",
+        "group": "会话标题",
         "title": "什么时候显示",
         "description": "有变化时：会话开始、跑完或出错时显示 4 秒，等你确认时一直显示到你处理，其余时间留给待办和中心图案。运行时一直显示：有 Agent 在运行就显示，结束 3 秒后恢复待办。",
         "options": [
@@ -5510,7 +6223,7 @@
         ]
       },
       "en": {
-        "group": "On the island",
+        "group": "Session title",
         "title": "When to show it",
         "description": "On changes: for 4 seconds when a session starts, finishes or fails, and while it waits for your approval; otherwise the todo and the center pattern stay. While running: the whole time an agent runs, then the todo again 3 seconds after it finishes.",
         "options": [
@@ -5758,36 +6471,35 @@
     {
       "page": "agentRings",
       "zh-CN": {
-        "group": "显示口径与直连查询",
-        "title": "收起条紧凑额度微条",
-        "description": "在收起条显示一条极简额度进度微条，接近 70% / 90% 限额时自动变黄、变红预警；默认关闭",
+        "group": "额度细条和查询",
+        "title": "在收起的岛上显示额度细条",
+        "description": "一条很细的进度条，用到 70% 变黄、90% 变红；默认关闭",
         "options": [
           "关闭",
-          "仅高水位",
-          "常显"
+          "快用完时才显示",
+          "一直显示"
         ]
       },
       "en": {
-        "group": "Display and direct query",
-        "title": "Collapsed compact usage bar",
+        "group": "Usage bar and lookups",
+        "title": "Thin usage bar on the collapsed island",
         "description": "Show a minimal usage micro-bar on the collapsed island that turns yellow at 70% and red at 90%; off by default",
         "options": [
           "Off",
-          "High only",
+          "When nearly used up",
           "Always"
         ]
-      },
-      "since": "0.3.16-beta.12"
+      }
     },
     {
       "page": "agentRings",
       "zh-CN": {
-        "group": "显示口径与直连查询",
+        "group": "额度细条和查询",
         "title": "Claude Code：直接向 Anthropic 查询",
         "description": "打开后读取本机 Claude Code 保存的登录令牌（~/.claude/.credentials.json，只读，不刷新、不改写，也不会发给 Anthropic 以外的地方），按下面的间隔经代理请求 api.anthropic.com 的用量接口。这个接口没有公开文档，可能随时失效，失效时退回 claude-hud 的快照。Agent 页顶部的用量也会用这份数据。Mac 上 Claude Code 把令牌存在钥匙串里，打开后系统会弹一次授权，选「始终允许」；拒绝后这次运行不再问，关掉再打开这个开关可以重试。"
       },
       "en": {
-        "group": "Display and direct query",
+        "group": "Usage bar and lookups",
         "title": "Claude Code: ask Anthropic directly",
         "description": "When on, the island reads the login token Claude Code saved on this computer (~/.claude/.credentials.json; read only, never renewed or rewritten, sent nowhere but Anthropic) and asks api.anthropic.com's usage endpoint through a proxy at the interval below. The endpoint is undocumented and may stop working at any time; the island then falls back to claude-hud's snapshot. The Agent page's usage line uses these numbers too. On a Mac, Claude Code keeps the token in the Keychain, so macOS asks once when you turn this on: choose Always Allow. If you deny it, the island stops asking until you switch this off and on again."
       }
@@ -5795,12 +6507,12 @@
     {
       "page": "agentRings",
       "zh-CN": {
-        "group": "显示口径与直连查询",
+        "group": "额度细条和查询",
         "title": "Claude Code：额度旧了时补查一次",
         "description": "状态栏、claude-hud 和 Claude Code 自己缓存的额度都超过 30 分钟没更新或已过重置时间时补查一次，至少隔 15 分钟，失败时退避到 2 小时；只用 Claude 桌面端（不跑状态栏）时也靠它更新。补查先在后台运行本机的 Claude Code（PATH 里的 claude，没有就用桌面端自带的那份）问它的用量：登录和令牌由 Claude Code 自己处理，不花额度、不留会话、不触发钩子，Mac 上也不弹钥匙串授权。找不到 Claude Code 时，再用 ~/.claude/.credentials.json 里的只读令牌经代理向 Anthropic 查。关掉后只显示「已过期」，不联网。"
       },
       "en": {
-        "group": "Display and direct query",
+        "group": "Usage bar and lookups",
         "title": "Claude Code: check once when usage goes stale",
         "description": "When the status line, claude-hud and Claude Code's own cached reading are all over 30 minutes old or past their reset time, check once: at most every 15 minutes, backing off to 2 hours on failure. This is also what keeps usage current when you only use the Claude desktop app, which has no status line. The check runs this computer's Claude Code in the background (claude on the PATH, or the copy bundled with the desktop app) and asks it for the usage: Claude Code handles its own login and token, spends no usage, leaves no session, runs no hooks and never brings up a Keychain prompt on a Mac. Without Claude Code it asks Anthropic through the proxy with the read-only token in ~/.claude/.credentials.json. Off shows \"Expired\" instead and never goes online."
       }
@@ -5808,659 +6520,14 @@
     {
       "page": "agentRings",
       "zh-CN": {
-        "group": "显示口径与直连查询",
+        "group": "额度细条和查询",
         "title": "代理地址",
         "description": "http:// 或 https:// 代理，例如 http://127.0.0.1:7890。留空时依次用 HTTPS_PROXY 环境变量和 Windows 的系统代理；都没有就不请求，不会绕过代理直连。"
       },
       "en": {
-        "group": "Display and direct query",
+        "group": "Usage bar and lookups",
         "title": "Proxy",
         "description": "An http:// or https:// proxy, such as http://127.0.0.1:7890. Empty uses the HTTPS_PROXY environment variable, then the Windows proxy; without either nothing is sent, never directly."
-      }
-    },
-    {
-      "page": "agentAlerts",
-      "zh-CN": {
-        "group": "官网重置额度订阅",
-        "title": "订阅官网重置公告",
-        "description": "定时检查 Codex、Antigravity 与 Claude 的官方全员重置、预告与免费重置卡动态"
-      },
-      "en": {
-        "group": "Official quota reset subscriptions",
-        "title": "Subscribe to official reset feeds",
-        "description": "Poll official global resets, scheduled resets, and free reset cards for Codex, Antigravity, and Claude"
-      }
-    },
-    {
-      "page": "agentAlerts",
-      "zh-CN": {
-        "group": "官网重置额度订阅",
-        "title": "读取 Codex 官方只读额度与重置卡",
-        "description": "只读复用 ~/.codex/auth.json 查询当前 5h/7d 额度与可用重置卡（不写回、不刷新 token，默认关闭）"
-      },
-      "en": {
-        "group": "Official quota reset subscriptions",
-        "title": "Read Codex official usage & reset credits",
-        "description": "Read-only lookup via ~/.codex/auth.json for fresher 5h/7d windows and banked reset credits (never writes or refreshes tokens; off by default)"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "停留多久",
-        "title": "等你确认的通知"
-      },
-      "en": {
-        "group": "How long notices stay",
-        "title": "Approval requests"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "停留多久",
-        "title": "没处理时再提醒",
-        "description": "等你确认或回答的会话过了这么久还在等，再弹一次并再响一次；每次等待只补一次"
-      },
-      "en": {
-        "group": "How long notices stay",
-        "title": "Remind again",
-        "description": "If a session is still waiting for your approval or answer this long, pop up and sound once more; once per wait"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "停留多久",
-        "title": "等你回复的通知",
-        "description": "看过 = 悬停过它，或切到了那个窗口"
-      },
-      "en": {
-        "group": "How long notices stay",
-        "title": "Your-turn notices",
-        "description": "Seen means you hovered it or switched to that window"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "停留多久",
-        "title": "完成的通知停留"
-      },
-      "en": {
-        "group": "How long notices stay",
-        "title": "Finished notices stay"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "停留多久",
-        "title": "出错的通知"
-      },
-      "en": {
-        "group": "How long notices stay",
-        "title": "Failure notices"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "停留多久",
-        "title": "鼠标移开后再停留",
-        "description": "指针滑出通知边缘后的缓冲时长，移回即可继续阅读"
-      },
-      "en": {
-        "group": "How long notices stay",
-        "title": "Stay after pointer leaves",
-        "description": "Grace window after the pointer leaves the notice; move back in to keep reading"
-      },
-      "since": "0.3.17-beta.1"
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "通知样式"
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Notice style"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "Mac 刘海时"
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "With a Mac notch"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "通知弹窗宽度",
-        "description": "决定普通通知的默认宽度；也可直接拖拽通知边缘调整"
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Notice width",
-        "description": "Default width for agent notices; you can also drag the edges directly"
-      },
-      "since": "0.3.17-beta.1"
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "通知最大高度",
-        "description": "「自动」按行数和悬停状态自适应；设为具体像素后长回复可展开至该高度"
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Maximum notice height",
-        "description": "\"Auto\" follows line limits and hover state; a custom height lets long replies fill up to it"
-      },
-      "since": "0.3.17-beta.1"
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "消息正文最多显示",
-        "description": "超出在卡片里滚动；「随内容长高」到岛的最大高度为止",
-        "options": [
-          "4 行",
-          "6 行",
-          "8 行",
-          "12 行",
-          "随内容长高"
-        ]
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Message shows up to",
-        "description": "Longer messages scroll inside the card; \"Fit content\" grows up to the island's maximum height",
-        "options": [
-          "4 lines",
-          "6 lines",
-          "8 lines",
-          "12 lines",
-          "Fit content"
-        ]
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "悬停时展开至",
-        "description": "鼠标放上通知后自动拉高消息区域，方便直接通读长回复",
-        "options": [
-          "12 行",
-          "16 行",
-          "24 行",
-          "36 行",
-          "随高度展开"
-        ]
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Expand on hover to",
-        "description": "Automatically expands the message area while the pointer rests on the notice",
-        "options": [
-          "12 lines",
-          "16 lines",
-          "24 lines",
-          "36 lines",
-          "Fill height"
-        ]
-      },
-      "since": "0.3.17-beta.1"
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "运行中的命令最多显示",
-        "options": [
-          "1 行",
-          "2 行",
-          "3 行",
-          "5 行"
-        ]
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Running command shows up to",
-        "options": [
-          "1 line",
-          "2 lines",
-          "3 lines",
-          "5 lines"
-        ]
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "消息按 Markdown 显示",
-        "description": "列表、代码块和行内代码；关掉显示纯文字"
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Show messages as Markdown",
-        "description": "Lists, code blocks and inline code; off shows plain text"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "模型、用时、「你：」",
-        "options": [
-          "只在悬停卡片里",
-          "通知里也显示"
-        ]
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Model, time and \"You:\"",
-        "options": [
-          "Hover card only",
-          "In the notice too"
-        ]
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "滚动条",
-        "options": [
-          "滚动时出现",
-          "一直显示"
-        ]
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Scroll bar",
-        "options": [
-          "While scrolling",
-          "Always"
-        ]
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的行为",
-        "title": "鼠标停在岛上时暂停倒计时",
-        "description": "阅读或滚动长回复时自动保活，避免看到一半收起"
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Pause the countdown while the pointer is on the island",
-        "description": "Keeps the notice open while you read or scroll a long reply"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的行为",
-        "title": "悬停保活最长时长",
-        "description": "无滚动或操作时的兜底上限；滚动或选字会自动续期"
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Max idle hover hold",
-        "description": "Safety cap when idle; scrolling or selecting text refreshes the hold automatically"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的行为",
-        "title": "允许拖拽通知边缘调整大小",
-        "description": "通知弹出时可拖左右边拉宽、拖底边拉高，双击边缘复位"
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Allow dragging notice edges to resize",
-        "description": "Drag left, right or bottom edges to resize an open notice; double-click an edge to reset"
-      },
-      "since": "0.3.17-beta.1"
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的行为",
-        "title": "记住调整后的通知尺寸",
-        "description": "关闭后仅本次通知生效，下次通知恢复默认尺寸"
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Remember resized notice size",
-        "description": "When off, resizing only applies to the current notice"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的行为",
-        "title": "在 Agent 页顶部保留最近通知",
-        "description": "通知自动收起后可一键回看刚才的回复，不必再去列表里翻找"
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Keep recent notices at the top of the Agent page",
-        "description": "Reopen a recently dismissed notice with one click instead of hunting through the list"
-      },
-      "since": "0.3.17-beta.1"
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的行为",
-        "title": "最多保留最近通知",
-        "options": [
-          "3 条",
-          "5 条",
-          "10 条"
-        ]
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Recent notices to keep",
-        "options": [
-          "3",
-          "5",
-          "10"
-        ]
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的行为",
-        "title": "点通知",
-        "description": "另一个去处放在右上角的小按钮",
-        "options": [
-          "切到会话所在的窗口",
-          "打开 Agent 页"
-        ]
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Clicking a notice",
-        "description": "Switch to the session's window or open the Agent page; the other one is the small button at the top right",
-        "options": [
-          "Session window",
-          "Agent page"
-        ]
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的行为",
-        "title": "多个会话同时来",
-        "description": "悬停都能展开成列表"
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Several sessions at once",
-        "description": "Stacked shows the edges of the ones behind; hovering always expands them into a list"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "审批按钮",
-        "title": "按钮顺序",
-        "options": [
-          "拒绝 · 到终端 · 允许",
-          "允许 · 到终端 · 拒绝"
-        ]
-      },
-      "en": {
-        "group": "Approval buttons",
-        "title": "Button order",
-        "options": [
-          "Deny · Terminal · Allow",
-          "Allow · Terminal · Deny"
-        ]
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "审批按钮",
-        "title": "按钮上显示快捷键",
-        "description": "窄岛上会自动隐藏"
-      },
-      "en": {
-        "group": "Approval buttons",
-        "title": "Show shortcuts on buttons",
-        "description": "Hidden automatically on a narrow island"
-      }
-    },
-    {
-      "page": "sounds",
-      "zh-CN": {
-        "group": "音效",
-        "title": "AI Agent 音效",
-        "description": "Agent 开始、完成、出错或等你处理时播放提示音。"
-      },
-      "en": {
-        "group": "Sounds",
-        "title": "AI agent sounds",
-        "description": "Plays a sound when an agent starts, finishes, fails or needs you."
-      }
-    },
-    {
-      "page": "sounds",
-      "zh-CN": {
-        "group": "音效",
-        "title": "音量"
-      },
-      "en": {
-        "group": "Sounds",
-        "title": "Volume"
-      }
-    },
-    {
-      "page": "sounds",
-      "zh-CN": {
-        "group": "音效",
-        "title": "使用的音效"
-      },
-      "en": {
-        "group": "Sounds",
-        "title": "Sounds to use"
-      }
-    },
-    {
-      "page": "sounds",
-      "zh-CN": {
-        "group": "音效",
-        "title": "每件事响不响"
-      },
-      "en": {
-        "group": "Sounds",
-        "title": "Which events play a sound"
-      }
-    },
-    {
-      "page": "sounds",
-      "zh-CN": {
-        "group": "什么时候不响",
-        "title": "会话的窗口在前台时不响",
-        "description": "你已经在看这个终端或编辑器时不再提醒。会话开始和发出消息不受影响。"
-      },
-      "en": {
-        "group": "When to stay quiet",
-        "title": "Quiet while the session's window is in front",
-        "description": "No sound when you are already looking at that terminal or editor. Session starts and sent prompts still play."
-      }
-    },
-    {
-      "page": "sounds",
-      "zh-CN": {
-        "group": "什么时候不响",
-        "title": "静音时段",
-        "description": "这段时间里不播放任何音效；结束时间早于开始时间就跨过午夜。"
-      },
-      "en": {
-        "group": "When to stay quiet",
-        "title": "Quiet hours",
-        "description": "No sounds at all in this time; an end before the start runs past midnight."
-      }
-    },
-    {
-      "page": "sounds",
-      "zh-CN": {
-        "group": "什么时候不响",
-        "title": "时段"
-      },
-      "en": {
-        "group": "When to stay quiet",
-        "title": "Hours"
-      }
-    },
-    {
-      "page": "sounds",
-      "zh-CN": {
-        "group": "音效包",
-        "title": "导入音效包"
-      },
-      "en": {
-        "group": "Sound packs",
-        "title": "Import a sound pack"
-      }
-    },
-    {
-      "page": "agentPush",
-      "zh-CN": {
-        "group": "手机推送",
-        "title": "推送到手机",
-        "description": "Agent 等你、完成或出错时推到手机：iPhone 上的 Bark，或 cc-connect 在 Telegram、Discord、飞书上的机器人"
-      },
-      "en": {
-        "group": "Phone push",
-        "title": "Push to your phone",
-        "description": "When an agent needs you, finishes or fails, push it to your phone: Bark on an iPhone, or cc-connect's bot on Telegram, Discord or Feishu"
-      }
-    },
-    {
-      "page": "agentPush",
-      "zh-CN": {
-        "group": "手机推送",
-        "title": "推送通道",
-        "options": [
-          "Bark",
-          "cc-connect 机器人"
-        ]
-      },
-      "en": {
-        "group": "Phone push",
-        "title": "Channel",
-        "options": [
-          "Bark",
-          "cc-connect bot"
-        ]
-      }
-    },
-    {
-      "page": "agentPush",
-      "zh-CN": {
-        "group": "手机推送",
-        "title": "服务器地址",
-        "description": "留空用 Bark 官方服务器；自建 bark-server 时填它的地址"
-      },
-      "en": {
-        "group": "Phone push",
-        "title": "Server",
-        "description": "Leave empty for Bark's own server; for a self-hosted bark-server, enter its address"
-      }
-    },
-    {
-      "page": "agentPush",
-      "zh-CN": {
-        "group": "手机推送",
-        "title": "设备 Key",
-        "description": "在 Bark 里复制推送地址粘贴进来，或只粘贴其中那串字母数字"
-      },
-      "en": {
-        "group": "Phone push",
-        "title": "Device key",
-        "description": "Copy the push URL in Bark and paste it here, or just the letters and digits in it"
-      }
-    },
-    {
-      "page": "agentPush",
-      "zh-CN": {
-        "group": "手机推送",
-        "title": "推哪些事"
-      },
-      "en": {
-        "group": "Phone push",
-        "title": "Which events are pushed"
-      }
-    },
-    {
-      "page": "agentPush",
-      "zh-CN": {
-        "group": "手机推送",
-        "title": "什么时候推",
-        "description": "锁屏立即推；没锁屏时没有键盘鼠标操作满这么久才推。离开前在电脑上看过的不再推，坐在电脑前时不打扰手机"
-      },
-      "en": {
-        "group": "Phone push",
-        "title": "When to push",
-        "description": "At once when the screen is locked; otherwise after this long without keyboard or mouse. What you looked at on the computer before leaving is not pushed, so the phone stays quiet while you sit there"
-      }
-    },
-    {
-      "page": "agentPush",
-      "zh-CN": {
-        "group": "手机推送",
-        "title": "发送测试"
-      },
-      "en": {
-        "group": "Phone push",
-        "title": "Send a test"
-      }
-    },
-    {
-      "page": "agentPush",
-      "zh-CN": {
-        "group": "cc-connect 手机连接",
-        "title": "cc-connect 程序路径",
-        "description": "留空自动找：正在运行的 cc-connect、PATH（npm i -g cc-connect 装在这里）、这里下载的那份，再看 C、D 盘 Program Files 和 Program Files (x86) 下的 cc-connect 文件夹。不搜全盘。"
-      },
-      "en": {
-        "group": "cc-connect phone link",
-        "title": "cc-connect program",
-        "description": "Leave empty to find it: the running cc-connect, PATH (where npm i -g cc-connect puts it), the one downloaded here, then a cc-connect folder in Program Files or Program Files (x86) on C: and D:. The disks are not searched."
-      }
-    },
-    {
-      "page": "agentPush",
-      "zh-CN": {
-        "group": "cc-connect 手机连接",
-        "title": "由岛启动 cc-connect",
-        "description": "岛开着时让 cc-connect 在后台一直运行（不弹窗口，退出岛时一起退出）。已经在别处运行的 cc-connect 不接管。"
-      },
-      "en": {
-        "group": "cc-connect phone link",
-        "title": "Keep cc-connect running",
-        "description": "While the island runs, cc-connect runs in the background too (no window, it ends with the island). A cc-connect started elsewhere is left alone."
       }
     },
     {
@@ -6489,99 +6556,6 @@
         "description": "When on, Fuyu adds the file types plugins declare to the system Open with list and puts one \"Handle with Fuyu…\" entry in the right-click menu; you then pick the plugin. It only writes the current user's registry and never changes the default program of a file type. Turning it off, removing a plugin or uninstalling Fuyu clears every entry."
       },
       "since": "next"
-    },
-    {
-      "page": "generalApi",
-      "zh-CN": {
-        "group": "连接与凭据",
-        "title": "地址",
-        "description": "http://127.0.0.1:39271/v1"
-      },
-      "en": {
-        "group": "Connection & credentials",
-        "title": "Address",
-        "description": "http://127.0.0.1:39271/v1"
-      }
-    },
-    {
-      "page": "generalApi",
-      "zh-CN": {
-        "group": "连接与凭据",
-        "title": "访问令牌",
-        "description": "令牌不在这里显示，复制后粘贴到脚本里。"
-      },
-      "en": {
-        "group": "Connection & credentials",
-        "title": "Access token",
-        "description": "The token is not shown here; copy it and paste it into your script."
-      }
-    },
-    {
-      "page": "generalApi",
-      "zh-CN": {
-        "group": "连接与凭据",
-        "title": "重新生成令牌",
-        "description": "换一个新令牌，用旧令牌的脚本立即失效。"
-      },
-      "en": {
-        "group": "Connection & credentials",
-        "title": "Regenerate token",
-        "description": "Switches to a new token; scripts using the old one stop working at once."
-      }
-    },
-    {
-      "page": "generalApi",
-      "zh-CN": {
-        "group": "权限",
-        "title": "允许修改待办、笔记和 Agent 状态",
-        "description": "关闭时只能读取，写请求回 403。"
-      },
-      "en": {
-        "group": "Access",
-        "title": "Allow changes to todos, notes and agent status",
-        "description": "When off, it can only read; writes answer 403."
-      }
-    },
-    {
-      "page": "generalApi",
-      "zh-CN": {
-        "group": "权限",
-        "title": "允许弹消息",
-        "description": "打开后脚本和其他程序能在岛上弹一条消息。和「允许修改」分开，关闭时回 403。"
-      },
-      "en": {
-        "group": "Access",
-        "title": "Allow messages",
-        "description": "Lets scripts and other programs pop a message on the island. Separate from “Allow changes”; when off, it answers 403."
-      }
-    },
-    {
-      "page": "generalApi",
-      "zh-CN": {
-        "group": "权限",
-        "title": "允许实时活动",
-        "description": "打开后脚本和其他程序能把正在进行的事（下载、编译、CI）放到岛上，带进度和按钮，你点的按钮会传回给它。关闭时回 403，岛上已有的活动一并清掉。"
-      },
-      "en": {
-        "group": "Access",
-        "title": "Allow live activities",
-        "description": "Lets scripts and other programs put ongoing work (downloads, builds, CI) on the island with progress and buttons; the button you press is sent back. When off, it answers 403 and clears the activities on the island."
-      },
-      "since": "0.3.15-beta.3"
-    },
-    {
-      "page": "generalApi",
-      "zh-CN": {
-        "group": "给 AI 工具用（MCP）",
-        "title": "fuyu 命令",
-        "description": "其他支持 MCP 的工具，命令填这个路径，参数填 mcp。"
-      },
-      "en": {
-        "group": "For AI tools (MCP)",
-        "title": "fuyu command",
-        "description": "For other tools that support MCP, use this path as the command and mcp as the argument."
-      },
-      "since": "0.3.15-beta.3"
     },
     {
       "page": "about",
@@ -6654,12 +6628,12 @@
       "zh-CN": {
         "group": "帮助",
         "title": "浮屿占用",
-        "description": "现在：CPU 正在测（单核）· 内存 190.0 MB 浮屿连同 UI 渲染和插件进程一共占的 CPU 和内存。"
+        "description": "现在：CPU 正在测· 内存 40.0 MB 浮屿主程序和插件引擎一共占的 CPU 和内存。"
       },
       "en": {
         "group": "Help",
         "title": "Fuyu's usage",
-        "description": "Now: CPU Measuring (one core) · memory 190.0 MB CPU and memory Fuyu uses, with its UI rendering and plugin processes."
+        "description": "Now: CPU Measuring · memory 40.0 MB CPU and memory used by Fuyu's main program and plugin engine."
       },
       "since": "0.3.16-beta.8"
     },
@@ -6668,7 +6642,7 @@
       "zh-CN": {
         "group": "岛的形态与排布",
         "title": "有摘要文字时，居中项目",
-        "description": "收起条中间出现待办、Agent、歌词、会议或岛屿名称时，中间车道里的项目如何让位；消息预览和强提醒仍优先完整显示。「宽条共存」时中间项目留在正中，文字挪到左边；收起条不够宽时改成退到右侧。",
+        "description": "收起的岛中间出现待办、Agent、歌词、会议或岛屿名称时，中间那一栏的项目怎么让位；消息预览和强提醒仍优先完整显示。「宽条共存」时中间项目留在正中，文字挪到左边；收起的岛不够宽时改成退到右侧。",
         "options": [
           "暂时隐藏",
           "退到左侧",
@@ -6706,52 +6680,6 @@
         "options": [
           "Left",
           "Center"
-        ]
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "尺寸与细节",
-        "title": "收起条宽度模式",
-        "description": "自适应：随文字和图标多少伸缩；固定宽度：锁定像素宽，切内容不跳宽；顶部长条：按当前显示器宽度占比铺开，搭配悬空药丸即为顶部悬浮长条。",
-        "options": [
-          "自适应",
-          "固定宽度",
-          "顶部长条"
-        ]
-      },
-      "en": {
-        "group": "Size & details",
-        "title": "Collapsed bar width mode",
-        "description": "Auto follows content; Fixed locks a steady pixel width; Top strip spans a percentage of the display width and pairs with Floating pill as a floating top bar.",
-        "options": [
-          "Auto",
-          "Fixed width",
-          "Top strip"
-        ]
-      }
-    },
-    {
-      "page": "islandLayout",
-      "zh-CN": {
-        "group": "尺寸与细节",
-        "title": "收起条厚度",
-        "description": "调整收起条的基准高度；顶部长条形态下用「紧凑」更不易遮挡应用标题栏。",
-        "options": [
-          "紧凑 30px",
-          "标准 38px",
-          "宽松 44px"
-        ]
-      },
-      "en": {
-        "group": "Size & details",
-        "title": "Collapsed bar height",
-        "description": "Adjusts the collapsed bar thickness; Compact works well with Top strip to stay clear of title bars.",
-        "options": [
-          "Compact 30px",
-          "Standard 38px",
-          "Tall 44px"
         ]
       }
     },

@@ -119,15 +119,15 @@ export type SettingsCalendarText = {
 };
 
 export const zhCN: SettingsCalendarText = {
-  island: "小岛倒计时",
+  island: "岛上倒计时",
   remind: "会前倒计时",
-  remindHint: "会议开始前这么久，收起的小岛显示会前倒计时，有会议链接时旁边带「加入」按钮。",
+  remindHint: "会议开始前这么久，收起的岛显示会前倒计时，有会议链接时旁边带「加入」按钮。",
   remindOption: (minutes) => (minutes === 0 ? "不显示" : `${minutes} 分钟`),
   countdownScope: "倒计时范围",
-  countdownScopeHint: "只在关注视频会议时，可以把没有会议链接的普通日程排除在收起条倒计时外。",
+  countdownScopeHint: "只在关注视频会议时，可以把没有会议链接的普通日程排除在收起的岛倒计时外。",
   countdownScopes: { all: "全部非全天日程", meetingsOnly: "仅含视频会议链接" },
-  countdownFormat: "收起条显示格式",
-  countdownFormatHint: "选择收起条上怎么写会议的开始时间、标题和剩余分钟数。",
+  countdownFormat: "倒计时写法",
+  countdownFormatHint: "选择收起的岛上怎么写会议的开始时间、标题和剩余分钟数。",
   countdownFormatNames: { titleMinutes: "标题和倒计时", timeTitle: "时间和标题", compact: "紧凑" },
   countdownFormatHints: {
     titleMinutes: "写会议标题和「10 分钟后」。",
@@ -137,14 +137,14 @@ export const zhCN: SettingsCalendarText = {
   demoLabel: "会议提醒演示",
   demoTitle: "产品周会",
   demoCaption: (time, title, minutes) => `示例：${time} 的「${title}」，还有 ${minutes} 分钟。有会议链接时旁边带「加入」。`,
-  demoCaptionOff: "会前倒计时关着，收起的小岛不显示会议。在下面「小岛倒计时」里打开。",
+  demoCaptionOff: "会前倒计时关着，收起的岛不显示会议。在下面「岛上倒计时」里打开。",
   demoCaptionBanner: (detail) => `强提醒：${detail}弹一次横幅，有会议链接时带「立即加入」。`,
   demoBanner: "演示强提醒",
   demoBannerOff: "会前强提醒关着，打开后才会弹横幅。",
   showTitle: "显示会议标题",
-  showTitleHint: "关掉后收起条与横幅提醒只写「会议」，共享屏幕时不会露出会议内容。",
+  showTitleHint: "关掉后收起的岛与横幅提醒只写「会议」，共享屏幕时不会露出会议内容。",
   holdMinutes: "开始后保留时长",
-  holdMinutesHint: "会议开始后收起条继续保留的时长；选直至会议结束时会动态显示剩余分钟数。",
+  holdMinutesHint: "会议开始后收起的岛继续保留的时长；选直至会议结束时会动态显示剩余分钟数。",
   holdOption: (minutes) => {
     if (minutes === 0) return "开始即隐藏";
     if (minutes === -1) return "直至会议结束（显示剩余分钟）";
@@ -173,7 +173,7 @@ export const zhCN: SettingsCalendarText = {
   hideDeclined: "隐藏已拒绝的日程",
   hideDeclinedHint: "不显示你已在日历邀请中选择「拒绝」的会议。",
   ignoreFreeInCountdown: "空闲日程不参与倒计时",
-  ignoreFreeInCountdownHint: "标为「空闲 / 透明」的提醒日程仍显示在面板里，但不触发收起条倒计时和强提醒。",
+  ignoreFreeInCountdownHint: "标为「空闲 / 透明」的提醒日程仍显示在面板里，但不触发收起的岛倒计时和强提醒。",
   mergeDuplicateEvents: "合并多来源重复日程",
   mergeDuplicateEventsHint: "不同日历里标题、起止时间、是否全天相同的日程（两边都有地点时地点也相同）合并为一条，标出来自哪些日历，会前提醒只出一次。",
   foldAllDay: "在列表中折叠全天日程",

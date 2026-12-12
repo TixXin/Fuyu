@@ -133,6 +133,26 @@
   gap: 6px;
 }
 
+.settings-group__card > .shortcut-row,
+.settings-group__card > .shortcut-control {
+  padding: 10px 16px;
+}
+
+.settings-group__card .shortcut-control__meta {
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.settings-group__card .shortcut-control__meta strong {
+  display: none;
+}
+
+.settings-group__card .shortcut-record-button {
+  font-weight: 500;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shortcut-record-button.shortcut-record-button--recording {
     animation: none;

@@ -9,9 +9,10 @@ import { shortcutLabel } from "../../../lib/shortcut/shortcut";
 import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
 import { FeaturePageLink } from "../../../components/settings/FeaturePageLink";
 import { ShortcutReferenceGroup } from "../../../components/settings/ShortcutReferenceGroup";
-import { shortcutReferences, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
+import { noticeSources, shortcutReferences, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
 import type { AgentAlertsTab, AlertsPageLink } from "../AgentAlertsSettingsPage";
 import type { IslandSettings } from "../../../lib/settings/types";
+import { AgentNoticeSource } from "../AgentNoticeSource";
 import { OWNER } from "./owner.ts";
 
 const AgentAlertsSettingsPage = lazy(() => import("../AgentAlertsSettingsPage").then((m) => ({ default: m.AgentAlertsSettingsPage })));
@@ -93,3 +94,4 @@ addSettingsCategory("sounds", ({ onShowPage }: PageProps) => <SoundSettingsSecti
 addSettingsCategory("agentApprovals", ({ settings, onSettingsChange }: PageProps) => <AgentApprovalSettings islandSettings={settings} onIslandSettingsChange={onSettingsChange} />, OWNER);
 addSettingsCategory("agentConnect", () => <AgentConnectSettingsPage />, OWNER);
 addSettingsCategory("agentRemote", () => <AgentRemoteHostsSettings />, OWNER);
+noticeSources.add({ id: "noticeCenter.agent-status", category: "noticeCenter", order: 10, component: AgentNoticeSource }, OWNER);

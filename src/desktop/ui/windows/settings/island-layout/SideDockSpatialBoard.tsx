@@ -1,6 +1,8 @@
 import { useState, type DragEvent } from "react";
 import { GripVertical, LayoutGrid } from "lucide-react";
 import { FuyuTextIcon } from "../../../components/island-widget/FuyuTextIcon";
+import { SettingsGroup } from "../../../components/settings/SettingsGroup";
+import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { useTranslation } from "../../../i18n";
 import {
   pageDockZone,
@@ -80,10 +82,10 @@ export function SideDockSpatialBoard({
     }
   };
 
-  const toggleEdge = (edge: SideDockEdge) => {
+  const turnOnEdge = (edge: SideDockEdge) => {
     saveSideDocks({
       ...sideDocks,
-      [edge]: { ...sideDocks[edge], enabled: !sideDocks[edge].enabled },
+      [edge]: { ...sideDocks[edge], enabled: true },
     });
   };
 
@@ -180,14 +182,13 @@ export function SideDockSpatialBoard({
       >
         <div className="sd-zone__head">
           <span>{edge === "left" ? text.zones.left : text.zones.right}</span>
-          <button
-            type="button"
-            className="sd-edge-toggle"
-            data-on={enabled}
-            onClick={() => toggleEdge(edge)}
-          >
-            {enabled ? text.zones.enabled : text.zones.disabled}
-          </button>
+          {enabled ? (
+            <span className="sd-zone__count">{list.length}</span>
+          ) : (
+            <button type="button" className="sd-edge-toggle" aria-label={`${text.zones.turnOn} ${edge === "left" ? text.zones.left : text.zones.right}`} onClick={() => turnOnEdge(edge)}>
+              {text.zones.turnOn}
+            </button>
+          )}
         </div>
         <div className="sd-zone__list">
           {list.length > 0 ? list.map((row) => renderChip(row, edge)) : <span className="sd-zone__empty">{text.zones.dropHint}</span>}
@@ -197,16 +198,17 @@ export function SideDockSpatialBoard({
   };
 
   return (
-    <div className="sd-block">
-      <div className="sd-block__head">
-        <h4 className="sd-block__subtitle">{text.zones.centerTitle}</h4>
-        <div className="sd-block__actions">
-          <button type="button" className="sd-btn sd-btn--accent" onClick={handleAutoSplit}>{text.autoSplit}</button>
-          <button type="button" className="sd-btn" onClick={handleAllToTop}>{text.allToTop}</button>
-          <button type="button" className="sd-btn" onClick={handleReset}>{text.reset}</button>
+    <SettingsGroup
+      title={text.zones.centerTitle}
+      hint={text.zones.centerHint}
+      action={(
+        <div className="sd-actions">
+          <SettingsLinkButton onClick={handleAutoSplit}>{text.autoSplit}</SettingsLinkButton>
+          <SettingsLinkButton onClick={handleAllToTop}>{text.allToTop}</SettingsLinkButton>
+          <SettingsLinkButton onClick={handleReset}>{text.reset}</SettingsLinkButton>
         </div>
-      </div>
-
+      )}
+    >
       <div className="sd-board">
         {renderEdgeZone("left")}
         <div
@@ -223,11 +225,6 @@ export function SideDockSpatialBoard({
           <div className="sd-zone__list sd-zone__list--row">
             {buckets.top.length > 0 ? buckets.top.map((row) => renderChip(row, "top")) : <span className="sd-zone__empty">{text.zones.dropHint}</span>}
           </div>
-        </div>
-
-        <div className="sd-board__center">
-          <strong>{`${text.zones.left} ${buckets.left.length} · ${text.zones.top} ${buckets.top.length} · ${text.zones.right} ${buckets.right.length}`}</strong>
-          <span>{text.zones.centerHint}</span>
         </div>
 
         {renderEdgeZone("right")}
@@ -248,6 +245,6 @@ export function SideDockSpatialBoard({
           </div>
         </div>
       </div>
-    </div>
+    </SettingsGroup>
   );
 }

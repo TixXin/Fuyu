@@ -183,8 +183,8 @@ else if (translation) {
     const subscriptionsBefore = commands.filter(command => command === "get_qq_notification_state" || command === "set_wechat_expose_ui").length;
     await switchTo("en");
     check(document.documentElement.lang === "en" && localStorage.getItem(LOCALE_STORAGE_KEY) === "en", "Language changes immediately and persists");
-    check(document.querySelector(".settings-sidebar")?.textContent?.includes("Appearance"), "Settings categories are translated");
-    await click(".settings-sidebar__item[data-category='appearance']");
+    check(document.querySelector(".settings-sidebar")?.textContent?.includes("Notifications"), "Settings categories are translated");
+    await click(".settings-sidebar__item[data-category='islandLayout']");
     await click(".settings-tabs__tab[data-tab='appearance']");
     await waitFor(() => document.querySelector(".editor-panel")?.textContent?.includes("Collapsed island scale"), "appearance page content", 8000).catch(() => {});
     check(document.querySelector(".editor-panel")?.textContent?.includes("Collapsed island scale"), "Current scale and font settings are translated");

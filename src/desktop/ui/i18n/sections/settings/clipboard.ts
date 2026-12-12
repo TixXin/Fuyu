@@ -1,6 +1,5 @@
 export type SettingsClipboardText = {
   title: string;
-  headerShortcut: (keys: string) => string;
   captureImages: string;
   maxItems: string;
   shortcut: string;
@@ -122,7 +121,6 @@ export type SettingsClipboardText = {
 
 export const zhCN: SettingsClipboardText = {
   title: "剪贴板历史",
-  headerShortcut: (keys) => `按 ${keys} 打开`,
   captureImages: "记录图片",
   maxItems: "最大历史条数",
   shortcut: "快捷键",
@@ -170,7 +168,7 @@ export const zhCN: SettingsClipboardText = {
   captureHtml: "保留格式",
   captureHtmlHint: "从网页、Word 复制的文字连同格式一起记下，粘贴时带格式；独立窗口里按 Shift+Enter 粘贴成纯文本。",
   captureHtmlHintMac: "从网页、Pages、Word 复制的文字连同格式一起记下，粘贴时带格式；独立窗口里按 ⇧↩ 粘贴成纯文本。",
-  secrets: "密钥和令牌",
+  secrets: "像密码的内容",
   secretsHint: "看起来像 API Key、GitHub 令牌、私钥的内容：打码显示（粘贴时仍是原文）、不记录，或照常记录。",
   secretsOptions: { mask: "打码", skip: "不记录", keep: "照常" },
   excludedApps: "不记录这些程序复制的内容",
@@ -244,7 +242,6 @@ export const zhCN: SettingsClipboardText = {
 
 export const en: SettingsClipboardText = {
   title: "Clipboard history",
-  headerShortcut: (keys) => `Opens with ${keys}`,
   captureImages: "Record images",
   maxItems: "Max entries",
   shortcut: "Shortcut",
@@ -292,7 +289,7 @@ export const en: SettingsClipboardText = {
   captureHtml: "Keep formatting",
   captureHtmlHint: "Text copied from web pages or Word keeps its formatting when pasted; Shift+Enter in the window pastes plain text.",
   captureHtmlHintMac: "Text copied from web pages, Pages or Word keeps its formatting when pasted; ⇧↩ in the window pastes plain text.",
-  secrets: "Keys and tokens",
+  secrets: "Password-like content",
   secretsHint: "What looks like an API key, GitHub token or private key: shown masked (pasted as it is), not recorded, or recorded as usual.",
   secretsOptions: { mask: "Mask", skip: "Skip", keep: "Keep" },
   excludedApps: "Do not record copies from these programs",

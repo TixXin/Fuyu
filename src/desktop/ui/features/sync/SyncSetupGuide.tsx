@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { SettingsChoice } from "../../components/settings/SettingsChoice";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
@@ -44,6 +44,8 @@ function SyncGuideStep({ index, state, title, description, control, children }: 
 export function SyncSetupGuide({
   status,
   busy,
+  method,
+  onMethod,
   actionError,
   wantEncryption,
   onWantEncryption,
@@ -53,6 +55,8 @@ export function SyncSetupGuide({
 }: {
   status: SyncStatus;
   busy: boolean;
+  method: SyncBackendId;
+  onMethod: (next: SyncBackendId) => void;
   actionError: unknown;
   wantEncryption: boolean;
   onWantEncryption: (next: boolean) => void;
@@ -64,7 +68,6 @@ export function SyncSetupGuide({
   const errorText = useErrorText();
   const text = t.sync.guide;
   const backend = t.sync.backend;
-  const [method, setMethod] = useState<SyncBackendId>(status.webdav ? "webdav" : "folder");
   const error = actionError ?? status.error ?? null;
   const switchId = useId();
 
@@ -82,7 +85,7 @@ export function SyncSetupGuide({
                 value={method}
                 ariaLabel={backend.methodLabel}
                 options={SYNC_BACKENDS.map((entry) => ({ value: entry.id, label: backend.methods[entry.id] }))}
-                onChange={setMethod}
+                onChange={onMethod}
               />
             }
           />

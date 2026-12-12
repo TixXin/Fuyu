@@ -8,10 +8,8 @@ import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { MAX_SHELF_ITEMS, MIN_SHELF_ITEMS, SHELF_CLEANUP_DAYS } from "../../lib/settings/settings";
 import type { IslandSettings, ShelfDoubleClick } from "../../lib/settings/types";
 import { useTranslation } from "../../i18n";
-import { FeatureHeader } from "../../components/settings/FeatureHeader";
 import { SlotView } from "../plugin-kernel/SlotView";
 import { settingsSections } from "../plugin-kernel/settingsSlots";
-import { settingsCategoryIcon } from "../plugin-kernel/settingsCategories";
 
 type ShelfSectionProps = {
   settings: IslandSettings;
@@ -96,10 +94,5 @@ sections.add({ id: "shelf.behavior", category: "shelf", order: 10, component: Be
 sections.add({ id: "shelf.cleanup", category: "shelf", order: 20, component: CleanupSection });
 
 export function ShelfSettingsPage(props: ShelfSectionProps) {
-  return (
-    <>
-      <FeatureHeader feature="shelf" icon={settingsCategoryIcon("shelf")} />
-      <SlotView slot={sections} group="shelf" props={props} />
-    </>
-  );
+  return <SlotView slot={sections} group="shelf" props={props} />;
 }

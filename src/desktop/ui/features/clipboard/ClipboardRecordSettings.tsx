@@ -44,6 +44,7 @@ export function ClipboardRecordSettings({ clipboardSettings, onChange }: {
         )}
         <SettingsRow
           title={text.secrets}
+          since="off"
           hint={text.secretsHint}
           control={
             <SettingsChoice<ClipboardSecretHandling>

@@ -3,7 +3,7 @@ import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsDisabledArea, SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../i18n";
-import { isMacOS } from "../../lib/platform";
+import { shortcutLabel } from "../../lib/shortcut/shortcut";
 import { isBuiltinEnabled, switchBuiltinPlugin } from "../plugin-kernel/builtinSwitches";
 import { useBuiltinPlugins } from "../plugin-kernel/useBuiltinPlugins";
 import { AiPluginRow } from "./AiPluginRow";
@@ -34,7 +34,9 @@ export function AiServicesSettingsPage() {
   return (
     <>
       <section className="settings-group">
-        <SettingsFootnote text={text.aiIntro} />
+        <div className="settings-group__footer">
+          <SettingsFootnote text={text.aiIntro} />
+        </div>
       </section>
       {!on && (
         <SettingsGroup>
@@ -50,8 +52,8 @@ export function AiServicesSettingsPage() {
       <SettingsDisabledArea disabled={!on}>
         {on && <DefaultService />}
         <SettingsGroup title={t.translator.aiTitle}>
-          <AiPluginRow plugin="ask" title={t.translator.quickAsk} hint={t.translator.quickAskHint(isMacOS ? "Option+Shift+A" : "Alt+Shift+A")} />
-          <AiPluginRow plugin="text-actions" title={t.translator.textActions} hint={t.translator.textActionsHint(isMacOS ? "Option+Shift+S" : "Alt+Shift+S")} />
+          <AiPluginRow plugin="ask" title={t.translator.quickAsk} hint={t.translator.quickAskHint(shortcutLabel("Alt+Shift+A"))} />
+          <AiPluginRow plugin="text-actions" title={t.translator.textActions} hint={t.translator.textActionsHint(shortcutLabel("Alt+Shift+S"))} />
         </SettingsGroup>
         {on && <McpServersGroup />}
       </SettingsDisabledArea>

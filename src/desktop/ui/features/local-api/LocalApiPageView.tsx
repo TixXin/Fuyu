@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { Cable, FileCode2, FolderOpen, Globe, KeyRound, Lock, RefreshCw, ShieldCheck } from "lucide-react";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
-import { SettingsDisabledArea, SettingsGroup } from "../../components/settings/SettingsGroup";
+import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsIconTitle } from "../../components/settings/SettingsIconTitle";
 import { SettingsInlineConfirm } from "../../components/settings/SettingsInlineConfirm";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
@@ -92,66 +92,68 @@ export function LocalApiPageView({
         alert={alert}
       />
 
-      <SettingsDisabledArea disabled={!enabled}>
-        <SettingsGroup title={t.connectionTitle} footer={<SettingsFootnote text={t.connectionHint} />}>
-          <SettingsRow
-            title={<SettingsIconTitle icon={<Globe size={14} strokeWidth={2} />}>{t.address}</SettingsIconTitle>}
-            description={<span className={running ? "settings-row__mono" : undefined}>{addressText}</span>}
-            since="off"
-            control={<LocalApiCopyButton copied={copied === "address"} disabled={!running} onClick={onCopyAddress} />}
+      {enabled && (
+        <>
+          <SettingsGroup title={t.connectionTitle} footer={<SettingsFootnote text={t.connectionHint} />}>
+            <SettingsRow
+              title={<SettingsIconTitle icon={<Globe size={14} strokeWidth={2} />}>{t.address}</SettingsIconTitle>}
+              description={<span className={running ? "settings-row__mono" : undefined}>{addressText}</span>}
+              since="off"
+              control={<LocalApiCopyButton copied={copied === "address"} disabled={!running} onClick={onCopyAddress} />}
+            />
+            <SettingsRow
+              title={<SettingsIconTitle icon={<KeyRound size={14} strokeWidth={2} />}>{t.token}</SettingsIconTitle>}
+              hint={t.tokenHint}
+              since="off"
+              control={<LocalApiCopyButton copied={copied === "token"} disabled={!enabled} onClick={onCopyToken} />}
+            />
+            <SettingsRow
+              title={<SettingsIconTitle icon={<RefreshCw size={14} strokeWidth={2} />}>{t.resetToken}</SettingsIconTitle>}
+              hint={t.resetTokenHint}
+              since="off"
+              control={
+                <SettingsInlineConfirm
+                  tone="danger"
+                  disabled={!enabled}
+                  confirmLabel={t.resetTokenConfirm}
+                  hint={t.resetTokenHint}
+                  onConfirm={onResetToken}
+                >
+                  {t.resetToken}
+                </SettingsInlineConfirm>
+              }
+            />
+            <SettingsRow
+              title={<SettingsIconTitle icon={<FileCode2 size={14} strokeWidth={2} />}>{t.configFile}</SettingsIconTitle>}
+              description={<span className="settings-row__mono">{configPathText}</span>}
+              searchable={false}
+              control={
+                <SettingsLinkButton disabled={!enabled || !info?.configPath} onClick={onRevealConfig}>
+                  <FolderOpen size={13} strokeWidth={2.2} aria-hidden="true" />
+                  {isMacOS ? dataHome.revealMac : dataHome.reveal}
+                </SettingsLinkButton>
+              }
+            />
+          </SettingsGroup>
+
+          <LocalApiAccess
+            allowWrite={allowWrite}
+            allowNotify={allowNotify}
+            disabled={!enabled}
+            onAllowWriteChange={onAllowWriteChange}
+            onAllowNotifyChange={onAllowNotifyChange}
+            onOpenPage={onOpenPage}
           />
-          <SettingsRow
-            title={<SettingsIconTitle icon={<KeyRound size={14} strokeWidth={2} />}>{t.token}</SettingsIconTitle>}
-            hint={t.tokenHint}
-            since="off"
-            control={<LocalApiCopyButton copied={copied === "token"} disabled={!enabled} onClick={onCopyToken} />}
-          />
-          <SettingsRow
-            title={<SettingsIconTitle icon={<RefreshCw size={14} strokeWidth={2} />}>{t.resetToken}</SettingsIconTitle>}
-            hint={t.resetTokenHint}
-            since="off"
-            control={
-              <SettingsInlineConfirm
-                tone="danger"
-                disabled={!enabled}
-                confirmLabel={t.resetTokenConfirm}
-                hint={t.resetTokenHint}
-                onConfirm={onResetToken}
-              >
-                {t.resetToken}
-              </SettingsInlineConfirm>
-            }
-          />
-          <SettingsRow
-            title={<SettingsIconTitle icon={<FileCode2 size={14} strokeWidth={2} />}>{t.configFile}</SettingsIconTitle>}
-            description={<span className="settings-row__mono">{configPathText}</span>}
-            searchable={false}
-            control={
-              <SettingsLinkButton disabled={!enabled || !info?.configPath} onClick={onRevealConfig}>
-                <FolderOpen size={13} strokeWidth={2.2} aria-hidden="true" />
-                {isMacOS ? dataHome.revealMac : dataHome.reveal}
-              </SettingsLinkButton>
-            }
-          />
-        </SettingsGroup>
 
-        <LocalApiAccess
-          allowWrite={allowWrite}
-          allowNotify={allowNotify}
-          disabled={!enabled}
-          onAllowWriteChange={onAllowWriteChange}
-          onAllowNotifyChange={onAllowNotifyChange}
-          onOpenPage={onOpenPage}
-        />
+          <LocalApiSenders disabled={!enabled} />
 
-        <LocalApiSenders disabled={!enabled} />
+          <LocalApiExample info={enabled ? info : null} notify={allowNotify} disabled={!enabled} onOpenDocs={onOpenDocs} />
 
-        <LocalApiExample info={enabled ? info : null} notify={allowNotify} disabled={!enabled} onOpenDocs={onOpenDocs} />
+          <McpSetup disabled={!enabled} />
 
-        <McpSetup disabled={!enabled} />
-
-        <LocalApiPluginTools disabled={!enabled} />
-      </SettingsDisabledArea>
+          <LocalApiPluginTools disabled={!enabled} />
+        </>
+      )}
     </>
   );
 }

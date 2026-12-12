@@ -44,6 +44,7 @@ export type SettingsCollapsedItemsText = {
     showQuietButtonHint: string;
     sizeNotch: string;
     sizeNotchHint: string;
+    openSizes: string;
   };
   arrange: {
     title: string;
@@ -102,10 +103,10 @@ export type SettingsCollapsedLanesText = {
 };
 
 export const zhCN: SettingsCollapsedItemsText = {
-  title: "收起条上的项目",
+  title: "收起的岛上的项目",
   hint: "摘要文字左右两侧的图标。没有内容时（比如没有新邮件）项目不显示，但位置保留。插件的状态项和用量环也在这里统一排列；消息预览、音量和设备提醒这类临时内容不在这里。放进「小面板」的项目收在「+N」里：不占岛上的位置，停在或点「+N」查看。",
   reset: "恢复默认",
-  previewLabel: "收起条预览",
+  previewLabel: "收起的岛预览",
   previewHint: "点一项，下面定位到它；也可以直接拖",
   more: (count) => `+${count}`,
   styleOf: (name) => `样式：${name}`,
@@ -113,7 +114,7 @@ export const zhCN: SettingsCollapsedItemsText = {
   adjust: "调整",
   lanes: {
     keys: "拖动换位置 · 空格拿起后用方向键 · 右键有菜单",
-    onBar: "在收起条上",
+    onBar: "在收起的岛上",
     name: { left: "左侧", center: "中间", right: "右侧", shelf: "小面板", off: "可以放上去" },
     laneHint: { left: "摘要左边", center: "无摘要时居中显示", right: "摘要右边", shelf: "一直收在「+N」里，点开才看到，不占条上的位置" },
     offDrop: "松手就拿下来",
@@ -122,12 +123,12 @@ export const zhCN: SettingsCollapsedItemsText = {
     notchHint: { left: "刘海左边", center: "刘海右边最前", right: "刘海右边" },
     notchCaption: "现在是刘海模式：中间被摄像头挡住，不显示文字。每侧至少放两项，一侧不够时靠刘海的项目换到这一侧",
     mirrorLive: "这是岛上现在的样子。点一项，下面定位到它；也可以直接拖",
-    mirrorAway: "岛现在展开或收起着，这是收起条上一次的样子",
-    mirrorSide: "岛贴在屏幕侧边，这时显示的是侧边栏，收起条上的项目不在上面",
+    mirrorAway: "岛现在展开着，或者藏到屏幕边上了，这是它上一次收起时的样子",
+    mirrorSide: "岛贴在屏幕侧边，这时显示的是侧边栏，收起的岛上的项目不在上面",
     mirrorMiss: {
       silent: "没收到岛的画面（岛没在运行，或是旧版本），这里是示意图，可能和岛上不一样",
-      away: "岛现在展开或收起着，等它回到收起条再画；这里先是示意图",
-      big: "岛上的收起条太复杂，没法照原样画，这里是示意图",
+      away: "岛现在展开着，或者藏到屏幕边上了，等它收起来再画；这里先是示意图",
+      big: "岛现在的样子太复杂，没法照原样画，这里是示意图",
     },
     denyCenter: "中间只放中心图案和剩余待办数",
     fold: "放不下，后面的收进 +N",
@@ -187,15 +188,16 @@ export const zhCN: SettingsCollapsedItemsText = {
   rules: {
     title: "尺寸与细节",
     centerConflict: "有摘要文字时，居中项目",
-    centerConflictHint: "收起条中间出现待办、Agent、歌词、会议或岛屿名称时，中间车道里的项目如何让位；消息预览和强提醒仍优先完整显示。「宽条共存」时中间项目留在正中，文字挪到左边；收起条不够宽时改成退到右侧。",
+    centerConflictHint: "收起的岛中间出现待办、Agent、歌词、会议或岛屿名称时，中间那一栏的项目怎么让位；消息预览和强提醒仍优先完整显示。「宽条共存」时中间项目留在正中，文字挪到左边；收起的岛不够宽时改成退到右侧。",
     centerConflictOptions: { hide: "暂时隐藏", left: "退到左侧", right: "退到右侧", coexist: "宽条共存" },
     textAlign: "摘要文字对齐",
     textAlignHint: "控制待办、Agent、会议、歌词与岛屿名称在中间文字区的对齐方式。",
     textAlignOptions: { left: "靠左", center: "居中" },
     showQuietButton: "显示右侧快速收起圆点",
-    showQuietButtonHint: "没有会话数时在收起条最右侧显示贴边收起小圆点。关掉后，仅保留中间项目时左右完全对称。",
-    sizeNotch: "宽度和厚度",
+    showQuietButtonHint: "没有会话数时在收起的岛上最右侧显示贴边收起小圆点。关掉后，仅保留中间项目时左右完全对称。",
+    sizeNotch: "大小、宽度和厚度",
     sizeNotchHint: "贴着刘海时，岛的宽和高跟着刘海走；每侧最多多宽在「显示与刘海」里调。",
+    openSizes: "去调大小",
   },
   arrange: {
     title: "岛的形态与排布",
@@ -301,8 +303,9 @@ export const en: SettingsCollapsedItemsText = {
     textAlignOptions: { left: "Left", center: "Center" },
     showQuietButton: "Show right-side quick tuck dot",
     showQuietButtonHint: "Shows the small edge-tuck dot on the far right when no session count is shown. Turning it off keeps pure centered layouts visually symmetrical.",
-    sizeNotch: "Width and height",
+    sizeNotch: "Size, width and height",
     sizeNotchHint: "Around the notch, the island's width and height follow the notch; set how wide each side may grow under Display & notch.",
+    openSizes: "Adjust size",
   },
   arrange: {
     title: "Island shape & arrangement",

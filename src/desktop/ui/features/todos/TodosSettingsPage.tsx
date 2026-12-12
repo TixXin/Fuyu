@@ -1,7 +1,5 @@
-import { FeatureHeader } from "../../components/settings/FeatureHeader";
 import type { IslandSettings } from "../../lib/settings/types";
 import { SlotView } from "../plugin-kernel/SlotView";
-import { settingsCategoryIcon } from "../plugin-kernel/settingsCategories";
 import { settingsSections } from "../plugin-kernel/settingsSlots";
 import { OWNER } from "./plugin/owner.ts";
 import { SavePathSettingsSection } from "./SavePathSettingsSection";
@@ -49,10 +47,5 @@ export function TodosSettingsPage({ tab, ...page }: Omit<TodosSectionProps, "sav
   const saveDirectory = useSharedSaveDirectorySetting();
   if (!saveDirectory) return null;
   const props = { ...page, saveDirectory };
-  return (
-    <>
-      <FeatureHeader feature="todos" icon={settingsCategoryIcon("todos")} />
-      <SlotView slot={sections} group={tab} props={props} />
-    </>
-  );
+  return <SlotView slot={sections} group={tab} props={props} />;
 }

@@ -102,8 +102,7 @@ export function useSettingsLayoutProps({
 
   const featureSwitches = useMemo<readonly SettingsLayoutFeatureSwitch[]>(() => {
     const labelOf = (feature: SettingsFeature): string => {
-      if (feature === "voiceInput") return t.settings.islandFirst.voiceInput;
-      if (feature === "agents") return t.settings.categories.groups.agents;
+      if (feature === "agents") return t.settings.categories.entries.agents;
       return t.settings.categories[feature];
     };
     const firstPageOf = (feature: SettingsFeature): SettingsCategory => (feature === "agents" ? "agents" : feature);
@@ -115,7 +114,7 @@ export function useSettingsLayoutProps({
       available: available(firstPageOf(feature)),
       toggle: (next?: boolean) => switches[feature].set(next ?? !switches[feature].on),
     }));
-  }, [available, switches, t.settings.categories, t.settings.islandFirst.voiceInput]);
+  }, [available, switches, t.settings.categories]);
 
   const search = useCallback(
     (query: string): readonly SettingsLayoutSearchHit[] => {

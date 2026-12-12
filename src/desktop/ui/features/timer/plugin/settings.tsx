@@ -1,12 +1,12 @@
 import { lazy } from "react";
-import { FeatureHeader } from "../../../components/settings/FeatureHeader";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { useTranslation } from "../../../i18n";
 import { useReportShortcutOwners } from "../../../lib/shortcut/useReportShortcutOwners";
-import { addSettingsCategory, settingsCategoryIcon } from "../../plugin-kernel/settingsCategories";
-import { settingsRunners, shortcutSections, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
+import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
+import { noticeSources, settingsRunners, shortcutSections, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
 import { TimerShortcutRow } from "../TimerShortcutRow";
 import { useTimerConfig } from "../useTimerConfig";
+import { TimerNoticeSource } from "../TimerNoticeSource";
 import { OWNER } from "./owner.ts";
 
 const BreakRemindersGroup = lazy(() => import("../BreakRemindersGroup").then((m) => ({ default: m.BreakRemindersGroup })));
@@ -14,7 +14,6 @@ const TimerSoundGroup = lazy(() => import("../TimerSoundGroup").then((m) => ({ d
 
 addSettingsCategory("timerAlerts", () => (
   <>
-    <FeatureHeader feature="behaviorAlerts" icon={settingsCategoryIcon("behaviorAlerts")} />
     <TimerSoundGroup />
     <BreakRemindersGroup />
   </>
@@ -40,3 +39,4 @@ function TimerShortcutsSection({ takenBy }: ShortcutsSectionProps) {
 }
 
 shortcutSections.add({ id: "shortcuts.timer", category: "shortcuts", order: 40, component: TimerShortcutsSection }, OWNER);
+noticeSources.add({ id: "noticeCenter.timer", category: "noticeCenter", order: 50, component: TimerNoticeSource }, OWNER);

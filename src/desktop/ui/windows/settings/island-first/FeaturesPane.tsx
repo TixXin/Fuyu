@@ -70,7 +70,7 @@ export function FeaturesPane({
   const alerts = alertsOf(card);
   const hasAgents = available("agents");
   const fresh = (pages: readonly SettingsCategory[]) => pages.some((item) => unread.has(item));
-  const cardName = (item: FeatureCard) => (item.feature === "voiceInput" ? text.voiceInput : (s.categories.entries as Record<string, string>)[item.feature] ?? s.categories[item.feature]);
+  const cardName = (item: FeatureCard) => s.categories[item.feature];
   const enabledCount = cards.filter((item) => switches[item.feature].on).length + (hasAgents && switches.agents.on ? 1 : 0) + (timerOn ? 1 : 0);
   const totalCount = cards.length + (hasAgents ? 1 : 0) + 1;
   const activeFeatureOn = switches[card.feature].on;
@@ -167,7 +167,7 @@ export function FeaturesPane({
           })()}
           {(() => {
             const Icon = CATEGORY_ICONS.timerAlerts;
-            const name = s.categories.entries.behaviorAlerts;
+            const name = s.categories.timerFeature;
             return (
               <div className={`isf-feature-nav__row${timerOn ? "" : " isf-feature-nav__row--off"}`} data-feature="behaviorAlerts">
                 <button

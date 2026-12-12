@@ -82,7 +82,7 @@ export function FeatureCards({ settings, switches, available, unread, onOpen, on
   const cards = FEATURE_CARDS.filter((card) => available(card.pages[0]));
   const agents = available("agents");
   const fresh = (pages: readonly SettingsCategory[]) => pages.some((page) => unread.has(page));
-  const name = (card: FeatureCard) => (card.feature === "voiceInput" ? text.voiceInput : (t.categories.entries as Record<string, string>)[card.feature] ?? t.categories[card.feature]);
+  const name = (card: FeatureCard) => (t.categories.entries as Record<string, string>)[card.feature] ?? t.categories[card.feature];
   const onCount = cards.filter((card) => switches[card.feature].on).length + (agents && switches.agents.on ? 1 : 0) + (timerOn ? 1 : 0);
   const totalCount = cards.length + (agents ? 1 : 0) + 1;
   const offCount = totalCount - onCount;
@@ -172,7 +172,7 @@ export function FeatureCards({ settings, switches, available, unread, onOpen, on
               <Card
                 page="timerAlerts"
                 featureTone="behaviorAlerts"
-                name={t.categories.entries.behaviorAlerts}
+                name={t.categories.timerFeature}
                 hint={t.overview.features.behaviorAlerts}
                 on={timerOn}
                 fresh={fresh(["timerAlerts", "behaviorAlerts"])}

@@ -1,3 +1,5 @@
+import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
+import { openSettingsPageId, settingsPageSteps } from "./settingsPageSteps";
 import { act } from "react";
 import { emit } from "@tauri-apps/api/event";
 import { commands, emittedTo, islandNotch } from "../shared/settingsMocks";
@@ -30,8 +32,9 @@ export async function checkAgentNoticeSettings(check: (condition: unknown, messa
   const storedSounds = () => JSON.parse(localStorage.getItem("fuyu-agent-sounds") ?? "{}") as { events?: Record<string, boolean> };
   const tableRows = () => [...document.querySelectorAll(".agent-event-table tbody .agent-event-table__title")].map((title) => title.textContent);
   const head = (index: number) => document.querySelectorAll<HTMLElement>(".agent-event-table thead th")[index];
-  const tab = (name: string) => click(document.querySelector(`.settings-tabs__tab[data-tab='${name}']`));
-  const activeTab = () => document.querySelector<HTMLElement>(".settings-tabs__tab--active")?.dataset.tab;
+  const tab = async (name: SettingsCategory) => {
+    for (const step of settingsPageSteps(name)) await click(document.querySelector(step));
+  };
   const rowTitles = () => [...document.querySelectorAll(".agent-reminder .settings-row__title")].map((title) => title.textContent);
   const resetButton = () =>
     [...document.querySelectorAll<HTMLButtonElement>(".settings-group__header .settings-link-button")].find((button) => button.textContent === "恢复默认");
@@ -118,7 +121,7 @@ export async function checkAgentNoticeSettings(check: (condition: unknown, messa
   check(stageNote() === idle, "…and the usual note about this notice is back");
 
   await click(head(3)?.querySelector(".agent-event-table__go"));
-  check(activeTab() === "agentPush", "The link in the phone column header goes to the push tab");
+  check(openSettingsPageId() === "agentPush", "The link in the phone column header goes to the push tab");
 
   await tab("agentNoticeLook");
   check(groupTitles().startsWith("停留多久|通知的样子|通知的行为|审批按钮"),

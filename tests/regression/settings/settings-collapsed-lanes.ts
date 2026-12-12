@@ -125,7 +125,7 @@ async function checkMirror(check: Check) {
     await (await import("@tauri-apps/api/event")).emit("island-mirror-frame", { ...frame(false), miss: "big" });
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
-  check(!document.querySelector(".island-bar-preview[data-mirror]") && document.querySelector(".island-bar-preview__caption[data-miss='big']")?.textContent === "岛上的收起条太复杂，没法照原样画，这里是示意图",
+  check(!document.querySelector(".island-bar-preview[data-mirror]") && document.querySelector(".island-bar-preview__caption[data-miss='big']")?.textContent === "岛现在的样子太复杂，没法照原样画，这里是示意图",
     "When the island says its bar is too large to copy, the sketch stays and the caption says why");
   await send(true);
   const painted = document.querySelector(".bar-mirror__paint")?.shadowRoot?.querySelector<HTMLElement>(".island");
@@ -155,7 +155,7 @@ async function checkMirror(check: Check) {
   await act(async () => { pointer("pointerup", window, to.x, to.y); });
   check(savedItem("mail")?.zone === "left" && !document.querySelector(".bar-mirror__drop"), "Letting go saves it on the left");
   await send(false);
-  check(document.querySelector(".island-bar-preview[data-mirror]:not([data-live])") && document.querySelector(".island-bar-preview__caption")?.textContent === "岛现在展开或收起着，这是收起条上一次的样子"
+  check(document.querySelector(".island-bar-preview[data-mirror]:not([data-live])") && document.querySelector(".island-bar-preview__caption")?.textContent === "岛现在展开着，或者藏到屏幕边上了，这是它上一次收起时的样子"
     && document.querySelector(".bar-mirror__paint")?.shadowRoot?.querySelector(".island"),
     "While the island is open the last bar stays, dimmed, with a note");
   check(!document.querySelector(".lane-chip[data-seen]"), "A stale frame marks no chips as empty or moved");

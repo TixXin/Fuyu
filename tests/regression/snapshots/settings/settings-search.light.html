@@ -41,19 +41,19 @@
                     </button>
                     <ul class="settings-sidebar__hits">
                       <li>
-                        <button class="settings-sidebar__hit" data-page="generalData" title="通用 › 数据与备份 › 数据 › 导出设置" type="button">
+                        <button class="settings-sidebar__hit" data-page="generalData" title="通用 › 数据与备份 › 数据 › 备份" type="button">
                           <span>
-                            导出设置
+                            备份
                           </span>
                         </button>
                       </li>
                     </ul>
                   </li>
                   <li>
-                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="appearance" type="button">
-                      <svg aria-hidden="true" class="lucide lucide-layout-template" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="islandLayout" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-layout-dashboard" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
                       <span>
-                        外观
+                        岛
                       </span>
                     </button>
                     <ul class="settings-sidebar__hits">
@@ -65,13 +65,6 @@
                         </button>
                       </li>
                       <li>
-                        <button class="settings-sidebar__hit settings-sidebar__hit--tab" data-tab="themeStyle" type="button">
-                          <span>
-                            材质与圆角
-                          </span>
-                        </button>
-                      </li>
-                      <li>
                         <button class="settings-sidebar__hit settings-sidebar__hit--tab" data-tab="appearance" type="button">
                           <span>
                             位置与尺寸
@@ -79,7 +72,7 @@
                         </button>
                       </li>
                       <li>
-                        <button class="settings-sidebar__hit" data-page="themeStyle" title="外观 › 材质与圆角 › 质感与形状 › 外观模式" type="button">
+                        <button class="settings-sidebar__hit" data-page="themeStyle" title="岛 › 材质与圆角 › 质感与形状 › 外观模式" type="button">
                           <span>
                             外观模式
                           </span>
@@ -89,20 +82,20 @@
                   </li>
                 </ul>
               </section>
-              <section aria-label="AI Agent" class="settings-sidebar__group">
-                <button aria-expanded="true" aria-label="折叠「AI Agent」" class="settings-sidebar__folder settings-sidebar__folder--holds-active" data-group="agents" disabled="" type="button">
-                  <svg aria-hidden="true" class="lucide lucide-bot" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+              <section aria-label="智能与扩展" class="settings-sidebar__group">
+                <button aria-expanded="true" aria-label="折叠「智能与扩展」" class="settings-sidebar__folder settings-sidebar__folder--holds-active" data-group="extensions" disabled="" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-blocks" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
                   <span>
-                    AI Agent
+                    智能与扩展
                   </span>
                   <svg aria-hidden="true" class="lucide lucide-chevron-right settings-sidebar__chevron" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                 </button>
                 <ul class="settings-sidebar__children">
                   <li>
-                    <button aria-current="page" class="settings-sidebar__item settings-sidebar__item--nested settings-sidebar__item--active" data-category="agentAppearance" type="button">
-                      <svg aria-hidden="true" class="lucide lucide-palette" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <button aria-current="page" class="settings-sidebar__item settings-sidebar__item--nested settings-sidebar__item--active" data-category="agents" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-bot" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
                       <span>
-                        外观
+                        AI Agent
                       </span>
                     </button>
                     <ul class="settings-sidebar__hits">
@@ -110,20 +103,6 @@
                         <button class="settings-sidebar__hit settings-sidebar__hit--tab" data-tab="agentAppearance" type="button">
                           <span>
                             状态灯与标题
-                          </span>
-                        </button>
-                      </li>
-                      <li>
-                        <button class="settings-sidebar__hit settings-sidebar__hit--tab" data-tab="agentSessions" type="button">
-                          <span>
-                            会话列表
-                          </span>
-                        </button>
-                      </li>
-                      <li>
-                        <button class="settings-sidebar__hit settings-sidebar__hit--tab" data-tab="agentRings" type="button">
-                          <span>
-                            用量与会话环
                           </span>
                         </button>
                       </li>
@@ -162,33 +141,35 @@
             </div>
           </nav>
         </div>
-        <div class="settings-content" data-page-width="standard">
+        <div class="settings-content" data-page="agentSessions" data-page-width="standard">
           <div class="settings-page__header" data-tauri-drag-region="true">
             <h1 class="settings-page__title" data-tauri-drag-region="true">
-              外观
+              AI Agent
             </h1>
-            <div class="settings-page__actions">
-              <div class="layout-switch">
-                <button aria-expanded="false" aria-haspopup="menu" aria-label="布局" class="layout-switch__button" type="button">
-                  <svg aria-hidden="true" class="lucide lucide-panels-top-left" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                  <span>
-                    布局
-                  </span>
-                  <svg aria-hidden="true" class="lucide lucide-chevron-down" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
-                </button>
-              </div>
-            </div>
           </div>
-          <div aria-label="外观" class="settings-tabs" data-tauri-drag-region="true" role="tablist">
-            <button aria-selected="false" class="settings-tabs__tab" data-tab="agentAppearance" role="tab" tabindex="-1" type="button">
-              状态灯与标题
+          <div aria-label="AI Agent" class="settings-tabs" data-tauri-drag-region="true" role="tablist">
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="agents" role="tab" tabindex="-1" type="button">
+              连接与审批
             </button>
-            <button aria-selected="true" class="settings-tabs__tab settings-tabs__tab--active" data-tab="agentSessions" role="tab" tabindex="0" type="button">
-              会话列表
+            <button aria-selected="true" class="settings-tabs__tab settings-tabs__tab--active" data-tab="agentAppearance" role="tab" tabindex="0" type="button">
+              岛上显示
             </button>
-            <button aria-selected="false" class="settings-tabs__tab" data-tab="agentRings" role="tab" tabindex="-1" type="button">
-              用量与会话环
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="agentRemote" role="tab" tabindex="-1" type="button">
+              SSH 远程
             </button>
+          </div>
+          <div class="settings-subtabs" data-tauri-drag-region="true">
+            <div aria-label="岛上显示" class="settings-subtabs__track" role="tablist">
+              <button aria-selected="false" class="settings-subtabs__tab" data-subtab="agentAppearance" role="tab" tabindex="-1" type="button">
+                状态灯与标题
+              </button>
+              <button aria-selected="true" class="settings-subtabs__tab settings-subtabs__tab--active" data-subtab="agentSessions" role="tab" tabindex="0" type="button">
+                会话列表
+              </button>
+              <button aria-selected="false" class="settings-subtabs__tab" data-subtab="agentRings" role="tab" tabindex="-1" type="button">
+                用量与会话环
+              </button>
+            </div>
           </div>
           <div class="editor-panel">
             <section class="settings-group">
@@ -1274,48 +1255,6 @@
                       添加
                     </button>
                   </form>
-                </div>
-              </div>
-            </section>
-            <section class="settings-group">
-              <div class="settings-group__header">
-                <h2 class="settings-group__title settings-group__title--hinted">
-                  静默启动
-                  <span class="settings-info-hint">
-                    <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
-                      <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </button>
-                  </span>
-                </h2>
-                <div aria-label="写法" class="settings-choice" role="group">
-                  <button aria-pressed="false" class="settings-choice__option" type="button">
-                    bash / zsh
-                  </button>
-                  <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
-                    PowerShell
-                  </button>
-                  <button aria-pressed="false" class="settings-choice__option" type="button">
-                    Node.js
-                  </button>
-                </div>
-              </div>
-              <div class="settings-group__card">
-                <div class="settings-code-block" data-search="off">
-                  <div class="settings-code-block__bar">
-                    <span class="settings-code-block__label">
-                      <svg aria-hidden="true" class="lucide lucide-terminal" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
-                      PowerShell
-                    </span>
-                    <span class="settings-code-block__action">
-                      <button class="settings-link-button" type="button">
-                        <svg aria-hidden="true" class="lucide lucide-copy" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
-                        复制
-                      </button>
-                    </span>
-                  </div>
-                  <pre class="settings-code-block__pre">
-                    $env:FUYU_AGENT_STATUS = "off" agy -p "…"
-                  </pre>
                 </div>
               </div>
             </section>

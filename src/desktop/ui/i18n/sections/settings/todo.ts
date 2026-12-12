@@ -111,9 +111,9 @@ export type SettingsTodoText = {
 
 export const zhCN: SettingsTodoText = {
   title: "任务",
-  displayGroup: "小岛显示与排序",
+  displayGroup: "岛上显示与排序",
   showElapsed: "显示进行中已用时长",
-  showElapsedHint: "在待办列表和收起的小岛上显示已开始时长，例如 18m。",
+  showElapsedHint: "在待办列表和收起的岛上显示已开始时长，例如 18m。",
   showCarriedDays: "显示已顺延天数",
   showCarriedDaysHint: "顺延超过 1 天的待办在行尾标出来，例如「已顺延 3 天」。",
   sortBy: "列表排序方式",

@@ -18,14 +18,14 @@ export type SettingsCapsLockText = {
 
 export const zhCN: SettingsCapsLockText = {
   title: "大写锁定",
-  hint: "按 Caps Lock 时，收起的小岛显示现在是大写还是小写；可以在大写开着时留一个小角标。笔记本自带大写提示的可以不开。",
-  hintMac: "按 Caps Lock 时，收起的小岛显示现在是大写还是小写；可以在大写开着时留一个小角标。只用 Caps Lock 切换输入法时不会提示。",
+  hint: "按 Caps Lock 时，收起的岛显示现在是大写还是小写；可以在大写开着时留一个小角标。笔记本自带大写提示的可以不开。",
+  hintMac: "按 Caps Lock 时，收起的岛显示现在是大写还是小写；可以在大写开着时留一个小角标。只用 Caps Lock 切换输入法时不会提示。",
   mode: "提示方式",
   modes: { flash: "只一闪", badge: "只角标", both: "一闪 + 角标" },
   offAlert: "关掉大写时也提示",
   offAlertHint: "灰色的「大写锁定已关闭」",
   badgeClick: "点角标关掉大写",
-  badgeClickHint: "角标的位置在「岛屿布局」里摆",
+  badgeClickHint: "角标的位置在「岛 → 收起的岛」里摆",
   passwordWarn: "输密码时一直提醒",
   passwordWarnHint: "别的程序的密码框有焦点、大写又开着时，提示不自动消失",
   numLock: "数字锁定也提示",

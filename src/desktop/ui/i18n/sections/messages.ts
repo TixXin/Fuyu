@@ -192,7 +192,7 @@ export const zhCN: MessagesText = {
     allowLabel: (name) => zhJoin("允许", name, "通知访问"),
     retryLabel: (name) => zhJoin("重试", name, "通知授权"),
     openNotification: (name, title) => `${zhJoin("打开", name)}：${title}`,
-    flashBody: "这个软件没发系统通知，只看到任务栏在闪；能不能看到发送人和内容，见「设置 → 消息 → 来源」里这个软件的「怎么看到内容」。",
+    flashBody: "这个软件没发系统通知，只看到任务栏在闪；能不能看到发送人和内容，见「设置 → 通知中心 → 消息 → 来源」里这个软件的「怎么看到内容」。",
   },
   collapsedTask: (title) => `待办：${title}`,
   expand: (label) => `${label}，点击展开`,

@@ -91,7 +91,7 @@ async function checkEmptyStates({ usages, sessions, check }: { usages: AgentUsag
   await show(empty("standby"));
   await act(async () => { await wait(30); });
   const names = [...host.querySelectorAll(".agent-standby__name")].map((name) => name.textContent);
-  check(names.join() === "Claude Code,Codex,去接入" && host.querySelector(".agent-standby")?.textContent?.includes("钩子需要更新"), `待命台先列 Claude Code、Codex，再加一张去接入：${names}`);
+  check(names.join() === "Claude Code,Codex,去连接" && host.querySelector(".agent-standby")?.textContent?.includes("连接需要更新"), `待命台先列 Claude Code、Codex，再加一张去连接：${names}`);
 
   const ended = sessions.map((session) => ({ ...session, phase: "completed" as const }));
   const settingsPatches: Partial<AgentSettingValues>[] = [];

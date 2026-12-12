@@ -7,11 +7,12 @@ import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/Setting
 import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
 import { unfoldSettingsSidebar } from "./unfoldSidebar";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
-import { FEATURE_PAGES, entryOf, sidebarItemOf, type SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
+import { FEATURE_PAGES, type SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
 import { SETTINGS_FOCUS_STORAGE_KEY, requestSettingsFocus } from "../../../src/desktop/ui/windows/settings/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { mockBuiltinPlugins } from "../shared/settingsMocks";
 import { until } from "../shared/pollUntil";
+import { openSettingsPageId, settingsPageSteps } from "./settingsPageSteps";
 import { checkReadLanguages } from "./settings-read-languages";
 import { checkReasoningEffort } from "./settings-reasoning-effort";
 
@@ -50,8 +51,7 @@ const active = () => document.querySelector<HTMLElement>(".settings-sidebar__ite
 const tabs = () => [...document.querySelectorAll<HTMLElement>(".settings-tabs__tab")].map((tab) => tab.dataset.tab!);
 const pageShown = () => until(() => document.querySelector(".editor-panel")?.firstElementChild);
 const openPage = async (page: SettingsCategory) => {
-  await click(`.settings-sidebar__item[data-category='${sidebarItemOf(page)}']`);
-  if (entryOf(page)) await click(`.settings-tabs__tab[data-tab='${page}']`);
+  for (const step of settingsPageSteps(page)) if (await until(() => document.querySelector(step))) await click(step);
   await pageShown();
 };
 const overviewSwitch = (feature: string) => `.settings-overview__feature[data-feature='${feature}'] input[role='switch']`;
@@ -69,24 +69,17 @@ try {
   await wait(60);
   await unfoldSettingsSidebar();
 
-  const withSwitch: string[] = [];
-  for (const item of new Set(Object.values(FEATURE_PAGES).flat().map(sidebarItemOf))) {
-    await click(`.settings-sidebar__item[data-category='${item}']`);
-    for (const tab of tabs().length ? tabs() : [item]) {
-      if (tab !== item) await click(`.settings-tabs__tab[data-tab='${tab}']`);
-      check(await pageShown(), `The ${tab} page renders before its header is checked`);
-      if (document.querySelector(".feature-header input, .feature-off")) withSwitch.push(tab);
-    }
-  }
-  check(withSwitch.length === 0, `No feature page has an on/off switch in its header${withSwitch.length ? ` (${withSwitch.join(", ")})` : ""}`);
-  for (const page of ["todos", "calendar", "music", "translation", "clipboard", "shelf", "screenshot", "voiceInput"] as const) {
+  const withHeader: string[] = [];
+  for (const page of Object.values(FEATURE_PAGES).flat()) {
     await openPage(page);
-    check(document.querySelector(".feature-header") && !document.querySelector(".feature-header--off"), `The ${page} page starts with its feature header`);
+    check(openSettingsPageId() === page && (await pageShown()), `The ${page} page opens and renders`);
+    if (document.querySelector(".feature-header, .feature-off")) withHeader.push(page);
   }
+  check(withHeader.length === 0, `No page of a feature that is on spends its top on a card repeating the feature's name${withHeader.length ? ` (${withHeader.join(", ")})` : ""}`);
   await openPage("screenshot");
   await checkReadLanguages(check);
   await openPage("agents");
-  check(!document.querySelector(".feature-off") && !document.querySelector(".feature-header--off"), "The agents page starts enabled");
+  check(!document.querySelector(".feature-off"), "The agents page starts enabled");
 
   await openPage("overview");
   await click(overviewSwitch("todos"));
@@ -97,7 +90,7 @@ try {
     window.dispatchEvent(new StorageEvent("storage", { key: SETTINGS_FOCUS_STORAGE_KEY, newValue: localStorage.getItem(SETTINGS_FOCUS_STORAGE_KEY) }));
   });
   await wait(40);
-  check(active() === "todos" && offPage("todos") && document.querySelector(".feature-header--off"), "A link from the island to a feature that is off opens its page as the off page");
+  check(active() === "todos" && offPage("todos") && document.querySelector(".feature-off .feature-header"), "A link from the island to a feature that is off opens its page as the off page");
   check(!document.querySelector(".editor-panel .settings-group__card"), "The off page shows none of the feature's settings");
   check(Boolean(document.querySelector(".feature-off__enable")) && element(".feature-off").textContent!.includes("概览"), "The off page offers direct enable and a link to the overview");
   await click(".feature-off__enable");
@@ -118,17 +111,15 @@ try {
   await type("音效");
   await click(".settings-sidebar__hit--tab[data-tab='sounds']");
   await wait(40);
-  check(offPage("agents") && tabs().length === 4, "Search opens a tab of a feature that is off as the off page, with its tabs still shown");
-  await click(".settings-tabs__tab[data-tab='agentPush']");
-  check(offPage("agents"), "Every tab of a feature that is off is the off page");
+  check(offPage("agents") && active() === "noticeCenter" && tabs().join() === "noticeCenter,sounds", "Search opens a tab of a feature that is off as the off page; the feature's other tabs stay away");
 
   await type("");
   await openPage("overview");
   await click(overviewSwitch("voiceInput"));
   const voice = () => JSON.parse(localStorage.getItem("fuyu-voice-input") ?? "{}") as Record<string, unknown>;
-  check(pluginOn("voice-input") === false && voice().enabled === false && typeof voice().shortcut === "string" && !listed().includes("voiceInput"), "Voice input keeps its own setting: turning it off in the overview keeps its shortcut and leaves it out of the sidebar");
+  check(pluginOn("voice-input") === false && voice().enabled === false && typeof voice().shortcut === "string", "Voice input keeps its own setting: turning it off in the overview keeps its shortcut");
   await click(overviewSwitch("voiceInput"));
-  check(pluginOn("voice-input") === true && voice().enabled === true && listed().includes("voiceInput"), "Turning voice input back on lists it again");
+  check(pluginOn("voice-input") === true && voice().enabled === true, "Turning voice input back on keeps it again");
   await click(overviewSwitch("agents"));
   await click(overviewSwitch("todos"));
   check(pluginOn("agents") === true && pluginOn("todos") === true && listed().includes("agents") && listed().includes("todos"), "Turning them back on lists them again");
@@ -137,23 +128,14 @@ try {
   await openPage("generalApi");
   await click(".settings-status-card input[role='switch']");
   await wait(40);
-  check(pluginOn("local-api") === false && active() === "generalApi" && tabs().length === 0 && Boolean(document.querySelector(".settings-status-card--off input[role='switch']")), "Turning local-api off keeps its own page open, with the top master switch off");
+  check(pluginOn("local-api") === false && openSettingsPageId() === "generalApi" && tabs().includes("generalApi") && Boolean(document.querySelector(".settings-status-card--off input[role='switch']")), "Turning local-api off keeps its own page open, with the top master switch off");
   await openPage("general");
-  check(listed().includes("generalApi") && !tabs().includes("generalApi") && !document.querySelector(".settings-sidebar__more"), "Local API stays in the sidebar while it is off: the menu item does not follow the switch, and it is not a tab of General");
+  check(tabs().includes("generalApi") && !document.querySelector(".settings-sidebar__more"), "Local API stays a tab of General while it is off");
   await openPage("generalApi");
-  const disabledArea = document.querySelector<HTMLElement>(".settings-disabled-area--disabled");
-  const disabledControls = [...(disabledArea?.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input") ?? [])];
-  check(
-    Boolean(disabledArea)
-      && disabledArea?.getAttribute("aria-disabled") === "true"
-      && [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent).join("|") === "连接与凭据|权限|开放的能力|试一下|给 AI 工具用（MCP）"
-      && disabledControls.length > 0
-      && disabledControls.every((control) => control.disabled),
-    "While local-api is off, all options below remain visible in a grayed-out disabled area with every control disabled",
-  );
+  check(document.querySelectorAll(".editor-panel .settings-group__title").length === 0 && !document.querySelector(".settings-disabled-area"), "While local-api is off, its page shows only the card that turns it on");
   await click(".settings-status-card input[role='switch']");
   await wait(40);
-  check(pluginOn("local-api") === true && !document.querySelector(".settings-disabled-area--disabled") && Boolean(document.querySelector(".settings-status-card--ok input[role='switch']")), "Turning local-api back on re-enables all options below");
+  check(pluginOn("local-api") === true && document.querySelectorAll(".editor-panel .settings-group__title").length > 0 && Boolean(document.querySelector(".settings-status-card--ok input[role='switch']")), "Turning local-api back on brings its options back");
   await openPage("agents");
   const tabButtons = [...document.querySelectorAll<HTMLButtonElement>(".settings-tabs__tab[role='tab']")];
   check(tabButtons.length >= 2 && tabButtons[0].getAttribute("aria-selected") === "true", "Settings tabs expose role=tab and aria-selected");
@@ -173,7 +155,7 @@ try {
 
   await openPage("overview");
   await click(overviewSwitch("translation"));
-  check(pluginOn("translation") === false && !listed().includes("translation") && listed().includes("aiServices"), "Turning translation off leaves AI services in the sidebar");
+  check(pluginOn("translation") === false && listed().includes("translation") && listed().includes("aiServices"), "Turning translation off leaves AI services in the sidebar, and its item stays for voice input");
   localStorage.setItem("fuyu-translation-settings", JSON.stringify({ provider: "deepseek" }));
   await openPage("aiServices");
   check(
@@ -187,9 +169,9 @@ try {
   await openPage("overview");
   await click(overviewSwitch("translation"));
   await wait(40);
-  check(pluginOn("translation") === true && listed().includes("translation"), "Turning translation back on lists it in the sidebar again");
+  check(pluginOn("translation") === true && listed().includes("translation"), "Turning translation back on keeps its item");
   await openPage("todos");
-  check(!document.querySelector(".feature-off") && document.querySelector(".feature-header") && !document.querySelector(".feature-header input"), "The todos page is back, still without a switch");
+  check(!document.querySelector(".feature-off, .feature-header") && document.querySelector(".editor-panel .settings-group__card"), "The todos page is back with its settings");
 
   document.getElementById("results")!.textContent = `${messages.join("\n")}\nALL PASS`;
   document.documentElement.dataset.testResult = "passed";

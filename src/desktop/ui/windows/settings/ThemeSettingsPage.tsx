@@ -83,7 +83,7 @@ function PresetsSection({ presets }: ThemeSectionProps) {
 
 const sections = settingsSections<ThemeSectionProps, ThemeTab>();
 
-sections.add({ id: "theme.mode", category: "theme", order: 40, component: ThemeModeSection });
+sections.add({ id: "theme.mode", category: "theme", order: 5, component: ThemeModeSection });
 sections.add({ id: "theme.builtin", category: "theme", order: 10, component: BuiltinSection });
 sections.add({ id: "theme.colors", category: "theme", order: 50, component: ColorsSection });
 sections.add({ id: "theme.presets", category: "theme", order: 20, component: PresetsSection });

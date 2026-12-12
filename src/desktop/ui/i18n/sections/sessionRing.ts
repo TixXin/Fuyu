@@ -29,7 +29,7 @@ export const zhCN: SessionRingText = {
   openAgents: (summary) => `${summary}，点击打开 Agent 页`,
   settings: {
     title: "会话环",
-    footer: "在收起条上代替蓝色会话数：等你确认、等你回复、运行、完成各有颜色，悬停列出等你处理的会话，点击打开 Agent 页。显示的就是 Agent 页列出的会话，AI Agent 关闭时不显示。关掉这一节的开关，收起条上的环一起隐藏。",
+    footer: "在收起的岛上代替蓝色会话数：等你确认、等你回复、运行、完成各有颜色，悬停列出等你处理的会话，点击打开 Agent 页。显示的就是 Agent 页列出的会话，AI Agent 关闭时不显示。关掉这一节的开关，收起的岛上的环一起隐藏。",
     style: "样式",
     styles: { grid: "像素格", ring: "分段环", bar: "状态条", signal: "信号格" },
     styleHints: { grid: "2×2 或 3×3 状态色点阵", ring: "四色圆环，中间可显总数", bar: "总数加按比例分段横条", signal: "四根竖柱逐格点亮" },

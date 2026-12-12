@@ -2,6 +2,9 @@ import type { LocaleCode } from "../../i18n";
 import { en as enExpand } from "../../i18n/sections/settings/expand.ts";
 import { en as enPosition } from "../../i18n/sections/settings/position.ts";
 import type { SettingsCategory } from "./categories";
+import { aliasesOf, normalizeSearchText, plainQuery, textHasWord } from "./searchMatch.ts";
+
+export { normalizeSearchText } from "./searchMatch.ts";
 
 export type SettingsRowText = {
   group: string;
@@ -23,31 +26,41 @@ const WHATS_NEW = 100;
 const TITLE = 3;
 const OPTION = 2;
 const DESCRIPTION = 1;
+const ALIAS = 1.5;
 export const MAX_HITS_PER_PAGE = 5;
 
 const WHATS_NEW_QUERIES = new Set(["new", "whatsnew", "新", "新增", "新功能", "本版新增"]);
-
-export function normalizeSearchText(text: string) {
-  return text.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
-}
 
 export function isWhatsNewQuery(query: string) {
   return WHATS_NEW_QUERIES.has(normalizeSearchText(query));
 }
 
 export function searchWords(query: string) {
-  return query.split(/\s+/).map(normalizeSearchText).filter(Boolean);
+  const plain = plainQuery(query);
+  const whole = normalizeSearchText(plain);
+  if (aliasesOf(whole).length > 0) return [whole];
+  return plain.split(/\s+/).map(normalizeSearchText).filter(Boolean);
 }
 
 function wordScore(word: string, entry: SettingsSearchEntry, locales: readonly LocaleCode[]) {
   let best = 0;
   for (const locale of locales) {
     const text = entry[locale];
-    if (normalizeSearchText(text.title).includes(word)) return TITLE;
-    if (text.options?.some((option) => normalizeSearchText(option).includes(word))) best = Math.max(best, OPTION);
-    if (text.description && normalizeSearchText(text.description).includes(word)) best = Math.max(best, DESCRIPTION);
+    if (textHasWord(text.title, word)) return TITLE;
+    if (text.options?.some((option) => textHasWord(option, word))) best = Math.max(best, OPTION);
+    if (text.description && textHasWord(text.description, word)) best = Math.max(best, DESCRIPTION);
   }
   return best;
+}
+
+function rowScore(word: string, entry: SettingsSearchEntry, locales: readonly LocaleCode[]) {
+  const own = wordScore(word, entry, locales);
+  if (own > 0) return own;
+  return aliasesOf(word).some((alias) => wordScore(alias, entry, locales) >= OPTION) ? ALIAS : 0;
+}
+
+export function pageHasWord(text: string, word: string) {
+  return textHasWord(text, word) || aliasesOf(word).some((alias) => textHasWord(text, alias));
 }
 
 export function searchSettingsRows(
@@ -71,16 +84,16 @@ export function searchSettingsRows(
       continue;
     }
     let page = pages.get(entry.page);
-    if (page === undefined) pages.set(entry.page, (page = normalizeSearchText(pageText(entry.page))));
+    if (page === undefined) pages.set(entry.page, (page = pageText(entry.page)));
     let score = 0;
     let inRow = false;
     let all = true;
     for (const word of words) {
-      const found = wordScore(word, entry, locales);
+      const found = rowScore(word, entry, locales);
       if (found > 0) {
         score += found;
         inRow = true;
-      } else if (!page.includes(word)) {
+      } else if (!textHasWord(page, word)) {
         all = false;
         break;
       }
