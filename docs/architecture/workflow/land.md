@@ -21,7 +21,7 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 
 用户定（2026-12-10）：上面的固定步骤交给 `pnpm mq:autoland`，由定时任务每 10 分钟跑一次（12-10 从 30 分钟改短，受保护批次少等一轮），只有挂了或要审 diff 才叫人。推手会话（「[推手] Mac 推 PR 与故障处理」）只处理报警和审受保护路径的 diff。每一轮：
 
-1. `~/.fuyu-dispatch/land-alert.json` 还在就什么都不做（报警没处理完不重复验证、不重复推）；本机已有 `mq:verify`、`mq:land` 或另一个 autoland 在跑（看 `.git` 里的锁文件）也退出。
+1. `~/.fuyu-dispatch/land-alert.json` 还在就什么都不做（报警没处理完不重复验证、不重复推）；例外：报警里的 `batch` 已经是 `origin/main` 的祖先（推手手动推了、或别的路径带进去了），报警过期，autoland 自己删掉它接着跑，不用等人（原因：推手手动推时漏删，曾让自动推停了一整晚）；本机已有 `mq:verify`、`mq:land` 或另一个 autoland 在跑（看 `.git` 里的锁文件）也退出。
 2. 本地 `main` 领先 `origin/main` 的非合并提交里，最早的等了 60 分钟以上、或者攒到 10 个以上才动（`--max-age <分钟>`、`--max-commits <个数>` 可改），不到就安静退出。这一批碰了受保护路径或改了 `src/desktop/tauri`（要先验的批次）不等这两个门槛，下一轮就开始验：验证本身要 20–40 分钟，再攒只会更慢。
 3. `v3-progress.md`「当前状态」的加粗行里有「等…修完」：不推，写一行 `selfcheck.log` 并发一个系统通知（同一批只通知一次）。
 4. 常规改动：`mq:land --yes --unverified --upto <最新提交>`，正文按提交自动生成，再前台 `mq:wait`。改了 `src/desktop/tauri`：先 `mq:verify <提交>`，过了再推。碰了受保护路径（`.github`、`scripts/mq|heavy|release|gate|githooks`、capabilities）：开始验证时就走第 7 步的叫醒链路给推手发「请审 diff」（受保护文件清单、`git diff` 命令、开始时间、日志路径；不写报警文件），让人审和验证并行；验过也不推，再写 `kind: "review"` 报警，带 `startedAt`、`waitMinutes`、`verifyMinutes`，推手推完照抄进 land-log（「等待」写 `waitMinutes`，「用时」从 `startedAt` 算到合入）。

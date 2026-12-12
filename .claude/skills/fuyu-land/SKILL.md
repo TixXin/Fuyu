@@ -15,7 +15,7 @@ description: ALWAYS invoke BEFORE pushing a batch of local Fuyu main commits to 
 
 Mac 上 launchd 每 30 分钟跑一次 `pnpm mq:autoland`，到了门槛就按下面的顺序自己推，推手会话不用盯着、也不用等别的会话报号（会话闲着醒不过来，等别人报号会一直卡住）。推手只在三种时候动手：
 
-- **被报警叫醒**（消息来自 `[autoland]`，`~/.fuyu-dispatch/land-alert.json` 存在）：读报警里的 `kind`、`failed`、`log`，按「挂了怎么查」处理；处理完**删掉 `land-alert.json`**，不删的话 autoland 一直跳过、谁都推不了。
+- **被报警叫醒**（消息来自 `[autoland]`，`~/.fuyu-dispatch/land-alert.json` 存在）：读报警里的 `kind`、`failed`、`log`，按「挂了怎么查」处理；处理完**删掉 `land-alert.json`**，不删的话 autoland 一直跳过、谁都推不了（报警里那批已经进了 `origin/main` 的，autoland 会自己清掉）。**手动推完每一批，顺手 `ls ~/.fuyu-dispatch/land-alert.json`**：手动推不经过 autoland，报警留着它就一直停。
 - **受保护路径待审**（报警写「等推手审 diff」）：读 `git diff origin/main..<提交> -- <列出的路径>`，没问题就照下面的顺序手动 `mq:land`（它已经验过的话不用重验），再删报警文件。
 - **用户说「推」**：照下面的顺序手动推。
 
