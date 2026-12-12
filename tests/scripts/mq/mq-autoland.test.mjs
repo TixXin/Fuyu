@@ -129,6 +129,8 @@ function repoWith(t, { files = {}, hold = false, ageMinutes = 90 } = {}) {
   const dispatch = path.join(base, "dispatch");
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
   execFileSync("git", ["clone", "-q", origin, root], { stdio: "ignore" });
+  gitIn(root, "config", "user.email", "t@t");
+  gitIn(root, "config", "user.name", "t");
   const write = (rel, text) => {
     mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     writeFileSync(path.join(root, rel), text);
