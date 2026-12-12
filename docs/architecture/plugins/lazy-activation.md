@@ -65,9 +65,9 @@
 
 | 可以按需 | 条件 | 理由 |
 |---|---|---|
-| window-snap、bookmarks、selection-ask | `command:<它的各个命令>` | 宿主只在快捷键、命令面板触发时干活 |
-| teleprompter | 各命令 + 界面调用（第 2 项） | 岛上页面打开或命令触发才用到 |
+| window-snap（0.1.1）、bookmarks（0.1.1） | `command:<它的各个命令>` | 宿主只在快捷键、命令面板触发时干活。清单里写的命令连同快捷键在插件休眠时也照样列出、照样生效，按下才唤醒 |
 | settings-spotlight | 不用改 | 没有宿主部分 |
+| selection-ask、teleprompter | 等下一个浮屿版本发出后再写 `command:` | 它们有岛上页面。0.3.17 已认 `activation`，但休眠插件的界面要到第 2 项才交给窗口，在 0.3.17 上页面会一直藏到命令触发；`engines.fuyu` 也不能先提到还没发的版本（`plugin-cli check` 拦）。等 0.3.18 发出、`plugin-cli` 认得它，再写条件并把 `engines.fuyu` 提到 0.3.18 |
 
 | 暂时不能按需 | 缺什么 |
 |---|---|

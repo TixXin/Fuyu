@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.1.1
+
+- 不再和浮屿一起加载：第一次按快捷键或执行命令时才启动，平时不占插件宿主的内存。
+
+- No longer loads with Fuyu: it starts the first time you press one of its shortcuts or run one of its commands, so it takes no plugin host memory until then.
+
 ## 0.1.0
 
 - 第一版：快捷键把最前面的窗口摆到左右上下半屏、四个角、铺满或居中，搬到下一块或上一块屏。用实验接口 `windows.manage/v1`。
