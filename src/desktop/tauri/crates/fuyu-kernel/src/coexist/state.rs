@@ -14,15 +14,15 @@ struct Saved {
     priority: Priority,
 }
 
-pub(super) fn yields(development: bool, priority: Priority, release_running: bool) -> bool {
+pub fn yields(development: bool, priority: Priority, release_running: bool) -> bool {
     development && priority == Priority::ReleaseFirst && release_running
 }
 
-pub(super) fn saved_priority(text: Option<&str>) -> Priority {
+pub fn saved_priority(text: Option<&str>) -> Priority {
     text.and_then(|text| serde_json::from_str::<Saved>(text.trim_start_matches('\u{feff}')).ok()).map(|saved| saved.priority).unwrap_or_default()
 }
 
-pub(super) fn priority_file(priority: Priority) -> String {
+pub fn priority_file(priority: Priority) -> String {
     serde_json::to_string_pretty(&Saved { priority }).unwrap_or_default()
 }
 
