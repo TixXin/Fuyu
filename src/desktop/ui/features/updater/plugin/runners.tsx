@@ -21,7 +21,7 @@ const agentsBusy = () => islandContributions.snapshot().hints.has("agents.busy")
 
 function UpdaterRunner({ mode, openSettings }: RunnerProps) {
   const openUpdates = useCallback(() => openSettings("updates"), [openSettings]);
-  useBackgroundUpdateCheck(openUpdates);
+  useBackgroundUpdateCheck();
   useIslandAutoUpdate({ mode, agentsBusy: useSyncExternalStore(islandContributions.subscribe, agentsBusy, agentsBusy) });
   useUpdateContributions(openUpdates);
   usePluginRosterSync();

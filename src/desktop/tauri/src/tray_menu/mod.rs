@@ -134,14 +134,11 @@ fn keeps_card_open(action: &Action) -> bool {
 }
 
 fn open_settings(app: &AppHandle, section: Option<&str>) {
-    if let (Some(section), Ok(window)) = (section, island::main_window(app)) {
-        crate::webview_memory::wake_window(&window);
-        let request = format!(r#"localStorage.setItem("fuyu-settings-focus", JSON.stringify({{ section: "{section}", requestedAt: Date.now() }}))"#);
-        if let Err(error) = window.eval(request) {
-            eprintln!("failed to ask settings for the {section} page: {error}");
-        }
-    }
-    if let Err(error) = settings_window::open(app) {
+    let opened = match section {
+        Some(section) => settings_window::open_section(app, section),
+        None => settings_window::open(app),
+    };
+    if let Err(error) = opened {
         eprintln!("failed to open settings window: {error}");
     }
 }
@@ -175,7 +172,7 @@ fn run(app: &AppHandle, action: Action) {
             app.exit(0);
         }
         Action::Close => {}
-        Action::Command(id) => commands::run(app, &id),
+        Action::Command(id) => commands::run(&id),
     }
 }
 

@@ -221,7 +221,7 @@ pub(crate) fn build_tray(app: &App) -> tauri::Result<()> {
             }
             other => {
                 if let Some(id) = other.strip_prefix(COMMAND_PREFIX) {
-                    crate::tray_menu::commands::run(app, id);
+                    crate::tray_menu::commands::run(id);
                 }
             }
         })

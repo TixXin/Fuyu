@@ -122,7 +122,13 @@ fn answer(app: &AppHandle, request: &mut Request, port: u16) -> Result<Value, Ap
         if !config.allow_activities {
             return Err(ApiError::new(403, "Activities from the local API are turned off in Fuyu settings."));
         }
+        if call.method == "activities.wait" {
+            bridge::require_island(app)?;
+        }
         return activities::handle(call.method, &call.params);
+    }
+    if call.method == ask::METHOD || call.method == super::clipboard_change::METHOD {
+        bridge::require_island(app)?;
     }
     if call.method == ask::METHOD {
         return ask::handle(&call.params);

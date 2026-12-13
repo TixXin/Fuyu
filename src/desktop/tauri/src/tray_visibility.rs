@@ -48,13 +48,7 @@ pub(crate) fn reopen(app: &AppHandle) {
     if VISIBLE.load(Ordering::Relaxed) {
         return;
     }
-    if let Ok(window) = island::main_window(app) {
-        let request = r#"localStorage.setItem("fuyu-settings-focus", JSON.stringify({ section: "general", requestedAt: Date.now() }))"#;
-        if let Err(error) = window.eval(request) {
-            eprintln!("failed to ask settings for the general page: {error}");
-        }
-    }
-    if let Err(error) = settings_window::open(app) {
+    if let Err(error) = settings_window::open_section(app, "general") {
         eprintln!("failed to open settings window: {error}");
     }
 }

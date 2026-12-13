@@ -1,21 +1,12 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useTranslation } from "../../i18n";
-import { listenUpdateNotificationClick } from "./api";
 import { nextUpdateCheckAt } from "./checkSchedule";
 import {
   checkInBackground, getUpdateState, notifyAvailableUpdate, reminderVersion, subscribeToUpdate,
 } from "./updaterController";
 
-export function useBackgroundUpdateCheck(onOpen: () => void) {
+export function useBackgroundUpdateCheck() {
   const text = useTranslation().settings.project.update;
-  useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void listenUpdateNotificationClick(onOpen).then((stop) => {
-      if (disposed) stop(); else unlisten = stop;
-    }).catch((error) => console.error("Failed to listen for update notifications", error));
-    return () => { disposed = true; unlisten?.(); };
-  }, [onOpen]);
   useEffect(() => {
     let timer: number | undefined;
     let stopped = false;

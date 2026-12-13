@@ -46,10 +46,6 @@ export type UpdateSnapshot = {
 };
 
 export const UPDATE_STATE_EVENT = "updater-state-changed";
-export const UPDATE_OPEN_SETTINGS_EVENT = "updater-open-settings";
-export function listenUpdateNotificationClick(onOpen: () => void) {
-  return listen(UPDATE_OPEN_SETTINGS_EVENT, onOpen);
-}
 export function getNativeUpdateState() {
   return invoke<UpdateSnapshot>("updater_state");
 }

@@ -1,11 +1,8 @@
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
-use crate::island;
-
-const RUN_EVENT: &str = "tray-menu-command";
 const MAX_COMMANDS: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,11 +45,17 @@ fn replace(next: Vec<TrayCommand>) -> bool {
     true
 }
 
-pub(crate) fn run(app: &AppHandle, id: &str) {
-    crate::webview_memory::wake(app, island::WINDOW_LABEL);
-    if let Err(error) = app.emit_to(island::WINDOW_LABEL, RUN_EVENT, id) {
-        eprintln!("failed to hand the tray command {} to the island: {error}", id.replace('\n', " "));
-    }
+fn split(id: &str) -> Option<(&str, &str)> {
+    id.split_once('\n').filter(|(plugin, command)| !plugin.is_empty() && !command.is_empty())
+}
+
+pub(crate) fn run(id: &str) {
+    let Some((plugin, command)) = split(id) else {
+        eprintln!("the tray command {} names no plugin", id.replace('\n', " "));
+        return;
+    };
+    let (plugin, command) = (plugin.to_owned(), command.to_owned());
+    tauri::async_runtime::spawn_blocking(move || crate::plugin_kernel::notify_hotkey(&plugin, &command, None));
 }
 
 #[tauri::command]
@@ -67,10 +70,18 @@ pub async fn tray_menu_set_commands(app: AppHandle, commands: Vec<TrayCommand>) 
 
 #[cfg(test)]
 mod tests {
-    use super::{keep, TrayCommand, MAX_COMMANDS};
+    use super::{keep, split, TrayCommand, MAX_COMMANDS};
 
     fn command(id: &str, name: &str) -> TrayCommand {
         TrayCommand { id: id.to_string(), name: name.to_string() }
+    }
+
+    #[test]
+    fn a_tray_command_names_its_plugin_and_command() {
+        assert_eq!(split("@ann/give\nrefresh"), Some(("@ann/give", "refresh")));
+        for id in ["refresh", "@ann/give\n", "\nrefresh", ""] {
+            assert_eq!(split(id), None, "{id}");
+        }
     }
 
     #[test]

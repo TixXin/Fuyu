@@ -76,6 +76,10 @@ fn ensure(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window(WINDOW_LABEL)
 }
 
+pub(crate) fn is_open(app: &AppHandle) -> bool {
+    app.get_webview_window(WINDOW_LABEL).is_some()
+}
+
 pub(crate) fn open<S: Serialize>(app: &AppHandle, reveal: Reveal, event: &str, payload: S) -> Result<(), String> {
     let payload = serde_json::to_value(payload).map_err(|error| error.to_string())?;
     let present = ensure(app).is_some();

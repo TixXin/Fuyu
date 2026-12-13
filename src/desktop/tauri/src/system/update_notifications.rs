@@ -4,8 +4,6 @@ use std::{collections::HashSet, sync::{Mutex, OnceLock}};
 use serde::Serialize;
 use tauri::AppHandle;
 #[cfg(windows)]
-use tauri::Emitter;
-#[cfg(windows)]
 use windows::{
     core::{HSTRING, IInspectable},
     Data::Xml::Dom::XmlDocument,
@@ -19,8 +17,6 @@ use crate::win32::{com::WinRtApartment, registry};
 #[cfg(windows)]
 use super::update_runtime::{updater_state, Stage};
 
-#[cfg(windows)]
-const OPEN_SETTINGS_EVENT: &str = "updater-open-settings";
 #[cfg(windows)]
 const CURRENT_VERSION_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 
@@ -69,8 +65,12 @@ fn show_notification(app: AppHandle, version: String, title: String, body: Strin
     toast.SetGroup(&HSTRING::from("application"))?;
     let app_for_click = app.clone();
     toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
-        crate::webview_memory::wake(&app_for_click, crate::island::WINDOW_LABEL);
-        let _ = app_for_click.emit_to(crate::island::WINDOW_LABEL, OPEN_SETTINGS_EVENT, ());
+        let app = app_for_click.clone();
+        std::thread::spawn(move || {
+            if let Err(error) = crate::settings_window::open_section(&app, "updates") {
+                eprintln!("could not open the update page from its notification: {error}");
+            }
+        });
         Ok(())
     }))?;
     notifier.Show(&toast)?;

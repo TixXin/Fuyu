@@ -1,6 +1,7 @@
 mod bounds;
 #[cfg(target_os = "macos")]
 mod dock_icon;
+mod focus;
 #[cfg(target_os = "macos")]
 mod mac_chrome;
 pub(crate) mod open_trace;
@@ -83,11 +84,24 @@ static PENDING_TRACE: Mutex<Option<WindowTrace>> = Mutex::new(None);
 static TRACKER: OnceLock<Mutex<Tracker>> = OnceLock::new();
 
 pub fn open(app: &AppHandle) -> Result<(), String> {
+    open_at(app, None)
+}
+
+pub(crate) fn open_section(app: &AppHandle, section: &str) -> Result<(), String> {
+    open_at(app, Some(section))
+}
+
+fn open_at(app: &AppHandle, section: Option<&str>) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
         let mut trace = WindowTrace::begin(WINDOW_LABEL, "reuse");
         crate::webview_memory::showing(&window);
         let _ = window.unminimize();
         let _ = window.emit_to(WINDOW_LABEL, REOPENED_EVENT, ());
+        if let Some(section) = section {
+            if let Err(error) = window.eval(focus::in_open_window(section)) {
+                eprintln!("failed to ask settings for the {section} page: {error}");
+            }
+        }
         let shown = reveal(&window);
         trace.mark("show");
         trace.finish(app, None);
@@ -169,9 +183,13 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
         tracker.suppress_for(INIT_SUPPRESS_DELAY);
     }
 
-    let window = WebviewWindowBuilder::from_config(app, &config)
+    let mut builder = WebviewWindowBuilder::from_config(app, &config)
         .map_err(|error| error.to_string())?
-        .visible(false)
+        .visible(false);
+    if let Some(section) = section {
+        builder = builder.initialization_script(focus::before_first_load(section));
+    }
+    let window = builder
         .build()
         .map_err(|error| error.to_string())?;
     if let Some((x, y, phys_w, phys_h)) = initial_position {
