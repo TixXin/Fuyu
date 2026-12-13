@@ -44,7 +44,7 @@ pub fn app_dir(home_dir: &Path) -> PathBuf {
 
 fn session_roots(home_dir: &Path) -> Vec<PathBuf> {
     let mut roots = vec![app_dir(home_dir).join(SESSIONS_DIR)];
-    if cfg!(windows) || cfg!(test) {
+    if cfg!(any(windows, test, feature = "test-support")) {
         let packages = fs::read_dir(home_dir.join("AppData").join("Local").join("Packages"));
         roots.extend(
             packages

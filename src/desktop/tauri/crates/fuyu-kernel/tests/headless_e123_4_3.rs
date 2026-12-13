@@ -1,3 +1,5 @@
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
 use std::{
     collections::HashMap,
     fs,
@@ -111,7 +113,8 @@ impl Audience for HeadlessAudience {
 }
 
 fn ensure_approval_initialized() -> Arc<Mutex<Vec<Vec<PluginApprovalGrant>>>> {
-    static GRANTS_LOG: OnceLock<(PathBuf, Arc<Mutex<Vec<Vec<PluginApprovalGrant>>>>)> =
+    type GrantsLog = (PathBuf, Arc<Mutex<Vec<Vec<PluginApprovalGrant>>>>);
+    static GRANTS_LOG: OnceLock<GrantsLog> =
         OnceLock::new();
     let (_, log) = GRANTS_LOG.get_or_init(|| {
         let dir = temp_dir("approval").expect("create approval temp dir");
