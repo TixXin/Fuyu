@@ -1,5 +1,5 @@
 import { isMacOS } from "../../lib/platform.ts";
-import { buildShortcutFromEvent, isEditableTarget, normalizeShortcutKeyLabel, shortcutLabel } from "../../lib/shortcut/shortcut.ts";
+import { buildShortcutFromEvent, isEditableTarget, isStandaloneShortcutKey, normalizeShortcutKeyLabel, shortcutLabel } from "../../lib/shortcut/shortcut.ts";
 
 export const DEFAULT_CLIPBOARD_SHORTCUT = isMacOS ? "Shift+Win+V" : "Ctrl+Shift+W";
 
@@ -44,7 +44,7 @@ export function normalizeClipboardShortcut(shortcut: string | undefined) {
     }
   }
 
-  if (!keyLabel || modifiers.size === 0) {
+  if (!keyLabel || (modifiers.size === 0 && !isStandaloneShortcutKey(keyLabel))) {
     return DEFAULT_CLIPBOARD_SHORTCUT;
   }
 

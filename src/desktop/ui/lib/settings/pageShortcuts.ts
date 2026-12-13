@@ -1,4 +1,4 @@
-import { buildShortcutFromEvent, normalizeShortcutKeyLabel, type ShortcutKeyboardEvent } from "../shortcut/shortcut.ts";
+import { buildShortcutFromEvent, isStandaloneShortcutKey, normalizeShortcutKeyLabel, type ShortcutKeyboardEvent } from "../shortcut/shortcut.ts";
 
 export const DEFAULT_PAGE_DIGIT_MODIFIERS = "Alt";
 export const DEFAULT_PAGE_NEXT_SHORTCUT = "Ctrl+Tab";
@@ -40,7 +40,7 @@ export function normalizePageCycleShortcut(value: string | undefined, fallback: 
     }
   }
 
-  if (!keyLabel || modifiers.size === 0) return fallback;
+  if (!keyLabel || (modifiers.size === 0 && !isStandaloneShortcutKey(keyLabel))) return fallback;
   const shortcut = [...MODIFIER_ORDER.filter((modifier) => modifiers.has(modifier)), keyLabel].join("+");
   return RESERVED_SHORTCUTS.has(shortcut) ? fallback : shortcut;
 }

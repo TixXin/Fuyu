@@ -3,8 +3,11 @@ import test from "node:test";
 import {
   buildShortcutFromEvent,
   isPrimaryKey,
+  isStandaloneShortcutKey,
   normalizeShortcutKeyLabel,
+  shortcutLabel,
 } from "../../../src/desktop/ui/lib/shortcut/shortcut.ts";
+import { findShortcutConflicts, shortcutKey } from "../../../src/desktop/ui/lib/shortcut/conflicts.ts";
 import {
   DEFAULT_CLIPBOARD_SHORTCUT,
   matchesClipboardShortcut,
@@ -106,4 +109,38 @@ test("the shortcut shown for opening the clipboard is Win+V when it is taken, ot
   assert.equal(openShortcutLabel({ ...settings, shortcutEnabled: false }, false), null);
   assert.equal(openShortcutLabel({ shortcut: "Shift+Win+V", shortcutEnabled: true, winV: true }, true), "⇧⌘V");
   assert.equal(openShortcutLabel({ shortcut: "Shift+Win+V", shortcutEnabled: false, winV: true }, true), null);
+});
+
+test("standalone function and utility keys can be recorded, normalized, and checked for conflicts without modifiers", () => {
+  assert.equal(isStandaloneShortcutKey("F1"), true);
+  assert.equal(isStandaloneShortcutKey("F12"), true);
+  assert.equal(isStandaloneShortcutKey("F24"), true);
+  assert.equal(isStandaloneShortcutKey("PrintScreen"), true);
+  assert.equal(isStandaloneShortcutKey("Pause"), true);
+  assert.equal(isStandaloneShortcutKey("A"), false);
+  assert.equal(isStandaloneShortcutKey("Space"), false);
+  assert.equal(isStandaloneShortcutKey("Esc"), false);
+  assert.equal(isStandaloneShortcutKey("F25"), false);
+
+  assert.equal(buildShortcutFromEvent({ ...key("F1"), code: "F1" }), "F1");
+  assert.equal(buildShortcutFromEvent({ ...key("f12"), code: "F12" }), "F12");
+  assert.equal(buildShortcutFromEvent({ ...key("PrintScreen"), code: "PrintScreen" }), "PrintScreen");
+  assert.equal(buildShortcutFromEvent({ ...key("Pause"), code: "Pause" }), "Pause");
+  assert.equal(buildShortcutFromEvent({ ...key(" "), code: "Space" }), null);
+  assert.equal(buildShortcutFromEvent({ ...key("Escape"), code: "Escape" }), null);
+  assert.equal(buildShortcutFromEvent({ ...key("Enter"), code: "Enter" }), null);
+
+  assert.equal(normalizeClipboardShortcut("f1"), "F1");
+  assert.equal(normalizeClipboardShortcut("PrtSc"), "PrintScreen");
+  assert.equal(normalizeClipboardShortcut("pause"), "Pause");
+  assert.equal(normalizeClipboardShortcut("Space"), DEFAULT_CLIPBOARD_SHORTCUT);
+  assert.equal(shortcutLabel("F1", true), "F1");
+  assert.equal(shortcutKey("F1"), "f1");
+  assert.equal(
+    findShortcutConflicts([
+      { id: "screenshot.region", label: "区域截图", shortcut: "F1" },
+      { id: "clipboard", label: "剪贴板", shortcut: "f1" },
+    ]).length,
+    1,
+  );
 });

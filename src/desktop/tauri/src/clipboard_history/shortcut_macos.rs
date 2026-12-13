@@ -37,6 +37,8 @@ fn key_code(code: u32) -> Option<Code> {
         0x28 => Code::ArrowDown,
         0x25 => Code::ArrowLeft,
         0x27 => Code::ArrowRight,
+        0x2C => Code::PrintScreen,
+        0x13 => Code::Pause,
         _ => return None,
     })
 }
@@ -59,7 +61,7 @@ pub(crate) fn to_hotkey(binding: &ShortcutBinding) -> Option<HotKey> {
             modifiers |= modifier;
         }
     }
-    Some(HotKey::new(Some(modifiers), key_code(binding.key_code)?))
+    Some(HotKey::new((!modifiers.is_empty()).then_some(modifiers), key_code(binding.key_code)?))
 }
 
 const MAC_SYMBOLS: [(&str, &str); 4] = [("Ctrl", "⌃"), ("Alt", "⌥"), ("Shift", "⇧"), ("Win", "⌘")];
@@ -81,12 +83,20 @@ mod tests {
         assert_eq!(mac_label("Shift+Win+V"), "⇧⌘V");
         assert_eq!(mac_label("Ctrl+Alt+F5"), "⌃⌥F5");
         assert_eq!(mac_label("Win+Ctrl+Space"), "⌃⌘Space");
+        assert_eq!(mac_label("F1"), "F1");
+        assert_eq!(mac_label("PrintScreen"), "PrintScreen");
     }
 
     #[test]
     fn saved_shortcuts_map_to_mac_keys() {
         let binding = parse_shortcut_binding("Ctrl+Alt+F5").expect("valid");
         assert_eq!(to_hotkey(&binding), Some(HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::F5)));
+        let f1 = parse_shortcut_binding("F1").expect("valid");
+        assert_eq!(to_hotkey(&f1), Some(HotKey::new(None, Code::F1)));
+        let print_screen = parse_shortcut_binding("PrintScreen").expect("valid");
+        assert_eq!(to_hotkey(&print_screen), Some(HotKey::new(None, Code::PrintScreen)));
+        let pause = parse_shortcut_binding("Pause").expect("valid");
+        assert_eq!(to_hotkey(&pause), Some(HotKey::new(None, Code::Pause)));
         assert_eq!(key_code(0x39), Some(Code::Digit9));
         assert_eq!(key_code(0x27), Some(Code::ArrowRight));
         assert_eq!(key_code(0x87), None);

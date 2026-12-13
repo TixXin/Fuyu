@@ -10,6 +10,10 @@ pub(crate) struct ShortcutBinding {
     pub(crate) key_code: u32,
 }
 
+pub(crate) fn is_standalone_shortcut_key(key_code: u32) -> bool {
+    matches!(key_code, 0x70..=0x87 | 0x2C | 0x13)
+}
+
 pub(crate) fn parse_shortcut_binding(shortcut: &str) -> Option<ShortcutBinding> {
     let mut has_ctrl = false;
     let mut has_alt = false;
@@ -42,7 +46,10 @@ pub(crate) fn parse_shortcut_binding(shortcut: &str) -> Option<ShortcutBinding> 
         }
     }
 
-    if !(has_ctrl || has_alt || has_shift || has_win) {
+    let code = key_code?;
+    let label = key_label?;
+
+    if !(has_ctrl || has_alt || has_shift || has_win) && !is_standalone_shortcut_key(code) {
         return None;
     }
 
@@ -69,12 +76,12 @@ pub(crate) fn parse_shortcut_binding(shortcut: &str) -> Option<ShortcutBinding> 
         modifiers |= MOD_WIN;
     }
 
-    label_parts.push(key_label?);
+    label_parts.push(label);
 
     Some(ShortcutBinding {
         label: label_parts.join("+"),
         modifiers,
-        key_code: key_code?,
+        key_code: code,
     })
 }
 
@@ -97,11 +104,13 @@ pub(crate) fn binding_label(modifiers: u32, key_code: u32) -> Option<String> {
         0x28 => "Down".to_string(),
         0x25 => "Left".to_string(),
         0x27 => "Right".to_string(),
+        0x2C => "PrintScreen".to_string(),
+        0x13 => "Pause".to_string(),
         _ => return None,
     };
     let names = [(MOD_CONTROL, "Ctrl"), (MOD_ALT, "Alt"), (MOD_SHIFT, "Shift"), (MOD_WIN, "Win")];
     let mut parts: Vec<String> = names.iter().filter(|(flag, _)| modifiers & flag != 0).map(|(_, name)| (*name).to_string()).collect();
-    if parts.is_empty() {
+    if parts.is_empty() && !is_standalone_shortcut_key(key_code) {
         return None;
     }
     parts.push(key);
@@ -144,6 +153,8 @@ fn shortcut_key_code(key: &str) -> Option<(String, u32)> {
         "ARROWDOWN" | "DOWN" => Some(("Down".to_string(), 0x28)),
         "ARROWLEFT" | "LEFT" => Some(("Left".to_string(), 0x25)),
         "ARROWRIGHT" | "RIGHT" => Some(("Right".to_string(), 0x27)),
+        "PRINTSCREEN" | "PRINT SCREEN" | "PRTSC" | "PRTSCR" | "SNAPSHOT" => Some(("PrintScreen".to_string(), 0x2C)),
+        "PAUSE" | "PAUSEBREAK" => Some(("Pause".to_string(), 0x13)),
         _ => None,
     }
 }
@@ -168,5 +179,28 @@ mod tests {
         }
         assert_eq!(binding_label(0, 0x41), None);
         assert_eq!(binding_label(MOD_CONTROL, 0xBA), None);
+    }
+
+    #[test]
+    fn standalone_function_and_utility_keys_parse_while_regular_keys_still_require_modifiers() {
+        for (input, expected, vk) in [
+            ("F1", "F1", 0x70),
+            ("f12", "F12", 0x7B),
+            ("F24", "F24", 0x87),
+            ("PrintScreen", "PrintScreen", 0x2C),
+            ("PrtSc", "PrintScreen", 0x2C),
+            ("Pause", "Pause", 0x13),
+        ] {
+            let binding = parse_shortcut_binding(input).expect(input);
+            assert_eq!(binding.label, expected);
+            assert_eq!(binding.modifiers, 0);
+            assert_eq!(binding.key_code, vk);
+            assert_eq!(binding_label(0, vk).as_deref(), Some(expected));
+        }
+        for bare in ["A", "1", "Space", "Esc", "Tab", "Enter", "Left", "Delete"] {
+            assert!(parse_shortcut_binding(bare).is_none(), "{bare} must require a modifier");
+        }
+        assert_eq!(binding_label(0, 0x20), None);
+        assert_eq!(binding_label(0, 0x1B), None);
     }
 }
