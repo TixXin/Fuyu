@@ -13,6 +13,7 @@ pub mod computer_control;
 pub mod custom_fonts;
 pub mod dev_lane;
 pub mod device_events;
+pub mod device_use;
 pub mod events;
 pub mod foundation;
 pub mod file_shelf;
