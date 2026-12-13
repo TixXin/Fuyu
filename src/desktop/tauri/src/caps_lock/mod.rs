@@ -4,9 +4,8 @@ use std::{
 };
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
-use crate::island::WINDOW_LABEL;
 use crate::platform::input;
 use crate::plugin_kernel::{
     builtins,
@@ -115,13 +114,13 @@ fn watch(app: &AppHandle, stop: &Stop) {
         read_at = Instant::now();
         let caps_on = input::is_caps_lock_on();
         if let Some(change) = caps_tracker.update(caps_on, since_last_read) {
-            let _ = app.emit_to(WINDOW_LABEL, CAPS_LOCK_EVENT, change);
+            let _ = crate::island::entry::tell(app, CAPS_LOCK_EVENT, change);
         }
         if let Some(change) = num_tracker.update(input::is_num_lock_on(), since_last_read) {
-            let _ = app.emit_to(WINDOW_LABEL, NUM_LOCK_EVENT, change);
+            let _ = crate::island::entry::tell(app, NUM_LOCK_EVENT, change);
         }
         if let Some(focused) = password_tracker.update(caps_on, is_other_app_password_field_focused) {
-            let _ = app.emit_to(WINDOW_LABEL, PASSWORD_FIELD_EVENT, focused);
+            let _ = crate::island::entry::tell(app, PASSWORD_FIELD_EVENT, focused);
         }
         if stop.wait(POLL) {
             return;

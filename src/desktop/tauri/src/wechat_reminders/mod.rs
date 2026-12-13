@@ -373,9 +373,7 @@ fn publish(service: &ReminderService, snapshot: ReminderSnapshot) {
         EVENT_NAME,
         payload.clone(),
     );
-    let _ = service
-        .app
-        .emit_to(crate::island::WINDOW_LABEL, EVENT_NAME, payload);
+    let _ = crate::island::entry::tell(&service.app, EVENT_NAME, payload);
 }
 
 pub(crate) fn diagnostic_state() -> Result<serde_json::Value, String> {

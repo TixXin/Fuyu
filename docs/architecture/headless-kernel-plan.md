@@ -96,6 +96,18 @@ last_reviewed: 2026-12-13
 
 待办现在会同时发岛上提醒和系统通知（`todo_notify`）；`E113.11.5` 搬的时候，岛关着只能留一条。
 
+### 统一入口怎么用（`E113.11.11` 已做）
+
+| 要做的事 | 写法 |
+|---|---|
+| 快捷键、托盘、通知点击要在岛上打开页面或执行操作 | Rust 里 `island::entry::open(app, Reveal::…, 事件名, 数据)`，页面里用 `listenIslandEntry` 监听。页面没就绪时操作排队，不会丢 |
+| 给岛看的数据变化和提示 | `island::entry::tell`。岛不在就丢掉，页面启动时要能自己读到现状；新用的文件写进 `scripts/check/island-event-allowlist.json` 并说明原因 |
+| 打开设置某一页 | `settings_window::open_section(app, 页名)`，不经岛 |
+| 能直接做的事 | 直接做：插件命令发给插件宿主，本地 API 读写 Rust 里的数据 |
+| 要靠岛页面回答的请求 | 先确认 `island::entry::is_open`，没有岛就直接回「岛没开」，不等超时 |
+
+`E113.11.13` 只需要改 `entry::ensure`（没有岛时建一个）和在关掉岛窗口时保证 `page_gone` 被调到。设置窗口、插件页等页面里用 `emitTo("main", …)` 发给岛的几处（插件的岛页面、聚光、用量条、岛镜像、代理通知测试、大写锁定演示）还没走这个入口，也归它处理。
+
 功能开关（待办、日历等开没开）不在 `BackgroundSettings` 里，以插件开关为准。岛窗口的后台插槽有名单 `scripts/check/island-runner-allowlist.json`，搬走一个就删一条，新增会报错。
 
 ## 任务

@@ -1,6 +1,6 @@
 use serde::Serialize;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use crate::island;
 
@@ -162,7 +162,7 @@ pub(crate) fn poll(app: &AppHandle) {
                 tracker.current.take().is_some()
             };
             if changed {
-                let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_APP_CHANGED_EVENT, Option::<ForegroundApp>::None);
+                let _ = crate::island::entry::tell(app, FOREGROUND_APP_CHANGED_EVENT, Option::<ForegroundApp>::None);
                 crate::kernel::outlet::refresh();
             }
             return;
@@ -185,7 +185,7 @@ pub(crate) fn poll(app: &AppHandle) {
             }
             tracker.current.clone()
         };
-        let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_APP_CHANGED_EVENT, updated);
+        let _ = crate::island::entry::tell(app, FOREGROUND_APP_CHANGED_EVENT, updated);
         return;
     }
     let current = identify(next.pid).map(|(process, name, is_browser)| ForegroundApp {
@@ -204,7 +204,7 @@ pub(crate) fn poll(app: &AppHandle) {
         std::mem::replace(&mut tracker.current, current.clone()) != current
     };
     if changed {
-        let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_APP_CHANGED_EVENT, current);
+        let _ = crate::island::entry::tell(app, FOREGROUND_APP_CHANGED_EVENT, current);
         crate::kernel::outlet::refresh();
     }
 }

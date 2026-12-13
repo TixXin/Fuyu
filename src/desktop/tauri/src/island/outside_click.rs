@@ -4,10 +4,10 @@ use std::{
     time::Duration,
 };
 
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 
-use super::{main_window, WINDOW_LABEL};
+use super::main_window;
 use crate::win32;
 
 const OUTSIDE_CLICK_EVENT: &str = "island-outside-click";
@@ -51,7 +51,7 @@ fn watch_presses(app: &AppHandle, window: HWND, generation: u64) {
         };
         was_down = is_down;
         if outside {
-            let _ = app.emit_to(WINDOW_LABEL, OUTSIDE_CLICK_EVENT, ());
+            let _ = crate::island::entry::tell(app, OUTSIDE_CLICK_EVENT, ());
         }
     }
 }

@@ -170,7 +170,7 @@ impl Service {
                 for item in fresh.into_iter().skip(skip) {
                     let notice = notice_from(&item, &selected, self.icon_for(&item.app.aumid));
                     if crate::coexist::banner_visible(true) {
-                        let _ = self.app.emit_to(crate::island::WINDOW_LABEL, ARRIVED_EVENT, notice);
+                        let _ = crate::island::entry::tell(&self.app, ARRIVED_EVENT, notice);
                     }
                 }
                 (AppNoticesStatus::Listening, None)

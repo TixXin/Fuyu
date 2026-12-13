@@ -18,7 +18,7 @@ use std::{
     },
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
 
 #[cfg(windows)]
 use crate::win32;
@@ -302,7 +302,7 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     });
     let island = app.clone();
     let _ = NOTIFY_ISLAND.set(Box::new(move || {
-        let _ = island.emit_to(crate::island::WINDOW_LABEL, CHANGED_EVENT, ());
+        let _ = crate::island::entry::tell(&island, CHANGED_EVENT, ());
     }));
     let drag_app = app.clone();
     let _ = DRAG_PATHS.set(Box::new(move |paths: Vec<String>| {

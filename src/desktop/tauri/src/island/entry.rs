@@ -98,6 +98,10 @@ pub(crate) fn open<S: Serialize>(app: &AppHandle, reveal: Reveal, event: &str, p
     app.emit_to(WINDOW_LABEL, event, payload).map_err(|error| error.to_string())
 }
 
+pub(crate) fn tell<S: Serialize + Clone>(app: &AppHandle, event: &str, payload: S) -> tauri::Result<()> {
+    app.emit_to(WINDOW_LABEL, event, payload)
+}
+
 pub(crate) fn page_gone(label: &str) {
     if label == WINDOW_LABEL {
         inbox().page_gone();

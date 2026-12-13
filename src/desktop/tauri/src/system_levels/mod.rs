@@ -12,9 +12,8 @@ use std::{
 };
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
-use crate::island::WINDOW_LABEL;
 use crate::plugin_kernel::{
     builtins,
     worker::{Stop, Worker},
@@ -68,7 +67,7 @@ fn watch(app: &AppHandle, stop: &Stop) {
     };
     let emit = |change: LevelChange| {
         native_osd::notify_level_change();
-        let _ = app.emit_to(WINDOW_LABEL, LEVEL_CHANGED_EVENT, change);
+        let _ = crate::island::entry::tell(app, LEVEL_CHANGED_EVENT, change);
         crate::plugin_kernel::system_control::notify_change("levels");
     };
     let volume_tracker = Arc::new(Mutex::new(LevelTracker::default()));
@@ -95,8 +94,8 @@ fn watch(app: &AppHandle, stop: &Stop) {
                     .changed((percent, muted));
                 if changed {
                     native_osd::notify_level_change();
-                    let _ = handle.emit_to(
-                        WINDOW_LABEL,
+                    let _ = crate::island::entry::tell(
+                        &handle,
                         LEVEL_CHANGED_EVENT,
                         LevelChange::Volume { level: percent as f32 / 100.0, muted },
                     );
@@ -116,7 +115,7 @@ fn watch(app: &AppHandle, stop: &Stop) {
             }
             let outputs = list_outputs_now();
             if had_volume && last_outputs.as_ref() != Some(&outputs) {
-                let _ = app.emit_to(WINDOW_LABEL, AUDIO_OUTPUTS_CHANGED_EVENT, &outputs);
+                let _ = crate::island::entry::tell(app, AUDIO_OUTPUTS_CHANGED_EVENT, &outputs);
                 crate::plugin_kernel::system_control::notify_change("audioOutputs");
             }
             last_outputs = Some(outputs);
@@ -217,10 +216,10 @@ pub(crate) fn set_default_audio_output_by_id(app: Option<&AppHandle>, id: &str) 
     }
     let outputs = list_outputs_now();
     if let Some(app) = app {
-        let _ = app.emit_to(WINDOW_LABEL, AUDIO_OUTPUTS_CHANGED_EVENT, &outputs);
+        let _ = crate::island::entry::tell(app, AUDIO_OUTPUTS_CHANGED_EVENT, &outputs);
         if let Some((percent, muted)) = read_volume_now() {
-            let _ = app.emit_to(
-                WINDOW_LABEL,
+            let _ = crate::island::entry::tell(
+                app,
                 LEVEL_CHANGED_EVENT,
                 LevelChange::Volume { level: percent as f32 / 100.0, muted },
             );

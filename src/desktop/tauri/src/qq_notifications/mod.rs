@@ -344,7 +344,7 @@ fn publish(
         EVENT_NAME,
         event.clone(),
     );
-    let _ = service.app.emit_to(crate::island::WINDOW_LABEL, EVENT_NAME, event);
+    let _ = crate::island::entry::tell(&service.app, EVENT_NAME, event);
 }
 
 #[tauri::command]

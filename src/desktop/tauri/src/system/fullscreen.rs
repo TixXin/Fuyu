@@ -1,6 +1,6 @@
 use serde::Serialize;
 use std::{sync::Mutex, thread, time::Duration};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 #[cfg(windows)]
 use crate::win32;
@@ -102,7 +102,7 @@ pub(crate) fn start(app: &AppHandle) {
                 std::mem::replace(&mut *state, next) != next
             };
             if changed {
-                let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_FULLSCREEN_CHANGED_EVENT, next);
+                let _ = crate::island::entry::tell(&app, FOREGROUND_FULLSCREEN_CHANGED_EVENT, next);
                 crate::kernel::outlet::refresh();
             }
             super::foreground_app::poll(&app);

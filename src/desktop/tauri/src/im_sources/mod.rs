@@ -211,9 +211,7 @@ impl ImSourcesService {
             EVENT_NAME,
             event.clone(),
         );
-        let _ = self
-            .app
-            .emit_to(crate::island::WINDOW_LABEL, EVENT_NAME, event);
+        let _ = crate::island::entry::tell(&self.app, EVENT_NAME, event);
     }
 }
 

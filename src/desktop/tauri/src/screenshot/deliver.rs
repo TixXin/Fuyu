@@ -80,5 +80,5 @@ fn announce(app: &AppHandle, picture: &Picture, path: &Path, kept: Option<&Path>
         super::history::remember_thumbnail(kept, data);
     }
     let taken = Taken { path: path.display().to_string(), thumbnail, saved, source: super::source::current() };
-    let _ = app.emit_to(crate::island::WINDOW_LABEL, TAKEN_EVENT, taken);
+    let _ = crate::island::entry::tell(app, TAKEN_EVENT, taken);
 }

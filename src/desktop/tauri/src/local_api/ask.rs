@@ -3,13 +3,10 @@ use std::{
     sync::{Condvar, LazyLock, Mutex, MutexGuard, PoisonError},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
-use tauri::Emitter;
-
 use super::{
     ask_store::{self, Outcome, Store},
     routes::ApiError,
 };
-use crate::island;
 
 pub(super) const METHOD: &str = "ask";
 pub(super) const EVENT: &str = "local-api-asks";
@@ -93,7 +90,7 @@ pub(super) fn clear() {
 
 fn publish() {
     if let Ok(service) = super::service() {
-        let _ = service.app.emit_to(island::WINDOW_LABEL, EVENT, island_list());
+        let _ = crate::island::entry::tell(&service.app, EVENT, island_list());
     }
 }
 

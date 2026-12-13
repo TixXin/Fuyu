@@ -102,7 +102,7 @@ mod uninstall;
 use serde::Serialize;
 use serde_json::json;
 use std::{fs, path::Path};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use crate::system::windows_home_dir;
 
@@ -553,7 +553,7 @@ pub async fn focus_agent_window(
     if let Some(editor) = focused.missing_extension {
         let name = editor_extension::editor_name(&editor).unwrap_or(&editor).to_string();
         let payload = json!({ "app": editor, "name": name });
-        let _ = app.emit_to(crate::island::WINDOW_LABEL, EDITOR_EXTENSION_MISSING_EVENT, payload);
+        let _ = crate::island::entry::tell(&app, EDITOR_EXTENSION_MISSING_EVENT, payload);
     } else if focused.found && !focused.exact && !session_for_event.is_empty() {
         if let Some((focused_app, name)) = focused.focused_app {
             let payload = json!({
@@ -562,11 +562,11 @@ pub async fn focus_agent_window(
                 "app": focused_app,
                 "name": name,
             });
-            let _ = app.emit_to(crate::island::WINDOW_LABEL, FOCUS_WINDOW_ONLY_EVENT, payload);
+            let _ = crate::island::entry::tell(&app, FOCUS_WINDOW_ONLY_EVENT, payload);
         }
     } else if let Some(missing) = focused.missing.filter(|_| !session_for_event.is_empty()) {
         let payload = json!({ "provider": provider_for_event, "sessionId": session_for_event, "reason": missing.reason() });
-        let _ = app.emit_to(crate::island::WINDOW_LABEL, FOCUS_NOT_FOUND_EVENT, payload);
+        let _ = crate::island::entry::tell(&app, FOCUS_NOT_FOUND_EVENT, payload);
     }
     Ok(focused.found)
 }
