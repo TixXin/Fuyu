@@ -134,6 +134,7 @@ export class IsolatedProcessHub {
   down({ plugin, kind = "crash", reason = "the isolated plugin process exited unexpectedly" }) {
     if (typeof plugin !== "string" || !plugin) return false;
     this.revokeToken(plugin);
+    if (kind === "overloaded") return true;
     if (!this.gate?.blocked.has(plugin)) {
       this.gate?.block(plugin, {
         state: "auto-disabled",

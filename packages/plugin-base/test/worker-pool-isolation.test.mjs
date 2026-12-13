@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { defineService } from "@fuyu/plugin-base/services";
+import { WorkerPoolHub } from "../src/host/worker-pool.mjs";
 import { until, workspace } from "./workspace.mjs";
 
 const cleanup = [];
@@ -316,4 +317,75 @@ test("single-plugin heap OOM kills only its worker, auto-disables culprit, promp
   assert.ok(await until(() => remindersPushed.length === 1, 3000));
   assert.match(remindersPushed[0].reminder.title, /内存超限/);
   assert.equal((await coreClient.check({})).pid, pidBefore);
+});
+
+async function napHost() {
+  const pushed = [];
+  const plugin = (body) => [
+    'export const inject = ["commands"];',
+    "const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);",
+    "export function apply(ctx) {",
+    `  ctx.commands.register("run", async (args) => { await Promise.resolve(); ${body} });`,
+    "}",
+  ].join("\n");
+  const command = { host: "host.mjs", commands: [{ id: "run", title: { "zh-CN": "运行", en: "Run" } }] };
+  const space = workspace({
+    "app/builtins.json": JSON.stringify({ format: 1, plugins: [] }),
+    "data/plugins.yml": '- id: "@ann/nap"\n  source: market\n- id: "@bob/echo"\n  source: market\n',
+    "data/packages/@ann/nap/package.json": manifest("@ann/nap", command),
+    "data/packages/@ann/nap/icon.svg": "<svg/>",
+    "data/packages/@ann/nap/host.mjs": plugin('sleep(args?.ms); return "rested";'),
+    "data/packages/@bob/echo/package.json": manifest("@bob/echo", command),
+    "data/packages/@bob/echo/icon.svg": "<svg/>",
+    "data/packages/@bob/echo/host.mjs": plugin("return args?.say ?? null;"),
+  });
+  cleanup.push(space.remove);
+  const host = await startHost({
+    dir: join(space.dir, "data"),
+    builtins: join(space.dir, "app"),
+    tier: "main",
+    rpc: { handle() {}, call: async (method, params) => (method === "reminders.push" ? (pushed.push(params), { route: "system", shown: true }) : {}) },
+    memorySampling: false,
+    workerPoolOptions: { heartbeatMs: 60, hangTimeoutMs: 500 },
+  });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  const stateOf = (id) => host.status().find((p) => p.id === id)?.state;
+  const bothRun = () => until(() => stateOf("@ann/nap") === "running" && stateOf("@bob/echo") === "running", 20_000);
+  assert.ok(await bothRun());
+  const run = (plugin, args) => host.commands.run({ plugin, command: "run", args });
+  return { host, pushed, stateOf, bothRun, run };
+}
+
+test("a worker that gets no CPU for longer than the hang timeout is waited for, and no plugin is blamed", async () => {
+  const { pushed, stateOf, run } = await napHost();
+  assert.equal(await run("@ann/nap", { ms: 800 }), "rested");
+  assert.equal(stateOf("@ann/nap"), "running");
+  assert.equal(await run("@bob/echo", { say: "still here" }), "still here");
+  assert.deepEqual(pushed, []);
+});
+
+test("a plugin that blocks its worker for good starts again on its own, and is turned off when it keeps doing it", async () => {
+  const { host, pushed, stateOf, bothRun, run } = await napHost();
+  for (let round = 1; round <= 2; round += 1) {
+    await assert.rejects(run("@ann/nap", {}), (error) => error.code === "peer-gone");
+    assert.ok(await bothRun(), `both plugins run again after block ${round}: ${stateOf("@ann/nap")}, ${stateOf("@bob/echo")}`);
+    assert.deepEqual(pushed, [], `nobody is told after block ${round}`);
+    assert.equal(await run("@bob/echo", { say: round }), round);
+  }
+  await assert.rejects(run("@ann/nap", {}), (error) => error.code === "peer-gone");
+  assert.ok(await until(() => stateOf("@ann/nap") === "auto-disabled", 5000));
+  assert.equal(host.diagnose("@ann/nap").problems[0]?.code, "paused-hang");
+  assert.ok(await until(() => pushed.length === 1, 3000));
+  assert.equal(await run("@bob/echo", { say: "fine" }), "fine");
+});
+
+test("a worker that was still starting when the pool stopped does not outlive it", async () => {
+  const space = workspace({ "plugins.yml": "[]\n" });
+  cleanup.push(space.remove);
+  const pool = new WorkerPoolHub({ dir: space.dir });
+  const starting = pool.spawnSlot();
+  await pool.stop();
+  assert.equal(await starting, null);
+  assert.equal(pool.workerCount(), 0);
 });

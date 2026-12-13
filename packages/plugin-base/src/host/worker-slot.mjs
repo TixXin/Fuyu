@@ -176,9 +176,8 @@ export async function createWorkerSlot({ id, workerData, resourceLimits, timeout
     assigned: new Set(),
     assignedKey: "",
     pending,
-    lastBeat: 0,
-    lastAdvanceAt: Date.now(),
-    lastCheckWall: Date.now(),
+    stall: null,
+    probing: false,
     lastError: null,
     terminated: false,
     call(method, params, onProgress = null) {
@@ -225,8 +224,6 @@ export async function createWorkerSlot({ id, workerData, resourceLimits, timeout
   worker.on("message", (msg) => {
     if (!msg || typeof msg !== "object") return;
     if (msg.type === "notify" && msg.method === "worker.ready") {
-      slot.lastBeat = Atomics.load(sharedView, 0);
-      slot.lastAdvanceAt = Date.now();
       readyResolve(slot);
       return;
     }

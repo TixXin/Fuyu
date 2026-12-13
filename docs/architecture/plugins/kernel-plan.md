@@ -230,7 +230,7 @@
      - `slot[0]`：Worker 事件循环心跳序号（Worker 内定时器每 500 ms `Atomics.add` 递增）；
      - `slot[1]`：当前正在同步执行 JS 的插件槽号（Worker 内插件 `apply`、服务处理函数、命令、受管定时器与事件回调进出同步栈时 `Atomics.store` 写入/清零）；
      - `slot[2]`：Worker 最近一次心跳检测到的事件循环滞后毫秒数（供主宿主按实时负载判断是否向下一个 Worker 分流）。
-   - **死循环精准摘除**：主线程看门狗定期读取 `slot[0]`；若某个含活跃插件的 Worker 连续超过心跳阈值（默认 4000 ms，测试可调短）未推进心跳，主线程即便在 `postMessage` 完全卡死的情况下也能经 `Atomics.load(slot, 1)` 读出正在死循环的元凶插件 ID，立即 `worker.terminate()`，仅将元凶插件标为 `auto-disabled`（`blocked: { by: "hang", timeoutMs }`）；若该 Worker 上还有同住的无辜第三方插件，池自动在健康新 Worker 上将其恢复挂载，不丢服务与命令。
+   - **死循环精准摘除**：主线程看门狗定期读取 `slot[0]`；若某个含活跃插件的 Worker 连续超过心跳阈值（默认 4500 ms，测试可调短）未推进心跳、且这段时间确实在用 CPU（没用 CPU 的不当死循环，见 [v3-boundary.md](v3-boundary.md)「反复出错与故障域自动停用」），主线程即便在 `postMessage` 完全卡死的情况下也能经 `Atomics.load(slot, 1)` 读出正在死循环的元凶插件 ID，立即 `worker.terminate()`，仅将元凶插件标为 `auto-disabled`（`blocked: { by: "hang", timeoutMs }`）；若该 Worker 上还有同住的无辜第三方插件，池自动在健康新 Worker 上将其恢复挂载，不丢服务与命令。
    - **OOM 精准摘除**：某插件撑爆配额触发 Worker `ERR_WORKER_OUT_OF_MEMORY` 时，主宿主主线程毫发无损；若该 Worker 仅承载 1 个插件或 `slot[1]` 指向明确分配元凶，立即将该插件标为 `auto-disabled`（`blocked: { by: "oom", limitMb }`）；若多个插件同住一个 Worker 且在异步间隙（`slot[1] === 0`）触发 OOM，池先将同住插件拆分为各自独占 Worker 重新拉起，使真正持续泄漏的插件在独立配额内再次触发 OOM 时被 100% 精准停用而不误伤旁人。
    - **用户提示（遵循 `E113.11` 提醒出口规范）**：第三方插件因死循环（`hang`）或内存超限（`oom`）被自动停用时，主宿主除更新插件状态与诊断码（设置页立即可见红点与原因）外，统一经内核提醒通道（岛开着时弹岛内通知，岛关着时经 `reminders.push` 走系统通知）向用户发出一次双语提示，不重复轰炸。
 3. **跨 Worker 全能力透明桥接**：

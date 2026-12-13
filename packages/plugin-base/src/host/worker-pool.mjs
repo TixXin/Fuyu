@@ -6,6 +6,7 @@ import {
   WORKER_CHILD_URL, createWorkerSlot, emitRemoteService, isWorkerSlotSaturated, mountRemoteProvider,
   publishSubHostWindowEvent, selectHealthyWorkerSlot, unmountRemoteProviders, verifyRpcOwnership,
 } from "./worker-slot.mjs";
+import { BlockedStrikes, WorkerStall, probeStall } from "./worker-stall.mjs";
 
 export { WORKER_CHILD_URL };
 export const WORKER_WINDOW = "worker";
@@ -20,7 +21,6 @@ export const DEFAULT_WORKER_YOUNG_SPACE_MB = 4;
 export const DEFAULT_WORKER_STACK_MB = 1;
 export const DEFAULT_WORKER_HEARTBEAT_MS = 250;
 export const DEFAULT_WORKER_HANG_MS = 4_500;
-const SLEEP_GAP_MS = 5_000;
 
 export class WorkerPoolHub {
   constructor(opts) {
@@ -39,7 +39,7 @@ export class WorkerPoolHub {
       resourceLimits: { maxOldGenerationSizeMb, maxYoungGenerationSizeMb, stackSizeMb },
       heartbeatMs, hangTimeoutMs, timeoutMs, faultNotifier,
       slots: new Map(), nextSlotId: 0, pluginToSlot: new Map(), pluginIndices: new Map(), indexToPlugin: new Map(), nextPluginIndex: 0,
-      quarantined: new Set(), statuses: new Map(), timersByPlugin: new Map(), remoteProviders: new Map(), watchers: new Set(),
+      quarantined: new Set(), strikes: new BlockedStrikes(), statuses: new Map(), timersByPlugin: new Map(), remoteProviders: new Map(), watchers: new Set(),
       activeIds: () => [], entryOfId: () => null, gate: null, serviceHub: null, netGateway: null, lifecycle: null,
       logs: null, onClientMessage: null, extensions: null, rpc: null, powerPolicy: null,
       offServicesWatch: null, syncing: null, syncQueued: false, stopped: false,
@@ -210,6 +210,13 @@ export class WorkerPoolHub {
       onCall: (s, msg) => this.handleWorkerCall(s, msg),
       onCrash: (s, kind, detail) => { if (!this.stopped) this.handleSlotCrash(s, kind, detail); },
     });
+    if (this.stopped) {
+      slot.terminated = true;
+      await slot.worker.terminate();
+      return null;
+    }
+    slot.stall = new WorkerStall({ heartbeatMs: this.heartbeatMs, hangTimeoutMs: this.hangTimeoutMs });
+    slot.stall.reset(performance.now(), Atomics.load(slot.sharedView, 0));
     this.slots.set(id, slot);
     if (this.powerPolicy) void slot.call("power", this.powerPolicy).catch(() => null);
     return slot;
@@ -296,23 +303,21 @@ export class WorkerPoolHub {
 
   checkHeartbeats() {
     if (this.stopped) return;
-    const now = Date.now();
+    const now = performance.now();
     for (const slot of [...this.slots.values()]) {
-      if (slot.terminated || slot.assigned.size === 0) continue;
-      const wallGap = now - slot.lastCheckWall;
-      slot.lastCheckWall = now;
-      if (wallGap > this.heartbeatMs + SLEEP_GAP_MS) {
-        slot.lastAdvanceAt = now;
-        slot.lastBeat = Atomics.load(slot.sharedView, 0);
+      if (slot.terminated) continue;
+      const beat = Atomics.load(slot.sharedView, 0);
+      if (slot.assigned.size === 0) {
+        slot.stall.reset(now, beat);
         continue;
       }
-      const beat = Atomics.load(slot.sharedView, 0);
-      if (beat !== slot.lastBeat) {
-        slot.lastBeat = beat;
-        slot.lastAdvanceAt = now;
-      } else if (now - slot.lastAdvanceAt >= this.hangTimeoutMs) {
-        this.handleSlotCrash(slot, "hang", `worker event loop did not respond for ${now - slot.lastAdvanceAt} ms`);
+      const verdict = slot.stall.check(now, beat);
+      if (!verdict) {
+        probeStall(slot);
+        continue;
       }
+      const { silentMs, burnedMs } = slot.stall;
+      this.handleSlotCrash(slot, verdict === "spin" ? "hang" : "blocked", `worker event loop did not respond for ${Math.round(silentMs)} ms and used ${Math.round(burnedMs)} ms of CPU`);
     }
   }
 
@@ -323,9 +328,13 @@ export class WorkerPoolHub {
     let culprit = activeCandidate && slot.assigned.has(activeCandidate) ? activeCandidate : null;
     if (!culprit && assigned.length === 1) culprit = assigned[0];
     void this.terminateSlot(slot.id);
-    if (culprit) {
+    if (culprit && kind === "blocked" && !this.strikes.add(culprit)) {
+      this.quarantined.add(culprit);
+      this.logs?.push({ at: Date.now(), type: "warn", name: culprit, plugin: culprit, text: `${detail}; it starts again in a worker of its own` });
+    } else if (culprit) {
+      this.strikes.forget(culprit);
       this.quarantined.delete(culprit);
-      this.disableCulprit(culprit, kind, detail);
+      this.disableCulprit(culprit, kind === "blocked" ? "hang" : kind, detail);
     } else {
       for (const survivor of assigned) this.quarantined.add(survivor);
     }

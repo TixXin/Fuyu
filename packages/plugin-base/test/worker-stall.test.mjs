@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { WorkerStall } from "../src/host/worker-stall.mjs";
+
+const HEARTBEAT = 250;
+const HANG = 4500;
+
+function watch({ everyMs = HEARTBEAT, cpuShare = 0, forMs, beats = () => 7 }) {
+  const stall = new WorkerStall({ heartbeatMs: HEARTBEAT, hangTimeoutMs: HANG });
+  stall.reset(0, 7);
+  for (let now = everyMs; now <= forMs; now += everyMs) {
+    const verdict = stall.check(now, beats(now));
+    if (verdict) return { verdict, now };
+    if (stall.wantsCpu()) stall.cpu(now * cpuShare);
+  }
+  return null;
+}
+
+test("a worker that spins is caught at the hang timeout", () => {
+  assert.deepEqual(watch({ cpuShare: 1, forMs: 60_000 }), { verdict: "spin", now: HANG });
+});
+
+test("a worker that spins while the machine is busy is caught once it has used the CPU", () => {
+  const caught = watch({ cpuShare: 0.2, forMs: 60_000 });
+  assert.equal(caught?.verdict, "spin");
+  assert.ok(caught.now > 13_000 && caught.now < 16_000, `caught at ${caught.now}`);
+});
+
+test("a worker stuck without using CPU counts as blocked, not as spinning, and much later", () => {
+  assert.deepEqual(watch({ forMs: 60_000 }), { verdict: "blocked", now: 4 * HANG });
+});
+
+test("time in which the watchdog itself did not run is not held against the worker", () => {
+  assert.equal(watch({ everyMs: 5000, forMs: 600_000 }), null, "when the checks themselves come late the machine is busy, and silence proves nothing");
+  assert.equal(watch({ everyMs: 5000, forMs: 600_000, cpuShare: 0.2 })?.verdict, "spin", "used CPU still does");
+  assert.equal(watch({ everyMs: 4600, forMs: 4600 }), null, "one late check right after a stall of the whole process proves nothing");
+});
+
+test("a beat clears everything that was counted", () => {
+  assert.equal(watch({ forMs: 60_000, cpuShare: 1, beats: (now) => Math.floor(now / 4000) }), null);
+});

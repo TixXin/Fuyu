@@ -15,6 +15,7 @@ use super::{
 
 const ISOLATED_TIMEOUT: Duration = Duration::from_secs(30);
 const NET_TIMEOUT: Duration = Duration::from_secs(60);
+const OVERLOADED_RETRY: Duration = Duration::from_secs(30);
 const TOKEN_VARIABLE: &str = "FUYU_PLUGIN_PEER_TOKEN";
 const MAX_DETAIL_LINES: usize = 6;
 const MAX_DETAIL_CHARS: usize = 1200;
@@ -138,7 +139,24 @@ fn handle_down(generation: u32, plugin: String, reason: String, detail: String) 
         ) {
             eprintln!("[plugins-v3] could not report isolated plugin failure to main host: {error}");
         }
+        if kind == core::OVERLOADED_KIND {
+            start_again_later(generation, &plugin);
+        }
     });
+}
+
+fn start_again_later(generation: u32, plugin: &str) {
+    std::thread::sleep(OVERLOADED_RETRY);
+    let Some(main) = super::supervisor().filter(|main| super::ready_generation(main) == Some(generation)) else { return };
+    let Some(launch) = LAUNCH.get() else { return };
+    if running().contains_key(plugin) {
+        return;
+    }
+    let Some(started) = start_one(&main, generation, launch, plugin, &super::current_locale()) else { return };
+    let replaced = running().insert(plugin.to_owned(), started);
+    if let Some(old) = replaced {
+        old.supervisor.stop();
+    }
 }
 
 fn start_one(main: &Supervisor, generation: u32, launch: &Launch, id: &str, locale: &str) -> Option<RunningIsolated> {
