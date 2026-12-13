@@ -197,8 +197,12 @@ pub(crate) fn set_volume(level: f32) -> Result<MediaState, String> {
     })
 }
 
-impl MediaCommand {
-    pub(super) fn as_media_key(self) -> Option<VIRTUAL_KEY> {
+trait AsMediaKey {
+    fn as_media_key(self) -> Option<VIRTUAL_KEY>;
+}
+
+impl AsMediaKey for MediaCommand {
+    fn as_media_key(self) -> Option<VIRTUAL_KEY> {
         match self {
             MediaCommand::PlayPause => Some(VK_MEDIA_PLAY_PAUSE),
             MediaCommand::Next => Some(VK_MEDIA_NEXT_TRACK),
