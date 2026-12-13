@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { Icon } from "../Icon.tsx";
+import { useReducedMotion } from "../useReducedMotion.ts";
 import { IslandMock } from "./IslandMock.tsx";
 
 type Props = { visible: boolean; palette: Palette; onClose: () => void };
@@ -10,24 +11,31 @@ type Props = { visible: boolean; palette: Palette; onClose: () => void };
 export function PairStepsSheet({ visible, palette, onClose }: Props) {
   const t = useText();
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
   const steps = [
-    { title: t("step1Title"), body: t("step1Body"), share: true },
-    { title: t("step2Title"), body: t("step2Body"), share: false },
-    { title: t("step3Title"), body: t("step3Body"), share: false },
+    { title: t("pairStep1Title"), body: t("pairStep1Body"), share: true },
+    { title: t("pairStep2Title"), body: t("pairStep2Body"), share: false },
+    { title: t("pairStep3Title"), body: t("pairStep3Body"), share: false },
+    { title: t("pairStep4Title"), body: t("pairStep4Body"), share: false },
   ];
   const share = () => {
-    Share.share({ message: t("stepsShareText") }).catch(() => undefined);
+    Share.share({ message: t("pairShareText") }).catch(() => undefined);
   };
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType={reduced ? "none" : "slide"} presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={[styles.sheet, { backgroundColor: palette.group }]}>
         <View style={styles.bar}>
-          <Pressable accessibilityRole="button" onPress={onClose} style={[styles.done, { backgroundColor: palette.surface }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("stepsDone")}
+            onPress={onClose}
+            style={({ pressed }) => [styles.done, { backgroundColor: pressed ? palette.fill : palette.surface }]}
+          >
             <Text style={[styles.doneText, { color: palette.text }]}>{t("stepsDone")}</Text>
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
-          <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[styles.title, { color: palette.text }]}>
             {t("stepsTitle")}
           </Text>
           <IslandMock palette={palette} labels={{ title: t("stepsIsland"), scan: t("stepsIslandScan"), valid: t("stepsIslandValid") }} />
@@ -43,7 +51,12 @@ export function PairStepsSheet({ visible, palette, onClose }: Props) {
                     <View style={styles.stepHead}>
                       <Text style={[styles.stepTitle, { color: palette.text }]}>{step.title}</Text>
                       {step.share ? (
-                        <Pressable accessibilityRole="button" onPress={share} style={[styles.link, { backgroundColor: palette.fill }]}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={t("step1Link")}
+                          onPress={share}
+                          style={({ pressed }) => [styles.link, { backgroundColor: pressed ? palette.border : palette.fill }]}
+                        >
                           <Icon name="share" size={14} color={palette.text} />
                           <Text style={[styles.linkText, { color: palette.text }]}>{t("step1Link")}</Text>
                         </Pressable>
@@ -68,7 +81,7 @@ export function PairStepsSheet({ visible, palette, onClose }: Props) {
 const styles = StyleSheet.create({
   sheet: { flex: 1 },
   bar: { flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: 16, paddingTop: 14 },
-  done: { height: 40, paddingHorizontal: 18, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  done: { minHeight: 44, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   doneText: { fontSize: 16, fontWeight: "600" },
   content: { paddingHorizontal: 16, gap: 14 },
   title: { fontSize: 30, fontWeight: "800", letterSpacing: -0.6, marginTop: 4, marginBottom: 4, paddingHorizontal: 4 },
@@ -79,11 +92,11 @@ const styles = StyleSheet.create({
   num: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   numText: { fontSize: 13, fontWeight: "700" },
   stepBody: { flex: 1, minWidth: 0 },
-  stepHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  stepHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
   stepTitle: { flexShrink: 1, fontSize: 15.5, fontWeight: "700" },
-  stepText: { fontSize: 13, lineHeight: 18, marginTop: 2 },
-  link: { flexDirection: "row", alignItems: "center", gap: 4, height: 26, paddingHorizontal: 9, borderRadius: 13 },
-  linkText: { fontSize: 11.5, fontWeight: "600" },
+  stepText: { fontSize: 13.5, lineHeight: 19, marginTop: 3 },
+  link: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 22 },
+  linkText: { fontSize: 13, fontWeight: "600" },
   trust: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 18, paddingVertical: 11, borderTopWidth: StyleSheet.hairlineWidth },
-  trustText: { flex: 1, fontSize: 12, fontWeight: "500" },
+  trustText: { flex: 1, fontSize: 12.5, fontWeight: "500" },
 });

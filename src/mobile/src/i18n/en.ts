@@ -5,6 +5,7 @@ import { pluginCardEn } from "./pluginCardEn.ts";
 import { computersEn } from "./computersEn.ts";
 import { sessionEn } from "./sessionEn.ts";
 import { approvalEn } from "./approvalEn.ts";
+import { launchEn } from "./launchEn.ts";
 import type { TextKey } from "./zh.ts";
 
 export const en: Record<TextKey, string> = {
@@ -87,7 +88,7 @@ export const en: Record<TextKey, string> = {
   step3Title: "Come back and scan",
   step3Body: "Scan once; it reconnects by itself",
   stepsTrust: "End-to-end encrypted · keys stay on your devices",
-  stepsShareText: "Get Fuyu for your computer: https://fuyu.ing",
+  stepsShareText: "Get Fuyu for your computer: https://fuyu.tix.xin",
   homeLinkedVia: "LINKED · {link}",
   homeConnecting: "Connecting…",
   linkLan: "LAN",
@@ -347,4 +348,5 @@ export const en: Record<TextKey, string> = {
   ...sessionEn,
   ...computersEn,
   ...approvalEn,
+  ...launchEn,
 };

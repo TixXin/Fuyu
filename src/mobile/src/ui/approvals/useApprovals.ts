@@ -9,7 +9,15 @@ import { approvalErrorKey, buildDecideRequest, type ApprovalDecisionChoice, type
 import { tagApprovals, type TaggedApproval } from "./taggedApprovals.ts";
 
 export type Approvals = {
-  list: { data: Approval[] | null; refreshing: boolean; reload: () => Promise<void> };
+  list: {
+    data: Approval[] | null;
+    byDesktop: Record<string, { approvals?: Approval[] }>;
+    failed: Record<string, string>;
+    loading: Record<string, boolean>;
+    timedOut: Record<string, boolean>;
+    refreshing: boolean;
+    reload: () => Promise<void>;
+  };
   approvals: TaggedApproval[];
   deciding: Set<string>;
   decide: (item: TaggedApproval, decision: ApprovalDecisionChoice, options?: DecideOptions) => Promise<void>;
@@ -49,5 +57,18 @@ export function useApprovals(): Approvals {
     }
   };
 
-  return { list: { data: known ? approvals : null, refreshing: fleet.refreshing, reload: fleet.reload }, approvals, deciding, decide };
+  return {
+    list: {
+      data: known ? approvals : null,
+      byDesktop: fleet.byDesktop,
+      failed: fleet.failed,
+      loading: fleet.loading,
+      timedOut: fleet.timedOut,
+      refreshing: fleet.refreshing,
+      reload: fleet.reload,
+    },
+    approvals,
+    deciding,
+    decide,
+  };
 }

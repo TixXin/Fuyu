@@ -15,22 +15,41 @@ export function Tile({ icon, title, palette, off = false, wide = false, onPress,
   const t = useText();
   const hint = useTurnOnHint();
   const press = off ? () => hint(title) : onPress;
-  return (
-    <Pressable
-      accessibilityRole={press ? "button" : undefined}
-      accessibilityLabel={off ? `${title}, ${t("clipTurnOnAtComputer")}` : title}
-      disabled={!press}
-      onPress={press}
-      style={({ pressed }) => [styles.tile, wide ? styles.wide : styles.half, { backgroundColor: pressed ? palette.fill : off ? palette.group : palette.surface, borderColor: palette.border }]}
-    >
+  const content = (
+    <>
       <View style={styles.head}>
         <Icon name={icon} size={16} color={off ? palette.subtle : palette.textMuted} />
-        <Text numberOfLines={1} style={[styles.name, { color: off ? palette.subtle : palette.textMuted }]}>
+        <Text accessibilityRole={press ? undefined : "header"} numberOfLines={2} style={[styles.name, { color: off ? palette.subtle : palette.textMuted }]}>
           {title}
         </Text>
         {onPress && !off ? <Icon name="right" size={14} color={palette.subtle} /> : null}
       </View>
-      {off ? <Text style={[styles.off, { color: palette.subtle }]}>{t("clipTurnOnAtComputer")}</Text> : children}
+      {off ? (
+        <View style={styles.locked}>
+          <View style={styles.lockedHead}>
+            <Icon name="lock" size={13} color={palette.wait} />
+            <Text style={[styles.lockedTitle, { color: palette.textMuted }]}>{t("pcTileLockedTitle")}</Text>
+          </View>
+          <Text style={[styles.lockedBody, { color: palette.subtle }]}>{t("pcTileLockedBody")}</Text>
+        </View>
+      ) : (
+        children
+      )}
+    </>
+  );
+
+  if (!press) {
+    return <View style={[styles.tile, wide ? styles.wide : styles.half, { backgroundColor: palette.surface, borderColor: palette.border }]}>{content}</View>;
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={off ? `${title}，${t("pcTileLockedA11y")}` : title}
+      onPress={press}
+      style={({ pressed }) => [styles.tile, wide ? styles.wide : styles.half, { backgroundColor: pressed ? palette.fill : off ? palette.group : palette.surface, borderColor: palette.border }]}
+    >
+      {content}
     </Pressable>
   );
 }
@@ -45,8 +64,15 @@ export function RoundButton({ icon, label, palette, onPress, ink = false, dim = 
 
 export function Chip({ label, palette, on = false, dim = false, onPress }: { label: string; palette: Palette; on?: boolean; dim?: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[styles.chip, { backgroundColor: on ? palette.ink : palette.group, opacity: dim ? 0.45 : 1 }]}>
-      <Text numberOfLines={1} style={[styles.chipText, { color: on ? palette.onInk : palette.text }]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: on }}
+      hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.chip, { backgroundColor: on ? palette.ink : pressed ? palette.fill : palette.group, opacity: dim ? 0.45 : 1 }]}
+    >
+      <Text numberOfLines={2} style={[styles.chipText, { color: on ? palette.onInk : palette.text }]}>
         {label}
       </Text>
     </Pressable>
@@ -59,8 +85,11 @@ const styles = StyleSheet.create({
   wide: { width: "100%" },
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
   name: { flex: 1, fontSize: 13, fontWeight: "700" },
-  off: { fontSize: 13 },
-  round: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
-  chip: { height: 30, maxWidth: "100%", paddingHorizontal: 12, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-  chipText: { fontSize: 13, fontWeight: "600" },
+  locked: { gap: 4 },
+  lockedHead: { flexDirection: "row", alignItems: "center", gap: 5 },
+  lockedTitle: { flex: 1, fontSize: 13, fontWeight: "600" },
+  lockedBody: { fontSize: 12, lineHeight: 16 },
+  round: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  chip: { minHeight: 36, maxWidth: "100%", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  chipText: { fontSize: 13, fontWeight: "600", textAlign: "center" },
 });

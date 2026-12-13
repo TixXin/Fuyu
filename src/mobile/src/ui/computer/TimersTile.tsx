@@ -4,6 +4,7 @@ import { clockText, leadTimer, readTimers, shownMs, type TimerInfo } from "../..
 import { canCall, type SurfaceInfo } from "../../core/surfaces.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
+import { confirmAction } from "../confirm.ts";
 import { Chip, RoundButton, Tile } from "./Tile.tsx";
 import { useSurfaceAction } from "./useSurfaceAction.ts";
 import { useSurfaceData } from "./useSurfaceData.ts";
@@ -29,6 +30,15 @@ export function TimersTile({ info, palette }: { info: SurfaceInfo; palette: Pale
   const now = useNow(lead?.runningSince != null);
   const dim = !canCall(info, "pause");
   const run = (method: string, params?: Record<string, unknown>) => void act(method, () => call(method, params));
+  const askRemove = (id: string) => {
+    if (dim) return void act("remove", async () => null);
+    confirmAction(
+      t("pcRemoveTimerAsk"),
+      t("pcRemoveTimerBody"),
+      { ok: t("pcRemoveTimerConfirm"), cancel: t("pcCancel") },
+      () => run("remove", { id }),
+    );
+  };
   return (
     <Tile icon="timer" title={title} palette={palette} off={!info.allowed.read}>
       {lead ? (
@@ -45,7 +55,7 @@ export function TimersTile({ info, palette }: { info: SurfaceInfo; palette: Pale
               <>
                 <RoundButton icon={lead.runningSince !== null ? "pause" : "play"} label={lead.runningSince !== null ? t("pcPause") : t("pcResume")} palette={palette} ink dim={dim} onPress={() => run(lead.runningSince !== null ? "pause" : "resume", { id: lead.id })} />
                 {lead.kind === "countdown" ? <RoundButton icon="plus" label={t("pcExtend")} palette={palette} dim={dim} onPress={() => run("extend", { id: lead.id })} /> : null}
-                <RoundButton icon="trash" label={t("pcRemoveTimer")} palette={palette} dim={dim} onPress={() => run("remove", { id: lead.id })} />
+                <RoundButton icon="trash" label={t("pcRemoveTimer")} palette={palette} dim={dim} onPress={() => askRemove(lead.id)} />
               </>
             )}
           </View>
