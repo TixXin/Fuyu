@@ -252,6 +252,24 @@ async function runChecks() {
     const clockSlot = bar().querySelector<HTMLElement>(".island__center-slot .clock-chip");
     check(clockSlot !== null && !bar().querySelector(".island__quiet-button"),
       "内置时钟放在中间车道时在中心槽位居中渲染，且可隐藏右侧快速收起圆点（C253）");
+    const digitNodes = [...(clockSlot?.querySelectorAll<HTMLElement>(".clock-chip__digit") ?? [])];
+    const prevFont = clockSlot?.style.fontFamily ?? "";
+    if (clockSlot) clockSlot.style.fontFamily = '"Fusion Pixel", "Microsoft YaHei", sans-serif';
+    const [firstDigit, secondDigit] = digitNodes;
+    const savedTexts = [firstDigit?.textContent ?? "", secondDigit?.textContent ?? ""];
+    if (firstDigit && secondDigit) {
+      firstDigit.textContent = "1";
+      secondDigit.textContent = "8";
+    }
+    const narrowWidth = firstDigit?.getBoundingClientRect().width ?? 0;
+    const wideWidth = secondDigit?.getBoundingClientRect().width ?? 0;
+    if (firstDigit && secondDigit) {
+      firstDigit.textContent = savedTexts[0];
+      secondDigit.textContent = savedTexts[1];
+    }
+    if (clockSlot) clockSlot.style.fontFamily = prevFont;
+    check(digitNodes.length >= 4 && narrowWidth > 0 && Math.abs(narrowWidth - wideWidth) < 0.01,
+      `时钟每个数字占固定 1ch 槽位，比例字体下 1 与 8 同宽不抖动（${narrowWidth.toFixed(2)} vs ${wideWidth.toFixed(2)}，D208）`);
     await set({ task: "写接口文档", centerConflict: "left", textAlign: "center" });
     check(!bar().querySelector(".island__center-slot")
       && flow().some((node) => node.classList.contains("clock-chip"))

@@ -44,6 +44,23 @@
   letter-spacing: 0.01em;
 }
 
+.clock-chip__digits {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.clock-chip__digit {
+  display: inline-block;
+  width: 1ch;
+  text-align: center;
+  letter-spacing: 0;
+}
+
+.clock-chip__sep {
+  display: inline-block;
+  text-align: center;
+}
+
 .clock-chip__period--medium {
   font-size: 0.85em;
 }
