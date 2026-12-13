@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
 
-pub(super) fn merge(current: Option<&str>, before: Option<&str>, after: Option<&str>) -> Option<String> {
+pub fn merge(current: Option<&str>, before: Option<&str>, after: Option<&str>) -> Option<String> {
     let after = after?;
     let Some(current) = current else { return Some(after.to_owned()) };
     if current == after || before == Some(current) {

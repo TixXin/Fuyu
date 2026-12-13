@@ -23,9 +23,9 @@ const FIELDS: [(&str, &str); 10] = [
 const SOURCES: [(&str, &str); 2] = [("fuyu-qq-notifications-enabled", "qq"), ("fuyu-wechat-reminders-enabled", "wechat")];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Switches {
-    pub(crate) plugins: BTreeMap<String, bool>,
-    pub(crate) messages: BTreeMap<String, bool>,
+pub struct Switches {
+    pub plugins: BTreeMap<String, bool>,
+    pub messages: BTreeMap<String, bool>,
 }
 
 fn object(keys: &Map<String, Value>, key: &str) -> Option<Map<String, Value>> {
@@ -42,7 +42,7 @@ impl Switches {
         plugins.chain(self.messages.get("mail").map(|on| (MAIL_FIELD, *on, true)))
     }
 
-    pub(super) fn write_into(&self, keys: &mut Map<String, Value>) {
+    pub fn write_into(&self, keys: &mut Map<String, Value>) {
         let used = !keys.is_empty();
         let stored = object(keys, SETTINGS_KEY);
         if stored.is_some() || used || self.fields().any(|(_, on, default)| on != default) {
@@ -71,7 +71,7 @@ impl Switches {
         }
     }
 
-    pub(super) fn read_from(keys: &Map<String, Value>) -> Self {
+    pub fn read_from(keys: &Map<String, Value>) -> Self {
         let mut found = Self::default();
         let settings = object(keys, SETTINGS_KEY).unwrap_or_default();
         for (field, id) in FIELDS {
@@ -86,15 +86,15 @@ impl Switches {
         found
     }
 
-    pub(super) fn changed_since(mut self, before: &Self) -> Self {
+    pub fn changed_since(mut self, before: &Self) -> Self {
         self.plugins.retain(|id, on| before.plugins.get(id) != Some(on));
         self.messages.retain(|source, on| before.messages.get(source) != Some(on));
         self
     }
 
-    pub(super) fn apply(self) {
-        let plugins = self.plugins.into_iter().map(|(id, on)| crate::plugin_kernel::builtins::switch(&id, on));
-        let sources = self.messages.into_iter().map(|(source, on)| crate::plugin_kernel::builtins::configure(MESSAGES, &source, Some(json!(on))));
+    pub fn apply(self) {
+        let plugins = self.plugins.into_iter().map(|(id, on)| crate::builtins::switch(&id, on));
+        let sources = self.messages.into_iter().map(|(source, on)| crate::builtins::configure(MESSAGES, &source, Some(json!(on))));
         for result in plugins.chain(sources) {
             if let Err(error) = result {
                 eprintln!("could not apply a synced switch: {error:?}");

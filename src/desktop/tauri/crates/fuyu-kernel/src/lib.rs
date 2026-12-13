@@ -16,6 +16,7 @@ pub mod phone_push;
 pub mod reminders;
 pub mod runtime;
 pub mod settings;
+pub mod settings_file;
 pub mod startup_trace;
 pub mod sync;
 pub mod toast_notifications;

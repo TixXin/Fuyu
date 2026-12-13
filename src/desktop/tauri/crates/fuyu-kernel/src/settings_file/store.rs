@@ -10,26 +10,26 @@ use crate::sync::{
     settings_meta::{self, SettingsMeta},
 };
 
-pub(crate) const DAMAGED_FILE: &str = "settings.json.damaged";
+pub const DAMAGED_FILE: &str = "settings.json.damaged";
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SettingChange {
-    pub(super) key: String,
+    pub key: String,
     #[serde(default)]
-    pub(super) before: Option<String>,
+    pub before: Option<String>,
     #[serde(default)]
-    pub(super) after: Option<String>,
+    pub after: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SavedSettings {
-    pub(super) keys: Option<BTreeMap<String, String>>,
+    pub keys: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Debug, Default)]
-pub(super) struct Commit {
-    pub(super) saved: SavedSettings,
-    pub(super) written: Option<String>,
+pub struct Commit {
+    pub saved: SavedSettings,
+    pub written: Option<String>,
 }
 
 enum Stored {
@@ -56,7 +56,7 @@ fn load(home: &Path) -> Result<Stored, String> {
     }
 }
 
-pub(super) fn current_keys(home: &Path) -> Result<Option<Map<String, Value>>, String> {
+pub fn current_keys(home: &Path) -> Result<Option<Map<String, Value>>, String> {
     Ok(match load(home)? {
         Stored::Good { keys, .. } => Some(keys),
         Stored::Missing | Stored::Damaged => None,
@@ -68,11 +68,19 @@ fn known(key: &str) -> bool {
 }
 
 fn shown(keys: &Map<String, Value>) -> SavedSettings {
-    let texts = keys.iter().filter(|(key, _)| known(key)).filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())));
+    let texts = keys
+        .iter()
+        .filter(|(key, _)| known(key))
+        .filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())));
     SavedSettings { keys: Some(texts.collect()) }
 }
 
-pub(super) fn commit(home: &Path, changes: &[SettingChange], complete: bool, switches: Option<&Switches>) -> Result<Commit, String> {
+pub fn commit(
+    home: &Path,
+    changes: &[SettingChange],
+    complete: bool,
+    switches: Option<&Switches>,
+) -> Result<Commit, String> {
     if let Some(change) = changes.iter().find(|change| !known(&change.key)) {
         return Err(format!("{} is not a setting.", change.key));
     }
@@ -99,12 +107,15 @@ pub(super) fn commit(home: &Path, changes: &[SettingChange], complete: bool, swi
         return Ok(Commit { saved, written: None });
     }
     if damaged {
-        fs::copy(home.join(FILE_NAME), home.join(DAMAGED_FILE)).map_err(|error| format!("Could not keep the damaged settings file: {error}"))?;
+        fs::copy(home.join(FILE_NAME), home.join(DAMAGED_FILE))
+            .map_err(|error| format!("Could not keep the damaged settings file: {error}"))?;
     }
     let meta_path = home.join(settings_meta::FILE_NAME);
     let meta = settings_meta::load(&meta_path);
     clock::observe(settings_meta::all(&meta));
-    let next = clock::with(|clock, wall| settings_meta::restamp(settings_meta::whitelist(), old.as_ref(), &keys, &meta, clock, wall));
+    let next = clock::with(|clock, wall| {
+        settings_meta::restamp(settings_meta::whitelist(), old.as_ref(), &keys, &meta, clock, wall)
+    });
     let written = write(home, file, keys, || {
         if next != meta || !meta_path.exists() {
             if let Err(error) = settings_meta::save(&meta_path, &next) {
@@ -116,7 +127,12 @@ pub(super) fn commit(home: &Path, changes: &[SettingChange], complete: bool, swi
     Ok(Commit { saved, written: Some(written) })
 }
 
-pub(super) fn store(home: &Path, expected: &Map<String, Value>, keys: Map<String, Value>, meta: &SettingsMeta) -> Result<String, String> {
+pub fn store(
+    home: &Path,
+    expected: &Map<String, Value>,
+    keys: Map<String, Value>,
+    meta: &SettingsMeta,
+) -> Result<String, String> {
     let file = match load(home)? {
         Stored::Good { file, keys } if keys == *expected => file,
         Stored::Good { .. } => return Err("The settings changed while syncing; trying again later.".into()),
@@ -126,7 +142,12 @@ pub(super) fn store(home: &Path, expected: &Map<String, Value>, keys: Map<String
     write(home, file, keys, || settings_meta::save(&home.join(settings_meta::FILE_NAME), meta))
 }
 
-fn write(home: &Path, mut file: Map<String, Value>, keys: Map<String, Value>, stamp: impl FnOnce() -> Result<(), String>) -> Result<String, String> {
+fn write(
+    home: &Path,
+    mut file: Map<String, Value>,
+    keys: Map<String, Value>,
+    stamp: impl FnOnce() -> Result<(), String>,
+) -> Result<String, String> {
     fs::create_dir_all(home).map_err(|error| error.to_string())?;
     file.insert("app".into(), json!("fuyu"));
     file.insert("version".into(), json!(1));
@@ -136,8 +157,9 @@ fn write(home: &Path, mut file: Map<String, Value>, keys: Map<String, Value>, st
     if !is_settings_file(&text) {
         return Err("The settings are too large to save.".into());
     }
-    original::keep_file(home).map_err(|error| format!("Could not keep a copy of the settings from before the upgrade: {error}"))?;
-    crate::fs_write::replace_file(&home.join(FILE_NAME), text.as_bytes()).map_err(|error| error.to_string())?;
+    original::keep_file(home)
+        .map_err(|error| format!("Could not keep a copy of the settings from before the upgrade: {error}"))?;
+    fuyu_base::fs_write::replace_file(&home.join(FILE_NAME), text.as_bytes()).map_err(|error| error.to_string())?;
     stamp()?;
     Ok(text)
 }

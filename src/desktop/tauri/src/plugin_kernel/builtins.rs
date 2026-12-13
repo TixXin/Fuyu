@@ -39,12 +39,6 @@ pub(crate) fn init(app: &AppHandle) {
     );
 }
 
-pub(crate) fn switches_for_settings() -> Option<crate::settings_file::Switches> {
-    fuyu_kernel::builtins::global()
-        .snapshot_switches()
-        .map(|(plugins, messages)| crate::settings_file::Switches { plugins, messages })
-}
-
 #[tauri::command]
 pub(crate) fn get_builtin_plugins() -> Vec<BuiltinPlugin> {
     list()

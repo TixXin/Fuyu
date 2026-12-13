@@ -2,11 +2,11 @@ use std::{fs, io, path::Path};
 
 use serde_json::{Map, Value};
 
-pub(crate) const DIR: &str = "settings-before-kernel";
+pub const DIR: &str = "settings-before-kernel";
 const PAGE_FILE: &str = "local-storage.json";
 const MAX_PAGE_BYTES: usize = 32 * 1024 * 1024;
 
-pub(super) fn keep_file(home: &Path) -> io::Result<()> {
+pub fn keep_file(home: &Path) -> io::Result<()> {
     let kept = home.join(DIR);
     if kept.is_dir() {
         return Ok(());
@@ -23,7 +23,7 @@ pub(super) fn keep_file(home: &Path) -> io::Result<()> {
     fs::rename(&preparing, &kept)
 }
 
-pub(super) fn keep_page(home: &Path, stored: &str) -> Result<(), String> {
+pub fn keep_page(home: &Path, stored: &str) -> Result<(), String> {
     let readable = stored.len() <= MAX_PAGE_BYTES && serde_json::from_str::<Map<String, Value>>(stored).is_ok_and(|keys| keys.values().all(Value::is_string));
     if !readable {
         return Err("Not a copy of the page's settings.".into());
@@ -33,5 +33,5 @@ pub(super) fn keep_page(home: &Path, stored: &str) -> Result<(), String> {
     if page.exists() {
         return Ok(());
     }
-    crate::fs_write::replace_file(&page, stored.as_bytes()).map_err(|error| error.to_string())
+    fuyu_base::fs_write::replace_file(&page, stored.as_bytes()).map_err(|error| error.to_string())
 }

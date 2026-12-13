@@ -11,7 +11,7 @@ use super::{
     merge::merge,
     original,
     store::{self, SettingChange},
-    Switches, DAMAGED_FILE, FILE_NAME, ORIGINAL_DIR,
+    write_key_unlocked, Switches, DAMAGED_FILE, FILE_NAME, ORIGINAL_DIR,
 };
 use crate::sync::settings_meta::{self, SettingsMeta};
 
@@ -23,7 +23,16 @@ fn temp(name: &str) -> PathBuf {
 }
 
 fn saved_by_the_old_version(home: &Path, keys: &Value) -> String {
-    let text = format!("{}\n", serde_json::to_string_pretty(&json!({ "app": "fuyu", "version": 1, "exportedAt": "2026-12-01T00:00:00.000Z", "keys": keys })).unwrap());
+    let text = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&json!({
+            "app": "fuyu",
+            "version": 1,
+            "exportedAt": "2026-12-01T00:00:00.000Z",
+            "keys": keys,
+        }))
+        .unwrap()
+    );
     fs::write(home.join(FILE_NAME), &text).unwrap();
     text
 }
@@ -244,7 +253,9 @@ fn host_mirror_key_helpers_enforce_whitelist_and_round_trip_values() {
     saved_by_the_old_version(&home, &json!({}));
     assert_eq!(super::read_key_in(&home, "fuyu-market-plugins").unwrap(), None);
     let payload = r#"[{"id":"@fuyu/weather","source":"market","enabled":true}]"#.to_string();
-    let saved = super::write_key_in(&home, None, "fuyu-market-plugins", None, Some(payload.clone())).unwrap();
+    let saved = write_key_unlocked(&home, "fuyu-market-plugins", None, Some(payload.clone()), None)
+        .unwrap()
+        .committed;
     assert_eq!(saved.as_deref(), Some(payload.as_str()));
     assert_eq!(super::read_key_in(&home, "fuyu-market-plugins").unwrap().as_deref(), Some(payload.as_str()));
 }
@@ -254,10 +265,10 @@ fn the_host_mirrors_hear_an_error_not_an_empty_list_while_the_file_is_missing_or
     let home = temp("host-mirror-unreadable");
     let payload = r#"[{"id":"local/a","doc":{"id":"local/a"}}]"#.to_string();
     assert!(super::read_key_in(&home, "fuyu-actions").is_err());
-    assert!(super::write_key_in(&home, None, "fuyu-actions", None, Some(payload.clone())).is_err());
+    assert!(write_key_unlocked(&home, "fuyu-actions", None, Some(payload.clone()), None).is_err());
     fs::write(home.join(FILE_NAME), "{ broken").unwrap();
     assert!(super::read_key_in(&home, "fuyu-actions").is_err());
-    assert!(super::write_key_in(&home, None, "fuyu-actions", None, Some(payload)).is_err());
+    assert!(write_key_unlocked(&home, "fuyu-actions", None, Some(payload), None).is_err());
     assert_eq!(fs::read_to_string(home.join(FILE_NAME)).unwrap(), "{ broken");
 }
 
