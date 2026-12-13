@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   collectSymbols,
   formatName,
@@ -24,7 +23,9 @@ const SCOPE_PSEUDO = /^:scope(?![\w-])/;
 const COMBINATORS = new Set([">", "+", "~"]);
 
 export function scopeHashOf(plugin) {
-  return createHash("sha256").update(String(plugin)).digest("hex").slice(0, 8);
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(String(plugin))) hash = Math.imul(hash ^ byte, 0x01000193);
+  return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
 export function scopeSelectorOf(plugin) {
