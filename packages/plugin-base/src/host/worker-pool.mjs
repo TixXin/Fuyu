@@ -1,7 +1,7 @@
 import { subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
-import { WORKER_CHILD_URL, createWorkerSlot, mountRemoteProvider, unmountRemoteProviders, verifyRpcOwnership } from "./worker-slot.mjs";
+import { WORKER_CHILD_URL, createWorkerSlot, emitRemoteService, mountRemoteProvider, publishSubHostWindowEvent, unmountRemoteProviders, verifyRpcOwnership } from "./worker-slot.mjs";
 
 export { WORKER_CHILD_URL };
 export const WORKER_WINDOW = "worker";
@@ -30,7 +30,7 @@ export class WorkerPoolHub {
       slots: new Map(), nextSlotId: 0, pluginToSlot: new Map(), pluginIndices: new Map(), indexToPlugin: new Map(), nextPluginIndex: 0,
       quarantined: new Set(), statuses: new Map(), timersByPlugin: new Map(), remoteProviders: new Map(), watchers: new Set(),
       activeIds: () => [], entryOfId: () => null, gate: null, serviceHub: null, netGateway: null, lifecycle: null,
-      logs: null, onClientMessage: null, windows: null, rpc: null, powerPolicy: null, syncing: null, syncQueued: false, stopped: false,
+      logs: null, onClientMessage: null, windows: null, extensions: null, rpc: null, powerPolicy: null, syncing: null, syncQueued: false, stopped: false,
     });
     this.watchdog = setInterval(() => this.checkHeartbeats(), this.heartbeatMs);
     this.watchdog.unref?.();
@@ -224,9 +224,13 @@ export class WorkerPoolHub {
     } else if (method === "worker.log" && params) this.logs?.push(params);
     else if (method === "worker.fault" && slot.assigned.has(params?.plugin)) this.gate?.fault(params.plugin, new Error(params.message ?? "worker fault"));
     else if (method === "clients.publish" && slot.assigned.has(params?.plugin)) this.onClientMessage?.(params);
-    else if (method === "window.publish" && params?.name) this.windows?.publish(params.name, params.data, { privilegedOnly: true });
-    else if (method === "worker.emitService" && slot.assigned.has(params?.plugin)) {
-      this.remoteProviders.get(params.service)?.handle?.emit(params.event, params.data, params.targetPlugin ?? undefined);
+    else if (method === "window.publish") {
+      publishSubHostWindowEvent({
+        windows: this.windows, extensions: this.extensions, allowedPlugins: slot.assigned, params,
+        settleIsland: (res) => void slot.call("window.call", { method: "island.result", params: res, window: "island", plugin: null }).catch(() => null),
+      });
+    } else if (method === "worker.emitService" && slot.assigned.has(params?.plugin)) {
+      emitRemoteService(this.remoteProviders, params.plugin, params);
     }
   }
 
@@ -260,7 +264,7 @@ export class WorkerPoolHub {
         return slot.reply(msg.id, true);
       }
       if (method === "rpc.call") {
-        if (!this.rpc || !verifyRpcOwnership(params?.method, params?.params, slot.assigned)) {
+        if (!this.rpc || !verifyRpcOwnership(params?.method, params?.params, slot.assigned, this.entryOfId)) {
           throw serviceError("forbidden", `worker cannot call Rust ${params?.method}`);
         }
         return slot.reply(msg.id, await this.rpc.call(params.method, params.params));

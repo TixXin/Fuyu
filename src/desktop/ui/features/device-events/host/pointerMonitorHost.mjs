@@ -2,6 +2,7 @@ import { pointerMonitorV1 } from "@fuyu/plugin-services";
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
+const OWN_HOST_TIERS = new Set(["worker", "process"]);
 const PEER_WINDOW = "peer";
 const EVENT = "pointerMonitor.event";
 const MAX_REGIONS = 8;
@@ -174,22 +175,27 @@ export function providePointerMonitorService(ctx) {
   });
 
   if (ctx.loader && typeof ctx.on === "function") {
+    const releasePlugin = (id) => {
+      if (!activePlugins.delete(id)) return;
+      void ctx.rust.call("pointerMonitor.releasePlugin", { pluginId: id }).catch(() => null);
+    };
     const offDispose = ctx.on("internal/status", () => {
       const liveIds = new Set(
         [...ctx.loader.entries()]
-          .filter((entry) => entry.fork && !entry.options?.disabled && !entry._blocked)
+          .filter((entry) => (entry.fork || OWN_HOST_TIERS.has(entry.options?.[TIER])) && !entry.options?.disabled && !entry._blocked)
           .map((entry) => entry.options?.id)
           .filter(Boolean),
       );
       for (const id of [...activePlugins]) {
-        if (!liveIds.has(id)) {
-          activePlugins.delete(id);
-          void ctx.rust.call("pointerMonitor.releasePlugin", { pluginId: id }).catch(() => null);
-        }
+        if (!liveIds.has(id)) releasePlugin(id);
       }
     });
-    if (typeof ctx.effect === "function" && typeof offDispose === "function") {
-      ctx.effect(() => offDispose, "pointer-monitor.release");
+    const offGone = ctx.on("plugin-base/remote-plugin-gone", (id) => releasePlugin(id));
+    if (typeof ctx.effect === "function") {
+      ctx.effect(() => () => {
+        if (typeof offDispose === "function") offDispose();
+        if (typeof offGone === "function") offGone();
+      }, "pointer-monitor.release");
     }
   }
 

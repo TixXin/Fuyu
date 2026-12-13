@@ -9,6 +9,7 @@ import { serviceError } from "./services.mjs";
 
 const port = parentPort;
 const sharedSlot = workerData?.sharedBuffer ? new Int32Array(workerData.sharedBuffer) : null;
+if (workerData && typeof workerData === "object") delete workerData.sharedBuffer;
 const pluginIndexMap = new Map();
 const activeStack = [];
 

@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import dgram from "node:dgram";
 import dns from "node:dns";
 import http from "node:http";
+import http2 from "node:http2";
 import https from "node:https";
 import { syncBuiltinESMExports } from "node:module";
 import net from "node:net";
@@ -44,7 +45,9 @@ export function installNetGuard({
     throw new TypeError("installNetGuard requires a sendSerialized transport");
   }
   const origFetch = globalThis.fetch;
+  const origWebSocket = globalThis.WebSocket;
   const origHttp = { request: http.request, get: http.get, createServer: http.createServer };
+  const origHttp2 = { connect: http2.connect, createServer: http2.createServer, createSecureServer: http2.createSecureServer };
   const origHttps = { request: https.request, get: https.get, createServer: https.createServer };
   const origNet = { connect: net.connect, createConnection: net.createConnection, createServer: net.createServer, socketConnect: net.Socket.prototype.connect };
   const origTls = { connect: tls.connect, createServer: tls.createServer };
@@ -129,6 +132,19 @@ export function installNetGuard({
 
   tls.connect = blockIfIntercepted("tls.connect", origTls.connect);
   if (strictAll) tls.createServer = blockIfIntercepted("tls.createServer", origTls.createServer);
+  http2.connect = blockIfIntercepted("http2.connect", origHttp2.connect);
+  if (strictAll) {
+    http2.createServer = blockIfIntercepted("http2.createServer", origHttp2.createServer);
+    http2.createSecureServer = blockIfIntercepted("http2.createSecureServer", origHttp2.createSecureServer);
+  }
+  if (typeof origWebSocket === "function") {
+    globalThis.WebSocket = new Proxy(origWebSocket, {
+      construct(target, args, newTarget) {
+        if (activeCaller().intercept) throw rawSocketDeniedError("WebSocket");
+        return Reflect.construct(target, args, newTarget);
+      },
+    });
+  }
   dgram.createSocket = blockIfIntercepted("dgram.createSocket", origDgram.createSocket);
 
   dns.lookup = blockIfIntercepted("dns.lookup", origDns.lookup);
@@ -151,7 +167,9 @@ export function installNetGuard({
 
   return () => {
     globalThis.fetch = origFetch;
+    if (typeof origWebSocket === "function") globalThis.WebSocket = origWebSocket;
     Object.assign(http, origHttp);
+    Object.assign(http2, origHttp2);
     Object.assign(https, origHttps);
     net.connect = origNet.connect;
     net.createConnection = origNet.createConnection;

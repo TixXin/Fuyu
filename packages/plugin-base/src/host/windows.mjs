@@ -295,7 +295,7 @@ export class PluginWindows {
       followUser(record, params);
     }
     const hooks = this.listeners.get(owner);
-    if (!hooks) return;
+    if (!hooks) return void this.forward?.(owner, params);
     const { pluginId: _pluginId, ...event } = params;
     for (const hook of [...hooks]) {
       if (!hook.active) continue;

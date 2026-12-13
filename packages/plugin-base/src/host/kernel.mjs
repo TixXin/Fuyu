@@ -242,10 +242,11 @@ export async function startHost({
         sendSerialized: (req) => (remote?.netFetch ? remote.netFetch(req) : http.gateway.serializeExecute(req)),
       });
     }
+    let pluginWindows = null;
     if (!restricted) {
-      const windows = new PluginWindows({ dir, services: localServices, usage });
-      windows.install(ctx);
-      if (rpc) windows.attach(rpc);
+      pluginWindows = new PluginWindows({ dir, services: localServices, usage });
+      pluginWindows.install(ctx);
+      if (rpc) pluginWindows.attach(rpc);
     }
     await ctx.use(Loader);
     trackImportErrors(ctx);
@@ -259,15 +260,23 @@ export async function startHost({
       ctx.loader ? [...ctx.loader.entries()].filter((e) => e.options.disabled !== true && gate.verdict(e)?.blocked?.tier === t).map((e) => e.options.id) : [];
     const entryOfId = (plugin) => [...(ctx.loader?.entries() ?? [])].find((item) => item.options.id === plugin) ?? null;
     const onClientMessage = (msg) => { for (const listener of ctx.clients.messages) listener(msg); };
+    if (!isSubHost) {
+      if (extensionMap.pluginActivities) {
+        extensionMap.pluginActivities.forward = (plugin, params) => remoteFor("rpc.deliver", plugin, { method: "activityPressed", params }) ?? false;
+      }
+      if (pluginWindows) {
+        pluginWindows.forward = (plugin, params) => void remoteFor("rpc.deliver", plugin, { method: "windowEvent", params })?.catch?.(() => null);
+      }
+    }
     if (workerPool) {
-      workerPool.attach({ activeIds: () => entriesForTier("worker"), entryOfId, gate, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, onClientMessage });
+      workerPool.attach({ activeIds: () => entriesForTier("worker"), entryOfId, gate, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, extensions: instances, onClientMessage });
       const syncWorkers = () => void workerPool.requestSync();
       ctx.on("plugin-base/gate", syncWorkers);
       ctx.on("loader/entry-init", syncWorkers);
       ctx.on("loader/partial-dispose", syncWorkers);
     }
     if (isolated) {
-      isolated.attach({ activeIds: () => entriesForTier("process"), entryOfId, gate, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, onClientMessage });
+      isolated.attach({ activeIds: () => entriesForTier("process"), entryOfId, gate, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, extensions: instances, onClientMessage });
     }
     ctx.clients.activate = (plugin) => activation.forPlugin(plugin);
     ctx.clients.using = (plugin) => unloading.using(plugin);

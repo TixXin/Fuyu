@@ -1,41 +1,118 @@
 import { Worker } from "node:worker_threads";
+import { ownsService, serviceScope } from "@fuyu/plugin-manifest/names";
 import { defineService } from "../services.mjs";
 import { serviceError } from "./services.mjs";
+import { SOURCE } from "./sources.mjs";
 
 export const WORKER_CHILD_URL = new URL("./worker-child.mjs", import.meta.url);
 
-export function verifyRpcOwnership(method, params, allowedPlugins) {
-  if (typeof method !== "string" || !method.startsWith("pluginKernel.")) return false;
-  const plugin =
-    typeof params?.plugin === "string"
-      ? params.plugin
-      : typeof params?.spec?.pluginId === "string"
-        ? params.spec.pluginId
-        : typeof params?.pluginId === "string"
-          ? params.pluginId
-          : null;
-  return Boolean(plugin && allowedPlugins.has(plugin));
+const PLUGIN_FIELD_RPCS = new Set([
+  "pluginKernel.activityPut",
+  "pluginKernel.activityRemove",
+  "pluginKernel.activityList",
+  "pluginKernel.activityClear",
+  "pluginKernel.trayCardSet",
+  "pluginKernel.trayCardClear",
+]);
+
+const listOf = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
+
+function hasDeclaredPermission(entry, permission) {
+  const options = entry?.options;
+  const declared = listOf(options?.[SOURCE]?.declared?.permissions ?? options?.permissions);
+  return declared.includes(permission);
 }
 
-export function mountRemoteProvider({ providers, serviceHub, entry, plugin, defSpec, replacing, invokeRemote, onInterest }) {
+export function verifyRpcOwnership(method, params, allowedPlugins, entryOfId = null) {
+  if (typeof method !== "string" || !allowedPlugins) return false;
+  if (PLUGIN_FIELD_RPCS.has(method)) {
+    return typeof params?.plugin === "string" && allowedPlugins.has(params.plugin);
+  }
+  if (method === "pluginKernel.windowOpen") {
+    const plugin = params?.spec?.pluginId;
+    if (typeof plugin !== "string" || !allowedPlugins.has(plugin)) return false;
+    if (params?.spec?.aboveFullscreen === true && (!entryOfId || !hasDeclaredPermission(entryOfId(plugin), "windows:above-fullscreen"))) {
+      return false;
+    }
+    return true;
+  }
+  if (method === "pluginKernel.windowControl") {
+    const plugin = params?.pluginId;
+    if (typeof plugin !== "string" || !allowedPlugins.has(plugin)) return false;
+    if (params?.aboveFullscreen === true && (!entryOfId || !hasDeclaredPermission(entryOfId(plugin), "windows:above-fullscreen"))) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+export function mountRemoteProvider({ providers, serviceHub, entry, plugin, defSpec, invokeRemote, onInterest }) {
   const def = defineService(defSpec.name, { methods: defSpec.methods ?? {}, events: defSpec.events ?? {} });
+  if (!entry) return null;
+  const declaredReplaces = [...listOf(entry.options?.replaces), ...listOf(entry.options?.[SOURCE]?.declared?.replaces)];
+  const hostReplacing = declaredReplaces.includes(def.name);
+  if (!ownsService(plugin, def.name) && !hostReplacing) {
+    const scope = serviceScope(plugin);
+    const rule = scope ? `its services are named ${scope}.<name>/v1` : "only a plugin named @scope/name can provide services";
+    throw serviceError("service-scope", `${plugin} cannot provide ${def.name}: ${rule}; to replace a built-in service, list it in fuyu.replaces`, {
+      plugin,
+      service: def.name,
+    });
+  }
+  const active = serviceHub?.providers?.get?.(def.name);
+  if (active && active.kind === "third-party" && active.plugin !== plugin && !hostReplacing) {
+    throw serviceError("forbidden", `${plugin} cannot overwrite service ${def.name} owned by ${active.plugin}`, {
+      plugin,
+      service: def.name,
+    });
+  }
   const existing = providers.get(def.name);
   if (existing?.plugin === plugin) {
     providers.delete(def.name);
     void existing.handle.dispose();
   }
-  if (!entry) return null;
   const impl = Object.fromEntries(
     Object.keys(def.methods).map((m) => [
       m,
       (params, caller) => invokeRemote(def.name, m, params, { plugin: caller?.plugin ?? null, window: caller?.window ?? null }, caller?.progress ?? null),
     ]),
   );
-  const handle = serviceHub.provideProxy({ entry, plugin, replacing: Boolean(replacing), definition: def, impl });
+  const handle = serviceHub.provideProxy({ entry, plugin, replacing: hostReplacing, definition: def, impl });
   if (onInterest) handle.onInterest((events) => onInterest(def.name, events));
   const record = { plugin, handle };
   providers.set(def.name, record);
   return record;
+}
+
+export function emitRemoteService(providers, plugin, params) {
+  const rec = providers.get(params?.service);
+  if (rec?.plugin === plugin) {
+    rec.handle.emit(params.event, params.data, params.targetPlugin ?? undefined);
+  }
+}
+
+export function publishSubHostWindowEvent({ windows, extensions, allowedPlugins, params, settleIsland }) {
+  const targetPlugin = params?.data?.plugin;
+  if (typeof targetPlugin !== "string" || !allowedPlugins?.has(targetPlugin)) return;
+  if (params.name === "settings.open") {
+    windows?.publish("settings.open", { plugin: targetPlugin }, { privilegedOnly: true });
+    return;
+  }
+  if (params.name === "island.request") {
+    const action = params.data?.action;
+    if (action !== "open" && action !== "openBuiltin") return;
+    const subId = params.data?.id;
+    const island = Array.isArray(extensions) ? extensions.find((ext) => typeof ext?.request === "function" && typeof ext?.settle === "function") : null;
+    if (!island) {
+      settleIsland?.({ id: subId, error: { code: "not-ready", message: "the island window is not connected" } });
+      return;
+    }
+    island.request(action, targetPlugin, params.data?.page).then(
+      (value) => settleIsland?.({ id: subId, value: value ?? true }),
+      (err) => settleIsland?.({ id: subId, error: { code: err?.code ?? "failed", message: String(err?.message ?? err) } }),
+    );
+  }
 }
 
 export function unmountRemoteProviders(providers, plugin, serviceName = null) {

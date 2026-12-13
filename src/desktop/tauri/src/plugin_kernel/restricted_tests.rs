@@ -228,3 +228,11 @@ fn prepare_verified_plugin_dirs_rejects_symlinks_junctions_and_missing_packages(
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn set_plugin_trusted_requires_settings_window() {
+    assert!(super::require_settings_window(crate::settings_window::WINDOW_LABEL).is_ok());
+    assert!(super::require_settings_window(crate::island::WINDOW_LABEL).is_err());
+    assert!(super::require_settings_window("desktop-widgets-0").is_err());
+    assert!(super::require_settings_window("plugin-window-1").is_err());
+}

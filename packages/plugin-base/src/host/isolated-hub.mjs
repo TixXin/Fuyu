@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
-import { mountRemoteProvider, unmountRemoteProviders, verifyRpcOwnership } from "./worker-slot.mjs";
+import { emitRemoteService, mountRemoteProvider, publishSubHostWindowEvent, unmountRemoteProviders, verifyRpcOwnership } from "./worker-slot.mjs";
 
 export const PROCESS_WINDOW = "process";
 export const PROCESS_REASON = 'declares fuyu.isolation "process", so it runs in a dedicated plugin process';
@@ -21,7 +21,7 @@ export class IsolatedProcessHub {
       remoteProviders: new Map(), watchers: new Set(),
       activeIds: () => [], entryOfId: () => null, gate: null, serviceHub: null,
       netGateway: null, lifecycle: null, logs: null, onClientMessage: null,
-      windows: null, rpc: null, pushRpc: null,
+      windows: null, extensions: null, rpc: null, pushRpc: null,
     });
   }
 
@@ -220,13 +220,16 @@ export class IsolatedProcessHub {
     if (method === "isolated.log" && params?.entry) return (this.logs?.push(params.entry), true);
     if (method === "isolated.fault") return (this.gate?.fault(plugin, new Error(String(params?.message ?? "isolated fault"))), true);
     if (method === "clients.publish") return (this.onClientMessage?.({ plugin, topic: params?.topic, data: params?.data }), true);
-    if (method === "window.publish" && params?.name) return (this.windows?.publish(params.name, params.data, { privilegedOnly: true }), true);
-    if (method === "isolated.provide") return (this.registerRemoteProvider(plugin, params.definition, Boolean(params.replacing)), true);
-    if (method === "isolated.unprovide") return (this.unregisterRemoteProvider(plugin, params.service), true);
-    if (method === "isolated.emitService") {
-      this.remoteProviders.get(params.service)?.handle?.emit(params.event, params.data, params.targetPlugin ?? undefined);
+    if (method === "window.publish") {
+      publishSubHostWindowEvent({
+        windows: this.windows, extensions: this.extensions, allowedPlugins: allowedSet, params,
+        settleIsland: (res) => void this.request("window.call", plugin, { method: "island.result", params: res, window: "island", plugin: null }).catch(() => null),
+      });
       return true;
     }
+    if (method === "isolated.provide") return (this.registerRemoteProvider(plugin, params.definition, Boolean(params.replacing)), true);
+    if (method === "isolated.unprovide") return (this.unregisterRemoteProvider(plugin, params.service), true);
+    if (method === "isolated.emitService") return (emitRemoteService(this.remoteProviders, plugin, params), true);
     if (method === "service.call") {
       if (params?.plugin !== plugin) throw serviceError("forbidden", `isolated process for ${plugin} cannot call as ${params?.plugin}`);
       this.serviceHub?.allowed?.({ plugin }, params.service);
@@ -241,7 +244,7 @@ export class IsolatedProcessHub {
       return this.netGateway.serializeExecute({ ...params, plugin });
     }
     if (method === "rpc.call") {
-      if (!this.rpc || !verifyRpcOwnership(params?.method, params?.params, allowedSet)) {
+      if (!this.rpc || !verifyRpcOwnership(params?.method, params?.params, allowedSet, this.entryOfId)) {
         throw serviceError("forbidden", `isolated process for ${plugin} cannot call Rust ${params?.method}`);
       }
       return this.rpc.call(params.method, params.params);

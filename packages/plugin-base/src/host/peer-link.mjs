@@ -210,6 +210,14 @@ export class PeerLink {
     }
     if (request.kind === "lifecycle.capture") return this.host.lifecycle.capture(request.plugin, request.context);
     if (request.kind === "access") return this.host.access(request.plugin);
+    if (request.kind === "rpc.deliver") return this.rpcHandlers?.get(request.method)?.(request.params) ?? null;
+    if (request.kind === "window.call") {
+      for (const ext of this.host.extensions ?? []) {
+        const handled = ext.windowCall?.(request.method, request.params, request.window, request.plugin);
+        if (handled) return handled.value;
+      }
+      return null;
+    }
     throw serviceError("no-method", `the plugin host does not answer ${String(request.kind)}`);
   }
 

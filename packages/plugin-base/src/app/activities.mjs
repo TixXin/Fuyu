@@ -140,7 +140,7 @@ export class PluginActivities {
   deliver(params) {
     if (!isObject(params) || typeof params.plugin !== "string" || typeof params.id !== "string" || typeof params.button !== "string") return false;
     const hooks = this.listeners.get(params.plugin);
-    if (!hooks) return false;
+    if (!hooks) return this.forward ? this.forward(params.plugin, params) : false;
     const event = Object.freeze({ id: params.id, button: params.button });
     for (const hook of [...hooks]) {
       try {

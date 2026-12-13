@@ -173,11 +173,15 @@ try {
   }
   const hostRpc =
     values.tier === "process"
-      ? {
-          handle: (m, fn) => rpc.handle(m, fn),
-          call: (m, p) => link.call("rpc.call", { method: m, params: p ?? null }),
-          notify: (m, p) => rpc.notify(m, p),
-        }
+      ? (() => {
+          const handlers = new Map();
+          if (link) link.rpcHandlers = handlers;
+          return {
+            handle: (m, fn) => (handlers.set(m, fn), rpc.handle(m, fn)),
+            call: (m, p) => link.call("rpc.call", { method: m, params: p ?? null }),
+            notify: (m, p) => rpc.notify(m, p),
+          };
+        })()
       : rpc;
   host = await startHost({
     dir: values.dir,

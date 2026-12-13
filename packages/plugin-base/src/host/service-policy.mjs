@@ -7,6 +7,7 @@ import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 
 const REREAD_AFTER_MS = [50, 400];
+const OWN_HOST_WINDOWS = new Set(["worker", "process"]);
 export const MAIN_ONLY_EXTENSIONS = new Set(["pluginExtensions", "islandSurface", "pluginIntents", "pluginSound"]);
 
 export function selectHostExtensions(extensions, { restricted = false, isSubHost = false } = {}) {
@@ -155,7 +156,7 @@ export function installServicePolicy(services, ctx, { restricted = false } = {})
         );
       }
       if (who.event) {
-        if (who.window) {
+        if (who.window && !OWN_HOST_WINDOWS.has(who.window)) {
           throw serviceError("forbidden", "pointer-monitor/v1 events are only available to a plugin's host part", { service: name });
         }
         const isBuiltin = meta?.source === "builtin";
