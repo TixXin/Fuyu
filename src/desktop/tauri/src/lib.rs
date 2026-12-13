@@ -26,7 +26,6 @@ mod file_shelf;
 mod fs_write;
 mod home_dir;
 mod im_sources;
-mod integration_health;
 mod island;
 mod kernel;
 mod local_api;
