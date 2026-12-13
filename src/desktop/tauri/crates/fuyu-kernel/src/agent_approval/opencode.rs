@@ -15,7 +15,6 @@ use serde_json::{json, Map, Value};
 
 use super::decision::{Agent, Answers, Decision, HookInput, QUESTION_TOOL};
 use super::external::{self, ExternalRequest};
-use crate::plugin_kernel::worker::{Stop, Worker};
 
 const USERNAME: &str = "opencode";
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(400);
@@ -42,7 +41,7 @@ impl fmt::Debug for Endpoint {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ServiceState {
+pub enum ServiceState {
     Unknown,
     Running,
     Gone,
@@ -71,7 +70,7 @@ fn registration(home_dir: &Path, env: impl Fn(&str) -> Option<OsString>) -> Opti
     serde_json::from_str(&text).ok()
 }
 
-pub(crate) fn service_state(home_dir: &Path, env: impl Fn(&str) -> Option<OsString>) -> ServiceState {
+pub fn service_state(home_dir: &Path, env: impl Fn(&str) -> Option<OsString>) -> ServiceState {
     match registration(home_dir, env).and_then(|info| pid_of(&info)) {
         None => ServiceState::Unknown,
         Some(pid) if service_alive(pid) => ServiceState::Running,
@@ -84,7 +83,7 @@ fn pid_of(info: &Value) -> Option<u32> {
 }
 
 fn service_alive(pid: u32) -> bool {
-    crate::platform::process::image_path(pid)
+    fuyu_platform::platform::process::image_path(pid)
         .and_then(|exe| Path::new(&exe).file_name().map(|name| name.to_string_lossy().to_lowercase()))
         .is_some_and(|name| name.contains("opencode"))
 }
@@ -377,7 +376,7 @@ pub(super) fn sync_waiting(app_dir: &Path, open: &[Permission]) {
         let path = waiting_file(&dir, &permission.id);
         if !path.exists() {
             let body = json!({ "hook_event_name": "PermissionRequest", "session_id": permission.session_id });
-            let _ = crate::fs_write::replace_file(&path, body.to_string().as_bytes());
+            let _ = fuyu_base::fs_write::replace_file(&path, body.to_string().as_bytes());
         }
     }
 }
@@ -391,11 +390,7 @@ fn external_requests(open: &[Permission]) -> Vec<ExternalRequest> {
         .collect()
 }
 
-pub(super) fn worker(app_dir: PathBuf, home_dir: PathBuf) -> Worker {
-    Worker::new("opencode-permissions", move |stop| watch(&app_dir, &home_dir, &stop))
-}
-
-fn watch(app_dir: &Path, home_dir: &Path, stop: &Stop) {
+pub fn watch(app_dir: &Path, home_dir: &Path, wait_stop: impl Fn(Duration) -> bool) {
     let env = |name: &str| std::env::var_os(name);
     let mut open: Vec<Permission> = Vec::new();
     let mut misses = 0;
@@ -426,7 +421,7 @@ fn watch(app_dir: &Path, home_dir: &Path, stop: &Stop) {
                 POLL_RUNNING
             }
         };
-        if stop.wait(pause) {
+        if wait_stop(pause) {
             break;
         }
     }

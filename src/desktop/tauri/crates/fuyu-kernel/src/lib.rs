@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod agent_approval;
 pub mod app_notices;
 pub mod background;
 pub mod bluetooth_access;

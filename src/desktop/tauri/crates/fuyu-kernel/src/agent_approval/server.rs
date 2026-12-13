@@ -11,19 +11,18 @@ use std::{
 
 use super::{
     audience::Audience,
+    compat::{claimed_elsewhere, user_home_dir},
     decision::{codex_reviews_its_own_approvals, permission_response, plan_response, question_reply, route, Activity, Agent, Decision, HookInput, Kind, ACTIVITY_PATH, PLAN_TOOL},
     http::{check_access, read_request, write_response, HttpError},
     queue::{ApprovalRequest, CloseReason, DecidedBy, Outcome, Queue, SubmittedBy},
 };
-use crate::agent_status::claimed_elsewhere;
-use crate::system::windows_home_dir;
 
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum ApprovalEvent {
+pub enum ApprovalEvent {
     Requested(ApprovalRequest),
     Closed {
         id: u64,
@@ -268,7 +267,7 @@ fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> R
     }
     let remote_host = check_access(&request, token, port)?;
     let claude_route = route.is_none_or(|(agent, _)| agent == Agent::ClaudeCode);
-    if claude_route && claimed_elsewhere(&request.body, windows_home_dir().ok().as_deref()).is_some() {
+    if claude_route && claimed_elsewhere(&request.body, user_home_dir().ok().as_deref()).is_some() {
         return Ok(Some("{}".to_string()));
     }
     let Some((agent, kind)) = route else {

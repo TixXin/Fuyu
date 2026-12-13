@@ -23,7 +23,7 @@ pub(super) fn note(app_dir: &Path, request: &ApprovalRequest) {
         Kind::Question => json!({ "hook_event_name": "Notification", "notification_type": "ask_user_question", "session_id": request.session_id }),
         Kind::Permission => json!({ "hook_event_name": "PermissionRequest", "session_id": request.session_id }),
     };
-    let _ = crate::fs_write::replace_file(&dir.join(file_name(request.agent.id(), request.id)), body.to_string().as_bytes());
+    let _ = fuyu_base::fs_write::replace_file(&dir.join(file_name(request.agent.id(), request.id)), body.to_string().as_bytes());
 }
 
 pub(super) fn clear(app_dir: &Path, id: u64) {

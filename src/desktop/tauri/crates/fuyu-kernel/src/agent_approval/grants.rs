@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use super::decision::Decision;
 
-pub(crate) const GRANTS_FILE_NAME: &str = "approval-plugin-grants.json";
-pub(crate) const GRANTS_CHANGED_EVENT: &str = "agent-approval-plugin-grants-changed";
+pub const GRANTS_FILE_NAME: &str = "approval-plugin-grants.json";
+pub const GRANTS_CHANGED_EVENT: &str = "agent-approval-plugin-grants-changed";
 pub(crate) const RATE_LIMIT_MAX: usize = 5;
 pub(crate) const RATE_LIMIT_WINDOW_MS: i64 = 10_000;
 pub(crate) const AUDIT_LIMIT: usize = 50;
@@ -80,7 +80,7 @@ struct StoredFile {
     grants: BTreeMap<String, StoredGrant>,
 }
 
-pub(crate) struct GrantStore {
+pub struct GrantStore {
     path: PathBuf,
     grants: BTreeMap<String, StoredGrant>,
     calls: BTreeMap<String, VecDeque<i64>>,
@@ -203,31 +203,31 @@ impl GrantStore {
         }
         let file = StoredFile { version: GRANTS_VERSION, grants: self.grants.clone() };
         let body = serde_json::to_vec_pretty(&file).map_err(|error| format!("Could not encode approval grants: {error}"))?;
-        crate::fs_write::replace_file(&self.path, &body).map_err(|error| format!("Could not write approval grants: {error}"))
+        fuyu_base::fs_write::replace_file(&self.path, &body).map_err(|error| format!("Could not write approval grants: {error}"))
     }
 }
 
-pub(crate) fn authorize_grant_window(label: &str, granting: bool) -> Result<(), String> {
-    if label == crate::settings_window::WINDOW_LABEL {
+pub fn authorize_grant_window(label: &str, granting: bool) -> Result<(), String> {
+    if label == "settings" {
         return Ok(());
     }
-    if !granting && label == crate::island::WINDOW_LABEL {
+    if !granting && label == "main" {
         return Ok(());
     }
     Err("This window is not allowed to change plugin approval grants.".to_string())
 }
 
-pub(crate) fn authorize_read_window(label: &str, settings_only: bool) -> Result<(), String> {
-    if label == crate::settings_window::WINDOW_LABEL {
+pub fn authorize_read_window(label: &str, settings_only: bool) -> Result<(), String> {
+    if label == "settings" {
         return Ok(());
     }
-    if !settings_only && label == crate::island::WINDOW_LABEL {
+    if !settings_only && label == "main" {
         return Ok(());
     }
     Err("This window is not allowed to read plugin approval grants.".to_string())
 }
 
-pub(crate) fn unix_millis() -> i64 {
+pub fn unix_millis() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|elapsed| i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))

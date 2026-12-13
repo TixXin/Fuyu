@@ -32,7 +32,7 @@ pub struct SubmittedBy {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum CloseReason {
+pub enum CloseReason {
     Decided,
     Timeout,
     Disconnected,
@@ -53,7 +53,7 @@ pub enum DecidedBy {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Outcome {
+pub struct Outcome {
     pub decision: Decision,
     pub message: Option<String>,
     pub answers: Option<Answers>,
@@ -61,11 +61,11 @@ pub(super) struct Outcome {
 }
 
 impl Outcome {
-    pub(super) fn user(decision: Decision, message: Option<String>, answers: Option<Answers>) -> Self {
+    pub fn user(decision: Decision, message: Option<String>, answers: Option<Answers>) -> Self {
         Self { decision, message, answers, decided_by: DecidedBy::User }
     }
 
-    pub(super) fn plugin(decision: Decision, message: Option<String>, plugin_id: String, display_name: String) -> Self {
+    pub fn plugin(decision: Decision, message: Option<String>, plugin_id: String, display_name: String) -> Self {
         Self { decision, message, answers: None, decided_by: DecidedBy::Plugin { plugin_id, display_name } }
     }
 }

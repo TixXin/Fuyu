@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::agent_status::{compat_input, compat_reply, Reply};
+use super::compat::{compat_input, compat_reply, Reply};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,7 +63,7 @@ pub(super) fn submittable(id: &str) -> Option<Agent> {
     SUBMITTABLE.into_iter().find(|agent| agent.id() == id)
 }
 
-pub(crate) fn can_approve_provider(provider: &str) -> bool {
+pub fn can_approve_provider(provider: &str) -> bool {
     AGENTS
         .iter()
         .any(|agent| agent.id() == provider && !matches!(agent, Agent::Cursor))
@@ -215,7 +215,7 @@ pub(super) fn codex_reviews_its_own_approvals(input: &HookInput, body: &[u8]) ->
         .flatten()
         .and_then(|body| text_field(&body, "transcript_path"))
         .map(PathBuf::from);
-    crate::agent_status::codex_reviews_its_own_approvals(&input.session_id, rollout.as_deref())
+    super::compat::codex_reviews_its_own_approvals(&input.session_id, rollout.as_deref())
 }
 
 fn text_field(input: &Value, key: &str) -> Option<String> {

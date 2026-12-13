@@ -39,13 +39,7 @@ pub(super) enum Waiting {
     PermissionPrompt,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Reply {
-    PermissionRequest,
-    PreToolUse(&'static str),
-    Behavior,
-    None,
-}
+pub(crate) use fuyu_kernel::agent_approval::Reply;
 
 pub(super) struct Home {
     pub(super) dir: &'static str,
