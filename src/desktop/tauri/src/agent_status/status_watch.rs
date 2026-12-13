@@ -79,6 +79,7 @@ fn watch(app: AppHandle) {
                 if had_baseline {
                     super::host::notify_changed();
                 }
+                super::quota::wake();
                 last = Some(snapshot);
             }
         }

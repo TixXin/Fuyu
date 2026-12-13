@@ -107,6 +107,7 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
                 emitter.emit(CLOSED_EVENT, payload)
             }
         };
+        crate::agent_status::wake_runner();
     });
     let shared = server::new_shared(WAIT_LIMIT, notify);
     let opencode = match (crate::home_dir::agent_home(app.path()), crate::system::windows_home_dir()) {
@@ -305,6 +306,10 @@ pub fn agent_approval_decide(
     answers: Option<Answers>,
 ) -> Result<(), String> {
     service()?.shared.decide(id, Outcome::user(decision, message, answers))
+}
+
+pub(crate) fn has_pending() -> bool {
+    SERVICE.get().is_some_and(|service| !service.shared.pending().is_empty())
 }
 
 #[tauri::command]

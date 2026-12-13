@@ -560,6 +560,7 @@ fn run_deferred_startup(app: &tauri::AppHandle, migrate: bool, start_plugin_host
         system_levels::init(app);
         caps_lock::init(app);
         agent_status::init();
+        agent_status::start_background(app);
         device_events::init(app);
     });
 }

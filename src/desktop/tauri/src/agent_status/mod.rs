@@ -97,6 +97,7 @@ mod doubao;
 mod hermes;
 mod third_party;
 pub(crate) mod per_agent_hooks;
+pub(crate) mod quota;
 mod uninstall;
 
 use serde::Serialize;
@@ -114,6 +115,7 @@ pub(crate) use codex::reviews_its_own_approvals as codex_reviews_its_own_approva
 pub use uninstall::AgentHooksUninstallResult;
 pub(crate) use uninstall::cleanup_for_app_uninstall;
 pub(crate) use external::{clear_external_owner, clear_external_status, report_external_status};
+pub(crate) use quota::{handle_reminder_action, opens_on_body_click, reminder_action_label, settings_changed, wake as wake_runner};
 use uninstall::restore_hooks_after_reinstall;
 use snapshot::{
     agent_status_snapshot_from_persisted, current_unix_millis, default_agent_phase,
@@ -324,6 +326,8 @@ pub fn init() {
         });
     }
 }
+
+pub(crate) fn start_background(app: &AppHandle) { quota::init(app); }
 
 #[tauri::command]
 pub async fn install_agent_status_hooks(app: AppHandle) -> Result<AgentHooksInstallResult, String> {
@@ -771,9 +775,8 @@ macro_rules! tauri_commands {
             crate::agent_status::add_agent_remote_host,
             crate::agent_status::remove_agent_remote_host,
             crate::agent_status::refresh_agent_remote_hosts,
-            crate::agent_status::get_agent_usage,
-            crate::agent_status::get_codex_usage,
-            crate::agent_status::get_agent_cost,
+            crate::agent_status::get_agent_usage, crate::agent_status::get_codex_usage, crate::agent_status::get_agent_cost,
+            crate::agent_status::quota::runner::get_agent_tide, crate::agent_status::quota::runner::get_quota_reset_subs, crate::agent_status::quota::runner::set_quota_reset_subs,
             crate::agent_status::git_state::get_agent_session_git_state,
             crate::agent_status::git_state::open_agent_session_pr,
             crate::agent_status::reply_marker::get_reply_marker_state,

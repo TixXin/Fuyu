@@ -409,6 +409,7 @@
         "ccConnect": "local"
       }
     },
+    "fuyu-official-reset-feed": "sync",
     "fuyu-lyrics-offsets": "sync",
     "fuyu-lyrics-source-offsets": "local",
     "fuyu-tray-menu-layout": "sync",
@@ -425,6 +426,7 @@
     "fuyu-break-reminders": "local",
     "fuyu-market-plugins": "byId",
     "fuyu-actions": "byId",
-    "fuyu-plugin-storage": "byId"
+    "fuyu-plugin-storage": "byId",
+    "fuyu-shell-integration": "local"
   }
 }

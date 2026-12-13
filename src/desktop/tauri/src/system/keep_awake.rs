@@ -431,8 +431,7 @@ pub fn set_keep_awake_manual(
     Ok(snapshot)
 }
 
-#[tauri::command]
-pub fn set_keep_awake_policy(
+pub(crate) fn set_agent_policy(
     agent_active: bool,
     keep_display: bool,
 ) -> Result<KeepAwakeSnapshot, String> {
@@ -448,6 +447,14 @@ pub fn set_keep_awake_policy(
         emit_snapshot(&snapshot);
     }
     Ok(snapshot)
+}
+
+#[tauri::command]
+pub fn set_keep_awake_policy(
+    agent_active: bool,
+    keep_display: bool,
+) -> Result<KeepAwakeSnapshot, String> {
+    set_agent_policy(agent_active, keep_display)
 }
 
 #[cfg(test)]

@@ -1,10 +1,10 @@
-mod background;
+pub(crate) mod background;
 pub(crate) mod events;
 mod locale;
 pub(crate) mod notice_pause;
 pub(crate) mod outlet;
 pub(crate) mod reminders;
-mod settings;
+pub(crate) mod settings;
 pub(crate) mod shell;
 pub(crate) mod ui_language;
 
@@ -58,6 +58,7 @@ impl Kernel {
         kernel.on_settings(|_, _| outlet::refresh());
         kernel.on_settings(|_, _| crate::timer::refresh());
         kernel.on_settings(|_, change| crate::todos::settings_changed(&change.keys));
+        kernel.on_settings(|_, change| crate::agent_status::settings_changed(&change.keys));
         kernel
     }
 
