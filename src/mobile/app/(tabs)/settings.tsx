@@ -1,7 +1,7 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { linkKey, useConnection } from "../../src/core/useConnection.ts";
 import { useText } from "../../src/i18n/useText.ts";
 import { font, radius, space } from "../../src/theme/tokens.ts";
@@ -71,6 +71,20 @@ export default function SettingsScreen() {
                 <Text style={[styles.label, { color: palette.text }]}>{t("computersManage")}</Text>
                 <Icon name="right" size={16} color={palette.subtle} />
               </Pressable>
+              {Platform.OS !== "web" ? (
+                <>
+                  <View style={[styles.divider, { backgroundColor: palette.border }]} />
+                  <Pressable accessibilityRole="button" accessibilityLabel={t("pushTitle")} onPress={() => router.push("/notifications")} style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}>
+                    <View style={styles.entryMain}>
+                      <Text style={[styles.label, { color: palette.text }]}>{t("pushTitle")}</Text>
+                      <Text numberOfLines={2} style={{ color: palette.textMuted, fontSize: font.caption }}>
+                        {t("pushEntryHint")}
+                      </Text>
+                    </View>
+                    <Icon name="right" size={16} color={palette.subtle} />
+                  </Pressable>
+                </>
+              ) : null}
               {snap.computers.length === 1 ? (
                 <>
                   <View style={[styles.divider, { backgroundColor: palette.border }]} />
@@ -135,6 +149,7 @@ const styles = StyleSheet.create({
   label: { fontSize: font.body, flexShrink: 1 },
   meta: { fontSize: font.caption, flexShrink: 1, textAlign: "right" },
   value: { fontSize: font.body, flexShrink: 1, textAlign: "right" },
+  entryMain: { flex: 1, minWidth: 0 },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: space.lg },
   foot: { fontSize: font.caption, textAlign: "center", marginTop: space.xs },
 });
