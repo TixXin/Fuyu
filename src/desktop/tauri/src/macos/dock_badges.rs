@@ -17,7 +17,6 @@ use super::{
     apps,
 };
 use crate::plugin_kernel::{
-    builtins::Background,
     worker::{Stop, Waker, Worker},
 };
 
