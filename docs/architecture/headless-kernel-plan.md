@@ -208,6 +208,11 @@ last_reviewed: 2026-12-13
 
 **消息线留在外壳的部分（`E123.4`）**：`wechat_reminders/` 整个留外壳——Windows 下靠 `HWND` 和 UI Automation（`win32::uia_list`）读微信窗口、会话列表和任务栏按钮，Mac 下靠辅助功能和 Dock 角标，没有窗口就没有数据来源。`qq_notifications/` 只搬了通知快照类型、历史缓冲、自动清除状态、通知转换、诊断 toast 过滤和 7 条单测（`fuyu_kernel::qq_notifications`）；`UserNotificationListener` 监听、QQ 窗口激活（`launcher.rs`）、注册修复脚本和 Tauri 命令留外壳。`im_sources/` 只搬了八个来源的规格表和状态机（`fuyu_kernel::im_sources`，含 8 条单测）；服务本体（读岛窗口可见性、`coexist`、向设置窗口和岛发事件、Windows 的 Shell 订阅、Mac 的 Dock 角标）和命令留外壳。`messages_plugin` 搬了引擎、验证码提取和 HTML 清洗（`fuyu_kernel::messages`）；`background.rs` 依赖 `plugin_kernel`、`mail`、`wechat_reminders`、`im_sources` 和设置窗口的动作分发，待上面几块接上 `KernelEnv` 后再搬。`mail/` 依赖 `system::proxy` 的原始 TCP 代理连接、`keyring` 钥匙串和 `dev_lane`，还要给内核加 imap、lettre、mailparse 依赖，尚未搬。
 
+**`E123.4.5`（`computer_control`、`system` 非更新器、`plugin_kernel` 非 `builtins*`）留壳明细与原因**：
+- `computer_control/probe_tests.rs`：依赖本机 UIA/AXUIElement 实窗探针，保留忽略测试在壳层。
+- `system/` 留壳：`updater.rs` / `update_*.rs` / `update_backup/`（Tauri 更新器与安装包绑定，不在搬迁范围内）；`msix.rs` / `startup.rs` / `startup_macos.rs`（依赖商店打包身份与登录项系统调用）；`network_cost*.rs`（平台网络计费查询）；`proxy` 中 WinRT 网络变更监听线程及各模块 `#[tauri::command]` / `AppHandle` 事件发射薄包装。
+- `plugin_kernel/` 留壳：`mod.rs`（主宿主 `Supervisor` 启动、`AppHandle` 事件路由、`tauri::Builder` 协议挂载）；`builtins*`（归 `E123.4.1`）；`plugin_windows_driver.rs`（直接创建/置层 Tauri `WebviewWindow`）；`tray_cards.rs`（直接写 `tray_menu::cards`）；`activities.rs`、`methods.rs`、`host_log.rs`（宿主路由表、事件桥接与调试日志窗口发射）；`sound_service.rs`、`notice_services.rs`（直接调 `platform::sound`、`agent_status::sound_packs`、`kernel::outlet` 与岛页面音频通道）；以及各子模块保留的 `#[tauri::command]`、`#[host_service]`、`Supervisor` 子进程看护（`restricted` / `isolated`）与 Tauri `http::Response` 协议适配器（`protocol`）。
+
 ### 岛窗口怎么开关（`E113.11.13` 已做）
 
 | 要做的事 | 写法 |
