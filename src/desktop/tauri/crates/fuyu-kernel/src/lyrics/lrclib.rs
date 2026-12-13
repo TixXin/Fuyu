@@ -3,7 +3,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use super::matching::{base_title, clean_title, named_in_simplified, title_key, track_rank, traditional_chars};
-use crate::system::updater::reqwest_proxy;
+use super::platform::reqwest_proxy;
 
 const BASE: &str = "https://lrclib.net/api";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);

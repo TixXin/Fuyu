@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::found::{browser_client, FoundLyrics};
 use super::matching::same_track;
 use super::ttml;
-use crate::plugin_kernel::plugin_windows::encode_query_component as encode;
+use super::platform::encode_query_component as encode;
 
 const BROWSE_URL: &str = "https://music.apple.com/us/browse";
 const API_BASE: &str = "https://amp-api.music.apple.com/v1";

@@ -2,7 +2,7 @@ use std::path::Path;
 
 use plugin_base::{host_service, ServeError};
 
-use super::{find_lyrics, Lyrics, LyricsQuery};
+use super::{Lyrics, LyricsQuery};
 
 fn query_of(on: bool, query: LyricsQuery) -> Result<LyricsQuery, ServeError> {
     if !on {
@@ -18,7 +18,7 @@ fn query_of(on: bool, query: LyricsQuery) -> Result<LyricsQuery, ServeError> {
 async fn lookup_for_host(query: LyricsQuery) -> Result<Option<Lyrics>, ServeError> {
     let query = query_of(crate::media_control::is_enabled(), query)?;
     let home = crate::home_dir::current().map(Path::to_path_buf).ok_or_else(|| "The data folder is not set up yet.".to_string());
-    find_lyrics(query, home).await.map_err(|error| ServeError::new("failed", error))
+    crate::lyrics::find_with_platform(query, home).await.map_err(|error| ServeError::new("failed", error))
 }
 
 #[cfg(test)]

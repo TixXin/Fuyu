@@ -1,12 +1,12 @@
 use std::time::Duration;
 
 use super::matching::{clean_title, fold};
-use crate::system::updater::reqwest_proxy;
+use super::platform::reqwest_proxy;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct FoundLyrics {
-    pub(super) lrc: String,
-    pub(super) translation: Option<String>,
+pub struct FoundLyrics {
+    pub lrc: String,
+    pub translation: Option<String>,
 }
 
 const CREDIT_WORDS: &[&str] = &[

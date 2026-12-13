@@ -10,6 +10,7 @@ pub mod events;
 pub mod foundation;
 pub mod integration_health;
 pub mod locale;
+pub mod lyrics;
 pub mod mcp_client;
 pub mod notice_pause;
 pub mod notification_diagnostics;

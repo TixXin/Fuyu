@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use super::found::FoundLyrics;
 use super::ttml;
-use crate::system::updater::get_updater_proxy;
+use super::platform::updater_proxy as get_updater_proxy;
 
 const BASE: &str = "https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/ncm-lyrics";
 const TIMEOUT: Duration = Duration::from_secs(4);

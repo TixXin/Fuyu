@@ -131,7 +131,7 @@ async fn search_songs(client: &reqwest::Client, keyword: &str) -> Result<Value, 
 }
 
 async fn fetch_by_id(client: &reqwest::Client, id: u64, title: &str) -> Result<Option<FoundLyrics>, String> {
-    let word_timed = tauri::async_runtime::spawn(amll::fetch(id));
+    let word_timed = tokio::spawn(amll::fetch(id));
     let query = [
         ("id", id.to_string()),
         ("lv", "-1".into()),
