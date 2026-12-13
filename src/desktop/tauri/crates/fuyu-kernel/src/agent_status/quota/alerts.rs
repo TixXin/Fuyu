@@ -9,18 +9,19 @@ use crate::reset_feed::{
 
 use super::super::{
     cost::AgentCost,
-    usage::{AgentUsage, UsageWindow},
+    merged_usage::AgentUsage,
+    usage::UsageWindow,
 };
 #[cfg(test)]
 use super::format::{build_quota_reminder, format_official_reset, format_quota_alert};
 use super::prefs::{OfficialResetSettings, QuotaSoundEvent};
 
-pub(crate) const QUOTA_REMINDER_SOURCE: &str = "agent-quota";
-pub(crate) const QUOTA_REMINDER_PREFIX: &str = "agent-quota:";
-pub(crate) const OFFICIAL_RESET_REMINDER_PREFIX: &str = "agent-reset:";
-pub(crate) const USAGE_STALE_MS: i64 = 15 * 60_000;
-pub(crate) const DUE_GRACE_MS: i64 = 15_000;
-pub(crate) const EARLY_RESET_CONFIRM_MS: i64 = 60_000;
+pub const QUOTA_REMINDER_SOURCE: &str = "agent-quota";
+pub const QUOTA_REMINDER_PREFIX: &str = "agent-quota:";
+pub const OFFICIAL_RESET_REMINDER_PREFIX: &str = "agent-reset:";
+pub const USAGE_STALE_MS: i64 = 15 * 60_000;
+pub const DUE_GRACE_MS: i64 = 15_000;
+pub const EARLY_RESET_CONFIRM_MS: i64 = 60_000;
 
 const RESET_DROP: f64 = 30.0;
 const MAX_OVERDUE_MS: i64 = 24 * 3_600_000;
@@ -40,7 +41,7 @@ pub enum QuotaAgent {
 }
 
 impl QuotaAgent {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
@@ -48,7 +49,7 @@ impl QuotaAgent {
         }
     }
 
-    pub(crate) fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Claude => "Claude",
             Self::Codex => "Codex",
@@ -59,13 +60,13 @@ impl QuotaAgent {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum BudgetPeriod {
+pub enum BudgetPeriod {
     Day,
     Week,
 }
 
 impl BudgetPeriod {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Day => "day",
             Self::Week => "week",
@@ -74,19 +75,19 @@ impl BudgetPeriod {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub(crate) struct Budgets {
-    pub(crate) day: f64,
-    pub(crate) week: f64,
+pub struct Budgets {
+    pub day: f64,
+    pub week: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum WindowAlertKind {
+pub enum WindowAlertKind {
     Low,
     Reset,
 }
 
 impl WindowAlertKind {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Low => "low",
             Self::Reset => "reset",
@@ -95,37 +96,37 @@ impl WindowAlertKind {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct WindowAlert {
-    pub(crate) kind: WindowAlertKind,
-    pub(crate) agent: QuotaAgent,
-    pub(crate) window: String,
-    pub(crate) used: f64,
-    pub(crate) resets_at: Option<i64>,
-    pub(crate) estimated: bool,
+pub struct WindowAlert {
+    pub kind: WindowAlertKind,
+    pub agent: QuotaAgent,
+    pub window: String,
+    pub used: f64,
+    pub resets_at: Option<i64>,
+    pub estimated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct BudgetAlert {
-    pub(crate) period: BudgetPeriod,
-    pub(crate) period_start: i64,
-    pub(crate) spent: f64,
-    pub(crate) budget: f64,
+pub struct BudgetAlert {
+    pub period: BudgetPeriod,
+    pub period_start: i64,
+    pub spent: f64,
+    pub budget: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum QuotaAlert {
+pub enum QuotaAlert {
     Window(WindowAlert),
     Budget(BudgetAlert),
     OfficialReset(Box<OfficialResetEvent>),
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct UsageSnapshot {
-    pub(crate) claude: Option<AgentUsage>,
-    pub(crate) codex: Option<AgentUsage>,
-    pub(crate) antigravity: Option<AgentUsage>,
-    pub(crate) cost: Option<AgentCost>,
-    pub(crate) read_at: i64,
+pub struct UsageSnapshot {
+    pub claude: Option<AgentUsage>,
+    pub codex: Option<AgentUsage>,
+    pub antigravity: Option<AgentUsage>,
+    pub cost: Option<AgentCost>,
+    pub read_at: i64,
 }
 
 impl UsageSnapshot {
@@ -139,10 +140,10 @@ impl UsageSnapshot {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct QuotaState {
-    pub(crate) seen: HashSet<String>,
-    pub(crate) reached: HashSet<String>,
-    pub(crate) budgeted: HashSet<String>,
+pub struct QuotaState {
+    pub seen: HashSet<String>,
+    pub reached: HashSet<String>,
+    pub budgeted: HashSet<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -157,7 +158,7 @@ struct PendingEarlyReset {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct EarlyResetState {
+pub struct EarlyResetState {
     prev: HashMap<String, EarlyReading>,
     pending: HashMap<String, PendingEarlyReset>,
 }
@@ -172,26 +173,26 @@ pub struct QuotaWindowSub {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ResetConfirmStatus {
+pub enum ResetConfirmStatus {
     Confirmed,
     Estimated,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ReminderTarget {
+pub enum ReminderTarget {
     Url(String),
     AgentsPage,
     AgentConnectSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct FormattedAlert {
-    pub(crate) title: String,
-    pub(crate) body: String,
-    pub(crate) action_url: Option<String>,
+pub struct FormattedAlert {
+    pub title: String,
+    pub body: String,
+    pub action_url: Option<String>,
 }
 
-pub(crate) fn is_stale(usage: &AgentUsage, now: i64) -> bool {
+pub fn is_stale(usage: &AgentUsage, now: i64) -> bool {
     usage.updated_at.is_some_and(|at| now - at > USAGE_STALE_MS)
 }
 
@@ -211,11 +212,11 @@ fn usage_entries(usage: &AgentUsage) -> Vec<(&str, &UsageWindow)> {
     entries
 }
 
-pub(crate) fn window_sub_key(agent: QuotaAgent, window: &str) -> String {
+pub fn window_sub_key(agent: QuotaAgent, window: &str) -> String {
     format!("{}:{window}", agent.as_str())
 }
 
-pub(crate) fn take_quota_alerts(
+pub fn take_quota_alerts(
     state: &mut QuotaState,
     usages: &UsageSnapshot,
     percent: u32,
@@ -263,14 +264,14 @@ pub(crate) fn take_quota_alerts(
     alerts
 }
 
-pub(crate) fn spent_in(cost: &AgentCost, period: BudgetPeriod) -> f64 {
+pub fn spent_in(cost: &AgentCost, period: BudgetPeriod) -> f64 {
     match period {
         BudgetPeriod::Day => cost.claude.today + cost.codex.today,
         BudgetPeriod::Week => cost.claude.week + cost.codex.week,
     }
 }
 
-pub(crate) fn take_budget_alerts(
+pub fn take_budget_alerts(
     state: &mut QuotaState,
     cost: Option<&AgentCost>,
     budgets: Budgets,
@@ -298,7 +299,7 @@ pub(crate) fn take_budget_alerts(
     alerts
 }
 
-pub(crate) fn normalize_window_subs(subs: Vec<QuotaWindowSub>) -> Vec<QuotaWindowSub> {
+pub fn normalize_window_subs(subs: Vec<QuotaWindowSub>) -> Vec<QuotaWindowSub> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for item in subs {
@@ -322,7 +323,7 @@ pub(crate) fn normalize_window_subs(subs: Vec<QuotaWindowSub>) -> Vec<QuotaWindo
     out
 }
 
-pub(crate) fn take_due_window_subs(
+pub fn take_due_window_subs(
     subs: &[QuotaWindowSub],
     now: i64,
     grace_ms: i64,
@@ -342,7 +343,7 @@ pub(crate) fn take_due_window_subs(
     (due, remaining)
 }
 
-pub(crate) fn confirm_window_reset(
+pub fn confirm_window_reset(
     sub: &QuotaWindowSub,
     usage: Option<&AgentUsage>,
     now: i64,
@@ -367,7 +368,7 @@ pub(crate) fn confirm_window_reset(
     ResetConfirmStatus::Estimated
 }
 
-pub(crate) fn detect_early_resets(
+pub fn detect_early_resets(
     state: &mut EarlyResetState,
     usages: &UsageSnapshot,
     now: i64,
@@ -421,7 +422,7 @@ fn hidden_provider_id(provider: ResetProvider) -> &'static str {
     }
 }
 
-pub(crate) fn matches_reset_subscription(
+pub fn matches_reset_subscription(
     event: &OfficialResetEvent,
     settings: &OfficialResetSettings,
     hidden_providers: &[String],
@@ -439,7 +440,7 @@ pub(crate) fn matches_reset_subscription(
     }
 }
 
-pub(crate) fn official_reset_action_url(event: &OfficialResetEvent) -> Option<&str> {
+pub fn official_reset_action_url(event: &OfficialResetEvent) -> Option<&str> {
     if matches!(event.kind, ResetEventKind::BankedResetGranted | ResetEventKind::BankedResetExpiring) {
         if let Some(url) = event.redeem_url.as_deref().filter(|url| is_safe_url(url)) {
             return Some(url);
@@ -461,7 +462,7 @@ fn credit_reminder_key(provider: ResetProvider, credit_id: &str, hours: u32) -> 
     format!("credit-expiring:{}:{credit_id}:{hours}h", provider.as_str())
 }
 
-pub(crate) fn take_expiring_credit_alerts(
+pub fn take_expiring_credit_alerts(
     usages: &UsageSnapshot,
     fired_ids: &[String],
     hidden_providers: &[String],
@@ -533,7 +534,7 @@ pub(crate) fn take_expiring_credit_alerts(
     (events, remembered)
 }
 
-pub(crate) fn sound_for_alert(alert: &QuotaAlert) -> QuotaSoundEvent {
+pub fn sound_for_alert(alert: &QuotaAlert) -> QuotaSoundEvent {
     match alert {
         QuotaAlert::Window(WindowAlert { kind: WindowAlertKind::Reset, .. }) | QuotaAlert::OfficialReset(_) => {
             QuotaSoundEvent::QuotaReset

@@ -1,23 +1,14 @@
-#[allow(unused_imports)]
-pub(crate) use fuyu_kernel::sync::{
-    backend, backend_folder, base, config, layout, merge, round, settings_meta, status,
-};
+pub(crate) use fuyu_kernel::sync::{base, config, layout, settings_meta, status, Hlc};
+#[cfg(test)]
+pub(crate) use fuyu_kernel::sync::{record, Clock};
 mod categories;
-pub(crate) mod clock;
 pub(crate) mod crypto;
 pub(crate) mod device;
 mod engine;
 pub(crate) mod lan;
-pub(crate) mod record;
 pub(crate) mod webdav;
 
-#[cfg(test)]
-pub(crate) use clock::Clock;
-pub(crate) use clock::Hlc;
 pub(crate) use engine::notify_local_change;
-pub(crate) use record::Tombstone;
-
-pub(crate) type SyncRecords = (Vec<serde_json::Value>, Vec<Tombstone>);
 
 pub use config::SyncCategory;
 pub use status::SyncStatus;

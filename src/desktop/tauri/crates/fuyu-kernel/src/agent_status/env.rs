@@ -5,7 +5,10 @@ use std::{
     sync::OnceLock,
 };
 
+use fuyu_base::user_error::UserError;
 use serde_json::Value;
+
+use super::quota_prefs::AgentPushSettings;
 
 pub struct AgentStatusShellEnv {
     pub dev_lane: fn() -> Option<u32>,
@@ -17,7 +20,8 @@ pub struct AgentStatusShellEnv {
     pub emit_to_plugin_host: fn(&'static str, Value),
     pub notify_host_changed: fn(),
     pub wake_notices: fn(),
-    pub status_watch_running: fn() -> bool,
+    pub game_quiet: fn() -> bool,
+    pub send_bark: fn(&AgentPushSettings, String, String) -> Result<(), UserError>,
     pub apply_codex_proxy: fn(reqwest::ClientBuilder) -> Option<reqwest::ClientBuilder>,
     pub apply_prices_proxy: fn(reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, String>,
 }
@@ -76,7 +80,18 @@ pub fn wake_notices() {
 }
 
 pub fn status_watch_running() -> bool {
-    SHELL_ENV.get().is_some_and(|shell| (shell.status_watch_running)())
+    super::status_watch::is_running()
+}
+
+pub fn game_quiet() -> bool {
+    SHELL_ENV.get().is_some_and(|shell| (shell.game_quiet)())
+}
+
+pub fn send_bark(settings: &AgentPushSettings, title: String, body: String) -> Result<(), UserError> {
+    match SHELL_ENV.get() {
+        Some(shell) => (shell.send_bark)(settings, title, body),
+        None => Err(UserError::new("bark.noKey", "No Bark device key yet.")),
+    }
 }
 
 pub fn apply_codex_proxy(builder: reqwest::ClientBuilder) -> Option<reqwest::ClientBuilder> {

@@ -357,6 +357,12 @@ pub fn try_global() -> Option<&'static Arc<SettingsHub>> {
     GLOBAL_HUB.get()
 }
 
+pub fn send_everywhere<T: Serialize>(name: &str, payload: &T) {
+    if let (Some(hub), Ok(payload)) = (try_global(), serde_json::to_value(payload)) {
+        hub.send(Target::Everywhere, name, payload);
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct GlobalSettingsReader;
 

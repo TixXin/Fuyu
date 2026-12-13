@@ -12,7 +12,7 @@ use fuyu_kernel::agent_status::host::{
     sessions_for_host_in, set_watching_for_connection, switched_on as kernel_switched_on, HostServiceError,
 };
 
-use super::{codex_usage, focus, remote_sessions, sessions::AgentSessionSummary, usage};
+use super::{codex_usage, focus, merged_usage, remote_sessions, sessions::AgentSessionSummary};
 use crate::system::windows_home_dir;
 
 pub(super) fn to_serve_error(error: HostServiceError) -> ServeError {
@@ -62,7 +62,7 @@ async fn usage_for_host() -> Result<AgentUsages, ServeError> {
     switched_on()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
     let agent_dir = dirs().ok().map(|(_, agent_dir)| agent_dir);
-    let claude = usage::claude_usage(&home_dir, agent_dir.as_deref())
+    let claude = merged_usage::claude_usage(&home_dir, agent_dir.as_deref())
         .await
         .map_err(|error| ServeError::new("failed", error))?
         .map(|usage| report_usage(usage, |error| label(&error.kind)));

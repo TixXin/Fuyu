@@ -17,13 +17,12 @@ use crate::{
                 save_window_subs, PersistedQuotaState, UsageEvalContext,
             },
         },
-        usage::{AgentUsage, ResetCredit, UsageSource, UsageWindow},
+        merged_usage::AgentUsage,
+        usage::{ResetCredit, UsageSource, UsageWindow},
     },
-    kernel::{
-        background::BackgroundSettings,
-        reminders::{Reminder, ReminderAction, ReminderQueue},
-        Locale,
-    },
+    background::BackgroundSettings,
+    locale::Locale,
+    reminders::{Reminder, ReminderAction, ReminderQueue},
     reset_feed::{
         types::{ResetConfidence, ResetEventKind},
         OfficialResetEvent, ResetProvider,
@@ -156,7 +155,7 @@ fn reminder_actions_handle_complete_snooze_and_dismiss_with_queue_semantics() {
     queue.push(Reminder {
         id: reset_id.clone(),
         source: QUOTA_REMINDER_SOURCE.to_owned(),
-        icon: crate::kernel::reminders::ReminderIcon::Bell,
+        icon: crate::reminders::ReminderIcon::Bell,
         title: "Reset".to_owned(),
         detail: None,
         snoozable: true,
@@ -168,8 +167,8 @@ fn reminder_actions_handle_complete_snooze_and_dismiss_with_queue_semantics() {
     assert_eq!(resolve_reminder_action(&mut targets, &reset_id, ReminderAction::Snooze), None);
     assert!(targets.contains_key(&reset_id));
 
-    queue.bring_back(NOW + crate::kernel::reminders::SNOOZE_MS);
-    assert!(queue.act(&reset_id, ReminderAction::Complete, NOW + crate::kernel::reminders::SNOOZE_MS));
+    queue.bring_back(NOW + crate::reminders::SNOOZE_MS);
+    assert!(queue.act(&reset_id, ReminderAction::Complete, NOW + crate::reminders::SNOOZE_MS));
     assert_eq!(
         resolve_reminder_action(&mut targets, &reset_id, ReminderAction::Complete),
         Some(ReminderTarget::Url("https://clau.de/reset".to_owned()))

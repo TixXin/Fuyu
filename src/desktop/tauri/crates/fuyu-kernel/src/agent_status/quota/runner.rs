@@ -6,24 +6,22 @@ use std::{
 };
 
 use chrono::Utc;
-use serde_json::json;
-use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{
-    kernel::{
-        self,
-        background::BackgroundSettings,
-        outlet,
-        reminders::ReminderAction,
-        settings::Stored,
-        Locale,
-    },
-    plugin_kernel::builtins,
+    background::BackgroundSettings,
+    builtins,
+    locale::Locale,
+    outlet,
+    reminders::ReminderAction,
+    reset_feed::{self, client, ResetFeedCheckResult},
+    settings::{self, Stored},
+    shell_hooks,
+    system::keep_awake_service,
 };
 
 use super::super::{
-    harness, host, per_agent_hooks, read_agent_hooks_state_in, read_agent_status_in, session_scan,
-    status_watch, PLUGIN_ID,
+    env::windows_home_dir, harness, host, per_agent_hooks, read_agent_hooks_state_in, read_agent_status_in,
+    session_scan, PLUGIN_ID,
 };
 use super::{
     alerts::{
@@ -44,19 +42,16 @@ use super::{
         is_agent_reminder_id, load_quota_state, load_window_subs, resolve_reminder_action,
         save_quota_state, save_window_subs, AlertBatch, PersistedQuotaState, UsageEvalContext,
     },
-    runner_io::{
-        dispatch_pushes, execute_reminder_target, fetch_provider_usage, fetch_usage_snapshot,
-        play_quota_sound,
-    },
+    runner_io::{dispatch_pushes, fetch_provider_usage, fetch_usage_snapshot, play_quota_sound},
     tide::{
         empty_tide, load_tide, local_day_and_slot, record_tide, save_tide, TideDay,
         TideSessionInput,
     },
 };
 
-pub(crate) const AGENT_TIDE_UPDATED_EVENT: &str = "agent-tide-updated";
-pub(crate) const QUOTA_RESET_SUBS_UPDATED_EVENT: &str = "quota-reset-subs-changed";
-pub(crate) const OFFICIAL_RESET_FEED_UPDATED_EVENT: &str = "official-reset-feed-updated";
+pub const AGENT_TIDE_UPDATED_EVENT: &str = "agent-tide-updated";
+pub const QUOTA_RESET_SUBS_UPDATED_EVENT: &str = "quota-reset-subs-changed";
+pub const OFFICIAL_RESET_FEED_UPDATED_EVENT: &str = "official-reset-feed-updated";
 
 const USAGE_POLL_MS: i64 = 30_000;
 const SUB_POLL_MS: i64 = 15_000;
@@ -127,7 +122,7 @@ fn now_ms() -> i64 {
     Utc::now().timestamp_millis()
 }
 
-pub(crate) fn reminder_action_label(id: &str, locale: Locale) -> Option<&'static str> {
+pub fn reminder_action_label(id: &str, locale: Locale) -> Option<&'static str> {
     if !is_agent_reminder_id(id) {
         return None;
     }
@@ -152,18 +147,13 @@ pub(crate) fn reminder_action_label(id: &str, locale: Locale) -> Option<&'static
     })
 }
 
-pub(crate) fn opens_on_body_click(id: &str) -> bool {
+pub fn opens_on_body_click(id: &str) -> bool {
     is_agent_reminder_id(id)
 }
 
-pub(crate) fn handle_reminder_action(app: &AppHandle, id: &str, action: ReminderAction) {
-    let target = {
-        let mut state = lock();
-        resolve_reminder_action(&mut state.targets, id, action)
-    };
-    if let Some(target) = target {
-        execute_reminder_target(app, target);
-    }
+pub fn take_reminder_target(id: &str, action: ReminderAction) -> Option<ReminderTarget> {
+    let mut state = lock();
+    resolve_reminder_action(&mut state.targets, id, action)
 }
 
 fn remember_target(targets: &mut HashMap<String, ReminderTarget>, id: String, target: ReminderTarget) {
@@ -197,7 +187,6 @@ fn deliver_batch(
 }
 
 fn sync_keep_awake_and_tide(
-    app: &AppHandle,
     home_dir: &Path,
     fuyu_home: &Path,
     agent_dir: &Path,
@@ -233,7 +222,7 @@ fn sync_keep_awake_and_tide(
         }
     };
     if should_apply_awake {
-        if let Err(error) = crate::system::keep_awake::set_keep_awake_policy(keep_awake_active, keep_display) {
+        if let Err(error) = keep_awake_service::global().set_agent_policy(keep_awake_active, keep_display) {
             eprintln!("failed to update agent keep-awake policy: {error}");
         }
     }
@@ -264,16 +253,21 @@ fn sync_keep_awake_and_tide(
             if let Err(error) = save_tide(fuyu_home, &tide) {
                 eprintln!("failed to save agent tide: {error}");
             }
-            let _ = app.emit(AGENT_TIDE_UPDATED_EVENT, &tide);
+            settings::send_everywhere(AGENT_TIDE_UPDATED_EVENT, &tide);
         }
     }
+}
+
+async fn check_reset_feed(home: &Path) -> Result<ResetFeedCheckResult, String> {
+    let build_client = || client::build(&builtins::config("claude-usage"), shell_hooks::current());
+    reset_feed::check_in_home(home.to_path_buf(), false, build_client).await
 }
 
 fn check_auto_hooks(home_dir: &Path, agent_dir: &Path, bg: &BackgroundSettings, locale: Locale) {
     if !bg.agent_hooks_auto_install && !bg.agent_hooks_auto_update {
         return;
     }
-    let allow_auto = allows_auto_hooks(cfg!(debug_assertions), Some(crate::home_dir::source()))
+    let allow_auto = allows_auto_hooks(cfg!(debug_assertions), Some(fuyu_base::home_dir::source()))
         && crate::dev_lane::lane().is_none();
     if !allow_auto {
         return;
@@ -348,16 +342,16 @@ fn next_wait_ms(
     Some(Duration::from_millis(wait))
 }
 
-fn run_loop(app: &AppHandle, fuyu_home: &Path, agent_dir: &Path) {
+fn run_loop(fuyu_home: &Path, agent_dir: &Path) {
     loop {
         let now = now_ms();
         let enabled = builtins::is_enabled(PLUGIN_ID);
-        let settings = kernel::settings();
-        let bg = settings.read::<BackgroundSettings>();
-        let reset_settings = OfficialResetSettings::from_raw(settings.text(OFFICIAL_RESET_STORAGE_KEY));
-        let sound_settings = AgentSoundSettings::from_raw(settings.text(AGENT_SOUNDS_STORAGE_KEY));
-        let push_settings = AgentPushSettings::from_raw(settings.text(AGENT_PUSH_STORAGE_KEY));
-        let locale = kernel::locale();
+        let saved = settings::try_global().map(|hub| hub.settings()).unwrap_or_default();
+        let bg = saved.read::<BackgroundSettings>();
+        let reset_settings = OfficialResetSettings::from_raw(saved.text(OFFICIAL_RESET_STORAGE_KEY));
+        let sound_settings = AgentSoundSettings::from_raw(saved.text(AGENT_SOUNDS_STORAGE_KEY));
+        let push_settings = AgentPushSettings::from_raw(saved.text(AGENT_PUSH_STORAGE_KEY));
+        let locale = settings::try_global().map(|hub| hub.locale()).unwrap_or_default();
         let reset_interval_ms = i64::from(reset_settings.interval_minutes.max(5)) * 60_000;
         let auto_hooks_on = bg.agent_hooks_auto_install || bg.agent_hooks_auto_update;
 
@@ -389,7 +383,7 @@ fn run_loop(app: &AppHandle, fuyu_home: &Path, agent_dir: &Path) {
                 state.last_keep_awake = Some((false, bg.agent_keep_awake_display));
                 drop(state);
                 if need_release {
-                    let _ = crate::system::keep_awake::set_keep_awake_policy(false, bg.agent_keep_awake_display);
+                    let _ = keep_awake_service::global().set_agent_policy(false, bg.agent_keep_awake_display);
                 }
             }
             let guard = lock();
@@ -399,12 +393,12 @@ fn run_loop(app: &AppHandle, fuyu_home: &Path, agent_dir: &Path) {
             continue;
         }
 
-        if let Ok(home_dir) = crate::system::windows_home_dir() {
-            sync_keep_awake_and_tide(app, &home_dir, fuyu_home, agent_dir, &bg, enabled, now);
+        if let Ok(home_dir) = windows_home_dir() {
+            sync_keep_awake_and_tide(&home_dir, fuyu_home, agent_dir, &bg, enabled, now);
 
             if need_usage {
                 let with_cost = bg.agent_cost_budget_daily > 0.0 || bg.agent_cost_budget_weekly > 0.0;
-                let snapshot = tauri::async_runtime::block_on(fetch_usage_snapshot(
+                let snapshot = crate::claude_usage::block_on(fetch_usage_snapshot(
                     &home_dir,
                     fuyu_home,
                     agent_dir,
@@ -450,10 +444,10 @@ fn run_loop(app: &AppHandle, fuyu_home: &Path, agent_dir: &Path) {
                     if let Err(error) = save_window_subs(fuyu_home, &remaining) {
                         eprintln!("failed to save window reset subs: {error}");
                     }
-                    let _ = app.emit(QUOTA_RESET_SUBS_UPDATED_EVENT, &remaining);
+                    settings::send_everywhere(QUOTA_RESET_SUBS_UPDATED_EVENT, &remaining);
                     if !due.is_empty() {
                         let providers: HashSet<QuotaAgent> = due.iter().map(|item| item.agent).collect();
-                        let fetched = tauri::async_runtime::block_on(async {
+                        let fetched = crate::claude_usage::block_on(async {
                             let mut map = HashMap::new();
                             for agent in providers {
                                 let usage = fetch_provider_usage(
@@ -482,8 +476,8 @@ fn run_loop(app: &AppHandle, fuyu_home: &Path, agent_dir: &Path) {
 
             if need_reset_feed {
                 lock().last_reset_feed_ms = now_ms();
-                if let Ok(result) = tauri::async_runtime::block_on(crate::reset_feed::check_in_background(fuyu_home)) {
-                    let _ = app.emit(OFFICIAL_RESET_FEED_UPDATED_EVENT, &result.snapshot);
+                if let Ok(result) = crate::claude_usage::block_on(check_reset_feed(fuyu_home)) {
+                    settings::send_everywhere(OFFICIAL_RESET_FEED_UPDATED_EVENT, &result.snapshot);
                     let batch = evaluate_official_reset_events(
                         &result.fresh_events,
                         &reset_settings,
@@ -523,14 +517,14 @@ fn run_loop(app: &AppHandle, fuyu_home: &Path, agent_dir: &Path) {
     }
 }
 
-pub(crate) fn wake() {
+pub fn wake() {
     let mut state = lock();
     state.rung = true;
     drop(state);
     BELL.notify_one();
 }
 
-pub(crate) fn settings_changed(keys: &BTreeSet<&'static str>) {
+pub fn settings_changed(keys: &BTreeSet<&'static str>) {
     if keys.contains(BackgroundSettings::KEY)
         || keys.contains(OFFICIAL_RESET_STORAGE_KEY)
         || keys.contains(AGENT_SOUNDS_STORAGE_KEY)
@@ -540,7 +534,7 @@ pub(crate) fn settings_changed(keys: &BTreeSet<&'static str>) {
     }
 }
 
-pub(crate) fn init(app: &AppHandle) {
+pub fn init(fuyu_home: PathBuf, agent_dir: PathBuf) {
     let mut should_spawn = false;
     STARTED.get_or_init(|| {
         should_spawn = true;
@@ -549,8 +543,6 @@ pub(crate) fn init(app: &AppHandle) {
         wake();
         return;
     }
-    let Ok(fuyu_home) = crate::home_dir::fuyu_home(app.path()) else { return };
-    let agent_dir = crate::home_dir::agent_home(app.path()).unwrap_or_else(|_| fuyu_home.clone());
     let now = now_ms();
     let (today, _) = local_day_and_slot(now);
     {
@@ -561,55 +553,43 @@ pub(crate) fn init(app: &AppHandle) {
         state.subs = load_window_subs(&fuyu_home);
         state.tide = Some(load_tide(&fuyu_home, &today));
     }
-    status_watch::ensure_started(app);
-    let handle = app.clone();
     let spawned = std::thread::Builder::new()
         .name("fuyu-agent-background".into())
-        .spawn(move || run_loop(&handle, &fuyu_home, &agent_dir));
+        .spawn(move || run_loop(&fuyu_home, &agent_dir));
     if let Err(error) = spawned {
         eprintln!("agent background runner could not start: {error}");
     }
 }
 
-#[tauri::command]
-pub async fn get_agent_tide(app: AppHandle) -> Result<TideDay, String> {
-    let home = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?;
+pub fn today_tide(home: &Path) -> TideDay {
     let (today, _) = local_day_and_slot(now_ms());
     let mut state = lock();
-    let tide = state.tide.get_or_insert_with(|| load_tide(&home, &today));
+    let tide = state.tide.get_or_insert_with(|| load_tide(home, &today));
     if tide.day != today {
         *tide = empty_tide(&today);
     }
-    Ok(tide.clone())
+    tide.clone()
 }
 
-#[tauri::command]
-pub async fn get_quota_reset_subs(app: AppHandle) -> Result<Vec<QuotaWindowSub>, String> {
-    let home = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?;
+pub fn window_subs(home: &Path) -> Vec<QuotaWindowSub> {
     let mut state = lock();
     if state.home.is_none() {
-        state.subs = load_window_subs(&home);
-        state.home = Some(home);
+        state.subs = load_window_subs(home);
+        state.home = Some(home.to_path_buf());
     }
-    Ok(state.subs.clone())
+    state.subs.clone()
 }
 
-#[tauri::command]
-pub async fn set_quota_reset_subs(
-    app: AppHandle,
-    subs: Vec<QuotaWindowSub>,
-) -> Result<Vec<QuotaWindowSub>, String> {
-    let home = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?;
+pub fn set_window_subs(home: &Path, subs: Vec<QuotaWindowSub>) -> Result<Vec<QuotaWindowSub>, String> {
     let normalized = normalize_window_subs(subs);
-    save_window_subs(&home, &normalized)?;
+    save_window_subs(home, &normalized)?;
     {
         let mut state = lock();
-        state.home = Some(home);
+        state.home = Some(home.to_path_buf());
         state.subs = normalized.clone();
         state.rung = true;
     }
     BELL.notify_one();
-    let _ = app.emit(QUOTA_RESET_SUBS_UPDATED_EVENT, &json!(normalized));
     Ok(normalized)
 }
 

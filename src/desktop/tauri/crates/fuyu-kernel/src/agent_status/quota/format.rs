@@ -1,8 +1,6 @@
 use crate::{
-    kernel::{
-        reminders::{Reminder, ReminderIcon},
-        Locale,
-    },
+    locale::Locale,
+    reminders::{Reminder, ReminderIcon},
     reset_feed::{
         types::{ResetConfidence, ResetEventKind},
         OfficialResetEvent, ResetProvider,
@@ -22,7 +20,7 @@ fn reset_provider_label(provider: ResetProvider) -> &'static str {
     }
 }
 
-pub(crate) fn format_usd(value: f64) -> String {
+pub fn format_usd(value: f64) -> String {
     if value >= 100.0 {
         format!("${value:.0}")
     } else {
@@ -66,7 +64,7 @@ fn window_label(window: &str, locale: Locale) -> &str {
     }
 }
 
-pub(crate) fn format_official_reset(event: &OfficialResetEvent, locale: Locale, now: i64) -> FormattedAlert {
+pub fn format_official_reset(event: &OfficialResetEvent, locale: Locale, now: i64) -> FormattedAlert {
     let name = reset_provider_label(event.provider);
     let prefix = |value: String| match (event.confidence, locale) {
         (ResetConfidence::Provisional, Locale::Chinese) => format!("疑似：{value}"),
@@ -166,7 +164,7 @@ pub(crate) fn format_official_reset(event: &OfficialResetEvent, locale: Locale, 
     }
 }
 
-pub(crate) fn format_quota_alert(alert: &QuotaAlert, locale: Locale, now: i64) -> FormattedAlert {
+pub fn format_quota_alert(alert: &QuotaAlert, locale: Locale, now: i64) -> FormattedAlert {
     match alert {
         QuotaAlert::OfficialReset(event) => format_official_reset(event, locale, now),
         QuotaAlert::Budget(budget) => {
@@ -196,7 +194,7 @@ pub(crate) fn format_quota_alert(alert: &QuotaAlert, locale: Locale, now: i64) -
     }
 }
 
-pub(crate) fn build_quota_reminder(alert: &QuotaAlert, locale: Locale, now: i64) -> (Reminder, ReminderTarget) {
+pub fn build_quota_reminder(alert: &QuotaAlert, locale: Locale, now: i64) -> (Reminder, ReminderTarget) {
     let formatted = format_quota_alert(alert, locale, now);
     let (id, icon, detail, target) = match alert {
         QuotaAlert::Window(window) => (

@@ -1,24 +1,22 @@
 use std::path::Path;
 
-#[allow(unused_imports)]
-pub use fuyu_kernel::agent_status::usage::{
-    claude_dir, needs_fallback, newest, parse_snapshot, read_usage, ResetCredit, UsageSource,
-    UsageWindow,
+use super::{
+    claude_statusline, magpie,
+    sessions::parse_timestamp_ms,
+    usage::{self, claude_dir, needs_fallback, newest, read_usage, UsageSource, UsageWindow},
 };
-
-use super::sessions::parse_timestamp_ms;
 use crate::claude_usage::{ClaudeUsage, UsageError};
 
-pub type AgentUsage = fuyu_kernel::agent_status::usage::AgentUsage<UsageError>;
+pub type AgentUsage = usage::AgentUsage<UsageError>;
 
-pub(super) async fn claude_usage(home_dir: &Path, app_dir: Option<&Path>) -> Result<Option<AgentUsage>, String> {
-    let magpie = fuyu_kernel::agent_status::magpie::read_usage(&claude_dir(home_dir))
+pub async fn claude_usage(home_dir: &Path, app_dir: Option<&Path>) -> Result<Option<AgentUsage>, String> {
+    let magpie = magpie::read_usage(&claude_dir(home_dir))
         .await
-        .map(fuyu_kernel::agent_status::usage::AgentUsage::into_typed);
+        .map(usage::AgentUsage::into_typed);
     let (home, app) = (home_dir.to_path_buf(), app_dir.map(Path::to_path_buf));
     let local = match magpie {
         Some(magpie) => Some(magpie),
-        None => tauri::async_runtime::spawn_blocking(move || read_local(&home, app.as_deref()))
+        None => tokio::task::spawn_blocking(move || read_local(&home, app.as_deref()))
             .await
             .map_err(|error| format!("Failed to join the usage task: {error}"))?,
     };
@@ -35,16 +33,16 @@ fn unix_now_ms() -> i64 {
         .unwrap_or_default()
 }
 
-pub(super) fn read_local(home_dir: &Path, app_dir: Option<&Path>) -> Option<AgentUsage> {
+pub fn read_local(home_dir: &Path, app_dir: Option<&Path>) -> Option<AgentUsage> {
     let cached = crate::claude_usage::cached_usage(home_dir).map(from_api);
     let statusline = app_dir
-        .and_then(fuyu_kernel::agent_status::claude_statusline::read_usage)
-        .map(fuyu_kernel::agent_status::usage::AgentUsage::into_typed);
-    let hud = read_usage(home_dir).map(fuyu_kernel::agent_status::usage::AgentUsage::into_typed);
+        .and_then(claude_statusline::read_usage)
+        .map(usage::AgentUsage::into_typed);
+    let hud = read_usage(home_dir).map(usage::AgentUsage::into_typed);
     newest(newest(statusline, hud), cached)
 }
 
-pub(super) fn from_api(api: ClaudeUsage) -> AgentUsage {
+pub fn from_api(api: ClaudeUsage) -> AgentUsage {
     AgentUsage {
         updated_at: api.updated_at.and_then(|ms| i64::try_from(ms).ok()),
         five_hour: api_window(api.five_hour),
@@ -65,7 +63,7 @@ fn api_window(limit: Option<crate::claude_usage::UsageWindow>) -> Option<UsageWi
     })
 }
 
-pub(super) fn merge(hud: Option<AgentUsage>, api: Option<ClaudeUsage>) -> Option<AgentUsage> {
+pub fn merge(hud: Option<AgentUsage>, api: Option<ClaudeUsage>) -> Option<AgentUsage> {
     let Some(api) = api else { return hud };
     let api_at = api.updated_at.and_then(|ms| i64::try_from(ms).ok());
     let api_newer = api_at.is_some_and(|api_at| {
@@ -102,7 +100,7 @@ pub(super) fn merge(hud: Option<AgentUsage>, api: Option<ClaudeUsage>) -> Option
 mod tests {
     use serde_json::json;
 
-    use super::{merge, parse_snapshot, UsageSource};
+    use super::{merge, usage::{self, parse_snapshot}, UsageSource};
     use crate::claude_usage::{ClaudeUsage, UsageError, UsageErrorKind, UsageWindow};
 
     #[test]
@@ -116,7 +114,7 @@ mod tests {
                 "model_scoped": [{ "display_name": "Fable", "utilization": 5 }],
                 "balance_label": "Ultra 20x"
             }).to_string())
-            .map(fuyu_kernel::agent_status::usage::AgentUsage::into_typed)
+            .map(usage::AgentUsage::into_typed)
         };
         let api = |at: i64, error: Option<UsageErrorKind>| ClaudeUsage {
             five_hour: Some(UsageWindow { percent: 63.5, resets_at: Some("2026-11-06T15:00:00.123456+00:00".into()) }),

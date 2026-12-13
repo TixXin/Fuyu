@@ -59,7 +59,8 @@ pub(super) fn register() {
         },
         notify_host_changed: super::host::notify_changed,
         wake_notices: super::wake_runner,
-        status_watch_running: super::status_watch::is_running,
+        game_quiet: crate::kernel::shell::game_quiet,
+        send_bark: |settings, title, body| tauri::async_runtime::block_on(super::quota::send_bark(settings, title, body)),
         apply_codex_proxy: apply_codex_proxy_from_shell,
         apply_prices_proxy: apply_prices_proxy_from_shell,
     });

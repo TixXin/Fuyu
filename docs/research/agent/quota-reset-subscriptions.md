@@ -252,5 +252,5 @@ type ResetNoticeEvent = {
 - 仓库内既有参考与现状代码：
   - [claude-code-usage-sources.md](claude-code-usage-sources.md)
   - [harnesses.md](/docs/architecture/agent/harnesses.md)
-  - [quotaAlerts.ts](/src/desktop/ui/features/agent-status/quotaAlerts.ts) 、[runner.rs](/src/desktop/tauri/src/agent_status/quota/runner.rs) 、[tableEvents.ts](/src/desktop/ui/features/agent-status/reminder-settings/tableEvents.ts)
+  - [quotaAlerts.ts](/src/desktop/ui/features/agent-status/quotaAlerts.ts) 、[runner.rs](/src/desktop/tauri/crates/fuyu-kernel/src/agent_status/quota/runner.rs) 、[tableEvents.ts](/src/desktop/ui/features/agent-status/reminder-settings/tableEvents.ts)
   - [codex_usage.rs](/src/desktop/tauri/crates/fuyu-kernel/src/agent_status/codex_usage.rs) 、[antigravity.rs](/src/desktop/tauri/crates/fuyu-kernel/src/claude_usage/antigravity.rs) 、[source.rs](/src/desktop/tauri/crates/fuyu-kernel/src/claude_usage/source.rs) 、[phone_push/mod.rs](/src/desktop/tauri/src/phone_push/mod.rs)

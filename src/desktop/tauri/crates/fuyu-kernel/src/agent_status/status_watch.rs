@@ -5,11 +5,9 @@ use std::sync::{
 use std::thread;
 use std::time::Duration;
 
-use tauri::{AppHandle, Emitter};
-
 use crate::system::power_mode::{self, PowerMode, PowerRuntimeState};
 
-use super::snapshot::AgentStatusSnapshot;
+use super::{env, snapshot::AgentStatusSnapshot, PLUGIN_ID};
 
 const STATUS_CHANGED_EVENT: &str = "agent-status-changed";
 const ACTIVE_CHECK: Duration = Duration::from_millis(200);
@@ -19,27 +17,26 @@ const SWITCHED_OFF_CHECK: Duration = Duration::from_secs(1);
 
 static STARTED: AtomicBool = AtomicBool::new(false);
 
-pub(super) fn is_running() -> bool {
+pub fn is_running() -> bool {
     STARTED.load(Ordering::Relaxed)
 }
 
-pub(super) fn ensure_started(app: &AppHandle) {
+pub fn ensure_started(read: impl Fn() -> Result<AgentStatusSnapshot, String> + Send + 'static) {
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
-    let app = app.clone();
-    let spawned = thread::Builder::new().name("agent-status-watch".into()).spawn(move || watch(app));
+    let spawned = thread::Builder::new().name("agent-status-watch".into()).spawn(move || watch(&read));
     if spawned.is_err() {
         STARTED.store(false, Ordering::SeqCst);
     }
 }
 
-pub(super) fn has_active_agent(snapshot: &AgentStatusSnapshot) -> bool {
+pub fn has_active_agent(snapshot: &AgentStatusSnapshot) -> bool {
     snapshot.agents.values().any(|status| matches!(status.phase.as_str(), "running" | "waiting"))
         || snapshot.others.iter().any(|status| matches!(status.phase.as_str(), "running" | "waiting"))
 }
 
-pub(super) fn watch_interval(active_agent: bool, state: PowerRuntimeState) -> Duration {
+pub fn watch_interval(active_agent: bool, state: PowerRuntimeState) -> Duration {
     if active_agent {
         return ACTIVE_CHECK;
     }
@@ -50,33 +47,33 @@ pub(super) fn watch_interval(active_agent: bool, state: PowerRuntimeState) -> Du
     }
 }
 
-pub(super) fn snapshot_changed(last: Option<&AgentStatusSnapshot>, next: &AgentStatusSnapshot) -> bool {
+pub fn snapshot_changed(last: Option<&AgentStatusSnapshot>, next: &AgentStatusSnapshot) -> bool {
     super::snapshot::snapshot_changed(last, next)
 }
 
-fn watch(app: AppHandle) {
+fn watch(read: &dyn Fn() -> Result<AgentStatusSnapshot, String>) {
     let (wake_tx, wake_rx) = mpsc::channel::<()>();
     let _power_wake = power_mode::on_change(move || {
         let _ = wake_tx.send(());
     });
     let mut last: Option<AgentStatusSnapshot> = None;
     loop {
-        if !super::background::switched_on() {
+        if !crate::builtins::is_enabled(PLUGIN_ID) {
             last = None;
             let _ = wake_rx.recv_timeout(SWITCHED_OFF_CHECK);
             while wake_rx.try_recv().is_ok() {}
             continue;
         }
         let mut active_agent = false;
-        if let Ok(snapshot) = super::read_agent_status_for_watch(app.clone()) {
+        if let Ok(snapshot) = read() {
             active_agent = has_active_agent(&snapshot);
             if snapshot_changed(last.as_ref(), &snapshot) {
                 let had_baseline = last.is_some();
-                let _ = app.emit(STATUS_CHANGED_EVENT, &snapshot);
+                crate::settings::send_everywhere(STATUS_CHANGED_EVENT, &snapshot);
                 if had_baseline {
-                    super::host::notify_changed();
+                    env::notify_host_changed();
                 }
-                super::wake_runner();
+                env::wake_notices();
                 last = Some(snapshot);
             }
         }

@@ -5,9 +5,10 @@ use crate::{
             cc_connect_notice_text, is_away, is_quiet_time_minutes, AgentPushSettings,
             AgentSoundSettings, OfficialResetSettings, QuotaSoundEvent,
         },
-        usage::{AgentUsage, ResetCredit, UsageSource, UsageWindow},
+        merged_usage::AgentUsage,
+        usage::{ResetCredit, UsageSource, UsageWindow},
     },
-    kernel::Locale,
+    locale::Locale,
     reset_feed::{
         types::{ResetConfidence, ResetEventKind},
         OfficialResetEvent, ResetProvider,

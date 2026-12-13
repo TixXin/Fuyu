@@ -11,9 +11,7 @@ pub(crate) mod per_agent_hooks;
 pub(crate) mod quota;
 pub(crate) mod reply_marker;
 pub(crate) mod sound_packs;
-mod status_watch;
 mod transcript;
-pub(crate) mod usage;
 
 use std::{fs, path::Path};
 
@@ -25,7 +23,7 @@ pub use fuyu_kernel::agent_status::{AgentHooksInstallResult, AgentHooksUninstall
 pub(crate) use fuyu_kernel::agent_status::{
     antigravity, claude_code, cleanup_for_app_uninstall, clear_external_owner, clear_external_status,
     codex_oauth_usage, codex_usage, cost, cursor, editor_extension, external, focus, harness, hooks_state, host_icon,
-    may_auto_change_hooks, may_change_hook_files, notifications, parse_timestamp_ms, push_detail,
+    may_auto_change_hooks, may_change_hook_files, merged_usage, notifications, parse_timestamp_ms, push_detail,
     read_agent_hooks_state, read_agent_hooks_state_in, read_agent_status_in, remote_hosts, remote_sessions,
     report_external_status, restore_hooks_after_reinstall, session_scan, sessions, snapshot, subagents, title,
     wezterm, PLUGIN_ID,
@@ -47,7 +45,7 @@ pub(crate) use notices::{
 
 #[tauri::command]
 pub async fn get_agent_status(app: AppHandle) -> Result<AgentStatusSnapshot, String> {
-    status_watch::ensure_started(&app);
+    ensure_status_watch(&app);
     tauri::async_runtime::spawn_blocking(move || read_agent_status(app))
         .await
         .map_err(|error| format!("Failed to join the agent status task: {error}"))?
@@ -57,8 +55,9 @@ fn read_agent_status(app: AppHandle) -> Result<AgentStatusSnapshot, String> {
     read_agent_status_inner(app, true)
 }
 
-pub(super) fn read_agent_status_for_watch(app: AppHandle) -> Result<AgentStatusSnapshot, String> {
-    read_agent_status_inner(app, false)
+fn ensure_status_watch(app: &AppHandle) {
+    let app = app.clone();
+    fuyu_kernel::agent_status::status_watch::ensure_started(move || read_agent_status_inner(app.clone(), false));
 }
 
 fn read_agent_status_inner(app: AppHandle, ensure_dir: bool) -> Result<AgentStatusSnapshot, String> {
@@ -313,14 +312,14 @@ pub async fn agent_sessions_in_front(app: AppHandle, sessions: Vec<focus::Sessio
 }
 
 #[tauri::command]
-pub async fn get_agent_usage(app: AppHandle) -> Result<Option<usage::AgentUsage>, String> {
+pub async fn get_agent_usage(app: AppHandle) -> Result<Option<merged_usage::AgentUsage>, String> {
     let home_dir = windows_home_dir()?;
     let app_dir = crate::home_dir::agent_home(app.path()).ok();
-    usage::claude_usage(&home_dir, app_dir.as_deref()).await
+    merged_usage::claude_usage(&home_dir, app_dir.as_deref()).await
 }
 
 #[tauri::command]
-pub async fn get_codex_usage(ask_openai: Option<bool>, refresh: Option<bool>) -> Result<Option<usage::AgentUsage>, String> {
+pub async fn get_codex_usage(ask_openai: Option<bool>, refresh: Option<bool>) -> Result<Option<merged_usage::AgentUsage>, String> {
     let home_dir = windows_home_dir()?;
     Ok(codex_oauth_usage::read_merged(&home_dir, ask_openai.unwrap_or(false), refresh.unwrap_or(false))
         .await?
@@ -384,7 +383,7 @@ macro_rules! tauri_commands {
             crate::agent_status::remove_agent_remote_host,
             crate::agent_status::refresh_agent_remote_hosts,
             crate::agent_status::get_agent_usage, crate::agent_status::get_codex_usage, crate::agent_status::get_agent_cost,
-            crate::agent_status::quota::runner::get_agent_tide, crate::agent_status::quota::runner::get_quota_reset_subs, crate::agent_status::quota::runner::set_quota_reset_subs,
+            crate::agent_status::quota::get_agent_tide, crate::agent_status::quota::get_quota_reset_subs, crate::agent_status::quota::set_quota_reset_subs,
             crate::agent_status::notices::adopt_agent_seen_turns, crate::agent_status::notices::mark_agent_session_seen, crate::agent_status::notices::report_agent_hidden_sessions,
             crate::agent_status::git_state::get_agent_session_git_state,
             crate::agent_status::git_state::open_agent_session_pr,

@@ -3,7 +3,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use crate::{events::Target, settings, shell_hooks};
+use crate::{settings, shell_hooks};
 
 use super::keep_awake::{
     AwakeBackend, KeepAwakeCore, KeepAwakeLevel, KeepAwakeSnapshot, PluginKeepAwakeSnapshot, KEEP_AWAKE_CHANGED_EVENT,
@@ -29,9 +29,7 @@ pub struct KeepAwakeService {
 static GLOBAL: OnceLock<Arc<KeepAwakeService>> = OnceLock::new();
 
 fn announce_changed(snapshot: &KeepAwakeSnapshot) {
-    if let (Some(hub), Ok(payload)) = (settings::try_global(), serde_json::to_value(snapshot)) {
-        hub.send(Target::Everywhere, KEEP_AWAKE_CHANGED_EVENT, payload);
-    }
+    settings::send_everywhere(KEEP_AWAKE_CHANGED_EVENT, snapshot);
     shell_hooks::current().keep_awake_changed();
 }
 

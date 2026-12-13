@@ -7,15 +7,13 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    kernel::{
-        background::BackgroundSettings,
-        reminders::{Reminder, ReminderAction},
-        Locale,
-    },
+    background::BackgroundSettings,
+    locale::Locale,
+    reminders::{Reminder, ReminderAction},
     reset_feed::OfficialResetEvent,
 };
 
-use super::super::usage::AgentUsage;
+use super::super::merged_usage::AgentUsage;
 use super::{
     alerts::{
         confirm_window_reset, detect_early_resets, matches_reset_subscription,
@@ -30,45 +28,45 @@ use super::{
     prefs::{AgentPushSettings, OfficialResetSettings, QuotaSoundEvent},
 };
 
-pub(crate) const QUOTA_STATE_FILE: &str = "agent-quota-state.json";
-pub(crate) const QUOTA_SUBS_FILE: &str = "quota-reset-subs.json";
+pub const QUOTA_STATE_FILE: &str = "agent-quota-state.json";
+pub const QUOTA_SUBS_FILE: &str = "quota-reset-subs.json";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct PersistedQuotaState {
+pub struct PersistedQuotaState {
     #[serde(default)]
-    pub(crate) fired_credit_ids: Vec<String>,
+    pub fired_credit_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct PushDispatch {
-    pub(crate) title: String,
-    pub(crate) body: String,
-    pub(crate) immediate: bool,
+pub struct PushDispatch {
+    pub title: String,
+    pub body: String,
+    pub immediate: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct AlertBatch {
-    pub(crate) reminders: Vec<(Reminder, ReminderTarget)>,
-    pub(crate) sound: Option<QuotaSoundEvent>,
-    pub(crate) pushes: Vec<PushDispatch>,
-    pub(crate) persisted_changed: bool,
+pub struct AlertBatch {
+    pub reminders: Vec<(Reminder, ReminderTarget)>,
+    pub sound: Option<QuotaSoundEvent>,
+    pub pushes: Vec<PushDispatch>,
+    pub persisted_changed: bool,
 }
 
-pub(crate) fn load_quota_state(home: &Path) -> PersistedQuotaState {
+pub fn load_quota_state(home: &Path) -> PersistedQuotaState {
     fs::read_to_string(home.join(QUOTA_STATE_FILE))
         .ok()
         .and_then(|text| serde_json::from_str::<PersistedQuotaState>(text.trim_start_matches('\u{feff}')).ok())
         .unwrap_or_default()
 }
 
-pub(crate) fn save_quota_state(home: &Path, state: &PersistedQuotaState) -> Result<(), String> {
+pub fn save_quota_state(home: &Path, state: &PersistedQuotaState) -> Result<(), String> {
     fs::create_dir_all(home).map_err(|error| error.to_string())?;
     let bytes = serde_json::to_vec_pretty(state).map_err(|error| error.to_string())?;
-    crate::fs_write::replace_file(&home.join(QUOTA_STATE_FILE), &bytes).map_err(|error| error.to_string())
+    fuyu_base::fs_write::replace_file(&home.join(QUOTA_STATE_FILE), &bytes).map_err(|error| error.to_string())
 }
 
-pub(crate) fn load_window_subs(home: &Path) -> Vec<QuotaWindowSub> {
+pub fn load_window_subs(home: &Path) -> Vec<QuotaWindowSub> {
     let parsed = fs::read_to_string(home.join(QUOTA_SUBS_FILE))
         .ok()
         .and_then(|text| serde_json::from_str::<Vec<QuotaWindowSub>>(text.trim_start_matches('\u{feff}')).ok())
@@ -76,21 +74,21 @@ pub(crate) fn load_window_subs(home: &Path) -> Vec<QuotaWindowSub> {
     normalize_window_subs(parsed)
 }
 
-pub(crate) fn save_window_subs(home: &Path, subs: &[QuotaWindowSub]) -> Result<(), String> {
+pub fn save_window_subs(home: &Path, subs: &[QuotaWindowSub]) -> Result<(), String> {
     fs::create_dir_all(home).map_err(|error| error.to_string())?;
     let normalized = normalize_window_subs(subs.to_vec());
     let bytes = serde_json::to_vec_pretty(&normalized).map_err(|error| error.to_string())?;
-    crate::fs_write::replace_file(&home.join(QUOTA_SUBS_FILE), &bytes).map_err(|error| error.to_string())
+    fuyu_base::fs_write::replace_file(&home.join(QUOTA_SUBS_FILE), &bytes).map_err(|error| error.to_string())
 }
 
-pub(crate) struct UsageEvalContext<'a> {
-    pub(crate) bg: &'a BackgroundSettings,
-    pub(crate) reset_settings: &'a OfficialResetSettings,
-    pub(crate) push_settings: &'a AgentPushSettings,
-    pub(crate) locale: Locale,
+pub struct UsageEvalContext<'a> {
+    pub bg: &'a BackgroundSettings,
+    pub reset_settings: &'a OfficialResetSettings,
+    pub push_settings: &'a AgentPushSettings,
+    pub locale: Locale,
 }
 
-pub(crate) fn evaluate_usage_alerts(
+pub fn evaluate_usage_alerts(
     quota: &mut QuotaState,
     early: &mut EarlyResetState,
     persisted: &mut PersistedQuotaState,
@@ -190,7 +188,7 @@ pub(crate) fn evaluate_usage_alerts(
     batch
 }
 
-pub(crate) fn evaluate_official_reset_events(
+pub fn evaluate_official_reset_events(
     fresh_events: &[OfficialResetEvent],
     reset_settings: &OfficialResetSettings,
     hidden_providers: &[String],
@@ -225,7 +223,7 @@ pub(crate) fn evaluate_official_reset_events(
     batch
 }
 
-pub(crate) fn evaluate_due_window_subs(
+pub fn evaluate_due_window_subs(
     due: &[QuotaWindowSub],
     fetched: &HashMap<QuotaAgent, Option<AgentUsage>>,
     reset_settings: &OfficialResetSettings,
@@ -262,13 +260,13 @@ pub(crate) fn evaluate_due_window_subs(
     batch
 }
 
-pub(crate) fn is_agent_reminder_id(id: &str) -> bool {
+pub fn is_agent_reminder_id(id: &str) -> bool {
     id.starts_with(QUOTA_REMINDER_PREFIX)
         || id.starts_with(OFFICIAL_RESET_REMINDER_PREFIX)
         || id.starts_with(AUTO_HOOK_REMINDER_PREFIX)
 }
 
-pub(crate) fn resolve_reminder_action(
+pub fn resolve_reminder_action(
     targets: &mut HashMap<String, ReminderTarget>,
     id: &str,
     action: ReminderAction,

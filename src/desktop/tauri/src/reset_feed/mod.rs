@@ -13,10 +13,6 @@ pub async fn get_official_reset_feed(app: AppHandle) -> Result<ResetFeedSnapshot
     fuyu_kernel::reset_feed::load_snapshot(home).await
 }
 
-pub(crate) async fn check_in_background(home: &std::path::Path) -> Result<ResetFeedCheckResult, String> {
-    fuyu_kernel::reset_feed::check_in_home(home.to_path_buf(), false, build_client).await
-}
-
 #[tauri::command]
 pub async fn check_official_reset_feed(
     app: AppHandle,
