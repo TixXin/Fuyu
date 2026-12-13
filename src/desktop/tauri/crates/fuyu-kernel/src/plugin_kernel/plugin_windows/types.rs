@@ -4,76 +4,76 @@ use serde_json::{json, Value};
 use super::hit_test::{self, InteractiveRect};
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(test, ts(rename_all = "camelCase"))]
-pub(crate) struct PluginWindowOpenSpec {
+#[cfg_attr(feature = "ts-rs", ts(rename_all = "camelCase"))]
+pub struct PluginWindowOpenSpec {
     pub plugin_id: String,
     pub window_id: String,
     pub kind: String,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub layer: Option<String>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub title: Option<String>,
     pub width: f64,
     pub height: f64,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub x: Option<f64>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub y: Option<f64>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub always_on_top: Option<bool>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub above_fullscreen: Option<bool>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub non_activating: Option<bool>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub frameless: Option<bool>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub content_protected: Option<bool>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub opacity: Option<f64>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub display_id: Option<String>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub anchor: Option<String>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub interactive_rects: Option<Vec<InteractiveRect>>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub resizable: Option<bool>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub visible: Option<bool>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub click_through: Option<bool>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub focusable: Option<bool>,
     #[serde(default)]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub owner_widget_instance_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(test, ts(rename_all = "camelCase"))]
-pub(crate) struct PluginWindowInfo {
+#[cfg_attr(feature = "ts-rs", ts(rename_all = "camelCase"))]
+pub struct PluginWindowInfo {
     pub plugin_id: String,
     pub window_id: String,
     pub label: String,
@@ -93,10 +93,10 @@ pub(crate) struct PluginWindowInfo {
     pub content_protected: bool,
     pub opacity: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub display_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub anchor: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub interactive_rects: Vec<InteractiveRect>,
@@ -104,20 +104,20 @@ pub(crate) struct PluginWindowInfo {
     pub click_through: bool,
     pub focusable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional = nullable))]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub owner_widget_instance_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(test, ts(rename_all = "camelCase"))]
-pub(crate) struct PluginWindowList {
+#[cfg_attr(feature = "ts-rs", ts(rename_all = "camelCase"))]
+pub struct PluginWindowList {
     pub windows: Vec<PluginWindowInfo>,
 }
 
 #[derive(Debug, Clone)]
-pub(in crate::plugin_kernel) struct CreateWindow {
+pub struct CreateWindow {
     pub plugin_id: String,
     pub window_id: String,
     pub label: String,
@@ -144,7 +144,7 @@ pub(in crate::plugin_kernel) struct CreateWindow {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(in crate::plugin_kernel) struct WindowPatch {
+pub struct WindowPatch {
     pub title: Option<String>,
     pub layer: Option<String>,
     pub size: Option<(f64, f64)>,
@@ -174,7 +174,7 @@ pub(in crate::plugin_kernel) struct WindowPatch {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(in crate::plugin_kernel) struct ControlRequest {
+pub struct ControlRequest {
     pub plugin_id: String,
     pub window_id: Option<String>,
     pub action: String,
@@ -198,7 +198,7 @@ pub(in crate::plugin_kernel) struct ControlRequest {
     pub focusable: Option<bool>,
 }
 
-pub(in crate::plugin_kernel) trait WindowDriver: Send + Sync {
+pub trait WindowDriver: Send + Sync {
     fn exists(&self, label: &str) -> bool;
     fn create(&self, spec: &CreateWindow) -> Result<(), String>;
     fn update(&self, label: &str, patch: &WindowPatch) -> Result<(), String>;
@@ -209,7 +209,7 @@ pub(in crate::plugin_kernel) trait WindowDriver: Send + Sync {
 }
 
 impl WindowPatch {
-    pub(super) fn from_create(spec: &CreateWindow) -> Self {
+    pub fn from_create(spec: &CreateWindow) -> Self {
         Self {
             title: Some(spec.title.clone()),
             layer: Some(spec.layer.clone()),
@@ -241,7 +241,7 @@ impl WindowPatch {
     }
 }
 
-pub(in crate::plugin_kernel) fn closed_payload(plugin_id: &str, window_id: &str, label: &str) -> Value {
+pub fn closed_payload(plugin_id: &str, window_id: &str, label: &str) -> Value {
     json!({
         "pluginId": plugin_id,
         "windowId": window_id,
@@ -250,7 +250,7 @@ pub(in crate::plugin_kernel) fn closed_payload(plugin_id: &str, window_id: &str,
     })
 }
 
-pub(crate) fn encode_query_component(value: &str) -> String {
+pub fn encode_query_component(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for &byte in value.as_bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
@@ -262,7 +262,7 @@ pub(crate) fn encode_query_component(value: &str) -> String {
     out
 }
 
-pub(crate) fn window_url(plugin_id: &str, window_id: &str, kind: &str, title: &str) -> String {
+pub fn window_url(plugin_id: &str, window_id: &str, kind: &str, title: &str) -> String {
     format!(
         "index.html?window=plugin-window&plugin={}&windowId={}&kind={}&title={}",
         encode_query_component(plugin_id),
@@ -272,7 +272,7 @@ pub(crate) fn window_url(plugin_id: &str, window_id: &str, kind: &str, title: &s
     )
 }
 
-pub(in crate::plugin_kernel) fn window_url_with_options(
+pub fn window_url_with_options(
     plugin_id: &str,
     window_id: &str,
     kind: &str,

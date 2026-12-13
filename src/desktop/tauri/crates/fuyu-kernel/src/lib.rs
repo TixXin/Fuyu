@@ -30,6 +30,7 @@ pub mod qq_notifications;
 pub mod pets;
 pub mod phone_push;
 pub mod platform_support;
+pub mod plugin_kernel;
 pub mod recording;
 pub mod reminders;
 pub mod reset_feed;

@@ -1994,6 +1994,7 @@ dependencies = [
  "image",
  "keyring",
  "mdns-sd",
+ "plugin-base",
  "quick-xml",
  "rcgen",
  "reqwest",
