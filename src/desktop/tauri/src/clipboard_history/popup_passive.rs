@@ -10,10 +10,24 @@ use windows::Win32::Foundation::HWND;
 use crate::win32;
 
 const SHELL_FLYOUT_PROCESSES: &[&str] = &["startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe"];
+const INLINE_EDIT_CLASSES: &[&str] = &["edit", "richeditd2dpt"];
+const INLINE_RENAME_ANCESTORS: &[&str] = &["shelldll_defview", "syslistview32", "systreeview32"];
 const WATCH_POLL: Duration = Duration::from_millis(120);
 const FLYOUT_GAP: i32 = 12;
 
 type Rect = (i32, i32, i32, i32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PassiveMode {
+    ShellFlyout,
+    InlineRename(isize),
+}
+
+impl PassiveMode {
+    pub(super) fn moves_beside(self) -> bool {
+        matches!(self, Self::ShellFlyout)
+    }
+}
 
 static ALLOW_ACTIVATE: AtomicBool = AtomicBool::new(true);
 static PASSIVE_WINDOW: AtomicIsize = AtomicIsize::new(0);
@@ -23,13 +37,41 @@ fn is_shell_flyout_process(path: &str) -> bool {
     SHELL_FLYOUT_PROCESSES.contains(&name.as_str())
 }
 
+fn is_inline_rename_chain<S: AsRef<str>>(classes: &[S]) -> bool {
+    let Some(first) = classes.first() else {
+        return false;
+    };
+    let focused = first.as_ref().to_ascii_lowercase();
+    if !INLINE_EDIT_CLASSES.contains(&focused.as_str()) {
+        return false;
+    }
+    classes[1..].iter().any(|class| {
+        let name = class.as_ref().to_ascii_lowercase();
+        INLINE_RENAME_ANCESTORS.contains(&name.as_str())
+    })
+}
+
 fn handle(value: isize) -> HWND {
     HWND(value as *mut core::ffi::c_void)
 }
 
-pub(super) fn is_shell_flyout(window: isize) -> bool {
+fn is_shell_flyout(window: isize) -> bool {
     window != 0
         && win32::process::image_path(win32::process::window_process_id(handle(window))).is_some_and(|path| is_shell_flyout_process(&path))
+}
+
+fn is_inline_rename(window: isize) -> bool {
+    window != 0 && is_inline_rename_chain(&win32::window::focused_control_class_chain(handle(window)))
+}
+
+pub(super) fn detect(foreground: isize) -> Option<PassiveMode> {
+    if is_shell_flyout(foreground) {
+        Some(PassiveMode::ShellFlyout)
+    } else if is_inline_rename(foreground) {
+        Some(PassiveMode::InlineRename(foreground))
+    } else {
+        None
+    }
 }
 
 fn beside(flyout: Rect, (x, y): (i32, i32), (width, height): (i32, i32), area: Rect) -> (i32, i32) {
@@ -72,14 +114,14 @@ pub(super) fn active() -> bool {
     PASSIVE_WINDOW.load(Ordering::SeqCst) != 0
 }
 
-pub(super) fn show(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
+pub(super) fn show(app: &AppHandle, window: &WebviewWindow, mode: PassiveMode) -> Result<(), String> {
     let hwnd = window.hwnd().map_err(|error| error.to_string())?;
     ALLOW_ACTIVATE.store(false, Ordering::SeqCst);
     win32::window::set_no_activate(hwnd, true);
     win32::window::install_no_activate_guard(hwnd, &ALLOW_ACTIVATE);
     win32::window::show_without_activating(hwnd);
     PASSIVE_WINDOW.store(hwnd.0 as isize, Ordering::SeqCst);
-    watch(app.clone(), hwnd.0 as isize);
+    watch(app.clone(), hwnd.0 as isize, mode);
     Ok(())
 }
 
@@ -99,7 +141,7 @@ pub(super) fn take_focus(window: &WebviewWindow) {
     }
 }
 
-fn watch(app: AppHandle, window: isize) {
+fn watch(app: AppHandle, window: isize, mode: PassiveMode) {
     thread::spawn(move || loop {
         thread::sleep(WATCH_POLL);
         if PASSIVE_WINDOW.load(Ordering::SeqCst) != window {
@@ -110,7 +152,11 @@ fn watch(app: AppHandle, window: isize) {
             return;
         }
         let foreground = win32::window::foreground_window().0 as isize;
-        if foreground == window || is_shell_flyout(foreground) {
+        let stay_open = match mode {
+            PassiveMode::ShellFlyout => foreground == window || is_shell_flyout(foreground),
+            PassiveMode::InlineRename(target) => foreground == window || (foreground == target && is_inline_rename(target)),
+        };
+        if stay_open {
             continue;
         }
         let main = app.clone();
@@ -126,7 +172,7 @@ fn watch(app: AppHandle, window: isize) {
 
 #[cfg(test)]
 mod tests {
-    use super::{beside, is_shell_flyout_process};
+    use super::{beside, is_inline_rename_chain, is_shell_flyout_process, PassiveMode};
 
     const AREA: (i32, i32, i32, i32) = (0, 0, 1920, 1032);
 
@@ -156,5 +202,33 @@ mod tests {
         assert!(!is_shell_flyout_process(r"C:\Windows\explorer.exe"));
         assert!(!is_shell_flyout_process(r"C:\Program Files\Notepad++\notepad++.exe"));
         assert!(!is_shell_flyout_process(""));
+    }
+
+    #[test]
+    fn explorer_and_shell_inline_rename_chains_are_detected() {
+        assert!(is_inline_rename_chain(&[
+            "Edit",
+            "UIProperty",
+            "DirectUIHWND",
+            "SHELLDLL_DefView",
+            "ShellTabWindowClass",
+            "CabinetWClass",
+        ]));
+        assert!(is_inline_rename_chain(&["Edit", "SysListView32", "SHELLDLL_DefView", "WorkerW"]));
+        assert!(is_inline_rename_chain(&["Edit", "SysTreeView32", "NamespaceTreeControl", "CabinetWClass"]));
+        assert!(is_inline_rename_chain(&["Edit", "DirectUIHWND", "SHELLDLL_DefView", "#32770"]));
+        assert!(is_inline_rename_chain(&["RichEditD2DPT", "DirectUIHWND", "SHELLDLL_DefView", "CabinetWClass"]));
+    }
+
+    #[test]
+    fn ordinary_editors_and_explorer_chrome_bars_keep_normal_focus() {
+        assert!(!is_inline_rename_chain::<&str>(&[]));
+        assert!(!is_inline_rename_chain(&["Edit", "Address Band Root", "ReBarWindow32", "WorkerW", "CabinetWClass"]));
+        assert!(!is_inline_rename_chain(&["DirectUIHWND", "SearchEditBoxWrapperClass", "UniversalSearchBand", "CabinetWClass"]));
+        assert!(!is_inline_rename_chain(&["Edit", "Notepad"]));
+        assert!(!is_inline_rename_chain(&["RichEditD2DPT", "NotepadTextBox", "Notepad"]));
+        assert!(!is_inline_rename_chain(&["DirectUIHWND", "SHELLDLL_DefView", "CabinetWClass"]));
+        assert!(PassiveMode::ShellFlyout.moves_beside());
+        assert!(!PassiveMode::InlineRename(1).moves_beside());
     }
 }

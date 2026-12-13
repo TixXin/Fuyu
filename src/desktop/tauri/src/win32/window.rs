@@ -18,8 +18,8 @@ use windows::{
             Input::KeyboardAndMouse::{GetAsyncKeyState, IsWindowEnabled, VK_LBUTTON},
             Shell::{Shell_NotifyIconGetRect, NOTIFYICONIDENTIFIER},
             WindowsAndMessaging::{
-                AllowSetForegroundWindow, BringWindowToTop, CallWindowProcW, DefWindowProcW, EnumChildWindows, EnumWindows, FlashWindowEx, GetAncestor, IsGUIThread,
-                FLASHWINFO, FLASHW_ALL, FLASHW_STOP, FLASHW_TIMERNOFG, GA_ROOT, GetClassNameW, GetCursorPos,
+                AllowSetForegroundWindow, BringWindowToTop, CallWindowProcW, DefWindowProcW, EnumChildWindows, EnumWindows, FlashWindowEx, GetAncestor, GetGUIThreadInfo, IsGUIThread,
+                FLASHWINFO, FLASHW_ALL, FLASHW_STOP, FLASHW_TIMERNOFG, GA_PARENT, GA_ROOT, GUITHREADINFO, GetClassNameW, GetCursorPos,
                 GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
                 GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWLP_WNDPROC, IsIconic, IsWindowVisible, IsZoomed, MA_NOACTIVATE, SendMessageTimeoutW,
                 SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, GW_OWNER, SMTO_ABORTIFHUNG,
@@ -69,6 +69,40 @@ pub(crate) fn class_name(window: HWND) -> String {
     let mut class = [0u16; MAX_CLASS_NAME_UNITS];
     let length = unsafe { GetClassNameW(window, &mut class) } as usize;
     String::from_utf16_lossy(&class[..length])
+}
+
+pub(crate) fn focused_control_class_chain(window: HWND) -> Vec<String> {
+    if window.is_invalid() {
+        return Vec::new();
+    }
+    let thread_id = unsafe { GetWindowThreadProcessId(window, None) };
+    if thread_id == 0 {
+        return Vec::new();
+    }
+    let mut info = GUITHREADINFO {
+        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    if unsafe { GetGUIThreadInfo(thread_id, &mut info) }.is_err() || info.hwndFocus.is_invalid() {
+        return Vec::new();
+    }
+    let mut classes = Vec::new();
+    let mut current = info.hwndFocus;
+    for _ in 0..16 {
+        let name = class_name(current);
+        if !name.is_empty() {
+            classes.push(name);
+        }
+        if current == window {
+            break;
+        }
+        let parent = unsafe { GetAncestor(current, GA_PARENT) };
+        if parent.is_invalid() || parent == current {
+            break;
+        }
+        current = parent;
+    }
+    classes
 }
 
 pub(crate) fn has_owner(window: HWND) -> bool {
@@ -459,6 +493,7 @@ mod tests {
         assert!(!is_visible(HWND::default()));
         assert!(!is_maximized(HWND::default()));
         assert!(!notify_icon_exists(HWND::default(), 1));
+        assert!(focused_control_class_chain(HWND::default()).is_empty());
     }
 
     #[test]
