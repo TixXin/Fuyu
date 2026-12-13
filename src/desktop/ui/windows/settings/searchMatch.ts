@@ -7,12 +7,21 @@ const QUESTION_TAIL = /(?:在哪里|在哪|怎么办|怎么弄|怎么设置|吗|
 const ALIASES: readonly { says: readonly string[]; means: readonly string[] }[] = [
   { says: ["夜间模式", "夜间", "黑夜模式", "暗黑模式", "暗色模式", "暗色", "黑色模式", "日间模式", "白天模式"], means: ["深色", "浅色"] },
   { says: ["换肤", "皮肤", "换主题", "换颜色", "改颜色"], means: ["主题", "配色"] },
-  { says: ["关闭通知", "关通知", "关掉通知", "关闭提醒", "关掉提醒", "不要提醒", "别提醒", "静音", "太吵"], means: ["勿扰", "免打扰", "通知中心", "提示音"] },
+  { says: ["关闭通知", "关通知", "关掉通知", "关闭提醒", "关掉提醒", "不要提醒", "别提醒", "静音", "太吵", "不要弹出", "不要弹", "别弹", "老是弹出来", "老弹", "弹窗太多", "不想收到通知", "不想收通知"], means: ["勿扰", "免打扰", "通知中心", "提示音"] },
   { says: ["客服", "联系客服", "人工", "求助", "联系我们"], means: ["交流群", "反馈"] },
   { says: ["开机启动", "开机自启", "自启动", "自动启动", "开机"], means: ["登录时打开", "开机自启"] },
-  { says: ["岛太大", "岛太小", "变大", "变小", "放大", "缩小"], means: ["缩放", "大小", "尺寸"] },
+  { says: ["岛太大", "岛太小", "太大了", "太小了", "太大", "太小", "变大", "变小", "放大", "缩小"], means: ["缩放", "大小", "尺寸"] },
   { says: ["挡住", "挡视线", "碍事", "遮挡"], means: ["贴边", "鼠标穿透", "自动贴边"] },
-  { says: ["换位置", "移动", "挪动", "居中"], means: ["位置"] },
+  { says: ["换位置", "移动", "移动位置", "挪动", "挪位置", "居中"], means: ["位置"] },
+  { says: ["字太小", "字太大", "字号", "看不清", "大字", "文字大小"], means: ["字体"] },
+  { says: ["不见了", "岛不见了", "找不到岛", "消失了", "消失", "没显示"], means: ["贴边隐藏", "显示在"] },
+  { says: ["多显示器", "双屏", "副屏", "外接屏", "外接显示器", "第二块屏幕", "换屏幕"], means: ["显示在", "显示器"] },
+  { says: ["喝水", "站起来", "歇一会", "护眼"], means: ["休息提醒"] },
+  { says: ["闹钟", "定时", "倒计时"], means: ["计时器", "倒计时"] },
+  { says: ["英文", "中文", "切换语言", "改语言", "english", "chinese", "language"], means: ["界面语言"] },
+  { says: ["玩游戏", "打游戏", "看电影", "全屏"], means: ["游戏", "全屏"] },
+  { says: ["教程", "怎么用", "使用说明", "说明书", "新手"], means: ["新手引导"] },
+  { says: ["太慢", "太快", "动画慢", "反应慢"], means: ["动画速度", "停多久"] },
   { says: ["耗电", "费电", "卡顿", "很卡", "发热"], means: ["省电", "内存监控"] },
   { says: ["升级", "新版本"], means: ["更新"] },
   { says: ["换电脑", "搬家", "迁移"], means: ["备份", "恢复", "同步"] },
@@ -40,6 +49,23 @@ export function textHasWord(text: string, word: string) {
 
 export function aliasesOf(word: string): readonly string[] {
   return ALIASES.filter(({ says }) => says.includes(word)).flatMap(({ means }) => means);
+}
+
+export function knownWords(): string[] {
+  return [...ALIASES.flatMap(({ says }) => says), ...SYNONYMS.flat()];
+}
+
+export function wordsInside(sentence: string, vocabulary: Iterable<string>): string[] {
+  const whole = normalizeSearchText(sentence);
+  const candidates = [...new Set([...vocabulary].map(normalizeSearchText))]
+    .filter((word) => word.length >= 2 && word.length < whole.length && !LATIN.test(word) && whole.includes(word))
+    .sort((left, right) => right.length - left.length);
+  const taken: { word: string; at: number }[] = [];
+  for (const word of candidates) {
+    const at = whole.indexOf(word);
+    if (taken.every((other) => at + word.length <= other.at || at >= other.at + other.word.length)) taken.push({ word, at });
+  }
+  return taken.sort((left, right) => left.at - right.at).map(({ word }) => word);
 }
 
 const SYNONYMS: readonly (readonly string[])[] = [

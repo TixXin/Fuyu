@@ -5,9 +5,11 @@ import "./settingsCategorySlot.mjs";
 import { DEFAULT_SETTINGS_CATEGORY, FEATURE_PAGES, entryOf, entryPages, isCategoryAvailable, pagesOfFeaturesOff, searchCategories, settingsCategories, settingsCategoryFor, settingsGroups, sidebarItemOf, pagesUnderTab, parentOf, subPagesOf, tabLeadOf } from "../../../src/desktop/ui/windows/settings/categories.ts";
 import { categorySlot } from "../../../src/desktop/ui/windows/settings/slots/categorySlot.ts";
 import { keyText, shortcutLabel } from "../../../src/desktop/ui/lib/shortcut/shortcut.ts";
-import { isTitleHit, isWhatsNewQuery, normalizeSearchText, searchSettingsRows, searchWords, visibleSearchEntries } from "../../../src/desktop/ui/windows/settings/settingsSearch.ts";
+import { isTitleHit, isWhatsNewQuery, looserQueries, normalizeSearchText, pageScore, searchSettingsRows, searchWords, visibleSearchEntries } from "../../../src/desktop/ui/windows/settings/settingsSearch.ts";
 import { zhCN as CATEGORY_TEXT } from "../../../src/desktop/ui/i18n/sections/settings/categories.ts";
-import { applyAutoSince, buildWhatsNewIndex, latestReleaseTag, mergeStates, pairLocales } from "../../../scripts/build/settings-search-index.mjs";
+import { ROW_NEEDS } from "../../../src/desktop/ui/windows/settings/searchNeeds.ts";
+import { en as enSettings, zhCN as zhSettings } from "../../../src/desktop/ui/i18n/sections/settings/index.ts";
+import { applyAutoSince, buildWhatsNewIndex, latestReleaseTag, mergePlatforms, mergeStates, pairLocales } from "../../../scripts/build/settings-search-index.mjs";
 
 const SETTINGS_CATEGORIES = settingsCategories();
 const SETTINGS_GROUPS = settingsGroups();
@@ -292,8 +294,8 @@ test("AI services leads the last group, stays when translation or AI Agent is of
 test("Mac-only hover haptic settings are visible in macOS search and hidden on Windows (G3)", () => {
   const entries = [
     row("behavior", { group: "开合动画", title: "动画速度" }, { group: "Open and close", title: "Animation speed" }),
-    row("behavior", { group: "开合动画", title: "鼠标进岛时触控板轻震" }, { group: "Open and close", title: "Trackpad haptic on island hover" }),
-    row("behavior", { group: "开合动画", title: "震动强度" }, { group: "Open and close", title: "Haptic strength" }),
+    { ...row("behavior", { group: "开合动画", title: "鼠标进岛时触控板轻震" }, { group: "Open and close", title: "Trackpad haptic on island hover" }), os: "mac" },
+    { ...row("behavior", { group: "开合动画", title: "震动强度" }, { group: "Open and close", title: "Haptic strength" }), os: "mac" },
   ];
   const macTitles = new Set(visibleSearchEntries(entries, { mac: true, topInset: false }).map((entry) => entry["zh-CN"].title));
   const winTitles = new Set(visibleSearchEntries(entries, { mac: false, topInset: true }).map((entry) => entry["zh-CN"].title));
@@ -303,4 +305,40 @@ test("Mac-only hover haptic settings are visible in macOS search and hidden on W
   assert.ok(winTitles.has("动画速度"));
   assert.ok(!winTitles.has("鼠标进岛时触控板轻震"));
   assert.ok(!winTitles.has("震动强度"));
+});
+
+test("On a Mac, search shows the Mac name of a row, still finds it by its Windows name, and leaves out Windows-only rows", () => {
+  const entries = JSON.parse(readFileSync("src/desktop/ui/windows/settings/searchIndex.json", "utf8")).entries;
+  const titles = (query, mac) => searchSettingsRows(query, visibleSearchEntries(entries, { mac, topInset: false }), "zh-CN", LOCALES, () => "").map((hit) => hit.text.title);
+  assert.ok(titles("登录时打开", true).includes("登录时打开"));
+  assert.ok(titles("开机自启动", true).includes("登录时打开"));
+  assert.ok(titles("开机自启动", false).includes("开机自启动"));
+  assert.ok(!titles("win+v", true).some((title) => title.includes("Win+V")));
+  assert.ok(titles("win+v", false).some((title) => title.includes("Win+V")));
+});
+
+test("mergePlatforms marks rows one system lacks and keeps the Mac name next to the Windows one", () => {
+  const entry = (title) => row("general", { group: "", title }, { group: "", title });
+  const names = [{ page: "general", from: { "zh-CN": "托盘", en: "托盘" }, to: { "zh-CN": "菜单栏", en: "菜单栏" } }];
+  const merged = mergePlatforms([entry("语言"), entry("托盘"), entry("仅 Windows")], [entry("语言"), entry("菜单栏"), entry("仅 Mac")], names);
+  assert.deepEqual(merged.map((item) => [item["zh-CN"].title, item.os, item.mac?.en]), [["语言", undefined, undefined], ["托盘", undefined, "菜单栏"], ["仅 Windows", "windows", undefined], ["仅 Mac", "mac", undefined]]);
+});
+
+test("Pages come back by how well their name fits, and a sentence falls back to the words it contains", () => {
+  const page = (name, keywords) => ({ name, entry: "", group: "", keywords });
+  assert.ok(pageScore(page("通知中心", "提醒 静音"), "静音") > pageScore(page("跨设备同步", "同步 云盘"), "静音"));
+  assert.ok(pageScore(page("跨设备同步", "云盘"), "同步") > pageScore(page("通用", "同步"), "同步"));
+  assert.deepEqual(looserQueries("截图保存在哪里", "截图 保存 截图快捷键"), ["截图 保存", "截图", "保存"]);
+  assert.deepEqual(looserQueries("zzqxjv", "截图"), []);
+  assert.deepEqual(looserQueries("不存在的设置", "截图 设置"), []);
+});
+
+test("Every dependent row and the row it waits for exist in the search index, in both languages", () => {
+  const entries = JSON.parse(readFileSync("src/desktop/ui/windows/settings/searchIndex.json", "utf8")).entries;
+  for (const [locale, text] of [["zh-CN", zhSettings], ["en", enSettings]]) {
+    const known = new Set(entries.map((entry) => `${entry.page}/${entry[locale].title}`));
+    for (const need of ROW_NEEDS) {
+      for (const title of [...need.rows(text), need.parent(text)]) assert.ok(known.has(`${need.page}/${title}`), `${need.page}/${title} (${locale})`);
+    }
+  }
 });

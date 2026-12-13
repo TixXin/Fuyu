@@ -21,8 +21,9 @@ import { pageLabel, pageTitle as resolvePageTitle } from "./island-first/pageTit
 import { searchSettingsRows } from "./island-first/search";
 import { pageWidthOf } from "./pageWidth";
 import { getCachedSearchEntries, loadSearchEntries } from "./searchEntries";
-import type { SettingsSearchEntry } from "./settingsSearch";
+import { visibleSearchEntries, type SettingsSearchEntry } from "./settingsSearch";
 import type { FeatureSwitches } from "./useFeatureSwitches";
+import { useIslandTopInset } from "./useIslandTopInset";
 import type { SettingsWhatsNewView } from "./useSettingsWhatsNew";
 
 const BUILTIN_BY_ID = new Map(BUILTIN_CATEGORIES.map((item) => [item.id, item]));
@@ -67,6 +68,7 @@ export function useSettingsLayoutProps({
   const searchUsedRef = useRef(false);
   const pinyin = usePinyin(searchUsed);
 
+  const topInset = useIslandTopInset(searchUsed);
   useEffect(() => {
     if (searchEntries) return;
     let cancelled = false;
@@ -124,7 +126,7 @@ export function useSettingsLayoutProps({
         queueMicrotask(() => setSearchUsed(true));
       }
       if (!searchEntries) return [];
-      const visible = searchEntries.filter((entry) => available(entry.page));
+      const visible = visibleSearchEntries(searchEntries, { mac: isMacOS, topInset }).filter((entry) => available(entry.page));
       return searchSettingsRows(query, visible, locale, LOCALE_CODES, pinyin).map((hit) => ({
         page: hit.page,
         pageLabel: pageLabel(t.settings.categories, hit.page),
@@ -133,7 +135,7 @@ export function useSettingsLayoutProps({
         ...(hit.description ? { hint: hit.description } : {}),
       }));
     },
-    [available, locale, pinyin, searchEntries, t.settings.categories],
+    [available, locale, pinyin, searchEntries, topInset, t.settings.categories],
   );
 
   const pageTitle = useMemo(() => {

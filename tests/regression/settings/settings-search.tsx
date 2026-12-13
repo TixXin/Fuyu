@@ -7,6 +7,7 @@ import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/Setting
 import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
 import { unfoldSettingsSidebar } from "./unfoldSidebar";
 import { isSearchIndexLoaded } from "../../../src/desktop/ui/windows/settings/searchEntries";
+import { isMacOS } from "../../../src/desktop/ui/lib/platform";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import searchIndex from "../../../src/desktop/ui/windows/settings/searchIndex.json";
@@ -32,7 +33,7 @@ localStorage.setItem("fuyu-save-directory", "");
 localStorage.setItem("fuyu-qq-notification-access-requested", "true");
 if (query.get("state") === "on") {
   const allOn = Object.fromEntries(Object.entries(DEFAULT_SETTINGS).map(([key, value]) => [key, typeof value === "boolean" ? true : value]));
-  localStorage.setItem("fuyu-settings", JSON.stringify({ ...allOn, expandTrigger: "click", islandMotion: "pop", appearanceMode: "liquidGlass", glassColorSource: "custom", tuckStyle: "hidden", tuckHintColor: "custom" }));
+  localStorage.setItem("fuyu-settings", JSON.stringify({ ...allOn, expandTrigger: "click", islandMotion: "pop", appearanceMode: "liquidGlass", glassColorSource: "custom", tuckStyle: "hidden", tuckHintColor: "custom", ...(isMacOS ? { lyricsTaskbar: false, glassBackdrop: "wallpaper" } : {}) }));
   localStorage.setItem("fuyu-agent-push", JSON.stringify({ enabled: true }));
   localStorage.setItem("fuyu-voice-input", JSON.stringify({ enabled: true }));
   localStorage.setItem("fuyu-agent-approval", JSON.stringify({ onIsland: true, whenInFront: true }));
@@ -172,7 +173,7 @@ try {
     check(document.querySelector(".settings-sidebar__empty"), "Nothing found says so");
     await type("天气插件");
     await wait(200);
-    check(document.querySelector(".settings-sidebar__empty") && !document.querySelector("[data-market-hits]"), "With the plugin host not connected there is no market group, only the empty message");
+    check(document.querySelector(".settings-sidebar__hit[data-tab='pluginMarket']") && !document.querySelector("[data-market-hits]"), "With the plugin host not connected there is no market group, and the words it does know still lead to the plugin pages");
     await type("hide sessions");
     check(hits("agentSessions").includes("隐藏已退出的会话"), "English words find a setting in the Chinese interface, shown in Chinese");
     await type("顶部栏");

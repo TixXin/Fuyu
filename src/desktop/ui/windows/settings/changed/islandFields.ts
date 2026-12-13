@@ -72,7 +72,7 @@ export const PLACE_FIELDS: readonly SettingField[] = [
   toggle("showCollapsedText", "islandDisplay", (s) => s.layout.showCollapsedText),
   toggle("showTitle", "islandDisplay", (s) => s.layout.showTitle),
   toggle("collapsedOverflowMore", "islandDisplay", (s) => s.layout.collapsedOverflowMore),
-  amount("notchWingMax", "islandDisplay", (s) => s.layout.notchWingMax, pixels, { offIndex: true }),
+  amount("notchWingMax", "islandDisplay", (s) => s.layout.notchWingMax, pixels),
   other("notchRimIslandStyle", "islandDisplay", (s) => s.notch.rim, { also: NOTCH_RIM_SETTING_KEYS }),
   other("notchRingIslandStyle", "islandDisplay", (s) => s.notch.ring, { also: NOTCH_RING_SETTING_KEYS }),
 ];
@@ -102,8 +102,8 @@ export const MOTION_FIELDS: readonly SettingField[] = [
   choice("islandHover", "behavior", (s) => s.expand.hoverEffect, ({ expand }) => ({
     bounce: expand.hoverBounce, near: expand.hoverNear, subtle: expand.hoverSubtle, bold: expand.hoverBold, drop: expand.hoverDrop, touch: expand.hoverTouch, none: expand.hoverNone,
   })),
-  toggle("hoverHaptic", "behavior", (s) => s.expand.hoverHaptic, { offIndex: true }),
-  choice("hoverHapticStrength", "behavior", (s) => s.expand.hoverHapticStrength, (s) => ({ light: s.expand.hoverHapticLight, medium: s.expand.hoverHapticMedium, strong: s.expand.hoverHapticStrong }), { offIndex: true }),
+  toggle("hoverHaptic", "behavior", (s) => s.expand.hoverHaptic),
+  choice("hoverHapticStrength", "behavior", (s) => s.expand.hoverHapticStrength, (s) => ({ light: s.expand.hoverHapticLight, medium: s.expand.hoverHapticMedium, strong: s.expand.hoverHapticStrong })),
   choice("widgetEntrance", "behavior", (s) => s.expand.widgetEntrance, (s) => s.expand.widgetEntrances),
   toggle("widgetDataMotion", "behavior", (s) => s.expand.widgetData),
   toggle("noticePulse", "behavior", (s) => s.expand.noticePulse),

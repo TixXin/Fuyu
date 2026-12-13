@@ -10,6 +10,10 @@
       "en": {
         "group": "Startup and language",
         "title": "Launch at startup"
+      },
+      "mac": {
+        "zh-CN": "登录时打开",
+        "en": "Open at login"
       }
     },
     {
@@ -23,6 +27,10 @@
         "group": "Startup and language",
         "title": "Show icon in the system tray",
         "description": "While the icon is hidden, opening Fuyu again from the Start menu or a desktop shortcut brings up this page."
+      },
+      "mac": {
+        "zh-CN": "在菜单栏显示图标",
+        "en": "Show icon in the menu bar"
       }
     },
     {
@@ -36,6 +44,10 @@
         "group": "Startup and language",
         "title": "Tray card style",
         "description": "The card isn't available while the tray icon is hidden. The card that opens when you click the tray icon (left or right click)."
+      },
+      "mac": {
+        "zh-CN": "菜单栏卡片样式",
+        "en": "Menu bar card style"
       }
     },
     {
@@ -1438,6 +1450,10 @@
           "Over the top bar",
           "Below the top bar"
         ]
+      },
+      "mac": {
+        "zh-CN": "菜单栏",
+        "en": "Menu bar"
       }
     },
     {
@@ -1908,6 +1924,34 @@
         "group": "Text around the notch",
         "title": "Meeting"
       }
+    },
+    {
+      "page": "islandDisplay",
+      "zh-CN": {
+        "group": "显示内容",
+        "title": "刘海两侧最宽",
+        "description": "贴合刘海时每一侧最多占多宽。每侧至少放得下两项，放不下时自动变宽（最宽 170）；调宽能多放几个项目，也会盖住更多菜单栏。"
+      },
+      "en": {
+        "group": "Display",
+        "title": "Widest each side of the notch",
+        "description": "How wide each side may grow when the island sits around the notch. Each side always fits two items and widens for them if needed (up to 170); wider fits more items and covers more of the menu bar."
+      },
+      "os": "mac"
+    },
+    {
+      "page": "islandDisplay",
+      "zh-CN": {
+        "group": "刘海",
+        "title": "切换桌面时显示是第几个",
+        "description": "收起的岛在刘海下面多出一行，显示「桌面 2」约 1 秒。只有一个桌面、切到全屏程序时不显示。"
+      },
+      "en": {
+        "group": "Notch",
+        "title": "Show the desktop number on switch",
+        "description": "The collapsed island drops a row below the notch showing \"Desktop 2\" for about a second. Not shown with only one desktop or for a full-screen app."
+      },
+      "os": "mac"
     },
     {
       "page": "behavior",
@@ -3196,7 +3240,8 @@
         "group": "Everyday",
         "title": "Show the contact and message",
         "description": "Sets one accessibility byte inside the running WeChat from 0 to 1, so WeChat exposes its interface as it would to a screen reader: reminder cards then show the contact and message and open that chat. Memory only; done again after WeChat restarts and undone when turned off. WeChat does not support this, it costs WeChat some CPU and memory, and Tencent may treat it as unusual behaviour. Nothing can be read while WeChat is closed to the tray; minimized works."
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "messagesIm",
@@ -3272,7 +3317,8 @@
         "group": "More chat apps",
         "title": "TIM",
         "description": "TIM only uses its own popups and sends no Windows notifications, so Fuyu only sees the taskbar flash and shows 'New reminder'; TIM has no setting that changes this."
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "messagesIm",
@@ -3703,7 +3749,8 @@
         "group": "Shown on the island",
         "title": "Hide Windows native volume and brightness OSD",
         "description": "Hides the built-in Windows volume and brightness overlay so only the island appears when pressing hardware keys. Automatically restores the native overlay when turned off, on exit, or on next launch after a crash."
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "behaviorAlerts",
@@ -3843,7 +3890,8 @@
         "group": "Shown on the island",
         "title": "Keep alerting in password fields",
         "description": "Stay visible while another app's password box is focused and Caps Lock is on"
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "behaviorAlerts",
@@ -3856,7 +3904,8 @@
         "group": "Shown on the island",
         "title": "Also alert for Num Lock",
         "description": "Show the same brief flash when Num Lock is toggled"
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "behaviorAlerts",
@@ -3895,7 +3944,8 @@
         "group": "Clipboard",
         "title": "Open with Win+V",
         "description": "Win+V opens the island's clipboard instead of Windows' own clipboard history; turned off, Win+V goes back to Windows. Emoji, GIFs and symbols are still on Win+."
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "shortcuts",
@@ -4653,7 +4703,8 @@
         "group": "Taskbar",
         "title": "Show lyrics on the taskbar",
         "description": "Puts a lyrics strip in the free space of the Windows 11 taskbar: the cover, the current line and playback buttons. Click it to open the island's music page. When the island is docked to the taskbar too, the strip sits to its left."
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "music",
@@ -4674,7 +4725,8 @@
           "Lyrics only",
           "Song only"
         ]
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "music",
@@ -4693,7 +4745,8 @@
           "Hide",
           "Icon only"
         ]
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "music",
@@ -5105,7 +5158,8 @@
         "group": "Shortcuts",
         "title": "Open with Win+V",
         "description": "Win+V opens the island's clipboard instead of Windows' own clipboard history; turned off, Win+V goes back to Windows. Emoji, GIFs and symbols are still on Win+."
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "clipboard",
@@ -5426,6 +5480,20 @@
       "since": "0.3.16-beta.6"
     },
     {
+      "page": "clipboardHistory",
+      "zh-CN": {
+        "group": "隐私与过滤",
+        "title": "记录其他设备复制的内容",
+        "description": "iPhone、iPad 或另一台 Mac 经接力（通用剪贴板）传来的内容；来源显示为「其他设备」。"
+      },
+      "en": {
+        "group": "Privacy and filtering",
+        "title": "Record content copied on other devices",
+        "description": "Content from an iPhone, iPad or another Mac via Handoff (Universal Clipboard); its source shows as “Other device”."
+      },
+      "os": "mac"
+    },
+    {
       "page": "screenshot",
       "zh-CN": {
         "group": "截图时",
@@ -5623,6 +5691,7 @@
         "title": "Recognition languages",
         "description": "Text is read by Windows' own text recognition, in the languages Windows has installed."
       },
+      "os": "windows",
       "since": "0.3.16-beta.8"
     },
     {
@@ -5636,7 +5705,8 @@
         "group": "Shortcuts",
         "title": "Screenshot with PrintScreen",
         "description": "PrintScreen on its own opens Fuyu's screenshot instead of the Windows snipping tool. Alt+PrintScreen and other combinations are left alone."
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "screenshotRecord",
@@ -6707,6 +6777,42 @@
         "group": "Opening",
         "title": "Hover time before opening"
       }
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "开合动画",
+        "title": "鼠标进岛时触控板轻震",
+        "description": "鼠标从外面移进收起的岛时轻震一下；展开后在面板里移动不震，短时间内来回划过不连震"
+      },
+      "en": {
+        "group": "Open and close",
+        "title": "Trackpad haptic on island hover",
+        "description": "Gives a subtle trackpad tap when the pointer enters the collapsed island; ignored while expanded or during rapid back-and-forth passes"
+      },
+      "os": "mac"
+    },
+    {
+      "page": "behavior",
+      "zh-CN": {
+        "group": "开合动画",
+        "title": "震动强度",
+        "options": [
+          "轻",
+          "中",
+          "重"
+        ]
+      },
+      "en": {
+        "group": "Open and close",
+        "title": "Haptic strength",
+        "options": [
+          "Light",
+          "Medium",
+          "Strong"
+        ]
+      },
+      "os": "mac"
     },
     {
       "page": "behaviorTuck",

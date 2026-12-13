@@ -47,7 +47,7 @@ export function SettingsSidebar({
   const groups = settingsGroups(hidden && slotItems.length > 0 ? undefined : slotItems);
   const text = t.settings.categories;
   const [query, setQuery] = useState("");
-  const { searching, matches, hits, preload } = useSettingsSearch(query, { rows: Boolean(onRowOpen), groups, since: whatsNew?.searchSince, sincePages: whatsNew?.searchPages });
+  const { searching, matches, hits, used, loose, preload } = useSettingsSearch(query, { rows: Boolean(onRowOpen), groups, since: whatsNew?.searchSince, sincePages: whatsNew?.searchPages });
   const [folded, setFolded] = useState<ReadonlySet<SettingsGroup>>(() => new Set());
   const [touched, setTouched] = useState(false);
   const toggle = (group: SettingsGroup) => {
@@ -64,7 +64,7 @@ export function SettingsSidebar({
     listRef.current?.querySelector(".settings-sidebar__item--active")?.scrollIntoView({ block: "nearest" });
   }, [category, folded]);
   useSidebarFold(listRef, `${groups.map((row) => row.categories.join()).join("|")}/${[...folded].join()}/${category}`, !searching && !touched, foldMore);
-  const marketHits = useMarketSuggestions(query, matches.length + hits.length);
+  const marketHits = useMarketSuggestions(query, loose ? 0 : matches.length + hits.length);
   const openMarketHit = (plugin: SearchablePlugin) => {
     requestMarketView({ detail: plugin.name });
     onCategoryChange("pluginMarket");
@@ -86,7 +86,7 @@ export function SettingsSidebar({
     onCategoryChange(pages.find((page) => !hiddenSet.has(page)) ?? pages[0] ?? item);
   };
   const openBest = () => {
-    if (isTitleHit(hits[0], query)) openHit(hits[0]);
+    if (isTitleHit(hits[0], used)) openHit(hits[0]);
     else if (matches.length > 0) onCategoryChange(matches[0]);
     else if (hits.length > 0) openHit(hits[0]);
     else if (marketHits.length > 0) openMarketHit(marketHits[0]);

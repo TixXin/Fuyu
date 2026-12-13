@@ -12,7 +12,10 @@ export type SettingsOverviewText = {
     pages: string;
     more: (count: number) => string;
     featureOff: string;
+    needsOn: (title: string) => string;
+    needsChoice: (title: string, choice: string) => string;
     empty: string;
+    askGroup: string;
   };
   tone: string;
   toneHint: string;
@@ -60,7 +63,10 @@ export const zhCN: SettingsOverviewText = {
     pages: "页面",
     more: (count) => `还有 ${count} 条`,
     featureOff: "功能没开",
-    empty: "没找到，换个说法试试。",
+    needsOn: (title) => `先打开「${title}」`,
+    needsChoice: (title, choice) => `先把「${title}」选成「${choice}」`,
+    empty: "没找到。换个说法，或者从这些页面找：",
+    askGroup: "问问交流群",
   },
   tone: "深色或浅色",
   toneHint: "跟随系统时，系统切换深浅色，岛也跟着换。",
@@ -120,7 +126,10 @@ export const en: SettingsOverviewText = {
     pages: "Pages",
     more: (count) => `${count} more`,
     featureOff: "Feature is off",
-    empty: "Nothing found. Try another word.",
+    needsOn: (title) => `Turn on “${title}” first`,
+    needsChoice: (title, choice) => `Set “${title}” to “${choice}” first`,
+    empty: "Nothing found. Try another word, or start from one of these pages:",
+    askGroup: "Ask the community",
   },
   tone: "Dark or light",
   toneHint: "With System, the island switches when your system does.",

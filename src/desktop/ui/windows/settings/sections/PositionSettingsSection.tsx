@@ -123,7 +123,6 @@ export function PositionSettingsSection({
       {showTopBar && (
         <SettingsRow
           title={topBarTitle}
-          searchable={!isMacOS}
           since="off"
           control={
             <SettingsChoice<MenuBarPlacement>

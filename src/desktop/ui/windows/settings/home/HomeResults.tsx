@@ -8,6 +8,7 @@ import { fieldAt } from "../changed/settingFields";
 import { SettingLine } from "../changed/SettingLine";
 import type { SettingsCategory } from "../categories";
 import { pagePath } from "../pagePath";
+import { unmetNeed } from "../searchNeeds";
 import { MAX_HITS_PER_PAGE, type SettingsRowHit } from "../settingsSearch";
 
 const MAX_PAGES = 8;
@@ -24,6 +25,12 @@ export function HomeResults({ pages, hits, settings, onChange, onOpenPage, onOpe
   const text = s.overview.search;
   const { hidden } = useChangedSettingsValue();
   const [open, setOpen] = useState<ReadonlySet<SettingsCategory>>(new Set());
+  const noteFor = (page: SettingsCategory, title: string) => {
+    if (hidden.has(page)) return text.featureOff;
+    const need = unmetNeed(s, page, title, settings);
+    if (!need) return undefined;
+    return need.choice ? text.needsChoice(need.parent(s), need.choice(s)) : text.needsOn(need.parent(s));
+  };
   const groups = [...new Set(hits.map((hit) => hit.page))];
   return (
     <>
@@ -51,7 +58,7 @@ export function HomeResults({ pages, hits, settings, onChange, onOpenPage, onOpe
                 title={row.title}
                 detail={row.group}
                 field={fieldAt(s, page, row.title)}
-                note={hidden.has(page) ? text.featureOff : undefined}
+                note={noteFor(page, row.title)}
                 settings={settings}
                 onChange={onChange}
                 onLocate={() => onOpenRow(page, row.title)}

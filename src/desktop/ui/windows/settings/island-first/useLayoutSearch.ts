@@ -3,7 +3,9 @@ import { LOCALE_CODES, useLocale } from "../../../i18n";
 import { usePinyin } from "../../../lib/pinyin/usePinyin";
 import type { SettingsCategory } from "../categories";
 import { getCachedSearchEntries, loadSearchEntries } from "../searchEntries";
-import type { SettingsSearchEntry } from "../settingsSearch";
+import { isMacOS } from "../../../lib/platform";
+import { visibleSearchEntries, type SettingsSearchEntry } from "../settingsSearch";
+import { useIslandTopInset } from "../useIslandTopInset";
 import { searchSettingsRows } from "./search";
 
 export function useLayoutSearch(query: string, available: (page: SettingsCategory) => boolean) {
@@ -11,6 +13,7 @@ export function useLayoutSearch(query: string, available: (page: SettingsCategor
   const [entries, setEntries] = useState<SettingsSearchEntry[] | null>(getCachedSearchEntries);
   const searching = query.trim() !== "";
   const pinyin = usePinyin(searching);
+  const topInset = useIslandTopInset(searching);
   useEffect(() => {
     if (entries) return;
     let cancelled = false;
@@ -23,6 +26,6 @@ export function useLayoutSearch(query: string, available: (page: SettingsCategor
   }, [entries]);
   return useMemo(() => {
     if (!searching || !entries) return [];
-    return searchSettingsRows(query, entries.filter((entry) => available(entry.page)), locale, LOCALE_CODES, pinyin);
-  }, [searching, entries, query, locale, pinyin, available]);
+    return searchSettingsRows(query, visibleSearchEntries(entries, { mac: isMacOS, topInset }).filter((entry) => available(entry.page)), locale, LOCALE_CODES, pinyin);
+  }, [searching, entries, query, locale, pinyin, available, topInset]);
 }

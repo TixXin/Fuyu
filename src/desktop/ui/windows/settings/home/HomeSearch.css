@@ -118,9 +118,19 @@
 }
 
 .home-results__empty {
-  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-md);
   padding: 40px 0;
   color: var(--color-text-subtle);
   font-size: 13px;
   text-align: center;
+}
+
+.home-results__empty p {
+  margin: 0;
+}
+
+.home-results__empty .home-results__pages {
+  justify-content: center;
 }

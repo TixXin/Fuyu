@@ -5,6 +5,7 @@ import { PRIMARY_KEY } from "../../../lib/shortcut/shortcut";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { useChangedSettingsValue } from "../changed/changedContext";
 import type { SettingsCategory, SettingsLink } from "../categories";
+import { pagePath as pageLabel } from "../pagePath";
 import { requestMarketView } from "../pluginPageHandoff";
 import { SettingsMarketHits } from "../SettingsMarketHits";
 import { isTitleHit } from "../settingsSearch";
@@ -12,6 +13,8 @@ import { useMarketSuggestions } from "../useMarketSuggestions";
 import { useSettingsSearch } from "../useSettingsSearch";
 import { HomeResults } from "./HomeResults";
 import "./HomeSearch.css";
+
+const EMPTY_PAGES = ["theme", "islandLayout", "noticeCenter", "shortcuts", "general"] as const satisfies readonly SettingsCategory[];
 
 export function HomeSearch({ query, settings, onQueryChange, onChange, onOpenPage, onOpenRow }: {
   query: string;
@@ -25,16 +28,16 @@ export function HomeSearch({ query, settings, onQueryChange, onChange, onOpenPag
   const text = s.overview.search;
   const results = useRef<HTMLDivElement>(null);
   const { available } = useChangedSettingsValue();
-  const { searching, matches, hits, preload } = useSettingsSearch(query);
+  const { searching, matches, hits, used, loose, preload } = useSettingsSearch(query);
   const pages = searching ? matches.filter((page) => page !== "overview" && available(page)) : [];
   const rows = hits.filter((hit) => available(hit.page));
-  const plugins = useMarketSuggestions(query, pages.length + rows.length);
+  const plugins = useMarketSuggestions(query, loose ? 0 : pages.length + rows.length);
   const openPlugin = (name: string) => {
     requestMarketView({ detail: name });
     onOpenPage("pluginMarket");
   };
   const openBest = () => {
-    if (rows[0] && (isTitleHit(rows[0], query) || pages.length === 0)) onOpenRow(rows[0].page, rows[0].text.title);
+    if (rows[0] && (isTitleHit(rows[0], used) || pages.length === 0)) onOpenRow(rows[0].page, rows[0].text.title);
     else if (pages[0]) onOpenPage(pages[0]);
     else if (plugins[0]) openPlugin(plugins[0].name);
   };
@@ -83,7 +86,17 @@ export function HomeSearch({ query, settings, onQueryChange, onChange, onOpenPag
       {searching ? (
         <div className="home-results" ref={results}>
           <HomeResults key={query} pages={pages} hits={rows} settings={settings} onChange={onChange} onOpenPage={onOpenPage} onOpenRow={onOpenRow} />
-          {pages.length + rows.length + plugins.length === 0 ? <p className="home-results__empty" role="status">{text.empty}</p> : null}
+          {pages.length + rows.length + plugins.length === 0 ? (
+            <div className="home-results__empty">
+              <p role="status">{text.empty}</p>
+              <div className="home-results__pages">
+                {EMPTY_PAGES.filter(available).map((page) => (
+                  <button key={page} className="home-results__page" type="button" data-page={page} onClick={() => onOpenPage(page)}>{pageLabel(s.categories, page)}</button>
+                ))}
+                <button className="home-results__page" type="button" data-page="aboutHelp" onClick={() => onOpenPage("aboutHelp")}>{text.askGroup}</button>
+              </div>
+            </div>
+          ) : null}
           {plugins.length > 0 ? <SettingsMarketHits plugins={plugins} onOpen={(plugin) => openPlugin(plugin.name)} /> : null}
         </div>
       ) : null}

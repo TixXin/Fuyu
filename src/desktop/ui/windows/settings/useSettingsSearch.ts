@@ -6,7 +6,7 @@ import { entryOf, searchCategories, settingsGroups, sidebarItemOf, type Settings
 import { queryWantsPinyin } from "./marketSearch";
 import { getCachedSearchEntries, loadSearchEntries } from "./searchEntries";
 import { pinyinHasWord } from "./searchMatch";
-import { searchSettingsRows, searchWords, visibleSearchEntries, type SettingsRowHit, type SettingsSearchEntry } from "./settingsSearch";
+import { looserQueries, pageScore, searchSettingsRows, searchWords, visibleSearchEntries, type SettingsRowHit, type SettingsSearchEntry } from "./settingsSearch";
 import { useIslandTopInset } from "./useIslandTopInset";
 
 const NO_ENTRIES: SettingsSearchEntry[] = [];
@@ -41,18 +41,35 @@ export function useSettingsSearch(query: string, { rows = true, groups = setting
   }, [preload, searching]);
 
   const label = (page: SettingsCategory) => (entryOf(page) ? text.tabs[page as TabbedCategory] : text[page]);
-  const describe = (page: SettingsCategory) => {
+  const textOf = (page: SettingsCategory) => {
     const group = groups.find((other) => other.categories.includes(sidebarItemOf(page)))?.label;
     const entry = entryOf(page);
-    return `${text[page]} ${entry ? `${text.tabs[page as TabbedCategory]} ${text.entries[entry]}` : ""} ${group ? text.groups[group] : ""} ${text.keywords[page]}`;
+    return { name: entry ? `${label(page)} ${text[page]}` : text[page], entry: entry ? text.entries[entry] : "", group: group ? text.groups[group] : "", keywords: text.keywords[page] };
   };
-  const words = searchWords(query);
-  const byText = searchCategories(query, describe);
-  const matches = searching && pinyin
-    ? searchCategories("", describe).filter((page) => byText.includes(page) || (locale === "zh-CN" && words.every((word) => pinyinHasWord(label(page), word, pinyin))))
-    : byText;
-  const hits: SettingsRowHit[] = rows && searching
-    ? searchSettingsRows(query, visibleSearchEntries(entries, { mac: isMacOS, topInset }), locale, LOCALE_CODES, describe, since, sincePages, pinyin)
-    : [];
-  return { searching, matches, hits, preload };
+  const describe = (page: SettingsCategory) => Object.values(textOf(page)).join(" ");
+  const visible = visibleSearchEntries(entries, { mac: isMacOS, topInset });
+  const run = (asked: string) => {
+    const words = searchWords(asked);
+    const byText = searchCategories(asked, describe);
+    const found = searching && pinyin
+      ? searchCategories("", describe).filter((page) => byText.includes(page) || (locale === "zh-CN" && words.every((word) => pinyinHasWord(label(page), word, pinyin))))
+      : byText;
+    const scores = new Map(found.map((page) => [page, pageScore({ ...textOf(page), name: label(page) }, asked)]));
+    const matches = searching ? [...found].sort((left, right) => scores.get(right)! - scores.get(left)!) : found;
+    const hits: SettingsRowHit[] = rows && searching
+      ? searchSettingsRows(asked, visible, locale, LOCALE_CODES, describe, since, sincePages, pinyin, label)
+      : [];
+    return { matches, hits, used: asked, loose: asked !== query };
+  };
+  let result = run(query);
+  if (searching && result.matches.length + result.hits.length === 0) {
+    const keywords = Object.values(text.keywords).join(" ");
+    for (const looser of looserQueries(query, keywords)) {
+      const next = run(looser);
+      if (next.matches.length + next.hits.length === 0) continue;
+      result = next;
+      break;
+    }
+  }
+  return { searching, ...result, preload };
 }
