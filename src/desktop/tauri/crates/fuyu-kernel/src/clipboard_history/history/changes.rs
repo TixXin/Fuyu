@@ -144,7 +144,7 @@ impl HistoryCore {
         if self.delete_generation.load(Ordering::SeqCst) != generation {
             return;
         }
-        let Ok(mut state) = self.state.lock() else { return };
+        let Ok(mut state) = self.lock() else { return };
         for (item, _) in std::mem::take(&mut state.recently_deleted) {
             remove_item_files(&item);
         }
@@ -235,7 +235,7 @@ impl HistoryCore {
     }
 
     pub fn remove_image_if_unused(&self, image: &ClipboardHistoryImage) {
-        let Ok(state) = self.state.lock() else { return };
+        let Ok(state) = self.lock() else { return };
         remove_unused(&state.items, image);
     }
 

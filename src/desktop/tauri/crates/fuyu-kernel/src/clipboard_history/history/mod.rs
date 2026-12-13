@@ -117,6 +117,7 @@ impl HistoryCore {
     }
 
     fn lock(&self) -> Result<MutexGuard<'_, HistoryState>, String> {
+        let _ = self.ensure_loaded();
         self.state.lock().map_err(|error| error.to_string())
     }
 

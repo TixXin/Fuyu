@@ -273,6 +273,21 @@ fn a_flushed_change_survives_a_reopen_and_an_unflushed_one_lands_after_the_debou
 }
 
 #[test]
+fn a_capture_that_comes_before_the_load_is_added_to_the_stored_history() {
+    let home = Home::new("early");
+    let (core, _) = home.open(LONG);
+    let stored = add(&core, "from last time");
+    core.shutdown();
+    let core = HistoryCore::new(core.env.clone(), Arc::new(Host), home.history_path(), home.0.join(IMAGE_DIRECTORY_NAME), LONG);
+    let early = add(&core, "copied right away");
+    assert!(core.is_loaded());
+    core.flush().expect("flush");
+    assert_eq!(ids(&core), [early.clone(), stored.clone()]);
+    assert_eq!(ids_on_disk(&home.history_path()), [early, stored]);
+    core.shutdown();
+}
+
+#[test]
 fn a_change_made_after_shutdown_is_still_written() {
     let home = Home::new("closed");
     let (core, _) = home.open(LONG);

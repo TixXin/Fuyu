@@ -169,13 +169,13 @@ impl HistoryCore {
     }
 
     pub fn image_path_for(&self, id: &str) -> Result<String, String> {
-        let state = self.state.lock().map_err(|_| "Clipboard history is unavailable.".to_string())?;
+        let state = self.lock().map_err(|_| "Clipboard history is unavailable.".to_string())?;
         let item = state.items.iter().find(|item| item.id == id).ok_or_else(|| "That clipboard entry is gone.".to_string())?;
         file_image::item_image_path(item).map(str::to_string).ok_or_else(|| "Not an image entry.".to_string())
     }
 
     pub fn drag_paths(&self, id: &str) -> Result<Vec<String>, String> {
-        let state = self.state.lock().map_err(|_| "Clipboard history is unavailable.".to_string())?;
+        let state = self.lock().map_err(|_| "Clipboard history is unavailable.".to_string())?;
         let item = state.items.iter().find(|item| item.id == id).ok_or_else(|| "That clipboard entry is gone.".to_string())?;
         let paths: Vec<String> = match (&item.image, &item.files) {
             (Some(image), _) => vec![image.original_path.clone()],
@@ -189,7 +189,7 @@ impl HistoryCore {
     }
 
     fn set_file_images(&self, found: Vec<(String, ClipboardFileImage)>) {
-        let Ok(mut state) = self.state.lock() else {
+        let Ok(mut state) = self.lock() else {
             return;
         };
         let mut changed = false;
@@ -211,7 +211,7 @@ impl HistoryCore {
             let Some(core) = me.upgrade() else {
                 return;
             };
-            let wanted: Vec<(String, String)> = match core.state.lock() {
+            let wanted: Vec<(String, String)> = match core.lock() {
                 Ok(state) => state
                     .items
                     .iter()
@@ -235,7 +235,7 @@ impl HistoryCore {
     }
 
     pub fn set_ocr_text(&self, id: &str, text: String) {
-        let Ok(mut state) = self.state.lock() else {
+        let Ok(mut state) = self.lock() else {
             return;
         };
         let Some(item) = state.items.iter_mut().find(|item| item.id == id) else {
@@ -249,7 +249,7 @@ impl HistoryCore {
     }
 
     pub fn set_ocr_text_for_image(&self, id: &str, path: &str, text: String) {
-        let Ok(mut state) = self.state.lock() else { return };
+        let Ok(mut state) = self.lock() else { return };
         let still_this_image = |item: &&mut ClipboardHistoryItem| item.id == id && item.image.as_ref().is_some_and(|image| image.original_path == path);
         let Some(item) = state.items.iter_mut().find(still_this_image) else { return };
         item.ocr_text = Some(text);
@@ -261,7 +261,7 @@ impl HistoryCore {
 
     pub fn mirror_enabled(&self, enabled: bool) {
         {
-            let Ok(mut state) = self.state.lock() else {
+            let Ok(mut state) = self.lock() else {
                 return;
             };
             if state.settings.enabled == enabled {
@@ -276,7 +276,7 @@ impl HistoryCore {
     }
 
     pub fn forget_cleared(&self, now: i64) {
-        let Ok(mut state) = self.state.lock() else {
+        let Ok(mut state) = self.lock() else {
             return;
         };
         let forget = state
@@ -297,7 +297,7 @@ impl HistoryCore {
     }
 
     pub fn expire_secrets(&self, now: i64) {
-        let Ok(mut state) = self.state.lock() else {
+        let Ok(mut state) = self.lock() else {
             return;
         };
         let minutes = state.settings.privacy.secret_expiry_minutes;

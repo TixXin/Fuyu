@@ -18,7 +18,7 @@ impl HistoryCore {
     pub fn export(&self, downloads: Option<PathBuf>) -> Result<String, UserError> {
         let _ = self.flush();
         let (items, snippets) = {
-            let state = self.state.lock().map_err(internal)?;
+            let state = self.lock().map_err(internal)?;
             (state.items.clone(), state.snippets.clone())
         };
         let items = items
@@ -50,7 +50,7 @@ impl HistoryCore {
             return Err(UserError::new("clipboard.importTooLarge", "The clipboard file is too large."));
         }
         let file = parse_export(content)?;
-        let mut seen: HashSet<String> = self.state.lock().map_err(internal)?.items.iter().map(|item| item.hash.clone()).collect();
+        let mut seen: HashSet<String> = self.lock().map_err(internal)?.items.iter().map(|item| item.hash.clone()).collect();
         let mut added = Vec::new();
         for ExportedEntry { mut item, image_png } in file.items {
             if seen.contains(&item.hash) {
@@ -71,7 +71,7 @@ impl HistoryCore {
             added.push(item);
         }
 
-        let mut state = self.state.lock().map_err(internal)?;
+        let mut state = self.lock().map_err(internal)?;
         let items = added.len();
         let mut snippets = 0;
         let state_ref = &mut *state;
