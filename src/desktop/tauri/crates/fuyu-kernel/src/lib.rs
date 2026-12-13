@@ -15,6 +15,7 @@ pub mod notification_diagnostics;
 pub mod ocr_language;
 pub mod outlet;
 pub mod phone_push;
+pub mod platform_support;
 pub mod reminders;
 pub mod runtime;
 pub mod settings;
