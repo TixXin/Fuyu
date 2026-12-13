@@ -11,6 +11,7 @@ pub mod clipboard_history;
 pub mod commands;
 pub mod computer_control;
 pub mod custom_fonts;
+pub mod dev_lane;
 pub mod device_events;
 pub mod events;
 pub mod foundation;

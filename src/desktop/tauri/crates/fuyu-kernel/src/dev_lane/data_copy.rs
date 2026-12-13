@@ -38,7 +38,7 @@ const PUSH_KEY: &str = "fuyu-agent-push";
 const RENAME_TRIES: u32 = 10;
 const RENAME_PAUSE: Duration = Duration::from_millis(200);
 
-pub(super) fn carried(name: &str) -> bool {
+pub fn carried(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     !(LEFT_OUT.contains(&name.as_str())
         || crate::sync::LOCAL_FILES.contains(&name.as_str())
@@ -61,7 +61,7 @@ fn quiet_mail(text: &str) -> Option<String> {
     Some(mail.to_string())
 }
 
-pub(super) fn quiet_settings(text: Option<&str>) -> String {
+pub fn quiet_settings(text: Option<&str>) -> String {
     let mut file = text
         .and_then(|text| serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok())
         .filter(|file| file.get("keys").is_some_and(Value::is_object))
@@ -115,7 +115,7 @@ fn set_aside(dir: &Path, stamp: u64) -> io::Result<()> {
     }
 }
 
-pub(super) fn copy(real: &Path, dev: &Path, webview: Option<&Path>, stamp: u64) -> io::Result<()> {
+pub fn copy(real: &Path, dev: &Path, webview: Option<&Path>, stamp: u64) -> io::Result<()> {
     let staged = beside(dev, ".copying");
     let result = (|| {
         remove_if_present(&staged)?;
