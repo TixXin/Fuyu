@@ -12,6 +12,9 @@ export function resolveClientIp(req, trustProxy) {
 
 export function sendJson(res, statusCode, body) {
   const payload = JSON.stringify(body);
+  if (statusCode === 413) {
+    res.setHeader('connection', 'close');
+  }
   res.writeHead(statusCode, {
     'content-type': 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(payload),
@@ -35,8 +38,9 @@ export function readJsonBody(req, maxBytes = MAX_HTTP_BODY_BYTES) {
     req.on('data', (chunk) => {
       total += chunk.length;
       if (total > maxBytes) {
+        req.removeAllListeners('data');
+        req.pause();
         finish({ ok: false, statusCode: 413, code: 'BODY_TOO_LARGE', message: 'request body too large' });
-        req.destroy();
         return;
       }
       chunks.push(chunk);

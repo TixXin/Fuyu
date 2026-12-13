@@ -1,8 +1,8 @@
 # `@fuyu/mobile-relay` — 浮屿手机远控无状态 E2EE 盲中继 / Stateless E2EE Blind Relay
 
-用于浮屿（Fuyu）手机端与桌面端（`@fuyu/mobile-bridge`）跨网段通信的**零依赖、纯内存、无状态密文盲中继**，提供开源 Docker Compose 一键自托管部署包（永久免费），并按需预留官方托管节点的会员鉴权、分层限流与 APNs/FCM 密文唤醒钩子（自托管模式默认全部关闭）。
+用于浮屿（Fuyu）手机端与桌面端（`@fuyu/mobile-bridge`）跨网段通信的**零依赖、纯内存、无状态密文盲中继**，提供开源 Docker Compose 一键自托管部署包（永久免费），并按需提供官方托管节点的会员鉴权、分层限流，以及可单独开关的 APNs / FCM 推送网关（自托管模式默认全部关闭）。
 
-A zero-dependency, pure in-memory, stateless WebSocket blind relay for Fuyu mobile remote control. Free forever to self-host with one Docker Compose command, with optional webhook hooks reserved for hosted membership auth, tiered rate limits, and opaque APNs/FCM wake pushes (all disabled by default in self-hosting).
+A zero-dependency, pure in-memory, stateless WebSocket blind relay for Fuyu mobile remote control. Free forever to self-host with one Docker Compose command, with optional hosted membership auth, tiered rate limits, and a separately switchable APNs / FCM push gateway (all off by default when self-hosting).
 
 ## 设计原则 / Design Guarantees
 
@@ -70,8 +70,9 @@ node packages/mobile-relay/src/cli.mjs
 | `FUYU_RELAY_ACCESS_CODE` | 空（关闭） | 自托管私有接入码（`timingSafeEqual` 恒定时间比对） |
 | `FUYU_RELAY_AUTH_WEBHOOK` | 空（关闭） | 官方/托管节点的会员令牌鉴权 Webhook（`POST`，请求体 `{ role, scope, token }`，响应 `{ allowed, tier?, limits? }`；失败默认 fail-closed） |
 | `FUYU_RELAY_AUTH_SECRET` | 空 | 调用鉴权 Webhook 时携带的 `Authorization: Bearer` 密钥 |
-| `FUYU_RELAY_PUSH_WEBHOOK` | 空（关闭） | APNs/FCM 密文唤醒通道 Webhook；未配置时 `POST /v1/wake` 返回 `404` |
-| `FUYU_RELAY_PUSH_SECRET` | 空 | 调用唤醒 Webhook 时携带的 `Authorization: Bearer` 密钥 |
+| `FUYU_PUSH_ENABLED` | `false` | 打开推送网关（`/v1/push/grant`、`/v1/wake`、`/v1/push/revoke`），关着时这三个入口回 `404`。见下文「推送网关」 |
+| `FUYU_RELAY_PUSH_WEBHOOK` | 空（关闭） | 可选：把验过的唤醒转给你自己的发送服务，代替内置的 APNs / FCM |
+| `FUYU_RELAY_PUSH_SECRET` | 空 | 调用上面那个 Webhook 时带的 `Authorization: Bearer` 密钥 |
 | `FUYU_RELAY_MAX_FRAME_BYTES` | `262144`（256 KiB） | 单帧/分片重组上限，超出回 `1009` 断开 |
 | `FUYU_RELAY_MAX_ROOMS` / `FUYU_RELAY_MAX_PEERS_PER_ROOM` | `1000` / `8` | 房间总数与单房间端点数上限（每房间最多 1 个活跃 `desktop`） |
 | `FUYU_RELAY_MAX_FRAMES_PER_WINDOW` / `FUYU_RELAY_MAX_BYTES_PER_WINDOW` | `600` / `4 MiB` | 滑动窗口内单端帧数与流量上限（可被鉴权 Webhook 按会员档位覆盖） |
@@ -101,20 +102,47 @@ node packages/mobile-relay/src/cli.mjs
 - **二进制密文帧**：WebSocket 二进制帧（`opcode 0x2`）原样盲广播给同房其他成员。
 - **应用层保活**：支持 `{ "type": "ping" }` ↔ `{ "type": "pong" }` 及 RFC 6455 控制帧心跳。
 
-### 3. 可选密文唤醒通道（`POST /v1/wake`）
+### 3. 推送网关（`/v1/push/*`、`/v1/wake`）
 
-仅在配置 `FUYU_RELAY_PUSH_WEBHOOK` 时启用。请求头携带 `X-Fuyu-Access-Code` / `Authorization: Bearer <token>`（若启用鉴权），请求体仅接受不透明字段：
+协议和威胁模型见 [mobile-push.md](../../docs/architecture/plugins/mobile-push.md)「服务端：登记、唤醒与网关」。要点：电脑拿手机的推送令牌换一张网关封好的「唤醒凭据」，之后每次唤醒都用只有这台电脑算得出的密钥签名；网关验过签名、时间戳、随机数和限流才发，通知只带固定文案和密文信封。
 
-```json
-{
-  "wakeToken": "<opaque push token>",
-  "platform": "apns | fcm | webpush",
-  "ciphertext": "<opaque base64 ciphertext, 16-4096 chars>",
-  "ttlSeconds": 300
-}
-```
+## 推送网关 / Push Gateway (APNs / FCM)
 
-中继不解析通知标题或正文，原样转发至推送网关并返回 `202 Accepted`。
+App 被系统杀掉时，电脑上来了审批，靠它让手机锁屏上有提醒。默认关闭，和中继其他部分互不影响；零运行时依赖（APNs 用 `node:http2` 加 `.p8` 签的 ES256 JWT，FCM 用 HTTP v1 加服务账号换的 OAuth 令牌）。
+
+When the app has been killed and an approval comes up on the computer, this is what puts a reminder on the phone's lock screen. It is off by default and independent of the rest of the relay, with no runtime dependencies (APNs over `node:http2` with an ES256 JWT signed by the `.p8` key, FCM over HTTP v1 with an OAuth token from a service account).
+
+### 自托管怎么配
+
+1. 生成凭据加密口令（至少 32 个字符），只放在服务器上：`openssl rand -base64 48`。换掉它会让所有手机的登记作废，手机下次连上电脑会自动重新登记。
+2. iOS：在苹果开发者网站建一把推送密钥（`.p8`），记下 Key ID 和 Team ID。把 `.p8` 放到服务器上只有中继进程能读的位置，用 `FUYU_APNS_KEY_PATH` 指过去（或把内容放进 `FUYU_APNS_KEY`）。`FUYU_APNS_TOPIC` 填 App 的 Bundle ID。沙盒和正式环境由手机登记时自己说明，网关分别发到苹果的两个地址，不用另配。
+3. 安卓（可选）：在 Firebase 控制台给项目建一个服务账号密钥（JSON），用 `FUYU_FCM_SERVICE_ACCOUNT_PATH` 指过去（或把内容放进 `FUYU_FCM_SERVICE_ACCOUNT`）；项目 id 默认取 JSON 里的 `project_id`，也可以用 `FUYU_FCM_PROJECT_ID` 指定。
+4. 在环境变量文件里设 `FUYU_PUSH_ENABLED=true` 和上面几项，重启容器。用 Docker 时把密钥文件以只读卷挂进容器，路径写容器里的路径。
+5. 电脑上打开浮屿「手机远控」设置，「推送网关」填这台中继的 `https://` 地址（和中继同一台机器时，中继的接入码会一起带上）。手机下次连上电脑就会登记推送。
+
+密钥和密钥路径只从环境变量读，网关不打印、不写盘、不回显；`/healthz` 只说开没开、开了哪几个通道。仓库里没有任何默认密钥或样例密钥。
+
+### How to self-host it
+
+1. Make a grant secret of at least 32 characters and keep it only on the server: `openssl rand -base64 48`. Changing it voids every phone's registration; phones register again the next time they connect to the computer.
+2. iOS: create an APNs auth key (`.p8`) on the Apple Developer site and note its Key ID and Team ID. Put the `.p8` where only the relay process can read it and point `FUYU_APNS_KEY_PATH` at it (or put its contents in `FUYU_APNS_KEY`). Set `FUYU_APNS_TOPIC` to the app's bundle id. Each phone says whether its token is sandbox or production when it registers, and the gateway picks Apple's matching host.
+3. Android (optional): create a service account key (JSON) for the Firebase project and point `FUYU_FCM_SERVICE_ACCOUNT_PATH` at it (or put its contents in `FUYU_FCM_SERVICE_ACCOUNT`). The project id comes from `project_id` in the JSON unless `FUYU_FCM_PROJECT_ID` is set.
+4. Set `FUYU_PUSH_ENABLED=true` and the values above in the environment file and restart. With Docker, mount the key files read-only and use the paths inside the container.
+5. On the computer, open Fuyu's Phone remote settings and enter this relay's `https://` address under Push gateway (when it is the same host as the relay, the relay access code goes along). Phones register for pushes the next time they connect.
+
+Keys and key paths are read only from environment variables; the gateway never prints, stores or echoes them, and `/healthz` only says whether push is on and which senders are set up. The repository ships no default or sample keys.
+
+| 环境变量 / Variable | 说明 / Meaning |
+|---|---|
+| `FUYU_PUSH_ENABLED` | `true` 打开网关 / turns the gateway on |
+| `FUYU_PUSH_GRANT_SECRET` | 凭据加密口令，≥ 32 字符，打开网关时必填 / grant sealing secret, required, 32+ characters |
+| `FUYU_PUSH_GRANT_TTL_DAYS` | 凭据有效天数，默认 30 / days a grant stays valid, default 30 |
+| `FUYU_APNS_KEY_PATH` 或 / or `FUYU_APNS_KEY` | `.p8` 文件路径或内容 / path to or contents of the `.p8` |
+| `FUYU_APNS_KEY_ID`、`FUYU_APNS_TEAM_ID`、`FUYU_APNS_TOPIC` | Key ID、Team ID、Bundle ID |
+| `FUYU_FCM_SERVICE_ACCOUNT_PATH` 或 / or `FUYU_FCM_SERVICE_ACCOUNT` | 服务账号 JSON 路径或内容 / service account JSON path or contents |
+| `FUYU_FCM_PROJECT_ID` | 可选，覆盖 JSON 里的项目 id / optional project id override |
+| `FUYU_PUSH_MAX_PER_DEVICE`、`FUYU_PUSH_MAX_PER_ROOM` | 每个窗口内每台手机、每台电脑最多发几条，默认 30、120 / pushes per window per phone and per computer, default 30 and 120 |
+| `FUYU_PUSH_MAX_GRANTS_PER_WINDOW`、`FUYU_RELAY_MAX_WAKE_PER_WINDOW` | 每个 IP 每个窗口最多登记、唤醒几次，默认 30、30 / grants and wakes per IP per window, default 30 and 30 |
 
 ## 测试 / Running Tests
 

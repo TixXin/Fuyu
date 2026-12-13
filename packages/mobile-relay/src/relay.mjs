@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { createAuthenticator } from './auth.mjs';
 import { loadConfig } from './config.mjs';
-import { extractBearerToken, readJsonBody, resolveClientIp, sendJson } from './http.mjs';
+import { resolveClientIp, sendJson } from './http.mjs';
 import {
   CLOSE_CODE,
   PROTOCOL_VERSION,
@@ -9,7 +9,7 @@ import {
   validateCipherEnvelope,
   validateJoinMessage,
 } from './protocol.mjs';
-import { createPushDispatcher, validateWakePayload } from './pushHook.mjs';
+import { createPushGateway } from './pushGateway.mjs';
 import { RateLimiter } from './rateLimit.mjs';
 import { RoomRegistry } from './rooms.mjs';
 import { OPCODE, rejectUpgrade, upgradeWebSocket } from './ws.mjs';
@@ -20,8 +20,8 @@ const FORBIDDEN_QUERY_PARAMS = ['roomId', 'room', 'token', 'authToken', 'accessC
 export function createRelayServer(options = {}) {
   const config = loadConfig(options.env ?? process.env, options.config ?? {});
   const authenticator = createAuthenticator(config, options.verifyAuth ?? null);
-  const pushDispatcher = createPushDispatcher(config, options.sendPush ?? null);
   const rateLimiter = new RateLimiter(config);
+  const push = createPushGateway({ config, env: options.env ?? process.env, authenticator, rateLimiter, origins: options.pushOrigins, fetchImpl: options.fetch ?? fetch, now: options.now });
   const rooms = new RoomRegistry(config, rateLimiter);
 
   const startedAt = Date.now();
@@ -38,7 +38,8 @@ export function createRelayServer(options = {}) {
       rooms: rooms.size,
       connections: connections.size,
       authMode: authenticator.mode,
-      pushEnabled: pushDispatcher.enabled,
+      pushEnabled: push.enabled,
+      push: push.status(),
     };
   }
 
@@ -99,57 +100,14 @@ export function createRelayServer(options = {}) {
     );
   }
 
-  async function handleWakeRequest(req, res) {
-    if (!pushDispatcher.enabled) {
-      sendJson(res, 404, { ok: false, code: 'PUSH_DISABLED' });
-      return;
-    }
-    const ip = resolveClientIp(req, config.trustProxy);
-    if (!rateLimiter.allowWake(ip)) {
-      sendJson(res, 429, { ok: false, code: 'RATE_LIMITED' });
-      return;
-    }
-
-    const accessCode = typeof req.headers['x-fuyu-access-code'] === 'string' ? req.headers['x-fuyu-access-code'] : '';
-    const authResult = await authenticator.verify({
-      role: 'desktop',
-      scope: 'wake',
-      accessCode,
-      authToken: extractBearerToken(req.headers.authorization),
-    });
-    if (!authResult.allowed) {
-      sendJson(res, authResult.statusCode, { ok: false, code: 'AUTH_FAILED', message: authResult.reason });
-      return;
-    }
-
-    const bodyResult = await readJsonBody(req);
-    if (!bodyResult.ok) {
-      sendJson(res, bodyResult.statusCode, { ok: false, code: bodyResult.code, message: bodyResult.message });
-      return;
-    }
-
-    const validated = validateWakePayload(bodyResult.value);
-    if (!validated.ok) {
-      sendJson(res, 400, { ok: false, code: validated.code, message: validated.message });
-      return;
-    }
-
-    const pushResult = await pushDispatcher.dispatch(validated.value, { tier: authResult.tier });
-    if (!pushResult.ok) {
-      sendJson(res, pushResult.statusCode, { ok: false, code: pushResult.code, message: pushResult.message });
-      return;
-    }
-    sendJson(res, 202, { ok: true });
-  }
-
   const server = createServer((req, res) => {
     const parsedUrl = new URL(req.url ?? '/', 'http://relay.local');
     if (req.method === 'GET' && parsedUrl.pathname === '/healthz') {
       sendJson(res, 200, getStats());
       return;
     }
-    if (req.method === 'POST' && parsedUrl.pathname === '/v1/wake') {
-      void handleWakeRequest(req, res);
+    if (req.method === 'POST' && push.handles(parsedUrl.pathname)) {
+      void push.handle(req, res, parsedUrl.pathname);
       return;
     }
     sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
@@ -316,6 +274,7 @@ export function createRelayServer(options = {}) {
   function close() {
     clearInterval(heartbeatTimer);
     rateLimiter.destroy();
+    push.close();
     for (const peer of connections) {
       if (peer.helloTimer) {
         clearTimeout(peer.helloTimer);

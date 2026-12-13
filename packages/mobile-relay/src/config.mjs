@@ -60,6 +60,11 @@ export function loadConfig(env = process.env, overrides = {}) {
     maxFramesPerWindow: parsePositiveInt(env.FUYU_RELAY_MAX_FRAMES_PER_WINDOW, 600, 1, 1_000_000),
     maxBytesPerWindow: parsePositiveInt(env.FUYU_RELAY_MAX_BYTES_PER_WINDOW, 4_194_304, 1024, 1_073_741_824),
     maxWakeRequestsPerWindow: parsePositiveInt(env.FUYU_RELAY_MAX_WAKE_PER_WINDOW, 30, 1, 100_000),
+    pushEnabled: parseBoolean(env.FUYU_PUSH_ENABLED, false),
+    pushGrantTtlDays: parsePositiveInt(env.FUYU_PUSH_GRANT_TTL_DAYS, 30, 1, 365),
+    maxPushGrantsPerWindow: parsePositiveInt(env.FUYU_PUSH_MAX_GRANTS_PER_WINDOW, 30, 1, 100_000),
+    maxPushPerDevicePerWindow: parsePositiveInt(env.FUYU_PUSH_MAX_PER_DEVICE, 30, 1, 100_000),
+    maxPushPerRoomPerWindow: parsePositiveInt(env.FUYU_PUSH_MAX_PER_ROOM, 120, 1, 1_000_000),
   };
 
   return Object.freeze({

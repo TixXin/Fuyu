@@ -1,0 +1,228 @@
+import { createHash } from 'node:crypto';
+import { APNS_ORIGINS, createApnsSender } from './apns.mjs';
+import { createFcmSender, FCM_ORIGIN } from './fcm.mjs';
+import { extractBearerToken, readJsonBody, resolveClientIp, sendJson } from './http.mjs';
+import { deriveGrantKey, isB64Url, macMatches, openGrant, ReplayGuard, revokeMessage, RevokedGrants, sealGrant, validateGrantRequest, wakeMessage } from './pushGrant.mjs';
+import { createWebhookSender } from './pushHook.mjs';
+import { loadPushSecrets } from './pushSecrets.mjs';
+import { SlidingWindowStore } from './rateLimit.mjs';
+
+export const ALERT_TEXT = Object.freeze({ zh: '电脑上有事等你处理', en: 'Something on your computer needs you' });
+const WAKE_KEYS = new Set(['grant', 'ts', 'nonce', 'kind', 'envelope', 'collapseId', 'ttlSeconds', 'mac']);
+const DESKTOP_ID = /^[A-Za-z0-9_-]{8,128}$/;
+const REVOKE_KEYS = new Set(['grant', 'ts', 'nonce', 'mac']);
+const ROUTES = new Set(['/v1/push/grant', '/v1/wake', '/v1/push/revoke']);
+
+function validEnvelope(envelope) {
+  if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope) || Object.keys(envelope).length !== 4) {
+    return false;
+  }
+  return envelope.v === 1 && typeof envelope.d === 'string' && DESKTOP_ID.test(envelope.d) && isB64Url(envelope.n, 16, 16) && isB64Url(envelope.c, 24, 3300);
+}
+
+function validateWake(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((key) => !WAKE_KEYS.has(key))) {
+    return null;
+  }
+  const { grant, ts, nonce, kind, envelope, collapseId, ttlSeconds, mac } = body;
+  if (typeof grant !== 'string' || !Number.isSafeInteger(ts) || !isB64Url(nonce, 16, 43) || !isB64Url(mac, 43, 43)) {
+    return null;
+  }
+  if ((kind !== 'alert' && kind !== 'update') || !validEnvelope(envelope)) {
+    return null;
+  }
+  if (collapseId !== undefined && !isB64Url(collapseId, 8, 64)) {
+    return null;
+  }
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > 86400) {
+    return null;
+  }
+  return { grant, ts, nonce, kind, envelope: { v: 1, d: envelope.d, n: envelope.n, c: envelope.c }, collapseId, ttlSeconds, mac };
+}
+
+function validateRevoke(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((key) => !REVOKE_KEYS.has(key))) {
+    return null;
+  }
+  const { grant, ts, nonce, mac } = body;
+  if (typeof grant !== 'string' || !Number.isSafeInteger(ts) || !isB64Url(nonce, 16, 43) || !isB64Url(mac, 43, 43)) {
+    return null;
+  }
+  return { grant, ts, nonce, mac };
+}
+
+function deviceKey(claims) {
+  return createHash('sha256').update(`${claims.p}\u0000${claims.t}`, 'utf8').digest('base64url');
+}
+
+export function createPushGateway({ config, env = process.env, authenticator, rateLimiter, origins = {}, fetchImpl = fetch, now = () => Date.now() }) {
+  if (!config.pushEnabled) {
+    return Object.freeze({ enabled: false, status: () => ({ enabled: false }), handles: (path) => ROUTES.has(path), handle: (req, res) => sendJson(res, 404, { ok: false, code: 'PUSH_DISABLED' }), close() {} });
+  }
+
+  const secrets = loadPushSecrets(env);
+  const grantKey = deriveGrantKey(secrets.grantSecret);
+  const webhook = config.pushWebhookUrl ? createWebhookSender({ url: config.pushWebhookUrl, secret: config.pushWebhookSecret, timeoutMs: config.pushTimeoutMs, fetchImpl }) : null;
+  const apns = secrets.apns ? createApnsSender({ ...secrets.apns, origins: { ...APNS_ORIGINS, ...(origins.apns ?? {}) }, now }) : null;
+  const fcm = secrets.fcm ? createFcmSender({ ...secrets.fcm, origin: origins.fcm ?? FCM_ORIGIN, tokenUri: origins.fcmToken ?? secrets.fcm.account.tokenUri, now, fetchImpl }) : null;
+  if (!apns && !fcm && !webhook) {
+    throw new Error('FUYU_PUSH_ENABLED is on but no APNs, FCM or webhook sender is configured');
+  }
+
+  const replay = new ReplayGuard();
+  const revoked = new RevokedGrants();
+  const ipGrants = new SlidingWindowStore(config.rateLimitWindowMs);
+  const devices = new SlidingWindowStore(config.rateLimitWindowMs);
+  const rooms = new SlidingWindowStore(config.rateLimitWindowMs);
+  const sweepTimer = setInterval(() => {
+    const at = now();
+    replay.sweep(at);
+    revoked.sweep(at);
+    ipGrants.sweep(at);
+    devices.sweep(at);
+    rooms.sweep(at);
+  }, Math.min(config.rateLimitWindowMs, 60_000));
+  sweepTimer.unref();
+
+  const retryAfter = Math.ceil(config.rateLimitWindowMs / 1000);
+  const senderFor = (platform) => (platform === 'apns' ? apns : platform === 'fcm' ? fcm : null) ?? webhook;
+
+  async function authorize(req, scope) {
+    const accessCode = typeof req.headers['x-fuyu-access-code'] === 'string' ? req.headers['x-fuyu-access-code'] : '';
+    return authenticator.verify({ role: 'desktop', scope, accessCode, authToken: extractBearerToken(req.headers.authorization) });
+  }
+
+  function openClaims(grant, at) {
+    const claims = openGrant(grantKey, grant);
+    if (!claims) {
+      return { error: 'GRANT_INVALID' };
+    }
+    if (claims.exp <= at) {
+      return { error: 'GRANT_EXPIRED' };
+    }
+    if (revoked.has(claims.id)) {
+      return { error: 'GRANT_REVOKED' };
+    }
+    return { claims };
+  }
+
+  async function handleGrant(res, body) {
+    const validated = validateGrantRequest(body);
+    if (!validated.ok) {
+      sendJson(res, 400, { ok: false, code: validated.code });
+      return;
+    }
+    if (!senderFor(validated.value.platform)) {
+      sendJson(res, 400, { ok: false, code: 'PLATFORM_DISABLED' });
+      return;
+    }
+    const { grant, claims } = sealGrant(grantKey, validated.value, config.pushGrantTtlDays * 86_400_000, now());
+    sendJson(res, 200, { ok: true, grant, expiresAt: claims.exp });
+  }
+
+  async function handleWake(res, body) {
+    const wake = validateWake(body);
+    if (!wake) {
+      sendJson(res, 400, { ok: false, code: 'INVALID_BODY' });
+      return;
+    }
+    const at = now();
+    const { claims, error } = openClaims(wake.grant, at);
+    if (error) {
+      sendJson(res, error === 'GRANT_REVOKED' ? 410 : 401, { ok: false, code: error });
+      return;
+    }
+    if (!macMatches(claims.w, wakeMessage(wake), wake.mac)) {
+      sendJson(res, 401, { ok: false, code: 'BAD_SIGNATURE' });
+      return;
+    }
+    const replayed = replay.check(claims.id, wake.nonce, wake.ts, at);
+    if (replayed) {
+      sendJson(res, replayed === 'BUSY' ? 503 : replayed === 'REPLAY' ? 409 : 401, { ok: false, code: replayed });
+      return;
+    }
+    if (!devices.consume(deviceKey(claims), 1, config.maxPushPerDevicePerWindow, at) || !rooms.consume(claims.r, 1, config.maxPushPerRoomPerWindow, at)) {
+      res.setHeader('retry-after', String(retryAfter));
+      sendJson(res, 429, { ok: false, code: 'RATE_LIMITED', retryAfter });
+      return;
+    }
+    const sender = senderFor(claims.p);
+    if (!sender) {
+      sendJson(res, 503, { ok: false, code: 'PLATFORM_DISABLED' });
+      return;
+    }
+    const message = { platform: claims.p, token: claims.t, environment: claims.e, kind: wake.kind, envelope: wake.envelope, collapseId: wake.collapseId, ttlSeconds: wake.ttlSeconds };
+    const result = await sender.send(message, ALERT_TEXT[claims.l] ?? ALERT_TEXT.en);
+    if (result.ok) {
+      sendJson(res, 202, { ok: true });
+    } else if (result.gone) {
+      revoked.add(claims, at);
+      sendJson(res, 410, { ok: false, code: 'TOKEN_GONE' });
+    } else {
+      sendJson(res, result.retryable ? 503 : 502, { ok: false, code: 'PUSH_FAILED', retryable: Boolean(result.retryable) });
+    }
+  }
+
+  async function handleRevoke(res, body) {
+    const request = validateRevoke(body);
+    if (!request) {
+      sendJson(res, 400, { ok: false, code: 'INVALID_BODY' });
+      return;
+    }
+    const at = now();
+    const { claims, error } = openClaims(request.grant, at);
+    if (error) {
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+    if (!macMatches(claims.w, revokeMessage(request), request.mac)) {
+      sendJson(res, 401, { ok: false, code: 'BAD_SIGNATURE' });
+      return;
+    }
+    const replayed = replay.check(claims.id, request.nonce, request.ts, at);
+    if (replayed && replayed !== 'REPLAY') {
+      sendJson(res, 401, { ok: false, code: replayed });
+      return;
+    }
+    revoked.add(claims, at);
+    sendJson(res, 200, { ok: true });
+  }
+
+  async function handle(req, res, pathname) {
+    const ip = resolveClientIp(req, config.trustProxy);
+    const allowed = pathname === '/v1/push/grant' ? ipGrants.consume(ip, 1, config.maxPushGrantsPerWindow, now()) : rateLimiter.allowWake(ip);
+    if (!allowed) {
+      res.setHeader('retry-after', String(retryAfter));
+      sendJson(res, 429, { ok: false, code: 'RATE_LIMITED', retryAfter });
+      return;
+    }
+    const auth = await authorize(req, pathname === '/v1/push/grant' ? 'push' : 'wake');
+    if (!auth.allowed) {
+      sendJson(res, auth.statusCode, { ok: false, code: 'AUTH_FAILED' });
+      return;
+    }
+    const body = await readJsonBody(req);
+    if (!body.ok) {
+      sendJson(res, body.statusCode, { ok: false, code: body.code });
+      return;
+    }
+    if (pathname === '/v1/push/grant') {
+      await handleGrant(res, body.value);
+    } else if (pathname === '/v1/wake') {
+      await handleWake(res, body.value);
+    } else {
+      await handleRevoke(res, body.value);
+    }
+  }
+
+  function close() {
+    clearInterval(sweepTimer);
+    replay.clear();
+    revoked.clear();
+    apns?.close();
+    fcm?.close();
+  }
+
+  const status = () => ({ enabled: true, apns: Boolean(apns), fcm: Boolean(fcm), webhook: Boolean(webhook) });
+  return Object.freeze({ enabled: true, status, handles: (path) => ROUTES.has(path), handle, close });
+}
