@@ -68,3 +68,5 @@ pub mod ui_language;
 pub mod uninstall_cleanup;
 pub mod translation;
 pub mod voice_input;
+
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
