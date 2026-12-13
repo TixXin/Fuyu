@@ -46,6 +46,7 @@ UTF-8 的 JSON，整段不超过 2400 字节（APNs 和 FCM 的整个消息上�
 | `body` | string，1–240 个字 | 是 | 通知正文 |
 | `open` | object | 否 | 点开去哪：`screen` 是 `approval`、`session` 或 `home`，另带 `provider`、`sessionId`、`approvalId` 里用得上的几个 |
 | `badge` | number | 否 | App 图标角标 |
+| `closes` | string | 否 | 只在 `kind` 为 `closed` 时带：要收回的那条通知的 `id`，见「已经处理掉的通知」 |
 
 不认识的字段忽略。要不要发某一类通知由电脑按手机的设置决定，服务器看不到类型，没法替它过滤。
 
@@ -84,6 +85,17 @@ FCM v1 只发数据消息，不带 `notification` 块（带了系统会自己弹
 防重放靠第 2、3 步加 AAD 里的两个 id：旧推送再发一遍会过期或撞编号，发给别的手机解不开。
 
 点开通知时，App 拿到的是 `{ "desktopId": "<d>", ...open }`：iOS 扩展放进 `userInfo.body`（`expo-notifications` 的 `content.data`），安卓打开 `fuyu:///push?desktopId=…&screen=…`。跳到哪一屏由 E113.19.7 决定。
+
+## 已经处理掉的通知
+
+审批在电脑上（或另一台手机上）处理掉以后，锁屏上那条不能还写着等你批准：
+
+- 电脑给每件事生成一个随机的 `apns-collapse-id`，和它的 `id` 一起记着。事情结束时用同一个 `apns-collapse-id` 再发一条：`kind` 是 `closed`，用新的 `id`，`closes` 写原来的 `id`，标题和正文写结果（例如「已在电脑上处理」），不带 `sound`，`apns-priority` 用 5。
+- iOS：系统按 `apns-collapse-id` 把锁屏上的旧通知换成新的，扩展照常解密，不用认识 `closed`。没法从服务器删掉一条通知，只能换；App 打开后自己清掉已结束的。
+- 安卓：收到 `closed` 时按 `closes` 取消那条通知，不弹新的。
+- 没发出过原来那条的，不发 `closed`。
+
+服务器因此能看出「这一条是前一条的更新、不用响铃」，看不出是什么事。它还能看到电脑 id（`d`）、推送令牌、时间和大小，这些写进隐私政策。
 
 ## 谁解密
 
