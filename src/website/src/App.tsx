@@ -10,11 +10,13 @@ import { AiPluginSkillSection } from "./components/AiPluginSkillSection";
 import { DownloadFooterSection } from "./components/DownloadFooterSection";
 import { PromoCinemaModal } from "./components/PromoCinemaModal";
 import { MacInstallModal } from "./components/MacInstallModal";
+import { PrivacyPage } from "./components/PrivacyPage";
 import type { JellyMood, JellyStyle, Lang } from "./data/siteData";
 import { useLiveSiteStats } from "./utils/liveStats";
 import {
   detectInitialLang,
   detectVisitorOs,
+  isPrivacyPath,
   persistLang,
   syncDocumentMeta,
 } from "./utils/sitePrefs";
@@ -24,6 +26,7 @@ import "./components/SectionsPlugins.css";
 import "./components/SectionsDownload.css";
 
 export function App() {
+  const [privacyView] = useState(isPrivacyPath);
   const [lang, setLang] = useState<Lang>(detectInitialLang);
   const [visitorOs] = useState(detectVisitorOs);
   const stats = useLiveSiteStats();
@@ -35,8 +38,8 @@ export function App() {
   const [macGuideOpen, setMacGuideOpen] = useState(false);
 
   useEffect(() => {
-    syncDocumentMeta(lang);
-  }, [lang]);
+    if (!privacyView) syncDocumentMeta(lang);
+  }, [lang, privacyView]);
 
   useEffect(() => {
     const syncHash = () => {
@@ -74,6 +77,15 @@ export function App() {
     setCinemaIndex(idx);
     setCinemaOpen(true);
   };
+
+  const handleChangeLang = (next: Lang) => {
+    persistLang(next);
+    setLang(next);
+  };
+
+  if (privacyView) {
+    return <PrivacyPage lang={lang} onChangeLang={handleChangeLang} />;
+  }
 
   const primaryDownloadUrl =
     visitorOs === "macos" ? stats.macDirectUrl : stats.winDirectUrl;
