@@ -1,5 +1,6 @@
 use fuyu_kernel::translation::ask::{conversation, readiness_with, Readiness};
 use fuyu_kernel::translation::engines::EngineSecret;
+use fuyu_kernel::runtime::DefaultHooks;
 use super::ask::ai_status;
 use super::{
     parse_translation_custom_address, parse_translation_shortcuts, parse_translation_target_is_island,
@@ -62,11 +63,11 @@ fn custom_target(endpoint: Url, secret: Option<&str>) -> Target {
 }
 
 fn ask(endpoint: Url, pieces: Option<&(dyn Fn(String) -> bool + Send + Sync)>) -> Result<Translated, UserError> {
-    tauri::async_runtime::block_on(request(&custom_target(endpoint, Some(SECRET)), instruction_and_text("Translate.", "hello"), Wait::Whole, pieces))
+    tauri::async_runtime::block_on(request(&DefaultHooks, &custom_target(endpoint, Some(SECRET)), instruction_and_text("Translate.", "hello"), Wait::Whole, pieces))
 }
 
 fn ask_without_secret(endpoint: Url) -> Result<Translated, UserError> {
-    tauri::async_runtime::block_on(request(&custom_target(endpoint, None), instruction_and_text("Translate.", "hello"), Wait::Whole, None))
+    tauri::async_runtime::block_on(request(&DefaultHooks, &custom_target(endpoint, None), instruction_and_text("Translate.", "hello"), Wait::Whole, None))
 }
 
 fn only_in_the_header(request: &str) {
@@ -133,7 +134,7 @@ fn a_conversation_goes_out_whole_and_streams_back_without_the_secret() {
         pieces.lock().unwrap().push(piece);
         true
     };
-    let answered = tauri::async_runtime::block_on(request(&custom_target(endpoint, Some(SECRET)), conversation(&turns, None).unwrap(), Wait::Conversation, Some(&keep))).unwrap();
+    let answered = tauri::async_runtime::block_on(request(&DefaultHooks, &custom_target(endpoint, Some(SECRET)), conversation(&turns, None).unwrap(), Wait::Conversation, Some(&keep))).unwrap();
     assert_eq!(answered.text, "三");
     assert_eq!(*pieces.lock().unwrap(), ["三"]);
     let wire = seen.recv().unwrap();
@@ -260,7 +261,6 @@ struct HostTestScope {
 impl HostTestScope {
     fn new(translation_settings: Option<Value>) -> Self {
         let guard = HOST_TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-        super::wire();
         secret_store::clear();
         address::save("").unwrap();
         let home = translation_settings.map(|value| {
@@ -381,19 +381,19 @@ fn the_host_cannot_choose_where_a_secret_goes_and_custom_uses_the_saved_address(
 #[test]
 fn readiness_says_whether_a_model_is_set_up_and_local_without_reaching_it() {
     let none = |_: &fuyu_kernel::translation::provider::Provider| Ok(None);
-    let local = readiness_with(Some("custom"), Some("http://127.0.0.1:11434/v1"), Some("qwen3:8b"), none).unwrap();
+    let local = readiness_with(Some("custom"), Some("http://127.0.0.1:11434/v1"), Some("qwen3:8b"), none, || Ok(None)).unwrap();
     assert_eq!(local, Readiness { engine: "custom", ready: true, local: true });
-    let remote = readiness_with(Some("custom"), Some("https://api.example.com/v1"), Some("m"), none).unwrap();
+    let remote = readiness_with(Some("custom"), Some("https://api.example.com/v1"), Some("m"), none, || Ok(None)).unwrap();
     assert_eq!(remote, Readiness { engine: "custom", ready: false, local: false });
-    let keyed = readiness_with(Some("custom"), Some("https://api.example.com/v1"), Some("m"), |_| Ok(Some(SECRET.into()))).unwrap();
+    let keyed = readiness_with(Some("custom"), Some("https://api.example.com/v1"), Some("m"), |_| Ok(Some(SECRET.into())), || Ok(None)).unwrap();
     assert_eq!(keyed, Readiness { engine: "custom", ready: true, local: false });
-    let builtin = readiness_with(Some("deepseek"), None, None, none).unwrap();
+    let builtin = readiness_with(Some("deepseek"), None, None, none, || Ok(None)).unwrap();
     assert_eq!(builtin, Readiness { engine: "deepseek", ready: false, local: false });
-    let modelless = readiness_with(Some("siliconflow"), None, Some(" "), |_| Ok(Some(SECRET.into()))).unwrap();
+    let modelless = readiness_with(Some("siliconflow"), None, Some(" "), |_| Ok(Some(SECRET.into())), || Ok(None)).unwrap();
     assert_eq!(modelless, Readiness { engine: "siliconflow", ready: false, local: false });
-    let broken = readiness_with(Some("custom"), Some("ftp://127.0.0.1/v1"), Some("m"), none).unwrap_err();
+    let broken = readiness_with(Some("custom"), Some("ftp://127.0.0.1/v1"), Some("m"), none, || Ok(None)).unwrap_err();
     assert_eq!(broken.code(), "translation.urlScheme");
-    assert_eq!(readiness_with(Some("nope"), None, None, none).unwrap_err().code(), "translation.provider");
+    assert_eq!(readiness_with(Some("nope"), None, None, none, || Ok(None)).unwrap_err().code(), "translation.provider");
 }
 
 #[test]
@@ -442,7 +442,7 @@ fn reasoning_effort_is_omitted_by_default_and_sent_only_for_valid_levels() {
     let (endpoint, seen) = engine("200 OK", "application/json", r#"{"choices":[{"message":{"content":"fast"},"finish_reason":"stop"}]}"#);
     let mut target = custom_target(endpoint, None);
     target.reasoning_effort = normalize_reasoning_effort(Some("none"));
-    let reply = tauri::async_runtime::block_on(request(&target, instruction_and_text("Translate.", "hello"), Wait::Whole, None)).unwrap();
+    let reply = tauri::async_runtime::block_on(request(&DefaultHooks, &target, instruction_and_text("Translate.", "hello"), Wait::Whole, None)).unwrap();
     assert_eq!(reply.text, "fast");
     let wire = seen.recv().unwrap();
     let sent: Value = serde_json::from_str(&wire[wire.find("\r\n\r\n").unwrap() + 4..]).unwrap();

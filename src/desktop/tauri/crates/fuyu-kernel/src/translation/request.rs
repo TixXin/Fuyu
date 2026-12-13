@@ -1,9 +1,12 @@
+use std::sync::Arc;
+
+use crate::runtime::KernelHooks;
 use reqwest::Url;
 use serde::Serialize;
 use std::time::Duration;
 
 use super::provider::{completions_url, find_provider, is_loopback_url, parse_completion, resolve_model, Provider};
-use super::{address, hooks, stream};
+use super::{address, stream};
 use fuyu_base::user_error::UserError;
 
 pub type Pieces<'a> = &'a (dyn Fn(String) -> bool + Send + Sync);
@@ -46,22 +49,24 @@ pub fn normalize_reasoning_effort(raw: Option<&str>) -> Option<String> {
     }
 }
 
-pub fn target(provider: Option<&str>, base_url: Option<&str>, model: Option<&str>, reasoning_effort: Option<&str>) -> Result<Target, UserError> {
-    target_with(provider, base_url, model, reasoning_effort, hooks::read_secret)
+pub fn target(hooks: &dyn KernelHooks, provider: Option<&str>, base_url: Option<&str>, model: Option<&str>, reasoning_effort: Option<&str>) -> Result<Target, UserError> {
+    target_with(provider, base_url, model, reasoning_effort, |provider| hooks.translation_secret(provider.id), || hooks.translation_address())
 }
 
 pub async fn target_async(
+    hooks: &Arc<dyn KernelHooks>,
     provider: Option<&str>,
     base_url: Option<&str>,
     model: Option<&str>,
     reasoning_effort: Option<&str>,
 ) -> Result<Target, UserError> {
+    let hooks = Arc::clone(hooks);
     let provider = provider.map(str::to_owned);
     let base_url = base_url.map(str::to_owned);
     let model = model.map(str::to_owned);
     let reasoning_effort = reasoning_effort.map(str::to_owned);
     tokio::task::spawn_blocking(move || {
-        target(provider.as_deref(), base_url.as_deref(), model.as_deref(), reasoning_effort.as_deref())
+        target(hooks.as_ref(), provider.as_deref(), base_url.as_deref(), model.as_deref(), reasoning_effort.as_deref())
     })
     .await
     .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
@@ -73,9 +78,10 @@ pub fn target_with(
     model: Option<&str>,
     reasoning_effort: Option<&str>,
     read: impl FnOnce(&Provider) -> Result<Option<String>, UserError>,
+    stored_address: impl FnOnce() -> Result<Option<String>, UserError>,
 ) -> Result<Target, UserError> {
     let provider = find_provider(provider)?;
-    let base_url = address::stored_or(provider, base_url, hooks::stored_address)?;
+    let base_url = address::stored_or(provider, base_url, stored_address)?;
     let endpoint = completions_url(provider, base_url.as_deref())?;
     let model = resolve_model(provider, model)?;
     let secret = resolve_secret(provider, &endpoint, read)?;
@@ -105,7 +111,9 @@ pub fn instruction_and_text(instruction: &str, text: &str) -> serde_json::Value 
     ])
 }
 
+#[expect(clippy::too_many_arguments, reason = "parameters map directly from the IPC and host entry points")]
 pub async fn complete(
+    hooks: &Arc<dyn KernelHooks>,
     instruction: &str,
     text: &str,
     provider: Option<&str>,
@@ -114,18 +122,18 @@ pub async fn complete(
     reasoning_effort: Option<&str>,
     on_chunk: Option<Pieces<'_>>,
 ) -> Result<Translated, UserError> {
-    let target = target_async(provider, base_url, model, reasoning_effort).await?;
-    request(&target, instruction_and_text(instruction, text), Wait::Whole, on_chunk).await
+    let target = target_async(hooks, provider, base_url, model, reasoning_effort).await?;
+    request(hooks.as_ref(), &target, instruction_and_text(instruction, text), Wait::Whole, on_chunk).await
 }
 
-pub async fn request(target: &Target, messages: serde_json::Value, wait: Wait, on_chunk: Option<Pieces<'_>>) -> Result<Translated, UserError> {
+pub async fn request(hooks: &dyn KernelHooks, target: &Target, messages: serde_json::Value, wait: Wait, on_chunk: Option<Pieces<'_>>) -> Result<Translated, UserError> {
     let provider = target.provider;
     let name = provider.name;
     let mut client = wait.client();
     if is_loopback_url(&target.endpoint) {
         client = client.no_proxy();
     } else {
-        client = hooks::apply_proxy(client)?;
+        client = hooks.apply_proxy(client)?;
     }
     let client = client
         .build()

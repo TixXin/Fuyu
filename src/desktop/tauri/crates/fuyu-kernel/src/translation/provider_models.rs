@@ -1,3 +1,6 @@
+use std::sync::Arc;
+
+use crate::runtime::KernelHooks;
 use reqwest::Url;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -5,7 +8,7 @@ use std::time::Duration;
 
 use super::provider::{find_provider, is_loopback_url, models_url, Provider};
 use super::request::resolve_secret;
-use super::{address, hooks};
+use super::address;
 use fuyu_base::user_error::UserError;
 
 const MAX_MODELS: usize = 300;
@@ -22,33 +25,36 @@ pub fn resolve_target(
     provider: Option<&str>,
     base_url: Option<&str>,
     read: impl FnOnce(&Provider) -> Result<Option<String>, UserError>,
+    stored_address: impl FnOnce() -> Result<Option<String>, UserError>,
 ) -> Result<ModelsTarget, UserError> {
     let provider = find_provider(provider)?;
-    let base_url = address::stored_or(provider, base_url, hooks::stored_address)?;
+    let base_url = address::stored_or(provider, base_url, stored_address)?;
     let endpoint = models_url(provider, base_url.as_deref())?;
     let secret = resolve_secret(provider, &endpoint, read)?;
     Ok(ModelsTarget { provider, endpoint, secret })
 }
 
 pub async fn list_provider_models(
+    hooks: &Arc<dyn KernelHooks>,
     provider: Option<String>,
     base_url: Option<String>,
 ) -> Result<Vec<String>, UserError> {
+    let lookup = Arc::clone(hooks);
     let target = tokio::task::spawn_blocking(move || {
-        resolve_target(provider.as_deref(), base_url.as_deref(), hooks::read_secret)
+        resolve_target(provider.as_deref(), base_url.as_deref(), |provider| lookup.translation_secret(provider.id), || lookup.translation_address())
     })
     .await
     .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
-    fetch_models(&target, LIST_TIMEOUT).await
+    fetch_models(hooks.as_ref(), &target, LIST_TIMEOUT).await
 }
 
-pub async fn fetch_models(target: &ModelsTarget, timeout: Duration) -> Result<Vec<String>, UserError> {
+pub async fn fetch_models(hooks: &dyn KernelHooks, target: &ModelsTarget, timeout: Duration) -> Result<Vec<String>, UserError> {
     let name = target.provider.name;
     let mut client = reqwest::Client::builder().timeout(timeout);
     if is_loopback_url(&target.endpoint) {
         client = client.no_proxy();
     } else {
-        client = hooks::apply_proxy(client)?;
+        client = hooks.apply_proxy(client)?;
     }
     let client = client
         .build()
@@ -154,17 +160,18 @@ mod tests {
             Some("custom"),
             Some(&format!("http://127.0.0.1:{port}/v1/chat/completions")),
             |_| Ok(Some("sk-test-token".into())),
+            || Ok(None),
         )
         .unwrap();
-        let models = tokio::runtime::Runtime::new().unwrap().block_on(fetch_models(&target, Duration::from_secs(5))).unwrap();
+        let models = tokio::runtime::Runtime::new().unwrap().block_on(fetch_models(&crate::runtime::DefaultHooks, &target, Duration::from_secs(5))).unwrap();
         assert_eq!(models, ["claude-3-7-sonnet", "gpt-4.1"]);
         let raw = req.lock().unwrap().to_ascii_lowercase();
         assert!(raw.starts_with("get /v1/models "), "{raw}");
         assert!(raw.contains("authorization: bearer sk-test-token"), "{raw}");
 
         let (err_port, _) = serve_once("401 Unauthorized", r#"{"error":"bad key"}"#);
-        let err_target = resolve_target(Some("custom"), Some(&format!("http://127.0.0.1:{err_port}/v1")), |_| Ok(None)).unwrap();
-        let err = tokio::runtime::Runtime::new().unwrap().block_on(fetch_models(&err_target, Duration::from_secs(5))).unwrap_err();
+        let err_target = resolve_target(Some("custom"), Some(&format!("http://127.0.0.1:{err_port}/v1")), |_| Ok(None), || Ok(None)).unwrap();
+        let err = tokio::runtime::Runtime::new().unwrap().block_on(fetch_models(&crate::runtime::DefaultHooks, &err_target, Duration::from_secs(5))).unwrap_err();
         assert_eq!(err.code(), "translation.status");
     }
 }

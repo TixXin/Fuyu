@@ -1,9 +1,11 @@
+use std::sync::Arc;
+
+use crate::runtime::KernelHooks;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::provider::{find_provider, is_loopback_url, Provider};
 use super::request::{request, target_async, target_with, Pieces, Wait};
-use super::hooks::has_secret;
 use super::saved_settings;
 use fuyu_base::user_error::UserError;
 
@@ -55,17 +57,19 @@ pub struct HostReadiness {
 
 const NOT_SET_UP: [&str; 4] = ["translation.noKey", "translation.noAddress", "translation.urlEmpty", "translation.noModel"];
 
-pub async fn ai_status(provider: Option<String>, base_url: Option<String>, model: Option<String>) -> Result<Readiness, UserError> {
-    tokio::task::spawn_blocking(move || readiness(provider.as_deref(), base_url.as_deref(), model.as_deref()))
+pub async fn ai_status(hooks: &Arc<dyn KernelHooks>, provider: Option<String>, base_url: Option<String>, model: Option<String>) -> Result<Readiness, UserError> {
+    let hooks = Arc::clone(hooks);
+    tokio::task::spawn_blocking(move || readiness(hooks.as_ref(), provider.as_deref(), base_url.as_deref(), model.as_deref()))
         .await
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
-pub async fn status_for_host(provider: Option<String>, model: Option<String>) -> Result<HostReadiness, UserError> {
+pub async fn status_for_host(hooks: &Arc<dyn KernelHooks>, provider: Option<String>, model: Option<String>) -> Result<HostReadiness, UserError> {
     let choice = saved_settings::read().resolve_for_host_purpose(saved_settings::AiPurpose::Ask, provider.as_deref(), model.as_deref());
     let provider = choice.provider;
     let model = choice.model;
-    let base = tokio::task::spawn_blocking(move || readiness(Some(&provider), None, model.as_deref()))
+    let hooks = Arc::clone(hooks);
+    let base = tokio::task::spawn_blocking(move || readiness(hooks.as_ref(), Some(&provider), None, model.as_deref()))
         .await
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
     Ok(HostReadiness {
@@ -76,10 +80,10 @@ pub async fn status_for_host(provider: Option<String>, model: Option<String>) ->
     })
 }
 
-pub fn readiness(provider: Option<&str>, base_url: Option<&str>, model: Option<&str>) -> Result<Readiness, UserError> {
+pub fn readiness(hooks: &dyn KernelHooks, provider: Option<&str>, base_url: Option<&str>, model: Option<&str>) -> Result<Readiness, UserError> {
     readiness_with(provider, base_url, model, |provider| {
-        Ok(has_secret(provider)?.then(|| "present".to_string()))
-    })
+        Ok(hooks.has_translation_secret(provider.id)?.then(|| "present".to_string()))
+    }, || hooks.translation_address())
 }
 
 pub fn readiness_with(
@@ -87,8 +91,9 @@ pub fn readiness_with(
     base_url: Option<&str>,
     model: Option<&str>,
     read: impl FnOnce(&Provider) -> Result<Option<String>, UserError>,
+    stored_address: impl FnOnce() -> Result<Option<String>, UserError>,
 ) -> Result<Readiness, UserError> {
-    match target_with(provider, base_url, model, None, read) {
+    match target_with(provider, base_url, model, None, read, stored_address) {
         Ok(target) => Ok(Readiness { engine: target.provider.id, ready: true, local: is_loopback_url(&target.endpoint) }),
         Err(error) if NOT_SET_UP.contains(&error.code()) => Ok(Readiness { engine: find_provider(provider)?.id, ready: false, local: false }),
         Err(error) => Err(error),
@@ -103,7 +108,9 @@ pub fn host_purpose(messages: &[AskMessage]) -> saved_settings::AiPurpose {
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "parameters map directly from the IPC and host entry points")]
 pub async fn ask(
+    hooks: &Arc<dyn KernelHooks>,
     messages: &[AskMessage],
     system: Option<&str>,
     provider: Option<&str>,
@@ -113,10 +120,10 @@ pub async fn ask(
     on_piece: Pieces<'_>,
 ) -> Result<Answer, UserError> {
     let conversation = conversation(messages, system)?;
-    let target = target_async(provider, base_url, model, reasoning_effort).await?;
+    let target = target_async(hooks, provider, base_url, model, reasoning_effort).await?;
     let local = is_loopback_url(&target.endpoint);
     let name = target.provider.name;
-    let answered = request(&target, conversation, Wait::Conversation, Some(on_piece)).await.map_err(|error| for_answers(error, name))?;
+    let answered = request(hooks.as_ref(), &target, conversation, Wait::Conversation, Some(on_piece)).await.map_err(|error| for_answers(error, name))?;
     Ok(Answer { text: answered.text, engine: answered.engine, local })
 }
 

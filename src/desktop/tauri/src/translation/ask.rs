@@ -10,12 +10,12 @@ use crate::user_error::UserError;
 
 #[tauri::command]
 pub async fn ai_status(provider: Option<String>, base_url: Option<String>, model: Option<String>) -> Result<Readiness, UserError> {
-    fuyu_kernel::translation::ask::ai_status(provider, base_url, model).await
+    fuyu_kernel::translation::ask::ai_status(super::hooks(), provider, base_url, model).await
 }
 
 #[host_service("translator.askStatus")]
 async fn status_for_host(provider: Option<String>, model: Option<String>) -> Result<HostReadiness, UserError> {
-    host_status(provider, model).await
+    host_status(super::hooks(), provider, model).await
 }
 
 #[tauri::command]
@@ -29,12 +29,12 @@ pub async fn ask_ai(
     on_chunk: Channel<String>,
 ) -> Result<Answer, UserError> {
     let send = |piece: String| on_chunk.send(piece).is_ok();
-    ask(&messages, system.as_deref(), provider.as_deref(), base_url.as_deref(), model.as_deref(), reasoning_effort.as_deref(), &send).await
+    ask(super::hooks(), &messages, system.as_deref(), provider.as_deref(), base_url.as_deref(), model.as_deref(), reasoning_effort.as_deref(), &send).await
 }
 
 #[host_service("translator.ask", timeout_ms = 300_000)]
 async fn ask_for_host(messages: Vec<AskMessage>, system: Option<String>, provider: Option<String>, model: Option<String>, call: &Call) -> Result<Answer, UserError> {
     let choice = saved_settings::read().resolve_for_host_purpose(host_purpose(&messages), provider.as_deref(), model.as_deref());
     let send = |piece: String| call.progress(json!({ "piece": piece }));
-    ask(&messages, system.as_deref(), Some(&choice.provider), None, choice.model.as_deref(), choice.reasoning_effort.as_deref(), &send).await
+    ask(super::hooks(), &messages, system.as_deref(), Some(&choice.provider), None, choice.model.as_deref(), choice.reasoning_effort.as_deref(), &send).await
 }

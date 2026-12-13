@@ -1,5 +1,6 @@
 use std::{path::PathBuf, sync::Arc};
 
+use fuyu_base::user_error::UserError;
 use serde_json::Value;
 
 use crate::{
@@ -11,6 +12,7 @@ use crate::{
     reminders::ReminderSink,
     settings::{Settings, SettingsHub, SettingsReader},
     settings_file::SyncedChange,
+    translation::commands::register as register_translation_commands,
     todos::{
         commands::register as register_todo_commands,
         service::{TodoConfig, TodoService},
@@ -31,6 +33,22 @@ pub trait KernelHooks: Send + Sync {
 
     fn shortcut_problem(&self) -> Option<&'static str> {
         None
+    }
+
+    fn apply_proxy(&self, client: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, UserError> {
+        Ok(client)
+    }
+
+    fn translation_secret(&self, _provider_id: &str) -> Result<Option<String>, UserError> {
+        Ok(None)
+    }
+
+    fn has_translation_secret(&self, _provider_id: &str) -> Result<bool, UserError> {
+        Ok(false)
+    }
+
+    fn translation_address(&self) -> Result<Option<String>, UserError> {
+        Ok(None)
     }
 }
 
@@ -121,6 +139,7 @@ impl Kernel {
         let mut commands = CommandTable::new();
         register_foundation_commands(&mut commands, Arc::clone(&foundation), Some(Arc::clone(&todos)))?;
         register_todo_commands(&mut commands, Arc::clone(&todos))?;
+        register_translation_commands(&mut commands, Arc::clone(&env.hooks))?;
         Ok(Self {
             env,
             foundation,

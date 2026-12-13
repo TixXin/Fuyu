@@ -1,3 +1,6 @@
+use std::sync::Arc;
+
+use crate::runtime::KernelHooks;
 use super::request::{complete, Pieces, Translated};
 use super::translate::MAX_CHARACTERS;
 use fuyu_base::user_error::UserError;
@@ -6,6 +9,7 @@ const MAX_PROMPT_CHARACTERS: usize = 2_000;
 
 #[expect(clippy::too_many_arguments, reason = "parameters map directly from the IPC and host entry points")]
 pub async fn rewrite(
+    hooks: &Arc<dyn KernelHooks>,
     text: String,
     task: String,
     prompt: Option<String>,
@@ -24,7 +28,7 @@ pub async fn rewrite(
     }
     let instruction = rewrite_instruction(&task, prompt.as_deref(), text)
         .ok_or_else(|| UserError::new("translation.direction", "Unsupported translation direction."))?;
-    complete(&instruction, text, provider.as_deref(), base_url.as_deref(), model.as_deref(), reasoning_effort.as_deref(), Some(on_piece)).await
+    complete(hooks, &instruction, text, provider.as_deref(), base_url.as_deref(), model.as_deref(), reasoning_effort.as_deref(), Some(on_piece)).await
 }
 
 pub fn rewrite_instruction(task: &str, prompt: Option<&str>, text: &str) -> Option<String> {

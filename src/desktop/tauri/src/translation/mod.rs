@@ -16,9 +16,9 @@ use crate::user_error::UserError;
 use crate::clipboard_history::{parse_shortcut_binding, ShortcutBinding};
 use arboard::Clipboard;
 use plugin_base::host_service;
+use fuyu_kernel::runtime::KernelHooks;
 use fuyu_kernel::translation::{
     engines::{engines_with, TranslatorEngines},
-    hooks,
     provider::{find_provider, Provider},
     request::Translated,
     saved_settings::{self, DefaultEngine},
@@ -27,7 +27,7 @@ use fuyu_kernel::translation::{
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
-        OnceLock,
+        Arc, OnceLock,
     },
     thread,
 };
@@ -50,7 +50,6 @@ static OPENS_IN_ISLAND: AtomicBool = AtomicBool::new(false);
 
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn init(app: &AppHandle) {
-    wire();
     saved_settings::set_home(crate::home_dir::fuyu_home(app.path()).ok());
     if APP.set(app.clone()).is_ok() {
         sync_from_settings(Some(app));
@@ -58,13 +57,29 @@ pub fn init(app: &AppHandle) {
     }
 }
 
-pub(crate) fn wire() {
-    hooks::install(hooks::Hooks {
-        apply_proxy: crate::system::proxy::apply_reqwest,
-        read_secret,
-        has_secret,
-        stored_address: address::read,
-    });
+pub(crate) struct ShellHooks;
+
+impl KernelHooks for ShellHooks {
+    fn apply_proxy(&self, client: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, UserError> {
+        crate::system::proxy::apply_reqwest(client)
+    }
+
+    fn translation_secret(&self, provider_id: &str) -> Result<Option<String>, UserError> {
+        read_secret(find_provider(Some(provider_id))?)
+    }
+
+    fn has_translation_secret(&self, provider_id: &str) -> Result<bool, UserError> {
+        has_secret(find_provider(Some(provider_id))?)
+    }
+
+    fn translation_address(&self) -> Result<Option<String>, UserError> {
+        address::read()
+    }
+}
+
+pub(crate) fn hooks() -> &'static Arc<dyn KernelHooks> {
+    static HOOKS: OnceLock<Arc<dyn KernelHooks>> = OnceLock::new();
+    HOOKS.get_or_init(|| Arc::new(ShellHooks))
 }
 
 fn capture_and_emit_selection() {
@@ -339,13 +354,13 @@ pub async fn translate_text(
     model: Option<String>,
     reasoning_effort: Option<String>,
 ) -> Result<String, UserError> {
-    translate(text, direction, provider, base_url, model, reasoning_effort).await.map(|translated| translated.text)
+    translate(hooks(), text, direction, provider, base_url, model, reasoning_effort).await.map(|translated| translated.text)
 }
 
 #[host_service("translator.translate", timeout_ms = 60_000)]
 async fn translate_for_host(text: String, direction: String, provider: Option<String>, model: Option<String>) -> Result<Translated, UserError> {
     let choice = saved_settings::read().resolve_for_host_purpose(saved_settings::AiPurpose::Translate, provider.as_deref(), model.as_deref());
-    translate(text, direction, Some(choice.provider), None, choice.model, choice.reasoning_effort).await
+    translate(hooks(), text, direction, Some(choice.provider), None, choice.model, choice.reasoning_effort).await
 }
 
 #[derive(Clone)]

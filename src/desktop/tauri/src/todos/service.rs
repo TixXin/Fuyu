@@ -66,6 +66,22 @@ impl KernelHooks for ShellHooks {
     fn shortcut_problem(&self) -> Option<&'static str> {
         super::shortcut::problem()
     }
+
+    fn apply_proxy(&self, client: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, crate::user_error::UserError> {
+        crate::translation::ShellHooks.apply_proxy(client)
+    }
+
+    fn translation_secret(&self, provider_id: &str) -> Result<Option<String>, crate::user_error::UserError> {
+        crate::translation::ShellHooks.translation_secret(provider_id)
+    }
+
+    fn has_translation_secret(&self, provider_id: &str) -> Result<bool, crate::user_error::UserError> {
+        crate::translation::ShellHooks.has_translation_secret(provider_id)
+    }
+
+    fn translation_address(&self) -> Result<Option<String>, crate::user_error::UserError> {
+        crate::translation::ShellHooks.translation_address()
+    }
 }
 
 fn kernel_instance() -> Result<&'static Kernel, String> {

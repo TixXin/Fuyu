@@ -21,12 +21,12 @@ pub async fn rewrite_text(
         let _ = on_chunk.send(piece);
         true
     };
-    rewrite(text, task, prompt, provider, base_url, model, reasoning_effort, &send).await.map(|translated| translated.text)
+    rewrite(super::hooks(), text, task, prompt, provider, base_url, model, reasoning_effort, &send).await.map(|translated| translated.text)
 }
 
 #[host_service("translator.rewrite", timeout_ms = 120_000)]
 async fn rewrite_for_host(text: String, task: String, prompt: Option<String>, provider: Option<String>, model: Option<String>, call: &Call) -> Result<Translated, UserError> {
     let choice = saved_settings::read().resolve_for_host_purpose(saved_settings::AiPurpose::Ask, provider.as_deref(), model.as_deref());
     let send = |piece: String| call.progress(json!({ "piece": piece }));
-    rewrite(text, task, prompt, Some(choice.provider), None, choice.model, choice.reasoning_effort, &send).await
+    rewrite(super::hooks(), text, task, prompt, Some(choice.provider), None, choice.model, choice.reasoning_effort, &send).await
 }
