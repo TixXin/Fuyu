@@ -1,4 +1,6 @@
-import { approvalOf, baseSessions, baseTodos, localDay, longTranscript, manySessions, richTranscript, shortTranscript } from "./data.mjs";
+import { baseSessions, baseTodos, localDay, longTranscript, manySessions, richTranscript, shortTranscript } from "./data.mjs";
+import { approvalOf, approvalsOf } from "./approvals.mjs";
+import { toolOutput } from "./live.mjs";
 import { createSurfaces } from "./surfaces.mjs";
 
 const OLD_MISSING = ["appearance.get", "control.interrupt", "transcript.toolOutput", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke"];
@@ -14,6 +16,7 @@ export function createState(scenario, name) {
 export function resetScenario(state, scenario) {
   const now = Date.now();
   state.scenario = scenario;
+  state.outputMode = "short";
   state.slowMs = scenario === "slow" ? 4000 : 0;
   state.failing.clear();
   state.revoked.clear();
@@ -24,9 +27,9 @@ export function resetScenario(state, scenario) {
 }
 
 export function addApproval(state, kind) {
-  const item = approvalOf(kind, state.nextApproval++, Date.now());
-  state.approvals.push({ ...item, receivedAt: Date.now() });
-  return item;
+  const items = approvalsOf(kind, () => state.nextApproval++, Date.now());
+  state.approvals.push(...items);
+  return items;
 }
 
 function sessionsOf(state) {
@@ -56,16 +59,23 @@ function transcriptOf(state, sessionId) {
   return list;
 }
 
-export function appendMessage(state, sessionId, text, role = "assistant") {
+export const lastSeqOf = (state, sessionId) => transcriptOf(state, sessionId).at(-1)?.seq ?? 0;
+
+export function appendMessage(state, sessionId, text, role = "assistant", id) {
+  return appendBlocks(state, sessionId, role, [{ kind: "text", text }], id);
+}
+
+export function appendBlocks(state, sessionId, role, blocks, id) {
   const list = transcriptOf(state, sessionId);
-  const seq = (list.at(-1)?.seq ?? 0) + 1;
-  const message = { id: `a-${sessionId}-${seq}`, seq, role, blocks: [{ kind: "text", text }], timestamp: Date.now() };
+  const seq = lastSeqOf(state, sessionId) + 1;
+  const message = { id: id ?? `a-${sessionId}-${seq}`, seq, role, blocks, timestamp: Date.now() };
   list.push(message);
   return message;
 }
 
-function tail(state, { sessionId, limit = 80, cursor }) {
+function tail(state, { sessionId, limit: asked = 50, cursor }) {
   const list = transcriptOf(state, sessionId);
+  const limit = Math.min(200, Math.max(1, asked));
   if (cursor === undefined) {
     const messages = list.slice(-limit);
     return { messages, nextCursor: messages.length ? String(messages.at(-1).seq) : null, hasMore: list.length > messages.length };
@@ -87,7 +97,7 @@ export function createHandlers(state, events) {
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
     "appearance.get": () => ({ jellyfishStyle: "vector" }),
     "transcript.tail": (params) => tail(state, params),
-    "transcript.toolOutput": (params) => ({ ...params, found: true, output: "完整输出（假数据）\n".repeat(200), totalBytes: 4000, truncated: false }),
+    "transcript.toolOutput": (params) => toolOutput(state.outputMode, params),
     "transcript.subscribe": () => ({ watching: true }),
     "transcript.unsubscribe": () => ({ watching: false }),
     "control.capabilities": () => ({ canSendPrompt: !denied(), needsUnlock: false, canInterrupt: true, channel: "claude-cli", canSwitchEffort: true, effortOptions: ["low", "medium", "high"], permissionModes: ["default", "acceptEdits", "plan"] }),

@@ -8,8 +8,10 @@ import { parseArgs } from "node:util";
 import { connectDesktopRelay, createIdentity, DesktopGateway, encodePairing, loadIdentity, toBase64Url, randomBytes } from "../../packages/mobile-client/src/index.mjs";
 import { lanAddresses, startAnnouncer, startDirectServer } from "../../packages/mobile-client/src/node/index.mjs";
 import { createRelayServer } from "../../packages/mobile-relay/src/relay.mjs";
+import { APPROVAL_KINDS } from "./fake-desktop/approvals.mjs";
 import { SCENARIOS } from "./fake-desktop/data.mjs";
-import { addApproval, appendMessage, createHandlers, createState, resetScenario } from "./fake-desktop/handlers.mjs";
+import { addApproval, appendBlocks, appendMessage, createHandlers, createState, lastSeqOf, resetScenario } from "./fake-desktop/handlers.mjs";
+import { OUTPUT_MODES, runStream, STREAM_ENDINGS } from "./fake-desktop/live.mjs";
 
 const HELP = `假电脑：给手机 App 走查和验收用。
 启动  node scripts/mobile/fake-desktop.mjs [场景] [--port 47899] [--control 47898] [--relay-port 8787] [--lan] [--announce] [--state <文件>]
@@ -19,9 +21,13 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   pair [--sim <模拟器名>]     生成配对码（2 分钟内有效，带 --sim 直接放进模拟器剪贴板）
   pair-request <accept|reject|hang>  手机从“找到电脑”点连接时怎么回应
   scenario <场景>            换场景（手机会收到刷新事件）
-  approve [command|danger|edit|question]  来一条新审批
+  approve [种类]              来一条新审批（pair 是同一会话连着两条）
+                            ${APPROVAL_KINDS.join(" | ")}
   close-approval            电脑上处理掉最早一条
   append <sessionId> <文字>   往会话里追加一条回复
+  output <${OUTPUT_MODES.join("|")}>   之后「看完整输出」拿到什么
+  stream [sessionId] [${STREAM_ENDINGS.join("|")}]  边写边显示一条回复（默认 s-run，drop 是中途断线）
+  tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
   slow <毫秒>                每个请求都拖这么久，0 关掉
   fail <方法> [错误码] | off   指定方法报错
   drop | down | up           断开后立刻恢复 / 停掉 / 恢复直连口
@@ -156,10 +162,38 @@ const commands = {
     return `场景 ${name}`;
   },
   approve: (kind = "command") => {
-    const item = addApproval(state, kind);
-    void gateway.emit("approvals.arrived", item);
+    if (!APPROVAL_KINDS.includes(kind)) return `没有这种审批：${kind}（${APPROVAL_KINDS.join(" | ")}）`;
+    const items = addApproval(state, kind);
+    for (const item of items) void gateway.emit("approvals.arrived", item);
     void gateway.emit("agents.changed", { approvals: true });
-    return `新审批 #${item.id} ${item.toolName}`;
+    return `新审批 ${items.map((item) => `#${item.id} ${item.toolName}`).join("、")}`;
+  },
+  output: (mode) => {
+    if (!OUTPUT_MODES.includes(mode)) return `没有这种输出：${mode}（${OUTPUT_MODES.join(" | ")}）`;
+    state.outputMode = mode;
+    return `完整输出 ${mode}`;
+  },
+  stream: (sessionId = "s-run", ending = "done") => {
+    if (!STREAM_ENDINGS.includes(ending)) return `没有这种结束方式：${ending}（${STREAM_ENDINGS.join(" | ")}）`;
+    void runStream({
+      ending,
+      supported: state.scenario !== "old",
+      baseSeq: lastSeqOf(state, sessionId),
+      emit: (data) => void gateway.emit("transcript.stream", { provider: providerOf(sessionId), sessionId, ...data }),
+      finish: (id, text) => events.appended(sessionId, appendMessage(state, sessionId, text, "assistant", id)),
+      drop: async () => {
+        await down();
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        await up();
+      },
+    });
+    return `开始往 ${sessionId} 推（${ending}，约 16 秒）`;
+  },
+  tool: (sessionId = "s-run", seconds = "30") => {
+    const callId = `run-${Date.now()}`;
+    events.appended(sessionId, appendBlocks(state, sessionId, "assistant", [{ kind: "toolUse", callId, name: "Bash", input: JSON.stringify({ command: "pnpm test:changed" }) }]));
+    setTimeout(() => events.appended(sessionId, appendBlocks(state, sessionId, "user", [{ kind: "toolResult", callId, name: "Bash", output: "ok", isError: false, truncated: true }])), Number(seconds) * 1000);
+    return `${sessionId} 上有个命令在跑，${seconds} 秒后出结果`;
   },
   "close-approval": () => {
     const item = state.approvals.shift();
