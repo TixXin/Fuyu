@@ -3,36 +3,8 @@ pub use fuyu_kernel::reset_feed::*;
 use tauri::{AppHandle, Manager};
 
 fn build_client() -> Result<reqwest::Client, String> {
-    let builder = reqwest::Client::builder()
-        .timeout(fuyu_kernel::reset_feed::REQUEST_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::limited(3));
-    let configured_proxy = crate::plugin_kernel::builtins::config("claude-usage")
-        .get("proxy")
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string);
-    let builder = if let Some(raw_proxy) = configured_proxy {
-        let normalized = if raw_proxy.contains("://") {
-            raw_proxy
-        } else {
-            format!("http://{raw_proxy}")
-        };
-        match reqwest::Url::parse(&normalized)
-            .ok()
-            .filter(|url| matches!(url.scheme(), "http" | "https" | "socks5" | "socks5h"))
-            .and_then(|url| reqwest::Proxy::all(url).ok())
-        {
-            Some(proxy) => builder.proxy(proxy),
-            None => crate::system::proxy::apply_reqwest(builder)
-                .map_err(|error| error.to_string())?,
-        }
-    } else {
-        crate::system::proxy::apply_reqwest(builder).map_err(|error| error.to_string())?
-    };
-    builder
-        .build()
-        .map_err(|error| format!("Could not build HTTP client for reset feed: {error}"))
+    let config = crate::plugin_kernel::builtins::config("claude-usage");
+    fuyu_kernel::reset_feed::client::build(&config, crate::translation::hooks().as_ref())
 }
 
 #[tauri::command]

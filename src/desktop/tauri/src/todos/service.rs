@@ -67,6 +67,10 @@ impl KernelHooks for ShellHooks {
         super::shortcut::problem()
     }
 
+    fn read_apple_music_token(&self) -> Result<Option<String>, crate::user_error::UserError> {
+        crate::lyrics::read_apple_music_token()
+    }
+
     fn apply_proxy(&self, client: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, crate::user_error::UserError> {
         crate::translation::ShellHooks.apply_proxy(client)
     }

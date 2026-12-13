@@ -12,6 +12,8 @@ use crate::{
     reminders::ReminderSink,
     settings::{Settings, SettingsHub, SettingsReader},
     settings_file::SyncedChange,
+    lyrics::commands::register as register_lyrics_commands,
+    reset_feed::commands::register as register_reset_feed_commands,
     translation::commands::register as register_translation_commands,
     todos::{
         commands::register as register_todo_commands,
@@ -57,6 +59,10 @@ pub trait KernelHooks: Send + Sync {
 
     fn delete_calendar_secret(&self, _id: &str) -> Result<(), UserError> {
         Ok(())
+    }
+
+    fn read_apple_music_token(&self) -> Result<Option<String>, UserError> {
+        Ok(None)
     }
 
     fn translation_address(&self) -> Result<Option<String>, UserError> {
@@ -146,12 +152,15 @@ pub struct Kernel {
 
 impl Kernel {
     pub fn new(config: TodoConfig, env: KernelEnv) -> Result<Self, String> {
+        let home = config.dir.clone();
         let foundation = Arc::new(FoundationService::new(config.dir.clone(), env.clone()));
         let todos = Arc::new(TodoService::new(config, env.clone()));
         let mut commands = CommandTable::new();
         register_foundation_commands(&mut commands, Arc::clone(&foundation), Some(Arc::clone(&todos)))?;
         register_todo_commands(&mut commands, Arc::clone(&todos))?;
         register_translation_commands(&mut commands, Arc::clone(&env.hooks))?;
+        register_lyrics_commands(&mut commands, home.clone(), Arc::clone(&env.hooks))?;
+        register_reset_feed_commands(&mut commands, home, Arc::clone(&env.builtins), Arc::clone(&env.hooks))?;
         Ok(Self {
             env,
             foundation,

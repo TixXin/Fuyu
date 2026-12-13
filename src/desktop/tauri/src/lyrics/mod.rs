@@ -42,6 +42,10 @@ fn simplified(_text: &str) -> Option<String> {
     None
 }
 
+pub(crate) fn read_apple_music_token() -> Result<Option<String>, UserError> {
+    apple_token::read()
+}
+
 pub(crate) fn install_platform() {
     fuyu_kernel::lyrics::platform::install(std::sync::Arc::new(DesktopPlatform));
 }

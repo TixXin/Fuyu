@@ -1,3 +1,5 @@
+pub mod client;
+pub mod commands;
 mod parse;
 mod state;
 pub mod types;

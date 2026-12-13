@@ -8,6 +8,7 @@ mod local;
 mod lrclib;
 mod matching;
 mod netease;
+pub mod commands;
 pub mod platform;
 mod qq;
 mod qrc;
@@ -301,11 +302,10 @@ async fn fetch_online(query: &LyricsQuery, apple_token: Option<&str>) -> Result<
     }
 }
 
-pub async fn find_lyrics(
-    query: LyricsQuery,
-    home: Result<PathBuf, String>,
-    read_apple_token: fn() -> Result<Option<String>, UserError>,
-) -> Result<Option<Lyrics>, String> {
+pub async fn find_lyrics<F>(query: LyricsQuery, home: Result<PathBuf, String>, read_apple_token: F) -> Result<Option<Lyrics>, String>
+where
+    F: FnOnce() -> Result<Option<String>, UserError> + Send + 'static,
+{
     if query.title.trim().is_empty() {
         return Ok(None);
     }
