@@ -273,23 +273,15 @@ pub(crate) fn appearance_from_settings(
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
     let str_field = |key: &str| map.get(key).and_then(Value::as_str);
-    let jellyfish_style = match str_field("jellyfishStyle") {
-        Some(style @ ("vector" | "flat" | "sticker" | "mono" | "neon" | "chunky" | "fine")) => style,
-        _ => "vector",
-    };
-    let theme_mode = match str_field("themeMode") {
-        Some(mode @ ("dark" | "light" | "system")) => mode,
-        _ => "dark",
-    };
+    let one_of = |key: &str, allowed: &[&'static str]| str_field(key).and_then(|value| allowed.iter().copied().find(|known| *known == value));
+    let jellyfish_style = one_of("jellyfishStyle", &["vector", "flat", "sticker", "mono", "neon", "chunky", "fine"]).unwrap_or("vector");
+    let theme_mode = one_of("themeMode", &["dark", "light", "system"]).unwrap_or("dark");
     let resolved_theme = match theme_mode {
         "light" => "light",
         "dark" => "dark",
         _ => if system_dark() { "dark" } else { "light" },
     };
-    let appearance_mode = match str_field("appearanceMode") {
-        Some(mode @ ("classic" | "liquidGlass")) => mode,
-        _ => "classic",
-    };
+    let appearance_mode = one_of("appearanceMode", &["classic", "liquidGlass"]).unwrap_or("classic");
     let island_form = match str_field("islandForm") {
         Some(form @ ("auto" | "top" | "pill" | "notch")) => form,
         _ if is_macos => "auto",

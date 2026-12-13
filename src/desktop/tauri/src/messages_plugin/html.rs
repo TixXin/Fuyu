@@ -77,9 +77,8 @@ pub(crate) fn html_to_plain_text(html: &str) -> String {
                         continue;
                     }
                 }
-                if !is_close && (tag_name == "br" || tag_name == "hr") {
-                    raw.push('\n');
-                } else if is_close && BLOCK_CLOSE_TAGS.contains(&tag_name.as_str()) {
+                let breaks_line = if is_close { BLOCK_CLOSE_TAGS.contains(&tag_name.as_str()) } else { tag_name == "br" || tag_name == "hr" };
+                if breaks_line {
                     raw.push('\n');
                 } else if is_close && (tag_name == "td" || tag_name == "th") {
                     raw.push('\t');

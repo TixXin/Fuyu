@@ -163,7 +163,7 @@ fn matches_ci(chars: &[char], pos: usize, needle: &str) -> Option<usize> {
     let mut cursor = pos;
     for expected in needle.chars() {
         let actual = *chars.get(cursor)?;
-        if actual.to_ascii_lowercase() != expected.to_ascii_lowercase() {
+        if !actual.eq_ignore_ascii_case(&expected) {
             return None;
         }
         cursor += 1;
