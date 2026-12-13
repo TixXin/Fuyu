@@ -1,4 +1,3 @@
-pub(crate) use fuyu_kernel::clipboard_history::pins::checked_key;
 use super::{history, ClipboardHistorySnapshot};
 
 #[tauri::command]

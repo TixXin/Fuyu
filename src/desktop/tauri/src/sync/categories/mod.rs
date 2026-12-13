@@ -1,9 +1,3 @@
-pub(crate) mod clip_favorites;
-pub(crate) mod links;
-pub(crate) mod plugin_secrets;
 pub(crate) mod settings;
-pub(crate) mod snippets;
-pub(crate) mod todos;
 
-#[allow(unused_imports)]
-pub(crate) use fuyu_kernel::sync::categories::{bare, zero, Category};
+pub(crate) use fuyu_kernel::sync::categories::{clip_favorites, links, plugin_secrets, snippets, todos, Category};

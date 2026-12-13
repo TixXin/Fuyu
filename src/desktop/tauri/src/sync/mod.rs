@@ -10,8 +10,6 @@ mod engine;
 pub(crate) mod lan;
 pub(crate) mod record;
 pub(crate) mod webdav;
-#[cfg(test)]
-mod two_devices;
 
 #[cfg(test)]
 pub(crate) use clock::Clock;

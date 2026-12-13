@@ -1,39 +1,29 @@
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use tauri::AppHandle;
 
 use fuyu_kernel::clipboard_history::link_store::LinkStore;
 pub use fuyu_kernel::clipboard_history::links::{ClipboardLinkSettings, ClipboardLinks};
-use crate::sync::Tombstone;
 use crate::user_error::UserError;
 
-static STORE: OnceLock<LinkStore> = OnceLock::new();
+static STORE: OnceLock<Arc<LinkStore>> = OnceLock::new();
 
-fn store(app: &AppHandle) -> Result<&'static LinkStore, String> {
+fn store(app: &AppHandle) -> Result<&'static Arc<LinkStore>, String> {
     if let Some(store) = STORE.get() {
         return Ok(store);
     }
     let dir = crate::home_dir::fuyu_home(tauri::Manager::path(app))
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
-    let _ = STORE.set(LinkStore::open(super::kernel_env(), &dir));
+    let _ = STORE.set(Arc::new(LinkStore::open(super::kernel_env(), &dir)));
     STORE.get().ok_or_else(|| "The link bookmarks could not be loaded.".to_string())
 }
 
 pub(super) fn notice_enabled(app: &AppHandle) -> bool {
-    store(app).is_ok_and(LinkStore::notice_enabled)
+    store(app).is_ok_and(|store| store.notice_enabled())
 }
 
-pub(crate) fn links_for_sync(app: &AppHandle) -> Result<crate::sync::SyncRecords, String> {
-    store(app)?.for_sync()
-}
-
-pub(crate) fn replace_links_from_sync(
-    app: &AppHandle,
-    expected: (&[serde_json::Value], &[Tombstone]),
-    links: Vec<serde_json::Value>,
-    tombstones: Vec<Tombstone>,
-) -> Result<(), String> {
-    store(app)?.replace_from_sync(expected, links, tombstones)
+pub(crate) fn links_for_sync(app: &AppHandle) -> Result<Arc<LinkStore>, String> {
+    store(app).cloned()
 }
 
 #[tauri::command]

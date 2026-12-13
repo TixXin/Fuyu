@@ -1,8 +1,11 @@
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
-use super::{records_doc, records_from, tombstone_list};
-use crate::sync::{layout::Doc, Hlc, Tombstone};
+use super::{records_doc, records_from, tombstone_list, Category, Opened};
+use crate::{
+    clipboard_history::{link_store::LinkStore, links_order::key_between},
+    sync::{config::SyncCategory, layout::Doc, Hlc, SyncRecords, Tombstone},
+};
 
 pub fn to_doc(links: &[Value], tombstones: &[Tombstone], device: &str) -> Doc {
     records_doc(links, tombstones, device)
@@ -70,4 +73,39 @@ pub fn tidy_with(
 ) {
     drop_duplicate_urls(doc, tick);
     spread_sort_keys(doc, tick, &key_between);
+}
+
+pub struct Links {
+    store: Opened<Arc<LinkStore>>,
+    device: String,
+    loaded: Option<SyncRecords>,
+}
+
+impl Links {
+    pub fn new(store: Opened<Arc<LinkStore>>, device: &str) -> Self {
+        Self { store, device: device.into(), loaded: None }
+    }
+}
+
+impl Category for Links {
+    fn kind(&self) -> SyncCategory {
+        SyncCategory::Links
+    }
+
+    fn load(&mut self) -> Result<Option<Doc>, String> {
+        let (links, tombstones) = (self.store)()?.for_sync()?;
+        let doc = to_doc(&links, &tombstones, &self.device);
+        self.loaded = Some((links, tombstones));
+        Ok(Some(doc))
+    }
+
+    fn store(&mut self, merged: &Doc) -> Result<(), String> {
+        let (links, tombstones) = self.loaded.as_ref().ok_or("The bookmarks were not loaded.")?;
+        let (next, next_tombstones) = apply(links, merged);
+        (self.store)()?.replace_from_sync((links, tombstones), next, next_tombstones)
+    }
+
+    fn tidy(&self, doc: &mut Doc, tick: &mut dyn FnMut() -> Hlc) {
+        tidy_with(doc, tick, key_between);
+    }
 }

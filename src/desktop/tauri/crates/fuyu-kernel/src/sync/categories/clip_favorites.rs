@@ -1,35 +1,21 @@
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
-use super::Category;
+use super::{Category, Opened};
 use crate::{
     clipboard_history::{
-        checked_pin_key, favorites_for_sync, is_secret_clipboard_text, replace_favorites_from_sync,
-        sync_favorites_to_doc, text_clipboard_hash, ClipboardHistoryItem,
+        edit::text_hash, favorites_sync::to_sync_doc, history::HistoryCore, pins::checked_key, secrets::looks_like_secret,
     },
     sync::{config::SyncCategory, layout::Doc, Hlc, Tombstone},
 };
 
-pub(crate) fn to_doc(items: &[ClipboardHistoryItem], tombstones: &[Tombstone], device: &str) -> Doc {
-    sync_favorites_to_doc(items, tombstones, device)
-}
-
-#[cfg(test)]
-pub(crate) fn apply(
-    local: &[ClipboardHistoryItem],
-    merged: &Doc,
-    text_limit: usize,
-) -> (Vec<ClipboardHistoryItem>, Vec<Tombstone>) {
-    crate::clipboard_history::sync_favorites_apply(local, merged, text_limit)
-}
-
-pub(crate) fn tidy(doc: &mut Doc, tick: &mut dyn FnMut() -> Hlc) {
+pub fn tidy(doc: &mut Doc, tick: &mut dyn FnMut() -> Hlc) {
     doc.entries.retain(|hash, entry| {
         entry
             .value
             .get("text")
             .and_then(Value::as_str)
-            .is_some_and(|text| !text.trim().is_empty() && !is_secret_clipboard_text(text) && text_clipboard_hash(text) == *hash)
+            .is_some_and(|text| !text.trim().is_empty() && !looks_like_secret(text) && text_hash(text) == *hash)
     });
 
     let mut winners: BTreeMap<String, (Hlc, String)> = BTreeMap::new();
@@ -40,7 +26,7 @@ pub(crate) fn tidy(doc: &mut Doc, tick: &mut dyn FnMut() -> Hlc) {
         let Some(raw_key) = entry.value.get("pinKey").and_then(Value::as_str) else {
             continue;
         };
-        let Ok(key) = checked_pin_key(raw_key) else {
+        let Ok(key) = checked_key(raw_key) else {
             invalid_keys.push(hash.clone());
             continue;
         };
@@ -76,14 +62,15 @@ pub(crate) fn tidy(doc: &mut Doc, tick: &mut dyn FnMut() -> Hlc) {
 
 type LoadedFavorites = (Vec<(String, bool, Option<Hlc>)>, Vec<Tombstone>);
 
-pub(crate) struct ClipFavorites {
+pub struct ClipFavorites {
+    history: Opened<Arc<HistoryCore>>,
     device: String,
     loaded: Option<LoadedFavorites>,
 }
 
 impl ClipFavorites {
-    pub(crate) fn new(device: &str) -> Self {
-        Self { device: device.into(), loaded: None }
+    pub fn new(history: Opened<Arc<HistoryCore>>, device: &str) -> Self {
+        Self { history, device: device.into(), loaded: None }
     }
 }
 
@@ -93,10 +80,9 @@ impl Category for ClipFavorites {
     }
 
     fn load(&mut self) -> Result<Option<Doc>, String> {
-        let Some((items, tombstones)) = favorites_for_sync()? else {
-            return Ok(None);
-        };
-        let doc = to_doc(&items, &tombstones, &self.device);
+        let Ok(history) = (self.history)() else { return Ok(None) };
+        let (items, tombstones) = history.favorites_for_sync()?;
+        let doc = to_sync_doc(&items, &tombstones, &self.device);
         let hashes = items
             .iter()
             .map(|item| (item.id().to_string(), item.is_favorite(), item.sync_updated_at().cloned()))
@@ -107,7 +93,7 @@ impl Category for ClipFavorites {
 
     fn store(&mut self, merged: &Doc) -> Result<(), String> {
         let (expected_hashes, expected_tombstones) = self.loaded.as_ref().ok_or("The clipboard favorites were not loaded.")?;
-        replace_favorites_from_sync(expected_hashes, expected_tombstones, merged)
+        (self.history)()?.replace_favorites_from_sync(expected_hashes, expected_tombstones, merged)
     }
 
     fn tidy(&self, doc: &mut Doc, tick: &mut dyn FnMut() -> Hlc) {

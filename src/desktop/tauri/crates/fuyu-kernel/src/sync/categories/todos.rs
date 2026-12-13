@@ -1,10 +1,14 @@
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
-use super::{bare, doc_tombstones, ordered_ids, stamped, tombstone_list, zero};
-use crate::sync::{
-    layout::{Doc, Note},
-    Hlc, Tombstone,
+use super::{bare, doc_tombstones, ordered_ids, stamped, tombstone_list, zero, Category, Opened};
+use crate::{
+    sync::{
+        config::SyncCategory,
+        layout::{Doc, Note},
+        Hlc, Tombstone,
+    },
+    todos::service::TodoService,
 };
 
 const ARCHIVE_PREFIX: &str = "archive:";
@@ -226,4 +230,36 @@ pub fn apply(local: &Value, merged: &Doc) -> Value {
     let tombstones = tombstone_list(merged.tombstones.iter().filter(|(id, _)| !id.starts_with(ARCHIVE_PREFIX)));
     next.insert("tombstones".into(), serde_json::to_value(tombstones).unwrap_or(Value::Array(Vec::new())));
     Value::Object(next)
+}
+
+pub struct Todos {
+    service: Opened<Arc<TodoService>>,
+    device: String,
+    loaded: Option<(u64, Value)>,
+}
+
+impl Todos {
+    pub fn new(service: Opened<Arc<TodoService>>, device: &str) -> Self {
+        Self { service, device: device.into(), loaded: None }
+    }
+}
+
+impl Category for Todos {
+    fn kind(&self) -> SyncCategory {
+        SyncCategory::Todos
+    }
+
+    fn load(&mut self) -> Result<Option<Doc>, String> {
+        let Some((revision, data)) = (self.service)().ok().and_then(|service| service.for_sync()) else { return Ok(None) };
+        let data = serde_json::to_value(data).map_err(|error| error.to_string())?;
+        let doc = to_doc(&data, &self.device);
+        self.loaded = Some((revision, data));
+        Ok(Some(doc))
+    }
+
+    fn store(&mut self, merged: &Doc) -> Result<(), String> {
+        let (revision, data) = self.loaded.as_ref().ok_or("The todos were not loaded.")?;
+        let next = serde_json::from_value(apply(data, merged)).map_err(|error| format!("The merged todos are not valid: {error}"))?;
+        (self.service)()?.replace_from_sync(*revision, next)
+    }
 }

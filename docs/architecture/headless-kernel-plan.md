@@ -223,11 +223,11 @@ last_reviewed: 2026-12-13
 | `messenger_activation.rs` | 外部窗口系统接口辅助：通过 Win32 `HWND` 检查外部 IM 窗口是否可交互并置顶激活，供 `im_sources` 与 `qq_notifications` 共用 |
 | `toast_notifications/` | 主线程系统界面接口与通知订阅桥接：`access.rs` 的 WinRT `RequestAccessAsync` 需主线程调用，`poller.rs` 与 `ToastHub` 运行在后台 MTA 线程，暂随 `im_sources`/`qq_notifications` 留壳 |
 | `tray_menu/` | 托盘与 WebView 窗口：除自定义托盘菜单 WebView 窗口管理与动作执行外，当前与托盘窗口耦合的卡片 View IR 清洗与注册表（`card_view.rs`、`cards.rs`）一并暂留外壳 |
-| `sync/`（剩余外壳部分） | Tauri 命令包装与钥匙串/壳层依赖：同步引擎与多数分类已进内核，外壳留 21 个 Tauri 命令、`SyncPlatform` 桥接、钥匙串凭据，以及依赖壳层剪贴板收藏与插件密钥存储的 `categories/{clip_favorites, plugin_secrets}.rs` |
+| `sync/`（剩余外壳部分） | `engine.rs`（`SyncPlatform` 的外壳实现：把已打开的 `TodoService`、`HistoryCore`、`LinkStore` 和 `SystemVault` 递给内核的各个分类，库没打开时这一轮跳过，不当成空数据）、`categories/settings.rs`（`store_from_sync` 写完 `settings.json` 后要从岛、设置、翻译、首次引导四个窗口里挑一个开着的发 `settings-sync-applied`，还要切插件开关）、`crypto/keychain.rs` 与 `webdav/secret.rs`（系统钥匙串、剪贴板、下载目录）、`lan/`（收到剪贴板后写系统剪贴板）和 Tauri 命令 |
 | `screenshot/`、`translation/`（半拆余项） | 窗口、全局热键与平台接口耦合：除选区/贴图/翻译独立窗口与全局热键外，`screenshot` 的 `hdr`/`ocr_layout`/`qr`/`kept` 与 `translation/selection.rs` 因依赖壳层平台抓屏、OCR 或划词接口暂留外壳 |
-| `fs_write.rs`、`integration_health/`、`platform.rs` | 搬迁兼容纯转发门面：分别重导出 `fuyu_base::fs_write`、`fuyu_kernel::integration_health` 与 `fuyu_platform::platform` 加壳层 5 个平台子模块，零业务逻辑 |
-| `win32/` 下 11 个无 Tauri 文件（`desktop_ax`、`desktop_duplication`、`display_config`、`graphics_capture`、`input`、`keep_awake`、`managed_windows`、`ocr`、`ocr_worker`、`video_writer`、`win_key_hook`） | 是系统接口实现，因引用内核类型暂留外壳，以后下沉到 `fuyu-platform`（`desktop_layer`、`window_frame`、`webview_shared_buffer` 属窗口/WebView 留壳） |
-| `macos/` 下 6 个无 Tauri 文件（`desktop_ax`、`dock_badges`、`input`、`keep_awake`、`managed_windows`、`screen_capture`） | 是系统接口实现，因引用内核类型暂留外壳，以后下沉到 `fuyu-platform`（`island_panel`、`island_glass`、`notch`、`quick_look`、`share`、`tray_panel`、`webview_frame_rate` 等属窗口/WebView/主线程系统界面接口留壳） |
+| `fs_write.rs`、`integration_health/`、`platform.rs` | 搬迁兼容纯转发门面：分别重导出 `fuyu_base::fs_write`、`fuyu_kernel::integration_health` 与 `fuyu_platform::platform` 加壳层 4 个平台子模块，零业务逻辑 |
+| `win32/` 下 10 个无 Tauri 文件（`desktop_ax`、`desktop_duplication`、`display_config`、`graphics_capture`、`input`、`managed_windows`、`ocr`、`ocr_worker`、`video_writer`、`win_key_hook`） | 是系统接口实现，因引用内核类型暂留外壳，以后下沉到 `fuyu-platform`（`desktop_layer`、`window_frame`、`webview_shared_buffer` 属窗口/WebView 留壳） |
+| `macos/` 下 5 个无 Tauri 文件（`desktop_ax`、`dock_badges`、`input`、`managed_windows`、`screen_capture`） | 是系统接口实现，因引用内核类型暂留外壳，以后下沉到 `fuyu-platform`（`island_panel`、`island_glass`、`notch`、`quick_look`、`share`、`tray_panel`、`webview_frame_rate` 等属窗口/WebView/主线程系统界面接口留壳） |
 
 **`home_dir` 留在外壳的部分（`E123.4`）**：迁移、换目录、崩溃日志、前端错误日志和脱敏诊断都在 `fuyu_kernel::home_dir`。外壳留 `home_dir.rs` 的 `init`（便携版要先看商店打包身份，家目录被别的电脑占用时弹原生提示框并退出进程）和 `home_dir/commands.rs`（五条 Tauri 命令：`AppHandle` 取目录、`tauri::webview_version()`、系统剪贴板、窗口 label）；`CommandTable` 只登记 `get_data_home`，`set_data_home` 要 Tauri 的应用数据目录来写指针文件，不登记。
 

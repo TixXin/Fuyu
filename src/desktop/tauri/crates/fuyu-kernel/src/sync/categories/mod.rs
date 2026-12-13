@@ -1,5 +1,7 @@
+pub mod clip_favorites;
 pub mod links;
 pub mod plugin_roster;
+pub mod plugin_secrets;
 pub mod plugin_storage;
 pub mod settings;
 pub mod snippets;
@@ -9,6 +11,8 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 use super::{config::SyncCategory, layout::Doc, Hlc, Tombstone};
+
+pub type Opened<T> = Box<dyn Fn() -> Result<T, String>>;
 
 pub trait Category {
     fn kind(&self) -> SyncCategory;

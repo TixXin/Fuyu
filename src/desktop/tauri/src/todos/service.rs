@@ -224,6 +224,6 @@ pub(crate) fn for_sync() -> Option<(u64, TodosData)> {
     KERNEL.get()?.todos().for_sync()
 }
 
-pub(crate) fn replace_from_sync(revision: u64, data: TodosData) -> Result<(), String> {
-    kernel_instance()?.todos().replace_from_sync(revision, data)
+pub(crate) fn service_for_sync() -> Result<Arc<fuyu_kernel::todos::service::TodoService>, String> {
+    kernel_instance().map(|instance| Arc::clone(instance.todos()))
 }

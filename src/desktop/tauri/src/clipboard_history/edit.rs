@@ -1,4 +1,3 @@
-pub(crate) use fuyu_kernel::clipboard_history::edit::text_hash;
 pub(super) use fuyu_kernel::clipboard_history::edit::UNDO_WINDOW_MS;
 use super::{history, ClipboardHistorySnapshot};
 

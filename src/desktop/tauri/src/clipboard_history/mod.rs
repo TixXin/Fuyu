@@ -7,7 +7,6 @@ pub(crate) mod deletion;
 pub(crate) mod edit;
 pub(crate) mod edit_image;
 pub(crate) mod expand;
-mod favorites_sync;
 pub(crate) mod drag;
 #[cfg_attr(target_os = "macos", path = "hotkey_macos.rs")]
 mod hotkey;
@@ -36,13 +35,12 @@ mod sequence_watch_macos;
 mod service;
 #[cfg(target_os = "macos")]
 pub(crate) mod shortcut_macos;
-mod snippets;
 pub(crate) mod storage;
 #[cfg_attr(target_os = "macos", path = "system_macos.rs")]
 mod system;
 mod workers;
 
-use fuyu_kernel::clipboard_history::{capture_pause, command_text, file_image, links_order, persist, secrets, store};
+use fuyu_kernel::clipboard_history::{capture_pause, command_text, file_image, persist, secrets, store};
 use fuyu_kernel::clipboard_history::{
     current_unix_millis,
     history::{HistoryCore, HistoryHost},
@@ -72,15 +70,7 @@ pub(crate) use shortcut::{parse_shortcut_binding, ShortcutBinding};
 pub(crate) use shortcut_macos::{mac_label, to_hotkey};
 pub(crate) use capture_pause::paused as clipboard_capture_paused;
 pub(crate) use plugin_view::{local_api_change, local_api_entry_summary, local_api_history};
-pub(crate) use links::{links_for_sync, replace_links_from_sync};
-pub(crate) use links_order::key_between as link_key_between;
-pub(crate) use snippets::{replace_snippets_from_sync, snippets_for_sync};
-#[cfg(test)]
-pub(crate) use favorites_sync::apply_sync_doc as sync_favorites_apply;
-pub(crate) use favorites_sync::{favorites_for_sync, replace_favorites_from_sync, to_sync_doc as sync_favorites_to_doc};
-pub(crate) use pins::checked_key as checked_pin_key;
-pub(crate) use secrets::looks_like_secret as is_secret_clipboard_text;
-pub(crate) use edit::text_hash as text_clipboard_hash;
+pub(crate) use links::links_for_sync;
 pub(crate) use popup::WINDOW_LABEL as POPUP_WINDOW_LABEL;
 pub(crate) use storage::settle_for_backup as settle_clipboard_history_for_backup;
 
@@ -389,6 +379,10 @@ fn service() -> Result<&'static ClipboardHistoryService, String> {
 
 fn history() -> Result<&'static HistoryCore, String> {
     Ok(&service()?.core)
+}
+
+pub(crate) fn history_for_sync() -> Result<Arc<HistoryCore>, String> {
+    service().map(|service| Arc::clone(&service.core))
 }
 
 #[cfg(windows)]

@@ -41,7 +41,7 @@ struct Secret {
     value: String,
 }
 
-pub(crate) fn entry_id(plugin: &str, name: &str) -> String {
+pub fn entry_id(plugin: &str, name: &str) -> String {
     format!("{plugin}#{name}")
 }
 
@@ -68,7 +68,7 @@ fn secret_of(value: &Value) -> Option<Secret> {
     Some(Secret { plugin: text("plugin")?, name: text("name")?, value: text("value")? })
 }
 
-pub(crate) struct PluginSecrets {
+pub struct PluginSecrets {
     index_home: PathBuf,
     stamps_file: PathBuf,
     vault: Box<dyn Vault>,
@@ -77,9 +77,9 @@ pub(crate) struct PluginSecrets {
 }
 
 impl PluginSecrets {
-    pub(crate) fn new(index_home: &Path, state_dir: &Path) -> Self {
+    pub fn new(index_home: &Path, state_dir: &Path, vault: Box<dyn Vault>) -> Self {
         let tick = || crate::sync::clock::with(|clock, wall| clock.tick(wall));
-        Self::with(index_home, state_dir, Box::new(secrets::SystemVault), Box::new(tick))
+        Self::with(index_home, state_dir, vault, Box::new(tick))
     }
 
     fn with(index_home: &Path, state_dir: &Path, vault: Box<dyn Vault>, tick: Box<dyn FnMut() -> Hlc>) -> Self {
@@ -99,7 +99,7 @@ impl PluginSecrets {
         if let Some(dir) = self.stamps_file.parent() {
             fs::create_dir_all(dir).map_err(|error| format!("Could not create {}: {error}", dir.display()))?;
         }
-        crate::fs_write::replace_file(&self.stamps_file, &bytes).map_err(|error| format!("Could not write {}: {error}", self.stamps_file.display()))
+        fuyu_base::fs_write::replace_file(&self.stamps_file, &bytes).map_err(|error| format!("Could not write {}: {error}", self.stamps_file.display()))
     }
 
     fn current(&self) -> Result<BTreeMap<String, Secret>, String> {

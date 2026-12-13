@@ -25,6 +25,8 @@ pub(crate) mod test_devices;
 mod tests;
 #[cfg(test)]
 mod two_devices;
+#[cfg(test)]
+mod two_devices_favorites;
 
 pub use clock::{Clock, Hlc};
 pub use config::SyncCategory;

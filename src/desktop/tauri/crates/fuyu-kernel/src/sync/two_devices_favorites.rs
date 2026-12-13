@@ -7,13 +7,17 @@ use std::{
 use super::{
     backend::Backend,
     backend_folder::FolderBackend,
-    categories::{clip_favorites, Category},
+    categories::{clip_favorites, links, snippets, todos, Category},
     config::SyncCategory,
     layout::{DeviceInfo, Doc},
     round::{Clockwork, Options, Outcome, Round, RoundResult},
     Clock, Hlc, Tombstone,
 };
-use crate::clipboard_history::ClipboardHistoryItem;
+use crate::clipboard_history::{
+    edit::text_hash,
+    favorites_sync::{apply_sync_doc, to_sync_doc},
+    ClipboardHistoryItem,
+};
 
 const START: u64 = 1_800_000_000_000;
 
@@ -57,11 +61,11 @@ impl Category for MemFavorites {
     }
 
     fn load(&mut self) -> Result<Option<Doc>, String> {
-        Ok(Some(clip_favorites::to_doc(&self.items, &self.tombstones, &self.device)))
+        Ok(Some(to_sync_doc(&self.items, &self.tombstones, &self.device)))
     }
 
     fn store(&mut self, merged: &Doc) -> Result<(), String> {
-        (self.items, self.tombstones) = clip_favorites::apply(&self.items, merged, 1024 * 1024);
+        (self.items, self.tombstones) = apply_sync_doc(&self.items, merged, 1024 * 1024);
         Ok(())
     }
 
@@ -130,7 +134,7 @@ fn settle(folder: &Path, a: &mut ClipDevice, b: &mut ClipDevice) {
 }
 
 fn clip_item(id: &str, text: &str, favorite: bool, note: &str, pin_key: Option<&str>, stamp: Option<&Hlc>) -> ClipboardHistoryItem {
-    let hash = crate::clipboard_history::text_clipboard_hash(text);
+    let hash = text_hash(text);
     let mut value = json!({
         "id": id,
         "kind": "text",
@@ -189,8 +193,8 @@ fn unfavoriting_and_deleting_clipboard_favorites_propagate_to_the_other_device()
     let (s1, s2) = (a.stamp(), a.stamp());
     let first = clip_item("a-1", "unfav me", true, "", None, Some(&s1));
     let second = clip_item("a-2", "delete me", true, "", None, Some(&s2));
-    let hash1 = crate::clipboard_history::text_clipboard_hash("unfav me");
-    let hash2 = crate::clipboard_history::text_clipboard_hash("delete me");
+    let hash1 = text_hash("unfav me");
+    let hash2 = text_hash("delete me");
     a.favorites.items = vec![first, second];
     settle(&folder, &mut a, &mut b);
     assert_eq!(b.favorites.items.len(), 2);
@@ -244,7 +248,7 @@ fn duplicate_pin_keys_resolve_by_hlc_and_sensitive_entries_never_leave_or_get_ov
         serde_json::from_value(masked_item).expect("masked"),
         secret_item,
     ];
-    let private_hash = crate::clipboard_history::text_clipboard_hash("internal memo");
+    let private_hash = text_hash("internal memo");
     b.favorites.items = vec![clip_item("b-k", "beta command", true, "", Some("K"), Some(&late))];
     b.favorites.tombstones.push(Tombstone::new(&private_hash, late.clone()));
 
@@ -268,4 +272,21 @@ fn duplicate_pin_keys_resolve_by_hlc_and_sensitive_entries_never_leave_or_get_ov
     assert_eq!(kept_private["favorite"], true);
     assert_eq!(kept_private["note"], "local private");
     assert_eq!(kept_private["pinKey"], "P");
+}
+
+#[test]
+fn a_store_that_is_not_open_skips_the_round_instead_of_writing_an_empty_file() {
+    let closed = || "Clipboard history service is not initialized.".to_string();
+    let mut favorites = clip_favorites::ClipFavorites::new(Box::new(move || Err(closed())), "deva");
+    let mut snippets = snippets::Snippets::new(Box::new(move || Err(closed())), "deva");
+    let mut todos = todos::Todos::new(Box::new(move || Err(closed())), "deva");
+    let mut links = links::Links::new(Box::new(move || Err(closed())), "deva");
+
+    assert_eq!(favorites.load(), Ok(None));
+    assert_eq!(snippets.load(), Ok(None));
+    assert_eq!(todos.load(), Ok(None));
+    assert!(links.load().is_err());
+    for category in [&mut favorites as &mut dyn Category, &mut snippets, &mut todos, &mut links] {
+        assert!(category.store(&Doc::default()).is_err());
+    }
 }
