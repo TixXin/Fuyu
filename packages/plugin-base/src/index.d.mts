@@ -208,8 +208,8 @@ export interface PluginLifecycleApi {
    * Return a JSON-serializable value (up to 64 KB serialized UTF-8) or `undefined` to skip saving a snapshot.
    * Must finish within the host suspend timeout (default 2000 ms); throwing, returning invalid or oversized data,
    * or timing out is logged and ignored so unloading is never blocked.
-   * Automatically unregistered when this plugin stops. Check `typeof ctx.lifecycle?.onSuspend === "function"`
-   * to stay compatible with older Fuyu versions.
+   * Automatically unregistered when this plugin stops. From Fuyu 0.3.18-beta.1: on an older one
+   * even reading `ctx.lifecycle` throws, so set `engines.fuyu` to `>=0.3.18-beta.1`.
    */
   onSuspend<State extends Json = Json>(
     handler: (context: PluginSuspendContext) => State | undefined | void | Promise<State | undefined | void>,
@@ -334,8 +334,8 @@ declare module "cordis" {
     /**
      * Host code only: optional dehydration/rehydration hooks (`onSuspend` / `onResume`) for plugins with
      * `fuyu.idleUnload`. Snapshots are JSON-serialized in host memory (up to 64 KB UTF-8, 2000 ms timeout)
-     * and cleared on disable, failure, or host restart. Check `typeof ctx.lifecycle?.onSuspend === "function"`
-     * to support older Fuyu.
+     * and cleared on disable, failure, or host restart. From Fuyu 0.3.18-beta.1: on an older
+     * one even reading `ctx.lifecycle` throws, so set `engines.fuyu` to `>=0.3.18-beta.1`.
      */
     lifecycle: PluginLifecycleApi;
     /**

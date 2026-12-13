@@ -17,7 +17,20 @@ export function engineFloor(engine = APP_ENGINE) {
   return typeof engine === "string" ? minVersion(engine) : null;
 }
 
-export function interfaceUses(pkg, { appKey = "fuyu", modules = [], interfaces = INTERFACES } = {}) {
+const LIFECYCLE = /\blifecycle\s*\??\.\s*(?:onSuspend|onResume)\b/;
+
+export function usedFeatures(sources) {
+  return LIFECYCLE.test(sources) ? ["ctx.lifecycle"] : [];
+}
+
+function activationUses(list, path) {
+  return named(list, path).flatMap((use) => {
+    const at = use.name.indexOf(":");
+    return at < 0 ? [] : [{ name: use.name.slice(0, at + 1), path: use.path, required: true }];
+  });
+}
+
+export function interfaceUses(pkg, { appKey = "fuyu", modules = [], features = [], interfaces = INTERFACES } = {}) {
   const app = pkg?.[appKey];
   if (!app || typeof app !== "object" || Array.isArray(app)) return [];
   const inject = app.inject && typeof app.inject === "object" && !Array.isArray(app.inject) ? app.inject : {};
@@ -26,6 +39,8 @@ export function interfaceUses(pkg, { appKey = "fuyu", modules = [], interfaces =
     ...named(inject.required, `${appKey}.inject.required`).map((use) => ({ ...use, required: true, injected: true })),
     ...named(inject.optional, `${appKey}.inject.optional`).map((use) => ({ ...use, required: false, injected: true })),
     ...named(app.slots, `${appKey}.slots`).map((use) => ({ ...use, required: true })),
+    ...activationUses(app.activation, `${appKey}.activation`),
+    ...features.map((name) => ({ name, path: `${appKey}.host`, required: true })),
     ...modules.filter((specifier) => byModule.has(specifier)).map((specifier) => ({ name: byModule.get(specifier), path: `${appKey}.client`, required: true, module: specifier })),
   ].filter((use) => Object.hasOwn(interfaces, use.name));
 }
@@ -55,7 +70,7 @@ export function checkCompat(pkg, options = {}) {
   const appKey = options.appKey ?? "fuyu";
   const interfaces = options.interfaces ?? INTERFACES;
   const floor = options.floor === undefined ? engineFloor() : options.floor;
-  const uses = interfaceUses(pkg, { appKey, modules: options.modules ?? [], interfaces });
+  const uses = interfaceUses(pkg, { appKey, modules: options.modules ?? [], features: options.features ?? [], interfaces });
   const warnings = uses.flatMap((use) => deprecation(use, interfaces));
   const range = pkg?.engines?.[appKey];
   const lowest = typeof range === "string" && isValidRange(range) ? minVersion(range) : null;

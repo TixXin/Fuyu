@@ -57,7 +57,7 @@ export type SlotName =
   | "plugin-window.view/v1";
 export declare const HOST_SLOTS: readonly ["tray-menu.card/v1"];
 export declare const SLOTS: { readonly [Name in SlotName]: SlotDefinition };
-export type InterfaceKind = "service" | "slot" | "ctx" | "seam" | "module";
+export type InterfaceKind = "service" | "slot" | "ctx" | "seam" | "module" | "feature";
 export interface InterfaceInfo {
   readonly kind: InterfaceKind;
   /** The first app version where a plugin can use it without listing it in `experimental` (for an experimental one: where it first shipped). */

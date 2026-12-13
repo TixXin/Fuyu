@@ -3,8 +3,10 @@
 ## 1.2.3
 
 - 改为按需激活并在闲置 15 分钟后休眠（`activation: ["extends:search/v1", "command:open", "command:rescan"]`、`idleUnload: "15m"`）：闲置后释放已扫描的应用列表内存，下次搜索或打开启动台时自动唤醒。
+- 需要浮屿 0.3.18-beta.1 或更新的版本，更早的浮屿继续用上一版。
 
 - Switched to on-demand activation with 15-minute idle unload (`activation: ["extends:search/v1", "command:open", "command:rescan"]`, `idleUnload: "15m"`): frees the scanned app index after 15 minutes idle and wakes automatically on search or launcher open.
+- Needs Fuyu 0.3.18-beta.1 or later; older Fuyu stays on the previous version.
 
 ## 1.2.2
 

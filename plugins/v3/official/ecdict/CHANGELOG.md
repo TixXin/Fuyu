@@ -3,8 +3,10 @@
 ## 1.0.3
 
 - 改为按需激活并在闲置 15 分钟后休眠（`activation: ["extends:translator/v1"]`、`idleUnload: "15m"`）：首次调用翻译引擎时加载词库索引，闲置后自动释放内存。
+- 需要浮屿 0.3.18-beta.1 或更新的版本，更早的浮屿继续用上一版。
 
 - Switched to on-demand activation with 15-minute idle unload (`activation: ["extends:translator/v1"]`, `idleUnload: "15m"`): loads the offline dictionary index on first translation lookup and frees memory after 15 minutes idle.
+- Needs Fuyu 0.3.18-beta.1 or later; older Fuyu stays on the previous version.
 
 ## 1.0.2
 

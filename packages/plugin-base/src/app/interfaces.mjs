@@ -99,4 +99,6 @@ export const APP_INTERFACES = Object.freeze({
   "messages.sources": entry("seam", BASE),
   "search.sources": entry("seam", "0.3.15-beta.3"),
   "ui/v1": entry("module", "0.3.16-beta.2", { module: "fuyu-plugin/ui" }),
+  "extends:": entry("feature", NEXT),
+  "ctx.lifecycle": entry("feature", NEXT),
 });

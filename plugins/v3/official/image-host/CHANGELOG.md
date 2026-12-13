@@ -3,8 +3,10 @@
 ## 1.0.2
 
 - 改为按需激活并在闲置 15 分钟后休眠（`activation: ["extends:screenshot.actions/v1"]`、`idleUnload: "15m"`）：仅在截图动作或打开设置页时唤醒，闲置后释放宿主内存。
+- 需要浮屿 0.3.18-beta.1 或更新的版本，更早的浮屿继续用上一版。
 
 - Switched to on-demand activation with 15-minute idle unload (`activation: ["extends:screenshot.actions/v1"]`, `idleUnload: "15m"`): wakes only for screenshot actions or settings, freeing host memory when idle.
+- Needs Fuyu 0.3.18-beta.1 or later; older Fuyu stays on the previous version.
 
 ## 1.0.1
 

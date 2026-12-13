@@ -3,8 +3,10 @@
 ## 0.1.1
 
 - 改为按需激活并在闲置 15 分钟后休眠（`activation: ["command:ask"]`、`idleUnload: "15m"`），接入 `ctx.lifecycle.onSuspend` / `onResume` 在休眠前后保留最近一次划词问答状态。
+- 需要浮屿 0.3.18-beta.1 或更新的版本，更早的浮屿继续用上一版。
 
 - Switched to on-demand activation with 15-minute idle unload (`activation: ["command:ask"]`, `idleUnload: "15m"`), and wired `ctx.lifecycle.onSuspend` / `onResume` to preserve the latest selection Q&A state across hibernation.
+- Needs Fuyu 0.3.18-beta.1 or later; older Fuyu stays on the previous version.
 
 ## 0.1.0
 

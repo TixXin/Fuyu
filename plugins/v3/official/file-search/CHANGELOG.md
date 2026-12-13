@@ -3,8 +3,10 @@
 ## 1.3.3
 
 - 改为按需激活并在闲置 15 分钟后休眠（`activation: ["extends:search/v1", "command:open"]`、`idleUnload: "15m"`），接入 `ctx.lifecycle.onSuspend` / `onResume` 在休眠前后保留上次查询与最近打开文件列表。
+- 需要浮屿 0.3.18-beta.1 或更新的版本，更早的浮屿继续用上一版。
 
 - Switched to on-demand activation with 15-minute idle unload (`activation: ["extends:search/v1", "command:open"]`, `idleUnload: "15m"`), and wired `ctx.lifecycle.onSuspend` / `onResume` to preserve the last query and recently opened files across hibernation.
+- Needs Fuyu 0.3.18-beta.1 or later; older Fuyu stays on the previous version.
 
 ## 1.3.2
 

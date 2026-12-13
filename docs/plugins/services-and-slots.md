@@ -68,15 +68,15 @@ export function apply(ctx) {
 }
 ```
 
-声明了 `fuyu.idleUnload` 的按需插件，如需在空闲休眠前后保留少量会话态（如上次查询词或最近一次问答），可用 `ctx.lifecycle`（只在宿主代码里，主宿主与受限宿主均可用）：`onSuspend(({ reason, idleMinutes, at }) => snapshot)` 在空闲卸载前触发，限时 2000 ms，返回值须可 JSON 序列化且 UTF-8 不超过 64 KB（返回 `undefined` 跳过；超时、抛错或超限均只记警告并按原逻辑继续卸载）；下次唤醒时在 `apply(ctx)` 里通过 `onResume((state, { suspendedAt, resumedAt, reason }) => ...)` 一次性恢复（异步回调在激活完成前等待，同样受 2000 ms 限时保护）。快照仅存于宿主内存，禁用插件或宿主重启即失效；持久化数据仍应写入 `ctx.storage` 或 `ctx.dataDir`。老版本浮屿没有 `ctx.lifecycle`，用前判断 `typeof ctx.lifecycle?.onSuspend === "function"`。
+声明了 `fuyu.idleUnload` 的按需插件，如需在空闲休眠前后保留少量会话态（如上次查询词或最近一次问答），可用 `ctx.lifecycle`（只在宿主代码里，主宿主与受限宿主均可用）：`onSuspend(({ reason, idleMinutes, at }) => snapshot)` 在空闲卸载前触发，限时 2000 ms，返回值须可 JSON 序列化且 UTF-8 不超过 64 KB（返回 `undefined` 跳过；超时、抛错或超限均只记警告并按原逻辑继续卸载）；下次唤醒时在 `apply(ctx)` 里通过 `onResume((state, { suspendedAt, resumedAt, reason }) => ...)` 一次性恢复（异步回调在激活完成前等待，同样受 2000 ms 限时保护）。快照仅存于宿主内存，禁用插件或宿主重启即失效；持久化数据仍应写入 `ctx.storage` 或 `ctx.dataDir`。浮屿 0.3.18-beta.1 起才有 `ctx.lifecycle`：更老的浮屿上读它就抛错（`cannot get property "lifecycle" without inject`），`?.` 和 `typeof` 都挡不住，所以用了它就把 `engines.fuyu` 写成 `>=0.3.18-beta.1`，`fuyu-plugin check` 会核对。
 
 ```js
 export function apply(ctx) {
   let lastQuery = "";
-  ctx.lifecycle?.onResume((saved) => {
+  ctx.lifecycle.onResume((saved) => {
     if (typeof saved?.lastQuery === "string") lastQuery = saved.lastQuery;
   });
-  ctx.lifecycle?.onSuspend(() => (lastQuery ? { lastQuery } : undefined));
+  ctx.lifecycle.onSuspend(() => (lastQuery ? { lastQuery } : undefined));
 }
 ```
 
@@ -985,6 +985,6 @@ export function apply(ctx) {
 | 0.3.17-beta.4 | `pointer-monitor/v1` | | |
 | 0.3.17-beta.5 | `appearance/v1` | | |
 | 0.3.17-beta.6 | `computer-control/v1`、`input/v1`、`fuyu.mobile/v1`、`mobile-grants/v1`、`plugin-storage/v1`、`notifications/v1`、`selection/v1`、`windows.manage/v1`（后三个是实验接口） | | `keys`、`process`、`storage`、`uri`（`process`、`uri` 是实验接口） |
-| 0.3.18-beta.1 | `capture/v1`、`drag/v1`、`intents/v1`、`island.surface/v1`、`mcp.client/v1`、`ocr/v1`、`sound/v1` | `tray-menu.card/v1` | `extensions`、`tray` |
+| 0.3.18-beta.1 | `capture/v1`、`drag/v1`、`intents/v1`、`island.surface/v1`、`mcp.client/v1`、`ocr/v1`、`sound/v1` | `tray-menu.card/v1` | `extensions`、`tray`，以及不写进 `inject` 的 `ctx.lifecycle`；`fuyu.activation` 的 `extends:` 条件 |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

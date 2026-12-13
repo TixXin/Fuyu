@@ -88,11 +88,11 @@
 |---|---|---|
 | window-snap（0.1.1）、bookmarks（0.1.1） | `command:<它的各个命令>` | 宿主只在快捷键、命令面板触发时干活。清单里写的命令连同快捷键在插件休眠时也照样列出、照样生效，按下才唤醒 |
 | settings-spotlight | 不用改 | 没有宿主部分 |
-| selection-ask、teleprompter | 等下一个浮屿版本发出后再写 `command:` | 它们有岛上页面。0.3.17 已认 `activation`，但休眠插件的界面要到第 2 项才交给窗口，在 0.3.17 上页面会一直藏到命令触发；`engines.fuyu` 也不能先提到还没发的版本（`plugin-cli check` 拦）。等 0.3.18 发出、`plugin-cli` 认得它，再写条件并把 `engines.fuyu` 提到 0.3.18 |
+| selection-ask、teleprompter | 等下一个浮屿版本发出后再写 `command:` | 它们有岛上页面。0.3.17 已认 `activation`，但休眠插件的界面要到第 2 项才交给窗口，在 0.3.17 上页面会一直藏到命令触发；`engines.fuyu` 也不能先提到还没发的版本（`plugin-cli check` 拦）。等 0.3.18 发出、`plugin-cli` 认得它，再写条件并把 `engines.fuyu` 提到 0.3.18。selection-ask 已在 E122.15 写好条件，`engines.fuyu` 是 `>=0.3.18-beta.1`，它还用了 `ctx.lifecycle`，在 0.3.17 上启动会失败 |
 
 | 暂时不能按需 | 缺什么 |
 |---|---|
-| launcher、file-search、calculator（往 `search.sources` 注册）、ecdict（`translator.engines`）、image-host（`screenshot.actions`） | 它们往别的插件提供的扩展点里注册，得先跑起来才会被搜索、翻译、截图用到，`service:` 只认自己提供的服务，叫不醒它们。第 6 项加了 `extends:<服务>`（`extends:search/v1`、`extends:translator/v1`、`extends:screenshot.actions/v1`），机制已在宿主里；但 0.3.17 认不出这个条件、会拒收清单，`engines.fuyu` 又不能先提到没发的版本，所以和 selection-ask、teleprompter 一起等下个版本发出后再改 |
+| launcher、file-search、calculator（往 `search.sources` 注册）、ecdict（`translator.engines`）、image-host（`screenshot.actions`） | 它们往别的插件提供的扩展点里注册，得先跑起来才会被搜索、翻译、截图用到，`service:` 只认自己提供的服务，叫不醒它们。第 6 项加了 `extends:<服务>`（`extends:search/v1`、`extends:translator/v1`、`extends:screenshot.actions/v1`），机制已在宿主里；但 0.3.17 认不出这个条件、会拒收清单，`engines.fuyu` 又不能先提到没发的版本，所以和 selection-ask、teleprompter 一起等下个版本发出后再改。E122.15 已给这五个写上 `extends:`，`engines.fuyu` 是 `>=0.3.18-beta.1`：0.3.18-beta.1 发出前 `check` 会报 `engines`，**新版本要等它发出后再上架** |
 
 | 留在启动时 | 理由 |
 |---|---|
