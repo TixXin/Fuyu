@@ -1,23 +1,8 @@
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+
+pub(crate) use fuyu_kernel::clipboard_history::settings::{PreviewSettings, PreviewSize, MEDIUM_HEIGHT_SHARE, MEDIUM_WIDTH_SHARE, MIN_HEIGHT, MIN_WIDTH, STANDARD_WIDTH};
 
 use super::preview_window::{place_beside, Rect, Side};
-
-pub(super) const STANDARD_WIDTH: f64 = 420.0;
-pub(super) const MIN_WIDTH: f64 = 320.0;
-pub(super) const MIN_HEIGHT: f64 = 240.0;
-const MEDIUM_WIDTH_SHARE: f64 = 0.6;
-const MEDIUM_HEIGHT_SHARE: f64 = 0.75;
-const MAX_CUSTOM: u32 = 16_384;
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum PreviewSize {
-    #[default]
-    Standard,
-    Medium,
-    Full,
-    Custom,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -40,46 +25,6 @@ pub(crate) enum Edge {
     Nw,
     Se,
     Sw,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct PreviewSettings {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    preview_size: Option<PreviewSize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    preview_width: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    preview_height: Option<u32>,
-}
-
-impl PreviewSettings {
-    pub(super) fn normalized(mut self) -> Self {
-        self.preview_width = self.preview_width.map(|width| width.clamp(MIN_WIDTH as u32, MAX_CUSTOM));
-        self.preview_height = self.preview_height.map(|height| height.clamp(MIN_HEIGHT as u32, MAX_CUSTOM));
-        if self.preview_size == Some(PreviewSize::Custom) && self.custom().is_none() {
-            self.preview_size = Some(PreviewSize::Standard);
-        }
-        self
-    }
-
-    pub(super) fn size(&self) -> PreviewSize {
-        self.preview_size.unwrap_or_default()
-    }
-
-    pub(super) fn custom(&self) -> Option<(u32, u32)> {
-        Some((self.preview_width?, self.preview_height?))
-    }
-
-    pub(super) fn set_size(&mut self, size: PreviewSize) {
-        self.preview_size = Some(size);
-    }
-
-    pub(super) fn set_custom(&mut self, width: u32, height: u32) {
-        self.preview_size = Some(PreviewSize::Custom);
-        self.preview_width = Some(width.clamp(MIN_WIDTH as u32, MAX_CUSTOM));
-        self.preview_height = Some(height.clamp(MIN_HEIGHT as u32, MAX_CUSTOM));
-    }
 }
 
 pub(super) fn requested(current: PreviewSize, request: SizeRequest, restore: PreviewSize) -> PreviewSize {

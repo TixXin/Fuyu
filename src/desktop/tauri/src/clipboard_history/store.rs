@@ -38,13 +38,7 @@ pub(super) struct PersistedClipboardHistory {
     pub(super) storage_notice: Option<StorageNotice>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum HistoryStorage {
-    Json,
-    #[default]
-    Sqlite,
-}
+pub(crate) use fuyu_kernel::clipboard_history::settings::HistoryStorage;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -15,20 +15,6 @@ use crate::sync::{clock, layout::Doc, record, Clock, Hlc, Tombstone};
 
 pub(super) type PinBefore = (String, bool, Option<String>, Option<u32>);
 
-impl ClipboardHistoryItem {
-    pub(crate) fn id(&self) -> &str {
-        &self.id
-    }
-
-    pub(crate) fn is_favorite(&self) -> bool {
-        self.favorite
-    }
-
-    pub(crate) fn sync_updated_at(&self) -> Option<&Hlc> {
-        self.updated_at.as_ref()
-    }
-}
-
 pub(crate) fn is_syncable_text(item: &ClipboardHistoryItem) -> bool {
     item.kind == ClipboardHistoryItemKind::Text
         && !item.private

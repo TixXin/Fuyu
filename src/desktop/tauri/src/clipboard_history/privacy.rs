@@ -1,4 +1,3 @@
-use serde::{Deserialize, Serialize};
 use std::{
     sync::{Mutex, PoisonError},
     thread,
@@ -7,68 +6,15 @@ use std::{
 use tauri::{AppHandle, Manager};
 
 use super::workers::Ticker;
+#[cfg(test)]
+use fuyu_kernel::clipboard_history::settings::PrivacySettings;
 use super::{current_unix_millis, popup, preview_window, ClipboardHistoryItem, ClipboardHistoryService, ClipboardSource};
 
 pub(super) const FORGET_WINDOW_MS: i64 = 2 * 60 * 1000;
 const CLEARED_CONFIRM_DELAY: Duration = Duration::from_millis(500);
 const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
 const MINUTE_MS: i64 = 60 * 1000;
-pub(super) const SECRET_EXPIRY_CHOICES: [u32; 5] = [0, 10, 60, 24 * 60, 7 * 24 * 60];
-pub(super) const TEXT_LIMIT_CHOICES: [u32; 4] = [0, 256, 1024, 4096];
-const DEFAULT_TEXT_LIMIT_KB: u32 = 1024;
 pub(super) const OTHER_DEVICE_PATH: &str = "fuyu:other-device";
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct PrivacySettings {
-    forget_cleared: bool,
-    secret_expiry_minutes: u32,
-    max_text_kb: u32,
-    record_remote: bool,
-}
-
-impl Default for PrivacySettings {
-    fn default() -> Self {
-        Self {
-            forget_cleared: true,
-            secret_expiry_minutes: 0,
-            max_text_kb: DEFAULT_TEXT_LIMIT_KB,
-            record_remote: true,
-        }
-    }
-}
-
-impl PrivacySettings {
-    pub(super) fn normalized(mut self) -> Self {
-        if !SECRET_EXPIRY_CHOICES.contains(&self.secret_expiry_minutes) {
-            self.secret_expiry_minutes = nearest(&SECRET_EXPIRY_CHOICES, self.secret_expiry_minutes);
-        }
-        if !TEXT_LIMIT_CHOICES.contains(&self.max_text_kb) {
-            self.max_text_kb = nearest(&TEXT_LIMIT_CHOICES[1..], self.max_text_kb);
-        }
-        self
-    }
-
-    pub(super) fn forget_cleared(&self) -> bool {
-        self.forget_cleared
-    }
-
-    pub(super) fn record_remote(&self) -> bool {
-        self.record_remote
-    }
-
-    pub(super) fn max_text_bytes(&self) -> usize {
-        self.max_text_kb as usize * 1024
-    }
-}
-
-fn nearest(choices: &[u32], value: u32) -> u32 {
-    choices
-        .iter()
-        .copied()
-        .min_by_key(|choice| choice.abs_diff(value))
-        .unwrap_or(value)
-}
 
 pub(super) const LAN_DEVICE_PATH: &str = "fuyu:lan-device";
 

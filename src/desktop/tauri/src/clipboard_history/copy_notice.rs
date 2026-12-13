@@ -3,8 +3,7 @@ use super::popup_place::PasteOutcome;
 use super::{service, ClipboardHistoryItem};
 
 const COPIED_EVENT: &str = "clipboard-item-copied";
-pub(super) const DEFAULT_CARD_SECONDS: u32 = 3;
-const MAX_CARD_SECONDS: u32 = 30;
+pub(super) use fuyu_kernel::clipboard_history::settings::normalized_seconds;
 const MAX_TEXT_CHARS: usize = 20_000;
 const MAX_LINK_CHARS: usize = 2_048;
 const BLOCKED_CARD_SECONDS: u32 = 8;
@@ -33,10 +32,6 @@ struct NoticePlan {
     seconds: u32,
     pasted: bool,
     paste_blocked: Option<&'static str>,
-}
-
-pub(super) fn normalized_seconds(seconds: u32) -> u32 {
-    seconds.min(MAX_CARD_SECONDS)
 }
 
 fn plan_paste_notice(outcome: PasteOutcome, configured_seconds: u32) -> Option<NoticePlan> {

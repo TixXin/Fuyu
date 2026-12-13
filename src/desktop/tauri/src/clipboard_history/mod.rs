@@ -37,13 +37,11 @@ mod sequence;
 #[cfg(target_os = "macos")]
 mod sequence_watch_macos;
 mod service;
-pub(crate) mod shortcut;
 #[cfg(target_os = "macos")]
 pub(crate) mod shortcut_macos;
 mod snippets;
 pub(crate) mod storage;
 mod store;
-mod note_tags;
 #[cfg_attr(target_os = "macos", path = "system_macos.rs")]
 mod system;
 mod transfer;
@@ -61,6 +59,14 @@ use tauri::{AppHandle, Manager};
 
 use store::{HISTORY_FILE_NAME, IMAGE_DIRECTORY_NAME};
 
+pub(crate) use fuyu_kernel::clipboard_history::item::{ClipboardFileImage, ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHistoryItemKind};
+pub(crate) use fuyu_kernel::clipboard_history::note_tags::{normalized_tags, split_note_tags};
+pub(crate) use fuyu_kernel::clipboard_history::settings::{
+    default_shortcut_binding, ClipboardHistorySettings, ClipboardSource, OpenIn, PopupLayout, PopupPosition, SecretHandling,
+};
+#[cfg(test)]
+pub(crate) use fuyu_kernel::clipboard_history::settings::DEFAULT_SHORTCUT;
+pub(crate) use fuyu_kernel::clipboard_history::shortcut;
 pub(crate) use shortcut::{parse_shortcut_binding, ShortcutBinding};
 #[cfg(target_os = "macos")]
 pub(crate) use shortcut_macos::{mac_label, to_hotkey};
@@ -75,8 +81,6 @@ pub(crate) use favorites_sync::{favorites_for_sync, replace_favorites_from_sync,
 pub(crate) use pins::checked_key as checked_pin_key;
 pub(crate) use secrets::looks_like_secret as is_secret_clipboard_text;
 pub(crate) use edit::text_hash as text_clipboard_hash;
-pub(crate) use note_tags::{normalized_tags, split_note_tags};
-use note_tags::normalized_app_names;
 pub(crate) use popup::WINDOW_LABEL as POPUP_WINDOW_LABEL;
 pub(crate) use storage::settle_for_backup as settle_clipboard_history_for_backup;
 
@@ -84,22 +88,7 @@ pub(crate) const PLUGIN_ID: &str = "clipboard";
 
 const HISTORY_CHANGED_EVENT: &str = "clipboard-history-changed";
 
-const DEFAULT_MAX_ITEMS: usize = 30;
-
-#[cfg(not(target_os = "macos"))]
-const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+W";
-#[cfg(target_os = "macos")]
-const DEFAULT_SHORTCUT: &str = "Shift+Win+V";
-
-const LEGACY_DEFAULT_SHORTCUT: &str = "Ctrl+X";
-
-const MIN_MAX_ITEMS: usize = 5;
-
-const MAX_MAX_ITEMS: usize = 500;
-
 const SHORT_DUPLICATE_WINDOW_MS: i64 = 2_000;
-
-const MAX_NOTE_CHARACTERS: usize = 80;
 
 static CLIPBOARD_HISTORY: OnceLock<ClipboardHistoryService> = OnceLock::new();
 
@@ -135,195 +124,6 @@ pub struct ClipboardHistorySnapshot {
     storage_notice: Option<store::StorageNotice>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClipboardHistorySettings {
-    enabled: bool,
-    capture_images: bool,
-    max_items: usize,
-    #[serde(default = "default_clipboard_shortcut")]
-    shortcut: String,
-    #[serde(default = "default_true")]
-    shortcut_enabled: bool,
-    #[serde(default)]
-    open_in: OpenIn,
-    #[serde(default)]
-    popup_position: PopupPosition,
-    #[serde(default)]
-    popup_layout: PopupLayout,
-    #[serde(default = "default_true")]
-    auto_paste: bool,
-    #[serde(default = "default_true")]
-    terminal_image_path: bool,
-    #[serde(default)]
-    retention_days: u32,
-    #[serde(default = "default_true")]
-    skip_sensitive: bool,
-    #[serde(default)]
-    win_v: bool,
-    #[serde(default)]
-    secrets: SecretHandling,
-    #[serde(default)]
-    excluded_apps: Vec<String>,
-    #[serde(default = "default_true")]
-    capture_files: bool,
-    #[serde(default = "default_true")]
-    capture_html: bool,
-    #[serde(default = "default_true")]
-    ocr: bool,
-    #[serde(default)]
-    hide_from_capture: bool,
-    #[serde(default)]
-    link_preview: bool,
-    #[serde(default)]
-    flatten_terminal_commands: bool,
-    #[serde(default)]
-    local_api_read: bool,
-    #[serde(default)]
-    ai_prompts: Vec<AiPrompt>,
-    #[serde(default)]
-    popup_pinned: bool,
-    #[serde(default)]
-    popup_pin_x: Option<i32>,
-    #[serde(default)]
-    popup_pin_y: Option<i32>,
-    #[serde(default = "default_copy_card_seconds")]
-    copy_card_seconds: u32,
-    #[serde(default = "default_true")]
-    pin_favorites: bool,
-    #[serde(flatten, default)]
-    privacy: privacy::PrivacySettings,
-    #[serde(flatten, default)]
-    preview: preview_size::PreviewSettings,
-    #[serde(flatten, default)]
-    windows: background::WindowSettings,
-    #[serde(default)]
-    storage: store::HistoryStorage,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AiPrompt {
-    id: String,
-    title: String,
-    prompt: String,
-}
-
-const MAX_AI_PROMPTS: usize = 20;
-const MAX_AI_PROMPT_TITLE: usize = 24;
-const MAX_AI_PROMPT_CHARACTERS: usize = 2_000;
-
-fn normalized_ai_prompts(prompts: &[AiPrompt]) -> Vec<AiPrompt> {
-    let mut kept: Vec<AiPrompt> = Vec::new();
-    for prompt in prompts {
-        let title: String = prompt.title.trim().chars().take(MAX_AI_PROMPT_TITLE).collect();
-        let text: String = prompt.prompt.trim().chars().take(MAX_AI_PROMPT_CHARACTERS).collect();
-        let id = prompt.id.trim().chars().take(64).collect::<String>();
-        if title.is_empty() || text.is_empty() || id.is_empty() || kept.iter().any(|kept| kept.id == id) || kept.len() == MAX_AI_PROMPTS {
-            continue;
-        }
-        kept.push(AiPrompt { id, title, prompt: text });
-    }
-    kept
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum SecretHandling {
-    #[default]
-    Mask,
-    Skip,
-    Keep,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ClipboardSource {
-    path: String,
-    name: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum OpenIn {
-    #[default]
-    Window,
-    Island,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum PopupPosition {
-    #[default]
-    Cursor,
-    Center,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum PopupLayout {
-    #[default]
-    Standard,
-    Wide,
-}
-
-const MAX_RETENTION_DAYS: u32 = 365;
-
-impl Default for ClipboardHistorySettings {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            capture_images: true,
-            max_items: DEFAULT_MAX_ITEMS,
-            shortcut: default_clipboard_shortcut(),
-            shortcut_enabled: true,
-            open_in: OpenIn::Window,
-            popup_position: PopupPosition::Cursor,
-            popup_layout: PopupLayout::Standard,
-            auto_paste: true,
-            terminal_image_path: true,
-            retention_days: 0,
-            skip_sensitive: true,
-            win_v: false,
-            secrets: SecretHandling::Mask,
-            excluded_apps: Vec::new(),
-            capture_files: true,
-            capture_html: true,
-            ocr: true,
-            hide_from_capture: false,
-            link_preview: false,
-            flatten_terminal_commands: false,
-            local_api_read: false,
-            ai_prompts: Vec::new(),
-            popup_pinned: false,
-            popup_pin_x: None,
-            popup_pin_y: None,
-            copy_card_seconds: copy_notice::DEFAULT_CARD_SECONDS,
-            pin_favorites: true,
-            privacy: privacy::PrivacySettings::default(),
-            preview: preview_size::PreviewSettings::default(),
-            windows: background::WindowSettings::default(),
-            storage: store::HistoryStorage::default(),
-        }
-    }
-}
-
-impl ClipboardHistorySettings {
-    fn normalized(mut self) -> Self {
-        self.max_items = self.max_items.clamp(MIN_MAX_ITEMS, MAX_MAX_ITEMS);
-        self.retention_days = self.retention_days.min(MAX_RETENTION_DAYS);
-        self.copy_card_seconds = copy_notice::normalized_seconds(self.copy_card_seconds);
-        self.excluded_apps = normalized_app_names(&self.excluded_apps);
-        self.ai_prompts = normalized_ai_prompts(&self.ai_prompts);
-        self.privacy = self.privacy.normalized();
-        self.preview = self.preview.normalized();
-        self.shortcut = parse_shortcut_binding(&self.shortcut)
-            .filter(|binding| binding.label != LEGACY_DEFAULT_SHORTCUT)
-            .map_or_else(default_clipboard_shortcut, |binding| binding.label);
-        self
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum CopyAs {
@@ -335,99 +135,6 @@ pub(crate) enum CopyAs {
     Text,
     TextFile,
     Typed,
-}
-
-fn default_copy_card_seconds() -> u32 {
-    copy_notice::DEFAULT_CARD_SECONDS
-}
-
-fn default_true() -> bool {
-    true
-}
-
-fn default_clipboard_shortcut() -> String {
-    DEFAULT_SHORTCUT.to_string()
-}
-
-fn default_shortcut_binding() -> Option<ShortcutBinding> {
-    parse_shortcut_binding(DEFAULT_SHORTCUT)
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum ClipboardHistoryItemKind {
-    Files,
-    Text,
-    Image,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClipboardHistoryItem {
-    id: String,
-    kind: ClipboardHistoryItemKind,
-    hash: String,
-    created_at: i64,
-    copied_at: i64,
-    #[serde(default)]
-    favorite: bool,
-    #[serde(default)]
-    note: String,
-    preview: String,
-    text: Option<String>,
-    image: Option<ClipboardHistoryImage>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    html: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    files: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    file_image: Option<ClipboardFileImage>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    source: Option<ClipboardSource>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    tags: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    ocr_text: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    masked: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pin_key: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pin_order: Option<u32>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    truncated: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    edited_at: Option<i64>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    private: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    from_sync: bool,
-    #[serde(default, deserialize_with = "crate::sync::clock::lenient", skip_serializing_if = "Option::is_none")]
-    updated_at: Option<crate::sync::Hlc>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    device_id: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    missing: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClipboardHistoryImage {
-    width: usize,
-    height: usize,
-    byte_size: u64,
-    original_path: String,
-    thumbnail_path: String,
-    thumbnail_data_url: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ClipboardFileImage {
-    width: u32,
-    height: u32,
-    byte_size: u64,
-    thumbnail_data_url: String,
 }
 
 #[derive(Default)]
@@ -773,25 +480,3 @@ macro_rules! tauri_commands {
     };
 }
 pub(crate) use tauri_commands;
-
-#[cfg(test)]
-mod tests {
-    use super::{normalized_ai_prompts, split_note_tags, AiPrompt, MAX_AI_PROMPTS};
-
-    #[test]
-    fn ai_prompts_need_a_title_and_text_and_stay_few() {
-        let prompt = |id: &str, title: &str, text: &str| AiPrompt { id: id.into(), title: title.into(), prompt: text.into() };
-        let kept = normalized_ai_prompts(&[prompt("a", " 邮件 ", " 改成正式邮件 "), prompt("a", "dup", "x"), prompt("b", "", "x"), prompt("c", "t", "  ")]);
-        assert_eq!(kept, [prompt("a", "邮件", "改成正式邮件")]);
-        let many: Vec<AiPrompt> = (0..30).map(|index| prompt(&index.to_string(), "t", "x")).collect();
-        assert_eq!(normalized_ai_prompts(&many).len(), MAX_AI_PROMPTS);
-    }
-
-    #[test]
-    fn notes_give_their_hash_words_as_tags() {
-        let (note, tags) = split_note_tags("#Work  meeting link #ops #work ＃周报");
-        assert_eq!(note, "meeting link");
-        assert_eq!(tags, ["Work", "ops", "周报"]);
-        assert_eq!(split_note_tags("# alone"), ("# alone".to_string(), Vec::<String>::new()));
-    }
-}

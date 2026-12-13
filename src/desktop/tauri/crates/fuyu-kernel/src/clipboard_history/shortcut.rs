@@ -1,20 +1,20 @@
-pub(crate) const MOD_ALT: u32 = 0x0001;
-pub(crate) const MOD_CONTROL: u32 = 0x0002;
-pub(crate) const MOD_SHIFT: u32 = 0x0004;
-pub(crate) const MOD_WIN: u32 = 0x0008;
+pub const MOD_ALT: u32 = 0x0001;
+pub const MOD_CONTROL: u32 = 0x0002;
+pub const MOD_SHIFT: u32 = 0x0004;
+pub const MOD_WIN: u32 = 0x0008;
 
 #[derive(Clone)]
-pub(crate) struct ShortcutBinding {
-    pub(crate) label: String,
-    pub(crate) modifiers: u32,
-    pub(crate) key_code: u32,
+pub struct ShortcutBinding {
+    pub label: String,
+    pub modifiers: u32,
+    pub key_code: u32,
 }
 
-pub(crate) fn is_standalone_shortcut_key(key_code: u32) -> bool {
+pub fn is_standalone_shortcut_key(key_code: u32) -> bool {
     matches!(key_code, 0x70..=0x87 | 0x2C | 0x13)
 }
 
-pub(crate) fn parse_shortcut_binding(shortcut: &str) -> Option<ShortcutBinding> {
+pub fn parse_shortcut_binding(shortcut: &str) -> Option<ShortcutBinding> {
     let mut has_ctrl = false;
     let mut has_alt = false;
     let mut has_shift = false;
@@ -85,7 +85,7 @@ pub(crate) fn parse_shortcut_binding(shortcut: &str) -> Option<ShortcutBinding> 
     })
 }
 
-pub(crate) fn binding_label(modifiers: u32, key_code: u32) -> Option<String> {
+pub fn binding_label(modifiers: u32, key_code: u32) -> Option<String> {
     let key = match key_code {
         0x30..=0x39 | 0x41..=0x5A => char::from_u32(key_code)?.to_string(),
         0x70..=0x87 => format!("F{}", key_code - 0x70 + 1),
