@@ -1,55 +1,40 @@
 import { realpathSync } from "node:fs";
 import { join, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import Fs from "@cordisjs/fs";
-import NodeFs from "@cordisjs/fs-node";
+import { pathToFileURL } from "node:url";
 import Loader from "@cordisjs/loader";
 import { Context } from "cordis";
 import { APP_HOST_EXTENSIONS } from "../app/host.mjs";
 import { HOST_SHARED_MODULES } from "../protocol.mjs";
 import { SAVE_AFTER_MS, noteHost } from "./access.mjs";
 import { recordAccess } from "./access-kernel.mjs";
-import { Activation } from "./activation.mjs";
-import { IdleUnload } from "./idle-unload.mjs";
-import { IsolatedProcessHub } from "./isolated-hub.mjs";
-import { PluginLifecycle } from "./lifecycle.mjs";
-import { installInjectableAccessor } from "./owner.mjs";
-import { PeerHub, TIER, TIERS, UNAVAILABLE, unavailableError } from "./peer.mjs";
-import { builtinMounts, essentialServices, readBuiltins } from "./builtins.mjs";
 import { createClientWaker, sourcesOf } from "./client-sources.mjs";
 import { Clients } from "./clients.mjs";
 import { Commands } from "./commands.mjs";
 import { DATA_DIR, installDataDir } from "./data.mjs";
-import { FaultNotifier } from "./fault-notice.mjs";
-import { installRestrictedFsGuard } from "./fs-guard.mjs";
 import { Gate } from "./gate.mjs";
 import { ControlledHttp } from "./http.mjs";
-import { DevLog } from "./dev-log.mjs";
-import { recordCalls } from "./dev-calls.mjs";
-import { DevConsole } from "./dev-console.mjs";
-import { diagnose } from "./diagnose.mjs";
-import { touchDevPlugin, watchDevBuilds } from "./dev-reload.mjs";
+import {
+  createNoopActivation, createNoopUnloading, installMainCredentials, loadDevInstrumentation,
+  loadMainTierHubs, loadRestrictedGuard, mountHostFs, startMemorySampler,
+} from "./kernel-loaders.mjs";
+import { PluginLifecycle } from "./lifecycle.mjs";
+import { HostLocale } from "./locale.mjs";
 import { recordLogs } from "./logs.mjs";
 import { installNetGuard } from "./net-guard.mjs";
+import { installInjectableAccessor } from "./owner.mjs";
 import { PluginConfig } from "./plugin-config.mjs";
 import { PluginStorage } from "./plugin-storage.mjs";
-import { PluginUpgrade } from "./upgrade.mjs";
-import { DevPerf } from "./perf.mjs";
-import { DEV_WATCHED, watchBuiltins } from "./reload.mjs";
-import { HostLocale } from "./locale.mjs";
-import { MemorySampler, collectModuleRoots } from "./memory.mjs";
 import { RustBridge } from "./rust.mjs";
-import { PluginAccounts } from "./accounts.mjs";
-import { PluginSecrets } from "./secrets.mjs";
 import { createStatusExtras, hostInfo, installServicePolicy, networkRulesOf, selectHostExtensions, watchConfig } from "./service-policy.mjs";
 import { Services } from "./services.mjs";
 import { shareModules } from "./share.mjs";
-import { SOURCE } from "./sources.mjs";
+import { SOURCE } from "./sources-key.mjs";
 import { INTERNAL, pluginStatus, trackImportErrors, watchStatus } from "./status.mjs";
+import { TIER, TIERS, UNAVAILABLE, unavailableError } from "./tiers.mjs";
 import { Timers } from "./timer.mjs";
+import { PluginUpgrade } from "./upgrade.mjs";
 import { Usage } from "./usage.mjs";
 import { PluginWindows } from "./windows.mjs";
-import { WorkerPoolHub } from "./worker-pool.mjs";
 
 const API = new URL("../index.mjs", import.meta.url).href;
 const SHARED_FILES = { "@fuyu/plugin-base/services": new URL("../services.mjs", import.meta.url).href };
@@ -63,12 +48,11 @@ export async function startHost({
   fetchImpl = globalThis.fetch, useRealTransport = undefined, upstreamProxy = null, blockedPorts = () => [], resolveExternalToken = null,
   interceptNet = false, strictNet = false, clock = globalThis, now = Date.now, tier = "all", onlyPlugin = null, remote = null,
   memorySampling = true, idleCheckMs = undefined, upgradeTimeoutMs = undefined, suspendTimeoutMs = undefined, maxSnapshotBytes = undefined,
-  workerPoolOptions = {}, initialSnapshots = null,
+  enableWorkerPool = true, workerPoolOptions = {}, initialSnapshots = null,
 } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   if (!TIERS.includes(tier)) throw new Error(`unknown tier ${tier}; use ${TIERS.join(", ")}`);
-  const memory = new MemorySampler({ enabled: memorySampling });
-  await memory.start();
+  const { memory, collectModuleRoots } = await startMemorySampler(memorySampling);
   let started = false;
   let unguardFs = null;
   let unguardNet = null;
@@ -77,47 +61,53 @@ export async function startHost({
   let isolated = null;
   try {
     const restricted = tier === "restricted";
-    const isSubHost = restricted || tier === "worker" || tier === "process";
-    const peer = tier === "main" ? new PeerHub() : null;
+    const isWorker = tier === "worker";
+    const isSubHost = restricted || isWorker || tier === "process";
+    const workerPoolEnabled = Boolean(enableWorkerPool);
     const startedAt = Date.now();
-    const catalog = builtins ? readBuiltins(builtins) : null;
+    const builtinsMod = builtins || !isSubHost ? await import("./builtins.mjs") : null;
+    const catalog = builtins && builtinsMod ? builtinsMod.readBuiltins(builtins) : null;
     const hostLocale = new HostLocale(locale);
     let extensionMap = {};
-    const faultNotifier =
-      tier === "main"
-        ? new FaultNotifier({
-            rpc,
-            getIslandControl: () => extensionMap.islandControl ?? null,
-            getLocale: () => hostLocale.current(),
-            onNotified: workerPoolOptions?.onFaultNotice ?? null,
-          })
-        : null;
-    if (tier === "main") {
-      workerPool = new WorkerPoolHub({ dir, config, dataDir, appVersion, locale, apiNames, dev, ...workerPoolOptions, faultNotifier });
-      isolated = new IsolatedProcessHub({ faultNotifier });
-    }
-    const activation = new Activation({
-      now,
-      externalState: (id, entry) => {
-        const t = entry?.options?.[TIER];
-        if (t !== "worker" && t !== "process") return null;
-        const hub = t === "process" ? isolated : workerPool;
-        if (gate.blocked.has(id) || hub?.statusOf(id)?.state === "failed") return "failed";
-        return hub?.running(id) ? "running" : "pending";
-      },
+    const hubs = await loadMainTierHubs({
+      tier, workerPoolEnabled, dir, config, dataDir, appVersion, locale, apiNames, dev, workerPoolOptions, rpc,
+      getIslandControl: () => extensionMap.islandControl ?? null,
+      getLocale: () => hostLocale.current(),
     });
-    const gate = new Gate({ safe, limit: faultLimit, internal: INTERNAL, bisect, activation: tier === "worker" || tier === "process" ? null : activation });
-    shareModules(Object.fromEntries([...HOST_SHARED_MODULES, ...apiNames].map((name) => [name, Object.hasOwn(SHARED_FILES, name) ? SHARED_FILES[name] : API])));
+    const peer = hubs.peer;
+    workerPool = hubs.workerPool;
+    isolated = hubs.isolated;
+
     const ctx = new Context();
-    const devLog = isSubHost ? null : new DevLog({ dir, ctx });
+    let activation;
+    let unloading;
+    if (isWorker) {
+      activation = createNoopActivation(ctx);
+      unloading = createNoopUnloading();
+    } else {
+      const { Activation } = await import("./activation.mjs");
+      activation = new Activation({
+        now,
+        externalState: (id, entry) => {
+          const t = entry?.options?.[TIER];
+          if (t !== "worker" && t !== "process") return null;
+          const hub = t === "process" ? isolated : workerPool;
+          if (gate.blocked.has(id) || hub?.statusOf(id)?.state === "failed") return "failed";
+          return hub?.running(id) ? "running" : "pending";
+        },
+      });
+    }
+    const gate = new Gate({ safe, limit: faultLimit, internal: INTERNAL, bisect, activation: isWorker || tier === "process" ? null : activation });
+    shareModules(Object.fromEntries([...HOST_SHARED_MODULES, ...apiNames].map((name) => [name, Object.hasOwn(SHARED_FILES, name) ? SHARED_FILES[name] : API])));
+
+    const { devLog, devTools } = await loadDevInstrumentation({ isSubHost, dir, ctx });
     const logs = recordLogs(ctx, (entry) => {
       devLog?.logger(entry);
       onLog?.(entry);
     });
     if (devLog) ctx.effect(() => devLog.install(), "development logs");
     ctx.baseUrl = pathToFileURL(dir.endsWith(sep) ? dir : dir + sep).href;
-    await ctx.use(Fs, { baseUrl: ctx.baseUrl });
-    await ctx.use(NodeFs);
+    await mountHostFs(ctx, isWorker);
     const fault = (plugin, error) => {
       devLog?.fault(plugin, error);
       ctx.emit("plugin-base/fault", plugin, error);
@@ -132,19 +122,12 @@ export async function startHost({
     installDataDir(ctx, dataRoot);
     const isKnownPlugin = (id) =>
       Boolean(id && id !== "host" && ctx.loader && [...ctx.loader.entries()].some((entry) => entry.options.id === id && !INTERNAL.has(entry.options.name)));
-    if (restricted) {
-      unguardFs = installRestrictedFsGuard({
-        dir, dataRoot,
-        hostRoots: [fileURLToPath(new URL("../../../..", import.meta.url)), fileURLToPath(new URL("../..", import.meta.url))],
-        pinnedPlugin: typeof onlyPlugin === "string" ? onlyPlugin : null,
-        isPlugin: isKnownPlugin,
-      });
-    }
+    unguardFs = await loadRestrictedGuard({ restricted, dir, dataRoot, onlyPlugin, isPlugin: isKnownPlugin });
     const recorded = recordAccess(ctx, { dir, dataRoot, builtins, appVersion, saveAfterMs: accessSaveMs, fileName: isSubHost ? null : undefined });
     const unrecord = recorded.access.install();
-    await ctx.plugin(Clients, { root: dir, mounts: builtinMounts(catalog) });
+    await ctx.plugin(Clients, { root: dir, mounts: builtinsMod ? builtinsMod.builtinMounts(catalog) : [] });
     const services = new Services({
-      essential: essentialServices(catalog?.plugins),
+      essential: builtinsMod ? builtinsMod.essentialServices(catalog?.plugins) : [],
       onUse: (plugin, name, member) => {
         recorded.access.service(plugin, name, member);
         unloading.serviceUsed(name);
@@ -163,16 +146,19 @@ export async function startHost({
     if (initialSnapshots) for (const [pid, snap] of Object.entries(initialSnapshots)) if (snap) lifecycle.storeSnapshot(pid, snap);
     const remoteFor = (kind, plugin, payload = {}) =>
       peer?.forPlugin(kind, plugin, payload) ?? workerPool?.forPlugin(kind, plugin, payload) ?? isolated?.forPlugin(kind, plugin, payload) ?? null;
-    const unloading = new IdleUnload({
-      activation, services, timers: { counts: allTimers }, lifecycle,
-      externalRunning: (id, entry) =>
-        (entry?.options?.[TIER] === "worker" && Boolean(workerPool?.running(id))) ||
-        (entry?.options?.[TIER] === "process" && Boolean(isolated?.running(id))),
-      remoteCapture: (id, context) => remoteFor("lifecycle.capture", id, { context }),
-      checkMs: idleCheckMs, now,
-    });
+    if (!isWorker) {
+      const { IdleUnload } = await import("./idle-unload.mjs");
+      unloading = new IdleUnload({
+        activation, services, timers: { counts: allTimers }, lifecycle,
+        externalRunning: (id, entry) =>
+          (entry?.options?.[TIER] === "worker" && Boolean(workerPool?.running(id))) ||
+          (entry?.options?.[TIER] === "process" && Boolean(isolated?.running(id))),
+        remoteCapture: (id, context) => remoteFor("lifecycle.capture", id, { context }),
+        checkMs: idleCheckMs, now,
+      });
+    }
     usage.touched = (plugin) => unloading.touch(plugin);
-    if (devLog) ctx.effect(() => recordCalls(services, devLog), "development call records");
+    if (devLog && devTools) ctx.effect(() => devTools.recordCalls(services, devLog), "development call records");
     const rust = new RustBridge(usage);
     rust.install(ctx);
     if (rpc) rust.attach(rpc);
@@ -198,18 +184,8 @@ export async function startHost({
           throw unavailableError(name);
         });
       }
-    } else if (!isSubHost) {
-      const secrets = new PluginSecrets({ services });
-      secrets.install(ctx);
-      if (rpc) secrets.attach(rpc);
-      pluginConfig.secrets = secrets;
-      const networkOf = (plugin) => {
-        const meta = [...(ctx.loader?.entries() ?? [])].find((entry) => entry.options.id === plugin)?.options?.[SOURCE];
-        return meta && meta.source !== "builtin" ? (meta.declared?.network ?? []) : null;
-      };
-      const accounts = new PluginAccounts({ services, networkOf });
-      accounts.install(ctx);
-      if (rpc) accounts.attach(rpc);
+    } else {
+      await installMainCredentials({ isSubHost, restricted, ctx, services, rpc, pluginConfig, SOURCE });
     }
     const added = selectHostExtensions(extensions, { restricted, isSubHost }).map((extension) => {
       const instance = extension.create({ dir, dataRoot, services, usage, activation, fetchImpl });
@@ -221,12 +197,13 @@ export async function startHost({
     const instances = added.map(([, instance]) => instance);
     hostLocale.install(ctx);
     if (workerPool) ctx.effect(() => hostLocale.watch((next) => workerPool.setLocale(next)), "worker pool locale");
-    http = new ControlledHttp({
+    http = await ControlledHttp.create({
       fetchImpl,
       ...(useRealTransport === undefined ? {} : { useRealTransport }),
       upstreamProxy, blockedPorts, resolveExternalToken,
       rulesOf: networkRulesOf(ctx),
       onAllowed: (_plugin, host) => noteHost(host),
+      remoteNetFetch: remote?.netFetch ? (req) => remote.netFetch(req) : null,
     });
     http.install(ctx);
     if (restricted || interceptNet || strictNet) {
@@ -250,7 +227,7 @@ export async function startHost({
     }
     await ctx.use(Loader);
     trackImportErrors(ctx);
-    if (devLog) ctx.effect(() => new DevPerf({ devLog, usage }).install(ctx), "development performance");
+    if (devLog && devTools) ctx.effect(() => new devTools.DevPerf({ devLog, usage }).install(ctx), "development performance");
     gate.install(ctx);
     const upgrade = new PluginUpgrade({ dir, pluginConfig, timeoutMs: upgradeTimeoutMs, persist: !isSubHost });
     ctx.effect(() => upgrade.install(ctx), "plugin upgrade");
@@ -290,18 +267,26 @@ export async function startHost({
       return call ? call.finally(unloading.using(plugin)) : null;
     };
     if (dev && !isSubHost) {
+      const { DEV_WATCHED, watchBuiltins } = await import("./reload.mjs");
       await ctx.loader.create({ name: HMR, config: { base: realpathSync(dir), watch: { enabled: true, debounce: 30, files: DEV_WATCHED } } });
       watchBuiltins(ctx, catalog);
     }
     if (devLog) ctx.effect(() => watchStatus(ctx, logs, (list) => devLog.statuses(list), { gate }), "development plugin states");
-    const id = await ctx.loader.create({ name: PLUGINS_FILE, config: { path: config, builtins: catalog?.plugins ?? [], dir, appVersion, tier, onlyPlugin } });
-    const includeSubtree = () => [...ctx.loader.entries()].find((entry) => entry.id === id)?.subtree;
-    const rereads = watch ? await watchConfig(ctx, id) : () => null;
-    if (devLog && watch) watchDevBuilds(ctx, { dir, include: includeSubtree(), onReload: (roots) => devLog.reloaded(roots) });
+    let includeSubtree = () => null;
+    let rereads = () => null;
+    if (!isWorker) {
+      const id = await ctx.loader.create({
+        name: PLUGINS_FILE,
+        config: { path: config, builtins: catalog?.plugins ?? [], dir, appVersion, tier, onlyPlugin, enableWorkerPool: workerPoolEnabled },
+      });
+      includeSubtree = () => [...ctx.loader.entries()].find((entry) => entry.id === id)?.subtree;
+      rereads = watch ? await watchConfig(ctx, id) : () => null;
+      if (devLog && devTools && watch) devTools.watchDevBuilds(ctx, { dir, include: includeSubtree(), onReload: (roots) => devLog.reloaded(roots) });
+    }
     if (workerPool) await workerPool.requestSync();
     if (rpc && !isSubHost) void commands.syncIfChanged();
-    const sampleMemory = () => memory.sample(collectModuleRoots(ctx, INTERNAL));
-    const report = () => usage.report(ctx, allTimers(), (plugin) => gate.report(plugin), rust.counts(), memory.snapshot());
+    const sampleMemory = () => (memory && collectModuleRoots ? memory.sample(collectModuleRoots(ctx, INTERNAL)) : Promise.resolve(null));
+    const report = () => usage.report(ctx, allTimers(), (plugin) => gate.report(plugin), rust.counts(), memory?.snapshot() ?? null);
     const mergeTiers = (list) => {
       const withPeer = peer ? peer.merge(list) : list;
       const withWorker = workerPool ? workerPool.merge(withPeer) : withPeer;
@@ -309,10 +294,15 @@ export async function startHost({
     };
     const extras = createStatusExtras({ gate, report, services, ctx, commands, http, activation, unloading, devLog, instances, peer, workerPool, isolated });
     const status = () => mergeTiers(pluginStatus(ctx, logs, extras));
-    const diagnoseAll = () => diagnose(ctx, status(), { appVersion, ignoredConfig: (plugin) => pluginConfig.ignoredKeys(plugin) });
+    const diagnoseAll = () =>
+      devTools ? devTools.diagnose(ctx, status(), { appVersion, ignoredConfig: (plugin) => pluginConfig.ignoredKeys(plugin) }) : [];
     if (devLog) {
-      const devConsole = watch ? new DevConsole({ dir, devLog, services, activities: extensionMap.pluginActivities ?? null }) : null;
-      if (devConsole) ctx.effect(() => () => devConsole.close(), "development console");
+      let devConsole = null;
+      if (watch) {
+        const { DevConsole } = await import("./dev-console.mjs");
+        devConsole = new DevConsole({ dir, devLog, services, activities: extensionMap.pluginActivities ?? null });
+        ctx.effect(() => () => devConsole.close(), "development console");
+      }
       const writeDiagnosis = () => {
         devConsole?.sync();
         devLog.diagnosis(devLog.devIds().length > 0 ? diagnoseAll() : [], { appVersion });
@@ -320,36 +310,37 @@ export async function startHost({
       ctx.effect(() => watchStatus(ctx, logs, writeDiagnosis, { ...extras, usage: undefined, delayMs: DIAGNOSIS_DELAY_MS }), "development diagnosis");
       writeDiagnosis();
     }
+    const applyEntries = async (entries) => {
+      await ctx.loader.root.update(entries);
+      for (const next of entries) {
+        if (!next?.[SOURCE]) continue;
+        const found = entryOfId(next.id);
+        if (found) found.options[SOURCE] = next[SOURCE];
+      }
+    };
     started = true;
     return {
       ctx, logs, status,
-      diagnose: (plugin) => (typeof plugin === "string" ? (diagnoseAll().find((item) => item.id === plugin) ?? null) : diagnoseAll()),
+      diagnose: (plugin) => (!devTools ? (typeof plugin === "string" ? null : []) : typeof plugin === "string" ? (diagnoseAll().find((item) => item.id === plugin) ?? null) : diagnoseAll()),
       watchStatus: (onChange, tickMs = 0) => watchStatus(ctx, logs, (list) => onChange(mergeTiers(list)), { ...extras, tickMs }),
       info: () => hostInfo(startedAt, safe, dev),
       sampleMemory,
       builtins: () => catalog?.plugins.map(({ id: bid, kind }) => ({ id: bid, kind })) ?? [],
       fault, devLog,
-      reloadDev: (plugin) => touchDevPlugin(ctx, dir, plugin),
+      reloadDev: (plugin) => (devTools ? devTools.touchDevPlugin(ctx, dir, plugin) : 0),
       reapplyConfig: (nextOnly = onlyPlugin) => includeSubtree()?.reapply?.(nextOnly) ?? Promise.resolve(),
+      applyEntries,
       bisect: (off) => gate.bisect(off),
       clients: (window) => ctx.clients.list(window),
       dormantSlots: (window) => ctx.clients.dormantSlots(window),
       wakeClient,
       clientRoots: (entries) => ctx.clients.roots(entries),
       timers: allTimers,
-      setPowerPolicy: (policy) => {
-        timers.setPowerPolicy(policy);
-        workerPool?.setPowerPolicy(policy);
-      },
+      setPowerPolicy: (policy) => { timers.setPowerPolicy(policy); workerPool?.setPowerPolicy(policy); },
       rustListeners: () => rust.counts(),
       watchClients: (onChange) => ctx.clients.watch(onChange),
-      serviceHub: services,
-      netGateway: http.gateway,
-      workerPool,
-      isolated,
-      ...extensionMap,
-      extensions: instances,
-      locale: hostLocale,
+      serviceHub: services, netGateway: http.gateway, workerPool, isolated,
+      ...extensionMap, extensions: instances, locale: hostLocale,
       services: () => services.list(),
       watchServices: (onChange) => services.watch(onChange),
       settle: async () => {
@@ -369,22 +360,17 @@ export async function startHost({
           await workerPool?.stop();
           await ctx.fiber.dispose();
         } finally {
-          unguardNet?.();
-          unguardFs?.();
-          await http?.gateway.close();
-          await memory.stop();
-          recorded.access.save();
-          unrecord();
+          unguardNet?.(); unguardFs?.();
+          await http?.gateway?.close(); await memory?.stop();
+          recorded.access.save(); unrecord();
         }
       },
     };
   } finally {
     if (!started) {
       await workerPool?.stop();
-      unguardNet?.();
-      unguardFs?.();
-      await http?.gateway.close();
-      await memory.stop();
+      unguardNet?.(); unguardFs?.();
+      await http?.gateway?.close(); await memory?.stop();
     }
   }
 }

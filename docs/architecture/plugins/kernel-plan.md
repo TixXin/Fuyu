@@ -222,13 +222,14 @@
 
 1. **主宿主三域架构（`--tier main` 默认开启）**：
    - **内置核心域（Core Domain）**：`essential` 与 `builtin` 插件及无 `fuyu.host` 的纯声明式/纯客户端插件留在主宿主主线程，享有零跨线程开销。
-   - **第三方轻量 Worker 池（Worker Pool Domain）**：未进受限宿主且未声明 `isolation: "process"` 的第三方宿主插件（默认 `isolation: "worker"`）运行在 `host/worker-pool.mjs` 管理的 `worker_threads` 池中。池采用**惰性按需拉起与空闲回收**：默认上限 `maxWorkers = 4`；处于 `dormant`（`fuyu.activation` 未触发）或 `disabled` 的第三方插件不启动任何 Worker（100 个休眠插件额外 Worker 数为 0）；当某个 Worker 上的插件全部经 `IdleUnload` 休眠或停用后，该 Worker 自动销毁释放 V8 堆（契合 [E119.23](../../investigations/plugins/plugin-scale-and-workers.md) 每个活跃 Worker 约 9–18 MB 的实测约束）。
+   - **第三方轻量 Worker 池（Worker Pool Domain）**：未进受限宿主且未声明 `isolation: "process"` 的第三方宿主插件（默认 `isolation: "worker"`）运行在 `host/worker-pool.mjs` 管理的 `worker_threads` 池中。池采用**惰性按需拉起、紧凑填满（Bin-Packing）与空闲回收**：默认上限 `maxWorkers = 4`、单 Worker 默认容量 `maxPluginsPerWorker = 8`；优先复用已有且未饱和的健康 Worker，仅当已有健康 Worker 插件数达上限或实时负载饱和（老生代堆占用达配额 60%、CPU 占用比 ≥ 50% 或事件循环心跳滞后 ≥ 150 ms）时才按需拉起下一个 Worker；处于 `dormant`（`fuyu.activation` 未触发）或 `disabled` 的第三方插件不启动任何 Worker（100 个休眠插件额外 Worker 数为 0）；当某个 Worker 上的插件全部经 `IdleUnload` 休眠或停用后，该 Worker 立即销毁释放 V8 堆。Worker 子线程由主宿主直接下发已解析的插件条目并通过主宿主网关代理 `ctx.http.fetch`，不重复加载 `ws`、`chokidar`、`yaml`、`node:inspector`、受控网关服务器与开发诊断模块。
    - **重型独立进程域（Process Domain）**：声明 `fuyu.isolation: "process"` 的第三方插件见第 ④ 步。
+   - **退回开关**：`packages/plugin-base/src/host/main.mjs` 读取环境变量 `FUYU_PLUGIN_WORKER_POOL=0` 时向 `startHost` 传入 `enableWorkerPool: false`，关闭第三方 Worker 池，使默认 `"worker"` 档的已信任/官方/市场第三方插件退回主宿主主线程直接运行（`restricted` 受限子进程与 `fuyu.isolation: "process"` 独立进程仍保持各自进程隔离不变）。
 2. **V8 `resourceLimits` 堆配额与单插件事件循环心跳**：
    - 每个池 Worker 启动时设置 `resourceLimits`（默认 `maxOldGenerationSizeMb: 48`、`maxYoungGenerationSizeMb: 4`、`stackSizeMb: 1`，远低于主宿主 192 MB 上限）并分配一块 64 字节 `SharedArrayBuffer`（`Int32Array`）：
      - `slot[0]`：Worker 事件循环心跳序号（Worker 内定时器每 500 ms `Atomics.add` 递增）；
      - `slot[1]`：当前正在同步执行 JS 的插件槽号（Worker 内插件 `apply`、服务处理函数、命令、受管定时器与事件回调进出同步栈时 `Atomics.store` 写入/清零）；
-     - `slot[2]`：进入当前同步执行的毫秒时间戳低 32 位。
+     - `slot[2]`：Worker 最近一次心跳检测到的事件循环滞后毫秒数（供主宿主按实时负载判断是否向下一个 Worker 分流）。
    - **死循环精准摘除**：主线程看门狗定期读取 `slot[0]`；若某个含活跃插件的 Worker 连续超过心跳阈值（默认 4000 ms，测试可调短）未推进心跳，主线程即便在 `postMessage` 完全卡死的情况下也能经 `Atomics.load(slot, 1)` 读出正在死循环的元凶插件 ID，立即 `worker.terminate()`，仅将元凶插件标为 `auto-disabled`（`blocked: { by: "hang", timeoutMs }`）；若该 Worker 上还有同住的无辜第三方插件，池自动在健康新 Worker 上将其恢复挂载，不丢服务与命令。
    - **OOM 精准摘除**：某插件撑爆配额触发 Worker `ERR_WORKER_OUT_OF_MEMORY` 时，主宿主主线程毫发无损；若该 Worker 仅承载 1 个插件或 `slot[1]` 指向明确分配元凶，立即将该插件标为 `auto-disabled`（`blocked: { by: "oom", limitMb }`）；若多个插件同住一个 Worker 且在异步间隙（`slot[1] === 0`）触发 OOM，池先将同住插件拆分为各自独占 Worker 重新拉起，使真正持续泄漏的插件在独立配额内再次触发 OOM 时被 100% 精准停用而不误伤旁人。
    - **用户提示（遵循 `E113.11` 提醒出口规范）**：第三方插件因死循环（`hang`）或内存超限（`oom`）被自动停用时，主宿主除更新插件状态与诊断码（设置页立即可见红点与原因）外，统一经内核提醒通道（岛开着时弹岛内通知，岛关着时经 `reminders.push` 走系统通知）向用户发出一次双语提示，不重复轰炸。

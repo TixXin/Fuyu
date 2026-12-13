@@ -1,0 +1,76 @@
+import { serviceError } from "./services.mjs";
+import { SOURCE } from "./sources-key.mjs";
+
+export const TIERS = ["all", "main", "restricted", "worker", "process"];
+export const TIER = Symbol.for("fuyu.plugin-tier");
+export const RESTRICTED_REASON = "installed by hand, so it runs in the restricted plugin host";
+export const UNAVAILABLE = ["windows", "island", "settings", "activities", "mcp", "tray", "uri", "process"];
+
+export function unavailableError(name) {
+  return serviceError("restricted", `a plugin installed by hand cannot use ctx.${name}; install it from the market or trust it on the plugins page`, { capability: name });
+}
+
+export function restrictedEntry(options) {
+  if (options === null || typeof options !== "object") return false;
+  if (options.trusted === true) return false;
+  if (options.source === "manual") return options.verified !== true;
+  if (options.source === "market") return options.unreviewed === true;
+  return false;
+}
+
+function matchesOnly(id, onlyPlugin) {
+  if (!onlyPlugin) return true;
+  if (onlyPlugin instanceof Set) return onlyPlugin.has(id);
+  if (Array.isArray(onlyPlugin)) return onlyPlugin.includes(id);
+  return id === onlyPlugin;
+}
+
+function isThirdPartyOption(options) {
+  return options?.kind !== "essential" && options?.kind !== "builtin";
+}
+
+export function withTier(entries, tier, onlyPlugin = null, { enableWorkerPool = true } = {}) {
+  if (!Array.isArray(entries) || tier === "all") return entries;
+  if (tier === "restricted") return entries.filter((options) => restrictedEntry(options) && matchesOnly(options?.id, onlyPlugin));
+  if (tier === "worker" || tier === "process") {
+    return entries.filter((options) => !restrictedEntry(options) && isThirdPartyOption(options) && matchesOnly(options?.id, onlyPlugin));
+  }
+  return entries.map((options) => {
+    if (restrictedEntry(options)) return { ...options, [TIER]: "restricted" };
+    if (!isThirdPartyOption(options)) return options;
+    const meta = options?.[SOURCE];
+    if (meta?.rejected) return options;
+    const hasHost = Boolean(meta?.host || options?.host || (!options?.source && options?.name));
+    if (!hasHost) return options;
+    const iso = options?.isolation ?? meta?.isolation ?? "worker";
+    if (iso === "process") return { ...options, [TIER]: "process" };
+    if (!enableWorkerPool) return options;
+    return { ...options, [TIER]: "worker" };
+  });
+}
+
+export function serializeWorkerEntry(entry) {
+  const raw = entry?.options;
+  if (!raw || typeof raw !== "object") return null;
+  const plain = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v !== "function" && typeof v !== "symbol") plain[k] = v;
+  }
+  return {
+    options: plain,
+    sourceMeta: raw[SOURCE] ?? null,
+  };
+}
+
+export function hydrateWorkerEntries(items) {
+  const out = [];
+  for (const item of Array.isArray(items) ? items : []) {
+    const spec = item?.entrySpec;
+    if (!spec?.options?.id || !spec?.options?.name) continue;
+    out.push({
+      ...spec.options,
+      ...(spec.sourceMeta ? { [SOURCE]: spec.sourceMeta } : {}),
+    });
+  }
+  return out;
+}

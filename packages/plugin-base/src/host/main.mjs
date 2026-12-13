@@ -196,6 +196,7 @@ try {
     apiNames: values.api,
     tier: values.tier,
     onlyPlugin: values.plugin ?? null,
+    enableWorkerPool: process.env.FUYU_PLUGIN_WORKER_POOL !== "0",
     remote: link,
     rpc: hostRpc,
     initialSnapshots,

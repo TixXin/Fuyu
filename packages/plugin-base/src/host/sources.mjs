@@ -2,13 +2,14 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { activationOf, contributesOf, extensionPointsOf, fileHandlersOf, idleUnloadOf, mascotsOf, soundPacksOf, themesOf, validateManifest } from "@fuyu/plugin-manifest";
 import { dataDirOf } from "./data.mjs";
+import { SOURCE } from "./sources-key.mjs";
 import { versionedUrl } from "./versioned.mjs";
 
+export { SOURCE };
 export const PACKAGES_DIR = "packages";
 export const DEV_PREFIX = "dev";
 export const INSTALLED_SOURCES = ["market", "manual"];
 export const SOURCES = [...INSTALLED_SOURCES, "dev"];
-export const SOURCE = Symbol.for("fuyu.plugin-source");
 export const CLIENT_ONLY = new URL("./client-only.mjs", import.meta.url).href;
 const WINDOW = /^[a-z][a-z0-9-]{0,63}$/;
 

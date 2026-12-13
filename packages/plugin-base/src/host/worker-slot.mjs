@@ -124,6 +124,35 @@ export function unmountRemoteProviders(providers, plugin, serviceName = null) {
   }
 }
 
+export function isWorkerSlotSaturated(slot, { maxPluginsPerWorker, maxOldGenerationSizeMb, maxSlotHeapRatio, maxSlotCpuRatio, maxSlotLagMs, now = Date.now() }) {
+  if (slot.assigned.size >= maxPluginsPerWorker) return true;
+  const heapCap = maxOldGenerationSizeMb * 1048576 * maxSlotHeapRatio;
+  if ((slot.heapUsedBytes ?? 0) >= heapCap) return true;
+  if (slot.lastAssignAt && now - slot.lastAssignAt < 1_500) return false;
+  if ((slot.cpuRatio ?? 0) >= maxSlotCpuRatio) return true;
+  if (Atomics.load(slot.sharedView, 2) >= maxSlotLagMs) return true;
+  return false;
+}
+
+export function selectHealthyWorkerSlot(slots, quarantined, limits) {
+  let bestOpen = null;
+  let lightest = null;
+  let healthyCount = 0;
+  for (const slot of slots) {
+    if ([...slot.assigned].some((p) => quarantined.has(p))) continue;
+    healthyCount += 1;
+    const lighter =
+      !lightest ||
+      slot.assigned.size < lightest.assigned.size ||
+      (slot.assigned.size === lightest.assigned.size && (slot.heapUsedBytes ?? 0) < (lightest.heapUsedBytes ?? 0));
+    if (lighter) lightest = slot;
+    if (!isWorkerSlotSaturated(slot, limits)) {
+      if (!bestOpen || slot.assigned.size > bestOpen.assigned.size) bestOpen = slot;
+    }
+  }
+  return { bestOpen, lightest, healthyCount };
+}
+
 export async function createWorkerSlot({ id, workerData, resourceLimits, timeoutMs, onNotify, onCall, onCrash }) {
   const sharedBuffer = new SharedArrayBuffer(64);
   const sharedView = new Int32Array(sharedBuffer);

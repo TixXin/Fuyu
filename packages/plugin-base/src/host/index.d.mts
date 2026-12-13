@@ -213,6 +213,7 @@ export interface HostOptions {
   upgradeTimeoutMs?: number;
   suspendTimeoutMs?: number;
   maxSnapshotBytes?: number;
+  enableWorkerPool?: boolean;
   workerPoolOptions?: Record<string, unknown>;
   initialSnapshots?: Record<string, unknown> | null;
   remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string, plugin?: string | null): (() => void) | void } | null;

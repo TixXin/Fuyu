@@ -86,6 +86,7 @@ export class Services {
     const replacing = kind === "third-party" && replaces.includes(definition.name);
     const provider = { definition, impl, methods, plugin: pluginId(ctx), ctx, kind, replacing, pending: new Set(), active: true, unprovide: null };
     const unregister = ctx.effect(() => {
+      this.remote?.beforeLocalProvide?.(definition.name);
       this.enter(provider);
       this.remote?.onLocalProvide?.(provider);
       return () => {

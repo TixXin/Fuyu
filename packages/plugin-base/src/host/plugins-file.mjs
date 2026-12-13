@@ -1,7 +1,7 @@
 import Include from "@cordisjs/include";
 import { builtinEntries, withBuiltins } from "./builtins.mjs";
-import { withTier } from "./peer.mjs";
 import { withSources } from "./sources.mjs";
+import { withTier } from "./tiers.mjs";
 
 export default class PluginsFile extends Include {
   constructor(ctx, config) {
@@ -12,9 +12,10 @@ export default class PluginsFile extends Include {
     this.root.update = (entries) => {
       const tier = this.config.tier ?? "all";
       const onlyPlugin = this.config.onlyPlugin ?? null;
+      const tierOpts = { enableWorkerPool: this.config.enableWorkerPool !== false };
       const base = withBuiltins(entries, builtinEntries(this.config.builtins), warn);
-      if (tier === "main") return apply(withTier(withSources(base, context), tier, onlyPlugin));
-      return apply(withSources(withTier(base, tier, onlyPlugin), context));
+      if (tier === "main") return apply(withTier(withSources(base, context), tier, onlyPlugin, tierOpts));
+      return apply(withSources(withTier(base, tier, onlyPlugin, tierOpts), context));
     };
   }
 

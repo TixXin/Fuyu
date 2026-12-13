@@ -1,14 +1,22 @@
 import { pluginId } from "./clients.mjs";
-import { ControlledNetGateway } from "./net-gateway.mjs";
+import { normalizeFetchRequest, serializedToResponse } from "./net-client-req.mjs";
 import { declaresHost } from "./net-policy.mjs";
 import { entryOf, installInjectableAccessor } from "./owner.mjs";
-import { SOURCE } from "./sources.mjs";
+import { SOURCE } from "./sources-key.mjs";
 
 export { declaresHost };
 
 const INITIAL_FETCH = globalThis.fetch;
 
 export class ControlledHttp {
+  static async create(options = {}) {
+    if (typeof options.remoteNetFetch === "function") {
+      return new ControlledHttp(options);
+    }
+    const { ControlledNetGateway } = await import("./net-gateway.mjs");
+    return new ControlledHttp({ ...options, GatewayClass: ControlledNetGateway });
+  }
+
   constructor({
     fetchImpl = INITIAL_FETCH,
     useRealTransport = fetchImpl === INITIAL_FETCH,
@@ -17,20 +25,25 @@ export class ControlledHttp {
     blockedPorts = () => [],
     resolveExternalToken = null,
     onAllowed = null,
+    remoteNetFetch = null,
+    GatewayClass = null,
   } = {}) {
     this.fetchImpl = fetchImpl;
+    this.remoteNetFetch = typeof remoteNetFetch === "function" ? remoteNetFetch : null;
     this.undeclared = new Map();
     this.watchers = new Set();
-    this.gateway = new ControlledNetGateway({
-      fetchImpl,
-      useRealTransport,
-      upstreamProxy,
-      blockedPorts,
-      resolveExternalToken,
-      rulesOf: (plugin) => (rulesOf ? rulesOf(plugin) : null),
-      onBlocked: (plugin, host) => this.recordBlocked(plugin, host),
-      onAllowed,
-    });
+    this.gateway = GatewayClass
+      ? new GatewayClass({
+          fetchImpl,
+          useRealTransport,
+          upstreamProxy,
+          blockedPorts,
+          resolveExternalToken,
+          rulesOf: (plugin) => (rulesOf ? rulesOf(plugin) : null),
+          onBlocked: (plugin, host) => this.recordBlocked(plugin, host),
+          onAllowed,
+        })
+      : null;
   }
 
   recordBlocked(plugin, host) {
@@ -60,14 +73,26 @@ export class ControlledHttp {
     };
   }
 
-  fetch(ctx, input, init) {
+  async fetch(ctx, input, init) {
     const invoke = () => (init === undefined ? this.fetchImpl(input) : this.fetchImpl(input, init));
     const entry = entryOf(ctx);
     const meta = entry?.options?.[SOURCE];
     if (!meta || meta.source === "builtin" || !meta.declared) {
-      return Promise.resolve().then(invoke);
+      return invoke();
     }
     const id = entry.options.id ?? pluginId(ctx);
+    if (this.remoteNetFetch) {
+      const normalized = await normalizeFetchRequest(input, init);
+      try {
+        const res = await this.remoteNetFetch({ plugin: id, ...normalized });
+        return serializedToResponse(res);
+      } catch (err) {
+        if (err?.code === "undeclared-network" && err?.host) {
+          this.recordBlocked(id, err.host);
+        }
+        throw err;
+      }
+    }
     return this.gateway.execute({ plugin: id, input, init });
   }
 
