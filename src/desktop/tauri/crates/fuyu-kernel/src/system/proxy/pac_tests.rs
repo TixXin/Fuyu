@@ -165,6 +165,10 @@ fn caches_pac_answers_per_target_and_failures_only_briefly_per_script() {
     assert_eq!(PacSource::Discover.failure_ttl(), Duration::from_secs(1800));
 }
 
+fn proxied_answer(_: &PacSource, _: &str) -> Result<String, String> {
+    Ok("PROXY p:1; DIRECT".to_string())
+}
+
 #[test]
 fn wpad_and_async_callers_never_evaluate_on_their_own_thread() {
     let deferred = Cell::new(0);
@@ -175,7 +179,7 @@ fn wpad_and_async_callers_never_evaluate_on_their_own_thread() {
     let source = PacSource::Script("http://async-test.invalid/proxy.pac".into());
     let url = "https://imap.async.test:993/";
     let mut handed: Option<Evaluator> = None;
-    assert_eq!(resolve_or_defer(&source, url, Wait::Cached, counted_answer, |_, _, evaluator| handed = Some(evaluator)), None);
+    assert_eq!(resolve_or_defer(&source, url, Wait::Cached, proxied_answer, |_, _, evaluator| handed = Some(evaluator)), None);
     let evaluator = handed.expect("deferred to the background");
     assert_eq!(evaluate_and_store(&source, url, evaluator), Some(vec![proxy("http://p:1"), Hop::Direct]));
     assert_eq!(resolve_or_defer(&source, url, Wait::Cached, never_called, no_defer), Some(vec![proxy("http://p:1"), Hop::Direct]));
