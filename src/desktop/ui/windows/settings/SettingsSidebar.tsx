@@ -189,7 +189,7 @@ export function SettingsSidebar({
 
   return (
     <nav className="settings-sidebar" aria-label={text.label}>
-      <div className={`settings-sidebar__search${category === "overview" && onRowOpen && !query ? " settings-sidebar__search--quiet" : ""}`}>
+      <div className="settings-sidebar__search">
         <Search size={14} strokeWidth={2} aria-hidden="true" />
         <input
           type="text"

@@ -83,7 +83,7 @@ const lineTitles = () => all(".setting-line__title").map(text);
 const count = () => Number(/\d+$/.exec(text(one(".changed-settings-open")))?.[0]);
 
 async function checkHomeSearch() {
-  check(homeInput().getBoundingClientRect().height >= 40 && getComputedStyle(one(".settings-sidebar__search")).visibility === "hidden", "The home page has one large search box, and the sidebar's own steps aside");
+  check(homeInput().getBoundingClientRect().height >= 40 && getComputedStyle(one(".settings-sidebar__search")).visibility === "visible", "The home page has its large search box, and the sidebar keeps its own");
   await press(window, "k", PRIMARY);
   check(document.activeElement === homeInput(), "Ctrl+K puts the cursor in it");
   await type("tx");

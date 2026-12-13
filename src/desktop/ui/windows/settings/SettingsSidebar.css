@@ -18,10 +18,6 @@
   color: var(--color-text-muted);
 }
 
-.settings-sidebar__search--quiet {
-  visibility: hidden;
-}
-
 .settings-sidebar__search > svg {
   position: absolute;
   left: 9px;
