@@ -48,7 +48,6 @@ mod system_context;
 mod tray_cards;
 mod v2_builtins;
 pub(crate) mod v2_migration;
-mod v2_third_party;
 pub(crate) mod view_ir;
 mod windows_manage;
 pub(crate) mod windows_manage_layout;
