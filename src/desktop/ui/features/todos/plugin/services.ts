@@ -1,6 +1,6 @@
 import { todosV1, type ServiceImpl } from "@fuyu/plugin-services";
 import { windowServices } from "../../plugin-kernel/services";
-import { METHODS, fromAnswer, paramsOf } from "../host/index.mjs";
+import { METHODS, fromAnswer, paramsOf } from "../host/answers.mjs";
 import { onTodosChanged, todoApi } from "./todoApi";
 import { OWNER } from "./owner.ts";
 
