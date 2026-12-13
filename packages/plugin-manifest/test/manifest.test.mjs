@@ -94,6 +94,11 @@ test("the app section: lists, requires, commands, screenshots, network, platform
   fails(withApp((app) => (app.platforms = ["android"])), "fuyu.platforms[0]:type");
   fails(withApp((app) => (app.preview = "yes")), "fuyu.preview:type");
   assert.equal(validateManifest(withApp((app) => (app.network = ["*.example.com", "localhost"]))).ok, true);
+  assert.equal(validateManifest(withApp((app) => (app.isolation = "worker"))).ok, true);
+  assert.equal(validateManifest(withApp((app) => (app.isolation = "process"))).ok, true);
+  fails(withApp((app) => (app.isolation = "vm")), "fuyu.isolation:type");
+  fails(withApp((app) => { delete app.host; app.isolation = "process"; }), "fuyu.isolation:isolation-requires-host");
+  assert.deepEqual(manifestSchema().properties.fuyu.properties.isolation.enum, ["worker", "process"]);
 });
 
 test("fuyu.permissions validates known high-risk scopes and requires read scopes alongside write scopes", () => {

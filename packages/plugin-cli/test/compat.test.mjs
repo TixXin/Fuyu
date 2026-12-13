@@ -45,6 +45,27 @@ test("a floor that already has them, optional injects and the interfaces every p
   assert.match(star[0].message, /lets Fuyu 0\.3\.11 install the plugin: write ">=0\.3\.14-beta\.3"/, "no Fuyu before 0.3.11 runs plugins, so the floor counts from there");
 });
 
+test("an extends: condition needs the Fuyu that knows it, because an older one refuses the whole package.json", async () => {
+  const activated = (range, condition) => hello((pkg) => ((pkg.engines.fuyu = range), (pkg.fuyu.activation = [condition])));
+  const low = tooLow(await check(activated(">=0.3.17", "extends:search/v1")));
+  assert.deepEqual(low.map((issue) => issue.path), ["fuyu.activation[0]"]);
+  assert.match(low[0].message, /^"extends:" came in Fuyu 0\.3\.18-beta\.1, .*write ">=0\.3\.18-beta\.1"$/);
+  assert.deepEqual(tooLow(await check(activated(">=0.3.18-beta.1", "extends:search/v1"))), []);
+  assert.deepEqual(tooLow(await check(activated(">=0.3.17", "window:island"))), [], "Fuyu 0.3.17 already knows this one");
+});
+
+test("code that touches ctx.lifecycle needs the Fuyu that has it, guarded or not, because reading it on an older one throws", async () => {
+  for (const line of ["ctx.lifecycle?.onSuspend(() => 1);", 'const lifecycle = ctx.lifecycle;\n  if (typeof lifecycle?.onResume === "function") lifecycle.onResume(() => undefined);']) {
+    const using = (range) =>
+      copyFixture("hello", (root) => {
+        writeFiles(root, { "src/extra.ts": `export function extra(ctx: any) {\n  ${line}\n}\n` });
+        editJson(join(root, "package.json"), (pkg) => (pkg.engines.fuyu = range));
+      });
+    assert.deepEqual(tooLow(await check(using(">=0.3.17"))).map((issue) => issue.path), ["fuyu.host"], line);
+    assert.deepEqual(tooLow(await check(using(">=0.3.18-beta.1"))), [], line);
+  }
+});
+
 test("a deprecated interface gets a warning that names what to use, whether it is required or optional", () => {
   const interfaces = {
     "old/v1": { kind: "service", since: "0.3.11", deprecated: { since: "0.3.20", use: "new/v1" } },

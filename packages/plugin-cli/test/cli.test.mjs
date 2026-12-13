@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { CTX_MEMBERS } from "@fuyu/plugin-base/protocol";
+import { CTX_MEMBERS, INTERFACES } from "@fuyu/plugin-base/protocol";
+import { compareVersions } from "@fuyu/plugin-manifest";
 import { VERSION, build, check, dev, run } from "../src/index.mjs";
 import { REVIEW_FIXTURES, capture, copyFixture, editJson, tempDir, writeFiles } from "./helpers.mjs";
 
@@ -177,13 +178,15 @@ test("check rejects unknown slot names, allows experimental slots in dev mode, a
 });
 
 test("check validates service names in provides, replaces and inject while allowing custom versioned services and seams", async () => {
+  const floor = "0.3.15-beta.3";
+  const members = CTX_MEMBERS.filter((name) => !Object.hasOwn(INTERFACES, name) || compareVersions(INTERFACES[name].since, floor) <= 0);
   const validCustom = copyFixture("hello", (root) => {
     editJson(join(root, "package.json"), (pkg) => {
-      pkg.engines.fuyu = ">=0.3.15-beta.3";
+      pkg.engines.fuyu = `>=${floor}`;
       pkg.fuyu.provides = ["someone.weather/v1", "someone.weather.forecast/v2"];
       pkg.fuyu.replaces = ["lyrics/v1"];
       pkg.fuyu.inject = {
-        required: [...CTX_MEMBERS.filter((name) => !["windows", "uri", "process", "storage", "tray"].includes(name)), "translator.engines", "someone.weather/v1"],
+        required: [...members, "translator.engines", "someone.weather/v1"],
         optional: ["reminders/v1", "clipboard.actions"],
       };
     });

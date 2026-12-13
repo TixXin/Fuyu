@@ -54,10 +54,17 @@ test("a slow service listener in a plugin under fuyu-plugin dev is named by serv
   stops.push(() => host.stop());
   await host.settle();
   const records = () => readDevLog(devLogFile(data, "@someone/fuyu-hello"));
-  assert.ok(await until(() => records().some((record) => record.kind === "status" && record.state === "running")), JSON.stringify(records()));
+  assert.ok(
+    await until(() => {
+      const all = records();
+      return all.some((record) => record.kind === "status" && record.state === "running") && all.some((record) => record.kind === "perf" && record.type === "startup");
+    }),
+    JSON.stringify(records()),
+  );
+  const before = records().length;
   host.ctx.emit("service:ann.weather/v1:changed", { temp: 30 });
 
-  const slow = await until(() => records().find((record) => record.kind === "perf" && record.type === "slow"));
+  const slow = await until(() => records().slice(before).find((record) => record.kind === "perf" && record.type === "slow"));
   assert.ok(slow, JSON.stringify(records()));
   assert.equal(slow.label, 'ann.weather/v1.on("changed")');
   const line = HOST.split("\n").findIndex((text) => text.includes('forecast.on("changed"')) + 1;

@@ -1,8 +1,17 @@
-import { useCallback, useState } from "react";
-import { loadSongOffsets, saveSongOffsets, setSongOffset } from "./songOffsets";
+import { useCallback, useEffect, useState } from "react";
+import { loadSongOffsets, saveSongOffsets, setSongOffset, SONG_OFFSETS_STORAGE_KEY } from "./songOffsets";
 
 export function useSongOffset(key: string | null): [number, (ms: number) => void] {
   const [offsets, setOffsets] = useState(loadSongOffsets);
+
+  useEffect(() => {
+    const follow = (event: StorageEvent) => {
+      if (event.key === null || event.key === SONG_OFFSETS_STORAGE_KEY) setOffsets(loadSongOffsets());
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, []);
+
   const change = useCallback(
     (ms: number) => {
       if (!key) return;

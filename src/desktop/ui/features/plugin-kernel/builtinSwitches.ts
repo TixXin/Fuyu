@@ -127,11 +127,4 @@ registerBackupSwitches({
       });
     }
   },
-  subscribe(listener) {
-    const notify: Listener = () => listener();
-    listeners.add(notify);
-    return () => {
-      listeners.delete(notify);
-    };
-  },
 });

@@ -3,7 +3,7 @@ import { Flame, Pause, Play, RotateCcw, Target } from "lucide-react";
 import { WidgetFrame } from "../../components/island-widget/WidgetFrame";
 import { useTranslation } from "../../i18n";
 import { dayKey, focusText, lastDays, streakLength } from "./days.ts";
-import { cyclePomodoroLength, pausePomodoro, pomodoroLeft, resetPomodoro, settlePomodoro, startPomodoro } from "./pomodoro.ts";
+import { connectPomodoro, cyclePomodoroLength, pausePomodoro, pomodoroLeft, resetPomodoro, settlePomodoro, startPomodoro } from "./pomodoro.ts";
 import { countdownClock as clock } from "./countdown.ts";
 import { toggleCheckin, useCountdownNow, useDaily, useNow } from "./store.ts";
 import { clickOnly } from "../../components/island-widget/clickOnly";
@@ -17,6 +17,7 @@ export function PomodoroWidget() {
   const data = useDaily();
   const now = useCountdownNow(data.pomodoro.endsAt, data.pomodoro.leftMs);
   const running = data.pomodoro.endsAt !== null;
+  useEffect(connectPomodoro, []);
   useEffect(() => {
     settlePomodoro(now);
   }, [now]);

@@ -113,5 +113,5 @@ export function setAgentApprovalHotkeys(hotkeys: typeof APPROVAL_HOTKEYS) {
 }
 
 export function listenAgentApprovalHotkey(onPress: (action: AgentApprovalDecision) => void) {
-  return listen<{ action: AgentApprovalDecision }>(APPROVAL_HOTKEY_EVENT, (event) => onPress(event.payload.action));
+  return listen<{ action: AgentApprovalDecision }>(APPROVAL_HOTKEY_EVENT, ({ payload }) => onPress(payload.action));
 }

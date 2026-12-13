@@ -5,7 +5,7 @@ import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { APP_ENGINE, APP_LATEST_VERSION } from "../../packages/plugin-manifest/src/app/engines.mjs";
-import { CREATE_FUYU_PLUGIN_README, FUYU_PLUGIN_README, MIT_LICENSE } from "./npm-sdk-texts.mjs";
+import { COSMOKIT_TYPES, CREATE_FUYU_PLUGIN_README, FUYU_PLUGIN_README, MIT_LICENSE, STANDARD_SCHEMA_TYPES } from "./npm-sdk-texts.mjs";
 import { copyPluginDocs } from "./sdk-docs.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -39,6 +39,11 @@ const WORKSPACE_ENTRIES = {
   "@fuyu/plugin-market": "packages/plugin-market/src/index.mjs",
   "@fuyu/plugin-review": "packages/plugin-review/src/index.mjs",
   "@fuyu/plugin-review/rules": "packages/plugin-review/src/rules.mjs",
+  "@fuyu/plugin-view": "packages/plugin-view/src/index.mjs",
+  "@fuyu/plugin-view/protocol": "packages/plugin-view/src/protocol.mjs",
+  "@fuyu/plugin-view/validate": "packages/plugin-view/src/validate.mjs",
+  "@fuyu/plugin-view/capabilities": "packages/plugin-view/src/capabilities.mjs",
+  "@fuyu/plugin-view/adapters": "packages/plugin-view/src/adapters.mjs",
 };
 
 const TYPE_PACKAGE_TARGETS = {
@@ -47,30 +52,10 @@ const TYPE_PACKAGE_TARGETS = {
   "@fuyu/plugin-manifest/names": "internal/plugin-manifest/names.mjs",
   "@fuyu/plugin-market": "internal/plugin-market/index.mjs",
   "@fuyu/plugin-review": "internal/plugin-review/index.mjs",
+  "@fuyu/plugin-view": "internal/plugin-view/index.mjs",
   "@fuyu/plugin-base/services": "internal/plugin-base/services.mjs",
   "@fuyu/plugin-base/diagnosis": "internal/plugin-base/diagnosis.mjs",
 };
-
-const COSMOKIT_TYPES = `export type Dict<T = any, K extends keyof any = string> = { [P in K]: T };
-export type Awaitable<T> = T | PromiseLike<T>;
-export type Promisify<T> = Promise<Awaited<T>>;
-`;
-
-const STANDARD_SCHEMA_TYPES = `export declare namespace StandardSchemaV1 {
-  interface Issue {
-    readonly message: string;
-    readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }> | undefined;
-  }
-}
-export interface StandardSchemaV1<Input = unknown, Output = Input> {
-  readonly "~standard": {
-    readonly version: 1;
-    readonly vendor: string;
-    readonly validate: (value: unknown) => unknown;
-    readonly types?: { readonly input: Input; readonly output: Output } | undefined;
-  };
-}
-`;
 
 function loadEsbuild() {
   const req = createRequire(join(ROOT, "packages", "plugin-cli", "package.json"));
@@ -174,7 +159,7 @@ function buildTypes(typesDir) {
     writeText(dest, text);
   }
 
-  const packages = ["plugin-manifest", "plugin-market", "plugin-review", "plugin-base", "plugin-services", "plugin-cli"];
+  const packages = ["plugin-manifest", "plugin-market", "plugin-review", "plugin-view", "plugin-base", "plugin-services", "plugin-cli"];
   for (const pkg of packages) {
     const srcRoot = join(ROOT, "packages", pkg, "src");
     const skip = pkg === "plugin-base" ? new Set(["client"]) : new Set();
@@ -208,6 +193,7 @@ function buildTypes(typesDir) {
   writeText(join(typesDir, "services.d.mts"), 'export * from "./internal/plugin-services/index.mjs";\n');
   writeText(join(typesDir, "eslint.d.mts"), 'export { default } from "./internal/plugin-cli/eslint/index.mjs";\nexport * from "./internal/plugin-cli/eslint/index.mjs";\n');
   writeText(join(typesDir, "protocol.d.mts"), 'export * from "./internal/plugin-base/protocol.mjs";\n');
+  writeText(join(typesDir, "view.d.mts"), 'export * from "./internal/plugin-view/index.mjs";\n');
   writeText(join(typesDir, "ui.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/client/ui.mjs";\n');
   writeText(join(typesDir, "host.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/host/index.mjs";\n');
   writeText(join(typesDir, "testing.d.mts"), 'import "./index.mjs";\nexport * from "./internal/plugin-base/testing/index.mjs";\n');
@@ -236,6 +222,7 @@ function fuyuPluginManifest(version) {
       "./services": { types: "./types/services.d.mts", default: "./dist/services.mjs" },
       "./eslint": { types: "./types/eslint.d.mts", default: "./dist/eslint.mjs" },
       "./protocol": { types: "./types/protocol.d.mts", default: "./dist/protocol.mjs" },
+      "./view": { types: "./types/view.d.mts", default: "./dist/view.mjs" },
       "./ui": { types: "./types/ui.d.mts", default: "./dist/ui.mjs" },
       "./ui.css": "./dist/ui.css",
       "./host": { types: "./types/host.d.mts", default: "./dist/host.mjs" },
@@ -298,6 +285,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
       { out: "host", in: "./src/host/index.mjs" },
       { out: "testing", in: "./src/testing/index.mjs" },
       { out: "host-main", in: "./src/host/main.mjs" },
+      { out: "worker-child", in: "./src/host/worker-child.mjs" },
       { out: "plugins-file", in: "./src/host/plugins-file.mjs" },
       { out: "client-only", in: "./src/host/client-only.mjs" },
       { out: "hmr", in: "@cordisjs/hmr" },
@@ -318,18 +306,23 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
     logLevel: "warning",
   });
 
-  await esbuild.build({
-    absWorkingDir: join(ROOT, "packages", "plugin-services"),
-    entryPoints: [join(ROOT, "packages", "plugin-services", "src", "index.mjs")],
-    outfile: join(fuyuDir, "dist", "services.mjs"),
-    bundle: true,
-    format: "esm",
-    platform: "neutral",
-    target: "es2022",
-    plugins: [workspacePlugin()],
-    legalComments: "none",
-    logLevel: "warning",
-  });
+  for (const [pkg, out] of [
+    ["plugin-services", "services.mjs"],
+    ["plugin-view", "view.mjs"],
+  ]) {
+    await esbuild.build({
+      absWorkingDir: join(ROOT, "packages", pkg),
+      entryPoints: [join(ROOT, "packages", pkg, "src", "index.mjs")],
+      outfile: join(fuyuDir, "dist", out),
+      bundle: true,
+      format: "esm",
+      platform: "neutral",
+      target: "es2022",
+      plugins: [workspacePlugin()],
+      legalComments: "none",
+      logLevel: "warning",
+    });
+  }
 
   for (const name of ["ui.mjs", "ui.css"]) {
     await esbuild.build({

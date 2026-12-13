@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { submitDroppedFiles } from "../../plugin-kernel/shellFiles.ts";
-import { listenFileDrop, setIslandFileDropAccepted } from "../api";
-import { shouldAcceptFileDrop } from "../fileShelf.ts";
+import { islandDropGateway } from "../../plugin-kernel/islandDropGateway.ts";
 import type { FileShelfController } from "../useFileShelf";
 
 type FileShelfDropOptions<Page extends string> = {
@@ -23,38 +21,21 @@ export function useFileShelfDrop<Page extends string>(options: FileShelfDropOpti
   const [isDropping, setIsDropping] = useState(false);
   const latestRef = useRef(options);
   const restoreRef = useRef<(() => void) | null>(null);
-  const ignoringRef = useRef(false);
-
-  const acceptsDrop = shouldAcceptFileDrop(options.enabled, options.expandOnDrop, options.mode, options.page);
-
-  useEffect(() => {
-    void setIslandFileDropAccepted(acceptsDrop).catch((error) => {
-      console.error("Failed to sync island file drop state", error);
-    });
-  }, [acceptsDrop]);
-
-  useEffect(() => () => {
-    void setIslandFileDropAccepted(false).catch(() => undefined);
-  }, []);
 
   useEffect(() => {
     latestRef.current = options;
   });
 
   useEffect(() => {
-    let didCancel = false;
-    let unlisten: (() => void) | null = null;
-
-    void listenFileDrop((event) => {
-      const current = latestRef.current;
-      if (!current.enabled || current.shelf.isDraggingOut()) return;
-
-      if (event.type === "enter") {
-        const isShelfOpen = current.mode === "expanded" && current.page === "shelf";
-        ignoringRef.current = !isShelfOpen && !current.expandOnDrop;
-        if (ignoringRef.current) return;
-        setIsDropping(true);
-        if (isShelfOpen) return;
+    const unregister = islandDropGateway.registerShelf({
+      enabled: options.enabled,
+      expandOnDrop: options.expandOnDrop,
+      isShelfOpen: () => latestRef.current.mode === "expanded" && latestRef.current.page === "shelf",
+      isDraggingOut: () => latestRef.current.shelf.isDraggingOut(),
+      setDropping: setIsDropping,
+      openShelf: () => {
+        const current = latestRef.current;
+        if (current.mode === "expanded" && current.page === "shelf") return;
         const previousPage = current.page;
         restoreRef.current = current.isTucked
           ? current.tuckIsland
@@ -64,33 +45,19 @@ export function useFileShelfDrop<Page extends string>(options: FileShelfDropOpti
               ? current.collapseIsland
               : () => latestRef.current.setPage(previousPage);
         current.openIslandPage("shelf");
-      } else if (ignoringRef.current) {
-        ignoringRef.current = false;
-      } else if (event.type === "drop") {
-        setIsDropping(false);
-        restoreRef.current = null;
-        void current.shelf.addPaths(event.paths);
-        submitDroppedFiles(event.paths);
-      } else {
-        setIsDropping(false);
+      },
+      restoreShelf: () => {
         const restore = restoreRef.current;
         restoreRef.current = null;
         restore?.();
-      }
-    })
-      .then((nextUnlisten) => {
-        if (didCancel) nextUnlisten();
-        else unlisten = nextUnlisten;
-      })
-      .catch((error) => {
-        console.error("Failed to listen for dropped files", error);
-      });
-
-    return () => {
-      didCancel = true;
-      unlisten?.();
-    };
-  }, []);
+      },
+      addPaths: (paths) => {
+        restoreRef.current = null;
+        void latestRef.current.shelf.addPaths([...paths]);
+      },
+    });
+    return unregister;
+  }, [options.enabled, options.expandOnDrop, options.mode, options.page]);
 
   return isDropping;
 }

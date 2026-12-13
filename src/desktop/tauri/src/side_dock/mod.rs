@@ -397,9 +397,8 @@ fn destroy_window(app: &AppHandle, edge: SideDockEdge) {
     }
 }
 
-#[tauri::command]
-pub async fn sync_side_dock(
-    app: AppHandle,
+pub(crate) fn sync(
+    app: &AppHandle,
     edge: SideDockEdge,
     enabled: bool,
     width: f64,
@@ -482,8 +481,7 @@ fn hide_window(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-pub async fn set_side_dock_visible(app: AppHandle, edge: SideDockEdge, visible: bool) -> Result<(), String> {
+pub(crate) fn set_visible(app: &AppHandle, edge: SideDockEdge, visible: bool) -> Result<(), String> {
     let handle = app.clone();
     let (tx, rx) = std::sync::mpsc::channel();
     app.run_on_main_thread(move || {
@@ -555,9 +553,7 @@ pub async fn preview_side_dock(app: AppHandle, edge: SideDockEdge, open: bool) -
 macro_rules! tauri_commands {
     ($cb:ident [$($acc:tt)*] $($rest:ident);*) => {
         $cb!([$($acc)*
-            crate::side_dock::sync_side_dock,
             crate::side_dock::set_side_dock_geometry,
-            crate::side_dock::set_side_dock_visible,
             crate::side_dock::focus_side_dock,
             crate::side_dock::request_side_dock_page,
             crate::side_dock::preview_side_dock,

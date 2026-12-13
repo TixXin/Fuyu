@@ -3,7 +3,7 @@ import test from "node:test";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults.ts";
 import { islandMenuLight, meetingStartsIn, nextMeeting, trayAgents, trayMedia } from "../../../src/desktop/ui/windows/tray-menu/trayCard.ts";
 import { normalizeTrayMenuLayout } from "../../../src/desktop/ui/windows/tray-menu/storage.ts";
-import { cardCommandId, cardIsEmpty, parseTrayPluginCards, shownTrayCards, toggleTrayPluginCard } from "../../../src/desktop/ui/windows/tray-menu/pluginCards.ts";
+import { cardActionTarget, cardCommandId, cardIsEmpty, parseTrayPluginCards, shownTrayCards, toggleTrayPluginCard, trayCardView } from "../../../src/desktop/ui/windows/tray-menu/pluginCards.ts";
 import { entryShown, shownFeatures, shownStatus } from "../../../src/desktop/ui/windows/tray-menu/builtinEntries.ts";
 
 const NOW = Date.UTC(2026, 10, 15, 7, 0);
@@ -112,4 +112,33 @@ test("turning a plugin card on puts it last and turning it off takes it out", ()
 
 test("a card button runs the command through the same id the tray commands use", () => {
   assert.equal(cardCommandId("@ann/pomodoro", "start"), "@ann/pomodoro\nstart");
+  assert.equal(cardActionTarget("@ann/pomodoro", "ctrl:start"), "@ann/pomodoro\nctrl:start");
+});
+
+test("tray cards normalize both fuyu-view/v1 and legacy shapes onto fuyu-view/v1", () => {
+  const legacyDoc = trayCardView(status("@ann/a", "42"), "en");
+  assert.equal(legacyDoc.protocol, "fuyu-view/v1");
+  assert.equal(legacyDoc.block.type, "metric");
+  assert.equal(legacyDoc.block.value, "42");
+
+  const v1Card = {
+    plugin: "@ann/v1",
+    name: "V1",
+    card: { kind: "status", title: null, value: "", caption: null, tone: null },
+    view: {
+      protocol: "fuyu-view/v1",
+      title: { "zh-CN": "状态", en: "Status" },
+      block: {
+        type: "metric",
+        value: "99%",
+        label: "CPU",
+        tone: "info",
+        progress: 0.99,
+      },
+    },
+  };
+  assert.equal(cardIsEmpty(v1Card.card, v1Card.view), false);
+  const adapted = trayCardView(v1Card, "en");
+  assert.equal(adapted.block.type, "metric");
+  assert.equal(adapted.block.tone, "info");
 });

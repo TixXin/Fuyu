@@ -1,5 +1,17 @@
 # 更新记录 · Changelog
 
+## 0.13.0
+
+- 手机卡片与视图桥统一迁入 `fuyu-view/v1`：第三方插件的视图命令（`metric` / `list` / `controls` / `grid` / `detail` / `form` / `stack`）与 `fuyu.mobile/v1` 注册面板均通过能力矩阵透明适配到手机端，不再对 `grid`、`detail`、`form` 报错拒显，同时保留旧版 `card` 字段兼容老版本手机 App。
+
+- Converge phone cards and view bridges onto `fuyu-view/v1`: plugin view commands (`metric`, `list`, `controls`, `grid`, `detail`, `form`, `stack`) and `fuyu.mobile/v1` surfaces now adapt transparently through the mobile capability profile instead of rejecting `grid`/`detail`/`form`, while keeping the legacy `card` field for older phone apps.
+
+## 0.12.0
+
+- 手机连着时，插件会告诉浮屿「现在有人能批准」。关掉岛窗口后，只有手机真的连着、并且你给了这个插件「允许和拒绝」的授权，AI 的审批才继续等手机回答；手机一断开就立刻交回终端，不让 AI 干等。需要新版浮屿；老版本照旧。
+
+- While a phone is connected, the plugin tells Fuyu that someone can answer approvals. With the island closed, an AI agent's approval only keeps waiting for the phone if it is really connected and you gave this plugin the "allow and deny" grant; as soon as the phone disconnects, the approval goes back to the terminal instead of leaving the agent waiting. Needs a newer Fuyu; older versions behave as before.
+
 ## 0.11.0
 
 - 插件卡片和声明式视图对齐：第三方插件在清单面板里写 `view: "<命令 id>"`，就能把自己一条「视图命令」的列表直接显示成手机上的列表卡片，条目的主动作（可写档，标了「危险」的算控制档）在手机上点一下就执行，不用再写一份手机卡片。卡片多了「更新于 x 分钟前」，超过 `staleAfterMs`（默认 10 分钟）变灰；手机下拉刷新会调插件声明的 `refresh`；列表卡片条目可带固定图标名；超过 5 条时手机能整页「查看全部」。需要新版手机 App 才显示这些，老手机忽略新字段；需要新版浮屿的 `commands/v1` 视图（没有时视图面板显示更新失败）。

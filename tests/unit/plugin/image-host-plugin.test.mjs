@@ -23,6 +23,7 @@ import {
 } from "../../../plugins/v3/official/image-host/src/model.ts";
 import { sha256Hex, signRequest } from "../../../plugins/v3/official/image-host/src/s3.ts";
 import { testPicture } from "../../../plugins/v3/official/image-host/src/upload.ts";
+import { expectedCheckErrors } from "./nextFuyu.mjs";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/image-host", import.meta.url));
 const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
@@ -161,7 +162,7 @@ async function until(check, ms = 5000) {
 
 test("image-host: passes the market checks, uploads from the screenshot card and keeps the keys out of its files", async () => {
   const result = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
-  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.errors.map((item) => item.code), expectedCheckErrors(PLUGIN_DIR), JSON.stringify(result.errors));
   assert.deepEqual(result.warnings, []);
   const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built"), packDir: join(scratch, "packed") });
   assert.deepEqual(packed.manifest.fuyu.nodeApis, ["crypto", "fs", "path"]);
@@ -174,10 +175,10 @@ test("image-host: passes the market checks, uploads from the screenshot card and
   installPackage(packed.file, { dir, source: "market", official: true, expectedSha256: packed.sha256 });
   const rust = fakeRust();
   const bucket = await fakeBucket("s3cr3t-key");
-  const host = await startHost({ dir, builtins: BUILTINS, rpc: rust.rpc, appVersion: "0.3.12" });
+  const host = await startHost({ dir, builtins: BUILTINS, rpc: rust.rpc, appVersion: "0.4.0" });
   cleanup.push(() => host.stop());
   await host.settle();
-  assert.ok(await until(() => host.status().find((entry) => entry.id === ID)?.state === "running"), JSON.stringify(host.status().find((entry) => entry.id === ID)));
+  assert.ok(await until(() => host.status().find((entry) => entry.id === ID)?.state === "dormant"), JSON.stringify(host.status().find((entry) => entry.id === ID)));
 
   const call = (method, params) => host.ctx.clients.call(ID, method, params);
   const card = (method, params) => host.serviceHub.callFromWindow({ service: "screenshot.actions/v1", method, params }, "island");
@@ -186,6 +187,7 @@ test("image-host: passes the market checks, uploads from the screenshot card and
   const upload = () => card("run", { id: "image-host.upload", context: { path: picture, locale: "en" } });
 
   const first = await call("state");
+  assert.equal(host.status().find((entry) => entry.id === ID)?.state, "running");
   assert.deepEqual([first.missing, first.error], [["endpoint", "bucket", "keys"], null], "a failed first read of the credential store is retried");
   const listed = (await card("list", {})).actions.find((item) => item.id === "image-host.upload");
   assert.deepEqual([listed.label, listed.icon, listed.disabled], [{ "zh-CN": "上传图床", en: "Upload" }, "share", false]);

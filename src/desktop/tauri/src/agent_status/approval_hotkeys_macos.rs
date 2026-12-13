@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use global_hotkey::hotkey::HotKey;
 
@@ -90,7 +90,7 @@ fn apply() {
         let action = wanted.action;
         let pressed = move || {
             if let Some(app) = &app {
-                let _ = app.emit_to(island::WINDOW_LABEL, HOTKEY_EVENT, json!({ "action": action }));
+                let _ = island::entry::tell(app, HOTKEY_EVENT, json!({ "action": action }));
             }
         };
         if hotkeys::register(hotkey, pressed).is_ok() {

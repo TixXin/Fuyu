@@ -6,6 +6,8 @@ const PEER_WINDOW = "peer";
 const MAX_MESSAGE_CHARS = 500;
 const SUBMIT_WAIT_MS = 130_000;
 const MAX_EARLY = 32;
+const ACTIVE = 2;
+const OWN_HOST_TIERS = new Set(["worker", "process"]);
 const CLOSE_REASONS = new Set(["decided", "timeout", "disconnected", "handedBack", "shutdown", "answeredElsewhere"]);
 const PASSED = new Set([
   "permission-undeclared",
@@ -97,12 +99,53 @@ function pickDisplayName(displayName, locale, fallback) {
   return fallback;
 }
 
+function entryFor(ctx, pluginId) {
+  return pluginId && ctx.loader ? [...ctx.loader.entries()].find((item) => item.options?.id === pluginId) ?? null : null;
+}
+
+function provideAttendance(ctx, call) {
+  const attending = new Set();
+  const tell = () => call("attend", { plugins: [...attending].sort(), seq: nextWatchSeq() });
+  const drop = (stopped) => {
+    const gone = stopped.filter((id) => attending.delete(id));
+    if (gone.length) void tell().catch(() => undefined);
+  };
+  const stillRuns = (id) => {
+    const options = entryFor(ctx, id)?.options;
+    if (!options || options.disabled === true) return false;
+    return OWN_HOST_TIERS.has(options[TIER]) || entryFor(ctx, id).innerFiber?.state === ACTIVE;
+  };
+  for (const event of ["internal/status", "internal/plugin"]) ctx.on(event, () => drop([...attending].filter((id) => !stillRuns(id))));
+  ctx.on("plugin-base/remote-plugin-gone", (id) => drop([id]));
+  ctx.effect(
+    () => async () => {
+      if (!attending.size) return;
+      attending.clear();
+      await tell().catch(() => undefined);
+    },
+    "approvals.attend",
+  );
+  return async (pluginId, on) => {
+    if (on && !stillRuns(pluginId)) return false;
+    if (attending.has(pluginId) === on) return on;
+    if (on) attending.add(pluginId);
+    else attending.delete(pluginId);
+    try {
+      await tell();
+    } catch (error) {
+      attending.delete(pluginId);
+      throw error;
+    }
+    return attending.has(pluginId);
+  };
+}
+
 function lookupCaller(ctx, caller) {
   if (caller?.window === PEER_WINDOW) {
     throw approvalsError("forbidden", "a plugin installed by hand cannot access approvals/v1; install it from the market or trust it on the plugins page");
   }
   const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
-  const entry = pluginId && ctx.loader ? [...ctx.loader.entries()].find((item) => item.options?.id === pluginId) : null;
+  const entry = entryFor(ctx, pluginId);
   if (entry?.options?.[TIER] === "restricted") {
     throw approvalsError("forbidden", "a plugin installed by hand cannot access approvals/v1; install it from the market or trust it on the plugins page");
   }
@@ -170,6 +213,7 @@ export function provideApprovalsService(ctx) {
     });
   };
 
+  const attend = provideAttendance(ctx, call);
   const provider = ctx.services.provide(approvalsV1, {
     list: (_params, caller) => {
       const info = lookupCaller(ctx, caller);
@@ -207,6 +251,19 @@ export function provideApprovalsService(ctx) {
         decision: normalized.decision,
         message: normalized.message,
       });
+    },
+    attend: async (params, caller) => {
+      const info = lookupCaller(ctx, caller);
+      if (caller?.window || !info.pluginId) {
+        throw approvalsError("forbidden", "approvals/v1 attend is only available to a plugin's host part; its window asks its own host part instead");
+      }
+      if (!info.decideDeclared) {
+        throw approvalsError("permission-undeclared", 'approvals/v1 attend requires "approvals:decide" in fuyu.permissions');
+      }
+      if (!isObject(params) || typeof params.attending !== "boolean") {
+        throw approvalsError("bad-params", "approvals/v1 attend takes { attending: boolean }");
+      }
+      return { attending: await attend(info.pluginId, params.attending) };
     },
     submit: async (params, caller) => {
       const info = lookupCaller(ctx, caller);

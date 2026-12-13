@@ -123,9 +123,8 @@ export function MobileSurfaceGrantGroup({ plugin }: { plugin: PluginStatus }) {
         </div>
       ))}
 
-      <div className="plugin-panel__schema-list" data-mobile-audit-list>
+      {mine.length > 0 ? <div className="plugin-panel__schema-list" data-mobile-audit-list>
         <p className="plugin-foot">{copy.auditHeading}</p>
-        {mine.length === 0 ? <p className="plugin-foot">{copy.auditEmpty}</p> : null}
         {shown.map((entry, index) => (
           <div className="plugin-panel__schema-row" key={`${entry.at}-${entry.method}-${index}`}>
             <div className="plugin-panel__schema-copy">
@@ -139,7 +138,7 @@ export function MobileSurfaceGrantGroup({ plugin }: { plugin: PluginStatus }) {
             {copy.auditShowAll(mine.length)}
           </button>
         ) : null}
-      </div>
+      </div> : null}
 
       {pending
         ? createPortal(

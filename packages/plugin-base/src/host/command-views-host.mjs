@@ -1,4 +1,5 @@
 import { COMMAND_VIEW_LIMITS as LIMITS } from "../command-views.mjs";
+import { resolveCommandViewHandoff } from "../app/host.mjs";
 import { checkActionResult, checkPatch, checkView } from "./command-view-check.mjs";
 import { pluginId } from "./clients.mjs";
 import { entryOf } from "./owner.mjs";
@@ -127,11 +128,14 @@ export class CommandViews {
     this.open.set(viewId, slot);
     const request = { command, viewId, query, ...(params.args === undefined ? {} : { args: params.args }), locale: params.locale === "en" ? "en" : "zh-CN", signal: controller.signal };
     let raw;
+    const release = this.commands.using?.(plugin);
     try {
       raw = await within(Promise.resolve().then(() => provider(request)), LIMITS.viewTimeoutMs, () => controller.abort());
     } catch (error) {
       if (!known && this.open.get(viewId) === slot) this.open.delete(viewId);
       throw failed(error);
+    } finally {
+      release?.();
     }
     if (this.open.get(viewId) !== slot || controller.signal.aborted) {
       throw serviceError("not-found", `view ${viewId} closed or changed while the plugin was answering`, { viewId });
@@ -169,12 +173,27 @@ export class CommandViews {
       query: textOf(params.query),
     };
     let raw;
+    const release = this.commands.using?.(plugin);
     try {
       raw = await within(Promise.resolve().then(() => handler(event)), LIMITS.actionTimeoutMs);
     } catch (error) {
       throw failed(error);
+    } finally {
+      release?.();
     }
     const result = checkActionResult(raw);
+    if (result.push && "command" in result.push && result.push.plugin && result.push.plugin !== plugin) {
+      const target = this.commands.rawItems().find((item) => item.pluginId === result.push.plugin && item.id === result.push.command && item.active);
+      if (!target) {
+        throw serviceError("not-found", `command ${result.push.command} of plugin ${result.push.plugin} is not available`, { plugin: result.push.plugin, command: result.push.command });
+      }
+      if (target.mode !== "view") {
+        throw serviceError("not-view", `command ${result.push.command} of plugin ${result.push.plugin} is not a view command`, { plugin: result.push.plugin, command: result.push.command });
+      }
+    }
+    if (result.handoff && resolveCommandViewHandoff) {
+      await resolveCommandViewHandoff(this.commands.ctx, result);
+    }
     if (result.replace && this.open.get(params.viewId) === slot) slot.view = result.replace;
     if (result.push?.view) {
       const viewId = this.newId();
@@ -193,13 +212,22 @@ export class CommandViews {
     const remote = this.remoteViews.get(viewId);
     if (remote) {
       this.remoteViews.delete(viewId);
+      this.commands.touch?.(remote);
       return this.forward("command.closeView", remote, { viewId });
     }
     const slot = this.open.get(viewId);
     if (!slot) return { closed: false };
     slot.controller.abort();
     this.open.delete(viewId);
+    this.commands.touch?.(slot.plugin);
     return { closed: true };
+  }
+
+  hasOpen(plugin) {
+    if (!plugin) return false;
+    for (const slot of this.open.values()) if (slot.plugin === plugin) return true;
+    for (const remote of this.remoteViews.values()) if (remote === plugin) return true;
+    return false;
   }
 
   forward(kind, plugin, params) {

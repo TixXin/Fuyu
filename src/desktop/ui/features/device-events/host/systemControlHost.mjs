@@ -2,6 +2,7 @@ import { SYSTEM_POWER_ACTIONS, systemControlV1 } from "@fuyu/plugin-services";
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
+const OWN_HOST_TIERS = new Set(["worker", "process"]);
 const PEER_WINDOW = "peer";
 const EVENT = "systemControl.changed";
 const PASSED = new Set([
@@ -244,21 +245,23 @@ export function provideSystemControlService(ctx) {
   });
 
   if (typeof ctx.on === "function") {
+    const releasePower = (id) => {
+      if (!heldPowerPlugins.delete(id)) return;
+      void ctx.rust.call("systemControl.releasePlugin", { pluginId: id }).catch(() => null);
+    };
     ctx.on("internal/status", () => {
       if (heldPowerPlugins.size === 0 || !ctx.loader) return;
       const activeIds = new Set(
         [...ctx.loader.entries()]
-          .filter((entry) => entry.fork && !entry.options?.disabled && !entry._blocked)
+          .filter((entry) => (entry.fork || OWN_HOST_TIERS.has(entry.options?.[TIER])) && !entry.options?.disabled && !entry._blocked)
           .map((entry) => entry.options?.id)
           .filter(Boolean),
       );
       for (const id of [...heldPowerPlugins]) {
-        if (!activeIds.has(id)) {
-          heldPowerPlugins.delete(id);
-          void ctx.rust.call("systemControl.releasePlugin", { pluginId: id }).catch(() => null);
-        }
+        if (!activeIds.has(id)) releasePower(id);
       }
     });
+    ctx.on("plugin-base/remote-plugin-gone", (id) => releasePower(id));
   }
 
   let lastWatching = false;

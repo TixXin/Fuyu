@@ -1,4 +1,5 @@
 import type { MobileCard, MobileDeclaredPlugin, MobileSurfaceAuditEntry, MobileSurfaceAuditOutcome, MobileSurfaceDeclaration, MobileSurfaceGrant, MobileSurfaceLevel, MobileSurfaceRateBucket } from "@fuyu/plugin-services";
+import type { ViewDocument } from "@fuyu/plugin-view";
 import type { DesktopGateway, Handler } from "../../../../../packages/mobile-client/src/index.mjs";
 import { currentLocale } from "./locale.ts";
 import { text } from "./model.ts";
@@ -55,6 +56,7 @@ interface External {
   plugin: string;
   declared: MobileSurfaceDeclaration;
   card: MobileCard | null;
+  view: ViewDocument | null;
   updatedAt: number;
 }
 
@@ -113,8 +115,8 @@ export class SurfaceHub {
     return plugins.find((item) => item.plugin === plugin) ?? null;
   }
 
-  register(plugin: string, declared: MobileSurfaceDeclaration, card: MobileCard | null): void {
-    this.externals.set(keyOf(plugin, declared.id), { plugin, declared, card, updatedAt: Date.now() });
+  register(plugin: string, declared: MobileSurfaceDeclaration, card: MobileCard | null, view: ViewDocument | null = null): void {
+    this.externals.set(keyOf(plugin, declared.id), { plugin, declared, card, view, updatedAt: Date.now() });
     void this.listChanged();
   }
 
@@ -150,6 +152,7 @@ export class SurfaceHub {
         surface: item.declared.id,
         title: titles.get(item.plugin) ?? null,
         card: item.card,
+        ...(item.view ? { view: item.view } : {}),
         methods: item.declared.methods.map((name) => ({ name, level: item.declared.level })),
         events: item.declared.events ?? [],
         allowed: this.allowed(item.plugin),
@@ -162,6 +165,8 @@ export class SurfaceHub {
         surface: slot.surface,
         title: titles.get(slot.plugin) ?? null,
         card: slot.card,
+        ...(slot.view ? { view: slot.view } : {}),
+        ...(slot.warnings.length > 0 ? { warnings: slot.warnings } : {}),
         methods: this.views.methods(slot),
         events: [],
         allowed: this.allowed(slot.plugin),
@@ -205,7 +210,7 @@ export class SurfaceHub {
         run: async () => {
           await this.views.refresh(slot);
           if (slot.error && !slot.card) throw surfaceError(slot.error.code === "UNSUPPORTED_VIEW" ? "UNSUPPORTED_VIEW" : "FAILED", slot.error.message);
-          return { updatedAt: slot.updatedAt, card: slot.card, ...(slot.error ? { error: slot.error } : {}) };
+          return { updatedAt: slot.updatedAt, card: slot.card, ...(slot.view ? { view: slot.view } : {}), ...(slot.error ? { error: slot.error } : {}) };
         },
       };
     }

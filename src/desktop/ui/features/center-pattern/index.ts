@@ -13,4 +13,18 @@ export { PetSprite } from "./PetSprite";
 export { usePageHidden } from "../../lib/usePageHidden";
 export { usePetChoices } from "./usePetChoices";
 export { usePetMood } from "./usePetMood";
+export {
+  EXTENDED_MOODS,
+  MOOD_PRIORITY,
+  agentMoodSignal,
+  arbitrateMood,
+  clearAllMoodSignals,
+  clearMoodSignal,
+  normalizeExtendedMood,
+  publishMoodSignal,
+  toCenterMood,
+  type ExtendedMood,
+  type MoodSignal,
+  type MoodSignalKind,
+} from "./moodBus";
 export { usePetSheet } from "./usePetSheet";

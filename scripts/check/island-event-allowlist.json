@@ -1,0 +1,33 @@
+{
+  "direct": {
+    "kernel/shell.rs": "内核提醒出口：outlet 只在岛开着时把提醒交给岛，关着时改走系统通知。",
+    "local_api/bridge.rs": "本地 API 的请求和应答：发之前用 require_island 确认过岛在，发送失败要回给调用方。"
+  },
+  "pushes": {
+    "agent_status/approval_hotkeys.rs": "审批快捷键只对眼前这张卡片有效，没有页面就丢掉；排队会让下一张卡片被误批。",
+    "agent_status/approval_hotkeys_macos.rs": "同 approval_hotkeys.rs。",
+    "agent_status/notices/mod.rs": "哪些会话看过了，页面启动时用 adopt_agent_seen_turns 读；新提醒走 open 排队，不会丢。",
+    "agent_status/mod.rs": "跳转代理窗口失败的提示，只在岛上点了跳转后才有。",
+    "app_notices/windows.rs": "岛上显示的应用通知横幅，系统通知中心里还在。",
+    "caps_lock/mod.rs": "大写锁定、数字锁定和密码框提示，过时就没意义。",
+    "clipboard_history/copy_notice.rs": "复制成功的岛上提示，内容已经进了历史。",
+    "desktop_widgets/runtime.rs": "显示器列表变化，岛页面启动时自己读一次。",
+    "device_events/mod.rs": "设备和外设电量提示，岛页面启动时重新读。",
+    "file_shelf/mod.rs": "文件架内容变化，数据在 Rust 里，页面启动时读。",
+    "im_sources/mod.rs": "IM 提醒状态，页面启动时读快照。",
+    "island/outside_click.rs": "岛外点击用来收起岛，没有岛就没有要收的。",
+    "local_api/activities.rs": "活动列表变化，页面启动时读 island_list。",
+    "local_api/ask.rs": "提问列表变化；没有岛时提问本身直接回 503。",
+    "plugin_kernel/pointer_monitor.rs": "指针授权和正在监视的插件，页面启动时读。",
+    "qq_notifications/macos.rs": "QQ 提醒状态，页面启动时读快照。",
+    "qq_notifications/mod.rs": "QQ 提醒状态，页面启动时读快照。",
+    "recording/control.rs": "录屏状态和结果提示，录屏本身在 Rust 里。",
+    "screenshot/delay.rs": "延时截图倒计时的显示。",
+    "screenshot/deliver.rs": "截图完成的岛上提示，图已经交付。",
+    "system/foreground_app.rs": "前台应用变化，页面启动时用 get_foreground_app 读。",
+    "system/fullscreen.rs": "全屏状态变化，页面启动时用 get_foreground_fullscreen 读。",
+    "system_levels/mod.rs": "音量、亮度和音频输出变化的提示。",
+    "wechat_reminders/macos.rs": "微信提醒状态，页面启动时读快照。",
+    "wechat_reminders/mod.rs": "微信提醒状态，页面启动时读快照。"
+  }
+}

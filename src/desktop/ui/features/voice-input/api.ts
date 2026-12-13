@@ -35,10 +35,6 @@ export function getVoiceInputState() {
   return invoke<VoiceInputState>("voice_input_state");
 }
 
-export function configureVoiceInput(enabled: boolean, shortcut: string) {
-  return invoke<void>("voice_input_configure", { enabled, shortcut });
-}
-
 export function getVoiceShortcutProblem() {
   return invoke<VoiceShortcutProblem | null>("voice_input_shortcut_problem");
 }

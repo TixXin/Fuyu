@@ -40,15 +40,16 @@ export function apply(ctx) {
 
 const dev = (name) => ({ id: JSON.stringify(`@ann/${name}`), name: `./${name}/host.mjs`, extra: `  source: dev\n  path: ./${name}\n` });
 
-async function host(files, names) {
+async function host(files, names, extra = {}) {
   const space = workspace({ ...files, "plugins.yml": config(names.map(dev)) });
-  const started = await startHost({ dir: space.dir, idleCheckMs: 3_600_000 });
+  const started = await startHost({ dir: space.dir, idleCheckMs: 3_600_000, ...extra });
   cleanup.push(space.remove, () => started.stop());
   await started.settle();
   let now = Date.now();
   started.unloading.now = () => now;
   started.activation.now = () => now;
-  return { started, later: (ms) => (now += ms) };
+  started.lifecycle.now = () => now;
+  return { started, later: (ms) => (now += ms), now: () => now };
 }
 
 const stateOf = (started, id) => started.status().find((item) => item.id === id);
@@ -109,4 +110,161 @@ export function apply(ctx) {
   assert.deepEqual(started.unloading.check(), []);
   assert.equal(stateOf(started, "@ann/eager").state, "running");
   assert.equal(stateOf(started, "@ann/plain").state, "running");
+});
+
+test("ctx.lifecycle onSuspend and onResume round-trip closure state across idle unload (sync and async)", async () => {
+  const stateful = plugin(
+    "stateful",
+    { provides: ["ann.stateful/v1"], activation: ["service:ann.stateful/v1"], idleUnload: "5m" },
+    `import { defineService } from "@fuyu/plugin-base/services";
+const definition = defineService("ann.stateful/v1", { methods: { get: true, set: true, skipNext: true }, events: {} });
+export function apply(ctx) {
+  let state = { count: 0, label: "fresh", resumed: null };
+  let skip = false;
+  ctx.lifecycle.onResume(async (saved, info) => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    state = { count: saved.count, label: saved.label, resumed: { reason: info.reason, suspendedAt: info.suspendedAt, resumedAt: info.resumedAt } };
+  });
+  ctx.lifecycle.onSuspend(async (context) => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    if (skip) return undefined;
+    return { count: state.count, label: \`\${state.label}@\${context.idleMinutes}m\` };
+  });
+  ctx.services.provide(definition, {
+    get: () => state,
+    set: ({ count, label }) => {
+      state = { ...state, count, label };
+      return state;
+    },
+    skipNext: () => {
+      skip = true;
+      return true;
+    },
+  });
+}
+`,
+  );
+  const { started, later } = await host(stateful, ["stateful"]);
+  assert.equal(stateOf(started, "@ann/stateful").state, "dormant");
+  await started.serviceHub.invoke("ann.stateful/v1", "set", { count: 7, label: "warm" }, {});
+  later(6 * MINUTE);
+  assert.deepEqual(started.unloading.check(), ["@ann/stateful"]);
+  await started.settle();
+  assert.equal(stateOf(started, "@ann/stateful").state, "dormant");
+  assert.ok(started.lifecycle.snapshotOf("@ann/stateful")?.bytes > 0);
+  later(2 * MINUTE);
+  const restored = await started.serviceHub.invoke("ann.stateful/v1", "get", {}, {});
+  assert.equal(restored.count, 7);
+  assert.equal(restored.label, "warm@5m");
+  assert.equal(restored.resumed.reason, "idle");
+  assert.equal(restored.resumed.resumedAt - restored.resumed.suspendedAt, 2 * MINUTE);
+  assert.equal(started.lifecycle.snapshotOf("@ann/stateful"), null);
+
+  await started.serviceHub.invoke("ann.stateful/v1", "skipNext", {}, {});
+  later(6 * MINUTE);
+  assert.deepEqual(started.unloading.check(), ["@ann/stateful"]);
+  await started.settle();
+  assert.equal(started.lifecycle.snapshotOf("@ann/stateful"), null);
+  const fresh = await started.serviceHub.invoke("ann.stateful/v1", "get", {}, {});
+  assert.deepEqual({ count: fresh.count, label: fresh.label, resumed: fresh.resumed }, { count: 0, label: "fresh", resumed: null });
+});
+
+test("onSuspend errors, timeouts, circular values, and oversized snapshots never block idle unloading", async () => {
+  const broken = (name, body) =>
+    plugin(
+      name,
+      { provides: [`ann.${name}/v1`], activation: [`service:ann.${name}/v1`], idleUnload: "5m" },
+      `import { defineService } from "@fuyu/plugin-base/services";
+const definition = defineService("ann.${name}/v1", { methods: { ping: true }, events: {} });
+export function apply(ctx) {
+  let resumed = false;
+  ctx.lifecycle.onResume(() => { resumed = true; });
+  ctx.lifecycle.onSuspend(${body});
+  ctx.services.provide(definition, { ping: () => ({ resumed }) });
+}
+`,
+    );
+  const files = {
+    ...broken("throws", '() => { throw new Error("boom"); }'),
+    ...broken("rejects", 'async () => { throw new Error("async boom"); }'),
+    ...broken("slow", "() => new Promise(() => {})"),
+    ...broken("big", '() => ({ blob: "x".repeat(400) })'),
+    ...broken("cycle", "() => { const a = {}; a.self = a; return a; }"),
+  };
+  const names = ["throws", "rejects", "slow", "big", "cycle"];
+  const { started, later } = await host(files, names, { suspendTimeoutMs: 50, maxSnapshotBytes: 128 });
+  for (const name of names) {
+    assert.deepEqual(await started.serviceHub.invoke(`ann.${name}/v1`, "ping", {}, {}), { resumed: false });
+  }
+  later(6 * MINUTE);
+  assert.deepEqual(started.unloading.check().sort(), names.map((name) => `@ann/${name}`).sort());
+  await started.settle();
+  for (const name of names) {
+    assert.equal(stateOf(started, `@ann/${name}`).state, "dormant", `${name} must still unload`);
+    assert.equal(started.lifecycle.snapshotOf(`@ann/${name}`), null, `${name} must not keep invalid snapshot`);
+    assert.deepEqual(await started.serviceHub.invoke(`ann.${name}/v1`, "ping", {}, {}), { resumed: false });
+  }
+});
+
+test("activity during async onSuspend cancels the unload instead of killing an in-flight wake", async () => {
+  const race = plugin(
+    "race",
+    { provides: ["ann.race/v1"], activation: ["service:ann.race/v1"], idleUnload: "5m" },
+    `import { defineService } from "@fuyu/plugin-base/services";
+const definition = defineService("ann.race/v1", { methods: { ping: true }, events: {} });
+export function apply(ctx) {
+  ctx.lifecycle.onSuspend(() => new Promise((resolve) => { globalThis.releaseRaceSuspend = () => resolve({ ok: true }); }));
+  ctx.services.provide(definition, { ping: () => "alive" });
+}
+`,
+  );
+  const { started, later } = await host(race, ["race"], { suspendTimeoutMs: 5_000 });
+  assert.equal(await started.serviceHub.invoke("ann.race/v1", "ping", {}, {}), "alive");
+  later(6 * MINUTE);
+  assert.deepEqual(started.unloading.check(), ["@ann/race"]);
+  assert.equal(await started.serviceHub.invoke("ann.race/v1", "ping", {}, {}), "alive");
+  globalThis.releaseRaceSuspend();
+  await started.settle();
+  assert.equal(stateOf(started, "@ann/race").state, "running");
+  assert.equal(started.lifecycle.snapshotOf("@ann/race"), null);
+});
+
+test("IdleUnload keeps a plugin loaded while one of its CommandViews is open and unloads after it closes", async () => {
+  const viewer = plugin(
+    "viewer",
+    {
+      commands: [{ id: "browse", title: { "zh-CN": "浏览", en: "Browse" }, mode: "view" }],
+      activation: ["command:browse"],
+      idleUnload: "5m",
+    },
+    `export function apply(ctx) {
+  ctx.commands.view("browse", ({ query }) => ({
+    type: "list",
+    sections: [{ items: [{ id: "1", title: query || "Item" }] }],
+  }));
+  ctx.commands.onAction("browse", () => ({ message: "ok" }));
+}
+`,
+  );
+  const { started, later } = await host(viewer, ["viewer"]);
+  assert.equal(stateOf(started, "@ann/viewer").state, "dormant");
+  const opened = await started.commands.views.view({ plugin: "@ann/viewer", command: "browse", query: "hi" });
+  assert.equal(stateOf(started, "@ann/viewer").state, "running");
+  const entry = [...started.ctx.loader.entries()].find((item) => item.options.id === "@ann/viewer");
+  later(30 * MINUTE);
+  assert.equal(started.unloading.keeps(entry), "view");
+  assert.deepEqual(started.unloading.check(), []);
+  assert.deepEqual(await started.commands.views.action({ plugin: "@ann/viewer", command: "browse", viewId: opened.viewId, action: "open", item: { id: "1" } }), { message: "ok" });
+  assert.deepEqual(started.commands.views.closeView({ viewId: opened.viewId }), { closed: true });
+  assert.equal(started.unloading.keeps(entry), null);
+  later(4 * MINUTE);
+  assert.deepEqual(started.unloading.check(), [], "closing the view reset the idle clock");
+  later(2 * MINUTE);
+  assert.deepEqual(started.unloading.check(), ["@ann/viewer"]);
+  await started.settle();
+  assert.equal(stateOf(started, "@ann/viewer").state, "dormant");
+  const reopened = await started.commands.views.view({ plugin: "@ann/viewer", command: "browse", query: "again" });
+  assert.equal(reopened.view.sections[0].items[0].title, "again");
+  assert.equal(stateOf(started, "@ann/viewer").state, "running");
+  started.commands.views.closeView({ viewId: reopened.viewId });
 });

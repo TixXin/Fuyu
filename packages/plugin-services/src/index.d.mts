@@ -16,6 +16,7 @@ export * from "./services/commands.mjs";
 export * from "./services/computerControl.mjs";
 export * from "./services/drag.mjs";
 export * from "./services/input.mjs";
+export * from "./services/intents.mjs";
 export * from "./services/islandSurface.mjs";
 export * from "./services/mcpClient.mjs";
 export * from "./services/fileShelf.mjs";
@@ -41,6 +42,7 @@ export * from "./services/search.mjs";
 export * from "./services/systemControl.mjs";
 export * from "./services/systemContext.mjs";
 export * from "./services/secrets.mjs";
+export * from "./services/sound.mjs";
 export * from "./services/textActions.mjs";
 export * from "./services/timers.mjs";
 export * from "./services/todos.mjs";
@@ -74,6 +76,7 @@ export declare const SERVICES: readonly [
   "fuyu.weather/v1",
   "fuyu.world-clock/v1",
   "input/v1",
+  "intents/v1",
   "island.surface/v1",
   "lyrics/v1",
   "mcp.client/v1",
@@ -90,6 +93,7 @@ export declare const SERVICES: readonly [
   "screenshot.actions/v1",
   "search/v1",
   "secrets/v1",
+  "sound/v1",
   "system-control/v1",
   "system-context/v1",
   "text-actions/v1",

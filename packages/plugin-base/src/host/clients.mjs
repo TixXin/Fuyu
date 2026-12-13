@@ -61,11 +61,30 @@ export class Clients extends Service {
 
   useSources(sources) {
     this.sources = sources;
-    return this.ctx.on("internal/status", () => this.recheck());
+    const off = [
+      this.ctx.on("internal/status", () => this.recheck()),
+      this.ctx.on("internal/plugin", () => this.recheck()),
+      this.ctx.on("plugin-base/gate", () => this.recheck()),
+    ];
+    return () => off.forEach((dispose) => dispose());
   }
 
   recheck() {
-    const key = JSON.stringify([this.declared().map(({ id, path, version, stylePath, styleVersion, experimental, permissions }) => [id, path, version, stylePath ?? null, styleVersion ?? null, experimental ?? [], permissions ?? []]), this.unreachable()]);
+    const key = JSON.stringify([
+      this.declared().map(({ id, path, version, stylePath, styleVersion, slots, desktopWidgets, experimental, permissions }) => [
+        id,
+        path,
+        version,
+        stylePath ?? null,
+        styleVersion ?? null,
+        slots ?? [],
+        desktopWidgets ?? null,
+        experimental ?? [],
+        permissions ?? [],
+      ]),
+      this.dormantSlots(),
+      this.unreachable(),
+    ]);
     if (key === this.declaredKey) return;
     this.declaredKey = key;
     this.changed();
@@ -74,12 +93,21 @@ export class Clients extends Service {
   declaredFiles() {
     return this.sources()
       .filter((source) => source.active)
-      .flatMap(({ id, clients, experimental = [], permissions = [] }) =>
-        clients.map(({ window, file }) => ({ plugin: id, window, file, path: this.locate(file), experimental: [...experimental], permissions: clientPermissions(permissions) })));
+      .flatMap(({ id, clients, slots = [], desktopWidgets = null, experimental = [], permissions = [] }) =>
+        clients.map(({ window, file }) => ({
+          plugin: id,
+          window,
+          file,
+          path: this.locate(file),
+          slots: [...slots],
+          desktopWidgets,
+          experimental: [...experimental],
+          permissions: clientPermissions(permissions),
+        })));
   }
 
   declared() {
-    return this.declaredFiles().flatMap(({ plugin, window, file, path, experimental, permissions }) => {
+    return this.declaredFiles().flatMap(({ plugin, window, file, path, slots, desktopWidgets, experimental, permissions }) => {
       if (!path) return [];
       let stat;
       try {
@@ -88,8 +116,47 @@ export class Clients extends Service {
         return [];
       }
       const style = this.styleOf(file);
-      return [{ id: `${plugin}#${window}`, plugin, window, path, version: `${stat.size}-${Math.round(stat.mtimeMs)}`, ...style, ...(experimental.length ? { experimental } : {}), ...(permissions.length ? { permissions } : {}) }];
+      return [
+        {
+          id: `${plugin}#${window}`,
+          plugin,
+          window,
+          path,
+          version: `${stat.size}-${Math.round(stat.mtimeMs)}`,
+          ...style,
+          ...(slots.length ? { slots } : {}),
+          ...(desktopWidgets ? { desktopWidgets } : {}),
+          ...(experimental.length ? { experimental } : {}),
+          ...(permissions.length ? { permissions } : {}),
+        },
+      ];
     });
+  }
+
+  dormantSlots(window) {
+    return this.sources()
+      .filter((source) => source.dormant)
+      .flatMap((source) => {
+        const windows = (source.clients ?? []).map((client) => client.window);
+        const slots = [...(source.slots ?? [])];
+        if (windows.length === 0 && slots.length === 0 && !source.desktopWidgets) return [];
+        if (window) {
+          const matchesWindow =
+            windows.includes(window) ||
+            (window === "desktop" && (slots.includes("desktop.widget/v1") || Boolean(source.desktopWidgets)));
+          if (!matchesWindow) return [];
+        }
+        return [
+          {
+            plugin: source.id,
+            displayName: source.displayName ?? null,
+            icon: source.icon ?? null,
+            windows,
+            slots,
+            ...(source.desktopWidgets ? { desktopWidgets: source.desktopWidgets } : {}),
+          },
+        ];
+      });
   }
 
   styleOf(file) {
@@ -136,6 +203,7 @@ export class Clients extends Service {
     const waking = handler ? null : this.activate?.(plugin);
     if (waking) {
       await waking;
+      this.recheck();
       handler = this.handlers.get(`${plugin}/${method}`);
     }
     if (!handler) {

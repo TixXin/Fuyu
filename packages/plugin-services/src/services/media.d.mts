@@ -15,7 +15,7 @@ export type MediaNowPlayingParams = MediaSessionParams & {
 
 export type MediaMethods = {
   nowPlaying(params?: MediaNowPlayingParams | undefined): NowPlaying;
-  /** List active media player sessions and the currently active session id. @since 0.3.17-beta.6 */
+  /** List active media player sessions and the currently active session id. @since 0.3.18-beta.1 */
   sessions(): MediaSessions;
   playPause(params?: MediaSessionParams | undefined): NowPlaying;
   next(params?: MediaSessionParams | undefined): NowPlaying;

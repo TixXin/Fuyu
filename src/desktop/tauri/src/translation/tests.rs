@@ -1,4 +1,8 @@
 use super::ask::{ai_status, conversation, readiness_with, Readiness};
+use super::{
+    parse_translation_custom_address, parse_translation_shortcuts, parse_translation_target_is_island,
+    should_open_in_island,
+};
 use super::provider::{completions_url, find_provider};
 use super::request::{instruction_and_text, normalize_reasoning_effort, request, resolve_secret, Target, Translated, Wait};
 use super::saved_settings::{self, DefaultEngine, SavedSettings};
@@ -682,4 +686,28 @@ fn async_secret_address_and_ai_status_commands_roundtrip_and_validate() {
             Readiness { engine: "custom", ready: true, local: true }
         );
     });
+}
+
+#[test]
+fn parses_translation_target_shortcuts_and_falls_back_to_window_when_island_is_closed() {
+    assert!(parse_translation_target_is_island(None));
+    assert!(parse_translation_target_is_island(Some(r#"{"translationTarget":"island"}"#)));
+    assert!(!parse_translation_target_is_island(Some(r#"{"translationTarget":"window"}"#)));
+    assert!(should_open_in_island(true, true));
+    assert!(!should_open_in_island(true, false));
+    assert!(!should_open_in_island(false, true));
+
+    assert_eq!(
+        parse_translation_shortcuts(None),
+        (DEFAULT_SHORTCUT.to_owned(), DEFAULT_SELECTION_SHORTCUT.to_owned())
+    );
+    assert_eq!(
+        parse_translation_shortcuts(Some(r#"{"shortcut":"Alt+T","selectionShortcut":""}"#)),
+        ("Alt+T".to_owned(), String::new())
+    );
+    assert_eq!(parse_translation_custom_address(None), None);
+    assert_eq!(
+        parse_translation_custom_address(Some(r#"{"customBaseUrl":" https://api.example.com/v1 "}"#)).as_deref(),
+        Some("https://api.example.com/v1")
+    );
 }

@@ -1,14 +1,12 @@
 import { todosV1 } from "@fuyu/plugin-services";
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "../../i18n";
 import { openDevicePrivacySettings } from "../../lib/system-permissions/api";
 import { splitProjectPrefix } from "../../lib/todo-projects/prefix.ts";
 import { getErrorMessage } from "../../utils/error";
 import { windowServices } from "../plugin-kernel/services";
-import { configureVoiceInput } from "./api";
 import { appendToNote } from "./settings";
 import { useVoiceInput } from "./useVoiceInput";
-import { useVoiceInputSettings } from "./useVoiceInputSettings";
 import { VoiceInputNotice, VoiceInputNoticeActions, type VoiceDraftActions } from "./VoiceInputNotice";
 
 type Host = {
@@ -28,12 +26,7 @@ function logError(error: unknown) {
 
 export function useIslandVoiceInput({ openSettings, takeClickFocus }: Host) {
   const t = useTranslation().voiceInput;
-  const [settings] = useVoiceInputSettings();
   const voice = useVoiceInput();
-
-  useEffect(() => {
-    configureVoiceInput(true, settings.shortcut).catch(logError);
-  }, [settings.shortcut]);
 
   const { draft, notify } = voice;
   const actions = useMemo<VoiceDraftActions>(() => ({

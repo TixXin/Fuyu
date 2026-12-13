@@ -131,6 +131,7 @@ fn dev_island_routes_need_no_write_permission() {
     assert_eq!(route("PUT", "/v1/dev/island/notch", br#"{"width":208,"height":37.5}"#).expect("notch").params["width"], 208);
     assert_eq!(route("DELETE", "/v1/dev/island/notch", b"").expect("clear").params, serde_json::Value::Null);
     assert_eq!(route("PUT", "/v1/dev/island/edge", br#"{"edge":"left"}"#).expect("edge").method, "devIsland.edge");
+    assert_eq!(route("PUT", "/v1/dev/island/window", br#"{"open":false}"#).expect("window").method, "devIsland.window");
     assert_eq!(route("PUT", "/v1/dev/island/media", r#"{"title":"安和桥"}"#.as_bytes()).expect("media").method, "devIsland.media");
     assert_eq!(route("DELETE", "/v1/dev/island/media", b"").expect("clear media").params, serde_json::Value::Null);
     assert_eq!(route("PUT", "/v1/dev/island/device-use", br#"{"camera":["FaceTime"]}"#).expect("device").method, "devIsland.deviceUse");

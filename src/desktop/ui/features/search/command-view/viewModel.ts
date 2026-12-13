@@ -5,6 +5,7 @@ import type {
   FormView,
   GridView,
   ListView,
+  TypedPayload,
   ViewAction,
   ViewFormField,
   ViewGridItem,
@@ -161,4 +162,39 @@ export function safeColor(value: string): string | null {
   if (/^#[0-9a-f]{3,8}$/i.test(color)) return color;
   if (/^(rgb|rgba|hsl|hsla)\(\s*[-\d.%\s,/deg]+\)$/i.test(color)) return color;
   return /^[a-z]{3,20}$/i.test(color) ? color : null;
+}
+
+export function inferItemPayload(view: CommandView | null, row: ViewRow | null, locale: ViewLocale): TypedPayload | null {
+  if (!view) return null;
+  if (row?.item.payload) return row.item.payload;
+  if (view.type === "detail" && view.payload) return view.payload;
+  const actions = actionsOf(view, row);
+  for (const action of actions) {
+    if (action.openUrl && isWebLink(action.openUrl)) {
+      return { type: "url", url: action.openUrl, text: action.openUrl };
+    }
+  }
+  for (const action of actions) {
+    if (typeof action.copy === "string" && action.copy.trim() !== "") {
+      if (isWebLink(action.copy.trim())) {
+        const url = action.copy.trim();
+        return { type: "url", url, text: url };
+      }
+      return { type: "text/plain", text: action.copy };
+    }
+  }
+  if (view.type === "detail" && view.markdown.trim() !== "") {
+    return { type: "text/markdown", text: view.markdown };
+  }
+  if (row?.kind === "list" && row.item.detail?.markdown && row.item.detail.markdown.trim() !== "") {
+    return { type: "text/markdown", text: row.item.detail.markdown };
+  }
+  if (row) {
+    const title = textOf(row.item.title, locale).trim();
+    if (title !== "") {
+      if (isWebLink(title)) return { type: "url", url: title, text: title };
+      return { type: "text/plain", text: title };
+    }
+  }
+  return null;
 }

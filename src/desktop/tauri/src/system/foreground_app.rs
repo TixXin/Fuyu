@@ -1,8 +1,6 @@
 use serde::Serialize;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter};
-
-use crate::island;
+use tauri::AppHandle;
 
 pub(crate) const FOREGROUND_APP_CHANGED_EVENT: &str = "foreground-app-changed";
 
@@ -71,7 +69,7 @@ fn front() -> FrontWindow {
 
 #[cfg(windows)]
 fn on_island_monitor(app: &AppHandle) -> bool {
-    island::main_window(app)
+    crate::island::main_window(app)
         .and_then(|window| window.hwnd().map_err(|error| error.to_string()))
         .map_or(true, |island| crate::win32::window::share_monitor(crate::win32::window::foreground_window(), island))
 }
@@ -162,7 +160,8 @@ pub(crate) fn poll(app: &AppHandle) {
                 tracker.current.take().is_some()
             };
             if changed {
-                let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_APP_CHANGED_EVENT, Option::<ForegroundApp>::None);
+                let _ = crate::island::entry::tell(app, FOREGROUND_APP_CHANGED_EVENT, Option::<ForegroundApp>::None);
+                crate::kernel::shell::world_changed();
             }
             return;
         }
@@ -184,7 +183,7 @@ pub(crate) fn poll(app: &AppHandle) {
             }
             tracker.current.clone()
         };
-        let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_APP_CHANGED_EVENT, updated);
+        let _ = crate::island::entry::tell(app, FOREGROUND_APP_CHANGED_EVENT, updated);
         return;
     }
     let current = identify(next.pid).map(|(process, name, is_browser)| ForegroundApp {
@@ -203,8 +202,13 @@ pub(crate) fn poll(app: &AppHandle) {
         std::mem::replace(&mut tracker.current, current.clone()) != current
     };
     if changed {
-        let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_APP_CHANGED_EVENT, current);
+        let _ = crate::island::entry::tell(app, FOREGROUND_APP_CHANGED_EVENT, current);
+        crate::kernel::shell::world_changed();
     }
+}
+
+pub(crate) fn front_process() -> Option<String> {
+    TRACKER.lock().unwrap_or_else(|poison| poison.into_inner()).current.as_ref().map(|app| app.process.clone())
 }
 
 #[tauri::command]

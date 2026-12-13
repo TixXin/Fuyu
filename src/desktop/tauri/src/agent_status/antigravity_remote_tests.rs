@@ -10,8 +10,9 @@ fn the_remote_group_lives_in_the_plugin_and_the_old_one_comes_out() {
     assert!(group["Stop"][0]["command"].as_str().unwrap().contains("stop-$c.json"));
     assert_eq!(group["PreToolUse"][0]["matcher"], antigravity::QUESTION_TOOL);
     let asks = group["PreToolUse"][0]["hooks"][0]["command"].as_str().unwrap();
-    assert!(asks.contains("ask-$c.json") && asks.contains("printf '{}"));
-    assert!(group["PostToolUse"][0]["hooks"][0]["command"].as_str().unwrap().contains("running-$c.json"));
+    assert!(asks.contains("ask-$c.json") && !asks.contains("printf"));
+    let answered = group["PostToolUse"][0]["hooks"][0]["command"].as_str().unwrap();
+    assert!(answered.contains("running-$c.json") && !answered.contains("printf"));
     assert!(!group["Stop"][0]["command"].as_str().unwrap().contains("printf"));
     let old = r#"{"mine":{"enabled":true},"fuyu":{"enabled":true,"Stop":[]}}"#;
     let cleaned: Value = serde_json::from_str(&without_remote_hooks(old).unwrap()).unwrap();
@@ -67,10 +68,10 @@ fn the_saved_input_turns_into_a_remote_session() {
     let home = std::env::temp_dir().join(format!("fuyu-antigravity-remote-save-{}", std::process::id()));
     let _ = fs::remove_dir_all(&home);
     fs::create_dir_all(home.join(CLI_DIR).join("annotations")).unwrap();
-    let run_with = |state: &str, reply: &str, input: &str| {
+    let run_with = |state: &str, input: &str| {
         let mut child = Command::new("sh")
             .arg("-c")
-            .arg(save_command(state, reply))
+            .arg(save_command(state))
             .env("HOME", &home)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -82,7 +83,7 @@ fn the_saved_input_turns_into_a_remote_session() {
         assert!(output.status.success());
         String::from_utf8(output.stdout).unwrap()
     };
-    let run = |state: &str, input: &str| assert_eq!(run_with(state, "", input), "");
+    let run = |state: &str, input: &str| assert_eq!(run_with(state, input), "");
     fs::write(home.join(CLI_DIR).join("annotations").join("a2706318.pbtxt"), "title:\"Remote CLI Task\"").unwrap();
     let transcript = home.join(CLI_DIR).join("brain").join("a2706318").join(".system_generated").join("logs").join("transcript_full.jsonl");
     fs::create_dir_all(transcript.parent().unwrap()).unwrap();
@@ -115,7 +116,7 @@ fn the_saved_input_turns_into_a_remote_session() {
         ),
         ("a2706318", "running", Some("Remote CLI Task"), Some("继续"), Some("Remote done."), Some(210_000), Some(20))
     );
-    assert_eq!(run_with("ask", "printf '{}\\n'; ", input), "{}\n");
+    run("ask", input);
     assert!(saved.join("ask-a2706318.json").is_file() && !saved.join("running-a2706318.json").exists());
     assert_eq!(read_sessions(&roots, now, 60_000)[0].phase, "waiting");
     run("stop", input);

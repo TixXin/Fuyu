@@ -16,6 +16,9 @@ mod workbuddy_plan;
 #[cfg(test)]
 mod tests;
 
+pub(crate) async fn antigravity_usage(refresh: bool) -> crate::agent_status::usage::AgentUsage {
+    antigravity::read(refresh).await
+}
 pub(crate) use background::init;
 pub(crate) use cached::read as cached_usage;
 pub(crate) use fallback::usage as fallback_usage;

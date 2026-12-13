@@ -43,7 +43,7 @@ export interface PluginStatus extends AppPluginStatus {
   waitingFor?: string[];
   error?: string;
   reason?: string;
-  blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "safe-mode"; mode: SafeMode } | { by: "manifest"; errors: ManifestIssue[] } | { by: "bisect" };
+  blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "hang" | "oom" | "crash"; hangMs?: number; quotaMb?: number } | { by: "safe-mode"; mode: SafeMode } | { by: "manifest"; errors: ManifestIssue[] } | { by: "bisect" };
   lastError?: { at: number; text: string };
   devLog?: { unseenErrors: number; lastErrorAt: number | null };
   usage?: PluginUsage;
@@ -81,12 +81,40 @@ export interface FaultLimit {
   windowMs: number;
 }
 
+export interface DesktopWidgetManifestMeta {
+  defaultSize?: "s" | "m" | "l" | "w" | "xl";
+  resizable?: boolean;
+  supportsFrameless?: boolean;
+  lockChrome?: boolean;
+}
+
 export interface ClientEntry {
   id: string;
   plugin: string;
   window: string;
   path: string;
   version: string;
+  stylePath?: string;
+  styleVersion?: string;
+  slots?: string[];
+  desktopWidgets?: DesktopWidgetManifestMeta;
+  experimental?: string[];
+  permissions?: string[];
+}
+
+export interface DormantSlotEntry {
+  plugin: string;
+  displayName: Record<string, string> | null;
+  icon: string | null;
+  windows: string[];
+  slots: string[];
+  desktopWidgets?: DesktopWidgetManifestMeta;
+}
+
+export interface ClientWakeResult {
+  plugin: string;
+  window: string;
+  active: boolean;
 }
 
 export type { ServiceEntry, ServicesApi } from "../services.mjs";
@@ -172,12 +200,21 @@ export interface HostOptions {
   onLog?: (entry: LogEntry) => void;
   rpc?: HostRpc | null;
   fetchImpl?: (input: any, init?: any) => Promise<any>;
+  useRealTransport?: boolean;
+  interceptNet?: boolean;
+  strictNet?: boolean;
   clock?: HostClock;
+  now?: () => number;
   accessSaveMs?: number;
-  tier?: "all" | "main" | "restricted";
+  tier?: "all" | "main" | "restricted" | "worker" | "process";
+  onlyPlugin?: string | Set<string> | string[] | null;
   memorySampling?: boolean;
   idleCheckMs?: number;
   upgradeTimeoutMs?: number;
+  suspendTimeoutMs?: number;
+  maxSnapshotBytes?: number;
+  workerPoolOptions?: Record<string, unknown>;
+  initialSnapshots?: Record<string, unknown> | null;
   remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string, plugin?: string | null): (() => void) | void } | null;
 }
 
@@ -227,6 +264,8 @@ export interface Host extends AppHost {
   reloadDev(plugin: string): number;
   bisect(off: string[]): BisectAnswer;
   clients(window?: string): ClientEntry[];
+  dormantSlots(window?: string): DormantSlotEntry[];
+  wakeClient(plugin: string, window?: string): Promise<ClientWakeResult>;
   timers(): Record<string, number>;
   rustListeners(): Record<string, number>;
   watchClients(onChange: (clients: ClientEntry[]) => void): () => void;
@@ -236,8 +275,11 @@ export interface Host extends AppHost {
   services(): ServiceEntry[];
   watchServices(onChange: (services: ServiceEntry[]) => void): () => void;
   access(plugin: string): PluginAccess | Promise<PluginAccess>;
-  tier: "all" | "main" | "restricted";
+  tier: "all" | "main" | "restricted" | "worker" | "process";
   restrictedIds(): string[];
+  isolatedIds(): string[];
+  workerPool?: unknown;
+  isolated?: unknown;
   saveAccess(): void;
   settle(): Promise<unknown>;
   stop(): Promise<void>;
@@ -304,6 +346,8 @@ export interface BuiltinPlugin {
   displayName?: Record<string, string> | null;
   commands?: Array<{ id: string; title: Record<string, string>; keybinding?: string }>;
   configSchema?: Record<string, unknown> | null;
+  activation?: unknown[] | null;
+  idleUnload?: number | null;
 }
 
 export interface PluginPackage {
@@ -318,6 +362,8 @@ export interface PluginPackage {
   permissions?: string[];
   experimental: string[];
   configSchema: Record<string, unknown> | null;
+  activation?: unknown[] | null;
+  idleUnload?: number | null;
   declared: DeclaredUse;
 }
 
@@ -341,6 +387,8 @@ export const KEYBINDINGS_FILE: "keybindings.json";
 export const CONFIG_FILE: "config.json";
 export const PLUGIN_META_FILE: "plugin-versions.json";
 export const UPGRADE_TIMEOUT_MS: number;
+export const SUSPEND_TIMEOUT_MS: number;
+export const MAX_SNAPSHOT_BYTES: number;
 export const WINDOW_RULES_FILE: "window-rules.json";
 export const MAX_WINDOWS_PER_PLUGIN: 8;
 export const MAX_WINDOWS_TOTAL: 24;

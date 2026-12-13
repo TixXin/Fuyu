@@ -1,5 +1,5 @@
 use std::{
-    sync::OnceLock,
+    sync::{Mutex, PoisonError},
     thread::{self, Thread},
     time::{Duration, Instant},
 };
@@ -14,17 +14,27 @@ use super::{
 const SCREEN_CHECK_INTERVAL: Duration = Duration::from_secs(2);
 const STARTUP_WAIT_LIMIT: Duration = Duration::from_secs(60);
 
-static WATCH_THREAD: OnceLock<Thread> = OnceLock::new();
-static INTERACTION_READY_AT: OnceLock<Instant> = OnceLock::new();
+static WATCH_THREAD: Mutex<Option<Thread>> = Mutex::new(None);
+static INTERACTION_READY_AT: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn interaction_ready_at() -> Option<Instant> {
+    *INTERACTION_READY_AT.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 pub(super) fn wake() {
-    if let Some(thread) = WATCH_THREAD.get() {
+    if let Some(thread) = WATCH_THREAD.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
         thread.unpark();
     }
 }
 
 pub(super) fn note_interaction_ready() {
-    if INTERACTION_READY_AT.set(Instant::now()).is_ok() {
+    let first = {
+        let mut ready_at = INTERACTION_READY_AT.lock().unwrap_or_else(PoisonError::into_inner);
+        let first = ready_at.is_none();
+        ready_at.get_or_insert_with(Instant::now);
+        first
+    };
+    if first {
         wake();
     }
 }
@@ -92,9 +102,10 @@ fn remaining_until(deadline: Instant, now: Instant) -> Duration {
     deadline.saturating_duration_since(now)
 }
 
-pub(crate) fn start_window_watch(window: WebviewWindow) {
+pub(super) fn start_window_watch(window: WebviewWindow, generation: u64) {
+    *INTERACTION_READY_AT.lock().unwrap_or_else(PoisonError::into_inner) = None;
     let _ = thread::Builder::new().name("island-watch".into()).spawn(move || {
-        let _ = WATCH_THREAD.set(thread::current());
+        *WATCH_THREAD.lock().unwrap_or_else(PoisonError::into_inner) = Some(thread::current());
         let mut follower = MonitorFollower::default();
         #[cfg(target_os = "macos")]
         let mut screens = super::screen_watch::ScreenWatcher::new(&window);
@@ -106,7 +117,7 @@ pub(crate) fn start_window_watch(window: WebviewWindow) {
         let debug = cfg!(debug_assertions);
         let mut startup_fallback = Some(start);
 
-        loop {
+        while super::lifecycle::alive(generation) {
             let following = !matches!(read_window_state().monitor_follow, MonitorFollow::Primary);
             let now = Instant::now();
             #[cfg(target_os = "macos")]
@@ -116,7 +127,7 @@ pub(crate) fn start_window_watch(window: WebviewWindow) {
             let beside_wait = next_beside.map(|deadline| remaining_until(deadline, now));
             let startup_wait = startup_fallback.map(|started_at| {
                 remaining_until(
-                    startup_fallback_deadline(started_at, INTERACTION_READY_AT.get().copied(), debug),
+                    startup_fallback_deadline(started_at, interaction_ready_at(), debug),
                     now,
                 )
             });
@@ -126,12 +137,15 @@ pub(crate) fn start_window_watch(window: WebviewWindow) {
                 Some(_) => {}
                 None => thread::park(),
             }
+            if !super::lifecycle::alive(generation) {
+                break;
+            }
 
             let now = Instant::now();
             if let Some(started_at) = startup_fallback {
                 match advance_startup_fallback(
                     started_at,
-                    INTERACTION_READY_AT.get().copied(),
+                    interaction_ready_at(),
                     now,
                     debug,
                     window.is_visible().unwrap_or(true),

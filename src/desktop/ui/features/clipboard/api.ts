@@ -3,6 +3,7 @@ import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { ClipboardPreviewCommand, ClipboardPreviewDragPhase, ClipboardPreviewEditEnd, ClipboardPreviewEdge, ClipboardPreviewReport, ClipboardPreviewSize, ClipboardPreviewSizeRequest } from "./previewCommands";
+import { listenIslandEntry } from "../../lib/island-entry/api.ts";
 
 export type ClipboardHistorySettings = {
   enabled: boolean;
@@ -309,7 +310,7 @@ export function listenClipboardItemCopied(handler: (notice: ClipboardCopiedNotic
 }
 
 export function listenClipboardHistoryShortcut(handler: () => void) {
-  return listen(CLIPBOARD_HISTORY_SHORTCUT_EVENT, handler);
+  return listenIslandEntry(CLIPBOARD_HISTORY_SHORTCUT_EVENT, () => handler());
 }
 
 export function listenClipboardShortcutStatus(handler: (error: string | null) => void) {

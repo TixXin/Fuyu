@@ -1,6 +1,4 @@
 use serde::Serialize;
-use tauri::Emitter;
-
 use super::popup_place::PasteOutcome;
 use super::{service, ClipboardHistoryItem};
 
@@ -90,7 +88,7 @@ fn emit_history(id: &str, plan: impl FnOnce(u32) -> Option<NoticePlan>) {
         pasted: plan.pasted,
         paste_blocked: plan.paste_blocked,
     };
-    let _ = service.app.emit_to(crate::island::WINDOW_LABEL, COPIED_EVENT, notice);
+    let _ = crate::island::entry::tell(&service.app, COPIED_EVENT, notice);
 }
 
 pub(super) fn notify_copied(id: &str) {
@@ -121,7 +119,7 @@ pub(super) fn notify_captured(id: &str) {
         return;
     }
     let notice = CopiedNotice { item, seconds, origin: Origin::Capture, pasted: false, paste_blocked: None };
-    let _ = service.app.emit_to(crate::island::WINDOW_LABEL, COPIED_EVENT, notice);
+    let _ = crate::island::entry::tell(&service.app, COPIED_EVENT, notice);
 }
 
 #[cfg(test)]

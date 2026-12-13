@@ -14,7 +14,7 @@ use super::http::{check_access, read_request, HttpRequest};
 use super::queue::{CloseReason, Outcome, Queue};
 use super::server::{listen, ApprovalEvent, Shared};
 
-const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+pub(super) const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 fn out(decision: Decision, message: Option<String>) -> Outcome {
     Outcome::user(decision, message, None)
@@ -30,7 +30,7 @@ fn questions() -> Value {
         "options": [{ "label": "修 bug", "description": "" }, { "label": "写文档", "description": "" }] }] })
 }
 
-fn question_body(session: &str) -> String {
+pub(super) fn question_body(session: &str) -> String {
     json!({
         "session_id": session, "cwd": "E:\\p", "hook_event_name": "PreToolUse",
         "tool_name": "AskUserQuestion", "tool_input": questions(),
@@ -38,7 +38,7 @@ fn question_body(session: &str) -> String {
     .to_string()
 }
 
-fn hook_body(session: &str, tool: &str) -> String {
+pub(super) fn hook_body(session: &str, tool: &str) -> String {
     json!({
         "session_id": session, "cwd": "E:\\p", "hook_event_name": "PermissionRequest",
         "tool_name": tool, "tool_input": { "command": "cmd /c echo hi" },
@@ -47,14 +47,14 @@ fn hook_body(session: &str, tool: &str) -> String {
     .to_string()
 }
 
-fn raw_request(port: u16, path: &str, auth: &str, extra: &str, body: &str) -> String {
+pub(super) fn raw_request(port: u16, path: &str, auth: &str, extra: &str, body: &str) -> String {
     format!(
         "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {auth}\r\nContent-Type: application/json\r\n{extra}Content-Length: {}\r\n\r\n{body}",
         body.len()
     )
 }
 
-fn send(port: u16, request: &str) -> (u16, String) {
+pub(super) fn send(port: u16, request: &str) -> (u16, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream.write_all(request.as_bytes()).unwrap();
     let mut answer = String::new();

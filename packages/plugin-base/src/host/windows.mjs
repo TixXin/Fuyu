@@ -52,11 +52,13 @@ export class PluginWindows {
         onEvent: (listener) => manager.onEvent(caller, listener),
       });
     });
-    this.handle = this.services.provideBuiltin(ctx, pluginWindowsV1, {
-      getRules: (params) => this.getRules(params),
-      setRules: (params) => this.setRules(params),
-      list: (params) => this.listAll(params),
-    });
+    if (this.services) {
+      this.handle = this.services.provideBuiltin(ctx, pluginWindowsV1, {
+        getRules: (params) => this.getRules(params),
+        setRules: (params) => this.setRules(params),
+        list: (params) => this.listAll(params),
+      });
+    }
     return () => {
       void unaccess();
       void this.handle?.dispose();
@@ -293,7 +295,7 @@ export class PluginWindows {
       followUser(record, params);
     }
     const hooks = this.listeners.get(owner);
-    if (!hooks) return;
+    if (!hooks) return void this.forward?.(owner, params);
     const { pluginId: _pluginId, ...event } = params;
     for (const hook of [...hooks]) {
       if (!hook.active) continue;

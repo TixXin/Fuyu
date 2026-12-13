@@ -28,8 +28,8 @@ Antigravity 只有 `PreToolUse` 钩子、没有审批钩子，所以浮屿主程
 
 | 情况 | 结果 |
 |---|---|
-| 只读命令（`ls`、`cat`、`rg`、`git status / diff / log`、`gh … list / view / status`、`npm ls`、`docker ps`、`cargo tree`、`<命令> --version` 等，可关） | 直接交给 Antigravity |
-| 命令拆段（`;`、`&&`、`\|\|`、`\|`）后每一段都是只读命令或你填的放行开头（带重定向的不算） | 直接交给 Antigravity |
+| 只读命令（`ls`、`cat`、`rg`、`git -C … status / diff / log`、`gh -R … list / view / status`、`npm ls`、`docker ps`、`cargo tree`、PowerShell 常见只读查询与无脚本块管道 cmdlet、`<命令> --version` 等，可关） | 直接交给 Antigravity |
+| 命令按引号感知拆段（`;`、`&&`、`\|\|`、`\|`）后每一段都是只读命令或你填的放行开头（带重定向或命令替换的不算） | 直接交给 Antigravity |
 | `agy` CLI 设成 `always-proceed`，或命令命中它 `permissions` 的 allow / deny（可关；只对 agy CLI 的会话生效，桌面 App 和 IDE 不读） | 直接交给 Antigravity |
 | 浮屿没开、审批关着、2 分钟没处理、出错 | 返回空结果，Antigravity 照它自己的设置走，会话不会卡住 |
 | 岛上点「交回」 | 返回空结果，由 Antigravity 自己确认 |
@@ -87,8 +87,8 @@ Disabling or uninstalling the plugin, or quitting Fuyu, removes the hook folder.
 
 ### When it stays quiet
 
-- Read-only commands (`ls`, `cat`, `rg`, `git status / diff / log`, `gh … list / view / status`, `npm ls`, `docker ps`, `cargo tree`, `<command> --version` and so on; can be turned off) go straight to Antigravity.
-- A command whose every part (split at `;`, `&&`, `||` and `|`) is read-only or starts with one of your own allowed starts goes straight to Antigravity; commands with redirects don't count.
+- Read-only commands (`ls`, `cat`, `rg`, `git -C … status / diff / log`, `gh -R … list / view / status`, `npm ls`, `docker ps`, `cargo tree`, common PowerShell read-only queries and script-block-free pipeline cmdlets, `<command> --version` and so on; can be turned off) go straight to Antigravity.
+- A command whose every quote-aware part (split at `;`, `&&`, `||` and `|`) is read-only or starts with one of your own allowed starts goes straight to Antigravity; commands with redirects or command substitutions don't count.
 - (agy CLI sessions only; the desktop App and the IDE don't read these) When the `agy` CLI is set to `always-proceed`, or a command matches its `permissions` allow or deny rules (can be turned off), Antigravity decides.
 - If Fuyu is off, approvals are off, nobody answers within 2 minutes or anything fails, the hook returns an empty result and Antigravity follows its own settings, so sessions never get stuck.
 - Hand back on the island returns an empty result too.

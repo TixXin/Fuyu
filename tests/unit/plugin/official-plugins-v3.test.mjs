@@ -11,24 +11,16 @@ import { review } from "../../../packages/plugin-review/src/index.mjs";
 import { mediaV1, messagesV1, timersV1, todosV1 } from "../../../packages/plugin-services/src/index.mjs";
 import { filterApps, rankApps, recordAppLaunch } from "../../../plugins/v3/official/launcher/src/model.ts";
 import { buildLaunchSpec, defaultAppRoots, scanApplications } from "../../../plugins/v3/official/launcher/src/scanner.ts";
+import { expectedCheckErrors } from "./nextFuyu.mjs";
 
 const OFFICIAL_ROOT = fileURLToPath(new URL("../../../plugins/v3/official", import.meta.url));
 const OFFICIAL_PLUGINS = [
-  "pomodoro",
-  "todo-digest",
-  "todo-ring",
-  "now-playing",
-  "weather",
-  "github-issues", "health-reminders",
-  "system-monitor",
-  "launcher",
-  "calculator",
-  "file-search",
-  "external-storage",
-  "teleprompter",
-  "off-work-countdown", "settings-spotlight", "selection-ask",
+  "pomodoro", "todo-digest", "todo-ring", "now-playing", "weather",
+  "github-issues", "health-reminders", "system-monitor", "launcher", "calculator",
+  "file-search", "external-storage", "teleprompter", "off-work-countdown", "settings-spotlight", "selection-ask",
 ];
 const EXPERIMENTAL = { "settings-spotlight": "settings.layout/v1", "selection-ask": "selection/v1" };
+const DORMANT_ON_START = new Set(["launcher", "calculator", "file-search", "selection-ask"]);
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-official-plugins-v3-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -77,8 +69,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     const market = experimental ? await check(dir, { official: true, allowExperimental: false }) : null;
     if (market) assert.ok(!market.ok && market.errors.some((item) => item.path === "fuyu.experimental"), `${expectedId} uses ${EXPERIMENTAL[slug]} and stays out of the market until it leaves experimental`);
     const checkResult = await check(dir, { official: true, allowExperimental: experimental });
-    assert.equal(checkResult.ok, true, `${expectedId} check errors: ${JSON.stringify(checkResult.errors)}`);
-    assert.deepEqual(checkResult.errors, [], `${expectedId} check errors must be empty`);
+    assert.deepEqual(checkResult.errors.map((item) => item.code), expectedCheckErrors(dir), `${expectedId} check errors: ${JSON.stringify(checkResult.errors)}`);
     if (slug === "launcher" || slug === "system-monitor" || slug === "file-search" || slug === "external-storage") {
       assert.ok(
         checkResult.warnings.every((item) => item.code === "review:sensitive"),
@@ -223,7 +214,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     const deadline = Date.now() + 2000;
     while (Date.now() < deadline) {
       const current = host.status();
-      if (OFFICIAL_PLUGINS.every((slug) => current.find((entry) => entry.id === `@fuyu/${slug}`)?.state === "running")) {
+      if (OFFICIAL_PLUGINS.every((slug) => current.find((entry) => entry.id === `@fuyu/${slug}`)?.state === (DORMANT_ON_START.has(slug) ? "dormant" : "running"))) {
         break;
       }
       await new Promise((resolve) => setTimeout(resolve, 25));
@@ -234,7 +225,8 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
       const id = `@fuyu/${slug}`;
       const status = statuses.find((entry) => entry.id === id);
       assert.ok(status, `${id} must appear in host.status()`);
-      assert.equal(status.state, "running", `${id} expected running, got ${JSON.stringify(status)}`);
+      const expectedState = DORMANT_ON_START.has(slug) ? "dormant" : "running";
+      assert.equal(status.state, expectedState, `${id} expected ${expectedState}, got ${JSON.stringify(status)}`);
       assert.equal(status.source, Object.hasOwn(EXPERIMENTAL, slug) ? "dev" : "market");
       assert.equal(status.undeclared, undefined, `${id} must have no undeclared capabilities: ${JSON.stringify(status.undeclared)}`);
     }

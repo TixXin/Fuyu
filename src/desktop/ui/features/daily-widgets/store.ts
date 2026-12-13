@@ -3,6 +3,7 @@ import { isPanelOpen, panelInterval, subscribePanelAwake } from "../../component
 import { countdownTickDelay } from "./countdown.ts";
 import { dayKey, shiftDays } from "./days.ts";
 import type { DailyData } from "./dailyFormat.ts";
+import { withCheckin } from "./pomodoroRound.ts";
 import { DAILY_WIDGETS_KEY, KEEP_DAILY_DAYS, readDaily, writeDaily } from "./storage.ts";
 
 let data: DailyData | null = null;
@@ -72,10 +73,6 @@ export function useCountdownNow(endsAt: number | null, version: number): number 
     };
   }, [endsAt, version]);
   return now;
-}
-
-export function withCheckin(checkins: readonly string[], day: string): string[] {
-  return checkins.includes(day) ? [...checkins] : [...checkins, day].sort();
 }
 
 export function addCup(day: string, delta: 1 | -1) {

@@ -6,7 +6,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use crate::user_error::UserError;
 
@@ -68,7 +68,7 @@ pub(crate) fn state() -> State {
 
 fn set(app: &AppHandle, next: State) {
     *STATE.lock().unwrap_or_else(PoisonError::into_inner) = next.clone();
-    let _ = app.emit_to(crate::island::WINDOW_LABEL, STATE_EVENT, next);
+    let _ = crate::island::entry::tell(app, STATE_EVENT, next);
 }
 
 pub(crate) fn is_busy() -> bool {
@@ -183,7 +183,7 @@ pub(crate) fn begin(app: &AppHandle, request: Request) {
         }
         if let Err(error) = start_now(&app, request) {
             set(&app, State::default());
-            let _ = app.emit_to(crate::island::WINDOW_LABEL, FINISHED_EVENT, Finished { summary: None, error: Some(error) });
+            let _ = crate::island::entry::tell(&app, FINISHED_EVENT, Finished { summary: None, error: Some(error) });
         }
     });
 }
@@ -214,7 +214,7 @@ pub(crate) fn stop(app: &AppHandle) -> Result<Option<Summary>, UserError> {
         }
         Err(error) => Finished { summary: None, error: Some(error.clone()) },
     };
-    let _ = app.emit_to(crate::island::WINDOW_LABEL, FINISHED_EVENT, finished);
+    let _ = crate::island::entry::tell(app, FINISHED_EVENT, finished);
     result.map(Some)
 }
 

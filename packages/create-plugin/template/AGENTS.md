@@ -122,6 +122,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `fuyu.weather/v1` | `fuyuWeatherV1` | read-only live weather, forecast and configured city from `@fuyu/weather` (inject as optional) |
 | `fuyu.world-clock/v1` | `fuyuWorldClockV1` | read-only world clock cities and focused city from `@fuyu/world-clock` (inject as optional) |
 | `input/v1` | `inputV1` | type text and tap keys into the front app (host code only; declare `input:simulate`, the user grants it in the plugin's details; reviewed as yellow) |
+| `intents/v1` | `intentsV1` | hand text, a link, files, an image or JSON to another plugin's command: `find` the commands whose `accepts` fits, `dispatch` the payload to one (a sleeping plugin wakes up) |
 | `island.surface/v1` | `islandSurfaceV1` | show a line, glow, progress, hover card or a short peek on the island; system alerts always come first |
 | `lyrics/v1` | `lyricsV1` | synced lyrics for the current track |
 | `mcp.client/v1` | `mcpClientV1` | the user's MCP servers that the user switched on for this plugin: list their tools, call one with progress (host code only; declare `mcp:client`, the user grants each server in the plugin's details; reviewed as yellow) |
@@ -138,6 +139,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `screenshot.actions/v1` | `screenshotActionsV1` | list and run after-screenshot actions |
 | `search/v1` | `searchV1` | unified search: sources, query, open the search page |
 | `secrets/v1` | `secretsV1` | the plugin's own secrets in the system keychain |
+| `sound/v1` | `soundV1` | play a sound for an event such as `complete` or `error` (the user's mute and quiet settings apply), list the sound packs |
 | `system-context/v1` | `systemContextV1` | the front app (program name only), idle, lock, wake, power, network, displays: a snapshot and change events |
 | `system-control/v1` | `systemControlV1` | read system levels/stats/keep-awake, radios and each display's rectangle, and run scoped host-only system controls: volume, brightness, keep-awake, lock / sleep / display off, Bluetooth and Wi-Fi, apps (`fuyu.permissions`, writes require explicit user grant) |
 | `timers/v1` | `timersV1` | countdowns, pomodoros, stopwatches and their "due" event |

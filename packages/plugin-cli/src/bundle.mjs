@@ -16,6 +16,10 @@ const BUILTIN_BASE_SERVICES_CANDIDATES = [
   join(CLI_SRC_DIR, "services.mjs"),
   join(CLI_SRC_DIR, "..", "..", "plugin-base", "src", "services.mjs"),
 ];
+const BUILTIN_VIEW_CANDIDATES = [
+  join(CLI_SRC_DIR, "view.mjs"),
+  join(CLI_SRC_DIR, "..", "..", "plugin-view", "src", "index.mjs"),
+];
 const UI_KIT_CANDIDATES = [CLI_SRC_DIR, join(CLI_SRC_DIR, "..", "..", "plugin-base", "src", "client")];
 
 export function uiKitFiles() {
@@ -39,6 +43,23 @@ export function resolveServicesFallback(dir, specifier) {
   if (hasLocalServices(dir, specifier)) return undefined;
   const candidates = specifier === "@fuyu/plugin-base/services" ? BUILTIN_BASE_SERVICES_CANDIDATES : BUILTIN_SERVICES_CANDIDATES;
   const found = candidates.find((candidate) => existsSync(candidate));
+  return found ? { path: found } : undefined;
+}
+
+function hasLocalView(dir, specifier) {
+  if (specifier === "@fuyu/plugin-view") return existsSync(join(dir, "node_modules", "@fuyu", "plugin-view"));
+  const manifestFile = join(dir, "node_modules", "fuyu-plugin", "package.json");
+  if (!existsSync(manifestFile)) return false;
+  try {
+    return Boolean(JSON.parse(readFileSync(manifestFile, "utf8"))?.exports?.["./view"]);
+  } catch {
+    return false;
+  }
+}
+
+export function resolveViewFallback(dir, specifier) {
+  if (hasLocalView(dir, specifier)) return undefined;
+  const found = BUILTIN_VIEW_CANDIDATES.find((candidate) => existsSync(candidate));
   return found ? { path: found } : undefined;
 }
 
@@ -106,6 +127,7 @@ function hostSharedPlugin(names, dir) {
     setup(build) {
       if (filter) build.onResolve({ filter }, (args) => ({ path: args.path, external: true }));
       build.onResolve({ filter: /^(?:@fuyu\/plugin-services|fuyu-plugin\/services)$/ }, (args) => resolveServicesFallback(dir, args.path));
+      build.onResolve({ filter: /^(?:@fuyu\/plugin-view|fuyu-plugin\/view)$/ }, (args) => resolveViewFallback(dir, args.path));
     },
   };
 }
@@ -133,6 +155,9 @@ function sharedPlugin({ dir, output, shared, packageDepth, appModules, used }) {
         }
         if (args.path === "fuyu-plugin/services" || args.path === "@fuyu/plugin-services" || args.path === "@fuyu/plugin-base/services") {
           return resolveServicesFallback(dir, args.path);
+        }
+        if (args.path === "fuyu-plugin/view" || args.path === "@fuyu/plugin-view") {
+          return resolveViewFallback(dir, args.path);
         }
         const owner = appModules.find((name) => isPackageOrSubpath(args.path, name));
         if (owner) return { errors: [{ text: `"${args.path}" is provided by the app, but window code cannot import it yet (shared modules: ${Object.keys(shared).join(", ")})` }] };

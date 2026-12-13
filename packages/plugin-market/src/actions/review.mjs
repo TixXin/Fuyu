@@ -41,6 +41,11 @@ function previousOf(text) {
   return result.ok ? { version: JSON.parse(text).version, summary: result.summary } : null;
 }
 
+function hasStepType(steps, type) {
+  if (!Array.isArray(steps)) return false;
+  return steps.some((step) => step?.type === type || (step?.type === "branch" && (hasStepType(step.then, type) || hasStepType(step.else, type))));
+}
+
 export function reviewActionText(text, { previousText = null, expectedId = null } = {}) {
   const reasons = [];
   const previous = previousOf(previousText);
@@ -55,7 +60,7 @@ export function reviewActionText(text, { previousText = null, expectedId = null 
   if (text !== canonicalActionText(doc)) reasons.push(reason("not-canonical"));
   if (expectedId !== null && doc.id !== expectedId) reasons.push(reason("id-mismatch", expectedId));
   if (previous && compareVersions(doc.version, previous.version) <= 0) reasons.push(reason("not-newer", previous.version));
-  const runs = Array.isArray(doc.steps) && doc.steps.some((step) => step?.type === "run");
+  const runs = hasStepType(doc.steps, "run");
   if (runs) reasons.push(reason("run"));
   else if (summary.risk === "high") reasons.push(reason("high"));
   if (summary.risk === "medium") reasons.push(reason("medium"));

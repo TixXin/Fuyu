@@ -1,3 +1,7 @@
+mod alerts;
+#[cfg(test)]
+mod alerts_tests;
+pub(crate) mod background;
 mod caldav;
 mod graph;
 mod graph_auth;
@@ -5,13 +9,20 @@ mod graph_auth;
 mod hotkey;
 mod ics;
 mod meeting_link;
+mod prefs;
 mod shortcut;
 mod sources;
 mod sync;
 
+pub(crate) use alerts::{opens_on_body_click, reminder_action_label};
+pub(crate) use background::handle_reminder_action;
 #[cfg(windows)]
 pub(crate) use shortcut::coexist_refresh;
-pub(crate) use shortcut::init;
+
+pub(crate) fn init(app: &AppHandle) {
+    shortcut::init(app);
+    background::init(app);
+}
 
 #[tauri::command]
 pub(crate) fn get_calendar_shortcut_problem() -> Option<&'static str> {
@@ -392,6 +403,7 @@ pub async fn add_calendar_source(
     })
     .await
     .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
+    background::notify_sources_changed();
     Ok(source_to_return)
 }
 
@@ -406,12 +418,16 @@ pub async fn remove_calendar_source(app: AppHandle, id: String) -> Result<(), Us
         sources::delete_secret(&id)
     })
     .await
-    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
+    background::notify_sources_changed();
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn start_graph_calendar_auth(app: AppHandle, name: Option<String>, source_id: Option<String>) -> Result<CalendarSource, UserError> {
-    graph_auth::sign_in(&app, &app_dir(&app)?, name, source_id).await
+    let source = graph_auth::sign_in(&app, &app_dir(&app)?, name, source_id).await?;
+    background::notify_sources_changed();
+    Ok(source)
 }
 
 #[tauri::command]

@@ -12,6 +12,7 @@ struct Shortcuts(AppHandle);
 
 impl Background for Shortcuts {
     fn start(&self) -> Result<(), String> {
+        super::sync_shortcut();
         hotkey::start()
     }
 

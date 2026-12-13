@@ -68,6 +68,7 @@
     "@cordisjs/include": "workspace:*",
     "@cordisjs/loader": "workspace:*",
     "@fuyu/plugin-manifest": "workspace:*",
+    "@fuyu/plugin-view": "workspace:*",
     "cordis": "workspace:*",
     "ws": "^8.23.0"
   },

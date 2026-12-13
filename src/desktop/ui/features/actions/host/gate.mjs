@@ -19,15 +19,27 @@ function previewTemplate(text, values) {
     .join("");
 }
 
+function collectRunSteps(steps, out = []) {
+  for (const step of steps ?? []) {
+    if (step.type === "run") out.push(step);
+    else if (step.type === "branch") {
+      collectRunSteps(step.then, out);
+      collectRunSteps(step.else, out);
+    }
+  }
+  return out;
+}
+
 export function commandPreviews(doc, values) {
-  return doc.steps.filter((step) => step.type === "run").map((step) => commandLine(step.program, step.args.map((arg) => previewTemplate(arg, values))));
+  return collectRunSteps(doc.steps).map((step) => commandLine(step.program, step.args.map((arg) => previewTemplate(arg, values))));
 }
 
 export function confirmReason(summary, trust) {
   if (!RISKY.has(summary.risk)) return null;
   if (!trust) return "first";
   const known = (list, have) => list.every((item) => Array.isArray(have) && have.includes(item));
-  if (!known(summary.domains, trust.domains) || !known(summary.plugins, trust.plugins) || (summary.ai && trust.ai !== true)) return "changed";
+  const services = summary.services ?? [];
+  if (!known(summary.domains, trust.domains) || !known(summary.plugins, trust.plugins) || !known(services, trust.services ?? []) || (summary.ai && trust.ai !== true)) return "changed";
   if (summary.risk === "high" && trust.always !== true) return "command";
   return null;
 }
@@ -37,6 +49,7 @@ export function trustOf(summary, confirmed, before) {
     risk: summary.risk,
     domains: [...summary.domains],
     plugins: [...summary.plugins],
+    ...(summary.services?.length ? { services: [...summary.services] } : {}),
     ai: summary.ai,
     always: confirmed === "always" || (before?.always === true && summary.risk === "high"),
   };

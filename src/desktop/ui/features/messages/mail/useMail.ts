@@ -64,7 +64,7 @@ export function useMail(canPreview: boolean) {
       showPreview(expiresAt === null ? null : { email, id: event.newestId, receivedAt, expiresAt });
     }
   }, [clearPreview, showPreview]);
-  const accounts = useMailAccounts({ restore: true, onSnapshot, onEvent });
+  const accounts = useMailAccounts({ restore: false, onSnapshot, onEvent });
   const { mailboxes, setActionError } = accounts;
   reportErrorRef.current = setActionError;
 

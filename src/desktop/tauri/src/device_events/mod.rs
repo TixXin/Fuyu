@@ -11,9 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
-use crate::island::WINDOW_LABEL;
 use crate::plugin_kernel::{
     builtins,
     worker::{Stop, Worker},
@@ -119,7 +118,7 @@ fn watch(app: &AppHandle, stop: &Stop) {
         return;
     };
     let emit = |alert: DeviceAlert| {
-        let _ = app.emit_to(WINDOW_LABEL, DEVICE_ALERT_EVENT, alert);
+        let _ = crate::island::entry::tell(app, DEVICE_ALERT_EVENT, alert);
     };
     let mut outputs = OutputTracker::default();
     let mut power_tracker = PowerTracker::default();
@@ -172,7 +171,7 @@ fn watch(app: &AppHandle, stop: &Stop) {
         }
         let list = collect(&current, &batteries, &peripherals);
         if publish(&list) {
-            let _ = app.emit_to(WINDOW_LABEL, PERIPHERAL_BATTERIES_EVENT, list);
+            let _ = crate::island::entry::tell(app, PERIPHERAL_BATTERIES_EVENT, list);
         }
         if stop.wait(intervals.output) {
             return;

@@ -9,7 +9,7 @@ use std::{
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 pub(crate) const PLUGIN_PACKAGE_OPEN_EVENT: &str = "plugin-package-open";
 pub(crate) const MAX_PACKAGE_BYTES: u64 = 20 * 1024 * 1024;
@@ -133,17 +133,7 @@ pub(crate) fn open(app: &AppHandle, path: PathBuf, cold_start: bool) {
         if cold_start {
             thread::sleep(COLD_START_DELAY);
         }
-        let focus_script = r#"localStorage.setItem("fuyu-settings-focus", JSON.stringify({ section: "pluginsV3", requestedAt: Date.now() }))"#;
-        if let Some(settings) = app.get_webview_window(crate::settings_window::WINDOW_LABEL) {
-            crate::webview_memory::wake_window(&settings);
-            let _ = settings.eval(focus_script);
-        } else if let Ok(window) = crate::island::main_window(&app) {
-            crate::webview_memory::wake_window(&window);
-            if let Err(error) = window.eval(focus_script) {
-                eprintln!("failed to ask settings for the pluginsV3 page: {error}");
-            }
-        }
-        if let Err(error) = crate::settings_window::open(&app) {
+        if let Err(error) = crate::settings_window::open_section(&app, "pluginsV3") {
             eprintln!("could not open settings window for plugin package: {error}");
             return;
         }

@@ -637,9 +637,7 @@ impl ClipboardHistoryService {
             }
             return;
         }
-        crate::island::reveal_for_shortcut(&self.app);
-
-        let _ = self.app.emit(HOTKEY_EVENT, ());
+        let _ = crate::island::entry::open(&self.app, crate::island::entry::Reveal::Shortcut, HOTKEY_EVENT, ());
     }
 }
 

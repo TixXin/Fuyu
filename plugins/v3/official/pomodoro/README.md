@@ -121,7 +121,7 @@ Changes apply right away; a round already running finishes at the length it star
 
 ## 给开发者 · For developers
 
-- 服务：`timers/v1`、`todos/v1`、`messages/v1`，以及 `commands`；可选服务 `system-context/v1`（锁屏和睡眠，浮屿 0.3.16 起）与 `island.surface/v1`（岛面进度环、收起条状态行、悬浮卡与完成呼吸灯，浮屿 0.3.17-beta.6 起；均写在清单的 `inject.optional`，更早的浮屿上照常启动）
+- 服务：`timers/v1`、`todos/v1`、`messages/v1`，以及 `commands`；可选服务 `system-context/v1`（锁屏和睡眠，浮屿 0.3.16 起）与 `island.surface/v1`（岛面进度环、收起条状态行、悬浮卡与完成呼吸灯，浮屿 0.3.18-beta.1 起；均写在清单的 `inject.optional`，更早的浮屿上照常启动）
 - 插槽：`island.page/v1`、`island.collapsed/v1`、`settings.section/v1`
 - 命令：`start`（默认 `Ctrl+Alt+P`）、`stop`、`pause`
 - 在本目录 `pnpm build` 构建、`pnpm dev` 调试；写插件看[插件文档](https://github.com/TixXin/fuyu/blob/main/docs/plugins/README.md)。

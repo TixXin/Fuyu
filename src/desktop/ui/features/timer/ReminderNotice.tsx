@@ -1,7 +1,7 @@
 import { AlarmClockPlus, Check, X } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { REMINDER_ICONS } from "./reminderIcons";
-import { completeIslandReminder, dismissIslandReminder, snoozeIslandReminder } from "./reminders";
+import { actOnIslandReminder, canCompleteReminder } from "./reminders";
 import type { ShownReminder } from "./useIslandReminder";
 import "../../components/notice/IslandNotice.css";
 
@@ -19,25 +19,62 @@ export function ReminderNotice({ reminder }: { reminder: ShownReminder }) {
 }
 
 export function ReminderNoticeActions({ reminder }: { reminder: ShownReminder }) {
-  const t = useTranslation().timer.breaks;
-  const { id, snoozable, onComplete } = reminder.current;
+  const text = useTranslation();
+  const t = text.timer.breaks;
+  const { id, title, snoozable, completable } = reminder.current;
   const stop = (run: () => void) => (event: { stopPropagation: () => void }) => {
     event.stopPropagation();
     run();
   };
+  const meetingAction = completable && id.startsWith("calendar-meeting:");
+  const healthAction = completable && id.startsWith("calendar.health.");
+  const calendarAction = meetingAction ? (
+    <button
+      className="screenshot-notice__action screenshot-notice__action--pill"
+      type="button"
+      aria-label={text.calendar.joinLabel(title)}
+      onClick={stop(() => actOnIslandReminder(id, "complete"))}
+    >
+      {text.calendar.joinNow}
+    </button>
+  ) : healthAction ? (
+    <button
+      className="screenshot-notice__action screenshot-notice__action--pill"
+      type="button"
+      aria-label={text.settings.integrationHealth.openSettings}
+      onClick={stop(() => actOnIslandReminder(id, "complete"))}
+    >
+      {text.settings.integrationHealth.openSettings}
+    </button>
+  ) : null;
+  if (calendarAction) {
+    return (
+      <span className="screenshot-notice__actions">
+        {calendarAction}
+        {snoozable !== false ? (
+          <button className="screenshot-notice__action" type="button" aria-label={t.snooze} title={t.snooze} onClick={stop(() => actOnIslandReminder(id, "snooze"))}>
+            <AlarmClockPlus size={13} strokeWidth={2} aria-hidden="true" />
+          </button>
+        ) : null}
+        <button className="screenshot-notice__action" type="button" aria-label={t.skip} title={t.skip} onClick={stop(() => actOnIslandReminder(id, "dismiss"))}>
+          <X size={13} strokeWidth={2} aria-hidden="true" />
+        </button>
+      </span>
+    );
+  }
   return (
     <span className="screenshot-notice__actions">
-      {onComplete ? (
-        <button className="screenshot-notice__action" type="button" aria-label={t.complete} title={t.complete} onClick={stop(() => completeIslandReminder(id))}>
+      {completable && canCompleteReminder(id) ? (
+        <button className="screenshot-notice__action" type="button" aria-label={t.complete} title={t.complete} onClick={stop(() => actOnIslandReminder(id, "complete"))}>
           <Check size={13} strokeWidth={2} aria-hidden="true" />
         </button>
       ) : null}
       {snoozable !== false ? (
-        <button className="screenshot-notice__action" type="button" aria-label={t.snooze} title={t.snooze} onClick={stop(() => snoozeIslandReminder(id))}>
+        <button className="screenshot-notice__action" type="button" aria-label={t.snooze} title={t.snooze} onClick={stop(() => actOnIslandReminder(id, "snooze"))}>
           <AlarmClockPlus size={13} strokeWidth={2} aria-hidden="true" />
         </button>
       ) : null}
-      <button className="screenshot-notice__action" type="button" aria-label={t.skip} title={t.skip} onClick={stop(() => dismissIslandReminder(id))}>
+      <button className="screenshot-notice__action" type="button" aria-label={t.skip} title={t.skip} onClick={stop(() => actOnIslandReminder(id, "dismiss"))}>
         <X size={13} strokeWidth={2} aria-hidden="true" />
       </button>
     </span>

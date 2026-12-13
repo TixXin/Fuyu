@@ -103,6 +103,30 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 `fuyu.provides` 里的服务不在插件自己的作用域下。`@someone/fuyu-weather` 提供的服务要叫 `someone.weather/v1` 这样；要替换浮屿内置的服务，写进 `fuyu.replaces`，名字不变。
 
+### `extension-point-name`
+
+`fuyu.extensionPoints` 里的扩展点名称格式不对。写成 `<作用域>.<名称>/v<版本>`，例如 `alice.sinks/v1`。
+
+### `extension-point-scope`
+
+`fuyu.extensionPoints` 里声明的扩展点不在插件自己的作用域下。第三方插件只能定义 `<自己作用域>.<名称>/v<版本>`，或在 `fuyu.replaces` 中接管对应内置点。
+
+### `extension-point-schema`
+
+`fuyu.extensionPoints.<点>.schema` 使用了不支持的 JSON Schema 关键字，或超出嵌套深度（6 层）与体积上限（16 KB）。仅支持 `type`、`properties`、`required`、`items`、`enum`、`const`、`minLength`、`maxLength`、`minimum`、`maximum`、`minItems`、`maxItems`、`additionalProperties` 和 `description`。
+
+### `extension-point-limit`
+
+单个插件最多在 `fuyu.extensionPoints` 中声明 16 个扩展点。请合并同类扩展点或删掉不用的条目。
+
+### `contributes-point`
+
+`fuyu.contributes` 的目标扩展点名格式不对。目标名须符合 `<名称>/v<版本>`（例如 `alice.sinks/v1` 或 `translator.engines/v1`）。
+
+### `contributes-entry`
+
+`fuyu.contributes` 下的贡献项不合规：每个扩展点对应 1–32 项合法 JSON 值、整个 `fuyu.contributes` 序列化后不超过 64 KB，且若目标扩展点声明了 `schema` 须满足其校验。
+
 ### `activation`
 
 `fuyu.activation` 里有认不出的条件。只能写 `startup`、`service:<名字>/v<n>`、`command:<id>`、`window:<窗口>`、`schedule:<n>m` 或 `schedule:<n>h`（最多 24 小时），以及实验中的 `event:<服务>/v<n>#<事件>`、`uri:<路径>`（或 `uri:*`）、`cron:<分> <时> <日> <月> <周>`、`extends:<名字>/v<n>`，选法见[清单和安装包](package.md)。
@@ -155,6 +179,26 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 `extensions` 里有程序或脚本类的扩展名（`exe`、`bat`、`cmd`、`ps1`、`lnk`、`msi`、`dll`、`sh` 等）。这类文件一被「处理」就可能执行代码，浮屿不让插件登记它们，从清单里删掉。
 
+### `asset-limit`
+
+声明式静态资产条目超过了每插件数量上限：`fuyu.themes` 最多 16 个，`fuyu.mascots` 最多 8 个，`fuyu.soundPacks` 最多 8 个。
+
+### `asset-id`
+
+`fuyu.themes`、`fuyu.mascots` 或 `fuyu.soundPacks` 中的 `id` 格式不合规：需为 1–64 个小写字母、数字、`.` 或 `-`，并以字母或数字开头。
+
+### `asset-size`
+
+声明的静态资产文件为空或超过单文件大小上限（主题 JSON / 矢量吉祥物 SVG ≤ 256 KB，像素吉祥物 `pet.json` ≤ 64 KB，精灵图与音频文件 ≤ 4 MB）。
+
+### `asset-content`
+
+声明的静态资产内容无效或不安全：主题 JSON 须为包含 `appearance` 对象的合法 JSON，像素吉祥物清单须为合法 JSON 对象，矢量吉祥物 SVG 不得包含 `<script>`、`javascript:` 或内联事件处理器（`on*=`）。
+
+### `sound-event`
+
+`fuyu.soundPacks[].events` 包含未知的语义音效事件名。只支持 `start`、`complete`、`error`、`approval`、`question`、`ack`、`compact`、`idle`、`quotaLow`、`quotaReset`、`notify`、`warning`。
+
 ### `command-view-missing`
 
 `fuyu.commands` 里有 `mode: "view"` 的命令，宿主代码却没有 `ctx.commands.view("<命令 id>", …)`（告警）：快速面板里打开它只会显示出错。补上 `ctx.commands.view`，或去掉这条命令的 `mode: "view"`。命令 id 用变量传的时候 `check` 认不出，不报这条。
@@ -162,6 +206,10 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `command-view-mode`
 
 宿主代码给某条命令提供了视图（`ctx.commands.view("<命令 id>", …)`），`fuyu.commands` 里却没有这条命令，或者它没写 `mode: "view"`（告警）：快速面板不会打开这个视图。给命令加上 `mode: "view"`，或删掉这次调用。视图协议见 [命令的声明式视图](../architecture/plugins/command-views.md)。
+
+### `command-payload-type`
+
+`fuyu.commands[].accepts` 或 `fuyu.commands[].produces` 中包含了无效的语义载荷类型。只允许内核定义的 7 种基础类型（`text/plain`、`text/markdown`、`url`、`file`、`files`、`image`、`json`）或自定义结构化子类型 `json/<schema>`（如 `json/invoice-v1`，最多 8 项）。
 
 ### `binary-name`
 
@@ -317,7 +365,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `non-replaceable`
 
-`fuyu.replaces` 写了不可被第三方替换的安全核心服务（如 `"agents.control/v1"`、`"agents.transcript/v1"`、`"approvals/v1"`、`"pointer-monitor/v1"`、`"system-control/v1"`）。从 `fuyu.replaces` 中移除它。
+`fuyu.replaces` 写了不可被第三方替换的安全核心服务（如 `"agents.control/v1"`、`"agents.transcript/v1"`、`"approvals/v1"`、`"pointer-monitor/v1"`、`"sound/v1"`、`"system-control/v1"` 等）。从 `fuyu.replaces` 中移除它。
 
 ### `approvals-inject`
 

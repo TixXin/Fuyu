@@ -360,7 +360,9 @@ test("installMarket recursively installs fuyu.requires dependencies in topologic
     writeFileSync(join(builtinsDir, "updater", "host", "index.mjs"), `export { name, apply } from ${JSON.stringify(entryUrl)};\n`);
     host = await startHost({ dir: root, builtins: builtinsDir, appVersion: "0.3.11" });
     await host.settle();
-    assert.equal(host.timers().updater, 2);
+    const deadline = Date.now() + 10_000;
+    while (host.timers().updater !== 3 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(host.timers().updater, 3, "startup refresh, periodic refresh and roster check, with the shell sync delay over");
   } finally {
     if (host) await host.stop();
     rmSync(root, { recursive: true, force: true });

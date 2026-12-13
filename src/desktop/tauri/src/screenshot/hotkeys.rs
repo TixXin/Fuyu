@@ -12,7 +12,7 @@ use windows::Win32::{
 };
 
 use super::session;
-use super::shortcuts::{default_shortcuts, plan, Binding, ShortcutAction, ShortcutConfig, ShortcutStatus, MAX_BINDINGS, STATUS_EVENT};
+use super::shortcuts::{plan, Binding, ShortcutAction, ShortcutConfig, ShortcutStatus, MAX_BINDINGS, STATUS_EVENT};
 use crate::win32::{
     self,
     message_window::{self, WindowMessages},
@@ -33,9 +33,8 @@ pub(crate) fn numpad_digit(binding: &Binding) -> Option<u32> {
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
-static ENABLED: AtomicBool = AtomicBool::new(false);
 static PRINT_SCREEN: AtomicBool = AtomicBool::new(false);
-static CONFIG: Mutex<Option<Vec<ShortcutConfig>>> = Mutex::new(None);
+static CONFIG: Mutex<Vec<ShortcutConfig>> = Mutex::new(Vec::new());
 static BOUND: Mutex<Vec<Binding>> = Mutex::new(Vec::new());
 static STATUS: Mutex<Vec<ShortcutStatus>> = Mutex::new(Vec::new());
 static THREAD: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
@@ -85,22 +84,10 @@ pub(super) fn running() -> bool {
     THREAD.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(|handle| !handle.is_finished())
 }
 
-pub(super) fn is_enabled() -> bool {
-    ENABLED.load(Ordering::SeqCst)
-}
-
-pub(super) fn configure(enabled: bool, shortcuts: Option<Vec<ShortcutConfig>>, print_screen: Option<bool>) {
-    if let Some(shortcuts) = shortcuts {
-        *CONFIG.lock().unwrap_or_else(PoisonError::into_inner) = Some(shortcuts);
-    }
-    if let Some(print_screen) = print_screen {
-        PRINT_SCREEN.store(print_screen, Ordering::SeqCst);
-    }
-    ENABLED.store(enabled, Ordering::SeqCst);
-    let window = WINDOW.load(Ordering::SeqCst);
-    if window != 0 {
-        let _ = message_window::post_message(HWND(window as *mut core::ffi::c_void), REFRESH_MESSAGE);
-    }
+pub(super) fn configure(shortcuts: Vec<ShortcutConfig>, print_screen: bool) {
+    *CONFIG.lock().unwrap_or_else(PoisonError::into_inner) = shortcuts;
+    PRINT_SCREEN.store(print_screen, Ordering::SeqCst);
+    coexist_refresh();
 }
 
 pub(super) fn coexist_refresh() {
@@ -154,8 +141,8 @@ fn release(window: HWND) {
 fn refresh(window: HWND) {
     release(window);
     let mut problems = Vec::new();
-    if ENABLED.load(Ordering::SeqCst) && !crate::coexist::yielding() {
-        let config = CONFIG.lock().unwrap_or_else(PoisonError::into_inner).clone().unwrap_or_else(default_shortcuts);
+    if !crate::coexist::yielding() {
+        let config = CONFIG.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let (bindings, invalid) = plan(&config);
         problems = invalid;
         let mut numpad = 0;
@@ -188,9 +175,6 @@ fn bound_action(found: impl Fn(&Binding) -> bool) -> Option<ShortcutAction> {
 
 fn run_action(action: ShortcutAction) {
     let Some(app) = APP.get() else { return };
-    if !ENABLED.load(Ordering::SeqCst) {
-        return;
-    }
     if action == ShortcutAction::Record && crate::recording::is_busy() {
         crate::recording::stop_in_background(app);
         return;
@@ -248,7 +232,8 @@ mod tests {
 
     #[test]
     fn the_defaults_are_ctrl_shift_digits_and_reach_the_numpad_too() {
-        let (bindings, problems) = plan(&default_shortcuts());
+        let defaults = ShortcutAction::WITH_DEFAULTS.map(|(action, _, shortcut)| entry(action, shortcut));
+        let (bindings, problems) = plan(&defaults);
         assert!(problems.is_empty());
         let digits: Vec<_> = bindings.iter().map(|binding| (binding.action, numpad_digit(binding))).collect();
         assert_eq!(digits, [
@@ -263,7 +248,6 @@ mod tests {
         assert_eq!(ShortcutAction::Pins.mode(), None);
         assert_eq!(ShortcutAction::Fullscreen.mode(), Some(Mode::Fullscreen));
         assert_eq!(ShortcutAction::Last.mode(), Some(Mode::Last), "the last-region shortcut opens its own mode and has no default key");
-        assert!(!default_shortcuts().iter().any(|entry| entry.action == ShortcutAction::Last));
     }
 
     #[test]

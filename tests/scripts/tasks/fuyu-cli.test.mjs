@@ -9,7 +9,7 @@ function fakeCargo(root, { status = 0, writes = true } = {}) {
   const calls = [];
   const run = (command, args, options = {}) => {
     calls.push({ command, args, env: options.env });
-    if (command === "rustc") return { status: 0, stdout: "rustc 1.99.1\nhost: aarch64-apple-darwin\n" };
+    if (command === "rustc") return { status: 0, stdout: "rustc 1.100.0\nhost: aarch64-apple-darwin\n" };
     if (writes && status === 0) {
       const release = join(options.env.CARGO_TARGET_DIR, "release");
       mkdirSync(release, { recursive: true });

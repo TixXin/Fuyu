@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.1.2
+
+- 启用 15 分钟空闲卸载（`idleUnload: "15m"`）：闲置 15 分钟后自动休眠宿主部分，下次按分屏快捷键时按需唤醒。
+
+- Enabled 15-minute idle unload (`idleUnload: "15m"`): unloads the host part after 15 minutes of inactivity and wakes on demand on the next snap shortcut.
+
 ## 0.1.1
 
 - 不再和浮屿一起加载：第一次按快捷键或执行命令时才启动，平时不占插件宿主的内存。

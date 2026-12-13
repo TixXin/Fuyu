@@ -1,6 +1,6 @@
 use serde::Serialize;
 use std::{sync::Mutex, thread, time::Duration};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 #[cfg(windows)]
 use crate::win32;
@@ -17,8 +17,12 @@ pub struct ForegroundFullscreen {
     on_island_monitor: bool,
 }
 
-#[cfg(windows)]
 impl ForegroundFullscreen {
+    pub(crate) fn active(&self) -> bool {
+        self.active
+    }
+
+    #[cfg(windows)]
     pub(crate) fn covers_island(&self) -> bool {
         self.active && self.on_island_monitor
     }
@@ -30,13 +34,14 @@ static STATE: Mutex<ForegroundFullscreen> = Mutex::new(ForegroundFullscreen {
 });
 
 #[cfg(windows)]
-fn read(app: &AppHandle, cached_hwnd: &mut Option<windows::Win32::Foundation::HWND>) -> ForegroundFullscreen {
+fn read(app: &AppHandle, cached: &mut Option<(u64, windows::Win32::Foundation::HWND)>) -> ForegroundFullscreen {
     let active = win32::notification_state::fullscreen_app_in_front();
     let on_island_monitor = active && {
-        if cached_hwnd.is_none() {
-            *cached_hwnd = island::main_window(app).ok().and_then(|window| window.hwnd().ok());
+        let generation = island::lifecycle::generation();
+        if cached.is_none_or(|(of, _)| of != generation) {
+            *cached = island::main_window(app).ok().and_then(|window| window.hwnd().ok()).map(|hwnd| (generation, hwnd));
         }
-        cached_hwnd.is_none_or(|island| {
+        cached.is_none_or(|(_, island)| {
             win32::window::share_monitor(win32::window::foreground_window(), island)
         })
     };
@@ -79,14 +84,14 @@ pub(crate) fn start(app: &AppHandle) {
     let app = app.clone();
     let _ = thread::Builder::new().name("foreground-fullscreen".into()).spawn(move || {
         #[cfg(windows)]
-        let mut cached_hwnd = None;
+        let mut cached = None;
         loop {
             let next = if own_cover_in_front() {
                 get_foreground_fullscreen()
             } else {
                 #[cfg(windows)]
                 {
-                    read(&app, &mut cached_hwnd)
+                    read(&app, &mut cached)
                 }
                 #[cfg(not(windows))]
                 {
@@ -98,7 +103,8 @@ pub(crate) fn start(app: &AppHandle) {
                 std::mem::replace(&mut *state, next) != next
             };
             if changed {
-                let _ = app.emit_to(island::WINDOW_LABEL, FOREGROUND_FULLSCREEN_CHANGED_EVENT, next);
+                let _ = crate::island::entry::tell(&app, FOREGROUND_FULLSCREEN_CHANGED_EVENT, next);
+                crate::kernel::shell::world_changed();
             }
             super::foreground_app::poll(&app);
             #[cfg(windows)]

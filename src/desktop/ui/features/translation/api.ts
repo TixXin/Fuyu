@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type EventCallback } from "@tauri-apps/api/event";
+import { listenIslandEntry } from "../../lib/island-entry/api.ts";
 
 export const TRANSLATION_WINDOW_OPENED_EVENT = "translation-window-opened";
 export const TRANSLATION_SELECTION_EVENT = "translation-selection";
@@ -45,6 +46,6 @@ export function listenTranslationSelection(handler: EventCallback<string>) {
   return listen<string>(TRANSLATION_SELECTION_EVENT, handler);
 }
 
-export function listenTranslationIslandShortcut(handler: EventCallback<unknown>) {
-  return listen(TRANSLATION_ISLAND_SHORTCUT_EVENT, handler);
+export function listenTranslationIslandShortcut(handler: () => void) {
+  return listenIslandEntry(TRANSLATION_ISLAND_SHORTCUT_EVENT, () => handler());
 }

@@ -1,5 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import type { QuotaWindowSub } from "./windowSubs";
+
+export const OFFICIAL_RESET_FEED_UPDATED_EVENT = "official-reset-feed-updated";
+export const QUOTA_RESET_SUBS_UPDATED_EVENT = "quota-reset-subs-changed";
 
 export type ResetProvider = "codex" | "antigravity" | "claude";
 
@@ -50,6 +55,22 @@ export function getOfficialResetFeed(): Promise<ResetFeedSnapshot> {
 
 export function checkOfficialResetFeed(force = false): Promise<ResetFeedCheckResult> {
   return invoke<ResetFeedCheckResult>("check_official_reset_feed", { force });
+}
+
+export function listenOfficialResetFeedUpdated(onChange: (snapshot: ResetFeedSnapshot) => void) {
+  return listen<ResetFeedSnapshot>(OFFICIAL_RESET_FEED_UPDATED_EVENT, ({ payload }) => onChange(payload));
+}
+
+export function getQuotaResetSubs(): Promise<QuotaWindowSub[]> {
+  return invoke<QuotaWindowSub[]>("get_quota_reset_subs");
+}
+
+export function setQuotaResetSubs(subs: readonly QuotaWindowSub[]): Promise<QuotaWindowSub[]> {
+  return invoke<QuotaWindowSub[]>("set_quota_reset_subs", { subs });
+}
+
+export function listenQuotaResetSubsChanged(onChange: (subs: QuotaWindowSub[]) => void) {
+  return listen<QuotaWindowSub[]>(QUOTA_RESET_SUBS_UPDATED_EVENT, ({ payload }) => onChange(payload));
 }
 
 export function openResetFeedUrl(url: string) {

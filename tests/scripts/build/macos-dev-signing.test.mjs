@@ -92,6 +92,26 @@ test("the original that cargo copies the binary from is found in deps, so the co
   assert.equal(cargoOriginal(binary), null);
 });
 
+test("the original is also found where Cargo 1.100 keeps it, under build/<package>/<unit>/out", () => {
+  const debug = mkdtempSync(path.join(tmpdir(), "fuyu-units-"));
+  const unit = (id, content) => {
+    const out = path.join(debug, "build", "fuyu", id, "out");
+    mkdirSync(out, { recursive: true });
+    writeFileSync(path.join(out, "fuyu"), content);
+    return path.join(out, "fuyu");
+  };
+  mkdirSync(path.join(debug, "deps"));
+  mkdirSync(path.join(debug, "build", "fuyu", "0000000000000000"), { recursive: true });
+  const binary = path.join(debug, "fuyu");
+  writeFileSync(binary, "second");
+  writeFileSync(path.join(debug, "deps", "fuyu-0123456789abcdef"), "first!");
+  unit("aaaaaaaaaaaaaaaa", "third!");
+  const original = unit("bbbbbbbbbbbbbbbb", "second");
+  assert.equal(cargoOriginal(binary), original);
+  writeFileSync(binary, "other!");
+  assert.equal(cargoOriginal(binary), null);
+});
+
 test("the signed copy replaces the binary as a new file, so macOS does not reuse a cached signature", { skip: process.platform === "win32" }, () => {
   const dir = mkdtempSync(path.join(tmpdir(), "fuyu-replace-"));
   const source = path.join(dir, "original");

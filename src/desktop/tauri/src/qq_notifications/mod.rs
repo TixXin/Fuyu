@@ -10,7 +10,7 @@ use std::{
     sync::{mpsc, Arc, Mutex, OnceLock, PoisonError},
     time::Duration,
 };
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 use tauri_plugin_opener::OpenerExt;
 use windows::UI::Notifications::Management::{
     UserNotificationListener, UserNotificationListenerAccessStatus,
@@ -259,6 +259,14 @@ pub fn set_qq_auto_clear(app: AppHandle, enabled: bool) -> Result<NotificationSn
     Ok(state.snapshot.clone())
 }
 
+pub(crate) fn apply_auto_clear(enabled: bool) {
+    if let Ok(service) = service() {
+        if let Ok(mut state) = service.state.lock() {
+            state.auto_clear = enabled;
+        }
+    }
+}
+
 #[tauri::command]
 pub fn clear_qq_notifications() -> Result<NotificationSnapshot, UserError> {
     let service = service()?;
@@ -328,12 +336,10 @@ fn publish(
     newest_id: Option<String>,
 ) {
     let newest_id = newest_id.filter(|_| crate::coexist::banner_visible(true));
-    let window_visible = crate::coexist::banner_visible(
-        service
-            .app
-            .get_webview_window(crate::island::WINDOW_LABEL)
-            .is_some_and(|window| window.is_visible().unwrap_or(false)),
-    );
+    let window_visible = crate::messages_plugin::island_banner_visible(&service.app);
+    if !snapshot.enabled || snapshot.items.is_empty() {
+        crate::messages_plugin::on_qq_cleared();
+    }
     let event = NotificationEvent {
         snapshot,
         newest_id,
@@ -344,7 +350,7 @@ fn publish(
         EVENT_NAME,
         event.clone(),
     );
-    let _ = service.app.emit_to(crate::island::WINDOW_LABEL, EVENT_NAME, event);
+    let _ = crate::island::entry::tell(&service.app, EVENT_NAME, event);
 }
 
 #[tauri::command]

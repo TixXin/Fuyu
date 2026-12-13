@@ -79,11 +79,16 @@ async function until(check, ms = 5000) {
 
 const timerEntry = (host) => [...host.ctx.loader.entries()].find((entry) => entry.options.id === "timer");
 const timerStatus = (host) => host.status().find((plugin) => plugin.id === "timer");
-const serviceHooks = (host) =>
+const ownerOf = (ctx) => ctx?.[Symbol.for("cordis.entry")]?.options?.id ?? null;
+const serviceHookOwners = (host) =>
   Object.entries(host.ctx.events._hooks)
     .filter(([name]) => name.startsWith("service:timers/v1:"))
-    .reduce((total, [, hooks]) => total + hooks.length, 0);
-const liveTimers = (host) => Object.values(host.timers()).reduce((total, count) => total + count, 0);
+    .flatMap(([, hooks]) => hooks.map((hook) => ownerOf(hook.ctx)))
+    .sort();
+const liveTimers = (host) => {
+  const others = new Set(host.status().filter((plugin) => plugin.id !== "timer" && plugin.state === "running").map((plugin) => plugin.id));
+  return Object.entries(host.timers()).reduce((total, [id, count]) => total + (others.has(id) ? 0 : count), 0);
+};
 
 test("the timer plugin provides timers/v1 and rings a countdown when it is due", async () => {
   const dir = space();
@@ -138,8 +143,8 @@ test("after the host restarts, the time left carries on by the wall clock", asyn
   const { timers, at } = await win2.call("list");
   const byId = Object.fromEntries(timers.map((timer) => [timer.id, timer]));
   const leftOnLong = remainingOf(byId[long.id], at);
-  assert.ok(Math.abs(leftOnLong - 6 * MINUTE) < 2000, `the long countdown has ${leftOnLong} ms left, not about 6 minutes`);
-  assert.ok(Math.abs(elapsedOf(byId[watch.id], at) - 4 * MINUTE) < 2000);
+  assert.equal(leftOnLong, 6 * MINUTE - (at - long.runningSince), "the long countdown lost or gained time across the restart");
+  assert.equal(elapsedOf(byId[watch.id], at), 4 * MINUTE + (at - watch.runningSince));
   assert.deepEqual(byId[held.id], pausedHeld);
   assert.equal(byId[short.id].alerted, true);
   assert.equal(byId[short.id].elapsedMs, 2 * MINUTE);
@@ -156,7 +161,7 @@ test("when the plugin stops it leaves no timers, listeners or open files", async
   await win.call("start", { kind: "stopwatch" });
   assert.equal(timerStatus(host).usage.timers, 1);
   assert.equal(timerStatus(host).usage.services, 2);
-  assert.equal(serviceHooks(host), 1);
+  assert.deepEqual(serviceHookOwners(host), ["timer-listener", "todos"]);
   const entry = timerEntry(host);
   await entry.update({ disabled: true });
   await host.settle();
@@ -165,7 +170,7 @@ test("when the plugin stops it leaves no timers, listeners or open files", async
   assert.equal(host.timers().timer, undefined);
   assert.deepEqual(host.services().filter((service) => service.plugin === "timer"), []);
   assert.equal(host.status().find((plugin) => plugin.id === "timer-listener").state, "waiting");
-  assert.equal(serviceHooks(host), 0);
+  assert.deepEqual(serviceHookOwners(host), ["todos"]);
   assert.equal(liveTimers(host), 0);
   assert.equal(process.getActiveResourcesInfo().filter((kind) => kind === "FileHandle").length, 0);
   await assert.rejects(win.call("list"), { code: "not-ready" });
@@ -179,9 +184,9 @@ test("starting and stopping the plugin 200 times does not grow its timers or lis
   const win = window(host);
   await win.call("start", { kind: "countdown", durationMs: 30 * MINUTE });
   const entry = timerEntry(host);
-  const before = { timers: liveTimers(host), hooks: serviceHooks(host), resources: process.getActiveResourcesInfo().length };
+  const before = { timers: liveTimers(host), hooks: serviceHookOwners(host), listeners: timerStatus(host).usage.listeners, resources: process.getActiveResourcesInfo().length };
   assert.equal(before.timers, 1);
-  assert.equal(before.hooks, 1);
+  assert.deepEqual(before.hooks, ["timer-listener", "todos"]);
   for (let round = 0; round < 200; round += 1) {
     await entry.update({ disabled: true });
     await entry.update({ disabled: false });
@@ -189,9 +194,10 @@ test("starting and stopping the plugin 200 times does not grow its timers or lis
   await host.settle();
   assert.ok(await until(() => timerStatus(host).state === "running" && globalThis.timerProbe.applied === 201));
   assert.equal(liveTimers(host), before.timers);
-  assert.equal(serviceHooks(host), before.hooks);
+  assert.deepEqual(serviceHookOwners(host), before.hooks);
   assert.equal(timerStatus(host).usage.timers, 1);
-  assert.equal(timerStatus(host).usage.listeners, 0);
+  assert.equal(before.listeners, 1);
+  assert.equal(timerStatus(host).usage.listeners, before.listeners);
   assert.equal(host.status().find((plugin) => plugin.id === "timer-listener").usage.listeners, 1);
   assert.ok(process.getActiveResourcesInfo().length <= before.resources, `active resources grew from ${before.resources} to ${process.getActiveResourcesInfo().length}`);
   assert.equal((await win.call("list")).timers.length, 1);

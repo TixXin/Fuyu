@@ -39,10 +39,8 @@ import type {
   DesktopWidgetRect,
   DesktopWidgetSize,
 } from "../../features/desktop-widgets/types";
-import { pluginRuntime } from "../../features/plugin-kernel/runtime";
 import type { DesktopWidgetSlotProps } from "../../features/plugin-kernel/slots";
 import { localizedTitle } from "../../features/plugin-kernel/slotTitle";
-import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import { useLocale } from "../../i18n";
 import { hexToRgba } from "../../lib/settings/settings";
 import { useIslandSettings } from "../../lib/settings/useIslandSettings";
@@ -53,7 +51,6 @@ import { useResolvedTheme } from "../../lib/theme/useResolvedTheme";
 import { isLightIsland } from "../../utils/color";
 import { useIslandWidgets } from "../island/custom-panels/useIslandWidgets";
 import "../island/slots/builtins";
-import { desktopWidgetSlot } from "./desktopWidgetSlot";
 import { DesktopArrangeOverlay } from "./DesktopArrangeOverlay";
 import { DesktopWidgetCard } from "./DesktopWidgetCard";
 import { DesktopWidgetsRunners } from "./DesktopWidgetsRunners";
@@ -61,6 +58,7 @@ import { combineHitRects, measureOverlayHits, sameHitRects } from "./overlayHitR
 import { useArrangePreview, useDesktopArrangement } from "./useDesktopArrangement";
 import { useCanvasFramePlanner, useCanvasFrameState, useStageOriginSync } from "./useCanvasFrame";
 import { useDesktopCardTransform } from "./useDesktopCardTransform";
+import { useDesktopPluginRuntime } from "./useDesktopPluginRuntime";
 import { useDesktopWidgetBounds } from "./useDesktopWidgetBounds";
 import { useOverlayHitRects } from "./useOverlayHitRects";
 import { useDesktopWallpapers } from "./useDesktopWallpapers";
@@ -105,7 +103,6 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const isLight = isLightIsland(panelLook.islandBackgroundColor);
   const { settings, save } = useDesktopWidgetsSettings();
   const islandLibrary = useIslandWidgets();
-  const desktopSlotItems = useSlotEntries(desktopWidgetSlot);
   const canvasMonitorKey = propMonitorKey !== undefined
     ? propMonitorKey
     : new URLSearchParams(window.location.search).get("monitor");
@@ -120,10 +117,6 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const pendingFrameRef = useRef<CanvasFrame | null>(null);
   const sentRects = useRef<DesktopWidgetRect[]>([]);
   const closePopover = useCallback(() => setPopoverId(null), []);
-
-  useEffect(() => {
-    void pluginRuntime("island");
-  }, []);
 
   useEffect(() => {
     let stop: (() => void) | null = null;
@@ -166,13 +159,19 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     () => widgetsForMonitor(settings, canvasMonitorKey, monitors),
     [canvasMonitorKey, monitors, settings],
   );
+  const builtinWidgetIds = useMemo(
+    () => new Set(islandLibrary.widgets.filter((widget) => !widget.plugin).map((widget) => widget.id)),
+    [islandLibrary.widgets],
+  );
+  const { desktopSlotItems, desktopIslandItems, isWidgetWaking } = useDesktopPluginRuntime(visibleWidgets, builtinWidgetIds);
 
   const cards = useMemo(
     () =>
       visibleWidgets.map((item) => {
         const wid = widgetIdOf(item);
         const desktopItem = desktopSlotItems.find((candidate) => candidate.id === wid);
-        const islandEntry = desktopItem ? null : islandLibrary.find(wid);
+        const desktopIslandItem = desktopItem ? null : desktopIslandItems.find((candidate) => candidate.id === wid);
+        const islandEntry = desktopItem || desktopIslandItem ? null : islandLibrary.find(wid);
         const entry = desktopItem
           ? {
               slot: "desktop" as const,
@@ -181,17 +180,25 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
               sizes: supportedDesktopSizes(desktopItem.sizes ?? (desktopItem.defaultSize ? [desktopItem.defaultSize] : ["m"])),
               desktopMeta: desktopItem,
             }
-          : islandEntry
-            ? { slot: "island" as const, id: islandEntry.id, name: islandEntry.name, sizes: supportedDesktopSizes(islandEntry.sizes) }
-            : null;
+          : desktopIslandItem
+            ? {
+                slot: "desktop-island" as const,
+                id: desktopIslandItem.id,
+                name: localizedTitle(desktopIslandItem.label, locale) ?? desktopIslandItem.id,
+                sizes: supportedDesktopSizes(desktopIslandItem.sizes),
+              }
+            : islandEntry
+              ? { slot: "island" as const, id: islandEntry.id, name: islandEntry.name, sizes: supportedDesktopSizes(islandEntry.sizes) }
+              : null;
         const availableSizes = entry?.sizes ?? [];
         const renderSize = effectiveWidgetSize(item.size, availableSizes);
         const dims = desktopWidgetDimensions(renderSize, item);
         const pos = clampDesktopWidgetPosition(item.x, item.y, renderSize, viewport.width, viewport.height, dims);
         const anchored = !canvasMonitorKey || (item.monitorKey ?? settings.monitorKey) === canvasMonitorKey;
-        return { id: item.id, item, wid, entry, availableSizes, renderSize, rect: { ...pos, ...dims }, anchored };
+        const waking = entry === null && isWidgetWaking(item);
+        return { id: item.id, item, wid, entry, availableSizes, renderSize, rect: { ...pos, ...dims }, anchored, waking };
       }),
-    [canvasMonitorKey, desktopSlotItems, islandLibrary, locale, settings.monitorKey, viewport.height, viewport.width, visibleWidgets],
+    [canvasMonitorKey, desktopIslandItems, desktopSlotItems, isWidgetWaking, islandLibrary, locale, settings.monitorKey, viewport.height, viewport.width, visibleWidgets],
   );
   const { layout, arrange } = useDesktopArrangement(cards, viewport);
   const handleDropToMonitor = useCallback(
@@ -309,7 +316,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
         style={{ left: -frameState.x, top: -frameState.y, width: viewport.width, height: viewport.height }}
       >
       <DesktopArrangeOverlay preview={arrangePreview} />
-      {cards.map(({ item, wid, entry, availableSizes, renderSize, rect: baseRect }) => {
+      {cards.map(({ item, wid, entry, availableSizes, renderSize, rect: baseRect, waking }) => {
         const resizing = resize?.id === item.id ? resize : null;
         const rect = layout.get(item.id) ?? baseRect;
         const dims = resizing ? { width: resizing.width, height: resizing.height } : { width: rect.width, height: rect.height };
@@ -324,6 +331,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             key={item.id}
             item={item}
             entry={entry}
+            waking={waking}
             renderSize={renderSize}
             x={cardX}
             y={cardY}
@@ -360,7 +368,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             }
             onToggleLock={() => save((prev) => ({ ...prev, locked: !prev.locked }))}
             onDuplicate={() =>
-              save((prev) => addDesktopWidgetInstance(prev, wid, renderSize, viewport.width, viewport.height))
+              save((prev) => addDesktopWidgetInstance(prev, wid, renderSize, viewport.width, viewport.height, item.pluginId))
             }
             onRemove={() => {
               if (popoverId === item.id) setPopoverId(null);

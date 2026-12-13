@@ -310,6 +310,9 @@ test("C149 the calculator packs, installs and runs in startHost", async () => {
   const host = await startHost({ dir: hostDir, appVersion: "0.4.0" });
   try {
     await host.settle();
+    assert.equal(host.status().find((item) => item.id === "@fuyu/calculator")?.state, "dormant");
+    const prefs = await host.ctx.clients.call("@fuyu/calculator", "calculator.prefs");
+    assert.ok(prefs && typeof prefs === "object");
     assert.equal(host.status().find((item) => item.id === "@fuyu/calculator")?.state, "running");
   } finally {
     await host.stop();

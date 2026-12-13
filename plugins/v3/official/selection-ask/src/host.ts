@@ -2,14 +2,42 @@ import type { Context } from "@fuyu/plugin-base";
 import { aiV1, selectionV1 } from "@fuyu/plugin-services";
 import { islandApi } from "./island-api.ts";
 import { bindLocale, currentLocale } from "./locale.ts";
-import { EMPTY_STATE, METHODS, MAX_QUESTION, TOPICS, buildPrompt, detailOf, isAskMode, problemOf, type AskMode, type AskState } from "./model.ts";
+import { EMPTY_STATE, METHODS, MAX_QUESTION, TOPICS, buildPrompt, detailOf, isAskMode, problemOf, type AskMode, type AskProblem, type AskState, type SelectionSource } from "./model.ts";
 
 export const name = "@fuyu/selection-ask";
 export const inject = { clients: null, commands: null, island: { required: false } };
 
 const PAGE_ID = "@fuyu/selection-ask";
 const ASK_TIMEOUT_MS = 120_000;
+const MAX_SNAPSHOT_SELECTION = 8_000;
+const MAX_SNAPSHOT_ANSWER = 16_000;
+const MAX_SNAPSHOT_DETAIL = 1_000;
+const SNAPSHOT_PROBLEMS = new Set<AskProblem>(["no-selection", "not-granted", "os-not-ready", "no-service", "ai-not-ready", "failed"]);
 const COMMAND_TITLE = { "zh-CN": "选中文字问 AI", en: "Ask AI about selection" };
+
+function restoreAskState(saved: unknown): AskState | null {
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return null;
+  const raw = saved as Record<string, unknown>;
+  const selection = typeof raw.selection === "string" ? raw.selection.slice(0, MAX_SNAPSHOT_SELECTION) : null;
+  const answer = typeof raw.answer === "string" ? raw.answer.slice(0, MAX_SNAPSHOT_ANSWER) : "";
+  const source: SelectionSource | null = raw.source === "accessibility" || raw.source === "clipboard" ? raw.source : null;
+  const problem = typeof raw.problem === "string" && SNAPSHOT_PROBLEMS.has(raw.problem as AskProblem) ? (raw.problem as AskProblem) : null;
+  const status = raw.status === "done" || raw.status === "error" ? raw.status : "idle";
+  return {
+    ...EMPTY_STATE,
+    status,
+    selection,
+    truncated: raw.truncated === true,
+    app: typeof raw.app === "string" ? raw.app : null,
+    source,
+    mode: isAskMode(raw.mode) ? raw.mode : "explain",
+    question: typeof raw.question === "string" ? raw.question.slice(0, MAX_QUESTION) : "",
+    answer,
+    problem,
+    detail: typeof raw.detail === "string" ? raw.detail.slice(0, MAX_SNAPSHOT_DETAIL) : null,
+    updatedAt: typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? raw.updatedAt : Date.now(),
+  };
+}
 
 export function apply(ctx: Context) {
   bindLocale(ctx);
@@ -17,6 +45,32 @@ export function apply(ctx: Context) {
   const ai = ctx.services.get(aiV1);
   let state: AskState = { ...EMPTY_STATE };
   let run = 0;
+
+  const lifecycle = (ctx as { lifecycle?: Context["lifecycle"] }).lifecycle;
+  if (typeof lifecycle?.onResume === "function") {
+    lifecycle.onResume((saved) => {
+      const restored = restoreAskState(saved);
+      if (restored) state = restored;
+    });
+  }
+  if (typeof lifecycle?.onSuspend === "function") {
+    lifecycle.onSuspend(() => {
+      if (!state.selection && !state.answer && !state.problem) return undefined;
+      return {
+        status: state.status === "reading" || state.status === "asking" ? "idle" : state.status,
+        selection: state.selection ? state.selection.slice(0, MAX_SNAPSHOT_SELECTION) : null,
+        truncated: state.truncated,
+        app: state.app,
+        source: state.source,
+        mode: state.mode,
+        question: state.question.slice(0, MAX_QUESTION),
+        answer: state.answer.slice(0, MAX_SNAPSHOT_ANSWER),
+        problem: state.problem,
+        detail: state.detail ? state.detail.slice(0, MAX_SNAPSHOT_DETAIL) : null,
+        updatedAt: state.updatedAt,
+      };
+    });
+  }
 
   function publish(patch: Partial<AskState>): AskState {
     state = { ...state, ...patch, updatedAt: Date.now() };

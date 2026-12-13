@@ -50,7 +50,7 @@ pub(super) fn app() -> Option<&'static AppHandle> {
 }
 
 pub(super) fn pressed() {
-    if let Some(app) = APP.get() {
+    if let Some(app) = APP.get().filter(|app| super::entry::is_open(app)) {
         toggle(app);
     }
 }
@@ -122,19 +122,14 @@ pub(super) fn report(problem: Option<&'static str>) {
     }
 }
 
-fn shortcut_of(shortcut: Option<String>) -> Option<String> {
-    shortcut.map(|shortcut| shortcut.trim().to_owned()).filter(|shortcut| !shortcut.is_empty())
-}
-
 #[cfg(windows)]
 pub(crate) fn coexist_refresh() {
     super::layer_hotkey::refresh_later();
 }
 
-#[tauri::command]
-pub fn set_island_layer_shortcut(app: AppHandle, shortcut: Option<String>) -> Result<(), String> {
-    let _ = APP.set(app);
-    super::layer_hotkey::configure(shortcut_of(shortcut))
+pub(super) fn set_shortcut(app: &AppHandle, shortcut: Option<String>) -> Result<(), String> {
+    let _ = APP.set(app.clone());
+    super::layer_hotkey::configure(shortcut)
 }
 
 #[tauri::command]
@@ -177,12 +172,5 @@ mod tests {
         assert!(!is_behind(true, true));
         assert!(!is_behind(false, false));
         assert!(!is_behind(false, true));
-    }
-
-    #[test]
-    fn a_blank_shortcut_switches_the_toggle_off() {
-        assert_eq!(shortcut_of(None), None);
-        assert_eq!(shortcut_of(Some("   ".into())), None);
-        assert_eq!(shortcut_of(Some(" Ctrl+Alt+B ".into())).as_deref(), Some("Ctrl+Alt+B"));
     }
 }

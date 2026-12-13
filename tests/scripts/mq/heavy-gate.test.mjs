@@ -14,7 +14,7 @@ test("light commands pass", () => {
 });
 
 test("raw cargo builds and tauri build are sent to the queue", () => {
-  for (const command of ["cargo test --manifest-path src/desktop/tauri/Cargo.toml", "cd src/desktop/tauri && cargo build --release", "pnpm tauri build --bundles app", "cargo +1.99.1 clippy --all-targets"]) {
+  for (const command of ["cargo test --manifest-path src/desktop/tauri/Cargo.toml", "cd src/desktop/tauri && cargo build --release", "pnpm tauri build --bundles app", "cargo +1.100.0 clippy --all-targets"]) {
     assert.match(heavyGate(command, env), /pnpm heavy --/, command);
   }
 });

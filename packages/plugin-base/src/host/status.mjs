@@ -30,7 +30,8 @@ export function trackImportErrors(ctx) {
     const report = entry._reportImport;
     entry._import = function () {
       this[IMPORT_ERROR] = undefined;
-      return runAs(this.options?.id, () => load.call(this));
+      const id = INTERNAL.has(this.options?.name) ? null : this.options?.id;
+      return runAs(id, () => load.call(this));
     };
     entry._reportImport = function (error) {
       this[IMPORT_ERROR] = error ?? new Error("the plugin did not load");

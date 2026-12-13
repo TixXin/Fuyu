@@ -1,8 +1,6 @@
 use tauri::AppHandle;
 #[cfg(windows)]
 use std::sync::Mutex;
-#[cfg(any(windows, target_os = "macos"))]
-use tauri::Emitter;
 #[cfg(windows)]
 use windows::{
     core::{HSTRING, IInspectable},
@@ -58,7 +56,7 @@ fn keep_shown<T>(shown: &mut Vec<(&'static str, T)>, group: &'static str, item: 
 
 #[cfg(any(windows, target_os = "macos"))]
 fn emit_opened(app: &AppHandle, event: &'static str, tag: String) {
-    let _ = app.emit_to(crate::island::WINDOW_LABEL, event, tag);
+    let _ = crate::island::entry::open(app, crate::island::entry::Reveal::AsIs, event, tag);
 }
 
 pub(crate) fn init(#[cfg_attr(not(target_os = "macos"), allow(unused_variables))] app: &AppHandle) {

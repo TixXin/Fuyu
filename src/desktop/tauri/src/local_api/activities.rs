@@ -7,14 +7,11 @@ use std::{
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tauri::Emitter;
-
 use super::{
     activity_parse,
     activity_store::{Origin, Pending, Store},
     routes::ApiError,
 };
-use crate::island;
 
 pub(super) const PREFIX: &str = "activities.";
 pub(super) const EVENT: &str = "local-api-activities";
@@ -180,7 +177,7 @@ pub(super) fn clear() {
 
 fn publish() {
     if let Ok(service) = super::service() {
-        let _ = service.app.emit_to(island::WINDOW_LABEL, EVENT, island_list());
+        let _ = crate::island::entry::tell(&service.app, EVENT, island_list());
     }
 }
 

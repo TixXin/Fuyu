@@ -4,15 +4,16 @@ use tauri::{AppHandle, Manager};
 
 use crate::plugin_kernel::builtins::{self, Background};
 
-use super::{capture, hotkeys, long, pin, session, PLUGIN_ID};
+use super::{capture, hotkeys, long, pin, preferences, session, PLUGIN_ID};
 
 pub(super) const SHORTCUTS: &str = "shortcuts";
 pub(super) const WINDOWS: &str = "windows";
 
-struct Shortcuts;
+struct Shortcuts(AppHandle);
 
 impl Background for Shortcuts {
     fn start(&self) -> Result<(), String> {
+        preferences::plugin_started(&self.0);
         hotkeys::start()
     }
 
@@ -57,7 +58,7 @@ impl Background for Windows {
 }
 
 pub(super) fn register(app: &AppHandle) {
-    let items: [(&str, Arc<dyn Background>); 2] = [(SHORTCUTS, Arc::new(Shortcuts)), (WINDOWS, Arc::new(Windows(app.clone())))];
+    let items: [(&str, Arc<dyn Background>); 2] = [(SHORTCUTS, Arc::new(Shortcuts(app.clone()))), (WINDOWS, Arc::new(Windows(app.clone())))];
     for (name, background) in items {
         if let Err(error) = builtins::register(PLUGIN_ID, name, background) {
             eprintln!("[plugins-v3] {error}");

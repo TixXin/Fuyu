@@ -35,7 +35,7 @@ export type SettingsPluginPageText = {
   searchMarket: string;
   loading: string;
   footnote: { before: string; link: string; after: string };
-  empty: { title: string; body: string; popular: string; install: string };
+  empty: { title: string; body: string; suggested: string; install: string };
   badges: { unreviewed: string; unverified: string; signed: string; setup: string; restricted: string };
   setup: {
     note: (hint: string | null) => string;
@@ -75,13 +75,14 @@ export type SettingsPluginPageText = {
   labels: Record<PluginPageRowLabel, string>;
   running: string;
   notes: {
+    failed: string;
     paused: (errors: number, seconds: number) => string;
     waitingOff: (name: string) => string;
     waitingStarting: (name: string) => string;
     waitingDown: (name: string) => string;
     waitingNobody: string;
     requires: (plugins: string) => string;
-    requiresItem: (id: string, range: string, found: string | null, off: boolean) => string;
+    requiresItem: (name: string, found: string | null, off: boolean) => string;
     unreachable: (windows: string) => string;
     revoked: string;
     revokedFix: (version: string) => string;
@@ -97,7 +98,7 @@ export type SettingsPluginPageText = {
   };
   actions: {
     restart: string;
-    grant: string;
+    grant: (count: number) => string;
     turnBackOn: string;
     viewLog: string;
     update: string;
@@ -106,6 +107,8 @@ export type SettingsPluginPageText = {
     review: string;
     reviewUpdate: string;
     turnOn: (name: string) => string;
+    getRequired: (name: string) => string;
+    updateRequired: (name: string) => string;
     diagnostics: string;
     uninstall: string;
     remove: string;
@@ -126,7 +129,7 @@ export type SettingsPluginPageText = {
     failed: string;
   };
   banners: {
-    viewDiagnostics: string;
+    restart: string;
     runtimeDownloading: string;
     runtimeDownloadingBody: string;
     runtimeSize: (downloaded: string, total: string) => string;
@@ -216,7 +219,7 @@ export type SettingsPluginPageText = {
     tabs: Record<PluginPageDetailTab, string>;
     diagnosis: SettingsPluginDiagnosisText;
     close: string;
-    facts: { version: string; marketVersion: string; source: string; signature: string; publisher: string; state: string; id: string };
+    facts: { version: string; marketVersion: string; source: string; signature: string; publisher: string; id: string };
     signature: {
       verifiedMarket: (keyId: string | null) => string;
       verifiedAuthor: (keyId: string | null) => string;
@@ -420,7 +423,7 @@ export const zhCN: SettingsPluginPageText = {
   empty: {
     title: "还没有装插件",
     body: "插件给岛加新本事：看天气、收 GitHub 提醒、订阅新闻……都在插件市场里，点一下就装。",
-    popular: "大家都在装",
+    suggested: "可以先试试这些",
     install: "安装",
   },
   badges: { unreviewed: "未经审核", unverified: "未验证", signed: "已验签", setup: "待设置", restricted: "受限运行" },
@@ -488,13 +491,14 @@ export const zhCN: SettingsPluginPageText = {
   },
   running: "运行中",
   notes: {
-    paused: (errors, seconds) => `${seconds} 秒内出错 ${errors} 次，先停到下次启动浮屿`,
+    failed: "它没能启动，多半是插件自己的问题。先重启它试试；还不行就更新或卸载，也可以把日志发给作者",
+    paused: (errors, seconds) => `${seconds} 秒内出错 ${errors} 次，浮屿先把它停了。下次启动浮屿会再试，也可以现在重新启用`,
     waitingOff: (name) => `要用「${name}」，但它现在关着`,
-    waitingStarting: (name) => `在等「${name}」准备好，一般几秒就好。一直这样的话，重启浮屿试试，或到内存监控里看看「${name}」怎么了`,
-    waitingDown: (name) => `「${name}」出错停下了，这个插件只能等着。重启浮屿会重新启动它，原因在内存监控里`,
+    waitingStarting: (name) => `在等「${name}」准备好，一般几秒就好。一直这样的话，重启浮屿试试`,
+    waitingDown: (name) => `「${name}」出错停下了，这个插件只能等着。重启浮屿会重新启动它`,
     waitingNobody: "要用另一个插件提供的功能，现在还没有插件提供它",
-    requires: (plugins) => `缺 ${plugins}`,
-    requiresItem: (id, range, found, off) => (off ? `${id}（关着）` : found ? `${id} ${range}（装的是 ${found}）` : `${id} ${range}`),
+    requires: (plugins) => `要和${plugins}一起用`,
+    requiresItem: (name, found, off) => (off ? `「${name}」（现在关着）` : found ? `「${name}」（装的 v${found} 不合适）` : `「${name}」（还没装）`),
     unreachable: (windows) => `界面文件（${windows}）不在浮屿能读的文件夹里，这部分界面不会显示`,
     revoked: "市场撤销了这个版本，它不能再打开，建议卸载",
     revokedFix: (version) => `市场撤销了当前版本，已有修复版 v${version}，看看再更新`,
@@ -504,13 +508,13 @@ export const zhCN: SettingsPluginPageText = {
     revokedSwitch: "市场撤销了这个版本，不能打开",
     revokedError: (reasons) => `市场撤销了这个版本，不能打开：${reasons}`,
     trust: (version) => `作者换了签名密钥，新版本 v${version} 要你确认是本人后才更新`,
-    grant: (count) => `还有 ${count} 项能力等你授权，没授权前这部分功能用不了`,
+    grant: (count) => `还有 ${count} 项能力等你允许，没允许前这部分功能用不了`,
     update: (version) => `有新版本 v${version}`,
     updateFresh: (version) => `v${version} 刚上架，3 天后自动更新`,
   },
   actions: {
     restart: "重启",
-    grant: "授权…",
+    grant: (count) => (count > 1 ? "一键允许…" : "允许…"),
     turnBackOn: "重新启用",
     viewLog: "查看日志",
     update: "更新",
@@ -519,7 +523,9 @@ export const zhCN: SettingsPluginPageText = {
     review: "查看",
     reviewUpdate: "看看再更新",
     turnOn: (name) => `打开「${name}」`,
-    diagnostics: "查看内存监控",
+    getRequired: (name) => `去装「${name}」`,
+    updateRequired: (name) => `去更新「${name}」`,
+    diagnostics: "看看原因",
     uninstall: "卸载…",
     remove: "从浮屿移除…",
     settings: "设置",
@@ -539,7 +545,7 @@ export const zhCN: SettingsPluginPageText = {
     failed: "读不到开发日志",
   },
   banners: {
-    viewDiagnostics: "查看内存监控",
+    restart: "重启浮屿",
     runtimeDownloading: "正在准备插件运行环境",
     runtimeDownloadingBody: "这台电脑上没有合适的 Node.js，浮屿把它下载到自己的数据目录，只下一次。下完插件会自动启动。",
     runtimeSize: (downloaded, total) => `${downloaded} / ${total} MB`,
@@ -629,7 +635,7 @@ export const zhCN: SettingsPluginPageText = {
     tabs: { overview: "概览", settings: "设置", commands: "命令与快捷键", activity: "运行情况", diagnosis: "诊断" },
     diagnosis: zhDiagnosis,
     close: "关闭",
-    facts: { version: "版本", marketVersion: "市场上", source: "来源", signature: "签名", publisher: "发布者", state: "状态", id: "标识" },
+    facts: { version: "版本", marketVersion: "市场上", source: "来源", signature: "签名", publisher: "发布者", id: "标识" },
     signature: {
       verifiedMarket: (keyId) => (keyId ? `浮屿签名 · ${keyId}` : "浮屿签名"),
       verifiedAuthor: (keyId) => (keyId ? `作者签名 · ${keyId}` : "作者签名"),
@@ -683,7 +689,7 @@ export const zhCN: SettingsPluginPageText = {
       blocked: "它在受限的插件进程里运行，这里列出的文件和程序都被拦下了，没有真的读写或运行。",
     },
     trust: {
-      restrictedNote: "这个插件是手动安装的，没有经过市场审核，所以在受限的插件进程里运行：只能读写自己的文件夹，不能运行程序，也不能用密钥、独立窗口、MCP 工具这类能力。被拦下的操作在「运行情况」的访问记录里。",
+      restrictedNote: "这个插件没有经过浮屿审核，所以在受限的插件进程里运行：只能读写自己的文件夹，不能运行程序，也不能用密钥、独立窗口、MCP 工具这类能力。被拦下的操作在「运行情况」的访问记录里。",
       trustedNote: "你信任了这个插件：它和浮屿同权运行，能读写你的文件、运行程序。它没有经过市场审核。",
       trust: "信任它",
       untrust: "取消信任，放回受限运行",
@@ -837,7 +843,7 @@ export const en: SettingsPluginPageText = {
   empty: {
     title: "No plugins yet",
     body: "Plugins teach the island new tricks: weather, GitHub alerts, news feeds… They're all in the plugin market, one click to install.",
-    popular: "Popular",
+    suggested: "A few to start with",
     install: "Install",
   },
   badges: { unreviewed: "Unreviewed", unverified: "Unverified", signed: "Signed", setup: "Needs setup", restricted: "Restricted" },
@@ -905,13 +911,14 @@ export const en: SettingsPluginPageText = {
   },
   running: "Running",
   notes: {
-    paused: (errors, seconds) => `${errors} errors within ${seconds} s; paused until Fuyu restarts`,
+    failed: "It couldn't start, most likely because of a problem in the plugin itself. Try restarting it first; if that doesn't help, update or uninstall it, or send the log to its author",
+    paused: (errors, seconds) => `${errors} errors within ${seconds} s, so Fuyu paused it. It is tried again the next time Fuyu starts, or you can turn it back on now`,
     waitingOff: (name) => `Needs ${name}, which is turned off`,
-    waitingStarting: (name) => `Waiting for ${name} to be ready, usually a few seconds. If it stays like this, restart Fuyu or check ${name} in Memory monitor`,
-    waitingDown: (name) => `${name} stopped after an error, so this plugin is waiting. Restarting Fuyu starts it again; Memory monitor shows why`,
+    waitingStarting: (name) => `Waiting for ${name} to be ready, usually a few seconds. If it stays like this, try restarting Fuyu`,
+    waitingDown: (name) => `${name} stopped after an error, so this plugin is waiting. Restarting Fuyu starts it again`,
     waitingNobody: "Needs a feature from another plugin, and no plugin offers it yet",
-    requires: (plugins) => `Needs ${plugins}`,
-    requiresItem: (id, range, found, off) => (off ? `${id} (turned off)` : found ? `${id} ${range} (${found} is installed)` : `${id} ${range}`),
+    requires: (plugins) => `Works together with ${plugins}`,
+    requiresItem: (name, found, off) => (off ? `${name} (turned off)` : found ? `${name} (v${found} installed doesn't fit)` : `${name} (not installed)`),
     unreachable: (windows) => `Its window files (${windows}) are outside the folders Fuyu can read, so those parts won't show`,
     revoked: "The market revoked this version; it can't be turned on again, and uninstalling is recommended",
     revokedFix: (version) => `This version was revoked, and fix v${version} is available — review before updating`,
@@ -927,7 +934,7 @@ export const en: SettingsPluginPageText = {
   },
   actions: {
     restart: "Restart",
-    grant: "Allow…",
+    grant: (count) => (count > 1 ? "Allow all…" : "Allow…"),
     turnBackOn: "Turn back on",
     viewLog: "View log",
     update: "Update",
@@ -936,7 +943,9 @@ export const en: SettingsPluginPageText = {
     review: "Review",
     reviewUpdate: "Review update",
     turnOn: (name) => `Turn on ${name}`,
-    diagnostics: "Memory monitor",
+    getRequired: (name) => `Get ${name}`,
+    updateRequired: (name) => `Update ${name}`,
+    diagnostics: "See why",
     uninstall: "Uninstall…",
     remove: "Remove from Fuyu…",
     settings: "Settings",
@@ -956,7 +965,7 @@ export const en: SettingsPluginPageText = {
     failed: "Couldn't read the development log",
   },
   banners: {
-    viewDiagnostics: "View memory monitor",
+    restart: "Restart Fuyu",
     runtimeDownloading: "Setting up the plugin runtime",
     runtimeDownloadingBody: "No suitable Node.js on this computer. Fuyu downloads one into its own data folder, just once. Plugins start automatically when it's done.",
     runtimeSize: (downloaded, total) => `${downloaded} / ${total} MB`,
@@ -1046,7 +1055,7 @@ export const en: SettingsPluginPageText = {
     tabs: { overview: "Overview", settings: "Settings", commands: "Commands & shortcuts", activity: "Activity", diagnosis: "Diagnosis" },
     diagnosis: enDiagnosis,
     close: "Close",
-    facts: { version: "Version", marketVersion: "In the market", source: "Source", signature: "Signature", publisher: "Publisher", state: "State", id: "ID" },
+    facts: { version: "Version", marketVersion: "In the market", source: "Source", signature: "Signature", publisher: "Publisher", id: "ID" },
     signature: {
       verifiedMarket: (keyId) => (keyId ? `Fuyu key · ${keyId}` : "Fuyu key"),
       verifiedAuthor: (keyId) => (keyId ? `Author key · ${keyId}` : "Author key"),
@@ -1100,7 +1109,7 @@ export const en: SettingsPluginPageText = {
       blocked: "It runs in the restricted plugin process, so the files and programs listed here were blocked, not actually used.",
     },
     trust: {
-      restrictedNote: "This plugin was installed by hand and not reviewed by the market, so it runs in the restricted plugin process: it can read and write only its own folders, cannot run programs, and cannot use secrets, plugin windows or MCP tools. What was blocked shows in the access record under Activity.",
+      restrictedNote: "Fuyu has not reviewed this plugin, so it runs in the restricted plugin process: it can read and write only its own folders, cannot run programs, and cannot use secrets, plugin windows or MCP tools. What was blocked shows in the access record under Activity.",
       trustedNote: "You trust this plugin: it runs with the same rights as Fuyu and can read and write your files and run programs. It was not reviewed by the market.",
       trust: "Trust it",
       untrust: "Stop trusting it, run it restricted",

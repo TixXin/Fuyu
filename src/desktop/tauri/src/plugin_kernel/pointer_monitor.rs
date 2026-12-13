@@ -293,7 +293,7 @@ pub(super) fn on_host_disconnected() {
 
 fn emit_grants_changed(app: &AppHandle, list: &[PluginPointerGrant]) {
     let _ = app.emit_to(crate::settings_window::WINDOW_LABEL, grants::GRANTS_CHANGED_EVENT, list);
-    let _ = app.emit_to(crate::island::WINDOW_LABEL, grants::GRANTS_CHANGED_EVENT, list);
+    let _ = crate::island::entry::tell(app, grants::GRANTS_CHANGED_EVENT, list);
 }
 
 fn emit_active_watchers() {
@@ -304,7 +304,7 @@ fn emit_active_watchers() {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .active_watchers();
-    let _ = app.emit_to(crate::island::WINDOW_LABEL, grants::ACTIVE_WATCHERS_EVENT, &watchers);
+    let _ = crate::island::entry::tell(app, grants::ACTIVE_WATCHERS_EVENT, &watchers);
     let _ = app.emit_to(crate::settings_window::WINDOW_LABEL, grants::ACTIVE_WATCHERS_EVENT, &watchers);
 }
 

@@ -1,37 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { soundFor } from "../../../src/desktop/ui/features/agent-status/sounds/events.ts";
-import { rememberedPhase } from "../../../src/desktop/ui/features/agent-status/sessionLight.ts";
 import { planSoundPack } from "../../../src/desktop/ui/features/agent-status/sounds/packManifest.ts";
 import { isQuietTime, parseClock } from "../../../src/desktop/ui/features/agent-status/sounds/quietHours.ts";
 import { DEFAULT_AGENT_SOUND_SETTINGS, normalizeAgentSoundSettings } from "../../../src/desktop/ui/features/agent-status/sounds/storage.ts";
-
-const tool = (name) => ({ currentTool: name ? { name, detail: null } : null });
-
-test("session changes map to the sound for them", () => {
-  assert.equal(soundFor(undefined, "running", tool()), "start");
-  assert.equal(soundFor(undefined, "completed", tool()), null, "an old session coming into view is quiet");
-  assert.equal(soundFor("running", "completed", tool()), "complete");
-  assert.equal(soundFor("running", "failed", tool()), "error");
-  assert.equal(soundFor("running", "waiting", tool("Bash")), "approval");
-  assert.equal(soundFor("running", "waiting", tool("AskUserQuestion")), "question");
-  assert.equal(soundFor("running", "waiting", tool("ask_question")), "question");
-  assert.equal(soundFor("completed", "running", tool()), "ack");
-  assert.equal(soundFor("running", "running", tool()), null);
-  assert.equal(soundFor("waiting", "waiting", tool()), null);
-});
-
-test("waking a turn that waited on its background task plays no ack (issue #15)", () => {
-  const waiting = { ...tool(), phase: "completed", replyMarker: "background" };
-  assert.equal(rememberedPhase(waiting), "running");
-  assert.equal(rememberedPhase({ ...tool(), phase: "completed", replyMarker: null, backgroundTasks: 2 }), "running");
-  assert.equal(soundFor(rememberedPhase(waiting), "running", tool()), null);
-  for (const replyMarker of ["done", "yourTurn", null]) {
-    const ended = { ...tool(), phase: "completed", replyMarker };
-    assert.equal(soundFor(rememberedPhase(ended), "running", tool()), "ack", String(replyMarker));
-  }
-  assert.equal(rememberedPhase({ ...tool(), phase: "failed", replyMarker: "background" }), "failed");
-});
 
 test("quiet hours cover the range and may run past midnight", () => {
   assert.equal(parseClock("8:05"), 485);
@@ -112,14 +83,4 @@ test("without a manifest, file names give the events; a folder without sounds is
   const plan = planSoundPack("p", ["p/Task_Complete.mp3", "p/error.ogg", "p/readme.txt"], []);
   assert.deepEqual(plan.sounds, { complete: "p/Task_Complete.mp3", error: "p/error.ogg" });
   assert.equal(planSoundPack("p", ["p/readme.txt", "p/song.wav"], []), "noSounds");
-});
-
-test("a finished turn sounds by its reply status marker", () => {
-  const ended = (replyMarker) => ({ currentTool: null, replyMarker });
-  assert.equal(soundFor("running", "completed", ended("yourTurn")), "question");
-  assert.equal(soundFor("running", "completed", ended("background")), null);
-  assert.equal(soundFor("running", "completed", ended("done")), "complete");
-  assert.equal(soundFor("running", "completed", ended(undefined)), "complete");
-  assert.equal(soundFor("running", "completed", { currentTool: null, replyAsks: true }), "question");
-  assert.equal(soundFor("running", "completed", { currentTool: null, replyMarker: "done", replyAsks: true }), "complete");
 });

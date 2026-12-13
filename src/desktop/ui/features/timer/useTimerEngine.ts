@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { timersV1 } from "@fuyu/plugin-services";
 import { useNoticePause } from "../../lib/notice-pause/useNoticePause.ts";
 import { getPluginHostConnection } from "../plugin-kernel/api.ts";
@@ -13,16 +13,22 @@ export function useTimerEngine() {
   const [{ sound }] = useTimerConfig();
 
   const { paused } = useNoticePause();
+  const [local, setLocal] = useState(false);
 
   useEffect(() => {
-    configureTimers(true, sound && !paused);
-  }, [paused, sound]);
+    configureTimers(true, local && sound && !paused);
+  }, [local, paused, sound]);
 
   useEffect(() => () => configureTimers(false, true), []);
 
   useEffect(() => {
     let disposed = false;
     let stopFallback: (() => void) | null = null;
+    const fallBack = () => {
+      if (disposed || windowServices.has(timersV1.name)) return;
+      stopFallback = provideLocalTimers(windowServices);
+      setLocal(true);
+    };
     void getPluginHostConnection()
       .then((connection) => {
         if (disposed) return;
@@ -30,11 +36,9 @@ export function useTimerEngine() {
           void pluginRuntime("island");
           return;
         }
-        if (!windowServices.has(timersV1.name)) stopFallback = provideLocalTimers(windowServices);
+        fallBack();
       })
-      .catch(() => {
-        if (!disposed && !windowServices.has(timersV1.name)) stopFallback = provideLocalTimers(windowServices);
-      });
+      .catch(fallBack);
     return () => {
       disposed = true;
       stopFallback?.();

@@ -1,3 +1,4 @@
+import { VIEW_PROTOCOL_VERSION, adaptViewForSurface, validateViewDocument } from "@fuyu/plugin-view";
 import { pluginId } from "../host/clients.mjs";
 import { entryOf, installInjectableAccessor } from "../host/owner.mjs";
 import { serviceError } from "../host/services.mjs";
@@ -12,6 +13,40 @@ const TONES = ["neutral", "accent", "success", "warning", "danger"];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const fail = (message) => serviceError("bad-params", `tray.card: ${message}`);
+
+function collectCommandDispatches(node, out) {
+  if (!isObject(node)) return;
+  if (isObject(node.dispatch) && node.dispatch.kind === "command" && typeof node.dispatch.command === "string") {
+    out.push(node.dispatch.command);
+  }
+  for (const value of Object.values(node)) {
+    if (Array.isArray(value)) {
+      for (const entry of value) collectCommandDispatches(entry, out);
+    } else if (isObject(value)) {
+      collectCommandDispatches(value, out);
+    }
+  }
+}
+
+export function isViewDocumentCard(card) {
+  return isObject(card) && card.protocol === VIEW_PROTOCOL_VERSION && isObject(card.block);
+}
+
+export function viewCardBody(card, declared = null, locale = "zh-CN") {
+  const checked = validateViewDocument(card);
+  if (!checked.ok) {
+    const first = checked.errors[0];
+    throw fail(`${first?.path ?? "card"}: ${first?.message ?? "invalid fuyu-view/v1 document"}`);
+  }
+  const commands = [];
+  collectCommandDispatches(card, commands);
+  for (const command of commands) {
+    if (declared && !declared.commands?.includes(command)) {
+      throw fail(`command ${JSON.stringify(command)} is not under fuyu.commands in package.json`);
+    }
+  }
+  return adaptViewForSurface(card, "tray", { locale }).view;
+}
 
 function text(value, path, { required = false } = {}) {
   if (value === undefined || value === null) {
@@ -124,7 +159,7 @@ export class PluginTrayCards {
   async set(caller, card) {
     const declared = this.declaredOf(caller);
     if (declared && !declared.slots?.includes(TRAY_CARD_SLOT)) throw serviceError("no-slot", `tray.card: add "${TRAY_CARD_SLOT}" to fuyu.slots in package.json`);
-    const body = cardBody(card, declared);
+    const body = isViewDocumentCard(card) ? viewCardBody(card, declared) : cardBody(card, declared);
     const state = this.stateOf(caller);
     const key = JSON.stringify(body);
     if (key === state.sent && state.pending === null) return { sent: false };

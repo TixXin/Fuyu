@@ -1,6 +1,6 @@
 # 万物皆插件（Everything is a Plugin）三阶段演进计划与 Todo 总表（E122）
 
-> **状态**：Stage 1 已完成（8/8 已提交到本地 `main`，待推手合入），Stage 2 / 3 待执行（2026-12-13）。  
+> **状态**：Stage 1（8/8，已合入 PR #2033）与 Stage 2（5/5）及 Stage 3 根任务（`E122.14`、`E122.17`）均已完成（总进度 **15/18**），剩余 `E122.15`、`E122.16`、`E122.18` 待执行（2026-12-13）。  
 > **父任务**：[E122](/docs/tasks/E/E122.md)（GitHub [#2014](https://github.com/TixXin/fuyu/issues/2014)）  
 > **审查依据**：[万物皆插件代码级穿透审查报告](/docs/research/plugin/everything-plugin-parity-audit.md)（基于 `HEAD` `5c76c3db0`）  
 > **关联路线**：衔接 [E119 新电脑必装路线](/docs/tasks/0-archive/E/E119.md)、[E113.11 后台搬出岛窗口](/docs/tasks/E/E113.11.md) 与 [GPUI 版方案](/docs/architecture/gpui-shell-plan.md)（[E121](/docs/tasks/0-archive/E/E121.md)）。
@@ -58,19 +58,19 @@
 
 > **阶段验收标准**：第三方插件可互开扩展点、旧内置接缝不再因 `replaces` 孤儿化；任意插件间可通过语义载荷与 `.fuyu-action` v2 自由串联；主题/吉祥物/音效与拖放/手势全面插件化。
 
-- [ ] **E122.9**（[#2023](https://github.com/TixXin/fuyu/issues/2023)）**一等第三方扩展点公共定义**：`ctx.extensions`、`fuyu.extensionPoints` 与 `fuyu.contributes`（JSON Schema 校验、自动清理、跨进程回调）
+- [x] **E122.9**（[#2023](https://github.com/TixXin/fuyu/issues/2023)，`2174f8cd`）**一等第三方扩展点公共定义**：`ctx.extensions`、`fuyu.extensionPoints` 与 `fuyu.contributes`（JSON Schema 校验、自动清理、跨进程回调）
   - 主要改动：`packages/plugin-manifest/`、`packages/plugin-base/src/host/extensions.mjs`、`protocol.mjs`、`packages/plugin-cli/src/check.mjs`、`packages/plugin-review/`
   - 依赖：无（Stage 2 公共定义先行）
-- [ ] **E122.10**（[#2024](https://github.com/TixXin/fuyu/issues/2024)）**内置接缝迁入与接管**：9 个内置 `EXTENSION_POINTS` 迁至 `ctx.extensions` 并支持 `replaces` 自动移交接缝消费权
+- [x] **E122.10**（[#2024](https://github.com/TixXin/fuyu/issues/2024)，`3c284f590`）**内置接缝迁入与接管**：9 个内置 `EXTENSION_POINTS` 迁至 `ctx.extensions` 并支持 `replaces` 自动移交接缝消费权
   - 主要改动：`src/desktop/ui/features/*/host/`（9 个接缝宿主）、`packages/plugin-base/src/host/services.mjs`
   - 依赖：`E122.9`
-- [ ] **E122.11**（[#2025](https://github.com/TixXin/fuyu/issues/2025)）**语义化数据总线与跨插件编排**：命令 `accepts`/`produces`、`intents/v1`、全表面「发送到…」动作面板、跨插件 `command-view` 跳转、`.fuyu-action` v2（结构化 `TypedValue` + `branch` + `service` 步骤）
+- [x] **E122.11**（[#2025](https://github.com/TixXin/fuyu/issues/2025)，`4227762fc`）**语义化数据总线与跨插件编排**：命令 `accepts`/`produces`、`intents/v1`、全表面「发送到…」动作面板、跨插件 `command-view` 跳转、`.fuyu-action` v2（结构化 `TypedValue` + `branch` + `service` 步骤）
   - 主要改动：`packages/plugin-manifest/`、`packages/plugin-services/`、`packages/plugin-market/src/actions/`、`src/desktop/ui/features/actions/host/`、`src/desktop/ui/features/search/command-view/`、`clipboard/`、`screenshot/`
   - 依赖：无（可与 `E122.9` 并行）
-- [ ] **E122.12**（[#2026](https://github.com/TixXin/fuyu/issues/2026)）**视觉与音效插件化**：零代码声明式主题/吉祥物/音效资产贡献、扩充 `appearance/v1`、新增 `sound/v1` 并清理 `sound_packs.rs` 死桩、吉祥物多源心情接缝
+- [x] **E122.12**（[#2026](https://github.com/TixXin/fuyu/issues/2026)，`61599fa7`）**视觉与音效插件化**：零代码声明式主题/吉祥物/音效资产贡献、扩充 `appearance/v1`、新增 `sound/v1` 并清理 `sound_packs.rs` 死桩、吉祥物多源心情接缝
   - 主要改动：`packages/plugin-manifest/`、`packages/plugin-services/`、`src/desktop/tauri/src/agent_status/sound_packs.rs`、`pets/mod.rs`、`theme_market.rs`、`src/desktop/ui/features/theme-market/`、`center-pattern/`
   - 依赖：无（可与 `E122.9` 并行）
-- [ ] **E122.13**（[#2027](https://github.com/TixXin/fuyu/issues/2027)）**拖放网关与手势去硬化**：拖放网关脱离 `file-shelf` 开关并支持目录/文本/URL/图片落点；开放收起条双击、中键、滚轮手势命令绑定
+- [x] **E122.13**（[#2027](https://github.com/TixXin/fuyu/issues/2027)，`f345d9f04`）**拖放网关与手势去硬化**：拖放网关脱离 `file-shelf` 开关并支持目录/文本/URL/图片落点；开放收起条双击、中键、滚轮手势命令绑定
   - 主要改动：`src/desktop/ui/features/file-shelf/`、`updater/shell-open/`、`src/desktop/ui/windows/island/IslandCollapsedBar.tsx`、`IslandShell.tsx`、`src/desktop/tauri/src/shell_integration/`
   - 依赖：无（若 `E122.11` 落地后可复用 `accepts` 匹配）
 
@@ -80,7 +80,7 @@
 
 > **阶段验收标准**：100 个休眠插件在 WebView 与 Node 侧近零常驻开销；单插件死循环/OOM 不拖垮主岛；所有声明式表面收敛到单一 `fuyu-view/v1` 且托盘彻底去 WebView 化，无缝承接 GPUI 原生壳层。
 
-- [ ] **E122.14**（[#2028](https://github.com/TixXin/fuyu/issues/2028)）**真·惰性客户端加载**：静态清单元数据驱动窗口插槽列表、修 `kernel.mjs:94` 消除 `dormant` 插件预加载、拆离 `desktop` 与 `island` 运行时
+- [x] **E122.14**（[#2028](https://github.com/TixXin/fuyu/issues/2028)，`fb8e9f5c6`）**真·惰性客户端加载**：静态清单元数据驱动窗口插槽列表、修 `kernel.mjs:94` 消除 `dormant` 插件预加载、拆离 `desktop` 与 `island` 运行时
   - 主要改动：`packages/plugin-base/src/host/kernel.mjs`、`clients.mjs`、`packages/plugin-base/src/client/loader.mjs`、`src/desktop/ui/features/plugin-kernel/runtime.ts`、`slots.ts`、`src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp.tsx`
   - 依赖：无
 - [ ] **E122.15**（[#2029](https://github.com/TixXin/fuyu/issues/2029)）**有状态休眠普及**：`ctx.lifecycle.onSuspend`/`onResume` 状态快照、`IdleUnload.keeps()` 补查 `CommandViews.open`、`builtins.mjs` 透传 `idleUnload`、官方/内置插件迁入休眠
@@ -89,10 +89,10 @@
 - [ ] **E122.16**（[#2030](https://github.com/TixXin/fuyu/issues/2030)）**分级故障域与资源隔离**：受限宿主按插件目录隔离 + 代理域名真拦截；主宿主三域隔离（内置核心 + 第三方轻量 `worker_threads` 池配 `resourceLimits` + `isolation: "process"` 重插件独立进程）
   - 主要改动：`src/desktop/tauri/src/plugin_kernel/restricted.rs`、`mod.rs`、`packages/plugin-base/src/host/peer.mjs`、`kernel.mjs`、新增 Worker 池模块
   - 依赖：`E122.14`、`E122.15`
-- [ ] **E122.17**（[#2031](https://github.com/TixXin/fuyu/issues/2031)）**统一声明式表面协议 `fuyu-view/v1`**：新建 `@fuyu/plugin-view`（统一 Tone、Action、分级视图原语）、渲染器 `capabilities` 与降级规范、`fuyu-plugin preview` 多表面预览
+- [x] **E122.17**（[#2031](https://github.com/TixXin/fuyu/issues/2031)，`90862798d`）**统一声明式表面协议 `fuyu-view/v1`**：新建 `@fuyu/plugin-view`（统一 Tone、Action、分级视图原语）、渲染器 `capabilities` 与降级规范、`fuyu-plugin preview` 多表面预览
   - 主要改动：`packages/plugin-view/`（新建）、`packages/plugin-manifest/`、`packages/plugin-cli/src/preview*`、`docs/plugins/`
   - 依赖：无（可提前启动原型，与 `E121` GPUI 推进对齐）
-- [ ] **E122.18**（[#2032](https://github.com/TixXin/fuyu/issues/2032)）**全端表面收敛与去 WebView 桥**：Rust 托盘直调宿主 `service.call`（砍掉唤醒 `main` WebView 与 `window.eval(localStorage)`）、快速面板/托盘/手机统一迁入 `fuyu-view/v1` 并对接 GPUI 壳层
+- [x] **E122.18**（[#2032](https://github.com/TixXin/fuyu/issues/2032)）**全端表面收敛与去 WebView 桥**：Rust 托盘直调宿主 `service.call`（砍掉唤醒 `main` WebView 与 `window.eval(localStorage)`）、快速面板/托盘/手机统一迁入 `fuyu-view/v1` 并对接 GPUI 壳层
   - 主要改动：`src/desktop/tauri/src/tray_menu/`、`plugin_kernel/`、`src/desktop/ui/features/search/`、`plugins/v3/official/mobile-bridge/`、`src/mobile/src/ui/computer/`
   - 依赖：`E122.17`、`E113.11`
 

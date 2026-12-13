@@ -8,7 +8,6 @@ use crate::plugin_kernel::builtins::{self, Background};
 const PLUGIN_ID: &str = "calendar";
 const SHORTCUT_BACKGROUND: &str = "shortcuts";
 const SHORTCUT_KEY: &str = "joinShortcut";
-const SHORTCUT_EVENT: &str = "calendar-join-shortcut";
 const SHORTCUT_STATUS_EVENT: &str = "calendar-shortcut-status";
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
@@ -25,11 +24,14 @@ struct Shortcut;
 
 impl Background for Shortcut {
     fn start(&self) -> Result<(), String> {
-        super::hotkey::start(shortcut_of(&builtins::config(PLUGIN_ID)))
+        let result = super::hotkey::start(shortcut_of(&builtins::config(PLUGIN_ID)));
+        super::background::wake();
+        result
     }
 
     fn stop(&self) {
         super::hotkey::stop();
+        super::background::wake();
     }
 
     fn running(&self) -> bool {
@@ -59,10 +61,7 @@ pub(super) fn pressed() {
     if !builtins::is_enabled(PLUGIN_ID) {
         return;
     }
-    if let Some(app) = APP.get() {
-        crate::webview_memory::wake(app, crate::island::WINDOW_LABEL);
-        let _ = app.emit_to(crate::island::WINDOW_LABEL, SHORTCUT_EVENT, ());
-    }
+    super::background::join_shortcut_pressed();
 }
 
 pub(super) fn report(problem: Option<&'static str>) {

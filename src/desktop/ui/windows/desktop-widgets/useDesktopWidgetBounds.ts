@@ -16,7 +16,7 @@ type BoundsMeta = DesktopWidgetSlotMeta & { external?: boolean; permissions?: re
 export type BoundsCard = {
   id: string;
   item: DesktopWidgetItem;
-  entry: { slot: "desktop" | "island"; desktopMeta?: BoundsMeta } | null;
+  entry: { slot: "desktop" | "desktop-island" | "island"; desktopMeta?: BoundsMeta } | null;
   rect: DesktopWidgetRect;
 };
 

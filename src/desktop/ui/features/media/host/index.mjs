@@ -1,5 +1,6 @@
 import { lyricsV1, mediaV1 } from "@fuyu/plugin-services";
-import { createLyricsSourceRegistry } from "./lyricsSources.mjs";
+import { defineBuiltinSeam } from "../../../../../../packages/plugin-base/src/app/builtinSeam.mjs";
+import { BUILTIN_LYRICS_SOURCES, lyricsQueryOf, normalizeLyricsResult } from "./lyricsSources.mjs";
 import { createNowPlayingFeed } from "./nowPlayingFeed.mjs";
 
 export const name = "music";
@@ -174,40 +175,93 @@ export function apply(ctx) {
   ctx.rust.on("media.changed", () => feed.signal());
 
   let lyricsProvider = null;
-  const lyricsSources = createLyricsSourceRegistry({
-    onChange: () => {
-      lyricsProvider?.emit("changed", {});
-    },
+  const toLyricsContribution = (spec) => {
+    if (!isObject(spec) || typeof spec.id !== "string" || spec.id.trim() === "") {
+      throw mediaError("bad-params", "lyricsSources.register needs a non-empty string id");
+    }
+    if (typeof spec.lookup !== "function") {
+      throw mediaError("bad-params", `lyrics source ${spec.id} needs a lookup(query) function`);
+    }
+    const id = spec.id.trim();
+    const order = typeof spec.order === "number" && Number.isFinite(spec.order) ? spec.order : 100;
+    const beforeBuiltin = spec.beforeBuiltin === true || order < 50;
+    return {
+      id,
+      logicalId: id,
+      order,
+      data: {
+        id,
+        ...(spec.label ? { label: spec.label } : {}),
+        order,
+        beforeBuiltin,
+      },
+      handler: (query) => spec.lookup(query),
+    };
+  };
+
+  const customLyricsEntries = () => {
+    const byId = new Map();
+    for (const entry of lyricsSeam.list()) {
+      const id = typeof entry.data?.id === "string" && entry.data.id.trim() ? entry.data.id.trim() : entry.id;
+      const order = typeof entry.data?.order === "number" && Number.isFinite(entry.data.order) ? entry.data.order : entry.order ?? 100;
+      const beforeBuiltin = entry.data?.beforeBuiltin === true || order < 50;
+      byId.set(id, { id, label: entry.data?.label, order, beforeBuiltin, invoke: entry.invoke });
+    }
+    return [...byId.values()].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  };
+
+  const listLyricsSources = () => {
+    const custom = customLyricsEntries().map((item) =>
+      Object.freeze({
+        id: item.id,
+        ...(item.label ? { label: item.label } : {}),
+        builtin: false,
+        order: item.order,
+      }),
+    );
+    return {
+      sources: Object.freeze([...BUILTIN_LYRICS_SOURCES, ...custom].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))),
+    };
+  };
+
+  const lyricsSeam = defineBuiltinSeam(ctx, {
+    point: "lyrics.sources/v1",
+    legacySeam: "lyrics.sources",
+    accessor: "lyricsSources",
+    service: "lyrics/v1",
+    replaceDuplicate: true,
+    onChange: () => lyricsProvider?.emit("changed", {}),
+    toContribution: toLyricsContribution,
+    legacyMethods: () => ({ sources: listLyricsSources }),
   });
-  const stopAccessor = ctx.reflect.accessor("lyricsSources", {
-    get() {
-      const caller = this;
-      return Object.freeze({
-        register: (spec) => {
-          const off = lyricsSources.register(spec);
-          caller.effect(() => off, `lyricsSources.register(${spec?.id ?? ""})`);
-          return off;
-        },
-        sources: () => lyricsSources.sources(),
-      });
-    },
-  });
-  ctx.effect(() => stopAccessor, "lyricsSources.accessor");
-  ctx.provide(
-    "lyrics.sources",
-    Object.freeze({
-      register: (spec) => lyricsSources.register(spec),
-      sources: () => lyricsSources.sources(),
-    }),
-  );
 
   lyricsProvider = ctx.services.provide(lyricsV1, {
-    lookup: (query) =>
-      lyricsSources.lookup(query, (normalized) =>
-        ctx.rust.call("lyrics.lookup", { query: normalized }).catch((error) => {
+    lookup: async (rawQuery) => {
+      const query = lyricsQueryOf(rawQuery);
+      const specs = customLyricsEntries();
+      for (const spec of specs.filter((item) => item.beforeBuiltin)) {
+        if (!spec.invoke) continue;
+        try {
+          const hit = normalizeLyricsResult(await spec.invoke(query), spec.id);
+          if (hit) return hit;
+        } catch {}
+      }
+      const builtinHit = normalizeLyricsResult(
+        await ctx.rust.call("lyrics.lookup", { query }).catch((error) => {
           throw fromRust(error);
         }),
-      ),
-    sources: () => ({ sources: [...lyricsSources.sources().sources] }),
+        "local",
+      );
+      if (builtinHit) return builtinHit;
+      for (const spec of specs.filter((item) => !item.beforeBuiltin)) {
+        if (!spec.invoke) continue;
+        try {
+          const hit = normalizeLyricsResult(await spec.invoke(query), spec.id);
+          if (hit) return hit;
+        } catch {}
+      }
+      return null;
+    },
+    sources: () => ({ sources: [...listLyricsSources().sources] }),
   });
 }

@@ -84,7 +84,7 @@ test("island-side code reads only the settings copy that ships in the core slice
   assert.ok(reads.has(join(FEATURES, "agent-status/plugin/island.tsx")));
   assert.ok(reads.has(join(FEATURES, "agent-status/AgentArrangeButton.tsx")));
   assert.ok(reads.has(join(ROOT, "src/desktop/ui/windows/island/IslandHoverPreview.tsx")));
-  assert.ok(reads.has(join(ROOT, "src/desktop/ui/lib/integration-health/useIntegrationHealthNotices.ts")));
+  assert.ok(reads.has(join(FEATURES, "messages/plugin/runners.tsx")));
 
   const offenders = [];
   for (const [file, list] of reads) {

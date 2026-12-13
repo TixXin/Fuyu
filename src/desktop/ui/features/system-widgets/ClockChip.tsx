@@ -7,6 +7,14 @@ import "./ClockChip.css";
 
 export const CLOCK_CHIP_WIDTH = 54;
 
+function renderFixedDigits(value: string) {
+  return Array.from(value, (char, index) => (
+    char >= "0" && char <= "9"
+      ? <span key={index} className="clock-chip__digit">{char}</span>
+      : <span key={index} className="clock-chip__sep">{char}</span>
+  ));
+}
+
 export function ClockChip({ onOpenPage }: { onOpenPage?: (page: "calendar") => void }) {
   const { locale } = useLocale();
   const [prefs] = useClockPrefs();
@@ -27,20 +35,17 @@ export function ClockChip({ onOpenPage }: { onOpenPage?: (page: "calendar") => v
     };
   }, [hidden, prefs.showSeconds]);
 
-  const { date, time, full, parts } = formatClockChip(new Date(now), prefs, locale);
+  const { date, full, parts } = formatClockChip(new Date(now), prefs, locale);
   const period = parts.period && <span className={`clock-chip__period clock-chip__period--${prefs.periodSize}`}>{parts.period}</span>;
+  const digits = <span className="clock-chip__digits">{renderFixedDigits(parts.digits)}</span>;
   const content = (
     <>
       {date && <span className="clock-chip__date">{date}</span>}
-      {period ? (
-        <span className="clock-chip__time">
-          {parts.periodFirst && period}
-          {parts.digits}
-          {!parts.periodFirst && period}
-        </span>
-      ) : (
-        <span className="clock-chip__time">{time}</span>
-      )}
+      <span className="clock-chip__time">
+        {parts.periodFirst && period}
+        {digits}
+        {!parts.periodFirst && period}
+      </span>
     </>
   );
 

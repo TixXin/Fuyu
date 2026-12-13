@@ -19,6 +19,7 @@ pub(crate) const TAG_PREFIX: &str = "fuyu-plugin-";
 #[cfg(windows)]
 pub(crate) const GROUP: &str = "plugins";
 pub(crate) const MAX_ACTIONS: usize = 3;
+const REMINDERS_OWNER: &str = "@reminders";
 const MAX_ID: usize = 64;
 const MAX_TITLE: usize = 200;
 const MAX_BODY: usize = 1000;
@@ -202,18 +203,39 @@ fn mutes() -> &'static Mutex<PluginIdList> {
     })
 }
 
-fn is_muted(plugin_id: &str) -> bool {
+pub(super) fn is_muted(plugin_id: &str) -> bool {
     mutes().lock().unwrap_or_else(PoisonError::into_inner).contains(plugin_id)
 }
 
 pub(crate) fn activated(tag: &str, action: Option<String>) {
     let found = SHOWN.lock().unwrap_or_else(PoisonError::into_inner).lookup(tag);
     if let Some((plugin_id, id)) = found {
+        if plugin_id == REMINDERS_OWNER {
+            crate::kernel::shell::toast_clicked(&id, action.as_deref());
+            return;
+        }
         super::emit_to_host(ACTION_EVENT, serde_json::json!({ "pluginId": plugin_id, "id": id, "action": action, "at": unix_millis() }));
     }
 }
 
-fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
+pub(super) fn within_rate(plugin_id: &str) -> bool {
+    RATES.lock().unwrap_or_else(PoisonError::into_inner).allow(plugin_id, unix_millis())
+}
+
+pub(crate) fn show_reminder(id: &str, title: &str, body: &str, actions: Vec<NotificationButton>) -> Result<bool, String> {
+    let tag = tag_of(REMINDERS_OWNER, id);
+    SHOWN.lock().unwrap_or_else(PoisonError::into_inner).remember(&tag, REMINDERS_OWNER, id);
+    let cut = |text: &str, most: usize| text.chars().take(most).collect();
+    native_show(&Toast { tag, title: cut(title, MAX_TITLE), body: cut(body, MAX_BODY), actions, silent: false })
+}
+
+pub(crate) fn close_reminder(id: &str) {
+    let tag = tag_of(REMINDERS_OWNER, id);
+    SHOWN.lock().unwrap_or_else(PoisonError::into_inner).forget(&tag);
+    native_close(&tag);
+}
+
+pub(super) fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
     let trimmed = plugin_id.trim();
     if valid_plugin_id(trimmed) {
         Ok(trimmed)
@@ -326,7 +348,7 @@ fn host_show(
     if is_muted(plugin_id) {
         return Ok(HostNotificationShown { id, shown: false });
     }
-    if !RATES.lock().unwrap_or_else(PoisonError::into_inner).allow(plugin_id, unix_millis()) {
+    if !within_rate(plugin_id) {
         return Err(ServeError::new("rate-limited", "Too many notifications from this plugin in the last minute."));
     }
     let tag = tag_of(plugin_id, &id);

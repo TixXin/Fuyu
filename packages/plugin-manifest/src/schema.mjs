@@ -1,6 +1,10 @@
+import { ASSET_ID, MASCOT_KINDS, MAX_MASCOTS, MAX_SOUND_PACKS, MAX_THEMES, SOUND_EVENT_NAMES } from "./assets.mjs";
 import { BINARY_TARGETS, MAX_BINARIES } from "./binaries.mjs";
+import { MAX_CONTRIBUTE_POINTS, MAX_CONTRIBUTIONS_PER_POINT, MAX_EXTENSION_POINTS } from "./extensions.mjs";
 import { FILE_HANDLER_EXTENSION, FILE_HANDLER_ID, MAX_FILE_HANDLER_EXTENSIONS, MAX_FILE_HANDLERS } from "./fileHandlers.mjs";
-import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, MANIFEST_VERSION, MAX_COMMAND_WHEN_APPS, MAX_MOBILE_MEMBERS, MAX_MOBILE_SURFACES, MAX_SCREENSHOTS, MOBILE_LEVELS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
+import { MAX_COMMAND_PAYLOAD_TYPES, SEMANTIC_PAYLOAD_PATTERN } from "./intents.mjs";
+import { SERVICE_NAME } from "./names.mjs";
+import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, ISOLATION_MODES, MANIFEST_VERSION, MAX_COMMAND_WHEN_APPS, MAX_MOBILE_MEMBERS, MAX_MOBILE_SURFACES, MAX_SCREENSHOTS, MOBILE_LEVELS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
 
 const text = { type: "string", minLength: 1 };
 const list = (items = text) => ({ type: "array", items, uniqueItems: true });
@@ -31,12 +35,39 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
       preview: { type: "boolean" },
       platforms: list({ enum: PLATFORMS }),
       host: path,
+      isolation: { enum: ISOLATION_MODES, description: "Fault domain for third-party host code: worker (bounded worker pool, default) or process (dedicated Node subprocess)" },
       client: { type: "object", additionalProperties: path },
       inject: { type: "object", properties: { required: list(), optional: list() } },
       requires: { type: "object", propertyNames: { pattern: "^@[^/]+/[^/]+$" }, additionalProperties: text },
       provides: list(),
       replaces: list(),
       slots: list(),
+      extensionPoints: {
+        type: "object",
+        maxProperties: MAX_EXTENSION_POINTS,
+        propertyNames: { pattern: SERVICE_NAME.source },
+        description: "Extension points this plugin opens for other plugins to contribute to (<scope>.<point>/v<N>)",
+        additionalProperties: {
+          type: "object",
+          properties: {
+            description: { anyOf: [text, localized] },
+            multiple: { type: "boolean" },
+            schema: { type: "object", description: "Lightweight JSON Schema subset validating contributed entries" },
+          },
+          additionalProperties: false,
+        },
+      },
+      contributes: {
+        type: "object",
+        maxProperties: MAX_CONTRIBUTE_POINTS,
+        propertyNames: { pattern: SERVICE_NAME.source },
+        description: "Static JSON contributions to built-in or third-party extension points; contributors stay dormant until invoked",
+        additionalProperties: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_CONTRIBUTIONS_PER_POINT,
+        },
+      },
       commands: {
         type: "array",
         items: {
@@ -59,6 +90,16 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
                 app: { ...list(text), minItems: 1, maxItems: MAX_COMMAND_WHEN_APPS, description: "Foreground application or process names (case-insensitive) where this keybinding is active" },
               },
               additionalProperties: false,
+            },
+            accepts: {
+              ...list({ type: "string", pattern: SEMANTIC_PAYLOAD_PATTERN }),
+              maxItems: MAX_COMMAND_PAYLOAD_TYPES,
+              description: "Semantic payload types this command can consume via intents/v1 (text/plain, text/markdown, url, file, files, image, json, or json/<schema>)",
+            },
+            produces: {
+              ...list({ type: "string", pattern: SEMANTIC_PAYLOAD_PATTERN }),
+              maxItems: MAX_COMMAND_PAYLOAD_TYPES,
+              description: "Semantic payload types this command produces when executed",
             },
           },
         },
@@ -113,6 +154,61 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
             command: { ...text, description: "A command of this plugin with mode run; it gets args { files, source }" },
             multiple: { type: "boolean", description: "Accept several files in one call; otherwise the picker offers this handler for one file at a time" },
           },
+        },
+      },
+      themes: {
+        type: "array",
+        maxItems: MAX_THEMES,
+        description: "Declarative theme JSON presets (ThemeFile format); no host or client JavaScript required",
+        items: {
+          type: "object",
+          required: ["id", "name", "file"],
+          properties: {
+            id: { type: "string", pattern: ASSET_ID.source },
+            name: { anyOf: [text, localized] },
+            description: { anyOf: [text, localized] },
+            file: { ...path, pattern: `${path.pattern.slice(0, -1)}\\.json$` },
+          },
+          additionalProperties: false,
+        },
+      },
+      mascots: {
+        type: "array",
+        maxItems: MAX_MASCOTS,
+        description: "Declarative pixel or vector mascots; no host or client JavaScript required",
+        items: {
+          type: "object",
+          required: ["id", "name", "kind", "file"],
+          properties: {
+            id: { type: "string", pattern: ASSET_ID.source },
+            name: { anyOf: [text, localized] },
+            kind: { enum: MASCOT_KINDS },
+            file: { ...path, pattern: `${path.pattern.slice(0, -1)}\\.(?:json|svg)$` },
+            sheet: { ...path, pattern: `${path.pattern.slice(0, -1)}\\.(?:webp|png)$` },
+          },
+          additionalProperties: false,
+        },
+      },
+      soundPacks: {
+        type: "array",
+        maxItems: MAX_SOUND_PACKS,
+        description: "Declarative sound packs mapping semantic sound events to package audio files; no host or client JavaScript required",
+        items: {
+          type: "object",
+          required: ["id", "name", "dir", "events"],
+          properties: {
+            id: { type: "string", pattern: ASSET_ID.source },
+            name: { anyOf: [text, localized] },
+            description: { anyOf: [text, localized] },
+            dir: path,
+            events: {
+              type: "object",
+              minProperties: 1,
+              propertyNames: { enum: SOUND_EVENT_NAMES },
+              additionalProperties: { ...path, pattern: `${path.pattern.slice(0, -1)}\\.(?:wav|mp3|ogg|m4a)$` },
+            },
+          },
+          additionalProperties: false,
         },
       },
       experimental: list(),

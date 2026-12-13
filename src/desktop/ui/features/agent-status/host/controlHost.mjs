@@ -1,5 +1,6 @@
 import { agentsControlV1 } from "@fuyu/plugin-services";
 import { createControlAdapterRegistry } from "./controlAdapters.mjs";
+import { createExtensionControlRegistry } from "./controlSeam.mjs";
 
 export { createControlAdapterRegistry };
 
@@ -141,7 +142,10 @@ function publicCapabilities(probe, matched) {
   };
 }
 
-export function provideControlService(ctx, registry = createControlAdapterRegistry()) {
+export function provideControlService(ctx, explicitRegistry = null) {
+  let provider = null;
+  const useExternalRegistry = Boolean(explicitRegistry);
+  const registry = explicitRegistry ?? createExtensionControlRegistry(ctx, (adapters) => provider?.emit("changed", { adapters }));
   const callRust = (method, params) =>
     ctx.rust.call(method, params).catch((error) => {
       throw fromRust(error);
@@ -162,7 +166,7 @@ export function provideControlService(ctx, registry = createControlAdapterRegist
     };
   };
 
-  const provider = ctx.services.provide(agentsControlV1, {
+  provider = ctx.services.provide(agentsControlV1, {
     capabilities: async (params) => {
       const normalized = normalizeCapabilitiesParams(params);
       const { probe, sessionCtx } = await probeSession(normalized.provider, normalized.sessionId);
@@ -281,34 +285,36 @@ export function provideControlService(ctx, registry = createControlAdapterRegist
     listAdapters: () => ({ adapters: registry.list() }),
   });
 
-  const unsub = registry.subscribe((adapters) => {
-    provider.emit("changed", { adapters });
-  });
-  ctx.effect(() => () => {
-    unsub();
-    registry.clear();
-  }, "agents.controls.registry");
+  if (useExternalRegistry) {
+    const unsub = registry.subscribe((adapters) => {
+      provider.emit("changed", { adapters });
+    });
+    ctx.effect(() => () => {
+      unsub();
+      registry.clear();
+    }, "agents.controls.registry");
 
-  if (ctx.reflect?.accessor) {
-    const stopAccessor = ctx.reflect.accessor("agentControls", {
-      get() {
-        const caller = this;
-        const bind = (spec) => {
-          const off = registry.register(spec);
-          caller.effect(() => off, `agentControls.register(${spec?.id ?? spec?.provider ?? ""})`);
-          return off;
-        };
-        return Object.freeze({ register: bind, registerAdapter: bind });
-      },
-    });
-    ctx.effect(() => stopAccessor, "agentControls.accessor");
-  }
-  if (typeof ctx.provide === "function") {
-    const api = Object.freeze({
-      register: (spec) => registry.register(spec),
-      registerAdapter: (spec) => registry.register(spec),
-    });
-    ctx.provide("agents.controls", api);
+    if (ctx.reflect?.accessor) {
+      const stopAccessor = ctx.reflect.accessor("agentControls", {
+        get() {
+          const caller = this;
+          const bind = (spec) => {
+            const off = registry.register(spec);
+            caller.effect(() => off, `agentControls.register(${spec?.id ?? spec?.provider ?? ""})`);
+            return off;
+          };
+          return Object.freeze({ register: bind, registerAdapter: bind });
+        },
+      });
+      ctx.effect(() => stopAccessor, "agentControls.accessor");
+    }
+    if (typeof ctx.provide === "function") {
+      const api = Object.freeze({
+        register: (spec) => registry.register(spec),
+        registerAdapter: (spec) => registry.register(spec),
+      });
+      ctx.provide("agents.controls", api);
+    }
   }
   return { provider, registry };
 }

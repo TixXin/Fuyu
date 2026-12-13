@@ -7,3 +7,7 @@ pub fn updater_metered() -> bool {
     let metered = cost.NetworkCostType().is_ok_and(|kind| kind == NetworkCostType::Fixed || kind == NetworkCostType::Variable);
     metered || cost.Roaming().unwrap_or(false) || cost.OverDataLimit().unwrap_or(false)
 }
+
+pub(crate) fn metered_now() -> bool {
+    updater_metered()
+}

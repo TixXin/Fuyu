@@ -13,8 +13,12 @@ export function assertSettingsWindow(method, caller) {
 }
 
 export function provideMarketService(ctx, options = {}) {
-  const reloadConfig = async () => {
+  const reloadConfig = async (info) => {
     if (!ctx?.loader || typeof ctx.loader.entries !== "function") return;
+    if (typeof info?.removedId === "string" && info.removedId) {
+      const target = [...ctx.loader.entries()].find((entry) => entry?.options?.id === info.removedId);
+      if (target && typeof target.dispose === "function") await target.dispose();
+    }
     for (const entry of ctx.loader.entries()) {
       const subtree = entry?.subtree;
       if (typeof subtree?.reapply === "function") await subtree.reapply();

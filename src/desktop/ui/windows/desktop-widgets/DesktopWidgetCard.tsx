@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import { Spinner } from "@fuyu/plugin-base/client/ui";
 import type { DesktopResizeDirection } from "../../features/desktop-widgets/layout";
 import type {
   DesktopWidgetAppearance,
@@ -24,7 +25,7 @@ import { hexToRgba } from "../../lib/settings/settings";
 import type { Wallpapers } from "../../lib/settings/api";
 import type { ImageSize, ScreenRect } from "../../lib/theme/wallpaperSlice";
 import { widgetSlot } from "../island/slots/widget";
-import { desktopWidgetSlot } from "./desktopWidgetSlot";
+import { desktopIslandWidgetSlot, desktopWidgetSlot } from "./desktopWidgetSlot";
 import { DesktopWidgetBackdrop } from "./DesktopWidgetBackdrop";
 import { DesktopWidgetAppearancePopover, hasDesktopWidgetConfigSchema } from "./DesktopWidgetAppearancePopover";
 import { DesktopWidgetResizeHandles } from "./DesktopWidgetResizeHandles";
@@ -34,7 +35,7 @@ const CARD_PADDING_Y = 12;
 const EXTERNAL_BAR_TOP_THRESHOLD = 28;
 
 type CardEntry = {
-  slot: "desktop" | "island";
+  slot: "desktop" | "desktop-island" | "island";
   id: string;
   name: string;
   sizes: DesktopWidgetSize[];
@@ -44,6 +45,7 @@ type CardEntry = {
 type DesktopWidgetCardProps = {
   item: DesktopWidgetItem;
   entry: CardEntry | null;
+  waking?: boolean;
   renderSize: DesktopWidgetSize;
   x: number;
   y: number;
@@ -99,6 +101,7 @@ function materialToChrome(material: DesktopWidgetMaterial): DesktopWidgetChrome 
 export function DesktopWidgetCard({
   item,
   entry,
+  waking = false,
   renderSize,
   x,
   y,
@@ -342,7 +345,7 @@ export function DesktopWidgetCard({
             />
           ) : (
             <SlotView
-              slot={widgetSlot}
+              slot={entry.slot === "desktop-island" ? desktopIslandWidgetSlot : widgetSlot}
               props={{
                 size: islandSize,
                 width: contentWidth,
@@ -357,6 +360,10 @@ export function DesktopWidgetCard({
               }
             />
           )
+        ) : waking ? (
+          <div className="desktop-widget-card__empty" data-waking="true">
+            <Spinner size="sm" />
+          </div>
         ) : (
           <div className="desktop-widget-card__empty">
             <span className="desktop-widget-card__empty-title">{copy.unavailableWidget(name)}</span>

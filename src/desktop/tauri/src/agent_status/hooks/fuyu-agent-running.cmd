@@ -54,8 +54,6 @@ if /I "%PROVIDER%"=="antigravity" (
   set "SAVED_NAME=%~2"
   if /I "%~2"=="start" set "SAVED_NAME=running"
   if /I "%~2"=="answered" set "SAVED_NAME=running"
-  if /I "%~2"=="ask" echo {}
-  if /I "%~2"=="answered" echo {}
   if /I "%~2"=="running" (
     break > "%STATUS_DIR%\%MARKER%"
     del "%STATUS_DIR%\%HOLD%" >nul 2>nul

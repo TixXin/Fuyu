@@ -89,7 +89,7 @@ export function HubLayout(props: TimerLayoutProps) {
   const { timers, now, text, problem, layout, recents, inputRef, onTextChange, onSubmit, onStartCountdown, onStartStopwatch, onToggle, onExtend, onCancel, onLayout } = props;
   const t = useTranslation().timer;
   const [breaks, setBreaks] = useBreakReminderSettings();
-  const progress = useBreakProgress();
+  const progress = useBreakProgress(breaks.enabled);
   const sorted = sortPanelTimers(timers, now);
   const enabledBreaks = breaks.items.filter((item) => item.enabled);
 

@@ -43,32 +43,62 @@ function workspace(count) {
 function start(args, env = {}) {
   const child = spawn(process.execPath, args, { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, ...env, ...(WINDOWS ? { UV_THREADPOOL_SIZE: "2" } : {}) } });
   const lines = createInterface({ input: child.stdout });
+  const handlers = new Map();
+  const pending = new Map();
+  let nextId = 10;
   const ready = new Promise((resolve, reject) => {
     lines.on("line", (line) => {
       const message = JSON.parse(line);
+      if (message.id !== undefined && message.method) {
+        Promise.resolve(handlers.get(message.method)?.(message.params)).then(
+          (result) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, result: result ?? null })}\n`),
+          (err) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: err?.code ?? "failed", message: String(err?.message ?? err) } })}\n`),
+        );
+        return;
+      }
+      if (message.id !== undefined && pending.has(message.id)) {
+        const p = pending.get(message.id);
+        pending.delete(message.id);
+        p.resolve(message.result);
+        return;
+      }
       if (message.method === "ready") resolve(message.params);
-      if (message.id === 1) child.emit("answer", message.result);
     });
     child.once("exit", (code) => reject(new Error(`the host exited with ${code}`)));
   });
-  return { child, ready };
+  const call = (method, params) =>
+    new Promise((resolve) => {
+      const id = nextId++;
+      pending.set(id, { resolve });
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    });
+  return { child, ready, call, onRequest: (method, fn) => handlers.set(method, fn) };
 }
 
 async function round(dir, ids) {
+  const id = ids[0];
   const main = start(["--disallow-code-generation-from-strings", HOST, "--dir", dir, "--tier", "main"]);
   await main.ready;
-  const peer = await new Promise((resolve) => {
-    main.child.once("answer", resolve);
-    main.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "peer.issue" })}\n`);
-  });
+  const peer = await main.call("peer.issue", { plugin: id, transport: "rpc" });
   const ancestors = [];
   for (let at = dir; ; at = dirname(at)) {
     ancestors.push(join(at, "package.json"));
     if (dirname(at) === at) break;
   }
-  const node = Number(process.versions.node.split(".")[0]);
-  const flags = ["--disallow-code-generation-from-strings", "--max-semi-space-size=2", "--max-old-space-size=96", "--permission", `--allow-fs-read=${REPO}`, `--allow-fs-read=${join(dir, "plugins.yml")}`, ...ids.flatMap((id) => [`--allow-fs-read=${join(dir, "packages", ...id.split("/"))}`, `--allow-fs-read=${join(dir, "data", ...id.split("/"))}`, `--allow-fs-write=${join(dir, "data", ...id.split("/"))}`]), ...ancestors.map((file) => `--allow-fs-read=${file}`), ...(node >= 25 ? ["--allow-net"] : [])];
-  const restricted = start([...flags, HOST, "--dir", dir, "--tier", "restricted", "--peer-port", String(peer.port)], { FUYU_PLUGIN_PEER_TOKEN: peer.token });
+  const flags = [
+    "--disallow-code-generation-from-strings",
+    "--max-semi-space-size=2",
+    "--max-old-space-size=96",
+    "--permission",
+    `--allow-fs-read=${REPO}`,
+    `--allow-fs-read=${join(dir, "plugins.yml")}`,
+    `--allow-fs-read=${join(dir, "packages", ...id.split("/"))}`,
+    `--allow-fs-read=${join(dir, "data", ...id.split("/"))}`,
+    `--allow-fs-write=${join(dir, "data", ...id.split("/"))}`,
+    ...ancestors.map((file) => `--allow-fs-read=${file}`),
+  ];
+  const restricted = start([...flags, HOST, "--dir", dir, "--tier", "restricted", "--plugin", id, "--peer-rpc"], { FUYU_PLUGIN_PEER_TOKEN: peer.token });
+  restricted.onRequest("peer.call", (p) => main.call("peer.rpc", { token: peer.token, method: p.method, params: p.params }));
   const up = await restricted.ready;
   await sleep(Number(values.idle) * 1000);
   const samples = [];

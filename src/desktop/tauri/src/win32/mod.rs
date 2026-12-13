@@ -1,87 +1,92 @@
-pub(crate) mod app_activation;
-pub(crate) mod audio;
-pub(crate) mod audio_capture;
-pub(crate) mod audio_outputs;
-pub(crate) mod ble_battery;
-pub(crate) mod brightness;
-pub(crate) mod browser_url;
-pub(crate) mod capture_targets;
-pub(crate) mod chinese;
-pub(crate) mod clipboard;
-pub(crate) mod com;
-pub(crate) mod console_host;
-pub(crate) mod credentials;
-pub(crate) mod desktop;
 pub(crate) mod desktop_ax;
 pub(crate) mod desktop_duplication;
 pub(crate) mod desktop_layer;
 pub(crate) mod display_config;
-pub(crate) mod message_box;
-pub(crate) mod devnode;
-pub(crate) mod dpapi;
-pub(crate) mod dwm;
-pub(crate) mod file_version;
 pub(crate) mod graphics_capture;
-pub(crate) mod hotkey;
-pub(crate) mod icon;
 pub(crate) mod input;
-pub(crate) mod job;
 pub(crate) mod keep_awake;
-pub(crate) mod known_folder;
-pub(crate) mod parent_console;
 pub(crate) mod managed_windows;
-pub(crate) mod memory_trim;
-pub(crate) mod message_window;
-pub(crate) mod monitor_ddc;
-pub(crate) mod named_mutex;
-pub(crate) mod native_osd;
-pub(crate) mod network_status;
-pub(crate) mod notification_state;
 pub(crate) mod ocr;
 pub(crate) mod ocr_worker;
-pub(crate) mod ole;
-pub(crate) mod power;
-pub(crate) mod power_actions;
-pub(crate) mod radios;
-pub(crate) mod private_memory;
-pub(crate) mod process;
-pub(crate) mod process_env;
-pub(crate) mod process_memory;
-pub(crate) mod process_times;
-pub(crate) mod process_tree;
-pub(crate) mod registry;
-pub(crate) mod shell_registry;
-pub(crate) mod screen_capture;
-pub(crate) mod session;
-pub(crate) mod session_end;
-pub(crate) mod share;
-pub(crate) mod shell_hook;
-pub(crate) mod sibling_island;
-pub(crate) mod system_stats;
-pub(crate) mod taskbar;
-pub(crate) mod taskbar_shell;
-pub(crate) mod taskbar_slot;
-pub(crate) mod taskbar_uia;
-pub(crate) mod tree_watch;
-pub(crate) mod uia_links;
-pub(crate) mod uia_list;
-pub(crate) mod uia_orca;
-pub(crate) mod uia_selection;
-pub(crate) mod wallpaper;
-pub(crate) mod uia_tabs;
-pub(crate) mod url_protocol;
-pub(crate) mod video_trim;
 pub(crate) mod video_writer;
-pub(crate) mod webview_crash;
-pub(crate) mod webview_drop;
-pub(crate) mod webview_memory;
-pub(crate) mod webview_scale;
 pub(crate) mod webview_shared_buffer;
-pub(crate) mod webview_suspend;
-pub(crate) mod winhttp_proxy;
-pub(crate) mod webview_visibility;
 pub(crate) mod win_key_hook;
-pub(crate) mod window;
 pub(crate) mod window_frame;
-pub(crate) mod window_position_guard;
-pub(crate) mod z_order;
+
+#[allow(unused_imports)]
+pub(crate) use fuyu_platform::win32::{
+    app_activation,
+    audio,
+    audio_capture,
+    audio_outputs,
+    ble_battery,
+    brightness,
+    browser_url,
+    capture_targets,
+    chinese,
+    clipboard,
+    com,
+    console_host,
+    credentials,
+    desktop,
+    devnode,
+    dpapi,
+    dwm,
+    file_version,
+    hotkey,
+    icon,
+    job,
+    known_folder,
+    memory_trim,
+    message_box,
+    message_window,
+    monitor_ddc,
+    named_mutex,
+    native_osd,
+    network_status,
+    notification_state,
+    ole,
+    parent_console,
+    power,
+    power_actions,
+    private_memory,
+    process,
+    process_env,
+    process_memory,
+    process_times,
+    process_tree,
+    radios,
+    registry,
+    screen_capture,
+    session,
+    session_end,
+    share,
+    shell_hook,
+    shell_registry,
+    sibling_island,
+    sound,
+    system_stats,
+    taskbar,
+    taskbar_shell,
+    taskbar_slot,
+    taskbar_uia,
+    tree_watch,
+    uia_links,
+    uia_list,
+    uia_orca,
+    uia_selection,
+    uia_tabs,
+    url_protocol,
+    video_trim,
+    wallpaper,
+    webview_crash,
+    webview_drop,
+    webview_memory,
+    webview_scale,
+    webview_suspend,
+    webview_visibility,
+    window,
+    window_position_guard,
+    winhttp_proxy,
+    z_order,
+};

@@ -114,7 +114,7 @@ test(
     const mail = make(appsDir, "Mail");
 
     const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built"), packDir: join(scratch, "packed") });
-    assert.equal(packed.manifest.version, "1.2.2");
+    assert.equal(packed.manifest.version, "1.2.3");
     assert.deepEqual(packed.manifest.fuyu.commands.map((item) => item.id), ["open", "rescan"]);
     assert.equal(packed.manifest.fuyu.displayName.en, "App launcher");
     const hostDir = join(scratch, "host");
@@ -132,10 +132,11 @@ test(
     const host = await startHost({ dir: hostDir, appVersion: "0.4.0" });
     try {
       await host.settle();
-      assert.equal(host.status().find((item) => item.id === "@fuyu/launcher")?.state, "running");
+      assert.equal(host.status().find((item) => item.id === "@fuyu/launcher")?.state, "dormant");
       const call = (method, params) => host.ctx.clients.call("@fuyu/launcher", method, params);
 
       const initial = await call("getState");
+      assert.equal(host.status().find((item) => item.id === "@fuyu/launcher")?.state, "running");
       assert.deepEqual(initial.settings, DEFAULT_SETTINGS);
       assert.deepEqual(initial.apps.map((app) => app.name), ["Mail", "Notes"]);
       assert.equal(initial.apps[0].count, 3);

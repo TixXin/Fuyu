@@ -1,0 +1,556 @@
+use std::{
+    collections::HashMap,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex, OnceLock, PoisonError,
+    },
+};
+use windows::{
+    core::BOOL,
+    Win32::{
+        Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+        Graphics::{
+            Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
+            Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST},
+        },
+        System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId},
+        UI::{
+            Input::KeyboardAndMouse::{GetAsyncKeyState, IsWindowEnabled, VK_LBUTTON},
+            Shell::{Shell_NotifyIconGetRect, NOTIFYICONIDENTIFIER},
+            WindowsAndMessaging::{
+                AllowSetForegroundWindow, BringWindowToTop, CallWindowProcW, DefWindowProcW, EnumChildWindows, EnumWindows, FlashWindowEx, GetAncestor, GetGUIThreadInfo, IsGUIThread,
+                FLASHWINFO, FLASHW_ALL, FLASHW_STOP, FLASHW_TIMERNOFG, GA_PARENT, GA_ROOT, GUITHREADINFO, GetClassNameW, GetCursorPos,
+                GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
+                GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWLP_WNDPROC, IsIconic, IsWindowVisible, IsZoomed, MA_NOACTIVATE, SendMessageTimeoutW,
+                SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, GW_OWNER, SMTO_ABORTIFHUNG,
+                SMTO_BLOCK, SMTO_ERRORONEXIT, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WINDOWPLACEMENT, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NULL,
+                WNDPROC, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+            },
+        },
+    },
+};
+
+const MAX_CLASS_NAME_UNITS: usize = 256;
+
+#[derive(Clone, Copy)]
+struct NoActivateGuard {
+    prev_proc: isize,
+    allow_ptr: usize,
+}
+
+fn no_activate_guards() -> &'static Mutex<HashMap<isize, NoActivateGuard>> {
+    static GUARDS: OnceLock<Mutex<HashMap<isize, NoActivateGuard>>> = OnceLock::new();
+    GUARDS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn for_each_top_level_window(mut visit: impl FnMut(HWND)) -> windows::core::Result<()> {
+    unsafe extern "system" fn visit_window(window: HWND, context: LPARAM) -> BOOL {
+        let visit = unsafe { &mut *(context.0 as *mut &mut dyn FnMut(HWND)) };
+        visit(window);
+        true.into()
+    }
+
+    let mut visit: &mut dyn FnMut(HWND) = &mut visit;
+    unsafe {
+        EnumWindows(
+            Some(visit_window),
+            LPARAM(&mut visit as *mut &mut dyn FnMut(HWND) as isize),
+        )
+    }
+}
+
+pub fn window_text(window: HWND, capacity: usize) -> String {
+    let mut text = vec![0u16; capacity];
+    let length = unsafe { GetWindowTextW(window, &mut text) } as usize;
+    String::from_utf16_lossy(&text[..length])
+}
+
+pub fn class_name(window: HWND) -> String {
+    let mut class = [0u16; MAX_CLASS_NAME_UNITS];
+    let length = unsafe { GetClassNameW(window, &mut class) } as usize;
+    String::from_utf16_lossy(&class[..length])
+}
+
+pub fn focused_control_class_chain(window: HWND) -> Vec<String> {
+    if window.is_invalid() {
+        return Vec::new();
+    }
+    let thread_id = unsafe { GetWindowThreadProcessId(window, None) };
+    if thread_id == 0 {
+        return Vec::new();
+    }
+    let mut info = GUITHREADINFO {
+        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    if unsafe { GetGUIThreadInfo(thread_id, &mut info) }.is_err() || info.hwndFocus.is_invalid() {
+        return Vec::new();
+    }
+    let mut classes = Vec::new();
+    let mut current = info.hwndFocus;
+    for _ in 0..16 {
+        let name = class_name(current);
+        if !name.is_empty() {
+            classes.push(name);
+        }
+        if current == window {
+            break;
+        }
+        let parent = unsafe { GetAncestor(current, GA_PARENT) };
+        if parent.is_invalid() || parent == current {
+            break;
+        }
+        current = parent;
+    }
+    classes
+}
+
+pub fn has_owner(window: HWND) -> bool {
+    unsafe { GetWindow(window, GW_OWNER) }.is_ok_and(|owner| !owner.is_invalid())
+}
+
+pub fn normal_position(window: HWND) -> Option<RECT> {
+    let mut placement = WINDOWPLACEMENT {
+        length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
+        ..Default::default()
+    };
+    unsafe { GetWindowPlacement(window, &mut placement) }.ok()?;
+    Some(placement.rcNormalPosition)
+}
+
+pub fn is_visible(window: HWND) -> bool {
+    unsafe { IsWindowVisible(window) }.as_bool()
+}
+
+pub fn is_minimized(window: HWND) -> bool {
+    unsafe { IsIconic(window) }.as_bool()
+}
+
+pub fn is_maximized(window: HWND) -> bool {
+    unsafe { IsZoomed(window) }.as_bool()
+}
+
+pub fn process_id(window: HWND) -> u32 {
+    let mut process_id = 0;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut process_id)) };
+    process_id
+}
+
+pub fn is_cloaked(window: HWND) -> bool {
+    let mut cloaked = 0u32;
+    let read = unsafe {
+        DwmGetWindowAttribute(
+            window,
+            DWMWA_CLOAKED,
+            &mut cloaked as *mut u32 as *mut core::ffi::c_void,
+            std::mem::size_of::<u32>() as u32,
+        )
+    };
+    read.is_ok() && cloaked != 0
+}
+
+pub fn monitor_rects(window: HWND) -> Option<(RECT, RECT)> {
+    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) };
+    unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool().then_some((info.rcMonitor, info.rcWork))
+}
+
+pub fn covers_its_monitor(window: HWND) -> bool {
+    let (Some(rect), Some((monitor, _))) = (window_rect(window), monitor_rects(window)) else {
+        return false;
+    };
+    rect.left <= monitor.left
+        && rect.top <= monitor.top
+        && rect.right >= monitor.right
+        && rect.bottom >= monitor.bottom
+}
+
+fn is_overlay_or_desktop(window: HWND) -> bool {
+    let style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
+    style & (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0) != 0
+        || matches!(class_name(window).as_str(), "Progman" | "WorkerW")
+}
+
+pub fn topmost_fullscreen_window(skip_process: u32) -> Option<HWND> {
+    let mut found = None;
+    let _ = for_each_top_level_window(|window| {
+        if found.is_some()
+            || !is_visible(window)
+            || is_minimized(window)
+            || has_owner(window)
+            || process_id(window) == skip_process
+            || is_overlay_or_desktop(window)
+            || is_cloaked(window)
+        {
+            return;
+        }
+        if covers_its_monitor(window) {
+            found = Some(window);
+        }
+    });
+    found
+}
+
+pub fn foreground_window() -> HWND {
+    unsafe { GetForegroundWindow() }
+}
+
+pub fn allow_set_foreground_window(process_id: u32) {
+    let _ = unsafe { AllowSetForegroundWindow(process_id) };
+}
+
+pub fn send_message_with_timeout(
+    window: HWND,
+    message: u32,
+    wparam: usize,
+    lparam: isize,
+    timeout_ms: u32,
+) -> bool {
+    unsafe {
+        SendMessageTimeoutW(
+            window,
+            message,
+            WPARAM(wparam),
+            LPARAM(lparam),
+            SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT,
+            timeout_ms,
+            None,
+        )
+    }
+    .0 != 0
+}
+
+pub fn notify_icon_exists(owner: HWND, id: u32) -> bool {
+    let identifier = NOTIFYICONIDENTIFIER {
+        cbSize: std::mem::size_of::<NOTIFYICONIDENTIFIER>() as u32,
+        hWnd: owner,
+        uID: id,
+        ..Default::default()
+    };
+    unsafe { Shell_NotifyIconGetRect(&identifier) }.is_ok()
+}
+
+pub fn window_rect(window: HWND) -> Option<RECT> {
+    let mut rect = RECT::default();
+    unsafe { GetWindowRect(window, &mut rect) }.ok()?;
+    Some(rect)
+}
+
+pub fn cursor_position() -> Option<POINT> {
+    let mut cursor = POINT::default();
+    unsafe { GetCursorPos(&mut cursor) }.ok()?;
+    Some(cursor)
+}
+
+pub fn exclude_from_capture(window: HWND, excluded: bool) -> bool {
+    let affinity = if excluded { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+    unsafe { SetWindowDisplayAffinity(window, affinity) }.is_ok()
+}
+
+pub fn is_interactive(window: HWND) -> bool {
+    unsafe {
+        let style = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32;
+        IsWindowVisible(window).as_bool()
+            && !IsIconic(window).as_bool()
+            && IsWindowEnabled(window).as_bool()
+            && style & (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) == 0
+            && SendMessageTimeoutW(
+                window,
+                WM_NULL,
+                WPARAM(0),
+                LPARAM(0),
+                SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT,
+                250,
+                None,
+            )
+            .0 != 0
+    }
+}
+
+pub fn restore_minimized(window: HWND) {
+    if is_minimized(window) {
+        let _ = unsafe { ShowWindow(window, SW_RESTORE) };
+    }
+}
+
+pub fn activate_from_background(window: HWND) -> bool {
+    let foreground = foreground_window();
+    if foreground == window {
+        return true;
+    }
+    let (foreground_thread, own_thread) =
+        unsafe { (GetWindowThreadProcessId(foreground, None), GetCurrentThreadId()) };
+    let attach = foreground_thread != 0 && foreground_thread != own_thread;
+    unsafe {
+        let attached = attach && AttachThreadInput(own_thread, foreground_thread, true).as_bool();
+        let _ = SetForegroundWindow(window);
+        if attached {
+            let _ = AttachThreadInput(own_thread, foreground_thread, false);
+        }
+    }
+    foreground_window() == window
+}
+
+pub fn show_window(window: HWND) {
+    let _ = unsafe { ShowWindow(window, SW_SHOW) };
+}
+
+pub fn is_tool_or_no_activate(window: HWND) -> bool {
+    let style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
+    style & (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) != 0
+}
+
+pub fn show_without_activating(window: HWND) {
+    let _ = unsafe { ShowWindow(window, SW_SHOWNOACTIVATE) };
+}
+
+pub fn place_below(window: HWND, above: HWND) {
+    let _ = unsafe { SetWindowPos(window, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+}
+
+pub fn set_bounds(window: HWND, x: i32, y: i32, width: u32, height: u32) -> bool {
+    let width = i32::try_from(width).unwrap_or(i32::MAX).max(1);
+    let height = i32::try_from(height).unwrap_or(i32::MAX).max(1);
+    unsafe { SetWindowPos(window, None, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE) }.is_ok()
+}
+
+pub fn hide_window(window: HWND) {
+    let _ = unsafe { ShowWindow(window, SW_HIDE) };
+}
+
+pub fn set_no_activate(window: HWND, enabled: bool) {
+    unsafe {
+        let style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+        let flag = WS_EX_NOACTIVATE.0 as isize;
+        let next = if enabled { style | flag } else { style & !flag };
+        if next != style {
+            let _ = SetWindowLongPtrW(window, GWL_EXSTYLE, next);
+        }
+    }
+}
+
+unsafe extern "system" fn no_activate_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    let key = hwnd.0 as isize;
+    let guard = if message == WM_NCDESTROY {
+        no_activate_guards().lock().unwrap_or_else(PoisonError::into_inner).remove(&key)
+    } else {
+        no_activate_guards().lock().unwrap_or_else(PoisonError::into_inner).get(&key).copied()
+    };
+    if message == WM_MOUSEACTIVATE {
+        let allowed = guard.is_some_and(|entry| entry.allow_ptr != 0 && unsafe { &*(entry.allow_ptr as *const AtomicBool) }.load(Ordering::SeqCst));
+        if !allowed {
+            return LRESULT(MA_NOACTIVATE as isize);
+        }
+    }
+    if message == WM_NCDESTROY {
+        if let Some(entry) = guard {
+            let current = unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) };
+            let own = no_activate_proc as *const () as usize as isize;
+            if current == own && entry.prev_proc != 0 {
+                let _ = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, entry.prev_proc) };
+            }
+        }
+    }
+    if let Some(entry) = guard {
+        if entry.prev_proc != 0 {
+            let prev: WNDPROC = unsafe { std::mem::transmute::<isize, WNDPROC>(entry.prev_proc) };
+            return unsafe { CallWindowProcW(prev, hwnd, message, wparam, lparam) };
+        }
+    }
+    unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+}
+
+fn attach_no_activate_subclass(hwnd: HWND, allow_ptr: usize) {
+    if hwnd.is_invalid() {
+        return;
+    }
+    if unsafe { GetWindowThreadProcessId(hwnd, None) } != unsafe { GetCurrentThreadId() } {
+        return;
+    }
+    let key = hwnd.0 as isize;
+    let mut guards = no_activate_guards().lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(entry) = guards.get_mut(&key) {
+        entry.allow_ptr = allow_ptr;
+        return;
+    }
+    let own = no_activate_proc as *const () as usize as isize;
+    let current = unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) };
+    if current == 0 || current == own {
+        return;
+    }
+    let prev = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, own) };
+    if prev != 0 && prev != own {
+        guards.insert(key, NoActivateGuard { prev_proc: prev, allow_ptr });
+    }
+}
+
+pub fn install_no_activate_guard(window: HWND, allow_activate: &'static AtomicBool) {
+    if window.is_invalid() {
+        return;
+    }
+    let allow_ptr = allow_activate as *const AtomicBool as usize;
+    attach_no_activate_subclass(window, allow_ptr);
+    struct ChildContext {
+        own_pid: u32,
+        allow_ptr: usize,
+    }
+    unsafe extern "system" fn visit_child(child: HWND, lparam: LPARAM) -> BOOL {
+        let context = unsafe { &*(lparam.0 as *const ChildContext) };
+        let mut pid = 0u32;
+        unsafe {
+            let _ = GetWindowThreadProcessId(child, Some(&mut pid));
+        }
+        if pid == context.own_pid {
+            attach_no_activate_subclass(child, context.allow_ptr);
+        }
+        true.into()
+    }
+    let context = ChildContext { own_pid: unsafe { GetCurrentProcessId() }, allow_ptr };
+    unsafe {
+        let _ = EnumChildWindows(Some(window), Some(visit_child), LPARAM(&context as *const ChildContext as isize));
+    }
+}
+
+pub fn foreground_belongs_to(window: HWND) -> bool {
+    if window.is_invalid() {
+        return false;
+    }
+    let foreground = foreground_window();
+    if foreground.is_invalid() {
+        return false;
+    }
+    foreground == window || unsafe { GetAncestor(foreground, GA_ROOT) } == window
+}
+
+pub fn left_mouse_button_down() -> bool {
+    (unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) } as u16 & 0x8000) != 0
+}
+
+pub fn share_monitor(a: HWND, b: HWND) -> bool {
+    unsafe { MonitorFromWindow(a, MONITOR_DEFAULTTONEAREST) == MonitorFromWindow(b, MONITOR_DEFAULTTONEAREST) }
+}
+
+pub fn bring_to_foreground(window: HWND) -> bool {
+    unsafe { GetForegroundWindow() == window || SetForegroundWindow(window).as_bool() }
+}
+
+pub fn force_foreground(window: HWND) -> bool {
+    restore_minimized(window);
+    if bring_to_foreground(window) && foreground_window() == window {
+        return true;
+    }
+    let foreground = foreground_window();
+    let (foreground_thread, own_thread) = unsafe {
+        let _ = IsGUIThread(true);
+        (GetWindowThreadProcessId(foreground, None), GetCurrentThreadId())
+    };
+    let attach = foreground_thread != 0 && foreground_thread != own_thread;
+    unsafe {
+        let attached = attach && AttachThreadInput(own_thread, foreground_thread, true).as_bool();
+        let _ = BringWindowToTop(window);
+        let _ = SetForegroundWindow(window);
+        if attached {
+            let _ = AttachThreadInput(own_thread, foreground_thread, false);
+        }
+    }
+    foreground_window() == window
+}
+
+pub fn stop_flashing(window: HWND) {
+    let info = FLASHWINFO {
+        cbSize: std::mem::size_of::<FLASHWINFO>() as u32,
+        hwnd: window,
+        dwFlags: FLASHW_STOP,
+        uCount: 0,
+        dwTimeout: 0,
+    };
+    let _ = unsafe { FlashWindowEx(&info) };
+}
+
+pub fn flash(window: HWND) {
+    let info = FLASHWINFO {
+        cbSize: std::mem::size_of::<FLASHWINFO>() as u32,
+        hwnd: window,
+        dwFlags: FLASHW_ALL | FLASHW_TIMERNOFG,
+        uCount: 0,
+        dwTimeout: 0,
+    };
+    let _ = unsafe { FlashWindowEx(&info) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_windows_have_no_rect_and_are_not_interactive() {
+        assert_eq!(window_rect(HWND::default()).map(|_| ()), None);
+        assert!(!is_interactive(HWND::default()));
+        assert_eq!(window_text(HWND::default(), 32), "");
+        assert_eq!(class_name(HWND::default()), "");
+        assert!(!has_owner(HWND::default()));
+        assert_eq!(normal_position(HWND::default()).map(|_| ()), None);
+        assert!(!is_visible(HWND::default()));
+        assert!(!is_maximized(HWND::default()));
+        assert!(!notify_icon_exists(HWND::default(), 1));
+        assert!(focused_control_class_chain(HWND::default()).is_empty());
+    }
+
+    #[test]
+    fn enumeration_visits_top_level_windows_through_the_closure() {
+        let mut visited = Vec::new();
+        for_each_top_level_window(|window| visited.push(window)).unwrap();
+        assert!(!visited.is_empty());
+        assert!(visited.iter().all(|window| !window.is_invalid()));
+    }
+
+    #[test]
+    fn no_activate_guard_blocks_mouse_activation_and_preserves_visibility() {
+        use windows::core::w;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, SendMessageW, GWL_STYLE, WINDOW_EX_STYLE, WS_POPUP, WS_VISIBLE,
+        };
+
+        let has_visible_style = |hwnd: HWND| (unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32 & WS_VISIBLE.0) != 0;
+        static ALLOW: AtomicBool = AtomicBool::new(false);
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0),
+                w!("STATIC"),
+                w!("fuyu-no-activate-test"),
+                WS_POPUP | WS_VISIBLE,
+                -32000,
+                -32000,
+                16,
+                16,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .unwrap();
+        install_no_activate_guard(hwnd, &ALLOW);
+        install_no_activate_guard(hwnd, &ALLOW);
+        let blocked = unsafe { SendMessageW(hwnd, WM_MOUSEACTIVATE, Some(WPARAM(0)), Some(LPARAM(0))) };
+        assert_eq!(blocked.0, MA_NOACTIVATE as isize);
+        assert!(has_visible_style(hwnd));
+
+        ALLOW.store(true, Ordering::SeqCst);
+        set_no_activate(hwnd, false);
+        assert!(has_visible_style(hwnd));
+        assert!(!is_tool_or_no_activate(hwnd) || (unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_NOACTIVATE.0) == 0);
+        let allowed = unsafe { SendMessageW(hwnd, WM_MOUSEACTIVATE, Some(WPARAM(0)), Some(LPARAM(0))) };
+        assert_ne!(allowed.0, MA_NOACTIVATE as isize);
+
+        ALLOW.store(false, Ordering::SeqCst);
+        set_no_activate(hwnd, true);
+        assert!(has_visible_style(hwnd));
+        assert_ne!(unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_NOACTIVATE.0, 0);
+        assert!(!foreground_belongs_to(HWND::default()));
+        let key = hwnd.0 as isize;
+        assert!(no_activate_guards().lock().unwrap().contains_key(&key));
+        let _ = unsafe { DestroyWindow(hwnd) };
+        assert!(!no_activate_guards().lock().unwrap().contains_key(&key));
+    }
+}

@@ -1,88 +1,46 @@
 import { Context } from "cordis";
-import { SERVICE_NAME, SERVICE_TIMEOUT_MS } from "../protocol.mjs";
+import { SERVICE_TIMEOUT_MS } from "../protocol.mjs";
 import { MEMBER_NAME } from "../services.mjs";
 import { runAs } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
+import { isHostDevMode } from "./dev-stack.mjs";
 import { kindOf } from "./gate.mjs";
-import { fiberEntry, ownerOrHost } from "./owner.mjs";
-import { clearAllInterest, dropSubscriber, interestIn, notifyInterest, publishToSubscribers, subscriberId, watchProviderInterest } from "./service-interest.mjs";
-import { attachDevStack, isHostDevMode, jsonOrUndefined } from "./dev-stack.mjs";
+import { ownerOrHost } from "./owner.mjs";
+import {
+  checkServiceDefinition, checkServiceName, clearWindowInterest, dropSubscriber, entryOptionsOfCtx, interestIn,
+  notifyInterest, publishToSubscribers, serviceError, subscriberId, undeclaredServiceEvent, watchProviderInterest, wrapServiceFailure,
+} from "./service-interest.mjs";
+import { SOURCE } from "./sources.mjs";
 
-export function serviceError(code, message, data) {
-  return Object.assign(new Error(message), { code, ...(data === undefined ? {} : { data }) });
-}
-
-const failure = (error, withStack = false) => {
-  const hasCode = typeof error?.code === "string" && error.code;
-  const data = attachDevStack(hasCode ? jsonOrUndefined(error.data) : undefined, error, withStack);
-  return serviceError(hasCode ? error.code : "failed", String(error?.message ?? error), data);
-};
-
-function checkName(name) {
-  if (typeof name !== "string" || !SERVICE_NAME.test(name)) throw serviceError("bad-params", `${String(name)} is not a service name like "timers/v1"`);
-}
-
-function checkDefinition(definition) {
-  const ok = definition && typeof definition === "object" && definition.methods && typeof definition.methods === "object" && definition.events && typeof definition.events === "object";
-  if (!ok) throw new TypeError("a service needs a definition from defineService()");
-  checkName(definition.name);
-}
-
+export { serviceError };
 export const eventKey = (name, event) => `service:${name}:${event}`;
 const declared = (table, member) => typeof member === "string" && Object.hasOwn(table, member);
-
-function undeclaredEvent(provider, event) {
-  const name = provider.definition.name;
-  return serviceError("no-event", `the provider of ${name} (${provider.plugin}) declares no event ${String(event)}, so this listener would never run`, { service: name, event: String(event), provider: provider.plugin });
-}
-
-function entryOptionsOf(ctx) {
-  for (let fiber = ctx.fiber; fiber; ) {
-    const entry = fiberEntry(fiber);
-    if (entry) return entry.options ?? {};
-    const parent = fiber.parent?.fiber;
-    if (!parent || parent === fiber) break;
-    fiber = parent;
-  }
-  return null;
-}
-
 const listOf = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
 
 export class Services {
   constructor({ essential = [], onUse = null, activate = null, extend = null, onEmit = null, remote = null, dev = isHostDevMode() } = {}) {
     this.essential = new Set(essential);
-    Object.assign(this, { onUse, activate, extend, onEmit, remote, dev: Boolean(dev) });
-    this.root = null;
-    this.allowed = null;
-    this.mayProvide = null;
-    this.interestWatchers = new Map();
-    this.providers = new Map();
-    this.builtins = new Map();
-    this.yielded = new Map();
-    this.interest = new Map();
-    this.listening = new Map();
-    this.watchers = new Set();
-    this.windows = null;
+    Object.assign(this, {
+      onUse, activate, extend, onEmit, remote, dev: Boolean(dev), root: null, allowed: null, mayProvide: null, windows: null,
+      interestWatchers: new Map(), providers: new Map(), builtins: new Map(), yielded: new Map(),
+      interest: new Map(), remoteInterest: new Map(), internalPeers: new Set(), listening: new Map(), watchers: new Set(),
+    });
   }
 
   install(ctx) {
     const services = this;
     this.root = ctx;
+    this.remote?.install?.(ctx);
     return ctx.reflect.accessor("services", {
       get() {
         const caller = this;
-        return Object.freeze({
-          provide: (definition, impl) => services.provide(caller, definition, impl),
-          get: (definition) => services.get(caller, definition),
-          list: () => services.list(),
-        });
+        return Object.freeze({ provide: (d, i) => services.provide(caller, d, i), get: (d) => services.get(caller, d), list: () => services.list() });
       },
     });
   }
 
   provideBuiltin(ctx, definition, impl) {
-    checkDefinition(definition);
+    checkServiceDefinition(definition);
     const methods = {};
     for (const method of Object.keys(definition.methods)) {
       if (typeof impl?.[method] !== "function") throw new TypeError(`the provider of ${definition.name} has no method ${method}`);
@@ -111,31 +69,62 @@ export class Services {
   }
 
   provide(ctx, definition, impl) {
-    checkDefinition(definition);
+    checkServiceDefinition(definition);
     const methods = {};
     for (const method of Object.keys(definition.methods)) {
       if (typeof impl?.[method] !== "function") throw new TypeError(`the provider of ${definition.name} has no method ${method}`);
       methods[method] = impl[method];
     }
-    const options = entryOptionsOf(ctx);
-    if (listOf(options?.disabledServices).includes(definition.name)) {
-      return Object.freeze({ emit: () => false, dispose: () => Promise.resolve() });
-    }
+    const options = entryOptionsOfCtx(ctx);
+    if (listOf(options?.disabledServices).includes(definition.name)) return Object.freeze({ emit: () => false, dispose: () => Promise.resolve() });
     const kind = options ? kindOf(options) : null;
     this.mayProvide?.(ctx, definition.name);
     if (kind === "third-party" && this.essential.has(definition.name)) {
       throw serviceError("reserved", `${definition.name} is provided by the app itself, and a third-party plugin cannot provide or replace it`, { service: definition.name });
     }
-    const replacing = kind === "third-party" && listOf(options.replaces).includes(definition.name);
+    const replaces = [...listOf(options?.replaces), ...listOf(options?.[SOURCE]?.declared?.replaces)];
+    const replacing = kind === "third-party" && replaces.includes(definition.name);
     const provider = { definition, impl, methods, plugin: pluginId(ctx), ctx, kind, replacing, pending: new Set(), active: true, unprovide: null };
     const unregister = ctx.effect(() => {
       this.enter(provider);
-      return () => this.leave(provider);
+      this.remote?.onLocalProvide?.(provider);
+      return () => {
+        this.remote?.onLocalLeave?.(provider);
+        return this.leave(provider);
+      };
     }, `ctx.services.provide(${definition.name})`);
     return Object.freeze({
-      emit: (event, data, targetPlugin) => this.emit(provider, event, data, targetPlugin),
+      emit: (event, data, targetPlugin) => {
+        const res = this.emit(provider, event, data, targetPlugin);
+        if (res) this.remote?.onLocalEmit?.(provider.plugin, definition.name, event, data, targetPlugin);
+        return res;
+      },
       onInterest: (listener) => ctx.effect(() => this.watchInterest(provider, listener), `onInterest(${definition.name})`),
       dispose: () => Promise.resolve(unregister()).then(() => {}),
+    });
+  }
+
+  provideProxy({ entry, plugin, replacing = false, definition, impl }) {
+    checkServiceDefinition(definition);
+    if (listOf(entry?.options?.disabledServices).includes(definition.name)) {
+      return Object.freeze({ emit: () => false, onInterest: () => () => {}, dispose: () => Promise.resolve() });
+    }
+    if (this.essential.has(definition.name)) throw serviceError("reserved", `${definition.name} is provided by the app itself`, { service: definition.name });
+    const methods = {};
+    for (const method of Object.keys(definition.methods)) methods[method] = impl[method];
+    const provider = { definition, impl, methods, plugin, ctx: this.root, entry, kind: "third-party", replacing, pending: new Set(), active: true, unprovide: null };
+    this.enter(provider);
+    let disposed = false;
+    let offInterest = null;
+    return Object.freeze({
+      emit: (event, data, targetPlugin) => this.emit(provider, event, data, targetPlugin),
+      onInterest: (listener) => ((offInterest = this.watchInterest(provider, listener)), offInterest),
+      dispose: () => {
+        if (disposed) return Promise.resolve();
+        disposed = true;
+        offInterest?.();
+        return Promise.resolve(this.leave(provider)).then(() => {});
+      },
     });
   }
 
@@ -147,9 +136,7 @@ export class Services {
       return;
     }
     const yielding = provider.replacing && current?.kind === "builtin" ? current : null;
-    if (yielding) {
-      Promise.resolve(this.step(yielding, `yielded its service to ${provider.plugin}`)).catch((error) => yielding.ctx.logger("services").warn(error));
-    }
+    if (yielding) Promise.resolve(this.step(yielding, `yielded its service to ${provider.plugin}`)).catch((error) => yielding.ctx.logger("services").warn(error));
     try {
       this.attach(provider);
     } catch (error) {
@@ -161,7 +148,7 @@ export class Services {
 
   attach(provider) {
     const name = provider.definition.name;
-    provider.unprovide = provider.ctx.provide(name, Object.freeze({ service: name }));
+    provider.unprovide = provider.ctx.provide(name, Object.freeze({ service: name, owner: provider.plugin }));
     this.providers.set(name, provider);
     this.checkListening(provider);
     this.interestChanged(name);
@@ -170,7 +157,7 @@ export class Services {
 
   checkListening(provider) {
     for (const { ctx, event } of this.listening.get(provider.definition.name) ?? []) {
-      if (!declared(provider.definition.events, event)) ctx.logger("services").warn(undeclaredEvent(provider, event).message);
+      if (!declared(provider.definition.events, event)) ctx.logger("services").warn(undeclaredServiceEvent(provider, event).message);
     }
   }
 
@@ -209,19 +196,17 @@ export class Services {
   }
 
   get(ctx, definition) {
-    checkDefinition(definition);
+    checkServiceDefinition(definition);
     this.allowed?.({ ctx }, definition.name);
     const caller = { plugin: pluginId(ctx) };
     const client = {};
-    for (const method of Object.keys(definition.methods)) {
-      client[method] = (params, options) => this.invoke(definition.name, method, params, caller, options);
-    }
+    for (const method of Object.keys(definition.methods)) client[method] = (params, options) => this.invoke(definition.name, method, params, caller, options);
     client.on = (event, listener) => {
       if (!declared(definition.events, event)) throw serviceError("no-event", `${definition.name} declares no event ${String(event)}`);
       this.allowed?.({ ctx, event }, definition.name);
       this.onUse?.(caller.plugin, definition.name, `on(${event})`);
       const provider = this.providers.get(definition.name) ?? this.builtins.get(definition.name);
-      if (provider && !declared(provider.definition.events, event)) throw undeclaredEvent(provider, event);
+      if (provider && !declared(provider.definition.events, event)) throw undeclaredServiceEvent(provider, event);
       return ctx.effect(() => {
         const off = ctx.on(eventKey(definition.name, event), listener);
         const unlisten = this.remote?.listen(definition.name, event, caller.plugin);
@@ -243,7 +228,7 @@ export class Services {
 
   invoke(name, method, params, caller, options = {}) {
     try {
-      checkName(name);
+      checkServiceName(name);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -251,7 +236,7 @@ export class Services {
     if (!provider) {
       const waking = options?.woken ? null : this.activate?.(name);
       if (waking) return waking.then(() => this.invoke(name, method, params, caller, { ...options, woken: true }));
-      if (this.remote) return this.remote.remoteService(name, method, params, caller);
+      if (this.remote) return this.remote.remoteService(name, method, params, caller, options);
       return Promise.reject(serviceError("not-ready", `the service ${name} has no provider right now`, { service: name }));
     }
     if (!declared(provider.definition.methods, method)) return Promise.reject(serviceError("no-method", `${name} declares no method ${String(method)}`, { service: name }));
@@ -277,17 +262,15 @@ export class Services {
       const progress = (chunk) => {
         if (streams && provider.pending.has(call)) options.onProgress(chunk);
       };
-      const withStack = this.dev || entryOptionsOf(provider.ctx)?.source === "dev" || Boolean(caller?.plugin && this.root?.loader && [...this.root.loader.entries()].some((entry) => entry.options.id === caller.plugin && entry.options.source === "dev"));
+      const pOpts = provider.entry?.options ?? entryOptionsOfCtx(provider.ctx);
+      const withStack = this.dev || pOpts?.source === "dev" || Boolean(caller?.plugin && this.root?.loader && [...this.root.loader.entries()].some((entry) => entry.options.id === caller.plugin && entry.options.source === "dev"));
       let result;
       try {
         result = runAs(provider.plugin === "host" ? null : provider.plugin, () => Reflect.apply(provider.methods[method], provider.impl, [params, Object.freeze({ ...caller, progress })]));
       } catch (error) {
-        return call.fail(failure(error, withStack));
+        return call.fail(wrapServiceFailure(error, withStack));
       }
-      Promise.resolve(result).then(
-        (value) => finish(resolve, value),
-        (error) => call.fail(failure(error, withStack)),
-      );
+      Promise.resolve(result).then((value) => finish(resolve, value), (error) => call.fail(wrapServiceFailure(error, withStack)));
     });
   }
 
@@ -307,7 +290,7 @@ export class Services {
   }
 
   toWindows(name, event, data, plugin = null) {
-    publishToSubscribers(this.interest, this.windows, eventKey(name, event), name, event, data, (svc) => this.interestChanged(svc), plugin);
+    publishToSubscribers(this.interest, this.windows, this.internalPeers, eventKey(name, event), name, event, data, (svc) => this.interestChanged(svc), plugin);
   }
 
   deliver(name, event, data, plugin = null) {
@@ -316,11 +299,24 @@ export class Services {
     return true;
   }
 
+  setRemoteInterest(name, events) {
+    if (typeof name !== "string") return false;
+    if (Array.isArray(events) && events.length > 0) this.remoteInterest.set(name, events);
+    else this.remoteInterest.delete(name);
+    this.interestChanged(name);
+    return true;
+  }
+
+  attachInternalPeer(peer) {
+    this.internalPeers.add(peer);
+    return () => this.internalPeers.delete(peer);
+  }
+
   attachWindows(windows) {
     this.windows = windows;
     return () => {
       if (this.windows === windows) this.windows = null;
-      clearAllInterest(this.interest, (name) => this.interestChanged(name));
+      clearWindowInterest(this.interest, this.internalPeers, (name) => this.interestChanged(name));
     };
   }
 
@@ -328,7 +324,7 @@ export class Services {
     if (method === "service.call") return this.callFromWindow(params, window, plugin, progress);
     if (method === "service.on" && typeof params?.service === "string" && (plugin || window)) this.allowed?.({ plugin, window, event: params.event }, params.service);
     if (!params || typeof params !== "object") throw serviceError("bad-params", `${method} needs { service, event }`);
-    checkName(params.service);
+    checkServiceName(params.service);
     if (typeof params.event !== "string" || !MEMBER_NAME.test(params.event)) throw serviceError("bad-params", `${method} needs the name of an event`);
     const key = eventKey(params.service, params.event);
     const subscriber = subscriberId(window, plugin);
@@ -371,7 +367,7 @@ export class Services {
   }
 
   interestIn(name) {
-    return interestIn(this.listening, this.interest, name);
+    return interestIn(this.listening, this.interest, name, this.remoteInterest.get(name) ?? []);
   }
 
   watchInterest(provider, listener) {

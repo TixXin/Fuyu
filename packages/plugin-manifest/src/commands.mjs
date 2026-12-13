@@ -1,3 +1,5 @@
+import { MAX_COMMAND_PAYLOAD_TYPES, SEMANTIC_PAYLOAD_TYPES, isSemanticPayloadType } from "./intents.mjs";
+
 export const COMMAND_MENUS = ["island", "tray"];
 export const COMMAND_MODES = ["run", "view"];
 export const MAX_FALLBACK_COMMANDS = 2;
@@ -7,6 +9,23 @@ export const MAX_COMMAND_WHEN_APP_LENGTH = 128;
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isText = (value) => typeof value === "string" && value.trim() !== "";
+
+function checkCommandPayloads(value, path, check) {
+  if (value === undefined) return;
+  if (!Array.isArray(value)) return check.error(path, "type", `${path} must be a list of semantic payload types`);
+  if (value.length > MAX_COMMAND_PAYLOAD_TYPES) {
+    check.error(path, "too-many", `${path}: at most ${MAX_COMMAND_PAYLOAD_TYPES} payload types`);
+  }
+  const seen = new Set();
+  value.forEach((item, index) => {
+    if (!isSemanticPayloadType(item)) {
+      check.error(`${path}[${index}]`, "command-payload-type", `${path}[${index}] must be one of ${SEMANTIC_PAYLOAD_TYPES.join(", ")} or json/<schema>`);
+      return;
+    }
+    if (seen.has(item)) check.warn(path, "duplicate", `${path} lists "${item}" more than once`);
+    seen.add(item);
+  });
+}
 
 export function checkCommandWhen(value, path, check) {
   if (value === undefined) return;
@@ -58,7 +77,9 @@ export function checkCommands(value, path, check, { permissions = [], appKey = "
       check.error(`${at}.captureSelection`, "command-selection-permission", `${at}.captureSelection requires "selection:read" in ${appKey}.permissions`);
     }
     checkCommandWhen(command.when, `${at}.when`, check);
-    check.unknown(command, ["id", "title", "keybinding", "menus", "mode", "fallback", "keywords", "focusIsland", "captureSelection", "when"], `${at}.`);
+    checkCommandPayloads(command.accepts, `${at}.accepts`, check);
+    checkCommandPayloads(command.produces, `${at}.produces`, check);
+    check.unknown(command, ["id", "title", "keybinding", "menus", "mode", "fallback", "keywords", "focusIsland", "captureSelection", "when", "accepts", "produces"], `${at}.`);
   });
   if (fallbacks > MAX_FALLBACK_COMMANDS) check.error(path, "too-many", `${path}: at most ${MAX_FALLBACK_COMMANDS} commands can be fallback commands`);
 }

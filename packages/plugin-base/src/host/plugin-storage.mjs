@@ -114,35 +114,37 @@ export class PluginStorage {
         onChange: (listener) => storage.onChange(caller, id, listener),
       });
     });
-    this.handle = this.services.provideBuiltin(ctx, pluginStorageV1, {
-      list: (_params, caller) => {
-        this.onlyFuyu("list", caller);
-        return this.list();
-      },
-      get: (params, caller) => {
-        const id = this.own("get", params, caller);
-        return storageEntry(id, this.readRecord(id));
-      },
-      replace: (params, caller) => {
-        this.onlyFuyu("replace", caller);
-        const id = this.idOf(params);
-        const values = cleanValues(params?.values);
-        const incomingSchemaVersion = checkSchemaVersion(params?.schemaVersion);
-        const force = params?.force === true;
-        const current = this.readRecord(id);
-        if (!force && current.schemaVersion > 0 && incomingSchemaVersion < current.schemaVersion) {
-          return {
-            id,
-            values: structuredClone(current.values),
-            schemaVersion: current.schemaVersion,
-            rejected: true,
-            reason: "schema-version-downgrade",
-          };
-        }
-        const written = this.write(id, values, "sync", incomingSchemaVersion);
-        return incomingSchemaVersion > 0 ? { id, values: written, schemaVersion: incomingSchemaVersion } : { id, values: written };
-      },
-    });
+    if (this.services) {
+      this.handle = this.services.provideBuiltin(ctx, pluginStorageV1, {
+        list: (_params, caller) => {
+          this.onlyFuyu("list", caller);
+          return this.list();
+        },
+        get: (params, caller) => {
+          const id = this.own("get", params, caller);
+          return storageEntry(id, this.readRecord(id));
+        },
+        replace: (params, caller) => {
+          this.onlyFuyu("replace", caller);
+          const id = this.idOf(params);
+          const values = cleanValues(params?.values);
+          const incomingSchemaVersion = checkSchemaVersion(params?.schemaVersion);
+          const force = params?.force === true;
+          const current = this.readRecord(id);
+          if (!force && current.schemaVersion > 0 && incomingSchemaVersion < current.schemaVersion) {
+            return {
+              id,
+              values: structuredClone(current.values),
+              schemaVersion: current.schemaVersion,
+              rejected: true,
+              reason: "schema-version-downgrade",
+            };
+          }
+          const written = this.write(id, values, "sync", incomingSchemaVersion);
+          return incomingSchemaVersion > 0 ? { id, values: written, schemaVersion: incomingSchemaVersion } : { id, values: written };
+        },
+      });
+    }
     return () => {
       void unaccess();
       void this.handle?.dispose();

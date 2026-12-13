@@ -6,6 +6,7 @@ packages:
   - packages/plugin-market
   - packages/plugin-review
   - packages/plugin-services
+  - packages/plugin-view
   - vendor/cordis/*
 
 allowBuilds:

@@ -9,6 +9,7 @@ mod caps_lock;
 mod cc_connect;
 mod claude_usage;
 mod clipboard_history;
+mod companion_windows;
 mod custom_fonts;
 #[cfg_attr(not(windows), path = "coexist/unsupported.rs")]
 mod coexist;
@@ -26,6 +27,7 @@ mod home_dir;
 mod im_sources;
 mod integration_health;
 mod island;
+mod kernel;
 mod local_api;
 mod lyrics;
 mod media_control;
@@ -185,7 +187,10 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(plugin_kernel::protocol::SCHEME, |_context, request, responder| {
             tauri::async_runtime::spawn_blocking(move || responder.respond(plugin_kernel::respond(&request)));
         })
-        .on_page_load(|webview, _| {
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                island::entry::page_gone(webview.label());
+            }
             startup_trace::mark_window(webview.label(), "page_loaded");
             webview_recovery::attach(webview);
             webview_memory::page_loaded(webview);
@@ -239,6 +244,10 @@ pub fn run() {
                 island::record_dragged_position(*position);
             }
 
+            if let WindowEvent::Destroyed = event {
+                island::entry::page_gone(window.label());
+            }
+
         })
         .on_menu_event(|app, event| {
             #[cfg(target_os = "macos")]
@@ -252,6 +261,9 @@ pub fn run() {
             emit_diagnostics::start(app.handle());
             startup_trace::measure("rust.setup", "update_backup.apply_pending_restore", || {
                 system::update_backup::apply_pending_restore();
+            });
+            startup_trace::measure("rust.setup", "kernel.init", || {
+                kernel::init(app.handle());
             });
             startup_trace::measure("rust.setup", "system.base_init", || {
                 system::power_mode::init(app.handle());
@@ -271,32 +283,7 @@ pub fn run() {
                 coexist::init(app.handle());
             });
             startup_trace::measure("rust.setup", "island.main_window", || {
-                if let Ok(window) = island::main_window(app.handle()) {
-                    startup_trace::mark_window(island::WINDOW_LABEL, "created");
-                    #[cfg(target_os = "macos")]
-                    if let Err(error) = macos::island_panel::make_panel(&window) {
-                        eprintln!("failed to make the island a panel: {error}");
-                    }
-                    #[cfg(target_os = "macos")]
-                    macos::island_panel::refresh_top_space(&window);
-                    let stage = window.clone();
-                    let sized = app.handle().run_on_main_thread(move || {
-                        #[cfg(windows)]
-                        if let Err(error) = island::position_guard::install(&stage) {
-                            eprintln!("failed to guard island window position: {error}");
-                        }
-                        if let Err(error) = island::apply_stage_geometry(&stage, island::IslandWindowState::default(), false) {
-                            eprintln!("failed to size and position island window: {error}");
-                        }
-                    });
-                    if let Err(error) = sized {
-                        eprintln!("failed to size and position island window: {error}");
-                    }
-                    island::start_window_watch(window.clone());
-                    island::start_cursor_passthrough_loop(window);
-                    #[cfg(target_os = "macos")]
-                    island::space_switch::init(app.handle());
-                }
+                island::lifecycle::open_at_startup(app.handle());
             });
             startup_trace::measure("rust.setup", "todos.init", || {
                 if let Err(error) = todos::init(app.handle()) {
@@ -429,6 +416,7 @@ pub fn run() {
             shell_integration;
             plugin_try_window;
             settings_file;
+            kernel;
             profile;
             side_dock;
             sync;
@@ -457,6 +445,13 @@ pub fn run() {
         .build(context)
         .map(|app| {
             app.run(|_app, event| match event {
+                tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+                tauri::RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } if label == island::WINDOW_LABEL => {
+                    kernel::outlet::refresh();
+                    companion_windows::refresh();
+                    system_levels::sync_native_osd();
+                    tray::refresh_now(_app);
+                }
                 tauri::RunEvent::Exit => {
                     startup_trace::shutdown();
                     plugin_kernel::shutdown();
@@ -535,6 +530,7 @@ fn run_deferred_startup(app: &tauri::AppHandle, migrate: bool, start_plugin_host
             eprintln!("failed to initialize IM sources: {error}");
         }
         app_notices::init(app);
+        messages_plugin::init(app);
         if let Err(error) = notification_diagnostics::start(app) {
             eprintln!("failed to initialize notification diagnostics: {error}");
         }
@@ -547,7 +543,10 @@ fn run_deferred_startup(app: &tauri::AppHandle, migrate: bool, start_plugin_host
         system_levels::init(app);
         caps_lock::init(app);
         agent_status::init();
+        agent_status::start_background(app);
         device_events::init(app);
+        companion_windows::init(app);
+        system::update_background::init(app);
     });
 }
 

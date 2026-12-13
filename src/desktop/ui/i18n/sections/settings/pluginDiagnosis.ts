@@ -83,6 +83,8 @@ export const zhCN: SettingsPluginDiagnosisText = {
     "network-undeclared": { message: "访问没写进 fuyu.network 的地址被拦下了：{hosts}", fix: "这是插件自身的问题：作者要把这些地址加进 fuyu.network。" },
     "manifest-undeclared": { message: "它注册了 package.json 没声明的东西：{names}", fix: "这是插件自身的问题，市场审核不会放行，交给作者处理。" },
     "paused-errors": { message: "{seconds} 秒内出错 {errors} 次，已暂停，重启浮屿前不会再启动。", fix: "在「运行情况」里看报错；修好后重启插件。" },
+    "paused-hang": { message: "它的后台代码超过 {seconds} 秒未响应，已自动隔离停用，内置功能不受影响。", fix: "排查阻塞线程的代码（{reason}），或重启浮屿以恢复运行。" },
+    "paused-oom": { message: "它的后台内存超过 {quotaMb} MB 配额，已自动隔离停用，内置功能不受影响。", fix: "降低内存占用（{reason}），或为重型任务声明 isolation: \"process\"。" },
   },
 };
 
@@ -142,5 +144,7 @@ export const en: SettingsPluginDiagnosisText = {
     "network-undeclared": { message: "Requests to addresses not in fuyu.network were blocked: {hosts}", fix: "This is a problem in the plugin itself: the author has to add these addresses to fuyu.network." },
     "manifest-undeclared": { message: "It registers things its package.json does not declare: {names}", fix: "This is a problem in the plugin itself and the market review rejects it: tell its author." },
     "paused-errors": { message: "Paused after {errors} errors within {seconds} s; it stays off until Fuyu restarts.", fix: "See the error in Activity; restart the plugin once it is fixed." },
+    "paused-hang": { message: "Paused because its background code stopped responding for over {seconds} s; built-in features were kept safe.", fix: "Fix the blocking loop ({reason}) or restart Fuyu to run it again." },
+    "paused-oom": { message: "Paused because its background heap exceeded its {quotaMb} MB quota; built-in features were kept safe.", fix: "Reduce memory usage ({reason}) or declare isolation: \"process\" for heavy workloads." },
   },
 };

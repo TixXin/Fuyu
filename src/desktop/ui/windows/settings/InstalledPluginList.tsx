@@ -1,7 +1,7 @@
 import { Store } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { InstalledPluginRow, type RowAction } from "./InstalledPluginRow";
-import { countEntries, matchesEntry, type InstalledEntry, type InstalledFilter } from "./pluginEntries";
+import { countEntries, matchesEntry, problemsFirst, type InstalledEntry, type InstalledFilter } from "./pluginEntries";
 import type { PluginDetailTab } from "./pluginPageHandoff";
 import { PluginSearchInput } from "./PluginSearchInput";
 
@@ -29,7 +29,7 @@ export function InstalledPluginList({ entries, stale, query, filter, onQuery, on
   const active: InstalledFilter = counts[filter] === 0 ? "all" : filter;
   const searchable = counts.all >= SEARCH_FROM;
   const filters = visibleFilters(counts);
-  const shown = entries.filter((entry) => matchesEntry(entry, active, searchable ? query : ""));
+  const shown = problemsFirst(entries).filter((entry) => matchesEntry(entry, active, searchable ? query : ""));
   const running = entries.filter((entry) => entry.status.dot === "ok").length;
   const needSetup = entries.filter((entry) => entry.setup).length;
   return (

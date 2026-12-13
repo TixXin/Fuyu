@@ -1,3 +1,4 @@
+import type { MarketRevocation } from "@fuyu/plugin-services";
 import type { PointerScope, SystemControlScope } from "../../features/plugin-kernel/api";
 
 export const SYSTEM_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps", "radio", "computer", "input", "windows-read", "windows-write", "capture-screen", "drag-files"];
@@ -52,6 +53,25 @@ export const grantableHere = (need: GrantNeed): boolean => need.kind !== "approv
 
 export function needKey(need: GrantNeed): string {
   return "scope" in need ? `${need.kind}:${need.scope}` : need.kind;
+}
+
+export interface PluginGrantRequest {
+  id: string;
+  title: string;
+  needs: GrantNeed[];
+  restart: boolean;
+  warning?: MarketRevocation["reasons"];
+}
+
+export function grantRequests(
+  entries: readonly { id: string; title: string; enabled: boolean; revocation?: MarketRevocation | null; plugin: { permissions?: readonly string[]; tier?: string }; status: { label: string | null } }[],
+  grantsOf: ((pluginId: string) => PluginGrants) | null,
+): PluginGrantRequest[] {
+  if (!grantsOf) return [];
+  return entries
+    .filter((entry) => entry.enabled && entry.revocation?.level !== "disable")
+    .map((entry) => ({ id: entry.id, title: entry.title, needs: grantNeeds(entry.plugin.permissions, grantsOf(entry.id), entry.plugin.tier), restart: entry.status.label === "failed", ...(entry.revocation ? { warning: entry.revocation.reasons } : {}) }))
+    .filter((request) => request.needs.some(grantableHere));
 }
 
 export function missingGrantCounts(

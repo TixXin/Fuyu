@@ -110,11 +110,3 @@ function normalizeChats(value: unknown): CcConnectPushChat[] {
   }
   return chats.slice(0, MAX_CHATS);
 }
-
-export type PushRoute = { via: string; chats: CcConnectPushChat[]; takeover: boolean };
-
-export function pushRoute(settings: AgentPushSettings, host: string): PushRoute {
-  const own = pushHost(settings, host);
-  if (host !== LOCAL_HOST && own.viaLocal) return { via: LOCAL_HOST, chats: pushHost(settings, LOCAL_HOST).chats, takeover: false };
-  return { via: host, chats: own.chats, takeover: true };
-}

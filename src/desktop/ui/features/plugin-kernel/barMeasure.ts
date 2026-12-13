@@ -1,5 +1,6 @@
 import { loadLocale } from "../../i18n";
 import { barItemName, barUsageReport, type BarUsageBox, type BarUsageCandidate, type BarUsagePage, type BarUsageReport, type BarUsageWidget } from "./barUsage.ts";
+import { dormantDesktopWidgets, dormantSlots } from "./dormantSlots.ts";
 import { iconMarkup } from "./iconMarkup";
 import { pluginNames } from "./pluginNames";
 import { localizedTitle } from "./slotTitle";
@@ -51,5 +52,13 @@ export function measureBarUsage(id: number): BarUsageReport {
       const sizes = rawSizes.length > 0 ? rawSizes : ["m"];
       return { id: widget.id, owner: widget.owner, name: localizedTitle(widget.label, locale) ?? plugin, plugin, sizes, ...(icon ? { icon } : {}) };
     });
+  const activeOwners = new Set([...desktopWidgets, ...widgets].map((item) => item.owner));
+  for (const entry of dormantDesktopWidgets(dormantSlots())) {
+    if (activeOwners.has(entry.plugin)) continue;
+    const label = localizedTitle(entry.displayName, locale) ?? localizedTitle(names.get(entry.plugin), locale) ?? entry.plugin;
+    const id = entry.plugin === "@fuyu/weather" ? "weather" : entry.plugin;
+    const sizes = entry.desktopWidgets?.defaultSize ? [entry.desktopWidgets.defaultSize] : ["m"];
+    desktopWidgets.push({ id, owner: entry.plugin, name: label, plugin: label, sizes });
+  }
   return { ...report, pages, widgets, desktopWidgets };
 }

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { ScheduledTodo, TodoArchive, TodoItem, TodoNote } from "./types";
+import { listenIslandEntry } from "../../lib/island-entry/api.ts";
 
 export type SaveTodoResult = {
   filePath: string;
@@ -130,7 +131,7 @@ export const TODO_SHORTCUT_STATUS_EVENT = "todo-shortcut-status";
 export type TodoShortcutProblem = "invalid" | "taken";
 
 export function listenTodoQuickAddShortcut(handler: () => void): Promise<UnlistenFn> {
-  return listen(TODO_QUICK_ADD_SHORTCUT_EVENT, () => handler());
+  return listenIslandEntry(TODO_QUICK_ADD_SHORTCUT_EVENT, () => handler());
 }
 
 export function getTodoShortcutProblem(): Promise<TodoShortcutProblem | null> {
@@ -184,7 +185,7 @@ export function notifyTodo(tag: string, title: string, body: string) {
 }
 
 export function listenTodoNotificationOpened(handler: () => void): Promise<UnlistenFn> {
-  return listen(TODO_NOTIFICATION_OPENED_EVENT, () => handler());
+  return listenIslandEntry(TODO_NOTIFICATION_OPENED_EVENT, () => handler());
 }
 
 export function getForegroundFullscreen() {

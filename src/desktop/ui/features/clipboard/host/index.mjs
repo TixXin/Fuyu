@@ -1,6 +1,6 @@
 import { clipboardActionsV1, clipboardV1 } from "@fuyu/plugin-services";
+import { createClipboardActionSeam } from "./actionSeam.mjs";
 import { clipboardActionsService } from "./actionService.mjs";
-import { createClipboardActionRegistry } from "./actions.mjs";
 import { clipboardSearchSource } from "./searchSource.mjs";
 
 export const name = "clipboard";
@@ -177,36 +177,12 @@ export function serviceTexts(answer) {
 }
 
 export function apply(ctx) {
-  const actions = createClipboardActionRegistry();
-  const stopAccessor = ctx.reflect.accessor("clipboardActions", {
-    get() {
-      const caller = this;
-      return Object.freeze({
-        register: (spec) => {
-          const off = actions.register(spec);
-          caller.effect(() => off, `clipboardActions.register(${spec?.id ?? ""})`);
-          return off;
-        },
-        list: () => actions.list(),
-        forItem: (item, surface) => actions.forItem(item, surface),
-        run: (id, context) => actions.run(id, context),
-      });
-    },
+  let actionsProvider = null;
+  const actions = createClipboardActionSeam(ctx, {
+    onChange: () => actionsProvider?.emit("changed", {}),
   });
-  ctx.effect(() => stopAccessor, "clipboardActions.accessor");
-  ctx.provide(
-    "clipboard.actions",
-    Object.freeze({
-      register: (spec) => actions.register(spec),
-      list: () => actions.list(),
-      forItem: (item, surface) => actions.forItem(item, surface),
-      run: (id, context) => actions.run(id, context),
-    }),
-  );
 
-  const actionsProvider = ctx.services.provide(clipboardActionsV1, clipboardActionsService(actions));
-  const stopWatching = actions.subscribe(() => actionsProvider.emit("changed", {}));
-  ctx.effect(() => stopWatching, "clipboardActions.changed");
+  actionsProvider = ctx.services.provide(clipboardActionsV1, clipboardActionsService(actions));
 
   const history = async (limit, images = false, includeRich = false) =>
     serviceTexts(

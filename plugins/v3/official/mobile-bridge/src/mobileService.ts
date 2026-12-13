@@ -1,6 +1,9 @@
 import type { Context } from "@fuyu/plugin-base";
 import { fuyuMobileV1, type MobileCard, type MobileSurfaceDeclaration } from "@fuyu/plugin-services";
+import { adaptViewForSurface, fromMobileCard, toMobileCard, validateViewDocument, type LegacyMobileCard, type ViewDocument } from "@fuyu/plugin-view";
+import { currentLocale } from "./locale.ts";
 import { surfaceError, type ExternalCall, type SurfaceHub } from "./surfaces.ts";
+import { isViewDocument } from "./viewCard.ts";
 
 export const CALL_TIMEOUT_MS = 15_000;
 
@@ -51,11 +54,52 @@ function staleAfter(value: unknown): number | undefined {
 }
 
 export function normalizeCard(value: unknown, declared: MobileSurfaceDeclaration): MobileCard | null {
-  if (value === undefined || value === null) return null;
+  return normalizeSurfacePayload(value, declared).card;
+}
+
+export function normalizeSurfacePayload(
+  value: unknown,
+  declared: MobileSurfaceDeclaration,
+  locale = currentLocale(),
+): { card: MobileCard | null; view: ViewDocument | null } {
+  if (value === undefined || value === null) return { card: null, view: null };
+  if (isViewDocument(value)) {
+    const checked = validateViewDocument(value);
+    if (!checked.ok) {
+      const first = checked.errors[0];
+      throw serviceError("bad-params", `${first?.path ?? "view"}: ${first?.message ?? "invalid fuyu-view/v1 document"}`);
+    }
+    const staleAfterMs = staleAfter(value.staleAfterMs);
+    const normalized = staleAfterMs === undefined ? value : { ...value, staleAfterMs };
+    const adapted = adaptViewForSurface(normalized, "mobile", { locale }).view;
+    validateViewMethods(adapted, declared);
+    const compat = toMobileCard(adapted, locale).card as unknown as MobileCard;
+    return { card: compat, view: adapted };
+  }
   const card = record(value, "card");
   const staleAfterMs = staleAfter(card.staleAfterMs);
   const built = buildCard(card, declared);
-  return staleAfterMs === undefined ? built : { ...built, staleAfterMs };
+  const legacy = staleAfterMs === undefined ? built : { ...built, staleAfterMs };
+  const view = fromMobileCard(legacy as unknown as LegacyMobileCard);
+  return { card: legacy, view };
+}
+
+function validateViewMethods(doc: ViewDocument, declared: MobileSurfaceDeclaration): void {
+  const check = (action: { dispatch?: { kind?: string; action?: string } } | undefined, path: string) => {
+    if (action?.dispatch?.kind === "callback" && typeof action.dispatch.action === "string") {
+      methodOf(action.dispatch.action, declared, path);
+    }
+  };
+  if (doc.block.type === "metric") {
+    for (const [index, act] of (doc.block.actions ?? []).entries()) check(act, `view.block.actions[${index}]`);
+  } else if (doc.block.type === "list") {
+    const items = doc.block.items ?? doc.block.sections?.flatMap((sec) => sec.items) ?? [];
+    for (const [index, item] of items.entries()) {
+      for (const [aIndex, act] of (item.actions ?? []).entries()) check(act, `view.block.items[${index}].actions[${aIndex}]`);
+    }
+  } else if (doc.block.type === "controls") {
+    for (const [index, item] of doc.block.items.entries()) check(item.action, `view.block.items[${index}].action`);
+  }
 }
 
 function buildCard(card: Params, declared: MobileSurfaceDeclaration): MobileCard {
@@ -124,7 +168,8 @@ export function provideFuyuMobile(ctx: Context, hub: SurfaceHub): void {
       const input = record(params, "register params");
       const declared = await declaredSurface(plugin, input.surface);
       if (declared.view) throw serviceError("bad-params", `surface ${declared.id} is drawn from its view command ${declared.view}; it takes no card`);
-      hub.register(plugin, declared, normalizeCard(input.card, declared));
+      const payload = normalizeSurfacePayload(input.view ?? input.card, declared);
+      hub.register(plugin, declared, payload.card, payload.view);
       return { registered: true as const };
     },
     unregister(params, caller) {

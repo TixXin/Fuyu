@@ -45,7 +45,6 @@ import { mergeIslandDecor, useIslandDecor } from "../../features/plugin-kernel/i
 import { useTrayLanguage } from "./useTrayLanguage";
 import { useTrayMark } from "./useTrayMark";
 import { useFirstRunGuide } from "./useFirstRunGuide";
-import { useSettingsFileSync } from "../../lib/settings-backup/useSettingsFileSync";
 import { useOnboardingDemo } from "./useOnboardingDemo";
 import { useIslandFirstHints } from "./useIslandFirstHints";
 import { useV2UpgradeNotice } from "./useV2UpgradeNotice";
@@ -53,7 +52,6 @@ import { useIslandLayerNotice } from "./useIslandLayerNotice";
 import { useSpaceSwitch } from "./useSpaceSwitch";
 import { useIslandNotice } from "./islandNotice";
 import { useIslandSide } from "./useIslandSide";
-import { useSideDocksSync } from "../side-dock/useSideDocksSync";
 import { sideColumnTarget } from "./sideColumn";
 import { IslandRunners } from "./IslandRunners";
 import { islandMarginY } from "./islandForm";
@@ -89,7 +87,6 @@ const openTranslator = () => {
 export function IslandApp() {
   const t = useTranslation();
   useTrayLanguage();
-  useSettingsFileSync();
   const navigation = useIslandNavigation();
   const { mode, isTucked, page, setPage, collapseIsland, tuckIsland, revealIsland, minimizeToEdge, openIslandPage, markHoverOpen } = navigation;
   const side = useIslandSide();
@@ -150,7 +147,6 @@ export function IslandApp() {
   const notchWingNeed = useNotchWingNeed();
   const collapsedIslandWidth = useTaskbarBarWidth(notchFittedWidth(textWidth, notch, settings.collapsedScale, alerts.size > 0, Math.max(settings.notchWingMax, notchWingNeed ?? 0)), barStays && mode === "expanded");
   useIslandTucking({ settings, navigation });
-  useSideDocksSync(side, game.quiet);
 
   const { features, openEnabledPage } = useIslandFeatures({
     settings,
@@ -164,7 +160,7 @@ export function IslandApp() {
   const openPopup = [...popups.values()].find((entry) => entry.open === true);
   const hasOpenPopup = openPopup !== undefined;
   useRememberLastPage(mode, page, hasOpenPopup);
-  useIslandExpandToggle({ shortcut: settings.islandExpandShortcut, mode, homePage, openEnabledPage, collapseIsland });
+  useIslandExpandToggle({ mode, homePage, openEnabledPage, collapseIsland });
   const panelEditing = usePanelEditing() !== null && !hasOpenPopup;
   const fuyuPage = page === FUYU_PAGE_ID && !hasOpenPopup;
   const pageSize = islandPageSize(settings, page);

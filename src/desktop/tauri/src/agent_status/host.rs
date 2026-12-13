@@ -359,6 +359,7 @@ fn observe(answer: &AgentSessions) {
 
 pub(super) fn observe_scan(raw_sessions: &[AgentSessionSummary], agent_dir: &Path, window_ms: i64) {
     WINDOW_MS.store(window_ms, Ordering::Relaxed);
+    super::notices::feed(raw_sessions, window_ms);
     if !WATCHING.load(Ordering::Relaxed) {
         return;
     }

@@ -5,6 +5,7 @@ import { scanCode, scanSettingsLayoutCode, scanSettingsLayoutCss } from "./scan.
 
 const DEPENDENCY_FIELDS = ["dependencies", "optionalDependencies", "peerDependencies", "devDependencies"];
 const INSTALL_HOOKS = ["preinstall", "install", "postinstall", "prepare", "prepublish", "preprepare", "postprepare"];
+const UNSAFE_SVG = /<script\b|javascript:|on[a-z]+\s*=/i;
 
 function list(value) {
   return Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
@@ -31,13 +32,21 @@ function manifestFacts(manifest) {
   }
   const scripts = {};
   for (const hook of INSTALL_HOOKS) if (typeof manifest?.scripts?.[hook] === "string") scripts[hook] = manifest.scripts[hook];
+  const assetList = (field) => (Array.isArray(fuyu[field]) ? fuyu[field].filter((item) => item && typeof item === "object" && !Array.isArray(item)) : []);
   return {
     name: typeof manifest?.name === "string" ? manifest.name : null,
     version: typeof manifest?.version === "string" ? manifest.version : null,
+    host: typeof fuyu.host === "string" && fuyu.host.trim() !== "" ? fuyu.host : null,
+    client: fuyu.client && typeof fuyu.client === "object" && !Array.isArray(fuyu.client) ? Object.keys(fuyu.client).sort() : [],
+    themes: assetList("themes"),
+    mascots: assetList("mascots"),
+    soundPacks: assetList("soundPacks"),
     network: list(fuyu.network).map((host) => host.toLowerCase()),
     provides: list(fuyu.provides),
     replaces: list(fuyu.replaces),
     slots: list(fuyu.slots),
+    extensionPoints: fuyu.extensionPoints && typeof fuyu.extensionPoints === "object" && !Array.isArray(fuyu.extensionPoints) ? Object.keys(fuyu.extensionPoints).sort() : [],
+    contributes: fuyu.contributes && typeof fuyu.contributes === "object" && !Array.isArray(fuyu.contributes) ? Object.keys(fuyu.contributes).sort() : [],
     permissions: list(fuyu.permissions),
     experimental: list(fuyu.experimental),
     nodeApis: Array.isArray(fuyu.nodeApis) ? list(fuyu.nodeApis) : null,
@@ -53,6 +62,8 @@ function aggregate(tree, prefix, withObfuscation) {
   const sensitive = new Map();
   const obfuscation = [];
   const layoutRedlines = [];
+  const unsafeSvgs = [];
+  let hasCodeFiles = false;
   let referencesSettingsLayout = false;
   const add = (map, key, value) => {
     if (!map.has(key)) map.set(key, []);
@@ -61,11 +72,16 @@ function aggregate(tree, prefix, withObfuscation) {
   for (const file of tree.files.values()) {
     if (!file.text) continue;
     const path = `${prefix}${file.path}`;
+    if (/\.svg$/i.test(file.path) && UNSAFE_SVG.test(file.text)) {
+      unsafeSvgs.push(path);
+      continue;
+    }
     if (/\.css$/i.test(file.path)) {
       for (const item of scanSettingsLayoutCss(file.text)) layoutRedlines.push({ ...item, file: path });
       continue;
     }
     if (!CODE_EXTENSIONS.test(file.path)) continue;
+    hasCodeFiles = true;
     if (file.text.includes("settings.layout/v1")) referencesSettingsLayout = true;
     const scan = scanCode(file.text);
     for (const item of scan.modules) add(modules, item.name, { file: path, line: item.line });
@@ -74,7 +90,7 @@ function aggregate(tree, prefix, withObfuscation) {
     if (withObfuscation) for (const item of scan.obfuscation) obfuscation.push({ ...item, file: path });
     for (const item of scanSettingsLayoutCode(file.text)) layoutRedlines.push({ ...item, file: path });
   }
-  return { modules, domains, sensitive, obfuscation, layoutRedlines, referencesSettingsLayout };
+  return { modules, domains, sensitive, obfuscation, layoutRedlines, referencesSettingsLayout, hasCodeFiles, unsafeSvgs };
 }
 
 export function scanVersion(dir, builtDir) {
@@ -101,6 +117,8 @@ export function scanVersion(dir, builtDir) {
     obfuscation: source.obfuscation,
     layoutRedlines: [...source.layoutRedlines, ...(builtScan?.layoutRedlines ?? [])],
     referencesSettingsLayout: source.referencesSettingsLayout || Boolean(builtScan?.referencesSettingsLayout),
+    hasCodeFiles: source.hasCodeFiles || Boolean(builtScan?.hasCodeFiles),
+    unsafeSvgs: [...source.unsafeSvgs, ...(builtScan?.unsafeSvgs ?? [])],
   };
 }
 
@@ -119,5 +137,7 @@ export function emptyVersion() {
     obfuscation: [],
     layoutRedlines: [],
     referencesSettingsLayout: false,
+    hasCodeFiles: false,
+    unsafeSvgs: [],
   };
 }

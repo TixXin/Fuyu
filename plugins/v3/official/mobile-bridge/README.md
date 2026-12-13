@@ -21,7 +21,7 @@
 |---|---|
 | 看会话 | 电脑上各家 AI Agent 的会话列表和对话历史，新消息实时推过去 |
 | 发消息 | 通过终端静默发送到会话（tmux、WezTerm、VS Code 终端、空闲的 CLI）；打开「允许远程控制桌面」后，没有静默通道时才允许切到前台代为输入 |
-| 审批 | 看等你审批的请求并允许或拒绝；要先在插件详情里给它「代你审批」的权限 |
+| 审批 | 看等你审批的请求并允许或拒绝；要先在插件详情里给它「代你审批」的权限。电脑上关掉岛窗口后，只有手机连着、权限是「允许和拒绝」时审批才等手机，否则立刻交回终端 |
 | 待办 | 查看、新增、勾选、删除，和岛上的待办实时同步 |
 | 水母画风 | 手机 App 选「跟随电脑」时，水母和岛上的画风一样，岛上换了手机跟着换（要浮屿 0.3.17-beta.5 起，「主题市场」开着） |
 | 剪贴板 | 看电脑的复制历史，文字和图片缩略图都有，打开着时新复制的实时出现（密码、验证码等敏感条目不传）；点开图片分块取原图（有进度、能取消），局域网和 Tailscale 单张最大 20 MB，走中继不超过 5 MB；长按图片可以分享或保存；把文字发到电脑剪贴板、粘到电脑当前光标处；看历史和发到电脑默认开，不想要可以在本插件详情的「哪些插件能上手机」里关掉；粘到光标处默认关，要单独打开，每次都会在岛上提示 |
@@ -87,7 +87,7 @@ The phone tries **LAN → Tailscale → relay** at the same time, waits up to 1.
 |---|---|
 | Sessions | The session lists and histories of the AI agents on this computer, with new messages pushed live |
 | Send | Silently to terminals (tmux, WezTerm, the VS Code terminal, an idle CLI); with **Allow remote control of the desktop** on, it may bring a window to the front when there is no silent channel |
-| Approvals | See pending requests and allow or deny them; grant the plugin the approval permission in its details first |
+| Approvals | See pending requests and allow or deny them; grant the plugin the approval permission in its details first. With the island closed on the computer, approvals wait for the phone only while it is connected and the permission is "allow and deny"; otherwise they go back to the terminal at once |
 | Todos | List, add, tick and delete, kept in sync with the island |
 | Jellyfish look | With **Match computer** picked in the phone app, its jellyfish uses the island's look and follows when you change it (needs Fuyu 0.3.17-beta.5 or later with the theme market on) |
 | Clipboard | Read the computer's copy history with text and image thumbnails, new copies appearing live while it is open (sensitive entries such as passwords and codes are never sent); open an image to fetch the original in chunks with progress and cancel, up to 20 MB each over the local network or Tailscale and 5 MB over the relay, or long-press it to share or save; send text to its clipboard, or paste at its cursor. Reading history and sending text are on by default and can be turned off under **Plugins on the phone** in this plugin's details; pasting at the cursor is off by default, has its own switch and shows a notice on the island each time |

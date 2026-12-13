@@ -400,7 +400,7 @@ pub(crate) fn wake(app: &AppHandle, label: &str) {
     }
 }
 
-pub(crate) fn wake_window(window: &WebviewWindow) {
+fn wake_window(window: &WebviewWindow) {
     let outcome = tracker()
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

@@ -10,6 +10,7 @@ use std::{
 };
 
 use super::{
+    audience::Audience,
     decision::{codex_reviews_its_own_approvals, permission_response, plan_response, question_reply, route, Activity, Agent, Decision, HookInput, Kind, ACTIVITY_PATH, PLAN_TOOL},
     http::{check_access, read_request, write_response, HttpError},
     queue::{ApprovalRequest, CloseReason, DecidedBy, Outcome, Queue, SubmittedBy},
@@ -41,6 +42,14 @@ pub(super) struct Shared {
     enabled: AtomicBool,
     wait_limit: Duration,
     notify: Notify,
+    audience: Arc<dyn Audience>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reception {
+    Off,
+    Nobody,
+    Open,
 }
 
 impl Shared {
@@ -53,7 +62,28 @@ impl Shared {
     }
 
     pub fn is_enabled(&self) -> bool {
-        self.enabled.load(Ordering::Relaxed) && !self.queue().is_shutting_down()
+        let shutting_down = self.queue().is_shutting_down();
+        if shutting_down {
+            false
+        } else if self.audience.island_open() {
+            self.enabled.load(Ordering::Relaxed)
+        } else {
+            self.audience.wanted()
+        }
+    }
+
+    fn reception(&self, kind: Kind) -> Reception {
+        if !self.is_enabled() {
+            Reception::Off
+        } else if self.attended(kind) {
+            Reception::Open
+        } else {
+            Reception::Nobody
+        }
+    }
+
+    fn attended(&self, kind: Kind) -> bool {
+        self.audience.island_open() || (self.audience.wanted() && self.audience.others_can_answer(kind))
     }
 
     pub fn decide(&self, id: u64, outcome: Outcome) -> Result<(), String> {
@@ -83,11 +113,11 @@ impl Shared {
     }
 
     pub fn offer(&self, agent: Agent, input: HookInput) -> Option<ApprovalRequest> {
-        self.offer_from(agent, input, None)
+        (self.reception(Kind::Permission) == Reception::Open).then(|| self.offer_from(agent, input, None)).flatten()
     }
 
     pub fn offer_from(&self, agent: Agent, input: HookInput, submitted_by: Option<SubmittedBy>) -> Option<ApprovalRequest> {
-        if !self.enabled.load(Ordering::Relaxed) || self.queue().is_shutting_down() {
+        if !self.is_enabled() {
             return None;
         }
         let (request, shown) = self.queue().push_from(agent, Kind::Permission, input, unix_millis(), submitted_by);
@@ -98,7 +128,7 @@ impl Shared {
     }
 
     pub fn wait_for(&self, id: u64) -> (Option<Outcome>, CloseReason) {
-        wait(self, None, id, Instant::now() + self.wait_limit)
+        wait(self, None, id, Kind::Permission, Instant::now() + self.wait_limit)
     }
 
     pub fn close_elsewhere(&self, id: u64) {
@@ -162,13 +192,19 @@ impl Listener {
     }
 }
 
+#[cfg(test)]
 pub(super) fn new_shared(wait_limit: Duration, notify: Notify) -> Arc<Shared> {
+    new_shared_for(Arc::new(super::audience::IslandAlwaysOpen), wait_limit, notify)
+}
+
+pub(super) fn new_shared_for(audience: Arc<dyn Audience>, wait_limit: Duration, notify: Notify) -> Arc<Shared> {
     Arc::new(Shared {
         queue: Mutex::new(Queue::default()),
         changed: Condvar::new(),
         enabled: AtomicBool::new(false),
         wait_limit,
         notify,
+        audience,
     })
 }
 
@@ -252,12 +288,18 @@ fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> R
         Kind::Permission => input.is_question(),
         Kind::Question => !input.is_question(),
     };
-    let hand_back = !shared.enabled.load(Ordering::Relaxed)
+    let reception = shared.reception(kind);
+    let hand_back = reception == Reception::Off
         || question_elsewhere
-        || shared.queue().is_shutting_down()
         || (agent == Agent::Codex && kind == Kind::Permission && codex_reviews_its_own_approvals(&input, &request.body));
     if hand_back {
         return Ok(Some("{}".to_string()));
+    }
+    if reception == Reception::Nobody {
+        return Ok(Some(match kind {
+            Kind::Permission => permission_response(agent, Some(Decision::Terminal), None, None),
+            Kind::Question => question_reply(agent, None, &input.tool_input),
+        }));
     }
 
     let suggestions = input.permission_suggestions.clone();
@@ -267,7 +309,7 @@ fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> R
     if shown {
         (shared.notify)(ApprovalEvent::Requested(request.clone()));
     }
-    let (outcome, reason) = wait(shared, Some(stream), request.id, Instant::now() + shared.wait_limit);
+    let (outcome, reason) = wait(shared, Some(stream), request.id, kind, Instant::now() + shared.wait_limit);
     shared.close(request.id, reason);
     if reason == CloseReason::Disconnected {
         return Ok(None);
@@ -289,10 +331,11 @@ fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> R
     }))
 }
 
-fn wait(shared: &Shared, stream: Option<&TcpStream>, id: u64, deadline: Instant) -> (Option<Outcome>, CloseReason) {
+fn wait(shared: &Shared, stream: Option<&TcpStream>, id: u64, kind: Kind, deadline: Instant) -> (Option<Outcome>, CloseReason) {
     loop {
+        let attended = shared.attended(kind);
         {
-            let queue = shared.queue();
+            let mut queue = shared.queue();
             if let Some(outcome) = queue.outcome(id) {
                 let reason = if outcome.decision == Decision::Terminal { CloseReason::HandedBack } else { CloseReason::Decided };
                 return (Some(outcome), reason);
@@ -302,6 +345,9 @@ fn wait(shared: &Shared, stream: Option<&TcpStream>, id: u64, deadline: Instant)
             }
             if queue.is_shutting_down() {
                 return (None, CloseReason::Shutdown);
+            }
+            if !attended {
+                return (queue.hand_back(id), CloseReason::HandedBack);
             }
             let now = Instant::now();
             if now >= deadline {

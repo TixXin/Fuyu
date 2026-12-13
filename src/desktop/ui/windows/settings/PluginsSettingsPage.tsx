@@ -12,10 +12,12 @@ import { InstalledPluginsEmpty } from "./InstalledPluginsEmpty";
 import { PluginBarUsage } from "./PluginBarUsage";
 import { PluginDetailModal } from "./PluginDetailModal";
 import { PluginDevLogModal } from "./PluginDevLogModal";
+import { PluginGrantAllPrompt } from "./PluginGrantAllPrompt";
 import { PluginGrantPrompt } from "./PluginGrantPrompt";
-import { grantNeeds, missingGrantCounts } from "./pluginGrantNeeds";
+import { grantNeeds, grantRequests, missingGrantCounts, type PluginGrantRequest } from "./pluginGrantNeeds";
 import { installedEntries, type InstalledEntry, type InstalledFilter } from "./pluginEntries";
-import { restartPlugin } from "./pluginMarketActions";
+import { marketClient, restartPlugin } from "./pluginMarketActions";
+import { noteOfKind } from "./pluginRowStatus";
 import { PluginPageBanners } from "./PluginPageBanners";
 import { PluginServiceTakeoverSection } from "./PluginServiceTakeoverSection";
 import { usePluginSectionOwners } from "./PluginSettingsSections";
@@ -104,13 +106,15 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
   const missingGrants = missingGrantCounts(hostOff ? null : view.plugins, grantsOf);
   const entries = installedEntries(hostOff ? [] : view.plugins, builtinIds, catalog.snapshot, { live, runtime, builtins, hosted: hostOff ? null : view.plugins, missingGrants }, locale, sectionOwners);
   const [grantFor, setGrantFor] = useState<string | null>(null);
+  const [grantAll, setGrantAll] = useState<PluginGrantRequest[] | null>(null);
+  const grantable = grantRequests(entries, grantsOf);
   const prompted = useRef(new Set<string>());
   const blockedByGrant = entries.find((entry) => entry.status.label === "failed" && entry.status.note?.kind === "grant" && !prompted.current.has(entry.id))?.id ?? null;
   useEffect(() => {
-    if (!blockedByGrant || grantFor || detail) return;
+    if (!blockedByGrant || grantFor || grantAll || detail) return;
     prompted.current.add(blockedByGrant);
     setGrantFor(blockedByGrant);
-  }, [blockedByGrant, grantFor, detail]);
+  }, [blockedByGrant, grantFor, grantAll, detail]);
   const grantEntry = grantFor && grantsOf ? entries.find((entry) => entry.id === grantFor) ?? null : null;
   const grantList = grantEntry && grantsOf ? grantNeeds(grantEntry.plugin.permissions, grantsOf(grantEntry.id), grantEntry.plugin.tier) : [];
   const stale = !live;
@@ -135,12 +139,18 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
       case "uninstall":
         return setDetail({ id: entry.id, tab: "overview", uninstall: true });
       case "turnOnProvider": {
-        const provider = entry.status.note?.kind === "waiting" ? entry.status.note.provider : null;
+        const provider = noteOfKind(entry.status, "waiting")?.provider;
         return void (provider ? setBuiltinPluginEnabled(provider, true).catch(fail) : undefined);
       }
-      case "diagnostics":
+      case "turnOnRequired": {
+        const required = noteOfKind(entry.status, "requires")?.missing[0];
+        return void (required ? marketClient.setEnabled({ id: required.id, enabled: true }).catch(fail) : undefined);
+      }
+      case "getRequired":
         setDetail(null);
-        return onOpenPage?.("pluginDiagnostics");
+        return openMarket({ detail: noteOfKind(entry.status, "requires")?.missing[0]?.id });
+      case "diagnostics":
+        return setDetail((current) => ({ id: entry.id, tab: "diagnosis", uninstall: false, nonce: (current?.nonce ?? 0) + 1 }));
       case "update":
         return entry.market ? install.offer(entry.market) : undefined;
       case "devLog":
@@ -168,6 +178,10 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
         onOpenDiagnostics={() => onOpenPage?.("pluginDiagnostics")}
         onOnlyAttention={() => setFilter("attention")}
         onOpenMarket={onOpenPage ? (name) => openMarket({ detail: name }) : undefined}
+        grantCount={grantable.length}
+        onAllowAll={() => setGrantAll(grantable)}
+        onUpdate={install.offer}
+        onUpdated={catalog.reload}
       />
       {actionError ? <p className="plugin-callout plugin-callout--bad" role="alert">{actionError}</p> : null}
       {loading && runtime === "failed" ? null : loading ? (
@@ -246,12 +260,14 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
       ) : null}
       {devLogEntry && view.devTools ? <PluginDevLogModal entry={devLogEntry} tools={view.devTools} onReload={() => act(devLogEntry, "devReload")} onClose={() => setDevLogFor(null)} /> : null}
       {install.modal}
+      {grantAll ? <PluginGrantAllPrompt requests={grantAll} onClose={() => setGrantAll(null)} /> : null}
       {grantEntry && grantList.length > 0 ? (
         <PluginGrantPrompt
           pluginId={grantEntry.id}
           title={grantEntry.title}
           needs={grantList}
           restart={grantEntry.status.label === "failed"}
+          warning={grantEntry.revocation?.reasons}
           onClose={() => setGrantFor(null)}
           onOpenDetails={() => {
             setGrantFor(null);

@@ -131,7 +131,7 @@ export function PluginMarketDetailModal({ plugin, curated = false, isNew = false
             {curated && !plugin.official && curationTier === "community" ? <span className="market-tag market-tag--accent" data-detail-tag="curated">{copy.curated}</span> : null}
             {category ? <span className="market-tag" data-detail-tag="category">{category}</span> : null}
             {networkLabel ? <span className="market-tag" data-detail-tag="network">{networkLabel}</span> : null}
-            {showFreshTag ? <span className="market-tag market-tag--warn" data-detail-tag="fresh">{text.card.freshTag}</span> : null}
+            {showFreshTag ? <span className="market-tag market-tag--warn" data-detail-tag="fresh" title={text.card.freshTagTitle}>{text.card.freshTag}</span> : null}
           </div>
         </div>
         {showCurationCallout ? (

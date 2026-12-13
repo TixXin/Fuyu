@@ -1,7 +1,7 @@
 import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { createPortal } from "react-dom";
-import type { ClientEntry, ClientLoader, HostConnection as Connection, PluginMessage, ServiceEventMessage } from "@fuyu/plugin-base/client";
+import type { ClientEntry, ClientLoader, ClientWakeResult, DormantSlotEntry, HostConnection as Connection, PluginMessage, ServiceEventMessage } from "@fuyu/plugin-base/client";
 import type { ServiceEntry } from "@fuyu/plugin-base/services";
 import { installShared } from "@fuyu/plugin-base/client/react";
 import * as ui from "@fuyu/plugin-base/client/ui";
@@ -10,6 +10,8 @@ import type { SlotRegistry } from "@fuyu/plugin-base/client/slots";
 import { FALLBACK_LOCALE, getLoadedI18n, loadLocale } from "../../i18n";
 import { islandNoticesV1 } from "../../lib/island-notices/service";
 import { getPluginHostConnection } from "./api";
+import { createDormantPlaceholderSync } from "./DormantSlotHost";
+import { registerClientWaker, updateDormantSlots } from "./dormantSlots.ts";
 import { answerIslandRequest, attachIslandHost, islandControlFor } from "./islandControl.ts";
 import { PLUGIN_BASE } from "./pluginBase.ts";
 import { updatePluginNames, type PluginNameInput } from "./pluginNames.ts";
@@ -18,10 +20,18 @@ import { windowServices } from "./services.ts";
 import { windowSlots, type SlotWindow } from "./slots";
 import { createWaitingMonitor, type WaitingPluginInput } from "./waitingMonitor.ts";
 
+export type ClientFilter = (clients: readonly ClientEntry[], dormant: readonly DormantSlotEntry[]) => ClientEntry[];
+
+export interface PluginRuntimeOptions {
+  filter?: ClientFilter | null;
+}
+
 export interface PluginRuntime {
   registry: SlotRegistry;
   loader: ClientLoader;
   connection: Connection;
+  wake(plugin: string): Promise<boolean>;
+  setFilter(filter: ClientFilter | null): void;
 }
 
 const runtimes = new Map<SlotWindow, Promise<PluginRuntime | null>>();
@@ -41,7 +51,7 @@ function openFromHost(data: unknown) {
   void openPluginSettings(plugin).catch((error: unknown) => console.error(`Failed to open the settings of ${plugin}`, error));
 }
 
-async function start(window: SlotWindow): Promise<PluginRuntime | null> {
+async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promise<PluginRuntime | null> {
   const first = await getPluginHostConnection();
   if (!first.enabled) return null;
   const { bindDocumentLocale, connectHost, createBridge, createLoader, createLocaleStore, createServiceProxy, DEV_LOG_METHOD, HostCallError } = await import("@fuyu/plugin-base/client");
@@ -54,6 +64,15 @@ async function start(window: SlotWindow): Promise<PluginRuntime | null> {
   const bridge = createBridge((method, params) => connection?.call(method, params) ?? Promise.reject(new Error("the plugin host is not connected")));
   const callHost = (method: string, params?: unknown) => connection?.call(method, params) ?? Promise.reject(new HostCallError("not-ready", "the plugin host is not connected"));
   const reportSetup = (plugin: string, state: { needed: boolean; hint?: unknown }) => callHost("settings.setup", { plugin, ...state });
+  const wake = async (plugin: string): Promise<boolean> => {
+    try {
+      const result = (await callHost("client.wake", { plugin, window })) as ClientWakeResult | null;
+      return Boolean(result?.active);
+    } catch {
+      return false;
+    }
+  };
+  registerClientWaker(window, wake);
   const connectPlugin = (entry: ClientEntry) => {
     if (!entry.token) return null;
     const token = entry.token;
@@ -88,7 +107,22 @@ async function start(window: SlotWindow): Promise<PluginRuntime | null> {
       close: () => pluginConnection?.close(),
     };
   };
-  const loader = createLoader({ registry, base: PLUGIN_BASE, bridge, connectPlugin, openSettings: openPluginSettings, reportSetup, island: islandControlFor(window, callHost), locale: localeStore, sendDevLog: (plugin, records) => callHost(DEV_LOG_METHOD, { plugin, records }) });
+  let clients: ClientEntry[] = [];
+  let dormant: DormantSlotEntry[] = [];
+  let clientFilter: ClientFilter | null = options?.filter ?? null;
+  const dormantPlaceholders = window === "island" ? createDormantPlaceholderSync(registry, wake) : null;
+  const loader = createLoader({
+    registry,
+    base: PLUGIN_BASE,
+    bridge,
+    connectPlugin,
+    openSettings: openPluginSettings,
+    reportSetup,
+    island: islandControlFor(window, callHost),
+    locale: localeStore,
+    onStatus: (status) => dormantPlaceholders?.sync(dormant, clients, status),
+    sendDevLog: (plugin, records) => callHost(DEV_LOG_METHOD, { plugin, records }),
+  });
   if (window === "island") attachIslandHost(callHost);
   const services = createServiceProxy((method, params, options) => connection?.call(method, params, options) ?? Promise.reject(new HostCallError("peer-gone", "the plugin host is not connected")));
   windowServices.attach(services);
@@ -111,16 +145,23 @@ async function start(window: SlotWindow): Promise<PluginRuntime | null> {
         },
       })
     : null;
-  let clients: ClientEntry[] = [];
   const sync = () => {
-    void loader.sync(clients.filter((entry) => entry.window === window));
+    const selected = clientFilter ? clientFilter(clients, dormant) : clients.filter((entry) => entry.window === window);
+    void loader.sync(selected);
+    dormantPlaceholders?.sync(dormant, clients, loader.status());
   };
-  connection = connectHost<{ clients?: ClientEntry[]; services?: ServiceEntry[]; plugins?: WaitingPluginInput[]; locale?: string }>({
+  const setFilter = (next: ClientFilter | null) => {
+    clientFilter = next;
+    sync();
+  };
+  connection = connectHost<{ clients?: ClientEntry[]; dormantSlots?: DormantSlotEntry[]; services?: ServiceEntry[]; plugins?: WaitingPluginInput[]; locale?: string }>({
     resolve: target,
     window,
     onSnapshot: (snapshot, { fresh }) => {
       if (typeof snapshot.locale === "string") localeStore.set(snapshot.locale);
       clients = snapshot.clients ?? [];
+      dormant = snapshot.dormantSlots ?? [];
+      updateDormantSlots(dormant);
       services.update(snapshot.services ?? []);
       if (snapshot.plugins) {
         waitingMonitor?.update(snapshot.plugins);
@@ -143,19 +184,31 @@ async function start(window: SlotWindow): Promise<PluginRuntime | null> {
         waitingMonitor?.update(data as WaitingPluginInput[]);
         updatePluginNames(data as PluginNameInput[]);
       }
+      if (name === "dormantSlots" && Array.isArray(data)) {
+        dormant = data as DormantSlotEntry[];
+        updateDormantSlots(dormant);
+        sync();
+        return;
+      }
       if (name !== "clients") return;
       clients = data as ClientEntry[];
       sync();
     },
   });
-  return { registry, loader, connection };
+  return { registry, loader, connection, wake, setFilter };
 }
 
-export function pluginRuntime(window: SlotWindow): Promise<PluginRuntime | null> {
+export function pluginRuntime(window: SlotWindow, options?: PluginRuntimeOptions): Promise<PluginRuntime | null> {
   let runtime = runtimes.get(window);
   if (!runtime) {
-    runtime = start(window).catch(() => null);
+    runtime = start(window, options).catch(() => null);
     runtimes.set(window, runtime);
+  } else if (options?.filter !== undefined) {
+    void runtime.then((resolved) => resolved?.setFilter(options.filter ?? null));
   }
   return runtime;
+}
+
+export function desktopPluginRuntime(filter: ClientFilter = () => []): Promise<PluginRuntime | null> {
+  return pluginRuntime("desktop", { filter });
 }

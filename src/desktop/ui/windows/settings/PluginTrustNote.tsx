@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { setPluginTrusted } from "../../features/plugin-kernel/api";
 import { useErrorText, useTranslation } from "../../i18n";
-import type { InstalledEntry } from "./pluginEntries";
+import type { InstalledEntry, PluginTrust } from "./pluginEntries";
 
-export function PluginTrustNote({ entry, stale }: { entry: InstalledEntry; stale: boolean }) {
+export function PluginTrustNote({ entry, trust, stale }: { entry: InstalledEntry; trust: PluginTrust; stale: boolean }) {
   const text = useTranslation().settings.pluginHost.page.detail.trust;
   const errorText = useErrorText();
-  const restricted = entry.plugin.tier === "restricted";
+  const restricted = trust === "restricted";
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

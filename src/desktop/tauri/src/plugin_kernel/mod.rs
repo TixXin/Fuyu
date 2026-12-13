@@ -13,6 +13,7 @@ mod containment;
 #[cfg(debug_assertions)]
 pub(crate) mod diagnostics;
 pub(crate) mod host_log;
+pub(crate) mod host_service_call;
 pub(crate) mod keybindings;
 pub(crate) mod market_link;
 pub(crate) mod mcp_tools;
@@ -21,6 +22,7 @@ pub(crate) mod mobile_surface;
 pub(crate) mod mobile_surface_grants;
 pub(crate) mod node_import;
 mod node_status;
+pub(crate) mod notice_services;
 pub(crate) mod notifications;
 #[cfg(windows)]
 mod notifications_toast;
@@ -32,11 +34,13 @@ mod plugin_windows_driver;
 pub(crate) mod pointer_grants;
 pub(crate) mod pointer_monitor;
 pub(crate) mod protocol;
+pub(crate) mod isolated;
 pub(crate) mod restricted;
 mod safe_mode;
 pub(crate) mod secrets;
 pub(crate) mod selection;
 pub(crate) mod selection_grants;
+pub(crate) mod sound_service;
 pub(crate) mod system_control;
 pub(crate) mod system_control_grants;
 mod system_control_power;
@@ -45,6 +49,7 @@ mod tray_cards;
 mod v2_builtins;
 pub(crate) mod v2_migration;
 mod v2_third_party;
+pub(crate) mod view_ir;
 mod windows_manage;
 pub(crate) mod windows_manage_layout;
 pub(crate) mod worker;
@@ -67,40 +72,10 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 static SUPERVISOR: OnceLock<(Mutex<Option<Arc<Supervisor>>>, Condvar)> = OnceLock::new();
 static PLUGINS_DIR: OnceLock<PathBuf> = OnceLock::new();
 static TRACKER: OnceLock<Mutex<safe_mode::Tracker>> = OnceLock::new();
-static LOCALE: OnceLock<Mutex<String>> = OnceLock::new();
 static STOPPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn normalize_locale(value: &str) -> &'static str {
-    let trimmed = value.trim().trim_matches('"');
-    if trimmed.to_ascii_lowercase().starts_with("en") {
-        "en"
-    } else {
-        "zh-CN"
-    }
-}
-
-fn read_saved_locale(home: &std::path::Path) -> &'static str {
-    let path = home.join(crate::settings_file::FILE_NAME);
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return "zh-CN";
-    };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return "zh-CN";
-    };
-    value
-        .get("keys")
-        .and_then(|keys| keys.get("fuyu-locale"))
-        .and_then(serde_json::Value::as_str)
-        .map(normalize_locale)
-        .unwrap_or("zh-CN")
-}
-
-fn locale_slot() -> &'static Mutex<String> {
-    LOCALE.get_or_init(|| Mutex::new("zh-CN".into()))
-}
-
 fn current_locale() -> String {
-    locale_slot().lock().unwrap_or_else(PoisonError::into_inner).clone()
+    crate::kernel::locale().code().to_owned()
 }
 
 fn supervisor_gate() -> &'static (Mutex<Option<Arc<Supervisor>>>, Condvar) {
@@ -357,6 +332,9 @@ fn track(event: &Event) {
             let _ = std::thread::Builder::new().name("plugin-host-proxy".into()).spawn(move || resend_proxy(generation));
             let _ = std::thread::Builder::new().name("plugin-host-locale".into()).spawn(move || resend_locale(generation));
             let _ = std::thread::Builder::new().name("plugin-host-power".into()).spawn(move || resend_power(generation));
+            if let Some(app) = APP.get() {
+                crate::tray_menu::commands::sync_from_host(app);
+            }
             let _ = std::thread::Builder::new().name("plugin-host-healthy".into()).spawn(move || {
                 std::thread::sleep(safe_mode::HEALTHY_AFTER);
                 if let Some(mut tracker) = tracker() {
@@ -484,14 +462,12 @@ fn resend_locale(generation: u32) {
     }
 }
 
-pub(crate) fn set_locale(locale: &str) {
-    let normalized = normalize_locale(locale).to_owned();
-    *locale_slot().lock().unwrap_or_else(PoisonError::into_inner) = normalized.clone();
-    let payload = serde_json::json!({ "locale": normalized });
+pub(crate) fn notify_locale_changed() {
     let _ = std::thread::Builder::new().name("plugin-host-locale-update".into()).spawn(move || {
         let Some(supervisor) = supervisor().filter(|supervisor| ready_generation(supervisor).is_some()) else {
             return;
         };
+        let payload = serde_json::json!({ "locale": current_locale() });
         if let Err(error) = supervisor.call("locale", payload, BISECT_TIMEOUT) {
             eprintln!("[plugins-v3] could not update locale setting in the plugin host: {error}");
         }
@@ -517,7 +493,8 @@ pub(crate) fn notify_power_changed() {
                 eprintln!("[plugins-v3] could not update power policy in the plugin host: {error}");
             }
         }
-        restricted::notify_power(payload);
+        restricted::notify_power(payload.clone());
+        isolated::notify_power(payload);
     });
 }
 
@@ -553,11 +530,14 @@ fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, de
             }
         }
     };
-    restricted::configure(restricted::Launch { node: node.path.clone(), version: node.version, dir: dir.clone(), files: files.clone(), env: host_env(cfg!(windows), std::env::var(THREADPOOL).ok().as_deref()) });
+    let launch = restricted::Launch { node: node.path.clone(), version: node.version, dir: dir.clone(), files: files.clone(), env: host_env(cfg!(windows), std::env::var(THREADPOOL).ok().as_deref()) };
+    restricted::configure(launch.clone());
+    isolated::configure(launch);
     let log_home = home.clone();
     let supervisor = Supervisor::start_serving(spec_for(node.path, dir, files, origins, development, node.version.has_permission_audit()), containment::shared(), Timing::default(), Some(serve), move |event| {
         protocol::observe(&event);
         restricted::observe(&event);
+        isolated::observe(&event);
         if matches!(event, Event::State(HostState::Starting { .. } | HostState::Down { .. } | HostState::Stopped)) {
             cleanup_host_resources();
             system_context::stop();
@@ -599,7 +579,6 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     }
     let _ = node_status::gate();
     let home = crate::home_dir::fuyu_home(tauri::Manager::path(app)).map_err(|error| error.to_string())?;
-    *locale_slot().lock().unwrap_or_else(PoisonError::into_inner) = read_saved_locale(&home).to_owned();
     let dir = plugins_dir(app)?;
     let _ = PLUGINS_DIR.set(dir.clone());
     let _ = supervisor_gate();
@@ -784,6 +763,7 @@ pub(crate) fn shutdown() {
         condvar.notify_all();
     }
     restricted::stop();
+    isolated::stop();
     let supervisor = supervisor_slot().and_then(|slot| slot.lock().ok()?.take());
     if let Some(supervisor) = supervisor {
         supervisor.stop();

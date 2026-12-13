@@ -2,12 +2,11 @@ import { isTauri } from "@tauri-apps/api/core";
 import { calendarV1, type CalendarEvents } from "@fuyu/plugin-services";
 import { isNativeError, type NativeError } from "../../i18n/nativeError";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { refreshScheduler } from "../../lib/refresh-scheduler/scheduler";
 import { windowServices } from "../plugin-kernel/services";
-import { getCalendarEvents, type CalendarEvent, type CalendarSnapshot } from "./api";
+import { getCalendarEvents, listenCalendarEventsUpdated, type CalendarEvent, type CalendarSnapshot } from "./api";
 import { DEFAULT_CALENDAR_PREFS, prepareCalendarEvents, type CalendarPrefs } from "./calendarPrefs";
 import { subscribeCalendarSources } from "./plugin/services";
-import { CALENDAR_REFRESH_KEY, CALENDAR_REFRESH_SPEC } from "./storage";
+import { CALENDAR_REFRESH_KEY } from "./storage";
 import { nextChangeAt, upcomingMeeting, type UpcomingMeeting } from "./upcoming";
 
 const calendar = windowServices.get(calendarV1);
@@ -83,7 +82,6 @@ export function useCalendar(
         const nativeSnapshot = await getCalendarEvents(false).catch(() => null);
         if (nativeSnapshot?.health) health = nativeSnapshot.health;
       }
-      refreshScheduler.markRan(CALENDAR_REFRESH_SPEC.id);
       setSnapshot(health ? { ...base, health } : base);
       setFailure(null);
       setNow(Date.now());
@@ -99,13 +97,17 @@ export function useCalendar(
       setFailure(null);
       return;
     }
-    const offTimer = refreshScheduler.register(
-      CALENDAR_REFRESH_SPEC,
-      () => {
-        void load(false);
-      },
-      { runImmediately: true },
-    );
+    void load(false);
+    let disposed = false;
+    let stopUpdated: (() => void) | null = null;
+    if (isTauri()) {
+      void listenCalendarEventsUpdated(() => void load(false))
+        .then((unlisten) => {
+          if (disposed) unlisten();
+          else stopUpdated = unlisten;
+        })
+        .catch((error: unknown) => console.error("Failed to listen for calendar updates", error));
+    }
     const offChanged = calendar.on("changed", () => void load(false));
     const offSources = subscribeCalendarSources(() => void load(false));
     const offWatch = windowServices.watch(() => void load(false));
@@ -114,7 +116,8 @@ export function useCalendar(
     };
     window.addEventListener("storage", onStorage);
     return () => {
-      offTimer();
+      disposed = true;
+      stopUpdated?.();
       void offChanged();
       offSources();
       offWatch();

@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 pub(crate) const PLUGIN_MARKET_INSTALL_EVENT: &str = "plugin-market-install-requested";
 pub(super) const SCHEME: &str = "fuyu";
@@ -113,18 +113,7 @@ pub(crate) fn open(app: &AppHandle, plugin_name: String, cold_start: bool) {
 }
 
 pub(crate) fn reveal_settings(app: &AppHandle, section: &str, event: &str) {
-    let _ = crate::island::show_island(app);
-    let focus_script = format!(r#"localStorage.setItem("fuyu-settings-focus", JSON.stringify({{ section: "{section}", requestedAt: Date.now() }}))"#);
-    if let Some(settings) = app.get_webview_window(crate::settings_window::WINDOW_LABEL) {
-        crate::webview_memory::wake_window(&settings);
-        let _ = settings.eval(&focus_script);
-    } else if let Ok(window) = crate::island::main_window(app) {
-        crate::webview_memory::wake_window(&window);
-        if let Err(error) = window.eval(&focus_script) {
-            eprintln!("failed to ask settings for the {section} page: {error}");
-        }
-    }
-    if let Err(error) = crate::settings_window::open(app) {
+    if let Err(error) = crate::settings_window::open_section(app, section) {
         eprintln!("could not open settings window for the {section} page: {error}");
         return;
     }

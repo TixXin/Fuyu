@@ -25,9 +25,10 @@ export function uriCovers(condition, path) {
 }
 
 export class Activation {
-  constructor({ timeoutMs = ACTIVATE_TIMEOUT_MS, now = Date.now } = {}) {
+  constructor({ timeoutMs = ACTIVATE_TIMEOUT_MS, now = Date.now, externalState = null } = {}) {
     this.timeoutMs = timeoutMs;
     this.now = now;
+    this.externalState = externalState;
     this.ctx = null;
     this.activated = new Map();
     this.timers = new Map();
@@ -195,6 +196,11 @@ export class Activation {
     return new Promise((resolve) => {
       const check = () => {
         const entry = this.entryOf(id);
+        if (this.externalState) {
+          const ext = this.externalState(id, entry);
+          if (ext === "running") return resolve(true);
+          if (ext === "failed") return resolve(false);
+        }
         const state = entry?.innerFiber?.state ?? entry?.outerFiber?.state;
         if (state === RUNNING) return resolve(true);
         if (!entry || state === FAILED || entry[IMPORT_ERROR] || this.now() >= deadline) return resolve(false);

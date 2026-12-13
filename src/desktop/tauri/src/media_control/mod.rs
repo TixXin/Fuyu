@@ -37,6 +37,17 @@ pub(crate) fn init(app: &tauri::AppHandle) {
     background::register(app);
 }
 
+pub(crate) fn pause_if_playing() {
+    if !is_enabled() {
+        return;
+    }
+    if let Ok(state) = service::get_state(None) {
+        if state.available && state.playback_status == "playing" {
+            let _ = service::run_command(service::MediaCommand::PlayPause, None);
+        }
+    }
+}
+
 fn switched_on() -> Result<(), String> {
     if is_enabled() {
         Ok(())

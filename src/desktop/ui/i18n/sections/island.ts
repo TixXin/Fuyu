@@ -93,12 +93,18 @@ export type IslandText = {
     menuLabel: string;
     pickTitle: (count: number) => string;
     pickBody: (name: string, count: number) => string;
+    saveToShelf: string;
     noHandlerTitle: string;
     noHandlerBody: (count: number) => string;
     unreadableTitle: string;
     unreadableBody: string;
     failedTitle: (handler: string) => string;
     failedBody: (reason: string) => string;
+    dropTextTitle: string;
+    dropUrlTitle: string;
+    dropImageTitle: string;
+    dropOpenTextActions: string;
+    dropOpenAsk: string;
   };
   layoutEditor: string;
   firstHint: {
@@ -231,14 +237,20 @@ export const zhCN: IslandText = {
   },
   shellOpen: {
     menuLabel: "用浮屿处理…",
-    pickTitle: (count) => (count === 1 ? "用哪个插件处理这个文件？" : `用哪个插件处理这 ${count} 个文件？`),
-    pickBody: (name, count) => (count === 1 ? name : `${name} 等 ${count} 个文件`),
+    pickTitle: (count) => (count === 1 ? "用哪个插件处理这个项目？" : `用哪个插件处理这 ${count} 个项目？`),
+    pickBody: (name, count) => (count === 1 ? name : `${name} 等 ${count} 个项目`),
+    saveToShelf: "存入文件中转",
     noHandlerTitle: "没有插件能处理这些文件",
     noHandlerBody: (count) => (count === 1 ? "已启用的插件里没有声明处理这种文件。" : `这 ${count} 个文件的类型，已启用的插件都没有声明处理。`),
-    unreadableTitle: "无法读取选中的文件",
-    unreadableBody: "文件已被移走、是文件夹，或是程序和脚本这类浮屿不会交给插件的类型。",
+    unreadableTitle: "无法读取选中的项目",
+    unreadableBody: "项目已被移走，或是程序和脚本这类浮屿不会交给插件的类型。",
     failedTitle: (handler) => `${handler} 没有处理成功`,
     failedBody: (reason) => reason,
+    dropTextTitle: "拖入了一段文本",
+    dropUrlTitle: "拖入了一个链接",
+    dropImageTitle: "拖入了一张图片",
+    dropOpenTextActions: "文本动作 / 翻译",
+    dropOpenAsk: "快问 AI",
   },
   layoutEditor: "布局编辑",
   firstHint: {
@@ -382,14 +394,20 @@ export const en: IslandText = {
   },
   shellOpen: {
     menuLabel: "Handle with Fuyu…",
-    pickTitle: (count) => (count === 1 ? "Which plugin should handle this file?" : `Which plugin should handle these ${count} files?`),
+    pickTitle: (count) => (count === 1 ? "Which plugin should handle this item?" : `Which plugin should handle these ${count} items?`),
     pickBody: (name, count) => (count === 1 ? name : `${name} and ${count - 1} more`),
+    saveToShelf: "Save to File Shelf",
     noHandlerTitle: "No plugin can handle these files",
     noHandlerBody: (count) => (count === 1 ? "None of the enabled plugins handles this kind of file." : `None of the enabled plugins handles these ${count} kinds of file.`),
-    unreadableTitle: "Could not read the selected files",
-    unreadableBody: "The files were moved, are folders, or are programs and scripts, which Fuyu never hands to plugins.",
+    unreadableTitle: "Could not read the selected items",
+    unreadableBody: "The items were moved, or are programs and scripts, which Fuyu never hands to plugins.",
     failedTitle: (handler) => `${handler} did not finish`,
     failedBody: (reason) => reason,
+    dropTextTitle: "Text dropped on the island",
+    dropUrlTitle: "Link dropped on the island",
+    dropImageTitle: "Image dropped on the island",
+    dropOpenTextActions: "Text actions / Translate",
+    dropOpenAsk: "Quick Ask",
   },
   layoutEditor: "Layout editor",
   firstHint: {

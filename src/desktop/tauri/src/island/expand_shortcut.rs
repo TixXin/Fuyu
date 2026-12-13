@@ -2,6 +2,8 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use tauri::{AppHandle, Emitter};
 
+use super::entry::Reveal;
+
 const SHORTCUT_EVENT: &str = "island-expand-shortcut";
 const SHORTCUT_STATUS_EVENT: &str = "island-expand-shortcut-status";
 
@@ -22,10 +24,12 @@ pub(super) fn pressed() {
         return;
     };
     let expanded = matches!(super::read_window_state().mode, super::state::IslandMode::Expanded);
-    if should_prepare_to_open(super::user_hidden(), super::layer::behind(app), expanded) {
-        super::prepare_for_shortcut(app);
-    }
-    let _ = app.emit_to(super::WINDOW_LABEL, SHORTCUT_EVENT, ());
+    let reveal = if should_prepare_to_open(super::user_hidden(), super::layer::behind(app), expanded) {
+        Reveal::Prepare
+    } else {
+        Reveal::AsIs
+    };
+    let _ = super::entry::open(app, reveal, SHORTCUT_EVENT, ());
 }
 
 pub(super) fn report(problem: Option<&'static str>) {
@@ -38,19 +42,14 @@ pub(super) fn report(problem: Option<&'static str>) {
     }
 }
 
-fn shortcut_of(shortcut: Option<String>) -> Option<String> {
-    shortcut.map(|shortcut| shortcut.trim().to_owned()).filter(|shortcut| !shortcut.is_empty())
-}
-
 #[cfg(windows)]
 pub(crate) fn coexist_refresh() {
     super::expand_hotkey::refresh_later();
 }
 
-#[tauri::command]
-pub fn set_island_expand_shortcut(app: AppHandle, shortcut: Option<String>) -> Result<(), String> {
-    let _ = APP.set(app);
-    super::expand_hotkey::configure(shortcut_of(shortcut))
+pub(super) fn set_shortcut(app: &AppHandle, shortcut: Option<String>) -> Result<(), String> {
+    let _ = APP.set(app.clone());
+    super::expand_hotkey::configure(shortcut)
 }
 
 #[tauri::command]
@@ -61,13 +60,6 @@ pub fn get_island_expand_shortcut_problem() -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_blank_shortcut_switches_the_expand_toggle_off() {
-        assert_eq!(shortcut_of(None), None);
-        assert_eq!(shortcut_of(Some("   ".into())), None);
-        assert_eq!(shortcut_of(Some(" Ctrl+Alt+Space ".into())).as_deref(), Some("Ctrl+Alt+Space"));
-    }
 
     #[test]
     fn only_a_visible_front_expanded_island_skips_focus_preparation() {

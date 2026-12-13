@@ -5,6 +5,7 @@ import type { HoverHapticStrength, IslandCornerShape, IslandMonitor, TuckStyle }
 import type { IslandPosition } from "./storage";
 import type { IslandMode, NativeGlassState } from "./types";
 import { ISLAND_GLASS_STATUS_EVENT, ISLAND_GLASS_STATUS_REQUEST_EVENT, type GlassFallbackReason, type IslandGlassStatus } from "./glassStatus";
+import { listenIslandEntry } from "../../lib/island-entry/api.ts";
 
 export const TOP_ATTACHMENT_CHANGED_EVENT = "island-top-attachment-changed";
 export const getIslandTopAttachment = (): Promise<boolean> => invoke<boolean>("get_island_top_attachment");
@@ -366,7 +367,7 @@ export function listenIslandDragEdgeHint(handler: (hint: DragEdgeHint | null) =>
 export const TRAY_MENU_OPEN_PAGE_EVENT = "tray-menu-open-page";
 
 export function listenTrayMenuOpenPage(handler: (page: string) => void) {
-  return listen<string>(TRAY_MENU_OPEN_PAGE_EVENT, ({ payload }) => handler(payload));
+  return listenIslandEntry<string>(TRAY_MENU_OPEN_PAGE_EVENT, handler);
 }
 
 export type IslandMenuAction = { action: "toggle" | "arrange" | "resize" | "command"; id: string | null };
@@ -383,10 +384,7 @@ export function setTrayMenuCommands(commands: { id: string; name: string }[]) {
   return invoke("tray_menu_set_commands", { commands });
 }
 
-export function listenTrayMenuCommand(handler: (id: string) => void) {
-  return listen<string>("tray-menu-command", ({ payload }) => handler(payload));
-}
 
 export function listenIslandMenuAction(handler: (payload: IslandMenuAction) => void) {
-  return listen<IslandMenuAction>("island-menu-action", ({ payload }) => handler(payload));
+  return listenIslandEntry<IslandMenuAction>("island-menu-action", handler);
 }

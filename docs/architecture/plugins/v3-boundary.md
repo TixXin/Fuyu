@@ -40,7 +40,12 @@
 | `status` | 无 | 每个插件的状态，格式见下面「插件状态」 |
 | `stop` | 无 | `true`，然后停掉所有插件（每个清理都执行）再退出 |
 | `bisect` | `{ off: [插件 id…] }` | `{ off, unknown }`：整份换掉二分排查的停用名单（见下面「二分排查」），`unknown` 是名单里现在没有对应插件的 id。名单里有不是第三方的插件时报 `not-third-party`（`data` 是 `{ refused: [{ id, kind }] }`，`kind` 是 `essential`、`builtin` 或 `internal`），什么都不改；`off` 不是非空字符串的数组时报 `bad-params`；宿主还没加载完插件时报 `not-ready`。2026-11-15 起，E36.3.10 |
-| `peer.issue` | 无 | `{ port, token }`：给受限宿主用的一次性令牌和主宿主窗口端口（2026-12-03 起，E88.3.3；带 `--tier main` 的主宿主在 `ready` 里多报 `restricted`，名单变了发通知 `restricted`：`{ plugins: [插件 id…] }`，Rust 据此启停受限宿主）。只有带 `--tier main` 启动的主宿主回答，否则报 `forbidden`；再要一次会作废上一个令牌并断开已连着的受限宿主 |
+| `peer.issue` | `{ plugin?: string, transport?: "ws" \| "rpc" }` 或无 | `{ port, proxyPort, token, plugin? }`：给受限宿主用的一次性令牌、主宿主窗口端口和本机受控网络网关端口（2026-12-03 起，E88.3.3；2026-12-13 起 E122.16 支持按单个受限插件 `plugin` 签发独立绑定令牌，且受限进程完全移除 `--allow-net`，改经 `--peer-rpc` 标准输入输出由 Rust 转发 `peer.rpc` / `peer.net` / `peer.push`，所有外发网络请求统一由主宿主的 `ControlledNetGateway` 按 `fuyu.network` 做域名级默认拒绝拦截；不传 `plugin` 时兼容测试全受限作用域）。带 `--tier main` 的主宿主在 `ready` 里多报 `restricted` 和 `proxyPort`，名单变了发通知 `restricted`：`{ plugins: [插件 id…] }`，Rust 据此按插件启停受限进程。只有带 `--tier main` 启动的主宿主回答，否则报 `forbidden`；对同一作用域再要一次会作废该作用域的上一个令牌并断开对应连接 |
+| `peer.rpc` / `peer.net` | `{ token, ... }` | Rust 代零 `--allow-net` 受限子进程向主宿主转发的受限调用（`peer.state`、`peer.result`、`service.call`、`service.on`、`service.off`）与受控出站 HTTP/HTTPS 请求；主宿主核验 `token` 绑定的受限插件身份并在 `ControlledNetGateway` 中逐跳校验 `fuyu.network` 规则 |
+| `peer.down` | `{ plugin?: string, reason: string }` | `true`：Rust 向主宿主报告某个受限进程（或整组受限宿主）启动/运行失败原因，主宿主在下次重连就绪前仅将对应受限插件标为 `failed` |
+| `isolated.issue` | `{ plugin: string }` | `{ port, proxyPort, token, plugin }`：给声明了 `fuyu.isolation: "process"` 的第三方插件签发单插件绑定令牌（2026-12-13 起，E122.16）。主宿主在 `ready` 里多报 `isolated`，运行中按需唤醒或卸载变化时发通知 `isolated`：`{ plugins: [插件 id…] }`，Rust 的 `plugin_kernel/isolated.rs` 据此按需启停 `--tier process --plugin <id> --peer-rpc --max-old-space-size=192` 独立子进程 |
+| `isolated.rpc` / `isolated.net` | `{ token, ... }` | Rust 代 `isolation: "process"` 独立子进程向主宿主转发服务/状态/命令调用（`isolated.hello`、`isolated.state`、`isolated.result`、`isolated.provide`、`service.call`、`rpc.call` 等）与经 `ControlledNetGateway` 校验 `fuyu.network` 的出站网络请求 |
+| `isolated.down` | `{ plugin: string, kind: "hang" \| "oom" \| "crash", reason: string }` | `true`：Rust 监测到某个 `isolation: "process"` 子进程心跳卡死、堆超限或异常退出后通知主宿主，主宿主仅将该插件标为 `auto-disabled`（`paused-hang` / `paused-oom`）并向用户推送一次隔离停用提示，不重启主宿主 |
 
 宿主回答的错误码：JSON-RPC 自己的是数字（`-32601` 没有这个方法，`-32000` 其余），宿主自己抛的 `RpcError` 原样带字符串码（上面的 `not-third-party` 这些）。
 
@@ -133,9 +138,12 @@ Rust 怎么跑：
 | `clients` | 它登记的界面文件数 | 准 |
 | `errors` | 这次宿主运行以来记到它名下的错误数：监听器、受管定时器、`apply` 里抛出的，以及按调用栈归到它的未捕获异常和没人接的 Promise 拒绝 | 归不到插件的不算 |
 
-### 反复出错自动停用
+### 反复出错与故障域自动停用
 
-同一个插件 **60 秒内出错 5 次**（`src/host/gate.mjs` 的 `FAULT_LIMIT`），宿主就停用它：撤掉它的全部副作用，状态变成 `auto-disabled`，`reason` 写明次数和最后一个错误。
+主宿主（`--tier main`）按三域隔离执行插件宿主代码（2026-12-13 起，E122.16）：内置与核心模块跑在主宿主核心域；常规市场/已信任第三方插件跑在惰性有界 `worker_threads` 故障池（`WorkerPoolHub`，默认上限 4 个线程、单线程 V8 老生代 `48 MB` / 新生代 `4 MB` 配额、`SharedArrayBuffer` 活跃插件索引归因与事件循环心跳看门狗；纯界面或休眠插件占 `0` 个线程）；声明 `fuyu.isolation: "process"` 的重型第三方插件按需跑在独立子进程；手动安装且未信任的插件跑在按插件独立 `--permission`（仅开放本插件包只读与本插件 `data/<id>` 读写，零 `--allow-net`）的受限子进程。
+
+- **同步死循环与堆内存超限隔离**：第三方插件在 Worker 故障池或 `isolation: "process"` 子进程中阻塞事件循环超时（`blocked.by: "hang"`，诊断码 `paused-hang`）或超出 V8 堆配额（`blocked.by: "oom"`，诊断码 `paused-oom`）时，仅终止该故障线程/子进程并将归因插件标为 `auto-disabled`，自动归还其通过 `fuyu.replaces` 接管的内置服务，将同线程无辜插件自动迁移到新 Worker 恢复运行，并经 `reminders.push` / 岛通知向用户提示一次（同一运行周期去重），主宿主与内置功能全程不断联、不重启。
+- **反复异常停用**：同一个插件 **60 秒内出错 5 次**（`src/host/gate.mjs` 的 `FAULT_LIMIT`），宿主就停用它：撤掉它的全部副作用，状态变成 `auto-disabled`，`reason` 写明次数和最后一个错误。
 
 - **只在这次运行里有效**：不写回 `plugins.yml`（用的是加载器条目上的内存里的拦截，不是条目的 `disabled`），配置文件被改了重读也不会把它放出来；宿主重启（包括 Rust 因崩溃重启它）后照常加载。
 - 依赖它提供的服务的插件跟着回到 `waiting`。

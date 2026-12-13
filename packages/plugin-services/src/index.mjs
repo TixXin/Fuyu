@@ -1,7 +1,15 @@
 import { accountsV1, REFRESH_BEFORE_SECONDS, SIGN_IN_TIMEOUT_SECONDS } from "./services/accounts.mjs";
 import { actionsV1 } from "./services/actions.mjs";
 import { agentsV1 } from "./services/agents.mjs";
-import { appearanceV1, JELLYFISH_STYLES } from "./services/appearance.mjs";
+import {
+  APPEARANCE_MODES,
+  appearanceV1,
+  ISLAND_FORMS,
+  JELLYFISH_STYLES,
+  MASCOT_MOODS,
+  RESOLVED_THEMES,
+  THEME_MODES,
+} from "./services/appearance.mjs";
 import { agentsControlV1 } from "./services/agentsControl.mjs";
 import { agentsTranscriptV1 } from "./services/agentsTranscript.mjs";
 import { aiV1 } from "./services/ai.mjs";
@@ -15,6 +23,7 @@ import { commandsV1 } from "./services/commands.mjs";
 import { COMPUTER_CONTROL_ACTIONS, COMPUTER_CONTROL_ERROR_CODES, computerControlV1 } from "./services/computerControl.mjs";
 import { DRAG_MAX_PATHS, dragV1 } from "./services/drag.mjs";
 import { INPUT_KEYS, INPUT_MAX_TEXT, INPUT_MODIFIERS, inputV1 } from "./services/input.mjs";
+import { INTENTS_MAX_INLINE_BYTES, INTENTS_MAX_PATHS, SEMANTIC_PAYLOAD_TYPES, intentsV1 } from "./services/intents.mjs";
 import {
   ISLAND_SURFACE_ACTION_ICONS,
   ISLAND_SURFACE_DEBOUNCE_MS,
@@ -56,6 +65,7 @@ import { searchV1 } from "./services/search.mjs";
 import { SYSTEM_CONTROL_SCOPES, SYSTEM_CONTROL_WRITE_METHODS, SYSTEM_POWER_ACTIONS, systemControlV1 } from "./services/systemControl.mjs";
 import { IDLE_AFTER_SECONDS, SYSTEM_CONTEXT_EVENTS, systemContextV1 } from "./services/systemContext.mjs";
 import { secretsV1 } from "./services/secrets.mjs";
+import { SOUND_EVENTS, SOUND_MIN_INTERVAL_MS, soundV1 } from "./services/sound.mjs";
 import { textActionsV1 } from "./services/textActions.mjs";
 import { timersV1 } from "./services/timers.mjs";
 import { todosV1 } from "./services/todos.mjs";
@@ -75,7 +85,12 @@ export {
   agentsTranscriptV1,
   aiV1,
   appearanceV1,
+  APPEARANCE_MODES,
+  ISLAND_FORMS,
   JELLYFISH_STYLES,
+  MASCOT_MOODS,
+  RESOLVED_THEMES,
+  THEME_MODES,
   approvalsV1,
   askV1,
   calendarV1,
@@ -93,6 +108,10 @@ export {
   dragV1,
   DRAG_MAX_PATHS,
   inputV1,
+  intentsV1,
+  INTENTS_MAX_INLINE_BYTES,
+  INTENTS_MAX_PATHS,
+  SEMANTIC_PAYLOAD_TYPES,
   islandSurfaceV1,
   ISLAND_SURFACE_ACTION_ICONS,
   ISLAND_SURFACE_DEBOUNCE_MS,
@@ -139,6 +158,9 @@ export {
   screenshotActionsV1,
   searchV1,
   secretsV1,
+  soundV1,
+  SOUND_EVENTS,
+  SOUND_MIN_INTERVAL_MS,
   systemControlV1,
   SYSTEM_CONTROL_SCOPES,
   SYSTEM_CONTROL_WRITE_METHODS,
@@ -187,6 +209,7 @@ export const SERVICES = Object.freeze([
   fuyuWeatherV1.name,
   fuyuWorldClockV1.name,
   inputV1.name,
+  intentsV1.name,
   islandSurfaceV1.name,
   lyricsV1.name,
   mcpClientV1.name,
@@ -203,6 +226,7 @@ export const SERVICES = Object.freeze([
   screenshotActionsV1.name,
   searchV1.name,
   secretsV1.name,
+  soundV1.name,
   systemControlV1.name,
   systemContextV1.name,
   textActionsV1.name,

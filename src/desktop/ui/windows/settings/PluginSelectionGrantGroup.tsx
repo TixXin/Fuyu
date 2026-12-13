@@ -113,12 +113,11 @@ export function PluginSelectionGrantGroup({ plugin, title }: { plugin: PluginSta
         </div>
       </div>
 
-      <div className="plugin-panel__subhead">
-        <h5 className="plugin-panel__subheading">{copy.auditHeading}</h5>
-      </div>
-      {audit.length === 0 ? (
-        <p className="plugin-panel__schema-desc">{copy.auditEmpty}</p>
-      ) : (
+      {audit.length > 0 ? (
+        <>
+        <div className="plugin-panel__subhead">
+          <h5 className="plugin-panel__subheading">{copy.auditHeading}</h5>
+        </div>
         <ul className="plugin-panel__audit-list">
           {audit.map((entry, idx) => (
             <li key={`${entry.at}-${idx}`} className="plugin-panel__schema-desc">
@@ -126,7 +125,8 @@ export function PluginSelectionGrantGroup({ plugin, title }: { plugin: PluginSta
             </li>
           ))}
         </ul>
-      )}
+        </>
+      ) : null}
 
       {confirming
         ? createPortal(

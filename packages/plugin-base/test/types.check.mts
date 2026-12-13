@@ -188,6 +188,19 @@ declare const winCtx2: WinCtxFromUi;
 
 const hostDir: string = hostCtx.dataDir;
 const hostOpen: Promise<void> = hostCtx2.island.open();
+const stopSuspend: () => Promise<void> = hostCtx.lifecycle.onSuspend(({ reason, idleMinutes }) => (reason === "idle" ? { idleMinutes } : undefined));
+const stopResume: () => Promise<void> = hostCtx.lifecycle.onResume<{ idleMinutes: number }>((saved, info) => void [saved.idleMinutes, info.suspendedAt, info.resumedAt]);
+void [stopSuspend, stopResume];
+const extHandle = hostCtx.extensions.define<{ title: string }, { text: string }, { ok: boolean }>("alice.sinks/v1", {
+  allowHandoff: true,
+  service: "alice.notes/v1",
+  onChange: (entries) => entries.map((entry) => entry.data.title),
+});
+const extItems = extHandle.list();
+const extResult: Promise<{ ok: boolean }> = extHandle.invoke("obsidian", { text: "hi" });
+const extOff = hostCtx.extensions.contribute("alice.sinks/v1", { id: "obsidian", data: { title: "Obsidian" }, handler: () => ({ ok: true }) });
+const extSummaries = hostCtx.extensions.list();
+void [extItems, extResult, extOff, extSummaries];
 // @ts-expect-error HostContext forbids window-only slots
 void hostCtx.slots;
 // @ts-expect-error HostContext forbids window-only keys
@@ -245,6 +258,10 @@ void winCtx.dataDir;
 void winCtx.process;
 // @ts-expect-error WindowContext forbids host-only storage
 void winCtx.storage;
+// @ts-expect-error WindowContext forbids host-only lifecycle
+void winCtx.lifecycle;
+// @ts-expect-error WindowContext forbids host-only extensions
+void winCtx.extensions;
 // @ts-expect-error WindowContext services cannot provide
 void winCtx.services.provide;
 

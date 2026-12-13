@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -9,6 +9,7 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { actionsV1, clipboardActionsV1, commandsV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
+import { fingerprint } from "../../../src/desktop/ui/features/actions/host/mirror.mjs";
 import { ACTION_TIMEOUT_MS } from "../../../src/desktop/ui/features/actions/host/runner.mjs";
 import { secretKey } from "../../../src/desktop/ui/features/actions/host/secrets.mjs";
 
@@ -30,11 +31,12 @@ async function until(check, ms = 3000) {
   return check();
 }
 
-function fakeRust() {
+function fakeRust(extra = {}) {
   const toHost = new PassThrough();
   const fromHost = new PassThrough();
   const vault = new Map();
   const methods = {
+    ...extra,
     "pluginKernel.secretList": ({ plugin }) => ({ names: [...vault.keys()].filter((key) => key.startsWith(`${plugin}:`)).map((key) => key.slice(plugin.length + 1)) }),
     "pluginKernel.secretGet": ({ plugin, name }) => ({ value: vault.get(`${plugin}:${name}`) ?? null }),
     "pluginKernel.secretSet": ({ plugin, name, value }) => void vault.set(`${plugin}:${name}`, value) ?? {},
@@ -52,18 +54,18 @@ function fakeRust() {
   return { rpc: connect({ input: toHost, write: (text) => fromHost.write(text) }), vault };
 }
 
-async function open(files = {}) {
+async function open(files = {}, { prepare = () => undefined, methods = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "actions-host-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "plugins.yml"), "[]\n");
   const dataDir = join(dir, "data");
   const actionsDir = join(dataDir, "actions", "actions");
   if (Object.keys(files).length > 0) {
-    const { mkdirSync } = await import("node:fs");
     mkdirSync(actionsDir, { recursive: true });
     for (const [name, text] of Object.entries(files)) writeFileSync(join(actionsDir, name), text);
   }
-  const rust = fakeRust();
+  prepare(dataDir);
+  const rust = fakeRust(methods);
   const fetched = [];
   const fetchImpl = async (url, init) => {
     fetched.push({ url: String(url), headers: new Headers(init?.headers) });
@@ -107,6 +109,28 @@ const LOOKUP = {
   surfaces: ["clipboard"],
   steps: [{ type: "http", method: "GET", url: "https://api.example.com/q?s={{input|url}}", headers: { Authorization: "Bearer {{secret.token}}" } }],
 };
+
+test("an actions folder that cannot be read leaves the synced list alone, so other computers do not delete their actions", async () => {
+  const mirrored = JSON.stringify([{ id: SHOUT.id, doc: SHOUT }]);
+  const writes = [];
+  const { actions } = await open({}, {
+    prepare: (dataDir) => {
+      mkdirSync(join(dataDir, "actions"), { recursive: true });
+      writeFileSync(join(dataDir, "actions", "actions"), "a file where the folder should be");
+      writeFileSync(join(dataDir, "actions", "mirror-local.json"), JSON.stringify({ seen: { [SHOUT.id]: fingerprint(SHOUT) } }));
+    },
+    methods: {
+      "settings.readKey": () => ({ value: mirrored }),
+      "settings.writeKey": ({ after }) => {
+        writes.push(after);
+        return { value: after };
+      },
+    },
+  });
+  assert.deepEqual((await actions.list({})).actions, []);
+  await until(() => writes.length > 0, 1000);
+  assert.deepEqual(writes, [], "a list that could not be read is not a list of nothing");
+});
 
 test("saving checks the file first, writes it under the plugin's data folder and shows it in clipboard Ctrl+K and as a shortcut command", async () => {
   const { host, actions, clip, commands, actionsDir } = await open({ "bad.fuyu-action.json": "{ nope" });

@@ -11,7 +11,10 @@ use std::{
 use tauri::{AppHandle, Emitter};
 
 use super::routes::{ApiCall, ApiError};
-use crate::{island, todos};
+use crate::{
+    island::{self, entry},
+    todos,
+};
 
 pub(super) const REQUEST_EVENT: &str = "local-api-request";
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
@@ -42,6 +45,18 @@ fn pending() -> &'static Mutex<HashMap<u64, mpsc::Sender<BridgeResponse>>> {
     PENDING.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+fn island_open(open: bool) -> Result<(), ApiError> {
+    if open {
+        Ok(())
+    } else {
+        Err(ApiError::new(503, "The island is not open."))
+    }
+}
+
+pub(super) fn require_island(app: &AppHandle) -> Result<(), ApiError> {
+    island_open(entry::is_open(app))
+}
+
 pub(super) fn dispatch(app: &AppHandle, call: ApiCall) -> Result<Value, ApiError> {
     if call.method.starts_with("todos.") || call.method.starts_with("note.") {
         todos::wait_until_decided(TODOS_READY_TIMEOUT);
@@ -49,6 +64,7 @@ pub(super) fn dispatch(app: &AppHandle, call: ApiCall) -> Result<Value, ApiError
             return answer.map_err(|(status, message)| ApiError::new(status, message));
         }
     }
+    require_island(app)?;
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     let (sender, receiver) = mpsc::channel();
     pending()
@@ -94,4 +110,15 @@ fn forget(id: u64) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&id);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::island_open;
+
+    #[test]
+    fn without_an_island_the_answer_is_immediate_and_says_so() {
+        assert!(island_open(true).is_ok());
+        assert!(matches!(island_open(false), Err(error) if error.status == 503 && error.message == "The island is not open."));
+    }
 }

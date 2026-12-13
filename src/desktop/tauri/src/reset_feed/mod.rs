@@ -171,6 +171,10 @@ pub async fn get_official_reset_feed(app: AppHandle) -> Result<ResetFeedSnapshot
     Ok(persisted.snapshot)
 }
 
+pub(crate) async fn check_in_background(home: &std::path::Path) -> Result<ResetFeedCheckResult, String> {
+    check_in_home(home.to_path_buf(), false).await
+}
+
 #[tauri::command]
 pub async fn check_official_reset_feed(
     app: AppHandle,
@@ -178,6 +182,13 @@ pub async fn check_official_reset_feed(
 ) -> Result<ResetFeedCheckResult, String> {
     let manual = force.unwrap_or(false);
     let home = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?;
+    check_in_home(home, manual).await
+}
+
+async fn check_in_home(
+    home: std::path::PathBuf,
+    manual: bool,
+) -> Result<ResetFeedCheckResult, String> {
     let now_instant = Instant::now();
     let throttled = {
         let guard = runtime().lock().unwrap_or_else(PoisonError::into_inner);

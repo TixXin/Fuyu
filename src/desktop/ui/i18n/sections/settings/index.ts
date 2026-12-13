@@ -6,6 +6,7 @@ import type { SettingsChangedText } from "./changed";
 import type { SettingsMessageSourcesText } from "./messageSources";
 import type { SettingsIntegrationHealthText } from "./integrationHealth";
 import type { SettingsCollapsedItemsText } from "./collapsedItems";
+import type { SettingsCollapsedGesturesText } from "./collapsedGestures";
 import type { SettingsIslandPagesText } from "./islandPages";
 import type { SettingsThemeMarketText } from "./themeMarket";
 import type { SettingsResetAppearanceText } from "./resetAppearance";
@@ -64,6 +65,7 @@ import * as changed from "./changed.ts";
 import * as messageSources from "./messageSources.ts";
 import * as integrationHealth from "./integrationHealth.ts";
 import * as collapsedItems from "./collapsedItems.ts";
+import * as collapsedGestures from "./collapsedGestures.ts";
 import * as islandPages from "./islandPages.ts";
 import * as themeMarket from "./themeMarket.ts";
 import * as resetAppearance from "./resetAppearance.ts";
@@ -119,6 +121,7 @@ export type SettingsText = {
   messageSources: SettingsMessageSourcesText;
   integrationHealth: SettingsIntegrationHealthText;
   collapsedItems: SettingsCollapsedItemsText;
+  collapsedGestures: SettingsCollapsedGesturesText;
   islandPages: SettingsIslandPagesText;
   themeMarket: SettingsThemeMarketText;
 
@@ -200,6 +203,7 @@ export const zhCN: SettingsText = {
   messageSources: messageSources.zhCN,
   integrationHealth: integrationHealth.zhCN,
   collapsedItems: collapsedItems.zhCN,
+  collapsedGestures: collapsedGestures.zhCN,
   islandPages: islandPages.zhCN,
   themeMarket: themeMarket.zhCN,
 
@@ -281,6 +285,7 @@ export const en: SettingsText = {
   messageSources: messageSources.en,
   integrationHealth: integrationHealth.en,
   collapsedItems: collapsedItems.en,
+  collapsedGestures: collapsedGestures.en,
   islandPages: islandPages.en,
   themeMarket: themeMarket.en,
 

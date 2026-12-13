@@ -1,7 +1,7 @@
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use super::place::Rect;
 use crate::island::{self, screen};
@@ -122,8 +122,7 @@ pub async fn island_menu_action(app: AppHandle, action: String, id: Option<Strin
     } else {
         super::hide(&app);
     }
-    crate::webview_memory::wake(&app, island::WINDOW_LABEL);
-    app.emit_to(island::WINDOW_LABEL, ACTION_EVENT, ActionPayload { action, id }).map_err(|error| error.to_string())
+    island::entry::open(&app, island::entry::Reveal::AsIs, ACTION_EVENT, ActionPayload { action, id })
 }
 
 #[cfg(test)]

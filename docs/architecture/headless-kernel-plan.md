@@ -64,6 +64,145 @@ last_reviewed: 2026-12-13
 - **算法照搬现有 TypeScript**，原来的单元测试用例一起搬过去，保证行为一致。
 - **页面隐藏时的现有表现不变**：对外契约（命令名、事件名、`fuyu-*` 存储键）照根 `AGENTS.md` 的规矩走。
 
+### 底座怎么用（`E113.11.1` 已做）
+
+代码在 `src/desktop/tauri/src/kernel/`，后面的任务照这几条接：
+
+| 要做的事 | 写法 |
+|---|---|
+| 读 `fuyu-settings` 里的一项 | 在 `background.rs` 的 `BackgroundSettings` 加字段和默认值，`background_defaults.json` 同步加；用 `kernel::settings().read::<BackgroundSettings>()` 读。有测试核对默认值和页面一致 |
+| 读别的 `fuyu-*` 键 | 给它定义一个结构体，实现 `Stored`，把键加进 `settings.rs` 的 `KEPT`。只有 `KEPT` 里的键留在内存，也只有它们变了才通知 |
+| 设置变了要做事 | `Kernel::on_settings` 登记，参数里有变了哪些键。内置插件在宿主里用 `ctx.rust.call("settings.background")` 读，听 `settings.changed` |
+| 界面语言 | `kernel::locale()`，不另存一份 |
+| 发事件 | `kernel::send(Target::…, 名字, 数据)`，纯逻辑收 `&dyn EventSink`，测试里用 `RecordedEvents` |
+
+### 设置怎么存（`E113.11.2` 已做）
+
+| 要做的事 | 写法 |
+|---|---|
+| 页面改设置 | 照旧写 `localStorage`，`lib/settings-backup/` 会把改动交给内核；不要自己写 `settings.json` |
+| 加一个要保存的 `fuyu-*` 键 | 加进 `BACKUP_KEYS` 和 `sync/settings_whitelist.json`（有测试核对两边一致） |
+| Rust 里知道设置变了 | 用上面的 `Kernel::on_settings`，页面改的和同步来的都会通知 |
+
+### 提醒出口怎么用（`E113.11.3` 已做）
+
+| 要做的事 | 写法 |
+|---|---|
+| Rust 里发提醒 | `kernel::outlet::push(Reminder { … })`；一个来源的提醒整批换用 `replace_source`。岛在不在、暂停、全屏、游戏勿扰都不用自己判断 |
+| 内置插件在宿主里发提醒 | 照旧用 `reminders/v1` 的 `push` |
+| 岛上已经有专门的提示条（计时到点、番茄钟） | 提醒的 `source` 以 `@` 开头：岛开着时不重复显示，岛关着时变成系统通知 |
+| 放提示音 | 宿主里 `ctx.rust.call("sounds.play", { name })`，Rust 里 `platform::sound::play`。暂停提醒时 `sounds.play` 不响 |
+| 用户点了完成、稍后、跳过 | 现在由岛页面按提醒的 `id` 执行（事件 `island-reminder-action`）。把触发搬进内核的任务（`.4`–`.6`）同时在 `shell.rs` 的 `act` 里接上自己的处理，岛关着时「完成」才会真的勾掉待办 |
+
+待办现在会同时发岛上提醒和系统通知（`todo_notify`）；`E113.11.5` 搬的时候，岛关着只能留一条。
+
+### AI 会话的提醒和审批怎么走（`E113.11.7` 已做）
+
+| 要做的事 | 写法 |
+|---|---|
+| 会话的新情况要提醒 | 判断都在 `agent_status/notices/`：`watch.rs` 收「会话列表 + 设置 + 看过没有」，返回要弹的卡片、系统通知、声音和推送。岛开着发 `agent-alerts` 给页面弹卡片，岛关着用来源 `@agents` 的提醒出系统通知 |
+| 会话列表从哪来 | 岛页面在读时直接用它读到的那份（`notices::feed`），页面 5 秒没读才自己扫，不会扫两遍 |
+| 看过的会话 | `attention.rs` 说了算，页面点开会话时报给它 |
+| 岛关着时的审批和提问 | `agent_approval/audience.rs` 判断有没有人能处理，没有就交回终端。`E113.11.13` 关岛时不用另做处理：只要窗口真的销毁，排队的请求在 250 毫秒内交回，岛上登记的审批快捷键也会撤掉 |
+
+岛上标题行的「插播」（`useAgentInterjection`）和全屏时的系统通知（`useFullscreenAgentAlerts`）只在岛开着时有意义，留在页面。
+
+### 统一入口怎么用（`E113.11.11` 已做）
+
+| 要做的事 | 写法 |
+|---|---|
+| 快捷键、托盘、通知点击要在岛上打开页面或执行操作 | Rust 里 `island::entry::open(app, Reveal::…, 事件名, 数据)`，页面里用 `listenIslandEntry` 监听。页面没就绪时操作排队，不会丢 |
+| 给岛看的数据变化和提示 | `island::entry::tell`。岛不在就丢掉，页面启动时要能自己读到现状；新用的文件写进 `scripts/check/island-event-allowlist.json` 并说明原因 |
+| 打开设置某一页 | `settings_window::open_section(app, 页名)`，不经岛 |
+| 能直接做的事 | 直接做：插件命令发给插件宿主，本地 API 读写 Rust 里的数据 |
+| 要靠岛页面回答的请求 | 先确认 `island::entry::is_open`，没有岛就直接回「岛没开」，不等超时 |
+
+`E113.11.13` 只需要改 `entry::ensure`（没有岛时建一个）和在关掉岛窗口时保证 `page_gone` 被调到。设置窗口、插件页等页面里用 `emitTo("main", …)` 发给岛的几处（插件的岛页面、聚光、用量条、岛镜像、代理通知测试、大写锁定演示）还没走这个入口，也归它处理。
+
+### 伴随窗口怎么开（`E113.11.12` 已做）
+
+侧边翼、桌面组件画布、任务栏歌词条由 `src/desktop/tauri/src/companion_windows/` 开关：`plan.rs` 是纯逻辑（收设置原文、岛停靠的那条边、是否游戏勿扰、歌词条开关，返回要做的几步），`mod.rs` 执行。要重新核对时调 `companion_windows::refresh()`；现在的时机是启动、设置变化、内置插件开关、岛贴边变化、全屏和前台程序变化、岛窗口销毁。`E113.11.13` 重建岛之后也要调一次（贴边状态没变时 `island/edge.rs` 不会发）。
+
+歌词条窗口自己取播放状态和歌词，窗口不在就没有人抓歌词。桌面组件里的「打开岛上页面」和歌词条的「打开」仍发给岛，岛关着时没有反应，由 `E113.11.11` 的统一入口接手。
+
+功能开关（待办、日历等开没开）不在 `BackgroundSettings` 里，以插件开关为准。岛窗口的后台插槽有名单 `scripts/check/island-runner-allowlist.json`，搬走一个就删一条，新增会报错。
+
+### `fuyu-kernel` 与命令表（`E123.3`）
+
+`E123.2` 已抽出 `crates/fuyu-base` 和 `crates/fuyu-platform`。`E123.3` 在此之上建立 `src/desktop/tauri/crates/fuyu-kernel/`，把「名字 + JSON 进 + JSON 出」的命令表模式跑通，并用待办完整打样。
+
+#### 包边界
+
+- **位置与安全**：`src/desktop/tauri/crates/fuyu-kernel/`，与主包同在 `src/desktop/tauri/Cargo.toml` 工作区；顶层加 `#![forbid(unsafe_code)]`（`unsafe` 只留在 `fuyu-platform` 和 `sherpa-runtime`）。
+- **依赖方向**：严格禁止直接或传递依赖 `tauri*`、`wry`、`tao`，由 `tests/unit/settings/feature-boundaries.test.mjs` 解析 `Cargo.toml` 与 `Cargo.lock` 传递闭包守住。本阶段只依赖 `fuyu-base` 和纯 Rust crate（`chrono`、`getrandom`、`serde`、`serde_json`、`sha2`），`fuyu-base` / `fuyu-platform` 不得反向依赖 `fuyu-kernel`；`E123.4` 搬入需要系统能力的模块时再按需依赖 `fuyu-platform`。
+- **类型导出**：可选 feature `ts-rs` 只在主包 `[dev-dependencies]` 启用，让搬入内核的类型（如 `HolidayMark`）在主包测试和 `pnpm gen:rust-types` 里继续实现 `ts_rs::TS`，不进正式构建产物。
+
+#### 命令表长什么样
+
+代码在 `fuyu_kernel::commands`：
+
+- **统一签名**：`Fn(Value, &CommandContext) -> Result<Value, CommandError> + Send + Sync`。
+- **显式注册**：由 `CommandTable` 实例按名字登记（`register` / `register_typed`），重复名字报错。不依赖跨 crate 的链接期 `inventory` 自动收集，避免独立二进制或测试漏登记，也让单元测试能并行建多个隔离实例。
+- **上下文与错误**：
+  - `CommandContext { caller: Option<String> }`：带调用方窗口标识，供变更广播跳过回声（无头调用和 GPUI 按需传 `None` 或视图标识）。
+  - `CommandError { code, message, status }`：统一错误码（`bad-params` / `not-found` / `unavailable` / `failed`）与 HTTP 状态码（`400` / `404` / `503` / `500`），`Display` 直接返回给用户的原文；支持从 `fuyu_base::user_error::UserError` 转换。
+- **两类命令同一张表**：
+  - 窗口命令保留既有命令名与参数/返回结构（待办 6 条：`migrate_todos`、`get_todos_state`、`apply_todos_change`、`rollover_todos_day`、`set_todo_holiday_marks`、`get_todo_shortcut_problem`），主包 `#[tauri::command]` 只留一行转发，未来 GPUI 的网页桥直接拦截 `invoke` 调同一张表、前端零改动。
+  - 领域 / 插件 / 本地 API 命令沿用点分命名（待办 10 条：`todos.list`、`todos.get`、`todos.days`、`todos.add`、`todos.update`、`todos.remove`、`note.get` / `todos.note`、`note.set` / `todos.setNote`、`todos.creditFocus`、`todos.setHolidayMarks`）。
+- **`#[host_service]` 保持薄壳**：宏登记与 `pnpm gen:rust-types` 扫描留在主包 `src/desktop/tauri/src/`，每个 `#[host_service]` 只转调 `fuyu-kernel`。
+
+#### 事件、设置、提醒与宿主能力怎么注入
+
+通过 `fuyu_kernel::runtime::KernelEnv` 一次性注入，Tauri 壳、GPUI 壳、无头测试各提供自己的实现：
+
+| 依赖 | 内核接口 | Tauri 壳怎么接 | 无头测试 / 未来 GPUI |
+|---|---|---|---|
+| 事件推送 | `events::EventSink` + `Target`（`Window`、`Everywhere`、`PluginHost`、`Group { name, exclude }`） | `kernel::shell::AppEvents` 把 `Group { name: "todos", exclude }` 转给原有 `emit_filter`（只发岛、侧边翼、桌面组件并排除调用者） | `events::RecordedEvents` 直接收集事件；GPUI 按 `Target` 分发给页面模型 |
+| 设置与语言 | `settings::SettingsReader`（`text(key)`、`locale()`、`carry_over_incomplete_todos()`） | 适配器直读现有 `crate::kernel::settings()` 与 `crate::kernel::locale()`，不存双份 | 内置 `settings::MemorySettings` 直接读写内存键值与语言 |
+| 提醒出口 | `reminders::ReminderSink`（`push`、`replace_source`、`paused`） | 适配器直调 `crate::kernel::outlet` | 内置 `reminders::RecordedReminders` 记录推入与清理 |
+| 宿主钩子 | `runtime::KernelHooks`（`is_feature_enabled`、`notify_sync_change`、`play_completion_sound`、`shortcut_problem`，均有默认无害实现） | 分别接 `builtins::is_enabled`、`sync::notify_local_change`、`platform::sound::play`、`todos::shortcut::problem` | 默认全启用、空回调，不触发音频或全局快捷键 |
+
+#### 待办打样：搬哪些、留哪些
+
+| 归属 | 文件 | 说明 |
+|---|---|---|
+| 迁入 `fuyu-kernel`（底座） | `sync/{clock, record, device}`、`locale`、`events`、`reminders` | 同步 HLC 时钟/墓碑/设备标识、语言枚举、事件目标与接收器、提醒队列；主包旧路径用 `pub(crate) use` 保持兼容，共享同一份时钟/设备状态 |
+| 迁入 `fuyu-kernel`（待办纯逻辑） | `todos/{model, store, migration, history, merge, stamps, rollover, recurrence, calls, focus, markdown, prefs, reminder_state, reminders}` | 全部数据模型、原子持久化、迁移、归档、冲突合并、同步戳、换日、重复、CRUD、专注、Markdown 导出、偏好解析与提醒计算；旧路径 `pub use` 保持原测试和调用方零改动 |
+| 迁入 `fuyu-kernel`（待办运行态与命令） | `todos/{service, worker, commands}` | 独立可实例化的 `TodoService`（不再依赖 `tauri::AppHandle` 或全局单壳）、后台定时换日/提醒循环 `TodoWorker`、命令表登记 `register_commands` |
+| 留在 Tauri 壳 `src/desktop/tauri/src/todos/` | `mod.rs`、`host.rs`、`shortcut.rs`、`hotkey.rs`、`hotkey_macos.rs` | `mod.rs` 负责路径解析、构造 `KernelEnv`、启动默认实例和 6 个一行转发的 `#[tauri::command]`；`host.rs` 留 `#[host_service]` 薄包装；全局快捷键依赖窗口入口与快捷键录制，暂留壳层 |
+
+#### 搬其余模块的步骤与清单（据此拆 `E123.4`）
+
+每批单独合入，保证每一步之后 Tauri 版照常构建与发布，按固定四步走：
+
+1. **清依赖、补接口**：列出目标模块对 `crate::` 和 `tauri` 的全部引用，把跨壳层依赖收进 `KernelEnv` / `KernelHooks`（不让壳层类型反向进入 `fuyu-kernel`）。
+2. **纯搬迁提交（`refactor(tauri)`）**：先把不含 Tauri 的模型、存储、算法搬进 `crates/fuyu-kernel`，旧路径用 `pub use` / `pub(crate) use` 重导出，保证行为不变、原测试全过。
+3. **改写与接命令表提交（`feat(kernel)`）**：把 `service` / `worker` 改接 `KernelEnv` 并登记进 `CommandTable`，主包 `#[tauri::command]` 改为一行转发，`#[host_service]` 留薄转发；补不含 Tauri 的集成测试。
+4. **守卫与文档**：确认 `feature-boundaries.test.mjs` 守住非 Tauri 边界，同步更新 `src-tauri-map.md`、`overview.md`，跑 `pnpm test:changed` 后提交。
+
+按依赖与纠缠度建议将 `E123.4` 拆成 6 批，同时明确不搬进内核的壳层模块：
+
+| 建议子任务 | 搬入模块 | 前置 / 注意事项 |
+|---|---|---|
+| `E123.4.1` 内核底座收口 | `settings_file` 核心、`kernel/{settings, background, notice_pause, outlet, ui_language}`、插件启停状态表 | 让 `fuyu-kernel` 自己持有设置和提醒出口主循环，去掉待办打样阶段的 Tauri 设置适配器 |
+| `E123.4.2` 独立数据与工具模块 | `claude_usage`、`lyrics`、`calendar`、`reset_feed`、`custom_fonts`、`theme_market`、`integration_health`、`uninstall_cleanup`、`platform_support`、`startup_trace`、`device_use`、`ocr_language`、`dev_lane`、`rename_migration`、`profile`、`pets` | 多为纯数据或网络/文件任务，零或极少窗口依赖，可拆成若干小提交并行 |
+| `E123.4.3` AI 会话与审批 | `agent_status`、`agent_approval`、`cc_connect`、`phone_push`、`ssh_tunnel`、`mcp_client` | `agent_status` 与 `agent_approval` 互相引用，同批搬；打开页面/通知动作走壳层钩子 |
+| `E123.4.4` 同步、邮件与消息 | `sync`（引擎、文件夹/WebDAV/LAN、加密与各类适配器）、`mail`、`messages_plugin`、`wechat_reminders`、`qq_notifications`、`im_sources`、`app_notices`、`messenger_activation`、`notification_diagnostics`、`toast_notifications` | 跨设备同步保持前后版本数据格式兼容，原有双设备测试随搬；消息弹窗动作走钩子 |
+| `E123.4.5` 系统能力、媒体与插件内核 | `media_control`、`system_levels`、`system_widgets`、`device_events`、`bluetooth_access`、`caps_lock`、`wallpaper`、`recording`、`shell_integration`、`shortcut_capture`、`coexist`、`timer`、`voice_input`、`computer_control`、`local_api`、`plugin_kernel`、`system`（更新器除外） | 本批起 `fuyu-kernel` 按需依赖 `fuyu-platform`（仍零 Tauri）；`local_api` 改为直接分发 `CommandTable` |
+| `E123.4.6` 半拆模块（数据/服务进内核，弹窗留壳） | `clipboard_history`、`translation`、`screenshot`、`file_shelf` | 存储、索引、翻译请求、抓屏与拼接进 `fuyu-kernel`；选区/预览/弹窗窗口留各自外壳 |
+
+**留在外壳、不搬进 `fuyu-kernel` 的模块**（与窗口、托盘、WebView 或 Tauri 打包强绑定）：`main.rs`、`lib.rs`、`island/`、`settings_window/`、`onboarding_window/`、`tray.rs`、`tray_menu/`、`tray_mark.rs`、`tray_visibility.rs`、`side_dock/`、`desktop_widgets/`、`companion_windows/`、`taskbar_host/`、`taskbar_lyrics/`、`plugin_try_window/`、`app_identity/`、`emit_diagnostics.rs`、`webview_*`、`system/updater`（Tauri 更新器），以及 `win32/`、`macos/` 中直接引用 Tauri/WebView2/NSPanel 的壳层封装。
+
+### 岛窗口怎么开关（`E113.11.13` 已做）
+
+| 要做的事 | 写法 |
+|---|---|
+| 关掉、重建岛 | `island::lifecycle::close` / `open`，不要在主线程上调；从主线程触发的用 `entry::open` 或 `show_island`，它们会另起线程 |
+| 让岛留着，不自动关 | `island::lifecycle::keep()`。没调过它、又是被请求临时打开的岛，收起 10 秒后关掉 |
+| 给岛加后台循环 | 启动时拿到 `generation`，循环条件写 `lifecycle::alive(generation)`，窗口关了就退出 |
+| 缓存岛窗口的句柄 | 连同 `lifecycle::generation()` 一起存，编号变了就重取 |
+| 试一下 | 开发版 `PUT /v1/dev/island/window`；启动时不建岛用 `FUYU_START_WITHOUT_ISLAND=1` |
+
 ## 任务
 
 ### 第一条线：后台搬出岛（`E113.11`）

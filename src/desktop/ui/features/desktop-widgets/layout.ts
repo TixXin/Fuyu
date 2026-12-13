@@ -179,6 +179,9 @@ export function normalizeDesktopWidgetsSettings(raw: unknown): DesktopWidgetsSet
       const widgetId = typeof item.widgetId === "string" && item.widgetId.trim() !== "" && item.widgetId.trim() !== id
         ? item.widgetId.trim()
         : undefined;
+      const pluginId = typeof item.pluginId === "string" && item.pluginId.trim() !== ""
+        ? item.pluginId.trim()
+        : undefined;
       const size = normalizeSize(item.size, widgetId ?? id);
       const x = typeof item.x === "number" && Number.isFinite(item.x) ? snapToDesktopGrid(item.x) : DESKTOP_CANVAS_MARGIN;
       const y = typeof item.y === "number" && Number.isFinite(item.y) ? snapToDesktopGrid(item.y) : DESKTOP_CANVAS_MARGIN;
@@ -196,6 +199,7 @@ export function normalizeDesktopWidgetsSettings(raw: unknown): DesktopWidgetsSet
       widgets.push({
         id,
         ...(widgetId ? { widgetId } : {}),
+        ...(pluginId ? { pluginId } : {}),
         size,
         x: Math.max(0, x),
         y: Math.max(0, y),
@@ -256,6 +260,7 @@ export function addDesktopWidgetInstance(
   preferredSize?: DesktopWidgetSize,
   canvasWidth = 1280,
   canvasHeight = 800,
+  pluginId?: string,
 ): DesktopWidgetsSettings {
   const size = preferredSize && VALID_SIZES.has(preferredSize) ? preferredSize : starterSizeFor(widgetId);
   const id = nextInstanceId(settings.widgets, widgetId);
@@ -265,6 +270,7 @@ export function addDesktopWidgetInstance(
   const item: DesktopWidgetItem = {
     id,
     ...(id !== widgetId ? { widgetId } : {}),
+    ...(pluginId ? { pluginId } : {}),
     size,
     x: pos.x,
     y: pos.y,
@@ -288,6 +294,7 @@ export function toggleDesktopWidget(
   enabled: boolean,
   canvasWidth = 1280,
   canvasHeight = 800,
+  pluginId?: string,
 ): DesktopWidgetsSettings {
   const exists = settings.widgets.some((item) => item.id === widgetId || widgetIdOf(item) === widgetId);
   if (!enabled) {
@@ -298,7 +305,7 @@ export function toggleDesktopWidget(
     };
   }
   if (exists) return settings;
-  return addDesktopWidgetInstance(settings, widgetId, undefined, canvasWidth, canvasHeight);
+  return addDesktopWidgetInstance(settings, widgetId, undefined, canvasWidth, canvasHeight, pluginId);
 }
 
 export function updateDesktopWidgetPosition(
@@ -376,10 +383,12 @@ export function resetDesktopWidgetLayout(
   canvasWidth = 1280,
   canvasHeight = 800,
 ): DesktopWidgetsSettings {
-  const ids = settings.widgets.length > 0 ? settings.widgets.map((item) => widgetIdOf(item)) : ["todos", "system-status"];
+  const items = settings.widgets.length > 0
+    ? settings.widgets.map((item) => ({ widgetId: widgetIdOf(item), pluginId: item.pluginId }))
+    : [{ widgetId: "todos", pluginId: undefined }, { widgetId: "system-status", pluginId: undefined }];
   let next: DesktopWidgetsSettings = { ...settings, widgets: [] };
-  for (const id of ids) {
-    next = addDesktopWidgetInstance(next, id, undefined, canvasWidth, canvasHeight);
+  for (const item of items) {
+    next = addDesktopWidgetInstance(next, item.widgetId, undefined, canvasWidth, canvasHeight, item.pluginId);
   }
   return next;
 }

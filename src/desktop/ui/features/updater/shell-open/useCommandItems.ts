@@ -4,7 +4,9 @@ import { windowServices } from "../../plugin-kernel/services";
 
 const commandsClient = windowServices.get(commandsV1);
 
-export function runPluginCommand(plugin: string, command: string, args: { files: string[]; source: string }) {
+type CommandRunArgs = Parameters<typeof commandsClient.run>[0]["args"];
+
+export function runPluginCommand(plugin: string, command: string, args: CommandRunArgs) {
   return commandsClient.run({ plugin, command, args });
 }
 

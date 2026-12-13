@@ -10,6 +10,7 @@ import type { IslandSettings } from "../../../src/desktop/ui/lib/settings/types"
 import { useIslandAgentAlerts } from "../../../src/desktop/ui/features/agent-status/useIslandAgentAlerts";
 import { islandHost } from "../../../src/desktop/ui/windows/island/islandHost";
 import type { IslandPage } from "../../../src/desktop/ui/windows/island/types";
+import { mockAgentAlerts } from "../shared/mockAgentAlerts";
 import { until } from "../shared/pollUntil";
 import { NoticeGallery, STYLES } from "./agentNoticeGallery";
 import "../../../src/desktop/ui/styles/tokens.css";
@@ -40,6 +41,8 @@ const request = (id: number): AgentApprovalRequest => ({
   toolInput: { command: "echo hi" }, permissionSuggestions: null, receivedAt: 0,
 });
 
+const kernel = mockAgentAlerts({ started: "off", completed: true, failed: true, waiting: true });
+
 type Island = { mode: "collapsed" | "expanded"; page: IslandPage };
 let island: Island = { mode: "collapsed", page: "todo" };
 let setSessions: (sessions: AgentSessionSummary[]) => void;
@@ -48,7 +51,10 @@ let decide: ((decision: "allow") => void) | null = null;
 function Harness() {
   const [sessions, changeSessions] = useState<AgentSessionSummary[]>([session("running")]);
   const [state, changeIsland] = useState<Island>(island);
-  setSessions = changeSessions;
+  setSessions = (next) => {
+    changeSessions(next);
+    void kernel.look(next);
+  };
   island = state;
   const { approvals } = useIslandAgentAlerts({
     sessions,
@@ -83,6 +89,7 @@ async function waitThenCard(id: number) {
 
 try {
   await act(async () => { createRoot(document.getElementById("fixture")!).render(<StrictMode><Harness /></StrictMode>); });
+  await kernel.look([session("running")]);
 
   await act(async () => setSessions([session("completed")]));
   await until(() => island.mode === "expanded" && watchingOutside);

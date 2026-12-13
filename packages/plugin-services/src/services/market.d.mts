@@ -30,6 +30,8 @@ export type PluginInstallConfirmation = {
   binaries?: string[];
   trustChange?: MarketTrustChange;
   requiredPlugins?: string[];
+  /** The user already trusts the installed copy of this unreviewed plugin, and installing this version keeps that trust. */
+  alreadyTrusted?: boolean;
   /** Set when the plugin comes from a team source; `unreviewed` is then always `true`. */
   origin?: MarketSourceRef;
 };

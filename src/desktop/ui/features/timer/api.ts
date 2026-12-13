@@ -1,33 +1,46 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { Presence } from "./breakReminders";
+import type { BreakProgress } from "./breakReminders";
+import type { IslandReminders, QueuedReminder, ReminderAction } from "./reminderQueue";
+import { listenIslandEntry } from "../../lib/island-entry/api.ts";
 
-export const FOREGROUND_FULLSCREEN_CHANGED_EVENT = "foreground-fullscreen-changed";
+export const ISLAND_REMINDERS_CHANGED_EVENT = "island-reminders-changed";
+export const ISLAND_REMINDER_ACTION_EVENT = "island-reminder-action";
 export const TIMER_SHORTCUT_EVENT = "timer-shortcut";
 export const TIMER_SHORTCUT_STATUS_EVENT = "timer-shortcut-status";
 
 export type TimerShortcutProblem = "invalid" | "taken";
 
-type ForegroundFullscreen = { active: boolean; onIslandMonitor: boolean };
-
-export async function readPresence(): Promise<Presence> {
-  const [idleSeconds, locked] = await Promise.all([
-    invoke<number | null>("get_user_idle_seconds"),
-    invoke<boolean>("is_session_locked"),
-  ]);
-  return { idleSeconds, locked };
+export function getBreakProgress(): Promise<BreakProgress | null> {
+  return invoke<BreakProgress | null>("get_break_progress");
 }
 
-export async function readFullscreen(): Promise<boolean> {
-  return (await invoke<ForegroundFullscreen>("get_foreground_fullscreen")).active;
+export function resetBreakProgress(id: string): Promise<void> {
+  return invoke<void>("reset_break_progress", { id });
 }
 
-export function listenFullscreen(handler: (active: boolean) => void): Promise<UnlistenFn> {
-  return listen<ForegroundFullscreen>(FOREGROUND_FULLSCREEN_CHANGED_EVENT, ({ payload }) => handler(payload.active));
+export function getIslandReminders(): Promise<IslandReminders | null> {
+  return invoke<IslandReminders | null>("get_island_reminders");
+}
+
+export function pushReminder(reminder: QueuedReminder): Promise<void> {
+  return invoke<void>("push_island_reminder", { reminder });
+}
+
+export function actOnIslandReminder(id: string, action: ReminderAction): Promise<boolean> {
+  return invoke<boolean>("act_on_island_reminder", { id, action });
+}
+
+export function listenIslandReminders(handler: (reminders: IslandReminders) => void): Promise<UnlistenFn> {
+  return listen<IslandReminders>(ISLAND_REMINDERS_CHANGED_EVENT, ({ payload }) => handler(payload));
+}
+
+export function listenIslandReminderAction(handler: (done: { id: string; action: ReminderAction }) => void): Promise<UnlistenFn> {
+  return listen<{ id: string; action: ReminderAction }>(ISLAND_REMINDER_ACTION_EVENT, ({ payload }) => handler(payload));
 }
 
 export function listenTimerShortcut(handler: () => void): Promise<UnlistenFn> {
-  return listen(TIMER_SHORTCUT_EVENT, () => handler());
+  return listenIslandEntry(TIMER_SHORTCUT_EVENT, () => handler());
 }
 
 export function getTimerShortcutProblem(): Promise<TimerShortcutProblem | null> {

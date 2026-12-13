@@ -35,8 +35,7 @@ export function useIslandAgents(settings: IslandSettings, demoSessions: AgentSes
   const usageSources = settings.agentShowUsage
     ? AGENT_USAGE_SOURCES.filter((source) => QUOTA_SOURCES.includes(source) || !settings.agentHiddenProviders.includes(source))
     : QUOTA_SOURCES;
-  const budgeted = settings.agentCostBudgetDaily > 0 || settings.agentCostBudgetWeekly > 0;
-  const agentUsages = useAgentUsages(settings.agentStatusEnabled && (settings.agentShowUsage || settings.agentQuotaAlertPercent > 0 || budgeted), usageSources, settings.agentShowUsage || budgeted);
+  const agentUsages = useAgentUsages(settings.agentStatusEnabled && settings.agentShowUsage, usageSources, settings.agentShowUsage);
 
   return { agentStatus, ...sessions, agentSession, agentInterjection, agentActivity, agentOthers: others, agentUsages };
 }

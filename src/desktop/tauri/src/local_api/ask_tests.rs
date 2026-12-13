@@ -127,3 +127,23 @@ fn a_held_request_times_out_unanswered_and_leaves_the_island() {
     assert!(!ask::waiting(id));
     assert!(ask::answer(id, Some("yes"), None).is_err(), "a late answer is refused, not kept");
 }
+
+#[test]
+fn a_question_goes_back_unanswered_at_once_when_the_island_closes() {
+    let closed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let watched = closed.clone();
+    let params = question(json!({ "title": "held: island closes", "timeoutSeconds": 60 }));
+    let asking = thread::spawn(move || ask::ask_unless(&params, move || watched.load(std::sync::atomic::Ordering::SeqCst)).unwrap());
+    let started = Instant::now();
+    let id = loop {
+        if let Some(id) = waiting_id("held: island closes") {
+            break id;
+        }
+        assert!(started.elapsed() < Duration::from_secs(5));
+        thread::sleep(Duration::from_millis(10));
+    };
+    closed.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(asking.join().unwrap(), json!({ "status": "unanswered" }));
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert!(ask::answer(id, Some("yes"), None).is_err());
+}

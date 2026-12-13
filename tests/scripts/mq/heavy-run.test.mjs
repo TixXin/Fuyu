@@ -126,7 +126,7 @@ test("cargo commands that already specify a target dir keep it unchanged", () =>
     assert.equal(logsFromFlag.length, 0);
 
     let envFromEqFlag = null;
-    run(["--", "cargo", "+1.99.1", "clippy", "--target-dir=src/desktop/tauri/target/release"], baseEnv, {
+    run(["--", "cargo", "+1.100.0", "clippy", "--target-dir=src/desktop/tauri/target/release"], baseEnv, {
       afterJob: () => {},
       log: () => {},
       spawn: (_cmd, _args, options) => {

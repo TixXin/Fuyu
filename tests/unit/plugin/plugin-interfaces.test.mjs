@@ -19,7 +19,7 @@ test("the interface table names every service, slot, ctx member and extension po
   assert.deepEqual(ofKind("ctx"), [...CTX_MEMBERS].sort());
   assert.deepEqual(ofKind("seam"), [...EXTENSION_POINTS].sort());
   for (const name of ofKind("module")) assert.ok(Object.hasOwn(SHARED_MODULES, INTERFACES[name].module), name);
-  assert.deepEqual(Object.keys(INTERFACES).sort(), [...ofKind("service"), ...ofKind("slot"), ...ofKind("ctx"), ...ofKind("seam"), ...ofKind("module")].sort());
+  assert.deepEqual(Object.keys(INTERFACES).sort(), [...ofKind("service"), ...ofKind("slot"), ...ofKind("ctx"), ...ofKind("seam"), ...ofKind("module"), ...ofKind("feature")].sort());
 });
 
 test("every since is a Fuyu version no older than the first that runs plugins, and deprecations point at real interfaces", () => {

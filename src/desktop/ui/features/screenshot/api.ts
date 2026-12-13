@@ -5,10 +5,11 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { OcrWord } from "./redact";
 import type { PixelRect } from "./selection";
-import { shortcutConfig, type RecordSettings, type SaveFormat, type ScreenshotSettings, type ShortcutAction } from "./settings";
+import type { RecordSettings, SaveFormat, ShortcutAction } from "./settings";
 import type { Target } from "./targets";
 import type { ScreenshotSource } from "./agentMessage";
 import type { HistoryLines } from "./historySearch";
+import { listenIslandEntry } from "../../lib/island-entry/api.ts";
 
 export const SCREENSHOT_SESSION_EVENT = "screenshot-session";
 export const SCREENSHOT_ENDED_EVENT = "screenshot-ended";
@@ -31,10 +32,6 @@ export type ScreenshotSession = {
 export const SCREENSHOT_SHORTCUT_STATUS_EVENT = "screenshot-shortcut-status";
 
 export type ShortcutStatus = { action: ShortcutAction; problem: "invalid" | "duplicate" | "taken" };
-
-export function configureScreenshot(enabled: boolean, settings: ScreenshotSettings) {
-  return invoke<void>("screenshot_configure", { enabled, shortcuts: shortcutConfig(settings), printScreen: settings.printScreen, historyDays: settings.historyDays, historyText: settings.historyText, delaySeconds: settings.delaySeconds });
-}
 
 export function getScreenshotShortcutStatus() {
   return invoke<ShortcutStatus[]>("screenshot_shortcut_status");
@@ -205,8 +202,8 @@ export function listenScreenshotText(handler: EventCallback<string>) {
   return listen<string>(SCREENSHOT_TEXT_EVENT, handler);
 }
 
-export function listenScreenshotTranslate(handler: EventCallback<string>) {
-  return listen<string>(SCREENSHOT_TRANSLATE_EVENT, handler);
+export function listenScreenshotTranslate(handler: (text: string) => void) {
+  return listenIslandEntry<string>(SCREENSHOT_TRANSLATE_EVENT, handler);
 }
 
 export type ScreenshotTaken = {

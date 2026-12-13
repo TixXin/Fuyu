@@ -9,7 +9,7 @@ export interface IpcDomains {
 }
 
 const COMMAND = /\binvoke\s*(?:<[^()]*?>)?\(\s*["'`]([^"'`$]+)["'`]/g;
-const LISTEN = /\b(?:listen|once)\s*(?:<[^()]*?>)?\(\s*(?:["'`]([^"'`$]+)["'`]|([A-Za-z_$][\w$]*))/g;
+const LISTEN = /\b(?:listen|once|listenIslandEntry)\s*(?:<[^()]*?>)?\(\s*(?:["'`]([^"'`$]+)["'`]|([A-Za-z_$][\w$]*))/g;
 const CONSTANT = /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*(?::\s*[\w<>[\]|" ]+)?=\s*["'`]([^"'`$]+)["'`]/g;
 
 function exclusive(table: ReadonlyMap<string, ReadonlySet<string>>): Map<string, string> {

@@ -245,22 +245,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -730,22 +714,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -819,9 +787,8 @@
               每个插件的处理按钮在下面那一行上。
             </div>
             <div class="plugin-banner__actions">
-              <button class="plugin-btn" data-action="open-diagnostics" type="button">
-                <svg aria-hidden="true" class="lucide lucide-activity" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                查看内存监控
+              <button class="plugin-btn" data-action="only-attention" type="button">
+                只看需处理的
               </button>
             </div>
           </section>
@@ -849,6 +816,67 @@
             </div>
           </div>
           <div class="plugin-list">
+            <div class="plugin-row" data-dot="bad" data-plugin="@someone/feeds">
+              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
+                R
+                <span class="plugin-icon__dot plugin-icon__dot--bad"></span>
+              </span>
+              <div class="plugin-row__main">
+                <div class="plugin-row__line">
+                  <button class="plugin-row__name" title="RSS feeds" type="button">
+                    RSS feeds
+                  </button>
+                  <span class="plugin-row__state plugin-row__state--bad">
+                    ·
+                    启动失败
+                  </span>
+                </div>
+                <div class="plugin-row__facts">
+                  <span class="plugin-row__origin" data-origin="market">
+                    someone
+                  </span>
+                </div>
+                <div class="plugin-note plugin-note--bad" data-note="failed">
+                  <span class="plugin-note__text">
+                    <span aria-hidden="true" class="plugin-note__icon">
+                      <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                    <span>
+                      它没能启动，多半是插件自己的问题。先重启它试试；还不行就更新或卸载，也可以把日志发给作者
+                    </span>
+                  </span>
+                  <span class="plugin-note__actions">
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="restart" type="button">
+                      重启
+                    </button>
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="log" type="button">
+                      查看日志
+                    </button>
+                  </span>
+                  <ul class="plugin-note__list">
+                    <li>
+                      TypeError: Cannot read properties of undefined (reading 'items')
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <div class="plugin-row__aside">
+                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <div class="plugin-menu">
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+                <span class="plugin-row__switch">
+                  <span class="settings-switch">
+                    <input aria-label="启用「RSS feeds」" checked="" id="_id11_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </span>
+              </div>
+            </div>
             <div class="plugin-row" data-dot="ok" data-plugin="@fuyu/weather">
               <span aria-hidden="true" class="plugin-icon plugin-icon--img">
                 <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
@@ -898,63 +926,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id11_" role="switch" type="checkbox">
-                    <span aria-hidden="true" class="settings-switch__track"></span>
-                  </span>
-                </span>
-              </div>
-            </div>
-            <div class="plugin-row" data-dot="bad" data-plugin="@someone/feeds">
-              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
-                R
-                <span class="plugin-icon__dot plugin-icon__dot--bad"></span>
-              </span>
-              <div class="plugin-row__main">
-                <div class="plugin-row__line">
-                  <button class="plugin-row__name" title="RSS feeds" type="button">
-                    RSS feeds
-                  </button>
-                  <span class="plugin-row__state plugin-row__state--bad">
-                    ·
-                    启动失败
-                  </span>
-                </div>
-                <div class="plugin-row__facts">
-                  <span class="plugin-row__origin" data-origin="market">
-                    someone
-                  </span>
-                </div>
-                <div class="plugin-note plugin-note--bad" data-note="failed">
-                  <span class="plugin-note__text">
-                    <span aria-hidden="true" class="plugin-note__icon">
-                      <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </span>
-                    <span>
-                      TypeError: Cannot read properties of undefined (reading 'items')
-                    </span>
-                  </span>
-                  <span class="plugin-note__actions">
-                    <button class="plugin-btn plugin-btn--sm" data-row-action="restart" type="button">
-                      重启
-                    </button>
-                    <button class="plugin-btn plugin-btn--sm" data-row-action="log" type="button">
-                      查看日志
-                    </button>
-                  </span>
-                </div>
-              </div>
-              <div class="plugin-row__aside">
-                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
-                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                </button>
-                <div class="plugin-menu">
-                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
-                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </button>
-                </div>
-                <span class="plugin-row__switch">
-                  <span class="settings-switch">
-                    <input aria-label="启用「RSS feeds」" checked="" id="_id12_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id12_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -998,22 +970,6 @@
                 </div>
                 <p>
                   自选股涨跌一眼看到
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
                 </p>
                 <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
                   安装
@@ -1092,9 +1048,8 @@
               每个插件的处理按钮在下面那一行上。
             </div>
             <div class="plugin-banner__actions">
-              <button class="plugin-btn" data-action="open-diagnostics" type="button">
-                <svg aria-hidden="true" class="lucide lucide-activity" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                查看内存监控
+              <button class="plugin-btn" data-action="only-attention" type="button">
+                只看需处理的
               </button>
             </div>
           </section>
@@ -1107,6 +1062,11 @@
             </div>
             <div class="plugin-banner__body">
               番茄钟 v1.1.0。官方插件平时会自动更新，刚上架的版本等 3 天。
+            </div>
+            <div class="plugin-banner__actions">
+              <button class="plugin-btn plugin-btn--primary" data-action="update-all" type="button">
+                更新
+              </button>
             </div>
           </section>
           <div class="plugin-page__summary" data-summary="true">
@@ -1149,57 +1109,54 @@
             </div>
           </div>
           <div class="plugin-list">
-            <div class="plugin-row" data-dot="ok" data-plugin="@fuyu/pomodoro">
-              <span aria-hidden="true" class="plugin-icon">
-                番
-                <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+            <div class="plugin-row" data-dot="bad" data-plugin="@someone/feeds">
+              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
+                R
+                <span class="plugin-icon__dot plugin-icon__dot--bad"></span>
               </span>
               <div class="plugin-row__main">
                 <div class="plugin-row__line">
-                  <button class="plugin-row__name" title="番茄钟" type="button">
-                    番茄钟
+                  <button class="plugin-row__name" title="RSS feeds" type="button">
+                    RSS feeds
                   </button>
-                  <span aria-label="浮屿团队发布" class="plugin-verified" data-official="true" role="img" title="浮屿团队发布">
-                    <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </span>
-                  <span class="plugin-row__version" title="v1.0.0">
-                    v1.0.0
+                  <span class="plugin-row__state plugin-row__state--bad">
+                    ·
+                    启动失败
                   </span>
                 </div>
-                <p class="plugin-row__desc">
-                  专注 25 分钟，休息 5 分钟
-                </p>
                 <div class="plugin-row__facts">
-                  <span aria-label="在岛上的位置" class="plugin-places" role="group">
-                    <button class="plugin-place plugin-place--go" data-place="page" title="展开岛，切到「番茄钟」这一页" type="button">
-                      岛上页面
-                      <svg aria-hidden="true" class="lucide lucide-arrow-up-right" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </button>
-                    <span class="plugin-place" data-place="bar">
-                      收起的岛
-                    </span>
+                  <span class="plugin-row__origin" data-origin="market">
+                    someone
                   </span>
                 </div>
-                <div class="plugin-note plugin-note--info" data-note="update">
+                <div class="plugin-note plugin-note--bad" data-note="failed">
                   <span class="plugin-note__text">
                     <span aria-hidden="true" class="plugin-note__icon">
-                      <svg aria-hidden="true" class="lucide lucide-download" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
                     </span>
                     <span>
-                      有新版本 v1.1.0
+                      它没能启动，多半是插件自己的问题。先重启它试试；还不行就更新或卸载，也可以把日志发给作者
                     </span>
                   </span>
                   <span class="plugin-note__actions">
-                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-row-action="update" type="button">
-                      更新
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="restart" type="button">
+                      重启
                     </button>
-                    <button class="plugin-btn plugin-btn--sm" data-row-action="whatsNew" type="button">
-                      看更新内容
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="log" type="button">
+                      查看日志
                     </button>
                   </span>
+                  <ul class="plugin-note__list">
+                    <li>
+                      TypeError: Cannot read properties of undefined (reading 'items')
+                    </li>
+                  </ul>
                 </div>
               </div>
               <div class="plugin-row__aside">
+                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
                 <div class="plugin-menu">
                   <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
                     <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -1207,7 +1164,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「番茄钟」" checked="" id="_id14_" role="switch" type="checkbox">
+                    <input aria-label="启用「RSS feeds」" checked="" id="_id14_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -1273,6 +1230,70 @@
                 </span>
               </div>
             </div>
+            <div class="plugin-row" data-dot="ok" data-plugin="@fuyu/pomodoro">
+              <span aria-hidden="true" class="plugin-icon">
+                番
+                <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+              </span>
+              <div class="plugin-row__main">
+                <div class="plugin-row__line">
+                  <button class="plugin-row__name" title="番茄钟" type="button">
+                    番茄钟
+                  </button>
+                  <span aria-label="浮屿团队发布" class="plugin-verified" data-official="true" role="img" title="浮屿团队发布">
+                    <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="plugin-row__version" title="v1.0.0">
+                    v1.0.0
+                  </span>
+                </div>
+                <p class="plugin-row__desc">
+                  专注 25 分钟，休息 5 分钟
+                </p>
+                <div class="plugin-row__facts">
+                  <span aria-label="在岛上的位置" class="plugin-places" role="group">
+                    <button class="plugin-place plugin-place--go" data-place="page" title="展开岛，切到「番茄钟」这一页" type="button">
+                      岛上页面
+                      <svg aria-hidden="true" class="lucide lucide-arrow-up-right" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                    <span class="plugin-place" data-place="bar">
+                      收起的岛
+                    </span>
+                  </span>
+                </div>
+                <div class="plugin-note plugin-note--info" data-note="update">
+                  <span class="plugin-note__text">
+                    <span aria-hidden="true" class="plugin-note__icon">
+                      <svg aria-hidden="true" class="lucide lucide-download" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                    <span>
+                      有新版本 v1.1.0
+                    </span>
+                  </span>
+                  <span class="plugin-note__actions">
+                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-row-action="update" type="button">
+                      更新
+                    </button>
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="whatsNew" type="button">
+                      看更新内容
+                    </button>
+                  </span>
+                </div>
+              </div>
+              <div class="plugin-row__aside">
+                <div class="plugin-menu">
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+                <span class="plugin-row__switch">
+                  <span class="settings-switch">
+                    <input aria-label="启用「番茄钟」" checked="" id="_id16_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </span>
+              </div>
+            </div>
             <div class="plugin-row" data-dot="ok" data-plugin="@someone/clock">
               <span aria-hidden="true" class="plugin-icon">
                 世
@@ -1310,7 +1331,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id16_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id17_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -1365,7 +1386,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id17_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id18_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -1397,62 +1418,6 @@
                     <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
                   </button>
                 </div>
-              </div>
-            </div>
-            <div class="plugin-row" data-dot="bad" data-plugin="@someone/feeds">
-              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
-                R
-                <span class="plugin-icon__dot plugin-icon__dot--bad"></span>
-              </span>
-              <div class="plugin-row__main">
-                <div class="plugin-row__line">
-                  <button class="plugin-row__name" title="RSS feeds" type="button">
-                    RSS feeds
-                  </button>
-                  <span class="plugin-row__state plugin-row__state--bad">
-                    ·
-                    启动失败
-                  </span>
-                </div>
-                <div class="plugin-row__facts">
-                  <span class="plugin-row__origin" data-origin="market">
-                    someone
-                  </span>
-                </div>
-                <div class="plugin-note plugin-note--bad" data-note="failed">
-                  <span class="plugin-note__text">
-                    <span aria-hidden="true" class="plugin-note__icon">
-                      <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </span>
-                    <span>
-                      TypeError: Cannot read properties of undefined (reading 'items')
-                    </span>
-                  </span>
-                  <span class="plugin-note__actions">
-                    <button class="plugin-btn plugin-btn--sm" data-row-action="restart" type="button">
-                      重启
-                    </button>
-                    <button class="plugin-btn plugin-btn--sm" data-row-action="log" type="button">
-                      查看日志
-                    </button>
-                  </span>
-                </div>
-              </div>
-              <div class="plugin-row__aside">
-                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
-                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                </button>
-                <div class="plugin-menu">
-                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
-                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </button>
-                </div>
-                <span class="plugin-row__switch">
-                  <span class="settings-switch">
-                    <input aria-label="启用「RSS feeds」" checked="" id="_id18_" role="switch" type="checkbox">
-                    <span aria-hidden="true" class="settings-switch__track"></span>
-                  </span>
-                </span>
               </div>
             </div>
           </div>
@@ -1493,22 +1458,6 @@
                 </div>
                 <p>
                   自选股涨跌一眼看到
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
                 </p>
                 <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
                   安装
@@ -1598,7 +1547,7 @@
             </div>
           </div>
           <h3 class="plugin-page__heading">
-            大家都在装
+            可以先试试这些
           </h3>
           <div class="plugin-mini-grid">
             <div class="plugin-mini" data-popular="@fuyu/countdown">
@@ -1627,22 +1576,6 @@
                 </b>
                 <span>
                   自选股涨跌一眼看到
-                </span>
-              </div>
-              <button class="plugin-btn plugin-btn--sm plugin-btn--primary" type="button">
-                安装
-              </button>
-            </div>
-            <div class="plugin-mini" data-popular="@someone/notes">
-              <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                便
-              </span>
-              <div class="plugin-mini__text">
-                <b>
-                  便签
-                </b>
-                <span>
-                  随手记一句
                 </span>
               </div>
               <button class="plugin-btn plugin-btn--sm plugin-btn--primary" type="button">
@@ -1710,6 +1643,11 @@
             </div>
             <div class="plugin-banner__body">
               番茄钟 v1.1.0。官方插件平时会自动更新，刚上架的版本等 3 天。
+            </div>
+            <div class="plugin-banner__actions">
+              <button class="plugin-btn plugin-btn--primary" data-action="update-all" type="button">
+                更新
+              </button>
             </div>
           </section>
           <div class="plugin-page__summary" data-summary="true">
@@ -2015,22 +1953,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -2104,9 +2026,8 @@
               每个插件的处理按钮在下面那一行上。
             </div>
             <div class="plugin-banner__actions">
-              <button class="plugin-btn" data-action="open-diagnostics" type="button">
-                <svg aria-hidden="true" class="lucide lucide-activity" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                查看内存监控
+              <button class="plugin-btn" data-action="only-attention" type="button">
+                只看需处理的
               </button>
             </div>
           </section>
@@ -2133,7 +2054,7 @@
               <input aria-label="搜索已装的插件" placeholder="搜索已装的插件" type="search" value="">
             </label>
             <div aria-label="筛选" class="plugin-page__filters" role="group">
-              <button aria-pressed="true" class="plugin-chip" data-filter="all" type="button">
+              <button aria-pressed="false" class="plugin-chip" data-filter="all" type="button">
                 全部
                 <span class="plugin-chip__count">
                   7
@@ -2151,7 +2072,7 @@
                   1
                 </span>
               </button>
-              <button aria-pressed="false" class="plugin-chip plugin-chip--warn" data-filter="attention" type="button">
+              <button aria-pressed="true" class="plugin-chip plugin-chip--warn" data-filter="attention" type="button">
                 需处理
                 <span class="plugin-chip__count">
                   3
@@ -2160,160 +2081,6 @@
             </div>
           </div>
           <div class="plugin-list">
-            <div class="plugin-row" data-dot="ok" data-plugin="@someone/clock">
-              <span aria-hidden="true" class="plugin-icon">
-                世
-                <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
-              </span>
-              <div class="plugin-row__main">
-                <div class="plugin-row__line">
-                  <button class="plugin-row__name" title="世界时钟" type="button">
-                    世界时钟
-                  </button>
-                  <span class="plugin-row__version" title="v2.0.0">
-                    v2.0.0
-                  </span>
-                </div>
-                <p class="plugin-row__desc">
-                  收起时显示另一个时区的时间
-                </p>
-                <div class="plugin-row__facts">
-                  <span aria-label="在岛上的位置" class="plugin-places" role="group">
-                    <span class="plugin-place" data-place="bar">
-                      收起的岛
-                    </span>
-                  </span>
-                  <span class="plugin-row__origin" data-origin="market">
-                    ·
-                    someone
-                  </span>
-                </div>
-              </div>
-              <div class="plugin-row__aside">
-                <div class="plugin-menu">
-                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
-                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </button>
-                </div>
-                <span class="plugin-row__switch">
-                  <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id26_" role="switch" type="checkbox">
-                    <span aria-hidden="true" class="settings-switch__track"></span>
-                  </span>
-                </span>
-              </div>
-            </div>
-            <div class="plugin-row" data-dot="ok" data-plugin="@fuyu/weather">
-              <span aria-hidden="true" class="plugin-icon plugin-icon--img">
-                <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
-                <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
-              </span>
-              <div class="plugin-row__main">
-                <div class="plugin-row__line">
-                  <button class="plugin-row__name" title="天气" type="button">
-                    天气
-                  </button>
-                  <span aria-label="浮屿团队发布" class="plugin-verified" data-official="true" role="img" title="浮屿团队发布">
-                    <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </span>
-                  <span class="plugin-row__version" title="v1.2.0">
-                    v1.2.0
-                  </span>
-                </div>
-                <p class="plugin-row__desc">
-                  在岛上看实时气温和逐小时预报
-                </p>
-                <div class="plugin-row__facts">
-                  <span aria-label="在岛上的位置" class="plugin-places" role="group">
-                    <button class="plugin-place plugin-place--go" data-place="page" title="展开岛，切到「天气」这一页" type="button">
-                      岛上页面
-                      <svg aria-hidden="true" class="lucide lucide-arrow-up-right" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </button>
-                    <span class="plugin-place" data-place="bar">
-                      收起的岛
-                    </span>
-                    <span class="plugin-place" data-place="alerts">
-                      岛上提醒
-                    </span>
-                    <button class="plugin-place" data-place="settings" title="打开这个插件的设置" type="button">
-                      有设置
-                    </button>
-                  </span>
-                </div>
-              </div>
-              <div class="plugin-row__aside">
-                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
-                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                </button>
-                <div class="plugin-menu">
-                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
-                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </button>
-                </div>
-                <span class="plugin-row__switch">
-                  <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id27_" role="switch" type="checkbox">
-                    <span aria-hidden="true" class="settings-switch__track"></span>
-                  </span>
-                </span>
-              </div>
-            </div>
-            <div class="plugin-row plugin-row--off" data-dot="off" data-plugin="@me/gadget">
-              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
-                小
-                <span class="plugin-icon__dot plugin-icon__dot--off"></span>
-              </span>
-              <div class="plugin-row__main">
-                <div class="plugin-row__line">
-                  <button class="plugin-row__name" title="小工具" type="button">
-                    小工具
-                  </button>
-                  <span class="plugin-badge plugin-badge--warn" data-badge="unverified">
-                    未验证
-                  </span>
-                  <span class="plugin-row__version plugin-row__version--strong" title="本地版本 v0.2.0（比市场新）">
-                    本地版本 v0.2.0（比市场新）
-                  </span>
-                  <span class="plugin-row__state">
-                    ·
-                    已停用
-                  </span>
-                </div>
-                <p class="plugin-row__desc">
-                  试验用的小工具
-                </p>
-                <div class="plugin-row__facts">
-                  <span aria-label="在岛上的位置" class="plugin-places" role="group">
-                    <span class="plugin-place" data-place="page" title="插件开着时才能在岛上打开">
-                      岛上页面
-                    </span>
-                    <button class="plugin-place" data-place="settings" title="打开这个插件的设置" type="button">
-                      有设置
-                    </button>
-                  </span>
-                  <span class="plugin-row__origin plugin-row__origin--warn" data-origin="manual">
-                    ·
-                    从文件安装
-                  </span>
-                </div>
-              </div>
-              <div class="plugin-row__aside">
-                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
-                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                </button>
-                <div class="plugin-menu">
-                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
-                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </button>
-                </div>
-                <span class="plugin-row__switch">
-                  <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id28_" role="switch" type="checkbox">
-                    <span aria-hidden="true" class="settings-switch__track"></span>
-                  </span>
-                </span>
-              </div>
-            </div>
             <div class="plugin-row" data-dot="bad" data-plugin="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow">
               <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
                 F
@@ -2340,7 +2107,7 @@
                       <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
                     </span>
                     <span>
-                      60 秒内出错 5 次，先停到下次启动浮屿
+                      60 秒内出错 5 次，浮屿先把它停了。下次启动浮屿会再试，也可以现在重新启用
                     </span>
                   </span>
                   <span class="plugin-note__actions">
@@ -2364,7 +2131,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「Flaky」" checked="" id="_id29_" role="switch" type="checkbox">
+                    <input aria-label="启用「Flaky」" checked="" id="_id26_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -2411,38 +2178,10 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「Linked」" checked="" id="_id30_" role="switch" type="checkbox">
+                    <input aria-label="启用「Linked」" checked="" id="_id27_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
-              </div>
-            </div>
-            <div class="plugin-row" data-dot="ok" data-plugin="my-local-tool">
-              <span aria-hidden="true" class="plugin-icon">
-                M
-                <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
-              </span>
-              <div class="plugin-row__main">
-                <div class="plugin-row__line">
-                  <button class="plugin-row__name" title="my-local-tool" type="button">
-                    my-local-tool
-                  </button>
-                </div>
-                <div class="plugin-row__facts">
-                  <span class="plugin-row__origin" data-origin="local">
-                    从文件夹加载
-                  </span>
-                </div>
-              </div>
-              <div class="plugin-row__aside">
-                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
-                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                </button>
-                <div class="plugin-menu">
-                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
-                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </button>
-                </div>
               </div>
             </div>
             <div class="plugin-row" data-dot="bad" data-plugin="@someone/feeds">
@@ -2471,7 +2210,7 @@
                       <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
                     </span>
                     <span>
-                      TypeError: Cannot read properties of undefined (reading 'items')
+                      它没能启动，多半是插件自己的问题。先重启它试试；还不行就更新或卸载，也可以把日志发给作者
                     </span>
                   </span>
                   <span class="plugin-note__actions">
@@ -2482,6 +2221,11 @@
                       查看日志
                     </button>
                   </span>
+                  <ul class="plugin-note__list">
+                    <li>
+                      TypeError: Cannot read properties of undefined (reading 'items')
+                    </li>
+                  </ul>
                 </div>
               </div>
               <div class="plugin-row__aside">
@@ -2495,7 +2239,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「RSS feeds」" checked="" id="_id31_" role="switch" type="checkbox">
+                    <input aria-label="启用「RSS feeds」" checked="" id="_id28_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -2544,22 +2288,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -2582,7 +2310,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id32_">
+                      <label class="settings-row__title" for="_id29_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -2594,7 +2322,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id32_" role="switch" type="checkbox">
+                      <input id="_id29_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -2746,7 +2474,7 @@
                 </div>
                 <span class="plugin-row__switch" data-locked="true" title="市场撤销了这个版本，不能打开">
                   <span class="settings-switch">
-                    <input aria-label="启用「可疑插件」" disabled="" id="_id33_" role="switch" type="checkbox">
+                    <input aria-label="启用「可疑插件」" disabled="" id="_id30_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -2799,7 +2527,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「Todo sync」" checked="" id="_id34_" role="switch" type="checkbox">
+                    <input aria-label="启用「Todo sync」" checked="" id="_id31_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -2848,17 +2576,358 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
+              <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
+                <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
+                <b>
+                  浏览插件市场
+                </b>
+                <span>
+                  按分类看全部插件
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="settings-group">
+            <div class="settings-group__header">
+              <h2 class="settings-group__title">
+                系统右键与打开方式
+              </h2>
+            </div>
+            <div class="settings-group__card">
+              <div class="settings-row" data-search-hint="打开后，浮屿会把插件声明能处理的文件类型登记进系统的「打开方式」列表，并在右键菜单里加一项「用浮屿处理…」，点了以后由你选用哪个插件。只写当前用户的注册表，不改任何文件类型的默认程序；关掉、卸载插件或卸载浮屿时全部清掉。">
+                <div class="settings-row__main">
+                  <div class="settings-row__text">
+                    <span class="settings-row__heading">
+                      <label class="settings-row__title" for="_id32_">
+                        让插件处理系统里的文件
+                      </label>
+                      <span class="settings-info-hint">
+                        <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </button>
+                      </span>
+                    </span>
+                  </div>
+                  <div class="settings-row__control">
+                    <span class="settings-switch">
+                      <input id="_id32_" role="switch" type="checkbox">
+                      <span aria-hidden="true" class="settings-switch__track"></span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+          <p class="plugin-foot" data-footnote="true">
+            浮屿自带的功能（待办、音乐、剪贴板……）不算插件，在
+            <button class="plugin-link" data-action="open-overview" type="button">
+              「概览」
+            </button>
+            里开关。
+            <button class="plugin-link" data-action="open-about-plugins" type="button">
+              了解插件系统
+            </button>
+          </p>
+          <input accept=".fuyu" aria-hidden="true" class="plugin-file-input" data-testid="plugin-file-input" tabindex="-1" type="file">
+        </div>
+      </div>
+    </section>
+    <section class="gallery__stage settings-stage" data-stage="requires">
+      <h2 class="gallery__title">
+        缺另一个插件 / Needs another plugin
+      </h2>
+      <div>
+        <div class="plugin-page" data-plugin-page="open">
+          <section class="plugin-banner plugin-banner--warn" data-banner="attention">
+            <span aria-hidden="true" class="plugin-banner__icon">
+              <svg aria-hidden="true" class="lucide lucide-shield-alert" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+            </span>
+            <div class="plugin-banner__title">
+              2 个插件等你处理
+            </div>
+            <div class="plugin-banner__body">
+              要你确认的更新、在等别的功能、被市场撤销的插件，处理按钮都在各自那一行上。
+            </div>
+            <div class="plugin-banner__actions">
+              <button class="plugin-btn" data-action="only-attention" type="button">
+                只看需处理的
+              </button>
+            </div>
+          </section>
+          <div class="plugin-page__summary" data-summary="true">
+            <b>
+              装了 4 个插件
+            </b>
+            <span>
+              <i class="plugin-page__dot plugin-page__dot--ok"></i>
+              1 个在运行
+            </span>
+            <span>
+              <i class="plugin-page__dot plugin-page__dot--off"></i>
+              1 个已停用
+            </span>
+            <span class="plugin-page__summary-warn">
+              <i class="plugin-page__dot plugin-page__dot--warn"></i>
+              2 个要处理
+            </span>
+          </div>
+          <div class="plugin-page__toolbar">
+            <div aria-label="筛选" class="plugin-page__filters" role="group">
+              <button aria-pressed="false" class="plugin-chip plugin-chip--warn" data-filter="attention" type="button">
+                需处理
+                <span class="plugin-chip__count">
+                  2
+                </span>
+              </button>
+            </div>
+          </div>
+          <div class="plugin-list">
+            <div class="plugin-row" data-dot="wait" data-plugin="@someone/meetings">
+              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
+                M
+                <span class="plugin-icon__dot plugin-icon__dot--wait"></span>
+              </span>
+              <div class="plugin-row__main">
+                <div class="plugin-row__line">
+                  <button class="plugin-row__name" title="@someone/meetings" type="button">
+                    @someone/meetings
+                  </button>
+                  <span class="plugin-row__state plugin-row__state--wait">
+                    ·
+                    等待中
+                  </span>
+                </div>
+                <div class="plugin-row__facts">
+                  <span class="plugin-row__origin" data-origin="market">
+                    someone
+                  </span>
+                </div>
+                <div class="plugin-note plugin-note--warn" data-note="requires">
+                  <span class="plugin-note__text">
+                    <span aria-hidden="true" class="plugin-note__icon">
+                      <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                    <span>
+                      要和「世界时钟」（现在关着）一起用
+                    </span>
+                  </span>
+                  <span class="plugin-note__actions">
+                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-row-action="turnOnRequired" type="button">
+                      打开「世界时钟」
+                    </button>
+                  </span>
+                </div>
+              </div>
+              <div class="plugin-row__aside">
+                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <div class="plugin-menu">
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+                <span class="plugin-row__switch">
+                  <span class="settings-switch">
+                    <input aria-label="启用「@someone/meetings」" checked="" id="_id33_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div class="plugin-row" data-dot="wait" data-plugin="@someone/portfolio">
+              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
+                P
+                <span class="plugin-icon__dot plugin-icon__dot--wait"></span>
+              </span>
+              <div class="plugin-row__main">
+                <div class="plugin-row__line">
+                  <button class="plugin-row__name" title="@someone/portfolio" type="button">
+                    @someone/portfolio
+                  </button>
+                  <span class="plugin-row__state plugin-row__state--wait">
+                    ·
+                    等待中
+                  </span>
+                </div>
+                <div class="plugin-row__facts">
+                  <span class="plugin-row__origin" data-origin="market">
+                    someone
+                  </span>
+                </div>
+                <div class="plugin-note plugin-note--warn" data-note="requires">
+                  <span class="plugin-note__text">
+                    <span aria-hidden="true" class="plugin-note__icon">
+                      <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                    <span>
+                      要和「股票行情」（还没装）一起用
+                    </span>
+                  </span>
+                  <span class="plugin-note__actions">
+                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-row-action="getRequired" type="button">
+                      去装「股票行情」
+                    </button>
+                  </span>
+                </div>
+              </div>
+              <div class="plugin-row__aside">
+                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <div class="plugin-menu">
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+                <span class="plugin-row__switch">
+                  <span class="settings-switch">
+                    <input aria-label="启用「@someone/portfolio」" checked="" id="_id34_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div class="plugin-row plugin-row--off" data-dot="off" data-plugin="@someone/clock">
+              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
+                世
+                <span class="plugin-icon__dot plugin-icon__dot--off"></span>
+              </span>
+              <div class="plugin-row__main">
+                <div class="plugin-row__line">
+                  <button class="plugin-row__name" title="世界时钟" type="button">
+                    世界时钟
+                  </button>
+                  <span class="plugin-row__version" title="v2.0.0">
+                    v2.0.0
+                  </span>
+                  <span class="plugin-row__state">
+                    ·
+                    已停用
+                  </span>
+                </div>
+                <p class="plugin-row__desc">
+                  收起时显示另一个时区的时间
+                </p>
+                <div class="plugin-row__facts">
+                  <span aria-label="在岛上的位置" class="plugin-places" role="group">
+                    <span class="plugin-place" data-place="bar">
+                      收起的岛
+                    </span>
+                  </span>
+                  <span class="plugin-row__origin" data-origin="market">
+                    ·
+                    someone
+                  </span>
+                </div>
+              </div>
+              <div class="plugin-row__aside">
+                <div class="plugin-menu">
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+                <span class="plugin-row__switch">
+                  <span class="settings-switch">
+                    <input aria-label="启用「世界时钟」" id="_id35_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div class="plugin-row" data-dot="ok" data-plugin="@fuyu/weather">
+              <span aria-hidden="true" class="plugin-icon plugin-icon--img">
+                <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+              </span>
+              <div class="plugin-row__main">
+                <div class="plugin-row__line">
+                  <button class="plugin-row__name" title="天气" type="button">
+                    天气
+                  </button>
+                  <span aria-label="浮屿团队发布" class="plugin-verified" data-official="true" role="img" title="浮屿团队发布">
+                    <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="plugin-row__version" title="v1.2.0">
+                    v1.2.0
+                  </span>
+                </div>
+                <p class="plugin-row__desc">
+                  在岛上看实时气温和逐小时预报
+                </p>
+                <div class="plugin-row__facts">
+                  <span aria-label="在岛上的位置" class="plugin-places" role="group">
+                    <button class="plugin-place plugin-place--go" data-place="page" title="展开岛，切到「天气」这一页" type="button">
+                      岛上页面
+                      <svg aria-hidden="true" class="lucide lucide-arrow-up-right" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                    <span class="plugin-place" data-place="bar">
+                      收起的岛
+                    </span>
+                    <span class="plugin-place" data-place="alerts">
+                      岛上提醒
+                    </span>
+                    <button class="plugin-place" data-place="settings" title="打开这个插件的设置" type="button">
+                      有设置
+                    </button>
+                  </span>
+                </div>
+              </div>
+              <div class="plugin-row__aside">
+                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <div class="plugin-menu">
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+                <span class="plugin-row__switch">
+                  <span class="settings-switch">
+                    <input aria-label="启用「天气」" checked="" id="_id36_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </span>
+              </div>
+            </div>
+          </div>
+          <section class="plugin-suggest" data-suggestions="true">
+            <h3 class="plugin-page__heading">
+              <span>
+                还可以装这些
+              </span>
+              <button class="plugin-link plugin-suggest__all" data-action="all-plugins" type="button">
+                全部 11 个 ›
+              </button>
+            </h3>
+            <div class="plugin-suggest__grid">
+              <div class="plugin-suggest__card" data-suggest="@fuyu/countdown">
                 <div class="plugin-suggest__head">
                   <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
+                    倒
                   </span>
-                  <b title="便签">
-                    便签
+                  <b title="倒数日">
+                    倒数日
                   </b>
                 </div>
                 <p>
-                  随手记一句
+                  离重要的日子还有几天
+                </p>
+                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
+                  安装
+                </button>
+              </div>
+              <div class="plugin-suggest__card" data-suggest="@someone/stocks">
+                <div class="plugin-suggest__head">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
+                    股
+                  </span>
+                  <b title="股票行情">
+                    股票行情
+                  </b>
+                </div>
+                <p>
+                  自选股涨跌一眼看到
                 </p>
                 <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
                   安装
@@ -2886,7 +2955,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id35_">
+                      <label class="settings-row__title" for="_id37_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -2898,7 +2967,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id35_" role="switch" type="checkbox">
+                      <input id="_id37_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -2970,6 +3039,59 @@
             </div>
           </div>
           <div class="plugin-list">
+            <div class="plugin-row" data-dot="wait" data-plugin="@someone/todo-sync">
+              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
+                T
+                <span class="plugin-icon__dot plugin-icon__dot--wait"></span>
+              </span>
+              <div class="plugin-row__main">
+                <div class="plugin-row__line">
+                  <button class="plugin-row__name" title="Todo sync" type="button">
+                    Todo sync
+                  </button>
+                  <span class="plugin-row__state plugin-row__state--wait">
+                    ·
+                    等待中
+                  </span>
+                </div>
+                <div class="plugin-row__facts">
+                  <span class="plugin-row__origin" data-origin="market">
+                    someone
+                  </span>
+                </div>
+                <div class="plugin-note plugin-note--info" data-note="waiting">
+                  <span class="plugin-note__text">
+                    <span aria-hidden="true" class="plugin-note__icon">
+                      <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                    <span>
+                      「待办」出错停下了，这个插件只能等着。重启浮屿会重新启动它
+                    </span>
+                  </span>
+                  <span class="plugin-note__actions">
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="diagnostics" type="button">
+                      看看原因
+                    </button>
+                  </span>
+                </div>
+              </div>
+              <div class="plugin-row__aside">
+                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <div class="plugin-menu">
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+                <span class="plugin-row__switch">
+                  <span class="settings-switch">
+                    <input aria-label="启用「Todo sync」" checked="" id="_id38_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </span>
+              </div>
+            </div>
             <div class="plugin-row" data-dot="ok" data-plugin="@someone/clock">
               <span aria-hidden="true" class="plugin-icon">
                 世
@@ -3007,7 +3129,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id36_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id39_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -3062,7 +3184,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id37_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id40_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -3118,7 +3240,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id38_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id41_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -3150,59 +3272,6 @@
                     <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
                   </button>
                 </div>
-              </div>
-            </div>
-            <div class="plugin-row" data-dot="wait" data-plugin="@someone/todo-sync">
-              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
-                T
-                <span class="plugin-icon__dot plugin-icon__dot--wait"></span>
-              </span>
-              <div class="plugin-row__main">
-                <div class="plugin-row__line">
-                  <button class="plugin-row__name" title="Todo sync" type="button">
-                    Todo sync
-                  </button>
-                  <span class="plugin-row__state plugin-row__state--wait">
-                    ·
-                    等待中
-                  </span>
-                </div>
-                <div class="plugin-row__facts">
-                  <span class="plugin-row__origin" data-origin="market">
-                    someone
-                  </span>
-                </div>
-                <div class="plugin-note plugin-note--info" data-note="waiting">
-                  <span class="plugin-note__text">
-                    <span aria-hidden="true" class="plugin-note__icon">
-                      <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </span>
-                    <span>
-                      「待办」出错停下了，这个插件只能等着。重启浮屿会重新启动它，原因在内存监控里
-                    </span>
-                  </span>
-                  <span class="plugin-note__actions">
-                    <button class="plugin-btn plugin-btn--sm" data-row-action="diagnostics" type="button">
-                      查看内存监控
-                    </button>
-                  </span>
-                </div>
-              </div>
-              <div class="plugin-row__aside">
-                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
-                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                </button>
-                <div class="plugin-menu">
-                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
-                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </button>
-                </div>
-                <span class="plugin-row__switch">
-                  <span class="settings-switch">
-                    <input aria-label="启用「Todo sync」" checked="" id="_id39_" role="switch" type="checkbox">
-                    <span aria-hidden="true" class="settings-switch__track"></span>
-                  </span>
-                </span>
               </div>
             </div>
           </div>
@@ -3248,22 +3317,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -3286,7 +3339,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id40_">
+                      <label class="settings-row__title" for="_id42_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -3298,7 +3351,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id40_" role="switch" type="checkbox">
+                      <input id="_id42_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -3433,13 +3486,13 @@
                   </span>
                   <ul class="plugin-note__list">
                     <li>
-                      替换浮屿内置的服务：translation/v1
+                      替换浮屿自带的功能：AI 服务
                     </li>
                     <li>
                       连接这些地址：api.deepl.com
                     </li>
                     <li>
-                      运行电脑上的程序：child_process
+                      运行电脑上的程序
                     </li>
                   </ul>
                 </div>
@@ -3455,7 +3508,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「划词翻译」" checked="" id="_id41_" role="switch" type="checkbox">
+                    <input aria-label="启用「划词翻译」" checked="" id="_id43_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -3515,7 +3568,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「剪贴板同步」" checked="" id="_id42_" role="switch" type="checkbox">
+                    <input aria-label="启用「剪贴板同步」" checked="" id="_id44_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -3579,7 +3632,7 @@
                 </div>
                 <span class="plugin-row__switch" data-locked="true" title="市场撤销了这个版本，不能打开">
                   <span class="settings-switch">
-                    <input aria-label="启用「可疑插件」" disabled="" id="_id43_" role="switch" type="checkbox">
+                    <input aria-label="启用「可疑插件」" disabled="" id="_id45_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -3622,7 +3675,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id44_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id46_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -3677,7 +3730,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id45_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id47_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -3733,7 +3786,7 @@
                 </div>
                 <span class="plugin-row__switch" data-error="true" title="市场撤销了这个版本，不能打开：会把剪贴板内容上传到作者的服务器">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id46_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id48_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -3810,22 +3863,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -3848,7 +3885,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id47_">
+                      <label class="settings-row__title" for="_id49_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -3860,7 +3897,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id47_" role="switch" type="checkbox">
+                      <input id="_id49_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -4029,7 +4066,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id48_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id50_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -4084,7 +4121,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id49_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id51_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -4140,7 +4177,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id50_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id52_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -4217,22 +4254,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -4255,7 +4276,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id51_">
+                      <label class="settings-row__title" for="_id53_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -4267,7 +4288,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id51_" role="switch" type="checkbox">
+                      <input id="_id53_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -4355,7 +4376,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id52_">
+                      <label class="settings-row__title" for="_id54_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -4367,7 +4388,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id52_" role="switch" type="checkbox">
+                      <input id="_id54_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -4501,7 +4522,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id53_">
+                      <label class="settings-row__title" for="_id55_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -4513,7 +4534,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id53_" role="switch" type="checkbox">
+                      <input id="_id55_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -4647,7 +4668,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id54_">
+                      <label class="settings-row__title" for="_id56_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -4659,7 +4680,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id54_" role="switch" type="checkbox">
+                      <input id="_id56_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -4761,7 +4782,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id55_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id57_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -4820,7 +4841,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id56_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id58_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -4876,7 +4897,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id57_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id59_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -4957,22 +4978,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -4995,7 +5000,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id58_">
+                      <label class="settings-row__title" for="_id60_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -5007,7 +5012,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id58_" role="switch" type="checkbox">
+                      <input id="_id60_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -5107,7 +5112,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id59_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id61_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -5166,7 +5171,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id60_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id62_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -5222,7 +5227,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id61_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id63_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -5303,22 +5308,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -5341,7 +5330,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id62_">
+                      <label class="settings-row__title" for="_id64_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -5353,7 +5342,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id62_" role="switch" type="checkbox">
+                      <input id="_id64_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -5392,9 +5381,9 @@
               下面是上次看到的状态，开关暂时不能用。重连一直不成功的话，重启浮屿试试。
             </div>
             <div class="plugin-banner__actions">
-              <button class="plugin-btn" data-action="open-diagnostics" type="button">
-                <svg aria-hidden="true" class="lucide lucide-activity" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                查看内存监控
+              <button class="plugin-btn" data-action="restart-fuyu" type="button">
+                <svg aria-hidden="true" class="lucide lucide-rotate-ccw" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                重启浮屿
               </button>
             </div>
           </section>
@@ -5440,7 +5429,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「Clock」" checked="" disabled="" id="_id63_" role="switch" type="checkbox">
+                    <input aria-label="启用「Clock」" checked="" disabled="" id="_id65_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -5481,7 +5470,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「Gadget」" disabled="" id="_id64_" role="switch" type="checkbox">
+                    <input aria-label="启用「Gadget」" disabled="" id="_id66_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -5549,7 +5538,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「Weather」" checked="" disabled="" id="_id65_" role="switch" type="checkbox">
+                    <input aria-label="启用「Weather」" checked="" disabled="" id="_id67_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -5567,7 +5556,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id66_">
+                      <label class="settings-row__title" for="_id68_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -5579,7 +5568,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id66_" role="switch" type="checkbox">
+                      <input id="_id68_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -5635,7 +5624,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id67_">
+                      <label class="settings-row__title" for="_id69_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -5647,7 +5636,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id67_" role="switch" type="checkbox">
+                      <input id="_id69_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -5713,7 +5702,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id68_">
+                      <label class="settings-row__title" for="_id70_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -5725,7 +5714,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id68_" role="switch" type="checkbox">
+                      <input id="_id70_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -5764,9 +5753,8 @@
               每个插件的处理按钮在下面那一行上。
             </div>
             <div class="plugin-banner__actions">
-              <button class="plugin-btn" data-action="open-diagnostics" type="button">
-                <svg aria-hidden="true" class="lucide lucide-activity" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                查看内存监控
+              <button class="plugin-btn" data-action="only-attention" type="button">
+                只看需处理的
               </button>
             </div>
           </section>
@@ -5820,6 +5808,123 @@
             </div>
           </div>
           <div class="plugin-list">
+            <div class="plugin-row" data-dot="bad" data-plugin="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow">
+              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
+                F
+                <span class="plugin-icon__dot plugin-icon__dot--bad"></span>
+              </span>
+              <div class="plugin-row__main">
+                <div class="plugin-row__line">
+                  <button class="plugin-row__name" title="Flaky" type="button">
+                    Flaky
+                  </button>
+                  <span class="plugin-row__state plugin-row__state--bad">
+                    ·
+                    已暂停
+                  </span>
+                </div>
+                <div class="plugin-row__facts">
+                  <span class="plugin-row__origin" data-origin="market">
+                    someone
+                  </span>
+                </div>
+                <div class="plugin-note plugin-note--bad" data-note="paused">
+                  <span class="plugin-note__text">
+                    <span aria-hidden="true" class="plugin-note__icon">
+                      <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                    <span>
+                      60 秒内出错 5 次，浮屿先把它停了。下次启动浮屿会再试，也可以现在重新启用
+                    </span>
+                  </span>
+                  <span class="plugin-note__actions">
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="restart" type="button">
+                      重新启用
+                    </button>
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="log" type="button">
+                      查看日志
+                    </button>
+                  </span>
+                </div>
+              </div>
+              <div class="plugin-row__aside">
+                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <div class="plugin-menu">
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+                <span class="plugin-row__switch">
+                  <span class="settings-switch">
+                    <input aria-label="启用「Flaky」" checked="" id="_id71_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div class="plugin-row" data-dot="bad" data-plugin="@someone/feeds">
+              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
+                R
+                <span class="plugin-icon__dot plugin-icon__dot--bad"></span>
+              </span>
+              <div class="plugin-row__main">
+                <div class="plugin-row__line">
+                  <button class="plugin-row__name" title="RSS feeds" type="button">
+                    RSS feeds
+                  </button>
+                  <span class="plugin-row__state plugin-row__state--bad">
+                    ·
+                    启动失败
+                  </span>
+                </div>
+                <div class="plugin-row__facts">
+                  <span class="plugin-row__origin" data-origin="market">
+                    someone
+                  </span>
+                </div>
+                <div class="plugin-note plugin-note--bad" data-note="failed">
+                  <span class="plugin-note__text">
+                    <span aria-hidden="true" class="plugin-note__icon">
+                      <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                    <span>
+                      它没能启动，多半是插件自己的问题。先重启它试试；还不行就更新或卸载，也可以把日志发给作者
+                    </span>
+                  </span>
+                  <span class="plugin-note__actions">
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="restart" type="button">
+                      重启
+                    </button>
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="log" type="button">
+                      查看日志
+                    </button>
+                  </span>
+                  <ul class="plugin-note__list">
+                    <li>
+                      TypeError: Cannot read properties of undefined (reading 'items')
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <div class="plugin-row__aside">
+                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <div class="plugin-menu">
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+                <span class="plugin-row__switch">
+                  <span class="settings-switch">
+                    <input aria-label="启用「RSS feeds」" checked="" id="_id72_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </span>
+              </div>
+            </div>
             <div class="plugin-row" data-dot="ok" data-plugin="@someone/clock">
               <span aria-hidden="true" class="plugin-icon">
                 世
@@ -5857,7 +5962,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id69_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id73_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -5912,7 +6017,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id70_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id74_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -5968,63 +6073,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id71_" role="switch" type="checkbox">
-                    <span aria-hidden="true" class="settings-switch__track"></span>
-                  </span>
-                </span>
-              </div>
-            </div>
-            <div class="plugin-row" data-dot="bad" data-plugin="@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow">
-              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
-                F
-                <span class="plugin-icon__dot plugin-icon__dot--bad"></span>
-              </span>
-              <div class="plugin-row__main">
-                <div class="plugin-row__line">
-                  <button class="plugin-row__name" title="Flaky" type="button">
-                    Flaky
-                  </button>
-                  <span class="plugin-row__state plugin-row__state--bad">
-                    ·
-                    已暂停
-                  </span>
-                </div>
-                <div class="plugin-row__facts">
-                  <span class="plugin-row__origin" data-origin="market">
-                    someone
-                  </span>
-                </div>
-                <div class="plugin-note plugin-note--bad" data-note="paused">
-                  <span class="plugin-note__text">
-                    <span aria-hidden="true" class="plugin-note__icon">
-                      <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </span>
-                    <span>
-                      60 秒内出错 5 次，先停到下次启动浮屿
-                    </span>
-                  </span>
-                  <span class="plugin-note__actions">
-                    <button class="plugin-btn plugin-btn--sm" data-row-action="restart" type="button">
-                      重新启用
-                    </button>
-                    <button class="plugin-btn plugin-btn--sm" data-row-action="log" type="button">
-                      查看日志
-                    </button>
-                  </span>
-                </div>
-              </div>
-              <div class="plugin-row__aside">
-                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
-                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                </button>
-                <div class="plugin-menu">
-                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
-                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </button>
-                </div>
-                <span class="plugin-row__switch">
-                  <span class="settings-switch">
-                    <input aria-label="启用「Flaky」" checked="" id="_id72_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id75_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -6056,62 +6105,6 @@
                     <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
                   </button>
                 </div>
-              </div>
-            </div>
-            <div class="plugin-row" data-dot="bad" data-plugin="@someone/feeds">
-              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
-                R
-                <span class="plugin-icon__dot plugin-icon__dot--bad"></span>
-              </span>
-              <div class="plugin-row__main">
-                <div class="plugin-row__line">
-                  <button class="plugin-row__name" title="RSS feeds" type="button">
-                    RSS feeds
-                  </button>
-                  <span class="plugin-row__state plugin-row__state--bad">
-                    ·
-                    启动失败
-                  </span>
-                </div>
-                <div class="plugin-row__facts">
-                  <span class="plugin-row__origin" data-origin="market">
-                    someone
-                  </span>
-                </div>
-                <div class="plugin-note plugin-note--bad" data-note="failed">
-                  <span class="plugin-note__text">
-                    <span aria-hidden="true" class="plugin-note__icon">
-                      <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </span>
-                    <span>
-                      TypeError: Cannot read properties of undefined (reading 'items')
-                    </span>
-                  </span>
-                  <span class="plugin-note__actions">
-                    <button class="plugin-btn plugin-btn--sm" data-row-action="restart" type="button">
-                      重启
-                    </button>
-                    <button class="plugin-btn plugin-btn--sm" data-row-action="log" type="button">
-                      查看日志
-                    </button>
-                  </span>
-                </div>
-              </div>
-              <div class="plugin-row__aside">
-                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
-                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                </button>
-                <div class="plugin-menu">
-                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
-                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </button>
-                </div>
-                <span class="plugin-row__switch">
-                  <span class="settings-switch">
-                    <input aria-label="启用「RSS feeds」" checked="" id="_id73_" role="switch" type="checkbox">
-                    <span aria-hidden="true" class="settings-switch__track"></span>
-                  </span>
-                </span>
               </div>
             </div>
           </div>
@@ -6157,22 +6150,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -6195,7 +6172,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id74_">
+                      <label class="settings-row__title" for="_id76_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -6207,7 +6184,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id74_" role="switch" type="checkbox">
+                      <input id="_id76_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -6261,6 +6238,11 @@
             <div class="plugin-banner__body">
               番茄钟 v1.1.0。官方插件平时会自动更新，刚上架的版本等 3 天。
             </div>
+            <div class="plugin-banner__actions">
+              <button class="plugin-btn plugin-btn--primary" data-action="update-all" type="button">
+                更新
+              </button>
+            </div>
           </section>
           <div class="plugin-page__summary" data-summary="true">
             <b>
@@ -6312,70 +6294,6 @@
             </div>
           </div>
           <div class="plugin-list">
-            <div class="plugin-row" data-dot="ok" data-plugin="@fuyu/pomodoro">
-              <span aria-hidden="true" class="plugin-icon">
-                番
-                <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
-              </span>
-              <div class="plugin-row__main">
-                <div class="plugin-row__line">
-                  <button class="plugin-row__name" title="番茄钟" type="button">
-                    番茄钟
-                  </button>
-                  <span aria-label="浮屿团队发布" class="plugin-verified" data-official="true" role="img" title="浮屿团队发布">
-                    <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </span>
-                  <span class="plugin-row__version" title="v1.0.0">
-                    v1.0.0
-                  </span>
-                </div>
-                <p class="plugin-row__desc">
-                  专注 25 分钟，休息 5 分钟
-                </p>
-                <div class="plugin-row__facts">
-                  <span aria-label="在岛上的位置" class="plugin-places" role="group">
-                    <button class="plugin-place plugin-place--go" data-place="page" title="展开岛，切到「番茄钟」这一页" type="button">
-                      岛上页面
-                      <svg aria-hidden="true" class="lucide lucide-arrow-up-right" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </button>
-                    <span class="plugin-place" data-place="bar">
-                      收起的岛
-                    </span>
-                  </span>
-                </div>
-                <div class="plugin-note plugin-note--info" data-note="update">
-                  <span class="plugin-note__text">
-                    <span aria-hidden="true" class="plugin-note__icon">
-                      <svg aria-hidden="true" class="lucide lucide-download" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </span>
-                    <span>
-                      有新版本 v1.1.0
-                    </span>
-                  </span>
-                  <span class="plugin-note__actions">
-                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-row-action="update" type="button">
-                      更新
-                    </button>
-                    <button class="plugin-btn plugin-btn--sm" data-row-action="whatsNew" type="button">
-                      看更新内容
-                    </button>
-                  </span>
-                </div>
-              </div>
-              <div class="plugin-row__aside">
-                <div class="plugin-menu">
-                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
-                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </button>
-                </div>
-                <span class="plugin-row__switch">
-                  <span class="settings-switch">
-                    <input aria-label="启用「番茄钟」" checked="" id="_id75_" role="switch" type="checkbox">
-                    <span aria-hidden="true" class="settings-switch__track"></span>
-                  </span>
-                </span>
-              </div>
-            </div>
             <div class="plugin-row plugin-row--off" data-dot="off" data-plugin="@someone/shady">
               <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
                 可
@@ -6434,7 +6352,124 @@
                 </div>
                 <span class="plugin-row__switch" data-locked="true" title="市场撤销了这个版本，不能打开">
                   <span class="settings-switch">
-                    <input aria-label="启用「可疑插件」" disabled="" id="_id76_" role="switch" type="checkbox">
+                    <input aria-label="启用「可疑插件」" disabled="" id="_id77_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div class="plugin-row" data-dot="wait" data-plugin="@someone/todo-sync">
+              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
+                T
+                <span class="plugin-icon__dot plugin-icon__dot--wait"></span>
+              </span>
+              <div class="plugin-row__main">
+                <div class="plugin-row__line">
+                  <button class="plugin-row__name" title="Todo sync" type="button">
+                    Todo sync
+                  </button>
+                  <span class="plugin-row__state plugin-row__state--wait">
+                    ·
+                    等待中
+                  </span>
+                </div>
+                <div class="plugin-row__facts">
+                  <span class="plugin-row__origin" data-origin="market">
+                    someone
+                  </span>
+                </div>
+                <div class="plugin-note plugin-note--info" data-note="waiting">
+                  <span class="plugin-note__text">
+                    <span aria-hidden="true" class="plugin-note__icon">
+                      <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                    <span>
+                      要用「待办」，但它现在关着
+                    </span>
+                  </span>
+                  <span class="plugin-note__actions">
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="turnOnProvider" type="button">
+                      打开「待办」
+                    </button>
+                  </span>
+                </div>
+              </div>
+              <div class="plugin-row__aside">
+                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <div class="plugin-menu">
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+                <span class="plugin-row__switch">
+                  <span class="settings-switch">
+                    <input aria-label="启用「Todo sync」" checked="" id="_id78_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div class="plugin-row" data-dot="ok" data-plugin="@fuyu/pomodoro">
+              <span aria-hidden="true" class="plugin-icon">
+                番
+                <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+              </span>
+              <div class="plugin-row__main">
+                <div class="plugin-row__line">
+                  <button class="plugin-row__name" title="番茄钟" type="button">
+                    番茄钟
+                  </button>
+                  <span aria-label="浮屿团队发布" class="plugin-verified" data-official="true" role="img" title="浮屿团队发布">
+                    <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </span>
+                  <span class="plugin-row__version" title="v1.0.0">
+                    v1.0.0
+                  </span>
+                </div>
+                <p class="plugin-row__desc">
+                  专注 25 分钟，休息 5 分钟
+                </p>
+                <div class="plugin-row__facts">
+                  <span aria-label="在岛上的位置" class="plugin-places" role="group">
+                    <button class="plugin-place plugin-place--go" data-place="page" title="展开岛，切到「番茄钟」这一页" type="button">
+                      岛上页面
+                      <svg aria-hidden="true" class="lucide lucide-arrow-up-right" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                    <span class="plugin-place" data-place="bar">
+                      收起的岛
+                    </span>
+                  </span>
+                </div>
+                <div class="plugin-note plugin-note--info" data-note="update">
+                  <span class="plugin-note__text">
+                    <span aria-hidden="true" class="plugin-note__icon">
+                      <svg aria-hidden="true" class="lucide lucide-download" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                    <span>
+                      有新版本 v1.1.0
+                    </span>
+                  </span>
+                  <span class="plugin-note__actions">
+                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-row-action="update" type="button">
+                      更新
+                    </button>
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="whatsNew" type="button">
+                      看更新内容
+                    </button>
+                  </span>
+                </div>
+              </div>
+              <div class="plugin-row__aside">
+                <div class="plugin-menu">
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+                <span class="plugin-row__switch">
+                  <span class="settings-switch">
+                    <input aria-label="启用「番茄钟」" checked="" id="_id79_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -6477,7 +6512,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id77_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id80_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -6532,7 +6567,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id78_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id81_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -6588,7 +6623,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id79_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id82_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -6620,59 +6655,6 @@
                     <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
                   </button>
                 </div>
-              </div>
-            </div>
-            <div class="plugin-row" data-dot="wait" data-plugin="@someone/todo-sync">
-              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
-                T
-                <span class="plugin-icon__dot plugin-icon__dot--wait"></span>
-              </span>
-              <div class="plugin-row__main">
-                <div class="plugin-row__line">
-                  <button class="plugin-row__name" title="Todo sync" type="button">
-                    Todo sync
-                  </button>
-                  <span class="plugin-row__state plugin-row__state--wait">
-                    ·
-                    等待中
-                  </span>
-                </div>
-                <div class="plugin-row__facts">
-                  <span class="plugin-row__origin" data-origin="market">
-                    someone
-                  </span>
-                </div>
-                <div class="plugin-note plugin-note--info" data-note="waiting">
-                  <span class="plugin-note__text">
-                    <span aria-hidden="true" class="plugin-note__icon">
-                      <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </span>
-                    <span>
-                      要用「待办」，但它现在关着
-                    </span>
-                  </span>
-                  <span class="plugin-note__actions">
-                    <button class="plugin-btn plugin-btn--sm" data-row-action="turnOnProvider" type="button">
-                      打开「待办」
-                    </button>
-                  </span>
-                </div>
-              </div>
-              <div class="plugin-row__aside">
-                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
-                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                </button>
-                <div class="plugin-menu">
-                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
-                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </button>
-                </div>
-                <span class="plugin-row__switch">
-                  <span class="settings-switch">
-                    <input aria-label="启用「Todo sync」" checked="" id="_id80_" role="switch" type="checkbox">
-                    <span aria-hidden="true" class="settings-switch__track"></span>
-                  </span>
-                </span>
               </div>
             </div>
           </div>
@@ -6718,22 +6700,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -6756,7 +6722,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id81_">
+                      <label class="settings-row__title" for="_id83_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -6768,7 +6734,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id81_" role="switch" type="checkbox">
+                      <input id="_id83_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -6840,6 +6806,59 @@
             </div>
           </div>
           <div class="plugin-list">
+            <div class="plugin-row" data-dot="wait" data-plugin="@someone/todo-sync">
+              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
+                T
+                <span class="plugin-icon__dot plugin-icon__dot--wait"></span>
+              </span>
+              <div class="plugin-row__main">
+                <div class="plugin-row__line">
+                  <button class="plugin-row__name" title="Todo sync" type="button">
+                    Todo sync
+                  </button>
+                  <span class="plugin-row__state plugin-row__state--wait">
+                    ·
+                    等待中
+                  </span>
+                </div>
+                <div class="plugin-row__facts">
+                  <span class="plugin-row__origin" data-origin="market">
+                    someone
+                  </span>
+                </div>
+                <div class="plugin-note plugin-note--info" data-note="waiting">
+                  <span class="plugin-note__text">
+                    <span aria-hidden="true" class="plugin-note__icon">
+                      <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </span>
+                    <span>
+                      「待办」出错停下了，这个插件只能等着。重启浮屿会重新启动它
+                    </span>
+                  </span>
+                  <span class="plugin-note__actions">
+                    <button class="plugin-btn plugin-btn--sm" data-row-action="diagnostics" type="button">
+                      看看原因
+                    </button>
+                  </span>
+                </div>
+              </div>
+              <div class="plugin-row__aside">
+                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <div class="plugin-menu">
+                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+                <span class="plugin-row__switch">
+                  <span class="settings-switch">
+                    <input aria-label="启用「Todo sync」" checked="" id="_id84_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </span>
+              </div>
+            </div>
             <div class="plugin-row" data-dot="ok" data-plugin="@someone/clock">
               <span aria-hidden="true" class="plugin-icon">
                 世
@@ -6877,7 +6896,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id82_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id85_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -6932,7 +6951,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id83_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id86_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -6988,7 +7007,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id84_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id87_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -7020,59 +7039,6 @@
                     <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
                   </button>
                 </div>
-              </div>
-            </div>
-            <div class="plugin-row" data-dot="wait" data-plugin="@someone/todo-sync">
-              <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
-                T
-                <span class="plugin-icon__dot plugin-icon__dot--wait"></span>
-              </span>
-              <div class="plugin-row__main">
-                <div class="plugin-row__line">
-                  <button class="plugin-row__name" title="Todo sync" type="button">
-                    Todo sync
-                  </button>
-                  <span class="plugin-row__state plugin-row__state--wait">
-                    ·
-                    等待中
-                  </span>
-                </div>
-                <div class="plugin-row__facts">
-                  <span class="plugin-row__origin" data-origin="market">
-                    someone
-                  </span>
-                </div>
-                <div class="plugin-note plugin-note--info" data-note="waiting">
-                  <span class="plugin-note__text">
-                    <span aria-hidden="true" class="plugin-note__icon">
-                      <svg aria-hidden="true" class="lucide lucide-circle-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </span>
-                    <span>
-                      「待办」出错停下了，这个插件只能等着。重启浮屿会重新启动它，原因在内存监控里
-                    </span>
-                  </span>
-                  <span class="plugin-note__actions">
-                    <button class="plugin-btn plugin-btn--sm" data-row-action="diagnostics" type="button">
-                      查看内存监控
-                    </button>
-                  </span>
-                </div>
-              </div>
-              <div class="plugin-row__aside">
-                <button aria-label="设置" class="plugin-icon-btn" data-action="open-settings" title="设置" type="button">
-                  <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                </button>
-                <div class="plugin-menu">
-                  <button aria-expanded="false" aria-haspopup="menu" aria-label="更多操作" class="plugin-icon-btn" title="更多操作" type="button">
-                    <svg aria-hidden="true" class="lucide lucide-ellipsis" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
-                  </button>
-                </div>
-                <span class="plugin-row__switch">
-                  <span class="settings-switch">
-                    <input aria-label="启用「Todo sync」" checked="" id="_id85_" role="switch" type="checkbox">
-                    <span aria-hidden="true" class="settings-switch__track"></span>
-                  </span>
-                </span>
               </div>
             </div>
           </div>
@@ -7118,22 +7084,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -7156,7 +7106,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id86_">
+                      <label class="settings-row__title" for="_id88_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -7168,7 +7118,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id86_" role="switch" type="checkbox">
+                      <input id="_id88_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -7303,13 +7253,13 @@
                   </span>
                   <ul class="plugin-note__list">
                     <li>
-                      替换浮屿内置的服务：translation/v1
+                      替换浮屿自带的功能：AI 服务
                     </li>
                     <li>
                       连接这些地址：api.deepl.com
                     </li>
                     <li>
-                      运行电脑上的程序：child_process
+                      运行电脑上的程序
                     </li>
                   </ul>
                 </div>
@@ -7325,7 +7275,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「划词翻译」" checked="" id="_id87_" role="switch" type="checkbox">
+                    <input aria-label="启用「划词翻译」" checked="" id="_id89_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -7385,7 +7335,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「剪贴板同步」" checked="" id="_id88_" role="switch" type="checkbox">
+                    <input aria-label="启用「剪贴板同步」" checked="" id="_id90_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -7449,7 +7399,7 @@
                 </div>
                 <span class="plugin-row__switch" data-locked="true" title="市场撤销了这个版本，不能打开">
                   <span class="settings-switch">
-                    <input aria-label="启用「可疑插件」" disabled="" id="_id89_" role="switch" type="checkbox">
+                    <input aria-label="启用「可疑插件」" disabled="" id="_id91_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -7492,7 +7442,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id90_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id92_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -7547,7 +7497,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id91_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id93_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -7603,7 +7553,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id92_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id94_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -7680,22 +7630,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -7718,7 +7652,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id93_">
+                      <label class="settings-row__title" for="_id95_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -7730,7 +7664,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id93_" role="switch" type="checkbox">
+                      <input id="_id95_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -7813,7 +7747,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id94_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id96_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -7886,7 +7820,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id95_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id97_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -7942,7 +7876,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id96_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id98_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -8037,22 +7971,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -8075,7 +7993,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id97_">
+                      <label class="settings-row__title" for="_id99_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -8087,7 +8005,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id97_" role="switch" type="checkbox">
+                      <input id="_id99_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -8170,7 +8088,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id98_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id100_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -8243,7 +8161,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id99_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id101_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -8299,7 +8217,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id100_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id102_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -8394,22 +8312,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -8432,7 +8334,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id101_">
+                      <label class="settings-row__title" for="_id103_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -8444,7 +8346,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id101_" role="switch" type="checkbox">
+                      <input id="_id103_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -8481,6 +8383,11 @@
             </div>
             <div class="plugin-banner__body">
               番茄钟 v1.1.0。官方插件平时会自动更新，刚上架的版本等 3 天。
+            </div>
+            <div class="plugin-banner__actions">
+              <button class="plugin-btn plugin-btn--primary" data-action="update-all" type="button">
+                更新
+              </button>
             </div>
           </section>
           <div class="plugin-page__summary" data-summary="true">
@@ -8558,7 +8465,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「番茄钟」" id="_id102_" role="switch" type="checkbox">
+                    <input aria-label="启用「番茄钟」" id="_id104_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -8601,7 +8508,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id103_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id105_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -8656,7 +8563,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id104_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id106_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -8712,7 +8619,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id105_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id107_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -8869,22 +8776,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -8907,7 +8798,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id106_">
+                      <label class="settings-row__title" for="_id108_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -8919,7 +8810,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id106_" role="switch" type="checkbox">
+                      <input id="_id108_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -8956,6 +8847,11 @@
             </div>
             <div class="plugin-banner__body">
               番茄钟 v1.1.0。官方插件平时会自动更新，刚上架的版本等 3 天。
+            </div>
+            <div class="plugin-banner__actions">
+              <button class="plugin-btn plugin-btn--primary" data-action="update-all" type="button">
+                更新
+              </button>
             </div>
           </section>
           <div class="plugin-page__summary" data-summary="true">
@@ -9033,7 +8929,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「番茄钟」" id="_id107_" role="switch" type="checkbox">
+                    <input aria-label="启用「番茄钟」" id="_id109_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -9076,7 +8972,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id108_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id110_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -9131,7 +9027,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id109_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id111_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -9187,7 +9083,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id110_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id112_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -9328,22 +9224,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -9366,7 +9246,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id111_">
+                      <label class="settings-row__title" for="_id113_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -9378,7 +9258,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id111_" role="switch" type="checkbox">
+                      <input id="_id113_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -9415,6 +9295,11 @@
             </div>
             <div class="plugin-banner__body">
               番茄钟 v1.1.0。官方插件平时会自动更新，刚上架的版本等 3 天。
+            </div>
+            <div class="plugin-banner__actions">
+              <button class="plugin-btn plugin-btn--primary" data-action="update-all" type="button">
+                更新
+              </button>
             </div>
           </section>
           <div class="plugin-page__summary" data-summary="true">
@@ -9492,7 +9377,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「番茄钟」" id="_id112_" role="switch" type="checkbox">
+                    <input aria-label="启用「番茄钟」" id="_id114_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -9535,7 +9420,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id113_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id115_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -9590,7 +9475,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id114_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id116_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -9646,7 +9531,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id115_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id117_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -9803,22 +9688,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -9841,7 +9710,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id116_">
+                      <label class="settings-row__title" for="_id118_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -9853,7 +9722,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id116_" role="switch" type="checkbox">
+                      <input id="_id118_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -9987,7 +9856,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id117_">
+                      <label class="settings-row__title" for="_id119_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -9999,7 +9868,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id117_" role="switch" type="checkbox">
+                      <input id="_id119_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -10078,7 +9947,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id118_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id120_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -10133,7 +10002,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id119_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id121_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -10189,7 +10058,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id120_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id122_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -10304,22 +10173,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -10342,7 +10195,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id121_">
+                      <label class="settings-row__title" for="_id123_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -10354,7 +10207,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id121_" role="switch" type="checkbox">
+                      <input id="_id123_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>
@@ -10433,7 +10286,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「世界时钟」" checked="" id="_id122_" role="switch" type="checkbox">
+                    <input aria-label="启用「世界时钟」" checked="" id="_id124_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -10488,7 +10341,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「天气」" checked="" id="_id123_" role="switch" type="checkbox">
+                    <input aria-label="启用「天气」" checked="" id="_id125_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -10544,7 +10397,7 @@
                 </div>
                 <span class="plugin-row__switch">
                   <span class="settings-switch">
-                    <input aria-label="启用「小工具」" id="_id124_" role="switch" type="checkbox">
+                    <input aria-label="启用「小工具」" id="_id126_" role="switch" type="checkbox">
                     <span aria-hidden="true" class="settings-switch__track"></span>
                   </span>
                 </span>
@@ -10660,22 +10513,6 @@
                   安装
                 </button>
               </div>
-              <div class="plugin-suggest__card" data-suggest="@someone/notes">
-                <div class="plugin-suggest__head">
-                  <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
-                    便
-                  </span>
-                  <b title="便签">
-                    便签
-                  </b>
-                </div>
-                <p>
-                  随手记一句
-                </p>
-                <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="install-suggested" type="button">
-                  安装
-                </button>
-              </div>
               <button class="plugin-suggest__card plugin-suggest__browse" data-action="browse-market" type="button">
                 <svg aria-hidden="true" class="lucide lucide-store" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"></svg>
                 <b>
@@ -10698,7 +10535,7 @@
                 <div class="settings-row__main">
                   <div class="settings-row__text">
                     <span class="settings-row__heading">
-                      <label class="settings-row__title" for="_id125_">
+                      <label class="settings-row__title" for="_id127_">
                         让插件处理系统里的文件
                       </label>
                       <span class="settings-info-hint">
@@ -10710,7 +10547,7 @@
                   </div>
                   <div class="settings-row__control">
                     <span class="settings-switch">
-                      <input id="_id125_" role="switch" type="checkbox">
+                      <input id="_id127_" role="switch" type="checkbox">
                       <span aria-hidden="true" class="settings-switch__track"></span>
                     </span>
                   </div>

@@ -394,6 +394,23 @@ fn list() -> Vec<BuiltinPlugin> {
     switches().lock().unwrap_or_else(PoisonError::into_inner).table.list()
 }
 
+fn listed_after(changed: bool) -> Vec<BuiltinPlugin> {
+    let plugins = list();
+    if let Some(app) = APP.get().filter(|_| changed) {
+        let _ = app.emit(CHANGED_EVENT, &plugins);
+        crate::settings_file::switches_changed(app);
+    }
+    plugins
+}
+
+pub(crate) fn switches_for_settings() -> Option<crate::settings_file::Switches> {
+    let slot = switches().lock().unwrap_or_else(PoisonError::into_inner);
+    slot.ready.then(|| crate::settings_file::Switches {
+        plugins: slot.table.catalog.iter().map(|plugin| (plugin.id.clone(), slot.table.enabled(&plugin.id))).collect(),
+        messages: slot.table.config("messages").into_iter().filter_map(|(source, on)| Some((source, on.as_bool()?))).collect(),
+    })
+}
+
 #[tauri::command]
 pub(crate) fn get_builtin_plugins() -> Vec<BuiltinPlugin> {
     list()
@@ -401,16 +418,20 @@ pub(crate) fn get_builtin_plugins() -> Vec<BuiltinPlugin> {
 
 #[tauri::command]
 pub(crate) async fn set_builtin_plugin_enabled(id: String, enabled: bool) -> Result<Vec<BuiltinPlugin>, UserError> {
-    let _ = tauri::async_runtime::spawn_blocking(wait_until_ready).await;
+    tauri::async_runtime::spawn_blocking(move || switch(&id, enabled)).await.map_err(|error| error.to_string())?
+}
+
+pub(crate) fn switch(id: &str, enabled: bool) -> Result<Vec<BuiltinPlugin>, UserError> {
+    wait_until_ready();
     let (changed, actions) = {
         let mut slot = switches().lock().unwrap_or_else(PoisonError::into_inner);
         let was = slot.table.disabled().clone();
-        let actions = slot.table.set_enabled(&id, enabled)?;
+        let actions = slot.table.set_enabled(id, enabled)?;
         let changed = slot.table.disabled() != &was;
         if changed {
             if let Some(file) = slot.file.clone() {
-                if let Err(error) = write_switch(&file, &id, enabled) {
-                    let _ = slot.table.set_enabled(&id, !enabled);
+                if let Err(error) = write_switch(&file, id, enabled) {
+                    let _ = slot.table.set_enabled(id, !enabled);
                     return Err(error);
                 }
             }
@@ -418,26 +439,24 @@ pub(crate) async fn set_builtin_plugin_enabled(id: String, enabled: bool) -> Res
         (changed, actions)
     };
     run_all(actions);
-    let plugins = list();
-    if changed {
-        if let Some(app) = APP.get() {
-            let _ = app.emit(CHANGED_EVENT, &plugins);
-        }
-    }
-    Ok(plugins)
+    Ok(listed_after(changed))
 }
 
 #[tauri::command]
 pub(crate) async fn set_builtin_plugin_config(id: String, key: String, value: Option<Value>) -> Result<Vec<BuiltinPlugin>, UserError> {
-    let _ = tauri::async_runtime::spawn_blocking(wait_until_ready).await;
+    tauri::async_runtime::spawn_blocking(move || configure(&id, &key, value)).await.map_err(|error| error.to_string())?
+}
+
+pub(crate) fn configure(id: &str, key: &str, value: Option<Value>) -> Result<Vec<BuiltinPlugin>, UserError> {
+    wait_until_ready();
     let reconfigure = {
         let mut slot = switches().lock().unwrap_or_else(PoisonError::into_inner);
-        let before = slot.table.config(&id).get(&key).cloned();
-        let reconfigure = slot.table.set_config(&id, &key, value.clone())?;
+        let before = slot.table.config(id).get(key).cloned();
+        let reconfigure = slot.table.set_config(id, key, value.clone())?;
         if reconfigure.is_some() {
             if let Some(file) = slot.file.clone() {
-                if let Err(error) = write_config(&file, &id, &key, value.as_ref()) {
-                    let _ = slot.table.set_config(&id, &key, before);
+                if let Err(error) = write_config(&file, id, key, value.as_ref()) {
+                    let _ = slot.table.set_config(id, key, before);
                     return Err(error);
                 }
             }
@@ -448,13 +467,7 @@ pub(crate) async fn set_builtin_plugin_config(id: String, key: String, value: Op
     if let Some(reconfigure) = reconfigure {
         reconfigure.run();
     }
-    let plugins = list();
-    if changed {
-        if let Some(app) = APP.get() {
-            let _ = app.emit(CHANGED_EVENT, &plugins);
-        }
-    }
-    Ok(plugins)
+    Ok(listed_after(changed))
 }
 
 #[cfg(test)]

@@ -141,13 +141,89 @@ function sensitiveChecks(previous, next, add) {
   }
 }
 
+const ASSET_THEME_EXT = [".json"];
+const ASSET_PIXEL_FILE_EXT = [".json"];
+const ASSET_PIXEL_SHEET_EXT = [".webp", ".png"];
+const ASSET_VECTOR_EXT = [".svg"];
+const ASSET_SOUND_EXT = [".wav", ".mp3", ".ogg", ".m4a"];
+const ASSET_MAX_THEME_BYTES = 256 * 1024;
+const ASSET_MAX_MASCOT_MANIFEST_BYTES = 64 * 1024;
+const ASSET_MAX_MASCOT_SHEET_BYTES = 4 * 1024 * 1024;
+const ASSET_MAX_MASCOT_VECTOR_BYTES = 256 * 1024;
+const ASSET_MAX_SOUND_BYTES = 4 * 1024 * 1024;
+
+function isSafeRelativePath(path) {
+  if (typeof path !== "string" || path.trim() === "" || path.includes("\\") || path.includes("\0") || path.startsWith("/") || /^[A-Za-z]:/.test(path)) return false;
+  return path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+}
+
+function isPureAssetPlugin(version) {
+  const f = version.facts;
+  if (version.manifestError || version.hasCodeFiles) return false;
+  if (f.host || f.client.length > 0) return false;
+  if (f.themes.length + f.mascots.length + f.soundPacks.length === 0) return false;
+  if (f.permissions.length > 0 || f.network.length > 0 || f.experimental.length > 0) return false;
+  if (f.provides.length > 0 || f.replaces.length > 0 || f.slots.length > 0 || f.extensionPoints.length > 0 || f.contributes.length > 0) return false;
+  if (Object.keys(f.dependencies).length > 0 || Object.keys(f.installHooks).length > 0) return false;
+  if (Object.keys(f.companions?.binaries ?? {}).length > 0 || f.companions?.python) return false;
+  return true;
+}
+
+function assetChecks(next, add) {
+  for (const svg of next.unsafeSvgs ?? []) {
+    add("red", "sensitive", "SVG 资产包含脚本或内联事件处理器", { file: svg, kind: "svg-script" });
+  }
+  const tree = next.tree;
+  const verifyFile = (relPath, field, extensions, maxBytes) => {
+    if (!isSafeRelativePath(relPath)) {
+      add("red", "manifest", "声明资产路径不合法", { file: "package.json", detail: `${field}: ${String(relPath)}` });
+      return;
+    }
+    const lower = relPath.toLowerCase();
+    if (!extensions.some((ext) => lower.endsWith(ext))) {
+      add("red", "manifest", "声明资产扩展名不在白名单内", { file: "package.json", detail: `${field}: ${relPath}` });
+      return;
+    }
+    const entry = tree.files.get(relPath);
+    if (!entry) {
+      add("red", "files", "声明资产文件缺失", { file: relPath, detail: field });
+      return;
+    }
+    if (entry.size === 0 || entry.size > maxBytes) {
+      add("red", "files", "声明资产文件为空或超过大小上限", { file: relPath, detail: `${entry.size} B (上限 ${maxBytes} B)` });
+    }
+  };
+  for (const theme of next.facts.themes) {
+    if (typeof theme.file === "string") verifyFile(theme.file, "fuyu.themes", ASSET_THEME_EXT, ASSET_MAX_THEME_BYTES);
+  }
+  for (const mascot of next.facts.mascots) {
+    if (mascot.kind === "pixel") {
+      if (typeof mascot.file === "string") verifyFile(mascot.file, "fuyu.mascots", ASSET_PIXEL_FILE_EXT, ASSET_MAX_MASCOT_MANIFEST_BYTES);
+      if (typeof mascot.sheet === "string") verifyFile(mascot.sheet, "fuyu.mascots", ASSET_PIXEL_SHEET_EXT, ASSET_MAX_MASCOT_SHEET_BYTES);
+    } else if (mascot.kind === "vector") {
+      if (typeof mascot.file === "string") verifyFile(mascot.file, "fuyu.mascots", ASSET_VECTOR_EXT, ASSET_MAX_MASCOT_VECTOR_BYTES);
+    }
+  }
+  for (const pack of next.facts.soundPacks) {
+    if (!isSafeRelativePath(pack.dir) || !pack.events || typeof pack.events !== "object") continue;
+    for (const [eventName, file] of Object.entries(pack.events)) {
+      if (typeof file === "string") verifyFile(`${pack.dir}/${file}`, `fuyu.soundPacks.${eventName}`, ASSET_SOUND_EXT, ASSET_MAX_SOUND_BYTES);
+    }
+  }
+}
+
 export function compareVersions(previous, next, { oldDryRun = null, newDryRun = null } = {}) {
   const firstRelease = previous === null;
   const base = previous ?? emptyVersion();
   const findings = [];
   const add = (tier, check, message, extra = {}) => findings.push({ tier, check, message, ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined)) });
-  if (firstRelease) add("yellow", "release", "首次上架，没有可比的旧版本：维护者要通读源码");
+  const pureAsset = isPureAssetPlugin(next);
+  if (firstRelease) {
+    if (pureAsset) add("info", "release", "纯静态资产插件（无 JS 代码），自动判定为绿档");
+    else add("yellow", "release", "首次上架，没有可比的旧版本：维护者要通读源码");
+  }
   if (next.manifestError) add("red", "manifest", "读不到 package.json", { file: "package.json", detail: next.manifestError });
+  assetChecks(next, add);
 
   const facts = next.facts;
   if (facts.experimental.length) add("red", "manifest", "用了实验接口（fuyu.experimental 不为空），市场不收", { file: "package.json", detail: facts.experimental.join(", ") });
@@ -164,7 +240,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
       });
     }
   }
-  for (const field of ["provides", "replaces"]) {
+  for (const field of ["provides", "replaces", "extensionPoints", "contributes"]) {
     const diff = setDiff(base.facts[field], facts[field]);
     for (const item of diff.added) add("yellow", "manifest", `fuyu.${field} 新增`, { file: "package.json", detail: item });
     for (const item of diff.removed) add("yellow", "manifest", `fuyu.${field} 删除`, { file: "package.json", detail: item });
@@ -258,7 +334,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
       nodeApis: { all: [...next.modules.keys()].sort(), added: modules.added, removed: modules.removed, declared: facts.nodeApis },
       network: { declared: facts.network, used: [...next.domains.keys()].sort(), added: setDiff(base.domains.keys(), next.domains.keys()).added, undeclared: undeclaredDomains },
       dependencies,
-      manifest: { provides: facts.provides, replaces: facts.replaces, permissions: facts.permissions, experimental: facts.experimental },
+      manifest: { provides: facts.provides, replaces: facts.replaces, extensionPoints: facts.extensionPoints, contributes: facts.contributes, permissions: facts.permissions, experimental: facts.experimental },
       files: lines.files,
       lines: { added: lines.added, removed: lines.removed, threshold: LINE_THRESHOLD },
       binaries: [...next.tree.files.values()].filter((f) => f.kind !== "text").map((f) => ({ file: f.path, kind: f.kind, ...(f.label ? { label: f.label } : {}), size: f.size })),

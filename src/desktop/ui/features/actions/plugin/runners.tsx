@@ -6,7 +6,6 @@ import { useTranslation } from "../../../i18n";
 import { noticeLine } from "../island/ActionNotice";
 import type { SettingsTarget } from "../island/ActionResultCard";
 import { useActionRuns } from "../island/useActionRuns.ts";
-import { useActionsMirror } from "../useActionsMirror";
 import { actionsIsland } from "./islandState";
 import { OWNER } from "./owner.ts";
 import { ACTIONS_PAGE } from "./page.ts";
@@ -18,11 +17,6 @@ type RunnerProps = {
 
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
 const SLOW_MS = 600;
-
-function ActionsMirrorRunner() {
-  useActionsMirror();
-  return null;
-}
 
 function useSlow(key: string | null) {
   const [slow, setSlow] = useState<string | null>(null);
@@ -47,5 +41,4 @@ function ActionsIslandRunner({ openIslandPage, openSettings }: RunnerProps) {
   return null;
 }
 
-runnerSlot.add({ id: "actions.mirror", component: ActionsMirrorRunner }, OWNER);
 runnerSlot.add({ id: "actions.island", component: ActionsIslandRunner }, OWNER);

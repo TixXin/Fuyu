@@ -12,11 +12,10 @@ use std::{
 };
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
-use crate::island::WINDOW_LABEL;
 use crate::plugin_kernel::{
-    builtins,
+    builtins::{self, Background},
     worker::{Stop, Worker},
 };
 use crate::user_error::UserError;
@@ -67,8 +66,9 @@ fn watch(app: &AppHandle, stop: &Stop) {
         return;
     };
     let emit = |change: LevelChange| {
+        sync_native_osd();
         native_osd::notify_level_change();
-        let _ = app.emit_to(WINDOW_LABEL, LEVEL_CHANGED_EVENT, change);
+        let _ = crate::island::entry::tell(app, LEVEL_CHANGED_EVENT, change);
         crate::plugin_kernel::system_control::notify_change("levels");
     };
     let volume_tracker = Arc::new(Mutex::new(LevelTracker::default()));
@@ -94,9 +94,10 @@ fn watch(app: &AppHandle, stop: &Stop) {
                     .unwrap_or_else(PoisonError::into_inner)
                     .changed((percent, muted));
                 if changed {
+                    sync_native_osd();
                     native_osd::notify_level_change();
-                    let _ = handle.emit_to(
-                        WINDOW_LABEL,
+                    let _ = crate::island::entry::tell(
+                        &handle,
                         LEVEL_CHANGED_EVENT,
                         LevelChange::Volume { level: percent as f32 / 100.0, muted },
                     );
@@ -116,7 +117,7 @@ fn watch(app: &AppHandle, stop: &Stop) {
             }
             let outputs = list_outputs_now();
             if had_volume && last_outputs.as_ref() != Some(&outputs) {
-                let _ = app.emit_to(WINDOW_LABEL, AUDIO_OUTPUTS_CHANGED_EVENT, &outputs);
+                let _ = crate::island::entry::tell(app, AUDIO_OUTPUTS_CHANGED_EVENT, &outputs);
                 crate::plugin_kernel::system_control::notify_change("audioOutputs");
             }
             last_outputs = Some(outputs);
@@ -217,10 +218,10 @@ pub(crate) fn set_default_audio_output_by_id(app: Option<&AppHandle>, id: &str) 
     }
     let outputs = list_outputs_now();
     if let Some(app) = app {
-        let _ = app.emit_to(WINDOW_LABEL, AUDIO_OUTPUTS_CHANGED_EVENT, &outputs);
+        let _ = crate::island::entry::tell(app, AUDIO_OUTPUTS_CHANGED_EVENT, &outputs);
         if let Some((percent, muted)) = read_volume_now() {
-            let _ = app.emit_to(
-                WINDOW_LABEL,
+            let _ = crate::island::entry::tell(
+                app,
                 LEVEL_CHANGED_EVENT,
                 LevelChange::Volume { level: percent as f32 / 100.0, muted },
             );
@@ -272,18 +273,67 @@ pub async fn set_default_audio_output(
     })
 }
 
+pub(crate) fn should_hide_native_osd_for(
+    is_windows: bool,
+    island_open: bool,
+    plugin_enabled: bool,
+    hide_native_osd: bool,
+    quiet: bool,
+) -> bool {
+    is_windows && island_open && plugin_enabled && hide_native_osd && !quiet
+}
+
+pub(crate) fn sync_native_osd() {
+    let config_enabled = builtins::config(PLUGIN_ID)
+        .get("hideNativeOsd")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true);
+    let hide = should_hide_native_osd_for(
+        cfg!(windows),
+        crate::kernel::shell::island_open(),
+        builtins::is_enabled(PLUGIN_ID),
+        config_enabled,
+        crate::kernel::shell::game_quiet(),
+    );
+    native_osd::set_enabled(hide);
+}
+
+struct SystemLevelsWatcher(Worker);
+
+impl Background for SystemLevelsWatcher {
+    fn start(&self) -> Result<(), String> {
+        let result = self.0.start();
+        sync_native_osd();
+        result
+    }
+
+    fn stop(&self) {
+        self.0.stop();
+        native_osd::set_enabled(false);
+    }
+
+    fn running(&self) -> bool {
+        self.0.running()
+    }
+
+    fn configure(&self, _config: &serde_json::Map<String, serde_json::Value>) {
+        sync_native_osd();
+    }
+}
+
 #[tauri::command]
 pub async fn set_hide_native_osd(enabled: bool) {
-    native_osd::set_enabled(enabled);
+    native_osd::set_enabled(enabled && crate::kernel::shell::island_open());
 }
 
 pub(crate) fn init(app: &AppHandle) {
     native_osd::init(app);
     let app = app.clone();
-    let watcher = Worker::new("system-levels", move |stop| watch(&app, &stop));
+    let watcher = SystemLevelsWatcher(Worker::new("system-levels", move |stop| watch(&app, &stop)));
     if let Err(error) = builtins::register(PLUGIN_ID, WATCHER, Arc::new(watcher)) {
         eprintln!("[plugins-v3] {error}");
     }
+    sync_native_osd();
 }
 
 pub(crate) fn shutdown() {
@@ -332,5 +382,15 @@ mod tests {
         let catalog = crate::plugin_kernel::builtins::catalog();
         let plugin = catalog.iter().find(|plugin| plugin.id == PLUGIN_ID).expect("system-levels is a built-in plugin");
         assert_eq!(plugin.background.as_deref(), Some(&[WATCHER.to_owned()][..]));
+    }
+
+    #[test]
+    fn native_osd_is_restored_when_the_island_closes_or_goes_quiet() {
+        assert!(should_hide_native_osd_for(true, true, true, true, false));
+        assert!(!should_hide_native_osd_for(true, false, true, true, false));
+        assert!(!should_hide_native_osd_for(true, true, false, true, false));
+        assert!(!should_hide_native_osd_for(true, true, true, false, false));
+        assert!(!should_hide_native_osd_for(true, true, true, true, true));
+        assert!(!should_hide_native_osd_for(false, true, true, true, false));
     }
 }

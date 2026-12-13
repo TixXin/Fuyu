@@ -65,6 +65,7 @@ npx fuyu-plugin pack
 - \`fuyu-plugin\`: \`Context\`, \`Service\`, \`defineService\`, \`isServiceDefinition\`, and programmatic CLI APIs (\`build\`, \`check\`, \`pack\`, \`dev\`, \`reviewSources\`, \`signCommitAt\`)
 - \`fuyu-plugin/services\`: built-in service definitions and types (\`timersV1\`, \`todosV1\`, \`commandsV1\`, \`pluginConfigV1\`, \`marketV1\`, ...)
 - \`fuyu-plugin/protocol\`: slot definitions, theme variables and protocol constants
+- \`fuyu-plugin/view\`: unified declarative cross-surface UI protocol (\`fuyu-view/v1\`), renderer capability matrix, validation and legacy adapters
 - \`fuyu-plugin/eslint\`: the lint rules for plugin code (\`fuyu.configs.recommended\`); eslint itself stays your project's devDependency
 - \`fuyu-plugin/ui\`: Fuyu's buttons, list rows, switches, inputs, selects, segmented controls, empty states and spinners for plugin windows
 - \`fuyu-plugin/host\`: \`startHost\`, the plugin host Fuyu runs, for tools that embed it
@@ -87,4 +88,25 @@ npm run typecheck && npm run lint && npm run check
 \`\`\`
 
 Documentation: <https://github.com/TixXin/fuyu/tree/main/docs/plugins>
+`;
+
+export const COSMOKIT_TYPES = `export type Dict<T = any, K extends keyof any = string> = { [P in K]: T };
+export type Awaitable<T> = T | PromiseLike<T>;
+export type Promisify<T> = Promise<Awaited<T>>;
+`;
+
+export const STANDARD_SCHEMA_TYPES = `export declare namespace StandardSchemaV1 {
+  interface Issue {
+    readonly message: string;
+    readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }> | undefined;
+  }
+}
+export interface StandardSchemaV1<Input = unknown, Output = Input> {
+  readonly "~standard": {
+    readonly version: 1;
+    readonly vendor: string;
+    readonly validate: (value: unknown) => unknown;
+    readonly types?: { readonly input: Input; readonly output: Output } | undefined;
+  };
+}
 `;

@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 use crate::macos::{
     accessibility,
@@ -114,10 +114,10 @@ fn publish(
     snapshot: NotificationSnapshot,
     newest_id: Option<String>,
 ) {
-    let window_visible = service
-        .app
-        .get_webview_window(crate::island::WINDOW_LABEL)
-        .is_some_and(|window| window.is_visible().unwrap_or(false));
+    let window_visible = crate::messages_plugin::island_banner_visible(&service.app);
+    if !snapshot.enabled || snapshot.items.is_empty() {
+        crate::messages_plugin::on_qq_cleared();
+    }
     let event = NotificationEvent {
         snapshot,
         newest_id,
@@ -128,9 +128,7 @@ fn publish(
         EVENT_NAME,
         event.clone(),
     );
-    let _ = service
-        .app
-        .emit_to(crate::island::WINDOW_LABEL, EVENT_NAME, event);
+    let _ = crate::island::entry::tell(&service.app, EVENT_NAME, event);
 }
 
 fn apply(state: &mut NotificationState, reading: Badge, now: i64) -> Option<Option<String>> {
@@ -299,6 +297,13 @@ pub fn set_qq_auto_clear(enabled: bool) -> Result<NotificationSnapshot, UserErro
         state.auto_clear = enabled;
         false
     })
+}
+
+pub(crate) fn apply_auto_clear(enabled: bool) {
+    let _ = update(|state| {
+        state.auto_clear = enabled;
+        false
+    });
 }
 
 #[tauri::command]

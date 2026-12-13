@@ -20,7 +20,7 @@ last_reviewed: 2026-12-08
 │  drag-grid：拖岛时的中线辅助线（透明、鼠标穿透，拖岛时创建、松手销毁）          │
 │  plugin-window-<n>：第 3 版插件的独立窗口（windows/v1）                         │
 │  plugin-try-<n>：插件市场「试用」的试用窗口（卡住只卡它自己，E77.8.5）          │
-│  taskbar-lyrics：Win11 任务栏上的歌词条（数据由 main 推来，C154.3）             │
+│  taskbar-lyrics：Win11 任务栏上的歌词条（自己向内核取数据，C154.3）             │
 └────────────┬────────────────────────────────────────────────────────────────────┘
              │ invoke（命令，请求/响应）        ▲ emit / emit_to（事件，后端主动推送）
              ▼                                │
@@ -58,8 +58,8 @@ last_reviewed: 2026-12-08
 
 ### 平台层
 
-- 系统 API 的 `unsafe` 调用只放在平台层：`src/desktop/tauri/src/win32/`（Windows）和 `src/desktop/tauri/src/macos/`（macOS，决定 M10）。业务模块不直接调系统 API。
-- 两个平台都有的能力（进程树、进程启动时间、可执行文件路径、进程环境变量、程序图标、作业对象）在 `win32/` 和 `macos/` 里用同名模块和同样的函数签名，业务代码经 `src/desktop/tauri/src/platform.rs` 引用，不写 `cfg`。
+- 系统 API 的 `unsafe` 调用只放在平台层：不依赖 Tauri 的共享平台包 `src/desktop/tauri/crates/fuyu-platform/src/{win32,macos}/`，以及留守 Tauri 壳层的 `src/desktop/tauri/src/{win32,macos}/`（决定 M10；工作区另有 `crates/sherpa-runtime` 一处例外）。不依赖 Tauri 的错误、原子写文件、家目录解析与日志脱敏抽在 `src/desktop/tauri/crates/fuyu-base/`（禁止 `unsafe`），不依赖 Tauri 的内核命令表、事件/设置/提醒接口与已迁出领域模块（当前以待办打样）在 `src/desktop/tauri/crates/fuyu-kernel/`（禁止 `unsafe`），依赖方向为 `fuyu-platform -> fuyu-base`、`fuyu-kernel -> fuyu-base`（`tests/unit/settings/feature-boundaries.test.mjs` 守住三包不依赖 Tauri）。业务模块不直接调系统 API。
+- 两个平台都有的能力（进程树、进程启动时间、可执行文件路径、进程环境变量、程序图标、作业对象、提示音等）在 `win32/` 和 `macos/` 里用同名模块和同样的函数签名，业务代码经 `src/desktop/tauri/src/platform.rs`（重导出 `fuyu_platform::platform`）引用，不写 `cfg`。
 - 只在 Windows 上有的模块，在 `lib.rs`（或所在模块的 `mod` 声明）上用 `#[cfg_attr(not(windows), path = "…unsupported.rs")]` 换成 Mac 上的空实现：命令名、参数和其他模块用到的函数保持不变，命令返回错误码 `platform.unsupported`（`user_error::unsupported_commands!` 批量生成）或无害的默认值。Windows 上原文件一行不改。
 - 只差几处的文件在原处用 `#[cfg(windows)]` / `#[cfg(not(windows))]` 写两份函数。
 - 各功能在每个平台上的状态见 [platforms.md](platforms.md)，迁移表见 [macos-port-plan.md](macos-port-plan.md)「第 0 步的迁移表」。
@@ -82,7 +82,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 
 根 [AGENTS.md](../../AGENTS.md)「目录总览」每个目录只写一行用途，下面是其中几个目录的细节。
 
-- `src/`：按应用分。`desktop/ui/` 桌面端 React 界面，`desktop/tauri/` 桌面端 Tauri / Rust（Cargo 工作区根，构建缓存在它的 `target/`），`website/` 官网，`mobile/` 手机 App（E113.6 起），`video/` 宣传视频，`bot/` QQ 机器人插件。`packages/`、`plugins/`、`tests/` 服务所有端，不放进 `src/`。搬迁经过见 [src-layout-plan.md](src-layout-plan.md)。
+- `src/`：按应用分。`desktop/ui/` 桌面端 React 界面，`desktop/tauri/` 桌面端 Tauri / Rust（Cargo 工作区根，构建缓存在它的 `target/`；`crates/` 含 `fuyu-base`、`fuyu-platform`、`fuyu-kernel`、`plugin-base`、`plugin-base-macros`、`fuyu-cli`、`sherpa-runtime`），`website/` 官网，`mobile/` 手机 App（E113.6 起），`video/` 宣传视频，`bot/` QQ 机器人插件。`packages/`、`plugins/`、`tests/` 服务所有端，不放进 `src/`。搬迁经过见 [src-layout-plan.md](src-layout-plan.md)。
 - `vendor/`：拷进仓库的第三方代码。`cordis/` 是插件平台第 3 版的内核（Cordis 的 6 个包，npm 构建产物）。不受行数和「不写注释」的约束；版本、上游提交和本地改动记在 [vendor/README.md](../../vendor/README.md)。
 - `packages/`：不进入岛屿的发布产物。
   - `plugin-base`：插件平台第 3 版的基座（宿主、插件接口、协议）；不能 import `src/`，有测试检查。

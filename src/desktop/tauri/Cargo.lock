@@ -1888,6 +1888,9 @@ dependencies = [
  "ed25519-dalek",
  "flate2",
  "fontdb",
+ "fuyu-base",
+ "fuyu-kernel",
+ "fuyu-platform",
  "getrandom 0.3.4",
  "gifski",
  "global-hotkey",
@@ -1956,11 +1959,66 @@ dependencies = [
 ]
 
 [[package]]
+name = "fuyu-base"
+version = "0.0.0"
+dependencies = [
+ "keyring",
+ "plugin-base",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "fuyu-cli"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "fuyu-kernel"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "fuyu-base",
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "ts-rs",
+]
+
+[[package]]
+name = "fuyu-platform"
+version = "0.0.0"
+dependencies = [
+ "block2",
+ "dispatch2",
+ "fuyu-base",
+ "global-hotkey",
+ "image",
+ "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-av-foundation",
+ "objc2-avf-audio",
+ "objc2-core-audio",
+ "objc2-core-audio-types",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-media",
+ "objc2-core-video",
+ "objc2-foundation",
+ "objc2-screen-capture-kit",
+ "objc2-service-management",
+ "objc2-vision",
+ "serde",
+ "serde_json",
+ "webview2-com",
+ "windows 0.62.2",
+ "windows-collections 0.3.2",
+ "windows-future 0.3.2",
 ]
 
 [[package]]

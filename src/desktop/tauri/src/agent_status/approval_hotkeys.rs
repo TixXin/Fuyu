@@ -5,7 +5,7 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     UI::WindowsAndMessaging::{WM_APP, WM_HOTKEY, WM_QUIT},
@@ -157,8 +157,7 @@ fn pressed(id: usize) {
         return;
     };
     if let Some(app) = &state.app {
-        crate::webview_memory::wake(app, island::WINDOW_LABEL);
-        let _ = app.emit_to(island::WINDOW_LABEL, HOTKEY_EVENT, json!({ "action": action }));
+        let _ = island::entry::tell(app, HOTKEY_EVENT, json!({ "action": action }));
     }
 }
 

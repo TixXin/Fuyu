@@ -86,6 +86,13 @@ pub struct AgentStatusSnapshot {
     pub(super) others: Vec<super::external::ExternalAgentStatus>,
 }
 
+impl AgentStatusSnapshot {
+    pub(crate) fn any_busy(&self) -> bool {
+        let busy = |phase: &str| matches!(phase, "running" | "waiting");
+        self.agents.values().any(|status| busy(&status.phase)) || self.others.iter().any(|status| busy(&status.phase))
+    }
+}
+
 pub(super) fn default_agent_phase() -> String {
     "idle".to_string()
 }

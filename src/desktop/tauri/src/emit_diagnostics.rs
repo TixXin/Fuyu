@@ -98,7 +98,6 @@ const KNOWN_EVENTS: &[&str] = &[
     "tray-menu-open",
     "tray-menu-open-page",
     "tray-menu-state",
-    "updater-open-settings",
     "updater-state-changed",
     "voice-input-model-progress",
     "voice-input-shortcut-status",

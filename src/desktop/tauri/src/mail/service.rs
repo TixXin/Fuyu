@@ -6,7 +6,7 @@ use std::{
     sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 use super::accounts::next_revision;
 use super::content::fetch_content;
@@ -200,11 +200,31 @@ impl MailService {
 
     pub(super) fn publish(&self, snapshot: MailSnapshot, newest_id: Option<String>) {
         let newest_id = newest_id.filter(|_| crate::coexist::banner_visible(true));
-        let window_visible = crate::coexist::banner_visible(
-            self.app
-                .get_webview_window(crate::island::WINDOW_LABEL)
-                .is_some_and(|window| window.is_visible().unwrap_or(false)),
-        );
+        let window_visible = crate::messages_plugin::island_banner_visible(&self.app);
+        if let Some(email) = snapshot.email.as_deref() {
+            crate::messages_plugin::on_mail_health(
+                email,
+                snapshot.configured && snapshot.enabled,
+                snapshot.health.clone(),
+            );
+            if let Some(id) = newest_id.as_deref() {
+                if snapshot.enabled && snapshot.status == MailStatus::Connected {
+                    if let Some(item) = snapshot.items.iter().find(|item| item.id == id && item.unread) {
+                        crate::messages_plugin::on_mail_arrival(
+                            email.to_owned(),
+                            item.id.clone(),
+                            item.sender.clone(),
+                            item.subject.clone(),
+                        );
+                    }
+                }
+            } else if !snapshot.enabled
+                || snapshot.status != MailStatus::Connected
+                || snapshot.unread_count == Some(0)
+            {
+                crate::messages_plugin::on_mail_cleared(email);
+            }
+        }
         let _ = self.app.emit(
             EVENT,
             MailEvent {

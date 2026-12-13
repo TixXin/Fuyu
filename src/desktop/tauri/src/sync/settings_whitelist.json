@@ -346,6 +346,8 @@
     "fuyu-wechat-reminders-enabled": "local",
     "fuyu-wechat-expose-ui": "local",
     "fuyu-wechat-hide-taskbar-button": "local",
+    "fuyu-wechat-watch-contacts": "local",
+    "fuyu-wechat-watch-allow-mentions": "local",
     "fuyu-qq-mail-settings": "optional",
     "fuyu-qq-mail-remote-images": "sync",
     "fuyu-collapsed-items": "optional",
@@ -409,6 +411,7 @@
         "ccConnect": "local"
       }
     },
+    "fuyu-official-reset-feed": "sync",
     "fuyu-lyrics-offsets": "sync",
     "fuyu-lyrics-source-offsets": "local",
     "fuyu-tray-menu-layout": "sync",
@@ -422,8 +425,10 @@
     "fuyu-todo-prefs": "sync",
     "fuyu-battery-prefs": "sync",
     "fuyu-clock-prefs": "sync",
+    "fuyu-break-reminders": "local",
     "fuyu-market-plugins": "byId",
     "fuyu-actions": "byId",
-    "fuyu-plugin-storage": "byId"
+    "fuyu-plugin-storage": "byId",
+    "fuyu-shell-integration": "local"
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/ecdict",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "type": "module",
   "description": "Look up English words in Quick translate even when you're offline, or find the English for a Chinese word.",
   "keywords": [
@@ -21,7 +21,7 @@
   "author": "TixXin",
   "repository": "https://github.com/TixXin/fuyu",
   "engines": {
-    "fuyu": ">=0.3.10"
+    "fuyu": ">=0.3.18-beta.1"
   },
   "scripts": {
     "dev": "fuyu-plugin dev --official",
@@ -78,6 +78,10 @@
       "required": [
         "translator.engines"
       ]
-    }
+    },
+    "activation": [
+      "extends:translator/v1"
+    ],
+    "idleUnload": "15m"
   }
 }

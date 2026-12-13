@@ -31,11 +31,13 @@ struct Accounts;
 
 impl Background for Accounts {
     fn start(&self) -> Result<(), String> {
+        crate::messages_plugin::on_plugin_config_changed();
         Ok(())
     }
 
     fn stop(&self) {
         stop_all();
+        crate::messages_plugin::on_plugin_config_changed();
     }
 
     fn running(&self) -> bool {
@@ -46,6 +48,7 @@ impl Background for Accounts {
         if switched_off(config) {
             stop_all();
         }
+        crate::messages_plugin::on_plugin_config_changed();
     }
 }
 

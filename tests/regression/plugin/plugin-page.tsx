@@ -15,6 +15,7 @@ import { checkRoster } from "./pluginPageRoster";
 import { checkSources } from "./pluginPageSources";
 import { checkMigration } from "./pluginPageMigration";
 import { checkAttention } from "./pluginPageAttention";
+import { checkUpdates } from "./pluginPageUpdates";
 import { checkDevTools, devStages } from "./pluginPageDevLog";
 import { checkNodeImport } from "./pluginPageNodeImport";
 import type { PluginDetailRequest } from "../../../src/desktop/ui/windows/settings/pluginPageHandoff";
@@ -36,6 +37,9 @@ const SETUP_HINT = { "zh-CN": "选一个城市", en: "Pick a city" };
 const COUNTDOWN_HINT = { "zh-CN": "添加一个日子", en: "Add a date" };
 const NEEDS_SETUP: PluginStatus[] = [{ ...PLUGIN.weather, setup: { hint: SETUP_HINT } }, { ...PLUGIN.local, setup: {} }, PLUGIN.clock, { ...PLUGIN.gadget, setup: { hint: "off" } }];
 const TODOS_DOWN: PluginStatus = { id: "todos", name: "todos", state: "auto-disabled", kind: "builtin", source: "builtin", blocked: { by: "errors", errors: 5, windowMs: 60000 } };
+const requires = (id: string, missing: { id: string; off: boolean }): PluginStatus => ({ id, name: id, state: "waiting", kind: "third-party", source: "market", blocked: { by: "requires", missing: [{ ...missing, range: "^1.0.0", found: null }] } });
+const NEEDS_STOCKS = requires("@someone/portfolio", { id: "@someone/stocks", off: false });
+const NEEDS_CLOCK = requires("@someone/meetings", { id: "@someone/clock", off: true });
 const TODOS_ON = ipc.builtins.map((item) => ({ ...item, enabled: true }));
 const COUNTDOWN: PluginStatus = { id: "@fuyu/countdown", name: "Countdown", state: "running", kind: "third-party", source: "market" };
 
@@ -49,6 +53,7 @@ const STAGES: Stage[] = [
   { key: "update", title: "有可更新 / Update", view: open([...NORMAL, PLUGIN.pomodoro]) },
   { key: "error", title: "出错 / Error", view: open([...NORMAL, PLUGIN.feeds, PLUGIN.flaky, PLUGIN.linked]) },
   { key: "attention", title: "等依赖 / Attention", view: open([...NORMAL, PLUGIN.todoSync, PLUGIN.shady]) },
+  { key: "requires", title: "缺另一个插件 / Needs another plugin", view: open([PLUGIN.weather, NEEDS_STOCKS, NEEDS_CLOCK, { ...PLUGIN.clock, state: "disabled" }]) },
   { key: "providerDown", title: "依赖的功能停了 / Provider stopped", view: open([...NORMAL, PLUGIN.todoSync, TODOS_DOWN]), builtins: TODOS_ON },
   { key: "revocation", title: "撤销与等确认 / Revoked and held", view: open(REVOCATION) },
   { key: "migration", title: "旧插件迁移 / Migration", view: open(NORMAL), migration: true },
@@ -154,7 +159,7 @@ try {
   check(weather.querySelector("[data-plugin-capabilities] [data-capability='network']") && weather.textContent!.includes("api.open-meteo.com") && weather.querySelector(".plugin-cap--sensitive"), "The overview says what the plugin does: the addresses it connects to and the system abilities it uses, marked");
   const abilities = TRANSLATIONS[locale].settings.pluginHost.marketPage.capabilities.abilities;
   check(weather.querySelector("[data-capability='reads']")?.textContent!.includes(abilities.app) && weather.querySelector("[data-capability='reads']")?.textContent!.includes(abilities.systemState) && weather.querySelector("[data-capability='controls']")?.textContent!.includes(abilities.keepAwake), "It also says in plain words what the plugin can see and what it can do for you");
-  check(weather.querySelector("[data-plugin-window-rules='@fuyu/weather']"), "and holds the separate-window rules");
+  check(!weather.querySelector("[data-plugin-window-rules]") && !weather.querySelector("[data-plugin-surface-prefs]"), "A plugin that opens no windows and does not use the island surface has no switches for them");
   check(!/权限|permission/i.test(weather.textContent ?? ""), "and never talks about permissions");
   await click(weather.querySelector("[data-tab='settings']"));
   await settle();
@@ -219,7 +224,7 @@ try {
   localStorage.removeItem("fuyu-plugin-notice-mutes");
   await press(weatherDetail, "Escape");
 
-  check(all("normal", "[data-suggest]").map((item) => item.dataset.suggest).join() === "@fuyu/countdown,@someone/stocks,@someone/notes" && within("normal", "[data-suggestions] [data-action='browse-market']"), "Below the list: three plugins not installed yet, official first, then a card to the market");
+  check(all("normal", "[data-suggest]").map((item) => item.dataset.suggest).join() === "@fuyu/countdown,@someone/stocks" && within("normal", "[data-suggestions] [data-action='browse-market']"), "Below the list: plugins not installed yet, official first and never a newly listed one, then a card to the market");
   await click(within("normal", "[data-action='install-suggested']"));
   await settle();
   const suggestModal = document.querySelector<HTMLElement>("[data-install-modal='@fuyu/countdown']");
@@ -275,21 +280,16 @@ try {
   await click(headItems.find((item) => item.dataset.menuItem === "diagnostics"));
   check(opened.includes("head:pluginDiagnostics"), "and diagnostics opens the diagnostics sub-page");
 
-  check(within("empty", "[data-empty]") && all("empty", "[data-popular]").map((item) => item.dataset.popular).join() === "@fuyu/countdown,@someone/stocks,@someone/notes", "Empty: the page invites to the market and suggests three plugins, official first");
+  check(within("empty", "[data-empty]") && all("empty", "[data-popular]").map((item) => item.dataset.popular).join() === "@fuyu/countdown,@someone/stocks", "Empty: the page invites to the market and suggests plugins, official first and never a newly listed one");
   await click(within("empty", "[data-action='browse-market']"));
   check(opened.includes("empty:pluginMarket"), "and its main button opens the market");
 
-  const updates = within("update", "[data-banner='updates']");
-  check(updates?.textContent!.includes(locale === "en" ? "Pomodoro v1.1.0" : "番茄钟 v1.1.0") && row("update", "@fuyu/pomodoro")?.querySelector("[data-note='update']"), "Update: a banner names the update and the row carries it");
-  await click(rowAction("update", "@fuyu/pomodoro", "update"));
-  await settle();
-  const updateModal = document.querySelector<HTMLElement>("[data-install-modal='@fuyu/pomodoro']");
-  check(updateModal, "Updating from the row asks for confirmation first");
-  await press(updateModal!, "Escape");
+  await checkUpdates({ check, click, press, settle, within, row, rowAction, dialog });
 
   check(within("error", "[data-banner='problems']") && row("error", "@someone/feeds")?.dataset.dot === "bad", "Error: a banner counts the broken plugins and their dot turns red");
+  check(all("error", ".plugin-row").slice(0, 3).every((element) => element.dataset.dot === "bad") && all("error", ".plugin-row").slice(3).every((element) => element.dataset.dot !== "bad"), "Broken plugins are listed first");
   const feedsNote = row("error", "@someone/feeds")?.querySelector<HTMLElement>("[data-note='failed']");
-  check(feedsNote?.textContent!.includes("Cannot read properties") && !feedsNote.textContent!.includes("at parse"), "The row shows only the first line of the error");
+  check(feedsNote?.textContent!.includes(t.notes.failed) && feedsNote.textContent!.includes("Cannot read properties") && !feedsNote.textContent!.includes("at parse"), "The row says in plain words what to do, with only the first line of the error");
   check(row("error", "@someone/flaky-plugin-with-a-really-long-identifier-that-should-not-overflow")?.querySelector("[data-note='paused']"), "A plugin paused for repeated errors says so");
   const linkedNote = row("error", "@me/linked")?.querySelector<HTMLElement>("[data-note='unreachable']");
   check(row("error", "@me/linked")?.dataset.dot === "bad" && Boolean(linkedNote?.textContent!.includes("island, settings")), "A plugin whose window files Fuyu cannot read names those windows");
@@ -301,10 +301,10 @@ try {
   const feeds = dialog("@someone/feeds")!;
   check(feeds?.querySelector("[data-tab='activity']")?.getAttribute("aria-selected") === "true" && feeds.querySelector(".plugin-log")?.textContent!.includes("at parse"), "View log opens the activity tab with the full error");
   await press(feeds, "Escape");
-  await click(within("error", "[data-action='open-diagnostics']"));
-  check(opened.includes("error:pluginDiagnostics"), "The problem banner leads to diagnostics");
+  await click(within("error", "[data-banner='problems'] [data-action='only-attention']"));
+  check(all("error", ".plugin-row").length === 3 && all("error", ".plugin-row").every((element) => element.dataset.dot === "bad"), "The problem banner narrows the list to the broken plugins");
 
-  await checkAttention({ check, click, settle, within, all, row, rowAction, opened });
+  await checkAttention({ check, click, settle, within, all, row, rowAction, dialog, press, opened, takeMarketViewRequest });
 
   const shady = row("revocation", "@someone/shady")!;
   const shadySwitch = shady.querySelector<HTMLInputElement>(".plugin-row__switch input")!;
@@ -318,7 +318,7 @@ try {
   check(!sketchy.querySelector<HTMLInputElement>(".plugin-row__switch input")!.disabled, "and its switch still works");
   const translator = row("revocation", "@someone/translator")!;
   const heldList = translator.querySelector("[data-note='held'] .plugin-note__list")?.textContent ?? "";
-  check(["api.deepl.com", "child_process", "translation/v1"].every((item) => heldList.includes(item)) && translator.querySelector("[data-note='held']")?.textContent!.includes(t.notes.held("1.1.0")), "Held: the row says the new version does more and lists the new address, Node module and replaced service");
+  check(["api.deepl.com", TRANSLATIONS[locale].settings.pluginHost.marketPage.capabilities.titles.runPrograms, TRANSLATIONS[locale].settings.pluginHost.builtinNames["ai-services"]].every((item) => heldList.includes(item)) && !/child_process|translator\/v1/.test(heldList) && translator.querySelector("[data-note='held']")?.textContent!.includes(t.notes.held("1.1.0")), "Held: the row says the new version does more and lists the new address, running programs and the replaced feature by name");
   check(!/权限|permission/i.test(stage("revocation").textContent ?? ""), "and none of these states talks about permissions");
   await click(translator.querySelector("[data-row-action='update']"));
   await settle();

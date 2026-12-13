@@ -1,13 +1,19 @@
 import { PluginActivities } from "./activities.mjs";
+import { PluginExtensions } from "./extensions.mjs";
+import { PluginIntents } from "./intents.mjs";
 import { IslandControl } from "./island.mjs";
 import { IslandSurface } from "./islandSurface.mjs";
 import { PluginMcpTools } from "./mcp-tools.mjs";
 import { PluginProcess } from "./process/process.mjs";
 import { SettingsOpener } from "./settings.mjs";
+import { PluginSound } from "./sound.mjs";
 import { PluginTrayCards } from "./tray.mjs";
 import { PluginUriRouter } from "./uri.mjs";
 
 export { ACTIVITY_PRESSED } from "./activities.mjs";
+export { EXTENSIONS_BRIDGE_DEF, EXTENSIONS_BRIDGE_NAME, PluginExtensions, REMOTE_CALLBACK_PREFIX } from "./extensions.mjs";
+export { installRemoteExtensions, invokeRemoteCallback } from "./remote-extensions.mjs";
+export { INTENTS_MAX_INLINE_BYTES, INTENTS_MAX_PATHS, INTENTS_SERVICE_NAME, PluginIntents, checkSafePayloadFile, intentsDef, resolveCommandViewHandoff, sanitizeTypedPayload } from "./intents.mjs";
 export { MCP_TOOL_CALL, MCP_TOOLS_LIST } from "./mcp-tools.mjs";
 export { ISLAND_NOTICE_TIMEOUT_MS, ISLAND_REQUEST_EVENT, ISLAND_TIMEOUT_MS, ISLAND_WINDOW } from "./island.mjs";
 export {
@@ -19,6 +25,7 @@ export {
 } from "./islandSurface.mjs";
 export { TRAY_CARD_DEBOUNCE_MS, TRAY_CARD_SLOT } from "./tray.mjs";
 export { SETTINGS_OPEN_EVENT, SETTINGS_OPENER_WINDOW, SETUP_HINT_MAX, setupHint } from "./settings.mjs";
+export { PluginSound, SOUND_EVENTS, SOUND_MIN_INTERVAL_MS, SOUND_SERVICE_NAME } from "./sound.mjs";
 export { PLUGIN_URI_OPEN, PLUGIN_URI_PREFIX, parsePluginUri } from "./uri.mjs";
 
 export const APP_HOST_EXTENSIONS = Object.freeze([
@@ -26,6 +33,9 @@ export const APP_HOST_EXTENSIONS = Object.freeze([
   Object.freeze({ name: "islandControl", create: () => new IslandControl() }),
   Object.freeze({ name: "islandSurface", create: ({ services }) => new IslandSurface({ services }) }),
   Object.freeze({ name: "pluginActivities", create: ({ usage }) => new PluginActivities({ usage }) }),
+  Object.freeze({ name: "pluginExtensions", create: ({ services, usage, activation }) => new PluginExtensions({ services, usage, activation }) }),
+  Object.freeze({ name: "pluginIntents", create: ({ services }) => new PluginIntents({ services }) }),
+  Object.freeze({ name: "pluginSound", create: ({ services }) => new PluginSound({ services }) }),
   Object.freeze({ name: "pluginMcpTools", create: ({ usage }) => new PluginMcpTools({ usage }) }),
   Object.freeze({ name: "pluginTrayCards", create: ({ usage }) => new PluginTrayCards({ usage }) }),
   Object.freeze({ name: "pluginUris", create: ({ activation }) => new PluginUriRouter({ activation }) }),

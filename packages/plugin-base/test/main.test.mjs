@@ -76,9 +76,9 @@ test("the host says it is ready with its plugins, and answers ping and status", 
   assert.match(ready.params.windows.token, /^[0-9a-f]{64}$/);
   assert.deepEqual(ready.params.plugins.map((entry) => entry.state), ["running", "running"]);
   send({ id: 1, method: "ping" });
-  assert.ok((await next((message) => message.id === 1)).result.at > 0);
+  assert.ok((await next((message) => message.id === 1 && !message.method)).result.at > 0);
   send({ id: 2, method: "status" });
-  assert.equal((await next((message) => message.id === 2)).result.length, 2);
+  assert.equal((await next((message) => message.id === 2 && !message.method)).result.length, 2);
 });
 
 test("the host tells Rust which window code it registered before it says it is ready", async () => {
@@ -119,7 +119,7 @@ test("what plugins print goes to stderr, so the pipe to Rust stays clean", async
   const { next, send, stderr } = launch([{ id: "noisy", name: "./noisy.mjs" }], NOISY);
   await next((message) => message.method === "ready");
   send({ id: 1, method: "ping" });
-  await next((message) => message.id === 1);
+  await next((message) => message.id === 1 && !message.method);
   assert.match(stderr(), /a plugin printing to stdout/);
   assert.match(stderr(), /more noise/);
 });
@@ -196,7 +196,7 @@ test("the host exits when asked to stop", async () => {
   const { next, send, exited } = launch([{ id: "counter", name: "./counter.mjs" }]);
   await next((message) => message.method === "ready");
   send({ id: 9, method: "stop" });
-  assert.equal((await next((message) => message.id === 9)).result, true);
+  assert.equal((await next((message) => message.id === 9 && !message.method)).result, true);
   assert.equal(await exited, 0);
 });
 
@@ -250,7 +250,7 @@ export function apply() {
   assert.equal(log.params.plugin, "stray");
   assert.match(log.params.text, /^unhandled rejection in plugin stray/);
   send({ id: 5, method: "ping" });
-  assert.ok((await next((message) => message.id === 5)).result.at > 0);
+  assert.ok((await next((message) => message.id === 5 && !message.method)).result.at > 0);
 });
 
 test("a stackless async rejection during plugin startup is attributed through AsyncLocalStorage without stopping the host", async () => {
@@ -276,6 +276,25 @@ export function apply() {
   const log = await next((message) => message.method === "log" && /stackless rejection/.test(message.params.text));
   assert.equal(log.params.plugin, "stackless");
   send({ id: 6, method: "status" });
-  const statuses = (await next((message) => message.id === 6)).result;
+  const statuses = (await next((message) => message.id === 6 && !message.method)).result;
   assert.equal(statuses.find((entry) => entry.id === "counter")?.state, "running");
+});
+
+test("Rust can call host services directly over stdio service.call without opening any WebView window", async () => {
+  const { next, send } = launch([{ id: "cmd-demo", name: "./cmd-demo.mjs" }], {
+    "cmd-demo.mjs": `export const name = "cmd-demo";
+export const inject = ["commands"];
+export function apply(ctx) {
+  ctx.commands.register("ping", (args) => ({ pong: args?.who ?? "kernel" }), { title: { "zh-CN": "测试", en: "Ping" } });
+}
+`,
+  });
+  await next((message) => message.method === "ready");
+  send({ id: 10, method: "service.call", params: { service: "commands/v1", method: "list", params: {} } });
+  const listed = await next((message) => message.id === 10 && !message.method);
+  assert.ok(listed.result.items.some((item) => item.pluginId === "cmd-demo" && item.id === "ping"));
+
+  send({ id: 11, method: "service.call", params: { service: "commands/v1", method: "run", params: { plugin: "cmd-demo", command: "ping", args: { who: "tray" } } } });
+  const ran = await next((message) => message.id === 11 && !message.method);
+  assert.deepEqual(ran.result, { pong: "tray" });
 });

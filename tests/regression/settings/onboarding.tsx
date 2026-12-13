@@ -45,7 +45,6 @@ mockIPC((command, payload) => {
     case "get_taskbar_layout": return [{ edge: "bottom" }];
     case "set_island_edge":
     case "preview_side_dock":
-    case "sync_side_dock":
       return null;
     case "get_builtin_plugins": return builtins.map((plugin) => ({ ...plugin, config: { ...plugin.config } }));
     case "set_builtin_plugin_enabled":

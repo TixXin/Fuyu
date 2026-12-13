@@ -220,6 +220,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
   const rust = fakeRust();
   const awake = [];
   const decided = [];
+  const attending = [];
   const host = await startHost({ dir: hostDir, appVersion: "0.4.0", rpc: rust.rpc });
   try {
     host.ctx.services.provide(todosV1, {
@@ -267,6 +268,10 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
         return { accepted: true, id: params.id, decision: params.decision };
       },
       permission: async () => ({ readDeclared: true, decideDeclared: true, decideGrant: "allow-and-deny" }),
+      attend: async (params) => {
+        attending.push(params.attending);
+        return params;
+      },
       submit: async () => ({ id: 1, decision: "ask", reason: "handedBack" }),
     });
     const unused = async () => ({});
@@ -277,7 +282,15 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
         return { active, agentActive: false, manualActive: false, keepDisplay: false, manualExpiresAt: null, pluginHolders: [], heldByPlugin: active };
       },
     });
-    const appearance = host.ctx.services.provide(appearanceV1, { get: async () => ({ jellyfishStyle: "neon", at: 1 }), report: unused });
+    const appearance = host.ctx.services.provide(appearanceV1, {
+      get: async () => ({ jellyfishStyle: "neon", at: 1 }),
+      current: async () => ({ jellyfishStyle: "neon", at: 1 }),
+      themes: async () => [],
+      report: unused,
+      setMood: unused,
+      clearMood: unused,
+      moods: async () => [],
+    });
     await host.settle();
     assert.ok(await until(() => host.status().find((entry) => entry.id === ID)?.state === "running"));
     const call = (method, params) => host.ctx.clients.call(ID, method, params);
@@ -293,6 +306,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     assert.ok([...rust.vault.keys()].some((key) => key === `${ID}\nidentity`));
     assert.ok(await until(async () => (await call("state")).relay?.state === "online"));
 
+    assert.deepEqual(attending, [], "a running bridge without a phone cannot answer approvals");
     const paired = await call("startPairing");
     const code = decodePairing(paired.pairing.code);
     assert.equal(code.endpoints.relay.url, `ws://127.0.0.1:${relayPort}/ws`);
@@ -335,6 +349,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
 
     assert.ok(await until(async () => (await call("state")).devices[0]?.link === "lan"));
     assert.ok(await until(() => awake.at(-1) === true));
+    assert.equal(attending.at(-1), true);
     const book = JSON.parse(readFileSync(join(hostDir, "data", "@fuyu", "mobile-bridge", "devices.json"), "utf8"));
     assert.equal(book.devices[0].name, "Test phone");
     assert.ok(!JSON.stringify(book).includes("privateJwk"));
@@ -344,6 +359,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     assert.deepEqual(revoked.devices, []);
     await closed;
     assert.ok(await until(() => awake.at(-1) === false));
+    assert.ok(await until(() => attending.at(-1) === false), "nobody can answer once the phone is gone");
     await assert.rejects(phone.connect([{ kind: "lan", url: `ws://127.0.0.1:${port}/ws` }]), (error) => error instanceof HandshakeError && error.code === "DENIED");
 
     const found = new MobileClient({ identity: await createIdentity(), deviceId: "phone-e113-found", deviceName: "Found phone", desktop: code.desktop });

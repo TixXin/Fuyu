@@ -7,14 +7,13 @@ use global_hotkey::hotkey::HotKey;
 use tauri::{AppHandle, Emitter};
 
 use super::session;
-use super::shortcuts::{default_shortcuts, plan, ShortcutAction, ShortcutConfig, ShortcutStatus, STATUS_EVENT};
+use super::shortcuts::{plan, ShortcutAction, ShortcutConfig, ShortcutStatus, STATUS_EVENT};
 use crate::clipboard_history::{to_hotkey, ShortcutBinding};
 use crate::macos::hotkeys;
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
-static ENABLED: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicBool = AtomicBool::new(false);
-static CONFIG: Mutex<Option<Vec<ShortcutConfig>>> = Mutex::new(None);
+static CONFIG: Mutex<Vec<ShortcutConfig>> = Mutex::new(Vec::new());
 static REGISTERED: Mutex<Vec<HotKey>> = Mutex::new(Vec::new());
 static STATUS: Mutex<Vec<ShortcutStatus>> = Mutex::new(Vec::new());
 
@@ -37,16 +36,11 @@ pub(super) fn running() -> bool {
     STARTED.load(Ordering::SeqCst)
 }
 
-pub(super) fn is_enabled() -> bool {
-    ENABLED.load(Ordering::SeqCst)
-}
-
-pub(super) fn configure(enabled: bool, shortcuts: Option<Vec<ShortcutConfig>>, _print_screen: Option<bool>) {
-    if let Some(shortcuts) = shortcuts {
-        *CONFIG.lock().unwrap_or_else(PoisonError::into_inner) = Some(shortcuts);
+pub(super) fn configure(shortcuts: Vec<ShortcutConfig>, _print_screen: bool) {
+    *CONFIG.lock().unwrap_or_else(PoisonError::into_inner) = shortcuts;
+    if STARTED.load(Ordering::SeqCst) {
+        refresh_on_main_thread();
     }
-    ENABLED.store(enabled, Ordering::SeqCst);
-    refresh_on_main_thread();
 }
 
 pub(super) fn status() -> Vec<ShortcutStatus> {
@@ -64,8 +58,8 @@ fn refresh() {
         hotkeys::unregister(hotkey);
     }
     let mut problems = Vec::new();
-    if STARTED.load(Ordering::SeqCst) && ENABLED.load(Ordering::SeqCst) {
-        let config = CONFIG.lock().unwrap_or_else(PoisonError::into_inner).clone().unwrap_or_else(default_shortcuts);
+    if STARTED.load(Ordering::SeqCst) {
+        let config = CONFIG.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let (bindings, planned) = plan(&config);
         problems = planned;
         let mut registered = Vec::new();
@@ -92,7 +86,7 @@ fn refresh() {
 fn run_action(action: ShortcutAction) {
     super::timing::since_last(&format!("pressed {action:?}"));
     let Some(app) = APP.get() else { return };
-    if !STARTED.load(Ordering::SeqCst) || !ENABLED.load(Ordering::SeqCst) {
+    if !STARTED.load(Ordering::SeqCst) {
         return;
     }
     if action == ShortcutAction::Record && crate::recording::is_busy() {

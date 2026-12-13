@@ -60,6 +60,7 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
   const keyChanged = kind === "update" && Boolean(confirmation.trustChange);
   const firstTime = kind === "install" && Boolean(pending.firstFromPublisher) && !confirmation.official;
   const restrictedByDefault = willInstallRestricted({ kind, confirmation, signature });
+  const runsUnlimited = !restrictedByDefault || trustOnInstall;
   const restrictedItems = restrictedByDefault ? restrictedCapabilitiesOf(confirmation) : [];
   const title = kind === "file" ? copy.file(name) : kind === "update" ? copy.update(name, version) : copy.install(name);
   const origin = kind === "file" ? undefined : confirmation.origin;
@@ -185,9 +186,8 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
                 <span className="market-restricted__sub">{copy.restricted.disabledHeading}</span>
                 <ul>
                   {restrictedItems.map((item) => (
-                    <li key={item.kind} data-restricted-kind={item.kind}>
+                    <li key={item.kind} data-restricted-kind={item.kind} title={joinList(item.detail)}>
                       <b>{copy.restricted.kinds[item.kind]}</b>
-                      <span>{joinList(item.detail)}</span>
                     </li>
                   ))}
                 </ul>
@@ -219,7 +219,7 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
             <span>{kind === "update" ? copy.freshUpdate : copy.freshInstall}</span>
           </p>
         ) : null}
-        <p className="plugin-foot" data-install-note>{copy.securityNote}</p>
+        {runsUnlimited ? <p className="plugin-foot" data-install-note>{copy.securityNote}</p> : null}
         {busy && fromMarket ? <PluginInstallProgress progress={progress} /> : null}
         {error ? <p className="plugin-callout plugin-callout--bad" role="alert">{error}</p> : null}
       </div>

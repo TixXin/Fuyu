@@ -1,8 +1,9 @@
-import { actionsV1, aiV1, clipboardV1, commandsV1, secretsV1, todosV1, translatorV1 } from "@fuyu/plugin-services";
+import { actionsV1, aiV1, clipboardV1, commandsV1, defineService, intentsV1, secretsV1, todosV1, translatorV1 } from "@fuyu/plugin-services";
 import { availableHere, clipboardSpecOf, commandIdOf, commandTitleOf, entryOf, langOf } from "./entries.mjs";
 import { setupHintOf } from "./gate.mjs";
 import { httpRequest } from "./http.mjs";
 import { createLauncher, createStateCache } from "./launch.mjs";
+import { startActionsMirror } from "./mirror.mjs";
 import { openExternal, runProgram } from "./program.mjs";
 import { createActionScheduler } from "./scheduler.mjs";
 import { SEARCH_SOURCE, actionSearchSource } from "./searchSource.mjs";
@@ -33,10 +34,15 @@ export function apply(ctx) {
     translator: ctx.services.get(translatorV1),
     ai: ctx.services.get(aiV1),
     commands: ctx.services.get(commandsV1),
+    intents: ctx.services.get(intentsV1),
   };
   const secrets = createActionSecrets(ctx.services.get(secretsV1));
   const steps = createSteps({
     services,
+    callService: (serviceName, method, params, options) => {
+      const def = defineService(serviceName, { methods: { [method]: true } });
+      return ctx.services.get(def)[method](params, options);
+    },
     fetch: (input, init) => ctx.http.fetch(input, init),
     http: httpRequest,
     openUrl: (url) => openExternal(url),
@@ -143,7 +149,11 @@ export function apply(ctx) {
     });
   };
 
-  const changed = (ids) => void provider?.emit("changed", { ids });
+  let mirrorTrigger = () => undefined;
+  const changed = (ids) => {
+    void provider?.emit("changed", { ids });
+    mirrorTrigger();
+  };
 
   const scheduler = createActionScheduler({
     dataDir: ctx.dataDir,
@@ -157,9 +167,11 @@ export function apply(ctx) {
   });
   ctx.effect(() => () => scheduler.stop(), "actions.schedules");
 
+  let unreadable = null;
   const loaded = (async () => {
     const read = await store.readAll().catch((error) => {
       logger.warn(`could not read ${store.dir}: ${error?.message ?? error}`);
+      unreadable = error;
       return { actions: [], broken: [] };
     });
     broken = read.broken;
@@ -172,6 +184,7 @@ export function apply(ctx) {
     await refreshMissing().catch(() => undefined);
     await scheduler.start().catch((error) => logger.warn(`could not start action schedules: ${error?.message ?? error}`));
     if (records.size > 0) changed([...records.keys()]);
+    mirrorTrigger();
   })();
 
   ctx.inject(["search.sources"], (inner) => {
@@ -314,4 +327,40 @@ export function apply(ctx) {
       return scheduler.runNow(idOf(params, "runSchedule"));
     },
   });
+
+  const mirror = startActionsMirror(ctx, {
+    list: async () => {
+      await loaded;
+      if (unreadable) throw unreadable;
+      return {
+        docs: [...records.values()].map((record) => record.doc),
+        unknown: new Set(broken.map((item) => item.id).filter((id) => typeof id === "string")),
+      };
+    },
+    save: async (doc) => {
+      await loaded;
+      const saved = await store.save(doc);
+      const record = recordOf(saved);
+      register(record);
+      scheduler.resync();
+      await refreshMissing([record.doc.id]).catch(() => undefined);
+      void provider?.emit("changed", { ids: [record.doc.id] });
+    },
+    remove: async (id) => {
+      await loaded;
+      const record = records.get(id);
+      const removed = await store.remove(id);
+      unregister(id);
+      records.delete(id);
+      delete disabled[id];
+      delete imported[id];
+      delete revoked[id];
+      if (record) await secrets.clear(id, record.summary.secrets);
+      await scheduler.removeByAction(id);
+      await state.forget(id).catch(() => undefined);
+      await refreshMissing([]).catch(() => undefined);
+      if (removed || record) void provider?.emit("changed", { ids: [id] });
+    },
+  });
+  mirrorTrigger = mirror.trigger;
 }

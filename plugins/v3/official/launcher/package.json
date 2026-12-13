@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/launcher",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "type": "module",
   "description": "Type a few letters on the island to open any app on your computer; the ones you use most come first.",
   "keywords": [
@@ -20,7 +20,7 @@
   "author": "TixXin",
   "repository": "https://github.com/TixXin/fuyu",
   "engines": {
-    "fuyu": ">=0.3.10"
+    "fuyu": ">=0.3.18-beta.1"
   },
   "scripts": {
     "dev": "fuyu-plugin dev --official",
@@ -88,6 +88,12 @@
           "en": "Rescan apps"
         }
       }
-    ]
+    ],
+    "activation": [
+      "extends:search/v1",
+      "command:open",
+      "command:rescan"
+    ],
+    "idleUnload": "15m"
   }
 }

@@ -22,6 +22,19 @@ pub(crate) enum ShortcutAction {
 }
 
 impl ShortcutAction {
+    pub(super) const WITH_DEFAULTS: [(Self, &'static str, &'static str); 10] = [
+        (Self::Region, "region", "Ctrl+Shift+1"),
+        (Self::Copy, "copy", "Ctrl+Shift+2"),
+        (Self::Text, "text", "Ctrl+Shift+3"),
+        (Self::Translate, "translate", "Ctrl+Shift+4"),
+        (Self::Long, "long", "Ctrl+Shift+5"),
+        (Self::Record, "record", "Ctrl+Shift+6"),
+        (Self::Fullscreen, "fullscreen", "Ctrl+Shift+7"),
+        (Self::Last, "last", ""),
+        (Self::Delayed, "delayed", ""),
+        (Self::Pins, "pins", ""),
+    ];
+
     pub(super) fn mode(self) -> Option<Mode> {
         match self {
             Self::Region => Some(Mode::Region),
@@ -50,13 +63,6 @@ pub(crate) struct ShortcutConfig {
 pub(crate) struct ShortcutStatus {
     pub(crate) action: ShortcutAction,
     pub(crate) problem: &'static str,
-}
-
-pub(crate) fn default_shortcuts() -> Vec<ShortcutConfig> {
-    [(ShortcutAction::Region, "Ctrl+Shift+1"), (ShortcutAction::Copy, "Ctrl+Shift+2"), (ShortcutAction::Text, "Ctrl+Shift+3"), (ShortcutAction::Translate, "Ctrl+Shift+4"), (ShortcutAction::Long, "Ctrl+Shift+5"), (ShortcutAction::Record, "Ctrl+Shift+6"), (ShortcutAction::Fullscreen, "Ctrl+Shift+7")]
-        .into_iter()
-        .map(|(action, shortcut)| ShortcutConfig { action, shortcut: shortcut.to_string() })
-        .collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

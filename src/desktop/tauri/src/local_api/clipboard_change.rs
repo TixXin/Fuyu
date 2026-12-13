@@ -27,13 +27,13 @@ pub(super) fn question(action: &str, name: &str, chinese: bool) -> String {
     }
 }
 
-pub(super) fn handle(app: &tauri::AppHandle, params: &Value) -> Result<Value, ApiError> {
+pub(super) fn handle(params: &Value) -> Result<Value, ApiError> {
     let id = text(params, "id").ok_or_else(|| ApiError::new(400, "\"id\" is required."))?;
     let action = text(params, "action").filter(|action| ACTIONS.contains(action)).ok_or_else(|| ApiError::new(400, "\"action\" must be copy, pin, unpin or delete."))?;
     let source = text(params, "source").unwrap_or("agent");
     let name = text(params, "name").unwrap_or(source);
     let summary = crate::clipboard_history::local_api_entry_summary(id).map_err(api_error)?;
-    let chinese = crate::tray::current_language(app) == crate::tray::TrayLanguage::Chinese;
+    let chinese = crate::kernel::locale() == crate::kernel::Locale::Chinese;
     let (allow, deny) = if chinese { ("允许", "不允许") } else { ("Allow", "Don't allow") };
     let asked = json!({
         "source": source,

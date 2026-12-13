@@ -1,6 +1,5 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { createServiceProxy } from "@fuyu/plugin-base/client";
 import { timersV1 } from "@fuyu/plugin-services";
@@ -20,17 +19,23 @@ import { ReminderNotice, ReminderNoticeActions } from "../../../src/desktop/ui/f
 import { pushIslandReminder } from "../../../src/desktop/ui/features/timer/reminders";
 import { BREAK_REMINDERS_KEY, TIMER_RECENTS_KEY } from "../../../src/desktop/ui/features/timer/storage";
 import { useIslandReminder } from "../../../src/desktop/ui/features/timer/useIslandReminder";
-import { SCHEDULED_TODOS_STORAGE_KEY, TODO_DATE_STORAGE_KEY, TODO_PREFS_STORAGE_KEY, TODOS_STORAGE_KEY } from "../../../src/desktop/ui/features/todos/storage";
-import type { ScheduledTodo, TodoItem } from "../../../src/desktop/ui/features/todos/types";
-import { useTodos } from "../../../src/desktop/ui/features/todos/useTodos";
 import { getLocalDateString } from "../../../src/desktop/ui/utils/date";
+import { mockReminders } from "../shared/mockReminders";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 localStorage.removeItem(BREAK_REMINDERS_KEY);
 localStorage.removeItem(TIMERS_KEY);
 localStorage.removeItem(TIMERS_MIGRATED_KEY);
 localStorage.removeItem(TIMER_RECENTS_KEY);
-mockIPC((command) => (command === "get_foreground_fullscreen" ? { active: false, onIslandMonitor: false } : null), { shouldMockEvents: true });
+const reminderActions: Array<{ id: string; action: string }> = [];
+const reminders = mockReminders();
+mockIPC((command, payload) => {
+  if (command === "act_on_island_reminder" && payload && typeof payload === "object") {
+    const args = payload as { id: string; action: string };
+    reminderActions.push({ id: args.id, action: args.action });
+  }
+  return reminders.answer(command, payload);
+}, { shouldMockEvents: true });
 mockWindows("main");
 
 const hostState: { timers: readonly Timer[]; counter: number; alarm: number } = { timers: [], counter: 0, alarm: 0 };
@@ -246,16 +251,16 @@ async function checkBreakReminders() {
 
   const settled: string[] = [];
   await act(async () => {
-    pushIslandReminder({ id: "eyes", source: "test", icon: "eye", title: "护眼", detail: "看看远处", onSnooze: () => settled.push("snooze"), onDismiss: () => settled.push("skip") });
-    pushIslandReminder({ id: "todo", source: "test", icon: "flag", title: "交周报", snoozable: false });
+    await pushIslandReminder({ id: "eyes", source: "test", icon: "eye", title: "护眼", detail: "看看远处", onSnooze: () => settled.push("snooze"), onDismiss: () => settled.push("skip") });
+    await pushIslandReminder({ id: "todo", source: "test", icon: "flag", title: "交周报", snoozable: false });
   });
   const reminderBar = document.querySelector<HTMLElement>(".reminder-bar")!;
   check(text(".reminder-notice") === "护眼 · 看看远处 · 还有 1 条", `A due reminder shows on the island with the rest counted (${text(".reminder-notice")})`);
   check(!button("完成", reminderBar), "A break reminder does not offer complete");
-  await act(async () => { await emit("foreground-fullscreen-changed", { active: true, onIslandMonitor: true }); });
-  check(!document.querySelector(".reminder-notice"), "In full screen the reminder waits");
-  await act(async () => { await emit("foreground-fullscreen-changed", { active: false, onIslandMonitor: false }); });
-  check(text(".reminder-notice").startsWith("护眼"), "…and shows again after leaving full screen");
+  await act(async () => { await reminders.hold(true); });
+  check(!document.querySelector(".reminder-notice"), "While the kernel holds reminders back, for full screen or a pause, none shows");
+  await act(async () => { await reminders.hold(false); });
+  check(text(".reminder-notice").startsWith("护眼"), "…and it shows again once released");
   await click(button("5 分钟后再提醒", reminderBar));
   check(settled.join() === "snooze" && text(".reminder-notice") === "交周报", "Snooze hands the reminder back to its owner and shows the next one");
   check(!button("5 分钟后再提醒", reminderBar) && button("跳过", reminderBar), "A reminder that can't be snoozed only offers skip");
@@ -267,75 +272,72 @@ async function checkTimedTodoReminderComplete() {
   const now = new Date();
   const today = getLocalDateString(now);
   const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  localStorage.removeItem(TODO_PREFS_STORAGE_KEY);
-  localStorage.setItem(TODO_DATE_STORAGE_KEY, today);
-  localStorage.setItem(SCHEDULED_TODOS_STORAGE_KEY, "[]");
-  localStorage.setItem(TODOS_STORAGE_KEY, JSON.stringify([
-    { id: "plain-due", title: `${hhmm} 回复 issue #1468 并核对窄收起条`, completed: false, createdAt: 1 },
-    { id: "daily-due", title: `${hhmm} 每日站会`, completed: false, createdAt: 2, recurrence: { kind: "daily" } },
-  ]));
-  let state: { todos: TodoItem[]; scheduled: ScheduledTodo[] } = { todos: [], scheduled: [] };
-  function TodoProbe() {
-    const model = useTodos({
-      carryOverIncompleteTodos: false,
-      projects: [],
-      onProjectsChange: () => undefined,
-      onStartTodo: () => undefined,
-      onMissingSaveDirectory: () => undefined,
+  const firstId = `todos:${today}:plain-due:${hhmm}:due`;
+  const secondId = `todos:${today}:daily-due:${hhmm}:due`;
+  reminderActions.length = 0;
+  await act(async () => {
+    await reminders.answer("push_island_reminder", {
+      reminder: {
+        id: firstId,
+        source: "todos",
+        icon: "bell",
+        title: `${hhmm} 回复 issue #1468 并核对窄收起条`,
+        detail: "时间到了",
+        snoozable: true,
+        completable: true,
+        ownerSnoozes: false,
+      },
     });
-    state = { todos: model.todos, scheduled: model.notebookProps.scheduledTodos };
-    return null;
-  }
-  const host = document.createElement("div");
-  const probeRoot = createRoot(host);
-  try {
-    await act(async () => {
-      probeRoot.render(<StrictMode><I18nProvider><TodoProbe /></I18nProvider></StrictMode>);
+    await reminders.answer("push_island_reminder", {
+      reminder: {
+        id: secondId,
+        source: "todos",
+        icon: "bell",
+        title: `${hhmm} 每日站会`,
+        detail: "时间到了",
+        snoozable: true,
+        completable: true,
+        ownerSnoozes: false,
+      },
     });
-    for (let tries = 0; tries < 20 && !document.querySelector(".reminder-notice"); tries += 1) await wait(20);
-    const reminderBar = document.querySelector<HTMLElement>(".reminder-bar")!;
-    check(
-      Boolean(button("完成", reminderBar) && button("5 分钟后再提醒", reminderBar) && button("跳过", reminderBar)),
-      "Timed todo reminders offer complete, snooze and skip on the island",
-    );
-    const prevWidth = reminderBar.style.width;
-    const prevBg = reminderBar.style.background;
-    reminderBar.style.width = "240px";
-    reminderBar.style.background = "#ffffff";
-    reminderBar.classList.add("island-light");
-    reminderBar.style.setProperty("--island-ink-rgb", "24, 24, 30");
-    const barRect = reminderBar.getBoundingClientRect();
-    const actionButtons = [...reminderBar.querySelectorAll<HTMLElement>(".screenshot-notice__action")];
-    const fitsNarrow = reminderBar.scrollWidth <= reminderBar.clientWidth
-      && actionButtons.length === 3
-      && actionButtons.every((btn) => btn.getBoundingClientRect().right <= barRect.right + 0.5 && btn.offsetWidth === 22);
-    reminderBar.style.width = prevWidth;
-    reminderBar.style.background = prevBg;
-    reminderBar.classList.remove("island-light");
-    reminderBar.style.removeProperty("--island-ink-rgb");
-    check(fitsNarrow, "Three icon actions fit without overflow on a narrow 240px light bar");
+  });
+  for (let tries = 0; tries < 20 && !document.querySelector(".reminder-notice"); tries += 1) await wait(20);
+  const reminderBar = document.querySelector<HTMLElement>(".reminder-bar")!;
+  check(
+    Boolean(button("完成", reminderBar) && button("5 分钟后再提醒", reminderBar) && button("跳过", reminderBar)),
+    "Kernel-owned timed todo reminders offer complete, snooze and skip on the island without page handlers",
+  );
+  const prevWidth = reminderBar.style.width;
+  const prevBg = reminderBar.style.background;
+  reminderBar.style.width = "240px";
+  reminderBar.style.background = "#ffffff";
+  reminderBar.classList.add("island-light");
+  reminderBar.style.setProperty("--island-ink-rgb", "24, 24, 30");
+  const barRect = reminderBar.getBoundingClientRect();
+  const actionButtons = [...reminderBar.querySelectorAll<HTMLElement>(".screenshot-notice__action")];
+  const fitsNarrow = reminderBar.scrollWidth <= reminderBar.clientWidth
+    && actionButtons.length === 3
+    && actionButtons.every((btn) => btn.getBoundingClientRect().right <= barRect.right + 0.5 && btn.offsetWidth === 22);
+  reminderBar.style.width = prevWidth;
+  reminderBar.style.background = prevBg;
+  reminderBar.classList.remove("island-light");
+  reminderBar.style.removeProperty("--island-ink-rgb");
+  check(fitsNarrow, "Three icon actions fit without overflow on a narrow 240px light bar");
 
-    await click(button("完成", reminderBar));
-    check(
-      state.todos.find((item) => item.id === "plain-due")?.completed === true && state.scheduled.length === 0,
-      "Completing a plain timed todo from the island marks it done",
-    );
-    check(text(".reminder-notice").includes(`${hhmm} 每日站会`), "The next timed todo reminder advances into view");
-    await click(button("完成", reminderBar));
-    check(
-      state.todos.find((item) => item.id === "daily-due")?.completed === true
-        && state.scheduled.length === 1
-        && state.scheduled[0].title === `${hhmm} 每日站会`,
-      "Completing a recurring timed todo from the island schedules the next occurrence with the same time",
-    );
-    check(!document.querySelector(".reminder-notice"), "Completing the last reminder clears the bar");
-  } finally {
-    await act(async () => { probeRoot.unmount(); });
-    localStorage.removeItem(TODOS_STORAGE_KEY);
-    localStorage.removeItem(SCHEDULED_TODOS_STORAGE_KEY);
-    localStorage.removeItem(TODO_DATE_STORAGE_KEY);
-    localStorage.removeItem(TODO_PREFS_STORAGE_KEY);
-  }
+  await click(button("完成", reminderBar));
+  const firstAction = reminderActions[reminderActions.length - 1];
+  check(
+    firstAction?.id === firstId && firstAction?.action === "complete",
+    "Clicking complete on a kernel-owned todo reminder sends complete to the kernel",
+  );
+  check(text(".reminder-notice").includes(`${hhmm} 每日站会`), "The next timed todo reminder advances into view");
+  await click(button("完成", reminderBar));
+  const secondAction = reminderActions[reminderActions.length - 1];
+  check(
+    secondAction?.id === secondId && secondAction?.action === "complete",
+    "Completing the second kernel-owned todo reminder sends complete to the kernel",
+  );
+  check(!document.querySelector(".reminder-notice"), "Completing the last reminder clears the bar");
 }
 
 async function checkLayouts() {

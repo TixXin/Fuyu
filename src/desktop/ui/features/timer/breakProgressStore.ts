@@ -1,45 +1,42 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { visibilityInterval } from "../../lib/useVisibilityInterval.ts";
+import { getBreakProgress, resetBreakProgress as reset } from "./api.ts";
 import type { BreakProgress } from "./breakReminders.ts";
+
+const REFRESH_MS = 15_000;
 
 let current: BreakProgress = {};
 const listeners = new Set<() => void>();
-const resetListeners = new Set<(id: string) => void>();
 
-function notify() {
+const logFailure = (error: unknown) => console.error("Failed to read the break reminders", error);
+
+function show(next: BreakProgress) {
+  current = next;
   for (const listener of listeners) listener();
 }
 
-export function publishBreakProgress(next: BreakProgress) {
-  const prevKeys = Object.keys(current);
-  const nextKeys = Object.keys(next);
-  if (prevKeys.length === nextKeys.length && nextKeys.every((key) => current[key] === next[key])) return;
-  current = { ...next };
-  notify();
+function load() {
+  return getBreakProgress().then((progress) => show(progress ?? {}));
 }
 
 export function resetBreakProgress(id: string) {
-  if (current[id] !== 0) {
-    current = { ...current, [id]: 0 };
-    notify();
-  }
-  for (const listener of resetListeners) listener(id);
+  show({ ...current, [id]: 0 });
+  void reset(id).then(load).catch(logFailure);
 }
 
-export function subscribeBreakReset(listener: (id: string) => void): () => void {
-  resetListeners.add(listener);
+function subscribe(listener: () => void) {
+  listeners.add(listener);
   return () => {
-    resetListeners.delete(listener);
+    listeners.delete(listener);
   };
 }
 
-export function useBreakProgress(): BreakProgress {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    () => current,
-  );
+export function useBreakProgress(active: boolean): BreakProgress {
+  useEffect(() => {
+    if (!active) return;
+    const refresh = () => void load().catch(logFailure);
+    refresh();
+    return visibilityInterval(refresh, REFRESH_MS);
+  }, [active]);
+  return useSyncExternalStore(subscribe, () => current);
 }

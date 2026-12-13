@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { disabledBuiltinIds } from "../../features/plugin-kernel/builtinSwitches";
-import { requestSettingsFocus } from "../settings/storage";
 import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugins";
 import { useSystemDark } from "../../lib/theme/useResolvedTheme";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
@@ -110,8 +109,7 @@ export function TrayMenuWindow() {
       send("close");
     },
     onOpenPluginSettings: () => {
-      requestSettingsFocus("pluginSettings");
-      send("open_settings");
+      send("open_settings", "pluginSettings");
     },
   }), [join, media, toggleAutostart, toggleDnd]);
 

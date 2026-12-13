@@ -29,6 +29,7 @@ export type DesktopWidgetAppearance = {
 export type DesktopWidgetItem = {
   id: string;
   widgetId?: string;
+  pluginId?: string;
   size: DesktopWidgetSize;
   x: number;
   y: number;

@@ -1,74 +1,79 @@
-pub(crate) mod accessibility;
-pub(crate) mod app_icon;
-pub(crate) mod appearance;
-pub(crate) mod asset_writer;
-pub(crate) mod audio_samples;
-pub(crate) mod pixel_frames;
-pub(crate) mod apps;
-pub(crate) mod audio;
-pub(crate) mod audio_devices;
-pub(crate) mod ble_battery;
-pub(crate) mod bluetooth;
-pub(crate) mod bluetooth_access;
-pub(crate) mod brightness;
-pub(crate) mod camera;
-pub(crate) mod capture_targets;
-pub(crate) mod control_frames;
-pub(crate) mod desktop;
 pub(crate) mod desktop_ax;
 pub(crate) mod desktop_layer;
-pub(crate) mod display_name;
 pub(crate) mod dock_badges;
 pub(crate) mod drag_grid;
-pub(crate) mod fullscreen;
-pub(crate) mod haptic;
-pub(crate) mod hid_battery;
-pub(crate) mod hotkeys;
-pub(crate) mod icon;
 pub(crate) mod input;
 pub(crate) mod island_glass;
 pub(crate) mod island_panel;
-pub(crate) mod job;
 pub(crate) mod keep_awake;
-pub(crate) mod keychain;
-pub(crate) mod login_item;
 pub(crate) mod managed_windows;
-pub(crate) mod memory_processes;
-pub(crate) mod microphone;
-pub(crate) mod network;
-pub(crate) mod network_status;
 pub(crate) mod notch;
-pub(crate) mod notifications;
-pub(crate) mod pac;
-pub(crate) mod ocr;
-pub(crate) mod ocr_worker;
-pub(crate) mod page_buffer;
-pub(crate) mod pasteboard;
-pub(crate) mod power;
-pub(crate) mod power_actions;
-pub(crate) mod radios;
 pub(crate) mod preview_panel;
-pub(crate) mod private_memory;
-pub(crate) mod proc_info;
-pub(crate) mod process;
-pub(crate) mod process_env;
-pub(crate) mod process_name;
-pub(crate) mod process_times;
-pub(crate) mod process_tree;
 pub(crate) mod quick_look;
-pub(crate) mod quit_event;
 pub(crate) mod screen_capture;
-pub(crate) mod screen_stream;
-pub(crate) mod session;
 pub(crate) mod share;
-pub(crate) mod sibling_island;
-pub(crate) mod spaces;
-pub(crate) mod system_stats;
-pub(crate) mod terminal_tabs;
-pub(crate) mod top_space;
 pub(crate) mod tray_panel;
-pub(crate) mod tree_watch;
-pub(crate) mod webview_crash;
 pub(crate) mod webview_frame_rate;
 pub(crate) mod webview_processes;
 pub(crate) mod window_frame;
+
+#[allow(unused_imports)]
+pub(crate) use fuyu_platform::macos::{
+    accessibility,
+    app_icon,
+    appearance,
+    apps,
+    asset_writer,
+    audio,
+    audio_devices,
+    audio_samples,
+    ble_battery,
+    bluetooth,
+    bluetooth_access,
+    brightness,
+    camera,
+    capture_targets,
+    control_frames,
+    desktop,
+    display_name,
+    fullscreen,
+    haptic,
+    hid_battery,
+    hotkeys,
+    icon,
+    job,
+    keychain,
+    login_item,
+    memory_processes,
+    microphone,
+    network,
+    network_status,
+    notifications,
+    ocr,
+    ocr_worker,
+    pac,
+    page_buffer,
+    pasteboard,
+    pixel_frames,
+    power,
+    power_actions,
+    private_memory,
+    proc_info,
+    process,
+    process_env,
+    process_name,
+    process_times,
+    process_tree,
+    quit_event,
+    radios,
+    screen_stream,
+    session,
+    sibling_island,
+    sound,
+    spaces,
+    system_stats,
+    terminal_tabs,
+    top_space,
+    tree_watch,
+    webview_crash,
+};

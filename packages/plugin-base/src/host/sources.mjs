@@ -1,6 +1,6 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { activationOf, fileHandlersOf, idleUnloadOf, validateManifest } from "@fuyu/plugin-manifest";
+import { activationOf, contributesOf, extensionPointsOf, fileHandlersOf, idleUnloadOf, mascotsOf, soundPacksOf, themesOf, validateManifest } from "@fuyu/plugin-manifest";
 import { dataDirOf } from "./data.mjs";
 import { versionedUrl } from "./versioned.mjs";
 
@@ -36,6 +36,7 @@ function declaredOf(app) {
   return {
     provides: [...(app.provides ?? []), ...(app.replaces ?? [])],
     replaces: [...(app.replaces ?? [])],
+    isolation: typeof app.isolation === "string" ? app.isolation : null,
     client: Object.keys(app.client ?? {}),
     slots: [...(app.slots ?? [])],
     commands: (app.commands ?? []).map((command) => command.id),
@@ -45,6 +46,11 @@ function declaredOf(app) {
     binaries: app.binaries && typeof app.binaries === "object" ? { ...app.binaries } : {},
     runtimes: app.runtimes && typeof app.runtimes === "object" ? { ...app.runtimes } : {},
     mobile: Array.isArray(app.mobile?.surfaces) ? app.mobile.surfaces.map((surface) => ({ ...surface, methods: [...(surface.methods ?? [])], events: [...(surface.events ?? [])] })) : [],
+    extensionPoints: extensionPointsOf(app),
+    contributes: contributesOf(app),
+    themes: themesOf(app),
+    mascots: mascotsOf(app),
+    soundPacks: soundPacksOf(app),
   };
 }
 
@@ -89,15 +95,18 @@ export function readManifest(root, options) {
     package: pkg.name,
     version: pkg.version,
     engines: typeof pkg.engines?.fuyu === "string" ? pkg.engines.fuyu : null,
+    kind: typeof app.kind === "string" ? app.kind : null,
     displayName: app.displayName ?? null,
     icon: typeof app.icon === "string" && app.icon !== "" ? app.icon : null,
     host,
+    isolation: typeof app.isolation === "string" ? app.isolation : null,
     clients,
     commands: app.commands ?? [],
     fileHandlers: fileHandlersOf(app),
     network: app.network ?? [],
     permissions: app.permissions ?? [],
     experimental: app.experimental ?? [],
+    desktopWidgets: app.desktopWidgets && typeof app.desktopWidgets === "object" ? { ...app.desktopWidgets } : null,
     configSchema,
     activation: activationOf(app),
     idleUnload: idleUnloadOf(app),

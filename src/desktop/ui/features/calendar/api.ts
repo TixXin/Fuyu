@@ -82,13 +82,13 @@ export function removeCalendarSource(id: string) {
   return invoke<void>("remove_calendar_source", { id });
 }
 
-export const CALENDAR_JOIN_SHORTCUT_EVENT = "calendar-join-shortcut";
+export const CALENDAR_EVENTS_UPDATED_EVENT = "calendar-events-updated";
 export const CALENDAR_SHORTCUT_STATUS_EVENT = "calendar-shortcut-status";
 
 export type CalendarShortcutProblem = "invalid" | "taken";
 
-export function listenCalendarJoinShortcut(handler: () => void): Promise<UnlistenFn> {
-  return listen(CALENDAR_JOIN_SHORTCUT_EVENT, () => handler());
+export function listenCalendarEventsUpdated(handler: () => void): Promise<UnlistenFn> {
+  return listen(CALENDAR_EVENTS_UPDATED_EVENT, () => handler());
 }
 
 export function getCalendarShortcutProblem(): Promise<CalendarShortcutProblem | null> {

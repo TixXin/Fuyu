@@ -1,76 +1,71 @@
 import { useSyncExternalStore } from "react";
-import { SNOOZE_MS } from "./breakReminders.ts";
-import { withoutReminder, withReminder, withSource, type IslandReminder, type ReminderQueue } from "./reminderQueue.ts";
+import {
+  actOnIslandReminder as act,
+  getIslandReminders,
+  listenIslandReminderAction,
+  listenIslandReminders,
+  pushReminder,
+} from "./api.ts";
+import { createReminderHandlers, NO_REMINDERS, queuedReminder, type IslandReminder, type IslandReminders, type ReminderAction } from "./reminderQueue.ts";
 
 export type { IslandReminder, ReminderIcon } from "./reminderQueue.ts";
 
-let queue: ReminderQueue = [];
+let shown = NO_REMINDERS;
+let connected = false;
 const listeners = new Set<() => void>();
-const snoozes = new Map<string, ReturnType<typeof setTimeout>>();
+const handlers = createReminderHandlers();
 
-function set(next: ReminderQueue) {
-  if (next === queue) return;
-  queue = next;
+const logFailure = (error: unknown) => console.error("Failed to reach the reminder queue", error);
+
+function show(next: IslandReminders) {
+  shown = next;
   listeners.forEach((listener) => listener());
 }
 
-function clearSnooze(id: string) {
-  const timeout = snoozes.get(id);
-  if (timeout === undefined) return;
-  clearTimeout(timeout);
-  snoozes.delete(id);
+function connect() {
+  if (connected || new URLSearchParams(window.location.search).get("window") !== null) return;
+  connected = true;
+  let heard = false;
+  const load = () => getIslandReminders();
+  void Promise.all([
+    listenIslandReminders((next) => {
+      heard = true;
+      show(next);
+    }),
+    listenIslandReminderAction(({ id, action }) => handlers.run(id, action)),
+  ])
+    .then(load)
+    .then((next) => {
+      if (next && !heard) show(next);
+    })
+    .catch(logFailure);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void load().then((next) => next && show(next)).catch(logFailure);
+  });
 }
 
-export function getIslandReminders(): ReminderQueue {
-  return queue;
+export async function pushIslandReminder(reminder: IslandReminder): Promise<void> {
+  connect();
+  handlers.keep(reminder);
+  await pushReminder(queuedReminder(reminder));
 }
 
-export function pushIslandReminder(reminder: IslandReminder) {
-  clearSnooze(reminder.id);
-  set(withReminder(queue, reminder));
+export function actOnIslandReminder(id: string, action: ReminderAction) {
+  void act(id, action).catch(logFailure);
 }
 
-export function replaceIslandReminders(source: string, reminders: readonly IslandReminder[]) {
-  set(withSource(queue, source, reminders));
-}
-
-export function completeIslandReminder(id: string) {
-  const reminder = queue.find((entry) => entry.id === id);
-  if (!reminder?.onComplete) return;
-  clearSnooze(id);
-  set(withoutReminder(queue, id));
-  reminder.onComplete();
-}
-
-export function dismissIslandReminder(id: string) {
-  const reminder = queue.find((entry) => entry.id === id);
-  clearSnooze(id);
-  set(withoutReminder(queue, id));
-  reminder?.onDismiss?.();
-}
-
-export function snoozeIslandReminder(id: string) {
-  const reminder = queue.find((entry) => entry.id === id);
-  if (!reminder) return;
-  set(withoutReminder(queue, id));
-  if (reminder.onSnooze) {
-    reminder.onSnooze();
-    return;
-  }
-  clearSnooze(id);
-  snoozes.set(id, setTimeout(() => {
-    snoozes.delete(id);
-    set(withReminder(queue, reminder));
-  }, SNOOZE_MS));
+export function canCompleteReminder(id: string): boolean {
+  return id.startsWith("todos:") || id.startsWith("todo-") || handlers.completes(id);
 }
 
 function subscribe(listener: () => void) {
+  connect();
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
 
-export function useIslandReminders(): ReminderQueue {
-  return useSyncExternalStore(subscribe, () => queue);
+export function useIslandReminders(): IslandReminders {
+  return useSyncExternalStore(subscribe, () => shown);
 }

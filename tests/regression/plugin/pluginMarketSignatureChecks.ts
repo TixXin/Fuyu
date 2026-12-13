@@ -1,3 +1,4 @@
+import { act } from "react";
 import type { MarketInspectedPackage } from "@fuyu/plugin-services";
 import type { SettingsPluginMarketText } from "../../../src/desktop/ui/i18n/sections/settings/pluginMarket";
 import type { PluginMarketViewProps } from "../../../src/desktop/ui/windows/settings/PluginMarketView";
@@ -71,7 +72,32 @@ export async function checkManualSignatureModals(args: {
       && mismatchModal.querySelector("[data-action='confirm-install']")?.textContent === text.confirm.confirmFile,
     "A third-party package with a mismatched signature warns clearly and still lets the user install anyway",
   );
+  check(
+    mismatchModal.querySelector("[data-callout='restricted-preview']") && !mismatchModal.querySelector("[data-install-note]"),
+    "A package that starts with limited access is not also described as able to do anything",
+  );
+  const trustBox = mismatchModal.querySelector<HTMLInputElement>("[data-trust-install-toggle] input")!;
+  await act(async () => trustBox.click());
+  check(
+    mismatchModal.querySelector("[data-install-note]")?.textContent === text.confirm.securityNote
+      && mismatchModal.querySelector("[data-action='confirm-install']")?.textContent === text.confirm.restricted.confirmTrustInstall,
+    "Choosing to trust it brings the full warning back and changes the button",
+  );
+  await act(async () => trustBox.click());
+  check(!mismatchModal.querySelector("[data-install-note]"), "and taking the trust back hides the warning again");
   await mismatchMount.unmount();
+
+  market.inspected = { ...thirdPartyMismatch, id: "@third/trusted", confirmation: { ...thirdPartyMismatch.confirmation, alreadyTrusted: true } };
+  const trustedMount = await view("file-trusted", "third-party-trusted", {
+    openedPackage: { seq: 14, fileName: "third-trusted.fuyu", base64: "AAAA" },
+    onConsumePackage: () => undefined,
+  });
+  const trustedModal = await modal("[data-install-modal='@third/trusted']");
+  check(
+    trustedModal.querySelector("[data-install-note]")?.textContent === text.confirm.securityNote && !trustedModal.querySelector("[data-callout='restricted-preview']"),
+    "Reinstalling a plugin the user already trusts keeps the full warning and does not claim limited access",
+  );
+  await trustedMount.unmount();
 
   const verifiedPackage: MarketInspectedPackage = {
     id: "@fuyu/verified-local",

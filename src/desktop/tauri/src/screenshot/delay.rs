@@ -8,7 +8,7 @@ use std::{
 };
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use super::session::{self, Mode};
 
@@ -50,7 +50,7 @@ pub(crate) fn status() -> DelayState {
 }
 
 fn emit(app: &AppHandle, state: DelayState) {
-    let _ = app.emit_to(crate::island::WINDOW_LABEL, STATE_EVENT, state);
+    let _ = crate::island::entry::tell(app, STATE_EVENT, state);
 }
 
 pub(crate) fn start(app: &AppHandle, seconds: Option<u8>) {

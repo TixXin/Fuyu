@@ -161,7 +161,7 @@ jobs:
       # Same version as rust-toolchain.toml; change both together.
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.99.1
+          toolchain: 1.100.0
           components: clippy
 
       - uses: Swatinem/rust-cache@v2
@@ -204,7 +204,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.99.1
+          toolchain: 1.100.0
           components: clippy
 
       - uses: Swatinem/rust-cache@v2

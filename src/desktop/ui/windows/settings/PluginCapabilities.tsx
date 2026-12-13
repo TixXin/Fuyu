@@ -3,6 +3,7 @@ import { Boxes, Cpu, Eye, FileText, Globe, Hand, Repeat, TerminalSquare } from "
 import type { PluginAbility, PluginCapabilityKind } from "../../i18n/sections/settings/pluginMarket";
 import { useLocale, useTranslation } from "../../i18n";
 import { capabilityItems, type CapabilityItem, type PluginCapabilities as Capabilities } from "./pluginMarketModel";
+import { serviceName } from "./pluginCapabilityNames";
 import "./PluginDetailModal.css";
 
 const ICONS: Record<PluginCapabilityKind, ReactNode> = {
@@ -16,30 +17,33 @@ const ICONS: Record<PluginCapabilityKind, ReactNode> = {
   nodeApis: <Boxes size={14} strokeWidth={2} />,
 };
 
-const MODULE_KINDS = new Set<PluginCapabilityKind>(["runPrograms", "files", "nodeSensitive"]);
+const MODULE_KINDS = new Set<PluginCapabilityKind>(["runPrograms", "files", "nodeSensitive", "nodeApis"]);
 const ABILITY_KINDS = new Set<PluginCapabilityKind>(["reads", "controls"]);
 
 export function PluginCapabilities({ caps, note = true }: { caps: Capabilities; note?: boolean }) {
-  const text = useTranslation().settings.pluginHost.marketPage.capabilities;
+  const t = useTranslation().settings.pluginHost;
+  const text = t.marketPage.capabilities;
   const { locale } = useLocale();
   const items = capabilityItems(caps);
   if (items.length === 0) return null;
   const join = (list: readonly string[]) => list.join(locale === "en" ? ", " : "、");
   const detailOf = (item: CapabilityItem) => {
     if (ABILITY_KINDS.has(item.kind)) return item.detail.map((ability) => text.abilities[ability as PluginAbility]).join(locale === "en" ? "; " : "；");
-    return MODULE_KINDS.has(item.kind) ? text.usesModules(join(item.detail)) : join(item.detail);
+    if (item.kind === "replaces") return join(item.detail.map((service) => serviceName(service, t.builtinNames)));
+    return MODULE_KINDS.has(item.kind) ? null : join(item.detail);
   };
   return (
     <section className="plugin-caps" data-plugin-capabilities>
       <h3 className="plugin-page__heading">{text.heading}</h3>
       <div className="plugin-card">
-        {items.map((item) => (
-          <div key={item.kind} className={`plugin-cap${item.sensitive ? " plugin-cap--sensitive" : ""}`} data-capability={item.kind}>
+        {items.map((item) => {
+          const detail = detailOf(item);
+          return <div key={item.kind} className={`plugin-cap${item.sensitive ? " plugin-cap--sensitive" : ""}`} data-capability={item.kind} title={MODULE_KINDS.has(item.kind) ? text.moduleHint(join(item.detail)) : undefined}>
             <span className="plugin-cap__icon" aria-hidden="true">{ICONS[item.kind]}</span>
             <b>{text.titles[item.kind]}</b>
-            <span>{detailOf(item)}</span>
-          </div>
-        ))}
+            {detail ? <span>{detail}</span> : null}
+          </div>;
+        })}
       </div>
       {note ? <p className="plugin-foot">{text.note}</p> : null}
     </section>

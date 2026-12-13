@@ -74,7 +74,10 @@ const strayHooks = (host, prefix) => {
     .filter(([name]) => name.startsWith(prefix))
     .reduce((total, [, list]) => total + list.filter((hook) => !running.has(ownerOf(hook.ctx))).length, 0);
 };
-const liveTimers = (host) => Object.values(host.timers()).reduce((total, count) => total + count, 0);
+const strayTimers = (host) => {
+  const running = new Set(host.status().filter((plugin) => plugin.state === "running").map((plugin) => plugin.id));
+  return Object.entries(host.timers()).filter(([id]) => !running.has(id));
+};
 
 test("the ai-services plugin provides translator/v1 and hands the engine choice to Rust", async () => {
   const { host, rust, translator } = await open({
@@ -246,7 +249,7 @@ test("turning the ai-services plugin off fails its waiting calls, cancels them i
   await assert.rejects(translator.translate({ text: "again", direction: "auto" }), { code: "not-ready" });
   assert.equal(strayHooks(host, "service:"), 0);
   assert.equal(host.rustListeners()["ai-services"], undefined);
-  assert.equal(liveTimers(host), 0);
+  assert.deepEqual(strayTimers(host), []);
 });
 
 test("a plugin registers a custom translation engine on translator.engines, and stopping the plugin withdraws it", async () => {

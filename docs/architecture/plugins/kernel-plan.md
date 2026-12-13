@@ -95,7 +95,7 @@
 
 1. 宿主（`host/peer.mjs`，已做）：`--tier` 过滤、主宿主里受限条目的拦法和状态合并、连线协议，服务转发、`plugin.call` / 命令 / 访问记录反向转发；受限宿主里不给的能力报错误码 `restricted`。受限宿主连不上主宿主或连线断了就退出，由 Rust 重启（主宿主重启后令牌和端口都变，重连没有意义）；测试是两个真的宿主进程（`packages/plugin-base/test/peer.test.mjs`）。
 2. Rust（`plugin_kernel/restricted.rs`，已做）：主宿主带 `--tier main` 启动；主宿主 `ready` 和通知 `restricted` 报名单，Rust 在另一线程里停掉旧的受限宿主、先建好每个插件的数据目录、向主宿主要 `peer.issue`、再起第二个 `Supervisor`（令牌放环境变量 `FUYU_PLUGIN_PEER_TOKEN`，堆上限 96 MB）；主宿主停下或换代时一起停。允许读的除了宿主代码、`plugins.yml`、插件的包和数据目录，还有数据目录各级上级的 `package.json`（Cordis 加载器会往上找它，不给就整个加载失败）。`--allow-net` 只在 Node 25 起才有、才给；更早的 Node 的权限模型本来就不管联网。参数和名单解析有单元测试。
-3. 设置窗口（已做）：行和详情的「受限运行」标记、详情概览里的说明和「信任它」（先确认）/「取消信任」、访问记录里注明文件和程序都被拦下了；中英文、回归页 `plugin-detail-settings`。
+3. 设置窗口（已做）：行和详情的「受限运行」标记、详情概览里的说明和「信任它」（先确认）/「取消信任」（从文件装的和团队源的都有）、访问记录里注明文件和程序都被拦下了；中英文、回归页 `plugin-detail-settings`。
 4. 两个系统量内存（已做，见 [measurements.md](v3-progress/measurements.md)「受限宿主」：Mac 32 / 33 MB，Windows 29.5 / 33.1 MB，1 / 10 个插件，都在 40 MB 以内）；真岛验收清单记在 E88.3.3 的任务里。
 
 ## E88.3.4 能力补缺
@@ -173,3 +173,74 @@
 - 清单的 `activation`（E88.3.2）、插槽 `tray-menu.card/v1` 和右键菜单（E88.3.4）、第三方服务命名（E88.3.4）是公共定义：定义的提交单独先提交，提交号发给会话 `plugin-authors`，它跟着补 `plugin-cli check` 和作者文档。
 - `docs/plugins/services-and-slots.md`、`docs/plugins/review.md` 改之前先和 `plugin-authors` 说。
 - 会话 `plugin-closeout` 转来的内核问题记在 E88.3 的任务文件里；要用 Windows 那台测量时先和它约。
+
+## E122.16 分级故障域与资源隔离（2026-12-13）
+
+落实 [演进总计划](everything-plugin-plan.md) 拍板决策 4（审查报告 A4）与 [E119.23 规模实测](../../investigations/plugins/plugin-scale-and-workers.md) 结论，解决两处隔离缺口：
+
+1. **受限宿主（E88.3.3 第一版）缺口**：原先所有受限插件共用同一个受限宿主进程与同一组 `--allow-fs-read` / `--allow-fs-write` 参数，且在 Node 25+ 上直接传布尔标志 `--allow-net`（Node 原生 `--allow-net` 不支持按域名过滤），导致受限插件 A 可直接读写受限插件 B 的 `data/<B>` 目录，且绕过 `ctx.http.fetch` 调 `globalThis.fetch` / `node:http` / `node:net` 时不受 `fuyu.network` 约束；同时 Node `--permission` 原生路径前缀匹配不会拦截允许目录内既有软链接（含悬空软链接）向目录外穿透写入。
+2. **主宿主单进程共享故障域**：主宿主原先将全部内置插件与市场/开发/已信任第三方插件跑在同一个 192 MB Node 进程和同一条事件循环上，任一第三方插件同步死循环（`while (true) {}`）或堆内存溢出（OOM）都会卡死或击穿整个主宿主，连带打断所有内置核心功能。
+
+### 安全总原则：默认拒绝（Fail-Closed）
+
+所有安全与隔离边界一律采取**默认拒绝**：
+
+- **路径边界无法判定即拒绝**：根目录不存在或无法 `realpath`、`lstat` 非 `ENOENT` I/O 失败、软链接嵌套超上限（16 跳）或成环、含 `\0` 字节、Windows 设备命名空间（`\\.\`、`\??\`）、未展开的 Windows 8.3 短名段（`~N`）或尾随点/空格、插件调用方身份缺失时，一律抛 `ERR_ACCESS_DENIED` 拒绝。
+- **代理网关或网络规则异常即拒绝**：本地受控代理网关未启动、绑定失败、不可达、超时、插件代理令牌缺失或失效，或清单 `fuyu.network` 不是合法数组、任一条域名规则解析失败时，一律拒绝请求，**绝不回退直连**。
+- **信任根优先于隔离模式声明**：`restrictedEntry` 判定永远先于清单 `fuyu.isolation`。未信任的手动 `.fuyu` 包与未审团队源包即便声明 `isolation: "process"`，仍强制路由至 `--permission` 受限宿主，不得借此脱离操作系统/Node 权限沙箱。
+
+### 分步设计与边界契约（四步均可独立合入）
+
+#### ① 受限宿主按插件隔离文件写（与包目录隔离）
+
+1. **按插件独立受限进程与单插件对等令牌**：
+   - `src/desktop/tauri/src/plugin_kernel/restricted.rs` 按活跃受限插件 `id` 分别维护独立 `Supervisor`（命令行传 `--tier restricted --plugin <id>`，单进程老生代上限 64 MB）。
+   - 每个受限进程的 Node `--permission` 参数仅授予宿主代码目录只读、该插件自身 `packages/<id>` 只读与自身 `data/<id>` 读写（同时覆盖原路径与规范化路径），不向该进程传入其他受限插件的任何目录，且严禁传入 `--allow-worker`、`--allow-child-process`、`--allow-addons`、`--allow-wasi`、`--allow-ffi`、`--allow-inspector`、`--permission-audit`。
+   - Rust 启动受限进程前先校验 `canonicalize(data/<id>)` 严格落在 `canonicalize(dir/data)` 内、`canonicalize(packages/<id>)`（若存在）严格落在 `canonicalize(dir/packages)` 内；一旦发现目录本身是越界软链接/目录联接或无法规范化，直接拒绝拉起并经 `peer.down` 上报该插件失败。
+   - 主宿主 `peer.issue({ plugin: id })` 签发绑定单个 `plugin` 身份的对等令牌（`sockets.mjs` 与 `PeerHub` 按连接绑定的允许插件集合校验），受限进程越权替其他插件发 `service.call` / `service.on` / `peer.state` 一律回 `forbidden`。
+2. **运行时规范化路径守卫（`packages/plugin-base/src/host/fs-guard.mjs`）**：
+   - 弥补 Node 原生 `--allow-fs-write` 对目录内既有软链接/悬空软链接穿透及多插件同测场景的缺口，在受限宿主内对 `node:fs`、`node:fs/promises` 的读写/链接/重命名/流入口统一做规范化路径校验：
+     - 从目标路径逐级向上 `lstatSync`：遇到软链接（含目标尚不存在的悬空软链接）立即 `readlinkSync` 相对父目录拼出目标并递归规范化（上限 16 跳）；遇到现存非软链接祖先则调 `realpathSync.native`（在 Windows 与 macOS 上自动展开 8.3 短路径如 `TIXXIN~1` 并归一磁盘真实大小写）。
+     - 校验剩余新建尾部路径段不含 `.`、`..`、空段、Windows 尾随点/空格或未展开的 `~N` 短名段。
+     - 按平台大小写语义在**路径分段边界**（相等或以 `root + sep` 开头，防止 `data/@ann/hand` 误放行兄弟目录 `data/@ann/hand-evil`）核对写操作必须落在调用方插件自己的 `data/<id>` 内，读操作必须落在该插件允许的只读根集合内；`symlink` / `link` 同时校验链接位置与指向目标均不得越界。
+
+#### ② 本地受控代理网关与域名级网络拦截
+
+1. **彻底移除受限宿主宽泛 `--allow-net`**：
+   - `restricted.rs` 不再传 `--allow-net`（Node 25+ 由 C++ 权限层直接阻断一切原始 `net` / `tls` / `dgram` / `dns` / Unix Socket 连接）。
+   - 受限进程与主宿主之间改走经由 Rust `Supervisor` 标准输入输出管道转发的受控 RPC 通道（`--peer-rpc`：对等消息走 `peer.rpc`，出网 HTTP/HTTPS 走 `peer.net` 接入主宿主网关；同时保留 `--peer-port` / `--proxy-port` 本地回环模式供无 Rust 包装的独立宿主测试复用同一套网关校验）。
+   - 在 Node < 25 或本地回环模式下，`host/net-guard.mjs` 同步封堵插件上下文对 `node:net`、`node:tls`、`node:dgram`、`node:dns` 的直连调用，并将 `globalThis.fetch`、`ctx.http.fetch`、`node:http.request/get`、`node:https.request/get` 强制收口到网关客户端。
+2. **主宿主本地受控代理网关（`packages/plugin-base/src/host/net-gateway.mjs`）**：
+   - 监听 `127.0.0.1:0`（支持标准 HTTP 代理请求与 RPC 网关请求，按每插件独立 Bearer 令牌鉴权），对每一跳执行严格策略：
+     - **规则解析**：仅认合法小写主机名、单级前导通配符 `*.sub.example.com`（不匹配根域 `sub.example.com` 且禁止 `*.com` 顶级域通配）和 `"localhost"`；规则格式非法即整表默认拒绝。
+     - **大小写、尾随点与 URL 伪装**：主机名统一转小写匹配；拒绝带尾随点的 FQDN（如 `api.example.com.`）及含 `username` / `password` userinfo（如 `https://allowed.com@evil.com/`）的地址。
+     - **协议与端口**：外部域名仅放行 `https:` 且端口必须为默认 `443`（拒绝 `:8443`、`:80`、`:22` 等非标端口及 `http:` / `ws:` / `ftp:`）；仅当清单显式声明 `"localhost"` 时，放行 `localhost` 与 `127.0.0.1` 上的 `http:` / `https:` 合法端口，但**永久拉黑浮屿自身内部端口**（主宿主窗口 WebSocket 端口与代理网关自身端口）。
+     - **IP 直连与 DNS 重绑定防护**：除显式声明 `"localhost"` 时的 `127.0.0.1` 外，拒绝一切 IPv4 字面量（含 WHATWG URL 归一后的十进制/八进制/十六进制写法）与 IPv6 字面量（含 `[::1]`、`[::ffff:127.0.0.1]`、`169.254.169.254`）；外部域名实际发请求时通过自定义 `lookup` 核查 DNS 解析出的全部地址，凡命中回环（`127.0.0.0/8`、`::1`）、未指定（`0.0.0.0/8`、`::`）、链路本地（`169.254.0.0/16`、`fe80::/10`）或 IPv4 映射回环地址一律拒绝，阻断 DNS Rebinding 攻击本机服务。
+     - **逐跳重定向重验**：底层请求固定 `redirect: "manual"`，由网关自行处理 `301/302/303/307/308`（最多 10 跳）；每一跳解析 `Location` 后重新执行上述全部域名/协议/端口/IP 校验（拦截 `https → http` 降级、跳往未声明域名或内网 IP），跨源重定向自动剥离 `Authorization`、`Proxy-Authorization` 与 `Cookie`。被拒域名统一记入该插件 `undeclared.network` 供设置页诊断展示。
+
+#### ③ 主宿主第三方轻量 `worker_threads` 故障池
+
+1. **主宿主三域架构（`--tier main` 默认开启）**：
+   - **内置核心域（Core Domain）**：`essential` 与 `builtin` 插件及无 `fuyu.host` 的纯声明式/纯客户端插件留在主宿主主线程，享有零跨线程开销。
+   - **第三方轻量 Worker 池（Worker Pool Domain）**：未进受限宿主且未声明 `isolation: "process"` 的第三方宿主插件（默认 `isolation: "worker"`）运行在 `host/worker-pool.mjs` 管理的 `worker_threads` 池中。池采用**惰性按需拉起与空闲回收**：默认上限 `maxWorkers = 4`；处于 `dormant`（`fuyu.activation` 未触发）或 `disabled` 的第三方插件不启动任何 Worker（100 个休眠插件额外 Worker 数为 0）；当某个 Worker 上的插件全部经 `IdleUnload` 休眠或停用后，该 Worker 自动销毁释放 V8 堆（契合 [E119.23](../../investigations/plugins/plugin-scale-and-workers.md) 每个活跃 Worker 约 9–18 MB 的实测约束）。
+   - **重型独立进程域（Process Domain）**：声明 `fuyu.isolation: "process"` 的第三方插件见第 ④ 步。
+2. **V8 `resourceLimits` 堆配额与单插件事件循环心跳**：
+   - 每个池 Worker 启动时设置 `resourceLimits`（默认 `maxOldGenerationSizeMb: 48`、`maxYoungGenerationSizeMb: 4`、`stackSizeMb: 1`，远低于主宿主 192 MB 上限）并分配一块 64 字节 `SharedArrayBuffer`（`Int32Array`）：
+     - `slot[0]`：Worker 事件循环心跳序号（Worker 内定时器每 500 ms `Atomics.add` 递增）；
+     - `slot[1]`：当前正在同步执行 JS 的插件槽号（Worker 内插件 `apply`、服务处理函数、命令、受管定时器与事件回调进出同步栈时 `Atomics.store` 写入/清零）；
+     - `slot[2]`：进入当前同步执行的毫秒时间戳低 32 位。
+   - **死循环精准摘除**：主线程看门狗定期读取 `slot[0]`；若某个含活跃插件的 Worker 连续超过心跳阈值（默认 4000 ms，测试可调短）未推进心跳，主线程即便在 `postMessage` 完全卡死的情况下也能经 `Atomics.load(slot, 1)` 读出正在死循环的元凶插件 ID，立即 `worker.terminate()`，仅将元凶插件标为 `auto-disabled`（`blocked: { by: "hang", timeoutMs }`）；若该 Worker 上还有同住的无辜第三方插件，池自动在健康新 Worker 上将其恢复挂载，不丢服务与命令。
+   - **OOM 精准摘除**：某插件撑爆配额触发 Worker `ERR_WORKER_OUT_OF_MEMORY` 时，主宿主主线程毫发无损；若该 Worker 仅承载 1 个插件或 `slot[1]` 指向明确分配元凶，立即将该插件标为 `auto-disabled`（`blocked: { by: "oom", limitMb }`）；若多个插件同住一个 Worker 且在异步间隙（`slot[1] === 0`）触发 OOM，池先将同住插件拆分为各自独占 Worker 重新拉起，使真正持续泄漏的插件在独立配额内再次触发 OOM 时被 100% 精准停用而不误伤旁人。
+   - **用户提示（遵循 `E113.11` 提醒出口规范）**：第三方插件因死循环（`hang`）或内存超限（`oom`）被自动停用时，主宿主除更新插件状态与诊断码（设置页立即可见红点与原因）外，统一经内核提醒通道（岛开着时弹岛内通知，岛关着时经 `reminders.push` 走系统通知）向用户发出一次双语提示，不重复轰炸。
+3. **跨 Worker 全能力透明桥接**：
+   - Worker 子线程运行 `host/worker-child.mjs`，通过 `MessagePort` 与主宿主双向桥接 `ctx.services`（含第三方 `provide` / `replaces` 让出与故障后自动归还内置提供方、事件订阅与 `onProgress` 流式）、`ctx.commands`（含 `CommandViews`）、`ctx.clients`、`ctx.config`、`ctx.storage`、`ctx.lifecycle`（`onSuspend` / `onResume` 快照交主宿主暂存）、`ctx.upgrade`、`ctx.http`、`ctx.locale`、`ctx.extensions`、9 个内置扩展接缝（`search.sources`、`translator.engines`、`screenshot.actions` 等）及 `windows` / `island` / `settings` / `activities` / `mcp` / `tray` / `uri` / `process` / `secrets` / `accounts`，保证现有全部 26 个官方插件零改动兼容。
+
+#### ④ `isolation: "process"` 重型插件独立进程
+
+1. **清单公共定义**：
+   - `@fuyu/plugin-manifest` 与 `package.schema.json` 新增可选字段 `fuyu.isolation?: "worker" | "process"`（默认 `"worker"`；取值不在枚举内或无 `fuyu.host` 却声明 `"process"` 时清单校验报错）。
+2. **按需独立进程看管（`src/desktop/tauri/src/plugin_kernel/isolated.rs`）**：
+   - 主宿主对非受限且声明 `isolation: "process"` 的第三方插件，仅在其处于需运行态（非 `disabled`、非 `dormant`、非 `auto-disabled`、非 `safe-mode`/`bisect`）时将其列入 `isolated` 名单（随 `ready.isolated` 与 `isolated` 通知报给 Rust）；休眠插件在 `Activation` 唤醒时才加入名单触发 Rust 拉起进程，经 `IdleUnload` 休眠或停用后移出名单由 Rust 立即关停子进程，平时零常驻进程开销。
+   - Rust 为名单内每个插件拉起独立 `Supervisor`（`--tier process --plugin <id> --peer-port <port>`，环境变量传单插件绑定令牌，挂载 `containment::shared()` 作业对象确保随浮屿退出，老生代上限 192 MB）。
+   - 独立进程复用主宿主多对等 `DomainHub` / `PeerHub` 全能力桥接（因属于主宿主信任域，保留主宿主第三方插件应有的服务提供、`replaces`、`ctx.process`、`ctx.windows` 等能力，但令牌严格锁死只能代表该插件自身 ID）。
+   - 该独立进程发生死循环（Rust `Supervisor` 心跳超时）或 OOM / 异常崩溃退出时，Rust 经 `isolated.down({ plugin, reason, kind })` 通知主宿主；主宿主将该插件标为 `auto-disabled`（移出 `isolated` 名单阻止无限重启风暴）并提示用户，内置核心域、Worker 池与其他独立进程插件均不受任何影响。

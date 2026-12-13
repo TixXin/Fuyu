@@ -14,7 +14,7 @@ use std::{
 };
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 use specs::{find_index, SOURCES};
 pub use state::ImSourceSnapshot;
@@ -191,14 +191,25 @@ impl ImSourcesService {
     }
 
     fn publish(&self, snapshot: ImSourceSnapshot, change: StateChange) {
-        let visible = crate::coexist::banner_visible(
-            self.app
-                .get_webview_window(crate::island::WINDOW_LABEL)
-                .is_some_and(|window| window.is_visible().unwrap_or(false)),
-        );
+        let visible = crate::messages_plugin::island_banner_visible(&self.app);
         let allow_banner = crate::coexist::banner_visible(true);
         let newest_id = change.newest_id.filter(|_| allow_banner);
         let replaced_id = change.replaced_id.filter(|_| allow_banner);
+        let newest_flash = newest_id.as_deref().and_then(|id| {
+            snapshot
+                .items
+                .iter()
+                .find(|item| item.id == id && item.kind == state::ImNotificationKind::Flash)
+                .map(|item| item.id.clone())
+        });
+        crate::messages_plugin::on_im_state(
+            snapshot.source,
+            snapshot.enabled,
+            snapshot.health.clone(),
+            newest_flash,
+            replaced_id.is_some(),
+            snapshot.items.is_empty(),
+        );
         let event = ImSourcesChangedEvent {
             source: snapshot.source,
             snapshot,
@@ -211,9 +222,7 @@ impl ImSourcesService {
             EVENT_NAME,
             event.clone(),
         );
-        let _ = self
-            .app
-            .emit_to(crate::island::WINDOW_LABEL, EVENT_NAME, event);
+        let _ = crate::island::entry::tell(&self.app, EVENT_NAME, event);
     }
 }
 
@@ -318,6 +327,38 @@ pub fn set_im_source_auto_clear(
         .unwrap_or_else(PoisonError::into_inner);
     state.auto_clear = enabled;
     Ok(state.snapshot.clone())
+}
+
+pub(crate) fn apply_auto_clear_all(enabled: bool) {
+    let Some(service) = SERVICE.get() else { return };
+    for slot in &service.slots {
+        slot.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .auto_clear = enabled;
+    }
+}
+
+pub(crate) fn open_from_reminder(source: &'static str) {
+    let Some(service) = SERVICE.get() else { return };
+    let Some(index) = find_index(source) else { return };
+    let spec = &SOURCES[index];
+    let asked_at = now_ms();
+    #[cfg(windows)]
+    let last_packaged_aumid = service.slots[index]
+        .state
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .last_packaged_aumid
+        .clone();
+    let service = Arc::clone(service);
+    let _ = std::thread::Builder::new().name("fuyu-open-im".into()).spawn(move || {
+        #[cfg(windows)]
+        let _ = windows::open_source(spec, last_packaged_aumid);
+        #[cfg(target_os = "macos")]
+        let _ = macos::open_source(spec);
+        service.on_foreground(index, asked_at);
+    });
 }
 
 #[tauri::command]

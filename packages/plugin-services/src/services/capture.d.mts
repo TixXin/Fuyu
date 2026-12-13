@@ -37,5 +37,5 @@ export type CaptureMethods = {
 
 export type CaptureEvents = Record<never, never>;
 
-/** @since 0.3.17-beta.6 */
+/** @since 0.3.18-beta.1 */
 export const captureV1: ServiceDefinition<CaptureMethods, CaptureEvents, {}>;

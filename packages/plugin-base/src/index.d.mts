@@ -182,6 +182,49 @@ export interface PluginUpgradeInfo {
   storage: PluginStorageApi;
 }
 
+export interface PluginSuspendContext {
+  /** Why the host is unloading this plugin's host fiber. */
+  readonly reason: "idle";
+  /** Configured `fuyu.idleUnload` threshold in minutes. */
+  readonly idleMinutes: number;
+  /** Epoch timestamp (milliseconds) when the suspend started. */
+  readonly at: number;
+}
+
+export interface PluginResumeInfo<State extends Json = Json> {
+  /** Deserialized snapshot returned by `onSuspend` before the last idle unload. */
+  readonly state: State;
+  /** Epoch timestamp (milliseconds) when the plugin was suspended. */
+  readonly suspendedAt: number;
+  /** Epoch timestamp (milliseconds) when the plugin resumed. */
+  readonly resumedAt: number;
+  /** Why the plugin was previously suspended. */
+  readonly reason: "idle";
+}
+
+export interface PluginLifecycleApi {
+  /**
+   * Registers a snapshot producer called just before `IdleUnload` disposes this plugin's host fiber.
+   * Return a JSON-serializable value (up to 64 KB serialized UTF-8) or `undefined` to skip saving a snapshot.
+   * Must finish within the host suspend timeout (default 2000 ms); throwing, returning invalid or oversized data,
+   * or timing out is logged and ignored so unloading is never blocked.
+   * Automatically unregistered when this plugin stops. From Fuyu 0.3.18-beta.1: on an older one
+   * even reading `ctx.lifecycle` throws, so set `engines.fuyu` to `>=0.3.18-beta.1`.
+   */
+  onSuspend<State extends Json = Json>(
+    handler: (context: PluginSuspendContext) => State | undefined | void | Promise<State | undefined | void>,
+  ): () => Promise<void>;
+  /**
+   * Registers a handler invoked with the previously saved snapshot when this plugin wakes up again after an idle
+   * unload. When a snapshot is already waiting during `apply(ctx)`, the handler runs immediately (and async handlers
+   * are awaited before activation settles, bounded by the suspend timeout); errors or timeouts are logged without
+   * blocking startup. Automatically unregistered when this plugin stops.
+   */
+  onResume<State extends Json = Json>(
+    handler: (state: State, info: PluginResumeInfo<State>) => void | Promise<void>,
+  ): () => Promise<void>;
+}
+
 /**
  * Optional lifecycle hook exported by a plugin host module (`export async function onUpgrade(ctx, info)` or
  * `export default { onUpgrade(ctx, info) { ... }, apply(ctx) { ... } }`). Invoked once before `apply(ctx)` when
@@ -288,6 +331,13 @@ declare module "cordis" {
      * `ctx.dataDir` do not sync. Check `typeof ctx.storage?.get === "function"` to support older Fuyu.
      */
     storage: PluginStorageApi;
+    /**
+     * Host code only: optional dehydration/rehydration hooks (`onSuspend` / `onResume`) for plugins with
+     * `fuyu.idleUnload`. Snapshots are JSON-serialized in host memory (up to 64 KB UTF-8, 2000 ms timeout)
+     * and cleared on disable, failure, or host restart. From Fuyu 0.3.18-beta.1: on an older
+     * one even reading `ctx.lifecycle` throws, so set `engines.fuyu` to `>=0.3.18-beta.1`.
+     */
+    lifecycle: PluginLifecycleApi;
     /**
      * The app's current interface language (`"zh-CN"` or `"en"`). Window code can read it directly; host code lists
      * `"locale"` in `inject` (or as an optional injection to stay compatible with older versions of the app).
@@ -404,7 +454,7 @@ type HostContextExcluded = "host" | "keys" | "slots" | "island" | "inject";
 /**
  * Plugin context for host code (`fuyu.host`). Includes host-side APIs (`dataDir`, `setTimeout`, `setInterval`,
  * `sleep`, `services`, `clients`, `commands`, `config`, `storage`, `http`, `locale`, `windows`, `activities`,
- * `island.open`, `settings`, `tray`, `mcp`, `uri`, `process`, `searchSources`) and omits window-only APIs
+ * `extensions`, `island.open`, `settings`, `tray`, `mcp`, `uri`, `process`, `searchSources`) and omits window-only APIs
  * (`host`, `keys`, `slots`, `island.collapse`).
  */
 export interface HostContext extends Omit<CordisContext, HostContextExcluded> {
@@ -421,9 +471,11 @@ type WindowContextExcluded =
   | "commands"
   | "config"
   | "storage"
+  | "lifecycle"
   | "http"
   | "windows"
   | "activities"
+  | "extensions"
   | "tray"
   | "mcp"
   | "uri"

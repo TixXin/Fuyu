@@ -1,6 +1,6 @@
 import { ChevronLeft, ExternalLink } from "lucide-react";
 import { useTranslation } from "../../i18n";
-import { PluginEnableSwitch, PluginRowNote, useVersionText, type RowAction } from "./InstalledPluginRow";
+import { PluginEnableSwitch, PluginRowNotes, useVersionText, type RowAction } from "./InstalledPluginRow";
 import type { InstalledEntry } from "./pluginEntries";
 import { PluginSettingsTab } from "./PluginDetailTabs";
 import { PluginLogo } from "./PluginLogo";
@@ -35,7 +35,7 @@ export function PluginSettingsHubDetail({ entry, stale, onBack, onAction, onOpen
       {entry.enabled ? null : <p className="plugin-callout" data-hub-off>{text.hub.off}</p>}
       {safe ? <p className="plugin-callout plugin-callout--warn" data-hub-safe>{text.hub.safe}</p> : null}
       {entry.setup ? <p className="plugin-callout plugin-hub__setup" data-note="setup">{text.setup.note(entry.setup.hint)}</p> : null}
-      {entry.status.note ? <PluginRowNote note={entry.status.note} onAction={onAction} full /> : null}
+      <PluginRowNotes status={entry.status} onAction={onAction} full />
       <div className={`plugin-hub__body${entry.enabled ? "" : " plugin-hub__body--off"}${safe ? " plugin-hub__body--held" : ""}`}>
         <PluginSettingsTab key={entry.id} entry={entry} />
       </div>

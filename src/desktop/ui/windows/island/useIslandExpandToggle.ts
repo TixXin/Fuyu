@@ -1,24 +1,20 @@
 import { useEffect, useRef } from "react";
 import { listenIslandExpandShortcut } from "../../lib/island-expand/api";
-import { useIslandExpandShortcut } from "../../lib/island-expand/useIslandExpandShortcut";
 import type { IslandMode, IslandPage } from "./types";
 
 const TOGGLE_DEBOUNCE_MS = 200;
 
 export function useIslandExpandToggle({
-  shortcut,
   mode,
   homePage,
   openEnabledPage,
   collapseIsland,
 }: {
-  shortcut: string;
   mode: IslandMode;
   homePage: IslandPage;
   openEnabledPage: (page: IslandPage) => void;
   collapseIsland: () => void;
 }) {
-  useIslandExpandShortcut(shortcut);
   const latest = useRef({ mode, homePage, openEnabledPage, collapseIsland });
   const toggledAt = useRef(0);
 

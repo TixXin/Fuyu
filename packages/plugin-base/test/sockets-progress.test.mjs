@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
-import { defineService } from "@fuyu/plugin-services";
+import { defineService } from "@fuyu/plugin-base/services";
 import { config, until, workspace } from "./workspace.mjs";
 
 const cleanup = [];

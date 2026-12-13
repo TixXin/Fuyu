@@ -19,5 +19,5 @@ export type DragMethods = {
 
 export type DragEvents = Record<never, never>;
 
-/** @since 0.3.17-beta.6 */
+/** @since 0.3.18-beta.1 */
 export const dragV1: ServiceDefinition<DragMethods, DragEvents, {}>;

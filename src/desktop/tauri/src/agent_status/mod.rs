@@ -26,6 +26,7 @@ mod codex_version;
 mod magpie;
 mod markers;
 pub(crate) mod mcp_config;
+pub(crate) mod notices;
 mod notifications;
 mod orca;
 mod orca_focus;
@@ -97,12 +98,13 @@ mod doubao;
 mod hermes;
 mod third_party;
 pub(crate) mod per_agent_hooks;
+pub(crate) mod quota;
 mod uninstall;
 
 use serde::Serialize;
 use serde_json::json;
 use std::{fs, path::Path};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use crate::system::windows_home_dir;
 
@@ -114,6 +116,7 @@ pub(crate) use codex::reviews_its_own_approvals as codex_reviews_its_own_approva
 pub use uninstall::AgentHooksUninstallResult;
 pub(crate) use uninstall::cleanup_for_app_uninstall;
 pub(crate) use external::{clear_external_owner, clear_external_status, report_external_status};
+pub(crate) use notices::{handle_reminder_action, opens_on_body_click, reminder_action_label, settings_changed, wake_runner};
 use uninstall::restore_hooks_after_reinstall;
 use snapshot::{
     agent_status_snapshot_from_persisted, current_unix_millis, default_agent_phase,
@@ -324,6 +327,8 @@ pub fn init() {
         });
     }
 }
+
+pub(crate) fn start_background(app: &AppHandle) { notices::init(app); }
 
 #[tauri::command]
 pub async fn install_agent_status_hooks(app: AppHandle) -> Result<AgentHooksInstallResult, String> {
@@ -553,7 +558,7 @@ pub async fn focus_agent_window(
     if let Some(editor) = focused.missing_extension {
         let name = editor_extension::editor_name(&editor).unwrap_or(&editor).to_string();
         let payload = json!({ "app": editor, "name": name });
-        let _ = app.emit_to(crate::island::WINDOW_LABEL, EDITOR_EXTENSION_MISSING_EVENT, payload);
+        let _ = crate::island::entry::tell(&app, EDITOR_EXTENSION_MISSING_EVENT, payload);
     } else if focused.found && !focused.exact && !session_for_event.is_empty() {
         if let Some((focused_app, name)) = focused.focused_app {
             let payload = json!({
@@ -562,11 +567,11 @@ pub async fn focus_agent_window(
                 "app": focused_app,
                 "name": name,
             });
-            let _ = app.emit_to(crate::island::WINDOW_LABEL, FOCUS_WINDOW_ONLY_EVENT, payload);
+            let _ = crate::island::entry::tell(&app, FOCUS_WINDOW_ONLY_EVENT, payload);
         }
     } else if let Some(missing) = focused.missing.filter(|_| !session_for_event.is_empty()) {
         let payload = json!({ "provider": provider_for_event, "sessionId": session_for_event, "reason": missing.reason() });
-        let _ = app.emit_to(crate::island::WINDOW_LABEL, FOCUS_NOT_FOUND_EVENT, payload);
+        let _ = crate::island::entry::tell(&app, FOCUS_NOT_FOUND_EVENT, payload);
     }
     Ok(focused.found)
 }
@@ -771,9 +776,9 @@ macro_rules! tauri_commands {
             crate::agent_status::add_agent_remote_host,
             crate::agent_status::remove_agent_remote_host,
             crate::agent_status::refresh_agent_remote_hosts,
-            crate::agent_status::get_agent_usage,
-            crate::agent_status::get_codex_usage,
-            crate::agent_status::get_agent_cost,
+            crate::agent_status::get_agent_usage, crate::agent_status::get_codex_usage, crate::agent_status::get_agent_cost,
+            crate::agent_status::quota::runner::get_agent_tide, crate::agent_status::quota::runner::get_quota_reset_subs, crate::agent_status::quota::runner::set_quota_reset_subs,
+            crate::agent_status::notices::adopt_agent_seen_turns, crate::agent_status::notices::mark_agent_session_seen, crate::agent_status::notices::report_agent_hidden_sessions,
             crate::agent_status::git_state::get_agent_session_git_state,
             crate::agent_status::git_state::open_agent_session_pr,
             crate::agent_status::reply_marker::get_reply_marker_state,

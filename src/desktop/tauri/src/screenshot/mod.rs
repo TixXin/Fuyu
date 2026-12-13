@@ -31,6 +31,7 @@ mod pin_edit;
 #[cfg(target_os = "macos")]
 mod pin_focus;
 mod pin_store;
+mod preferences;
 pub(crate) mod qr;
 mod session;
 mod shortcuts;
@@ -67,7 +68,7 @@ pub(crate) fn init(app: &AppHandle) {
     capture::prewarm();
     hotkeys::init(app);
     background::register(app);
-    output::prune_at_start(app);
+    preferences::init(app);
 }
 
 pub(crate) fn cancel(app: &AppHandle) {
@@ -76,7 +77,7 @@ pub(crate) fn cancel(app: &AppHandle) {
 }
 
 pub(crate) fn is_enabled() -> bool {
-    crate::plugin_kernel::builtins::is_enabled(PLUGIN_ID) && hotkeys::is_enabled()
+    crate::plugin_kernel::builtins::is_enabled(PLUGIN_ID)
 }
 
 pub(crate) fn has_capture_permission() -> bool {
@@ -91,29 +92,9 @@ pub(crate) fn capture_window_targets(app: &AppHandle) -> Vec<(u32, i32, i32, u32
     targets::window_rects(app)
 }
 
-#[tauri::command]
-pub async fn screenshot_configure(
-    app: AppHandle,
-    enabled: bool,
-    shortcuts: Option<Vec<shortcuts::ShortcutConfig>>,
-    print_screen: Option<bool>,
-    history_days: Option<u32>,
-    history_text: Option<bool>,
-    delay_seconds: Option<u8>,
-) {
-    hotkeys::configure(enabled, shortcuts, print_screen);
-    if !enabled {
-        session::discard_parked(&app);
-    }
-    if let Some(seconds) = delay_seconds {
-        delay::set_default_seconds(seconds);
-    }
-    if let Some(read) = history_text {
-        history_text::set_enabled(read);
-    }
-    if let Some(days) = history_days {
-        history::set_keep_days(days);
-        output::prune_at_start(&app);
+pub(crate) fn settings_changed(keys: &std::collections::BTreeSet<&'static str>) {
+    if let Some(app) = crate::kernel::shell::app_handle() {
+        preferences::changed(app, keys);
     }
 }
 
@@ -406,7 +387,7 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
             session::end(&app);
             let text = read_text(picture).await;
             if action == Action::Translate {
-                let _ = app.emit_to(crate::island::WINDOW_LABEL, TRANSLATE_EVENT, text);
+                let _ = crate::island::entry::open(&app, crate::island::entry::Reveal::AsIs, TRANSLATE_EVENT, text);
             } else {
                 if !text.is_empty() {
                     clipboard::copy_text(&text)?;
@@ -708,7 +689,6 @@ pub(crate) fn coexist_refresh() {
 macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!([$($done)*
-            crate::screenshot::screenshot_configure,
             crate::screenshot::screenshot_shortcut_status,
             crate::screenshot::screenshot_start,
             crate::screenshot::screenshot_start_delayed,
@@ -755,7 +735,6 @@ macro_rules! tauri_commands {
             crate::screenshot::pin_commands::screenshot_pin_text,
             crate::screenshot::pin_commands::screenshot_pin_words,
             crate::screenshot::pin_commands::screenshot_pin_beautify,
-            crate::screenshot::pin_commands::screenshot_pins_remember,
             crate::screenshot::screenshot_drag,
             crate::screenshot::screenshot_paste_to_front,
         ] $($rest)*)

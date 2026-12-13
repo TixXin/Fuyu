@@ -30,6 +30,16 @@ export interface InstalledEntry {
   places: PluginPlace[];
   setup?: PluginSetupNeed | null;
   signature?: InstalledPluginSignature | null;
+  unreviewed?: boolean;
+}
+
+export type PluginTrust = "restricted" | "trusted";
+
+export function pluginTrustOf(entry: Pick<InstalledEntry, "plugin" | "source" | "enabled" | "signature" | "unreviewed">): PluginTrust | null {
+  if (entry.plugin.tier === "restricted") return "restricted";
+  if (!entry.enabled) return null;
+  if (entry.source === "manual") return entry.signature?.status === "verified-market" ? null : "trusted";
+  return entry.unreviewed ? "trusted" : null;
 }
 
 export type InstalledFilter = "all" | "on" | "off" | "attention";
@@ -67,6 +77,14 @@ export function installedEntries(
 ): InstalledEntry[] {
   const marketByName = new Map((snapshot?.plugins ?? []).map((item) => [item.name, item]));
   const installedById = new Map((snapshot?.installed ?? []).map((item) => [item.id, item]));
+  const named: RowContext = {
+    ...context,
+    nameRequired: (id) => {
+      const listed = marketByName.get(id);
+      const known = plugins?.find((plugin) => plugin.id === id);
+      return { title: known ? titleOf(known, listed, installedById.get(id), locale) : localized(listed?.displayName, locale) ?? id, listed: listed !== undefined };
+    },
+  };
   return (plugins ?? [])
     .filter((plugin) => isExternalPlugin(plugin, builtinIds))
     .map((plugin) => {
@@ -90,16 +108,22 @@ export function installedEntries(
         removable: plugin.source === "market" || plugin.source === "manual" || plugin.source === "dev" || plugin.source === "file",
         enabled: stateOf(plugin) !== "disabled",
         revocation,
-        status: pluginRowStatus(plugin, market, context, revocation),
+        status: pluginRowStatus(plugin, market, named, revocation),
         reach,
         marketVersion: newestMarketVersion(market),
         settings,
         places: pluginPlaces(reach, settings),
         setup: pluginSetupNeed(plugin, context.live, locale),
         signature: installed?.signature ?? null,
+        unreviewed: plugin.source === "market" && Boolean(installed?.origin),
       };
     })
     .sort((a, b) => a.title.localeCompare(b.title, locale));
+}
+
+export function problemsFirst(entries: readonly InstalledEntry[]): InstalledEntry[] {
+  const rank = (entry: InstalledEntry) => (entry.status.dot === "bad" ? 0 : entry.status.attention ? 1 : 2);
+  return [...entries].sort((a, b) => rank(a) - rank(b));
 }
 
 export function countEntries(entries: readonly InstalledEntry[]): Record<InstalledFilter, number> {

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.1.2
+
+- 启用 15 分钟空闲卸载（`idleUnload: "15m"`）：关闭书签搜索视图且闲置 15 分钟后自动释放解析后的书签缓存，视图打开期间保持运行，下次搜索自动唤醒。
+
+- Enabled 15-minute idle unload (`idleUnload: "15m"`): releases the parsed bookmark cache after 15 minutes of inactivity once the search view is closed, stays loaded while the view is open, and wakes automatically on the next search.
+
 ## 0.1.1
 
 - 不再和浮屿一起加载：第一次执行「搜索书签」时才启动，平时不占插件宿主的内存。

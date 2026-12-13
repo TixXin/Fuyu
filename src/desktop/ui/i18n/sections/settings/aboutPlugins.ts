@@ -88,14 +88,14 @@ export const zhCN: SettingsAboutPluginsText = {
     },
     safe: {
       title: "一个插件出错，不拖垮岛",
-      body: "插件的后台逻辑在单独的进程里运行。某个插件 60 秒内出错 5 次会被自动停用；排查问题时可以进安全模式，只留自带功能。",
+      body: "插件的后台逻辑在单独的进程里运行。某个插件 60 秒内出错 5 次会先暂停，下次启动浮屿再试；排查问题时可以进安全模式，只留自带功能。",
     },
   },
   trustTitle: "信任与安全",
   trust: {
     same: {
-      title: "插件和浮屿权限一样",
-      body: "插件没有权限表，也不在沙箱里：装上的插件能做浮屿能做的事，包括读写文件和联网。只装你信得过的插件。",
+      title: "插件能做什么",
+      body: "从市场装的插件不在沙箱里：能读写文件、联网、运行程序，浮屿不会逐项拦。控制电脑、读取选中的文字、看鼠标位置这些浮屿提供的能力，要你允许后才能用。没经过审核、从文件装的插件先受限运行：只能读写自己的文件夹，不能运行程序，你信任它后才放开。只装你信得过的插件。",
     },
     guard: {
       title: "市场怎么把关",
@@ -113,7 +113,7 @@ export const zhCN: SettingsAboutPluginsText = {
     copied: "已复制",
     copyFailed: "复制失败，请展开提示词手动复制",
     showPrompt: "查看提示词",
-    caution: "AI 写的插件和别的插件一样，有浮屿的全部权限。提示词会让它列出插件读写了什么、连了哪些网址，用之前看一眼。",
+    caution: "AI 写的插件在开发时不受限制，能读写你的文件、运行程序。提示词会让它列出插件读写了什么、连了哪些网址，用之前看一眼。",
     prompt: (idea) => `帮我给浮屿（Fuyu，Windows 和 macOS 上的桌面悬浮岛）写一个插件。
 
 我想要的功能：
@@ -186,14 +186,14 @@ export const en: SettingsAboutPluginsText = {
     },
     safe: {
       title: "One failing plugin doesn't take the island down",
-      body: "A plugin's background logic runs in a separate process. A plugin that fails 5 times in 60 seconds is switched off automatically, and safe mode keeps only the built-in features while you look for the cause.",
+      body: "A plugin's background logic runs in a separate process. A plugin that fails 5 times in 60 seconds is paused until Fuyu starts again, and safe mode keeps only the built-in features while you look for the cause.",
     },
   },
   trustTitle: "Trust and safety",
   trust: {
     same: {
-      title: "Plugins have the same access as Fuyu",
-      body: "Plugins have no permission list and no sandbox: an installed plugin can do what Fuyu can do, including reading and writing files and using the network. Install only plugins you trust.",
+      title: "What a plugin can do",
+      body: "A plugin from the market is not sandboxed: it can read and write files, use the network and run programs, and Fuyu doesn't block these one by one. Abilities Fuyu offers, like controlling the computer, reading selected text or seeing the mouse position, work only after you allow them. An unreviewed plugin installed from a file starts with limited access: it can use only its own folders and can't run programs until you trust it. Install only plugins you trust.",
     },
     guard: {
       title: "How the market checks plugins",
@@ -211,7 +211,7 @@ export const en: SettingsAboutPluginsText = {
     copied: "Copied",
     copyFailed: "Couldn't copy. Open the prompt and copy it by hand.",
     showPrompt: "Show the prompt",
-    caution: "A plugin written by an AI has all of Fuyu's access, like any other plugin. The prompt asks it to list what the plugin reads, writes and connects to; read that list before you use it.",
+    caution: "A plugin written by an AI runs without limits while you develop it: it can read and write your files and run programs. The prompt asks it to list what the plugin reads, writes and connects to; read that list before you use it.",
     prompt: (idea) => `Write a plugin for Fuyu, a floating island for the desktop on Windows and macOS.
 
 What I want:

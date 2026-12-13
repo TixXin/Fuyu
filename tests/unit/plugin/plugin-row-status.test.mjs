@@ -142,4 +142,6 @@ test("a plugin held for a missing required plugin says which one and which versi
   assert.equal(status.label, "waiting");
   assert.deepEqual(status.note, { kind: "requires", missing });
   assert.ok(status.attention);
+  const named = pluginRowStatus(plugin({ state: "waiting", blocked: { by: "requires", missing } }), market(), { ...live, nameRequired: () => ({ title: "Give", listed: true }) });
+  assert.deepEqual(named.note.missing, [{ ...missing[0], title: "Give", listed: true }]);
 });

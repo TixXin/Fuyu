@@ -85,6 +85,16 @@ test("the file-shelf plugin provides file-shelf/v1 and adds paths through Rust",
   await assert.rejects(shelf.add({ paths: Array.from({ length: MAX_PATHS + 1 }, (_, n) => `/f${n}`) }), { code: "bad-params" });
   assert.equal(rust.asked("fileShelf.add").length, 1);
   assert.equal(rust.asked("fileShelf.drag").length, 1);
+
+  let now = Date.now();
+  host.unloading.now = () => now;
+  host.activation.now = () => now;
+  now += 16 * 60_000;
+  assert.deepEqual(host.unloading.check(), ["file-shelf"]);
+  await host.settle();
+  assert.equal(host.status().find((plugin) => plugin.id === "file-shelf").state, "dormant");
+  assert.deepEqual(await shelf.list(), { items: [SHOT] });
+  assert.equal(host.status().find((plugin) => plugin.id === "file-shelf").state, "running");
 });
 
 test("a Rust failure keeps its reason, and a stopped file shelf is not-ready", async () => {

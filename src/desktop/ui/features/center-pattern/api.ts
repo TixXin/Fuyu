@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type PetSource = "app" | "codex";
+export type PetSource = "app" | "codex" | "plugin";
 
 export type PetInfo = { id: string; displayName: string; source: PetSource };
 

@@ -73,6 +73,7 @@
 | `preview` | 否 | `true` 表示还不稳定，市场上标「预览」 |
 | `platforms` | 否 | 能用的系统：`windows`、`macos`、`linux`。不写就是都能用 |
 | `host` | 否 | 宿主部分的入口（`.js` / `.mjs`），跑在 Node 里，可以用 Node 的接口。只加界面的插件可以没有 |
+| `isolation` | 否 | 第三方插件宿主代码的故障域：`"worker"`（默认，跑在有界 `worker_threads` 故障池，最多 4 个线程、单线程 48 MB 老生代堆配额与事件循环心跳）或 `"process"`（计算密集/大内存插件按需跑在独立 Node 子进程，192 MB 堆上限，须同时声明 `host`）。手动安装且未信任的插件始终强制跑在带 `--permission` 的受限子进程，写 `"process"` 也不能越权 |
 | `client` | 否 | 各窗口的界面入口，键是窗口名；每个窗口只加载自己的那份 |
 | `inject` | 否 | 用到哪些服务：`required` 缺了插件就不启动，`optional` 有就用。市场据此显示这个插件会用到浮屿的什么（剪贴板、待办、媒体……） |
 | `requires` | 否 | 依赖的其他插件和版本范围，`{ "@作用域/名字": "^1.0.0" }`，安装时一起装上 |
@@ -81,7 +82,7 @@
 | `activation` | 否 | 宿主部分什么时候启动，一个列表：`startup`（和浮屿一起，不写就是它）、`service:<服务名>`（这个服务被调用时，要在 `provides` 或 `replaces` 里）、`command:<命令 id>`（要在 `commands` 里）、`window:<窗口>`（那个窗口打开时）、`schedule:<n>m` 或 `<n>h`（定时，最长 24 小时）；实验中的三种：`event:<服务>/v<n>#<事件>`（服务发这个事件时）、`uri:<路径>` 或 `uri:*`（打开指向这个插件的深链时）、`cron:<分> <时> <日> <月> <周>`（按 cron 周期）；`extends:<服务名>`（别的插件提供的这个服务第一次被调用时，那次调用等它启动完）。空列表、写错、重复都报错，和别的条件一起写 `startup` 告警。怎么选见下面[什么时候启动](#什么时候启动activation) |
 | `idleUnload` | 否 | 多久没用到就卸掉宿主部分，`"<n>m"` 或 `"<n>h"`，5 分钟到 24 小时，如 `"15m"`。只对写了 `activation` 且不含 `startup` 的插件生效，写了但随浮屿启动的给告警。见下面[空闲卸载](#空闲卸载idleunload) |
 | `commands` | 否 | 命令和默认快捷键，`{ id, title, keybinding?, menus? }`，`id` 不能重复，`title` 按语言写。不运行插件也能列出来、检查快捷键冲突。`menus` 是这条命令出现在哪些菜单里，可以写 `"island"`、`"tray"` 或两个都写：`island` 列在岛折叠条的右键菜单里，排在「整理」上面；`tray` 列在托盘卡片里（入口型、状态型在开关下面单独一组「插件命令」，精简型排在最上面，卡片打不开时弹的系统菜单也列在最上面），最多 8 条，长名字收成省略号。点了就执行。设置里隐藏了托盘图标时卡片打不开，命令只剩岛的右键菜单和快捷键。写别的报错，旧版浮屿忽略这个字段。另有三个可选字段（浮屿 0.3.17-beta.6 起）：`mode` 写 `"view"` 时快速面板回车打开宿主代码用 `ctx.commands.view` 给的视图（列表、网格、详情、表单，见[命令的声明式视图](../architecture/plugins/command-views.md)），默认 `"run"`；`fallback: true` 时快速面板没有别的结果，就把这条命令列在底部并把输入交给它，每个插件最多 2 条；`keywords` 是快速面板额外匹配的词，最多 16 个。旧版浮屿忽略这三个字段，`view` 命令照常调 `ctx.commands.register` 注册的处理函数 |
-| `network` | 否 | 要连的域名：小写，可以用 `*.` 开头和 `localhost`，不写协议和端口。审核时看，详情的「它会做什么」里列出；界面的 CSP 和内核提供的 `ctx.http` 只放行这些域名 |
+| `network` | 否 | 要连的域名：小写，可以用 `*.` 开头和 `localhost`，不写协议和端口。审核时看，详情的「它会做什么」里列出；界面的 CSP、`ctx.http` 以及宿主运行时出站网络守卫（`ControlledNetGateway`）只放行这些域名（拒绝未声明域名、IP 直连、越权 `30x` 重定向与内网/元数据地址，代理不可用或规则非法时默认拒绝） |
 | `permissions` | 否 | 极少数需要显式门禁的高风险能力：Agent 审批类 `"approvals:read"`、`"approvals:decide"`、`"approvals:submit"`（后两者须含 `"approvals:read"`）；系统级控制类 `"system:read"`、`"system:audio"`、`"system:display"`、`"system:power"`、`"system:apps"`、`"system:radio"`（写权限须同时含 `"system:read"`，且仅主宿主代码可调）；模拟键盘输入 `"input:simulate"`（`input/v1`，仅主宿主代码可调，审核判黄）；调用户配好的 MCP 服务器 `"mcp:client"`（`mcp.client/v1`，按服务器逐个授权，受限宿主拿不到，审核判黄）；鼠标监听类 `"pointer:region"`、`"pointer:global"`（仅主宿主代码可调，绝不含键盘事件，活跃监听时岛上常驻提示）；底层视觉与剪贴板/拖拽原语 `"clipboard:rich"`（`clipboard/v1` 富条目）、`"capture:screen"`（`capture/v1` 屏幕/窗口抓帧与几何，默认关闭须授权）、`"ocr:read"`（`ocr/v1` 本地文字与二维码识别，受限宿主禁传 `path`）、`"drag:files"`（`drag/v1` 原生文件拖出，默认关闭须授权），以上四项审核均判黄。实验中的：读选中文字 `"selection:read"`、管理别的应用的窗口 `"windows:read"`、`"windows:write"`（写须含读）、全屏上浮 `"windows:above-fullscreen"`、系统通知 `"notifications:show"`。桌面组件改自己的位置和尺寸 `"desktop:bounds"`（`desktop.widget/v1` 的 `requestBounds`，只需声明、不用用户授权）。所有写权限、鼠标监听权限、`"input:simulate"`、`"capture:screen"`、`"drag:files"`、`"mcp:client"` 与 `"approvals:decide"` 安装与更新后均默认关闭，需用户在插件详情显式授权并可随时撤销，卸载时自动清除；详见 [服务、接缝与插槽参考](services-and-slots.md) |
 | `config` | 否 | 设置项的 schema（`.json`，含默认值），设置窗口据此自动生成表单 |
 | `desktopWidgets` | 否 | 桌面组件摘要元数据（`{ defaultSize?, resizable?, supportsFrameless?, lockChrome? }`），供市场卡片展示默认尺寸、是否支持自由拉伸、透明无框模式与是否锁定空白外壳 |
@@ -96,7 +97,7 @@
 - 路径（`icon`、`host`、`client` 的值、`config`、截图）都是包内的相对路径：用 `/`，不以 `/` 或盘符开头，不含 `\`、`.`、`..` 和空段。
 - `fuyu` 下面和嵌套对象里不认识的字段给告警，不报错：以后加字段只会是新增的可选字段。
 
-**`network` 不是沙箱。** 宿主部分能直接用 Node 的网络接口，Node 的权限开关管的是整个进程、分不到单个插件，所以浮屿技术上拦不住插件连没写的域名。它的作用是让「把数据发到一个陌生的服务器」必须先在审核里露面。
+**`network` 分级拦截边界。** 主宿主通过本机受控网络网关（`ControlledNetGateway`）对全部第三方插件（Worker 故障池、`isolation: "process"` 独立进程与受限宿主）的 `ctx.http`、`fetch`、`node:http`、`node:https` 做逐跳域名与公网单播 DNS 校验，未声明域名、IP 直连与越权重定向一律默认拒绝；其中手动安装且未信任的受限插件运行在零 `--allow-net` 的 Node `--permission` 子进程内，任何绕过网关的裸 `net`/`tls`/`dgram` 套接字均由操作系统/运行时权限模型硬阻断；已信任的市场/开发插件虽受运行时网络守卫拦截，但在同一可信域内仍能调用受允许的 Node API，因此上架审核仍须核对 `network` 与 `nodeApis`。
 
 ### 什么时候启动（`activation`）
 
@@ -111,7 +112,7 @@
 | 等某个系统事件的（换了前台应用、接上某个网络） | `event:system-context/v1#app` 这类，服务写进 `inject`（实验中） |
 | 靠深链唤起的（终端里 `open fuyu://plugin/...`） | `uri:*` 或 `uri:<路径>`，在 `inject` 里要 `uri`（实验中） |
 | 按钟点周期跑的（工作日 9 点同步） | `cron:0 9 * * 1-5`（实验中，本地时间） |
-| 往别的插件的扩展点里添东西的（搜索源、翻译引擎、截图后动作） | `extends:<那个插件的服务>`，如 `extends:search/v1`、`extends:translator/v1`、`extends:screenshot.actions/v1`：有人第一次调这个服务时先把你启动起来、等你登记完再接着调，所以第一次搜索、翻译就能用上你。需要 0.3.17 以后的浮屿，0.3.17 及更早的版本认不出这个条件，插件装不上 |
+| 往别的插件的扩展点里添东西的（搜索源、翻译引擎、截图后动作） | `extends:<那个插件的服务>`，如 `extends:search/v1`、`extends:translator/v1`、`extends:screenshot.actions/v1`：有人第一次调这个服务时先把你启动起来、等你登记完再接着调，所以第一次搜索、翻译就能用上你。要浮屿 0.3.18-beta.1，更早的版本认不出这个条件，插件装不上，所以 `engines.fuyu` 要写 `>=0.3.18-beta.1` |
 | 一启动就得在的（盯系统事件、常驻提醒） | 不写，或写 `startup` |
 
 - 能写几个就写几个，满足任何一个就启动。
@@ -123,9 +124,9 @@
 
 按需启动的插件默认启动后一直留着。写了 `idleUnload` 的，这么久没人用就被卸掉宿主部分，回到「还没用到」，下次用到再启动，和第一次一样。
 
-- **算「用到」的**：它提供的服务被调用、它的命令被执行、它的界面调宿主部分、它订阅的事件派发进来。
-- **有这些情况不卸**：正在运行的插件在 `inject` 里要了它提供的服务；有窗口订阅着它的话题；它还有没结束的调用；它自己开着受管定时器（`ctx.setInterval` / `ctx.setTimeout`）。开着定时器说明它在干活，这种插件别写 `idleUnload`。
-- **卸载时**：经 `ctx` 登记的东西（服务、命令、监听、定时器、界面方法）全部撤掉，界面部分留在窗口里照常显示，存储里的东西不受影响。下次启动会重新调一次 `apply`。
+- **算「用到」的**：它提供的服务被调用、它的命令被执行、它的命令视图打开/触发动作/关闭、它的界面调宿主部分、它订阅的事件派发进来。
+- **有这些情况不卸**：正在运行的插件在 `inject` 里要了它提供的服务；有窗口订阅着它的话题；它还有打开中的命令视图（`ctx.commands.view`）；它还有没结束的调用；它自己开着受管定时器（`ctx.setInterval` / `ctx.setTimeout`）。有常驻定时器、提醒、监听或对外服务的插件不要写 `idleUnload`。
+- **卸载与状态快照（`ctx.lifecycle`）**：卸载前若插件注册了 `ctx.lifecycle.onSuspend(fn)`，宿主会给它最多 2000 ms 返回一份可 JSON 序列化的轻量快照（UTF-8 ≤ 64 KB，返回 `undefined` 表示跳过）；快照保存在宿主内存中，不写磁盘。下次唤醒时在 `apply(ctx)` 里通过 `ctx.lifecycle.onResume((state, info) => ...)` 恢复，消费后即清除；禁用插件、启动失败或宿主重启也会清除快照。`onSuspend` 抛错、超时、超限或不可序列化时宿主只记警告并继续按既有方式 `dispose()`，绝不卡住卸载。卸载时经 `ctx` 登记的东西（服务、命令、监听、定时器、界面方法）全部撤掉，界面部分按需恢复，存储里的东西不受影响。浮屿 0.3.18-beta.1 起才有 `ctx.lifecycle`，更老的浮屿上读它就抛错，用了它 `engines.fuyu` 要写 `>=0.3.18-beta.1`。
 - **能省下的只有 `apply` 里建的东西**：代码留在 Node 的模块缓存里，模块顶层的变量卸载后还在、下次 `apply` 还能看到。所以要让缓存、索引这类大东西随卸载释放，把它们建在 `apply` 里（闭包或 `ctx` 上），别放在模块顶层。一般的插件省不到 1 MB，攒大索引的才值得开。
 
 ### 声明要和代码对得上
@@ -219,6 +220,16 @@ jobs:
 ```
 
 发布后把 `sha256sum ffmpeg-win32-x64.zip` 的结果写进清单的 `targets.win32-x64.sha256`，`source` 写 `https://github.com/<你>/<仓库>/releases/download/bin-…/`。打这个标签的提交要在之后提交上架的那个提交的历史里。
+
+### 零代码声明式资产（`themes` / `mascots` / `soundPacks`）
+
+插件可以不提供 `fuyu.host` 与 `fuyu.client`（零 JS 代码），仅通过以下清单字段分发主题皮肤、像素/矢量吉祥物与音效包。此类纯静态资产插件无代码执行面，构建时自动打入引用的资产文件，市场审阅自动判定为安全绿档：
+
+| 字段 | 规则 |
+|---|---|
+| `fuyu.themes` | 最多 16 项，每项 `{ id, name, description?, file }`；`file` 为包内相对 `.json` 路径（复用 `ThemeFile` 格式，须含 `appearance` 对象，≤ 256 KB，禁止 `..`） |
+| `fuyu.mascots` | 最多 8 项，每项 `{ id, name, kind: "pixel" \| "vector", file, sheet? }`；`pixel` 的 `file` 为 `.json`（≤ 64 KB）且可选 `sheet` 为 `.webp`/`.png`（≤ 4 MB）；`vector` 的 `file` 为无脚本 `.svg`（≤ 256 KB） |
+| `fuyu.soundPacks` | 最多 8 项，每项 `{ id, name, description?, dir, events }`；`dir` 为包内相对目录，`events` 将语义事件名映射到 `dir` 下的 `.wav`/`.mp3`/`.ogg`/`.m4a` 文件（单文件 ≤ 4 MB） |
 
 ### 不在清单里的
 

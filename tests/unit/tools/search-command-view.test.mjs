@@ -18,6 +18,16 @@ import {
   textOf,
   usableShortcut,
 } from "../../../src/desktop/ui/features/search/command-view/viewModel.ts";
+import {
+  actionDispatchesOf,
+  asLegacyCommandView,
+  documentActionsOf,
+  isRichBlockDocument,
+  isViewDocument,
+  mergeQuickPanelPatch,
+  normalizeQuickPanelDocument,
+  viewTitleOf,
+} from "../../../src/desktop/ui/features/search/command-view/viewV1.ts";
 
 const list = {
   type: "list",
@@ -119,4 +129,69 @@ test("run and action results open built-in pages, or only the asking plugin's ow
   assert.equal(pageTarget("other-page", "@ann/marks", pages), null);
   assert.equal(pageTarget("marks-page", null, pages), null);
   assert.equal(pageTarget("missing", "@ann/marks", pages), null);
+});
+
+test("quick panel consumes fuyu-view/v1 documents alongside legacy CommandViews", () => {
+  const stackDoc = {
+    protocol: "fuyu-view/v1",
+    id: "status",
+    title: { "zh-CN": "状态面板", en: "Status Panel" },
+    block: {
+      type: "stack",
+      direction: "vertical",
+      children: [
+        {
+          type: "metric",
+          value: "98%",
+          label: "Health",
+          tone: "success",
+          actions: [
+            { id: "run-check", title: "Check", primary: true, dispatch: { kind: "command", command: "health.check", args: { deep: true } } },
+            { id: "send", title: "Send", dispatch: { kind: "intent", payloadType: "text/plain", data: { text: "98%" } } },
+          ],
+        },
+        {
+          type: "controls",
+          items: [
+            { kind: "toggle", id: "auto", label: "Auto", value: true, action: { id: "toggle-auto", title: "Auto", dispatch: { kind: "callback", action: "setAuto" } } },
+          ],
+        },
+      ],
+    },
+  };
+  assert.equal(isViewDocument(stackDoc), true);
+  assert.equal(isRichBlockDocument(stackDoc), true);
+  assert.equal(viewTitleOf(stackDoc, "en"), "Status Panel");
+  assert.equal(asLegacyCommandView(stackDoc, "en"), null);
+  const dispatches = actionDispatchesOf(stackDoc);
+  assert.deepEqual(dispatches.get("run-check"), { kind: "command", command: "health.check", args: { deep: true } });
+  assert.deepEqual(dispatches.get("send"), { kind: "intent", payloadType: "text/plain", data: { text: "98%" } });
+  assert.deepEqual(dispatches.get("toggle-auto"), { kind: "callback", action: "setAuto" });
+
+  const v1List = {
+    protocol: "fuyu-view/v1",
+    title: { "zh-CN": "列表", en: "List" },
+    block: {
+      type: "list",
+      items: [
+        {
+          id: "row-1",
+          title: "Item 1",
+          actions: [{ id: "open", title: "Open", primary: true, dispatch: { kind: "openUrl", url: "https://fuyu.ing" } }],
+        },
+      ],
+    },
+  };
+  const legacyList = asLegacyCommandView(v1List, "en");
+  assert.equal(legacyList?.type, "list");
+  assert.equal(legacyList?.sections[0]?.items[0]?.actions?.[0]?.openUrl, "https://fuyu.ing");
+
+  const normalizedLegacy = normalizeQuickPanelDocument(list, "en");
+  assert.equal(normalizedLegacy?.protocol, "fuyu-view/v1");
+  assert.equal(normalizedLegacy?.block.type, "list");
+
+  const v1Detail = { protocol: "fuyu-view/v1", title: "Log", block: { type: "detail", markdown: "line1\n", actions: [{ id: "c", title: "Copy", dispatch: { kind: "copy", text: "line1" } }] } };
+  assert.equal(documentActionsOf(v1Detail).length, 1);
+  const patched = mergeQuickPanelPatch(v1Detail, { appendMarkdown: "line2" });
+  assert.equal(isViewDocument(patched) && patched.block.type === "detail" && patched.block.markdown, "line1\nline2");
 });

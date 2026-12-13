@@ -130,7 +130,7 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, ...handl
           {installs !== null && installs > 0 ? (
             <span className="market-tag" data-market-tag="installs">{text.installs(formatInstallCount(installs, locale))}</span>
           ) : null}
-          {showFreshTag ? <span className="market-tag market-tag--warn" data-market-tag="fresh">{text.freshTag}</span> : null}
+          {showFreshTag ? <span className="market-tag market-tag--warn" data-market-tag="fresh" title={text.freshTagTitle}>{text.freshTag}</span> : null}
         </span>
         <span className="market-card__action">
           <PluginMarketCardAction

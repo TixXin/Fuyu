@@ -56,7 +56,11 @@ export class Usage {
 
   wrap(id, fn, label = null) {
     const usage = this;
-    const site = { label, where: this.perf?.where(id) ?? null };
+    const parent = this.frames.at(-1);
+    const start = parent && this.perf ? performance.now() : 0;
+    const where = this.perf ? (this.perf.captureWhere ? this.perf.captureWhere(id) : this.perf.where(id)) : null;
+    if (parent && this.perf) parent.child += performance.now() - start;
+    const site = { label, where };
     return function (...args) {
       return usage.time(id, fn, this, args, site);
     };

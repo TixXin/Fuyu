@@ -21,11 +21,13 @@ import { PluginSelectionGrantGroup } from "./PluginSelectionGrantGroup";
 import { PluginSystemGrantGroup } from "./PluginSystemGrantGroup";
 import { PluginWindowRulesGroup } from "./PluginWindowRulesGroup";
 
+const WINDOW_SLOT = "plugin-window.view/v1";
 const commandsClient = windowServices.get(commandsV1);
 
 export function PluginSettingsTab({ entry }: { entry: InstalledEntry }) {
   const text = useTranslation().settings.pluginHost.page.detail;
-  const running = stateOf(entry.plugin) === "running";
+  const state = stateOf(entry.plugin);
+  const running = state === "running" || state === "dormant";
   return (
     <div className="plugin-detail__settings">
       <PluginSettingsSections pluginId={entry.id} />
@@ -100,7 +102,7 @@ export function PluginOverviewExtras({ entry }: { entry: InstalledEntry }) {
       <PluginMcpGrantGroup plugin={entry.plugin} />
       <PluginNotificationsGroup plugin={entry.plugin} />
       <MobileSurfaceGrantGroup plugin={entry.plugin} />
-      <PluginWindowRulesGroup plugin={entry.plugin} />
+      <PluginWindowRulesGroup plugin={entry.plugin} declared={entry.reach?.slots.includes(WINDOW_SLOT) ?? false} />
     </>
   );
 }

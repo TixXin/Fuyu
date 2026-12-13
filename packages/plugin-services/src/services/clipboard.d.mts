@@ -29,7 +29,7 @@ export type ClipboardCaptured = {
   source?: string;
 };
 
-/** Sent when the clipboard history changes (new capture, pin, edit, delete, clear). Carries metadata only; call `history` for entry contents. @since 0.3.17-beta.6 */
+/** Sent when the clipboard history changes (new capture, pin, edit, delete, clear). Carries metadata only; call `history` for entry contents. @since 0.3.18-beta.1 */
 export type ClipboardChanged = {
   at: number;
   count?: number;

@@ -1,13 +1,16 @@
 import { useSyncExternalStore } from "react";
-import { dayKey } from "./days.ts";
+import { dismissPomodoroReminder, forgetFinishedPomodoros, getFinishedPomodoros, listenPomodoroFinished, reportPomodoro } from "./api.ts";
 import { POMODORO_LENGTHS } from "./dailyFormat.ts";
-import { commitDaily, currentDaily, withCheckin } from "./store.ts";
+import { withFinishedRound, type PomodoroRound } from "./pomodoroRound.ts";
+import { commitDaily, currentDaily } from "./store.ts";
 
 const ANNOUNCE_WITHIN_MS = 10 * 60_000;
 
 export type FinishedPomodoro = { minutes: number; at: number };
 
 let finished: FinishedPomodoro | null = null;
+let announcedAt = 0;
+let connected = false;
 const finishedListeners = new Set<() => void>();
 
 function setFinished(next: FinishedPomodoro | null) {
@@ -28,8 +31,44 @@ export function useFinishedPomodoro(): FinishedPomodoro | null {
   );
 }
 
+const logFailure = (error: unknown) => console.error("Failed to reach the pomodoro clock", error);
+
+function announce({ endsAt, minutes }: PomodoroRound) {
+  if (endsAt <= announcedAt) return;
+  announcedAt = endsAt;
+  setFinished({ minutes, at: endsAt });
+}
+
 export function dismissFinishedPomodoro() {
+  if (finished) void dismissPomodoroReminder(finished.at).catch(logFailure);
   setFinished(null);
+}
+
+async function recordFinished() {
+  const rounds = (await getFinishedPomodoros()) ?? [];
+  if (rounds.length === 0) return;
+  for (const round of rounds) {
+    const state = currentDaily();
+    const next = withFinishedRound(state, round);
+    if (next !== state) commitDaily(next);
+    if (Date.now() - round.endsAt <= ANNOUNCE_WITHIN_MS) announce(round);
+  }
+  await forgetFinishedPomodoros(rounds.map((round) => round.endsAt));
+}
+
+export function connectPomodoro() {
+  if (connected) return;
+  connected = true;
+  void listenPomodoroFinished((round) => {
+    if (round.announce) announce(round);
+    void recordFinished().catch(logFailure);
+  })
+    .then(recordFinished)
+    .then(() => {
+      const { endsAt, minutes } = currentDaily().pomodoro;
+      return endsAt === null ? undefined : reportPomodoro({ endsAt, minutes });
+    })
+    .catch(logFailure);
 }
 
 export function pomodoroLeft(now: number): number {
@@ -41,19 +80,23 @@ export function startPomodoro(now: number) {
   const state = currentDaily();
   if (state.pomodoro.endsAt !== null) return;
   setFinished(null);
-  commitDaily({ ...state, pomodoro: { ...state.pomodoro, endsAt: now + state.pomodoro.leftMs } });
+  const endsAt = now + state.pomodoro.leftMs;
+  commitDaily({ ...state, pomodoro: { ...state.pomodoro, endsAt } });
+  void reportPomodoro({ endsAt, minutes: state.pomodoro.minutes }).catch(logFailure);
 }
 
 export function pausePomodoro(now: number) {
   const state = currentDaily();
   if (state.pomodoro.endsAt === null) return;
   commitDaily({ ...state, pomodoro: { ...state.pomodoro, endsAt: null, leftMs: Math.max(1000, state.pomodoro.endsAt - now) } });
+  void reportPomodoro(null).catch(logFailure);
 }
 
 export function resetPomodoro() {
   const state = currentDaily();
-  const { minutes } = state.pomodoro;
+  const { endsAt, minutes } = state.pomodoro;
   commitDaily({ ...state, pomodoro: { endsAt: null, leftMs: minutes * 60_000, minutes } });
+  if (endsAt !== null) void reportPomodoro(null).catch(logFailure);
 }
 
 export function cyclePomodoroLength() {
@@ -64,19 +107,8 @@ export function cyclePomodoroLength() {
   commitDaily({ ...state, pomodoro: { endsAt: null, leftMs: minutes * 60_000, minutes } });
 }
 
-export function settlePomodoro(now: number): FinishedPomodoro | null {
+export function settlePomodoro(now: number) {
   const state = currentDaily();
   const { endsAt, minutes } = state.pomodoro;
-  if (endsAt === null || endsAt > now) return null;
-  const day = dayKey(new Date(endsAt));
-  commitDaily({
-    ...state,
-    focus: { ...state.focus, [day]: (state.focus[day] ?? 0) + minutes },
-    checkins: withCheckin(state.checkins, day),
-    pomodoro: { endsAt: null, leftMs: minutes * 60_000, minutes },
-  });
-  if (now - endsAt > ANNOUNCE_WITHIN_MS) return null;
-  const done = { minutes, at: endsAt };
-  setFinished(done);
-  return done;
+  if (endsAt !== null && endsAt <= now) commitDaily(withFinishedRound(state, { endsAt, minutes }));
 }

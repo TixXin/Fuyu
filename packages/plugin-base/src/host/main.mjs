@@ -3,6 +3,7 @@ import { HOST_PROTOCOL, SERVICE_CALLS, WINDOW_ORIGINS } from "../protocol.mjs";
 import { currentPlugin } from "./access.mjs";
 import { blame } from "./blame.mjs";
 import { SAFE_MODES } from "./gate.mjs";
+import { attachMainTierRpc } from "./isolated-hub.mjs";
 import { startHost } from "./kernel.mjs";
 import { PeerLink } from "./peer.mjs";
 import { createProxyFetch } from "./proxy.mjs";
@@ -35,8 +36,11 @@ const { values } = parseArgs({
     api: { type: "string", multiple: true, default: [] },
     origin: { type: "string", multiple: true, default: [] },
     tier: { type: "string", default: "all" },
+    plugin: { type: "string" },
     "peer-port": { type: "string" },
     "peer-token": { type: "string" },
+    "peer-rpc": { type: "boolean", default: false },
+    "proxy-port": { type: "string" },
   },
 });
 
@@ -48,6 +52,18 @@ let windows = null;
 let link = null;
 let stopping = null;
 const earlyFaults = [];
+
+function toRpcError(error) {
+  if (error instanceof RpcError) return error;
+  const code = typeof error?.code === "string" ? error.code : "failed";
+  const data =
+    error?.data !== undefined
+      ? error.data
+      : error?.host || error?.reason
+        ? { ...(error.host ? { host: error.host } : {}), ...(error.reason ? { reason: error.reason } : {}) }
+        : undefined;
+  return new RpcError(code, String(error?.message ?? error), data);
+}
 
 function stop(code) {
   stopping ??= (async () => {
@@ -97,9 +113,10 @@ function stray(kind, error) {
   host?.logs.push(entry);
   rpc.notify("log", entry);
   if (!plugin) {
-    if (values.tier === "restricted" && host && kind === "unhandled rejection") return;
+    if ((values.tier === "restricted" || values.tier === "process") && host && kind === "unhandled rejection") return;
     return void stop(1);
   }
+  if (values.tier === "process") void link?.call("isolated.fault", { message: String(error?.stack ?? error) }).catch(() => null);
   if (host) host.fault(plugin, error);
   else earlyFaults.push({ plugin, error, entry });
 }
@@ -124,17 +141,48 @@ rpc.handle("power", (params) => {
   if (host) host.setPowerPolicy(params ?? null);
   return true;
 });
+rpc.handle("service.call", async (params) => {
+  if (!host) throw new RpcError("not-ready", "the plugin host has not loaded its plugins yet");
+  try {
+    return await host.serviceHub.windowCall("service.call", params, "kernel");
+  } catch (error) {
+    throw toRpcError(error);
+  }
+});
 rpc.handle("stop", () => {
   setImmediate(() => stop(0));
   return true;
 });
 
 try {
-  if (values.tier === "restricted") {
-    link = new PeerLink({ port: Number(values["peer-port"]), token: values["peer-token"] ?? process.env.FUYU_PLUGIN_PEER_TOKEN });
+  let initialSnapshots = null;
+  if (values.tier === "restricted" || values.tier === "process") {
+    link = new PeerLink({
+      mode: values.tier === "process" ? "process" : "restricted",
+      port: values["peer-rpc"] ? 0 : Number(values["peer-port"]),
+      rpc: values["peer-rpc"] ? rpc : null,
+      proxyPort: values["proxy-port"] ? Number(values["proxy-port"]) : 0,
+      token: values["peer-token"] ?? process.env.FUYU_PLUGIN_PEER_TOKEN,
+    });
     await link.open();
     link.onClose = () => void stop(3);
+    if (values.tier === "process" && values.plugin) {
+      const hello = await link.call("isolated.hello", {}).catch(() => null);
+      if (hello?.snapshot) initialSnapshots = { [values.plugin]: hello.snapshot };
+    }
   }
+  const hostRpc =
+    values.tier === "process"
+      ? (() => {
+          const handlers = new Map();
+          if (link) link.rpcHandlers = handlers;
+          return {
+            handle: (m, fn) => (handlers.set(m, fn), rpc.handle(m, fn)),
+            call: (m, p) => link.call("rpc.call", { method: m, params: p ?? null }),
+            notify: (m, p) => rpc.notify(m, p),
+          };
+        })()
+      : rpc;
   host = await startHost({
     dir: values.dir,
     config: values.config,
@@ -147,11 +195,20 @@ try {
     bisect: values.bisect.filter(Boolean),
     apiNames: values.api,
     tier: values.tier,
+    onlyPlugin: values.plugin ?? null,
     remote: link,
-    rpc,
+    rpc: hostRpc,
+    initialSnapshots,
     fetchImpl: proxyFetch.fetch,
+    useRealTransport: true,
+    upstreamProxy: proxyFetch,
+    blockedPorts: () => (windows ? [windows.port] : []),
+    resolveExternalToken: (tok) => windows?.resolvePeerToken(tok)?.scope ?? null,
+    interceptNet: true,
+    strictNet: values.tier === "restricted" || values.tier === "process",
     onLog: (entry) => {
       if (FORWARDED_LOGS.has(entry.type)) rpc.notify("log", entry);
+      if (values.tier === "process") void link?.call("isolated.log", { entry }).catch(() => null);
     },
   });
   for (const item of earlyFaults.splice(0)) {
@@ -162,11 +219,21 @@ try {
   await host.settle();
   await host.sampleMemory();
   if (link) {
+    if (values.tier === "process") {
+      for (const ext of host.extensions) {
+        ext.attachWindows?.({
+          connected: () => ["island", "settings"],
+          publish: (name, data) => void link.call("window.publish", { name, data }).catch(() => null),
+        });
+      }
+      host.ctx.clients.onMessage((msg) => void link.call("clients.publish", msg).catch(() => null));
+    }
     host.watchStatus(() => void link.report(), USAGE_TICK_MS);
     setInterval(() => void host.sampleMemory(), HOST_TICK_MS).unref();
     await link.report();
-    rpc.notify("ready", { protocol: HOST_PROTOCOL, pid: process.pid, node: process.versions.node, plugins: host.status(), safe, windows: null, tier: "restricted" });
+    rpc.notify("ready", { protocol: HOST_PROTOCOL, pid: process.pid, node: process.versions.node, plugins: host.status(), safe, windows: null, tier: values.tier });
   } else {
+    await host.netGateway.open();
     const withClientTokens = (entries) => entries.map((entry) => ({ ...entry, token: windows.issuePluginToken(entry.plugin) }));
     windows = await openWindowSocket({
       origins: values.origin.length ? values.origin : WINDOW_ORIGINS,
@@ -177,14 +244,14 @@ try {
         if (caller?.plugin) {
           return { plugins: [], clients: [], services: host.services(), host: null, locale: host.locale.current() };
         }
-        return { plugins: host.status(), clients: withClientTokens(host.clients()), services: host.services(), host: host.info(), locale: host.locale.current() };
+        return { plugins: host.status(), clients: withClientTokens(host.clients()), dormantSlots: host.dormantSlots(), services: host.services(), host: host.info(), locale: host.locale.current() };
       },
-      onPeerClose: () => host.peer?.gone(),
+      onPeerClose: (scope) => host.peer?.gone(scope),
       onSubscriberClose: (subscriber) => host.serviceHub.dropSubscriber(subscriber),
       onCall: (method, params, window, plugin, peer, progress) => {
         if (peer) {
           if (!host.peer) throw Object.assign(new Error("this host does not take a restricted plugin host"), { code: "forbidden" });
-          return host.peer.call(method, params, host.serviceHub);
+          return host.peer.call(method, params, host.serviceHub, peer);
         }
         if (plugin) {
           if (method === "plugin.call") {
@@ -210,6 +277,12 @@ try {
           if (host.reloadDev(params?.plugin) > 0) return true;
           throw Object.assign(new Error(`${params?.plugin} is not a development plugin with a build to reload`), { code: "not-dev" });
         }
+        if (method === "client.wake") {
+          const id = typeof params?.plugin === "string" ? params.plugin : "";
+          const targetWindow = typeof params?.window === "string" ? params.window : window;
+          if (!id) throw Object.assign(new Error("client.wake requires a plugin id"), { code: "bad-params" });
+          return host.wakeClient(id, targetWindow);
+        }
         if (method === "plugin.call") return host.ctx.clients.call(params?.plugin, params?.method, params?.params, window);
         const handled = extensionCall(method, params, window, null);
         if (handled) return handled.value;
@@ -217,25 +290,10 @@ try {
         throw Object.assign(new Error(`no method ${method}`), { code: "no-method" });
       },
     });
-    host.peer?.attach(windows, host.restrictedIds);
-    rpc.handle("peer.issue", () => {
-      if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
-      host.peer.starting();
-      return { port: windows.port, token: windows.issuePeerToken() };
-    });
-    rpc.handle("peer.down", (params) => {
-      if (!host.peer) throw new RpcError("forbidden", "this host was not started with --tier main");
-      host.peer.down(params?.reason);
-      return true;
-    });
-    let restrictedKey = JSON.stringify(host.restrictedIds());
+    const syncRosters = attachMainTierRpc({ rpc, host, windows, RpcError, toRpcError });
     host.watchStatus((plugins) => {
       windows.publish("plugins", plugins, { privilegedOnly: true });
-      const ids = host.restrictedIds();
-      if (host.peer && JSON.stringify(ids) !== restrictedKey) {
-        restrictedKey = JSON.stringify(ids);
-        rpc.notify("restricted", { plugins: ids });
-      }
+      syncRosters();
     }, USAGE_TICK_MS);
     setInterval(() => {
       if (windows.windows().includes("settings")) void host.sampleMemory();
@@ -246,13 +304,32 @@ try {
         paths: [...new Set(clients.flatMap((entry) => (entry.stylePath ? [entry.path, entry.stylePath] : [entry.path])))],
         roots: host.clientRoots(clients),
       });
+    let activeClientPlugins = new Set(host.clients().map((entry) => entry.plugin));
+    let dormantKey = JSON.stringify(host.dormantSlots());
     host.watchClients((clients) => {
       tellRust(clients);
       windows.publish("clients", withClientTokens(clients), { privilegedOnly: true });
+      const nextDormant = host.dormantSlots();
+      const nextDormantKey = JSON.stringify(nextDormant);
+      if (nextDormantKey !== dormantKey) {
+        dormantKey = nextDormantKey;
+        windows.publish("dormantSlots", nextDormant, { privilegedOnly: true });
+      }
+      const nextPlugins = new Set(clients.map((entry) => entry.plugin));
+      for (const plugin of activeClientPlugins) {
+        if (!nextPlugins.has(plugin)) windows.revokePluginToken(plugin);
+      }
+      activeClientPlugins = nextPlugins;
     });
     host.watchServices((services) => windows.publish("services", services));
     host.locale.watch((locale) => windows.publish("locale", { locale }));
-    host.serviceHub.attachWindows({ connected: () => windows.subscribers(), publish: (name, data, options) => windows.publish(name, data, options) });
+    host.serviceHub.attachWindows({
+      connected: () => [...windows.subscribers(), ...(host.peer?.rpcSubscribers?.() ?? [])],
+      publish: (name, data, options) => {
+        windows.publish(name, data, options);
+        host.peer?.forwardWindowPublish?.(name, data, options);
+      },
+    });
     for (const extension of host.extensions) extension.attachWindows?.({ connected: () => windows.windows(), publish: (name, data) => windows.publish(name, data, { privilegedOnly: true }) });
     host.ctx.clients.onMessage((message) => windows.publish("plugin", message, { plugin: message.plugin }));
     tellRust(host.clients());
@@ -263,8 +340,10 @@ try {
       plugins: host.status(),
       safe,
       windows: { port: windows.port, token: windows.token },
+      proxyPort: host.netGateway.port,
       tier: host.tier,
       restricted: host.peer ? host.restrictedIds() : [],
+      isolated: host.isolated ? host.isolatedIds() : [],
     });
   }
 } catch (error) {

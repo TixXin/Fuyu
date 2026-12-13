@@ -394,7 +394,7 @@ fn broadcast_monitors(app: &AppHandle, labels: &[String], monitors: &[DesktopMon
         let _ = app.emit_to(label, MONITORS_CHANGED_EVENT, monitors);
     }
     let _ = app.emit_to(SETTINGS_WINDOW_LABEL, MONITORS_CHANGED_EVENT, monitors);
-    let _ = app.emit_to(island::WINDOW_LABEL, MONITORS_CHANGED_EVENT, monitors);
+    let _ = crate::island::entry::tell(app, MONITORS_CHANGED_EVENT, monitors);
 }
 
 fn reconcile_windows(app: &AppHandle, notify_if_changed: bool) -> Result<(), String> {
@@ -787,8 +787,7 @@ pub(crate) fn open_island_page(app: &AppHandle, page: String) {
     if !allowed {
         return;
     }
-    let _ = island::show_island(app);
-    let _ = app.emit_to(island::WINDOW_LABEL, OPEN_PAGE_EVENT, page);
+    let _ = island::entry::open(app, island::entry::Reveal::Show, OPEN_PAGE_EVENT, page);
 }
 
 pub(crate) fn shutdown() {

@@ -3,7 +3,7 @@ use tauri::{
     AppHandle, Wry,
 };
 
-use crate::tray::TrayLanguage;
+use crate::kernel::Locale;
 
 pub(super) const QUIT_MENU_ID: &str = "app-identity-quit";
 
@@ -70,14 +70,14 @@ const ENGLISH: Labels = Labels {
     close: "Close Window",
 };
 
-fn labels(language: TrayLanguage) -> &'static Labels {
+fn labels(language: Locale) -> &'static Labels {
     match language {
-        TrayLanguage::Chinese => &CHINESE,
-        TrayLanguage::English => &ENGLISH,
+        Locale::Chinese => &CHINESE,
+        Locale::English => &ENGLISH,
     }
 }
 
-pub(super) fn build(app: &AppHandle, language: TrayLanguage) -> tauri::Result<Menu<Wry>> {
+pub(super) fn build(app: &AppHandle, language: Locale) -> tauri::Result<Menu<Wry>> {
     let text = labels(language);
     let about = AboutMetadata {
         name: Some(text.name.to_string()),

@@ -19,6 +19,7 @@ pub(crate) mod settings_backup;
 pub(crate) mod startup;
 pub(crate) mod startup_command;
 pub(crate) mod todo_export;
+pub(crate) mod update_background;
 pub(crate) mod update_backup;
 pub(crate) mod update_channel;
 pub(crate) mod update_rollback;

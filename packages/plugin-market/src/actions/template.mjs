@@ -79,19 +79,30 @@ export function templateRefs(text) {
   return parseTemplate(text).parts.filter((part) => typeof part !== "string").map((part) => part.ref);
 }
 
+export const TYPED_VALUE_TAG = "__fuyuTypedValue";
+
+function isTaggedTypedValue(value) {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value) && value[TYPED_VALUE_TAG] === true);
+}
+
 function asText(value) {
   if (value === undefined || value === null) return "";
+  if (isTaggedTypedValue(value)) return typeof value.text === "string" ? value.text : asText(value.value);
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   return JSON.stringify(value);
 }
 
-function lookup(ref, values) {
-  if (!values || typeof values !== "object") return "";
-  if (ref.name === undefined) return Object.hasOwn(values, ref.kind) ? asText(values[ref.kind]) : "";
+function lookupRaw(ref, values) {
+  if (!values || typeof values !== "object") return undefined;
+  if (ref.name === undefined) return Object.hasOwn(values, ref.kind) ? values[ref.kind] : undefined;
   const group = Object.hasOwn(values, ref.kind) ? values[ref.kind] : null;
-  if (!group || typeof group !== "object") return "";
-  return Object.hasOwn(group, ref.name) ? asText(group[ref.name]) : "";
+  if (!group || typeof group !== "object") return undefined;
+  return Object.hasOwn(group, ref.name) ? group[ref.name] : undefined;
+}
+
+function lookup(ref, values) {
+  return asText(lookupRaw(ref, values));
 }
 
 export function renderTemplate(text, values) {
@@ -103,7 +114,15 @@ export function renderTemplate(text, values) {
 }
 
 export function renderValue(value, values) {
-  if (typeof value === "string") return renderTemplate(value, values);
+  if (typeof value === "string") {
+    const { parts, errors } = parseTemplate(value);
+    if (errors.length > 0) throw new Error(errors[0]);
+    if (parts.length === 1 && typeof parts[0] !== "string" && parts[0].filters.length === 0) {
+      const raw = lookupRaw(parts[0].ref, values);
+      if (isTaggedTypedValue(raw) && raw.value !== undefined && typeof raw.value !== "string") return raw.value;
+    }
+    return renderTemplate(value, values);
+  }
   if (Array.isArray(value)) return value.map((item) => renderValue(item, values));
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, renderValue(item, values)]));
   return value;

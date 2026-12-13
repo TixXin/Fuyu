@@ -3,13 +3,7 @@ import test from "node:test";
 import { createWindowServices } from "@fuyu/plugin-base/client/window-services";
 import { remindersV1 } from "@fuyu/plugin-services";
 import { readIslandReminder } from "../../../src/desktop/ui/features/timer/reminderParams.ts";
-import {
-  completeIslandReminder,
-  dismissIslandReminder,
-  getIslandReminders,
-  pushIslandReminder,
-  snoozeIslandReminder,
-} from "../../../src/desktop/ui/features/timer/reminders.ts";
+import { createReminderHandlers, queuedReminder } from "../../../src/desktop/ui/features/timer/reminderQueue.ts";
 import { normalizeTodoTime, parseLeadingTodoTime, withLeadingTodoTime } from "../../../src/desktop/ui/features/todos/leadingTime.ts";
 import { normalizeTodo } from "../../../src/desktop/ui/features/todos/normalize.ts";
 import { nextOccurrenceDate, recurrencesLeftBehind } from "../../../src/desktop/ui/features/todos/recurrence.ts";
@@ -107,7 +101,8 @@ test("a plain non-recurring todo can set, change and clear a leading time with w
 });
 
 test("timed todo reminders carry an internal completion callback without exposing it on reminders/v1", async () => {
-  for (const entry of getIslandReminders()) dismissIslandReminder(entry.id);
+  const handlers = createReminderHandlers();
+  const queued = [];
 
   assert.deepEqual(
     readIslandReminder({ id: "ext:1", source: "ext", icon: "bell", title: "External", onComplete: () => {} }),
@@ -122,7 +117,8 @@ test("timed todo reminders carry an internal completion callback without exposin
       push: (params) => {
         const reminder = readIslandReminder(params);
         if (!reminder) throw new Error("bad reminder");
-        pushIslandReminder(reminder);
+        handlers.keep(reminder);
+        queued.push(queuedReminder(reminder));
         return { shown: true };
       },
     },
@@ -160,32 +156,15 @@ test("timed todo reminders carry an internal completion callback without exposin
   assert.equal("onComplete" in due[0], false);
   await new Promise((resolve) => setTimeout(resolve, 10));
 
-  assert.equal(getIslandReminders().length, 2);
-  assert.equal(typeof getIslandReminders()[0]?.onComplete, "function");
+  assert.deepEqual(queued.map(({ id, completable }) => [id, completable]), due.map(({ id }) => [id, true]));
 
-  let snoozeSavedFn = null;
-  const origSetTimeout = globalThis.setTimeout;
-  globalThis.setTimeout = (fn) => {
-    snoozeSavedFn = fn;
-    return 1;
-  };
-  try {
-    snoozeIslandReminder(due[0].id);
-    assert.equal(getIslandReminders().length, 1);
-    snoozeSavedFn();
-    assert.equal(getIslandReminders().length, 2);
-    assert.equal(typeof getIslandReminders()[1]?.onComplete, "function");
-  } finally {
-    globalThis.setTimeout = origSetTimeout;
-  }
-
-  completeIslandReminder(due[0].id);
+  handlers.run(due[0].id, "snooze");
+  assert.equal(todos.some((item) => item.completed), false);
+  handlers.run(due[0].id, "complete");
   assert.equal(todos.find((item) => item.id === "plain")?.completed, true);
   assert.deepEqual(scheduled, []);
-  assert.equal(getIslandReminders().length, 1);
 
-  completeIslandReminder(due[1].id);
+  handlers.run(due[1].id, "complete");
   assert.equal(todos.find((item) => item.id === "daily")?.completed, true);
   assert.deepEqual(scheduled, [{ title: "09:00 晨会", date: "2026-12-05", recurrence: { kind: "daily" } }]);
-  assert.equal(getIslandReminders().length, 0);
 });

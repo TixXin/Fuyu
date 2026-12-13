@@ -139,13 +139,13 @@ async fn check(app: &AppHandle, channel: &str) -> Result<Option<Update>, String>
     pick_newest(results, |update| update.version.as_str())
 }
 
-#[tauri::command]
-pub async fn updater_check(app: AppHandle, channel: String) -> Result<Option<UpdateInfo>, UserError> {
+pub(super) async fn check_channel(app: &AppHandle, channel: &str) -> Result<Option<UpdateInfo>, UserError> {
     if channel != "stable" && channel != "beta" {
         return Err(format!("Unknown update channel: {channel}").into());
     }
-    change(&app, |runtime| runtime.begin_check(&channel))?;
+    change(app, |runtime| runtime.begin_check(channel))?;
     let task_app = app.clone();
+    let channel = channel.to_owned();
     let result = tauri::async_runtime::spawn(async move {
         match check(&task_app, &channel).await {
             Ok(found) => {
@@ -173,10 +173,15 @@ pub async fn updater_check(app: AppHandle, channel: String) -> Result<Option<Upd
         Ok(result) => result,
         Err(error) => {
             let detail = error.to_string();
-            change(&app, |runtime| { runtime.fail(&detail, true); Ok(()) })?;
+            change(app, |runtime| { runtime.fail(&detail, true); Ok(()) })?;
             Err(detail.into())
         }
     }
+}
+
+#[tauri::command]
+pub async fn updater_check(app: AppHandle, channel: String) -> Result<Option<UpdateInfo>, UserError> {
+    check_channel(&app, &channel).await
 }
 
 fn classify(error: &tauri_plugin_updater::Error) -> Failure {
@@ -252,10 +257,9 @@ pub(super) fn join_error(app: &AppHandle, error: impl std::fmt::Display) -> User
     UserError::from(detail)
 }
 
-#[tauri::command]
-pub async fn updater_download(app: AppHandle, expected_version: String, expected_channel: String) -> Result<(), UserError> {
+pub(super) async fn download_version(app: &AppHandle, expected_version: &str, expected_channel: &str) -> Result<(), UserError> {
     super::updater::refuse_portable()?;
-    let mut update = change(&app, |runtime| runtime.begin_download(&expected_version, &expected_channel))?;
+    let mut update = change(app, |runtime| runtime.begin_download(expected_version, expected_channel))?;
     update.timeout = Some(DOWNLOAD_TIMEOUT);
     let task_app = app.clone();
     let result = tauri::async_runtime::spawn(async move {
@@ -268,19 +272,23 @@ pub async fn updater_download(app: AppHandle, expected_version: String, expected
             }
         }
     }).await;
-    result.unwrap_or_else(|error| Err(join_error(&app, error)))
+    result.unwrap_or_else(|error| Err(join_error(app, error)))
 }
 
 #[tauri::command]
-pub async fn updater_install(
-    app: AppHandle,
-    on_event: Channel<DownloadEvent>,
-    expected_version: Option<String>,
-    expected_channel: Option<String>,
+pub async fn updater_download(app: AppHandle, expected_version: String, expected_channel: String) -> Result<(), UserError> {
+    download_version(&app, &expected_version, &expected_channel).await
+}
+
+async fn install_internal(
+    app: &AppHandle,
+    on_event: Option<Channel<DownloadEvent>>,
+    expected_version: Option<&str>,
+    expected_channel: Option<&str>,
 ) -> Result<(), UserError> {
     super::updater::refuse_portable()?;
-    let (mut update, ready) = change(&app, |runtime| {
-        runtime.begin_install(expected_version.as_deref(), expected_channel.as_deref())
+    let (mut update, ready) = change(app, |runtime| {
+        runtime.begin_install(expected_version, expected_channel)
     })?;
     update.timeout = Some(DOWNLOAD_TIMEOUT);
     let task_app = app.clone();
@@ -288,10 +296,12 @@ pub async fn updater_install(
         let result = async {
             let bytes = match ready {
                 Some(bytes) => {
-                    let _ = on_event.send(DownloadEvent::Finished);
+                    if let Some(channel) = on_event.as_ref() {
+                        let _ = channel.send(DownloadEvent::Finished);
+                    }
                     bytes
                 }
-                None => download(&task_app, &mut update, Some(&on_event)).await?,
+                None => download(&task_app, &mut update, on_event.as_ref()).await?,
             };
             let _ = change(&task_app, |runtime| { runtime.snapshot.stage = Stage::Installing; Ok(()) });
             update.install(bytes).map_err(|error| error.to_string())
@@ -308,7 +318,21 @@ pub async fn updater_install(
         }
         result.map_err(UserError::from)
     }).await;
-    result.unwrap_or_else(|error| Err(join_error(&app, error)))
+    result.unwrap_or_else(|error| Err(join_error(app, error)))
+}
+
+pub(super) async fn install_ready(app: &AppHandle, expected_version: &str, expected_channel: &str) -> Result<(), UserError> {
+    install_internal(app, None, Some(expected_version), Some(expected_channel)).await
+}
+
+#[tauri::command]
+pub async fn updater_install(
+    app: AppHandle,
+    on_event: Channel<DownloadEvent>,
+    expected_version: Option<String>,
+    expected_channel: Option<String>,
+) -> Result<(), UserError> {
+    install_internal(&app, Some(on_event), expected_version.as_deref(), expected_channel.as_deref()).await
 }
 
 pub(super) fn restart_after_install(app: &AppHandle) {
