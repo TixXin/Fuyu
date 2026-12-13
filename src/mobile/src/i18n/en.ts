@@ -89,7 +89,7 @@ export const en: Record<TextKey, string> = {
   step3Title: "Come back and scan",
   step3Body: "Scan once; it reconnects by itself",
   stepsTrust: "End-to-end encrypted · keys stay on your devices",
-  stepsShareText: "Get Fuyu for your computer: https://fuyu.tix.xin",
+  stepsShareText: "Get Fuyu for your computer: https://fuyu.ing",
   homeLinkedVia: "LINKED · {link}",
   homeConnecting: "Connecting…",
   linkLan: "LAN",
