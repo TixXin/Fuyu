@@ -1,7 +1,15 @@
 import { accountsV1, REFRESH_BEFORE_SECONDS, SIGN_IN_TIMEOUT_SECONDS } from "./services/accounts.mjs";
 import { actionsV1 } from "./services/actions.mjs";
 import { agentsV1 } from "./services/agents.mjs";
-import { appearanceV1, JELLYFISH_STYLES } from "./services/appearance.mjs";
+import {
+  APPEARANCE_MODES,
+  appearanceV1,
+  ISLAND_FORMS,
+  JELLYFISH_STYLES,
+  MASCOT_MOODS,
+  RESOLVED_THEMES,
+  THEME_MODES,
+} from "./services/appearance.mjs";
 import { agentsControlV1 } from "./services/agentsControl.mjs";
 import { agentsTranscriptV1 } from "./services/agentsTranscript.mjs";
 import { aiV1 } from "./services/ai.mjs";
@@ -57,6 +65,7 @@ import { searchV1 } from "./services/search.mjs";
 import { SYSTEM_CONTROL_SCOPES, SYSTEM_CONTROL_WRITE_METHODS, SYSTEM_POWER_ACTIONS, systemControlV1 } from "./services/systemControl.mjs";
 import { IDLE_AFTER_SECONDS, SYSTEM_CONTEXT_EVENTS, systemContextV1 } from "./services/systemContext.mjs";
 import { secretsV1 } from "./services/secrets.mjs";
+import { SOUND_EVENTS, SOUND_MIN_INTERVAL_MS, soundV1 } from "./services/sound.mjs";
 import { textActionsV1 } from "./services/textActions.mjs";
 import { timersV1 } from "./services/timers.mjs";
 import { todosV1 } from "./services/todos.mjs";
@@ -76,7 +85,12 @@ export {
   agentsTranscriptV1,
   aiV1,
   appearanceV1,
+  APPEARANCE_MODES,
+  ISLAND_FORMS,
   JELLYFISH_STYLES,
+  MASCOT_MOODS,
+  RESOLVED_THEMES,
+  THEME_MODES,
   approvalsV1,
   askV1,
   calendarV1,
@@ -144,6 +158,9 @@ export {
   screenshotActionsV1,
   searchV1,
   secretsV1,
+  soundV1,
+  SOUND_EVENTS,
+  SOUND_MIN_INTERVAL_MS,
   systemControlV1,
   SYSTEM_CONTROL_SCOPES,
   SYSTEM_CONTROL_WRITE_METHODS,
@@ -209,6 +226,7 @@ export const SERVICES = Object.freeze([
   screenshotActionsV1.name,
   searchV1.name,
   secretsV1.name,
+  soundV1.name,
   systemControlV1.name,
   systemContextV1.name,
   textActionsV1.name,

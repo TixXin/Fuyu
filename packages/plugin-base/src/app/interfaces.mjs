@@ -44,6 +44,7 @@ export const APP_INTERFACES = Object.freeze({
   "screenshot.actions/v1": entry("service", "0.3.12-beta.2"),
   "search/v1": entry("service", "0.3.15-beta.3"),
   "secrets/v1": entry("service", "0.3.12-beta.2"),
+  "sound/v1": entry("service", NEXT),
   "system-context/v1": entry("service", "0.3.16-beta.2"),
   "system-control/v1": entry("service", "0.3.17-beta.1"),
   "text-actions/v1": entry("service", "0.3.15-beta.3"),

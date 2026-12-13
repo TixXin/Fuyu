@@ -1,3 +1,4 @@
+import { ASSET_ID, MASCOT_KINDS, MAX_MASCOTS, MAX_SOUND_PACKS, MAX_THEMES, SOUND_EVENT_NAMES } from "./assets.mjs";
 import { BINARY_TARGETS, MAX_BINARIES } from "./binaries.mjs";
 import { MAX_CONTRIBUTE_POINTS, MAX_CONTRIBUTIONS_PER_POINT, MAX_EXTENSION_POINTS } from "./extensions.mjs";
 import { FILE_HANDLER_EXTENSION, FILE_HANDLER_ID, MAX_FILE_HANDLER_EXTENSIONS, MAX_FILE_HANDLERS } from "./fileHandlers.mjs";
@@ -152,6 +153,61 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
             command: { ...text, description: "A command of this plugin with mode run; it gets args { files, source }" },
             multiple: { type: "boolean", description: "Accept several files in one call; otherwise the picker offers this handler for one file at a time" },
           },
+        },
+      },
+      themes: {
+        type: "array",
+        maxItems: MAX_THEMES,
+        description: "Declarative theme JSON presets (ThemeFile format); no host or client JavaScript required",
+        items: {
+          type: "object",
+          required: ["id", "name", "file"],
+          properties: {
+            id: { type: "string", pattern: ASSET_ID.source },
+            name: { anyOf: [text, localized] },
+            description: { anyOf: [text, localized] },
+            file: { ...path, pattern: `${path.pattern.slice(0, -1)}\\.json$` },
+          },
+          additionalProperties: false,
+        },
+      },
+      mascots: {
+        type: "array",
+        maxItems: MAX_MASCOTS,
+        description: "Declarative pixel or vector mascots; no host or client JavaScript required",
+        items: {
+          type: "object",
+          required: ["id", "name", "kind", "file"],
+          properties: {
+            id: { type: "string", pattern: ASSET_ID.source },
+            name: { anyOf: [text, localized] },
+            kind: { enum: MASCOT_KINDS },
+            file: { ...path, pattern: `${path.pattern.slice(0, -1)}\\.(?:json|svg)$` },
+            sheet: { ...path, pattern: `${path.pattern.slice(0, -1)}\\.(?:webp|png)$` },
+          },
+          additionalProperties: false,
+        },
+      },
+      soundPacks: {
+        type: "array",
+        maxItems: MAX_SOUND_PACKS,
+        description: "Declarative sound packs mapping semantic sound events to package audio files; no host or client JavaScript required",
+        items: {
+          type: "object",
+          required: ["id", "name", "dir", "events"],
+          properties: {
+            id: { type: "string", pattern: ASSET_ID.source },
+            name: { anyOf: [text, localized] },
+            description: { anyOf: [text, localized] },
+            dir: path,
+            events: {
+              type: "object",
+              minProperties: 1,
+              propertyNames: { enum: SOUND_EVENT_NAMES },
+              additionalProperties: { ...path, pattern: `${path.pattern.slice(0, -1)}\\.(?:wav|mp3|ogg|m4a)$` },
+            },
+          },
+          additionalProperties: false,
         },
       },
       experimental: list(),

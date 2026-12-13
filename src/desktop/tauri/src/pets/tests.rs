@@ -309,6 +309,60 @@ fn only_petdex_grids_up_to_3072_px_wide_count() {
 }
 
 #[test]
+fn scans_plugin_pixel_mascots_and_blocks_path_escape() {
+    let (base, roots) = temp_roots();
+    let plugins = base.join("plugins-v3");
+    let pkg = plugins.join("packages").join("@acme").join("pets");
+    fs::create_dir_all(pkg.join("mascots").join("neko")).unwrap();
+    fs::write(pkg.join("mascots").join("neko").join("pet.json"), r#"{"displayName":"Neko"}"#).unwrap();
+    fs::write(pkg.join("mascots").join("neko").join("sheet.webp"), sheet_webp()).unwrap();
+    fs::write(
+        pkg.join("package.json"),
+        r#"{
+          "name": "@acme/pets",
+          "fuyu": {
+            "mascots": [
+              {
+                "id": "neko",
+                "name": { "zh-CN": "像素小猫", "en": "Pixel Neko" },
+                "kind": "pixel",
+                "file": "mascots/neko/pet.json",
+                "sheet": "mascots/neko/sheet.webp"
+              },
+              {
+                "id": "escape",
+                "name": "Escape",
+                "kind": "pixel",
+                "file": "../outside/pet.json"
+              },
+              {
+                "id": "vector-one",
+                "name": "Vector",
+                "kind": "vector",
+                "file": "mascots/neko/mark.svg"
+              }
+            ]
+          }
+        }"#,
+    )
+    .unwrap();
+
+    let found = scan_plugin_pets_in(&plugins, &BTreeSet::new());
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].info.id, "plugin.acme.pets.neko");
+    assert_eq!(found[0].info.display_name, "像素小猫");
+    assert_eq!(found[0].info.source, PetSource::Plugin);
+
+    let url = read_spritesheet_with_plugins(&roots, &found, "plugin.acme.pets.neko").unwrap();
+    assert!(url.starts_with("data:image/webp;base64,"));
+
+    let disabled = BTreeSet::from(["@acme/pets".to_string()]);
+    assert!(scan_plugin_pets_in(&plugins, &disabled).is_empty());
+
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
 #[ignore = "reads the real ~/.codex/pets of the machine running it"]
 fn lists_the_local_codex_pets() {
     let home = windows_home_dir().unwrap();

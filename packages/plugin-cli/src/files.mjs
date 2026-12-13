@@ -65,6 +65,20 @@ export function selectFiles(dir, app, files, { exclude = [], warn = () => {} } =
     ["fuyu.icon", app.icon],
     ...(app.screenshots ?? []).map((shot, index) => [`fuyu.screenshots[${index}].path`, shot?.path]),
     ["fuyu.config", app.config],
+    ...(Array.isArray(app.themes) ? app.themes.map((theme, index) => [`fuyu.themes[${index}].file`, theme?.file]) : []),
+    ...(Array.isArray(app.mascots)
+      ? app.mascots.flatMap((mascot, index) => [
+          [`fuyu.mascots[${index}].file`, mascot?.file],
+          ...(typeof mascot?.sheet === "string" ? [[`fuyu.mascots[${index}].sheet`, mascot.sheet]] : []),
+        ])
+      : []),
+    ...(Array.isArray(app.soundPacks)
+      ? app.soundPacks.flatMap((pack, index) =>
+          typeof pack?.dir === "string" && pack.events && typeof pack.events === "object"
+            ? Object.entries(pack.events).map(([eventName, file]) => [`fuyu.soundPacks[${index}].events.${eventName}`, typeof file === "string" ? `${pack.dir}/${file}` : undefined])
+            : [],
+        )
+      : []),
   ];
   for (const [field, path] of referenced) {
     if (typeof path !== "string" || path.startsWith(`${OUTPUT_DIR}/`)) continue;

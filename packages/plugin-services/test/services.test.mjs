@@ -29,7 +29,11 @@ test("SERVICES names every built-in service the package defines, with its versio
   assert.ok(services.SERVICES.includes("fuyu.world-clock/v1"));
   assert.ok(services.SERVICES.includes("system-control/v1"));
   assert.ok(services.SERVICES.includes("appearance/v1"));
-  assert.deepEqual(Object.keys(services.appearanceV1.methods).sort(), ["get", "report"]);
+  assert.deepEqual(Object.keys(services.appearanceV1.methods).sort(), ["clearMood", "current", "get", "moods", "report", "setMood", "themes"]);
+  assert.deepEqual(Object.keys(services.appearanceV1.events).sort(), ["changed", "moodChanged"]);
+  assert.ok(services.SERVICES.includes("sound/v1"));
+  assert.deepEqual(Object.keys(services.soundV1.methods).sort(), ["events", "packs", "play", "reportPacks", "setPolicy"]);
+  assert.deepEqual(Object.keys(services.soundV1.events).sort(), ["changed", "playRequested"]);
   assert.deepEqual(Object.keys(services.systemControlV1.events), ["changed"]);
   for (const name of services.SERVICES) assert.match(name, services.SERVICE_NAME);
   assert.ok(Object.isFrozen(services.SERVICES));

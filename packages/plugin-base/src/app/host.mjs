@@ -6,6 +6,7 @@ import { IslandSurface } from "./islandSurface.mjs";
 import { PluginMcpTools } from "./mcp-tools.mjs";
 import { PluginProcess } from "./process/process.mjs";
 import { SettingsOpener } from "./settings.mjs";
+import { PluginSound } from "./sound.mjs";
 import { PluginTrayCards } from "./tray.mjs";
 import { PluginUriRouter } from "./uri.mjs";
 
@@ -23,6 +24,7 @@ export {
 } from "./islandSurface.mjs";
 export { TRAY_CARD_DEBOUNCE_MS, TRAY_CARD_SLOT } from "./tray.mjs";
 export { SETTINGS_OPEN_EVENT, SETTINGS_OPENER_WINDOW, SETUP_HINT_MAX, setupHint } from "./settings.mjs";
+export { PluginSound, SOUND_EVENTS, SOUND_MIN_INTERVAL_MS, SOUND_SERVICE_NAME } from "./sound.mjs";
 export { PLUGIN_URI_OPEN, PLUGIN_URI_PREFIX, parsePluginUri } from "./uri.mjs";
 
 export const APP_HOST_EXTENSIONS = Object.freeze([
@@ -32,6 +34,7 @@ export const APP_HOST_EXTENSIONS = Object.freeze([
   Object.freeze({ name: "pluginActivities", create: ({ usage }) => new PluginActivities({ usage }) }),
   Object.freeze({ name: "pluginExtensions", create: ({ services, usage, activation }) => new PluginExtensions({ services, usage, activation }) }),
   Object.freeze({ name: "pluginIntents", create: ({ services }) => new PluginIntents({ services }) }),
+  Object.freeze({ name: "pluginSound", create: ({ services }) => new PluginSound({ services }) }),
   Object.freeze({ name: "pluginMcpTools", create: ({ usage }) => new PluginMcpTools({ usage }) }),
   Object.freeze({ name: "pluginTrayCards", create: ({ usage }) => new PluginTrayCards({ usage }) }),
   Object.freeze({ name: "pluginUris", create: ({ activation }) => new PluginUriRouter({ activation }) }),

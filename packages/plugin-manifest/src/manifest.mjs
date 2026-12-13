@@ -1,4 +1,5 @@
 import { checkActivation, checkIdleUnload } from "./activation.mjs";
+import { checkMascots, checkSoundPacks, checkThemes } from "./assets.mjs";
 import { checkBinaries, checkRuntimes } from "./binaries.mjs";
 import { COMMAND_MENUS, COMMAND_MODES, MAX_COMMAND_KEYWORDS, MAX_COMMAND_WHEN_APPS, MAX_FALLBACK_COMMANDS, checkCommands } from "./commands.mjs";
 import { checkContributes, checkExtensionPoints } from "./extensions.mjs";
@@ -68,7 +69,7 @@ export const NPM_FIELDS = [
 export const APP_FIELDS = [
   "manifest", "kind", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "client", "inject",
   "requires", "provides", "replaces", "slots", "extensionPoints", "contributes", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation", "idleUnload",
-  "mobile", "binaries", "runtimes", "fileHandlers",
+  "mobile", "binaries", "runtimes", "fileHandlers", "themes", "mascots", "soundPacks",
 ];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -305,6 +306,9 @@ function checkApp(app, check, options) {
   checkDesktopWidgets(app.desktopWidgets, `${p}desktopWidgets`, check);
   checkMobile(app.mobile, `${p}mobile`, check, app.commands);
   checkFileHandlers(app.fileHandlers, `${p}fileHandlers`, check, app.commands);
+  checkThemes(app.themes, `${p}themes`, check);
+  checkMascots(app.mascots, `${p}mascots`, check);
+  checkSoundPacks(app.soundPacks, `${p}soundPacks`, check);
   checkActivation(app, `${p}activation`, check);
   checkIdleUnload(app, `${p}idleUnload`, check);
   checkBinaries(app, options.pkg, p, check);

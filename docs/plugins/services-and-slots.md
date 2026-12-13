@@ -948,6 +948,21 @@ export function apply(ctx) {
 - 命令视图（`command-view`）的 `CommandActionResult.push` 支持可选 `plugin` 跨插件打开其他已启用插件的 `mode: "view"` 命令，同时支持 `handoff: { payload, target? }` 发起语义分发。
 - 在命令视图的 `Ctrl/⌘+K` 动作面板中，若当前条目带有可推断或显式 `payload`，浮屿自动展示基于 `intents/v1.find` 的「发送到…」二级动作区。
 
+## 十六、外观状态、心情与统一音效总线（`appearance/v1`、`sound/v1`）
+
+从 0.3.18-beta.1 起，`appearance/v1` 在保持向后兼容的前提下扩展了只读主题态、插件主题查询与多源吉祥物心情接缝，并新增统一音效总线服务 `sound/v1`（不可替换）：
+
+- **`appearance/v1`**：
+  - `get()` / `current()`：返回 `{ jellyfishStyle, themeMode, resolvedTheme, accentColor, appearanceMode, islandForm, at }`。
+  - `themes()`：列出内置主题以及所有已启用插件通过 `fuyu.themes` 声明的主题摘要（`{ id, name, description?, plugin, builtin }`）。
+  - `setMood({ mood, source?, priority?, expiresInMs? })` / `clearMood({ source? })` / `moods()`：向岛上吉祥物状态机提交受控心情信号（支持 `idle`/`running`/`waiting`/`failed`/`done`/`sleep`/`stale`/`compacting`/`playing`/`focus`，未知值安全回落到 `idle`；第三方优先级封顶且低于 Agent 与专注/计时，插件停用时自动回收）。
+  - 事件：`changed`（外观态或插件主题列表变化）、`moodChanged`（活跃心情列表变化）。
+- **`sound/v1`**（`soundV1`）：
+  - `play({ event, pack?, volume? })`：按语义事件名（`start`/`complete`/`error`/`approval`/`question`/`ack`/`compact`/`idle`/`quotaLow`/`quotaReset`/`notify`/`warning`）请求播放提示音，受用户静音/免打扰设置与按插件节流（≥ 300 ms）控制，返回 `{ played, reason? }`。
+  - `packs()`：列出内置音效包、`<fuyu_home>/sound-packs/` 本地音效包以及已启用插件通过 `fuyu.soundPacks` 声明的音效包。
+  - `events()`：返回支持的全部语义事件名。
+  - 事件：`changed`（可用音效包变更）。
+
 ---
 
 ## 各接口从哪版浮屿开始有

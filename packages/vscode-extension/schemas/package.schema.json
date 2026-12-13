@@ -577,6 +577,259 @@
             }
           }
         },
+        "themes": {
+          "type": "array",
+          "maxItems": 16,
+          "description": "Declarative theme JSON presets (ThemeFile format); no host or client JavaScript required",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "file"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "zh-CN",
+                      "en"
+                    ],
+                    "properties": {
+                      "zh-CN": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "en": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "zh-CN",
+                      "en"
+                    ],
+                    "properties": {
+                      "zh-CN": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "en": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!(?:.*/)?\\.\\.?(?:/|$)).+\\.json$"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "mascots": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "Declarative pixel or vector mascots; no host or client JavaScript required",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "kind",
+              "file"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "zh-CN",
+                      "en"
+                    ],
+                    "properties": {
+                      "zh-CN": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "en": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "pixel",
+                  "vector"
+                ]
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!(?:.*/)?\\.\\.?(?:/|$)).+\\.(?:json|svg)$"
+              },
+              "sheet": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!(?:.*/)?\\.\\.?(?:/|$)).+\\.(?:webp|png)$"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "soundPacks": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "Declarative sound packs mapping semantic sound events to package audio files; no host or client JavaScript required",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "dir",
+              "events"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "zh-CN",
+                      "en"
+                    ],
+                    "properties": {
+                      "zh-CN": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "en": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "zh-CN",
+                      "en"
+                    ],
+                    "properties": {
+                      "zh-CN": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "en": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "dir": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!(?:.*/)?\\.\\.?(?:/|$)).+$"
+              },
+              "events": {
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": {
+                  "enum": [
+                    "start",
+                    "complete",
+                    "error",
+                    "approval",
+                    "question",
+                    "ack",
+                    "compact",
+                    "idle",
+                    "quotaLow",
+                    "quotaReset",
+                    "notify",
+                    "warning"
+                  ]
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!(?:.*/)?\\.\\.?(?:/|$)).+\\.(?:wav|mp3|ogg|m4a)$"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
         "experimental": {
           "type": "array",
           "items": {

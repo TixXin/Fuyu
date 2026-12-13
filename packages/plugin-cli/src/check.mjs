@@ -3,8 +3,9 @@ import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, HOST_SLOTS, INJECTABLE, SE
 import { isValidRange, satisfies, validateExtensionValue } from "@fuyu/plugin-manifest";
 import { review } from "@fuyu/plugin-review";
 import { APP_ENGINE, APP_LATEST_VERSION } from "./app/engines.mjs";
+import { checkAssets } from "./assetsCheck.mjs";
 import { build, readManifest } from "./build.mjs";
-import { checkCompat, stableNames } from "./compat.mjs";
+import { checkCompat, stableNames, usedFeatures } from "./compat.mjs";
 import { BuildError } from "./errors.mjs";
 import { explainIssue } from "./issue-codes.mjs";
 import { lintListing } from "./lint.mjs";
@@ -171,7 +172,7 @@ function checkAccounts(pkg, appKey) {
   ];
 }
 
-const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "capture/v1", "computer-control/v1", "drag/v1", "input/v1", "intents/v1", "island.surface/v1", "mcp.client/v1", "mobile-grants/v1", "ocr/v1", "pointer-monitor/v1", "system-control/v1"]);
+const NON_REPLACEABLE = new Set(["agents.control/v1", "agents.transcript/v1", "approvals/v1", "capture/v1", "computer-control/v1", "drag/v1", "input/v1", "intents/v1", "island.surface/v1", "mcp.client/v1", "mobile-grants/v1", "ocr/v1", "pointer-monitor/v1", "sound/v1", "system-control/v1"]);
 const SYSTEM_WRITE_RULES = [
   { permission: "system:audio", pattern: /\.\s*(?:setVolume|setMuted|setAudioOutput)\s*\(/, label: "audio control" },
   { permission: "system:display", pattern: /\.\s*setBrightness\s*\(/, label: "display brightness control" },
@@ -350,10 +351,11 @@ export async function check(dir, options = {}) {
       errors.push({ code: "build", message: error.message }, ...error.issues);
     }
     const source = manifest ?? safeReadManifest(root);
-    const compat = checkCompat(source, { appKey, modules: sharedModules });
+    const compat = checkCompat(source, { appKey, modules: sharedModules, features: usedFeatures(readSources(root).join("\n")) });
     const privileged = checkPrivilegedServices(root, source, appKey);
     const processes = checkProcess(root, source, appKey);
-    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors, ...privileged.errors, ...processes.errors, ...checkKeyBindings(root));
+    const assets = checkAssets(root, source, appKey);
+    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors, ...privileged.errors, ...processes.errors, ...assets, ...checkKeyBindings(root));
     warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey), ...compat.warnings, ...privileged.warnings, ...processes.warnings);
     const listing = options.listing ?? "off";
     if (listing !== "off") (listing === "error" ? errors : warnings).push(...lintListing(root, source, { appKey }));

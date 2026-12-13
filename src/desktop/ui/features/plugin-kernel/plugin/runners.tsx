@@ -5,6 +5,7 @@ import { captureBarMirror } from "../barMirrorCapture";
 import { holdBarMirrorWatch, isBarMirrorWatched, onBarMirrorWatch } from "../barMirrorWatch";
 import { defineSlot } from "../slots";
 import { ExternalCollapsedCenterRunner } from "./collapsedCenterRunner";
+import { SoundBusRunner } from "./soundRunner";
 import { IslandSurfaceRunner } from "./surfaceRunner";
 
 const MIRROR_EVERY_MS = 220;
@@ -90,4 +91,5 @@ function BarMirrorReporter() {
 defineSlot("island.runner/v1").add({ id: "plugin-kernel.bar-usage", component: BarUsageReporter });
 defineSlot("island.runner/v1").add({ id: "plugin-kernel.bar-mirror", component: BarMirrorReporter });
 defineSlot("island.runner/v1").add({ id: "plugin-kernel.surface", component: IslandSurfaceRunner });
+defineSlot("island.runner/v1").add({ id: "plugin-kernel.sound", component: SoundBusRunner });
 defineSlot("island.runner/v1").add({ id: "plugin-kernel.collapsed-center", component: ExternalCollapsedCenterRunner });

@@ -1,15 +1,26 @@
-use std::time::Duration;
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
+use tauri::{AppHandle, Manager};
 
 use crate::system::download_mirrors;
 
 const THEMES_URL: &str = "https://raw.githubusercontent.com/TixXin/fuyu-plugins/main/themes.json";
 const THEMES_VERSION: u32 = 1;
 const MAX_THEMES_BYTES: u64 = 512 * 1024;
+const MAX_PLUGIN_THEME_BYTES: u64 = 256 * 1024;
 const MAX_THEMES: usize = 500;
+const MAX_THEMES_PER_PLUGIN: usize = 16;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const PLUGINS_V3_DIR: &str = "plugins-v3";
+const PACKAGES_DIR: &str = "packages";
+const PLUGINS_YML: &str = "plugins.yml";
 
 #[derive(Deserialize)]
 struct ThemesFile {
@@ -18,10 +29,187 @@ struct ThemesFile {
     themes: Vec<Value>,
 }
 
+#[derive(Deserialize)]
+struct PluginPackageJson {
+    name: Option<String>,
+    #[serde(default)]
+    fuyu: Option<PluginFuyuSection>,
+}
+
+#[derive(Deserialize)]
+struct PluginFuyuSection {
+    #[serde(default)]
+    themes: Vec<PluginThemeEntry>,
+}
+
+#[derive(Deserialize)]
+struct PluginThemeEntry {
+    id: String,
+    name: Value,
+    #[serde(default)]
+    description: Option<Value>,
+    file: String,
+}
+
 fn is_theme_id(value: &Value) -> bool {
-    value.as_str().is_some_and(|id| {
-        (3..=64).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.' || byte == b'-')
-    })
+    value.as_str().is_some_and(is_valid_theme_id_str)
+}
+
+fn is_valid_theme_id_str(id: &str) -> bool {
+    (3..=64).contains(&id.len())
+        && id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.' || byte == b'-')
+}
+
+fn is_valid_asset_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.' || byte == b'-')
+}
+
+fn is_safe_relative(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains('\\')
+        && !path.contains('\0')
+        && !path.starts_with('/')
+        && !(path.len() >= 2 && path.as_bytes()[1] == b':' && path.as_bytes()[0].is_ascii_alphabetic())
+        && path.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+fn normalize_localized(value: &Value) -> Option<Value> {
+    if let Some(text) = value.as_str() {
+        let trimmed = text.trim();
+        return (!trimmed.is_empty()).then(|| json!({ "zh-CN": trimmed, "en": trimmed }));
+    }
+    let obj = value.as_object()?;
+    let zh = obj.get("zh-CN").and_then(Value::as_str).map(str::trim).unwrap_or("");
+    let en = obj.get("en").and_then(Value::as_str).map(str::trim).unwrap_or("");
+    if zh.is_empty() && en.is_empty() {
+        return None;
+    }
+    Some(json!({ "zh-CN": if zh.is_empty() { en } else { zh }, "en": if en.is_empty() { zh } else { en } }))
+}
+
+fn plugin_slug_id(plugin_name: &str, theme_id: &str) -> String {
+    let mut slug = String::new();
+    for ch in plugin_name.chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+        } else if matches!(ch, '.' | '-') {
+            slug.push(ch);
+        } else if ch == '/' && !slug.is_empty() && !slug.ends_with('.') {
+            slug.push('.');
+        }
+    }
+    let combined = format!("{slug}.{theme_id}");
+    combined.trim_matches(|c| c == '.' || c == '-').chars().take(64).collect()
+}
+
+fn collect_package_dirs(packages_root: &Path) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let Ok(entries) = fs::read_dir(packages_root) else {
+        return dirs;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if name_str.starts_with('@') {
+            if let Ok(scoped) = fs::read_dir(&path) {
+                for sub in scoped.flatten() {
+                    if sub.path().is_dir() {
+                        dirs.push(sub.path());
+                    }
+                }
+            }
+        } else {
+            dirs.push(path);
+        }
+    }
+    dirs.sort();
+    dirs
+}
+
+pub(crate) fn scan_plugin_themes_in(plugins_root: &Path, disabled: &BTreeSet<String>) -> Vec<Value> {
+    let packages_root = plugins_root.join(PACKAGES_DIR);
+    let mut out = Vec::new();
+    for pkg_dir in collect_package_dirs(&packages_root) {
+        let Ok(root) = pkg_dir.canonicalize() else {
+            continue;
+        };
+        let Ok(pkg_text) = fs::read_to_string(root.join("package.json")) else {
+            continue;
+        };
+        let Ok(pkg) = serde_json::from_str::<PluginPackageJson>(&pkg_text) else {
+            continue;
+        };
+        let Some(plugin_name) = pkg.name.as_deref() else {
+            continue;
+        };
+        if disabled.contains(plugin_name) {
+            continue;
+        }
+        let Some(fuyu) = pkg.fuyu else {
+            continue;
+        };
+        for theme in fuyu.themes.into_iter().take(MAX_THEMES_PER_PLUGIN) {
+            if !is_valid_asset_id(&theme.id) || !is_safe_relative(&theme.file) || !theme.file.to_ascii_lowercase().ends_with(".json") {
+                continue;
+            }
+            let Ok(file_path) = root.join(&theme.file).canonicalize() else {
+                continue;
+            };
+            if !file_path.starts_with(&root) || !file_path.is_file() {
+                continue;
+            }
+            let Ok(meta) = fs::metadata(&file_path) else {
+                continue;
+            };
+            if meta.len() == 0 || meta.len() > MAX_PLUGIN_THEME_BYTES {
+                continue;
+            }
+            let Ok(content) = fs::read_to_string(&file_path) else {
+                continue;
+            };
+            let Ok(parsed) = serde_json::from_str::<Value>(content.trim_start_matches('\u{feff}')) else {
+                continue;
+            };
+            let Some(appearance) = parsed.get("appearance").filter(|v| v.is_object()) else {
+                continue;
+            };
+            let Some(name) = normalize_localized(&theme.name) else {
+                continue;
+            };
+            let id = plugin_slug_id(plugin_name, &theme.id);
+            if !is_valid_theme_id_str(&id) {
+                continue;
+            }
+            let mut item = json!({
+                "id": id,
+                "name": name,
+                "author": plugin_name,
+                "plugin": plugin_name,
+                "appearance": appearance,
+            });
+            if let Some(desc) = theme.description.as_ref().and_then(normalize_localized) {
+                item["description"] = desc;
+            }
+            out.push(item);
+        }
+    }
+    out
+}
+
+fn plugin_themes(app: &AppHandle) -> Vec<Value> {
+    let Ok(home) = crate::home_dir::fuyu_home(app.path()) else {
+        return Vec::new();
+    };
+    let plugins_root = home.join(PLUGINS_V3_DIR);
+    let disabled = crate::plugin_kernel::builtins::read_disabled(&plugins_root.join(PLUGINS_YML));
+    scan_plugin_themes_in(&plugins_root, &disabled)
 }
 
 fn parse_themes(text: &str) -> Result<Vec<Value>, String> {
@@ -38,19 +226,30 @@ fn parse_themes(text: &str) -> Result<Vec<Value>, String> {
 }
 
 #[tauri::command]
-pub async fn get_theme_market() -> Result<Vec<Value>, String> {
+pub async fn get_theme_market(app: AppHandle) -> Result<Vec<Value>, String> {
+    let local = plugin_themes(&app);
     let client = download_mirrors::client(concat!("Fuyu/", env!("CARGO_PKG_VERSION")), REQUEST_TIMEOUT)?;
     let downloaded = download_mirrors::first_success(THEMES_URL, |source| {
         let client = client.clone();
         async move { download_mirrors::fetch(&client, &source.url, MAX_THEMES_BYTES).await }
     })
     .await
-    .map(|(bytes, _)| bytes)
-    .map_err(|failed| format!("Could not download {THEMES_URL}: {}", failed.summary()))?;
-    match downloaded {
-        Some(bytes) => parse_themes(&String::from_utf8_lossy(&bytes)),
-        None => Ok(Vec::new()),
+    .map(|(bytes, _)| bytes);
+    let mut remote = match downloaded {
+        Ok(Some(bytes)) => parse_themes(&String::from_utf8_lossy(&bytes))?,
+        Ok(None) => Vec::new(),
+        Err(_) if !local.is_empty() => Vec::new(),
+        Err(failed) => return Err(format!("Could not download {THEMES_URL}: {}", failed.summary())),
+    };
+    let seen: BTreeSet<String> = remote.iter().filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_owned)).collect();
+    for theme in local {
+        if let Some(id) = theme.get("id").and_then(Value::as_str) {
+            if !seen.contains(id) {
+                remote.push(theme);
+            }
+        }
     }
+    Ok(remote)
 }
 
 macro_rules! tauri_commands {
@@ -85,5 +284,33 @@ mod tests {
     fn a_newer_format_is_an_error() {
         assert!(parse_themes(r#"{ "version": 2, "themes": [] }"#).is_err());
         assert!(parse_themes("nope").is_err());
+    }
+
+    #[test]
+    fn scans_enabled_plugin_themes_and_blocks_traversal() {
+        let dir = std::env::temp_dir().join(format!("fuyu-theme-scan-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let pkg = dir.join("packages").join("@acme").join("neon");
+        fs::create_dir_all(pkg.join("themes")).unwrap();
+        fs::write(
+            pkg.join("themes").join("cyber.json"),
+            r##"{ "app": "fuyu", "kind": "theme", "version": 1, "name": "Cyber", "appearance": { "islandBackgroundColor": "#101020" } }"##,
+        )
+        .unwrap();
+        fs::write(
+            pkg.join("package.json"),
+            r#"{ "name": "@acme/neon", "fuyu": { "themes": [
+                { "id": "cyber", "name": "Cyber", "file": "themes/cyber.json" },
+                { "id": "escape", "name": "Escape", "file": "../secret.json" }
+            ] } }"#,
+        )
+        .unwrap();
+        let found = scan_plugin_themes_in(&dir, &BTreeSet::new());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0]["id"], "acme.neon.cyber");
+        assert_eq!(found[0]["plugin"], "@acme/neon");
+        let disabled = BTreeSet::from(["@acme/neon".to_string()]);
+        assert!(scan_plugin_themes_in(&dir, &disabled).is_empty());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

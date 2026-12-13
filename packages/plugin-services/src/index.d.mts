@@ -42,6 +42,7 @@ export * from "./services/search.mjs";
 export * from "./services/systemControl.mjs";
 export * from "./services/systemContext.mjs";
 export * from "./services/secrets.mjs";
+export * from "./services/sound.mjs";
 export * from "./services/textActions.mjs";
 export * from "./services/timers.mjs";
 export * from "./services/todos.mjs";
@@ -92,6 +93,7 @@ export declare const SERVICES: readonly [
   "screenshot.actions/v1",
   "search/v1",
   "secrets/v1",
+  "sound/v1",
   "system-control/v1",
   "system-context/v1",
   "text-actions/v1",

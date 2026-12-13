@@ -1,3 +1,4 @@
+import type { PluginMascotAsset, PluginSoundPackAsset, PluginThemeAsset } from "./assets.mjs";
 import type { PluginBinary, PluginRuntimes } from "./binaries.mjs";
 import type { PluginExtensionPoint } from "./extensions.mjs";
 import type { FileHandler } from "./fileHandlers.mjs";
@@ -148,6 +149,12 @@ export interface AppManifest {
   runtimes?: PluginRuntimes;
   /** Files this plugin can handle: dropped on the island, offered in the system "Open with" list and the "Handle with Fuyu…" context-menu entry (both only after the user turns on system integration). Each handler runs one of `commands` with `args: { files: string[]; source: "drop" | "open-with" | "context-menu" }`. See docs/plugins/file-handlers.md. */
   fileHandlers?: FileHandler[];
+  /** Declarative theme JSON presets contributed by this plugin (no host/client JS required; at most 16). */
+  themes?: PluginThemeAsset[];
+  /** Declarative pixel or vector mascots contributed by this plugin (no host/client JS required; at most 8). */
+  mascots?: PluginMascotAsset[];
+  /** Declarative sound packs contributed by this plugin (no host/client JS required; at most 8). */
+  soundPacks?: PluginSoundPackAsset[];
   [unknown: string]: unknown;
 }
 

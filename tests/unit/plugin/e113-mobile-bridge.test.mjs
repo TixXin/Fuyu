@@ -277,7 +277,15 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
         return { active, agentActive: false, manualActive: false, keepDisplay: false, manualExpiresAt: null, pluginHolders: [], heldByPlugin: active };
       },
     });
-    const appearance = host.ctx.services.provide(appearanceV1, { get: async () => ({ jellyfishStyle: "neon", at: 1 }), report: unused });
+    const appearance = host.ctx.services.provide(appearanceV1, {
+      get: async () => ({ jellyfishStyle: "neon", at: 1 }),
+      current: async () => ({ jellyfishStyle: "neon", at: 1 }),
+      themes: async () => [],
+      report: unused,
+      setMood: unused,
+      clearMood: unused,
+      moods: async () => [],
+    });
     await host.settle();
     assert.ok(await until(() => host.status().find((entry) => entry.id === ID)?.state === "running"));
     const call = (method, params) => host.ctx.clients.call(ID, method, params);

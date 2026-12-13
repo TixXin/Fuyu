@@ -179,6 +179,26 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 `extensions` 里有程序或脚本类的扩展名（`exe`、`bat`、`cmd`、`ps1`、`lnk`、`msi`、`dll`、`sh` 等）。这类文件一被「处理」就可能执行代码，浮屿不让插件登记它们，从清单里删掉。
 
+### `asset-limit`
+
+声明式静态资产条目超过了每插件数量上限：`fuyu.themes` 最多 16 个，`fuyu.mascots` 最多 8 个，`fuyu.soundPacks` 最多 8 个。
+
+### `asset-id`
+
+`fuyu.themes`、`fuyu.mascots` 或 `fuyu.soundPacks` 中的 `id` 格式不合规：需为 1–64 个小写字母、数字、`.` 或 `-`，并以字母或数字开头。
+
+### `asset-size`
+
+声明的静态资产文件为空或超过单文件大小上限（主题 JSON / 矢量吉祥物 SVG ≤ 256 KB，像素吉祥物 `pet.json` ≤ 64 KB，精灵图与音频文件 ≤ 4 MB）。
+
+### `asset-content`
+
+声明的静态资产内容无效或不安全：主题 JSON 须为包含 `appearance` 对象的合法 JSON，像素吉祥物清单须为合法 JSON 对象，矢量吉祥物 SVG 不得包含 `<script>`、`javascript:` 或内联事件处理器（`on*=`）。
+
+### `sound-event`
+
+`fuyu.soundPacks[].events` 包含未知的语义音效事件名。只支持 `start`、`complete`、`error`、`approval`、`question`、`ack`、`compact`、`idle`、`quotaLow`、`quotaReset`、`notify`、`warning`。
+
 ### `command-view-missing`
 
 `fuyu.commands` 里有 `mode: "view"` 的命令，宿主代码却没有 `ctx.commands.view("<命令 id>", …)`（告警）：快速面板里打开它只会显示出错。补上 `ctx.commands.view`，或去掉这条命令的 `mode: "view"`。命令 id 用变量传的时候 `check` 认不出，不报这条。
@@ -345,7 +365,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `non-replaceable`
 
-`fuyu.replaces` 写了不可被第三方替换的安全核心服务（如 `"agents.control/v1"`、`"agents.transcript/v1"`、`"approvals/v1"`、`"pointer-monitor/v1"`、`"system-control/v1"`）。从 `fuyu.replaces` 中移除它。
+`fuyu.replaces` 写了不可被第三方替换的安全核心服务（如 `"agents.control/v1"`、`"agents.transcript/v1"`、`"approvals/v1"`、`"pointer-monitor/v1"`、`"sound/v1"`、`"system-control/v1"` 等）。从 `fuyu.replaces` 中移除它。
 
 ### `approvals-inject`
 
