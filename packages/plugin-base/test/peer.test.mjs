@@ -43,20 +43,32 @@ export function apply(ctx) {
 }
 `;
 
-const HAND = `import { defineService } from "@fuyu/plugin-base/services";
+const HAND = `import { accountsV1, defineService, secretsV1 } from "@fuyu/plugin-base/services";
 const echoV1 = defineService("ann.echo/v1", { methods: { echo: true, pulse: true, interest: true }, events: { pulsed: true } });
-export const inject = ["clients", "secrets"];
+export const inject = ["clients", "tray", "uri"];
 export function apply(ctx) {
-  let secrets = null;
+  let tray = null;
+  let uri = null;
   try {
-    void ctx.secrets;
+    void ctx.tray;
   } catch (error) {
-    secrets = error.code;
+    tray = error.code;
+  }
+  try {
+    void ctx.uri;
+  } catch (error) {
+    uri = error.code;
   }
   const heard = [];
   const echo = ctx.services.get(echoV1);
+  const secrets = ctx.services.get(secretsV1);
+  const accounts = ctx.services.get(accountsV1);
   echo.on("pulsed", (event) => heard.push(event.value));
-  ctx.clients.handle("report", async () => ({ echoed: await echo.echo({ text: "hi" }), secrets, heard }));
+  ctx.clients.handle("report", async () => {
+    const secretsCode = await secrets.list().then(() => "ok", (error) => error.code);
+    const accountsCode = await accounts.status().then(() => "ok", (error) => error.code);
+    return { echoed: await echo.echo({ text: "hi" }), tray, uri, secrets: secretsCode, accounts: accountsCode, heard };
+  });
 }
 `;
 
@@ -167,7 +179,7 @@ test("a plugin installed by hand runs in the restricted host, reaches services a
 
   const restricted = await startRestricted();
   const report = await call("plugin.call", { plugin: "@ann/hand", method: "report" });
-  assert.deepEqual(report, { echoed: { text: "hi", plugin: "@ann/hand" }, secrets: "restricted", heard: [] });
+  assert.deepEqual(report, { echoed: { text: "hi", plugin: "@ann/hand" }, tray: "restricted", uri: "restricted", secrets: "restricted", accounts: "restricted", heard: [] });
   await eventually(
     async () => (await call("service.call", { service: "ann.echo/v1", method: "interest", params: {} }))?.events?.includes("pulsed"),
     "the main host provider to hear the restricted plugin's event subscription",

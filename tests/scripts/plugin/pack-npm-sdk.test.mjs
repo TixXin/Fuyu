@@ -169,6 +169,23 @@ test("packNpmSdk builds standalone fuyu-plugin and create-fuyu-plugin 2.0.0 that
   assert.equal(Object.keys(fuyuPkg.dependencies).includes("eslint"), false, "eslint stays the plugin project's own devDependency");
   assert.ok(existsSync(join(packed.createDir, "LICENSE")));
   assert.ok(existsSync(join(packed.createDir, "README.md")));
+  const sourceCreatePkg = JSON.parse(readFileSync(join(REPO_ROOT, "packages", "create-plugin", "package.json"), "utf8"));
+  const expectedTemplates = sourceCreatePkg.files.filter((entry) => entry === "template" || entry.startsWith("template-"));
+  assert.deepEqual(
+    [...expectedTemplates].sort(),
+    ["template", "template-clipboard-action", "template-command", "template-desktop-widget", "template-search-source"],
+  );
+  for (const dir of expectedTemplates) {
+    assert.ok(createPkg.files.includes(dir), `create-fuyu-plugin package.json files missing ${dir}`);
+    assert.ok(existsSync(join(packed.createDir, dir)), `packed create-fuyu-plugin missing ${dir}`);
+  }
+  const { TEMPLATES, scaffold } = await import(pathToFileURL(join(packed.createDir, "dist", "index.mjs")).href);
+  for (const template of TEMPLATES) {
+    const out = join(scratch, "templates", template);
+    scaffold({ dir: out, owner: "someone", name: `demo-${template}`, template, standalone: true });
+    assert.ok(existsSync(join(out, "package.json")), `${template} scaffold wrote package.json`);
+    assert.ok(existsSync(join(out, "src")), `${template} scaffold wrote src/`);
+  }
 
   const externalWorkspace = join(scratch, "external-author");
   mkdirSync(externalWorkspace, { recursive: true });

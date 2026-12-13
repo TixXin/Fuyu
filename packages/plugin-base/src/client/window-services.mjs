@@ -241,7 +241,9 @@ export function createWindowServices({ remote = null, owner: defaultOwner = "bui
         .sort((a, b) => a.name.localeCompare(b.name));
     },
 
-    has: (name) => current(name) !== null,
+    has: (name) =>
+      current(name) !== null ||
+      (typeof host?.has === "function" ? host.has(name) : typeof host?.list === "function" && host.list().some((entry) => entry?.name === name)),
 
     owned(owner) {
       let services = 0;

@@ -239,7 +239,12 @@ function fuyuPluginManifest(version) {
   };
 }
 
-function createFuyuPluginManifest(version) {
+function createPluginTemplates() {
+  const pkg = JSON.parse(readFileSync(join(ROOT, "packages", "create-plugin", "package.json"), "utf8"));
+  return (Array.isArray(pkg.files) ? pkg.files : []).filter((entry) => entry === "template" || entry.startsWith("template-"));
+}
+
+function createFuyuPluginManifest(version, templates) {
   return {
     name: "create-fuyu-plugin",
     version,
@@ -252,7 +257,7 @@ function createFuyuPluginManifest(version) {
     engines: { node: ">=22.15" },
     bin: { "create-fuyu-plugin": "bin/create-fuyu-plugin.mjs" },
     exports: { ".": { default: "./dist/index.mjs" }, "./package.json": "./package.json" },
-    files: ["bin", "dist", "template", "template-desktop-widget", "README.md", "LICENSE"],
+    files: ["bin", "dist", ...templates, "README.md", "LICENSE"],
   };
 }
 
@@ -334,11 +339,13 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
   verifyRuntimeUrls(join(fuyuDir, "dist"));
   buildTypes(join(fuyuDir, "types"));
 
-  writeText(join(createDir, "package.json"), `${JSON.stringify(createFuyuPluginManifest(version), null, 2)}\n`);
+  const createTemplates = createPluginTemplates();
+  writeText(join(createDir, "package.json"), `${JSON.stringify(createFuyuPluginManifest(version, createTemplates), null, 2)}\n`);
   writeText(join(createDir, "LICENSE"), MIT_LICENSE);
   writeText(join(createDir, "README.md"), CREATE_FUYU_PLUGIN_README);
-  cpSync(join(ROOT, "packages", "create-plugin", "template"), join(createDir, "template"), { recursive: true });
-  cpSync(join(ROOT, "packages", "create-plugin", "template-desktop-widget"), join(createDir, "template-desktop-widget"), { recursive: true });
+  for (const template of createTemplates) {
+    cpSync(join(ROOT, "packages", "create-plugin", template), join(createDir, template), { recursive: true });
+  }
 
   const createBin = join(createDir, "bin", "create-fuyu-plugin.mjs");
   writeText(

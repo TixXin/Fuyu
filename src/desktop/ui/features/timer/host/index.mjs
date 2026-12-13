@@ -1,12 +1,19 @@
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { MOBILE_GATEWAY_PLUGIN, timersV1 } from "@fuyu/plugin-services";
+import { MOBILE_GATEWAY_PLUGIN, remindersV1, timersV1 } from "@fuyu/plugin-services";
+import { readReminder } from "../reminderParams.ts";
 import { nextDueIn } from "../timers.ts";
 import { DATA_FILE, readTimers, writeTimers } from "./dataFile.mjs";
-import { adoptTimers, changeTimer, dismissRung, removeTimer, ringDue, startTimer } from "./rules.mjs";
+import { adoptTimers, changeTimer, dismissRung, removeTimer, ringDue, startTimer, timersError } from "./rules.mjs";
 
 export const name = "timer";
+export const inject = { island: { required: false } };
 export const RECHECK_MS = 60_000;
+
+function islandOf(ctx) {
+  const island = ctx.island;
+  return island && typeof island.notify === "function" ? island : null;
+}
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
@@ -104,6 +111,25 @@ export function apply(ctx) {
       const next = adoptTimers(timers, params, now, caller?.plugin);
       if (next.added > 0) commit(next.timers, now, next.due);
       return { timers, added: next.added, at: now };
+    },
+  });
+
+  ctx.services.provide(remindersV1, {
+    push: async (params, caller) => {
+      const reminder = readReminder(params);
+      if (!reminder) throw timersError("bad-params", "reminders/v1 push needs an id, a source, a known icon and a title");
+      const island = islandOf(ctx);
+      if (!island) return { shown: false };
+      const source = reminder.source.trim();
+      const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : source || name;
+      const shown = await island.notify({
+        source: source || pluginId,
+        pluginId,
+        title: reminder.title,
+        body: reminder.detail ?? "",
+        ...(reminder.snoozable ? { actions: ["snooze"] } : {}),
+      });
+      return { shown: shown === true };
     },
   });
 

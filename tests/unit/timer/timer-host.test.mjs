@@ -90,7 +90,10 @@ test("the timer plugin provides timers/v1 and rings a countdown when it is due",
   const host = await open(dir);
   assert.equal(timerStatus(host).state, "running");
   assert.equal(timerStatus(host).kind, "builtin");
-  assert.deepEqual(host.services().filter((service) => service.plugin === "timer").map((service) => [service.name, service.plugin]), [["timers/v1", "timer"]]);
+  assert.deepEqual(
+    host.services().filter((service) => service.plugin === "timer").map((service) => [service.name, service.plugin]),
+    [["reminders/v1", "timer"], ["timers/v1", "timer"]],
+  );
   const win = window(host);
   const { timer } = await win.call("start", { kind: "countdown", durationMs: 1000 });
   assert.equal(timer.kind, "countdown");
@@ -152,7 +155,7 @@ test("when the plugin stops it leaves no timers, listeners or open files", async
   await win.call("start", { kind: "countdown", durationMs: 30 * MINUTE });
   await win.call("start", { kind: "stopwatch" });
   assert.equal(timerStatus(host).usage.timers, 1);
-  assert.equal(timerStatus(host).usage.services, 1);
+  assert.equal(timerStatus(host).usage.services, 2);
   assert.equal(serviceHooks(host), 1);
   const entry = timerEntry(host);
   await entry.update({ disabled: true });

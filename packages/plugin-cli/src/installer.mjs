@@ -168,6 +168,7 @@ export function stagePackage(zipBuffer, options = {}) {
     confirmation: inspected.confirmation,
     official: inspected.source === "market" && options.official === true,
     disabled: options.disabled === true,
+    ...(typeof options.trusted === "boolean" ? { trusted: options.trusted } : {}),
     target,
     dir,
   };
@@ -183,7 +184,7 @@ export function commitStaged(dir, staged, { configFile = "plugins.yml" } = {}) {
     writeConfig: (item) => writeInstalledToYml(ymlFile, {
       id: item.id,
       source: item.source,
-      trusted: item.trusted === true,
+      trusted: typeof item.trusted === "boolean" ? item.trusted : undefined,
       official: item.official === true,
       disabled: item.disabled,
       replaces: item.confirmation.replaces,
