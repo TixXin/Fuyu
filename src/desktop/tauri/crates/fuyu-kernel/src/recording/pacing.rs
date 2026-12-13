@@ -1,8 +1,8 @@
-pub(crate) const TICKS_PER_SECOND: i64 = 10_000_000;
+pub const TICKS_PER_SECOND: i64 = 10_000_000;
 const STALL_INTERVALS: i64 = 3;
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Step<T> {
+pub enum Step<T> {
     Write(T, i64),
     Repeat(T, i64),
     Wait(Option<i64>),
@@ -14,7 +14,7 @@ struct Shown<T> {
     repeats: i64,
 }
 
-pub(crate) struct Pacer<T> {
+pub struct Pacer<T> {
     interval: i64,
     origin: Option<i64>,
     shown: Option<Shown<T>>,
@@ -24,7 +24,7 @@ pub(crate) struct Pacer<T> {
 }
 
 impl<T: Clone> Pacer<T> {
-    pub(crate) fn new(fps: u32) -> Self {
+    pub fn new(fps: u32) -> Self {
         Self {
             interval: TICKS_PER_SECOND / i64::from(fps.max(1)),
             origin: None,
@@ -35,11 +35,11 @@ impl<T: Clone> Pacer<T> {
         }
     }
 
-    pub(crate) fn interval(&self) -> i64 {
+    pub fn interval(&self) -> i64 {
         self.interval
     }
 
-    pub(crate) fn timeline(&self, at: i64) -> Option<i64> {
+    pub fn timeline(&self, at: i64) -> Option<i64> {
         if self.paused_at.is_some() {
             return None;
         }
@@ -54,7 +54,7 @@ impl<T: Clone> Pacer<T> {
         self.shown.as_ref().map(|shown| shown.stamp + shown.repeats * self.interval)
     }
 
-    pub(crate) fn push(&mut self, frame: T, captured: i64) {
+    pub fn push(&mut self, frame: T, captured: i64) {
         if self.paused_at.is_some() {
             return;
         }
@@ -62,14 +62,14 @@ impl<T: Clone> Pacer<T> {
         self.pending = Some((frame, captured - origin - self.paused_total));
     }
 
-    pub(crate) fn pause(&mut self, now: i64) {
+    pub fn pause(&mut self, now: i64) {
         if self.paused_at.is_none() {
             self.paused_at = Some(now);
             self.pending = None;
         }
     }
 
-    pub(crate) fn resume(&mut self, now: i64) {
+    pub fn resume(&mut self, now: i64) {
         if let Some(at) = self.paused_at.take() {
             self.paused_total += (now - at).max(0);
         }
@@ -80,7 +80,7 @@ impl<T: Clone> Pacer<T> {
         Step::Write(frame, stamp)
     }
 
-    pub(crate) fn next(&mut self, now: i64) -> Step<T> {
+    pub fn next(&mut self, now: i64) -> Step<T> {
         if self.paused_at.is_some() {
             return Step::Wait(None);
         }
@@ -111,14 +111,14 @@ impl<T: Clone> Pacer<T> {
         Step::Repeat(shown.frame.clone(), shown.stamp + shown.repeats * interval)
     }
 
-    pub(crate) fn finish(&mut self) -> Option<(T, i64)> {
+    pub fn finish(&mut self) -> Option<(T, i64)> {
         let (frame, stamp) = self.pending.take()?;
         let stamp = self.last_out().map_or(stamp, |last| stamp.max(last + 1));
         self.shown = Some(Shown { frame: frame.clone(), stamp, repeats: 0 });
         Some((frame, stamp))
     }
 
-    pub(crate) fn duration(&self) -> i64 {
+    pub fn duration(&self) -> i64 {
         self.last_out().map_or(0, |last| last + self.interval)
     }
 }

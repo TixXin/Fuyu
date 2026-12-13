@@ -4,22 +4,11 @@ mod control;
 mod delivery;
 #[cfg_attr(target_os = "macos", path = "exclusion_macos.rs")]
 mod exclusion;
-mod format;
 mod gif;
-mod mixer;
-#[cfg_attr(not(windows), allow(dead_code))]
-mod pacing;
 #[cfg_attr(target_os = "macos", path = "session_macos.rs")]
 mod session;
-mod state;
-#[cfg(any(target_os = "macos", test))]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-mod stereo;
 #[cfg(test)]
 mod tests;
-#[cfg(any(target_os = "macos", test))]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-mod timeline;
 #[cfg_attr(target_os = "macos", path = "trim_macos.rs")]
 mod trim;
 
@@ -29,6 +18,12 @@ use tauri::{ipc::Response, AppHandle};
 
 use crate::user_error::UserError;
 pub(crate) use control::{apply_to_window, begin, hides_own_windows, is_busy, records_own_windows, stop_in_background, Request};
+use fuyu_kernel::recording::{format, mixer, state};
+#[cfg(any(windows, test))]
+use fuyu_kernel::recording::pacing;
+#[cfg(target_os = "macos")]
+use fuyu_kernel::recording::{stereo, timeline};
+
 use delivery::{ExportRequest, ExportResult};
 use session::Summary;
 use state::State;

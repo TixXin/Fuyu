@@ -2,19 +2,19 @@ use std::collections::VecDeque;
 
 use super::pacing::TICKS_PER_SECOND;
 
-pub(crate) const RATE: i64 = 48_000;
-pub(crate) const CHANNELS: usize = 2;
+pub const RATE: i64 = 48_000;
+pub const CHANNELS: usize = 2;
 const JITTER: i64 = RATE / 500;
 const LAG: i64 = RATE / 5;
 const CHUNK: i64 = RATE / 100;
 
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn frames_at(ticks: i64) -> i64 {
+pub fn frames_at(ticks: i64) -> i64 {
     (i128::from(ticks) * i128::from(RATE) / i128::from(TICKS_PER_SECOND)) as i64
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn ticks_at(frames: i64) -> i64 {
+pub fn ticks_at(frames: i64) -> i64 {
     (i128::from(frames) * i128::from(TICKS_PER_SECOND) / i128::from(RATE)) as i64
 }
 
@@ -25,21 +25,21 @@ struct Track {
     end: Option<i64>,
 }
 
-pub(crate) struct Mixer {
+pub struct Mixer {
     tracks: Vec<Track>,
     written: i64,
 }
 
 impl Mixer {
-    pub(crate) fn new(tracks: usize) -> Self {
+    pub fn new(tracks: usize) -> Self {
         Self { tracks: (0..tracks).map(|_| Track::default()).collect(), written: 0 }
     }
 
-    pub(crate) fn written(&self) -> i64 {
+    pub fn written(&self) -> i64 {
         self.written
     }
 
-    pub(crate) fn push(&mut self, track: usize, at: i64, data: &[f32]) {
+    pub fn push(&mut self, track: usize, at: i64, data: &[f32]) {
         let written = self.written;
         let Some(track) = self.tracks.get_mut(track) else {
             return;
@@ -70,13 +70,13 @@ impl Mixer {
         track.end = Some(at + frames - skip);
     }
 
-    pub(crate) fn ready(&self, clock: i64) -> Option<i64> {
+    pub fn ready(&self, clock: i64) -> Option<i64> {
         let floor = clock - LAG;
         let until = self.tracks.iter().filter_map(|track| track.end).filter(|&end| end > floor).min().unwrap_or(floor).min(clock);
         (until - self.written >= CHUNK).then_some(until)
     }
 
-    pub(crate) fn take(&mut self, until: i64) -> Vec<f32> {
+    pub fn take(&mut self, until: i64) -> Vec<f32> {
         let count = (until - self.written).max(0) as usize;
         let mut out = vec![0.0f32; count * CHANNELS];
         for track in &mut self.tracks {

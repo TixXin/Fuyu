@@ -1,6 +1,6 @@
 use super::mixer::{CHANNELS, RATE};
 
-pub(crate) fn to_stereo(samples: &[f32], channels: usize, rate: f64) -> Vec<f32> {
+pub fn to_stereo(samples: &[f32], channels: usize, rate: f64) -> Vec<f32> {
     if channels == 0 || !rate.is_finite() || rate <= 0.0 {
         return Vec::new();
     }

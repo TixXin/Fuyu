@@ -1,5 +1,5 @@
 #[derive(Debug, Default)]
-pub(crate) struct Timeline {
+pub struct Timeline {
     start: Option<i64>,
     last: Option<i64>,
     paused_at: Option<i64>,
@@ -8,13 +8,13 @@ pub(crate) struct Timeline {
 }
 
 impl Timeline {
-    pub(crate) fn pause(&mut self, now: i64) {
+    pub fn pause(&mut self, now: i64) {
         if self.paused_at.is_none() {
             self.paused_at = Some(now);
         }
     }
 
-    pub(crate) fn resume(&mut self, now: i64) {
+    pub fn resume(&mut self, now: i64) {
         if let Some(at) = self.paused_at.take() {
             if self.start.is_some() {
                 self.shift += (now - at).max(0);
@@ -27,7 +27,7 @@ impl Timeline {
         self.paused_at.is_none_or(|at| stamp < at) && stamp >= self.skip_before
     }
 
-    pub(crate) fn video(&mut self, stamp: i64) -> Option<i64> {
+    pub fn video(&mut self, stamp: i64) -> Option<i64> {
         if !self.open(stamp) || self.last.is_some_and(|last| stamp <= last) {
             return None;
         }
@@ -36,16 +36,16 @@ impl Timeline {
         Some(self.shift)
     }
 
-    pub(crate) fn audio(&self, stamp: i64) -> Option<i64> {
+    pub fn audio(&self, stamp: i64) -> Option<i64> {
         let start = self.start?;
         (self.open(stamp) && stamp >= start).then_some(self.shift)
     }
 
-    pub(crate) fn start(&self) -> Option<i64> {
+    pub fn start(&self) -> Option<i64> {
         self.start
     }
 
-    pub(crate) fn duration(&self, now: i64) -> i64 {
+    pub fn duration(&self, now: i64) -> i64 {
         let Some(start) = self.start else {
             return 0;
         };

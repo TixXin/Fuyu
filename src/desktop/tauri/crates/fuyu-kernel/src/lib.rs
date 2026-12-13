@@ -26,6 +26,7 @@ pub mod messages;
 pub mod pets;
 pub mod phone_push;
 pub mod platform_support;
+pub mod recording;
 pub mod reminders;
 pub mod reset_feed;
 pub mod runtime;
