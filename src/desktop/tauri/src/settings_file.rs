@@ -119,17 +119,19 @@ pub(crate) fn switches_changed(app: &AppHandle) {
     }
 }
 
+fn unreadable() -> String {
+    format!("{FILE_NAME} is missing or damaged; the page has not made it again yet.")
+}
+
 pub(crate) fn read_key_in(home: &Path, key: &str) -> Result<Option<String>, String> {
     let _writing = lock();
-    let Some(keys) = store::current_keys(home)? else {
-        return Ok(None);
-    };
+    let keys = store::current_keys(home)?.ok_or_else(unreadable)?;
     Ok(keys.get(key).and_then(Value::as_str).map(str::to_owned))
 }
 
 pub(crate) fn write_key_in(home: &Path, app: Option<&AppHandle>, key: &str, before: Option<String>, after: Option<String>) -> Result<Option<String>, String> {
     let writing = lock();
-    let previous = store::current_keys(home)?.and_then(|keys| keys.get(key).cloned());
+    let previous = store::current_keys(home)?.ok_or_else(unreadable)?.get(key).cloned();
     let changes = [SettingChange { key: key.to_owned(), before, after }];
     let Commit { saved, written } = store::commit(home, &changes, false, crate::plugin_kernel::builtins::switches_for_settings().as_ref())?;
     let committed = saved.keys.as_ref().and_then(|keys| keys.get(key).cloned());
@@ -187,9 +189,7 @@ fn require_mirror_key(key: &str) -> Result<&str, ServeError> {
 #[host_service("settings.readKey")]
 fn host_read_key(key: String) -> Result<HostSettingValue, ServeError> {
     let key = require_mirror_key(&key)?;
-    let Some(home) = crate::home_dir::current() else {
-        return Ok(HostSettingValue { value: None });
-    };
+    let home = crate::home_dir::current().ok_or_else(|| ServeError::new("failed", "The data folder is not known yet."))?;
     let value = read_key_in(home, key).map_err(|message| ServeError::new("failed", message))?;
     Ok(HostSettingValue { value })
 }
@@ -197,9 +197,7 @@ fn host_read_key(key: String) -> Result<HostSettingValue, ServeError> {
 #[host_service("settings.writeKey")]
 fn host_write_key(key: String, before: Option<String>, after: Option<String>) -> Result<HostSettingValue, ServeError> {
     let key = require_mirror_key(&key)?;
-    let Some(home) = crate::home_dir::current() else {
-        return Ok(HostSettingValue { value: None });
-    };
+    let home = crate::home_dir::current().ok_or_else(|| ServeError::new("failed", "The data folder is not known yet."))?;
     let value = write_key_in(home, crate::kernel::shell::app_handle(), key, before, after)
         .map_err(|message| ServeError::new("failed", message))?;
     Ok(HostSettingValue { value })

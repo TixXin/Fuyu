@@ -204,6 +204,9 @@ export function startRosterMirror(ctx, market, pluginConfig) {
       if (!isPlainObject(response) || !Object.prototype.hasOwnProperty.call(response, "value")) {
         throw new Error("settings.writeKey unavailable");
       }
+      if (after !== null && typeof response.value !== "string") {
+        throw new Error("settings.writeKey did not save");
+      }
       return response.value ?? null;
     },
     installed: async () => (await market.catalog()).installed ?? [],

@@ -167,9 +167,11 @@ export function apply(ctx) {
   });
   ctx.effect(() => () => scheduler.stop(), "actions.schedules");
 
+  let unreadable = null;
   const loaded = (async () => {
     const read = await store.readAll().catch((error) => {
       logger.warn(`could not read ${store.dir}: ${error?.message ?? error}`);
+      unreadable = error;
       return { actions: [], broken: [] };
     });
     broken = read.broken;
@@ -329,6 +331,7 @@ export function apply(ctx) {
   const mirror = startActionsMirror(ctx, {
     list: async () => {
       await loaded;
+      if (unreadable) throw unreadable;
       return {
         docs: [...records.values()].map((record) => record.doc),
         unknown: new Set(broken.map((item) => item.id).filter((id) => typeof id === "string")),

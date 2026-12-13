@@ -137,7 +137,7 @@ fn write(home: &Path, mut file: Map<String, Value>, keys: Map<String, Value>, st
         return Err("The settings are too large to save.".into());
     }
     original::keep_file(home).map_err(|error| format!("Could not keep a copy of the settings from before the upgrade: {error}"))?;
-    stamp()?;
     crate::fs_write::replace_file(&home.join(FILE_NAME), text.as_bytes()).map_err(|error| error.to_string())?;
+    stamp()?;
     Ok(text)
 }

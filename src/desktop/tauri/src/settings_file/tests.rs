@@ -248,3 +248,28 @@ fn host_mirror_key_helpers_enforce_whitelist_and_round_trip_values() {
     assert_eq!(saved.as_deref(), Some(payload.as_str()));
     assert_eq!(super::read_key_in(&home, "fuyu-market-plugins").unwrap().as_deref(), Some(payload.as_str()));
 }
+
+#[test]
+fn the_host_mirrors_hear_an_error_not_an_empty_list_while_the_file_is_missing_or_damaged() {
+    let home = temp("host-mirror-unreadable");
+    let payload = r#"[{"id":"local/a","doc":{"id":"local/a"}}]"#.to_string();
+    assert!(super::read_key_in(&home, "fuyu-actions").is_err());
+    assert!(super::write_key_in(&home, None, "fuyu-actions", None, Some(payload.clone())).is_err());
+    fs::write(home.join(FILE_NAME), "{ broken").unwrap();
+    assert!(super::read_key_in(&home, "fuyu-actions").is_err());
+    assert!(super::write_key_in(&home, None, "fuyu-actions", None, Some(payload)).is_err());
+    assert_eq!(fs::read_to_string(home.join(FILE_NAME)).unwrap(), "{ broken");
+}
+
+#[test]
+fn a_synced_change_that_could_not_be_written_is_not_stamped_as_stored() {
+    let home = temp("sync-write-fails");
+    saved_by_the_old_version(&home, &json!({ "fuyu-locale": "en" }));
+    let expected = store::current_keys(&home).unwrap().unwrap();
+    let mut synced = expected.clone();
+    synced.insert("fuyu-locale".into(), json!("zh-CN"));
+    fs::create_dir_all(home.join(format!("{FILE_NAME}.tmp")).join("in-the-way")).unwrap();
+    assert!(store::store(&home, &expected, synced, &SettingsMeta::default()).is_err());
+    assert_eq!(store::current_keys(&home).unwrap().unwrap(), expected);
+    assert!(!home.join(settings_meta::FILE_NAME).exists());
+}

@@ -189,6 +189,9 @@ export function startStorageMirror(ctx, pluginStorage) {
       if (!isObject(response) || !Object.prototype.hasOwnProperty.call(response, "value")) {
         throw new Error("settings.writeKey unavailable");
       }
+      if (after !== null && typeof response.value !== "string") {
+        throw new Error("settings.writeKey did not save");
+      }
       return response.value ?? null;
     },
     list: async () => (await pluginStorage.list())?.items ?? [],

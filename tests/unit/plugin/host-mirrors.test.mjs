@@ -7,7 +7,9 @@ import { reconcileMirror as tsReconcileActions } from "../../../src/desktop/ui/f
 import {
   ACTIONS_KEY,
   createHostActionsMirror,
+  fingerprint as actionPrint,
   reconcileMirror as hostReconcileActions,
+  startActionsMirror,
 } from "../../../src/desktop/ui/features/actions/host/mirror.mjs";
 import { apply as applyThemeMarket } from "../../../src/desktop/ui/features/theme-market/host/index.mjs";
 import {
@@ -23,6 +25,8 @@ import {
   STORAGE_MIRROR_KEY,
   createHostStorageMirror,
   reconcileStorage as hostReconcileStorage,
+  startStorageMirror,
+  storagePrint,
 } from "../../../src/desktop/ui/features/updater/host/storageMirror.mjs";
 import { reconcileRoster as tsReconcileRoster } from "../../../src/desktop/ui/lib/plugin-roster/roster.ts";
 import { reconcileStorage as tsReconcileStorage } from "../../../src/desktop/ui/lib/plugin-storage/mirror.ts";
@@ -233,6 +237,81 @@ test("theme-market host pulls appearance from kernel settings without the island
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(provided.current().resolvedTheme, "dark");
     assert.equal(emitted.length, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("host mirrors keep local actions and newer plugin data when settings.json is unreadable or a write does not commit", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fuyu-mirror-guard-"));
+  try {
+    const doc = { format: 1, id: "local/a", title: "Keep", steps: [{ type: "copy", text: "Keep" }] };
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(join(dir, "mirror-local.json"), JSON.stringify({ seen: { [doc.id]: actionPrint(doc) } }));
+    writeFileSync(join(dir, "storage-local.json"), JSON.stringify({ seen: { "@ann/notes": storagePrint({ theme: "old" }) } }));
+
+    const removed = [];
+    const actionsMirror = startActionsMirror(
+      {
+        dataDir: dir,
+        effect: () => undefined,
+        rust: {
+          call: async () => {
+            throw new Error("settings.json is missing or damaged");
+          },
+          on: () => () => undefined,
+        },
+      },
+      {
+        list: async () => ({ docs: [doc], unknown: new Set() }),
+        save: async () => undefined,
+        remove: async (id) => {
+          removed.push(id);
+        },
+      },
+    );
+    actionsMirror.trigger();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(removed, [], "an unreadable settings.json must not look like an empty synced action list");
+    actionsMirror.stop();
+
+    let stored = null;
+    let writeCommitted = null;
+    let hostItems = [{ id: "@ann/notes", values: { theme: "new" } }];
+    const replaced = [];
+    let onSettings = null;
+    const stopStorage = startStorageMirror(
+      {
+        dataDir: dir,
+        effect: () => undefined,
+        rust: {
+          call: async (method) => {
+            if (method === "settings.readKey") return { value: stored };
+            if (method === "settings.writeKey") return { value: writeCommitted };
+            throw new Error(`unexpected ${method}`);
+          },
+          on: (event, fn) => {
+            if (event === "settings.changed") onSettings = fn;
+            return () => undefined;
+          },
+        },
+      },
+      {
+        list: async () => ({ items: hostItems }),
+        replace: async (item) => {
+          replaced.push(item);
+          hostItems = [item];
+        },
+        on: () => () => undefined,
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    stored = JSON.stringify([{ id: "@ann/notes", values: { theme: "old" } }]);
+    writeCommitted = stored;
+    onSettings?.({ keys: [STORAGE_MIRROR_KEY] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(replaced, [], "a write that did not commit must not advance seen and let stale mirror data overwrite newer local storage");
+    stopStorage();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
