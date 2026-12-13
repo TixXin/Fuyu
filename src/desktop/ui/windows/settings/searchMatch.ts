@@ -7,7 +7,7 @@ const QUESTION_TAIL = /(?:在哪里|在哪|怎么办|怎么弄|怎么设置|吗|
 const ALIASES: readonly { says: readonly string[]; means: readonly string[] }[] = [
   { says: ["夜间模式", "夜间", "黑夜模式", "暗黑模式", "暗色模式", "暗色", "黑色模式", "日间模式", "白天模式"], means: ["深色", "浅色"] },
   { says: ["换肤", "皮肤", "换主题", "换颜色", "改颜色"], means: ["主题", "配色"] },
-  { says: ["关闭通知", "关通知", "关掉通知", "关闭提醒", "关掉提醒", "不要提醒", "别提醒", "静音", "太吵", "不要弹出", "不要弹", "别弹", "老是弹出来", "老弹", "弹窗太多", "不想收到通知", "不想收通知"], means: ["勿扰", "免打扰", "通知中心", "提示音"] },
+  { says: ["关闭通知", "关通知", "关掉通知", "关闭提醒", "关掉提醒", "不要提醒", "别提醒", "静音", "太吵", "不要弹出", "不要弹", "别弹", "老是弹出来", "老弹", "弹窗太多", "不想收到通知", "不想收通知", "免打扰", "勿扰", "安静"], means: ["暂停提醒", "勿扰", "免打扰", "通知中心", "提示音"] },
   { says: ["客服", "联系客服", "人工", "求助", "联系我们"], means: ["交流群", "反馈"] },
   { says: ["开机启动", "开机自启", "自启动", "自动启动", "开机"], means: ["登录时打开", "开机自启"] },
   { says: ["岛太大", "岛太小", "太大了", "太小了", "太大", "太小", "变大", "变小", "放大", "缩小"], means: ["缩放", "大小", "尺寸"] },
@@ -27,7 +27,7 @@ const ALIASES: readonly { says: readonly string[]; means: readonly string[] }[] 
   { says: ["换电脑", "搬家", "迁移"], means: ["备份", "恢复", "同步"] },
   { says: ["截屏", "屏幕截图"], means: ["截图"] },
   { says: ["night mode", "night", "dark mode", "darkmode"], means: ["dark"] },
-  { says: ["mute", "silence", "turn off notifications", "disable notifications"], means: ["do not disturb", "notifications"] },
+  { says: ["mute", "silence", "turn off notifications", "disable notifications", "do not disturb", "dnd"], means: ["pause alerts", "do not disturb", "notifications"] },
   { says: ["support", "contact"], means: ["feedback", "community"] },
 ].map(({ says, means }) => ({ says: says.map(normalizeSearchText), means: means.map(normalizeSearchText) }));
 

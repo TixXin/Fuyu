@@ -15,22 +15,20 @@ export type SettingsCategoriesText = {
   collapse: (group: string) => string;
   backTo: (page: string) => string;
   keywords: Record<
-    | "overview" | "changed" | "general" | "generalData" | "generalSync" | "generalApi" | "musicLyrics" | "musicLyricsStyle" | "clipboardHistory" | "clipboardSnippets" | "screenshotRecord" | "behavior" | "behaviorTuck" | "behaviorPower" | "noticeCenter" | "behaviorAlerts" | "timerAlerts" | "shortcutsIsland" | "shortcutsReference" | "aiServices" | "appearance" | "islandLayout" | "islandPanel" | "islandDisplay" | "sideDocks" | "theme" | "themeStyle" | "shortcuts" | "todos" | "todosReminders" | "todosArchive" | "calendar" | "music" | "translation" | "clipboard"
-    | "shelf" | "screenshot" | "messages" | "messagesIm" | "agents" | "agentAppearance" | "agentSessions" | "agentRings" | "agentRemote" | "agentAlerts" | "sounds" | "agentPush" | "agentApprovals" | "agentConnect" | "agentNoticeLook" | "calendarAlerts" | "voiceInput"
+    | "overview" | "changed" | "general" | "generalNetwork" | "generalData" | "generalSync" | "generalApi" | "musicLyrics" | "musicLyricsStyle" | "clipboardHistory" | "clipboardSnippets" | "screenshotRecord" | "behavior" | "behaviorMotion" | "behaviorTuck" | "behaviorPower" | "noticeCenter" | "behaviorAlerts" | "timerAlerts" | "shortcutsIsland" | "shortcutsReference" | "aiServices" | "appearance" | "islandLayout" | "islandPanel" | "islandDisplay" | "sideDocks" | "theme" | "themeStyle" | "shortcuts" | "todos" | "todosReminders" | "todosArchive" | "calendar" | "music" | "translation" | "clipboard"
+    | "shelf" | "screenshot" | "messages" | "messagesIm" | "agents" | "agentAppearance" | "agentSessions" | "agentRings" | "agentRemote" | "agentAlerts" | "sounds" | "agentPush" | "agentApprovals" | "agentConnect" | "agentNoticeLook" | "calendarAlerts" | "voiceInput" | "timer"
     | "pluginsV3" | "pluginSettings" | "pluginMarket" | "actions" | "pluginDiagnostics" | "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp",
     string
   >;
   entries: Record<"general" | "islandLayout" | "noticeCenter" | "shortcuts" | "todos" | "music" | "clipboard" | "screenshot" | "translation" | "agents" | "pluginsV3" | "about", string>;
   tabs: Record<
-    | "general" | "generalData" | "generalSync" | "generalApi" | "theme" | "themeStyle" | "islandLayout" | "islandPanel" | "appearance" | "islandDisplay" | "behavior" | "behaviorTuck" | "behaviorPower" | "sideDocks"
+    | "general" | "generalNetwork" | "generalData" | "generalSync" | "generalApi" | "theme" | "themeStyle" | "islandLayout" | "islandPanel" | "appearance" | "islandDisplay" | "behavior" | "behaviorMotion" | "behaviorTuck" | "behaviorPower" | "sideDocks"
     | "noticeCenter" | "agentNoticeLook" | "sounds" | "agentPush" | "shortcuts" | "shortcutsIsland" | "shortcutsReference" | "todos" | "todosArchive" | "music" | "musicLyrics" | "musicLyricsStyle" | "clipboard" | "clipboardHistory" | "clipboardSnippets"
     | "screenshot" | "screenshotRecord" | "translation" | "voiceInput" | "agents" | "agentConnect" | "agentApprovals" | "agentAppearance" | "agentSessions" | "agentRings" | "agentRemote"
     | "pluginsV3" | "pluginSettings" | "pluginMarket" | "actions" | "pluginDiagnostics" | "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp",
     string
   >;
-  sections: Record<"theme" | "islandLayout" | "appearance" | "behavior" | "messagesIm" | "agents" | "agentAppearance", string>;
-  parts: Record<"messagesIm" | "messages", string>;
-  timerFeature: string;
+  sections: Record<"theme" | "islandLayout" | "appearance" | "behavior" | "agents" | "agentAppearance", string>;
   groups: {
     basics: string;
     features: string;
@@ -40,15 +38,18 @@ export type SettingsCategoriesText = {
   overview: string;
   changed: string;
   general: string;
+  generalNetwork: string;
   generalData: string;
   generalSync: string;
   generalApi: string;
   behavior: string;
+  behaviorMotion: string;
   behaviorTuck: string;
   behaviorPower: string;
   noticeCenter: string;
   behaviorAlerts: string;
   timerAlerts: string;
+  timer: string;
   shortcutsIsland: string;
   shortcutsReference: string;
   aiServices: string;
@@ -121,15 +122,18 @@ export const zhCN: SettingsCategoriesText = {
     overview: "概览 开始 新手 入门 常用 功能 开启 关闭 启用",
     changed: "改过 修改过 恢复默认 默认值 重置 还原 初始",
     general: "开机 自启 登录 语言 托盘 菜单栏 权限",
+    generalNetwork: "网络 代理 proxy VPN 梯子 端口 GitHub 加速 镜像 站点 测速 下载慢 连不上",
     generalData: "数据 文件夹 备份 恢复 导出 导入 迁移",
     generalSync: "跨设备 同步 云盘 网盘 OneDrive iCloud 坚果云 Syncthing NAS 设备 合并 同步通道 同步文件夹 WebDAV 端到端加密 同步内容 换电脑",
     generalApi: "本机接口 本地接口 Local API 令牌 端口 HTTP 脚本 开发者 curl",
-    behavior: "行为 展开 悬停 收起 动画 切换页面",
+    behavior: "行为 展开 悬停 收起 滚轮 切换页面",
+    behaviorMotion: "动画 动效 开合 回弹 速度 换页 切换 悬停 触控板 震动 太慢 太快 卡",
     behaviorTuck: "贴边 隐藏 露出 最小化 托盘 菜单栏 不收起 待办时不收起 Agent 在等你时不收起 音乐播放中不收起 未读消息时不收起 隐身提示 提示颜色 自选颜色 提示呼吸",
     behaviorPower: "全屏 游戏 视频 勿扰 免打扰 关闭通知 安静 按应用 省电 电池 性能 低功耗 行为",
-    noticeCenter: "通知 提醒 消息 总览 关闭通知 免打扰 来源 声音 手机 静音",
+    noticeCenter: "通知 提醒 消息 总览 暂停提醒 勿扰 关闭通知 免打扰 来源 声音 手机 静音",
     behaviorAlerts: "系统提示 音量 亮度 耳机 蓝牙 电量 外设 鼠标 键盘 电源 充电 摄像头 麦克风 隐私",
-    timerAlerts: "计时与提醒 计时器 倒计时 番茄钟 响铃 声音 休息 提醒 久坐 护眼",
+    timerAlerts: "计时与休息 响铃 声音 休息 提醒 久坐 护眼",
+    timer: "计时器 倒计时 番茄钟 秒表 闹钟 定时 布局 快捷键",
     musicLyrics: "歌词 来源 文件夹 LRC 在线 酷狗 网易云 提前 推后",
     musicLyricsStyle: "歌词 样式 逐字 高亮 发光 颜色 卡拉OK",
     clipboardHistory: "记录 图片 文件 密码 密钥 排除 条数 清理 OCR 导入 导出 备份 迁移 链接 书签 网址 网站 图标",
@@ -156,8 +160,8 @@ export const zhCN: SettingsCategoriesText = {
     shelf: "文件 拖放 拖拽 清理",
     screenshot: "截屏 截图 快捷键 选区 放大镜 取色 全屏",
     voiceInput: "语音 说话 听写 麦克风 转文字 识别 模型",
-    messages: "消息 提醒方式 横幅 面板 预览",
-    messagesIm: "来源 QQ 微信 邮箱 邮件 IMAP 授权码 通知 聊天",
+    messages: "消息提醒 提醒方式 横幅 面板 预览 验证码",
+    messagesIm: "消息 来源 QQ 微信 邮箱 邮件 IMAP 授权码 通知 聊天 布局",
     agents: "钩子与代理 连接 接入 Claude Code Codex 钩子 hook 安装 修复 状态灯 启用 代理 提供方 Cursor Gemini OpenCode WorkBuddy Antigravity DeepSeek Qoder CodeBuddy Qwen TRAE ZCode Kimi MiMo Grok Copilot Droid pi",
     agentAppearance: "会话显示 会话标题 状态灯 收起条 岛上显示 外观",
     agentSessions: "会话 卡片 列表 隐藏会话 筛选 子会话",
@@ -196,6 +200,7 @@ export const zhCN: SettingsCategoriesText = {
   },
   tabs: {
     general: "启动与托盘",
+    generalNetwork: "网络",
     generalData: "数据与备份",
     generalSync: "跨设备同步",
     generalApi: "本机接口",
@@ -206,6 +211,7 @@ export const zhCN: SettingsCategoriesText = {
     appearance: "位置与尺寸",
     islandDisplay: "显示与刘海",
     behavior: "展开与收起",
+    behaviorMotion: "动画",
     behaviorTuck: "贴边隐藏",
     behaviorPower: "全屏与省电",
     sideDocks: "侧边翼",
@@ -250,12 +256,9 @@ export const zhCN: SettingsCategoriesText = {
     islandLayout: "布局",
     appearance: "位置与尺寸",
     behavior: "展开与贴边",
-    messagesIm: "消息",
     agents: "连接与审批",
     agentAppearance: "岛上显示",
   },
-  parts: { messagesIm: "来源", messages: "提醒方式" },
-  timerFeature: "计时与提醒",
   groups: {
     basics: "基础",
     features: "功能",
@@ -265,15 +268,18 @@ export const zhCN: SettingsCategoriesText = {
   overview: "概览",
   changed: "我改过的",
   general: "通用",
+  generalNetwork: "网络",
   generalData: "数据与备份",
   generalSync: "跨设备同步",
   generalApi: "本机接口",
   behavior: "展开与收起",
+  behaviorMotion: "动画",
   behaviorTuck: "贴边隐藏",
   behaviorPower: "全屏与省电",
   noticeCenter: "通知中心",
   behaviorAlerts: "系统提示",
   timerAlerts: "计时与休息",
+  timer: "计时器",
   shortcutsIsland: "岛上按键",
   shortcutsReference: "按键速查表",
   aiServices: "AI 服务",
@@ -292,8 +298,8 @@ export const zhCN: SettingsCategoriesText = {
   theme: "主题与配色",
   themeStyle: "材质与圆角",
   shortcuts: "快捷键",
-  messages: "消息",
-  messagesIm: "消息来源",
+  messages: "消息提醒",
+  messagesIm: "消息",
   mail: "邮箱",
   todos: "待办",
   music: "音乐",
@@ -346,15 +352,18 @@ export const en: SettingsCategoriesText = {
     overview: "overview start beginner getting started common features turn on off enable",
     changed: "changed modified reset restore default defaults original",
     general: "startup launch login language tray menu bar permissions",
+    generalNetwork: "network proxy vpn port github mirror speed test slow download cannot connect",
     generalData: "data folder backup restore export import move",
     generalSync: "cross-device sync cloud drive onedrive icloud nutstore syncthing nas devices merge transport sync folder webdav end-to-end encryption what to sync new computer",
     generalApi: "local api token port http scripts developer curl",
-    behavior: "behavior expand hover collapse animation motion switch page",
+    behavior: "behavior expand hover collapse wheel switch page",
+    behaviorMotion: "animation motion effect bounce speed page switch hover trackpad haptic too slow too fast",
     behaviorTuck: "tuck hide reveal minimise minimize tray menu bar stay out todo agent waiting music playing unread messages hidden mark hint colour color custom colour breathing",
     behaviorPower: "full screen fullscreen game video quiet do not disturb mute notifications per app power battery saver performance behavior",
     noticeCenter: "notifications alerts reminders overview mute do not disturb sources sound phone",
     behaviorAlerts: "system alerts volume brightness headphones bluetooth battery peripherals mouse keyboard charger power camera microphone privacy",
-    timerAlerts: "timer and alerts timer countdown pomodoro alarm sound break reminder rest eye",
+    timerAlerts: "timer and breaks alarm sound break reminder rest eye",
+    timer: "timer countdown pomodoro stopwatch alarm layout shortcut",
     musicLyrics: "lyrics sources folder lrc online kugou netease offset",
     musicLyricsStyle: "lyrics style karaoke highlight glow colour color",
     clipboardHistory: "record images files passwords secrets exclude limit cleanup ocr import export backup move links bookmarks url website favicon",
@@ -381,8 +390,8 @@ export const en: SettingsCategoriesText = {
     shelf: "files drag drop cleanup",
     screenshot: "screen capture snip region magnifier colour picker fullscreen",
     voiceInput: "voice speech dictation microphone speech to text model",
-    messages: "messages notice style banner panel preview",
-    messagesIm: "sources qq wechat mail email imap notifications chat",
+    messages: "message alerts notice style banner panel preview code",
+    messagesIm: "messages sources layout qq wechat mail email imap notifications chat",
     agents: "hooks and agents connect claude code codex hooks install repair status light enable agents providers cursor gemini opencode workbuddy antigravity deepseek qoder codebuddy qwen trae zcode kimi mimo grok copilot droid pi",
     agentAppearance: "session title status light collapsed bar on the island appearance",
     agentSessions: "sessions cards list hide filter subagent",
@@ -421,6 +430,7 @@ export const en: SettingsCategoriesText = {
   },
   tabs: {
     general: "Startup and tray",
+    generalNetwork: "Network",
     generalData: "Data and backup",
     generalSync: "Cross-device sync",
     generalApi: "Local API",
@@ -431,6 +441,7 @@ export const en: SettingsCategoriesText = {
     appearance: "Position and size",
     islandDisplay: "Display and notch",
     behavior: "Expand and collapse",
+    behaviorMotion: "Animation",
     behaviorTuck: "Tucking",
     behaviorPower: "Full screen and power",
     sideDocks: "Side docks",
@@ -475,12 +486,9 @@ export const en: SettingsCategoriesText = {
     islandLayout: "Layout",
     appearance: "Position and size",
     behavior: "Opening and tucking",
-    messagesIm: "Messages",
     agents: "Connection and approvals",
     agentAppearance: "On the island",
   },
-  parts: { messagesIm: "Sources", messages: "Notice style" },
-  timerFeature: "Timer & alerts",
   groups: {
     basics: "Basics",
     features: "Features",
@@ -490,15 +498,18 @@ export const en: SettingsCategoriesText = {
   overview: "Overview",
   changed: "Changed by me",
   general: "General",
+  generalNetwork: "Network",
   generalData: "Data and backup",
   generalSync: "Cross-device sync",
   generalApi: "Local API",
   behavior: "Expand and collapse",
+  behaviorMotion: "Animation",
   behaviorTuck: "Tucking",
   behaviorPower: "Full screen and power",
   noticeCenter: "Notifications",
   behaviorAlerts: "System alerts",
   timerAlerts: "Timer and breaks",
+  timer: "Timer",
   shortcutsIsland: "Island keys",
   shortcutsReference: "Key reference",
   aiServices: "AI services",
@@ -517,8 +528,8 @@ export const en: SettingsCategoriesText = {
   theme: "Theme and colors",
   themeStyle: "Material and corners",
   shortcuts: "Shortcuts",
-  messages: "Messages",
-  messagesIm: "Message sources",
+  messages: "Message alerts",
+  messagesIm: "Messages",
   mail: "Mail",
   todos: "Todos",
   music: "Music",

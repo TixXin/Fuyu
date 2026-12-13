@@ -2,7 +2,7 @@ import { entryOf, pagesUnderTab, parentOf, sidebarItemOf, tabLeadOf, type Settin
 
 const NOTICE_SOURCES: Partial<Record<SettingsCategory, string>> = {
   agentAlerts: "agents",
-  messagesIm: "messages",
+  messages: "messages",
   todosReminders: "todos",
   calendarAlerts: "calendar",
   timerAlerts: "timer",

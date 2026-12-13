@@ -75,7 +75,7 @@
       }
     },
     {
-      "page": "general",
+      "page": "generalNetwork",
       "zh-CN": {
         "group": "网络代理",
         "title": "代理模式",
@@ -98,7 +98,7 @@
       }
     },
     {
-      "page": "general",
+      "page": "generalNetwork",
       "zh-CN": {
         "group": "GitHub 加速",
         "title": "启用 GitHub 加速",
@@ -112,7 +112,7 @@
       "since": "0.3.16-beta.11"
     },
     {
-      "page": "general",
+      "page": "generalNetwork",
       "zh-CN": {
         "group": "GitHub 加速",
         "title": "选站方式",
@@ -138,7 +138,7 @@
       "zh-CN": {
         "group": "数据",
         "title": "数据文件夹",
-        "description": "待办、设置、剪贴板历史、插件和每日待办 Markdown 都放在这里。换到一个空文件夹时会把现有数据复制过去；换到已经有浮屿数据的文件夹（比如网盘里同步来的）就直接用它的。旧文件夹不会删除。重启岛屿后生效。"
+        "description": "待办、设置、剪贴板历史、插件和每日待办 Markdown 都放在这里。换到一个空文件夹时会把现有数据复制过去；换到已经有浮屿数据的文件夹（比如网盘里同步来的）就直接用它的。旧文件夹不会删除。重启浮屿后生效。"
       },
       "en": {
         "group": "Data",
@@ -239,12 +239,12 @@
       "zh-CN": {
         "group": "设置跨设备同步",
         "title": "选一个文件夹",
-        "description": "空文件夹，或别的电脑已经在用的 fuyu-sync 的上一级"
+        "description": "选一个空文件夹，或者另一台电脑选过的那个文件夹"
       },
       "en": {
         "group": "Set up cross-device sync",
         "title": "Choose a folder",
-        "description": "An empty folder, or the parent of the fuyu-sync folder another computer already uses"
+        "description": "Pick an empty folder, or the folder your other computer picked"
       }
     },
     {
@@ -779,12 +779,12 @@
       "page": "theme",
       "zh-CN": {
         "group": "浅色和深色",
-        "title": "配色",
+        "title": "深浅模式",
         "description": "深色、浅色各有一套颜色；跟随系统按 Windows 的深色 / 浅色模式在两套之间自动切换。"
       },
       "en": {
         "group": "Light and dark",
-        "title": "Colors",
+        "title": "Light or dark",
         "description": "Dark and light each have their own colors; System switches between them with Windows' dark or light mode."
       }
     },
@@ -793,9 +793,9 @@
       "zh-CN": {
         "group": "浅色和深色",
         "title": "保持深色",
-        "description": "现在是深色，换成浅色后才看得出区别。 配色是浅色时，选中的部分仍然用深色那一套。独立窗口指翻译和剪贴板窗口，设置窗口跟随配色。",
+        "description": "现在是深色，换成浅色后才看得出区别。 深浅模式是浅色时，选中的部分仍然用深色那一套。独立窗口指翻译和剪贴板窗口，设置窗口跟随深浅模式。",
         "options": [
-          "岛屿",
+          "收起的岛",
           "面板",
           "独立窗口"
         ]
@@ -885,7 +885,7 @@
       "page": "theme",
       "zh-CN": {
         "group": "颜色",
-        "title": "岛屿背景"
+        "title": "岛的底色"
       },
       "en": {
         "group": "Colors",
@@ -919,7 +919,7 @@
       "zh-CN": {
         "group": "颜色",
         "title": "岛上文字",
-        "description": "自动按岛屿背景的深浅取黑字或白字。自选只改岛上的普通文字，强调色和状态颜色不变。",
+        "description": "自动按底色的深浅取黑字或白字。自选只改岛上的普通文字，强调色和状态颜色不变。",
         "options": [
           "自动",
           "自选"
@@ -988,7 +988,7 @@
       "page": "themeStyle",
       "zh-CN": {
         "group": "质感与形状",
-        "title": "岛屿圆角"
+        "title": "岛的圆角"
       },
       "en": {
         "group": "Look and shape",
@@ -1036,7 +1036,7 @@
       "zh-CN": {
         "group": "字体",
         "title": "字体大小",
-        "description": "按比例调整岛屿与设置页的文字大小。"
+        "description": "按比例调整岛与设置页的文字大小。"
       },
       "en": {
         "group": "Font",
@@ -1049,7 +1049,7 @@
       "zh-CN": {
         "group": "字体",
         "title": "电脑上的字体",
-        "description": "直接用这台电脑已经安装的字体显示岛屿和设置页，不用导入文件。换到没装这个字体的电脑上会回退默认字体。"
+        "description": "直接用这台电脑已经安装的字体显示岛和设置页，不用导入文件。换到没装这个字体的电脑上会回退默认字体。"
       },
       "en": {
         "group": "Font",
@@ -1062,8 +1062,8 @@
       "page": "themeStyle",
       "zh-CN": {
         "group": "字体",
-        "title": "本地字体",
-        "description": "导入本地字体文件后可立即切换使用，缺失时自动回退默认字体。"
+        "title": "导入的字体",
+        "description": "导入字体文件后马上能用；文件丢了会换回默认字体。"
       },
       "en": {
         "group": "Font",
@@ -1075,7 +1075,7 @@
       "page": "themeStyle",
       "zh-CN": {
         "group": "透明度",
-        "title": "不透明度",
+        "title": "底色不透明度",
         "description": "只淡底色，字和图标照常"
       },
       "en": {
@@ -1102,7 +1102,7 @@
       "zh-CN": {
         "group": "闲置变淡",
         "title": "闲置时自动变淡",
-        "description": "收起状态下长时间无操作时自动降低整岛不透明度，变淡期间鼠标点击穿透到下方窗口；光标靠近或有新提醒时立即恢复。"
+        "description": "收起状态下长时间无操作时自动让整个岛变淡，变淡期间点它会点到下面的窗口；光标靠近或有新提醒时立即恢复。"
       },
       "en": {
         "group": "Idle dimming",
@@ -1125,7 +1125,7 @@
       "page": "themeStyle",
       "zh-CN": {
         "group": "闲置变淡",
-        "title": "变淡后不透明度"
+        "title": "变淡后的不透明度"
       },
       "en": {
         "group": "Idle dimming",
@@ -1229,7 +1229,8 @@
       "en": {
         "group": "Refraction and colours",
         "title": "Blur"
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "themeStyle",
@@ -1240,7 +1241,8 @@
       "en": {
         "group": "Refraction and colours",
         "title": "Saturation"
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "themeStyle",
@@ -1251,7 +1253,8 @@
       "en": {
         "group": "Refraction and colours",
         "title": "Grain"
-      }
+      },
+      "os": "windows"
     },
     {
       "page": "themeStyle",
@@ -1678,7 +1681,7 @@
       "page": "islandDisplay",
       "zh-CN": {
         "group": "显示内容",
-        "title": "显示岛屿名称"
+        "title": "在岛上显示名字"
       },
       "en": {
         "group": "Display",
@@ -2062,7 +2065,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorMotion",
       "zh-CN": {
         "group": "开合动画",
         "title": "动画曲线",
@@ -2075,7 +2078,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorMotion",
       "zh-CN": {
         "group": "开合动画",
         "title": "弹开的回弹",
@@ -2089,7 +2092,7 @@
       "en": {
         "group": "Open and close",
         "title": "Pop overshoot",
-        "description": "Bounce strength: how far it swings past the end; also sets the Bounce on touch hover effect",
+        "description": "Bounce strength: how far it swings past the end; also sets the Bounce hover effect",
         "options": [
           "Subtle",
           "Regular",
@@ -2098,7 +2101,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorMotion",
       "zh-CN": {
         "group": "开合动画",
         "title": "动画速度",
@@ -2112,7 +2115,7 @@
       "since": "0.3.16-beta.9"
     },
     {
-      "page": "behavior",
+      "page": "behaviorMotion",
       "zh-CN": {
         "group": "开合动画",
         "title": "悬停效果",
@@ -2125,7 +2128,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorMotion",
       "zh-CN": {
         "group": "开合动画",
         "title": "小组件出场动效",
@@ -2138,7 +2141,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorMotion",
       "zh-CN": {
         "group": "开合动画",
         "title": "数据动效",
@@ -2151,7 +2154,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorMotion",
       "zh-CN": {
         "group": "开合动画",
         "title": "新通知光效",
@@ -2164,7 +2167,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorMotion",
       "zh-CN": {
         "group": "切换动效",
         "title": "面板换页",
@@ -2177,7 +2180,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorMotion",
       "zh-CN": {
         "group": "切换动效",
         "title": "设置窗口换页",
@@ -2190,7 +2193,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorMotion",
       "zh-CN": {
         "group": "切换动效",
         "title": "标签和侧栏的高亮",
@@ -2213,7 +2216,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorMotion",
       "zh-CN": {
         "group": "切换动效",
         "title": "速度",
@@ -2234,7 +2237,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorMotion",
       "zh-CN": {
         "group": "切换动效",
         "title": "跟着方向",
@@ -2245,6 +2248,42 @@
         "title": "Follow direction",
         "description": "Later pages come in from the far side, earlier ones from the near side, and ripples start where you clicked; off, everything starts from the middle"
       }
+    },
+    {
+      "page": "behaviorMotion",
+      "zh-CN": {
+        "group": "开合动画",
+        "title": "鼠标进岛时触控板轻震",
+        "description": "鼠标从外面移进收起的岛时轻震一下；展开后在面板里移动不震，短时间内来回划过不连震"
+      },
+      "en": {
+        "group": "Open and close",
+        "title": "Trackpad haptic on island hover",
+        "description": "Gives a subtle trackpad tap when the pointer enters the collapsed island; ignored while expanded or during rapid back-and-forth passes"
+      },
+      "os": "mac"
+    },
+    {
+      "page": "behaviorMotion",
+      "zh-CN": {
+        "group": "开合动画",
+        "title": "震动强度",
+        "options": [
+          "轻",
+          "中",
+          "重"
+        ]
+      },
+      "en": {
+        "group": "Open and close",
+        "title": "Haptic strength",
+        "options": [
+          "Light",
+          "Medium",
+          "Strong"
+        ]
+      },
+      "os": "mac"
     },
     {
       "page": "behaviorTuck",
@@ -2316,7 +2355,7 @@
       "zh-CN": {
         "group": "什么时候收起",
         "title": "闲置时贴边隐藏",
-        "description": "一段时间没有操作后，岛屿贴到屏幕顶部，只露出一条边。"
+        "description": "一段时间没有操作后，岛贴到屏幕顶部，只露出一条边。"
       },
       "en": {
         "group": "When to tuck",
@@ -2376,7 +2415,7 @@
         "group": "露出",
         "title": "鼠标移到隐藏的岛上",
         "options": [
-          "只露出岛屿",
+          "只露出岛",
           "展开面板"
         ]
       },
@@ -2563,6 +2602,32 @@
       }
     },
     {
+      "page": "noticeCenter",
+      "zh-CN": {
+        "group": "",
+        "title": "暂停提醒",
+        "description": "暂停时岛上不弹、不响，也不推到手机。没处理的待办和休息提醒等恢复后再出现；Agent 要你确认时，去它自己的窗口里答。计时器到点仍会显示，只是没有声音。",
+        "options": [
+          "不暂停",
+          "1 小时",
+          "到早上",
+          "一直"
+        ]
+      },
+      "en": {
+        "group": "",
+        "title": "Pause alerts",
+        "description": "While paused nothing pops up on the island, plays a sound or reaches your phone. Todo and break reminders you have not handled come back afterwards; when an agent needs you, answer in its own window. A finished timer still shows, silently.",
+        "options": [
+          "Not paused",
+          "1 hour",
+          "Until morning",
+          "Always"
+        ]
+      },
+      "since": "next"
+    },
+    {
       "page": "agentNoticeLook",
       "zh-CN": {
         "group": "停留多久",
@@ -2626,7 +2691,7 @@
       "zh-CN": {
         "group": "停留多久",
         "title": "鼠标移开后再停留",
-        "description": "指针滑出通知边缘后的缓冲时长，移回即可继续阅读"
+        "description": "鼠标移出去后再等这么久才收起，移回来接着看"
       },
       "en": {
         "group": "How long notices stay",
@@ -2819,7 +2884,7 @@
       "zh-CN": {
         "group": "通知的行为",
         "title": "鼠标停在岛上时暂停倒计时",
-        "description": "阅读或滚动长回复时自动保活，避免看到一半收起"
+        "description": "看长回复或滚动时不会看到一半就收起"
       },
       "en": {
         "group": "Notice behavior",
@@ -2831,8 +2896,8 @@
       "page": "agentNoticeLook",
       "zh-CN": {
         "group": "通知的行为",
-        "title": "悬停保活最长时长",
-        "description": "无滚动或操作时的兜底上限；滚动或选字会自动续期"
+        "title": "鼠标停着时最多留多久",
+        "description": "鼠标停着不动时，到这个时间也会收起；滚动或选字会重新计时"
       },
       "en": {
         "group": "Notice behavior",
@@ -3172,8 +3237,8 @@
       "page": "agentPush",
       "zh-CN": {
         "group": "cc-connect 手机连接",
-        "title": "由岛启动 cc-connect",
-        "description": "岛开着时让 cc-connect 在后台一直运行（不弹窗口，退出岛时一起退出）。已经在别处运行的 cc-connect 不接管。"
+        "title": "由浮屿启动 cc-connect",
+        "description": "浮屿开着时让 cc-connect 在后台一直运行（不弹窗口，退出浮屿时一起退出）。已经在别处运行的 cc-connect 不接管。"
       },
       "en": {
         "group": "cc-connect phone link",
@@ -3206,173 +3271,6 @@
         "title": "Read Codex official usage & reset credits",
         "description": "Read-only lookup via ~/.codex/auth.json for fresher 5h/7d windows and banked reset credits (never writes or refreshes tokens; off by default)"
       }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "常用",
-        "title": "QQ"
-      },
-      "en": {
-        "group": "Everyday",
-        "title": "QQ"
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "常用",
-        "title": "微信"
-      },
-      "en": {
-        "group": "Everyday",
-        "title": "WeChat"
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "常用",
-        "title": "显示联系人和消息摘要",
-        "description": "把正在运行的微信里控制辅助功能的一个字节从 0 改成 1，微信就像开着读屏软件一样公开界面，提醒卡片能显示联系人和摘要，点卡片进入那个聊天。只改内存，微信重启后自动再改，关掉时改回。这是微信没有公开支持的做法，会多占一些 CPU 和内存，腾讯可能视为异常行为。微信关在托盘里时读不到，最小化可以。"
-      },
-      "en": {
-        "group": "Everyday",
-        "title": "Show the contact and message",
-        "description": "Sets one accessibility byte inside the running WeChat from 0 to 1, so WeChat exposes its interface as it would to a screen reader: reminder cards then show the contact and message and open that chat. Memory only; done again after WeChat restarts and undone when turned off. WeChat does not support this, it costs WeChat some CPU and memory, and Tencent may treat it as unusual behaviour. Nothing can be read while WeChat is closed to the tray; minimized works."
-      },
-      "os": "windows"
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "常用",
-        "title": "邮箱"
-      },
-      "en": {
-        "group": "Everyday",
-        "title": "Mail"
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "Telegram",
-        "description": "Telegram 默认用自己的弹窗，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。在 Telegram「Settings → Notifications and Sounds」里打开「Use Windows notifications」，就能显示发送人和内容。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "Telegram",
-        "description": "Telegram uses its own popups by default, so Fuyu only sees the taskbar flash and shows 'New reminder'. Turn on Settings > Notifications and Sounds > Use Windows notifications in Telegram to show the sender and message."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "飞书",
-        "description": "飞书发 Windows 系统通知，浮屿从通知里读发送人和内容。只提示「有新提醒」时，在 Windows「设置 → 系统 → 通知」里允许飞书，并在飞书「设置 → 通知」里打开横幅通知和消息内容。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "Feishu",
-        "description": "Feishu sends Windows notifications, and Fuyu reads the sender and message from them. If you only see 'New reminder', allow Feishu under Windows Settings > System > Notifications and turn on banners with message content under Settings > Notifications in Feishu."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "Discord",
-        "description": "Discord 发 Windows 系统通知，浮屿从通知里读发送人和内容。看不到时，在 Windows「设置 → 系统 → 通知」里允许 Discord，并在 Discord「用户设置 → 通知」里打开桌面通知。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "Discord",
-        "description": "Discord sends Windows notifications, and Fuyu reads the sender and message from them. If nothing shows, allow Discord under Windows Settings > System > Notifications and turn on desktop notifications in Discord's User Settings > Notifications."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "WhatsApp",
-        "description": "WhatsApp 发 Windows 系统通知，浮屿从通知里读发送人和内容。看不到内容时，在 WhatsApp「设置 → 通知」里打开「显示预览」，并在 Windows「设置 → 系统 → 通知」里允许 WhatsApp。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "WhatsApp",
-        "description": "WhatsApp sends Windows notifications, and Fuyu reads the sender and message from them. If the message is missing, turn on Show previews under Settings > Notifications in WhatsApp and allow WhatsApp under Windows Settings > System > Notifications."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "TIM",
-        "description": "TIM 只用自己的弹窗，不发 Windows 系统通知，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」，TIM 里也没有能改的设置。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "TIM",
-        "description": "TIM only uses its own popups and sends no Windows notifications, so Fuyu only sees the taskbar flash and shows 'New reminder'; TIM has no setting that changes this."
-      },
-      "os": "windows"
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "钉钉",
-        "description": "钉钉只给群里 @ 你的消息发 Windows 系统通知，这类消息能看到发送人和内容；其他消息钉钉用自己的弹窗，浮屿只看得到任务栏闪烁，只提示「有新提醒」。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "DingTalk",
-        "description": "DingTalk sends Windows notifications only for group messages that @-mention you, which show the sender and message; for everything else it uses its own popups, so Fuyu only sees the taskbar flash and shows 'New reminder'."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "企业微信",
-        "description": "企业微信只用自己的弹窗，不发 Windows 系统通知，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。企业微信里的「通知显示消息详情」只管它自己的弹窗，浮屿读不到；微信那种读界面的办法对企业微信用不上。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "WeCom",
-        "description": "WeCom only uses its own popups and sends no Windows notifications, so Fuyu only sees the taskbar flash and shows 'New reminder'. WeCom's 'Show message details in notifications' only affects its own popups, which Fuyu cannot read; the way Fuyu reads WeChat does not work for WeCom."
-      }
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "LINE",
-        "description": "LINE 默认用自己的弹窗，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。在 LINE「设置 → 提醒」里把提醒方式切到 Windows 通知并打开显示消息内容，同时在 Windows「设置 → 系统 → 通知」里允许 LINE，就能显示发送人和内容。"
-      },
-      "en": {
-        "group": "More chat apps",
-        "title": "LINE",
-        "description": "LINE uses its own popups by default, so Fuyu only sees the taskbar flash and shows 'New reminder'. Switch the notification style to Windows notifications and turn on showing message content under LINE Settings > Notifications, and allow LINE under Windows Settings > System > Notifications, to show the sender and message."
-      },
-      "since": "0.3.16-beta.12"
-    },
-    {
-      "page": "messagesIm",
-      "zh-CN": {
-        "group": "其他应用的通知",
-        "title": "在岛上显示",
-        "description": "勾选的应用发 Windows 通知时，在岛上弹出横幅；通知只在岛上显示，不保存"
-      },
-      "en": {
-        "group": "Other apps' notifications",
-        "title": "Show on the island",
-        "description": "When a ticked app sends a Windows notification, it pops up on the island; notifications are only shown, never saved"
-      },
-      "since": "0.3.15-beta.3"
     },
     {
       "page": "messages",
@@ -3412,49 +3310,16 @@
       }
     },
     {
-      "page": "messages",
-      "zh-CN": {
-        "group": "消息页布局",
-        "title": "消息页布局"
-      },
-      "en": {
-        "group": "Messages page layout",
-        "title": "Messages page layout"
-      }
-    },
-    {
       "page": "todosReminders",
       "zh-CN": {
         "group": "到点和到期",
-        "title": "带时刻（HH:mm）的待办到点提醒",
-        "description": "今日标题以时刻开头（如 15:00 回电话）且未完成的待办，按临期、到达与逾期三个阶段提醒。"
+        "title": "写了几点的待办，到点提醒",
+        "description": "待办开头写了时间（比如「15:00 回电话」）的，快到、到点和过点还没做完时提醒。"
       },
       "en": {
         "group": "Timed and due",
-        "title": "Remind at scheduled time (HH:mm)",
-        "description": "Alerts across approaching, due, and overdue stages for unfinished tasks starting with HH:mm."
-      }
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "到点和到期",
-        "title": "临期时间"
-      },
-      "en": {
-        "group": "Timed and due",
-        "title": "Approaching window"
-      }
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "到点和到期",
-        "title": "逾期时间"
-      },
-      "en": {
-        "group": "Timed and due",
-        "title": "Overdue window"
+        "title": "Remind for to-dos with a time",
+        "description": "For to-dos that start with a time, such as “15:00 call back”: reminds before, at and after that time while they are open."
       }
     },
     {
@@ -3462,34 +3327,12 @@
       "zh-CN": {
         "group": "到点和到期",
         "title": "截止日提醒",
-        "description": "为设了截止日的未完成待办启用临期、当天与逾期提醒。"
+        "description": "设了截止日还没做完的待办，快到、当天和过了都提醒。"
       },
       "en": {
         "group": "Timed and due",
         "title": "Deadline reminder",
         "description": "Enables approaching, due-day, and overdue reminders for unfinished tasks with a deadline."
-      }
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "到点和到期",
-        "title": "截止日临期时间"
-      },
-      "en": {
-        "group": "Timed and due",
-        "title": "Deadline approaching window"
-      }
-    },
-    {
-      "page": "todosReminders",
-      "zh-CN": {
-        "group": "到点和到期",
-        "title": "截止日逾期时间"
-      },
-      "en": {
-        "group": "Timed and due",
-        "title": "Deadline overdue window"
       }
     },
     {
@@ -3508,42 +3351,42 @@
     {
       "page": "todosReminders",
       "zh-CN": {
-        "group": "阶段提醒方式",
-        "title": "临期提醒",
-        "description": "待办进入临期窗口时的提醒方式。"
+        "group": "什么时候提醒、怎么提醒",
+        "title": "快到的时候",
+        "description": "离写的时间或截止日还有这么久时提醒。"
       },
       "en": {
-        "group": "Stage alert levels",
-        "title": "Approaching alert",
-        "description": "How to alert when a task enters its approaching window."
+        "group": "When and how to remind",
+        "title": "Coming up",
+        "description": "Reminds this long before the time or deadline."
       },
       "since": "0.3.16-beta.9"
     },
     {
       "page": "todosReminders",
       "zh-CN": {
-        "group": "阶段提醒方式",
-        "title": "到达提醒",
-        "description": "待办到达预定时刻或截止日当天的提醒方式。"
+        "group": "什么时候提醒、怎么提醒",
+        "title": "到点或到期当天",
+        "description": "到了写的时间，或到了截止日那天。"
       },
       "en": {
-        "group": "Stage alert levels",
-        "title": "Due alert",
-        "description": "How to alert when a task reaches its scheduled time or due date."
+        "group": "When and how to remind",
+        "title": "On time or on the day",
+        "description": "At the time you wrote, or on the deadline day."
       },
       "since": "0.3.16-beta.9"
     },
     {
       "page": "todosReminders",
       "zh-CN": {
-        "group": "阶段提醒方式",
-        "title": "逾期提醒",
-        "description": "待办超过预定时刻或截止日达到逾期时间后的提醒方式。"
+        "group": "什么时候提醒、怎么提醒",
+        "title": "过了还没做完",
+        "description": "过了写的时间或截止日这么久、还没做完时再提醒。"
       },
       "en": {
-        "group": "Stage alert levels",
-        "title": "Overdue alert",
-        "description": "How to alert once a task passes its overdue threshold."
+        "group": "When and how to remind",
+        "title": "Past due",
+        "description": "Reminds again this long after, while it is still open."
       },
       "since": "0.3.16-beta.9"
     },
@@ -3580,7 +3423,7 @@
       },
       "en": {
         "group": "",
-        "title": "Collapsed bar format",
+        "title": "Bar format",
         "description": "Choose how the start time, title and remaining minutes appear on the bar."
       }
     },
@@ -3640,8 +3483,8 @@
       "page": "calendarAlerts",
       "zh-CN": {
         "group": "会前强提醒",
-        "title": "会前弹出岛屿强提醒横幅",
-        "description": "按右边的提前量，临近开会时在岛屿弹出一次提醒横幅，有会议链接时附带「立即加入」按钮。"
+        "title": "开会前弹出横幅",
+        "description": "按右边的提前量，临近开会时在岛上弹出一次提醒横幅，有会议链接时附带「立即加入」按钮。"
       },
       "en": {
         "group": "Strong reminder",
@@ -3691,12 +3534,12 @@
     {
       "page": "timerAlerts",
       "zh-CN": {
-        "group": "计时器",
+        "group": "",
         "title": "到点响一声",
         "description": "倒计时到点时，除了岛上的提醒再响一声"
       },
       "en": {
-        "group": "Timer",
+        "group": "",
         "title": "Play a sound when time is up",
         "description": "When a countdown ends, a sound plays as well as the reminder on the island"
       }
@@ -3704,23 +3547,12 @@
     {
       "page": "timerAlerts",
       "zh-CN": {
-        "group": "计时器",
-        "title": "计时器页布局"
-      },
-      "en": {
-        "group": "Timer",
-        "title": "Timer layout"
-      }
-    },
-    {
-      "page": "timerAlerts",
-      "zh-CN": {
-        "group": "休息提醒",
+        "group": "",
         "title": "休息提醒",
         "description": "按间隔在岛上提醒起身、远眺。锁屏或离开 5 分钟以上时不计时，全屏时等退出再提醒"
       },
       "en": {
-        "group": "Break reminders",
+        "group": "",
         "title": "Break reminders",
         "description": "Reminds you on the island to get up or look away. Doesn't count while the screen is locked or you've been away 5+ minutes, and waits until you leave full screen"
       }
@@ -3769,13 +3601,13 @@
       "page": "behaviorAlerts",
       "zh-CN": {
         "group": "在岛上提示",
-        "title": "外设电量放到 Fuyu 面板",
-        "description": "在 Fuyu 面板上常驻列出已连接外设的电量。能读到：蓝牙耳机，蓝牙鼠标、键盘，罗技 Unifying、Bolt、Lightspeed 接收器后面的鼠标键盘。读不到：其他品牌的 2.4G 接收器、有线设备，以及在 Windows「蓝牙和其他设备」里看不到电量的设备。"
+        "title": "外设电量放到展开的面板",
+        "description": "在展开的 Fuyu 页上常驻列出已连接外设的电量。能读到：蓝牙耳机，蓝牙鼠标、键盘，罗技 Unifying、Bolt、Lightspeed 接收器后面的鼠标键盘。读不到：其他品牌的 2.4G 接收器、有线设备，以及在 Windows「蓝牙和其他设备」里看不到电量的设备。"
       },
       "en": {
         "group": "Shown on the island",
-        "title": "Device batteries on the Fuyu panel",
-        "description": "Keeps the battery of connected devices on the Fuyu panel. Works with Bluetooth headphones, Bluetooth mice and keyboards, and mice and keyboards on a Logitech Unifying, Bolt or Lightspeed receiver. Not other brands' 2.4 GHz receivers, wired devices, or devices whose battery Windows doesn't show under Bluetooth & devices."
+        "title": "Device batteries on the open panel",
+        "description": "Keeps the battery of connected devices on the Fuyu page of the open panel. Works with Bluetooth headphones, Bluetooth mice and keyboards, and mice and keyboards on a Logitech Unifying, Bolt or Lightspeed receiver. Not other brands' 2.4 GHz receivers, wired devices, or devices whose battery Windows doesn't show under Bluetooth & devices."
       },
       "since": "0.3.15-beta.2"
     },
@@ -3938,7 +3770,7 @@
       "zh-CN": {
         "group": "剪贴板",
         "title": "用 Win+V 打开",
-        "description": "按 Win+V 打开岛屿的剪贴板，代替系统自带的剪贴板历史；关掉后 Win+V 还给系统。表情、GIF 和符号仍可用 Win+. 打开。"
+        "description": "按 Win+V 打开浮屿的剪贴板，代替系统自带的剪贴板历史；关掉后 Win+V 还给系统。表情、GIF 和符号仍可用 Win+. 打开。"
       },
       "en": {
         "group": "Clipboard",
@@ -4038,7 +3870,7 @@
       "page": "shortcutsReference",
       "zh-CN": {
         "group": "岛上操作",
-        "title": "移动岛屿"
+        "title": "移动岛"
       },
       "en": {
         "group": "On the island",
@@ -4264,20 +4096,20 @@
     {
       "page": "todos",
       "zh-CN": {
-        "group": "快速录入与轻语法",
-        "title": "行内快捷语法识别",
-        "description": "回车添加时自动识别并剥离 #项目、!1–!3（或 p1–p3）优先级与 @明天 / @下周一 / @MM-DD 日期。"
+        "group": "快速添加",
+        "title": "认出 #项目、@明天 这类写法",
+        "description": "回车添加时，把 #项目、!1–!3（或 p1–p3，表示优先级）、@明天 / @下周一 / @12-25 变成项目、优先级和日期，再从文字里去掉。"
       },
       "en": {
-        "group": "Quick entry & inline syntax",
-        "title": "Inline quick syntax",
+        "group": "Quick add",
+        "title": "Read #project and @tomorrow",
         "description": "Extracts and strips #project, !1–!3 (or p1–p3) priority and @tomorrow or @MM-DD dates on Enter."
       }
     },
     {
       "page": "todos",
       "zh-CN": {
-        "group": "快速录入与轻语法",
+        "group": "快速添加",
         "title": "新建待办插入位置",
         "options": [
           "列表底部",
@@ -4285,7 +4117,7 @@
         ]
       },
       "en": {
-        "group": "Quick entry & inline syntax",
+        "group": "Quick add",
         "title": "Insert new tasks at",
         "options": [
           "Bottom",
@@ -4296,12 +4128,12 @@
     {
       "page": "todos",
       "zh-CN": {
-        "group": "快速录入与轻语法",
+        "group": "快速添加",
         "title": "新待办默认进哪个项目",
         "description": "在「全部」下新建的待办进这个项目。筛选了某个项目时进那个项目，开头写 #名字 的以写的为准。"
       },
       "en": {
-        "group": "Quick entry & inline syntax",
+        "group": "Quick add",
         "title": "Default project for new tasks",
         "description": "Tasks added under All go to this project. With a project filter on they go to that project, and a leading #name always wins."
       }
@@ -4309,9 +4141,9 @@
     {
       "page": "todos",
       "zh-CN": {
-        "group": "快速录入与轻语法",
+        "group": "快速添加",
         "title": "新待办默认优先级",
-        "description": "行内写了 !1–!3 的以写的为准。",
+        "description": "待办里写了 !1–!3 的以写的为准。",
         "options": [
           "无",
           "低",
@@ -4320,7 +4152,7 @@
         ]
       },
       "en": {
-        "group": "Quick entry & inline syntax",
+        "group": "Quick add",
         "title": "Default priority for new tasks",
         "description": "An inline !1–!3 always wins.",
         "options": [
@@ -4473,11 +4305,13 @@
       "page": "calendar",
       "zh-CN": {
         "group": "已添加的日历",
-        "title": "用的是"
+        "title": "添加日历",
+        "description": "还没有日历。飞书、钉钉、Outlook、Google 都能加；只想看节假日，订阅一下就行，不用账号。"
       },
       "en": {
         "group": "Your calendars",
-        "title": "Service"
+        "title": "Add a calendar",
+        "description": "No calendar yet. Add Outlook, Google, iCloud and others, or subscribe to public holidays without an account."
       }
     },
     {
@@ -4627,6 +4461,199 @@
         "group": "Events to leave out",
         "title": "Include timed todos in schedule",
         "description": "Treat incomplete todos starting with a time (\"15:00 Weekly sync\", \"9:30-10:00 Standup\") as today's events."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "常用",
+        "title": "QQ"
+      },
+      "en": {
+        "group": "Everyday",
+        "title": "QQ"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "常用",
+        "title": "微信"
+      },
+      "en": {
+        "group": "Everyday",
+        "title": "WeChat"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "常用",
+        "title": "显示联系人和消息摘要",
+        "description": "把正在运行的微信里控制辅助功能的一个字节从 0 改成 1，微信就像开着读屏软件一样公开界面，提醒卡片能显示联系人和摘要，点卡片进入那个聊天。只改内存，微信重启后自动再改，关掉时改回。这是微信没有公开支持的做法，会多占一些 CPU 和内存，腾讯可能视为异常行为。微信关在托盘里时读不到，最小化可以。"
+      },
+      "en": {
+        "group": "Everyday",
+        "title": "Show the contact and message",
+        "description": "Sets one accessibility byte inside the running WeChat from 0 to 1, so WeChat exposes its interface as it would to a screen reader: reminder cards then show the contact and message and open that chat. Memory only; done again after WeChat restarts and undone when turned off. WeChat does not support this, it costs WeChat some CPU and memory, and Tencent may treat it as unusual behaviour. Nothing can be read while WeChat is closed to the tray; minimized works."
+      },
+      "os": "windows"
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "常用",
+        "title": "邮箱"
+      },
+      "en": {
+        "group": "Everyday",
+        "title": "Mail"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "Telegram",
+        "description": "Telegram 默认用自己的弹窗，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。在 Telegram「Settings → Notifications and Sounds」里打开「Use Windows notifications」，就能显示发送人和内容。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "Telegram",
+        "description": "Telegram uses its own popups by default, so Fuyu only sees the taskbar flash and shows 'New reminder'. Turn on Settings > Notifications and Sounds > Use Windows notifications in Telegram to show the sender and message."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "飞书",
+        "description": "飞书发 Windows 系统通知，浮屿从通知里读发送人和内容。只提示「有新提醒」时，在 Windows「设置 → 系统 → 通知」里允许飞书，并在飞书「设置 → 通知」里打开横幅通知和消息内容。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "Feishu",
+        "description": "Feishu sends Windows notifications, and Fuyu reads the sender and message from them. If you only see 'New reminder', allow Feishu under Windows Settings > System > Notifications and turn on banners with message content under Settings > Notifications in Feishu."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "Discord",
+        "description": "Discord 发 Windows 系统通知，浮屿从通知里读发送人和内容。看不到时，在 Windows「设置 → 系统 → 通知」里允许 Discord，并在 Discord「用户设置 → 通知」里打开桌面通知。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "Discord",
+        "description": "Discord sends Windows notifications, and Fuyu reads the sender and message from them. If nothing shows, allow Discord under Windows Settings > System > Notifications and turn on desktop notifications in Discord's User Settings > Notifications."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "WhatsApp",
+        "description": "WhatsApp 发 Windows 系统通知，浮屿从通知里读发送人和内容。看不到内容时，在 WhatsApp「设置 → 通知」里打开「显示预览」，并在 Windows「设置 → 系统 → 通知」里允许 WhatsApp。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "WhatsApp",
+        "description": "WhatsApp sends Windows notifications, and Fuyu reads the sender and message from them. If the message is missing, turn on Show previews under Settings > Notifications in WhatsApp and allow WhatsApp under Windows Settings > System > Notifications."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "TIM",
+        "description": "TIM 只用自己的弹窗，不发 Windows 系统通知，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」，TIM 里也没有能改的设置。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "TIM",
+        "description": "TIM only uses its own popups and sends no Windows notifications, so Fuyu only sees the taskbar flash and shows 'New reminder'; TIM has no setting that changes this."
+      },
+      "os": "windows"
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "钉钉",
+        "description": "钉钉只给群里 @ 你的消息发 Windows 系统通知，这类消息能看到发送人和内容；其他消息钉钉用自己的弹窗，浮屿只看得到任务栏闪烁，只提示「有新提醒」。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "DingTalk",
+        "description": "DingTalk sends Windows notifications only for group messages that @-mention you, which show the sender and message; for everything else it uses its own popups, so Fuyu only sees the taskbar flash and shows 'New reminder'."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "企业微信",
+        "description": "企业微信只用自己的弹窗，不发 Windows 系统通知，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。企业微信里的「通知显示消息详情」只管它自己的弹窗，浮屿读不到；微信那种读界面的办法对企业微信用不上。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "WeCom",
+        "description": "WeCom only uses its own popups and sends no Windows notifications, so Fuyu only sees the taskbar flash and shows 'New reminder'. WeCom's 'Show message details in notifications' only affects its own popups, which Fuyu cannot read; the way Fuyu reads WeChat does not work for WeCom."
+      }
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "LINE",
+        "description": "LINE 默认用自己的弹窗，浮屿只看得到任务栏闪烁，所以只提示「有新提醒」。在 LINE「设置 → 提醒」里把提醒方式切到 Windows 通知并打开显示消息内容，同时在 Windows「设置 → 系统 → 通知」里允许 LINE，就能显示发送人和内容。"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "LINE",
+        "description": "LINE uses its own popups by default, so Fuyu only sees the taskbar flash and shows 'New reminder'. Switch the notification style to Windows notifications and turn on showing message content under LINE Settings > Notifications, and allow LINE under Windows Settings > System > Notifications, to show the sender and message."
+      },
+      "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "其他应用的通知",
+        "title": "在岛上显示",
+        "description": "勾选的应用发 Windows 通知时，在岛上弹出横幅；通知只在岛上显示，不保存"
+      },
+      "en": {
+        "group": "Other apps' notifications",
+        "title": "Show on the island",
+        "description": "When a ticked app sends a Windows notification, it pops up on the island; notifications are only shown, never saved"
+      },
+      "since": "0.3.15-beta.3"
+    },
+    {
+      "page": "messagesIm",
+      "zh-CN": {
+        "group": "",
+        "title": "消息页布局",
+        "description": "展开消息页时怎么排列各来源的消息；在消息页右上角的布局按钮里也能换。"
+      },
+      "en": {
+        "group": "",
+        "title": "Messages page layout",
+        "description": "How messages from every source are arranged on the Messages page; you can also switch with the layout button at the top right of the page."
+      }
+    },
+    {
+      "page": "timer",
+      "zh-CN": {
+        "group": "",
+        "title": "计时器页布局",
+        "description": "也可以直接在岛上计时器页的布局按钮里随时切换"
+      },
+      "en": {
+        "group": "",
+        "title": "Timer layout",
+        "description": "You can also switch layouts anytime from the timer page on the island"
       }
     },
     {
@@ -4938,7 +4965,7 @@
         "group": "高亮与外观",
         "title": "高亮颜色",
         "options": [
-          "跟随岛屿",
+          "跟随岛",
           "强调色",
           "自定义"
         ]
@@ -5152,7 +5179,7 @@
       "zh-CN": {
         "group": "快捷键",
         "title": "用 Win+V 打开",
-        "description": "按 Win+V 打开岛屿的剪贴板，代替系统自带的剪贴板历史；关掉后 Win+V 还给系统。表情、GIF 和符号仍可用 Win+. 打开。"
+        "description": "按 Win+V 打开浮屿的剪贴板，代替系统自带的剪贴板历史；关掉后 Win+V 还给系统。表情、GIF 和符号仍可用 Win+. 打开。"
       },
       "en": {
         "group": "Shortcuts",
@@ -5697,12 +5724,12 @@
     {
       "page": "screenshot",
       "zh-CN": {
-        "group": "快捷键",
+        "group": "",
         "title": "按 PrintScreen 截图",
         "description": "单独按 PrintScreen 时打开浮屿的截图，不再交给系统截图工具。Alt+PrintScreen 等组合键不受影响。"
       },
       "en": {
-        "group": "Shortcuts",
+        "group": "",
         "title": "Screenshot with PrintScreen",
         "description": "PrintScreen on its own opens Fuyu's screenshot instead of the Windows snipping tool. Alt+PrintScreen and other combinations are left alone."
       },
@@ -6321,7 +6348,7 @@
       "zh-CN": {
         "group": "会话卡片",
         "title": "显示方式",
-        "description": "在下面挑一种列表布局，改了马上在岛屿预览里看到；在 Agent 页右上角的「排列与布局」里也能随时切换。"
+        "description": "在下面挑一种列表布局，改了马上在岛的预览里看到；在 Agent 页右上角的「排列与布局」里也能随时切换。"
       },
       "en": {
         "group": "Session cards",
@@ -6368,7 +6395,7 @@
       "zh-CN": {
         "group": "会话卡片",
         "title": "会话来源",
-        "description": "会话在哪个程序里运行，比如 Orca、Windows Terminal、VS Code、Codex。正在运行的 Claude Code 会话会自动识别；岛屿启动前就结束的会话没有来源。"
+        "description": "会话在哪个程序里运行，比如 Orca、Windows Terminal、VS Code、Codex。正在运行的 Claude Code 会话会自动识别；浮屿启动前就结束的会话没有来源。"
       },
       "en": {
         "group": "Session cards",
@@ -6658,7 +6685,7 @@
       "page": "about",
       "zh-CN": {
         "group": "重置与退出",
-        "title": "退出岛屿",
+        "title": "退出浮屿",
         "description": "和托盘菜单里的「退出」一样；要再打开，从开始菜单或桌面快捷方式启动。"
       },
       "en": {
@@ -6711,12 +6738,12 @@
       "page": "aboutHelp",
       "zh-CN": {
         "group": "帮助",
-        "title": "浮屿占用",
+        "title": "内存监控",
         "description": "现在：CPU 正在测· 内存 40.0 MB 浮屿主程序和插件引擎一共占的 CPU 和内存。"
       },
       "en": {
         "group": "Help",
-        "title": "Fuyu's usage",
+        "title": "Memory monitor",
         "description": "Now: CPU Measuring · memory 40.0 MB CPU and memory used by Fuyu's main program and plugin engine."
       },
       "since": "0.3.16-beta.8"
@@ -6726,7 +6753,7 @@
       "zh-CN": {
         "group": "岛的形态与排布",
         "title": "有摘要文字时，居中项目",
-        "description": "收起的岛中间出现待办、Agent、歌词、会议或岛屿名称时，中间那一栏的项目怎么让位；消息预览和强提醒仍优先完整显示。「宽条共存」时中间项目留在正中，文字挪到左边；收起的岛不够宽时改成退到右侧。",
+        "description": "收起的岛中间出现待办、Agent、歌词、会议或岛的名字时，中间那一栏的项目怎么让位；消息预览和强提醒仍优先完整显示。「宽条共存」时中间项目留在正中，文字挪到左边；收起的岛不够宽时改成退到右侧。",
         "options": [
           "暂时隐藏",
           "退到左侧",
@@ -6751,7 +6778,7 @@
       "zh-CN": {
         "group": "岛的形态与排布",
         "title": "摘要文字对齐",
-        "description": "控制待办、Agent、会议、歌词与岛屿名称在中间文字区的对齐方式。",
+        "description": "控制待办、Agent、会议、歌词与岛的名字在中间文字区的对齐方式。",
         "options": [
           "靠左",
           "居中"
@@ -6777,42 +6804,6 @@
         "group": "Opening",
         "title": "Hover time before opening"
       }
-    },
-    {
-      "page": "behavior",
-      "zh-CN": {
-        "group": "开合动画",
-        "title": "鼠标进岛时触控板轻震",
-        "description": "鼠标从外面移进收起的岛时轻震一下；展开后在面板里移动不震，短时间内来回划过不连震"
-      },
-      "en": {
-        "group": "Open and close",
-        "title": "Trackpad haptic on island hover",
-        "description": "Gives a subtle trackpad tap when the pointer enters the collapsed island; ignored while expanded or during rapid back-and-forth passes"
-      },
-      "os": "mac"
-    },
-    {
-      "page": "behavior",
-      "zh-CN": {
-        "group": "开合动画",
-        "title": "震动强度",
-        "options": [
-          "轻",
-          "中",
-          "重"
-        ]
-      },
-      "en": {
-        "group": "Open and close",
-        "title": "Haptic strength",
-        "options": [
-          "Light",
-          "Medium",
-          "Strong"
-        ]
-      },
-      "os": "mac"
     },
     {
       "page": "behaviorTuck",

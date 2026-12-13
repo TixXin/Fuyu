@@ -1,3 +1,4 @@
+import { loadNoticePause } from "../../lib/notice-pause/storage.ts";
 import { gameModeQuiet, type GameModeApp } from "../../lib/settings/gameModeApps.ts";
 
 export type TodoGameQuietSettings = {
@@ -38,6 +39,7 @@ export async function notifyUnlessGameQuiet(
   notify: () => Promise<unknown>,
   timeoutMs = FOREGROUND_READ_TIMEOUT_MS,
 ): Promise<boolean> {
+  if (loadNoticePause()) return false;
   const watchesApps = settings.gameModeApps.some((app) => app.action !== "tuck");
   if (settings.gameDoNotDisturb || watchesApps) {
     const [fullscreen, app] = await Promise.all([

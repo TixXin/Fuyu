@@ -89,7 +89,6 @@ export type SettingsCalendarText = {
   subCalendarCountdownOff: string;
   subCalendarCountdownToggle: (name: string) => string;
   addHolidays: string;
-  holidaysAdded: string;
   holidaysName: string;
   holidayRegionsRow: string;
   holidayRegionsHint: string;
@@ -98,6 +97,7 @@ export type SettingsCalendarText = {
   holidayRegionName: (region: string) => string;
   holidayRegions: Record<HolidayRegionId, string>;
   add: string;
+  addOpen: string;
   cancelAdd: string;
   service: string;
   services: Record<Service, string>;
@@ -151,8 +151,8 @@ export const zhCN: SettingsCalendarText = {
     return `开始后 ${minutes} 分钟`;
   },
   alertsGroup: "会前强提醒",
-  bannerEnabled: "会前弹出岛屿强提醒横幅",
-  bannerEnabledHint: "按右边的提前量，临近开会时在岛屿弹出一次提醒横幅，有会议链接时附带「立即加入」按钮。",
+  bannerEnabled: "开会前弹出横幅",
+  bannerEnabledHint: "按右边的提前量，临近开会时在岛上弹出一次提醒横幅，有会议链接时附带「立即加入」按钮。",
   bannerMinutes: "强提醒提前量",
   bannerOption: (minutes) => (minutes === 0 ? "准点" : `会前 ${minutes} 分钟`),
   holidayEveReminder: "调休和放假前一晚提醒",
@@ -196,7 +196,7 @@ export const zhCN: SettingsCalendarText = {
   syncing: "正在同步…",
   notSynced: "还没同步",
   sourcesFailed: "读不出已添加的日历",
-  noSources: "还没有日历。可以先订阅中国节假日，不用账号；工作日历在下面添加。",
+  noSources: "还没有日历。飞书、钉钉、Outlook、Google 都能加；只想看节假日，订阅一下就行，不用账号。",
   icsFrom: (host) => `订阅 · ${host}`,
   remove: (name) => `删除日历「${name}」`,
   sourceShow: (name) => `切换显示日历「${name}」`,
@@ -209,7 +209,6 @@ export const zhCN: SettingsCalendarText = {
   subCalendarCountdownOff: "仅面板显示",
   subCalendarCountdownToggle: (name) => `切换子日历「${name}」是否参与会前倒计时`,
   addHolidays: "订阅中国节假日",
-  holidaysAdded: "已订阅节假日",
   holidaysName: "中国节假日",
   holidayRegionsRow: "国家/地区节假日订阅",
   holidayRegionsHint: "按需订阅各国家/地区官方 iCloud 公共假期日历，可同时订阅多个地区，无需账号。",
@@ -232,8 +231,9 @@ export const zhCN: SettingsCalendarText = {
     fr: "法国",
   },
   add: "添加日历",
+  addOpen: "添加",
   cancelAdd: "取消",
-  service: "用的是",
+  service: "哪家的日历",
   services: { feishu: "飞书", dingtalk: "钉钉", wecom: "企业微信", icloud: "iCloud", google: "Google 日历", outlook: "Outlook（订阅链接）", microsoft: "Outlook / Microsoft 365（登录）", other: "其他" },
   steps: {
     feishu: ["打开飞书电脑版 → 日历 → 右上角设置。", "找到「CalDAV 同步」，点生成账号和密码。", "把账号和密码复制到下面。"],
@@ -269,7 +269,7 @@ export const en: SettingsCalendarText = {
   countdownScope: "Countdown scope",
   countdownScopeHint: "Count down every timed event, or only events that include a video meeting link.",
   countdownScopes: { all: "All timed events", meetingsOnly: "Video meetings only" },
-  countdownFormat: "Collapsed bar format",
+  countdownFormat: "Bar format",
   countdownFormatHint: "Choose how the start time, title and remaining minutes appear on the bar.",
   countdownFormatNames: { titleMinutes: "Title + countdown", timeTitle: "Time + title", compact: "Compact" },
   countdownFormatHints: {
@@ -339,7 +339,7 @@ export const en: SettingsCalendarText = {
   syncing: "Syncing…",
   notSynced: "Not synced yet",
   sourcesFailed: "Could not read your calendars",
-  noSources: "No calendar yet. Subscribe to China's holidays without an account, or add a work calendar below.",
+  noSources: "No calendar yet. Add Outlook, Google, iCloud and others, or subscribe to public holidays without an account.",
   icsFrom: (host) => `Subscription · ${host}`,
   remove: (name) => `Delete the calendar "${name}"`,
   sourceShow: (name) => `Toggle visibility of "${name}"`,
@@ -352,7 +352,6 @@ export const en: SettingsCalendarText = {
   subCalendarCountdownOff: "Panel only",
   subCalendarCountdownToggle: (name) => `Toggle countdown participation for "${name}"`,
   addHolidays: "Subscribe to China's holidays",
-  holidaysAdded: "Holidays subscribed",
   holidaysName: "China holidays",
   holidayRegionsRow: "Regional public holidays",
   holidayRegionsHint: "Subscribe to official iCloud public holiday calendars by country or region; multiple regions can be active together without an account.",
@@ -375,6 +374,7 @@ export const en: SettingsCalendarText = {
     fr: "France",
   },
   add: "Add a calendar",
+  addOpen: "Add",
   cancelAdd: "Cancel",
   service: "Service",
   services: { feishu: "Feishu / Lark", dingtalk: "DingTalk", wecom: "WeCom", icloud: "iCloud", google: "Google Calendar", outlook: "Outlook (subscription link)", microsoft: "Outlook / Microsoft 365 (sign in)", other: "Other" },

@@ -1,8 +1,12 @@
 import { lazy } from "react";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
+import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { useTranslation } from "../../../i18n";
+import { shortcutLabel } from "../../../lib/shortcut/shortcut";
 import { useReportShortcutOwners } from "../../../lib/shortcut/useReportShortcutOwners";
-import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
+import { AllShortcutsLink } from "../../../components/settings/AllShortcutsLink";
+import { NoticeCenterLinkGroup } from "../../../components/settings/NoticeCenterLinkGroup";
+import { addSettingsCategory, type SettingsCategory } from "../../plugin-kernel/settingsCategories";
 import { noticeSources, settingsRunners, shortcutSections, type ShortcutsSectionProps } from "../../plugin-kernel/settingsSlots";
 import { TimerShortcutRow } from "../TimerShortcutRow";
 import { useTimerConfig } from "../useTimerConfig";
@@ -10,8 +14,30 @@ import { TimerNoticeSource } from "../TimerNoticeSource";
 import { OWNER } from "./owner.ts";
 
 const BreakRemindersGroup = lazy(() => import("../BreakRemindersGroup").then((m) => ({ default: m.BreakRemindersGroup })));
+const TimerLayoutGroup = lazy(() => import("../TimerLayoutGroup").then((m) => ({ default: m.TimerLayoutGroup })));
 const TimerSoundGroup = lazy(() => import("../TimerSoundGroup").then((m) => ({ default: m.TimerSoundGroup })));
 
+function TimerShortcutGroup({ onOpenShortcuts }: { onOpenShortcuts: () => void }) {
+  const text = useTranslation().timer.settings;
+  const [{ shortcut }] = useTimerConfig();
+  return (
+    <SettingsGroup>
+      <SettingsRow searchable={false} title={text.shortcut} description={shortcut ? shortcutLabel(shortcut) : text.shortcutOff} control={<AllShortcutsLink onOpen={onOpenShortcuts} />} />
+    </SettingsGroup>
+  );
+}
+
+function TimerPage({ onShowPage }: { onShowPage(page: SettingsCategory): void }) {
+  return (
+    <>
+      <TimerLayoutGroup />
+      <TimerShortcutGroup onOpenShortcuts={() => onShowPage("shortcuts")} />
+      <NoticeCenterLinkGroup onOpen={() => onShowPage("timerAlerts")} />
+    </>
+  );
+}
+
+addSettingsCategory("timer", TimerPage, OWNER);
 addSettingsCategory("timerAlerts", () => (
   <>
     <TimerSoundGroup />

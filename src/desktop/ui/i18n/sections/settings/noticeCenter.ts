@@ -1,4 +1,12 @@
 export type SettingsNoticeCenterText = {
+  pause: {
+    title: string;
+    hint: string;
+    off: string;
+    choices: Record<"hour" | "morning" | "always", string>;
+    pausedUntil: (time: string, tomorrow: boolean) => string;
+    pausedAlways: string;
+  };
   title: string;
   hint: string;
   footer: string;
@@ -17,8 +25,16 @@ export type SettingsNoticeCenterText = {
 };
 
 export const zhCN: SettingsNoticeCenterText = {
+  pause: {
+    title: "暂停提醒",
+    hint: "暂停时岛上不弹、不响，也不推到手机。没处理的待办和休息提醒等恢复后再出现；Agent 要你确认时，去它自己的窗口里答。计时器到点仍会显示，只是没有声音。",
+    off: "不暂停",
+    choices: { hour: "1 小时", morning: "到早上", always: "一直" },
+    pausedUntil: (time, tomorrow) => (tomorrow ? `已暂停，早上 ${time} 恢复` : `已暂停，${time} 恢复`),
+    pausedAlways: "已暂停，直到你改回「不暂停」",
+  },
   title: "谁会提醒你",
-  hint: "点一行，去改它什么时候提醒、怎么提醒",
+  hint: "开关决定在哪里提醒。点一行，去改它什么时候提醒、怎么提醒。",
   footer: "「—」表示这一类没有这种提醒方式。",
   columns: { source: "来源", island: "岛上", sound: "声音", phone: "手机" },
   none: "没有这种提醒方式",
@@ -35,8 +51,16 @@ export const zhCN: SettingsNoticeCenterText = {
 };
 
 export const en: SettingsNoticeCenterText = {
+  pause: {
+    title: "Pause alerts",
+    hint: "While paused nothing pops up on the island, plays a sound or reaches your phone. Todo and break reminders you have not handled come back afterwards; when an agent needs you, answer in its own window. A finished timer still shows, silently.",
+    off: "Not paused",
+    choices: { hour: "1 hour", morning: "Until morning", always: "Always" },
+    pausedUntil: (time, tomorrow) => (tomorrow ? `Paused until ${time} in the morning` : `Paused until ${time}`),
+    pausedAlways: "Paused until you turn it back on",
+  },
   title: "What can alert you",
-  hint: "Click a row to change when and how it alerts you",
+  hint: "The switches decide where it alerts you. Click a row to change when and how.",
   footer: "“—” means this source cannot alert you that way.",
   columns: { source: "Source", island: "On the island", sound: "Sound", phone: "Phone" },
   none: "Not available for this source",

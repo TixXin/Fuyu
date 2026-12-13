@@ -2,7 +2,7 @@
 
 > 任务：[C78](/docs/tasks/0-archive/C/C78.md)，issue #333。和计时器（[timer.md](timer.md)）放在同一个模块 `src/desktop/ui/features/timer/`，归内置插件 `timer`：计时在它的 runner `timer.break-reminders` 里跑，设置在它的设置页里，计时器插件关掉时休息提醒也一起撤掉。
 
-按间隔在岛上提醒起身、远眺。默认关，在 **设置 → 计时与提醒 → 计时与休息** 的「休息提醒」里打开。
+按间隔在岛上提醒起身、远眺。默认关，在 **设置 → 通知中心 → 计时与休息** 的「休息提醒」里打开。
 
 ## 提醒项
 

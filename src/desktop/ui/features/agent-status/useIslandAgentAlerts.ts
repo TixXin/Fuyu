@@ -10,6 +10,7 @@ import { useAgentPush } from "./push/useAgentPush";
 import { reminderSound } from "./sounds/events";
 import { playAgentSound } from "./sounds/player";
 import { useAgentSoundSettings } from "./sounds/useAgentSoundSettings";
+import { useNoticePause } from "../../lib/notice-pause/useNoticePause";
 import type { IslandSettings } from "../../lib/settings/types";
 import type { IslandHost } from "../plugin-kernel/islandHost";
 import { useIslandHovered } from "../plugin-kernel/useHoverHold";
@@ -76,7 +77,8 @@ export function useIslandAgentAlerts({ sessions, unseen, settings, enabled, mode
   }, [waiting, isOpenOnAgents, collapseIsland]);
 
   useAgentSounds(sessions, enabled, unseen);
-  useAgentPush(sessions, settings.agentStatusEnabled, unseen);
+  const { paused } = useNoticePause();
+  useAgentPush(sessions, settings.agentStatusEnabled && !paused, unseen);
   const isHovered = useIslandHovered(host);
   const [soundSettings] = useAgentSoundSettings();
   const remind = (reminded: AgentSessionSummary[]) => {

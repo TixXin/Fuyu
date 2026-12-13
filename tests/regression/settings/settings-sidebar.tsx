@@ -65,8 +65,8 @@ try {
   check(groupRows().map((row) => row.dataset.group).join() === "basics,features,extensions"
     && groupRows().every((row) => row.getAttribute("aria-expanded") === "true"),
     "Every group is a row that folds, and all start unfolded");
-  check(listed().join() === "overview,general,islandLayout,noticeCenter,shortcuts,todos,calendar,music,clipboard,screenshot,translation,shelf,aiServices,agents,pluginsV3,about",
-    "The sidebar lists 16 items at first: the overview on top, four basics, the features, then AI services, AI Agent and plugins");
+  check(listed().join() === "overview,general,islandLayout,noticeCenter,shortcuts,todos,calendar,messagesIm,timer,music,clipboard,screenshot,translation,shelf,aiServices,agents,pluginsV3,about",
+    "The sidebar lists 18 items at first: the overview on top, four basics, the features, then AI services, AI Agent and plugins");
   check(host.querySelector(".settings-sidebar__footer [data-category='about']"), "About is pinned below the page list");
   check(element(".settings-sidebar__item--active").dataset.category === "general", "The open page is marked");
 
@@ -91,7 +91,7 @@ try {
   check(search().value === "" && group("features").getAttribute("aria-expanded") === "false", "Escape clears the search; folded groups stay folded");
   await act(async () => { group("features").click(); });
   await act(async () => { group("basics").click(); });
-  check(listed().length === 16, "Unfolding shows the pages again");
+  check(listed().length === 18, "Unfolding shows the pages again");
   check(!host.querySelector(".settings-sidebar__more"), "With every feature on there is no link to turn more on");
 
   host.style.height = "600px";

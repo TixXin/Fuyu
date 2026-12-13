@@ -1,8 +1,5 @@
 export type SettingsOverviewText = {
-  greeting: Record<"morning" | "noon" | "afternoon" | "evening" | "night", string>;
-  summary: (count: number) => string;
-  summaryNone: string;
-  demo: Record<"todos" | "calendar" | "music" | "translation" | "clipboard" | "shelf" | "screenshot" | "voiceInput" | "behaviorAlerts" | "agents" | "messages", string>;
+  demo: Record<"todos" | "calendar" | "music" | "translation" | "clipboard" | "shelf" | "screenshot" | "voiceInput" | "timer" | "agents" | "messages", string>;
   featuresOn: (on: number, all: number) => string;
   basicsTitle: string;
   recentTitle: string;
@@ -23,7 +20,7 @@ export type SettingsOverviewText = {
   featuresTitle: string;
   featuresFooter: string;
   open: string;
-  features: Record<"todos" | "calendar" | "music" | "translation" | "clipboard" | "shelf" | "screenshot" | "voiceInput" | "behaviorAlerts" | "agents" | "messages", string>;
+  features: Record<"todos" | "calendar" | "music" | "translation" | "clipboard" | "shelf" | "screenshot" | "voiceInput" | "timer" | "agents" | "messages", string>;
   messagesAction: string;
   nextTitle: string;
   look: string;
@@ -38,9 +35,6 @@ export type SettingsOverviewText = {
 };
 
 export const zhCN: SettingsOverviewText = {
-  greeting: { morning: "早上好", noon: "中午好", afternoon: "下午好", evening: "晚上好", night: "夜深了" },
-  summary: (count) => `岛上开着 ${count} 个功能。把鼠标移到下面的卡片上，看它在岛上的样子。`,
-  summaryNone: "岛上还没有打开的功能。在下面挑几个打开，鼠标移上去能先看它在岛上的样子。",
   demo: {
     todos: "周报交给龙虾写 · 还剩 3 件",
     calendar: "周会 · 8 分钟后，班味预警",
@@ -50,7 +44,7 @@ export const zhCN: SettingsOverviewText = {
     shelf: "「最终版_真·最终版」等 3 个文件",
     screenshot: "截图已复制 · 有图有真相",
     voiceInput: "正在听 · 「提醒我周五交周报」",
-    behaviorAlerts: "番茄钟 · 还剩 18:40，专注中",
+    timer: "番茄钟 · 还剩 18:40，专注中",
     agents: "Claude Code 交卷了 · 等你点头",
     messages: "饭搭子：奶茶到了，爱你老己",
   },
@@ -68,7 +62,7 @@ export const zhCN: SettingsOverviewText = {
     empty: "没找到。换个说法，或者从这些页面找：",
     askGroup: "问问交流群",
   },
-  tone: "深色或浅色",
+  tone: "深浅模式",
   toneHint: "跟随系统时，系统切换深浅色，岛也跟着换。",
   launchDevOff: "开发版不改这项，请在正式版里设置",
   featuresTitle: "功能",
@@ -83,11 +77,11 @@ export const zhCN: SettingsOverviewText = {
     shelf: "把文件拖到岛上先放着，用时再拖走",
     screenshot: "框选截图，标注、贴到屏幕上或识别文字",
     voiceInput: "按快捷键说话，本机转成文字，存成待办或笔记",
-    behaviorAlerts: "倒计时与番茄钟、久坐休息提醒，以及音量和设备状态提示",
+    timer: "倒计时与番茄钟，坐久了提醒你休息",
     agents: "Claude Code、Codex 在干什么、在等你，岛上一眼看到",
     messages: "QQ、微信和邮箱的新消息在岛上提醒",
   },
-  messagesAction: "选择消息来源",
+  messagesAction: "选来源",
   nextTitle: "接下来",
   look: "调整岛的样子",
   lookHint: "大小、收起时显示什么、离顶部多远。",
@@ -101,9 +95,6 @@ export const zhCN: SettingsOverviewText = {
 };
 
 export const en: SettingsOverviewText = {
-  greeting: { morning: "Good morning", noon: "Good day", afternoon: "Good afternoon", evening: "Good evening", night: "Up late" },
-  summary: (count) => `${count} ${count === 1 ? "feature is" : "features are"} on. Point at a card below to see it on the island.`,
-  summaryNone: "No features are on yet. Pick a few below; point at one to see it on the island first.",
   demo: {
     todos: "Lock in: ship the report · 3 left",
     calendar: "Stand-up in 8 min · no crashing out",
@@ -113,7 +104,7 @@ export const en: SettingsOverviewText = {
     shelf: "final_FINAL_v7.pptx and 2 more",
     screenshot: "Screenshot copied · receipts secured",
     voiceInput: "Listening · “remind me about the Friday report”",
-    behaviorAlerts: "Focus timer · 18:40 left, stay locked in",
+    timer: "Focus timer · 18:40 left, stay locked in",
     agents: "Claude Code cooked · needs your OK",
     messages: "Sam: boba's here, come touch grass",
   },
@@ -131,7 +122,7 @@ export const en: SettingsOverviewText = {
     empty: "Nothing found. Try another word, or start from one of these pages:",
     askGroup: "Ask the community",
   },
-  tone: "Dark or light",
+  tone: "Light or dark mode",
   toneHint: "With System, the island switches when your system does.",
   launchDevOff: "Dev build: set this in the installed app",
   featuresTitle: "Features",
@@ -146,11 +137,11 @@ export const en: SettingsOverviewText = {
     shelf: "Drop files on the island and drag them out later",
     screenshot: "Capture a region, mark it up, pin it or read its text",
     voiceInput: "Press a shortcut and speak; it becomes text on this computer, saved as a to-do or note",
-    behaviorAlerts: "Countdown timer, break reminders and volume or device alerts on the island",
+    timer: "Countdown and focus timers, with break reminders",
     agents: "See at a glance what Claude Code and Codex are doing and when they need you",
     messages: "New QQ, WeChat and mail messages show on the island",
   },
-  messagesAction: "Choose sources",
+  messagesAction: "Sources",
   nextTitle: "Next",
   look: "Adjust how the island looks",
   lookHint: "Size, the collapsed view and distance from the top.",

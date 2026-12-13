@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "../../i18n";
+import { useNoticePause } from "../../lib/notice-pause/useNoticePause";
 import { getForegroundFullscreen, listenAgentNotificationOpened, listenForegroundFullscreen, notifyAgent, type AgentSessionSummary } from "./api";
 import { freshAlerts, islandHiddenByFullscreen, phasesOf, type FullscreenAlertSettings, type FullscreenView } from "./fullscreenAlerts";
 import { sessionName } from "./session";
@@ -27,7 +28,8 @@ function useFullscreen(watching: boolean) {
 export function useFullscreenAgentAlerts(enabled: boolean, sessions: readonly AgentSessionSummary[], settings: FullscreenAlertSettings, onOpen: () => void) {
   const t = useTranslation();
   const view = useFullscreen(enabled && settings.gameAutoTuck && !settings.gameDoNotDisturb);
-  const hidden = enabled && islandHiddenByFullscreen(view, settings);
+  const { paused } = useNoticePause();
+  const hidden = enabled && !paused && islandHiddenByFullscreen(view, settings);
   const seen = useRef<ReadonlyMap<string, string> | null>(null);
 
   useEffect(() => {

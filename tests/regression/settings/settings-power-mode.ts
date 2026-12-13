@@ -13,10 +13,10 @@ type Helpers = {
 export async function checkBehaviorAndPowerMode(check: Check, { openPage, texts, settingRow, element }: Helpers) {
   await openPage("behavior");
   check(
-    texts(".settings-subtabs__tab") === "展开与收起|贴边隐藏|全屏与省电" &&
+    texts(".settings-subtabs__tab") === "展开与收起|动画|贴边隐藏|全屏与省电" &&
       !texts(".settings-group__title").includes("页面切换") &&
       texts(".settings-cards__label") === "点击|鼠标悬停|悬停预览",
-    "Expanding has three pages; opening is chosen from three picture cards, and page keys are no longer repeated here",
+    "Expanding has four pages; opening is chosen from three picture cards, and page keys are no longer repeated here",
   );
   const leaveSwitch = () => settingRow("鼠标移开后自动收起")?.querySelector<HTMLInputElement>("input");
   check(leaveSwitch()?.checked === false && !settingRow("鼠标移开后收起前等待"), "Click mode offers close-on-leave, off by default without the delay slider");

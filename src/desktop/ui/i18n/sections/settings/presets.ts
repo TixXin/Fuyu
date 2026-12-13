@@ -40,7 +40,7 @@ export const zhCN: SettingsPresetsText = {
   problems: {
     notJson: "这个文件不是有效的 JSON，无法导入。",
     notTheme: "这不是浮屿导出的主题文件。完整的设置备份请在 通用 → 数据与备份 里恢复。",
-    newerVersion: "这个主题文件来自更新的版本，请先把岛屿更新到最新版。",
+    newerVersion: "这个主题文件来自更新的版本，请先把浮屿更新到最新版。",
   },
 };
 

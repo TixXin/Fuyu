@@ -24,7 +24,7 @@ export function MessagesNoticeSource({ settings, onShowPage }: NoticeSourceProps
       name={text.name}
       hint={text.hint}
       island={count > 0 ? text.island(count) : ""}
-      onOpen={() => onShowPage("messagesIm")}
+      onOpen={() => onShowPage("messages")}
     />
   );
 }

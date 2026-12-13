@@ -488,7 +488,7 @@ export const zhCN: OnboardingText = {
     autoGroups: {
       general: "更多升级",
       agent: "AI Agent",
-      panel: "岛屿与面板",
+      panel: "岛与面板",
       appearance: "形态与外观",
       wing: "左右侧翼",
       fix: "问题修复",

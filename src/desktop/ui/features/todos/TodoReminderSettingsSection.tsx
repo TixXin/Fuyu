@@ -71,49 +71,12 @@ export function TodoReminderSettingsSection() {
     <>
       <SettingsGroup title={text.reminderGroup}>
         <SettingsToggleRow
+          since="off"
           title={text.timedReminder}
           hint={text.timedReminderHint}
           checked={prefs.timedReminderEnabled}
           onChange={(timedReminderEnabled) => setPrefs((current) => ({ ...current, timedReminderEnabled }))}
         />
-        {prefs.timedReminderEnabled && (
-          <>
-            <SettingsRow
-              indent
-              title={text.timedApproaching}
-              control={
-                <SettingsSelect
-                  value={`${prefs.timedApproachingMinutes}` as TimedThresholdOption}
-                  options={timedApproachingOptions}
-                  ariaLabel={text.timedApproaching}
-                  onChange={(value) =>
-                    setPrefs((current) => ({
-                      ...current,
-                      timedApproachingMinutes: Number(value) as TodoTimedThresholdMinutes,
-                    }))
-                  }
-                />
-              }
-            />
-            <SettingsRow
-              indent
-              title={text.timedOverdue}
-              control={
-                <SettingsSelect
-                  value={`${prefs.timedOverdueMinutes}` as TimedThresholdOption}
-                  options={timedOverdueOptions}
-                  ariaLabel={text.timedOverdue}
-                  onChange={(value) =>
-                    setPrefs((current) => ({
-                      ...current,
-                      timedOverdueMinutes: Number(value) as TodoTimedThresholdMinutes,
-                    }))
-                  }
-                />
-              }
-            />
-          </>
-        )}
         <SettingsToggleRow
           title={text.deadlineReminder}
           hint={text.deadlineReminderHint}
@@ -130,44 +93,6 @@ export function TodoReminderSettingsSection() {
             }))
           }
         />
-        {prefs.deadlineReminderEnabled && (
-          <>
-            <SettingsRow
-              indent
-              title={text.deadlineApproaching}
-              control={
-                <SettingsSelect
-                  value={`${prefs.deadlineApproachingDays}` as DeadlineThresholdOption}
-                  options={deadlineApproachingOptions}
-                  ariaLabel={text.deadlineApproaching}
-                  onChange={(value) =>
-                    setPrefs((current) => ({
-                      ...current,
-                      deadlineApproachingDays: Number(value) as TodoDeadlineThresholdDays,
-                    }))
-                  }
-                />
-              }
-            />
-            <SettingsRow
-              indent
-              title={text.deadlineOverdue}
-              control={
-                <SettingsSelect
-                  value={`${prefs.deadlineOverdueDays}` as DeadlineThresholdOption}
-                  options={deadlineOverdueOptions}
-                  ariaLabel={text.deadlineOverdue}
-                  onChange={(value) =>
-                    setPrefs((current) => ({
-                      ...current,
-                      deadlineOverdueDays: Number(value) as TodoDeadlineThresholdDays,
-                    }))
-                  }
-                />
-              }
-            />
-          </>
-        )}
         <SettingsRow
           title={text.dueReminderScope}
           hint={text.dueReminderScopeHint}
@@ -183,28 +108,58 @@ export function TodoReminderSettingsSection() {
       </SettingsGroup>
       <SettingsGroup title={text.alertLevelsGroup}>
         <SettingsRow
+          since="0.3.16-beta.9"
           title={text.approachingAlert}
           hint={text.approachingAlertHint}
           control={
-            <SettingsSelect
-              value={prefs.approachingAlertLevel}
-              options={alertLevelOptions}
-              ariaLabel={text.approachingAlert}
-              onChange={(approachingAlertLevel) =>
-                setPrefs((current) => ({
-                  ...current,
-                  approachingAlertLevel,
-                  deadlineReminder: !current.deadlineReminderEnabled
-                    ? "off"
-                    : approachingAlertLevel === "strong"
-                      ? "dayBefore"
-                      : "sameDay",
-                }))
-              }
-            />
+            <div className="todo-reminder-stage">
+              {prefs.timedReminderEnabled && (
+                <SettingsSelect
+                  value={`${prefs.timedApproachingMinutes}` as TimedThresholdOption}
+                  options={timedApproachingOptions}
+                  ariaLabel={text.timedApproaching}
+                  onChange={(value) =>
+                    setPrefs((current) => ({
+                      ...current,
+                      timedApproachingMinutes: Number(value) as TodoTimedThresholdMinutes,
+                    }))
+                  }
+                />
+              )}
+              {prefs.deadlineReminderEnabled && (
+                <SettingsSelect
+                  value={`${prefs.deadlineApproachingDays}` as DeadlineThresholdOption}
+                  options={deadlineApproachingOptions}
+                  ariaLabel={text.deadlineApproaching}
+                  onChange={(value) =>
+                    setPrefs((current) => ({
+                      ...current,
+                      deadlineApproachingDays: Number(value) as TodoDeadlineThresholdDays,
+                    }))
+                  }
+                />
+              )}
+              <SettingsSelect
+                value={prefs.approachingAlertLevel}
+                options={alertLevelOptions}
+                ariaLabel={text.approachingAlert}
+                onChange={(approachingAlertLevel) =>
+                  setPrefs((current) => ({
+                    ...current,
+                    approachingAlertLevel,
+                    deadlineReminder: !current.deadlineReminderEnabled
+                      ? "off"
+                      : approachingAlertLevel === "strong"
+                        ? "dayBefore"
+                        : "sameDay",
+                  }))
+                }
+              />
+            </div>
           }
         />
         <SettingsRow
+          since="0.3.16-beta.9"
           title={text.dueAlert}
           hint={text.dueAlertHint}
           control={
@@ -217,15 +172,44 @@ export function TodoReminderSettingsSection() {
           }
         />
         <SettingsRow
+          since="0.3.16-beta.9"
           title={text.overdueAlert}
           hint={text.overdueAlertHint}
           control={
-            <SettingsSelect
-              value={prefs.overdueAlertLevel}
-              options={alertLevelOptions}
-              ariaLabel={text.overdueAlert}
-              onChange={(overdueAlertLevel) => setPrefs((current) => ({ ...current, overdueAlertLevel }))}
-            />
+            <div className="todo-reminder-stage">
+              {prefs.timedReminderEnabled && (
+                <SettingsSelect
+                  value={`${prefs.timedOverdueMinutes}` as TimedThresholdOption}
+                  options={timedOverdueOptions}
+                  ariaLabel={text.timedOverdue}
+                  onChange={(value) =>
+                    setPrefs((current) => ({
+                      ...current,
+                      timedOverdueMinutes: Number(value) as TodoTimedThresholdMinutes,
+                    }))
+                  }
+                />
+              )}
+              {prefs.deadlineReminderEnabled && (
+                <SettingsSelect
+                  value={`${prefs.deadlineOverdueDays}` as DeadlineThresholdOption}
+                  options={deadlineOverdueOptions}
+                  ariaLabel={text.deadlineOverdue}
+                  onChange={(value) =>
+                    setPrefs((current) => ({
+                      ...current,
+                      deadlineOverdueDays: Number(value) as TodoDeadlineThresholdDays,
+                    }))
+                  }
+                />
+              )}
+              <SettingsSelect
+                value={prefs.overdueAlertLevel}
+                options={alertLevelOptions}
+                ariaLabel={text.overdueAlert}
+                onChange={(overdueAlertLevel) => setPrefs((current) => ({ ...current, overdueAlertLevel }))}
+              />
+            </div>
           }
         />
       </SettingsGroup>

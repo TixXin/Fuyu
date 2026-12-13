@@ -1,5 +1,5 @@
 .notice-sources {
-  --notice-columns: 30px minmax(0, 1fr) minmax(96px, 150px) 52px 52px 15px;
+  --notice-columns: 30px minmax(0, 1fr) minmax(118px, 190px) 52px 52px 15px;
 }
 
 .notice-sources__head,
@@ -79,11 +79,15 @@
 }
 
 .notice-source__cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
   pointer-events: none;
 }
 
 .notice-source__cell .settings-switch {
+  flex: none;
   pointer-events: auto;
 }
 

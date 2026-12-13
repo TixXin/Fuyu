@@ -8,6 +8,7 @@ import { AgentProviderIcon } from "./AgentProviderIcon";
 import { RemoteResultLines } from "./RemoteResultLines";
 import "./AgentReplyMarkerSettings.css";
 import { getReplyMarkerState, setReplyMarker, type ReplyMarkerFile, type ReplyMarkerState } from "./api";
+import { fileErrorText } from "./brokenLink.ts";
 import { AGENT_PROVIDER_LABELS } from "./status";
 
 function ReplyMarkerFileItem({ file }: { file: ReplyMarkerFile }) {
@@ -34,7 +35,7 @@ function ReplyMarkerFileItem({ file }: { file: ReplyMarkerFile }) {
         </span>
         <span className={`agent-reply-marker__badge agent-reply-marker__badge--${badgeTone}`}>{badgeText}</span>
       </div>
-      {file.error ? <div className="agent-reply-marker__file-error">{file.error}</div> : null}
+      {file.error ? <div className="agent-reply-marker__file-error">{fileErrorText(file.error, text.fileGone)}</div> : null}
     </li>
   );
 }

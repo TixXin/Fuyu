@@ -92,7 +92,7 @@ export const ROW_NEEDS: readonly RowNeed[] = [
     met: (settings) => settings.hoverSwitchPage,
   },
   {
-    page: "behavior",
+    page: "behaviorMotion",
     rows: (s) => [s.expand.hoverHapticStrength],
     parent: (s) => s.expand.hoverHaptic,
     met: (settings) => settings.hoverHaptic,

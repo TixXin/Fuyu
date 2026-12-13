@@ -105,6 +105,7 @@ export function TodoSettingsSection({ settings, onSettingsChange }: {
 
       <SettingsGroup title={text.inputGroup}>
         <SettingsToggleRow
+          since="off"
           title={text.inlineSyntax}
           hint={text.inlineSyntaxHint}
           checked={prefs.inlineSyntax}

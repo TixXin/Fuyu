@@ -78,7 +78,7 @@ export const zhCN: SettingsSoundsText = {
   fromPlugin: "来自插件，在插件页关闭或卸载",
   confirmRemove: (name) => `删除音效包「${name}」？`,
   noSounds: "这个文件夹里没有认得出的音效。音效包需要 fuyu-sound-pack.json，或者文件名里带事件名（如 task-complete.wav）。",
-  packsFooter: "音效包是一个文件夹，里面放音效文件和 fuyu-sound-pack.json（写明名称、作者、许可和每个事件对应的文件）；也认 CESP 格式的音效包。导入时会复制一份到岛屿的数据目录。音效包里缺的事件用内置音效。别人的音效请确认许可再分享。",
+  packsFooter: "音效包是一个文件夹，里面放音效文件和 fuyu-sound-pack.json（写明名称、作者、许可和每个事件对应的文件）；也认 CESP 格式的音效包。导入时会复制一份到浮屿的数据目录。音效包里缺的事件用内置音效。别人的音效请确认许可再分享。",
 };
 
 export const en: SettingsSoundsText = {

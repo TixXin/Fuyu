@@ -97,9 +97,11 @@ try {
 
   click(tabs().find((tab) => tab.dataset.tab === "behavior")!);
   await finishAll();
-  await waitFor(() => [...document.querySelectorAll(".editor-panel .settings-choice__option")].some((option) => option.textContent === "直接跳"), "展开页内容加载完", 8000);
+  click(document.querySelector<HTMLButtonElement>(".settings-subtabs__tab[data-subtab='behaviorMotion']")!);
+  await finishAll();
+  await waitFor(() => [...document.querySelectorAll(".editor-panel .settings-choice__option")].some((option) => option.textContent === "直接跳"), "动画页内容加载完", 8000);
   const jump = [...document.querySelectorAll<HTMLButtonElement>(".editor-panel .settings-choice__option")].find((button) => button.textContent === "直接跳");
-  check(jump, "展开页里有「标签和侧栏的高亮」");
+  check(jump, "动画页里有「标签和侧栏的高亮」");
   click(jump!);
   click(tabs()[1]);
   check(!document.querySelector(".settings-tabs__ghost"), "选「直接跳」后下划线不再挪");

@@ -174,13 +174,13 @@ color: var(--color-accent);
 
 .mail-settings__button--primary {
 padding: 0 12px;
-  color: #101013;
+  color: var(--color-on-accent);
   background: var(--color-accent);
   font-weight: 500;
 }
 
 .mail-settings__button--primary:hover:not(:disabled) {
-color: #101013;
+color: var(--color-on-accent);
   background: var(--color-accent);
   filter: brightness(1.08);
 }

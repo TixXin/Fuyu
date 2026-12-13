@@ -131,7 +131,7 @@ export const zhCN: SettingsLyricsText = {
   inflink: {
     title: "网易云精确同步（InfLink-rs）",
     hint: "网易云插件，让网易云把播放进度和歌曲 ID 告诉系统：音乐页有进度条，歌词按歌曲直接查、不会对不上。从 GitHub 下载，放进 BetterNCM 的插件文件夹。",
-    needsBetterNcm: "要先装 BetterNCM（网易云的第三方插件管理器）：它会往网易云的程序文件夹里放一个文件，所以由你自己安装，岛屿不改网易云。装好并打开一次网易云后，回到这里一键安装 InfLink-rs。",
+    needsBetterNcm: "要先装 BetterNCM（网易云的第三方插件管理器）：它会往网易云的程序文件夹里放一个文件，所以由你自己安装，浮屿不改网易云。装好并打开一次网易云后，回到这里一键安装 InfLink-rs。",
     getBetterNcm: "获取 BetterNCM",
     install: "安装",
     update: "更新",
@@ -174,7 +174,7 @@ export const zhCN: SettingsLyricsText = {
     fillSmooth: "平滑填充",
     fillWord: "逐字点亮",
     color: "高亮颜色",
-    colorInk: "跟随岛屿",
+    colorInk: "跟随岛",
     colorAccent: "强调色",
     colorCustom: "自定义",
     customColor: "自定义颜色",

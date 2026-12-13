@@ -1,4 +1,5 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
+import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsChoiceCards } from "../../../components/settings/SettingsChoiceCards";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
@@ -17,6 +18,7 @@ export function BuiltinThemesSection({ settings, shown, onApply }: {
 }) {
   const t = useTranslation().settings;
   const text = t.colors;
+  const [open, setOpen] = useState(false);
   const glassInUse = settings.appearanceMode === "liquidGlass" ? glassLookOf(settings) : null;
   const inUse: ThemeCard = builtinThemeInUse(settings) ?? (glassInUse ? `glass-${glassInUse}` : "custom");
   const builtins = BUILTIN_THEME_IDS.map((id) => {
@@ -68,22 +70,31 @@ export function BuiltinThemesSection({ settings, shown, onApply }: {
       />
     ),
   };
+  const all = inUse === "custom" ? [...builtins, ...glass, custom] : [...builtins, ...glass];
+  const brief = all.filter((card, index) => index < FIRST_THEMES || card.value === inUse);
   return (
     <SettingsGroup title={text.builtinTitle}>
       <SettingsRow title={text.builtin} hint={text.builtinHint} since="off">
         <SettingsChoiceCards<ThemeCard>
           value={inUse}
           ariaLabel={text.builtin}
-          options={inUse === "custom" ? [...builtins, ...glass, custom] : [...builtins, ...glass]}
+          options={open ? all : brief}
           onChange={(id) => {
             if (id.startsWith("glass-")) onApply({ ...settings, appearanceMode: "liquidGlass", ...GLASS_LOOK_VALUES[id.slice(6) as GlassLookId] });
             else if (id !== "custom") onApply(withBuiltinTheme(settings, id as BuiltinThemeId));
           }}
         />
+        <span className="builtin-themes__more">
+          <SettingsLinkButton onClick={() => setOpen((was) => !was)}>
+            {open ? text.builtinLess : text.builtinMore(all.length - brief.length)}
+          </SettingsLinkButton>
+        </span>
       </SettingsRow>
     </SettingsGroup>
   );
 }
+
+const FIRST_THEMES = 8;
 
 type ThemeCard = BuiltinThemeId | `glass-${GlassLookId}` | "custom";
 

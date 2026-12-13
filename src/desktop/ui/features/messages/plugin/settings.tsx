@@ -4,7 +4,8 @@ import { useImSources } from "../im-sources/useImSources";
 import { useQQNotifications } from "../qq-notifications/QQNotifications";
 import { useWeChatReminders } from "../wechat/WeChatReminders";
 import { announceMessageControllers, holdMessageControllers } from "../settingsControllers";
-import { addSettingsCategory } from "../../plugin-kernel/settingsCategories";
+import { NoticeCenterLinkGroup } from "../../../components/settings/NoticeCenterLinkGroup";
+import { addSettingsCategory, type SettingsCategory } from "../../plugin-kernel/settingsCategories";
 import type { IslandSettings } from "../../../lib/settings/types";
 import type { PlatformFeature } from "../../../lib/platform";
 import { MessagesNoticeSource } from "../MessagesNoticeSource";
@@ -16,6 +17,7 @@ type PageProps = {
   settings: IslandSettings;
   unsupported: ReadonlySet<PlatformFeature>;
   onSettingsChange(settings: IslandSettings): void;
+  onShowPage(page: SettingsCategory): void;
 };
 
 function MessagesRunner() {
@@ -38,8 +40,13 @@ function MessagesRunner() {
 settingsRunners.add({ id: "messages.controllers", component: MessagesRunner }, OWNER);
 
 const messagesPage = (tab: "messages" | "messagesIm") =>
-  function MessagesPage({ settings, unsupported, onSettingsChange }: PageProps) {
-    return <MessagesSettingsPage tab={tab} settings={settings} unsupported={unsupported} onSettingsChange={onSettingsChange} />;
+  function MessagesPage({ settings, unsupported, onSettingsChange, onShowPage }: PageProps) {
+    return (
+      <>
+        <MessagesSettingsPage tab={tab} settings={settings} unsupported={unsupported} onSettingsChange={onSettingsChange} />
+        {tab === "messagesIm" ? <NoticeCenterLinkGroup onOpen={() => onShowPage("messages")} /> : null}
+      </>
+    );
   };
 
 addSettingsCategory("messages", messagesPage("messages"), OWNER);

@@ -15,6 +15,7 @@ export function AppUsageRow({ onOpenDiagnostics }: { onOpenDiagnostics: () => vo
     : null;
   return (
     <SettingsRow
+      since="0.3.16-beta.8"
       title={text.usage}
       hint={text.usageHint}
       description={now ? <span data-usage="summary">{now}</span> : undefined}

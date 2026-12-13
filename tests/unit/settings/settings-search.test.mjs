@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./settingsCategorySlot.mjs";
-import { DEFAULT_SETTINGS_CATEGORY, FEATURE_PAGES, entryOf, entryPages, isCategoryAvailable, pagesOfFeaturesOff, searchCategories, settingsCategories, settingsCategoryFor, settingsGroups, sidebarItemOf, pagesUnderTab, parentOf, subPagesOf, tabLeadOf } from "../../../src/desktop/ui/windows/settings/categories.ts";
+import { DEFAULT_SETTINGS_CATEGORY, FEATURE_PAGES, featureLead, entryOf, entryPages, isCategoryAvailable, pagesOfFeaturesOff, searchCategories, settingsCategories, settingsCategoryFor, settingsGroups, sidebarItemOf, pagesUnderTab, parentOf, subPagesOf, tabLeadOf } from "../../../src/desktop/ui/windows/settings/categories.ts";
 import { categorySlot } from "../../../src/desktop/ui/windows/settings/slots/categorySlot.ts";
 import { keyText, shortcutLabel } from "../../../src/desktop/ui/lib/shortcut/shortcut.ts";
 import { isTitleHit, isWhatsNewQuery, looserQueries, normalizeSearchText, pageScore, searchSettingsRows, searchWords, visibleSearchEntries } from "../../../src/desktop/ui/windows/settings/settingsSearch.ts";
@@ -121,11 +121,11 @@ test("the settings window opens on the overview, and a feature that is off takes
   for (const pages of Object.values(FEATURE_PAGES)) for (const page of pages) assert.ok(SETTINGS_CATEGORIES.includes(page), page);
 });
 
-test("the sidebar lists 16 entries in at most 3 groups, and every page is reachable from one of them", () => {
+test("the sidebar lists 18 entries in at most 3 groups, and every page is reachable from one of them", () => {
   assert.deepEqual(SETTINGS_GROUPS.map((group) => [group.label, group.categories]), [
     [null, ["overview"]],
     ["basics", ["general", "islandLayout", "noticeCenter", "shortcuts"]],
-    ["features", ["todos", "calendar", "music", "clipboard", "screenshot", "translation", "shelf"]],
+    ["features", ["todos", "calendar", "messagesIm", "timer", "music", "clipboard", "screenshot", "translation", "shelf"]],
     ["extensions", ["aiServices", "agents", "pluginsV3"]],
     [null, ["about"]],
   ]);
@@ -134,18 +134,25 @@ test("the sidebar lists 16 entries in at most 3 groups, and every page is reacha
   assert.deepEqual([...reachable].sort(), [...SETTINGS_CATEGORIES].sort());
 });
 
+test("a feature card opens the page the sidebar lists, not its reminders", () => {
+  assert.equal(featureLead("todos"), "todos");
+  assert.equal(featureLead("calendar"), "calendar");
+  assert.equal(featureLead("agents"), "agents");
+  assert.equal(featureLead("music"), "music");
+});
+
 test("an entry shows at most 5 tabs; pages that belong together share one", () => {
   for (const item of SETTINGS_GROUPS.flatMap((group) => group.categories)) {
     const tabs = new Set(entryPages(item).map(tabLeadOf));
     assert.ok(tabs.size <= 5, `${item}: ${[...tabs].join(", ")}`);
   }
   assert.deepEqual(pagesUnderTab("theme"), ["theme", "themeStyle"]);
-  assert.deepEqual(pagesUnderTab("behavior"), ["behavior", "behaviorTuck", "behaviorPower"]);
+  assert.deepEqual(pagesUnderTab("behavior"), ["behavior", "behaviorMotion", "behaviorTuck", "behaviorPower"]);
   assert.equal(tabLeadOf("islandPanel"), "islandLayout");
 });
 
 test("reminders from every feature open under the notification center, and old page names still work", () => {
-  for (const page of ["agentAlerts", "messages", "messagesIm", "todosReminders", "calendarAlerts", "timerAlerts", "behaviorAlerts", "sounds", "agentPush"]) assert.equal(sidebarItemOf(page), "noticeCenter", page);
+  for (const page of ["agentAlerts", "messages", "todosReminders", "calendarAlerts", "timerAlerts", "behaviorAlerts", "sounds", "agentPush"]) assert.equal(sidebarItemOf(page), "noticeCenter", page);
   assert.equal(sidebarItemOf("agentRings"), "agents");
   assert.equal(sidebarItemOf("generalApi"), "general");
   assert.equal(sidebarItemOf("actions"), "pluginsV3");
@@ -163,6 +170,8 @@ test("everyday words find a setting, and a short English word matches whole word
     row("aiServices", { group: "AI 服务", title: "模型" }, { group: "AI services", title: "AI model" }),
   ];
   const pages = (query) => searchSettingsRows(query, rows, "zh-CN", LOCALES, () => "").map((hit) => hit.page);
+  const pause = [row("noticeCenter", { group: "", title: "暂停提醒" }, { group: "", title: "Pause alerts" })];
+  for (const query of ["关闭提醒", "免打扰", "老是弹出来", "mute"]) assert.equal(searchSettingsRows(query, pause, "zh-CN", LOCALES, () => "").length, 1, query);
   assert.deepEqual(pages("夜间模式"), ["theme"]);
   assert.deepEqual(pages("night mode"), ["theme"]);
   assert.deepEqual(pages("怎么换深色"), []);

@@ -267,8 +267,8 @@ export const zhCN: SettingsPluginHostText = {
   memoryShort: "内存",
   memoryTitles: { "private-working-set": "内存（私有工作集）", "phys-footprint": "内存（phys_footprint）", rss: "内存（工作集）" },
   memoryNotes: {
-    "private-working-set": "和任务管理器「内存」一栏同一个口径，不含和别的进程共享的页。",
-    "phys-footprint": "和活动监视器「内存」一栏同一个口径。",
+    "private-working-set": "和任务管理器「内存」一栏的算法一样。",
+    "phys-footprint": "和活动监视器「内存」一栏的算法一样。",
     rss: "插件进程自己报的常驻内存，含共享页，比实际占用大。",
   },
   hostCpu: "累计 CPU",

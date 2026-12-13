@@ -196,6 +196,30 @@ async function checkRowsMatchFields() {
   check(wrongSwitches.length === 0, `A switch on the home page changes the same setting as the switch on its own page${wrongSwitches.length ? `: ${wrongSwitches.join("; ")}` : ""}`);
 }
 
+async function checkNoticePause() {
+  await openPage("noticeCenter");
+  await until(() => document.querySelector(".notice-pause"));
+  const choice = (index: number) => all(".notice-pause .settings-choice__option")[index];
+  check(choice(0).getAttribute("aria-pressed") === "true" && !localStorage.getItem("fuyu-notice-pause"), "Alerts are not paused to begin with");
+  await click(choice(1));
+  const until1h = (JSON.parse(localStorage.getItem("fuyu-notice-pause")!) as { until: number }).until - Date.now();
+  check(until1h > 3_590_000 && until1h <= 3_600_000 && text(one(".notice-pause .settings-row__description")).includes("恢复"), "Pausing for an hour says when alerts come back");
+  await click(one(".settings-sidebar__item[data-category='overview']"));
+  await until(() => document.querySelector(".home-search"));
+  check(document.querySelector(".settings-overview .notice-pause"), "The home page shows that alerts are paused");
+  await click(choice(0));
+  check(!document.querySelector(".notice-pause") && !localStorage.getItem("fuyu-notice-pause"), "…and lets go of the pause right there");
+  await openPage("noticeCenter");
+  const island = (source: string) => one<HTMLInputElement>(`#notice-source-${source}-island`);
+  await remount({ agentAlertCompleted: false });
+  await openPage("noticeCenter");
+  await click(island("agents"));
+  check(!stored().agentAlertApproval && !stored().agentAlertFailed && stored().agentQuotaAlertPercent === 0 && !island("agents").checked, "The island switch turns every alert of a source off");
+  await click(island("agents"));
+  check(stored().agentAlertApproval && stored().agentAlertFailed && !stored().agentAlertCompleted && stored().agentQuotaAlertPercent === DEFAULT_SETTINGS.agentQuotaAlertPercent, "Switching it back on restores only what was on before");
+  await remount({});
+}
+
 if (show === null) {
   try {
     await mount();
@@ -205,6 +229,7 @@ if (show === null) {
     await checkChangedPage();
     await checkIslandSpots();
     await checkRowsMatchFields();
+    await checkNoticePause();
     await remount({});
     await act(async () => { root.unmount(); });
     document.documentElement.dataset.testResult = "passed";

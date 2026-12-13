@@ -2,7 +2,7 @@
   "version": 1,
   "entries": [
     {
-      "page": "general",
+      "page": "generalNetwork",
       "since": "0.3.16-beta.11",
       "zh-CN": {
         "group": "GitHub 加速",
@@ -14,7 +14,7 @@
       }
     },
     {
-      "page": "general",
+      "page": "generalNetwork",
       "since": "0.3.16-beta.11",
       "zh-CN": {
         "group": "GitHub 加速",
@@ -110,7 +110,7 @@
       }
     },
     {
-      "page": "behavior",
+      "page": "behaviorMotion",
       "since": "0.3.16-beta.9",
       "zh-CN": {
         "group": "开合动画",
@@ -179,6 +179,18 @@
       "en": {
         "group": "Power",
         "title": "Power mode"
+      }
+    },
+    {
+      "page": "noticeCenter",
+      "since": "next",
+      "zh-CN": {
+        "group": "",
+        "title": "暂停提醒"
+      },
+      "en": {
+        "group": "",
+        "title": "Pause alerts"
       }
     },
     {
@@ -254,63 +266,39 @@
       }
     },
     {
-      "page": "messagesIm",
-      "since": "0.3.16-beta.12",
+      "page": "todosReminders",
+      "since": "0.3.16-beta.9",
       "zh-CN": {
-        "group": "更多聊天软件",
-        "title": "LINE"
+        "group": "什么时候提醒、怎么提醒",
+        "title": "快到的时候"
       },
       "en": {
-        "group": "More chat apps",
-        "title": "LINE"
-      }
-    },
-    {
-      "page": "messagesIm",
-      "since": "0.3.15-beta.3",
-      "zh-CN": {
-        "group": "其他应用的通知",
-        "title": "在岛上显示"
-      },
-      "en": {
-        "group": "Other apps' notifications",
-        "title": "Show on the island"
+        "group": "When and how to remind",
+        "title": "Coming up"
       }
     },
     {
       "page": "todosReminders",
       "since": "0.3.16-beta.9",
       "zh-CN": {
-        "group": "阶段提醒方式",
-        "title": "临期提醒"
+        "group": "什么时候提醒、怎么提醒",
+        "title": "到点或到期当天"
       },
       "en": {
-        "group": "Stage alert levels",
-        "title": "Approaching alert"
+        "group": "When and how to remind",
+        "title": "On time or on the day"
       }
     },
     {
       "page": "todosReminders",
       "since": "0.3.16-beta.9",
       "zh-CN": {
-        "group": "阶段提醒方式",
-        "title": "到达提醒"
+        "group": "什么时候提醒、怎么提醒",
+        "title": "过了还没做完"
       },
       "en": {
-        "group": "Stage alert levels",
-        "title": "Due alert"
-      }
-    },
-    {
-      "page": "todosReminders",
-      "since": "0.3.16-beta.9",
-      "zh-CN": {
-        "group": "阶段提醒方式",
-        "title": "逾期提醒"
-      },
-      "en": {
-        "group": "Stage alert levels",
-        "title": "Overdue alert"
+        "group": "When and how to remind",
+        "title": "Past due"
       }
     },
     {
@@ -318,11 +306,11 @@
       "since": "0.3.15-beta.2",
       "zh-CN": {
         "group": "在岛上提示",
-        "title": "外设电量放到 Fuyu 面板"
+        "title": "外设电量放到展开的面板"
       },
       "en": {
         "group": "Shown on the island",
-        "title": "Device batteries on the Fuyu panel"
+        "title": "Device batteries on the open panel"
       }
     },
     {
@@ -359,6 +347,30 @@
       "en": {
         "group": "Events to leave out",
         "title": "Merge duplicate events"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "since": "0.3.16-beta.12",
+      "zh-CN": {
+        "group": "更多聊天软件",
+        "title": "LINE"
+      },
+      "en": {
+        "group": "More chat apps",
+        "title": "LINE"
+      }
+    },
+    {
+      "page": "messagesIm",
+      "since": "0.3.15-beta.3",
+      "zh-CN": {
+        "group": "其他应用的通知",
+        "title": "在岛上显示"
+      },
+      "en": {
+        "group": "Other apps' notifications",
+        "title": "Show on the island"
       }
     },
     {
@@ -618,11 +630,11 @@
       "since": "0.3.16-beta.8",
       "zh-CN": {
         "group": "帮助",
-        "title": "浮屿占用"
+        "title": "内存监控"
       },
       "en": {
         "group": "Help",
-        "title": "Fuyu's usage"
+        "title": "Memory monitor"
       }
     }
   ]

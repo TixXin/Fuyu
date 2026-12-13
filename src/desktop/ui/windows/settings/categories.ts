@@ -135,4 +135,9 @@ export const SETTINGS_FEATURES: readonly SettingsFeature[] = [...new Set(BUILTIN
 
 const builtinPages = (feature: SettingsFeature): readonly SettingsCategory[] => BUILTIN_CATEGORIES.filter((item) => "feature" in item && item.feature === feature).map((item) => item.id);
 
+export const featureLead = (feature: SettingsFeature): SettingsCategory => {
+  const pages = FEATURE_PAGES[feature];
+  return pages.find((page) => "group" in (BUILTIN_CATEGORIES.find((item) => item.id === page) ?? {})) ?? pages[0];
+};
+
 export const FEATURE_PAGES = Object.fromEntries(SETTINGS_FEATURES.map((feature) => [feature, builtinPages(feature)])) as Readonly<Record<SettingsFeature, readonly SettingsCategory[]>>;

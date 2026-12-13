@@ -188,10 +188,10 @@ export const zhCN: SettingsCollapsedItemsText = {
   rules: {
     title: "尺寸与细节",
     centerConflict: "有摘要文字时，居中项目",
-    centerConflictHint: "收起的岛中间出现待办、Agent、歌词、会议或岛屿名称时，中间那一栏的项目怎么让位；消息预览和强提醒仍优先完整显示。「宽条共存」时中间项目留在正中，文字挪到左边；收起的岛不够宽时改成退到右侧。",
+    centerConflictHint: "收起的岛中间出现待办、Agent、歌词、会议或岛的名字时，中间那一栏的项目怎么让位；消息预览和强提醒仍优先完整显示。「宽条共存」时中间项目留在正中，文字挪到左边；收起的岛不够宽时改成退到右侧。",
     centerConflictOptions: { hide: "暂时隐藏", left: "退到左侧", right: "退到右侧", coexist: "宽条共存" },
     textAlign: "摘要文字对齐",
-    textAlignHint: "控制待办、Agent、会议、歌词与岛屿名称在中间文字区的对齐方式。",
+    textAlignHint: "控制待办、Agent、会议、歌词与岛的名字在中间文字区的对齐方式。",
     textAlignOptions: { left: "靠左", center: "居中" },
     showQuietButton: "显示右侧快速收起圆点",
     showQuietButtonHint: "没有会话数时在收起的岛上最右侧显示贴边收起小圆点。关掉后，仅保留中间项目时左右完全对称。",

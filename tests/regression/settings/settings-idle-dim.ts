@@ -27,12 +27,12 @@ export async function checkIdleDimSettings(check: (condition: unknown, message: 
   });
 
   const dimSwitch = () => row("闲置时自动变淡")?.querySelector<HTMLElement>("[role='switch'], input");
-  check(Boolean(dimSwitch()) && !row("闲置多久后变淡") && !row("变淡后不透明度"), "Idle dimming is off by default and hides its child rows");
+  check(Boolean(dimSwitch()) && !row("闲置多久后变淡") && !row("变淡后的不透明度"), "Idle dimming is off by default and hides its child rows");
   await act(async () => {
     dimSwitch()!.click();
   });
   check(
-    stored().idleDim === true && Boolean(row("闲置多久后变淡")) && row("变淡后不透明度")?.querySelector<HTMLInputElement>("input[type='range']")?.value === "35",
+    stored().idleDim === true && Boolean(row("闲置多久后变淡")) && row("变淡后的不透明度")?.querySelector<HTMLInputElement>("input[type='range']")?.value === "35",
     "Turning idle dimming on saves it and reveals the duration and dimmed opacity controls",
   );
   await act(async () => {

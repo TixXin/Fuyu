@@ -119,7 +119,7 @@ export function LocalApiPageView({
                   hint={t.resetTokenHint}
                   onConfirm={onResetToken}
                 >
-                  {t.resetToken}
+                  {t.resetTokenAction}
                 </SettingsInlineConfirm>
               }
             />

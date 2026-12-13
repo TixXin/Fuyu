@@ -357,7 +357,7 @@ export const zhCN: SettingsPluginsText = {
   noLog: "暂无日志",
   calls: {
     title: "调用记录",
-    hint: "插件最近 200 次调用了岛屿的哪些接口、结果如何，最新的在最上面。只记接口名称，不记读写的内容；岛屿重启后清空。",
+    hint: "插件最近 200 次调用了浮屿的哪些接口、结果如何，最新的在最上面。只记接口名称，不记读写的内容；浮屿重启后清空。",
     none: "还没有调用",
     outcome: { ok: "成功", denied: "没有权限", unknown: "没有这个接口", error: "出错" },
   },
@@ -380,7 +380,7 @@ export const zhCN: SettingsPluginsText = {
     title: "开发者",
     badge: "开发中",
     mode: "开发模式",
-    modeHint: "可以加载任意文件夹里的插件来调试：不需要打开“允许第三方插件”，自动获得它申请的权限（敏感权限仍会询问），也可以使用实验 API。开发模式不保存，岛屿重启后要重新打开（开发版岛屿启动时自动打开）；加载过的文件夹会记住。命令行工具 fuyu-plugin dev 还需要打开“本地 API”插件。",
+    modeHint: "可以加载任意文件夹里的插件来调试：不需要打开“允许第三方插件”，自动获得它申请的权限（敏感权限仍会询问），也可以使用实验 API。开发模式不保存，浮屿重启后要重新打开（开发版浮屿启动时自动打开）；加载过的文件夹会记住。命令行工具 fuyu-plugin dev 还需要打开“本地 API”插件。",
     path: "插件文件夹",
     pathPlaceholder: "插件文件夹的完整路径，里面要有 fuyu-plugin.json",
     load: "加载",
@@ -434,7 +434,7 @@ export const zhCN: SettingsPluginsText = {
     windowsNoTopmost: "不允许置顶",
     windowsNoClickThrough: "不允许点击穿透",
     windowsHidden: "隐藏这个插件的全部窗口",
-    windowsHint: "插件在岛屿之外新建的窗口。这里的设置优先于插件自己的设置；隐藏后插件建不了新窗口，再打开才行。",
+    windowsHint: "插件在岛之外新建的窗口。这里的设置优先于插件自己的设置；隐藏后插件建不了新窗口，再打开才行。",
     data: "数据",
     dataHint: "删除插件保存的数据和凭据，插件会重新启动。卸载插件不会删除这些数据。",
     clearData: "清除数据",
@@ -519,7 +519,7 @@ export const zhCN: SettingsPluginsText = {
   updates: {
     title: "更新",
     autoUpdate: "自动更新插件",
-    autoUpdateHint: "岛屿每 6 小时在后台检查一次插件市场（只在允许第三方插件时）。打开后，作者签了名（并且密钥没变）、不需要新权限、发布者已受信任的更新会自动安装；其他更新只提示。",
+    autoUpdateHint: "浮屿每 6 小时在后台检查一次插件市场（只在允许第三方插件时）。打开后，作者签了名（并且密钥没变）、不需要新权限、发布者已受信任的更新会自动安装；其他更新只提示。",
     check: "立即检查",
     trusted: "受信任的发布者",
     noTrusted: "还没有信任其他发布者（官方插件总是受信任）。",
@@ -545,8 +545,8 @@ export const zhCN: SettingsPluginsText = {
     pathHint: isMacOS
       ? "留空自动找：正在运行的 cc-connect、PATH（npm i -g cc-connect 装在这里）、这里下载的那份，再看 ~/.local/bin、/opt/homebrew/bin、/usr/local/bin 和登录 shell 的 PATH。不搜全盘。"
       : "留空自动找：正在运行的 cc-connect、PATH（npm i -g cc-connect 装在这里）、这里下载的那份，再看 C、D 盘 Program Files 和 Program Files (x86) 下的 cc-connect 文件夹。不搜全盘。",
-    run: "由岛启动 cc-connect",
-    runHint: "岛开着时让 cc-connect 在后台一直运行（不弹窗口，退出岛时一起退出）。已经在别处运行的 cc-connect 不接管。",
+    run: "由浮屿启动 cc-connect",
+    runHint: "浮屿开着时让 cc-connect 在后台一直运行（不弹窗口，退出浮屿时一起退出）。已经在别处运行的 cc-connect 不接管。",
     title: "找到的 cc-connect",
     hint: "推送经下面列出的聊天发到手机：在上面的「手机推送」里把通道选成 cc-connect，再勾选聊天。",
     program: "程序",
@@ -554,7 +554,7 @@ export const zhCN: SettingsPluginsText = {
     source: { setting: "插件设置", running: "正在运行", path: "PATH", downloaded: "岛下载的", installed: "安装目录" },
     state: "状态",
     running: "正在运行",
-    notRunning: "没在运行：推送要 cc-connect 在运行。打开上面的「由岛启动 cc-connect」，或自己启动它。",
+    notRunning: "没在运行：推送要 cc-connect 在运行。打开上面的「由浮屿启动 cc-connect」，或自己启动它。",
     noProjects: "还没有聊天：先在下面建一个机器人，或给已有的机器人发一句话。",
     noChats: "还没有聊天",
     refresh: "刷新",
@@ -568,7 +568,7 @@ export const zhCN: SettingsPluginsText = {
     remotePathHint: "留空自动找：正在运行的那个，或登录 shell 的 PATH 里的。改了点刷新",
     remoteNotRunning: "没在运行：推送要那台电脑上的 cc-connect 在运行，请在那台电脑上启动它。",
     remoteSetup: "远程电脑的机器人在那台电脑上用 cc-connect 自己配置，岛只读取和经它发送。",
-    runnerLabel: "由岛启动",
+    runnerLabel: "由浮屿启动",
     runner: {
       off: "未开启",
       starting: "正在启动…",
@@ -618,7 +618,7 @@ export const zhCN: SettingsPluginsText = {
       add: "添加到 cc-connect",
       adding: "正在添加…",
       added:
-        "已加进 cc-connect 的配置。打开上面的「由岛启动 cc-connect」让它运行（已经开着的会自动重启；自己运行的 cc-connect 要重启一次），然后给机器人发一句话，聊天就会出现在上面。",
+        "已加进 cc-connect 的配置。打开上面的「由浮屿启动 cc-connect」让它运行（已经开着的会自动重启；自己运行的 cc-connect 要重启一次），然后给机器人发一句话，聊天就会出现在上面。",
       feishuStart: "扫码创建",
       feishuWaiting: "正在准备二维码…",
       feishuQr: "飞书扫码创建机器人的二维码",
@@ -626,7 +626,7 @@ export const zhCN: SettingsPluginsText = {
       feishuCancel: "取消",
       feishuRetry: "重新开始",
       feishuDone: (allowFrom: string | null) =>
-        `飞书机器人建好了${allowFrom ? `，能用它的人：${allowFrom}` : ""}。打开「由岛启动 cc-connect」让它运行，再在飞书里给机器人发一句话。`,
+        `飞书机器人建好了${allowFrom ? `，能用它的人：${allowFrom}` : ""}。打开「由浮屿启动 cc-connect」让它运行，再在飞书里给机器人发一句话。`,
       feishuNoOwner:
         "没拿到你的飞书用户 ID，现在组织里谁都能用这个机器人：给它发 /whoami，把得到的 User ID 填进 ~/.cc-connect/config.toml 里这个项目的 allow_from，再重启 cc-connect。",
     },
@@ -634,7 +634,7 @@ export const zhCN: SettingsPluginsText = {
   sshTunnel: {
     group: "SSH 代理隧道",
     groupHint: "把这台电脑的代理借给 SSH 服务器：为下面打开的每台主机常驻一条 ssh 反向隧道（服务器上的 127.0.0.1:端口 → 这里的本地代理），服务器上设好 http_proxy 就能经这里上网。只用密钥登录，断开后自动重连。",
-    groupOffNote: "关掉这一节的开关或退出岛屿时，隧道一起结束。",
+    groupOffNote: "关掉这一节的开关或退出浮屿时，隧道一起结束。",
     localProxy: "本地代理",
     localProxyHint: "自动检测依次看 Clash Verge 的设置、正在运行的 v2rayN 的设置和系统代理（Windows 的 Internet 设置、Mac 的网络代理），再试两者的默认端口，用第一个真有程序在监听的；之后每 15 秒再看一次，端口变了隧道跟着换。选 Clash Verge 或 v2rayN 时也先读它们的设置，读不到才用默认端口（7897、10808）。",
     localProxyOptions: {

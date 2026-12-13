@@ -127,19 +127,9 @@
   gap: var(--space-md);
 }
 
-.calendar-source__empty {
-  color: var(--color-text-muted);
-}
-
 .calendar-form__actions {
   align-self: flex-end;
   flex-direction: row-reverse;
-}
-
-.calendar-source__header-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-md);
 }
 
 .calendar-source__row-controls {

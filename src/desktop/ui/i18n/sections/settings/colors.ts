@@ -36,16 +36,18 @@ export type SettingsColorsText = {
   builtinGlassHints: Record<"clear" | "tinted" | "flow" | "material" | "mica", string>;
   builtinCustom: string;
   builtinCustomHint: string;
+  builtinMore: (count: number) => string;
+  builtinLess: string;
 };
 
 export const zhCN: SettingsColorsText = {
   title: "颜色",
   taskText: "任务/待办字样",
   pulse: "亮点颜色",
-  islandBackground: "岛屿背景",
+  islandBackground: "岛的底色",
   pulseBrightness: "亮点亮度",
   modeTitle: "浅色和深色",
-  mode: "配色",
+  mode: "深浅模式",
   modeHint: "深色、浅色各有一套颜色；跟随系统按 Windows 的深色 / 浅色模式在两套之间自动切换。",
   modeHintMac: "深色、浅色各有一套颜色；跟随系统按 macOS 的深色 / 浅色外观在两套之间自动切换。",
   modes: { dark: "深色", light: "浅色", system: "跟随系统" },
@@ -59,11 +61,11 @@ export const zhCN: SettingsColorsText = {
   accentModes: { default: "默认", windows: "跟随 Windows", pick: "自选" },
   accentColor: "强调色颜色",
   ink: "岛上文字",
-  inkHint: "自动按岛屿背景的深浅取黑字或白字。自选只改岛上的普通文字，强调色和状态颜色不变。",
+  inkHint: "自动按底色的深浅取黑字或白字。自选只改岛上的普通文字，强调色和状态颜色不变。",
   inkModes: { auto: "自动", custom: "自选" },
   inkColor: "文字颜色",
   inkReset: "恢复默认",
-  inkLowContrast: (ratio) => `和岛屿背景的对比度只有 ${ratio}:1，小字可能看不清。`,
+  inkLowContrast: (ratio) => `和底色的对比度只有 ${ratio}:1，小字可能看不清。`,
   builtinTitle: "主题",
   builtin: "内置主题",
   builtinHint: "前十二套是风格各异的完整主题，同时调好材质、深浅配色、字体、圆角与透明度（跟随系统时保持自动切换）。后面五套液态玻璃只换材质，颜色与圆角不变。之后还可以在下面继续微调。",
@@ -98,10 +100,12 @@ export const zhCN: SettingsColorsText = {
   builtinGlassHints: { clear: "液态玻璃，几乎全透", tinted: "液态玻璃，带一层着色", flow: "液态玻璃，颜色缓缓流动", material: "液态玻璃，中等模糊", mica: "液态玻璃，重模糊" },
   builtinCustom: "自定义",
   builtinCustomHint: "当前组合不属于上面任一套",
+  builtinMore: (count) => `再看 ${count} 套`,
+  builtinLess: "收起",
   stayDark: "保持深色",
-  stayDarkHint: "配色是浅色时，选中的部分仍然用深色那一套。独立窗口指翻译和剪贴板窗口，设置窗口跟随配色。",
+  stayDarkHint: "深浅模式是浅色时，选中的部分仍然用深色那一套。独立窗口指翻译和剪贴板窗口，设置窗口跟随深浅模式。",
   stayDarkNow: "现在是深色，换成浅色后才看得出区别。",
-  stayDarkSurfaces: { collapsed: "岛屿", panel: "面板", windows: "独立窗口" },
+  stayDarkSurfaces: { collapsed: "收起的岛", panel: "面板", windows: "独立窗口" },
 };
 
 export const en: SettingsColorsText = {
@@ -111,7 +115,7 @@ export const en: SettingsColorsText = {
   islandBackground: "Island background",
   pulseBrightness: "Accent brightness",
   modeTitle: "Light and dark",
-  mode: "Colors",
+  mode: "Light or dark",
   modeHint: "Dark and light each have their own colors; System switches between them with Windows' dark or light mode.",
   modeHintMac: "Dark and light each have their own colors; System switches between them with macOS's dark or light appearance.",
   modes: { dark: "Dark", light: "Light", system: "System" },
@@ -164,6 +168,8 @@ export const en: SettingsColorsText = {
   builtinGlassHints: { clear: "Liquid glass, almost clear", tinted: "Liquid glass with a tint", flow: "Liquid glass, colors drift", material: "Liquid glass, medium blur", mica: "Liquid glass, heavy blur" },
   builtinCustom: "Custom",
   builtinCustomHint: "Your current look, none of the above",
+  builtinMore: (count) => `Show ${count} more`,
+  builtinLess: "Show less",
   stayDark: "Keep dark",
   stayDarkHint: "With light colors, the selected parts still use the dark set. Other windows are the translation and clipboard windows; the settings window follows the colors.",
   stayDarkNow: "Colors are dark now; this shows once they turn light.",

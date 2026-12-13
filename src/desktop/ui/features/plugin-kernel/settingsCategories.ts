@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Bell, Blocks, Bot, BrainCircuit, Cable, CalendarDays, ClipboardList, Compass, Crop, FolderSync, Gauge, Inbox, Info, Keyboard, Languages, LayoutDashboard, LayoutTemplate, ListRestart, ListTodo, MemoryStick, MessageCircle, MessagesSquare, Mic, MousePointerClick, Music, Palette, PanelRight, Plug, Server, ShieldCheck, SlidersHorizontal, Sparkles, Store, Timer, Volume2, Workflow } from "lucide-react";
+import { Bell, Blocks, Bot, BrainCircuit, Cable, CalendarDays, Clapperboard, ClipboardList, Compass, Crop, FolderSync, Gauge, Inbox, Info, Keyboard, Languages, LayoutDashboard, LayoutTemplate, ListRestart, ListTodo, MemoryStick, MessageCircle, MessagesSquare, Mic, MousePointerClick, Music, Network, Palette, PanelRight, Plug, Server, ShieldCheck, SlidersHorizontal, Sparkles, Store, Timer, Volume2, Workflow } from "lucide-react";
 import type { PlatformFeature } from "../../lib/platform.ts";
 import { defineSlot, type SettingsCategoryMeta } from "./slots.ts";
 
@@ -17,17 +17,19 @@ const supports = (feature: PlatformFeature) => ({ unsupported }: CategoryContext
 export const BUILTIN_CATEGORIES = [
   { id: "overview", icon: Compass, group: null },
   { id: "changed", icon: ListRestart, parent: "overview" },
-  { id: "general", icon: SlidersHorizontal, group: "basics", tabs: ["general", "generalData", "generalSync", "generalApi"] },
+  { id: "general", icon: SlidersHorizontal, group: "basics", tabs: ["general", "generalNetwork", "generalData", "generalSync", "generalApi"] },
+  { id: "generalNetwork", icon: Network },
   { id: "generalData", icon: SlidersHorizontal },
   { id: "generalSync", icon: FolderSync, aliases: ["sync"] },
   { id: "generalApi", icon: Cable },
-  { id: "islandLayout", icon: LayoutDashboard, group: "basics", tabs: ["theme", "themeStyle", "islandLayout", "islandPanel", "appearance", "islandDisplay", "behavior", "behaviorTuck", "behaviorPower", "sideDocks"], aliases: ["appearanceCollapsed"] },
+  { id: "islandLayout", icon: LayoutDashboard, group: "basics", tabs: ["theme", "themeStyle", "islandLayout", "islandPanel", "appearance", "islandDisplay", "behavior", "behaviorMotion", "behaviorTuck", "behaviorPower", "sideDocks"], aliases: ["appearanceCollapsed"] },
   { id: "theme", icon: Palette, aliases: ["themePresets", "themeMarket"] },
   { id: "themeStyle", icon: Sparkles, tabOf: "theme", aliases: ["themeGlass"] },
   { id: "islandPanel", icon: LayoutDashboard, tabOf: "islandLayout" },
   { id: "appearance", icon: LayoutTemplate },
   { id: "islandDisplay", icon: LayoutDashboard, tabOf: "appearance" },
   { id: "behavior", icon: MousePointerClick },
+  { id: "behaviorMotion", icon: Clapperboard, tabOf: "behavior" },
   { id: "behaviorTuck", icon: MousePointerClick, tabOf: "behavior" },
   { id: "behaviorPower", icon: MousePointerClick, tabOf: "behavior", aliases: ["behaviorQuiet"] },
   { id: "sideDocks", icon: PanelRight },
@@ -36,8 +38,7 @@ export const BUILTIN_CATEGORIES = [
   { id: "sounds", icon: Volume2, feature: "agents" },
   { id: "agentPush", icon: Bell, feature: "agents" },
   { id: "agentAlerts", icon: Bot, parent: "noticeCenter", feature: "agents" },
-  { id: "messagesIm", icon: MessageCircle, parent: "noticeCenter", aliases: ["qq", "wechat", "mail", "messagesMail"] },
-  { id: "messages", icon: MessageCircle, parent: "noticeCenter", tabOf: "messagesIm" },
+  { id: "messages", icon: MessageCircle, parent: "noticeCenter" },
   { id: "todosReminders", icon: ListTodo, parent: "noticeCenter", feature: "todos" },
   { id: "calendarAlerts", icon: CalendarDays, parent: "noticeCenter", feature: "calendar" },
   { id: "timerAlerts", icon: Timer, parent: "noticeCenter", aliases: ["timerBreaks"] },
@@ -48,6 +49,8 @@ export const BUILTIN_CATEGORIES = [
   { id: "todos", icon: ListTodo, group: "features", tabs: ["todos", "todosArchive"], feature: "todos" },
   { id: "todosArchive", icon: ListTodo, feature: "todos", aliases: ["todosStorage"] },
   { id: "calendar", icon: CalendarDays, group: "features", feature: "calendar", aliases: ["calendarSources"] },
+  { id: "messagesIm", icon: MessageCircle, group: "features", aliases: ["qq", "wechat", "mail", "messagesMail"] },
+  { id: "timer", icon: Timer, group: "features" },
   { id: "music", icon: Music, group: "features", tabs: ["music", "musicLyrics", "musicLyricsStyle"], feature: "music", available: supports("music") },
   { id: "musicLyrics", icon: Music, feature: "music", available: supports("music") },
   { id: "musicLyricsStyle", icon: Music, feature: "music", available: supports("music") },

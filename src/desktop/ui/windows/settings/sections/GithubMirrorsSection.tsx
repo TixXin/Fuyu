@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SettingsAdvanced } from "../../../components/settings/SettingsAdvanced";
 import { SettingsChoice } from "../../../components/settings/SettingsChoice";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
@@ -185,26 +186,28 @@ export function GithubMirrorsSection() {
           ) : null}
 
           {loaded && view.sites.length > 0 ? (
-            <SettingsRow title={text.sitesLabel} description={sitesDescription} searchable={false}>
-              <ul className="github-mirrors__list">
-                {view.sites.map((site) => {
-                  const status = formatSiteStatus(site, text);
-                  const isPrimary = primaryId === site.id;
-                  return (
-                    <li key={site.id} className="github-mirrors__item" data-site-id={site.id}>
-                      <span className="github-mirrors__name-wrap">
-                        <span className={`github-mirrors__dot github-mirrors__dot--${status.kind}`} aria-hidden="true" />
-                        <span className="github-mirrors__name">{siteLabel(site, text.directName)}</span>
-                        {isPrimary ? <span className="github-mirrors__badge">{text.primaryBadge}</span> : null}
-                      </span>
-                      <span className={`github-mirrors__status github-mirrors__status--${status.kind}`}>
-                        {status.label}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </SettingsRow>
+            <SettingsAdvanced label={testedCount > 0 ? text.sitesSummary(okCount, view.sites.length) : text.sitesLabel}>
+              <SettingsRow title={text.sitesLabel} description={sitesDescription} searchable={false}>
+                <ul className="github-mirrors__list">
+                  {view.sites.map((site) => {
+                    const status = formatSiteStatus(site, text);
+                    const isPrimary = primaryId === site.id;
+                    return (
+                      <li key={site.id} className="github-mirrors__item" data-site-id={site.id}>
+                        <span className="github-mirrors__name-wrap">
+                          <span className={`github-mirrors__dot github-mirrors__dot--${status.kind}`} aria-hidden="true" />
+                          <span className="github-mirrors__name">{siteLabel(site, text.directName)}</span>
+                          {isPrimary ? <span className="github-mirrors__badge">{text.primaryBadge}</span> : null}
+                        </span>
+                        <span className={`github-mirrors__status github-mirrors__status--${status.kind}`}>
+                          {status.label}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </SettingsRow>
+            </SettingsAdvanced>
           ) : null}
         </>
       ) : null}

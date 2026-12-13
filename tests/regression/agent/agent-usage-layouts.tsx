@@ -108,7 +108,7 @@ export async function checkUsageLayouts({ root, sessions, usages, check }: Conte
   });
   const menuSelector = ".row-menu [role='menuitemradio'], .row-menu [role='menuitemcheckbox']";
   const items = [...document.querySelectorAll<HTMLButtonElement>(menuSelector)].map((item) => item.textContent);
-  check(items.slice(0, 7).join() === "极简细条,一行胶囊,紧凑圆环,小方块,最紧的领头,水位刻度,表格" && items.includes("重置时间") && !items.includes("只看最紧的一项"), `右键菜单先换布局，只列这个布局用得上的选项：${items}`);
+  check(items.slice(0, 7).join() === "极简细条,一行胶囊,紧凑圆环,小方块,最紧的领头,刻度条,表格" && items.includes("重置时间") && !items.includes("只看最紧的一项"), `右键菜单先换布局，只列这个布局用得上的选项：${items}`);
   await act(async () => { document.querySelectorAll<HTMLButtonElement>(menuSelector)[5].click(); });
   check(JSON.stringify(patches[patches.length - 1]) === JSON.stringify({ agentUsageLayout: "ruler" }), "在菜单里点水位刻度改布局设置");
   await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });

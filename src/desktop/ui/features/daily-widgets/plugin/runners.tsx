@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { BUILTIN } from "@fuyu/plugin-base/client/slots";
 import complete from "../../../assets/sounds/thumb-piano/complete.wav";
+import { loadNoticePause } from "../../../lib/notice-pause/storage.ts";
 import { playSound } from "../../../lib/sound/playSound.ts";
 import type { IslandContribution } from "../../plugin-kernel/islandContributions";
 import { defineSlot } from "../../plugin-kernel/slots";
@@ -26,7 +27,7 @@ function PomodoroRunner() {
     return () => window.clearInterval(timer);
   }, [endsAt]);
   useEffect(() => {
-    if (finished) void playSound(complete).catch((error: unknown) => console.error("Failed to play the pomodoro sound", error));
+    if (finished && !loadNoticePause()) void playSound(complete).catch((error: unknown) => console.error("Failed to play the pomodoro sound", error));
   }, [finished]);
   useIslandContributions(BUILTIN, "daily-widgets.pomodoro", finished ? NOTICE : NONE);
   return null;

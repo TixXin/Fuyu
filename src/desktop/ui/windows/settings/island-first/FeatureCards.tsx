@@ -170,22 +170,22 @@ export function FeatureCards({ settings, switches, available, unread, onOpen, on
             )}
             {showTimer && (
               <Card
-                page="timerAlerts"
-                featureTone="behaviorAlerts"
-                name={t.categories.timerFeature}
-                hint={t.overview.features.behaviorAlerts}
+                page="timer"
+                featureTone="timer"
+                name={t.categories.timer}
+                hint={t.overview.features.timer}
                 on={timerOn}
-                fresh={fresh(["timerAlerts", "behaviorAlerts"])}
+                fresh={fresh(["timer", "timerAlerts"])}
                 action={text.open}
                 onSwitch={(next) => void switchBuiltinPlugin("timer", next)}
-                onOpen={() => onOpen("timerAlerts")}
+                onOpen={() => onOpen("timer")}
               />
             )}
             {showMessages && (
               <Card
                 page="messagesIm"
                 featureTone="messages"
-                name={t.categories.messages}
+                name={t.categories.messagesIm}
                 hint={t.overview.features.messages}
                 fresh={fresh(["messagesIm", "messages"])}
                 action={t.overview.messagesAction}

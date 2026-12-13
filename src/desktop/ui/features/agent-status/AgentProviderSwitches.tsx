@@ -114,7 +114,10 @@ export function AgentProviderSwitches({
   }, []);
   const { primary, more } = partitionAgentProviders(SHOWN_PROVIDERS, agentStatus, agentHooksState);
   const externals = agentStatus.others ?? [];
-  const enabledCount = SHOWN_PROVIDERS.filter((provider) => !settings.agentHiddenProviders.includes(provider)).length;
+  const connectedCount = SHOWN_PROVIDERS.filter((provider) => {
+    const state = agentHooksState?.[provider];
+    return !settings.agentHiddenProviders.includes(provider) && (state === "current" || state === "outdated");
+  }).length;
 
   const setProviderShown = (provider: SessionProvider, shown: boolean) => {
     onSettingsChange({
@@ -151,7 +154,7 @@ export function AgentProviderSwitches({
     <section className="settings-group agent-providers-group">
       <div className="settings-group__header">
         <h2 className="settings-group__title">{text.agentsSection}</h2>
-        <span className="agent-providers__summary">{text.agentsEnabledCount(enabledCount, SHOWN_PROVIDERS.length)}</span>
+        <span className="agent-providers__summary">{text.agentsConnectedCount(connectedCount)}</span>
       </div>
       <AgentHooksSummary
         providers={SHOWN_PROVIDERS}

@@ -272,6 +272,22 @@
                         </button>
                       </li>
                       <li>
+                        <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="messagesIm" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-message-circle" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            消息
+                          </span>
+                        </button>
+                      </li>
+                      <li>
+                        <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="timer" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-timer" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            计时器
+                          </span>
+                        </button>
+                      </li>
+                      <li>
                         <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="music" type="button">
                           <svg aria-hidden="true" class="lucide lucide-music" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
                           <span>
@@ -398,9 +414,9 @@
                       <div class="settings-overview__tile" title="跟随系统时，系统切换深浅色，岛也跟着换。">
                         <span class="settings-overview__tile-label">
                           <svg aria-hidden="true" class="lucide lucide-sun-moon" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                          深色或浅色
+                          深浅模式
                         </span>
-                        <div aria-label="深色或浅色" class="settings-choice" role="group">
+                        <div aria-label="深浅模式" class="settings-choice" role="group">
                           <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
                             深色
                           </button>
@@ -506,25 +522,6 @@
                       </div>
                     </div>
                   </section>
-                  <section class="overview-stage" data-feature="todos">
-                    <div aria-hidden="true" class="overview-stage__island" style="--stage-fill: #030303; --stage-text: #ffffff; --stage-dot: #3ae489">
-                      <i class="overview-stage__dot"></i>
-                      <span class="overview-stage__demo">
-                        <svg aria-hidden="true" class="lucide lucide-list-todo" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                        <span>
-                          周报交给龙虾写 · 还剩 3 件
-                        </span>
-                      </span>
-                    </div>
-                    <div class="overview-stage__copy">
-                      <strong>
-                        早上好
-                      </strong>
-                      <span>
-                        岛上开着 8 个功能。把鼠标移到下面的卡片上，看它在岛上的样子。
-                      </span>
-                    </div>
-                  </section>
                   <section class="settings-group">
                     <div class="settings-group__header">
                       <h2 class="settings-group__title">
@@ -534,10 +531,21 @@
                         已开 8 / 10
                       </span>
                     </div>
+                    <div class="overview-stage" data-feature="todos">
+                      <div aria-hidden="true" class="overview-stage__island" style="--stage-fill: #030303; --stage-text: #ffffff; --stage-dot: #3ae489">
+                        <i class="overview-stage__dot"></i>
+                        <span class="overview-stage__demo">
+                          <svg aria-hidden="true" class="lucide lucide-list-todo" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            周报交给龙虾写 · 还剩 3 件
+                          </span>
+                        </span>
+                      </div>
+                    </div>
                     <ul class="settings-overview__features">
                       <li class="settings-overview__feature settings-overview__feature--on" data-feature="agents">
                         <span aria-hidden="true" class="settings-overview__feature-icon">
-                          <svg aria-hidden="true" class="lucide lucide-bell" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <svg aria-hidden="true" class="lucide lucide-bot" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
                         </span>
                         <span class="settings-overview__feature-text">
                           <label class="settings-overview__feature-name" for="_id5_">
@@ -564,7 +572,7 @@
                         </span>
                         <span class="settings-overview__feature-text">
                           <label class="settings-overview__feature-name" for="_id6_">
-                            待办提醒
+                            待办
                           </label>
                           <span class="settings-overview__feature-hint">
                             岛上记今天要做的事，做完打勾
@@ -587,7 +595,7 @@
                         </span>
                         <span class="settings-overview__feature-text">
                           <label class="settings-overview__feature-name" for="_id7_">
-                            日历提醒
+                            日历
                           </label>
                           <span class="settings-overview__feature-hint">
                             看日程，会议开始前在岛上提醒
@@ -734,16 +742,16 @@
                           </button>
                         </span>
                       </li>
-                      <li class="settings-overview__feature settings-overview__feature--on" data-feature="behaviorAlerts">
+                      <li class="settings-overview__feature settings-overview__feature--on" data-feature="timer">
                         <span aria-hidden="true" class="settings-overview__feature-icon">
-                          <svg aria-hidden="true" class="lucide lucide-volume2 lucide-volume-2" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <svg aria-hidden="true" class="lucide lucide-timer" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
                         </span>
                         <span class="settings-overview__feature-text">
                           <label class="settings-overview__feature-name" for="_id14_">
-                            计时与提醒
+                            计时器
                           </label>
                           <span class="settings-overview__feature-hint">
-                            倒计时与番茄钟、久坐休息提醒，以及音量和设备状态提示
+                            倒计时与番茄钟，坐久了提醒你休息
                           </span>
                         </span>
                         <span class="settings-overview__feature-side">
@@ -771,7 +779,7 @@
                         </span>
                         <span class="settings-overview__feature-side settings-overview__feature-side--end">
                           <button class="settings-overview__open" type="button">
-                            选择消息来源
+                            选来源
                             <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
                           </button>
                         </span>

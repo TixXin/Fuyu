@@ -67,7 +67,7 @@ export function SettingsTabs({
   const siblings = under(lead);
   const subTabs = siblings.length > 1 ? (
     <SettingsSubTabs
-      tabs={siblings.map((page) => ({ id: page, label: page in text.tabs ? text.tabs[page as TabbedCategory] : text.parts[page as keyof typeof text.parts] ?? text[page] }))}
+      tabs={siblings.map((page) => ({ id: page, label: page in text.tabs ? text.tabs[page as TabbedCategory] : text[page] }))}
       active={category}
       label={text.sections[lead as TabLead]}
       unread={unreadPages}

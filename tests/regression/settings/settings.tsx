@@ -145,7 +145,7 @@ if (query.has("matrix")) {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     check(commandKeybindingCalls.length === 1 && commandKeybindingCalls[0].plugin === "dev.example.todo-sync" && commandKeybindingCalls[0].command === "sync-now" && commandKeybindingCalls[0].keybinding === "",
       "Turning a plugin shortcut off saves an empty shortcut for that command");
-    const islandShortcutGroup = [...document.querySelectorAll<HTMLElement>(".settings-group")].find((group) => group.querySelector(".settings-group__title")?.textContent === "岛屿");
+    const islandShortcutGroup = [...document.querySelectorAll<HTMLElement>(".settings-group")].find((group) => group.querySelector(".settings-group__title")?.textContent === "岛");
     const islandShortcutLabels = [...(islandShortcutGroup?.querySelectorAll(".shortcut-control__meta > span") ?? [])].map((span) => span.textContent ?? "").join("|");
     check(islandShortcutLabels === "展开 / 收起面板|切换岛的上下层", "Settings > Shortcuts lists both expand/collapse panel and island layer shortcuts under Island");
     const finder = element<HTMLButtonElement>("button[aria-label='按键查询']");
@@ -170,10 +170,9 @@ if (query.has("matrix")) {
     await act(async () => { appleSwitch()!.click(); await new Promise((resolve) => setTimeout(resolve, 20)); });
     check(Boolean(settingRow("Apple Music 令牌")?.textContent?.includes("还没有保存令牌")) && (JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { lyricsAppleMusic?: boolean }).lyricsAppleMusic === true,
       "Turning Apple Music lyrics on saves it and shows the token row, saying no token is saved and how to get one");
-    await act(async () => { appleSwitch()!.click(); });
-    await openPage("shortcutsReference"); check(document.querySelectorAll(".shortcut-sheet .settings-group").length >= 2, "Shortcuts > Reference shows fixed keys in a two-column sheet");
-    await openPage("timerAlerts"); check(texts(".settings-page__title") === "计时与休息" && texts(".settings-group__title") === "计时器|休息提醒" && texts(".settings-row__title") === "到点响一声|计时器页布局|休息提醒" && !document.querySelector(".break-reminder-row"), "Timer & breaks under Notifications has the timer's sound, layout and break reminders");
-    await openPage("behaviorAlerts"); check(texts(".settings-group__title") === "在岛上提示" && /^音量与亮度(\|隐藏 Windows 原生音量与亮度弹窗)?\|耳机与充电\|外设电量放到 Fuyu 面板\|外设电量显示在收起的岛上\|低电量提醒(\|低于多少时提醒)?\|大写锁定(\|提示方式\|关掉大写时也提示\|点角标关掉大写(\|输密码时一直提醒\|数字锁定也提示)?)?\|摄像头和麦克风使用提示$/.test(texts(".settings-row__title")), "Volume, native OSD toggle, headphones, peripheral low-battery, Caps Lock and camera alerts are one group on the System alerts tab"); await checkNativeOsdSettings(check);
+    await act(async () => { appleSwitch()!.click(); }); await openPage("shortcutsReference"); check(document.querySelectorAll(".shortcut-sheet .settings-group").length >= 2, "Shortcuts > Reference shows fixed keys in a two-column sheet");
+    await openPage("timerAlerts"); check(texts(".settings-page__title") === "计时与休息" && texts(".settings-group__title") === "" && texts(".settings-row__title") === "到点响一声|休息提醒" && !document.querySelector(".break-reminder-row"), "Timer & breaks under Notifications has the timer's sound and break reminders"); await openPage("timer"); check(texts(".settings-page__title") === "计时器" && texts(".settings-row__title").startsWith("计时器页布局|"), "Timer is a page of its own with its layout, its shortcut and a link to its alerts");
+    await openPage("behaviorAlerts"); check(texts(".settings-group__title") === "在岛上提示" && /^音量与亮度(\|隐藏 Windows 原生音量与亮度弹窗)?\|耳机与充电\|外设电量放到展开的面板\|外设电量显示在收起的岛上\|低电量提醒(\|低于多少时提醒)?\|大写锁定(\|提示方式\|关掉大写时也提示\|点角标关掉大写(\|输密码时一直提醒\|数字锁定也提示)?)?\|摄像头和麦克风使用提示$/.test(texts(".settings-row__title")), "Volume, native OSD toggle, headphones, peripheral low-battery, Caps Lock and camera alerts are one group on the System alerts tab"); await checkNativeOsdSettings(check);
     const lowBatterySwitch = () => settingRow("低电量提醒")?.querySelector<HTMLInputElement>("input[type=checkbox]");
     const lowBatterySlider = () => settingRow("低于多少时提醒")?.querySelector<HTMLInputElement>("input[type=range]");
     check(lowBatterySwitch()?.checked === true && lowBatterySlider()?.min === "5" && lowBatterySlider()?.max === "50" && lowBatterySlider()?.step === "5" && lowBatterySlider()?.value === "20", "Peripheral low-battery alert defaults to on with a 5-50% step-5 slider at 20%");
@@ -182,10 +181,11 @@ if (query.has("matrix")) {
     await act(async () => { lowBatterySwitch()?.click(); });
     check(Boolean(lowBatterySlider()), "Turning peripheral low-battery alert back on restores the threshold slider");
     const layoutKeys = ["fuyu-custom-panels", "fuyu-collapsed-items"].map((key) => [key, localStorage.getItem(key)] as const);
-    await act(async () => { for (const title of ["外设电量放到 Fuyu 面板", "外设电量显示在收起的岛上"]) settingRow(title)?.querySelector<HTMLInputElement>("input[type=checkbox]")?.click(); });
+    await act(async () => { for (const title of ["外设电量放到展开的面板", "外设电量显示在收起的岛上"]) settingRow(title)?.querySelector<HTMLInputElement>("input[type=checkbox]")?.click(); });
     check(/"widget":"peripheral-battery"/.test(localStorage.getItem("fuyu-custom-panels") ?? "") && /"id":"peripheral-battery","zone":"right"}/.test(localStorage.getItem("fuyu-collapsed-items") ?? ""), "The device battery switches on System alerts put the widget on the Fuyu panel and the item on the collapsed bar");
     for (const [key, value] of layoutKeys) if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
-    await openPage("general"); check(texts(".settings-group__title") === "启动与语言|网络代理|GitHub 加速" && !texts(".settings-row__title").includes("最小化按钮"), "General opens on startup, language, network proxy and GitHub acceleration");
+    await openPage("general"); check(texts(".settings-group__title") === "启动与语言" && !texts(".settings-row__title").includes("最小化按钮"), "General opens on startup and language only");
+    await openPage("generalNetwork"); check(texts(".settings-group__title") === "网络代理|GitHub 加速", "Network is a tab of its own with the proxy and GitHub acceleration");
     const proxyModeRow = settingRow("代理模式");
     const proxyManualButton = [...(proxyModeRow?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((button) => button.textContent === "手动代理");
     check(Boolean(proxyModeRow?.textContent?.includes("http://127.0.0.1:7890")) && !settingRow("代理地址"), "Network proxy defaults to system mode, showing detected proxy without manual fields");
@@ -255,7 +255,7 @@ if (query.has("matrix")) {
       "The holds stay in view and the minimize button closes the Sliding out group");
     const tuckedHover = settingRow("鼠标移到隐藏的岛上");
     const tuckedHoverButton = (label: string) => [...(tuckedHover?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((button) => button.textContent === label);
-    check(tuckedHoverButton("只露出岛屿")?.getAttribute("aria-pressed") === "true", "Hovering a tucked island only slides it out by default");
+    check(tuckedHoverButton("只露出岛")?.getAttribute("aria-pressed") === "true", "Hovering a tucked island only slides it out by default");
     await act(async () => { tuckedHoverButton("展开面板")?.click(); });
     check((JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { tuckedHoverAction?: string }).tuckedHoverAction === "expand"
       && tuckedHoverButton("展开面板")?.getAttribute("aria-pressed") === "true",
@@ -317,8 +317,8 @@ if (query.has("matrix")) {
     const markerGroup = connectGroups.find((group) => group.textContent?.includes("回复状态标记"));
     check(markerGroup && connectGroups.indexOf(markerGroup) === 0 && markerGroup.textContent!.includes("推荐打开") && !connectGroups.some((group) => group.textContent?.includes("安装/修复")), "The connection page opens with the reply status marker, marked as recommended, and no longer has the hooks card");
     const markerSwitch = markerGroup?.querySelector<HTMLInputElement>("[role='switch']");
-    check(markerSwitch && !markerSwitch.checked && markerGroup!.textContent!.includes(REPLY_MARKER.path) && markerGroup!.querySelector("pre")?.textContent === REPLY_MARKER.content && markerGroup!.textContent!.includes(`软链，写在 ${REPLY_MARKER.target}`) && markerGroup!.querySelector(".agent-reply-marker__file--error")?.textContent?.includes(REPLY_MARKER.dangling),
-      "The reply status marker is off by default and shows each agent's prompt file (a link names its target, a dangling one its error) and the text it would write");
+    check(markerSwitch && !markerSwitch.checked && markerGroup!.textContent!.includes(REPLY_MARKER.path) && markerGroup!.querySelector("pre")?.textContent === REPLY_MARKER.content && markerGroup!.textContent!.includes(`实际写在 ${REPLY_MARKER.target}`) && markerGroup!.querySelector(".agent-reply-marker__file--error")?.textContent?.includes("这个文件指向的位置已经不在了"),
+      "The reply status marker is off by default and shows each agent's prompt file (a link names its target, a dangling one says the place is gone) and the text it would write");
     await act(async () => { markerSwitch!.click(); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
     check(replyMarkerCalls.join() === "true" && markerSwitch!.checked, "Switching the reply status marker on writes it");

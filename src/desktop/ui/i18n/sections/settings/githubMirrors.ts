@@ -12,6 +12,7 @@ export type SettingsGithubMirrorsText = {
   fixedSiteDescription: string;
   fixedSiteAriaLabel: string;
   sitesLabel: string;
+  sitesSummary: (okCount: number, total: number) => string;
   sitesHintIdle: string;
   sitesHintProbed: (okCount: number, total: number) => string;
   sitesHintFixed: (site: string) => string;
@@ -41,6 +42,7 @@ export const zhCN: SettingsGithubMirrorsText = {
   fixedSiteDescription: "设为第一优先级，不可用时自动切到备选站点",
   fixedSiteAriaLabel: "选择固定的 GitHub 加速站点",
   sitesLabel: "站点状态与顺序",
+  sitesSummary: (okCount, total) => `测速结果：${total} 个站点里 ${okCount} 个能用`,
   sitesHintIdle: "点击右上角「一键测速」可并发测试各站点延迟并自动排序",
   sitesHintProbed: (okCount, total) => `最近测速：${okCount}/${total} 个站点可用，下载按下方顺序尝试`,
   sitesHintFixed: (site) => `当前优先使用 ${site}，不可用时按下方顺序回退`,
@@ -70,6 +72,7 @@ export const en: SettingsGithubMirrorsText = {
   fixedSiteDescription: "Tried first; falls back automatically when unavailable",
   fixedSiteAriaLabel: "Choose preferred GitHub acceleration site",
   sitesLabel: "Sites and fallback order",
+  sitesSummary: (okCount, total) => `Speed test: ${okCount} of ${total} sites work`,
   sitesHintIdle: "Click Test speed to measure latency concurrently and rank sites automatically",
   sitesHintProbed: (okCount, total) => `Latest test: ${okCount}/${total} reachable; downloads follow the order below`,
   sitesHintFixed: (site) => `Using ${site} first, falling back in the order below`,

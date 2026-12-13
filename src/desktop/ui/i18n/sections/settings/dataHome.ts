@@ -23,7 +23,7 @@ export const zhCN: SettingsDataHomeText = {
   groupTitle: "数据",
   folder: "家目录",
   folderLabel: "浮屿数据文件夹的路径",
-  hint: "待办、设置、剪贴板历史、插件和每日待办 Markdown 都放在这里。换到一个空文件夹时会把现有数据复制过去；换到已经有浮屿数据的文件夹（比如网盘里同步来的）就直接用它的。旧文件夹不会删除。重启岛屿后生效。",
+  hint: "待办、设置、剪贴板历史、插件和每日待办 Markdown 都放在这里。换到一个空文件夹时会把现有数据复制过去；换到已经有浮屿数据的文件夹（比如网盘里同步来的）就直接用它的。旧文件夹不会删除。重启浮屿后生效。",
   sharedWarning: "同一个数据文件夹不要在两台电脑上同时用，否则数据会互相覆盖。",
   fromEnv: "由环境变量 FUYU_HOME 指定，在这里改不了。",
   portable: "便携版：数据放在程序旁边的 data 文件夹，在这里改不了；要换位置就把整个程序文件夹搬走。",
@@ -33,9 +33,9 @@ export const zhCN: SettingsDataHomeText = {
   reveal: "打开文件夹",
   revealMac: "在访达中打开",
   useDefault: "改回默认",
-  confirm: (path) => `把浮屿的数据换到 ${path}？会先复制现有数据（那里已经有浮屿数据时直接用它的），然后重启岛屿。`,
-  moved: (path) => `已换到 ${path}，重启岛屿后生效。`,
-  restart: "立即重启岛屿",
+  confirm: (path) => `把浮屿的数据换到 ${path}？会先复制现有数据（那里已经有浮屿数据时直接用它的），然后重启浮屿。`,
+  moved: (path) => `已换到 ${path}，重启浮屿后生效。`,
+  restart: "立即重启浮屿",
 };
 
 export const en: SettingsDataHomeText = {

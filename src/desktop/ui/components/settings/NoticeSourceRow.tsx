@@ -15,12 +15,13 @@ function Cell({ column, children }: { column: string; children: ReactNode }) {
   );
 }
 
-export function NoticeSourceRow({ source, icon: Icon, name, hint, island, sound, phone, onOpen }: {
+export function NoticeSourceRow({ source, icon: Icon, name, hint, island, islandSwitch, sound, phone, onOpen }: {
   source: string;
   icon: LucideIcon;
   name: string;
   hint: string;
   island: string;
+  islandSwitch?: NoticeSwitch;
   sound?: NoticeSwitch;
   phone?: NoticeSwitch;
   onOpen: () => void;
@@ -44,6 +45,9 @@ export function NoticeSourceRow({ source, icon: Icon, name, hint, island, sound,
         <span>{hint}</span>
       </span>
       <Cell column={text.columns.island}>
+        {islandSwitch ? (
+          <SettingsSwitch id={islandSwitch.id} checked={islandSwitch.checked} ariaLabel={`${name} · ${text.columns.island}`} onChange={islandSwitch.onChange} />
+        ) : null}
         <span className={island ? "notice-source__value" : "notice-source__none"}>{island || text.off}</span>
       </Cell>
       {channel(text.columns.sound, sound)}
