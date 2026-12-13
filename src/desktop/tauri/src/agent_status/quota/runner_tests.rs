@@ -68,8 +68,7 @@ fn quota_budget_and_credit_alerts_each_fire_once_without_duplicates() {
     bg.agent_cost_budget_daily = 20.0;
     bg.agent_cost_budget_weekly = 0.0;
     let reset_settings = OfficialResetSettings::default();
-    let mut push = AgentPushSettings::default();
-    push.enabled = true;
+    let mut push = AgentPushSettings { enabled: true, ..AgentPushSettings::default() };
     push.events.quota_low = true;
     push.events.quota_reset = true;
 
@@ -108,8 +107,7 @@ fn quota_budget_and_credit_alerts_each_fire_once_without_duplicates() {
 #[test]
 fn official_reset_and_due_window_subs_produce_reminders_and_pushes() {
     let reset_settings = OfficialResetSettings { enabled: true, push_immediately: true, ..OfficialResetSettings::default() };
-    let mut push = AgentPushSettings::default();
-    push.enabled = true;
+    let mut push = AgentPushSettings { enabled: true, ..AgentPushSettings::default() };
     push.events.official_reset = true;
     push.events.quota_reset = true;
 
